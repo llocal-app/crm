@@ -2092,7 +2092,7 @@
   "pull.hs.rebuild": "Lists, as views.",
   "pull.hs.stays": "Workflows, sequences, forms, marketing email, reports and dashboards, and anything else not listed here.",
   "pull.hs.step1": "In HubSpot, open Settings, then Integrations, then Service Keys.",
-  "pull.hs.step2": "Give it read scopes for contacts, companies, deals, tickets, owners, line items, quotes, lists, schemas and sales email.",
+  "pull.hs.step2": "Give it read scopes for contacts, companies, deals, tickets, owners, products, line items, quotes, lists, schemas and sales email.",
   "pull.hs.step3": "Copy the key into the box below.",
   "pull.hs.tasks": "Tasks, on the records they are about",
   "pull.hs.tasks.theirs": "Tasks",

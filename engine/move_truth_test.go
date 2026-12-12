@@ -124,6 +124,20 @@ func TestTheMappingSaysWhatTheFileLacks(t *testing.T) {
 	}
 }
 
+// An object the key could not read has no fields, and the page is told an empty list, not none.
+func TestAnObjectNotReadHasNoFields(t *testing.T) {
+	e := moving(t)
+	raw := zipped{
+		"manifest.json":          `{"version": 1, "source": "short:1", "users": [], "objects": [{"name": "Account", "count": 1, "fields": [{"name": "Name", "type": "text"}]}, {"name": "products", "count": 0, "not_read": "The key may not read them."}]}`,
+		"objects/Account.ndjson": lines(map[string]any{"id": "1", "fields": map[string]any{"Name": "Here"}}),
+	}.bytes(t)
+	r := upload(t, e, "short.zip", raw, 1<<20)
+	b := must(json.Marshal(must(e.ImportMapping(ctx, ana, r.ID))(t).Mapping))(t)
+	if strings.Contains(string(b), `"fields":null`) {
+		t.Errorf("an object not read sends no field list: %s", b)
+	}
+}
+
 // A trial is of the mapping it ran with. The same mapping saved again keeps it; another makes
 // the run one to try again, and nothing still says what the old trial said.
 func TestATrialIsOfItsMapping(t *testing.T) {

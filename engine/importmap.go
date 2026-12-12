@@ -300,7 +300,7 @@ func (e *Engine) suggest(ctx context.Context, c *Catalog, r *ImportRun, kept *Ma
 		return nil
 	}
 	for _, so := range m.Objects {
-		om := ObjectMap{Source: so.Name, Label: labelOf(so.Label, so.Name)}
+		om := ObjectMap{Source: so.Name, Label: labelOf(so.Label, so.Name), Fields: []FieldMap{}}
 		if k := keptObject(so.Name); k != nil {
 			om.To, om.Make, om.Duplicates, om.Fill, om.Defaults = k.To, k.Make, k.Duplicates, k.Fill, k.Defaults
 		} else {

@@ -119,9 +119,9 @@ differ.
   developers.hubspot.com/docs/apps/developer-platform/build-apps/authentication/account-service-keys.md
 - **Scopes to give it.** `crm.objects.contacts.read`, `crm.objects.companies.read`,
   `crm.objects.deals.read`, `crm.objects.tickets.read`, `crm.objects.owners.read`,
-  `crm.objects.line_items.read`, `crm.objects.quotes.read`, `crm.schemas.contacts.read`
-  (and the other objects' schema scopes), `crm.objects.custom.read` (Enterprise),
-  `crm.lists.read`, and `sales-email-read`. No product scope is listed.
+  `crm.objects.products.read`, `crm.objects.line_items.read`, `crm.objects.quotes.read`,
+  `crm.schemas.contacts.read` (and the other objects' schema scopes), `crm.objects.custom.read` (Enterprise),
+  `crm.lists.read`, and `sales-email-read`.
   developers.hubspot.com/docs/apps/developer-platform/build-apps/authentication/scopes
 - **API.** All requests go to `https://api.hubapi.com`. Paths carry a date version, and the
   newest is `2026-09`. A list is `GET /crm/objects/2026-09/<type>?limit=100&associations=…`, with

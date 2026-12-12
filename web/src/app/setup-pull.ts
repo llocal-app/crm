@@ -30,7 +30,7 @@ const ways: Record<Vendor, Way> = {
   hubspot: {
     make: () => t('pull.hs.make', 'Make the key in HubSpot'),
     steps: () => [t('pull.hs.step1', 'In HubSpot, open Settings, then Integrations, then Service Keys.'),
-      t('pull.hs.step2', 'Give it read scopes for contacts, companies, deals, tickets, owners, line items, quotes, lists, schemas and sales email.'), t('pull.hs.step3', 'Copy the key into the box below.')],
+      t('pull.hs.step2', 'Give it read scopes for contacts, companies, deals, tickets, owners, products, line items, quotes, lists, schemas and sales email.'), t('pull.hs.step3', 'Copy the key into the box below.')],
     note: () => t('pull.hs.note', 'A legacy private app’s token works too.'),
     boxes: [{ key: 'token', label: () => t('pull.hs.key', 'Service key'), secret: true }],
   },
