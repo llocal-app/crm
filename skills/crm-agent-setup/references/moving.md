@@ -1,6 +1,6 @@
 # The road every move takes
 
-Last checked against llocal CRM 0.9.0: 2026-12-11, when agents ran it against real Salesforce,
+Last checked against llocal CRM 0.9.1: 2026-12-11, when agents ran it against real Salesforce,
 HubSpot and Zendesk accounts.
 
 Every way in (a pull from Salesforce, HubSpot or Zendesk, a Data Export, a spreadsheet, a

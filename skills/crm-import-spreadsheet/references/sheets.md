@@ -1,6 +1,6 @@
 # What a spreadsheet should hold
 
-As llocal CRM 0.9.0 reads one, checked 2026-12-09. The CRM's `docs/IMPORT.md` describes the bundle
+As llocal CRM 0.9.1 reads one, checked 2026-12-09. The CRM's `docs/IMPORT.md` describes the bundle
 format and the rest of Import in full.
 
 - **One object a sheet.** A workbook's sheets are each an object: name the sheet for it

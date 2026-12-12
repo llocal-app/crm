@@ -39,7 +39,8 @@ const (
 )
 
 // stagingSQL makes a run's staging file: docs/SCHEMA.md's sql import block, held to it by a test.
-const stagingSQL = `CREATE TABLE import_row (
+const stagingSQL = `-- kit: other_database: each move's own staging file, never app.db
+CREATE TABLE import_row (
   id             INTEGER PRIMARY KEY,
   source_object  TEXT NOT NULL,
   source_id      TEXT NOT NULL,
