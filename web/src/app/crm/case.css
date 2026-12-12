@@ -1,0 +1,465 @@
+/* A case and the reply dock (docs/DESIGN-CRM.md, 6.10): one screen, and only the conversation
+   scrolls. The customer is left in white, we are right in the accent's wash, a note is the full
+   width on dashed amber paper: three shapes, three grounds, three places. On the kit's tokens;
+   a phone is under 640px. */
+.page:has(>.cs){padding-bottom:0}
+.cs{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto minmax(0,1fr);height:calc(100dvh - var(--cs-top,122px) - var(--dock));min-height:440px;container-type:inline-size}
+/* Each part has its row, so one that folds away (the bar while a phone's dock is open) never moves the conversation off the row that stretches. */
+.cs>.cs-bar{grid-row:1}.cs>.cs-t{grid-row:2}.cs>.cs-tabs{grid-row:3}.cs>.cs-b{grid-row:4}.cs>.state{grid-row:2/5}
+
+/* ---- The head: back, and Next with the case's place; the subject; one line of marks, whose it is among them. */
+.cs-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:34px}
+.cs-bar .back{margin:0 0 0 -4px}
+.cs-whose{gap:8px}
+.cs-own{display:inline-flex;align-items:center;gap:7px;height:30px;margin:-3px -6px -3px -4px;padding:0 10px 0 3px;border-radius:var(--radius-full);color:var(--ink-soft);font:inherit;font-weight:var(--weight-medium);white-space:nowrap}
+button.cs-own{cursor:pointer}
+button.cs-own:hover{background:var(--wash-strong)}
+.cs-own .av{width:24px;height:24px}
+.cs-team{color:var(--ink-mute)}
+.cs-team::before{content:"·";margin-inline-end:7px}
+/* What answering will do to a case nobody has, said where the answer is written. */
+.cs-takes{margin-inline-start:auto;white-space:nowrap}
+.cs-wait+.cs-takes{margin-inline-start:0}
+.cs-sub .cs-take{min-height:28px;padding:0 12px;margin-inline-start:2px}
+.cs-more{align-self:flex-start}
+.cs-nav{display:inline-flex;align-items:center;gap:2px;margin-left:4px}
+.cs-nav .meta{min-width:58px;text-align:center;white-space:nowrap}
+.cs-nav .off{pointer-events:none}
+.cs-t{display:flex;align-items:center;gap:14px;padding:6px 0 var(--space-4)}
+.cs-t>div{min-width:0;flex:1}
+.cs-t h1{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cs-sub{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;min-height:28px;margin-top:5px;color:var(--ink-mute);font-weight:var(--weight-medium)}
+.cs-sub>*{display:inline-flex;align-items:center;gap:6px}
+.cs-sub .stbtn{font:inherit}
+/* Back after it was solved: a tag on the status. Priority, as the queue marks it. */
+.cs-again{display:inline-flex;align-items:center;gap:3px;height:20px;padding:0 7px;border-radius:var(--radius-full);background:var(--wash-strong);color:var(--ink-soft);font-size:var(--m)}
+.cs-pr .pr{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:6px}
+.cs-pr .pr.urgent{background:var(--ink);color:var(--surface)}
+.cs-pr .pr.high{background:var(--wash-strong);color:var(--ink)}
+.cs-pr .pr.low{box-shadow:inset 0 0 0 1px var(--rule-strong);color:var(--ink-soft)}
+.cs-pr:has(.urgent){color:var(--ink);font-weight:var(--weight-strong)}
+button.cs-pr{font:inherit;height:28px;padding:0 6px 0 2px}
+button.cs-pr:hover,.cs-sub .stbtn:hover{color:var(--ink)}
+/* ---- The body: the conversation over the dock; the customer beside them. */
+.cs-b{display:grid;grid-template-columns:minmax(0,1fr) 348px;grid-template-rows:minmax(0,1fr) auto;gap:0 var(--space-5);min-height:0}
+/* The conversation starts under the head and the dock follows its last message; a long one
+   scrolls, opening at its newest, with the dock in view. */
+.cs-main{grid-area:1/1/3/2;display:flex;flex-direction:column;min-height:0}
+.cs-talkw{position:relative;flex:0 1 auto;min-height:0;display:flex;flex-direction:column;--clip:var(--void,0px)}
+/* At the newest, what the top edge would cut is out of sight and the last whole messages start under the pill: the
+   room they do not fill (--void, worked out in case.ts) is under the last of them, and the dock closes up over it.
+   Read back from the newest, what runs on above and below fades at the edge. */
+.cs-talk{--foot:16px;--fade-top:0px;--fade-bottom:0px;flex:0 1 auto;display:flex;flex-direction:column;gap:14px;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:6px 6px calc(var(--foot) + var(--void,0px)) 2px;scrollbar-width:thin;scrollbar-color:var(--rule-strong) transparent;
+  -webkit-mask:linear-gradient(#0000,#000 var(--fade-top),#000 calc(100% - var(--clip) - var(--fade-bottom)),#0000 calc(100% - var(--clip)));mask:linear-gradient(#0000,#000 var(--fade-top),#000 calc(100% - var(--clip) - var(--fade-bottom)),#0000 calc(100% - var(--clip)))}
+.cs-talkw.runs-on .cs-talk{--fade-top:28px}
+.cs-talkw.runs-under .cs-talk{--fade-bottom:28px}
+.cs-talk>.cut{visibility:hidden}
+.cs-foot{position:relative;top:calc(-1 * var(--void,0px));flex:none;display:grid;gap:6px;padding-bottom:var(--space-5)}
+.cs-side{grid-area:1/2/3/3;display:grid;align-content:start;gap:var(--space-4);min-height:0;overflow-y:auto;padding:2px 2px var(--space-5);scrollbar-width:none}
+
+.cs-earlier,.cs-newer{align-self:center;display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:var(--radius-full);background:var(--surface);box-shadow:var(--shadow-1);color:var(--ink-soft);font-size:var(--m);font-weight:var(--weight-strong);cursor:pointer}
+.cs-newer{position:absolute;left:50%;bottom:calc(10px + var(--clip));translate:-50% 0;box-shadow:var(--shadow-2);color:var(--accent-ink)}
+.cs-upper{position:absolute;z-index:1;left:50%;top:4px;translate:-50% 0;display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:var(--radius-full);background:var(--surface);box-shadow:var(--shadow-1);color:var(--ink-soft);font-size:var(--m);font-weight:var(--weight-strong);white-space:nowrap;cursor:pointer}
+.cs-day{display:flex;align-items:center;gap:12px;color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium)}
+.cs-day::before,.cs-day::after{content:"";flex:1;height:1px;background:var(--rule)}
+/* The day of the first message shown, where that day's own line is above it out of sight: at the top, "N earlier" beside its name. */
+.cs-dayup{position:absolute;z-index:1;inset-inline:2px 6px;top:4px;height:28px}
+.cs-dayup .cs-upper{position:static;translate:none}
+.cs-ev{align-self:center;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 8px;max-width:84%;color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium);text-align:center}
+.cs-ev q{color:var(--ink-soft);font-weight:var(--weight-normal);quotes:"“" "”"}
+.cs-ev .rated{font-size:var(--m);color:var(--ink-soft)}
+
+/* A message stands beside the face of who wrote it, at the outer edge: theirs at the left, ours at the right. */
+.cs-m{display:grid;grid-template-columns:24px minmax(0,1fr);gap:4px 10px;max-width:70%;align-self:flex-start;justify-items:start}
+.cs-m>*{grid-column:2}
+.cs-m>:is(.av,.cs-auto){grid-column:1;grid-row:1 / span 4;align-self:start;width:24px;height:24px;font-size:10px}
+.cs-auto{display:inline-grid;place-items:center;border-radius:50%;background:var(--wash-strong);color:var(--ink-mute)}
+.cs-m.ours{grid-template-columns:minmax(0,1fr) 24px;align-self:flex-end;justify-items:end}
+.cs-m.ours>*{grid-column:1}
+.cs-m.ours>:is(.av,.cs-auto){grid-column:2}
+.cs-m.ours .cs-who{flex-direction:row-reverse}
+.cs-m.inner{max-width:none;align-self:stretch;justify-items:stretch}
+.cs-who{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;min-height:24px;color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium)}
+.cs-moved{display:inline-flex;align-items:center;gap:4px}
+.cs-who b{color:var(--ink-soft);font-weight:var(--weight-strong)}
+.cs-who time{white-space:nowrap}
+.cs-say{padding:10px 14px;border-radius:18px;background:var(--surface);box-shadow:var(--shadow-1);color:var(--ink);line-height:1.5;overflow-wrap:anywhere}
+.cs-say p{white-space:pre-wrap}
+.cs-say a{color:var(--accent-ink);text-decoration:underline;text-underline-offset:.2em}
+.cs-m.theirs .cs-say{border-bottom-left-radius:6px}
+.cs-m.ours .cs-say{border-bottom-right-radius:6px;background:var(--accent-wash);box-shadow:inset 0 0 0 1px color-mix(in oklch,var(--accent) 16%,transparent)}
+.cs-m.inner .cs-say{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 10px;border-radius:12px;background:var(--warn-wash);box-shadow:none;border:1px dashed color-mix(in oklch,var(--warn) 45%,transparent)}
+.cs-m.inner .cs-say>.i{margin-top:3px;color:var(--warn)}
+.cs-m.fresh .cs-say{animation:lit 1.2s var(--ease)}
+.cs-quoted{display:inline-grid;place-items:center;width:28px;height:16px;margin-top:6px;border-radius:8px;background:var(--wash-strong);color:var(--ink-mute);cursor:pointer}
+.cs-q{margin-top:6px;padding-left:10px;border-left:2px solid var(--rule-strong);color:var(--ink-mute)}
+.cs-files{display:flex;flex-wrap:wrap;gap:6px}
+.cs-file{display:inline-flex;align-items:center;gap:8px;max-width:100%;height:36px;padding:0 12px 0 5px;border-radius:10px;background:var(--surface);box-shadow:var(--shadow-1);font-weight:var(--weight-medium)}
+.cs-file>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cs-pic{display:block;width:fit-content;margin-top:8px}
+.cs-pic:first-child{margin-top:0}
+.cs-img{display:block;max-width:min(100%,280px);max-height:200px;border-radius:10px;background:var(--wash-strong);object-fit:cover}
+.cs-road{display:inline-flex;align-items:center;gap:5px;color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium);white-space:nowrap}
+.cs-here{display:flex;align-items:center;gap:8px;min-height:24px;padding:0 4px;color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium)}
+/* Who waits on an answer: their face and how long, on a hairline that runs to the dock's far corner. */
+.cs-wait{display:inline-flex;align-items:center;gap:8px;flex:1;min-width:0;white-space:nowrap;color:var(--ink-soft)}
+.cs-wait::after{content:"";flex:1;min-width:12px;height:1px;background:var(--rule-strong)}
+.cs-wait~.grow{display:none}
+/* Two replies may cross: a strip across the dock's top that can't be missed, and isn't in the way. */
+.cs-here.clash{min-height:44px;padding:6px 6px 6px 12px;border-radius:var(--radius);background:var(--warn-wash);box-shadow:inset 0 0 0 1px color-mix(in oklch,var(--warn) 35%,transparent);color:var(--warn);font-size:var(--b);font-weight:var(--weight-strong)}
+.cs-here.clash .av{width:24px;height:24px;font-size:11px}
+.cs-fail{display:inline-flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:4px 8px;font-size:var(--m)}
+.cs-acts{display:inline-flex;gap:6px}
+.cs-act{display:inline-flex;align-items:center;height:26px;padding:0 10px;border-radius:var(--radius-full);background:var(--surface);box-shadow:inset 0 0 0 1px var(--rule-strong);color:var(--ink);font-size:var(--m);font-weight:var(--weight-strong);white-space:nowrap;cursor:pointer}
+.cs-act:hover{background:var(--wash)}
+.cs-late{font-weight:var(--weight-strong)}
+.cs-here .av{width:20px;height:20px;font-size:10px}
+
+/* ---- The customer, beside. */
+.cs-cust{padding:6px 0}
+.cs-cust .rel-row{border-top:0}
+.cs-cust .rel-row+.rel-row{border-top:1px solid var(--rule)}
+.cs-cust .rel-row.lead{padding-block:10px}
+.cs-cust a.t:hover,.cs-cust a:hover .t{color:var(--accent-ink)}
+.cs-cust .rated{font-size:var(--b)}
+.cs-rating{display:grid;gap:2px;padding:10px var(--pad);border-top:1px solid var(--rule)}
+.cs-rating q{color:var(--ink-soft);quotes:"“" "”"}
+/* Their ratings open to each rated case, how it went and what they wrote. */
+button.cs-rated{display:flex;align-items:center;gap:8px;width:100%;min-height:var(--tap);font:inherit;text-align:start;cursor:pointer}
+button.cs-rated>.meta{flex:1}
+button.cs-rated:hover .rated{color:var(--accent-ink)}
+.cpop.cs-ratings{width:340px;padding:12px;display:grid;gap:4px}
+.cs-ratings .rel-row{align-items:flex-start;border-radius:10px}
+.cs-ratings .rel-row>div{display:grid;gap:3px;min-width:0}
+.cs-ratings .rel-row{border-top:0}
+.cs-ratings .rated{justify-self:start;font-size:var(--m)}
+.cs-now{margin-inline-start:auto;color:var(--accent-ink)}
+.cs-ratings q{color:var(--ink-soft);quotes:"“" "”"}
+.cs-addc{justify-self:start;color:var(--accent-ink);font:inherit;font-size:var(--m);cursor:pointer}
+.cs-pickc{flex:1;min-width:0}
+.cs-addc:hover{text-decoration:underline}
+
+/* ---- The dock. A reply is on white; a note turns it to the paper notes are on. */
+.dk{display:grid;gap:8px;padding:10px 12px 12px;border-radius:var(--radius-l);background:var(--surface);box-shadow:var(--shadow-2);transition:background var(--fast) var(--ease);container:dock / inline-size}
+.dk:focus-within{box-shadow:var(--shadow-2),inset 0 0 0 1.5px var(--accent-ink)}
+.dk.over{outline:2px dashed var(--accent-ink);outline-offset:3px}
+.dk-note .dk,.dk-note .dk:focus-within{background:var(--warn-wash);box-shadow:none;outline:1.5px dashed color-mix(in oklch,var(--warn) 60%,transparent);outline-offset:-1.5px}
+.dk.done{display:flex;align-items:center;gap:10px;min-height:56px;padding:8px 10px 8px 16px}
+/* Its rows wrap in their order as its column narrows; Send stays last and inside. */
+.dk-top{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;min-height:34px}
+.dk-kind>button{gap:6px;font:inherit;font-weight:var(--weight-medium);cursor:pointer}
+.dk-kind>button.on{font-weight:var(--weight-strong)}
+.dk-note .dk-kind{background:color-mix(in oklch,var(--warn) 12%,transparent)}
+.dk-to{display:flex;flex-wrap:wrap;align-items:center;gap:6px;flex:1 1 12rem;min-width:0}
+.dk-to .chip{background:none}
+.dk-cc{height:28px;padding:0 8px;border-radius:var(--radius-full);color:var(--ink-mute);font-weight:var(--weight-medium);cursor:pointer}
+.dk-cc:hover{background:var(--wash);color:var(--ink)}
+.dk-x{display:inline-grid;place-items:center;width:18px;height:18px;margin-right:-5px;border-radius:50%;color:var(--ink-mute);cursor:pointer}
+.dk-x:hover{background:var(--wash-strong);color:var(--ink)}
+/* Where the reply goes, one line under Send: an address it is mailed to, or the page the customer reads. */
+.dk-road{display:flex;align-items:center;gap:6px;min-width:0;margin:-2px 0 0;padding-inline-start:2px;color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium);white-space:nowrap}
+.dk-road a{display:inline-flex;align-items:center;gap:6px;min-width:0}
+.dk-road span{overflow:hidden;text-overflow:ellipsis}
+.dk-road>.i,.dk-road a>.i{flex:none}
+.dk-road a:hover{color:var(--accent-ink)}
+.dk-under{display:flex;align-items:center;gap:8px;min-width:0}
+.dk-under>.dk-road{min-width:0}
+.dk-alt{flex:none;margin-inline-start:auto}
+.dk-w{position:relative}
+textarea.dk-box{display:block;width:100%;min-height:66px;max-height:min(36dvh,260px);padding:4px;border:0;outline:0;background:none;color:var(--ink);font:inherit;line-height:1.5;resize:none}
+textarea.dk-box:focus-visible{box-shadow:none}
+textarea.dk-box::placeholder{color:var(--placeholder)}
+.atpop.up{top:auto;bottom:100%;margin:0 0 4px}
+.dk-macro{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:7px 10px;border-radius:var(--radius);background:var(--wash)}
+.dk-macro>.i{color:var(--ink-mute)}
+.dk-macro .dk-x{margin-left:auto}
+.dk-ch{display:inline-flex;align-items:center;gap:6px}
+.dk-files{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.dk .field-error{margin:0}
+.dk-foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}
+.dk-tools{display:flex;gap:2px;margin-left:-6px}
+/* The status a send submits as: each a press away beside Send; the chosen one is its pill, after what the case is now when the send will move it. */
+.dk-st{display:inline-flex;align-items:center;gap:8px;flex:none}
+.dk-from{display:inline-flex;align-items:center;gap:4px;font-size:var(--m)}
+.dk-from>b:empty{display:none}
+.dk-as{display:inline-flex;align-items:center;flex:none;padding:3px;border-radius:var(--radius-full);background:var(--wash-strong)}
+.dk-as>button{display:inline-grid;place-items:center;height:26px;padding:0 10px;border-radius:var(--radius-full);color:var(--ink-soft);font-size:var(--m);font-weight:var(--weight-medium);white-space:nowrap;cursor:pointer}
+.dk-as>button[aria-checked=true]{padding:0 2px}
+.dk-as>button:not([aria-checked=true]):hover{color:var(--ink);background:color-mix(in oklch,var(--ink) 5%,transparent)}
+.dk-note .dk-as{background:color-mix(in oklch,var(--warn) 12%,transparent)}
+.dk-go{display:inline-flex;flex:none}
+.dk-asb{display:none}
+/* A bookmark and a book are not acts everyone knows: on a computer each says what it opens. */
+.dk-tool{display:inline-flex;align-items:center;gap:6px;width:auto;padding:0 10px 0 8px;font-size:var(--m);font-weight:var(--weight-medium);white-space:nowrap}
+/* Send never leaves its row: where the dock is narrow Send gives up its key, and narrower still the statuses take the row above, whole. */
+@media (min-width:640px){
+  @container dock (max-width:800px){.dk-send crm-key{display:none}}
+  @container dock (max-width:770px){.dk-st{order:-1;flex:1 0 100%;justify-content:flex-end}}
+  /* In a column a phone's width wide, the tools are their marks, as on a phone. */
+  @container dock (max-width:470px){.dk-tool{width:36px;padding:0;justify-content:center}.dk-tool>span{display:none}}
+}
+.cmenu.dk-asp{min-width:220px}
+.dk-why{max-width:240px;margin:6px 0 0;padding:8px 10px 4px;border-top:1px solid var(--rule);color:var(--ink-mute);font-size:var(--m);line-height:1.4}
+.cpop.dk-pop{width:380px;padding:10px}
+.dk-pop>input{margin-bottom:6px}
+.dk-list{display:grid;gap:1px;max-height:min(46dvh,320px);overflow:auto}
+.dk-row{display:flex;align-items:center;gap:2px}
+.dk-row>button[role=menuitem]:first-child{display:flex;align-items:center;gap:10px;flex:1;min-width:0;min-height:44px;padding:5px 8px;border-radius:10px;text-align:left;cursor:pointer}
+.dk-row>button[role=menuitem]:first-child:hover,.dk-row>button[role=menuitem]:focus-visible{outline:0;background:var(--wash)}
+.dk-row>button>.i{flex:none;color:var(--ink-mute)}
+.dk-row>button>span{display:grid;min-width:0}
+.dk-row .t{font-weight:var(--weight-strong);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dk-row .m{display:flex;align-items:center;gap:4px;color:var(--ink-mute);font-size:var(--m);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dk-none{padding:14px 8px;color:var(--ink-mute)}
+.dk-pop hr{margin:6px 0}
+.dk-new{display:flex;align-items:center;width:100%;min-height:36px;padding:0 8px;border-radius:9px;cursor:pointer}
+.dk-new:hover,.dk-new:focus-visible{outline:0;background:var(--wash)}
+.dk-mini{display:none}
+
+/* ---- A saved reply being written: its words, with the case's own as chips. */
+.sv-head{display:flex;align-items:center;gap:10px}
+.sv-head .i{color:var(--ink-mute)}
+.sv{display:grid;gap:var(--space-4)}
+.sv-text{min-height:112px;max-height:38dvh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;cursor:text}
+.sv-text:focus-visible{outline:0;border-color:var(--accent-ink);box-shadow:0 0 0 3px var(--accent-tint)}
+.mf{display:inline-flex;align-items:center;height:22px;margin:0 1px;padding:0 8px;border-radius:7px;background:var(--accent-tint);color:var(--accent-ink);font-size:var(--m);font-weight:var(--weight-strong);white-space:nowrap;vertical-align:baseline;user-select:all}
+button.mf{cursor:pointer;background:var(--wash-strong);color:var(--ink-soft)}
+button.mf:hover{background:var(--accent-tint);color:var(--accent-ink)}
+.sv-fields,.sv-sets{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.sv-fields{margin-top:2px}
+.sv-brace{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:6px 0 0;color:var(--warn);font-size:var(--m)}
+.sv-brace>crm-i{flex:none}
+.sv-brace>span{flex:1 1 200px}
+.sv-brace.soft{color:var(--ink-soft)}
+.sv-sets .seg>button{font:inherit;font-weight:var(--weight-medium)}
+.sv-sets .pickc{position:relative;cursor:pointer}
+.sv .sv-sets .pickc select{width:auto;min-height:0;padding:0 2px 0 0;border:0;border-radius:0;outline:0;background:none;font:inherit;font-weight:var(--weight-medium);color:var(--ink);appearance:none;-webkit-appearance:none;cursor:pointer}
+.sv-sets .pickc:focus-within{box-shadow:inset 0 0 0 1.5px var(--accent-ink)}
+.sv .sv-sets .sv-tag{gap:6px;cursor:text}
+.sv .sv-sets .sv-tag input.chipin{width:110px;min-height:0;height:auto;padding:0;border:0;border-radius:0;outline:0;box-shadow:none;background:none;font:inherit;font-weight:var(--weight-medium);color:var(--ink)}
+.sv .sv-sets .sv-tag:focus-within{box-shadow:inset 0 0 0 1.5px var(--accent-ink)}
+.mg-keep{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 8px}
+@media (pointer:coarse){.sv .sv-sets input.chipin{font-size:16px}.sv-sets .chip{height:36px}}
+
+/* ---- Merging two cases: what will happen, drawn before it does. */
+.mg{display:grid;gap:var(--space-4)}
+.mg-pic{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:stretch;gap:10px}
+.mg-c{display:grid;align-content:start;gap:6px;padding:12px 14px;border-radius:var(--radius);box-shadow:inset 0 0 0 1px var(--rule-strong)}
+.mg-c.stays{box-shadow:inset 0 0 0 1.5px var(--accent-ink);background:var(--accent-wash)}
+.mg-c.goes{border:1px dashed var(--edge);box-shadow:none}
+.mg-c b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mg-c .meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+.mg-bubbles{display:flex;flex-wrap:wrap;align-items:center;gap:5px;min-height:18px;margin-top:2px}
+.mg-bubbles i{width:26px;height:12px;border-radius:6px 6px 2px 6px;background:var(--accent-line)}
+.mg-bubbles i.theirs{border-radius:6px 6px 6px 2px;background:var(--surface);box-shadow:inset 0 0 0 1.5px var(--edge)}
+.mg-bubbles i.moved{outline:1.5px dashed var(--accent-ink);outline-offset:2px;margin-inline:2px}
+/* What the small bubbles are, in words. */
+.mg-bubbles small{margin-inline-start:4px;color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium);white-space:nowrap}
+.mg-mid{display:grid;place-items:center;align-content:center;gap:6px;color:var(--ink-mute)}
+.mg-swap{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;box-shadow:inset 0 0 0 1px var(--rule-strong);cursor:pointer}
+.mg-swap:hover{background:var(--wash)}
+.mg-says{display:grid;gap:6px;color:var(--ink-soft)}
+.mg-says li{display:flex;align-items:center;gap:8px}
+.mg-says .i{color:var(--ink-mute);flex:none}
+.mg-says .pr{flex:none}
+.mg-apart{display:flex;align-items:flex-start;gap:8px;margin:12px 0 0;padding:10px 12px;border-radius:12px;background:var(--warn-wash);color:var(--ink)}
+.mg-apart>.i{flex:none;margin-top:1px;color:var(--warn)}
+.cp-list{display:grid;gap:1px;max-height:260px;overflow:auto}
+.cp-opt{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:5px 8px;border-radius:10px;text-align:left;cursor:pointer}
+.cp-opt:hover,.cp-opt:focus-visible{outline:0;background:var(--wash)}
+.cp-opt>span:first-child{flex:1;min-width:0;display:grid}
+.cp-opt .t{font-weight:var(--weight-strong);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cpop.cs-hand{width:320px;padding:12px}
+.cs-hand form{display:grid;gap:10px}
+.cs-hand .opt{width:100%;cursor:pointer}
+.cs-hand textarea{min-height:60px;resize:vertical}
+.cs-hand .cmenu-h{padding:0;margin-bottom:-4px}
+.cs-hh{font-size:var(--b);font-weight:var(--weight-strong)}
+.cs-hn{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;padding:8px 10px;border-radius:12px;background:var(--warn-wash);border:1px dashed color-mix(in oklch,var(--warn) 45%,transparent)}
+.cs-hn>.i{margin-top:3px;color:var(--warn)}
+.cs-hn textarea{field-sizing:fixed;height:66px;min-height:0;max-height:none;overflow-y:auto;padding:0;border:0;outline:0;background:none;font:inherit;color:var(--ink);resize:none}
+.cs-hn:focus-within{border-color:var(--warn);box-shadow:0 0 0 3px color-mix(in oklch,var(--warn) 14%,transparent)}
+.cs-hn textarea:focus-visible{outline:0;box-shadow:none}
+.cpop.cs-parent{width:340px;padding:10px}
+
+.cs-tabs{display:none}
+@media (max-width:1023.98px) and (min-width:640px){.cs-b{grid-template-columns:minmax(0,1fr) 300px}}
+/* A sheet beside the page, or a narrow window, leaves the conversation its room: the customer steps aside. */
+@media (min-width:640px){@container (max-width:659.98px){.cs-b{grid-template-columns:minmax(0,1fr)}.cs-side{display:none}}}
+@media (max-width:639.98px){
+  .cs{min-height:0}
+  .cs-bar{min-height:24px}
+  .cs-bar>:not(.back){display:none}
+  .cs-t{align-items:flex-start;gap:12px;padding:8px 0 10px}
+  .cs-t h1{white-space:normal;text-wrap:balance;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+  .cs-t .tile.lg{width:40px;height:40px;border-radius:13px}
+  .cs-tabs{display:flex;align-items:center;margin-bottom:0}
+  .cs-tabs .cs-nav{margin-left:auto}
+  .cs-b{grid-template-columns:minmax(0,1fr);margin-inline:calc(-1 * var(--gutter))}
+  /* A phone's dock stays on its bar: the room the last messages do not fill is between them and it, as in a short conversation. */
+  .cs-talkw{--clip:0px}
+  .cs-talk{--foot:12px;padding:12px var(--gutter) calc(var(--foot) + var(--void,0px))}
+  .cs-dayup{inset-inline:var(--gutter)}
+  .cs-m{max-width:86%}
+  .cs-main{grid-area:1/1/3/2}
+  .cs-talkw,.cs-talk{flex:1 1 auto}
+  /* The customer's cards run on under the dock: what its edge would cut fades there. */
+  .cs-side{grid-area:1/1;display:none;padding:12px var(--gutter) 36px;-webkit-mask:linear-gradient(#000 calc(100% - 28px),#0000);mask:linear-gradient(#000 calc(100% - 28px),#0000)}
+  .cs.side .cs-side{display:grid}
+  .cs.side .cs-main{grid-area:2/1}
+  .cs.side .cs-talkw{display:none}
+  .cs-foot{top:0;padding:0;gap:0}
+  .cs-foot>.skel{margin:8px var(--gutter)}
+  .cs-here{padding:2px var(--gutter)}
+  .cs-here.clash{margin:4px var(--gutter);padding:4px 4px 4px 10px}
+  .dk{border-radius:0;box-shadow:none;border-top:1px solid var(--rule);padding:8px var(--gutter) calc(8px + env(safe-area-inset-bottom) * 0)}
+  .dk:focus-within{box-shadow:none}
+  .dk.done{flex-wrap:wrap;row-gap:6px;padding-inline:var(--gutter)}
+  .dk.done>.soft{white-space:nowrap}
+  .dk-note .dk,.dk-note .dk:focus-within{outline:0;border-top:1.5px dashed color-mix(in oklch,var(--warn) 60%,transparent)}
+  .dk:not(.open):not(.done){grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px}
+  /* On a phone the status and Send are one button of two halves: what it does, and the status it submits as, which opens the others. */
+  .dk-st{display:none}
+  .dk-go{align-items:stretch;margin-inline-start:auto;border-radius:var(--radius);background:var(--surface);box-shadow:inset 0 0 0 1px var(--rule-strong),0 1px 2px rgb(21 23 28 / .04)}
+  .dk-go .dk-send{background:none;box-shadow:none;border-start-end-radius:0;border-end-end-radius:0;padding-inline-end:12px}
+  .dk-asb{display:inline-flex;align-items:center;gap:5px;flex:none;padding:0 12px 0 10px;border-inline-start:1px solid var(--rule-strong);border-start-end-radius:var(--radius);border-end-end-radius:var(--radius);color:var(--ink-mute);cursor:pointer}
+  .dk-asb .wasw{display:inline-flex;align-items:center;gap:4px;font-size:var(--m)}
+  .dk-asb .wasw>b{display:inline-flex}
+  .dk-go.on{background:var(--accent-fill);box-shadow:inset 0 1px 0 rgb(255 255 255 / .14),0 1px 2px rgb(21 23 28 / .16)}
+  .dk-go.on .dk-send{border-start-start-radius:var(--radius);border-end-start-radius:var(--radius)}
+  .dk-go.on .dk-asb{border-inline-start-color:rgb(255 255 255 / .28);color:#fff}
+  .dk-go.on .dk-asb .st{background:var(--surface)}
+  .dk-go.on .dk-asb .was{color:rgb(255 255 255 / .82);text-decoration-color:rgb(255 255 255 / .6)}
+  .dk-note .dk-go:not(.on){background:none}
+  .dk:not(.open) :is(.dk-top,.dk-tools,.dk-send>span,.dk-foot>.grow,.dk-under){display:none}
+  .dk:not(.open) .dk-go{flex-direction:row-reverse;border-radius:var(--radius-full)}
+  .dk:not(.open) .dk-send{width:var(--tap);padding:0;border-radius:0 var(--radius-full) var(--radius-full) 0}
+  .dk:not(.open) .dk-asb{border-inline-start:0;border-inline-end:1px solid var(--rule-strong);border-radius:var(--radius-full) 0 0 var(--radius-full);padding:0 8px 0 12px}
+  .dk:not(.open) .dk-go.on .dk-asb{border-inline-end-color:rgb(255 255 255 / .28)}
+  .dk:not(.open) textarea.dk-box{min-height:var(--tap);padding:10px 14px;border-radius:22px;box-shadow:inset 0 0 0 1px var(--rule-strong);background:var(--surface)}
+  /* Open, the dock is rows: Reply or Note with the tools; who it is to; the words; then the status and Send. */
+  /* How it reaches them is the last line, under Send: an address, or that nothing is mailed, is never cut short to fit beside the name. */
+  .dk.open{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"kind tools" "to to" "box box" "macro macro" "files files";gap:8px}
+  .dk.open .dk-road{white-space:normal}
+  .dk.open .dk-under{grid-column:1 / -1}
+  .cs-fail{flex-direction:column;align-items:flex-end}
+  /* Writing, the head folds to its subject and clock, so the last messages stay in view above the dock. */
+  .cs:has(.dk.open) :is(.cs-bar,.cs-t>.tile,.cs-t>.btn,.cs-sub>:not(.sla,.late),.cs-here:not(.clash)){display:none}
+  .cs:has(.dk.open) .cs-sub>:is(.sla,.late)~:is(.sla,.late){display:none}
+  .cs:has(.dk.open) .cs-t{align-items:center;padding:4px 0 6px}
+  .cs:has(.dk.open) .cs-t>div{display:flex;align-items:center;gap:10px}
+  .cs:has(.dk.open) .cs-t h1{flex:1;-webkit-line-clamp:1;font-size:var(--b)}
+  .cs:has(.dk.open) .cs-sub{flex:none;margin:0}
+  .dk.open :is(.dk-top,.dk-foot){display:contents}
+  .dk.open>.field-error{grid-column:1 / -1}
+  .dk.open .dk-kind{grid-area:kind;justify-self:start}
+  .dk.open .dk-tools{grid-area:tools;margin:0 -8px 0 0}
+  .dk-tools .kd{width:var(--tap);height:var(--tap);padding:0;justify-content:center}
+  /* A bookmark and a book say what they are under their marks, as the bar's tabs do. */
+  .dk-tools .dk-tool{flex-direction:column;gap:1px;width:auto;min-width:var(--tap);padding:0 4px;font-size:10px;line-height:1.1}
+  .dk.open .dk-to{grid-area:to}
+  .dk-to>.meta{display:none}
+  .dk.open .dk-w{grid-area:box}
+  .dk.open .dk-macro{grid-area:macro}
+  .dk.open .dk-files{grid-area:files}
+  .dk.open .dk-go{grid-column:1 / -1;justify-self:end}
+  .dk.open .dk-send .i{display:none}
+  textarea.dk-box{min-height:44px;max-height:30dvh;font-size:16px}
+  .dk-foot{gap:8px}
+  .dk-send .i{margin:0}
+  .cs.side .dk:not(.done),.cs.side .cs-here{display:none}
+  .cs.side .dk-mini{display:flex;align-items:center;gap:8px;padding:8px var(--gutter);border-top:1px solid var(--rule);background:var(--surface)}
+  .dk-mini .notef{flex:1}
+  .mg-pic{grid-template-columns:minmax(0,1fr)}
+  .mg-mid{grid-auto-flow:column;justify-content:center}
+  .cpop.dk-pop,.cpop.cs-hand,.cpop.cs-parent,.cpop.cs-ratings{width:100%}
+  /* Whom a saved reply is for and what it sets is read whole on a phone, never cut. */
+  .dk-row .m{white-space:normal;flex-wrap:wrap}
+}
+@media (min-width:640px){.dk-send .i.only-phone{display:none}}
+/* ---- Loading: what is coming, at its size. */
+.cs-navs{width:118px;height:24px;border-radius:12px}
+.cs-skel>div{display:grid;gap:9px}
+.cs-skh{width:min(46%,420px);height:32px;border-radius:9px}
+.cs-skel .cs-sub{margin:0}
+.cs-skel .cs-sub>.skel{height:14px}
+.cs-skel .cs-sub>.cs-skp{width:58px;height:22px;border-radius:11px}
+.cs-skel .cs-sub>.cs-skf{width:24px;height:24px;border-radius:50%}
+.cs-skm{flex:none;width:var(--tap);height:var(--tap);border-radius:var(--radius)}
+.cs-skb{height:56px;border-radius:18px}
+.cs-skd{height:176px;border-radius:var(--radius-l)}
+.cs-skc{display:flex;align-items:center;gap:12px}
+.cs-skc .skel-col{flex:1;display:grid;gap:8px}
+@media (max-width:639.98px){.cs-skd{height:60px;margin:8px var(--gutter);border-radius:22px}.cs-skel{align-items:flex-start}}
+/* ---- What a second day at the desk asked for. */
+/* What Send and next did, on the case it was done to: a press back to it from the one it went on to. */
+.cs-did{display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:min(100%,420px);height:28px;padding:0 12px 0 9px;border-radius:var(--radius-full);background:var(--wash-strong);color:var(--ink-soft);font-size:var(--m);font-weight:var(--weight-medium)}
+.cs-did>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cs-did:hover{color:var(--accent-ink)}
+/* How a message came, its mark with its word. */
+.cs-via{display:inline-flex;align-items:center;gap:4px}
+/* The priority menu: each level and what it would do to the promises. */
+.cmenu.cs-prs{min-width:260px}
+.cs-prs [role=menuitem]{align-items:flex-start}
+.cs-prs [role=menuitem]>.pr{margin-top:2px}
+.cs-prl{display:grid;gap:1px;min-width:0}
+.cs-would{color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-normal)}
+.cs-would.late{color:var(--bad)}
+/* Whether the agent will still see the case, said before it is handed over. */
+.cs-sight{display:flex;align-items:center;gap:6px;margin:0;color:var(--ink-mute);font-size:var(--m)}
+/* The customer's other open cases, possibly the same matter: the merge a press away. */
+.cs-twins{border:1px solid color-mix(in oklch,var(--warn) 40%,transparent);background:var(--warn-wash)}
+.cs-twins .card-h h2{display:inline-flex;align-items:center;gap:6px}
+.cs-twins .card-h h2>.i{color:var(--warn)}
+.cs-twins .rel-row{display:flex;align-items:center;gap:10px}
+.cs-twins .rel-row>a{flex:1;min-width:0;display:grid}
+.cs-twins .rel-row .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sv-whose{display:flex;align-items:center;gap:8px;margin:0;color:var(--ink-soft);font-weight:var(--weight-medium)}
+@media (max-width:639.98px){.cs-bar>.cs-did{display:inline-flex}}
+/* A case the agent may read and not answer says so where the reply box would be. */
+.cs-ro{display:flex;align-items:center;gap:8px;margin:0;padding:12px 16px;border-radius:var(--radius-l);background:var(--wash);color:var(--ink-soft);font-weight:var(--weight-medium)}
+.cs-ro>.i{flex:none;color:var(--ink-mute)}
+.cs-prm{display:inline-grid;place-items:center;width:16px;min-height:20px;flex:none}
+@media (max-width:639.98px){.cs-ro{margin:8px var(--gutter)}}
+/* The promises in the head press open the response time that set them. */
+.stbtn.cs-prom{flex-wrap:wrap;gap:4px 8px;max-width:100%;text-align:start}
+.cs-prom>:is(.sla,.late){white-space:normal}
+.cs-prom .cs-opens{color:var(--ink-mute)}
+.cpop.cs-rule{width:360px;padding:12px;display:grid;gap:8px}
+.cs-rl{display:grid;gap:2px;padding-block-start:8px;border-block-start:1px solid var(--edge)}
+.cs-rls{font-size:var(--m)}
+.cs-hrs{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
+.cs-hrs>.i{color:var(--ink-mute)}
+.cs-hrs .pickc{position:relative;cursor:pointer}
+.cs-hrs .pickc select{appearance:none;-webkit-appearance:none;max-width:200px;border:0;outline:0;background:none;padding:0;font:inherit;font-weight:var(--weight-strong);color:var(--ink);cursor:pointer}
+.cs-hrs .pickc:focus-within{box-shadow:inset 0 0 0 1.5px var(--accent-ink)}
+@media (max-width:639.98px){.cpop.cs-rule{width:100%}}
+.mg-key{gap:14px;margin:0;color:var(--ink-mute);font-size:var(--m)}
+.mg-key span{display:inline-flex;align-items:center;gap:6px}
+.cs-rkey{display:flex;flex-wrap:wrap;gap:6px 14px;margin:0;padding-block-start:8px;border-block-start:1px solid var(--edge);color:var(--ink-mute);font-size:var(--m)}
+
+/* Split. A customer's message's "…", quiet at the end of its line; a line naming another case is a link to it. */
+.cs-mm{color:var(--ink-mute);margin-block:-4px}
+@media (pointer:fine){.cs-mm.btn.sm.icon{width:28px;min-height:28px}}
+.cs-ev a{color:var(--accent-ink);font-weight:var(--weight-strong)}
+/* The sheet: the subject, the customer's messages to take each a bubble of theirs, ticked ones in the accent; whose it is and how pressing. */
+.sp{display:grid;gap:var(--space-5)}
+.sp-take{display:grid;gap:8px;min-width:0;margin:0;padding:0;border:0}
+.sp-take legend{display:flex;align-items:center;gap:6px;margin-bottom:6px;padding:0}
+.sp-m{display:flex;align-items:flex-start;gap:12px;min-width:0;padding:10px 14px;border-radius:14px 14px 14px 6px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--rule-strong);cursor:pointer}
+.sp-m.on{background:var(--accent-wash);box-shadow:inset 0 0 0 1.5px var(--accent-ink)}
+.sp-m input{margin-top:1px}
+.sp-w{display:grid;gap:2px;min-width:0}
+.sp-t{display:-webkit-box;overflow:hidden;-webkit-line-clamp:2;-webkit-box-orient:vertical;color:var(--ink);overflow-wrap:anywhere}
+.sp-w .meta{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px}
+.sp-copy{color:var(--accent-ink);font-weight:var(--weight-medium)}
+.sp-pr .chip{gap:6px}
+.dialog-foot .btn .i{margin-inline-end:6px}
+/* What it needs of whoever takes it, and while nobody can yet, what it waits for: amber, as waiting is. */
+.cs-waits{color:var(--warn)}
+.stbtn.cs-skills{flex-wrap:wrap;gap:4px;max-width:100%}
+.cs-addsk{display:inline-flex;align-items:center;gap:4px;color:var(--ink-mute)}
+.cmenu.cs-skillp{min-width:240px}
+.cs-skillp .cs-skw{margin:2px 8px 6px;max-width:30ch}
+.cs-skillp .cs-skt{margin:8px 8px 2px;color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-strong)}
+.cs-skillp [role=menuitemcheckbox]{gap:10px}

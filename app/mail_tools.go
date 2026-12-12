@@ -1,0 +1,85 @@
+package app
+
+import "llocal.app/kit"
+
+// The mail and calendar tools a person's AI agent has, each one of the routes in mail.go,
+// called as that person.
+
+func mailTools(app *kit.App) {
+	app.Tool("GET /api/setup/connections", kit.Tool{Name: "connection_setup", Title: "What to enter at Google or Microsoft",
+		Description: "For an Admin: what to make at Google Cloud's console or Microsoft Entra so the company's own mail and calendar connect: each app's name, the return address to enter, " +
+			"the permissions to add, and notes (Google: a consent screen of type Internal; a personal gmail.com only in Testing mode, connected again weekly; Microsoft: the certificate to upload, " +
+			"so no secret crosses). The same for Slack (the manifest to make its app from, and whether a sleeping app can miss Slack's three seconds), Zoom (its Server-to-Server OAuth app's scopes), " +
+			"and Teams (its channels, and how a channel's workflow address is made). Also whether secrets can be kept yet (sealing: CRM_SEAL_KEY is set), and the mail settings. Nothing here is a secret."})
+	app.Tool("GET /api/connections", kit.Tool{Name: "connection_status", Title: "See connected mailboxes",
+		Description: "The person's connections (every one, for an Admin): system, address, who connected it, what was granted, its state (connected, failing, reconnect, disconnected) " +
+			"and error, and each mailbox's sync: when it last read, how far back its first sync has got, and slices that failed with when they are tried again. Tokens are never shown."})
+	app.Tool("POST /api/mail/draft", kit.Tool{Name: "draft_email", Title: "Draft an email",
+		Description: "Fills in an email from a record without sending it: a template's words or the ones given, merge fields like {{Contact.FirstName}} worked out on the record, " +
+			"the person's signature, the address it would go from and to. A merge field the record has nothing for is left as written and named in unfilled: " +
+			"write it in or take it out, since send_email refuses while one is left. Show it to the person before send_email.",
+		Input: args("record_id integer: the record it is written on", "person_id? integer: a lead or contact it is to", "to? strings: addresses it goes to",
+			"cc? strings: addresses to copy", "bcc? strings: addresses to copy unseen by the rest", "subject? string: the subject", "body? string: the words, as plain text",
+			"template_id? integer: a template, from list_templates", "quote_id? integer: a quote it sends, written on its opportunity: with no words given, the quote's own, {{Quote.Link}} where its link will go")})
+	app.Tool("POST /api/mail/send", kit.Tool{Name: "send_email", Title: "Send an email",
+		Description: "Sends an email from a record through the person's own connected mailbox: logged on the record at once and sent within a minute, or at send_at. " +
+			"No tracking is added. Replies thread when reply_to names the message answered. With quote_id the mail sends that quote: it is shared as it goes (a Draft becomes Sent) and " +
+			"{{Quote.Link}} in the words becomes its customer's link; attach its PDF from quote_pdf. Always show the person the draft and ask before sending.",
+		Input: args("record_id integer: the record it is written on", "person_id? integer: a lead or contact it is to", "to? strings: addresses it goes to",
+			"cc? strings: addresses to copy", "bcc? strings: addresses to copy unseen by the rest", "subject? string: the subject", "body? string: the words, as plain text",
+			"template_id? integer: a template, from list_templates", "file_ids? integers: files on the record to attach", "reply_to? integer: the message it answers",
+			"send_at? string: send later, like 2026-12-08T15:00:00Z", "key? string: a key of your own for this message: sent again with the same key, it goes once",
+			"quote_id? integer: a quote the mail sends")})
+	app.Tool("DELETE /api/mail/{item}", kit.Tool{Name: "take_back_email", Title: "Take back an email that hasn't gone",
+		Description: "Takes back a message the person sent for later, before it goes: nothing is sent, and it leaves the record. Answers what it was (record_id, to, cc, bcc, " +
+			"subject, body, file_ids, reply_to), to write again or send with send_email. Ask the person first.",
+		Input: args("item integer: the message, from the record's timeline")})
+	app.Tool("GET /api/templates", kit.Tool{Name: "list_templates", Title: "List email templates",
+		Description: "The email templates the person may use: their own, and those in shared folders, each with its subject, body with merge fields, and whose fields they are."})
+	app.Tool("POST /api/templates", kit.Tool{Name: "make_template", Title: "Make an email template",
+		Description: "Makes an email template. A folder shares it with everyone; with none it is the person's own. Merge fields like {{Contact.FirstName}} are checked against the object's fields.",
+		Input: args("name string: its name", "folder? string: a shared folder to put it in", "object? string: whose fields its merge fields are: contact, lead, account, opportunity, case",
+			"subject string: the subject", "body string: the words, as plain text")})
+	app.Tool("GET /api/sequences", kit.Tool{Name: "list_sequences", Title: "List sequences",
+		Description: "Every sequence: its steps (mail from a template, or a task, each after a wait of days), each step's report (sent, replied, booked), how many are in it now and why people stopped. " +
+			"With people named, which of them are in each now, and how many of its steps are done for them: never enrol someone already in.",
+		Input: args("people? string: leads' and contacts' ids, separated by commas")})
+	app.Tool("POST /api/sequences/{id}/enrol", kit.Tool{Name: "enrol", Title: "Enrol people in a sequence",
+		Description: "Puts leads or contacts in a sequence; its mail goes from the person's own mailbox, spaced, inside sending hours, up to the mailbox's day's number, and stops on a reply, " +
+			"a bounce, a booked meeting or an unsubscribe. 250 at a time at most: it is not a newsletter tool. Answers who was skipped and why. Ask the person first.",
+		Input: args("id integer: the sequence, from list_sequences", "people integers: the leads' and contacts' ids")})
+	app.Tool("GET /api/sequences/{id}/people", kit.Tool{Name: "sequence_people", Title: "See who is in a sequence",
+		Description: "Who is and was in a sequence, the newest first: each lead or contact the person may read, how many of its steps are done for them, when the next is due, " +
+			"and why they stopped (replied, bounced, booked, unsubscribed, by_hand).",
+		Input: args("id integer: the sequence, from list_sequences")})
+	app.Tool("GET /api/calendar/free", kit.Tool{Name: "free_times", Title: "Find free times",
+		Description: "When the person is free for a meeting of a length over the next days, inside the company's business hours, from their connected calendar and their events here, as UTC times. " +
+			"With colleagues named, when all of them are free.",
+		Input: args("days? integer: how many days ahead, 1 to 14; 7 unless set", "minutes? integer: the meeting's length; 30 unless set", "with? string: colleagues' ids, separated by commas")})
+	app.Tool("POST /api/connections/practice", kit.Tool{Name: "connect_practice_mailbox", Title: "Connect a practice mailbox",
+		Description: "For an Admin: connects a practice mailbox and calendar at their own address, for trying mail out before Google or Microsoft is set up. " +
+			"Mail written through it is kept on its record and goes to nobody. Ask the person first."})
+	app.Tool("POST /api/connections/ask", kit.Tool{Name: "ask_for_mail", Title: "Ask an Admin to set up mail",
+		Description: "For a person who can't write from the CRM because nobody has joined it to the company's Google or Microsoft 365 yet: tells every Admin, in their bell and by mail, " +
+			"once a day at most; with about chat, it asks for Slack, Teams or Zoom instead. It answers when they were asked. Ask the person first.",
+		Input: args("about? string: chat to ask for Slack, Teams or Zoom; mail unless set")})
+	app.Tool("GET /api/booking-pages", kit.Tool{Name: "booking_pages", Title: "List booking pages",
+		Description: "The person's booking pages and their teams': each one's address to give a stranger, what to expect and where, its lengths, hours, gap, questions and meeting link, " +
+			"and for each kind of link (meet, teams, zoom) whether its bookings would get one now (ready, practice, or off with why)."})
+	app.Tool("GET /api/events/{id}/booking", kit.Tool{Name: "event_booking", Title: "Read an event's booking",
+		Description: "Whether an event was booked by a stranger on a booking page: the page's name and address, whether the person may move or cancel it, whether what the booker is sent reaches them " +
+			"(mailed is false while the host's mail is a practice one, which goes to nobody), and for who may change it the booker's own page. Null when nobody booked it.",
+		Input: args("id integer: the event")})
+	app.Tool("POST /api/events/{id}/booking/move", kit.Tool{Name: "move_booking", Title: "Move a booked meeting",
+		Description: "Moves a meeting a stranger booked to another time still to come, keeping its length; the booker is mailed the new time with their link to move or cancel, where the host's mail sends. Ask the person first.",
+		Input:       args("id integer: the event", "start string: the new start, a UTC time like 2026-12-15T17:00:00Z")})
+	app.Tool("POST /api/events/{id}/booking/cancel", kit.Tool{Name: "cancel_booking", Title: "Cancel a booked meeting",
+		Description: "Cancels a meeting a stranger booked: it leaves the host's calendar, the event goes to the Recycle Bin, and the booker is mailed with a link to book another time, where the host's mail sends. Ask the person first.",
+		Input:       args("id integer: the event")})
+	app.Tool("POST /api/mail/{item}/private", kit.Tool{Name: "mark_mail_private", Title: "Make a mail thread private",
+		Description: "Makes a thread from the person's own mailbox theirs alone, or with private false, read as the company reads mail again.",
+		Input:       args("item integer: a message of the thread", "private boolean: true to make it private")})
+	app.Tool("POST /api/mail/ignore", kit.Tool{Name: "stop_logging", Title: "Stop logging an address",
+		Description: "Keeps every message to or from an address out of the CRM from now on, or with stop false lets it in again.",
+		Input:       args("address string: the email address", "stop boolean: true to stop logging it")})
+}

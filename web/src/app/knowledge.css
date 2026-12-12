@@ -1,0 +1,67 @@
+/* Knowledge and an article: what they share with the lists and records, before their own sheet. */
+
+/* A share of a whole: a short bar. */
+.share{display:inline-block;flex:none;width:56px;height:5px;border-radius:3px;background:var(--rule-strong);overflow:hidden;vertical-align:middle}
+.share>i{display:block;width:calc(var(--p) * 1%);height:100%;border-radius:3px;background:var(--ink-soft)}
+.share.wide{width:100%}
+.grow{flex:1 1 auto}
+.card-h{display:flex;align-items:center;gap:10px;min-height:48px;padding:0 10px 0 var(--pad)}
+.card-h h2{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card-h .n{color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium)}
+.sheet{background:var(--surface);border-radius:var(--radius-l);box-shadow:var(--shadow-1);overflow:hidden}
+
+/* Views over a list: a few tabs, the rest in a menu; under them the filters that are on, as chips. */
+.viewbar{display:flex;align-items:center;gap:var(--space-5);margin-bottom:var(--space-3);border-bottom:1px solid var(--rule)}
+.viewbar-a{display:flex;align-items:center;gap:8px;margin-left:auto;padding-bottom:6px}
+.filterbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:var(--space-4);color:var(--ink-mute)}
+.filterbar .end{display:flex;align-items:center;gap:2px;margin-left:auto}
+@media (max-width:639.98px){
+  .viewbar{margin-inline:calc(-1 * var(--gutter));padding-inline:var(--gutter)}
+}
+@media (max-width:639.98px){
+  .filterbar{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline:calc(-1 * var(--gutter));padding-inline:var(--gutter);-webkit-mask:linear-gradient(90deg,#000 calc(100% - 28px),#0000);mask:linear-gradient(90deg,#000 calc(100% - 28px),#0000)}
+  .filterbar .end{display:none}
+}
+
+/* A record's tabs on a phone. */
+.rtabs{display:none}
+@media (max-width:639.98px){
+  .rtabs{display:flex;gap:var(--space-5);margin:0 calc(-1 * var(--gutter)) var(--space-3);padding:0 var(--gutter);border-bottom:1px solid var(--rule)}
+  .rtabs a{display:inline-flex;align-items:center;gap:6px;height:44px;margin-bottom:-1px;border-bottom:2px solid transparent;color:var(--ink-mute);font-weight:var(--weight-medium)}
+  .rtabs a:first-child{border-bottom-color:var(--accent-ink);color:var(--ink);font-weight:var(--weight-strong)}
+}
+.chart .ar{fill:var(--accent-fill);opacity:.09}
+@media (pointer:coarse){
+  .seg>*{height:36px}
+}
+.filterbar .chip.on b{font-weight:var(--weight-heavy)}
+@media (max-width:639.98px){
+  .viewbar-a .newbtn{position:fixed;z-index:25;right:var(--space-4);bottom:calc(var(--dock) + var(--space-4));min-height:52px;padding:0 var(--space-5) 0 var(--space-4);border-radius:var(--radius-full);box-shadow:var(--shadow-pop)}
+  .page:has(.newbtn){padding-bottom:calc(var(--dock) + 84px)}
+}
+@media (max-width:639.98px){
+  .page:has(.bulk) .newbtn,.saveview+.btn,.shell:has(.cpop:popover-open,dialog[open]) .newbtn{display:none}
+}
+@media (max-width:639.98px){.viewbar .views{-webkit-mask:linear-gradient(90deg,#000 calc(100% - 32px),#0000);mask:linear-gradient(90deg,#000 calc(100% - 32px),#0000)}
+}
+.savepop .seg{display:flex}.savepop .seg>*{flex:1}
+@media (max-width:639.98px){
+  .filterbar .seg.only-phone{margin-left:auto}
+}
+.skel-r{display:flex;align-items:center;gap:var(--space-6);height:44px;padding:0 var(--pad);border-bottom:1px solid var(--rule)}
+.skel-r:last-child{border-bottom:0}
+.state h2{color:var(--ink);font-size:var(--b)}
+.state p{max-width:44ch}
+.state .btn{margin-top:var(--space-1)}
+.seg>button{cursor:pointer}
+.skel.tall{height:22px}
+.skel-col,.skel-c{display:grid;gap:10px}
+.skel-c{padding:var(--space-5) var(--pad)}
+@media (max-width:639.98px){
+  .rtabs a:first-child{border-bottom-color:transparent;color:var(--ink-mute);font-weight:var(--weight-medium)}
+  .rtabs a.on{border-bottom-color:var(--accent-ink);color:var(--ink);font-weight:var(--weight-strong)}
+}
+.skel.block{height:96px;border-radius:10px}
+.pickc.day{display:inline-flex;flex:none;gap:0;padding-right:4px}
+.pickc.day>input[type=text]{flex:none;width:9ch;height:auto;min-height:0;padding:0;box-shadow:none}
+.pickc.day .day-b{position:static;width:22px;height:22px}

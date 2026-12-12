@@ -1,0 +1,10 @@
+[
+  {"name": "Maya Okafor", "email": "maya@alderwoodkitchen.example", "owner": true},
+  {"name": "Tom Lindqvist", "email": "tom@alderwoodkitchen.example", "roles": ["manager"], "groups": ["Sales"]},
+  {"name": "Sam Idowu", "email": "sam@alderwoodkitchen.example", "roles": ["sales"], "groups": ["Sales"]},
+  {"name": "Luis Ortega", "email": "luis@alderwoodkitchen.example", "roles": ["support"], "groups": ["Tier 1"]},
+  {"name": "Priya Shah", "email": "priya@alderwoodkitchen.example", "roles": ["viewer"]},
+  {"name": "Kai Wen", "email": "kai@alderwoodkitchen.example", "roles": ["support"], "groups": ["Tier 1", "Tier 2"]},
+  {"name": "Hannah Cole", "email": "hannah@alderwoodkitchen.example", "roles": ["sales"]},
+  {"name": "Ana Brandt", "email": "ana@alderwoodkitchen.example", "roles": ["sales"]}
+]

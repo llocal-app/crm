@@ -1,0 +1,157 @@
+/* Setup for support: promises drawn as lengths on a week, holidays on a year, and where mail
+   stands. On the kit's tokens; a phone is under 640px. */
+.sl{display:grid;gap:var(--space-3);margin-bottom:var(--space-4);padding:var(--space-4) var(--pad) var(--pad)}
+.sl.off .sl-track{opacity:.5}
+.sl-h{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;min-height:36px}
+input.sl-name{flex:0 1 180px;min-width:0;height:34px;padding:0 8px;margin-left:-8px;border:0;border-radius:9px;outline:0;background:none;color:var(--ink);font:inherit;font-weight:var(--weight-heavy)}
+input.sl-name:hover{background:var(--wash)}
+input.sl-name:focus-visible{background:var(--surface);box-shadow:inset 0 0 0 1.5px var(--accent-ink),0 0 0 3px var(--accent-tint)}
+input.sl-name.invalid{box-shadow:inset 0 0 0 1.5px var(--bad)}
+.sl .swl{display:inline-flex;align-items:center;gap:8px;color:var(--ink-soft);font-size:var(--m);font-weight:var(--weight-medium);cursor:pointer}
+.sl .pickc{position:relative;cursor:pointer}
+.sl .pickc select,.smail .pickc select{appearance:none;-webkit-appearance:none;border:0;outline:0;background:none;padding:0 2px 0 0;font:inherit;font-weight:var(--weight-medium);color:var(--ink);cursor:pointer}
+.sl .pickc:focus-within,.smail .pickc:focus-within{box-shadow:inset 0 0 0 1.5px var(--accent-ink)}
+.sl-f{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:var(--m)}
+.sl .field-error{margin:0}
+.sl-when>button{font:inherit;font-size:var(--m);font-weight:var(--weight-medium);cursor:pointer}
+.sl-when>button:disabled{cursor:default;opacity:.5}
+/* The picture: a week across. Open time is white at its full width; a night or a weekend is a hatched sliver, since no
+   clock runs in it. A clock is solid where it runs and a thread where it waits, and ends in a ring at the hour it runs out. */
+.sl-pic{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:var(--space-4);margin-top:4px}
+.sl-labels{display:grid;grid-template-rows:repeat(3,48px);padding-top:50px}
+.sl-l{display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:center;align-items:center;gap:1px 10px;color:var(--ink-soft);font-size:var(--m);font-weight:var(--weight-medium);white-space:nowrap}
+.sl-was{margin-inline-start:6px}
+.sl-was>b:empty{display:none}
+.sl-l b{grid-column:1;color:var(--ink);font-weight:var(--weight-strong)}
+input.sl-len{grid-row:1 / 3;grid-column:2;width:7ch;height:28px;min-height:0;padding:0 6px;border:0;border-radius:8px;outline:0;background:var(--surface);box-shadow:inset 0 0 0 1px var(--edge);color:var(--ink);font:inherit;font-size:var(--m);font-weight:var(--weight-strong);text-align:center}
+.sl-track{min-width:0}
+.sl-days{position:relative;height:20px;overflow:hidden;color:var(--ink-soft);font-size:var(--m);font-weight:var(--weight-medium)}
+.sl-days span{position:absolute;top:0;padding-left:6px;overflow:hidden;white-space:nowrap}
+.sl-days .shut{padding:0;color:var(--ink-mute);font-size:10px;font-weight:var(--weight-normal);text-align:center;line-height:20px}
+.sl-rows{position:relative;display:grid;grid-template-rows:repeat(3,48px);padding-top:30px;border-radius:12px;background:var(--wash-strong);overflow:hidden}
+.sl-ground{position:absolute;inset:0}
+.sl-ground i{position:absolute;top:0;bottom:0;background:var(--surface);box-shadow:inset 1px 0 0 var(--rule-strong)}
+.sl-ground small{position:absolute;top:6px;left:6px;color:var(--ink-mute);font-size:10px;white-space:nowrap}
+.sl-ground small+small{left:auto;right:6px}
+.sl-ground i.shut,.sl-key .shut{background:repeating-linear-gradient(135deg,var(--wash-strong) 0 4px,color-mix(in oklch,var(--ink) 14%,transparent) 4px 5px);box-shadow:none}
+.sl-at{position:absolute;z-index:3;top:0;bottom:0;width:28px;margin-left:-14px;cursor:ew-resize;touch-action:none}
+.sl-at::before{content:"";position:absolute;left:13px;top:24px;bottom:0;width:2px;border-radius:1px;background:var(--ink)}
+.sl-at span{position:absolute;top:4px;left:50%;translate:-50% 0;height:20px;padding:0 8px;border-radius:var(--radius-full);background:var(--ink);color:#fff;font-size:11px;font-weight:var(--weight-strong);line-height:20px;white-space:nowrap}
+.sl-at:focus-visible{outline:0}
+.sl-at:focus-visible span{box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--focus)}
+.sl-bar{position:relative}
+.sl-bar i{position:absolute;bottom:17px;height:14px}
+.sl-bar .thread{bottom:23px;height:2px;background:repeating-linear-gradient(90deg,var(--accent-ink) 0 4px,#0000 4px 8px);opacity:.6}
+.sl-bar .runs,.sl-key .runs{border-radius:4px;background:var(--accent-fill)}
+.sl-bar .ends{z-index:1;width:16px;height:16px;bottom:16px;margin-left:-8px;border-radius:50%;background:var(--surface);box-shadow:inset 0 0 0 3.5px var(--accent-fill)}
+.sl-key .thread{height:2px;background:repeating-linear-gradient(90deg,var(--accent-ink) 0 4px,#0000 4px 8px);opacity:.6}
+.sl-key .shut{height:12px;border-radius:3px}
+input.sl-len:focus-visible{box-shadow:inset 0 0 0 1.5px var(--accent-ink),0 0 0 3px var(--accent-tint)}
+input.sl-len.invalid{box-shadow:inset 0 0 0 1.5px var(--bad)}
+.sl-foot{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;color:var(--ink-mute);font-size:var(--m)}
+.sl-key{display:inline-flex;align-items:center;gap:6px}
+.sl-key i{display:inline-block;width:22px;height:8px}
+.sl-key .thread{height:2px}
+.sl-warn{display:inline-flex;align-items:center;gap:6px}
+.attn1{display:flex;align-items:center;gap:10px;margin-bottom:var(--space-4);padding:10px 12px 10px 14px;border-radius:var(--radius);background:var(--warn-wash);color:var(--warn);font-weight:var(--weight-medium)}
+.attn1 span{flex:1}
+/* Holidays: the year as twelve months, a mark for each. */
+.yr{position:relative;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));height:44px;border-radius:12px;background:var(--wash-strong);color:var(--ink-mute);font-size:11px;font-weight:var(--weight-medium);overflow:hidden}
+.yr span{padding:24px 0 0 6px;box-shadow:inset 1px 0 0 var(--rule-strong)}
+.yr span:first-child{box-shadow:none}
+.yr span.now{color:var(--ink);font-weight:var(--weight-strong)}
+.yr i{position:absolute;top:6px;height:14px;min-width:6px;border-radius:3px;background:var(--accent-fill)}
+.yr b{position:absolute;top:0;width:0;height:0;margin-left:-5px;border:5px solid #0000;border-top:7px solid var(--ink)}
+.hol-list{display:grid}
+.hol-list li{display:flex;flex-wrap:wrap;align-items:center;gap:10px;min-height:44px;border-top:1px solid var(--rule)}
+.hol-list li:first-child{border-top:0}
+.hol-list li>.i{color:var(--ink-mute)}
+.hol-list li>.meta{flex:1}
+.hol-new form{display:flex;flex-wrap:wrap;align-items:center;gap:8px;flex:1;padding:8px 0 0}
+.hol-new .in{flex:1 1 150px;min-width:0;min-height:38px}
+.hol-new .in[type=date]{flex:0 1 160px}
+.hol-new .field-error{flex-basis:100%;margin:0}
+@media (max-width:639.98px){
+  /* A phone: the name across, its first and last day side by side, then Add. */
+  .hol-new form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .hol-new .in:first-child,.hol-new .btn{grid-column:1 / -1}
+  .hol-new .in[type=date]{min-width:0;padding-inline:10px;font-size:15px}
+}
+/* Business hours: a card each, its week, then who uses it; the holidays each with the hours that keep it. */
+.hs{display:grid;gap:var(--space-3);margin-bottom:var(--space-4);padding:var(--space-4) var(--pad) var(--pad)}
+.hs .field-error{margin:0}
+.hs-def{background:var(--accent-tint);box-shadow:none;color:var(--accent-ink);font-weight:var(--weight-strong)}
+.hs .pickc{position:relative;cursor:pointer}
+.hs .pickc select{appearance:none;-webkit-appearance:none;min-width:0;max-width:min(260px,52vw);border:0;outline:0;background:none;padding:0;font:inherit;font-weight:var(--weight-medium);color:var(--ink);text-overflow:ellipsis;cursor:pointer}
+.hs .pickc:focus-within{box-shadow:inset 0 0 0 1.5px var(--accent-ink)}
+.hs-now{white-space:nowrap}
+.hs-sum{margin:-4px 0 0}
+.hs-uses{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding-top:var(--space-3);border-top:1px solid var(--rule)}
+.hs-uses+.hs-uses{padding-top:0;border-top:0}
+.hs-k{display:inline-flex;align-items:center;gap:6px;margin-inline-end:4px;color:var(--ink-soft);font-weight:var(--weight-medium)}
+.hs-team{padding-inline-end:4px}
+.hs-x{display:inline-grid;place-items:center;width:22px;height:22px;border:0;border-radius:50%;background:none;color:var(--ink-mute);cursor:pointer}
+.hs-x:hover{background:var(--wash-strong);color:var(--ink)}
+.hs-add{color:var(--accent-ink)}
+.hs-add select{color:var(--accent-ink)}
+.hol-by{display:flex;flex-wrap:wrap;gap:6px}
+.hol-k{cursor:pointer;font:inherit;font-size:var(--m)}
+.hol-how{margin:6px 0 0}
+@media (max-width:639.98px){
+  .hs{padding:var(--space-4)}
+  .hs .sl-h .pickc{flex:1 1 auto}
+  .hs .pickc select{max-width:100%}
+  .hs-uses .grow{display:none}
+  .hs-uses>.meta:last-child{flex-basis:100%}
+  .hol-list li>.meta{flex:1 1 auto}
+  .hol-by{flex-basis:100%;padding-inline-start:26px}
+}
+/* Support mail: where it stands, and what happens to a reply meanwhile. */
+.smail{display:grid;gap:var(--space-4);margin-bottom:var(--space-4);padding:var(--pad)}
+.sm-now{display:flex;align-items:center;gap:var(--space-4)}
+.sm-now p{margin-top:2px;max-width:60ch}
+.sm-road{display:flex;align-items:stretch;gap:0;padding:var(--space-4);border-radius:var(--radius);background:var(--wash)}
+.sm-node{display:grid;justify-items:center;align-content:center;gap:4px;flex:1 1 0;min-width:0;padding:12px 8px;border-radius:12px;text-align:center;color:var(--ink-soft)}
+.sm-node b{font-weight:var(--weight-strong)}
+.sm-node.on{background:var(--surface);box-shadow:var(--shadow-1);color:var(--ink)}
+.sm-node.dead{color:var(--ink-mute);border:1px dashed var(--edge)}
+.sm-line{flex:0 0 28px;align-self:center;height:2px;background:var(--ink-mute)}
+.sm-line.dead{background:repeating-linear-gradient(90deg,var(--edge) 0 3px,#0000 3px 7px)}
+.sm-in{display:flex;align-items:flex-start;gap:8px}
+.sm-in>.i{flex:none;margin-top:3px}
+.sm-in a{color:var(--accent-ink);font-weight:var(--weight-strong)}
+.sm-list li{display:flex;flex-wrap:wrap;align-items:center;gap:10px;min-height:52px;border-top:1px solid var(--rule)}
+.sm-list li:first-child{border-top:0}
+.sm-list li>.i{color:var(--ink-mute)}
+.sm-list li.off b{color:var(--ink-mute)}
+.smail .swl{display:inline-flex;align-items:center;gap:8px;color:var(--ink-soft);font-size:var(--m);font-weight:var(--weight-medium)}
+a.sm-held{display:flex;align-items:center;gap:var(--space-4)}
+a.sm-held>div{flex:1;min-width:0}
+a.sm-held>.i{color:var(--ink-mute)}
+.sm-n{font-weight:var(--weight-strong);white-space:nowrap}
+/* Setup home's tiles. */
+.st-p{display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);align-items:center;gap:2px 10px;width:100%}
+.st-p .meta{grid-column:1 / -1}
+.su-t:has(.st-h){min-width:0}
+.su-p:has(.st-h){grid-template-columns:minmax(0,1fr)}
+.st-h{display:grid;width:100%;min-width:0}
+.st-h b,.st-h .meta{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.st-b{position:relative;height:8px;border-radius:4px;background:var(--wash-strong)}
+.st-b i{position:absolute;inset:0 auto 0 0;border-radius:4px;background:var(--accent-line)}
+.st-b i:first-child{z-index:1;background:var(--accent-fill)}
+@media (max-width:639.98px){
+  .sl-h .grow{display:none}
+  input.sl-name{flex:1 1 100%}
+  .sl-pic{grid-template-columns:minmax(0,1fr);row-gap:10px}
+  .sl-labels{grid-template-rows:none;gap:8px;padding:0}
+  .sl-days span{padding-left:2px;font-size:10px}
+  .sl-days span.shut,.sl-ground small{display:none}
+  .sl-cap{position:absolute;z-index:4;left:4px;top:0;padding:2px 6px;border-radius:6px;background:var(--surface);box-shadow:var(--shadow-1);font-size:10px;line-height:1.2;color:var(--ink-soft);white-space:nowrap}
+  .sm-road{flex-direction:column;align-items:stretch}
+  .sm-line{flex:0 0 16px;width:2px;height:16px;align-self:center}
+  .sm-line.dead{background:repeating-linear-gradient(180deg,var(--edge) 0 3px,#0000 3px 7px)}
+  .sm-now{align-items:flex-start;flex-direction:column;gap:12px}
+}
+/* With a team, a mailbox's cases can go straight to someone on it: a second line under its address. */
+.sm-give{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;flex-basis:100%;padding:0 0 12px 28px}
+@media (max-width:639.98px){.sm-give{padding-left:0}.sm-give .seg>*{height:44px}}

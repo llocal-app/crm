@@ -1,0 +1,226 @@
+/* Mail on a record: the composer, a thread on the timeline, who is asked to an event, and the strip of free times. */
+crm-mail{display:block;min-width:0}
+.cmpf-mail{padding:var(--space-3) var(--space-4) var(--space-3)}
+/* One column that never grows past its box: a long address or name is cut short, not the page pushed wide. */
+.ml,.th-b,.th-m,crm-free{grid-template-columns:minmax(0,1fr)}
+.ml{display:grid;gap:2px;min-width:0}
+.ml.over{outline:2px dashed var(--accent-ink);outline-offset:6px;border-radius:var(--radius)}
+.ml-bone{display:grid;gap:14px;padding:var(--space-2) 0}
+.ml-row{display:flex;align-items:flex-start;gap:10px;min-height:40px;padding:5px 0;border-block-end:1px solid var(--rule)}
+.ml-row:focus-within{border-block-end-color:var(--accent-ink)}
+.ml-l{flex:none;inline-size:28px;padding-block-start:5px;color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium)}
+.ml-chips{display:flex;flex:1;flex-wrap:wrap;align-items:center;gap:6px;min-width:0;cursor:text}
+.ml-c{max-inline-size:100%;padding-inline-end:4px;color:var(--ink)}
+.ml-c.watch{background:var(--warn-wash);box-shadow:inset 0 0 0 1px color-mix(in oklch,var(--warn) 35%,transparent)}
+.ml-n{overflow:hidden;min-width:0;text-overflow:ellipsis;white-space:nowrap}
+.ml-c{min-width:0}
+.ml-out{flex:0 1 auto;overflow:hidden;min-width:0;color:var(--warn);font-size:var(--m);text-overflow:ellipsis;white-space:nowrap}
+.ml-x{display:grid;place-items:center;flex:none;inline-size:20px;block-size:20px;border-radius:50%;color:var(--ink-mute);cursor:pointer}
+input.ml-in,input.ml-s{inline-size:auto;min-width:0;min-height:0;padding:0;border:0;border-radius:0;outline:0;background:none;box-shadow:none;font:inherit;color:var(--ink);transition:none}
+input.ml-in:focus-visible,input.ml-s:focus-visible{box-shadow:none}
+input.ml-in{flex:1 1 140px;block-size:28px}
+.ml-in::placeholder,.ml-s::placeholder{color:var(--placeholder)}
+.ml-sug{background:none;box-shadow:none;border:1px dashed var(--rule-strong);color:var(--ink-mute);cursor:pointer}
+.ml-more{display:flex;flex:none;gap:2px;padding-block-start:2px}
+.ml-more .both{display:none}
+.ml-more button{min-inline-size:36px;block-size:28px;padding:0 6px;border-radius:8px;color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium);cursor:pointer}
+input.ml-s{inline-size:100%;min-height:40px;border-block-end:1px solid var(--rule);font-weight:var(--weight-strong)}
+input.ml-s:focus-visible{border-block-end-color:var(--accent-ink)}
+input.ml-s.invalid,.ml-row.bad{border-block-end-color:var(--bad)}
+.ml-b{min-height:132px;max-height:46vh;overflow-y:auto;padding:var(--space-3) 0;outline:0;color:var(--ink);line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+.ml-b:empty::before{content:attr(data-ph);color:var(--placeholder)}
+/* With only the signature in it, the first line says what goes there, over the caret's own line. */
+.ml-b{position:relative}
+.ml-b.ph:not(:empty)::before{content:attr(data-ph);position:absolute;color:var(--placeholder);pointer-events:none}
+.mf{display:inline-flex;align-items:center;block-size:22px;margin:0 1px;padding:0 8px;border-radius:var(--radius-full);background:var(--warn-wash);box-shadow:inset 0 0 0 1px color-mix(in oklch,var(--warn) 40%,transparent);color:var(--warn);font-size:var(--m);font-weight:var(--weight-strong);white-space:nowrap;cursor:pointer;user-select:all}
+.mf.fill{background:var(--accent-tint);box-shadow:none;color:var(--accent-ink);cursor:default}
+.ml-gap{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 var(--space-2);color:var(--ink-mute);font-size:var(--m)}
+.ml-files{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding-block-end:var(--space-3)}
+.ml-file{max-inline-size:100%;padding-inline-end:4px}
+.ml-lim{display:inline-flex;align-items:center;gap:8px;margin-inline-start:auto;color:var(--ink-mute);font-size:var(--m);white-space:nowrap}
+.ml-lim crm-share{inline-size:48px}
+.ml-files.over .ml-lim{color:var(--warn)}
+.ml-f{display:flex;align-items:center;gap:6px;min-width:0;padding-block-start:var(--space-3);border-block-start:1px solid var(--rule)}
+.ml-f .grow{flex:1 1 auto}
+.ml-from{display:inline-flex;flex-wrap:wrap;align-items:center;gap:2px 6px;min-width:0;margin-inline-end:6px;color:var(--ink-mute);font-size:var(--m)}
+.ml-prac{block-size:22px;padding:0 8px;font-size:var(--m)}
+.ml-send{display:inline-flex;flex:none;gap:1px}
+.ml-send .btn:first-child{border-start-end-radius:4px;border-end-end-radius:4px}
+.ml-send .btn:last-child{gap:2px;padding-inline:10px 8px;border-start-start-radius:4px;border-end-start-radius:4px}
+/* The address it goes from is never cut: where the foot is narrow, what a practice mailbox does goes under it, whole. */
+.ml-addr{min-width:0;overflow-wrap:anywhere}
+.ml-pn{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+/* A message taken back from going later says when it was to go, in Pending's amber, and puts it back in one press. */
+.ml-was{display:flex;align-items:center;gap:8px;margin:0 0 var(--space-3);color:var(--warn);font-size:var(--m);font-weight:var(--weight-medium)}
+.ml-was>span{flex:1;min-width:0}
+.ml-kept{display:flex;align-items:center;gap:8px;margin:0 0 var(--space-3);color:var(--ink-soft);font-size:var(--m)}
+.ml-kept>span{flex:1;min-width:0}
+.th-prac{display:inline-flex;align-items:center;gap:6px;color:var(--ink-soft)}
+.ml-nobox{display:inline-flex;align-items:center;gap:6px;margin-inline-end:6px;color:var(--ink-soft);font-weight:var(--weight-medium);white-space:nowrap}
+.ml-asked{display:inline-flex;align-items:center;gap:5px;color:var(--good);font-size:var(--m);font-weight:var(--weight-strong);white-space:nowrap}
+.ml-later{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:var(--space-3);border-radius:var(--radius);background:var(--wash)}
+.ml-later .chip{block-size:32px;background:var(--surface);cursor:pointer;font-variant-numeric:tabular-nums}
+.ml-later .chip:disabled{opacity:.5;cursor:default}
+.ml-later{scroll-margin-block-end:118px}
+.ml-later .chip span{color:var(--ink-mute)}
+.ml-at{position:relative;display:inline-flex}
+.ml-at input{position:absolute;inset:0;inline-size:100%;block-size:100%;min-height:0;padding:0;border:0;opacity:0;pointer-events:none}
+.ml-pop{inline-size:340px;max-inline-size:calc(100vw - 16px)}
+.ml-pop .in,.ml-place .in{inline-size:100%;margin-block-end:6px}
+.ml-place{display:grid;grid-template-columns:minmax(0,1fr);padding:var(--space-3);border-radius:var(--radius);background:var(--wash);scroll-margin-block-end:118px}
+.ml-place .ml-list{max-block-size:200px}
+.ml-place .in{background:var(--surface)}
+.ml-list{display:grid;max-block-size:280px;overflow-y:auto}
+.ml-fold{margin:6px 10px 2px;color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium)}
+.ml-none{margin:0;padding:14px 10px;color:var(--ink-mute)}
+.ml-all{display:flex;align-items:center;gap:10px;inline-size:100%;min-height:44px;padding:0 10px;border-radius:10px;color:var(--ink);font-weight:var(--weight-strong);text-align:start;cursor:pointer}
+.ml-all:disabled{color:var(--ink-mute);cursor:default}
+.ml-pop hr,.ml-place hr{margin:6px 0;border:0;border-block-start:1px solid var(--rule)}
+@media (hover:hover){.ml-x:hover,.ml-more button:hover,.ml-all:not(:disabled):hover{background:var(--wash)}.ml-sug:hover{color:var(--ink)}}
+@media (max-width:639.98px){
+  .cmpf-mail{padding:0;box-shadow:none}
+  input.ml-in,input.ml-s,.ml-b{font-size:16px}
+  .ml-row{min-height:48px}
+  .ml-x{inline-size:28px;block-size:28px}
+  .ml-more button{min-inline-size:44px;block-size:36px}
+  .ml-b{min-height:150px;max-height:none}
+  .ml-f{position:sticky;inset-block-end:0;flex-wrap:wrap;background:var(--surface);padding-block:var(--space-3)}
+  .ml-f .btn{min-height:44px}
+  .ml-f .btn.icon{inline-size:44px}
+  .ml-from{order:-1;flex:1 1 100%;margin:0 0 4px}
+  .ml-send .btn:first-child{padding-inline:var(--space-5)}
+  .ml-send .btn:last-child{padding-inline:12px 10px}
+  .ml-nobox{flex:1 1 100%;order:-1}
+  .ml-lim{flex:1 1 100%;margin:0}
+}
+
+/* A thread on the timeline. */
+crm-thread{display:contents}
+.th-h .ipop{display:none}
+.th-why{grid-column:2;margin:2px 0 0;color:var(--ink-mute);font-size:var(--m)}
+.th-h{gap:8px}
+.th-subj{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:start;cursor:pointer}
+.th-subj b{font-weight:var(--weight-strong)}
+button.th-priv{cursor:pointer;font:inherit;font-size:var(--m);font-weight:var(--weight-medium)}
+.th-share{margin-inline-start:4px;padding-inline-start:6px;border-inline-start:1px solid var(--rule-strong);color:var(--accent-ink)}
+.th-priv{display:inline-flex;align-items:center;gap:4px;flex:none;block-size:22px;padding:0 8px;border-radius:var(--radius-full);background:var(--wash-strong);color:var(--ink-soft);font-size:var(--m);font-weight:var(--weight-medium);white-space:nowrap}
+.th-act{display:grid;place-items:center;flex:none;inline-size:28px;block-size:28px;border-radius:8px;color:var(--ink-mute);cursor:pointer}
+/* A thread reads as the conversation it is, as a case's does: theirs at the start side on white, ours at the end side on the accent's wash. Who wrote is where it stands. */
+.th-b{grid-column:2;display:grid;gap:6px;margin-block-start:6px;min-width:0}
+.th-b>*{min-width:0}
+.th-m,.th-l{margin-inline-end:9%;border-radius:14px;background:var(--surface);box-shadow:var(--shadow-1)}
+.th-m.ours,.th-l.ours,.th-b>crm-mail{margin-inline:9% 0}
+.th-m.ours,.th-l.ours{background:color-mix(in oklch,var(--accent-wash) 70%,var(--surface))}
+.th-m{display:grid;gap:6px;padding:12px 14px;min-width:0}
+.th-m.fresh,.th-l.fresh{animation:lit 1.2s var(--ease)}
+.th-mh{display:flex;align-items:center;gap:8px;min-width:0;min-height:28px}
+.th-mh b{flex:none;font-weight:var(--weight-strong)}
+.th-mh time,.th-l time{flex:none;color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium);white-space:nowrap}
+.th-mh .grow{flex:1 1 auto}
+.th-to{overflow:hidden;min-width:0;text-overflow:ellipsis;white-space:nowrap}
+.th-x{margin:0;color:var(--ink);line-height:1.55;white-space:pre-line;overflow-wrap:anywhere}
+.th-files{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.th-files .chip{max-inline-size:100%;color:var(--ink)}
+.th-d{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0;color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium)}
+.th-ok{display:inline-flex;align-items:center;gap:4px;color:var(--good)}
+.th-l{display:flex;align-items:center;gap:8px;inline-size:auto;min-height:40px;padding:0 14px;text-align:start;cursor:pointer;min-width:0}
+.th-l b{flex:none;font-weight:var(--weight-medium);color:var(--ink-soft)}
+.th-p{flex:1;overflow:hidden;min-width:0;color:var(--ink-mute);text-overflow:ellipsis;white-space:nowrap}
+.cmpf-row input.chipin{inline-size:150px;min-height:0;block-size:28px;padding:0 11px;border:0;border-radius:var(--radius-full);background:var(--surface);box-shadow:inset 0 0 0 1px var(--rule-strong);font-size:inherit}
+.th-b .ml-b{min-height:84px}
+.th-b>crm-mail{padding:12px 14px;background:var(--surface);box-shadow:inset 0 0 0 1.5px var(--accent-ink);border-radius:14px}
+@media (hover:hover){.th-act:hover{background:var(--wash)}.th-l:hover{box-shadow:var(--shadow-1),inset 0 0 0 1px var(--rule-strong)}.th-subj:hover b{color:var(--accent-ink)}}
+@media (max-width:639.98px){
+  .th-act{inline-size:40px;block-size:40px;margin-inline:-4px}
+  .th-mh b{flex:0 1 auto;overflow:hidden;min-width:0;text-overflow:ellipsis;white-space:nowrap}
+  .th-to{flex:0 1 auto}
+  .th-h{flex-wrap:wrap}
+  .th-h .th-subj{white-space:normal;flex:1 1 100%}
+  .th-h time{margin-inline-start:auto}
+  .th-h>.th-act{block-size:28px}
+  .th-b>crm-mail{padding:10px 12px}
+  .th-m,.th-l{margin-inline-end:5%}
+  .th-m.ours,.th-l.ours,.th-b>crm-mail{margin-inline:5% 0}
+  /* Who it went to stays on the name's line. Theirs came to us: on a phone only ours say whom they went to, by first name. */
+  .th-m:not(.ours) .th-to{display:none}
+  .th-b .ml-f{gap:2px}
+  .th-b .ml-f .btn.quiet.sm{padding-inline:8px}
+  .th-b .ml-send{margin-inline-start:auto}
+  .th-b .ml-send .btn:first-child{padding-inline:14px}
+  /* A reply in a thread is written across the thread's width, and its foot is one row: Cancel, the two tools, Send with later. */
+  .th-b>crm-mail{margin-inline:0}
+  .th-b .ml-f{flex-wrap:wrap}
+  .th-b .ml-send .btn:first-child crm-i{display:none}
+  .tl.of .tl-i{grid-template-columns:26px minmax(0,1fr) auto;align-items:center}
+  .tl.of .tl-t{display:contents}
+  .tl.of .tl-t .x{grid-column:2;grid-row:1;min-width:0}
+  .tl.of .tl-t .btn.icon{grid-column:3;grid-row:1;inline-size:44px;min-height:44px}
+  .tl.of .tl-m{grid-column:2 / -1;grid-row:2;margin:0;overflow-wrap:anywhere}
+  .tl.of .tl-i .tl-t .btn:first-of-type,.tl.of .tl-i .of-made{grid-column:2 / -1;grid-row:3;justify-self:start;margin:8px 0 0;min-height:44px}
+  /* While a picker or the later times are open the words fold to five lines, so the sheet keeps its head and its foot. */
+  .ml:has(.ml-place,.ml-later) .ml-b{min-height:0;max-height:calc(var(--space-3) + 5lh);padding-block-end:0;overflow-y:auto;
+    /* A soft shade at the foot of the folded words while more of them lie below, gone at their end. */
+    background:linear-gradient(transparent,var(--surface) 70%) bottom / 100% 20px no-repeat local,linear-gradient(transparent,color-mix(in oklch,var(--ink) 5%,transparent)) bottom / 100% 18px no-repeat scroll}
+  .ml-later{display:grid;grid-template-columns:minmax(0,1fr);gap:0;padding:4px}
+  .ml-at,.ml-later .chip{inline-size:100%}
+  .ml-later .chip{justify-content:space-between;block-size:48px;padding-inline:12px;border-radius:10px;background:none;box-shadow:none}
+  .ml-later .chip.on{background:var(--accent-tint);color:var(--accent-ink)}
+  .ml-later .ml-then{justify-content:center}
+  .ml-more .one{display:none}
+  .ml-more .both{display:inline-grid;place-items:center}
+  input.ml-in{flex-basis:10px}
+  input.ml-in:focus{flex-basis:140px}
+  .th-b>crm-mail .ml-f{position:static}
+  .cmpf-row input.chipin{block-size:44px;font-size:16px}
+}
+
+/* Senders nobody knows yet, on their account. */
+.tl.of{margin-block-end:var(--space-2)}
+.tl.of .tl-t{flex-wrap:wrap}
+.tl.of .tl-t .btn:first-of-type{margin-inline-start:auto}
+.of-made{display:inline-flex;align-items:center;gap:4px;margin-inline-start:auto;color:var(--good);font-size:var(--m);font-weight:var(--weight-strong)}
+
+/* Who is asked to an event. */
+crm-guests,crm-came{display:inline-flex;align-items:center;gap:10px;min-width:0}
+.gs{display:inline-flex;align-items:center;gap:6px;min-width:0}
+.gs-f{position:relative;display:inline-grid}
+.gs-f+.gs-f{margin-inline-start:-6px}
+.gs-f .av{box-shadow:0 0 0 2px var(--surface)}
+.gs-f .i{position:absolute;inset-block-end:-3px;inset-inline-end:-3px;inline-size:12px;block-size:12px;border-radius:50%;background:var(--good);color:#fff;box-shadow:0 0 0 1.5px var(--surface)}
+.gs-f.no{opacity:.45;text-decoration:line-through}
+.gs-join{block-size:24px;padding:0 9px;color:var(--accent-ink);font-weight:var(--weight-strong)}
+
+/* Free times, as a strip. */
+crm-free{display:grid;gap:8px;min-width:0}
+.fr-days{display:flex;gap:2px;overflow-x:auto;padding-inline-end:64px;scrollbar-width:none;mask-image:linear-gradient(to right,#000 calc(100% - 56px),transparent)}
+.fr-who{display:flex;align-items:center;gap:8px;margin:2px 0 6px}
+.fr-days button{flex:none;display:grid;justify-items:center;min-width:44px;min-height:44px;padding:2px 8px;border-radius:9px;color:var(--ink-mute);font-weight:var(--weight-medium);white-space:nowrap;cursor:pointer;line-height:1.15}
+.fr-days button b{color:var(--ink);font-weight:var(--weight-strong);font-variant-numeric:tabular-nums}
+.fr-days button.on b{color:var(--accent-ink)}
+.fr-days button.on{background:var(--accent-tint);color:var(--accent-ink);font-weight:var(--weight-strong)}
+.fr-times{display:flex;gap:6px;overflow-x:auto;padding-block:2px;padding-inline-end:64px;scrollbar-width:none;mask-image:linear-gradient(to right,#000 calc(100% - 56px),transparent)}
+.fr-times .chip{block-size:32px;cursor:pointer;font-variant-numeric:tabular-nums}
+.fr-no{margin:0;color:var(--ink-mute)}
+@media (min-width:640px){.fr-days,.fr-times{flex-wrap:wrap;overflow:visible;padding-inline-end:0;mask-image:none}}
+.cmpf-row .zoomc{cursor:pointer}
+.cmpf-warn{display:flex;align-items:flex-start;gap:8px;margin:0;color:var(--warn);font-size:var(--m);font-weight:var(--weight-medium)}
+.cmpf-warn crm-i{flex:none;margin-block-start:2px}
+@media (max-width:639.98px){.fr-days button,.fr-times .chip{min-height:44px;block-size:44px}.cmpf-row :is(.chip.pickc,.zoomc){block-size:44px}}
+
+/* Whose turn it is, in words beside the node that is the person's own face: never by colour alone. */
+.th-turn{flex:none;color:var(--accent-ink);font-size:var(--m);font-weight:var(--weight-strong);white-space:nowrap}
+
+/* Templates, said in a word on a computer where there is room; a phone keeps the glyph alone. */
+.ml-tpl{gap:6px}
+@media (max-width:639.98px){.ml-tpl{inline-size:44px;padding:0;justify-content:center}}
+/* A Zoom guest known by name alone, guessed to be a contact: asked, with its answers beside it. */
+.came{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px 10px;min-width:0}
+.came>.gs>span:last-child{white-space:nowrap}
+.gs-guess{display:inline-flex;align-items:center;gap:8px;padding:3px 4px 3px 3px;border-radius:var(--radius-full);background:var(--accent-wash);white-space:nowrap}
+.gs-guess b{color:var(--accent-ink);font-weight:var(--weight-strong)}
+@media (max-width:639.98px){
+  .came{display:flex;flex-basis:100%}
+  .gs-guess{flex:1 1 100%;border-radius:14px;padding:4px}
+  .gs-guess b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+  .gs-guess .btn{min-height:44px}
+}

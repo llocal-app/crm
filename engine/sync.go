@@ -1,0 +1,529 @@
+package engine
+
+import (
+	"cmp"
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/mail"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// A person's mailbox, kept in step: new mail first, then the first sync working back a week a
+// slice to the company's mail_days, then any week that failed, again. What is kept of each
+// message is capture's decision (capture.go): internal mail, mail never captured and noise are
+// never written, not even their addresses.
+
+// fetchFor is how long a slice of a mailbox's sync talks to its system: well inside a tick.
+const fetchFor = 3 * time.Second
+
+// syncMail is a slice of a person's mailbox. It comes back in a minute, sooner while there is
+// more to read.
+func (e *Engine) syncMail(ctx context.Context, j *Job) error {
+	id, _ := strconv.ParseInt(j.About, 10, 64)
+	b, err := e.boxOf(ctx, id, "personal")
+	if err != nil || b == nil {
+		j.Done = b == nil
+		return err
+	}
+	j.Next = e.Now().Add(time.Minute)
+	box, err := e.open(ctx, b)
+	if err == errReconnect {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	until := time.Now().Add(fetchFor)
+	if b.position == "" {
+		if b.position, err = box.Start(ctx); err != nil {
+			return e.waitOr(ctx, j, b, err)
+		}
+		var days int
+		if err := e.db.QueryRowContext(ctx, `SELECT mail_days FROM company`).Scan(&days); err != nil {
+			return err
+		}
+		// A first sync fills back from now (a minute on, for clocks apart); one started again after
+		// a gap fills the gap.
+		if _, err := e.db.ExecContext(ctx, `UPDATE mailbox SET mail_position = ?1, fill_back_to_at = coalesce(synced_at, ?3), filled_back_to_at = ?2 WHERE id = ?4`,
+			b.position, e.Now().Add(time.Minute).UTC().Format(stamp), e.Now().AddDate(0, 0, -days).UTC().Format(stamp), b.id); err != nil {
+			return err
+		}
+	}
+	for time.Now().Before(until) {
+		got, next, err := box.Fetch(ctx, b.position)
+		if err != nil {
+			return e.waitOr(ctx, j, b, err)
+		}
+		for _, m := range got {
+			if err := e.keepMail(ctx, b, box, m); err != nil {
+				return err
+			}
+		}
+		if _, err := e.db.ExecContext(ctx, `UPDATE mailbox SET mail_position = ?, synced_at = ?, failures = 0, error = '' WHERE id = ?`, next, e.now(), b.id); err != nil {
+			return err
+		}
+		if b.position = next; len(got) == 0 {
+			break
+		}
+	}
+	more, err := e.fillBack(ctx, j, b, box, until)
+	if err != nil || j.Next.After(e.Now().Add(time.Minute)) {
+		return err
+	}
+	if more {
+		j.Next = e.Now()
+	}
+	return e.retrySlices(ctx, j, b, box, until)
+}
+
+// fillBack reads back a week a slice, newest first, from where the first sync got to: a week
+// that fails is noted as a failed slice and passed over. It says whether more is left.
+func (e *Engine) fillBack(ctx context.Context, j *Job, b *supportBox, box Mailbox, until time.Time) (bool, error) {
+	for time.Now().Before(until) {
+		var filled, to sql.NullString
+		var page string
+		if err := e.db.QueryRowContext(ctx, `SELECT m.filled_back_to_at, m.fill_back_to_at, n.sync_position FROM mailbox m JOIN connection n ON n.id = m.connection_id WHERE m.id = ?`, b.id).Scan(
+			&filled, &to, &page); err != nil {
+			return false, err
+		}
+		if !filled.Valid || !to.Valid || filled.String <= to.String {
+			return false, nil
+		}
+		end := instant(filled.String)
+		start := end.AddDate(0, 0, -7)
+		if limit := instant(to.String); start.Before(limit) {
+			start = limit
+		}
+		got, next, err := box.Window(ctx, start, end, page)
+		var wait *rateLimited
+		switch {
+		case errors.As(err, &wait):
+			j.Next = e.Now().Add(wait.after)
+			return true, nil
+		case err == errReconnect:
+			return false, nil
+		case err != nil:
+			if _, err := e.db.ExecContext(ctx, `INSERT INTO sync_failure (connection_id, mailbox_id, stream, slice_from, slice_to, error, failed_at, retry_at)
+				VALUES (?, ?, 'mail', ?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET tries = tries + 1, error = excluded.error, failed_at = excluded.failed_at, retry_at = excluded.retry_at`,
+				b.connection, b.id, start.UTC().Format(stamp), end.UTC().Format(stamp), cut(err.Error(), 500), e.now(), e.Now().Add(5*time.Minute).UTC().Format(stamp)); err != nil {
+				return false, err
+			}
+			next = ""
+			got = nil
+			e.Changed(Event{"connection", 0})
+		}
+		for _, m := range got {
+			if err := e.keepMail(ctx, b, box, m); err != nil {
+				return false, err
+			}
+		}
+		if next == "" {
+			_, err = e.db.ExecContext(ctx, `UPDATE mailbox SET filled_back_to_at = ? WHERE id = ?`, start.UTC().Format(stamp), b.id)
+		} else {
+			_, err = e.db.ExecContext(ctx, `UPDATE connection SET sync_position = ? WHERE id = ?`, next, b.connection)
+		}
+		if err == nil && next == "" {
+			_, err = e.db.ExecContext(ctx, `UPDATE connection SET sync_position = '' WHERE id = ?`, b.connection)
+		}
+		if err != nil {
+			return false, err
+		}
+	}
+	return true, nil
+}
+
+// retrySlices reads again each failed week whose time has come, whole: one that works is
+// gone; one that fails again waits longer, and after five tries waits for Retry in Setup.
+func (e *Engine) retrySlices(ctx context.Context, j *Job, b *supportBox, box Mailbox, until time.Time) error {
+	type failed struct {
+		id       int64
+		from, to string
+		tries    int
+	}
+	var due []failed
+	if err := each(ctx, e.db, `SELECT id, slice_from, slice_to, tries FROM sync_failure WHERE mailbox_id = ? AND stream = 'mail' AND retry_at <= ? ORDER BY slice_to DESC LIMIT 5`,
+		[]any{b.id, e.now()}, func(rows *sql.Rows) error {
+			var f failed
+			err := rows.Scan(&f.id, &f.from, &f.to, &f.tries)
+			due = append(due, f)
+			return err
+		}); err != nil {
+		return err
+	}
+	for _, f := range due {
+		if !time.Now().Before(until) {
+			j.Next = e.Now()
+			return nil
+		}
+		page, err := "", error(nil)
+		for {
+			var got []Message
+			if got, page, err = box.Window(ctx, instant(f.from), instant(f.to), page); err != nil {
+				break
+			}
+			for _, m := range got {
+				if err := e.keepMail(ctx, b, box, m); err != nil {
+					return err
+				}
+			}
+			if page == "" {
+				break
+			}
+		}
+		var wait *rateLimited
+		switch {
+		case errors.As(err, &wait):
+			j.Next = e.Now().Add(wait.after)
+			return nil
+		case err == nil:
+			_, err = e.db.ExecContext(ctx, `DELETE FROM sync_failure WHERE id = ?`, f.id)
+		default:
+			var retry any
+			if f.tries < 5 {
+				retry = e.Now().Add(time.Duration(f.tries*f.tries) * 5 * time.Minute).UTC().Format(stamp)
+			}
+			_, err = e.db.ExecContext(ctx, `UPDATE sync_failure SET tries = tries + 1, error = ?, failed_at = ?, retry_at = ? WHERE id = ?`, cut(err.Error(), 500), e.now(), retry, f.id)
+		}
+		if err != nil {
+			return err
+		}
+		e.Changed(Event{"connection", 0})
+	}
+	return nil
+}
+
+// RetrySlice sets a failed slice to be read again at once. For the person whose mailbox it
+// is, or an Admin.
+func (e *Engine) RetrySlice(ctx context.Context, v *Viewer, id int64) error {
+	if v == nil || v.ID == 0 {
+		return refuse(403, "Sign in to retry a mailbox's sync.")
+	}
+	return e.write(ctx, v, func(w *work) error {
+		var box sql.NullInt64
+		var stream string
+		if err := w.tx.QueryRowContext(w.ctx, `UPDATE sync_failure SET retry_at = ? WHERE id = ? AND connection_id IN (SELECT id FROM connection WHERE user_id = ? OR ?)
+			RETURNING mailbox_id, stream`, w.now, id, v.ID, v.Admin).Scan(&box, &stream); err != nil {
+			return cmpErr(ignore(err, sql.ErrNoRows), refuse(404, "There's no such failed slice."))
+		}
+		w.events = append(w.events, Event{"connection", 0})
+		if stream == "meetings" {
+			// A pass over every Zoom user reads the window again from where the last whole one got to.
+			return e.Queue(w.ctx, w.tx, "zoom_meetings", "", e.Now())
+		}
+		return e.Queue(w.ctx, w.tx, "sync_mail", fmt.Sprint(box.Int64), e.Now())
+	})
+}
+
+// answersMine says the message an answer names, as the mailbox has it, is the person's own.
+func answersMine(ctx context.Context, box Mailbox, b *supportBox, k *capturer, id string) (bool, error) {
+	r, err := box.Raw(ctx, id)
+	var gone *Error
+	if errors.As(err, &gone) && gone.Status == 404 {
+		return false, nil
+	} else if err != nil {
+		return false, err
+	}
+	defer r.Close()
+	head, err := mail.ReadMessage(r)
+	if err != nil {
+		return false, nil
+	}
+	from, err := mail.ParseAddress(head.Header.Get("From"))
+	if err != nil {
+		return false, nil
+	}
+	a := strings.ToLower(from.Address)
+	return a == b.address || k.yours[a], nil
+}
+
+// keepMail keeps one message of a person's mailbox if capture's decision keeps it: with someone
+// the CRM knows, on them, their accounts and those accounts' open opportunities, with the
+// reason for each; with strangers only, as the person's alone and on nothing, held a while
+// when the stranger wrote first. A sender nobody knows at a known account's domain is offered
+// as a contact.
+func (e *Engine) keepMail(ctx context.Context, b *supportBox, box Mailbox, m Message) error {
+	if a, err := mail.ParseAddress(m.From); err == nil {
+		m.From, m.Name = strings.ToLower(a.Address), cmp.Or(m.Name, a.Name)
+	}
+	m.From = strings.ToLower(strings.TrimSpace(m.From))
+	if m.Date.IsZero() || m.Date.After(e.Now()) {
+		m.Date = e.Now()
+	}
+	if report(m) {
+		return e.undelivered(ctx, b, m)
+	}
+	if m.ID == "" || !emailForm.MatchString(m.From) {
+		return nil
+	}
+	var all, primary []string
+	for i, a := range slices.Concat([]string{m.From}, m.To, m.Cc) {
+		if a = strings.ToLower(strings.TrimSpace(a)); emailForm.MatchString(a) && !slices.Contains(all, a) && len(all) < 50 {
+			all = append(all, a)
+			if i <= len(m.To) {
+				primary = append(primary, a)
+			}
+		}
+	}
+	listed, _ := json.Marshal(all)
+	var seen, ignored int
+	var thread sql.NullInt64
+	r := ref(m.ID)
+	if err := e.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM item WHERE ref_key = ?1 AND ref = ?2), EXISTS (SELECT 1 FROM endpoint WHERE kind = 'email' AND is_ignored = 1 AND address IN (SELECT value FROM json_each(?5)))
+		OR EXISTS (SELECT 1 FROM capture_gone WHERE ref IN (?2, ?3)),
+		(SELECT c.id FROM conversation c WHERE c.kind = 'email' AND (c.thread_ref = ?3 AND ?3 <> '' OR c.id IN (SELECT i.conversation_id FROM item i WHERE i.ref_key IN (SELECT value FROM json_each(?4))))
+		ORDER BY c.id LIMIT 1)`, refKey(r), r, m.Thread, refKeys(m), string(listed)).Scan(&seen, &ignored, &thread); err != nil {
+		return err
+	}
+	if seen == 1 || ignored == 1 {
+		return nil
+	}
+	if b.capture == nil {
+		var err error
+		if b.capture, err = e.capturing(ctx, b.user.Int64); err != nil {
+			return err
+		}
+	}
+	k := b.capture
+	var outside []string
+	for _, a := range all {
+		if !k.inside(a) && a != b.address && !k.self(a, map[bool]string{true: m.Name}[a == m.From]) {
+			outside = append(outside, a)
+		}
+	}
+	// Internal, never, noise: nothing is written, not even an address.
+	if len(outside) == 0 || slices.ContainsFunc(outside, k.shut) || bulk(m) || slices.ContainsFunc(all, k.noisy) {
+		return nil
+	}
+	people := map[string]known{}
+	accounts := map[string]int64{}
+	for _, a := range outside {
+		p, ok, err := e.whose(ctx, a)
+		if err != nil {
+			return err
+		}
+		if ok {
+			if p.off {
+				return nil
+			}
+			people[a] = p
+			continue
+		}
+		account, on, err := e.accountAt(ctx, a)
+		if err != nil || !on {
+			return err
+		}
+		if account != 0 {
+			accounts[a] = account
+		}
+	}
+	// The person wrote it, from this mailbox or another address of theirs; the company wrote to them when anyone in it did.
+	mine := m.From == b.address || k.yours[m.From]
+	twoWay := mine || k.inside(m.From)
+	if !twoWay && len(people) == 0 && len(accounts) == 0 {
+		var err error
+		if twoWay, err = e.met(ctx, b.user.Int64, outside); err != nil {
+			return err
+		}
+		// Mail is read back newest first, so a stranger's answer comes before what the person wrote them.
+		if !twoWay && !thread.Valid && m.InReplyTo != "" {
+			if twoWay, err = answersMine(ctx, box, b, k, m.InReplyTo); err != nil {
+				return err
+			}
+		}
+	}
+	strangers := len(people) == 0 && len(accounts) == 0
+	if strangers && !twoWay && !thread.Valid && (m.Filed || m.Date.Before(e.Now().Add(-heldFor))) {
+		// A stranger's mail is held a fortnight from when it came: older mail read back is not held at all,
+		// nor what their mailbox filed away from their own mail.
+		return nil
+	}
+	var shared sql.NullString
+	if err := e.db.QueryRowContext(ctx, `SELECT personal_mail FROM company`).Scan(&shared); err != nil {
+		return err
+	}
+	owner := &Viewer{ID: b.user.Int64, Admin: true, Through: "mail"}
+	var item int64
+	err := e.write(ctx, owner, func(w *work) error {
+		conversation := thread.Int64
+		subject := strings.TrimSpace(replied.ReplaceAllString(m.Subject, ""))
+		if !thread.Valid {
+			var private, held any
+			if strangers || shared.String != "shared" {
+				private = b.user.Int64
+			}
+			if strangers && !twoWay {
+				held = m.Date.Add(heldFor).UTC().Format(stamp)
+			}
+			if err := w.tx.QueryRowContext(w.ctx, `INSERT INTO conversation (kind, subject, private_user_id, thread_ref, held_until, created_at) VALUES ('email', ?, ?, nullif(?, ''), ?, ?) RETURNING id`,
+				cut(subject, 255), private, m.Thread, held, w.now).Scan(&conversation); err != nil {
+				return err
+			}
+		} else if !strangers || twoWay {
+			if err := w.exec(`UPDATE conversation SET held_until = NULL WHERE id = ? AND held_until IS NOT NULL`, conversation); err != nil {
+				return err
+			}
+		}
+		ends := map[string]int64{}
+		for _, a := range all {
+			name := ""
+			if a == m.From {
+				name = m.Name
+			}
+			id, _, _, err := w.address(a, cut(name, 255))
+			if err != nil {
+				return err
+			}
+			ends[a] = id
+		}
+		// The mailbox's own address is its person's: what came through it, they were on.
+		if err := w.exec(`UPDATE endpoint SET user_id = ? WHERE kind = 'email' AND address = ? AND person_id IS NULL AND user_id IS NULL`, b.user.Int64, b.address); err != nil {
+			return err
+		}
+		pick := func(list []string) []int64 {
+			var out []int64
+			for _, a := range list {
+				if id := ends[strings.ToLower(strings.TrimSpace(a))]; id != 0 {
+					out = append(out, id)
+				}
+			}
+			return out
+		}
+		direction := "in"
+		if mine {
+			direction = "out"
+		}
+		var err error
+		item, err = w.say(conversation, said{kind: "email", direction: direction, public: true, at: m.Date.UTC().Format(stamp), subject: "", ref: r, replyTo: ref(m.InReplyTo),
+			mailbox: b.id, files: len(m.Files) > 0, attached: attachedOf(m.Files), body: cut(newPart(m.Text), 32<<10), from: ends[m.From], to: pick(m.To), cc: pick(m.Cc)})
+		if err != nil || item == 0 {
+			return err
+		}
+		if err := w.exec(`UPDATE item SET url = nullif(?, '') WHERE id = ?`, cut(m.URL, 2000), item); err != nil {
+			return err
+		}
+		if strangers {
+			w.events = append(w.events, Event{"unfiled", b.user.Int64})
+		}
+		// Who it is with ranks: the people it is from and to put its account's open opportunities
+		// on it; those only copied, only when nobody it is from or to is known; an account's
+		// domain only when nobody on it is.
+		deals := slices.ContainsFunc(primary, func(a string) bool { _, ok := people[a]; return ok })
+		for a, p := range people {
+			if err := w.exec(`UPDATE endpoint SET person_id = ? WHERE kind = 'email' AND address = ? AND person_id IS NULL AND user_id IS NULL`, p.id, a); err != nil {
+				return err
+			}
+			if err := w.link(conversation, p.id, "participant", nil); err != nil {
+				return err
+			}
+			if err := w.exec(`UPDATE record SET last_activity_at = ? WHERE id = ?`, m.Date.UTC().Format(stamp), p.id); err != nil {
+				return err
+			}
+			w.events = append(w.events, Event{"activity", 0})
+			if !p.account.Valid {
+				continue
+			}
+			if err := w.link(conversation, p.account.Int64, "account", p.id); err != nil {
+				return err
+			}
+			if deals && !slices.Contains(primary, a) {
+				continue
+			}
+			var open []int64
+			if err := each(w.ctx, w.tx, `SELECT o.id FROM opportunity o JOIN record r ON r.id = o.id WHERE o.account_id = ? AND o.closed_at IS NULL AND r.deleted_at IS NULL LIMIT 20`,
+				[]any{p.account.Int64}, func(rows *sql.Rows) error {
+					var id int64
+					err := rows.Scan(&id)
+					open = append(open, id)
+					return err
+				}); err != nil {
+				return err
+			}
+			for _, o := range open {
+				if err := w.link(conversation, o, "opportunity", p.account.Int64); err != nil {
+					return err
+				}
+			}
+		}
+		if len(people) == 0 {
+			for _, account := range accounts {
+				if err := w.link(conversation, account, "domain", nil); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil || item == 0 {
+		return err
+	}
+	if _, ok := people[m.From]; !ok && accounts[m.From] != 0 {
+		if err := e.offer(ctx, b, accounts[m.From], m); err != nil {
+			return err
+		}
+	}
+	if p, ok := people[m.From]; ok && !mine {
+		return e.stopFor(ctx, p.id, "replied", item)
+	}
+	return nil
+}
+
+// attachedOf is what is kept of the files a message arrived with: their names and sizes, as
+// JSON, at most fifty; the files stay at the provider.
+func attachedOf(files []Attachment) string {
+	type one struct {
+		Name string `json:"name"`
+		Size int64  `json:"size"`
+	}
+	out := []one{}
+	for _, f := range files[:min(len(files), 50)] {
+		out = append(out, one{cut(strings.Join(strings.Fields(f.Name), " "), 255), f.Size})
+	}
+	b, _ := json.Marshal(out)
+	return string(b)
+}
+
+// refKeys are the keys of the messages a message answers, as JSON.
+func refKeys(m Message) string {
+	keys := []string{}
+	for _, id := range append([]string{m.InReplyTo}, m.References...) {
+		if r := ref(id); r != "" {
+			keys = append(keys, fmt.Sprint(refKey(r)))
+		}
+	}
+	return "[" + strings.Join(keys, ",") + "]"
+}
+
+// link puts a conversation on a record, with why and what it was worked out from.
+func (w *work) link(conversation, record int64, reason string, via any) error {
+	return w.exec(`INSERT INTO conversation_link (conversation_id, record_id, reason, via_record_id, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+		conversation, record, reason, via, w.now)
+}
+
+// offer keeps the sender of mail from a known account's domain who is no lead or contact, so
+// that they can be made a contact.
+func (e *Engine) offer(ctx context.Context, b *supportBox, account int64, m Message) error {
+	return e.write(ctx, &Viewer{Admin: true, Through: "mail"}, func(w *work) error {
+		end, _, _, err := w.address(m.From, cut(m.Name, 255))
+		if err != nil {
+			return err
+		}
+		return w.exec(`INSERT INTO contact_offer (endpoint_id, account_id, user_id, seen_at) VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET seen_at = excluded.seen_at`, end, account, b.user, w.now)
+	})
+}
+
+// mails readies mail and calendars: their jobs, and events sent to their owners' calendars.
+func (e *Engine) mails(ctx context.Context) error {
+	e.Before("event", e.eventSteps)
+	e.jobs["sync_mail"], e.jobs["sync_calendar"], e.jobs["push_event"], e.jobs["booking_reminder"], e.jobs["sequence"] = e.syncMail, e.syncCalendar, e.pushEvent, e.remindBooking, e.runSequences
+	e.jobs["cancel_event"] = e.cancelled
+	if err := e.captures(ctx); err != nil {
+		return err
+	}
+	_, err := e.db.ExecContext(ctx, `INSERT INTO job (kind, about, run_at) VALUES ('sequence', '', ?) ON CONFLICT (kind, about) DO NOTHING`, e.Now().Add(time.Minute).UTC().Format(stamp))
+	return err
+}

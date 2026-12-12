@@ -1,0 +1,79 @@
+/* The case queue: what it shares with the lists, before its own sheet. */
+
+.sla{display:inline-flex;align-items:center;gap:6px;color:var(--ink-soft);font-weight:var(--weight-strong);white-space:nowrap}
+.sla.low{color:var(--warn)}.sla.low .ring{--c:var(--chart-warn)}
+
+/* Priority: solid shapes in ink. Normal has no mark. */
+.pr{display:inline-flex;align-items:center;gap:4px;flex:none;color:var(--ink-soft);font-weight:var(--weight-medium);white-space:nowrap}
+.pr.urgent{color:var(--ink);font-weight:var(--weight-strong)}
+.pr.low{color:var(--ink-mute)}
+.rated{display:inline-flex;align-items:center;gap:6px;font-weight:var(--weight-strong);white-space:nowrap}
+.rated .i{color:var(--ink-soft)}
+input[type="checkbox"].mixed{border-color:var(--accent-fill);background:var(--accent-fill) linear-gradient(#fff,#fff) center / 9px 2px no-repeat}
+.grow{flex:1 1 auto}
+.sheet{background:var(--surface);border-radius:var(--radius-l);box-shadow:var(--shadow-1);overflow:hidden}
+
+/* Views over a list: a few tabs, the rest in a menu; under them the filters that are on, as chips. */
+.viewbar{display:flex;align-items:center;gap:var(--space-5);margin-bottom:var(--space-3);border-bottom:1px solid var(--rule)}
+.viewbar-a{display:flex;align-items:center;gap:8px;margin-left:auto;padding-bottom:6px}
+@media (max-width:639.98px){
+  .viewbar{margin-inline:calc(-1 * var(--gutter));padding-inline:var(--gutter)}
+}
+
+/* The table: dense, select-many, edit in place. */
+.dt{width:100%;border-collapse:collapse}
+.dt th{height:36px;padding:0 12px;border-bottom:1px solid var(--rule);color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium);text-align:left;white-space:nowrap}
+.dt td{position:relative;height:44px;padding:0 12px;border-bottom:1px solid var(--rule);white-space:nowrap}
+.dt tbody tr:last-child td{border-bottom:0}
+.dt th:first-child,.dt td:first-child{padding-left:var(--pad)}
+.dt th:last-child,.dt td:last-child{padding-right:var(--pad)}
+.dt .r{text-align:right}
+.dt .c-check{width:38px;padding-right:0}
+.dt .name{color:var(--ink);font-weight:var(--weight-strong)}
+.dt tr.sel td{background:var(--accent-wash)}
+.dt tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--accent-fill)}
+.dt tfoot td{height:40px;border-top:1px solid var(--rule);border-bottom:0;color:var(--ink-soft);font-weight:var(--weight-strong)}
+.dt tfoot td.first{color:var(--ink-mute);font-weight:var(--weight-medium)}
+.dt .stage,.dt .age,.dt .sla{vertical-align:middle}
+
+/* Many rows chosen: one dark bar. */
+.bulk{position:fixed;z-index:40;left:50%;bottom:24px;translate:-50% 0;display:flex;align-items:center;gap:2px;height:52px;padding:0 6px 0 10px;border-radius:var(--radius-l);background:#1b1e24;color:#f3f4f6;box-shadow:var(--shadow-pop);white-space:nowrap}
+.bulk .n{display:inline-grid;place-items:center;min-width:28px;height:28px;padding:0 8px;border-radius:9px;background:#fff;color:#1b1e24;font-weight:var(--weight-heavy)}
+.bulk .sum{padding:0 12px 0 10px;color:#c9cdd6}
+.bulk button{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 12px;border-radius:11px;color:#f3f4f6;font-weight:var(--weight-strong)}
+.bulk button.x{width:40px;padding:0;justify-content:center;color:#aeb3bd}
+.bulk .sep{width:1px;height:24px;margin:0 4px;background:rgb(255 255 255 / .14)}
+@media (max-width:639.98px){
+  .bulk{left:var(--space-3);right:var(--space-3);bottom:calc(var(--dock) + var(--space-3));translate:none;padding:0 2px 0 10px}
+  .bulk .sum{padding-right:4px;margin-right:auto}
+  .bulk button{height:44px;padding:0 9px}
+  .bulk .sep,.bulk .wide{display:none}
+  .bulk button.x{width:40px}
+}
+@media (max-width:639.98px){
+  .page:has(.bulk) .newbtn,.saveview+.btn,.shell:has(.cpop:popover-open,dialog[open]) .newbtn{display:none}
+}
+@media (max-width:639.98px){.viewbar .views{-webkit-mask:linear-gradient(90deg,#000 calc(100% - 32px),#0000);mask:linear-gradient(90deg,#000 calc(100% - 32px),#0000)}
+}
+.dt tr.sel td:first-child{box-shadow:none}
+.skel-r{display:flex;align-items:center;gap:var(--space-6);height:44px;padding:0 var(--pad);border-bottom:1px solid var(--rule)}
+.skel-r:last-child{border-bottom:0}
+.state h2{color:var(--ink);font-size:var(--b)}
+.state p{max-width:44ch}
+.state .btn{margin-top:var(--space-1)}
+/* A change by someone else: the row's ground tints, then fades. */
+.dt tr.live td,.plist li.live,.kc3.live{animation:lit 1.2s var(--ease)}
+.dt td:focus-visible{outline:2px solid var(--focus);outline-offset:-2px;border-radius:6px}
+.dt tr:has(a.name:focus-visible) td{background:var(--accent-wash)}
+.dt .pen{visibility:hidden;left:auto;right:4px}
+.dt td:hover>.pen,.dt td:focus>.pen{visibility:visible}
+.dt td.r>.pen{right:auto;left:4px}
+.dt tbody tr:hover td{background:color-mix(in oklch,var(--ink) 2.5%,var(--surface))}
+.dt tbody tr.sel:hover td{background:var(--accent-wash)}
+/* With rows ticked, the bar takes the page's foot: toasts rise above it, and the list ends clear of it. */
+.shell:has(.bulk) .toasts{bottom:96px}
+.page:has(.bulk){padding-bottom:calc(var(--dock) + 120px)}
+@media (max-width:639.98px){.shell:has(.bulk) .toasts{bottom:calc(var(--dock) + 72px)}
+}
+.bulk .cpop{white-space:normal}
+.skel.block{height:96px;border-radius:10px}

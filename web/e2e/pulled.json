@@ -1,0 +1,3501 @@
+{
+ "begun": {
+  "run": {
+   "id": 2,
+   "kind": "zendesk",
+   "source": "zendesk:northwind",
+   "file_name": "northwind.zendesk.com",
+   "state": "receiving",
+   "is_dry_run": false,
+   "has_flows_on": false,
+   "received_bytes": 0,
+   "total_bytes": 0,
+   "started_at": "2026-12-06T17:00:00Z",
+   "started_by": 1,
+   "finished_at": null,
+   "progress": {
+    "rows": 0,
+    "staged": 0,
+    "made": 0,
+    "updated": 0,
+    "unchanged": 0,
+    "merged": 0,
+    "skipped": 0,
+    "refused": 0,
+    "of": {
+     "records": 0,
+     "activities": 0,
+     "files": 0
+    },
+    "done": {
+     "records": 0,
+     "activities": 0,
+     "files": 0
+    }
+   },
+   "pulled": [],
+   "has_token": true,
+   "is_pull": true
+  },
+  "mapping": {
+   "objects": null,
+   "users": null
+  },
+  "is_kept": false,
+  "problems": 0,
+  "rows": 0,
+  "of": {
+   "records": 0,
+   "activities": 0,
+   "files": 0
+  },
+  "need_bytes": 0,
+  "free_bytes": 944000000,
+  "runs_by_itself": false,
+  "not_moved": []
+ },
+ "done": {
+  "check": {
+   "line": "All 9 records came across. 1 needs a look.",
+   "total": 9,
+   "came": 9,
+   "records": 9,
+   "look": 1,
+   "differ": 0,
+   "objects": [
+    {
+     "source": "organizations",
+     "object": "account",
+     "said": 4,
+     "rows": 4,
+     "made": 1,
+     "updated": 0,
+     "unchanged": 0,
+     "merged": 3,
+     "skipped": 0,
+     "refused": 0,
+     "came": 4,
+     "look": 0,
+     "records": 4
+    },
+    {
+     "source": "users",
+     "object": "contact",
+     "said": 2,
+     "rows": 2,
+     "made": 2,
+     "updated": 0,
+     "unchanged": 0,
+     "merged": 0,
+     "skipped": 0,
+     "refused": 0,
+     "came": 2,
+     "look": 0,
+     "records": 2
+    },
+    {
+     "source": "tickets",
+     "object": "case",
+     "said": 3,
+     "rows": 3,
+     "made": 3,
+     "updated": 0,
+     "unchanged": 0,
+     "merged": 0,
+     "skipped": 0,
+     "refused": 0,
+     "came": 3,
+     "look": 0,
+     "records": 3
+    },
+    {
+     "source": "comments",
+     "object": "activity",
+     "said": 3,
+     "rows": 3,
+     "made": 3,
+     "updated": 0,
+     "unchanged": 0,
+     "merged": 0,
+     "skipped": 0,
+     "refused": 0,
+     "came": 3,
+     "look": 0,
+     "records": 0
+    },
+    {
+     "source": "attachments",
+     "object": "file",
+     "said": 2,
+     "rows": 2,
+     "made": 1,
+     "updated": 0,
+     "unchanged": 0,
+     "merged": 0,
+     "skipped": 0,
+     "refused": 1,
+     "came": 1,
+     "look": 1,
+     "records": 0
+    },
+    {
+     "source": "categories",
+     "object": "",
+     "said": 0,
+     "rows": 0,
+     "made": 0,
+     "updated": 0,
+     "unchanged": 0,
+     "merged": 0,
+     "skipped": 0,
+     "refused": 0,
+     "came": 0,
+     "look": 0,
+     "records": 0
+    },
+    {
+     "source": "sections",
+     "object": "",
+     "said": 0,
+     "rows": 0,
+     "made": 0,
+     "updated": 0,
+     "unchanged": 0,
+     "merged": 0,
+     "skipped": 0,
+     "refused": 0,
+     "came": 0,
+     "look": 0,
+     "records": 0
+    },
+    {
+     "source": "articles",
+     "object": "article",
+     "said": 0,
+     "rows": 0,
+     "made": 0,
+     "updated": 0,
+     "unchanged": 0,
+     "merged": 0,
+     "skipped": 0,
+     "refused": 0,
+     "came": 0,
+     "look": 0,
+     "records": 0
+    }
+   ],
+   "samples": [
+    {
+     "object": "account",
+     "source": "organizations",
+     "source_id": "9004",
+     "record_id": 13,
+     "name": "Medicine Bow Clinic",
+     "fields": [
+      {
+       "field": "name",
+       "label": "Account Name",
+       "source_field": "name",
+       "there": "Medicine Bow Clinic",
+       "here": "Medicine Bow Clinic",
+       "is_same": true
+      },
+      {
+       "field": "website",
+       "label": "Website",
+       "source_field": "domain_names",
+       "there": "medbow.example",
+       "here": "https://medbow.example",
+       "is_same": true
+      },
+      {
+       "field": "description",
+       "label": "Description",
+       "source_field": "notes",
+       "there": null,
+       "here": null,
+       "is_same": true
+      },
+      {
+       "field": "region__c",
+       "label": "Region",
+       "source_field": "region",
+       "there": null,
+       "here": null,
+       "is_same": true
+      }
+     ]
+    },
+    {
+     "object": "contact",
+     "source": "users",
+     "source_id": "7001",
+     "record_id": 14,
+     "name": "Kit Lane",
+     "fields": [
+      {
+       "field": "first_name",
+       "label": "First Name",
+       "source_field": "first_name",
+       "there": "Kit",
+       "here": "Kit",
+       "is_same": true
+      },
+      {
+       "field": "last_name",
+       "label": "Last Name",
+       "source_field": "last_name",
+       "there": "Lane",
+       "here": "Lane",
+       "is_same": true
+      },
+      {
+       "field": "email",
+       "label": "Email",
+       "source_field": "email",
+       "there": "kit@granite.example",
+       "here": "kit@granite.example",
+       "is_same": true
+      },
+      {
+       "field": "phone",
+       "label": "Phone",
+       "source_field": "phone",
+       "there": null,
+       "here": null,
+       "is_same": true
+      },
+      {
+       "field": "account_id",
+       "label": "Account",
+       "source_field": "organization_id",
+       "there": "Granite Works",
+       "here": "Granite Works Inc",
+       "is_same": true,
+       "there_id": "9001"
+      },
+      {
+       "field": "description",
+       "label": "Description",
+       "source_field": "notes",
+       "there": null,
+       "here": null,
+       "is_same": true
+      }
+     ]
+    },
+    {
+     "object": "contact",
+     "source": "users",
+     "source_id": "7002",
+     "record_id": 15,
+     "name": "Lou Mar",
+     "fields": [
+      {
+       "field": "first_name",
+       "label": "First Name",
+       "source_field": "first_name",
+       "there": "Lou",
+       "here": "Lou",
+       "is_same": true
+      },
+      {
+       "field": "last_name",
+       "label": "Last Name",
+       "source_field": "last_name",
+       "there": "Mar",
+       "here": "Mar",
+       "is_same": true
+      },
+      {
+       "field": "email",
+       "label": "Email",
+       "source_field": "email",
+       "there": "lou@medbow.example",
+       "here": "lou@medbow.example",
+       "is_same": true
+      },
+      {
+       "field": "phone",
+       "label": "Phone",
+       "source_field": "phone",
+       "there": null,
+       "here": null,
+       "is_same": true
+      },
+      {
+       "field": "account_id",
+       "label": "Account",
+       "source_field": "organization_id",
+       "there": "Medicine Bow Clinic",
+       "here": "Medicine Bow Clinic",
+       "is_same": true,
+       "there_id": "9004"
+      },
+      {
+       "field": "description",
+       "label": "Description",
+       "source_field": "notes",
+       "there": null,
+       "here": null,
+       "is_same": true
+      }
+     ]
+    },
+    {
+     "object": "case",
+     "source": "tickets",
+     "source_id": "501",
+     "record_id": 16,
+     "name": "00000002",
+     "fields": [
+      {
+       "field": "subject",
+       "label": "Subject",
+       "source_field": "subject",
+       "there": "Belt slipping",
+       "here": "Belt slipping",
+       "is_same": true
+      },
+      {
+       "field": "description",
+       "label": "Description",
+       "source_field": "description",
+       "there": "The belt slips.",
+       "here": "The belt slips.",
+       "is_same": true
+      },
+      {
+       "field": "stage_id",
+       "label": "Status",
+       "source_field": "status",
+       "there": "open",
+       "here": "Open",
+       "is_same": true
+      },
+      {
+       "field": "priority",
+       "label": "Priority",
+       "source_field": "priority",
+       "there": "high",
+       "here": "High",
+       "is_same": true
+      },
+      {
+       "field": "type",
+       "label": "Type",
+       "source_field": "type",
+       "there": null,
+       "here": null,
+       "is_same": true
+      },
+      {
+       "field": "contact_id",
+       "label": "Contact",
+       "source_field": "requester_id",
+       "there": "Kit Lane",
+       "here": "Kit Lane",
+       "is_same": true,
+       "there_id": "7001"
+      },
+      {
+       "field": "account_id",
+       "label": "Account",
+       "source_field": "organization_id",
+       "there": "Granite Works",
+       "here": "Granite Works Inc",
+       "is_same": true,
+       "there_id": "9001"
+      },
+      {
+       "field": "model__c",
+       "label": "Model",
+       "source_field": "field_360001",
+       "there": "model_x",
+       "here": "model_x",
+       "is_same": true
+      },
+      {
+       "field": "owner_id",
+       "label": "Owner",
+       "source_field": "owner",
+       "there": "Ana Ortiz",
+       "here": "Ana Ortiz",
+       "is_same": true
+      }
+     ]
+    },
+    {
+     "object": "case",
+     "source": "tickets",
+     "source_id": "502",
+     "record_id": 17,
+     "name": "00000003",
+     "fields": [
+      {
+       "field": "subject",
+       "label": "Subject",
+       "source_field": "subject",
+       "there": "Invoice copy",
+       "here": "Invoice copy",
+       "is_same": true
+      },
+      {
+       "field": "description",
+       "label": "Description",
+       "source_field": "description",
+       "there": "Send it again.",
+       "here": "Send it again.",
+       "is_same": true
+      },
+      {
+       "field": "stage_id",
+       "label": "Status",
+       "source_field": "status",
+       "there": "hold",
+       "here": "On hold",
+       "is_same": true
+      },
+      {
+       "field": "priority",
+       "label": "Priority",
+       "source_field": "priority",
+       "there": "low",
+       "here": "Low",
+       "is_same": true
+      },
+      {
+       "field": "type",
+       "label": "Type",
+       "source_field": "type",
+       "there": null,
+       "here": null,
+       "is_same": true
+      },
+      {
+       "field": "contact_id",
+       "label": "Contact",
+       "source_field": "requester_id",
+       "there": "Lou Mar",
+       "here": "Lou Mar",
+       "is_same": true,
+       "there_id": "7002"
+      },
+      {
+       "field": "account_id",
+       "label": "Account",
+       "source_field": "organization_id",
+       "there": "Medicine Bow Clinic",
+       "here": "Medicine Bow Clinic",
+       "is_same": true,
+       "there_id": "9004"
+      },
+      {
+       "field": "model__c",
+       "label": "Model",
+       "source_field": "field_360001",
+       "there": null,
+       "here": null,
+       "is_same": true
+      }
+     ]
+    },
+    {
+     "object": "case",
+     "source": "tickets",
+     "source_id": "503",
+     "record_id": 18,
+     "name": "00000004",
+     "fields": [
+      {
+       "field": "subject",
+       "label": "Subject",
+       "source_field": "subject",
+       "there": "Seed order",
+       "here": "Seed order",
+       "is_same": true
+      },
+      {
+       "field": "description",
+       "label": "Description",
+       "source_field": "description",
+       "there": "Late.",
+       "here": "Late.",
+       "is_same": true
+      },
+      {
+       "field": "stage_id",
+       "label": "Status",
+       "source_field": "status",
+       "there": "solved",
+       "here": "Solved",
+       "is_same": true
+      },
+      {
+       "field": "priority",
+       "label": "Priority",
+       "source_field": "priority",
+       "there": null,
+       "here": null,
+       "is_same": true
+      },
+      {
+       "field": "type",
+       "label": "Type",
+       "source_field": "type",
+       "there": null,
+       "here": null,
+       "is_same": true
+      },
+      {
+       "field": "contact_id",
+       "label": "Contact",
+       "source_field": "requester_id",
+       "there": null,
+       "here": null,
+       "is_same": true
+      },
+      {
+       "field": "account_id",
+       "label": "Account",
+       "source_field": "organization_id",
+       "there": "Prairie Seed",
+       "here": "Prairie Seed Co",
+       "is_same": true,
+       "there_id": "9002"
+      },
+      {
+       "field": "model__c",
+       "label": "Model",
+       "source_field": "field_360001",
+       "there": null,
+       "here": null,
+       "is_same": true
+      }
+     ]
+    }
+   ],
+   "owners": {
+    "matched": 1,
+    "of": 1
+   },
+   "empty_lookups": 0,
+   "touched": 3,
+   "merged": [
+    {
+     "object": "organizations",
+     "source_id": "9001",
+     "name": "Granite Works",
+     "note": "One with Granite Works Inc, as you said."
+    },
+    {
+     "object": "organizations",
+     "source_id": "9002",
+     "name": "Prairie Seed",
+     "note": "One with Prairie Seed Co, as you said."
+    },
+    {
+     "object": "organizations",
+     "source_id": "9003",
+     "name": "LP Holdings",
+     "note": "One with Laramie Plains Ltd, as you said."
+    }
+   ],
+   "refused": [
+    {
+     "object": "attachments",
+     "source_id": "802",
+     "name": "video.mp4",
+     "note": "It is over 25 MB, the most this CRM keeps, so it didn’t come. It is still in Zendesk."
+    }
+   ],
+   "changes": [
+    {
+     "object": "account",
+     "source": "organizations",
+     "source_id": "9001",
+     "record_id": 2,
+     "name": "Granite Works",
+     "fields": [
+      {
+       "field": "region__c",
+       "label": "Region",
+       "source_field": "",
+       "there": null,
+       "here": "north",
+       "is_same": false
+      }
+     ]
+    }
+   ],
+   "changed": 1,
+   "checked_at": "2026-12-06T17:46:00Z"
+  },
+  "plan": {
+   "run": {
+    "id": 2,
+    "kind": "zendesk",
+    "source": "zendesk:northwind",
+    "file_name": "northwind.zendesk.com",
+    "state": "done",
+    "is_dry_run": false,
+    "has_flows_on": false,
+    "received_bytes": 0,
+    "total_bytes": 0,
+    "started_at": "2026-12-06T17:00:00Z",
+    "started_by": 1,
+    "finished_at": "2026-12-06T17:46:00Z",
+    "undo_until": "2026-12-20",
+    "is_tried": true,
+    "line": "All 9 records came across. 1 needs a look.",
+    "pulled": null,
+    "has_token": true,
+    "is_pull": true,
+    "from": "Zendesk (northwind.zendesk.com)"
+   },
+   "mapping": {
+    "objects": [
+     {
+      "source": "organizations",
+      "to": "account",
+      "label": "Organization",
+      "plural": "Organizations",
+      "fields": [
+       {
+        "source": "name",
+        "to": "name",
+        "type": "text",
+        "label": "Name"
+       },
+       {
+        "source": "domain_names",
+        "to": "website",
+        "type": "text",
+        "label": "Domain"
+       },
+       {
+        "source": "details",
+        "to": "",
+        "type": "long_text",
+        "label": "Details",
+        "no_match": true
+       },
+       {
+        "source": "notes",
+        "to": "description",
+        "type": "long_text",
+        "label": "Notes"
+       },
+       {
+        "source": "external_id",
+        "to": "",
+        "type": "text",
+        "label": "External Id",
+        "no_match": true
+       },
+       {
+        "source": "region",
+        "to": "region__c",
+        "type": "text",
+        "label": "Region"
+       }
+      ],
+      "count": 4,
+      "here": 4
+     },
+     {
+      "source": "users",
+      "to": "contact",
+      "label": "End user",
+      "plural": "End users",
+      "fields": [
+       {
+        "source": "first_name",
+        "to": "first_name",
+        "type": "text",
+        "label": "First name"
+       },
+       {
+        "source": "last_name",
+        "to": "last_name",
+        "type": "text",
+        "label": "Last name"
+       },
+       {
+        "source": "email",
+        "to": "email",
+        "type": "email",
+        "label": "Email"
+       },
+       {
+        "source": "phone",
+        "to": "phone",
+        "type": "phone",
+        "label": "Phone"
+       },
+       {
+        "source": "organization_id",
+        "to": "account_id",
+        "type": "lookup",
+        "label": "Organization"
+       },
+       {
+        "source": "notes",
+        "to": "description",
+        "type": "long_text",
+        "label": "Notes"
+       },
+       {
+        "source": "details",
+        "to": "",
+        "type": "long_text",
+        "label": "Details",
+        "no_match": true
+       },
+       {
+        "source": "external_id",
+        "to": "",
+        "type": "text",
+        "label": "External Id",
+        "no_match": true
+       }
+      ],
+      "count": 2,
+      "here": 4
+     },
+     {
+      "source": "tickets",
+      "to": "case",
+      "label": "Ticket",
+      "plural": "Tickets",
+      "fields": [
+       {
+        "source": "subject",
+        "to": "subject",
+        "type": "text",
+        "label": "Subject"
+       },
+       {
+        "source": "description",
+        "to": "description",
+        "type": "long_text",
+        "label": "Description"
+       },
+       {
+        "source": "status",
+        "to": "stage_id",
+        "values": {
+         "hold": "On hold"
+        },
+        "type": "stage",
+        "label": "Status",
+        "seen": [
+         "new",
+         "open",
+         "pending",
+         "hold",
+         "solved",
+         "closed"
+        ]
+       },
+       {
+        "source": "priority",
+        "to": "priority",
+        "type": "picklist",
+        "label": "Priority",
+        "seen": [
+         "low",
+         "normal",
+         "high",
+         "urgent"
+        ]
+       },
+       {
+        "source": "type",
+        "to": "type",
+        "type": "picklist",
+        "label": "Type",
+        "seen": [
+         "question",
+         "incident",
+         "problem",
+         "task"
+        ]
+       },
+       {
+        "source": "requester_id",
+        "to": "contact_id",
+        "type": "lookup",
+        "label": "Contact"
+       },
+       {
+        "source": "organization_id",
+        "to": "account_id",
+        "type": "lookup",
+        "label": "Account"
+       },
+       {
+        "source": "form",
+        "to": "",
+        "type": "text",
+        "label": "Form",
+        "no_match": true
+       },
+       {
+        "source": "field_360001",
+        "to": "model__c",
+        "type": "picklist",
+        "label": "Model",
+        "seen": [
+         "model_x"
+        ]
+       }
+      ],
+      "count": 3,
+      "here": 4
+     },
+     {
+      "source": "comments",
+      "to": "activity",
+      "label": "Comment",
+      "plural": "Comments",
+      "fields": [
+       {
+        "source": "ticket_id",
+        "to": "on",
+        "type": "lookup",
+        "label": "Ticket"
+       },
+       {
+        "source": "author_id",
+        "to": "on",
+        "type": "lookup",
+        "label": "Author"
+       },
+       {
+        "source": "body",
+        "to": "body",
+        "type": "long_text",
+        "label": "Body"
+       },
+       {
+        "source": "Kind",
+        "to": "kind",
+        "type": "picklist",
+        "label": "Kind",
+        "seen": [
+         "email",
+         "note"
+        ]
+       },
+       {
+        "source": "Public",
+        "to": "is_public",
+        "type": "checkbox",
+        "label": "Public"
+       },
+       {
+        "source": "Direction",
+        "to": "direction",
+        "type": "picklist",
+        "label": "Direction",
+        "seen": [
+         "out",
+         "in"
+        ]
+       },
+       {
+        "source": "created_at",
+        "to": "occurred_at",
+        "type": "datetime",
+        "label": "Date"
+       }
+      ],
+      "count": 3
+     },
+     {
+      "source": "attachments",
+      "to": "file",
+      "label": "Attachment",
+      "plural": "Attachments",
+      "fields": [
+       {
+        "source": "file_name",
+        "to": "name",
+        "type": "text",
+        "label": "File name"
+       },
+       {
+        "source": "ticket_id",
+        "to": "on",
+        "type": "lookup",
+        "label": "Ticket"
+       }
+      ],
+      "count": 2
+     },
+     {
+      "source": "categories",
+      "to": "",
+      "label": "Help center category",
+      "plural": "Help center categories",
+      "fields": [
+       {
+        "source": "name",
+        "to": "",
+        "type": "text",
+        "label": "Name"
+       },
+       {
+        "source": "description",
+        "to": "",
+        "type": "long_text",
+        "label": "Description"
+       }
+      ],
+      "count": 0,
+      "note": "left out"
+     },
+     {
+      "source": "sections",
+      "to": "",
+      "label": "Help center section",
+      "plural": "Help center sections",
+      "fields": [
+       {
+        "source": "name",
+        "to": "",
+        "type": "text",
+        "label": "Name"
+       },
+       {
+        "source": "description",
+        "to": "",
+        "type": "long_text",
+        "label": "Description"
+       },
+       {
+        "source": "category_id",
+        "to": "",
+        "type": "lookup",
+        "label": "Category"
+       }
+      ],
+      "count": 0,
+      "note": "left out"
+     },
+     {
+      "source": "articles",
+      "to": "article",
+      "label": "Article",
+      "plural": "Articles",
+      "fields": [
+       {
+        "source": "title",
+        "to": "title",
+        "type": "text",
+        "label": "Title"
+       },
+       {
+        "source": "body",
+        "to": "body",
+        "type": "long_text",
+        "label": "Body"
+       },
+       {
+        "source": "section_id",
+        "to": "",
+        "type": "lookup",
+        "label": "Section",
+        "no_match": true
+       },
+       {
+        "source": "draft",
+        "to": "",
+        "type": "checkbox",
+        "label": "Draft",
+        "no_match": true
+       },
+       {
+        "source": "slug",
+        "to": "slug",
+        "type": "text",
+        "label": "Slug"
+       }
+      ],
+      "count": 0
+     }
+    ],
+    "users": [
+     {
+      "source": "u7100",
+      "name": "Ana Ortiz",
+      "email": "ana@northwind.example",
+      "to": 1,
+      "is_matched": true,
+      "matched_by": "email",
+      "records": 1
+     },
+     {
+      "source": "g1",
+      "name": "Support",
+      "is_matched": true,
+      "records": 0,
+      "is_team": true
+     }
+    ]
+   },
+   "is_kept": true,
+   "problems": 0,
+   "rows": 14,
+   "of": {
+    "records": 9,
+    "activities": 3,
+    "files": 2
+   },
+   "need_bytes": 10902,
+   "free_bytes": 944000000,
+   "runs_by_itself": false,
+   "made": [
+    {
+     "object": "account",
+     "field": "region__c",
+     "label": "Region"
+    },
+    {
+     "object": "case",
+     "field": "model__c",
+     "label": "Model"
+    }
+   ],
+   "pipelines": [
+    {
+     "object": "tickets",
+     "field": "status",
+     "name": "Support",
+     "stages": [
+      {
+       "name": "new",
+       "category": "open"
+      },
+      {
+       "name": "open",
+       "category": "open"
+      },
+      {
+       "name": "pending",
+       "category": "open"
+      },
+      {
+       "name": "hold",
+       "category": "open"
+      },
+      {
+       "name": "solved",
+       "category": "won"
+      },
+      {
+       "name": "closed",
+       "category": "won"
+      }
+     ]
+    }
+   ],
+   "not_moved": [
+    {
+     "name": "Support",
+     "kind": "team",
+     "does": "A group there with Ana Ortiz. Put them in a team of this name at llocal: tickets of the group go to it.",
+     "is_active": true
+    },
+    {
+     "name": "Belt shipped",
+     "kind": "macro",
+     "object": "tickets",
+     "does": "Replies “A new belt is on its way”.",
+     "is_active": true,
+     "draft": {
+      "kind": "macro",
+      "object": "tickets",
+      "body": "A new belt is on its way."
+     }
+    },
+    {
+     "name": "Standard",
+     "kind": "sla",
+     "object": "tickets",
+     "does": "First replies: normal within 240 minutes.",
+     "is_active": true,
+     "draft": {
+      "kind": "sla",
+      "object": "tickets",
+      "minutes": {
+       "normal": 240
+      }
+     }
+    },
+    {
+     "name": "Open urgent",
+     "kind": "view",
+     "object": "tickets",
+     "does": "A view of tickets: priority is urgent.",
+     "is_active": true
+    },
+    {
+     "name": "Notify requester",
+     "kind": "flow",
+     "object": "tickets",
+     "does": "When a ticket is made or changed and update type is Create: mail the requester “We got it”.",
+     "is_active": true,
+     "draft": {
+      "kind": "flow",
+      "object": "tickets",
+      "trigger": "made_or_changed"
+     }
+    },
+    {
+     "name": "Close solved",
+     "kind": "flow",
+     "object": "tickets",
+     "does": "Every hour, for tickets where status is solved: set status to closed.",
+     "is_active": true
+    },
+    {
+     "name": "Default",
+     "kind": "form",
+     "object": "tickets",
+     "does": "A ticket form.",
+     "is_active": true
+    }
+   ]
+  }
+ },
+ "failed": {
+  "run": {
+   "id": 3,
+   "kind": "zendesk",
+   "source": "zendesk:northwind",
+   "file_name": "northwind.zendesk.com",
+   "state": "failed",
+   "is_dry_run": false,
+   "has_flows_on": false,
+   "received_bytes": 0,
+   "total_bytes": 0,
+   "error": "Zendesk answered 400 to /api/v2/users.",
+   "started_at": "2026-12-06T17:46:00Z",
+   "started_by": 1,
+   "finished_at": "2026-12-06T17:46:00Z",
+   "failed_in": "receiving",
+   "pulled": null,
+   "has_token": true,
+   "is_pull": true
+  },
+  "mapping": {
+   "objects": null,
+   "users": null
+  },
+  "is_kept": false,
+  "problems": 0,
+  "rows": 0,
+  "of": {
+   "records": 0,
+   "activities": 0,
+   "files": 0
+  },
+  "need_bytes": 0,
+  "free_bytes": 944000000,
+  "runs_by_itself": false,
+  "not_moved": []
+ },
+ "finished": {
+  "run": {
+   "id": 2,
+   "kind": "zendesk",
+   "source": "zendesk:northwind",
+   "file_name": "northwind.zendesk.com",
+   "state": "done",
+   "is_dry_run": false,
+   "has_flows_on": false,
+   "received_bytes": 0,
+   "total_bytes": 0,
+   "started_at": "2026-12-06T17:00:00Z",
+   "started_by": 1,
+   "finished_at": "2026-12-06T17:46:00Z",
+   "undo_until": "2026-12-20",
+   "is_tried": true,
+   "line": "All 9 records came across. 1 needs a look.",
+   "pulled": null,
+   "is_pull": true,
+   "from": "Zendesk (northwind.zendesk.com)"
+  },
+  "mapping": {
+   "objects": [
+    {
+     "source": "organizations",
+     "to": "account",
+     "label": "Organization",
+     "plural": "Organizations",
+     "fields": [
+      {
+       "source": "name",
+       "to": "name",
+       "type": "text",
+       "label": "Name"
+      },
+      {
+       "source": "domain_names",
+       "to": "website",
+       "type": "text",
+       "label": "Domain"
+      },
+      {
+       "source": "details",
+       "to": "",
+       "type": "long_text",
+       "label": "Details",
+       "no_match": true
+      },
+      {
+       "source": "notes",
+       "to": "description",
+       "type": "long_text",
+       "label": "Notes"
+      },
+      {
+       "source": "external_id",
+       "to": "",
+       "type": "text",
+       "label": "External Id",
+       "no_match": true
+      },
+      {
+       "source": "region",
+       "to": "region__c",
+       "type": "text",
+       "label": "Region"
+      }
+     ],
+     "count": 4,
+     "here": 4
+    },
+    {
+     "source": "users",
+     "to": "contact",
+     "label": "End user",
+     "plural": "End users",
+     "fields": [
+      {
+       "source": "first_name",
+       "to": "first_name",
+       "type": "text",
+       "label": "First name"
+      },
+      {
+       "source": "last_name",
+       "to": "last_name",
+       "type": "text",
+       "label": "Last name"
+      },
+      {
+       "source": "email",
+       "to": "email",
+       "type": "email",
+       "label": "Email"
+      },
+      {
+       "source": "phone",
+       "to": "phone",
+       "type": "phone",
+       "label": "Phone"
+      },
+      {
+       "source": "organization_id",
+       "to": "account_id",
+       "type": "lookup",
+       "label": "Organization"
+      },
+      {
+       "source": "notes",
+       "to": "description",
+       "type": "long_text",
+       "label": "Notes"
+      },
+      {
+       "source": "details",
+       "to": "",
+       "type": "long_text",
+       "label": "Details",
+       "no_match": true
+      },
+      {
+       "source": "external_id",
+       "to": "",
+       "type": "text",
+       "label": "External Id",
+       "no_match": true
+      }
+     ],
+     "count": 2,
+     "here": 4
+    },
+    {
+     "source": "tickets",
+     "to": "case",
+     "label": "Ticket",
+     "plural": "Tickets",
+     "fields": [
+      {
+       "source": "subject",
+       "to": "subject",
+       "type": "text",
+       "label": "Subject"
+      },
+      {
+       "source": "description",
+       "to": "description",
+       "type": "long_text",
+       "label": "Description"
+      },
+      {
+       "source": "status",
+       "to": "stage_id",
+       "values": {
+        "hold": "On hold"
+       },
+       "type": "stage",
+       "label": "Status",
+       "seen": [
+        "new",
+        "open",
+        "pending",
+        "hold",
+        "solved",
+        "closed"
+       ]
+      },
+      {
+       "source": "priority",
+       "to": "priority",
+       "type": "picklist",
+       "label": "Priority",
+       "seen": [
+        "low",
+        "normal",
+        "high",
+        "urgent"
+       ]
+      },
+      {
+       "source": "type",
+       "to": "type",
+       "type": "picklist",
+       "label": "Type",
+       "seen": [
+        "question",
+        "incident",
+        "problem",
+        "task"
+       ]
+      },
+      {
+       "source": "requester_id",
+       "to": "contact_id",
+       "type": "lookup",
+       "label": "Contact"
+      },
+      {
+       "source": "organization_id",
+       "to": "account_id",
+       "type": "lookup",
+       "label": "Account"
+      },
+      {
+       "source": "form",
+       "to": "",
+       "type": "text",
+       "label": "Form",
+       "no_match": true
+      },
+      {
+       "source": "field_360001",
+       "to": "model__c",
+       "type": "picklist",
+       "label": "Model",
+       "seen": [
+        "model_x"
+       ]
+      }
+     ],
+     "count": 3,
+     "here": 4
+    },
+    {
+     "source": "comments",
+     "to": "activity",
+     "label": "Comment",
+     "plural": "Comments",
+     "fields": [
+      {
+       "source": "ticket_id",
+       "to": "on",
+       "type": "lookup",
+       "label": "Ticket"
+      },
+      {
+       "source": "author_id",
+       "to": "on",
+       "type": "lookup",
+       "label": "Author"
+      },
+      {
+       "source": "body",
+       "to": "body",
+       "type": "long_text",
+       "label": "Body"
+      },
+      {
+       "source": "Kind",
+       "to": "kind",
+       "type": "picklist",
+       "label": "Kind",
+       "seen": [
+        "email",
+        "note"
+       ]
+      },
+      {
+       "source": "Public",
+       "to": "is_public",
+       "type": "checkbox",
+       "label": "Public"
+      },
+      {
+       "source": "Direction",
+       "to": "direction",
+       "type": "picklist",
+       "label": "Direction",
+       "seen": [
+        "out",
+        "in"
+       ]
+      },
+      {
+       "source": "created_at",
+       "to": "occurred_at",
+       "type": "datetime",
+       "label": "Date"
+      }
+     ],
+     "count": 3
+    },
+    {
+     "source": "attachments",
+     "to": "file",
+     "label": "Attachment",
+     "plural": "Attachments",
+     "fields": [
+      {
+       "source": "file_name",
+       "to": "name",
+       "type": "text",
+       "label": "File name"
+      },
+      {
+       "source": "ticket_id",
+       "to": "on",
+       "type": "lookup",
+       "label": "Ticket"
+      }
+     ],
+     "count": 2
+    },
+    {
+     "source": "categories",
+     "to": "",
+     "label": "Help center category",
+     "plural": "Help center categories",
+     "fields": [
+      {
+       "source": "name",
+       "to": "",
+       "type": "text",
+       "label": "Name"
+      },
+      {
+       "source": "description",
+       "to": "",
+       "type": "long_text",
+       "label": "Description"
+      }
+     ],
+     "count": 0,
+     "note": "left out"
+    },
+    {
+     "source": "sections",
+     "to": "",
+     "label": "Help center section",
+     "plural": "Help center sections",
+     "fields": [
+      {
+       "source": "name",
+       "to": "",
+       "type": "text",
+       "label": "Name"
+      },
+      {
+       "source": "description",
+       "to": "",
+       "type": "long_text",
+       "label": "Description"
+      },
+      {
+       "source": "category_id",
+       "to": "",
+       "type": "lookup",
+       "label": "Category"
+      }
+     ],
+     "count": 0,
+     "note": "left out"
+    },
+    {
+     "source": "articles",
+     "to": "article",
+     "label": "Article",
+     "plural": "Articles",
+     "fields": [
+      {
+       "source": "title",
+       "to": "title",
+       "type": "text",
+       "label": "Title"
+      },
+      {
+       "source": "body",
+       "to": "body",
+       "type": "long_text",
+       "label": "Body"
+      },
+      {
+       "source": "section_id",
+       "to": "",
+       "type": "lookup",
+       "label": "Section",
+       "no_match": true
+      },
+      {
+       "source": "draft",
+       "to": "",
+       "type": "checkbox",
+       "label": "Draft",
+       "no_match": true
+      },
+      {
+       "source": "slug",
+       "to": "slug",
+       "type": "text",
+       "label": "Slug"
+      }
+     ],
+     "count": 0
+    }
+   ],
+   "users": [
+    {
+     "source": "u7100",
+     "name": "Ana Ortiz",
+     "email": "ana@northwind.example",
+     "to": 1,
+     "is_matched": true,
+     "matched_by": "email",
+     "records": 1
+    },
+    {
+     "source": "g1",
+     "name": "Support",
+     "is_matched": true,
+     "records": 0,
+     "is_team": true
+    }
+   ]
+  },
+  "is_kept": true,
+  "problems": 0,
+  "rows": 14,
+  "of": {
+   "records": 9,
+   "activities": 3,
+   "files": 2
+  },
+  "need_bytes": 10902,
+  "free_bytes": 944000000,
+  "runs_by_itself": false,
+  "made": [
+   {
+    "object": "account",
+    "field": "region__c",
+    "label": "Region"
+   },
+   {
+    "object": "case",
+    "field": "model__c",
+    "label": "Model"
+   }
+  ],
+  "pipelines": [
+   {
+    "object": "tickets",
+    "field": "status",
+    "name": "Support",
+    "stages": [
+     {
+      "name": "new",
+      "category": "open"
+     },
+     {
+      "name": "open",
+      "category": "open"
+     },
+     {
+      "name": "pending",
+      "category": "open"
+     },
+     {
+      "name": "hold",
+      "category": "open"
+     },
+     {
+      "name": "solved",
+      "category": "won"
+     },
+     {
+      "name": "closed",
+      "category": "won"
+     }
+    ]
+   }
+  ],
+  "not_moved": [
+   {
+    "name": "Support",
+    "kind": "team",
+    "does": "A group there with Ana Ortiz. Put them in a team of this name at llocal: tickets of the group go to it.",
+    "is_active": true
+   },
+   {
+    "name": "Belt shipped",
+    "kind": "macro",
+    "object": "tickets",
+    "does": "Replies “A new belt is on its way”.",
+    "is_active": true,
+    "draft": {
+     "kind": "macro",
+     "object": "tickets",
+     "body": "A new belt is on its way."
+    }
+   },
+   {
+    "name": "Standard",
+    "kind": "sla",
+    "object": "tickets",
+    "does": "First replies: normal within 240 minutes.",
+    "is_active": true,
+    "draft": {
+     "kind": "sla",
+     "object": "tickets",
+     "minutes": {
+      "normal": 240
+     }
+    }
+   },
+   {
+    "name": "Open urgent",
+    "kind": "view",
+    "object": "tickets",
+    "does": "A view of tickets: priority is urgent.",
+    "is_active": true
+   },
+   {
+    "name": "Notify requester",
+    "kind": "flow",
+    "object": "tickets",
+    "does": "When a ticket is made or changed and update type is Create: mail the requester “We got it”.",
+    "is_active": true,
+    "draft": {
+     "kind": "flow",
+     "object": "tickets",
+     "trigger": "made_or_changed"
+    }
+   },
+   {
+    "name": "Close solved",
+    "kind": "flow",
+    "object": "tickets",
+    "does": "Every hour, for tickets where status is solved: set status to closed.",
+    "is_active": true
+   },
+   {
+    "name": "Default",
+    "kind": "form",
+    "object": "tickets",
+    "does": "A ticket form.",
+    "is_active": true
+   }
+  ]
+ },
+ "mapping": {
+  "run": {
+   "id": 2,
+   "kind": "zendesk",
+   "source": "zendesk:northwind",
+   "file_name": "northwind.zendesk.com",
+   "state": "mapping",
+   "is_dry_run": false,
+   "has_flows_on": false,
+   "received_bytes": 0,
+   "total_bytes": 0,
+   "started_at": "2026-12-06T17:00:00Z",
+   "started_by": 1,
+   "finished_at": null,
+   "pulled": null,
+   "has_token": true,
+   "is_pull": true,
+   "from": "Zendesk (northwind.zendesk.com)"
+  },
+  "mapping": {
+   "objects": [
+    {
+     "source": "organizations",
+     "to": "account",
+     "label": "Organization",
+     "plural": "Organizations",
+     "fields": [
+      {
+       "source": "name",
+       "to": "name",
+       "type": "text",
+       "label": "Name"
+      },
+      {
+       "source": "domain_names",
+       "to": "website",
+       "type": "text",
+       "label": "Domain"
+      },
+      {
+       "source": "details",
+       "to": "",
+       "type": "long_text",
+       "label": "Details",
+       "no_match": true
+      },
+      {
+       "source": "notes",
+       "to": "description",
+       "type": "long_text",
+       "label": "Notes"
+      },
+      {
+       "source": "external_id",
+       "to": "",
+       "type": "text",
+       "label": "External Id",
+       "no_match": true
+      },
+      {
+       "source": "region",
+       "to": "region__c",
+       "make": true,
+       "type": "text",
+       "label": "Region",
+       "note": "yours"
+      }
+     ],
+     "count": 4,
+     "here": 3
+    },
+    {
+     "source": "users",
+     "to": "contact",
+     "label": "End user",
+     "plural": "End users",
+     "fields": [
+      {
+       "source": "first_name",
+       "to": "first_name",
+       "type": "text",
+       "label": "First name"
+      },
+      {
+       "source": "last_name",
+       "to": "last_name",
+       "type": "text",
+       "label": "Last name"
+      },
+      {
+       "source": "email",
+       "to": "email",
+       "type": "email",
+       "label": "Email"
+      },
+      {
+       "source": "phone",
+       "to": "phone",
+       "type": "phone",
+       "label": "Phone"
+      },
+      {
+       "source": "organization_id",
+       "to": "account_id",
+       "type": "lookup",
+       "label": "Organization"
+      },
+      {
+       "source": "notes",
+       "to": "description",
+       "type": "long_text",
+       "label": "Notes"
+      },
+      {
+       "source": "details",
+       "to": "",
+       "type": "long_text",
+       "label": "Details",
+       "no_match": true
+      },
+      {
+       "source": "external_id",
+       "to": "",
+       "type": "text",
+       "label": "External Id",
+       "no_match": true
+      }
+     ],
+     "count": 2,
+     "here": 2
+    },
+    {
+     "source": "tickets",
+     "to": "case",
+     "label": "Ticket",
+     "plural": "Tickets",
+     "fields": [
+      {
+       "source": "subject",
+       "to": "subject",
+       "type": "text",
+       "label": "Subject"
+      },
+      {
+       "source": "description",
+       "to": "description",
+       "type": "long_text",
+       "label": "Description"
+      },
+      {
+       "source": "status",
+       "to": "stage_id",
+       "values": {
+        "hold": "On hold"
+       },
+       "type": "stage",
+       "label": "Status",
+       "seen": [
+        "new",
+        "open",
+        "pending",
+        "hold",
+        "solved",
+        "closed"
+       ]
+      },
+      {
+       "source": "priority",
+       "to": "priority",
+       "type": "picklist",
+       "label": "Priority",
+       "seen": [
+        "low",
+        "normal",
+        "high",
+        "urgent"
+       ]
+      },
+      {
+       "source": "type",
+       "to": "type",
+       "type": "picklist",
+       "label": "Type",
+       "seen": [
+        "question",
+        "incident",
+        "problem",
+        "task"
+       ]
+      },
+      {
+       "source": "requester_id",
+       "to": "contact_id",
+       "type": "lookup",
+       "label": "Contact"
+      },
+      {
+       "source": "organization_id",
+       "to": "account_id",
+       "type": "lookup",
+       "label": "Account"
+      },
+      {
+       "source": "form",
+       "to": "",
+       "type": "text",
+       "label": "Form",
+       "no_match": true
+      },
+      {
+       "source": "field_360001",
+       "to": "model__c",
+       "make": true,
+       "type": "picklist",
+       "label": "Model",
+       "note": "yours"
+      }
+     ],
+     "count": 3,
+     "here": 1
+    },
+    {
+     "source": "comments",
+     "to": "activity",
+     "label": "Comment",
+     "plural": "Comments",
+     "fields": [
+      {
+       "source": "ticket_id",
+       "to": "on",
+       "type": "lookup",
+       "label": "Ticket"
+      },
+      {
+       "source": "author_id",
+       "to": "on",
+       "type": "lookup",
+       "label": "Author"
+      },
+      {
+       "source": "body",
+       "to": "body",
+       "type": "long_text",
+       "label": "Body"
+      },
+      {
+       "source": "Kind",
+       "to": "kind",
+       "type": "picklist",
+       "label": "Kind",
+       "seen": [
+        "email",
+        "note"
+       ]
+      },
+      {
+       "source": "Public",
+       "to": "is_public",
+       "type": "checkbox",
+       "label": "Public"
+      },
+      {
+       "source": "Direction",
+       "to": "direction",
+       "type": "picklist",
+       "label": "Direction",
+       "seen": [
+        "out",
+        "in"
+       ]
+      },
+      {
+       "source": "created_at",
+       "to": "occurred_at",
+       "type": "datetime",
+       "label": "Date"
+      }
+     ],
+     "count": 3
+    },
+    {
+     "source": "attachments",
+     "to": "file",
+     "label": "Attachment",
+     "plural": "Attachments",
+     "fields": [
+      {
+       "source": "file_name",
+       "to": "name",
+       "type": "text",
+       "label": "File name"
+      },
+      {
+       "source": "ticket_id",
+       "to": "on",
+       "type": "lookup",
+       "label": "Ticket"
+      }
+     ],
+     "count": 2
+    },
+    {
+     "source": "categories",
+     "to": "",
+     "label": "Help center category",
+     "plural": "Help center categories",
+     "fields": [
+      {
+       "source": "name",
+       "to": "",
+       "type": "text",
+       "label": "Name"
+      },
+      {
+       "source": "description",
+       "to": "",
+       "type": "long_text",
+       "label": "Description"
+      }
+     ],
+     "count": 0,
+     "note": "left out"
+    },
+    {
+     "source": "sections",
+     "to": "",
+     "label": "Help center section",
+     "plural": "Help center sections",
+     "fields": [
+      {
+       "source": "name",
+       "to": "",
+       "type": "text",
+       "label": "Name"
+      },
+      {
+       "source": "description",
+       "to": "",
+       "type": "long_text",
+       "label": "Description"
+      },
+      {
+       "source": "category_id",
+       "to": "",
+       "type": "lookup",
+       "label": "Category"
+      }
+     ],
+     "count": 0,
+     "note": "left out"
+    },
+    {
+     "source": "articles",
+     "to": "article",
+     "label": "Article",
+     "plural": "Articles",
+     "fields": [
+      {
+       "source": "title",
+       "to": "title",
+       "type": "text",
+       "label": "Title"
+      },
+      {
+       "source": "body",
+       "to": "body",
+       "type": "long_text",
+       "label": "Body"
+      },
+      {
+       "source": "section_id",
+       "to": "",
+       "type": "lookup",
+       "label": "Section",
+       "no_match": true
+      },
+      {
+       "source": "draft",
+       "to": "",
+       "type": "checkbox",
+       "label": "Draft",
+       "no_match": true
+      },
+      {
+       "source": "slug",
+       "to": "slug",
+       "type": "text",
+       "label": "Slug"
+      }
+     ],
+     "count": 0
+    }
+   ],
+   "users": [
+    {
+     "source": "u7100",
+     "name": "Ana Ortiz",
+     "email": "ana@northwind.example",
+     "to": 1,
+     "is_matched": true,
+     "matched_by": "email",
+     "records": 1
+    },
+    {
+     "source": "g1",
+     "name": "Support",
+     "is_matched": true,
+     "records": 0,
+     "is_team": true
+    }
+   ]
+  },
+  "is_kept": false,
+  "problems": 0,
+  "rows": 14,
+  "of": {
+   "records": 9,
+   "activities": 3,
+   "files": 2
+  },
+  "need_bytes": 10902,
+  "free_bytes": 944000000,
+  "runs_by_itself": false,
+  "pipelines": [
+   {
+    "object": "tickets",
+    "field": "status",
+    "name": "Support",
+    "stages": [
+     {
+      "name": "new",
+      "category": "open"
+     },
+     {
+      "name": "open",
+      "category": "open"
+     },
+     {
+      "name": "pending",
+      "category": "open"
+     },
+     {
+      "name": "hold",
+      "category": "open"
+     },
+     {
+      "name": "solved",
+      "category": "won"
+     },
+     {
+      "name": "closed",
+      "category": "won"
+     }
+    ]
+   }
+  ],
+  "not_moved": [
+   {
+    "name": "Support",
+    "kind": "team",
+    "does": "A group there with Ana Ortiz. Put them in a team of this name at llocal: tickets of the group go to it.",
+    "is_active": true
+   },
+   {
+    "name": "Belt shipped",
+    "kind": "macro",
+    "object": "tickets",
+    "does": "Replies “A new belt is on its way”.",
+    "is_active": true,
+    "draft": {
+     "kind": "macro",
+     "object": "tickets",
+     "body": "A new belt is on its way."
+    }
+   },
+   {
+    "name": "Standard",
+    "kind": "sla",
+    "object": "tickets",
+    "does": "First replies: normal within 240 minutes.",
+    "is_active": true,
+    "draft": {
+     "kind": "sla",
+     "object": "tickets",
+     "minutes": {
+      "normal": 240
+     }
+    }
+   },
+   {
+    "name": "Open urgent",
+    "kind": "view",
+    "object": "tickets",
+    "does": "A view of tickets: priority is urgent.",
+    "is_active": true
+   },
+   {
+    "name": "Notify requester",
+    "kind": "flow",
+    "object": "tickets",
+    "does": "When a ticket is made or changed and update type is Create: mail the requester “We got it”.",
+    "is_active": true,
+    "draft": {
+     "kind": "flow",
+     "object": "tickets",
+     "trigger": "made_or_changed"
+    }
+   },
+   {
+    "name": "Close solved",
+    "kind": "flow",
+    "object": "tickets",
+    "does": "Every hour, for tickets where status is solved: set status to closed.",
+    "is_active": true
+   },
+   {
+    "name": "Default",
+    "kind": "form",
+    "object": "tickets",
+    "does": "A ticket form.",
+    "is_active": true
+   }
+  ]
+ },
+ "matches": [
+  {
+   "source_object": "organizations",
+   "source_id": "9001",
+   "name": "Granite Works",
+   "record_id": 2,
+   "record_name": "Granite Works Inc",
+   "from": "Salesforce",
+   "why": "domain",
+   "is_same": null
+  },
+  {
+   "source_object": "organizations",
+   "source_id": "9002",
+   "name": "Prairie Seed",
+   "record_id": 3,
+   "record_name": "Prairie Seed Co",
+   "from": "Salesforce",
+   "why": "name",
+   "is_same": null
+  },
+  {
+   "source_object": "organizations",
+   "source_id": "9003",
+   "name": "LP Holdings",
+   "record_id": 4,
+   "record_name": "Laramie Plains Ltd",
+   "from": "Salesforce",
+   "why": "id",
+   "field": "Zendesk id",
+   "is_same": null
+  }
+ ],
+ "pulling": {
+  "run": {
+   "id": 2,
+   "kind": "zendesk",
+   "source": "zendesk:northwind",
+   "file_name": "northwind.zendesk.com",
+   "state": "receiving",
+   "is_dry_run": false,
+   "has_flows_on": false,
+   "received_bytes": 0,
+   "total_bytes": 0,
+   "started_at": "2026-12-06T17:00:00Z",
+   "started_by": 1,
+   "finished_at": null,
+   "progress": {
+    "rows": 2,
+    "staged": 2,
+    "made": 0,
+    "updated": 0,
+    "unchanged": 0,
+    "merged": 0,
+    "skipped": 0,
+    "refused": 0,
+    "of": {
+     "records": 0,
+     "activities": 0,
+     "files": 0
+    },
+    "done": {
+     "records": 0,
+     "activities": 0,
+     "files": 0
+    }
+   },
+   "pulled": [
+    {
+     "object": "organizations",
+     "label": "Organizations",
+     "to": "account",
+     "fetched": 2,
+     "total": 4,
+     "is_done": false
+    },
+    {
+     "object": "users",
+     "label": "End users",
+     "to": "contact",
+     "fetched": 0,
+     "total": 2,
+     "is_done": false
+    },
+    {
+     "object": "tickets",
+     "label": "Tickets",
+     "to": "case",
+     "fetched": 0,
+     "total": 3,
+     "is_done": false
+    },
+    {
+     "object": "comments",
+     "label": "Comments",
+     "to": "activity",
+     "fetched": 0,
+     "total": null,
+     "is_done": false
+    },
+    {
+     "object": "attachments",
+     "label": "Attachments",
+     "to": "file",
+     "fetched": 0,
+     "total": null,
+     "is_done": false
+    },
+    {
+     "object": "categories",
+     "label": "Help center categories",
+     "fetched": 0,
+     "total": null,
+     "is_done": false
+    },
+    {
+     "object": "sections",
+     "label": "Help center sections",
+     "fetched": 0,
+     "total": null,
+     "is_done": false
+    },
+    {
+     "object": "articles",
+     "label": "Articles",
+     "fetched": 0,
+     "total": null,
+     "is_done": false
+    }
+   ],
+   "has_token": true,
+   "is_pull": true,
+   "from": "Zendesk (northwind.zendesk.com)"
+  },
+  "mapping": {
+   "objects": null,
+   "users": null
+  },
+  "is_kept": false,
+  "problems": 0,
+  "rows": 0,
+  "of": {
+   "records": 0,
+   "activities": 0,
+   "files": 0
+  },
+  "need_bytes": 0,
+  "free_bytes": 944000000,
+  "runs_by_itself": false,
+  "pipelines": [
+   {
+    "object": "tickets",
+    "field": "status",
+    "name": "Support",
+    "stages": [
+     {
+      "name": "new",
+      "category": "open"
+     },
+     {
+      "name": "open",
+      "category": "open"
+     },
+     {
+      "name": "pending",
+      "category": "open"
+     },
+     {
+      "name": "hold",
+      "category": "open"
+     },
+     {
+      "name": "solved",
+      "category": "won"
+     },
+     {
+      "name": "closed",
+      "category": "won"
+     }
+    ]
+   }
+  ],
+  "not_moved": [
+   {
+    "name": "Support",
+    "kind": "team",
+    "does": "A group there with Ana Ortiz. Put them in a team of this name at llocal: tickets of the group go to it.",
+    "is_active": true
+   },
+   {
+    "name": "Belt shipped",
+    "kind": "macro",
+    "object": "tickets",
+    "does": "Replies “A new belt is on its way”.",
+    "is_active": true,
+    "draft": {
+     "kind": "macro",
+     "object": "tickets",
+     "body": "A new belt is on its way."
+    }
+   },
+   {
+    "name": "Standard",
+    "kind": "sla",
+    "object": "tickets",
+    "does": "First replies: normal within 240 minutes.",
+    "is_active": true,
+    "draft": {
+     "kind": "sla",
+     "object": "tickets",
+     "minutes": {
+      "normal": 240
+     }
+    }
+   },
+   {
+    "name": "Open urgent",
+    "kind": "view",
+    "object": "tickets",
+    "does": "A view of tickets: priority is urgent.",
+    "is_active": true
+   },
+   {
+    "name": "Notify requester",
+    "kind": "flow",
+    "object": "tickets",
+    "does": "When a ticket is made or changed and update type is Create: mail the requester “We got it”.",
+    "is_active": true,
+    "draft": {
+     "kind": "flow",
+     "object": "tickets",
+     "trigger": "made_or_changed"
+    }
+   },
+   {
+    "name": "Close solved",
+    "kind": "flow",
+    "object": "tickets",
+    "does": "Every hour, for tickets where status is solved: set status to closed.",
+    "is_active": true
+   },
+   {
+    "name": "Default",
+    "kind": "form",
+    "object": "tickets",
+    "does": "A ticket form.",
+    "is_active": true
+   }
+  ]
+ },
+ "refused": {
+  "run": {
+   "id": 4,
+   "kind": "zendesk",
+   "source": "zendesk:northwind",
+   "file_name": "northwind.zendesk.com",
+   "state": "failed",
+   "is_dry_run": false,
+   "has_flows_on": false,
+   "received_bytes": 0,
+   "total_bytes": 0,
+   "error": "Zendesk didn’t accept the key. Check it was copied whole and has the access the steps name, or make a new one, then connect again.",
+   "started_at": "2026-12-06T17:46:00Z",
+   "started_by": 1,
+   "finished_at": "2026-12-06T17:46:00Z",
+   "failed_in": "receiving",
+   "is_key_refused": true,
+   "pulled": null,
+   "has_token": true,
+   "is_pull": true
+  },
+  "mapping": {
+   "objects": null,
+   "users": null
+  },
+  "is_kept": false,
+  "problems": 0,
+  "rows": 0,
+  "of": {
+   "records": 0,
+   "activities": 0,
+   "files": 0
+  },
+  "need_bytes": 0,
+  "free_bytes": 944000000,
+  "runs_by_itself": false,
+  "not_moved": []
+ },
+ "tried": {
+  "check": {
+   "line": "All 9 records would come across. 1 needs a look.",
+   "is_trial": true,
+   "total": 9,
+   "came": 9,
+   "records": 9,
+   "look": 1,
+   "differ": 0,
+   "objects": [
+    {
+     "source": "organizations",
+     "object": "account",
+     "said": 4,
+     "rows": 4,
+     "made": 1,
+     "updated": 0,
+     "unchanged": 0,
+     "merged": 3,
+     "skipped": 0,
+     "refused": 0,
+     "came": 4,
+     "look": 0,
+     "records": 4
+    },
+    {
+     "source": "users",
+     "object": "contact",
+     "said": 2,
+     "rows": 2,
+     "made": 2,
+     "updated": 0,
+     "unchanged": 0,
+     "merged": 0,
+     "skipped": 0,
+     "refused": 0,
+     "came": 2,
+     "look": 0,
+     "records": 2
+    },
+    {
+     "source": "tickets",
+     "object": "case",
+     "said": 3,
+     "rows": 3,
+     "made": 3,
+     "updated": 0,
+     "unchanged": 0,
+     "merged": 0,
+     "skipped": 0,
+     "refused": 0,
+     "came": 3,
+     "look": 0,
+     "records": 3
+    },
+    {
+     "source": "comments",
+     "object": "activity",
+     "said": 3,
+     "rows": 3,
+     "made": 3,
+     "updated": 0,
+     "unchanged": 0,
+     "merged": 0,
+     "skipped": 0,
+     "refused": 0,
+     "came": 3,
+     "look": 0,
+     "records": 0
+    },
+    {
+     "source": "attachments",
+     "object": "file",
+     "said": 2,
+     "rows": 2,
+     "made": 1,
+     "updated": 0,
+     "unchanged": 0,
+     "merged": 0,
+     "skipped": 0,
+     "refused": 1,
+     "came": 1,
+     "look": 1,
+     "records": 0
+    },
+    {
+     "source": "categories",
+     "object": "",
+     "said": 0,
+     "rows": 0,
+     "made": 0,
+     "updated": 0,
+     "unchanged": 0,
+     "merged": 0,
+     "skipped": 0,
+     "refused": 0,
+     "came": 0,
+     "look": 0,
+     "records": 0
+    },
+    {
+     "source": "sections",
+     "object": "",
+     "said": 0,
+     "rows": 0,
+     "made": 0,
+     "updated": 0,
+     "unchanged": 0,
+     "merged": 0,
+     "skipped": 0,
+     "refused": 0,
+     "came": 0,
+     "look": 0,
+     "records": 0
+    },
+    {
+     "source": "articles",
+     "object": "article",
+     "said": 0,
+     "rows": 0,
+     "made": 0,
+     "updated": 0,
+     "unchanged": 0,
+     "merged": 0,
+     "skipped": 0,
+     "refused": 0,
+     "came": 0,
+     "look": 0,
+     "records": 0
+    }
+   ],
+   "owners": {
+    "matched": 1,
+    "of": 1
+   },
+   "empty_lookups": 0,
+   "merged": [
+    {
+     "object": "organizations",
+     "source_id": "9001",
+     "name": "Granite Works",
+     "note": "One with Granite Works Inc, as you said."
+    },
+    {
+     "object": "organizations",
+     "source_id": "9002",
+     "name": "Prairie Seed",
+     "note": "One with Prairie Seed Co, as you said."
+    },
+    {
+     "object": "organizations",
+     "source_id": "9003",
+     "name": "LP Holdings",
+     "note": "One with Laramie Plains Ltd, as you said."
+    }
+   ],
+   "refused": [
+    {
+     "object": "attachments",
+     "source_id": "802",
+     "name": "video.mp4",
+     "note": "It is over 25 MB, the most this CRM keeps, so it won’t come. It is still in Zendesk."
+    }
+   ],
+   "changes": [
+    {
+     "object": "account",
+     "source": "organizations",
+     "source_id": "9001",
+     "record_id": 2,
+     "name": "Granite Works",
+     "fields": [
+      {
+       "field": "region__c",
+       "label": "Region",
+       "source_field": "",
+       "there": null,
+       "here": "north",
+       "is_same": false
+      }
+     ]
+    }
+   ],
+   "changed": 1,
+   "checked_at": "2026-12-06T17:42:00Z"
+  },
+  "plan": {
+   "run": {
+    "id": 2,
+    "kind": "zendesk",
+    "source": "zendesk:northwind",
+    "file_name": "northwind.zendesk.com",
+    "state": "ready",
+    "is_dry_run": false,
+    "has_flows_on": false,
+    "received_bytes": 0,
+    "total_bytes": 0,
+    "started_at": "2026-12-06T17:00:00Z",
+    "started_by": 1,
+    "finished_at": null,
+    "is_tried": true,
+    "line": "All 9 records would come across. 1 needs a look.",
+    "pulled": null,
+    "has_token": true,
+    "is_pull": true,
+    "from": "Zendesk (northwind.zendesk.com)"
+   },
+   "mapping": {
+    "objects": [
+     {
+      "source": "organizations",
+      "to": "account",
+      "label": "Organization",
+      "plural": "Organizations",
+      "fields": [
+       {
+        "source": "name",
+        "to": "name",
+        "type": "text",
+        "label": "Name"
+       },
+       {
+        "source": "domain_names",
+        "to": "website",
+        "type": "text",
+        "label": "Domain"
+       },
+       {
+        "source": "details",
+        "to": "",
+        "type": "long_text",
+        "label": "Details",
+        "no_match": true
+       },
+       {
+        "source": "notes",
+        "to": "description",
+        "type": "long_text",
+        "label": "Notes"
+       },
+       {
+        "source": "external_id",
+        "to": "",
+        "type": "text",
+        "label": "External Id",
+        "no_match": true
+       },
+       {
+        "source": "region",
+        "to": "region__c",
+        "type": "text",
+        "label": "Region"
+       }
+      ],
+      "count": 4,
+      "here": 3
+     },
+     {
+      "source": "users",
+      "to": "contact",
+      "label": "End user",
+      "plural": "End users",
+      "fields": [
+       {
+        "source": "first_name",
+        "to": "first_name",
+        "type": "text",
+        "label": "First name"
+       },
+       {
+        "source": "last_name",
+        "to": "last_name",
+        "type": "text",
+        "label": "Last name"
+       },
+       {
+        "source": "email",
+        "to": "email",
+        "type": "email",
+        "label": "Email"
+       },
+       {
+        "source": "phone",
+        "to": "phone",
+        "type": "phone",
+        "label": "Phone"
+       },
+       {
+        "source": "organization_id",
+        "to": "account_id",
+        "type": "lookup",
+        "label": "Organization"
+       },
+       {
+        "source": "notes",
+        "to": "description",
+        "type": "long_text",
+        "label": "Notes"
+       },
+       {
+        "source": "details",
+        "to": "",
+        "type": "long_text",
+        "label": "Details",
+        "no_match": true
+       },
+       {
+        "source": "external_id",
+        "to": "",
+        "type": "text",
+        "label": "External Id",
+        "no_match": true
+       }
+      ],
+      "count": 2,
+      "here": 2
+     },
+     {
+      "source": "tickets",
+      "to": "case",
+      "label": "Ticket",
+      "plural": "Tickets",
+      "fields": [
+       {
+        "source": "subject",
+        "to": "subject",
+        "type": "text",
+        "label": "Subject"
+       },
+       {
+        "source": "description",
+        "to": "description",
+        "type": "long_text",
+        "label": "Description"
+       },
+       {
+        "source": "status",
+        "to": "stage_id",
+        "values": {
+         "hold": "On hold"
+        },
+        "type": "stage",
+        "label": "Status",
+        "seen": [
+         "new",
+         "open",
+         "pending",
+         "hold",
+         "solved",
+         "closed"
+        ]
+       },
+       {
+        "source": "priority",
+        "to": "priority",
+        "type": "picklist",
+        "label": "Priority",
+        "seen": [
+         "low",
+         "normal",
+         "high",
+         "urgent"
+        ]
+       },
+       {
+        "source": "type",
+        "to": "type",
+        "type": "picklist",
+        "label": "Type",
+        "seen": [
+         "question",
+         "incident",
+         "problem",
+         "task"
+        ]
+       },
+       {
+        "source": "requester_id",
+        "to": "contact_id",
+        "type": "lookup",
+        "label": "Contact"
+       },
+       {
+        "source": "organization_id",
+        "to": "account_id",
+        "type": "lookup",
+        "label": "Account"
+       },
+       {
+        "source": "form",
+        "to": "",
+        "type": "text",
+        "label": "Form",
+        "no_match": true
+       },
+       {
+        "source": "field_360001",
+        "to": "model__c",
+        "type": "picklist",
+        "label": "Model",
+        "seen": [
+         "model_x"
+        ]
+       }
+      ],
+      "count": 3,
+      "here": 1
+     },
+     {
+      "source": "comments",
+      "to": "activity",
+      "label": "Comment",
+      "plural": "Comments",
+      "fields": [
+       {
+        "source": "ticket_id",
+        "to": "on",
+        "type": "lookup",
+        "label": "Ticket"
+       },
+       {
+        "source": "author_id",
+        "to": "on",
+        "type": "lookup",
+        "label": "Author"
+       },
+       {
+        "source": "body",
+        "to": "body",
+        "type": "long_text",
+        "label": "Body"
+       },
+       {
+        "source": "Kind",
+        "to": "kind",
+        "type": "picklist",
+        "label": "Kind",
+        "seen": [
+         "email",
+         "note"
+        ]
+       },
+       {
+        "source": "Public",
+        "to": "is_public",
+        "type": "checkbox",
+        "label": "Public"
+       },
+       {
+        "source": "Direction",
+        "to": "direction",
+        "type": "picklist",
+        "label": "Direction",
+        "seen": [
+         "out",
+         "in"
+        ]
+       },
+       {
+        "source": "created_at",
+        "to": "occurred_at",
+        "type": "datetime",
+        "label": "Date"
+       }
+      ],
+      "count": 3
+     },
+     {
+      "source": "attachments",
+      "to": "file",
+      "label": "Attachment",
+      "plural": "Attachments",
+      "fields": [
+       {
+        "source": "file_name",
+        "to": "name",
+        "type": "text",
+        "label": "File name"
+       },
+       {
+        "source": "ticket_id",
+        "to": "on",
+        "type": "lookup",
+        "label": "Ticket"
+       }
+      ],
+      "count": 2
+     },
+     {
+      "source": "categories",
+      "to": "",
+      "label": "Help center category",
+      "plural": "Help center categories",
+      "fields": [
+       {
+        "source": "name",
+        "to": "",
+        "type": "text",
+        "label": "Name"
+       },
+       {
+        "source": "description",
+        "to": "",
+        "type": "long_text",
+        "label": "Description"
+       }
+      ],
+      "count": 0,
+      "note": "left out"
+     },
+     {
+      "source": "sections",
+      "to": "",
+      "label": "Help center section",
+      "plural": "Help center sections",
+      "fields": [
+       {
+        "source": "name",
+        "to": "",
+        "type": "text",
+        "label": "Name"
+       },
+       {
+        "source": "description",
+        "to": "",
+        "type": "long_text",
+        "label": "Description"
+       },
+       {
+        "source": "category_id",
+        "to": "",
+        "type": "lookup",
+        "label": "Category"
+       }
+      ],
+      "count": 0,
+      "note": "left out"
+     },
+     {
+      "source": "articles",
+      "to": "article",
+      "label": "Article",
+      "plural": "Articles",
+      "fields": [
+       {
+        "source": "title",
+        "to": "title",
+        "type": "text",
+        "label": "Title"
+       },
+       {
+        "source": "body",
+        "to": "body",
+        "type": "long_text",
+        "label": "Body"
+       },
+       {
+        "source": "section_id",
+        "to": "",
+        "type": "lookup",
+        "label": "Section",
+        "no_match": true
+       },
+       {
+        "source": "draft",
+        "to": "",
+        "type": "checkbox",
+        "label": "Draft",
+        "no_match": true
+       },
+       {
+        "source": "slug",
+        "to": "slug",
+        "type": "text",
+        "label": "Slug"
+       }
+      ],
+      "count": 0
+     }
+    ],
+    "users": [
+     {
+      "source": "u7100",
+      "name": "Ana Ortiz",
+      "email": "ana@northwind.example",
+      "to": 1,
+      "is_matched": true,
+      "matched_by": "email",
+      "records": 1
+     },
+     {
+      "source": "g1",
+      "name": "Support",
+      "is_matched": true,
+      "records": 0,
+      "is_team": true
+     }
+    ]
+   },
+   "is_kept": true,
+   "problems": 0,
+   "rows": 14,
+   "of": {
+    "records": 9,
+    "activities": 3,
+    "files": 2
+   },
+   "need_bytes": 10902,
+   "free_bytes": 944000000,
+   "runs_by_itself": false,
+   "made": [
+    {
+     "object": "account",
+     "field": "region__c",
+     "label": "Region"
+    },
+    {
+     "object": "case",
+     "field": "model__c",
+     "label": "Model"
+    }
+   ],
+   "pipelines": [
+    {
+     "object": "tickets",
+     "field": "status",
+     "name": "Support",
+     "stages": [
+      {
+       "name": "new",
+       "category": "open"
+      },
+      {
+       "name": "open",
+       "category": "open"
+      },
+      {
+       "name": "pending",
+       "category": "open"
+      },
+      {
+       "name": "hold",
+       "category": "open"
+      },
+      {
+       "name": "solved",
+       "category": "won"
+      },
+      {
+       "name": "closed",
+       "category": "won"
+      }
+     ]
+    }
+   ],
+   "not_moved": [
+    {
+     "name": "Support",
+     "kind": "team",
+     "does": "A group there with Ana Ortiz. Put them in a team of this name at llocal: tickets of the group go to it.",
+     "is_active": true
+    },
+    {
+     "name": "Belt shipped",
+     "kind": "macro",
+     "object": "tickets",
+     "does": "Replies “A new belt is on its way”.",
+     "is_active": true,
+     "draft": {
+      "kind": "macro",
+      "object": "tickets",
+      "body": "A new belt is on its way."
+     }
+    },
+    {
+     "name": "Standard",
+     "kind": "sla",
+     "object": "tickets",
+     "does": "First replies: normal within 240 minutes.",
+     "is_active": true,
+     "draft": {
+      "kind": "sla",
+      "object": "tickets",
+      "minutes": {
+       "normal": 240
+      }
+     }
+    },
+    {
+     "name": "Open urgent",
+     "kind": "view",
+     "object": "tickets",
+     "does": "A view of tickets: priority is urgent.",
+     "is_active": true
+    },
+    {
+     "name": "Notify requester",
+     "kind": "flow",
+     "object": "tickets",
+     "does": "When a ticket is made or changed and update type is Create: mail the requester “We got it”.",
+     "is_active": true,
+     "draft": {
+      "kind": "flow",
+      "object": "tickets",
+      "trigger": "made_or_changed"
+     }
+    },
+    {
+     "name": "Close solved",
+     "kind": "flow",
+     "object": "tickets",
+     "does": "Every hour, for tickets where status is solved: set status to closed.",
+     "is_active": true
+    },
+    {
+     "name": "Default",
+     "kind": "form",
+     "object": "tickets",
+     "does": "A ticket form.",
+     "is_active": true
+    }
+   ]
+  }
+ },
+ "waiting": {
+  "run": {
+   "id": 2,
+   "kind": "zendesk",
+   "source": "zendesk:northwind",
+   "file_name": "northwind.zendesk.com",
+   "state": "receiving",
+   "is_dry_run": false,
+   "has_flows_on": false,
+   "received_bytes": 0,
+   "total_bytes": 0,
+   "started_at": "2026-12-06T17:00:00Z",
+   "started_by": 1,
+   "finished_at": null,
+   "progress": {
+    "rows": 4,
+    "staged": 4,
+    "made": 0,
+    "updated": 0,
+    "unchanged": 0,
+    "merged": 0,
+    "skipped": 0,
+    "refused": 0,
+    "of": {
+     "records": 0,
+     "activities": 0,
+     "files": 0
+    },
+    "done": {
+     "records": 0,
+     "activities": 0,
+     "files": 0
+    }
+   },
+   "pulled": [
+    {
+     "object": "organizations",
+     "label": "Organizations",
+     "to": "account",
+     "fetched": 4,
+     "total": 4,
+     "is_done": true
+    },
+    {
+     "object": "users",
+     "label": "End users",
+     "to": "contact",
+     "fetched": 0,
+     "total": 2,
+     "is_done": false
+    },
+    {
+     "object": "tickets",
+     "label": "Tickets",
+     "to": "case",
+     "fetched": 0,
+     "total": 3,
+     "is_done": false
+    },
+    {
+     "object": "comments",
+     "label": "Comments",
+     "to": "activity",
+     "fetched": 0,
+     "total": null,
+     "is_done": false
+    },
+    {
+     "object": "attachments",
+     "label": "Attachments",
+     "to": "file",
+     "fetched": 0,
+     "total": null,
+     "is_done": false
+    },
+    {
+     "object": "categories",
+     "label": "Help center categories",
+     "fetched": 0,
+     "total": null,
+     "is_done": false
+    },
+    {
+     "object": "sections",
+     "label": "Help center sections",
+     "fetched": 0,
+     "total": null,
+     "is_done": false
+    },
+    {
+     "object": "articles",
+     "label": "Articles",
+     "fetched": 0,
+     "total": null,
+     "is_done": false
+    }
+   ],
+   "waiting": "Zendesk asked the CRM to slow down: the pull waits for its limit, then carries on.",
+   "has_token": true,
+   "is_pull": true,
+   "from": "Zendesk (northwind.zendesk.com)"
+  },
+  "mapping": {
+   "objects": null,
+   "users": null
+  },
+  "is_kept": false,
+  "problems": 0,
+  "rows": 0,
+  "of": {
+   "records": 0,
+   "activities": 0,
+   "files": 0
+  },
+  "need_bytes": 0,
+  "free_bytes": 944000000,
+  "runs_by_itself": false,
+  "pipelines": [
+   {
+    "object": "tickets",
+    "field": "status",
+    "name": "Support",
+    "stages": [
+     {
+      "name": "new",
+      "category": "open"
+     },
+     {
+      "name": "open",
+      "category": "open"
+     },
+     {
+      "name": "pending",
+      "category": "open"
+     },
+     {
+      "name": "hold",
+      "category": "open"
+     },
+     {
+      "name": "solved",
+      "category": "won"
+     },
+     {
+      "name": "closed",
+      "category": "won"
+     }
+    ]
+   }
+  ],
+  "not_moved": [
+   {
+    "name": "Support",
+    "kind": "team",
+    "does": "A group there with Ana Ortiz. Put them in a team of this name at llocal: tickets of the group go to it.",
+    "is_active": true
+   },
+   {
+    "name": "Belt shipped",
+    "kind": "macro",
+    "object": "tickets",
+    "does": "Replies “A new belt is on its way”.",
+    "is_active": true,
+    "draft": {
+     "kind": "macro",
+     "object": "tickets",
+     "body": "A new belt is on its way."
+    }
+   },
+   {
+    "name": "Standard",
+    "kind": "sla",
+    "object": "tickets",
+    "does": "First replies: normal within 240 minutes.",
+    "is_active": true,
+    "draft": {
+     "kind": "sla",
+     "object": "tickets",
+     "minutes": {
+      "normal": 240
+     }
+    }
+   },
+   {
+    "name": "Open urgent",
+    "kind": "view",
+    "object": "tickets",
+    "does": "A view of tickets: priority is urgent.",
+    "is_active": true
+   },
+   {
+    "name": "Notify requester",
+    "kind": "flow",
+    "object": "tickets",
+    "does": "When a ticket is made or changed and update type is Create: mail the requester “We got it”.",
+    "is_active": true,
+    "draft": {
+     "kind": "flow",
+     "object": "tickets",
+     "trigger": "made_or_changed"
+    }
+   },
+   {
+    "name": "Close solved",
+    "kind": "flow",
+    "object": "tickets",
+    "does": "Every hour, for tickets where status is solved: set status to closed.",
+    "is_active": true
+   },
+   {
+    "name": "Default",
+    "kind": "form",
+    "object": "tickets",
+    "does": "A ticket form.",
+    "is_active": true
+   }
+  ]
+ }
+}

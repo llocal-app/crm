@@ -1,0 +1,124 @@
+/* Every value the look is made of. Each colour is a role, made from the app's one --accent
+   (set in styles.css) and a few neutrals, so changing --accent changes the app's colour
+   everywhere and keeps text readable: the fill under white text and accent-coloured text are
+   darkened as far as they need to be. Use these names in any rule an app adds; never a raw
+   colour, size or shadow. */
+:root {
+  color-scheme: light;
+
+  /* Neutrals: the ground every page sits on, white surfaces on it, ink in three strengths. */
+  --ground: color-mix(in oklch, var(--accent) 2.5%, #f6f7f9);
+  --surface: #fff;
+  --ink: #15171c;
+  --ink-soft: #41464f;
+  --ink-mute: #5d6370;
+  --placeholder: #6b717d;
+  --rule: rgb(21 23 28 / 0.08);
+  --rule-strong: rgb(21 23 28 / 0.14);
+  /* A field's edge: 3:1 on white, since the edge is all that marks a field. */
+  --edge: #8c929c;
+  --wash: rgb(21 23 28 / 0.04);
+  --wash-strong: rgb(21 23 28 / 0.07);
+  --scrim: rgb(16 24 40 / 0.28);
+
+  /* The accent's roles. fill: a primary button, under white text. ink: accent text and
+     icons on white or the ground. wash and tint: what is chosen or hovered. */
+  --accent-fill: var(--accent);
+  --accent-fill-hover: var(--accent);
+  --accent-ink: var(--accent);
+  --accent-wash: color-mix(in oklch, var(--accent) 8%, #fff);
+  --accent-tint: color-mix(in oklch, var(--accent) 15%, #fff);
+  --accent-line: color-mix(in oklch, var(--accent) 40%, #fff);
+  --on-accent: #fff;
+  --focus: var(--accent-ink);
+
+  /* Status, for badges and notices, fixed whatever the accent: text on its wash is 4.5:1 or more. */
+  --good: #16794a;
+  --good-wash: #e6f4ec;
+  --warn: #8a5300;
+  --warn-wash: #fbf0d9;
+  --bad: #c0283a;
+  --bad-wash: #fcebed;
+  --bad-fill-hover: #a51f30;
+  --neutral-wash: #e4e7ec;
+  --info: #1f4fc4;
+  --info-wash: #e3eafc;
+
+  /* Type: one face, Figtree, in four weights. */
+  --font: "Figtree", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-base: 15px;
+  --text-md: 16px;
+  --text-lg: 18px;
+  --text-xl: 22px;
+  --text-2xl: clamp(24px, 1.2rem + 0.6vw, 28px);
+  --text-3xl: clamp(26px, 1.3rem + 1.2vw, 34px);
+  --weight-normal: 450;
+  --weight-medium: 550;
+  --weight-strong: 650;
+  --weight-heavy: 700;
+  --leading: 1.5;
+  --leading-tight: 1.2;
+
+  /* Space: every gap, margin and padding is one of these. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 32px;
+  --space-8: 40px;
+  --space-9: 56px;
+  --space-10: 80px;
+
+  /* Layout. */
+  --page-width: 920px;
+  --gutter: clamp(16px, 4vw, 32px);
+  --bar: 64px;
+  --tap: 44px;
+  /* The padding inside every white surface: rows, cards, tiles, table cells, facts. */
+  --pad: 20px;
+
+  /* Corners, by what they round. */
+  --radius-s: 8px;
+  --radius: 12px;
+  --radius-l: 16px;
+  --radius-xl: 22px;
+  --radius-full: 999px;
+
+  /* Shadows: a surface on the ground, something lifted, something above the page. */
+  --shadow-1: 0 0 0 1px rgb(21 23 28 / 0.06), 0 1px 2px rgb(21 23 28 / 0.04);
+  --shadow-2: 0 0 0 1px rgb(21 23 28 / 0.06), 0 2px 4px rgb(21 23 28 / 0.04), 0 8px 24px -8px rgb(21 23 28 / 0.1);
+  --shadow-pop: 0 0 0 1px rgb(21 23 28 / 0.07), 0 4px 12px rgb(21 23 28 / 0.06), 0 24px 48px -12px rgb(21 23 28 / 0.22);
+
+  /* Motion: quick answers to the hand, softer entrances. Zero when reduced motion is asked for. */
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --fast: 120ms;
+  --base: 200ms;
+  --slow: 320ms;
+}
+
+@supports (color: oklch(from red l c h)) {
+  :root {
+    --accent-fill: oklch(from var(--accent) min(l, 0.52) c h);
+    --accent-fill-hover: oklch(from var(--accent) calc(min(l, 0.52) - 0.06) c h);
+    --accent-ink: oklch(from var(--accent) min(l, 0.5) c h);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --fast: 0ms;
+    --base: 0ms;
+    --slow: 0ms;
+  }
+}
+
+@media (max-width: 639.98px) {
+  :root {
+    --pad: 16px;
+  }
+}

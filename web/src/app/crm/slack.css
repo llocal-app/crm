@@ -1,0 +1,62 @@
+/* ---- Slack: the conversations its app is in, on its card; the alert log. */
+.sl{display:grid;gap:var(--space-2);min-width:0;padding-block-start:var(--space-3);border-block-start:1px solid var(--rule)}
+.sl[hidden]{display:none}
+.sl-h{display:flex;align-items:center;gap:6px;margin:0;font-size:var(--b);font-weight:var(--weight-strong)}
+.sl-h .meta{margin-inline-start:auto;font-weight:var(--weight-medium)}
+.sl-rooms{display:grid;margin:0;padding:0;list-style:none}
+.sl-r{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;min-height:56px;padding-block:8px;border-block-start:1px solid var(--rule)}
+.sl-r:first-child{border-block-start:0}
+.sl-k{display:grid;place-items:center;flex:none;inline-size:32px;block-size:32px;border-radius:10px;background:var(--wash-strong);color:var(--ink-soft)}
+.sl-r.rest .sl-k{background:var(--wash);color:var(--ink-mute)}
+.sl-n{display:grid;flex:1 1 220px;gap:2px;min-width:0}
+.sl-n b{display:inline-flex;align-items:center;gap:5px;min-width:0;overflow:hidden;font-weight:var(--weight-strong);text-overflow:ellipsis;white-space:nowrap}
+.sl-n b .i{flex:none;color:var(--ink-mute)}
+.sl-o{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;min-width:0}
+.sl-d{padding:0 6px;border-radius:6px;background:var(--wash);color:var(--ink-soft);font-weight:var(--weight-medium);white-space:nowrap}
+.sl-a{display:inline-flex;flex:1 1 180px;align-items:center;gap:6px;min-width:0}
+.sl-a .rchip{min-width:0}
+.sl-rest{display:inline-flex;align-items:center;gap:5px;color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium)}
+.sl-s{display:grid;flex:0 1 150px;gap:2px;min-width:0}
+.sl-s .late{white-space:normal;font-size:var(--m)}
+.sl-busy{display:inline-flex;align-items:center;gap:6px;color:var(--accent-ink);font-size:var(--m);font-weight:var(--weight-medium)}
+.sl-busy .dots i{background:var(--accent-ink)}
+.sl-do{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;margin-inline-start:auto}
+.sl .cst p.meta{margin:0}
+.sl-inv{inline-size:min(420px,100%)}
+.sl-tie{display:grid;gap:var(--space-2)}
+.sl-tie .late{white-space:normal}
+.al-head .late{margin-inline-start:auto;font-size:var(--m)}
+.al{display:grid;margin:0;padding:0;list-style:none}
+.al-l{display:grid;grid-template-columns:112px minmax(0,1fr) auto;align-items:start;gap:4px 14px;padding:12px var(--pad);border-block-end:1px solid var(--rule)}
+.al-l:last-child{border-block-end:0}
+.al-m{padding-block-start:3px;font-size:var(--m)}
+.al-m .late{font-size:var(--m)}
+.al-ok{display:inline-flex;align-items:center;gap:5px;color:var(--good);font-weight:var(--weight-strong)}
+.al-held{display:inline-flex;align-items:center;gap:5px;color:var(--ink-mute);font-weight:var(--weight-strong)}
+.al-x{display:grid;gap:2px;min-width:0}
+.al-x p{margin:0}
+.al-t{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;min-width:0}
+.al-to{color:var(--ink-soft);font-weight:var(--weight-medium);overflow-wrap:anywhere}
+.al-s{display:flex;flex-wrap:wrap;align-items:center;gap:2px 12px}
+.al-s a{display:inline-flex;align-items:center;gap:4px;color:var(--accent-ink);font-weight:var(--weight-medium)}
+.al-why{color:var(--ink-mute);font-size:var(--m)}
+.al-l.bad .al-why{color:var(--bad)}
+.al-more{display:flex;justify-content:center;margin-block:var(--space-4)}
+/* On a computer its columns stand under each other, whatever acts a row has. */
+@media (min-width:640px){
+  .sl-n{flex:0 0 30%}
+  .sl-a{flex:0 0 24%}
+  .sl-s{flex:0 0 150px}
+}
+@media (max-width:639.98px){
+  .sl-do .btn{min-height:44px}
+  .sl-do{inline-size:100%;justify-content:flex-start;margin-inline-start:46px}
+  .sl-a,.sl-s{flex-basis:100%;margin-inline-start:46px}
+  .al-l{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"m o" "x x"}
+  .al-m{grid-area:m}.al-x{grid-area:x}.al-open{grid-area:o;min-height:44px}
+  .al-more .btn{min-height:44px}
+}
+/* Under the list, the line that brings the app into another channel, quietly. */
+.sl-more{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin:0;padding-block-start:var(--space-2);border-block-start:1px solid var(--rule);color:var(--ink-mute);font-size:var(--m)}
+.sl-more code{padding:2px 6px;border-radius:6px;background:var(--wash);color:var(--ink-soft);font-size:12px;overflow-wrap:anywhere}
+@media (max-width:639.98px){.sl-more .btn{min-height:44px}}

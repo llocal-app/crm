@@ -1,0 +1,31 @@
+{
+  "_metadata": { "major_version": 2, "minor_version": 1 },
+  "display_information": {
+    "name": "<Company> CRM",
+    "description": "Records, cases and deals from the CRM, where the team talks.",
+    "background_color": "#2f5bd3"
+  },
+  "features": {
+    "app_home": { "home_tab_enabled": false, "messages_tab_enabled": true, "messages_tab_read_only_enabled": true },
+    "bot_user": { "display_name": "<Company> CRM", "always_online": true },
+    "slash_commands": [
+      { "command": "/crm", "url": "<crm>/slack", "description": "Find a record in the CRM", "usage_hint": "find acme", "should_escape": false }
+    ],
+    "shortcuts": [
+      { "name": "Create case", "type": "message", "callback_id": "create_case", "description": "Make a case of this message" },
+      { "name": "Log to record", "type": "message", "callback_id": "log_to_record", "description": "Put this message on a record's timeline" }
+    ],
+    "unfurl_domains": ["<crm-host>"]
+  },
+  "oauth_config": {
+    "scopes": { "bot": ["chat:write", "chat:write.public", "users:read", "users:read.email", "commands", "links:read", "links:write", "channels:read",
+      "channels:history", "groups:read", "groups:history", "mpim:read", "mpim:history"] }
+  },
+  "settings": {
+    "event_subscriptions": { "request_url": "<crm>/slack", "bot_events": ["link_shared", "message.channels", "message.groups", "message.mpim", "member_joined_channel", "member_left_channel"] },
+    "interactivity": { "is_enabled": true, "request_url": "<crm>/slack" },
+    "org_deploy_enabled": false,
+    "socket_mode_enabled": false,
+    "token_rotation_enabled": false
+  }
+}

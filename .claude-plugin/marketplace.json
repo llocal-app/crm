@@ -1,0 +1,15 @@
+{
+  "name": "llocal-crm",
+  "description": "llocal CRM's skills for coding agents",
+  "owner": {
+    "name": "llocal",
+    "email": "help@llocal.app"
+  },
+  "plugins": [
+    {
+      "name": "llocal-crm",
+      "source": "./skills",
+      "description": "Set up llocal CRM with your own AI agent: connections, moving in from another system, company data from public pages, and prospecting."
+    }
+  ]
+}

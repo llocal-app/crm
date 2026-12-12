@@ -1,0 +1,14 @@
+# Test fixtures only: made-up client secrets for the Zoom, Microsoft and demo-app tests.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "fake fixtures"
+paths = [
+  '''app/hostile_chat_test\.go''',
+  '''app/skills_test\.go''',
+  '''app/chat_test\.go''',
+  '''engine/leaks_test\.go''',
+  '''scripts/coldstart\.sh''',
+  '''web/e2e/setup-b-flows\.spec\.ts''',
+]

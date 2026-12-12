@@ -1,0 +1,110 @@
+/* Tasks: the day's list, one line to add, one tap to complete. */
+
+/* A share of a whole: a short bar. */
+.share{display:inline-block;flex:none;width:56px;height:5px;border-radius:3px;background:var(--rule-strong);overflow:hidden;vertical-align:middle}
+.share>i{display:block;width:calc(var(--p) * 1%);height:100%;border-radius:3px;background:var(--ink-soft)}
+.share.wide{width:100%}
+.tk{position:relative;display:inline-grid;place-items:center;flex:none;width:20px;height:20px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--edge);color:#fff;vertical-align:middle}
+.tk.done{background:var(--good);box-shadow:none}
+.tk.done .i{animation:draw var(--slow) var(--ease-out)}
+.tk::after{content:"";position:absolute;inset:-12px}
+
+/* Views over a list: a few tabs, the rest in a menu; under them the filters that are on, as chips. */
+.viewbar{display:flex;align-items:center;gap:var(--space-5);margin-bottom:var(--space-3);border-bottom:1px solid var(--rule)}
+@media (max-width:639.98px){
+  .viewbar{margin-inline:calc(-1 * var(--gutter));padding-inline:var(--gutter)}
+}
+@media (pointer:coarse){
+  .seg>*{height:36px}
+}
+/* The four views fit a phone's width: no fade, which would cut the last. */
+@media (max-width:639.98px){app-tasks .viewbar .views{gap:var(--space-4);-webkit-mask:none;mask:none}}
+.savepop .seg{display:flex}.savepop .seg>*{flex:1}
+.seg>button{cursor:pointer}
+
+.tk-head{display:flex;align-items:center;gap:var(--space-4);margin-bottom:var(--space-3)}
+.tk-head h1{flex:1;min-width:0}
+.tk-share{display:inline-flex;align-items:center;gap:10px;margin-inline-start:auto;padding-block-end:6px;white-space:nowrap}
+.tk-share .share{width:96px}
+.views>a .count{margin-left:2px}
+
+.tk-add{display:flex;align-items:center;gap:10px;min-height:52px;margin-bottom:var(--space-3);padding:0 8px 0 var(--pad);border-radius:var(--radius-l);background:var(--surface);box-shadow:var(--shadow-1);color:var(--ink-mute);transition:box-shadow var(--fast) var(--ease)}
+.tk-add:focus-within{box-shadow:inset 0 0 0 1.5px var(--accent-ink),0 0 0 3px var(--accent-tint)}
+.tk-add input.tk-line{flex:1;width:auto;min-width:0;height:48px;min-height:0;padding:0;border:0;border-radius:0;outline:0;box-shadow:none;background:none;color:var(--ink)}
+.tk-line::placeholder{color:var(--placeholder)}
+.tk-add .chip{cursor:pointer}
+.tk-add .chip .i{color:var(--ink-mute)}
+
+.tk-list{overflow:hidden}
+app-tasks{display:block}
+.tk-k{margin-right:6px;vertical-align:-2px;color:var(--ink-mute)}
+/* A task of no kind keeps the glyph's room, so every subject starts at one edge. */
+.tk-k0{display:inline-block;width:20px}
+/* A row reads across the page's width: the task, what it is about with its stakes, whom it is with, and its day; every row's parts stand on the same edges. */
+/* A row is a subgrid that keeps its own padding, which its first track makes room for. */
+.tk-list{--in:calc(var(--pad) - 2px);display:grid;grid-template-columns:calc(24px + var(--in)) minmax(0,5fr) minmax(0,4fr) minmax(0,3fr) auto;column-gap:var(--space-4)}
+.tk-list.byday{grid-template-columns:calc(72px + var(--in)) 24px minmax(0,5fr) minmax(0,4fr) minmax(0,3fr) auto}
+.tk-list>li{grid-column:1/-1}
+.tk-row{display:grid;grid-template-columns:subgrid;align-items:center;min-height:56px;padding:6px var(--pad) 6px calc(var(--pad) - 2px);border-top:1px solid var(--rule);transition:background 1.2s var(--ease)}
+/* Upcoming and Done read down the days: a day is said once, where its run starts. */
+.tk-d{color:var(--ink-soft);font-size:var(--m);font-weight:var(--weight-strong);white-space:nowrap}
+.tk-list.byday .tk-row:not(.first){border-top-color:transparent}
+.tk-a,.tk-w{display:flex;align-items:center;gap:var(--space-3);min-width:0}
+.tk-a .rchip{display:inline-flex;align-items:center;gap:6px;min-width:0;color:var(--ink-soft)}
+.tk-a .rchip span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tk-a .rchip .tile{flex:none}
+/* What the deal is worth: the block every list draws an amount with, as long as it is against the largest here. */
+.tk-amt{display:inline-flex;align-items:center;gap:8px;flex:none;margin-inline-start:auto;color:var(--ink-soft);font-size:var(--m);font-variant-numeric:tabular-nums;white-space:nowrap}
+.tk-amt i{display:block;block-size:8px;border-radius:3px;background:color-mix(in oklch,var(--accent-fill) 48%,var(--surface))}
+.tk-w .who{display:inline-flex;align-items:center;gap:8px;min-width:0;color:var(--ink-soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tk-row.isdone :is(.tk-a,.tk-w){opacity:.6}
+.tk-list>li:first-child{border-top:0}
+.tk-row.lit{background:var(--accent-wash);transition:none}
+.tk-tick{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;cursor:pointer}
+span.tk-tick{cursor:default}
+.tk-tick .tk{width:20px;height:20px;transition:background var(--fast) var(--ease),box-shadow var(--fast) var(--ease)}
+@media (hover:hover){button.tk-tick:hover .tk:not(.done){box-shadow:inset 0 0 0 1.5px var(--good);background:var(--good-wash)}}
+.tk-tick.just .tk{animation:tk-pop 240ms var(--ease-out)}
+.tk-tick.just .i{animation:tk-draw 320ms var(--ease-out)}
+@keyframes tk-pop{40%{scale:1.18}}
+@keyframes tk-draw{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
+.tk-t{display:grid;gap:2px;min-width:0}
+.tk-t .s{font-weight:var(--weight-strong);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tk-t .nw{white-space:nowrap}
+.tk-row.isdone .tk-t .s{color:var(--ink-mute);font-weight:var(--weight-medium);text-decoration:line-through;text-decoration-color:var(--rule-strong)}
+.tk-e{display:inline-flex;align-items:center;gap:12px;white-space:nowrap}
+.tk-rep{display:inline-flex;align-items:center;gap:4px;color:var(--ink-mute);font-size:var(--m);white-space:nowrap}
+.tk-more{width:100%;min-height:44px;border-top:1px solid var(--rule);color:var(--accent-ink);font-weight:var(--weight-strong)}
+.tk-empty{border:0}
+.skel.round{border-radius:50%;width:20px;height:20px}
+@media (hover:hover){.tk-t a:hover{color:var(--accent-ink)}}
+
+@media (hover:hover){.tk-a a:hover,.tk-w a:hover{color:var(--accent-ink)}}
+@media (max-width:639.98px){
+  .tk-head{margin-bottom:var(--space-2)}
+  .tk-share{margin:0;padding:0}
+  .tk-share .share{width:56px}
+  .tk-add{min-height:var(--tap);padding-left:14px}
+  .tk-add input.tk-line{font-size:16px}
+  .tk-add .chip{height:34px}
+  /* Two lines: the task and its day; under it what it is about, then whom. A day's run starts under its own line. */
+  .tk-list,.tk-list.byday{grid-template-columns:calc(24px + var(--in)) minmax(0,1fr) auto;column-gap:12px}
+  .tk-row{grid-template-areas:"d d d" "k s e" ". a a" ". w w";row-gap:2px;min-height:60px;padding-block:10px}
+  .tk-d{grid-area:d;padding-block-end:6px}
+  .tk-d:empty{display:none}
+  .tk-list.byday .tk-row:not(.first){border-top-color:var(--rule)}
+  .tk-tick{grid-area:k;position:relative}
+  .tk-row>.skel.sq{grid-area:k}
+  .tk-tick::after{content:"";position:absolute;inset:-10px}
+  .tk-t{grid-area:s}
+  .tk-t .s{white-space:normal}
+  .tk-a{grid-area:a;font-size:var(--m)}
+  .tk-a:empty,.tk-w:empty{display:none}
+  .tk-w{grid-area:w;font-size:var(--m)}
+  .tk-e{grid-area:e}
+}
+
+/* Undo keeps its glyph on a phone too. */
+.toasts>.toast .btn:not(.icon) ui-icon{display:block}
+/* A task a team holds, nobody on it yet: the team's square and name, then Take. */
+.tk-team{display:inline-flex;align-items:center;gap:6px;color:var(--ink-soft);font-size:var(--m);font-weight:var(--weight-medium);white-space:nowrap}

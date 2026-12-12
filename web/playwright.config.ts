@@ -1,0 +1,32 @@
+import { defineConfig } from '@playwright/test';
+
+// The screens, driven at a computer's width and a phone's against the demo company
+// (seed_test.go) and its people with their roles (e2e/people.json). With CRM_URL set, the
+// tests use a CRM that is already running; without it they seed a fresh folder and run one
+// under llocal-dev (Go and Node 24 on the PATH), which also builds it. CRM_ALONE is the same
+// company run by one person, CRM_EMPTY a CRM with nothing in it. With SHOTS set to a folder,
+// each state is photographed into it (shots.sh). CRM_PORT moves the CRM it runs off 8046.
+const data = `${process.env['TMPDIR'] ?? '/tmp'}/crm-e2e-${process.pid}`;
+const port = process.env['CRM_PORT'] ?? '8046';
+const url = process.env['CRM_URL'] ?? `http://127.0.0.1:${port}`;
+
+export default defineConfig({
+  testDir: 'e2e',
+  workers: 1,
+  timeout: 30_000,
+  use: { baseURL: url, deviceScaleFactor: 2 },
+  projects: [
+    { name: 'd1280', use: { viewport: { width: 1280, height: 900 } } },
+    { name: 'p390', use: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } },
+  ],
+  webServer: process.env['CRM_URL']
+    ? undefined
+    : {
+        // The seeded folder goes when the CRM stops, however the run ended.
+        command: `trap 'rm -rf ${data}' EXIT; trap exit TERM INT; cd .. && CRM_SEED=${data} go test -run TestSeed -count=1 ./app && CRM_SEAL_KEY='demo-only-seal-key-never-for-real-data-5f3a9c' go run llocal.app/kit/cmd/llocal-dev -addr 127.0.0.1:${port} -data ${data} -people web/e2e/people.json`,
+        url: `${url}/api/catalog`,
+        timeout: 240_000,
+        // llocal-dev stops the app it started when it is asked to stop; killed outright it cannot.
+        gracefulShutdown: { signal: 'SIGTERM', timeout: 10_000 },
+      },
+});

@@ -1,0 +1,98 @@
+/* Company data: the runs of the person's own agent, and one run's page. */
+.cd-head{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-3);margin-block-end:var(--space-5)}
+.cd-head h1{margin:0}
+.cd-head .grow{flex:1}
+.sheet{background:var(--surface);border-radius:var(--radius-l);box-shadow:var(--shadow-1);overflow:hidden}
+.cd-runs{display:grid;margin:0;padding:0;list-style:none}
+.cd-runs li+li{border-block-start:1px solid var(--rule)}
+.cd-run{display:grid;grid-template-columns:38px minmax(0,1fr) auto 14px;gap:var(--space-3);align-items:center;min-height:72px;padding:12px var(--pad);color:var(--ink);text-decoration:none}
+@media (hover:hover){a.cd-run:hover{background:var(--wash)}}
+.cd-run:focus-visible{outline:0;box-shadow:inset 0 0 0 2px var(--accent-ink)}
+.cd-run.bone{grid-template-columns:38px minmax(0,1fr)}
+.cd-run>crm-i{color:var(--ink-mute)}
+.cd-g{position:relative;display:grid;place-items:center;width:38px;height:38px;border-radius:12px;background:var(--ink);color:#fff}
+.cd-t{display:grid;gap:2px;min-width:0}
+.cd-t b{overflow:hidden;font-weight:var(--weight-strong);text-overflow:ellipsis;white-space:nowrap}
+.cd-t .meta{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cd-n{display:grid;justify-items:end;gap:6px;min-width:0}
+.cd-chips{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px}
+.cd-chips .chip{height:24px;padding:0 9px;font-size:var(--m)}
+.chip.filled{background:var(--good-wash);box-shadow:none;color:var(--good)}
+.chip.unsure{background:var(--warn-wash);box-shadow:none;color:var(--warn)}
+.chip.skipped{background:var(--wash-strong);box-shadow:none;color:var(--ink-mute)}
+/* The run as one bar: what it filled, what waits, what it skipped, and what it has yet to look at. */
+.cd-bar{display:flex;gap:2px;inline-size:160px;block-size:6px;border-radius:3px;background:var(--wash-strong);overflow:hidden}
+.cd-bar i{flex:0 1 0;min-inline-size:6px;transition:flex-grow var(--slow) var(--ease)}
+.cd-bar .filled{background:var(--good)}
+.cd-bar .unsure{background:var(--warn)}
+.cd-bar .skipped{background:var(--rule-strong)}
+.cd-bar .rest{background:transparent}
+.cd-bar.big{inline-size:100%;block-size:8px;border-radius:4px}
+/* Working: the agent's tile breathes, and the word says it. */
+.cd-live{display:inline-flex;align-items:center;gap:6px;color:var(--accent-ink);font-size:var(--m);font-weight:var(--weight-strong)}
+.cd-live::before{content:'';width:8px;height:8px;border-radius:50%;background:var(--accent);animation:pulse 1.6s infinite}
+.cd-g.live::after,.cd-pic.live::after{content:'';position:absolute;inset:-4px;border-radius:inherit;box-shadow:0 0 0 2px var(--accent);opacity:.5;animation:pulse 1.6s infinite}
+
+.cd-back{display:inline-flex;align-items:center;gap:6px;min-height:var(--tap);margin-block-end:var(--space-2);color:var(--ink-mute);font-weight:var(--weight-medium);text-decoration:none}
+[dir=rtl] .cd-back crm-i{scale:-1 1}
+.cd-hero{display:grid;grid-template-columns:56px minmax(0,1fr) auto;grid-template-areas:'pic say now' 'pic prog prog';gap:var(--space-3) var(--space-5);align-items:center;padding:var(--space-5)}
+.cd-pic{position:relative;grid-area:pic;align-self:start;display:grid;place-items:center;width:56px;height:56px;border-radius:18px;background:var(--ink);color:#fff}
+.cd-say{grid-area:say;display:grid;gap:6px;min-width:0}
+.cd-say h1{margin:0;overflow-wrap:anywhere}
+.cd-by{display:flex;align-items:center;gap:8px;margin:0}
+.cd-now{grid-area:now;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:var(--space-3)}
+.cd-prog{grid-area:prog;display:grid;gap:10px}
+.cd-prog .cd-chips{justify-content:flex-start}
+
+.cd-sec{display:grid;gap:var(--space-3);margin-block-start:var(--space-6)}
+.cd-sec>h2{display:flex;align-items:center;gap:8px;margin:0}
+.cd-line{display:grid;gap:var(--space-3);padding:var(--space-4) var(--pad)}
+.cd-line.fresh,.cd-skips li.fresh{animation:lit 1.6s var(--ease)}
+.cd-lh{display:flex;align-items:center;gap:10px;min-width:0}
+.cd-name{min-width:0;overflow:hidden;color:var(--ink);font-weight:var(--weight-strong);text-overflow:ellipsis;white-space:nowrap;text-decoration:none}
+@media (hover:hover){.cd-name:hover{color:var(--accent-ink);text-decoration:underline}}
+.cd-lh time{margin-inline-start:auto;white-space:nowrap}
+.cd-why{display:flex;align-items:flex-start;gap:8px;margin:0;padding:10px 12px;border-radius:var(--radius);background:var(--warn-wash);color:var(--ink)}
+.cd-why crm-i{margin-block-start:2px;color:var(--warn)}
+.cd-who{margin:0}
+.cd-vals{display:grid;margin:0}
+.cd-vals>div{display:grid;grid-template-columns:minmax(7rem,11rem) minmax(0,1fr) auto;gap:4px var(--space-3);align-items:center;min-height:40px;border-block-start:1px solid var(--rule)}
+.cd-vals>div:first-child{border-block-start:0}
+.cd-vals dt{color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-strong)}
+.cd-vals dd{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;min-width:0;margin:0;overflow-wrap:anywhere}
+.cd-vals [data-state=undone] .cd-v{color:var(--ink-mute);text-decoration:line-through}
+.cd-vals [data-state=changed] .cd-v{color:var(--ink-mute)}
+.chip.gone{color:var(--ink-mute);text-decoration:line-through}
+.cd-src{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0}
+.cd-src .chip{max-inline-size:100%;overflow:hidden;color:var(--ink);text-decoration:none;text-overflow:ellipsis}
+.cd-src .chip crm-i{flex:none;color:var(--ink-mute)}
+@media (hover:hover){.cd-src a.chip:hover{box-shadow:inset 0 0 0 1px var(--accent-ink);color:var(--accent-ink)}}
+.cd-kept{margin:0}
+.cd-matches{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:var(--space-3)}
+.cd-match{display:grid;align-content:start;gap:10px;padding:var(--space-3) var(--space-4);border-radius:var(--radius);box-shadow:inset 0 0 0 1px var(--rule-strong)}
+.cd-match>b{font-weight:var(--weight-strong)}
+.cd-match .cd-vals>div{grid-template-columns:minmax(6rem,9rem) minmax(0,1fr)}
+.cd-match>.btn{justify-self:start}
+.cd-acts{display:flex;justify-content:flex-end}
+.cd-skips{display:grid;margin:0;padding:4px var(--pad);list-style:none}
+.cd-skips li{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:var(--space-3);align-items:center;min-height:56px;border-block-start:1px solid var(--rule)}
+.cd-skips li:first-child{border-block-start:0}
+.cd-skips .cd-t .meta{white-space:normal}
+
+@media (prefers-reduced-motion:reduce){.cd-live::before,.cd-g.live::after,.cd-pic.live::after{animation:none}.cd-line.fresh,.cd-skips li.fresh{animation:none}}
+@media (max-width:639.98px){
+  .cd-run{grid-template-columns:38px minmax(0,1fr) 14px;row-gap:8px}
+  .cd-n{grid-column:2/3;grid-row:2;justify-items:start}
+  .cd-n .cd-chips{justify-content:flex-start}
+  .cd-run>crm-i{grid-column:3;grid-row:1}
+  .cd-bar{inline-size:100%}
+  .cd-hero{grid-template-columns:44px minmax(0,1fr);grid-template-areas:'pic say' 'now now' 'prog prog';padding:var(--space-4)}
+  .cd-pic{width:44px;height:44px;border-radius:14px}
+  .cd-now{justify-content:space-between}
+  .cd-vals>div{grid-template-columns:minmax(0,1fr) auto;padding-block:6px}
+  .cd-vals dt{grid-column:1/-1}
+  .cd-match .cd-vals>div{grid-template-columns:minmax(0,1fr)}
+  .cd-u span{display:none}
+  .cd-u{min-inline-size:var(--tap);min-block-size:var(--tap)}
+  .cd-sec{margin-block-start:var(--space-5)}
+}

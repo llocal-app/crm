@@ -1,0 +1,45 @@
+{
+  "shape": "standard",
+  "base": "go",
+  "install": "cd web && npm ci",
+  "build": "cd web && npm run build && cd .. && go build -o server .",
+  "start": "./server",
+  "port": 8080,
+  "static": "web/dist/browser",
+  "public_paths": ["/forms", "/help", "/book", "/unsubscribe", "/slack", "/quotes", "/skills", "/in", "/api/v1"],
+  "secrets": ["CRM_SEAL_KEY"],
+  "schedules": [
+    {
+      "path": "/_tick",
+      "cron": "*/15 * * * *"
+    }
+  ],
+  "roles": [
+    {
+      "name": "admin",
+      "title": "Admin",
+      "about": "Everything, Setup included"
+    },
+    {
+      "name": "manager",
+      "title": "Manager",
+      "about": "What Sales and Support do, and the records of the people they share a team with"
+    },
+    {
+      "name": "sales",
+      "title": "Sales",
+      "about": "Leads, accounts, contacts, opportunities, quotes, campaigns"
+    },
+    {
+      "name": "support",
+      "title": "Support",
+      "about": "Cases, contacts, accounts, knowledge"
+    },
+    {
+      "name": "viewer",
+      "title": "Viewer",
+      "about": "Reads what everyone can read",
+      "default": true
+    }
+  ]
+}

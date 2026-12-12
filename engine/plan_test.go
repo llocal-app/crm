@@ -1,0 +1,400 @@
+package engine
+
+import (
+	"database/sql"
+	"fmt"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+// seed fills a file as docs/PROOF.md's was: 200 custom fields on accounts (20 of them
+// filled), 5 custom objects, 100,000 accounts, 20,000 contacts, 20,000 opportunities and
+// 10,000 custom records, owned by 50 people in 4 teams, every one in search.
+func seed(t testing.TB, e *Engine) {
+	t.Helper()
+	kinds := []string{"text", "text", "text", "text", "text", "number", "date", "picklist", "checkbox", "currency"}
+	for i := 1; i <= 198; i++ {
+		spec := FieldSpec{Object: "account", Name: fmt.Sprintf("f%03d", i), Label: fmt.Sprintf("Field %d", i), Type: kinds[i%len(kinds)]}
+		if spec.Type == "picklist" {
+			spec.Values = []Value{{Value: "a"}, {Value: "b"}, {Value: "c"}}
+		}
+		must(e.MakeField(ctx, ana, spec))(t)
+	}
+	must(e.MakeField(ctx, ana, FieldSpec{Object: "account", Label: "Region", Type: "picklist", Indexed: true}))(t)
+	must(e.MakeField(ctx, ana, FieldSpec{Object: "account", Label: "Tier", Type: "picklist"}))(t)
+	var custom []string
+	for i := 1; i <= 5; i++ {
+		o := must(e.MakeObject(ctx, ana, ObjectSpec{Label: fmt.Sprintf("Thing %d", i)}))(t)
+		must(e.MakeField(ctx, ana, FieldSpec{Object: o.Name, Label: "Account", Type: "lookup", Lookup: "account"}))(t)
+		must(e.MakeField(ctx, ana, FieldSpec{Object: o.Name, Label: "Size", Type: "number"}))(t)
+		custom = append(custom, fmt.Sprintf(`INSERT INTO record (id, object_id, name, owner_id, created_at, updated_at) SELECT %[1]d + i, %[2]d, 'Thing ' || i, 1 + i %% 50, at, at FROM n WHERE i <= 2000;
+			INSERT INTO %[3]s (id, name, account__c, size__c) SELECT %[1]d + i, 'Thing ' || i, 1000 + (i * 37) %% 100000, i FROM n WHERE i <= 2000`, 200000+i*10000, o.ID, ident(o.Table)))
+	}
+	filled := ""
+	for i := 1; i <= 20; i++ {
+		filled += fmt.Sprintf(", f%03d__c", i)
+	}
+	stamped := `strftime('%Y-%m-%dT%H:%M:%SZ', 1750000000 + ((i * 7919) % 100000) * 60, 'unixepoch')`
+	for _, statement := range append([]string{
+		`WITH RECURSIVE s(i) AS (SELECT 4 UNION ALL SELECT i + 1 FROM s WHERE i < 50) INSERT INTO _user (id, llocal_id, name) SELECT i, 'u' || i, 'Person ' || i FROM s`,
+		`INSERT INTO _group (id, llocal_id, name) VALUES (3, 'west', 'West'), (4, 'east', 'East')`,
+		`CREATE TABLE n AS WITH RECURSIVE s(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM s WHERE i < 100000) SELECT i, ` + stamped + ` AS at FROM s`,
+		`INSERT INTO record (id, object_id, name, owner_id, owner_team_id, created_at, updated_at)
+			SELECT 1000 + i, 4, printf('Account %06d', (i * 7919) % 100000), CASE WHEN i % 20 > 0 THEN 1 + i % 50 END, CASE WHEN i % 10 = 0 THEN 1 + i % 4 END, at, at FROM n`,
+		`INSERT INTO account (id, name, industry, phone, billing_city, annual_revenue, employees, region__c, tier__c` + filled + `)
+			SELECT 1000 + i, printf('Account %06d', (i * 7919) % 100000), CASE i % 3 WHEN 0 THEN 'Retail' WHEN 1 THEN 'Banking' END, '307-555-' || (i % 10000), 'City ' || (i % 500),
+			i * 100, i % 900, 'r' || (i % 100), 't' || (i % 100), 'value ' || i, 'value ' || i, 'value ' || i, 'value ' || i, i, '2026-01-01', 'a', 0, i, 'value ' || i,
+			'value ' || i, 'value ' || i, 'value ' || i, 'value ' || i, i, '2026-01-01', 'b', 1, i, 'value ' || i FROM n`,
+		`INSERT INTO record (id, object_id, name, owner_id, created_at, updated_at) SELECT 110000 + i, 7, 'Dana ' || i, 1 + i % 50, at, at FROM n WHERE i <= 20000`,
+		`INSERT INTO person (id, first_name, last_name, email, account_id) SELECT 110000 + i, 'Dana', 'Reyes ' || i, 'dana' || i || '@acme.example', 1000 + i * 5 FROM n WHERE i <= 20000`,
+		`INSERT INTO record (id, object_id, name, owner_id, owner_team_id, created_at, updated_at)
+			SELECT 140000 + i, 8, 'Deal ' || i, CASE WHEN i % 20 > 0 THEN 1 + i % 50 END, CASE WHEN i % 10 = 0 THEN 1 + i % 4 END, at, at FROM n WHERE i <= 20000`,
+		`INSERT INTO opportunity (id, name, account_id, stage_id, amount, has_manual_amount, close_date)
+			SELECT 140000 + i, 'Deal ' || i, 1000 + i * 5, 1 + i % 7, i * 1000, 0, date('2026-01-01', (i % 700) || ' days') FROM n WHERE i <= 20000`,
+	}, append(custom,
+		`INSERT INTO record (id, object_id, name, created_at, updated_at) SELECT 300000 + i, 15, 'Seat', at, at FROM n WHERE i <= 40000`,
+		`INSERT INTO line_item (id, opportunity_id, name, unit_price, total) SELECT 300000 + i, 140001 + i / 2, 'Seat', 1000, 1000 FROM n WHERE i <= 39990`,
+		`DELETE FROM record WHERE id > 339990`,
+		`INSERT INTO record (id, object_id, name) SELECT 350000 + i, 21, 'Webinar ' || i FROM n WHERE i <= 50`,
+		`INSERT INTO campaign (id, name) SELECT 350000 + i, 'Webinar ' || i FROM n WHERE i <= 50`,
+		`INSERT INTO campaign_member_status (campaign_id, value, is_default) SELECT 350000 + i, 'Sent', 1 FROM n WHERE i <= 50`,
+		`INSERT INTO record (id, object_id, created_at, updated_at) SELECT 360000 + i, 22, at, at FROM n WHERE i <= 20000`,
+		`INSERT INTO campaign_member (id, campaign_id, person_id, status) SELECT 360000 + i, 350001 + i % 50, 110000 + i, 'Sent' FROM n WHERE i <= 20000`,
+		`INSERT INTO record (id, object_id, name, owner_id, created_at, updated_at) SELECT 400000 + i, 18, 'Call ' || i, 1 + i % 50, at, at FROM n WHERE i <= 20000`,
+		`INSERT INTO task (id, subject, what_id, due_date) SELECT 400000 + i, 'Call ' || i, 140001 + i % 20000, date('2026-01-01', (i % 700) || ' days') FROM n WHERE i <= 20000`,
+		`INSERT INTO search (rowid, name, body) SELECT r.id, r.name, coalesce(a.billing_city, '') FROM record r LEFT JOIN account a ON a.id = r.id WHERE r.id >= 1000`,
+		`DROP TABLE n`)...) {
+		if _, err := e.db.Exec(statement); err != nil {
+			t.Fatalf("%v: %.200s", err, statement)
+		}
+	}
+}
+
+func (e *Engine) plan(t testing.TB, query string, args []any) string {
+	t.Helper()
+	var steps []string
+	err := each(ctx, e.db, "EXPLAIN QUERY PLAN "+query, args, func(rows *sql.Rows) error {
+		var id, parent, unused int
+		var detail string
+		err := rows.Scan(&id, &parent, &unused, &detail)
+		steps = append(steps, detail)
+		return err
+	})
+	if err != nil {
+		t.Fatalf("%v: %s", err, query)
+	}
+	return strings.Join(steps, "\n")
+}
+
+func median(times []time.Duration) time.Duration {
+	slices.Sort(times)
+	return times[len(times)/2]
+}
+
+// Every statement the builder makes is asked of SQLite on a file the size the proof used:
+// which index answers it is pinned here, so a change that loses one fails this test and not
+// a customer. Then the proof's figures are held: a start, a page of a list, a write.
+func TestPlansAndSpeedOnALargeFile(t *testing.T) {
+	if testing.Short() {
+		t.Skip("it makes a file of 150,000 records")
+	}
+	e := start(t)
+	began := time.Now()
+	seed(t, e)
+	var path string
+	e.db.QueryRow(`SELECT file FROM pragma_database_list WHERE name = 'main'`).Scan(&path)
+	e.db.Exec(`PRAGMA wal_checkpoint(TRUNCATE)`)
+	t.Logf("seeded in %s", time.Since(began).Round(time.Millisecond))
+
+	// A start: the catalog of 430 fields read, reconcile with nothing to do, statistics.
+	began = time.Now()
+	e = reopen(t, path)
+	first := time.Since(began)
+	var starts []time.Duration
+	for range 5 {
+		began = time.Now()
+		reopen(t, path)
+		starts = append(starts, time.Since(began))
+	}
+	size, _ := os.Stat(path)
+	t.Logf("start: %s the first time (statistics gathered), then %s; the file is %d MB", first.Round(time.Millisecond), median(starts).Round(100*time.Microsecond), size.Size()>>20)
+	if median(starts) > 2*time.Second {
+		t.Errorf("a start took %s", median(starts))
+	}
+
+	c := e.Catalog()
+	// Under the CRM's own rules: a Manager reads what they and the five people they share a
+	// team with have of the private objects, and what their two teams have; a rep what they
+	// and their one team have. Everything else is read as an Admin reads it.
+	manager := Viewer{ID: 2, Roles: []string{"manager"}, Teams: []int64{1, 3}, Mates: []int64{7, 12, 17, 22, 27}}
+	rep := Viewer{ID: 3, Roles: []string{"sales"}, Teams: []int64{2}}
+	list := func(v *Viewer, q Query) func() (string, []any) {
+		return func() (string, []any) {
+			l, err := e.listSQL(c, v, q)
+			ok(t, err)
+			return l.query, l.args
+		}
+	}
+	after := func(v *Viewer, q Query) func() (string, []any) {
+		q.After = must(e.List(ctx, v, q))(t).Next
+		return list(v, q)
+	}
+	totals := func(v *Viewer, q Query, sums []string, group string) func() (string, []any) {
+		return func() (string, []any) {
+			query, args, _, err := e.totalsSQL(c, v, q, sums, group)
+			ok(t, err)
+			return query, args
+		}
+	}
+	gaps := func(v *Viewer, count bool) func() (string, []any) {
+		return func() (string, []any) {
+			fields := must(e.companyFields(v, c.objects["account"], nil))(t)
+			page, many, args, err := e.gapsSQL(c, v, Query{Object: "account"}, fields, 0, 20)
+			ok(t, err)
+			if count {
+				return many, args
+			}
+			return page, args
+		}
+	}
+	queue := func(v *Viewer, count bool) func() (string, []any) {
+		return func() (string, []any) {
+			page, many, args, err := e.queueSQL(c, v, c.objects["contact"], v.ID, 20)
+			ok(t, err)
+			if count {
+				return many, args
+			}
+			return page, args
+		}
+	}
+	find := func(v *Viewer, object, words string, names bool) func() (string, []any) {
+		return func() (string, []any) { return e.findSQL(c, v, c.objects[object], words, names, 20) }
+	}
+	report := func(v *Viewer, def Report) func() (string, []any) {
+		return func() (string, []any) {
+			p, err := e.ready(c, v, &def)
+			ok(t, err)
+			query, args, _, err := e.reportSQL(c, v, p, &Answer{})
+			ok(t, err)
+			return query, args
+		}
+	}
+	// A matrix of every account: 300 groups of two fields by the three months they were made in.
+	matrix := Report{Object: "account", Rows: []By{{Field: "industry"}, {Field: "region__c"}}, Across: &By{Field: "created_at"},
+		Values: []Measure{{Fn: "sum", Field: "annual_revenue"}, {Fn: "avg", Field: "employees"}, {Fn: "max", Field: "annual_revenue"}}}
+	account, opportunity := c.objects["account"], c.objects["opportunity"]
+	var every []string
+	for _, f := range account.Fields {
+		every = append(every, f.Name)
+	}
+	const page, read = 5 * time.Millisecond, 400 * time.Millisecond
+	for _, shape := range []struct {
+		name  string
+		build func() (string, []any)
+		index string        // the index that must answer it; "a, b": both
+		whole bool          // it may read every record of the object: no index can answer it
+		most  time.Duration // the median of 15 runs stays under this
+	}{
+		{"a page by name", list(ana, Query{Object: "account"}), "record_name", false, page},
+		{"the next page by name", after(ana, Query{Object: "account"}), "record_name (object_id=? AND name>?)", false, page},
+		{"a page far in, by name", list(ana, Query{Object: "account", After: "WyJBY2NvdW50IDA1MDAwMCIsNTAwMDBd"}), "record_name (object_id=? AND name>?)", false, page},
+		{"newest first", list(ana, Query{Object: "account", Sort: []string{"-updated_at"}}), "record_updated", false, page},
+		{"the next page, newest first", after(ana, Query{Object: "account", Sort: []string{"-updated_at"}}), "record_updated (object_id=? AND updated_at<?)", false, page},
+		{"by the day made", list(ana, Query{Object: "account", Sort: []string{"created_at"}}), "record_created", false, page},
+		{"every column of 200", list(ana, Query{Object: "account", Fields: every}), "record_name", false, page},
+		{"one record by id", list(ana, Query{Object: "account", Fields: every, id: 51000}), "", false, page},
+		{"mine, newest first", list(ana, Query{Object: "account", Scope: "mine", Sort: []string{"-updated_at"}}), "record_owner", false, page},
+		{"my teams'", list(ana, Query{Object: "account", Scope: "my_teams"}), "record_team", false, 2 * page},
+		{"recently viewed", list(ana, Query{Object: "account", Scope: "recent"}), "recent_view_user", false, page},
+		{"waiting for reply", list(ana, Query{Object: "contact", Scope: "waiting"}), "conversation_link_record", false, page},
+		{"in a standard column's order", list(ana, Query{Object: "opportunity", Sort: []string{"close_date"}}), "opportunity_close_date", false, page},
+		{"its next page", after(ana, Query{Object: "opportunity", Sort: []string{"-close_date"}}), "opportunity_close_date", false, page},
+		{"in the order of a field filtered often", list(ana, Query{Object: "account", Sort: []string{"region__c"}}), "account__region__c", false, page},
+		{"a filter on a standard indexed column", list(ana, Query{Object: "opportunity", Filters: []Filter{{"stage_id", "=", 3}}}), "opportunity_stage", false, page},
+		{"a filter on a field filtered often", list(ana, Query{Object: "account", Filters: []Filter{{"region__c", "=", "r7"}}}), "account__region__c", false, page},
+		{"a filter and another column's order", list(ana, Query{Object: "opportunity", Filters: []Filter{{"stage_id", "=", 3}}, Sort: []string{"-close_date"}}), "opportunity_", false, page},
+		{"a filter on a looked-up field", list(ana, Query{Object: "opportunity", Filters: []Filter{{"account_id.industry", "=", "Retail"}}}), "record_name", false, page},
+		{"a name that starts with", list(ana, Query{Object: "account", Filters: []Filter{{"name", "starts", "Account 0420"}}}), "record_name (object_id=? AND name>? AND name<?)", false, page},
+		{"a related list by a standard lookup", list(ana, Query{Object: "contact", Filters: []Filter{{"account_id", "=", 1500}}}), "person_account", false, page},
+		{"a related list by a custom lookup", list(ana, Query{Object: "thing_1__c", Filters: []Filter{{"account__c", "=", 1500}}}), "thing_1__c__account__c", false, page},
+		{"a board's column of cards", list(ana, Query{Object: "opportunity", Filters: []Filter{{"stage_id", "=", 3}}, Limit: 10}), "opportunity_stage", false, page},
+		{"the bin", list(ana, Query{Object: "record", Bin: true}), "record_deleted", false, page},
+		{"a count of all", totals(ana, Query{Object: "account"}, nil, ""), "record_created", false, read},
+		{"a count of mine", totals(ana, Query{Object: "account", Scope: "mine"}, nil, ""), "record_owner", false, page},
+
+		// What no index answers: each reads every record of the object, as docs/PROOF.md measured.
+		// How long that takes follows the machine, so its bound is the server's own limit on a
+		// read, and the read is shown to stop there (below).
+		{"a filter on a field with no index", list(ana, Query{Object: "account", Filters: []Filter{{"tier__c", "=", "t7"}}}), "", true, readFor},
+		{"a filter nothing matches, no index", list(ana, Query{Object: "account", Filters: []Filter{{"f001__c", "=", "nothing"}}}), "", true, readFor},
+		{"an order no index gives", list(ana, Query{Object: "account", Sort: []string{"-tier__c"}}), "USE TEMP B-TREE FOR ORDER BY", true, readFor},
+		{"the order of a looked-up name", list(ana, Query{Object: "opportunity", Sort: []string{"account_id"}}), "", true, readFor},
+		{"a name that contains", list(ana, Query{Object: "account", Filters: []Filter{{"name", "contains", "04200"}}}), "record_name", false, read},
+		{"a list's sum", totals(ana, Query{Object: "opportunity"}, []string{"amount"}, ""), "", true, readFor},
+		{"a board's columns", totals(ana, Query{Object: "opportunity"}, []string{"amount"}, "stage_id"), "", true, readFor},
+		{"a report by a picklist", totals(ana, Query{Object: "account"}, []string{"annual_revenue"}, "industry"), "", true, readFor},
+		{"a report: 100,000 accounts, two by one", report(ana, matrix), "", true, readFor},
+		{"a report: deals by their account's industry", report(ana, Report{Object: "opportunity", With: "account_id", Rows: []By{{Field: "account_id.industry"}, {Field: "stage_id"}},
+			Across: &By{Field: "close_date", By: "quarter"}, Values: []Measure{{Fn: "sum", Field: "amount"}}}), "", true, readFor},
+		{"a report: accounts with their deals", report(ana, Report{Object: "account", With: "opportunity.account_id", Rows: []By{{Field: "industry"}},
+			Values: []Measure{{Fn: "sum", Field: "opportunity.amount"}}}), "", true, readFor},
+		{"a report: the time in each stage", report(ana, Report{Object: "opportunity", With: "history", Rows: []By{{Field: "history.stage"}}, Values: []Measure{{Fn: "avg", Field: "history.days"}}}), "", true, readFor},
+		{"a report: a filter on a field filtered often", report(ana, Report{Object: "account", Filters: []Filter{{"region__c", "=", "r7"}}, Rows: []By{{Field: "industry"}},
+			Values: []Measure{{Fn: "sum", Field: "annual_revenue"}}}), "account__region__c", false, 4 * page},
+		{"a report: the newest only", report(ana, Report{Object: "account", Rows: []By{{Field: "industry"}}, Values: []Measure{{Fn: "sum", Field: "annual_revenue"}}, Sample: true}), "record_created", false, 6 * page},
+
+		// The private filter: both of the registry's owner indexes, or the order's index with
+		// each row tested, as SQLite judges; never every record of the object for a count.
+		{"private: a count", totals(&manager, Query{Object: "opportunity"}, nil, ""), "MULTI-INDEX OR, record_owner, record_team", false, page},
+		{"private: a rep's count", totals(&rep, Query{Object: "opportunity"}, nil, ""), "MULTI-INDEX OR, record_owner, record_team", false, page},
+		{"private: a page by name", list(&manager, Query{Object: "opportunity"}), "record_", false, page},
+		{"private: a rep's page by name", list(&rep, Query{Object: "opportunity"}), "record_", false, page},
+		{"private: newest first", list(&manager, Query{Object: "opportunity", Sort: []string{"-updated_at"}}), "record_", false, page},
+		{"private: mine", list(&manager, Query{Object: "opportunity", Scope: "mine"}), "record_owner", false, page},
+		{"private: a filter", list(&manager, Query{Object: "opportunity", Filters: []Filter{{"stage_id", "=", 3}}}), "", false, 2 * page},
+		{"private: a board's columns", totals(&manager, Query{Object: "opportunity"}, []string{"amount"}, "stage_id"), "MULTI-INDEX OR", false, read},
+		{"private: a report by stage and month", report(&manager, Report{Object: "opportunity", Rows: []By{{Field: "stage_id"}}, Across: &By{Field: "close_date"}, Values: []Measure{{Fn: "sum", Field: "amount"}}}),
+			"MULTI-INDEX OR", false, read},
+		{"private: a rep's report, of their own", report(&rep, Report{Object: "opportunity", Rows: []By{{Field: "stage_id"}}, Values: []Measure{{Fn: "sum", Field: "amount"}}, Whose: &Whose{Users: []int64{3}}}),
+			"record_owner", false, page},
+		{"private: by its parent", list(&manager, Query{Object: "contact"}), "record_name", false, page},
+		{"private: a looked-up name", list(&manager, Query{Object: "contact", Fields: []string{"name", "account_id", "account_id.industry"}}), "record_name", false, page},
+		{"private: the bin", list(&manager, Query{Object: "record", Bin: true}), "record_deleted", false, page},
+		{"private: search", find(&manager, "record", "deal 77", false), "search VIRTUAL TABLE", false, 2 * page},
+		{"private: a record's row, to change it", func() (string, []any) {
+			query, args, _ := e.rowSQL(c, &manager, opportunity, 140002, "change")
+			return query, args
+		}, "", false, page},
+		{"private: a record's row, for its rules ahead of a move", func() (string, []any) {
+			query, args, _ := e.rowSQL(c, &rep, opportunity, 140002, "read")
+			return query, args
+		}, "", false, page},
+
+		// Search. The seeded names all share a word, so these are its worst case.
+		{"search", find(ana, "record", "account 0420", false), "search VIRTUAL TABLE", false, read},
+		{"search for a rare word", find(ana, "record", "04200", false), "search VIRTUAL TABLE", false, page},
+		{"words in a list", list(ana, Query{Object: "account", Words: "04200"}), "search VIRTUAL TABLE", false, page},
+		{"type-ahead", find(ana, "account", "account 04", true), "search VIRTUAL TABLE", false, 4 * page},
+		// Handing on a person's records, and how many each has, for Setup.
+		{"a person's records to hand on", func() (string, []any) { return handOnSQL(c)[0], []any{7} }, "record_owner", false, page},
+		{"a person's records in the bin", func() (string, []any) { return handOnSQL(c)[1], []any{7} }, "record_deleted", false, page},
+		{"what people have", func() (string, []any) { return e.holdingsSQL(c, []int64{7, 8, 9}), nil }, "record_owner", false, 4 * page},
+		// Sales: the forecast's period, a pipeline's board, the duplicate check, a path, a
+		// slice of the score, a campaign's members by status, an account's and a deal's lists.
+		{"the forecast's period", totals(&manager, Query{Object: "opportunity", Filters: []Filter{{"close_date", ">=", "2026-04-01"}, {"close_date", "<", "2026-07-01"},
+			{"owner_id", "in", []any{2, 7, 12}}}}, []string{"amount"}, "forecast_category"), "MULTI-INDEX OR", false, page},
+		{"a team's forecast, as an Admin", totals(ana, Query{Object: "opportunity", Filters: []Filter{{"close_date", ">=", "2026-04-01"}, {"close_date", "<", "2026-07-01"},
+			{"owner_id", "in", []any{2, 7, 12}}}}, []string{"amount"}, "forecast_category"), "record_owner", false, page},
+		{"a pipeline's board", totals(ana, Query{Object: "opportunity", Filters: []Filter{{"stage_id", "in", []any{1, 2, 3, 4, 5, 6, 7}}}}, []string{"amount"}, "stage_id"), "", true, readFor},
+		{"a duplicate by email", list(ana, Query{Object: "contact", Filters: []Filter{{"email", "=", "dana7@acme.example"}}, Limit: 5}), "person_email", false, page},
+		{"a duplicate by name at an account", list(ana, Query{Object: "contact", Filters: []Filter{{"name", "=", "Dana 7"}, {"account_id", "=", 1035}}, Limit: 5}), "person_account", false, page},
+		{"a duplicate rule's lookup", func() (string, []any) { return alikeSQL, []any{1, 42, 1035, 3, 5} }, "k USING PRIMARY KEY (rule_id=? AND hash=?)", false, page},
+		{"what a rule keeps of a record", func() (string, []any) { return keptSQL, []any{1035, 1} }, "same_key_record", false, page},
+		{"a stage's path", func() (string, []any) { return pathSQL(opportunity, opportunity.byName["stage_id"], 140002) }, "field_history_record", false, page},
+		{"a slice of the score", func() (string, []any) {
+			query, args, err := e.tallySQL(c, c.objects["person"], []PointRule{{Criteria: `NOT(ISBLANK(email))`, Points: 5}, {Each: "campaign_member.person_id", Points: 1}},
+				"r.id > :after", sql.Named("after", 120000))
+			ok(t, err)
+			return query, args
+		}, "INTEGER PRIMARY KEY (rowid>?)", false, 10 * page},
+		{"a campaign's members by status", totals(ana, Query{Object: "campaign_member", Filters: []Filter{{"campaign_id", "=", 350001}}}, nil, "status"), "campaign_member_by_status", false, page},
+		{"an account's open deals", list(ana, Query{Object: "opportunity", Filters: []Filter{{"account_id", "=", 1500}, {"is_closed", "=", false}}}), "opportunity_account", false, page},
+		{"an account's children, a level of its family", list(ana, Query{Object: "account", Fields: []string{"name", "parent_id"}, Sort: []string{"name"},
+			Filters: []Filter{{"parent_id", "in", []any{1500, 1501, 1502}}}}), "account_parent", false, page},
+		{"a family's open deals", totals(ana, Query{Object: "opportunity", Filters: []Filter{{"account_id", "in", []any{1500, 1501, 1502}}, {"is_closed", "=", false}}}, []string{"amount"}, ""), "opportunity_account", false, page},
+		// An agent's company data: the accounts with a company field blank, by their open
+		// pipeline and then the newest, and how many there are. Each reads every account.
+		{"accounts with company data blank", gaps(&manager, false), "", true, readFor},
+		{"how many accounts have company data blank", gaps(&manager, true), "", true, readFor},
+		// A rep's prospecting queue: their 400 contacts, each with its cues worked out.
+		{"a rep's contacts to prospect", queue(&rep, false), "record_owner", false, readFor},
+		{"how many contacts a rep has to prospect", queue(&rep, true), "record_owner", false, readFor},
+		{"a deal's open tasks", list(ana, Query{Object: "task", Filters: []Filter{{"what_id", "=", 140002}, {"completed_at", "blank", nil}}, Sort: []string{"due_date"}}), "task_what", false, page},
+		{"a team's open tasks, with what its teams hold", list(&manager, Query{Object: "task", Scope: "team", crew: []int64{2, 7, 12}, Filters: []Filter{{"completed_at", "blank", nil}}, Sort: []string{"due_date"}}),
+			"MULTI-INDEX OR, record_owner, record_team", false, page},
+		{"a roll-up", func() (string, []any) {
+			query, args, err := e.rollupSQL(c, opportunity.byName["amount"], 140002)
+			ok(t, err)
+			return query, args
+		}, "line_item_opportunity", false, page},
+	} {
+		query, args := shape.build()
+		plan := e.plan(t, query, args)
+		var times []time.Duration
+		for range 15 {
+			began := time.Now()
+			rows, err := e.db.Query(query, args...)
+			if err != nil {
+				t.Fatalf("%s: %v", shape.name, err)
+			}
+			for rows.Next() {
+			}
+			rows.Close()
+			times = append(times, time.Since(began))
+		}
+		took := median(times)
+		t.Logf("%-40s %8s  %s", shape.name, took.Round(10*time.Microsecond), strings.ReplaceAll(plan, "\n", " | "))
+		for _, index := range strings.Split(shape.index, ", ") {
+			if !strings.Contains(plan, index) {
+				t.Errorf("%s is no longer answered by %s:\n%s", shape.name, index, plan)
+			}
+		}
+		for _, line := range strings.Split(plan, "\n") {
+			if (line == "SCAN r" || line == "SCAN t" || strings.HasPrefix(line, "SCAN t USING INDEX") || strings.HasPrefix(line, "SCAN record")) && !shape.whole {
+				t.Errorf("%s reads a whole table:\n%s", shape.name, plan)
+			}
+		}
+		if took > shape.most {
+			t.Errorf("%s took %s; it is to stay under %s", shape.name, took, shape.most)
+		}
+	}
+
+	// A report over the 100,000 accounts, from the question to its figures and totals: the
+	// statement, and the adding up of its 900 cells here. It is to answer in 2 seconds on the
+	// smallest plan; here it is held to that, and what it took is said. Measured inside an
+	// app's limits (a Linux container of 512 MB with no swap, one CPU, GOMEMLIMIT=400MiB, on
+	// 2026-12-06): 1.34 s, and the whole test's peak memory, page cache of the file included,
+	// was 212 MB.
+	var asked []time.Duration
+	var answer *Answer
+	for range 5 {
+		began := time.Now()
+		answer = must(e.Report(ctx, ana, matrix))(t)
+		asked = append(asked, time.Since(began))
+	}
+	if answer.Count != 100000 || len(answer.Rows) != 3 || len(answer.Rows[0].Children) < 30 || len(answer.Columns) != 3 {
+		t.Errorf("the matrix of every account: %d accounts in %d groups by %d columns", answer.Count, len(answer.Rows), len(answer.Columns))
+	}
+	t.Logf("a report over 100,000 rows, two by one, with three figures: %s", median(asked).Round(time.Millisecond))
+	if median(asked) > 2*time.Second {
+		t.Errorf("a report over 100,000 rows took %s", median(asked))
+	}
+
+	// A read no index answers is stopped at the server's limit, with a sentence.
+	was := readFor
+	readFor = time.Millisecond
+	_, err := e.List(ctx, ana, Query{Object: "account", Sort: []string{"-tier__c"}})
+	readFor = was
+	if err == nil || !strings.Contains(err.Error(), "Too many matches") {
+		t.Errorf("a read past the limit: %v", err)
+	}
+
+	// A write: a change to a tracked field and to the name, so with its line of history and
+	// its row in search written again; then a new record.
+	var changes, creates []time.Duration
+	for i := range 200 {
+		began := time.Now()
+		ok(t, e.Update(ctx, ana, "opportunity", int64(140001+i), map[string]any{"name": fmt.Sprint("Renewal ", i), "stage_id": 2 + i%3}, nil))
+		changes = append(changes, time.Since(began))
+		began = time.Now()
+		must(e.Create(ctx, ana, "account", map[string]any{"name": fmt.Sprint("New account ", i), "industry": "Retail", "f001__c": "x"}))(t)
+		creates = append(creates, time.Since(began))
+	}
+	t.Logf("a change with history and search: %s; a new record: %s", median(changes).Round(10*time.Microsecond), median(creates).Round(10*time.Microsecond))
+	if median(changes) > 20*time.Millisecond || median(creates) > 20*time.Millisecond {
+		t.Errorf("a write took %s and %s", median(changes), median(creates))
+	}
+}

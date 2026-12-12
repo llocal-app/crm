@@ -1,0 +1,205 @@
+/* Home: the one thing to do, the day, where the money is. */
+
+/* Health: nothing when fine; an amber ring when going quiet; an amber dot when stalled. The age is always there. */
+.age{display:inline-flex;align-items:center;gap:6px;color:var(--ink-mute);white-space:nowrap}
+.age>i{flex:none;width:8px;height:8px;border-radius:50%;background:var(--chart-warn)}
+.age.stale{color:var(--warn);font-weight:var(--weight-medium)}
+.sla{display:inline-flex;align-items:center;gap:6px;color:var(--ink-soft);font-weight:var(--weight-strong);white-space:nowrap}
+.sla.low{color:var(--warn)}.sla.low .ring{--c:var(--chart-warn)}
+
+/* A share of a whole: a short bar. */
+.share{display:inline-block;flex:none;width:56px;height:5px;border-radius:3px;background:var(--rule-strong);overflow:hidden;vertical-align:middle}
+.share>i{display:block;width:calc(var(--p) * 1%);height:100%;border-radius:3px;background:var(--ink-soft)}
+.share.wide{width:100%}
+
+/* Priority: solid shapes in ink. Normal has no mark. */
+.pr{display:inline-flex;align-items:center;gap:4px;flex:none;color:var(--ink-soft);font-weight:var(--weight-medium);white-space:nowrap}
+.pr.urgent{color:var(--ink);font-weight:var(--weight-strong)}
+.pr.low{color:var(--ink-mute)}
+.tk{position:relative;display:inline-grid;place-items:center;flex:none;width:20px;height:20px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--edge);color:#fff;vertical-align:middle}
+.tk.done{background:var(--good);box-shadow:none}
+.tk.done .i{animation:draw var(--slow) var(--ease-out)}
+.tk::after{content:"";position:absolute;inset:-12px}
+.hid{display:inline-flex;align-items:center;gap:6px;color:var(--ink-mute)}
+.grow{flex:1 1 auto}
+.card-h{display:flex;align-items:center;gap:10px;min-height:48px;padding:0 10px 0 var(--pad)}
+.card-h h2{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card-h .n{color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium)}
+.chart .gl{stroke:var(--rule);stroke-width:1}
+.chart .ax{stroke:var(--rule-strong);stroke-width:1}
+.chart .ln{fill:none;stroke:var(--accent-fill);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.chart .ar{fill:var(--accent-fill);opacity:.09}
+.chart .pj{fill:none;stroke:var(--ink-mute);stroke-width:1.5;stroke-dasharray:4 4}
+.chart .pjt{fill:var(--ink-mute);font-size:var(--m)}
+.chart .pt{fill:var(--accent-fill);stroke:var(--surface);stroke-width:2}/* ---- 01 Home: the one thing to do, then the day, then where the money is. */
+.ag{display:grid;flex:1;min-width:0}
+.ag .t{font-weight:var(--weight-medium);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ag .m{color:var(--ink-mute);font-size:var(--m);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* ---- Home: a decision. */
+.h3-hero{display:flex;align-items:flex-end;gap:var(--space-5);padding:var(--space-2) 0 var(--space-6);margin-bottom:var(--space-5);border-bottom:1px solid var(--rule)}
+.h3-hero-t{flex:1;min-width:0;display:grid;gap:6px}
+.h3-hero-m{display:flex;flex-wrap:wrap;align-items:center;gap:4px var(--space-4)}
+.h3-hero-a{display:flex;gap:8px;flex:none}
+.h3-hero-a .btn{min-height:44px;padding:0 var(--space-5)}
+.h3{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:var(--space-7);align-items:start}
+.h3.solo{grid-template-columns:minmax(0,1fr)}
+.h3-today .card-h .share{margin-right:auto}
+.h3-ag li{display:grid;grid-template-columns:24px minmax(0,1fr) auto;align-items:center;gap:12px;min-height:54px;padding:6px var(--pad);border-top:1px solid var(--rule)}
+.h3-ag time{color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium);white-space:nowrap}
+.h3-ag .k{display:grid;place-items:center}
+.h3-ag .ag{display:grid;min-width:0}
+.h3-ag .ag b,.h3-ag .ag .meta{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.h3-ag .ag .meta{display:flex;align-items:center;gap:4px}
+.h3-ag .e{display:flex;align-items:center;gap:12px}
+.h3-ag li.div{min-height:30px;display:flex;background:var(--wash)}
+/* The time now, as the calendar draws it: a blue line across the day, before what is still to come. */
+.h3-ag li.nowl{position:relative;display:block;min-height:0;block-size:0;padding:0;border-top:2px solid var(--accent-fill)}
+.h3-ag li.nowl::before{content:"";position:absolute;inset-inline-start:calc(var(--pad) + 8px);top:-5px;inline-size:8px;block-size:8px;border-radius:50%;background:var(--accent-fill)}
+.h3-ag li.nowl+li{border-top:0}
+.h3-ag li.rest .ag b{font-weight:var(--weight-medium);color:var(--ink-soft)}
+.h3-side{display:grid;gap:var(--space-6);padding-top:14px}
+.h3-h{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:var(--space-3)}
+.h3-h .watch{min-width:0}
+.watch .age{white-space:normal}
+.h3-h b{margin-left:6px}
+.h3-mix{display:grid;padding:6px 0}
+.mx{display:grid;grid-template-columns:96px minmax(0,1fr) 40px;align-items:center;gap:12px;min-height:44px;padding:0 var(--pad)}
+.mx crm-status{justify-self:start}
+.mx .trk{height:8px;border-radius:4px;background:var(--wash-strong)}
+.mx .trk i{display:block;width:calc(var(--w) * 1%);height:100%;border-radius:4px;background:var(--accent-fill)}
+.mx b{text-align:right;font-variant-numeric:tabular-nums}
+@media (hover:hover){.mx:hover{background:var(--wash)}}
+.h3-pipe{display:grid;gap:8px}
+.pl{display:grid;grid-template-columns:42px 96px minmax(0,1fr) auto;align-items:center;gap:8px}
+.pl .trk{display:flex;gap:2px;height:22px}
+.pl .trk i{position:relative;flex:0 0 calc(var(--w) * 1%);border-radius:4px;background:color-mix(in oklch,var(--accent-fill) 48%,var(--surface))}
+.pl .trk i.quiet{background:color-mix(in oklch,var(--chart-warn) 50%,var(--surface))}
+.pl .trk i.stale{background:var(--chart-warn)}
+.pl>b{min-width:72px;text-align:right}
+/* The deals too small to draw one by one stand together as what they are, many slivers side by side, as long as their sum. */
+.pl .trk i.rest{border-radius:0;background:repeating-linear-gradient(90deg,color-mix(in oklch,var(--accent-fill) 48%,var(--surface)) 0 4px,#0000 4px 6px)}
+.pl .trk i.rest.stale{background:repeating-linear-gradient(90deg,var(--chart-warn) 0 4px,#0000 4px 6px)}
+/* A stage's name, then how many deals stand in it, quiet: a number is never written inside a block, which is a length. */
+.pl-n{display:flex;align-items:baseline;justify-content:space-between;gap:6px;min-width:0}
+.pl-n>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pl-n>span:last-child{color:var(--ink-mute);font-variant-numeric:tabular-nums}
+.h3-recent{display:flex;flex-wrap:wrap;gap:8px var(--space-4);color:var(--ink-soft)}
+.spark polyline{fill:none;stroke:var(--accent-fill);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.spark circle{fill:var(--accent-fill)}
+@media (max-width:639.98px){
+  .h3-hero{display:block;padding-bottom:var(--space-4);margin-bottom:var(--space-4)}
+  .h3-hero-a{position:fixed;z-index:25;left:0;right:0;bottom:var(--dock);padding:8px var(--gutter);background:var(--ground);border-top:1px solid var(--rule)}
+  .h3-hero-a .btn.primary{flex:1;min-width:0}
+  .page:has(.h3-hero-a){padding-bottom:calc(var(--dock) + 84px)}
+  .h3{grid-template-columns:minmax(0,1fr)}
+  /* A seller's side is the two cards under Today; an agent's cases stand as they do on a computer. */
+  .h3-side:not(:has(#h-cases)){display:none}
+  .h3-ag li{gap:4px 10px;padding:8px var(--pad)}
+  .h3-ag .e{gap:8px}
+  /* A case's status and its clock stand one over the other at the row's end. */
+  .h3-ag .e{flex-direction:column;align-items:flex-end}
+  .h3-cards{display:flex;gap:var(--space-3);margin:var(--space-4) calc(-1 * var(--gutter)) 0;padding:2px var(--gutter);overflow-x:auto;scrollbar-width:none}
+  .h3-kpi{flex:0 0 64%;display:grid;gap:4px;padding:var(--space-4)}
+  .h3-kpi b{font-size:var(--d);letter-spacing:-.02em}
+}
+
+/* ---- The move: old data, through the person's own agent, into the CRM; the services hang from the CRM. */
+.picwrap{display:grid;justify-items:center}
+.pic{max-width:100%;height:auto;overflow:visible}
+.pic text{font:500 12px var(--font);fill:var(--ink-mute)}
+.pic text.cap{font-size:14px;font-weight:650;fill:var(--ink)}
+.pic text.sub{fill:var(--ink-mute)}
+.pic .pc rect{fill:#fff;stroke:#cfd4dd;stroke-width:1.5}
+.pic .pc.old rect{fill:#f7f8fa}
+.pic .pc.old{filter:drop-shadow(0 1px 1.5px rgb(21 23 28 / .08))}
+.pic .pc.gone rect{fill:none;stroke-dasharray:3 4;stroke:#c3c8d2}
+.pic .pc.gone .l,.pic .pc.gone .t0{opacity:.35}
+.pic .pc .t0{fill:#e1e5eb;stroke:none}
+.pic .pc .t{stroke:none}
+.pic .pc .l{fill:none;stroke:#d9dde4;stroke-width:3;stroke-linecap:round}
+.pic .pc:not(.old):not(.gone){filter:drop-shadow(0 2px 4px rgb(47 91 211 / .18))}
+.pic .tr{fill:none;stroke:var(--accent-fill);stroke-width:2;stroke-linecap:round;opacity:.35}
+.pic .stream{fill:none;stroke-width:30;stroke-linecap:round}
+.pic .stream.thin{stroke-width:16}
+.pic .chev{fill:none;stroke:#fff;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round;opacity:.9}
+.pic .ag{fill:#15171c;filter:drop-shadow(0 6px 12px rgb(21 23 28 / .22))}
+.pic .crm{fill:var(--accent-fill);filter:drop-shadow(0 8px 16px rgb(47 91 211 / .35))}
+.pic .pg{fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;color:var(--ink-soft)}
+.pic .pg.f{fill:currentColor;stroke:none}
+.pic .pg.on{color:#fff}
+.pic .pg.ok{color:var(--good)}
+.pic .pg.sv.off{color:var(--ink-mute)}.pic .pg.sv.ok{color:var(--good)}.pic .pg.sv.you{color:var(--accent-ink)}
+.pic .pn{fill:#fff;stroke:var(--rule-strong);stroke-width:1.5}
+.pic .pn.ok{stroke:var(--good)}
+.pic .pn.you{stroke:var(--accent-ink);stroke-width:2.5}
+.pic .pl{fill:none;stroke:var(--edge);stroke-width:2;stroke-linecap:round;stroke-dasharray:1 6}
+.pic .pl.ok{stroke:var(--good);stroke-dasharray:none}
+.pic .pl.you{stroke:var(--accent-ink);stroke-dasharray:5 5}
+.pic .pd{fill:var(--ink-mute)}
+.pic .pd.off.end{fill:#fff;stroke:var(--ink-mute);stroke-width:1.5}
+.pic .pd.ok{fill:var(--good)}.pic .pd.you{fill:var(--accent-ink)}
+.pic text.ok{fill:var(--ink-soft)}.pic text.you{fill:var(--accent-ink);font-weight:650}
+.pic .badge{fill:var(--accent-fill);stroke:#fff;stroke-width:2.5}
+
+/* ---- First run */
+.fr{display:grid;justify-items:center;gap:var(--space-5);padding:var(--space-6) 0 var(--space-7);text-align:center}
+.fr-a{display:flex;flex-wrap:wrap;justify-content:center;gap:var(--space-2)}
+.fr-a .btn.primary{min-height:46px;padding:0 var(--space-6)}
+/* The other road, a step below the way in: the sample company, and what it is. */
+.fr-try{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:var(--space-2) var(--space-3);padding-top:var(--space-4);border-top:1px solid var(--rule);max-width:560px;width:100%}
+.fr-try .btn .dots{margin-inline-end:4px}
+.fr-try crm-late{flex-basis:100%;min-width:0;justify-content:center;white-space:normal;text-align:center}
+
+/* Home */
+.h3-ag .e{display:grid;grid-template-columns:78px 162px;justify-items:start;gap:0}
+.h3-ag .e crm-clock,.h3-ag .e time{grid-column:2}
+.h3-today .card-h .share{margin-right:0}.h3-today .card-h .share+.meta{margin-right:auto}
+.pl .trk i.quiet{background:color-mix(in oklch,var(--accent-fill) 48%,var(--surface))}
+@media (max-width:639.98px){
+  .h3-ag .e{display:flex;gap:8px}
+  .h3-cards{display:grid;grid-template-columns:1fr 1fr;overflow:visible;margin-inline:0;padding:0}
+  .h3-kpi{min-width:0}
+  .h3-kpi .spark{width:100%;height:auto}
+}
+@media (max-width:639.98px){
+  .h3-ag li.rest .e .held{display:none}
+}
+.skel.tall{height:22px}
+
+/* ---- Home, running. */
+.tkb{display:grid;place-items:center;cursor:pointer}
+.h3-ag li.isdone .ag b{color:var(--ink-mute);font-weight:var(--weight-medium);text-decoration:line-through;text-decoration-color:var(--rule-strong)}
+.h3-hero h1 a:hover{color:inherit}
+.h3-hero-t .skel+.skel{margin-top:6px}
+.h3-recent{display:flex;flex-wrap:wrap;align-items:center;gap:8px var(--space-5);margin-top:var(--space-6);color:var(--ink-soft)}
+.chart-bone{display:grid;aspect-ratio:440/150;padding-bottom:calc(24 / 150 * 100% * 150 / 440)}
+.chart-bone .skel.block{height:100%}
+.skel.circ{width:20px;height:20px;border-radius:50%}
+.skel.block{height:96px;border-radius:10px}
+.h3-ag .bones{display:grid;gap:6px}
+.pl .trk{min-width:0;overflow:hidden}
+.pl .trk i{flex-shrink:1;min-width:3px}
+.cst-t .mini .stream{stroke:color-mix(in oklch,var(--accent-fill) 22%,transparent)}
+.pl .skel.bar{height:22px;border-radius:4px}
+/* With a side sheet open beside it, Home is one column, so nothing in Today is cut short. */
+.shell:has(.cpop.side:popover-open) .h3{grid-template-columns:minmax(0,1fr)}
+/* Won against the quota's pace: ahead green, behind amber, as on the Sales dashboard. */
+:is(.h3,.h3-cards) .delta{display:inline-flex;font-weight:var(--weight-strong);white-space:nowrap}
+:is(.h3,.h3-cards) .delta.good{color:var(--good)}:is(.h3,.h3-cards) .delta.bad{color:var(--warn)}
+.h3-pace{display:flex;justify-content:flex-end;align-items:baseline;gap:8px;margin:-8px 0 8px}
+/* The team's figure and who is furthest behind are a press from the team's forecast. */
+a.h3-pace{color:inherit;text-decoration:none}a.h3-pace:hover .meta{color:var(--ink);text-decoration:underline}
+.h3-behind{align-items:center}.h3-behind .meta{color:var(--warn)}
+a.h3-behind.only-phone{display:flex;align-items:center;gap:6px;min-height:44px;margin-block-start:var(--space-3);color:var(--warn);font-weight:var(--weight-medium);text-decoration:none}
+/* The hero's act named for a record keeps one line and gives way with an ellipsis, never pushing the bar wider than the window. */
+.h3-hero-a .btn>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.h3-hero-a .btn{max-width:100%}
+/* Where customers wait on the person's reply: a line an object, in the accent, under the day. */
+.h3-wait .wtl{display:flex;align-items:center;gap:8px;color:var(--accent-ink);font-weight:var(--weight-medium)}
+/* Why this case is first, beside its clock. */
+.h3-why{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
+.h3-why>:is(.sla,.late){white-space:normal}
+.h3-ag .ag .h3-sub{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.h3-desk{margin:6px 0 0;font-size:var(--m)}
+.h3-desk a{display:inline-flex;align-items:center;gap:6px;color:inherit;text-decoration:none}

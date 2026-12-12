@@ -1,0 +1,44 @@
+.ql{display:grid;gap:10px;margin-top:var(--space-5)}
+/* A quote's steps share the record path's look, as equal columns; the step it is at wears the tint itself. */
+.ql .pth{grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
+.ql .pth::before{content:none}
+.ql .ps.now{background:var(--accent-tint);box-shadow:inset 0 0 0 1.5px var(--accent-ink)}
+.ql .ps{flex-direction:column;gap:0;height:auto;min-height:44px;padding:4px 6px;line-height:1.15}
+.ql .pth{height:auto;min-height:50px}
+.ql .ps b{font-weight:inherit;display:flex;align-items:center;gap:4px}
+.ql .ps small{font-size:var(--m)}
+.ql .ps.good{background:var(--good-wash,#e6f4ec);box-shadow:inset 0 0 0 1.5px var(--good);color:var(--good)}
+.ql .ps.good small{color:var(--good)}
+.ql .ps.bad{background:var(--wash);box-shadow:inset 0 0 0 1.5px var(--ink-soft);color:var(--ink)}
+/* Expired is amber everywhere: on the path, in the head, and on the customer's page. */
+.ql .ps.ran{background:var(--warn-wash,#fbf0d9);box-shadow:inset 0 0 0 1.5px var(--warn,#8a5300);color:var(--warn,#8a5300)}
+.ql .ps.ran small{color:var(--warn,#8a5300)}
+.fx.ql-ran{color:var(--warn,#8a5300);font-weight:var(--weight-strong)}
+.ql-note{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;border-radius:var(--radius-m,12px);background:var(--wash);color:var(--ink-soft)}
+.ql-note.good{background:var(--good-wash,#e6f4ec);color:var(--good)}
+.ql-note.warn{background:var(--warn-wash,#fbf0d9);color:var(--warn,#8a5300)}
+.ql-note b{color:var(--ink);font-weight:var(--weight-strong)}
+.ql-note .grow{flex:1}
+.ql-facts{display:flex;gap:6px 14px;flex-wrap:wrap;color:var(--ink-mute);font-size:var(--m)}
+.ql-facts span{display:inline-flex;align-items:center;gap:4px}
+.ql-sum{display:none}
+.ql-send{display:grid;gap:12px;width:min(340px,100%)}
+.ql-inline .ql-send{grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:6px 24px;width:100%;padding:12px 16px;border-radius:var(--radius-l,16px);background:var(--wash)}
+.ql-inline .ql-send p{margin:0}
+.ql-send .to{display:grid;gap:2px}.ql-send .to small{color:var(--ink-mute)}
+.ql-send .row{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+@media (max-width:639.98px){
+.ql-send{width:100%}.ql-send .row .btn{flex:1;min-height:var(--tap,44px)}
+.ql .pth{display:flex;overflow-x:auto;scrollbar-width:none}.ql .ps{flex:1 0 auto;min-width:72px}
+.ql-sum{display:flex;align-items:center;gap:10px;min-height:48px;padding:0 12px;border-radius:var(--radius-l);background:var(--surface);box-shadow:var(--shadow-1);font-weight:var(--weight-strong);color:var(--ink);width:100%;text-align:start}
+.ql-sum .grow{flex:1;color:var(--ink-mute);font-weight:var(--weight-medium)}
+.ql-sum b{font-variant-numeric:tabular-nums;font-size:var(--h3,17px)}}
+/* Send is the mail itself: the composer's width under the path, the link to copy under it. */
+.ql-inline .ql-mail{display:grid;grid-template-columns:minmax(0,1fr);padding:0;background:none;gap:8px}
+.ql-mail .cmpf{margin:0}
+.ql-or{margin:0;display:flex;justify-content:flex-end}
+/* A quote's name is a document's, said whole: on a computer its days, number and total stand on the line under it. */
+.hd.doc .hd-t h1{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+@media (min-width:640px){.hd.doc .hd-top{flex-wrap:wrap;row-gap:var(--space-2)}.hd.doc .hd-strip{order:5;flex:1 0 100%;padding-inline-start:calc(48px + var(--space-4))}}
+.ql-see{display:flex;margin:0}
+.ql-note .grow{min-width:200px}

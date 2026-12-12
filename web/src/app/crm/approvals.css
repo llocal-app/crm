@@ -1,0 +1,39 @@
+/* An approval: who asks, about what, in what words; a note, Decline and Approve. On a record that waits, who is asked. */
+crm-approvals{display:grid;gap:var(--space-3)}
+crm-approvals:empty{display:none}
+.apv{display:grid;gap:10px;margin-bottom:var(--space-4);padding:var(--space-4) var(--pad);border-radius:var(--radius-l);background:var(--surface);box-shadow:0 0 0 1.5px var(--accent-line),var(--shadow-1)}
+.apv-h{display:flex;align-items:center;gap:10px;min-width:0}
+.apv-h>span{flex:1;min-width:0}
+.apv-h time{white-space:nowrap}
+.apv-t{margin:0;font-size:var(--b);font-weight:650;line-height:1.4;color:var(--ink)}
+.apv-r{display:flex;align-items:center;gap:8px;min-width:0;padding:10px 12px;border-radius:12px;background:var(--ground);color:var(--ink);text-decoration:none}
+.apv-r:hover{background:var(--accent-wash)}
+.apv-n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:var(--weight-strong)}
+.apv-f{font-variant-numeric:tabular-nums;white-space:nowrap}
+.apv-c{display:grid;gap:4px;margin:0;padding:0 2px;list-style:none}
+.apv-c li{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
+.apv-c .meta{min-width:88px}
+.apv-a{display:flex;flex-wrap:wrap;gap:8px}
+.apv-a input{flex:1 1 180px;min-width:0;min-height:38px;padding-block:0}
+.apv .late{white-space:normal}
+.apv.waits{gap:6px;background:var(--warn-wash);box-shadow:none}
+.apv-w{display:flex;align-items:center;gap:6px;padding-left:34px;color:var(--ink-soft);font-size:var(--m)}
+.apv.small{display:grid;grid-template-columns:auto 1fr auto auto;align-items:center;gap:6px 8px;margin:6px 6px 0;padding:10px 10px 10px 12px;border-radius:12px;background:var(--accent-wash);box-shadow:none}
+/* In the bell: who asks and for what on one line, its two answers under it at the right. */
+.apv-l{grid-column:2 / -1;min-width:0;color:var(--ink-soft);text-decoration:none;line-height:1.35}
+.apv-l b,.apv-l .apv-n{color:var(--ink);font-weight:var(--weight-strong)}
+.apv-l .apv-n{white-space:normal}
+.apv-l:hover .apv-n{text-decoration:underline}
+.apv-to{color:var(--ink)}
+.apv.small>.btn{grid-row:2;grid-column:3}
+.apv.small>.btn.primary{grid-column:4}
+.apv.small .late{grid-column:1 / -1}
+@media (max-width:639.98px){
+  .apv{padding:var(--space-4)}
+  .apv-a input{flex-basis:100%}
+  .apv-a .btn{flex:1;min-height:var(--tap)}
+  .apv.small .btn{min-height:var(--tap)}
+  .apv-h{align-items:flex-start;flex-wrap:wrap}
+  .apv.waits .st{margin-left:34px}
+  .apv.waits .apv-h .meta{display:block}
+}

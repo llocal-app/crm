@@ -1,0 +1,11 @@
+/* The keys of a screen, behind one quiet "? Shortcuts". */
+.keysb{display:inline-flex;align-items:center;gap:6px;flex:none;height:28px;padding:0 10px 0 3px;border-radius:var(--radius-full);box-shadow:inset 0 0 0 1px var(--rule-strong);color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium);white-space:nowrap;cursor:pointer}
+.keysb>b{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--wash);color:var(--ink-soft)}
+.keysb:hover{background:var(--wash)}
+.cpop.keys{width:300px;padding:14px 16px}
+.keys dl{display:grid;gap:8px;margin:0}
+.keys dl>div{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.keys dt{display:inline-flex;gap:4px;order:2}
+.keys dd{margin:0;color:var(--ink-soft)}
+.keys h3{margin:10px 0 2px;color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium)}
+.keys h3:first-child{margin-top:0}

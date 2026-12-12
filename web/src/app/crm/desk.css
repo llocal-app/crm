@@ -1,0 +1,176 @@
+/* The case queue (docs/DESIGN-CRM.md, 6.11): the Cases tab as a desk. The cases stand in bands by
+   their clocks; a row says its state by mark over the last words said; the row the keys act on
+   is ringed whole. On the kit's tokens; a phone is under 640px. The duplicates page names its
+   classes dq- too and neither sheet is scoped, so no class here is one of duplicates.css. */
+.dq-bar .views>a{gap:8px}
+.dq-heldt{margin-inline-start:var(--space-3)}
+.dq-next crm-key{margin-inline-start:2px}
+/* While the cases come, the filled button's own shape holds its place. */
+.dq-nexts,.dq-nexts kbd{background:#e6e9ef;color:#0000;box-shadow:none}
+.dq-n{display:inline-block;width:20px;height:16px;border-radius:8px}
+.dq{overflow-x:auto}
+.dq .dt{table-layout:fixed}
+.dq-kc{width:46px}.dq-kp{width:34px}.dq-kw{width:20%}.dq-ks{width:100px}.dq-ko{width:184px}.dq-kt{width:232px}
+.dq .dt th{height:32px}
+.dq .dt td{height:auto;padding-block:11px;vertical-align:top;white-space:normal}
+.dq .dt tbody tr:not(.dq-band){cursor:pointer}
+.dq .dt tbody:not(:last-child) tr:last-child td{border-bottom:1px solid var(--rule)}
+.dq .dt tr.here{outline:2px solid var(--focus);outline-offset:-2px;border-radius:12px}
+.dq .dt tr.here td{border-bottom-color:transparent}
+/* A ticked row's ground is the accent's wash: its status keeps a fill of its own on it. */
+/* A band: one line that says how its cases' clocks stand, and how many there are. */
+.dq-band th{height:38px;padding-block:0;border-bottom:1px solid var(--rule);background:color-mix(in oklch,var(--ink) 2%,var(--surface));vertical-align:middle}
+.dq-bl{display:inline-flex;align-items:center;gap:8px;color:var(--ink-soft);font-size:var(--m);font-weight:var(--weight-strong)}
+.dq td.c-check{padding-top:13px}
+/* Urgent is seen from the corner of the eye: an ink edge down the row's start. */
+/* A ticked row keeps each status's tint: an Open chip, the row's own wash, takes a deeper one of its hue. */
+.dq .dt tr.sel .st.open{background:color-mix(in oklch,var(--accent) 16%,var(--surface))}
+.dq .dt tr.urgent td:first-child{box-shadow:inset 3px 0 0 var(--ink)}
+.dq .dt tr.urgent.sel td:first-child{box-shadow:inset 3px 0 0 var(--ink)}
+.dq-p{padding-inline:4px 0 !important}
+.dq-p .pr{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:8px}
+.dq-p .pr.urgent{background:var(--ink);color:var(--surface)}
+.dq-p .pr.high{background:var(--wash-strong);color:var(--ink)}
+.dq-1{display:flex;align-items:center;gap:8px;min-width:0;min-height:24px}
+.dq-2{display:block;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dq .dq-s a.name{display:inline-flex;align-items:center;gap:8px;min-width:0;color:var(--ink-soft);font-weight:var(--weight-medium)}
+.dq-s a.name>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dq .dq-s a.name.waits{color:var(--ink);font-weight:var(--weight-heavy)}
+.dq-s .dq-1>.meta{flex:none}
+.dq-dot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--accent-fill)}
+/* The last words: a face, and the first of what it said. */
+.dq-said{display:flex;align-items:center;gap:7px;min-width:0;margin-top:3px;color:var(--ink-mute);font-size:var(--m)}
+.dq-said>span{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dq-said>time{flex:none;white-space:nowrap}
+.dq-said>time::before{content:"·";margin-inline-end:7px}
+.dq-said .av{width:18px;height:18px;font-size:9px}
+.dq-c .dq-1{display:block;line-height:24px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink-soft);font-weight:var(--weight-medium)}
+.dq-o{white-space:nowrap !important}
+.dq-own{display:inline-flex;align-items:center;gap:7px;max-width:100%;height:30px;margin:-3px 0 -3px -4px;padding:0 9px 0 3px;border-radius:var(--radius-full);color:var(--ink-soft);font:inherit;font-weight:var(--weight-medium);vertical-align:middle}
+.dq-own>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+button.dq-own{cursor:pointer}
+button.dq-own:hover{background:var(--wash-strong)}
+.dq-own .av{flex:none;width:24px;height:24px}
+.dq-o:has(.dq-take) .dq-own{max-width:calc(100% - 70px)}
+.dq-take{min-height:28px;margin-inline-start:6px;vertical-align:middle}
+.dq-tl{white-space:nowrap !important}
+.dq-tl>:is(.sla,.late,.rated){min-height:24px}
+.dq-tl>.sla.held{white-space:normal;text-align:end}
+.dq-tl .rated{margin-top:3px;font-size:var(--m);font-weight:var(--weight-medium);justify-content:flex-end}
+.dq-tl .rated .i{width:16px;height:16px}
+.dq-when{justify-content:flex-end;color:var(--ink-soft);font-weight:var(--weight-medium)}
+.dq-more{display:block;width:100%;height:44px;border-top:1px solid var(--rule);color:var(--ink-soft);font-weight:var(--weight-medium);text-align:center;cursor:pointer}
+.dq-more:hover{background:var(--wash)}
+.dq-rows{display:none}
+/* Where a view ends, and what it holds. */
+.dq-end{display:flex;align-items:center;justify-content:center;gap:8px;margin:var(--space-5) 0 0;color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium)}
+.dq-end::before,.dq-end::after{content:"";width:36px;height:1px;background:var(--rule-strong)}
+/* What the marks say, once, at the foot of the queue. */
+.dq-key{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 16px;margin:var(--space-3) 0 0;color:var(--ink-mute);font-size:var(--m)}
+.dq-key>span{display:inline-flex;align-items:center;gap:6px}
+.dq-key :is(.sla,.late){font-size:var(--m);font-weight:inherit;color:var(--ink-mute)}
+.dq-key .pr{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:6px}
+.dq-key .dq-edge{width:3px;height:20px;margin-inline-end:-2px;border-radius:2px;background:var(--ink)}
+.dq-key .pr.urgent{background:var(--ink);color:var(--surface)}
+.dq-key .pr.high{background:var(--wash-strong);color:var(--ink)}
+th.dq-p>.i{display:block;margin-inline-start:4px;color:var(--ink-mute)}
+
+/* ---- Loading: a band's line and rows of two lines, at their size. */
+.dq-skb{display:flex;align-items:center;height:38px;padding:0 var(--pad) 0 calc(var(--pad) + 68px);border-bottom:1px solid var(--rule)}
+.dq-skb .skel,.dq-skr .skel{height:12px}
+.dq-skr{display:flex;align-items:center;gap:var(--space-6);height:69px;padding:0 var(--pad) 0 calc(var(--pad) + 68px);border-bottom:1px solid var(--rule)}
+.dq-skr:last-child{border-bottom:0}
+.dq-skr .skel-col{display:grid;gap:10px}
+.dq-skr>.skel-col:first-child{flex:1}
+.dq-skr .dq-skc{width:22%}
+.dq-skr .dq-skp{width:58px;height:22px;border-radius:11px}
+
+/* ---- Mail held back: who sent it, why it waits, and what to do with it. */
+.dq-held{display:grid;gap:var(--space-3)}
+.dq-held>li{display:grid;gap:8px;padding:var(--space-4) var(--pad)}
+.dq-hh{display:flex;align-items:center;gap:12px}
+.dq-hh>div{flex:1;min-width:0;display:grid}
+.dq-hh .meta{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dq-hs{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 12px;font-weight:var(--weight-strong)}
+.dq-hw{color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium)}
+.dq-hb{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;color:var(--ink-soft);white-space:pre-line}
+.dq-ha{display:flex;align-items:center;gap:6px;margin-top:4px}
+.dq-ha .dq-block{color:var(--ink-mute)}
+
+@media (max-width:639.98px){
+  .dq-bar .viewbar-a{padding:0}
+  .dq-bar .viewbar-a>:not(.dq-next){display:none}
+  /* Next case is the phone's one filled button, in words, across a strip of the page's own ground over the bar:
+     rows pass under an edge, and no row's Take is ever under a button. */
+  .dq-bar .viewbar-a:has(.dq-next)::after{content:"";position:fixed;z-index:19;inset-inline:0;bottom:var(--dock);height:88px;background:linear-gradient(#0000,var(--ground) 28px);pointer-events:none}
+  .dq-next{position:fixed;z-index:20;inset-inline:var(--gutter);bottom:calc(var(--dock) + 12px);width:auto;height:48px;justify-content:center;box-shadow:var(--shadow-2)}
+  .dq-next crm-key{display:none}
+  .dq-nexts{box-shadow:none}
+  /* The tabs scroll under a fade at each edge; the chosen one is brought to the middle, whole. */
+  .dq-bar .views{-webkit-mask:linear-gradient(90deg,#0000,#000 16px,#000 calc(100% - 28px),#0000);mask:linear-gradient(90deg,#0000,#000 16px,#000 calc(100% - 28px),#0000);padding-inline:16px;margin-inline:-16px;scroll-padding-inline:16px;scroll-snap-type:x mandatory}
+  /* The strip rests with a tab at its start, so no count stands at the edge without its name; the last tab can still be brought whole into view. */
+  .dq-bar .views>a{scroll-snap-align:start}
+  .dq-bar .views>a:last-child{scroll-snap-align:end}
+  .dq-rows{display:block;margin-bottom:var(--space-3);border-radius:var(--radius-l);background:var(--surface);box-shadow:var(--shadow-1);overflow:hidden}
+  .dq-rows>li{display:flex;align-items:center;gap:10px;padding:0 var(--pad);border-top:1px solid var(--rule)}
+  .dq-rows>li:first-child{border-top:0}
+  .dq-rows>li.live{animation:lit 1.2s var(--ease)}
+  .dq-rows>li.urgent{box-shadow:inset 3px 0 0 var(--ink)}
+  .dq-bandp{min-height:34px;background:color-mix(in oklch,var(--ink) 2%,var(--surface))}
+  .dq-rows a{flex:1;min-width:0;display:grid;gap:4px;padding:12px 0}
+  .dq-l1{display:flex;align-items:flex-start;gap:8px;min-width:0;color:var(--ink-soft)}
+  .dq-l1>:not(b){margin-top:2px}
+  .dq-l1 b{flex:1;min-width:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;font-weight:var(--weight-medium)}
+  .dq-l1.waits b{color:var(--ink);font-weight:var(--weight-heavy)}
+  .dq-l1>.dq-dot{margin-top:7px}
+  .dq-l1 :is(.sla,.late,.rated){flex:none;font-size:var(--m)}
+  .dq-l1 .pr{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:6px}
+  .dq-l1 .pr.urgent{background:var(--ink);color:var(--surface)}
+  .dq-l1 .pr.high{background:var(--wash-strong);color:var(--ink)}
+  .dq-rows .dq-said{margin-top:0}
+  .dq-l3{display:flex;align-items:center;gap:8px;min-width:0;color:var(--ink-mute);font-size:var(--m)}
+  .dq-l3>span:first-child{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .dq-who{display:inline-flex;align-items:center;gap:5px;flex:none;color:var(--ink-soft);font-weight:var(--weight-medium)}
+  .dq-more{border-top:0}
+  .dq-end{margin:var(--space-4) 0 0}
+  .dq-key{margin-bottom:104px;justify-content:flex-start}
+  .dq-skb,.dq-skr{padding-inline:var(--pad)}
+  .dq-skr .dq-skc{display:none}
+  .dq-ha .btn.sm{padding-inline:10px}
+}
+/* Low is the hollow mark on a hollow tile: urgent dark, high grey, low an outline, told apart at a phone's size. */
+.dq-p .pr.low,.dq-l1 .pr.low{display:inline-grid;place-items:center;border-radius:6px;box-shadow:inset 0 0 0 1px var(--rule-strong);color:var(--ink-soft)}
+.dq-p .pr.low{width:24px;height:24px;border-radius:8px}
+.dq-key .pr.low{box-shadow:inset 0 0 0 1px var(--rule-strong);color:var(--ink-soft)}
+/* A saved reply for every case ticked: pick it, see what it will do, send. */
+.cpop.dq-macros{width:360px;padding:10px}
+.dq-mo{display:grid;gap:2px;width:100%;min-height:44px;padding:6px 8px;border-radius:10px;text-align:start;cursor:pointer}
+.dq-mo:hover,.dq-mo:focus-visible{outline:0;background:var(--wash)}
+.dq-mo .meta{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dq-mc{display:grid;gap:8px;padding:4px}
+.dq-mc p{margin:0}
+@media (max-width:639.98px){.cpop.dq-macros{width:100%}}
+/* List views ends the views: past them, the list every object has, over cases. Where the views run on past the bar, they scroll under a fade. */
+.dq-bar .views>a.dq-lvt{gap:6px;color:var(--ink-mute)}
+.dq-bar .views>a.dq-lvt:hover{color:var(--ink)}
+@media (min-width:640px){.dq-bar .views{padding-inline-end:28px;-webkit-mask:linear-gradient(90deg,#000 calc(100% - 28px),#0000);mask:linear-gradient(90deg,#000 calc(100% - 28px),#0000)}}
+.dq-mc .pop-f{display:flex;justify-content:flex-end;gap:8px}
+/* Where a case taken went, said over the view it left. */
+.dq-took{display:flex;align-items:center;gap:8px;margin:0 0 12px;padding:8px 12px;border-radius:12px;background:var(--wash);font-size:var(--m);color:var(--ink-soft)}
+/* Whose queue: every team's, or one team's, at the queue's head. */
+.dq-team{display:inline-flex;align-items:center;gap:7px;flex:none;height:36px;margin-bottom:4px;padding:0 10px 0 6px;border-radius:var(--radius-full);background:var(--surface);box-shadow:var(--shadow-1);color:var(--ink);font:inherit;font-weight:var(--weight-strong);cursor:pointer}
+.dq-team>span{max-width:16ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dq-team:hover{background:var(--wash)}
+.dq-team .av{width:24px;height:24px}
+.cpop.dq-teams{min-width:260px}
+.cpop.dq-teams button{gap:10px}
+.cpop.dq-teams .count{flex:none}
+/* What a case waits for, in amber. */
+.dq-waits{color:var(--warn);font-size:var(--m);font-weight:var(--weight-medium)}
+.dq-o .dq-waits{margin-top:4px}
+@media (max-width:639.98px){
+  .dq-team{height:44px;margin-bottom:0}
+  .dq-team>span{max-width:9ch}
+  .dq-l3 .dq-waits{flex:none;white-space:nowrap}
+  .dq-l3 .skc{flex:none;max-width:12ch}
+}

@@ -1,0 +1,22 @@
+/* The marks Setup first drew: a connection's two dots and line, and a run's row of dots. */
+.lnk{display:inline-flex;align-items:center;flex:none;color:var(--ink-mute)}
+.lnk::before,.lnk::after{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+.lnk i{width:22px;height:2px;background:currentColor}
+.lnk.ok{color:var(--good)}
+.lnk.busy,.lnk.you{color:var(--accent-ink)}
+.lnk.busy i,.lnk.you i{background:repeating-linear-gradient(90deg,currentColor 0 4px,#0000 4px 7px)}
+.lnk.broken{color:var(--bad)}
+.lnk.broken i{background:linear-gradient(90deg,currentColor 7px,#0000 7px 15px,currentColor 15px)}
+.lnk.off::after{width:5px;height:5px;margin-inline-start:1px}
+.lnk.off i{background:repeating-linear-gradient(90deg,var(--edge) 0 2px,#0000 2px 6px)}
+.lnk.long i{width:48px}
+
+/* The steps of one run: done, here now, failed here, stopped here (it did not match), passed over, not reached. */
+.run{display:inline-flex;align-items:center;gap:4px}
+.run i{width:5px;height:5px;margin:2px;border-radius:50%;background:var(--rule-strong)}
+.run .ok{width:9px;height:9px;margin:0;background:var(--good)}
+.run .now{width:9px;height:9px;margin:0;background:var(--accent-fill);box-shadow:0 0 0 3px var(--accent-tint)}
+.run .bad{width:9px;height:9px;margin:0;border-radius:2px;background:var(--bad);rotate:45deg}
+.run .stop{width:8px;height:8px;margin:0 1px;border-radius:2px;background:var(--ink-mute)}
+.run .end{width:9px;height:9px;margin:0;background:var(--good);box-shadow:0 0 0 3px var(--good-wash)}
+.run .skip{width:9px;height:2px;margin:0;border-radius:1px}

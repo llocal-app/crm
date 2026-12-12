@@ -1,0 +1,92 @@
+/* ---- Activity capture: lists of addresses edited in place, the From outside list, Setup's rules. */
+.cp-chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0}
+.cp-chips .chip.tagc{gap:4px;max-inline-size:100%;padding-inline-end:6px}
+.cp-chips .tagc button{position:relative;z-index:1;display:grid;place-items:center;flex:none;inline-size:28px;block-size:28px;margin-block:-6px;margin-inline-end:-6px;border-radius:50%;color:var(--ink-mute);cursor:pointer}
+.cp-chips .addb{display:inline-flex;align-items:center;min-block-size:32px;padding:0 4px;cursor:pointer}
+@media (hover:hover){.cp-chips .addb:hover .addone{color:var(--ink)}}
+.cp-chips .chip .cp-c{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cp-chips .chip.ro{background:var(--wash);color:var(--ink-soft)}
+.cp-chips input.chipin{inline-size:min(260px,100%)}
+.cp-none{padding-inline:2px}
+.cp-mi{min-width:0;overflow-wrap:anywhere;text-align:start;line-height:1.3;padding-block:6px}
+.cmenu-h{display:grid;gap:2px;margin:4px 10px 8px;max-inline-size:34ch}
+.cmenu-h b{color:var(--ink);font-weight:var(--weight-strong)}
+.cmenu-h .meta{font-size:var(--m)}
+@media (max-width:639.98px){.cmenu-h{max-inline-size:none}}
+
+/* The From outside list: who, what they said, and how long it waits; three acts a row. */
+.uf-lead{display:flex;flex-wrap:wrap;gap:4px 16px;margin:0 0 var(--space-4);color:var(--ink-mute);font-size:var(--m)}
+.uf-lead>span{display:inline-flex;align-items:center;gap:6px}
+.uf-sec{display:grid;gap:var(--space-2);margin-block-end:var(--space-4);padding:var(--space-4) var(--space-5)}
+.uf-h{display:flex;align-items:center;gap:8px;margin:0;font-size:var(--b);font-weight:var(--weight-strong)}
+.uf-list{display:grid;margin:0 0 var(--space-4);padding:0 var(--space-5);list-style:none}
+.uf-sec .uf-list{padding:0;margin:0}
+.uf-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:start;gap:6px 14px;padding-block:var(--space-4);border-block-end:1px solid var(--rule)}
+.uf-row:last-child{border-block-end:0}
+.uf-pic{display:grid;place-items:center;inline-size:36px;block-size:36px}
+.uf-g{display:grid;place-items:center;inline-size:36px;block-size:36px;border-radius:12px;background:var(--wash-strong);color:var(--ink-soft)}
+.uf-main{display:grid;gap:3px;min-width:0}
+.uf-t{display:flex;align-items:baseline;gap:8px;min-width:0}
+.uf-t b{overflow:hidden;font-weight:var(--weight-strong);text-overflow:ellipsis;white-space:nowrap}
+.uf-t .uf-a{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.uf-t time{flex:none;margin-inline-start:auto;color:var(--ink-mute);font-size:var(--m)}
+.uf-s{display:flex;align-items:center;gap:8px;margin:0;min-width:0}
+.uf-subj{overflow:hidden;font-weight:var(--weight-medium);text-overflow:ellipsis;white-space:nowrap}
+.uf-x{display:-webkit-box;margin:0;overflow:hidden;color:var(--ink-soft);font-size:var(--m);line-height:1.45;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
+.uf-k{display:flex;flex-wrap:wrap;gap:4px 12px;margin:2px 0 0;font-size:var(--m)}
+.uf-held,.uf-kept,.uf-wait{display:inline-flex;align-items:center;gap:5px;font-weight:var(--weight-medium)}
+.uf-held{color:var(--ink-mute)}.uf-held.near{color:var(--warn)}
+.uf-kept{color:var(--ink-mute)}
+.uf-acts{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px;max-inline-size:340px}
+.uf-row.done{grid-template-columns:auto minmax(0,1fr);align-items:center}
+.uf-row.done .uf-main{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
+.uf-row.done a{display:inline-flex;align-items:center;min-block-size:32px;color:var(--accent-ink);font-weight:var(--weight-strong)}
+@media (max-width:639.98px){.uf-row.done a{min-block-size:44px}}
+.uf-ok{display:grid;place-items:center;inline-size:36px;block-size:36px;border-radius:50%;background:var(--good-wash);color:var(--good)}
+.uf-file{display:grid;gap:var(--space-3);min-inline-size:min(420px,100%)}
+.uf-file p{margin:0}
+.uf-none{padding-block:var(--space-6)}
+@media (max-width:639.98px){
+  .uf-list{padding:0 var(--space-4)}
+  .uf-sec{padding:var(--space-4)}
+  .uf-row{grid-template-columns:auto minmax(0,1fr)}
+  .uf-acts{grid-column:1 / -1;justify-content:flex-start;max-inline-size:none}
+  .uf-acts .btn{min-height:44px}
+  .uf-t{flex-wrap:wrap}
+  .uf-t .uf-a{flex:1 1 100%;order:3}
+}
+
+/* Home's line to the list, when anything waits on it. */
+.h3-out{display:flex;align-items:center;gap:12px;min-block-size:56px;margin-block-end:var(--space-4);padding:var(--space-3) var(--space-5);color:var(--ink);text-decoration:none}
+.h3-out:hover{text-decoration:none}.h3-out:hover b{color:var(--accent-ink)}
+.h3-out .uf-g{inline-size:32px;block-size:32px;border-radius:10px}
+.h3-out .h3o-t{display:grid;flex:1;min-width:0}
+.h3-out .h3o-t .meta{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.h3-out .avs{display:flex}
+@media (max-width:639.98px){.h3-out .avs{display:none}}
+
+/* Setup's Activity capture: what each rule is, as cards. */
+.cp-lead{margin:calc(-1 * var(--space-3)) 0 var(--space-5);max-inline-size:70ch;color:var(--ink-soft)}
+.cp-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(340px,100%),1fr));gap:var(--space-4);align-items:start}
+.cp-card{display:grid;gap:var(--space-3);padding:var(--space-5);min-width:0}
+.cp-card h2{display:flex;align-items:center;gap:8px;margin:0;font-size:var(--b);font-weight:var(--weight-strong)}
+.cp-card h2 .i{color:var(--ink-mute)}
+.cp-card>p{margin:0;color:var(--ink-soft);font-size:var(--m)}
+.cp-card>.btn{justify-self:start}
+.cp-roles{display:flex;flex-wrap:wrap;gap:6px}
+.cp-roles .chip{cursor:pointer}
+.cp-roles .chip[aria-pressed=true]{background:var(--accent-wash);color:var(--accent-ink);box-shadow:inset 0 0 0 1px var(--accent-ink)}
+.cp-big{display:flex;align-items:baseline;gap:8px;margin:0}
+.cp-big b{font-size:var(--d);font-weight:var(--weight-strong);font-variant-numeric:tabular-nums}
+.cp-steps{display:grid;gap:6px;margin:0;padding-inline-start:1.2em}
+.cp-warn{display:flex;align-items:flex-start;gap:8px;margin:0;color:var(--ink-soft)}
+.cp-warn .i{flex:none;margin-block-start:2px;color:var(--warn)}
+.cp-warn.safe .i{color:var(--good)}
+.cp-mine{display:grid;gap:var(--space-3)}
+.cx-keeps a.cx-sub{color:var(--accent-ink);font-weight:var(--weight-medium)}
+.cp-mine h3{display:flex;align-items:center;gap:6px;margin:0;color:var(--ink-soft);font-size:var(--m);font-weight:var(--weight-strong)}
+@media (max-width:639.98px){
+  .cp-card{padding:var(--space-4)}
+  .cp-roles .chip,.cp-chips .addb,.cp-chips .chip,.cp-card .btn{min-height:44px}
+  .cp-chips input.chipin{min-height:44px;font-size:16px}
+}

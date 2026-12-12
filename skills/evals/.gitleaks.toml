@@ -1,0 +1,25 @@
+# gitleaks' own rules, and the secrets these skills move that its rules don't name. A transcript
+# with any of them fails check.sh: it is not committed until the secret is cut out and the secret
+# itself made again at its vendor.
+[extend]
+useDefault = true
+
+[[rules]]
+id = "llocal-sign-in-link"
+description = "A one-time sign-in link, from llocal-serve or llocal"
+regex = '''_llocal/login\?link=[A-Za-z0-9_\-]{16,}'''
+
+[[rules]]
+id = "teams-workflow-link"
+description = "A Teams workflow's address, whose signature lets anyone post to the channel"
+regex = '''powerplatform\.com[^\s"']*[?&]sig=[A-Za-z0-9%_\-]{16,}'''
+
+[[rules]]
+id = "long-hex-key"
+description = "A 64-character hex key: the CRM's seal key made with openssl rand -hex 32, or a Salesforce consumer secret"
+regex = '''\b[0-9a-fA-F]{64}\b'''
+
+[[rules]]
+id = "hubspot-service-key"
+description = "A HubSpot service key or private app token"
+regex = '''\bpat-(?:na|eu|ap)\d-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b'''

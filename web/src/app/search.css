@@ -1,0 +1,153 @@
+/* Search across everything. */
+
+/* Health: nothing when fine; an amber ring when going quiet; an amber dot when stalled. The age is always there. */
+.age{display:inline-flex;align-items:center;gap:6px;color:var(--ink-mute);white-space:nowrap}
+.age>i{flex:none;width:8px;height:8px;border-radius:50%;background:var(--chart-warn)}
+.age.stale{color:var(--warn);font-weight:var(--weight-medium)}
+
+/* How likely: a disc that fills. Nothing else is a filled disc. */
+.likely{display:inline-flex;align-items:center;gap:6px;font-weight:var(--weight-strong);white-space:nowrap}
+.likely>i{flex:none;width:18px;height:18px;border-radius:50%;background:conic-gradient(var(--ink-soft) calc(var(--p) * 1%),var(--rule-strong) 0)}
+
+/* Priority: solid shapes in ink. Normal has no mark. */
+.pr{display:inline-flex;align-items:center;gap:4px;flex:none;color:var(--ink-soft);font-weight:var(--weight-medium);white-space:nowrap}
+.pr.urgent{color:var(--ink);font-weight:var(--weight-strong)}
+.tk{position:relative;display:inline-grid;place-items:center;flex:none;width:20px;height:20px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--edge);color:#fff;vertical-align:middle}
+.tk.done{background:var(--good);box-shadow:none}
+.tk.done .i{animation:draw var(--slow) var(--ease-out)}
+.tk::after{content:"";position:absolute;inset:-12px}
+.swatch{display:inline-block;flex:none;width:10px;height:10px;border-radius:3px;background:var(--ink-mute)}
+.swatch.v1{background:#4f9db3}.swatch.v2{background:#b98f5a}.swatch.v3{background:#8f84b8}
+.hid{display:inline-flex;align-items:center;gap:6px;color:var(--ink-mute)}
+input[type="checkbox"].mixed{border-color:var(--accent-fill);background:var(--accent-fill) linear-gradient(#fff,#fff) center / 9px 2px no-repeat}
+.sheet{background:var(--surface);border-radius:var(--radius-l);box-shadow:var(--shadow-1);overflow:hidden}
+
+/* The table: dense, select-many, edit in place. */
+.dt{width:100%;border-collapse:collapse}
+.dt th{height:36px;padding:0 12px;border-bottom:1px solid var(--rule);color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium);text-align:left;white-space:nowrap}
+.dt td{position:relative;height:44px;padding:0 12px;border-bottom:1px solid var(--rule);white-space:nowrap}
+.dt tbody tr:last-child td{border-bottom:0}
+.dt th:first-child,.dt td:first-child{padding-left:var(--pad)}
+.dt th:last-child,.dt td:last-child{padding-right:var(--pad)}
+.dt .r{text-align:right}
+.dt .c-check{width:38px;padding-right:0}
+.dt .name{color:var(--ink);font-weight:var(--weight-strong)}
+.dt tr.sel td{background:var(--accent-wash)}
+.dt tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--accent-fill)}
+.dt tfoot td{height:40px;border-top:1px solid var(--rule);border-bottom:0;color:var(--ink-soft);font-weight:var(--weight-strong)}
+.dt tfoot td.first{color:var(--ink-mute);font-weight:var(--weight-medium)}
+.dt .stage,.dt .age,.dt .sla{vertical-align:middle}
+/* The pencil lies over the cell's free edge; it never moves the value. */
+.pen{position:absolute;top:50%;left:8px;translate:0 -50%;display:grid;place-items:center;width:22px;height:22px;border-radius:7px;background:var(--wash-strong);color:var(--ink-soft)}
+.s-rail{display:grid;gap:2px;position:sticky;top:120px}
+.search{display:grid;grid-template-columns:200px minmax(0,1fr);gap:var(--space-7);align-items:start}
+@media (max-width:639.98px){.search{grid-template-columns:minmax(0,1fr);gap:var(--space-4)}}
+.s-q{margin:0 0 var(--space-4);color:var(--ink-soft)}
+.s-rail a{display:flex;align-items:center;gap:10px;height:36px;padding:0 10px 0 8px;border-radius:10px;color:var(--ink-soft);font-weight:var(--weight-medium)}
+.s-rail a>.i{width:24px;color:var(--ink-mute)}
+.s-rail .l{flex:1}
+.s-rail a.on{background:var(--surface);box-shadow:var(--shadow-1);color:var(--ink);font-weight:var(--weight-strong);padding-left:14px}
+.s-main{display:grid;gap:var(--space-6)}
+.tophit{display:flex;align-items:center;gap:var(--space-4);padding:var(--pad)}
+.th-t{flex:1;min-width:0}
+.th-t .meta{margin-top:4px}
+.th-s{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:8px;font-weight:var(--weight-strong)}
+.th-s>span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+/* A quiet line's parts: the dot goes with the part after it, so a line never ends on one. */
+.pt+.pt::before{content:"·";margin:0 6px;color:var(--ink-mute)}
+.pt.who{display:inline-flex;align-items:center;gap:6px;vertical-align:middle}
+.pt.who::before{margin-right:0}
+.th-go{color:var(--ink-mute)}
+.s-h{display:flex;align-items:center;gap:10px;margin-bottom:var(--space-2)}
+.s-h>.i{color:var(--ink-mute)}
+.s-all{display:inline-flex;align-items:center;gap:2px;margin-left:auto;color:var(--accent-ink);font-weight:var(--weight-medium)}
+/* A result reads across its row as its own list does: who or what, then its marks on shared edges, so nothing floats in the middle of a wide row. */
+.hit{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,3fr) minmax(0,2fr) 84px;align-items:center;column-gap:var(--space-4)}
+.hit:has(>.av){grid-template-columns:28px minmax(0,5fr) minmax(0,3fr) minmax(0,2fr) 84px}
+.hit>.av{grid-column:1}
+.h-t{display:grid;min-width:0;grid-column:1}
+.hit:has(>.av) .h-t{grid-column:2}
+/* With no marks after it, a row's words have the row. */
+.hit .h-t:last-child{grid-column-end:-1}
+.h-t b,.h-t .m{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.h-t .m{color:var(--ink-mute);font-size:var(--m)}
+.h-t .m .pr{margin-inline-end:6px;vertical-align:-3px}
+.h-e{grid-column:-4;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink-soft)}
+.h-n{grid-column:-3;display:flex;align-items:center;justify-content:flex-end;gap:10px;color:var(--ink-soft);font-variant-numeric:tabular-nums;white-space:nowrap}
+.h-d{grid-column:-2;text-align:end;color:var(--ink-mute);font-size:var(--m);white-space:nowrap}
+/* A deal's amount, as every list draws it: a block as long as the amount against the largest here; blue in play, amber stalled, grey once closed. */
+.hit .amb{display:block;block-size:10px;border-radius:3px;background:color-mix(in oklch,var(--accent-fill) 48%,var(--surface))}
+.hit .amb.stale{background:var(--chart-warn)}
+.hit .amb.rest{background:var(--rule-strong)}
+/* On a phone the words are changed where the results are. */
+.s-field{display:flex;align-items:center;gap:10px;min-height:var(--tap);margin-block-end:var(--space-3);padding-inline:14px 4px;border-radius:var(--radius-full);background:var(--surface);box-shadow:var(--shadow-1);color:var(--ink-mute)}
+.s-field:focus-within{box-shadow:inset 0 0 0 1.5px var(--accent-ink),0 0 0 3px var(--accent-tint)}
+.s-field input{flex:1;min-width:0;height:var(--tap);min-height:0;padding:0;border:0;outline:0;box-shadow:none;background:none;color:var(--ink);font-size:16px}
+.s-field input::-webkit-search-cancel-button{display:none}
+.s-clear{display:grid;place-items:center;inline-size:var(--tap);block-size:var(--tap);border-radius:50%;color:var(--ink-mute)}
+@media (max-width:639.98px){
+  .s-rail{position:static;display:flex;gap:6px;margin-inline:calc(-1 * var(--gutter));padding:2px var(--gutter);overflow-x:auto;scrollbar-width:none;-webkit-mask:linear-gradient(90deg,#000 calc(100% - 28px),#0000);mask:linear-gradient(90deg,#000 calc(100% - 28px),#0000)}
+  .s-rail a,.s-rail a.on{flex:none;height:40px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--rule-strong);border-radius:var(--radius-full);padding:0 10px 0 8px}
+  .s-rail a.on{background:var(--accent-tint);box-shadow:inset 0 0 0 1.5px var(--accent-ink);color:var(--accent-ink);padding-left:14px}
+  .tophit{flex-wrap:wrap}
+  .th-go{display:none}
+  /* Two lines: the name and its figure; under it one thing and its mark, then its day. */
+  .hit,.hit:has(>.av){grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"t n" "e d";row-gap:4px}
+  .hit:has(>.av){grid-template-columns:28px minmax(0,1fr) auto;grid-template-areas:"f t n" "f e d"}
+  .hit>.av{grid-area:f;align-self:start}
+  .hit .h-t,.hit:has(>.av) .h-t{grid-area:t;grid-column:auto}
+  /* A row that is its name alone has the row's whole width, from its start. */
+  .hit .h-t:last-child{grid-column:1/-1}
+  .hit:has(>.av) .h-t:last-child{grid-column:2/-1}
+  .hit .h-t b{white-space:normal}
+  .h-t .m{white-space:normal}
+  .h-e{grid-area:e;grid-column:auto}
+  .h-n{grid-area:n;grid-column:auto}
+  .h-n .amb{display:none}
+  .h-d{grid-area:d;grid-column:auto}
+  .h-e:empty,.h-n:empty,.h-d:empty{display:none}
+}
+.dt tr.sel td:first-child{box-shadow:none}
+.lkv{color:inherit}
+.skel-t{animation:late-in 0s 120ms both}
+.skel-r{display:flex;align-items:center;gap:var(--space-6);height:44px;padding:0 var(--pad);border-bottom:1px solid var(--rule)}
+.skel-r:last-child{border-bottom:0}
+/* A change by someone else: the row's ground tints, then fades. */
+.dt tr.live td,.plist li.live,.kc3.live{animation:lit 1.2s var(--ease)}
+.dt td:focus-visible{outline:2px solid var(--focus);outline-offset:-2px;border-radius:6px}
+.dt tr:has(a.name:focus-visible) td{background:var(--accent-wash)}
+.dt .pen{visibility:hidden;left:auto;right:4px}
+.dt td:hover>.pen,.dt td:focus>.pen{visibility:visible}
+.dt td.r>.pen{right:auto;left:4px}
+.dt tbody tr:hover td{background:color-mix(in oklch,var(--ink) 2.5%,var(--surface))}
+.dt tbody tr.sel:hover td{background:var(--accent-wash)}
+.kv .pen{position:static;translate:none;display:inline-grid;margin:-2px -4px -2px 6px;vertical-align:middle;opacity:0}
+.kv dd:hover>.pen,.kv .pen:focus-visible{opacity:1}
+@media (pointer:coarse){.kv .pen{position:relative;opacity:1;width:28px;height:28px}.kv .pen::after{content:"";position:absolute;inset:-8px}
+}
+/* A long address gives way in its middle, never mid-word on a new line */
+.lkv.mid{display:inline-flex;gap:0;min-width:0;max-width:100%;white-space:nowrap}
+.lkv.mid>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.lkv.mid>span:last-child{flex:none}
+@media (max-width:639.98px){
+  /* A phone's row says one thing under its name; the top hit's owner stands on a line of its own. */
+  .h-t .m .pt+.pt{display:none}
+  .th-t .pt.who{display:flex;margin-top:4px}
+  .th-t .pt.who::before{display:none}
+}
+
+/* What was said: one row a thing said, its words first, who and when under them, the records it sits on at the end. */
+.said{display:grid;grid-template-columns:32px minmax(0,1fr) auto;align-items:center;column-gap:var(--space-3);padding:12px var(--pad);border-top:1px solid var(--rule)}
+.said:first-child{border-top:0}
+.sd-k{display:grid;place-items:center;width:32px;height:32px;border-radius:10px;background:var(--wash);color:var(--ink-soft)}
+.sd-t{display:grid;gap:2px;min-width:0}.sd-w{color:var(--ink)}
+.sd-t .m{color:var(--ink-mute);font-size:var(--m)}
+.sd-on{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}.sd-on .chip{gap:6px;color:var(--ink)}
+.s-rail.alone{display:none}.search:has(.s-rail.alone){grid-template-columns:minmax(0,1fr)}
+@media (max-width:639.98px){.said{grid-template-columns:32px minmax(0,1fr)}.sd-on{grid-column:2;justify-content:flex-start;margin-top:6px}}
+/* Places that answer to the words, when no record holds them. */
+.s-go{display:grid}
+.s-place{display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 12px;min-block-size:56px;padding:10px 16px;border-block-end:1px solid var(--rule);text-align:start}
+.s-place:last-child{border-block-end:0}
+.s-place .m{grid-column:1;color:var(--ink-mute);font-size:var(--m)}
+.s-place .i{grid-row:1 / span 2;grid-column:2}
