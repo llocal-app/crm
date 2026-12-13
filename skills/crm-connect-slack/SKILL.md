@@ -3,13 +3,13 @@ name: crm-connect-slack
 description: Connect llocal CRM to the company's Slack through its own Slack app, made from the manifest the CRM writes, with its two secrets moved into the CRM by copy and paste from their own pages, unread, then tested and verified. Customer conversations in shared channels and group messages land on their accounts, flows post alerts to channels and people, /crm finds records, links preview, and a message becomes a case. Use when asked to connect Slack to llocal CRM.
 license: MIT
 metadata:
-  crm-version: "0.9.2"
+  crm-version: "0.9.3"
   checked: "2026-12-11"
 ---
 
 # Connect Slack
 
-Written for llocal CRM 0.9.2. First follow `crm-agent-setup` (at `<crm>/skills/crm-agent-setup`,
+Written for llocal CRM 0.9.3. First follow `crm-agent-setup` (at `<crm>/skills/crm-agent-setup`,
 or `../crm-agent-setup/SKILL.md` beside this file): find your tools, check the CRM's version, and
 keep its rules. `references/slack-console.md` has the click path
 as an agent last walked it; `manifests/slack-app.json` shows the manifest's shape, with `<crm>`
