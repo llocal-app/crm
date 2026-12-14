@@ -57,8 +57,8 @@ A CRM run by itself has no llocal tools; it answers its own at `<crm>/_mcp`, as 
 over HTTP:
 
 - **`llocal-serve`** (one person's CRM, `crm-install`): only to a token made by `llocal-serve
-  token`, which prints the token once. That printout is a secret: see `crm-install` for the way
-  to add it without anyone reading it.
+  token`, which prints the token once. That printout is a secret: the person adds it to their
+  agent themselves (`crm-install`), never pasting it to you.
 - **`llocal-dev`** (a developer's laptop, never a company's data): with no token at all, to
   anything on that machine, as the test person it signs in. `tools/list` answers every tool
   (262 on 2026-12-11). Add `<crm>/_mcp` to your MCP settings as a server over HTTP, with no
