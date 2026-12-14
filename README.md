@@ -29,13 +29,13 @@ It is young: v0.9.0 is the first tag, and 1.0.0 will be the first stable release
 **By yourself**, with Go and Node 22.22.3 or 24.15 and later, in this folder:
 
 ```bash
-export CRM_SEAL_KEY="$(openssl rand -hex 32)"   # the same value every start
+export CRM_SEAL_KEY_FILE="$HOME/.config/llocal-crm/seal-key"   # the same file every start
 go run llocal.app/kit/cmd/llocal-serve
 ```
 
 It builds the CRM and prints a link that signs in a browser on this machine. You hold every role. `llocal-serve passwd` sets a password for reaching it from elsewhere, behind a proxy that does HTTPS; the kit's [`llocal-serve`](https://github.com/llocal-app/kit) folder has a `Dockerfile` and `compose.yaml`.
 
-`CRM_SEAL_KEY` seals the tokens and secrets the CRM keeps and signs the links customers are sent. Use 32 characters or more, keep it apart from the data folder, and keep it the same from one start to the next. Without it the CRM runs, but connecting a mailbox is refused.
+The CRM's seal key seals the tokens and secrets it keeps and signs the links customers are sent. At its first start the CRM makes it in the file `CRM_SEAL_KEY_FILE` names, which only you may read, and it reads it from there at every start after. Keep the file apart from the data folder, and keep a copy: with another key, every connection must be made again. Setting `CRM_SEAL_KEY` to a key of 32 characters or more works too. Without a key the CRM runs, but connecting a mailbox is refused.
 
 A new CRM offers **Try with sample data**: a made-up kitchen equipment dealer, Alderwood Kitchen Co., with accounts, deals, cases and mail dated around today. One press takes it all out again.
 

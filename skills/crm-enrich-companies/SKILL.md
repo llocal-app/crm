@@ -3,13 +3,13 @@ name: crm-enrich-companies
 description: Fill the empty company fields of llocal CRM's accounts and open leads from public pages, with the agent's own web search: website, email domains, industry, employees, phone, address, a short description, a parent account already in the CRM, annual revenue only where the company publishes it, and custom fields the person names. Each company is found by its website or email domain first and never guessed, nothing about people is looked up, only blank fields are filled, and each value is noted with its pages and can be undone. Use when asked to enrich, fill in, complete or research company data, firmographics or account details in llocal CRM, for one record, a list view or every record.
 license: MIT
 metadata:
-  crm-version: "0.9.3"
+  crm-version: "0.9.4"
   checked: "2026-12-09"
 ---
 
 # Fill in company data
 
-Written for llocal CRM 0.9.3. First follow `crm-agent-setup` (at `<crm>/skills/crm-agent-setup`,
+Written for llocal CRM 0.9.4. First follow `crm-agent-setup` (at `<crm>/skills/crm-agent-setup`,
 or `../crm-agent-setup/SKILL.md` beside this file): find your tools, check the CRM's version, and
 keep its rules. `references/sources.md` says which pages to read and which to leave, as last
 checked.
@@ -24,9 +24,8 @@ why, and the companies you weren't sure of, for the person to choose, live as yo
 - **The CRM's tools**, through llocal's `use_app` or the CRM's own door (`crm-agent-setup`,
   section 2). The CRM's screens have no way to do this for you: without the tools, coach the
   person to add them (`crm-agent-setup`'s `references/finding-your-tools.md`) and stop there.
-- **A web search and a way to read a public page**: your own. A browser you drive may open a
-  public page too, never one behind a sign-in. With neither, say so and stop: never fill from
-  memory.
+- **A web search and a way to read a public page**: your own. With neither, say so and stop:
+  never fill from memory.
 - **The person**, signed in to the CRM. You work as them, so you fill only what they may change.
 
 Nothing here is a secret, nothing is bought, and nothing is signed in to.

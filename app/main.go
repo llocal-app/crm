@@ -2,11 +2,17 @@ package app
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"log"
 	"os"
+	"path/filepath"
 	"regexp"
+	"strings"
 	"time"
 
 	"llocal.app/kit"
@@ -66,11 +72,54 @@ func setup(app *kit.App) (*engine.Engine, error) {
 	}
 	who := newPeople(app, rec)
 	e.People, e.Data, e.URL = who.number, app.Files, os.Getenv("LLOCAL_URL")
-	e.SetKey(os.Getenv("CRM_SEAL_KEY"))
+	key, err := sealKey()
+	if err != nil {
+		return nil, err
+	}
+	e.SetKey(key)
 	live := newHub(who.viewer, e.Sees)
 	e.Changed = live.publish
 	routes(app, e, who, live)
 	return e, nil
+}
+
+// sealKey is the key secrets are sealed with: CRM_SEAL_KEY, as llocal gives it, or the one kept
+// in the file CRM_SEAL_KEY_FILE names, run by yourself. The CRM makes that file at its first
+// start, 32 random bytes in hex that only its owner may read, so whoever starts it names the
+// file and never handles the key.
+func sealKey() (string, error) {
+	key, file := os.Getenv("CRM_SEAL_KEY"), os.Getenv("CRM_SEAL_KEY_FILE")
+	switch {
+	case file == "":
+		return key, nil
+	case key != "":
+		return "", errors.New("CRM_SEAL_KEY and CRM_SEAL_KEY_FILE are both set: set one")
+	}
+	fi, err := os.Stat(file)
+	if errors.Is(err, fs.ErrNotExist) {
+		b := make([]byte, 32)
+		rand.Read(b)
+		key = hex.EncodeToString(b)
+		if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+			return "", err
+		}
+		if err := os.WriteFile(file, []byte(key+"\n"), 0o600); err != nil {
+			return "", err
+		}
+		log.Printf("Made the CRM's seal key in %s. Keep that file, and a copy of it: with another key, every connection must be made again.", file)
+		return key, nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if fi.Mode().Perm()&0o077 != 0 {
+		return "", fmt.Errorf("%s can be read by others (%v): it holds the CRM's seal key, so make it yours alone with chmod 600 %s", file, fi.Mode().Perm(), file)
+	}
+	raw, err := os.ReadFile(file)
+	if key = strings.TrimSpace(string(raw)); err == nil && len(key) < 32 {
+		err = fmt.Errorf("%s holds no key of 32 characters or more", file)
+	}
+	return key, err
 }
 
 // signature is the part of a customer's link that makes it theirs: an id, a dash, and the

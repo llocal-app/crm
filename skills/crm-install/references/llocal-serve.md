@@ -19,5 +19,6 @@ runs on. Where a newer kit's README differs, tell the person: it doesn't change 
 - It calls `llocal.json`'s schedules (the CRM's `/_tick` every 15 minutes), opens its public paths
   to anyone (`/help`, `/forms`, `/book`, `/skills` and the rest), and tells the CRM that this one
   person, who holds every role, is everyone who may open it.
-- The app's secrets come from the environment it runs in: the CRM's one is `CRM_SEAL_KEY`, 32
-  characters or more, the same from start to start.
+- The app's secrets come from the environment it runs in. The CRM's one is its seal key: with
+  `CRM_SEAL_KEY_FILE` set to a file's path, the CRM makes the key in that file at its first start
+  and reads it at every start after.

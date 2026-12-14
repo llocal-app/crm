@@ -49,4 +49,5 @@ Start with `crm-agent-setup`: its rules hold for every other skill.
   it goes into side by side: the person only copies and pastes, and the agent never reads it.
 - Each ends by giving the page where its work is seen, and opening it.
 
-`evals/` holds the runs that prove each skill, and how a run is judged.
+The runs that prove each skill, and how a run is judged, are in the CRM's repository at
+[`evals/skills/`](https://github.com/llocal-app/crm/tree/main/evals/skills).

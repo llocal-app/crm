@@ -1,8 +1,8 @@
 # Zapier, Make and n8n, as last checked
 
 Written 2026-12-10 from each product's own documents, not yet run against a real account
-(`../../evals/README.md` says how a run is judged). Names on their screens change: look for the
-words below, and stop at any price or plan.
+(`evals/skills/README.md` in the CRM's repository says how a run is judged). Names on their
+screens change: look for the words below, and stop at any price or plan.
 
 ## Zapier
 

@@ -3,13 +3,13 @@ name: crm-install
 description: Take a company or a person from nothing to an open llocal CRM: on llocal in one press from llocal.app/run/crm (for a team), or run by yourself for one person with llocal-serve, its secret key made and its browser signed in without anyone reading either. Use when asked to install, set up from scratch, deploy, host or run llocal CRM, or when there is no CRM yet to connect anything to.
 license: MIT
 metadata:
-  crm-version: "0.9.3"
+  crm-version: "0.9.4"
   checked: "2026-12-09"
 ---
 
 # From nothing to an open CRM
 
-Written for llocal CRM 0.9.3. Follow `crm-agent-setup` (at `<crm>/skills/crm-agent-setup`, or
+Written for llocal CRM 0.9.4. Follow `crm-agent-setup` (at `<crm>/skills/crm-agent-setup`, or
 `../crm-agent-setup/SKILL.md` beside this file) for its rules; here there is no `<crm>` yet, so
 its version check comes at the end.
 
@@ -45,18 +45,20 @@ yes to install into a folder of theirs:
 
 ```bash
 git clone https://github.com/llocal-app/crm && cd crm
-mkdir -p ~/.config/llocal-crm && (umask 077 && openssl rand -hex 32 > ~/.config/llocal-crm/seal-key)
+mkdir -p ~/.config/llocal-crm
 ```
-
-That key seals every token and secret the CRM keeps. You made it straight into a file only the
-person can read: never print it. Keep the same file from start to start: with another key,
-everything sealed must be connected again. Tell the person where it is, to keep a copy.
 
 Start it, its output into a file:
 
 ```bash
-CRM_SEAL_KEY="$(cat ~/.config/llocal-crm/seal-key)" go run llocal.app/kit/cmd/llocal-serve > ~/.config/llocal-crm/serve.log 2>&1 &
+CRM_SEAL_KEY_FILE="$HOME/.config/llocal-crm/seal-key" go run llocal.app/kit/cmd/llocal-serve > ~/.config/llocal-crm/serve.log 2>&1 &
 ```
+
+`CRM_SEAL_KEY_FILE` names the file the CRM keeps its seal key in, which seals every token and
+secret it keeps. The CRM makes the key there at its first start, readable only by the person,
+and reads it at every start after: you never make, open or move it. Start it with the same file
+every time: with another key, everything sealed must be connected again. Tell the person where
+the file is, to keep a copy.
 
 Its first start builds the CRM, which takes minutes. The log also holds a one-time sign-in link,
 a secret: read the log only as `grep -v '_llocal/login' ~/.config/llocal-crm/serve.log`, until it
@@ -91,7 +93,7 @@ Check: `<crm>/skills` answers, and the browser shows the CRM's Home.
 
 ## Then
 
-Read `<crm>/skills`: its first line names the CRM's version, which should be 0.9.3 for these
+Read `<crm>/skills`: its first line names the CRM's version, which should be 0.9.4 for these
 skills (`crm-agent-setup` says what to do if not). Then go on with `crm-agent-setup`'s checklist:
 Setup's Bring your agent, at `<crm>/setup/agent`.
 
@@ -103,8 +105,8 @@ if you drive one: its Home, where they start, with Setup's Bring your agent one 
 ## Known failures
 
 - **"Nothing can be connected until this CRM has its key"** on Connections, or "This CRM can't
-  keep secrets yet" on Import: the CRM started without `CRM_SEAL_KEY`. On llocal, tell the person
-  (llocal sets it); run yourself, stop it and start it again as above.
+  keep secrets yet" on Import: the CRM started without its key. On llocal, tell the person
+  (llocal sets it); run yourself, stop it and start it again as above, with `CRM_SEAL_KEY_FILE`.
 - **The build fails**: the log says why, most often a Node or Go too old. Say which, and what to
   install; installing is the person's yes.
 - **`llocal-serve` stops, saying the app answers on another address**: something else opened the

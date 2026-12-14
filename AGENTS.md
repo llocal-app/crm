@@ -60,8 +60,9 @@ Read before you change anything:
   everywhere) holds the one writer for seconds: it is a job, at a quiet hour, never part of
   a request. Anything over many rows is done in slices.
 - Secrets (tokens, client secrets) are sealed before they are stored, and never logged. The key
-  is `CRM_SEAL_KEY`, a secret `llocal.json` declares and the environment gives, read once at
-  start; never a file in the data folder, which a backup and "Download data" hand over.
+  is `CRM_SEAL_KEY`, a secret `llocal.json` declares and the environment gives, or the file
+  `CRM_SEAL_KEY_FILE` names (`sealKey`), read once at start; never a file in the data folder,
+  which a backup and "Download data" hand over.
 - Files people attach live under `$LLOCAL_DATA/files/crm/`, stored and removed by the CRM.
   Not `app.SaveFile`: the kit's sweep of files no record names reads every text column of
   every table whenever it finds one of its own files, which on a CRM's database is minutes.

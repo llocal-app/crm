@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"os"
 	osexec "os/exec"
 	"path/filepath"
@@ -69,6 +70,18 @@ func TestEachSkillIsWrittenForThisVersion(t *testing.T) {
 	if err := json.Unmarshal(raw, &plugin); err != nil || plugin.Version != Version {
 		t.Errorf("the plugin: %v %+v", err, plugin)
 	}
+	// Claude's plugin directory takes nothing from it but Markdown, JSON and images: no script, no
+	// tool's config. The evals live outside it, in evals/skills.
+	filepath.WalkDir("skills", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		raw, _ := os.ReadFile(p)
+		if !slices.Contains([]string{".md", ".json", ".png"}, filepath.Ext(p)) || bytes.HasPrefix(raw, []byte("#!")) {
+			t.Errorf("the plugin holds %s, which Claude's plugin directory refuses", p)
+		}
+		return nil
+	})
 }
 
 // What a skill hands over is what the CRM asks for: Slack's manifest is the one the CRM writes,
@@ -145,9 +158,6 @@ func TestTheSkillsAreServedOpen(t *testing.T) {
 		if !slices.Contains(whole, want) {
 			t.Errorf("the plugin's zip lacks %s: %v", want, whole)
 		}
-	}
-	if slices.ContainsFunc(whole, func(n string) bool { return strings.Contains(n, "evals") }) {
-		t.Error("the plugin's zip carries the evals")
 	}
 	if one := unzip("/skills/crm-connect-google.zip"); !slices.Equal(one, []string{"crm-connect-google/SKILL.md", "crm-connect-google/references/google-console.md"}) {
 		t.Errorf("one skill's zip: %v", one)
@@ -249,18 +259,18 @@ func TestTheSkillsAsATool(t *testing.T) {
 	}
 }
 
-// The transcripts kept in skills/evals hold no secret, by gitleaks' rules and the skills' own;
+// The transcripts kept in evals/skills hold no secret, by gitleaks' rules and the skills' own;
 // and those rules catch what the skills move, planted in a transcript of a copy.
 func TestTheEvalsHoldNoSecret(t *testing.T) {
 	if _, err := osexec.LookPath("gitleaks"); err != nil {
 		t.Skip("gitleaks isn't installed")
 	}
-	if out, err := osexec.Command("skills/evals/check.sh").CombinedOutput(); err != nil {
+	if out, err := osexec.Command("evals/skills/check.sh").CombinedOutput(); err != nil {
 		t.Fatalf("a transcript holds a secret:\n%s", out)
 	}
 	copied := t.TempDir()
 	for _, f := range []string{"check.sh", ".gitleaks.toml"} {
-		raw, _ := os.ReadFile("skills/evals/" + f)
+		raw, _ := os.ReadFile("evals/skills/" + f)
 		os.WriteFile(filepath.Join(copied, f), raw, 0o755)
 	}
 	for name, leak := range map[string]string{
