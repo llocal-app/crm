@@ -8,6 +8,7 @@
     "url": "https://llocal.app"
   },
   "homepage": "https://github.com/llocal-app/crm",
+  "privacyPolicyUrl": "https://llocal.app/privacy",
   "license": "MIT",
   "skills": [
     "./"
