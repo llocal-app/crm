@@ -85,7 +85,9 @@ which the CRM uses to read your Zendesk as you, and nothing more. Undo: delete t
   and status the mapping marks New, and they stay, with or without a move, and after Undo. The
   page lists them above Start trial run: when it lists any, read them to the person and ask first.
 - **To rebuild**: macros (drafted as saved replies), SLA policies (as response-time policies),
-  views, triggers, automations and ticket forms.
+  views, triggers, automations and ticket forms. After the move, `crm-rebuild-automations`
+  rebuilds each whole (a trigger's conditions and actions, a macro's every action), switched off,
+  with business hours, reading with the client the move holds: do it before Finish.
 - **Rate limits**: Zendesk's incremental exports allow 10 calls a minute, so the CRM spaces them;
   a large desk takes hours. Say so; it carries on by itself on llocal.
 - **The day of the switch**: Pull what changed; then Zendesk's support address forwarded to the

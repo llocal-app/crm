@@ -30,6 +30,8 @@ The picker is a long list in groups, with a "Find a scope" box.
 - `crm.lists.read`
 - `sales-email-read`, in the "Other" group, which starts folded
 - `files.read`, in the "Files" group, for the files on notes and mail
+- `automation` (workflows, on Professional and Enterprise) and `forms`, where the picker offers them:
+  the move doesn't use them, `crm-rebuild-automations` reads with them afterwards
 
 Notes, calls, meetings and tasks need no scope of their own: they came with the contacts' scope.
 The free account offered no `crm.objects.emails.*` scope. Without `crm.objects.products.read`,

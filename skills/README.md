@@ -37,6 +37,7 @@ Start with `crm-agent-setup`: its rules hold for every other skill.
 | `crm-migrate-salesforce` | Move everything from Salesforce, by its API or its Data Export |
 | `crm-migrate-hubspot` | Move everything from HubSpot |
 | `crm-migrate-zendesk` | Move a support desk from Zendesk |
+| `crm-rebuild-automations` | After a move, rebuild its workflows, sequences, templates, forms, reports and dashboards, switched off |
 | `crm-import-spreadsheet` | Import a CSV or Excel file, or a bundle |
 | `crm-enrich-companies` | Fill the empty company fields of accounts and leads from public pages |
 | `crm-prospecting` | Work a rep's leads and leave a short email each as a draft for the rep to send |

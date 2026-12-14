@@ -121,7 +121,8 @@ differ.
   `crm.objects.deals.read`, `crm.objects.tickets.read`, `crm.objects.owners.read`,
   `crm.objects.products.read`, `crm.objects.line_items.read`, `crm.objects.quotes.read`,
   `crm.schemas.contacts.read` (and the other objects' schema scopes), `crm.objects.custom.read` (Enterprise),
-  `crm.lists.read`, and `sales-email-read`.
+  `crm.lists.read`, and `sales-email-read`; and, for rebuilding workflows and forms afterwards,
+  `automation` and `forms` ("Rebuilding what didn't move", below).
   developers.hubspot.com/docs/apps/developer-platform/build-apps/authentication/scopes
 - **API.** All requests go to `https://api.hubapi.com`. Paths carry a date version, and the
   newest is `2026-09`. A list is `GET /crm/objects/2026-09/<type>?limit=100&associations=…`, with
@@ -224,6 +225,78 @@ differ.
   developer.zendesk.com/api-reference/introduction/rate-limits/
 - **Hosts.** The API is at `https://<subdomain>.zendesk.com`; files' bodies come from there or
   `*.zdusercontent.com`, and the CRM calls nothing else.
+
+## Rebuilding what didn't move
+
+A pull lists, on the move's To rebuild, what the system did that isn't a record. The skill
+`crm-rebuild-automations` has the company's own agent rebuild each one here, switched off, as
+faithfully as the CRM allows, before the move is finished. The agent reads the system through the
+CRM, with the key the move holds: `read_old_system` sends one GET to an address of the system's
+automations, templates, forms or reports (`rebuildReads` in `engine/rebuild.go`), and answers what
+it said, in parts of 16 KB where it is longer. The agent never holds the key. What it makes it
+notes against the move (`keep_rebuilt`): To rebuild lists each with its link and what differs, a
+rebuild done again changes what it made, and `undo_rebuild` removes it all but what was switched
+on or used since. Where no API reads a thing, the agent reads the system's own screens in the
+person's browser. Read on **2026-12-14**:
+
+- **HubSpot.**
+  - Workflows: `GET /automation/v4/flows` and `/automation/v4/flows/<id>`, in beta, with the scope
+    `automation`, on Professional and Enterprise of any hub; a newer beta is at
+    `/automation/workflows/2027-03-beta` with `workflows.read`.
+    developers.hubspot.com/docs/guides/api/automation/workflows-v4,
+    developers.hubspot.com/docs/api-reference/2026-09-beta/automation/workflows/guide.md,
+    knowledge.hubspot.com/workflows/create-workflows
+  - Sequences: `GET /automation/v4/sequences/?userId=` and `/automation/v4/sequences/<id>?userId=`,
+    or `/automation/sequences/2026-09/…`, with `automation.sequences.read`, on Sales or Service Hub
+    Professional and Enterprise. A step names its template's id only. The 2026-09 pages say only an
+    app a user installs may call them, so a service key is likely refused.
+    developers.hubspot.com/docs/api-reference/legacy/automation/sequences/guide.md,
+    developers.hubspot.com/docs/api-reference/latest/automation/sequences/guide.md
+  - Sales email templates: `GET /automation/email-templates/2026-09/<id>`, its name, subject and
+    body, by a user's app only.
+    developers.hubspot.com/docs/api-reference/latest/automation/email-templates/guide.md
+  - Forms: `GET /marketing/v3/forms` and `/marketing/v3/forms/<id>`, with `forms`, on every account,
+    free included. developers.hubspot.com/docs/api-reference/legacy/marketing/forms/get-forms.md
+  - Reports and dashboards: no API reads their definitions. The beta Reporting API
+    (`/analytics/reporting/2027-03-beta`, `reporting.full.read`) gives their names and owners only.
+    The agent reads each report in the report builder: data sources, fields, filters,
+    visualization. developers.hubspot.com/docs/api-reference/2027-03-beta/reporting/guide.md,
+    knowledge.hubspot.com/reports/create-reports-with-the-custom-report-builder
+  - Scopes: `automation` and `forms` are added to the move's service key on its page (Edit, Save
+    changes?), and `crm-migrate-hubspot` asks for them up front. The page doesn't say whether the
+    key's value changes. developers.hubspot.com/docs/apps/developer-platform/build-apps/authentication/account-service-keys.md,
+    developers.hubspot.com/docs/apps/developer-platform/build-apps/authentication/scopes.md
+  - Rate limits: as above, with nothing of their own.
+- **Salesforce.** Its pages refused an automated read that day. What follows is from their search
+  excerpts, and from what the pull already asks.
+  - Flows: the Tooling API's `Flow`, whose `Metadata` is read one flow to a query.
+    developer.salesforce.com/docs/platform/api-tooling/references/tooling-objects/tooling-flow.html
+  - Workflow rules, field updates, alerts and validation rules: Tooling `WorkflowRule`,
+    `WorkflowFieldUpdate`, `WorkflowAlert` and `ValidationRule`.
+    developer.salesforce.com/docs/atlas.en-us.api_tooling.meta/api_tooling/tooling_api_objects_validationrule.htm
+  - Reports: `GET …/analytics/reports/<id>/describe`, its columns, groupings down and across,
+    filters. developer.salesforce.com/docs/analytics/salesforce-analytics-rest-api/guide/sforce-analytics-rest-api-getbasic-reportmetadata.html
+  - Dashboards: `GET …/analytics/dashboards/<id>/describe`, each component's report, title and
+    visualization. developer.salesforce.com/docs/analytics/salesforce-analytics-rest-api/guide/analytics-api-dashboard-describe-resource.html
+  - Email templates: SOQL on `EmailTemplate` (`Subject`, `Body`, `HtmlValue`, `TemplateType`).
+    developer.salesforce.com/docs/atlas.en-us.object_reference.meta/object_reference/sforce_api_objects_emailtemplate.htm
+  - Cadences: `ActionCadence` and `ActionCadenceStep`, under Sales Engagement's licence.
+    developer.salesforce.com/docs/sales/sales-engagement/guide/sales-cadence-objects.html
+  - Approval processes' approvers and Web-to-Lead's form: no API, so Setup's screens.
+  - Every read counts against the daily allowance above.
+- **Zendesk.**
+  - The client's `read` scope reads every GET.
+    support.zendesk.com/hc/en-us/articles/4408845965210
+  - Triggers, automations, macros and views: every plan, pages of up to 100.
+    developer.zendesk.com/api-reference/ticketing/business-rules/triggers/,
+    …/automations/, …/macros/, …/views/
+  - SLA policies: Support Professional, Suite Growth and up.
+    developer.zendesk.com/api-reference/ticketing/business-rules/sla_policies/
+  - Ticket forms: Suite Growth and up, Support Enterprise.
+    developer.zendesk.com/api-reference/ticketing/tickets/ticket_forms/
+  - Business hours schedules: admins only.
+    developer.zendesk.com/api-reference/ticketing/ticket-management/schedules/
+  - Rate limits: as above.
 
 ## Where this differs from what was planned
 

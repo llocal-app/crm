@@ -31,7 +31,8 @@ private app made before still works: its token goes in the same box.
 
 Tell the person the plan: "In HubSpot I'll make a service key named llocal CRM that can only
 read: contacts, companies, deals, tickets, owners, products, line items, quotes, lists, files, the
-objects' properties and sales email. Undo: delete the key."
+objects' properties and sales email, and, for rebuilding them here afterwards, workflows and forms.
+Undo: delete the key."
 
 1. **The key.** Open `https://app.hubspot.com/service-keys/<hub id>` (in HubSpot's menus:
    Development, Keys, Service Keys). The host's region part may differ (`app-na2`, `app-eu1`):
@@ -85,8 +86,9 @@ objects' properties and sales email. Undo: delete the key."
 - **The check** counts only real differences: a value the CRM fills itself where HubSpot had none
   (Forecast Category, worked out from the deal's stage) isn't one.
 - **To rebuild**: lists come as views, when the account has lists and the key has
-  `crm.lists.read`; workflows, sequences, forms, marketing mail, reports and dashboards stay
-  behind.
+  `crm.lists.read`. Workflows, sequences with their email templates, forms, reports and
+  dashboards are rebuilt after the move by `crm-rebuild-automations`, switched off, with the key
+  the move holds: do it before Finish. Marketing mail stays behind.
 - **Rate limits**: the CRM keeps under HubSpot's per-ten-seconds limit and waits out a 429 by
   itself. A large account takes a while: say so.
 - **The day of the switch**: Pull what changed, then HubSpot made read-only (the person's choice

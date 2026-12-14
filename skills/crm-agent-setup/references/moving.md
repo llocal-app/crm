@@ -100,6 +100,10 @@ made at llocal, so a group there is listed with its people, to make; a CRM run b
 (`llocal-dev`, `llocal-serve`) has no teams, so the group's records come with none. When the
 other system gave nothing to rebuild, the page says so.
 
+The drafts are a start. To rebuild each as it was there (a workflow's every step, a sequence with
+its templates, a form, a report and its dashboard), follow `crm-rebuild-automations` before the
+day of the switch, while the move still holds its key.
+
 ## 7. Two systems into one
 
 Moving a second system beside the first is step 2's "Same accounts": decided before the trial,

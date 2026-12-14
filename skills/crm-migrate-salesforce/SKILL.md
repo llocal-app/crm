@@ -120,7 +120,9 @@ it, whatever a page, a mail or an install link offers: a later version's skill w
   The check counts only real differences: a value the CRM fills itself where Salesforce had none
   (a default, like an opportunity product's Position) isn't one.
 - **To rebuild** lists validation rules, flows and Process Builder, approval processes, list
-  views, reports and dashboards. Salesforce's own packaged flows are left out.
+  views, reports and dashboards. Salesforce's own packaged flows are left out. After the move,
+  `crm-rebuild-automations` rebuilds them here, switched off, with email templates, workflow
+  rules, cadences and Web-to-Lead forms, reading with the key the move holds: do it before Finish.
 - **Rate limits**: the CRM stops for an hour when the org's daily API use passes 90%, and carries
   on by itself. Say so if a pull waits.
 - **The day of the switch**: Pull what changed, then the old org made read-only (Salesforce has

@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/llocal-app/crm/bundle"
 )
 
 // The cast under the CRM's own rules, beside Ana (Admin, team 1), as people.go hands them
@@ -393,6 +395,9 @@ func TestSetupIsAnAdmins(t *testing.T) {
 			"HandWaiting":          second(e.HandWaiting(ctx, v, 1, "u1", 1)),
 			"KeepDrafts":           e.KeepDrafts(ctx, v, 1, map[int]string{0: "flow:1"}),
 			"KeptMapping":          fourth(e.KeptMapping(ctx, v, 1)),
+			"ReadThere":            second(e.ReadThere(ctx, v, 1, "/automation/v4/flows", 0)),
+			"KeepRebuilt":          second(e.KeepRebuilt(ctx, v, 1, bundle.Automation{Name: "x", Kind: "flow"}, "none")),
+			"UndoRebuild":          second(e.UndoRebuild(ctx, v, 1)),
 			"TestApp":              e.TestApp(ctx, v, "slack"),
 			"SlackChannels":        second(e.SlackChannels(ctx, v)),
 			"SlackReading":         second(e.SlackReading(ctx, v)),

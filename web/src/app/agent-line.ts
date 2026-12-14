@@ -9,7 +9,7 @@ import { Toasts } from './ui';
 import { prospectLine } from './prospecting-api';
 
 /** What a line handed to an agent asks it to do: the whole setup, a step of it, or one system. */
-export type Line = 'all' | AgentStep['key'] | 'google' | 'microsoft' | 'slack' | 'teams' | 'salesforce' | 'hubspot' | 'zendesk' | 'sheet' | 'enrich' | 'prospect';
+export type Line = 'all' | AgentStep['key'] | 'google' | 'microsoft' | 'slack' | 'teams' | 'salesforce' | 'hubspot' | 'zendesk' | 'sheet' | 'enrich' | 'prospect' | 'rebuild';
 
 const connects: Partial<Record<Line, string>> = { google: 'crm-connect-google', microsoft: 'crm-connect-microsoft', slack: 'crm-connect-slack', zoom: 'crm-connect-zoom', teams: 'crm-connect-microsoft' };
 const moves: Partial<Record<Line, string>> = { salesforce: 'crm-migrate-salesforce', hubspot: 'crm-migrate-hubspot', zendesk: 'crm-migrate-zendesk' };
@@ -26,6 +26,7 @@ export function line(of: Line, a: AgentSetup): string {
     case 'team': return t('agent.line.team', 'Use the skill at {skill} to invite our team to the CRM at {crm}, each with their role.', { skill: skill('crm-agent-setup'), crm });
     case 'sheet': return t('agent.line.sheet', 'Use the skill at {skill} to bring a spreadsheet into the CRM at {crm}.', { skill: skill('crm-import-spreadsheet'), crm });
     case 'prospect': return prospectLine(crm, skills);
+    case 'rebuild': return t('agent.line.rebuild', 'Use the skill at {skill} to rebuild in the CRM at {crm} what our old system did that didn’t move as records: its workflows, sequences, templates, forms, reports and dashboards.', { skill: skill('crm-rebuild-automations'), crm });
     case 'enrich': return t('agent.line.enrich', 'Use the skill at {skill} to fill in the empty company fields of our accounts and leads in the CRM at {crm}, from public pages.', { skill: skill('crm-enrich-companies'), crm });
     default: return t('agent.line.all', 'Use the skills at {skills} to set up the CRM at {crm}. Start with crm-agent-setup.', { skills, crm });
   }

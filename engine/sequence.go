@@ -210,8 +210,8 @@ func (e *Engine) SaveSequence(ctx context.Context, v *Viewer, s Sequence) (int64
 		}
 		var err error
 		if id == 0 {
-			err = w.tx.QueryRowContext(w.ctx, `INSERT INTO sequence (name, user_id, send_days, from_minute, to_minute, created_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id`,
-				s.Name, v.ID, s.SendDays, s.FromMinute, s.ToMinute, w.now).Scan(&id)
+			err = w.tx.QueryRowContext(w.ctx, `INSERT INTO sequence (name, user_id, send_days, from_minute, to_minute, is_active, created_at) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+				s.Name, v.ID, s.SendDays, s.FromMinute, s.ToMinute, s.Active, w.now).Scan(&id)
 		} else {
 			var res sql.Result
 			if res, err = w.tx.ExecContext(w.ctx, `UPDATE sequence SET name = ?, send_days = ?, from_minute = ?, to_minute = ?, is_active = ? WHERE id = ? AND (user_id = ? OR ?)`,

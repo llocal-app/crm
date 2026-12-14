@@ -40,6 +40,20 @@ func mailTools(app *kit.App) {
 		Description: "Makes an email template. A folder shares it with everyone; with none it is the person's own. Merge fields like {{Contact.FirstName}} are checked against the object's fields.",
 		Input: args("name string: its name", "folder? string: a shared folder to put it in", "object? string: whose fields its merge fields are: contact, lead, account, opportunity, case",
 			"subject string: the subject", "body string: the words, as plain text")})
+	app.Tool("PATCH /api/templates/{id}", kit.Tool{Name: "change_template", Title: "Change an email template",
+		Description: "Changes an email template: send it whole, as list_templates gives it, changed. Its maker's to change, or an Admin's. Ask the person first.",
+		Input:       args("id integer: the template, from list_templates", "name string", "folder? string", "object? string", "subject string", "body string")})
+	sequence := []string{"name string: its name, unique", "steps objects: in order, each {kind: mail, wait_days, email_template_id: from list_templates or make_template, is_reply: " +
+		"true to send in the thread of the mail before} or {kind: task, wait_days, task_subject, task_type?: one of the task's Types, Call for a call}; wait_days is after the step " +
+		"before, 0 to 90", "is_active? boolean: false makes it switched off, so nobody can be enrolled until it is switched on; true unless set",
+		"send_days? string: the weekdays it sends on, digits 0 (Sunday) to 6, like 12345; the company's working days unless set",
+		"from_minute? integer: sending starts, minutes after midnight in the sender's time zone", "to_minute? integer: sending ends"}
+	app.Tool("POST /api/sequences", kit.Tool{Name: "make_sequence", Title: "Make a sequence",
+		Description: "Makes a sequence: steps of mail from templates and tasks, with waits of days, sent from the mailbox of whoever enrols someone, inside its sending hours. " +
+			"Making one enrols nobody: enrol does. Answers its id. Ask the person first.", Input: args(sequence...)})
+	app.Tool("PATCH /api/sequences/{id}", kit.Tool{Name: "change_sequence", Title: "Change a sequence",
+		Description: "Changes a sequence: send it whole, as list_sequences gives it, changed; is_active false switches it off. A step that was there keeps its report. " +
+			"Its maker's to change, or an Admin's. Ask the person first.", Input: args(append([]string{"id integer: the sequence, from list_sequences"}, sequence...)...)})
 	app.Tool("GET /api/sequences", kit.Tool{Name: "list_sequences", Title: "List sequences",
 		Description: "Every sequence: its steps (mail from a template, or a task, each after a wait of days), each step's report (sent, replied, booked), how many are in it now and why people stopped. " +
 			"With people named, which of them are in each now, and how many of its steps are done for them: never enrol someone already in.",

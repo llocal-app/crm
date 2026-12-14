@@ -80,7 +80,9 @@ setup/flow.ndjson        how the CRM is set up, a table a file (version 2)
 - **`pipelines`** give each stage's category (`open`, `won`, `lost`), so stages are matched by
   name and the open pipeline is compared stage by stage.
 - **`automations`** (flows, rules, approvals, reports, dashboards, templates) do not move. They
-  are listed under Not moved, each with what it did, to rebuild here.
+  are listed under Not moved, each with what it did, to rebuild here. A rebuild adds `id`, the
+  thing's id there, and `note`, what differs here or why it can't be made (`MOVING.md`,
+  "Rebuilding what didn't move").
 
 ### objects/&lt;name&gt;.ndjson
 

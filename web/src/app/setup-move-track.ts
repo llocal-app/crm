@@ -63,6 +63,7 @@ export const pulledKinds = (r: ImportRun): [Kinds, Kinds] => {
 export const rebuildKinds: Record<string, [Meaning, () => string]> = {
   flow: ['flow', () => t('move.kind.flow', 'Automations')], rule: ['rules', () => t('move.kind.rule', 'Validation rules')], approval: ['ask', () => t('move.kind.approval', 'Approvals')],
   view: ['records', () => t('move.kind.view', 'Views and lists')], report: ['report', () => t('move.kind.report', 'Reports')], dashboard: ['dashboard', () => t('move.kind.dashboard', 'Dashboards')],
+  sequence: ['mail', () => t('move.kind.sequence', 'Sequences')], template: ['mail', () => t('move.kind.template', 'Email templates')],
   macro: ['reply', () => t('move.kind.macro', 'Saved replies')], sla: ['promise', () => t('move.kind.sla', 'Response times')], form: ['web', () => t('move.kind.form', 'Forms')], team: ['people', () => t('move.kind.team', 'Teams')],
 };
 

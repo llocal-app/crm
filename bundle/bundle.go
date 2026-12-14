@@ -98,12 +98,14 @@ type Stage struct {
 }
 
 type Automation struct {
+	ID     string `json:"id,omitempty"` // its id there, where a rebuild named it
 	Name   string `json:"name"`
 	Kind   string `json:"kind"`             // flow, rule, approval, report, dashboard, template, ...
 	Object string `json:"object,omitempty"` // what it acts on
 	Does   string `json:"does"`             // what it does, in words
 	Active bool   `json:"is_active,omitempty"`
 	Draft  *Draft `json:"draft,omitempty"` // what can be drafted here from it, switched off
+	Note   string `json:"note,omitempty"`  // what a rebuild here does otherwise, or why it can't be one
 }
 
 // Draft is what a list view, a report or a flow there was, as far as it can be made here:

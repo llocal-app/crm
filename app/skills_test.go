@@ -22,7 +22,7 @@ import (
 // is this version's, and the README lists them all.
 func TestEachSkillIsWrittenForThisVersion(t *testing.T) {
 	dirs, _ := filepath.Glob("skills/crm-*")
-	if len(dirs) != 13 {
+	if len(dirs) != 14 {
 		t.Fatalf("the skills: %v", dirs)
 	}
 	readme, _ := os.ReadFile("skills/README.md")
@@ -242,7 +242,7 @@ func TestTheSkillsAsATool(t *testing.T) {
 		list, failed := c.call(rep, "read_skill", nil)
 		var got struct{ Skills []skill }
 		json.Unmarshal([]byte(list), &got)
-		if failed || len(got.Skills) != 13 || got.Skills[0].Name != "crm-agent-setup" {
+		if failed || len(got.Skills) != 14 || got.Skills[0].Name != "crm-agent-setup" {
 			t.Errorf("the list: %.300s", list)
 		}
 		one, failed := c.call(rep, "read_skill", map[string]any{"name": "crm-migrate-salesforce"})

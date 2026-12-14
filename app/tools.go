@@ -245,6 +245,11 @@ func tools(app *kit.App) {
 	app.Tool("GET /api/dashboards/{id}", kit.Tool{Name: "read_dashboard", Title: "Read a dashboard",
 		Description: "A dashboard's tiles in order, each with the report it draws: run each with run_report, with the period and whose the person wants.",
 		Input:       args("id integer: the dashboard's id, from list_dashboards")})
+	app.Tool("POST /api/dashboards", kit.Tool{Name: "make_dashboard", Title: "Make a dashboard",
+		Description: "Makes a dashboard of saved reports, a tile each in order. It is the person's alone unless folder names a shared folder, which is made if there is none; " +
+			"a shared dashboard's reports must be in shared folders. Answers it with its id and tiles. Ask the person first.",
+		Input: args("name string: what it is called", "folder? string: a shared folder's name; left out, the person's alone",
+			`tiles? objects: in order, each {"report_id": from list_reports or save_report, "title"?: in place of the report's name, "width"? and "height"?: 1 to 4}`)})
 	app.Tool("POST /api/dashboards/{id}/tiles", kit.Tool{Name: "add_dashboard_tile", Title: "Add a report to a dashboard",
 		Description: "Puts a saved report on a dashboard as its last tile: the dashboard is its maker's to change, or an Admin's. Ask the person first.",
 		Input:       args("id integer: the dashboard's id", "report_id integer: the report's id, from list_reports")})

@@ -1,5 +1,6 @@
 import { Component, ViewEncapsulation, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { AgentLine } from './agent-line';
 import { Api, refusal } from './api';
 import { Glyph, Meaning, Status } from './crm/marks';
 import { t } from './i18n';
@@ -10,10 +11,12 @@ import { Toasts } from './ui';
 /** Where a draft opens here. */
 const opens: Record<string, (id: string, object: string) => string[]> = {
   flow: id => ['/setup/flows', id], view: (_, object) => ['/o', object], report: id => ['/reports', id], macro: () => ['/setup/mail'], sla: () => ['/setup/promises'],
+  dashboard: id => ['/dashboards', id], sequence: () => ['/sequences'], template: () => ['/templates'], form: () => ['/setup/forms'], rule: () => ['/setup/objects'],
 };
 /** Where each kind is made by hand here, when it can't be drafted. */
 const made: Record<string, string> = {
   flow: '/setup/flows', rule: '/setup/objects', approval: '/setup/flows', report: '/reports', dashboard: '/dashboards', macro: '/setup/mail', sla: '/setup/promises', form: '/setup/forms',
+  sequence: '/sequences', template: '/templates',
 };
 
 /**
@@ -25,7 +28,7 @@ const made: Record<string, string> = {
   selector: 'app-setup-rebuild',
   styleUrls: ['./crm/import.css', './crm/pull.css'],
   encapsulation: ViewEncapsulation.None,
-  imports: [Glyph, MoveTrack, RouterLink, Status],
+  imports: [AgentLine, Glyph, MoveTrack, RouterLink, Status],
   template: `
     @let p = plan();
     <header class="su-head mv-head"><a class="btn quiet icon" [routerLink]="['/setup/import', id()]" [attr.aria-label]="t('rebuild.back', 'Back to the move')"><crm-i m="back" [s]="18" /></a>
@@ -50,6 +53,7 @@ const made: Record<string, string> = {
               }
               @if (draftedCount(); as n) {<span class="mv-chip">{{ t('rebuild.drafted_n', '{n, plural, one {# drafted} other {# drafted}}', { n }) }}</span>}
               @if (byHand(); as n) {<span class="mv-chip">{{ t('rebuild.by_hand_n', '{n, plural, one {# to make by hand} other {# to make by hand}}', { n }) }}</span>}
+              <crm-agent-line for="rebuild" />
             </div>
           </section>
           @for (g of groups(); track g.kind) {
@@ -116,6 +120,7 @@ export class SetupRebuild {
   protected drafted(i: number) { return this.plan()?.drafted?.[i]; }
   /** Why a thing can't be drafted, or can't be made here at all: said under what it did, so every row's act stands alone on its right. */
   protected whyNot(kind: string, a: Automation, i: number) {
+    if (a.note) return a.note;
     const d = this.drafted(i), why = d?.startsWith('none') ? d.slice(5) : !d && a.draft && this.leftOut(a) ? 'object' : '';
     if (why) return t('rebuild.could_not', 'Couldn’t be drafted: {why, select, object {what it is about was left out of the move} fields {none of its columns are fields here} refused {this CRM refused it as it stands} other {it holds nothing to draft from}}', { why });
     return kind === 'view' && !d && !a.draft && !this.where(kind, a) ? t('rebuild.nowhere', 'A view is made on the list of what it shows, and that was left out of the move') : '';

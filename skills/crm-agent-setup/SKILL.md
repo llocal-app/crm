@@ -183,6 +183,8 @@ After each, read the checklist again and tell them it ticked. Each step also has
 yourself" on that page: the same steps for a person, on the CRM's own screens.
 
 `references/moving.md` is the road every move takes once it has started, whatever it came from.
+After a move from Salesforce, HubSpot or Zendesk, `crm-rebuild-automations` rebuilds what it left
+on To rebuild (automations, sequences, templates, forms, reports, dashboards), switched off.
 
 Beyond the checklist, whenever the person asks: `crm-enrich-companies` fills the empty company
 fields of accounts and leads from public pages (Bring your agent has its line, and so does an

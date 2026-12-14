@@ -481,7 +481,7 @@ func TestEveryWayInIsSwept(t *testing.T) {
 		"SLAPolicies", "SaveSLAPolicy", "RemoveSLAPolicy", "Holidays", "SaveHoliday", "RemoveHoliday", "Mailboxes", "SaveMailbox",
 		"Schedules", "SaveSchedule", "MakeDefault", "RemoveSchedule", "SetTeamHours",
 		"StartImport", "AddImportPiece", "Imports", "ForgetImport", "ImportMapping", "SaveImportMapping", "LoadImport", "ImportReport", "CheckImport", "ImportRefused", "PreviewImportMapping", "RetryImportRow", "ImportOwned", "ImportRows", "ImportEmptyLinks", "SetImportSource",
-		"UndoImport", "Export", "LoadSample", "RemoveSample", "StartPull", "PullAgain", "FinishImport", "Matches", "DecideMatch", "HandWaiting", "KeepDrafts", "KeptMapping",
+		"UndoImport", "Export", "LoadSample", "RemoveSample", "StartPull", "PullAgain", "FinishImport", "Matches", "DecideMatch", "HandWaiting", "KeepDrafts", "KeptMapping", "ReadThere", "KeepRebuilt", "UndoRebuild",
 		"Apps", "SaveApp", "SetMailSettings", "Practice", "Arrive", "TestApp", "SlackChannels", "SlackReading", "TieSlack", "SlackAlerts", "TeamsChannels", "SaveTeamsChannel", "RemoveTeamsChannel", "TestTeamsChannel", "ZoomHosts", "LinkZoomHost",
 		"SameRules", "SaveSameRule", "RemoveSameRule", "SetLogo", "Routing", "SaveSkillType", "SaveSkill", "SetPersonRouting", "SaveRoutingRule", "RemoveRoutingRule", "DecidePlaybook", "Rules", "SetRules", "LeaveOut"}
 	// A stranger's, by a link they were sent or on the help center: each reads only what a
