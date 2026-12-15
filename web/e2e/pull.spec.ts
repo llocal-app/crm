@@ -364,11 +364,22 @@ test('a pull, from its first page to its end: pulling, waiting, mapping, the tri
   await expect(page.getByRole('button', { name: /^Draft the/ })).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Drafts' }).locator('.mv-chip')).toHaveText(['7 to make by hand']);
   await part(page, page.getByRole('region', { name: 'Automations' }), '26-rebuild-left-out');
+  // A HubSpot pull lists no workflow: with nothing listed, the move still leads to To rebuild, and there the person's agent is handed the rest.
   await answer(page, /\/api\/setup\/imports\/903$/, withRun({ ...p['finished'], not_moved: [] }, { id: 903, kind: 'hubspot' }));
   await answer(page, /\/api\/setup\/imports\/903\/report/, p['done']['check']);
-  await page.goto('/setup/import/903/rebuild');
-  await expect(page.getByText('Nothing to rebuild')).toBeVisible();
-  await filled(page, 'Back to the move');
+  await page.goto('/setup/import/903');
+  const toRebuild = page.getByRole('link', { name: 'To rebuild' });
+  await expect(toRebuild).toContainText('Nothing listed');
+  await expect(toRebuild).toContainText('Your agent can still read the workflows, sequences, forms, reports and dashboards in HubSpot and rebuild them here, switched off.');
+  await toRebuild.click();
+  await page.waitForURL(/\/setup\/import\/903\/rebuild$/);
+  await expect(page.getByRole('heading', { name: 'Nothing listed' })).toBeVisible();
+  await expect(page.getByText('Nothing to rebuild')).toHaveCount(0);
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => undefined);
+  await page.getByRole('button', { name: 'Copy for your agent' }).click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^Use the skill at \S+\/skills\/crm-rebuild-automations to rebuild in the CRM at /);
+  await expect(page.locator('main .btn.primary:visible')).toHaveCount(0);
+  await wordless(page);
   await whole(page, '26-rebuild-empty');
 });
 

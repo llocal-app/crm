@@ -5,7 +5,7 @@ import { Api, refusal } from './api';
 import { Glyph, Meaning, Status } from './crm/marks';
 import { t } from './i18n';
 import { Automation, ImportCheck, ImportPlan, SetupApi } from './setup-api';
-import { MoveTrack, rebuildKinds, sourceIn, sourceOf, titleOf, trackOf } from './setup-move-track';
+import { MoveTrack, agentReads, rebuildKinds, sourceIn, sourceOf, titleOf, trackOf } from './setup-move-track';
 import { Toasts } from './ui';
 
 /** Where a draft opens here. */
@@ -40,7 +40,10 @@ const made: Record<string, string> = {
         <div class="card" role="status" [attr.aria-label]="t('common.loading', 'Loading')">@for (b of [0, 1, 2, 3]; track b) {<span class="skel" [style.width.%]="35 + b * 12"></span>}</div>
       } @else {
         <app-move-track [steps]="steps()" />
-        @if (!p.not_moved.length) {
+        @if (!p.not_moved.length && p.run.is_pull) {
+          <div class="card state"><crm-i m="agent" [s]="24" /><h2>{{ t('rebuild.none_listed', 'Nothing listed') }}</h2><p>{{ agentReads(p.run) }}</p>
+            <crm-agent-line for="rebuild" [quiet]="false" /></div>
+        } @else if (!p.not_moved.length) {
           <div class="card state"><crm-i m="done" [s]="24" /><h2>{{ t('rebuild.none', 'Nothing to rebuild') }}</h2><p>{{ t('rebuild.none.what', '{source} had no automation, view or report of its own to list: everything it held came as records.', { source: sourceOf(p.run) }) }}</p>
             <a class="btn primary" [routerLink]="['/setup/import', id()]">{{ t('rebuild.back', 'Back to the move') }}</a></div>
         } @else {
@@ -91,6 +94,7 @@ export class SetupRebuild {
   protected readonly titleOf = titleOf;
   protected readonly sourceOf = sourceOf;
   protected readonly sourceIn = sourceIn;
+  protected readonly agentReads = agentReads;
   protected readonly plan = signal<ImportPlan | undefined>(undefined);
   protected readonly check = signal<ImportCheck | undefined>(undefined);
   protected readonly failed = signal('');

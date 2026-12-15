@@ -67,6 +67,11 @@ export const rebuildKinds: Record<string, [Meaning, () => string]> = {
   macro: ['reply', () => t('move.kind.macro', 'Saved replies')], sla: ['promise', () => t('move.kind.sla', 'Response times')], form: ['web', () => t('move.kind.form', 'Forms')], team: ['people', () => t('move.kind.team', 'Teams')],
 };
 
+/** A pull that listed nothing to rebuild: what the person's agent still reads there, by the rebuild skill, for each system. */
+export const agentReads = (r: ImportRun) =>
+  t('rebuild.agent_reads', 'Your agent can still read the {kind, select, hubspot {workflows, sequences, forms, reports and dashboards} salesforce {flows, rules, approvals, email templates, reports and dashboards} zendesk {triggers, automations, macros, SLA policies, views and ticket forms} other {automations, forms and reports}} in {source} and rebuild them here, switched off.',
+    { kind: r.kind, source: sourceIn(r) });
+
 /** What a system does that does not move as records but is listed, each with what it did, to rebuild here. */
 export const rebuilt: Record<Vendor, () => string> = {
   salesforce: () => t('pull.sf.rebuild', 'Validation rules, flows and Process Builder, approval processes, list views, reports and dashboards.'),

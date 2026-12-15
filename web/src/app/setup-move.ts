@@ -9,7 +9,7 @@ import { t } from './i18n';
 import { ImportCheck, ImportPlan, ImportRun, Made, Mapping, Match, SetupApi, bytes, plainName } from './setup-api';
 import { MoveCheck } from './setup-move-check';
 import { MoveMap } from './setup-move-map';
-import { MoveTrack, rebuildKinds, rebuilt, sourceIn, sourceOf, titleOf, toMove, trackOf } from './setup-move-track';
+import { MoveTrack, agentReads, rebuildKinds, rebuilt, sourceIn, sourceOf, titleOf, toMove, trackOf } from './setup-move-track';
 import { Dialog, Toasts } from './ui';
 
 /**
@@ -232,14 +232,14 @@ import { Dialog, Toasts } from './ui';
           @if (r.state !== 'receiving' && r.state !== 'failed') {<app-move-map [mapping]="m" [plan]="p" [run]="r" [editable]="editable()" [withPeople]="r.state !== 'done' && r.state !== 'undone'" (changed)="edited($event)" />}
         }
 
-        @if (p.not_moved.length && r.state !== 'receiving' && !(r.state === 'failed' && (!r.failed_in || r.failed_in === 'receiving'))) {
+        @if ((p.not_moved.length || r.is_pull) && r.state !== 'receiving' && !(r.state === 'failed' && (!r.failed_in || r.failed_in === 'receiving'))) {
           <a class="card pl-rebuild" [routerLink]="['/setup/import', r.id, 'rebuild']" [attr.aria-label]="t('move.rebuild', 'To rebuild')">
-            <h2>{{ t('move.rebuild', 'To rebuild') }}<span class="meta">{{ p.not_moved.length }}</span><span class="grow"></span><crm-i m="go" [s]="16" /></h2>
-            <p>{{ t('move.rebuild.what', 'What {source} did that is not a record doesn’t move. Each is listed with what it did, and what maps can be drafted here, switched off.', { source: sourceIn(r) }) }}</p>
-            <span class="pl-kinds">@for (k of kinds(p); track k[0]) {<span><crm-i [m]="k[1]" [s]="14" />{{ k[0] }}<b>{{ k[2] }}</b></span>}</span>
+            <h2>{{ t('move.rebuild', 'To rebuild') }}<span class="meta">{{ p.not_moved.length || t('rebuild.none_listed', 'Nothing listed') }}</span><span class="grow"></span><crm-i m="go" [s]="16" /></h2>
+            @if (p.not_moved.length) {
+              <p>{{ t('move.rebuild.what', 'What {source} did that is not a record doesn’t move. Each is listed with what it did, and what maps can be drafted here, switched off.', { source: sourceIn(r) }) }}</p>
+              <span class="pl-kinds">@for (k of kinds(p); track k[0]) {<span><crm-i [m]="k[1]" [s]="14" />{{ k[0] }}<b>{{ k[2] }}</b></span>}</span>
+            } @else {<p>{{ agentReads(r) }}</p>}
           </a>
-        } @else if (r.is_pull && r.state !== 'receiving' && r.state !== 'failed') {
-          <p class="meta">{{ t('move.rebuild.none', 'Nothing to rebuild: {source} gave no rules, views or reports to list.', { source: sourceIn(r) }) }}</p>
         } @else if (r.kind === 'salesforce' && !r.is_pull && r.state !== 'receiving' && r.state !== 'failed') {
           <section class="card pl-rebuild" [attr.aria-label]="t('move.rebuild', 'To rebuild')">
             <h2>{{ t('move.rebuild', 'To rebuild') }}</h2>
@@ -307,6 +307,7 @@ export class SetupMove {
   protected readonly titleOf = titleOf;
   protected readonly sourceOf = sourceOf;
   protected readonly sourceIn = sourceIn;
+  protected readonly agentReads = agentReads;
   protected readonly plainName = plainName;
   protected readonly toMove = toMove;
   protected readonly rebuilt = rebuilt;
