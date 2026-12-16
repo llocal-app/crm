@@ -3,13 +3,13 @@ name: crm-import-spreadsheet
 description: Bring a company's records into llocal CRM from a spreadsheet (CSV, or an Excel workbook with one object a sheet), from any other system's export, or from a bundle another llocal CRM exported: the file is sent into Setup's Import from the person's computer, then the mapping, a trial, the move and the check read back in plain words, and a second run that updates rather than duplicates. Use when asked to import a CSV, an Excel file, a spreadsheet or an export into llocal CRM.
 license: MIT
 metadata:
-  crm-version: "0.9.4"
+  crm-version: "0.9.5"
   checked: "2026-12-11"
 ---
 
 # Bring in a spreadsheet
 
-Written for llocal CRM 0.9.4. First follow `crm-agent-setup` (at `<crm>/skills/crm-agent-setup`,
+Written for llocal CRM 0.9.5. First follow `crm-agent-setup` (at `<crm>/skills/crm-agent-setup`,
 or `../crm-agent-setup/SKILL.md` beside this file): find your tools, check the CRM's version, and
 keep its rules. Once the file is in, every move takes the same road: `crm-agent-setup`'s
 `references/moving.md`. `references/sheets.md` says what a sheet should look like.
