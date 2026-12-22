@@ -1,4 +1,5 @@
 import { computed, effect, inject, signal, untracked } from '@angular/core';
+import { Router } from '@angular/router';
 import { Api, Rec } from '../../base/api';
 import { called, dayTime, moment, span, when } from '../../base/format';
 import { t } from '../../base/i18n';
@@ -26,14 +27,20 @@ export class SalesTalk extends TalkKind {
   protected readonly api = inject(Api);
   protected readonly mail = inject(MailApi);
   private readonly sales = inject(SalesApi);
+  private readonly router = inject(Router);
   private readonly signature = signal<string | undefined>(undefined);
 
   constructor(page: RecordView, readonly kind: Sold) {
     super(page);
     this.drafts = new Drafts(kind);
     effect(() => {
-      const r = this.mail.retaken(), th = r?.reply ? this.threads().find(th => th.thread().items.some(m => m.id === r.reply)) : undefined;
-      if (th) untracked(() => { th.reopen(r!.reply, r!.open); this.mail.retaken.set(undefined); });
+      const r = this.mail.retaken(), rec = page.rec(), th = r?.reply ? this.threads().find(th => th.thread().items.some(m => m.id === r.reply)) : undefined;
+      if (!r || !rec || (r.reply && !th)) return;
+      untracked(() => {
+        if (!th && r.record !== rec['id']) return void this.router.navigate(['/o', r.object, r.record]);
+        if (th) th.reopen(r.reply, r.open); else page.writing.set(r.open ? 'mail' : '');
+        this.mail.retaken.set(undefined);
+      });
     });
   }
 

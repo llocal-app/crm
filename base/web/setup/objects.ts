@@ -288,7 +288,7 @@ export class SetupObjects {
   protected dragCol = -1;
 
   protected readonly groups = computed(() => grouped(this.api.cat()?.objects ?? []));
-  protected readonly o = computed<Obj | undefined>(() => this.api.object(this.object() || own().starts['objects']));
+  protected readonly o = computed<Obj | undefined>(() => this.api.object(this.object() || own().starts.objects));
   protected readonly tab = computed<Tab>(() => (['fields', 'sections', 'columns', 'rules'].includes(this.tabName()) ? (this.tabName() as Tab) : 'fields'));
   protected readonly adding = computed(() => !!this.new());
   protected readonly shared = computed(() => (own().shared?.on.includes(this.o()?.name ?? '') ? own().shared : undefined));

@@ -507,7 +507,7 @@ export class SetupIn {
     this.editingId.set(a?.id ?? 0);
     const first = startOn('in', this.objects());
     this.editing.set(a ? { name: a.name, object: a.object, mode: a.mode, key_field: a.key_field ?? '', mapping: a.mapping.map(m => ({ ...m })), role: a.role, signature_header: a.signature_header ?? '' }
-      : { name: '', object: first.name, mode: 'upsert', key_field: 'email', mapping: [], role: own().starts['role'], signature_header: '' });
+      : { name: '', object: first.name, mode: 'upsert', key_field: 'email', mapping: [], role: own().starts.role, signature_header: '' });
     this.sample.set('');
   }
   protected patch(p: Partial<InboundSpec>) { this.editing.update(s => s && { ...s, ...p }); this.trial.set(undefined); }
@@ -677,7 +677,7 @@ export class SetupKeys {
   private readonly toasts = inject(Toasts);
   protected readonly t = t;
   protected readonly id = app.id;
-  protected readonly usual = own().starts['role'];
+  protected readonly usual = own().starts.role;
   protected readonly since = since;
   protected readonly when = when;
   protected readonly keys = signal<MachineKey[] | undefined>(undefined);

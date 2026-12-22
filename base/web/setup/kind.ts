@@ -22,7 +22,7 @@ export interface Stages {
 
 export interface SetupKind {
   core: string[];
-  starts: { objects: string; role: string; [page: string]: string };
+  starts: { objects: string; role: string; pipelines?: string; [page: string]: string | undefined };
   queues: { on: string[]; info: Said };
   shared?: { name: string; on: string[]; label: Said };
   hours?: { info: Said; all: Said; link: string };

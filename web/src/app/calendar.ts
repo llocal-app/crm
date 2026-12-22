@@ -124,7 +124,7 @@ const stamp = (d: Date) => d.toISOString().slice(0, 19) + 'Z';
                 @for (d of days(); track d.key) {
                   <div class="cal-col" [class.today]="d.today" (click)="pressSlot($event, d.date)">
                     @for (p of d.placed; track p.ev.rec['id']) {
-                      <button type="button" class="cal-ev" [class.hued]="hue(p.ev) != null" [style.--h]="hue(p.ev)" [class.past]="p.ev.past" [class.theirs]="p.ev.theirs" [class.tiny]="p.height < 34" [class.tall]="p.height >= 64" [class.on]="view() === 'day' && p.ev === shown()" [title]="p.height < 34 && view() === 'week' ? range(p.ev) : ''" #eb
+                      <button type="button" class="cal-ev" [class]="hue(p.ev) != null ? 'o-' + p.ev.rec['what_id.object'] : ''" [style.--h]="hue(p.ev)" [class.past]="p.ev.past" [class.theirs]="p.ev.theirs" [class.tiny]="p.height < 34" [class.tall]="p.height >= 64" [class.on]="view() === 'day' && p.ev === shown()" [title]="p.height < 34 && view() === 'week' ? range(p.ev) : ''" #eb
                         [style.top.px]="p.top" [style.height.px]="p.height" [style.--lines]="lines(p.height)" [style.left]="'calc(' + (p.lane / p.lanes) * 100 + '% + 4px)'" [style.width]="'calc(' + 100 / p.lanes + '% - 8px)'"
                         [attr.aria-label]="p.ev.rec['subject'] + ', ' + range(p.ev) + (p.ev.rec['location'] ? ', ' + p.ev.rec['location'] : '')"
                         (click)="$event.stopPropagation(); open(p.ev, eb)">

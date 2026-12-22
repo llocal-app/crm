@@ -125,7 +125,7 @@ export class SetupPipelines {
   protected readonly t = t;
   protected readonly parts = parts;
   protected readonly bold = bold;
-  protected readonly object = signal(own().starts['pipelines']);
+  protected readonly object = signal(own().starts.pipelines!);
   protected readonly saved = signal<SetupPipeline[] | undefined>(undefined);
   protected readonly pipes = signal<SetupPipeline[] | undefined>(undefined);
   protected readonly failed = signal('');

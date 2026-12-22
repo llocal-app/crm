@@ -187,7 +187,7 @@ export class SetupAccess {
   protected only(i: number) { return accessVerbs().map((_, k) => k === i); }
   protected readonly a = signal<AccessSettings | undefined>(undefined);
   protected readonly failed = signal('');
-  protected readonly role = signal(own().starts['role']);
+  protected readonly role = signal(own().starts.role);
   protected readonly asRole = signal('');
   protected readonly seen = signal<Catalog | undefined>(undefined);
   protected picking?: { o: ObjectAccess; role: string };
