@@ -14,5 +14,5 @@ export const glyphs = [
 
 type Own = { [m in (typeof glyphs)[number][1][number]]: true };
 declare module '../base/marks/marks-shell' {
-  interface AppMeanings extends Own {}
+  interface OwnMeanings extends Own {}
 }

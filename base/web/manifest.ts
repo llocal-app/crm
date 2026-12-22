@@ -24,6 +24,7 @@ export interface Manifest {
   name: string;
   noun: Said;
   mark: Meaning;
+  wordless?: boolean;
   glyphs: readonly (readonly [string, readonly string[]])[];
   words: Partial<Record<string, () => Promise<{ default: Record<string, string> }>>>;
   apps: Record<string, { label: Said; dock: string[]; leads?: string }>;

@@ -95,8 +95,8 @@ export const glyphs = [
   ['key', ['access']],
 ] as const;
 
-export interface AppMeanings {}
-export type Meaning = (typeof glyphs)[number][1][number] | keyof AppMeanings;
+export interface OwnMeanings {}
+export type Meaning = (typeof glyphs)[number][1][number] | keyof OwnMeanings;
 const drawings = (table: Manifest['glyphs']): Record<string, string> => Object.fromEntries(table.flatMap(([d, as]) => as.map(a => [a, d])));
 const shared = drawings(glyphs);
 let own: Record<string, string> | undefined;

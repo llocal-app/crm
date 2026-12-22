@@ -22,7 +22,7 @@ mark{background:none;color:inherit;font-weight:var(--weight-heavy);box-shadow:in
 .field{gap:5px;min-width:0}
 .field>label,.field-label{display:flex;align-items:center;gap:6px;color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium)}
 .in,.field input:not([type=checkbox]),.field select,.field textarea{width:100%;min-width:0;min-height:40px;padding:8px 12px;border:1px solid var(--edge);border-radius:var(--radius);background-color:var(--surface);color:var(--ink);line-height:1.4}
-.in.invalid,.field .invalid{border-color:var(--bad)}
+.in.invalid,.field input.invalid,.field .invalid{border-color:var(--bad)}
 .field-error{font-size:var(--m)}
 @media (pointer:coarse){.in,.field input:not([type=checkbox]),.field select,.field textarea{min-height:var(--tap);font-size:16px}}
 input[type="checkbox"]{width:18px;height:18px;vertical-align:middle}
@@ -34,8 +34,8 @@ input[type="checkbox"]:checked{background-size:16px}
 .back{min-height:0}
 
 .shell{position:relative;min-height:100dvh;--dock:0px}
-.tool.bell .count{position:absolute;top:-2px;right:-7px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;box-shadow:0 0 0 2px var(--ground);font-size:11px;line-height:1}
-@media (max-width:639.98px){.tool.bell .count{top:1px;right:-3px}}
+.tool.bell .count{position:absolute;top:1px;right:0;min-width:18px;height:18px;padding:0 5px;border-radius:9px;box-shadow:0 0 0 2px var(--ground);font-size:11px;line-height:1}
+@media (max-width:639.98px){.tool.bell .count{top:4px;right:3px}}
 .top{position:sticky;top:0;z-index:30;background:var(--ground);border-bottom:1px solid var(--rule)}
 .top-a{display:flex;align-items:center;gap:var(--space-4);height:56px;max-width:var(--page-width);margin:0 auto;padding:0 var(--gutter)}
 .top-l{display:flex;flex:1 1 0;min-width:0}
@@ -53,7 +53,7 @@ input[type="checkbox"]:checked{background-size:16px}
 .tool{position:relative;display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:50%;color:var(--ink-soft)}
 .tool.on{background:var(--surface);box-shadow:var(--shadow-1);color:var(--ink)}
 .tool.you{margin-left:4px}
-.top-b{position:relative;display:flex;align-items:center;gap:2px;max-width:var(--page-width);margin:0 auto;padding:0 calc(var(--gutter) - 12px) 8px}
+.top-b{position:relative;display:flex;align-items:center;gap:2px;max-width:var(--page-width);margin:-2px auto 0;padding:2px calc(var(--gutter) - 12px) 8px}
 .otab{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:10px;color:var(--ink-soft);font-weight:var(--weight-medium);white-space:nowrap}
 .otab.on{background:var(--surface);box-shadow:var(--shadow-1);color:var(--ink);font-weight:var(--weight-strong)}
 .otab.om .i{color:var(--ink-mute)}

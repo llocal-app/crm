@@ -21,7 +21,7 @@ import { ToastOutlet, Toasts } from '../../ui/toasts';
       <div class="top-a">
         <div class="top-l">
           <button type="button" class="appsw" #sw aria-haspopup="menu" [attr.aria-label]="t('shell.app', 'App: {app}', { app: shell.appName() })" (click)="apps.toggle(sw)">
-            <span class="mark"><app-i [m]="app.mark" /></span><span class="appsw-n">{{ shell.appName() }}</span><app-i m="opens" [s]="14" [b]="true" />
+            <span class="mark"><app-i [m]="app.mark" /></span>@if (!app.wordless) {<span class="appsw-n">{{ shell.appName() }}</span>}<app-i m="opens" [s]="14" [b]="true" />
           </button>
           <app-pop #apps role="menu">
             @for (a of shell.apps(); track a) {
