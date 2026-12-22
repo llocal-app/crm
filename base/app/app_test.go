@@ -24,6 +24,7 @@ import (
 type person struct {
 	id, name string
 	owner    bool
+	role     string
 }
 
 type harbor struct {
@@ -40,7 +41,8 @@ func newHarbor(t *testing.T, more func(*engine.Engine), part func(*App)) *harbor
 		t.Fatal(err)
 	}
 	os.WriteFile("llocal.json", []byte(`{"shape": "standard", "base": "go", "build": "true", "start": "./server", "port": 8080,
-		"roles": [{"name": "admin", "title": "Admin", "about": "Everything"}, {"name": "viewer", "title": "Viewer", "about": "Reads", "default": true}]}`), 0o600)
+		"roles": [{"name": "admin", "title": "Admin", "about": "Everything"}, {"name": "hand", "title": "Hand", "about": "Works"},
+		{"name": "viewer", "title": "Viewer", "about": "Reads", "default": true}]}`), 0o600)
 	pub, key, _ := ed25519.GenerateKey(nil)
 	for name, value := range map[string]string{"PORT": "8080", "LLOCAL_URL": "https://harbor.example.llocal.app", "LLOCAL_DATA": t.TempDir(), "LLOCAL_JWKS": string(identity.Keys{"k": pub}.JWKS())} {
 		t.Setenv(name, value)
@@ -55,7 +57,7 @@ func newHarbor(t *testing.T, more func(*engine.Engine), part func(*App)) *harbor
 	}
 	boats := func(e *engine.Engine) {
 		e.Define(define.App{
-			Roles:   []define.Role{{Name: "viewer", May: "read"}},
+			Roles:   []define.Role{{Name: "hand", May: "create read edit delete"}, {Name: "viewer", May: "read"}},
 			Tabs:    []define.Tabs{{Group: "harbor", Objects: "boat"}},
 			Objects: []define.Object{{Name: "boat", Label: "Boat", Fields: []define.Field{define.Number("length", "Length"), define.Text("berth", "Berth")}}},
 		})
@@ -67,13 +69,13 @@ func newHarbor(t *testing.T, more func(*engine.Engine), part func(*App)) *harbor
 	return &harbor{a, t, key}
 }
 
-var ada, bo, cal, dee = person{"a", "Ada", true}, person{"b", "Bo", false}, person{"c", "Cal", false}, person{"d", "Dee", false}
+var ada, bo, cal, dee = person{"a", "Ada", true, "admin"}, person{"b", "Bo", false, "viewer"}, person{"c", "Cal", false, "viewer"}, person{"d", "Dee", false, "hand"}
 
 func (h *harbor) try(who person, agent, method, path string, header map[string]string, body any) (int, string) {
 	raw, _ := json.Marshal(body)
 	r := httptest.NewRequest(method, path, strings.NewReader(string(raw)))
 	r.Header.Set(identity.Header, identity.Sign("k", h.key, identity.Claims{Subject: who.id, Audience: "harbor.example.llocal.app", Agent: agent,
-		Expires: time.Now().Add(time.Minute).Unix(), Name: who.name, Email: who.id + "@harbor.example", Owner: who.owner}))
+		Expires: time.Now().Add(time.Minute).Unix(), Name: who.name, Email: who.id + "@harbor.example", Owner: who.owner, Roles: []string{who.role}}))
 	for name, value := range header {
 		r.Header.Set(name, value)
 	}
