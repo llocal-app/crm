@@ -70,6 +70,8 @@ type Viewer struct {
 	Documents bool
 	// Bound is what an app holds a viewer to beside all this, as a flow to one place. Its own Scope reads it.
 	Bound any
+	// Both are a flow and whoever set it off, where it does only what each of them may.
+	Both []*Viewer
 }
 
 func (v *Viewer) Self() int64 {
@@ -108,6 +110,8 @@ type Error struct {
 	Text   string
 	Fields []FieldError
 	Msg    *i18n.Msg
+	// Ask is what an Admin alone allows, which anyone else may ask of them.
+	Ask string
 }
 
 type FieldError struct {

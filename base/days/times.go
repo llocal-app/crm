@@ -34,6 +34,21 @@ func ReadTimes(line string) (Times, bool) {
 	return t, !t.Next(time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC), time.UTC).IsZero()
 }
 
+// Every is the fewest minutes from one of its times to the next.
+func (t Times) Every() int {
+	least, last := 60, -1
+	for at := range 120 {
+		if t.minutes&(1<<(at%60)) == 0 {
+			continue
+		}
+		if last >= 0 {
+			least = min(least, at-last)
+		}
+		last = at
+	}
+	return least
+}
+
 func marked(field string, least, most int) (set uint64, read bool) {
 	number := func(text string) (int, bool) {
 		if n, named := names[text]; named && most < 23 {

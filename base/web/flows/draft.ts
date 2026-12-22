@@ -82,11 +82,12 @@ export class FlowDraft {
     this.open.set(null);
   }
 
-  refused(e: unknown): string {
-    const out: Said = {}, lines = refusal(e).lines;
+  // again is what was refused, for once an Admin has allowed it.
+  refused(e: unknown, again: () => void): string {
+    const out: Said = {}, of = refusal(e), lines = of.lines;
     for (const l of lines) {
       const [, place, pos] = /^(.*?)(?::(\d+))?$/.exec(l.field)!;
-      out[place] ??= { text: l.text, pos: pos ? +pos : undefined };
+      out[place] ??= { text: l.text, pos: pos ? +pos : undefined, asks: of.ask ? { of, flow: this.spec()!.id ?? 0, again } : undefined };
     }
     this.said.set(out);
     const first = Object.keys(out)[0] ?? '', step = /^steps\.(\d+)(?:\.ways\.(\d+))?/.exec(first);

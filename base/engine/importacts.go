@@ -39,7 +39,7 @@ func (e *Engine) acts(ctx context.Context, r *ImportRun, l *loader, ch *Check) e
 	if len(r.Manifest.Setup) == 0 || r.Kind == "sample" {
 		return nil
 	}
-	_, b, done, err := e.source(r)
+	b, done, err := e.setups(r)
 	if last := r.Summary.Check; TurnedDown(err) && last != nil {
 		ch.Flows, ch.Outside = last.Flows, last.Outside
 		return nil

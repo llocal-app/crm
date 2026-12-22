@@ -65,7 +65,7 @@ setup/flow.ndjson        how the CRM is set up, a table a file (from version 2)
   source finds the records the first made, and two orgs never collide. Keep it the same from
   run to run.
 - **`users`** are the people (and, with `"is_team": true`, the teams) there; a person's
-  `teams` name the teams there they are in. Each is matched by
+  `teams` name the teams there they are in, and `has_left` says they no longer sign in there. Each is matched by
   email to a person here, then by name; the rest keep their records under their name until they
   join, or until an Admin hands them to someone here. A record with no owner there is the
   person's who moved it.
@@ -81,7 +81,10 @@ setup/flow.ndjson        how the CRM is set up, a table a file (from version 2)
   A `lookup` names the object it points at, or `"*"` when its value names it (`Account:001...`).
   A `multi_lookup` is the same with several ids joined by `;`, and its object may be `user` or
   `team` (a team by its name). A `picklist` chosen in two steps has `under`: each second
-  choice, written `first/second`, and its first.
+  choice, written `first/second`, and its first. A field of the company's own may also say its `kind` (`rating`, a number from
+  1 to 5; `slider`, one from 0 to 100), its `help`, and in `looks` the `label`, `color` and `is_default` of a choice.
+  An object's `formulas` are its own fields that are worked out, each with its `name`, `label`, what it `gives` and its
+  `formula`. One that reads a field left out stays out.
 - **`pipelines`** give each stage's category (`open`, `won`, `lost`), so stages are matched by
   name and the open pipeline is compared stage by stage.
 - **`automations`** (flows, rules, approvals, reports, dashboards, templates) do not move. They
@@ -116,6 +119,7 @@ One record a line:
 - `file`, on a line of an object that becomes `file`, is the path in the bundle under `files/`;
   its `refs` say which record it is on. `address` is where to fetch it instead: a public
   address only, and one that asks for a sign-in is refused with that sentence.
+- `_link` among a file's `fields` leaves it at its `address`, with a link to it here.
 - `followers` are the user ids of who follows the record.
 - `history` is what the record went through, oldest first: `{"at": "…", "by": "<user id>",
   "field": "StageName", "from": "Prospecting", "to": "Closed Won"}`, or an `event` (`created`,
@@ -155,6 +159,12 @@ pastes once (`MOVING.md` says what each system allows and how). A pull writes th
 a bundle does, so everything below holds for it too. Salesforce's own Data Export, a zip of
 CSV files, can be dropped here as it is: it is read as a bundle, its custom fields known by
 their `__c` headers.
+
+A pull may wait. It tells what it found (`Pulling.Tell`) and stops at `Hold` until whoever began it goes on
+(`POST /api/setup/imports/{id}/go`, with what they `chosen`). Until then `import_status` says who there isn't here, and
+`POST /api/setup/imports/{id}/people` takes a CSV of user ids and emails for a system that hides them. A pull
+brings Setup as `setup/` of a bundle has it (`Pulling.Setup`), but for one pulled again: that brings only records that
+changed. Cut off in the middle of a page, by a limit or a restart, it goes on with what it was answered.
 
 An activity on a case joins the case's own conversation: mail as replies the customer saw,
 and the rest (internal comments, notes) as notes for colleagues. A field mapped to an

@@ -132,6 +132,11 @@ func (e *Engine) Params(c *Catalog, v *Viewer) []any {
 }
 
 func (e *Engine) OnRow(ctx context.Context, q Queryer, c *Catalog, v *Viewer, o *Object, values, before map[string]any) formula.Record {
+	return e.onRow(ctx, q, c, v, nil, o, values, before)
+}
+
+// onRow is OnRow for v, whose formula reads other records as another does, or as nobody is kept from them.
+func (e *Engine) onRow(ctx context.Context, q Queryer, c *Catalog, v, reads *Viewer, o *Object, values, before map[string]any) formula.Record {
 	read := func(values map[string]any) func(Ref) (any, error) {
 		return func(ref Ref) (any, error) {
 			if len(ref.Path) == 0 {
@@ -144,7 +149,7 @@ func (e *Engine) OnRow(ctx context.Context, q Queryer, c *Catalog, v *Viewer, o 
 			if !ok {
 				return nil, nil
 			}
-			return e.ValueAt(ctx, q, c, nil, o.byName[ref.Path[0]].Target, id, strings.Join(append(ref.Path[1:], ref.Field), "."))
+			return e.ValueAt(ctx, q, c, reads, o.byName[ref.Path[0]].Target, id, strings.Join(append(ref.Path[1:], ref.Field), "."))
 		}
 	}
 	on := formula.Record{Value: read(values), Before: read(before), New: before == nil, Now: e.Now(), Zone: c.zone}

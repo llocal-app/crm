@@ -2,6 +2,7 @@ package engine
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -13,11 +14,10 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
-	"path"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -80,6 +80,9 @@ func (p *Pulling) download(ctx context.Context, address string) ([]byte, error) 
 			continue
 		}
 		defer resp.Body.Close()
+		if resp.StatusCode == 429 || resp.StatusCode == 503 {
+			return nil, p.slowed(resp)
+		}
 		if resp.StatusCode != 200 {
 			return nil, &Answered{resp.StatusCode, fmt.Sprintf("%s answered %d for a file.", p.Label, resp.StatusCode)}
 		}
@@ -139,6 +142,13 @@ type Pulling struct {
 	bare        bool
 	Keys        map[string]string
 	extra       []extraLine
+	setup       []setupRow
+	answers     map[string][]byte
+	mu          sync.Mutex
+	// Seen is how much of its total a step has gone through, where it brings nothing to count.
+	Seen int64
+	// Own is the puller's, kept as long as this slice of the pull.
+	Own any
 }
 
 type extraLine struct {
@@ -151,6 +161,9 @@ type pullStep struct {
 	total  *int64
 	at     string
 }
+
+// hold is the step at which a pull waits for whoever began it.
+const hold = "hold"
 
 type Wait struct {
 	For time.Duration
@@ -174,15 +187,15 @@ func (s *Answered) Error() string { return s.text }
 func (e *Engine) pullClient() *http.Client {
 	dial := &net.Dialer{Timeout: 10 * time.Second, Control: func(_, address string, _ syscall.RawConn) error {
 		ap, err := netip.ParseAddrPort(address)
-		if err != nil || !e.Outside(netip.AddrPortFrom(ap.Addr().Unmap(), ap.Port())) {
+		if err != nil || !e.Outside(netip.AddrPortFrom(ap.Addr().Unmap(), ap.Port())) && !e.standsIn(address) {
 			return ErrPrivate
 		}
 		return nil
 	}}
 	return &http.Client{
 		Timeout: 2 * time.Minute,
-		Transport: &http.Transport{Proxy: nil, DialContext: dial.DialContext, TLSClientConfig: e.PullTLS, TLSHandshakeTimeout: 10 * time.Second,
-			ResponseHeaderTimeout: time.Minute, MaxResponseHeaderBytes: 64 << 10, DisableKeepAlives: true},
+		Transport: standing{e, &http.Transport{Proxy: nil, DialContext: dial.DialContext, TLSClientConfig: e.PullTLS, TLSHandshakeTimeout: 10 * time.Second,
+			ResponseHeaderTimeout: time.Minute, MaxResponseHeaderBytes: 64 << 10, MaxIdleConnsPerHost: atOnce, IdleConnTimeout: time.Minute}},
 		// A system's own answers never send the app elsewhere.
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
@@ -205,7 +218,7 @@ func (e *Engine) newPull(name string, c Credentials) (*Pulling, error) {
 	if err != nil || u.Scheme != "https" || !e.PullHosts(name, u.Host) {
 		return nil, RefusingOn("address", i18n.T("pull.address", "That isn’t {system}’s own address.", "system", v.Name))
 	}
-	return &Pulling{e: e, name: name, Label: v.Name, v: v.Pull, limits: v.Limits, Credentials: c, Host: u.Host, base: base, client: e.pullClient()}, nil
+	return &Pulling{e: e, name: name, Label: v.Name, v: v.Pull, limits: v.Limits, Credentials: c, Host: u.Host, base: base, client: e.pullClient(), answers: map[string][]byte{}}, nil
 }
 
 func (e *Engine) StartPull(ctx context.Context, v *Viewer, name string, c Credentials) (*ImportRun, error) {
@@ -311,8 +324,9 @@ func (e *Engine) PullAgain(ctx context.Context, v *Viewer, id int64) (*ImportRun
 		return nil, Refusing(400, i18n.T("pull.load_first", "Load the first pull before pulling what changed."))
 	}
 	var next int64
-	if err := e.db.QueryRowContext(ctx, `INSERT INTO import_run (kind, source, connection_id, file_name, since_at, started_at, started_by) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`,
-		r.Kind, r.Source, r.Conn, r.Name, since, e.Stamp(), NullID(v.ID)).Scan(&next); err != nil {
+	chosen, _ := json.Marshal(r.Summary.Chosen)
+	if err := e.db.QueryRowContext(ctx, `INSERT INTO import_run (kind, source, connection_id, file_name, since_at, started_at, started_by, summary) VALUES (?, ?, ?, ?, ?, ?, ?, json_object('chosen', json(?))) RETURNING id`,
+		r.Kind, r.Source, r.Conn, r.Name, since, e.Stamp(), NullID(v.ID), string(chosen)).Scan(&next); err != nil {
 		return nil, err
 	}
 	if err := e.Queue(ctx, e.db, "import_pull", fmt.Sprint(next), e.Now()); err != nil {
@@ -391,6 +405,7 @@ func (e *Engine) PullJob(ctx context.Context, j *Job) error {
 		return e.failImport(ctx, id, err)
 	}
 	err = p.work(ctx, j)
+	p.client.CloseIdleConnections()
 	if p.Staged != nil {
 		p.Staged.Close()
 	}
@@ -432,17 +447,30 @@ func (e *Engine) PullJob(ctx context.Context, j *Job) error {
 
 func (p *Pulling) work(ctx context.Context, j *Job) error {
 	e, id := p.e, p.r.ID
-	if j.Progress["described"] == 0 {
+	var described bool
+	if err := e.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM import_pull WHERE import_run_id = ?)`, id).Scan(&described); err != nil {
+		return err
+	}
+	var err error
+	if p.Staged, err = e.Staging(id, !described && j.Progress["begun"] == 0); err != nil {
+		return err
+	}
+	j.Progress["begun"] = 1
+	if err := p.answered(ctx); err != nil {
+		return err
+	}
+	if !described {
 		p.Manifest = &bundle.Manifest{Version: bundle.Version, Source: p.r.Source, Name: p.Label + " (" + p.r.Name + ")", At: e.Stamp()}
 		if err := p.v.Describe(ctx, p); err != nil {
-			return err
+			return cmp.Or(p.keepAnswers(ctx), err)
 		}
 		raw, _ := json.Marshal(p.Manifest)
-		db, err := e.Staging(id, true)
-		if err != nil {
+		if err := p.keepSetup(ctx); err != nil {
 			return err
 		}
-		db.Close()
+		if err := p.forgetAnswers(ctx); err != nil {
+			return err
+		}
 		tx, err := e.db.BeginTx(ctx, nil)
 		if err != nil {
 			return err
@@ -451,20 +479,12 @@ func (p *Pulling) work(ctx context.Context, j *Job) error {
 		if _, err := tx.ExecContext(ctx, `UPDATE import_run SET manifest = ? WHERE id = ?`, string(raw), id); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM import_pull WHERE import_run_id = ?`, id); err != nil {
-			return err
-		}
 		for i, s := range p.steps {
 			if _, err := tx.ExecContext(ctx, `INSERT INTO import_pull (import_run_id, step, object, total, position) VALUES (?, ?, ?, ?, ?)`, id, i, s.object, s.total, s.at); err != nil {
 				return err
 			}
 		}
-		j.Progress["described"] = 1
 		return tx.Commit()
-	}
-	var err error
-	if p.Staged, err = e.Staging(id, false); err != nil {
-		return err
 	}
 	for until := time.Now().Add(stageSlice); time.Now().Before(until); {
 		var step int64
@@ -475,22 +495,29 @@ func (p *Pulling) work(ctx context.Context, j *Job) error {
 		} else if err != nil {
 			return err
 		}
+		if object == hold {
+			j.Done = true
+			_, err := e.db.ExecContext(ctx, `UPDATE import_run SET summary = json_set(summary, '$.held', json('true')) WHERE id = ?`, id)
+			return err
+		}
 		lines, next, done, err := p.v.Page(ctx, p, object, at)
 		if err != nil {
-			return err
+			return cmp.Or(p.keepAnswers(ctx), err)
 		}
 		if err := p.keep(ctx, object, lines); err != nil {
 			return err
 		}
-		for _, x := range p.extra {
-			if err := p.keep(ctx, x.object, []bundle.Line{x.line}); err != nil {
+		if err := p.keepSetup(ctx); err != nil {
+			return err
+		}
+		if err := p.forgetAnswers(ctx); err != nil {
+			return err
+		}
+		fetched := p.Seen
+		if p.Seen = 0; fetched == 0 {
+			if err := p.Staged.QueryRowContext(ctx, `SELECT count(*) FROM import_row WHERE source_object = ?`, object).Scan(&fetched); err != nil {
 				return err
 			}
-		}
-		p.extra = nil
-		var fetched int64
-		if err := p.Staged.QueryRowContext(ctx, `SELECT count(*) FROM import_row WHERE source_object = ?`, object).Scan(&fetched); err != nil {
-			return err
 		}
 		if _, err := e.db.ExecContext(ctx, `UPDATE import_pull SET position = ?, fetched = ?, is_done = ? WHERE import_run_id = ? AND step = ?`, next, fetched, done, id, step); err != nil {
 			return err
@@ -502,13 +529,19 @@ func (p *Pulling) work(ctx context.Context, j *Job) error {
 	return nil
 }
 
+// keep stages lines of an object, with all that came beside them.
 func (p *Pulling) keep(ctx context.Context, object string, lines []bundle.Line) error {
 	tx, err := p.Staged.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
+	all := make([]extraLine, 0, len(lines)+len(p.extra))
 	for _, l := range lines {
+		all = append(all, extraLine{object, l})
+	}
+	for _, x := range append(all, p.extra...) {
+		object, l := x.object, x.line
 		if strings.TrimSpace(l.ID) == "" || len(l.ID) > 255 {
 			continue
 		}
@@ -517,7 +550,13 @@ func (p *Pulling) keep(ctx context.Context, object string, lines []bundle.Line) 
 			ON CONFLICT (source_object, source_id) DO UPDATE SET content = excluded.content, state = 'staged', note = ''`, object, l.ID, string(raw)); err != nil {
 			return err
 		}
+		for _, also := range l.Also {
+			if _, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO import_also (source_object, also, source_id) VALUES (?, ?, ?)`, object, also, l.ID); err != nil {
+				return err
+			}
+		}
 	}
+	p.extra = nil
 	return tx.Commit()
 }
 
@@ -535,9 +574,88 @@ func (p *Pulling) finish(ctx context.Context) error {
 			p.Manifest.Objects[i].Count = n
 		}
 	}
+	p.Manifest.Setup = nil
+	if err := Each(ctx, p.Staged, `SELECT tbl, count(*) FROM import_setup GROUP BY tbl`, nil, func(rows *sql.Rows) error {
+		var part bundle.SetupPart
+		err := rows.Scan(&part.Table, &part.Count)
+		p.Manifest.Setup = append(p.Manifest.Setup, part)
+		return err
+	}); err != nil {
+		return err
+	}
 	raw, _ := json.Marshal(p.Manifest)
 	_, err := p.e.db.ExecContext(ctx, `UPDATE import_run SET manifest = ?, state = 'mapping', waiting = '' WHERE id = ? AND state = 'receiving'`, string(raw), p.r.ID)
 	return err
+}
+
+// Remember keeps what a step learned of the source itself: its people, its objects' fields.
+func (p *Pulling) Remember(ctx context.Context) error {
+	raw, _ := json.Marshal(p.Manifest)
+	_, err := p.e.db.ExecContext(ctx, `UPDATE import_run SET manifest = ? WHERE id = ?`, string(raw), p.r.ID)
+	return err
+}
+
+// URL is the app's own address, or "" where it has none.
+func (p *Pulling) URL() string { return strings.TrimSuffix(p.e.URL, "/") }
+
+// Catalog is what the app has, for a source to name its own things beside.
+func (p *Pulling) Catalog() *Catalog { return p.e.Catalog() }
+
+// Total is how many a step will bring, once an earlier step has counted them.
+func (p *Pulling) Total(ctx context.Context, step string, n int64) error {
+	_, err := p.e.db.ExecContext(ctx, `UPDATE import_pull SET total = ? WHERE import_run_id = ? AND object = ?`, n, p.r.ID, step)
+	return err
+}
+
+// Hold has the pull wait there, once the steps before it are done, until whoever began it has read what it Tells and goes on.
+func (p *Pulling) Hold() { p.Step(hold, nil) }
+
+func (p *Pulling) Tell(ctx context.Context, survey any) error {
+	raw, err := json.Marshal(survey)
+	if err == nil {
+		p.r.Summary.Survey = raw
+		_, err = p.e.db.ExecContext(ctx, `UPDATE import_run SET summary = json_set(summary, '$.survey', json(?)) WHERE id = ?`, string(raw), p.r.ID)
+	}
+	return err
+}
+
+// Told reads what the pull told last.
+func (p *Pulling) Told(survey any) error { return json.Unmarshal(p.r.Summary.Survey, survey) }
+
+// Chosen is what the person answered, as they went on, to a question of that name.
+func (p *Pulling) Chosen(name string) string { return p.r.Summary.Chosen[name] }
+
+// GoOn has a pull that waits carry on, with what the person chose.
+func (e *Engine) GoOn(ctx context.Context, v *Viewer, id int64, chosen map[string]string) (*ImportRun, error) {
+	if err := OnlyAdmin(v); err != nil {
+		return nil, err
+	}
+	r, err := e.RunOf(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if !r.Held {
+		return nil, Refusing(409, i18n.T("pull.not_held", "This pull isn’t waiting for anyone."))
+	}
+	raw, _ := json.Marshal(chosen)
+	tx, err := e.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `UPDATE import_run SET summary = json_set(summary, '$.held', json('false'), '$.chosen', json(?)) WHERE id = ?`, string(raw), id); err != nil {
+		return nil, err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE import_pull SET is_done = 1 WHERE import_run_id = ? AND object = ?`, id, hold); err != nil {
+		return nil, err
+	}
+	if err := e.Queue(ctx, tx, "import_pull", fmt.Sprint(id), e.Now()); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return e.RunOf(ctx, id)
 }
 
 func (p *Pulling) Step(object string, total *int64) {
@@ -565,11 +683,55 @@ func (p *Pulling) Automation(a bundle.Automation) {
 }
 
 func (p *Pulling) Get(ctx context.Context, address string, into any) error {
-	_, body, err := p.Call(ctx, http.MethodGet, address, nil, "", 32<<20)
+	return p.ask(ctx, http.MethodGet, address, nil, into)
+}
+
+// Ask is a read whose question is too long for an address.
+func (p *Pulling) Ask(ctx context.Context, address string, question, into any) error {
+	raw, err := json.Marshal(question)
 	if err != nil {
 		return err
 	}
+	return p.ask(ctx, http.MethodPost, address, raw, into)
+}
+
+func (p *Pulling) ask(ctx context.Context, method, address string, question []byte, into any) error {
+	asked := address + " " + string(question)
+	p.mu.Lock()
+	body, had := p.answers[asked]
+	p.mu.Unlock()
+	if !had {
+		kind := ""
+		if question != nil {
+			kind = "application/json"
+		}
+		var err error
+		if _, body, err = p.Call(ctx, method, address, question, kind, 32<<20); err != nil {
+			return err
+		}
+		p.mu.Lock()
+		p.answers[asked] = body
+		p.mu.Unlock()
+	}
 	return p.Decode(body, into)
+}
+
+// atOnce is as many calls as a system minds from one caller.
+const atOnce = 5
+
+// Several does some things of a page side by side, and gives the first error of them in their order.
+func (p *Pulling) Several(n int, do func(i int) error) error {
+	errs, gate := make([]error, n), make(chan struct{}, atOnce)
+	var all sync.WaitGroup
+	for i := range n {
+		all.Go(func() {
+			gate <- struct{}{}
+			errs[i] = do(i)
+			<-gate
+		})
+	}
+	all.Wait()
+	return cmp.Or(errs...)
 }
 
 func (p *Pulling) Decode(body []byte, into any) error {
@@ -624,7 +786,9 @@ func (p *Pulling) Call(ctx context.Context, method, address string, body []byte,
 		case int64(len(raw)) > most:
 			return nil, nil, Refusing(400, i18n.T("pull.answer_big", "{system} sent an answer over {most}, larger than any page is. Nothing more was read.", "system", p.Label, "most", Bytes(most)))
 		}
+		p.mu.Lock()
 		p.Pause = max(p.Pause, p.limits(resp.Header))
+		p.mu.Unlock()
 		switch code := resp.StatusCode; {
 		case code >= 200 && code < 300:
 			return resp.Header, raw, nil
@@ -635,18 +799,20 @@ func (p *Pulling) Call(ctx context.Context, method, address string, body []byte,
 		case code == 401:
 			return nil, nil, &keyRefused{Refusing(400, i18n.T("pull.key_refused", "{system} didn’t accept the key. Check it was copied whole and has the access the steps name, or make a new one, then connect again.", "system", p.Label))}
 		case code == 429 || code == 503 || code == 403 && bytes.Contains(raw, []byte("REQUEST_LIMIT_EXCEEDED")):
-			d := time.Duration(0)
-			if s, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil && s > 0 {
-				d = time.Duration(min(s, 86400)) * time.Second
-			}
-			if d == 0 {
-				d = map[bool]time.Duration{true: time.Hour, false: 10 * time.Second}[code == 403]
-			}
-			return nil, nil, &Wait{d, i18n.T("pull.slow", "{system} asked {app} to slow down: the pull waits for its limit, then carries on.", "system", p.Label).String()}
+			return nil, nil, p.slowed(resp)
 		default:
 			return nil, nil, &Answered{code, fmt.Sprintf("%s answered %d to %s.", p.Label, code, u.Path)}
 		}
 	}
+}
+
+// slowed is the wait a system asks for: an hour where it only says that a day's calls are used up.
+func (p *Pulling) slowed(resp *http.Response) *Wait {
+	wait := map[bool]time.Duration{true: time.Hour, false: 10 * time.Second}[resp.StatusCode == 403]
+	if s, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil && s > 0 {
+		wait = time.Duration(min(s, 86400)) * time.Second
+	}
+	return &Wait{wait, i18n.T("pull.slow", "{system} asked {app} to slow down: the pull waits for its limit, then carries on.", "system", p.Label).String()}
 }
 
 func Optional(err error) error {
@@ -655,57 +821,6 @@ func Optional(err error) error {
 		return nil
 	}
 	return err
-}
-
-var unsafeName = regexp.MustCompile(`[^A-Za-z0-9_.-]`)
-
-func pulledFile(run int64, name string) string {
-	return path.Join("import", fmt.Sprintf("%d.files", run), unsafeName.ReplaceAllString(name, "_"))
-}
-
-func (p *Pulling) KeepFile(name string, body []byte) (string, error) {
-	dir := path.Dir(pulledFile(p.r.ID, name))
-	if err := p.e.Data.Mkdir(dir, 0o755); err != nil && !errors.Is(err, os.ErrExist) {
-		return "", err
-	}
-	f, err := p.e.Data.OpenFile(pulledFile(p.r.ID, name), os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
-	if err != nil {
-		return "", err
-	}
-	_, err = f.Write(body)
-	return path.Base(pulledFile(p.r.ID, name)), CmpErr(err, f.Close())
-}
-
-type pulled struct {
-	e   *Engine
-	run int64
-}
-
-func (f pulled) File(name string) (io.ReadCloser, int64, error) {
-	r, err := f.e.Data.Open(pulledFile(f.run, name))
-	if err != nil {
-		return nil, 0, err
-	}
-	info, err := r.Stat()
-	if err != nil || !info.Mode().IsRegular() {
-		r.Close()
-		return nil, 0, CmpErr(err, errors.New("not a file"))
-	}
-	return r, info.Size(), nil
-}
-
-func (e *Engine) dropPulled(id int64) {
-	dir := path.Dir(pulledFile(id, "x"))
-	d, err := e.Data.Open(dir)
-	if err != nil {
-		return
-	}
-	names, _ := d.Readdirnames(-1)
-	d.Close()
-	for _, n := range names {
-		e.Data.Remove(path.Join(dir, n))
-	}
-	e.Data.Remove(dir)
 }
 
 func WholeNum(v any) int64 {

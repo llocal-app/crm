@@ -87,6 +87,7 @@ func TestWhoOpensChangesAndStarsWhatIsShared(t *testing.T) {
 			return status
 		},
 	}
+	throw := map[string]string{"report": "/api/reports/", "dashboard": "/api/dashboards/", "view": "/api/views/"}
 	with := func(kind, whom string, edit bool) []engine.Share {
 		return []engine.Share{{With: kind, Whom: whom, Edit: edit}}
 	}
@@ -100,10 +101,10 @@ func TestWhoOpensChangesAndStarsWhatIsShared(t *testing.T) {
 		{"nobody", bo, []engine.Share{}, "", changes, "", ""},
 		{"a person", bo, with("user", "4", false), changes, changes, "", opens},
 		{"a person who may change it", bo, with("user", "4", true), changes, changes, "", changes},
-		{"a team", bo, with("team", "5", false), changes, changes, opens, ""},
+		{"a team, whose reader stays one", bo, with("team", "5", true), changes, changes, opens, ""},
 		{"the app's own audience", bo, with("dock", "7", true), changes, changes, "", changes},
 		{"everyone", ada, with("everyone", "", false), changes, changes, opens, opens},
-		{"everyone, to change", ada, with("everyone", "", true), changes, changes, changes, changes},
+		{"everyone, to change", ada, with("everyone", "", true), changes, changes, opens, changes},
 	} {
 		for kind, made := range make {
 			thing := made()
@@ -112,6 +113,11 @@ func TestWhoOpensChangesAndStarsWhatIsShared(t *testing.T) {
 			}
 			h.ask(x.by, "PUT", "/api/shared/"+kind+"/"+thing, map[string]any{"shared": x.shared})
 			for who, want := range map[person]string{ada: x.ada, bo: x.bo, cal: x.cal, dee: x.dee_} {
+				if path := throw[kind]; path != "" && (who == cal || who == dee) {
+					if status, _ := h.try(who, "", "DELETE", path+thing, nil, nil); status < 400 {
+						t.Errorf("a %s shared with %s was thrown away by %s", kind, x.what, who.name)
+					}
+				}
 				for road, open := range roads[kind] {
 					if open(who, thing) != (want != "") {
 						t.Errorf("a %s shared with %s, %s, for %s: open is %t", kind, x.what, road, who.name, want == "")

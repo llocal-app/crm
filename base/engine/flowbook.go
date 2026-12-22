@@ -20,6 +20,7 @@ type Flow struct {
 	Object    string        `json:"object,omitempty"`
 	Within    []int64       `json:"within,omitempty"`
 	Change    bool          `json:"may_change"`
+	Stop      bool          `json:"may_stop"` // whoever looks after any place it is kept to switches it off
 	Template  *string       `json:"template"`
 	On        bool          `json:"is_active"`
 	Live      *int          `json:"live_version"`
@@ -56,7 +57,7 @@ func scanFlow(rows *sql.Rows) (Flow, error) {
 	var object sql.NullString
 	var within string
 	err := rows.Scan(&f.ID, &f.Name, &within, &object, &f.Template, &f.On, &f.Live, &f.Latest, &f.Trigger, &f.LastRunAt, &f.LastState, &f.LastError, &f.FailedDay, &f.Running)
-	f.Object, f.Change = object.String, true
+	f.Object, f.Change, f.Stop = object.String, true, true
 	return f, CmpErr(err, json.Unmarshal([]byte(cmp.Or(within, "[]")), &f.Within))
 }
 
@@ -66,7 +67,7 @@ func (e *Engine) Flows(ctx context.Context, v *Viewer, place int64) ([]Flow, err
 	if place != 0 {
 		of, where, args = append(of, place), ` WHERE f.within = '[]' OR EXISTS (SELECT 1 FROM json_each(f.within) WHERE value = ?)`, append(args, place)
 	}
-	if err := e.keepsFlows(ctx, e.db, v, of); err != nil {
+	if err := e.keepsFlows(ctx, e.db, v, of, false); err != nil {
 		return nil, err
 	}
 	out := []Flow{}
@@ -76,12 +77,17 @@ func (e *Engine) Flows(ctx context.Context, v *Viewer, place int64) ([]Flow, err
 		if app := e.flowTriggers[f.Trigger].App; err == nil && f.Template != nil && f.Live == nil && app != "" && e.sibling(app) == nil {
 			return nil
 		}
-		if f.Change = v.Admin || slices.Equal(f.Within, of); !f.Change {
+		if !v.Admin && len(f.Within) == 0 {
 			f = Flow{ID: f.ID, Name: f.Name, Object: f.Object, On: f.On, Trigger: f.Trigger, Template: f.Template, Live: f.Live}
 		}
 		out = append(out, f)
 		return err
 	})
+	for i := range out {
+		if f := &out[i]; err == nil && len(f.Within) > 1 {
+			f.Change, err = e.keepsAll(ctx, v, f.Within)
+		}
+	}
 	if err != nil || e.flowPlaces == nil {
 		return out, err
 	}
@@ -96,14 +102,14 @@ func (e *Engine) readyIn(has []Flow, within []int64) (out []Flow) {
 		}
 		spec := r.spec
 		spec.Within = within
-		out = append(out, Flow{Name: spec.Name, Object: spec.Object, Within: within, Change: true, Template: &r.key, Trigger: spec.Trigger, Latest: 1, Versions: []FlowVersion{{Number: 1, FlowSpec: spec}}})
+		out = append(out, Flow{Name: spec.Name, Object: spec.Object, Within: within, Change: true, Stop: true, Template: &r.key, Trigger: spec.Trigger, Latest: 1, Versions: []FlowVersion{{Number: 1, FlowSpec: spec}}})
 	}
 	return out
 }
 
 // TakeReady makes a ready-made flow a place's own, with what whoever takes it filled in, and switches it on.
 func (e *Engine) TakeReady(ctx context.Context, v *Viewer, key string, spec FlowSpec) (id int64, err error) {
-	if err := e.keepsFlows(ctx, e.db, v, spec.Within); err != nil {
+	if err := e.keepsFlows(ctx, e.db, v, spec.Within, false); err != nil {
 		return 0, err
 	}
 	i := slices.IndexFunc(e.flowsReady, func(r readyFlow) bool { return r.key == key })
@@ -130,13 +136,18 @@ func (e *Engine) TakeReady(ctx context.Context, v *Viewer, key string, spec Flow
 }
 
 func (e *Engine) Flow(ctx context.Context, v *Viewer, id int64) (*Flow, error) {
-	if _, err := e.flowKept(ctx, e.db, v, id); err != nil {
+	within, err := e.flowOf(ctx, e.db, v, id, true)
+	if err != nil {
+		return nil, err
+	}
+	change, err := e.keepsAll(ctx, v, within)
+	if err != nil {
 		return nil, err
 	}
 	var f *Flow
-	err := Each(ctx, e.db, flowsSQL+` WHERE f.id = ?`, []any{e.Now().Add(-24 * time.Hour).UTC().Format(Stamp), id}, func(rows *sql.Rows) error {
+	err = Each(ctx, e.db, flowsSQL+` WHERE f.id = ?`, []any{e.Now().Add(-24 * time.Hour).UTC().Format(Stamp), id}, func(rows *sql.Rows) error {
 		one, err := scanFlow(rows)
-		f = &one
+		one.Change, f = change, &one
 		return err
 	})
 	if err != nil || f == nil {
@@ -247,7 +258,7 @@ func (e *Engine) SaveFlow(ctx context.Context, v *Viewer, spec FlowSpec) (id int
 		if err := e.vouch(w.Ctx, w.Tx, &spec); err != nil {
 			return err
 		}
-		if err := w.letOut(&spec); err != nil {
+		if err := e.letOut(w.Ctx, w.Tx, v, spec.ID, &spec); err != nil {
 			return err
 		}
 		if _, problems := w.e.Compile(w.Ctx, w.Tx, c, spec); len(problems) > 0 {
@@ -267,9 +278,9 @@ func (e *Engine) SaveFlow(ctx context.Context, v *Viewer, spec FlowSpec) (id int
 		} else if err := w.Exec(`UPDATE flow SET name = ?, within = ? WHERE id = ?`, strings.TrimSpace(spec.Name), placed(spec.Within), id); err != nil {
 			return flowName(err)
 		}
-		if err := w.Exec(`INSERT INTO flow_version (flow_id, number, trigger_kind, trigger_detail, criteria, steps, runs, stop_when, run_by, terms, created_at, created_by)
-			VALUES (?1, (SELECT coalesce(max(number), 0) + 1 FROM flow_version WHERE flow_id = ?1), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			append(append([]any{id}, spec.row()...), w.Now, w.Me())...); err != nil {
+		if err := w.Exec(`INSERT INTO flow_version (flow_id, number, trigger_kind, trigger_detail, criteria, steps, runs, stop_when, run_by, terms, created_at, created_by, by_admin)
+			VALUES (?1, (SELECT coalesce(max(number), 0) + 1 FROM flow_version WHERE flow_id = ?1), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			append(append([]any{id}, spec.row()...), w.Now, w.Me(), v.Admin)...); err != nil {
 			return err
 		}
 		was := spec.ID
@@ -313,7 +324,7 @@ func (e *Engine) SwitchFlow(ctx context.Context, v *Viewer, id int64, on bool, n
 		}
 	}
 	err := e.Write(ctx, v, func(w *Work) error {
-		if _, err := e.flowKept(w.Ctx, w.Tx, v, id); err != nil {
+		if _, err := e.flowOf(w.Ctx, w.Tx, v, id, !on); err != nil {
 			return err
 		}
 		var name string
@@ -329,6 +340,9 @@ func (e *Engine) SwitchFlow(ctx context.Context, v *Viewer, id int64, on bool, n
 		}
 		if len(problems) > 0 {
 			return &Error{Status: 400, Fields: problems}
+		}
+		if err := e.letOut(w.Ctx, w.Tx, v, id, &f.spec); err != nil {
+			return err
 		}
 		if err := w.Exec(`UPDATE flow SET is_active = 1, version_id = ? WHERE id = ?`, f.version, id); err != nil {
 			return err
@@ -387,9 +401,10 @@ func (e *Engine) version(ctx context.Context, q Queryer, c *Catalog, id int64, n
 	var detail, steps, by, terms, within string
 	var object sql.NullString
 	var vid int64
-	err := q.QueryRowContext(ctx, `SELECT v.id, v.number, f.name, f.within, o.name, v.trigger_kind, v.trigger_detail, v.criteria, v.steps, v.runs, v.stop_when, v.run_by, v.terms FROM flow f JOIN flow_version v ON v.flow_id = f.id
+	var maker int64
+	err := q.QueryRowContext(ctx, `SELECT v.id, v.number, coalesce(v.created_by, 0), f.name, f.within, o.name, v.trigger_kind, v.trigger_detail, v.criteria, v.steps, v.runs, v.stop_when, v.run_by, v.terms FROM flow f JOIN flow_version v ON v.flow_id = f.id
 		LEFT JOIN _object o ON o.id = f.object_id WHERE f.id = ? AND (v.number = ? OR ? = 0) ORDER BY v.number DESC LIMIT 1`, id, number, number).
-		Scan(&vid, &number, &spec.Name, &within, &object, &spec.Trigger, &detail, &spec.Criteria, &steps, &spec.Runs, &spec.Stop, &by, &terms)
+		Scan(&vid, &number, &maker, &spec.Name, &within, &object, &spec.Trigger, &detail, &spec.Criteria, &steps, &spec.Runs, &spec.Stop, &by, &terms)
 	if err == sql.ErrNoRows {
 		return nil, nil, Refusing(404, i18n.T("flow.no_version", "That flow has no such version."))
 	} else if err != nil {
@@ -400,7 +415,7 @@ func (e *Engine) version(ctx context.Context, q Queryer, c *Catalog, id int64, n
 		return nil, nil, err
 	}
 	f, problems := e.Compile(ctx, q, c, spec)
-	f.id, f.version, f.number = id, vid, number
+	f.id, f.version, f.number, f.maker = id, vid, number, maker
 	return f, problems, nil
 }
 

@@ -80,6 +80,8 @@ type Answer struct {
 	During string         `json:"during,omitempty"`
 	Says   []Saying       `json:"says,omitempty"`
 	Off    [][2]string    `json:"off,omitempty"`
+	Marks  []Key          `json:"marks,omitempty"`
+	Usual  *float64       `json:"usual,omitempty"`
 
 	of   []int64
 	like *Report
@@ -109,7 +111,6 @@ type Key struct {
 	Tone  string `json:"tone,omitempty"`
 	Color string `json:"color,omitempty"`
 	On    string `json:"on,omitempty"`
-	Query string `json:"query,omitempty"`
 }
 
 type Part struct {
@@ -118,9 +119,10 @@ type Part struct {
 }
 
 type Cell struct {
-	Count  int64 `json:"count"`
-	Values []any `json:"values"`
-	Of     []any `json:"of,omitempty"`
+	Count  int64  `json:"count"`
+	Values []any  `json:"values"`
+	Of     []any  `json:"of,omitempty"`
+	Query  string `json:"query,omitempty"`
 	figs   []fig
 
 	records func() []int64

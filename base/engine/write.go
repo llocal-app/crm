@@ -297,6 +297,9 @@ func (w *Work) Create(object string, input map[string]any) (int64, error) {
 	if w.e.scoped[o.Name] != nil && w.e.Select(w.C, w.V, o, false).Allows(o, "r", ToMake) == "0" {
 		return 0, Refusing(403, i18n.T("record.cant_make", "You can't make {plural}.", "plural", strings.ToLower(o.Plural)))
 	}
+	if err := w.counts(); err != nil {
+		return 0, err
+	}
 	ch := &Change{Object: o, New: true, Values: map[string]any{}, Columns: map[string]any{}, Viewer: w.V, Work: w, input: input}
 	w.take(ch, input)
 	if err := w.sees(ch); err != nil {

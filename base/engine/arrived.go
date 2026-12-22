@@ -105,7 +105,7 @@ func (l *loader) then(w *Work, sf bundle.Field, f *Field, fm FieldMap, text stri
 		id, _, err := l.point(w.Ctx, w.Tx, sf, f, text, true)
 		return f.kept(NullID(id)), err
 	case f.Of != nil:
-		ids, _, err := l.pointMany(w.Ctx, w.Tx, sf, f, text, true)
+		ids, _, _, err := l.pointMany(w.Ctx, w.Tx, sf, f, text, true)
 		return f.kept(ids), err
 	case f.Type == "stage":
 		if st := l.c.stageNamed(f.Object.Name, cmp.Or(fm.Values[text], text)); st != nil {

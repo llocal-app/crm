@@ -76,16 +76,20 @@ var setupTables = []SetupTable{
 		case row["audience"] != "everyone":
 			row["whom"] = recordsNamed(row["whom"], name)
 		}
+		// Shared with whom nobody here is, it is shared with nobody.
+		if row["whom"] == nil {
+			row["audience"] = nil
+		}
 	}},
 	{Table: "star", IDs: ofThing},
 	{Table: "view_columns", Only: "list_view_id IN (SELECT id FROM _list_view WHERE is_standard = 0)", IDs: fieldLists("columns")},
-	{Table: "flow", Only: ownFlow, Lacks: []string{"token_hash"}, IDs: placesNamed, Fits: func(_ context.Context, _ *Engine, row map[string]any) error {
+	{Table: "flow", Only: ownFlow, Lacks: []string{"token_hash", "day", "day_did"}, IDs: placesNamed, Fits: func(_ context.Context, _ *Engine, row map[string]any) error {
 		if within, said := row["within"]; said && within == nil {
 			return Refusing(400, i18n.T("flow.no_place", "What it was kept to isn’t here."))
 		}
 		return nil
 	}},
-	{Table: "flow_version", Only: "flow_id IN (SELECT id FROM flow WHERE " + ownFlow + ")", Outside: stepsWrite, IDs: func(e *Engine, row map[string]any, name Naming) {
+	{Table: "flow_version", Lacks: []string{"by_admin"}, Only: "flow_id IN (SELECT id FROM flow WHERE " + ownFlow + ")", Outside: stepsWrite, IDs: func(e *Engine, row map[string]any, name Naming) {
 		row["steps"], row["terms"] = e.renamed(Str(row["steps"]), name, nil), e.renamed(Str(row["terms"]), name, map[string]string{"holds": "record"})
 		row["trigger_detail"] = e.renamed(Str(row["trigger_detail"]), name, e.flowTriggers[Str(row["trigger_kind"])].Names)
 	}},
@@ -469,9 +473,9 @@ func (e *Engine) renamed(held string, name Naming, top map[string]string) string
 	return string(raw)
 }
 
-func (l *loader) setup(ctx context.Context, j *Job, b *bundle.Bundle, until func() bool) (bool, error) {
+func (l *loader) setup(ctx context.Context, j *Job, b setups, until func() bool) (bool, error) {
 	e := l.e
-	l.unshared = !slices.ContainsFunc(b.Manifest.Setup, func(p bundle.SetupPart) bool { return p.Table == "share" })
+	l.unshared = !slices.ContainsFunc(l.r.Manifest.Setup, func(p bundle.SetupPart) bool { return p.Table == "share" })
 	for p := j.Progress["part"]; p <= int64(len(e.setupTables)); p++ {
 		part := &SetupTable{Table: historyPart}
 		if p < int64(len(e.setupTables)) {
@@ -605,6 +609,7 @@ func (l *loader) name(ctx context.Context) Naming {
 		}
 		to, found := l.resolve(ctx, l.c, ref)
 		if !found {
+			l.missing = l.whoIsThere(ref)
 			return nil
 		}
 		return to
@@ -613,6 +618,7 @@ func (l *loader) name(ctx context.Context) Naming {
 
 func (l *loader) putBack(ctx context.Context, part *SetupTable, keys []fkey, pk string, row map[string]any) error {
 	e, table, name := l.e, part.Table, l.name(ctx)
+	l.missing = ""
 	old := WholeNum(row[pk])
 	var cols []string
 	var args []any
@@ -671,8 +677,7 @@ func (l *loader) putBack(ctx context.Context, part *SetupTable, keys []fkey, pk 
 	if part.Fits != nil {
 		var refusal *Error
 		if err := part.Fits(ctx, e, now); errors.As(err, &refusal) {
-			_, err = l.stage.ExecContext(ctx, `INSERT INTO setup_left (tbl, name, note) VALUES (?, ?, ?)`, table, cmp.Or(Str(row["name"]), Str(row[cmp.Or(part.Named, pk)])), refusal.Text)
-			return err
+			return l.left(ctx, table, cmp.Or(Str(row["name"]), Str(row[cmp.Or(part.Named, pk)])), refusal.Text)
 		} else if err != nil {
 			return err
 		}
@@ -709,6 +714,9 @@ func (l *loader) putBack(ctx context.Context, part *SetupTable, keys []fkey, pk 
 	}
 	if err != nil {
 		if strings.Contains(err.Error(), "constraint") {
+			if l.missing != "" {
+				return l.left(ctx, table, l.missing, i18n.T("import.not_here", "{name} isn’t here.", "name", l.missing).String())
+			}
 			return nil
 		}
 		return err
@@ -717,6 +725,20 @@ func (l *loader) putBack(ctx context.Context, part *SetupTable, keys []fkey, pk 
 		return nil
 	}
 	return l.kept(ctx, part, old, id, fix, row)
+}
+
+func (l *loader) left(ctx context.Context, table, name, note string) error {
+	_, err := l.stage.ExecContext(ctx, `INSERT INTO setup_left (tbl, name, note) VALUES (?, ?, ?)`, table, name, note)
+	return err
+}
+
+// whoIsThere names a person or a team a row of Setup points at.
+func (l *loader) whoIsThere(ref map[string]any) string {
+	if ref["user"] != nil {
+		return l.person(Str(ref["user"]))
+	}
+	name, _ := l.teamThere(Str(ref["team"]))
+	return cmp.Or(name, Str(ref["team"]))
 }
 
 func (l *loader) alike(ctx context.Context, part *SetupTable, cols []string, args []any) (int64, error) {
@@ -877,13 +899,20 @@ func (l *loader) resolve(ctx context.Context, c *Catalog, ref map[string]any) (a
 			return o.byName[field].ID, true
 		}
 	case ref["user"] != nil:
-		var id int64
+		id := l.users[Str(ref["user"])]
+		if id != 0 {
+			return id, true
+		}
 		if l.e.db.QueryRowContext(ctx, `SELECT id FROM _user WHERE lower(email) = ? AND gone_at IS NULL`, Str(ref["user"])).Scan(&id) == nil {
 			return id, true
 		}
 	case ref["team"] != nil:
 		var id int64
-		if l.e.db.QueryRowContext(ctx, `SELECT id FROM _group WHERE name = ? COLLATE NOCASE`, Str(ref["team"])).Scan(&id) == nil {
+		name, known := l.teamThere(Str(ref["team"]))
+		if !known {
+			name = Str(ref["team"])
+		}
+		if l.e.db.QueryRowContext(ctx, `SELECT id FROM _group WHERE name = ? COLLATE NOCASE`, name).Scan(&id) == nil {
 			return id, true
 		}
 	case ref["stage"] != nil:

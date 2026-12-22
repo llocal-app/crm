@@ -148,6 +148,7 @@ type Notice struct {
 	At        string `json:"created_at"`
 	Read      any    `json:"read_at"`
 	Says      any    `json:"says,omitempty"`
+	Page      string `json:"page,omitempty"` // where what an Admin is asked for is done
 	Once      string `json:"-"`
 }
 
@@ -205,6 +206,8 @@ func (e *Engine) noticesOf(ctx context.Context, v *Viewer, query string, args []
 		n.Once = once.String
 		if merge, ok := strings.CutPrefix(once.String, "merge:"); ok && n.Kind == "merged" {
 			n.Merge, _ = strconv.ParseInt(merge, 10, 64)
+		} else if page, ok := strings.CutPrefix(once.String, "ask:"); ok && n.Kind == "ask" {
+			n.Page, _, _ = strings.Cut(page, "#")
 		}
 		if o := c.ByID[Num(kind)]; o != nil {
 			n.Object, n.Name, n.Subject, n.Due, n.About = o.Name, e.Called(v, o, name.String), subject.String, due.String, about.String

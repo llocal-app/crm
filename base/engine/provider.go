@@ -65,24 +65,40 @@ func (g guarded) RoundTrip(r *http.Request) (*http.Response, error) {
 	if r.URL.Scheme != "https" || !g.e.OwnHost(g.kind, r.URL.Hostname()) || r.URL.Port() != "" && r.URL.Port() != "443" {
 		return nil, fmt.Errorf("%s is not one of %s's own addresses", r.URL.Host, g.kind)
 	}
-	if fake, ok := g.e.Hosts[r.URL.Hostname()]; ok {
+	return standing{g.e, g.inner}.RoundTrip(r)
+}
+
+// standing sends a call to the server that stands in for its host, where one does.
+type standing struct {
+	e     *Engine
+	inner http.RoundTripper
+}
+
+func (s standing) RoundTrip(r *http.Request) (*http.Response, error) {
+	if fake, ok := s.e.Hosts[r.URL.Hostname()]; ok {
 		to, _ := url.Parse(fake)
 		r = r.Clone(r.Context())
+		r.Header.Set("X-Forwarded-Host", r.URL.Host)
 		r.URL.Scheme, r.URL.Host, r.Host = to.Scheme, to.Host, to.Host
 	}
-	return g.inner.RoundTrip(r)
+	return s.inner.RoundTrip(r)
+}
+
+func (s standing) CloseIdleConnections() { (&http.Client{Transport: s.inner}).CloseIdleConnections() }
+
+func (e *Engine) standsIn(address string) bool {
+	for _, fake := range e.Hosts {
+		if u, err := url.Parse(fake); err == nil && u.Host == address {
+			return true
+		}
+	}
+	return false
 }
 
 func (e *Engine) Provider(kind string) *http.Client {
-	stand := map[string]bool{}
-	for _, fake := range e.Hosts {
-		if u, err := url.Parse(fake); err == nil {
-			stand[u.Host] = true
-		}
-	}
 	dial := &net.Dialer{Timeout: 5 * time.Second, Control: func(_, address string, _ syscall.RawConn) error {
 		ap, err := netip.ParseAddrPort(address)
-		if err != nil || !PublicAddress(netip.AddrPortFrom(ap.Addr().Unmap(), ap.Port())) && !stand[address] {
+		if err != nil || !PublicAddress(netip.AddrPortFrom(ap.Addr().Unmap(), ap.Port())) && !e.standsIn(address) {
 			return ErrPrivate
 		}
 		return nil

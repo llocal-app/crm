@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"database/sql"
 
 	"github.com/llocal-app/crm/base/bundle"
 )
@@ -56,6 +57,12 @@ func (e *Engine) Moved(do func(w *Work, run *ImportRun) error) { e.moved = appen
 // Remarks says in the check what the person should know of a file like this one, by how many of each object come.
 func (e *Engine) Remarks(say func(r *ImportRun, come func(object string) int64) []string) {
 	e.remarks = append(e.remarks, say)
+}
+
+// Checks is what an app counts of a move for itself, by how each object was mapped and what was read of the source: Own in
+// the check. The run says whether it is a trial.
+func (e *Engine) Checks(count func(ctx context.Context, r *ImportRun, as map[string]*ObjectMap, staged *sql.DB) (any, error)) {
+	e.checks = count
 }
 
 func (e *Engine) Beginning(do func(ctx context.Context, v *Viewer, run int64) error) {

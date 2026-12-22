@@ -279,8 +279,8 @@ func (e *Engine) boundTo(ctx context.Context, v *Viewer, b *Bond, app *Sibling, 
 	return one, nil
 }
 
-// vouched is SQL for whether the other app has just said that the viewer may read what a bond is to. A flow is nobody.
-func (e *Engine) vouched(v *Viewer, bond string) string {
+// sighted is SQL for whether the other app has just said that the viewer may read what a bond is to. A flow is nobody.
+func (e *Engine) sighted(v *Viewer, bond string) string {
 	if !v.Present() {
 		return "0"
 	}
@@ -289,7 +289,7 @@ func (e *Engine) vouched(v *Viewer, bond string) string {
 
 // waits counts, for whoever reads, the records of a linked app bound to one of ours that are not over there.
 func (s *Select) waits(b *Bond, rec string) string {
-	return fmt.Sprintf(`(SELECT nullif(count(*), 0) FROM bond w WHERE w.record_id = %s.id AND w.app = '%s' AND w.kind = '%s' AND w.is_over = 0 AND w.gone_at IS NULL AND %s)`, rec, b.App, b.Kind, s.e.vouched(s.v, "w"))
+	return fmt.Sprintf(`(SELECT nullif(count(*), 0) FROM bond w WHERE w.record_id = %s.id AND w.app = '%s' AND w.kind = '%s' AND w.is_over = 0 AND w.gone_at IS NULL AND %s)`, rec, b.App, b.Kind, s.e.sighted(s.v, "w"))
 }
 
 // Bind binds a record to one of a linked app's, in both, as the person: each app holds them to its own rules.

@@ -172,6 +172,30 @@ func TestReportsAnAppComputesAndGroupsOfSeveral(t *testing.T) {
 		}
 	}
 
+	if err := y.Update(y.ctx, y.readers[0], "chore", y.ids["Rig"], map[string]any{"beside": y.ids["Gull"], "lead": 3}, nil); err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range map[int]string{0: "beside [Gull], lead Cal", 2: "beside <nil>, lead Cal"} {
+		got, err := y.RunGadget(y.ctx, y.readers[i], "stream", nil, "en")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var said []string
+		for _, turned := range got.([]Happening)[0].Turned {
+			if turned.Field == "gear" {
+				continue
+			}
+			said = append(said, fmt.Sprint(turned.Field, " ", turned.Now))
+			if (turned.Now == nil) != (turned.New == nil) {
+				t.Errorf("the stream for %s gives the number of what it may not name: %+v", y.readers[i].Name, turned)
+			}
+		}
+		slices.Sort(said)
+		if got := strings.Join(said, ", "); got != want {
+			t.Errorf("what changed, for %s: %s; want %s", y.readers[i].Name, got, want)
+		}
+	}
+
 	y.Scope("chore", func(s *Select, rec string, _ Act) string {
 		return fmt.Sprintf("EXISTS (SELECT 1 FROM chore x WHERE x.id = %s.id AND x.lead = %d)", rec, s.Viewer().ID)
 	})

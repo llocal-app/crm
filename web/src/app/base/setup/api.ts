@@ -65,7 +65,7 @@ export interface FlowSpec {
 }
 export interface FlowVersion extends FlowSpec { number: number; created_at: string; 'created_by.name': string | null; problems?: string[] }
 export interface Flow {
-  id: number; name: string; object?: string; within?: number[]; may_change: boolean; template: string | null; is_active: boolean; live_version: number | null; latest_version: number; trigger: string;
+  id: number; name: string; object?: string; within?: number[]; may_change: boolean; may_stop: boolean; template: string | null; is_active: boolean; live_version: number | null; latest_version: number; trigger: string;
   last_run_at: string | null; last_run_state: string | null; last_run_error: string | null; failed_last_day: number; waiting_runs: number; versions?: FlowVersion[];
 }
 export interface Done {
@@ -126,6 +126,8 @@ export interface ImportRun {
     undone_at?: string; restored?: number; touched?: number; made?: Made[]; setup?: number };
   pulled?: { object: string; label?: string; to?: string; fetched: number; total: number | null; is_done: boolean }[]; waiting?: string; since_at?: string; has_token?: boolean; is_key_refused?: boolean;
   is_pull?: boolean; from?: string; is_day_first?: boolean;
+  /** A pull that waits for whoever began it to read what it found, and go on. */
+  is_held?: boolean; survey?: unknown;
 }
 export interface Credentials { address?: string; client_id?: string; secret?: string; email?: string; token?: string }
 export interface Match { source_object: string; source_id: string; name: string; record_id: number; record_name: string; from: string; why: 'id' | 'domain' | 'name'; field?: string; is_same: boolean | null }
@@ -137,7 +139,7 @@ export interface ObjectMap {
   fields: FieldMap[]; count: number; said?: number; unread?: number; problem?: string; note?: string; here?: number; needs?: Needed[]; matched?: 'id' | 'identity';
   not_read?: string; is_spread?: boolean;
 }
-export interface UserMap { source: string; name: string; email?: string; to?: number; is_matched?: boolean; matched_by?: 'email' | 'name'; records: number; is_team?: boolean }
+export interface UserMap { source: string; name: string; email?: string; to?: number; is_matched?: boolean; matched_by?: 'email' | 'name'; records: number; is_team?: boolean; has_left?: boolean }
 export interface Mapping { objects: ObjectMap[]; users: UserMap[] }
 export interface Automation { id?: string; name: string; kind: string; object?: string; does: string; is_active?: boolean; draft?: { kind: string; object: string }; note?: string }
 export interface ImportPlan { run: ImportRun; mapping: Mapping; is_kept: boolean; problems: number; rows: number; of: Kinds; need_bytes: number; free_bytes: number; runs_by_itself: boolean; made?: Made[]; not_moved: Automation[]; drafted?: Record<number, string>; beside?: { name: string; label: string }[]; earlier?: { source: string; started_at: string }[] }
@@ -149,7 +151,7 @@ export interface Changed { object: string; source: string; source_id: string; re
 export interface Landed { source_id: string; name: string; state: string; record_id?: number; note?: string; row: number }
 export interface EmptyLink { source_object: string; source_id: string; name: string; record_id?: number; field: string; to: string }
 export interface ImportCheck {
-  line: string; is_trial?: boolean; total: number; came: number; records: number; look: number; kept_back?: number; left_out?: number; left?: Noted[]; remarks?: string[]; flows?: { id: number; name: string; was_on: boolean; is_on: boolean }[]; outside?: { address: string; from: string[] }[]; differ: number; objects: CheckObject[];
+  line: string; is_trial?: boolean; total: number; came: number; records: number; look: number; kept_back?: number; left_out?: number; left?: Noted[]; remarks?: string[]; flows?: { id: number; name: string; was_on: boolean; is_on: boolean }[]; outside?: { address: string; from: string[] }[]; own?: unknown; differ: number; objects: CheckObject[];
   pipeline?: { object: string; stage: string; there: number; here: number; count: number }[]; sums?: { object: string; field: string; label: string; there: number; here: number }[];
   samples?: Sampled[]; owners: { matched: number; of: number }; empty_lookups: number; touched?: number; merged?: Noted[]; refused?: Noted[]; changes?: Changed[]; changed?: number; checked_at: string;
 }
@@ -263,6 +265,8 @@ export class SetupApi {
   forgetImport(id: number) { return firstValueFrom(this.http.delete(`/api/setup/imports/${id}`)); }
   canPull() { return firstValueFrom(this.http.get<{ can_keep_keys: boolean }>('/api/setup/pulls')); }
   startPull(from: string, c: Credentials) { return firstValueFrom(this.http.post<ImportRun>('/api/setup/pulls', { from, ...c })); }
+  goOn(id: number, chosen: Record<string, string>) { return firstValueFrom(this.http.post<ImportRun>(`/api/setup/imports/${id}/go`, { chosen })); }
+  peopleListed(id: number, list: Blob) { return firstValueFrom(this.http.post<ImportPlan>(`/api/setup/imports/${id}/people`, list)); }
   pullAgain(id: number) { return firstValueFrom(this.http.post<ImportRun>(`/api/setup/imports/${id}/again`, {})); }
   finishImport(id: number) { return firstValueFrom(this.http.post<ImportRun>(`/api/setup/imports/${id}/finish`, {})); }
   matches(id: number) { return firstValueFrom(this.http.get<Match[]>(`/api/setup/imports/${id}/matches`)); }

@@ -275,7 +275,11 @@ func checkFiles(k *Checking, at string, f Filter) {
 }
 
 func hasFiles(d *Doing, f Filter) (bool, error) {
-	has := d.e.Exists(d.Ctx, d.Q, `SELECT 1 FROM file WHERE record_id = ?`, d.id) == nil
+	of := "1"
+	if who := d.who(); who != nil {
+		of = d.e.ofFile(who)
+	}
+	has := d.e.Exists(d.Ctx, d.Q, `SELECT 1 FROM file f WHERE f.record_id = ? AND f.is_draft = 0 AND `+of, d.id) == nil
 	return has == (f.Op == "some"), nil
 }
 

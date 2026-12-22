@@ -44,6 +44,9 @@ var harborYard = define.App{
 			define.Date("shelved", "Shelved"),
 			define.Pick("work", "Work", "Hull", "Rig").Under("Hull", "Paint", "Other").Under("Rig", "Other"),
 			define.Picks("gear", "Gear", "Rope", "Paint"),
+			define.Rating("wear", "Wear"),
+			define.Slider("ready", "Ready"),
+			define.Formula("worry", "Worry", "number", "wear * (100 - ready) / 100"),
 		}},
 	},
 }
@@ -83,7 +86,7 @@ func newYard(t *testing.T) *yard {
 	make("boat", "Tern", map[string]any{"owner_id": 2})
 	make("boat", "Gull", map[string]any{})
 	make("chore", "Refit", map[string]any{"boat": "#Tern", "state": "Doing", "lead": 1, "cost": 900, "crew": []any{1, 2}, "beside": "#Tern;#Gull", "time": "1d 4h", "work": "Hull", "notes": "Painting the topsides, then management signs", "remark": "late payer"})
-	make("chore", "Hull", map[string]any{"boat": "#Tern", "state": "Doing", "lead": 2, "under": "#Refit", "cost": 500, "crew": 2, "work": "Hull/Other", "weight": 12.5})
+	make("chore", "Hull", map[string]any{"boat": "#Tern", "state": "Doing", "lead": 2, "under": "#Refit", "cost": 500, "crew": 2, "work": "Hull/Other", "weight": 12.5, "wear": 4, "ready": 50})
 	make("chore", "Sand", map[string]any{"state": "Ashore", "lead": 2, "under": "#Hull", "cost": 500, "crew": []any{3}, "beside": "#Gull", "time": 1800, "work": "Hull/Paint", "notes": "Topsides: two coats of paint"})
 	make("chore", "Rig", map[string]any{"boat": "#Gull", "state": "Waiting", "cost": 100, "work": "Rig/Other", "weight": "0.1"})
 	make("chore", "Mast", map[string]any{"boat": "#Gull", "state": "Ashore", "lead": 1, "under": "#Rig"})
@@ -236,7 +239,7 @@ func TestAFieldARecordDoesNotHave(t *testing.T) {
 	}
 	trait := y.traits["chore"]
 	trait.Absent = func(f *Field, at func(string) string) string {
-		if slices.Contains([]string{"cost", "crew", "beside", "notes"}, f.Name) {
+		if slices.Contains([]string{"cost", "crew", "beside", "notes", "worry"}, f.Name) {
 			return at("boat.name") + " = 'Gull'"
 		}
 		return ""
@@ -260,6 +263,7 @@ func TestAFieldARecordDoesNotHave(t *testing.T) {
 		{`[{"field": "cost", "op": "changed", "value": {}}]`, "", ""},
 		{`[{"field": "beside", "op": "count = 0", "value": []}]`, "", "Hull Mast Rig"},
 		{`[{"field": "under.cost", "op": "=", "value": 700}]`, "", ""},
+		{`[{"field": "worry", "op": "blank"}]`, "", "Hull Mast Rig"},
 		{`[{"field": "notes", "op": "matches", "value": "paint"}]`, "", "Refit Sand"},
 		{`[{"op": "matches", "value": "twice"}]`, "", ""},
 	} {
@@ -280,7 +284,7 @@ func TestAFieldARecordDoesNotHave(t *testing.T) {
 	if err := y.Update(y.ctx, ada, "chore", hull, map[string]any{"boat": y.ids["Tern"]}, nil); err != nil {
 		t.Fatal(err)
 	}
-	y.finds(t, `[{"field": "cost", "op": "=", "value": 700}, {"field": "crew", "op": "includes", "value": 3}]`, "", "Hull")
+	y.finds(t, `[{"field": "cost", "op": "=", "value": 700}, {"field": "crew", "op": "includes", "value": 3}, {"field": "worry", "op": "=", "value": 2}]`, "", "Hull")
 }
 
 func TestEachKindOfField(t *testing.T) {
@@ -293,6 +297,9 @@ func TestEachKindOfField(t *testing.T) {
 		{"time", `"2h 30m"`, `9000`, "2h 30m", `"soon"`},
 		{"weight", `"1234.000001"`, `1234.000001`, "1,234.000001", `0.0000001`},
 		{"work", `"Hull/Paint"`, `"Hull/Paint"`, "Hull / Paint", `"Paint/Hull"`},
+		{"wear", `4`, `4`, "4", `4.5`},
+		{"wear", `5`, `5`, "5", `6`},
+		{"ready", `0`, `0`, "0", `101`},
 	} {
 		set := func(raw string) error {
 			var v any

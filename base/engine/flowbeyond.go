@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -182,16 +181,20 @@ func lastCall(cause string) bool {
 // opened marks what follows has let through already, before the write it is a part of.
 type opened struct{}
 
-// follows refuses a flow that starts on what a linked app tells, or acts there, made or switched on by someone who may not open it.
+// follows refuses an Admin a flow that starts on what a linked app tells, or acts there, when they may not open it
+// themselves. Whoever keeps a place's flows is held to the steps an Admin put there by letOut.
 func (e *Engine) follows(ctx context.Context, v *Viewer, spec FlowSpec) error {
 	if err := e.owned(&spec); err != nil || ctx.Value(opened{}) != nil {
 		return nil
 	}
 	var apps []string
 	if start := e.flowTriggers[spec.Trigger]; start.App != "" {
-		if apps = append(apps, start.App); len(spec.Within) > 0 {
+		if apps = append(apps, start.App); len(spec.Within) > 0 || !v.Admin {
 			return RefusingOn("trigger", i18n.T("flow.beyond_kept", "Only a flow of the whole company starts on what a linked app tells."))
 		}
+	}
+	if !v.Admin {
+		return nil
 	}
 	eachStep(spec.Steps, func(s *Step) error {
 		if own, is := s.Own.(*Beyond); is && own.App != "" {
@@ -205,11 +208,4 @@ func (e *Engine) follows(ctx context.Context, v *Viewer, spec FlowSpec) error {
 		}
 	}
 	return nil
-}
-
-func (s *Step) beyond() string {
-	if own, is := s.Own.(*Beyond); is {
-		return fmt.Sprint(own.App, " ", own.Tool)
-	}
-	return ""
 }

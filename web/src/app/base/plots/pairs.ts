@@ -43,7 +43,7 @@ export class Pairs extends Plot {
     const names = two ? a.columns!.map(c => this.reports.group(c, a.across)) : a.values.slice(0, 2).map(v => v.label);
     const colors = two ? a.columns!.map((c, i) => toned(c.tone, toned(i ? '' : 'plan', 'var(--accent-fill)'))) : a.values.slice(0, 2).map((v, i) => toned(v.tone, toned(i ? '' : 'plan', 'var(--accent-fill)')));
     const of = (r: Bucket): Bar[] => figs.map((f, i) => { const cell = two ? r.cells?.[i] : r, v = a.values.length ? cell?.values[f] : cell?.count; return { cell, v: typeof v === 'number' ? v : 0, column: two ? a.columns![i] : undefined }; });
-    const all = a.rows.map(row => ({ row, bars: of(row) })), usual = a.kind ? a.totals?.values[1] : undefined;
+    const all = a.rows.map(row => ({ row, bars: of(row) })), usual = a.usual;
     const most = Math.max(1e-9, ...all.flatMap(p => p.bars.map(b => b.v)), typeof usual === 'number' ? usual : 0), y = (v: number) => floor - (v / most) * (floor - 24);
     const slot = w / Math.max(1, all.length), bw = Math.min(34, slot * 0.34), every = Math.ceil(54 / slot);
     const tails = apartOf(all.map(p => this.named(p.row)), Math.floor((slot * every) / 7));
@@ -54,7 +54,7 @@ export class Pairs extends Plot {
         const x = slot * i, mid = x + slot / 2, name = this.named(row), short = tails[i];
         return { row, x, name, said: i % every === 0 ? (short.length * 7 > slot * every ? short.slice(0, Math.max(3, Math.floor((slot * every) / 7) - 1)) + '…' : short) : '', bars: bars.map((b, j) => ({ ...b, x: mid + (j ? 1 : -1) * (bw / 2 + 1), y: y(b.v), d: bar(j ? mid + 1 : mid - 1 - bw, b.v) })) };
       }),
-      usual: typeof usual === 'number' ? { y: y(usual), said: t('plot.average', '{figure} on average', { figure: this.say(usual, 1) }) } : undefined,
+      usual: typeof usual === 'number' ? { y: y(usual), said: t('plot.average', '{figure} on average', { figure: this.say(usual) }) } : undefined,
     };
   });
 

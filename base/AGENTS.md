@@ -55,6 +55,9 @@ What isn't said is as in Setup: a name field, a section Details, the views All, 
 records open to edit. `Of` names the lookup to the record an object is lines of, `Under` the one its
 access follows.
 
+`define.Rating` is a whole number from 1 to 5, given with one press in a list too, and `define.Slider` one from 0 to 100: numbers
+to a formula, a filter and a report, by their field's `kind`, which a field made in Setup may have as well.
+
 Change the words and the next start carries it in: a new field, choice, view, stage or tab is made, and
 a changed title, colour or right takes the place of the old one wherever an admin has left it alone. A
 choice no longer said is switched off; a field, an object or a stage stays with what it holds. A field's
@@ -161,11 +164,22 @@ log. An app adds to it by name, in the part that owns the thing:
   follows the app's words until someone saves it or switches it on. Where flows are kept to places it is offered there
   instead, until `TakeReady` makes it one of the place's.
 
-**A place of its own.** `e.FlowsKeptTo(FlowPlaces{Object, Of, Keeps, Acts})` lets whoever `Keeps` a record of `Object` make
-flows `Within` it, that start on what is `Of` it alone. `Acts` gives the viewer such a flow reads and acts as, never the
-app's own: an app bounds it with `Viewer.Bound`, which its own `Scope`s read. `People` are who works there, whom `assign` with
-`here` hands work round. Only an Admin adds a call out to one. The
-screens take a `FlowPlace` (`web/flows/place.ts`), which says where they stand.
+**A place of its own.** `e.FlowsKeptTo(FlowPlaces{Object, Of, Keeps, Keepers, Acts})` lets whoever `Keeps` a record of `Object`
+make flows `Within` it, that start on what is `Of` it alone. `Keepers` are told what becomes of them. `People` are who works
+there, whom `assign` with `here` hands work round. The screens take a `FlowPlace` (`web/flows/place.ts`), which says where
+they stand. Whoever wrote such a flow gets nothing by it that they could not have themselves:
+
+- `Acts` gives the viewer it reads and acts as, never the app's own: an app bounds it with `Viewer.Bound`, which its own
+  `Scope`s read. Acting as whoever set it off, it still reads as itself, and does what both may: its viewer has `Both`, and
+  every `Scope` is asked of each. What it sets off has nobody to act as;
+- so a step reads as `d.Reads()`, does things as `d.V`, and prints a value with `e.SaidTo`, never by SQL of its own. What it says
+  to a person, `readBy` has read as they may too;
+- a call out is an Admin's whole step. Letters go outside to whom an Admin allows (`engine/addresses.go`): that is asked as the
+  flow is saved, as it runs and as the letter leaves. An app has others `KeptToList` too;
+- it makes and sends 500 things a day at most, counted in `Work.Create`, `Work.Note` and where a letter or a notice is written;
+- one kept to several places ends with whoever last saved it, once they no longer keep them all.
+
+A refusal's `Ask` is what an Admin alone allows. `<app-refused>` shows it with the button to allow it or to ask them.
 
 In the screens `add('flows', '*', {steps, triggers, conditions, values, words})` says the same names, each with its words
 and its form (`web/flows/kinds.ts`). `{{…}}` is read by `values/`, dates by `days/`.
@@ -221,8 +235,9 @@ with none draws nothing of it. A record bound to one of another app's is a **bon
 A report, a dashboard and a list view are saved things: each has an owner, whom it is shared with
 (`share`) and who starred it (`star`). `engine/share.go` is asked by every road. `e.Saves(Thing{Kind,
 Table, Page, …})` makes one of an app's own table, which has an `id`, a `name` and a `user_id`: then
-`e.Thing`, `e.Changing` and `e.Giving` say who may open, change and give it away, `/api/shared/{kind}/{id}`
-shares it, and `<app-share>`, `<app-shares>`, `<app-shared>` and `<app-star>` (`web/share/`) are its marks.
+`e.Thing` and `e.Changing` say who may open and change it, `e.Giving` who may give it away or throw it away:
+its owner, or an Admin, and never whom it is shared with. A share to change gives a role that changes no
+record nothing more than reading. `/api/shared/{kind}/{id}` shares it, and `<app-share>`, `<app-shares>`, `<app-shared>` and `<app-star>` (`web/share/`) are its marks.
 `e.ToAll` says who may share a kind with everyone. With `Called`, what one of the kind is, "Search or go to" finds each by its name.
 
 ```go
@@ -252,20 +267,21 @@ e.Reports(engine.ReportKind{Name: "laying_up", Title: i18n.T("laying_up.title", 
 - `How` says how its figures are worked out, behind an (i) beside its title.
 - `engine.Point(n, func() []int64, …)` is a point whose records are looked for only once it is pressed; `a.Of(ids)` then says which it is all of.
 - `a.Like(ctx, engine.Report{Rows: …, Chart: …})` answers with a report of the records themselves, narrowed as this one was asked.
-- An input's `Type` is a field's, or `object`, `field` (one of `Lookup`'s fields, of the types in `Of`), or `saved` (a saved thing of the kind `Lookup`).
+- An input's `Type` is a field's, or `object`, `field` (one of `Lookup`'s fields, of the types in `Of`), or `saved` (a saved thing of the kind `Lookup`). `Blank` says
+  what it means left empty.
 - `e.Queries("boat", func(ctx, v, query) ([]Filter, error))` reads an app's own query language: any report of boats is then narrowed by
   its `query` too. In the browser `add('report', '*', { query: Bar })` is the bar it is written in, given `query` and `said(query)`.
-- `add('report', 'boat', { opens })` opens the records behind a point the app's own way. A `Key` may carry the `Query` that finds the same.
+- `add('report', 'boat', { opens })` opens the records behind a point the app's own way. A point (`Cell`) may carry the `Query` that finds the same.
 
 `a.Query` is the saved filters as a query, `a.Inputs`, `a.From` and `a.To` what was asked. `e.List`, `e.Turns` and
 `e.Spans` answer it. What each chart reads of a row's values:
 
 | `Chart` | Values |
 |---|---|
-| `burn` | left, the guide, what the scope changed by |
+| `burn` | rows by day, each as the day ended or as it was at `Key.On` a moment: left, the guide, what the scope changed by; `a.Marks` are days to draw a line at |
 | `bands` | rows by day, a column for each band |
 | `dots` | the figure, its rolling average, the band's low and high; `Key.On` is the day, `Key.Tone` `late` an outlier (`UsualOf` works all three out) |
-| `pairs` | two figures, or two columns |
+| `pairs` | two columns, each bar with the records behind it, or two figures; `a.Usual` is drawn across |
 | `heat` | rows and columns |
 | `calendar` | rows by day |
 | `road` | `Key.On` or a date, `Key.Tone` `done` or `late`, and a percent if there is one |

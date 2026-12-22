@@ -46,9 +46,11 @@ type Check struct {
 	Remarks []string     `json:"remarks,omitempty"`
 	Flows   []FlowComing `json:"flows,omitempty"`
 	Outside []Outsider   `json:"outside,omitempty"`
-	Changes []Changed    `json:"changes,omitempty"`
-	Changed int64        `json:"changed,omitempty"`
-	At      string       `json:"checked_at"`
+	// Own is what the app counts for itself (Checks).
+	Own     any       `json:"own,omitempty"`
+	Changes []Changed `json:"changes,omitempty"`
+	Changed int64     `json:"changed,omitempty"`
+	At      string    `json:"checked_at"`
 }
 
 type Changed struct {
@@ -218,6 +220,11 @@ func (e *Engine) check(ctx context.Context, r *ImportRun, l *loader) (*Check, er
 	if err := e.acts(ctx, r, l, ch); err != nil {
 		return nil, err
 	}
+	if e.checks != nil {
+		if ch.Own, err = e.checks(ctx, r, l.maps, l.stage); err != nil {
+			return nil, err
+		}
+	}
 	for _, u := range r.Manifest.Users {
 		if u.Team || u.System {
 			continue
@@ -293,7 +300,7 @@ func (e *Engine) check(ctx context.Context, r *ImportRun, l *loader) (*Check, er
 			return n
 		})...)
 	}
-	if err := Each(ctx, l.stage, `SELECT tbl, name, note FROM setup_left ORDER BY id LIMIT 20`, nil, func(rows *sql.Rows) error {
+	if err := Each(ctx, l.stage, `SELECT DISTINCT tbl, name, note FROM setup_left ORDER BY id LIMIT 20`, nil, func(rows *sql.Rows) error {
 		n := Noted{}
 		err := rows.Scan(&n.Object, &n.Name, &n.Note)
 		n.Object, n.ID = "setup/"+n.Object, n.Name
@@ -776,7 +783,7 @@ func (e *Engine) sample(ctx context.Context, l *loader, om *ObjectMap, o *Object
 				}
 			}
 			p.There, p.Here = cmp.Or(ref, TextOf(raw)), got[f.Name+".name"]
-			if want, _, err = l.pointMany(ctx, e.db, sf, f, p.There.(string), true); err != nil {
+			if want, _, _, err = l.pointMany(ctx, e.db, sf, f, p.There.(string), true); err != nil {
 				return nil, err
 			}
 			got[f.Name], _ = c.parse(f, got[f.Name], true)

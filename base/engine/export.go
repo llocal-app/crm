@@ -234,11 +234,17 @@ func ExportObject(c *Catalog, o *Object) (bundle.Object, []*Field) {
 	so := bundle.Object{Name: o.Name, Label: o.Label, Plural: o.Plural, Becomes: o.Name, Custom: o.Custom}
 	var fields []*Field
 	for _, f := range o.Fields {
+		if f.Type == "formula" && f.Custom {
+			so.Formulas = append(so.Formulas, bundle.Formula{Name: f.Name, Label: f.Label, Help: f.Help, Gives: f.FormulaType, Formula: f.Formula})
+		}
 		if f.Column == "" || f.Object.Name == "record" || f.Type == "formula" || f.Type == "rank" || f.Rollup != nil && f.manual == nil ||
 			slices.ContainsFunc(o.Fields, func(x *Field) bool { return x.manual == f }) {
 			continue
 		}
 		bf := bundle.Field{Name: f.Name, Label: f.Label, Type: f.As(), Required: f.Required, Custom: f.Custom}
+		if f.Custom {
+			bf.Kind, bf.Help = f.Kind, f.Help
+		}
 		switch f.Type {
 		case "auto_number":
 			bf.Type = "text"
@@ -257,6 +263,12 @@ func ExportObject(c *Catalog, o *Object) (bundle.Object, []*Field) {
 					bf.Under = map[string]string{}
 				}
 				bf.Under[v.Value] = v.Parent
+			}
+			if look := (bundle.Look{Label: v.Label, Color: v.Color, Default: v.Default}); f.Custom && look != (bundle.Look{Label: strings.TrimPrefix(v.Value, v.Parent+"/")}) {
+				if bf.Looks == nil {
+					bf.Looks = map[string]bundle.Look{}
+				}
+				bf.Looks[v.Value] = look
 			}
 		}
 		so.Fields, fields = append(so.Fields, bf), append(fields, f)
