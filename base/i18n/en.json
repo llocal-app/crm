@@ -2960,6 +2960,7 @@
   "sample.removing": "Removing…",
   "sample.still_coming": "The sample data is still being added. Remove it once it is in.",
   "sample.stopped": "Adding the sample data stopped part-way",
+  "sample.stuck": "Removing the sample data stopped part-way",
   "sample.why": "See why",
   "saved.yours": "Only you",
   "schedule.closed": "{person} can't open this report, so it isn't sent to them.",

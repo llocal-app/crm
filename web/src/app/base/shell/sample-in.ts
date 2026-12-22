@@ -17,14 +17,14 @@ import { Toasts } from '../../ui/toasts';
           <span class="sample-b" role="progressbar" [attr.aria-label]="going()" [attr.aria-valuenow]="share()" aria-valuemin="0" aria-valuemax="100"><i [style.width.%]="share()"></i></span>
           <span class="num">{{ share() }}%</span>
         }
-      } @else if (state() === 'failed') {
-        <span class="sample-n"><app-i m="failed" [s]="16" /><b>{{ t('sample.stopped', 'Adding the sample data stopped part-way') }}</b></span>
+      } @else if (state() === 'failed' || state() === 'stuck') {
+        <span class="sample-n"><app-i m="failed" [s]="16" /><b>{{ state() === 'stuck' ? t('sample.stuck', 'Removing the sample data stopped part-way') : t('sample.stopped', 'Adding the sample data stopped part-way') }}</b></span>
         @if (admin()) {<a routerLink="/setup/work">{{ t('sample.why', 'See why') }}</a>}
       } @else {
         <span class="sample-n"><app-i m="records" [s]="16" /><b>{{ t('sample.in', 'Sample data is in') }}</b></span>
         <span class="meta sample-w">{{ t('sample.in.what', 'What you add yourself stays when it goes.') }}</span>
       }
-      @if (admin() && !busy()) {<button type="button" class="btn quiet sm" [disabled]="removing()" (click)="remove()">@if (removing()) {<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>}{{ removing() ? t('sample.removing', 'Removing…') : t('sample.remove', 'Remove sample data') }}</button>}
+      @if (admin() && !busy() && state() !== 'stuck') {<button type="button" class="btn quiet sm" [disabled]="removing()" (click)="remove()">@if (removing()) {<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>}{{ removing() ? t('sample.removing', 'Removing…') : t('sample.remove', 'Remove sample data') }}</button>}
     </div>
   `,
   styles: `
@@ -53,7 +53,11 @@ export class SampleIn {
 
   constructor() {
     let alive = true;
-    inject(DestroyRef).onDestroy(() => (alive = false));
+    // It goes when the sample has gone, whoever did the last of the work.
+    inject(DestroyRef).onDestroy(() => {
+      alive = false;
+      if (this.removing()) queueMicrotask(() => this.gone());
+    });
     effect(() => {
       if (!this.busy() || !this.admin()) return;
       untracked(async () => {
@@ -61,10 +65,7 @@ export class SampleIn {
         while (alive && this.busy()) {
           const worked = (await this.setup.workOnce().catch(() => ({ more: false }))).more;
           const run = (await this.setup.imports().catch(() => [])).find(r => r.id === this.api.cat()?.sample);
-          if (run && run.state !== 'loading' && !run.is_undoing) {
-            if (run.state === 'undone' && this.removing()) this.gone();
-            return void this.api.catalog.reload();
-          }
+          if (run && (run.stuck_job || (run.state !== 'loading' && !run.is_undoing))) return void this.api.catalog.reload();
           if (run) this.share.set(run.share ?? 0);
           if (!worked) await new Promise(done => setTimeout(done, 2500));
         }

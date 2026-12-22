@@ -37,7 +37,7 @@ export interface Catalog {
   me: { id: number; name: string; roles: string[]; teams: number[] | null; is_admin: boolean; language: string; language_chosen: boolean; home_app: string; queue_team_id: number | null; starred_views: number[]; view_columns: Record<number, string[]> };
   alone: boolean;
   sample: number;
-  sample_state?: 'loading' | 'checking' | 'done' | 'failed' | 'undoing';
+  sample_state?: 'loading' | 'checking' | 'done' | 'failed' | 'undoing' | 'stuck';
   keys?: string;
 }
 export interface Query { scope?: string; filters?: Filter[]; sort?: string[]; fields?: string[]; q?: string; after?: string; limit?: number }

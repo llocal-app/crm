@@ -33,7 +33,7 @@ func (e *Engine) SampleIn(ctx context.Context) (int64, error) {
 }
 
 func (e *Engine) SampleState(ctx context.Context) (id int64, state string, err error) {
-	err = e.db.QueryRowContext(ctx, `SELECT id, CASE WHEN EXISTS (SELECT 1 FROM job WHERE kind = 'import_undo' AND about = CAST(r.id AS TEXT)) THEN 'undoing' ELSE state END
+	err = e.db.QueryRowContext(ctx, `SELECT id, coalesce((SELECT iif(failed_at IS NULL, 'undoing', 'stuck') FROM job WHERE kind = 'import_undo' AND about = CAST(r.id AS TEXT)), state)
 		FROM import_run r WHERE kind = 'sample' AND state <> 'undone' ORDER BY id DESC LIMIT 1`).Scan(&id, &state)
 	return id, state, Ignore(err, sql.ErrNoRows)
 }
