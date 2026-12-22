@@ -14,13 +14,17 @@ func checkFind(k *Checking) {
 }
 
 func doFind(d *Doing) error {
-	o, ids, _, err := d.gather(foundMost)
+	o, ids, more, err := d.gather(foundMost)
+	all := ids
+	if err == nil && more {
+		_, all, _, err = d.gather(countMost)
+	}
 	if err != nil {
 		return err
 	}
 	d.out.idle = true
-	d.r.kept.Found, d.r.kept.FoundOf = ids, o.Name
-	d.Tells(i18n.T("flow.did.find", "{dry, select, yes {Would find} other {Found}} {n, plural, =0 {no {plural, lower}} one {one {object, lower}} other {# {plural, lower}}}", "n", len(ids), "object", o.Label, "plural", o.Plural))
+	d.r.kept.Found, d.r.kept.FoundOf, d.r.kept.FoundAll = ids, o.Name, len(all)
+	d.Tells(i18n.T("flow.did.find", "{dry, select, yes {Would find} other {Found}} {n, plural, =0 {no {plural, lower}} one {one {object, lower}} other {# {plural, lower}}}", "n", len(all), "object", o.Label, "plural", o.Plural))
 	return nil
 }
 
@@ -174,8 +178,11 @@ func checkMail(k *Checking) {
 	if s.Round != 0 {
 		k.Bad("round", Refusing(400, i18n.T("flow.tell_whom", "A message goes to a person, the owner, a team or a role.")))
 	}
-	if strings.TrimSpace(s.Step.Subject) == "" || strings.TrimSpace(s.Step.Message) == "" {
+	if strings.TrimSpace(s.Step.Subject) == "" || strings.TrimSpace(s.Step.Message) == "" && !s.Step.List {
 		k.Bad("message", Refusing(400, i18n.T("flow.mail_what", "A mail has a subject and something to say.")))
+	}
+	if s.Step.List && (k.e.flowLists == nil || k.facts.found == nil) {
+		k.Bad("list", Refusing(400, i18n.T("flow.mail_list", "Look records up in a step before, for the mail to list them.")))
 	}
 	s.address, s.subject = k.Message("address", s.Step.Address), k.Message("subject", s.Step.Subject)
 	k.Worded()
@@ -245,13 +252,15 @@ func doMail(d *Doing) error {
 			if l.Subject, err = d.Render(d.st.subject); err == nil {
 				l.Body, err = d.Message()
 			}
-			return err
+			if l.Subject = Cut(l.Subject, 255); err != nil || d.Dry || !d.st.List {
+				return err
+			}
+			return d.e.flowLists(d, &l)
 		}); err != nil {
 			return err
 		} else if d.Dry {
 			continue
 		}
-		l.Subject = Cut(l.Subject, 255)
 		if err := CmpErr(d.W.counts(), d.e.Post(d.Ctx, d.Q, "flow", l)); err != nil {
 			return err
 		}

@@ -93,6 +93,7 @@ type Step struct {
 	How     string         `json:"how,omitempty"`
 	Address string         `json:"address,omitempty"`
 	Subject string         `json:"subject,omitempty"`
+	List    bool           `json:"list,omitempty"` // a mail lists what was looked up
 	Message string         `json:"message,omitempty"`
 	Days    float64        `json:"days,omitempty"`
 	Hours   float64        `json:"hours,omitempty"`

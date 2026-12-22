@@ -69,7 +69,7 @@ func (e *Engine) written(ctx context.Context, o *Outgoing, answers bool) (bool, 
 	if err != nil || l == nil {
 		return false, err
 	}
-	o.Mail.Subject, o.Mail.Text, o.Mail.HTML, o.audience = Cut(l.Subject, 255), l.Body, l.HTML, l.Audience
+	o.Mail.Subject, o.Mail.Text, o.Mail.HTML, o.Mail.Name, o.audience = Cut(l.Subject, 255), l.Body, l.HTML, l.Name, l.Audience
 	for _, n := range notices {
 		o.told = append(o.told, n.ID)
 	}

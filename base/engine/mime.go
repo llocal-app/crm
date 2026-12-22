@@ -56,7 +56,11 @@ func header(v string) string {
 }
 
 func rfc5322(w io.Writer, m Message) error {
-	h := []string{"From: " + m.From, "Subject: " + header(m.Subject), "Message-ID: " + m.ID, "Date: " + m.Date.UTC().Format(time.RFC1123Z), "MIME-Version: 1.0"}
+	from := m.From
+	if m.Name != "" {
+		from = (&mail.Address{Name: m.Name, Address: m.From}).String()
+	}
+	h := []string{"From: " + from, "Subject: " + header(m.Subject), "Message-ID: " + m.ID, "Date: " + m.Date.UTC().Format(time.RFC1123Z), "MIME-Version: 1.0"}
 	if len(m.To) > 0 {
 		h = append(h, "To: "+strings.Join(m.To, ", "))
 	}

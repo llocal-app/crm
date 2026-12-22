@@ -152,7 +152,8 @@ type Notice struct {
 	At        string    `json:"created_at"`
 	Read      any       `json:"read_at"`
 	Says      any       `json:"says,omitempty"`
-	Page      string    `json:"page,omitempty"` // where what it tells of is read, or what an Admin is asked for done
+	Teller    string    `json:"teller,omitempty"` // the flow whose words these are
+	Page      string    `json:"page,omitempty"`   // where what it tells of is read, or what an Admin is asked for done
 	Flow      *FlowNews `json:"flow,omitempty"`
 	Ask       *Wish     `json:"ask,omitempty"`
 	Once      string    `json:"-"`
@@ -225,12 +226,39 @@ func (e *Engine) noticesOf(ctx context.Context, v *Viewer, query string, args []
 		out = append(out, n)
 		return nil
 	})
+	if err == nil {
+		err = e.tellers(ctx, out)
+	}
 	for _, fill := range e.notices.says {
 		if err == nil {
 			err = fill(ctx, v, out)
 		}
 	}
 	return out, err
+}
+
+// tellers names the flow that said each of these, where one did.
+func (e *Engine) tellers(ctx context.Context, all []Notice) error {
+	of, runs := map[int64][]*Notice{}, []int64{0}
+	for i, n := range all {
+		if run, said := strings.CutPrefix(n.Once, "flow_run:"); said {
+			run, _, _ = strings.Cut(run, ":")
+			id, _ := strconv.ParseInt(run, 10, 64)
+			of[id], runs = append(of[id], &all[i]), append(runs, id)
+		}
+	}
+	if len(of) == 0 {
+		return nil
+	}
+	return Each(ctx, e.db, `SELECT r.id, f.name FROM flow_run r JOIN flow_version v ON v.id = r.flow_version_id JOIN flow f ON f.id = v.flow_id WHERE r.id IN (`+Ints(runs)+`)`, nil, func(rows *sql.Rows) error {
+		var id int64
+		var name string
+		err := rows.Scan(&id, &name)
+		for _, n := range of[id] {
+			n.Teller = name
+		}
+		return err
+	})
 }
 
 func (e *Engine) BellLines(c *Catalog, v *Viewer) string {

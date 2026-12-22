@@ -281,6 +281,7 @@ func hasFiles(d *Doing, f Filter) (bool, error) {
 
 const (
 	foundMost = 100
+	countMost = 10_000
 	eachMost  = 1000
 )
 

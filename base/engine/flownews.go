@@ -24,6 +24,19 @@ type FlowNews struct {
 	Said *i18n.Msg `json:"said,omitempty"`
 }
 
+// Line says it in a few words.
+func (n FlowNews) Line() i18n.Msg {
+	switch n.Did {
+	case "failed":
+		return i18n.T("news.failed", "“{flow}” failed at step {n}", "flow", n.Name, "n", n.Step)
+	case "broken":
+		return i18n.T("news.broken", "“{flow}” can’t run any more", "flow", n.Name)
+	case "held":
+		return i18n.T("news.held", "“{flow}” is held back until tomorrow", "flow", n.Name)
+	}
+	return i18n.T("news.stopped", "“{flow}” is switched off", "flow", n.Name)
+}
+
 // Problem is what is wrong with a flow, and where in it.
 type Problem struct {
 	At   string `json:"at"`
