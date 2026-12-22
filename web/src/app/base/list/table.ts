@@ -8,7 +8,9 @@ import { t } from '../i18n';
 import { app } from '../manifest';
 import { InputOf } from '../form/input';
 import { Column } from './kind';
-import { Glyph, StageMark, Status, TaskMark } from '../marks/marks';
+import { Bunch, Line } from './lines';
+import { Make } from './make';
+import { Count, Glyph, StageMark, Status, TaskMark } from '../marks/marks';
 import { Pop } from '../marks/pop';
 import { ValueOf, deadline } from './value';
 
@@ -29,6 +31,7 @@ export function summary(api: Api, o: Obj) {
   return { name, stage, amount, date, sub, subs, next, owner, quiet, rest, asked, masked };
 }
 
+const next = (tr: HTMLTableRowElement, way: 'nextElementSibling' | 'previousElementSibling') => { let at = tr[way] as HTMLTableRowElement | null; while (at && !at.dataset['row']) at = at[way] as HTMLTableRowElement | null; return at; };
 const right = (kind: string) => kind === 'currency' || kind === 'number' || kind === 'percent';
 
 @Component({
@@ -57,7 +60,7 @@ const right = (kind: string) => kind === 'currency' || kind === 'number' || kind
 .sheet.wide .dt thead th:not(:first-child,.c-check+*){scroll-snap-align:start}
 .sheet.wide.rest{-webkit-mask:linear-gradient(90deg,#000 calc(100% - 48px),#0000);mask:linear-gradient(90deg,#000 calc(100% - 48px),#0000)}
 [dir=rtl] .sheet.wide.rest{-webkit-mask:linear-gradient(270deg,#000 calc(100% - 48px),#0000);mask:linear-gradient(270deg,#000 calc(100% - 48px),#0000)}`,
-  imports: [Glyph, InputOf, NgComponentOutlet, Pop, RouterLink, StageMark, Status, TaskMark, ValueOf],
+  imports: [Count, Glyph, InputOf, Make, NgComponentOutlet, Pop, RouterLink, StageMark, Status, TaskMark, ValueOf],
   template: `
     @let o = object();
     <div class="sheet hide-phone" [class.wide]="wide()" [class.rest]="rest()" [class.along]="along()" (scroll)="fits($any($event.target))">
@@ -67,8 +70,8 @@ const right = (kind: string) => kind === 'currency' || kind === 'number' || kind
             @if (picks()) {<th class="c-check"><input type="checkbox" [class.mixed]="some() && !every()" [checked]="every()" [attr.aria-label]="t('table.select_all', 'Select all {n, number}', { n: rows().length })" (change)="all()" /></th>}
             @for (f of columns(); track f.name) {
               @if ($index === 1 && own(); as c) {<th class="r c-open">{{ c.word }}</th>}
-              <th [class.r]="isRight(f)" [class.sorted]="sorted(f)" [attr.data-f]="f.name" [attr.aria-sort]="sorted(f) === 'up' ? 'ascending' : sorted(f) === 'down' ? 'descending' : null">
-                @if (f === sum().amount && stalls()) {<span class="amb-key"><i class="amb stale" aria-hidden="true"></i>{{ t('table.stalled_over', 'stalled {span}+', { span: stallSpan() }) }}</span>}<button type="button" class="th-b" (click)="sortBy.emit(f.name)">{{ f.label }}@if (sorted(f); as way) {<app-i [m]="way === 'up' ? 'sorted-up' : 'sorted-down'" [s]="12" [b]="true" />}</button>
+              <th [class.r]="isRight(f)" [class.sorted]="sorted(f)" [class.lift]="dragging() === f.name" (pointerdown)="lift($event, f)" [attr.data-f]="f.name" [attr.aria-sort]="sorted(f) === 'up' ? 'ascending' : sorted(f) === 'down' ? 'descending' : null">
+                @if (f === sum().amount && stalls()) {<span class="amb-key"><i class="amb stale" aria-hidden="true"></i>{{ t('table.stalled_over', 'stalled {span}+', { span: stallSpan() }) }}</span>}<button type="button" class="th-b" (click)="!arranging() && sortBy.emit(f.name)" (keydown)="arranging() && nudge($event, f)">{{ f.label }}@if (sorted(f); as way) {<app-i [m]="way === 'up' ? 'sorted-up' : 'sorted-down'" [s]="12" [b]="true" />}</button>
                 @if (arranging() && !f.is_name) {<button type="button" class="th-x" [attr.aria-label]="t('table.hide', 'Hide {field, lower}', { field: f.label })" [title]="t('table.hide', 'Hide {field, lower}', { field: f.label })" (click)="column.emit(f)"><app-i m="remove" [s]="12" [b]="true" /></button>}
               </th>
             }
@@ -83,7 +86,19 @@ const right = (kind: string) => kind === 'currency' || kind === 'number' || kind
           </tr>
         </thead>
         <tbody (keydown)="walk($event)">
-          @for (r of rows(); track r['id']) {
+          @for (x of laid(); track x.key) {
+            @if (x.bunch; as b) {
+              <tr class="grp"><td [attr.colspan]="wideAs()"><span class="grp-l">
+                <button type="button" class="grp-b" [attr.aria-expanded]="b.open" (click)="fold.emit(b)"><app-i [m]="b.open ? 'opens' : 'go'" [s]="14" [b]="true" />@if (b.value != null) {<app-value [object]="o.name" [field]="by()!" [rec]="valued(b)" [plain]="true" [long]="true" />} @else {<span class="meta">{{ t('list.no_value', 'No {field, lower}', { field: by()!.label }) }}</span>}</button>
+                <app-count [n]="b.count" />@if (sum().amount; as f) {@if (b.sums?.[f.name] != null) {<span class="meta">{{ api.money(b.sums![f.name]!) }}</span>}}
+                @if (makes()) {<app-make [object]="o.name" [preset]="preset(b)" [small]="true" (made)="made.emit($event)" />}
+              </span></td></tr>
+            } @else if (x.more; as b) {
+              <tr class="grp-m"><td [attr.colspan]="wideAs()"><button type="button" class="ch-more" (click)="further.emit(b)">{{ t('chart.more', '{n, number} more', { n: b.count - b.ids.length }) }}<app-i m="opens" [s]="14" [b]="true" /></button></td></tr>
+            } @else if (x.under; as over) {
+              @if (makes()) {<tr class="grp-m"><td [attr.colspan]="wideAs()" [style.--deep]="x.depth"><app-make class="mk-under" [object]="o.name" [preset]="beneath(over)" (made)="made.emit($event)" /></td></tr>}
+            } @else {
+            @let r = x.row!;
             <tr [class.sel]="selected().has(r['id'])" [class.live]="live().has(r['id'])" [attr.data-row]="r['id']">
               @if (picks()) {<td class="c-check"><input type="checkbox" [checked]="selected().has(r['id'])" [attr.aria-label]="t('table.select', 'Select {name}', { name: r[nameOf()] })" (change)="tick(r['id'])" /></td>}
               @for (f of columns(); track f.name) {
@@ -94,6 +109,7 @@ const right = (kind: string) => kind === 'currency' || kind === 'number' || kind
                       <app-input [object]="o.name" [field]="f" [rec]="draft()" (changed)="typed($event)" (done)="save()" />
                     </span>
                   } @else {
+                    @if (f.is_name && nested()) {<span class="deep" [style.--deep]="x.depth ?? 0">@if (x.kids) {<button type="button" [attr.aria-expanded]="opened().has(r['id'])" [attr.aria-label]="t('list.children_of', '{n, plural, one {# under {name}} other {# under {name}}}', { n: x.kids, name: r[nameOf()] })" [title]="t('list.children', '{n, number} under it', { n: x.kids })" (click)="unfold.emit(r['id'])"><app-i [m]="opened().has(r['id']) ? 'opens' : 'go'" [s]="14" [b]="true" /></button>}</span>}
                     @if (f === sum().amount && r[f.name] > 0) {<i class="amb" [class.stale]="isStale(r)" [class.rest]="api.closed(o.name, r)" [style.inline-size.px]="4 + (r[f.name] / widest()) * 56" aria-hidden="true"></i>}
                     <app-value [object]="o.name" [field]="f" [rec]="r" />@if (f.is_name && r['waiting_since']) {<span class="wt" [title]="t('table.wrote_why', 'They wrote last on a mail thread here, and wait on an answer')"><app-i m="mail" [s]="14" />{{ t('table.waits', 'Waits {span}', { span: waited(r['waiting_since']) }) }}</span>}
                     @if ((f === sum().date || !sum().date && f.is_name) && sum().quiet && isStale(r)) {<span class="qt"><app-value [object]="o.name" [field]="sum().quiet!" [rec]="r" [long]="true" /></span>}
@@ -105,6 +121,7 @@ const right = (kind: string) => kind === 'currency' || kind === 'number' || kind
               }
               @if (arranging()) {<td></td>}
             </tr>
+            }
           }
         </tbody>
         @if (totals()?.uncounted) {
@@ -122,10 +139,14 @@ const right = (kind: string) => kind === 'currency' || kind === 'number' || kind
           </tfoot>
         }
       </table>
+      @if (makes() && !by() && !going()) {<app-make [object]="o.name" (made)="made.emit($event)" />}
     </div>
     <ul class="plist only-phone" [attr.aria-label]="o.plural_label">
-      @for (r of rows(); track r['id']) {
-        <li [class.sel]="selected().has(r['id'])" [class.live]="live().has(r['id'])" [attr.data-row]="r['id']">
+      @for (x of laid(); track x.key) {
+        @if (x.bunch; as b) {<li class="grp"><button type="button" class="grp-b" [attr.aria-expanded]="b.open" (click)="fold.emit(b)"><app-i [m]="b.open ? 'opens' : 'go'" [s]="14" [b]="true" />@if (b.value != null) {<app-value [object]="o.name" [field]="by()!" [rec]="valued(b)" [plain]="true" [long]="true" />} @else {<span class="meta">{{ t('list.no_value', 'No {field, lower}', { field: by()!.label }) }}</span>}</button><app-count [n]="b.count" /></li>}
+        @else if (x.more; as b) {<li class="grp-m"><button type="button" class="ch-more" (click)="further.emit(b)">{{ t('chart.more', '{n, number} more', { n: b.count - b.ids.length }) }}<app-i m="opens" [s]="14" [b]="true" /></button></li>}
+        @else if (x.row; as r) {
+        <li [style.--deep]="x.depth || null" [class.sel]="selected().has(r['id'])" [class.live]="live().has(r['id'])" [attr.data-row]="r['id']">
           @if (picks()) {<input type="checkbox" [checked]="selected().has(r['id'])" [attr.aria-label]="t('table.select', 'Select {name}', { name: r[nameOf()] })" (change)="tick(r['id'])" />}
           <a [routerLink]="['/o', o.name, r['id']]">
             <b>@if (ticks()) {<app-task [done]="api.closed(o.name, r)" />}@if (numbered() && r['subject']) {{{ r['subject'] }} <span class="meta">{{ called(r[nameOf()]) }}</span>} @else {{{ called(r[nameOf()]) }}}</b>
@@ -148,7 +169,9 @@ const right = (kind: string) => kind === 'currency' || kind === 'number' || kind
               }
             </span>
           </a>
+          @if (x.kids) {<button type="button" class="deep-b" [attr.aria-expanded]="opened().has(r['id'])" [attr.aria-label]="t('list.children_of', '{n, plural, one {# under {name}} other {# under {name}}}', { n: x.kids, name: r[nameOf()] })" (click)="unfold.emit(r['id'])">{{ x.kids }}<app-i [m]="opened().has(r['id']) ? 'opens' : 'go'" [s]="14" [b]="true" /></button>}
         </li>
+        }
       }
     </ul>
     @if (totals()?.uncounted) {<p class="meta plist-f only-phone">{{ firstSaid() }}</p>}
@@ -171,9 +194,49 @@ export class Table {
   readonly picks = input(true);
   readonly arranging = input(false);
   readonly more = input<Field[]>([]);
+  readonly lines = input<Line[]>();
+  readonly by = input<Field>();
+  readonly nested = input<Field>();
+  readonly opened = input(new Set<number>());
+  readonly makes = input(false);
+  readonly going = input(false);
+  readonly fold = output<Bunch>();
+  readonly further = output<Bunch>();
+  readonly unfold = output<number>();
+  readonly made = output<Rec>();
   readonly column = output<Field>();
+  readonly order = output<string[]>();
   readonly sortBy = output<string>();
   readonly patched = output<Rec>();
+  protected readonly laid = computed<Line[]>(() => this.lines() ?? this.rows().map(row => ({ key: String(row['id']), row })));
+  protected wideAs() { return this.columns().length + (this.picks() ? 1 : 0) + (this.own() ? 1 : 0) + (this.arranging() ? 1 : 0); }
+  protected valued(b: Bunch): Rec { const f = this.by()!.name; return { [f]: b.value, [f + '.name']: b.label }; }
+  protected preset(b: Bunch): Rec { return b.value == null ? {} : this.valued(b); }
+  protected beneath(over: Rec): Rec { const f = this.nested()!.name; return { [f]: over['id'], [f + '.name']: over[this.nameOf()], [f + '.object']: this.object().name }; }
+
+  protected readonly dragging = signal('');
+  protected lift(e: PointerEvent, f: Field) {
+    if (!this.arranging() || f.is_name || (e.target as HTMLElement).closest('.th-x')) return;
+    e.preventDefault();
+    this.dragging.set(f.name);
+    const move = (m: PointerEvent) => {
+      const over = (document.elementFromPoint(m.clientX, m.clientY)?.closest('th[data-f]') as HTMLElement | null)?.dataset['f'], names = this.columns().map(x => x.name), from = names.indexOf(f.name), to = names.indexOf(over ?? '');
+      if (to < 1 || to === from) return;
+      names.splice(to, 0, ...names.splice(from, 1));
+      this.order.emit(names);
+    };
+    const drop = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', drop); this.dragging.set(''); };
+    addEventListener('pointermove', move);
+    addEventListener('pointerup', drop);
+  }
+  protected nudge(e: KeyboardEvent, f: Field) {
+    const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key], names = this.columns().map(x => x.name), from = names.indexOf(f.name), to = from + (by ?? 0);
+    if (!by || from < 1 || to < 1 || to >= names.length) return;
+    e.preventDefault();
+    names.splice(to, 0, ...names.splice(from, 1));
+    this.order.emit(names);
+    setTimeout(() => this.host.nativeElement.querySelector<HTMLElement>(`th[data-f="${f.name}"] .th-b`)?.focus());
+  }
   protected readonly api = inject(Api);
   private readonly toasts = inject(Toasts);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -338,7 +401,7 @@ export class Table {
       return td.querySelector<HTMLElement>('.pen')?.click();
     }
     const tr = td.parentElement as HTMLTableRowElement, at = [...tr.cells].indexOf(td as HTMLTableCellElement);
-    const to = e.key === 'ArrowRight' ? tr.cells[at + 1] : e.key === 'ArrowLeft' ? tr.cells[at - 1] : e.key === 'ArrowDown' ? (tr.nextElementSibling as HTMLTableRowElement | null)?.cells[at] : e.key === 'ArrowUp' ? (tr.previousElementSibling as HTMLTableRowElement | null)?.cells[at] : undefined;
+    const to = e.key === 'ArrowRight' ? tr.cells[at + 1] : e.key === 'ArrowLeft' ? tr.cells[at - 1] : e.key === 'ArrowDown' ? next(tr, 'nextElementSibling')?.cells[at] : e.key === 'ArrowUp' ? next(tr, 'previousElementSibling')?.cells[at] : undefined;
     if (!to) return;
     e.preventDefault();
     (to.matches('.c-check') ? to.querySelector('input')! : to).focus();

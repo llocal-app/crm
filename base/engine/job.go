@@ -378,7 +378,7 @@ func (e *Engine) dropField(ctx context.Context, j *Job) error {
 		return err
 	}
 	defer tx.Rollback()
-	steps := []string{fmt.Sprintf(`UPDATE _list_view SET board_field_id = NULL, layout = 'table' WHERE board_field_id = %d`, id)}
+	steps := []string{fmt.Sprintf(`UPDATE _list_view SET board_field_id = NULL, layout = 'table' WHERE board_field_id = %d`, id), fmt.Sprintf(`UPDATE _list_view SET group_field_id = NULL WHERE group_field_id = %d`, id)}
 	if f.Column != "" {
 		steps = append(steps, unlinking(f.Object.Table, f.Column)...)
 		if err := Each(ctx, tx, `SELECT m.name FROM sqlite_schema m JOIN pragma_index_info(m.name) i WHERE m.type = 'index' AND m.tbl_name = ? AND i.name = ? AND m.sql IS NOT NULL`,

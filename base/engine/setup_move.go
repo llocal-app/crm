@@ -13,14 +13,15 @@ import (
 	"github.com/llocal-app/crm/base/bundle"
 )
 
-var setupParts = []string{"folder", "report", "dashboard", "dashboard_tile", "report_schedule", "flow", "flow_version",
-	"_validation_rule", "_list_view", "business_hours", "business_hours_interval", "holiday", "holiday_hours", "team_hours",
+var setupParts = []string{"folder", "_list_view", "report", "dashboard", "dashboard_tile", "report_schedule", "share", "star", "view_columns", "flow", "flow_version",
+	"_validation_rule", "business_hours", "business_hours_interval", "holiday", "holiday_hours", "team_hours",
 	"object_access", "field_access", "team_object", "setup_audit", "field_history"}
 
 var setupStandard = map[string]string{"report": "template IS NULL", "dashboard": "template IS NULL", "flow": "template IS NULL", "_list_view": "is_standard = 0",
-	"flow_version": "flow_id IN (SELECT id FROM flow WHERE template IS NULL)", "dashboard_tile": "dashboard_id IN (SELECT id FROM dashboard WHERE template IS NULL)"}
+	"flow_version": "flow_id IN (SELECT id FROM flow WHERE template IS NULL)", "dashboard_tile": "dashboard_id IN (SELECT id FROM dashboard WHERE template IS NULL)",
+	"share": "audience IN ('everyone', 'user', 'team')", "view_columns": "list_view_id IN (SELECT id FROM _list_view WHERE is_standard = 0)"}
 
-var fieldLists = map[string][]string{"_list_view": {"columns", "filters", "sort"}}
+var fieldLists = map[string][]string{"_list_view": {"columns", "filters", "sort"}, "view_columns": {"columns"}}
 
 func (e *Engine) SetupParts(after string, tables ...string) {
 	e.setupParts = slices.Insert(e.setupParts, slices.Index(e.setupParts, after)+1, tables...)
@@ -80,6 +81,9 @@ func (e *Engine) exportSetup(ctx context.Context, w *bundle.Writer, m *bundle.Ma
 			}
 			if part == "flow_version" {
 				row["steps"] = e.portableSteps(ctx, Str(row["steps"]))
+			}
+			if err := e.portableSaved(ctx, c, part, row); err != nil {
+				return err
 			}
 			for _, col := range fieldLists[part] {
 				row[col] = e.portableFields(ctx, c, Str(row[col]))
@@ -166,6 +170,7 @@ func (e *Engine) portableSteps(ctx context.Context, steps string) string {
 
 func (l *loader) setup(ctx context.Context, j *Job, b *bundle.Bundle, until func() bool) (bool, error) {
 	e := l.e
+	l.unshared = !slices.ContainsFunc(b.Manifest.Setup, func(p bundle.SetupPart) bool { return p.Table == "share" })
 	for p := j.Progress["part"]; p < int64(len(e.setupParts)); p++ {
 		table := e.setupParts[p]
 		keys, err := foreignKeys(ctx, e.db, table)
@@ -263,6 +268,9 @@ func (l *loader) putBack(ctx context.Context, table string, keys []fkey, pk stri
 		if ref, ok := v.(map[string]any); ok {
 			to, found, later := l.resolve(ctx, c, ref)
 			if ref["row"] != nil {
+				if table := Str(ref["table"]); table != "" {
+					to, found = l.mapped(ctx, table, WholeNum(ref["row"]))
+				}
 				for _, k := range keys {
 					if k.from == col {
 						to, found = l.mapped(ctx, k.table, WholeNum(ref["row"]))
@@ -287,6 +295,9 @@ func (l *loader) putBack(ctx context.Context, table string, keys []fkey, pk stri
 		}
 		if table == "flow_version" && col == "steps" {
 			v = l.restoreSteps(ctx, Str(v))
+		}
+		if table == "dashboard_tile" && col == "settings" || table == "report" && col == "definition" {
+			v = l.restoreSaved(ctx, table, row)
 		}
 		if slices.Contains(fieldLists[table], col) {
 			v = l.restoreFields(ctx, Str(v))
@@ -370,6 +381,11 @@ func (l *loader) kept(ctx context.Context, table string, old, id int64, fix []la
 	}
 	if _, err := l.stage.ExecContext(ctx, `INSERT OR REPLACE INTO setup_id (tbl, old, new) VALUES (?, ?, ?)`, table, old, id); err != nil {
 		return err
+	}
+	if l.unshared && (row["folder_id"] != nil || table == "_list_view" && row["user_id"] == nil) {
+		if err := l.openToAll(ctx, table, id); err != nil {
+			return err
+		}
 	}
 	for _, f := range fix {
 		if _, err := l.stage.ExecContext(ctx, `INSERT OR REPLACE INTO setup_fix (tbl, new, col, ref) VALUES (?, ?, ?, ?)`, table, id, f.col, f.ref); err != nil {

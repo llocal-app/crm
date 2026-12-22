@@ -5,7 +5,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"maps"
 	"net/http"
 	"net/url"
@@ -35,7 +34,7 @@ func (a *App) reportRoutes(on shared) {
 	a.E.Handle("report_send", a.sendReport)
 	on.Tool("GET /api/reports", kit.Tool{Name: "list_reports", Title: "List reports",
 		Description: "The reports the person may open, their own and the shared ones, the ready-made among them: " +
-			"each one's id, name, folder, the object it is of and its definition. Run one with run_report."})
+			"each one's id, name, folder, the object it is of, its definition and whom it is shared with. kinds are the reports {app} works out itself, with the inputs each asks for. Run one with run_report."})
 	on.Tool("GET /api/reports/run", kit.Tool{Name: "run_report", Title: "Run a report",
 		Description: "A report's figures as the person may see them: how many records, a row for each group with its count and figures (and its figure in each column " +
 			"across, and the groups inside it), and the totals. Give the id of a saved report from list_reports, or a definition to ask something new: an object, up to two " +
@@ -45,7 +44,8 @@ func (a *App) reportRoutes(on shared) {
 			`definition? string: instead of id, JSON like {"object": "…", "rows": [{"field": "owner_id"}], "across": {"field": "created_at", "by": "month"}, `+
 				`"values": [{"fn": "count"}], "filters": [{"field": "created_at", "op": "=", "value": "this_quarter"}]}. A day is grouped by day, week, month, quarter, year or age. `+
 				`with names one related object: a lookup ("owner_id", its fields then "owner_id.name"), another object's lookup here ("<object>.<lookup>", its `+
-				`fields "<object>.<field>"), or "history" for the time in each stage ("history.stage", "history.days")`,
+				`fields "<object>.<field>"), or "history" for the time in each stage ("history.stage", "history.days"). A report {app} works out itself is {"kind": "…", "inputs": {…}, "filters": [...]}, `+
+				`its kind and what it asks for from list_reports' kinds, and during, a period, where it takes one`,
 			"period? string: put on the report's date in place of its own: this_quarter, last_quarter, this_month, last_month, this_year, last_30_days, last_90_days; a quarter and a year are the fiscal ones, this_calendar_quarter and this_calendar_year the calendar's",
 			"whose? string: mine, my_teams, team:<id> or user:<id>; left out, everything the person may read")})
 	on.Tool("GET /api/reports/rows", kit.Tool{Name: "report_records", Title: "Read the records behind a report",
@@ -58,10 +58,10 @@ func (a *App) reportRoutes(on shared) {
 	on.Tool("POST /api/reports", kit.Tool{Name: "save_report", Title: "Save a report",
 		Description: "Keeps a report the person can open again, answers it with its id. It is theirs alone unless folder names a shared folder, which is made if there is none. " +
 			"A definition that cannot be answered is refused with the reason. Ask the person before saving one they did not ask for.",
-		Input: Args("name string: what the report is called", "definition object: the question, as run_report's definition describes it", "folder? string: a shared folder's name; left out, the person's alone")})
+		Input: Args("name string: what the report is called", "definition object: the question, as run_report's definition describes it", "folder? string: a shared folder's name; left out, the person's alone", sharedWith)})
 	on.Tool("PUT /api/reports/{id}", kit.Tool{Name: "change_report", Title: "Change a saved report",
 		Description: "Replaces a saved report's name, folder and definition: its maker's to change, or an Admin's. A ready-made report stays as it is: save a copy with save_report.",
-		Input:       Args("id integer: the report's id", "name string", "definition object", "folder? string: a shared folder's name, or empty for the person's alone")})
+		Input:       Args("id integer: the report's id", "name string", "definition object", "folder? string: a shared folder's name, or empty for the person's alone", sharedWith)})
 	on.Tool("DELETE /api/reports/{id}", kit.Tool{Name: "delete_report", Title: "Delete a saved report",
 		Description: "Deletes a saved report for good, with its place on any dashboard and its schedules: its maker's to delete, or an Admin's. Ask the person first.",
 		Input:       Args("id integer: the report's id")})
@@ -73,28 +73,25 @@ func (a *App) reportRoutes(on shared) {
 }
 
 type saved struct {
+	*engine.Standing
 	ID         int64         `json:"id"`
 	Name       string        `json:"name"`
 	Folder     string        `json:"folder"`
-	Mine       bool          `json:"is_mine"`
 	Template   string        `json:"template,omitempty"`
 	Object     string        `json:"object"`
 	Definition engine.Report `json:"definition"`
-	MayChange  bool          `json:"may_change"`
 	UpdatedAt  string        `json:"updated_at"`
-	user       int64
 }
 
-const reportColumns = `r.id, r.name, coalesce(f.name, ''), coalesce(r.user_id, 0), coalesce(r.template, ''), o.name, r.definition, r.updated_at
+const reportColumns = `r.id, r.name, coalesce(f.name, ''), coalesce(r.template, ''), o.name, r.definition, r.updated_at
 	FROM report r JOIN _object o ON o.id = r.object_id LEFT JOIN folder f ON f.id = r.folder_id`
 
-func scanReport(v *engine.Viewer, row interface{ Scan(...any) error }) (*saved, error) {
+func scanReport(row interface{ Scan(...any) error }) (*saved, error) {
 	var s saved
 	var definition string
-	if err := row.Scan(&s.ID, &s.Name, &s.Folder, &s.user, &s.Template, &s.Object, &definition, &s.UpdatedAt); err != nil {
+	if err := row.Scan(&s.ID, &s.Name, &s.Folder, &s.Template, &s.Object, &definition, &s.UpdatedAt); err != nil {
 		return nil, err
 	}
-	s.Mine, s.MayChange = s.user == v.ID, s.Template == "" && (s.user == v.ID || v.Admin)
 	return &s, json.Unmarshal([]byte(definition), &s.Definition)
 }
 
@@ -107,23 +104,45 @@ func (a *App) reads(v *engine.Viewer) func(object string) bool {
 }
 
 func (a *App) reports(v *engine.Viewer, r *http.Request) (any, error) {
-	rows, err := a.DB.QueryContext(r.Context(), `SELECT `+reportColumns+` WHERE r.folder_id IS NOT NULL OR r.user_id = ? ORDER BY f.name IS NULL, f.name, r.name`, v.ID)
+	open, err := a.E.Things(r.Context(), v, "report")
+	if err != nil {
+		return nil, err
+	}
+	rows, err := a.DB.QueryContext(r.Context(), `SELECT `+reportColumns+` ORDER BY f.name IS NULL, f.name, r.name`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	list, reads := []*saved{}, a.reads(v)
 	for rows.Next() {
-		s, err := scanReport(v, rows)
+		s, err := scanReport(rows)
 		if err != nil {
 			return nil, err
 		}
-		if reads(s.Object) {
+		if s.Standing = open[s.ID]; s.Standing != nil && reads(s.Object) {
 			list = append(list, s)
 		}
 	}
 	folders, err := a.folders(r.Context(), "report")
-	return map[string]any{"reports": list, "folders": folders}, cmp.Or(err, rows.Err())
+	return map[string]any{"reports": list, "folders": folders, "kinds": a.reportKinds(v, a.Lang(r, v))}, cmp.Or(err, rows.Err())
+}
+
+type drawnKind struct {
+	Name   string          `json:"name"`
+	Title  string          `json:"title"`
+	About  string          `json:"about"`
+	Object string          `json:"object,omitempty"`
+	Chart  string          `json:"chart,omitempty"`
+	During string          `json:"during,omitempty"`
+	Inputs []*engine.Field `json:"inputs"`
+}
+
+func (a *App) reportKinds(v *engine.Viewer, lang string) []drawnKind {
+	out := []drawnKind{}
+	for _, k := range a.E.ReportKinds(v) {
+		out = append(out, drawnKind{k.Name, k.Title.In(lang), k.About.In(lang), k.Object, k.Chart, k.During, a.E.Asks(v, k.Inputs, lang)})
+	}
+	return out
 }
 
 func (a *App) folders(ctx context.Context, kind string) ([]string, error) {
@@ -152,11 +171,16 @@ func (a *App) reportObjects(v *engine.Viewer, r *http.Request) (any, error) {
 }
 
 func (a *App) kept(ctx context.Context, v *engine.Viewer, id int64) (*saved, error) {
-	s, err := scanReport(v, a.DB.QueryRowContext(ctx, `SELECT `+reportColumns+` WHERE r.id = ? AND (r.folder_id IS NOT NULL OR r.user_id = ?)`, id, v.ID))
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, engine.Refusing(http.StatusNotFound, i18n.T("report.none", "There's no such report, or it is someone's own."))
+	standing, err := a.E.Thing(ctx, v, "report", id)
+	if err != nil {
+		return nil, err
 	}
-	return s, err
+	s, err := scanReport(a.DB.QueryRowContext(ctx, `SELECT `+reportColumns+` WHERE r.id = ?`, id))
+	if err != nil {
+		return nil, err
+	}
+	s.Standing = standing
+	return s, nil
 }
 
 func (a *App) report(v *engine.Viewer, r *http.Request) (any, error) {
@@ -179,16 +203,22 @@ func (a *App) asking(v *engine.Viewer, r *http.Request) (engine.Report, *saved, 
 	}
 	if period := in.Get("period"); period != "" {
 		if _, _, ok := a.E.Catalog().Span(period, a.E.Now()); !ok {
-			return def, nil, engine.Refusing(400, i18n.T("report.period", "{period} is not a period: use this_quarter, last_quarter, this_month, last_month, this_year, last_30_days or the like.", "period", period))
+			return def, nil, noPeriod(period)
 		}
-		if on := a.dated(&def); on != "" {
+		if k, computed := a.E.ReportKind(def.Kind); computed {
+			def.During = map[bool]string{true: period}[k.During != ""]
+		} else if on := a.dated(&def); on != "" {
 			def.Filters = append(slices.DeleteFunc(slices.Clone(def.Filters), func(f engine.Filter) bool { return f.Field == on }), engine.Filter{Field: on, Op: "=", Value: period})
 		}
 	}
 	var err error
 	def.Whose, err = a.whoseRecords(r.Context(), v, cmp.Or(in.Get("whose"), def.Scope))
-	def.Sample = in.Get("sample") != "" && in.Get("sample") != "false"
+	def.Sample, def.Lang = in.Get("sample") != "" && in.Get("sample") != "false", a.Lang(r, v)
 	return def, from, err
+}
+
+func noPeriod(period string) error {
+	return engine.Refusing(400, i18n.T("report.period", "{period} is not a period: use this_quarter, last_quarter, this_month, last_month, this_year, last_30_days or the like.", "period", period))
 }
 
 func (a *App) dated(def *engine.Report) string {
@@ -300,17 +330,28 @@ func (a *App) reportRows(v *engine.Viewer, r *http.Request) (any, error) {
 
 func (a *App) saveReport(v *engine.Viewer, r *http.Request) (any, error) {
 	var in struct {
-		Name       string        `json:"name"`
-		Folder     string        `json:"folder"`
-		Definition engine.Report `json:"definition"`
+		Name       string          `json:"name"`
+		Folder     string          `json:"folder"`
+		Definition engine.Report   `json:"definition"`
+		Shared     *[]engine.Share `json:"shared"`
 	}
 	if err := Sent(r, &in); err != nil {
 		return nil, err
 	}
-	return a.keepReport(r.Context(), v, ID(r), in.Name, in.Folder, in.Definition)
+	return a.keepReport(r.Context(), v, ID(r), in.Name, in.Folder, in.Definition, in.Shared)
 }
 
-func (a *App) keepReport(ctx context.Context, v *engine.Viewer, id int64, name, folder string, def engine.Report) (*saved, error) {
+func foldered(was, now string, shared *[]engine.Share) *[]engine.Share {
+	if shared != nil || (was == "") == (now == "") {
+		return shared
+	}
+	if now == "" {
+		return &[]engine.Share{}
+	}
+	return &[]engine.Share{{With: engine.Everyone}}
+}
+
+func (a *App) keepReport(ctx context.Context, v *engine.Viewer, id int64, name, folder string, def engine.Report, shared *[]engine.Share) (*saved, error) {
 	if name = strings.TrimSpace(name); name == "" || len(name) > 120 {
 		return nil, engine.RefusingOn("name", i18n.T("report.named", "Give the report a name, of 120 letters at most."))
 	}
@@ -320,6 +361,9 @@ func (a *App) keepReport(ctx context.Context, v *engine.Viewer, id int64, name, 
 		return nil, err
 	}
 	c := a.E.Catalog()
+	if k, computed := a.E.ReportKind(def.Kind); computed {
+		def.Object = k.Object
+	}
 	o, _ := c.Object(def.Object)
 	var related any
 	if child, lookup, down := strings.Cut(def.With, "."); down {
@@ -329,48 +373,40 @@ func (a *App) keepReport(ctx context.Context, v *engine.Viewer, id int64, name, 
 		related = f.ID
 	}
 	definition, _ := json.Marshal(def)
+	was := ""
 	if id != 0 {
-		was, err := a.kept(ctx, v, id)
+		if _, err := a.E.Changing(ctx, v, "report", id); err != nil {
+			return nil, err
+		}
+		kept, err := a.kept(ctx, v, id)
 		if err != nil {
 			return nil, err
 		}
-		if err := a.mayChange(ctx, was); err != nil {
-			return nil, err
-		}
+		was = kept.Folder
 	}
-	err := a.E.Atomic(ctx, v, func(ctx context.Context, tx *sql.Tx) error {
-		folder, err := folderOf(ctx, tx, "report", folder)
+	err := a.E.Write(ctx, v, func(w *engine.Work) error {
+		in, err := folderOf(ctx, w.Tx, "report", folder)
 		if err != nil {
 			return err
 		}
-		at := a.E.Stamp()
 		if id == 0 {
-			res, err := tx.ExecContext(ctx, `INSERT INTO report (name, folder_id, user_id, object_id, related_field_id, definition, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?7, ?7)`,
-				name, folder, v.ID, o.ID, related, string(definition), at)
-			if err != nil {
+			if err := w.Tx.QueryRowContext(ctx, `INSERT INTO report (name, folder_id, user_id, object_id, related_field_id, definition, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?7, ?7) RETURNING id`,
+				name, in, v.ID, o.ID, related, string(definition), w.Now).Scan(&id); err != nil {
 				return err
 			}
-			id, err = res.LastInsertId()
+		} else if err := w.Exec(`UPDATE report SET name = ?, folder_id = ?, object_id = ?, related_field_id = ?, definition = ?, updated_at = ? WHERE id = ?`,
+			name, in, o.ID, related, string(definition), w.Now, id); err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `UPDATE report SET name = ?, folder_id = ?, object_id = ?, related_field_id = ?, definition = ?, updated_at = ? WHERE id = ?`,
-			name, folder, o.ID, related, string(definition), at, id)
-		return err
+		if to := foldered(was, folder, shared); to != nil {
+			return w.Share("report", id, *to)
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
 	return a.kept(ctx, v, id)
-}
-
-func (a *App) mayChange(ctx context.Context, s *saved) error {
-	switch {
-	case s.MayChange:
-		return nil
-	case s.Template != "":
-		return engine.Refusing(http.StatusForbidden, i18n.T("report.ready", "A ready-made report stays as it is: save a copy of it."))
-	}
-	return engine.Refusing(http.StatusForbidden, i18n.T("report.theirs", "This report is {person}’s to change: save a copy of it.", "person", a.nameOf(ctx, s.user)))
 }
 
 func folderOf(ctx context.Context, tx *sql.Tx, kind, name string) (id any, err error) {
@@ -390,18 +426,14 @@ func (a *App) nameOf(ctx context.Context, user int64) string {
 }
 
 func (a *App) deleteReport(v *engine.Viewer, r *http.Request) (any, error) {
-	was, err := a.kept(r.Context(), v, ID(r))
-	if err != nil {
-		return nil, err
-	}
-	if err := a.mayChange(r.Context(), was); err != nil {
+	if _, err := a.E.Giving(r.Context(), v, "report", ID(r)); err != nil {
 		return nil, err
 	}
 	return nil, a.E.Atomic(r.Context(), v, func(ctx context.Context, tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM job WHERE kind = 'report_send' AND about IN (SELECT CAST(id AS TEXT) FROM report_schedule WHERE report_id = ?)`, was.ID); err != nil {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM job WHERE kind = 'report_send' AND about IN (SELECT CAST(id AS TEXT) FROM report_schedule WHERE report_id = ?)`, ID(r)); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, `DELETE FROM report WHERE id = ?`, was.ID)
+		_, err := tx.ExecContext(ctx, `DELETE FROM report WHERE id = ?`, ID(r))
 		return err
 	})
 }
