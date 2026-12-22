@@ -35,7 +35,7 @@ import { vowel } from './words';
           <input class="fw-name" [value]="s.name" [placeholder]="t('flow.page.name_it', 'Name the flow')" [attr.aria-label]="t('flow.page.name', 'Flow name')" [class.invalid]="!!draft.said()['name']" (input)="draft.edit({ name: $any($event.target).value })" />
           <p class="fw-state">
             @if (f) {
-              <label class="pp-on" [title]="blocked() && !f.is_active ? blocked() : ''"><input type="checkbox" role="switch" class="swi" [checked]="f.is_active" [disabled]="!f.is_active && (!!blocked() || dirty())" [attr.aria-label]="t('pipelines.on', 'On')" (change)="turn($any($event.target).checked)" /><span>{{ f.is_active ? t('pipelines.on', 'On') : t('pipelines.off', 'Off') }}</span></label>
+              <label class="pp-on" [title]="blocked() && !f.is_active ? blocked() : ''"><input type="checkbox" role="switch" class="swi" [checked]="f.is_active" [disabled]="!f.is_active && (!!blocked() || dirty() || !f.may_change)" [attr.aria-label]="t('pipelines.on', 'On')" (change)="turn($any($event.target).checked)" /><span>{{ f.is_active ? t('pipelines.on', 'On') : t('pipelines.off', 'Off') }}</span></label>
               @if (f.is_active && f.live_version) {<span class="meta">{{ t('flow.page.version', 'Version {n}', { n: f.live_version }) }}</span>}
               @if (f.failed_last_day) {<app-late>{{ t('flow.page.failed_day', '{n, plural, one {# run} other {# runs}} failed in the last day', { n: f.failed_last_day }) }}</app-late>}
               @if (f.waiting_runs) {<span class="meta">{{ t('flow.page.waiting', '{n, number} waiting', { n: f.waiting_runs }) }}</span>}
@@ -50,6 +50,7 @@ import { vowel } from './words';
         <span class="grow"></span>
         <div class="fw-acts">
           <a class="fw-pin only-phone" [class.gone]="!headGone()" [routerLink]="place.root()" [attr.aria-label]="t('flow.page.back', 'Back to Flows')"><app-i m="back" [s]="16" [b]="true" /><b>{{ s.name || t('flows.new', 'New flow') }}</b><span class="meta">{{ f ? (f.is_active ? t('pipelines.on', 'On') : t('pipelines.off', 'Off')) : t('flow.page.unsaved', 'Not saved yet') }}</span></a>
+          @if (stops()) {<span class="meta">{{ t('flow.page.others', 'It is kept to more than you look after: you may only switch it off') }}</span>} @else {
           @if (s.object) {<button type="button" class="btn" [class.on]="trying()" [attr.aria-pressed]="trying()" (click)="trying.set(!trying()); draft.tried.set(undefined); quiet()">{{ t('flow.page.try', 'Try it') }}</button>}
           <button type="button" class="btn" [class.primary]="dirty() && !wrong()" [disabled]="!dirty() || busy()" [title]="wrong()" (click)="save()">{{ t('common.save', 'Save') }}</button>
           @if (f) {
@@ -59,10 +60,11 @@ import { vowel } from './words';
               @if (!f.template || kept) {<button type="button" role="menuitem" (click)="removing.set(true)"><app-i m="delete" [s]="16" />{{ t('flow.page.delete', 'Delete') }}</button>}
             </app-pop>
           }
+          }
         </div>
       </header>
 
-      @if (f && waits(); as v) {
+      @if (f && !stops() && waits(); as v) {
         <section class="fw-ver" [class.stop]="!!v.problems?.length || !!draft.unfinished().length" [attr.aria-label]="t('flow.page.saved', 'The saved version')">
           <p><app-phrase [of]="parts('flow.page.not_running', '{version} is saved and not running.{live, plural, =0 {} other { Version # still is.}}', { version: bold(t('flow.page.version', 'Version {n}', { n: v.number })), live: f.is_active ? f.live_version ?? 0 : 0 })" /></p>
           @if (v.problems?.length || draft.unfinished().length) {<ul>@for (p of v.problems ?? []; track p) {<li><app-i m="blocks" [s]="16" />{{ p }}</li>}@for (u of draft.unfinished(); track u.at) {<li><app-i m="blocks" [s]="16" /><button type="button" class="fw-fix" (click)="draft.open.set(u.at)">{{ u.text }}</button></li>}</ul>}
@@ -71,7 +73,7 @@ import { vowel } from './words';
       }
       @if (switchSaid()) {<p class="form-error" role="alert"><app-i m="late" [s]="18" />{{ switchSaid() }}</p>}
 
-      @if (f) {
+      @if (f && !stops()) {
         <nav class="views fw-tabs" [attr.aria-label]="t('flow.page.flow', 'Flow')">@for (x of tabs; track x[0]) {<a [class.on]="tab() === x[0]" [attr.aria-current]="tab() === x[0] ? 'page' : null" (click)="tab.set(x[0])" tabindex="0" (keydown.enter)="tab.set(x[0])">{{ x[1] }}</a>}</nav>
       }
 
@@ -84,9 +86,9 @@ import { vowel } from './words';
               @if (triedSaid()) {<app-late>{{ triedSaid() }}</app-late>} @else if (draft.tried() && !draft.tried()!.length) {<span class="meta">{{ t('flow.page.no_steps', 'It has no steps to try.') }}</span>}
             </section>
           }
-          <app-flow-rail />
+          <app-flow-rail [attr.inert]="stops() ? '' : null" />
         </div>
-        @if (f) {<app-flow-log [flow]="f.id" [version]="latest()?.number ?? 0" [act]="act() === 'fix'" (fix)="fix($event)" />}
+        @if (f && !stops()) {<app-flow-log [flow]="f.id" [version]="latest()?.number ?? 0" [act]="act() === 'fix'" (fix)="fix($event)" />}
         <div class="fw-side" #side aria-hidden="true"></div>
       </div>
       <ui-dialog [heading]="t('flow.page.delete_q', 'Delete “{name}”?', { name: brief(s.name) })" [open]="removing()" (closed)="removing.set(false)">
@@ -124,6 +126,7 @@ export class SetupFlow {
   protected readonly flow = signal<Flow | undefined>(undefined);
   protected readonly failed = signal('');
   protected readonly switchSaid = signal('');
+  protected readonly stops = computed(() => !!this.flow() && !this.flow()!.may_change);
   protected readonly busy = signal(false);
   protected readonly tab = signal<'steps' | 'runs'>('steps');
   protected readonly trying = signal(false);
@@ -247,8 +250,8 @@ export class SetupFlow {
     if (f) this.flow.set(f);
     this.log()?.load();
   }
-  private refused(e: unknown) {
-    this.switchSaid.set(this.draft.refused(e));
+  private refused(e: unknown, again: () => void) {
+    this.switchSaid.set(this.draft.refused(e, again));
     this.tab.set('steps');
   }
 
@@ -265,7 +268,7 @@ export class SetupFlow {
       this.log()?.load();
       if (made) this.router.navigate(this.place.to(f.id), { replaceUrl: true });
     } catch (e) {
-      this.refused(e);
+      this.refused(e, () => this.save());
     } finally {
       this.busy.set(false);
     }
@@ -280,7 +283,7 @@ export class SetupFlow {
       this.toasts.show(t('flow.page.turned', '“{name}” {on, select, yes {is on, running version {n}} other {is off}}', { name: brief(f.name), on: on ? 'yes' : 'no', n: f.live_version }));
     } catch (e) {
       this.flow.update(f => ({ ...f! }));
-      this.refused(e);
+      this.refused(e, () => this.turn(on));
       if (!Object.keys(this.draft.said()).length) this.switchSaid.set(refusal(e).lines.map(l => l.text).join(' '));
     } finally {
       this.busy.set(false);
@@ -297,7 +300,7 @@ export class SetupFlow {
       this.draft.tried.set(await this.setup.tryFlow(clean(this.draft.spec()!), hit.id));
       this.draft.said.set({});
     } catch (e) {
-      this.refused(e);
+      this.refused(e, () => this.tryOn(hit));
       this.triedSaid.set(Object.keys(this.draft.said()).length ? t('flow.page.cant_try', 'It can’t be tried until what is marked is put right.') : refusal(e).lines[0].text);
     }
   }

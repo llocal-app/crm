@@ -85,6 +85,8 @@ type MailState struct {
 	Sent    int          `json:"sent"` // in the last day
 	Failed  []FailedMail `json:"failed"`
 	Kept    []KeptMail   `json:"kept,omitempty"` // what the stand-in has, newest first
+	// Outside are whom outside an Admin allows, where letters are kept to that.
+	Outside []OutsideAddress `json:"outside,omitempty"`
 }
 
 type KeptMail struct {
@@ -110,6 +112,9 @@ func (e *Engine) MailState(ctx context.Context, v *Viewer) (*MailState, error) {
 	m := &MailState{Failed: []FailedMail{}}
 	box, host, err := e.goesBy(ctx, e.db, "notice", 0)
 	if err != nil {
+		return nil, err
+	}
+	if m.Outside, err = e.outsideAddresses(ctx); err != nil {
 		return nil, err
 	}
 	if box != 0 {
@@ -194,9 +199,8 @@ func (e *Engine) goesBy(ctx context.Context, q Queryer, purpose string, user int
 
 func (e *Engine) ours(ctx context.Context, to []string) (bool, error) {
 	for _, address := range to {
-		err := e.Exists(ctx, e.db, `SELECT 1 FROM _user WHERE lower(email) = lower(?) AND gone_at IS NULL`, address)
-		if err != nil {
-			return false, Ignore(err, sql.ErrNoRows)
+		if person, err := whose(ctx, e.db, address); err != nil || person == 0 {
+			return false, err
 		}
 	}
 	return true, nil

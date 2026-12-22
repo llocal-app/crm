@@ -79,13 +79,13 @@ var setupTables = []SetupTable{
 	}},
 	{Table: "star", IDs: ofThing},
 	{Table: "view_columns", Only: "list_view_id IN (SELECT id FROM _list_view WHERE is_standard = 0)", IDs: fieldLists("columns")},
-	{Table: "flow", Only: ownFlow, Lacks: []string{"token_hash"}, IDs: placesNamed, Fits: func(_ context.Context, _ *Engine, row map[string]any) error {
+	{Table: "flow", Only: ownFlow, Lacks: []string{"token_hash", "day", "day_did"}, IDs: placesNamed, Fits: func(_ context.Context, _ *Engine, row map[string]any) error {
 		if within, said := row["within"]; said && within == nil {
 			return Refusing(400, i18n.T("flow.no_place", "What it was kept to isn’t here."))
 		}
 		return nil
 	}},
-	{Table: "flow_version", Only: "flow_id IN (SELECT id FROM flow WHERE " + ownFlow + ")", Outside: stepsWrite, IDs: func(e *Engine, row map[string]any, name Naming) {
+	{Table: "flow_version", Lacks: []string{"by_admin"}, Only: "flow_id IN (SELECT id FROM flow WHERE " + ownFlow + ")", Outside: stepsWrite, IDs: func(e *Engine, row map[string]any, name Naming) {
 		row["steps"], row["terms"] = e.renamed(Str(row["steps"]), name, nil), e.renamed(Str(row["terms"]), name, map[string]string{"holds": "record"})
 		row["trigger_detail"] = e.renamed(Str(row["trigger_detail"]), name, e.flowTriggers[Str(row["trigger_kind"])].Names)
 	}},

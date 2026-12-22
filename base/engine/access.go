@@ -58,9 +58,18 @@ func root(o *Object) *Object {
 
 type Rules struct{}
 
-func (Rules) Reach(v *Viewer, o *Object, change bool) Reach {
+func (r Rules) Reach(v *Viewer, o *Object, change bool) Reach {
 	o = root(o)
 	if v == nil {
+		return Reach{}
+	}
+	if v.Both != nil {
+		one, other := r.Reach(v.Both[0], o, change), r.Reach(v.Both[1], o, change)
+		if one.All {
+			return other
+		} else if other.All {
+			return one
+		}
 		return Reach{}
 	}
 	if v.Admin {
@@ -80,6 +89,8 @@ func (r Rules) May(v *Viewer, o *Object, act string) bool {
 	switch {
 	case v == nil:
 		return false
+	case v.Both != nil:
+		return r.May(v.Both[0], o, act) && r.May(v.Both[1], o, act)
 	case v.Admin:
 		return true
 	case o.Kind == "detail":
@@ -89,10 +100,12 @@ func (r Rules) May(v *Viewer, o *Object, act string) bool {
 	return act == "create" && may.Create || act == "delete" && may.Delete
 }
 
-func (Rules) Field(v *Viewer, f *Field) string {
+func (r Rules) Field(v *Viewer, f *Field) string {
 	switch {
 	case v == nil:
 		return "hidden"
+	case v.Both != nil:
+		return slices.MaxFunc([]string{r.Field(v.Both[0], f), r.Field(v.Both[1], f)}, func(a, b string) int { return rank[a] - rank[b] })
 	case v.Admin:
 		return ""
 	}
