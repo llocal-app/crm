@@ -9,14 +9,14 @@ import (
 )
 
 type registry struct {
-	starts       []func(context.Context) error
-	hooks        map[string]*hooks
-	jobs         map[string]func(context.Context, *Job) error
-	jobWords     map[string]string
-	notices      notices
-	stepKinds    stepKinds
-	flowTriggers map[string]Trigger
-	triggerNames []string
+	starts   []func(context.Context) error
+	loading  []func(context.Context, Queryer, *Catalog) error
+	renaming []func(context.Context, Queryer, *Field, string) error
+	hooks    map[string]*hooks
+	jobs     map[string]func(context.Context, *Job) error
+	jobWords map[string]string
+	notices  notices
+	flowRegistry
 	vendors      []*Vendor
 	words        Words
 	demo         Demo
@@ -53,8 +53,8 @@ type registry struct {
 func newRegistry() registry {
 	return registry{
 		hooks: map[string]*hooks{}, jobs: map[string]func(context.Context, *Job) error{}, jobWords: maps.Clone(jobWords),
-		notices:   notices{words: maps.Clone(noticeWords), untold: map[string]bool{}, wording: map[string]func(*Work, *Letter) error{}},
-		stepKinds: stepKinds{of: map[string]*StepKind{}}, flowTriggers: map[string]Trigger{}, words: importWords(),
+		notices:      notices{words: maps.Clone(noticeWords), untold: map[string]bool{}, wording: map[string]func(*Work, *Letter) error{}},
+		flowRegistry: newFlowRegistry(), words: importWords(),
 		talk: notes(), traits: map[string]Trait{}, alikes: map[string]Alike{}, ownDomain: func(context.Context, Queryer, string) bool { return false }, landings: map[string]Landing{},
 		signals:    map[string]bool{"notification": true, "connection": false, "same": false},
 		setupParts: slices.Clone(setupParts), roads: map[string][]Road{"notice": {ByNoticeBox, BySharedBox}, "report": {ByNoticeBox, BySharedBox}}, units: map[string]string{}, earned: map[string]string{},

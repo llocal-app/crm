@@ -41,7 +41,7 @@ func (e *Engine) Sending(step func(context.Context, *Outgoing) (refused string, 
 
 func (e *Engine) Post(ctx context.Context, q Queryer, purpose string, l Letter) error {
 	_, err := q.ExecContext(ctx, `INSERT INTO outbox (purpose, user_id, to_addresses, subject, body, notification_id, created_at, send_at) VALUES (?, ?, json_array(?), ?, ?, ?, ?7, ?7)`,
-		purpose, l.From, l.To, l.Subject, l.Body, l.Notice, e.Stamp())
+		purpose, NullID(l.From), l.To, l.Subject, l.Body, NullID(l.Notice), e.Stamp())
 	return err
 }
 

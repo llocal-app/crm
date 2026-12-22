@@ -2660,7 +2660,7 @@ CREATE INDEX job_due ON job (run_at) WHERE failed_at IS NULL;
   minutes; after five, `failed_at` is set and Setup lists the job with its error and Retry,
   which clears `failed_at` and `tries` and leaves `progress` where it was.
 
-### flow, flow_version, flow_run
+### flow, flow_version, flow_run, flow_line
 
 "When this, if that, then do these." A flow is a name and a switch; what it does is a
 **version**, which is never edited: saving a flow makes a new version. A run belongs to the
@@ -2679,13 +2679,14 @@ CREATE TABLE flow (
   turns        TEXT NOT NULL DEFAULT '{}',  -- JSON: for each team its steps hand records round, whom it gave the last one: {"1": 2}
   created_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')) CHECK (created_at IS strftime('%Y-%m-%dT%H:%M:%SZ', created_at)),
   created_by   INTEGER REFERENCES _user(id)
-) STRICT;
+, token_hash   BLOB) STRICT;   -- a called flow's address: the SHA-256 of its token, shown once
+CREATE UNIQUE INDEX flow_token ON flow (token_hash) WHERE token_hash IS NOT NULL;
 
 CREATE TABLE flow_version (
   id              INTEGER PRIMARY KEY,
   flow_id         INTEGER NOT NULL REFERENCES flow(id) ON DELETE CASCADE,
   number          INTEGER NOT NULL,
-  trigger_kind    TEXT NOT NULL,   -- made, changed, made_or_changed, field_becomes, date_near, time_of_day, form, mail_on_case, activity, response_time, by_hand, deleted, restored, any_change
+  trigger_kind    TEXT NOT NULL,   -- made, changed, made_or_changed, field_becomes, date_near, time_of_day, form, mail_on_case, activity, response_time, by_hand, deleted, restored, any_change, assigned, linked, unlinked, called
   trigger_detail  TEXT NOT NULL DEFAULT '{}',   -- JSON: the field and value, the date field and how many days, the hour
   criteria        TEXT NOT NULL DEFAULT '',     -- a formula; empty: always
   runs            TEXT NOT NULL DEFAULT 'each' CHECK (runs IN ('each', 'once', 'day', 'week')),   -- how often it may start for one record
@@ -2694,6 +2695,7 @@ CREATE TABLE flow_version (
   steps           TEXT NOT NULL DEFAULT '[]',   -- JSON, in order: [{"do": "set", ..}, {"do": "wait", "days": 3}, {"do": "mail", "template": 12}, ..]
   created_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')) CHECK (created_at IS strftime('%Y-%m-%dT%H:%M:%SZ', created_at)),
   created_by      INTEGER REFERENCES _user(id),
+  terms           TEXT NOT NULL DEFAULT '{}',   -- JSON: {"match": [..], "as_person": true, "roles": ["sales"], "alone": true, "run_by_teams": [1]}
   UNIQUE (flow_id, number)
 ) STRICT;
 
@@ -2712,10 +2714,25 @@ CREATE TABLE flow_run (
   started_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')) CHECK (started_at IS strftime('%Y-%m-%dT%H:%M:%SZ', started_at)),
   ended_at         TEXT CHECK (ended_at IS strftime('%Y-%m-%dT%H:%M:%SZ', ended_at))
 , changed          TEXT NOT NULL DEFAULT '{}',   -- JSON: the change that started it, {"next_step": ["Call them", "Offer 15% off"]}, a lookup by name: what an approval it asks for shows. The run_change migration adds it, so its line starts with a comma
-  cause            TEXT NOT NULL DEFAULT '{}') STRICT;   -- JSON: what else started it: {"hand": true}, {"item": 81, "kind": "email_in", "words": ["cancel"]}, {"metric": "first_reply", "warning": true}
+  cause            TEXT NOT NULL DEFAULT '{}',   -- JSON: what else started it: {"hand": true}, {"item": 81, "kind": "email_in", "words": ["cancel"]}, {"metric": "first_reply", "warning": true}
+  kept             TEXT NOT NULL DEFAULT '{}',   -- JSON: what later steps read (found, made, answer, what was kept) and a For each's place
+  turn             INTEGER NOT NULL DEFAULT 0,   -- how many steps it has done, those of a For each counted for every record
+  worked_ms        INTEGER NOT NULL DEFAULT 0,   -- how long it worked
+  outcome          TEXT NOT NULL DEFAULT '') STRICT;   -- done, nothing, errors, loop, held, failed, stopped
 CREATE INDEX flow_run_version ON flow_run (flow_version_id);
 CREATE INDEX flow_run_record  ON flow_run (record_id) WHERE record_id IS NOT NULL;
 CREATE UNIQUE INDEX flow_run_once ON flow_run (once) WHERE once IS NOT NULL;
+CREATE INDEX flow_run_started ON flow_run (started_at, id);
+
+CREATE TABLE flow_line (                       -- what a step inside a For each did, a row for each record
+  id           INTEGER PRIMARY KEY,
+  flow_run_id  INTEGER NOT NULL REFERENCES flow_run(id) ON DELETE CASCADE,
+  step         INTEGER NOT NULL,
+  record_id    INTEGER REFERENCES record(id) ON DELETE SET NULL,
+  line         TEXT NOT NULL                   -- JSON, as a line of steps_done
+) STRICT;
+CREATE INDEX flow_line_run ON flow_line (flow_run_id, id);
+CREATE INDEX flow_line_record ON flow_line (record_id) WHERE record_id IS NOT NULL;
 ```
 
 - **The trigger**: `made`, `changed` and `made_or_changed` start a run in the transaction of
@@ -2740,7 +2757,14 @@ CREATE UNIQUE INDEX flow_run_once ON flow_run (once) WHERE once IS NOT NULL;
   "first_reply", "warning": true}`; no metric: any) when a case's promise warns, or breaks,
   as the tick tells the bell: once for each promise (`sla:<flow>:<timer>:breach`). `by_hand`
   only when someone starts it, which any flow may also be. `mail_on_case` waits for
-  mailboxes, and is the `activity` trigger on cases, mail in.
+  mailboxes, and is the `activity` trigger on cases, mail in. `assigned` (`{"field": "owner_id"}`),
+  `linked` and `unlinked` in the write that does it; `changed` may name its `fields`, and
+  `field_becomes` take a list and a `from`; `time_of_day` may carry a `cron` line instead of an
+  hour, `since` for only what changed since the last time, and is about each record `match`
+  finds; `called` when JSON is posted to the flow's own address, `/in/<token>`. `by_hand`
+  may ask for `inputs` first.
+- `match` is a list of filters, as a list view's, that must hold too; besides fields and
+  related records it asks `@person` (who set it off), `@files`, and two values compared.
 - `criteria` may ask `ISNEW`, `ISCHANGED`, `PRIORVALUE` and `$User` (the person whose write
   it is) for the record triggers, and none of them for the clock and forms. It is checked
   against the catalog when the version is saved, and again when it is switched on.
@@ -2767,19 +2791,30 @@ CREATE UNIQUE INDEX flow_run_once ON flow_run (once) WHERE once IS NOT NULL;
   is saved and each hour, and goes on either way),
   `{"do": "ask", "user": 2 | "owner": true | "manager": true | "team": 1, "message": ".."}`
   (`manager`: a Manager who shares a team with the record's owner; with none, the step fails),
-  `{"do": "branch", "if": "Amount > 100000"}` (the steps after it with `"on": "yes"` run when it
-  holds, those with `"on": "no"` otherwise; one level: a branch is never inside another),
+  `{"do": "if", "ways": [{"if": "Amount > 100000", "steps": [..]}, {"steps": [..]}]}` (the first
+  way that holds; a way that asks nothing is the Else. An older flow's `branch`, with the steps
+  after it `"on": "yes"` or `"no"`, runs as it did),
+  `{"do": "each", "over": "contact:account_id" | "found" | "made", "steps": [..]}` or with
+  `object`, `where`, `sort` and `most` (never one inside another),
+  `find`, `keep`, `clone`, `delete`, `link`, `unlink`, `comment`, `watch`, `unwatch`, `log`,
   `{"do": "enrol", "sequence": 3}`,
   `{"do": "call", "webhook": 4}`. The steps are a list in JSON because they are read whole,
   in order, by one piece of code, and nothing queries inside them.
+- **Values**: `{{...}}` in a text is a field or a formula as before, or a value: `{{person.name}}`,
+  `{{change.from}}`, `{{input.reason}}`, `{{#found}}{{Name}} {{/}}` (`base/values`). What can't be
+  read is refused when the flow is saved.
+- **A For each** keeps its records' ids and its place in `kept` and does a slice of them a
+  turn, so hundreds finish across ticks. A record refused is a `flow_line` with its error, and
+  the rest go on. A run does 10,000 steps and ten minutes of work at most, then ends `held`.
 - **A step is one transaction**: what it does, and the run moved past it (`step`, a line of
   `steps_done`), commit together, and only while `step` is still the one it read. So a step
   is done once whatever stops the app between two of them, and a save's runs, started in
   the save's own transaction, follow it exactly once. A call outside is made just before
   its step's transaction, never inside one; it is the one step that can be made twice, and
   its `X-CRM-Delivery` says so to the far end.
-- **A flow acts as itself**, with the right to every record, and every write it makes is
-  marked in history `through` `flow: <its name>`, by nobody. Only an Admin saves a flow,
+- **A flow acts as itself**, with the right to every record unless `terms` give it `roles` of
+  its own (it then sees and changes what they may) or `as_person` (whoever set it off), and
+  every write it makes is marked in history `through` `flow: <its name>`. Only an Admin saves a flow,
   switches it, or reads its runs.
 - **A step that fails** ends the run `failed` with the sentence in `error` and on its line,
   and tells the Admins' bells. Tried again, it goes on from that step on its own version.
@@ -2802,7 +2837,8 @@ CREATE UNIQUE INDEX flow_run_once ON flow_run (once) WHERE once IS NOT NULL;
   run's id) with `run_at` at the same time. Both are rows, so a restart loses nothing.
 - **A flow's own writes do not start it again**: the engine passes the run along with each
   write it makes, starts no run of the same flow from it, and starts other flows' runs at
-  `depth + 1`, none past five: the step that would have started a sixth says so on its line.
+  `depth + 1`, none past five: the step that would have started a sixth says so on its line,
+  and the run ends as `loop`. With `alone` in `terms` its writes start none.
   The `CHECK` holds it too.
 - The flows migration adds a seventh, `case_breach`: a case whose promise broke is made Urgent,
   its owner told, and a task made for the owner's manager.
@@ -2811,7 +2847,8 @@ CREATE UNIQUE INDEX flow_run_once ON flow_run (once) WHERE once IS NOT NULL;
   until one is chosen), a reply to a new case (with the email template it sends), the
   escalation of a case left waiting two days, a large-deal alert to the Managers, and a
   task on a stage change.
-- Runs are kept 30 days after they end, then deleted by a job.
+- Runs are kept 90 days after they end, then deleted by a job; the changes made to a flow are in
+  `setup_audit`, and the log shows them for as long.
 
 ### webhook
 
@@ -2881,7 +2918,7 @@ CREATE TABLE delivery (
   created_at   TEXT NOT NULL CHECK (created_at IS strftime('%Y-%m-%dT%H:%M:%SZ', created_at)),
   tried_at     TEXT CHECK (tried_at IS strftime('%Y-%m-%dT%H:%M:%SZ', tried_at)),
   next_at      TEXT CHECK (next_at IS strftime('%Y-%m-%dT%H:%M:%SZ', next_at))   -- waiting: its next try
-) STRICT;
+, how          TEXT NOT NULL DEFAULT '{}') STRICT;   -- JSON: its method and path, when a step names them
 CREATE UNIQUE INDEX delivery_ref ON delivery (ref);
 CREATE INDEX delivery_webhook ON delivery (webhook_id, id);
 CREATE INDEX delivery_run     ON delivery (flow_run_id) WHERE flow_run_id IS NOT NULL;
@@ -2901,7 +2938,7 @@ CREATE INDEX delivery_record  ON delivery (record_id) WHERE record_id IS NOT NUL
   (a `failed_job` notice whose body names it). Starting it again sends what was held. Any
   success clears `failing_since`.
 - Resend sends one again now, whatever it came to, under the same `ref`. Deliveries `sent` or
-  `failed` are trimmed 30 days on with the runs, by `trim_runs`.
+  `failed` are trimmed 90 days on with the runs, by `trim_runs`.
 
 ### inbound
 

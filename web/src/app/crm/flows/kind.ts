@@ -22,19 +22,19 @@ add('flows', '*', {
       },
     },
     mail: {
-      verb: () => t('flow.verb.mail', 'Send'), glyph: 'mail', add: () => t('flow.add.mail', 'Send an email'), before: 'wait', part: MailStep, one: () => t('flow.an_email', 'an email'), load: () => inject(SetupApi).templates(),
+      verb: () => t('flow.verb.mail', 'Send'), glyph: 'mail', add: () => t('flow.add.mail', 'Send an email'), before: 'wait', group: 'people', part: MailStep, one: () => t('flow.an_email', 'an email'), load: () => inject(SetupApi).templates(),
       says(s, { name, api, object: o }) {
         const to = s['to'] && o ? fieldOf(api, o, s['to']) : undefined;
         return told({ template: s['template'] ? chip(name(s['template'])) : need(t('flow.need.email', 'Choose an email')), to: to ? chip(to.label) : s['to'] ? { k: 'code', v: s['to'] } : txt(t('flow.says.its_email', 'its email')) }, at => parts('flow.says.mail', '{template} to {to}', at));
       },
     },
     skills: {
-      verb: () => t('flow.verb.skills', 'Needs'), glyph: 'skill', add: () => t('flow.add.skills', 'Say what skills it needs'), on: ['case'], before: 'branch', part: SkillsStep, one: () => t('flow.a_skill', 'a skill'),
+      verb: () => t('flow.verb.skills', 'Needs'), glyph: 'skill', add: () => t('flow.add.skills', 'Say what skills it needs'), on: ['case'], before: 'branch', group: 'records', part: SkillsStep, one: () => t('flow.a_skill', 'a skill'),
       load: async () => (await inject(Support).skills(true)).flatMap(k => k.skills.map(s => ({ ...s, group: k.name }))),
       says: (s, { name }) => (s['skills']?.length ? (s['skills'] as number[]).flatMap((id, i) => [...(i ? [txt(t('flow.and', 'and'))] : []), chip(name(id))]) : [need(t('flow.need.skills', 'Choose skills'))]),
     },
     enrol: {
-      verb: () => t('flow.enrol', 'Enrol'), glyph: 'sequence', add: () => t('flow.add_enrol', 'Enrol in a sequence'), on: ['lead', 'contact'], before: 'branch', part: EnrolStep, one: () => t('flow.a_sequence', 'a sequence'), load: () => inject(MailApi).sequences(),
+      verb: () => t('flow.enrol', 'Enrol'), glyph: 'sequence', add: () => t('flow.add_enrol', 'Enrol in a sequence'), on: ['lead', 'contact'], before: 'branch', group: 'people', part: EnrolStep, one: () => t('flow.a_sequence', 'a sequence'), load: () => inject(MailApi).sequences(),
       says: (s, { name }) => [txt(t('flow.them_in', 'them in')), s['sequence'] ? chip(name(s['sequence'])) : need(t('flow.choose_sequence', 'Choose a sequence'))],
     },
   },

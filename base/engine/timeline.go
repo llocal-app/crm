@@ -171,8 +171,8 @@ func (e *Engine) PastSQL(c *Catalog, v *Viewer, o *Object, id int64, wants func(
 		if !wants("change") {
 			only = " AND h.event IN (" + strings.Join(along, ", ") + ")"
 		}
-		arms = append(arms, fmt.Sprintf(`SELECT 'change' AS source, h.changed_at AS at, h.id AS id FROM field_history h WHERE h.record_id = :rec AND (h.field_id IS NULL OR h.field_id IN (%s))%s`,
-			Ints(shown), only)+before("h.changed_at", "change", "h.id")+tail)
+		arms = append(arms, fmt.Sprintf(`SELECT 'change' AS source, h.changed_at AS at, h.id AS id FROM field_history h WHERE h.record_id = :rec AND (h.field_id IS NULL OR h.field_id IN (%s))%s%s`,
+			Ints(shown), only, e.present(c, o, "h.record_id", "h.field_id"))+before("h.changed_at", "change", "h.id")+tail)
 	}
 	for i, arm := range arms {
 		arms[i] = "SELECT * FROM (" + arm + ")"

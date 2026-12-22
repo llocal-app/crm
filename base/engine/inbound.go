@@ -381,7 +381,7 @@ func (e *Engine) Receive(ctx context.Context, token, kind string, header func(st
 	err := e.db.QueryRowContext(ctx, `SELECT id, name, object_id, mode, key_field, mapping, role, signature, secret, coalesce(created_by, 0) FROM inbound WHERE token_hash = ?`, hashed(token)).
 		Scan(&in.id, &in.name, &object, &in.mode, &in.key, &mapping, &in.role, &in.header, &in.secret, &in.owner)
 	if err == sql.ErrNoRows {
-		return nil, Refusing(404, i18n.T("inbound.nowhere", "There’s no address here."))
+		return e.callFlow(ctx, token, kind, body)
 	} else if err != nil {
 		return nil, err
 	}

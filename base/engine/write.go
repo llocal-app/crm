@@ -35,6 +35,12 @@ func (c *Change) Given(field string) bool {
 	return given
 }
 
+// Input is what whoever writes gave, as they gave it.
+func (c *Change) Input() map[string]any { return c.input }
+
+// Refuse stops the write, and says why beside whatever else is wrong with it.
+func (c *Change) Refuse(problems ...FieldError) { c.problems = append(c.problems, problems...) }
+
 type Work struct {
 	e       *Engine
 	C       *Catalog
@@ -979,7 +985,7 @@ func (e *Engine) History(ctx context.Context, v *Viewer, object string, id int64
 	c := e.Catalog()
 	past := []Past{}
 	err := Each(ctx, e.db, `SELECT h.event, h.field_id, h.old_value, h.new_value, h.changed_at, h.changed_by, u.name, h.through
-		FROM field_history h LEFT JOIN _user u ON u.id = h.changed_by WHERE h.record_id = ? ORDER BY h.changed_at DESC, h.id DESC LIMIT 200`, []any{id}, func(rows *sql.Rows) error {
+		FROM field_history h LEFT JOIN _user u ON u.id = h.changed_by WHERE h.record_id = ?`+e.present(c, c.ByName[object], "h.record_id", "h.field_id")+` ORDER BY h.changed_at DESC, h.id DESC LIMIT 200`, []any{id}, func(rows *sql.Rows) error {
 		var p Past
 		var field sql.NullInt64
 		if err := rows.Scan(&p.Event, &field, &p.Old, &p.New, &p.At, &p.By, &p.ByName, &p.Via); err != nil {

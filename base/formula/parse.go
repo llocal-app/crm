@@ -447,6 +447,13 @@ func lookup(fields []Field, name string) *Field {
 	return first(lookups, rules)
 }
 
+func Named(fields []Field, name string) *Field {
+	if f := find(fields, name); f != nil {
+		return f
+	}
+	return lookup(fields, name)
+}
+
 func first(fields []Field, rules []func(Field) bool) *Field {
 	for _, rule := range rules {
 		for i := range fields {

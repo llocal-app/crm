@@ -1451,7 +1451,7 @@ pipeline shows.
 
 ### 6.20 A flow, its runs, and an approval
 
-**Flows, listed.** Under Flows are two pages, Flows and Work, and a third tab, Addresses, that
+**Flows, listed.** Under Flows are three pages, Flows, Log and Work, and a tab, Addresses, that
 opens API and webhooks' Calls out (6.21b). A flow is a line:
 its object's tile (grey while it is off), its name, what it does in one sentence, its last run
 as its row of dots with how it ended and when, and a switch with its word, which shows what
@@ -1465,22 +1465,31 @@ picker), and Switch on. A card's sentence keeps to two lines: what its condition
 change (`it is new or Amount changed`) only repeats when it starts, so it waits in the flow. A flow the company made can be
 removed; a ready-made one is only switched off.
 
-**A flow** is steps on a rail, each a sentence: When (the bolt, a dark node), If (the fork;
-at its right `else stop`), Stop when (the block: a run under way ends once its record meets it,
-with `Stop when` beside `Only if` to add it), Then (Assign, Tell, Create a task, Set, Make, Send, Wait, Ask, Call, Enrol, an If with
-its Otherwise, and on a case Needs, which
-gives it skills, each with its glyph in the node, and the node's number, 1 to n, in its corner and as `Step 1` under Then: the number a run's dots, its
-trace and a failure's `Step 2` use). Values stand in chips, a merge field (`{{Name}}`) as the
-chip of its field, a wait in words (`2 days`), people as faces, a team as its square; what is
-still to be chosen is a blue dashed chip. A condition is the formula language: a plain one is
-said in words (`Close date changed and Amount is at least $100,000`), any other is shown as
-written. A sentence opens into its small form, ringed: what its kind asks for, then Only if,
-and, after an Ask, whether it runs either way, if approved or if rejected. The steps that wait
-on an answer stand indented under a small fork, `If approved` and `If rejected`. Steps move by
-drag and by the arrow keys on a step's grip; Add a step opens the kinds. A step's node names
-it in its tooltip (`Step 1: Create a task`) and opens it on a press, as its sentence does. The head has the
-flow's name, typed in place, the On switch with its word, the version that runs, `1 run failed
-in the last day`, how many wait, when it last ran, and Try it and Save.
+**A flow** is a picture of its tree on a rail, each step a sentence: When (the bolt, a dark
+node), If (the fork; at its right `else stop`), Stop when (the block, added with `Stop when`
+beside `Only if`), then its steps, each with its kind's glyph in the node and its number in
+the corner: the number a run's dots, its trace and a failure's `Step 2` use. An **If** has
+its steps indented under it, then `Else if` and `Else` on smaller nodes, each with its own; a
+**For each** has the steps it does for every record. Each list ends in its own Add (`Add to If`,
+`Add for each`). Values stand in chips, a `{{…}}` as the chip of what it is (`Who set it off`,
+`What changed`, a field's label), people as faces, a team as its square; what is still to be
+chosen is a blue dashed chip. A plain condition is said in words, any other as written.
+
+One step is open at a time, ringed: its form stands in a panel beside the picture, which stays
+in sight as the page moves; at 390 it opens in place. The form asks for what its kind needs, then
+Only if. A condition is a field's by default; `Another kind of condition` adds Related records
+(some, all or none of them, with filters), Whoever set it off, Files, and Two values.
+`{ }` beside a text puts a value in. Steps move by drag and by the arrow keys on a grip.
+Add a step opens the kinds in four groups: Records, People, Values, Ways and waits.
+
+The head has the flow's name, typed in place, the On switch, the version that runs, when it
+last ran, **how it acts** (`As an Admin`, `As Sales`, `As whoever set it off`: a press opens it, with
+whether what it changes may start other flows), Try it and Save. A saved flow has two tabs, Flow and Log.
+
+**The log**, a flow's own and every flow's (a page under Flows): newest first, each run
+with its record, its row of dots and how it ended (Done, Nothing to do, Some errors, Failed, A loop,
+Held back), opened into why it started, each step's sentence, a For each's records under it,
+and how long it worked; between them, each change someone made to a flow. One picker narrows it.
 
 - **Assign** to a team's members, on a case, asks how: **In turn** or **Fewest open**, a
   two-part switch, with an (i) that says only those who are here, hold every skill the case
@@ -1501,9 +1510,6 @@ in the last day`, how many wait, when it last ran, and Try it and Save.
   there and says so. **Enrol** picks a sequence switched on, on leads and contacts.
 - **Wait** is For, Until (a date) or Until it holds (a condition, `at most` the time beside
   it), with `Count only open hours`: the case's business hours, or the company's.
-- **If, Otherwise** is a step whose own condition is its sentence; the steps after it say,
-  in their form, Either way, If it holds or Otherwise, and stand under the fork of that name.
-  One level: an If is never under another.
 - **Create a task** asks its subject (merge fields allowed), for whom (the record's owner,
   the owner's manager, which is a Manager sharing a team with them, a person, or a team's
   members in turn) and how many days on it is due, and says on the step that the task is tied
@@ -1520,7 +1526,8 @@ in the last day`, how many wait, when it last ran, and Try it and Save.
   activity logged (its kinds as chips, Mail in, Mail out, Call, Meeting, Note, none being any;
   the words it says as chips typed in, whole words in any case; and `At least` so many `in
   days` on the account), on a case has a promise warn or break (which promise, and It breaks or
-  It warns), and is run by hand. Under them, `Runs for a record` (Each time, Once, Once a day,
+  It warns), is assigned, linked or unlinked, comes on a timetable (each hour, day, week or month, or a
+  cron line), has its address called, and is run by hand, asking for what the flow needs first. Under them, `Runs for a record` (Each time, Once, Once a day,
   Once a week) and `Run by hand by` (Admins, always, then a chip for each other role); the When
   sentence ends `once a week per record` when it is not each time. A condition
   that only asks whether a picklist or a stage holds a value, on a flow that starts at every
@@ -1538,7 +1545,7 @@ in the last day`, how many wait, when it last ran, and Try it and Save.
 - **Try it on** a record of the Admin's choice: under each step, what it would do (`Would give
   it to Sam Idowu, whose turn it was`), a step passed over in grey, one that would fail in
   red; under If, that nothing would run. Nothing is written, sent or asked.
-- **Runs** stand beside the steps: the record, when, the run's dots, and how it ended in words
+- **Runs** are in the log: the record, when, the run's dots, and how it ended in words
   (Done; Failed; Stopped; the hourglass and the time left; the Ask glyph and `An answer`).
   Opened, a run says first why it started (`Mail came in, saying “cancel”.`, `Run by hand by Sam
   Idowu`, `The first reply’s promise broke.`, `Amount changed, by Ana Ortiz.`) and after its

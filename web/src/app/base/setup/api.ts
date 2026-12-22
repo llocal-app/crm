@@ -1,10 +1,10 @@
 import { HttpClient } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { Api, Catalog, Field, Section, Value, refusal } from '../api';
+import { Api, Catalog, Field, Filter, Section, Value, refusal } from '../api';
 import { RunDot } from '../marks/marks-setup';
 import { list } from '../format';
-import { t } from '../i18n';
+import { Args, t } from '../i18n';
 
 export interface Rights { create: boolean; read: boolean; edit: boolean; delete: boolean; view_all: boolean; modify_all: boolean }
 export interface FieldRef { object: string; field: string; label: string; of: string; type: string; seen_by?: string[] }
@@ -44,18 +44,23 @@ export interface Detail {
   [own: string]: any;
   field?: string; value?: unknown; days?: number; hour?: number; minute?: number;
   kinds?: string[]; words?: string[]; at_least?: number;
+  fields?: string[]; from?: unknown; cron?: string; since?: boolean; inputs?: FlowInput[];
 }
+export interface FlowInput { name: string; label: string; kind: 'text' | 'number' | 'date' | 'yes' | 'choice'; choices?: string[]; needed?: boolean }
+export interface Way { if?: string; match?: Filter[]; steps: Step[] }
 export interface Step {
   [own: string]: any;
   do: string; if?: string; on?: string; object?: string; values?: Record<string, unknown>;
   user?: number; owner?: boolean; manager?: boolean; team?: number; role?: string; round?: number; message?: string; days?: number; hours?: number; until?: string; webhook?: number;
-  how?: 'turn' | 'fewest';
+  how?: 'turn' | 'fewest' | 'random'; users?: number[]; person?: boolean; field?: string; address?: string; subject?: string;
+  match?: Filter[]; ways?: Way[]; steps?: Step[]; over?: string; where?: Filter[]; sort?: string; most?: number; name?: string; method?: string; path?: string; answer?: boolean;
   holds?: string; open_hours?: boolean; slack?: string; slack_name?: string; slack_private?: boolean; teams?: number; in_slack?: boolean;
   once_per?: 'hour' | 'day' | 'week';
 }
 export interface FlowSpec {
   id?: number; name: string; object?: string; trigger: string; trigger_detail: Detail; criteria: string; steps: Step[];
   runs?: 'each' | 'once' | 'day' | 'week'; stop_when?: string; run_by?: string[];
+  match?: Filter[]; as_person?: boolean; roles?: string[]; alone?: boolean; run_by_teams?: number[];
 }
 export interface FlowVersion extends FlowSpec { number: number; created_at: string; 'created_by.name': string | null; problems?: string[] }
 export interface Flow {
@@ -63,14 +68,18 @@ export interface Flow {
   last_run_at: string | null; last_run_state: string | null; last_run_error: string | null; failed_last_day: number; waiting_runs: number; versions?: FlowVersion[];
 }
 export interface Done {
-  step: number; at: string; did?: string; error?: string; fix?: string; ms: number; record_id?: number; waiting?: string; answer?: string; object?: string; name?: string; held?: string;
+  step: number; at: string; did?: string; said?: { key: string; args?: Args }; way?: number; unread?: string[]; looped?: boolean; error?: string; fix?: string; ms: number; record_id?: number; waiting?: string; answer?: string; object?: string; name?: string; held?: string;
   delivery_id?: number; sent?: { state: Delivery['state']; tries: number; status: number | null; next_at: string | null };
 }
 export interface Run {
   id: number; flow_id: number; flow: string; version: number; record_id: number | null; object?: string; name?: string; state: 'running' | 'waiting' | 'done' | 'failed' | 'stopped';
+  outcome?: '' | 'done' | 'nothing' | 'errors' | 'failed' | 'loop' | 'held' | 'stopped'; worked_ms: number;
   next_step: number; step_count: number; wake_at: string | null; approval_id: number | null; error?: string; fix?: string; can_retry: boolean; retry_blocked?: string; started_at: string; ended_at: string | null; steps: Done[];
   trigger: string; cause: { hand?: boolean; item?: number; kind?: string; words?: string[]; count?: number; event?: string; [own: string]: any }; changed: string[]; 'started_by.name': string | null;
 }
+export interface RunLine extends Done { id: number; about_id: number; about_object?: string; about_name?: string }
+export interface FlowChange { flow_id?: number; flow: string; did: string; by: string | null; is_active?: boolean; version?: number; address?: string }
+export interface Logged { at: string; run?: Run; change?: FlowChange }
 export interface Work { runs_by_itself: boolean; ticked_at: string | null; due: number; later: number; gave_up: number; kinds: { what: string; count: number; due: number; next_at: string; ran_at: string | null }[] }
 export interface Stuck { id: number; kind: string; what: string; about: string; error: string; tries: number; failed_at: string; clash?: { field: string; plural: string; value: string; records: { id: number; object: string; name: string }[] } }
 export interface SlackChannel { id: string; name: string; is_private: boolean; is_shared: boolean }
@@ -197,6 +206,9 @@ export class SetupApi {
   switchFlow(id: number, on: boolean, version = 0) { return firstValueFrom(this.http.post<Flow>(`/api/setup/flows/${id}/switch`, { on, version })); }
   tryFlow(spec: FlowSpec, record_id: number) { return firstValueFrom(this.http.post<Done[]>('/api/setup/flows/try', { ...spec, record_id })); }
   runs(flow: number, limit = 20) { return firstValueFrom(this.http.get<Run[]>(`/api/setup/flows/${flow}/runs`, { params: { limit } })); }
+  flowLog(flow: number, outcome = '', before = '', limit = 30) { return firstValueFrom(this.http.get<{ entries: Logged[]; next?: string }>('/api/setup/flows/log', { params: { flow, outcome, before, limit } })); }
+  runLines(run: number, after = 0) { return firstValueFrom(this.http.get<RunLine[]>(`/api/setup/runs/${run}/lines`, { params: { after } })); }
+  flowAddress(id: number) { return firstValueFrom(this.http.post<{ address: string }>(`/api/setup/flows/${id}/address`, {})); }
   retryRun(id: number) { return firstValueFrom(this.http.post<Run>(`/api/setup/runs/${id}/retry`, {})); }
   work() { return firstValueFrom(this.http.get<Work>('/api/setup/work')); }
   runNow() { return firstValueFrom(this.http.post<{ worked: number; more: boolean }>('/api/setup/work/run', {})); }

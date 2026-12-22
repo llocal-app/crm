@@ -114,7 +114,7 @@ test('a flow’s condition takes AND as a word, offers what may be written, and 
   await page.getByRole('combobox', { name: 'About' }).selectOption({ label: 'Opportunities' });
   // Every way it can start is in sight, a press each.
   const starts = page.getByRole('radiogroup', { name: 'Starts when it' });
-  await expect(starts.getByRole('radio')).toHaveCount(11);
+  await expect(starts.getByRole('radio')).toHaveCount(16);
   await starts.getByRole('radio', { name: 'changes', exact: true }).click();
   await shot(page, `${shots}-flow-starts`, false);
   await page.getByRole('button', { name: 'Only if' }).click();
