@@ -2,16 +2,18 @@ import { Injector, Service, computed, inject, runInInjectionContext, signal } fr
 import { Api } from '../api';
 import { t } from '../i18n';
 import { AccessSettings, SetupApi, Webhook } from '../setup/api';
+import { FlowPlace } from './place';
 import { Channels, Choice, own, ownStep, ownTrigger } from './kinds';
 import { Names, slackName } from './words';
 
-export interface Picks extends Partial<Channels> { access?: AccessSettings; webhooks: Webhook[]; own: Record<string, Choice[]> }
+export interface Picks extends Partial<Channels> { access?: AccessSettings; webhooks: Webhook[]; own: Record<string, Choice[]>; places?: Choice[]; held?: Choice[] }
 
 @Service()
 export class FlowPicks {
   private readonly api = inject(Api);
   private readonly setup = inject(SetupApi);
   private readonly injector = inject(Injector);
+  private readonly place = inject(FlowPlace);
   readonly picks = signal<Picks>({ webhooks: [], own: {} });
   readonly names = computed<Names>(() => {
     const p = this.picks(), a = p.access;
@@ -28,11 +30,13 @@ export class FlowPicks {
 
   load() {
     const got = (more: Partial<Picks>) => this.picks.update(p => ({ ...p, ...more })), none = () => {};
-    this.setup.access().then(access => got({ access }), none);
-    this.setup.webhooks().then(webhooks => got({ webhooks }), none);
+    this.place.access().then(access => got({ access }), none);
+    if (!this.place.here() || this.api.admin()) this.setup.webhooks().then(webhooks => got({ webhooks }), none);
     runInInjectionContext(this.injector, () => {
       for (const [name, its] of [...Object.entries(own().steps), ...Object.entries(own().triggers)]) its.load?.().then(all => got({ own: { ...this.picks().own, [name]: all } }), none);
       own().channels?.().then(got, none);
+      own().kept?.places().then(places => got({ places }), none);
+      own().kept?.held().then(held => got({ held }), none);
     });
   }
 }

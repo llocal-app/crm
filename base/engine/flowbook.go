@@ -99,6 +99,9 @@ func (e *Engine) readyIn(has []Flow, within []int64) (out []Flow) {
 
 // TakeReady makes a ready-made flow a place's own, with what whoever takes it filled in, and switches it on.
 func (e *Engine) TakeReady(ctx context.Context, v *Viewer, key string, spec FlowSpec) (id int64, err error) {
+	if err := e.keepsFlows(ctx, e.db, v, spec.Within); err != nil {
+		return 0, err
+	}
 	i := slices.IndexFunc(e.flowsReady, func(r readyFlow) bool { return r.key == key })
 	if i < 0 || e.flowPlaces == nil {
 		return 0, notThere()

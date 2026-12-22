@@ -36,6 +36,8 @@ export interface Manifest {
   brings: Record<string, string>;
   more: (string | Page)[];
   mine: Page[];
+  /** What the bell calls the notices it keeps apart from those for the person themselves, where the app has such. */
+  apart?: Said;
   setup: (string | [string, Said, Meaning?])[];
   setupRoutes: () => Promise<Routes>;
   parts: Record<string, () => Promise<unknown>>;

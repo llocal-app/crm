@@ -60,11 +60,11 @@ export interface Step {
 export interface FlowSpec {
   id?: number; name: string; object?: string; trigger: string; trigger_detail: Detail; criteria: string; steps: Step[];
   runs?: 'each' | 'once' | 'day' | 'week'; stop_when?: string; run_by?: string[];
-  match?: Filter[]; as_person?: boolean; roles?: string[]; alone?: boolean; run_by_teams?: number[];
+  match?: Filter[]; as_person?: boolean; roles?: string[]; alone?: boolean; run_by_teams?: number[]; within?: number[]; holds?: number[]; about?: string;
 }
 export interface FlowVersion extends FlowSpec { number: number; created_at: string; 'created_by.name': string | null; problems?: string[] }
 export interface Flow {
-  id: number; name: string; object?: string; template: string | null; is_active: boolean; live_version: number | null; latest_version: number; trigger: string;
+  id: number; name: string; object?: string; within?: number[]; may_change: boolean; template: string | null; is_active: boolean; live_version: number | null; latest_version: number; trigger: string;
   last_run_at: string | null; last_run_state: string | null; last_run_error: string | null; failed_last_day: number; waiting_runs: number; versions?: FlowVersion[];
 }
 export interface Done {
@@ -200,13 +200,15 @@ export class SetupApi {
   audit(before = 0) { return firstValueFrom(this.http.get<AuditLine[]>('/api/setup/audit', { params: before ? { before } : {} })); }
   about() { return firstValueFrom(this.http.get<About>('/api/setup/about')); }
 
-  flows() { return firstValueFrom(this.http.get<Flow[]>('/api/setup/flows')); }
+  flows(within = 0) { return firstValueFrom(this.http.get<Flow[]>('/api/setup/flows', { params: within ? { within } : {} })); }
+  takeFlow(key: string, spec: Partial<FlowSpec>) { return firstValueFrom(this.http.post<Flow>(`/api/setup/flows/ready/${key}`, spec)); }
+  removeFlow(id: number) { return firstValueFrom(this.http.delete(`/api/setup/flows/${id}`)); }
   flow(id: number) { return firstValueFrom(this.http.get<Flow>(`/api/setup/flows/${id}`)); }
   saveFlow(spec: FlowSpec) { return firstValueFrom(this.http.post<Flow>('/api/setup/flows', spec)); }
   switchFlow(id: number, on: boolean, version = 0) { return firstValueFrom(this.http.post<Flow>(`/api/setup/flows/${id}/switch`, { on, version })); }
   tryFlow(spec: FlowSpec, record_id: number) { return firstValueFrom(this.http.post<Done[]>('/api/setup/flows/try', { ...spec, record_id })); }
   runs(flow: number, limit = 20) { return firstValueFrom(this.http.get<Run[]>(`/api/setup/flows/${flow}/runs`, { params: { limit } })); }
-  flowLog(flow: number, outcome = '', before = '', limit = 30) { return firstValueFrom(this.http.get<{ entries: Logged[]; next?: string }>('/api/setup/flows/log', { params: { flow, outcome, before, limit } })); }
+  flowLog(flow: number, within = 0, outcome = '', before = '', limit = 30) { return firstValueFrom(this.http.get<{ entries: Logged[]; next?: string }>('/api/setup/flows/log', { params: { flow, within, outcome, before, limit } })); }
   runLines(run: number, after = 0) { return firstValueFrom(this.http.get<RunLine[]>(`/api/setup/runs/${run}/lines`, { params: { after } })); }
   flowAddress(id: number) { return firstValueFrom(this.http.post<{ address: string }>(`/api/setup/flows/${id}/address`, {})); }
   retryRun(id: number) { return firstValueFrom(this.http.post<Run>(`/api/setup/runs/${id}/retry`, {})); }

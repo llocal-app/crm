@@ -1,27 +1,30 @@
 import { Component, DestroyRef, ElementRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { Toasts } from '../../ui';
+import { Dialog, Toasts } from '../../ui';
 import { Api, Hit, refusal } from '../api';
 import { brief, list, since } from '../format';
 import { Lookup } from '../form/input';
 import { bold, parts, t } from '../i18n';
 import { Glyph, Info, Late, Phrase } from '../marks/marks';
-import { Flow, FlowVersion, Run, SetupApi } from '../setup/api';
+import { Pop } from '../marks/pop';
+import { Flow, FlowSpec, FlowVersion, Run, SetupApi } from '../setup/api';
 import { startOn } from '../setup/kind';
 import { FlowDraft, clean } from './draft';
 import { FlowLog } from './log';
+import { own } from './kinds';
 import { FlowPicks } from './picks';
+import { FlowPlace } from './place';
 import { FlowRail } from './rail';
 import { vowel } from './words';
 
 @Component({
   selector: 'app-setup-flow',
-  imports: [FlowLog, FlowRail, Glyph, Info, Late, Lookup, Phrase, RouterLink],
+  imports: [Dialog, FlowLog, FlowRail, Glyph, Info, Late, Lookup, Phrase, Pop, RouterLink],
   providers: [FlowDraft],
   template: `
-    <a class="back" routerLink="/setup/flows"><app-i m="back" [s]="14" [b]="true" />{{ t('move.setup.flow', 'Flows') }}</a>
+    <a class="back" [routerLink]="place.root()"><app-i m="back" [s]="14" [b]="true" />{{ t('move.setup.flow', 'Flows') }}</a>
     @if (failed()) {
-      <div class="state" role="alert"><span class="lg"><app-i m="failed" [s]="24" /></span><h2>{{ t('flow.page.failed', 'The flow didn’t load') }}</h2><p>{{ failed() }}</p><div class="state-a"><button type="button" class="btn" (click)="load()"><app-i m="refresh" [s]="18" />{{ t('common.try_again', 'Try again') }}</button><a class="btn quiet" routerLink="/setup/flows">{{ t('flow.page.all', 'All flows') }}</a></div></div>
+      <div class="state" role="alert"><span class="lg"><app-i m="failed" [s]="24" /></span><h2>{{ t('flow.page.failed', 'The flow didn’t load') }}</h2><p>{{ failed() }}</p><div class="state-a"><button type="button" class="btn" (click)="load()"><app-i m="refresh" [s]="18" />{{ t('common.try_again', 'Try again') }}</button><a class="btn quiet" [routerLink]="place.root()">{{ t('flow.page.all', 'All flows') }}</a></div></div>
     } @else if (!draft.spec()) {
       <div class="fw" role="status" [attr.aria-label]="t('common.loading', 'Loading')"><div><span class="skel" style="width:260px;height:26px;margin-bottom:28px"></span><ol class="fw-rail">@for (r of [0, 1, 2, 3]; track r) {<li class="fw-step"><span class="fw-node"></span><div class="fw-card bone"><span class="skel" style="width:44px"></span><span class="skel" [style.width.%]="30 + r * 9"></span></div></li>}</ol></div></div>
     } @else {
@@ -46,9 +49,16 @@ import { vowel } from './words';
         </div>
         <span class="grow"></span>
         <div class="fw-acts">
-          <a class="fw-pin only-phone" [class.gone]="!headGone()" routerLink="/setup/flows" [attr.aria-label]="t('flow.page.back', 'Back to Flows')"><app-i m="back" [s]="16" [b]="true" /><b>{{ s.name || t('flows.new', 'New flow') }}</b><span class="meta">{{ f ? (f.is_active ? t('pipelines.on', 'On') : t('pipelines.off', 'Off')) : t('flow.page.unsaved', 'Not saved yet') }}</span></a>
+          <a class="fw-pin only-phone" [class.gone]="!headGone()" [routerLink]="place.root()" [attr.aria-label]="t('flow.page.back', 'Back to Flows')"><app-i m="back" [s]="16" [b]="true" /><b>{{ s.name || t('flows.new', 'New flow') }}</b><span class="meta">{{ f ? (f.is_active ? t('pipelines.on', 'On') : t('pipelines.off', 'Off')) : t('flow.page.unsaved', 'Not saved yet') }}</span></a>
           @if (s.object) {<button type="button" class="btn" [class.on]="trying()" [attr.aria-pressed]="trying()" (click)="trying.set(!trying()); draft.tried.set(undefined); quiet()">{{ t('flow.page.try', 'Try it') }}</button>}
           <button type="button" class="btn" [class.primary]="dirty() && !wrong()" [disabled]="!dirty() || busy()" [title]="wrong()" (click)="save()">{{ t('common.save', 'Save') }}</button>
+          @if (f) {
+            <button type="button" class="btn quiet icon" #mb aria-haspopup="menu" [attr.aria-label]="t('common.more', 'More')" (click)="menu.toggle(mb)"><app-i m="more" [s]="18" /></button>
+            <app-pop #menu role="menu" align="right" [label]="t('common.more', 'More')">
+              <button type="button" role="menuitem" (click)="copy()"><app-i m="copy" [s]="16" />{{ t('flow.page.copy', 'Make a copy') }}</button>
+              @if (!f.template || kept) {<button type="button" role="menuitem" (click)="removing.set(true)"><app-i m="delete" [s]="16" />{{ t('flow.page.delete', 'Delete') }}</button>}
+            </app-pop>
+          }
         </div>
       </header>
 
@@ -79,6 +89,10 @@ import { vowel } from './words';
         @if (f) {<app-flow-log [flow]="f.id" [version]="latest()?.number ?? 0" [act]="act() === 'fix'" (fix)="fix($event)" />}
         <div class="fw-side" #side aria-hidden="true"></div>
       </div>
+      <ui-dialog [heading]="t('flow.page.delete_q', 'Delete “{name}”?', { name: brief(s.name) })" [open]="removing()" (closed)="removing.set(false)">
+        <p>{{ t('flow.page.delete_about', 'Its versions and its log go too, and a run that waits stops.') }}</p>
+        <footer class="dialog-foot"><button type="button" class="btn" (click)="removing.set(false)">{{ t('common.cancel', 'Cancel') }}</button><button type="button" class="btn danger" [disabled]="busy()" (click)="remove()">{{ t('flow.page.delete', 'Delete') }}</button></footer>
+      </ui-dialog>
     }
   `,
 })
@@ -86,6 +100,8 @@ export class SetupFlow {
   readonly id = input('');
   readonly tabName = input('', { alias: 'tab' });
   readonly step = input('');
+  readonly ready = input('');
+  readonly of = input('');
 
   protected readonly draft = inject(FlowDraft);
   protected readonly api = inject(Api);
@@ -93,6 +109,10 @@ export class SetupFlow {
   private readonly picking = inject(FlowPicks);
   private readonly router = inject(Router);
   private readonly toasts = inject(Toasts);
+  protected readonly place = inject(FlowPlace);
+  protected readonly kept = own().kept;
+  protected readonly removing = signal(false);
+  protected readonly brief = brief;
   protected readonly t = t;
   protected readonly parts = parts;
   protected readonly bold = bold;
@@ -122,7 +142,9 @@ export class SetupFlow {
   private readonly log = viewChild(FlowLog);
   protected readonly act = computed(() => (this.dirty() ? 'save' : this.waits() && !this.waits()!.problems?.length ? 'switch' : this.log()?.first() ? 'fix' : ''));
   protected readonly actsAs = computed(() => {
-    const s = this.draft.spec()!, titles = (s.roles ?? []).map(r => this.picks().access?.roles.find(x => x.name === r)?.title ?? r);
+    const s = this.draft.spec()!;
+    if (this.kept && s.within?.length && !s.as_person) return this.kept.as();
+    const titles = (s.roles ?? []).map(r => this.picks().access?.roles.find(x => x.name === r)?.title ?? r);
     return s.as_person ? t('flow.terms.as_person', 'As whoever set it off') : titles.length ? t('flow.terms.as_roles', 'As {roles}', { roles: list(titles) }) : t('flow.terms.as_admin', 'As an Admin');
   });
   private readonly head = viewChild<ElementRef<HTMLElement>>('ht');
@@ -182,9 +204,11 @@ export class SetupFlow {
     this.picking.load();
     if (this.id() === 'new' || !this.id()) {
       this.flow.set(undefined);
-      const objects = (this.api.cat()?.objects ?? []).filter(o => o.kind === 'record');
-      this.draft.spec.set({ name: '', object: startOn('flow', objects)?.name, trigger: 'made', trigger_detail: {}, criteria: '', steps: [], alone: true });
       this.draft.open.set(null);
+      const from = this.ready() || this.of() ? await this.startsAs().catch(() => undefined) : undefined;
+      if (from) return this.draft.spec.set(from);
+      const objects = (this.api.cat()?.objects ?? []).filter(o => o.kind === 'record');
+      this.draft.spec.set({ name: '', object: startOn('flow', objects)?.name, trigger: 'made', trigger_detail: {}, criteria: '', steps: [], alone: true, within: this.within() });
       return;
     }
     try {
@@ -192,6 +216,26 @@ export class SetupFlow {
       if (this.step()) this.draft.open.set(+this.step());
     } catch (e) {
       this.failed.set(refusal(e).lines[0].text);
+    }
+  }
+  private within() { return this.place.here() ? [this.place.within()] : undefined; }
+  /** A new flow that begins as a ready-made one, or as a copy of another. */
+  private async startsAs(): Promise<FlowSpec | undefined> {
+    if (this.ready()) return (await this.setup.flows(this.place.within())).find(f => !f.id && f.template === this.ready())?.versions?.[0];
+    const spec = clean((await this.setup.flow(+this.of())).versions![0]);
+    return { ...spec, id: undefined, name: t('flow.page.copy_of', '{name}, a copy', { name: spec.name }), within: this.within() ?? spec.within };
+  }
+  protected copy() { this.router.navigate(this.place.to('new'), { queryParams: { of: this.flow()!.id } }); }
+  protected async remove() {
+    this.busy.set(true);
+    try {
+      await this.setup.removeFlow(this.flow()!.id);
+      this.router.navigate(this.place.root());
+    } catch (e) {
+      this.toasts.show(refusal(e).lines[0].text);
+    } finally {
+      this.busy.set(false);
+      this.removing.set(false);
     }
   }
   private took(f: Flow) {
@@ -219,7 +263,7 @@ export class SetupFlow {
       this.draft.open.set(null);
       this.quiet();
       this.log()?.load();
-      if (made) this.router.navigate(['/setup', 'flows', f.id], { replaceUrl: true });
+      if (made) this.router.navigate(this.place.to(f.id), { replaceUrl: true });
     } catch (e) {
       this.refused(e);
     } finally {
