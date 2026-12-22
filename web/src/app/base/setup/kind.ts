@@ -29,7 +29,7 @@ export interface SetupKind {
   year?: Said;
   tiles: Record<string, Type<unknown>>;
   leads?: Type<unknown>;
-  later?: ('objects' | 'same')[];
+  later?: ('objects' | 'flows' | 'pipelines' | 'same')[];
   needs?: (pipes: Signal<SetupPipeline[] | undefined>) => Signal<Need[] | undefined>;
   company?: Type<unknown>;
   person?: Type<unknown>;
