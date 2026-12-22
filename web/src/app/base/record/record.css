@@ -431,7 +431,7 @@ input.chipin.grow{flex:1 1 140px;width:auto}
 @media (max-width:639.98px){
   .hd-top{flex-wrap:wrap}
   .hd-top .hd-strip{display:flex;flex-wrap:wrap;flex:1 0 100%;order:5;gap:8px var(--space-4);margin-top:2px}
-  .hd-strip:empty{display:none}
+  .hd-strip:not(:has(>:not(:empty))){display:none}
   .hd-top .hd-strip .hd-amt{display:inline;order:-1;margin:0;font-size:var(--b);letter-spacing:0;line-height:inherit}
   .hd-strip .hd-reach{display:none}
   .pth-mini>span:not(.grow){flex:none}

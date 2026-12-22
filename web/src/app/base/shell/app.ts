@@ -158,7 +158,7 @@ export class App {
         const app = this.shell.app();
         if (inSetup && app !== 'setup') this.shell.app.set('setup');
         if (!inSetup && app === 'setup') this.shell.app.set('');
-        const home = tabs.find(t => t.object === object)?.app;
+        const own = tabs.filter(t => t.object === object), home = (own.find(t => t.app === this.api.me()?.home_app) ?? own[0])?.app;
         if (object && home && !tabs.some(t => t.app === this.shell.app() && t.object === object)) {
           const from = this.from;
           this.shell.open(home);
