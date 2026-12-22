@@ -141,7 +141,16 @@ func (s *Select) cond(f Filter) (string, error) {
 		}
 		return x + " IN (" + ids + ")", err
 	}
-	return s.compare(x, field, f)
+	if !s.guarded(field) {
+		return s.compare(x, field, f)
+	}
+	seen, err := s.compare(s.follow(n, field).rec+".id", field, f)
+	if f.Op != "=" && f.Op != "in" || err != nil {
+		return seen, err
+	}
+	// Both: the field's own index answers the first.
+	kept, err := s.compare(x, field, f)
+	return "(" + kept + " AND " + seen + ")", err
 }
 
 func (s *Select) compare(x string, field *Field, f Filter) (string, error) {

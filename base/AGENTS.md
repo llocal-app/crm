@@ -79,6 +79,7 @@ own, by name:
   `Near`, `Words`, `Title` beside its name, `AnyTeam`, `Aside`),
   `Alike` for its duplicates, `Landing` for how a move's rows come in;
 - a flow's `Trigger` and `Step`; a job with `Handle` or `Repeat`, and `JobWords`;
+- who may see and do what, where that isn't an owner's, a team's or a role's to say: `Scope`, under "Whose records";
 - `Notices` and `Noticed`, `BellLine`, a `Coming` thing on a timeline, `Talk` for the kinds of note;
 - what counts in working hours, `HoursUse`; for mail, what the next section names;
 - `CompanyPart` for what its company's settings hold beside the shared ones;
@@ -89,6 +90,29 @@ own, by name:
 A write is `e.Write(ctx, viewer, func(w *Work) error)`: one transaction, its history, flows and
 duplicates with it. A refusal is `Refusing(status, i18n.T(…))`, or `RefusingOn(field, …)` for one
 field; several wrong fields at once are an `Error` of `Wrong(field, …)`.
+
+## Whose records
+
+A role says what it may do with an object, and an owner and a team whose a record is (`engine/access.go`). An
+app that decides it another way gives the object a scope, which then takes the place of all three:
+
+```go
+e.Scope("berth", func(s *engine.Select, rec string, act engine.Act) string {
+	if s.Viewer().Admin {
+		return ""
+	}
+	return fmt.Sprintf("EXISTS (SELECT 1 FROM crew c WHERE c.berth_id = %s.id AND c.user_id = %d)", rec, s.Viewer().ID)
+})
+```
+
+- It is SQL over the record called `rec`, `""` for every one and `"0"` for none, asked for each act: `ToRead`, `ToMake`,
+  `ToChange`, `ToOrder`, `ToDelete`. Every list, count, search, report, link and tool has it in its query. What is made is
+  held to `ToMake` once it is written, so its own fields may decide. `s.DB()` reads what the write it is in has changed.
+- Only the statement's own list is `s.Lists("berth", rec)`: there `s.Col("name")` is a column of the record, and `s.Narrow()`
+  says few are found by the condition, so the list starts from them.
+- A lookup to a record of such an object the viewer can't read is blank, by whatever road.
+- `"file"`, `"item"` (a note) and `"follower"` take one too, over the row, for who adds, changes and removes them.
+- `e.Many` may refuse changing several records at once. A machine's key is `Viewer.Key`, beside whoever made it.
 
 ## Mail
 

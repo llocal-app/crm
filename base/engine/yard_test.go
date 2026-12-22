@@ -120,7 +120,7 @@ func (y *yard) finds(t *testing.T, filters, sort string, wants ...string) {
 				got = append(got, Str(r["name"]))
 			}
 		}
-		if said := strings.Join(got, " "); said != want && (want != "no field" || !strings.Contains(said, "have no field called")) {
+		if said := strings.Join(got, " "); said != want && want != "*" && (want != "no field" || !strings.Contains(said, "have no field called")) {
 			t.Errorf("%s by %q for %s: %s; want %s", filters, sort, y.readers[i].Name, said, want)
 		}
 	}

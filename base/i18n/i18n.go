@@ -68,6 +68,17 @@ func (m Msg) pattern(lang string) string {
 // In says the message in a language.
 func (m Msg) In(lang string) string { return Format(lang, m.Pattern(lang), m.Args) }
 
+// Given is the message's arguments for a page to put in: a message among them is said in the language.
+func (m Msg) Given(lang string) map[string]any {
+	given := maps.Clone(m.Args)
+	for name, v := range given {
+		if said, ok := v.(Msg); ok {
+			given[name] = said.In(lang)
+		}
+	}
+	return given
+}
+
 // The pseudo-locales: English accented and a third longer, so a sentence that missed the
 // catalog shows in a screenshot; and English laid out right to left.
 const (
@@ -281,6 +292,8 @@ func text(lang string, v any) string {
 		return x
 	case int, int64, float64:
 		return Number(lang, number(x))
+	case Msg:
+		return x.In(lang)
 	}
 	b, _ := json.Marshal(v)
 	return string(b)

@@ -116,7 +116,7 @@ func (e *Engine) Settings(v *Viewer) (*AccessSettings, error) {
 	c := e.Catalog()
 	out := &AccessSettings{Roles: c.roles, Objects: []ObjectAccess{}}
 	for _, o := range c.Objects {
-		if o.Kind != "record" || o.RemovedAt != "" {
+		if o.Kind != "record" || o.RemovedAt != "" || e.scoped[o.Name] != nil {
 			continue
 		}
 		one := ObjectAccess{Object: o.Name, Label: o.Plural, DefaultAccess: o.DefaultAccess, Parent: o.Parent, Rights: map[string]Rights{},
@@ -156,6 +156,9 @@ func (e *Engine) SetObjectAccess(ctx context.Context, v *Viewer, object string, 
 		}
 		if o.Kind != "record" {
 			return "", nil, Refusing(400, i18n.T("access.follow", "{plural} follow the record they belong to: set what may be done with that.", "plural", o.Plural))
+		}
+		if e.scoped[o.Name] != nil {
+			return "", nil, Refusing(400, i18n.T("access.elsewhere", "{app, upper} decides who sees {plural, lower} itself, not by role here.", "plural", o.Plural))
 		}
 		before := map[string]any{"default_access": o.DefaultAccess, "rights": o.access}
 		if in.DefaultAccess != "" {

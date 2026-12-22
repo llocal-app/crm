@@ -149,7 +149,7 @@ func seconds(d time.Duration) string { return strconv.Itoa(int(d.Seconds()) + 1)
 func (a *App) say(w http.ResponseWriter, r *http.Request, v *engine.Viewer, refusal *engine.Error) string {
 	lang := a.Lang(r, v)
 	if refusal.Msg != nil {
-		said, _ := json.Marshal(map[string]any{"pattern": refusal.Msg.Pattern(lang), "args": refusal.Msg.Args})
+		said, _ := json.Marshal(map[string]any{"pattern": refusal.Msg.Pattern(lang), "args": refusal.Msg.Given(lang)})
 		w.Header().Set("X-Said", url.QueryEscape(string(said)))
 	}
 	return refusal.In(lang)
