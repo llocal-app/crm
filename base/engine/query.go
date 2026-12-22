@@ -207,6 +207,8 @@ func (s *Select) value(n *node, f *Field) string {
 	switch {
 	case f.IsName && !n.o.unregistered():
 		return n.rec + ".name"
+	case f.bond != nil:
+		return s.waits(f.bond, n.rec)
 	case f.Type != "formula":
 		return s.column(n, f)
 	case f.parsed == nil:

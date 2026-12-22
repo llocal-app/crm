@@ -3069,6 +3069,83 @@ A request with a key is that machine, with its role's access and no person's: it
 marked in history `through` `API: <name>`. A key opens the record routes, describe, search, the
 Recycle Bin and the OpenAPI description, 600 requests a minute and 120 of them changes.
 
+### bond, bond_reader, bond_asked, bond_news
+
+A record here may be bound to one of a linked app's: another app on the same host that its owner
+linked to this one. Each app keeps its own half and never the other's record. `there` is the
+last-known line (its title, status and address, as that app told it), kept so that a page can show
+something while the other app doesn't answer.
+
+```sql
+-- A bond is a record here and one of a linked app's. Each app keeps its own half: here, what the other last said of its record.
+CREATE TABLE bond (
+  id          INTEGER PRIMARY KEY,
+  record_id   INTEGER NOT NULL REFERENCES record(id) ON DELETE CASCADE,
+  app         TEXT NOT NULL,      -- the linked app, what it calls the record, and its id there
+  kind        TEXT NOT NULL,
+  ref         INTEGER NOT NULL,
+  there       TEXT NOT NULL,      -- the record as that app last told of it: shown only to whom it has just said may read it
+  is_over     INTEGER NOT NULL DEFAULT 0 CHECK (is_over IN (0, 1)),
+  gone_at     TEXT CHECK (gone_at IS strftime('%Y-%m-%dT%H:%M:%SZ', gone_at)),   -- parted there, or deleted: nothing more is kept of it then
+  created_at  TEXT NOT NULL CHECK (created_at IS strftime('%Y-%m-%dT%H:%M:%SZ', created_at)),
+  created_by  INTEGER REFERENCES _user(id),
+  UNIQUE (record_id, app, kind, ref)
+) STRICT;
+CREATE INDEX bond_there ON bond (app, kind, ref);
+CREATE INDEX bond_created_by ON bond (created_by);
+
+-- Whom the other app said may read which, asked as them, and until when that stands. Of what is gone it is what it last said.
+CREATE TABLE bond_reader (
+  bond_id  INTEGER NOT NULL REFERENCES bond(id) ON DELETE CASCADE,
+  user_id  INTEGER NOT NULL REFERENCES _user(id),
+  PRIMARY KEY (bond_id, user_id)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX bond_reader_user ON bond_reader (user_id);
+CREATE TABLE bond_asked (
+  user_id   INTEGER NOT NULL REFERENCES _user(id),
+  app       TEXT NOT NULL,
+  until_at  TEXT NOT NULL CHECK (until_at IS strftime('%Y-%m-%dT%H:%M:%SZ', until_at)),
+  PRIMARY KEY (user_id, app)
+) STRICT, WITHOUT ROWID;
+
+-- What a linked app is still to be told, in order. It outlives the record it is of.
+CREATE TABLE bond_news (
+  id          INTEGER PRIMARY KEY,
+  app         TEXT NOT NULL,
+  object      TEXT NOT NULL,
+  about       INTEGER NOT NULL,              -- the record here, and what it is bound to there
+  kind        TEXT NOT NULL,
+  ref         INTEGER NOT NULL,
+  did         TEXT NOT NULL,                 -- changed, gone, became, said, or a word of the app's own
+  words       TEXT NOT NULL DEFAULT '',      -- said: a note's, in Markdown, and whose
+  by_name     TEXT NOT NULL DEFAULT '',
+  became      INTEGER,                       -- became: the record it was merged into
+  cause       TEXT NOT NULL DEFAULT '',      -- what set it off, if a linked app's call did
+  created_at  TEXT NOT NULL CHECK (created_at IS strftime('%Y-%m-%dT%H:%M:%SZ', created_at))
+) STRICT;
+CREATE INDEX bond_news_app ON bond_news (app, id);
+CREATE UNIQUE INDEX bond_news_changed ON bond_news (app, about, kind, ref) WHERE did = 'changed';
+```
+
+- **Who sees what is the other app's to say.** A record's page asks it live, as the person, for each
+  record bound; what isn't answered is shown as hidden, once, never how many. A field that counts
+  them (an object says one with `define.Bound`) counts, in the query builder's own SQL, only those in
+  `bond_reader` for its reader, and nothing once `until_at` is past: five minutes after the app last
+  answered as them. So a list, an order, a filter, a report, an export and an agent all count the
+  same, and a flow, a key and a scheduled export, being nobody, count none.
+- `there` is shown only when the other app doesn't answer, and then only to someone in `bond_reader`
+  whose `until_at` hasn't passed.
+- **What crosses goes in order.** A write that touches a bound record leaves a row in `bond_news`,
+  and a job tells the other app, as this app with nobody there: how the record stands (`changed`), that
+  it is parted or deleted (`gone`), merged into another (`became`), or words written for that side
+  (`said`), which arrive as a note. Several changes not told yet are one. An app that doesn't answer
+  is told later; one linked again is told all.
+- Only a person's own press makes a bond, and both apps must let them. News of one that isn't known
+  is answered so, and the teller marks its half `gone_at`. A bond that is gone keeps no line, counts
+  nowhere, and is deleted after 30 days; those who could read it there are told that it is gone.
+- `cause` is what set the news off, where a linked app's own call did: it goes along on the call, so
+  two apps that set each other off are stopped.
+
 ### chat_seen
 
 Each signed request Slack sends to `/slack`, by its signature, for ten minutes: a request whose

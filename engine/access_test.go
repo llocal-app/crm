@@ -205,6 +205,7 @@ func sweep(t *testing.T, e *Engine, v *base.Viewer) (map[int64]bool, string) {
 		seen[hit.ID] = true
 		all = append(all, hit)
 	}
+	all = append(all, must(e.Found(ctx, v, "zebra", "", false, 50, "en"))(t))
 	for _, object := range []string{"account", "lead"} {
 		gaps := must(e.Gaps(ctx, v, base.Query{Object: object}, nil, 0, 50))(t)
 		take(object+" gaps", gaps.Records)
@@ -520,7 +521,7 @@ func TestAUniqueValueInTheBinIsNamedOnlyToItsReaders(t *testing.T) {
 // later, on Engine or on anything else the package exports, fails here until it is put in a
 // list, and so in the sweep or the refusals.
 func TestEveryWayInIsSwept(t *testing.T) {
-	swept := []string{"For", "List", "Get", "Sees", "Totals", "Board", "Groups", "Columns", "RunGadget", "Spans", "Turns", "Report", "ReportRows", "Stream", "Related", "Find", "Binned", "BinnedActivities", "History", "Path", "Owing", "Earned", "Readers", "Audiences", "Names", "StarredRecords",
+	swept := []string{"For", "List", "Get", "Sees", "Totals", "Board", "Groups", "Columns", "RunGadget", "Spans", "Turns", "Report", "ReportRows", "Stream", "Related", "Find", "Found", "Binned", "BinnedActivities", "History", "Path", "Owing", "Earned", "Readers", "Audiences", "Names", "StarredRecords",
 		"Timeline", "TimelineOf", "Tasks", "Calendar", "Attendees", "Bell", "Rang", "Unread", "Followers", "Files", "FilesOn", "File", "Tags", "Approvals", "Pending",
 		"CaseConversation", "Clocks", "ClocksAt", "CaseViews", "CaseQueue", "NextCase", "Macros", "ApplyMacro", "ArticleVersions", "SearchArticles", "InsertArticle", "Suspended", "CustomerLinks", "Ratings",
 		"ConnectionsOf", "ContactOffers", "Draft", "EmailTemplates", "Sequences", "SequencePeople", "Enrolments", "FreeTimes", "BookingPages", "BookingOf",
@@ -545,10 +546,13 @@ func TestEveryWayInIsSwept(t *testing.T) {
 	// is whose and who changes it, is no record either (TestWhoOpensChangesAndStarsWhatIsShared), nor is what
 	// a report or a gadget asks for: a record it is told is read as the person.
 	neither := []string{"Offers", "Joins", "ThingPage", "Things", "ThingsCalled", "Thing", "Changing", "Giving", "Share", "Give", "Star", "Starred", "NameShares", "ViewColumns", "KeepColumns",
-		"ReportKind", "ReportKinds", "GadgetKinds", "Gadget", "Asks", "Told", "ZoomHost", "Address", "Sends", "VisitorZone", "SampleIn", "SampleState", "Skills", "Fills", "FlowsToRun", "UnreadApart", "NoticeChoices", "CanMail", "Catalog", "Before", "Handle", "Queue", "Work", "Reconcile", "Atomic", "Tally", "Tallied", "CheckRules", "TagNames", "Today", "DB", "Submitted", "Tick", "WorkFor", "Addressed", "AnswersByMail", "SetKey", "Sealing", "WorkOn", "Seller", "TaxRate", "Hides"}
+		"ReportKind", "ReportKinds", "GadgetKinds", "Gadget", "Asks", "Told", "ZoomHost", "Address", "Sends", "VisitorZone", "SampleIn", "SampleState", "Skills", "Fills", "FlowsToRun", "UnreadApart", "NoticeChoices", "CanMail", "Catalog", "Before", "Handle", "Queue", "Work", "Reconcile", "Atomic", "Tally", "Tallied", "CheckRules", "TagNames", "Today", "DB", "Submitted", "Tick", "WorkFor", "Addressed", "AnswersByMail", "SetKey", "Sealing", "WorkOn", "Seller", "TaxRate", "Hides", "LinkedApps", "LinkedApp", "AskLinked"}
 	// What an app and its parts register before the engine takes a request, and what they registered.
 	registers := []string{"Moved", "Remarks", "UndoneWhole", "Sheet", "SetupTables", "Unowned", "After", "Alike", "Answers", "Approved", "LargestFile", "Beginning", "ByMail", "BellLine", "Coming", "Condition", "ConnectAgain", "Deleting", "Demo", "Earning", "Fact", "HoursUse", "ReadyFlow", "Renaming", "Joined", "JobWords", "Landing", "Loading", "Making", "Noticed", "Notices", "Queries", "Repeat", "Many", "Roads", "Scope", "Scopes", "Sending", "SetupParts", "Signal", "Start", "Step", "Systems", "OwnDomain", "Talk", "Telling", "Trait", "Trigger", "Undone", "Unit", "Untold", "Vendor", "VendorHost", "VendorName", "Wording", "Words", "Register", "CompanyPart", "Define", "Saves", "SharedWith", "Reports", "Gadgets", "Keyed", "KeptTo",
-		"Apart", "Filed", "FlowsKeptTo", "Gathers", "NoticeSays", "Naming", "Payload", "Spelled", "Spoken", "Tells", "Watching"}
+		"Apart", "Filed", "FlowsKeptTo", "Gathers", "NoticeSays", "Naming", "Payload", "Spelled", "Spoken", "Tells", "Watching", "Bonds", "Introduces"}
+	// What is linked to a record in another app, held to what that app says the person may read there, and what a linked
+	// app is answered and tells: driven for who sees what in the foundation (TestWhoSeesWhatIsLinked).
+	linked := []string{"BoundTo", "BoundFrom", "Introduce", "FindThere", "Bind", "TakeBond", "Part", "Sight", "MayPass", "HearBond"}
 	// What the engine gives the parts built on it, never a request: each takes the viewer its caller has already read
 	// the record for, answers within a write, or says what a statement is.
 	parts := []string{"Arriving", "BeginFrom", "BellLines", "BellPageSQL", "BellSQL", "BoxFailed", "BoxOf", "Call", "Called", "ChangeAs", "Compile", "Conn", "Connections", "DoStep", "DropFiles", "DropStaging", "Exists", "FileRow", "FindSQL", "HasMailbox", "Hears", "HearsSQL", "HoldingsSQL", "In", "ItemsSQL", "JobBox", "JobKinds", "KeepArrived", "KeepFile", "KeyFor", "ListIn", "ListSQL", "Load", "LoadRun", "LoadSame", "MayChange", "Mentioned", "MergeParts", "Might", "NextSQL", "NoticeWords", "OnRecord", "OpenBox", "OpenFile", "OnRow", "OwnHost", "Params", "PastSQL", "Post", "Prepare", "Provider", "PullJob", "Puller", "Quiet", "ReadNew", "Ready", "ReadySystems", "ReportSQL", "RollupSQL", "RowSQL", "RunOf", "RunsOf", "SameBy", "Scoped", "Seal", "Select", "Sliced", "StageFile", "Staging", "Stamp", "StoredRow", "TallySQL", "Tonight", "TotalsSQL", "TrimBell", "TrimRuns", "Unseal", "Unstage", "ValueAt", "WaitOr", "Write", "ZoneOf", "ToDos", "Vendors", "FilesSQL", "KeyPattern", "Reader", "RichFor"}
@@ -562,7 +566,7 @@ func TestEveryWayInIsSwept(t *testing.T) {
 		"StartImport", "AddImportPiece", "Imports", "ForgetImport", "ImportMapping", "SaveImportMapping", "KeepOn", "LoadImport", "ImportReport", "CheckImport", "ImportRefused", "PreviewImportMapping", "RetryImportRow", "ImportOwned", "ImportRows", "ImportEmptyLinks", "SetImportSource",
 		"UndoImport", "Export", "ExportPortion", "ExportWhole", "KeptFrom", "TryImport", "StopImport", "ReadDays", "LoadSample", "RemoveSample", "TakeOutSample", "StartPull", "PullAgain", "FinishImport", "Matches", "DecideMatch", "HandWaiting", "KeepDrafts", "KeptMapping", "ReadThere", "KeepRebuilt", "UndoRebuild",
 		"Apps", "SaveApp", "SetMailSettings", "Practice", "Arrive", "TestApp", "SlackChannels", "SlackReading", "TieSlack", "SlackAlerts", "TeamsChannels", "SaveTeamsChannel", "RemoveTeamsChannel", "TestTeamsChannel", "ZoomHosts", "LinkZoomHost",
-		"SameRules", "SaveSameRule", "RemoveSameRule", "SetLogo", "Routing", "SaveSkillType", "SaveSkill", "SetPersonRouting", "SaveRoutingRule", "RemoveRoutingRule", "DecidePlaybook", "Rules", "SetRules", "LeaveOut", "MailState", "RetryMail", "TakeReady", "TestMail"}
+		"SameRules", "SaveSameRule", "RemoveSameRule", "SetLogo", "Routing", "SaveSkillType", "SaveSkill", "SetPersonRouting", "SaveRoutingRule", "RemoveRoutingRule", "DecidePlaybook", "Rules", "SetRules", "LeaveOut", "MailState", "RetryMail", "TakeReady", "TestMail", "ToolsThere"}
 	// A stranger's, by a link they were sent or on the help center: each reads only what a
 	// customer may, and each is driven the hostile way in the main package's tests
 	// (TestAStrangerGetsOnlyTheirOwnRequest, TestTheHelpCenter, TestMailThatIsNotWhatItSeems,
@@ -593,7 +597,7 @@ func TestEveryWayInIsSwept(t *testing.T) {
 	given := []string{"Row", "Trying", "Work", "hosted", "stageValue", "changedField", "Checking", "Doing", "Pulling", "Select", "Catalog", "Object", "Field", "Change", "Viewer", "Reach", "Rules", "OpenHours", "facts", "thing", "group", "choice", "hubspot", "salesforce", "zendesk"}
 	engine := reflect.TypeOf(&Engine{})
 	for i := range engine.NumMethod() {
-		if name := engine.Method(i).Name; !slices.Contains(swept, name) && !slices.Contains(refused, name) && !slices.Contains(neither, name) && !slices.Contains(registers, name) && !slices.Contains(parts, name) && !slices.Contains(admins, name) && !slices.Contains(strangers, name) {
+		if name := engine.Method(i).Name; !slices.Contains(swept, name) && !slices.Contains(refused, name) && !slices.Contains(neither, name) && !slices.Contains(registers, name) && !slices.Contains(parts, name) && !slices.Contains(admins, name) && !slices.Contains(strangers, name) && !slices.Contains(linked, name) {
 			t.Errorf("Engine.%s is in no list here: if it reads records for a viewer, sweep it; if it writes, refuse it", name)
 		}
 	}

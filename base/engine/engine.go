@@ -42,6 +42,12 @@ type Engine struct {
 	PullTLS   *tls.Config
 	sameRows  atomic.Pointer[[]*sameRow]
 	StandIn   *StandIn
+	// Siblings are the apps its host links to it, if it links any, and LinkRoles what they hold here with nobody there.
+	Siblings  Siblings
+	LinkRoles []string
+	linked    atomic.Pointer[[]Sibling]
+	linking   sync.Mutex
+	linkedAt  time.Time
 	// Host sends for the app where it has a road of the host's: to the app's own people, with nowhere to answer to.
 	Host Sender
 }
@@ -170,7 +176,7 @@ func Open(ctx context.Context, db *sql.DB, app string, now func() time.Time, par
 		"index": e.makeIndex, "drop_field": e.dropField, "drop_object": e.dropObject, "purge_bin": e.purgeBin, "reindex": e.reindex, "hand_on": e.handOn, "even_rank": e.evenRank,
 	}
 	e.PullHosts = e.VendorHost
-	for _, part := range append([]func(*Engine){(*Engine).bell, (*Engine).automation, (*Engine).imports, (*Engine).sames, (*Engine).mail, (*Engine).saved, (*Engine).showing}, parts...) {
+	for _, part := range append([]func(*Engine){(*Engine).bell, (*Engine).automation, (*Engine).imports, (*Engine).sames, (*Engine).mail, (*Engine).saved, (*Engine).showing, (*Engine).bonding}, parts...) {
 		part(e)
 	}
 	e.ask()

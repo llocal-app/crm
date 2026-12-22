@@ -88,6 +88,9 @@ func Formula(name, label, gives, formula string) Field {
 	return Field{Name: name, Label: label, Type: "formula", Is: Traits{Formula: formula, Gives: gives, ReadOnly: true}}
 }
 
+// Bound counts the records of a linked app bound to a record, for each reader those they may read there. The engine's Bond names it.
+func Bound(name, label string) Field { return Formula(name, label, "number", "0").Unplaced() }
+
 func Count(name, label, object, lookup string) Field {
 	return rollup(name, label, "count", object, lookup, "")
 }

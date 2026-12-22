@@ -91,6 +91,23 @@ func (n Node) Refiled(to map[int64]int64) Node {
 	return n
 }
 
+// Loose is the document for another app, which has its own people and files: here they are only what they are called.
+func (n Node) Loose(name func(Attrs) string) Node {
+	switch {
+	case n.Type == "mention":
+		return Text("@" + n.Attrs.called(name))
+	case n.Type == "media":
+		return Node{Type: "paragraph", Content: []Node{Text(n.Attrs.Name)}}
+	case n.Attrs.File != 0:
+		return Text(n.Attrs.Name)
+	}
+	n.Content = slices.Clone(n.Content)
+	for i, c := range n.Content {
+		n.Content[i] = c.Loose(name)
+	}
+	return n
+}
+
 func (n Node) Simple() bool {
 	simple := true
 	n.Walk(func(n Node) {

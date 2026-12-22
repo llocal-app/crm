@@ -362,6 +362,7 @@ func TestSetupIsAnAdmins(t *testing.T) {
 			"WorkState":            second(e.WorkState(ctx, v)),
 			"RunNow":               func() error { _, _, err := e.RunNow(ctx, v); return err }(),
 			"GaveUp":               second(e.GaveUp(ctx, v)),
+			"ToolsThere":           second(e.ToolsThere(ctx, v, "yard", "")),
 			"RetryJob":             e.RetryJob(ctx, v, 1),
 			"Spread":               second(e.Spread(ctx, v, "lead", nil)),
 			"Templates":            second(e.Templates(ctx, v)),

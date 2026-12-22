@@ -130,6 +130,13 @@ func (w *Work) letOut(spec *FlowSpec) error {
 		return nil
 	}
 	return eachStep(spec.Steps, func(s *Step) error {
+		if s.Do == "elsewhere" {
+			if w.e.Exists(w.Ctx, w.Tx, `SELECT 1 FROM flow_version v, json_tree(v.steps) t WHERE v.flow_id = ?1 AND v.number = (SELECT max(number) FROM flow_version WHERE flow_id = ?1) AND t.type = 'object' AND t.value ->> 'app' || ' ' || (t.value ->> 'tool') = ?2`,
+				spec.ID, s.beyond()) == nil {
+				return nil
+			}
+			return RefusingOn("steps", i18n.T("flow.beyond_admin", "Only an Admin lets a flow act in a linked app. Ask one to add that step."))
+		}
 		if s.Do != "call" || w.e.Exists(w.Ctx, w.Tx, `SELECT 1 FROM flow_version v, json_tree(v.steps) t WHERE v.flow_id = ?1 AND v.number = (SELECT max(number) FROM flow_version WHERE flow_id = ?1) AND t.key = 'webhook' AND t.atom = ?2`,
 			spec.ID, s.Webhook) == nil {
 			return nil

@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 
+	"llocal.app/kit"
+
 	"github.com/llocal-app/crm/base/formula"
 	"github.com/llocal-app/crm/base/i18n"
 )
@@ -308,6 +310,7 @@ func (w *Work) start(version int64, record any, depth int, starter, once any, ch
 	if in, _ := w.Ctx.Value(running{}).(*inRun); in != nil {
 		by = in.came
 	}
+	by.Cause = cmp.Or(by.Cause, kit.Cause(w.Ctx))
 	why, _ := json.Marshal(by.in(cause))
 	res, err := w.Tx.ExecContext(w.Ctx, `INSERT INTO flow_run (flow_version_id, record_id, depth, started_by, once, started_at, changed, cause) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (once) WHERE once IS NOT NULL DO NOTHING`, version, record, depth, starter, once, w.Now, changed, string(why))
@@ -565,6 +568,7 @@ func PlainWords(typed string) string {
 
 func (e *Engine) DoStep(ctx context.Context, r *flowRun) (outcome, error) {
 	began := time.Now()
+	ctx = kit.WithCause(ctx, r.came.Cause)
 	x := &exec{e: e, C: e.Catalog(), r: r}
 	var err error
 	if x.V, err = e.acting(ctx, r); err != nil {

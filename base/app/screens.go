@@ -1,6 +1,8 @@
 package app
 
 import (
+	"context"
+	"log"
 	"net/http"
 	"slices"
 	"strconv"
@@ -22,6 +24,9 @@ type drawn struct {
 }
 
 func (a *App) catalog(v *engine.Viewer, r *http.Request) (any, error) {
+	if err := a.E.AskLinked(context.WithoutCancel(r.Context())); err != nil {
+		log.Printf("asking which apps are linked: %v", err)
+	}
 	c := a.E.For(v)
 	objects := make([]drawn, len(c.Objects))
 	for i, o := range c.Objects {
@@ -72,7 +77,7 @@ func (a *App) catalog(v *engine.Viewer, r *http.Request) (any, error) {
 	}
 	return map[string]any{
 		"objects": objects, "pipelines": c.Pipelines, "tabs": c.Tabs, "company": c.Company,
-		"me": me, "alone": alone, "sample": sample, "sample_state": came, "keys": a.E.KeyPattern(),
+		"me": me, "alone": alone, "sample": sample, "sample_state": came, "keys": a.E.KeyPattern(), "linked": a.E.LinkedApps(),
 	}, nil
 }
 

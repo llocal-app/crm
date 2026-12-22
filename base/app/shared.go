@@ -36,6 +36,7 @@ func (on shared) Tool(route string, t kit.Tool) {
 		return
 	}
 	said := on.worded(t)
+	on.toolOf[route] = said
 	on.App.App.Tool(route, said)
 	if old := on.aliases[t.Name]; old != "" {
 		method, pattern, _ := strings.Cut(route, " ")
@@ -46,8 +47,8 @@ func (on shared) Tool(route string, t kit.Tool) {
 }
 
 func (a *App) Tool(route string, t kit.Tool) {
-	a.tooled[route] = true
-	a.App.Tool(route, a.worded(t))
+	a.tooled[route], a.toolOf[route] = true, a.worded(t)
+	a.App.Tool(route, a.toolOf[route])
 }
 
 // Without takes out shared routes that an app has no use for, and the tools on them: one, or all that start with a path.

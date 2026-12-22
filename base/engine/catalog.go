@@ -138,6 +138,7 @@ type Field struct {
 	valuesOf         int64
 	roles            map[string]string
 	reads            []*Field
+	bond             *Bond
 	readers, editors map[string]bool
 }
 
@@ -358,6 +359,11 @@ func (e *Engine) Load(ctx context.Context) error {
 			f.Lookup = f.Target.Name
 		}
 		f.Unit = e.units[f.Object.Name+"."+f.Name]
+		for _, b := range e.bonds {
+			if f.Object.Name == b.Object && f.Name == b.Count {
+				f.bond, f.Formula = b, ""
+			}
+		}
 		if f.Type == "stage" {
 			f.Target = c.stage
 		} else if f.Type == "multi_lookup" {
@@ -405,7 +411,7 @@ func (e *Engine) Load(ctx context.Context) error {
 			f := c.FieldByID[Num(r["id"])]
 			own := f.Object == o || f.Object == o.base && (f.onlyFor == 0 || f.onlyFor == o.ID)
 			shared := f.Object == record && o.Stored() && (o.Kind == "record" || !strings.HasPrefix(f.Name, "owner_"))
-			if f.RemovedAt != "" || !own && !shared {
+			if f.RemovedAt != "" || !own && !shared || f.bond != nil && e.sibling(f.bond.App) == nil {
 				continue
 			}
 			o.Fields, o.byName[f.Name] = append(o.Fields, f), f
@@ -554,7 +560,7 @@ func (e *Engine) Load(ctx context.Context) error {
 					}
 				}
 			}
-			if f.Type == "formula" && f.parsed == nil && f.Broken == "" {
+			if f.Type == "formula" && f.parsed == nil && f.Broken == "" && f.bond == nil {
 				if f.parsed, err = Parse(f.Formula, formulas, Place{Object: o.Name, Gives: gives[f.FormulaType], User: true}); err != nil {
 					f.Broken = err.Error()
 				}

@@ -226,7 +226,7 @@ var jobWords = map[string]string{"index": "Getting a field ready", "drop_field":
 	"sweep_files": "Sweeping away files no record names", "report_send": "Sending a report", "flow_run": "A flow’s run", "flow_clock": "A flow’s clock",
 	"trim_runs": "Trimming old flow runs and calls outside", "delivery": "Calling an address outside again", "same_sweep": "Checking for duplicates", "same_merge": "Merging sure duplicates",
 	"import_stage": "Reading an import", "import_load": "Loading an import", "import_undo": "Undoing an import", "import_owners": "Giving imported records to people who joined",
-	"import_tidy": "Removing an import's upload", "import_pull": "Pulling from another system", "send_mail": "Sending mail"}
+	"import_tidy": "Removing an import's upload", "import_pull": "Pulling from another system", "send_mail": "Sending mail", "bond_news": "Telling a linked app", "bond_trim": "Clearing away what is linked no more"}
 
 func (e *Engine) GaveUp(ctx context.Context, v *Viewer) ([]Stuck, error) {
 	if err := OnlyAdmin(v); err != nil {

@@ -1,0 +1,360 @@
+package engine
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"llocal.app/kit"
+	"llocal.app/kit/link"
+
+	"github.com/llocal-app/crm/base/define"
+)
+
+// wire is the host between two apps: it hands a call to the other app as whoever makes it.
+type wire struct {
+	to         *Engine
+	from       string
+	down       bool
+	shut       []int64
+	ownedThere int64
+}
+
+func (l *wire) Linked(context.Context) ([]Sibling, error) {
+	return []Sibling{{Slug: l.to.App, Name: strings.ToUpper(l.to.App[:1]) + l.to.App[1:], Address: "https://" + l.to.App + ".example"}}, nil
+}
+
+func (l *wire) AsThem(ctx context.Context, v *Viewer, _, tool string, args any) (string, error) {
+	if slices.Contains(l.shut, v.Self()) {
+		return "", &Error{Status: http.StatusForbidden, Text: "not theirs to open"}
+	}
+	as := *v
+	as.Through = l.from
+	return l.call(ctx, &as, tool, args)
+}
+
+func (l *wire) AsUs(ctx context.Context, _, tool string, args any) (string, error) {
+	cause, more := link.Next(kit.Cause(ctx))
+	if !more {
+		return "", &Error{Status: http.StatusLoopDetected, Text: "they set each other off"}
+	}
+	return l.call(kit.WithCause(ctx, cause), l.to.LinkedApp(l.from), tool, args)
+}
+
+func (l *wire) call(ctx context.Context, v *Viewer, tool string, args any) (string, error) {
+	if l.down {
+		return "", errors.New("connection refused")
+	}
+	raw, _ := json.Marshal(args)
+	var in struct {
+		News
+		IDs   []int64
+		After int64
+		Name  string
+	}
+	if err := json.Unmarshal(raw, &in); err != nil {
+		return "", err
+	}
+	var out any
+	var err error
+	switch {
+	case tool == "bind_record":
+		out, err = l.to.TakeBond(ctx, v, l.from, in.Object, in.ID, in.Kind, *in.There, "en")
+	case tool == "hear_bound":
+		var known bool
+		known, err = l.to.HearBond(ctx, v, l.from, in.News)
+		out = map[string]bool{"is_bound": known}
+	case tool == "add":
+		out, err = l.to.Create(ctx, v, in.Object, map[string]any{"name": in.Name, "owner_id": l.ownedThere})
+	case len(in.IDs) > 0 || in.Object == "":
+		var records []There
+		records, err = l.to.Introduce(ctx, v, in.Object, in.IDs, "en")
+		out = map[string]any{"records": records}
+	default:
+		var ids []int64
+		ids, in.After, err = l.to.BoundFrom(ctx, v, in.Object, l.from, in.After)
+		out = map[string]any{"ids": ids, "next": in.After}
+	}
+	if err != nil {
+		return "", &Error{Status: AnsweredNo, Text: err.Error()}
+	}
+	said, _ := json.Marshal(out)
+	return string(said), nil
+}
+
+type pair struct {
+	t          *testing.T
+	quay, yard *Engine
+	out, back  *wire
+	heard      []string
+	at         time.Time
+}
+
+// newPair has boats in the one app and chores in the other, each its owner's alone. Ada runs both.
+func newPair(t *testing.T) *pair {
+	t.Parallel()
+	p := &pair{t: t, at: time.Date(2026, 3, 6, 9, 0, 0, 0, time.UTC)}
+	open := func(name, object, kind, other string) *Engine {
+		e := newApp(t)(define.App{Roles: []define.Role{{Name: "hand", May: "create read edit delete"}}, Objects: []define.Object{{
+			Name: object, Label: strings.ToUpper(object[:1]) + object[1:], Access: "private",
+			Fields: []define.Field{define.Text("name", "Name"), define.Pick("state", "State", "Afloat", "Ashore").Default("Afloat"), define.Bound(kind+"s_open", "Open "+kind+"s")},
+		}}}, func(e *Engine) {
+			e.Introduces(object, Introduction{Reads: []string{"name", "state"}, Says: func(row map[string]any, _ string) There {
+				return There{Title: Str(row["name"]), Status: Str(row["state"]), Over: row["state"] == "Ashore"}
+			}})
+			e.Bonds(Bond{Object: object, App: other, Kind: kind, Count: kind + "s_open", Heard: func(_ *Work, h Heard) error {
+				p.heard = append(p.heard, fmt.Sprintf("%s %s: %s %s, then %s %s", object, h.Did, h.Was.Title, h.Was.Status, h.Now.Title, h.Now.Status))
+				return nil
+			}})
+		})
+		e.App, e.LinkRoles, e.Now = name, []string{"hand"}, func() time.Time { return p.at }
+		return e
+	}
+	p.quay, p.yard = open("quay", "boat", "chore", "yard"), open("yard", "chore", "boat", "quay")
+	p.out, p.back = &wire{to: p.yard, from: "quay", ownedThere: 1}, &wire{to: p.quay, from: "yard", ownedThere: 1}
+	p.quay.Siblings, p.yard.Siblings = p.out, p.back
+	for _, e := range []*Engine{p.quay, p.yard} {
+		p.ok(e.AskLinked(t.Context()))
+	}
+	return p
+}
+
+func (p *pair) ok(err error) {
+	if p.t.Helper(); err != nil {
+		p.t.Fatal(err)
+	}
+}
+
+func (p *pair) make(e *Engine, object, name string, owner int64) int64 {
+	p.t.Helper()
+	id, err := e.Create(p.t.Context(), ofPair[1], object, map[string]any{"name": name, "owner_id": owner})
+	p.ok(err)
+	return id
+}
+
+func (p *pair) work() {
+	p.t.Helper()
+	for range 200 {
+		one, err := p.quay.Work(p.t.Context())
+		p.ok(err)
+		two, err := p.yard.Work(p.t.Context())
+		if p.ok(err); !one && !two {
+			return
+		}
+	}
+	p.t.Fatal("the jobs never finished")
+}
+
+func (p *pair) heardOf(does string, want ...string) {
+	p.t.Helper()
+	p.work()
+	if fmt.Sprint(p.heard) != fmt.Sprint(want) {
+		p.t.Errorf("%s: %q; want %q", does, p.heard, want)
+	}
+	p.heard = nil
+}
+
+var ofPair = map[int64]*Viewer{1: {ID: 1, Name: "Ada", Admin: true}, 2: {ID: 2, Name: "Bo", Roles: []string{"hand"}}, 3: {ID: 3, Name: "Cal", Roles: []string{"hand"}}}
+
+// page is what someone's page of a record says is linked to it.
+func (p *pair) page(e *Engine, who int64, object string, id int64) string {
+	p.t.Helper()
+	all, err := e.BoundTo(p.t.Context(), ofPair[who], object, id)
+	if err != nil {
+		return err.Error()
+	}
+	var said []string
+	for _, x := range all[0].Records {
+		said = append(said, strings.TrimSpace(x.Title+" "+x.Status))
+		if x.Parted != "" {
+			said = append(said, "(parted)")
+		}
+	}
+	for what, is := range map[string]bool{"+hidden": all[0].Hidden, "+silent": all[0].Silent, "+lost": all[0].Lost} {
+		if is {
+			said = append(said, what)
+		}
+	}
+	return strings.Join(said, ", ")
+}
+
+// counts is what every road but the page says of how many are linked: a list, an order, a filter, a total, an export, an agent's read.
+func (p *pair) counts(who int64) string {
+	p.t.Helper()
+	ctx, said := p.t.Context(), []string{}
+	agent, role := *ofPair[who], *ofPair[who]
+	agent.Through, role.AsRole = "Helper", true
+	for _, x := range []struct {
+		v *Viewer
+		q Query
+	}{
+		{ofPair[who], Query{Fields: []string{"name", "chores_open"}, Sort: []string{"-chores_open", "name"}}},
+		{ofPair[who], Query{Fields: []string{"name"}, Filters: []Filter{{"chores_open", ">=", 1}}, Sort: []string{"name"}}},
+		{ofPair[who], Query{Fields: []string{"name", "chores_open"}, Sort: []string{"name"}, Every: true}},
+		{&agent, Query{Fields: []string{"name", "chores_open"}, Sort: []string{"name"}}},
+	} {
+		x.q.Object = "boat"
+		page, err := p.quay.List(ctx, x.v, x.q)
+		p.ok(err)
+		var row []string
+		for _, r := range page.Records {
+			row = append(row, strings.TrimSuffix(fmt.Sprint(r["name"], ":", r["chores_open"]), ":<nil>"))
+		}
+		said = append(said, strings.Join(row, " "))
+	}
+	total, err := p.quay.Totals(ctx, ofPair[who], Query{Object: "boat"}, []string{"chores_open"}, "")
+	p.ok(err)
+	return strings.Join(append(said, fmt.Sprint(total.Sums["chores_open"])), " | ")
+}
+
+// Bo has the boat Tern and the chore Paint, Cal the boat Gull and the chore Refit. Both chores are for Tern, and Refit for Gull.
+func TestWhoSeesWhatIsLinked(t *testing.T) {
+	p := newPair(t)
+	ctx, ada, bo, cal := t.Context(), ofPair[1], ofPair[2], ofPair[3]
+	tern, gull := p.make(p.quay, "boat", "Tern", 2), p.make(p.quay, "boat", "Gull", 3)
+	paint, refit := p.make(p.yard, "chore", "Paint", 2), p.make(p.yard, "chore", "Refit", 3)
+	for _, x := range []struct{ boat, chore int64 }{{tern, paint}, {tern, refit}, {gull, refit}} {
+		_, err := p.quay.Bind(ctx, ada, "boat", x.boat, "yard", "chore", x.chore)
+		p.ok(err)
+	}
+	p.heard = nil
+	refused := func(does string, err error, want string) {
+		t.Helper()
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v", does, err)
+		}
+	}
+	seen := func(when string, who int64, ofTern, ofGull, counts string) {
+		t.Helper()
+		if got := p.page(p.quay, who, "boat", tern); got != ofTern {
+			t.Errorf("%s, %s's page of Tern: %s; want %s", when, ofPair[who].Name, got, ofTern)
+		}
+		if got := p.page(p.quay, who, "boat", gull); got != ofGull {
+			t.Errorf("%s, %s's page of Gull: %s; want %s", when, ofPair[who].Name, got, ofGull)
+		}
+		if got := p.counts(who); got != counts {
+			t.Errorf("%s, %s counts %s; want %s", when, ofPair[who].Name, got, counts)
+		}
+	}
+	missing := p.page(p.quay, 2, "boat", 999)
+	seen("before anyone asked", 1, "Paint Afloat, Refit Afloat", "Refit Afloat", "Gull Tern |  | Gull Tern | Gull Tern | <nil>")
+	for _, v := range []*Viewer{ada, bo, cal} {
+		_, err := p.quay.Sight(ctx, v)
+		p.ok(err)
+	}
+	seen("asked", 1, "Paint Afloat, Refit Afloat", "Refit Afloat", "Tern:2 Gull:1 | Gull Tern | Gull:1 Tern:2 | Gull:1 Tern:2 | 3")
+	seen("asked", 2, "Paint Afloat, +hidden", missing, "Tern:1 | Tern | Tern:1 | Tern:1 | 1")
+	seen("asked", 3, missing, "Refit Afloat", "Gull:1 | Gull | Gull:1 | Gull:1 | 1")
+	if got := p.page(p.yard, 3, "chore", refit); got != "Gull Afloat, +hidden" {
+		t.Errorf("the other way, Cal's page of Refit: %s", got)
+	}
+
+	if _, err := p.quay.Bind(ctx, bo, "boat", tern, "yard", "chore", refit); err == nil {
+		t.Error("Bo linked a chore Bo can't read")
+	}
+	refused("Bo parting what Bo can't read", p.quay.Part(ctx, bo, "boat", tern, "yard", "chore", refit), "Nothing like that")
+	refused("Bo parting what isn't there", p.quay.Part(ctx, bo, "boat", tern, "yard", "chore", 999), "Nothing like that")
+	refused("Cal passing words on from a boat Cal can't read", p.quay.MayPass(ctx, cal, tern), missing)
+
+	p.out.down = true
+	seen("while the yard is silent", 2, "Paint Afloat, +silent", missing, "Tern:1 | Tern | Tern:1 | Tern:1 | 1")
+	p.at = p.at.Add(sightFor + time.Second)
+	seen("its word gone stale", 2, "+silent", missing, "Tern |  | Tern | Tern | <nil>")
+	p.out.down, p.out.shut = false, []int64{2}
+	_, err := p.quay.Sight(ctx, bo)
+	p.ok(err)
+	seen("once Bo may not open the yard", 2, "+hidden", missing, "Tern |  | Tern | Tern | <nil>")
+	refused("Bo saving a flow that acts in the yard", errOf(p.quay.SaveFlow(ctx, &Viewer{ID: 2, Name: "Bo", Admin: true}, FlowSpec{Name: "Tell", Object: "boat", Trigger: "changed", Steps: []Step{{Do: "elsewhere", Own: &Beyond{App: "yard", Tool: "add", Title: "Add"}}}})), "may open")
+	refused("a flow asking what each reader counts", errOf(p.quay.SaveFlow(ctx, ada, FlowSpec{Name: "Many", Object: "boat", Trigger: "changed", Terms: Terms{Match: []Filter{{"chores_open", ">", 1}}}, Steps: []Step{{Do: "log", Message: "many"}}})), "each reader")
+
+	unlinked := newApp(t)(define.App{})
+	if unlinked.Siblings = nil; unlinked.AskLinked(ctx) != nil || len(unlinked.LinkedApps()) != 0 {
+		t.Error("an app with no host has linked apps")
+	}
+}
+
+func errOf[T any](_ T, err error) error { return err }
+
+func TestWhatCrossesToALinkedApp(t *testing.T) {
+	p := newPair(t)
+	ctx, ada := t.Context(), ofPair[1]
+	tern, gull := p.make(p.quay, "boat", "Tern", 1), p.make(p.quay, "boat", "Gull", 1)
+	refit := p.make(p.yard, "chore", "Refit", 2)
+	change := func(e *Engine, object string, id int64, values map[string]any) {
+		t.Helper()
+		p.ok(e.Update(ctx, ada, object, id, values, nil))
+	}
+	_, err := p.quay.Bind(ctx, ada, "boat", tern, "yard", "chore", refit)
+	p.ok(err)
+	p.heardOf("binding is known on both sides", "chore bound:  , then Tern Afloat", "boat bound:  , then Refit Afloat")
+	change(p.yard, "chore", refit, map[string]any{"state": "Ashore"})
+	p.heardOf("a change", "boat changed: Refit Afloat, then Refit Ashore")
+	p.out.down = true
+	_, err = p.quay.WriteNote(ctx, ada, Note{Records: []int64{gull}, Body: "Dry", Passes: true})
+	if err == nil {
+		t.Error("words were passed on from a boat with nothing linked")
+	}
+	p.out.down = false
+	_, err = p.quay.WriteNote(ctx, ada, Note{Records: []int64{tern}, Body: "**Sails** to [@Bo](mention:2)", Passes: true})
+	p.ok(err)
+	p.heardOf("a note", "chore said: Tern Afloat, then Tern Afloat")
+	var said, by string
+	var tells int
+	p.ok(p.yard.db.QueryRow(`SELECT i.body, i.created_through, (SELECT count(*) FROM bond WHERE created_by = 3) FROM item i JOIN conversation_link l ON l.conversation_id = i.conversation_id WHERE l.record_id = ? AND i.created_by IS NULL`, refit).Scan(&said, &by, &tells))
+	if said != "Sails to @Bo" || by != "Ada · Quay" {
+		t.Errorf("the note there says %q, by %q", said, by)
+	}
+	p.ok(p.quay.Write(ctx, ada, func(w *Work) error { return w.Rebind(tern, gull) }))
+	p.heardOf("a merge", "chore became: Tern Afloat, then Gull Afloat")
+	p.ok(p.quay.Delete(ctx, ada, "boat", gull))
+	p.heardOf("a boat binned", "chore gone: Gull Afloat, then Gull Afloat")
+	if got, others := p.page(p.yard, 1, "chore", refit), p.page(p.yard, 2, "chore", refit); got != "+lost" || others != "" {
+		t.Errorf("a chore whose boat is in the bin says %q, and to one who never read it %q", got, others)
+	}
+	p.ok(p.quay.Restore(ctx, ada, gull))
+	p.heardOf("and brought back", "chore changed:  , then Gull Afloat")
+	p.ok(p.quay.Part(ctx, ada, "boat", gull, "yard", "chore", refit))
+	p.heardOf("parting", "chore gone: Gull Afloat, then Gull Afloat")
+	if got := p.page(p.yard, 1, "chore", refit); got != "Gull Afloat, (parted)" {
+		t.Errorf("a chore parted from its boat says %q", got)
+	}
+	change(p.yard, "chore", refit, map[string]any{"name": "Refitting"})
+	p.heardOf("what was parted there")
+	if left := p.page(p.yard, 1, "chore", refit); left != "Gull Afloat, (parted)" {
+		t.Errorf("after it was told that nothing is linked there: %q", left)
+	}
+}
+
+// Each app has a flow that makes a record in the other when one is made.
+func TestAppsThatSetEachOtherOffStop(t *testing.T) {
+	p := newPair(t)
+	flow := func(e *Engine, object, app, there string) int64 {
+		id, err := e.SaveFlow(t.Context(), ofPair[1], FlowSpec{Name: "Echo", Object: object, Trigger: "made", Steps: []Step{{Do: "elsewhere", Own: &Beyond{App: app, Tool: "add", Title: "Add", Args: []Given{{Name: "object", Value: there}, {Name: "name", Value: "{{Name}}!"}}}}}})
+		p.ok(err)
+		p.ok(e.SwitchFlow(t.Context(), ofPair[1], id, true, 0))
+		return id
+	}
+	out, back := flow(p.quay, "boat", "yard", "chore"), flow(p.yard, "chore", "quay", "boat")
+	p.make(p.quay, "boat", "Tern", 1)
+	p.work()
+	ends := func(e *Engine, flow int64) (n int, last string) {
+		p.ok(e.db.QueryRow(`SELECT count(*) FROM record r JOIN _object o ON o.id = r.object_id WHERE o.name IN ('boat', 'chore')`).Scan(&n))
+		runs, err := e.RunsOf(t.Context(), ofPair[1], RunsSQL+` WHERE v.flow_id = ? ORDER BY r.id DESC LIMIT 1`, flow)
+		p.ok(err)
+		return n, runs[0].Outcome + ": " + runs[0].Steps[0].Did + runs[0].Steps[0].Error
+	}
+	boats, here := ends(p.quay, out)
+	chores, there := ends(p.yard, back)
+	if boats+chores != 1+link.Deepest {
+		t.Errorf("%d boats and %d chores were made", boats, chores)
+	}
+	if !strings.HasPrefix(here, "loop:") || !strings.HasPrefix(there, "loop:") {
+		t.Errorf("the last runs: %s, and %s", here, there)
+	}
+}

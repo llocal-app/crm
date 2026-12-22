@@ -220,6 +220,9 @@ func (e *Engine) SaveFlow(ctx context.Context, v *Viewer, spec FlowSpec) (id int
 	if v == nil || !v.Admin && len(spec.Within) == 0 && spec.ID == 0 || !v.Admin && e.flowPlaces == nil {
 		return 0, Refusing(403, i18n.T("flow.admin_saves", "Only an Admin saves flows."))
 	}
+	if err := e.follows(ctx, v, spec); err != nil {
+		return 0, err
+	}
 	c := e.Catalog()
 	err = e.Write(ctx, v, func(w *Work) error {
 		if err := w.placing(&spec); err != nil {
@@ -297,6 +300,11 @@ func (e *Engine) SwitchFlow(ctx context.Context, v *Viewer, id int64, on bool, n
 		return Refusing(403, i18n.T("flow.admin_switches", "Only an Admin switches flows on and off."))
 	}
 	c := e.Catalog()
+	if f, _, err := e.version(ctx, e.Reader(ctx), c, id, number); on && err == nil {
+		if err := e.follows(ctx, v, f.spec); err != nil {
+			return err
+		}
+	}
 	err := e.Write(ctx, v, func(w *Work) error {
 		if _, err := e.flowKept(w.Ctx, w.Tx, v, id); err != nil {
 			return err

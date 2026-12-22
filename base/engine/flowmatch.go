@@ -74,6 +74,10 @@ func (k *Checking) filter(at string, o *Object, f Filter) {
 		return
 	}
 	s := k.e.Select(k.c, k.facts.who, o, k.facts.who == nil)
+	if _, x, _, err := s.find(f.Field); err == nil && x.bond != nil {
+		k.bad(at, Refusing(400, i18n.T("flow.for_each_reader", "{field} is counted for each reader, so a flow can’t ask it.", "field", x.Label)))
+		return
+	}
 	text, _ := f.Value.(string)
 	if holds, related := nested(f.Op); holds {
 		in, err := f.within()

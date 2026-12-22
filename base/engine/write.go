@@ -906,6 +906,9 @@ func (w *Work) Delete(object string, id int64) error {
 		level = next
 	}
 	w.Events = append(w.Events, Event{o.Name, id})
+	if err := w.relay(newsGone, `b.gone_at IS NULL AND (r.id = ? OR r.deleted_with_id = ?)`, id, id); err != nil {
+		return err
+	}
 	if err := w.started(&Change{Object: o, ID: id, Old: old, Values: old, Event: "deleted"}); err != nil {
 		return err
 	}
@@ -946,6 +949,9 @@ func (e *Engine) Restore(ctx context.Context, v *Viewer, id int64) error {
 		}
 		if act == ToChange && !w.e.Access.May(w.V, o, "delete") {
 			return Refusing(403, i18n.T("record.cant_restore_any", "You can't restore {plural}.", "plural", strings.ToLower(o.Plural)))
+		}
+		if err := w.relay("changed", `r.id = ? OR r.deleted_with_id = ?`, id, id); err != nil {
+			return err
 		}
 		back := map[*Object][]int64{}
 		err = Each(w.Ctx, w.Tx, `UPDATE record SET deleted_at = NULL, deleted_by = NULL, deleted_with_id = NULL WHERE id = ?1 OR deleted_with_id = ?1 RETURNING id, object_id`,

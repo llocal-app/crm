@@ -37,6 +37,7 @@ func (e *Engine) baseSteps() {
 	e.Roads("flow", BySharedBox, ByNoticeBox)
 	e.Step("watch", StepKind{Check: checkWatch, Do: doWatch})
 	e.Step("unwatch", StepKind{Check: checkWatch, Do: doWatch})
+	e.Step("elsewhere", StepKind{Own: func() any { return new(Beyond) }, Check: checkBeyond, Outside: func(Step) func(*Doing) (string, error) { return reachBeyond }, Do: doBeyond})
 	e.Step("log", StepKind{Check: checkComment, Do: doLog})
 }
 
