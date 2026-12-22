@@ -26,8 +26,12 @@ const clock = () => inLang('clock', l => new Intl.DateTimeFormat(l, { hour: 'num
 const weekday = () => inLang('weekday', l => new Intl.DateTimeFormat(l, { weekday: 'short' }));
 const weekdayLong = () => inLang('weekdayLong', l => new Intl.DateTimeFormat(l, { weekday: 'long' }));
 const hourOnly = () => inLang('hourOnly', l => new Intl.DateTimeFormat(l, { hour: 'numeric' }));
-const monthDay = () => inLang('monthDay', l => new Intl.DateTimeFormat(l, { month: 'short', day: 'numeric' }));
-const full = () => inLang('full', l => new Intl.DateTimeFormat(l, { month: 'short', day: 'numeric', year: 'numeric' }));
+let order = '';
+// useDates puts the day, month and year in a company's own order: the day first, or iso. Without one they are as the language has them.
+export const useDates = (to = '') => (order = to);
+export const dated = (l: string) => (order === 'iso' ? 'sv' : order && l === 'en' ? 'en-GB' : l);
+const monthDay = () => inLang('monthDay' + order, l => new Intl.DateTimeFormat(order === 'iso' ? l : dated(l), { month: 'short', day: 'numeric' }));
+const full = () => inLang('full' + order, l => new Intl.DateTimeFormat(dated(l), order === 'iso' ? { dateStyle: 'short' } : { month: 'short', day: 'numeric', year: 'numeric' }));
 export const relative = () => inLang('relative', l => new Intl.RelativeTimeFormat(l, { numeric: 'auto' }));
 const capital = (s: string) => s.charAt(0).toLocaleUpperCase(lang()) + s.slice(1);
 

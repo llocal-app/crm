@@ -27,6 +27,8 @@ type Portion struct {
 	Of           map[string][]Filter
 	// Blank leaves out what the records went through, what was said, and whoever had them or is named in them, to begin again from.
 	Blank bool
+	// Here says a blank one stays in this company, whose people what it holds of Setup may go on naming.
+	Here bool
 	// Lacks are the fields left out, by object. Setup are the only tables of Setup taken, where it names any, and Row settles
 	// each of their rows, as it is here, before it leaves.
 	Lacks map[string][]string
@@ -161,7 +163,9 @@ func (e *Engine) export(ctx context.Context, v *Viewer, w io.Writer, sheets bool
 			}
 		}
 		for _, st := range p.Stages {
-			pl.Stages = append(pl.Stages, bundle.Stage{Name: st.Name, Category: st.Category, Probability: st.Probability})
+			if part == nil || x.wanted["stage"][st.ID] {
+				pl.Stages = append(pl.Stages, bundle.Stage{Name: st.Name, Category: st.Category, Probability: st.Probability})
+			}
 		}
 		x.m.Pipelines = append(x.m.Pipelines, pl)
 	}
@@ -320,12 +324,17 @@ const setupAt = "setup/"
 func (x *exporter) records(o *Object) error {
 	so, fields := ExportObject(x.c, o)
 	if p := x.part; p != nil {
-		left := func(f *Field) bool {
+		left := func(f *Field) bool { return slices.Contains(p.Lacks[o.Name], f.Name) }
+		went := func(f *Field) bool {
 			to := cmp.Or(f.Target, f.Of)
-			return slices.Contains(p.Lacks[o.Name], f.Name) || p.Blank && to != nil && to.Kind == "kit"
+			return p.Blank && (f.Type == "stage" || to != nil && to.Kind == "kit")
 		}
-		so.Fields = slices.DeleteFunc(so.Fields, func(bf bundle.Field) bool { return left(o.byName[bf.Name]) })
-		fields = slices.DeleteFunc(fields, left)
+		// The stages and the company's own fields come along all the same, for what is set up with them.
+		so.Fields = slices.DeleteFunc(so.Fields, func(bf bundle.Field) bool {
+			f := o.byName[bf.Name]
+			return left(f) || went(f) && f.Type != "stage" && !f.Custom
+		})
+		fields = slices.DeleteFunc(fields, func(f *Field) bool { return left(f) || went(f) })
 	}
 	if err := x.out.object(so); err != nil {
 		return err
@@ -419,7 +428,7 @@ func (x *exporter) ref(o *Object, f *Field, val any, kinds map[int64]string) (st
 			return "", true
 		}
 		x.wants(held, WholeNum(val))
-		return fmt.Sprint(val), true
+		return TextOf(val), true
 	}
 	if to == nil || f.Type == "stage" {
 		return "", false
@@ -457,11 +466,10 @@ func (x *exporter) value(f *Field, val any) any {
 		return json.Number(money(val, x.c.Company.Digits).(string))
 	case f.Type == "stage":
 		if st := x.c.StageByID[Num(val)]; st != nil {
+			x.wants("stage", st.ID)
 			return st.Name
 		}
 		return nil
-	case f.Type == "checkbox":
-		return Num(val) == 1
 	}
 	return val
 }

@@ -1,4 +1,4 @@
-import { inLang, isoDay, relative, wall } from '../format';
+import { dated, inLang, isoDay, relative, wall } from '../format';
 import { lang } from '../i18n';
 
 const monthWords = () => inLang('months', l => {
@@ -17,7 +17,7 @@ const weekdays = () => inLang('weekdays', l => {
   }
   return out;
 });
-const dayFirst = () => inLang('dayFirst', l => new Intl.DateTimeFormat(l).formatToParts(new Date(2026, 11, 6)).find(p => p.type === 'day' || p.type === 'month')!.type === 'day');
+const dayFirst = () => inLang('dayFirst' + dated(lang()), l => new Intl.DateTimeFormat(dated(l)).formatToParts(new Date(2026, 11, 6)).find(p => p.type === 'day' || p.type === 'month')!.type === 'day');
 
 // A day without its year is the next to come, or one not a month gone. This year's would be taken for next year's, unseen.
 const yearOf = (m: number, d: number, now: Date) => [-1, 0, 1].map(n => now.getFullYear() + n).find(y => new Date(y, m, d) > now)!;
