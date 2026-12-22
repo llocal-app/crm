@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { Need, Rec, Stage, Tag, held } from '../api';
+import { Api, Need, Rec, Stage, Tag, held } from '../api';
 import type { Around, Person } from '../editor/editor';
 
 export interface Step extends Stage { days: number; is_current: boolean; needs: Need[] }
@@ -20,6 +20,7 @@ export interface Ran { started: number; run_ids: number[]; skipped: { record_id:
 @Service()
 export class RecordApi {
   private readonly http = inject(HttpClient);
+  private readonly api = inject(Api);
 
   path(object: string, id: number) { return firstValueFrom(this.http.get<Path>(`/api/records/${object}/${id}/path`)); }
   next(object: string, id: number) { return firstValueFrom(this.http.get<Next>(`/api/records/${object}/${id}/next`)); }
@@ -41,7 +42,7 @@ export class RecordApi {
   around(object: string, id: number, audience = ''): Around {
     return {
       put: async file => { const got = await this.addFile(object, id, file, true); return { file: got.id, name: got.name, shown: /^(image|video)\//.test(got.media_type) && got.is_inline }; },
-      people: async () => (await this.toName(object, id, audience)).filter(p => p.reads),
+      people: async () => (await this.toName(object, id, audience)).filter(p => p.reads && (p.team || p.id !== this.api.me()?.id)),
     };
   }
   files(object: string, id: number) { return firstValueFrom(this.http.get<FileInfo[]>(`/api/records/${object}/${id}/files`)); }

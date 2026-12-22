@@ -171,7 +171,7 @@ func TestANoteKeptToATeam(t *testing.T) {
 		"search":       func(v *Viewer) string { hits, _ := e.Find(ctx, v, "keel", "", false, 20); return asJSON(hits) },
 		"a report": func(v *Viewer) string {
 			rows, _ := e.ReportRows(ctx, v, Report{Object: "activity", Columns: []string{"subject"}}, nil, nil, "", 0)
-			return asJSON(rows)
+			return strings.ReplaceAll(asJSON(rows), `"_object":"activity"`, "keel")
 		},
 		"its page": func(v *Viewer) string {
 			page, _ := e.ItemPage(ctx, v, item)

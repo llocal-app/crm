@@ -94,7 +94,7 @@ export const glyphs = [
   ['chart-table', ['chart-table']],
   ['key', ['access']],
   ['heading', ['heading']],
-  ['quote', ['quoted']],
+  ['quotes', ['quoted']],
   ['code', ['code']],
   ['image', ['picture']],
   ['numbers', ['numbered']],

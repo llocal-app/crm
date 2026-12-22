@@ -1,3 +1,4 @@
+import type { Doc } from '../base/editor/doc';
 import { HttpClient } from '@angular/common/http';
 import { Service, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
@@ -61,7 +62,7 @@ export interface Submission { kind?: 'reply' | 'note' | ''; body?: string; cc?: 
 /** Where a case's customer reads it, and the address a reply is mailed from: absent while replies are only kept on the case and their page. */
 export interface Links { request: string; rating?: string; mail?: string; mail_system?: string }
 export interface Answer { is_good: boolean; remark: string; answered_at: string }
-export interface Version { id: number; number: number; title: string; body: string; created_at: string; 'created_by.name': string | null; is_published: boolean }
+export interface Version { id: number; number: number; title: string; body: Doc | null; created_at: string; 'created_by.name': string | null; is_published: boolean }
 export interface Held { id: number; mailbox: string; cause: 'blocked' | 'automatic' | 'loop' | 'too_many'; from_address: string; from_name: string; subject: string; body: string; received_at: string }
 export interface Policy { id: number; name: string; position: number; criteria: string; first_reply_minutes: number | null; next_reply_minutes: number | null; resolution_minutes: number | null; warning_minutes: number; business_hours: boolean; business_hours_id: number | null; is_active: boolean }
 export interface Holiday { id: number; name: string; start_date: string; end_date: string; business_hours_ids: number[] }

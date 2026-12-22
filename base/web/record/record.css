@@ -577,3 +577,7 @@ span.tl-out{color:var(--ink-soft)}
 .nb-who{justify-self:start;cursor:pointer}
 .nb-who.kept{background:var(--warn-wash);color:var(--warn)}
 .ab-rich{margin-top:var(--space-3)}
+.cmpf .ed-box,.cmpf .ed-box:focus-within{box-shadow:none}
+.cmpf .ed-box :is(.ProseMirror,.rt-host,p.ed-ph),.cmpf .ed-box>.rt-host{padding:0}
+.cmpf .ed-foot{padding:4px 0 0;margin-inline-start:-6px}
+.cmpf .ed.invalid .ed-box{box-shadow:0 0 0 6px var(--bad-wash)}

@@ -10,7 +10,7 @@ export interface Around { put?: (file: File) => Promise<Put>; people?: () => Pro
 
 @Component({
   selector: 'app-editor',
-  styleUrl: './editor.css',
+  styleUrls: ['./read.css', './editor.css'],
   encapsulation: ViewEncapsulation.None,
   imports: [Read, Write],
   host: { class: 'ed', '[class.invalid]': 'invalid()' },

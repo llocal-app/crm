@@ -14,7 +14,7 @@ import { refusal } from '../api';
 import { Day } from '../form/day';
 import { fold } from '../format';
 import { t } from '../i18n';
-import { Face, Glyph, Key } from '../marks/marks';
+import { Face, Glyph } from '../marks/marks';
 import { Pop } from '../marks/pop';
 import { Choice, Corner, toChange, toInsert } from './choices';
 import { Doc, colors, fromText } from './doc';
@@ -46,7 +46,7 @@ function askedIn(state: EditorState): Asking | undefined {
 
 @Component({
   selector: 'app-write',
-  imports: [Day, Face, Glyph, Key, Pop],
+  imports: [Day, Face, Glyph, Pop],
   host: { class: 'ed-w', '(focusin)': 'here.set(true)', '(focusout)': 'here.set(host.contains($any($event).relatedTarget))' },
   template: `
     <div class="ed-box">
@@ -154,7 +154,7 @@ export class Write {
   ];
   protected readonly turns: Choice[] = [
     { key: 'text', label: t('editor.text', 'Normal text'), typed: '', run: (s, d) => (around(s, type => type.isInGroup('list')) ? asList(around(s, type => type.isInGroup('list'))!.node.type)(s, d) : asText(nodes['paragraph'])(s, d)) },
-    ...toInsert('', false).filter(c => ['h1', 'h2', 'h3', 'bullets', 'numbered', 'tasks', 'quote', 'code'].includes(c.key)),
+    ...toInsert('', false).filter(c => ['h1', 'h2', 'h3', 'bullets', 'numbered', 'tasks', 'quoted', 'code'].includes(c.key)),
   ];
 
   constructor() {

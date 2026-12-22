@@ -46,7 +46,7 @@ export function toInsert(q: string, files: boolean): Choice[] {
     { key: 'table', label: t('editor.table', 'Table'), glyph: 'table', run: table },
     { key: 'code', label: t('editor.code', 'Code'), also: 'snippet', glyph: 'code', typed: '```', run: asText(nodes['codeBlock']) },
     { key: 'link', label: t('input.link', 'Link'), also: 'url', glyph: 'link', ask: 'link' },
-    { key: 'quote', label: t('editor.quote', 'Quote'), glyph: 'quoted', typed: '>', run: within(nodes['blockquote']) },
+    { key: 'quoted', label: t('editor.quote', 'Quote'), glyph: 'quoted', typed: '>', run: within(nodes['blockquote']) },
     ...panels.map((kind): Choice => ({ key: kind, label: panelNames[kind](), glyph: panelGlyphs[kind], typed: kind === 'decision' ? '<>' : undefined, run: within(nodes['panel'], { kind }) })),
     { key: 'expand', label: t('editor.expand', 'Expand'), also: 'fold details collapse section', glyph: 'folded', run: within(nodes['expand'], { title: '' }) },
     { key: 'rule', label: t('editor.rule', 'Divider'), also: 'line rule', glyph: 'line', typed: '---', run: puts(() => nodes['rule'].create()) },

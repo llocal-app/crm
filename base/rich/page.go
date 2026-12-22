@@ -99,7 +99,7 @@ func (p *page) tag(name string, end bool, rest string) {
 		p.block("heading", end, Attrs{Level: int(name[1] - '0')})
 	case kind != "":
 		p.block(kind, end, numbers(kind, rest))
-	case slices.Contains([]string{"p", "div", "section", "article", "header", "footer", "dd", "dt"}, name):
+	case slices.Contains([]string{"p", "div", "section", "header", "footer", "dd", "dt"}, name):
 		p.block("paragraph", end, Attrs{})
 	case name == "a" || mark != "" && mark != "color":
 		p.mark(name, mark, end, rest)
