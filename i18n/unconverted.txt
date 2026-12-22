@@ -1,4 +1,4 @@
-# The files whose words the sweep has yet to put through the catalog (docs/LANGUAGES.md), each with how
+# The files whose words are still to go through the catalog (docs/LANGUAGES.md), each with how
 # many words TestNoWordsOutsideTheCatalog finds in it today. Take a file off when it is done; never add one.
 app/accounts.go                              9
 app/activity.go                              3

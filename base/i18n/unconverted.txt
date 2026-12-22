@@ -1,4 +1,4 @@
-# The files whose words the sweep has yet to put through the catalog, each with how many TestNoWordsOutsideTheCatalog
+# The files whose words are still to go through the catalog, each with how many TestNoWordsOutsideTheCatalog
 # finds in it. Take a file off when it is done; never add one.
 base/formula/lex.go                          1
 base/formula/parse.go                        9

@@ -115,6 +115,9 @@ words, docks, menus and Setup pages, and what the catalog can't about each of it
 notice names it without its tile). `wordless` leaves the app's mark alone at the top left. A glyph of
 an app's own is a row of the manifest's `glyphs`, drawn in the app's sheet and named in `OwnMeanings`.
 
+Where a record can hold a phone number, one pressed on a computer opens in the app the person calls
+with (`shell/dial.ts`), and `Dial.called` says which was, for a part that writes the call down.
+
 What one object or one app does its own way is a part, registered by place and object, `'*'` being
 every object with none of its own: `add('record', 'visit', Visit)`. Each place's type is in the file that
 reads it, and the manifest's `parts` names the file that registers a place, loaded with the first screen
