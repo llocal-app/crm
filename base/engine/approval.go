@@ -93,7 +93,7 @@ func (w *Work) pending(o *Object, id int64) error {
 
 func (e *Engine) Approvals(ctx context.Context, v *Viewer) ([]Approval, error) {
 	out := []Approval{}
-	if v == nil || v.ID == 0 {
+	if v.Self() == 0 {
 		return out, nil
 	}
 	teams, _ := json.Marshal(append([]int64{}, v.Teams...))
@@ -155,7 +155,7 @@ func (e *Engine) Pending(ctx context.Context, v *Viewer, object string, id int64
 }
 
 func (e *Engine) Decide(ctx context.Context, v *Viewer, id int64, approve bool, comment string) error {
-	if v == nil || v.ID == 0 {
+	if v.Self() == 0 {
 		return Refusing(404, i18n.T("approval.none", "There's no such approval waiting for you."))
 	}
 	if len(comment) > 4000 {

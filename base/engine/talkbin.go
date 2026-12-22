@@ -154,7 +154,7 @@ func (e *Engine) BinnedActivities(ctx context.Context, v *Viewer) ([]map[string]
 
 // theirBin is what somebody wrote, or removed and may still read, on a record they still read.
 func (s *Select) theirBin() string {
-	me, removed := s.v.ID, "1"
+	me, removed := s.v.Self(), "1"
 	if !s.v.Admin {
 		removed = fmt.Sprintf("b.deleted_by = %d", me)
 	}

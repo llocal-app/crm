@@ -46,14 +46,15 @@ func (s *Select) thread(c string) string {
 }
 
 func (s *Select) own(i string) string {
-	if s.me() == 0 {
+	me := s.v.Self()
+	if me == 0 {
 		return "0"
 	}
-	wrote := fmt.Sprintf(`%s.created_by = %d`, i, s.me())
+	wrote := fmt.Sprintf(`%s.created_by = %d`, i, me)
 	if s.e.talk.Present == nil {
 		return wrote
 	}
-	return "(" + wrote + " OR " + s.e.talk.Present(i, s.me()) + ")"
+	return "(" + wrote + " OR " + s.e.talk.Present(i, me) + ")"
 }
 
 func (s *Select) Whichever(rec string) string {
