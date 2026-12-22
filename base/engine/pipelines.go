@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -24,13 +25,13 @@ func (p *Pipeline) Needs(st *Stage) []Need {
 			seen[n.Field], out = true, append(out, n)
 		}
 	}
-	if st.Category != "lost" {
+	if !st.kind.Lost {
 		for _, before := range p.Stages {
 			if before == st {
 				break
 			}
 			for _, n := range before.Needs {
-				if n.Blocking && before.Category != "lost" {
+				if n.Blocking && !before.kind.Lost {
 					add(n)
 				}
 			}
@@ -86,6 +87,10 @@ type StageSpec struct {
 	Active      *bool  `json:"is_active"`
 	StallDays   *int64 `json:"stall_days"`
 	Needs       []Need `json:"needs"`
+}
+
+func offers(f *Field, value string) bool {
+	return f != nil && slices.ContainsFunc(f.Values, func(v Value) bool { return v.Value == value })
 }
 
 func yes(b *bool) bool { return b == nil || *b }
@@ -165,6 +170,9 @@ func (e *Engine) SavePipeline(ctx context.Context, v *Viewer, in PipelineSpec) (
 		for i, st := range in.Stages {
 			if st.StallDays != nil && (*st.StallDays < 1 || *st.StallDays > 365) {
 				return "", nil, Refusing(400, i18n.T("pipeline.stalls", "{stage}: a record stalls after 1 to 365 days in a stage.", "stage", st.Name))
+			}
+			if _, known := e.stageKinds[st.Category]; !known || st.Forecast != "" && !offers(o.byName["forecast_category"], st.Forecast) {
+				return "", nil, Refusing(400, i18n.T("pipeline.stages", "{name}: two stages share a name, or a stage's category, probability or forecast category is not one it can have.", "name", in.Name))
 			}
 			if st.ID == 0 {
 				err = tx.QueryRowContext(ctx, `INSERT INTO stage (pipeline_id, name, position, category, probability, forecast_category, guidance, color, is_active, stall_days)

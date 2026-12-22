@@ -155,7 +155,11 @@ func Open(ctx context.Context, db *sql.DB, app string, now func() time.Time, par
 	for _, part := range append([]func(*Engine){(*Engine).bell, (*Engine).automation, (*Engine).imports, (*Engine).sames}, parts...) {
 		part(e)
 	}
+	e.ask()
 	if err := e.Load(ctx); err != nil {
+		return nil, err
+	}
+	if err := e.carryIn(ctx); err != nil {
 		return nil, err
 	}
 	for _, start := range e.starts {

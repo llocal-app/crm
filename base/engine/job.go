@@ -471,20 +471,9 @@ func (e *Engine) purgeBin(ctx context.Context, j *Job) error {
 		if err != nil {
 			return err
 		}
-		// A custom lookup is no foreign key: the engine empties it, as the key would have.
-		for _, p := range c.Pointing(c.ByID[kind]) {
-			if p.Field.Custom {
-				if _, err := tx.ExecContext(ctx, fmt.Sprintf(`UPDATE %s SET %s = NULL WHERE %[2]s = ?`, Ident(p.Field.Object.Table), Ident(p.Field.Column)), id); err != nil {
-					tx.Rollback()
-					return err
-				}
-			}
-		}
-		for _, f := range c.holding(c.ByID[kind]) {
-			if err := swap(ctx, tx, f, id, nil, ""); err != nil {
-				tx.Rollback()
-				return err
-			}
+		if err := c.Forget(ctx, tx, c.ByID[kind], id); err != nil {
+			tx.Rollback()
+			return err
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM record WHERE id = ?`, id); err != nil {
 			tx.Rollback()
@@ -523,6 +512,9 @@ func (e *Engine) reindex(ctx context.Context, j *Job) error {
 				return err
 			}
 			if err := w.words(o, next, o.Fields, row); err != nil {
+				return err
+			}
+			if err := w.Replay(o.Name, next); err != nil {
 				return err
 			}
 			j.Progress["after"] = next

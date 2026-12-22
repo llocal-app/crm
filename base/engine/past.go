@@ -138,6 +138,9 @@ func (w *Work) Replay(object string, id int64) error {
 	if err != nil {
 		return err
 	}
+	if len(w.e.traits[o.Name].Spans) == 0 {
+		return nil
+	}
 	row, err := w.Row(o, id, "")
 	if err != nil || row == nil {
 		return err

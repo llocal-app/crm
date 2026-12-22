@@ -479,7 +479,7 @@ func (e *Engine) quotes() {
 // and its logo with the logo's type.
 type Seller struct {
 	Name string
-	base.Documents
+	Documents
 	Logo     []byte
 	LogoType string
 }

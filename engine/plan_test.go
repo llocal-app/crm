@@ -384,6 +384,8 @@ func TestPlansAndSpeedOnALargeFile(t *testing.T) {
 	// app's limits (a Linux container of 512 MB with no swap, one CPU, GOMEMLIMIT=400MiB, on
 	// 2026-12-06): 1.34 s, and the whole test's peak memory, page cache of the file included,
 	// was 212 MB.
+	was := base.ReadFor
+	base.ReadFor = time.Minute
 	var answer *base.Answer
 	asked := within(toReport, func() { answer = must(e.Report(ctx, ana, matrix))(t) })
 	if answer.Count != 100000 || len(answer.Rows) != 3 || len(answer.Rows[0].Children) < 30 || len(answer.Columns) != 3 {
@@ -395,7 +397,6 @@ func TestPlansAndSpeedOnALargeFile(t *testing.T) {
 	}
 
 	// A read no index answers is stopped at the server's limit, with a sentence.
-	was := base.ReadFor
 	base.ReadFor = time.Millisecond
 	_, err := e.List(ctx, ana, base.Query{Object: "account", Sort: []string{"-tier__c"}})
 	base.ReadFor = was

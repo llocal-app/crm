@@ -4,6 +4,31 @@ A filter is `{"field", "op", "value"}`, and a list of them means all must hold. 
 report, a saved view and `?filter=` all take it. What the reader may not see is never found: a hidden
 field is refused as one that does not exist, and a condition on a record they may not read is false.
 
+## Asked for
+
+An object that asks for none of this pays nothing. One that does says so where it is defined, and may
+ask later: a job then writes what its records lack.
+
+```go
+define.Object{Name: "chore", Label: "Chore",
+	History: true,          // every field's changes, not only those marked Tracked
+	Spans:   "state crew",  // the fields whose past can be asked
+	Words:   true,          // its searchable fields, and what is said on it, by their words
+	Near:    "boat",        // the lookups its lists in order are narrowed by
+	Fields: []define.Field{
+		define.Lookup("under", "Under", "chore"),       // a lookup to itself is its parent
+		define.People("crew", "Crew"),                  // Person, Group, Groups
+		define.Lookups("beside", "Beside", "boat"),     // several records
+		define.Duration("time", "Time"),                // seconds; takes "1d 4h"
+		define.Decimal("weight", "Weight").Places(2),   // exact, 6 places unless said
+		define.Pick("work", "Work", "Hull", "Rig").Under("Hull", "Paint", "Other"),   // stored "Hull/Paint"
+		define.Rank("place", "Place"),                  // an order of its own
+	}}
+```
+
+An object Setup made asks with `e.Trait`. A field of several is given and shown as a list of ids, with
+`crew.name` its names, blank for what the reader may not see.
+
 ## Groups
 
 ```json
@@ -54,7 +79,7 @@ reader may see is counted. `all` holds where there are none.
 
 Every word by its stem, a phrase in quotes, a word begun with `*`; all in one field. With no `field`,
 in any field the reader may see or in what was said on the record; `"talk"` for what was said alone.
-For an object whose trait has `Words`, in fields that are searchable.
+For an object that asks for `Words`, in fields marked `Searched`.
 
 ## The past
 
@@ -66,18 +91,16 @@ For an object whose trait has `Words`, in fields that are searchable.
 ```
 
 `before`, `after`, `on` and `during` take a day, a time or a word such as `last_week`. `null` is blank.
-`by` is who set it. `was` asks a field the trait's `Spans` names; `changed` any field with a history.
+`by` is who set it. `was` asks a field `Spans` names; `changed` any field with a history.
 
 ## The past, read
 
 `e.Spans(ctx, v, query, "state", "crew")` gives which value each record the query finds held, from when
-until when; `e.Turns` gives each change, old and new. `History` keeps every field's changes, not only
-the tracked ones. What writes `field_history` itself, as a move does, calls `w.Replay(object, id)`.
+until when; `e.Turns` gives each change, old and new. What writes `field_history` itself, as a move does, calls `w.Replay(object, id)`.
 
 ## Order
 
-An object asks with a field of type `rank`. A new record goes last, a list with no sort is in this
-order, and `Near` names the lookups its lists are narrowed by.
+A new record goes last, and a list with no sort is in this order.
 
 ```go
 e.Rank(ctx, v, "job", []int64{12, 15}, Beside{After: 9})   // or Beside{Before: 9}

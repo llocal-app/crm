@@ -8,6 +8,8 @@ What an app over a catalog of objects is built on, whichever app it is: a Go mod
   history, who may see what, custom fields and objects, jobs in slices, flows, duplicates, reports,
   notes and files, the bell, importing and exporting, calls out and in, keys for machines.
   `engine/FILTERS.md` has the shape of a filter, of a question about the past, of a move and of a board.
+- `define/`: the words an app says its records in.
+- `sql/`: the tables every app shares, and a file for each change since.
 - `app/`: the server over it: the routes under `/api/`, the tools for people's AI agents, live changes,
   Setup, reports, moves, "Search or go to". `app.Run(app.Spec{…})` is a whole app.
 - `formula/`: the formula language, as `formula/FORMULAS.md` specifies it.
@@ -25,6 +27,44 @@ Never: the name of an app or of an object only one app has; an import of the app
 hands in what is its own); another system's client; an app's migrations, routes or seed. A
 difference between two apps is something an app registers, never an `if` here.
 
+## An app's records
+
+An app says what its records are in Go and writes no SQL for them:
+
+```go
+var boat = define.Object{
+	Name: "boat", Label: "Boat", Icon: "boat", Access: "private",
+	Fields: []define.Field{
+		define.Number("length", "Length").Required(),
+		define.Pick("rig", "Rig", "Sloop", "Ketch").Default("Sloop"),
+		define.Section("Harbor"),
+		define.Lookup("berth_id", "Berth", "berth").Tracked(),
+		define.Stage("stage_id", "Season"),
+	},
+	Views:     []define.View{{Name: "Season", Board: "stage_id"}},
+	Pipelines: []define.Pipeline{{Name: "Season", Steps: []define.Step{{Name: "Afloat", Category: "afloat"}, {Name: "Laid up", Category: "ashore"}}}},
+}
+```
+
+A part hands them in with `e.Define(define.App{Objects: …})`; the roles with what each may do unless an
+object's `May` says otherwise, the tabs' groups and the categories a stage may have are in an `App` too.
+What isn't said is as in Setup: a name field, a section Details, the views All, Mine and Recently viewed,
+records open to edit. `Of` names the lookup to the record an object is lines of, `Under` the one its
+access follows.
+
+Change the words and the next start carries it in: a new field, choice, view, stage or tab is made, and
+a changed title, colour or right takes the place of the old one wherever an admin has left it alone. A
+choice no longer said is switched off; a field, an object or a stage stays with what it holds. A field's
+type never changes. `_object.defined` keeps what was last carried in.
+
+## The shared tables
+
+`sql/base.sql` is frozen: a change is one more file beside it, named by its topic and numbered in
+order. `go run github.com/llocal-app/crm/base/cmd/copy` takes the files an app lacks into its
+`db/migrations/`, and an app's test calls `Differences` and `Missing` to hold it to them. An app adds
+columns of its own to a shared table in a migration of its own. A column whose few values are an
+app's to say has no `CHECK`: the engine knows them from what the app registers.
+
 ## An app's engine
 
 `engine.Open(ctx, db, "crm", now, parts...)` opens one: the name goes into the folder its files are
@@ -37,6 +77,7 @@ own, by name:
   `Alike` for its duplicates, `Landing` for how a move's rows come in;
 - a flow's `Trigger` and `Step`; a job with `Handle` or `Repeat`, and `JobWords`;
 - `Notices` and `Noticed`, `BellLine`, a `Coming` thing on a timeline, `Talk` for the kinds of note;
+- `CompanyPart` for what its company's settings hold beside the shared ones;
 - a `Vendor` a move comes from, a `Signal` pages listen for, `SetupParts` an export carries, a `Demo`.
 
 `engine/registry.go` holds them all.

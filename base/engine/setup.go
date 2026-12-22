@@ -275,22 +275,26 @@ func (e *Engine) SaveSections(ctx context.Context, v *Viewer, object string, sec
 				placed[name] = true
 			}
 		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM _section WHERE object_id = ?`, o.ID); err != nil {
-			return "", nil, err
-		}
-		for i, s := range sections {
-			var id int64
-			if err := tx.QueryRowContext(ctx, `INSERT INTO _section (object_id, label, position) VALUES (?, ?, ?) RETURNING id`, o.ID, strings.TrimSpace(s.Label), i+1).Scan(&id); err != nil {
-				return "", nil, err
-			}
-			for j, name := range s.Fields {
-				if _, err := tx.ExecContext(ctx, `INSERT INTO _section_field (section_id, field_id, position) VALUES (?, ?, ?)`, id, o.byName[name].ID, j+1); err != nil {
-					return "", nil, err
-				}
-			}
-		}
-		return o.Name, map[string]any{"was": o.Sections, "now": sections}, nil
+		return o.Name, map[string]any{"was": o.Sections, "now": sections}, placeSections(ctx, tx, o, sections)
 	})
+}
+
+func placeSections(ctx context.Context, tx *sql.Tx, o *Object, sections []Section) error {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM _section WHERE object_id = ?`, o.ID); err != nil {
+		return err
+	}
+	for i, s := range sections {
+		var id int64
+		if err := tx.QueryRowContext(ctx, `INSERT INTO _section (object_id, label, position) VALUES (?, ?, ?) RETURNING id`, o.ID, strings.TrimSpace(s.Label), i+1).Scan(&id); err != nil {
+			return err
+		}
+		for j, name := range s.Fields {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO _section_field (section_id, field_id, position) VALUES (?, ?, ?)`, id, o.byName[name].ID, j+1); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 type CompanySettings struct {
@@ -299,21 +303,11 @@ type CompanySettings struct {
 	Digits      int      `json:"currency_digits"`
 	Zone        string   `json:"time_zone"`
 	FiscalMonth int      `json:"fiscal_year_month"`
-	QuoteTerms  string   `json:"quote_terms"`
 	Hours       []Hours  `json:"hours"`
 	Language    string   `json:"language,omitempty"`
 	Languages   []string `json:"languages,omitempty"`
 	WeekStart   *int     `json:"week_start,omitempty"`
-	Documents
-	HasLogo bool `json:"has_logo"`
-}
-
-type Documents struct {
-	Address   string  `json:"document_address"`
-	Phone     string  `json:"document_phone"`
-	Email     string  `json:"document_email"`
-	TaxNumber string  `json:"document_tax_number"`
-	TaxRate   float64 `json:"tax_rate"`
+	Own         any      `json:"-"`
 }
 
 type Hours struct {
@@ -328,9 +322,11 @@ func (e *Engine) Company(ctx context.Context, v *Viewer) (*CompanySettings, erro
 	}
 	co := e.Catalog().Company
 	s := &CompanySettings{Name: co.Name, Currency: co.Currency, Digits: co.Digits, Zone: co.Zone, FiscalMonth: co.FiscalMonth, Hours: []Hours{}, Language: co.Language, Languages: co.Languages, WeekStart: &co.WeekStart}
-	if err := e.db.QueryRowContext(ctx, `SELECT quote_terms, document_address, document_phone, document_email, document_tax_number, tax_rate / 100.0, logo IS NOT NULL FROM company`).
-		Scan(&s.QuoteTerms, &s.Address, &s.Phone, &s.Email, &s.TaxNumber, &s.TaxRate, &s.HasLogo); err != nil {
-		return nil, err
+	if e.company.Read != nil {
+		var err error
+		if s.Own, err = e.company.Read(ctx, e.db); err != nil {
+			return nil, err
+		}
 	}
 	return s, Each(ctx, e.db, `SELECT i.weekday, i.from_minute, i.to_minute FROM company c JOIN business_hours_interval i ON i.business_hours_id = c.business_hours_id
 		ORDER BY i.weekday, i.from_minute`, nil, func(rows *sql.Rows) error {
@@ -369,23 +365,13 @@ func (e *Engine) SetCompany(ctx context.Context, v *Viewer, s CompanySettings) e
 		if s.FiscalMonth < 1 || s.FiscalMonth > 12 {
 			return "", nil, RefusingOn("fiscal_year_month", i18n.T("company.fiscal_month", "A year starts in a month, 1 to 12."))
 		}
-		if len(s.QuoteTerms) > 20000 {
-			return "", nil, RefusingOn("quote_terms", i18n.T("company.terms", "Terms are under 20,000 letters."))
+		if s.Own, err = ownOf(s.Own, e.company.Of); err != nil {
+			return "", nil, err
 		}
-		s.Address, s.Phone, s.Email, s.TaxNumber = strings.TrimSpace(s.Address), strings.TrimSpace(s.Phone), strings.TrimSpace(s.Email), strings.TrimSpace(s.TaxNumber)
-		for _, f := range []struct {
-			name, value string
-			most        int
-		}{{"document_address", s.Address, 500}, {"document_phone", s.Phone, 40}, {"document_email", s.Email, 254}, {"document_tax_number", s.TaxNumber, 60}} {
-			if len(f.value) > f.most {
-				return "", nil, RefusingOn(f.name, i18n.T("company.document_long", "Keep it under {n, number} characters.", "n", f.most))
+		if e.company.Save != nil {
+			if err := e.company.Save(ctx, tx, s.Own); err != nil {
+				return "", nil, err
 			}
-		}
-		if s.TaxRate < 0 || s.TaxRate > 100 || math.Round(s.TaxRate*100) != s.TaxRate*100 {
-			return "", nil, RefusingOn("tax_rate", i18n.T("company.tax_rate_form", "A tax rate is a percent from 0 to 100, to two places: 8.81."))
-		}
-		if s.Email != "" && !EmailForm.MatchString(s.Email) {
-			return "", nil, RefusingOn("document_email", i18n.T("company.document_email", "An email is an address like sales@example.com."))
 		}
 		s.Language, s.WeekStart = cmp.Or(s.Language, was.Language), cmp.Or(s.WeekStart, was.WeekStart)
 		if s.Languages == nil {
@@ -421,10 +407,10 @@ func (e *Engine) SetCompany(ctx context.Context, v *Viewer, s CompanySettings) e
 			}
 		}
 		for _, step := range [][]any{
-			{`UPDATE company SET name = ?, currency = ?, time_zone = ?, fiscal_year_month = ?, quote_terms = ?, business_hours_id = ?, language = ?, languages = ?, week_start = nullif(?, 0),
-				document_address = ?, document_phone = ?, document_email = ?, document_tax_number = ?, tax_rate = ?, updated_at = ?, updated_by = nullif(?, 0)`,
-				strings.TrimSpace(s.Name), s.Currency, s.Zone, s.FiscalMonth, strings.TrimSpace(s.QuoteTerms), hours.Int64, s.Language, string(languages), *s.WeekStart,
-				s.Address, s.Phone, s.Email, s.TaxNumber, int64(math.Round(s.TaxRate * 100)), e.Stamp(), v.ID},
+			{`UPDATE company SET name = ?, currency = ?, time_zone = ?, fiscal_year_month = ?, business_hours_id = ?, language = ?, languages = ?, week_start = nullif(?, 0),
+				updated_at = ?, updated_by = nullif(?, 0)`,
+				strings.TrimSpace(s.Name), s.Currency, s.Zone, s.FiscalMonth, hours.Int64, s.Language, string(languages), *s.WeekStart,
+				e.Stamp(), v.ID},
 			{`UPDATE business_hours SET time_zone = ? WHERE id = ? AND time_zone = ?`, s.Zone, hours.Int64, was.Zone},
 		} {
 			if _, err := tx.ExecContext(ctx, step[0].(string), step[1:]...); err != nil {

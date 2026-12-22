@@ -670,6 +670,28 @@ type PointingField struct {
 	objects []int64
 }
 
+func (c *Catalog) keyed(f *Field) bool {
+	return slices.ContainsFunc(c.pointers, func(p pointer) bool { return p.table == f.Object.Table && p.column == f.Column })
+}
+
+// A lookup made here is no foreign key: what points at a record is emptied as the key would have done.
+func (c *Catalog) Forget(ctx context.Context, q Queryer, o *Object, id int64) error {
+	for _, p := range c.Pointing(o) {
+		if c.keyed(p.Field) {
+			continue
+		}
+		if _, err := q.ExecContext(ctx, fmt.Sprintf(`UPDATE %s SET %s = NULL WHERE %[2]s = ?`, Ident(p.Field.Object.Table), Ident(p.Field.Column)), id); err != nil {
+			return err
+		}
+	}
+	for _, f := range c.holding(o) {
+		if err := swap(ctx, q, f, id, nil, ""); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (c *Catalog) Pointing(o *Object) []PointingField {
 	var out []PointingField
 	at := map[*Field]int{}
@@ -842,7 +864,7 @@ func (w *Work) repoint(o *Object, keep, lose int64, refs bool) error {
 		}
 	}
 	for _, p := range w.C.Pointing(o) {
-		if p.Field.Custom {
+		if !w.C.keyed(p.Field) {
 			moves = append(moves, pointer{p.Field.Object.Table, p.Field.Column, ""})
 		}
 	}

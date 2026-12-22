@@ -447,7 +447,7 @@ func (w *Work) moves(o *Object) []pointer {
 		}
 	}
 	for _, p := range w.C.Pointing(o) {
-		if p.Field.Custom {
+		if !w.C.keyed(p.Field) {
 			moves = append(moves, pointer{p.Field.Object.Table, p.Field.Column, ""})
 		}
 	}

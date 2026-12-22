@@ -40,14 +40,8 @@ func (e *Engine) near(o *Object, column string) []index {
 	return out
 }
 
-func (e *Engine) ranking(o *Object, column string) []string {
-	ddl := append([]string{fmt.Sprintf(`ALTER TABLE %s ADD COLUMN %s TEXT`, Ident(o.Table), Ident(column)),
-		fmt.Sprintf(`UPDATE %s SET %s = rtrim(printf('h%%07d', n), '0') FROM (SELECT id AS at, row_number() OVER (ORDER BY id) AS n FROM %[1]s) WHERE id = at`, Ident(o.Table), Ident(column))},
-		indexes(o.Table, column, true, false)...)
-	for _, index := range e.near(o, column) {
-		ddl = append(ddl, index.ddl)
-	}
-	return ddl
+func ranking(table, column string) string {
+	return fmt.Sprintf(`UPDATE %s SET %s = rtrim(printf('h%%07d', n), '0') FROM (SELECT id AS at, row_number() OVER (ORDER BY id) AS n FROM %[1]s) WHERE id = at`, Ident(table), Ident(column))
 }
 
 func (w *Work) lastRank(f *Field) (string, error) {

@@ -587,7 +587,7 @@ func (e *Engine) compare(ctx context.Context, l *loader, ch *Check) error {
 			there, here, counts := map[string]int64{}, map[string]int64{}, map[string]int64{}
 			for _, x := range rows {
 				name, _ := c.shape(f, stage, given(x.line, *stage))
-				if st := c.stageNamed(om.To, Str(name)); st != nil && st.Category == "open" {
+				if st := c.stageNamed(om.To, Str(name)); st != nil && !st.Over {
 					n, _ := minor(TextOf(given(x.line, money[0])), c.Company.Digits)
 					there[st.Name] += n
 					counts[st.Name]++
@@ -601,7 +601,7 @@ func (e *Engine) compare(ctx context.Context, l *loader, ch *Check) error {
 					if err := r.Scan(&st, &n); err != nil {
 						return err
 					}
-					if s := c.StageByID[st.Int64]; s != nil && s.Category == "open" {
+					if s := c.StageByID[st.Int64]; s != nil && !s.Over {
 						here[s.Name] += n
 					}
 					return nil
@@ -615,7 +615,7 @@ func (e *Engine) compare(ctx context.Context, l *loader, ch *Check) error {
 					continue
 				}
 				for _, st := range p.Stages {
-					if st.Category != "open" || there[st.Name] == 0 && here[st.Name] == 0 {
+					if st.Over || there[st.Name] == 0 && here[st.Name] == 0 {
 						continue
 					}
 					ch.Pipeline = append(ch.Pipeline, StageSum{Object: om.To, Stage: st.Name, There: there[st.Name], Here: here[st.Name], Count: counts[st.Name]})
@@ -1025,12 +1025,8 @@ func (e *Engine) undoJob(ctx context.Context, j *Job) error {
 					return err
 				}
 				w.touch(o, row)
-				for _, p := range c.Pointing(o) {
-					if p.Field.Custom {
-						if err := w.Exec(fmt.Sprintf(`UPDATE %s SET %s = NULL WHERE %[2]s = ?`, Ident(p.Field.Object.Table), Ident(p.Field.Column)), rec); err != nil {
-							return err
-						}
-					}
+				if err := c.Forget(w.Ctx, w.Tx, o, rec); err != nil {
+					return err
 				}
 				var talk []int64
 				if err := Each(w.Ctx, w.Tx, `SELECT conversation_id FROM conversation_link WHERE record_id = ?`, []any{rec}, func(rows *sql.Rows) error {

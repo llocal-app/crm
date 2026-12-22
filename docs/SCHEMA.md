@@ -45,7 +45,7 @@ can never land in a column of cents.
 | Yes or no | `INTEGER NOT NULL`, `0` or `1`, in a column named `is_`, `has_` or `can_` |
 | One of a list people change | `TEXT`: the picklist value's `value`, as the catalog has it |
 | Several of such a list | `TEXT`: the values in the list's order, joined with `;` (as Salesforce exports them) |
-| One of a fixed few | `TEXT` with a `CHECK`; on the tables that grow without bound, a pair of triggers |
+| One of a fixed few | `TEXT` with a `CHECK`, or on `item` and `participant` a pair of triggers. Where the few are an app's own, the engine holds them ([shared tables](#shared-tables)) |
 | A record | `INTEGER`: its id in `record` |
 | A person who uses the CRM | `INTEGER`: their `id` in the kit's `_user`. Never a copy of the name or email |
 | A small document only code reads | `TEXT` holding JSON. Only for settings read whole (a view's filters, a flow's steps), never for something a query filters or joins on |
@@ -83,12 +83,19 @@ a job, after its records.
 not a check in code: one default pipeline for an object, one primary contact on an
 opportunity, one pending approval on a record.
 
-**A fixed list is a `CHECK`**, except on the five tables that grow without bound
-(`conversation`, `item`, `participant`, `conversation_link`, `field_history`). SQLite cannot alter a `CHECK`,
-so a new value would mean making the table again, and those are never made again
-([size](#size-and-what-stays-out-of-the-file)). Their lists are held by a pair of triggers
-each, before insert and before update, which a migration drops and makes again in
-milliseconds.
+**A fixed list is a `CHECK`**, except on two tables that grow without bound (`item` and
+`participant`). SQLite cannot alter a `CHECK`, so a new value would mean making the table again,
+and those are never made again ([size](#size-and-what-stays-out-of-the-file)). Their lists are
+held by a pair of triggers each, before insert and before update, which a migration drops and
+makes again in milliseconds.
+
+<a id="shared-tables"></a>**The shared tables hold no list of the CRM's.** The catalog, the registry, talk, jobs, flows,
+reports, imports, connections and the rest that any app over a catalog needs are the foundation's:
+`base/sql/base.sql` is their SQL, and a file beside it each change since, which
+`go run github.com/llocal-app/crm/base/cmd/copy` takes into `db/migrations/` under the next number.
+The CRM adds columns of its own to them, and a test holds the rest to those files. What a tab's group,
+a stage's category, or the kind of a notice, a connection, an import, a folder, a trigger or a moment
+in the history may be is an app's to say (`engine/shape.go`), so none of those columns has a `CHECK`.
 
 **One soft delete.** `record.deleted_at` is the Recycle Bin, and the only "deleted" there is.
 A deleted record keeps its row and everything pointing at it; 30 days later a job deletes
@@ -239,6 +246,7 @@ CREATE TABLE _object (
   removed_at       TEXT CHECK (removed_at IS strftime('%Y-%m-%dT%H:%M:%SZ', removed_at)),   -- in Setup's bin; its table is dropped 30 days later
   created_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')) CHECK (created_at IS strftime('%Y-%m-%dT%H:%M:%SZ', created_at)),
   created_by       INTEGER REFERENCES _user(id),
+  defined          TEXT,                       -- JSON: the app's own definition of it, as last carried in; NULL: made by a migration, or in Setup
   CHECK (is_custom = (name GLOB '*__c')),
   CHECK ((kind = 'record') = (default_access IS NOT NULL)),
   CHECK (parent_field_id IS NULL OR kind = 'detail' OR default_access = 'parent'),
@@ -306,9 +314,9 @@ CREATE TABLE _field (
   only_for_id           INTEGER REFERENCES _object(id),   -- on a shared table: the one object that has this field
   label                 TEXT NOT NULL,
   help                  TEXT NOT NULL DEFAULT '',
-  type                  TEXT NOT NULL CHECK (type IN ('text', 'long_text', 'rich_text', 'number', 'currency', 'percent', 'date', 'datetime',
-                          'checkbox', 'picklist', 'multi_picklist', 'email', 'phone', 'url', 'lookup', 'stage', 'auto_number', 'formula', 'rollup',
-                          'multi_lookup', 'duration', 'decimal', 'rank')),
+  type                  TEXT NOT NULL,              -- text, long_text, rich_text, number, currency, percent, date, datetime, checkbox, picklist,
+                                                    -- multi_picklist, email, phone, url, lookup, stage, auto_number, formula, rollup,
+                                                    -- multi_lookup, duration, decimal, rank
   length                INTEGER,
   scale                 INTEGER,
   lookup_object_id      INTEGER REFERENCES _object(id),
@@ -319,7 +327,7 @@ CREATE TABLE _field (
   format                TEXT,
   next_number           INTEGER,
   formula               TEXT,
-  formula_type          TEXT CHECK (formula_type IN ('text', 'number', 'currency', 'percent', 'date', 'datetime', 'checkbox')),
+  formula_type          TEXT,   -- text, number, currency, percent, date, datetime, checkbox
   rollup_fn             TEXT CHECK (rollup_fn IN ('count', 'sum', 'min', 'max')),
   rollup_object_id      INTEGER REFERENCES _object(id),
   rollup_lookup_id      INTEGER REFERENCES _field(id),
@@ -416,7 +424,7 @@ CREATE TABLE _picklist_value (
   label       TEXT NOT NULL,
   position    INTEGER NOT NULL DEFAULT 0,
   color       TEXT NOT NULL DEFAULT '',
-  meaning     TEXT CHECK (meaning IN ('closed', 'converted')),
+  meaning     TEXT,   -- closed, converted
   is_default  INTEGER NOT NULL DEFAULT 0 CHECK (is_default IN (0, 1)),
   is_active   INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
   parent_id   INTEGER REFERENCES _picklist_value(id),   -- a choice in two steps: the first choice this one sits under
@@ -488,11 +496,11 @@ CREATE TABLE _list_view (
   object_id       INTEGER NOT NULL REFERENCES _object(id) ON DELETE CASCADE,
   name            TEXT NOT NULL,
   user_id         INTEGER REFERENCES _user(id),   -- whose it is; NULL: everyone's
-  scope           TEXT NOT NULL DEFAULT 'all' CHECK (scope IN ('all', 'mine', 'my_teams', 'recent', 'waiting')),
+  scope           TEXT NOT NULL DEFAULT 'all',   -- all, mine, my_teams, recent, waiting
   filters         TEXT NOT NULL DEFAULT '[]',     -- JSON: [{"field": <_field.id>, "op": "=", "value": ..}], all of them must hold
   columns         TEXT NOT NULL DEFAULT '[]',     -- JSON: [<_field.id>, ..] in order
   sort            TEXT NOT NULL DEFAULT '[]',     -- JSON: [{"field": <_field.id>, "desc": false}]
-  layout          TEXT NOT NULL DEFAULT 'table' CHECK (layout IN ('table', 'board')),
+  layout          TEXT NOT NULL DEFAULT 'table',   -- table, board
   board_field_id  INTEGER REFERENCES _field(id),  -- a board's columns: a stage or a picklist
   position        INTEGER NOT NULL DEFAULT 0,
   is_standard     INTEGER NOT NULL DEFAULT 0 CHECK (is_standard IN (0, 1)),   -- All, Mine, Recently viewed: made with the object, never removed
@@ -501,7 +509,7 @@ CREATE TABLE _list_view (
 ) STRICT;
 
 CREATE TABLE _tab (                    -- which objects are tabs, in which app, in what order
-  app         TEXT NOT NULL CHECK (app IN ('sales', 'service')),
+  app         TEXT NOT NULL,   -- sales, service
   object_id   INTEGER NOT NULL REFERENCES _object(id) ON DELETE CASCADE,
   position    INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (app, object_id)
@@ -747,7 +755,7 @@ CREATE TABLE user_setting (
   time_zone          TEXT,                            -- NULL: the company's
   signature          TEXT NOT NULL DEFAULT '',
   notify             TEXT NOT NULL DEFAULT '{}',      -- JSON: for each kind of notice, 'bell', 'mail', 'both' or 'off'
-  home_app           TEXT NOT NULL DEFAULT 'sales' CHECK (home_app IN ('sales', 'service')),
+  home_app           TEXT NOT NULL DEFAULT '',        -- sales, service; '': not chosen
   home_dashboard_id  INTEGER REFERENCES dashboard(id) ON DELETE SET NULL,   -- the dashboard on Home; NULL: the app's ready-made one
   updated_at         TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')) CHECK (updated_at IS strftime('%Y-%m-%dT%H:%M:%SZ', updated_at))
 , language TEXT, most_open INTEGER CHECK (most_open > 0), queue_team_id INTEGER REFERENCES _group(id)) STRICT;
@@ -1033,9 +1041,9 @@ CREATE TABLE stage (
   pipeline_id        INTEGER NOT NULL REFERENCES pipeline(id) ON DELETE CASCADE,
   name               TEXT NOT NULL,                -- 'Negotiation', 'Pending'
   position           INTEGER NOT NULL DEFAULT 0,
-  category           TEXT NOT NULL CHECK (category IN ('open', 'won', 'lost', 'new', 'pending', 'on_hold', 'solved', 'closed')),
+  category           TEXT NOT NULL,   -- open, won, lost, new, pending, on_hold, solved, closed
   probability        INTEGER CHECK (probability BETWEEN 0 AND 100),
-  forecast_category  TEXT CHECK (forecast_category IN ('omitted', 'pipeline', 'best_case', 'commit', 'closed')),
+  forecast_category  TEXT,   -- omitted, pipeline, best_case, commit, closed
   guidance           TEXT NOT NULL DEFAULT '',     -- the line Path shows
   color              TEXT NOT NULL DEFAULT '',
   is_active          INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
@@ -1559,7 +1567,7 @@ CREATE INDEX endpoint_unknown ON endpoint (domain) WHERE person_id IS NULL AND u
 ```sql
 CREATE TABLE conversation (
   id               INTEGER PRIMARY KEY,
-  kind             TEXT NOT NULL,                -- email, case, note, call, meeting, chat, sms: held by conversation_values
+  kind             TEXT NOT NULL,                -- email, case, note, call, meeting, chat, sms
   subject          TEXT NOT NULL DEFAULT '',
   private_user_id  INTEGER REFERENCES _user(id), -- only this person reads it: they marked it private, or the company keeps personal mail to its owner
   item_count       INTEGER NOT NULL DEFAULT 0,
@@ -1571,12 +1579,6 @@ CREATE TABLE conversation (
 CREATE INDEX conversation_thread ON conversation (thread_ref) WHERE thread_ref IS NOT NULL;
 CREATE INDEX conversation_held ON conversation (held_until) WHERE held_until IS NOT NULL;
 CREATE INDEX conversation_private ON conversation (private_user_id) WHERE private_user_id IS NOT NULL;
-CREATE TRIGGER conversation_values BEFORE INSERT ON conversation
-  WHEN NEW.kind NOT IN ('email', 'case', 'note', 'call', 'meeting', 'chat', 'sms')
-  BEGIN SELECT RAISE(ABORT, 'conversation: a kind that is not allowed'); END;
-CREATE TRIGGER conversation_values_changed BEFORE UPDATE OF kind ON conversation
-  WHEN NEW.kind NOT IN ('email', 'case', 'note', 'call', 'meeting', 'chat', 'sms')
-  BEGIN SELECT RAISE(ABORT, 'conversation: a kind that is not allowed'); END;
 ```
 
 A note or a logged call is a conversation of one item. A mail thread is one of many. A case
@@ -1590,7 +1592,7 @@ written.
 CREATE TABLE item (
   id                INTEGER PRIMARY KEY AUTOINCREMENT,
   conversation_id   INTEGER NOT NULL REFERENCES conversation(id) ON DELETE CASCADE,
-  kind              TEXT NOT NULL,           -- email, note, call, meeting, chat, sms, form: held by item_values
+  kind              TEXT NOT NULL,           -- email, note, call, meeting, chat, sms, form
   direction         TEXT,                    -- in, out; NULL: neither (a note)
   is_public         INTEGER NOT NULL DEFAULT 1 CHECK (is_public IN (0, 1)),   -- on a case: the customer sees it (a reply), or not (a note)
   occurred_at       TEXT NOT NULL CHECK (occurred_at IS strftime('%Y-%m-%dT%H:%M:%SZ', occurred_at)),   -- when it was said, by the sender's clock for mail
@@ -1615,13 +1617,11 @@ CREATE TABLE item (
 CREATE INDEX item_conversation ON item (conversation_id, occurred_at);
 CREATE UNIQUE INDEX item_ref ON item (ref_key) WHERE ref_key IS NOT NULL;
 CREATE TRIGGER item_values BEFORE INSERT ON item
-  WHEN NEW.kind NOT IN ('email', 'note', 'call', 'meeting', 'chat', 'sms', 'form')
-    OR NEW.direction NOT IN ('in', 'out') OR NEW.delivery NOT IN ('waiting', 'sent', 'failed', 'bounced')
-  BEGIN SELECT RAISE(ABORT, 'item: a kind, direction or delivery that is not allowed'); END;
-CREATE TRIGGER item_values_changed BEFORE UPDATE OF kind, direction, delivery ON item
-  WHEN NEW.kind NOT IN ('email', 'note', 'call', 'meeting', 'chat', 'sms', 'form')
-    OR NEW.direction NOT IN ('in', 'out') OR NEW.delivery NOT IN ('waiting', 'sent', 'failed', 'bounced')
-  BEGIN SELECT RAISE(ABORT, 'item: a kind, direction or delivery that is not allowed'); END;
+  WHEN NEW.direction NOT IN ('in', 'out') OR NEW.delivery NOT IN ('waiting', 'sent', 'failed', 'bounced')
+  BEGIN SELECT RAISE(ABORT, 'item: a direction or delivery that is not allowed'); END;
+CREATE TRIGGER item_values_changed BEFORE UPDATE OF direction, delivery ON item
+  WHEN NEW.direction NOT IN ('in', 'out') OR NEW.delivery NOT IN ('waiting', 'sent', 'failed', 'bounced')
+  BEGIN SELECT RAISE(ABORT, 'item: a direction or delivery that is not allowed'); END;
 
 CREATE TABLE item_mention (              -- a colleague named in a note with @
   item_id  INTEGER NOT NULL REFERENCES item(id) ON DELETE CASCADE,
@@ -1690,7 +1690,7 @@ are real: deleting an item, merging two people and erasing one all lean on them.
 CREATE TABLE conversation_link (
   conversation_id  INTEGER NOT NULL REFERENCES conversation(id) ON DELETE CASCADE,
   record_id        INTEGER NOT NULL REFERENCES record(id) ON DELETE CASCADE,
-  reason           TEXT NOT NULL,          -- put, case, source, participant, account, domain, opportunity: held by conversation_link_values
+  reason           TEXT NOT NULL,          -- put, case, source, participant, account, domain, opportunity
   via_record_id    INTEGER REFERENCES record(id) ON DELETE CASCADE,   -- the record this link was worked out from
   created_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')) CHECK (created_at IS strftime('%Y-%m-%dT%H:%M:%SZ', created_at)),
   created_by       INTEGER REFERENCES _user(id),
@@ -1698,12 +1698,6 @@ CREATE TABLE conversation_link (
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX conversation_link_record ON conversation_link (record_id, conversation_id);
 CREATE INDEX conversation_link_via    ON conversation_link (via_record_id) WHERE via_record_id IS NOT NULL;
-CREATE TRIGGER conversation_link_values BEFORE INSERT ON conversation_link
-  WHEN NEW.reason NOT IN ('put', 'case', 'source', 'participant', 'account', 'domain', 'opportunity')
-  BEGIN SELECT RAISE(ABORT, 'conversation_link: a reason that is not allowed'); END;
-CREATE TRIGGER conversation_link_values_changed BEFORE UPDATE OF reason ON conversation_link
-  WHEN NEW.reason NOT IN ('put', 'case', 'source', 'participant', 'account', 'domain', 'opportunity')
-  BEGIN SELECT RAISE(ABORT, 'conversation_link: a reason that is not allowed'); END;
 ```
 
 Why a thread shows on a record is stored, so the screen can say it and so it can be undone
@@ -1972,8 +1966,8 @@ CREATE UNIQUE INDEX enrichment_value_change ON enrichment_value (change_id);
 
 ### field_history
 
-One row for each change to a field marked `is_tracked` (to every field of an object whose
-trait asks for its `History`, and to any an agent's company data fill changes,
+One row for each change to a field marked `is_tracked` (to every field of an object that
+asks for its `History`, and to any an agent's company data fill changes,
 [`enrichment`](#enrichment)), and for each thing that happens to a record as a whole. It is the audit of the data, the source of "days in each stage", and
 what an SLA clock is rebuilt from if business hours change.
 
@@ -1982,7 +1976,7 @@ CREATE TABLE field_history (
   id          INTEGER PRIMARY KEY,
   record_id   INTEGER NOT NULL REFERENCES record(id) ON DELETE CASCADE,
   field_id    INTEGER REFERENCES _field(id),   -- NULL: the event is about the whole record
-  event       TEXT NOT NULL DEFAULT 'changed', -- changed, deleted, restored, converted, merged, unmerged, approval, meeting, routing, split: held by field_history_values
+  event       TEXT NOT NULL DEFAULT 'changed', -- changed, deleted, restored, converted, merged, unmerged, approval, meeting, routing, split
   old_value   TEXT,                      -- as stored: a picklist's value, a lookup's id, cents. Both NULL for long text
   new_value   TEXT,
   changed_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')) CHECK (changed_at IS strftime('%Y-%m-%dT%H:%M:%SZ', changed_at)),
@@ -1992,12 +1986,6 @@ CREATE TABLE field_history (
 ) STRICT;
 CREATE INDEX field_history_record ON field_history (record_id, changed_at);
 CREATE INDEX field_history_field  ON field_history (field_id, changed_at) WHERE field_id IS NOT NULL;
-CREATE TRIGGER field_history_values BEFORE INSERT ON field_history
-  WHEN NEW.event NOT IN ('changed', 'deleted', 'restored', 'converted', 'merged', 'unmerged', 'approval', 'meeting', 'routing', 'split')
-  BEGIN SELECT RAISE(ABORT, 'field_history: an event that is not allowed'); END;
-CREATE TRIGGER field_history_values_changed BEFORE UPDATE OF event ON field_history
-  WHEN NEW.event NOT IN ('changed', 'deleted', 'restored', 'converted', 'merged', 'unmerged', 'approval', 'meeting', 'routing', 'split')
-  BEGIN SELECT RAISE(ABORT, 'field_history: an event that is not allowed'); END;
 ```
 
 - `stage_id` on opportunities and cases, and `owner_id`, are always tracked. A change of
@@ -2029,7 +2017,7 @@ CREATE TRIGGER field_history_values_changed BEFORE UPDATE OF event ON field_hist
 
 ### field_span
 
-For the fields an object names (its trait's `Spans`), which value a record held from when to
+For the fields an object names (its `Spans`), which value a record held from when to
 when, beside its history and written with it: a row a value, so a field of several has several
 open at once. A question about the past (what was at Review last week, what Bo ever had) is
 answered by `field_span_held`; a change to one value from another is a row whose `was` says it.
@@ -2061,7 +2049,7 @@ trim keeps no index on a time. The same goes for every table that is trimmed by 
 CREATE TABLE notification (
   id          INTEGER PRIMARY KEY,
   user_id     INTEGER NOT NULL REFERENCES _user(id),
-  kind        TEXT NOT NULL CHECK (kind IN ('assigned', 'mentioned', 'followed', 'task_due', 'approval', 'sla_warning', 'sla_breach', 'flow', 'import', 'failed_job', 'report', 'merged', 'quote', 'mail_asked', 'booking')),
+  kind        TEXT NOT NULL,   -- assigned, mentioned, followed, task_due, approval, sla_warning, sla_breach, flow, import, failed_job, report, merged, quote, mail_asked, booking
   record_id   INTEGER REFERENCES record(id) ON DELETE CASCADE,
   report_id   INTEGER REFERENCES report(id) ON DELETE CASCADE,   -- a report sent on a schedule
   actor_id    INTEGER REFERENCES _user(id),  -- who caused it
@@ -2250,7 +2238,7 @@ system, account and person): moved to another row or column, it does not open.
 ```sql
 CREATE TABLE integration (
   id          INTEGER PRIMARY KEY,
-  kind        TEXT NOT NULL UNIQUE CHECK (kind IN ('google', 'microsoft', 'slack', 'zoom', 'salesforce', 'hubspot', 'zendesk', 'standin')),
+  kind        TEXT NOT NULL UNIQUE,   -- google, microsoft, slack, zoom, salesforce, hubspot, zendesk, standin
   client_id   TEXT NOT NULL DEFAULT '',     -- the app's id there
   tenant      TEXT NOT NULL DEFAULT '',     -- which tenant, account, org or subdomain there
   secret      BLOB,                         -- sealed: a client secret, a private key, a signing secret
@@ -2284,7 +2272,7 @@ CREATE TABLE mailbox (
   id                 INTEGER PRIMARY KEY,
   connection_id      INTEGER NOT NULL REFERENCES connection(id),
   address            TEXT NOT NULL UNIQUE CHECK (address = lower(address)),
-  kind               TEXT NOT NULL DEFAULT 'personal' CHECK (kind IN ('personal', 'support')),
+  kind               TEXT NOT NULL DEFAULT 'personal',   -- personal, support
   user_id            INTEGER REFERENCES _user(id),     -- personal: whose
   team_id            INTEGER REFERENCES _group(id),    -- support: the team its cases go to
   mail_position      TEXT NOT NULL DEFAULT '',      -- Gmail's history id, Graph's delta link
@@ -2298,7 +2286,7 @@ CREATE TABLE mailbox (
   is_active          INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
   give_out           TEXT CHECK (give_out IN ('turn', 'fewest')),   -- support: its cases given out in its team, in turn or to whoever has fewest open; NULL: the team holds them
   turn_id            INTEGER REFERENCES _user(id) ON DELETE SET NULL,   -- who had the last, in turn
-  CHECK (kind = 'support' OR team_id IS NULL)
+  CHECK (kind <> 'personal' OR team_id IS NULL)
 ) STRICT;
 CREATE INDEX mailbox_connection ON mailbox (connection_id);
 CREATE INDEX mailbox_turn ON mailbox (turn_id) WHERE turn_id IS NOT NULL;
@@ -2322,8 +2310,8 @@ CREATE TABLE connect_state (
   id          INTEGER PRIMARY KEY,
   state_hash  TEXT NOT NULL UNIQUE,         -- SHA-256 of the state sent to Google or Microsoft; the state itself is never kept
   user_id     INTEGER NOT NULL REFERENCES _user(id),   -- who started it: only they finish it
-  kind        TEXT NOT NULL CHECK (kind IN ('google', 'microsoft')),
-  mailbox     TEXT NOT NULL CHECK (mailbox IN ('personal', 'support', 'test')),   -- what it connects; test: the Admin's Test of the app
+  kind        TEXT NOT NULL,   -- google, microsoft
+  mailbox     TEXT NOT NULL,   -- personal, support, test: what it connects; test: the Admin's Test of the app
   team_id     INTEGER REFERENCES _group(id),   -- support: the team its cases go to
   verifier    TEXT NOT NULL DEFAULT '',     -- PKCE's verifier, for Microsoft: useless without the code only the person's browser is given
   created_at  TEXT NOT NULL CHECK (created_at IS strftime('%Y-%m-%dT%H:%M:%SZ', created_at)),
@@ -2556,7 +2544,7 @@ Mail waiting to go, and mail held back on the way in.
 ```sql
 CREATE TABLE outbox (
   id            INTEGER PRIMARY KEY,
-  purpose       TEXT NOT NULL CHECK (purpose IN ('message', 'case_reply', 'sequence', 'flow', 'notice', 'report', 'booking', 'csat')),
+  purpose       TEXT NOT NULL,   -- message, case_reply, sequence, flow, notice, report, booking, csat
   mailbox_id    INTEGER REFERENCES mailbox(id),   -- the mailbox it goes out through; NULL: the first that fits, once one is connected
   user_id       INTEGER REFERENCES _user(id),     -- who it is from
   to_addresses  TEXT NOT NULL,              -- JSON: ["dana@acme.com"]
@@ -2697,7 +2685,7 @@ CREATE TABLE flow_version (
   id              INTEGER PRIMARY KEY,
   flow_id         INTEGER NOT NULL REFERENCES flow(id) ON DELETE CASCADE,
   number          INTEGER NOT NULL,
-  trigger_kind    TEXT NOT NULL CHECK (trigger_kind IN ('made', 'changed', 'made_or_changed', 'field_becomes', 'date_near', 'time_of_day', 'form', 'mail_on_case', 'activity', 'response_time', 'by_hand', 'deleted', 'restored', 'any_change')),
+  trigger_kind    TEXT NOT NULL,   -- made, changed, made_or_changed, field_becomes, date_near, time_of_day, form, mail_on_case, activity, response_time, by_hand, deleted, restored, any_change
   trigger_detail  TEXT NOT NULL DEFAULT '{}',   -- JSON: the field and value, the date field and how many days, the hour
   criteria        TEXT NOT NULL DEFAULT '',     -- a formula; empty: always
   runs            TEXT NOT NULL DEFAULT 'each' CHECK (runs IN ('each', 'once', 'day', 'week')),   -- how often it may start for one record
@@ -2834,7 +2822,7 @@ Slack today.
 ```sql
 CREATE TABLE webhook (
   id          INTEGER PRIMARY KEY,
-  kind        TEXT NOT NULL CHECK (kind IN ('call', 'teams')),
+  kind        TEXT NOT NULL,   -- call, teams
   name        TEXT NOT NULL UNIQUE,
   url         TEXT,                       -- call: where to, its scheme and host only. A public address only
   secret      BLOB NOT NULL,              -- sealed. call: the whole address, and what its requests are signed with, shown once. teams: the channel's whole address
@@ -3464,7 +3452,7 @@ nothing readers see until it is published again. Its categories are the values o
 ```sql
 CREATE TABLE folder (                    -- a shared folder. Something in no folder is its maker's alone
   id    INTEGER PRIMARY KEY,
-  kind  TEXT NOT NULL CHECK (kind IN ('report', 'dashboard', 'email_template')),
+  kind  TEXT NOT NULL,   -- report, dashboard, email_template
   name  TEXT NOT NULL,
   UNIQUE (kind, name)
 ) STRICT;
@@ -3809,7 +3797,7 @@ sample data) is one road: rows are staged as they were, mapped, loaded as jobs, 
 ```sql
 CREATE TABLE import_run (
   id              INTEGER PRIMARY KEY,
-  kind            TEXT NOT NULL CHECK (kind IN ('bundle', 'spreadsheet', 'salesforce', 'hubspot', 'zendesk', 'sample')),
+  kind            TEXT NOT NULL,   -- bundle, spreadsheet, salesforce, hubspot, zendesk, sample
   source          TEXT NOT NULL,              -- where from, as its keys start: 'salesforce:00D5g0000012345'. A second run of the same source finds the first's records
   connection_id   INTEGER REFERENCES connection(id),
   state           TEXT NOT NULL DEFAULT 'receiving' CHECK (state IN ('receiving', 'mapping', 'ready', 'loading', 'checking', 'done', 'failed', 'undone')),
@@ -4044,7 +4032,7 @@ CREATE TRIGGER item_unsearch   AFTER DELETE ON item   BEGIN DELETE FROM item_sea
 
 ### text_stem, text_start
 
-For an object whose trait asks for its `Words`, each `is_searchable` field of a record is a row
+For an object that asks for its `Words`, each `is_searchable` field of a record is a row
 of its own in both, `rowid = record.id * 1048576 + _field.id`, and each item one at the last
 place, `item.id * 1048576 + 1048575`. So a filter asks for words in one field, in any of those
 the reader may see, or in what was said. `text_stem` finds a word by its stem ("paint" finds
