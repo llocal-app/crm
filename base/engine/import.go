@@ -62,9 +62,9 @@ CREATE TABLE import_also (
 CREATE TABLE import_setup (
   id       INTEGER PRIMARY KEY,
   tbl      TEXT NOT NULL,
-  key      TEXT NOT NULL,
+  ref      TEXT NOT NULL,
   content  TEXT NOT NULL,
-  UNIQUE (tbl, key)
+  UNIQUE (tbl, ref)
 ) STRICT;
 CREATE TABLE import_answer (
   asked   TEXT PRIMARY KEY,

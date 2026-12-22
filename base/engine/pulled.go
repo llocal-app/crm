@@ -124,7 +124,7 @@ func (p *Pulling) keepSetup(ctx context.Context) error {
 		if key == "" {
 			key = string(raw)
 		}
-		if _, err := p.Staged.ExecContext(ctx, `INSERT INTO import_setup (tbl, key, content) VALUES (?, ?, ?) ON CONFLICT (tbl, key) DO UPDATE SET content = excluded.content`, s.table, key, string(raw)); err != nil {
+		if _, err := p.Staged.ExecContext(ctx, `INSERT INTO import_setup (tbl, ref, content) VALUES (?, ?, ?) ON CONFLICT (tbl, ref) DO UPDATE SET content = excluded.content`, s.table, key, string(raw)); err != nil {
 			return err
 		}
 	}
