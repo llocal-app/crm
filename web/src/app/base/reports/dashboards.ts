@@ -9,7 +9,7 @@ import { gadgetKind } from '../gadgets/kind';
 import { t } from '../i18n';
 import { spanSaid } from '../list/filters';
 import { app } from '../manifest';
-import { Face, Glyph } from '../marks/marks';
+import { Face, Glyph, Info } from '../marks/marks';
 import { Pop } from '../marks/pop';
 import { Picked } from '../plots/plot';
 import { ShareButton, Star } from '../share/share';
@@ -25,7 +25,7 @@ const spans = [0, 2, 3, 4, 6], step = 120, each = 5 * 60_000, showing = 30_000;
 
 @Component({
   selector: 'app-dashboards',
-  imports: [Asks, Dialog, Face, Gallery, Glyph, Pop, ReportRows, RouterLink, ShareButton, Star, TileBody],
+  imports: [Asks, Dialog, Face, Gallery, Glyph, Info, Pop, ReportRows, RouterLink, ShareButton, Star, TileBody],
   styleUrls: ['./reports.css', './dashboards.css', '../gadgets/gadgets.css'],
   encapsulation: ViewEncapsulation.None,
   host: { '[class.db-wall]': 'wall()', '(document:pointermove)': 'dragged($event)', '(document:pointerup)': 'moving.set(undefined); sizing = undefined', '(document:keydown)': 'key($event)', '(document:fullscreenchange)': 'left()' },
@@ -128,12 +128,12 @@ const spans = [0, 2, 3, 4, 6], step = 120, each = 5 * 60_000, showing = 30_000;
                   </span>
                 } @else {
                   @let to = link(it, l);
-                  <h2>@if (to) {<a [routerLink]="to.path" [queryParams]="to.query">{{ title(it) }}</a>} @else {{{ title(it) }}}@if (when(it); as w) {<span class="db-when">{{ w }}</span>}</h2>
-                  @if (a && a.count && !a.hidden?.length && k !== 'number' && !hero(it, k) && !multi(k, a) && !unadded(a)) {<b class="db-fig">{{ headline(a, k) }}</b>}
+                  <h2>@if (to) {<a [routerLink]="to.path" [queryParams]="to.query">{{ title(it) }}</a>} @else {{{ title(it) }}}@if (it.how; as how) {<app-info [text]="how" />}@if (when(it); as w) {<span class="db-when">{{ w }}</span>}</h2>
+                  @if (a && a.count && !a.hidden?.length && k !== 'number' && !hero(it, k) && !multi(k, a) && !unadded(a)) {<b class="db-fig" [class.behind]="a.kind && a.says?.[0]?.tone === 'late'">{{ headline(a, k) }}</b>}
                 }
               </div>
               @if (editing() && setting().has(it.k)) {<app-asks class="db-asks" [asks]="asks" [told]="told(it)" (toldChange)="tell(i, $event)" />}
-              @else {<app-tile-body [tile]="it" [load]="l" [kind]="k" [period]="period() ? periodName() : ''" [mine]="editing()" (picked)="drill.set({ tile: it, picked: $event })" (again)="askOne(it)" (set)="set(it)" />}
+              @else {<app-tile-body [tile]="it" [load]="l" [kind]="k" [period]="period() ? periodName() : ''" [mine]="editing()" (picked)="press(it, $event)" (again)="askOne(it)" (set)="set(it)" />}
               @if (editing()) {<button type="button" class="db-size hide-phone" [attr.aria-label]="t('dash.size_of', 'Size of {tile}: {width}, {height} high', { tile: title(it), width: widths()[it.width], height: it.height })" [title]="t('dash.size', 'Drag to change its size')" (pointerdown)="hold($event, i)" (keydown)="grow($event, i)"></button>}
             </section>
             }
@@ -343,11 +343,19 @@ export class Dashboards {
   protected when(it: Tile) {
     const d = it.report?.definition, period = lower(this.periodName());
     if (it.kind !== 'list' && this.listed(it)) return this.listed(it);
+    const of = Object.entries(this.value(this.answers().get((it as Placed).k), it)?.inputs ?? {}).filter(([name]) => name.endsWith('.name')).map(([, named]) => named).join(' · ');
+    if (of) return of;
     if (!d || !this.period()) return '';
     if (d.kind) return this.reports.kinds().find(k => k.name === d.kind)?.during ? period : '';
     if (d.date === '-') return t('dash.now', 'now');
     const on = d.date || d.filters?.find(f => ['date', 'datetime'].includes(this.api.field(d.object, f.field)?.type ?? ''))?.field || 'created_at';
     return on === 'created_at' ? t('dash.made', 'made {period}', { period }) : t('dash.dated', '{field, lower} {period}', { field: this.reports.field(d, on)?.label ?? on, period });
+  }
+  protected press(tile: Placed, picked: Picked) {
+    const answer = this.value(this.answers().get(tile.k), tile)!, opens = own(answer.lists)?.opens;
+    const def = this.definition(tile)!, asked = { period: this.period() || undefined, whose: this.whose() === 'all' ? undefined : this.whose() };
+    if (opens) opens(this.router, this.reports, { of: tile.report_id ?? def, def, answer, at: picked.at, count: picked.cell.count, ...asked }).then(said => said && this.toasts.show(said));
+    else this.drill.set({ tile, picked });
   }
   protected quotable(it: Tile) { const d = it.report?.definition; const quota = d && own(d.object)?.quota; return !!quota && (d.values ?? []).some(v => v.field === quota && v.fn === 'sum'); }
 
@@ -378,22 +386,22 @@ export class Dashboards {
   protected readonly pictured = (r: Saved) => this.kind({ report: r, chart: {} } as Tile, undefined) as string;
   protected asksOf(it: Tile): Field[] {
     const k = this.kindOf(it);
-    return it.report_id || !k ? [] : asked(this.api, k.inputs, (k as Kind).during);
+    return it.report_id || !k ? [] : asked(this.api, k.inputs, (k as Kind).during, it.kind === 'report');
   }
   protected told(it: Tile): Rec {
     const d = this.definition(it);
-    return d ? { ...d.inputs, during: d.during ?? (this.kindOf(it) as Kind)?.during } : it.settings;
+    return d ? { ...d.inputs, during: d.during ?? (this.kindOf(it) as Kind)?.during, query: d.query } : it.settings;
   }
   protected tell(i: number, told: Rec) {
-    const it = this.draft()[i], d = this.definition(it), { during, ...inputs } = told;
-    this.change(i, { settings: d ? { definition: { ...d, inputs, during } } : told });
+    const it = this.draft()[i], d = this.definition(it), { during, query, ...inputs } = told;
+    this.change(i, { settings: d ? { definition: { ...d, inputs, during, query } } : told });
     this.askOne(this.draft()[i]);
   }
   protected set(it: Placed) { this.setting.update(s => { const next = new Set(s); if (!next.delete(it.k)) next.add(it.k); return next; }); }
   protected put(what: { gadget?: Gadget; kind?: Kind; report?: Saved }) {
     const { gadget, kind, report } = what, k = ++this.next;
     const settings = kind ? { definition: { object: kind.object, kind: kind.name, inputs: starts(kind.inputs), during: kind.during } } : starts(gadget?.inputs ?? []);
-    const it: Placed = { kind: gadget?.name ?? 'report', report_id: report?.id, report, settings, called: (kind ?? gadget)?.title, title: '', chart: {}, width: kind ? 2 : 1, height: 1, k };
+    const it: Placed = { kind: gadget?.name ?? 'report', report_id: report?.id, report, settings, called: (kind ?? gadget)?.title, how: kind?.how, title: '', chart: {}, width: kind ? 2 : 1, height: 1, k };
     this.adding.set(false);
     this.draft.update(all => [...all, it]);
     if (this.asksOf(it).some(f => f.is_required && this.told(it)[f.name] == null)) this.set(it);
@@ -445,7 +453,7 @@ export class Dashboards {
 
   protected async keep() {
     try {
-      const kept = await this.reports.saveDashboard({ id: this.board()!.id, name: this.draftName().trim(), folder: this.board()!.folder, period: this.draftPeriod(), tiles: this.draft().map(({ k, report, called, ...it }) => it) });
+      const kept = await this.reports.saveDashboard({ id: this.board()!.id, name: this.draftName().trim(), folder: this.board()!.folder, period: this.draftPeriod(), tiles: this.draft().map(({ k, report, called, how, ...it }) => it) });
       this.editing.set(false);
       this.show(kept);
       this.list.set(await this.reports.dashboards());
@@ -455,13 +463,13 @@ export class Dashboards {
   }
   private async make(name: string, tiles: Tile[], period?: string) {
     try {
-      const made = await this.reports.saveDashboard({ name, folder: '', tiles: tiles.map(({ id, report, called, ...it }) => it), period });
+      const made = await this.reports.saveDashboard({ name, folder: '', tiles: tiles.map(({ id, report, called, how, ...it }) => it), period });
       await this.router.navigate(['/dashboards', made.id], { queryParamsHandling: 'preserve' });
     } catch (e) {
       this.toasts.show(refusal(e).lines.map(l => l.text).join(' '));
     }
   }
-  protected create() { return this.make(t('dash.new', 'New dashboard'), []); }
+  protected create() { return this.make(t('dash.new', 'New dashboard'), [], own('*')?.period); }
   protected copy() { return this.make(t('dash.copy_of', 'Copy of {name}', { name: this.board()!.name }), this.placed(), this.board()!.period); }
   protected async remove() {
     this.asking.set(false);

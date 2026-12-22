@@ -1,27 +1,34 @@
+import { NgComponentOutlet } from '@angular/common';
 import { Component, computed, effect, inject, input, model, signal, untracked } from '@angular/core';
 import { Api, Field, Rec } from '../api';
 import { InputOf } from '../form/input';
 import { t } from '../i18n';
 import { spanSaid } from '../list/filters';
 import { Req } from '../marks/marks';
+import { own } from '../reports/api';
 
 let many = 0;
 
 const spans = ['this_month', 'last_30_days', 'last_90_days', 'this_quarter', 'last_quarter', 'this_year', 'last_year'];
 
 export const starts = (inputs: Field[]): Rec => Object.fromEntries(inputs.flatMap(f => { const v = f.values?.find(x => x.is_default) ?? (f.is_required && f.values?.length === 1 ? f.values[0] : undefined); return v ? [[f.name, v.value]] : []; }));
-export const asked = (api: Api, inputs: Field[], during?: string): Field[] =>
-  during ? [...inputs, { id: 0, name: 'during', label: t('report.during', 'Over'), type: 'picklist', is_required: true, values: spans.map(x => ({ value: x, label: spanSaid(api, x), is_active: true })) }] : inputs;
+export const asked = (api: Api, inputs: Field[], during?: string, drawn = true): Field[] => [
+  ...inputs,
+  ...(during ? [{ id: 0, name: 'during', label: t('report.during', 'Over'), type: 'picklist', is_required: true, values: spans.map(x => ({ value: x, label: spanSaid(api, x), is_active: true })) }] : []),
+  ...(drawn && own('*')?.query ? [{ id: 0, name: 'query', label: t('list.filters', 'Filters'), type: 'query' }] : []),
+];
 
 @Component({
   selector: 'app-asks',
-  imports: [InputOf, Req],
-  template: `@for (f of asks(); track f.name) {<div class="field"><label [for]="id + f.name">{{ f.label }}@if (f.is_required && told()[f.name] == null) {<app-req />}</label><app-input object="" [field]="f" [rec]="rec()" [for]="id + f.name" (changed)="put($event, f)" /></div>}`,
+  imports: [InputOf, NgComponentOutlet, Req],
+  template: `@for (f of asks(); track f.name) {@if (f.type === 'query') {<div class="field wide"><span class="field-label">{{ f.label }}</span><ng-container *ngComponentOutlet="bar!; inputs: queried()" /></div>} @else {<div class="field"><label [for]="id + f.name">{{ f.label }}@if (f.is_required && told()[f.name] == null) {<app-req />}</label><app-input object="" [field]="f" [rec]="rec()" [for]="id + f.name" (changed)="put($event, f)" /></div>}}`,
 })
 export class Asks {
   readonly asks = input.required<Field[]>();
   readonly told = model.required<Rec>();
   protected readonly id = `ask${++many}-`;
+  protected readonly bar = own('*')?.query;
+  protected readonly queried = computed(() => ({ query: this.told()['query'] ?? '', said: (query: string) => this.told.set({ ...this.told(), query: query || undefined }) }));
   private readonly api = inject(Api);
   private readonly names = signal<Rec>({});
   protected readonly rec = computed(() => ({ ...this.names(), ...this.told() }));

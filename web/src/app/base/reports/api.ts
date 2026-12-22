@@ -1,8 +1,9 @@
 import { HttpClient } from '@angular/common/http';
-import { Service, inject, signal } from '@angular/core';
+import { Service, Type, inject, signal } from '@angular/core';
+import type { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { Api, Field, Filter, Obj, Page, Rec, Share, Standing, sentence } from '../api';
-import { dayIn, figureNum, list, moment, monthIn, pct, span, toDate, today } from '../format';
+import { dayCount, dayIn, figureNum, hourSpan, list, moment, monthIn, pct, span, toDate, today } from '../format';
 import { t } from '../i18n';
 import type { Said } from '../manifest';
 import { partOf } from '../parts';
@@ -11,7 +12,9 @@ declare module '../parts' {
   interface Places { report: ReportKind }
 }
 
-export interface ReportKind { quota?: string; hours?: Said; boards?: Record<string, string> }
+export interface Point { of: number | Definition; def: Definition; answer: Answer; at: At[]; count: number; period?: string; whose?: string }
+// `query` is the bar an app's own query language is written in, and `opens` its own way to the records behind a point, which may say something of them.
+export interface ReportKind { quota?: string; hours?: Said; boards?: Record<string, string>; period?: string; query?: Type<unknown>; opens?: (router: Router, reports: ReportsApi, point: Point) => Promise<string | undefined> }
 export const own = (object: string) => partOf('report', object);
 
 export interface By { field: string; by?: string }
@@ -21,12 +24,12 @@ export type ChartKind = 'number' | 'bars' | 'stacked' | 'line' | 'ring' | 'funne
 export interface Definition {
   object: string; with?: string; columns?: string[]; filters?: Filter[]; scope?: string; date?: string;
   rows?: By[]; across?: By | null; values?: Measure[]; sort?: string; chart?: ChartKind | ''; running?: boolean;
-  kind?: string; inputs?: Rec; during?: string;
+  kind?: string; inputs?: Rec; during?: string; query?: string;
 }
 export interface Saved extends Standing { id: number; name: string; folder: string; template?: string; object: string; definition: Definition; updated_at: string }
-export interface Kind { name: string; title: string; about: string; object: string; chart: ChartKind; during?: string; inputs: Field[] }
+export interface Kind { name: string; title: string; about: string; how?: string; object: string; chart: ChartKind; during?: string; inputs: Field[] }
 
-export interface Key { value: any; label: string; tone?: string; color?: string; on?: string }
+export interface Key { value: any; label: string; tone?: string; color?: string; on?: string; query?: string }
 export interface Cell { count: number; values: (number | string | null)[]; of?: (number | null)[] }
 export interface Bucket extends Key, Cell { cells?: (Cell | null)[]; children?: Bucket[] }
 export interface Level { field: string; label: string; kind: string; by?: string; several?: boolean }
@@ -41,7 +44,7 @@ export interface Answer {
 export type At = { value: any } | null;
 export const bare = (v: Figure) => v.fn === 'count' && !v.field && /^Count$/.test(v.label);
 
-export interface Tile { id?: number; kind: string; report_id?: number; settings: Rec; title: string; called?: string; chart: { chart?: ChartKind; target?: string; tone?: string }; width: number; height: number; report?: Saved }
+export interface Tile { id?: number; kind: string; report_id?: number; settings: Rec; title: string; called?: string; how?: string; chart: { chart?: ChartKind; target?: string; tone?: string }; width: number; height: number; report?: Saved }
 export interface Dashboard extends Standing { id: number; name: string; folder: string; template?: string; is_start?: boolean; period: string; tiles: Tile[] | null; left_out?: number }
 export interface Gadget { name: string; title: string; about: string; inputs: Field[] }
 export interface Sending { every: 'day' | 'week' | 'month'; hour: number; weekday: number; recipients: number[]; next_at?: string; mail: boolean }
@@ -108,7 +111,7 @@ export class ReportsApi {
     return all;
   }
   gadget(kind: string, settings: Rec) { return firstValueFrom(this.http.get<unknown>(`/api/gadgets/${kind}`, { params: { settings: JSON.stringify(settings) } })); }
-  addTile(dashboard: number, report_id: number) { return firstValueFrom(this.http.post(`/api/dashboards/${dashboard}/tiles`, { report_id })); }
+  addTile(dashboard: number, tile: { report_id: number } | { kind: 'report'; settings: { definition: Definition }; title?: string; width?: number }) { return firstValueFrom(this.http.post(`/api/dashboards/${dashboard}/tiles`, tile)); }
 
   beside(def: Definition): { object: Obj; label: string; prefix: string } | undefined {
     const o = this.api.object(def.object);
@@ -147,6 +150,8 @@ export class ReportsApi {
     switch (kind) {
       case 'currency': return full ? this.api.money(value) : this.api.short(value);
       case 'duration': return span(value);
+      case 'hours': return hourSpan(value);
+      case 'days': return dayCount(value, full);
       case 'percent': return pct(value / 100);
     }
     return figureNum(value, full);
