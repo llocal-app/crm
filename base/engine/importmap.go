@@ -263,9 +263,17 @@ func (e *Engine) suggest(ctx context.Context, c *Catalog, r *ImportRun, kept *Ma
 		}
 		out.Objects = append(out.Objects, om)
 	}
+	var err error
+	out.Users, err = e.peopleThere(ctx, r, kept)
+	return out, err
+}
+
+// peopleThere are the people and the teams of a run, each with who it is here: as the mapping kept says, where nothing else does.
+func (e *Engine) peopleThere(ctx context.Context, r *ImportRun, kept *Mapping) ([]UserMap, error) {
+	out := []UserMap{}
 	match, err := e.matcher(ctx)
 	if err != nil {
-		return out, err
+		return nil, err
 	}
 	teams := map[string]bool{}
 	err = Each(ctx, e.db, `SELECT lower(name) FROM _group`, nil, func(rows *sql.Rows) error {
@@ -274,14 +282,14 @@ func (e *Engine) suggest(ctx context.Context, c *Catalog, r *ImportRun, kept *Ma
 		teams[name] = true
 		return err
 	})
-	for _, u := range m.Users {
+	for _, u := range r.Manifest.Users {
 		if u.System {
 			continue
 		}
 		um := UserMap{Source: u.ID, Name: u.Name, Email: u.Email, Team: u.Team}
 		if u.Team {
 			um.Matched = teams[strings.ToLower(u.Name)]
-			out.Users = append(out.Users, um)
+			out = append(out, um)
 			continue
 		}
 		um.To, um.By = match(u)
@@ -293,7 +301,7 @@ func (e *Engine) suggest(ctx context.Context, c *Catalog, r *ImportRun, kept *Ma
 				}
 			}
 		}
-		out.Users = append(out.Users, um)
+		out = append(out, um)
 	}
 	return out, err
 }
@@ -529,13 +537,19 @@ func (e *Engine) ImportMapping(ctx context.Context, v *Viewer, id int64) (*Impor
 	if at, err := time.Parse(Stamp, ticked.String); err == nil {
 		p.ByItself = e.Now().Sub(at) < 20*time.Minute
 	}
-	if r.State == "receiving" || r.State == "failed" && (r.Source == "" || r.FailedIn == "receiving") {
+	if !r.Held && r.State == "receiving" || r.State == "failed" && (r.Source == "" || r.FailedIn == "receiving") {
 		return p, nil
 	}
 	c := e.Catalog()
 	kept, err := e.keptMapping(ctx, r.Source)
 	if err != nil {
 		return nil, err
+	}
+	if r.Held {
+		if p.Mapping.Users, err = e.peopleThere(ctx, r, kept); err == nil {
+			p.Free, err = e.free()
+		}
+		return p, err
 	}
 	p.Kept = kept != nil
 	if p.Earlier, err = e.earlier(ctx, r); err != nil {

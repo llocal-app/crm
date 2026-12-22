@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -79,6 +80,9 @@ func (p *Pulling) download(ctx context.Context, address string) ([]byte, error) 
 			continue
 		}
 		defer resp.Body.Close()
+		if resp.StatusCode == 429 || resp.StatusCode == 503 {
+			return nil, p.slowed(resp)
+		}
 		if resp.StatusCode != 200 {
 			return nil, &Answered{resp.StatusCode, fmt.Sprintf("%s answered %d for a file.", p.Label, resp.StatusCode)}
 		}
@@ -140,6 +144,9 @@ type Pulling struct {
 	extra       []extraLine
 	setup       []setupRow
 	answers     map[string][]byte
+	mu          sync.Mutex
+	// Seen is how much of its total a step has gone through, where it brings nothing to count.
+	Seen int64
 	// Own is the puller's, kept as long as this slice of the pull.
 	Own any
 }
@@ -188,7 +195,7 @@ func (e *Engine) pullClient() *http.Client {
 	return &http.Client{
 		Timeout: 2 * time.Minute,
 		Transport: standing{e, &http.Transport{Proxy: nil, DialContext: dial.DialContext, TLSClientConfig: e.PullTLS, TLSHandshakeTimeout: 10 * time.Second,
-			ResponseHeaderTimeout: time.Minute, MaxResponseHeaderBytes: 64 << 10, IdleConnTimeout: time.Minute}},
+			ResponseHeaderTimeout: time.Minute, MaxResponseHeaderBytes: 64 << 10, MaxIdleConnsPerHost: atOnce, IdleConnTimeout: time.Minute}},
 		// A system's own answers never send the app elsewhere.
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
@@ -211,7 +218,7 @@ func (e *Engine) newPull(name string, c Credentials) (*Pulling, error) {
 	if err != nil || u.Scheme != "https" || !e.PullHosts(name, u.Host) {
 		return nil, RefusingOn("address", i18n.T("pull.address", "That isn’t {system}’s own address.", "system", v.Name))
 	}
-	return &Pulling{e: e, name: name, Label: v.Name, v: v.Pull, limits: v.Limits, Credentials: c, Host: u.Host, base: base, client: e.pullClient()}, nil
+	return &Pulling{e: e, name: name, Label: v.Name, v: v.Pull, limits: v.Limits, Credentials: c, Host: u.Host, base: base, client: e.pullClient(), answers: map[string][]byte{}}, nil
 }
 
 func (e *Engine) StartPull(ctx context.Context, v *Viewer, name string, c Credentials) (*ImportRun, error) {
@@ -506,9 +513,11 @@ func (p *Pulling) work(ctx context.Context, j *Job) error {
 		if err := p.forgetAnswers(ctx); err != nil {
 			return err
 		}
-		var fetched int64
-		if err := p.Staged.QueryRowContext(ctx, `SELECT count(*) FROM import_row WHERE source_object = ?`, object).Scan(&fetched); err != nil {
-			return err
+		fetched := p.Seen
+		if p.Seen = 0; fetched == 0 {
+			if err := p.Staged.QueryRowContext(ctx, `SELECT count(*) FROM import_row WHERE source_object = ?`, object).Scan(&fetched); err != nil {
+				return err
+			}
 		}
 		if _, err := e.db.ExecContext(ctx, `UPDATE import_pull SET position = ?, fetched = ?, is_done = ? WHERE import_run_id = ? AND step = ?`, next, fetched, done, id, step); err != nil {
 			return err
@@ -688,7 +697,9 @@ func (p *Pulling) Ask(ctx context.Context, address string, question, into any) e
 
 func (p *Pulling) ask(ctx context.Context, method, address string, question []byte, into any) error {
 	asked := address + " " + string(question)
+	p.mu.Lock()
 	body, had := p.answers[asked]
+	p.mu.Unlock()
 	if !had {
 		kind := ""
 		if question != nil {
@@ -698,11 +709,29 @@ func (p *Pulling) ask(ctx context.Context, method, address string, question []by
 		if _, body, err = p.Call(ctx, method, address, question, kind, 32<<20); err != nil {
 			return err
 		}
-		if p.answers != nil {
-			p.answers[asked] = body
-		}
+		p.mu.Lock()
+		p.answers[asked] = body
+		p.mu.Unlock()
 	}
 	return p.Decode(body, into)
+}
+
+// atOnce is as many calls as a system minds from one caller.
+const atOnce = 5
+
+// Several does some things of a page side by side, and gives the first error of them in their order.
+func (p *Pulling) Several(n int, do func(i int) error) error {
+	errs, gate := make([]error, n), make(chan struct{}, atOnce)
+	var all sync.WaitGroup
+	for i := range n {
+		all.Go(func() {
+			gate <- struct{}{}
+			errs[i] = do(i)
+			<-gate
+		})
+	}
+	all.Wait()
+	return cmp.Or(errs...)
 }
 
 func (p *Pulling) Decode(body []byte, into any) error {
@@ -757,7 +786,9 @@ func (p *Pulling) Call(ctx context.Context, method, address string, body []byte,
 		case int64(len(raw)) > most:
 			return nil, nil, Refusing(400, i18n.T("pull.answer_big", "{system} sent an answer over {most}, larger than any page is. Nothing more was read.", "system", p.Label, "most", Bytes(most)))
 		}
+		p.mu.Lock()
 		p.Pause = max(p.Pause, p.limits(resp.Header))
+		p.mu.Unlock()
 		switch code := resp.StatusCode; {
 		case code >= 200 && code < 300:
 			return resp.Header, raw, nil
@@ -768,18 +799,20 @@ func (p *Pulling) Call(ctx context.Context, method, address string, body []byte,
 		case code == 401:
 			return nil, nil, &keyRefused{Refusing(400, i18n.T("pull.key_refused", "{system} didn’t accept the key. Check it was copied whole and has the access the steps name, or make a new one, then connect again.", "system", p.Label))}
 		case code == 429 || code == 503 || code == 403 && bytes.Contains(raw, []byte("REQUEST_LIMIT_EXCEEDED")):
-			d := time.Duration(0)
-			if s, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil && s > 0 {
-				d = time.Duration(min(s, 86400)) * time.Second
-			}
-			if d == 0 {
-				d = map[bool]time.Duration{true: time.Hour, false: 10 * time.Second}[code == 403]
-			}
-			return nil, nil, &Wait{d, i18n.T("pull.slow", "{system} asked {app} to slow down: the pull waits for its limit, then carries on.", "system", p.Label).String()}
+			return nil, nil, p.slowed(resp)
 		default:
 			return nil, nil, &Answered{code, fmt.Sprintf("%s answered %d to %s.", p.Label, code, u.Path)}
 		}
 	}
+}
+
+// slowed is the wait a system asks for: an hour where it only says that a day's calls are used up.
+func (p *Pulling) slowed(resp *http.Response) *Wait {
+	wait := map[bool]time.Duration{true: time.Hour, false: 10 * time.Second}[resp.StatusCode == 403]
+	if s, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil && s > 0 {
+		wait = time.Duration(min(s, 86400)) * time.Second
+	}
+	return &Wait{wait, i18n.T("pull.slow", "{system} asked {app} to slow down: the pull waits for its limit, then carries on.", "system", p.Label).String()}
 }
 
 func Optional(err error) error {

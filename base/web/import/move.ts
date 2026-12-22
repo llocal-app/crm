@@ -294,7 +294,7 @@ export class SetupMove {
   protected readonly api = inject(Api);
   protected readonly setup = inject(SetupApi);
   protected readonly toasts = inject(Toasts);
-  private readonly router = inject(Router);
+  protected readonly router = inject(Router);
   protected readonly t = t;
   protected readonly bytes = bytes;
   protected readonly num = num;
@@ -356,7 +356,7 @@ export class SetupMove {
     });
     effect(() => {
       const r = this.run();
-      if (!r || r.stuck_job || !(r.is_reading || (r.state === 'receiving' && r.pulled) || r.state === 'loading' || r.state === 'checking' || r.is_undoing)) return;
+      if (!r || r.stuck_job || r.is_held || !(r.is_reading || (r.state === 'receiving' && r.pulled) || r.state === 'loading' || r.state === 'checking' || r.is_undoing)) return;
       untracked(async () => {
         const until = Date.now() + 1200;
         let worked = false;

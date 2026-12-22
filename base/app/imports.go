@@ -89,6 +89,9 @@ func (a *App) importRoutes(on shared) {
 		}
 		return a.E.RetryImportRow(r.Context(), v, ID(r), in.Object, in.ID, in.Values)
 	}))
+	on.Post("/api/setup/imports/{id}/people", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
+		return a.E.PeopleListed(r.Context(), v, ID(r), http.MaxBytesReader(nil, r.Body, 8<<20))
+	}))
 	on.Post("/api/setup/imports/{id}/go", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
 		var in struct {
 			Chosen map[string]string `json:"chosen"`

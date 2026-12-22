@@ -4,10 +4,14 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"slices"
+	"strings"
 	"time"
 
+	"github.com/llocal-app/crm/base/bundle"
 	"github.com/llocal-app/crm/base/i18n"
 )
 
@@ -94,6 +98,53 @@ func (e *Engine) hand(ctx context.Context, source, user int64, until time.Time) 
 	}
 	_, err := e.db.ExecContext(ctx, `UPDATE source_owner SET user_id = ?, matched_at = ? WHERE id = ?`, user, e.Stamp(), source)
 	return true, err
+}
+
+// PeopleListed takes a list of people as a system hands it out where its own answers hide their emails: a CSV whose
+// columns name an id, an email and a name. Each email goes to the person of that id.
+func (e *Engine) PeopleListed(ctx context.Context, v *Viewer, id int64, list io.Reader) (*ImportPlan, error) {
+	if err := OnlyAdmin(v); err != nil {
+		return nil, err
+	}
+	r, err := e.RunOf(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if !r.Held {
+		return nil, Refusing(409, i18n.T("pull.not_held", "This pull isn’t waiting for anyone."))
+	}
+	emails, columns := map[string]string{}, map[string]int{}
+	err = bundle.ReadCSV(list, func(n int64, cells []string) error {
+		if len(columns) == 0 {
+			for i, cell := range cells {
+				if name := Norm(cell); name == "userid" || name == "accountid" || name == "email" || name == "emailaddress" {
+					columns[map[bool]string{true: "id", false: "email"}[strings.HasSuffix(name, "id")]] = i
+				}
+			}
+			if len(columns) < 2 {
+				return &bundle.Refusal{Text: i18n.T("import.people_columns", "The list needs a column of user ids and one of emails.").String()}
+			}
+		} else if max(columns["id"], columns["email"]) < len(cells) {
+			emails[strings.TrimSpace(cells[columns["id"]])] = strings.TrimSpace(cells[columns["email"]])
+		}
+		return nil
+	})
+	var refusal *bundle.Refusal
+	if errors.As(err, &refusal) {
+		return nil, &Error{Status: 400, Text: refusal.Text}
+	} else if err != nil {
+		return nil, err
+	}
+	for i := range r.Manifest.Users {
+		if u := &r.Manifest.Users[i]; !u.Team && emails[u.ID] != "" {
+			u.Email = emails[u.ID]
+		}
+	}
+	raw, _ := json.Marshal(r.Manifest)
+	if _, err := e.db.ExecContext(ctx, `UPDATE import_run SET manifest = ? WHERE id = ?`, string(raw), id); err != nil {
+		return nil, err
+	}
+	return e.ImportMapping(ctx, v, id)
 }
 
 func (e *Engine) HandWaiting(ctx context.Context, v *Viewer, id int64, source string, to int64) (*ImportPlan, error) {

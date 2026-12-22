@@ -1,11 +1,12 @@
-import { Component, ViewEncapsulation, computed, effect, untracked } from '@angular/core';
+import { NgComponentOutlet } from '@angular/common';
+import { Component, Type, ViewEncapsulation, computed, effect, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Dialog } from '../../ui';
 import { refusal } from '../api';
 import { dayIn, num, today } from '../format';
 import { t } from '../i18n';
 import { Face, Glyph, Info, Tile } from '../marks/marks';
-import { Mapping, Noted, UserMap, bytes, plainName } from '../setup/api';
+import { ImportRun, Mapping, Noted, UserMap, bytes, plainName } from '../setup/api';
 import { own as setup } from '../setup/kind';
 import { MoveActs } from './acts';
 import { MoveMap } from './map';
@@ -20,14 +21,14 @@ interface Kind { object: string; came: number; short: number; name: string }
   selector: 'app-move-brief',
   styleUrls: ['./import.css', './brief.css'],
   encapsulation: ViewEncapsulation.None,
-  imports: [Dialog, Face, Glyph, Info, MoveActs, MoveMap, MoveTrack, RouterLink, Tile],
+  imports: [Dialog, Face, Glyph, Info, MoveActs, MoveMap, MoveTrack, NgComponentOutlet, RouterLink, Tile],
   template: `
     @let p = plan();
     @let r = run();
     @let ch = check();
     <header class="su-head mv-head">
       <a class="btn quiet icon" routerLink="/setup/import" [attr.aria-label]="t('move.back', 'Back to Import')"><app-i m="back" [s]="18" /></a>
-      <h1>{{ r?.file_name || t('setup.page.import', 'Import') }}</h1>
+      <h1>{{ (r && vendor(r.kind)?.name()) || r?.file_name || t('setup.page.import', 'Import') }}</h1>
       @if (r && canUndo()) {<button type="button" class="btn quiet" (click)="undoing.set(true)"><app-i m="undo" [s]="18" />{{ t('common.undo', 'Undo') }}@if (r.undo_until) {<span class="meta">{{ t('move.undo.until', 'until {day}', { day: dayIn(r.undo_until) }) }}</span>}</button>}
     </header>
     @if (failedLoad()) {
@@ -47,14 +48,21 @@ interface Kind { object: string; came: number; short: number; name: string }
           <section class="card mb-now" role="alert">
             <h2><app-i m="failed" [s]="20" />{{ t('brief.unread', 'It can’t be read') }}</h2>
             <p>{{ r.error }}</p>
-            <div class="mv-act"><a class="btn primary" routerLink="/setup/import">{{ t('move.failed.another', 'Send another file') }}</a></div>
+            <div class="mv-act">
+              @if (!r.is_pull) {<a class="btn primary" routerLink="/setup/import">{{ t('move.failed.another', 'Send another file') }}</a>}
+              @else if (r.has_token && !r.is_key_refused) {<button type="button" class="btn primary" [disabled]="saving()" (click)="again()">{{ t('common.try_again', 'Try again') }}</button>}
+              @else {<a class="btn primary" [routerLink]="['/setup/import/from', r.kind]">{{ t('brief.connect_again', 'Connect again') }}</a>}
+            </div>
           </section>
+        } @else if (r.is_held) {
+          @if (waits(); as it) {<ng-container *ngComponentOutlet="it; inputs: { plan: p, went }" />}
         } @else if (busy(); as doing) {
           <section class="card mb-now" role="status" aria-live="polite">
             <h2>{{ doing }}@if (done(); as d) {<span class="meta">{{ t('move.part', '{done} of {total}', { done: num(d[0]), total: num(d[1]) }) }}</span>}</h2>
             <span class="mv-bar"><i [style.width.%]="done() ? pct(done()![0], done()![1]) : 100"></i></span>
             <div class="mv-act">
               @if (r.state === 'loading') {<button type="button" class="btn" [disabled]="saving()" (click)="stop()">{{ t('brief.stop', 'Stop') }}</button>}
+              @if (r.waiting) {<span class="meta">{{ r.waiting }}</span>}
               @if (!p.runs_by_itself) {<span class="meta">{{ t('brief.stay', 'Keep this page open') }}</span>}
             </div>
           </section>
@@ -93,6 +101,8 @@ interface Kind { object: string; came: number; short: number; name: string }
               <div class="mv-act"><a class="btn primary" [routerLink]="s.link">{{ s.label }}<app-i m="go" [s]="16" /></a></div>
             }
           </section>
+
+          @if (ch.own && counts(); as it) {<ng-container *ngComponentOutlet="it; inputs: { plan: p, check: ch }" />}
 
           @if (refused() || ch.kept_back) {
             <section class="card mb-stays" [attr.aria-label]="t('brief.stays', 'What stays behind')">
@@ -199,22 +209,30 @@ export class MoveBrief extends SetupMove {
     const r = this.run();
     if (!r) return '';
     if (r.is_undoing) return t('move.state.undoing', 'Undoing');
-    if (r.state === 'receiving') return t('move.state.reading', 'Reading');
+    if (r.state === 'receiving') return r.is_pull ? t('brief.pulling', 'Reading {source}', { source: vendor(r.kind)?.name() ?? '' }) : t('move.state.reading', 'Reading');
     if (r.state === 'loading' || r.state === 'checking') return r.is_dry_run ? t('move.state.checking', 'Checking') : t('brief.importing', 'Importing');
     return '';
   });
   protected readonly done = computed<[number, number] | undefined>(() => {
-    const p = this.run()?.progress;
-    return p?.of.records && this.run()?.state !== 'receiving' ? [p.done.records, p.of.records] : undefined;
+    const r = this.run(), p = r?.progress, pulling = r?.pulled?.find(s => !s.is_done);
+    if (r?.state === 'receiving') return pulling?.total ? [pulling.fetched, pulling.total] : undefined;
+    return p?.of.records ? [p.done.records, p.of.records] : undefined;
   });
   protected readonly path = computed<Step[]>(() => {
     const r = this.run()!, s = r.state, mine = (tone: Tone, note = '') => ({ tone, note });
     const read = s === 'receiving' ? mine('now') : s === 'failed' && !this.map() ? mine('bad') : mine('ok');
     const checked = read.tone !== 'ok' ? mine('') : s === 'mapping' ? mine(this.problems() ? 'waits' : 'now') : (s === 'loading' || s === 'checking') && r.is_dry_run ? mine(r.stuck_job ? 'waits' : 'now') : mine('ok');
     const moved = checked.tone !== 'ok' ? mine('') : s === 'ready' ? mine('now') : s === 'done' ? mine('ok') : s === 'undone' ? mine('passed') : mine(r.stuck_job ? 'waits' : 'now');
-    return [{ id: 'in', name: t('brief.path.file', 'File'), ...read }, { id: 'trial', name: t('move.step.check', 'Check'), ...checked }, { id: 'move', name: t('setup.page.import', 'Import'), ...moved }];
+    const first: Step[] = !r.is_pull ? [{ id: 'in', name: t('brief.path.file', 'File'), ...read }]
+      : [{ id: 'in', name: t('move.step.connect', 'Connect'), ...mine('ok') }, ...(r.survey ? [{ id: 'map' as const, name: t('brief.path.look', 'First look'), ...(r.is_held ? mine('waits') : r.pulled?.[0]?.is_done === false ? mine('now') : mine('ok')) }] : []),
+        { id: 'read', name: t('move.step.pull', 'Pull'), ...(r.is_held || r.survey && r.pulled?.[0]?.is_done === false ? mine('') : read) }];
+    return [...first, { id: 'trial', name: t('move.step.check', 'Check'), ...checked }, { id: 'move', name: t('setup.page.import', 'Import'), ...moved }];
   });
   private tried = false;
+  private readonly parts = signal<{ waits?: Type<unknown>; counts?: Type<unknown> }>({});
+  protected readonly waits = computed(() => this.parts().waits);
+  protected readonly counts = computed(() => this.parts().counts);
+  protected readonly went = (run: ImportRun) => this.plan.update(p => ({ ...p!, run }));
 
   constructor() {
     super();
@@ -223,6 +241,10 @@ export class MoveBrief extends SetupMove {
       if (p?.run.state !== 'mapping' || p.problems || this.tried || !this.map()) return;
       this.tried = true;
       untracked(() => this.start(true));
+    });
+    effect(() => {
+      const part = this.run()?.is_held ? 'waits' : this.check()?.own ? 'counts' : undefined;
+      if (part && !this.parts()[part]) untracked(() => own()[part]?.().then(it => this.parts.update(all => ({ ...all, [part]: it }))));
     });
   }
 
@@ -250,6 +272,16 @@ export class MoveBrief extends SetupMove {
     } catch (e) {
       this.startFailed.set(refusal(e).lines.map(l => l.text).join(' '));
       this.toasts.show(this.startFailed());
+    } finally {
+      this.saving.set(false);
+    }
+  }
+  protected async again() {
+    this.saving.set(true);
+    try {
+      this.router.navigate(['/setup/import', (await this.setup.pullAgain(this.run()!.id)).id]);
+    } catch (e) {
+      this.toasts.show(refusal(e).lines[0].text);
     } finally {
       this.saving.set(false);
     }

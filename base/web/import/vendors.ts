@@ -1,3 +1,4 @@
+import type { Type } from '@angular/core';
 import type { Args, Part } from '../i18n';
 import type { Said } from '../manifest';
 import type { Meaning } from '../marks/marks-shell';
@@ -27,6 +28,9 @@ export interface MoveKind {
   parts: Record<string, [Meaning, Said]>;
   /** What else a file may be, beside a sheet and a bundle, and how its name ends. */
   takes?: { name: Said; what: Said; ends: string }[];
+  /** What an app shows of a pull that waits for somebody, and of what it counted for itself in a check. Each takes the plan. */
+  waits?: () => Promise<Type<unknown>>;
+  counts?: () => Promise<Type<unknown>>;
   /** Where what came is seen: a link, and what to call it. */
   seen?: (check: ImportCheck) => { label: string; link: string[] } | undefined;
   same: { title: Said; info: Said; what: Said; line: (n: number, from: string) => string; is: (name: string, here: string) => string; isnt: (name: string) => string };
