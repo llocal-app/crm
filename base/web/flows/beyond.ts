@@ -33,8 +33,8 @@ interface Given { name: string; type: string; value: string }
         <span class="fs-inp"><textarea #v rows="1" [id]="f.id + a.name" [value]="given(a.name)?.value ?? ''" [class.invalid]="!!f.bad('args.' + a.name)" (input)="put(a, v.value)"></textarea><app-flow-values [into]="v" [row]="f.row()" /></span>
         @if (f.bad('args.' + a.name); as e) {<app-late>{{ e.text }}</app-late>}</div>
     }
-    @if (rest().length) {<select class="fs-more" [attr.aria-label]="t('flow.step.more_args', 'Say more')" #m (change)="more.set([...more(), m.value]); m.value = ''"><option value="">{{ t('flow.step.more_args', 'Say more') }}</option>@for (a of rest(); track a.name) {<option [value]="a.name">{{ worded(a.name) }}</option>}</select>}
-    <p class="meta">{{ t('flow.beyond_how', 'It is done as {app}, with nobody there, as that app allows.') }}</p>
+    @if (rest().length) {<select class="fs-more" [attr.aria-label]="t('flow.step.more_args', 'More fields')" #m (change)="more.set([...more(), m.value]); m.value = ''"><option value="">{{ t('flow.step.more_args', 'More fields') }}</option>@for (a of rest(); track a.name) {<option [value]="a.name">{{ worded(a.name) }}</option>}</select>}
+    <p class="meta">{{ t('flow.beyond_how', 'The {app} does it with nobody there, as the other app allows.') }}</p>
   `,
 })
 export class FlowBeyond {
