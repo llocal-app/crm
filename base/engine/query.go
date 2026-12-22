@@ -432,8 +432,12 @@ func (s *Select) restrict(q *Query) {
 	if len(ids) != 1 {
 		object = fmt.Sprintf("r.object_id IN (%s)", Ints(ids))
 	}
-	if o.Name == "record" {
+	switch {
+	case o.Name == "record":
 		object = "1"
+	case q.total:
+		// What is read whole starts from its narrowest index, and what SQLite knows of the registry is an average over every object.
+		object = fmt.Sprintf("likelihood(%s, 0.25)", object)
 	}
 	s.object = len(s.Where)
 	switch {
