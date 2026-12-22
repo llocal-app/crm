@@ -3,13 +3,13 @@ name: crm-install
 description: Take a company or a person from nothing to an open llocal CRM: installed on llocal through llocal's tools or from llocal.app/run/crm (for a team), or run on the person's own computer with llocal-serve, its commands given to the person to run. Use when asked to install, set up from scratch, deploy, host or run llocal CRM, or when there is no CRM yet to connect anything to.
 license: MIT
 metadata:
-  crm-version: "0.9.6"
+  crm-version: "0.9.7"
   checked: "2026-12-09"
 ---
 
 # From nothing to an open CRM
 
-Written for llocal CRM 0.9.6. Follow `crm-agent-setup` (at `<crm>/skills/crm-agent-setup`, or
+Written for llocal CRM 0.9.7. Follow `crm-agent-setup` (at `<crm>/skills/crm-agent-setup`, or
 `../crm-agent-setup/SKILL.md` beside this file) for its rules; here there is no `<crm>` yet, so
 its version check comes at the end.
 
@@ -74,7 +74,7 @@ Check: `<crm>/skills` answers, and the browser shows the CRM's Home.
 
 ## Then
 
-Read `<crm>/skills`: its first line names the CRM's version, which should be 0.9.6 for these
+Read `<crm>/skills`: its first line names the CRM's version, which should be 0.9.7 for these
 skills (`crm-agent-setup` says what to do if not). Then go on with `crm-agent-setup`'s checklist:
 Setup's Bring your agent, at `<crm>/setup/agent`.
 

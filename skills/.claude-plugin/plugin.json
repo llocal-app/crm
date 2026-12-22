@@ -1,7 +1,7 @@
 {
   "name": "llocal-crm",
   "displayName": "llocal CRM",
-  "version": "0.9.6",
+  "version": "0.9.7",
   "description": "Set up llocal CRM with your own AI agent, in your own browser: connect Google Workspace, Microsoft 365, Slack, Teams and Zoom, move in from Salesforce, HubSpot, Zendesk or a spreadsheet and rebuild their automations, forms and reports, fill in your accounts' and leads' company data from public pages, and work your leads as a prospecting agent that drafts and never sends.",
   "author": {
     "name": "llocal",

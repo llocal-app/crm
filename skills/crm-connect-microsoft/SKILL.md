@@ -3,13 +3,13 @@ name: crm-connect-microsoft
 description: Connect llocal CRM to Microsoft 365 (Outlook mail and calendar, Teams meeting links) through an app registration in the company's own Entra tenant that uses a certificate the CRM makes, so no secret crosses; and give Teams channels the CRM's cards through a channel workflow each. Use when asked to connect Outlook, Exchange, Microsoft 365, Office 365 or Microsoft Teams to llocal CRM.
 license: MIT
 metadata:
-  crm-version: "0.9.6"
+  crm-version: "0.9.7"
   checked: "2026-12-11"
 ---
 
 # Connect Microsoft 365, and Teams channels
 
-Written for llocal CRM 0.9.6. First follow `crm-agent-setup` (at `<crm>/skills/crm-agent-setup`,
+Written for llocal CRM 0.9.7. First follow `crm-agent-setup` (at `<crm>/skills/crm-agent-setup`,
 or `../crm-agent-setup/SKILL.md` beside this file): find your tools, check the CRM's version, and
 keep its rules. `references/entra.md` and `references/teams.md` have the click paths as last
 checked; `manifests/permissions.json` is the permissions as Entra's manifest writes them.
