@@ -7,6 +7,7 @@ What an app over a catalog of objects is built on, whichever app it is: a Go mod
 - `engine/`: the data layer: the catalog in memory, the one query builder, every write and its
   history, who may see what, custom fields and objects, jobs in slices, flows, duplicates, reports,
   notes and files, the bell, importing and exporting, calls out and in, keys for machines.
+  `engine/FILTERS.md` has the shape of a filter, of a question about the past, of a move and of a board.
 - `formula/`: the formula language, as `formula/FORMULAS.md` specifies it.
 - `bundle/`: a bundle, a CSV file or a workbook, read as hostile into one shape. A reader of another
   system's own file fills a `NewSpreadsheet`, as `dataexport/` does.
@@ -28,7 +29,8 @@ An app embeds `*engine.Engine` in an engine of its own, and each of its parts re
 own, by name:
 
 - an object that behaves unlike any other: `Making`, `Before`, `After` and `Deleting` for its
-  writes, `Trait`, `Alike` for its duplicates, `Landing` for how a move's rows come in;
+  writes, `Trait` (what it asks for beyond that: `History` of every field, `Spans`, `Near`, `Words`),
+  `Alike` for its duplicates, `Landing` for how a move's rows come in;
 - a flow's `Trigger` and `Step`; a job with `Handle` or `Repeat`, and `JobWords`;
 - `Notices` and `Noticed`, `BellLine`, a `Coming` thing on a timeline, `Talk` for the kinds of note;
 - a `Vendor` a move comes from, a `Signal` pages listen for, `SetupParts` an export carries, a `Demo`.

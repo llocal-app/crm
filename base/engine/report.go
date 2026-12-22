@@ -228,7 +228,7 @@ func (e *Engine) Ready(c *Catalog, v *Viewer, def *Report) (*plan, error) {
 		return out, nil
 	}
 	var names []string
-	if _, err := leaves(def.Filters, func(f Filter) (Filter, error) {
+	if _, err := eachLeaf(def.Filters, func(f Filter) (Filter, error) {
 		if _, related := nested(f.Op); !related && f.Op != "matches" {
 			names = append(names, f.Field)
 		}
@@ -378,7 +378,7 @@ func (p *plan) path(s *Select, name string) (string, *Field, error) {
 func (p *plan) query() (Query, error) {
 	q := Query{Object: p.root.Name, report: p}
 	var err error
-	q.Filters, err = leaves(p.def.Filters, func(f Filter) (Filter, error) {
+	q.Filters, err = eachLeaf(p.def.Filters, func(f Filter) (Filter, error) {
 		path, history, err := p.written(f.Field)
 		if err == nil && history {
 			err = Refusing(400, i18n.T("report.filter", "A report is filtered by its records' fields, not by {name}.", "name", f.Field))

@@ -74,7 +74,7 @@ func (w *Work) word(row int64, text string) error {
 	return nil
 }
 
-func searched(text string) (stems, starts string) {
+func termed(text string) (stems, starts string) {
 	var stem, start []string
 	for _, m := range typed.FindAllStringSubmatch(text, -1) {
 		words := strings.FieldsFunc(m[0], func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
@@ -90,7 +90,7 @@ func searched(text string) (stems, starts string) {
 }
 
 func (s *Select) matches(f Filter) (string, error) {
-	stems, starts := searched(Str(f.Value))
+	stems, starts := termed(Str(f.Value))
 	n, in := s.root, []int64{}
 	switch f.Field {
 	case "talk":
@@ -124,8 +124,9 @@ func (s *Select) matches(f Filter) (string, error) {
 	rows := strings.Join(found, " INTERSECT ")
 	arms := []string{fmt.Sprintf("SELECT at / %d FROM (%s) WHERE at %% %[1]d IN (%[3]s)", places, rows, Ints(in))}
 	if f.Field == "talk" || f.Field == "" {
-		arms = append(arms, fmt.Sprintf(`SELECT cl.record_id FROM (%s) JOIN item i ON i.id = at / %d JOIN conversation c ON c.id = i.conversation_id
-			JOIN conversation_link cl ON cl.conversation_id = c.id WHERE at %% %[2]d = %d AND (%s) IS 1`, rows, places, spoken, s.heard("c", "i")))
+		// CROSS keeps the words first: SQLite would take each conversation and match again for it.
+		arms = append(arms, fmt.Sprintf(`SELECT cl.record_id FROM (%s) CROSS JOIN item i ON i.id = at / %d CROSS JOIN conversation c ON c.id = i.conversation_id
+			CROSS JOIN conversation_link cl ON cl.conversation_id = c.id WHERE at %% %[2]d = %d AND (%s) IS 1`, rows, places, spoken, s.heard("c", "i")))
 	}
 	return fmt.Sprintf("%s.id IN (%s)", n.rec, strings.Join(arms, " UNION ")), nil
 }

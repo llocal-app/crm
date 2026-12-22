@@ -47,7 +47,7 @@ func (f Filter) within() ([]Filter, error) {
 	return nil, Refusing(400, i18n.T("query.group", `"{op}" takes a list of filters.`, "op", f.Op))
 }
 
-func leaves(filters []Filter, do func(Filter) (Filter, error)) ([]Filter, error) {
+func eachLeaf(filters []Filter, do func(Filter) (Filter, error)) ([]Filter, error) {
 	out := make([]Filter, len(filters))
 	for i, f := range filters {
 		if holds, related := nested(f.Op); holds && !related {
@@ -55,7 +55,7 @@ func leaves(filters []Filter, do func(Filter) (Filter, error)) ([]Filter, error)
 			if err != nil {
 				return nil, err
 			}
-			if f.Value, err = leaves(in, do); err != nil {
+			if f.Value, err = eachLeaf(in, do); err != nil {
 				return nil, err
 			}
 		} else {
