@@ -1,12 +1,13 @@
 import { NgComponentOutlet } from '@angular/common';
 import { Component, ElementRef, Type, afterRenderEffect, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { NavigationEnd, NavigationStart, Router, RouterLink, RouterOutlet } from '@angular/router';
-import { Api, Rec, refusal } from '../api';
+import { Api, Rec } from '../api';
 import { t, useLanguage } from '../i18n';
 import { app } from '../manifest';
 import { Bell } from './bell';
 import { RecordForm } from '../form/form';
 import { Launcher } from './launcher';
+import { SampleIn } from './sample-in';
 import { Count, Face, Glyph, Meaning, Tile, drawing, glyphFor } from '../marks/marks-shell';
 import { Pop } from '../marks/pop';
 import { Shell, Tab } from './shell';
@@ -14,7 +15,7 @@ import { ToastOutlet, Toasts } from '../../ui/toasts';
 
 @Component({
   selector: 'app-root',
-  imports: [Bell, Count, Face, Glyph, Launcher, NgComponentOutlet, Pop, RecordForm, RouterLink, RouterOutlet, Tile, ToastOutlet],
+  imports: [Bell, Count, Face, Glyph, Launcher, NgComponentOutlet, Pop, RecordForm, RouterLink, RouterOutlet, SampleIn, Tile, ToastOutlet],
   host: { class: 'shell', '[class.searching]': 'searching()', '[attr.inert]': 'api.browser ? null : ""' },
   template: `
     <a class="skip" href="#main">{{ t('shell.skip', 'Skip to the page') }}</a>
@@ -87,13 +88,7 @@ import { ToastOutlet, Toasts } from '../../ui/toasts';
     @if (api.offline()) {
       <p class="offline" role="status"><app-i m="failed" [s]="16" [b]="true" />{{ t('shell.offline', 'Can’t reach the {app}. It will pick up when the connection is back.') }}</p>
     }
-    @if (api.cat()?.sample) {
-      <div class="sample-in" role="status">
-        <span class="sample-n"><app-i m="records" [s]="16" /><b>{{ t('sample.in', 'Sample data is in') }}</b></span>
-        <span class="meta">{{ t('sample.in.what', 'What you add yourself stays when it goes.') }}</span>
-        @if (api.me()?.is_admin) {<button type="button" class="btn quiet sm" [disabled]="removing()" (click)="removeSample()">@if (removing()) {<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>}{{ removing() ? t('sample.removing', 'Removing…') : t('sample.remove', 'Remove sample data') }}</button>}
-      </div>
-    }
+    @if (api.cat()?.sample) {@defer (on immediate) {<app-sample-in />}}
     <main class="page" id="main" tabindex="-1"><router-outlet /></main>
     <nav class="dock" [attr.aria-label]="shell.appName()">
       @for (tab of dock(); track tab.link.join('/')) {
@@ -125,7 +120,6 @@ export class App {
   protected readonly app = app;
   protected readonly lang = this.api.lang;
   protected readonly belled = signal(false);
-  protected readonly removing = signal(false);
   protected readonly languages = computed(() => this.api.cat()?.company.languages ?? []);
   private readonly router = inject(Router);
   private readonly toasts = inject(Toasts);
@@ -210,18 +204,6 @@ export class App {
     if (!a.stay) return void this.router.navigate(['/o', a.object, rec['id']]);
     const o = this.api.object(a.object)!;
     this.toasts.show(t('shell.saved', 'Saved the {object, lower} “{name}”', { object: o.label, name: rec[o.name_field ?? 'name'] ?? '' }));
-  }
-
-  protected async removeSample() {
-    this.removing.set(true);
-    try {
-      await this.api.removeSample();
-      this.toasts.show(t('sample.removed', 'Removed the sample data'));
-      this.router.navigate(['/']);
-    } catch (e) {
-      this.toasts.show(refusal(e).lines.map(l => l.text).join(' '));
-    }
-    this.removing.set(false);
   }
 
   protected native(l: string) {

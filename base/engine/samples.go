@@ -27,9 +27,13 @@ func (e *Engine) Demo(d Demo) { e.demo = d }
 var sampling sync.Mutex
 
 func (e *Engine) SampleIn(ctx context.Context) (int64, error) {
-	var id int64
-	err := e.db.QueryRowContext(ctx, `SELECT id FROM import_run WHERE kind = 'sample' AND state <> 'undone' ORDER BY id DESC LIMIT 1`).Scan(&id)
-	return id, Ignore(err, sql.ErrNoRows)
+	id, _, err := e.SampleState(ctx)
+	return id, err
+}
+
+func (e *Engine) SampleState(ctx context.Context) (id int64, state string, err error) {
+	err = e.db.QueryRowContext(ctx, `SELECT id, state FROM import_run WHERE kind = 'sample' AND state <> 'undone' ORDER BY id DESC LIMIT 1`).Scan(&id, &state)
+	return id, state, Ignore(err, sql.ErrNoRows)
 }
 
 func (e *Engine) noSample(ctx context.Context) error {
@@ -111,12 +115,14 @@ func (e *Engine) RemoveSample(ctx context.Context, v *Viewer) (*ImportRun, error
 	}
 	sampling.Lock()
 	defer sampling.Unlock()
-	id, err := e.SampleIn(ctx)
-	if err != nil {
+	id, state, err := e.SampleState(ctx)
+	switch {
+	case err != nil:
 		return nil, err
-	}
-	if id == 0 {
+	case id == 0:
 		return nil, Refusing(404, i18n.T("sample.none", "There is no sample data in."))
+	case state == "loading":
+		return nil, Refusing(409, i18n.T("sample.still_coming", "The sample data is still being added. Remove it once it is in."))
 	}
 	if _, err := e.UndoImport(ctx, v, id); err != nil {
 		return nil, err

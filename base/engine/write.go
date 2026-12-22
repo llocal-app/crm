@@ -124,8 +124,8 @@ func (w *Work) Through() any {
 	return w.V.Through
 }
 
-func (w *Work) Row(o *Object, id int64, how string) (map[string]any, error) {
-	query, args, keys := w.e.RowSQL(w.C, w.V, o, id, how)
+func (w *Work) Row(o *Object, id int64, how string, only ...string) (map[string]any, error) {
+	query, args, keys := w.e.RowSQL(w.C, w.V, o, id, how, only...)
 	values, into := make([]any, len(keys)), make([]any, len(keys))
 	for i := range values {
 		into[i] = &values[i]
@@ -140,13 +140,13 @@ func (w *Work) Row(o *Object, id int64, how string) (map[string]any, error) {
 	return row, nil
 }
 
-func (e *Engine) RowSQL(c *Catalog, v *Viewer, o *Object, id int64, how string) (string, []any, []string) {
+func (e *Engine) RowSQL(c *Catalog, v *Viewer, o *Object, id int64, how string, only ...string) (string, []any, []string) {
 	s := e.Select(c, v, o, how == "")
 	s.restrict(&Query{any: true, to: Act(how)})
 	s.Where = append(s.Where, fmt.Sprintf("r.id = %d", id))
 	keys, cols := []string{"id", "_object", "_name", "_deleted_at"}, []string{"r.id", "r.object_id", "r.name", "r.deleted_at"}
 	for _, f := range o.Fields {
-		if f.Column != "" {
+		if f.Column != "" && (only == nil || slices.Contains(only, f.Name)) {
 			keys, cols = append(keys, f.Name), append(cols, s.column(s.root, f))
 		}
 	}
@@ -558,7 +558,7 @@ func (w *Work) settle(ch *Change) error {
 		return mended(err, o)
 	}
 	if w.e.scoped[o.Name] != nil && (ch.New || o.parent != nil && ch.Changed(o.parent.Name)) {
-		if made, err := w.Row(o, ch.ID, string(ToMake)); err != nil || made == nil {
+		if made, err := w.reaches(o, ch.ID, &Query{any: true, to: ToMake}); err != nil || !made {
 			return CmpErr(err, Refusing(403, i18n.T("record.cant_make_there", "You can't add {plural} there.", "plural", strings.ToLower(o.Plural))))
 		}
 	}
@@ -635,8 +635,12 @@ func (w *Work) points(o *Object, f *Field, id int64) (bool, error) {
 		st := w.C.StageByID[id]
 		return st != nil && st.Pipeline.Object == o.Name, nil
 	}
-	s := w.e.Select(w.C, w.V, cmp.Or(f.Target, f.Of), false)
-	s.restrict(&Query{})
+	return w.reaches(cmp.Or(f.Target, f.Of), id, &Query{})
+}
+
+func (w *Work) reaches(o *Object, id int64, q *Query) (bool, error) {
+	s := w.e.Select(w.C, w.V, o, false)
+	s.restrict(q)
 	s.Where = append(s.Where, fmt.Sprintf("r.id = %d", id))
 	query, args := s.SQL("1", "")
 	rows, err := Table(w.Ctx, w.Tx, query, args...)
@@ -707,7 +711,11 @@ func (w *Work) rollUp() error {
 				return err
 			}
 			if !Same(before, after) {
-				row, err := w.Row(o, st.parent, "")
+				var over []string
+				for _, r := range o.rollups {
+					over = append(over, r.Rollup.lookup.Name)
+				}
+				row, err := w.Row(o, st.parent, "", over...)
 				if err != nil {
 					return err
 				}
