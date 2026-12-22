@@ -14,7 +14,7 @@ declare module '../parts' {
 export interface Choice { id: number; name: string; group?: string; object?: string; is_active?: boolean }
 export interface Telling { name(id: number): string; names: Names; api: Api; object?: Obj; brief?: boolean }
 interface Own<S> { on?: string[]; before?: string; part: Type<unknown>; one: Said; load?: () => Promise<Choice[]>; says(spec: S, at: Telling): Word[] }
-export interface OwnStep extends Own<Step> { verb: Said; glyph: Meaning; add: Said; fresh?: Partial<Step> }
+export interface OwnStep extends Own<Step> { verb: Said; glyph: Meaning; add: Said; group?: Group; fresh?: Partial<Step> }
 export interface OwnTrigger extends Own<Detail> { label: Said; why(run: Run): string }
 export interface Channels { slack: boolean; slackChannels?: SlackChannel[]; teamsChannels?: { id: number; name: string }[] }
 
@@ -54,7 +54,7 @@ export const kinds = (): StepKind[] => {
     const same = all.findIndex(x => x.do === name);
     if (same >= 0) all.splice(same, 1);
     const at = all.findIndex(x => x.do === k.before);
-    all.splice(at, 0, { do: name, verb: k.verb(), glyph: k.glyph, add: k.add(), on: k.on, group: all.at(at)!.group });
+    all.splice(at, 0, { do: name, verb: k.verb(), glyph: k.glyph, add: k.add(), on: k.on, group: k.group ?? all.at(at)!.group });
   }
   return all;
 };

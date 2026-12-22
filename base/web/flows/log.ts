@@ -72,13 +72,11 @@ import { Words, condition } from './words';
                         @if (d.record_id && d.object && d.name) {<a class="rchip" [routerLink]="['/o', d.object, d.record_id]"><app-tile [object]="d.object" size="xs" /><span>{{ d.name }}</span></a>}
                         @if (d.unread?.length) {<span class="late">{{ t('flow.unread', 'Nothing to write for {what}', { what: list(d.unread!) }) }}</span>}
                         @if (d.looped) {<span class="late">{{ t('flow.looped', 'It would have set itself off: stopped') }}</span>}
-                        @if (d.sent; as c) {<a [class]="'rn-sent ' + c.state" routerLink="/setup/api"><app-i [m]="c.state === 'sent' ? 'done' : c.state === 'failed' ? 'late' : c.state === 'held' ? 'held' : 'wait'" [s]="14" [b]="true" />{{ sentNow(c) }}</a>}} @empty {<span class="meta">{{ t('flow.page.not_reached', 'Not reached') }}</span>}</span></li>
+                        @if (d.sent; as c) {<a [class]="'rn-sent ' + c.state" routerLink="/setup/api"><app-i [m]="c.state === 'sent' ? 'done' : c.state === 'failed' ? 'late' : c.state === 'held' ? 'held' : 'wait'" [s]="14" [b]="true" />{{ sentNow(c) }}</a>}} @empty {<span class="meta">{{ t('flow.page.not_reached', 'Not reached') }}</span>}</span>
+                        @if (line.each && linesOf(r, line.i); as each) {@if (each.length) {<ul class="rn-each" [attr.aria-label]="t('flow.log.each', 'For each')">@for (l of each; track l.id) {<li [class.bad]="!!l.error">@if (l.about_name) {<a class="rchip" [routerLink]="['/o', l.about_object, l.about_id]"><app-tile [object]="l.about_object!" size="xs" /><span>{{ l.about_name }}</span></a>}<span>@if (l.error) {<app-late>{{ l.fix || l.error }}</app-late>} @else {{{ did(l) }}}</span></li>}
+                          @if (lines().length % 100 === 0) {<li><button type="button" class="btn quiet sm" (click)="moreLines(r)">{{ t('common.more', 'More') }}</button></li>}</ul>}}</li>
                     }
                   </ol>
-                  @if (lines().length) {
-                    <ul class="rn-each" [attr.aria-label]="t('flow.log.each', 'For each')">@for (l of lines(); track l.id) {<li [class.bad]="!!l.error">@if (l.about_name) {<a class="rchip" [routerLink]="['/o', l.about_object, l.about_id]"><app-tile [object]="l.about_object!" size="xs" /><span>{{ l.about_name }}</span></a>}<span>@if (l.error) {<app-late>{{ l.fix || l.error }}</app-late>} @else {{{ did(l) }}}</span></li>}</ul>
-                    @if (lines().length % 100 === 0) {<button type="button" class="btn quiet sm" (click)="moreLines(r)">{{ t('common.more', 'More') }}</button>}
-                  }
                   @if (r.state === 'stopped' && r.steps.at(-1)?.held; as held) {
                     <p class="rn-why"><app-i m="blocks" [s]="14" /><span>@for (p of whyStopped; track $index) {@if (p.slot) {<app-words [words]="condition(api, r.object, held)" />} @else {{{ p.text }}}}</span></p>
                   } @else if (r.state === 'done') {
@@ -197,8 +195,12 @@ export class FlowLog {
   protected trace(r: Run) {
     return Array.from({ length: r.step_count }, (_, i) => {
       const done = r.steps.filter(d => d.step === i);
-      return { i, done, bad: done.some(d => !!d.error), skip: done.some(d => !!skipped(d)) };
+      return { i, done, each: done.some(d => d.said?.key.startsWith('flow.did.each')), bad: done.some(d => !!d.error), skip: done.some(d => !!skipped(d)) };
     }).filter(l => l.done.length || r.state !== 'done');
+  }
+  protected linesOf(r: Run, i: number) {
+    const next = Math.min(...r.steps.filter(d => d.step > i).map(d => d.step), Infinity);
+    return this.lines().filter(l => l.step > i && l.step < next);
   }
   protected did(d: Done) { return d.held !== undefined ? t('flow.stopped_here', 'Stopped here') : didSay(d).replace(/\d{4}-\d\d-\d\dT[\d:]+Z/, at => when(at)); }
   protected async retry(r: Run) {

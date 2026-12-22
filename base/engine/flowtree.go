@@ -135,9 +135,9 @@ func doIf(d *Doing) error {
 			d.out.next = w.first
 		}
 		if d.out.d.Way = n + 1; d.st.Ways[n].If == "" && len(d.st.Ways[n].Match) == 0 {
-			d.Tells(i18n.T("flow.did.else", "None held, so what is left {dry, select, yes {would run} other {ran}}"))
+			d.Tells(i18n.T("flow.did.else", "Nothing held: Else {dry, select, yes {would run} other {ran}}"))
 		} else {
-			d.Tells(i18n.T("flow.did.way", "{n, plural, =1 {It held} other {# held}}: its steps {dry, select, yes {would run} other {ran}}", "n", n+1))
+			d.Tells(i18n.T("flow.did.way", "{n, plural, =0 {It held} =1 {Its Else if held} other {Its Else if {n} held}}: its steps {dry, select, yes {would run} other {ran}}", "n", n))
 		}
 		return nil
 	}

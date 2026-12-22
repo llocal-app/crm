@@ -107,7 +107,7 @@ import { Word, Words, asks, condition, need, vowel, when } from './words';
           @if (r.rows) {<div class="fw-in"><ol class="fw-rail"><ng-container *ngTemplateOutlet="list; context: { $implicit: r.rows }" /><ng-container *ngTemplateOutlet="more; context: { $implicit: [...r.at, 'steps'], label: t('flow.add_each', 'Add for each') }" /></ol></div>}
           @for (b of r.ways ?? []; track $index; let w = $index) {
             @if (w) {
-              <div class="fw-way" [class.open]="open === i && draft.way() === w"><span class="fw-node sm"></span><div class="fw-card">
+              <div class="fw-way" [class.open]="open === i && draft.way() === w"><span class="fw-node sm"><app-i [m]="'if'" [s]="14" /></span><div class="fw-card">
                 <button type="button" class="fw-line" [attr.aria-expanded]="open === i && draft.way() === w" (click)="draft.toggle(i, w)"><span class="fw-s"><b>{{ isElse(b.way) ? t('flow.else', 'Else') : t('flow.else_if', 'Else if') }}</b>@if (!isElse(b.way)) {<app-words [words]="draft.wayWords(r, b.way)" />}</span><app-i [m]="open === i && draft.way() === w ? 'folds' : 'opens'" [s]="16" [b]="true" /></button>
                 @if (open === i && draft.way() === w) {<ng-container *ngTemplateOutlet="way; context: { $implicit: r, w }" />}
               </div></div>

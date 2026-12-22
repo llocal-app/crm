@@ -206,10 +206,17 @@ export function lasting(days = 0, hours = 0) {
   return list([d ? t('flow.n_days', '{n, plural, one {# day} other {# days}}', { n: d }) : '', h ? t('flow.hours', '{n, plural, one {# hour} other {# hours}}', { n: h }) : ''].filter(Boolean));
 }
 
+export const flowValues = (): Record<string, string> => ({
+  'person.name': t('flow.value.person', 'Who set it off'), now: t('flow.value.now', 'Now'), today: t('flow.value.today', 'Today'), 'record.url': t('flow.value.url', 'Its address'),
+  'change.field': t('flow.value.changed', 'What changed'), 'change.from': t('flow.value.from', 'What it was'), 'change.to': t('flow.value.to', 'What it is now'),
+  'comment.body': t('flow.value.comment', 'What was said'), 'comment.author.name': t('flow.value.author', 'Who said it'), 'sent.name': t('flow.value.sent', 'Something the call sent'),
+  'answer.body': t('flow.value.answer', 'What the call answered'), 'answer.status': t('flow.value.status', 'Its status'), 'found.size': t('flow.value.count', 'How many were looked up'), 'made.last.url': t('flow.value.made', 'The address of what was made'),
+});
+
 function merged(api: Api, o: Obj | undefined, text: string): Word[] {
   const out: Word[] = [];
   for (const [i, part] of text.split(/\{\{\s*([^}]+?)\s*\}\}/).entries()) {
-    if (i % 2) out.push(chip((o && fieldOf(api, o, part)?.label) ?? part));
+    if (i % 2) out.push(chip(flowValues()[part] ?? (o && fieldOf(api, o, part)?.label) ?? part));
     else if (part.trim()) out.push(txt(part.trim()));
   }
   return out;
@@ -230,7 +237,8 @@ export function shownValue(api: Api, f: Field | undefined, v: unknown): string {
   if (f && api.kind(f) === 'checkbox') return yes(v === true || v === 1 || v === 'true');
   return String(v);
 }
-function given(api: Api, o: Obj | undefined, v: unknown, field?: Field): Word {
+function given(api: Api, o: Obj | undefined, v: unknown, field?: Field): Word | Word[] {
+  if (typeof v === 'string' && v.includes('{{')) return merged(api, o, v);
   if (v === '' || v == null) return lacks(t('flow.need.value', 'a value'));
   if (typeof v !== 'string' || !v.startsWith('=')) return chip(shownValue(api, field, v));
   const f = v.slice(1).trim(), days = /^TODAY\(\)\s*([+-])\s*(\d+)$/i.exec(f);
@@ -281,7 +289,7 @@ export function does(api: Api, spec: FlowSpec, s: Step, names: Names, brief = fa
     case 'wait': {
       const open = s.open_hours ? [txt(t('flow.counting_open', 'counting open hours'))] : [], long = s.days || s.hours ? chip(lasting(s.days, s.hours)) : need(t('flow.need.long', 'Say how long'));
       if (s.holds !== undefined) return [txt(t('flow.until_it', 'until')), ...(s.holds.trim() ? condition(api, spec.object, s.holds) : [need(t('flow.say_condition', 'Write the condition'))]), txt(t('flow.at_most', 'at most')), long, ...open];
-      return s.until ? [txt(t('flow.until_it', 'until')), given(api, its, '=' + s.until)] : [long, ...(long.k === 'chip' ? open : [])];
+      return s.until ? [txt(t('flow.until_it', 'until')), ...[given(api, its, '=' + s.until)].flat()] : [long, ...(long.k === 'chip' ? open : [])];
     }
     case 'branch': return s.if?.trim() ? condition(api, spec.object, s.if) : [need(t('flow.say_condition', 'Write the condition'))];
     case 'ask': return told({ whom: whom(s, names, api, its) }, at => parts('flow.says.ask', '{whom} to approve', at));

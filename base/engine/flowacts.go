@@ -264,8 +264,8 @@ func doWatch(d *Doing) error {
 		}
 	}
 	d.out.idle = len(named) == 0
-	if d.Tells(i18n.T("flow.did.watch", "{dry, select, yes {Would have {who} watch it} other {{who} watch it now}}", "who", Listed(named))); !watching {
-		d.Tells(i18n.T("flow.did.unwatch", "{dry, select, yes {Would have {who} watch it no more} other {{who} watch it no more}}", "who", Listed(named)))
+	if d.Tells(i18n.T("flow.did.watch", "{dry, select, yes {Would add} other {Added}} {who} to its watchers", "who", Listed(named))); !watching {
+		d.Tells(i18n.T("flow.did.unwatch", "{dry, select, yes {Would take} other {Took}} {who} off its watchers", "who", Listed(named)))
 	}
 	return nil
 }

@@ -5,6 +5,7 @@ import { Pop } from '../marks/pop';
 import { insertable } from '../setup/rules';
 import { FlowDraft } from './draft';
 import type { Row } from './tree';
+import { flowValues } from './words';
 
 @Component({
   selector: 'app-flow-values',
@@ -27,16 +28,13 @@ export class FlowValues {
   protected readonly groups = computed<[string, [string, string][]][]>(() => {
     const s = this.draft.spec()!, row = this.row(), o = this.api.object(row?.object ?? s.object ?? ''), of = (name: string | undefined) => this.api.object(name ?? '');
     const before = this.draft.tree().all.filter(r => r.i < (row?.i ?? 0)).map(r => r.step), changed = ['changed', 'made_or_changed', 'field_becomes', 'assigned', 'any_change'].includes(s.trigger);
+    const known = flowValues(), flowOnes = (...names: string[]) => names.map(n => [n, known[n]] as [string, string]);
     const more: [string, string][] = [
-      ['person.name', t('flow.value.person', 'Who set it off')], ['now', t('flow.value.now', 'Now')], ['today', t('flow.value.today', 'Today')], ...(o ? [['record.url', t('flow.value.url', 'Its address')] as [string, string]] : []),
-      ...(changed ? [['change.field', t('flow.value.changed', 'What changed')], ['change.from', t('flow.value.from', 'What it was')], ['change.to', t('flow.value.to', 'What it is now')]] as [string, string][] : []),
-      ...(s.trigger === 'activity' ? [['comment.body', t('flow.value.comment', 'What was said')], ['comment.author.name', t('flow.value.author', 'Who said it')]] as [string, string][] : []),
-      ...(s.trigger === 'called' ? [['sent.name', t('flow.value.sent', 'Something the call sent')]] as [string, string][] : []),
+      ...flowOnes('person.name', 'now', 'today', ...(o ? ['record.url'] : []), ...(changed ? ['change.field', 'change.from', 'change.to'] : []), ...(s.trigger === 'activity' ? ['comment.body', 'comment.author.name'] : []), ...(s.trigger === 'called' ? ['sent.name'] : [])),
       ...(s.trigger_detail.inputs ?? []).map(i => [`input.${i.name}`, i.label] as [string, string]),
       ...before.filter(x => x.do === 'keep' && x.name).map(x => [x.name!, x.name!] as [string, string]),
-      ...(before.some(x => x.do === 'call' && x.answer) ? [['answer.body', t('flow.value.answer', 'What the call answered')], ['answer.status', t('flow.value.status', 'Its status')]] as [string, string][] : []),
-      ...(row?.found ? [['found.size', t('flow.value.count', 'How many were looked up')], ['#found', t('flow.value.lines', 'What was looked up, one a line')]] as [string, string][] : []),
-      ...(row?.made ? [['made.last.url', t('flow.value.made', 'The address of what was made')]] as [string, string][] : []),
+      ...flowOnes(...(before.some(x => x.do === 'call' && x.answer) ? ['answer.body', 'answer.status'] : []), ...(row?.found ? ['found.size'] : []), ...(row?.made ? ['made.last.url'] : [])),
+      ...(row?.found ? [['#found', t('flow.value.lines', 'What was looked up, one a line')] as [string, string]] : []),
     ];
     const about = row && row.object !== s.object ? of(s.object) : undefined;
     return [

@@ -116,7 +116,7 @@ func TestWhatAFlowDoes(t *testing.T) {
 	}{
 		{"if, else if and else", []Step{{Do: "if", Ways: []Way{{If: "length > 10", Steps: log("long")}, {Match: []Filter{{"rig", "=", "Sloop"}}, Steps: []Step{
 			{Do: "if", Ways: []Way{{If: "length > 9", Steps: log("no")}, {Steps: log("small sloop")}}}, {Do: "log", Message: "after"}}}, {Steps: log("other")}}}, {Do: "log", Message: "end"}},
-			"done:\n2 held: its steps ran\nNone held, so what is left ran\nsmall sloop\nafter\nend", "", ""},
+			"done:\nIts Else if held: its steps ran\nNothing held: Else ran\nsmall sloop\nafter\nend", "", ""},
 		{"nothing to do", []Step{{Do: "if", Ways: []Way{{If: "length > 10", Steps: log("long")}}}}, "nothing:\nIt didn’t hold, so nothing in it ran", "", ""},
 		{"each record under this one", []Step{{Do: "each", Over: "repair:boat_id", Where: []Filter{{"hours", ">", 2}}, Steps: []Step{{Do: "set", Values: map[string]any{"hours": "=Hours * 10"}}}}},
 			"done:\n2 repairs\nDid it for 2 records\n- Set Hours\n- Set Hours", `SELECT sum(hours) FROM repair`, "142"},
@@ -133,7 +133,7 @@ func TestWhatAFlowDoes(t *testing.T) {
 		{"a comment", []Step{{Do: "comment", Message: "{{person.name}} looked on {{now.jiraDate}}"}}, "done:\nWrote “Ada looked on 2026-03-06”", `SELECT body FROM item`, "Ada looked on 2026-03-06"},
 		{"a mail", []Step{{Do: "mail", Address: "yard@harbor.example", Subject: "{{Name}}", Message: "{{#record.repair:boat_id}}{{hours}} {{/}}"}, {Do: "mail", Team: 1, Subject: "x", Message: "y"}},
 			"done:\nWrote to yard@harbor.example\nWrote to ada@harbor.example and bo@harbor.example", `SELECT subject || ' ' || body FROM outbox ORDER BY id`, "Tern 2 5 9 "},
-		{"watchers", []Step{{Do: "watch", Team: 1}, {Do: "unwatch", Person: true}}, "done:\nAda and Bo watch it now\nAda watch it no more", `SELECT user_id FROM follower`, "2"},
+		{"watchers", []Step{{Do: "watch", Team: 1}, {Do: "unwatch", Person: true}}, "done:\nAdded Ada and Bo to its watchers\nTook Ada off its watchers", `SELECT user_id FROM follower`, "2"},
 		{"whoever has fewest", []Step{{Do: "clone"}, {Do: "assign", Round: 1, How: "fewest"}}, "done:\nMade a copy of the boat\nGave it to Bo, who had fewest open", `SELECT owner_id FROM record WHERE id = $boat`, "2"},
 		{"as a related record is", []Step{{Do: "each", Object: "boat", Where: long, Steps: []Step{{Do: "assign", Users: []int64{3}}}}, {Do: "assign", Field: "owner_id"}},
 			"done:\nOne boat\nDid it for 1 record\nGave it to Ada\n- GullGave it to Cal, whose turn it was", "", ""},

@@ -159,7 +159,7 @@ export class SetupFlow {
         const at = el.getBoundingClientRect(), box = el.parentElement!.style;
         box.setProperty('--side-l', `${at.left}px`);
         box.setProperty('--side-w', `${at.width}px`);
-        box.setProperty('--side-t', `${Math.max(at.top, 72)}px`);
+        box.setProperty('--side-t', `${Math.max(at.top, (document.querySelector('.top')?.getBoundingClientRect().bottom ?? 0) + 12)}px`);
       };
       requestAnimationFrame(place);
       addEventListener('scroll', place, { passive: true });

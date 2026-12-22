@@ -150,23 +150,41 @@ func (a *App) decide(approve bool) func(*engine.Viewer, *http.Request) (any, err
 	}
 }
 
-const flowShape = `A flow is {name, object, trigger, trigger_detail, criteria, runs, stop_when, run_by, steps}. object is the record it is about, from describe_{name} (left out only for a time of day). ` +
-	`trigger is made, changed, made_or_changed, field_becomes ({field, value}), date_near ({field: a date, days: 7 for a week before it or -2 for two days after, hour}), ` +
-	`time_of_day ({hour, minute}, in the company's time zone), activity ({kinds?: any of what a timeline holds, none for all; words?: it says any of these words or phrases, whole, in any case: a keyword alert; at_least? and days?: ` +
-	`with at least that many in that many days}: when one is logged or arrives on a record), deleted, restored, any_change, ` +
-	`or by_hand (only when someone runs it, with run_flow; any flow switched on can be run so). criteria is a formula in {app}'s formula language that must be true for it to run, and may use ` +
-	`ISNEW(), ISCHANGED(field) and PRIORVALUE(field) for the record triggers. runs is each (the default), once (once per record ever), day or week (at most once a calendar day or week per record). ` +
-	`stop_when is a formula: a run under way whose record comes to meet it stops. run_by are roles besides Admins who may run it by hand. steps run in order; each is {do, ...} with an optional if (a formula, on the record when its turn comes) ` +
-	`and on (approved or rejected: only after that answer to the last ask; yes or no: only on that side of the last branch): set {values}, create {object, values}, ` +
-	`tell {user | owner: true | manager: true (a Manager sharing a team with the record's owner) | team | role, message}, assign {user | team | round: a team whose members take turns, skipping who is away}, ` +
+const flowShape = `A flow is {name, object, trigger, trigger_detail, criteria, match, runs, stop_when, run_by, run_by_teams, as_person, roles, alone, steps}. object is the record it is about, from describe_{name} (left out only for a timetable or a called address). ` +
+	`trigger is made, changed ({fields?: any of these}), made_or_changed, field_becomes ({field, value, from?}, each one value or a list), assigned ({field?: owner_id unless said}), date_near ({field: a date, days: 7 for a week before it or -2 for two days after, hour}), ` +
+	`time_of_day ({hour, minute}, or {cron: "30 9 * * 1-5"}, in the company's time zone; about an object it runs for each record match finds, since: true for only those changed since the last time), activity ({kinds?: any of what a timeline holds, none for all; words?: it says any of these words or phrases, whole, in any case: a keyword alert; at_least? and days?: ` +
+	`with at least that many in that many days}: when one is logged or arrives on a record), linked and unlinked ({value?: as what}), deleted, restored, any_change, called (a POST to the address a person makes for it on its page, about each record match finds), ` +
+	`or by_hand (only when someone runs it, with run_flow; any flow switched on can be run so; {inputs: [{name, label, kind: text, number, date, yes or choice, choices?, needed?}]} are asked for first). criteria is a formula in {app}'s formula language that must be true for it to run, and may use ` +
+	`ISNEW(), ISCHANGED(field) and PRIORVALUE(field) for the record triggers. match is a list of filters that must all hold too: {field, op, value} as find_records takes; {field: "repair:boat_id", op: some, all or none, value: [filters]} on the records whose lookup points at it; ` +
+	`{field: "@person", op: in_team, has_role, is or is_not, value: a team, a role or a field that names someone} on whoever set it off; {field: "@files", op: some or none}; {field: "{{a value}}", op: =, !=, <, >, <=, >=, contains, matches (a pattern), blank or not_blank, value}. ` +
+	`runs is each (the default), once (once per record ever), day or week (at most once a calendar day or week per record). ` +
+	`stop_when is a formula: a run under way whose record comes to meet it stops. run_by are roles, and run_by_teams teams, besides Admins who may run it by hand. It acts as an Admin, with only the roles given, or with as_person as whoever set it off. alone: true, and what it changes starts no other flow. ` +
+	`steps run in order; each is {do, ...} with an optional if (a formula, on the record when its turn comes), match, ` +
+	`and on (approved or rejected: only after that answer to the last ask): set {values}, create {object, values}, clone {values?: what differs}, delete, assign {user | team | person: true (whoever set it off) | field: one that names someone, or boat_id.owner_id | round: a team, or users: a list, whose members take it, skipping who is away; how: turn, fewest or random}, ` +
+	`link and unlink {which records, name?: as what}, comment {message}, watch and unwatch {whom}, tell {whom, message}, mail {whom or address, subject, message}, where whom is user | users | owner: true | manager: true (a Manager sharing a team with the record's owner) | person: true | field | team | role; ` +
+	`if {ways: [{if and match, steps}, more for else if, {steps} last for else]}, each {which records, steps}: its steps for each record, on that record, not one inside another; which records is over: "repair:boat_id" (those tied to this one), over: a lookup, over: found or made (looked up or made before), or object with where: [filters], sort and most; ` +
+	`find {object, where, sort, most}: looks records up as {{found}}; keep {name, message}: a value for later steps as {{name}}; log {message}; ` +
 	`wait {days | hours | until: a formula giving a date; open_hours?: true to count only business hours} or {holds: a formula, days | hours: at most}: until the record meets it, then on either way, ` +
-	`ask {user | owner: true | manager: true (the owner's manager) | team, message}: the record can't be changed until they answer, call {webhook}, ` +
-	`branch {if}: an If whose steps are those with on yes, and Otherwise those with on no, one level. A value that starts with = is a formula; a message may hold merge fields like {{Name}}.`
+	`ask {user | owner: true | manager: true (the owner's manager) | team, message}: the record can't be changed until they answer, call {webhook, method?, path?: what follows the address, message?: the body, answer: true to wait for {{answer.status}} and {{answer.body}}}. ` +
+	`A value that starts with = is a formula. A message or a value may hold {{Name}} (a field), {{person.name}}, {{now}}, {{change.field}}, {{change.from}}, {{change.to}}, {{comment.body}}, {{sent.anything}}, {{input.name}}, {{record.url}}, {{trigger.record.Name}} inside each, ` +
+	`{{#found}}{{Name}}: {{url}} {{/}} for a line each, with .size, .first, .join(", "), and on any value .toUpperCase(), .replace("a", "b"), .plusDays(3), .format("yyyy-MM-dd") and the like. What can't be read is refused by name.`
 
 func (a *App) flowTools(on shared) {
 	on.Tool("GET /api/setup/flows", kit.Tool{Name: "list_flows", Title: "List the flows",
 		Description: "For an Admin: every flow (an automation: when this happens, if that holds, do these steps), each with its id, name, object, trigger, whether it is switched on, " +
 			"the version that runs and the newest version, when it last ran, how its last run ended and its error, and how many runs failed in the last day. It changes nothing."})
+	on.Tool("GET /api/setup/flows/{id}", kit.Tool{Name: "get_flow", Title: "Read a flow",
+		Description: "For an Admin: a flow whole, every version newest first, in the shape save_flow takes, with what is wrong with each in problems. Read it before changing one. It changes nothing.",
+		Input:       Args("id integer: the flow's id, from list_flows")})
+	on.Tool("POST /api/setup/flows/try", kit.Tool{Name: "try_flow", Title: "Try a flow on a record",
+		Description: "For an Admin: what each step of a flow would do to a record as it is now, for one not saved yet or save_flow's own answer. Nothing is written, sent or asked. " +
+			"A step of -1 says its conditions aren't met.",
+		Input: Args("record_id integer: the record to try it on", "name string: what the flow is called", "object string: the object its records are", "trigger string: when it starts", "trigger_detail? object: what the trigger needs",
+			"criteria? string: a formula that must be true", "match? objects: filters that must hold", "steps objects: what it does, in order")})
+	on.Tool("GET /api/setup/flows/log", kit.Tool{Name: "flow_log", Title: "Read the flows' log",
+		Description: "For an Admin: what flows did and each change someone made to one, newest first, kept 90 days: a run's outcome (done, nothing: nothing to do, errors: some records refused, failed, loop: it would have set itself off, held: more than one run may do), " +
+			"its record, what each step did, how long it worked. next is the before of the page after. It changes nothing.",
+		Input: Args("flow? integer: one flow's id, from list_flows; every flow's without it", "outcome? string: only those that ended so, or change for the changes", "before? string: next, from the page before", "limit? integer: how many, 100 at most")})
 	on.Tool("GET /api/setup/flows/{id}/runs", kit.Tool{Name: "flow_runs", Title: "Read a flow's runs",
 		Description: "For an Admin: a flow's runs, newest first, 50 at a time: each with its state (running, waiting, done, failed), the record it is about, when it started and ended, " +
 			"and step by step what each step did, how long it took, and for a failed one the sentence that says why. Use it to explain why a flow did or did not do something. It changes nothing.",
@@ -177,16 +195,17 @@ func (a *App) flowTools(on shared) {
 			flowShape + " Ask the person first.",
 		Input: Args("id? integer: the flow to make a new version of", "name string: what the flow is called", "object? string: the object its records are",
 			"trigger string: when it starts", "trigger_detail? object: what the trigger needs",
-			"criteria? string: a formula that must be true", "runs? string: each, once, day or week", "stop_when? string: a formula that stops a run under way",
+			"criteria? string: a formula that must be true", "match? objects: filters that must hold too", "as_person? boolean: it acts as whoever set it off", "roles? strings: the roles it acts with, for less than an Admin's",
+			"alone? boolean: what it changes starts no other flow", "run_by_teams? integers: teams whose people may run it by hand", "runs? string: each, once, day or week", "stop_when? string: a formula that stops a run under way",
 			"run_by? strings: roles besides Admins who may run it by hand", "steps objects: what it does, in order")})
 	on.Tool("POST /api/setup/flows/{id}/run", kit.Tool{Name: "run_flow", Title: "Run a flow on records",
 		Description: "Starts a flow switched on, by hand, on up to 250 records of its object at once. For whoever may change the records and is an Admin " +
 			"or holds a role the flow lets run it. Its criteria are still asked, and how often it runs for a record still kept. It answers how many runs started, each record it started none for " +
 			"and why (gone: not there or not yours to change; waits: for an approval; unmet: its criteria; ran: as often as the flow runs for a record), and url, where to see them. " +
 			"Use it to turn a judgement about records into the flow's action. Ask the person first.",
-		Input: Args("id integer: the flow's id, from flows_to_run or list_flows", "record_ids integers: the records, from find_records")})
+		Input: Args("id integer: the flow's id, from flows_to_run or list_flows", "record_ids integers: the records, from find_records", "inputs? object: what the flow asks for, by name, from flows_to_run")})
 	on.Tool("GET /api/records/{object}/flows", kit.Tool{Name: "flows_to_run", Title: "Flows you may run",
-		Description: "The flows switched on about an object's records that you may run by hand with run_flow, each with its id and name, and url, the object's list. It changes nothing.",
+		Description: "The flows switched on about an object's records that you may run by hand with run_flow, each with its id, its name and the inputs it asks for, and url, the object's list. It changes nothing.",
 		Input:       Args("object string: the object, from describe_{name}")})
 	on.Tool("DELETE /api/setup/flows/{id}", kit.Tool{Name: "remove_flow", Title: "Remove a flow",
 		Description: "For an Admin: removes a flow the company made, with its versions and its runs, for good: runs that wait stop, and an approval it asked is withdrawn. " +
