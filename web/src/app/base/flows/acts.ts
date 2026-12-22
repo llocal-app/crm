@@ -3,6 +3,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { Api } from '../api';
 import { t } from '../i18n';
 import { Info, Late } from '../marks/marks';
+import { Refused } from '../marks/refused';
 import { own } from './kinds';
 import { FlowSource } from './source';
 import type { FlowStep } from './step';
@@ -11,7 +12,7 @@ import { FlowWhom } from './whom';
 
 @Component({
   selector: 'app-flow-act',
-  imports: [FlowSource, FlowValues, FlowWhom, Info, Late, NgTemplateOutlet],
+  imports: [FlowSource, FlowValues, FlowWhom, Info, Late, NgTemplateOutlet, Refused],
   host: { style: 'display:contents' },
   template: `
     @let f = at();
@@ -20,7 +21,7 @@ import { FlowWhom } from './whom';
       @case ('mail') {
         <div class="seg fs-seg" role="radiogroup" [attr.aria-label]="t('flow.step.to', 'To')">@for (m of tos; track m[0]) {<button type="button" role="radio" [attr.aria-checked]="(s.address !== undefined) === m[0]" [class.on]="(s.address !== undefined) === m[0]" (click)="f.toWhom(''); f.patch({ address: m[0] ? '' : undefined })">{{ m[1] }}</button>}</div>
         @if (s.address === undefined) {<app-flow-whom [at]="f" [label]="t('flow.step.to', 'To')" />} @else {
-          <div class="field"><label [for]="f.id + 'to'">{{ t('flow.step.address_to', 'Address') }}</label><span class="fs-inp"><input #a [id]="f.id + 'to'" [value]="s.address" (input)="f.patch({ address: a.value })" [class.invalid]="!!f.bad('address')" /><app-flow-values [into]="a" [row]="f.row()" /></span>@if (f.bad('address'); as e) {<app-late>{{ e.text }}</app-late>}</div>
+          <div class="field"><label [for]="f.id + 'to'">{{ t('flow.step.address_to', 'Address') }}</label><span class="fs-inp"><input #a [id]="f.id + 'to'" [value]="s.address" (input)="f.patch({ address: a.value })" [class.invalid]="!!f.bad('address')" /><app-flow-values [into]="a" [row]="f.row()" /></span>@if (f.bad('address'); as e) {@if (e.asks; as a) {<app-refused [of]="a.of" [flow]="a.flow" (allowed)="a.again()" />} @else {<app-late>{{ e.text }}</app-late>}}</div>
         }
         <div class="field"><label [for]="f.id + 'sb'">{{ t('move.act.subject', 'Subject') }}</label><span class="fs-inp"><input #b [id]="f.id + 'sb'" [value]="s.subject ?? ''" (input)="f.patch({ subject: b.value })" [class.invalid]="!!f.bad('subject')" /><app-flow-values [into]="b" [row]="f.row()" /></span>@if (f.bad('subject'); as e) {<app-late>{{ e.text }}</app-late>}</div>
         <ng-container *ngTemplateOutlet="words; context: { $implicit: t('flow.step.words', 'Message') }" />

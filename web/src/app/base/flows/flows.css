@@ -3,6 +3,7 @@
 .fwl li.off .tile{background:var(--wash-strong);color:var(--ink-mute)}
 .fwl-n{flex:1;min-width:0;display:grid;gap:1px}
 .fwl-n .meta{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fwl-n .chip{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;line-height:28px;vertical-align:middle;margin-right:8px}
 .fwl li.off .fwl-n b{color:var(--ink-soft)}
 .fwl-r{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex:none;min-width:150px;white-space:nowrap}
 .fwl-n:focus-visible,.fwl-r:focus-visible,.fwr-n:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:8px}
@@ -122,6 +123,7 @@ button.fw-line:focus-visible,.fw-open:focus-visible{outline:2px solid var(--focu
 .fw-addrow{grid-template-columns:minmax(0,1fr)}
 .fw-add{display:inline-flex;align-items:center;gap:var(--space-3);justify-self:start;border-radius:22px;color:var(--accent-ink);font-weight:var(--weight-strong);cursor:pointer}
 .fw-addrow .late{margin-left:56px;white-space:normal}
+app-flow-rail[inert] :is(.fw-gap,.fw-addrow){display:none}
 
 .fs{display:grid;gap:var(--space-3);padding:4px var(--pad) var(--pad) calc(var(--pad) + 52px)}
 .fw-step .fw-card>.fs{padding-left:var(--pad)}

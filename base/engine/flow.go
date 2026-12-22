@@ -111,6 +111,7 @@ type Way struct {
 
 type flow struct {
 	id, version int64
+	maker       int64
 	number      int
 	name        string
 	object      *Object
@@ -147,7 +148,10 @@ type way struct {
 	first int
 }
 
-const stepsMost = 50
+const (
+	stepsMost  = 50
+	clockLeast = 5
+)
 
 func changes(trigger string) bool {
 	return trigger == "changed" || trigger == "made_or_changed" || trigger == "field_becomes"
@@ -352,6 +356,8 @@ func (k *Checking) hour() {
 	var read bool
 	if k.f.times, read = days.ReadTimes(line); !read {
 		k.bad("trigger_detail.cron", Refusing(400, i18n.T("flow.cron", "“{line}” names no time. A cron line is a minute, an hour, a day, a month and a weekday, like {example}.", "line", line, "example", "30 9 * * 1-5")))
+	} else if k.e.flowPlaces != nil && k.f.times.Every() < clockLeast {
+		k.bad("trigger_detail.cron", Refusing(400, i18n.T("flow.too_often", "A flow runs every {n} minutes at most.", "n", clockLeast)))
 	}
 }
 

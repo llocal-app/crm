@@ -181,51 +181,85 @@ func checkMail(k *Checking) {
 	k.Worded()
 }
 
-func doMail(d *Doing) error {
-	var to []string
-	if written, err := d.Render(d.st.address); err != nil {
-		return err
-	} else if d.st.Step.Address != "" {
-		for _, one := range strings.FieldsFunc(written, func(r rune) bool { return r == ',' || r == ';' }) {
+func apart(r rune) bool { return r == ',' || r == ';' }
+
+func (d *Doing) recipients() (to []string, err error) {
+	if d.st.Step.Address != "" {
+		written, err := d.Render(d.st.address)
+		for _, one := range strings.FieldsFunc(written, apart) {
 			if one = strings.ToLower(strings.TrimSpace(one)); !EmailForm.MatchString(one) {
-				return Refusing(400, i18n.T("flow.mail_address", "“{address}” is no address to write to.", "address", one))
+				return nil, Refusing(400, i18n.T("flow.mail_address", "“{address}” is no address to write to.", "address", one))
 			}
 			to = append(to, one)
 		}
-	} else {
-		people, err := d.Whom()
+		return to, err
+	}
+	people, err := d.Whom()
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range people {
+		them, err := d.e.People(d.Ctx, p)
 		if err != nil {
-			return err
+			return nil, err
 		}
-		for _, p := range people {
-			them, err := d.e.People(d.Ctx, p)
-			if err != nil {
-				return err
-			}
-			if email := d.Name(`SELECT email FROM _user WHERE id = ?`, p); EmailForm.MatchString(email) && (d.id == 0 || d.e.Sees(d.Ctx, them, Event{d.on.Name, d.id})) {
-				to = append(to, email)
-			}
+		if email := d.Name(`SELECT email FROM _user WHERE id = ?`, p); EmailForm.MatchString(email) && (d.id == 0 || d.e.Sees(d.Ctx, them, Event{d.on.Name, d.id})) {
+			to = append(to, email)
 		}
 	}
-	subject, err := d.Render(d.st.subject)
+	return to, nil
+}
+
+// doMail writes to each, from a flow kept to a place no more than whoever is here may read, and outside only to who is on the list.
+func doMail(d *Doing) error {
+	to, err := d.recipients()
 	if err != nil {
 		return err
 	}
-	body, err := d.Message()
-	if err != nil {
-		return err
-	}
-	d.out.idle = len(to) == 0
-	d.Tells(i18n.T("flow.did.mail", "{dry, select, yes {Would write to} other {Wrote to}} {who}", "who", Listed(to)))
+	var wrote, not []string
 	for _, address := range to {
-		if d.Dry {
-			break
+		l, person := Letter{From: d.r.starter, To: address}, int64(0)
+		if d.r.f.kept() {
+			l.Flow, l.About = d.r.f.id, d.id
+			if person, err = whose(d.Ctx, d.Q, address); err != nil {
+				return err
+			} else if may, err := d.mayReach(person, address); err != nil {
+				return err
+			} else if !may {
+				not = append(not, address)
+				continue
+			}
 		}
-		if err := d.e.Post(d.Ctx, d.Q, "flow", Letter{From: d.r.starter, To: address, Subject: Cut(subject, 255), Body: body}); err != nil {
+		wrote = append(wrote, address)
+		if err := d.readBy(person, func() (err error) {
+			if l.Subject, err = d.Render(d.st.subject); err == nil {
+				l.Body, err = d.Message()
+			}
+			return err
+		}); err != nil {
+			return err
+		} else if d.Dry {
+			continue
+		}
+		l.Subject = Cut(l.Subject, 255)
+		if err := CmpErr(d.W.counts(), d.e.Post(d.Ctx, d.Q, "flow", l)); err != nil {
 			return err
 		}
+	}
+	d.out.idle = len(wrote) == 0
+	d.Tells(i18n.T("flow.did.mail", "{dry, select, yes {Would write to} other {Wrote to}} {who}", "who", Listed(wrote)))
+	if len(not) > 0 {
+		d.Tells(i18n.T("flow.did.mail_not", "{dry, select, yes {Would write to} other {Wrote to}} {who}. Not to {not}: it is not theirs to read, or no Admin allows letters there", "who", Listed(wrote), "not", Listed(not)))
 	}
 	return nil
+}
+
+func (d *Doing) mayReach(person int64, address string) (bool, error) {
+	if person == 0 {
+		return d.e.onList(d.Ctx, d.Q, address)
+	}
+	them, err := d.e.People(d.Ctx, person)
+	return err == nil && (d.id == 0 || d.e.Sees(d.Ctx, them, Event{d.on.Name, d.id})), err
 }
 
 func doLog(d *Doing) (err error) {

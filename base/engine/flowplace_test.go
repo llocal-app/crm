@@ -8,12 +8,15 @@ import (
 	"testing"
 )
 
-// Cal keeps the berth A4 and no other. A flow kept to it reads the boats there and none elsewhere.
-func TestAFlowKeptToAPlace(t *testing.T) {
-	y := newQuay(t)
-	ctx := t.Context()
-	far := y.make("berth", map[string]any{"name": "B1"})
-	heron := y.make("boat", map[string]any{"name": "Heron", "length": 20, "berth_id": far})
+// newKept is the quay where Cal keeps the berth A4 and no other, until keeps says so. A flow kept to a berth reads the boats
+// there and none elsewhere, and deletes none.
+func newKept(t *testing.T) (y *quay, far int64, keeps map[int64]bool) {
+	y = newQuay(t)
+	far = y.make("berth", map[string]any{"name": "B1"})
+	keeps = map[int64]bool{y.berth: true}
+	if _, err := y.db.Exec(`INSERT INTO _user (id, llocal_id, name, email, is_owner) VALUES (4, 'd', 'Dee', 'dee@harbor.example', 0)`); err != nil {
+		t.Fatal(err)
+	}
 	y.FlowsKeptTo(FlowPlaces{
 		Object: "berth",
 		Of: func(o *Object, row map[string]any) int64 {
@@ -23,18 +26,28 @@ func TestAFlowKeptToAPlace(t *testing.T) {
 			return 0
 		},
 		Keeps: func(_ context.Context, _ Queryer, v *Viewer, place int64) (bool, error) {
-			return v.ID == y.cal.ID && place == y.berth, nil
+			return v.ID == y.cal.ID && keeps[place], nil
 		},
-		Acts: func(_ context.Context, _ Queryer, f FlowSpec, _ *Viewer) (*Viewer, error) {
+		Keepers: func(context.Context, Queryer, int64) ([]int64, error) { return []int64{4}, nil },
+		Acts: func(_ context.Context, _ Queryer, f FlowSpec) (*Viewer, error) {
 			return &Viewer{Name: f.Name, Roles: []string{"captain"}, Teams: f.Within}, nil
 		},
 	})
-	y.Scope("boat", func(s *Select, rec string, _ Act) string {
+	y.Scope("boat", func(s *Select, rec string, act Act) string {
 		if s.Viewer().Admin {
 			return ""
+		} else if act == ToDelete {
+			return "0"
 		}
 		return fmt.Sprintf("EXISTS (SELECT 1 FROM boat x WHERE x.id = %s.id AND x.berth_id IN (%s))", rec, Ints(append([]int64{0}, s.Viewer().Teams...)))
 	})
+	return y, far, keeps
+}
+
+func TestAFlowKeptToAPlace(t *testing.T) {
+	y, far, _ := newKept(t)
+	ctx := t.Context()
+	heron := y.make("boat", map[string]any{"name": "Heron", "length": 20, "berth_id": far})
 	log := []Step{{Do: "each", Object: "boat", Steps: []Step{{Do: "log", Message: "{{Name}}"}}}}
 	spec := FlowSpec{Name: "Here", Object: "boat", Trigger: "changed", Within: []int64{y.berth}, Steps: log}
 	id, err := y.SaveFlow(ctx, y.cal, spec)
@@ -79,7 +92,7 @@ func TestAFlowKeptToAPlace(t *testing.T) {
 	calls := spec
 	calls.ID, calls.Steps = id, []Step{{Do: "call", Webhook: 1}}
 	_, err = y.SaveFlow(ctx, y.cal, calls)
-	refuses("a call out", "Only an Admin lets a flow call", err)
+	refuses("a call out", "Only an Admin has a flow call", err)
 	roles := spec
 	roles.ID, roles.Roles = id, []string{"admin"}
 	_, err = y.SaveFlow(ctx, y.cal, roles)
@@ -108,6 +121,165 @@ func TestAFlowKeptToAPlace(t *testing.T) {
 	all, err := y.Flows(ctx, y.cal, y.berth)
 	if err != nil || len(all) != 2 || all[0].Change == all[1].Change {
 		t.Errorf("the berth's flows: %+v, %v", all, err)
+	}
+}
+
+// Each is what whoever keeps a berth would do with a flow of it, and what comes of that.
+func TestWhatAKeptFlowIsHeldTo(t *testing.T) {
+	y, far, keeps := newKept(t)
+	ctx, n := t.Context(), 0
+	ok := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	ok(y.SetFieldAccess(ctx, y.ada, "boat", "length", map[string]string{"captain": "hidden", "hand": "hidden"}))
+	y.Step("peek", StepKind{Check: func(*Checking) {}, Do: func(d *Doing) error {
+		body, err := d.payload(d.Row)
+		d.out.d.Did = fmt.Sprint(strings.Contains(string(body), "length"), strings.Contains(string(body), "Tern"))
+		return err
+	}})
+	kept := func(steps ...Step) FlowSpec {
+		n++
+		return FlowSpec{Name: fmt.Sprint("Kept ", n), Object: "boat", Trigger: "changed", Detail: Detail{Fields: []string{"length"}}, Within: []int64{y.berth}, Steps: steps}
+	}
+	log := func(message string, match ...Filter) Step { return Step{Do: "log", Message: message, Match: match} }
+	with := func(f FlowSpec, change func(*FlowSpec)) FlowSpec { change(&f); return f }
+	mine := func(f FlowSpec) (id int64) {
+		t.Helper()
+		id, err := y.SaveFlow(ctx, y.cal, f)
+		ok(err)
+		ok(y.SwitchFlow(ctx, y.cal, id, true, 0))
+		return id
+	}
+	change := func(by *Viewer, values map[string]any) {
+		t.Helper()
+		ok(y.Update(ctx, by, "boat", y.tern, values, nil))
+		y.drain()
+	}
+	const hook = 1
+	_, err := y.db.Exec(`INSERT INTO webhook (id, kind, name, url, secret) VALUES (1, 'call', 'Yard', 'https://yard.example/hook', x'00')`)
+	ok(err)
+
+	flows := map[string]struct {
+		id   int64
+		want string
+	}{
+		"prints a field hidden from it": {mine(kept(log("{{length}}|{{boat.length}}|{{change.to}}|{{changed.length.from}}|{{rig}}"))), "done:\n||||Sloop"},
+		"sends one out in a call":       {mine(kept(Step{Do: "peek"})), "done:\nfalse true"},
+		"weighs one":                    {mine(kept(log("it is long", Filter{"{{length}}", ">", "1"}))), "nothing:\nSkipped: its condition wasn’t met."},
+		"weighs what it was":            {mine(with(kept(log("it was long")), func(f *FlowSpec) { f.Criteria = "PRIORVALUE(length) > 1" })), ""},
+		"stops as one says":             {mine(with(kept(Step{Do: "wait", Days: 1}), func(f *FlowSpec) { f.Stop = "length > 1" })), ":\nWaiting"},
+		"deletes with their rights":     {mine(with(kept(Step{Do: "delete"}), func(f *FlowSpec) { f.AsPerson = true })), "failed:\nYou can't delete boats."},
+		"has the company's do it": {mine(with(kept(Step{Do: "set", Values: map[string]any{"rig": "Ketch"}}), func(f *FlowSpec) {
+			f.AsPerson = true
+		})), "done:\nSet Rig"},
+	}
+	company := y.on(FlowSpec{Name: "Ours", Object: "boat", Trigger: "field_becomes", Detail: Detail{Field: "rig", Value: "Ketch"}, Terms: Terms{AsPerson: true}, Steps: []Step{{Do: "delete"}}})
+	change(y.ada, map[string]any{"length": 9})
+	for attack, f := range flows {
+		if got := y.said(f.id); got != f.want && !strings.HasPrefix(got, f.want+" ") {
+			t.Errorf("a flow that %s did\n%s\nwant\n%s", attack, got, f.want)
+		}
+		ok(y.SwitchFlow(ctx, y.cal, f.id, false, 0))
+	}
+	if runs, err := y.Runs(ctx, y.cal, flows["weighs one"].id, 0, 0); err != nil || len(runs) != 1 || len(runs[0].Changed) != 0 {
+		t.Errorf("the log tells Cal which hidden field changed: %+v, %v", runs, err)
+	}
+	if got := y.said(company); got != "failed:\nIt acts as whoever set it off, and nobody here did." {
+		t.Errorf("one of the company's, set off by a kept one, did %s", got)
+	}
+
+	refused := func(attack, ask string, err error) {
+		t.Helper()
+		if refusal, is := err.(*Error); !is || refusal.Ask != ask {
+			t.Errorf("%s: %v", attack, err)
+		}
+	}
+	try := func(by *Viewer, f FlowSpec) error { _, err := y.SaveFlow(ctx, by, f); return err }
+	call := Step{Do: "call", Webhook: hook, Path: "/new", Message: "{{Name}}"}
+	calls := kept(log("first"), call)
+	calls.ID, err = y.SaveFlow(ctx, y.ada, calls)
+	ok(err)
+	another := call
+	another.Path = "/all"
+	refused("a call of their own", "flow", try(y.cal, kept(call)))
+	refused("a log step that names the address first", "flow", try(y.cal, with(calls, func(f *FlowSpec) { f.Steps = []Step{{Do: "log", Message: "x", Webhook: hook}, another} })))
+	refused("the Admin's call, with another path", "flow", try(y.cal, with(calls, func(f *FlowSpec) { f.Steps = []Step{another} })))
+	refused("the Admin's call twice", "flow", try(y.cal, with(calls, func(f *FlowSpec) { f.Steps = []Step{call, call} })))
+	_, err = y.TryFlow(ctx, y.cal, kept(call), y.tern)
+	refused("trying a call, which names the address", "flow", err)
+	ok(try(y.cal, with(calls, func(f *FlowSpec) { f.Steps = []Step{call, log("last")} })))
+	ok(try(y.ada, with(calls, func(f *FlowSpec) { f.Steps = []Step{log("no call")} })))
+	refused("the version before the Admin took the call out", "flow", y.SwitchFlow(ctx, y.cal, calls.ID, true, 1))
+
+	mail := func(to string) FlowSpec {
+		return kept(Step{Do: "mail", Address: to, Subject: "{{Name}}", Message: "Hello"})
+	}
+	const till = "till@shop.example"
+	refused("a letter outside", till, try(y.cal, mail(till)))
+	refused("an Admin's, to be asked there", till, try(y.ada, mail(till)))
+	ok(y.AllowLetters(ctx, y.ada, "shop.example"))
+	named, worked := mine(mail(till)), mine(with(mail("{{whom}}"), func(f *FlowSpec) {
+		f.Steps = append([]Step{{Do: "keep", Name: "whom", Message: "{{Name}}@evil.example"}}, f.Steps...)
+	}))
+	change(y.ada, map[string]any{"length": 10})
+	list, err := y.outsideAddresses(ctx)
+	ok(err)
+	ok(y.StopLetters(ctx, y.ada, list[0].ID))
+	ok(y.sendMail(ctx, &Job{}))
+	if got := y.one(`SELECT group_concat(to_addresses || state || error, ' ') FROM outbox WHERE flow_id IS NOT NULL`); got != `["till@shop.example"]failedNot sent: no Admin allows letters to till@shop.example.` {
+		t.Errorf("a letter on its way as its address is taken off the list: %s", got)
+	}
+	change(y.ada, map[string]any{"length": 11})
+	const barred = "nothing:\nWrote to nobody. Not to %s: it is not theirs to read, or no Admin allows letters there"
+	if got, want := y.said(named), "done:\nWrote to till@shop.example\n"+fmt.Sprintf(barred, till); got != want {
+		t.Errorf("an address taken off the list: %s", got)
+	}
+	if got := y.said(worked); strings.Count(got, "Not to tern@evil.example") != 2 {
+		t.Errorf("an address worked out as it runs: %s", got)
+	}
+
+	// Cal leaves. The berth's flow goes on, for whoever keeps the berth now, and one kept to two ends with who may no longer keep both.
+	keeps[far] = true
+	both := mine(with(kept(log("both")), func(f *FlowSpec) { f.Within = []int64{y.berth, far} }))
+	mine(kept(Step{Do: "set", Values: map[string]any{"name": nil}}))
+	busy := mine(kept(Step{Do: "create", Object: "berth", Values: map[string]any{"name": "C1"}}, Step{Do: "create", Object: "berth", Values: map[string]any{"name": "C2"}}))
+	change(y.ada, map[string]any{"length": 12})
+	delete(keeps, far)
+	if f, err := y.Flow(ctx, y.cal, both); err != nil || f.Change || !f.Stop {
+		t.Errorf("who keeps one of a flow's two berths reads it, and may only switch it off: %+v, %v", f, err)
+	}
+	if on, off := y.SwitchFlow(ctx, y.cal, both, true, 0), y.SwitchFlow(ctx, y.cal, both, false, 0); on == nil || off != nil {
+		t.Errorf("they switch it on: %v, and off: %v", on, off)
+	}
+	ok(y.SwitchFlow(ctx, y.ada, both, true, 0))
+	if _, err := y.db.Exec(`UPDATE _user SET gone_at = '2026-03-06T00:00:00Z' WHERE id = 3; UPDATE flow SET day = '2026-03-06', day_did = 499 WHERE id = ?`, busy); err != nil {
+		t.Fatal(err)
+	}
+	for length := range 2 {
+		change(y.ada, map[string]any{"length": 13 + length})
+	}
+	if got := y.said(both); !strings.HasPrefix(got, "done:\nboth\nstopped:\nSwitched off: whoever last saved it") || strings.Count(got, "Switched off") != 1 {
+		t.Errorf("a flow of two berths, once its maker keeps one: %s", got)
+	}
+	if got := y.one(`SELECT count(*) || ' of ' || (SELECT count(*) FROM record WHERE name = 'C1') FROM record WHERE name = 'C2'`); got != "1 of 2" {
+		t.Errorf("a flow that has made all it may today made C2 and C1 %s", got)
+	}
+	if got := y.one(`SELECT sum(body LIKE '%Switched off%') || sum(body LIKE '%Held back%') || sum(body LIKE '%Boat is needed.') FROM notification WHERE kind = 'flow' AND user_id = 4`); got != "112" {
+		t.Errorf("whoever keeps the berth now hears once of a flow switched off, once of one held back, and of each failure: %s", got)
+	}
+
+	often := kept(log("tick"))
+	often.Trigger, often.Detail = "time_of_day", Detail{Cron: "* * * * *"}
+	if err := try(y.ada, often); err == nil || !strings.Contains(err.Error(), "every 5 minutes") {
+		t.Errorf("a flow every minute: %v", err)
+	}
+	for i := range asksMost + 1 {
+		if err := y.AskAdmins(ctx, y.cal, fmt.Sprintf("a%d@shop.example", i), 0); (err != nil) != (i == asksMost) {
+			t.Errorf("asking the Admins for the %dth time: %v", i+1, err)
+		}
 	}
 }
 

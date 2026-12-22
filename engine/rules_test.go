@@ -306,6 +306,8 @@ func TestSetupIsAnAdmins(t *testing.T) {
 			"HandOn":          e.HandOn(ctx, v, 3, 2),
 			"Holdings":        second(e.Holdings(ctx, v, []int64{3})),
 			"Audit":           second(e.Audit(ctx, v, base.AuditAsked{Limit: 10})),
+			"AuditEach":       e.AuditEach(ctx, v, base.AuditAsked{}, func(base.AuditLine) error { return nil }),
+			"AuditParts":      second(e.AuditParts(ctx, v)),
 			"SavePipeline":    second(e.SavePipeline(ctx, v, base.PipelineSpec{Object: "opportunity", Name: "Mine", Stages: []base.StageSpec{{Name: "Only", Category: "open"}}})),
 			"Erase":           second(e.Erase(ctx, v, 1)),
 			"Erasing":         second(e.Erasing(ctx, v, 1)),

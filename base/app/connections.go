@@ -67,6 +67,26 @@ func (a *App) connectionRoutes(on shared) {
 	on.Post("/api/setup/mail/retry", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
 		return nil, a.E.RetryMail(r.Context(), v, asked(r, "id"))
 	}))
+	on.Post("/api/setup/mail/outside", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
+		var in struct{ Address string }
+		if err := Sent(r, &in); err != nil {
+			return nil, err
+		}
+		return nil, a.E.AllowLetters(r.Context(), v, in.Address)
+	}))
+	on.Delete("/api/setup/mail/outside/{id}", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
+		return nil, a.E.StopLetters(r.Context(), v, ID(r))
+	}))
+	on.Post("/api/asks", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
+		var in struct {
+			Ask  string
+			Flow int64
+		}
+		if err := Sent(r, &in); err != nil {
+			return nil, err
+		}
+		return nil, a.E.AskAdmins(r.Context(), v, in.Ask, in.Flow)
+	}))
 	on.Delete("/api/connections/{id}", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
 		return nil, a.E.Disconnect(r.Context(), v, ID(r))
 	}))
