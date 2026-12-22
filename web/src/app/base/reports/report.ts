@@ -499,7 +499,7 @@ export class ReportPage {
   protected readonly bold = bold;
   protected readonly computed = computed(() => this.reports.kinds().find(k => k.name === this.def()?.kind));
   protected readonly told = computed<Rec>(() => ({ ...this.def()?.inputs, during: this.def()?.during ?? this.computed()?.during }));
-  protected readonly asks = computed(() => asked(this.api, this.computed()?.inputs ?? [], this.computed()?.during));
+  protected readonly asks = computed(() => asked(this.api, this.computed()?.inputs ?? [], this.computed()?.during, false));
   protected tell({ during, ...inputs }: Rec) { this.change({ inputs, during }); }
   protected start(k: Kind) {
     this.editing.set(true);

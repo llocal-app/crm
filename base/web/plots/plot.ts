@@ -64,7 +64,8 @@ export abstract class Plot {
   }
 }
 
-export function daysAlong(from: number, to: number, room: number, wide = 62) {
+export function daysAlong(from: number, to: number, room: number) {
+  const years = [from, to, Date.now()].map(t => new Date(t).getFullYear()), wide = Math.min(...years) < Math.max(...years) ? 92 : 62;
   const days = Math.round((to - from) / day), fits = Math.max(1, Math.floor(room / wide));
   const step = [1, 2, 7, 14, 28, 56, 91, 182, 364].find(s => days / s <= fits) ?? 364 * 2, out: { at: number; label: string; anchor: string }[] = [];
   for (let d = new Date(from); d.getTime() <= to; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + step)) {
