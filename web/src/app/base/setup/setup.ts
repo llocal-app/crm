@@ -152,7 +152,7 @@ interface Got {
 
       <ng-container *ngComponentOutlet="own.tiles['storage'] ?? null" />
 
-      @defer (on idle) {<app-setup-same-tile [class.later]="own.later?.includes('same')" />}
+      @if (!own.without?.includes('same')) {@defer (on idle) {<app-setup-same-tile [class.later]="own.later?.includes('same')" />}}
 
       <section class="card su-t">
         <h2><a routerLink="/setup/company"><app-i m="company" [s]="18" />{{ t('setup.page.company', 'Company') }}</a></h2>
@@ -306,7 +306,7 @@ export class Setup {
     });
     this.read('work', s.work()).then(w => { if (w?.gave_up) this.read('stuck', s.gaveUp()); });
     this.read('storage', s.storage());
-    this.read('same', this.same.figures());
+    if (!this.own.without?.includes('same')) this.read('same', this.same.figures());
     this.read('access', s.access());
     this.read('pipes', Promise.all([...new Set(this.api.cat()!.pipelines.map(p => p.object))].map(o => s.pipelines(o))).then(all => all.flat()));
     this.read('company', s.company());

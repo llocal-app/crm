@@ -3431,6 +3431,7 @@
   "timeline.show_only": "Show only",
   "timeline.someone": "Someone",
   "timeline.through": "{name}, through {agent}",
+  "timeline.through_it": "through {agent}",
   "timeline.tick": "Done: {title}",
   "timeline.unmerged": "Unmerged",
   "timeline.unseen": "one you can’t see",
