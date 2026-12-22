@@ -4,6 +4,7 @@ import { Api, Rec, refusal } from '../api';
 import { t, useLanguage } from '../i18n';
 import { app } from '../manifest';
 import { Bell } from './bell';
+import { Dial, dialers } from './dial';
 import { RecordForm } from '../form/form';
 import { Launcher } from './launcher';
 import { Count, Face, Glyph, Meaning, Tile, drawing, glyphFor } from '../marks/marks-shell';
@@ -14,7 +15,7 @@ import { ToastOutlet, Toasts } from '../../ui/toasts';
 @Component({
   selector: 'app-root',
   imports: [Bell, Count, Face, Glyph, Launcher, Pop, RecordForm, RouterLink, RouterLinkActive, RouterOutlet, Tile, ToastOutlet],
-  host: { class: 'shell', '[class.searching]': 'searching()', '[attr.inert]': 'api.browser ? null : ""' },
+  host: { class: 'shell', '[class.searching]': 'searching()', '[attr.inert]': 'api.browser ? null : ""', '(click)': 'dial.press($event)' },
   template: `
     <a class="skip" href="#main">{{ t('shell.skip', 'Skip to the page') }}</a>
     <header class="top">
@@ -54,6 +55,7 @@ import { ToastOutlet, Toasts } from '../../ui/toasts';
               <div class="cmenu-head"><app-face [name]="me.name" size="lg" /><div><b>{{ me.name }}</b>@if (api.who.hasValue()) {<span class="meta">{{ api.who.value().email }}</span>}</div></div>
               <hr />
               @for (m of app.mine; track m.link) {<a role="menuitem" [routerLink]="m.link" [queryParams]="m.query">{{ m.label() }}</a>}
+              @if (dial.offered()) {<button type="button" role="menuitem" class="hide-phone" (click)="dial.asking.set({ from: mb })">{{ t('dial.with', 'Call with') }} <span class="meta">{{ dial.app()?.name() }}</span></button>}
               @if (languages().length > 1) {
                 <div class="cmenu-langs" role="group" [attr.aria-label]="t('shell.language', 'Language')">
                   @for (l of languages(); track l) {<button type="button" role="menuitemradio" [attr.aria-checked]="l === lang()" [class.on]="l === lang()" [attr.lang]="l" (click)="speak(l); mine.close()">{{ native(l) }}</button>}
@@ -106,6 +108,9 @@ import { ToastOutlet, Toasts } from '../../ui/toasts';
         @if (api.me()?.is_admin && shell.app() !== 'setup') {<a role="menuitem" routerLink="/setup" (click)="shell.open('setup')"><app-i m="setup" [s]="18" />{{ t('shell.setup', 'Setup') }}</a>}
       </app-pop>
     </nav>
+    <app-pop #dials role="menu" [label]="t('dial.with', 'Call with')" align="right" (closed)="dial.asking.set(undefined)">
+      @for (d of dialers; track d.key) {<button type="button" role="menuitemradio" [attr.aria-checked]="d === dial.app()" [class.on]="d === dial.app()" (click)="dial.pick(d); dials.close()">{{ d.name() }}</button>}
+    </app-pop>
     <ui-toasts />
     @if (shell.adding(); as a) {
       @defer (on immediate) {
@@ -117,6 +122,9 @@ import { ToastOutlet, Toasts } from '../../ui/toasts';
 export class App {
   protected readonly api = inject(Api);
   protected readonly shell = inject(Shell);
+  protected readonly dial = inject(Dial);
+  protected readonly dialers = dialers;
+  private readonly dials = viewChild.required<Pop>('dials');
   protected readonly t = t;
   protected readonly app = app;
   protected readonly lang = this.api.lang;
@@ -166,6 +174,7 @@ export class App {
       const apps = this.shell.apps(), home = this.api.me()?.home_app;
       if (apps.length && this.shell.app() !== 'setup' && !apps.includes(this.shell.app())) this.shell.app.set(apps.find(a => a === home) ?? apps[0]);
     });
+    effect(() => { const a = this.dial.asking(); if (a) this.dials().show(a.from); });
     afterRenderEffect(onCleanup => {
       this.shell.tabs();
       const bar = this.bar().nativeElement, measure = () => {
