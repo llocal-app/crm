@@ -26,7 +26,7 @@ export class ApprovalsApi {
       @if (small()) {
         <section class="apv small" [attr.aria-label]="t('approval.asked', 'Asked of you')">
           <app-face [name]="a['requested_by.name'] ?? a.flow" size="sm" />
-          <a class="apv-l" [routerLink]="['/o', a.object, a.record_id]" [title]="a.request ?? ''"><app-phrase [of]="parts('approval.asks', '{who} asks:', { who: bold(first(who(a))) })" /> <span class="apv-n">{{ a.name || t('approval.a_record', 'a record') }}</span>@for (c of changes(a); track c.label) {<span class="apv-to"> → {{ c.is }}</span>}</a>
+          <a class="apv-l" [routerLink]="['/o', a.object, a.record_id]" [title]="a.request ?? ''"><app-phrase [of]="parts('approval.asks', '{who} asks:', { who: bold(first(who(a))) })" />&ngsp;<span class="apv-n">{{ a.name || t('approval.a_record', 'a record') }}</span>@for (c of changes(a); track c.label) {<span class="apv-to"> → {{ c.is }}</span>}</a>
           <button type="button" class="btn sm" [disabled]="busy() === a.id" (click)="answer(a, false, '')">{{ t('approval.decline', 'Decline') }}</button><button type="button" class="btn sm primary" [disabled]="busy() === a.id" (click)="answer(a, true, '')">{{ t('approval.approve', 'Approve') }}</button>
           @if (said()[a.id]; as s) {<app-late>{{ s }}</app-late>}
         </section>
@@ -50,7 +50,7 @@ export class ApprovalsApi {
         </section>
       } @else {
         <section class="apv waits" [attr.aria-label]="t('approval.waiting', 'Waiting for approval')">
-          <p class="apv-h"><app-face [name]="whom(a)" [yours]="true" /><span><app-phrase [of]="parts('approval.waiting_for', 'Waiting for {whom} to approve', { whom: bold(whom(a)) })" /> <span class="meta">{{ t('approval.since', 'since {when}', { when: since(a.requested_at) }) }}</span></span><app-status tone="pending">{{ t('approval.needs', 'Needs approval') }}</app-status></p>
+          <p class="apv-h"><app-face [name]="whom(a)" [yours]="true" /><span><app-phrase [of]="parts('approval.waiting_for', 'Waiting for {whom} to approve', { whom: bold(whom(a)) })" />&ngsp;<span class="meta">{{ t('approval.since', 'since {when}', { when: since(a.requested_at) }) }}</span></span><app-status tone="pending">{{ t('approval.needs', 'Needs approval') }}</app-status></p>
           @if (changes(a); as cs) {
             @if (cs.length) {
               <ul class="apv-c" [attr.aria-label]="t('approval.held_change', 'The change that waits')">

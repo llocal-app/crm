@@ -603,7 +603,7 @@ export class ReportPage {
   }
   protected filterExample() {
     const o = this.object(), stage = o?.fields.find(f => f.type === 'stage'), field = stage ?? o?.fields.find(f => f.type === 'picklist' && f.values?.length);
-    const value = stage ? this.api.pipeline(o!.name)?.stages[0]?.name : field?.values![0].label;
+    const value = stage ? this.api.pipeline(o!.name)?.stages.find(s => s.category !== 'open')?.name : field?.values![0].label;
     return field && value ? t('report.eg_is', 'e.g. {field} is {value}', { field: field.label, value }) : t('report.eg', 'e.g. {example}', { example: t('list.owner', 'Owner') });
   }
   protected rename(i: number, label: string) {
