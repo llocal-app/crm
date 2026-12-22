@@ -1,0 +1,365 @@
+/* A list and its board: views, filters, the rows chosen, the cards. */
+
+/* Health: nothing when fine; an amber ring when going quiet; an amber dot when stalled. The age is always there. */
+.age{display:inline-flex;align-items:center;gap:6px;color:var(--ink-mute);white-space:nowrap}
+.age>i{flex:none;width:8px;height:8px;border-radius:50%;background:var(--chart-warn)}
+.age.stale{color:var(--warn);font-weight:var(--weight-medium)}
+
+/* How likely: a disc that fills. Nothing else is a filled disc. */
+.likely{display:inline-flex;align-items:center;gap:6px;font-weight:var(--weight-strong);white-space:nowrap}
+.likely>i{flex:none;width:18px;height:18px;border-radius:50%;background:conic-gradient(var(--ink-soft) calc(var(--p) * 1%),var(--rule-strong) 0)}
+
+/* Priority: solid shapes in ink. Normal has no mark. */
+.pr{display:inline-flex;align-items:center;gap:4px;flex:none;color:var(--ink-soft);font-weight:var(--weight-medium);white-space:nowrap}
+.pr.urgent{color:var(--ink);font-weight:var(--weight-strong)}
+.tk{position:relative;display:inline-grid;place-items:center;flex:none;width:20px;height:20px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--edge);color:#fff;vertical-align:middle}
+.tk.done{background:var(--good);box-shadow:none}
+.tk.done .i{animation:draw var(--slow) var(--ease-out)}
+.tk::after{content:"";position:absolute;inset:-12px}
+.swatch{display:inline-block;flex:none;width:10px;height:10px;border-radius:3px;background:var(--ink-mute)}
+.swatch.v1{background:#4f9db3}.swatch.v2{background:#b98f5a}.swatch.v3{background:#8f84b8}
+.hid{display:inline-flex;align-items:center;gap:6px;color:var(--ink-mute)}
+input[type="checkbox"].mixed{border-color:var(--accent-fill);background:var(--accent-fill) linear-gradient(#fff,#fff) center / 9px 2px no-repeat}
+.grow{flex:1 1 auto}
+.sheet{background:var(--surface);border-radius:var(--radius-l);box-shadow:var(--shadow-1);overflow:hidden}
+
+/* Views over a list: a few tabs, the rest in a menu; under them the filters that are on, as chips. */
+.viewbar{display:flex;align-items:center;gap:var(--space-5);margin-bottom:var(--space-3);border-bottom:1px solid var(--rule)}
+.viewbar-a{display:flex;align-items:center;gap:8px;margin-inline-start:auto;padding-bottom:6px}
+.filterbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:var(--space-4);color:var(--ink-mute)}
+.filterbar .end{display:flex;align-items:center;gap:2px;margin-inline-start:auto}
+@media (max-width:639.98px){
+  .viewbar{margin-inline:calc(-1 * var(--gutter));padding-inline:var(--gutter)}
+}
+@media (max-width:639.98px){
+  .filterbar{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline:calc(-1 * var(--gutter));padding-inline:var(--gutter);-webkit-mask:linear-gradient(90deg,#000 calc(100% - 28px),#0000);mask:linear-gradient(90deg,#000 calc(100% - 28px),#0000)}
+  .filterbar .end{display:none}
+}
+
+/* The table: dense, select-many, edit in place. */
+.dt{width:100%;border-collapse:collapse}
+.dt th{height:36px;padding:0 12px;border-bottom:1px solid var(--rule);color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium);text-align:start;white-space:nowrap}
+.dt td{position:relative;height:44px;padding:0 12px;border-bottom:1px solid var(--rule);white-space:nowrap}
+.dt .likely{vertical-align:middle}
+.dt tbody tr:last-child td{border-bottom:0}
+.dt th:first-child,.dt td:first-child{padding-inline-start:var(--pad)}
+.dt th:last-child,.dt td:last-child{padding-inline-end:var(--pad)}
+.dt .r{text-align:end}
+.dt .c-check{width:38px;padding-inline-end:0}
+.dt .name{color:var(--ink);font-weight:var(--weight-strong)}
+.dt tr.sel td{background:var(--accent-wash)}
+.dt tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--accent-fill)}
+.dt tfoot td{height:40px;border-top:1px solid var(--rule);border-bottom:0;color:var(--ink-soft);font-weight:var(--weight-strong)}
+.dt tfoot td.first{color:var(--ink-mute);font-weight:var(--weight-medium)}
+.dt .stage,.dt .age,.dt .sla{vertical-align:middle}
+/* The pencil lies over the cell's free edge; it never moves the value. */
+.pen{position:absolute;top:50%;left:8px;translate:0 -50%;display:grid;place-items:center;width:22px;height:22px;border-radius:7px;background:var(--wash-strong);color:var(--ink-soft)}
+
+/* Many rows chosen: one dark bar. */
+.bulk{position:fixed;z-index:40;left:50%;bottom:24px;translate:-50% 0;display:flex;align-items:center;gap:2px;height:52px;padding:0 6px 0 10px;border-radius:var(--radius-l);background:#1b1e24;color:#f3f4f6;box-shadow:var(--shadow-pop);white-space:nowrap}
+.bulk .n{display:inline-grid;place-items:center;min-width:28px;height:28px;padding:0 8px;border-radius:9px;background:#fff;color:#1b1e24;font-weight:var(--weight-heavy)}
+.bulk .sum{padding:0 12px 0 10px;color:#c9cdd6}
+.bulk button{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 12px;border-radius:11px;color:#f3f4f6;font-weight:var(--weight-strong)}
+.bulk button.x{width:40px;padding:0;justify-content:center;color:#aeb3bd}
+.bulk .sep{width:1px;height:24px;margin:0 4px;background:rgb(255 255 255 / .14)}
+@media (max-width:639.98px){
+  .bulk{left:var(--space-3);right:var(--space-3);bottom:calc(var(--dock) + var(--space-3));translate:none;padding:0 2px 0 10px}
+  .bulk .sum{padding-right:4px;margin-right:auto}
+  .bulk button{height:44px;padding:0 9px}
+  .bulk .sep,.bulk .wide{display:none}
+  .bulk button.x{width:40px}
+}
+@media (pointer:coarse){
+  .seg>*{height:36px}
+}
+.vmore .i{color:var(--ink-mute)}
+.filterbar .chip.on b{font-weight:var(--weight-heavy)}
+.saveview{margin-inline-start:var(--space-2)}
+@media (max-width:639.98px){
+  /* New stands in the row of filters, so nothing floats over the rows. */
+  .viewbar-a .newbtn,.recm .reset{display:none}
+  .filterbar .newp{min-height:var(--tap);margin-inline-start:auto}
+  .filterbar .newp+.seg{margin-inline-start:var(--space-2)}
+}
+
+/* ---- 03 The Board */
+.boardsum{gap:6px !important;color:var(--ink-mute)}
+.boardsum b{color:var(--ink);margin-inline-start:var(--space-3)}
+.boardsum b:first-child{margin-inline-start:0}
+.slot{height:78px;border-radius:11px;border:1.5px dashed var(--accent-line);background:color-mix(in oklch,var(--accent) 5%,#fff)}
+.stagestrip{display:flex;gap:6px;margin:0 calc(-1 * var(--gutter)) var(--space-3);padding:2px var(--gutter);overflow-x:auto;scrollbar-width:none}
+.stagestrip button{display:inline-flex;align-items:center;gap:8px;flex:none;height:40px;padding:0 12px;border-radius:var(--radius-full);background:var(--surface);box-shadow:inset 0 0 0 1px var(--rule-strong);font-weight:var(--weight-medium);color:var(--ink-soft)}
+.stagestrip button.on{box-shadow:inset 0 0 0 2px var(--accent-ink);color:var(--ink);font-weight:var(--weight-strong)}
+@media (max-width:639.98px){
+  .slot{display:none}
+  .filterbar .boardsum{display:flex;margin-inline-start:var(--space-2);flex:none}
+}
+.cv-opt{display:flex;align-items:center;gap:10px;min-height:42px;padding:6px 12px;border-radius:var(--radius);box-shadow:inset 0 0 0 1px var(--rule-strong)}
+.cv-opt.on{background:var(--accent-wash);box-shadow:inset 0 0 0 1.5px var(--accent-ink)}
+.pop-f{display:flex;justify-content:flex-end;gap:6px}
+
+/* ---- 12 A lead, and Convert */
+.recm{position:relative;display:inline-flex}
+
+/* ---- Fixes found on the screens */
+.fchips{display:contents}
+@media (max-width:639.98px){.fchips:has(.pipe)>.fglyph{display:none}}
+/* On a phone the chips (whose records, the board's Pipeline, Filters) take a row of their own under New and the view switch, which keep their place: nothing hides under New. */
+@media (max-width:639.98px){.filterbar:has(:is(.pipe,.whose)){flex-wrap:wrap;row-gap:8px}.filterbar:has(:is(.pipe,.whose)) .newp{margin-inline-start:auto}.filterbar:has(:is(.pipe,.whose)) .seg.only-phone{margin-inline-start:0}.filterbar .fchips:has(:is(.pipe,.whose)){order:9;flex:1 1 100%;margin-inline-end:calc(-1 * var(--gutter))}}
+@media (max-width:639.98px){
+  .filterbar:has(.fchips){overflow:visible;-webkit-mask:none;mask:none;gap:8px;padding-inline-end:var(--gutter)}
+  .fchips{display:flex;align-items:center;gap:6px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none;margin-left:calc(-1 * var(--gutter));padding-left:var(--gutter);-webkit-mask:linear-gradient(90deg,#000 calc(100% - 24px),#0000);mask:linear-gradient(90deg,#000 calc(100% - 24px),#0000)}
+  .fchips>*{flex:none}
+  .filterbar .saveview{margin-inline-start:0}
+}
+
+/* ---- The board. A card: the name whole, the account, what is next, then the amount with its health and date. */
+.chipadd{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;color:var(--ink-mute)}
+/* What the plus adds is said beside it: a filter, never a record. */
+.chipadd.word{display:inline-flex;align-items:center;gap:4px;width:auto;padding:0 10px 0 8px;border-radius:var(--radius-full);font-size:var(--m);font-weight:var(--weight-medium);white-space:nowrap}
+@media (hover:hover){.chipadd.word:hover{background:var(--wash);color:var(--ink)}}
+@media (max-width:639.98px){.chipadd.word{min-height:36px}}
+/* The columns share the board's width, none narrower than a card reads at (--col; the board counts with it too). With more
+   stages than that fits, the board scrolls inside itself, edge to edge, never the page; its ends fade where columns go on. */
+.brd{--col:200px;--strip:56px;position:relative;display:flex;gap:var(--space-3);align-items:flex-start;overflow-x:auto;overscroll-behavior-x:contain;margin-inline:calc(-1 * var(--gutter));padding:2px var(--gutter) var(--space-3)}
+@media (min-width:640px){.brd{scroll-padding-inline:var(--gutter);-webkit-mask:linear-gradient(90deg,#0000,#000 var(--gutter),#000 calc(100% - var(--gutter)),#0000);mask:linear-gradient(90deg,#0000,#000 var(--gutter),#000 calc(100% - var(--gutter)),#0000)}}
+.bcol{flex:1 0 var(--col);min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding:8px;border-radius:var(--radius-l);background:var(--wash)}
+.bcol.strip{flex:0 0 var(--strip)}
+.bcol.over{background:var(--accent-wash);box-shadow:inset 0 0 0 1.5px var(--accent-tint)}
+.bcol-h{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;min-height:44px;padding:0 6px}
+.bcol-n{display:flex;align-items:baseline;gap:8px;flex-basis:100%}
+.bcol-h .pv{color:var(--accent-ink);font-weight:var(--weight-strong)}
+.bcol-h h2{color:var(--ink-soft);font-weight:var(--weight-strong)}
+.bcol-h b{margin-inline-start:auto}
+.bcol-h .skel{background:var(--wash-strong)}.bcol-h .skel.end{margin-inline-start:auto}
+.stagestrip .bone-chip{display:inline-flex;align-items:center;flex:none;height:40px;padding:0 12px;border-radius:var(--radius-full);background:var(--surface);box-shadow:inset 0 0 0 1px var(--rule-strong)}
+.kc3{display:grid;gap:2px;padding:12px 12px 10px;border-radius:14px;background:var(--surface);box-shadow:var(--shadow-1)}
+.kc3 .n{font-weight:var(--weight-strong);line-height:1.3}
+.kc3 .a{color:var(--ink-mute);font-size:var(--m);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* What is next, and its quiet days at its right; on a narrow card the days go under it, and a long step ends in an ellipsis. */
+.kc3 .nx{display:flex;flex-wrap:wrap;margin-top:6px;color:var(--ink-soft);white-space:nowrap}
+.kc3 .nxt{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.kc3 .ft{display:flex;align-items:center;gap:8px;margin-top:8px;padding-top:8px;border-top:1px solid var(--rule)}
+/* A deal's amount is a length: the rule over a card's foot is filled as far as its amount goes against the largest on the board, in Home's block blue, amber when it has stalled. */
+/* A card's amount as every list draws one: a block before its figure, as long as the amount against the largest on the board; blue in play, amber stalled, grey once closed. */
+.kc3 .amb{flex:0 1 auto;min-inline-size:4px;block-size:10px;margin-inline-end:-2px;border-radius:3px;background:color-mix(in oklch,var(--accent-fill) 48%,var(--surface))}
+.kc3 .ft>b,.kc3 .ft>.meta{flex:none}
+/* A narrow card keeps inside itself: the date goes under the amount rather than past the card's edge. */
+.kc3 .ft{min-width:0;flex-wrap:wrap;row-gap:2px}
+.kc3 .amb.stale{background:var(--chart-warn)}
+.kc3 .amb.rest{background:var(--rule-strong)}
+.slot{height:104px;border-radius:14px;border:1.5px dashed var(--accent-ink);background:var(--surface);opacity:.7}
+.landed{position:relative;display:none}
+.landed .kc3{box-shadow:none;background:none;outline:1.5px dashed var(--accent-ink);outline-offset:-1.5px}
+.landed .kc3>*{opacity:.55}
+.needpop{position:relative;margin-top:12px;width:auto;min-width:0;display:grid;gap:6px;padding:14px}
+.needpop::before{content:"";position:absolute;left:28px;bottom:100%;border:7px solid #0000;border-bottom-color:var(--surface)}
+.needpop .pop-f{display:flex;flex-direction:column-reverse;align-items:stretch;gap:4px;margin-top:6px}
+.kc3.drag{position:absolute;z-index:5;left:47%;top:262px;width:232px;rotate:2deg;box-shadow:var(--shadow-pop)}
+.morec{justify-self:center;padding:4px 10px;color:var(--ink-mute);font-weight:var(--weight-strong)}
+.strip{justify-items:center;align-content:start;gap:6px;padding:14px 0;color:var(--ink-mute);font-weight:var(--weight-medium)}
+@media (max-width:639.98px){
+  .brd{display:flex;gap:var(--space-3);margin:0 calc(-1 * var(--gutter));padding:0 var(--gutter);overflow:hidden}
+  .bcol{flex:0 0 78%}
+  .bcol-h,.kc3.drag,.slot,.strip{display:none}
+  .stagestrip button b{margin-inline-start:2px}
+}
+@media (max-width:639.98px){.viewbar .views{-webkit-mask:linear-gradient(90deg,#000 calc(100% - 32px),#0000);mask:linear-gradient(90deg,#000 calc(100% - 32px),#0000)}
+}
+.dt tr.sel td:first-child{box-shadow:none}
+.savepop .cv-opt{display:flex;align-items:center;gap:10px;min-height:40px;padding:0 12px;border-radius:10px;box-shadow:inset 0 0 0 1px var(--rule-strong)}
+.savepop .cv-opt.on{box-shadow:inset 0 0 0 1.5px var(--accent-ink);background:var(--accent-wash)}
+.savepop .cv-opt input{flex:1;min-width:0;border:0;outline:0;background:none;padding:0;font-weight:var(--weight-strong)}
+.savepop .seg{display:flex}.savepop .seg>*{flex:1}
+.savepop .pop-f{display:flex;justify-content:flex-end;gap:6px}
+.filterbar .saveview{margin-inline-start:var(--space-2)}
+@media (max-width:639.98px){.filterbar .saveview{margin-inline-start:0}.fchips .chip .count{margin-inline-end:-5px}
+}
+.pic{max-width:100%;height:auto;overflow:visible}
+.pic text{font:500 12px var(--font);fill:var(--ink-mute)}
+.pic text.cap{font-size:14px;font-weight:650;fill:var(--ink)}
+.pic text.sub{fill:var(--ink-mute)}
+.pic .pc rect{fill:#fff;stroke:#cfd4dd;stroke-width:1.5}
+.pic .pc.old rect{fill:#f7f8fa}
+.pic .pc.old{filter:drop-shadow(0 1px 1.5px rgb(21 23 28 / .08))}
+.pic .pc.gone rect{fill:none;stroke-dasharray:3 4;stroke:#c3c8d2}
+.pic .pc.gone .l,.pic .pc.gone .t0{opacity:.35}
+.pic .pc .t{stroke:none}
+.pic .pc .l{fill:none;stroke:#d9dde4;stroke-width:3;stroke-linecap:round}
+.pic .pc:not(.old):not(.gone){filter:drop-shadow(0 2px 4px rgb(47 91 211 / .18))}
+.pic .tr{fill:none;stroke:var(--accent-fill);stroke-width:2;stroke-linecap:round;opacity:.35}
+.pic .stream{fill:none;stroke-width:30;stroke-linecap:round}
+.pic .stream.thin{stroke-width:16}
+.pic .crm{fill:var(--accent-fill);filter:drop-shadow(0 8px 16px rgb(47 91 211 / .35))}
+.pic text.ok{fill:var(--ink-soft)}.pic text.you{fill:var(--accent-ink);font-weight:650}
+.pic .badge{fill:var(--accent-fill);stroke:#fff;stroke-width:2.5}
+.pic .landed rect{fill:#fff;stroke:var(--good);stroke-width:1.5}
+.pic .landed text{fill:var(--good);font-weight:650}
+.nonext{color:var(--warn);font-weight:var(--weight-medium);white-space:nowrap}
+
+/* The list and the board */
+.saveview.changed{color:var(--accent-ink)}
+.bcol-h .stg{width:42px}
+.boardsum{display:inline-flex;align-items:center;gap:10px}
+.strip .stg{inline-size:28px}
+@media (max-width:639.98px){
+  .filterbar .saveview{box-shadow:none;background:none;padding:0 4px}
+}
+@media (max-width:639.98px){
+  .filterbar .seg.only-phone{margin-inline-start:auto}
+}
+@media (max-width:639.98px){
+  .filterbar:not(:has(.fchips)){-webkit-mask:none;mask:none}
+}
+
+/* Corrections */
+.kc3 .nx{align-items:center;gap:2px 8px}
+.kc3 .nx .age{flex:none;margin-inline-start:auto}
+.cmenu-h{padding:6px 10px 4px;color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium)}
+.pop-f{display:flex;align-items:center;justify-content:flex-end;gap:var(--space-2);margin-top:var(--space-3)}
+.lkv{color:inherit}
+.skel-t{animation:late-in 0s 120ms both}
+.skel-r{display:flex;align-items:center;gap:var(--space-6);height:44px;padding:0 var(--pad);border-bottom:1px solid var(--rule)}
+.skel-r:last-child{border-bottom:0}
+/* A phone's rows wait in the shape they will have: the name and its figure, under them where it belongs and its day. */
+@media (max-width:639.98px){
+  .skel-r{display:grid;grid-template-columns:22px minmax(0,1fr) auto;align-items:center;gap:8px 12px;height:65px;padding-block:10px}
+  .skel-r>.sq{grid-row:1/3}
+  .skel-r>.skel:nth-child(2){min-inline-size:45%}
+  .skel-r>.skel:nth-child(4){min-inline-size:30%}
+  .skel-r>.only-phone{justify-self:end}
+}
+.state h2{color:var(--ink);font-size:var(--b)}
+.state p{max-width:44ch}
+.state .btn{margin-top:var(--space-1)}
+.pager{display:grid;place-items:center;height:48px}
+/* A change by someone else: the row's ground tints, then fades. */
+.dt tr.live td,.plist li.live,.kc3.live{animation:lit 1.2s var(--ease)}
+.dt td:focus-visible{outline:2px solid var(--focus);outline-offset:-2px;border-radius:6px}
+.dt tr:has(a.name:focus-visible) td{background:var(--accent-wash)}
+.dt .pen{visibility:hidden;inset-inline-start:auto;inset-inline-end:4px}
+.dt td:hover>.pen,.dt td:focus>.pen{visibility:visible}
+.dt td.r>.pen{inset-inline-end:auto;inset-inline-start:4px}
+.dt tbody tr:hover td{background:color-mix(in oklch,var(--ink) 2.5%,var(--surface))}
+.dt tbody tr.sel:hover td{background:var(--accent-wash)}
+.vrow{display:flex;align-items:center;gap:2px}
+.vrow>button:first-child{flex:1}
+.fadd{display:grid;gap:10px;width:264px;max-width:100%}
+.fadd-h{display:inline-flex;align-items:center;gap:4px;font-weight:var(--weight-strong)}
+.fadd-q{min-height:36px}
+.fadd-list{display:grid;gap:1px;max-height:240px;overflow:auto}
+.fadd-list.tall{max-height:320px}
+.fadd-opt{display:flex;align-items:center;gap:10px;width:100%;min-height:34px;padding:0 8px;border-radius:9px;font-weight:var(--weight-medium);cursor:pointer}
+.fadd-opt:focus-visible{outline:0;background:var(--wash-strong)}
+@media (hover:hover){.fadd-opt:hover{background:var(--wash)}
+}
+.fadd-two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+/* A day's two ends have room for the day as the browser writes it, clear of the calendar mark. The
+   named spans show a half row where they scroll on; a phone's sheet shows them all. */
+.fadd:has(.fadd-two [type=date]){width:304px}
+.fadd-two [type=date]{min-width:0;padding-inline:10px 36px;background-position:right 10px center}
+[dir=rtl] .fadd-two [type=date]{background-position:left 10px center}
+.fadd-list.spans{max-height:227px}
+@media (max-width:639.98px){.fadd,.fadd:has(.fadd-two [type=date]){width:100%}.fadd-list.spans{max-height:none}}
+.fadd-ago{display:grid;gap:1px;padding-block-end:8px;border-block-end:1px solid var(--rule)}
+.fadd-ago .fadd-opt{gap:4px}
+.fadd-ago .fadd-opt.on{background:var(--wash-strong)}
+.fadd-ago .in{min-height:36px;margin-block-start:4px}
+.fsheet-chips{display:flex;flex-wrap:wrap;gap:8px}
+.fsheet-x{display:flex;margin-inline-start:-10px}
+/* While another view's rows are read, the ones on screen fade, so they are not taken for its own. */
+crm-table :is(.dt tbody,.plist){transition:opacity var(--fast) var(--ease)}
+crm-table.reading :is(.dt tbody,.plist){opacity:.45;transition-delay:200ms}
+.sheet-t{margin-bottom:12px;font-size:var(--b);font-weight:var(--weight-heavy)}
+@media (min-width:640px){.bulkpop{width:288px}
+}
+/* With rows ticked, the bar takes the page's foot: toasts rise above it, and the list ends clear of it. */
+.shell:has(.bulk) .toasts{bottom:96px}
+.page:has(.bulk){padding-bottom:calc(var(--dock) + 120px)}
+@media (max-width:639.98px){.shell:has(.bulk) .toasts{bottom:calc(var(--dock) + 72px)}
+}
+.bulk .cpop{white-space:normal}
+.recm{display:inline-flex;align-items:center;gap:4px}
+.seg>button{cursor:pointer}
+@media (pointer:coarse){.fadd-opt{min-height:var(--tap)}
+}
+
+/* ---- The board, running. */
+.kc3{position:relative;cursor:grab;touch-action:pan-y pan-x;user-select:none}
+.kc3.bone{display:grid;gap:10px;padding:14px;cursor:default}
+.kc3.drag{position:fixed;z-index:60;margin:0;pointer-events:none;rotate:2deg;box-shadow:var(--shadow-pop)}
+.brd.dragging{cursor:grabbing}
+.kmove{display:grid;place-items:center;width:24px;height:24px;margin:-4px -6px -4px 4px;border-radius:7px;color:var(--ink-mute);opacity:0}
+.kc3:hover .kmove,.kmove:focus-visible,.kmove[aria-expanded=true]{opacity:1}
+@media (pointer:coarse),(max-width:639.98px){.kmove{opacity:1;width:32px;height:32px}.kmove::after{content:"";position:absolute;inset:-6px}.kc3 a.n{padding-right:30px}
+}
+.needl{display:flex;align-items:flex-start;gap:6px;font-weight:var(--weight-strong);white-space:normal}
+.needl crm-i{margin-top:2px}
+.bcol.strip{cursor:pointer}
+.stagestrip button{cursor:pointer}
+.cv-opt{cursor:pointer}
+.kv .pen{position:static;translate:none;display:inline-grid;margin:-2px -4px -2px 6px;vertical-align:middle;opacity:0}
+.kv dd:hover>.pen,.kv .pen:focus-visible{opacity:1}
+@media (pointer:coarse){.kv .pen{position:relative;opacity:1;width:28px;height:28px}.kv .pen::after{content:"";position:absolute;inset:-8px}
+}
+.skel.tall{height:22px}
+.kc3 .ft .meta{white-space:nowrap}
+.kc3 .kmove{position:absolute;top:8px;right:8px;margin:0;background:var(--surface)}
+a.morec{display:block}
+.stagestrip button.on b{margin-inline-start:2px}
+.brd .landed{display:block}
+@media (max-width:639.98px){
+  .filterbar:has(.recm){flex-wrap:wrap}
+  .filterbar .recm{flex-basis:100%;order:3}
+}
+.state-a{display:flex;flex-wrap:wrap;justify-content:center;gap:var(--space-2)}
+/* A long address gives way in its middle, never mid-word on a new line */
+.lkv.mid{display:inline-flex;gap:0;min-width:0;max-width:100%;white-space:nowrap}
+.lkv.mid>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.lkv.mid>span:last-child{flex:none}
+/* In a table's cell an address keeps its one line, giving way in its middle. */
+.dt .lkv.mid wbr{display:none}
+.cst-t .mini .stream{stroke:color-mix(in oklch,var(--accent-fill) 22%,transparent)}
+.cst-t .mini .glow{fill:color-mix(in oklch,var(--accent-fill) 8%,transparent)}
+.cst.fresh .state-a{margin-top:4px}
+/* A table wider than its room scrolls sideways. */
+.sheet:has(>table.dt){overflow-x:auto}
+/* Its head being arranged: tinted as what is in play, a cross on each column that can go, a plus at its end. */
+.dt.arr thead th{background:var(--accent-wash)}
+.dt .th-x{display:inline-grid;place-items:center;inline-size:20px;block-size:20px;margin-inline-start:2px;border-radius:6px;color:var(--ink-mute);vertical-align:middle}
+.dt .c-add{inline-size:44px;text-align:end}
+@media (hover:hover){.dt .th-x:hover{background:var(--surface);color:var(--ink)}}
+.filterbar .end .btn.on{background:var(--accent-tint);color:var(--accent-ink)}
+
+/* Undo keeps its glyph on a phone too. */
+.toasts>.toast .btn:not(.icon) ui-icon{display:block}
+/* The filter glyph opens the filters: the sheet on a phone, a new filter on a computer. */
+.fglyph{display:inline-grid;place-items:center;width:32px;height:32px;border-radius:50%;color:var(--ink-mute);cursor:pointer}
+@media (hover:hover){.fglyph:hover{background:var(--wash);color:var(--ink)}}
+@media (max-width:639.98px){.fglyph{width:var(--tap);height:var(--tap);margin-inline:-6px}}
+/* A filter offered, not in force: dashed, a press adds it. */
+.chip.suggest{border-style:dashed;background:none;color:var(--ink-soft);gap:4px}
+@media (hover:hover){.chip.suggest:hover{color:var(--ink);background:var(--wash)}}
+.seg.worded>button{display:inline-flex;align-items:center;gap:6px;width:auto;padding-inline:10px;font-weight:var(--weight-medium)}
+/* The filter sheet stands as tall as it will need and puts its acts at its foot: what it holds changes under a press, and nothing a finger is about to press moves. */
+@media (max-width:639.98px){.cpop.fsheet:popover-open{display:flex;flex-direction:column;min-height:min(440px,80dvh)}.fsheet>.pop-f{margin-top:auto}}
+.fsheet-sort{display:grid;gap:8px;margin-block:12px}
+.fsheet-sort select{width:100%}
+/* A filter's chip: its body opens it to be changed, its cross takes it off. */
+.chip.fchip{gap:0;padding:0}
+.fchip-b{display:inline-flex;align-items:center;gap:6px;block-size:100%;padding-inline:11px 5px;border-start-start-radius:inherit;border-end-start-radius:inherit;color:inherit}
+.fchip-x{display:inline-grid;place-items:center;block-size:100%;padding-inline:3px 9px;border-start-end-radius:inherit;border-end-end-radius:inherit;color:var(--ink-mute)}
+@media (hover:hover){button.fchip-b:hover,.fchip-x:hover{background:var(--wash);color:var(--ink)}}
+@media (pointer:coarse){.chip.fchip::after{content:none}.fchip>button{position:relative}.fchip>button::after{content:"";position:absolute;inset:-8px 0}.fchip-x{padding-inline:6px 12px}}
+/* A number's comparison in words, as chips; the field list's two parts, headed; the field Enter takes, lit. */
+.fadd-cmp{display:flex;flex-wrap:wrap;gap:4px}
+.fadd-cmp .fadd-opt{width:auto;min-height:32px;padding:0 10px;border:1px solid var(--rule);border-radius:var(--radius-full)}
+.fadd-cmp .fadd-opt.on{border-color:var(--accent);background:var(--accent-wash);color:var(--accent-ink)}
+@media (pointer:coarse){.fadd-cmp .fadd-opt{min-height:44px}}
+.fadd-hd{margin:6px 8px 2px;color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium)}
+.fadd-opt.hot{background:var(--wash)}
+/* Open only is a switch, drawn off until pressed; then the stage's chip says Open. */
+.chip.opensw{gap:8px;background:var(--surface);color:var(--ink-soft);cursor:pointer}
+.minisw{position:relative;flex:none;inline-size:24px;block-size:14px;border-radius:var(--radius-full);background:var(--rule-strong)}
+.minisw::after{content:"";position:absolute;inset-block-start:2px;inset-inline-start:2px;inline-size:10px;block-size:10px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgb(21 23 28/.2)}
+@media (hover:hover){.chip.opensw:hover{color:var(--ink);background:var(--wash)}}

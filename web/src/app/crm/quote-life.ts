@@ -1,12 +1,12 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, ViewEncapsulation, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
-import { Api, QuoteLife as Life, Rec, refusal } from '../api';
-import { t } from '../i18n';
+import { Api, QuoteLife as Life, Rec, refusal } from '../base/api';
+import { t } from '../base/i18n';
 import { Toasts } from '../ui';
-import { daysTo, today, when } from './format';
+import { daysTo, today, when } from '../base/format';
 import { MailComposer } from './mail';
-import { Glyph, Info, Meaning } from './marks';
-import { Pop } from './pop';
+import { Glyph, Info, Meaning } from '../base/marks/marks';
+import { Pop } from '../base/marks/pop';
 
 /** The one act a quote offers now, for the record's head and a phone's pinned bar. */
 export interface QuoteAct { key: string; word: string; glyph?: Meaning; run: (from: HTMLElement) => void; filled: boolean }

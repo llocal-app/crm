@@ -1,9 +1,9 @@
 import { HttpClient } from '@angular/common/http';
 import { Service, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { Api, FileInfo, Page, Rec, refusal } from '../api';
-import { hourSpan, list, since, span, when } from './format';
-import { t } from '../i18n';
+import { Api, FileInfo, Page, Rec, refusal } from '../base/api';
+import { hourSpan, list, since, span, when } from '../base/format';
+import { t } from '../base/i18n';
 
 /**
  * A promise's time in words that say which promise it is: `Reply in 25m`, `Solve late by 20m`, `Solve: 8h left`. What is left

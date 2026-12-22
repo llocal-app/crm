@@ -1,12 +1,12 @@
 import { Component, ViewEncapsulation, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Api, Rec, refusal } from './api';
-import { Dialog } from './crm/form';
-import { fullDay, hourSpan, monthName, nowIn, today, zoneLabel } from './crm/format';
-import { Add, Face, Glyph, Info, Late } from './crm/marks';
+import { Api, Rec, refusal } from './base/api';
+import { Dialog } from './base/form/form';
+import { fullDay, hourSpan, monthName, nowIn, today, zoneLabel } from './base/format';
+import { Add, Face, Glyph, Info, Late } from './base/marks/marks';
 import { Holiday, Schedule, Support } from './crm/support';
-import { t } from './i18n';
-import { Week, zoneGroups } from './setup-week';
+import { t } from './base/i18n';
+import { Week, zoneGroups } from './base/setup/week';
 import { Toasts } from './ui';
 
 /**

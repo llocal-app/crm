@@ -1,16 +1,16 @@
 import { Component, ViewEncapsulation, computed, effect, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Api, Hit, refusal } from './api';
-import { t } from './i18n';
+import { Api, Hit, refusal } from './base/api';
+import { t } from './base/i18n';
 import { Toasts } from './ui';
 import { Decided, MailApi, Never, Outside, Unfiled as Item, ZoomAsk } from './mail-api';
 import { NotSales, goneSaid } from './crm/capture';
-import { daysTo, dayTime, list, since, span, until, when } from './crm/format';
-import { Dialog } from './crm/form';
-import { Lookup } from './crm/input';
-import { Count, Face, Glyph, Info } from './crm/marks';
-import { State } from './crm/state';
-import { again } from './crm/again';
+import { daysTo, dayTime, list, since, span, until, when } from './base/format';
+import { Dialog } from './base/form/form';
+import { Lookup } from './base/form/input';
+import { Count, Face, Glyph, Info } from './base/marks/marks';
+import { State } from './base/marks/state';
+import { again } from './base/again';
 
 /** What was done to a line here: shown in its place, with the way to it, until the page is left. */
 interface Done { key: string; said: string; link?: (string | number)[] }

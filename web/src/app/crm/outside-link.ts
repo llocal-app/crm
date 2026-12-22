@@ -1,11 +1,11 @@
 import { Component, ViewEncapsulation, computed, effect, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Api } from '../api';
-import { t } from '../i18n';
+import { Api } from '../base/api';
+import { t } from '../base/i18n';
 import { MailApi, Outside } from '../mail-api';
-import { again } from './again';
-import { daysTo } from './format';
-import { Count, Face, Glyph } from './marks';
+import { again } from '../base/again';
+import { daysTo } from '../base/format';
+import { Count, Face, Glyph } from '../base/marks/marks';
 
 /**
  * Home's line to From outside: there only while something captured with people not in the

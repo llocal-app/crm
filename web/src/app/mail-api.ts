@@ -1,8 +1,8 @@
 import { HttpClient } from '@angular/common/http';
 import { Service, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { Api, FileInfo } from './api';
-import { num } from './crm/format';
+import { Api, FileInfo } from './base/api';
+import { num } from './base/format';
 
 /** A message as the composer sends it, and as the server fills it in. */
 export interface Draft { record_id: number; person_id?: number; to?: string[]; cc?: string[]; bcc?: string[]; subject?: string; body?: string; template_id?: number; file_ids?: number[]; reply_to?: number; send_at?: string; key?: string; quote_id?: number }

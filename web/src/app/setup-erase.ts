@@ -1,11 +1,11 @@
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { Api, Rec, refusal } from './api';
-import { plural } from './crm/format';
-import { Face, Glyph, Info, Meaning, Tile } from './crm/marks';
-import { State } from './crm/state';
-import { SetupApi } from './setup-api';
-import { t } from './i18n';
+import { Api, Rec, refusal } from './base/api';
+import { plural } from './base/format';
+import { Face, Glyph, Info, Meaning, Tile } from './base/marks/marks';
+import { State } from './base/marks/state';
+import { SetupApi } from './base/setup/api';
+import { t } from './base/i18n';
 
 /** What an erase takes or leaves, one kind a line: its glyph, its count in words, and why, behind an (i). */
 interface Kind { key: string; glyph: Meaning; said: (n: number) => string; why?: string }

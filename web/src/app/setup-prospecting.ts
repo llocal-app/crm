@@ -1,10 +1,10 @@
 import { Component, ViewEncapsulation, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Api, refusal } from './api';
-import { dayIn } from './crm/format';
-import { Agent, Glyph, Info } from './crm/marks';
-import { State } from './crm/state';
-import { t } from './i18n';
+import { Api, refusal } from './base/api';
+import { dayIn } from './base/format';
+import { Agent, Glyph, Info } from './base/marks/marks';
+import { State } from './base/marks/state';
+import { t } from './base/i18n';
 import { Playbook, Playbooks, ProspectingApi } from './prospecting-api';
 import { Toasts } from './ui';
 
@@ -27,7 +27,7 @@ const blank: Playbook = { sells: '', buyers: '', problems: '', proof: '', tone: 
  */
 @Component({
   selector: 'app-setup-prospecting',
-  styleUrls: ['./crm/agent.css'],
+  styleUrls: ['./base/agent/agent.css'],
   encapsulation: ViewEncapsulation.None,
   imports: [Agent, Glyph, Info, RouterLink, State],
   styles: `

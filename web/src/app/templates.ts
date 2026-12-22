@@ -1,13 +1,13 @@
 import { Component, ElementRef, ViewEncapsulation, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { Api, Rec, refusal } from './api';
-import { Dialog } from './crm/form';
-import { Glyph, Info, Tile } from './crm/marks';
-import { State } from './crm/state';
-import { insertField, putWords, readWords } from './crm/words';
+import { Api, Rec, refusal } from './base/api';
+import { Dialog } from './base/form/form';
+import { Glyph, Info, Tile } from './base/marks/marks';
+import { State } from './base/marks/state';
+import { insertField, putWords, readWords } from './base/form/words';
 import { MailApi, Sequence, Template } from './mail-api';
 import { Toasts, quote } from './ui';
-import { t } from './i18n';
+import { t } from './base/i18n';
 
 type Editing = Partial<Template> & { name: string; folder: string; object: string; subject: string; body: string };
 const objects = ['lead', 'contact', 'account', 'opportunity', 'case'];

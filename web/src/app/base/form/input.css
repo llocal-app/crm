@@ -1,0 +1,14 @@
+/* A field's own inputs: a lookup, many picked, rich text. */
+
+.lk{position:relative}
+.lk>.i{position:absolute;top:11px;left:12px;color:var(--ink-mute);pointer-events:none}
+.newopt{margin-top:4px;border-top:1px solid var(--rule);border-radius:0 0 10px 10px;padding-top:10px}
+.newopt .t{color:var(--accent-ink)}
+.newopt .addone{margin:0 3px}
+.lk{position:relative}
+.lk-x{position:absolute;right:8px;top:50%;translate:0 -50%;display:grid;place-items:center;width:24px;height:24px;color:var(--ink-mute)}
+.lk-none{padding:8px 10px}
+.manypick{display:flex;flex-wrap:wrap;gap:6px}
+.manypick .chip{cursor:pointer}
+.richbox{display:grid;gap:4px}
+.rich-tools{display:flex;gap:2px}

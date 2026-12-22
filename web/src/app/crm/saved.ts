@@ -1,9 +1,9 @@
 import { Component, ElementRef, afterNextRender, computed, inject, input, output, signal, viewChild } from '@angular/core';
-import { Api, Rec, refusal } from '../api';
-import { t } from '../i18n';
+import { Api, Rec, refusal } from '../base/api';
+import { t } from '../base/i18n';
 import { Toasts } from '../ui';
-import { Dialog, onward } from './form';
-import { Face, Glyph, Info, Late } from './marks';
+import { Dialog, onward } from '../base/form/form';
+import { Face, Glyph, Info, Late } from '../base/marks/marks';
 import { Macro, Step, Support } from './support';
 
 /** The case's own words a saved reply can carry, as a person calls them. */

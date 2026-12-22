@@ -1,0 +1,29 @@
+/* The Recycle Bin. */
+
+.sheet{background:var(--surface);border-radius:var(--radius-l);box-shadow:var(--shadow-1);overflow:hidden}
+.binrow{display:grid;grid-template-columns:28px minmax(0,1fr) 120px auto;align-items:center;gap:var(--space-4);min-height:56px;padding:8px var(--pad);border-top:1px solid var(--rule)}
+.binrow:first-child{border-top:0}
+.b-t{display:grid;min-width:0}
+.b-t b,.b-t .meta{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.b-who{display:inline-flex;align-items:center;gap:8px;min-width:0;color:var(--ink-soft);white-space:nowrap;overflow:hidden}
+.b-d{text-align:right;color:var(--ink-mute);font-size:var(--m);white-space:nowrap}
+.b-left{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+.b-left crm-share{width:48px}
+@media (max-width:639.98px){
+  .binrow{grid-template-columns:28px minmax(0,1fr) auto;grid-template-areas:"i t r" "i l r";gap:4px 12px;padding-block:10px}
+  .binrow crm-tile{grid-area:i;align-self:start}
+  .b-t{grid-area:t}
+  .b-t b,.b-t .meta{white-space:normal}
+  .b-left{grid-area:l}
+  .binrow .btn{grid-area:r;min-height:var(--tap)}
+}
+.skel-t{animation:late-in 0s 120ms both}
+.skel-r{display:flex;align-items:center;gap:var(--space-6);height:44px;padding:0 var(--pad);border-bottom:1px solid var(--rule)}
+.skel-r:last-child{border-bottom:0}
+.phead{display:flex;align-items:center;gap:12px;margin-bottom:var(--space-5)}
+.phead .lg{display:grid;place-items:center;width:44px;height:44px;border-radius:14px;background:var(--wash-strong);color:var(--ink-soft)}
+.phead .meta{margin-left:auto}
+
+/* A note, call or meeting stands by its glyph, where a record has its tile. */
+.b-g{display:grid;place-items:center;width:28px;height:28px;border-radius:8px;background:var(--wash);color:var(--ink-soft)}
+@media (max-width:639.98px){.b-g{grid-area:i;align-self:start}}

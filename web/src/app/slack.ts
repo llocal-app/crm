@@ -1,13 +1,13 @@
 import { Component, ViewEncapsulation, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Api, Hit, refusal } from './api';
-import { dayTime, list, span, when } from './crm/format';
-import { Dialog } from './crm/form';
-import { Lookup } from './crm/input';
-import { Glyph, Info, Late, Meaning, Tile } from './crm/marks';
-import { State } from './crm/state';
-import { t } from './i18n';
-import { AlertLine, AlertLog, SetupApi, SlackReading, SlackRoom } from './setup-api';
+import { Api, Hit, refusal } from './base/api';
+import { dayTime, list, span, when } from './base/format';
+import { Dialog } from './base/form/form';
+import { Lookup } from './base/form/input';
+import { Glyph, Info, Late, Meaning, Tile } from './base/marks/marks';
+import { State } from './base/marks/state';
+import { t } from './base/i18n';
+import { AlertLine, AlertLog, SetupApi, SlackReading, SlackRoom } from './base/setup/api';
 import { Toasts } from './ui';
 
 const kindGlyph: Record<SlackRoom['kind'], Meaning> = { shared: 'company', mpim: 'people', internal: 'chat' };

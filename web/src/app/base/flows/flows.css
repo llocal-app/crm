@@ -1,0 +1,321 @@
+/* Automation (docs/DESIGN-CRM.md, 6.20): the flows, a flow as sentences on a rail with its runs beside it, the
+   work that is due, and the addresses flows call. On the kit's tokens and the CRM's three sizes. */
+
+/* ---- The flows, listed. Red is only a run that failed. */
+.fwl li{display:flex;align-items:center;gap:var(--space-3);min-height:64px;padding:8px var(--pad);border-top:1px solid var(--rule)}
+.fwl li:first-child{border-top:0}
+.fwl li.off .tile{background:var(--wash-strong);color:var(--ink-mute)}
+.fwl-n{flex:1;min-width:0;display:grid;gap:1px}
+.fwl-n .meta{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fwl li.off .fwl-n b{color:var(--ink-soft)}
+.fwl-r{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex:none;min-width:150px;white-space:nowrap}
+.fwl-n:focus-visible,.fwl-r:focus-visible,.fwr-n:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:8px}
+.fwl .pp-on{flex:none;min-width:74px}
+.fwl-only{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 var(--space-3)}
+.fwl-only .chip{gap:6px}
+.fwl-h{margin:var(--space-6) 0 var(--space-3);color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium)}
+.fwr{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:var(--space-3)}
+.fwr li{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto 1fr auto;align-items:center;gap:6px 12px;padding:var(--space-4) var(--pad)}
+.fwr-i{position:relative;display:inline-grid;grid-row:span 1}
+.fwr-g{position:absolute;right:-7px;bottom:-7px;display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--surface);box-shadow:var(--shadow-1);color:var(--ink-soft)}
+.fwr-g .i{width:12px;height:12px}
+.fwr-s{grid-column:1 / -1;align-self:start;color:var(--ink-soft);line-height:1.45}
+.fwr-r{grid-column:1 / -1}
+.fw-mini{display:flex;align-items:center;flex:none}
+.fw-mini i{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--surface);box-shadow:inset 0 0 0 1.5px var(--rule-strong);color:var(--ink-soft)}
+.fw-mini i+i{margin-left:14px;position:relative}
+.fw-mini i+i::before{content:'';position:absolute;right:100%;top:50%;width:14px;height:1.5px;background:var(--rule-strong)}
+.fw-mini i.dark{background:#1b1e24;color:#fff;box-shadow:none}
+.fwl .fw-mini i{width:22px;height:22px}
+.fwl .fw-mini i+i{margin-left:8px}
+.fwl .fw-mini i+i::before{width:8px}
+.fwr-f{grid-column:1 / -1;display:flex;align-items:center;gap:8px;min-height:36px;margin-top:6px}
+.fwr-f select{flex:1;min-width:0;min-height:36px;padding-block:0;border-radius:10px}
+.fwr-f .btn{margin-left:auto;flex:none}
+.fwr-p{display:flex;align-items:flex-start;gap:6px;flex:1;color:var(--ink-soft);font-size:var(--m)}
+
+/* ---- A flow: its head, then the rail of sentences with the runs beside it. */
+.back{display:inline-flex;align-items:center;gap:4px;min-height:32px;margin-bottom:var(--space-2);color:var(--ink-mute);font-weight:var(--weight-medium)}
+.back:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:6px}
+.fw-head{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-3);margin-bottom:var(--space-5)}
+.fw-ht{flex:1 1 320px;min-width:0;display:grid;gap:4px}
+.fw-acts{display:flex;gap:var(--space-3)}
+input.fw-name{field-sizing:content;width:auto;max-width:100%;min-width:200px;min-height:0;height:40px;padding:0 8px;margin-left:-8px;border:0;border-radius:10px;box-shadow:none;background:none;font-size:var(--d);font-weight:var(--weight-heavy);letter-spacing:-.022em;line-height:1.15}
+input.fw-name:hover{background:var(--wash)}
+input.fw-name:focus{background:var(--surface);box-shadow:inset 0 0 0 1.5px var(--accent-ink)}
+input.fw-name.invalid{box-shadow:inset 0 0 0 1.5px var(--bad)}
+.fw-state{display:flex;flex-wrap:wrap;align-items:center;gap:6px var(--space-4);min-height:28px}
+.btn.on{background:var(--accent-tint);box-shadow:inset 0 0 0 1.5px var(--accent-ink);color:var(--accent-ink)}
+.fw-ver{display:flex;flex-wrap:wrap;align-items:center;gap:8px var(--space-4);margin-bottom:var(--space-4);padding:10px 10px 10px var(--pad);border-radius:var(--radius-l);background:var(--accent-wash)}
+.fw-ver.stop{background:var(--warn-wash)}
+.fw-ver p{flex:1 1 260px}
+.fw-ver ul{flex:1 1 100%;order:3;display:grid;gap:4px;color:var(--warn)}
+.fw-ver li{display:flex;align-items:flex-start;gap:8px}
+.fw-ver li .i{margin-top:2px}
+.fw{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:var(--space-6);align-items:start}
+.fw:not(:has(.fw-runs)){grid-template-columns:minmax(0,760px)}
+.fw-main{min-width:0;display:grid;gap:var(--space-4)}
+.fw-try{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 10px 10px var(--pad);border-radius:var(--radius-l);border:1.5px dashed var(--accent-line);background:var(--accent-wash)}
+.fw-try label{font-weight:var(--weight-strong)}
+.fw-try crm-lookup{flex:1 1 220px;min-width:0}
+.fw-try .late,.fw-try>.meta{flex:1 1 100%;white-space:normal}
+
+.fw-rail{position:relative;display:grid;gap:10px}
+.fw-rail::before{content:"";position:absolute;top:22px;bottom:22px;left:21px;width:2px;background:var(--rule-strong)}
+.fw-step,.fw-fork,.fw-gap,.fw-addrow{position:relative;display:grid;grid-template-columns:44px minmax(0,1fr);gap:var(--space-3);align-items:start}
+.fw-node{position:relative;z-index:1;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--surface);box-shadow:var(--shadow-1);color:var(--ink-soft)}
+.fw-node.dark{background:#1b1e24;color:#fff;box-shadow:none}
+.fw-node[title]{cursor:pointer}
+.fw-node.sm{width:26px;height:26px;margin:0 9px;background:var(--ground);box-shadow:inset 0 0 0 1.5px var(--rule-strong)}
+.fw-node.dash{background:var(--ground);box-shadow:none;border:1.5px dashed var(--edge);color:var(--ink-mute)}
+.fw-step.bad>.fw-node{box-shadow:0 0 0 1.5px var(--bad);color:var(--bad)}
+.fw-card{min-width:0;border-radius:var(--radius-l);background:var(--surface);box-shadow:var(--shadow-1);transition:box-shadow var(--fast) var(--ease)}
+.fw-card.bone{display:flex;align-items:center;gap:var(--space-4);height:48px;padding:0 var(--pad)}
+.fw-step.open>.fw-card{box-shadow:0 0 0 1.5px var(--accent-ink),0 0 0 4px var(--accent-tint)}
+.fw-step.bad>.fw-card{box-shadow:0 0 0 1.5px var(--bad)}
+.fw-step.over>.fw-card{box-shadow:0 -3px 0 var(--accent-fill),var(--shadow-1)}
+.fw-step.sub{margin-left:28px}
+.fw-line{display:flex;align-items:center;gap:2px;width:100%;min-height:48px;text-align:left}
+button.fw-line,.fw-open{cursor:pointer}
+/* When and If start their words where each Then does, after its grip. */
+button.fw-line{gap:12px;padding:6px 14px 6px 30px;border-radius:var(--radius-l)}
+.fw-open{flex:1;min-width:0;display:flex;align-items:center;gap:12px;min-height:48px;padding:6px 14px 6px 4px;border-radius:var(--radius-l);text-align:left}
+button.fw-line:focus-visible,.fw-open:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+.fw-line .vgrip{flex:none;width:20px;height:36px;margin-left:4px;opacity:.35}
+.fw-step:hover .vgrip,.fw-line .vgrip:focus-visible{opacity:1}
+.fw-k{flex:none;width:40px;color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium)}
+.fw-kn{display:block;font-size:11px;font-weight:var(--weight-regular);white-space:nowrap}
+.fw-s{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;line-height:1.3}
+.fw-s>b{font-weight:var(--weight-heavy)}
+.fw-o{display:inline-flex;align-items:center;gap:8px}
+.fw-w{display:contents}
+.fw-w .chip{height:26px;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.fw-w .chip.need{background-color:var(--accent-wash);box-shadow:none;border:1px dashed var(--accent-line);color:var(--accent-ink)}
+.fw-w select.chip.need{display:inline-block;width:auto;min-height:0;field-sizing:content;padding:0 26px 0 10px;font:inherit;font-weight:var(--weight-medium);line-height:normal;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1.5 1.75 6 6.25l4.5-4.5' fill='none' stroke='%235d6370' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center;background-size:10px 7px;cursor:pointer}
+.fw-w code,.rn code,.wh-n code{padding:2px 7px;border-radius:7px;background:var(--wash);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;overflow-wrap:anywhere}
+.fw-if{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px 8px;color:var(--ink-soft)}
+.fw-else{flex:none;color:var(--ink-mute);font-size:var(--m)}
+.fw-line>.i:last-child,.fw-open>.i:last-child{flex:none;color:var(--ink-mute)}
+.fw-would{display:flex;align-items:flex-start;gap:8px;margin:0 var(--pad) 10px 56px;padding:8px 12px;border-radius:10px;background:var(--accent-wash);color:var(--ink)}
+.fw-step:not(.sub)>.fw-card>.fw-line:first-child+.fw-would{margin-left:calc(var(--pad) + 52px)}
+.fw-would .i{margin-top:3px;color:var(--accent-ink)}
+.fw-would .late .i{color:inherit}
+.fw-would.skip{background:var(--wash);color:var(--ink-mute)}
+.fw-would.skip .i{color:var(--ink-mute)}
+.fw-would.bad,.fw-would.stop{background:var(--bad-wash)}
+.fw-would.stop{background:var(--wash);color:var(--ink-soft)}
+.fw-would.todo{background:var(--warn-wash)}
+.fw-would.todo .i{color:var(--warn)}
+.fw-would .late{white-space:normal;align-items:flex-start}
+.fw-fork{align-items:center;min-height:30px;color:var(--ink-soft);font-weight:var(--weight-strong)}
+.fw-gap{min-height:0}
+.fw-gap button{grid-column:2;justify-self:start;padding:2px 8px;border-radius:8px;cursor:pointer}
+.fw-gap button:focus-visible,.fw-add:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.fw-addrow{grid-template-columns:minmax(0,1fr)}
+.fw-add{display:inline-flex;align-items:center;gap:var(--space-3);justify-self:start;border-radius:22px;color:var(--accent-ink);font-weight:var(--weight-strong);cursor:pointer}
+.fw-addrow .late{margin-left:56px;white-space:normal}
+
+/* A step's small form. */
+.fs{display:grid;gap:var(--space-3);padding:4px var(--pad) var(--pad) calc(var(--pad) + 52px)}
+.fw-step .fw-card>.fs{padding-left:var(--pad)}
+.fs .field>select,.fs .field>input,.fs .field>textarea{min-height:40px}
+.fs textarea{min-height:64px}
+.fs-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:var(--space-3);align-items:end}
+.fs-two>.seg{display:flex;align-self:end}.fs-two>.seg>*{flex:1}
+.fs-row{display:flex;gap:8px}
+.fs-row .seg{flex:1;display:flex}.fs-row .seg>*{flex:1}
+input.fs-n,.fs .field>input.fs-n{width:96px;flex:none}
+.fs-tie{display:flex;align-items:center;gap:8px;margin:0;color:var(--ink-soft);font-size:var(--m)}
+.fs-tie crm-i{color:var(--ink-mute);flex:none}
+.fs-h{max-width:200px}
+.fs-f{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:32px}
+.fs-f .seg>*{height:28px;font-size:var(--m)}
+.fs-v{display:grid;gap:6px}
+.fs-v li{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr) auto;align-items:center;gap:6px}
+.fs-v li>.late{grid-column:1 / -1;white-space:normal}
+.fs-v select,.fs-v input{min-height:38px;padding-block:0}
+.fs .late{white-space:normal;align-items:flex-start}
+
+/* ---- Runs: each a row of dots; a failed one says at which step and why. */
+.fw-runs{position:sticky;top:120px;max-height:calc(100dvh - 140px);overflow:auto}
+.fw-runs .card-h{border-bottom:1px solid var(--rule)}
+.rn>li{border-top:1px solid var(--rule)}
+.rn>li:first-child{border-top:0}
+.rn-h{display:flex;align-items:center;gap:10px;width:100%;min-height:60px;padding:8px var(--pad);text-align:left;cursor:pointer}
+.rn-h:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+@media (hover:hover){.rn-h:hover{background:var(--wash)}}
+.rn-t{flex:1;min-width:0;display:grid}
+.rn-t b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rn-e{flex:none;min-width:58px;text-align:right;white-space:nowrap}
+.rn-w{display:inline-flex;align-items:center;gap:5px;color:var(--ink-soft);font-size:var(--m);font-weight:var(--weight-medium)}
+.rn-fail{display:grid;gap:8px;margin:0 var(--pad) var(--space-3);padding:10px 12px;border-radius:12px;background:var(--bad-wash)}
+.rn-fail>p:first-child{color:var(--bad);line-height:1.4}
+.rn-fail>p:first-child b{color:var(--ink)}
+.rn-a{display:flex;flex-wrap:wrap;gap:8px}
+.rn-wait{padding:0 var(--pad) 12px}
+.rn-steps{display:grid;gap:6px;padding:0 var(--pad) 14px}
+.rn-steps li{display:grid;grid-template-columns:20px minmax(0,1fr);align-items:start;gap:8px;line-height:1.4}
+.rn-n{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--wash-strong);color:var(--ink-soft);font-size:11px;font-weight:var(--weight-strong)}
+.rn-steps li.bad .rn-n{background:var(--bad-wash);color:var(--bad)}
+.rn-steps li.meta .rn-n{background:none}
+.rn-d{min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+.rn-d .late{white-space:normal;align-items:flex-start}
+.rn-steps a:not(.rchip){color:var(--accent-ink)}
+.rn-bone{display:flex;align-items:center;height:60px;padding:0 var(--pad)}
+.fw-runs .state.small .run{margin-bottom:6px}
+
+/* ---- Work: whether it runs by itself, what is due, what gave up. */
+.wo{display:grid;gap:var(--space-5);max-width:880px;margin-bottom:var(--space-4);padding:var(--space-5) var(--pad)}
+.wo-by{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.wo-end{display:grid;place-items:center;width:28px;height:28px;border-radius:9px;background:var(--wash-strong);color:var(--ink-soft)}
+.wo-e{display:grid;justify-items:center;gap:4px}
+.wo-e small{color:var(--ink-mute);font-size:11px;white-space:nowrap}
+.wo-by>.lnk{margin-bottom:18px}
+.wo-k{max-width:880px}
+.wo-k li{display:flex;flex-wrap:wrap;align-items:center;gap:4px var(--space-3);min-height:52px;padding:8px var(--pad);border-top:1px solid var(--rule)}
+.wo-k li:first-child{border-top:0}
+.wo-w{display:flex;flex-wrap:wrap;gap:4px 14px;white-space:nowrap}
+.wo-due{color:var(--accent-ink);font-weight:var(--weight-strong)}
+.wo-t{flex:1 1 240px;min-width:0;display:grid;margin-left:6px}
+.wo-n{display:flex;flex-wrap:wrap;gap:var(--space-4) var(--space-8)}
+.wo-n p,.wo-n a{display:flex;align-items:baseline;gap:8px;color:var(--ink-mute);text-decoration:none}
+.wo-n a:hover span{text-decoration:underline}
+.wo-c{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
+.wo-n b{color:var(--ink);font-size:clamp(28px,1.4rem + 1.4vw,36px);letter-spacing:-.03em;line-height:1;font-variant-numeric:tabular-nums}
+.wo-n .bad b,.wo-n .bad span{color:var(--bad)}
+.wo-l{max-width:880px}
+.wo-l li{display:flex;align-items:center;gap:var(--space-3);padding:12px var(--pad);border-top:1px solid var(--rule)}
+.wo-l li:first-child{border-top:0}
+.wo-j{flex:1;min-width:0;display:grid;gap:2px}
+.wo-j .late{white-space:normal;align-items:flex-start;font-weight:var(--weight-medium)}
+
+/* ---- The addresses flows call. A secret is shown once. */
+.wh-form,.wh-made{display:grid;gap:var(--space-4);max-width:640px;margin-bottom:var(--space-4);padding:var(--space-5) var(--pad) var(--pad)}
+.wh-made>p{display:flex;align-items:center;gap:8px}
+.wh-made>p .i{color:var(--good)}
+.wh-sec{display:flex;gap:8px}
+.wh-sec textarea{flex:1;min-width:0}
+.wh-l{max-width:880px}
+.wh-l li{display:flex;align-items:center;gap:var(--space-3);min-height:60px;padding:8px 10px 8px var(--pad);border-top:1px solid var(--rule)}
+.wh-l li:first-child{border-top:0}
+.wh-l li>.i{color:var(--ink-mute)}
+.wh-n{flex:1;min-width:0;display:grid;justify-items:start;gap:3px}
+.wh-n code{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wh-u{display:flex;flex-wrap:wrap;gap:2px 14px}
+.wh-sec textarea{min-height:0;field-sizing:content;overflow-wrap:anywhere;word-break:break-all;resize:none}
+.wh-q{display:inline-flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px}
+
+@media (max-width:1099.98px){.fw{grid-template-columns:minmax(0,1fr)}.fw-runs{position:static;max-height:none}}
+@media (max-width:639.98px){
+  .fwl li{flex-wrap:wrap;gap:8px 12px;padding:12px var(--space-4)}
+  .fwl-n{flex:1 1 60%}
+  .fwl-n .meta{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+  .fwl-r{order:3;flex:1 1 60%;justify-content:flex-start;min-width:0;padding-left:40px}
+  .fwl .pp-on{order:2;min-height:var(--tap)}
+  .fwr{grid-template-columns:minmax(0,1fr)}
+  .fw-head{gap:8px}
+  .fw-ht{flex-basis:100%}
+  input.fw-name{font-size:22px;min-width:0;width:100%}
+  .fw-head>.grow{display:none}
+  /* On a phone Try it and Save stay in reach, pinned under the bar as the steps pass under them. */
+  .fw-head{display:contents}
+  .fw-ht{margin-bottom:4px}
+  .fw-acts{position:sticky;top:56px;z-index:20;gap:8px;margin:0 calc(-1 * var(--gutter)) var(--space-4);padding:8px var(--gutter);background:var(--ground)}
+  .fw-acts{flex-wrap:nowrap}
+  .fw-acts>.btn{flex:1}
+  /* Once the page's head has scrolled away, the strip names the flow, its way back and whether it is on, beside Try it and Save: one head at a time. */
+  .fw-pin{flex:1 1 auto;display:flex;align-items:center;gap:6px;min-width:0;min-height:var(--tap);color:var(--ink);font-size:var(--s)}
+  .fw-pin.gone{display:none}
+  .fw-pin:not(.gone)~.btn{flex:none}
+  .fw-pin b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:var(--weight-strong)}
+  .fw-pin .meta{flex:none;margin-left:auto}
+  .fw-tabs{margin:0 calc(-1 * var(--gutter)) var(--space-4);padding-inline:var(--gutter);border-bottom:1px solid var(--rule)}
+  .fw-tabs .count{margin-left:2px}
+  .fw:not(.runs) .fw-runs,.fw.runs .fw-main{display:none}
+  .fw-rail::before{left:17px}
+  .fw-step,.fw-fork,.fw-gap{grid-template-columns:36px minmax(0,1fr);gap:8px}
+  .fw-node{width:36px;height:36px}
+  .fw-node .i{width:16px;height:16px}
+  .fw-node.sm{margin:0 5px}
+  .fw-step.sub{margin-left:14px}
+  button.fw-line,.fw-open{align-items:flex-start;padding:12px 10px 12px 12px;gap:8px}
+  .fw-open{padding-left:2px}
+  button.fw-line{padding-left:28px}
+  .fw-line .vgrip{height:44px;opacity:.5}
+  .fw-k{width:auto;line-height:20px}
+  .fw-s{flex-basis:0}
+  .fw-else{order:5;flex-basis:100%;padding-left:0}
+  button.fw-line{flex-wrap:wrap}
+  button.fw-line>.fw-s{flex:1 1 60%}
+  .fw-line>.i:last-child,.fw-open>.i:last-child{position:absolute;top:14px;right:12px}
+  .fw-card{position:relative}
+  button.fw-line,.fw-open{padding-right:36px}
+  .fw-would{margin:0 12px 10px}
+  .fs,.fw-step .fw-card>.fs{padding:4px 12px 12px}
+  .fs-v li{grid-template-columns:minmax(0,1fr) auto}
+  .fs-v li>select:first-child{grid-column:1 / -1}
+  .wo{padding:var(--space-4)}
+  .wo-n{gap:var(--space-3) var(--space-6)}
+  .wh-l li{flex-wrap:wrap}
+  .wh-sec{flex-wrap:wrap}.wh-sec .btn{flex:1 1 100%}
+}
+.fw-num{position:absolute;right:-4px;bottom:-4px;display:grid;place-items:center;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:var(--surface);box-shadow:inset 0 0 0 1.5px var(--rule-strong);color:var(--ink-soft);font-size:11px;font-weight:var(--weight-strong);font-variant-numeric:tabular-nums}
+.fw-step.bad .fw-num{box-shadow:inset 0 0 0 1.5px var(--bad);color:var(--bad)}
+.rn-d{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}
+.rn-steps li.skip .rn-d,.rn-steps li.skip .rn-n{color:var(--ink-mute)}
+.rn-foot{display:flex;gap:8px;align-items:center;padding:0 var(--pad) 14px;margin:0}
+.fwr .fw-w.fwr-s{display:block;line-height:32px}
+.fwr .fw-w.fwr-s>.chip{display:inline-flex;vertical-align:middle;margin:0 4px}
+.fwr .fw-w .chip{height:24px;font-size:var(--m)}
+.fw-fix{padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.fw-step.todo>.fw-node{box-shadow:0 0 0 1.5px var(--warn);color:var(--warn)}
+.fw-step.todo .fw-num{box-shadow:inset 0 0 0 1.5px var(--warn);color:var(--warn)}
+.wh-l li>.lnk{flex:none}
+.wh-u{flex:none;white-space:nowrap}
+.wh-form .field .late{margin-top:6px}
+.fwl-clash{display:block;color:var(--warn);font-size:var(--m)}
+.fw-holds{display:flex;align-items:center;gap:6px;margin:0 var(--pad) 8px}
+.fs-starts{display:flex;flex-wrap:wrap;gap:6px}
+.fs-starts .chip{min-height:34px}
+.fs-starts.invalid{border-radius:12px;box-shadow:0 0 0 1.5px var(--bad)}
+.fw-hint{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0;padding:10px 12px;border-radius:12px;background:var(--warn-wash);font-size:var(--m)}
+.fw-hint>crm-i{color:var(--warn)}
+.fw-hint>span{flex:1 1 200px;min-width:0}
+@media (max-width:640px){.fs-starts .chip{min-height:44px}}
+/* A run's dots, said once in words over the runs. */
+.rn-key{display:flex;flex-wrap:wrap;gap:4px 14px;margin:0;padding:8px var(--pad);border-bottom:1px solid var(--rule);color:var(--ink-mute);font-size:var(--m)}
+.rn-key>span{display:inline-flex;align-items:center;gap:6px}
+.fw-else-how{margin:6px 0 0;font-size:var(--m)}
+/* The step's number under Then wears the node's badge, so the badge reads as that number. */
+.fw-numk{display:inline-grid;place-items:center;min-width:16px;height:16px;margin-inline-start:3px;padding:0 3px;border-radius:8px;box-shadow:inset 0 0 0 1.5px var(--rule-strong);color:var(--ink-soft);font-weight:var(--weight-strong);font-variant-numeric:tabular-nums}
+app-flow-step{display:block}
+/* A step that says what skills a case needs: each a tick, its kind quietly beside it. */
+.fs-sk{display:flex;flex-wrap:wrap;gap:6px}
+.fs-sk .chip{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+.fs-sk .chip .meta{font-size:var(--m)}
+@media (max-width:639.98px){.fs-sk .chip{min-height:44px}}
+
+/* An activity's words, each a chip that drops; the field to type another after them. */
+.fs-words{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:4px;border:1px solid var(--rule-strong);border-radius:12px;background:var(--surface)}
+.fs-words.invalid{box-shadow:0 0 0 1.5px var(--bad)}
+.fs-words .chip{display:inline-flex;align-items:center;gap:2px;padding-inline-end:2px}
+.fs-words .chip .x{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;cursor:pointer}
+.fs-words input{flex:1;min-width:140px;border:0;box-shadow:none;background:none}
+.fs-many{align-items:center;flex-wrap:wrap}
+.fs .fs-many>input.fs-n,.fs .field .fs-many>input.fs-n{width:84px}
+.fs-many>.seg{flex:none;display:flex}
+.seg.fs-seg{display:flex;flex-wrap:wrap;max-width:100%}.seg.fs-seg>*{flex:1 0 auto}
+.fs-chk{display:flex;align-items:center;gap:8px;min-height:36px;cursor:pointer}
+.fs-two>.meta{align-self:center}
+/* Why a run started, and why it ended. */
+.rn-why{display:flex;align-items:baseline;gap:8px;margin:0;padding:0 var(--pad) 10px;color:var(--ink-soft);font-size:var(--m)}
+.rn-why>crm-i{flex:none;translate:0 2px}
+.rn-why .fw-w{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px;margin-inline-start:4px}
+@media (max-width:639.98px){.fs-words .chip .x{width:44px;height:44px}.fs-words input{min-height:44px}.fs-chk{min-height:44px}}
+.fs-slp{display:flex;align-items:flex-start;gap:5px;margin-block-start:4px}
+.fs-slp .i{flex:none;margin-block-start:2px}
+/* A run's call outside, where it stands now: its mark in the colour contract, a press to the address's log. */
+.rn-sent{display:inline-flex;align-items:center;gap:4px;font-size:var(--m);font-weight:var(--weight-medium);color:var(--ink-soft)}
+.rn-sent.sent .i{color:var(--good)}
+.rn-sent.waiting,.rn-sent.held{color:var(--warn)}
+.rn-sent.failed{color:var(--bad)}

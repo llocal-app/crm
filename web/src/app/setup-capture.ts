@@ -1,13 +1,13 @@
 import { Component, ViewEncapsulation, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Api, refusal } from './api';
-import { t } from './i18n';
+import { Api, refusal } from './base/api';
+import { t } from './base/i18n';
 import { Toasts } from './ui';
 import { CaptureRules, MailApi } from './mail-api';
 import { Chips } from './crm/capture';
-import { Dialog } from './crm/form';
-import { Glyph, Info } from './crm/marks';
-import { State } from './crm/state';
+import { Dialog } from './base/form/form';
+import { Glyph, Info } from './base/marks/marks';
+import { State } from './base/marks/state';
 
 /** The six steps every automatic write is judged by, first match wins: said once, behind the page's (i). */
 const steps = () => [

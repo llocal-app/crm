@@ -1,13 +1,13 @@
 import { Component, ElementRef, HostListener, ViewEncapsulation, computed, effect, inject, input, signal, viewChild, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { Api, Rec, refusal } from './api';
-import { daysTo, isoDay, plural, toDate, today, when } from './crm/format';
-import { t } from './i18n';
+import { Api, Rec, refusal } from './base/api';
+import { daysTo, isoDay, plural, toDate, today, when } from './base/format';
+import { t } from './base/i18n';
 import { NgTemplateOutlet } from '@angular/common';
-import { Count, Face, Glyph, Late, Meaning, Share, TaskMark, Tile } from './crm/marks';
-import { Pop } from './crm/pop';
+import { Count, Face, Glyph, Late, Meaning, Share, TaskMark, Tile } from './base/marks/marks';
+import { Pop } from './base/marks/pop';
 import { Toasts } from './ui';
-import { State } from './crm/state';
+import { State } from './base/marks/state';
 
 const views = [
   { key: 'today', label: 'Today' },

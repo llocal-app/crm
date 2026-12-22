@@ -1,9 +1,9 @@
 import { Component, ElementRef, ViewEncapsulation, afterRenderEffect, computed, effect, inject, input, output, resource, signal, untracked } from '@angular/core';
 import { MailApi } from '../mail-api';
-import { Api } from '../api';
-import { t } from '../i18n';
-import { first, isoDay, list, num, timeOf, toDate, weekdayName, when } from './format';
-import { Face } from './marks';
+import { Api } from '../base/api';
+import { t } from '../base/i18n';
+import { first, isoDay, list, num, timeOf, toDate, weekdayName, when } from '../base/format';
+import { Face } from '../base/marks/marks';
 
 /**
  * When everyone asked is free, as a strip to pick from: the days that have a free time, and

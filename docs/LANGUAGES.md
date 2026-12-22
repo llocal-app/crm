@@ -13,7 +13,7 @@ needs no second style sheet. This is how, what was rejected, and what is left to
 <crm-state [line]="t('list.none_yet', 'No {plural, lower} yet', { plural: o.plural_label })" />
 ```
 
-`t` (`web/src/app/i18n.ts`) looks the key up in the person's catalog and falls back to the
+`t` (`base/web/i18n.ts`) looks the key up in the person's catalog and falls back to the
 English beside it. Patterns are ICU MessageFormat, the subset both sides implement:
 `{name}`, `{n, number}`, `{n, number, percent}`, `{label, lower}`,
 `{n, plural, =0 {…} one {# …} other {# …}}` (CLDR's categories, from `Intl.PluralRules` in the
@@ -97,7 +97,7 @@ The pseudo-locales can be chosen through the API, never from a menu.
 
 ## 4. Formatting
 
-`web/src/app/crm/format.ts` takes the language from `i18n.ts` and keeps one formatter of each
+`base/web/format.ts` takes the language from `i18n.ts` and keeps one formatter of each
 kind a language: dates and times (`when`, `dayIn`, `fullDay`), relative days (`Intl.
 RelativeTimeFormat`: "Yesterday", "in 15 days", "wczoraj", "za 30 dni"), numbers (`num`),
 percents (`pct`), lengths of time (`span`, unit formats: `3h 20m`, `3 godz. 20 min`), money

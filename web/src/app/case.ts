@@ -1,23 +1,23 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { again } from './crm/again';
+import { again } from './base/again';
 import { Component, ElementRef, ViewEncapsulation, afterRenderEffect, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { Router, RouterLink } from '@angular/router';
-import { AccountSummary, Api, FileInfo, Past, Reader, Rec, RelatedList, Stage, refusal } from './api';
-import { appName } from './app';
-import { About } from './crm/about';
-import { Dialog, RecordForm } from './crm/form';
-import { called, dayTime, daysTo, first, isoDay, list, nowIn, since, span, timeOf, toDate, when, zoneLabel } from './crm/format';
-import { KeyRow, Keys, statusKey, told, typing } from './crm/keys';
-import { Clock, Count, Face, FileMark, Glyph, HeldClock, Info, Late, Meaning, Met, Priority, Rated, SkillMark, Status, Tile, Was } from './crm/marks';
-import { Lookup } from './crm/input';
+import { AccountSummary, Api, FileInfo, Past, Reader, Rec, RelatedList, Stage, refusal } from './base/api';
+import { appName } from './base/shell/app';
+import { About } from './base/record/about';
+import { Dialog, RecordForm } from './base/form/form';
+import { called, dayTime, daysTo, first, isoDay, list, nowIn, since, span, timeOf, toDate, when, zoneLabel } from './base/format';
+import { KeyRow, Keys, statusKey, told, typing } from './base/marks/keys';
+import { Clock, Count, Face, FileMark, Glyph, HeldClock, Info, Late, Meaning, Met, Priority, Rated, SkillMark, Status, Tile, Was } from './base/marks/marks';
+import { Lookup } from './base/form/input';
 import { CasePick, Merge } from './crm/merge';
-import { Pop } from './crm/pop';
-import { RunFlow } from './crm/run-flow';
+import { Pop } from './base/marks/pop';
+import { RunFlow } from './base/record/run-flow';
 import { ReplyDock } from './crm/reply';
 import { Split } from './crm/split';
 import { Answer, CaseRef, CaseSkill, Clock as Promised, Handing, Links, Place, Present, Routed, Said, SkillType, Support, Waits, counted, dated, drawn, failed, practice, pressing, soon, waited } from './crm/support';
-import { Part, parts, slot, t } from './i18n';
+import { Part, parts, slot, t } from './base/i18n';
 import { BytesPipe, Toasts, quote } from './ui';
 
 interface Seg { t: string; href?: string; at?: boolean }
@@ -71,7 +71,7 @@ function fold(body: string): [string, string] {
  */
 @Component({
   selector: 'app-case',
-  styleUrls: ['./crm/record.css', './crm/case.css'],
+  styleUrls: ['./base/record/record.css', './crm/case.css'],
   encapsulation: ViewEncapsulation.None,
   imports: [About, BytesPipe, CasePick, Clock, Count, Dialog, Face, FileMark, Glyph, HeldClock, Info, Keys, Late, Lookup, Merge, Met, NgTemplateOutlet, Pop, Priority, Rated, RecordForm, ReplyDock, RouterLink, RunFlow, SkillMark, Split, Status, Tile, Was],
   host: { class: 'cs', '[class.side]': 'tab() === "customer"', '(document:keydown)': 'keyed($event)' },

@@ -1,19 +1,19 @@
 import { Component, computed, effect, inject, signal, ViewEncapsulation } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { t } from './i18n';
-import { Api, Forecast, Group, Rec, refusal } from './api';
-import { Approvals } from './crm/approvals';
+import { t } from './base/i18n';
+import { Api, Forecast, Group, Rec, refusal } from './base/api';
+import { Approvals } from './base/record/approvals';
 import { FirstRun } from './crm/first-run';
-import { called, daysTo, first, isoDay, monthName, pct, plural, quarterStart as fiscalQuarter, quietDays, span, today, wall, when } from './crm/format';
-import { Age, Clock, Delta, Glyph, Hidden, Late, Priority, Share, StageMark, Status, TaskMark, Tile } from './crm/marks';
+import { called, daysTo, first, isoDay, monthName, pct, plural, quarterStart as fiscalQuarter, quietDays, span, today, wall, when } from './base/format';
+import { Age, Clock, Delta, Glyph, Hidden, Late, Priority, Share, StageMark, Status, TaskMark, Tile } from './base/marks/marks';
 import { counted, promised, ranOut, ringOf, soon } from './crm/support';
-import { againstPace } from './crm/pace';
-import { ReportsApi } from './reports-api';
+import { againstPace } from './base/reports/pace';
+import { ReportsApi } from './base/reports/api';
 import { SalesApi } from './sales-api';
-import { again } from './crm/again';
-import { Shell } from './crm/shell';
+import { again } from './base/again';
+import { Shell } from './base/shell/shell';
 import { Toasts } from './ui';
-import { State } from './crm/state';
+import { State } from './base/marks/state';
 import { OutsideLink } from './crm/outside-link';
 
 interface Item { kind: 'task' | 'event' | 'case'; rec: Rec; time: string; at: number; title: string; sub: string; done?: boolean; waiting?: boolean }

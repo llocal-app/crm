@@ -1,11 +1,11 @@
 import { Component, ViewEncapsulation, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { AgentLine } from './agent-line';
-import { Api, refusal } from './api';
-import { Glyph, Meaning, Status } from './crm/marks';
-import { t } from './i18n';
-import { Automation, ImportCheck, ImportPlan, SetupApi } from './setup-api';
-import { MoveTrack, agentReads, rebuildKinds, sourceIn, sourceOf, titleOf, trackOf } from './setup-move-track';
+import { AgentLine } from './base/agent/line';
+import { Api, refusal } from './base/api';
+import { Glyph, Meaning, Status } from './base/marks/marks';
+import { t } from './base/i18n';
+import { Automation, ImportCheck, ImportPlan, SetupApi } from './base/setup/api';
+import { MoveTrack, agentReads, rebuildKinds, sourceIn, sourceOf, titleOf, trackOf } from './base/import/track';
 import { Toasts } from './ui';
 
 /** Where a draft opens here. */
@@ -26,7 +26,7 @@ const made: Record<string, string> = {
  */
 @Component({
   selector: 'app-setup-rebuild',
-  styleUrls: ['./crm/import.css', './crm/pull.css'],
+  styleUrls: ['./base/import/import.css', './base/import/pull.css'],
   encapsulation: ViewEncapsulation.None,
   imports: [AgentLine, Glyph, MoveTrack, RouterLink, Status],
   template: `

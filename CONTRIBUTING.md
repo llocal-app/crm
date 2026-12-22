@@ -26,7 +26,7 @@ go vet ./... && go test ./...
 - **The least code that does it.** No comment where the code says it, no defensive check that
   hides a bug, no new dependency unless the CRM can't do without it.
 - **Every language and place:** a sentence a person reads is one catalog message, every date,
-  number and amount goes through `web/src/app/crm/format.ts`, and layout uses logical
+  number and amount goes through `base/web/format.ts`, and layout uses logical
   properties. A new message has its English extracted (`I18N_WRITE=1 go test -run
   TestTheCatalog .`) and its Polish in `i18n/pl.json`.
 - **Screens work at 390 and 1280 pixels wide,** with a Playwright spec at both, and every

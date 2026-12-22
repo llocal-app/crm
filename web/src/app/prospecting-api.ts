@@ -1,9 +1,9 @@
 import { HttpClient } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { t } from './i18n';
-import { Meaning } from './crm/marks';
-import { RunDot } from './crm/marks-setup';
+import { t } from './base/i18n';
+import { Meaning } from './base/marks/marks';
+import { RunDot } from './base/marks/marks-setup';
 
 export type ProspectState = 'researching' | 'waiting' | 'sent' | 'replied' | 'discarded' | 'skipped';
 export type Cue = 'waiting' | 'form' | 'booked' | 'quote' | 'replied' | 'stalled' | 'new_at_account' | 'untouched' | 'quiet';

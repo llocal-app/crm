@@ -1,14 +1,14 @@
 import { Component, ElementRef, ViewEncapsulation, afterRenderEffect, computed, effect, inject, input, signal, viewChild, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { Api, Attendee, Rec, refusal } from './api';
-import { isoDay, span, wall } from './crm/format';
+import { Api, Attendee, Rec, refusal } from './base/api';
+import { isoDay, span, wall } from './base/format';
 import { NgTemplateOutlet } from '@angular/common';
-import { t } from './i18n';
+import { t } from './base/i18n';
 import { Toasts } from './ui';
-import { Count, Face, Glyph, TaskMark, Tile, hueOf } from './crm/marks';
-import { Pop } from './crm/pop';
-import { Shell } from './crm/shell';
-import { State } from './crm/state';
+import { Count, Face, Glyph, TaskMark, Tile, hueOf } from './base/marks/marks';
+import { Pop } from './base/marks/pop';
+import { Shell } from './base/shell/shell';
+import { State } from './base/marks/state';
 
 type View = 'day' | 'week' | 'month';
 interface Ev { rec: Rec; start: Date; end: Date; allDay: boolean; past: boolean; theirs: boolean }

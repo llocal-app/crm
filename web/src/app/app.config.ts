@@ -2,7 +2,7 @@ import { provideHttpClient, withFetch } from '@angular/common/http';
 import { ApplicationConfig, Injectable, inject, provideBrowserGlobalErrorListeners } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { RouterStateSnapshot, TitleStrategy, provideRouter, withComponentInputBinding } from '@angular/router';
-import { appName } from './app';
+import { appName } from './base/shell/app';
 import { routes } from './app.routes';
 
 /** The browser's tab: the screen's title, then the app's name ("Items · Team list"). */

@@ -1,15 +1,15 @@
 import { Component, ViewEncapsulation, computed, effect, inject, signal, untracked } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { Api, Rec, refusal } from './api';
-import { Dialog } from './crm/form';
-import { dayTime, list, minuteOf, plural, since, weekdayName } from './crm/format';
-import { Face, Glyph, Info, Meaning, Share, Tile } from './crm/marks';
-import { RunDot, RunMark } from './crm/marks-setup';
-import { State } from './crm/state';
+import { Api, Rec, refusal } from './base/api';
+import { Dialog } from './base/form/form';
+import { dayTime, list, minuteOf, plural, since, weekdayName } from './base/format';
+import { Face, Glyph, Info, Meaning, Share, Tile } from './base/marks/marks';
+import { RunDot, RunMark } from './base/marks/marks-setup';
+import { State } from './base/marks/state';
 import { Connections, Enrolee, Enrolled, MailApi, Sequence, Step, Template } from './mail-api';
 import { Toasts } from './ui';
-import { t } from './i18n';
+import { t } from './base/i18n';
 
 type Editing = Pick<Sequence, 'name' | 'send_days' | 'from_minute' | 'to_minute' | 'is_active' | 'steps'> & { id?: number };
 const most = 250;

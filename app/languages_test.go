@@ -32,12 +32,12 @@ var (
 // sources are the files the CRM's words are written in.
 func sources(t *testing.T) []string {
 	var out []string
-	for _, root := range []string{".", "app", "engine", "web/src/app"} {
+	for _, root := range []string{".", "app", "engine", "base/web", "web/src/app"} {
 		err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
 			if err != nil {
 				return err
 			}
-			if d.IsDir() && path != root && (root == "." || strings.Contains(path, "node_modules")) {
+			if d.IsDir() && path != root && (root == "." || path == "web/src/app/base") {
 				return filepath.SkipDir
 			}
 			if !d.IsDir() && (strings.HasSuffix(path, ".go") && !strings.HasSuffix(path, "_test.go") || strings.HasSuffix(path, ".ts") && !strings.HasSuffix(path, ".spec.ts")) {

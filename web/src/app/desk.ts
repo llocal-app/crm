@@ -1,17 +1,17 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, ViewEncapsulation, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
-import { again } from './crm/again';
+import { again } from './base/again';
 import { Router, RouterLink } from '@angular/router';
-import { Api, Reader, Rec, refusal } from './api';
-import { called, first, list, plural, since, span, when } from './crm/format';
-import { KeyRow, Keys, statusKey, told, typing } from './crm/keys';
-import { Clock, Count, Face, Glyph, HeldClock, Key, Late, Priority, Rated, SkillMark, Status } from './crm/marks';
+import { Api, Reader, Rec, refusal } from './base/api';
+import { called, first, list, plural, since, span, when } from './base/format';
+import { KeyRow, Keys, statusKey, told, typing } from './base/marks/keys';
+import { Clock, Count, Face, Glyph, HeldClock, Key, Late, Priority, Rated, SkillMark, Status } from './base/marks/marks';
 import { Merge } from './crm/merge';
-import { Pop } from './crm/pop';
-import { Shell } from './crm/shell';
-import { State } from './crm/state';
+import { Pop } from './base/marks/pop';
+import { Shell } from './base/shell/shell';
+import { State } from './base/marks/state';
 import { CaseTeam, CaseView, Held, Macro, Support, Waits, counted, failed, promised, ranOut, ringOf, soon, waited } from './crm/support';
-import { t } from './i18n';
+import { t } from './base/i18n';
 import { Toasts, quote } from './ui';
 import { sets, shared } from './crm/saved';
 

@@ -1,16 +1,16 @@
 import { Component, Injector, ViewEncapsulation, afterEveryRender, afterNextRender, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { Api, Rec, refusal } from './api';
-import { dayIn, dayTime, plural, since, when } from './crm/format';
-import { Dialog } from './crm/form';
-import { Face, Glyph, Info, Late, Meaning, Share } from './crm/marks';
-import { LinkMark } from './crm/marks-setup';
-import { State } from './crm/state';
+import { Api, Rec, refusal } from './base/api';
+import { dayIn, dayTime, plural, since, when } from './base/format';
+import { Dialog } from './base/form/form';
+import { Face, Glyph, Info, Late, Meaning, Share } from './base/marks/marks';
+import { LinkMark } from './base/marks/marks-setup';
+import { State } from './base/marks/state';
 import { App, Box, Channel, Conn, Connections as Data, Failure, MailApi, MailSettings, MyCapture, ZoomPeople, backKey, pieces, systemName } from './mail-api';
 import { Chips } from './crm/capture';
 import { Toasts } from './ui';
-import { t } from './i18n';
-import { AgentLine } from './agent-line';
+import { t } from './base/i18n';
+import { AgentLine } from './base/agent/line';
 import { SlackRooms } from './slack';
 
 /** What was granted, in words: what each system calls it is behind the word. */

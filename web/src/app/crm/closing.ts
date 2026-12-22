@@ -1,9 +1,9 @@
 import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
-import { Api, Field, Need, Rec, Stage } from '../api';
-import { t } from '../i18n';
-import { lower, today, when } from './format';
-import { InputOf } from './input';
-import { Glyph } from './marks';
+import { Api, Field, Need, Rec, Stage } from '../base/api';
+import { t } from '../base/i18n';
+import { lower, today, when } from '../base/format';
+import { InputOf } from '../base/form/input';
+import { Glyph } from '../base/marks/marks';
 
 export interface Closed { stage?: Stage; values: Rec; note: string }
 

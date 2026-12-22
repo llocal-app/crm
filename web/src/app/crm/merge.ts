@@ -1,10 +1,10 @@
 import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
-import { Api, Rec, refusal } from '../api';
-import { Dialog } from './form';
-import { called, plural } from './format';
-import { Glyph, Priority, Status, Was } from './marks';
+import { Api, Rec, refusal } from '../base/api';
+import { Dialog } from '../base/form/form';
+import { called, plural } from '../base/format';
+import { Glyph, Priority, Status, Was } from '../base/marks/marks';
 import { Toasts } from '../ui';
-import { t } from '../i18n';
+import { t } from '../base/i18n';
 import { Said, Support, dated } from './support';
 
 const listed = ['number', 'subject', 'stage_id', 'priority', 'contact_id', 'account_id', 'updated_at', 'created_at', 'solved_at', 'merged_into_id', 'description'];

@@ -8,6 +8,15 @@ import (
 	"testing"
 )
 
+func screenFiles() []string {
+	var out []string
+	for _, in := range []string{"base/web/*.ts", "base/web/*/*.ts", "web/src/app/*.ts", "web/src/app/crm/*.ts"} {
+		files, _ := filepath.Glob(in)
+		out = append(out, files...)
+	}
+	return out
+}
+
 // The dictionary of marks (docs/DESIGN-CRM.md, section 4) is one table, in the screens' code. This
 // holds the table to itself and the screens to the table: a drawing is in one entry and a
 // meaning in one entry, so neither can come to mean two things; every drawing is drawn and
@@ -22,7 +31,7 @@ func TestTheDictionaryOfMarks(t *testing.T) {
 		}
 		return string(b)
 	}
-	table, drawn, doc := read("web/src/app/crm/marks-shell.ts")+read("web/src/app/crm/marks.ts"), read("web/src/app/crm/glyphs-shell.css")+read("web/src/app/crm/glyphs.css"), read("docs/DESIGN-CRM.md")
+	table, drawn, doc := read("base/web/marks/marks-shell.ts")+read("base/web/marks/marks.ts"), read("base/web/marks/glyphs-shell.css")+read("base/web/marks/glyphs.css"), read("docs/DESIGN-CRM.md")
 
 	glyphs := regexp.MustCompile(`(?m)^  \['([\w-]+)', '[^']+', \[([^\]]+)\]\],$`).FindAllStringSubmatch(table, -1)
 	if len(glyphs) < 80 {
@@ -68,9 +77,7 @@ func TestTheDictionaryOfMarks(t *testing.T) {
 
 	// The screens: every file of the app but the dictionary itself and the kit's own.
 	byHand := regexp.MustCompile(`class="(?:[^"]* )?(` + strings.Join(classes, "|") + `|i-[a-z][\w-]*)(?: [^"]*)?"`)
-	files, _ := filepath.Glob("web/src/app/*.ts")
-	more, _ := filepath.Glob("web/src/app/crm/*.ts")
-	for _, file := range append(files, more...) {
+	for _, file := range screenFiles() {
 		if strings.HasSuffix(file, "marks.ts") || strings.HasSuffix(file, "marks-shell.ts") {
 			continue
 		}
@@ -94,7 +101,7 @@ func TestTheFirstLoadDrawsTheShell(t *testing.T) {
 		}
 		return string(b)
 	}
-	table, after, _ := strings.Cut(read("web/src/app/crm/marks-shell.ts"), "] as const;")
+	table, after, _ := strings.Cut(read("base/web/marks/marks-shell.ts"), "] as const;")
 	drawingOf := map[string]string{}
 	for _, g := range regexp.MustCompile(`(?m)^  \['([\w-]+)', '[^']+', \[([^\]]+)\]\],$`).FindAllStringSubmatch(table, -1) {
 		for _, m := range regexp.MustCompile(`'([\w-]+)'`).FindAllStringSubmatch(g[2], -1) {
@@ -105,7 +112,7 @@ func TestTheFirstLoadDrawsTheShell(t *testing.T) {
 	sheets := map[string]map[string]bool{}
 	for _, sheet := range []string{"glyphs-shell.css", "glyphs.css"} {
 		sheets[sheet] = map[string]bool{}
-		for _, r := range rules.FindAllStringSubmatch(read("web/src/app/crm/"+sheet), -1) {
+		for _, r := range rules.FindAllStringSubmatch(read("base/web/marks/"+sheet), -1) {
 			sheets[sheet][r[1]+r[2]] = true
 		}
 	}
@@ -116,8 +123,8 @@ func TestTheFirstLoadDrawsTheShell(t *testing.T) {
 	}
 
 	named := after
-	for _, f := range []string{"app.ts", "crm/shell.ts", "crm/launcher.ts"} {
-		named += read("web/src/app/" + f)
+	for _, f := range []string{"app.ts", "shell.ts", "launcher.ts"} {
+		named += read("base/web/shell/" + f)
 	}
 	for _, w := range regexp.MustCompile(`['"]([\w-]+)['"]`).FindAllStringSubmatch(named, -1) {
 		if d, ok := drawingOf[w[1]]; ok && !sheets["glyphs-shell.css"][d] {
@@ -125,10 +132,8 @@ func TestTheFirstLoadDrawsTheShell(t *testing.T) {
 		}
 	}
 
-	shellOnly := map[string]bool{"web/src/app/app.ts": true, "web/src/app/crm/launcher.ts": true, "web/src/app/crm/marks.ts": true}
-	files, _ := filepath.Glob("web/src/app/*.ts")
-	more, _ := filepath.Glob("web/src/app/*/*.ts")
-	for _, file := range append(files, more...) {
+	shellOnly := map[string]bool{"base/web/shell/app.ts": true, "base/web/shell/launcher.ts": true, "base/web/marks/marks.ts": true}
+	for _, file := range screenFiles() {
 		if strings.Contains(read(file), "marks-shell'") && !shellOnly[file] {
 			t.Errorf("%s asks for marks-shell.ts: a screen asks for its marks from marks.ts, whose Glyph brings the screens' drawings", file)
 		}

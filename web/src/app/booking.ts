@@ -1,14 +1,14 @@
 import { Component, ElementRef, ViewEncapsulation, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Api, Rec, refusal } from './api';
-import { Dialog } from './crm/form';
-import { first, minuteOf, span, weekdayName } from './crm/format';
-import { Face, Glyph, Info } from './crm/marks';
-import { LinkMark } from './crm/marks-setup';
-import { State } from './crm/state';
+import { Api, Rec, refusal } from './base/api';
+import { Dialog } from './base/form/form';
+import { first, minuteOf, span, weekdayName } from './base/format';
+import { Face, Glyph, Info } from './base/marks/marks';
+import { LinkMark } from './base/marks/marks-setup';
+import { State } from './base/marks/state';
 import { BookingPage, Hours, MailApi, MeetingLink } from './mail-api';
 import { Toasts, quote } from './ui';
-import { t } from './i18n';
+import { t } from './base/i18n';
 
 const week = [1, 2, 3, 4, 5, 6, 0];
 /** The hours the week shows unless a page keeps hours outside them. */

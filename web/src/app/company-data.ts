@@ -1,13 +1,13 @@
 import { Component, DestroyRef, ViewEncapsulation, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Api, Rec, refusal } from './api';
-import { Dialog } from './crm/form';
-import { dayIn, dayTime, list } from './crm/format';
-import { Count, Face, Glyph, Info, Tile } from './crm/marks';
-import { State } from './crm/state';
-import { ValueOf } from './crm/value';
+import { Api, Rec, refusal } from './base/api';
+import { Dialog } from './base/form/form';
+import { dayIn, dayTime, list } from './base/format';
+import { Count, Face, Glyph, Info, Tile } from './base/marks/marks';
+import { State } from './base/marks/state';
+import { ValueOf } from './base/list/value';
 import { CompanyMatch, EnrichApi, LineState, Run, RunLine, pageName } from './enrich-api';
-import { t } from './i18n';
+import { t } from './base/i18n';
 import { Toasts } from './ui';
 
 /** A value as the page draws it: its field, a record that holds it, and how it stands. */

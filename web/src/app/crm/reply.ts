@@ -1,11 +1,11 @@
 import { Component, ElementRef, afterRenderEffect, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Api, FileInfo, Rec, refusal } from '../api';
+import { Api, FileInfo, Rec, refusal } from '../base/api';
 import { Toasts } from '../ui';
-import { t } from '../i18n';
-import { first, since } from './format';
-import { Add, Face, FileMark, Glyph, Info, Key, Status, Was } from './marks';
-import { Pop } from './pop';
+import { t } from '../base/i18n';
+import { first, since } from '../base/format';
+import { Add, Face, FileMark, Glyph, Info, Key, Status, Was } from '../base/marks/marks';
+import { Pop } from '../base/marks/pop';
 import { SavedReply, sets, shared } from './saved';
 import { Applied, Links, Macro, Support, practice } from './support';
 

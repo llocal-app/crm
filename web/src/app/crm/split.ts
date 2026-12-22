@@ -1,9 +1,9 @@
 import { Component, computed, inject, input, output, signal } from '@angular/core';
-import { Api, Reader, Rec, refusal } from '../api';
-import { t } from '../i18n';
-import { Dialog } from './form';
-import { dayTime } from './format';
-import { Glyph, Info, Priority } from './marks';
+import { Api, Reader, Rec, refusal } from '../base/api';
+import { t } from '../base/i18n';
+import { Dialog } from '../base/form/form';
+import { dayTime } from '../base/format';
+import { Glyph, Info, Priority } from '../base/marks/marks';
 import { CaseRef, Said, Support } from './support';
 
 let sheets = 0;

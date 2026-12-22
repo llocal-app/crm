@@ -1,8 +1,8 @@
 import { Component, ElementRef, ViewEncapsulation, input, output, signal, viewChild } from '@angular/core';
-import { t } from '../i18n';
+import { t } from '../base/i18n';
 import { Never } from '../mail-api';
-import { Add, Glyph, Meaning } from './marks';
-import { Pop } from './pop';
+import { Add, Glyph, Meaning } from '../base/marks/marks';
+import { Pop } from '../base/marks/pop';
 
 /**
  * A list of addresses or domains edited where it stands: each a chip with its cross, and one

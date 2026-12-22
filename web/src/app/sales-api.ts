@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { ConvertOffer, Forecast, Need, Next, Path, Rec, Tag, held } from './api';
+import { ConvertOffer, Forecast, Need, Next, Path, Rec, Tag, held } from './base/api';
 
 /** What only a record's or a sales screen's own parts ask of the server (a record's path, its moves and Convert, its tags, an entry changed or deleted, an account's domains, the forecast), kept out of the first screen's load. */
 @Service()

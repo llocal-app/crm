@@ -1,13 +1,13 @@
 import { Component, ViewEncapsulation, computed, inject, signal } from '@angular/core';
 import { Title } from '@angular/platform-browser';
-import { appName } from './app';
-import { Api, refusal } from './api';
-import { Face, Glyph, Info } from './crm/marks';
+import { appName } from './base/shell/app';
+import { Api, refusal } from './base/api';
+import { Face, Glyph, Info } from './base/marks/marks';
 import { SavedReply, sets, shared, worded } from './crm/saved';
-import { State } from './crm/state';
+import { State } from './base/marks/state';
 import { Macro, Support } from './crm/support';
-import { Shell } from './crm/shell';
-import { t } from './i18n';
+import { Shell } from './base/shell/shell';
+import { t } from './base/i18n';
 
 /**
  * Saved replies, in a place of their own: each the agent may use, who it is shared with in

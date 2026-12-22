@@ -1,12 +1,12 @@
 import { Component, DestroyRef, ViewEncapsulation, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { Api, refusal } from './api';
-import { again } from './crm/again';
-import { when } from './crm/format';
-import { Age, Face, Glyph, Info, Status, Tile } from './crm/marks';
-import { RunMark } from './crm/marks-setup';
-import { State } from './crm/state';
-import { t } from './i18n';
+import { Api, refusal } from './base/api';
+import { again } from './base/again';
+import { when } from './base/format';
+import { Age, Face, Glyph, Info, Status, Tile } from './base/marks/marks';
+import { RunMark } from './base/marks/marks-setup';
+import { State } from './base/marks/state';
+import { t } from './base/i18n';
 import { Prospect, ProspectState, Prospects, ProspectingApi, cues, prospectLine, stateOrder, states } from './prospecting-api';
 import { Toasts } from './ui';
 

@@ -1,14 +1,14 @@
-import { t } from './i18n';
+import { t } from './base/i18n';
 import { Component, ViewEncapsulation, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Api, Rec, refusal } from './api';
-import { Dialog } from './crm/form';
-import { hourSpan, span, zoneLabel } from './crm/format';
-import { Add, Face, Glyph, Info, Late, Was } from './crm/marks';
-import { LinkMark } from './crm/marks-setup';
+import { Api, Rec, refusal } from './base/api';
+import { Dialog } from './base/form/form';
+import { hourSpan, span, zoneLabel } from './base/format';
+import { Add, Face, Glyph, Info, Late, Was } from './base/marks/marks';
+import { LinkMark } from './base/marks/marks-setup';
 import { Held, Mailbox, Policy, Schedule, Support, practice } from './crm/support';
-import { Hours } from './setup-api';
-import { clock } from './setup-company';
+import { Hours } from './base/setup/api';
+import { clock } from './base/setup/company';
 import { Toasts, quote } from './ui';
 
 const names = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];

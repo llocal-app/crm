@@ -105,7 +105,7 @@ muted colours outside the contract.
 
 ## 4. The dictionary
 
-Every glyph and mark is an entry in the dictionary in the code, `web/src/app/crm/marks.ts` (what
+Every glyph and mark is an entry in the dictionary in the code, `base/web/marks/marks.ts` (what
 it draws, what it means, what kind of shape it is). A screen asks for a glyph by its meaning
 (`<crm-i m="call" />`) and for a mark by its component (`<crm-stage>`, `<crm-late>`), never by
 a class name. A meaning the dictionary lacks does not compile. The glyph table and the few marks

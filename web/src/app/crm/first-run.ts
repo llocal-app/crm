@@ -1,8 +1,8 @@
 import { Component, inject, output, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Api, refusal } from '../api';
-import { t } from '../i18n';
-import { Glyph, Late } from './marks';
+import { Api, refusal } from '../base/api';
+import { t } from '../base/i18n';
+import { Glyph, Late } from '../base/marks/marks';
 
 /**
  * Home with nothing in it: one picture, a line and three buttons. The picture, left to right:

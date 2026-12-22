@@ -1,12 +1,12 @@
 import { Component, ElementRef, ViewEncapsulation, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { Router, RouterLink } from '@angular/router';
-import { Api, Rec, refusal } from './api';
-import { appName } from './app';
-import { Dialog } from './crm/form';
-import { when } from './crm/format';
-import { Count, Glyph, Share, Status } from './crm/marks';
-import { Pop } from './crm/pop';
+import { Api, Rec, refusal } from './base/api';
+import { appName } from './base/shell/app';
+import { Dialog } from './base/form/form';
+import { when } from './base/format';
+import { Count, Glyph, Share, Status } from './base/marks/marks';
+import { Pop } from './base/marks/pop';
 import { Support, Version } from './crm/support';
 import { standing } from './knowledge';
 import { Toasts, quote } from './ui';

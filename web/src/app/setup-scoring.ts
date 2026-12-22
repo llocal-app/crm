@@ -1,11 +1,11 @@
 import { Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
-import { Api, refusal } from './api';
-import { plural } from './crm/format';
-import { Glyph, Info, Late, Share, Was } from './crm/marks';
-import { Checked, ScoreRule, SetupApi, Spread, banded, columns } from './setup-api';
-import { Condition } from './setup-condition';
-import { Word, Words, condition } from './setup-flow-words';
-import { insertable } from './setup-rules';
+import { Api, refusal } from './base/api';
+import { plural } from './base/format';
+import { Glyph, Info, Late, Share, Was } from './base/marks/marks';
+import { Checked, ScoreRule, SetupApi, Spread, banded, columns } from './base/setup/api';
+import { Condition } from './base/flows/condition';
+import { Word, Words, condition } from './base/flows/words';
+import { insertable } from './base/setup/rules';
 import { Toasts } from './ui';
 
 const did: Record<string, string> = { joined_campaign: 'Joins a campaign', submitted_form: 'Sends a form', had_activity: 'Has a call, a note or a meeting', replied: 'Replies to mail', booked: 'Has had a meeting' };

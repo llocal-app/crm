@@ -1,12 +1,12 @@
 import { Component, ViewEncapsulation, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Api, Rec, refusal } from '../api';
-import { t } from '../i18n';
+import { Api, Rec, refusal } from '../base/api';
+import { t } from '../base/i18n';
 import { Toasts, quote } from '../ui';
-import { num } from './format';
-import { Add, Count, Glyph, Hidden } from './marks';
-import { Pop } from './pop';
-import { Shell } from './shell';
+import { num } from '../base/format';
+import { Add, Count, Glyph, Hidden } from '../base/marks/marks';
+import { Pop } from '../base/marks/pop';
+import { Shell } from '../base/shell/shell';
 
 /** A line as it is being typed: what the person has in its boxes, before it is saved. */
 interface Typed { quantity?: string; discount?: string }

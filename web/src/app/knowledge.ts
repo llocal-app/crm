@@ -1,10 +1,10 @@
 import { Component, ViewEncapsulation, computed, effect, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { Api, Rec, refusal } from './api';
-import { plural, when } from './crm/format';
-import { Count, Glyph, Share, Status } from './crm/marks';
-import { Shell } from './crm/shell';
-import { State } from './crm/state';
+import { Api, Rec, refusal } from './base/api';
+import { plural, when } from './base/format';
+import { Count, Glyph, Share, Status } from './base/marks/marks';
+import { Shell } from './base/shell/shell';
+import { State } from './base/marks/state';
 
 export const articleFields = ['title', 'slug', 'category', 'visibility', 'published_at', 'helpful', 'unhelpful', 'updated_at'];
 /** Where an article stands: a draft, published, or published with changes readers do not see yet. */

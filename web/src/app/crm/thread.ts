@@ -1,14 +1,14 @@
 import { Component, ElementRef, ViewEncapsulation, computed, effect, inject, input, output, resource, signal, viewChild } from '@angular/core';
-import { Api, Attendee, refusal } from '../api';
+import { Api, Attendee, refusal } from '../base/api';
 import { Mail, MailApi, Never, Who, size } from '../mail-api';
 import { NotSales, goneSaid } from './capture';
-import { t } from '../i18n';
+import { t } from '../base/i18n';
 import { Toasts, quote } from '../ui';
-import { first as firstOf, span } from './format';
+import { first as firstOf, span } from '../base/format';
 import { MailComposer, ReplyTo } from './mail';
-import { Count, Face, FileMark, Glyph, Info, Late, Tile } from './marks';
+import { Count, Face, FileMark, Glyph, Info, Late, Tile } from '../base/marks/marks';
 import { RouterLink } from '@angular/router';
-import { Pop } from './pop';
+import { Pop } from '../base/marks/pop';
 
 /** One mail of a thread, as the timeline worked it out from what the server gave. */
 export interface Msg { id: number; out: boolean; who: string; face: string; at: string; time: string; body: string; url?: string; mail: Mail; fresh?: boolean }

@@ -1,14 +1,14 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, ElementRef, ViewEncapsulation, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Api, FileInfo, refusal } from '../api';
+import { Api, FileInfo, refusal } from '../base/api';
 import { Draft, MailApi, Template, Who, bytesMost, filesMost, quoteLink, size } from '../mail-api';
-import { t } from '../i18n';
+import { t } from '../base/i18n';
 import { Toasts } from '../ui';
-import { dayTime, first, instant, since, timeOf, wall } from './format';
-import { Face, FileMark, Glyph, Info, Key, Share } from './marks';
-import { State } from './state';
-import { mergeField, putWords, readWords } from './words';
+import { dayTime, first, instant, since, timeOf, wall } from '../base/format';
+import { Face, FileMark, Glyph, Info, Key, Share } from '../base/marks/marks';
+import { State } from '../base/marks/state';
+import { mergeField, putWords, readWords } from '../base/form/words';
 
 /** The message a reply answers: its thread is kept, and who it goes to is who wrote it. */
 export interface ReplyTo { id: number; subject: string; who: string; to: Who[]; cc: Who[] }

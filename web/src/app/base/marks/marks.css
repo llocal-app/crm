@@ -1,0 +1,99 @@
+/* The marks, as the dictionary (marks.ts) names them. A screen never writes these classes: it asks
+   for a mark by its component. Colour follows the contract: blue in play, green done, amber watch, red act now
+   (overdue or failed, and nothing else), grey at rest, ink for the thing itself. */
+
+/* An object: one glyph on a tile of its own quiet hue. Six have a hue; every other object's glyph is bare. */
+.o-lead{--h:50}.o-contact{--h:322}.o-account{--h:222}.o-opp{--h:285}.o-case{--h:355}.o-campaign{--h:198}
+.tile{display:inline-grid;place-items:center;flex:none;width:28px;height:28px;border-radius:9px;background:oklch(0.95 0.04 var(--h));color:oklch(0.46 0.11 var(--h))}
+.tile .i{width:16px;height:16px}
+.tile.xs{width:20px;height:20px;border-radius:6px}.tile.xs .i{width:12px;height:12px}
+.tile.sm{width:24px;height:24px;border-radius:8px}.tile.sm .i{width:14px;height:14px}
+.tile.lg{width:44px;height:44px;border-radius:14px}.tile.lg .i{width:24px;height:24px}
+.calm .tile{background:var(--wash-strong);color:var(--ink-mute)}
+.bare{display:inline-grid;place-items:center;flex:none;width:24px;color:var(--ink-mute)}
+.bare.xs{width:20px}.bare.lg{width:44px}
+
+/* A person is a grey circle. A team is an outlined square, so the two differ by shape and by fill.
+   Nobody yet is a dashed circle with a person in it. */
+.av{display:inline-grid;place-items:center;flex:none;width:26px;height:26px;border-radius:50%;background:var(--neutral-wash);color:var(--ink-soft);font-size:var(--m);font-weight:var(--weight-strong);letter-spacing:-.01em;line-height:1}
+.av.sm{width:22px;height:22px}
+.av.lg{width:44px;height:44px;font-size:var(--b)}
+.av.team{border-radius:5px;background:var(--surface);box-shadow:inset 0 0 0 1.5px var(--ink-mute);color:var(--ink-soft)}
+.av.none{background:none;border:1.5px dashed var(--edge);color:var(--ink-mute)}
+.avs{display:inline-flex;align-items:center;gap:2px}
+.avs.lap>*+*{margin-left:-7px;box-shadow:0 0 0 2px var(--surface)}
+.avs.lap>.team+*,.avs.lap>*+.team{margin-left:2px;box-shadow:inset 0 0 0 1.5px var(--ink-mute)}
+.who{display:inline-flex;align-items:center;gap:8px;min-width:0;white-space:nowrap}
+
+/* Stage: four segments, filled as far as the record has come. Won is one green bar; lost stays hollow. */
+.stg{display:inline-flex;gap:2px;flex:none;width:42px}
+.stg i{flex:1;min-width:3px;height:5px;border-radius:2px;background:var(--rule-strong)}
+.stg i.on{background:var(--ink-soft)}
+.stg.won i{width:42px;background:var(--good)}
+.stg.lost i{background:none;box-shadow:inset 0 0 0 1px var(--edge)}
+.stage{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+
+/* Time left on a clock: a stopwatch. What is left shows dark and ends at its crown; it empties as a clock's hand goes round. */
+.ring{--c:var(--ink-soft);flex:none;width:16px;height:16px;fill:none;stroke:var(--c);stroke-width:2}
+.ring path{stroke-width:1.5;stroke-linecap:round}
+.ring .tr{stroke:var(--rule-strong)}
+
+/* Overdue or failed: the alert and red words. The only red. */
+.late{display:inline-flex;align-items:center;gap:5px;color:var(--bad);font-weight:var(--weight-strong);white-space:nowrap}
+
+/* A case's status: a word in a pill of its tone. Closed is the least ink. */
+.st{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 9px;border-radius:var(--radius-full);background:var(--neutral-wash);color:var(--ink-soft);font-size:var(--m);font-weight:var(--weight-strong);white-space:nowrap}
+.st.new{background:var(--accent-tint);color:var(--accent-ink)}
+.st.open{background:var(--accent-wash);color:var(--accent-ink)}
+.st.pending{background:var(--warn-wash);color:var(--warn)}
+.st.solved{background:var(--good-wash);color:var(--good)}
+.st.closed{background:var(--wash);color:var(--ink-mute);font-weight:var(--weight-medium)}
+
+/* Small things. */
+.addone{display:inline-flex;align-items:center;gap:5px;color:var(--ink-mute);font-weight:var(--weight-medium);white-space:nowrap}
+.req{color:var(--ink-soft);font-weight:var(--weight-heavy)}
+.count{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--wash-strong);color:var(--ink-soft);font-size:var(--m);font-weight:var(--weight-strong)}
+.count.new{background:var(--ink);color:#fff}
+.count.soon{background:var(--warn-wash);color:var(--warn)}
+.count.over{background:var(--bad-wash);color:var(--bad)}
+.was{color:var(--ink-mute);text-decoration:line-through}
+kbd{padding:2px 7px;border-radius:7px;background:var(--wash-strong);color:var(--ink-mute);font:inherit;font-size:var(--m);font-weight:var(--weight-strong)}
+.btn.primary kbd{background:rgb(255 255 255 / .18);color:#fff}
+
+/* Words behind a mark: a tooltip names a control (small, dark, with a caret, never level with a row of buttons);
+   an (i) opens the sentence that would otherwise sit on the page. */
+.tip{position:relative;display:inline-grid;place-items:center;flex:none;width:16px;height:16px;color:var(--ink-mute);vertical-align:-2px}
+.tip::after{content:"";position:absolute;inset:-14px}
+.tt{position:absolute;z-index:20;padding:5px 9px;border-radius:8px;background:#1b1e24;color:#f3f4f6;font-size:var(--m);font-weight:var(--weight-medium);line-height:1.3;white-space:nowrap;box-shadow:var(--shadow-2)}
+.tt::after{content:"";position:absolute;left:50%;top:100%;margin-left:-5px;border:5px solid #0000;border-top-color:#1b1e24}
+.tt.below::after{top:auto;bottom:100%;border-top-color:#0000;border-bottom-color:#1b1e24}
+.tt b{color:#fff;margin-right:6px}
+.ipop{position:absolute;z-index:20;pointer-events:none;width:264px;padding:12px 14px;border-radius:14px;background:var(--surface);box-shadow:var(--shadow-pop);color:var(--ink-soft);font-size:var(--b);font-weight:var(--weight-normal);line-height:1.45;text-align:left;white-space:normal}
+.ipop b{display:block;margin-bottom:2px;color:var(--ink)}
+/* On a phone the sentence is a sheet over the bar at the foot, the screen's width less a margin: never past an edge. */
+@media (max-width:639.98px){.ipop{position:fixed;inset:auto 12px calc(var(--dock, 0px) + 12px);z-index:31;width:auto}}
+
+/* Controls, as everybody knows them. Chosen is blue. Off is light, so it does not shout. */
+.sw{display:inline-block;flex:none;width:36px;height:20px;padding:2px;border-radius:10px;background:var(--rule-strong)}
+.sw::before{content:"";display:block;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgb(21 23 28 / .2)}
+.sw.on{background:var(--accent-fill)}.sw.on::before{margin-left:16px}
+.radio{flex:none;width:18px;height:18px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--edge);background:var(--surface)}
+.radio.on{box-shadow:inset 0 0 0 5.5px var(--accent-fill)}
+.chip{display:inline-flex;align-items:center;gap:6px;flex:none;height:28px;padding:0 11px;border-radius:var(--radius-full);background:var(--surface);box-shadow:inset 0 0 0 1px var(--rule-strong);color:var(--ink-soft);font-weight:var(--weight-medium);white-space:nowrap}
+.chip.on{background:var(--accent-tint);box-shadow:inset 0 0 0 1.5px var(--accent-ink);color:var(--accent-ink);font-weight:var(--weight-strong)}
+.chip b{font-weight:var(--weight-strong);color:var(--ink)}
+.chip.on b{color:inherit}
+.chip>.av,.chip>.tile{margin-left:-7px}
+.rchip{display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:100%;font-weight:var(--weight-medium)}
+.rchip>span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.seg{display:inline-flex;flex:none;gap:2px;padding:3px;border-radius:12px;background:var(--wash-strong)}
+.seg>*{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:36px;height:32px;padding:0 11px;border-radius:9px;color:var(--ink-soft);font-weight:var(--weight-medium);white-space:nowrap}
+.seg>.on{background:var(--surface);color:var(--ink);font-weight:var(--weight-strong);box-shadow:0 0 0 1px rgb(21 23 28 / .04),0 1px 3px rgb(21 23 28 / .1)}
+.pick{display:inline-flex;align-items:center;gap:6px}
+.yours{display:inline-grid;place-items:center;flex:none;width:24px;height:24px;border-radius:50%;background:var(--accent-fill);color:#fff;font-size:var(--m);font-weight:var(--weight-strong);box-shadow:0 0 0 4px var(--accent-tint)}
+.pacem{display:inline-block;width:34px;height:0;border-top:2px dashed var(--ink-mute);vertical-align:middle}
+
+/* A skill: a rosette in a pill, its name beside it. */
+.skc{display:inline-flex;align-items:center;gap:4px;flex:none;max-width:18ch;height:22px;padding:0 8px 0 6px;border-radius:var(--radius-full);background:var(--wash);color:var(--ink-soft);font-size:var(--m);font-weight:var(--weight-medium);white-space:nowrap}
+.skc>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.skc .i{flex:none;color:var(--ink-mute)}

@@ -1,12 +1,12 @@
 import { Component, computed, effect, inject, input, model, signal, untracked, ViewEncapsulation } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { Api, ConvertOffer, Hit, Match, Rec, refusal } from '../api';
-import { Day } from './day';
-import { Dialog } from './form';
+import { Api, ConvertOffer, Hit, Match, Rec, refusal } from '../base/api';
+import { Day } from '../base/form/day';
+import { Dialog } from '../base/form/form';
 import { SalesApi } from '../sales-api';
-import { Lookup } from './input';
-import { t } from '../i18n';
-import { Glyph, Info, Tile } from './marks';
+import { Lookup } from '../base/form/input';
+import { t } from '../base/i18n';
+import { Glyph, Info, Tile } from '../base/marks/marks';
 
 const why: Record<string, string> = { domain: 'same domain', name: 'same name', email: 'same email', contact: 'named on the lead' };
 type Made = Record<'account' | 'contact' | 'opportunity', { id: number; name: string } | null>;

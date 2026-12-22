@@ -1,14 +1,14 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, inject, signal, viewChild } from '@angular/core';
-import { Api, refusal } from './api';
-import { Face, Glyph, Info, Late, SkillMark } from './crm/marks';
-import { Pop } from './crm/pop';
+import { Api, refusal } from './base/api';
+import { Face, Glyph, Info, Late, SkillMark } from './base/marks/marks';
+import { Pop } from './base/marks/pop';
 import { Skill, SkillType, Support } from './crm/support';
-import { t } from './i18n';
-import { Checked, Member, RoutingRule, Routing, SetupApi } from './setup-api';
-import { Condition } from './setup-condition';
-import { Words, condition } from './setup-flow-words';
-import { insertable } from './setup-rules';
+import { t } from './base/i18n';
+import { Checked, Member, RoutingRule, Routing, SetupApi } from './base/setup/api';
+import { Condition } from './base/flows/condition';
+import { Words, condition } from './base/flows/words';
+import { insertable } from './base/setup/rules';
 import { Toasts } from './ui';
 
 /**
