@@ -1,0 +1,125 @@
+package rich
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"strings"
+	"testing"
+)
+
+func person(id int64) string { return map[int64]string{12: "Ana Silva"}[id] }
+
+func golden(t *testing.T, name string) string {
+	t.Helper()
+	text, err := os.ReadFile("testdata/" + name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimSuffix(string(text), "\n")
+}
+
+func same(t *testing.T, what, got, want string) {
+	t.Helper()
+	if got != want {
+		t.Errorf("%s\n got %s\nwant %s", what, got, want)
+	}
+}
+
+func TestEverything(t *testing.T) {
+	t.Parallel()
+	text := golden(t, "everything.md")
+	raw, err := json.Marshal(FromMarkdown(text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := Read(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	same(t, "as Markdown", doc.Markdown(person), text)
+	same(t, "as words", doc.Plain(person), golden(t, "everything.txt"))
+	same(t, "as HTML", strings.ReplaceAll(doc.HTML(View{
+		Person: person,
+		Day:    func(string) string { return "31 December" },
+		File:   func(id int64) (string, bool) { return fmt.Sprintf("/files/%d", id), true },
+		Key:    func(key string) string { return "/browse/" + key },
+	}), "><", ">\n<"), golden(t, "everything.html"))
+	same(t, "what it names", fmt.Sprint(doc.Mentions(), doc.Files(), doc.Keys()), "[12] [7 9] [PAY-12]")
+}
+
+func TestMarkdownAsPeopleWriteIt(t *testing.T) {
+	t.Parallel()
+	for text, want := range map[string]string{
+		"":                                            "",
+		"Title\n===\nand\nSub\n---":                   "# Title\n\n## and Sub",
+		"__bold__ _em_ ***both*** snake_case":         "**bold** *em* ***both*** snake_case",
+		"**a***b* 2*3*4":                              "**a***b* 2*3*4",
+		"* a\n* b\n\n+ c\n1) d\n2) e":                 "- a\n- b\n- c\n\n1. d\n2. e",
+		"1. a\n  - b\nlazy\n\n   after":               "1. a\n   - b lazy\n\n   after",
+		"text\n- a\n- [ ] b\n    code":                "text\n\n- a\n\n- [ ] b code",
+		"    code\n\n\tmore\n~~~ js x\ny\n~~~":        "```\ncode\n\nmore\n```\n\n```js\ny\n```",
+		"a|b\n:-|-:\n1|2|3\n4":                        "| a | b |\n| --- | --- |\n| 1 | 2 |\n\n4",
+		"||\n|-|\n|x|":                                "|  |\n| --- |\n| x |",
+		"see (https://a.b/c_(d)), <br/>next":          "see (<https://a.b/c_(d)>), \\\nnext",
+		"![cat](https://a.b/c.png) in ![s](file:3) x": "[cat](https://a.b/c.png) in\n\n![s](file:3)\n\nx",
+		"# In ![s](file:3) a heading #":               "# In [s](file:3) a heading",
+		"[x](javascript:alert(1)) <script>":           `\[x\](javascript:alert(1)) \<script>`,
+		"[x](file:0) [y](status:pink) [z](/a)":        `\[x\](file:0) \[y\](status:pink) \[z\](/a)`,
+		"\\# no\n\\- list 1\\. &amp;amp; &lt;b":       "\\# no - list 1. \\&amp; \\<b",
+		"\\- a\\\n1\\. b":                             "\\- a\\\n1\\. b",
+		"``a`b`` ` <b>x <i>y</b> z":                   "``a`b`` \\` **x \\<i>y** z",
+		"a <!-- b\n<!-- c\n--> d\ne":                  "a \\<!-- b\n\ne",
+		"> [!tip]\n> yes\n>\n> - so\n\n> [!X]":        "> [!TIP]\n> yes\n>\n> - so\n\n> \\[!X]",
+		"<details>\n<summary>S</summary>\na\n<details>\nb\n</details>\n</details>\nc": "<details><summary>S</summary>\n\na\n\n<details><summary></summary>\n\nb\n\n</details>\n\n</details>\n\nc",
+		strings.Repeat(">", 400) + " deep":                                            strings.Repeat("> ", deepest) + `\` + strings.Repeat(">", 400-deepest) + " deep",
+	} {
+		doc := FromMarkdown(text)
+		raw, _ := json.Marshal(doc)
+		if _, err := Read(raw); err != nil {
+			t.Errorf("%q makes %s: %v", text, raw, err)
+		}
+		same(t, text, doc.Markdown(person), want)
+	}
+}
+
+func TestWhatComesFromOutside(t *testing.T) {
+	t.Parallel()
+	in := func(node string) string { return `{"type":"doc","content":[` + node + `]}` }
+	words := func(node string) string { return in(`{"type":"paragraph","content":[` + node + `]}`) }
+	link := func(href string) string {
+		return words(`{"type":"text","text":"x","marks":[{"type":"link","attrs":{"href":"` + href + `"}}]}`)
+	}
+	deep := strings.Repeat(`{"type":"blockquote","content":[`, 60) + strings.Repeat(`]}`, 60)
+	for raw, want := range map[string]string{
+		in(`{"type":"heading","attrs":{"level":2,"id":"x"}}`): "",
+		in(`{"type":"codeBlock","attrs":{"language":null}}`):  "",
+		link("https://a.b") + " ":                             "",
+		link("mailto:a@b.c"):                                  "",
+		link("JaVaScRiPt:alert(1)"):                           "not an address",
+		link(` javascript:alert(1)`):                          "not an address",
+		link("data:text/html,x"):                              "not an address",
+		link("//a.b/c"):                                       "not an address",
+		`{"type":"paragraph"}`:                                "starts with a doc",
+		`[1]`:                                                 "not a document",
+		in(`{"type":"script"}`):                               `cannot hold a "script"`,
+		in(`{"type":"text","text":"x"}`):                      `cannot hold a "text"`,
+		in(`{"type":"bulletList","content":[{"type":"paragraph"}]}`):      "cannot hold",
+		in(`{"type":"heading","attrs":{"level":7}}`):                      "attributes",
+		in(`{"type":"panel","attrs":{"kind":"x;background:url(//a.b)"}}`): "attributes",
+		in(`{"type":"media","attrs":{"file":-1}}`):                        "attributes",
+		in(`{"type":"rule","marks":[{"type":"em"}]}`):                     "no marks",
+		words(`{"type":"text","text":""}`):                                "words",
+		words(`{"type":"date","attrs":{"day":"31/12/2026"}}`):             "attributes",
+		words(`{"type":"mention","attrs":{}}`):                            "attributes",
+		words(`{"type":"status","attrs":{"text":"x","color":"red;x"}}`):   "attributes",
+		words(`{"type":"text","text":"x","marks":[{"type":"onclick"}]}`):  "no mark called",
+		in(deep): "one inside another",
+		words(`{"type":"text","text":"` + strings.Repeat("x", MaxBytes) + `"}`): "too long",
+	} {
+		_, err := Read([]byte(raw))
+		if (err == nil) != (want == "") || err != nil && !strings.Contains(err.Error(), want) {
+			t.Errorf("%.200s: %v; want %q", raw, err, want)
+		}
+	}
+}
