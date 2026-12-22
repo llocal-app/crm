@@ -3274,6 +3274,7 @@
   "share.may_change": "{who}: może zmieniać",
   "share.nobody": "Nie ma komu tego udostępnić: {who}.",
   "share.opens": "Może tylko otwierać",
+  "share.owners": "Właścicielem jest {person}: tylko ta osoba lub Administrator może to usunąć albo przekazać.",
   "share.person": "Osoba",
   "share.role": "Rola",
   "share.share": "Udostępnij",

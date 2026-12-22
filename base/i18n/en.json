@@ -3274,6 +3274,7 @@
   "share.may_change": "{who} may change it",
   "share.nobody": "There’s nobody there to share it with: {who}.",
   "share.opens": "May only open it",
+  "share.owners": "This is {person}’s: only they or an Admin throw it away or hand it on.",
   "share.person": "Person",
   "share.role": "Role",
   "share.share": "Share",

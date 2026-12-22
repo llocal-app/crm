@@ -278,6 +278,9 @@ func (e *Engine) changing(ctx context.Context, q Queryer, v *Viewer, kind string
 		return nil, err
 	}
 	said := t.Theirs
+	if s.Change {
+		said = i18n.T("share.owners", "This is {person}’s: only they or an Admin throw it away or hand it on.")
+	}
 	said.Args = map[string]any{"person": name}
 	return nil, Refusing(403, said)
 }
