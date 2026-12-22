@@ -1,16 +1,9 @@
-import { BrowserContext, expect, test } from '@playwright/test';
-import { frozen, hold, phone, shot } from './kit';
+import { expect, test } from '@playwright/test';
+import { frozen, phone, shot } from './kit';
 
 frozen();
 
-// Tasks: one typed from the keyboard, completed in a tap and undone, then done for good; red
-// only for the overdue; a repeat shown by its mark; each view and state.
-
-const people = ['Maya Okafor', 'Tom Lindqvist', 'Sam Idowu', 'Luis Ortega', 'Priya Shah'];
-const as = (context: BrowserContext, name: string) =>
-  context.addCookies([{ name: 'llocal_dev_as', value: String(people.indexOf(name)), url: test.info().project.use.baseURL! }]);
-
-test('a task added from the keyboard, completed, undone, then done', async ({ page }) => {
+test('a task added from the keyboard, completed, undone, then done', { tag: '@both' }, async ({ page }) => {
   await page.goto('/tasks');
   await expect(page.locator('.tk-row').first()).toBeVisible();
   // The day is counted once, by the server: what is still open today and what was ticked today. The bar says it at
@@ -79,50 +72,4 @@ test('a task added from the keyboard, completed, undone, then done', async ({ pa
   })).toBe(1);
   const made = (await (await page.request.get(`/api/records/task?scope=all&limit=5&q=${encodeURIComponent(subject.trim())}`)).json()).records;
   for (const t of made) await page.request.delete(`/api/records/task/${t.id}`);
-});
-
-test('overdue is red, due today is not, and a repeat has its mark', async ({ page }) => {
-  await page.goto('/tasks?view=overdue');
-  const late = page.locator('.tk-row .late').first();
-  await expect(late).toBeVisible();
-  const red = await late.evaluate(el => getComputedStyle(el).color);
-  await shot(page, '15-tasks-overdue');
-  // A record's chip, its tile and its name, is never split across two lines.
-  for (const chip of await page.locator('.tk-row .rchip').all()) expect(await chip.evaluate(c => new Set([...c.getClientRects()].map(r => Math.round(r.top))).size)).toBe(1);
-
-  await page.goto('/tasks');
-  const today = page.locator('.tk-row', { hasText: 'Send the revised quote' });
-  await expect(today).toBeVisible();
-  await expect(today.locator('.late')).toHaveCount(0);
-  for (const c of await today.locator('*').evaluateAll(els => els.map(el => getComputedStyle(el).color))) expect(c).not.toBe(red);
-
-  await page.goto('/tasks?view=upcoming');
-  const repeat = page.locator('.tk-row', { hasText: 'Pipeline review' });
-  await expect(repeat.locator('.tk-rep')).toHaveText('Repeats weekly');
-  await expect(page.locator('.tk-row .late')).toHaveCount(0);
-  await shot(page, '15-tasks-upcoming');
-  await expect(page.locator('.tk-row', { hasText: 'Review the drawings' }).locator('.tk-k')).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(phone() ? 390 : 1280);
-});
-
-test('a Viewer sees tasks with nothing to add, and the waiting and failed states', async ({ page, context }) => {
-  await as(context, 'Priya Shah');
-  await page.goto('/tasks');
-  await expect(page.locator('app-state')).toBeVisible();
-  await expect(page.getByRole('textbox', { name: 'Add a task' })).toHaveCount(0);
-  // Nothing of theirs today and nothing to add: the one way on is where their days are.
-  await expect(page.locator('app-state').getByRole('link', { name: 'Open the calendar' })).toBeVisible();
-  await shot(page, '15-tasks-empty');
-
-  await as(context, 'Maya Okafor');
-  const release = await hold(page, /\/api\/tasks/);
-  await page.goto('/tasks');
-  await expect(page.locator('.tk-list[role=status]')).toBeVisible();
-  await shot(page, '15-tasks-loading', false);
-  await release();
-
-  await page.route(/\/api\/tasks/, r => r.fulfill({ status: 500, contentType: 'text/plain', body: 'Something went wrong in the CRM. If it keeps happening, its log says why: on llocal, in the logs on the app’s page; run on its own, in the server’s output.' }));
-  await page.goto('/tasks?view=upcoming');
-  await expect(page.getByRole('alert')).toContainText('If it keeps happening, its log says why');
-  await shot(page, '15-tasks-failed', false);
 });

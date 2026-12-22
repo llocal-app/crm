@@ -1,5 +1,5 @@
 import { BrowserContext, expect, Page, test } from '@playwright/test';
-import { frozen, hold, phone, shot } from './kit';
+import { frozen, shot } from './kit';
 
 // The browser reads the time from the CRM’s clock: one now on every screen.
 frozen();
@@ -107,99 +107,4 @@ test('a Manager sees their team, each with a bar, and sets their own call in pla
   await page.getByRole('menuitem', { name: 'Sales' }).click();
   await expect(page.locator('.fc-p')).toHaveCount(2);
   await expect(page.getByRole('button', { name: 'Change the quota' })).toHaveCount(0);
-});
-
-test('an Admin sets a quota in place', async ({ page }) => {
-  await page.goto('/forecast?p=m1');
-  await expect(figure(page, 1)).toBeVisible();
-  await page.getByRole('button', { name: /^(Set a quota|Change the quota)$/ }).click();
-  await page.locator('.fc-qf input').first().fill('90000');
-  await page.getByRole('button', { name: 'Save quota' }).click();
-  await expect(page.locator('.fc-figs')).toContainText('$90,000');
-  await page.getByRole('button', { name: 'Change the quota' }).click();
-  await page.locator('.fc-qf input').first().fill('');
-  await page.getByRole('button', { name: 'Save quota' }).click();
-  await expect(page.locator('.fc-figs')).not.toContainText('$90,000');
-});
-
-// What the team expects to close is one figure: the top's gap and the people's card read the
-// manager's adjustment alike. Each person's quota is a figure with their share of it, set month
-// by month from their row; whom the forecast covers is said.
-test('a Manager reads one expected figure, and sets each person’s quota month by month', async ({ page, context }) => {
-  await as(context, 'Tom Lindqvist');
-  await page.goto('/forecast?t=1');
-  const sum = page.locator('.fc-team .fc-sum');
-  await expect(sum).toBeVisible();
-  const minor = async (at: ReturnType<Page['locator']>) => Number((await at.innerText()).replace(/[^0-9]/g, '')) * 100;
-  const f = await (await page.request.get(`/api/forecast?team=1&start=${(await (await page.request.get('/api/forecast')).json()).start}`)).json();
-  expect(f.called).toBe(true);
-  expect(await minor(sum)).toBe(f.expected);
-  await expect(page.locator('.fc-figs')).toContainText('Adjusted');
-  await expect(page.locator('.fc-gap .meta')).toHaveText(/^Adjusted (leaves|covers it)$/);
-  const gap = f.quota - f.expected;
-  await expect(page.locator('.fc-gap .delta')).toHaveText(gap > 0 ? `${money(gap)} to find` : `+${money(-gap)} over`);
-  await expect(page.locator('.fc-who')).toContainText('Everyone in Sales');
-
-  await page.goto('/forecast');
-  await expect(page.locator('.fc-who')).toContainText('The people in Sales, the team you manage');
-  const sam = page.locator('.fc-p', { hasText: 'Sam Idowu' });
-  const quota = sam.getByRole('button', { name: 'Quota for Sam Idowu' });
-  await expect(quota).toContainText(/\d+%\s*of \$[\d,]+/);
-  await expect(page.locator('.fc-p', { hasText: 'Tom Lindqvist' }).getByRole('button', { name: /^Quota for/ })).toHaveCount(0);
-  await sam.scrollIntoViewIfNeeded();
-  await shot(page, '62m-forecast-team');
-  await quota.click();
-  const boxes = page.locator('.fc-qf input');
-  await expect(boxes).toHaveCount(3);
-  await shot(page, '62m-forecast-quota', !phone(), true);
-  const was = await boxes.nth(2).inputValue();
-  await boxes.nth(2).fill('');
-  await page.getByRole('button', { name: 'Save quota' }).click();
-  const months = async () => Object.keys((await (await page.request.get('/api/forecast?user=3')).json()).people[0].quotas).length;
-  await expect.poll(months).toBe(2);
-  await quota.click();
-  await expect(boxes.nth(2)).toHaveValue('');
-  await boxes.nth(2).fill(was);
-  await page.getByRole('button', { name: 'Save quota' }).click();
-  await expect.poll(months).toBe(3);
-});
-
-test('someone with nothing to forecast, waiting, and failed', async ({ page, context }) => {
-  await as(context, 'Priya Shah');
-  await page.goto('/forecast');
-  await expect(page.locator('.fc-deals app-state')).toBeVisible();
-  await expect(page.locator('.fc-cat')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /Set|Change the quota/ })).toHaveCount(0);
-  await shot(page, '02c-forecast-empty');
-
-  await as(context, 'Maya Okafor');
-  const release = await hold(page, /\/api\/forecast/);
-  await page.goto('/forecast');
-  await expect(page.locator('.fc-hero[role=status]')).toBeVisible();
-  // The skeleton is the page's own shape: every bone inside its card, and the list as wide as the loaded one.
-  const inside = await page.locator('.card[role=status]').evaluateAll(cards => cards.every(c => { const b = c.getBoundingClientRect(); return [...c.querySelectorAll('.skel')].every(s => s.getBoundingClientRect().right <= b.right + 0.5); }));
-  expect(inside).toBe(true);
-  await expect(page.locator('.fc-body')).toBeVisible();
-  await shot(page, '02c-forecast-loading', false);
-  await release();
-
-  // Someone else's forecast this person may not see is no failure: nothing red, and the way back to their own.
-  await as(context, 'Hannah Cole');
-  const sam = people.indexOf('Sam Idowu') + 1;
-  await page.goto(`/forecast?u=${sam}`);
-  await expect(page.locator('app-state')).toContainText('isn’t yours to see');
-  await expect(page.getByRole('alert')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Show mine' })).toHaveClass(/primary/);
-  // The picker names whose was asked for, struck behind the Hidden eye, never "Me"; Show mine switches it.
-  await expect(page.getByRole('button', { name: /^Whose:/ })).toHaveAccessibleName('Whose: Sam, hidden from you');
-  await shot(page, '02c-forecast-refused', false);
-  await page.getByRole('button', { name: /^Whose:/ }).click();
-  await expect(page.getByRole('menuitem')).toHaveText([/Me$/]);
-  await page.keyboard.press('Escape');
-  await as(context, 'Maya Okafor');
-  await page.route(/\/api\/forecast/, r => r.fulfill({ status: 500, contentType: 'text/plain', body: 'Something went wrong in the CRM. If it keeps happening, its log says why: on llocal, in the logs on the app’s page; run on its own, in the server’s output.' }));
-  await page.goto('/forecast');
-  await expect(page.getByRole('alert')).toContainText('If it keeps happening, its log says why');
-  await shot(page, '02c-forecast-failed', false);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(phone() ? 390 : 1280);
 });

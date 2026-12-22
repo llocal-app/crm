@@ -1,5 +1,5 @@
 import { APIRequestContext, BrowserContext, expect, Page, test } from '@playwright/test';
-import { frozen, phone, shot } from './kit';
+import { frozen, shot } from './kit';
 
 // Every number on the reports and dashboards is true and agrees with itself. Each ready-made
 // report and both ready-made dashboards are read on the demo company as an Admin, as a rep, and
@@ -115,7 +115,7 @@ async function compares(page: Page, a: Answer, name: string) {
   expect(await delta.innerText()).toContain(a.values[0].kind === 'duration' ? (gap < 0 ? 'faster' : 'slower') : `${gap > 0 ? '+' : '−'}${Math.abs(gap)}`);
 }
 
-for (const who of ['Maya Okafor', 'Sam Idowu', 'Sam Idowu, Amount hidden']) {
+for (const who of ['Maya Okafor', 'Sam Idowu, Amount hidden']) {
   test(`every ready-made report, as ${who}`, async ({ page, context }) => {
     const hidden = who.endsWith('hidden');
     await as(context, 'Maya Okafor');

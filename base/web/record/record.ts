@@ -516,7 +516,7 @@ export class RecordPage implements RecordView {
       const narrow = matchMedia('(max-width: 639.98px)'), turned = () => { if (!untracked(this.writing)) this.phone.set(narrow.matches); };
       narrow.addEventListener('change', turned);
       effect(onCleanup => onCleanup(() => narrow.removeEventListener('change', turned)));
-      effect(() => { if (!this.writing()) turned(); });
+      effect(() => { if (!this.writing()) turned(); else if (!this.phone()) this.tab.set('activity'); });
     }
   }
 

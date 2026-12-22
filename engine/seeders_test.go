@@ -35,6 +35,9 @@ import (
 // seeder builds a seed's command, as go run would.
 func seeder(t *testing.T, name string) string {
 	t.Helper()
+	if testing.Short() {
+		t.Skip("scripts/seed is run by hand; scripts/timed.sh tries it")
+	}
 	bin := filepath.Join(t.TempDir(), name)
 	if out, err := osexec.Command("go", "build", "-o", bin, "../scripts/seed/"+name).CombinedOutput(); err != nil {
 		t.Fatalf("building the %s seed: %v\n%s", name, err, out)

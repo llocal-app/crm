@@ -2382,7 +2382,11 @@ CREATE INDEX contact_offer_user    ON contact_offer (user_id) WHERE user_id IS N
   with its bounds, and the sync goes on. The row is retried with a growing wait and deleted
   when it works. One broken week of one mailbox never stops the rest.
 - **Disconnecting** sets `state`, clears `token` and keeps the row, so what it brought in
-  still says where it came from. A row is never deleted from these four tables.
+  still says where it came from. A row is never deleted from these four tables. Connected again
+  as it was, a mailbox goes on from its positions. An address connected again as the other kind
+  of mailbox, or by another person, takes the new kind, person and team and starts as a new
+  one does: what it kept as personal mail stays its person's (`conversation.private_user_id`),
+  and no mail from before becomes a case.
 - A mailbox is a row of its own with its own two positions; today each authorisation reads
   one mailbox (a shared Microsoft 365 mailbox read through a person's connection is not
   built). `integration.state` is `draft` until an Admin's Test passes, then `ready`; nothing
@@ -2631,7 +2635,10 @@ CREATE INDEX suspended_mail_mailbox ON suspended_mail (mailbox_id, received_at);
   `reason`), which never stops the mailbox. Past 500 held at one mailbox in a day, a row keeps
   only who, when, the subject and why (`is_cut`). Held mail keeps no attachments; `dropped`
   names them, and releasing it says so in its message. Released, it becomes the item and case
-  it would have been, and the row goes; unreleased, it goes after 14 days.
+  it would have been, and the row goes; unreleased, it goes after 14 days. What the mailbox
+  itself sent (Gmail's `SENT` label, Outlook's Sent Items) is never held: a reply a person wrote
+  there to a case's customer is an `out` item on that case, known by the message it answers;
+  the rest is not kept. A loop is our own mail arriving.
 
 ## Work
 
@@ -3727,7 +3734,7 @@ CREATE TABLE enrolment (
   mailbox_id       INTEGER REFERENCES mailbox(id),
   conversation_id  INTEGER REFERENCES conversation(id) ON DELETE SET NULL,   -- the thread its mail is in
   state            TEXT NOT NULL DEFAULT 'active' CHECK (state IN ('active', 'finished', 'stopped')),
-  stop_reason      TEXT CHECK (stop_reason IN ('replied', 'bounced', 'booked', 'unsubscribed', 'by_hand')),
+  stop_reason      TEXT CHECK (stop_reason IN ('replied', 'bounced', 'booked', 'unsubscribed', 'by_hand', 'support_mailbox')),
   next_step_id     INTEGER REFERENCES sequence_step(id) ON DELETE SET NULL,
   next_at          TEXT CHECK (next_at IS strftime('%Y-%m-%dT%H:%M:%SZ', next_at)),   -- when the next step is due
   enrolled_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')) CHECK (enrolled_at IS strftime('%Y-%m-%dT%H:%M:%SZ', enrolled_at)),
@@ -3764,6 +3771,10 @@ which takes back only what waits, never lowers it.
 - A reply on `conversation_id`, a bounce, a meeting booked or an unsubscribe stops it, with
   the reason; the step whose mail was answered gets `outcome`, which is the report per step
   (sent, replied, booked) with no tracking pixel and no rewritten link.
+- An address a person's sequences send from that becomes a support mailbox stops them
+  (`support_mailbox`, which arrived in `082_sequence_stopped.sql`), those whose last mail still
+  waits among them, and what they had waiting in `outbox` is taken back. A support mailbox never
+  sends a sequence's mail, so one that becomes a person's own has none to stop.
 - The daily number a mailbox may send is counted from its `outbox` rows of purpose
   `sequence` made since the enroller's midnight, against `mailbox.daily_limit` or the
   company's; a mailbox's sequence mail goes two minutes apart at least.

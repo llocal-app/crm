@@ -305,7 +305,7 @@ func (h hubspot) total(ctx context.Context, p *base.Pulling, object string) (int
 
 // hsSearchMost is the most results one search reaches: past it, a new search begins from the
 // last time reached, which is how a change larger than that is split by date.
-const hsSearchMost = 10000
+var hsSearchMost = 10000
 
 func hsChanged(object string) string {
 	if object == "contacts" {

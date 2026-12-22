@@ -1,5 +1,5 @@
 import { expect, Locator, Page, test } from '@playwright/test';
-import { frozen, phone, shot, unique } from './kit';
+import { frozen, shot, unique } from './kit';
 
 frozen();
 
@@ -55,42 +55,42 @@ async function drawn(doc: Locator) {
 
 const plan = (page: Page) => page.getByRole('textbox', { name: 'Plan', exact: true });
 
-let made: { id: number }, field: { name: string } | undefined;
+let failed: string[], made: { id: number }, field: { name: string } | undefined;
+const note = (page: Page) => page.getByRole('textbox', { name: 'Note', exact: true });
+
+test.beforeEach(async ({ page }) => {
+  [failed, field] = [[], undefined];
+  page.on('pageerror', e => failed.push(e.message));
+  made = await page.request.post('/api/records/account', { data: { values: { name: unique('Larkspur Bakery') } } }).then(r => r.json());
+});
 test.afterEach(async ({ page }) => {
   await page.request.delete(`/api/records/account/${made.id}`);
   if (field) await page.request.delete(`/api/setup/fields/account/${field.name}`);
+  expect(failed).toEqual([]);
+});
+
+test('a note on a phone: written, posted and ticked', { tag: '@phone' }, async ({ page }) => {
+  await page.goto(`/o/account/${made.id}`);
+  await page.getByRole('button', { name: 'Write a note' }).click();
+  await note(page).pressSequentially('# Kick-off\n[] Call **Dana**\n/quo');
+  await page.getByRole('option', { name: 'Quote' }).click();
+  await note(page).pressSequentially('Soon');
+  await shot(page, 'editor-note', false);
+  await page.getByRole('form', { name: 'Add note' }).getByRole('button', { name: /^Add note/ }).click();
+  const said = page.locator('.tl app-read').first();
+  await expect(said.locator('blockquote')).toHaveText('Soon');
+  await said.getByRole('checkbox', { name: 'Call Dana' }).tap();
+  await expect(said.getByRole('checkbox', { name: 'Call Dana' })).toBeChecked();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
 });
 
 test('a document with everything in it is written, kept, saved, changed and commented on', async ({ page, browser }) => {
-  test.setTimeout(60_000);
-  const failed: string[] = [];
-  page.on('pageerror', e => failed.push(e.message));
-  made = await page.request.post('/api/records/account', { data: { values: { name: unique('Larkspur Bakery') } } }).then(r => r.json());
-  const at = `/o/account/${made.id}`, composer = page.getByRole('form', { name: 'Add note' }), note = page.getByRole('textbox', { name: 'Note', exact: true });
-  const say = () => page.getByRole(phone() ? 'button' : 'textbox', { name: 'Write a note' }).click();
-
-  if (phone()) {
-    await page.goto(at);
-    await say();
-    await note.pressSequentially('# Kick-off\n[] Call **Dana**\n/quo');
-    await page.getByRole('option', { name: 'Quote' }).click();
-    await note.pressSequentially('Soon');
-    await shot(page, 'editor-note', false);
-    await composer.getByRole('button', { name: /^Add note/ }).click();
-    const said = page.locator('.tl app-read').first();
-    await expect(said.locator('blockquote')).toHaveText('Soon');
-    await said.getByRole('checkbox', { name: 'Call Dana' }).tap();
-    await expect(said.getByRole('checkbox', { name: 'Call Dana' })).toBeChecked();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
-    return expect(failed).toEqual([]);
-  }
-
   const plans = (field = await page.request.post('/api/setup/fields', { data: { object: 'account', label: 'Plan', type: 'rich_text' } }).then(r => r.json()))!.name;
   const other = await page.request.get('/api/records/case?fields=number,subject&limit=1').then(r => r.json()).then(r => r.records[0]);
   const number = `#${Number(other.number)}`, loaded: string[] = [];
   page.on('response', r => loaded.push(r.url()));
 
-  await page.goto(at);
+  await page.goto(`/o/account/${made.id}`);
   picture = (await page.screenshot({ clip: { x: 0, y: 0, width: 640, height: 240 } })).toString('base64');
   await page.getByRole('button', { name: 'All fields' }).click();
   await page.waitForLoadState('networkidle');
@@ -158,12 +158,12 @@ test('a document with everything in it is written, kept, saved, changed and comm
   const tom = await browser.newContext({ baseURL: test.info().project.use.baseURL });
   await tom.addCookies([{ name: 'llocal_dev_as', value: '1', url: test.info().project.use.baseURL! }]);
   const unread = async () => (await tom.request.get('/api/notifications/count').then(r => r.json())).unread as number, had = await unread();
-  await say();
-  await note.pressSequentially('Read the **plan**, @to');
+  await page.getByRole('textbox', { name: 'Write a note' }).click();
+  await note(page).pressSequentially('Read the **plan**, @to');
   await page.getByRole('option', { name: 'Tom Lindqvist' }).click();
-  await paste(note, { picture });
-  await expect(note.locator('img[alt="hood.png"]')).toBeVisible();
-  await note.press(key + 'Enter');
+  await paste(note(page), { picture });
+  await expect(note(page).locator('img[alt="hood.png"]')).toBeVisible();
+  await note(page).press(key + 'Enter');
   const said = page.locator('.tl li', { has: page.locator('app-read') }).first();
   await expect(said.locator('.rt-at')).toHaveText('@Tom Lindqvist');
   await expect.poll(unread).toBe(had + 1);
@@ -189,5 +189,4 @@ test('a document with everything in it is written, kept, saved, changed and comm
 
   await tom.close();
   expect(await page.evaluate(() => 'bad' in window)).toBe(false);
-  expect(failed).toEqual([]);
 });

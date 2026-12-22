@@ -47,6 +47,7 @@ func (e *Engine) Post(ctx context.Context, q Queryer, purpose string, l Letter) 
 
 func (e *Engine) mail() {
 	e.mailSystems()
+	e.Sending(e.unseen)
 	e.Repeat("send_mail", e.sendMail, e.In(time.Minute))
 }
 
@@ -99,6 +100,30 @@ func (e *Engine) outgoing(ctx context.Context) ([]*Outgoing, error) {
 			return cmp.Or(json.Unmarshal([]byte(to), &o.Mail.To), json.Unmarshal([]byte(cc), &o.Mail.Cc), json.Unmarshal([]byte(bcc), &o.Mail.Bcc))
 		})
 	return out, err
+}
+
+// While a notice's letter waited its reader can have left, or lost sight of the record it names.
+func (e *Engine) unseen(ctx context.Context, o *Outgoing) (string, error) {
+	if !o.reader.Valid {
+		return "", nil
+	}
+	var here bool
+	if err := e.db.QueryRowContext(ctx, `SELECT gone_at IS NULL FROM _user WHERE id = ?`, o.reader).Scan(&here); err != nil {
+		return "", err
+	} else if !here {
+		return "Not sent: its reader has left.", nil
+	} else if !o.record.Valid {
+		return "", nil
+	}
+	them, err := e.People(ctx, o.reader.Int64)
+	if err != nil {
+		return "", err
+	}
+	page, err := e.PageOf(ctx, them, o.record.Int64)
+	if err != nil || page != "" {
+		return "", err
+	}
+	return "Not sent: its reader can no longer open the record.", nil
 }
 
 func (e *Engine) refused(ctx context.Context, o *Outgoing) (bool, error) {
