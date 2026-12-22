@@ -27,7 +27,7 @@ export class Here {
       onCleanup(() => { this.others.set([]); records.left(object, id).catch(() => undefined); });
     });
     effect(here);
-    const beat = setInterval(here, 20_000), stop = api.onChange((what, id) => { if (what === '*' || (what === 'presence' && id === this.id())) look(); });
+    const beat = setInterval(here, 20_000), stop = api.onChange((what, id) => { if (what === '*' || (what === 'presence' && (!id || id === this.id()))) look(); });
     inject(DestroyRef).onDestroy(() => { clearInterval(beat); stop(); });
   }
 

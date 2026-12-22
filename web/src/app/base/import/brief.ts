@@ -7,6 +7,7 @@ import { t } from '../i18n';
 import { Face, Glyph, Info, Tile } from '../marks/marks';
 import { Mapping, Noted, UserMap, bytes, plainName } from '../setup/api';
 import { own as setup } from '../setup/kind';
+import { MoveActs } from './acts';
 import { MoveMap } from './map';
 import { SetupMove } from './move';
 import { MoveTrack, Step, Tone } from './track';
@@ -19,7 +20,7 @@ interface Kind { object: string; came: number; short: number; name: string }
   selector: 'app-move-brief',
   styleUrls: ['./import.css', './brief.css'],
   encapsulation: ViewEncapsulation.None,
-  imports: [Dialog, Face, Glyph, Info, MoveMap, MoveTrack, RouterLink, Tile],
+  imports: [Dialog, Face, Glyph, Info, MoveActs, MoveMap, MoveTrack, RouterLink, Tile],
   template: `
     @let p = plan();
     @let r = run();
@@ -117,6 +118,8 @@ interface Kind { object: string; came: number; short: number; name: string }
               <ul class="mb-chips">@for (f of fresh(); track f[0] + f[1]) {<li class="mv-chip"><span class="meta">{{ f[0] }}</span>{{ f[1] }}</li>}</ul>
             </section>
           }
+
+          <app-move-acts [check]="ch" [(keeps)]="keepOn" />
 
           @if (away().length) {
             <section class="card mb-away" [attr.aria-label]="t('brief.away', 'Not here yet')">
@@ -240,7 +243,7 @@ export class MoveBrief extends SetupMove {
     this.saving.set(true);
     this.startFailed.set('');
     try {
-      const run = await this.setup.loadImport(this.run()!.id, dry, false, dry ? this.map() : undefined);
+      const run = await this.setup.loadImport(this.run()!.id, dry, false, this.keepOn(), dry ? this.map() : undefined);
       this.plan.update(p => ({ ...p!, run, mapping: dry ? this.map()! : p!.mapping }));
       this.looked.set(undefined);
       this.check.set(undefined);

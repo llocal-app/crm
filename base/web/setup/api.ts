@@ -149,7 +149,7 @@ export interface Changed { object: string; source: string; source_id: string; re
 export interface Landed { source_id: string; name: string; state: string; record_id?: number; note?: string; row: number }
 export interface EmptyLink { source_object: string; source_id: string; name: string; record_id?: number; field: string; to: string }
 export interface ImportCheck {
-  line: string; is_trial?: boolean; total: number; came: number; records: number; look: number; kept_back?: number; left_out?: number; left?: Noted[]; remarks?: string[]; differ: number; objects: CheckObject[];
+  line: string; is_trial?: boolean; total: number; came: number; records: number; look: number; kept_back?: number; left_out?: number; left?: Noted[]; remarks?: string[]; flows?: { id: number; name: string; was_on: boolean; is_on: boolean }[]; outside?: { address: string; from: string[] }[]; differ: number; objects: CheckObject[];
   pipeline?: { object: string; stage: string; there: number; here: number; count: number }[]; sums?: { object: string; field: string; label: string; there: number; here: number }[];
   samples?: Sampled[]; owners: { matched: number; of: number }; empty_lookups: number; touched?: number; merged?: Noted[]; refused?: Noted[]; changes?: Changed[]; changed?: number; checked_at: string;
 }
@@ -254,7 +254,7 @@ export class SetupApi {
   emptyLinks(id: number) { return firstValueFrom(this.http.get<EmptyLink[]>(`/api/setup/imports/${id}/empty-links`)); }
   setSource(id: number, source: string) { return firstValueFrom(this.http.put<ImportPlan>(`/api/setup/imports/${id}/source`, { source })); }
   retryRow(id: number, n: Noted, values: Record<string, unknown>) { return firstValueFrom(this.http.post<ImportCheck>(`/api/setup/imports/${id}/retry`, { source_object: n.object, source_id: n.source_id, values })); }
-  loadImport(id: number, dry_run: boolean, flows_on: boolean, mapping?: Mapping) { return firstValueFrom(this.http.post<ImportRun>(`/api/setup/imports/${id}/load`, { dry_run, flows_on, mapping })); }
+  loadImport(id: number, dry_run: boolean, flows_on: boolean, keep_on: number[], mapping?: Mapping) { return firstValueFrom(this.http.post<ImportRun>(`/api/setup/imports/${id}/load`, { dry_run, flows_on, keep_on, mapping })); }
   stopImport(id: number) { return firstValueFrom(this.http.post<ImportRun>(`/api/setup/imports/${id}/stop`, {})); }
   readDays(id: number, day_first: boolean) { return firstValueFrom(this.http.put<ImportRun>(`/api/setup/imports/${id}/days`, { day_first })); }
   importCheck(id: number) { return firstValueFrom(this.http.get<ImportCheck>(`/api/setup/imports/${id}/report`, { params: { samples: 'all' } })); }

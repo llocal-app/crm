@@ -35,6 +35,8 @@ type SetupTable struct {
 	IDs func(e *Engine, row map[string]any, name Naming)
 	// Fits refuses a row that would not hold together here, once its ids are those here.
 	Fits func(ctx context.Context, e *Engine, row map[string]any) error
+	// Outside are the addresses somebody outside is written to at because of a row, for the check to name.
+	Outside func(row map[string]any) []string
 	// Out and In are told of a row as it leaves and once it is in.
 	Out func(ctx context.Context, e *Engine, row map[string]any) error
 	In  func(ctx context.Context, e *Engine, id int64, row map[string]any) error
@@ -83,7 +85,7 @@ var setupTables = []SetupTable{
 		}
 		return nil
 	}},
-	{Table: "flow_version", Lacks: []string{"by_admin"}, Only: "flow_id IN (SELECT id FROM flow WHERE " + ownFlow + ")", IDs: func(e *Engine, row map[string]any, name Naming) {
+	{Table: "flow_version", Lacks: []string{"by_admin"}, Only: "flow_id IN (SELECT id FROM flow WHERE " + ownFlow + ")", Outside: stepsWrite, IDs: func(e *Engine, row map[string]any, name Naming) {
 		row["steps"], row["terms"] = e.renamed(Str(row["steps"]), name, nil), e.renamed(Str(row["terms"]), name, map[string]string{"holds": "record"})
 		row["trigger_detail"] = e.renamed(Str(row["trigger_detail"]), name, e.flowTriggers[Str(row["trigger_kind"])].Names)
 	}},
@@ -295,6 +297,11 @@ func (x *exporter) setup(w *bundle.Writer) error {
 			return err
 		}
 		for _, row := range rows {
+			if x.part != nil && x.part.Row != nil {
+				if err := x.part.Row(part.Table, row); err != nil {
+					return err
+				}
+			}
 			for _, k := range keys {
 				if row[k.from] != nil {
 					row[k.from] = name(k.table, row[k.from])
@@ -326,7 +333,7 @@ func (x *exporter) setup(w *bundle.Writer) error {
 
 func (x *exporter) portion(part SetupTable) string {
 	switch {
-	case slices.Contains(x.part.Without, part.Table):
+	case x.part.Setup != nil && !slices.Contains(x.part.Setup, part.Table):
 		return ""
 	case part.Of != "":
 		return fmt.Sprintf("%s IN (%s)", Ident(part.Of), Ints(x.chosen))
@@ -340,11 +347,7 @@ func (x *exporter) portion(part SetupTable) string {
 		if len(arms) == 0 {
 			return ""
 		}
-		some := "(" + strings.Join(arms, " OR ") + ")"
-		if x.part.Blank {
-			some += " AND audience NOT IN ('everyone', 'user', 'team')"
-		}
-		return some
+		return "(" + strings.Join(arms, " OR ") + ")"
 	case len(x.wanted[part.Table]) == 0:
 		return ""
 	}
@@ -620,6 +623,9 @@ func (l *loader) putBack(ctx context.Context, part *SetupTable, keys []fkey, pk 
 	}
 	if part.IDs != nil {
 		part.IDs(e, row, name)
+	}
+	if table == "flow" && !slices.Contains(l.r.Summary.KeepOn, old) {
+		row["is_active"] = int64(0)
 	}
 	if part.Of != "" && row[part.Of] != nil {
 		of, here := name("record", row[part.Of]).(int64)

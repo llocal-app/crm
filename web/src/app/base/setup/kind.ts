@@ -30,6 +30,7 @@ export interface SetupKind {
   tiles: Record<string, Type<unknown>>;
   leads?: Type<unknown>;
   later?: ('objects' | 'flows' | 'pipelines' | 'same')[];
+  without?: 'same'[];
   needs?: (pipes: Signal<SetupPipeline[] | undefined>) => Signal<Need[] | undefined>;
   company?: Type<unknown>;
   person?: Type<unknown>;

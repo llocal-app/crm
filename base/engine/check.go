@@ -38,15 +38,17 @@ type Check struct {
 		Matched int64 `json:"matched"`
 		Of      int64 `json:"of"`
 	} `json:"owners"`
-	Empty   int64     `json:"empty_lookups"`
-	Touched int64     `json:"touched,omitempty"`
-	Merged  []Noted   `json:"merged,omitempty"`
-	Refused []Noted   `json:"refused,omitempty"`
-	Left    []Noted   `json:"left,omitempty"`
-	Remarks []string  `json:"remarks,omitempty"`
-	Changes []Changed `json:"changes,omitempty"`
-	Changed int64     `json:"changed,omitempty"`
-	At      string    `json:"checked_at"`
+	Empty   int64        `json:"empty_lookups"`
+	Touched int64        `json:"touched,omitempty"`
+	Merged  []Noted      `json:"merged,omitempty"`
+	Refused []Noted      `json:"refused,omitempty"`
+	Left    []Noted      `json:"left,omitempty"`
+	Remarks []string     `json:"remarks,omitempty"`
+	Flows   []FlowComing `json:"flows,omitempty"`
+	Outside []Outsider   `json:"outside,omitempty"`
+	Changes []Changed    `json:"changes,omitempty"`
+	Changed int64        `json:"changed,omitempty"`
+	At      string       `json:"checked_at"`
 }
 
 type Changed struct {
@@ -212,6 +214,9 @@ func (e *Engine) check(ctx context.Context, r *ImportRun, l *loader) (*Check, er
 		co.Look = co.Said - co.Came
 		ch.Look += co.Look
 		ch.Objects = append(ch.Objects, co)
+	}
+	if err := e.acts(ctx, r, l, ch); err != nil {
+		return nil, err
 	}
 	for _, u := range r.Manifest.Users {
 		if u.Team || u.System {

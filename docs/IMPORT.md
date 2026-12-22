@@ -282,7 +282,10 @@ views' columns and conditions, and flows' steps, name their fields, people and t
 same way. The rows every CRM starts with (its ready-made reports, standard views and flow
 templates) are left out. Loading the bundle into another CRM puts each row back with what it
 points at found there, a row just like one already there taking its place, and the check
-counts each part, there and here, with the records.
+counts each part, there and here, with the records. `setup` in the manifest names each file
+there is; one it leaves out is refused. A flow lands switched off, unless whoever moves it in
+says otherwise (`keep_on`, the ids of its flows in the trial's report), and the check names
+each flow and each address outside that what comes writes to.
 
 Nothing secret is ever in a bundle. `connect_again` in the manifest says what must be done
 again after a move: mailboxes' connections to Google or Microsoft 365, the addresses flows

@@ -60,7 +60,7 @@ export class SameLine {
       const id = this.id();
       untracked(() => this.load(id));
     });
-    const stop = this.api.onChange((object, id) => (object === 'same' || object === '*' || (object === this.object() && id === this.id())) && this.load(this.id()));
+    const stop = this.api.onChange((object, id) => (object === 'same' || object === '*' || (object === this.object() && (!id || id === this.id()))) && this.load(this.id()));
     effect(onCleanup => onCleanup(() => stop()));
   }
 

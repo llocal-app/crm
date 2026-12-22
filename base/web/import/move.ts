@@ -7,6 +7,7 @@ import { Glyph, Info, Late, Meaning, Tile } from '../marks/marks';
 import { LinkMark } from '../marks/marks-setup';
 import { t } from '../i18n';
 import { ImportCheck, ImportPlan, ImportRun, Made, Mapping, Match, SetupApi, bytes, plainName } from '../setup/api';
+import { MoveActs } from './acts';
 import { MoveCheck } from './check';
 import { MoveMap } from './map';
 import { MoveTrack, agentReads, rebuildKinds, sourceIn, sourceOf, titleOf, toMove, trackOf } from './track';
@@ -18,7 +19,7 @@ import { Dialog, Toasts } from '../../ui';
   selector: 'app-setup-move',
   styleUrls: ['./import.css', './pull.css'],
   encapsulation: ViewEncapsulation.None,
-  imports: [Dialog, Glyph, Info, Late, LinkMark, MoveCheck, MoveMap, MoveTrack, NgTemplateOutlet, RouterLink, Tile],
+  imports: [Dialog, Glyph, Info, Late, LinkMark, MoveActs, MoveCheck, MoveMap, MoveTrack, NgTemplateOutlet, RouterLink, Tile],
   template: `
     @let p = plan();
     @let r = run();
@@ -221,7 +222,7 @@ import { Dialog, Toasts } from '../../ui';
           </section>
         }
 
-        @if (ch && (r.state === 'ready' || r.state === 'done')) {<app-move-check [check]="ch" [plan]="p" [run]="r" (recounted)="check.set($event); load(true)" />}
+        @if (ch && (r.state === 'ready' || r.state === 'done')) {<app-move-check [check]="ch" [plan]="p" [run]="r" (recounted)="check.set($event); load(true)" /><app-move-acts [check]="ch" [(keeps)]="keepOn" />}
 
         @if (map(); as m) {
           @if (r.state !== 'receiving' && r.state !== 'failed') {<app-move-map [mapping]="m" [plan]="p" [run]="r" [editable]="editable()" [withPeople]="r.state !== 'done' && r.state !== 'undone'" (changed)="edited($event)" />}
@@ -320,6 +321,7 @@ export class SetupMove {
   protected readonly looked = signal<ImportPlan | undefined>(undefined);
   private asked = 0;
   protected readonly flowsOn = signal(false);
+  protected readonly keepOn = signal<number[]>([]);
   private readonly dirty = computed(() => !!this.map() && decided(this.map()!) !== decided(this.plan()?.mapping));
   protected readonly run = computed(() => this.plan()?.run);
   protected readonly editable = computed(() => this.run()?.state === 'mapping' || this.run()?.state === 'ready');
@@ -559,7 +561,7 @@ export class SetupMove {
       this.map.set(structuredClone(saved.mapping));
       if (saved.run.state === 'mapping') this.check.set(undefined);
       if (saved.problems) return;
-      const run = await this.setup.loadImport(r.id, dry, this.flowsOn());
+      const run = await this.setup.loadImport(r.id, dry, this.flowsOn(), this.keepOn());
       this.check.set(undefined);
       this.plan.update(p => ({ ...p!, run }));
     } catch (e) {
