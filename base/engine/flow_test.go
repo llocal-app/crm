@@ -129,7 +129,7 @@ func TestWhatAFlowDoes(t *testing.T) {
 		{"a value kept, and a formula", []Step{{Do: "keep", Name: "double", Message: "=length * 2"}, {Do: "set", Values: map[string]any{"length": "{{double.plus(1)}}"}}},
 			"done:\nKept 16 as double\nSet Length", `SELECT length FROM boat WHERE id = $boat`, "17"},
 		{"a link", []Step{{Do: "link", Object: "boat", Where: long, Name: "sisters"}}, "done:\nLinked it to one boat", `SELECT label FROM record_link WHERE record_id = $boat`, "sisters"},
-		{"a comment", []Step{{Do: "comment", Message: "{{person.name}} looked on {{now.jiraDate}}"}}, "done:\nWrote “Ada looked on 2026-03-06”", `SELECT body FROM item`, "Ada looked on 2026-03-06"},
+		{"a comment", []Step{{Do: "comment", Message: "{{person.name}} looked on {{now.format(\"yyyy-MM-dd\")}}"}}, "done:\nWrote “Ada looked on 2026-03-06”", `SELECT body FROM item`, "Ada looked on 2026-03-06"},
 		{"a mail", []Step{{Do: "mail", Address: "yard@harbor.example", Subject: "{{Name}}", Message: "{{#record.repair:boat_id}}{{hours}} {{/}}"}, {Do: "mail", Team: 1, Subject: "x", Message: "y"}},
 			"done:\nWrote to yard@harbor.example\nWrote to ada@harbor.example and bo@harbor.example", `SELECT subject || ' ' || body FROM outbox ORDER BY id`, "Tern 2 5 9 "},
 		{"watchers", []Step{{Do: "watch", Team: 1}, {Do: "unwatch", Person: true}}, "done:\nAdded Ada and Bo to its watchers\nTook Ada off its watchers", `SELECT user_id FROM follower`, "2"},
