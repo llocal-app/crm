@@ -31,6 +31,7 @@ export interface Manifest {
   apps: Record<string, { label: Said; dock: string[]; leads?: string; tabs?: (api: Api) => Page[] }>;
   makes?: { object: string; label: Said; run: () => void };
   beside?: () => Promise<Type<unknown>>;
+  results?: (q: string) => { link: string[]; query: Params };
   objects: Record<string, Facts>;
   tones?: Record<string, string>;
   brings: Record<string, string>;

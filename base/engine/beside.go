@@ -2,6 +2,7 @@ package engine
 
 import (
 	"fmt"
+	"strings"
 )
 
 var (
@@ -12,6 +13,12 @@ var (
 
 // beside reads what is kept beside a record as a field of it, unless its object has a field of that name.
 func (s *Select) beside(rec, path string) (*Field, string) {
+	if of, blank := strings.CutSuffix(path, ".blank"); blank {
+		if f, x := s.beside(rec, of); f != nil {
+			return blankField, "(" + x + " IS NULL)"
+		}
+		return nil, ""
+	}
 	switch path {
 	case "followers", "followers.name":
 		f := &Field{Name: "followers", Label: "Followers", Type: "multi_lookup", Lookup: "user", Of: s.c.ByName["user"]}

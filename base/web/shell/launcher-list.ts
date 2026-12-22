@@ -1,3 +1,4 @@
+import { NgComponentOutlet } from '@angular/common';
 import { Component, ViewEncapsulation, inject } from '@angular/core';
 import { Api, Hit, Place } from '../api';
 import { called } from '../format';
@@ -5,11 +6,12 @@ import { t } from '../i18n';
 import { Launcher } from './launcher';
 import { Glyph, Key, StageMark, Tile } from '../marks/marks';
 import { Match } from '../marks/match';
+import { partOf } from '../parts';
 import { Shell } from './shell';
 
 @Component({
   selector: 'app-launcher-list',
-  imports: [Glyph, Key, Match, StageMark, Tile],
+  imports: [Glyph, Key, Match, NgComponentOutlet, StageMark, Tile],
   host: { class: 'launchw' },
   styleUrl: './launcher.css',
   encapsulation: ViewEncapsulation.None,
@@ -43,8 +45,11 @@ import { Shell } from './shell';
             @if (l.q() ? $first : $first || $index === l.starred().length) {<p class="l-h">{{ l.q() ? t('launcher.records', 'Records') : $index < l.starred().length ? t('launcher.starred', 'Starred') : t('launcher.recent', 'Recent') }}</p>}
             @let i = l.rows().indexOf(rowOf(h));
             <a class="opt" role="option" [class.on]="i === l.at()" [attr.aria-selected]="i === l.at()" [attr.href]="'/o/' + h.object + '/' + h.id" (click)="l.go($event, { hit: h })" (pointermove)="l.at.set(i)">
-              <app-tile [object]="h.object" />
-              <span><span class="t"><app-match [text]="h.title || called(h.name)" [q]="l.q()" /></span><span class="m keep">{{ api.object(h.object)?.label }}{{ h.title && ' · ' + called(h.name) }}</span></span>
+              @if (l.read().get(h.id); as rec) {<ng-container *ngComponentOutlet="part(h.object); inputs: { rec, q: l.q() }" />}
+              @else {
+                <app-tile [object]="h.object" />
+                <span><span class="t"><app-match [text]="h.title || called(h.name)" [q]="l.q()" /></span><span class="m keep">{{ api.object(h.object)?.label }}{{ h.title && ' · ' + called(h.name) }}</span></span>
+              }
               @if (i === l.at()) {<app-key>↵</app-key>}
             </a>
           }
@@ -55,7 +60,7 @@ import { Shell } from './shell';
           <p class="l-none">{{ t('launcher.empty', 'Type a name, a place, or what it was called where you came from.') }}</p>
         }
         @if (l.q()) {
-          <a class="l-all" [attr.href]="'/search?q=' + l.q()" (click)="l.all($event)">{{ t('launcher.all', 'All results') }}<app-i m="go" [s]="14" [b]="true" /></a>
+          <a class="l-all" [attr.href]="l.results()" (click)="l.all($event)">{{ t('launcher.all', 'All results') }}<app-i m="go" [s]="14" [b]="true" /></a>
         }
       </div>
     }
@@ -65,6 +70,7 @@ export class LauncherList {
   protected readonly l = inject(Launcher);
   protected readonly api = inject(Api);
   protected readonly called = called;
+  protected part(object: string) { return partOf('launch', object)!.is; }
   protected readonly t = t;
   private readonly shell = inject(Shell);
 

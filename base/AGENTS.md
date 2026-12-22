@@ -164,7 +164,7 @@ A report, a dashboard and a list view are saved things: each has an owner, whom 
 Table, Page, …})` makes one of an app's own table, which has an `id`, a `name` and a `user_id`: then
 `e.Thing`, `e.Changing` and `e.Giving` say who may open, change and give it away, `/api/shared/{kind}/{id}`
 shares it, and `<app-share>`, `<app-shares>`, `<app-shared>` and `<app-star>` (`web/share/`) are its marks.
-`e.ToAll` says who may share a kind with everyone.
+`e.ToAll` says who may share a kind with everyone. With `Called`, what one of the kind is, "Search or go to" finds each by its name.
 
 ```go
 e.SharedWith(engine.Audience{Kind: "crew", Label: i18n.T("crew.word", "Crew"),
@@ -282,6 +282,7 @@ that needs it, so the first load carries none.
 | `list` | `value` | the app's own drawing of an object's fields, by name, wherever a value shows: a component that takes the record as `rec`; `edits` where it changes the field itself |
 | `record` | `record`, `row` | a `RecordKind`: the head's acts, the lists and their lines |
 | `search` | `hit` | a search result's own line |
+| `launch` | `launch` | a record in "Search or go to" drawn the app's own way: the component `is` takes it as `rec`, with what was typed as `q`, and `reads` names its fields |
 | `bell` | `notice` | a kind of notice's glyph, line and link |
 | `report` | `report`, `gadget` | the field a quota is set on, what its hours count; how a gadget of its own is drawn |
 | `same` | `same` | what a merge shows, and which rules may merge alone |
@@ -307,7 +308,7 @@ A part takes the `App` before the shared routes are made, and gives it what is t
   beside it. An app's own route, or its own tool on a route, stands in for the shared one; `a.Adds(tool, …)`
   adds words and arguments to a shared tool, and `a.Alias` gives one an old name;
 - `a.Without(route, …)`, the shared routes an app has no use for, or all that start with a path, and their tools;
-- `a.Places` and `a.Elsewhere` for "Search or go to", `a.Seen` for where a person sees what a tool did;
+- `a.Places` and `a.Elsewhere` for "Search or go to" (its All results go where the manifest's `results` says), `a.Seen` for where a person sees what a tool did;
 - `a.Machines(routes…)`, which of its routes a machine's key may call under `/api/v1`;
 - `a.Setting`, one of a person's own settings; `a.Staged(objects…)`, whose stages ask for what they need;
   `a.Act`, an object's one next act; `a.Draft`, a kind of thing a move drafts;
