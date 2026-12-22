@@ -420,6 +420,9 @@ func (s *facts) changed() map[string][2]any {
 			delete(all, name)
 		} else if s.e.scoped[f.Lookup] != nil {
 			for i, called := range was {
+				if called == nil {
+					continue
+				}
 				seen, _, err := s.e.idsOf(s.ctx, s.q, s.c, s.who, Query{Object: f.Lookup, Filters: []Filter{{"name", "=", called}}}, 1)
 				if s.fail(err); len(seen) == 0 {
 					was[i] = nil

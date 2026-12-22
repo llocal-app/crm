@@ -140,10 +140,14 @@ func (e *Engine) AskAdmins(ctx context.Context, v *Viewer, what string, flow int
 	}
 	asks := map[string]string{}
 	if what == "flow" {
-		if _, err := e.flowOf(ctx, e.db, v, flow, true); err != nil && flow != 0 {
-			return err
+		page := "/setup/flows"
+		if flow != 0 {
+			if _, err := e.flowOf(ctx, e.db, v, flow, true); err != nil {
+				return err
+			}
+			page = fmt.Sprint(page, "/", flow)
 		}
-		asks["/setup/flows"+strings.TrimSuffix(fmt.Sprint("/", flow), "/0")] = i18n.T("ask.flow", "to have a flow call an outside address").String()
+		asks[page] = i18n.T("ask.flow", "to have a flow call an outside address").String()
 	} else {
 		for _, address := range strings.Split(what, ",") {
 			if !EmailForm.MatchString(address) || len(address) > 254 {
@@ -154,7 +158,7 @@ func (e *Engine) AskAdmins(ctx context.Context, v *Viewer, what string, flow int
 	}
 	return e.Write(ctx, v, func(w *Work) error {
 		var today int
-		if err := w.Tx.QueryRowContext(w.Ctx, `SELECT count(DISTINCT once) FROM notification WHERE kind = 'ask' AND actor_id = ? AND created_at >= ?`, v.ID, w.dayBegan()).Scan(&today); err != nil {
+		if err := w.Tx.QueryRowContext(w.Ctx, `SELECT count(DISTINCT once) FROM notification WHERE kind = 'ask' AND actor_id = ? AND once LIKE '%#' || ?`, v.ID, e.today()).Scan(&today); err != nil {
 			return err
 		} else if today+len(asks) > asksMost {
 			return Refusing(429, i18n.T("ask.enough", "You have asked {n} times today. Talk to an Admin.", "n", today))
@@ -163,7 +167,7 @@ func (e *Engine) AskAdmins(ctx context.Context, v *Viewer, what string, flow int
 		for page, says := range asks {
 			for _, admin := range admins {
 				if err == nil {
-					err = w.Tell(admin, "ask", nil, says, "ask:"+page+"#"+w.today())
+					err = w.Tell(admin, "ask", nil, says, "ask:"+page+"#"+e.today())
 				}
 			}
 		}

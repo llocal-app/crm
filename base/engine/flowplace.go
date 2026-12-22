@@ -141,7 +141,13 @@ func (e *Engine) letGo(ctx context.Context, r *flowRun) error {
 		if err := w.halt(r, "stopped", said, fmt.Sprint("flow_off:", r.f.version)); err != nil {
 			return err
 		}
-		return CmpErr(w.Exec(`UPDATE flow SET is_active = 0 WHERE id = ?`, r.f.id), w.Audit("flow", "changed", r.f.name, map[string]any{"id": r.f.id, "is_active": false}))
+		res, err := w.Tx.ExecContext(w.Ctx, `UPDATE flow SET is_active = 0 WHERE id = ? AND is_active = 1`, r.f.id)
+		if err != nil {
+			return err
+		} else if n, _ := res.RowsAffected(); n == 0 {
+			return nil
+		}
+		return w.Audit("flow", "changed", r.f.name, map[string]any{"id": r.f.id, "is_active": false})
 	})
 	e.flows.Store(nil)
 	return err
@@ -266,7 +272,7 @@ func (w *Work) counts() error {
 		return nil
 	}
 	var did int
-	err := w.Tx.QueryRowContext(w.Ctx, `UPDATE flow SET day_did = CASE WHEN day = ?1 THEN day_did ELSE 0 END + 1, day = ?1 WHERE id = ?2 RETURNING day_did`, w.today(), in.flow).Scan(&did)
+	err := w.Tx.QueryRowContext(w.Ctx, `UPDATE flow SET day_did = CASE WHEN day = ?1 THEN day_did ELSE 0 END + 1, day = ?1 WHERE id = ?2 RETURNING day_did`, w.e.today(), in.flow).Scan(&did)
 	if err == nil && did > dayMost {
 		err = errSpent
 	}
@@ -274,12 +280,7 @@ func (w *Work) counts() error {
 }
 
 func (d *Doing) spent() bool {
-	return d.r.f.kept() && d.e.Exists(d.Ctx, d.Q, `SELECT 1 FROM flow WHERE id = ? AND day = ? AND day_did >= ?`, d.r.f.id, d.e.Now().In(d.C.zone).Format(time.DateOnly), dayMost) == nil
+	return d.r.f.kept() && d.e.Exists(d.Ctx, d.Q, `SELECT 1 FROM flow WHERE id = ? AND day = ? AND day_did >= ?`, d.r.f.id, d.e.today(), dayMost) == nil
 }
 
-func (w *Work) today() string { return w.e.Now().In(w.C.zone).Format(time.DateOnly) }
-
-func (w *Work) dayBegan() string {
-	began, _ := time.ParseInLocation(time.DateOnly, w.today(), w.C.zone)
-	return began.UTC().Format(Stamp)
-}
+func (e *Engine) today() string { return e.Now().In(e.Catalog().zone).Format(time.DateOnly) }

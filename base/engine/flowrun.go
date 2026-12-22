@@ -440,7 +440,7 @@ func (e *Engine) runJob(ctx context.Context, j *Job) error {
 			return nil
 		case errors.Is(err, errSpent):
 			j.Done = true
-			return e.holdBack(ctx, r, i18n.T("flow.did.spent", "Held back: it has made and sent {n, number} today, which is all a flow may. It goes on tomorrow", "n", dayMost), fmt.Sprint("flow_day:", r.f.id, ":", e.Now().In(e.Catalog().zone).Format(time.DateOnly)))
+			return e.holdBack(ctx, r, i18n.T("flow.did.spent", "Held back: it has made and sent {n, number} today, which is all a flow may. It goes on tomorrow", "n", dayMost), fmt.Sprint("flow_day:", r.f.id, ":", e.today()))
 		case errors.As(err, &refusal) && r.f.steps[r.step].each >= 0:
 			if r, err = e.passOver(ctx, r, refusal); err != nil {
 				return err
