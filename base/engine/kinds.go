@@ -188,6 +188,8 @@ func (s *Select) names(n *node, f *Field) string {
 	table, seen := "record", "x.deleted_at IS NULL"+s.seen(f.Of, "x")
 	if f.Of.Kind == "kit" {
 		table, seen = f.Of.Table, "1"
+	} else if f.Of.name != nil && !s.free && s.e.Access.Field(s.v, f.Of.name) == "hidden" {
+		seen = "0"
 	}
 	return fmt.Sprintf(`(SELECT json_group_array(name) FROM (SELECT x.name FROM json_each('[' || replace(%s, ';', ',') || ']') m LEFT JOIN %s x ON x.id = m.value AND %s ORDER BY m.key))`,
 		s.column(n, f), Ident(table), seen)

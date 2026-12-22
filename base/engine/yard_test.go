@@ -210,6 +210,15 @@ func TestEachKindOfField(t *testing.T) {
 			t.Errorf("%s: shown %s, said %q; want %s, %q, and %s refused", x.field, got, said, y.named(x.shown), x.said, x.refused)
 		}
 	}
+	for _, x := range []struct{ access, names string }{{"", `["Tern",null]`}, {"hidden", `[null,null]`}} {
+		if err := y.SetFieldAccess(y.ctx, ada, "boat__c", "name", map[string]string{"sales": x.access}); err != nil {
+			t.Fatal(err)
+		}
+		row, err := y.Get(y.ctx, y.readers[1], "job__c", y.ids["Refit"], []string{"beside__c"})
+		if err != nil || fmt.Sprintf("%s", row["beside__c.name"]) != x.names {
+			t.Errorf("the boats' names for Bo, their name %q: %s, %v", x.access, row["beside__c.name"], err)
+		}
+	}
 	var out bytes.Buffer
 	if err := y.Export(y.ctx, ada, &out, false); err != nil {
 		t.Fatal(err)
