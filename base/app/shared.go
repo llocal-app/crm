@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
@@ -31,12 +32,13 @@ func (on shared) Tool(route string, t kit.Tool) {
 	if on.tooled[route] {
 		return
 	}
-	on.App.App.Tool(route, on.worded(t))
+	said := on.worded(t)
+	on.App.App.Tool(route, said)
 	if old := on.aliases[t.Name]; old != "" {
 		method, pattern, _ := strings.Cut(route, " ")
-		t.Name = old
+		said.Name = old
 		on.MethodFunc(method, pattern+"/"+old, on.handlers[route])
-		on.App.App.Tool(route+"/"+old, on.worded(t))
+		on.App.App.Tool(route+"/"+old, said)
 	}
 }
 
@@ -49,16 +51,16 @@ func (a *App) Alias(tool, old string) { a.aliases[tool] = old }
 
 func (a *App) worded(t kit.Tool) kit.Tool {
 	say := strings.NewReplacer("{app}", i18n.App.String(), "{name}", a.Name, "{roles}", a.roleNames(", "), "{objects}", a.objectNames(), "{homes}", strings.Join(a.homes(), " or ")).Replace
-	schema, some := t.Input.(json.RawMessage)
-	if !some {
-		schema = Args()
-	}
 	if add, ok := a.adds[t.Name]; ok {
 		t.Description += " " + add.says
-		schema = joined(schema, Args(add.args...))
+		if schema, some := t.Input.(json.RawMessage); some || len(add.args) > 0 {
+			t.Input = joined(schema, Args(add.args...))
+		}
 	}
 	t.Name, t.Title, t.Description = say(t.Name), say(t.Title), say(t.Description)
-	t.Input = json.RawMessage(say(string(schema)))
+	if schema, some := t.Input.(json.RawMessage); some {
+		t.Input = json.RawMessage(say(string(schema)))
+	}
 	return t
 }
 
@@ -79,9 +81,18 @@ func (a *App) roleNames(between string) string {
 
 func (a *App) objectNames() string {
 	var names []string
-	for _, o := range a.E.Catalog().Objects {
-		if o.Kind == "record" && len(names) < 6 {
-			names = append(names, o.Name)
+	add := func(name string) {
+		if len(names) < 6 && !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	c := a.E.Catalog()
+	for _, t := range c.Tabs {
+		add(t.Object)
+	}
+	for _, o := range c.Objects {
+		if o.Kind == "record" {
+			add(o.Name)
 		}
 	}
 	return strings.Join(names, ", ")
