@@ -47,8 +47,9 @@ input.fw-name.invalid{box-shadow:inset 0 0 0 1.5px var(--bad)}
 .fw-ver ul{flex:1 1 100%;order:3;display:grid;gap:4px;color:var(--warn)}
 .fw-ver li{display:flex;align-items:flex-start;gap:8px}
 .fw-ver li .i{margin-top:2px}
-.fw{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:var(--space-6);align-items:start}
-.fw:not(:has(.fw-runs)){grid-template-columns:minmax(0,760px)}
+.fw{display:grid;grid-template-columns:minmax(0,760px);gap:var(--space-6);align-items:start}
+.fw.runs>.fw-main,.fw:not(.runs)>app-flow-log,.fw-side{display:none}
+.fs-top{display:none}
 .fw-main{min-width:0;display:grid;gap:var(--space-4)}
 .fw-try{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 10px 10px var(--pad);border-radius:var(--radius-l);border:1.5px dashed var(--accent-line);background:var(--accent-wash)}
 .fw-try label{font-weight:var(--weight-strong)}
@@ -102,6 +103,17 @@ button.fw-line:focus-visible,.fw-open:focus-visible{outline:2px solid var(--focu
 .fw-would.todo .i{color:var(--warn)}
 .fw-would .late{white-space:normal;align-items:flex-start}
 .fw-fork{align-items:center;min-height:30px;color:var(--ink-soft);font-weight:var(--weight-strong)}
+.fw-in{grid-column:1 / -1;margin:0 0 0 22px;padding:0 0 0 22px;border-left:2px solid var(--rule-strong)}
+.fw-in .fw-rail::before{display:none}
+.fw-way{grid-column:1 / -1;display:grid;grid-template-columns:44px minmax(0,1fr);gap:var(--space-3);align-items:center}
+.fw-way.open>.fw-card{box-shadow:0 0 0 1.5px var(--accent-ink),0 0 0 4px var(--accent-tint)}
+.fw-way .fw-line{min-height:40px;padding-left:14px}
+.fw-ways{grid-column:1 / -1;display:flex;gap:4px;margin-left:56px}
+.fw-node.dash.sm{margin:0}
+.fw-add.sm{gap:10px;font-size:var(--m)}
+.fw-step>.fw-in:has(.fw-step)>.fw-rail{gap:10px}
+.fw-as{display:inline-flex;align-items:center;gap:6px;padding:2px 8px;border-radius:8px;color:var(--ink-mute);cursor:pointer}
+.fw-as:hover,.fw-as.on{background:var(--wash);color:var(--ink)}
 .fw-gap{min-height:0}
 .fw-gap button{grid-column:2;justify-self:start;padding:2px 8px;border-radius:8px;cursor:pointer}
 .fw-gap button:focus-visible,.fw-add:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
@@ -129,7 +141,13 @@ input.fs-n,.fs .field>input.fs-n{width:96px;flex:none}
 .fs-v select,.fs-v input{min-height:38px;padding-block:0}
 .fs .late{white-space:normal;align-items:flex-start}
 
-.fw-runs{position:sticky;top:120px;max-height:calc(100dvh - 140px);overflow:auto}
+.fw-runs .card-h{display:flex;align-items:center;gap:var(--space-3)}
+.fw-runs .card-h h2{flex:1}
+.fw-more{margin:var(--space-3) 0 0;text-align:center}
+.rn-ch{display:flex;align-items:center;gap:10px;min-height:40px;padding:6px var(--pad);color:var(--ink-soft);font-size:var(--m)}
+.rn-ch>.i{flex:none;color:var(--ink-mute)}
+.rn-each{display:grid;gap:4px;margin:0 var(--pad) 12px calc(var(--pad) + 28px);max-height:320px;overflow:auto}
+.rn-each li{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;min-height:28px}
 .fw-runs .card-h{border-bottom:1px solid var(--rule)}
 .rn>li{border-top:1px solid var(--rule)}
 .rn>li:first-child{border-top:0}
@@ -195,7 +213,14 @@ input.fs-n,.fs .field>input.fs-n{width:96px;flex:none}
 .wh-sec textarea{min-height:0;field-sizing:content;overflow-wrap:anywhere;word-break:break-all;resize:none}
 .wh-q{display:inline-flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px}
 
-@media (max-width:1099.98px){.fw{grid-template-columns:minmax(0,1fr)}.fw-runs{position:static;max-height:none}}
+@media (max-width:1099.98px){.fw{grid-template-columns:minmax(0,1fr)}}
+@media (min-width:1100px){
+  .fw.beside{grid-template-columns:minmax(0,1fr) 400px}
+  .fw.beside>.fw-side{display:block;height:1px}
+  .fw.beside .fw-rail .open>.fw-card>.fs{position:fixed;z-index:15;left:var(--side-l);top:var(--side-t);width:var(--side-w);min-height:0!important;max-height:calc(100dvh - var(--side-t) - 16px);overflow:auto;overscroll-behavior:contain;padding:var(--space-3) var(--pad) var(--pad);border-radius:var(--radius-l);background:var(--surface);box-shadow:var(--shadow-2,var(--shadow-1))}
+  .fs-top{display:flex;align-items:center;gap:10px;min-height:36px}
+  .fs-top b{flex:1;font-size:var(--l,17px);font-weight:var(--weight-heavy)}
+}
 @media (max-width:639.98px){
   .fwl li{flex-wrap:wrap;gap:8px 12px;padding:12px var(--space-4)}
   .fwl-n{flex:1 1 60%}
@@ -301,3 +326,30 @@ app-flow-step{display:block}
 .rn-sent.sent .i{color:var(--good)}
 .rn-sent.waiting,.rn-sent.held{color:var(--warn)}
 .rn-sent.failed{color:var(--bad)}
+
+.fs-inp{display:flex;align-items:flex-start;gap:4px}
+.fs-inp>input,.fs-inp>textarea{flex:1;min-width:0}
+.fs .fs-inp>input,.fs .fs-inp>textarea{min-height:40px}
+.fs-ins{flex:none}
+.fs-ins .btn{min-width:36px;padding-inline:6px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.fs-self,.fs-more{justify-self:start}
+.fs-meth{flex:none;width:auto}
+.fs-row>.fs-inp,.fs-row>.field{flex:1;min-width:0}
+.fs-match{display:grid;gap:var(--space-3)}
+.fs-m{display:grid;gap:6px;padding:8px 8px 10px 12px;border-radius:12px;background:var(--wash)}
+.fs-mh{display:flex;align-items:center;gap:8px;min-height:32px}
+.fs-mh .fw-w{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.fs-m select,.fs-m input{min-height:38px}
+.fs-m .fs-row>*{flex:1;min-width:0}
+.fs-cmp{display:grid;gap:6px}
+.fs-where{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.fs-cond{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px 6px;height:auto;min-height:32px;padding-block:4px}
+.fs-cond .fw-w{display:contents}
+.fs-cond .fw-w .chip{height:auto;padding:0;background:none;box-shadow:none;font-weight:var(--weight-strong)}
+.fs-cond .x,.fs-starts .chip .x{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;cursor:pointer}
+.fs-ask{flex-wrap:wrap;align-items:center;margin-bottom:6px}
+.fs-ask>input:not(.fs-wide){flex:1 1 140px;min-width:0}
+.fs-ask>.fs-wide{flex:1 1 100%}
+.fw-kinds{max-height:min(560px,calc(100dvh - 40px));overflow:auto}
+@media (min-width:640px){.fw-kinds{columns:2;column-gap:8px;width:460px}.fw-kg{break-inside:avoid}}
+@media (max-width:639.98px){.fw-in{margin-left:10px;padding-left:12px}.fw-in .fw-node{width:32px;height:32px}.fw-in .fw-step,.fw-in .fw-way{grid-template-columns:32px minmax(0,1fr);gap:8px}.fw-ways{margin-left:0}.fs-cond .x{width:36px;height:36px}}

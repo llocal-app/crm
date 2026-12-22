@@ -7,42 +7,43 @@ import { Glyph, Info, Late } from '../marks/marks';
 import { FlowSpec, Step } from '../setup/api';
 import { FormulaBox } from '../setup/formula';
 import { insertable } from '../setup/rules';
+import { FlowAct } from './acts';
 import { oncePer, own, ownStep } from './kinds';
+import { FlowMatch } from './match';
 import type { Picks } from './picks';
+import type { Row } from './tree';
+import { FlowValues } from './values';
+import { FlowWhom, people } from './whom';
 
 export type Said = Record<string, { text: string; pos?: number }>;
 
 @Component({
   selector: 'app-flow-step',
-  imports: [FormulaBox, Glyph, Info, Late, NgComponentOutlet, NgTemplateOutlet, RouterLink],
+  imports: [FlowAct, FlowMatch, FlowValues, FlowWhom, FormulaBox, Glyph, Info, Late, NgComponentOutlet, NgTemplateOutlet, RouterLink],
   host: { class: 'fs' },
   template: `
+    <ng-content />
     @let s = step();
     @switch (s.do) {
       @case ('assign') {
         <div class="field"><label [for]="id + 'w'">{{ t('flow.step.to', 'To') }}</label><select [id]="id + 'w'" [class.invalid]="!!bad('')" (change)="toWhom($any($event.target).value)"><option value="">{{ t('in.choose', 'Choose') }}</option>
-          <optgroup [label]="fewest() ? t('flow.step.members', 'A team’s members') : t('flow.step.members_turn', 'A team’s members, in turn')">@for (g of picks().access?.teams ?? []; track g.id) {<option [value]="'round:' + g.id" [selected]="s.round === g.id">{{ s.round === g.id && s.how === 'fewest' ? t('flow.step.team_fewest', '{team}, fewest open', { team: g.name }) : t('flow.step.team_turn', '{team}, in turn', { team: g.name }) }}</option>}</optgroup>
+          <optgroup [label]="t('flow.step.members', 'A team’s members')">@for (g of picks().access?.teams ?? []; track g.id) {<option [value]="'round:' + g.id" [selected]="s.round === g.id">{{ s.round === g.id && s.how === 'fewest' ? t('flow.step.team_fewest', '{team}, fewest open', { team: g.name }) : s.round === g.id && s.how === 'random' ? t('flow.step.team_random', '{team}, at random', { team: g.name }) : t('flow.step.team_turn', '{team}, in turn', { team: g.name }) }}</option>}</optgroup>
           <optgroup [label]="t('flow.step.team_until', 'A team, until someone takes it')">@for (g of picks().access?.teams ?? []; track g.id) {<option [value]="'team:' + g.id" [selected]="s.team === g.id">{{ g.name }}</option>}</optgroup>
           <optgroup [label]="t('flow.step.one_person', 'One person')">@for (p of people(); track p.id) {<option [value]="'user:' + p.id" [selected]="s.user === p.id">{{ p.name }}</option>}</optgroup>
+          <optgroup [label]="t('flow.step.others', 'Others')"><option value="users" [selected]="!!s.users">{{ t('flow.step.several', 'Several people') }}</option><option value="person" [selected]="!!s.person">{{ t('flow.step.who_did', 'Whoever set it off') }}</option>@for (n of named(); track n[0]) {<option [value]="'field:' + n[0]" [selected]="s.field === n[0]">{{ n[1] }}</option>}</optgroup>
         </select></div>
-        @if (s.round && fewest(); as how) {
-          <div class="field"><span class="field-label">{{ t('flow.how', 'How') }}<app-info [text]="how.about()" /></span>
+        @if (s.users) {<div class="fs-sk">@for (p of people(); track p.id) {<label class="chip pickc"><input type="checkbox" [checked]="s.users.includes(p.id)" (change)="patch({ users: $any($event.target).checked ? [...s.users, p.id] : without(s.users, p.id) })" />{{ p.name }}</label>}</div>}
+        @if (s.round || s.users) {
+          <div class="field"><span class="field-label">{{ t('flow.how', 'How') }}@if (fewest(); as how) {<app-info [text]="how.about()" />}</span>
             <div class="seg" role="radiogroup" [attr.aria-label]="t('flow.how', 'How')">
-              <button type="button" role="radio" [class.on]="s.how !== 'fewest'" [attr.aria-checked]="s.how !== 'fewest'" (click)="patch({ how: undefined })"><app-i m="in-turn" [s]="16" />{{ t('flow.in_turn', 'In turn') }}</button>
-              <button type="button" role="radio" [class.on]="s.how === 'fewest'" [attr.aria-checked]="s.how === 'fewest'" (click)="patch({ how: 'fewest' })">{{ t('flow.fewest', 'Fewest open') }}</button>
+              @for (h of hows; track h[0]) {<button type="button" role="radio" [class.on]="(s.how ?? 'turn') === h[0]" [attr.aria-checked]="(s.how ?? 'turn') === h[0]" (click)="patch({ how: h[0] === 'turn' ? undefined : h[0] })">@if (h[0] === 'turn') {<app-i m="in-turn" [s]="16" />}{{ h[1] }}</button>}
             </div>
           </div>
         }
       }
       @case ('tell') {
-        <div class="field"><label [for]="id + 'w'">{{ t('flow.step.whom', 'Whom') }}</label><select [id]="id + 'w'" [class.invalid]="!!bad('')" (change)="toWhom($any($event.target).value)"><option value="">{{ s.slack || s.teams ? t('flow.only_channels', 'Nobody: only the channel') : t('in.choose', 'Choose') }}</option>
-          <option value="owner" [selected]="!!s.owner">{{ t('flow.step.owner', 'The record’s owner') }}</option>
-          <option value="manager" [selected]="!!s.manager">{{ t('flow.owners_manager', 'The owner’s manager') }}</option>
-          <optgroup [label]="t('flow.step.role', 'Everyone who holds a role')">@for (r of picks().access?.roles ?? []; track r.name) {<option [value]="'role:' + r.name" [selected]="s.role === r.name">{{ t('flow.step.every_role', 'Every {role}', { role: r.title }) }}</option>}</optgroup>
-          <optgroup [label]="t('flow.step.team', 'A team')">@for (g of picks().access?.teams ?? []; track g.id) {<option [value]="'team:' + g.id" [selected]="s.team === g.id">{{ g.name }}</option>}</optgroup>
-          <optgroup [label]="t('flow.step.one_person', 'One person')">@for (p of people(); track p.id) {<option [value]="'user:' + p.id" [selected]="s.user === p.id">{{ p.name }}</option>}</optgroup>
-        </select></div>
-        <div class="field"><label [for]="id + 'm'">{{ t('rules.say', 'Say') }}<app-info [text]="merge" /></label><textarea [id]="id + 'm'" rows="2" [value]="s.message ?? ''" [class.invalid]="!!bad('message')" (input)="patch({ message: $any($event.target).value })"></textarea>@if (bad('message'); as e) {<app-late>{{ e.text }}</app-late>}</div>
+        <app-flow-whom [at]="this" [none]="s.slack || s.teams ? t('flow.only_channels', 'Nobody: only the channel') : ''" />
+        <div class="field"><label [for]="id + 'm'">{{ t('rules.say', 'Say') }}<app-info [text]="merge" /></label><span class="fs-inp"><textarea #m [id]="id + 'm'" rows="2" [value]="s.message ?? ''" [class.invalid]="!!bad('message')" (input)="patch({ message: m.value })"></textarea><app-flow-values [into]="m" [row]="row()" /></span>@if (bad('message'); as e) {<app-late>{{ e.text }}</app-late>}</div>
         @if (picks().slack || picks().teamsChannels?.length) {
           <div class="fs-two">
             @if (picks().slack) {
@@ -60,7 +61,7 @@ export type Said = Record<string, { text: string; pos?: number }>;
               <div class="field"><label [for]="id + 'tm'">{{ t('flow.teams_channel', 'Teams channel') }}</label><select [id]="id + 'tm'" [class.invalid]="!!bad('teams')" (change)="patch({ teams: +$any($event.target).value || undefined })"><option value="0">{{ t('flow.none', 'None') }}</option>@for (c of picks().teamsChannels; track c.id) {<option [value]="c.id" [selected]="s.teams === c.id">{{ c.name }}</option>}</select>@if (bad('teams'); as e) {<app-late>{{ e.text }}</app-late>}</div>
             }
           </div>
-          @if (picks().slack) {<label class="fs-chk"><input type="checkbox" [checked]="!!s.in_slack" [disabled]="!(s.user || s.owner || s.manager || s.team || s.role)" (change)="patch({ in_slack: $any($event.target).checked || undefined, once_per: $any($event.target).checked || s.slack ? s.once_per : undefined })" />{{ t('flow.in_slack', 'Tell them in Slack too') }}<app-info [text]="t('flow.in_slack_about', 'Each person named gets the message from the {app}’s app in Slack as well, found there by their email.')" /></label>}
+          @if (picks().slack) {<label class="fs-chk"><input type="checkbox" [checked]="!!s.in_slack" [disabled]="!(s.user || s.owner || s.manager || s.team || s.role || s.person || s.field)" (change)="patch({ in_slack: $any($event.target).checked || undefined, once_per: $any($event.target).checked || s.slack ? s.once_per : undefined })" />{{ t('flow.in_slack', 'Tell them in Slack too') }}<app-info [text]="t('flow.in_slack_about', 'Each person named gets the message from the {app}’s app in Slack as well, found there by their email.')" /></label>}
           @if (s.slack || s.in_slack) {
             <div class="field"><span class="field-label" [id]="id + 'op'">{{ t('flow.once_per_label', 'Once per record') }}<app-info [text]="t('flow.once_per_about', 'Slack is told of one record at most once in this time. What would have gone in between is held back, and the alert log says so.')" /></span>
               <div class="seg fs-seg" role="radiogroup" [attr.aria-labelledby]="id + 'op'">@for (o of oncePer(); track o[0]) {<button type="button" role="radio" [attr.aria-checked]="(s.once_per ?? '') === o[0]" [class.on]="(s.once_per ?? '') === o[0]" (click)="patch({ once_per: $any(o[0]) || undefined })">{{ o[1] }}</button>}</div>
@@ -75,16 +76,14 @@ export type Said = Record<string, { text: string; pos?: number }>;
         <p class="meta fw-else-how">{{ t('flow.branch_how', 'The steps under If it holds run when it does; those under Otherwise when it doesn’t; the rest either way.') }}</p>
       }
       @case ('ask') {
-        <div class="field"><label [for]="id + 'w'">{{ t('flow.step.whom', 'Whom') }}</label><select [id]="id + 'w'" [class.invalid]="!!bad('')" (change)="toWhom($any($event.target).value)"><option value="">{{ t('in.choose', 'Choose') }}</option>
-          <option value="owner" [selected]="!!s.owner">{{ t('flow.step.owner', 'The record’s owner') }}</option>
-          <option value="manager" [selected]="!!s.manager">{{ t('flow.owners_manager', 'The owner’s manager') }}</option>
-          <optgroup [label]="t('flow.step.anyone_team', 'Anyone in a team')">@for (g of picks().access?.teams ?? []; track g.id) {<option [value]="'team:' + g.id" [selected]="s.team === g.id">{{ g.name }}</option>}</optgroup>
-          <optgroup [label]="t('flow.step.one_person', 'One person')">@for (p of people(); track p.id) {<option [value]="'user:' + p.id" [selected]="s.user === p.id">{{ p.name }}</option>}</optgroup>
-        </select></div>
+        <app-flow-whom [at]="this" [kinds]="['owner', 'manager', 'one', 'user']" />
         @if (s.manager) {<span class="meta">{{ t('flow.manager_ask', 'A Manager who shares a team with the owner. With none, the run stops there and says so.') }}</span>}
-        <div class="field"><label [for]="id + 'm'">{{ t('flow.step.asked', 'What is asked') }}<app-info [text]="t('flow.step.ask_about', 'What the approver reads. Until they answer, the record can’t be changed. {merge}', { merge })" /></label><textarea [id]="id + 'm'" rows="2" [value]="s.message ?? ''" [class.invalid]="!!bad('message')" (input)="patch({ message: $any($event.target).value })"></textarea>@if (bad('message'); as e) {<app-late>{{ e.text }}</app-late>}</div>
+        <div class="field"><label [for]="id + 'm'">{{ t('flow.step.asked', 'What is asked') }}<app-info [text]="t('flow.step.ask_about', 'What the approver reads. Until they answer, the record can’t be changed. {merge}', { merge })" /></label><span class="fs-inp"><textarea #m [id]="id + 'm'" rows="2" [value]="s.message ?? ''" [class.invalid]="!!bad('message')" (input)="patch({ message: m.value })"></textarea><app-flow-values [into]="m" [row]="row()" /></span>@if (bad('message'); as e) {<app-late>{{ e.text }}</app-late>}</div>
       }
       @case ('set') {
+        <ng-container *ngTemplateOutlet="vals" />
+      }
+      @case ('clone') {
         <ng-container *ngTemplateOutlet="vals" />
       }
       @case ('create') {
@@ -110,15 +109,21 @@ export type Said = Record<string, { text: string; pos?: number }>;
       @case ('call') {
         <div class="field"><label [for]="id + 'h'">{{ t('flow.step.address', 'Address') }}</label><select [id]="id + 'h'" [class.invalid]="!!bad('webhook')" (change)="patch({ webhook: +$any($event.target).value })"><option value="0">{{ t('in.choose', 'Choose') }}</option>@for (h of picks().webhooks; track h.id) {@if (h.is_active) {<option [value]="h.id" [selected]="s.webhook === h.id">{{ h.name }}</option>}}</select>
           @if (!picks().webhooks.length) {<a class="meta" routerLink="/setup/flows/webhooks">{{ t('flow.step.add_address', 'Add an address first') }}</a>}@if (bad('webhook'); as e) {<app-late>{{ e.text }}</app-late>}</div>
+        <div class="fs-row"><select [attr.aria-label]="t('flow.step.method', 'Method')" class="fs-meth" (change)="patch({ method: $any($event.target).value === 'POST' ? undefined : $any($event.target).value })">@for (m of ['POST', 'GET', 'PUT', 'PATCH', 'DELETE']; track m) {<option [value]="m" [selected]="(s.method ?? 'POST') === m">{{ m }}</option>}</select>
+          <span class="fs-inp"><input #pa [attr.aria-label]="t('flow.step.path', 'What follows the address')" placeholder="/orders?id=…" [value]="s.path ?? ''" [class.invalid]="!!bad('path')" (input)="patch({ path: pa.value || undefined })" /><app-flow-values [into]="pa" [row]="row()" /></span></div>
+        @if (s.method !== 'GET') {<div class="field"><label [for]="id + 'm'">{{ t('flow.step.body', 'What is sent') }}<app-info [text]="t('flow.step.body_about', 'JSON. Left empty, it is the record and what changed, signed with the address’s secret.')" /></label><span class="fs-inp"><textarea #cb [id]="id + 'm'" rows="2" [value]="s.message ?? ''" [class.invalid]="!!bad('message')" (input)="patch({ message: cb.value })"></textarea><app-flow-values [into]="cb" [row]="row()" /></span>@if (bad('message'); as e) {<app-late>{{ e.text }}</app-late>}</div>}
+        <label class="fs-chk"><input type="checkbox" [checked]="!!s.answer" (change)="patch({ answer: $any($event.target).checked || undefined })" />{{ t('flow.step.answer', 'Wait for its answer') }}<app-info [text]="t('flow.step.answer_about', 'Later steps read it as {answer}. If the call fails, the run stops there; otherwise it goes on and the call is tried again by itself.', { answer })" /></label>
       }
-      @default {<ng-container *ngComponentOutlet="own()?.part ?? null; inputs: { at: this }" />}
+      @default {@if (own(); as o) {<ng-container *ngComponentOutlet="o.part; inputs: { at: this }" />} @else {<app-flow-act [at]="this" />}}
     }
     @if (s.if !== undefined && s.do !== 'branch') {
       <div class="field"><label [for]="id + 'if'">{{ t('flow.step.only_if', 'Only if') }}</label><app-formula [inputId]="id + 'if'" [rows]="1" help="condition" [value]="s.if" (valueChange)="patch({ if: $event }); typed.emit($event)" [fields]="fields()" [error]="bad('if')?.text" [pos]="bad('if')?.pos" [ok]="read() === s.if ? t('formula.reads_well', 'Reads well') : ''" /></div>
     }
+    @if (s.match) {<app-flow-match [object]="spec().object" [all]="s.match" (changed)="patch({ match: $event.length ? $event : undefined })" />}
+    @for (e of wrong(); track e) {<app-late>{{ e }}</app-late>}
     @if (bad(''); as e) {<app-late>{{ e.text }}</app-late>}
     <div class="fs-f">
-      @if (s.if === undefined && spec().object && s.do !== 'branch') {<button type="button" class="btn quiet sm" (click)="patch({ if: '' })"><app-i m="if" [s]="16" />{{ t('flow.step.only_if', 'Only if') }}</button>}
+      @if (s.if === undefined && spec().object && s.do !== 'branch') {<button type="button" class="btn quiet sm" (click)="patch({ if: '', match: s.match ?? [] })"><app-i m="if" [s]="16" />{{ t('flow.step.only_if', 'Only if') }}</button>}
       @if (ons().length > 1) {<div class="seg fs-seg" role="radiogroup" [attr.aria-label]="t('flow.step.after_answer', 'Runs after the answer')">@for (a of ons(); track a[0]) {<button type="button" role="radio" [attr.aria-checked]="(s.on ?? '') === a[0]" [class.on]="(s.on ?? '') === a[0]" (click)="patch({ on: a[0] || undefined })">{{ a[1] }}</button>}</div>}
       <span class="grow"></span>
       <button type="button" class="btn quiet sm" (click)="removed.emit()"><app-i m="delete" [s]="16" />{{ t('common.remove', 'Remove') }}</button>
@@ -147,6 +152,7 @@ export class FlowStep {
   readonly step = input.required<Step>();
   readonly spec = input.required<FlowSpec>();
   readonly picks = input.required<Picks>();
+  readonly row = input<Row>();
   readonly said = input<Said>({});
   readonly read = input('');
   readonly after = input<{ ask: boolean; branch: boolean }>({ ask: false, branch: false });
@@ -172,6 +178,12 @@ export class FlowStep {
   }
   readonly merge = t('flow.step.merge', 'A field of the record goes in between double braces: {fields}.', { fields: own().words.merge() });
 
+  protected readonly answer = '{{answer.body}}';
+  protected readonly hows: ['turn' | 'fewest' | 'random', string][] = [['turn', t('flow.in_turn', 'In turn')], ['fewest', t('flow.fewest', 'Fewest open')], ['random', t('flow.at_random', 'At random')]];
+  protected readonly named = computed(() => people(this.api, this.spec().object));
+  protected readonly wrong = computed(() => Object.entries(this.said()).filter(([k]) => k.startsWith('match')).map(([, e]) => e.text));
+  protected without(all: number[], id: number) { return all.filter(x => x !== id); }
+
   readonly people = computed(() => (this.picks().access?.people ?? []).filter(p => !p.gone_at));
   readonly fields = computed(() => (this.api.object(this.spec().object ?? '') ? insertable(this.api.object(this.spec().object!)!) : []));
   protected readonly makeable = computed(() => (this.api.cat()?.objects ?? []).filter(o => o.kind === 'record' && o.may.create));
@@ -189,7 +201,8 @@ export class FlowStep {
   }
   toWhom(v: string) {
     const [k, id] = v.split(':');
-    this.patch({ owner: k === 'owner' || undefined, manager: k === 'manager' || undefined, user: k === 'user' ? +id : undefined, team: k === 'team' ? +id : undefined, round: k === 'round' ? +id : undefined, role: k === 'role' ? id : undefined, how: k === 'round' ? this.step().how : undefined });
+    this.patch({ owner: k === 'owner' || undefined, manager: k === 'manager' || undefined, user: k === 'user' ? +id : undefined, team: k === 'team' ? +id : undefined, round: k === 'round' ? +id : undefined, role: k === 'role' ? id : undefined,
+      person: k === 'person' || undefined, field: k === 'field' ? id : undefined, users: k === 'users' ? this.step().users ?? [] : undefined, how: k === 'round' || k === 'users' ? this.step().how : undefined });
   }
 
   protected taken(name: string) { return name in (this.step().values ?? {}); }

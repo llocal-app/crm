@@ -30,6 +30,7 @@ export const setupRoutes = (own: Routes): Routes => [
       { path: 'objects/:object', title: () => t('setup.page.objects', 'Object Manager'), loadComponent: () => import('./objects').then(m => m.SetupObjects) },
       { path: 'flows', title: () => t('setup.page.flows', 'Flows'), loadComponent: () => import('../flows/flows').then(m => m.SetupFlows) },
       { path: 'flows/work', title: () => t('setup.page.work', 'Work'), loadComponent: () => import('../flows/work').then(m => m.SetupWork) },
+      { path: 'flows/log', title: () => t('flow.page.log', 'Log'), loadComponent: () => import('../flows/all-log').then(m => m.SetupFlowLog) },
       { path: 'flows/webhooks', redirectTo: 'api' },
       { path: 'flows/:id', title: () => t('setup.page.flow', 'Flow'), loadComponent: () => import('../flows/flow').then(m => m.SetupFlow) },
       { path: 'work', redirectTo: 'flows/work' },

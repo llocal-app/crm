@@ -1,0 +1,88 @@
+import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { Api, Filter } from '../api';
+import { t } from '../i18n';
+import { Glyph } from '../marks/marks';
+import { Pop } from '../marks/pop';
+import { FlowPicks } from './picks';
+import { FlowWhere } from './source';
+import { joins, spliced } from './tree';
+import { people } from './whom';
+import { Words, comparing, matches } from './words';
+
+type Sort = 'related' | 'person' | 'files' | 'values';
+
+@Component({
+  selector: 'app-flow-match',
+  imports: [FlowWhere, Glyph, Pop, Words],
+  host: { class: 'fs-match' },
+  template: `
+    @for (f of all(); track $index; let i = $index) {
+      <div class="fs-m">
+        @if (sortOf(f); as sort) {
+          <div class="fs-mh"><b>{{ sayOf(sort) }}</b><span class="grow"></span><button type="button" class="btn quiet sm icon" [attr.aria-label]="t('flow.match.drop', 'Drop this condition')" (click)="changed.emit(spliced(all(), i, 1))"><app-i m="close" [s]="14" [b]="true" /></button></div>
+          @switch (sort) {
+            @case ('related') {
+              <div class="fs-row">
+                <select [attr.aria-label]="t('flow.match.how_many', 'How many')" (change)="put(i, { op: $any($event.target).value })">@for (o of quantities; track o[0]) {<option [value]="o[0]" [selected]="f.op === o[0]">{{ o[1] }}</option>}</select>
+                <select [attr.aria-label]="t('flow.match.related', 'Related records')" (change)="put(i, { field: $any($event.target).value, value: [] })"><option value="">{{ t('in.choose', 'Choose') }}</option>@for (j of related(); track j.over) {<option [value]="j.over" [selected]="f.field === j.over">{{ j.label }}</option>}</select>
+              </div>
+              @if (relatedTo(f); as o) {<app-flow-where [object]="o" [filters]="f.value ?? []" (changed)="put(i, { value: $event })" />}
+            }
+            @case ('person') {
+              <div class="fs-row">
+                <select [attr.aria-label]="t('flow.match.person_how', 'How')" (change)="put(i, { op: $any($event.target).value, value: '' })">@for (o of ways; track o[0]) {<option [value]="o[0]" [selected]="f.op === o[0]">{{ o[1] }}</option>}</select>
+                <select [attr.aria-label]="t('flow.match.person_what', 'Which')" (change)="put(i, { value: f.op === 'in_team' ? +$any($event.target).value : $any($event.target).value })"><option value="">{{ t('in.choose', 'Choose') }}</option>@for (o of whoOf(f); track o[0]) {<option [value]="o[0]" [selected]="f.value + '' === o[0] + ''">{{ o[1] }}</option>}</select>
+              </div>
+            }
+            @case ('files') {
+              <select [attr.aria-label]="t('flow.match.files_label', 'Files')" (change)="put(i, { op: $any($event.target).value })"><option value="some" [selected]="f.op === 'some'">{{ t('flow.match.has_files', 'It has some') }}</option><option value="none" [selected]="f.op === 'none'">{{ t('flow.match.has_none', 'It has none') }}</option></select>
+            }
+            @case ('values') {
+              <div class="fs-cmp">
+                <input placeholder="{{ eg }}" [attr.aria-label]="t('flow.match.first', 'First value')" [value]="f.field" (input)="put(i, { field: $any($event.target).value })" />
+                <select [attr.aria-label]="t('flow.match.compared', 'Compared how')" (change)="put(i, { op: $any($event.target).value })">@for (o of comparisons; track o) {<option [value]="o" [selected]="f.op === o">{{ comparing(o) }}</option>}</select>
+                @if (!['blank', 'not_blank'].includes(f.op)) {<input [attr.aria-label]="t('flow.match.second', 'Second value')" [value]="f.value ?? ''" (input)="put(i, { value: $any($event.target).value })" />}
+              </div>
+            }
+          }
+        } @else {
+          <div class="fs-mh"><app-words [words]="said(f)" /><span class="grow"></span><button type="button" class="btn quiet sm icon" [attr.aria-label]="t('flow.match.drop', 'Drop this condition')" (click)="changed.emit(spliced(all(), i, 1))"><app-i m="close" [s]="14" [b]="true" /></button></div>
+        }
+      </div>
+    }
+    <button type="button" class="btn quiet sm fs-more" #b aria-haspopup="menu" (click)="menu.toggle(b)"><app-i m="add" [s]="14" [b]="true" />{{ t('flow.match.more', 'Another kind of condition') }}</button>
+    <app-pop #menu role="menu" [label]="t('flow.match.more', 'Another kind of condition')">
+      @for (k of sorts(); track k) {<button type="button" role="menuitem" (click)="add(k)">{{ sayOf(k) }}</button>}
+    </app-pop>
+  `,
+})
+export class FlowMatch {
+  readonly object = input<string>();
+  readonly all = input<Filter[]>([]);
+  readonly changed = output<Filter[]>();
+  private readonly api = inject(Api);
+  private readonly picking = inject(FlowPicks);
+  protected readonly t = t;
+  protected readonly comparing = comparing;
+  protected readonly spliced = spliced;
+  protected readonly eg = '{{Name}}';
+  protected readonly comparisons = ['=', '!=', '>', '<', '>=', '<=', 'contains', 'matches', 'blank', 'not_blank'];
+  protected readonly quantities: [string, string][] = [['some', t('flow.match.q_some', 'Some of')], ['all', t('flow.match.q_all', 'All of')], ['none', t('flow.match.q_none', 'None of')]];
+  protected readonly ways: [string, string][] = [['in_team', t('flow.match.in_team', 'is in the team')], ['has_role', t('flow.match.has_role', 'holds the role')], ['is', t('flow.match.is', 'is the record’s')], ['is_not', t('flow.match.is_not', 'is not the record’s')]];
+  protected readonly related = computed(() => joins(this.api, this.object() ?? ''));
+  protected readonly sorts = computed<Sort[]>(() => (this.object() ? ['related', 'person', 'files', 'values'] : ['person', 'values']));
+  protected sayOf(k: Sort) { return { related: t('flow.match.related', 'Related records'), person: t('flow.match.person_label', 'Whoever set it off'), files: t('flow.match.files_label', 'Files'), values: t('flow.match.values', 'Two values') }[k]; }
+  protected sortOf(f: Filter): Sort | undefined { return f.field === '@person' ? 'person' : f.field === '@files' ? 'files' : ['some', 'all', 'none'].includes(f.op) ? 'related' : f.field.includes('{{') || !f.field ? 'values' : undefined; }
+  protected relatedTo(f: Filter) { return this.related().find(j => j.over === f.field)?.to; }
+  protected whoOf(f: Filter): [string | number, string][] {
+    const a = this.picking.picks().access;
+    if (f.op === 'in_team') return (a?.teams ?? []).map(g => [g.id, g.name]);
+    if (f.op === 'has_role') return (a?.roles ?? []).map(r => [r.name, r.title]);
+    return [['owner_id', this.api.field(this.object() ?? '', 'owner_id')?.label ?? ''], ...people(this.api, this.object())];
+  }
+  protected said(f: Filter) { return matches(this.api, this.object(), [f], this.picking.names()); }
+  protected put(i: number, patch: Partial<Filter>) { this.changed.emit(this.all().map((f, n) => (n === i ? { ...f, ...patch } : f))); }
+  protected add(k: Sort) {
+    this.changed.emit([...this.all(), { related: { field: '', op: 'some', value: [] }, person: { field: '@person', op: 'in_team', value: '' }, files: { field: '@files', op: 'some' }, values: { field: '', op: '=', value: '' } }[k]]);
+  }
+}

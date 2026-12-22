@@ -1,11 +1,14 @@
 import { Component, input, output } from '@angular/core';
-import { Api, Field, Obj } from '../api';
+import { Api, Field, Filter, Obj } from '../api';
 import { hourOf, list, money, num } from '../format';
 import { Args, Part, parts, slot, t } from '../i18n';
+import { words as filtered } from '../list/filters';
 import { Face } from '../marks/marks';
-import { FlowSpec, Step } from '../setup/api';
+import { FlowSpec, Step, Way } from '../setup/api';
 import { symbols } from '../setup/formula';
 import { activities, kind, ownStep, ownTrigger, runsFor } from './kinds';
+import { simple, timesSaid } from './times';
+import { joins, sourceOf } from './tree';
 
 export interface Word { k: 'text' | 'chip' | 'code' | 'person' | 'team' | 'need'; v: string; noun?: boolean }
 export interface Names { user(id: number): string; team(id: number): string; role(name: string): string; webhook(id: number): string; own(kind: string): (id: number) => string; teams(id: number): string; slack(id: string, named?: string): string }
@@ -111,6 +114,41 @@ export function condition(api: Api, object: string | undefined, text: string): W
   return (o && plain(api, o, text)) || [{ k: 'code', v: text }];
 }
 
+const joiner = (n: number) => (n ? [txt(t('flow.and', 'and'))] : []);
+export function matches(api: Api, object: string | undefined, all: Filter[] | undefined, names: Names): Word[] {
+  const o = api.object(object ?? '');
+  return (all ?? []).flatMap((f, i) => [...joiner(i), ...matchWords(api, o, f, names)]);
+}
+function matchWords(api: Api, o: Obj | undefined, f: Filter, names: Names): Word[] {
+  if (f.field === '@files') return [txt(f.op === 'some' ? t('flow.match.files', 'it has files') : t('flow.match.no_files', 'it has no files'))];
+  if (f.field === '@person') {
+    const what = f.op === 'in_team' ? names.team(+f.value) : f.op === 'has_role' ? names.role(f.value) : o?.fields.find(x => x.name === f.value)?.label ?? String(f.value ?? '');
+    return told({ what: chip(what) }, at => parts('flow.match.person', 'whoever set it off {how, select, in_team {is in} has_role {is} is_not {is not its} other {is its}} {what}', { ...at, how: f.op }));
+  }
+  if (f.field.includes('{{')) return [chip(f.field), txt(comparing(f.op)), ...(['blank', 'not_blank'].includes(f.op) ? [] : [chip(String(f.value ?? ''))])];
+  if (['some', 'all', 'none'].includes(f.op)) {
+    const j = o && joins(api, o.name).find(x => x.over === f.field), inner = matches(api, j?.to.name, f.value as Filter[], names);
+    return [txt(f.op === 'some' ? t('flow.match.some', 'some of its') : f.op === 'all' ? t('flow.match.all', 'all its') : t('flow.match.none', 'none of its')), chip(j?.label.toLowerCase() ?? f.field), ...(inner.length ? [txt(t('flow.where', 'where')), ...inner] : [])];
+  }
+  if (Array.isArray(f.value) && ['or', 'and', 'not'].includes(f.op)) return (f.value as Filter[]).flatMap((one, i) => [...(i || f.op === 'not' ? [txt(f.op === 'or' ? t('flow.or', 'or') : f.op === 'not' ? t('flow.match.not', 'not') : t('flow.and', 'and'))] : []), ...matchWords(api, o, one, names)]);
+  const said = o ? filtered(api, o, f) : [f.field, String(f.value ?? '')];
+  return [chip(said[0]), txt(said[1])];
+}
+export const comparing = (op: string) => ({ '=': t('flow.op.is', 'is'), '!=': t('flow.op.not', 'is not'), '>': t('flow.op.over', 'is over'), '<': t('flow.op.under', 'is under'), '>=': t('flow.op.least', 'is at least'), '<=': t('flow.op.most', 'is at most'),
+  contains: t('flow.op.contains', 'contains'), matches: t('flow.op.matches', 'matches the pattern'), blank: t('flow.op.empty', 'is empty'), not_blank: t('flow.op.filled', 'is filled in') } as Record<string, string>)[op] ?? op;
+
+export function asks(api: Api, object: string | undefined, w: Pick<Way, 'if' | 'match'>, names: Names): Word[] {
+  const by = w.if?.trim() ? condition(api, object, w.if) : [], more = matches(api, object, w.match, names);
+  return [...by, ...(by.length && more.length ? joiner(1) : []), ...more];
+}
+
+export function which(api: Api, s: Step, at: { object?: string; found?: string; made?: string }, names: Names): Word[] {
+  const to = api.object(sourceOf(api, s, at) ?? ''), where = matches(api, to?.name, s.where, names);
+  const what = s.over === 'found' ? txt(t('flow.each.found', 'of what was looked up')) : s.over === 'made' ? txt(t('flow.each.made', 'of what was just made'))
+    : s.over ? chip(joins(api, at.object ?? '').find(j => j.over === s.over)?.label ?? s.over) : to ? chip(to.plural_label) : need(t('flow.need.which', 'Choose which records'));
+  return [what, ...(where.length ? [txt(t('flow.where', 'where')), ...where] : [])];
+}
+
 export function when(api: Api, spec: FlowSpec, names: Names): Word[] {
   const often = runsFor().find(r => r[0] === spec.runs && r[0] !== 'each');
   return [...starts(api, spec, names), ...(often ? [chip(t('flow.runs_chip', '{runs, select, once {once per record} day {once a day per record} other {once a week per record}}', { runs: often[0] }))] : [])];
@@ -119,16 +157,19 @@ function starts(api: Api, spec: FlowSpec, names: Names): Word[] {
   const d = spec.trigger_detail ?? {}, field = api.field(spec.object ?? '', d.field ?? ''), named = d.field && chip(field?.label ?? d.field);
   switch (spec.trigger) {
     case 'made': return [txt(t('flow.on.made', 'is made'))];
-    case 'changed': return [txt(t('flow.on.changed', 'changes'))];
+    case 'changed': return d.fields?.length ? told({ fields: d.fields.flatMap((f, i) => [...(i ? [txt(t('flow.or', 'or'))] : []), chip(api.field(spec.object ?? '', f)?.label ?? f)]) }, at => parts('flow.says.changes', 'changes its {fields}', at)) : [txt(t('flow.on.changed', 'changes'))];
+    case 'assigned': return [txt(t('flow.on.assigned', 'is assigned'))];
+    case 'linked': case 'unlinked': return [txt(spec.trigger === 'linked' ? t('flow.on.linked', 'is linked') : t('flow.on.unlinked', 'is unlinked')), ...(d.value ? [txt(t('flow.as', 'as')), chip(String(d.value))] : [])];
+    case 'called': return [txt(spec.object ? t('flow.on.called', 'when its address is called') : t('flow.on.called_alone', 'When its address is called'))];
     case 'made_or_changed': return [txt(t('flow.on.either', 'is made or changes'))];
     case 'field_becomes': return named
-      ? told({ field: named, value: d.value === undefined || d.value === '' ? lacks(t('flow.need.value', 'a value')) : chip(shownValue(api, field, d.value)) }, at => parts('flow.says.becomes', 'changes {field} to {value}', at))
+      ? told({ field: named, from: valuesOf(api, field, d.from), value: d.value === undefined || d.value === '' ? lacks(t('flow.need.value', 'a value')) : valuesOf(api, field, d.value) }, at => (d.from === undefined ? parts('flow.says.becomes', 'changes {field} to {value}', at) : parts('flow.says.becomes_from', 'changes {field} from {from} to {value}', at)))
       : told({ field: lacks(t('flow.need.field', 'a field')) }, at => parts('flow.says.becomes_any', 'changes {field} to a value', at));
     case 'date_near': {
       const n = Math.abs(d.days ?? 0), far = !n ? t('flow.says.on_day', 'on the day of') : d.days! > 0 ? t('flow.says.before', '{n, plural, one {# day} other {# days}} before', { n }) : t('flow.says.after', '{n, plural, one {# day} other {# days}} after', { n });
       return told({ far: chip(far), date: named || lacks(t('flow.need.date', 'a date')), hour: chip(hourOf((d.hour ?? 0) * 60)) }, at => parts('flow.says.date', 'is {far} {date} at {hour}', at));
     }
-    case 'time_of_day': return told({ time: chip(hourOf((d.hour ?? 0) * 60 + (d.minute ?? 0))) }, at => parts('flow.says.daily', 'Every day at {time}', at));
+    case 'time_of_day': return [...(spec.object ? [txt(t('flow.is_looked_at', 'is looked at'))] : []), chip(timesSaid(simple(d), !spec.object)), ...(d.since ? [txt(t('flow.if_changed', 'if it changed since'))] : [])];
     case 'activity': {
       const kinds = d.kinds?.length ? d.kinds.flatMap((k, i) => [...(i ? [txt(t('flow.or', 'or'))] : []), chip(activities().find(a => a[0] === k)?.[1] ?? k)]) : [chip(t('flow.any_activity', 'any activity'))];
       const words = d.words?.length ? [txt(t('flow.saying', 'saying')), ...d.words.flatMap((w, i) => [...(i ? [txt(t('flow.or', 'or'))] : []), chip(w)])] : [];
@@ -143,7 +184,12 @@ function starts(api: Api, spec: FlowSpec, names: Names): Word[] {
   return ownTrigger(spec.trigger)?.says(d, { name: names.own(spec.trigger), names, api, object: api.object(spec.object ?? '') }) ?? [txt(spec.trigger)];
 }
 
-export function whom(s: Step, names: Names): Word[] {
+const valuesOf = (api: Api, f: Field | undefined, v: unknown): Word[] => (Array.isArray(v) ? v : [v]).flatMap((one, i) => [...(i ? [txt(t('flow.or', 'or'))] : []), chip(shownValue(api, f, one))]);
+
+export function whom(s: Step, names: Names, api?: Api, o?: Obj): Word[] {
+  if (s.person) return [chip(t('flow.who_did', 'whoever set it off'))];
+  if (s.users?.length) return s.users.flatMap((u, i) => [...(i ? [txt(t('flow.or', 'or'))] : []), { k: 'person', v: names.user(u) } as Word]);
+  if (s.field) return [chip((api && o && fieldOf(api, o, s.field)?.label) ?? s.field)];
   if (s.owner) return [chip(t('flow.the_owner', 'the owner'))];
   if (s.manager) return [chip(t('flow.the_manager', 'the owner’s manager'))];
   if (s.user) return [{ k: 'person', v: names.user(s.user) }];
@@ -195,7 +241,7 @@ function given(api: Api, o: Obj | undefined, v: unknown, field?: Field): Word {
   return named ? chip(named.label) : { k: 'code', v: short(f, 40) };
 }
 
-export function does(api: Api, spec: FlowSpec, s: Step, names: Names, brief = false): Word[] {
+export function does(api: Api, spec: FlowSpec, s: Step, names: Names, brief = false, seen: { found?: string; made?: string } = {}): Word[] {
   const its = api.object(spec.object ?? ''), and = txt(t('flow.and', 'and'));
   switch (s.do) {
     case 'set': case 'create': {
@@ -210,20 +256,35 @@ export function does(api: Api, spec: FlowSpec, s: Step, names: Names, brief = fa
     }
     case 'tell': {
       const where = [...(s.slack ? [chip(names.slack(s.slack, s.slack_name))] : []), ...(s.teams ? [chip(names.teams(s.teams))] : [])];
-      const who = where.length && !(s.user || s.owner || s.manager || s.team || s.role) ? [] : [...whom(s, names), ...(s.in_slack ? [txt(t('flow.in_slack_too', 'in Slack too'))] : [])];
+      const who = where.length && !(s.user || s.owner || s.manager || s.team || s.role || s.person || s.field || s.users?.length) ? [] : [...whom(s, names, api, its), ...(s.in_slack ? [txt(t('flow.in_slack_too', 'in Slack too'))] : [])];
       const once = s.once_per && (s.slack || s.in_slack) ? [chip(t('flow.at_most_once', '{per, select, hour {at most once an hour} day {at most once a day} other {at most once a week}}', { per: s.once_per }))] : [];
       return [...who, ...(who.length && where.length ? [and] : []), ...where, ...(brief ? [] : s.message ? quoted(api, its, s.message) : [need(t('flow.need.message', 'Say what'))]), ...once];
     }
     case 'assign': return s.round && s.how === 'fewest'
       ? told({ team: { k: 'team', v: names.team(s.round) } }, at => parts('flow.says.fewest', 'it to whoever in {team} has fewest open', at))
-      : told({ whom: whom(s, names) }, at => parts('flow.says.assign', 'it to {whom}', at));
+      : s.round && s.how === 'random' ? told({ team: { k: 'team', v: names.team(s.round) } }, at => parts('flow.says.random', 'it to anyone in {team}, at random', at))
+      : told({ whom: whom(s, names, api, its) }, at => parts('flow.says.assign', 'it to {whom}', at));
+    case 'if': return [];
+    case 'clone': {
+      const sets = Object.keys(s.values ?? {}).length;
+      return [txt(t('flow.says.clone', 'this {object, lower}{n, plural, =0 {} one {, with # field changed} other {, with # fields changed}}', { object: its?.label ?? '', n: sets }))];
+    }
+    case 'delete': return [txt(t('flow.says.delete', 'this {object, lower}', { object: its?.label ?? '' }))];
+    case 'each': case 'link': case 'unlink': case 'find': {
+      const words = which(api, s, { object: spec.object, ...seen }, names);
+      return s.do === 'link' ? told({ which: words }, at => parts('flow.says.link', 'it to {which}', at)) : s.do === 'unlink' ? told({ which: words }, at => parts('flow.says.unlink', 'it from {which}', at)) : words;
+    }
+    case 'watch': case 'unwatch': return whom(s, names, api, its);
+    case 'mail': if (!ownStep('mail')) return [...(s.address ? [chip(s.address)] : whom(s, names, api, its)), ...(brief ? [] : s.subject ? quoted(api, its, s.subject) : [need(t('flow.need.mail_subject', 'Give it a subject'))])]; break;
+    case 'comment': case 'log': return s.message ? quoted(api, its, brief ? short(s.message) : s.message) : [need(t('flow.need.words', 'Say what to write'))];
+    case 'keep': return s.name ? told({ name: chip(s.name), value: s.message?.startsWith('=') ? { k: 'code', v: short(s.message.slice(1), 40) } : merged(api, its, s.message ?? '') }, at => parts('flow.says.keep', '{value} as {name}', at)) : [need(t('flow.need.name', 'Give it a name'))];
     case 'wait': {
       const open = s.open_hours ? [txt(t('flow.counting_open', 'counting open hours'))] : [], long = s.days || s.hours ? chip(lasting(s.days, s.hours)) : need(t('flow.need.long', 'Say how long'));
       if (s.holds !== undefined) return [txt(t('flow.until_it', 'until')), ...(s.holds.trim() ? condition(api, spec.object, s.holds) : [need(t('flow.say_condition', 'Write the condition'))]), txt(t('flow.at_most', 'at most')), long, ...open];
       return s.until ? [txt(t('flow.until_it', 'until')), given(api, its, '=' + s.until)] : [long, ...(long.k === 'chip' ? open : [])];
     }
     case 'branch': return s.if?.trim() ? condition(api, spec.object, s.if) : [need(t('flow.say_condition', 'Write the condition'))];
-    case 'ask': return told({ whom: whom(s, names) }, at => parts('flow.says.ask', '{whom} to approve', at));
+    case 'ask': return told({ whom: whom(s, names, api, its) }, at => parts('flow.says.ask', '{whom} to approve', at));
     case 'call': return [s.webhook ? chip(names.webhook(s.webhook)) : need(t('flow.need.address', 'Choose an address'))];
   }
   return ownStep(s.do)?.says(s, { name: names.own(s.do), names, api, object: its, brief }) ?? [];
@@ -233,10 +294,18 @@ export function sentence(api: Api, spec: FlowSpec, names: Names, brief = true, s
   const o = api.object(spec.object ?? '');
   const criteria = short ? about(spec.criteria) : spec.criteria;
   const head: Word[] = o ? [txt(t('flow.says.when', 'When {vowel, select, yes {an} other {a}} {object}', { vowel: vowel(o.label), object: o.label.toLowerCase() })), ...when(api, spec, names)] : when(api, spec, names);
-  const steps = spec.steps.flatMap((s, i) => [txt(t('flow.says.step', '{first, select, yes {} other {then }}{verb, lower}', { first: i ? 'no' : 'yes', verb: kind(s.do).verb })), ...does(api, spec, s, names, brief)]);
-  const words = [...head, ...(criteria.trim() ? [txt(t('flow.and', 'and')), ...condition(api, spec.object, criteria)] : []), txt(':'), ...steps];
+  const steps = saidSteps(api, spec, spec.steps, names, brief);
+  const only = asks(api, spec.object, { if: criteria, match: spec.match }, names);
+  const words = [...head, ...(only.length ? [txt(t('flow.and', 'and')), ...only] : []), txt(':'), ...steps];
   return words.map((w, i) => (w.k === 'text' && words[i + 1]?.v === ':' ? txt(w.v + ':') : w)).filter(w => w.v !== ':')
     .reduce<Word[]>((out, w) => (w.k === 'text' && out.at(-1)?.k === 'text' ? [...out.slice(0, -1), txt(`${out.at(-1)!.v} ${w.v}`)] : [...out, w]), []);
+}
+function saidSteps(api: Api, spec: FlowSpec, steps: Step[], names: Names, brief: boolean): Word[] {
+  return steps.flatMap((s, i) => {
+    const inside = s.do === 'each' ? { ...spec, object: sourceOf(api, s, { object: spec.object }) } : spec, first = i ? 'no' : 'yes';
+    if (s.do === 'if') return (s.ways ?? []).slice(0, 1).flatMap(w => [txt(t('flow.says.if', '{first, select, yes {} other {then }}if', { first })), ...asks(api, spec.object, w, names), ...saidSteps(api, spec, w.steps, names, brief)]);
+    return [txt(t('flow.says.step', '{first, select, yes {} other {then }}{verb, lower}', { first, verb: kind(s.do).verb })), ...does(api, spec, s, names, brief), ...(s.steps?.length ? saidSteps(api, inside, s.steps, names, brief) : [])];
+  });
 }
 function about(criteria: string): string {
   const parts: string[] = [];

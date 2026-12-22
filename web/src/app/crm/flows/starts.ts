@@ -1,5 +1,5 @@
 import { Component, input } from '@angular/core';
-import type { SetupFlow } from '../../base/flows/flow';
+import type { FlowDraft } from '../../base/flows/draft';
 import { t } from '../../base/i18n';
 
 export const promises = (): [string, string][] => [['', t('flow.any_promise', 'Any promise')], ['first_reply', t('flow.first_reply', 'First reply')], ['next_reply', t('flow.next_reply', 'Next reply')], ['resolution', t('flow.resolution', 'Resolution')]];
@@ -13,7 +13,7 @@ export const promises = (): [string, string][] => [['', t('flow.any_promise', 'A
   `,
 })
 export class FormStart {
-  readonly at = input.required<SetupFlow>();
+  readonly at = input.required<FlowDraft>();
   protected readonly t = t;
 }
 
@@ -30,7 +30,7 @@ export class FormStart {
   `,
 })
 export class PromiseStart {
-  readonly at = input.required<SetupFlow>();
+  readonly at = input.required<FlowDraft>();
   protected readonly t = t;
   protected readonly promises = promises();
 }
