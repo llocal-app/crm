@@ -44,6 +44,23 @@ func (p *pointed) called(f *Field, v any) any {
 	return append(names, nil)[0]
 }
 
+// shown is what a field points at and what that is called, without what its reader may not see.
+func (p *pointed) shown(f *Field, v any) (at, called any) {
+	var ids, names []any
+	for _, id := range several(v) {
+		if name := p.named[pointedAt{cmp.Or(f.Target, f.Of), id}]; name != "" {
+			ids, names = append(ids, id), append(names, name)
+		}
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	if f.Of != nil {
+		return ids, names
+	}
+	return ids[0], names[0]
+}
+
 func (p *pointed) find(ctx context.Context, e *Engine, v *Viewer) error {
 	for o, ids := range p.asked {
 		in := Ints(append(ids, 0))

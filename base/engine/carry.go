@@ -117,6 +117,9 @@ func fieldFact(o settled, f define.Field) fact {
 	if f.Is.Scale != nil {
 		set["scale"] = is(*f.Is.Scale)
 	}
+	if f.Is.Kind != "" {
+		set["kind"] = is(f.Is.Kind)
+	}
 	if f.Type == "formula" {
 		set["formula"], first["formula_type"] = is(f.Is.Formula), is(f.Is.Gives)
 	} else {

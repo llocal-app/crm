@@ -536,6 +536,7 @@
   "drawn.pipeline": "Pipeline over time",
   "drawn.pipeline_about": "How many deals stood in each open stage, week by week",
   "drawn.stage": "Stage",
+  "drawn.start": "Start",
   "drawn.time_to_solve": "Time to solve",
   "drawn.time_to_solve_about": "Days from asked to solved, a dot for each case, with the usual and what took far longer",
   "drawn.to": "To",

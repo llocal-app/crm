@@ -3,6 +3,7 @@ import { Component, Type, computed, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Api, Field, Rec } from '../api';
 import { Doc, plain } from '../editor/doc';
+import { Rating, Slider, scale } from '../form/scale';
 import { age, called, daysTo, list, num, stalled, until, when } from '../format';
 import { t } from '../i18n';
 import { app } from '../manifest';
@@ -21,7 +22,7 @@ export const deadline = /^(close|due|expiration|end)_date$|_due_at$/;
 
 @Component({
   selector: 'app-value',
-  imports: [NgComponentOutlet, Age, Face, Glyph, Hidden, Late, Likely, Priority, RouterLink, StageMark, Status, Swatch],
+  imports: [NgComponentOutlet, Age, Face, Glyph, Hidden, Late, Likely, Priority, Rating, RouterLink, Slider, StageMark, Status, Swatch],
   template: `
     @let f = field();
     @let v = rec()[f.name];
@@ -40,6 +41,8 @@ export const deadline = /^(close|due|expiration|end)_date$|_due_at$/;
       @case ('likely') { <app-likely [p]="v" /> }
       @case ('percent') {{{ v }}%}
       @case ('number') {{{ num(v) }}}
+      @case ('rating') { <app-rating [value]="v" /> }
+      @case ('slider') { <app-slider [value]="v" /> }
       @case ('late') { <app-late>{{ when(v) }}</app-late> }
       @case ('date') { {{ when(v) }}@if (long() && until(v)) { <span class="meta">{{ until(v) }}</span>} }
       @case ('age') { <app-age [stale]="stale()" [title]="stale() ? t('value.quiet_title', 'No call, mail, meeting or note for {span}', { span: age(v) }) : ''">{{ age(v) }}{{ long() && stale() ? ' quiet' : '' }}</app-age> }
@@ -98,6 +101,7 @@ export class ValueOf {
     if (kind === 'lookup') return f.lookup === 'user' || f.lookup === 'team' ? 'face' : this.api.object(this.target()) && !this.plain() ? 'lookup' : 'text';
     if (kind === 'stage') return this.api.isPath(this.api.pipeline(this.object())) ? 'stage' : 'status';
     if (kind === 'percent') return f.name === 'probability' ? 'likely' : 'percent';
+    if (scale(f)) return scale(f);
     if (kind === 'date' || kind === 'datetime') {
       if (f.name === 'last_activity_at') return 'age';
       return deadline.test(f.name) && daysTo(v) < 0 && !this.api.closed(this.object(), r) ? 'late' : 'date';

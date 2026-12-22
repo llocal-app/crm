@@ -97,6 +97,7 @@ type Field struct {
 	Name        string  `json:"name"`
 	Label       string  `json:"label"`
 	Help        string  `json:"help,omitempty"`
+	Blank       string  `json:"blank,omitempty"`
 	Type        string  `json:"type"`
 	Alias       string  `json:"alias,omitempty"`
 	Length      int64   `json:"length,omitempty"`

@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"math/rand/v2"
 	"net/http"
 	"slices"
 	"strconv"
@@ -110,7 +111,7 @@ func (a *App) dashboard(v *engine.Viewer, r *http.Request) (any, error) {
 		return nil, err
 	}
 	b.Standing = standing
-	tiles, err := a.tilesOf(ctx, b.ID)
+	tiles, err := a.tilesOf(ctx, a.DB, b.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -160,8 +161,8 @@ func (a *App) readTiles(ctx context.Context, v *engine.Viewer, tiles []*tile) (s
 	return shown, hidden, nil
 }
 
-func (a *App) tilesOf(ctx context.Context, board int64) (tiles []*tile, err error) {
-	return tiles, engine.Each(ctx, a.DB, `SELECT id, kind, coalesce(report_id, 0), settings, title, chart, width, height FROM dashboard_tile WHERE dashboard_id = ? ORDER BY position, id`, []any{board}, func(rows *sql.Rows) error {
+func (a *App) tilesOf(ctx context.Context, q engine.Queryer, board int64) (tiles []*tile, err error) {
+	return tiles, engine.Each(ctx, q, `SELECT id, kind, coalesce(report_id, 0), settings, title, chart, width, height FROM dashboard_tile WHERE dashboard_id = ? ORDER BY position, id`, []any{board}, func(rows *sql.Rows) error {
 		t := &tile{}
 		var settings, chart string
 		err := rows.Scan(&t.ID, &t.Kind, &t.ReportID, &settings, &t.Title, &chart, &t.Width, &t.Height)
@@ -204,17 +205,15 @@ func (a *App) holds(ctx context.Context, v *engine.Viewer, t *tile) (alone bool,
 
 func (a *App) saveDashboard(v *engine.Viewer, r *http.Request) (any, error) {
 	var in struct {
-		Name   string          `json:"name"`
-		Folder string          `json:"folder"`
+		Name   *string         `json:"name"`
+		Folder *string         `json:"folder"`
 		Tiles  []*tile         `json:"tiles"`
+		Had    []int64         `json:"had"`
 		Period *string         `json:"period"`
 		Shared *[]engine.Share `json:"shared"`
 	}
 	if err := Sent(r, &in); err != nil {
 		return nil, err
-	}
-	if in.Name = strings.TrimSpace(in.Name); in.Name == "" || len(in.Name) > 120 {
-		return nil, engine.Refusing(400, i18n.T("dashboard.named", "Give the dashboard a name, of 120 letters at most."))
 	}
 	if len(in.Tiles) > 24 {
 		return nil, engine.Refusing(400, i18n.T("dashboard.tiles", "A dashboard has 24 tiles at most."))
@@ -224,7 +223,7 @@ func (a *App) saveDashboard(v *engine.Viewer, r *http.Request) (any, error) {
 			return nil, noPeriod(*in.Period)
 		}
 	}
-	ctx, made, was := r.Context(), ID(r), ""
+	ctx, made, was := r.Context(), ID(r), board{}
 	var had []*tile
 	if made != 0 {
 		if _, err := a.E.Changing(ctx, v, "dashboard", made); err != nil {
@@ -234,21 +233,19 @@ func (a *App) saveDashboard(v *engine.Viewer, r *http.Request) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		if was = b.Folder; in.Period == nil {
+		if was = *b; in.Period == nil {
 			in.Period = &b.Period
 		}
-		if had, err = a.tilesOf(ctx, made); err != nil {
+		if had, err = a.tilesOf(ctx, a.DB, made); err != nil {
 			return nil, err
 		}
-		// Whoever changes it keeps what they can't see on it.
-		_, unseen, err := a.readTiles(ctx, v, had)
-		if err != nil {
-			return nil, err
-		}
-		in.Tiles = append(in.Tiles, unseen...)
+	}
+	name, inFolder := strings.TrimSpace(*cmp.Or(in.Name, &was.Name)), *cmp.Or(in.Folder, &was.Folder)
+	if name == "" || len(name) > 120 {
+		return nil, engine.Refusing(400, i18n.T("dashboard.named", "Give the dashboard a name, of 120 letters at most."))
 	}
 	for _, t := range in.Tiles {
-		if slices.ContainsFunc(had, func(x *tile) bool { return x.ID == t.ID && t.ReportID != 0 && x.ReportID == t.ReportID }) {
+		if t.untouched() || slices.ContainsFunc(had, func(x *tile) bool { return x.ID == t.ID && t.ReportID != 0 && x.ReportID == t.ReportID }) {
 			continue
 		}
 		if _, err := a.holds(ctx, v, t); err != nil {
@@ -256,29 +253,38 @@ func (a *App) saveDashboard(v *engine.Viewer, r *http.Request) (any, error) {
 		}
 	}
 	err := a.E.Write(ctx, v, func(w *engine.Work) error {
-		folder, err := folderOf(ctx, w.Tx, "dashboard", in.Folder)
+		now, err := a.tilesOf(ctx, w.Tx, made)
+		if err != nil {
+			return err
+		}
+		_, unseen, err := a.readTiles(ctx, v, now)
+		if err != nil {
+			return err
+		}
+		tiles := merged(now, in.Tiles, unseen, in.Had)
+		folder, err := folderOf(ctx, w.Tx, "dashboard", inFolder)
 		if err != nil {
 			return err
 		}
 		if made == 0 {
 			if err := w.Tx.QueryRowContext(ctx, `INSERT INTO dashboard (name, folder_id, user_id, period, created_at, updated_at) VALUES (?, ?, ?, coalesce(?, 'this_quarter'), ?5, ?5) RETURNING id`,
-				in.Name, folder, v.ID, in.Period, w.Now).Scan(&made); err != nil {
+				name, folder, v.ID, in.Period, w.Now).Scan(&made); err != nil {
 				return err
 			}
 		} else {
-			if err := w.Exec(`UPDATE dashboard SET name = ?, folder_id = ?, period = ?, updated_at = ? WHERE id = ?`, in.Name, folder, in.Period, w.Now, made); err != nil {
+			if err := w.Exec(`UPDATE dashboard SET name = ?, folder_id = ?, period = ?, updated_at = ? WHERE id = ?`, name, folder, in.Period, w.Now, made); err != nil {
 				return err
 			}
 			if err := w.Exec(`DELETE FROM dashboard_tile WHERE dashboard_id = ?`, made); err != nil {
 				return err
 			}
 		}
-		for i, t := range in.Tiles {
+		for i, t := range tiles {
 			if err := keepTile(w, made, i, t); err != nil {
 				return err
 			}
 		}
-		if to := foldered(was, in.Folder, in.Shared); to != nil {
+		if to := foldered(was.Folder, inFolder, in.Shared); to != nil {
 			return w.Share("dashboard", made, *to)
 		}
 		return nil
@@ -290,14 +296,51 @@ func (a *App) saveDashboard(v *engine.Viewer, r *http.Request) (any, error) {
 	return a.dashboard(v, r)
 }
 
+func (t *tile) untouched() bool {
+	return t.ID != 0 && t.Kind == "" && t.ReportID == 0 && t.Settings == nil && t.Title == "" && t.Chart == nil && t.Width == 0 && t.Height == 0
+}
+
+// merged is a dashboard once someone is done with it: their tiles, each as it is now where they left it untouched, then what came
+// since they began (had is what they began from) and what they can't see.
+func merged(now, theirs, unseen []*tile, had []int64) (out []*tile) {
+	at := func(all []*tile, id int64) *tile {
+		if i := slices.IndexFunc(all, func(t *tile) bool { return t.ID == id }); i >= 0 {
+			return all[i]
+		}
+		return nil
+	}
+	for _, t := range theirs {
+		is := at(now, t.ID)
+		switch {
+		case is != nil && t.untouched():
+			t = is
+		case is == nil && (t.untouched() || slices.Contains(had, t.ID)):
+			continue
+		case is == nil:
+			t.ID = 0
+		}
+		out = append(out, t)
+	}
+	for _, t := range now {
+		if came := had != nil && !slices.Contains(had, t.ID); at(out, t.ID) == nil && (came || at(unseen, t.ID) != nil) {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+// A new tile's number is one no tile had: someone may still be editing by the old one's.
 func keepTile(w *engine.Work, board int64, at int, t *tile) error {
+	if t.ID == 0 {
+		t.ID = rand.Int64N(1<<50) + 1
+	}
 	settings, _ := json.Marshal(t.Settings)
 	var report any
 	if t.ReportID != 0 {
 		report = t.ReportID
 	}
-	return w.Exec(`INSERT INTO dashboard_tile (dashboard_id, kind, report_id, settings, title, chart, position, width, height) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		board, t.Kind, report, string(settings), strings.TrimSpace(t.Title), string(t.Chart), at, t.Width, t.Height)
+	return w.Exec(`INSERT INTO dashboard_tile (id, dashboard_id, kind, report_id, settings, title, chart, position, width, height) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		t.ID, board, t.Kind, report, string(settings), strings.TrimSpace(t.Title), string(t.Chart), at, t.Width, t.Height)
 }
 
 func (a *App) deleteDashboard(v *engine.Viewer, r *http.Request) (any, error) {
@@ -313,6 +356,7 @@ func (a *App) addTile(v *engine.Viewer, r *http.Request) (any, error) {
 	if err := Sent(r, t); err != nil {
 		return nil, err
 	}
+	t.ID = 0
 	ctx := r.Context()
 	b, err := a.E.Changing(ctx, v, "dashboard", ID(r))
 	if err != nil {

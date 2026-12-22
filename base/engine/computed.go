@@ -33,6 +33,7 @@ type Question struct {
 	Choices  []Choice
 	Required bool
 	Default  any
+	Blank    i18n.Msg
 }
 
 type Choice struct {
@@ -93,7 +94,7 @@ func (i Question) saved() string {
 func (i Question) offered() bool { return i.saved() != "" || i.Type == "object" || i.Type == "field" }
 
 func (i Question) field(c *Catalog, lang string) *Field {
-	f := &Field{Name: i.Name, Label: i.Label.In(lang), Type: i.Type, Lookup: i.Lookup, Required: i.Required, Target: c.ByName[i.Lookup]}
+	f := &Field{Name: i.Name, Label: i.Label.In(lang), Type: i.Type, Lookup: i.Lookup, Required: i.Required, Blank: i.Blank.In(lang), Target: c.ByName[i.Lookup]}
 	for _, one := range i.Choices {
 		f.Values = append(f.Values, Value{Value: one.Value, Label: one.Label.In(lang), Default: one.Value == i.Default, Active: true})
 	}
@@ -244,10 +245,11 @@ func Behind(records []int64, values ...any) *Cell {
 
 // Point is one whose records are looked for only once it is pressed. A report of such points says with Of which records it is of.
 func Point(n int64, records func() []int64, values ...any) *Cell {
-	if values == nil {
-		values = []any{}
+	all := make([]any, len(values))
+	for i, v := range values {
+		all[i] = whole(v)
 	}
-	return &Cell{Count: n, Values: values, records: records}
+	return &Cell{Count: n, Values: all, records: records}
 }
 
 func (a *Answer) Of(records []int64) { a.of = records }
@@ -265,6 +267,7 @@ func (a *Asking) Like(ctx context.Context, def Report) error {
 }
 
 func (a *Answer) Row(key Key, cell *Cell, across ...*Cell) *Bucket {
+	key.Value = whole(key.Value)
 	b := &Bucket{Key: key, Cell: *cell, Cells: across}
 	a.Rows = append(a.Rows, b)
 	return b
