@@ -118,15 +118,23 @@ func (s *Select) cond(f Filter) (string, error) {
 	if n == s.root && strings.HasPrefix(x, "r.") {
 		s.narrow = true
 	}
+	to := cmp.Or(field.Target, field.Of, &Object{})
 	switch {
 	case f.Op == "under":
 		return s.under(field, x, f.Value)
-	case f.Op == "member_of" && field.Target != nil && field.Target.Name == "user":
+	case f.Op == "member_of" && to.Name == "user":
 		teams, err := s.ids(field, "team", f.Value)
-		return fmt.Sprintf("%s IN (SELECT user_id FROM _user_group WHERE group_id IN (%s))", x, teams), err
-	case f.Value == "mine" && f.Op == "=" && field.Target != nil && field.Target.Name == "team":
-		teams, err := s.ids(field, "team", f.Value)
-		return x + " IN (" + teams + ")", err
+		in := "SELECT user_id FROM _user_group WHERE group_id IN (" + teams + ")"
+		if field.Of != nil {
+			return s.linked(n, field, in), err
+		}
+		return x + " IN (" + in + ")", err
+	case field.Of != nil && (f.Op == "includes" || f.Op == "in"), f.Value == "mine" && f.Op == "=" && to.Name == "team":
+		ids, err := s.ids(field, to.Name, f.Value)
+		if field.Of != nil {
+			return s.linked(n, field, ids), err
+		}
+		return x + " IN (" + ids + ")", err
 	}
 	return s.compare(x, field, f)
 }
@@ -257,6 +265,13 @@ func (s *Select) seen(o *Object, rec string) string {
 }
 
 func (s *Select) under(f *Field, x string, value any) (string, error) {
+	if f.As() == "picklist" {
+		steps := f.steps(Str(value))
+		for i, step := range steps {
+			steps[i] = s.Arg(step)
+		}
+		return x + " IN (" + strings.Join(steps, ", ") + ")", nil
+	}
 	up := f.tree()
 	if up == nil {
 		return "", Refusing(400, i18n.T("query.no_tree", "Nothing sits under anything in {field}.", "field", f.Label))
@@ -299,6 +314,21 @@ func (s *Select) related(f Filter) (string, error) {
 	here, _, _, err := s.find(path[:dot] + "id")
 	if err != nil {
 		return "", err
+	}
+	if lookup == "" {
+		_, f, _, err := s.find(path)
+		if err != nil {
+			return "", err
+		} else if f.Of == nil {
+			return "", Refusing(400, i18n.T("query.no_relation", "{name} joins no records to {plural}.", "name", path, "plural", here.o.Plural))
+		}
+		there, err := s.inside(f.Of, want)
+		if err != nil {
+			return "", err
+		}
+		query, _ := there.SQL("r.id", "")
+		s.args = append(s.args, there.args...)
+		return fmt.Sprintf("%s.id%sSELECT record_id FROM field_link WHERE field_id = %d AND target IN (%s)%s)", here.rec, in, f.ID, query, having), nil
 	}
 	none := Refusing(400, i18n.T("query.no_relation", "{name} joins no records to {plural}.", "name", f.Field, "plural", here.o.Plural))
 	o := s.c.ByName[path[dot:]]
@@ -379,6 +409,9 @@ func (c *Catalog) saved(o *Object, filters []Filter) ([]savedFilter, error) {
 			if out[i].Field, err = c.idsOf(o, f.Field); err != nil {
 				return nil, err
 			}
+			if at := o.at(f.Field); at.Of != nil {
+				of = at.Of
+			}
 		}
 		if holds, _ := nested(f.Op); holds {
 			in, err := f.within()
@@ -391,6 +424,14 @@ func (c *Catalog) saved(o *Object, filters []Filter) ([]savedFilter, error) {
 		}
 	}
 	return out, nil
+}
+
+func (o *Object) at(path string) *Field {
+	first, rest, on := strings.Cut(path, ".")
+	if on {
+		return o.byName[first].Target.at(rest)
+	}
+	return o.byName[first]
 }
 
 func (c *Catalog) loaded(raw json.RawMessage) ([]Filter, error) {

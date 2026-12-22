@@ -47,6 +47,8 @@ type Company struct {
 	DayFrom     int      `json:"day_from,omitempty"`
 	DayTo       int      `json:"day_to,omitempty"`
 	ZoneUnset   bool     `json:"zone_unset,omitempty"`
+
+	workday, workdays int64
 }
 
 type Object struct {
@@ -119,6 +121,7 @@ type Field struct {
 	Object           *Object `json:"-"`
 	onlyFor          int64
 	Target           *Object `json:"-"`
+	Of               *Object `json:"-"`
 	parsed           *Formula
 	filter           *Formula
 	manual           *Field
@@ -148,6 +151,7 @@ type Value struct {
 	Default bool     `json:"is_default,omitempty"`
 	Active  bool     `json:"is_active"`
 	When    []string `json:"when,omitempty"`
+	Parent  string   `json:"parent,omitempty"`
 	id      int64
 }
 
@@ -275,13 +279,16 @@ func (e *Engine) Load(ctx context.Context) error {
 	rows, err := Table(ctx, db, `SELECT name, currency, currency_digits, time_zone, fiscal_year_month, language, languages, coalesce(week_start, 0) AS week_start, tax_rate,
 		(SELECT min(from_minute) FROM business_hours_interval WHERE business_hours_id = company.business_hours_id) AS day_from,
 		(SELECT max(to_minute) FROM business_hours_interval WHERE business_hours_id = company.business_hours_id) AS day_to,
+		(SELECT count(DISTINCT weekday) FROM business_hours_interval WHERE business_hours_id = company.business_hours_id) AS workdays,
+		(SELECT sum(to_minute - from_minute) * 60 / count(DISTINCT weekday) FROM business_hours_interval WHERE business_hours_id = company.business_hours_id) AS workday,
 		NOT EXISTS (SELECT 1 FROM setup_audit WHERE area = 'company') AS zone_unset FROM company`)
 	if err != nil {
 		return err
 	}
 	c.Company = Company{Name: Str(rows[0]["name"]), Currency: Str(rows[0]["currency"]), Digits: int(Num(rows[0]["currency_digits"])), Zone: Str(rows[0]["time_zone"]),
 		FiscalMonth: int(Num(rows[0]["fiscal_year_month"])), Language: Str(rows[0]["language"]), WeekStart: int(Num(rows[0]["week_start"])), TaxRate: float64(Num(rows[0]["tax_rate"])) / 100,
-		DayFrom: int(Num(rows[0]["day_from"])), DayTo: int(Num(rows[0]["day_to"])), ZoneUnset: Num(rows[0]["zone_unset"]) == 1}
+		DayFrom: int(Num(rows[0]["day_from"])), DayTo: int(Num(rows[0]["day_to"])), ZoneUnset: Num(rows[0]["zone_unset"]) == 1,
+		workday: Num(rows[0]["workday"]), workdays: Num(rows[0]["workdays"])}
 	if err := json.Unmarshal([]byte(Str(rows[0]["languages"])), &c.Company.Languages); err != nil {
 		return err
 	}
@@ -331,6 +338,8 @@ func (e *Engine) Load(ctx context.Context) error {
 		f.Unit = e.units[f.Object.Name+"."+f.Name]
 		if f.Type == "stage" {
 			f.Target = c.stage
+		} else if f.Type == "multi_lookup" {
+			f.Of, f.Target = f.Target, nil
 		}
 		if fn := Str(r["rollup_fn"]); fn != "" {
 			f.Rollup = &Rollup{Fn: fn, Object: c.ByID[Num(r["rollup_object_id"])].Name, Filter: Str(r["rollup_filter"])}
@@ -388,13 +397,13 @@ func (e *Engine) Load(ctx context.Context) error {
 	}
 
 	if rows, err = Table(ctx, db, `SELECT v.*, (SELECT group_concat(c.value, ';') FROM _picklist_dependency d JOIN _picklist_value c ON c.id = d.controlling_value_id
-		WHERE d.value_id = v.id) AS shown FROM _picklist_value v ORDER BY v.field_id, v.position, v.id`); err != nil {
+		WHERE d.value_id = v.id) AS shown, (SELECT p.value FROM _picklist_value p WHERE p.id = v.parent_id) AS parent FROM _picklist_value v ORDER BY v.field_id, v.position, v.id`); err != nil {
 		return err
 	}
 	for _, r := range rows {
 		f := c.FieldByID[Num(r["field_id"])]
 		v := Value{Value: Str(r["value"]), Label: Str(r["label"]), Color: Str(r["color"]), Meaning: Str(r["meaning"]),
-			Default: Num(r["is_default"]) == 1, Active: Num(r["is_active"]) == 1, id: Num(r["id"])}
+			Default: Num(r["is_default"]) == 1, Active: Num(r["is_active"]) == 1, Parent: Str(r["parent"]), id: Num(r["id"])}
 		if shown := Str(r["shown"]); shown != "" {
 			v.When = strings.Split(shown, ";")
 		}
@@ -550,7 +559,7 @@ func (e *Engine) Load(ctx context.Context) error {
 	for _, o := range c.Objects {
 		tables[o.Table] = o.Stored() || tables[o.Table]
 	}
-	err = Each(ctx, db, `SELECT m.name, f."from", f."table" FROM sqlite_schema m JOIN pragma_foreign_key_list(m.name) f WHERE m.type = 'table'`, nil, func(rows *sql.Rows) error {
+	err = Each(ctx, db, `SELECT m.name, f."from", f."table" FROM sqlite_schema m JOIN pragma_foreign_key_list(m.name) f WHERE m.type = 'table' AND m.name <> 'field_link'`, nil, func(rows *sql.Rows) error {
 		var p pointer
 		if err := rows.Scan(&p.table, &p.column, &p.parent); err != nil {
 			return err

@@ -365,12 +365,14 @@ func (w *Work) settle(ch *Change) error {
 		if v == nil {
 			continue
 		}
-		if id, _ := v.(int64); f.Target != nil {
-			if ok, err := w.points(o, f, id); err != nil {
-				return err
-			} else if !ok {
-				unread = true
-				problems = append(problems, Wrong(f.Name, i18n.T("field.no_target", "{field}: there's no such {object}, or it isn't yours to see.", "field", f.Label, "object", strings.ToLower(f.Target.Label))))
+		if to := cmp.Or(f.Target, f.Of); to != nil {
+			for _, id := range f.newly(ch.Old[f.Name], v) {
+				if ok, err := w.points(o, f, id); err != nil {
+					return err
+				} else if !ok {
+					unread = true
+					problems = append(problems, Wrong(f.Name, i18n.T("field.no_target", "{field}: there's no such {object}, or it isn't yours to see.", "field", f.Label, "object", strings.ToLower(to.Label))))
+				}
 			}
 		}
 		if f.Unique {
@@ -490,7 +492,7 @@ func (w *Work) settle(ch *Change) error {
 		if !f.Tracked && !filling || ch.New {
 			continue
 		}
-		before, after := kept(ch.Old[f.Name]), kept(ch.Values[f.Name])
+		before, after := f.kept(ch.Old[f.Name]), f.kept(ch.Values[f.Name])
 		if (f.Type == "long_text" || f.Type == "rich_text") && !filling {
 			before, after = nil, nil
 		}
@@ -534,7 +536,7 @@ func (w *Work) points(o *Object, f *Field, id int64) (bool, error) {
 		st := w.C.StageByID[id]
 		return st != nil && st.Pipeline.Object == o.Name, nil
 	}
-	s := w.e.Select(w.C, w.V, f.Target, false)
+	s := w.e.Select(w.C, w.V, cmp.Or(f.Target, f.Of), false)
 	s.restrict(&Query{})
 	s.Where = append(s.Where, fmt.Sprintf("r.id = %d", id))
 	query, args := s.SQL("1", "")
@@ -627,7 +629,7 @@ func (e *Engine) RollupSQL(c *Catalog, r *Field, parent int64) (string, []any, e
 			for _, p := range ref.Path {
 				n = s.follow(n, n.o.byName[p])
 			}
-			return s.column(n, n.o.byName[ref.Field])
+			return n.o.byName[ref.Field].plain(s.column(n, n.o.byName[ref.Field]))
 		})
 		if err != nil {
 			return "", nil, err
@@ -845,6 +847,11 @@ func (w *Work) repoint(o *Object, keep, lose int64, refs bool) error {
 	for _, p := range w.C.Pointing(o) {
 		if p.Field.Custom {
 			moves = append(moves, pointer{p.Field.Object.Table, p.Field.Column, ""})
+		}
+	}
+	for _, f := range w.C.holding(o) {
+		if err := swap(w.Ctx, w.Tx, f, lose, keep, ""); err != nil {
+			return err
 		}
 	}
 	for _, p := range moves {

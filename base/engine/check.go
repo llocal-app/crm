@@ -385,6 +385,8 @@ func (l *loader) shown(ctx context.Context, f *Field, v any) any {
 		return l.c.StageByID[int64(n)].Name
 	case f.As() == "currency" && isID:
 		return money(int64(n), l.c.Company.Digits)
+	case f.As() == "decimal" && isID:
+		return f.decimal(int64(n))
 	case isID && n == float64(int64(n)):
 		return int64(n)
 	}
@@ -704,10 +706,24 @@ func (e *Engine) sample(ctx context.Context, l *loader, om *ObjectMap, o *Object
 			if name, ok := got[f.Name+".name"]; ok && name != nil {
 				p.Here = name
 			}
+		} else if f.Of != nil {
+			var sf bundle.Field
+			for _, x := range so.Fields {
+				if x.Name == fm.Source {
+					sf = x
+				}
+			}
+			p.There, p.Here = cmp.Or(ref, TextOf(raw)), got[f.Name+".name"]
+			if want, _, err = l.pointMany(ctx, e.db, sf, f, p.There.(string), true); err != nil {
+				return nil, err
+			}
+			got[f.Name], _ = c.parse(f, got[f.Name], true)
 		} else if f.Name == "_name" {
 			want, p.Here = TextOf(raw), got[o.name.Name]
 		} else if v, err := c.shape(f, &maps[i], raw); err == nil && v != nil {
-			want, _ = c.Value(f, v, false)
+			if want, _ = c.Value(f, v, false); f.As() == "decimal" {
+				want = Shown(f, want)
+			}
 		}
 		have := got[f.Name]
 		if f.Name == "_name" {

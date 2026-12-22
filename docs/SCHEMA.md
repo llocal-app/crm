@@ -288,6 +288,9 @@ One row per field. `type` is one of:
 | `email`, `phone`, `url` | `TEXT` | text with a check on its form and a link on screen |
 | `lookup` | `INTEGER` | `lookup_object_id` says at what: an object, `person` (a lead or a contact), `record` (any record at all), `user` or `team`. `on_delete` says what happens to this record when that one is deleted |
 | `stage` | `INTEGER` | a [stage](#pipeline-and-stage) of one of the object's pipelines. Shown as Path and as a board's columns; in a formula it reads as the stage's name |
+| `multi_lookup` | `TEXT` | several people, teams or records: their ids in order, joined with `;`. `field_link` is its index |
+| `duration` | `INTEGER` | seconds, written and read by the company's working day and week (`1d 4h`) |
+| `decimal` | `INTEGER` | an exact number, `scale` places after the point (6 unless set) counted as whole units: a value with more is refused, never rounded |
 | `auto_number` | `TEXT` | `format` (`Q-{00000}`) and `next_number`. Unique |
 | `formula` | none | worked out when read, from `formula` (see `base/formula/FORMULAS.md`); `formula_type` is what it returns |
 | `rollup` | `REAL`, or `INTEGER` for a count or a sum of currency | kept current when a child is written, goes to the bin or comes back, and when a roll-up it sums changes: `rollup_fn` over `rollup_field_id` of the `rollup_object_id` records whose `rollup_lookup_id` points here and that pass `rollup_filter`. Beside a checkbox named `has_manual_<its name>` it may be typed over: typed, the checkbox is set and it no longer follows its records; blanked, it does again |
@@ -303,7 +306,8 @@ CREATE TABLE _field (
   label                 TEXT NOT NULL,
   help                  TEXT NOT NULL DEFAULT '',
   type                  TEXT NOT NULL CHECK (type IN ('text', 'long_text', 'rich_text', 'number', 'currency', 'percent', 'date', 'datetime',
-                          'checkbox', 'picklist', 'multi_picklist', 'email', 'phone', 'url', 'lookup', 'stage', 'auto_number', 'formula', 'rollup')),
+                          'checkbox', 'picklist', 'multi_picklist', 'email', 'phone', 'url', 'lookup', 'stage', 'auto_number', 'formula', 'rollup',
+                          'multi_lookup', 'duration', 'decimal')),
   length                INTEGER,
   scale                 INTEGER,
   lookup_object_id      INTEGER REFERENCES _object(id),
@@ -337,7 +341,7 @@ CREATE TABLE _field (
   CHECK ((type = 'formula') = (column_name IS NULL)),
   CHECK (column_name IS NULL OR is_custom = (column_name GLOB '*__c')),
   CHECK (is_custom = 1 OR column_name IS NULL OR column_name = name),
-  CHECK ((type = 'lookup') = (lookup_object_id IS NOT NULL)),
+  CHECK ((type IN ('lookup', 'multi_lookup')) = (lookup_object_id IS NOT NULL)),
   CHECK ((type = 'formula') = (formula IS NOT NULL)),
   CHECK ((type = 'formula') = (formula_type IS NOT NULL)),
   CHECK ((type = 'rollup') = (rollup_fn IS NOT NULL)),
@@ -414,6 +418,7 @@ CREATE TABLE _picklist_value (
   meaning     TEXT CHECK (meaning IN ('closed', 'converted')),
   is_default  INTEGER NOT NULL DEFAULT 0 CHECK (is_default IN (0, 1)),
   is_active   INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+  parent_id   INTEGER REFERENCES _picklist_value(id),   -- a choice in two steps: the first choice this one sits under
   UNIQUE (field_id, value)
 ) STRICT;
 CREATE UNIQUE INDEX _picklist_value_default ON _picklist_value (field_id) WHERE is_default = 1;
@@ -438,6 +443,24 @@ statuses count as done (`closed`), and which lead status Convert sets (`converte
 lists are not picklist values, because records point at them and they carry more: stages
 are rows of [`stage`](#pipeline-and-stage), and a campaign's member statuses are rows of
 [`campaign_member_status`](#campaign-campaign_member_status-campaign_member).
+
+### field_link
+
+What a `multi_lookup`'s column says, one row an id, so "whose crew has Bo" is answered by an
+index. Two triggers on the field's table write it, made with the field, so the column is the
+only place anything else writes. `target` is a record's, a person's or a team's id, as the
+field's `lookup_object_id` says. A record purged from the bin is taken out of the columns that
+hold it.
+
+```sql
+CREATE TABLE field_link (
+  field_id   INTEGER NOT NULL REFERENCES _field(id) ON DELETE CASCADE,
+  target     INTEGER NOT NULL,
+  record_id  INTEGER NOT NULL REFERENCES record(id) ON DELETE CASCADE,
+  PRIMARY KEY (field_id, target, record_id)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX field_link_record ON field_link (record_id, field_id);
+```
 
 ### _section, _section_field, _list_view, _tab, _validation_rule
 

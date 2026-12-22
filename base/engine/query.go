@@ -158,7 +158,7 @@ func (s *Select) value(n *node, f *Field) string {
 		if ref.Field == "id" {
 			return m.rec + ".id"
 		}
-		return s.column(m, m.o.byName[ref.Field])
+		return m.o.byName[ref.Field].plain(s.column(m, m.o.byName[ref.Field]))
 	})
 	// In SQL a formula's yes or no may come out as NULL, which is no, and its text as '', which is blank.
 	switch {
@@ -217,6 +217,8 @@ func (s *Select) find(p string) (*node, *Field, string, error) {
 			return nil, nil, "", Refusing(400, i18n.T("field.none", "{plural} have no field called {name}.", "plural", n.o.Plural, "name", name))
 		case last:
 			return n, f, s.value(n, f), nil
+		case f.Of != nil && i == len(parts)-2 && parts[i+1] == "name":
+			return n, namesField, s.names(n, f), nil
 		case f.As() == "picklist" && i == len(parts)-2 && parts[i+1] == "position":
 			return n, positionField, s.position(n, f), nil
 		case f.Target == nil:
@@ -414,7 +416,7 @@ func (s *Select) keys(q *Query) ([]key, error) {
 		if err != nil {
 			return nil, err
 		}
-		if by := map[bool]string{true: ".position", false: ".name"}[f.Type == "stage"]; f.Target != nil {
+		if by := map[bool]string{true: ".position", false: ".name"}[f.Type == "stage"]; f.Target != nil || f.Of != nil {
 			if x, _, err = s.path(p + by); err != nil {
 				return nil, err
 			}
@@ -488,13 +490,13 @@ func (s *Select) columns(paths []string) ([]column, error) {
 			return nil, err
 		}
 		cols = append(cols, column{key: p, expr: x, f: f})
-		if f.Target != nil && strings.Count(p, ".") < 2 {
-			name, _, err := s.path(p + ".name")
+		if (f.Target != nil || f.Of != nil) && strings.Count(p, ".") < 2 {
+			name, called, err := s.path(p + ".name")
 			if err != nil {
-				name = "NULL"
+				name, called = "NULL", nameField
 			}
-			cols = append(cols, column{key: p + ".name", expr: name, f: nameField})
-			if f.Target.Kind == "base" {
+			cols = append(cols, column{key: p + ".name", expr: name, f: called})
+			if f.Target != nil && f.Target.Kind == "base" {
 				n := s.root
 				for _, part := range strings.Split(p, ".") {
 					n = s.follow(n, n.o.byName[part])
@@ -769,7 +771,7 @@ func (e *Engine) Get(ctx context.Context, v *Viewer, object string, id int64, fi
 
 func (e *Engine) ValueAt(ctx context.Context, db Queryer, c *Catalog, v *Viewer, o *Object, id int64, path string) (any, error) {
 	s := e.Select(c, v, o, v == nil)
-	x, _, err := s.path(path)
+	x, f, err := s.path(path)
 	var hidden *Error
 	if v != nil && errors.As(err, &hidden) {
 		return nil, nil
@@ -788,7 +790,7 @@ func (e *Engine) ValueAt(ctx context.Context, db Queryer, c *Catalog, v *Viewer,
 	if err := db.QueryRowContext(ctx, query, args...).Scan(&got); err != nil && err != sql.ErrNoRows {
 		return nil, err
 	}
-	return got, nil
+	return f.number(got), nil
 }
 
 func (e *Engine) Sees(ctx context.Context, v *Viewer, ev Event) bool {
@@ -847,7 +849,7 @@ func (e *Engine) TotalsSQL(c *Catalog, v *Viewer, q Query, sums []string, group 
 		if err != nil {
 			return "", nil, nil, err
 		}
-		if as := f.As(); as != "number" && as != "currency" && as != "percent" {
+		if !f.countable() {
 			return "", nil, nil, Refusing(400, i18n.T("query.no_sum", "{field} is not a number, so it has no sum.", "field", f.Label))
 		}
 		selects = append(selects, "sum("+x+")")
@@ -906,8 +908,19 @@ func (e *Engine) Totals(ctx context.Context, v *Viewer, q Query, sums []string, 
 		found[g.Value] = g
 		return nil
 	})
-	if err != nil || by == nil {
-		return total, err
+	if err != nil {
+		return nil, err
+	}
+	for _, name := range sums {
+		if _, f, _ := e.Select(c, v, c.ByName[q.Object], q.Free).path(name); f.As() == "decimal" {
+			total.Sums[name] = Shown(f, total.Sums[name])
+			for _, g := range found {
+				g.Sums[name] = Shown(f, g.Sums[name])
+			}
+		}
+	}
+	if by == nil {
+		return total, nil
 	}
 	take := func(value any, label string) {
 		g := found[value]

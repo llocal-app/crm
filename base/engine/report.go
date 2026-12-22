@@ -473,7 +473,7 @@ func (p *plan) group(s *Select, by By) (*grouping, error) {
 	if err != nil {
 		return nil, err
 	}
-	g := &grouping{expr: x, f: f, by: by.By, kind: f.As()}
+	g := &grouping{expr: f.plain(x), f: f, by: by.By, kind: f.As()}
 	switch as := f.As(); {
 	case f.Type == "stage" && by.By == "reached":
 		g.expr, g.kind = p.furthest(s, x, f), "stage"
@@ -497,6 +497,8 @@ func (p *plan) group(s *Select, by By) (*grouping, error) {
 		g.expr, g.kind, g.by = expr, "date", cmp.Or(by.By, "month")
 	case as == "long_text" || as == "rich_text":
 		return nil, Refusing(400, i18n.T("report.long_text", "{field} is too long a text to group by.", "field", f.Label))
+	case f.Of != nil:
+		return nil, Refusing(400, i18n.T("report.several", "{field} holds several at once, so nothing is grouped by it.", "field", f.Label))
 	case f.Target != nil:
 		path, _, _ := p.written(by.Field)
 		n := s.root
@@ -629,7 +631,7 @@ func (p *plan) measure(s *Select, m Measure) (string, string, Figure, error) {
 		return "", "", fig, err
 	}
 	as := f.As()
-	numeric, day := as == "number" || as == "currency" || as == "percent", as == "date" || as == "datetime"
+	numeric, day := f.countable(), as == "date" || as == "datetime"
 	lowered := func(label string) string {
 		if len(label) > 1 && strings.ToLower(label[1:2]) == label[1:2] {
 			return strings.ToLower(label[:1]) + label[1:]
@@ -653,6 +655,10 @@ func (p *plan) measure(s *Select, m Measure) (string, string, Figure, error) {
 		label = words + "time to " + lowered(f.Label)
 	} else if f.Unit == "business_minutes" {
 		fig.Kind, fig.Hours = "duration", "business"
+	} else if as == "decimal" {
+		x, fig.Kind = f.plain(x), "number"
+	} else if as == "duration" {
+		x = x + " / 60.0"
 	} else if f == stay["days"] {
 		x, fig.Kind = "("+x+") * 1440.0", "duration"
 	}

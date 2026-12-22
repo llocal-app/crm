@@ -909,6 +909,16 @@ func (l *loader) values(ctx context.Context, q Queryer, om *ObjectMap, s *staged
 		if f.Type == "lookup" {
 			continue
 		}
+		if f.Of != nil {
+			ids, coming, err := l.pointMany(ctx, q, sf, f, cmp.Or(ref, TextOf(raw)), strict)
+			if err != nil {
+				return nil, nil, err
+			}
+			if values[f.Name] = ids; coming {
+				s.waiting, s.waitingFor = true, append(s.waitingFor, f.Name)
+			}
+			continue
+		}
 		v, err := l.c.shape(f, &fm, raw)
 		if err != nil {
 			problems = append(problems, err.Error())
@@ -1026,6 +1036,35 @@ func (l *loader) point(ctx context.Context, q Queryer, sf bundle.Field, f *Field
 	return record, false, Ignore(err, sql.ErrNoRows)
 }
 
+func (l *loader) pointMany(ctx context.Context, q Queryer, sf bundle.Field, f *Field, text string, strict bool) (any, bool, error) {
+	var ids []int64
+	waits := false
+	for _, one := range splitAll([]string{text}) {
+		var id int64
+		var coming bool
+		var err error
+		switch f.Of.Name {
+		case "user":
+			if id = l.users[one]; id != 0 {
+				break
+			}
+			err = Ignore(q.QueryRowContext(ctx, `SELECT id FROM _user WHERE gone_at IS NULL AND (lower(email) = lower(?1) OR name = ?1 COLLATE NOCASE) ORDER BY id LIMIT 1`, one).Scan(&id), sql.ErrNoRows)
+		case "team":
+			err = Ignore(q.QueryRowContext(ctx, `SELECT id FROM _group WHERE gone_at IS NULL AND name = ? COLLATE NOCASE ORDER BY id LIMIT 1`, one).Scan(&id), sql.ErrNoRows)
+		default:
+			id, coming, err = l.point(ctx, q, sf, &Field{Target: f.Of}, one, strict)
+		}
+		if err != nil {
+			return nil, false, err
+		}
+		if waits = waits || coming; id != 0 {
+			ids = append(ids, id)
+		}
+	}
+	many, err := l.c.parseMany(f, ids, true)
+	return many, waits, err
+}
+
 func (l *loader) who(w *Work, ref string) (user int64, pending int64) {
 	ref = strings.TrimSpace(ref)
 	if ref == "" {
@@ -1114,7 +1153,7 @@ func (l *loader) second(ctx context.Context, om *ObjectMap, rows []staged, until
 			}
 			fill := map[string]any{}
 			for name, v := range values {
-				if f := target(l.c, om.To, name); f != nil && f.Type == "lookup" && v != nil {
+				if f := target(l.c, om.To, name); f != nil && (f.Type == "lookup" || f.Of != nil) && v != nil {
 					fill[name] = v
 				}
 			}
@@ -1607,6 +1646,14 @@ func (c *Catalog) shape(f *Field, fm *FieldMap, raw any) (any, error) {
 			return false, nil
 		}
 		return nil, bad("yes or no")
+	case "duration":
+		n, err := c.parse(f, text, false)
+		if err != nil {
+			return nil, bad("a length of time")
+		}
+		return n, nil
+	case "decimal":
+		return strings.NewReplacer(",", "", " ", "").Replace(text), nil
 	case "date":
 		if t := Moment(text); t != nil {
 			return t.(string)[:10], nil

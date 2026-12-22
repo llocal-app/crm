@@ -24,7 +24,7 @@ const Checkbox = formula.Checkbox
 
 var Parse = formula.Parse
 
-var gives = map[string]formula.Type{"text": formula.Text, "number": formula.Number, "currency": formula.Number, "percent": formula.Number,
+var gives = map[string]formula.Type{"text": formula.Text, "number": formula.Number, "currency": formula.Number, "percent": formula.Number, "decimal": formula.Number, "duration": formula.Number,
 	"date": formula.Date, "datetime": formula.DateTime, "checkbox": formula.Checkbox}
 
 var register sync.Once
@@ -65,7 +65,7 @@ func (a formulas) Fields(object string) []formula.Field {
 	for _, f := range all {
 		ff := formula.Field{Name: f.Name, Alias: f.Alias, Label: f.Label, Custom: f.Custom, Formula: f.Formula}
 		switch as := f.As(); as {
-		case "number":
+		case "number", "decimal", "duration":
 			ff.Type = formula.Number
 		case "currency":
 			ff.Type, ff.Kind = formula.Number, formula.Currency
@@ -83,7 +83,7 @@ func (a formulas) Fields(object string) []formula.Field {
 			ff.Type, ff.Kind, ff.Target = formula.Text, formula.Stage, "stage"
 		case "picklist":
 			ff.Type, ff.Kind = formula.Text, formula.Picklist
-		case "multi_picklist":
+		case "multi_picklist", "multi_lookup":
 			ff.Type, ff.Kind = formula.Text, formula.MultiPicklist
 		default:
 			ff.Type = formula.Text
@@ -128,7 +128,7 @@ func (e *Engine) OnRow(ctx context.Context, q Queryer, c *Catalog, v *Viewer, o 
 				if ref.Field == "id" {
 					return values["id"], nil
 				}
-				return values[ref.Field], nil
+				return o.byName[ref.Field].number(values[ref.Field]), nil
 			}
 			id, ok := values[ref.Path[0]].(int64)
 			if !ok {

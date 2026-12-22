@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -33,7 +34,9 @@ func newYard(t *testing.T) *yard {
 		ok(err)
 	}
 	for _, f := range []FieldSpec{{Label: "Boat", Type: "lookup", Lookup: "boat__c"}, {Label: "Under", Type: "lookup", Lookup: "job__c"}, {Label: "Lead", Type: "lookup", Lookup: "user"},
-		{Label: "State", Type: "picklist", Values: []Value{{Value: "Waiting"}, {Value: "Doing"}, {Value: "Ashore"}}}, {Label: "Cost", Type: "currency"}} {
+		{Label: "State", Type: "picklist", Values: []Value{{Value: "Waiting"}, {Value: "Doing"}, {Value: "Ashore"}}}, {Label: "Cost", Type: "currency"},
+		{Label: "Crew", Type: "multi_lookup", Lookup: "user"}, {Label: "Beside", Type: "multi_lookup", Lookup: "boat__c"}, {Label: "Gangs", Type: "multi_lookup", Lookup: "team"}, {Label: "Time", Type: "duration"}, {Label: "Weight", Type: "decimal"},
+		{Label: "Work", Type: "picklist", Values: []Value{{Value: "Hull"}, {Value: "Paint", Parent: "Hull"}, {Value: "Other", Parent: "Hull"}, {Value: "Rig"}, {Value: "Other", Parent: "Rig"}}}} {
 		f.Object = "job__c"
 		_, err := y.MakeField(y.ctx, ada, f)
 		ok(err)
@@ -43,8 +46,8 @@ func newYard(t *testing.T) *yard {
 		t.Helper()
 		values["name"] = name
 		for field, v := range values {
-			if id := y.ids[fmt.Sprint(v)]; id != 0 && field != "name" {
-				values[field] = id
+			if text, ok := v.(string); ok && field != "name" {
+				values[field] = y.named(text)
 			}
 		}
 		id, err := y.Create(y.ctx, ada, object, values)
@@ -53,11 +56,11 @@ func newYard(t *testing.T) *yard {
 	}
 	make("boat__c", "Tern", map[string]any{"owner_id": 2})
 	make("boat__c", "Gull", map[string]any{})
-	make("job__c", "Refit", map[string]any{"boat__c": "Tern", "state__c": "Doing", "lead__c": 1, "cost__c": 900})
-	make("job__c", "Hull", map[string]any{"boat__c": "Tern", "state__c": "Doing", "lead__c": 2, "under__c": "Refit", "cost__c": 500})
-	make("job__c", "Sand", map[string]any{"state__c": "Ashore", "lead__c": 2, "under__c": "Hull", "cost__c": 500})
-	make("job__c", "Rig", map[string]any{"boat__c": "Gull", "state__c": "Waiting", "cost__c": 100})
-	make("job__c", "Mast", map[string]any{"boat__c": "Gull", "state__c": "Ashore", "lead__c": 1, "under__c": "Rig"})
+	make("job__c", "Refit", map[string]any{"boat__c": "#Tern", "state__c": "Doing", "lead__c": 1, "cost__c": 900, "crew__c": []any{1, 2}, "beside__c": "#Tern;#Gull", "time__c": "1d 4h", "work__c": "Hull"})
+	make("job__c", "Hull", map[string]any{"boat__c": "#Tern", "state__c": "Doing", "lead__c": 2, "under__c": "#Refit", "cost__c": 500, "crew__c": 2, "work__c": "Hull/Other", "weight__c": 12.5})
+	make("job__c", "Sand", map[string]any{"state__c": "Ashore", "lead__c": 2, "under__c": "#Hull", "cost__c": 500, "crew__c": []any{3}, "beside__c": "#Gull", "time__c": 1800, "work__c": "Hull/Paint"})
+	make("job__c", "Rig", map[string]any{"boat__c": "#Gull", "state__c": "Waiting", "cost__c": 100, "work__c": "Rig/Other", "weight__c": "0.1"})
+	make("job__c", "Mast", map[string]any{"boat__c": "#Gull", "state__c": "Ashore", "lead__c": 1, "under__c": "#Rig"})
 	return y
 }
 
@@ -98,6 +101,15 @@ func TestWhatAFilterFinds(t *testing.T) {
 		{`[{"field": "under__c", "op": "under", "value": #Refit}]`, "", "Hull Sand", "Hull Sand", "Hull Sand"},
 		{`[{"field": "lead__c", "op": "member_of", "value": 1}]`, "", "Hull Sand", "Hull Sand", "Hull Sand"},
 		{`[{"field": "lead__c", "op": "member_of", "value": "mine"}]`, "", "", "Hull Sand", ""},
+		{`[{"field": "crew__c", "op": "includes", "value": "me"}]`, "", "Refit", "Hull Refit", "Sand"},
+		{`[{"field": "crew__c", "op": "in", "value": [1, 3]}]`, "", "Refit Sand", "Refit Sand", "Refit Sand"},
+		{`[{"field": "crew__c", "op": "member_of", "value": 1}]`, "", "Hull Refit", "Hull Refit", "Hull Refit"},
+		{`[{"field": "beside__c", "op": "some", "value": [{"field": "name", "op": "=", "value": "Gull"}]}]`, "", "Refit Sand", "", ""},
+		{`[{"field": "beside__c", "op": "count >= 2", "value": []}]`, "", "Refit", "", ""},
+		{`[{"field": "beside__c", "op": "count < 2", "value": []}, {"field": "beside__c", "op": "not_blank"}]`, "", "Sand", "Refit Sand", "Refit Sand"},
+		{`[{"field": "under__c.crew__c", "op": "some", "value": [{"field": "name", "op": "=", "value": "Ada"}]}]`, "", "Hull", "Hull", "Hull"},
+		{`[{"field": "work__c", "op": "under", "value": "Hull"}, {"field": "time__c", "op": "<=", "value": "30m"}]`, "", "Sand", "Sand", "Sand"},
+		{`[{"field": "weight__c", "op": "=", "value": "0.10"}]`, "", "Rig", "Rig", "Rig"},
 		{`[{"field": "state__c.position", "op": ">=", "value": 1}]`, "-state__c.position,lead__c.name,-name", "Mast Sand Refit Hull", "Mast Sand Refit Hull", "Mast Sand Refit Hull"},
 		{`[]`, "boat__c.name,-cost__c", "Sand Rig Mast Refit Hull", "Sand Rig Mast Refit Hull", "no field"},
 	} {
@@ -137,5 +149,91 @@ func TestWhatAFilterFinds(t *testing.T) {
 		if got != want {
 			t.Errorf("the saved view for %s: %s", y.readers[i].Name, got)
 		}
+	}
+}
+
+func TestEachKindOfField(t *testing.T) {
+	y := newYard(t)
+	ada, rig := y.readers[0], y.ids["Rig"]
+	for _, x := range []struct{ field, set, shown, said, refused string }{
+		{"crew__c", `[2, 1, 2]`, `[1,2] ["Ada","Bo"]`, "Ada, Bo", `[9]`},
+		{"beside__c", `"#Gull;#Tern"`, `[#Tern,#Gull] ["Tern","Gull"]`, "Tern, Gull", `"Gull"`},
+		{"gangs__c", `[2]`, `[2] ["Office"]`, "Office", `[3]`},
+		{"time__c", `"2h 30m"`, `9000`, "2h 30m", `"soon"`},
+		{"weight__c", `"1234.000001"`, `1234.000001`, "1,234.000001", `0.0000001`},
+		{"work__c", `"Hull/Paint"`, `"Hull/Paint"`, "Hull / Paint", `"Paint/Hull"`},
+	} {
+		set := func(raw string) error {
+			var v any
+			json.Unmarshal([]byte(y.named(raw)), &v)
+			return y.Update(y.ctx, ada, "job__c", rig, map[string]any{x.field: v}, nil)
+		}
+		if err := set(x.set); err != nil {
+			t.Fatal(x.field, err)
+		}
+		row, err := y.Get(y.ctx, ada, "job__c", rig, []string{x.field})
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, _ := json.Marshal(row[x.field])
+		got := string(raw)
+		if names, ok := row[x.field+".name"].(json.RawMessage); ok {
+			got += " " + string(names)
+		}
+		var stored any
+		y.db.QueryRow(fmt.Sprintf(`SELECT %s FROM job__c WHERE id = ?`, x.field), rig).Scan(&stored)
+		said := y.Catalog().Said(y.ctx, y.db, y.Catalog().ByName["job__c"].Field(x.field), stored)
+		if got != y.named(x.shown) || said != x.said || set(x.refused) == nil {
+			t.Errorf("%s: shown %s, said %q; want %s, %q, and %s refused", x.field, got, said, y.named(x.shown), x.said, x.refused)
+		}
+	}
+	var out bytes.Buffer
+	if err := y.Export(y.ctx, ada, &out, false); err != nil {
+		t.Fatal(err)
+	}
+	theirs := newApp(t)
+	theirs.db.Exec(`INSERT INTO _group (id, llocal_id, name) VALUES (7, 'office', 'Office')`)
+	run, err := theirs.StartImport(y.ctx, ada, "yard.zip", int64(out.Len()))
+	drain := func() {
+		for more := true; more && err == nil; {
+			more, err = theirs.Work(y.ctx)
+		}
+		if err != nil {
+			t.Helper()
+			t.Fatal(err)
+		}
+	}
+	if err == nil {
+		_, err = theirs.AddImportPiece(y.ctx, ada, run.ID, 0, &out)
+	}
+	drain()
+	plan, err := theirs.ImportMapping(y.ctx, ada, run.ID)
+	if err == nil {
+		plan, err = theirs.SaveImportMapping(y.ctx, ada, run.ID, plan.Mapping)
+	}
+	if err == nil {
+		_, err = theirs.LoadImport(y.ctx, ada, run.ID, false, false)
+	}
+	drain()
+	fields := []string{"name", "crew__c.name", "gangs__c.name", "time__c", "weight__c", "work__c"}
+	records := func(e *Engine) string {
+		page, err := e.List(y.ctx, ada, Query{Object: "job__c", Fields: fields, Filters: y.filters(t, `[{"field": "beside__c", "op": "some", "value": [{"field": "name", "op": "=", "value": "Gull"}]}]`)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var said strings.Builder
+		for _, r := range page.Records {
+			for _, f := range fields {
+				raw, _ := json.Marshal(r[f])
+				said.Write(append(raw, ' '))
+			}
+		}
+		return said.String()
+	}
+	if ours, got := records(y.Engine), records(theirs); got != ours {
+		t.Errorf("moved to another app they read\n%s\nnot\n%s", got, ours)
+	}
+	if values := theirs.Catalog().ByName["job__c"].Field("work__c").Values; values[1].Parent != "Hull" || values[1].Label != "Paint" {
+		t.Errorf("a choice in two steps moved as %v", values)
 	}
 }

@@ -371,7 +371,7 @@ func (e *Engine) dropField(ctx context.Context, j *Job) error {
 	defer tx.Rollback()
 	steps := []string{fmt.Sprintf(`UPDATE _list_view SET board_field_id = NULL, layout = 'table' WHERE board_field_id = %d`, id)}
 	if f.Column != "" {
-		steps = append(steps, "DROP INDEX IF EXISTS "+Ident(f.Object.Table+"__"+f.Column), "DROP INDEX IF EXISTS "+Ident(f.Object.Table+"__"+f.Column+"__u"))
+		steps = append(append(steps, unlinking(f.Object.Table, f.Column)...), "DROP INDEX IF EXISTS "+Ident(f.Object.Table+"__"+f.Column), "DROP INDEX IF EXISTS "+Ident(f.Object.Table+"__"+f.Column+"__u"))
 		if n < DropRows {
 			steps = append(steps, fmt.Sprintf(`ALTER TABLE %s DROP COLUMN %s`, t, col))
 		} else {
@@ -458,6 +458,12 @@ func (e *Engine) purgeBin(ctx context.Context, j *Job) error {
 					tx.Rollback()
 					return err
 				}
+			}
+		}
+		for _, f := range c.holding(c.ByID[kind]) {
+			if err := swap(ctx, tx, f, id, nil, ""); err != nil {
+				tx.Rollback()
+				return err
 			}
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM record WHERE id = ?`, id); err != nil {

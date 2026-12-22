@@ -456,6 +456,16 @@ func (w *Work) moves(o *Object) []pointer {
 
 func (w *Work) move(merge int64, o *Object, keep, lose int64) ([]int64, error) {
 	var records []int64
+	for _, f := range w.C.holding(o) {
+		if err := w.Exec(`INSERT INTO same_moved (merge_id, table_name, column_name, row_key) SELECT ?, ?, ?, '[' || record_id || ']' FROM field_link l
+			WHERE field_id = ? AND target = ? AND NOT EXISTS (SELECT 1 FROM field_link WHERE field_id = l.field_id AND target = ? AND record_id = l.record_id)`,
+			merge, f.Object.Table, f.Column, f.ID, lose, keep); err != nil {
+			return nil, err
+		}
+		if err := swap(w.Ctx, w.Tx, f, lose, keep, ""); err != nil {
+			return nil, err
+		}
+	}
 	stored := map[string]bool{}
 	for _, x := range w.C.Objects {
 		stored[x.Table] = x.Stored()
@@ -612,6 +622,9 @@ func (e *Engine) SameUndo(ctx context.Context, v *Viewer, id int64) (*Unmerged, 
 			var values []json.RawMessage
 			if err := json.Unmarshal([]byte(key), &values); err != nil {
 				return err
+			}
+			if f := w.C.listAt(tbl, col); f != nil {
+				return swap(w.Ctx, w.Tx, f, keep.Int64, lose.Int64, fmt.Sprintf(" AND id = %s", values[0]))
 			}
 			test, args := make([]string, len(pk)), []any{lose.Int64}
 			for i, c := range pk {

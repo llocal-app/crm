@@ -313,7 +313,7 @@ func (c *Catalog) suggestField(om *ObjectMap, sf bundle.Field, m *bundle.Manifes
 	if to := c.fieldFor(om.To, sf, m); to != "" {
 		return to, false
 	}
-	if om.To != "" && om.To != "activity" && om.To != "file" && (sf.Custom || strings.HasSuffix(sf.Name, "__c") || sheet) && sf.Type != "lookup" && !createdWords[Norm(sf.Name)] {
+	if om.To != "" && om.To != "activity" && om.To != "file" && (sf.Custom || strings.HasSuffix(sf.Name, "__c") || sheet) && !strings.HasSuffix(sf.Type, "lookup") && !createdWords[Norm(sf.Name)] {
 		return fieldName(sf), true
 	}
 	return "", false
@@ -382,7 +382,7 @@ func fits(sf bundle.Field, f *Field, c *Catalog, m *bundle.Manifest) string {
 	is := func(types ...string) bool { return slices.Contains(types, sf.Type) }
 	words := map[string]string{"text": "text", "long_text": "text", "number": "a number", "currency": "money", "percent": "a percent", "date": "a day",
 		"datetime": "a time", "checkbox": "yes or no", "picklist": "a choice", "multi_picklist": "choices", "email": "an email", "phone": "a phone", "url": "a web address",
-		"lookup": "a link to another record", "stage": "a stage"}
+		"lookup": "a link to another record", "stage": "a stage", "multi_lookup": "links to other records", "duration": "a length of time", "decimal": "a number"}
 	no := fmt.Sprintf("%s can't fill %s, which is %s.", capital(cmp.Or(words[sf.Type], "This")), f.Label, cmp.Or(words[f.As()], "text"))
 	switch f.As() {
 	case "lookup":
@@ -400,8 +400,12 @@ func fits(sf bundle.Field, f *Field, c *Catalog, m *bundle.Manifest) string {
 				return fmt.Sprintf("%s points at %s there, and %s points at %s here.", labelOf(sf.Label, sf.Name), strings.ToLower(cmp.Or(so.Plural, labelOf(so.Label, so.Name))), f.Label, strings.ToLower(c.ByName[f.Lookup].Plural))
 			}
 		}
-	case "number", "percent", "currency":
-		if is("date", "datetime", "checkbox", "lookup", "email", "url", "multi_picklist") {
+	case "multi_lookup":
+		if !is("multi_lookup", "lookup", "text", "long_text") {
+			return no
+		}
+	case "number", "percent", "currency", "duration", "decimal":
+		if is("date", "datetime", "checkbox", "lookup", "email", "url", "multi_picklist", "multi_lookup") {
 			return no
 		}
 	case "date", "datetime":
@@ -417,7 +421,7 @@ func fits(sf bundle.Field, f *Field, c *Catalog, m *bundle.Manifest) string {
 			return no
 		}
 	default:
-		if is("lookup") {
+		if is("lookup", "multi_lookup") {
 			return no
 		}
 	}
@@ -1070,6 +1074,8 @@ func (e *Engine) SaveImportMapping(ctx context.Context, v *Viewer, id int64, m M
 			spec := FieldSpec{Object: om.To, Label: labelOf(sf.Label, sf.Name), Type: madeType(sf.Type)}
 			if sf.Type == "lookup" && to[sf.Lookup] != "" && to[sf.Lookup] != "activity" && to[sf.Lookup] != "file" {
 				spec.Type, spec.Lookup, spec.OnDelete = "lookup", to[sf.Lookup], "clear"
+			} else if sf.Type == "multi_lookup" && (to[sf.Lookup] != "" || sf.Lookup == "user" || sf.Lookup == "team") {
+				spec.Type, spec.Lookup = sf.Type, cmp.Or(to[sf.Lookup], sf.Lookup)
 			}
 			if spec.Type == "picklist" || spec.Type == "multi_picklist" {
 				db, err := e.Staging(id, false)
@@ -1082,7 +1088,7 @@ func (e *Engine) SaveImportMapping(ctx context.Context, v *Viewer, id int64, m M
 					return nil, err
 				}
 				for _, s := range splitAll(seen) {
-					spec.Values = append(spec.Values, Value{Value: s, Label: s, Active: true})
+					spec.Values = append(spec.Values, Value{Value: s, Label: strings.TrimPrefix(s, sf.Under[s]+"/"), Parent: sf.Under[s], Active: true})
 				}
 			}
 			if own := e.Catalog().fieldFor(om.To, sf, &r.Manifest); own != "" && !e.Catalog().ByName[om.To].byName[own].Custom {
@@ -1233,7 +1239,7 @@ func madeType(t string) string {
 	switch t {
 	case "stage":
 		return "picklist"
-	case "lookup", "":
+	case "lookup", "multi_lookup", "":
 		return "text"
 	}
 	return t
