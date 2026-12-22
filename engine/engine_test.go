@@ -93,7 +93,7 @@ func reopen(t testing.TB, path string) *Engine {
 	}
 	e.SetKey("demo-only-seal-key-never-for-real-data-5f3a9c")
 	t.Cleanup(func() {
-		if err := Pinned(ctx, db); err != nil {
+		if err := base.Pinned(ctx, db); err != nil {
 			t.Errorf("a connection was left held to an old snapshot:\n%v", err)
 		}
 	})
