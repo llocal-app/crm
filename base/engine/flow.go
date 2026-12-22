@@ -25,11 +25,13 @@ type FlowSpec struct {
 	Stop     string   `json:"stop_when,omitempty"`
 	RunBy    []string `json:"run_by,omitempty"`
 	Within   []int64  `json:"within,omitempty"`
+	Ready    string   `json:"ready,omitempty"` // the ready-made one it starts as, which its place then has
 	Terms
 }
 
 type Terms struct {
 	Match    []Filter `json:"match,omitempty"`
+	StopAt   []Filter `json:"stop_match,omitempty"`
 	AsPerson bool     `json:"as_person,omitempty"`
 	Roles    []string `json:"roles,omitempty"`
 	Holds    []int64  `json:"holds,omitempty"` // what a flow kept to a place is let hold there, by the app's own names for it
@@ -65,6 +67,7 @@ type Input struct {
 
 type Step struct {
 	Do      string         `json:"do"`
+	Off     bool           `json:"off,omitempty"` // passed over, as until an Admin allows it
 	If      string         `json:"if,omitempty"`
 	Match   []Filter       `json:"match,omitempty"`
 	On      string         `json:"on,omitempty"`
@@ -205,6 +208,7 @@ func (e *Engine) Compile(ctx context.Context, q Queryer, c *Catalog, spec FlowSp
 	f.criteria = k.parse("criteria", spec.Criteria, formula.Checkbox, !k.asItIs)
 	k.matching("match", spec.Match)
 	f.stop = k.parse("stop_when", spec.Stop, formula.Checkbox, false)
+	k.matching("stop_match", spec.StopAt)
 	if k.tree(spec.Steps, -1); len(f.steps) == 0 || len(f.steps) > stepsMost {
 		bad("steps", Refusing(400, i18n.T("flow.steps_most", "A flow has from 1 to 50 steps.")))
 	}
@@ -330,9 +334,12 @@ func (k *Checking) field(at, name string) *Field {
 }
 
 func (k *Checking) oneOf(at string, fl *Field, value any) (all []any) {
-	list, several := value.([]any)
-	if !several && value != nil {
+	list, many := value.([]any)
+	if !many && value != nil {
 		list = []any{value}
+	}
+	if fl.Of != nil {
+		fl = &Field{Type: "lookup", Label: fl.Label, Target: fl.Of}
 	}
 	for _, one := range list {
 		v, err := k.c.Value(fl, one, false)
@@ -411,6 +418,9 @@ func (k *Checking) step(i int, beside []Step) {
 	kind := k.e.stepKinds.of[s.Do]
 	if kind == nil {
 		k.Bad("do", Refusing(400, i18n.T("flow.step_kinds", "A step does one of: {kinds}.", "kinds", strings.Join(k.e.stepKinds.names, ", "))))
+		return
+	}
+	if kind.Inside == nil && s.Off {
 		return
 	}
 	kind.Check(k)

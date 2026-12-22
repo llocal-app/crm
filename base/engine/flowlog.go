@@ -57,7 +57,7 @@ func (e *Engine) Runs(ctx context.Context, v *Viewer, flow, before int64, limit 
 	if before <= 0 {
 		before = 1 << 62
 	}
-	return e.RunsOf(ctx, v, RunsSQL+fmt.Sprintf(` WHERE v.flow_id = ? AND r.id < ? ORDER BY r.id DESC LIMIT %d`, limit), flow, before)
+	return e.RunsOf(ctx, v, RunsSQL+fmt.Sprintf(` WHERE v.flow_id = ? AND r.id < ? AND r.outcome <> '%s' ORDER BY r.id DESC LIMIT %d`, unmet, limit), flow, before)
 }
 
 func (e *Engine) Run(ctx context.Context, v *Viewer, id int64) (*Run, error) {

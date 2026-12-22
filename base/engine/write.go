@@ -96,6 +96,7 @@ func (e *Engine) Write(ctx context.Context, v *Viewer, do func(*Work) error) err
 	if len(w.Events) > 0 {
 		e.Changed(w.Events...)
 	}
+	e.hurry()
 	return nil
 }
 

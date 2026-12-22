@@ -40,8 +40,12 @@ func (w *Work) Hushed() bool { return hushed(w.Ctx) }
 
 // Ring tells someone of what somebody did, as they chose to hear of that kind of thing.
 func (w *Work) Ring(user int64, kind string, record, by any, once, body string) error {
+	return w.ring(user, kind, record, by, once, body, false)
+}
+
+func (w *Work) ring(user int64, kind string, record, by any, once, body string, always bool) error {
 	choices, err := w.e.NoticeChoices(w.Ctx, w.Tx, user)
-	if err != nil || choices[kind] == "off" {
+	if err != nil || choices[kind] == "off" && !always {
 		return err
 	}
 	read := any(nil)
@@ -132,24 +136,26 @@ func (w *Work) told(ch *Change, changed []*Field) error {
 }
 
 type Notice struct {
-	ID        int64  `json:"id"`
-	Kind      string `json:"kind"`
-	Record    any    `json:"record_id"`
-	Object    string `json:"object,omitempty"`
-	Name      string `json:"name,omitempty"`
-	Subject   string `json:"subject,omitempty"`
-	Due       string `json:"due_date,omitempty"`
-	About     string `json:"about,omitempty"`
-	Actor     any    `json:"actor_id"`
-	ActorName any    `json:"actor_id.name"`
-	Body      string `json:"body,omitempty"`
-	Report    any    `json:"report_id,omitempty"`
-	Merge     any    `json:"merge_id,omitempty"`
-	At        string `json:"created_at"`
-	Read      any    `json:"read_at"`
-	Says      any    `json:"says,omitempty"`
-	Page      string `json:"page,omitempty"` // where what an Admin is asked for is done
-	Once      string `json:"-"`
+	ID        int64     `json:"id"`
+	Kind      string    `json:"kind"`
+	Record    any       `json:"record_id"`
+	Object    string    `json:"object,omitempty"`
+	Name      string    `json:"name,omitempty"`
+	Subject   string    `json:"subject,omitempty"`
+	Due       string    `json:"due_date,omitempty"`
+	About     string    `json:"about,omitempty"`
+	Actor     any       `json:"actor_id"`
+	ActorName any       `json:"actor_id.name"`
+	Body      string    `json:"body,omitempty"`
+	Report    any       `json:"report_id,omitempty"`
+	Merge     any       `json:"merge_id,omitempty"`
+	At        string    `json:"created_at"`
+	Read      any       `json:"read_at"`
+	Says      any       `json:"says,omitempty"`
+	Page      string    `json:"page,omitempty"` // where what it tells of is read, or what an Admin is asked for done
+	Flow      *FlowNews `json:"flow,omitempty"`
+	Ask       *Wish     `json:"ask,omitempty"`
+	Once      string    `json:"-"`
 }
 
 // Rung is which of someone's notices are asked for: all, or those for them or those Apart, unread ones alone or not.
@@ -206,8 +212,10 @@ func (e *Engine) noticesOf(ctx context.Context, v *Viewer, query string, args []
 		n.Once = once.String
 		if merge, ok := strings.CutPrefix(once.String, "merge:"); ok && n.Kind == "merged" {
 			n.Merge, _ = strconv.ParseInt(merge, 10, 64)
-		} else if page, ok := strings.CutPrefix(once.String, "ask:"); ok && n.Kind == "ask" {
-			n.Page, _, _ = strings.Cut(page, "#")
+		} else if n.Ask = wishIn(n.Body); n.Ask != nil {
+			n.Page, n.Body = n.Ask.Page, ""
+		} else if n.Flow = newsIn(n.Body); n.Flow != nil {
+			n.Page, n.Body = n.Flow.Page, n.Flow.Why
 		}
 		if o := c.ByID[Num(kind)]; o != nil {
 			n.Object, n.Name, n.Subject, n.Due, n.About = o.Name, e.Called(v, o, name.String), subject.String, due.String, about.String

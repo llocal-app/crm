@@ -140,6 +140,9 @@ func (k *Checking) Object() *Object { return k.on }
 // Viewer is who the flow reads as, nil where nothing is kept from it.
 func (k *Checking) Viewer() *Viewer { return k.facts.who }
 
+// Within are the places its flow is kept to.
+func (k *Checking) Within() []int64 { return k.f.spec.Within }
+
 func (k *Checking) In() bool { return k.each >= 0 }
 
 func (k *Checking) Start() any { return k.f.detail.Own }

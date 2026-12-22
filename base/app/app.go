@@ -64,9 +64,11 @@ func Run(s Spec) {
 	i18n.Lay(s.Words)
 	engine.Register()
 	k := kit.New()
-	if _, err := Start(s, k); err != nil {
+	a, err := Start(s, k)
+	if err != nil {
 		log.Fatal(err)
 	}
+	a.E.AtOnce()
 	k.Run()
 }
 

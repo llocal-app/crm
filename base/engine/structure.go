@@ -175,6 +175,9 @@ func (e *Engine) ChangeAs(ctx context.Context, v *Viewer, area, operation string
 			return err
 		}
 	}
+	if _, err := tx.ExecContext(ctx, `UPDATE job SET run_at = ? WHERE kind = 'flow_check'`, e.Stamp()); err != nil {
+		return err
+	}
 	if err := tx.Commit(); err != nil {
 		return err
 	}
@@ -182,6 +185,7 @@ func (e *Engine) ChangeAs(ctx context.Context, v *Viewer, area, operation string
 		return err
 	}
 	e.Changed(Event{Object: "catalog"})
+	e.hurry()
 	return nil
 }
 

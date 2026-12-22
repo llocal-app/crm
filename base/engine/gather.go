@@ -165,8 +165,19 @@ func (e *Engine) TestMail(ctx context.Context, v *Viewer) error {
 
 // CanMail is whether a notice can leave at all, and to an address outside where that is asked.
 func (e *Engine) CanMail(ctx context.Context, outside bool) (bool, error) {
-	box, host, err := e.goesBy(ctx, e.db, "notice", 0)
-	return box != 0 || host && !outside, err
+	may, err := e.Mails(ctx, "notice")
+	return may.Outside || may.People && !outside, err
+}
+
+// Mailing is whom letters of a purpose can reach as things stand: people here, and anyone outside.
+type Mailing struct {
+	People  bool `json:"people"`
+	Outside bool `json:"outside"`
+}
+
+func (e *Engine) Mails(ctx context.Context, purpose string) (Mailing, error) {
+	box, host, err := e.goesBy(ctx, e.db, purpose, 0)
+	return Mailing{box != 0 || host, box != 0}, err
 }
 
 func (e *Engine) RetryMail(ctx context.Context, v *Viewer, id int64) error {

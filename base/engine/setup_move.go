@@ -419,10 +419,56 @@ func (e *Engine) stepNames(kind string) map[string]string {
 	return names
 }
 
+// pointsAt is the table a field's value is an id of, by the field's name alone: those of one name point one way.
+func (e *Engine) pointsAt(path string) string {
+	name := path[strings.LastIndex(path, ".")+1:]
+	for _, o := range e.Catalog().Objects {
+		f := o.byName[name]
+		if f == nil {
+			continue
+		}
+		switch to := cmp.Or(f.Target, f.Of); {
+		case f.Type == "stage":
+			return "stage"
+		case to == nil:
+		case to.Name == "user":
+			return "_user"
+		case to.Name == "team":
+			return "_group"
+		default:
+			return "record"
+		}
+	}
+	return ""
+}
+
 func (e *Engine) renamed(held string, name Naming, top map[string]string) string {
 	var all any
 	if json.Unmarshal([]byte(held), &all) != nil {
 		return held
+	}
+	put := func(v map[string]any, key, table string) {
+		ids, several := v[key].([]any)
+		if !several && v[key] != nil {
+			ids = []any{v[key]}
+		}
+		kept := []any{}
+		for _, id := range ids {
+			if _, ref := id.(map[string]any); !ref && WholeNum(id) == 0 {
+				kept = append(kept, id)
+			} else if to := name(table, id); to != nil {
+				kept = append(kept, to)
+			}
+		}
+		switch {
+		case v[key] == nil:
+		case len(kept) == 0:
+			delete(v, key)
+		case several:
+			v[key] = kept
+		default:
+			v[key] = kept[0]
+		}
 	}
 	var within func(v any, also map[string]string)
 	within = func(v any, also map[string]string) {
@@ -440,25 +486,17 @@ func (e *Engine) renamed(held string, name Naming, top map[string]string) string
 			if v["field"] == "@person" && v["op"] == "in_team" {
 				names["value"] = "_group"
 			}
+			if of := e.pointsAt(Str(v["field"])); of != "" {
+				names["value"], names["from"] = of, of
+			}
 			for key, table := range names {
-				ids, several := v[key].([]any)
-				if !several && v[key] != nil {
-					ids = []any{v[key]}
-				}
-				kept := []any{}
-				for _, id := range ids {
-					if to := name(table, id); to != nil {
-						kept = append(kept, to)
+				put(v, key, table)
+			}
+			if values, sets := v["values"].(map[string]any); sets {
+				for field := range values {
+					if of := e.pointsAt(field); of != "" {
+						put(values, field, of)
 					}
-				}
-				switch {
-				case v[key] == nil:
-				case len(kept) == 0:
-					delete(v, key)
-				case several:
-					v[key] = kept
-				default:
-					v[key] = kept[0]
 				}
 			}
 			for key, one := range v {

@@ -291,9 +291,20 @@ func (e *Engine) Load(ctx context.Context) error {
 	// One at a time: a load that began before a change must not put its older reading over the change's own.
 	e.loads.Lock()
 	defer e.loads.Unlock()
-	c := &Catalog{ByName: map[string]*Object{}, ByID: map[int64]*Object{}, FieldByID: map[int64]*Field{}, StageByID: map[int64]*Stage{}, words: &e.words, landings: e.landings, sheet: e.sheet, setupTables: e.setupTables}
-	db := e.db
+	c, err := e.read(ctx, e.db)
+	if err == nil {
+		e.catalog.Store(c)
+	}
+	return err
+}
 
+// read is the catalog as it stands there, in a change not yet made too.
+func (e *Engine) read(ctx context.Context, q Queryer) (*Catalog, error) {
+	c := &Catalog{ByName: map[string]*Object{}, ByID: map[int64]*Object{}, FieldByID: map[int64]*Field{}, StageByID: map[int64]*Stage{}, words: &e.words, landings: e.landings, sheet: e.sheet, setupTables: e.setupTables}
+	return c, e.fill(ctx, q, c)
+}
+
+func (e *Engine) fill(ctx context.Context, db Queryer, c *Catalog) error {
 	rows, err := Table(ctx, db, `SELECT name, currency, currency_digits, time_zone, fiscal_year_month, language, languages, coalesce(week_start, 0) AS week_start,
 		(SELECT min(from_minute) FROM business_hours_interval WHERE business_hours_id = company.business_hours_id) AS day_from,
 		(SELECT max(to_minute) FROM business_hours_interval WHERE business_hours_id = company.business_hours_id) AS day_to,
@@ -623,7 +634,6 @@ func (e *Engine) Load(ctx context.Context) error {
 			return err
 		}
 	}
-	e.catalog.Store(c)
 	return nil
 }
 

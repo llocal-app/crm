@@ -73,6 +73,13 @@ func (y *quay) drain() {
 	y.t.Fatal("the jobs never finished")
 }
 
+func (y *quay) practice() {
+	y.t.Helper()
+	if _, err := y.Practice(y.t.Context(), y.ada, "support", "yard@harbor.example"); err != nil {
+		y.t.Fatal(err)
+	}
+}
+
 func (y *quay) one(query string, args ...any) string {
 	var got sql.NullString
 	if err := y.db.QueryRow(query, args...).Scan(&got); err != nil && err != sql.ErrNoRows {
@@ -106,6 +113,7 @@ func (y *quay) said(flow int64) string {
 func TestWhatAFlowDoes(t *testing.T) {
 	long := []Filter{{"length", ">", 10}}
 	log := func(message string) []Step { return []Step{{Do: "log", Message: message}} }
+	const noMailbox = "a mail with no mailbox"
 	for _, c := range []struct {
 		does  string
 		steps []Step
@@ -132,6 +140,7 @@ func TestWhatAFlowDoes(t *testing.T) {
 		{"a comment", []Step{{Do: "comment", Message: "{{person.name}} looked on {{now.format(\"yyyy-MM-dd\")}}"}}, "done:\nWrote “Ada looked on 2026-03-06”", `SELECT body FROM item`, "Ada looked on 2026-03-06"},
 		{"a mail", []Step{{Do: "mail", Address: "yard@harbor.example", Subject: "{{Name}}", Message: "{{#record.repair:boat_id}}{{hours}} {{/}}"}, {Do: "mail", Team: 1, Subject: "x", Message: "y"}},
 			"done:\nWrote to yard@harbor.example\nWrote to ada@harbor.example and bo@harbor.example", `SELECT subject || ' ' || body FROM outbox ORDER BY id`, "Tern 2 5 9 "},
+		{noMailbox, []Step{{Do: "mail", Address: "yard@harbor.example", Subject: "x", Message: "y"}}, "nothing:\nCan’t write to yard@harbor.example: no mailbox is connected", `SELECT count(*) FROM outbox`, "0"},
 		{"watchers", []Step{{Do: "watch", Team: 1}, {Do: "unwatch", Person: true}}, "done:\nAdded Ada and Bo to its watchers\nTook Ada off its watchers", `SELECT user_id FROM follower`, "2"},
 		{"whoever has fewest", []Step{{Do: "clone"}, {Do: "assign", Round: 1, How: "fewest"}}, "done:\nMade a copy of the boat\nGave it to Bo, who had fewest open", `SELECT owner_id FROM record WHERE id = $boat`, "2"},
 		{"as a related record is", []Step{{Do: "each", Object: "boat", Where: long, Steps: []Step{{Do: "assign", Users: []int64{3}}}}, {Do: "assign", Field: "owner_id"}},
@@ -142,6 +151,9 @@ func TestWhatAFlowDoes(t *testing.T) {
 	} {
 		t.Run(c.does, func(t *testing.T) {
 			y := newQuay(t)
+			if c.does != noMailbox {
+				y.practice()
+			}
 			flow := y.on(FlowSpec{Name: "Flow", Object: "boat", Trigger: "by_hand", Steps: c.steps})
 			if _, err := y.TryFlow(t.Context(), y.ada, FlowSpec{Name: "Flow", Object: "boat", Trigger: "by_hand", Steps: c.steps}, y.tern); err != nil {
 				t.Fatal(err)
@@ -230,7 +242,7 @@ func TestWhatStartsAFlow(t *testing.T) {
 		{"one of its fields", change(tern, map[string]any{"rig": "Ketch", "length": 7}), "rig or berth: Rig Sloop Ketch"},
 		{"a stage it does not start from", change(tern, map[string]any{"stage_id": "Laid up"}), ""},
 		{"back from one it does", change(tern, map[string]any{"stage_id": "Afloat"}), "back afloat: Laid up"},
-		{"given to someone, too short", change(tern, map[string]any{"owner_id": 2}), ""},
+		{"given to someone, too short", change(tern, map[string]any{"owner_id": 2}), "assigned: turned away"},
 		{"given to someone", change(y.old, map[string]any{"owner_id": 3}), "assigned: Cal"},
 		{"a comment", func() error {
 			_, err := y.WriteNote(ctx, y.ada, Note{Records: []int64{tern}, Body: "Rot in the keel"})
@@ -286,6 +298,9 @@ func TestWhatStartsAFlow(t *testing.T) {
 			var lines []Done
 			err := rows.Scan(&name, &done, &id)
 			json.Unmarshal([]byte(done), &lines)
+			if len(lines) == 0 {
+				lines = []Done{{Did: "turned away"}}
+			}
 			got = append(got, name+": "+lines[len(lines)-1].Did+lines[len(lines)-1].Error)
 			return err
 		}); err != nil {
@@ -385,5 +400,46 @@ func TestWhatAFlowIsRefused(t *testing.T) {
 		if len(problems) != 1 || problems[0].Field+" "+problems[0].Text != want {
 			t.Errorf("%v\nwant %s", problems, want)
 		}
+	}
+}
+
+// A flow that can't run is named before its field is deleted, and told of once after, as one that fails is.
+func TestWhatBecomesOfAFlowIsTold(t *testing.T) {
+	y := newQuay(t)
+	ctx := t.Context()
+	_, err := y.MakeField(ctx, y.ada, FieldSpec{Object: "boat", Label: "Colour", Type: "text"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	on := func(name string, last Step) int64 {
+		return y.on(FlowSpec{Name: name, Object: "boat", Trigger: "changed", Steps: []Step{{Do: "log", Message: "x"}, last}})
+	}
+	paints := on("Paints", Step{Do: "log", Message: "{{colour__c}}"})
+	fails := on("Fails", Step{Do: "set", Values: map[string]any{"name": nil}})
+	for n := range 3 {
+		if err := y.Update(ctx, y.ada, "boat", y.tern, map[string]any{"length": 20 + n}, nil); err != nil {
+			t.Fatal(err)
+		}
+		y.drain()
+	}
+	if stop, err := y.FlowsWithout(ctx, y.ada, "boat", "colour__c"); err != nil || fmt.Sprint(stop) != fmt.Sprintf("[{%d Paints}]", paints) {
+		t.Errorf("without its colour a boat's flows that stop are %v, %v", stop, err)
+	}
+	if err := y.RemoveField(ctx, y.ada, "boat", "colour__c"); err != nil {
+		t.Fatal(err)
+	}
+	y.drain()
+	var told []string
+	all, err := y.Rang(ctx, y.ada, Rung{})
+	for _, n := range all {
+		told = append(told, fmt.Sprintf("%s %s: %s %s", n.Flow.Name, n.Flow.Did, n.Body, n.Page))
+	}
+	want := fmt.Sprintf("Paints broken: The merge field {{colour__c}}: Boat has no field colour__c. /setup/flows/%d?step=1\nFails failed: Boat is needed. /setup/flows/%d?step=1", paints, fails)
+	if got := strings.Join(told, "\n"); err != nil || got != want {
+		t.Errorf("Ada is told\n%s\n%v", got, err)
+	}
+	flows, err := y.Flows(ctx, y.ada, 0)
+	if err != nil || len(flows) != 2 || flows[0].Broken != nil || flows[1].Broken[0].At != "steps.1.message" {
+		t.Errorf("the flows are marked %+v, %v", flows, err)
 	}
 }

@@ -6,6 +6,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"log"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"time"
@@ -146,6 +148,38 @@ func (e *Engine) WorkFor(ctx context.Context, d time.Duration) (worked int, more
 	return worked, true, nil
 }
 
+const hurryFor = 2 * time.Second
+
+// AtOnce has what a write leaves due done right after it. What takes longer, or is due later, is the tick's.
+func (e *Engine) AtOnce() { e.hurries = true }
+
+// hurry does what is due, one runner at a time: a write made meanwhile has it look again.
+func (e *Engine) hurry() {
+	if !e.hurries || e.hurried.Add(1) > 1 {
+		return
+	}
+	go func() {
+		defer func() {
+			if crash := recover(); crash != nil {
+				e.hurried.Store(0)
+				log.Printf("due work: %v\n%s", crash, debug.Stack())
+			}
+		}()
+		for until := time.Now().Add(hurryFor); ; {
+			seen := e.hurried.Load()
+			for more := true; more && time.Now().Before(until); {
+				var err error
+				if more, err = e.Work(context.Background()); err != nil {
+					log.Printf("due work: %v", err)
+				}
+			}
+			if e.hurried.Add(-seen) == 0 {
+				return
+			}
+		}
+	}()
+}
+
 func (e *Engine) Tick(ctx context.Context) (int, bool, error) {
 	if _, err := e.db.ExecContext(ctx, `UPDATE company SET ticked_at = ?`, e.Stamp()); err != nil {
 		return 0, false, err
@@ -223,7 +257,7 @@ type Clash struct {
 
 var jobWords = map[string]string{"index": "Getting a field ready", "drop_field": "Removing a field for good", "drop_object": "Removing an object for good",
 	"purge_bin": "Emptying the Recycle Bin", "reindex": "Writing records into search again", "hand_on": "Handing records on", "even_rank": "Evening out the order of records", "trim_bell": "Trimming old notifications",
-	"sweep_files": "Sweeping away files no record names", "report_send": "Sending a report", "flow_run": "A flow’s run", "flow_clock": "A flow’s clock",
+	"sweep_files": "Sweeping away files no record names", "report_send": "Sending a report", "flow_run": "A flow’s run", "flow_clock": "A flow’s clock", "flow_check": "Checking that flows can still run",
 	"trim_runs": "Trimming old flow runs and calls outside", "delivery": "Calling an address outside again", "same_sweep": "Checking for duplicates", "same_merge": "Merging sure duplicates",
 	"import_stage": "Reading an import", "import_load": "Loading an import", "import_undo": "Undoing an import", "import_owners": "Giving imported records to people who joined",
 	"import_tidy": "Removing an import's upload", "import_pull": "Pulling from another system", "send_mail": "Sending mail"}

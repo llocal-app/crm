@@ -216,19 +216,29 @@ func doMail(d *Doing) error {
 	if err != nil {
 		return err
 	}
-	var wrote, not []string
+	box, host, err := d.e.goesBy(d.Ctx, d.Q, "flow", d.r.starter)
+	if err != nil {
+		return err
+	}
+	var wrote, not, no []string
 	for _, address := range to {
-		l, person := Letter{From: d.r.starter, To: address}, int64(0)
+		l := Letter{From: d.r.starter, To: address}
+		person, err := whose(d.Ctx, d.Q, address)
+		if err != nil {
+			return err
+		}
 		if d.r.f.kept() {
 			l.Flow, l.About = d.r.f.id, d.id
-			if person, err = whose(d.Ctx, d.Q, address); err != nil {
-				return err
-			} else if may, err := d.mayReach(person, address); err != nil {
+			if may, err := d.mayReach(person, address); err != nil {
 				return err
 			} else if !may {
 				not = append(not, address)
 				continue
 			}
+		}
+		if box == 0 && (!host || person == 0) {
+			no = append(no, address)
+			continue
 		}
 		wrote = append(wrote, address)
 		if err := d.readBy(person, func() (err error) {
@@ -250,6 +260,9 @@ func doMail(d *Doing) error {
 	d.Tells(i18n.T("flow.did.mail", "{dry, select, yes {Would write to} other {Wrote to}} {who}", "who", Listed(wrote)))
 	if len(not) > 0 {
 		d.Tells(i18n.T("flow.did.mail_not", "{dry, select, yes {Would write to} other {Wrote to}} {who}. Not to {not}: it is not theirs to read, or no Admin allows letters there", "who", Listed(wrote), "not", Listed(not)))
+	}
+	if len(no) > 0 {
+		d.Tells(i18n.T("flow.did.no_mailbox", "Can’t write to {not}: no mailbox is connected", "not", Listed(no)))
 	}
 	return nil
 }

@@ -31,6 +31,7 @@ type Flow struct {
 	LastError *string       `json:"last_run_error"`
 	FailedDay int           `json:"failed_last_day"`
 	Running   int           `json:"waiting_runs"`
+	Broken    []Problem     `json:"broken,omitempty"` // why one that is on can't run any more
 	Versions  []FlowVersion `json:"versions,omitempty"`
 }
 
@@ -38,16 +39,16 @@ type FlowVersion struct {
 	ID     int64 `json:"id"`
 	Number int   `json:"number"`
 	FlowSpec
-	CreatedAt string   `json:"created_at"`
-	CreatedBy *int64   `json:"created_by"`
-	ByName    *string  `json:"created_by.name"`
-	Problems  []string `json:"problems,omitempty"`
+	CreatedAt string    `json:"created_at"`
+	CreatedBy *int64    `json:"created_by"`
+	ByName    *string   `json:"created_by.name"`
+	Problems  []Problem `json:"problems,omitempty"`
 }
 
 const flowsSQL = `SELECT f.id, f.name, f.within, o.name, f.template, f.is_active, (SELECT number FROM flow_version WHERE id = f.version_id),
 	(SELECT max(number) FROM flow_version WHERE flow_id = f.id), (SELECT trigger_kind FROM flow_version WHERE flow_id = f.id ORDER BY number DESC LIMIT 1), f.last_run_at,
-	(SELECT r.state FROM flow_run r JOIN flow_version v ON v.id = r.flow_version_id WHERE v.flow_id = f.id ORDER BY r.id DESC LIMIT 1),
-	(SELECT coalesce(nullif(json_extract(r.steps_done, '$[#-1].fix'), ''), nullif(r.error, '')) FROM flow_run r JOIN flow_version v ON v.id = r.flow_version_id WHERE v.flow_id = f.id ORDER BY r.id DESC LIMIT 1),
+	(SELECT r.state FROM flow_run r JOIN flow_version v ON v.id = r.flow_version_id WHERE v.flow_id = f.id AND r.outcome <> 'unmet' ORDER BY r.id DESC LIMIT 1),
+	(SELECT coalesce(nullif(json_extract(r.steps_done, '$[#-1].fix'), ''), nullif(r.error, '')) FROM flow_run r JOIN flow_version v ON v.id = r.flow_version_id WHERE v.flow_id = f.id AND r.outcome <> 'unmet' ORDER BY r.id DESC LIMIT 1),
 	(SELECT count(*) FROM flow_run r JOIN flow_version v ON v.id = r.flow_version_id WHERE v.flow_id = f.id AND r.state = 'failed' AND r.ended_at > ?),
 	(SELECT count(*) FROM flow_run r JOIN flow_version v ON v.id = r.flow_version_id WHERE v.flow_id = f.id AND r.state IN ('running', 'waiting'))
 	FROM flow f LEFT JOIN _object o ON o.id = f.object_id`
@@ -79,9 +80,20 @@ func (e *Engine) Flows(ctx context.Context, v *Viewer, place int64) ([]Flow, err
 		out = append(out, f)
 		return err
 	})
+	if err != nil {
+		return nil, err
+	}
+	set, err := e.live(ctx)
+	if err != nil {
+		return nil, err
+	}
 	for i := range out {
-		if f := &out[i]; err == nil && len(f.Within) > 1 {
+		f := &out[i]
+		if err == nil && len(f.Within) > 1 {
 			f.Change, err = e.keepsAll(ctx, v, f.Within)
+		}
+		if b, broken := set.broken[f.ID]; broken && f.Stop {
+			f.Broken = problemsOf(b.problems)
 		}
 	}
 	if err != nil || e.flowPlaces == nil {
@@ -118,11 +130,9 @@ func (e *Engine) TakeReady(ctx context.Context, v *Viewer, key string, spec Flow
 	}
 	return id, e.Write(ctx, v, func(w *Work) error {
 		w.Join()
+		spec.Ready = key
 		if id, err = e.SaveFlow(w.Ctx, v, spec); err != nil {
 			return err
-		}
-		if err := w.Exec(`UPDATE flow SET template = ? WHERE id = ?`, key, id); err != nil {
-			return flowName(err)
 		}
 		return e.SwitchFlow(w.Ctx, v, id, true, 0)
 	})
@@ -162,8 +172,8 @@ func (e *Engine) Flow(ctx context.Context, v *Viewer, id int64) (*Flow, error) {
 			return err
 		}
 		_, problems := e.Compile(ctx, e.db, c, fv.FlowSpec)
-		for _, p := range problems {
-			fv.Problems = append(fv.Problems, p.Text)
+		if fv.Problems = problemsOf(problems); f.On && f.Live != nil && *f.Live == fv.Number {
+			f.Broken = fv.Problems
 		}
 		f.Versions = append(f.Versions, fv)
 		return nil
@@ -252,7 +262,7 @@ func (e *Engine) SaveFlow(ctx context.Context, v *Viewer, spec FlowSpec) (id int
 			return err
 		}
 		if _, problems := w.e.Compile(w.Ctx, w.Tx, c, spec); len(problems) > 0 {
-			return &Error{Status: 400, Fields: problems}
+			return AllWrong(problems)
 		}
 		id = spec.ID
 		var object any
@@ -265,6 +275,11 @@ func (e *Engine) SaveFlow(ctx context.Context, v *Viewer, spec FlowSpec) (id int
 				return flowName(err)
 			}
 			id, _ = res.LastInsertId()
+			if spec.Ready != "" && e.flowPlaces != nil {
+				if err := w.Exec(`UPDATE flow SET template = ? WHERE id = ?`, spec.Ready, id); err != nil {
+					return flowName(err)
+				}
+			}
 		} else if err := w.Exec(`UPDATE flow SET name = ?, within = ? WHERE id = ?`, strings.TrimSpace(spec.Name), placed(spec.Within), id); err != nil {
 			return flowName(err)
 		}
@@ -275,9 +290,19 @@ func (e *Engine) SaveFlow(ctx context.Context, v *Viewer, spec FlowSpec) (id int
 		}
 		was := spec.ID
 		spec.ID = id
-		return w.Audit("flow", map[bool]string{true: "made", false: "changed"}[was == 0], strings.TrimSpace(spec.Name), spec)
+		if err := w.Audit("flow", map[bool]string{true: "made", false: "changed"}[was == 0], strings.TrimSpace(spec.Name), spec); err != nil || !v.Admin {
+			return err
+		}
+		return w.allowed(func(a *Wish) bool {
+			return a.Flow == id && (a.What == AskCall && hasCall(spec.Steps) || a.What == AskPlaces && len(spec.Within) != 1)
+		})
 	})
 	return id, err
+}
+
+func hasCall(steps []Step) (has bool) {
+	eachStep(steps, func(s *Step) error { has = has || s.Do == "call" && !s.Off; return nil })
+	return has
 }
 
 func cmpStr(s, or string) string {
@@ -324,7 +349,7 @@ func (e *Engine) SwitchFlow(ctx context.Context, v *Viewer, id int64, on bool, n
 			return err
 		}
 		if len(problems) > 0 {
-			return &Error{Status: 400, Fields: problems}
+			return AllWrong(problems)
 		}
 		if err := e.letOut(w.Ctx, w.Tx, v, id, &f.spec); err != nil {
 			return err
@@ -409,6 +434,7 @@ type flowSet struct {
 	on     map[string][]*flow
 	heard  map[string][]*flow
 	called map[string][]*flow
+	broken map[int64]brokenFlow
 }
 
 func (e *Engine) live(ctx context.Context) (*flowSet, error) {
@@ -416,30 +442,36 @@ func (e *Engine) live(ctx context.Context) (*flowSet, error) {
 	if set := e.flows.Load(); set != nil && set.c == c {
 		return set, nil
 	}
-	set := &flowSet{c: c, on: map[string][]*flow{}, heard: map[string][]*flow{}, called: map[string][]*flow{}}
-	var ids []int64
-	err := Each(ctx, e.db, `SELECT f.id FROM flow f JOIN flow_version v ON v.id = f.version_id WHERE f.is_active = 1
-		AND v.trigger_kind NOT IN ('date_near', 'time_of_day', 'by_hand', 'called') ORDER BY f.id`, nil, func(rows *sql.Rows) error {
-		var id int64
-		err := rows.Scan(&id)
-		ids = append(ids, id)
+	set, err := e.liveIn(ctx, e.db, c)
+	if err != nil {
+		return nil, err
+	}
+	e.flows.Store(set)
+	return set, nil
+}
+
+func (e *Engine) liveIn(ctx context.Context, q Queryer, c *Catalog) (*flowSet, error) {
+	set := &flowSet{c: c, on: map[string][]*flow{}, heard: map[string][]*flow{}, called: map[string][]*flow{}, broken: map[int64]brokenFlow{}}
+	numbers := [][2]int64{}
+	err := Each(ctx, q, `SELECT f.id, v.number FROM flow f JOIN flow_version v ON v.id = f.version_id WHERE f.is_active = 1 ORDER BY f.id`, nil, func(rows *sql.Rows) error {
+		var of [2]int64
+		err := rows.Scan(&of[0], &of[1])
+		numbers = append(numbers, of)
 		return err
 	})
 	if err != nil {
 		return nil, err
 	}
-	for _, id := range ids {
-		var number int
-		if err := e.db.QueryRowContext(ctx, `SELECT v.number FROM flow f JOIN flow_version v ON v.id = f.version_id WHERE f.id = ?`, id).Scan(&number); err != nil {
-			return nil, err
-		}
-		f, problems, err := e.version(ctx, e.db, c, id, number)
+	for _, of := range numbers {
+		f, problems, err := e.version(ctx, q, c, of[0], int(of[1]))
 		if err != nil {
 			return nil, err
 		}
 		_, own := e.flowTriggers[f.trigger]
 		switch {
 		case len(problems) > 0:
+			set.broken[f.id] = brokenFlow{f, problems}
+		case clocked(f.trigger) || f.trigger == "by_hand" || f.trigger == "called":
 		case f.trigger == "activity":
 			set.heard[f.object.Name] = append(set.heard[f.object.Name], f)
 		case own || f.trigger == "linked" || f.trigger == "unlinked":
@@ -448,6 +480,5 @@ func (e *Engine) live(ctx context.Context) (*flowSet, error) {
 			set.on[f.object.Name] = append(set.on[f.object.Name], f)
 		}
 	}
-	e.flows.Store(set)
 	return set, nil
 }
