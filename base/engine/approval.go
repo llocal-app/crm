@@ -18,6 +18,7 @@ type Approval struct {
 	Record      int64             `json:"record_id"`
 	Object      string            `json:"object"`
 	Name        string            `json:"name,omitempty"`
+	Subject     string            `json:"subject,omitempty"`
 	Request     string            `json:"request"`
 	RequestedBy *int64            `json:"requested_by"`
 	ByName      *string           `json:"requested_by.name"`
@@ -36,6 +37,13 @@ func (e *Engine) shown(ctx context.Context, v *Viewer, a *Approval, changed sql.
 		return nil
 	}
 	o := e.Catalog().ByName[a.Object]
+	if o.title != nil && e.Access.Field(v, o.title) != "hidden" {
+		got, err := e.Get(ctx, v, a.Object, a.Record, []string{o.title.Name})
+		if err != nil {
+			return err
+		}
+		a.Subject = Str(got[o.title.Name])
+	}
 	all := map[string][2]any{}
 	if changed.Valid {
 		if err := json.Unmarshal([]byte(changed.String), &all); err != nil {
