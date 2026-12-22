@@ -1,6 +1,7 @@
 import { Type, inject, signal } from '@angular/core';
 import { Toasts } from '../../ui';
 import { Rec, refusal } from '../api';
+import { brief } from '../format';
 import { t } from '../i18n';
 import type { Meaning } from '../marks/marks';
 import { RecordApi } from '../record/api';
@@ -47,7 +48,7 @@ export class TalkKind {
     for (const file of Array.from(files ?? [])) {
       try {
         const got = await this.records.addFile(object, id, file);
-        this.toasts.show(t('composer.added', 'Added “{name}”', { name: got.name }), { undo: async () => { await this.records.removeFile(got.id); filed(); } });
+        this.toasts.show(t('composer.added', 'Added “{name}”', { name: brief(got.name) }), { undo: async () => { await this.records.removeFile(got.id); filed(); } });
         filed();
       } catch (e) { this.refused(e); }
     }

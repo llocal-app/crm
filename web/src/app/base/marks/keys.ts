@@ -27,8 +27,8 @@ export function told(toasts: Toasts, key: string, does: string) {
   imports: [Key, Pop],
   host: { class: 'hide-phone' },
   template: `
-    <button type="button" class="keysb" #b aria-label="Keyboard shortcuts" title="Keyboard shortcuts" aria-haspopup="dialog" (click)="pop.toggle(b)"><b>?</b>{{ t('keys.shortcuts', 'Shortcuts') }}</button>
-    <app-pop #pop look="pop keys" align="right" label="Keyboard shortcuts">
+    <button type="button" class="keysb" #b [attr.aria-label]="t('keys.title', 'Keyboard shortcuts')" [title]="t('keys.title', 'Keyboard shortcuts')" aria-haspopup="dialog" (click)="pop.toggle(b)"><b>?</b>{{ t('keys.shortcuts', 'Shortcuts') }}</button>
+    <app-pop #pop look="pop keys" align="right" [label]="t('keys.title', 'Keyboard shortcuts')">
       <dl>
         @for (k of keys(); track k[1]) {
           @if (k[0]) {<div><dt>@for (c of k[0].split(' '); track $index) {<app-key>{{ c }}</app-key>}</dt><dd>{{ k[1] }}</dd></div>} @else {<h3>{{ k[1] }}</h3>}

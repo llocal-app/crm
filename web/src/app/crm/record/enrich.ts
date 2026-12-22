@@ -1,4 +1,4 @@
-import { Component, ViewEncapsulation, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, ViewEncapsulation, effect, inject, input, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Api } from '../../base/api';
 import { when } from '../../base/format';

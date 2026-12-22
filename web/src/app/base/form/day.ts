@@ -10,13 +10,14 @@ import { t } from '../i18n';
   imports: [Glyph],
   host: { class: 'day' },
   template: `
-    <input #t type="text" [attr.id]="for() || null" [attr.aria-label]="label() || null" autocomplete="off" [placeholder]="hint()" [class.invalid]="invalid() || wrong()"
-      [attr.aria-invalid]="invalid() || wrong() || null" (input)="wrong.set(false)" (keydown.enter)="$event.preventDefault(); commit(t.value, true)" (blur)="commit(t.value, false)" />
-    <button type="button" class="day-b" tabindex="-1" [attr.aria-label]="'Pick ' + (label() || 'a day')" (click)="open()"><app-i m="date" [s]="16" /></button>
+    <input #text type="text" [attr.id]="for() || null" [attr.aria-label]="label() || null" autocomplete="off" [placeholder]="hint()" [class.invalid]="invalid() || wrong()"
+      [attr.aria-invalid]="invalid() || wrong() || null" (input)="wrong.set(false)" (keydown.enter)="$event.preventDefault(); commit(text.value, true)" (blur)="commit(text.value, false)" />
+    <button type="button" class="day-b" tabindex="-1" [attr.aria-label]="t('day.pick', '{label, select, none {Pick a day} other {Pick {label}}}', { label: label() || 'none' })" (click)="open()"><app-i m="date" [s]="16" /></button>
     <input #p class="day-p" type="date" tabindex="-1" aria-hidden="true" [value]="value() ?? ''" (input)="p.value && pick(p.value)" (change)="p.value && p.value !== value() && pick(p.value)" />
   `,
 })
 export class Day {
+  protected readonly t = t;
   readonly value = input<string | null>(null);
   readonly for = input('');
   readonly label = input('');
@@ -26,7 +27,7 @@ export class Day {
   protected readonly wrong = signal(false);
   protected readonly hint = () => t('day.hint', 'A day, like {day}', { day: dayIn(today()) });
   protected readonly shown = computed(() => (this.value() ? dayIn(this.value()!) : ''));
-  private readonly text = viewChild.required<ElementRef<HTMLInputElement>>('t');
+  private readonly text = viewChild.required<ElementRef<HTMLInputElement>>('text');
   private readonly picker = viewChild.required<ElementRef<HTMLInputElement>>('p');
 
   constructor() {

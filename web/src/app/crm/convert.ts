@@ -1,6 +1,6 @@
 import { Component, computed, effect, inject, input, signal, untracked, ViewEncapsulation } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { Api, Hit, Rec, refusal } from '../base/api';
+import { Api, Hit, refusal } from '../base/api';
 import { Day } from '../base/form/day';
 import { Dialog } from '../base/form/form';
 import { ConvertOffer, Match, SalesApi } from '../sales-api';

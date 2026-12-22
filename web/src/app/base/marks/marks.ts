@@ -1,4 +1,5 @@
 import { Component, ElementRef, ViewEncapsulation, afterRenderEffect, computed, input, model, signal, viewChild } from '@angular/core';
+import { Part, t } from '../i18n';
 import { Count, Face, Glyph as ShellGlyph, Key, Meaning, Tile } from './marks-shell';
 
 export * from './marks-shell';
@@ -29,9 +30,10 @@ export class Age {
 @Component({ selector: 'app-late', imports: [Glyph], host: { class: 'late' }, template: `<app-i m="late" [s]="14" [b]="true" /><ng-content />` })
 export class Late {}
 
-@Component({ selector: 'app-likely', host: { class: 'likely', '[style.--p]': 'p()', role: 'img', '[attr.aria-label]': 'p() + "% likely"' }, template: `<i></i>{{ p() }}%` })
+@Component({ selector: 'app-likely', host: { class: 'likely', '[style.--p]': 'p()', role: 'img', '[attr.aria-label]': 'said()' }, template: `<i></i>{{ p() }}%` })
 export class Likely {
   readonly p = input.required<number>();
+  protected readonly said = computed(() => t('marks.likely', '{p}% likely', { p: this.p() }));
 }
 
 @Component({ selector: 'app-share', host: { class: 'share', '[style.--p]': 'p()', role: 'img', '[attr.aria-label]': 'p() + "%"' }, template: `<i></i>` })
@@ -41,11 +43,12 @@ export class Share {
 
 @Component({
   selector: 'app-score',
-  host: { class: 'lscore', role: 'img', '[attr.aria-label]': '"Scores " + n()' },
+  host: { class: 'lscore', role: 'img', '[attr.aria-label]': 'said()' },
   template: `<svg viewBox="0 0 24 14" aria-hidden="true"><path d="M3 12a9 9 0 0 1 18 0" /><path class="on" d="M3 12a9 9 0 0 1 18 0" pathLength="100" [attr.stroke-dasharray]="n() + ' 100'" /></svg>`,
 })
 export class Score {
   readonly n = input.required<number>();
+  protected readonly said = computed(() => t('marks.scores', 'Scores {n}', { n: this.n() }));
 }
 
 @Component({
@@ -63,11 +66,12 @@ const priorities: Record<string, Meaning> = { urgent: 'urgent', high: 'high', lo
 @Component({
   selector: 'app-priority',
   imports: [Glyph],
-  host: { '[class]': 'glyph() ? "pr " + glyph() : "sr-only"', '[title]': 'level() + " priority"' },
+  host: { '[class]': 'glyph() ? "pr " + glyph() : "sr-only"', '[title]': 'said()' },
   template: `@if (glyph(); as g) {<app-i [m]="g" [s]="16" />}<span class="sr-only">{{ level() }}</span>`,
 })
 export class Priority {
   readonly level = input.required<string>();
+  protected readonly said = computed(() => t('marks.priority', '{level} priority', { level: this.level() }));
   protected readonly glyph = computed(() => priorities[this.level().toLowerCase()]);
 }
 
@@ -94,8 +98,10 @@ export class TaskMark {
 @Component({ selector: 'app-add', imports: [Glyph], host: { class: 'addone' }, template: `<app-i m="add" [s]="12" [b]="true" /><ng-content />` })
 export class Add {}
 
-@Component({ selector: 'app-req', host: { class: 'req', title: 'Required' }, template: `*` })
-export class Req {}
+@Component({ selector: 'app-req', host: { class: 'req', '[title]': 'said()' }, template: `*` })
+export class Req {
+  protected readonly said = () => t('marks.required', 'Required');
+}
 
 @Component({
   selector: 'app-info',
@@ -127,8 +133,10 @@ export class Was {
   readonly old = input.required<string>();
 }
 
-@Component({ selector: 'app-hidden', imports: [Glyph], host: { class: 'hid', title: 'Hidden from your role' }, template: `<app-i m="hidden" [s]="16" /><ng-content />` })
-export class Hidden {}
+@Component({ selector: 'app-hidden', imports: [Glyph], host: { class: 'hid', '[title]': 'said()' }, template: `<app-i m="hidden" [s]="16" /><ng-content />` })
+export class Hidden {
+  protected readonly said = () => t('marks.hidden', 'Hidden from your role');
+}
 
 @Component({ selector: 'app-skill', imports: [Glyph], host: { class: 'skc' }, template: `<app-i m="skill" [s]="12" /><span><ng-content /></span>` })
 export class SkillMark {}
@@ -151,11 +159,12 @@ export class Needs {
 @Component({
   selector: 'app-agent',
   imports: [Glyph],
-  host: { '[class]': 'mini() ? "agtm" : "agt"', role: 'img', '[attr.aria-label]': '"An agent"', '[attr.title]': 'mini() ? null : "Done by an agent"' },
+  host: { '[class]': 'mini() ? "agtm" : "agt"', role: 'img', '[attr.aria-label]': 'said().is', '[attr.title]': 'mini() ? null : said().did' },
   template: `<app-i m="agent" [s]="mini() ? 12 : 14" />`,
 })
 export class Agent {
   readonly mini = input(false);
+  protected readonly said = () => ({ is: t('marks.agent', 'An agent'), did: t('marks.by_agent', 'Done by an agent') });
 }
 
 @Component({ selector: 'app-file', host: { class: 'ftype' }, template: `{{ letters() }}` })
@@ -164,11 +173,11 @@ export class FileMark {
   protected readonly letters = computed(() => (/\.([a-z0-9]{1,4})$/i.exec(this.name())?.[1] ?? 'file').toUpperCase());
 }
 
-export const accessVerbs = ['see', 'create', 'change', 'delete'];
-export const mayDo = (can: boolean[]) => accessVerbs.filter((_, i) => can[i]).join(', ') || 'nothing';
+export const accessVerbs = () => [t('access.see', 'see'), t('access.create', 'create'), t('access.change', 'change'), t('access.delete', 'delete')];
+export const mayDo = (can: boolean[]) => accessVerbs().filter((_, i) => can[i]).join(', ') || t('access.nothing', 'nothing');
 @Component({
   selector: 'app-steps',
-  host: { class: 'steps', role: 'img', '[attr.aria-label]': 'label() || "May " + say()' },
+  host: { class: 'steps', role: 'img', '[attr.aria-label]': 'label() || say()' },
   template: `@for (on of on(); track $index) {<i [class.on]="on"></i>}`,
 })
 export class Steps {
@@ -176,7 +185,7 @@ export class Steps {
   readonly can = input<boolean[]>();
   readonly label = input('');
   protected readonly on = computed(() => this.can() ?? [1, 2, 3, 4].map(k => k <= this.n()));
-  protected readonly say = computed(() => mayDo(this.on()));
+  protected readonly say = computed(() => t('access.may', 'May {do}', { do: mayDo(this.on()) }));
 }
 
 @Component({ selector: 'app-swatch', host: { '[class]': '"swatch " + (c() ?? "")', 'aria-hidden': 'true' }, template: `` })
@@ -195,4 +204,9 @@ export class Rated {
   readonly bad = input(false);
 }
 
-export const Marks = [Agent, FileMark, Needs, Glyph, Tile, StageMark, Age, Late, Likely, Share, Clock, Met, HeldClock, Rated, Priority, Status, Face, TaskMark, Add, Req, Count, Info, Was, Key, Hidden, Delta, Steps, Swatch] as const;
+@Component({ selector: 'app-phrase', host: { style: 'display:contents' }, template: `@for (p of of(); track $index) {@if (p.bold) {<b>{{ p.bold }}</b>} @else {{{ p.text }}}}` })
+export class Phrase {
+  readonly of = input.required<Part[]>();
+}
+
+export const Marks = [Agent, FileMark, Needs, Glyph, Tile, StageMark, Age, Late, Likely, Share, Clock, Met, HeldClock, Rated, Priority, Status, Face, TaskMark, Add, Phrase, Req, Count, Info, Was, Key, Hidden, Delta, Steps, Swatch] as const;

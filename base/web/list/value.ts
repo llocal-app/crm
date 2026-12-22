@@ -16,7 +16,7 @@ export const deadline = /^(close|due|expiration|end)_date$|_due_at$/;
     @let v = rec()[f.name];
     @switch (shape()) {
       @case ('hidden') { <app-hidden /> }
-      @case ('nonext') { <span class="nonext">No next step</span> }
+      @case ('nonext') { <span class="nonext">{{ t('timeline.no_next', 'No next step') }}</span> }
       @case ('empty') {}
       @case ('name') { <a class="name" [routerLink]="['/o', object(), rec()['id']]">{{ called(v) }}</a> }
       @case ('face') { <span class="who"><app-face [name]="named()" size="sm" [team]="f.lookup === 'team'" />@if (!bare()) {{{ named() }}}</span> }
@@ -32,7 +32,7 @@ export const deadline = /^(close|due|expiration|end)_date$|_due_at$/;
       @case ('date') { {{ when(v) }}@if (long() && until(v)) { <span class="meta">{{ until(v) }}</span>} }
       @case ('age') { <app-age [stale]="stale()" [title]="stale() ? t('value.quiet_title', 'No call, mail, meeting or note for {span}', { span: age(v) }) : ''">{{ age(v) }}{{ long() && stale() ? ' quiet' : '' }}</app-age> }
       @case ('priority') { <app-priority [level]="v" />@if (long()) { {{ label() }}} }
-      @case ('checkbox') { @if (v) {<app-i m="yes" [s]="16" [b]="true" /><span class="sr-only">Yes</span>} @else if (long()) {<span class="meta">No</span>} }
+      @case ('checkbox') { @if (v) {<app-i m="yes" [s]="16" [b]="true" /><span class="sr-only">{{ t('common.yes', 'Yes') }}</span>} @else if (long()) {<span class="meta">{{ t('common.no', 'No') }}</span>} }
       @case ('email') { <a class="lkv mid" [href]="'mailto:' + v" [title]="v"><span>{{ v.slice(0, v.indexOf('@')) }}</span><wbr /><span>{{ v.slice(v.indexOf('@')) }}</span></a> }
       @case ('phone') { <a class="lkv" [href]="'tel:' + v">{{ v }}</a> }
       @case ('url') { <a class="lkv" [href]="v" target="_blank" rel="noopener">{{ v }}</a> }

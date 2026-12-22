@@ -2,8 +2,8 @@ import { NgTemplateOutlet } from '@angular/common';
 import { Component, ElementRef, ViewEncapsulation, afterRenderEffect, computed, effect, inject, input, model, output, signal, untracked, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
 import { Api, Field, Rec, refusal } from '../api';
-import { Toasts, quote } from '../../ui';
-import { lower, timeOf } from '../format';
+import { Toasts } from '../../ui';
+import { brief, lower, timeOf } from '../format';
 import { InputOf } from './input';
 import { Face, Glyph, Info, Late, Req, Tile } from '../marks/marks';
 import { followFinger } from '../marks/pop';
@@ -32,13 +32,14 @@ const needsOne = () => t('form.person_needs_one', 'Add a name or an email.');
     <dialog #dialog class="dialog" [class.wide]="wide()" [attr.aria-labelledby]="id" (close)="ended(); closed.emit()" (pointerdown)="down = $event.target" (click)="outside($event)">
       <header class="dialog-head">
         <span class="dialog-t" [id]="id"><ng-content select="[head]" /></span>
-        <button type="button" class="btn quiet icon" aria-label="Close" (click)="dialog.close()"><app-i m="close" /></button>
+        <button type="button" class="btn quiet icon" [attr.aria-label]="t('common.close', 'Close')" (click)="dialog.close()"><app-i m="close" /></button>
       </header>
       <ng-content />
     </dialog>
   `,
 })
 export class Dialog {
+  protected readonly t = t;
   readonly open = input.required<boolean>();
   readonly wide = input(false);
   readonly held = input(true);
@@ -94,12 +95,12 @@ export class Dialog {
         <ng-container head>
           @if (person()) {
             <app-face [name]="called() || null" />
-            <span class="dialog-who"><h2>{{ rec() ? 'Edit ' + lower(o.label) : 'New ' + lower(o.label) }}</h2>@if (called()) {<span class="meta">{{ called() }}</span>} @else {<span class="meta"><app-req />{{ t('form.person_needs', 'A name or an email') }}</span>}</span>
+            <span class="dialog-who"><h2>{{ rec() ? t('form.edit', 'Edit {object, lower}', { object: o.label }) : t('form.new', 'New {object, lower}', { object: o.label }) }}</h2>@if (called()) {<span class="meta">{{ called() }}</span>} @else {<span class="meta"><app-req />{{ t('form.person_needs', 'A name or an email') }}</span>}</span>
           } @else {
-            <app-tile [object]="o.name" /><h2>{{ rec() ? 'Edit ' + lower(o.label) : 'New ' + lower(o.label) }}</h2>
+            <app-tile [object]="o.name" /><h2>{{ rec() ? t('form.edit', 'Edit {object, lower}', { object: o.label }) : t('form.new', 'New {object, lower}', { object: o.label }) }}</h2>
           }
           @if (wrong(); as n) {
-            <button type="button" class="fix" (click)="toFirst()"><app-late>{{ n }} to fix</app-late></button>
+            <button type="button" class="fix" (click)="toFirst()"><app-late>{{ t('form.to_fix', '{n} to fix', { n }) }}</app-late></button>
           }
         </ng-container>
         <form class="dialog-form" #form (submit)="$event.preventDefault(); save()" (keydown.enter)="onward($event)" novalidate>
@@ -128,11 +129,11 @@ export class Dialog {
             }
           </div>
           <footer class="dialog-foot">
-            <button type="button" class="btn quiet" (click)="open.set(false)">Cancel</button>
+            <button type="button" class="btn quiet" (click)="open.set(false)">{{ t('common.cancel', 'Cancel') }}</button>
             @if (!rec()) {
-              <button type="button" class="btn" [disabled]="saving() || !!twins()?.blocked" [title]="twins()?.blocked ? 'One like it is already here' : ''" (click)="save(true)">Save and new</button>
+              <button type="button" class="btn" [disabled]="saving() || !!twins()?.blocked" [title]="twins()?.blocked ? t('form.one_like', 'One like it is already here') : ''" (click)="save(true)">{{ t('form.save_new', 'Save and new') }}</button>
             }
-            <button class="btn" [class.primary]="!!rec() || touched()" [disabled]="saving() || !!twins()?.blocked" [title]="twins()?.blocked ? 'One like it is already here' : ''" [attr.aria-describedby]="twins()?.blocked ? 'blocked-' + o.name : null">{{ merges() ? t('form.save_merge', 'Save and merge') : 'Save' }}</button>
+            <button class="btn" [class.primary]="!!rec() || touched()" [disabled]="saving() || !!twins()?.blocked" [title]="twins()?.blocked ? t('form.one_like', 'One like it is already here') : ''" [attr.aria-describedby]="twins()?.blocked ? 'blocked-' + o.name : null">{{ merges() ? t('form.save_merge', 'Save and merge') : t('common.save', 'Save') }}</button>
           </footer>
         </form>
       </app-dialog>
@@ -218,7 +219,7 @@ export class RecordForm {
   protected readonly restName = computed(() => {
     const names = this.sections().slice(1).filter(s => s.fields.some(f => this.rest().includes(f))).map(s => s.label);
     const said = names.slice(0, 2).map((n, i) => (i ? lower(n) : n)).join(', ');
-    return !names.length ? 'More' : names.length > 2 || this.sections()[0]?.fields.some(f => this.rest().includes(f)) ? `${said} and more` : said.replace(', ', ' and ');
+    return !names.length ? t('form.more', 'More') : names.length > 2 || this.sections()[0]?.fields.some(f => this.rest().includes(f)) ? t('form.and_more', '{sections} and more', { sections: said }) : t('form.and', '{a} and {b, lower}', { a: names[0], b: names[1] });
   });
 
   constructor() {
@@ -323,7 +324,7 @@ export class RecordForm {
     const shown = [...this.main(), ...this.rest()];
     const missing = shown.filter(f => f.is_required && (d[f.name] == null || d[f.name] === ''));
     if (missing.length || (this.person() && !this.called())) {
-      this.errors.set({ ...Object.fromEntries(missing.map(f => [f.name, `Add the ${lower(f.label)}.`])), ...(this.person() && !this.called() ? { first_name: needsOne() } : {}) });
+      this.errors.set({ ...Object.fromEntries(missing.map(f => [f.name, t('form.add_the', 'Add the {field, lower}.', { field: f.label })])), ...(this.person() && !this.called() ? { first_name: needsOne() } : {}) });
       if (missing.some(f => this.rest().includes(f))) this.more.set(true);
       return void setTimeout(() => this.toFirst());
     }
@@ -347,7 +348,7 @@ export class RecordForm {
       const rec = was ? (Object.keys(values).length ? await this.api.change(o.name, was['id'], values, seen) : was) : await this.api.create(o.name, values);
       this.saved.emit(rec);
       if (again) {
-        this.toasts.show(`Saved ${quote(String(rec[o.name_field ?? 'name'] ?? o.label))}`);
+        this.toasts.show(t('form.saved', 'Saved “{name}”', { name: brief(rec[o.name_field ?? 'name'] ?? o.label) }));
         this.open.set(false);
         setTimeout(() => this.open.set(true));
       } else {

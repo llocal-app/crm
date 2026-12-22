@@ -147,5 +147,6 @@ export const collate = (a: string, b: string) => inLang('collate', l => new Intl
 export const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').replace(/ł/g, 'l').replace(/Ł/g, 'L').toLocaleLowerCase(lang());
 export const weekStarts = (company?: number) => company ?? inLang('week', l => ((new Intl.Locale(l) as any).getWeekInfo?.() ?? (new Intl.Locale(l) as any).weekInfo)?.firstDay ?? 1);
 export const plural = (n: number, one: string, many = one + 's') => `${num(n)} ${n === 1 ? one : many}`;
+export const brief = (name: unknown) => { const n = String(name ?? ''); return n.length > 28 ? n.slice(0, 27).trimEnd() + '…' : n; };
 export const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 export const first = (name: string) => (/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(name) ? name.trim() : name.trim().split(/\s+/)[0] ?? '');

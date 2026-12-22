@@ -1,9 +1,9 @@
-import { Component, ViewEncapsulation, computed, inject, signal } from '@angular/core';
+import { Component, ViewEncapsulation, inject, signal } from '@angular/core';
 import { Api, Rec, refusal } from '../api';
 import { RecordApi } from '../record/api';
-import { when } from '../format';
+import { brief, when } from '../format';
 import { Glyph, Share, Tile } from '../marks/marks';
-import { Toasts, quote } from '../../ui';
+import { Toasts } from '../../ui';
 import { t } from '../i18n';
 import { State } from '../marks/state';
 
@@ -13,13 +13,13 @@ import { State } from '../marks/state';
   encapsulation: ViewEncapsulation.None,
   imports: [State, Glyph, Share, Tile],
   template: `
-    <header class="phead"><h1>Recycle Bin</h1>@if (rows()?.length; as n) {<span class="meta">{{ n }} to restore</span>}</header>
+    <header class="phead"><h1>{{ t('route.bin', 'Recycle Bin') }}</h1>@if (rows()?.length; as n) {<span class="meta">{{ t('bin.to_restore', '{n, number} to restore', { n }) }}</span>}</header>
     @if (failed()) {
-      <app-state m="failed" tone="bad" [line]="failed()!"><button type="button" class="btn" (click)="load()"><app-i m="refresh" [s]="18" />Try again</button></app-state>
+      <app-state m="failed" tone="bad" [line]="failed()!"><button type="button" class="btn" (click)="load()"><app-i m="refresh" [s]="18" />{{ t('common.try_again', 'Try again') }}</button></app-state>
     } @else if (!rows()) {
-      <div class="sheet skel-t" role="status" aria-label="Loading">@for (r of [0, 1, 2, 3, 4]; track r) {<div class="skel-r"><span class="skel sq"></span><span class="skel" [style.width.%]="24 + r * 5"></span><span class="skel" [style.width.%]="10"></span></div>}</div>
+      <div class="sheet skel-t" role="status" [attr.aria-label]="t('common.loading', 'Loading')">@for (r of [0, 1, 2, 3, 4]; track r) {<div class="skel-r"><span class="skel sq"></span><span class="skel" [style.width.%]="24 + r * 5"></span><span class="skel" [style.width.%]="10"></span></div>}</div>
     } @else if (!rows()!.length) {
-      <app-state m="bin" line="Nothing in the bin. What you delete waits here 30 days." />
+      <app-state m="bin" [line]="t('bin.empty', 'Nothing in the bin. What you delete waits here 30 days.')" />
     } @else {
       <div class="sheet">
         @for (r of rows(); track (r['kind'] ? 'a' : 'r') + r['id']) {
@@ -31,8 +31,8 @@ import { State } from '../marks/state';
               <app-tile [object]="r['object']" />
               <span class="b-t"><b>{{ r['name'] }}</b><span class="meta">{{ api.object(r['object'])?.label }}@if (!api.cat()?.alone) { · {{ r['deleted_by.name'] }}} · {{ when(r['deleted_at']) }}</span></span>
             }
-            <span class="b-left" [title]="'Deleted for good ' + when(gone(r))"><app-share [p]="Math.round(left(r) / 30 * 100)" /><span class="meta">{{ left(r) }}d left</span></span>
-            @if (r['kind'] || api.object(r['object'])?.may?.delete) {<button type="button" class="btn sm" [attr.aria-label]="'Restore ' + (r['name'] ?? r['said'])" (click)="restore(r)"><app-i m="undo" [s]="16" />Restore</button>}
+            <span class="b-left" [title]="t('bin.gone', 'Deleted for good {when}', { when: when(gone(r)) })"><app-share [p]="Math.round(left(r) / 30 * 100)" /><span class="meta">{{ t('bin.left', '{n}d left', { n: left(r) }) }}</span></span>
+            @if (r['kind'] || api.object(r['object'])?.may?.delete) {<button type="button" class="btn sm" [attr.aria-label]="t('bin.restore_named', 'Restore {name}', { name: r['name'] ?? r['said'] })" (click)="restore(r)"><app-i m="undo" [s]="16" />{{ t('bin.restore', 'Restore') }}</button>}
           </div>
         }
       </div>
@@ -72,7 +72,7 @@ export class Bin {
     this.rows.update(rows => rows?.filter(x => x !== r));
     try {
       await (r['kind'] ? this.records.restoreActivity(r['id']) : this.api.restore(r['id']));
-      this.toasts.show(`Restored ${quote(r['name'] ?? r['said'])}`);
+      this.toasts.show(t('bin.restored', 'Restored “{name}”', { name: brief(r['name'] ?? r['said']) }));
     } catch (e) {
       this.rows.set(before);
       this.toasts.show(refusal(e).lines.map(l => l.text).join(' '));

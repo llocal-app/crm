@@ -2,7 +2,7 @@ import { Component, ElementRef, ViewEncapsulation, afterRenderEffect, computed, 
 import { NgComponentOutlet, NgTemplateOutlet } from '@angular/common';
 import { Title } from '@angular/platform-browser';
 import { Router, RouterLink } from '@angular/router';
-import { Api, Field, Filter, Obj, Rec, Totals, View, refusal } from '../api';
+import { Api, Field, Filter, Rec, Totals, View, refusal } from '../api';
 import { again } from '../again';
 import { Board } from '../board/board';
 import { FilterAdd, filterable, words } from './filters';

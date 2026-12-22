@@ -1,7 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, ElementRef, Injector, afterNextRender, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { Api, Field, Group, Obj, Pipeline, Query, Rec, Totals, refusal } from '../api';
+import { Api, Group, Obj, Pipeline, Query, Rec, Totals, refusal } from '../api';
 import { again } from '../again';
 import { Toasts } from '../../ui';
 import { daysTo, plural, quietDays } from '../format';
@@ -11,6 +11,7 @@ import { Pop } from '../marks/pop';
 import { summary } from '../list/table';
 import { ValueOf } from '../list/value';
 import { State } from '../marks/state';
+import { t } from '../i18n';
 
 interface Drag { rec: Rec; from: Group; x: number; y: number; dx: number; dy: number; w: number; over?: Group; live: boolean }
 interface Blocked { rec: Rec; was: Rec; from: Group; to: Group; lines: { field: string; text: string }[]; unfolded: boolean }
@@ -21,16 +22,16 @@ interface Blocked { rec: Rec; was: Rec; from: Group; to: Group; lines: { field: 
   template: `
     @let o = object();
     @if (state() === 'failed') {
-      <app-state m="failed" tone="bad" [line]="problem() || 'The board didn’t load.'"><button type="button" class="btn" (click)="load()"><app-i m="refresh" [s]="18" />Try again</button></app-state>
+      <app-state m="failed" tone="bad" [line]="problem() || t('board.failed', 'The board didn’t load.')"><button type="button" class="btn" (click)="load()"><app-i m="refresh" [s]="18" />{{ t('common.try_again', 'Try again') }}</button></app-state>
     } @else if (state() === 'loading') {
       <nav class="stagestrip only-phone" aria-hidden="true">@for (w of [96, 110, 84]; track $index) {<span class="bone-chip"><span class="skel" [style.width.px]="w"></span></span>}</nav>
-      <div class="brd" role="status" aria-label="Loading">
+      <div class="brd" role="status" [attr.aria-label]="t('common.loading', 'Loading')">
         @for (c of [3, 4, 2, 3, 1]; track $index) {
           <section class="bcol"><div class="bcol-h"><span class="skel" [style.width.px]="34"></span><span class="skel" [style.width.px]="80"></span><span class="skel end" [style.width.px]="40"></span></div>@for (k of [].constructor(c); track $index) {<div class="kc3 bone"><span class="skel" [style.width.%]="70"></span><span class="skel" [style.width.%]="45"></span><span class="skel" [style.width.%]="30"></span></div>}</section>
         }
       </div>
     } @else {
-      <nav class="stagestrip only-phone" aria-label="Stage">
+      <nav class="stagestrip only-phone" [attr.aria-label]="t('board.stage', 'Stage')">
         @for (g of groups(); track g.value) {
           <button type="button" [class.on]="g === showing()" (click)="reveal(g)">
             @if (path()) {<app-stage [n]="api.dashes(g.value)" />}{{ g.label }}<span class="meta">{{ g.count }}</span>@if (sumField() && g === showing() && g.sums?.[sumField()!.name] != null) {<b>{{ api.short(g.sums![sumField()!.name]!) }}</b>}
@@ -60,7 +61,7 @@ interface Blocked { rec: Rec; was: Rec; from: Group; to: Group; lines: { field: 
                     <ng-container *ngTemplateOutlet="card; context: { $implicit: r, g, placed: true }" />
                     <div class="pop needpop" role="alertdialog" [attr.aria-label]="g.label + ' needs'">
                       @for (l of blocked()!.lines; track $index) {<p class="needl"><app-i m="blocks" [s]="16" />{{ l.text }}</p>}
-                      <div class="pop-f"><button type="button" class="btn quiet sm" (click)="putBack()">Put it back</button>@if (fixable().length) {<button type="button" class="btn primary sm" autofocus (click)="fixing.set(true)">{{ fixWord() }}</button>}</div>
+                      <div class="pop-f"><button type="button" class="btn quiet sm" (click)="putBack()">{{ t('board.put_back', 'Put it back') }}</button>@if (fixable().length) {<button type="button" class="btn primary sm" autofocus (click)="fixing.set(true)">{{ fixWord() }}</button>}</div>
                     </div>
                   </div>
                 } @else if (drag()?.rec !== r || !drag()?.live) {
@@ -68,9 +69,9 @@ interface Blocked { rec: Rec; was: Rec; from: Group; to: Group; lines: { field: 
                 }
               }
               @if (kind(g) === 'won' && g.count > 3) {
-                <a class="morec" [routerLink]="['/o', o.name]" [queryParams]="allOf(g)">{{ g.count - 3 }} more</a>
+                <a class="morec" [routerLink]="['/o', o.name]" [queryParams]="allOf(g)">{{ t('board.more', '{n, number} more', { n: g.count - 3 }) }}</a>
               } @else if (g.next) {
-                <button type="button" class="morec" (click)="more(g)">{{ g.count - (g.records?.length ?? 0) }} more</button>
+                <button type="button" class="morec" (click)="more(g)">{{ t('board.more', '{n, number} more', { n: g.count - (g.records?.length ?? 0) }) }}</button>
               }
             </section>
           }
@@ -92,7 +93,7 @@ interface Blocked { rec: Rec; was: Rec; from: Group; to: Group; lines: { field: 
           @else if (s().rest[0]; as f) {<span class="a"><app-value [object]="o.name" [field]="f" [rec]="r" [bare]="true" [plain]="true" /></span>}
           @if (s().next; as f) {
             @if (r[f.name] || !api.closed(o.name, r)) {
-              <span class="nx">@if (r[f.name]) {<span class="nxt" [title]="r[f.name]">{{ r[f.name] }}</span>} @else {<span class="nonext">No next step</span>}@if (stale(r)) {<app-age [stale]="true">{{ days(r) }}d quiet</app-age>}</span>
+              <span class="nx">@if (r[f.name]) {<span class="nxt" [title]="r[f.name]">{{ r[f.name] }}</span>} @else {<span class="nonext">{{ t('timeline.no_next', 'No next step') }}</span>}@if (stale(r)) {<app-age [stale]="true">{{ t('board.quiet', '{n}d quiet', { n: days(r) }) }}</app-age>}</span>
             }
           }
           <span class="ft">
@@ -101,9 +102,9 @@ interface Blocked { rec: Rec; was: Rec; from: Group; to: Group; lines: { field: 
             <span class="grow"></span>
             @if (s().date; as f) {@if (r[f.name]) {<span class="meta"><app-value [object]="o.name" [field]="f" [rec]="r" /></span>}}
             @if (o.may.change) {
-              <button type="button" class="kmove" #mv [attr.aria-label]="'Move ' + r[s().name!.name]" title="Move to" aria-haspopup="menu" (pointerdown)="$event.stopPropagation()" (click)="mover.toggle(mv)"><app-i m="more" [s]="16" /></button>
+              <button type="button" class="kmove" #mv [attr.aria-label]="t('board.move', 'Move {name}', { name: r[s().name!.name] })" [title]="t('record.move_to', 'Move to')" aria-haspopup="menu" (pointerdown)="$event.stopPropagation()" (click)="mover.toggle(mv)"><app-i m="more" [s]="16" /></button>
               <app-pop #mover role="menu" align="right">
-                <p class="cmenu-h">Move to</p>
+                <p class="cmenu-h">{{ t('record.move_to', 'Move to') }}</p>
                 @for (to of groups(); track to.value) {
                   <button type="button" role="menuitem" [class.on]="to === g" [attr.aria-current]="to === g ? 'true' : null" [disabled]="to === g" (click)="move(r, g, to)">@if (path()) {<app-stage [n]="api.dashes(to.value)" />}{{ word(to) }}@if (to === g) {<app-i m="done" [s]="16" class="cur" />}</button>
                 }
@@ -119,6 +120,7 @@ interface Blocked { rec: Rec; was: Rec; from: Group; to: Group; lines: { field: 
   `,
 })
 export class Board {
+  protected readonly t = t;
   readonly object = input.required<Obj>();
   protected readonly plural = plural;
   readonly query = input.required<Query>();
@@ -158,7 +160,7 @@ export class Board {
   protected readonly fixable = computed(() => (this.blocked()?.lines ?? []).map(l => l.field).filter(f => f && f !== this.group()));
   protected readonly fixWord = computed(() => {
     const f = this.api.field(this.object().name, this.fixable()[0]);
-    return f ? `Add the ${f.label.toLowerCase()}` : 'Fill it in';
+    return f ? t('record.add_the', 'Add the {field, lower}', { field: f.label }) : t('board.fill', 'Fill it in');
   });
   protected readonly moving = computed((): Rec => { const b = this.blocked(); return b ? { [this.group()]: b.to.value } : {}; });
 
@@ -194,7 +196,7 @@ export class Board {
   }
 
   protected kind(g: Group) { return this.api.field(this.object().name, this.group())?.type === 'stage' ? (this.api.stage(g.value)?.category ?? '') : ''; }
-  protected word(g: Group) { return this.kind(g) === 'won' ? 'Won' : this.kind(g) === 'lost' ? 'Lost' : g.label; }
+  protected word(g: Group) { return this.kind(g) === 'won' ? t('record.won', 'Won') : this.kind(g) === 'lost' ? t('record.lost', 'Lost') : g.label; }
   protected folded(g: Group) { return !this.opened().has(g.value) && (this.kind(g) === 'lost' || (this.kind(g) === 'won' && this.wonFolds())); }
   protected shownOf(g: Group) {
     const all = g.records ?? [], just = all.find(r => r['id'] === this.lastMoved());

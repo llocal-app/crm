@@ -4,7 +4,7 @@ import { RouterLink } from '@angular/router';
 import { BytesPipe, Toasts } from '../../ui';
 import { Api, Field, Rec, Tag, refusal } from '../api';
 import { InputOf } from '../form/input';
-import { lower, when } from '../format';
+import { brief, lower, when } from '../format';
 import { t } from '../i18n';
 import { ValueOf } from '../list/value';
 import { Add, Count, Face, FileMark, Glyph, Hidden, Info, Late, Meaning, StageMark, Status, Tile } from '../marks/marks';
@@ -358,7 +358,7 @@ export class About {
 
   protected removeFile(f: FileInfo) {
     this.files.update(all => all.filter(x => x.id !== f.id));
-    this.toasts.show(t('about.removed', 'Removed “{name}”', { name: f.name }), { undo: () => this.files.update(all => [f, ...all]), commit: () => this.records.removeFile(f.id) });
+    this.toasts.show(t('about.removed', 'Removed “{name}”', { name: brief(f.name) }), { undo: () => this.files.update(all => [f, ...all]), commit: () => this.records.removeFile(f.id) });
   }
 
   protected startTag() {

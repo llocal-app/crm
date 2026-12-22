@@ -174,7 +174,7 @@ export class SetupAccess {
   private readonly preview = viewChild(SeePage, { read: ElementRef });
   private readonly toasts = inject(Toasts);
   protected readonly words = words;
-  protected readonly verbs = accessVerbs;
+  protected readonly verbs = accessVerbs();
   protected readonly people = people;
   protected readonly t = t;
   protected readonly level = level;
@@ -182,7 +182,7 @@ export class SetupAccess {
   protected readonly all = [true, true, true, true];
   protected readonly can = can;
   protected readonly mayDo = mayDo;
-  protected only(i: number) { return accessVerbs.map((_, k) => k === i); }
+  protected only(i: number) { return accessVerbs().map((_, k) => k === i); }
   protected readonly a = signal<AccessSettings | undefined>(undefined);
   protected readonly failed = signal('');
   protected readonly role = signal('sales');

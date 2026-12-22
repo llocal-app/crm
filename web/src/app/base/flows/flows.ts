@@ -1,7 +1,7 @@
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { Api, refusal } from '../api';
-import { plural, since, when } from '../format';
+import { plural, when } from '../format';
 import { Count, Glyph, Info, Late, Tile } from '../marks/marks';
 import { LinkMark, RunMark } from '../marks/marks-setup';
 import { AccessSettings, Flow, FlowSpec, Run, SetupApi, SlackChannel, Stuck, WebForm, Webhook, Work, runDots } from '../setup/api';
@@ -302,7 +302,6 @@ export class SetupWork {
   private readonly toasts = inject(Toasts);
   protected readonly when = when;
   protected readonly t = t;
-  protected readonly since = since;
   protected readonly work = signal<Work | undefined>(undefined);
   protected readonly stuck = signal<Stuck[] | undefined>(undefined);
   protected readonly failed = signal('');

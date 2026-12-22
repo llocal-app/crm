@@ -2,7 +2,7 @@ import { computed, signal } from '@angular/core';
 import { app } from './manifest';
 
 export type Args = Record<string, unknown>;
-export interface Part { text?: string; slot?: string }
+export interface Part { text?: string; slot?: string; bold?: string }
 
 export const pseudo = 'en-XA', mirror = 'ar-XB';
 
@@ -34,9 +34,10 @@ export function say(pattern: string, args: Args): string {
 }
 
 export function parts(key: string, english: string, args: Args = {}): Part[] {
-  return t(key, english, args).split('\u0000').map((s, i) => (i % 2 ? { slot: s } : { text: s })).filter(p => p.slot || p.text);
+  return t(key, english, args).split('\u0000').map((s, i) => (i % 2 ? (s[0] === '*' ? { bold: s.slice(1) } : { slot: s }) : { text: s })).filter(p => p.slot || p.text || p.bold);
 }
 export const slot = (name: string) => `\u0000${name}\u0000`;
+export const bold = (text: unknown) => slot('*' + text);
 
 const plurals = new Map<string, Intl.PluralRules>();
 const numbers = new Map<string, Intl.NumberFormat>();

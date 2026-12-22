@@ -1,7 +1,7 @@
 import { Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { parts, slot, t } from '../i18n';
 import { Api, Field, Filter, Obj, Rec } from '../api';
-import { collate, fullDay, lower, num } from '../format';
+import { collate, fullDay, num } from '../format';
 import { InputOf } from '../form/input';
 import { Glyph } from '../marks/marks';
 
@@ -31,12 +31,12 @@ const daysBack = (v: unknown) => /^last_(\d+)_days$/.exec(String(v))?.[1];
 export function words(api: Api, o: Obj, f: Filter): [string, string] {
   const field = o.fields.find(x => x.name === f.field);
   if (!field) return [f.field, String(f.value ?? '')];
-  if (f.field === 'is_closed') return [o.fields.find(x => x.type === 'stage')?.label ?? 'Stage', truthy(f.value) === (f.op === '=') ? 'Closed' : api.pipeline(o.name)?.stages.some(s => s.name === 'Open') ? t('filters.not_closed', 'Not closed') : 'Open'];
+  if (f.field === 'is_closed') return [o.fields.find(x => x.type === 'stage')?.label ?? t('filters.stage', 'Stage'), truthy(f.value) === (f.op === '=') ? t('filters.closed', 'Closed') : api.pipeline(o.name)?.stages.some(s => s.name === 'Open') ? t('filters.not_closed', 'Not closed') : t('filters.open', 'Open')];
   const kind = api.kind(field);
   const one = (v: any): string => {
     if (kind === 'stage') return api.stage(+v)?.name ?? String(v);
     if (kind === 'currency') return api.money(+v);
-    if (kind === 'checkbox') return truthy(v) ? 'Yes' : 'No';
+    if (kind === 'checkbox') return truthy(v) ? t('common.yes', 'Yes') : t('common.no', 'No');
     if (kind === 'date' || kind === 'datetime') return spanWords[v] ? spanSaid(api, v).toLowerCase() : /^\d{4}-/.test(String(v)) ? fullDay(String(v).slice(0, 10)) : daysBack(v) ? t('filters.last_n', 'the last {n, plural, one {day} other {# days}}', { n: +daysBack(v)! }) : String(v);
     if (kind === 'number' || kind === 'percent') return num(+v) + (kind === 'percent' ? '%' : '');
     return field.values?.find(x => x.value === v)?.label ?? String(v);
@@ -49,17 +49,17 @@ export function words(api: Api, o: Obj, f: Filter): [string, string] {
   if ((kind === 'date' || kind === 'datetime') && f.op === 'blank') return [field.label, t('filters.never', 'never')];
   const said: Record<string, () => string> = {
     '=': () => (kind === 'lookup' ? String((f as Rec)['name'] ?? v) : one(v)),
-    '!=': () => 'not ' + one(v),
+    '!=': () => t('filters.not', 'not {v}', { v: one(v) }),
     in: () => (v as any[]).map(one).join(', '),
-    '>=': () => (kind === 'date' || kind === 'datetime' ? 'from ' + one(v) : one(v) + ' or more'),
-    '<=': () => (kind === 'date' || kind === 'datetime' ? 'to ' + one(v) : one(v) + ' or less'),
-    '>': () => (kind === 'date' || kind === 'datetime' ? 'after ' + one(v) : t('filters.more_than', 'more than {v}', { v: one(v) })),
-    '<': () => (kind === 'date' || kind === 'datetime' ? 'before ' + one(v) : t('filters.less_than', 'less than {v}', { v: one(v) })),
-    contains: () => `has “${v}”`,
-    starts: () => `starts “${v}”`,
+    '>=': () => (kind === 'date' || kind === 'datetime' ? t('filters.since', 'from {v}', { v: one(v) }) : t('filters.or_more', '{v} or more', { v: one(v) })),
+    '<=': () => (kind === 'date' || kind === 'datetime' ? t('filters.up_to', 'to {v}', { v: one(v) }) : t('filters.or_less', '{v} or less', { v: one(v) })),
+    '>': () => (kind === 'date' || kind === 'datetime' ? t('filters.after', 'after {v}', { v: one(v) }) : t('filters.more_than', 'more than {v}', { v: one(v) })),
+    '<': () => (kind === 'date' || kind === 'datetime' ? t('filters.before', 'before {v}', { v: one(v) }) : t('filters.less_than', 'less than {v}', { v: one(v) })),
+    contains: () => t('filters.has', 'has “{v}”', { v }),
+    starts: () => t('filters.starts', 'starts “{v}”', { v }),
     includes: () => one(v),
-    blank: () => 'empty',
-    not_blank: () => 'filled in',
+    blank: () => t('filters.empty', 'empty'),
+    not_blank: () => t('filters.filled', 'filled in'),
   };
   return [field.label, (said[f.op] ?? (() => `${f.op} ${v}`))()];
 }
@@ -115,20 +115,20 @@ export function filterable(api: Api, o: Obj, columns: string[]): Field[] {
           }
           @case ('yes') {
             <div class="fadd-list">
-              <button type="button" class="fadd-opt" (click)="add.emit([{ field: named(f), op: '=', value: true }])">Yes</button>
-              <button type="button" class="fadd-opt" (click)="add.emit([{ field: named(f), op: '=', value: false }])">No</button>
+              <button type="button" class="fadd-opt" (click)="add.emit([{ field: named(f), op: '=', value: true }])">{{ t('common.yes', 'Yes') }}</button>
+              <button type="button" class="fadd-opt" (click)="add.emit([{ field: named(f), op: '=', value: false }])">{{ t('common.no', 'No') }}</button>
             </div>
           }
           @case ('lookup') {
             <app-input [object]="of().name" [field]="f" [rec]="held()" (changed)="held.set($event)" />
           }
           @default {
-            <div class="field"><label [for]="'has' + f.name">Has the words</label><input [id]="'has' + f.name" autofocus #has [value]="least()" (input)="least.set(has.value)" (keydown.enter)="apply()" /></div>
+            <div class="field"><label [for]="'has' + f.name">{{ t('filters.has_words', 'Has the words') }}</label><input [id]="'has' + f.name" autofocus #has [value]="least()" (input)="least.set(has.value)" (keydown.enter)="apply()" /></div>
           }
         }
         @if (way() !== 'yes') {
           <div class="pop-f">
-            <button type="button" class="btn quiet sm" (click)="add.emit([{ field: named(f), op: 'blank' }])">{{ way() === 'days' ? t('filters.never_button', 'Never') : 'Is empty' }}</button>
+            <button type="button" class="btn quiet sm" (click)="add.emit([{ field: named(f), op: 'blank' }])">{{ way() === 'days' ? t('filters.never_button', 'Never') : t('filters.is_empty', 'Is empty') }}</button>
             <span class="grow"></span>
             <button type="button" class="btn primary sm" [disabled]="!ready()" (click)="apply()">{{ editing() ? t('filters.change', 'Change filter') : t('filters.add', 'Add filter') }}</button>
           </div>
@@ -136,7 +136,7 @@ export function filterable(api: Api, o: Obj, columns: string[]): Field[] {
       </div>
     } @else {
       <div class="fadd">
-        <input class="in fadd-q" [placeholder]="t('filters.find_any', 'Find any field')" aria-label="Find a field to filter by" autofocus #q (input)="typed.set(q.value)" (keydown.enter)="$event.preventDefault(); offered()[0] && choose(offered()[0].field, offered()[0].of, offered()[0].prefix)" />
+        <input class="in fadd-q" [placeholder]="t('filters.find_any', 'Find any field')" [attr.aria-label]="t('filters.find', 'Find a field to filter by')" autofocus #q (input)="typed.set(q.value)" (keydown.enter)="$event.preventDefault(); offered()[0] && choose(offered()[0].field, offered()[0].of, offered()[0].prefix)" />
         <div class="fadd-list tall" role="listbox">
           @for (x of offered(); track x.name) {
             @if (x.head) {<p class="fadd-hd" role="presentation">{{ x.head }}</p>}
@@ -157,7 +157,6 @@ export class FilterAdd implements OnInit {
   protected readonly api = inject(Api);
   protected readonly spansOf = spansOf;
   protected readonly spanSaid = spanSaid;
-  protected readonly lower = lower;
   protected readonly typed = signal('');
   protected readonly field = signal<Field | undefined>(undefined);
   protected readonly of = signal<Obj>(undefined as unknown as Obj);

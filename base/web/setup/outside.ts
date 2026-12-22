@@ -1,6 +1,6 @@
 import { Component, ViewEncapsulation, computed, inject, input, output, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink, RouterLinkActive } from '@angular/router';
-import { Api, Field, Obj, refusal } from '../api';
+import { Api, Field, refusal } from '../api';
 import { dayTime, since, when } from '../format';
 import { Glyph, Info, Late, Meaning, Tile } from '../marks/marks';
 import { LinkMark } from '../marks/marks-setup';

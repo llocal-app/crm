@@ -7,7 +7,7 @@ import { again } from '../again';
 import { Api, Need, Rec, Stage, refusal } from '../api';
 import { Dialog, RecordForm } from '../form/form';
 import { InputOf } from '../form/input';
-import { age, called, dayTime, daysTo, lower, pct, since, span, timeOf, today, until, when } from '../format';
+import { age, brief, called, dayTime, daysTo, lower, pct, since, span, timeOf, today, until, when } from '../format';
 import { t } from '../i18n';
 import { summary } from '../list/table';
 import { ValueOf } from '../list/value';
@@ -259,7 +259,7 @@ type Move = Omit<Act, 'key' | 'filled'> & { quiet?: boolean };
           <footer class="dialog-foot"><button type="button" class="btn quiet" (click)="owning.set(false)">{{ t('common.cancel', 'Cancel') }}</button><button type="button" class="btn primary" [disabled]="held()['owner_id'] == null" (click)="changeOwner()">{{ t('record.hand_over', 'Hand over') }}</button></footer>
         </app-dialog>
         <app-dialog [open]="deleting()" (closed)="deleting.set(false)">
-          <h2 head>{{ t('record.delete_q', 'Delete “{name}”?', { name: title() }) }}</h2>
+          <h2 head>{{ t('record.delete_q', 'Delete “{name}”?', { name: brief(title()) }) }}</h2>
           <div class="dialog-body"><p>{{ t('record.delete_said', 'It goes to the Recycle Bin with what belongs to it, and can be restored from there.') }}</p></div>
           <footer class="dialog-foot"><button type="button" class="btn quiet" (click)="deleting.set(false)">{{ t('common.cancel', 'Cancel') }}</button><button type="button" class="btn primary" (click)="remove()">{{ t('common.delete', 'Delete') }}</button></footer>
         </app-dialog>
@@ -296,6 +296,7 @@ export class RecordPage implements RecordView {
   private readonly tabTitle = inject(Title);
   protected readonly lower = lower;
   protected readonly t = t;
+  protected readonly brief = brief;
   protected readonly when = when;
   private readonly closerPop = viewChild<Pop>('closer');
   private readonly fixerPop = viewChild<Pop>('fixer');
@@ -720,7 +721,7 @@ export class RecordPage implements RecordView {
     try {
       await this.api.remove(o.name, r['id']);
       this.api.forget(r['id']);
-      this.toasts.show(t('record.deleted', 'Deleted “{name}”', { name: this.title() }), { undo: async () => { await this.api.restore(r['id']); this.router.navigate(['/o', o.name, r['id']]); } });
+      this.toasts.show(t('record.deleted', 'Deleted “{name}”', { name: brief(this.title()) }), { undo: async () => { await this.api.restore(r['id']); this.router.navigate(['/o', o.name, r['id']]); } });
       this.router.navigate(['/o', o.name]);
     } catch (e) {
       this.say(e);

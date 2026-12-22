@@ -1,4 +1,5 @@
 import { Component, computed, input } from '@angular/core';
+import { t } from '../i18n';
 import { Manifest, app } from '../manifest';
 
 export const glyphs = [
@@ -137,7 +138,7 @@ export const initials = (name: string) => {
 @Component({
   selector: 'app-face',
   imports: [Glyph],
-  host: { role: 'img', '[class]': 'cls()', '[title]': 'name() || "Nobody yet"', '[attr.aria-label]': 'name() || "Nobody yet"' },
+  host: { role: 'img', '[class]': 'cls()', '[title]': 'said()', '[attr.aria-label]': 'said()' },
   template: `@if (name()) {{{ letters() }}} @else {<app-i m="person" [s]="12" />}`,
 })
 export class Face {
@@ -145,6 +146,7 @@ export class Face {
   readonly size = input<'' | 'sm' | 'lg'>('');
   readonly team = input(false);
   readonly yours = input(false);
+  protected readonly said = computed(() => this.name() || t('marks.nobody', 'Nobody yet'));
   protected readonly letters = computed(() => initials(this.name() ?? ''));
   protected readonly cls = computed(() => (this.yours() ? 'yours' : `av ${this.size()}${!this.name() ? ' none' : this.team() ? ' team' : ''}`));
 }

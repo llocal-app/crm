@@ -4,6 +4,7 @@ import { Day } from './day';
 import { Add, Glyph, Key, Tile } from '../marks/marks';
 import { Match } from '../marks/match';
 import { Pop } from '../marks/pop';
+import { t } from '../i18n';
 
 @Component({
   selector: 'app-lookup',
@@ -13,11 +14,11 @@ import { Pop } from '../marks/pop';
   template: `
     <div class="lk" #box>
       <app-i m="search" [s]="18" />
-      <input #inp [id]="for()" [attr.autofocus]="autofocus() || null" [value]="text()" [class.invalid]="invalid()" [attr.aria-invalid]="invalid() || null" [placeholder]="'Search ' + (target()?.plural_label ?? 'records').toLowerCase()"
+      <input #inp [id]="for()" [attr.autofocus]="autofocus() || null" [value]="text()" [class.invalid]="invalid()" [attr.aria-invalid]="invalid() || null" [placeholder]="t('input.search', 'Search {what}', { what: (target()?.plural_label ?? '').toLowerCase() })"
         role="combobox" aria-autocomplete="list" [attr.aria-expanded]="pop.open()" autocomplete="off"
         (input)="typed(inp.value, box)" (focus)="inp.select(); focused(box)" (keydown)="key($event, box)" (blur)="left()" />
       @if (id()) {
-        <button type="button" class="lk-x" aria-label="Clear" (click)="pick(null); inp.focus()"><app-i m="remove" [s]="12" [b]="true" /></button>
+        <button type="button" class="lk-x" [attr.aria-label]="t('common.clear', 'Clear')" (click)="pick(null); inp.focus()"><app-i m="remove" [s]="12" [b]="true" /></button>
       }
     </div>
     <app-pop #pop look="pop lk-pop" role="listbox" [hold]="true" [under]="true">
@@ -28,17 +29,18 @@ import { Pop } from '../marks/pop';
         </button>
       }
       @if (!hits().length) {
-        <p class="meta lk-none">No match</p>
+        <p class="meta lk-none">{{ t('input.none', 'No match') }}</p>
       }
       @if (creatable() && text().trim()) {
         <button type="button" class="opt newopt" role="option" [class.on]="at() === hits().length" [attr.aria-selected]="at() === hits().length" (pointerdown)="$event.preventDefault()" (click)="pop.close(false); make.emit(text().trim())">
-          <app-add /><span class="t">New {{ target()!.label.toLowerCase() }} “{{ text().trim() }}”</span>
+          <app-add /><span class="t">{{ t('input.new', 'New {object} “{name}”', { object: target()!.label.toLowerCase(), name: text().trim() }) }}</span>
         </button>
       }
     </app-pop>
   `,
 })
 export class Lookup {
+  protected readonly t = t;
   readonly object = input.required<string>();
   readonly id = input<number | null>(null);
   readonly name = input<string | null>(null);
@@ -130,14 +132,15 @@ export class Lookup {
   host: { class: 'richbox' },
   template: `
     <div class="rich-tools">
-      <button type="button" class="btn quiet sm icon" aria-label="Bold" (pointerdown)="$event.preventDefault()" (click)="run('bold')"><b>B</b></button>
-      <button type="button" class="btn quiet sm icon" aria-label="Bulleted list" (pointerdown)="$event.preventDefault()" (click)="run('insertUnorderedList')"><app-i m="bullets" [s]="18" /></button>
-      <button type="button" class="btn quiet sm icon" aria-label="Link" (pointerdown)="$event.preventDefault()" (click)="link()"><app-i m="link" [s]="18" /></button>
+      <button type="button" class="btn quiet sm icon" [attr.aria-label]="t('input.bold', 'Bold')" (pointerdown)="$event.preventDefault()" (click)="run('bold')"><b>B</b></button>
+      <button type="button" class="btn quiet sm icon" [attr.aria-label]="t('input.bullets', 'Bulleted list')" (pointerdown)="$event.preventDefault()" (click)="run('insertUnorderedList')"><app-i m="bullets" [s]="18" /></button>
+      <button type="button" class="btn quiet sm icon" [attr.aria-label]="t('input.link', 'Link')" (pointerdown)="$event.preventDefault()" (click)="link()"><app-i m="link" [s]="18" /></button>
     </div>
     <div #box class="rich in" contenteditable="true" role="textbox" aria-multiline="true" [attr.aria-label]="label()" (input)="changed.emit(box.innerHTML)"></div>
   `,
 })
 export class Rich {
+  protected readonly t = t;
   readonly value = input<string | null>('');
   readonly label = input('');
   readonly changed = output<string>();

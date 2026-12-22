@@ -6,7 +6,7 @@ import { parts, slot, t } from '../../base/i18n';
 import { Add, Count, Face, Glyph, Hidden, Info, Tile } from '../../base/marks/marks';
 import type { RelatedList } from '../../base/record/api';
 import type { Doing, List } from '../../base/record/kind';
-import { MailApi, Offer } from '../../mail-api';
+import { Offer } from '../../mail-api';
 import { AccountSummary, Listed, SalesApi } from '../../sales-api';
 import { Filled } from './enrich';
 import { Sold } from './sold';
