@@ -458,6 +458,10 @@ step being acted on (the last, while closing) takes the ring, and the current on
     said, and the follow-up task with its date behind a switch labelled "Add this task". An open
     call task with the person called stands ticked under it (`Done: Call Dana Reyes about the
     delivery date`), the task circle a press unticks. One button, Log call, saves all of it.
+    It opens by itself when a number on the page is pressed, for whoever has that number, unless
+    something is being written already. A phone dials the number itself. A computer opens it in
+    the app the person calls with (Google Voice, Microsoft Teams, Dialpad, or the computer's
+    own), asked at the first call on each computer and changed from their own menu, Call with.
   - Email (the envelope): written where the record is, in the same card. **To** already holds
     who it is obviously for (the lead or contact itself; a deal's first person), as a chip with
     the face and the name; the record's other people stand beside it as dashed chips, one press
@@ -488,6 +492,8 @@ step being acted on (the last, while closing) takes the ring, and the current on
     foot, the words folding to a few lines meanwhile: never a second sheet over the sheet.
     While something is being written the page keeps the composer it has: a window that narrows
     or a tablet that turns does not swap it for the other width's.
+    Under 820px two columns have no room: the page is one, with a phone's Activity and Details
+    over it, and what is being written stands under Activity.
     With **no mailbox connected** the foot says `No mailbox connected` in place of Send, with an
     (i) that says what is written is kept on the device until one is, and holds
     the one press that fixes it: Connect my mailbox (filled), which leaves for Google or Microsoft

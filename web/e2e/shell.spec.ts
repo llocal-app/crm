@@ -141,6 +141,11 @@ test('menus: arrows walk the items, Escape closes and gives focus back', async (
   await you.click();
   await expect(page.getByRole('menuitem', { name: 'My mailbox' })).toBeFocused();
   await page.keyboard.press('ArrowDown');
+  // Which app calls is a computer's to choose: a phone's arrows pass it by.
+  if (!phone()) {
+    await expect(page.getByRole('menuitem', { name: 'Call with' })).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+  }
   await expect(page.getByRole('menuitem', { name: 'Sign out' })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(you).toBeFocused();
