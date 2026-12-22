@@ -44,6 +44,7 @@ func TestAnAppOfBoats(t *testing.T) {
 	}
 	a, err := Start(Spec{Name: "harbor", Title: "Harbor", Version: "1.0", Parts: []func(*App){func(a *App) {
 		a.Places(Place{Kind: "app", Name: "harbor", Label: "Harbor"}, Place{Kind: "page", Name: "tides", Label: "Tides"})
+		a.Alias("search", "find_boats")
 		a.Get("/api/tides", a.As(func(v *engine.Viewer, _ *http.Request) (any, error) { return map[string]string{"for": v.Name}, nil }))
 	}}}, k)
 	if err != nil {
@@ -95,6 +96,7 @@ func TestAnAppOfBoats(t *testing.T) {
 		{"the app's own route answers", fmt.Sprint(ask(bo, "GET", "/api/tides", nil)), "for:Bo"},
 		{"they open in the app", fmt.Sprint(ask(bo, "GET", "/api/catalog", nil)["me"]), "home_app:harbor"},
 		{"an agent describes the app", mcp("describe_harbor", map[string]any{"object": "boat__c"}), "berth__c"},
+		{"by an old name too", mcp("find_boats", map[string]any{"q": "tern"}), "Tern"},
 		{"and is told where to look", mcp("find_records", map[string]any{"object": "boat__c"}), "https://harbor.example.llocal.app/o/boat__c"},
 	} {
 		if !strings.Contains(c.got, c.want) {

@@ -25,15 +25,3 @@ func (a *App) language(r *http.Request, v *engine.Viewer) (string, bool) {
 	lang := i18n.Pick(choice.String, r.Header.Get("Accept-Language"), co.Languages, co.Language)
 	return lang, lang == choice.String
 }
-
-type me struct {
-	ID        int64    `json:"id"`
-	Name      string   `json:"name"`
-	Roles     []string `json:"roles"`
-	Teams     []int64  `json:"teams"`
-	Admin     bool     `json:"is_admin"`
-	Language  string   `json:"language"`
-	Chosen    bool     `json:"language_chosen"`
-	Home      string   `json:"home_app"`
-	QueueTeam *int64   `json:"queue_team_id"`
-}

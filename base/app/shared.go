@@ -16,6 +16,7 @@ type shared struct{ *App }
 
 func (on shared) add(method, pattern string, h http.HandlerFunc) {
 	if on.Find(chi.NewRouteContext(), method, pattern) != pattern {
+		on.handlers[method+" "+pattern] = h
 		on.MethodFunc(method, pattern, h)
 	}
 }
@@ -32,8 +33,10 @@ func (on shared) Tool(route string, t kit.Tool) {
 	}
 	on.App.App.Tool(route, on.worded(t))
 	if old := on.aliases[t.Name]; old != "" {
+		method, pattern, _ := strings.Cut(route, " ")
 		t.Name = old
-		on.App.App.Tool(route, on.worded(t))
+		on.MethodFunc(method, pattern+"/"+old, on.handlers[route])
+		on.App.App.Tool(route+"/"+old, on.worded(t))
 	}
 }
 

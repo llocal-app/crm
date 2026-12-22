@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/llocal-app/crm/base/engine"
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 func (a *App) openAPI(v *engine.Viewer, r *http.Request) (any, error) {
@@ -113,7 +114,7 @@ func (a *App) openAPI(v *engine.Viewer, r *http.Request) (any, error) {
 	}
 	return obj{
 		"openapi":    "3.1.0",
-		"info":       obj{"title": c.Company.Name + " " + a.Title, "version": "1", "description": "Every route answers as the key's role may. docs/INTEGRATIONS.md, in its repository, has the webhooks, the limits and examples."},
+		"info":       obj{"title": c.Company.Name + " " + a.Title, "version": "1", "description": "Every route answers as the key's role may. docs/INTEGRATIONS.md, in " + i18n.App.String() + "'s repository, has the webhooks, the limits and examples."},
 		"servers":    []obj{{"url": a.E.Address("/api/v1")}},
 		"security":   []obj{{"key": []string{}}},
 		"paths":      paths,

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	base "github.com/llocal-app/crm/base/engine"
+	"github.com/llocal-app/crm/base/i18n"
 
 	"github.com/llocal-app/crm/base/app"
 	"llocal.app/kit"
@@ -34,6 +35,7 @@ func TestMain(m *testing.M) {
 	guide, _ := os.ReadFile("docs/INTEGRATIONS.md")
 	font, _ := os.ReadFile("web/src/styles/fonts/figtree-latin.woff2")
 	assets = Assets{Skills: skills, Integrations: guide, Figtree: font, Words: root}
+	i18n.Lay(root)
 	os.Exit(m.Run())
 }
 
