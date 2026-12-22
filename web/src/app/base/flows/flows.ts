@@ -19,7 +19,7 @@ import { Word, Words, line, sentence } from './words';
   selector: 'app-setup-flows',
   imports: [FlowsNav, Glyph, Info, Late, RouterLink, RunMark, Tile, Words],
   template: `
-    <header class="su-head"><h1>{{ t('move.setup.flow', 'Flows') }}</h1><app-info [text]="t('flows.about', 'A flow does things by itself: when something happens, if a condition holds, then its steps in order. It runs while it is on; a change to it is a new version, which waits until you switch to it.')" /><span class="grow"></span>
+    <header class="su-head"><h1>{{ own().kept ? t('flows.automation', 'Automation') : t('move.setup.flow', 'Flows') }}</h1><app-info [text]="t('flows.about', 'A flow does things by itself: when something happens, if a condition holds, then its steps in order. It runs while it is on; a change to it is a new version, which waits until you switch to it.')" /><span class="grow"></span>
       <a class="btn primary" [routerLink]="place.to('new')"><app-i m="add" [s]="18" />{{ t('flows.new', 'New flow') }}</a></header>
     <app-flows-nav [gaveUp]="work()?.gave_up ?? 0" />
     @if (failed()) {
@@ -92,6 +92,7 @@ export class SetupFlows {
   protected readonly picks = computed(() => (this.known().slackChannels ?? []).map((c, i) => ({ id: i + 1, name: c.is_private ? t('flow.private_channel', '{name} (private)', { name: '#' + c.name }) : '#' + c.name })));
   private readonly toasts = inject(Toasts);
   protected readonly place = inject(FlowPlace);
+  protected readonly own = own;
   protected readonly when = when;
   protected readonly runDots = runDots;
   protected readonly flows = signal<Flow[] | undefined>(undefined);

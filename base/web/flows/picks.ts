@@ -3,7 +3,7 @@ import { Api } from '../api';
 import { t } from '../i18n';
 import { AccessSettings, SetupApi, Webhook } from '../setup/api';
 import { FlowPlace } from './place';
-import { Channels, Choice, own, ownStep, ownTrigger } from './kinds';
+import { Channels, Choice, own, ownCondition, ownStep, ownTrigger } from './kinds';
 import { Names, slackName } from './words';
 
 export interface Picks extends Partial<Channels> { access?: AccessSettings; webhooks: Webhook[]; own: Record<string, Choice[]>; places?: Choice[]; held?: Choice[] }
@@ -22,7 +22,7 @@ export class FlowPicks {
       team: id => a?.teams.find(x => x.id === id)?.name ?? (a ? t('flow.gone_team', 'A team that is gone') : t('flow.a_team', 'a team')),
       role: name => a?.roles.find(x => x.name === name)?.title ?? name,
       webhook: id => p.webhooks.find(x => x.id === id)?.name ?? t('flow.an_address', 'an address'),
-      own: kind => id => p.own[kind]?.find(x => x.id === id)?.name ?? (ownStep(kind) ?? ownTrigger(kind))!.one(),
+      own: kind => id => p.own[kind]?.find(x => x.id === id)?.name ?? (ownStep(kind) ?? ownTrigger(kind) ?? ownCondition(kind))!.one!(),
       teams: id => p.teamsChannels?.find(x => x.id === id)?.name ?? t('flow.a_teams_channel', 'a Teams channel'),
       slack: (id, named) => slackName(p.slackChannels, id, named),
     };
@@ -33,7 +33,7 @@ export class FlowPicks {
     this.place.access().then(access => got({ access }), none);
     if (!this.place.here() || this.api.admin()) this.setup.webhooks().then(webhooks => got({ webhooks }), none);
     runInInjectionContext(this.injector, () => {
-      for (const [name, its] of [...Object.entries(own().steps), ...Object.entries(own().triggers)]) its.load?.().then(all => got({ own: { ...this.picks().own, [name]: all } }), none);
+      for (const [name, its] of [...Object.entries(own().steps), ...Object.entries(own().triggers), ...Object.entries(own().conditions ?? {})]) its.load?.().then(all => got({ own: { ...this.picks().own, [name]: all } }), none);
       own().channels?.().then(got, none);
       own().kept?.places().then(places => got({ places }), none);
       own().kept?.held().then(held => got({ held }), none);

@@ -6,7 +6,7 @@ import { FilterAdd } from '../list/filters';
 import { Glyph, Late } from '../marks/marks';
 import { Pop } from '../marks/pop';
 import { Step } from '../setup/api';
-import { OwnSource, own, ownCondition } from './kinds';
+import { OwnSource, own, ownCondition, wayOf } from './kinds';
 import { FlowPicks } from './picks';
 import type { Said } from './step';
 import { Row, joins, sourceOf, spliced } from './tree';
@@ -74,7 +74,7 @@ export class FlowSource {
   protected readonly ownCondition = ownCondition;
   protected readonly spliced = spliced;
   protected readonly ways = computed(() => (this.step().do === 'find' ? [] : (own().sources ?? []).filter(w => w.on.includes(this.row().object ?? ''))));
-  protected readonly isWay = (w: OwnSource) => !!w.step.where?.length && this.step().where?.[0]?.field === w.step.where[0].field && this.step().object === w.step.object;
+  protected readonly isWay = (w: OwnSource) => wayOf(this.step(), this.row().object) === w;
   protected readonly mine = computed(() => (this.step().where ?? []).filter(f => ownCondition(f.field)));
   protected readonly plain = computed(() => (this.step().where ?? []).filter(f => !ownCondition(f.field)));
   protected readonly asks = computed(() => Object.entries(own().conditions ?? {}).filter(([name, c]) => c.many === 'too' && (!c.on || c.on.includes(this.to()?.name ?? '')) && !this.mine().some(f => f.field === name)));

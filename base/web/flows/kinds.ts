@@ -13,11 +13,11 @@ declare module '../parts' {
 
 export interface Choice { id: number; name: string; group?: string; object?: string; is_active?: boolean }
 export interface Telling { name(id: number): string; names: Names; api: Api; object?: Obj; brief?: boolean }
-interface Own<S> { on?: string[]; before?: string; part: Type<unknown>; one: Said; load?: () => Promise<Choice[]>; says(spec: S, at: Telling): Word[] }
+interface Own<S> { on?: string[]; before?: string; part?: Type<unknown>; one: Said; load?: () => Promise<Choice[]>; says(spec: S, at: Telling): Word[] }
 export interface OwnStep extends Own<Step> { verb: Said; glyph: Meaning; add: Said; group?: Group; fresh?: Partial<Step> }
 export interface OwnTrigger extends Own<Detail> { label: Said; why(run: Run): string }
 /** `many` is one that says which records a step finds, as well as whether the one at hand holds. */
-export interface OwnCondition { add: Said; on?: string[]; many?: 'only' | 'too'; fresh: Partial<Filter>; part: Type<unknown>; says(f: Filter, api: Api, names: Names): Word[] }
+export interface OwnCondition { add: Said; on?: string[]; many?: 'only' | 'too'; one?: Said; load?: () => Promise<Choice[]>; fresh: Partial<Filter>; part: Type<unknown>; says(f: Filter, api: Api, names: Names): Word[] }
 /** A way of an app's own to say which records: what a step is given when it is chosen. */
 export interface OwnSource { on: string[]; label: Said; step: Partial<Step> }
 /** Where flows may be kept, the names for it, and what one kept there may hold. */
@@ -30,6 +30,7 @@ export interface FlowKind {
   conditions?: Record<string, OwnCondition>;
   sources?: OwnSource[];
   kept?: Kept;
+  /** Steps by name, starts as 'on changed' and conditions as 'if related' that this app has no use for. */
   without?: string[];
   values?: Record<string, Said>;
   fewest?: { on: string[]; about: Said };
@@ -42,6 +43,14 @@ export const own = () => partOf('flows', '*')!;
 export const ownStep = (name: string): OwnStep | undefined => own().steps[name];
 export const ownTrigger = (name: string): OwnTrigger | undefined => own().triggers[name];
 export const ownCondition = (name: string): OwnCondition | undefined => own().conditions?.[name];
+
+/** The way of an app's own a step says its records by. The last there is of a kind stands for any other of it. */
+export function wayOf(s: Step, on = ''): OwnSource | undefined {
+  const first = s.where?.[0];
+  if (s.over || !first) return undefined;
+  const ways = (own().sources ?? []).filter(w => w.on.includes(on) && w.step.object === s.object && w.step.where?.[0]?.field === first.field);
+  return ways.find(w => w.step.where![0].value === first.value) ?? ways.at(-1);
+}
 
 export type Group = 'records' | 'people' | 'ways' | 'values';
 export interface StepKind { do: string; verb: string; glyph: Meaning; add: string; group: Group; on?: string[]; old?: boolean }

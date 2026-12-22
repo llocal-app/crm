@@ -6,7 +6,7 @@ import { words as filtered } from '../list/filters';
 import { Face } from '../marks/marks';
 import { FlowSpec, Step, Way } from '../setup/api';
 import { symbols } from '../setup/formula';
-import { activities, kind, own, ownCondition, ownStep, ownTrigger, runsFor } from './kinds';
+import { activities, kind, own, ownCondition, ownStep, ownTrigger, runsFor, wayOf } from './kinds';
 import { simple, timesSaid } from './times';
 import { joins, sourceOf } from './tree';
 
@@ -148,8 +148,8 @@ export function which(api: Api, s: Step, at: { object?: string; found?: string; 
   const to = api.object(sourceOf(api, s, at) ?? ''), where = matches(api, to?.name, s.where, names);
   const what = s.over === 'found' ? txt(t('flow.each.found', 'of what was looked up')) : s.over === 'made' ? txt(t('flow.each.made', 'of what was just made'))
     : s.over ? chip(joins(api, at.object ?? '').find(j => j.over === s.over)?.label ?? s.over) : to ? chip(to.plural_label) : need(t('flow.need.which', 'Choose which records'));
-  const way = !s.over && own().sources?.find(w => w.on.includes(at.object ?? '') && w.step.object === s.object && w.step.where?.[0]?.field === s.where?.[0]?.field);
-  if (way) return [chip(way.label()), ...matches(api, to?.name, s.where, names)];
+  const way = wayOf(s, at.object);
+  if (way) return way.step.where![0].value === s.where![0].value ? [chip(way.label()), ...matches(api, to?.name, s.where!.slice(1), names)] : where;
   return [what, ...(where.length ? [txt(t('flow.where', 'where')), ...where] : [])];
 }
 

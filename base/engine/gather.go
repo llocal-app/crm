@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/llocal-app/crm/base/i18n"
@@ -75,12 +76,21 @@ func (e *Engine) written(ctx context.Context, o *Outgoing, answers bool) (bool, 
 
 // MailState is how letters leave here, and what came of them.
 type MailState struct {
-	By      string       `json:"by"` // mailbox, host, or nothing at all
+	By      string       `json:"by"` // mailbox, practice (a stand-in, which mails nobody), host, or nothing at all
 	Address string       `json:"address,omitempty"`
 	Answers bool         `json:"answers"`
 	Waiting int          `json:"waiting"`
 	Sent    int          `json:"sent"` // in the last day
 	Failed  []FailedMail `json:"failed"`
+	Kept    []KeptMail   `json:"kept,omitempty"` // what the stand-in has, newest first
+}
+
+type KeptMail struct {
+	To      string    `json:"to"`
+	Subject string    `json:"subject"`
+	Text    string    `json:"text"`
+	HTML    string    `json:"html,omitempty"`
+	At      time.Time `json:"at"`
 }
 
 type FailedMail struct {
@@ -101,9 +111,14 @@ func (e *Engine) MailState(ctx context.Context, v *Viewer) (*MailState, error) {
 		return nil, err
 	}
 	if box != 0 {
-		m.By, m.Answers = "mailbox", e.takeAnswer != nil
-		if err := e.db.QueryRowContext(ctx, `SELECT address FROM mailbox WHERE id = ?`, box).Scan(&m.Address); err != nil {
+		m.Answers = e.takeAnswer != nil
+		if err := e.db.QueryRowContext(ctx, `SELECT m.address, CASE g.kind WHEN 'standin' THEN 'practice' ELSE 'mailbox' END FROM mailbox m JOIN connection n ON n.id = m.connection_id JOIN integration g ON g.id = n.integration_id WHERE m.id = ?`, box).Scan(&m.Address, &m.By); err != nil {
 			return nil, err
+		}
+		if m.By == "practice" {
+			for _, sent := range slices.Backward(e.StandIn.Sent(m.Address)) {
+				m.Kept = append(m.Kept, KeptMail{strings.Join(sent.To, ", "), sent.Subject, sent.Text, sent.HTML, sent.Date})
+			}
 		}
 	} else if host {
 		m.By = "host"

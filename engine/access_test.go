@@ -583,7 +583,7 @@ func TestEveryWayInIsSwept(t *testing.T) {
 	}
 	// Types a part holds only inside a write, a step, a pull or a statement already made for a viewer, and the
 	// catalog's own; a system people move from has a Puller's five.
-	given := []string{"Work", "hosted", "stageValue", "Checking", "Doing", "Pulling", "Select", "Catalog", "Object", "Field", "Change", "Viewer", "Reach", "Rules", "OpenHours", "facts", "thing", "group", "choice", "hubspot", "salesforce", "zendesk"}
+	given := []string{"Work", "hosted", "stageValue", "changedField", "Checking", "Doing", "Pulling", "Select", "Catalog", "Object", "Field", "Change", "Viewer", "Reach", "Rules", "OpenHours", "facts", "thing", "group", "choice", "hubspot", "salesforce", "zendesk"}
 	engine := reflect.TypeOf(&Engine{})
 	for i := range engine.NumMethod() {
 		if name := engine.Method(i).Name; !slices.Contains(swept, name) && !slices.Contains(refused, name) && !slices.Contains(neither, name) && !slices.Contains(registers, name) && !slices.Contains(parts, name) && !slices.Contains(admins, name) && !slices.Contains(strangers, name) {

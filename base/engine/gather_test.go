@@ -104,6 +104,9 @@ func TestWhatIsToldGathersIntoOneLetter(t *testing.T) {
 	must(err)
 	direct, err := e.Rang(ctx, bo, Rung{Part: "direct"})
 	must(err)
+	if state, err := e.MailState(ctx, ada); err != nil || state.By != "practice" || len(state.Kept) != 1 || state.Kept[0].To != "bo@harbor.example" {
+		t.Errorf("a practice mailbox keeps what it was given: %+v, %v", state, err)
+	}
 	n, err := e.UnreadApart(ctx, bo)
 	if err != nil || len(apart) != 2 || len(direct) != 2 || n != 2 {
 		t.Errorf("Bo's bell: %+v apart, %+v for Bo, %d unread apart, %v", apart, direct, n, err)
