@@ -53,6 +53,8 @@ export interface Approval {
 }
 export interface Notice { id: number; kind: string; record_id: number | null; report_id?: number | null; object?: string; name?: string; subject?: string; due_date?: string; about?: string; actor_id: number | null; 'actor_id.name': string | null; body?: string; created_at: string; read_at: string | null; merge_id?: number }
 
+const untyped = ['duration', 'multi_lookup', 'rank'];
+
 export const sentence = (label: string) => label.split(' ').map((w, i) => (i && /^[A-Z][a-z]+$/.test(w) ? w.toLowerCase() : w)).join(' ');
 
 export function held<T>(answer: T): T {
@@ -156,7 +158,7 @@ export class Api {
     return this.field(object, 'status')?.values?.find(v => v.value === r['status'])?.meaning === 'closed';
   }
   editable(o: Obj, f: Field, r?: Rec): boolean {
-    return o.may.change && r?.['_may']?.change !== false && !o.read_only.includes(f.name) && f.type !== 'formula' && f.type !== 'auto_number' && (!f.is_read_only || (f.type === 'rollup' && !!this.field(o.name, 'has_manual_' + f.name) && r?.['has_manual_' + f.name] !== false));
+    return !untyped.includes(f.type) && o.may.change && r?.['_may']?.change !== false && !o.read_only.includes(f.name) && f.type !== 'formula' && f.type !== 'auto_number' && (!f.is_read_only || (f.type === 'rollup' && !!this.field(o.name, 'has_manual_' + f.name) && r?.['has_manual_' + f.name] !== false));
   }
   async setLanguage(language: string) { await firstValueFrom(this.http.patch('/api/me/settings', { language })); }
   money(minor: number, exact = false) { const c = this.cat()!.company; return money(minor, c.currency, c.currency_digits, exact); }
