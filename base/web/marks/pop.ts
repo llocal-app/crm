@@ -207,11 +207,23 @@ export class Pop {
       e.preventDefault();
       return this.close();
     }
+    if (this.role() === 'menu' && e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey && !(e.target as HTMLElement).closest('input, textarea, select')) return this.find(e);
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
     const items = this.items(), at = items.indexOf(document.activeElement as HTMLElement);
     if (!items.length) return;
     e.preventDefault();
     items[(at + (e.key === 'ArrowDown' ? 1 : items.length - 1) + (at < 0 && e.key === 'ArrowUp' ? 1 : 0)) % items.length].focus();
+  }
+
+  private typed = '';
+  private typedAt = 0;
+  private find(e: KeyboardEvent) {
+    e.preventDefault();
+    e.stopPropagation();
+    this.typed = (e.timeStamp - this.typedAt > 1000 ? '' : this.typed) + e.key.toLocaleLowerCase();
+    this.typedAt = e.timeStamp;
+    const said = this.items().map(el => ({ el, text: el.textContent!.trim().toLocaleLowerCase() }));
+    (said.find(i => i.text.startsWith(this.typed)) ?? said.find(i => i.text.includes(' ' + this.typed)))?.el.focus();
   }
 
   protected chose(e: Event) {

@@ -34,7 +34,7 @@ import { t } from '../i18n';
         <p class="meta lk-none">{{ t('input.none', 'No match') }}</p>
       }
       @if (offers()) {
-        <button type="button" class="opt newopt" role="option" [class.on]="at() === hits().length" [attr.aria-selected]="at() === hits().length" (pointerdown)="$event.preventDefault()" (click)="pop.close(false); make.emit(text().trim())">
+        <button type="button" class="opt newopt" role="option" [class.on]="at() === hits().length" [attr.aria-selected]="at() === hits().length" (pointerdown)="$event.preventDefault()" (click)="made()">
           <app-add /><span class="t">{{ t('input.new', 'New {object} “{name}”', { object: target()!.label.toLowerCase(), name: text().trim() }) }}</span>
         </button>
       }
@@ -116,8 +116,15 @@ export class Lookup {
       e.stopPropagation();
       const hit = this.hits()[this.at()];
       if (hit) this.pick(hit);
-      else if (n) { this.pop().close(false); this.make.emit(this.text().trim()); }
+      else if (n) this.made();
     }
+  }
+
+  protected made() {
+    const name = this.text().trim();
+    this.pop().close(false);
+    if (this.clears()) this.text.set('');
+    this.make.emit(name);
   }
 
   protected pick(hit: Hit | null) {
