@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """update.py [tag ...]: a database made by an older version, opened by this one.
 
-Each tag (the newest released by default) is built as it was. Its demo company is filled, and a file
+Each tag (the newest before this version by default) is built as it was. Its demo company is filled, and a file
 moved in as Setup's Import does. This version then opens the data: its changes to the tables run once,
 every table holds the rows it held, and the file is sound. Then the copy saved before is put back, and
 the older version opens it as it was. KEEP=folder leaves the updated data there, for the specs:
@@ -10,7 +10,7 @@ the older version opens it as it was. KEEP=folder leaves the updated data there,
 
 It needs git, Go and Python 3. CRM_PORT (8046) is the port it runs them on, one at a time.
 """
-import json, os, pathlib, shutil, sqlite3, subprocess, sys, tempfile, time, urllib.request
+import json, os, pathlib, re, shutil, sqlite3, subprocess, sys, tempfile, time, urllib.request
 
 root = pathlib.Path(__file__).resolve().parent.parent
 port = os.environ.get("CRM_PORT", "8046")
@@ -47,7 +47,8 @@ class Running:
         self.proc = subprocess.Popen([dev, "-addr", f"127.0.0.1:{port}", "-data", self.data, "-people", people], cwd=self.at, env=env, stdout=self.log, stderr=self.log)
         for _ in range(300):
             try:
-                return self if self.ask("GET", "/api/catalog") else None
+                self.ask("GET", "/api/catalog")
+                return self
             except OSError:
                 time.sleep(0.1)
         sys.exit(f"it did not start: {(self.at / 'log').read_text()[-2000:]}")
@@ -125,9 +126,8 @@ def update(tag, work):
     ran = [m for m, in has["_migrations"][1]][len(had["_migrations"][1]):]
     wrong = list(same(had, has | {"_migrations": had["_migrations"]}, retold))
     with Running(now, data) as crm:
-        if not crm.ask("GET", "/api/search?q=Quill"):
+        if "Ada7 Quill" not in json.dumps(crm.ask("GET", "/api/search?q=Ada7")):
             sys.exit("search finds nothing of the file moved in")
-        version = crm.ask("GET", "/api/setup/about")["version"]
     if held(data)["_migrations"] != has["_migrations"]:
         wrong.append("a second start changed the tables again")
 
@@ -137,7 +137,7 @@ def update(tag, work):
     if wrong:
         sys.exit(f"{tag}:\n  " + "\n  ".join(wrong))
     records = len(had["record"][1])
-    print(f"{tag} to {version}: {records} records in {len(had)} tables, every row there; it ran {', '.join(ran)}; the copy put back opens whole")
+    print(f"{tag} to {this}: {records} records in {len(had)} tables, every row there; it ran {', '.join(ran)}; the copy put back opens whole")
     if keep := os.environ.get("KEEP"):
         shutil.copytree(data, keep, dirs_exist_ok=True)
 
@@ -151,7 +151,9 @@ with tempfile.TemporaryDirectory(prefix="update.") as folder:
     dev = folder / "llocal-dev"
     sh(root, "go", "build", "-o", dev, "llocal.app/kit/cmd/llocal-dev")
     now = app(root, folder / "now")
-    for tag in sys.argv[1:] or [sh(root, "git", "tag", "--sort=-v:refname").split()[0]]:
+    this = re.search(r'Version = "(.+)"', (root / "app/version.go").read_text())[1]
+    released = [tag for tag in sh(root, "git", "tag", "--list", "v*", "--sort=-v:refname").split() if tag != f"v{this}"]
+    for tag in sys.argv[1:] or released[:1]:
         work = folder / tag
         work.mkdir()
         update(tag, work)
