@@ -89,7 +89,7 @@ const asNew = "template"
 
 // BeginFrom makes what a bundle holds as though v had made it now, and nothing v couldn't make: what the company would have
 // more of (a field, a choice, a record of a kind v doesn't make) is an Admin's to begin. given is what its records lack, by
-// object and field; it says what came of each object. One row refused is all of it refused.
+// object and field; it says what came of each object. One row refused is all of it refused. Its flows are switched on where it says so.
 func (e *Engine) BeginFrom(ctx context.Context, v *Viewer, raw []byte, given map[string]map[string]string) (map[string][]int64, error) {
 	admin := &Viewer{ID: v.ID, Name: v.Name, Admin: true, Through: v.Through}
 	id, err := e.atOnce(ctx, admin, asNew, raw, func(m *Mapping) error {
