@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"time"
+
+	"github.com/llocal-app/crm/base/days"
 )
 
 type OpenHours struct {
@@ -129,4 +131,34 @@ func (k *OpenHours) Between(a, b time.Time) time.Duration {
 		return end.Before(b)
 	})
 	return sum
+}
+
+// Workdays are the company's working days, from its own hours and holidays: Monday to Friday until it has some.
+func (c *Catalog) Workdays(ctx context.Context, q Queryer) (days.Calendar, error) {
+	first := time.Weekday(max(c.Company.WeekStart, 1) % 7)
+	var hours sql.NullInt64
+	if err := q.QueryRowContext(ctx, `SELECT business_hours_id FROM company`).Scan(&hours); err != nil {
+		return days.Calendar{}, err
+	}
+	open, err := OpenHoursOf(ctx, q, hours)
+	if err != nil || open == nil {
+		return days.New(c.zone, first, []time.Weekday{1, 2, 3, 4, 5}, nil), err
+	}
+	week, off := []time.Weekday{}, []time.Time{}
+	for day, spans := range open.Week {
+		if len(spans) > 0 {
+			week = append(week, time.Weekday(day))
+		}
+	}
+	for _, span := range open.Off {
+		from, err1 := time.ParseInLocation(time.DateOnly, span[0], c.zone)
+		until, err2 := time.ParseInLocation(time.DateOnly, span[1], c.zone)
+		if err := CmpErr(err1, err2); err != nil {
+			return days.Calendar{}, err
+		}
+		for d := from; !d.After(until); d = d.AddDate(0, 0, 1) {
+			off = append(off, d)
+		}
+	}
+	return days.New(c.zone, first, week, off), nil
 }

@@ -58,7 +58,7 @@ function askedIn(state: EditorState): Asking | undefined {
         <button type="button" class="ed-plus" #plus [attr.aria-label]="t('editor.insert', 'Insert')" [title]="t('editor.insert_slash', 'Insert, or type /')" aria-haspopup="menu" (click)="insertPop.toggle(plus)"><app-i m="add" [s]="16" [b]="true" /></button>
         <ng-content />
       </div>
-      @if (around().put) {<input type="file" hidden multiple #pick [attr.aria-label]="t('composer.files', 'Files to attach')" (change)="put([...pick.files!]); pick.value = ''" />}
+      @if (around().put) {<input type="file" hidden multiple #pick (change)="put([...pick.files!]); pick.value = ''" />}
     </div>
     <app-pop #cornerPop role="menu" align="right" [fits]="true" (closed)="resume()">
       @for (c of corner()?.choices ?? []; track c.key) {<button type="button" role="menuitem" [class.on]="c.on" (click)="run(c)">@if (c.glyph) {<app-i [m]="c.glyph" [s]="18" />}{{ c.label }}@if (c.on) {<app-i class="cur" m="done" [s]="16" />}</button>}

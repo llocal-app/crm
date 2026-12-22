@@ -58,7 +58,8 @@ export class Launcher {
     effect(() => { if (this.open() && this.api.me()) this.api.starred().then(all => this.starred.set(all.slice(0, 6))); });
     this.router.events.subscribe(e => {
       if (!(e instanceof NavigationEnd)) return;
-      this.close();
+      // The page's own arrival, which a quick press on a phone comes before.
+      if (e.id > 1) this.close();
       if (e.urlAfterRedirects.startsWith('/search')) this.q.set(this.router.parseUrl(e.urlAfterRedirects).queryParams['q'] ?? '');
     });
   }
@@ -91,17 +92,20 @@ export class Launcher {
   }
 
   protected async typed(q: string) {
+    this.entered = undefined;
     this.q.set(q);
     this.open.set(true);
     this.at.set(0);
     const mine = ++this.asked;
+    this.waiting.set(!!q.trim());
     if (!q.trim()) return this.found.set({ go: [], records: [] });
-    this.waiting.set(true);
-    const found = await this.api.search(q.trim());
-    if (mine !== this.asked) return;
-    this.found.set(found);
-    this.at.set(0);
-    this.waiting.set(false);
+    try {
+      const found = await this.api.search(q.trim());
+      if (mine !== this.asked) return;
+      this.found.set(found);
+      this.at.set(0);
+    } finally { if (mine === this.asked) this.waiting.set(false); }
+    if (this.entered) this.enter(this.entered);
   }
 
   protected key(e: KeyboardEvent) {
@@ -112,9 +116,15 @@ export class Launcher {
       if (n) this.at.update(i => (i + (e.key === 'ArrowDown' ? 1 : n - 1)) % n);
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      const row = this.rows()[this.at()];
-      row ? this.go(e, row) : this.q().trim() && this.all(e);
+      this.waiting() ? (this.entered = e) : this.enter(e);
     }
+  }
+
+  private entered?: Event;
+  private enter(e: Event) {
+    this.entered = undefined;
+    const row = this.rows()[this.at()];
+    row ? this.go(e, row) : this.q().trim() && this.all(e);
   }
 
   go(e: Event, row: Row) {

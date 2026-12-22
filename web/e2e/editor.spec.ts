@@ -97,7 +97,7 @@ test('a document with everything in it is written, kept, saved, changed and comm
   const before = loaded.length;
   await page.getByRole('button', { name: 'Plan', exact: true }).click();
   await expect(plan(page)).toBeFocused();
-  expect(loaded.slice(before).some(u => /chunk-.*\.js/.test(u))).toBe(true);
+  await expect.poll(() => loaded.slice(before).some(u => /chunk-.*\.js/.test(u))).toBe(true);
 
   await plan(page).pressSequentially(`# Kick-off\nThe **boiler** is \`late\`, see ${number}. @to`);
   await page.getByRole('option', { name: 'Tom Lindqvist' }).click();

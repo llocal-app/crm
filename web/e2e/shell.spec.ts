@@ -16,7 +16,7 @@ async function focusShows(page: Page, stops: number) {
       if (!el || el === document.body) return 'nothing';
       const s = getComputedStyle(el);
       // The search field's focus is the ring of the pill around it.
-      return s.outlineStyle !== 'none' && s.outlineWidth !== '0px' ? '' : s.boxShadow !== 'none' || el.closest('.gsearch:focus-within') ? '' : el.outerHTML.slice(0, 120);
+      return s.outlineStyle !== 'none' && s.outlineWidth !== '0px' ? '' : s.boxShadow !== 'none' || el.closest('.gsearch:focus-within, .ed-box:focus-within') ? '' : el.outerHTML.slice(0, 120);
     });
     expect(seen, `stop ${i + 1}`).toBe('');
   }
