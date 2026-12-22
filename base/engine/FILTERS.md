@@ -71,6 +71,12 @@ language that passes over blanks adds `not_blank`.
 `some`, `all`, `none`, or `count` with `=`, `!=`, `<`, `<=`, `>`, `>=` and a number. Only what the
 reader may see is counted. `all` holds where there are none.
 
+## Set aside
+
+A record is left out of lists, counts, boards, reports and search while a field its object names in
+`Aside` is filled, or that field of a record it points at: `shelved boat.sold`. A filter that names the
+field asks for them too, and a record set aside still opens by its id.
+
 ## Words
 
 ```json

@@ -36,8 +36,8 @@ type Object struct {
 	Pipelines                 []Pipeline
 	May                       map[string]string
 
-	History, Words bool
-	Spans, Near    string
+	History, Words, AnyTeam   bool
+	Title, Spans, Near, Aside string
 }
 
 type View struct {

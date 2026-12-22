@@ -194,7 +194,8 @@ export class Board {
     });
   }
 
-  protected kind(g: Group) { return this.api.field(this.object().name, this.group())?.type === 'stage' ? (this.api.stage(g.value)?.category ?? '') : ''; }
+  private stage(g: Group) { return this.api.field(this.object().name, this.group())?.type === 'stage' ? this.api.stage(g.value) : undefined; }
+  protected kind(g: Group) { return this.stage(g)?.category ?? ''; }
   protected word(g: Group) { return this.kind(g) === 'won' ? t('record.won', 'Won') : this.kind(g) === 'lost' ? t('record.lost', 'Lost') : g.label; }
   protected folded(g: Group) { return !this.opened().has(g.value) && (this.kind(g) === 'lost' || (this.kind(g) === 'won' && this.wonFolds())); }
   protected shownOf(g: Group) {
@@ -232,7 +233,7 @@ export class Board {
   }
 
   private openTotals(groups: Group[], sum?: string): Totals {
-    const open = groups.filter(g => !['won', 'lost', 'solved', 'closed'].includes(this.kind(g)));
+    const open = groups.filter(g => !this.stage(g)?.is_over);
     return { count: open.reduce((n, g) => n + g.count, 0), sums: sum ? { [sum]: open.reduce((n, g) => n + (g.sums?.[sum] ?? 0), 0) } : {} };
   }
 

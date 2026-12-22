@@ -75,7 +75,8 @@ An app embeds `*engine.Engine` in an engine of its own, and each of its parts re
 own, by name:
 
 - an object that behaves unlike any other: `Making`, `Before`, `After` and `Deleting` for its
-  writes, `Trait` (what it asks for beyond that: `History` of every field, `Spans`, `Near`, `Words`),
+  writes, `Trait` (what it asks for beyond that, which a `define.Object` may say too: `History` of every field, `Spans`,
+  `Near`, `Words`, `Title` beside its name, `AnyTeam`, `Aside`),
   `Alike` for its duplicates, `Landing` for how a move's rows come in;
 - a flow's `Trigger` and `Step`; a job with `Handle` or `Repeat`, and `JobWords`;
 - `Notices` and `Noticed`, `BellLine`, a `Coming` thing on a timeline, `Talk` for the kinds of note;
@@ -115,7 +116,9 @@ source's copy, and the source to change.
 `configure(manifest, routes)` (`web/config.ts`) is an app's whole `appConfig`; a route of its own comes
 before the shared one at the same path. The manifest (`web/manifest.ts`) says the app's name, glyphs,
 words, docks, menus and Setup pages, and what the catalog can't about each of its objects (`bare`: a
-notice names it without its tile). `wordless` leaves the app's mark alone at the top left. A glyph of
+notice names it without its tile). `wordless` leaves the app's mark alone at the top left; an app of
+`apps` with `tabs` has those pages for its row; `makes` is the one thing New makes, and `beside` a
+component drawn on every page; `tones` says how a stage's category is coloured. A glyph of
 an app's own is a row of the manifest's `glyphs`, drawn in the app's sheet and named in `OwnMeanings`.
 
 What one object or one app does its own way is a part, registered by place and object, `'*'` being
@@ -171,6 +174,7 @@ In a tool's words `{app}` is the app, `{name}` its name, `{roles}` its roles and
 - `I18N_WRITE=1 go test -run TestTheCatalog ./app` extracts every `en.json` and moves a message's
   translations with its code. Then translate what it says a language lacks, and run `base/cmd/copy`.
 - An app's test names its layers, lowest first: `words.Hold(t, said, layers...)`. An app that has the
-  foundation as a dependency lists its own alone and gives `i18n.English()` for `said`.
+  foundation as a dependency lists its own alone and gives `maps.Clone(i18n.English())`, taken before
+  it lays its own, for `said`.
 - `words.Swept` fails on words written any other way; a layer's `unconverted.txt` lists the files
   still to do.

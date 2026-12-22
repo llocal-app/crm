@@ -53,6 +53,7 @@ export class Launcher {
   private asked = 0;
 
   constructor() {
+    this.shell.search = () => this.focus();
     this.router.events.subscribe(e => {
       if (!(e instanceof NavigationEnd)) return;
       this.close();
