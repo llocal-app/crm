@@ -1,7 +1,8 @@
 import { Component, ViewEncapsulation, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { Api, Rec, refusal } from '../api';
-import { Chart, Picked } from './charts';
+import { Picked } from '../plots/plot';
+import { Chart } from './charts';
 import { list, lower, num, pct } from '../format';
 import { t } from '../i18n';
 import { app } from '../manifest';

@@ -17,9 +17,11 @@ export interface Field {
 }
 export interface Section { label: string; fields: string[] }
 export interface Filter { field: string; op: string; value?: any }
+export interface Share { with: string; whom?: string; edit?: boolean; name?: string }
+export interface Standing { owner_id?: number; 'owner_id.name'?: string; is_mine: boolean; is_starred?: boolean; shared: Share[]; may_change: boolean; may_give?: boolean }
 export interface View {
   id: number; name: string; is_mine?: boolean; scope: string; filters: Filter[]; columns: string[]; sort: string[];
-  layout: string; board_field?: string; is_standard?: boolean;
+  layout: string; board_field?: string; group_field?: string; is_standard?: boolean; owner_id?: number; shared?: Share[]; may_change?: boolean;
 }
 export interface Obj {
   id: number; name: string; kind: string; label: string; plural_label: string; name_field?: string; parent_field?: string; is_custom?: boolean; default_access?: string;
@@ -32,7 +34,7 @@ export interface Pipeline { id: number; object: string; name: string; is_default
 export interface Catalog {
   objects: Obj[]; pipelines: Pipeline[]; tabs: { app: string; object: string }[];
   company: { name: string; currency: string; currency_digits: number; time_zone: string; zone_unset?: boolean; fiscal_year_month: number; language: string; languages: string[]; week_start?: number; tax_rate?: number; day_from?: number; day_to?: number };
-  me: { id: number; name: string; roles: string[]; teams: number[] | null; is_admin: boolean; language: string; language_chosen: boolean; home_app: string; queue_team_id: number | null };
+  me: { id: number; name: string; roles: string[]; teams: number[] | null; is_admin: boolean; language: string; language_chosen: boolean; home_app: string; queue_team_id: number | null; starred_views: number[]; view_columns: Record<number, string[]> };
   alone: boolean;
   sample: number;
 }
@@ -181,6 +183,7 @@ export class Api {
   list(object: string, q: Query = {}) { return firstValueFrom(this.http.get<Page>(`/api/records/${object}`, this.params(object, q))); }
   totals(object: string, q: Query, sums: string[] = []) { return firstValueFrom(this.http.get<Totals>(`/api/records/${object}`, this.params(object, q, { totals: sums.join(',') }))); }
   board(object: string, q: Query, sums: string[], group: string, each = 20) { return firstValueFrom(this.http.get<Totals>(`/api/records/${object}`, this.params(object, q, { totals: sums.join(','), group, each: String(each) }))); }
+  groups(object: string, q: Query, sums: string[], by: string, each = 20) { return firstValueFrom(this.http.get<Totals>(`/api/records/${object}`, this.params(object, q, { totals: sums.join(','), by, each: String(each) }))); }
   get(object: string, id: number, fields: string[] = []) { return firstValueFrom(this.http.get<Rec>(`/api/records/${object}/${id}`, { params: fields.length ? { fields: fields.join(',') } : {} })); }
   create(object: string, values: Rec) { return firstValueFrom(this.http.post<Rec>(`/api/records/${object}`, { values })); }
   change(object: string, id: number, values: Rec, was: Rec) { return firstValueFrom(this.http.patch<Rec>(`/api/records/${object}/${id}`, { values, was })).then(held); }
@@ -195,6 +198,7 @@ export class Api {
     this.catalog.reload();
     return saved.id;
   }
+  async keepColumns(id: number, columns: string[]) { await firstValueFrom(this.http.put(`/api/views/${id}/columns`, { columns })); this.catalog.reload(); }
   async deleteView(id: number) { await firstValueFrom(this.http.delete(`/api/views/${id}`)); this.catalog.reload(); }
   search(q: string) { return firstValueFrom(this.http.get<{ go: Place[]; records: Hit[] }>('/api/search', { params: { q } })); }
   async names(object: string, q: string) { return (await firstValueFrom(this.http.get<{ records: Hit[] }>('/api/search', { params: { q, object, names: '1' } }))).records; }

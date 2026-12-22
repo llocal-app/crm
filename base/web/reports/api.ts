@@ -1,8 +1,8 @@
 import { HttpClient } from '@angular/common/http';
-import { Service, inject } from '@angular/core';
+import { Service, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { Api, Field, Filter, Obj, Page, sentence } from '../api';
-import { dayIn, figureNum, list, monthIn, pct, span, toDate, today } from '../format';
+import { Api, Field, Filter, Obj, Page, Rec, Share, Standing, sentence } from '../api';
+import { dayIn, figureNum, list, moment, monthIn, pct, span, toDate, today } from '../format';
 import { t } from '../i18n';
 import type { Said } from '../manifest';
 import { partOf } from '../parts';
@@ -16,29 +16,34 @@ export const own = (object: string) => partOf('report', object);
 
 export interface By { field: string; by?: string }
 export interface Measure { fn: string; field?: string; since?: string; label?: string }
-export type ChartKind = 'number' | 'bars' | 'stacked' | 'line' | 'ring' | 'funnel' | 'table';
+export const plotted = ['burn', 'bands', 'dots', 'pairs', 'heat', 'calendar', 'road'] as const;
+export type ChartKind = 'number' | 'bars' | 'stacked' | 'line' | 'ring' | 'funnel' | 'table' | (typeof plotted)[number];
 export interface Definition {
   object: string; with?: string; columns?: string[]; filters?: Filter[]; scope?: string; date?: string;
   rows?: By[]; across?: By | null; values?: Measure[]; sort?: string; chart?: ChartKind | ''; running?: boolean;
+  kind?: string; inputs?: Rec; during?: string;
 }
-export interface Saved { id: number; name: string; folder: string; is_mine: boolean; template?: string; object: string; definition: Definition; may_change: boolean; updated_at: string }
+export interface Saved extends Standing { id: number; name: string; folder: string; template?: string; object: string; definition: Definition; updated_at: string }
+export interface Kind { name: string; title: string; about: string; object: string; chart: ChartKind; during?: string; inputs: Field[] }
 
-export interface Key { value: any; label: string; tone?: string; color?: string }
+export interface Key { value: any; label: string; tone?: string; color?: string; on?: string }
 export interface Cell { count: number; values: (number | string | null)[]; of?: (number | null)[] }
 export interface Bucket extends Key, Cell { cells?: (Cell | null)[]; children?: Bucket[] }
-export interface Level { field: string; label: string; kind: string; by?: string }
-export interface Figure { label: string; kind: string; fn: string; field?: string; hours?: string }
+export interface Level { field: string; label: string; kind: string; by?: string; several?: boolean }
+export interface Figure { label: string; kind: string; fn: string; field?: string; hours?: string; tone?: string }
 export interface Answer {
   object: string; lists: string; noun: [string, string]; count: number; levels: Level[]; across?: Level; columns?: Key[];
   values: Figure[]; rows: Bucket[]; totals: Cell | null; down?: (Cell | null)[]; hidden?: string[]; unseen?: string[]; sampled?: boolean;
   report?: Saved; from?: string; to?: string; target?: number | null; pace?: number | null; quotas?: { name: string; amount: number }[];
   apart?: (Cell & { tone: 'open' | 'won' | 'lost' })[];
+  kind?: string; chart?: ChartKind; inputs?: Rec; during?: string; says?: { text: string; tone?: string }[]; off?: [string, string][];
 }
 export type At = { value: any } | null;
 export const bare = (v: Figure) => v.fn === 'count' && !v.field && /^Count$/.test(v.label);
 
-export interface Tile { id?: number; report_id: number; title: string; chart: { chart?: ChartKind; target?: string; tone?: string }; width: number; height: number; report?: Saved }
-export interface Dashboard { id: number; name: string; folder: string; is_mine: boolean; template?: string; may_change: boolean; tiles: Tile[] | null; left_out?: number }
+export interface Tile { id?: number; kind: string; report_id?: number; settings: Rec; title: string; chart: { chart?: ChartKind; target?: string; tone?: string }; width: number; height: number; report?: Saved }
+export interface Dashboard extends Standing { id: number; name: string; folder: string; template?: string; is_start?: boolean; period: string; tiles: Tile[] | null; left_out?: number }
+export interface Gadget { name: string; title: string; about: string; inputs: Field[] }
 export interface Sending { every: 'day' | 'week' | 'month'; hour: number; weekday: number; recipients: number[]; next_at?: string; mail: boolean }
 
 export const cuts = (): [string, string][] => [['day', t('report.cut_day', 'Day')], ['week', t('report.cut_week', 'Week')], ['month', t('report.cut_month', 'Month')], ['quarter', t('report.cut_quarter', 'Quarter')], ['year', t('report.cut_year', 'Year')], ['age', t('report.cut_age', 'How long ago')]];
@@ -65,9 +70,14 @@ export class ReportsApi {
     for (const [k, v] of Object.entries(more)) if (v) params[k] = v;
     return params;
   }
-  list() { return firstValueFrom(this.http.get<{ reports: Saved[]; folders: string[] }>('/api/reports')); }
+  readonly kinds = signal<Kind[]>([]);
+  async list() {
+    const all = await firstValueFrom(this.http.get<{ reports: Saved[]; folders: string[]; kinds: Kind[] }>('/api/reports'));
+    this.kinds.set(all.kinds);
+    return all;
+  }
   get(id: number) { return firstValueFrom(this.http.get<Saved>(`/api/reports/${id}`)); }
-  save(report: { id?: number; name: string; folder: string; definition: Definition }) {
+  save(report: { id?: number; name: string; folder: string; definition: Definition; shared?: Share[] }) {
     return firstValueFrom(report.id ? this.http.put<Saved>(`/api/reports/${report.id}`, report) : this.http.post<Saved>('/api/reports', report));
   }
   remove(id: number) { return firstValueFrom(this.http.delete(`/api/reports/${id}`)); }
@@ -87,10 +97,17 @@ export class ReportsApi {
 
   dashboards() { return firstValueFrom(this.http.get<Dashboard[]>('/api/dashboards')); }
   dashboard(id: number) { return firstValueFrom(this.http.get<Dashboard>(`/api/dashboards/${id}`)); }
-  saveDashboard(d: { id?: number; name: string; folder: string; tiles: Tile[] }) {
+  saveDashboard(d: { id?: number; name: string; folder: string; tiles: Omit<Tile, 'report'>[]; period?: string; shared?: Share[] }) {
     return firstValueFrom(d.id ? this.http.put<Dashboard>(`/api/dashboards/${d.id}`, d) : this.http.post<Dashboard>('/api/dashboards', d));
   }
   removeDashboard(id: number) { return firstValueFrom(this.http.delete(`/api/dashboards/${id}`)); }
+  startWith(id: number, on: boolean) { return firstValueFrom(on ? this.http.post(`/api/dashboards/${id}/start`, {}) : this.http.delete(`/api/dashboards/${id}/start`)); }
+  async gadgets() {
+    const all = await firstValueFrom(this.http.get<{ gadgets: Gadget[]; reports: Kind[] }>('/api/gadgets'));
+    this.kinds.set(all.reports);
+    return all;
+  }
+  gadget(kind: string, settings: Rec) { return firstValueFrom(this.http.get<unknown>(`/api/gadgets/${kind}`, { params: { settings: JSON.stringify(settings) } })); }
   addTile(dashboard: number, report_id: number) { return firstValueFrom(this.http.post(`/api/dashboards/${dashboard}/tiles`, { report_id })); }
 
   beside(def: Definition): { object: Obj; label: string; prefix: string } | undefined {
@@ -147,7 +164,8 @@ export class ReportsApi {
 
   group(key: Key, level: Level | undefined, long = false): string {
     if (key.value == null) return none();
-    const v = String(key.value);
+    const v = String(key.on ?? key.value);
+    if (level?.kind === 'datetime') return key.label ? t('report.at', '{what} · {when}', { what: key.label, when: moment(v) }) : moment(v);
     if (level?.kind === 'date' && level.by !== 'age') {
       const thisYear = v.slice(0, 4) === today().slice(0, 4);
       switch (level.by) {
@@ -163,6 +181,7 @@ export class ReportsApi {
 
 export function chosen(def: Definition, answer: Answer | undefined, api: Api): ChartKind {
   if (def.chart) return def.chart;
+  if (def.kind) return answer?.chart ?? 'number';
   const rows = def.rows ?? [];
   if (!rows.length && !def.across) return def.values?.length || !def.columns?.length ? 'number' : 'table';
   const first = answer?.levels[0];

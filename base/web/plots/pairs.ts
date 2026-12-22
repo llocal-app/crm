@@ -1,0 +1,59 @@
+import { Component, computed } from '@angular/core';
+import { Bucket, Cell, Key } from '../reports/api';
+import { t } from '../i18n';
+import { toned } from './paint';
+import { Plot, TipBox } from './plot';
+
+interface Bar { cell: Cell | null | undefined; v: number; column?: Key }
+
+@Component({
+  selector: 'app-pairs',
+  imports: [TipBox],
+  template: `
+    @let g = drawn();
+    <svg class="pl-svg" [attr.width]="w()" [attr.height]="h()" role="group" [attr.aria-label]="g.names.join(', ')">
+      @for (p of g.pairs; track $index) {
+        <g (pointermove)="over($event, p.row, p.bars)">
+          <rect class="slot" [attr.x]="p.x" y="0" [attr.width]="g.slot" [attr.height]="g.floor" />
+          @for (b of p.bars; track $index) {
+            <path class="bar" tabindex="0" role="button" [attr.aria-label]="p.name + ', ' + g.names[$index] + ': ' + say(b.v, g.figs[$index], true)" [attr.d]="b.d" [attr.fill]="g.colors[$index]" (click)="open(p.row, b, p.name)" (keydown.enter)="open(p.row, b, p.name)" />
+            @if (g.wide || $index === 1) {<text class="fig" [class.first]="$index === 0" [attr.x]="b.x" [attr.y]="b.y - 6" text-anchor="middle">{{ say(b.v, g.figs[$index]) }}</text>}
+          }
+          @if (p.said) {<text class="day" [attr.x]="p.x + g.slot / 2" [attr.y]="h() - 4" text-anchor="middle">{{ p.said }}</text>}
+        </g>
+      }
+      <path class="floor" [attr.d]="'M0 ' + g.floor + 'H' + w()" />
+      @if (g.usual; as u) {<path class="guide" [attr.d]="'M0 ' + u.y + 'H' + w()" /><text class="name on-bars" [attr.x]="w()" [attr.y]="u.y - 6" text-anchor="end">{{ u.said }}</text>}
+    </svg>
+    <p class="ch-keys" aria-hidden="true">@for (n of g.names; track $index) {<span><i [style.background]="g.colors[$index]"></i>{{ n }}</span>}</p>
+    @if (tip(); as p) {<app-tip [of]="p" />}
+  `,
+})
+export class Pairs extends Plot {
+  protected readonly drawn = computed(() => {
+    const a = this.answer(), two = a.columns?.length === 2 && a.values.length < 2, figs = two ? [0, 0] : [0, 1], floor = this.h() - 24, w = this.w();
+    const names = two ? a.columns!.map(c => this.reports.group(c, a.across)) : a.values.slice(0, 2).map(v => v.label);
+    const colors = two ? a.columns!.map((c, i) => toned(c.tone, toned(i ? '' : 'plan', 'var(--accent-fill)'))) : a.values.slice(0, 2).map((v, i) => toned(v.tone, toned(i ? '' : 'plan', 'var(--accent-fill)')));
+    const of = (r: Bucket): Bar[] => figs.map((f, i) => { const cell = two ? r.cells?.[i] : r, v = a.values.length ? cell?.values[f] : cell?.count; return { cell, v: typeof v === 'number' ? v : 0, column: two ? a.columns![i] : undefined }; });
+    const all = a.rows.map(row => ({ row, bars: of(row) })), usual = a.kind ? a.totals?.values[1] : undefined;
+    const most = Math.max(1e-9, ...all.flatMap(p => p.bars.map(b => b.v)), typeof usual === 'number' ? usual : 0), y = (v: number) => floor - (v / most) * (floor - 24);
+    const slot = w / Math.max(1, all.length), bw = Math.min(34, slot * 0.34), every = Math.ceil(54 / slot);
+    const bar = (x: number, v: number) => { const top = y(v), r = Math.min(4, bw / 2, floor - top); return `M${x} ${floor}V${top + r}q0 ${-r} ${r} ${-r}h${bw - 2 * r}q${r} 0 ${r} ${r}V${floor}z`; };
+    return {
+      floor, slot, names, colors, figs, wide: slot > 84,
+      pairs: all.map(({ row, bars }, i) => {
+        const x = slot * i, mid = x + slot / 2, name = this.named(row);
+        return { row, x, name, said: i % every === 0 ? (name.length * 7 > slot * every ? name.slice(0, Math.max(3, Math.floor((slot * every) / 7) - 1)) + '…' : name) : '', bars: bars.map((b, j) => ({ ...b, x: mid + (j ? 1 : -1) * (bw / 2 + 1), y: y(b.v), d: bar(j ? mid + 1 : mid - 1 - bw, b.v) })) };
+      }),
+      usual: typeof usual === 'number' ? { y: y(usual), said: t('plot.average', '{figure} on average', { figure: this.say(usual, 1) }) } : undefined,
+    };
+  });
+
+  protected over(e: PointerEvent, row: Bucket, bars: Bar[]) {
+    const g = this.drawn();
+    this.hover(e, this.named(row, true), bars.map((b, i) => ({ color: g.colors[i], label: g.names[i], value: this.say(b.v, g.figs[i], true) })));
+  }
+  protected open(row: Bucket, b: Bar, name: string) {
+    this.pick(b.column ? [{ value: row.value }, null, { value: b.column.value }] : [{ value: row.value }], b.column ? `${name} · ${this.reports.group(b.column, this.answer().across)}` : name, b.cell);
+  }
+}
