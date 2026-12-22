@@ -42,7 +42,7 @@ func (e *Engine) post(ctx context.Context, a alert) error {
 	var got struct {
 		TS string `json:"ts"`
 	}
-	err := e.slackCall(ctx, "chat.postMessage", url.Values{"channel": {a.to}, "text": {cut(a.text, 3000)}, "blocks": {string(raw)}, "unfurl_links": {"false"}}, &got)
+	err := e.slackCall(ctx, "chat.postMessage", url.Values{"channel": {a.to}, "text": {base.Cut(a.text, 3000)}, "blocks": {string(raw)}, "unfurl_links": {"false"}}, &got)
 	var wait *base.RateLimited
 	if errors.As(err, &wait) {
 		// Slack asked to wait: the run waits and tries again, and only what came of that is logged.
@@ -80,7 +80,7 @@ func (e *Engine) logAlert(ctx context.Context, a alert, state, why, ts string) e
 		name = cmp.Or(name, a.to)
 	}
 	_, err := e.DB().ExecContext(ctx, `INSERT INTO slack_alert (record_id, flow_id, sent_by, through, sent_to, sent_to_name, state, error, ts, sent_at) VALUES (nullif(?, 0), nullif(?, 0), ?, ?, ?, ?, ?, ?, nullif(?, ''), ?)`,
-		a.record, a.flow, by, through, a.to, cut(name, 255), state, cut(why, 500), ts, e.Stamp())
+		a.record, a.flow, by, through, a.to, base.Cut(name, 255), state, base.Cut(why, 500), ts, e.Stamp())
 	e.Changed(base.Event{Object: "connection", ID: 0})
 	return err
 }
@@ -128,7 +128,7 @@ func (e *Engine) facts(ctx context.Context, v *base.Viewer, o *base.Object, id i
 			said = c.Said(ctx, e.DB(), o.Field(n), row[n])
 		}
 		if said != "" {
-			out = append(out, map[string]any{"type": "mrkdwn", "text": "*" + mrkdwn(o.Field(n).Label) + "*\n" + mrkdwn(cut(said, 200))})
+			out = append(out, map[string]any{"type": "mrkdwn", "text": "*" + mrkdwn(o.Field(n).Label) + "*\n" + mrkdwn(base.Cut(said, 200))})
 		}
 	}
 	return out, nil

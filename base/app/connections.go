@@ -1,0 +1,85 @@
+package app
+
+import (
+	"net/http"
+	"net/url"
+	"strconv"
+
+	"github.com/llocal-app/crm/base/engine"
+	"github.com/llocal-app/crm/base/i18n"
+)
+
+type connections struct {
+	Sealing     bool                `json:"sealing"`
+	Systems     []string            `json:"systems"`
+	Apps        []engine.App        `json:"apps,omitempty"`
+	Connections []engine.Connection `json:"connections"`
+}
+
+func (a *App) connections(v *engine.Viewer, r *http.Request) (any, error) {
+	out := connections{Sealing: a.E.Sealing()}
+	var err error
+	if out.Connections, err = a.E.Connections(r.Context(), v); err != nil {
+		return nil, err
+	}
+	if v.Admin {
+		if out.Apps, err = a.E.Apps(r.Context(), v); err != nil {
+			return nil, err
+		}
+	}
+	out.Systems, err = a.E.ReadySystems(r.Context())
+	return out, err
+}
+
+func (a *App) connectionRoutes(on shared) {
+	on.Get("/api/connections", a.As(a.connections))
+	on.Get("/api/setup/connections", a.As(a.connections))
+	on.Put("/api/setup/connections/{kind}", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
+		var in engine.AppSpec
+		if err := Sent(r, &in); err != nil {
+			return nil, err
+		}
+		if err := a.E.SaveApp(r.Context(), v, r.PathValue("kind"), in); err != nil {
+			return nil, err
+		}
+		return a.connections(v, r)
+	}))
+	on.Post("/api/connections/{kind}/start", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
+		var in struct {
+			Mailbox string `json:"mailbox"`
+			Team    *int64 `json:"team_id"`
+		}
+		if err := Sent(r, &in); err != nil {
+			return nil, err
+		}
+		address, err := a.E.Connect(r.Context(), v, r.PathValue("kind"), in.Mailbox, in.Team)
+		return map[string]string{"url": address}, err
+	}))
+	on.Get("/api/connect/return", a.connected)
+	on.Delete("/api/connections/{id}", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
+		return nil, a.E.Disconnect(r.Context(), v, ID(r))
+	}))
+}
+
+func (a *App) connected(w http.ResponseWriter, r *http.Request) {
+	v, err := a.Viewer(r)
+	if err == nil && v == nil {
+		err = engine.Refusing(http.StatusUnauthorized, i18n.T("connect.sign_in", "Sign in to connect a mailbox."))
+	}
+	var id int64
+	if err == nil {
+		q := r.URL.Query()
+		id, err = a.E.Connected(r.Context(), v, q.Get("state"), q.Get("code"), q.Get("error"))
+	}
+	// Back only to the app's own page, whatever the request names.
+	to := "/connections?connected=" + strconv.FormatInt(id, 10)
+	if refusal, ok := err.(*engine.Error); ok {
+		to = "/connections?refused=" + url.QueryEscape(refusal.Error())
+	} else if err != nil {
+		Failed(w, r, err, v != nil && v.Admin)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	http.Redirect(w, r, to, http.StatusSeeOther)
+}

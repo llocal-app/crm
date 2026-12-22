@@ -438,7 +438,7 @@ func (h hubspot) Page(ctx context.Context, p *base.Pulling, object, at string) (
 				if types[k] == "picklist" || types[k] == "multi_picklist" {
 					l.Fields[k] = h.label(p, object, k, base.TextOf(v))
 				} else if p.Keys["html:"+object+"."+k] != "" {
-					l.Fields[k] = htmlText(base.TextOf(v))
+					l.Fields[k] = base.HTMLText(base.TextOf(v))
 				}
 			}
 		}
@@ -478,7 +478,7 @@ func (h hubspot) Page(ctx context.Context, p *base.Pulling, object, at string) (
 			l.Fields["Date"] = l.Fields["hs_timestamp"]
 			l.Fields["Subject"] = cmp.Or(raw("hs_email_subject"), raw("hs_call_title"), raw("hs_meeting_title"))
 			// Notes, calls and meetings are written formatted there, and a mail may be only so.
-			l.Fields["Body"] = htmlText(cmp.Or(raw("hs_note_body"), raw("hs_call_body"), raw("hs_email_text"), raw("hs_email_html"), raw("hs_meeting_body")))
+			l.Fields["Body"] = base.HTMLText(cmp.Or(raw("hs_note_body"), raw("hs_call_body"), raw("hs_email_text"), raw("hs_email_html"), raw("hs_meeting_body")))
 			l.Fields["Outcome"] = cmp.Or(base.TextOf(l.Fields["hs_call_disposition"]), base.TextOf(l.Fields["hs_meeting_outcome"]))
 			dir := strings.ToUpper(cmp.Or(raw("hs_call_direction"), raw("hs_email_direction")))
 			if strings.Contains(dir, "INBOUND") || strings.HasPrefix(dir, "INCOMING") {

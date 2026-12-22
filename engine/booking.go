@@ -603,7 +603,7 @@ func (e *Engine) Book(ctx context.Context, slug string, in Booking) (string, err
 	for i, q := range p.Questions {
 		if answer := ""; i < len(in.Answers) {
 			answer = strings.TrimSpace(in.Answers[i])
-			in.Answers[i] = cut(answer, 2000)
+			in.Answers[i] = base.Cut(answer, 2000)
 			if q.Required && answer == "" {
 				bad = append(bad, base.FieldError{Field: fmt.Sprintf("q%d", i), Text: q.Label + ": an answer, please."})
 			}
@@ -639,7 +639,7 @@ func (e *Engine) Book(ctx context.Context, slug string, in Booking) (string, err
 		if err != nil {
 			return err
 		}
-		if id, err = w.Create("event", map[string]any{"subject": cut(p.Name+" with "+in.Name, 255), "type": "Meeting", "start_at": start.UTC().Format(base.Stamp),
+		if id, err = w.Create("event", map[string]any{"subject": base.Cut(p.Name+" with "+in.Name, 255), "type": "Meeting", "start_at": start.UTC().Format(base.Stamp),
 			"end_at": start.Add(time.Duration(in.Minutes) * time.Minute).UTC().Format(base.Stamp), "who_id": person, "owner_id": host, "description": base.Nullable(strings.Join(lines, "\n\n")), "location": base.Nullable(p.Place), "show_as": "busy"}); err != nil {
 			return err
 		}
@@ -723,7 +723,7 @@ func (w *work) lead(email, name string, owner int64) (int64, error) {
 	if slices.Contains(base.FreeMailDomains, domain) {
 		company = name
 	}
-	return w.Create("lead", map[string]any{"first_name": base.Nullable(first), "last_name": cut(last, 80), "email": email, "company": cut(company, 255), "owner_id": owner})
+	return w.Create("lead", map[string]any{"first_name": base.Nullable(first), "last_name": base.Cut(last, 80), "email": email, "company": base.Cut(company, 255), "owner_id": owner})
 }
 
 // booked reads a booking behind a booker's token.

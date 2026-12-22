@@ -1631,6 +1631,13 @@ func (c *Catalog) shape(f *Field, fm *FieldMap, raw any) (any, error) {
 	return text, nil
 }
 
+func Cut(s string, n int) string {
+	if len(s) > n {
+		return s[:n]
+	}
+	return s
+}
+
 func Clip(s string) string {
 	if utf8.RuneCountInString(s) > 40 {
 		return string([]rune(s)[:40]) + "…"

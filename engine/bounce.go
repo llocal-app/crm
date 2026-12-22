@@ -82,7 +82,7 @@ func readReport(raw io.Reader) (*failure, error) {
 // bounced, each address that failed is marked and its sequences stop. A report that can't be
 // read is let go: it is never anything else.
 func (e *Engine) undelivered(ctx context.Context, b *supportBox, m Message) error {
-	box, err := e.open(ctx, b)
+	box, err := e.OpenBox(ctx, b.Box)
 	if err != nil {
 		return err
 	}
@@ -96,7 +96,7 @@ func (e *Engine) undelivered(ctx context.Context, b *supportBox, m Message) erro
 		return nil
 	}
 	if f.original != "" {
-		r := ref(f.original)
+		r := base.MailRef(f.original)
 		var item int64
 		if err := e.DB().QueryRowContext(ctx, `UPDATE item SET delivery = 'bounced' WHERE ref_key = ? AND ref = ? AND direction = 'out' RETURNING id`, base.RefKey(r), r).Scan(&item); err == nil {
 			e.Changed(base.Event{Object: "activity", ID: item})

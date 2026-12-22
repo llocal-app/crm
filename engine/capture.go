@@ -142,17 +142,7 @@ func (k *capturer) noisy(a string) bool {
 
 // bulk says a message's headers mark it as sent by a machine or to a list.
 func bulk(m Message) bool {
-	h := map[string]string{}
-	for name, v := range m.Headers {
-		h[strings.ToLower(name)] = strings.ToLower(strings.TrimSpace(v))
-	}
-	return autoSent(h) || h["list-id"] != "" || h["list-unsubscribe"] != ""
-}
-
-// autoSent says headers mark a message as an automatic reply or bulk.
-func autoSent(h map[string]string) bool {
-	return h["auto-submitted"] != "" && h["auto-submitted"] != "no" || slices.Contains([]string{"bulk", "junk", "list", "auto_reply"}, h["precedence"]) ||
-		h["x-autoreply"] != "" || h["x-autorespond"] != ""
+	return m.Automatic() || m.Header("List-Id") != "" || m.Header("List-Unsubscribe") != ""
 }
 
 // gone says a person said one of these refs is not sales, or it is a private event's.
@@ -544,7 +534,7 @@ func (e *Engine) DecideUnfiled(ctx context.Context, v *base.Viewer, d Decision) 
 		if last == "" {
 			first, last = "", cmp.Or(first, strings.SplitN(u.Address, "@", 2)[0])
 		}
-		lead = map[string]any{"email": u.Address, "first_name": base.Nullable(cut(first, 80)), "last_name": cut(last, 80)}
+		lead = map[string]any{"email": u.Address, "first_name": base.Nullable(base.Cut(first, 80)), "last_name": base.Cut(last, 80)}
 		if _, domain, _ := strings.Cut(u.Address, "@"); !u.Free {
 			name, _, _ := strings.Cut(domain, ".")
 			lead["company"], lead["website"] = strings.ToUpper(name[:1])+name[1:], domain
@@ -569,7 +559,7 @@ func (e *Engine) DecideUnfiled(ctx context.Context, v *base.Viewer, d Decision) 
 				return err
 			}
 		}
-		detail := map[string]any{"act": d.Act, "about": u.Subject, "reason": cut(strings.TrimSpace(d.Reason), 500)}
+		detail := map[string]any{"act": d.Act, "about": u.Subject, "reason": base.Cut(strings.TrimSpace(d.Reason), 500)}
 		if out.Record != 0 {
 			detail["record_id"] = out.Record
 		}

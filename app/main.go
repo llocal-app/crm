@@ -1,8 +1,6 @@
 package app
 
 import (
-	"context"
-	"database/sql"
 	"encoding/json"
 	"io"
 	"io/fs"
@@ -69,16 +67,6 @@ func (a *api) home() {
 		}
 		return *team, nil
 	}})
-	a.Mail = app.Mail{
-		On: func(ctx context.Context) (on bool, err error) {
-			return on, a.DB.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM mailbox)`).Scan(&on)
-		},
-		Send: func(ctx context.Context, tx *sql.Tx, l app.Letter) error {
-			_, err := tx.ExecContext(ctx, `INSERT INTO outbox (purpose, user_id, to_addresses, subject, body, notification_id, created_at, send_at) VALUES ('report', ?, json_array(?), ?, ?, ?, ?6, ?6)`,
-				l.From, l.To, l.Subject, l.Body, l.Notice, a.e.Stamp())
-			return err
-		},
-	}
 }
 
 var signature = regexp.MustCompile(`\b([0-9]+)-[0-9a-f]{32}\b`)

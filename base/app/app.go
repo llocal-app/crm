@@ -36,7 +36,6 @@ type App struct {
 	Home      func(*engine.Viewer) string
 	Checklist func(context.Context, *engine.Viewer) ([]Step, error)
 	Beside    func(context.Context, *engine.Viewer, Ran) (map[string]any, error)
-	Mail      Mail
 	Ready     Ready
 
 	roles    []recipe.Role
@@ -93,6 +92,7 @@ func Start(s Spec, k *kit.App) (*App, error) {
 	a.Home, a.Checklist = a.home, a.steps
 	a.Live = newHub(a.Viewer, e.Sees)
 	e.People, e.Data, e.URL, e.Changed = a.person, k.Files, os.Getenv("LLOCAL_URL"), a.Live.publish
+	e.Title = s.Title
 	e.SetKey(key)
 	for _, part := range s.Parts {
 		part(a)
@@ -101,7 +101,7 @@ func Start(s Spec, k *kit.App) (*App, error) {
 	a.seen = append(a.seen, seen...)
 	on := shared{a}
 	for _, routes := range []func(shared){a.recordRoutes, a.screenRoutes, a.stageRoutes, a.timelineRoutes, a.sameRoutes, a.flowRoutes, a.reportRoutes, a.dashboardRoutes,
-		a.accessRoutes, a.myRoutes, a.setupRoutes, a.importRoutes, a.integrationRoutes, a.skillRoutes, a.workRoutes} {
+		a.accessRoutes, a.myRoutes, a.setupRoutes, a.importRoutes, a.integrationRoutes, a.connectionRoutes, a.hoursRoutes, a.skillRoutes, a.workRoutes} {
 		routes(on)
 	}
 	return a, a.readyMade(ctx)

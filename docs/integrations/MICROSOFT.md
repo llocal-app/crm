@@ -1,6 +1,7 @@
 # Microsoft 365: what the CRM calls, as Microsoft's documents say
 
-Read from learn.microsoft.com on 2026-12-06. `engine/connect.go` and `engine/microsoft.go` make
+Read from learn.microsoft.com on 2026-12-06. `base/engine/connect.go`,
+`base/engine/outlook.go` and `engine/microsoft.go` make
 these calls and no others, to these hosts only: `login.microsoftonline.com`,
 `graph.microsoft.com`, and an upload session's own address at `outlook.office.com`. A link Graph gives (`@odata.nextLink`, `@odata.deltaLink`) is followed
 only when it is Graph's own. Where a document did not say something, it is marked *not

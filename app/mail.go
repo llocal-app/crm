@@ -2,7 +2,6 @@ package app
 
 import (
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 
@@ -22,12 +21,9 @@ import (
 //	GET    /api/setup/connections                  the same, for Setup
 //	PUT    /api/setup/connections/{kind}           the company's app at google ({client_file}) or microsoft ({tenant, client_id}; the first save makes the certificate to upload), for an Admin
 //	PUT    /api/setup/mail                         {notice_mailbox_id, mail_days, personal_mail, sequence_daily_limit}, for an Admin
-//	POST   /api/connections/{kind}/start           {mailbox: personal | support | test, team_id}: the address to send the browser to; support and test are an Admin's
-//	GET    /api/connect/return?state=&code=&error= the provider's return: finishes the sign-in the same person started, then back to /connections
 //	POST   /api/connections/practice               a practice mailbox and calendar at the person's own address: what is written through it goes to nobody; for an Admin
 //	POST   /api/connections/ask                    {about: "" | chat}: tell every Admin, once a day at most, that the person asks for mail (or Slack, Teams or Zoom) to be set up: {asked_at}
 //	POST   /api/practice/mail                      {to, from, name, subject, text, reply_to}: a message made to arrive in a practice mailbox; for an Admin
-//	DELETE /api/connections/{id}                   disconnect: the token forgotten (revoked at Google), what it brought in kept; the person's own, or an Admin
 //	POST   /api/connections/failures/{id}/retry    a failed slice of a sync read again now
 //	GET    /api/mail/offers                        senders nobody knows at known accounts' domains, offered as contacts
 //	POST   /api/mail/offers/{id}                   {take}: make the contact, or wave the offer away
@@ -79,39 +75,6 @@ func (a *api) mailRoutes() {
 		}
 		return nil, a.e.SetMailSettings(r.Context(), v, in)
 	}))
-	a.Post("/api/connections/{kind}/start", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
-		var in struct {
-			Mailbox string `json:"mailbox"`
-			Team    *int64 `json:"team_id"`
-		}
-		if err := app.Sent(r, &in); err != nil {
-			return nil, err
-		}
-		address, err := a.e.Connect(r.Context(), v, r.PathValue("kind"), in.Mailbox, in.Team)
-		return map[string]string{"url": address}, err
-	}))
-	a.Get("/api/connect/return", func(w http.ResponseWriter, r *http.Request) {
-		v, err := a.Viewer(r)
-		if err == nil && v == nil {
-			err = &base.Error{Status: http.StatusUnauthorized, Text: "Sign in to connect a mailbox."}
-		}
-		var id int64
-		if err == nil {
-			q := r.URL.Query()
-			id, err = a.e.Connected(r.Context(), v, q.Get("state"), q.Get("code"), q.Get("error"))
-		}
-		// Back only to the CRM's own page, whatever the request names.
-		to := "/connections?connected=" + strconv.FormatInt(id, 10)
-		if refusal, ok := err.(*base.Error); ok {
-			to = "/connections?refused=" + url.QueryEscape(refusal.Error())
-		} else if err != nil {
-			app.Failed(w, r, err, v != nil && v.Admin)
-			return
-		}
-		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("Referrer-Policy", "no-referrer")
-		http.Redirect(w, r, to, http.StatusSeeOther)
-	})
 	a.Post("/api/connections/practice", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
 		made, err := a.e.Practice(r.Context(), v)
 		return map[string]int64{"id": made}, err
@@ -132,9 +95,6 @@ func (a *api) mailRoutes() {
 			return nil, err
 		}
 		return nil, a.e.Arrive(r.Context(), v, in)
-	}))
-	a.Delete("/api/connections/{id}", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
-		return nil, a.e.Disconnect(r.Context(), v, app.ID(r))
 	}))
 	a.Post("/api/connections/failures/{id}/retry", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
 		return nil, a.e.RetrySlice(r.Context(), v, app.ID(r))
