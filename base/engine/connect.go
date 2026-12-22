@@ -24,27 +24,19 @@ import (
 	"github.com/llocal-app/crm/base/i18n"
 )
 
-// Connections: a company's own app at Google or Microsoft, set up once by an Admin, and each
-// authorisation under it: a person's mailbox and calendar, or a shared support mailbox. The
-// sign-in is OAuth's code flow; its state is good once, for ten minutes, for the person who
-// started it. Every call goes to the provider's own hosts and nowhere else, through the same
-// guard on outside addresses a flow's calls take. docs/integrations/GOOGLE.md and docs/integrations/MICROSOFT.md say what the
-// vendors' documents say each call is.
-
-// App is the company's own app at a provider, as Setup shows it, with what to enter there.
 type App struct {
 	Kind        string   `json:"kind"`
-	State       string   `json:"state"` // draft, ready, failing
+	State       string   `json:"state"`
 	ClientID    string   `json:"client_id"`
 	Tenant      string   `json:"tenant,omitempty"`
 	HasSecret   bool     `json:"has_secret"`
-	Certificate string   `json:"certificate,omitempty"` // Microsoft: the PEM to upload, so no secret crosses
+	Certificate string   `json:"certificate,omitempty"`
 	TestedAt    *string  `json:"tested_at"`
 	TestedAs    *string  `json:"tested_as"`
-	Name        string   `json:"app_name"`       // what to call the app there
-	Return      string   `json:"return_address"` // the redirect URI to enter there
-	Scopes      []string `json:"scopes"`         // the permissions to add there
-	Notes       []string `json:"notes"`          // what to know before starting, one a line
+	Name        string   `json:"app_name"`
+	Return      string   `json:"return_address"`
+	Scopes      []string `json:"scopes"`
+	Notes       []string `json:"notes"`
 }
 
 func (e *Engine) Apps(ctx context.Context, v *Viewer) ([]App, error) {
@@ -81,16 +73,12 @@ func (e *Engine) returnAddress() string {
 	return strings.TrimSuffix(e.URL, "/") + "/api/connect/return"
 }
 
-// AppSpec is what an Admin gives back: Google's downloaded client file, or Microsoft's tenant
-// and application ids.
 type AppSpec struct {
 	ClientFile string `json:"client_file"`
 	Tenant     string `json:"tenant"`
 	ClientID   string `json:"client_id"`
 }
 
-// SaveApp keeps the company's app at a provider. For Microsoft the first save makes the key
-// pair whose certificate is uploaded there. For an Admin.
 func (e *Engine) SaveApp(ctx context.Context, v *Viewer, kind string, a AppSpec) error {
 	if err := OnlyAdmin(v); err != nil {
 		return err
@@ -121,7 +109,6 @@ func (e *Engine) SaveApp(ctx context.Context, v *Viewer, kind string, a AppSpec)
 			return err
 		}
 		client, secret = file.Web.ClientID, sealed
-		// The project it is in, kept only to link straight to the client's pages at Google.
 		if googleProject.MatchString(file.Web.ProjectID) {
 			tenant = file.Web.ProjectID
 		}
@@ -170,8 +157,6 @@ func nullBytes(b []byte) any {
 	return b
 }
 
-// keyPair makes the RSA key the CRM signs Microsoft's client assertions with, and a
-// self-signed certificate of it to upload there, valid two years.
 func keyPair(name string, now time.Time) ([]byte, string, error) {
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
@@ -188,16 +173,10 @@ func keyPair(name string, now time.Time) ([]byte, string, error) {
 	return private, string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})), err
 }
 
-// googleProject is a project id as Google Cloud makes them.
 var googleProject = regexp.MustCompile(`^[a-z][a-z0-9-]{4,28}[a-z0-9]$`)
 
 var regexpGUID = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
-// The sign-in -------------------------------------------------------------------------------
-
-// Connect starts a connection: the address to send the person's browser to. What it connects
-// is the person's own mailbox and calendar, a support mailbox for a team (an Admin's), or the
-// Admin's Test of the company's app.
 func (e *Engine) Connect(ctx context.Context, v *Viewer, kind, mailbox string, team *int64) (string, error) {
 	if v == nil || v.ID == 0 {
 		return "", Refusing(403, i18n.T("connect.signed_in", "Only someone signed in connects a mailbox."))
@@ -249,8 +228,6 @@ func (e *Engine) Connect(ctx context.Context, v *Viewer, kind, mailbox string, t
 	return address + q.Encode(), nil
 }
 
-// ungranted are the permissions Google was asked for and not given, as its console names them:
-// its token's scope lists what the person ticked.
 func (a *app) ungranted(granted string) []string {
 	if a.kind != "google" {
 		return nil
@@ -264,9 +241,6 @@ func (a *app) ungranted(granted string) []string {
 	return out
 }
 
-// Connected finishes a connection the person started, with what the provider sent back: the
-// state, good once, for ten minutes, for them alone; and the code, or the provider's refusal.
-// It answers the connection made, 0 for a Test.
 func (e *Engine) Connected(ctx context.Context, v *Viewer, state, code, refused string) (int64, error) {
 	if v == nil || v.ID == 0 {
 		return 0, Refusing(403, i18n.T("connect.sign_in", "Sign in to connect a mailbox."))
@@ -305,7 +279,6 @@ func (e *Engine) Connected(ctx context.Context, v *Viewer, state, code, refused 
 		return 0, err
 	}
 	c := &Conn{kind: kind, tok: tok, app: a}
-	// Google asks for each permission with a box of its own: one left unticked is said, and nothing is kept.
 	if missing := a.ungranted(tok.Scope); len(missing) > 0 {
 		e.revoke(ctx, c)
 		return 0, Refusing(400, i18n.T("connect.unticked", "Google wasn't given every permission {app} asks for ({missing}): on Google's screen tick Select all, then try again.", "missing", strings.Join(missing, ", ")))
@@ -372,7 +345,6 @@ func (e *Engine) Connected(ctx context.Context, v *Viewer, state, code, refused 
 	return connection, e.Load(ctx)
 }
 
-// whoIs is the address a connection's token belongs to.
 func (e *Engine) whoIs(ctx context.Context, c *Conn) (string, error) {
 	var got struct {
 		Email, Mail, UserPrincipalName string
@@ -391,8 +363,6 @@ func (e *Engine) whoIs(ctx context.Context, c *Conn) (string, error) {
 	return account, nil
 }
 
-// revoke tells Google to forget a token. Microsoft has no call that forgets one token: its
-// refresh token is dropped here, and removing the app's consent there forgets the rest.
 func (e *Engine) revoke(ctx context.Context, c *Conn) {
 	if c.kind != "google" {
 		return
@@ -407,8 +377,6 @@ func (e *Engine) revoke(ctx context.Context, c *Conn) {
 	}
 }
 
-// Disconnect forgets a connection's token, at the provider too where it can, and keeps what
-// it brought in. For the person who connected it, or an Admin.
 func (e *Engine) Disconnect(ctx context.Context, v *Viewer, id int64) error {
 	if v == nil || v.ID == 0 {
 		return Refusing(403, i18n.T("connect.sign_in_out", "Sign in to disconnect a mailbox."))
@@ -431,7 +399,6 @@ func (e *Engine) Disconnect(ctx context.Context, v *Viewer, id int64) error {
 		if err := w.Exec(`UPDATE mailbox SET is_active = 0 WHERE connection_id = ?`, id); err != nil {
 			return err
 		}
-		// Where no one signs in, the secret is the company's app's: disconnecting forgets it.
 		if err := w.Exec(`UPDATE integration SET secret = NULL, state = 'draft', tested_at = NULL, tested_as = NULL, updated_at = ? WHERE kind IN (`+e.kindsOf(func(s *System) bool { return s.Notes != nil && !s.SignIn })+`)
 			AND id = (SELECT integration_id FROM connection WHERE id = ?)`, w.Now, id); err != nil {
 			return err
@@ -445,7 +412,6 @@ func taken(address string) error {
 	return Refusing(409, i18n.T("connect.taken", "{address} is connected already, by someone else or as another kind of mailbox.", "address", address))
 }
 
-// Connection is one authorisation, with its mailboxes and its failed slices.
 type Connection struct {
 	ID           int64           `json:"id"`
 	System       string          `json:"system"`
@@ -453,30 +419,27 @@ type Connection struct {
 	User         *int64          `json:"user_id"`
 	UserName     *string         `json:"user_id.name"`
 	Granted      []string        `json:"granted"`
-	State        string          `json:"state"` // connected, failing, reconnect, disconnected
+	State        string          `json:"state"`
 	Error        string          `json:"error"`
 	ConnectedAt  string          `json:"connected_at"`
-	ExpiresAt    *string         `json:"expires_at"` // Google's Testing mode: connect again by then
+	ExpiresAt    *string         `json:"expires_at"`
 	Disconnected *string         `json:"disconnected_at"`
 	Mailboxes    []MailboxStatus `json:"mailboxes"`
 	Failures     []SliceFailure  `json:"failures"`
 }
 
-// MailboxStatus is where a mailbox's sync got to.
 type MailboxStatus struct {
 	ID         int64   `json:"id"`
 	Address    string  `json:"address"`
-	Kind       string  `json:"kind"` // personal, support
+	Kind       string  `json:"kind"`
 	Team       *int64  `json:"team_id"`
 	Active     bool    `json:"is_active"`
 	SyncedAt   *string `json:"synced_at"`
-	FilledBack *string `json:"filled_back_to_at"` // the first sync has read back to here
-	FillBackTo *string `json:"fill_back_to_at"`   // and stops here
+	FilledBack *string `json:"filled_back_to_at"`
+	FillBackTo *string `json:"fill_back_to_at"`
 	Error      string  `json:"error"`
 }
 
-// SliceFailure is a slice of a sync that failed, and when it is tried again (never: it waits
-// for Retry).
 type SliceFailure struct {
 	ID       int64   `json:"id"`
 	Mailbox  *int64  `json:"mailbox_id"`

@@ -15,35 +15,28 @@ import (
 	"github.com/llocal-app/crm/base/i18n"
 )
 
-// StandIn is a mail system held in memory: mail delivered to an address is fetched from it, mail
-// that arrived before it was connected is read back by a first sync, and mail sent from one is
-// kept to be read back.
 type StandIn struct {
 	mu            sync.Mutex
 	in, out, past map[string][]Message
-	Unhealthy     error // when set, every call fails with it
+	Unhealthy     error
 }
 
 func newStandIn() *StandIn {
 	return &StandIn{in: map[string][]Message{}, out: map[string][]Message{}, past: map[string][]Message{}}
 }
 
-// Deliver puts a message in the mailbox at an address, as if it had arrived.
 func (s *StandIn) Deliver(to string, m Message) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.in[strings.ToLower(to)] = append(s.in[strings.ToLower(to)], m)
 }
 
-// Arrived puts a message in the mailbox at an address as if it had arrived before it was
-// connected, for a first sync to read back.
 func (s *StandIn) Arrived(to string, m Message) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.past[strings.ToLower(to)] = append(s.past[strings.ToLower(to)], m)
 }
 
-// Sent is what was sent from an address, oldest first.
 func (s *StandIn) Sent(from string) []Message {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -73,7 +66,6 @@ func (b standInBox) Fetch(_ context.Context, position string) ([]Message, string
 	return got, strconv.Itoa(from + len(got)), nil
 }
 
-// page is the first messages of a list that a call may answer.
 func page(all []Message) []Message {
 	var got []Message
 	for size := 0; len(got) < len(all) && len(got) < fetchMost && (len(got) == 0 || size+len(all[len(got)].Text) <= fetchBytes); {
@@ -128,8 +120,6 @@ func (b standInBox) Raw(_ context.Context, key string) (io.ReadCloser, error) {
 	return nil, Refusing(404, i18n.T("mailbox.gone", "The mailbox no longer has that message."))
 }
 
-// Practice connects a mailbox at the stand-in, a person's own or the company's, for trying mail out
-// before the company's app is set up. For an Admin.
 func (e *Engine) Practice(ctx context.Context, v *Viewer, kind, address string) (connection int64, err error) {
 	if err := OnlyAdmin(v); err != nil {
 		return 0, err

@@ -9,9 +9,9 @@ import (
 
 type System struct {
 	Kind, Name string
-	Hosts      []string // its own; one that starts with a dot is every host under it
+	Hosts      []string
 	Scopes     []string
-	SignIn     bool // each person connects their own there, through the company's app
+	SignIn     bool
 	Notes      func(*System) []i18n.Msg
 }
 

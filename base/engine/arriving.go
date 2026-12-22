@@ -7,16 +7,11 @@ import (
 	"github.com/llocal-app/crm/base/i18n"
 )
 
-// Arrived is a file staged on its way in: what it is, and its bytes beside the store.
 type Arrived struct {
 	*FileInfo
 	part string
 }
 
-// Arriving stages the files someone sends, by mail or with a form, each read once and never
-// more than the largest file kept, and no more in a day than mailFilesMost;
-// what is not kept is named in a sentence for the message it came with. Unstage removes what
-// was not put in the store.
 func (e *Engine) Arriving(ctx context.Context, list []Attachment) ([]Arrived, []string, error) {
 	var files []Arrived
 	var dropped []string
@@ -65,11 +60,8 @@ func (e *Engine) Unstage(files []Arrived) {
 	}
 }
 
-// mailFilesMost is what mail may bring in files in a day, so that strangers never fill the
-// disk the records share.
 const mailFilesMost = 200 << 20
 
-// KeepArrived puts a staged file in the store.
 func (e *Engine) KeepArrived(files []Arrived) error {
 	for _, f := range files {
 		if err := e.KeepFile(f.FileInfo, f.part); err != nil {

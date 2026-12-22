@@ -29,17 +29,14 @@ import (
 	"github.com/llocal-app/crm/base/i18n"
 )
 
-// ErrGone is a position the provider no longer knows: start again from now.
 var ErrGone = errors.New("the position is too old")
 
-// ErrReconnect is a token the provider no longer honours: the person connects again.
 var ErrReconnect = Refusing(409, i18n.T("connect.again", "Google or Microsoft no longer accepts this connection: connect it again."))
 
-// app is a provider's app as the engine calls it, its secret unsealed.
 type app struct {
 	kind, client, tenant string
 	scopes               []string
-	secret               []byte // Google: the client secret; Microsoft: the PKCS #8 private key
+	secret               []byte
 	cert                 string
 }
 
@@ -58,10 +55,6 @@ func (e *Engine) app(ctx context.Context, kind string) (*app, error) {
 	return a, err
 }
 
-// The provider's client --------------------------------------------------------------------
-
-// guarded is a transport that sends a provider's calls only to its own hosts, and only to
-// public addresses. Hosts the tests replace (Engine.Hosts) are reached at their stand-ins.
 type guarded struct {
 	e     *Engine
 	kind  string
@@ -102,10 +95,8 @@ func (e *Engine) Provider(kind string) *http.Client {
 	}
 }
 
-// AnswerMost is the most of a provider's JSON answer read: a page of messages with their text.
 const AnswerMost = 8 << 20
 
-// Grant is what a connection holds, sealed.
 type Grant struct {
 	Access  string `json:"access_token"`
 	Refresh string `json:"refresh_token"`
@@ -114,7 +105,6 @@ type Grant struct {
 	IDToken string `json:"id_token,omitempty"`
 }
 
-// conn is a connection as the engine calls through it.
 type Conn struct {
 	id      int64
 	kind    string
@@ -124,8 +114,6 @@ type Conn struct {
 	app     *app
 }
 
-// bound is what a connection's token is sealed for: its system, its account and its person, so
-// that one person's token moved to another's connection is refused there.
 func (c *Conn) bound() string {
 	return fmt.Sprintf("connection %s %s %d", c.kind, c.account, c.user.Int64)
 }
@@ -152,7 +140,6 @@ func (e *Engine) Conn(ctx context.Context, id int64) (*Conn, error) {
 	return c, err
 }
 
-// tokenURL is where a provider's tokens are got.
 func (a *app) tokenURL() string {
 	if a.kind == "google" {
 		return "https://oauth2.googleapis.com/token"
@@ -160,8 +147,6 @@ func (a *app) tokenURL() string {
 	return "https://login.microsoftonline.com/" + a.tenant + "/oauth2/v2.0/token"
 }
 
-// credentials are what proves the app to the token endpoint: Google's secret, or for
-// Microsoft a client assertion signed with the app's key.
 func (a *app) credentials(form url.Values, now time.Time) error {
 	form.Set("client_id", a.client)
 	if a.kind == "google" {
@@ -175,8 +160,6 @@ func (a *app) credentials(form url.Values, now time.Time) error {
 	return err
 }
 
-// assertion is the JWT Microsoft takes in place of a secret: PS256, with the certificate's
-// SHA-256 thumbprint, for its token endpoint, good for five minutes.
 func (a *app) assertion(now time.Time) (string, error) {
 	block, _ := pem.Decode([]byte(a.cert))
 	if block == nil {
@@ -200,7 +183,6 @@ func (a *app) assertion(now time.Time) (string, error) {
 	return unsigned + "." + base64.RawURLEncoding.EncodeToString(sig), err
 }
 
-// exchange asks the token endpoint for tokens: by a code, or by a refresh token.
 func (e *Engine) exchange(ctx context.Context, a *app, form url.Values) (Grant, error) {
 	var t Grant
 	if err := a.credentials(form, e.Now()); err != nil {
@@ -234,7 +216,6 @@ func (e *Engine) exchange(ctx context.Context, a *app, form url.Values) (Grant, 
 	return got.Grant, nil
 }
 
-// fresh is an access token good for a minute more, refreshed and kept when it isn't.
 func (e *Engine) fresh(ctx context.Context, c *Conn) (string, error) {
 	if c.tok.Access != "" && e.Now().Add(time.Minute).Unix() < c.tok.Expiry {
 		return c.tok.Access, nil
@@ -258,9 +239,6 @@ func (e *Engine) fresh(ctx context.Context, c *Conn) (string, error) {
 	return got.Access, err
 }
 
-// api is one call to a provider's API as a connection: JSON in, JSON out. A 401 refreshes
-// the token once; a provider asking to wait is a rateLimited; a position it no longer knows
-// is ErrGone; anything else that is not a success is an error in a sentence.
 func (e *Engine) Call(ctx context.Context, c *Conn, method, address string, in, out any, header ...string) error {
 	resp, err := e.send(ctx, c, method, address, in, header...)
 	if err != nil {
@@ -277,8 +255,6 @@ func (e *Engine) Call(ctx context.Context, c *Conn, method, address string, in, 
 	return nil
 }
 
-// send makes a call and answers its response when it is a success, the body for its caller
-// to read and close.
 func (e *Engine) send(ctx context.Context, c *Conn, method, address string, in any, header ...string) (*http.Response, error) {
 	for try := 0; ; try++ {
 		access, err := e.fresh(ctx, c)
@@ -345,8 +321,6 @@ func unreached(name string) error {
 	return said(i18n.T("connect.unreached", "{system} couldn't be reached.", "system", name))
 }
 
-// ProviderSaid is a provider's refusal as a person reads it: whose side it failed on, in the
-// provider's own words, so a person knows whether trying again can help.
 func ProviderSaid(name string, status int, words string) error {
 	words = strings.TrimSuffix(Cut(PlainWords(words), 200), ".")
 	if status >= 500 {

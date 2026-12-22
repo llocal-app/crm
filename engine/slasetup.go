@@ -10,8 +10,8 @@ import (
 	"github.com/llocal-app/crm/base/i18n"
 )
 
-// Promises (SLA policies) and the holidays, for an Admin. A change to either works the
-// unfinished clocks it touches out again, a slice at a time.
+// Promises (SLA policies), for an Admin. A change to one works the unfinished clocks it touches
+// out again, a slice at a time.
 
 // SLAPolicy is a promise: the cases it fits (a formula over the case, empty for all), how
 // many minutes it gives a first reply, each later reply and a solution, how long before a

@@ -28,12 +28,8 @@ type (
 
 var Carried = base.Carried
 
-// Mail, at a seam. A mailbox is a row with its address, whose it is (a person's, or a support
-// address and the team its cases go to) and its state; a Mailbox is how its messages are
-// fetched and sent, whatever system holds it: Google's (google.go), Microsoft's
-// (microsoft.go), or the stand-in, which answers the same calls and is what the tests and the
-// demo use. Every mail the CRM sends goes through the outbox, a job at a time; every mail a
-// mailbox receives is fetched by a job, a slice at a time.
+// A support mailbox's mail: each message a case, a reply on one, or held back. The mailboxes
+// themselves, and every mail that goes out, are the foundation's.
 
 // linkKey is what the links a customer is sent are signed with: worked out from the sealing
 // key, which is never in the data folder, so neither the database nor a copy of it signs anything.

@@ -14,9 +14,6 @@ import (
 	"time"
 )
 
-// What mail is on the wire: addresses and headers read, a message written as RFC 5322.
-
-// addresses reads a header's list of addresses, keeping only the addresses.
 func addresses(header string) []string {
 	list, err := mail.ParseAddressList(header)
 	if err != nil {
@@ -42,7 +39,6 @@ var (
 	newlines = map[string]bool{"<br>": true, "<br/>": true, "<br />": true, "</p>": true, "</div>": true, "</li>": true}
 )
 
-// HTMLText is the words of a formatted mail, as plain text.
 func HTMLText(body string) string {
 	text := tags.ReplaceAllStringFunc(body, func(t string) string {
 		if newlines[strings.ToLower(t)] {
@@ -53,13 +49,10 @@ func HTMLText(body string) string {
 	return strings.TrimSpace(blank.ReplaceAllString(html.UnescapeString(text), "\n\n"))
 }
 
-// header makes a header's value safe to write: one line, words outside ASCII encoded.
 func header(v string) string {
 	return mime.QEncoding.Encode("utf-8", strings.Join(strings.Fields(v), " "))
 }
 
-// rfc5322 writes a message as it goes out: its headers, its text, and its attachments, each
-// read once through Open and written as it is read.
 func rfc5322(w io.Writer, m Message) error {
 	h := []string{"From: " + m.From, "Subject: " + header(m.Subject), "Message-ID: " + m.ID, "Date: " + m.Date.UTC().Format(time.RFC1123Z), "MIME-Version: 1.0"}
 	if len(m.To) > 0 {
@@ -125,7 +118,6 @@ func rfc5322(w io.Writer, m Message) error {
 	return parts.Close()
 }
 
-// wrapped breaks base64 into lines of 76.
 type wrapped struct {
 	w io.Writer
 	n int

@@ -18,8 +18,6 @@ import (
 	"github.com/llocal-app/crm/base/i18n"
 )
 
-// Google Workspace: Gmail by history id, Calendar by sync token, as docs/integrations/GOOGLE.md has the calls.
-
 const gmailAPI = "https://gmail.googleapis.com/gmail/v1/users/me"
 
 type gmail struct {
@@ -34,8 +32,6 @@ func (g gmail) Start(ctx context.Context) (string, error) {
 	return p.HistoryID, err
 }
 
-// Fetch reads the history after a position: the messages added, and as the position after
-// either the last record read (more wait) or the history's own id (none do).
 func (g gmail) Fetch(ctx context.Context, position string) ([]Message, string, error) {
 	var h struct {
 		History []struct {
@@ -86,7 +82,6 @@ func (g gmail) Window(ctx context.Context, from, to time.Time, page string) ([]M
 	return got, l.NextPageToken, err
 }
 
-// gmailPart is a message's MIME part as Gmail gives it.
 type gmailPart struct {
 	MimeType string
 	Filename string
@@ -99,7 +94,6 @@ type gmailPart struct {
 	Parts []gmailPart
 }
 
-// messages gets each message in full, leaving out drafts, and stops at fetchBytes of text.
 func (g gmail) messages(ctx context.Context, ids []string) ([]Message, error) {
 	var out []Message
 	size := 0
@@ -175,7 +169,6 @@ func (g gmail) messages(ctx context.Context, ids []string) ([]Message, error) {
 	return out, nil
 }
 
-// filedUnder are Gmail's categories for mail no person wrote to the person.
 var filedUnder = []string{"CATEGORY_UPDATES", "CATEGORY_PROMOTIONS", "CATEGORY_SOCIAL", "CATEGORY_FORUMS"}
 
 func unbase(data string) string {
@@ -186,8 +179,6 @@ func unbase(data string) string {
 	return string(raw)
 }
 
-// attachment streams an attachment's bytes out of Gmail's JSON, which carries them as
-// base64url in its data field, never holding them whole.
 func (g gmail) attachment(ctx context.Context, message, id string) (io.ReadCloser, error) {
 	resp, err := g.e.send(ctx, g.c, "GET", gmailAPI+"/messages/"+url.PathEscape(message)+"/attachments/"+url.PathEscape(id), nil)
 	if err != nil {
@@ -217,7 +208,6 @@ func (g gmail) attachment(ctx context.Context, message, id string) (io.ReadClose
 	}
 }
 
-// untilQuote reads up to a closing quote, and no further.
 type untilQuote struct {
 	r    *bufio.Reader
 	done bool
@@ -243,8 +233,6 @@ func (u *untilQuote) Read(p []byte) (int, error) {
 	return n, nil
 }
 
-// Send sends through Gmail's upload, the message streamed as it is written, in the thread of
-// what it answers. Gmail may give it a Message-ID of its own: the one it kept is answered.
 func (g gmail) Send(ctx context.Context, m Message) (string, error) {
 	thread := ""
 	if m.InReplyTo != "" {

@@ -7,8 +7,7 @@ import (
 
 var aside = []*regexp.Regexp{regexp.MustCompile(`"(?:[^"\\]|\\.)*"`), regexp.MustCompile(`\([^()]*\)`)}
 
-// Vouched reads the Authentication-Results its own server put on a message: whether the domain it
-// says it is from sent it, by DMARC, or where that domain has none, by SPF or DKIM for that same domain.
+// A sender can write this header too, and be quoted in the server's own: quotes and comments go before any verdict is read.
 func vouched(results, from, server string) bool {
 	results = strings.ToLower(results)
 	for _, a := range aside {

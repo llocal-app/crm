@@ -16,11 +16,8 @@ import (
 	"github.com/llocal-app/crm/base/i18n"
 )
 
-// Microsoft 365: mail and calendar through Graph's delta, as docs/integrations/MICROSOFT.md has the calls.
-
 const graphAPI = "https://graph.microsoft.com/v1.0/me"
 
-// graphSelect is what a message is read with: never its formatted body.
 const graphSelect = "id,internetMessageId,conversationId,subject,from,toRecipients,ccRecipients,receivedDateTime,body,hasAttachments,webLink,isDraft,internetMessageHeaders"
 
 type outlook struct {
@@ -96,7 +93,6 @@ func (o outlook) message(g graphMessage) Message {
 	return m
 }
 
-// files are a message's attachments, each read as a stream when it is opened.
 func (o outlook) files(ctx context.Context, id string) ([]Attachment, error) {
 	var l struct {
 		Value []struct {
@@ -122,7 +118,6 @@ func (o outlook) files(ctx context.Context, id string) ([]Attachment, error) {
 	return out, nil
 }
 
-// read is one page of messages at an address Graph gave or the CRM made, which must be Graph's.
 func (o outlook) read(ctx context.Context, address string) (graphPage, error) {
 	var p graphPage
 	if u, err := url.Parse(address); err != nil || u.Host != "graph.microsoft.com" || u.Scheme != "https" {
@@ -155,10 +150,8 @@ func (o outlook) keep(ctx context.Context, p graphPage) ([]Message, error) {
 	return out, nil
 }
 
-// folders are the folders a position follows: what arrives, and what is sent.
 var folders = []string{"inbox", "sentitems"}
 
-// Start follows each folder's delta from now: an empty first round, and its delta link.
 func (o outlook) Start(ctx context.Context) (string, error) {
 	position := map[string]string{}
 	for _, f := range folders {
@@ -176,7 +169,6 @@ func (o outlook) Start(ctx context.Context) (string, error) {
 	return string(raw), nil
 }
 
-// Fetch reads a page of each folder's delta that has one, and keeps each folder's next link.
 func (o outlook) Fetch(ctx context.Context, position string) ([]Message, string, error) {
 	links := map[string]string{}
 	if err := json.Unmarshal([]byte(position), &links); err != nil {
@@ -215,8 +207,7 @@ func (o outlook) Window(ctx context.Context, from, to time.Time, page string) ([
 	return got, p.NextLink, err
 }
 
-// Send writes the message as a draft (a reply's in its thread, by createReply), attaches its
-// files, and sends it: a draft is how Graph says which Message-ID a message goes with.
+// Sent as a draft first, since only a draft says which Message-ID a message goes with.
 func (o outlook) Send(ctx context.Context, m Message) (string, error) {
 	recipients := func(list []string) []graphAddress {
 		out := make([]graphAddress, len(list))
@@ -267,9 +258,6 @@ func (o outlook) Send(ctx context.Context, m Message) (string, error) {
 	return cmp.Or(made.InternetMessageID, m.ID), nil
 }
 
-// attach puts a file on a draft: under 3 MB in one call; from 3 MB to the CRM's largest file
-// through an upload session, in pieces of at most 4 MB sent to the session's own address,
-// which carries its own authority and is sent no token.
 func (o outlook) attach(ctx context.Context, draft string, f Attachment) error {
 	r, err := f.Open()
 	if err != nil {

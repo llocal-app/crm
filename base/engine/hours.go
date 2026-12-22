@@ -10,13 +10,6 @@ import (
 	"github.com/llocal-app/crm/base/i18n"
 )
 
-// Business hours, for an Admin: the schedules the company keeps, each a name, a time zone, a
-// week and the holidays it keeps; the default, which a case counts in when its team has none;
-// and which schedule each team's cases take. A change to a schedule works out again, a slice
-// at a time, only the clocks that count in it.
-
-// HoursUse is what an app counts in business hours: Changed when some change, or with 0 any may
-// have, and Leaving as a schedule is removed.
 type HoursUse struct {
 	Changed func(ctx context.Context, q Queryer, hours int64) error
 	Leaving func(w *Work, hours int64) error
@@ -35,7 +28,6 @@ func (e *Engine) hoursChanged(ctx context.Context, q Queryer, hours ...int64) er
 	return nil
 }
 
-// Schedule is a set of business hours as Setup shows it.
 type Schedule struct {
 	ID       int64   `json:"id"`
 	Name     string  `json:"name"`
@@ -43,10 +35,9 @@ type Schedule struct {
 	Week     []Hours `json:"week"`
 	Default  bool    `json:"is_default"`
 	Holidays []int64 `json:"holiday_ids"`
-	Teams    []int64 `json:"team_ids"` // the teams that keep it
+	Teams    []int64 `json:"team_ids"`
 }
 
-// Schedules are the company's business hours, the default first.
 func (e *Engine) Schedules(ctx context.Context, v *Viewer) ([]Schedule, error) {
 	if err := OnlyAdmin(v); err != nil {
 		return nil, err
@@ -62,7 +53,6 @@ func (e *Engine) Schedules(ctx context.Context, v *Viewer) ([]Schedule, error) {
 	for i := range out {
 		at[out[i].ID] = &out[i]
 	}
-	// Each part a row at a time: the business hours it belongs to, then what it adds to them.
 	for _, part := range []struct {
 		query string
 		take  func(rows *sql.Rows) error
@@ -101,8 +91,6 @@ func (e *Engine) Schedules(ctx context.Context, v *Viewer) ([]Schedule, error) {
 	return out, err
 }
 
-// SaveSchedule makes business hours, or with an id changes one's name, time zone and week. The
-// first a company makes is its default.
 func (e *Engine) SaveSchedule(ctx context.Context, v *Viewer, s Schedule) (int64, error) {
 	if err := OnlyAdmin(v); err != nil {
 		return 0, err
@@ -155,7 +143,6 @@ func (e *Engine) SaveSchedule(ctx context.Context, v *Viewer, s Schedule) (int64
 	return id, err
 }
 
-// MakeDefault makes business hours the company's: a case whose team has none counts in them.
 func (e *Engine) MakeDefault(ctx context.Context, v *Viewer, id int64) error {
 	if err := OnlyAdmin(v); err != nil {
 		return err
@@ -175,9 +162,6 @@ func (e *Engine) MakeDefault(ctx context.Context, v *Viewer, id int64) error {
 	})
 }
 
-// RemoveSchedule removes business hours that are not the default. The cases that count in them
-// count in the default from then on, a team that used them takes the default, and a response
-// time that named them counts each case's own; their clocks are worked out again.
 func (e *Engine) RemoveSchedule(ctx context.Context, v *Viewer, id int64) error {
 	if err := OnlyAdmin(v); err != nil {
 		return err
@@ -206,8 +190,6 @@ func (e *Engine) RemoveSchedule(ctx context.Context, v *Viewer, id int64) error 
 	})
 }
 
-// SetTeamHours gives a team's cases business hours to count in from now on, or with none the
-// default. A case already made keeps its own until it is handed to another team.
 func (e *Engine) SetTeamHours(ctx context.Context, v *Viewer, team int64, hours *int64) error {
 	if err := OnlyAdmin(v); err != nil {
 		return err
@@ -233,7 +215,6 @@ func (e *Engine) SetTeamHours(ctx context.Context, v *Viewer, team int64, hours 
 	})
 }
 
-// Holiday is a day or days business hours do not count: those of each schedule that keeps it.
 type Holiday struct {
 	ID    int64   `json:"id"`
 	Name  string  `json:"name"`
@@ -260,8 +241,6 @@ func (e *Engine) Holidays(ctx context.Context, v *Viewer) ([]Holiday, error) {
 	return out, err
 }
 
-// SaveHoliday adds a holiday to the business hours it names, every schedule where it names
-// none; or with an id changes one, and where it names hours, which keep it.
 func (e *Engine) SaveHoliday(ctx context.Context, v *Viewer, h Holiday) (int64, error) {
 	if err := OnlyAdmin(v); err != nil {
 		return 0, err

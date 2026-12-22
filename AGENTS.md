@@ -102,7 +102,7 @@ Read before you change anything:
 - `skills/`: the skills a company's own agent follows to set the CRM up, served open at `/skills`; a
   skill names the version it was written for, so a change to a screen or a flow they walk changes
   them in the same commit.
-- `app/mail.go`: mail and calendar's endpoints (its head comment lists every one), with `book.go`
+- `app/mail.go`: mail and calendar's endpoints that are the CRM's own (its head comment lists every one), with `book.go`
   for the pages a stranger opens. Their client on the front end is `web/src/app/mail-api.ts`,
   kept out of the first screen's load; `crm/mail.ts` is mail in the record's composer,
   `crm/thread.ts` a thread on a timeline, and `templates.ts`, `sequences.ts`, `booking.ts` and
