@@ -71,8 +71,8 @@ export function daysAlong(from: number, to: number, room: number) {
   const days = Math.round((to - from) / day), fits = Math.max(1, Math.floor(room / wide));
   const step = [1, 2, 7, 14, 28, 56, 91, 182, 364].find(s => days / s <= fits) ?? 364 * 2, out: { at: number; label: string; anchor: string }[] = [];
   for (let d = new Date(from); d.getTime() <= to; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + step)) {
-    const at = (d.getTime() - from) / (to - from || 1);
-    if (!out.length || at * room > wide * 0.9) out.push({ at, label: dayIn(isoDay(d)), anchor: !out.length ? 'start' : (1 - at) * room < wide / 3 ? 'end' : 'middle' });
+    const at = (d.getTime() - from) / (to - from || 1), label = dayIn(isoDay(d)), last = out.at(-1), end = (1 - at) * room < wide / 3;
+    if (!last || (at - last.at) * room > (end ? label.length * 9.3 + 6 : wide * 0.9)) out.push({ at, label, anchor: !last ? 'start' : end ? 'end' : 'middle' });
   }
   return out;
 }
