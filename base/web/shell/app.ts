@@ -1,4 +1,5 @@
-import { Component, ElementRef, afterRenderEffect, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { NgComponentOutlet } from '@angular/common';
+import { Component, ElementRef, Type, afterRenderEffect, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { NavigationEnd, NavigationStart, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { Api, Rec, refusal } from '../api';
 import { t, useLanguage } from '../i18n';
@@ -13,7 +14,7 @@ import { ToastOutlet, Toasts } from '../../ui/toasts';
 
 @Component({
   selector: 'app-root',
-  imports: [Bell, Count, Face, Glyph, Launcher, Pop, RecordForm, RouterLink, RouterLinkActive, RouterOutlet, Tile, ToastOutlet],
+  imports: [Bell, Count, Face, Glyph, Launcher, NgComponentOutlet, Pop, RecordForm, RouterLink, RouterLinkActive, RouterOutlet, Tile, ToastOutlet],
   host: { class: 'shell', '[class.searching]': 'searching()', '[attr.inert]': 'api.browser ? null : ""' },
   template: `
     <a class="skip" href="#main">{{ t('shell.skip', 'Skip to the page') }}</a>
@@ -36,7 +37,9 @@ import { ToastOutlet, Toasts } from '../../ui/toasts';
         <app-launcher #launch (opened)="searching.set($event)" />
         <nav class="tools" [attr.aria-label]="t('shell.tools', 'Tools')">
           <button type="button" class="tool only-phone t-search" [attr.aria-label]="t('shell.search', 'Search')" (click)="launch.focus()"><app-i m="search" /></button>
-          @if (creatable().length) {
+          @if (app.makes; as one) {
+            @if (api.object(one.object)?.may?.create) {<button type="button" class="tool" [attr.aria-label]="one.label()" [title]="one.label()" (click)="one.run()"><app-i m="new" /></button>}
+          } @else if (creatable().length) {
             <button type="button" class="tool" #nb [attr.aria-label]="t('shell.new', 'New')" [title]="t('shell.new', 'New')" aria-haspopup="menu" (click)="news.toggle(nb)"><app-i m="new" /></button>
             <app-pop #news role="menu" align="right">
               @for (o of creatable(); track o.name) {
@@ -107,6 +110,7 @@ import { ToastOutlet, Toasts } from '../../ui/toasts';
       </app-pop>
     </nav>
     <ui-toasts />
+    <ng-container [ngComponentOutlet]="beside() ?? null" />
     @if (shell.adding(); as a) {
       @defer (on immediate) {
         <app-record-form [object]="a.object" [preset]="a.preset ?? {}" [open]="true" (openChange)="shell.adding.set(undefined)" (saved)="made(a, $event)" />
@@ -130,6 +134,7 @@ export class App {
   protected readonly fit = signal(99);
   private readonly url = signal('');
   private from = '';
+  protected readonly beside = signal<Type<unknown> | undefined>(undefined);
 
   protected readonly creatable = computed(() => this.shell.tabs().flatMap(t => (t.object && this.api.object(t.object)?.may.create ? [this.api.object(t.object)!] : [])));
   protected readonly dock = computed(() => {
@@ -139,6 +144,7 @@ export class App {
   });
 
   constructor() {
+    if (this.api.browser) app.beside?.().then(c => this.beside.set(c));
     let back = false;
     this.router.events.subscribe(e => {
       if (e instanceof NavigationStart) back = e.navigationTrigger === 'popstate';
@@ -192,7 +198,7 @@ export class App {
 
   protected glyph(tab: Tab): Meaning {
     const named = tab.link[1] ?? '';
-    return tab.exact ? (this.shell.app() === 'setup' ? 'setup' : 'home') : (tab.glyph ?? (tab.object ? glyphFor(tab.object) : drawing(named) ? (named as Meaning) : 'custom'));
+    return tab.glyph ?? (tab.exact ? (this.shell.app() === 'setup' ? 'setup' : 'home') : (tab.object ? glyphFor(tab.object) : drawing(named) ? (named as Meaning) : 'custom'));
   }
 
   protected switch(app: string) {

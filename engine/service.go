@@ -51,7 +51,7 @@ func (e *Engine) services() {
 	e.tellFlows()
 	e.Before("article", e.articleSteps)
 	e.Trait("article", base.Trait{Dress: func(ctx context.Context, page *base.Page, _ base.Query) error { return e.edited(ctx, page) }})
-	e.Trait("case", base.Trait{Dress: func(ctx context.Context, page *base.Page, q base.Query) error {
+	e.Trait("case", base.Trait{Title: "subject", Dress: func(ctx context.Context, page *base.Page, q base.Query) error {
 		if q.ID != 0 {
 			return nil
 		}

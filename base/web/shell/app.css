@@ -72,7 +72,7 @@ main:focus{outline:0}
 .top-b{overflow:hidden}
 .gsearch{position:relative;z-index:46}
 .dock>button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-width:0;color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium)}
-@media (max-width:639.98px){.dock .cpop{max-height:calc(100dvh - 64px)}}
+@media (max-width:639.98px){.dock app-pop{display:contents}.dock .cpop{max-height:calc(100dvh - 64px)}}
 .views>a{cursor:pointer}
 .savepop form{display:grid;gap:10px;width:280px;max-width:100%}
 

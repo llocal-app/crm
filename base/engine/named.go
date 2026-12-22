@@ -78,7 +78,7 @@ func (e *Engine) keyed(ctx context.Context, v *Viewer, found map[string]int64, o
 	}
 	for o, ids := range of {
 		stage := slices.IndexFunc(o.Fields, func(f *Field) bool { return f.Type == "stage" })
-		fields, called := []string{"id"}, o.title()
+		fields, called := []string{"id"}, o.title
 		if called == nil {
 			called = o.name
 		}

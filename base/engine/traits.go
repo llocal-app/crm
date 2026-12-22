@@ -4,12 +4,15 @@ import "context"
 
 type Trait struct {
 	Over, Became string
+	Title        string
 	Private      string
+	AnyTeam      bool
 	Pick         string
 	Dress        func(context.Context, *Page, Query) error
 	History      bool
 	Spans        []string
 	Near         []string
+	Aside        []string
 	Words        bool
 }
 

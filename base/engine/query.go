@@ -400,6 +400,30 @@ func (s *Select) restrict(q *Query) {
 			s.Where = append(s.Where, t)
 		}
 	}
+	if !q.Bin && !q.any && q.ID == 0 {
+		s.leaveAside(o, q.Filters)
+	}
+}
+
+func (s *Select) leaveAside(o *Object, filters []Filter) {
+	named := map[string]bool{}
+	eachLeaf(filters, func(f Filter) (Filter, error) { named[f.Field] = true; return f, nil })
+	for _, x := range s.c.family(o) {
+		var set []string
+		for _, path := range s.e.traits[x.Name].Aside {
+			field, over, through := strings.Cut(path, ".")
+			switch f := x.byName[field]; {
+			case named[path]:
+			case through:
+				set = append(set, fmt.Sprintf("a.%s IN (SELECT id FROM %s WHERE %s IS NOT NULL)", Ident(f.Column), Ident(f.Target.Table), Ident(f.Target.byName[over].Column)))
+			default:
+				set = append(set, "a."+Ident(f.Column)+" IS NOT NULL")
+			}
+		}
+		if len(set) > 0 {
+			s.Where = append(s.Where, fmt.Sprintf("NOT EXISTS (SELECT 1 FROM %s a WHERE a.id = r.id AND (%s))", Ident(x.Table), strings.Join(set, " OR ")))
+		}
+	}
 }
 
 type key struct {
@@ -1099,29 +1123,22 @@ func (e *Engine) Find(ctx context.Context, v *Viewer, words, object string, name
 	return hits, e.titled(ctx, v, hits)
 }
 
-func (o *Object) title() *Field {
-	if o.name == nil || o.name.Type != "auto_number" {
-		return nil
-	}
-	return o.byName["subject"]
-}
-
 func (e *Engine) titled(ctx context.Context, v *Viewer, hits []Hit) error {
 	c, ids := e.Catalog(), map[string][]any{}
 	for _, h := range hits {
-		if x := c.ByName[h.Object]; x != nil && x.title() != nil {
+		if x := c.ByName[h.Object]; x != nil && x.title != nil {
 			ids[h.Object] = append(ids[h.Object], h.ID)
 		}
 	}
 	for object, in := range ids {
-		page, err := e.List(ctx, v, Query{Object: object, Fields: []string{"subject"}, Filters: []Filter{{"id", "in", in}}, Limit: len(in)})
+		page, err := e.List(ctx, v, Query{Object: object, Fields: []string{c.ByName[object].title.Name}, Filters: []Filter{{"id", "in", in}}, Limit: len(in)})
 		if err != nil {
 			return err
 		}
 		for _, r := range page.Records {
 			for i := range hits {
 				if hits[i].Object == object && hits[i].ID == Num(r["id"]) {
-					hits[i].Title = Str(r["subject"])
+					hits[i].Title = Str(r[c.ByName[object].title.Name])
 				}
 			}
 		}
