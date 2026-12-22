@@ -97,6 +97,7 @@ type Field struct {
 	Name        string  `json:"name"`
 	Label       string  `json:"label"`
 	Help        string  `json:"help,omitempty"`
+	Blank       string  `json:"blank,omitempty"`
 	Type        string  `json:"type"`
 	Alias       string  `json:"alias,omitempty"`
 	Length      int64   `json:"length,omitempty"`
@@ -689,7 +690,7 @@ func (e *Engine) For(v *Viewer) *Catalog {
 			return e.Select(c, v, o, false).sees(Filter{Field: strings.TrimPrefix(path, "-")})
 		}
 		for _, view := range o.Views {
-			standing, open := e.things["view"].stands(v, view.kept)
+			standing, open := e.stands(e.things["view"], v, view.kept)
 			if !open || slices.ContainsFunc(view.Filters, func(f Filter) bool { return !e.Select(c, v, o, false).sees(f) }) ||
 				slices.ContainsFunc(view.Sort, func(p string) bool { return !sees(p) }) || view.Board != "" && !sees(view.Board) || view.Group != "" && !sees(view.Group) {
 				continue

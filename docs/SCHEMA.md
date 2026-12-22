@@ -4084,6 +4084,17 @@ CREATE TABLE import_also (               -- the other ids a row is pointed at by
   source_id      TEXT NOT NULL,
   PRIMARY KEY (source_object, also)
 ) STRICT, WITHOUT ROWID;
+CREATE TABLE import_setup (        -- a pull's rows of Setup, as setup/ of a bundle has them
+  id       INTEGER PRIMARY KEY,
+  tbl      TEXT NOT NULL,
+  ref      TEXT NOT NULL,          -- its id there, or the whole row where it has none: a page read again brings none twice
+  content  TEXT NOT NULL,          -- JSON
+  UNIQUE (tbl, ref)
+) STRICT;
+CREATE TABLE import_answer (       -- what a page of a pull had been answered when it was cut off, for it to go on from there
+  asked   TEXT PRIMARY KEY,
+  answer  BLOB NOT NULL
+) STRICT;
 CREATE TABLE setup_id (                  -- a bundle's setup row, and the row it became here: what later rows point at
   tbl  TEXT NOT NULL,
   old  INTEGER NOT NULL,

@@ -10,6 +10,7 @@ type Field struct {
 
 type Traits struct {
 	Section, Help, Alias, Default, Format string
+	Kind                                  string `json:",omitempty"`
 	Lookup, OnDelete                      string
 	Formula, Gives                        string
 	Rollup                                *Rollup
@@ -75,6 +76,14 @@ func Group(name, label string) Field    { return Lookup(name, label, "team") }
 func Groups(name, label string) Field   { return Lookups(name, label, "team") }
 func Duration(name, label string) Field { return Field{Name: name, Label: label, Type: "duration"} }
 func Decimal(name, label string) Field  { return Field{Name: name, Label: label, Type: "decimal"} }
+
+// A rating is a whole number from 1 to 5, a slider one from 0 to 100.
+func Rating(name, label string) Field { return scaled(name, label, "rating") }
+func Slider(name, label string) Field { return scaled(name, label, "slider") }
+
+func scaled(name, label, kind string) Field {
+	return Field{Name: name, Label: label, Type: "number", Is: Traits{Kind: kind}}
+}
 
 func Rank(name, label string) Field {
 	return Field{Name: name, Label: label, Type: "rank", Is: Traits{ReadOnly: true, Unplaced: true}}

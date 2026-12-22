@@ -31,8 +31,8 @@ export interface Definition {
 export interface Saved extends Standing { id: number; name: string; folder: string; template?: string; object: string; definition: Definition; updated_at: string }
 export interface Kind { name: string; title: string; about: string; how?: string; object: string; chart: ChartKind; during?: string; inputs: Field[] }
 
-export interface Key { value: any; label: string; tone?: string; color?: string; on?: string; query?: string }
-export interface Cell { count: number; values: (number | string | null)[]; of?: (number | null)[] }
+export interface Key { value: any; label: string; tone?: string; color?: string; on?: string }
+export interface Cell { count: number; values: (number | string | null)[]; of?: (number | null)[]; query?: string }
 export interface Bucket extends Key, Cell { cells?: (Cell | null)[]; children?: Bucket[] }
 export interface Level { field: string; label: string; kind: string; by?: string; several?: boolean }
 export interface Figure { label: string; kind: string; fn: string; field?: string; hours?: string; tone?: string }
@@ -41,7 +41,7 @@ export interface Answer {
   values: Figure[]; rows: Bucket[]; totals: Cell | null; down?: (Cell | null)[]; hidden?: string[]; unseen?: string[]; sampled?: boolean;
   report?: Saved; from?: string; to?: string; target?: number | null; pace?: number | null; quotas?: { name: string; amount: number }[];
   apart?: (Cell & { tone: 'open' | 'won' | 'lost' })[];
-  kind?: string; chart?: ChartKind; inputs?: Rec; during?: string; says?: { text: string; tone?: string }[]; off?: [string, string][];
+  kind?: string; chart?: ChartKind; inputs?: Rec; during?: string; says?: { text: string; tone?: string }[]; off?: [string, string][]; marks?: Key[]; usual?: number;
 }
 export type At = { value: any } | null;
 export const bare = (v: Figure) => v.fn === 'count' && !v.field && /^Count$/.test(v.label);
@@ -102,7 +102,7 @@ export class ReportsApi {
 
   dashboards() { return firstValueFrom(this.http.get<Dashboard[]>('/api/dashboards')); }
   dashboard(id: number) { return firstValueFrom(this.http.get<Dashboard>(`/api/dashboards/${id}`)); }
-  saveDashboard(d: { id?: number; name: string; folder: string; tiles: Omit<Tile, 'report'>[]; period?: string; shared?: Share[] }) {
+  saveDashboard(d: { id?: number; name?: string; folder?: string; tiles: (Omit<Tile, 'report'> | { id?: number })[]; had?: number[]; period?: string; shared?: Share[] }) {
     return firstValueFrom(d.id ? this.http.put<Dashboard>(`/api/dashboards/${d.id}`, d) : this.http.post<Dashboard>('/api/dashboards', d));
   }
   removeDashboard(id: number) { return firstValueFrom(this.http.delete(`/api/dashboards/${id}`)); }
@@ -171,8 +171,9 @@ export class ReportsApi {
 
   group(key: Key, level: Level | undefined, long = false): string {
     if (key.value == null) return none();
-    const v = String(key.on ?? key.value);
+    const v = String(/^\d{4}-/.test(String(key.value)) ? key.value : key.on ?? key.value);
     if (level?.kind === 'datetime') return key.label ? t('report.what_when', '{what} · {when}', { what: key.label, when: moment(v) }) : moment(v);
+    if (level?.kind === 'date' && key.label) return t('report.what_when', '{what} · {when}', { what: key.label, when: dayIn(v) });
     if (level?.kind === 'date' && level.by !== 'age') {
       const thisYear = v.slice(0, 4) === today().slice(0, 4);
       switch (level.by) {

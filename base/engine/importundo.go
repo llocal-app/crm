@@ -264,38 +264,33 @@ func (e *Engine) unset(ctx context.Context, run int64) (stay int64, err error) {
 	return stay, e.Load(ctx)
 }
 
+type usedBy struct {
+	table, column string
+	also          string
+}
+
 func (e *Engine) unsetOnce(ctx context.Context, run int64) (stay, gone int64, err error) {
+	said, err := e.saidInSetup(ctx)
+	if err != nil {
+		return 0, 0, err
+	}
+	uses := map[string][]usedBy{}
 	return stay, gone, e.eachSet(ctx, run, func(_ int64, table string, row map[string]any, was string) error {
 		now, err := json.Marshal(row)
 		if err != nil {
 			return err
 		}
-		rested := was != "" && string(now) != was
-		if err := Each(ctx, e.db, `SELECT t.name, k."from", k.on_delete = 'CASCADE' FROM sqlite_schema t, pragma_foreign_key_list(t.name) k WHERE t.type = 'table' AND k."table" = ?
-			AND (k.on_delete <> 'CASCADE' OR NOT EXISTS (SELECT 1 FROM import_run WHERE id = ? AND kind = 'sample'))`, []any{table, run}, func(rows *sql.Rows) error {
-			var in, column string
-			var follows bool
-			if err := rows.Scan(&in, &column, &follows); err != nil || rested {
-				return err
-			}
-			also := ""
-			if pk, err := e.primary(ctx, in); err != nil {
-				return err
-			} else if follows && pk != "" {
-				also = fmt.Sprintf(` AND NOT EXISTS (SELECT 1 FROM import_set s WHERE s.import_run_id = %d AND s.tbl = '%s' AND s.made = t.id)`, run, in)
-			}
-			return e.db.QueryRowContext(ctx, fmt.Sprintf(`SELECT EXISTS (SELECT 1 FROM %s t WHERE t.%s = ?%s)`, Ident(in), Ident(column), also), row["id"]).Scan(&rested)
-		}); err != nil {
-			return err
-		}
-		for _, held := range e.Catalog().setupTable(table).Held {
-			object, field, _ := strings.Cut(held, ".")
-			if err := e.db.QueryRowContext(ctx, fmt.Sprintf(`SELECT ?1 OR EXISTS (SELECT 1 FROM %s WHERE %s = ?2)`, Ident(e.Catalog().ByName[object].Table), Ident(field)), rested, row["id"]).Scan(&rested); err != nil {
+		if uses[table] == nil {
+			if uses[table], err = e.usesOf(ctx, run, table); err != nil {
 				return err
 			}
 		}
-		if !rested {
-			if rested, err = e.saidInSetup(ctx, table, Num(row["id"])); err != nil {
+		rested := was != "" && string(now) != was || said[table][Num(row["id"])]
+		for _, by := range uses[table] {
+			if rested {
+				break
+			}
+			if err := e.db.QueryRowContext(ctx, fmt.Sprintf(`SELECT EXISTS (SELECT 1 FROM %s t WHERE t.%s = ?%s)`, Ident(by.table), Ident(by.column), by.also), row["id"]).Scan(&rested); err != nil {
 				return err
 			}
 		}
@@ -307,6 +302,30 @@ func (e *Engine) unsetOnce(ctx context.Context, run int64) (stay, gone int64, er
 		_, err = e.db.ExecContext(ctx, fmt.Sprintf(`DELETE FROM %s WHERE id = ?`, Ident(table)), row["id"])
 		return err
 	})
+}
+
+// usesOf are the columns that hold a row of a table of Setup. What goes with it, and came in the same move, is no use of it.
+func (e *Engine) usesOf(ctx context.Context, run int64, table string) ([]usedBy, error) {
+	out := []usedBy{}
+	err := Each(ctx, e.db, `SELECT t.name, k."from", k.on_delete = 'CASCADE' FROM sqlite_schema t, pragma_foreign_key_list(t.name) k WHERE t.type = 'table' AND k."table" = ?
+		AND (k.on_delete <> 'CASCADE' OR NOT EXISTS (SELECT 1 FROM import_run WHERE id = ? AND kind = 'sample'))`, []any{table, run}, func(rows *sql.Rows) error {
+		var by usedBy
+		var follows bool
+		if err := rows.Scan(&by.table, &by.column, &follows); err != nil {
+			return err
+		}
+		pk, err := e.primary(ctx, by.table)
+		if follows && pk != "" {
+			by.also = fmt.Sprintf(` AND NOT EXISTS (SELECT 1 FROM import_set s WHERE s.import_run_id = %d AND s.tbl = '%s' AND s.made = t.id)`, run, by.table)
+		}
+		out = append(out, by)
+		return err
+	})
+	for _, held := range e.Catalog().setupTable(table).Held {
+		object, field, _ := strings.Cut(held, ".")
+		out = append(out, usedBy{table: e.Catalog().ByName[object].Table, column: field})
+	}
+	return out, err
 }
 
 func (e *Engine) unmake(ctx context.Context, r *ImportRun) error {
@@ -337,19 +356,24 @@ func (e *Engine) unmake(ctx context.Context, r *ImportRun) error {
 	return nil
 }
 
-func (e *Engine) saidInSetup(ctx context.Context, table string, id int64) (said bool, err error) {
+// saidInSetup are the rows that Setup's own words point at, by their table.
+func (e *Engine) saidInSetup(ctx context.Context) (map[string]map[int64]bool, error) {
+	said := map[string]map[int64]bool{}
 	for _, part := range e.setupTables {
-		// Who a thing is shared with is no use of it, and goes with it.
-		if part.IDs == nil || part.Table == "share" {
+		// Who a thing is shared with, or has starred it, is no use of it, and goes with it.
+		if part.IDs == nil || part.Table == "share" || part.Table == "star" {
 			continue
 		}
 		rows, err := Table(ctx, e.db, fmt.Sprintf(`SELECT * FROM %s`, Ident(part.Table)))
 		if err != nil {
-			return false, err
+			return nil, err
 		}
 		for _, row := range rows {
 			part.IDs(e, row, func(in string, one any) any {
-				said = said || in == table && WholeNum(one) == id
+				if said[in] == nil {
+					said[in] = map[int64]bool{}
+				}
+				said[in][WholeNum(one)] = true
 				return nil
 			})
 		}
@@ -361,7 +385,7 @@ func (e *Engine) unstage(ctx context.Context, o *Object, st *Stage) error {
 	if st == nil {
 		return nil
 	}
-	if said, err := e.saidInSetup(ctx, "stage", st.ID); err != nil || said {
+	if said, err := e.saidInSetup(ctx); err != nil || said["stage"][st.ID] {
 		return err
 	}
 	for _, f := range o.Fields {

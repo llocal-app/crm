@@ -11,7 +11,6 @@ import (
 	"io"
 	"net/http"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -257,40 +256,53 @@ func (a *App) integrationRoutes(on shared) {
 	a.HandleFunc("/api/v1/*", func(w http.ResponseWriter, r *http.Request) {
 		key, bearer := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 		if !bearer {
-			w.Header().Set("WWW-Authenticate", fmt.Sprintf(`Bearer realm=%q`, a.Name))
-			http.Error(w, i18n.T("key.none_sent", "Send a key from Setup’s API and webhooks as Authorization: Bearer <key>.").String(), http.StatusUnauthorized)
-			return
+			key = ""
 		}
-		v, keyID, err := a.E.Holder(r.Context(), strings.TrimSpace(key))
+		v, err := a.Keyed(w, r, strings.TrimSpace(key), r.Method != http.MethodGet)
+		path := "/api" + strings.TrimPrefix(r.URL.Path, "/api/v1")
+		if err == nil && !a.forMachines(r.Method, path) {
+			err = engine.Refusing(http.StatusNotFound, i18n.T("key.no_route", "The API has no such route: /api/v1/openapi lists them."))
+		}
 		var refusal *engine.Error
-		switch {
-		case errors.As(err, &refusal):
-			w.Header().Set("WWW-Authenticate", fmt.Sprintf(`Bearer realm=%q, error="invalid_token"`, a.Name))
+		if errors.As(err, &refusal) {
 			http.Error(w, refusal.Error(), refusal.Status)
 			return
-		case err != nil:
+		} else if err != nil {
 			Failed(w, r, err, false)
-			return
-		}
-		path := "/api" + strings.TrimPrefix(r.URL.Path, "/api/v1")
-		if !a.forMachines(r.Method, path) {
-			http.Error(w, i18n.T("key.no_route", "The API has no such route: /api/v1/openapi lists them.").String(), http.StatusNotFound)
-			return
-		}
-		limit, writes := KeyAsks, r.Method != http.MethodGet
-		if ok, wait := o.allow("key:"+strconv.FormatInt(keyID, 10), limit); !ok || writes && !func() bool { ok, wait = o.allow("key-w:"+strconv.FormatInt(keyID, 10), KeyWrites); return ok }() {
-			w.Header().Set("Retry-After", seconds(wait))
-			http.Error(w, i18n.T("key.busy", "This key asked more than it may in a minute: {asks} requests, {writes} of them changes. Wait, then send again.", "asks", KeyAsks, "writes", KeyWrites).String(), http.StatusTooManyRequests)
 			return
 		}
 		in := r.Clone(context.WithValue(context.WithValue(r.Context(), chi.RouteCtxKey, nil), machineKey{}, v))
 		in.URL.Path, in.URL.RawPath = path, ""
 		in.RequestURI = in.URL.RequestURI()
-		// Only the key says who this is: a person's session that came along is no part of it.
 		in.Header.Del(identity.Header)
 		a.ServeHTTP(w, in)
 	})
 	a.integrationTools(on)
+}
+
+// Keyed is the machine a key stands for, held to what one key may ask in a minute. Only the key says who this is: a person's
+// session that came along is no part of it.
+func (a *App) Keyed(w http.ResponseWriter, r *http.Request, key string, writes bool) (*engine.Viewer, error) {
+	if key == "" {
+		w.Header().Set("WWW-Authenticate", fmt.Sprintf(`Bearer realm=%q`, a.Name))
+		return nil, engine.Refusing(http.StatusUnauthorized, i18n.T("key.none_sent", "Send a key from Setup’s API and webhooks as Authorization: Bearer <key>."))
+	}
+	v, id, err := a.E.Holder(r.Context(), key)
+	if engine.TurnedDown(err) {
+		w.Header().Set("WWW-Authenticate", fmt.Sprintf(`Bearer realm=%q, error="invalid_token"`, a.Name))
+	}
+	if err != nil {
+		return nil, err
+	}
+	ok, wait := a.limits.allow(fmt.Sprint("key:", id), KeyAsks)
+	if ok && writes {
+		ok, wait = a.limits.allow(fmt.Sprint("key-w:", id), KeyWrites)
+	}
+	if !ok {
+		w.Header().Set("Retry-After", seconds(wait))
+		return nil, engine.Refusing(http.StatusTooManyRequests, i18n.T("key.busy", "This key asked more than it may in a minute: {asks} requests, {writes} of them changes. Wait, then send again.", "asks", KeyAsks, "writes", KeyWrites))
+	}
+	return v, nil
 }
 
 func (a *App) Machines(routes ...string) { a.machines = append(a.machines, routes...) }
