@@ -153,6 +153,9 @@ func Open(ctx context.Context, db *sql.DB, app string, now func() time.Time, par
 	if err := e.Load(ctx); err != nil {
 		return nil, err
 	}
+	if err := e.carryIn(ctx); err != nil {
+		return nil, err
+	}
 	for _, start := range e.starts {
 		if err := start(ctx); err != nil {
 			return nil, err

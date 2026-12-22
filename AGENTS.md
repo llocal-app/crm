@@ -113,7 +113,8 @@ Read before you change anything:
   `connections.ts` their pages.
 - `people.go`: who is asking, read from the kit's people, roles and groups, which the CRM
   never writes.
-- `db/migrations/`: the tables. The first migration is held to `docs/SCHEMA.md` by a test.
+- `db/migrations/`: the tables, held to `docs/SCHEMA.md` by a test. Those any app shares are
+  `base/sql/`'s, and a change to one is a file there first (`base/AGENTS.md`).
 - `web/src/app/`: the screens, each a standalone component in its own file, state in
   signals. Screens call `Api`, never `HttpClient`; what only a record's or a sales screen's
   parts ask (a path and its moves, Convert, tags, an entry changed, the forecast) is

@@ -41,15 +41,11 @@
   "check.not_loaded": "Ponownie sprawdza się tylko przeniesienie, które zostało wczytane.",
   "check.too_late": "Tego przeniesienia nie da się już przeliczyć: to, do czego je wczytano, jest usuwane tydzień po zakończeniu. Zostaje sprawdzenie z tamtego czasu.",
   "company.currency": "Waluta to jej trzy litery, na przykład USD.",
-  "company.document_email": "Adres e-mail wygląda tak: sprzedaz@example.com.",
-  "company.document_long": "Najwyżej {n, number} znaków.",
   "company.fiscal_month": "Rok zaczyna się w miesiącu od 1 do 12.",
   "company.hours_order": "Godziny każdego dnia kończą się po tym, jak się zaczną.",
   "company.hours_twice": "Dwa przedziały godzin jednego dnia zaczynają się w tej samej minucie.",
   "company.language": "Język firmy to jeden z tych, które oferuje.",
   "company.no_words": "{app, upper} nie ma jeszcze słów w języku {language}.",
-  "company.tax_rate_form": "Stawka podatku to procent od 0 do 100, z dwoma miejscami po przecinku: 8,81.",
-  "company.terms": "Warunki mają mniej niż 20 000 znaków.",
   "company.week": "Tydzień zaczyna się w dniu od 1, poniedziałku, do 7, niedzieli, albo 0: tak, jak w języku danej osoby.",
   "company.zone": "Strefa czasowa to nazwa w rodzaju America/Denver.",
   "field.bad_default": "Wartość domyślna pola {field}: {problem}",
@@ -260,7 +256,7 @@
   "object.number": "Format numeru ma w nawiasach klamrowych ciąg zer w miejscu numeru, na przykład {example}.",
   "object.pointed_at": "Pole {field} w „{on}” wskazuje na „{plural}”. Najpierw usuń to pole.",
   "object.remove_custom": "Usuwa się tylko obiekt własny.",
-  "object.tab": "Karta jest w sprzedaży albo w obsłudze.",
+  "object.tab": "Karta jest w: {groups}.",
   "object.taken": "Jest już obiekt o nazwie {name}.",
   "pipeline.default": "{plural}: potrzebny jest domyślny lejek. Ustaw ten jako domyślny albo zostaw inny.",
   "pipeline.has_records": "{name} ma rekordy w pominiętym etapie: zamiast tego wyłącz ten etap.",
@@ -422,5 +418,6 @@
   "view.board": "Kolumny tablicy to etap albo lista wyboru: podaj której w board_field.",
   "view.none": "Nie masz takiego widoku.",
   "view.none_to_remove": "Nie masz takiego widoku do usunięcia. Wszystkie, Moje i Ostatnio oglądane zostają.",
-  "view.signed_in": "Zaloguj się, aby usunąć widok."
+  "view.signed_in": "Zaloguj się, aby usunąć widok.",
+  "view.layout": "Lista jest rysowana jako: {layouts}."
 }

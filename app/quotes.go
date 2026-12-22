@@ -122,7 +122,7 @@ func (a *api) sheet(ctx context.Context, v *base.Viewer, id int64) (*sheet, erro
 	if shipped && shipping != 0 {
 		s.Shipping = &shipping
 	}
-	rate := a.e.Catalog().Company.TaxRate
+	rate := a.e.TaxRate()
 	s.Exempt = rate > 0 && all["account"].(map[string]any)["is_tax_exempt"] == true
 	if taxed && tax != 0 {
 		s.TaxRate = number(q["tax_rate"])

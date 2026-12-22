@@ -291,6 +291,9 @@ func (l *loader) putBack(ctx context.Context, table string, keys []fkey, pk stri
 		if slices.Contains(fieldLists[table], col) {
 			v = l.restoreFields(ctx, Str(v))
 		}
+		if known := e.known(table + "." + col); known != nil && !slices.Contains(known, Str(v)) {
+			return nil
+		}
 		cols, args = append(cols, Ident(col)), append(args, v)
 	}
 	if pk != "" {
@@ -334,6 +337,18 @@ func (l *loader) putBack(ctx context.Context, table string, keys []fkey, pk stri
 		return nil
 	}
 	return l.kept(ctx, table, old, id, fix, row)
+}
+
+func (e *Engine) known(column string) []string {
+	switch column {
+	case "flow_version.trigger_kind":
+		return e.triggers()
+	case "_list_view.layout":
+		return layouts
+	case "_list_view.scope":
+		return e.scopes()
+	}
+	return nil
 }
 
 type laterRef struct {

@@ -4,6 +4,8 @@ import (
 	"context"
 	"maps"
 	"slices"
+
+	"github.com/llocal-app/crm/base/define"
 )
 
 type registry struct {
@@ -33,6 +35,11 @@ type registry struct {
 	units        map[string]string
 	tallies      []tally
 	earned       map[string]string
+	roles        []define.Role
+	tabs         []define.Tabs
+	objects      []define.Object
+	stageKinds   map[string]define.Kind
+	company      CompanyPart
 }
 
 func newRegistry() registry {
@@ -43,5 +50,6 @@ func newRegistry() registry {
 		talk: notes(), traits: map[string]Trait{}, alikes: map[string]Alike{}, ownDomain: func(context.Context, Queryer, string) bool { return false }, landings: map[string]Landing{},
 		signals:    map[string]bool{"notification": true, "connection": false, "same": false},
 		setupParts: slices.Clone(setupParts), units: map[string]string{}, earned: map[string]string{},
+		stageKinds: map[string]define.Kind{"open": define.Open},
 	}
 }

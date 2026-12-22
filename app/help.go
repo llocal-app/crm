@@ -93,7 +93,7 @@ type shown struct {
 	// Stranger is a page of meetings or mail a stranger opens: it leads nowhere in the CRM,
 	// only to the company's public address (Reach).
 	Stranger bool
-	Reach    base.Documents
+	Reach    engine.Documents
 }
 
 // state is a page that says one thing and offers one next step: not found, expired, sent.

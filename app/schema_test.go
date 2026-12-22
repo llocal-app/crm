@@ -95,18 +95,10 @@ func TestSchemaDocument(t *testing.T) {
 
 	// The lists that triggers hold, on insert and on update.
 	for _, bad := range []string{
-		`INSERT INTO conversation (kind) VALUES ('telepathy')`,
-		`UPDATE conversation SET kind = 'telepathy'`,
-		`INSERT INTO item (conversation_id, kind, occurred_at) VALUES (3, 'telepathy', '2026-12-05T15:04:05Z')`,
-		`UPDATE item SET kind = 'telepathy'`,
 		`UPDATE item SET direction = 'sideways'`,
 		`UPDATE item SET delivery = 'lost'`,
 		`INSERT INTO participant (item_id, endpoint_id, role) VALUES (6, 4, 'lurker')`,
 		`UPDATE participant SET role = 'lurker'`,
-		`INSERT INTO conversation_link (conversation_id, record_id, reason) VALUES (3, 1040, 'whim')`,
-		`UPDATE conversation_link SET reason = 'whim'`,
-		`INSERT INTO field_history (record_id, event) VALUES (1040, 'rumoured')`,
-		`UPDATE field_history SET event = 'rumoured'`,
 	} {
 		if _, err := db.Exec(bad); err == nil || !strings.Contains(err.Error(), "not allowed") {
 			t.Errorf("%s: %v", bad, err)
