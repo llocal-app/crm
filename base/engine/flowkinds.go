@@ -248,7 +248,6 @@ func (d *Doing) Say(would, did string) {
 	}
 }
 
-// Tells says what a step did in every reader's language; the message chooses its words by {dry}.
 func (d *Doing) Tells(m i18n.Msg) {
 	said := m
 	said.Args = map[string]any{"dry": map[bool]string{true: "yes", false: "no"}[d.Dry]}
@@ -300,7 +299,6 @@ func (d *Doing) Flow() int64 { return d.r.f.id }
 
 func (d *Doing) Person() int64 { return d.r.starter }
 
-// once names this step of this run, for this record where it is one of many.
 func (d *Doing) once() string {
 	if l := d.r.kept.Each; l != nil && d.st.each >= 0 {
 		return fmt.Sprintf("%d:%d:%d", d.r.id, d.i, d.id)

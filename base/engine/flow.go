@@ -121,7 +121,6 @@ type flow struct {
 	spec        FlowSpec
 }
 
-// step is one of a flow's, in the order they are written, what is inside one coming after it.
 type step struct {
 	Step
 	about     *Object

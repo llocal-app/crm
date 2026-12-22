@@ -125,8 +125,6 @@ func (s FlowSpec) row() []any {
 	return []any{s.Trigger, string(detail), s.Criteria, string(steps), cmp.Or(s.Runs, "each"), s.Stop, string(by), string(terms)}
 }
 
-// ReadyFlow is a flow an app brings, known by its key for good. It is made switched off, and follows
-// what the app says of it until someone saves or switches it.
 func (e *Engine) ReadyFlow(key string, spec FlowSpec) {
 	e.flowsReady = append(e.flowsReady, readyFlow{key, spec})
 }

@@ -86,7 +86,6 @@ func (s FlowSpec) actor() *Viewer {
 	return v
 }
 
-// acting is whom a run writes as: a person who set it off, or the flow itself with the roles it was given.
 func (e *Engine) acting(ctx context.Context, r *flowRun) (*Viewer, error) {
 	own := FlowViewer(r.f.name)
 	if !r.f.spec.AsPerson {
@@ -188,7 +187,6 @@ type begun struct {
 	cause   map[string]any
 }
 
-// setOff starts a run, unless its record does not match or what it would answer is a run of flows already.
 func (w *Work) setOff(f *flow, record int64, b begun) (int64, error) {
 	in, _ := w.Ctx.Value(running{}).(*inRun)
 	if in != nil && in.alone {
@@ -441,7 +439,6 @@ func (e *Engine) holdBack(ctx context.Context, r *flowRun) error {
 	})
 }
 
-// passOver writes down why one of many was refused, and goes on to the next.
 func (e *Engine) passOver(ctx context.Context, r *flowRun, refusal *Error) (*flowRun, error) {
 	r, err := e.LoadRun(ctx, e.db, r.id)
 	if err != nil {
@@ -459,7 +456,6 @@ func (e *Engine) passOver(ctx context.Context, r *flowRun, refusal *Error) (*flo
 	return r, e.Write(ctx, nil, func(w *Work) error { return w.moved(r, line, record, "running", nil, 0) })
 }
 
-// moved keeps where a run has got to, and what its step said: apart, where it is one of many.
 func (w *Work) moved(r *flowRun, line Done, record int64, state string, wake any, took time.Duration) error {
 	said, _ := json.Marshal(line)
 	keep, err := json.Marshal(r.kept)

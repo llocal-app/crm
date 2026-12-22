@@ -41,7 +41,6 @@ type Called struct {
 	NextAt *string `json:"next_at"`
 }
 
-// asking is one call: how it is made, and whether whoever makes it waits for the answer.
 type asking struct {
 	Method string `json:"method,omitempty"`
 	Path   string `json:"path,omitempty"`

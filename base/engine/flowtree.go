@@ -11,7 +11,6 @@ import (
 	"github.com/llocal-app/crm/base/values"
 )
 
-// memory is what a run keeps from one step to the next.
 type memory struct {
 	Each    *loop          `json:"each,omitempty"`
 	Values  map[string]any `json:"values,omitempty"`
@@ -181,7 +180,6 @@ func (k *Checking) insideEach() {
 	k.on, k.each, k.facts.on = on, -1, on
 }
 
-// source is what kind of record a step's `over`, or its `object` and `where`, comes to.
 func (k *Checking) source() *Object {
 	s := k.st.Step
 	o, err := k.sourced(s)
@@ -224,7 +222,6 @@ func (k *Checking) sourced(s Step) (*Object, error) {
 	return o, err
 }
 
-// related reads a relation: "repair:boat_id" is the repairs whose boat this is, "berth_id" the one berth it is at.
 func (e *Engine) relation(c *Catalog, from *Object, over string) (*Object, func(id int64) Filter, error) {
 	none := Refusing(400, i18n.T("query.no_relation", "{name} joins no records to {plural}.", "name", over, "plural", from.Plural))
 	if object, lookup, under := strings.Cut(over, ":"); under {
@@ -244,7 +241,6 @@ func (e *Engine) relation(c *Catalog, from *Object, over string) (*Object, func(
 	return cmp.Or(f.Target, f.Of), nil, nil
 }
 
-// gather is the records a step's source comes to now.
 func (d *Doing) gather(most int) (o *Object, ids []int64, more bool, err error) {
 	s := d.st.Step
 	if s.Most > 0 {

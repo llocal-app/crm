@@ -18,13 +18,11 @@ type Object interface {
 
 type Day struct{ time.Time }
 
-// Said is a value with words of its own: the words are written, the value is what a function takes.
 type Said struct {
 	Value any
 	Words string
 }
 
-// Any stands for a value whose shape is not known yet: whatever is read from it can be read.
 type Any struct{}
 
 type Writer struct {
@@ -59,7 +57,6 @@ type Piece struct {
 	Block     bool
 }
 
-// Pieces is a text's plain words and its tags in turn, a block with all that is in it being one tag.
 func Pieces(text string) (all []Piece) {
 	p := &parser{rest: text}
 	for p.rest != "" {
@@ -87,7 +84,6 @@ func Pieces(text string) (all []Piece) {
 	return all
 }
 
-// Read is the value one tag stands for, before it is written as text.
 func (w *Writer) Read(tag string, from Object) (any, []Unread) {
 	p := &parser{rest: tag}
 	for _, n := range p.nodes("") {

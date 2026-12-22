@@ -11,7 +11,6 @@ import (
 	"github.com/llocal-app/crm/base/i18n"
 )
 
-// Condition is a test of a flow's own beside those on a record's fields: a filter whose field is its name.
 type Condition struct {
 	Check func(k *Checking, at string, f Filter)
 	Holds func(d *Doing, f Filter) (bool, error)
@@ -60,7 +59,6 @@ func (k *Checking) match(at string, f Filter) {
 	k.filter(at, k.on, f)
 }
 
-// filter checks one test on a record's fields, its value perhaps worked out only when it runs.
 func (k *Checking) filter(at string, o *Object, f Filter) {
 	s := k.e.Select(k.c, k.facts.who, o, k.facts.who == nil)
 	text, _ := f.Value.(string)
@@ -138,7 +136,6 @@ func (d *Doing) holds(f Filter) (bool, error) {
 	return len(ids) > 0, err
 }
 
-// filled gives each filter's value what it is worked out to be on the record at hand.
 func (d *Doing) filled(all []Filter) ([]Filter, error) {
 	out := slices.Clone(all)
 	for i, f := range out {
@@ -254,7 +251,6 @@ const (
 	eachMost  = 1000
 )
 
-// idsOf is the records a query finds, at most so many, and whether there were more.
 func (e *Engine) idsOf(ctx context.Context, q Queryer, c *Catalog, v *Viewer, query Query, most int) (ids []int64, more bool, err error) {
 	query.Fields, query.Free = []string{"id"}, v == nil
 	if query.Limit = min(most+1, 200); len(query.Sort) == 0 {

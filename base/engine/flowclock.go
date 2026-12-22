@@ -148,7 +148,6 @@ func (e *Engine) clockAt(ctx context.Context, f *flow, d, last time.Time, j *Job
 	return false, nil
 }
 
-// queried is what of a flow's conditions a query can ask of all its records at once, with what set it off.
 func (d *Doing) queried() ([]Filter, error) {
 	var where []Filter
 	for _, one := range d.r.f.spec.Match {

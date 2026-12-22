@@ -274,7 +274,6 @@ func (e *Engine) try(ctx context.Context, hook int64, ask asking, delivery strin
 	return t, nil
 }
 
-// reaching is an address with a path of its own after it, and whether that is still under the address.
 func reaching(address, path string) (string, bool) {
 	if path == "" {
 		return address, true

@@ -139,7 +139,6 @@ func counted(steps string, n *int) error {
 	return eachStep(all, func(*Step) error { *n++; return nil })
 }
 
-// naming says what a record is called to whoever may read it, and what kind it is.
 func (e *Engine) naming(ctx context.Context, v *Viewer) func(id int64) (object, name string) {
 	c, names := e.Catalog(), map[int64][2]string{}
 	return func(id int64) (string, string) {
@@ -160,7 +159,6 @@ func (e *Engine) naming(ctx context.Context, v *Viewer) func(id int64) (object, 
 	}
 }
 
-// RunLines is what a run did for each of many, a page at a time; with only, those refused alone.
 func (e *Engine) RunLines(ctx context.Context, v *Viewer, run, after int64, only bool) ([]Line, error) {
 	if err := OnlyAdmin(v); err != nil {
 		return nil, err
@@ -194,7 +192,6 @@ type Line struct {
 	Done
 }
 
-// Logged is one thing in a log of flows: a run, or a change someone made to a flow.
 type Logged struct {
 	At     string      `json:"at"`
 	Run    *Run        `json:"run,omitempty"`
@@ -217,7 +214,6 @@ type LogPage struct {
 	Next    string   `json:"next,omitempty"`
 }
 
-// FlowLog is what flows did and what was done to them, newest first: one flow's, or every one's.
 func (e *Engine) FlowLog(ctx context.Context, v *Viewer, flow int64, outcome, before string, limit int) (*LogPage, error) {
 	if err := OnlyAdmin(v); err != nil {
 		return nil, err

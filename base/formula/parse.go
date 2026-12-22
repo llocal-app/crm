@@ -447,7 +447,6 @@ func lookup(fields []Field, name string) *Field {
 	return first(lookups, rules)
 }
 
-// Named is the field a name stands for in a text: as a formula reads it, or the record a lookup points at.
 func Named(fields []Field, name string) *Field {
 	if f := find(fields, name); f != nil {
 		return f

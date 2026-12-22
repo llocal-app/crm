@@ -270,7 +270,6 @@ func doWatch(d *Doing) error {
 	return nil
 }
 
-// Link ties two records together, and starts the flows that answer it.
 func (w *Work) Link(from, to int64, as string) error { return w.tie(from, to, as, "linked") }
 
 func (w *Work) Unlink(from, to int64) error { return w.tie(from, to, "", "unlinked") }

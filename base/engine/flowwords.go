@@ -69,7 +69,6 @@ func (o *Object) called(name string) bool {
 	return strings.EqualFold(name, o.Name) || strings.EqualFold(name, strings.ReplaceAll(o.Label, " ", ""))
 }
 
-// phrase reads a text's tags in turn: as a merge field or a formula on the record, or else as a value.
 func (k *Checking) phrase(at, text string) (parts []MergePart) {
 	for _, piece := range values.Pieces(text) {
 		if piece.Tag == "" {
@@ -117,7 +116,6 @@ func unreadable(u values.Unread) error {
 	return Refusing(400, i18n.T("flow.value_malformed", "{written} can’t be read: check its braces, dots and quotes.", "written", written))
 }
 
-// Fact is something an app's flows can read by name in a text. Sample stands in for it while a flow is written.
 type Fact struct {
 	Sample any
 	Read   func(*Doing) (any, error)
@@ -163,7 +161,6 @@ func (s *facts) writer() *values.Writer {
 	return s.write
 }
 
-// calendar is the days the company works: its hours', or Monday to Friday where it has given none.
 func (s *facts) calendar() days.Calendar {
 	first, week, off := time.Weekday(max(s.c.Company.WeekStart, 1)%7), []time.Weekday{}, []time.Time{}
 	var hours sql.NullInt64
@@ -645,7 +642,6 @@ func (x *exec) unread(all []values.Unread) {
 	}
 }
 
-// worth is what a field is set to: the value of a tag that stands alone, or the text around several.
 func (d *Doing) worth(parts []MergePart, f *Field) (any, error) {
 	if len(parts) != 1 || parts[0].Text != "" {
 		return d.Render(parts)

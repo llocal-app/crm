@@ -149,7 +149,6 @@ func (e *Engine) stepNames(kind string) map[string]string {
 	return names
 }
 
-// renamed gives each id a flow's steps or terms hold, at any depth, what name makes of it. What has none is left out.
 func (e *Engine) renamed(held string, name func(table string, id any) (any, bool)) string {
 	var all any
 	if json.Unmarshal([]byte(held), &all) != nil {

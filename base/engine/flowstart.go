@@ -166,7 +166,6 @@ func (w *Work) tally(f *flow, o *Object, id int64, row map[string]any) (int, err
 	return n, err
 }
 
-// StartFlows starts those that answer a trigger of an app's own, or one told of here, on one record.
 func (w *Work) StartFlows(trigger string, o *Object, record int64, key string, cause map[string]any, fits func(own any) bool) error {
 	set, err := w.e.live(w.Ctx)
 	if err != nil || len(set.called[trigger]) == 0 {
@@ -385,7 +384,6 @@ func (e *Engine) RunFlow(ctx context.Context, v *Viewer, id int64, records []int
 	return ran, err
 }
 
-// asked is what a person gave a flow that asks for it, each held to its kind.
 func (f *flow) asked(given map[string]any) (map[string]any, error) {
 	out := map[string]any{}
 	var wrong []FieldError
@@ -421,7 +419,6 @@ func (f *flow) asked(given map[string]any) (map[string]any, error) {
 	return out, nil
 }
 
-// callFlow starts the flow whose address was called: once, or for each record it matches.
 func (e *Engine) callFlow(ctx context.Context, token, kind string, body []byte) ([]Took, error) {
 	nowhere := Refusing(404, i18n.T("inbound.nowhere", "There’s no address here."))
 	var id int64
@@ -491,7 +488,6 @@ func (e *Engine) callFlow(ctx context.Context, token, kind string, body []byte) 
 	})
 }
 
-// FlowAddress gives a flow the address that calls it, in place of any it had.
 func (e *Engine) FlowAddress(ctx context.Context, v *Viewer, id int64) (string, error) {
 	if err := OnlyAdmin(v); err != nil {
 		return "", err

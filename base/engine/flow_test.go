@@ -81,7 +81,6 @@ func (y *quay) one(query string, args ...any) string {
 	return got.String
 }
 
-// said is how each of a flow's runs ended and what it wrote down, those of each record after a dash.
 func (y *quay) said(flow int64) string {
 	runs, err := y.RunsOf(y.t.Context(), y.ada, RunsSQL+` WHERE v.flow_id = ? ORDER BY r.id`, flow)
 	if err != nil {

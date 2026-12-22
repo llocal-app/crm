@@ -7,7 +7,6 @@ import (
 	"time"
 )
 
-// Times are the moments a cron line of five fields names: minute, hour, day, month and weekday.
 type Times struct {
 	minutes, hours, days, months, weekdays uint64
 	either                                 bool
@@ -100,7 +99,6 @@ func (t Times) within(day time.Time) (all []time.Time) {
 
 const longest = 366 * 8
 
-// Next is the first of them after a moment, and Last the latest that has come.
 func (t Times) Next(after time.Time, zone *time.Location) time.Time {
 	y, m, d := after.In(zone).Date()
 	for n := range longest {

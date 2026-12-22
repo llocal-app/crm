@@ -284,7 +284,6 @@ func (d *Doing) taking() (int64, error) {
 	return d.next(d.st.Round, members)
 }
 
-// fewest is who of them has the fewest open records of the kind at hand.
 func (d *Doing) fewest(members []int64) ([]int64, error) {
 	s := d.e.Select(d.C, nil, d.on, true)
 	s.restrict(&Query{})
@@ -315,7 +314,6 @@ func (d *Doing) fewest(members []int64) ([]int64, error) {
 	return slices.DeleteFunc(members, func(m int64) bool { return has[m] > least }), nil
 }
 
-// present is who of a team, or of those named, is not away.
 func (d *Doing) present(team int64) ([]int64, error) {
 	from, args := `SELECT u.id FROM _user u LEFT JOIN user_setting s ON s.user_id = u.id WHERE u.id IN (`+Ints(d.st.Users)+`)`, []any{}
 	if team != 0 {
@@ -330,7 +328,6 @@ func (d *Doing) present(team int64) ([]int64, error) {
 	return members, err
 }
 
-// Taking is whose turn it is in a team.
 func (d *Doing) Taking(team int64) (int64, error) {
 	members, err := d.present(team)
 	if err != nil {
@@ -354,7 +351,6 @@ func (d *Doing) next(team int64, members []int64) (int64, error) {
 	return next, d.W.Exec(`UPDATE flow SET turns = json_set(turns, '$."' || ? || '"', ?) WHERE id = ?`, team, next, d.r.f.id)
 }
 
-// once refuses what stops a whole run where it would be done for each of many.
 func (k *Checking) once() bool {
 	if k.each >= 0 {
 		k.Bad("do", Refusing(400, i18n.T("flow.once_only", "This step stops the whole run, so it isn’t put inside a For each.")))
