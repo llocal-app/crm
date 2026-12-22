@@ -10,7 +10,7 @@ import (
 
 func screenFiles() []string {
 	var out []string
-	for _, in := range []string{"base/web/*.ts", "base/web/*/*.ts", "web/src/app/*.ts", "web/src/app/crm/*.ts"} {
+	for _, in := range []string{"base/web/*.ts", "base/web/*/*.ts", "web/src/app/*.ts", "web/src/app/crm/*.ts", "web/src/app/crm/*/*.ts"} {
 		files, _ := filepath.Glob(in)
 		out = append(out, files...)
 	}

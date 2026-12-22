@@ -119,10 +119,10 @@ Read before you change anything:
   signals. Screens call `Api`, never `HttpClient`; what only a record's or a sales screen's
   parts ask (a path and its moves, Convert, tags, an entry changed, the forecast) is
   `SalesApi` in `sales-api.ts`, kept out of the first screen's load as `MailApi` is.
-- `base/web/`: the screens any app over the catalog would have, a folder a part (the shell, lists,
-  a board, forms, a record, what was said on it, reports, Setup, flows, moving in, duplicates,
-  the marks). Change them there, then `go run github.com/llocal-app/crm/base/cmd/copy` writes
-  them into `web/src/app/base/`, which the CRM compiles: a test holds the copy to its source.
+- `base/web/`: the screens any app over the catalog would have (`base/AGENTS.md`). Change them there,
+  then `go run github.com/llocal-app/crm/base/cmd/copy` writes them into `web/src/app/base/`, which
+  the CRM compiles: a test holds the copy to its source. What the CRM's own objects do their own way
+  is in `web/src/app/crm/`: `manifest.ts`, and the parts it registers.
 - `web/src/styles/` and `web/src/app/ui/` are the kit's design system, copied by the same
   command and held by the same test: use them, never change them. A component the kit lacks (a
   table with many rows selected, a board, a chart) is in `base/web/`; one only a CRM has is in

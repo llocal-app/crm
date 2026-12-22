@@ -35,8 +35,8 @@ extracts it from the code (the TypeScript's `t`/`parts` calls, the Go's `i18n.T`
 the server templates' `{{t .Lang …}}`). Every other file translates some of its keys.
 
 **Loading**: English costs the first load nothing beyond the code it was already in, since the
-words stay in the chunks that use them. Another language's catalog is one lazy chunk
-(`import('../../../i18n/pl.json')`, hashed and cached for good), fetched only when the person's
+words stay in the chunks that use them. Another language's catalog is a lazy chunk a layer
+(`base/web/i18n.ts` and the manifest, hashed and cached for good), fetched only when the person's
 language is set to it. While it loads the screen stays in the language it was in, and then every
 word changes at once (the catalog and the language are one signal's change). `localStorage`
 remembers the last language so a return visit can ask for it first.

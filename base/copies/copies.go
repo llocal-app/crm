@@ -1,5 +1,3 @@
-// Package copies lays into an app what it compiles from its own folder but does not own: the
-// shared screens from this module, and the kit's design system.
 package copies
 
 import (
@@ -50,7 +48,6 @@ func read(files fs.FS) (map[string][]byte, error) {
 	})
 }
 
-// Write replaces the copies in the app at a folder.
 func Write(app string) error {
 	all, err := sources(app)
 	if err != nil {
@@ -78,7 +75,6 @@ func Write(app string) error {
 	return nil
 }
 
-// Differences says, a line a file, where the app's copies are not what they were copied from.
 func Differences(app string) ([]string, error) {
 	all, err := sources(app)
 	if err != nil {

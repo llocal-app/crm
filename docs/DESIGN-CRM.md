@@ -110,8 +110,9 @@ it draws, what it means, what kind of shape it is). A screen asks for a glyph by
 (`<app-i m="call" />`) and for a mark by its component (`<app-stage>`, `<app-late>`), never by
 a class name. A meaning the dictionary lacks does not compile. The glyph table and the few marks
 the shell itself draws are in `marks-shell.ts`, with the shell's drawings in `glyphs-shell.css`:
-the first load carries only these. Every other drawing is in `glyphs.css`, which a screen's glyph
-brings with it. The marks Setup first drew (Run, Connection), which Sequences and My mailbox draw
+the first load carries only these, and the CRM's own glyphs (`web/src/app/crm/glyphs.ts` and
+`glyphs.css`: a lead, a case, a forecast). Every other drawing is in `glyphs.css` beside them, which a
+screen's glyph brings with it. The marks Setup first drew (Run, Connection), which Sequences and My mailbox draw
 too, have their components and their drawing in `marks-setup.ts`, so the first screen does not
 load them. `marks_test.go` walks the dictionary and fails when a screen writes a mark by hand,
 when one drawing has two meanings, when two marks share a kind, when a mark is missing from the
