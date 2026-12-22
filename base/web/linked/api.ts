@@ -16,7 +16,6 @@ export interface Tool { name: string; title: string; about?: string; args?: { na
 @Service()
 export class LinkedApi {
   private readonly http = inject(HttpClient);
-  /** The person's other apps, which the host names only to an app it knows. */
   readonly places = signal<Place[]>([]);
   private asked?: Promise<void>;
 

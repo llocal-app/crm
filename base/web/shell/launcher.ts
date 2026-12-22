@@ -61,7 +61,6 @@ export class Launcher {
   });
   private readonly placeRows = computed(() => this.places().map(place => ({ place }) as Row));
   private readonly hitRows = computed(() => this.hits().map(hit => ({ hit }) as Row));
-  /** What the person's other apps found, once they were asked. */
   readonly elsewhere = signal<Row[] | undefined>([]);
   readonly rows = computed(() => [...this.placeRows(), ...this.hitRows(), ...(this.elsewhere() ?? [])]);
   private asked = 0;

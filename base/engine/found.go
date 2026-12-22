@@ -8,7 +8,6 @@ import (
 	"strings"
 )
 
-// Match is a record someone finds, as other apps show it too: its page, and a line that says which it is.
 type Match struct {
 	ID      int64  `json:"id"`
 	Object  string `json:"object"`
@@ -24,7 +23,6 @@ type Match struct {
 	Sample  bool   `json:"is_sample,omitempty"`
 }
 
-// Found is Find with each record introduced as it is to a linked app.
 func (e *Engine) Found(ctx context.Context, v *Viewer, words, object string, names bool, limit int, lang string) ([]Match, error) {
 	hits, err := e.Find(ctx, v, words, object, names, limit)
 	if err != nil {

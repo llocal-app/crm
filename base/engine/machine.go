@@ -41,7 +41,6 @@ func (e *Engine) machine(ctx context.Context, q Queryer, named string) (*Viewer,
 
 const linkedApp = "app"
 
-// LinkedApp is a linked app that calls with nobody there. It holds what this app gives one, and is nobody.
 func (e *Engine) LinkedApp(slug string) *Viewer {
 	name := slug
 	if s := e.sibling(slug); s != nil {
@@ -57,7 +56,7 @@ func (e *Engine) whoever(ctx context.Context, q Queryer, person int64, machine s
 	return e.People(ctx, person)
 }
 
-// came is the machine that set a run off, where no person did, and what a linked app's call that did so came of.
+// came is the machine that set a run off, where no person did, and the cause a linked app's call carried.
 type came struct {
 	By    string `json:"by,omitempty"`
 	Name  string `json:"by_name,omitempty"`

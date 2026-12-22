@@ -35,8 +35,6 @@ const (
 	newsSaid   = "said"
 )
 
-// Relay tells the linked apps that hold bonds to some records how each stands now, and by did what happened, where that is
-// more than changed. It goes in the job the write leaves.
 func (w *Work) Relay(did string, records ...int64) error {
 	return w.relay(did, `b.record_id IN (`+Ints(records)+`)`)
 }
@@ -45,12 +43,11 @@ func (w *Work) relay(did, where string, args ...any) error {
 	return w.news([]any{did, "", "", nil}, where, args...)
 }
 
-// becoming tells the linked apps, before its bonds are moved, that a record was merged into another.
+// becoming goes before the bonds are moved.
 func (w *Work) becoming(to int64, where string, args ...any) error {
 	return w.news([]any{newsBecame, "", "", to}, `b.gone_at IS NULL AND `+where, args...)
 }
 
-// Rebind hands the bonds of a record on to the one it was merged into.
 func (w *Work) Rebind(from, to int64) error {
 	if err := w.becoming(to, `b.record_id = ?`, from); err != nil {
 		return err
@@ -100,7 +97,6 @@ func (e *Engine) bonding() {
 	}, e.Tonight)
 }
 
-// tellLinked tells one app its news, the oldest first. One that doesn't answer, or isn't linked now, is tried again each hour.
 func (e *Engine) tellLinked(ctx context.Context, j *Job) error {
 	for until := time.Now().Add(Slice); time.Now().Before(until); {
 		var id int64
@@ -157,7 +153,6 @@ func (e *Engine) tell(ctx context.Context, app string, n News) error {
 	})
 }
 
-// HearBond takes in what a linked app tells of its record, and answers whether that is bound to anything here.
 func (e *Engine) HearBond(ctx context.Context, v *Viewer, app string, n News) (known bool, err error) {
 	b, err := e.bond(n.Object, app, n.Kind)
 	if err != nil {
@@ -190,7 +185,6 @@ func (e *Engine) HearBond(ctx context.Context, v *Viewer, app string, n News) (k
 	})
 }
 
-// saidThere writes what was said in the linked app on the record here, in the name it was said in there, which makes it nobody's here.
 func (w *Work) saidThere(b *Bond, n News) error {
 	was, as := w.V, *w.V
 	as.Through, as.Admin = strings.Trim(Cut(n.By, 120)+" · "+w.V.Name, " ·"), true

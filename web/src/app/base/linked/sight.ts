@@ -4,7 +4,6 @@ import { LinkedApi } from './api';
 
 const minute = 60_000;
 
-/** Keeps what counts linked records fresh for whoever looks: the other app is asked which of them they may read. */
 @Component({ selector: 'app-sight', template: '' })
 export class Sight {
   constructor() {

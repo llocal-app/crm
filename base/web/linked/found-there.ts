@@ -6,7 +6,6 @@ import { Launcher } from '../shell/launcher';
 import { Found, LinkedApi } from './api';
 import { Logo } from './logo';
 
-/** What the person's other apps answer to the words in the launcher: asked after a pause, never at each key. */
 @Component({
   selector: 'app-found-there',
   imports: [Glyph, Key, Logo, Match],

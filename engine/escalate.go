@@ -15,13 +15,12 @@ import (
 	"github.com/llocal-app/crm/base/rich"
 )
 
-// The app that keeps the work which mends what a case is about, and what it calls a piece of it.
+// The app that keeps the work which mends what a case is about, by its slug, and what it calls a piece of it.
 const (
 	tracker = "projects"
 	issue   = "issue"
 )
 
-// IssueMoved is a flow's start when an issue linked to a case moves on: To is todo, progress or done, empty for any.
 type IssueMoved struct {
 	To string `json:"to,omitempty"`
 }
@@ -91,7 +90,6 @@ func (e *Engine) fromTracker(b *base.Work, record int64, words base.Prose) error
 	return w.Notify(k.owner.Int64, "followed", record, fmt.Sprint("item:", item))
 }
 
-// Escalation is a case as it goes to those who mend what it is about.
 type Escalation struct {
 	Project     string      `json:"project"`
 	Type        string      `json:"type"`
@@ -100,7 +98,6 @@ type Escalation struct {
 	Priority    string      `json:"priority"`
 }
 
-// Escalating is an escalation before it is sent, and where it may go: the projects the person may make issues in there.
 type Escalating struct {
 	Escalation
 	Words      any      `json:"description"` // the quotation: a document for a screen, Markdown for an agent
@@ -114,8 +111,6 @@ type Takes struct {
 	Types []string `json:"types"`
 }
 
-// Escalating fills an escalation in: the case's subject, what the customer wrote as a quotation, its priority, and where the
-// team sent its last one.
 func (e *Engine) Escalating(ctx context.Context, v *base.Viewer, id int64) (*Escalating, error) {
 	row, err := e.Get(ctx, v, "case", id, []string{"subject", "description", "priority", "owner_team_id"})
 	if err != nil {
@@ -194,8 +189,6 @@ func quotation(words string) string {
 	return string(said)
 }
 
-// Escalate makes the issue there as the person, links the two, and remembers where the case's team sent it. What isn't
-// given is as Escalating fills it in.
 func (e *Engine) Escalate(ctx context.Context, v *base.Viewer, id int64, in Escalation) (*base.There, error) {
 	draft, err := e.Escalating(ctx, v, id)
 	if err != nil {
@@ -236,7 +229,6 @@ func (e *Engine) Escalate(ctx context.Context, v *base.Viewer, id int64, in Esca
 	})
 }
 
-// LinkCase links a case to an issue that exists, by its key.
 func (e *Engine) LinkCase(ctx context.Context, v *base.Viewer, id int64, key string) (*base.There, error) {
 	found, err := e.FindThere(ctx, v, tracker, issue, key)
 	if err != nil {

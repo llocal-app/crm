@@ -14,8 +14,7 @@ import (
 	"github.com/llocal-app/crm/base/i18n"
 )
 
-// There is a record of a linked app as that app tells of it to whoever looks. Its words are another app's: shown as text,
-// kept nowhere and never decided from.
+// There is a record of a linked app, in that app's own words: shown as text, kept nowhere and never decided from.
 type There struct {
 	ID      int64  `json:"id"`
 	Kind    string `json:"kind"`
@@ -32,14 +31,12 @@ type There struct {
 	Stand
 }
 
-// Stand is how a record of a linked app stands, whatever its status is called there. It is all that is kept of one here.
+// Stand is all that is kept here of a linked app's record.
 type Stand struct {
 	Tone string `json:"tone,omitempty"` // todo, progress or done
 	Over bool   `json:"is_over,omitempty"`
 }
 
-// Introduction is how an object's records are told of to a linked app: the fields it reads, what it says from them, and a
-// note on some.
 type Introduction struct {
 	Reads []string
 	Says  func(row map[string]any, lang string) There
@@ -48,21 +45,14 @@ type Introduction struct {
 
 func (e *Engine) Introduces(object string, how Introduction) { e.introductions[object] = how }
 
-// Bond has the records of Object bound to those a linked app, App, calls Kind. Each app keeps its own half: which is bound
-// to which, and how the other's last stood.
 type Bond struct {
 	Object, App, Kind string
-	// Count is a field of Object said with define.Bound: how many bound to a record are not over, of those its reader may read.
-	Count string
-	// May is who binds and parts them. Left out, it is whoever may change the record.
-	May func(ctx context.Context, v *Viewer, record int64) error
-	// Heard follows from what is told of one, in the write that takes it in.
-	Heard func(w *Work, h Heard) error
-	// Said puts what is said there on the record here. Left out, it is a note.
-	Said func(w *Work, record int64, words Prose) error
+	Count             string
+	May               func(ctx context.Context, v *Viewer, record int64) error
+	Heard             func(w *Work, h Heard) error
+	Said              func(w *Work, record int64, words Prose) error
 }
 
-// Heard is what came of a bond: Did is bound, changed, gone, or a word of the app that tells it.
 type Heard struct {
 	Record   int64
 	Did      string
@@ -99,7 +89,7 @@ func (e *Engine) bond(object, app, kind string) (*Bond, error) {
 	return e.bonds[i], nil
 }
 
-// introduced are records as a linked app is told of them: those v may read, or as this app itself knows them.
+// With no viewer it is as the app itself knows them, field access and all.
 func (e *Engine) introduced(ctx context.Context, v *Viewer, object string, ids []int64, lang string) ([]There, error) {
 	how, told := e.introductions[object]
 	if !told || len(ids) == 0 {
@@ -142,7 +132,6 @@ func (e *Engine) showsPath(v *Viewer, o *Object, path string) bool {
 	return true
 }
 
-// Introduce answers a linked app, for a person, with those of some records they may read.
 func (e *Engine) Introduce(ctx context.Context, v *Viewer, object string, ids []int64, lang string) ([]There, error) {
 	if len(ids) > introducedMost {
 		return nil, Refusing(400, i18n.T("bond.most", "Ask for {n} records at most at once.", "n", introducedMost))
@@ -152,7 +141,6 @@ func (e *Engine) Introduce(ctx context.Context, v *Viewer, object string, ids []
 
 const introducedMost = 50
 
-// BoundFrom are the records of an object bound to an app's that a person may read, by their ids, and where the next begin.
 func (e *Engine) BoundFrom(ctx context.Context, v *Viewer, object, app string, after int64) ([]int64, int64, error) {
 	const most = 3000
 	c := e.Catalog()
@@ -171,7 +159,7 @@ func (e *Engine) BoundFrom(ctx context.Context, v *Viewer, object, app string, a
 	return ids, ids[most-1], err
 }
 
-// readThere asks a linked app, as whoever looks, for some of its records. One left out they may not read there.
+// readThere asks as whoever looks. One that is left out they may not read there.
 func (e *Engine) readThere(ctx context.Context, v *Viewer, app *Sibling, kind string, ids []int64) (map[int64]There, error) {
 	out := map[int64]There{}
 	if !v.Present() {
@@ -204,7 +192,6 @@ func (s *Sibling) has(one There, kind string) There {
 	return one
 }
 
-// Bound is what of a linked app's is bound to a record, as its reader may read it there.
 type Bound struct {
 	App     Sibling `json:"app"`
 	Kind    string  `json:"kind"`
@@ -287,12 +274,10 @@ func (e *Engine) sighted(v *Viewer, bond string) string {
 	return fmt.Sprintf(`EXISTS (SELECT 1 FROM bond_reader x JOIN bond_asked q ON q.user_id = x.user_id AND q.app = %[1]s.app AND q.until_at > '%[3]s' WHERE x.bond_id = %[1]s.id AND x.user_id = %[2]d)`, bond, v.Self(), e.Stamp())
 }
 
-// waits counts, for whoever reads, the records of a linked app bound to one of ours that are not over there.
 func (s *Select) waits(b *Bond, rec string) string {
 	return fmt.Sprintf(`(SELECT nullif(count(*), 0) FROM bond w WHERE w.record_id = %s.id AND w.app = '%s' AND w.kind = '%s' AND w.is_over = 0 AND w.gone_at IS NULL AND %s)`, rec, b.App, b.Kind, s.e.sighted(s.v, "w"))
 }
 
-// Bind binds a record to one of a linked app's, in both, as the person: each app holds them to its own rules.
 func (e *Engine) Bind(ctx context.Context, v *Viewer, object string, record int64, app, kind string, there int64) (*There, error) {
 	if err := e.LinkedTo(app); err != nil {
 		return nil, err
@@ -316,13 +301,11 @@ func (e *Engine) Bind(ctx context.Context, v *Viewer, object string, record int6
 	return &is.Record, nil
 }
 
-// Taken is what an app that takes a bond says: the record for the person, and how it stands for the app.
 type Taken struct {
 	Record There `json:"record"`
 	Stand  Stand `json:"stand"`
 }
 
-// TakeBond is the other half: a linked app binds one of its records to one of ours, as the person it serves.
 func (e *Engine) TakeBond(ctx context.Context, v *Viewer, app, object string, record int64, kind string, there int64, stand Stand, lang string) (*Taken, error) {
 	b, mine, err := e.binds(ctx, v, app, object, record, kind)
 	if err != nil {
@@ -338,7 +321,6 @@ func (e *Engine) TakeBond(ctx context.Context, v *Viewer, app, object string, re
 	return &Taken{shown[0], mine}, nil
 }
 
-// binds is whether someone may bind a record, and how it stands.
 func (e *Engine) binds(ctx context.Context, v *Viewer, app, object string, record int64, kind string) (*Bond, Stand, error) {
 	b, err := e.bond(object, app, kind)
 	if err == nil {
@@ -379,8 +361,7 @@ func (w *Work) heard(b *Bond, h Heard) error {
 	return b.Heard(w, h)
 }
 
-// Part unbinds the two, here at once and there as soon as it is told. Whoever can't read the other is told of no bond.
-// With no record there, it clears away what is lost.
+// Whoever can't read the other is told of no bond. With no record there, it clears away what is lost.
 func (e *Engine) Part(ctx context.Context, v *Viewer, object string, record int64, app, kind string, there int64) error {
 	b, err := e.bond(object, app, kind)
 	if err = CmpErr(err, e.LinkedTo(app)); err == nil {
@@ -407,11 +388,8 @@ func (e *Engine) Part(ctx context.Context, v *Viewer, object string, record int6
 	})
 }
 
-// sightFor is how long a linked app's word on who may read what stands.
 const sightFor = 5 * time.Minute
 
-// Sight asks each linked app, as whoever looks, which of its records bound to ours they may read, for what counts them.
-// It says whether that changed.
 func (e *Engine) Sight(ctx context.Context, v *Viewer) (changed bool, err error) {
 	if !v.Present() {
 		return false, nil
@@ -449,7 +427,6 @@ func (e *Engine) Sight(ctx context.Context, v *Viewer) (changed bool, err error)
 	return changed, nil
 }
 
-// reading keeps which of a linked app's records the viewer was just said to read, and whether that is news to what counts them.
 func (w *Work) reading(b *Bond, reads []int64) (changed bool, err error) {
 	ids, _ := json.Marshal(append([]int64{}, reads...))
 	if err := w.Tx.QueryRowContext(w.Ctx, `SELECT ?1 <> '[]' AND NOT EXISTS (SELECT 1 FROM bond_asked WHERE user_id = ?2 AND app = ?3 AND until_at > ?4)`, string(ids), w.V.ID, b.App, w.Now).Scan(&changed); err != nil {
@@ -490,7 +467,6 @@ func (e *Engine) boundThere(ctx context.Context, v *Viewer, b *Bond) (ids []int6
 	}
 }
 
-// MayPass refuses whoever would have something said in a linked app on what they see nothing of there.
 func (e *Engine) MayPass(ctx context.Context, v *Viewer, records ...int64) error {
 	for _, record := range records {
 		var object string
@@ -512,7 +488,7 @@ func (e *Engine) MayPass(ctx context.Context, v *Viewer, records ...int64) error
 	return Refusing(http.StatusConflict, i18n.T("bond.none_to_tell", "Nothing you can open in a linked app is linked to this, so nobody there would read it."))
 }
 
-// PassOn has what was written on some records said on those bound to them too. MayPass asks first whether its writer may.
+// MayPass is asked first, before the write: it calls out.
 func (w *Work) PassOn(words Prose, records ...int64) error {
 	said, err := Abroad(w.Ctx, w.Tx, words)
 	if err != nil {

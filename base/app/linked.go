@@ -16,7 +16,6 @@ import (
 	"llocal.app/kit"
 )
 
-// host is the way to the apps linked to this one, as the kit gives it.
 type host struct{ *kit.App }
 
 func (h host) Linked(ctx context.Context) ([]engine.Sibling, error) {
@@ -141,7 +140,6 @@ func forLinked() error {
 	return engine.Refusing(http.StatusForbidden, i18n.T("bond.for_linked", "Only a linked app asks for this."))
 }
 
-// via is the linked app a person's request came through.
 func via(r *http.Request) (string, error) {
 	if u := kit.CurrentUser(r); u != nil && u.Via != "" {
 		return u.Via, nil

@@ -20,13 +20,11 @@ import (
 )
 
 type Demo struct {
-	Held  []string
-	Write func(out *bytes.Buffer, c *Catalog, v *Viewer, now time.Time) error
-	// Linked are those of it that go with one of a linked app's sample.
+	Held   []string
+	Write  func(out *bytes.Buffer, c *Catalog, v *Viewer, now time.Time) error
 	Linked []Pairing
 }
 
-// Pairing is a record of the sample, by its title, and the words that find what it goes with in a linked app's.
 type Pairing struct{ Object, Title, App, Kind, Words string }
 
 const SampleTag = "Sample"
@@ -89,7 +87,6 @@ func (e *Engine) LoadSample(ctx context.Context, v *Viewer) (*ImportRun, error) 
 	return e.RunOf(ctx, id)
 }
 
-// LinkSample links the sample to the sample of a linked app, as the person, where both are in: what stands still to be done there.
 func (e *Engine) LinkSample(ctx context.Context, v *Viewer) error {
 	run, state, err := e.SampleState(ctx)
 	if err == nil {
@@ -104,8 +101,10 @@ func (e *Engine) LinkSample(ctx context.Context, v *Viewer) error {
 			continue
 		}
 		here, err := e.List(ctx, v, Query{Object: p.Object, Fields: []string{"id"}, Filters: []Filter{{c.ByName[p.Object].title.Name, "=", p.Title}}, Tag: SampleTag, Limit: 1})
-		if err != nil || len(here.Records) == 0 {
+		if err != nil {
 			return err
+		} else if len(here.Records) == 0 {
+			continue
 		}
 		id := Num(here.Records[0]["id"])
 		if e.Exists(ctx, e.Reader(ctx), `SELECT 1 FROM bond b JOIN external_ref f ON f.record_id = b.record_id WHERE b.record_id = ? AND b.app = ? AND f.import_run_id = ?`, id, p.App, run) == nil {

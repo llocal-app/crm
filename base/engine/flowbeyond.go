@@ -14,8 +14,6 @@ import (
 	"github.com/llocal-app/crm/base/i18n"
 )
 
-// Beyond is the step that uses one of a linked app's tools. This app calls it, with nobody there, so it does what that
-// app lets a linked one do.
 type Beyond struct {
 	App   string  `json:"app,omitempty"`
 	Tool  string  `json:"tool,omitempty"`
@@ -23,7 +21,6 @@ type Beyond struct {
 	Args  []Given `json:"args,omitempty"`
 }
 
-// Given is one of the tool's arguments: Type is what its schema says, Value text with fields in it, or JSON of such texts.
 type Given struct {
 	Name  string `json:"name"`
 	Type  string `json:"type,omitempty"`
@@ -171,7 +168,6 @@ func doBeyond(d *Doing) error {
 	return nil
 }
 
-// lastCall is whether what a call sets off there can call back no more.
 func lastCall(cause string) bool {
 	this, _ := link.Next(cause)
 	_, more := link.Next(this)
@@ -181,8 +177,7 @@ func lastCall(cause string) bool {
 // opened marks what follows has let through already, before the write it is a part of.
 type opened struct{}
 
-// follows refuses an Admin a flow that starts on what a linked app tells, or acts there, when they may not open it
-// themselves. Whoever keeps a place's flows is held to the steps an Admin put there by letOut.
+// follows holds an Admin to the apps they may open themselves; letOut holds whoever keeps a place's flows to an Admin's steps.
 func (e *Engine) follows(ctx context.Context, v *Viewer, spec FlowSpec) error {
 	if err := e.owned(&spec); err != nil || ctx.Value(opened{}) != nil {
 		return nil

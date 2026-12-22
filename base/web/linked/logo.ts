@@ -2,7 +2,6 @@ import { Component, ViewEncapsulation, computed, inject, input } from '@angular/
 import type { Sibling } from '../api';
 import { LinkedApi } from './api';
 
-/** An app's own icon, or its first letter. */
 @Component({
   selector: 'app-logo',
   host: { class: 'logo', 'aria-hidden': 'true', '[title]': 'of().name' },

@@ -9,7 +9,6 @@ import { FlowValues } from './values';
 type Arg = NonNullable<Tool['args']>[number];
 interface Given { name: string; type: string; value: string }
 
-/** Do in another app: which of a linked app's tools, and what of the record goes to each of its arguments. */
 @Component({
   selector: 'app-flow-beyond',
   imports: [FlowValues, Info, Late],

@@ -258,7 +258,6 @@ export class Api {
     return () => this.heard.delete(hear);
   }
 
-  /** Has every screen read again. */
   stir() { this.heard.forEach(h => h('*')); }
 
   private listen() {

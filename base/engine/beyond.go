@@ -6,7 +6,6 @@ import (
 	"strings"
 )
 
-// ToolThere is one of a linked app's tools, as this app's flows may use it.
 type ToolThere struct {
 	Name  string     `json:"name"`
 	Title string     `json:"title"`
@@ -21,7 +20,6 @@ type ArgThere struct {
 	Needed bool   `json:"is_needed,omitempty"`
 }
 
-// ToolsThere are what a linked app lets this one's flows do there, or one of them with what it takes.
 func (e *Engine) ToolsThere(ctx context.Context, v *Viewer, app, tool string) ([]ToolThere, error) {
 	if err := OnlyAdmin(v); err != nil {
 		return nil, err
@@ -37,7 +35,6 @@ func (e *Engine) ToolsThere(ctx context.Context, v *Viewer, app, tool string) ([
 	return all, json.Unmarshal([]byte(said), &all)
 }
 
-// FindThere is what a person finds in a linked app by some words, of the records it calls kind.
 func (e *Engine) FindThere(ctx context.Context, v *Viewer, app, kind, words string) ([]There, error) {
 	s := e.sibling(app)
 	if s == nil {

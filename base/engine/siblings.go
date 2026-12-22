@@ -11,16 +11,14 @@ import (
 	"github.com/llocal-app/crm/base/i18n"
 )
 
-// Sibling is an app linked to this one, Slug what its host links it by.
 type Sibling struct {
 	Slug    string `json:"slug"`
 	Name    string `json:"name"`
 	Address string `json:"address"`
 }
 
-// Siblings are the apps linked to this one and the way to their tools. AsThem calls one as v, whose own request ctx must be
-// of, and AsUs as this app, with nobody there. What comes to nothing is an *Error with the host's status, or
-// AnsweredNo where the app itself refused.
+// Siblings is the way to the linked apps' tools: AsThem as v, whose own request ctx must be of, AsUs as this app with nobody
+// there. What comes to nothing is an *Error with the host's status, or AnsweredNo where the app itself refused.
 type Siblings interface {
 	Linked(ctx context.Context) ([]Sibling, error)
 	AsThem(ctx context.Context, v *Viewer, app, tool string, args any) (string, error)
@@ -29,7 +27,6 @@ type Siblings interface {
 
 const AnsweredNo = http.StatusUnprocessableEntity
 
-// LinkedApps are the apps linked to this one, as last asked.
 func (e *Engine) LinkedApps() []Sibling {
 	if all := e.linked.Load(); all != nil {
 		return *all
@@ -45,7 +42,6 @@ func (e *Engine) sibling(app string) *Sibling {
 	return nil
 }
 
-// LinkedTo refuses what needs an app that isn't linked.
 func (e *Engine) LinkedTo(app string) error {
 	if e.sibling(app) == nil {
 		return notLinked()
@@ -53,7 +49,6 @@ func (e *Engine) LinkedTo(app string) error {
 	return nil
 }
 
-// AskLinked learns which apps are linked now, once a minute at most. What rests on one that came or went comes and goes with it.
 func (e *Engine) AskLinked(ctx context.Context) error {
 	// While one asks, the others go on with what was known.
 	if e.Siblings == nil || !e.linking.TryLock() {
@@ -97,7 +92,6 @@ func notLinked() error {
 	return Refusing(http.StatusNotFound, i18n.T("bond.no_app", "No such app is linked to {app}."))
 }
 
-// opens refuses whoever may not open a linked app themselves what would tell them of it.
 func (e *Engine) opens(ctx context.Context, v *Viewer, app string) error {
 	s := e.sibling(app)
 	if s == nil {
@@ -114,7 +108,6 @@ func (e *Engine) opens(ctx context.Context, v *Viewer, app string) error {
 	return err
 }
 
-// turnedAway is whether the host says that a person may not open the app they were asked for in.
 func turnedAway(err error) bool {
 	var no *Error
 	return errors.As(err, &no) && no.Status == http.StatusForbidden

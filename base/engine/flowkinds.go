@@ -62,7 +62,7 @@ type Trigger struct {
 	Names   map[string]string // as a step's: which of Own's fields are ids, and of which table
 	Check   func(*Checking)
 	Changes bool
-	App     string // the linked app that tells of it: only whoever may open that too has a flow start on it
+	App     string // the linked app that tells of it
 }
 
 func (e *Engine) Trigger(name string, t Trigger) {

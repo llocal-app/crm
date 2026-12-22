@@ -10,7 +10,6 @@ import { Logo } from './logo';
 
 const tones = { todo: '', progress: 'new', done: 'solved' };
 
-/** What is linked to a record in other apps, as each of them says it stands for whoever looks. */
 @Component({
   selector: 'app-bound',
   imports: [Glyph, Hidden, Logo, Status],
