@@ -130,14 +130,14 @@ func (a *App) doable(v *engine.Viewer, f *engine.Field) bool {
 	return f != nil && f.Column != "" && (!f.ReadOnly || f.Type == "rollup") && a.E.Access.Field(v, f) == ""
 }
 
-func (a *App) asNeeds(v *engine.Viewer, o *engine.Object, refusal *engine.Error) []need {
+func (a *App) asNeeds(lang string, v *engine.Viewer, o *engine.Object, refusal *engine.Error) []need {
 	var out []need
 	lines := refusal.Fields
 	if len(lines) == 0 {
-		lines = []engine.FieldError{{Text: refusal.Error()}}
+		lines = []engine.FieldError{{Text: refusal.In(lang)}}
 	}
 	for _, l := range lines {
-		n := need{Field: l.Field, Text: l.Text, Blocking: true}
+		n := need{Field: l.Field, Text: l.In(lang), Blocking: true}
 		if f := o.Field(l.Field); f != nil {
 			n.Label, n.Now = f.Label, a.doable(v, f)
 		}
@@ -146,19 +146,19 @@ func (a *App) asNeeds(v *engine.Viewer, o *engine.Object, refusal *engine.Error)
 	return out
 }
 
-func (a *App) ahead(v *engine.Viewer, o *engine.Object, p *engine.Pipeline, st *engine.Stage, record map[string]any, owed []engine.Owed) (out []need, held bool) {
+func (a *App) ahead(lang string, v *engine.Viewer, o *engine.Object, p *engine.Pipeline, st *engine.Stage, record map[string]any, owed []engine.Owed) (out []need, held bool) {
 	out, at := []need{}, map[string]int{}
 	for _, n := range p.Needs(st) {
 		f := o.Field(n.Field)
 		if f == nil || a.E.Access.Field(v, f) == "hidden" {
 			continue
 		}
-		text := "Fill in " + f.Label
+		text := i18n.T("stage.need", "Fill in {field}", "field", f.Label)
 		if !n.Blocking {
-			text = "Worth filling in: " + f.Label
+			text = i18n.T("stage.worth", "Worth filling in: {field}", "field", f.Label)
 		}
 		at[f.Name] = len(out)
-		out = append(out, need{f.Name, f.Label, text, n.Blocking, !blank(f, record[f.Name]), a.doable(v, f)})
+		out = append(out, need{f.Name, f.Label, text.In(lang), n.Blocking, !blank(f, record[f.Name]), a.doable(v, f)})
 	}
 	for _, r := range owed {
 		n, f := need{Text: r.Message, Blocking: true, Met: r.Met}, o.Field(r.Field)
@@ -205,17 +205,17 @@ func (a *App) move(v *engine.Viewer, r *http.Request) (any, error) {
 	}
 	values[f.Name] = in.Stage
 	ctx, held := engine.Holding(r.Context())
-	return a.Moved(r.Context(), v, o, ID(r), a.E.Update(ctx, v, o.Name, ID(r), values, in.Was), held)
+	return a.Moved(r, v, o, ID(r), a.E.Update(ctx, v, o.Name, ID(r), values, in.Was), held)
 }
 
-func (a *App) Moved(ctx context.Context, v *engine.Viewer, o *engine.Object, id int64, err error, held *[]string) (any, error) {
+func (a *App) Moved(r *http.Request, v *engine.Viewer, o *engine.Object, id int64, err error, held *[]string) (any, error) {
 	var refusal *engine.Error
 	if errors.As(err, &refusal) && refusal.Status == http.StatusBadRequest {
-		return map[string]any{"moved": false, "needs": a.asNeeds(v, o, refusal)}, nil
+		return map[string]any{"moved": false, "needs": a.asNeeds(a.Lang(r, v), v, o, refusal)}, nil
 	} else if err != nil {
 		return nil, err
 	}
-	record, err := a.E.Get(ctx, v, o.Name, id, nil)
+	record, err := a.E.Get(r.Context(), v, o.Name, id, nil)
 	if len(*held) > 0 {
 		return map[string]any{"moved": false, "held": (*held)[0], "record": record}, err
 	}
@@ -265,7 +265,7 @@ func (a *App) path(v *engine.Viewer, r *http.Request) (any, error) {
 			return nil, err
 		}
 		s := step{Stage: one, Days: math.Round(days[one.ID]*10) / 10, Current: one == st}
-		s.Needs, _ = a.ahead(v, o, p, one, record, owed)
+		s.Needs, _ = a.ahead(a.Lang(r, v), v, o, p, one, record, owed)
 		steps = append(steps, s)
 	}
 	return map[string]any{"pipeline": map[string]any{"id": p.ID, "name": p.Name, "fields": p.Fields}, "stage_id": st.ID, "stages": steps, "spans": spans}, nil
@@ -335,7 +335,7 @@ func (a *App) next(v *engine.Viewer, r *http.Request) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		ahead, held := a.ahead(v, o, p, to, record, owed)
+		ahead, held := a.ahead(a.Lang(r, v), v, o, p, to, record, owed)
 		blocked = slices.IndexFunc(ahead, func(n need) bool { return n.Blocking && !n.Met })
 		act["needs"], act["can_run"] = ahead, may["change"] && blocked < 0 && !held
 	}

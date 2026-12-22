@@ -512,7 +512,7 @@ func TestEveryWayInIsSwept(t *testing.T) {
 		"googleCalendar.Changes", "googleCalendar.Busy", "googleCalendar.Put", "googleCalendar.Cancel", "outlookCalendar.Changes", "outlookCalendar.Busy", "outlookCalendar.Put", "outlookCalendar.Cancel",
 		"standInCalendar.Changes", "standInCalendar.Busy", "standInCalendar.Put", "standInCalendar.Cancel", "untilQuote.Read", "wrapped.Write", "SentenceCase", "Pipeline.Needs", "FreeMail",
 		"Step.MarshalJSON", "Step.UnmarshalJSON", "Detail.MarshalJSON", "Detail.UnmarshalJSON",
-		"Error.Error", "FieldError.String", "RateLimited.Error", "Wait.Error", "Answered.Error"}
+		"Error.Error", "FieldError.In", "FieldError.String", "RateLimited.Error", "Wait.Error", "Answered.Error"}
 	for _, name := range strings.Fields(`Str Num Table Handle Refusing RefusingOn Wrong WrongAs Each Ident Ints ExportObject ActivityObject OnName Inline FlowViewer NullID PlainWords CheckTold Listed ManagerOf
 		Norm Singular PlainName SourceObject Ignore Count FirstProblem TextOf Moment Clip Unstage PublicAddress StageOf PathSQL Optional WholeNum Counted Bounded LocalDay Normal NormalPhone NormalDomain NormalName
 		OnlyAdmin HandOnSQL Unchanged Nullable RefKey Shown Same Sanitize TurnedDown CmpErr OpenHoursOf`) {

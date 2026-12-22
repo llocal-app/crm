@@ -257,7 +257,7 @@ func (a *api) wonQuote(v *base.Viewer, r *http.Request) (any, error) {
 		}
 		return a.e.Update(ctx, v, "opportunity", opportunity, map[string]any{app.StageField(object).Name: pipeline.Stages[i].ID}, nil)
 	})
-	return a.Moved(r.Context(), v, object, opportunity, err, held)
+	return a.Moved(r, v, object, opportunity, err, held)
 }
 
 // printQuote is everything a quote's printed page shows, in one read: the company, the quote
