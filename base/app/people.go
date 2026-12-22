@@ -130,7 +130,7 @@ func (a *App) colleagues(ctx context.Context, typed string) ([]Place, error) {
 		}
 		for _, w := range append([]string{name}, strings.Fields(name)...) {
 			if strings.HasPrefix(strings.ToLower(w), typed) {
-				out = append(out, Place{Kind: "person", Name: strconv.FormatInt(id, 10), Label: name, Within: "People"})
+				out = append(out, Place{Kind: "person", Name: strconv.FormatInt(id, 10), Label: name, Within: "People", Glyph: "person", Line: i18n.T("launcher.about.person", "What they may do, and why")})
 				break
 			}
 		}

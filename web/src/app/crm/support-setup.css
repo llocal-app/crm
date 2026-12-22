@@ -129,16 +129,6 @@ a.sm-held{display:flex;align-items:center;gap:var(--space-4)}
 a.sm-held>div{flex:1;min-width:0}
 a.sm-held>.i{color:var(--ink-mute)}
 .sm-n{font-weight:var(--weight-strong);white-space:nowrap}
-/* Setup home's tiles. */
-.st-p{display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);align-items:center;gap:2px 10px;width:100%}
-.st-p .meta{grid-column:1 / -1}
-.su-t:has(.st-h){min-width:0}
-.su-p:has(.st-h){grid-template-columns:minmax(0,1fr)}
-.st-h{display:grid;width:100%;min-width:0}
-.st-h b,.st-h .meta{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.st-b{position:relative;height:8px;border-radius:4px;background:var(--wash-strong)}
-.st-b i{position:absolute;inset:0 auto 0 0;border-radius:4px;background:var(--accent-line)}
-.st-b i:first-child{z-index:1;background:var(--accent-fill)}
 @media (max-width:639.98px){
   .sl-h .grow{display:none}
   input.sl-name{flex:1 1 100%}

@@ -193,7 +193,7 @@ textarea.dk-box::placeholder{color:var(--placeholder)}
 .dk-tool{display:inline-flex;align-items:center;gap:6px;width:auto;padding:0 10px 0 8px;font-size:var(--m);font-weight:var(--weight-medium);white-space:nowrap}
 /* Send never leaves its row: where the dock is narrow Send gives up its key, and narrower still the statuses take the row above, whole. */
 @media (min-width:640px){
-  @container dock (max-width:800px){.dk-send crm-key{display:none}}
+  @container dock (max-width:800px){.dk-send app-key{display:none}}
   @container dock (max-width:770px){.dk-st{order:-1;flex:1 0 100%;justify-content:flex-end}}
   /* In a column a phone's width wide, the tools are their marks, as on a phone. */
   @container dock (max-width:470px){.dk-tool{width:36px;padding:0;justify-content:center}.dk-tool>span{display:none}}
@@ -228,7 +228,7 @@ button.mf:hover{background:var(--accent-tint);color:var(--accent-ink)}
 .sv-fields,.sv-sets{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .sv-fields{margin-top:2px}
 .sv-brace{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:6px 0 0;color:var(--warn);font-size:var(--m)}
-.sv-brace>crm-i{flex:none}
+.sv-brace>app-i{flex:none}
 .sv-brace>span{flex:1 1 200px}
 .sv-brace.soft{color:var(--ink-soft)}
 .sv-sets .seg>button{font:inherit;font-weight:var(--weight-medium)}

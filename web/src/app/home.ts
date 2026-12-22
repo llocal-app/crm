@@ -1,19 +1,20 @@
 import { Component, computed, effect, inject, signal, ViewEncapsulation } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { t } from './i18n';
-import { Api, Forecast, Group, Rec, refusal } from './api';
-import { Approvals } from './crm/approvals';
+import { t } from './base/i18n';
+import { Api, Group, Rec, refusal } from './base/api';
+import { Approvals } from './base/record/approvals';
 import { FirstRun } from './crm/first-run';
-import { called, daysTo, first, isoDay, monthName, pct, plural, quarterStart as fiscalQuarter, quietDays, span, today, wall, when } from './crm/format';
-import { Age, Clock, Delta, Glyph, Hidden, Late, Priority, Share, StageMark, Status, TaskMark, Tile } from './crm/marks';
+import { called, daysTo, first, monthName, pct, quarterStart as fiscalQuarter, quietDays, span, today, wall, when } from './base/format';
+import { plural } from './plural';
+import { Age, Clock, Delta, Glyph, Hidden, Late, Priority, Share, StageMark, Status, TaskMark, Tile } from './base/marks/marks';
 import { counted, promised, ranOut, ringOf, soon } from './crm/support';
-import { againstPace } from './crm/pace';
-import { ReportsApi } from './reports-api';
-import { SalesApi } from './sales-api';
-import { again } from './crm/again';
-import { Shell } from './crm/shell';
+import { againstPace } from './base/reports/pace';
+import { ReportsApi } from './base/reports/api';
+import { Forecast, SalesApi } from './sales-api';
+import { again } from './base/again';
+import { Shell } from './base/shell/shell';
 import { Toasts } from './ui';
-import { State } from './crm/state';
+import { State } from './base/marks/state';
 import { OutsideLink } from './crm/outside-link';
 
 interface Item { kind: 'task' | 'event' | 'case'; rec: Rec; time: string; at: number; title: string; sub: string; done?: boolean; waiting?: boolean }
@@ -44,25 +45,25 @@ type Load<T> = { state: 'loading' | 'ready' | 'failed'; value?: T };
   imports: [State, Age, Approvals, Clock, Delta, FirstRun, Glyph, Hidden, Late, OutsideLink, Priority, RouterLink, Share, StageMark, Status, TaskMark, Tile],
   template: `
     @if (empty()) {
-      <crm-first-run (lead)="shell.new('lead')" />
+      <app-first-run (lead)="shell.new('lead')" />
     } @else if (api.cat()) {
-      <crm-approvals (pending)="asked.set($event)" />
+      <app-approvals (pending)="asked.set($event)" />
       @if (hero(); as h) {
         <section class="h3-hero" aria-labelledby="h-hero">
           <div class="h3-hero-t">
-            @if (h.late) {<p><crm-late>{{ when(h.task['due_date']) }}</crm-late></p>} @else if (h.next) {<p class="meta">Nothing due. Next, {{ when(h.task['due_date']).toLowerCase() }}:</p>}
+            @if (h.late) {<p><app-late>{{ when(h.task['due_date']) }}</app-late></p>} @else if (h.next) {<p class="meta">Nothing due. Next, {{ when(h.task['due_date']).toLowerCase() }}:</p>}
             <h1 id="h-hero"><a [routerLink]="['/o', 'task', h.task['id']]">{{ h.task['subject'] }}</a></h1>
             @if (h.task['what_id'] != null) {
               <p class="h3-hero-m">
-                <a class="rchip" [routerLink]="['/o', h.task['what_id.object'], h.task['what_id']]"><crm-tile [object]="h.task['what_id.object']" size="xs" /><span>{{ h.task['what_id.name'] }}</span></a>
+                <a class="rchip" [routerLink]="['/o', h.task['what_id.object'], h.task['what_id']]"><app-tile [object]="h.task['what_id.object']" size="xs" /><span>{{ h.task['what_id.name'] }}</span></a>
                 @if (about(); as a) {@if (a.account) {<span class="soft">{{ a.account }}</span>}@if (a.amount != null) {<b>{{ api.money(a.amount) }}</b>}}
               </p>
             }
           </div>
           <div class="h3-hero-a">
-            <button type="button" class="btn" (click)="done(h.task)"><crm-i m="done" [s]="18" />Done</button>
+            <button type="button" class="btn" (click)="done(h.task)"><app-i m="done" [s]="18" />Done</button>
             @if (act(); as a) {
-              <a class="btn" [class.primary]="!asked()" [href]="a.href"><crm-i [m]="a.glyph" [s]="18" />{{ a.word }}</a>
+              <a class="btn" [class.primary]="!asked()" [href]="a.href"><app-i [m]="a.glyph" [s]="18" />{{ a.word }}</a>
             } @else if (h.task['what_id'] != null) {
               <a class="btn" [class.primary]="!asked()" [routerLink]="['/o', h.task['what_id.object'], h.task['what_id']]"><span>Open {{ h.task['what_id.name'] }}</span></a>
             } @else {
@@ -74,13 +75,13 @@ type Load<T> = { state: 'loading' | 'ready' | 'failed'; value?: T };
         <section class="h3-hero" aria-labelledby="h-hero">
           <div class="h3-hero-t">
             <!-- Why this case first, in a few words: the soonest promise of the person's, or the oldest of theirs waiting. -->
-            <p class="h3-why">@if (clock(c, true); as k) {<crm-clock [p]="k.p" [soon]="k.soon">{{ k.words }}</crm-clock>} @else {<crm-status [tone]="api.tone(c['stage_id'])">{{ api.stage(c['stage_id'])?.name }}</crm-status>}<span class="meta">{{ !c['sla_due_at'] ? t('home.first_oldest', 'First: the oldest of yours waiting') : clock(c)?.p ? t('home.first_soonest', 'First: the soonest promise of yours') : t('home.first_late', 'First: late on its promise') }}</span></p>
+            <p class="h3-why">@if (clock(c, true); as k) {<app-clock [p]="k.p" [soon]="k.soon">{{ k.words }}</app-clock>} @else {<app-status [tone]="api.tone(c['stage_id'])">{{ api.stage(c['stage_id'])?.name }}</app-status>}<span class="meta">{{ !c['sla_due_at'] ? t('home.first_oldest', 'First: the oldest of yours waiting') : clock(c)?.p ? t('home.first_soonest', 'First: the soonest promise of yours') : t('home.first_late', 'First: late on its promise') }}</span></p>
             <h1 id="h-hero"><a [routerLink]="['/o', 'case', c['id']]">{{ c['subject'] ?? '#' + Number(c['number']) }}</a></h1>
-            <p class="h3-hero-m"><span class="rchip"><crm-tile object="case" size="xs" /><crm-priority [level]="c['priority'] ?? 'Normal'" /><span>#{{ Number(c['number']) }}</span></span>@if (c['account_id.name']) {<span class="soft">{{ c['account_id.name'] }}</span>}</p>
+            <p class="h3-hero-m"><span class="rchip"><app-tile object="case" size="xs" /><app-priority [level]="c['priority'] ?? 'Normal'" /><span>#{{ Number(c['number']) }}</span></span>@if (c['account_id.name']) {<span class="soft">{{ c['account_id.name'] }}</span>}</p>
             <!-- What is late that is not the person's: Home's first case is theirs, and At risk lists the whole desk's. -->
-            @if (deskLate()) {<p class="h3-desk"><a [routerLink]="['/o', 'case']" [queryParams]="{ view: 'breaching' }"><crm-late>{{ t('home.desk_late', '{n, plural, one {# other case is late on the desk} other {# other cases are late on the desk}}', { n: deskLate() }) }}</crm-late><crm-i m="go" [s]="14" [b]="true" /></a></p>}
+            @if (deskLate()) {<p class="h3-desk"><a [routerLink]="['/o', 'case']" [queryParams]="{ view: 'breaching' }"><app-late>{{ t('home.desk_late', '{n, plural, one {# other case is late on the desk} other {# other cases are late on the desk}}', { n: deskLate() }) }}</app-late><app-i m="go" [s]="14" [b]="true" /></a></p>}
           </div>
-          <div class="h3-hero-a"><a class="btn" [class.primary]="!asked()" [routerLink]="['/o', 'case', c['id']]"><crm-i m="case" [s]="18" />Open the case</a></div>
+          <div class="h3-hero-a"><a class="btn" [class.primary]="!asked()" [routerLink]="['/o', 'case', c['id']]"><app-i m="case" [s]="18" />Open the case</a></div>
         </section>
       } @else if (tasks().state === 'ready') {
         <section class="h3-hero" aria-labelledby="h-hero"><div class="h3-hero-t">
@@ -93,21 +94,21 @@ type Load<T> = { state: 'loading' | 'ready' | 'failed'; value?: T };
         <section class="h3-hero" role="status" aria-label="Loading"><div class="h3-hero-t"><span class="skel" [style.width.px]="90"></span><span class="skel tall" [style.width.%]="46"></span><span class="skel" [style.width.%]="30"></span></div></section>
       }
 
-      @defer (on idle) {<crm-outside-link />}
+      @defer (on idle) {<app-outside-link />}
       <div class="h3" [class.solo]="!api.object('opportunity')">
         <section class="card h3-today" aria-labelledby="h-today">
           <div class="card-h"><h2 id="h-today">Today</h2>
-            @if (ofToday().total) {<crm-share [p]="ofToday().total ? (ofToday().done / ofToday().total) * 100 : 0" /><span class="meta">{{ t('home.tasks_done', '{done, number} of {total, plural, one {# task} other {# tasks}} done', { done: ofToday().done, total: ofToday().total }) }}</span>}
-            @if (api.object('task')?.may?.create && !(nothingDue() && !items().length)) {<button type="button" class="btn quiet sm icon" aria-label="Add a task" title="Add a task" (click)="shell.new('task', { due_date: today }, true)"><crm-i m="add" /></button>}
+            @if (ofToday().total) {<app-share [p]="ofToday().total ? (ofToday().done / ofToday().total) * 100 : 0" /><span class="meta">{{ t('home.tasks_done', '{done, number} of {total, plural, one {# task} other {# tasks}} done', { done: ofToday().done, total: ofToday().total }) }}</span>}
+            @if (api.object('task')?.may?.create && !(nothingDue() && !items().length)) {<button type="button" class="btn quiet sm icon" aria-label="Add a task" title="Add a task" (click)="shell.new('task', { due_date: today }, true)"><app-i m="add" /></button>}
           </div>
           @if (tasks().state === 'failed') {
-            <crm-state m="failed" tone="bad" line="Today didn’t load." [flat]="true" [small]="true"><button type="button" class="btn sm" (click)="load()"><crm-i m="refresh" [s]="16" />Try again</button></crm-state>
+            <app-state m="failed" tone="bad" line="Today didn’t load." [flat]="true" [small]="true"><button type="button" class="btn sm" (click)="load()"><app-i m="refresh" [s]="16" />Try again</button></app-state>
           } @else if (tasks().state === 'loading') {
             <ul class="h3-ag" role="status" aria-label="Loading">@for (r of [0, 1, 2, 3]; track r) {<li><span class="skel circ"></span><span class="bones"><span class="skel" [style.width.%]="38 + r * 6"></span><span class="skel" [style.width.%]="20 + r * 4"></span></span></li>}</ul>
           } @else if (!items().length) {
             <!-- The page's head already says nothing is due: the day's card offers the one act, and does not say it again. -->
-            @if (nothingDue() && api.object('task')?.may?.create) {<div class="h3-add"><button type="button" class="btn sm" (click)="shell.new('task', { due_date: today }, true)"><crm-i m="add" [s]="16" />{{ t('home.add_task', 'Add a task') }}</button></div>}
-            @else {<crm-state m="date" line="Nothing today." [flat]="true" [small]="true" />}
+            @if (nothingDue() && api.object('task')?.may?.create) {<div class="h3-add"><button type="button" class="btn sm" (click)="shell.new('task', { due_date: today }, true)"><app-i m="add" [s]="16" />{{ t('home.add_task', 'Add a task') }}</button></div>}
+            @else {<app-state m="date" line="Nothing today." [flat]="true" [small]="true" />}
           } @else {
             <ul class="h3-ag">
               @for (it of items(); track it.kind + it.rec['id']) {
@@ -116,27 +117,27 @@ type Load<T> = { state: 'loading' | 'ready' | 'failed'; value?: T };
                 <li [class.rest]="it.waiting" [class.isdone]="it.done">
                   <span class="k">
                     @if (it.kind === 'task') {
-                      <button type="button" class="tkb" [attr.aria-label]="(it.done ? 'Not done: ' : 'Done: ') + it.title" (click)="done(it.rec)"><crm-task [done]="!!it.done" /></button>
+                      <button type="button" class="tkb" [attr.aria-label]="(it.done ? 'Not done: ' : 'Done: ') + it.title" (click)="done(it.rec)"><app-task [done]="!!it.done" /></button>
                     } @else {
-                      <crm-tile [object]="it.kind" size="xs" />
+                      <app-tile [object]="it.kind" size="xs" />
                     }
                   </span>
-                  <a class="ag" [routerLink]="['/o', it.kind, it.rec['id']]"><b>@for (w of whole(it.title); track $index) {@if ($odd) {<span class="nw">{{ w }}</span>} @else {{{ w }}}}</b><span class="meta">@if (it.kind === 'case') {<crm-priority [level]="it.rec['priority'] ?? 'Normal'" />}<span class="h3-sub">{{ it.sub }}</span></span></a>
+                  <a class="ag" [routerLink]="['/o', it.kind, it.rec['id']]"><b>@for (w of whole(it.title); track $index) {@if ($odd) {<span class="nw">{{ w }}</span>} @else {{{ w }}}}</b><span class="meta">@if (it.kind === 'case') {<app-priority [level]="it.rec['priority'] ?? 'Normal'" />}<span class="h3-sub">{{ it.sub }}</span></span></a>
                   <span class="e">
                     @if (it.kind === 'event') {<time>{{ it.time }}</time>}
                     @if (it.kind === 'case') {
-                      @if (api.stage(it.rec['stage_id'])?.category !== 'open') {<crm-status [tone]="api.tone(it.rec['stage_id'])">{{ api.stage(it.rec['stage_id'])?.name }}</crm-status>}
-                      @if (clock(it.rec); as c) {<crm-clock [p]="c.p" [soon]="c.soon">{{ c.words }}</crm-clock>}
+                      @if (api.stage(it.rec['stage_id'])?.category !== 'open') {<app-status [tone]="api.tone(it.rec['stage_id'])">{{ api.stage(it.rec['stage_id'])?.name }}</app-status>}
+                      @if (clock(it.rec); as c) {<app-clock [p]="c.p" [soon]="c.soon">{{ c.words }}</app-clock>}
                     }
                   </span>
                 </li>
               }
               @if (nowAt() === items().length) {<li class="nowl" role="separator" [attr.aria-label]="t('home.now', 'Now')"></li>}
-              @if (ofToday().more; as n) {<li class="over"><span class="k"></span><a class="ag" routerLink="/tasks" [queryParams]="{ view: 'overdue' }"><crm-late>{{ overdue().more ? t('home.more_overdue_plus', '{n, number}+ more overdue', { n }) : t('home.more_overdue', '{n, number} more overdue', { n }) }}</crm-late></a></li>}
+              @if (ofToday().more; as n) {<li class="over"><span class="k"></span><a class="ag" routerLink="/tasks" [queryParams]="{ view: 'overdue' }"><app-late>{{ overdue().more ? t('home.more_overdue_plus', '{n, number}+ more overdue', { n }) : t('home.more_overdue', '{n, number} more overdue', { n }) }}</app-late></a></li>}
             </ul>
           }
           @if (waits().length) {
-            <ul class="h3-ag h3-wait">@for (w of waits(); track w.object) {<li class="over"><span class="k"></span><a class="ag wtl" [routerLink]="['/o', w.object]" [queryParams]="{ view: w.view }"><crm-tile [object]="w.object" size="xs" /><crm-i m="mail" [s]="14" />{{ t('home.waiting', '{n, plural, one {# {one, lower} waits on your reply} other {# {many, lower} wait on your reply}}', { n: w.n, one: w.label, many: w.plural }) }}</a></li>}</ul>
+            <ul class="h3-ag h3-wait">@for (w of waits(); track w.object) {<li class="over"><span class="k"></span><a class="ag wtl" [routerLink]="['/o', w.object]" [queryParams]="{ view: w.view }"><app-tile [object]="w.object" size="xs" /><app-i m="mail" [s]="14" />{{ t('home.waiting', '{n, plural, one {# {one, lower} waits on your reply} other {# {many, lower} wait on your reply}}', { n: w.n, one: w.label, many: w.plural }) }}</a></li>}</ul>
           }
         </section>
 
@@ -146,27 +147,27 @@ type Load<T> = { state: 'loading' | 'ready' | 'failed'; value?: T };
               <div class="h3-h"><h2 id="h-cases">My cases</h2><span class="grow"></span><b>{{ mix.total }}</b></div>
               <div class="card h3-mix">
                 @for (m of mix.rows; track m.id) {
-                  <a class="mx" routerLink="/o/case"><crm-status [tone]="api.tone(m.id)">{{ m.name }}</crm-status><span class="trk"><i [style.--w]="(m.count / mix.most) * 100"></i></span><b>{{ m.count }}</b></a>
+                  <a class="mx" routerLink="/o/case"><app-status [tone]="api.tone(m.id)">{{ m.name }}</app-status><span class="trk"><i [style.--w]="(m.count / mix.most) * 100"></i></span><b>{{ m.count }}</b></a>
                 }
               </div>
             </section>
           } @else if (api.object('opportunity')) {
             <section aria-labelledby="h-pipe">
               <div class="h3-h"><h2 id="h-pipe">My open opportunities</h2><span class="grow"></span>
-                @if (stalledCount(); as n) {<a class="watch blockkey" routerLink="/o/opportunity" [queryParams]="stalledLink()"><crm-age [stale]="true">{{ t('home.stalled', '{n, number} stalled, quiet over {days, plural, one {# day} other {# days}}', { n, days: api.stallDays() }) }}</crm-age></a>}
-                @if (pipe().state === 'ready' && pipeTotal()) {@if (moneyHidden()) {<crm-hidden />} @else {<b>{{ api.money(pipeTotal()) }}</b>}}
+                @if (stalledCount(); as n) {<a class="watch blockkey" routerLink="/o/opportunity" [queryParams]="stalledLink()"><app-age [stale]="true">{{ t('home.stalled', '{n, number} stalled, quiet over {days, plural, one {# day} other {# days}}', { n, days: api.stallDays('opportunity') }) }}</app-age></a>}
+                @if (pipe().state === 'ready' && pipeTotal()) {@if (moneyHidden()) {<app-hidden />} @else {<b>{{ api.money(pipeTotal()) }}</b>}}
               </div>
               @if (pipe().state === 'failed') {
-                <crm-state m="failed" tone="bad" line="Your opportunities didn’t load." [flat]="true" [small]="true"><button type="button" class="btn sm" (click)="load()"><crm-i m="refresh" [s]="16" />Try again</button></crm-state>
+                <app-state m="failed" tone="bad" line="Your opportunities didn’t load." [flat]="true" [small]="true"><button type="button" class="btn sm" (click)="load()"><app-i m="refresh" [s]="16" />Try again</button></app-state>
               } @else if (pipe().state === 'loading') {
                 <div class="h3-pipe" role="status" aria-label="Loading">@for (r of [70, 100, 55, 40]; track r) {<div class="pl"><span class="skel" [style.width.px]="40"></span><span class="skel" [style.width.px]="76"></span><span class="trk"><span class="skel bar" [style.width.%]="r * 0.8"></span></span><span class="skel" [style.width.px]="72"></span></div>}</div>
               } @else if (!pipeTotal()) {
-                <crm-state m="opp" line="No open opportunities." [small]="true">@if (api.object('opportunity')?.may?.create) {<button type="button" class="btn sm" (click)="shell.new('opportunity')"><crm-i m="new" [s]="16" />New opportunity</button>}</crm-state>
+                <app-state m="opp" line="No open opportunities." [small]="true">@if (api.object('opportunity')?.may?.create) {<button type="button" class="btn sm" (click)="shell.new('opportunity')"><app-i m="new" [s]="16" />New opportunity</button>}</app-state>
               } @else {
                 <div class="h3-pipe">
                   @for (g of pipe().value!; track g.value) {
                     <a class="pl" routerLink="/o/opportunity" [queryParams]="stageLink(g)" [attr.aria-label]="g.label + ', ' + plural(g.count, 'deal') + (moneyHidden() ? '' : ', ' + api.money(sum(g)))">
-                      <crm-stage [n]="api.dashes(g.value)" /><span class="meta pl-n"><span>{{ g.label }}</span><span [title]="plural(g.count, 'deal')">{{ g.count }}</span></span>
+                      <app-stage [n]="api.dashes(g.value)" /><span class="meta pl-n"><span>{{ g.label }}</span><span [title]="plural(g.count, 'deal')">{{ g.count }}</span></span>
                       <span class="trk">
                         @for (r of shown(g); track r['id']) {
                           <i [class]="isStalled(r) ? 'stale' : 'ok'" [style.--w]="(size(r) / widest()) * 100" [title]="r['name'] + (moneyHidden() ? '' : ', ' + api.money(r['amount'] ?? 0)) + (isStalled(r) ? ', ' + quiet(r) + 'd quiet' : '')"></i>
@@ -186,9 +187,9 @@ type Load<T> = { state: 'loading' | 'ready' | 'failed'; value?: T };
             </section>
             <section aria-labelledby="h-won">
               <div class="h3-h"><h2 id="h-won">Won this quarter</h2><span class="grow"></span>@if (won().state === 'ready' && won().value!.total) {<b>{{ cash(won().value!.total) }}</b>}</div>
-              @if (pace(); as p) {<p class="h3-pace">@if (target(); as tg) {<span class="meta">{{ t('home.of_your_target', 'of your {target} target', { target: tg }) }}</span>}<crm-delta [tone]="p.tone">{{ p.text }}</crm-delta></p>}
-              @if (team(); as tm) {<a class="h3-pace h3-team" routerLink="/forecast" [queryParams]="{ t: myTeam() }"><span class="meta">{{ t('home.team_won_of', 'Your team: {won} of a {target} target', { won: api.short(tm.won), target: api.short(tm.target) }) }}</span><crm-delta [tone]="tm.pace.tone">{{ tm.pace.text }}</crm-delta></a>}
-              @if (behind(); as b) {<a class="h3-pace h3-behind" routerLink="/forecast" [queryParams]="{ t: myTeam() }"><span class="meta">{{ t('home.furthest_behind', 'Furthest behind their quota: {name}, {pct} of it', { name: b.name, pct: b.pct }) }}</span><crm-i m="go" [s]="12" [b]="true" /></a>}
+              @if (pace(); as p) {<p class="h3-pace">@if (target(); as tg) {<span class="meta">{{ t('home.of_your_target', 'of your {target} target', { target: tg }) }}</span>}<app-delta [tone]="p.tone">{{ p.text }}</app-delta></p>}
+              @if (team(); as tm) {<a class="h3-pace h3-team" routerLink="/forecast" [queryParams]="{ t: myTeam() }"><span class="meta">{{ t('home.team_won_of', 'Your team: {won} of a {target} target', { won: api.short(tm.won), target: api.short(tm.target) }) }}</span><app-delta [tone]="tm.pace.tone">{{ tm.pace.text }}</app-delta></a>}
+              @if (behind(); as b) {<a class="h3-pace h3-behind" routerLink="/forecast" [queryParams]="{ t: myTeam() }"><span class="meta">{{ t('home.furthest_behind', 'Furthest behind their quota: {name}, {pct} of it', { name: b.name, pct: b.pct }) }}</span><app-i m="go" [s]="12" [b]="true" /></a>}
               @if (won().state === 'ready' && won().value!.points.length > 1) {
                 <svg class="chart" viewBox="0 0 440 150" role="img" [attr.aria-label]="'Won so far this quarter, ' + cash(won().value!.total)">
                   @for (t of wonChart().ticks; track t.y) {<line [attr.class]="$first ? 'ax' : 'gl'" x1="46" x2="430" [attr.y1]="t.y" [attr.y2]="t.y" /><text x="38" [attr.y]="t.y + 4" text-anchor="end">{{ t.label }}</text>}
@@ -196,7 +197,7 @@ type Load<T> = { state: 'loading' | 'ready' | 'failed'; value?: T };
                   <path class="ar" [attr.d]="wonChart().area" />@if (wonChart().pace; as p) {<path class="pj" [attr.d]="p.d" /><text class="pjt" [attr.x]="p.x" [attr.y]="p.y - 8" text-anchor="end">{{ t('chart.pace_line', 'quota pace') }}</text>}<path class="ln" [attr.d]="wonChart().line" /><circle class="pt" [attr.cx]="wonChart().end[0]" [attr.cy]="wonChart().end[1]" r="5" />
                 </svg>
               } @else if (won().state === 'ready') {
-                <crm-state m="opp" line="Nothing won yet this quarter." [small]="true" />
+                <app-state m="opp" line="Nothing won yet this quarter." [small]="true" />
               } @else if (won().state === 'loading') {
                 <div class="chart-bone" role="status" aria-label="Loading"><span class="skel block"></span></div>
               }
@@ -206,12 +207,12 @@ type Load<T> = { state: 'loading' | 'ready' | 'failed'; value?: T };
       </div>
 
       @if (api.object('opportunity') && pipe().state === 'ready' && !caseMix()) {
-        @if (behind(); as b) {<a class="h3-behind only-phone" routerLink="/forecast" [queryParams]="{ t: myTeam() }"><span>{{ t('home.furthest_behind', 'Furthest behind their quota: {name}, {pct} of it', { name: b.name, pct: b.pct }) }}</span><crm-i m="go" [s]="14" [b]="true" /></a>}
+        @if (behind(); as b) {<a class="h3-behind only-phone" routerLink="/forecast" [queryParams]="{ t: myTeam() }"><span>{{ t('home.furthest_behind', 'Furthest behind their quota: {name}, {pct} of it', { name: b.name, pct: b.pct }) }}</span><app-i m="go" [s]="14" [b]="true" /></a>}
         <div class="h3-cards only-phone">
-          <a class="card h3-kpi" routerLink="/o/opportunity" [queryParams]="{ scope: 'mine', f: openOnly }"><span class="meta">Open</span><b>{{ cash(pipeTotal()) }}</b>@if (stalledCount(); as n) {<span class="watch blockkey"><crm-age [stale]="true">{{ t('home.stalled', '{n, number} stalled, quiet over {days, plural, one {# day} other {# days}}', { n, days: api.stallDays() }) }}</crm-age></span>}</a>
+          <a class="card h3-kpi" routerLink="/o/opportunity" [queryParams]="{ scope: 'mine', f: openOnly }"><span class="meta">Open</span><b>{{ cash(pipeTotal()) }}</b>@if (stalledCount(); as n) {<span class="watch blockkey"><app-age [stale]="true">{{ t('home.stalled', '{n, number} stalled, quiet over {days, plural, one {# day} other {# days}}', { n, days: api.stallDays('opportunity') }) }}</app-age></span>}</a>
           @if (won().state === 'ready') {
-            <a class="card h3-kpi" routerLink="/o/opportunity" [queryParams]="{ scope: 'mine', f: wonOnly }"><span class="meta">Won this quarter</span><b>{{ cash(won().value!.total) }}</b>@if (target(); as tg) {<span class="meta">{{ t('home.of_your_target', 'of your {target} target', { target: tg }) }}</span>}@if (pace(); as p) {<crm-delta [tone]="p.tone">{{ p.text }}</crm-delta>}
-              @if (team(); as tm) {<span class="meta">{{ t('home.team_won_short', 'Your team: {won} of {target}', { won: api.short(tm.won), target: api.short(tm.target) }) }}</span><crm-delta [tone]="tm.pace.tone">{{ tm.pace.text }}</crm-delta>}
+            <a class="card h3-kpi" routerLink="/o/opportunity" [queryParams]="{ scope: 'mine', f: wonOnly }"><span class="meta">Won this quarter</span><b>{{ cash(won().value!.total) }}</b>@if (target(); as tg) {<span class="meta">{{ t('home.of_your_target', 'of your {target} target', { target: tg }) }}</span>}@if (pace(); as p) {<app-delta [tone]="p.tone">{{ p.text }}</app-delta>}
+              @if (team(); as tm) {<span class="meta">{{ t('home.team_won_short', 'Your team: {won} of {target}', { won: api.short(tm.won), target: api.short(tm.target) }) }}</span><app-delta [tone]="tm.pace.tone">{{ tm.pace.text }}</app-delta>}
               @if (won().value!.points.length > 1) {<svg class="spark" viewBox="0 0 120 30" aria-hidden="true"><polyline [attr.points]="spark()" /></svg>}
             </a>
           }
@@ -220,11 +221,11 @@ type Load<T> = { state: 'loading' | 'ready' | 'failed'; value?: T };
       @if (api.recent().length) {
         <section class="h3-recent" aria-labelledby="h-recent">
           <h2 id="h-recent" class="meta">Recent</h2>
-          @for (r of api.recent().slice(0, 8); track r.id) {<a class="rchip" [routerLink]="['/o', r.object, r.id]"><crm-tile [object]="r.object" size="xs" /><span>{{ called(r.name) }}</span></a>}
+          @for (r of api.recent().slice(0, 8); track r.id) {<a class="rchip" [routerLink]="['/o', r.object, r.id]"><app-tile [object]="r.object" size="xs" /><span>{{ called(r.name) }}</span></a>}
         </section>
       }
     } @else if (api.catalog.error()) {
-      <crm-state m="failed" tone="bad" line="The CRM didn’t load. Check your connection."><button type="button" class="btn" (click)="api.catalog.reload()"><crm-i m="refresh" [s]="18" />Try again</button></crm-state>
+      <app-state m="failed" tone="bad" line="The CRM didn’t load. Check your connection."><button type="button" class="btn" (click)="api.catalog.reload()"><app-i m="refresh" [s]="18" />Try again</button></app-state>
     }
   `,
 })
@@ -388,8 +389,8 @@ export class Home {
       api.object('task') ? api.list('task', { scope: 'mine', filters: [{ field: 'due_date', op: '<=', value: tomorrow }, { field: 'due_date', op: '>=', value: today(-60) }], fields: ['subject', 'type', 'due_date', 'status', 'who_id', 'what_id'], sort: ['due_date'], limit: 100 }) : { records: [] },
       api.object('event') ? api.list('event', { scope: 'mine', filters: [{ field: 'start_at', op: '=', value: 'today' }], fields: ['subject', 'start_at', 'end_at', 'location', 'what_id'], sort: ['start_at'], limit: 20 }) : { records: [] },
       api.object('case') ? api.list('case', { scope: 'mine', filters: [{ field: 'stage_id', op: 'in', value: (api.pipeline('case')?.stages ?? []).filter(s => ['new', 'open', 'pending', 'on_hold'].includes(s.category)).map(s => s.id) }], fields: ['number', 'subject', 'priority', 'stage_id', 'account_id', 'sla_due_at', 'created_at'], sort: ['sla_due_at'], limit: 12 }) : { records: [] },
-      api.object('task') ? api.tasks('today', 'mine') : { records: [] },
-      api.object('task') ? api.tasks('overdue', 'mine') : { records: [], next: undefined },
+      api.object('task') ? this.sales.tasks('today', 'mine') : { records: [] },
+      api.object('task') ? this.sales.tasks('overdue', 'mine') : { records: [], next: undefined },
     ]).then(([tasks, events, cases, day, late]) => {
       // Today and the overdue are the Tasks tab's own views, so the two screens count alike: one ticked today that was due before is today's.
       const has = new Set(tasks.records.map(t => t['id'])), ids = new Set(day.records.map(t => t['id']));

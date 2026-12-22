@@ -1,15 +1,16 @@
 import { Component, ViewEncapsulation, computed, effect, inject, signal, untracked } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { Api, Rec, refusal } from './api';
-import { Dialog } from './crm/form';
-import { dayTime, list, minuteOf, plural, since, weekdayName } from './crm/format';
-import { Face, Glyph, Info, Meaning, Share, Tile } from './crm/marks';
-import { RunDot, RunMark } from './crm/marks-setup';
-import { State } from './crm/state';
+import { Api, Rec, refusal } from './base/api';
+import { Dialog } from './base/form/form';
+import { dayTime, list, minuteOf, since, weekdayName } from './base/format';
+import { plural } from './plural';
+import { Face, Glyph, Info, Meaning, Share, Tile } from './base/marks/marks';
+import { RunDot, RunMark } from './base/marks/marks-setup';
+import { State } from './base/marks/state';
 import { Connections, Enrolee, Enrolled, MailApi, Sequence, Step, Template } from './mail-api';
 import { Toasts } from './ui';
-import { t } from './i18n';
+import { t } from './base/i18n';
 
 type Editing = Pick<Sequence, 'name' | 'send_days' | 'from_minute' | 'to_minute' | 'is_active' | 'steps'> & { id?: number };
 const most = 250;
@@ -31,31 +32,31 @@ const waitWords = (days: number) => (days === 0 ? 'At once' : days === 1 ? '1 da
   imports: [Dialog, Face, Glyph, Info, NgTemplateOutlet, RouterLink, RunMark, Share, State, Tile],
   template: `
     <header class="mp-head">
-      @if (open()) {<a class="btn quiet sm icon" routerLink="/sequences" aria-label="All sequences"><crm-i m="back" [s]="18" /></a>}
+      @if (open()) {<a class="btn quiet sm icon" routerLink="/sequences" aria-label="All sequences"><app-i m="back" [s]="18" /></a>}
       @if (open(); as s) {<input class="mp-name" aria-label="Name" placeholder="Name this sequence" maxlength="120" [value]="s.name" #n [class.invalid]="!!errors()['name']" (input)="set({ name: n.value })" />}
       @else {<h1>Sequences</h1>}
-      @if (!open()) {<crm-info text="A sequence sends a few mails and tasks, one after another, from your own mailbox, to people you would write to yourself. It stops for a person the moment they reply, bounce, book a meeting or unsubscribe." />}
+      @if (!open()) {<app-info text="A sequence sends a few mails and tasks, one after another, from your own mailbox, to people you would write to yourself. It stops for a person the moment they reply, bounce, book a meeting or unsubscribe." />}
       @if (!open()) {<span class="grow"></span>}
-      @if (!open() && list()?.length) {<button type="button" class="btn" (click)="start()"><crm-i m="add" [s]="18" />New sequence</button>}
+      @if (!open() && list()?.length) {<button type="button" class="btn" (click)="start()"><app-i m="add" [s]="18" />New sequence</button>}
       @if (open(); as s) {
         <label class="swl">{{ s.is_active ? 'On' : 'Off' }}<input type="checkbox" role="switch" class="swi" aria-label="On" [checked]="s.is_active" (change)="set({ is_active: $any($event.target).checked })" /></label>
-        @if (s.id) {<button type="button" class="btn" [class.primary]="!dirty() && !picking()" (click)="pick()"><crm-i m="add" [s]="18" />Add people</button>}
+        @if (s.id) {<button type="button" class="btn" [class.primary]="!dirty() && !picking()" (click)="pick()"><app-i m="add" [s]="18" />Add people</button>}
         @if (dirty() || !s.id) {<button type="button" class="btn primary" [disabled]="busy()" (click)="save()">Save</button>}
       }
     </header>
     @if (failed(); as text) {
-      <div class="card"><crm-state m="failed" tone="bad" [line]="text"><button type="button" class="btn" (click)="load()"><crm-i m="refresh" [s]="18" />Try again</button></crm-state></div>
+      <div class="card"><app-state m="failed" tone="bad" [line]="text"><button type="button" class="btn" (click)="load()"><app-i m="refresh" [s]="18" />Try again</button></app-state></div>
     } @else if (!list()) {
       <div class="card mp-bone" role="status" aria-label="Loading">@for (w of [40, 64, 52]; track w) {<span class="skel" [style.width.%]="w"></span>}</div>
     } @else if (open(); as s) {
       <section class="card sq-card" aria-label="Steps">
-        @if (errors()['name'] || errors()['']; as e) {<p class="field-error" role="alert"><crm-i m="late" [s]="14" [b]="true" />{{ e }}</p>}
+        @if (errors()['name'] || errors()['']; as e) {<p class="field-error" role="alert"><app-i m="late" [s]="14" [b]="true" />{{ e }}</p>}
         <ol class="sq-path" aria-label="The path">
           <li class="sq-start"><span class="sq-node dot" aria-hidden="true"></span><span class="sq-cap"><b>Enrolled</b></span></li>
           @for (st of s.steps; track $index; let i = $index) {
             <li class="sq-step" [style.--days]="lengthOf(st.wait_days)">
               <span class="sq-wait"><span class="sq-days">{{ st.wait_days ? st.wait_days + 'd' : '' }}</span></span>
-              <button type="button" class="sq-node" [class.on]="sel() === i && (!phone() || stepping())" [attr.aria-pressed]="sel() === i && (!phone() || stepping())" [attr.aria-label]="'Step ' + (i + 1) + ': ' + title(st) + ', ' + waitWords(st.wait_days)" (click)="sel.set(i); stepping.set(phone())"><crm-i [m]="glyph(st)" [s]="18" /></button>
+              <button type="button" class="sq-node" [class.on]="sel() === i && (!phone() || stepping())" [attr.aria-pressed]="sel() === i && (!phone() || stepping())" [attr.aria-label]="'Step ' + (i + 1) + ': ' + title(st) + ', ' + waitWords(st.wait_days)" (click)="sel.set(i); stepping.set(phone())"><app-i [m]="glyph(st)" [s]="18" /></button>
               <span class="sq-cap"><b>{{ title(st) }}</b>
                 @if (st.sent || st.waiting) {
                   @if (st.sent) {<span class="meta">{{ st.kind === 'task' ? t('sequences.made', '{n, plural, one {# made} other {# made}}', { n: st.sent }) : t('sequences.sent', '{n, plural, one {# sent} other {# sent}}', { n: st.sent }) }}</span>}
@@ -66,7 +67,7 @@ const waitWords = (days: number) => (days === 0 ? 'At once' : days === 1 ? '1 da
               </span>
             </li>
           }
-          @if (s.steps.length < 20) {<li class="sq-step sq-more" [style.--days]="1"><span class="sq-wait"></span><button type="button" class="sq-node add" aria-label="Add a step" title="Add a step" (click)="addStep()"><crm-i m="add" [s]="18" /></button></li>}
+          @if (s.steps.length < 20) {<li class="sq-step sq-more" [style.--days]="1"><span class="sq-wait"></span><button type="button" class="sq-node add" aria-label="Add a step" title="Add a step" (click)="addStep()"><app-i m="add" [s]="18" /></button></li>}
         </ol>
         @if (!phone()) {<ng-container *ngTemplateOutlet="edit" />}
       </section>
@@ -80,28 +81,28 @@ const waitWords = (days: number) => (days === 0 ? 'At once' : days === 1 ? '1 da
             <div class="sq-row"><b class="sq-allday">All day</b><button type="button" class="btn sm" (click)="set(hoursOf())">Set hours</button></div>
           } @else {
           <div class="sq-row">
-            <label class="chip pickc"><select aria-label="From" #hf (change)="set({ from_minute: +hf.value })">@for (h of hours.slice(0, 24); track h) {<option [value]="h" [selected]="h === s.from_minute" [disabled]="h >= s.to_minute">{{ minuteOf(h) }}</option>}</select><crm-i m="opens" [s]="12" [b]="true" /></label>
-            <crm-i m="then" [s]="12" [b]="true" />
-            <label class="chip pickc"><select aria-label="To" #ht (change)="set({ to_minute: +ht.value })">@for (h of hours.slice(1); track h) {<option [value]="h" [selected]="h === s.to_minute" [disabled]="h <= s.from_minute">{{ h === 1440 ? 'Midnight' : minuteOf(h) }}</option>}</select><crm-i m="opens" [s]="12" [b]="true" /></label>
+            <label class="chip pickc"><select aria-label="From" #hf (change)="set({ from_minute: +hf.value })">@for (h of hours.slice(0, 24); track h) {<option [value]="h" [selected]="h === s.from_minute" [disabled]="h >= s.to_minute">{{ minuteOf(h) }}</option>}</select><app-i m="opens" [s]="12" [b]="true" /></label>
+            <app-i m="then" [s]="12" [b]="true" />
+            <label class="chip pickc"><select aria-label="To" #ht (change)="set({ to_minute: +ht.value })">@for (h of hours.slice(1); track h) {<option [value]="h" [selected]="h === s.to_minute" [disabled]="h <= s.from_minute">{{ h === 1440 ? 'Midnight' : minuteOf(h) }}</option>}</select><app-i m="opens" [s]="12" [b]="true" /></label>
             @if (s.from_minute > 0 || s.to_minute < 1440) {<button type="button" class="btn quiet sm" (click)="set({ from_minute: 0, to_minute: 1440 })">All day</button>}
           </div>
           }
         </section>
         <section class="card sq-lim" aria-label="A day’s number">
-          <h2>A day<crm-info text="Each mailbox sends this many sequence mails in a day, spaced a few minutes apart. What is over waits for the next sending day. An Admin sets the number in Connections." /></h2>
+          <h2>A day<app-info text="Each mailbox sends this many sequence mails in a day, spaced a few minutes apart. What is over waits for the next sending day. An Admin sets the number in Connections." /></h2>
           @if (box(); as b) {
             <p class="sq-big"><b>{{ b.sent }}</b> of {{ b.limit }} today</p>
-            <crm-share [p]="b.p" />
+            <app-share [p]="b.p" />
             <p class="meta sq-from">From {{ b.address }}</p>
             @if (b.practice) {<p class="sq-prac"><span class="chip ml-prac">{{ t('mail.practice', 'Practice') }}</span>{{ t('mail.goes_nobody', 'goes to nobody') }}</p>}
           } @else if (conns()) {
             <p class="sq-big"><b>{{ conns()!.sequence_daily_limit }}</b> a day</p>
-            <a class="btn sm" routerLink="/connections"><crm-i m="mail" [s]="16" />Connect my mailbox</a>
+            <a class="btn sm" routerLink="/connections"><app-i m="mail" [s]="16" />Connect my mailbox</a>
           }
         </section>
         <section class="card sq-lim" aria-label="What stops it">
-          <h2>Stops on<crm-info text="Each of the four always stops it for a person, the moment it happens. The number is how many it has stopped." /></h2>
-          <ul class="sq-stops">@for (x of stops; track x[0]) {<li [attr.aria-label]="x[2] + ': on, ' + stopped(x[0]) + ' stopped'" [class.hit]="stopped(x[0]) > 0"><span class="sq-on" aria-hidden="true"><crm-i m="done" [s]="12" [b]="true" /></span><crm-i [m]="x[1]" [s]="18" /><span>{{ x[2] }}</span><b>{{ stopped(x[0]) }}</b></li>}</ul>
+          <h2>Stops on<app-info text="Each of the four always stops it for a person, the moment it happens. The number is how many it has stopped." /></h2>
+          <ul class="sq-stops">@for (x of stops; track x[0]) {<li [attr.aria-label]="x[2] + ': on, ' + stopped(x[0]) + ' stopped'" [class.hit]="stopped(x[0]) > 0"><span class="sq-on" aria-hidden="true"><app-i m="done" [s]="12" [b]="true" /></span><app-i [m]="x[1]" [s]="18" /><span>{{ x[2] }}</span><b>{{ stopped(x[0]) }}</b></li>}</ul>
         </section>
       </div>
 
@@ -111,17 +112,17 @@ const waitWords = (days: number) => (days === 0 ? 'At once' : days === 1 ? '1 da
           @if (!people()) {
             <div class="mp-bone" role="status" aria-label="Loading"><span class="skel" style="width:50%"></span></div>
           } @else if (!people()!.length) {
-            <crm-state m="people" line="Nobody is in it yet" [small]="true" [flat]="true"><button type="button" class="btn sm" (click)="pick()"><crm-i m="add" [s]="16" />Add people</button></crm-state>
+            <app-state m="people" line="Nobody is in it yet" [small]="true" [flat]="true"><button type="button" class="btn sm" (click)="pick()"><app-i m="add" [s]="16" />Add people</button></app-state>
           } @else {
             <ul class="sq-rows">
               <!-- What each dot of a row means, said once right over the dots: nobody has to hover or look across the page to read them. -->
               <li class="sq-keyrow" role="presentation"><span class="sq-key" [attr.aria-label]="t('sequences.key', 'Each dot is a step')">
-                <span><crm-run [dots]="['ok']" />{{ t('sequences.key_done', 'Done') }}</span><span><crm-run [dots]="['now']" />{{ t('sequences.key_now', 'Next') }}</span><span><crm-run [dots]="['stop']" />{{ t('sequences.key_stop', 'Stopped') }}</span><span><crm-run [dots]="['']" />{{ t('sequences.key_ahead', 'Still to come') }}</span>
+                <span><app-run [dots]="['ok']" />{{ t('sequences.key_done', 'Done') }}</span><span><app-run [dots]="['now']" />{{ t('sequences.key_now', 'Next') }}</span><span><app-run [dots]="['stop']" />{{ t('sequences.key_stop', 'Stopped') }}</span><span><app-run [dots]="['']" />{{ t('sequences.key_ahead', 'Still to come') }}</span>
               </span></li>
               @for (p of people(); track p.id) {
                 <li>
-                  <crm-face [name]="p.name" size="sm" /><a class="sq-who" [routerLink]="['/o', p.object, p.person_id]">{{ p.name }}</a>
-                  <crm-run [dots]="dots(p, s.steps.length)" [label]="p.steps_done + ' of ' + s.steps.length + ' steps done'" />
+                  <app-face [name]="p.name" size="sm" /><a class="sq-who" [routerLink]="['/o', p.object, p.person_id]">{{ p.name }}</a>
+                  <app-run [dots]="dots(p, s.steps.length)" [label]="p.steps_done + ' of ' + s.steps.length + ' steps done'" />
                   <span class="sq-where" [class.good]="p.stop_reason === 'replied' || (p.stop_reason === 'booked' && !p.meeting?.cancelled)">{{ where(p) }}</span>
                   @if (p.state === 'active' && (p.user_id === api.me()?.id || api.admin())) {<button type="button" class="btn quiet sm" [attr.aria-label]="'Stop for ' + p.name" (click)="stop(p)">Stop</button>} @else {<span class="sq-nostop"></span>}
                 </li>
@@ -132,10 +133,10 @@ const waitWords = (days: number) => (days === 0 ? 'At once' : days === 1 ? '1 da
         </section>
       }
     } @else if (!list()!.length) {
-      <div class="card"><crm-state m="send" line="A few mails and tasks, sent one after another until they answer"><button type="button" class="btn primary" (click)="start()"><crm-i m="add" [s]="18" />New sequence</button></crm-state></div>
+      <div class="card"><app-state m="send" line="A few mails and tasks, sent one after another until they answer"><button type="button" class="btn primary" (click)="start()"><app-i m="add" [s]="18" />New sequence</button></app-state></div>
     } @else {
       @if (asked().length) {
-        <div class="card sq-ask" role="status"><span class="avs">@for (p of asked().slice(0, 5); track p['id']) {<crm-face [name]="p['name']" size="sm" />}</span><span class="sq-askt"><b>{{ askedLine() }}</b><span class="meta">Pick the sequence</span></span><a class="btn quiet sm" routerLink="/sequences">Not now</a></div>
+        <div class="card sq-ask" role="status"><span class="avs">@for (p of asked().slice(0, 5); track p['id']) {<app-face [name]="p['name']" size="sm" />}</span><span class="sq-askt"><b>{{ askedLine() }}</b><span class="meta">Pick the sequence</span></span><a class="btn quiet sm" routerLink="/sequences">Not now</a></div>
       }
       <ul class="sq-list">
         @for (s of list(); track s.id) {
@@ -143,15 +144,15 @@ const waitWords = (days: number) => (days === 0 ? 'At once' : days === 1 ? '1 da
             <a class="sq-name" [routerLink]="[]" [queryParams]="{ id: s.id }"><b>{{ s.name }}</b>@if (!s.is_active) {<span class="chip">Off</span>}</a>
             <ol class="sq-path mini" role="img" [attr.aria-label]="pathWords(s)">
               <li class="sq-start"><span class="sq-node dot"></span></li>
-              @for (st of s.steps; track $index) {<li class="sq-step" [style.--days]="lengthOf(st.wait_days)"><span class="sq-wait"><span class="sq-days">{{ st.wait_days ? st.wait_days + 'd' : '' }}</span></span><span class="sq-node"><crm-i [m]="glyph(st)" [s]="14" /></span></li>}
+              @for (st of s.steps; track $index) {<li class="sq-step" [style.--days]="lengthOf(st.wait_days)"><span class="sq-wait"><span class="sq-days">{{ st.wait_days ? st.wait_days + 'd' : '' }}</span></span><span class="sq-node"><app-i [m]="glyph(st)" [s]="14" /></span></li>}
             </ol>
             <p class="sq-sum"><span><b>{{ s.active_enrolments }}</b> in it now</span><span [class.sq-good]="s.stopped['replied']">{{ s.stopped['replied'] ?? 0 }} replied</span><span [class.sq-good]="s.stopped['booked']">{{ s.stopped['booked'] ?? 0 }} booked</span></p>
             @if (asked().length) {
               @let inside = inIt(s);
-              @if (inside.length === asked().length) {<span class="sq-in" role="note"><crm-i m="done" [s]="14" [b]="true" />{{ inLine(s, inside) }}</span>}
+              @if (inside.length === asked().length) {<span class="sq-in" role="note"><app-i m="done" [s]="14" [b]="true" />{{ inLine(s, inside) }}</span>}
               @else {<span class="sq-enrol">@if (inside.length) {<span class="meta">{{ someIn(inside.length) }}</span>}<button type="button" class="btn" [disabled]="!s.is_active || busy()" (click)="enrolIn(s, ids())">Enrol here</button></span>}
             }
-            @else {<a class="btn quiet sm icon" [routerLink]="[]" [queryParams]="{ id: s.id }" [attr.aria-label]="'Open ' + s.name"><crm-i m="go" [s]="16" [b]="true" /></a>}
+            @else {<a class="btn quiet sm icon" [routerLink]="[]" [queryParams]="{ id: s.id }" [attr.aria-label]="'Open ' + s.name"><app-i m="go" [s]="16" [b]="true" /></a>}
           </li>
         }
       </ul>
@@ -160,35 +161,35 @@ const waitWords = (days: number) => (days === 0 ? 'At once' : days === 1 ? '1 da
       <ng-template #edit>@if (open(); as s) {@if (s.steps[sel()]; as st) {
           <div class="sq-edit" role="group" [attr.aria-label]="'Step ' + (sel() + 1)">
             <span class="seg" role="radiogroup" aria-label="What it does">
-              <button type="button" role="radio" [attr.aria-checked]="st.kind === 'mail'" [class.on]="st.kind === 'mail'" (click)="step({ kind: 'mail', task_subject: null, task_type: null })"><crm-i m="mail" [s]="16" />Mail</button>
-              <button type="button" role="radio" [attr.aria-checked]="st.kind === 'task' && st.task_type === 'Call'" [class.on]="st.kind === 'task' && st.task_type === 'Call'" [title]="t('sequences.call_why', 'A task to call them, on your list the day it is due')" (click)="step({ kind: 'task', email_template_id: null, task_subject: st.task_subject ?? '', task_type: 'Call' })"><crm-i m="call" [s]="16" />{{ t('sequences.kind_call', 'Call') }}</button>
-              <button type="button" role="radio" [attr.aria-checked]="st.kind === 'task' && st.task_type !== 'Call'" [class.on]="st.kind === 'task' && st.task_type !== 'Call'" (click)="step({ kind: 'task', email_template_id: null, task_subject: st.task_subject ?? '', task_type: null })"><crm-i m="task" [s]="16" />Task</button>
+              <button type="button" role="radio" [attr.aria-checked]="st.kind === 'mail'" [class.on]="st.kind === 'mail'" (click)="step({ kind: 'mail', task_subject: null, task_type: null })"><app-i m="mail" [s]="16" />Mail</button>
+              <button type="button" role="radio" [attr.aria-checked]="st.kind === 'task' && st.task_type === 'Call'" [class.on]="st.kind === 'task' && st.task_type === 'Call'" [title]="t('sequences.call_why', 'A task to call them, on your list the day it is due')" (click)="step({ kind: 'task', email_template_id: null, task_subject: st.task_subject ?? '', task_type: 'Call' })"><app-i m="call" [s]="16" />{{ t('sequences.kind_call', 'Call') }}</button>
+              <button type="button" role="radio" [attr.aria-checked]="st.kind === 'task' && st.task_type !== 'Call'" [class.on]="st.kind === 'task' && st.task_type !== 'Call'" (click)="step({ kind: 'task', email_template_id: null, task_subject: st.task_subject ?? '', task_type: null })"><app-i m="task" [s]="16" />Task</button>
             </span>
             <span class="sq-stepper" role="group" aria-label="How long it waits"><button type="button" aria-label="A day sooner" [disabled]="!st.wait_days" (click)="step({ wait_days: st.wait_days - 1 })">−</button><b>{{ waitWords(st.wait_days) }}</b><button type="button" aria-label="A day later" [disabled]="st.wait_days >= 90" (click)="step({ wait_days: st.wait_days + 1 })">+</button></span>
             @if (st.kind === 'mail') {
-              <label class="chip pickc sq-tpl" [class.invalid]="!!errors()['steps.' + sel()]"><crm-i m="saved" [s]="14" /><select aria-label="Template" #tp (change)="step({ email_template_id: +tp.value || null })"><option value="">Pick a template</option>@for (t of templates(); track t.id) {<option [value]="t.id" [selected]="t.id === st.email_template_id">{{ t.name }}</option>}</select><crm-i m="opens" [s]="12" [b]="true" /></label>
+              <label class="chip pickc sq-tpl" [class.invalid]="!!errors()['steps.' + sel()]"><app-i m="saved" [s]="14" /><select aria-label="Template" #tp (change)="step({ email_template_id: +tp.value || null })"><option value="">Pick a template</option>@for (t of templates(); track t.id) {<option [value]="t.id" [selected]="t.id === st.email_template_id">{{ t.name }}</option>}</select><app-i m="opens" [s]="12" [b]="true" /></label>
               <a class="btn sm" routerLink="/templates" [queryParams]="st.email_template_id ? { id: st.email_template_id } : { new: 1 }">{{ st.email_template_id ? 'Edit it' : 'Write one' }}</a>
               @if (sel() > 0) {<label class="swl">In the same thread<input type="checkbox" role="switch" class="swi" aria-label="In the same thread" [checked]="st.is_reply" (change)="step({ is_reply: $any($event.target).checked })" /></label>}
             } @else {
               <input class="chip chipin sq-task" aria-label="What is to be done" placeholder="What is to be done" maxlength="255" [value]="st.task_subject ?? ''" #ts [class.invalid]="!!errors()['steps.' + sel()]" (input)="step({ task_subject: ts.value })" />
             }
             <span class="grow"></span>
-            @if (s.steps.length > 1) {<button type="button" class="btn quiet sm icon" aria-label="Take this step out" title="Take this step out" (click)="removeStep()"><crm-i m="delete" [s]="16" /></button>}
+            @if (s.steps.length > 1) {<button type="button" class="btn quiet sm icon" aria-label="Take this step out" title="Take this step out" (click)="removeStep()"><app-i m="delete" [s]="16" /></button>}
           </div>
-          @if (errors()['steps.' + sel()]; as e) {<p class="field-error" role="alert"><crm-i m="late" [s]="14" [b]="true" />{{ e }}</p>}
+          @if (errors()['steps.' + sel()]; as e) {<p class="field-error" role="alert"><app-i m="late" [s]="14" [b]="true" />{{ e }}</p>}
         }}</ng-template>
     @if (phone()) {
-      <crm-dialog [open]="stepping()" (closed)="stepping.set(false)">
+      <app-dialog [open]="stepping()" (closed)="stepping.set(false)">
         <h2 head>{{ open()?.steps?.[sel()] ? title(open()!.steps[sel()]) : '' }}</h2>
         <div class="dialog-body sq-sheet"><ng-container *ngTemplateOutlet="edit" /></div>
         <footer class="dialog-foot"><button type="button" class="btn primary" (click)="stepping.set(false)">Done</button></footer>
-      </crm-dialog>
+      </app-dialog>
     }
-    <crm-dialog [open]="picking()" (closed)="picking.set(false)">
+    <app-dialog [open]="picking()" (closed)="picking.set(false)">
       <h2 head>Add people</h2>
       <div class="dialog-body sq-pick">
         @if (result(); as r) {
-          <crm-state m="done" [line]="plural(r.enrolled, 'person', 'people') + ' enrolled'" [small]="true" [flat]="true" />
+          <app-state m="done" [line]="plural(r.enrolled, 'person', 'people') + ' enrolled'" [small]="true" [flat]="true" />
           @if (r.skipped.length) {<ul class="sq-skip" aria-label="Not enrolled">@for (x of r.skipped; track x.id) {<li><b>{{ nameOf(x.id) }}</b><span class="meta">{{ x.why }}</span></li>}</ul>}
         } @else if (picked().length > most) {
           <div class="sq-kind" role="status">
@@ -199,11 +200,11 @@ const waitWords = (days: number) => (days === 0 ? 'At once' : days === 1 ? '1 da
             <button type="button" class="btn quiet sm" (click)="picked.set([])">Pick fewer</button>
           </div>
         } @else {
-          <div class="sq-find"><crm-i m="search" [s]="16" /><input type="search" aria-label="Find a lead or a contact" placeholder="Find a lead or a contact" [value]="q()" #fq (input)="find(fq.value)" /></div>
-          @if (found().length) {<div class="ml-list" role="listbox" aria-label="Found">@for (h of found(); track h.id) {<button type="button" class="opt" role="option" (click)="add(h)"><crm-tile [object]="h.object" size="xs" /><span><span class="t">{{ h.name }}</span></span><crm-i m="add" [s]="14" [b]="true" /></button>}</div>}
-          <label class="chip pickc sq-view"><crm-i m="bullets" [s]="14" /><select aria-label="Everyone in a list" #vw (change)="fromView(vw.value); vw.value = ''"><option value="">Everyone in a list</option>@for (v of views(); track v.key) {<option [value]="v.key">{{ v.label }}</option>}</select><crm-i m="opens" [s]="12" [b]="true" /></label>
-          @if (picked().length) {<div class="sq-picked" aria-label="To enrol">@for (p of picked().slice(0, 12); track p['id']) {<span class="chip"><crm-face [name]="p['name']" size="sm" />{{ p['name'] }}<button type="button" class="ml-x" [attr.aria-label]="'Take ' + p['name'] + ' off'" (click)="unpick(p['id'])"><crm-i m="remove" [s]="12" [b]="true" /></button></span>}@if (picked().length > 12) {<span class="meta">and {{ picked().length - 12 }} more</span>}</div>}
-          @if (said()) {<p class="field-error" role="alert"><crm-i m="late" [s]="14" [b]="true" />{{ said() }}@if (noBox()) {<a routerLink="/connections">Connect my mailbox</a>}</p>}
+          <div class="sq-find"><app-i m="search" [s]="16" /><input type="search" aria-label="Find a lead or a contact" placeholder="Find a lead or a contact" [value]="q()" #fq (input)="find(fq.value)" /></div>
+          @if (found().length) {<div class="ml-list" role="listbox" aria-label="Found">@for (h of found(); track h.id) {<button type="button" class="opt" role="option" (click)="add(h)"><app-tile [object]="h.object" size="xs" /><span><span class="t">{{ h.name }}</span></span><app-i m="add" [s]="14" [b]="true" /></button>}</div>}
+          <label class="chip pickc sq-view"><app-i m="bullets" [s]="14" /><select aria-label="Everyone in a list" #vw (change)="fromView(vw.value); vw.value = ''"><option value="">Everyone in a list</option>@for (v of views(); track v.key) {<option [value]="v.key">{{ v.label }}</option>}</select><app-i m="opens" [s]="12" [b]="true" /></label>
+          @if (picked().length) {<div class="sq-picked" aria-label="To enrol">@for (p of picked().slice(0, 12); track p['id']) {<span class="chip"><app-face [name]="p['name']" size="sm" />{{ p['name'] }}<button type="button" class="ml-x" [attr.aria-label]="'Take ' + p['name'] + ' off'" (click)="unpick(p['id'])"><app-i m="remove" [s]="12" [b]="true" /></button></span>}@if (picked().length > 12) {<span class="meta">and {{ picked().length - 12 }} more</span>}</div>}
+          @if (said()) {<p class="field-error" role="alert"><app-i m="late" [s]="14" [b]="true" />{{ said() }}@if (noBox()) {<a routerLink="/connections">Connect my mailbox</a>}</p>}
         }
       </div>
       <footer class="dialog-foot">
@@ -211,7 +212,7 @@ const waitWords = (days: number) => (days === 0 ? 'At once' : days === 1 ? '1 da
         @else if (picked().length > most) {<button type="button" class="btn primary" (click)="picked.set(picked().slice(0, most))">Keep the first {{ most }}</button>}
         @else {<button type="button" class="btn quiet" (click)="picking.set(false)">Cancel</button><button type="button" class="btn primary" [disabled]="!picked().length || busy()" (click)="enrolIn(open()!, pickedIds())">{{ picked().length ? 'Enrol ' + picked().length : 'Enrol' }}</button>}
       </footer>
-    </crm-dialog>
+    </app-dialog>
   `,
 })
 export class Sequences {

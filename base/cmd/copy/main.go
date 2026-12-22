@@ -1,0 +1,13 @@
+package main
+
+import (
+	"log"
+
+	"github.com/llocal-app/crm/base/copies"
+)
+
+func main() {
+	if err := copies.Write("."); err != nil {
+		log.Fatal(err)
+	}
+}

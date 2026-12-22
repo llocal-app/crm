@@ -19,9 +19,9 @@ test('home, and its More', async ({ page }) => {
   // Each place has a glyph of its own; only the company's own objects share theirs, as every custom object does.
   const menu = page.locator('.cpop:popover-open');
   await expect(menu.getByRole('menuitem', { name: 'Recycle Bin' })).toBeVisible();
-  const glyphs = (await menu.locator('[role=menuitem] crm-i').evaluateAll(all => all.map(i => i.className))).filter(c => !c.includes('i-table'));
+  const glyphs = (await menu.locator('[role=menuitem] app-i').evaluateAll(all => all.map(i => i.className))).filter(c => !c.includes('i-table'));
   expect(new Set(glyphs).size).toBe(glyphs.length);
-  await expect(menu.getByRole('menuitem', { name: 'Forecast' }).locator('crm-i')).not.toHaveClass(/i-chart\b/);
+  await expect(menu.getByRole('menuitem', { name: 'Forecast' }).locator('app-i')).not.toHaveClass(/i-chart\b/);
   await clear(page, page.locator('.top-b').getByRole('button', { name: 'More' }));
   await shot(page, '01-home-more', false);
   if (phone()) {
@@ -148,8 +148,8 @@ test('a list, the board and search results', async ({ page }) => {
   await expect(page.locator('.tophit')).toBeVisible();
   // The account leading carries its sums, each behind its tile; every group offers All; an event's day is said once.
   await expect(page.locator('.tophit .th-s')).toHaveText(/\$[\d,]+ open\d+ open cases?/);
-  await expect(page.locator('.tophit .th-s crm-tile')).toHaveCount(2);
-  const groups = page.locator('.s-main section .s-h:has(crm-tile)');
+  await expect(page.locator('.tophit .th-s app-tile')).toHaveCount(2);
+  const groups = page.locator('.s-main section .s-h:has(app-tile)');
   await expect(groups.first()).toBeVisible();
   for (const h of await groups.all()) await expect(h.locator('.s-all')).toHaveText(/^All \d+$/);
   const event = page.locator('.s-main .hit', { hasText: 'Kitchen walk with the chef' });

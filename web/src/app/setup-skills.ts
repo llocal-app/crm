@@ -1,14 +1,15 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, inject, signal, viewChild } from '@angular/core';
-import { Api, refusal } from './api';
-import { Face, Glyph, Info, Late, SkillMark } from './crm/marks';
-import { Pop } from './crm/pop';
+import { Api, refusal } from './base/api';
+import { Face, Glyph, Info, Late, SkillMark } from './base/marks/marks';
+import { Pop } from './base/marks/pop';
 import { Skill, SkillType, Support } from './crm/support';
-import { t } from './i18n';
-import { Checked, Member, RoutingRule, Routing, SetupApi } from './setup-api';
-import { Condition } from './setup-condition';
-import { Words, condition } from './setup-flow-words';
-import { insertable } from './setup-rules';
+import { t } from './base/i18n';
+import { Checked, Member, SetupApi } from './base/setup/api';
+import { CrmSetup, Routing, RoutingRule } from './crm/setup/api';
+import { Condition } from './base/flows/condition';
+import { Words, condition } from './base/flows/words';
+import { insertable } from './base/setup/rules';
 import { Toasts } from './ui';
 
 /**
@@ -32,14 +33,14 @@ import { Toasts } from './ui';
     .sk-list{display:grid;gap:2px}
     .sk-s{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:0 8px;margin-inline:-8px;border-radius:10px;text-align:start;cursor:pointer}
     .sk-s:hover,.sk-s:focus-visible{background:var(--wash);outline:0}
-    .sk-s.off crm-skill{opacity:.55;text-decoration:line-through}
+    .sk-s.off app-skill{opacity:.55;text-decoration:line-through}
     .sk-faces{display:flex;gap:2px;margin-inline-start:auto}
     .sk-s .meta{min-width:8ch;text-align:end}
     .sk-add{display:flex;align-items:center;gap:8px;margin-top:4px}
     .sk-add input{flex:1;min-width:0;height:36px}
     .sk-rh{display:flex;align-items:center;gap:var(--space-3);margin:0 0 var(--space-3)}
     .sk-rh h2{font-size:var(--b)}
-    .sk-rh crm-info{margin-inline-end:auto}
+    .sk-rh app-info{margin-inline-end:auto}
     .sk-rules{display:grid;gap:var(--space-3)}
     .sk-r{display:flex;align-items:center;gap:12px;padding:10px var(--pad)}
     .sk-r.off .sk-rs{opacity:.6}
@@ -70,16 +71,16 @@ import { Toasts } from './ui';
     @media (max-width:639.98px){.sk-pop{width:100%}.sk-r{align-items:flex-start}.sk-add input,input.sk-min{height:44px}}
   `,
   template: `
-    <header class="su-head"><h1>{{ t('skillset.title', 'Skills') }}</h1><crm-info [text]="t('skillset.about', 'Skills-based routing: a case is given only to someone who holds every skill it needs, is not away and is under their most open cases at once. Rules give cases their skills; a flow’s Assign gives cases out in turn or to whoever has fewest open.')" />
-      @if (r() && kinds().length) {<button type="button" class="btn" (click)="newKind()"><crm-i m="add" [s]="16" />{{ t('skillset.new_kind', 'New kind of skill') }}</button>}
+    <header class="su-head"><h1>{{ t('skillset.title', 'Skills') }}</h1><app-info [text]="t('skillset.about', 'Skills-based routing: a case is given only to someone who holds every skill it needs, is not away and is under their most open cases at once. Rules give cases their skills; a flow’s Assign gives cases out in turn or to whoever has fewest open.')" />
+      @if (r() && kinds().length) {<button type="button" class="btn" (click)="newKind()"><app-i m="add" [s]="16" />{{ t('skillset.new_kind', 'New kind of skill') }}</button>}
     </header>
     @if (failed()) {
-      <div class="state" role="alert"><span class="lg"><crm-i m="failed" [s]="24" /></span><h2>{{ t('skillset.failed', 'Skills didn’t load') }}</h2><p>{{ failed() }}</p><button type="button" class="btn" (click)="load()"><crm-i m="refresh" [s]="18" />{{ t('common.try_again', 'Try again') }}</button></div>
+      <div class="state" role="alert"><span class="lg"><app-i m="failed" [s]="24" /></span><h2>{{ t('skillset.failed', 'Skills didn’t load') }}</h2><p>{{ failed() }}</p><button type="button" class="btn" (click)="load()"><app-i m="refresh" [s]="18" />{{ t('common.try_again', 'Try again') }}</button></div>
     } @else if (!r()) {
       <div class="sk-kinds" role="status" [attr.aria-label]="t('common.loading', 'Loading')">@for (c of [0, 1]; track c) {<div class="card sk-k">@for (w of [40, 60, 52, 48]; track $index) {<span class="skel" [style.width.%]="w"></span>}</div>}</div>
     } @else if (!kinds().length) {
-      <div class="state"><span class="lg"><crm-i m="skill" [s]="24" /></span><h2>{{ t('skillset.none', 'No skills yet') }}</h2><p>{{ t('skillset.none_line', 'Make a kind, like Language, and its skills, like Spanish. Cases then go to someone who holds what they need.') }}</p>
-        <button type="button" class="btn primary" (click)="newKind()"><crm-i m="add" [s]="16" />{{ t('skillset.new_kind', 'New kind of skill') }}</button></div>
+      <div class="state"><span class="lg"><app-i m="skill" [s]="24" /></span><h2>{{ t('skillset.none', 'No skills yet') }}</h2><p>{{ t('skillset.none_line', 'Make a kind, like Language, and its skills, like Spanish. Cases then go to someone who holds what they need.') }}</p>
+        <button type="button" class="btn primary" (click)="newKind()"><app-i m="add" [s]="16" />{{ t('skillset.new_kind', 'New kind of skill') }}</button></div>
     } @else {
       <section class="sk-kinds" [attr.aria-label]="t('skillset.kinds', 'Kinds of skill')">
         @for (k of kinds(); track k.id) {
@@ -87,27 +88,27 @@ import { Toasts } from './ui';
             <div class="sk-kh">
               <input class="sk-kn" [value]="k.name" [attr.aria-label]="t('skillset.kind_name', 'Name of the kind {name}', { name: k.name })" (keydown.enter)="$any($event.target).blur()" (change)="renameKind(k, $any($event.target).value)" />
               @if (k.is_active) {<button type="button" class="btn quiet sm" (click)="saveKind(k, false)">{{ t('skillset.retire', 'Retire') }}</button>}
-              @else {<span class="chip sm">{{ t('skillset.retired', 'Retired') }}</span><button type="button" class="btn quiet sm" (click)="saveKind(k, true)">{{ t('skillset.bring_back', 'Bring back') }}</button>}
+              @else {<span class="chip sm">{{ t('skillset.retired', 'Retired') }}</span><button type="button" class="btn quiet sm" (click)="saveKind(k, true)">{{ t('common.bring_back', 'Bring back') }}</button>}
             </div>
             <ul class="sk-list">
               @for (s of k.skills; track s.id) {
                 <li><button type="button" class="sk-s" [class.off]="!s.is_active" #sb aria-haspopup="dialog" [attr.aria-label]="t('skillset.open_skill', '{skill}: {n, plural, =0 {nobody holds it} one {# person holds it} other {# people hold it}}', { skill: s.name, n: holders(s).length })" (click)="openSkill(s, sb)">
-                  <crm-skill>{{ s.name }}</crm-skill>
-                  <span class="sk-faces" aria-hidden="true">@for (p of holders(s).slice(0, 4); track p) {<crm-face [name]="name(p)" size="sm" />}</span>
+                  <app-skill>{{ s.name }}</app-skill>
+                  <span class="sk-faces" aria-hidden="true">@for (p of holders(s).slice(0, 4); track p) {<app-face [name]="name(p)" size="sm" />}</span>
                   <span class="meta">{{ t('skillset.held_by', '{n, plural, =0 {Nobody} one {# person} other {# people}}', { n: holders(s).length }) }}</span>
                 </button></li>
               }
             </ul>
             @if (k.is_active) {
-              <form class="sk-add" (submit)="$event.preventDefault(); addSkill(k, nm)"><input #nm [placeholder]="t('skillset.add_skill', 'Add a skill')" [attr.aria-label]="t('skillset.add_skill_to', 'Add a skill to {kind}', { kind: k.name })" /><button type="submit" class="btn quiet sm"><crm-i m="add" [s]="14" [b]="true" />{{ t('skillset.add', 'Add') }}</button></form>
+              <form class="sk-add" (submit)="$event.preventDefault(); addSkill(k, nm)"><input #nm [placeholder]="t('skillset.add_skill', 'Add a skill')" [attr.aria-label]="t('skillset.add_skill_to', 'Add a skill to {kind}', { kind: k.name })" /><button type="submit" class="btn quiet sm"><app-i m="add" [s]="14" [b]="true" />{{ t('skillset.add', 'Add') }}</button></form>
             }
           </article>
         }
       </section>
 
       <section [attr.aria-label]="t('skillset.rules', 'Routing rules')">
-        <div class="sk-rh"><h2>{{ t('skillset.rules', 'Routing rules') }}</h2><crm-info [text]="t('skillset.rules_about', 'A rule is read when a case is made, and again when a field it reads changes: while it holds, the case needs its skills; once it no longer does, it takes back the skills it gave. A skill wanted for some minutes is dropped then, while nobody has the case.')" />
-          <button type="button" class="btn sm" [class.primary]="!editing() && !open()" (click)="newRule()"><crm-i m="add" [s]="16" />{{ t('skillset.new_rule', 'New rule') }}</button></div>
+        <div class="sk-rh"><h2>{{ t('skillset.rules', 'Routing rules') }}</h2><app-info [text]="t('skillset.rules_about', 'A rule is read when a case is made, and again when a field it reads changes: while it holds, the case needs its skills; once it no longer does, it takes back the skills it gave. A skill wanted for some minutes is dropped then, while nobody has the case.')" />
+          <button type="button" class="btn sm" [class.primary]="!editing() && !open()" (click)="newRule()"><app-i m="add" [s]="16" />{{ t('same.new_rule', 'New rule') }}</button></div>
         <div class="sk-rules">
           @if (editing()?.id === undefined && editing(); as e) {<ng-container *ngTemplateOutlet="editor; context: { $implicit: e }" />}
           @for (x of r()!.rules; track x.id) {
@@ -117,7 +118,7 @@ import { Toasts } from './ui';
                 <button type="button" class="sk-rs" [attr.aria-label]="t('skillset.change_rule', 'Change {rule}', { rule: x.name })" (click)="edit(x)">
                   <b>{{ x.name }}</b><app-words [words]="words(x.criteria)" />
                   <span class="meta">{{ t('skillset.needs', 'needs') }}</span>
-                  @for (n of x.skills; track n.skill) {<span class="sk-need"><crm-skill>{{ skillName(n.skill) }}</crm-skill>@if (n.minutes) {<span class="meta">{{ t('skillset.for_minutes', 'for {n, plural, one {# minute} other {# minutes}}', { n: n.minutes }) }}</span>}</span>}
+                  @for (n of x.skills; track n.skill) {<span class="sk-need"><app-skill>{{ skillName(n.skill) }}</app-skill>@if (n.minutes) {<span class="meta">{{ t('skillset.for_minutes', 'for {n, plural, one {# minute} other {# minutes}}', { n: n.minutes }) }}</span>}</span>}
                 </button>
                 <input type="checkbox" role="switch" class="swi" [checked]="x.is_active" [attr.aria-label]="t('skillset.rule_on', '{rule} is on', { rule: x.name })" (change)="switchRule(x, $any($event.target).checked)" />
               </div>
@@ -130,14 +131,14 @@ import { Toasts } from './ui';
     }
 
     <ng-template #editor let-e>
-      <form class="card sk-ed" [attr.aria-label]="e.id ? t('skillset.change_rule', 'Change {rule}', { rule: e.name }) : t('skillset.new_rule', 'New rule')" (submit)="$event.preventDefault(); saveRule()">
-        <div class="field"><label for="sk-rn">{{ t('skillset.rule_name', 'Name') }}</label><input id="sk-rn" [value]="e.name" [placeholder]="t('skillset.rule_eg', 'Spanish speakers')" [class.invalid]="!!said()['name']" (input)="patch({ name: $any($event.target).value })" />@if (said()['name']; as m) {<crm-late>{{ m }}</crm-late>}</div>
+      <form class="card sk-ed" [attr.aria-label]="e.id ? t('skillset.change_rule', 'Change {rule}', { rule: e.name }) : t('same.new_rule', 'New rule')" (submit)="$event.preventDefault(); saveRule()">
+        <div class="field"><label for="sk-rn">{{ t('skillset.rule_name', 'Name') }}</label><input id="sk-rn" [value]="e.name" [placeholder]="t('skillset.rule_eg', 'Spanish speakers')" [class.invalid]="!!said()['name']" (input)="patch({ name: $any($event.target).value })" />@if (said()['name']; as m) {<app-late>{{ m }}</app-late>}</div>
         @if (kase(); as o) {<div class="field"><span class="field-label">{{ t('skillset.rule_when', 'When a case') }}</span><app-condition inputId="sk-rc" [rows]="1" [object]="o" [label]="t('skillset.rule_when', 'When a case')" [value]="e.criteria" (valueChange)="patch({ criteria: $event }); check($event)" [fields]="fields()" [error]="checked()?.error ?? said()['criteria']" [pos]="checked()?.pos" /></div>}
         <div class="field"><span class="field-label">{{ t('skillset.it_needs', 'It needs') }}</span>
           <ul class="sk-needs">
             @for (n of e.skills; track n.skill; let i = $index) {
               <li>
-                <span class="sk-nk"><crm-skill>{{ skillName(n.skill) }}</crm-skill><button type="button" class="btn quiet sm icon" [attr.aria-label]="t('skillset.drop', 'Take {skill} off', { skill: skillName(n.skill) })" (click)="dropNeed(i)"><crm-i m="close" [s]="14" [b]="true" /></button></span>
+                <span class="sk-nk"><app-skill>{{ skillName(n.skill) }}</app-skill><button type="button" class="btn quiet sm icon" [attr.aria-label]="t('skillset.drop', 'Take {skill} off', { skill: skillName(n.skill) })" (click)="dropNeed(i)"><app-i m="close" [s]="14" [b]="true" /></button></span>
                 <div class="seg" role="radiogroup" [attr.aria-label]="t('skillset.how_needed', 'How {skill} is needed', { skill: skillName(n.skill) })">
                   <button type="button" role="radio" [class.on]="!n.minutes" [attr.aria-checked]="!n.minutes" (click)="need(i, 0)">{{ t('skillset.required', 'Required') }}</button>
                   <button type="button" role="radio" [class.on]="!!n.minutes" [attr.aria-checked]="!!n.minutes" (click)="need(i, n.minutes || 30)">{{ t('skillset.optional', 'For a while') }}</button>
@@ -149,10 +150,10 @@ import { Toasts } from './ui';
               @for (k of kinds(); track k.id) {@if (k.is_active) {<optgroup [label]="k.name">@for (s of k.skills; track s.id) {@if (s.is_active && !hasNeed(s.id)) {<option [value]="s.id">{{ s.name }}</option>}}</optgroup>}}
             </select></li>
           </ul>
-          @if (said()['skills']; as m) {<crm-late>{{ m }}</crm-late>}
+          @if (said()['skills']; as m) {<app-late>{{ m }}</app-late>}
         </div>
         <div class="sk-f">
-          @if (e.id) {<button type="button" class="btn quiet sm" (click)="removeRule(e)"><crm-i m="delete" [s]="16" />{{ t('skillset.remove', 'Remove') }}</button>}
+          @if (e.id) {<button type="button" class="btn quiet sm" (click)="removeRule(e)"><app-i m="delete" [s]="16" />{{ t('skillset.remove', 'Remove') }}</button>}
           <span class="grow"></span>
           <button type="button" class="btn quiet" (click)="editing.set(undefined)">{{ t('common.cancel', 'Cancel') }}</button>
           <button type="submit" class="btn primary" [disabled]="busy()">{{ t('common.save', 'Save') }}</button>
@@ -161,27 +162,28 @@ import { Toasts } from './ui';
     </ng-template>
 
     <!-- A skill opened: its name, who holds it as ticks, retired or in use. -->
-    <crm-pop #skillPop look="pop sk-pop" [label]="t('skillset.skill', 'Skill')">
+    <app-pop #skillPop look="pop sk-pop" [label]="t('skillset.skill', 'Skill')">
       @if (open(); as o) {
         <div class="field"><label for="sk-sn">{{ t('skillset.skill_name', 'Name') }}</label><input id="sk-sn" [value]="o.name" (input)="open.set({ ...o, name: $any($event.target).value })" /></div>
         <p class="meta">{{ t('skillset.who_holds', 'Who holds it') }}</p>
         <div class="sk-who">
           @for (p of people(); track p.id) {
-            <label><input type="checkbox" [checked]="o.people.includes(p.id)" (change)="tick(p.id, $any($event.target).checked)" /><crm-face [name]="p.name" size="sm" aria-hidden="true" />{{ p.name }}@if (away(p.id)) {<span class="meta"><crm-i m="away" [s]="14" />{{ t('skillset.away', 'Away') }}</span>}</label>
+            <label><input type="checkbox" [checked]="o.people.includes(p.id)" (change)="tick(p.id, $any($event.target).checked)" /><app-face [name]="p.name" size="sm" aria-hidden="true" />{{ p.name }}@if (away(p.id)) {<span class="meta"><app-i m="away" [s]="14" />{{ t('skillset.away', 'Away') }}</span>}</label>
           }
         </div>
         <div class="sk-pf">
-          <button type="button" class="btn quiet sm" (click)="saveSkill(!o.is_active)">{{ o.is_active ? t('skillset.retire', 'Retire') : t('skillset.bring_back', 'Bring back') }}</button>
+          <button type="button" class="btn quiet sm" (click)="saveSkill(!o.is_active)">{{ o.is_active ? t('skillset.retire', 'Retire') : t('common.bring_back', 'Bring back') }}</button>
           <span class="grow"></span>
           <button type="button" class="btn primary sm" [disabled]="busy()" (click)="saveSkill(o.is_active)">{{ t('common.save', 'Save') }}</button>
         </div>
       }
-    </crm-pop>
+    </app-pop>
   `,
 })
 export class SetupSkills {
   protected readonly api = inject(Api);
   private readonly setup = inject(SetupApi);
+  private readonly own = inject(CrmSetup);
   private readonly desk = inject(Support);
   private readonly toasts = inject(Toasts);
   private readonly skillPop = viewChild.required<Pop>('skillPop');
@@ -209,7 +211,7 @@ export class SetupSkills {
   protected async load() {
     this.failed.set('');
     try {
-      const [r, access] = await Promise.all([this.setup.routing(), this.setup.access()]);
+      const [r, access] = await Promise.all([this.own.routing(), this.setup.access()]);
       this.r.set(r);
       this.team.set(access.people);
       this.desk.skills(true);
@@ -230,7 +232,7 @@ export class SetupSkills {
     try {
       await what();
       if (done) this.toasts.show(done);
-      this.r.set(await this.setup.routing());
+      this.r.set(await this.own.routing());
       this.desk.skills(true);
       return true;
     } catch (e) {
@@ -244,15 +246,15 @@ export class SetupSkills {
   // ---- Kinds and their skills.
   protected async newKind() {
     const n = this.kinds().length + 1;
-    await this.act(() => this.setup.saveSkillType({ name: n === 1 ? t('skillset.first_kind', 'Language') : t('skillset.nth_kind', 'Kind {n}', { n }) }));
+    await this.act(() => this.own.saveSkillType({ name: n === 1 ? t('skillset.first_kind', 'Language') : t('skillset.nth_kind', 'Kind {n}', { n }) }));
     setTimeout(() => [...document.querySelectorAll<HTMLInputElement>('input.sk-kn')].at(-1)?.select());
   }
-  protected renameKind(k: SkillType, name: string) { if (name.trim() && name !== k.name) this.act(() => this.setup.saveSkillType({ id: k.id, name: name.trim() })); }
-  protected saveKind(k: SkillType, on: boolean) { this.act(() => this.setup.saveSkillType({ id: k.id, name: k.name, is_active: on })); }
+  protected renameKind(k: SkillType, name: string) { if (name.trim() && name !== k.name) this.act(() => this.own.saveSkillType({ id: k.id, name: name.trim() })); }
+  protected saveKind(k: SkillType, on: boolean) { this.act(() => this.own.saveSkillType({ id: k.id, name: k.name, is_active: on })); }
   protected async addSkill(k: SkillType, input: HTMLInputElement) {
     const name = input.value.trim();
     if (!name) return input.focus();
-    if (await this.act(() => this.setup.saveSkill({ skill_type_id: k.id, name }))) input.value = '';
+    if (await this.act(() => this.own.saveSkill({ skill_type_id: k.id, name }))) input.value = '';
     input.focus();
   }
   protected openSkill(s: Skill, from: HTMLElement) {
@@ -265,7 +267,7 @@ export class SetupSkills {
   }
   protected async saveSkill(on: boolean) {
     const o = this.open()!;
-    if (await this.act(() => this.setup.saveSkill({ id: o.id, name: o.name, is_active: on, people: o.people }), on === o.is_active ? undefined : on ? t('skillset.brought_back', '{skill} is in use again', { skill: o.name }) : t('skillset.retired_one', '{skill} is retired: given no more, kept where it stands', { skill: o.name }))) this.skillPop().close(false);
+    if (await this.act(() => this.own.saveSkill({ id: o.id, name: o.name, is_active: on, people: o.people }), on === o.is_active ? undefined : on ? t('skillset.brought_back', '{skill} is in use again', { skill: o.name }) : t('skillset.retired_one', '{skill} is retired: given no more, kept where it stands', { skill: o.name }))) this.skillPop().close(false);
   }
 
   // ---- Routing rules.
@@ -295,9 +297,9 @@ export class SetupSkills {
     const e = this.editing()!;
     this.busy.set(true);
     try {
-      await this.setup.saveRoutingRule(e);
+      await this.own.saveRoutingRule(e);
       this.editing.set(undefined);
-      this.r.set(await this.setup.routing());
+      this.r.set(await this.own.routing());
     } catch (err) {
       const r = refusal(err);
       this.said.set(Object.fromEntries(r.lines.map(l => [l.field.split('.')[0], l.text])));
@@ -306,9 +308,9 @@ export class SetupSkills {
       this.busy.set(false);
     }
   }
-  protected switchRule(x: RoutingRule, on: boolean) { this.act(() => this.setup.saveRoutingRule({ ...x, is_active: on })); }
+  protected switchRule(x: RoutingRule, on: boolean) { this.act(() => this.own.saveRoutingRule({ ...x, is_active: on })); }
   protected async removeRule(x: RoutingRule) {
-    if (await this.act(() => this.setup.removeRoutingRule(x.id!), t('skillset.rule_removed', '{rule} is removed. The skills it gave stay on their cases.', { rule: x.name }))) this.editing.set(undefined);
+    if (await this.act(() => this.own.removeRoutingRule(x.id!), t('skillset.rule_removed', '{rule} is removed. The skills it gave stay on their cases.', { rule: x.name }))) this.editing.set(undefined);
   }
 }
 

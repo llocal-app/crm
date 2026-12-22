@@ -203,9 +203,9 @@ test('a page opens at its top, not where the last page was left', async ({ page 
 test('every glyph is drawn: the shell’s from the first load, every other with the screen that draws it', async ({ page }) => {
   for (const path of ['/', '/o/lead', '/o/case', '/setup/flows']) {
     await page.goto(path);
-    await expect(page.locator('main crm-i').filter({ visible: true }).first()).toBeVisible();
+    await expect(page.locator('main app-i').filter({ visible: true }).first()).toBeVisible();
     await page.waitForLoadState('networkidle');
-    const bare = await page.locator('crm-i').evaluateAll(glyphs => glyphs.filter(g => getComputedStyle(g).maskImage === 'none').map(g => g.className));
+    const bare = await page.locator('app-i').evaluateAll(glyphs => glyphs.filter(g => getComputedStyle(g).maskImage === 'none').map(g => g.className));
     expect(bare, path).toEqual([]);
   }
 });

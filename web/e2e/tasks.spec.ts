@@ -22,7 +22,7 @@ test('a task added from the keyboard, completed, undone, then done', async ({ pa
   await expect(page.locator('.tk-row.isdone')).toHaveCount(day.done);
   // Whom a task is with is a face, and a deal's stakes are a length beside its figure.
   const withAbel = page.locator('.tk-row', { hasText: 'Follow up on the proposal' });
-  await expect(withAbel.locator('.tk-w crm-face')).toHaveAttribute('aria-label', 'Abel Ortiz');
+  await expect(withAbel.locator('.tk-w app-face')).toHaveAttribute('aria-label', 'Abel Ortiz');
   await expect(withAbel.locator('.tk-amt')).toHaveText(/^\$[\d,]+$/);
   // What Today shows done was ticked today: Done says so, under today's own day.
   const ticked = await page.locator('.tk-row.isdone .s').allInnerTexts();
@@ -108,10 +108,10 @@ test('overdue is red, due today is not, and a repeat has its mark', async ({ pag
 test('a Viewer sees tasks with nothing to add, and the waiting and failed states', async ({ page, context }) => {
   await as(context, 'Priya Shah');
   await page.goto('/tasks');
-  await expect(page.locator('crm-state')).toBeVisible();
+  await expect(page.locator('app-state')).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Add a task' })).toHaveCount(0);
   // Nothing of theirs today and nothing to add: the one way on is where their days are.
-  await expect(page.locator('crm-state').getByRole('link', { name: 'Open the calendar' })).toBeVisible();
+  await expect(page.locator('app-state').getByRole('link', { name: 'Open the calendar' })).toBeVisible();
   await shot(page, '15-tasks-empty');
 
   await as(context, 'Maya Okafor');

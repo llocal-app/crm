@@ -1,13 +1,15 @@
 import { Component, ElementRef, HostListener, ViewEncapsulation, computed, effect, inject, input, signal, viewChild, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { Api, Rec, refusal } from './api';
-import { daysTo, isoDay, plural, toDate, today, when } from './crm/format';
-import { t } from './i18n';
+import { Api, Rec, refusal } from './base/api';
+import { SalesApi } from './sales-api';
+import { daysTo, isoDay, toDate, today, when } from './base/format';
+import { plural } from './plural';
+import { t } from './base/i18n';
 import { NgTemplateOutlet } from '@angular/common';
-import { Count, Face, Glyph, Late, Meaning, Share, TaskMark, Tile } from './crm/marks';
-import { Pop } from './crm/pop';
+import { Count, Face, Glyph, Late, Meaning, Share, TaskMark, Tile } from './base/marks/marks';
+import { Pop } from './base/marks/pop';
 import { Toasts } from './ui';
-import { State } from './crm/state';
+import { State } from './base/marks/state';
 
 const views = [
   { key: 'today', label: 'Today' },
@@ -50,25 +52,25 @@ type Load = { state: 'loading' } | { state: 'ready'; tasks: Rec[]; next?: string
     <nav class="viewbar" aria-label="Which tasks">
       <div class="views">
         @for (v of views; track v.key) {
-          <a [routerLink]="[]" [queryParams]="{ view: v.key === 'today' ? null : v.key }" queryParamsHandling="merge" [class.on]="v.key === view()" [attr.aria-current]="v.key === view() ? 'page' : null">{{ v.label }}@if (v.key === 'overdue' && overdue()) {<crm-count [n]="overdue()! > 99 ? '99+' : overdue()!" tone="over" />}</a>
+          <a [routerLink]="[]" [queryParams]="{ view: v.key === 'today' ? null : v.key }" queryParamsHandling="merge" [class.on]="v.key === view()" [attr.aria-current]="v.key === view() ? 'page' : null">{{ v.label }}@if (v.key === 'overdue' && overdue()) {<app-count [n]="overdue()! > 99 ? '99+' : overdue()!" tone="over" />}</a>
         }
       </div>
       <ng-container *ngTemplateOutlet="shareT; context: { cls: 'tk-share hide-phone' }" />
     </nav>
     <ng-template #shareT let-cls="cls">
       @if (load().state === 'ready' && view() === 'today' && total()) {
-        <span [class]="cls"><crm-share [p]="(done() / total()) * 100" /><span class="meta">{{ done() }} of {{ total() }} done</span></span>
+        <span [class]="cls"><app-share [p]="(done() / total()) * 100" /><span class="meta">{{ done() }} of {{ total() }} done</span></span>
       }
     </ng-template>
 
     @if (api.object('task')?.may?.create && view() !== 'done') {
       <form class="tk-add" (submit)="$event.preventDefault(); add()">
-        <crm-i m="add" [s]="18" />
+        <app-i m="add" [s]="18" />
         <input #line class="tk-line" type="text" name="subject" placeholder="Add a task" aria-label="Add a task" aria-keyshortcuts="N" autocomplete="off" [value]="typed()" (input)="typed.set(line.value)" (keydown.escape)="typed.set(''); line.blur()" />
-        <button type="button" class="chip" #db aria-haspopup="menu" [attr.aria-label]="'Due: ' + due().label" (click)="dm.toggle(db)"><crm-i m="date" [s]="14" />{{ due().label }}</button>
-        <crm-pop #dm role="menu" align="right">
+        <button type="button" class="chip" #db aria-haspopup="menu" [attr.aria-label]="'Due: ' + due().label" (click)="dm.toggle(db)"><app-i m="date" [s]="14" />{{ due().label }}</button>
+        <app-pop #dm role="menu" align="right">
           @for (d of dues; track d.label) {<button type="button" role="menuitem" [class.on]="d === due()" (click)="picked.set(d); line.focus()">{{ d.label }}</button>}
-        </crm-pop>
+        </app-pop>
         @if (typed().trim()) {<button type="submit" class="btn sm">Add</button>}
       </form>
     }
@@ -78,15 +80,15 @@ type Load = { state: 'loading' } | { state: 'ready'; tasks: Rec[]; next?: string
         <ul class="card tk-list" role="status" aria-label="Loading">@for (r of [0, 1, 2, 3, 4]; track r) {<li class="tk-row"><span class="skel sq round"></span><span class="tk-t"><span class="skel" [style.width.%]="34 + r * 7"></span><span class="skel" [style.width.%]="20"></span></span></li>}</ul>
       }
       @case ('failed') {
-        <crm-state m="failed" tone="bad" [line]="said() || 'Tasks didn’t load.'"><button type="button" class="btn" (click)="read()"><crm-i m="refresh" [s]="18" />Try again</button></crm-state>
+        <app-state m="failed" tone="bad" [line]="said() || 'Tasks didn’t load.'"><button type="button" class="btn" (click)="read()"><app-i m="refresh" [s]="18" />Try again</button></app-state>
       }
       @case ('ready') {
         <!-- What is overdue is counted once, on its tab, in the late pill: a press on it shows them. -->
         @if (!tasks().length) {
-          <crm-state [m]="view() === 'done' ? 'done' : 'task'" [line]="empty()">
+          <app-state [m]="view() === 'done' ? 'done' : 'task'" [line]="empty()">
             @if (view() === 'today' && next(); as n) {<a class="btn primary" [routerLink]="['/o', 'task', n['id']]">Next: {{ n['subject'] }}, {{ when(n['due_date']).toLowerCase() }}</a>}
-            @else if (view() === 'today' && !api.object('task')?.may?.create) {<a class="btn" routerLink="/calendar"><crm-i m="calendar" [s]="18" />{{ t('tasks.open_calendar', 'Open the calendar') }}</a>}
-          </crm-state>
+            @else if (view() === 'today' && !api.object('task')?.may?.create) {<a class="btn" routerLink="/calendar"><app-i m="calendar" [s]="18" />{{ t('tasks.open_calendar', 'Open the calendar') }}</a>}
+          </app-state>
         } @else {
           <ul class="card tk-list" [class.byday]="byDay()">
             @for (t of tasks(); track t['id']; let i = $index) {
@@ -94,26 +96,26 @@ type Load = { state: 'loading' } | { state: 'ready'; tasks: Rec[]; next?: string
               <li class="tk-row" [class.isdone]="isDone(t)" [class.lit]="t['id'] === lit()" [class.first]="!!day">
                 @if (byDay()) {<span class="tk-d">{{ day }}</span>}
                 @if (mayChange(t)) {
-                  <button type="button" class="tk-tick" [class.just]="ticked().includes(t['id'])" [attr.aria-label]="(isDone(t) ? 'Not done: ' : 'Done: ') + t['subject']" [attr.aria-pressed]="isDone(t)" (click)="toggle(t)"><crm-task [done]="isDone(t)" /></button>
+                  <button type="button" class="tk-tick" [class.just]="ticked().includes(t['id'])" [attr.aria-label]="(isDone(t) ? 'Not done: ' : 'Done: ') + t['subject']" [attr.aria-pressed]="isDone(t)" (click)="toggle(t)"><app-task [done]="isDone(t)" /></button>
                 } @else {
-                  <span class="tk-tick"><crm-task [done]="isDone(t)" /></span>
+                  <span class="tk-tick"><app-task [done]="isDone(t)" /></span>
                 }
-                <span class="tk-t"><a class="s" [routerLink]="['/o', 'task', t['id']]">@if (kinds[t['type']]; as k) {<crm-i [m]="k" [s]="14" class="tk-k" [attr.title]="t['type']" />} @else {<span class="tk-k0" aria-hidden="true"></span>}@for (w of whole(t['subject']); track $index) {@if ($odd) {<span class="nw">{{ w }}</span>} @else {{{ w }}}}</a></span>
+                <span class="tk-t"><a class="s" [routerLink]="['/o', 'task', t['id']]">@if (kinds[t['type']]; as k) {<app-i [m]="k" [s]="14" class="tk-k" [attr.title]="t['type']" />} @else {<span class="tk-k0" aria-hidden="true"></span>}@for (w of whole(t['subject']); track $index) {@if ($odd) {<span class="nw">{{ w }}</span>} @else {{{ w }}}}</a></span>
                 <span class="tk-a">
                   @if (t['what_id'] != null) {
-                    <a class="rchip" [routerLink]="['/o', t['what_id.object'], t['what_id']]"><crm-tile [object]="t['what_id.object']" size="xs" /><span>{{ t['what_id.name'] }}</span></a>
+                    <a class="rchip" [routerLink]="['/o', t['what_id.object'], t['what_id']]"><app-tile [object]="t['what_id.object']" size="xs" /><span>{{ t['what_id.name'] }}</span></a>
                     @if (amounts().get(t['what_id']); as a) {<span class="tk-amt" [title]="amountWord()"><i [style.inline-size.px]="4 + (a / most()) * 44" aria-hidden="true"></i>{{ api.money(a) }}</span>}
                   }
                 </span>
-                <span class="tk-w">@if (t['who_id'] != null && t['who_id.name'] !== t['what_id.name']) {<a class="who" [routerLink]="['/o', t['who_id.object'], t['who_id']]"><crm-face [name]="t['who_id.name']" size="sm" />{{ t['who_id.name'] }}</a>}</span>
+                <span class="tk-w">@if (t['who_id'] != null && t['who_id.name'] !== t['what_id.name']) {<a class="who" [routerLink]="['/o', t['who_id.object'], t['who_id']]"><app-face [name]="t['who_id.name']" size="sm" />{{ t['who_id.name'] }}</a>}</span>
                 <span class="tk-e">
-                  @if (t['recurrence']) {<span class="tk-rep"><crm-i m="repeats" [s]="16" />{{ repeats(t) }}</span>}
-                  @if (t['due_date'] && !isDone(t) && daysTo(t['due_date']) < 0) {<crm-late>{{ when(t['due_date']) }}</crm-late>}
+                  @if (t['recurrence']) {<span class="tk-rep"><app-i m="repeats" [s]="16" />{{ repeats(t) }}</span>}
+                  @if (t['due_date'] && !isDone(t) && daysTo(t['due_date']) < 0) {<app-late>{{ when(t['due_date']) }}</app-late>}
                   @if (whose() === 'team' && t['owner_id'] == null) {
                     <!-- With a team, nobody on it yet: its square, and Take. -->
-                    @if (held().get(t['id']); as team) {<span class="tk-team"><crm-face [name]="team" [team]="true" size="sm" aria-hidden="true" />{{ team }}</span>}
+                    @if (held().get(t['id']); as team) {<span class="tk-team"><app-face [name]="team" [team]="true" size="sm" aria-hidden="true" />{{ team }}</span>}
                     @if (mayChange(t) && !isDone(t)) {<button type="button" class="btn sm tk-take" (click)="take(t)">{{ tr('case.take', 'Take') }}</button>}
-                  } @else if (whose() === 'team') {<crm-face [name]="t['owner_id.name']" [yours]="t['owner_id'] === api.me()?.id && !isDone(t)" size="sm" />}
+                  } @else if (whose() === 'team') {<app-face [name]="t['owner_id.name']" [yours]="t['owner_id'] === api.me()?.id && !isDone(t)" size="sm" />}
                 </span>
               </li>
             }
@@ -126,6 +128,7 @@ type Load = { state: 'loading' } | { state: 'ready'; tasks: Rec[]; next?: string
 })
 export class Tasks {
   protected readonly api = inject(Api);
+  private readonly sales = inject(SalesApi);
   private readonly router = inject(Router);
   private readonly toasts = inject(Toasts);
   protected readonly views = views;
@@ -218,11 +221,11 @@ export class Tasks {
     const mine = ++this.asked, view = this.view(), whose = this.whose(), was = this.load();
     try {
       const [page, overdue] = await Promise.all([
-        this.api.tasks(view, whose, more ? this.more() : undefined),
-        view === 'overdue' ? undefined : this.api.tasks('overdue', whose),
+        this.sales.tasks(view, whose, more ? this.more() : undefined),
+        view === 'overdue' ? undefined : this.sales.tasks('overdue', whose),
       ]);
       // Nothing due today: the next step is the first task coming up.
-      const next = view === 'today' && !page.records.length && !overdue?.records.length ? (await this.api.tasks('upcoming', whose)).records.find(t => t['due_date']) : undefined;
+      const next = view === 'today' && !page.records.length && !overdue?.records.length ? (await this.sales.tasks('upcoming', whose)).records.find(t => t['due_date']) : undefined;
       if (mine !== this.asked) return;
       this.next.set(next);
       const tasks = [...(more && was.state === 'ready' ? was.tasks : []), ...page.records];
@@ -284,7 +287,7 @@ export class Tasks {
       commit: async () => {
         if (this.holding().get(id) !== true) return;
         try {
-          await this.api.complete(id);
+          await this.sales.complete(id);
         } finally {
           this.hold(id, undefined);
           this.read();
@@ -320,7 +323,7 @@ export class Tasks {
     if (days !== null) values['due_date'] = today(days);
     this.typed.set('');
     try {
-      const made = await this.api.addTask(values);
+      const made = await this.sales.addTask(values);
       this.lit.set(made['id']);
       setTimeout(() => this.lit.set(undefined), 1200);
       const lands = days === null ? null : days === 0 ? 'today' : 'upcoming';

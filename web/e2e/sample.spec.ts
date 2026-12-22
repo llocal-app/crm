@@ -51,7 +51,7 @@ test('sample data comes in with one press, says so everywhere, fills the dashboa
   await expect(bar).toContainText('Sample data is in', { timeout: 20_000 });
   await expect(bar).toContainText('What you add yourself stays when it goes.');
   await expect(page.locator('#h-hero')).toHaveText('Call Dana Reyes about the delivery date');
-  await expect(page.locator('crm-first-run')).toHaveCount(0);
+  await expect(page.locator('app-first-run')).toHaveCount(0);
   await noSideways(page);
   await shot(page, 'sample-home');
 

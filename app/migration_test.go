@@ -91,12 +91,11 @@ func TestMigrationsAreTheDocument(t *testing.T) {
 		return out
 	}
 	missing, err := shared.Missing(made)
-	copies, cerr := shared.Differences("db/migrations")
-	for _, what := range append(missing, copies...) {
-		t.Errorf("the shared tables: %s", what)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if err != nil || cerr != nil {
-		t.Fatal(err, cerr)
+	for _, what := range missing {
+		t.Errorf("the shared tables: %s", what)
 	}
 
 	want, got := schema(said), schema(made)

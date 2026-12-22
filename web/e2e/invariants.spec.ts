@@ -77,7 +77,7 @@ async function holds(r: APIRequestContext, id: number, name: string, more: strin
 async function draws(page: Page, a: Answer, name: string, moneyHidden: boolean) {
   if (moneyHidden) expect(await page.locator('main').innerText(), `${name}: hidden money on the page`).not.toMatch(/\$\d/);
   if (!a.count || !a.levels.length) return;
-  const chart = page.locator('.rp-chart crm-chart .sr-only table'), tbl = page.locator('.rp-tbl');
+  const chart = page.locator('.rp-chart app-chart .sr-only table'), tbl = page.locator('.rp-tbl');
   if (!(await chart.count())) return;
   const heads = async (t: typeof tbl) => (await t.locator('thead th').allInnerTexts()).map(x => x.trim());
   const ch = await heads(chart), th = await heads(tbl);
@@ -127,7 +127,7 @@ for (const who of ['Maya Okafor', 'Sam Idowu', 'Sam Idowu, Amount hidden']) {
       for (const r of list) {
         const a = await holds(page.request, r.id, r.template, '', hidden);
         await page.goto(`/reports/${r.id}`);
-        await expect(page.locator('.rp-chart crm-chart, .rp-chart .state, .rp-table, section.state').first()).toBeVisible();
+        await expect(page.locator('.rp-chart app-chart, .rp-chart .state, .rp-table, section.state').first()).toBeVisible();
         await expect(page.locator('main [role=status][aria-label=Loading]')).toHaveCount(0);
         await draws(page, a, r.template, hidden);
         await compares(page, a, r.template);

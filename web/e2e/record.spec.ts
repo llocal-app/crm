@@ -450,7 +450,7 @@ test('a Viewer sees the record and what was said, with no composer, no pencil, n
   await context.addCookies([{ name: 'llocal_dev_as', value: '4', url: test.info().project.use.baseURL! }]);
   await visit(page, 'account', account.id);
   await expect(earlier(page).locator('.at').first()).toHaveText('@Maya Okafor');
-  await expect(page.locator('crm-composer, .cmp, .actbar .notef, .tkb, .undo')).toHaveCount(0);
+  await expect(page.locator('app-composer, .cmp, .actbar .notef, .tkb, .undo')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Edit', exact: true })).toHaveCount(0);
   // Where Edit would stand, the head says the record is hers to read only.
   if (!phone()) await expect(page.locator('.hd-ro')).toHaveText('View only');
@@ -656,7 +656,7 @@ test('the owner is named in the head, and handed over from there', async ({ page
     await dialog.getByRole('button', { name: 'Hand over' }).click();
     await expect(dialog).toBeHidden();
     await expect(page.locator('.hd-own')).toHaveText(new RegExp(to));
-    await expect(page.locator('.hd-own crm-face')).toHaveAttribute('aria-label', to);
+    await expect(page.locator('.hd-own app-face')).toHaveAttribute('aria-label', to);
   }
 });
 
@@ -696,7 +696,7 @@ test('a field changed where it stands: a double-click or the pencil; what it hol
   // A day is saved when it is whole and Enter is pressed, never at its first keystroke.
   if (!phone()) await page.getByRole('button', { name: 'All fields' }).click();
   await page.getByRole('button', { name: 'Birth date' }).click();
-  const day = page.locator('.fe crm-day input[type=text]');
+  const day = page.locator('.fe app-day input[type=text]');
   await expect(day).toBeFocused();
   await page.keyboard.type('4/12/1990');
   await expect(day).toHaveValue('4/12/1990');

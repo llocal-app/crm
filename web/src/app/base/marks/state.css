@@ -1,0 +1,5 @@
+.cst>p{max-width:46ch;font-weight:var(--weight-medium)}
+.cst>.btn,.cst>a.btn{margin-top:2px}
+.cst.small .cst-t{width:36px;height:36px;border-radius:11px}
+.cst-t:empty{display:none}
+.cst-t .tile.lg{width:48px;height:48px;border-radius:15px}

@@ -110,7 +110,7 @@ test('a press opens the record that was under the finger when it began, even if 
   // Mine is read slowly: the rows of All stand, faded, until its own come.
   const release = await hold(page, /\/api\/records\/opportunity\?/);
   await views(page).getByRole('link', { name: 'Mine' }).click();
-  await expect(page.locator('crm-table.reading')).toBeAttached();
+  await expect(page.locator('app-table.reading')).toBeAttached();
   const third = rows(page).nth(2), name = await third.locator('a b').innerText(), id = Number(await third.getAttribute('data-row'));
   const box = (await third.locator('a').boundingBox())!, x = box.x + box.width / 2, y = box.y + box.height / 2;
   await page.waitForTimeout(250);
@@ -118,7 +118,7 @@ test('a press opens the record that was under the finger when it began, even if 
   const touch = await page.context().newCDPSession(page);
   await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
   await release();
-  await expect(page.locator('crm-table.reading')).toHaveCount(0);
+  await expect(page.locator('app-table.reading')).toHaveCount(0);
   await expect(rows(page).nth(2).locator('a b')).not.toHaveText(name);
   await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await expect(page).toHaveURL(new RegExp(`/o/opportunity/${id}$`));
@@ -346,7 +346,7 @@ test('every salesperson and the manager has a day: today’s call, one overdue, 
     await page.goto('/');
     const today = page.locator('.h3-today');
     await expect(today.locator('li .ag').first()).toBeVisible();
-    await expect(page.locator('.h3-hero crm-late').first()).toBeVisible();
+    await expect(page.locator('.h3-hero app-late').first()).toBeVisible();
     if (waits) await expect(page.locator('.h3-wait')).toContainText(/waits? on your reply/);
     await shot(page, `fd3-day-${who.split(' ')[0].toLowerCase()}`);
     await page.goto('/o/opportunity');

@@ -394,7 +394,7 @@ test('a stage moved on the board brings its probability and forecast, on the lis
 test('each stage has its own mark: a dash for each open stage, filled as far as it has come', async ({ page }) => {
   test.skip(phone(), 'the strip of stage chips carries the same marks');
   await board(page);
-  const marks = await page.locator('.bcol:not(.wonc):not(.strip) .bcol-h crm-stage').evaluateAll(all => all.map(m => [m.querySelectorAll('i').length, m.querySelectorAll('i.on').length]));
+  const marks = await page.locator('.bcol:not(.wonc):not(.strip) .bcol-h app-stage').evaluateAll(all => all.map(m => [m.querySelectorAll('i').length, m.querySelectorAll('i.on').length]));
   expect(marks.map(([of]) => of)).toEqual(marks.map(() => stages.length));
   expect(marks.map(([, on]) => on)).toEqual(stages.map((_, i) => i + 1));
 });

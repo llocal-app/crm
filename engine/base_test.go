@@ -6,6 +6,7 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -38,7 +39,17 @@ func TestTheFoundationNamesNothingOfTheCRM(t *testing.T) {
 	}
 	objects, tables := ours(`SELECT name FROM _object WHERE name NOT IN ('event', 'person', 'task')`), ours(`SELECT name FROM sqlite_master WHERE type IN ('table', 'view') AND name NOT LIKE '\_%' ESCAPE '\'`)
 	named := regexp.MustCompile(`^(` + objects + `)$|\b(FROM|JOIN|INTO|UPDATE)\s+(` + tables + `)\b|\bCRM\b`)
+	inScreens := regexp.MustCompile(`['"](` + objects + `)['"]|\bCRM\b`)
 	ok(t, filepath.WalkDir("../base", func(path string, d fs.DirEntry, err error) error {
+		if err == nil && filepath.Ext(path) == ".ts" {
+			src, err := os.ReadFile(path)
+			for _, name := range inScreens.FindAllString(string(src), -1) {
+				if strings.Trim(name, `'"`) != "person" { // the mark of anyone, not the object
+					t.Errorf("%s names %s: the CRM registers what is its own", path, name)
+				}
+			}
+			return err
+		}
 		if err != nil || filepath.Ext(path) != ".go" || strings.HasSuffix(path, "_test.go") {
 			return err
 		}
