@@ -47,6 +47,7 @@ func (e *Engine) services() {
 	e.SetupParts("team_hours", "sla_policy", "macro")
 	e.ConnectAgain("Mail and calendar: each mailbox's connection to Google or Microsoft 365.")
 	e.Handle("fetch_mail", e.fetchMail)
+	e.HoursUse(base.HoursUse{Changed: e.clocksAgain, Leaving: hoursLeaving})
 	e.Handle("sla_again", e.slaAgain)
 	e.Handle("route", e.routeJob)
 	e.Repeat("send_mail", e.sendMail, e.In(time.Minute))

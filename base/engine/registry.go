@@ -33,6 +33,7 @@ type registry struct {
 	units        map[string]string
 	tallies      []tally
 	earned       map[string]string
+	hoursUse     HoursUse
 }
 
 func newRegistry() registry {

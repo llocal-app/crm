@@ -443,7 +443,7 @@ func (e *Engine) SetCompany(ctx context.Context, v *Viewer, s CompanySettings) e
 				return "", nil, RefusingOn("hours", i18n.T("company.hours_twice", "Two of a day's hours start at the same minute."))
 			}
 		}
-		if err := e.Queue(ctx, tx, "sla_again", strconv.FormatInt(hours.Int64, 10), e.Now()); err != nil {
+		if err := e.hoursChanged(ctx, tx, hours.Int64); err != nil {
 			return "", nil, err
 		}
 		return "company", map[string]any{"was": was, "now": s}, nil

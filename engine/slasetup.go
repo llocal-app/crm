@@ -3,10 +3,7 @@ package engine
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
-	"strconv"
 	"strings"
-	"time"
 
 	base "github.com/llocal-app/crm/base/engine"
 
@@ -131,127 +128,5 @@ func (e *Engine) RemoveSLAPolicy(ctx context.Context, v *base.Viewer, id int64) 
 			return err
 		}
 		return e.Queue(w.Ctx, w.Tx, "sla_again", "", e.Now())
-	})
-}
-
-// Holiday is a day or days business hours do not count: those of each schedule that keeps it.
-type Holiday struct {
-	ID    int64   `json:"id"`
-	Name  string  `json:"name"`
-	Start string  `json:"start_date"`
-	End   string  `json:"end_date"`
-	Hours []int64 `json:"business_hours_ids"`
-}
-
-func (e *Engine) Holidays(ctx context.Context, v *base.Viewer) ([]Holiday, error) {
-	if err := base.OnlyAdmin(v); err != nil {
-		return nil, err
-	}
-	out := []Holiday{}
-	err := base.Each(ctx, e.DB(), `SELECT h.id, h.name, h.start_date, h.end_date, (SELECT json_group_array(business_hours_id) FROM holiday_hours WHERE holiday_id = h.id)
-		FROM holiday h ORDER BY h.start_date, h.id`, nil, func(rows *sql.Rows) error {
-		var h Holiday
-		var hours string
-		if err := rows.Scan(&h.ID, &h.Name, &h.Start, &h.End, &hours); err != nil {
-			return err
-		}
-		out = append(out, h)
-		return json.Unmarshal([]byte(hours), &out[len(out)-1].Hours)
-	})
-	return out, err
-}
-
-// SaveHoliday adds a holiday to the business hours it names, every schedule where it names
-// none; or with an id changes one, and where it names hours, which keep it.
-func (e *Engine) SaveHoliday(ctx context.Context, v *base.Viewer, h Holiday) (int64, error) {
-	if err := base.OnlyAdmin(v); err != nil {
-		return 0, err
-	}
-	start, err1 := time.Parse(time.DateOnly, h.Start)
-	if h.End == "" {
-		h.End = h.Start
-	}
-	end, err2 := time.Parse(time.DateOnly, h.End)
-	switch {
-	case strings.TrimSpace(h.Name) == "":
-		return 0, &base.Error{Status: 400, Fields: []base.FieldError{{Field: "name", Text: "A holiday has a name."}}}
-	case err1 != nil || err2 != nil || end.Before(start):
-		return 0, &base.Error{Status: 400, Fields: []base.FieldError{{Field: "start_date", Text: "A holiday is a day like 2026-12-25, or a first and a last day."}}}
-	}
-	id := h.ID
-	err := e.write(ctx, v, func(w *work) error {
-		if h.Hours == nil && id == 0 {
-			var err error
-			if h.Hours, err = w.IDs(`SELECT id FROM business_hours WHERE is_booking = 0 ORDER BY id`); err != nil {
-				return err
-			}
-			h.Hours = append([]int64{}, h.Hours...)
-		}
-		if h.Hours != nil && len(h.Hours) == 0 {
-			return base.RefusingOn("business_hours_ids", i18n.T("holiday.kept_by", "A holiday is kept by business hours: set them first, in Business hours."))
-		}
-		for _, x := range h.Hours {
-			if err := w.Tx.QueryRowContext(w.Ctx, `SELECT 1 FROM business_hours WHERE id = ? AND is_booking = 0`, x).Scan(new(int)); err != nil {
-				return base.CmpErr(base.Ignore(err, sql.ErrNoRows), base.RefusingOn("business_hours_ids", i18n.T("hours.none", "There are no such business hours.")))
-			}
-		}
-		was, err := w.IDs(`SELECT business_hours_id FROM holiday_hours WHERE holiday_id = ?`, id)
-		if err != nil {
-			return err
-		}
-		if id == 0 {
-			if err := w.Tx.QueryRowContext(w.Ctx, `INSERT INTO holiday (name, start_date, end_date) VALUES (?, ?, ?) RETURNING id`, strings.TrimSpace(h.Name), h.Start, h.End).Scan(&id); err != nil {
-				return err
-			}
-		} else if res, err := w.Tx.ExecContext(w.Ctx, `UPDATE holiday SET name = ?, start_date = ?, end_date = ? WHERE id = ?`, strings.TrimSpace(h.Name), h.Start, h.End, id); err != nil {
-			return err
-		} else if n, _ := res.RowsAffected(); n == 0 {
-			return refuse(404, "There's no such holiday.")
-		}
-		if h.Hours != nil {
-			if err := w.Exec(`DELETE FROM holiday_hours WHERE holiday_id = ?`, id); err != nil {
-				return err
-			}
-			for _, x := range h.Hours {
-				if err := w.Exec(`INSERT INTO holiday_hours (holiday_id, business_hours_id) VALUES (?, ?) ON CONFLICT DO NOTHING`, id, x); err != nil {
-					return err
-				}
-			}
-		}
-		if err := w.Audit("holiday", map[bool]string{true: "made", false: "changed"}[h.ID == 0], strings.TrimSpace(h.Name), h); err != nil {
-			return err
-		}
-		return e.again(w, append(was, h.Hours...))
-	})
-	return id, err
-}
-
-// again works out again, a slice at a time, the clocks that count in each of these hours.
-func (e *Engine) again(w *work, hours []int64) error {
-	for _, x := range hours {
-		if err := e.Queue(w.Ctx, w.Tx, "sla_again", strconv.FormatInt(x, 10), e.Now()); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func (e *Engine) RemoveHoliday(ctx context.Context, v *base.Viewer, id int64) error {
-	if err := base.OnlyAdmin(v); err != nil {
-		return err
-	}
-	return e.write(ctx, v, func(w *work) error {
-		was, err := w.IDs(`SELECT business_hours_id FROM holiday_hours WHERE holiday_id = ?`, id)
-		if err != nil {
-			return err
-		}
-		var name string
-		if err := w.Tx.QueryRowContext(w.Ctx, `DELETE FROM holiday WHERE id = ? RETURNING name`, id).Scan(&name); err != nil {
-			return base.CmpErr(base.Ignore(err, sql.ErrNoRows), refuse(404, "There's no such holiday."))
-		}
-		if err := w.Audit("holiday", "removed", name, map[string]any{}); err != nil {
-			return err
-		}
-		return e.again(w, was)
 	})
 }
