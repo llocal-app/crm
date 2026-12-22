@@ -1021,6 +1021,7 @@
   "flow.no_merge": "A flow about no record has no fields to merge.",
   "flow.no_owner": "The {object} has no owner to ask.",
   "flow.no_person": "Nobody sets this off, so it can’t act as them: give it roles of its own.",
+  "flow.no_place": "What it was kept to isn’t here.",
   "flow.no_role": "{role} is not one of {app}'s roles.",
   "flow.no_run": "There's no such run.",
   "flow.no_version": "That flow has no such version.",

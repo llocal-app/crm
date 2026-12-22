@@ -1021,6 +1021,7 @@
   "flow.no_merge": "Przepływ, który nie dotyczy rekordu, nie ma pól do wstawienia.",
   "flow.no_owner": "Ten rekord nie ma właściciela, którego można zapytać ({object}).",
   "flow.no_person": "Nikt go nie uruchamia, więc nie może działać jako ta osoba: daj mu własne role.",
+  "flow.no_place": "Nie ma tu tego, do czego był przypisany.",
   "flow.no_role": "{role} nie jest jedną z ról, które zna {app}.",
   "flow.no_run": "Nie ma takiego uruchomienia.",
   "flow.no_version": "Ten przepływ nie ma takiej wersji.",

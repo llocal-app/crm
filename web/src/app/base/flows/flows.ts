@@ -58,7 +58,7 @@ import { Word, Words, line, sentence } from './words';
         <ul class="fwr" [class.brief]="own().brief">
           @for (f of ready(); track f.template) {
             <li class="card">
-              <span class="fwr-i">@if (f.object) {<app-tile [object]="f.object" />}</span>
+              <span class="fwr-i">@if (f.object) {<app-tile [object]="f.object" />} @else {<span class="su-o"><app-i m="flow" [s]="14" /></span>}</span>
               @if (f.id) {<a class="fwr-n" [routerLink]="place.to(f.id)"><b>{{ f.name }}</b></a>} @else {<a class="fwr-n" [routerLink]="place.to('new')" [queryParams]="{ ready: f.template }"><b>{{ f.name }}</b></a>}
               @if (!own().brief) {
                 <span class="fw-mini fwr-r" [attr.aria-label]="t('flows.its_steps', 'Its steps: {steps}', { steps: steps(f) })">@for (g of rail(f); track $index) {<i [class.dark]="!$index"><app-i [m]="g" [s]="14" /></i>}</span>
