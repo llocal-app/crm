@@ -13,7 +13,7 @@ export function simple(d: Detail): Times {
   if (hour === '*' && day === '*' && week === '*') return { ...out, every: 'hour', minute: +minute };
   const at = { ...out, hour: +hour, minute: +minute };
   if (!n(hour)) return { ...out, every: 'cron' };
-  if (day === '*' && /^[0-6](,[0-6])*$/.test(week)) return { ...at, every: 'week', days: week.split(',').map(Number) };
+  if (day === '*' && /^[0-6](-[0-6])?(,[0-6](-[0-6])?)*$/.test(week)) return { ...at, every: 'week', days: week.split(',').flatMap(r => { const [from, to = from] = r.split('-').map(Number); return [0, 1, 2, 3, 4, 5, 6].filter(d => d >= from && d <= to); }) };
   if (n(day) && week === '*') return { ...at, every: 'month', day: +day };
   return { ...at, every: day === '*' && week === '*' ? 'day' : 'cron' };
 }
@@ -35,7 +35,7 @@ export function timesSaid(x: Times, first: boolean): string {
   const time = hourOf(x.hour * 60 + x.minute), way = first ? 'yes' : 'no';
   switch (x.every) {
     case 'hour': return t('flow.times.hour', '{first, select, yes {Every} other {every}} hour at {minute} past', { first: way, minute: x.minute });
-    case 'week': return t('flow.times.week', '{first, select, yes {Every} other {every}} {days} at {time}', { first: way, days: list(x.days.map(d => dayName(d, 'long'))), time });
+    case 'week': return `${x.days}` === '1,2,3,4,5' ? t('flow.times.workdays', 'Monday to Friday at {time}', { time }) : t('flow.times.week', '{first, select, yes {Every} other {every}} {days} at {time}', { first: way, days: list(x.days.map(d => dayName(d, 'long'))), time });
     case 'month': return t('flow.times.month', '{first, select, yes {On} other {on}} day {day} of the month at {time}', { first: way, day: x.day, time });
     case 'cron': return x.line;
   }

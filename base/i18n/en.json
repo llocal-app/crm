@@ -1335,6 +1335,7 @@
   "flow.times.past": "Minutes past",
   "flow.times.since": "Only what changed since the last time",
   "flow.times.week": "{first, select, yes {Every} other {every}} {days} at {time}",
+  "flow.times.workdays": "Monday to Friday at {time}",
   "flow.today": "today",
   "flow.unread": "Nothing to write for {what}",
   "flow.unseen": "Its roles don’t let the flow see this {object, lower}.",

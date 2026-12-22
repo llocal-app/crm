@@ -1335,6 +1335,7 @@
   "flow.times.past": "Minut po pełnej",
   "flow.times.since": "Tylko to, co zmieniło się od ostatniego razu",
   "flow.times.week": "{first, select, yes {Co tydzień} other {co tydzień}}: {days}, o {time}",
+  "flow.times.workdays": "Od poniedziałku do piątku o {time}",
   "flow.today": "dzisiaj",
   "flow.unread": "Nie było co wpisać za {what}",
   "flow.unseen": "Role przepływu nie pozwalają mu zobaczyć tego rekordu ({object}).",
