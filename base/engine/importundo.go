@@ -228,6 +228,7 @@ func (e *Engine) undoJob(ctx context.Context, j *Job) error {
 		return err
 	}
 	j.Done = true
+	e.Changed(Event{Object: "catalog"})
 	return e.Queue(ctx, e.db, "sweep_files", "", e.Now())
 }
 
@@ -258,7 +259,7 @@ func (e *Engine) unset(ctx context.Context, run int64) (stay int64, err error) {
 			return err
 		}
 		rested := was != "" && string(now) != was
-		if err := Each(ctx, e.db, `SELECT t.name, k."from" FROM sqlite_schema t, pragma_foreign_key_list(t.name) k WHERE t.type = 'table' AND k."table" = ?`, []any{table}, func(rows *sql.Rows) error {
+		if err := Each(ctx, e.db, `SELECT t.name, k."from" FROM sqlite_schema t, pragma_foreign_key_list(t.name) k WHERE t.type = 'table' AND k."table" = ? AND k.on_delete <> 'CASCADE'`, []any{table}, func(rows *sql.Rows) error {
 			var in, column string
 			if err := rows.Scan(&in, &column); err != nil || rested {
 				return err
@@ -270,6 +271,11 @@ func (e *Engine) unset(ctx context.Context, run int64) (stay int64, err error) {
 		for _, held := range e.Catalog().setupTable(table).Held {
 			object, field, _ := strings.Cut(held, ".")
 			if err := e.db.QueryRowContext(ctx, fmt.Sprintf(`SELECT ?1 OR EXISTS (SELECT 1 FROM %s WHERE %s = ?2)`, Ident(e.Catalog().ByName[object].Table), Ident(field)), rested, row["id"]).Scan(&rested); err != nil {
+				return err
+			}
+		}
+		if !rested {
+			if rested, err = e.saidInSetup(ctx, table, Num(row["id"])); err != nil {
 				return err
 			}
 		}
@@ -303,7 +309,9 @@ func (e *Engine) unmake(ctx context.Context, r *ImportRun) error {
 		case m.Field == "" && e.Exists(ctx, e.db, `SELECT 1 FROM record WHERE object_id = ?`, o.ID) == sql.ErrNoRows:
 			err = e.RemoveObject(ctx, by, o.Name)
 		case f != nil && f.RemovedAt == "" && e.Exists(ctx, e.db, fmt.Sprintf(`SELECT 1 FROM %s WHERE %s NOT IN ('', 0)`, Ident(f.Object.Table), Ident(f.Column))) == sql.ErrNoRows:
-			err = e.RemoveField(ctx, by, o.Name, f.Name)
+			if err = e.RemoveField(ctx, by, o.Name, f.Name); err == nil && r.Kind == "sample" {
+				_, err = e.db.ExecContext(ctx, `UPDATE job SET run_at = ? WHERE kind = 'drop_field' AND about = ?`, e.Stamp(), fmt.Sprint(f.ID))
+			}
 		}
 		var refusal *Error
 		if err != nil && !errors.As(err, &refusal) {
@@ -315,7 +323,8 @@ func (e *Engine) unmake(ctx context.Context, r *ImportRun) error {
 
 func (e *Engine) saidInSetup(ctx context.Context, table string, id int64) (said bool, err error) {
 	for _, part := range e.setupTables {
-		if part.IDs == nil {
+		// Who a thing is shared with is no use of it, and goes with it.
+		if part.IDs == nil || part.Table == "share" {
 			continue
 		}
 		rows, err := Table(ctx, e.db, fmt.Sprintf(`SELECT * FROM %s`, Ident(part.Table)))

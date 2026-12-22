@@ -2938,6 +2938,7 @@
   "same.works_at": "Works at {name}?",
   "sample.coming": "Adding the sample data",
   "sample.first": "Sample data is in: remove it first, so what you move in is never mixed with it.",
+  "sample.going": "Removing the sample data",
   "sample.in": "Sample data is in",
   "sample.in.what": "What you add yourself stays when it goes.",
   "sample.none": "There is no sample data in.",

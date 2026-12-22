@@ -431,6 +431,11 @@ func (e *Engine) RunOf(ctx context.Context, id int64) (*ImportRun, error) {
 			if kind == "sample" {
 				r.Share = at["share"]
 			}
+			if kind == "import_undo" {
+				if err := e.db.QueryRowContext(ctx, `SELECT 100 * ?1 / (?1 + count(*) + 1) FROM external_ref WHERE import_run_id = ?2`, at["removed"], id).Scan(&r.Share); err != nil {
+					return err
+				}
+			}
 			if kind == "import_load" && r.State == "loading" {
 				r.Phase = map[int64]string{0: "records", 1: "records", 2: "links", 3: "files", 4: "setup", linePhase: "records", textPhase: "files"}[at["phase"]]
 				if (at["phase"] == spreadPhase || at["phase"] == linePhase) && r.Progress != nil {

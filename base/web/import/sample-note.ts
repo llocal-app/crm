@@ -23,8 +23,7 @@ export class SampleNote {
   protected async remove() {
     this.removing.set(true);
     try {
-      await this.api.removeSample();
-      this.toasts.show(t('sample.removed', 'Removed the sample data'));
+      if (await this.api.removeSample()) this.toasts.show(t('sample.removed', 'Removed the sample data'));
     } catch (e) {
       this.toasts.show(refusal(e).lines.map(l => l.text).join(' '));
     }
