@@ -29,7 +29,7 @@ export interface Manifest {
   glyphs: readonly (readonly [string, readonly string[]])[];
   words: Partial<Record<string, () => Promise<{ default: Record<string, string> }>>>;
   apps: Record<string, { label: Said; dock: string[]; leads?: string; tabs?: (api: Api) => Page[] }>;
-  makes?: { object: string; label: Said };
+  makes?: { object: string; label: Said; run: () => void };
   beside?: () => Promise<Type<unknown>>;
   objects: Record<string, Facts>;
   tones?: Record<string, string>;

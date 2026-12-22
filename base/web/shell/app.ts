@@ -38,7 +38,7 @@ import { ToastOutlet, Toasts } from '../../ui/toasts';
         <nav class="tools" [attr.aria-label]="t('shell.tools', 'Tools')">
           <button type="button" class="tool only-phone t-search" [attr.aria-label]="t('shell.search', 'Search')" (click)="launch.focus()"><app-i m="search" /></button>
           @if (app.makes; as one) {
-            @if (api.object(one.object)?.may?.create) {<button type="button" class="tool" [attr.aria-label]="one.label()" [title]="one.label()" (click)="shell.new(one.object, one.start?.())"><app-i m="new" /></button>}
+            @if (api.object(one.object)?.may?.create) {<button type="button" class="tool" [attr.aria-label]="one.label()" [title]="one.label()" (click)="one.run()"><app-i m="new" /></button>}
           } @else if (creatable().length) {
             <button type="button" class="tool" #nb [attr.aria-label]="t('shell.new', 'New')" [title]="t('shell.new', 'New')" aria-haspopup="menu" (click)="news.toggle(nb)"><app-i m="new" /></button>
             <app-pop #news role="menu" align="right">

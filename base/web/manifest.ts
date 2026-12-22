@@ -1,6 +1,6 @@
 import type { Type } from '@angular/core';
 import type { Params, Routes } from '@angular/router';
-import type { Api, Rec } from './api';
+import type { Api } from './api';
 import type { Meaning } from './marks/marks-shell';
 
 export type Said = () => string;
@@ -29,7 +29,7 @@ export interface Manifest {
   glyphs: readonly (readonly [string, readonly string[]])[];
   words: Partial<Record<string, () => Promise<{ default: Record<string, string> }>>>;
   apps: Record<string, { label: Said; dock: string[]; leads?: string; tabs?: (api: Api) => Page[] }>;
-  makes?: { object: string; label: Said; start?: () => Rec };
+  makes?: { object: string; label: Said; run: () => void };
   beside?: () => Promise<Type<unknown>>;
   objects: Record<string, Facts>;
   tones?: Record<string, string>;
