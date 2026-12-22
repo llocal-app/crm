@@ -358,6 +358,7 @@
   "bond.none_to_tell": "Nie jest z tym połączone nic, co możesz otworzyć w połączonej aplikacji, więc nikt by tego tam nie przeczytał.",
   "bond.not_theirs": "Połączoną aplikację w czyimś imieniu pyta tylko jego własne żądanie.",
   "bond.opens": "To może zrobić tylko ktoś, kto może otworzyć {name}: mówi o tym, co tam jest.",
+  "bond.too_long": "To za długie, żeby powiedzieć to też w połączonej aplikacji. Skróć albo powiedz to tylko tutaj.",
   "bound.did_part": "Odłączono {what}",
   "bound.hidden": "Ukryte",
   "bound.lost": "Tego, co było tu połączone, już nie ma",

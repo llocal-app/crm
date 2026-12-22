@@ -1,7 +1,7 @@
 import { NgComponentOutlet } from '@angular/common';
 import { Component, ElementRef, Injector, Type, afterRenderEffect, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { NavigationEnd, NavigationStart, Router, RouterLink, RouterOutlet } from '@angular/router';
-import { Api, Rec } from '../api';
+import { Api, Rec, linkedApps } from '../api';
 import { t, useLanguage } from '../i18n';
 import { app } from '../manifest';
 import { Banner } from './banner';
@@ -113,7 +113,7 @@ import { ToastOutlet } from '../../ui/toasts';
       </app-pop>
     </nav>
     @if (phones()) {@defer (on idle; when pressed()) {<app-dialers [pressed]="pressed()" />}}
-    @if (counts()) {@defer (on idle) {<app-sight />}}
+    @if (linkedApps().length) {@defer (on idle) {<app-sight />}}
     @defer (on idle) {<ui-toasts />}
     <ng-container [ngComponentOutlet]="beside() ?? null" />
     @if (shell.adding(); as a) {
@@ -133,7 +133,7 @@ export class App {
   protected readonly pressed = signal<{ link: HTMLElement } | undefined>(undefined);
   protected readonly languages = computed(() => this.api.cat()?.company.languages ?? []);
   protected readonly phones = computed(() => !!this.api.cat()?.objects.some(o => o.fields.some(f => f.type === 'phone')));
-  protected readonly counts = computed(() => !!this.api.cat()?.objects.some(o => o.fields.some(f => f.is_bound)));
+  protected readonly linkedApps = linkedApps;
   private readonly router = inject(Router);
   private readonly injector = inject(Injector);
   private readonly bar = viewChild.required<ElementRef<HTMLElement>>('bar');

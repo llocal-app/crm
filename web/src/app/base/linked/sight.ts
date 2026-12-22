@@ -9,10 +9,11 @@ export class Sight {
   constructor() {
     const api = inject(Api), linked = inject(LinkedApi), destroy = inject(DestroyRef);
     let last = 0, soon: ReturnType<typeof setTimeout> | undefined;
-    const look = async () => {
+    const counts = () => api.cat()?.objects.some(o => o.fields.some(f => f.is_bound));
+    const look = () => {
       soon = undefined;
       last = Date.now();
-      if ((await linked.sight()).changed) api.stir();
+      linked.sight().then(x => x.changed && counts() && api.stir(), () => {});
     };
     const every = setInterval(() => !document.hidden && Date.now() - last >= 4 * minute && look(), minute);
     destroy.onDestroy(() => { clearInterval(every); clearTimeout(soon); });

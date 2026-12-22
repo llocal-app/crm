@@ -5,11 +5,14 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
 	"strings"
 	"time"
+
+	"llocal.app/kit/link"
 
 	"github.com/llocal-app/crm/base/i18n"
 )
@@ -112,7 +115,7 @@ func (e *Engine) introduced(ctx context.Context, v *Viewer, object string, ids [
 	out := make([]There, len(page.Records))
 	for i, row := range page.Records {
 		out[i] = how.Says(row, lang)
-		out[i].ID, out[i].Kind, out[i].Title = Num(row["id"]), object, Cut(out[i].Title, 255)
+		out[i].ID, out[i].Kind = Num(row["id"]), object
 		out[i].Address = cmp.Or(out[i].Address, fmt.Sprint("/o/", object, "/", out[i].ID))
 	}
 	if how.Notes != nil {
@@ -141,22 +144,18 @@ func (e *Engine) Introduce(ctx context.Context, v *Viewer, object string, ids []
 
 const introducedMost = 50
 
-func (e *Engine) BoundFrom(ctx context.Context, v *Viewer, object, app string, after int64) ([]int64, int64, error) {
-	const most = 3000
+func (e *Engine) Readable(ctx context.Context, v *Viewer, object string, ids []int64) ([]int64, error) {
 	c := e.Catalog()
 	o, err := c.Object(object)
 	if err != nil {
-		return nil, 0, err
+		return nil, err
 	}
+	among, _ := json.Marshal(ids)
 	s := e.Select(c, v, o, false)
 	s.restrict(&Query{Every: true})
-	s.Where = append(s.Where, fmt.Sprintf("r.id > %d", after), "r.id IN (SELECT record_id FROM bond WHERE gone_at IS NULL AND app = "+s.Arg(app)+")")
-	query, args := s.SQL("r.id", fmt.Sprintf(" ORDER BY r.id LIMIT %d", most))
-	ids, err := idsIn(ctx, e.Reader(ctx), query, args...)
-	if len(ids) < most {
-		return append([]int64{}, ids...), 0, err
-	}
-	return ids, ids[most-1], err
+	s.Where = append(s.Where, "r.id IN (SELECT value FROM json_each("+s.Arg(string(among))+"))")
+	query, args := s.SQL("r.id", "")
+	return idsIn(ctx, e.Reader(ctx), query, args...)
 }
 
 // readThere asks as whoever looks. One that is left out they may not read there.
@@ -165,13 +164,21 @@ func (e *Engine) readThere(ctx context.Context, v *Viewer, app *Sibling, kind st
 	if !v.Present() {
 		return out, nil
 	}
-	for some := range slices.Chunk(ids, introducedMost) {
+	for most := introducedMost; len(ids) > 0; {
+		some := ids[:min(most, len(ids))]
 		said, err := e.Siblings.AsThem(ctx, v, app.Slug, "read_bound", map[string]any{"object": kind, "ids": some})
-		if turnedAway(err) {
+		var no *Error
+		switch {
+		case errors.As(err, &no) && no.Status == AnsweredNo && most > 1:
+			// An answer longer than a tool may give is refused whole.
+			most /= 2
+			continue
+		case turnedAway(err):
 			return out, nil
-		} else if err != nil {
+		case err != nil:
 			return nil, err
 		}
+		ids = ids[len(some):]
 		var read struct{ Records []There }
 		if err := json.Unmarshal([]byte(said), &read); err != nil {
 			return nil, err
@@ -279,8 +286,9 @@ func (s *Select) waits(b *Bond, rec string) string {
 }
 
 func (e *Engine) Bind(ctx context.Context, v *Viewer, object string, record int64, app, kind string, there int64) (*There, error) {
-	if err := e.LinkedTo(app); err != nil {
-		return nil, err
+	to := e.sibling(app)
+	if to == nil {
+		return nil, notLinked()
 	}
 	b, mine, err := e.binds(ctx, v, app, object, record, kind)
 	if err != nil {
@@ -297,7 +305,7 @@ func (e *Engine) Bind(ctx context.Context, v *Viewer, object string, record int6
 	if err := e.Write(ctx, v, func(w *Work) error { return w.bind(b, record, there, is.Stand) }); err != nil {
 		return nil, err
 	}
-	is.Record = e.sibling(app).has(is.Record, kind)
+	is.Record = to.has(is.Record, kind)
 	return &is.Record, nil
 }
 
@@ -346,45 +354,63 @@ func (w *Work) bind(b *Bond, record, there int64, stand Stand) error {
 		ON CONFLICT DO UPDATE SET tone = excluded.tone, is_over = excluded.is_over, gone_at = NULL`, b.Object, record, b.App, b.Kind, there, stand.Tone, stand.Over, w.Now, w.Me()); err != nil {
 		return err
 	}
+	// Parted and bound again before the other app was told of it, it is told of neither.
+	if err := w.Exec(`DELETE FROM bond_news WHERE did = 'gone' AND about = ? AND app = ? AND kind = ? AND ref = ?`, record, b.App, b.Kind, there); err != nil {
+		return err
+	}
 	// Whoever binds the two reads both, or one of the apps had refused.
 	if err := w.Exec(`INSERT INTO bond_reader (bond_id, user_id) SELECT id, ? FROM bond WHERE `+this+` ON CONFLICT DO NOTHING`, w.V.Self(), record, b.App, b.Kind, there); err != nil || len(already) > 0 {
 		return err
 	}
+	w.Events = append(w.Events, Event{b.Object, record}, Event{Object: "bond"})
 	return w.heard(b, Heard{Record: record, Did: "bound", Now: stand})
 }
 
 func (w *Work) heard(b *Bond, h Heard) error {
-	w.Events = append(w.Events, Event{b.Object, h.Record}, Event{Object: "bond"})
 	if b.Heard == nil {
 		return nil
 	}
 	return b.Heard(w, h)
 }
 
+// That what a bond is to moved on is for those who read it there: its event is "bond 5 boat" and the boat's id.
+func (e *Engine) seesBond(ctx context.Context, v *Viewer, of string, record int64) bool {
+	bond, object, _ := strings.Cut(of, " ")
+	return v != nil && e.Exists(ctx, e.db, `SELECT 1 FROM bond_reader WHERE bond_id = CAST(? AS INTEGER) AND user_id = ?`, bond, v.ID) == nil && e.Sees(ctx, v, Event{object, record})
+}
+
 // Whoever can't read the other is told of no bond. With no record there, it clears away what is lost.
 func (e *Engine) Part(ctx context.Context, v *Viewer, object string, record int64, app, kind string, there int64) error {
 	b, err := e.bond(object, app, kind)
-	if err = CmpErr(err, e.LinkedTo(app)); err == nil {
+	to := e.sibling(app)
+	if err == nil && to == nil {
+		err = notLinked()
+	}
+	if err == nil {
 		err = b.May(ctx, v, record)
 	}
 	if err != nil {
 		return err
 	}
-	is, err := e.boundTo(ctx, v, b, e.sibling(app), record)
-	if err != nil {
-		return err
-	}
-	if there == 0 && is.Lost {
+	if there == 0 {
 		return e.Write(ctx, v, func(w *Work) error {
 			w.Events = append(w.Events, Event{object, record})
 			return w.Exec(`DELETE FROM bond WHERE record_id = ? AND app = ? AND kind = ? AND gone_at IS NOT NULL AND id IN (SELECT bond_id FROM bond_reader WHERE user_id = ?)`, record, app, kind, v.Self())
 		})
-	} else if !slices.ContainsFunc(is.Records, func(x There) bool { return x.ID == there }) {
-		return Refusing(404, i18n.T("bond.none", "Nothing like that is linked here."))
+	}
+	now, err := e.readThere(ctx, v, to, kind, []int64{there})
+	if err != nil {
+		return err
 	}
 	return e.Write(ctx, v, func(w *Work) error {
+		is, err := w.IDs(`SELECT id FROM bond WHERE record_id = ? AND app = ? AND kind = ? AND ref = ?`, record, app, kind, there)
+		if err != nil {
+			return err
+		} else if _, reads := now[there]; !reads || len(is) == 0 {
+			return Refusing(404, i18n.T("bond.none", "Nothing like that is linked here."))
+		}
 		w.Events = append(w.Events, Event{object, record}, Event{Object: "bond"})
-		return w.Exec(`DELETE FROM bond WHERE record_id = ? AND app = ? AND kind = ? AND ref = ?`, record, app, kind, there)
+		return w.Exec(`DELETE FROM bond WHERE id = ?`, is[0])
 	})
 }
 
@@ -396,7 +422,7 @@ func (e *Engine) Sight(ctx context.Context, v *Viewer) (changed bool, err error)
 	}
 	for _, app := range e.LinkedApps() {
 		var due bool
-		if err := e.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM bond WHERE app = ?1 AND gone_at IS NULL) AND NOT EXISTS (SELECT 1 FROM bond_asked WHERE app = ?1 AND user_id = ?2 AND until_at > ?3)`,
+		if err := e.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM bond WHERE app = ?1 AND gone_at IS NULL AND is_over = 0) AND NOT EXISTS (SELECT 1 FROM bond_asked WHERE app = ?1 AND user_id = ?2 AND until_at > ?3)`,
 			app.Slug, v.ID, e.Now().Add(sightFor-time.Minute).UTC().Format(Stamp)).Scan(&due); err != nil {
 			return changed, err
 		}
@@ -433,8 +459,8 @@ func (w *Work) reading(b *Bond, reads []int64) (changed bool, err error) {
 		return false, err
 	}
 	for _, do := range []string{
-		`DELETE FROM bond_reader WHERE user_id = ?1 AND bond_id IN (SELECT id FROM bond WHERE gone_at IS NULL AND app = ?2 AND kind = ?3 AND ref NOT IN (SELECT value FROM json_each(?4)))`,
-		`INSERT INTO bond_reader (user_id, bond_id) SELECT ?1, id FROM bond WHERE gone_at IS NULL AND app = ?2 AND kind = ?3 AND ref IN (SELECT value FROM json_each(?4)) ON CONFLICT DO NOTHING`,
+		`DELETE FROM bond_reader WHERE user_id = ?1 AND bond_id IN (SELECT id FROM bond WHERE gone_at IS NULL AND is_over = 0 AND app = ?2 AND kind = ?3 AND ref NOT IN (SELECT value FROM json_each(?4)))`,
+		`INSERT INTO bond_reader (user_id, bond_id) SELECT ?1, id FROM bond WHERE gone_at IS NULL AND is_over = 0 AND app = ?2 AND kind = ?3 AND ref IN (SELECT value FROM json_each(?4)) ON CONFLICT DO NOTHING`,
 	} {
 		res, err := w.Tx.ExecContext(w.Ctx, do, w.V.ID, b.App, b.Kind, string(ids))
 		if err != nil {
@@ -446,25 +472,25 @@ func (w *Work) reading(b *Bond, reads []int64) (changed bool, err error) {
 	return changed, nil
 }
 
-func (e *Engine) boundThere(ctx context.Context, v *Viewer, b *Bond) (ids []int64, err error) {
-	for next := int64(0); ; {
-		said, err := e.Siblings.AsThem(ctx, v, b.App, "read_bound", map[string]any{"object": b.Kind, "after": next})
+func (e *Engine) boundThere(ctx context.Context, v *Viewer, b *Bond) (reads []int64, err error) {
+	ids, err := idsIn(ctx, e.db, `SELECT DISTINCT ref FROM bond WHERE app = ? AND kind = ? AND gone_at IS NULL AND is_over = 0`, b.App, b.Kind)
+	if err != nil {
+		return nil, err
+	}
+	for some := range slices.Chunk(ids, 3000) {
+		said, err := e.Siblings.AsThem(ctx, v, b.App, "read_bound", map[string]any{"object": b.Kind, "ids": some, "only_ids": true})
 		if turnedAway(err) {
 			return nil, nil
 		} else if err != nil {
 			return nil, err
 		}
-		var read struct {
-			IDs  []int64
-			Next int64
-		}
+		var read struct{ IDs []int64 }
 		if err := json.Unmarshal([]byte(said), &read); err != nil {
 			return nil, err
 		}
-		if ids, next = append(ids, read.IDs...), read.Next; next == 0 {
-			return ids, nil
-		}
+		reads = append(reads, read.IDs...)
 	}
+	return reads, nil
 }
 
 func (e *Engine) MayPass(ctx context.Context, v *Viewer, records ...int64) error {
@@ -493,6 +519,9 @@ func (w *Work) PassOn(words Prose, records ...int64) error {
 	said, err := Abroad(w.Ctx, w.Tx, words)
 	if err != nil {
 		return err
+	}
+	if sent, _ := json.Marshal(said); len(sent) > link.Longest-4<<10 {
+		return RefusingOn("body", i18n.T("bond.too_long", "That is too long to be said in a linked app too. Shorten it, or say it here alone."))
 	}
 	return w.news([]any{newsSaid, said, w.V.Name, nil}, `b.gone_at IS NULL AND b.record_id IN (`+Ints(records)+`)`)
 }

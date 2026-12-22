@@ -3154,12 +3154,16 @@ END;
   them (an object says one with `define.Bound`) counts, in the query builder's own SQL, only those in
   `bond_reader` for its reader, and nothing once `until_at` is past: five minutes after the app last
   answered as them. So a list, an order, a filter, a report, an export and an agent all count the
-  same, and a flow, a key and a scheduled export, being nobody, count none.
+  same, and a flow, a key and a scheduled export, being nobody, count none. An open app asks every few
+  minutes, about what isn't over yet; the readers of what is go each night.
+- **Who hears of it, too.** That something was bound or parted is live news to whoever reads the
+  record here. That the other record moved on is so only to its readers in `bond_reader`.
 - **What crosses goes in order.** A write that touches a bound record leaves a row in `bond_news`,
   and a job tells the other app, as this app with nobody there: how the record stands (`changed`), that
-  it is parted or deleted (`gone`, which a trigger sees to however the record goes), merged into another (`became`), or words written for that side
-  (`said`), which arrive as a note. Several changes not told yet are one. An app that doesn't answer,
-  or isn't linked just then, is told later: for 30 days.
+  it is parted or deleted (`gone`, which a trigger sees to however the record goes), merged into
+  another (`became`), or words written for that side (`said`), which arrive as a note. Several changes
+  not told yet are one. An app that doesn't answer, or isn't linked just then, is told later: for 30
+  days. What it answers and refuses is tried three times more and then dropped, so that the rest is told.
 - Only a person's own press makes a bond, and both apps must let them. News of one that isn't known
   is answered so, and the teller marks its half `gone_at`. A bond that is gone counts nowhere, and is
   deleted after 30 days; those who could read the record there are told that it is gone.

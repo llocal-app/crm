@@ -124,8 +124,8 @@ func (a *App) linkedRoutes(on shared) {
 	on.Tool("POST /api/linked/{object}/{id}/part", kit.Tool{Name: "unlink_record", Title: "Unlink a record from another app's",
 		Description: "Takes a link to a linked app's record away, on both sides. Ask the person first.", Input: Args(Object, Record, "app string: the linked app's slug, from read_linked", "kind string: the kind, from read_linked", "there integer: the id there, from read_linked")})
 	on.Tool("GET /api/bound", kit.Tool{Name: "read_bound", Title: "Read what is linked",
-		Description: "For a linked app, never an agent: some of an object's records, by their ids, as it shows them beside its own, those the person may read. With no ids, the ids of all that are linked to its records.",
-		Input:       Args("object? string", "ids? integers", "after? integer")})
+		Description: "For a linked app, never an agent: some of an object's records, by their ids, as it shows them beside its own, those the person may read. With only_ids, no more than which of them those are.",
+		Input:       Args("object? string", "ids? integers", "only_ids? boolean")})
 	on.Tool("POST /api/bound/{object}/{id}", kit.Tool{Name: "bind_record", Title: "Link a record of a linked app's",
 		Description: "For a linked app, never an agent: links one of its records to one here, as the person.",
 		Input:       Args("object string", "id integer", "kind string", "from integer", "stand object")})
@@ -148,18 +148,17 @@ func via(r *http.Request) (string, error) {
 }
 
 func (a *App) readBound(v *engine.Viewer, r *http.Request) (any, error) {
-	from, err := via(r)
-	if err != nil {
+	if _, err := via(r); err != nil {
 		return nil, err
 	}
 	object, asked := r.URL.Query().Get("object"), Several(r, "ids")
-	if len(asked) == 0 && object != "" {
-		ids, next, err := a.E.BoundFrom(r.Context(), v, object, from, Query(r, "after"))
-		return map[string]any{"ids": ids, "next": next}, err
-	}
 	ids := make([]int64, len(asked))
 	for i, one := range asked {
 		ids[i], _ = strconv.ParseInt(one, 10, 64)
+	}
+	if r.URL.Query().Get("only_ids") == "true" {
+		reads, err := a.E.Readable(r.Context(), v, object, ids)
+		return map[string]any{"ids": reads}, err
 	}
 	records, err := a.E.Introduce(r.Context(), v, object, ids, a.Lang(r, v))
 	return map[string]any{"records": records}, err

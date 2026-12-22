@@ -552,7 +552,7 @@ func TestEveryWayInIsSwept(t *testing.T) {
 		"Apart", "Filed", "FlowsKeptTo", "Gathers", "NoticeSays", "Naming", "Payload", "Spelled", "Spoken", "Tells", "Watching", "KeptToList", "Bonds", "Introduces"}
 	// What is linked to a record in another app, held to what that app says the person may read there, and what a linked
 	// app is answered and tells: driven for who sees what in the foundation (TestWhoSeesWhatIsLinked), and here for a case (TestWhatACaseTellsOfItsIssues).
-	linked := []string{"BoundTo", "BoundFrom", "Introduce", "FindThere", "Bind", "TakeBond", "Part", "Sight", "MayPass", "HearBond",
+	linked := []string{"BoundTo", "Readable", "Introduce", "FindThere", "Bind", "TakeBond", "Part", "Sight", "MayPass", "HearBond",
 		"Escalating", "Escalate", "LinkCase"}
 	// What the engine gives the parts built on it, never a request: each takes the viewer its caller has already read
 	// the record for, answers within a write, or says what a statement is.

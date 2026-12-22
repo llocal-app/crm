@@ -358,6 +358,7 @@
   "bond.none_to_tell": "Nothing you can open in a linked app is linked to this, so nobody there would read it.",
   "bond.not_theirs": "Only a person’s own request asks a linked app for them.",
   "bond.opens": "Only someone who may open {name} does this: it tells of what is there.",
+  "bond.too_long": "That is too long to be said in a linked app too. Shorten it, or say it here alone.",
   "bound.did_part": "Unlinked {what}",
   "bound.hidden": "Hidden",
   "bound.lost": "What was linked here is gone",

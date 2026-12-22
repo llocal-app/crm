@@ -197,7 +197,9 @@ with none draws nothing of it. A record bound to one of another app's is a **bon
   `Said` puts what was written there on the record here.
 - `define.Bound("chores_open", "Open chores")`, named as a bond's `Count`, is a field that counts those not over, for each reader of
   those they may read there. It is worked out in the builder, so it orders, filters and totals. It is nothing for a flow, a key or a
-  formula.
+  formula. Who may read which, `e.Sight` asks the other app as each person, while they have the app open.
+- That a bound record was bound or parted is live news to whoever reads ours, who sees that something is there. That it moved on is
+  only for those who read it: its event is `bond 5 boat` with the boat's id, and a screen hears of the boat.
 - `w.Relay("shipped", ids…)` tells the other app of something that happened to a record, by a word its `Heard` knows. A change of
   what `Reads` names, a record binned, brought back or merged (`w.Rebind` where an app merges by itself) is told by itself.
 - `Note.Passes` says a note on what is bound to the record too. `e.MayPass` asks first whether its writer sees any of it.

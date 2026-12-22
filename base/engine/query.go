@@ -939,6 +939,9 @@ func (e *Engine) ValueAt(ctx context.Context, db Queryer, c *Catalog, v *Viewer,
 }
 
 func (e *Engine) Sees(ctx context.Context, v *Viewer, ev Event) bool {
+	if of, bound := strings.CutPrefix(ev.Object, "bond "); bound {
+		return e.seesBond(ctx, v, of, ev.ID)
+	}
 	c := e.Catalog()
 	o := c.ByName[ev.Object]
 	own, signal := e.signals[ev.Object]

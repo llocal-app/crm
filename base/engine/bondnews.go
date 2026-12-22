@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -92,7 +93,10 @@ func (e *Engine) bonding() {
 		j.Next = e.Tonight()
 		return e.Write(ctx, nil, func(w *Work) error {
 			old := e.Now().AddDate(0, 0, -30).UTC().Format(Stamp)
-			return CmpErr(w.Exec(`DELETE FROM bond WHERE gone_at < ?`, old), w.Exec(`DELETE FROM bond_news WHERE created_at < ?`, old))
+			if err := CmpErr(w.Exec(`DELETE FROM bond WHERE gone_at < ?`, old), w.Exec(`DELETE FROM bond_news WHERE created_at < ?`, old)); err != nil {
+				return err
+			}
+			return w.Exec(`DELETE FROM bond_reader WHERE bond_id IN (SELECT id FROM bond WHERE is_over = 1 AND gone_at IS NULL)`)
 		})
 	}, e.Tonight)
 }
@@ -110,12 +114,11 @@ func (e *Engine) tellLinked(ctx context.Context, j *Job) error {
 		} else if err != nil {
 			return err
 		}
+		// What it refuses each time is dropped, so that the rest is told.
 		err = e.tell(kit.WithCause(ctx, cause), j.About, n)
 		var no *Error
-		switch {
-		case errors.As(err, &no) && (no.Status == http.StatusLoopDetected || no.Status == AnsweredNo):
-			// Told again, it would be answered the same.
-		case err != nil:
+		refused := errors.As(err, &no) && (no.Status == http.StatusLoopDetected || no.Status == http.StatusBadRequest || no.Status == AnsweredNo && j.Progress["tries"] >= 3)
+		if err != nil && !refused {
 			j.Progress["tries"]++
 			j.Next = e.Now().Add(min(time.Minute<<min(j.Progress["tries"], 6), time.Hour))
 			return nil
@@ -160,10 +163,10 @@ func (e *Engine) HearBond(ctx context.Context, v *Viewer, app string, n News) (k
 	}
 	return known, e.Write(ctx, v, func(w *Work) error {
 		var id int64
-		var binned bool
+		var gone, binned bool
 		h := Heard{Record: n.ID, Did: n.Did}
-		err := w.Tx.QueryRowContext(w.Ctx, `SELECT b.id, b.tone, b.is_over, r.deleted_at IS NOT NULL FROM bond b JOIN record r ON r.id = b.record_id WHERE b.record_id = ? AND b.app = ? AND b.kind = ? AND b.ref = ?`, n.ID, app, n.Kind, n.From).
-			Scan(&id, &h.Was.Tone, &h.Was.Over, &binned)
+		err := w.Tx.QueryRowContext(w.Ctx, `SELECT b.id, b.tone, b.is_over, b.gone_at IS NOT NULL, r.deleted_at IS NOT NULL FROM bond b JOIN record r ON r.id = b.record_id WHERE b.record_id = ? AND b.app = ? AND b.kind = ? AND b.ref = ?`, n.ID, app, n.Kind, n.From).
+			Scan(&id, &h.Was.Tone, &h.Was.Over, &gone, &binned)
 		if known = err == nil; err != nil {
 			return Ignore(err, sql.ErrNoRows)
 		}
@@ -173,6 +176,10 @@ func (e *Engine) HearBond(ctx context.Context, v *Viewer, app string, n News) (k
 			h.Now = n.Stand
 			err = w.Exec(`UPDATE OR REPLACE bond SET ref = ?, tone = ?, is_over = ?, gone_at = NULL WHERE id = ?`, cmp.Or(n.Now, n.From), h.Now.Tone, h.Now.Over, id)
 		}
+		if n.Did == newsBecame {
+			// Who read the one may not read what it became.
+			err = CmpErr(err, w.Exec(`DELETE FROM bond_reader WHERE bond_id = ?`, id))
+		}
 		if err != nil || binned {
 			return err
 		}
@@ -181,13 +188,18 @@ func (e *Engine) HearBond(ctx context.Context, v *Viewer, app string, n News) (k
 				return err
 			}
 		}
+		if gone || n.Did == newsGone || n.Did == newsBecame {
+			w.Events = append(w.Events, Event{b.Object, n.ID}, Event{Object: "bond"})
+		} else {
+			w.Events = append(w.Events, Event{fmt.Sprintf("bond %d %s", id, b.Object), n.ID})
+		}
 		return w.heard(b, h)
 	})
 }
 
 func (w *Work) saidThere(b *Bond, n News) error {
 	was, as := w.V, *w.V
-	as.Through, as.Admin = strings.Trim(Cut(n.By, 120)+" · "+w.V.Name, " ·"), true
+	as.Through, as.Admin = strings.Trim(Clip(n.By)+" · "+w.V.Name, " ·"), true
 	w.V = &as
 	defer func() { w.V = was }()
 	words := Prose(rich.FromMarkdown(n.Words).Loose(func(a rich.Attrs) string { return a.Name }).Markdown(unnamed))

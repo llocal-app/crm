@@ -275,7 +275,8 @@ export class Api {
       };
       events.onerror = () => this.offline.set(!navigator.onLine || events?.readyState === EventSource.CLOSED);
       events.onmessage = e => {
-        const [object, id] = String(e.data).split(' ');
+        // "bond 5 issue 7" is of the issue 7, told only to those who read what moved on in the linked app.
+        const [object, id] = String(e.data).replace(/^bond \d+ /, '').split(' ');
         if (object === 'catalog') this.catalog.reload();
         else this.heard.forEach(h => h(object, id ? Number(id) : undefined));
       };
