@@ -63,7 +63,6 @@ func (e *Engine) Names(ctx context.Context, v *Viewer, of []string) (map[string]
 	return out, e.keyed(ctx, v, found, out)
 }
 
-// byKey is the record a key opens, where the words are one: the key it has, or one it had.
 func (e *Engine) byKey(ctx context.Context, c *Catalog, v *Viewer, o *Object, words string) ([]Hit, error) {
 	key := strings.ToUpper(strings.TrimSpace(words))
 	if e.keys.Find == nil || !regexp.MustCompile(`^(?:`+e.keys.Pattern+`)$`).MatchString(key) {

@@ -80,7 +80,6 @@ func (n Node) Walk(visit func(Node)) {
 }
 
 // Simple says that its plain words are all there is to it: paragraphs of text and bare addresses.
-// Refiled is the node with each of its files another.
 func (n Node) Refiled(to map[int64]int64) Node {
 	if id := to[n.Attrs.File]; id != 0 {
 		n.Attrs.File = id

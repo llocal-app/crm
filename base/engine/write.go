@@ -997,7 +997,6 @@ func (e *Engine) Viewed(ctx context.Context, v *Viewer, object string, id int64)
 	})
 }
 
-// workedOn puts a record among those the writer worked on lately: its parent, for a line of one.
 func (w *Work) workedOn(o *Object, id int64, values map[string]any) error {
 	if o.Kind == "detail" && o.parent != nil {
 		o, id = o.parent.Target, Num(values[o.parent.Name])

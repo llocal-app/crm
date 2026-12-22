@@ -166,7 +166,6 @@ func (w *Work) File(got *FileInfo, item int64) error {
 	return nil
 }
 
-// CopyFiles puts a record's own files on another too, and gives each one's new id.
 func (w *Work) CopyFiles(from, to int64) (map[int64]int64, error) {
 	copied := map[int64]int64{}
 	files, err := w.IDs(`SELECT id FROM file WHERE record_id = ? AND item_id IS NULL AND is_draft = 0 ORDER BY id`, from)

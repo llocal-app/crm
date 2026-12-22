@@ -16,7 +16,7 @@ func (a *App) presenceRoutes(on shared) {
 
 var typed = regexp.MustCompile(`^[a-z_]{0,20}$`)
 
-// presence is who else has a record open, and what each is writing. A page says it is there every 20 seconds.
+// A page says it is there every 20 seconds.
 func (a *App) presence(v *engine.Viewer, r *http.Request) (any, error) {
 	at := engine.Event{Object: r.PathValue("object"), ID: ID(r)}
 	if r.Method == http.MethodDelete {

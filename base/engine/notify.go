@@ -249,7 +249,6 @@ func (e *Engine) Followers(ctx context.Context, v *Viewer, object string, id int
 	return out, err
 }
 
-// Follow has someone told of what happens to a record, or no longer. Whoever may change it may add and take off others.
 func (e *Engine) Follow(ctx context.Context, v *Viewer, object string, id, person int64, on bool) error {
 	return e.Write(ctx, v, func(w *Work) error {
 		if v == nil || v.ID == 0 {

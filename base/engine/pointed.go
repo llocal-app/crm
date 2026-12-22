@@ -7,7 +7,6 @@ import (
 	"fmt"
 )
 
-// pointed are the records that values of the past point at.
 type pointed struct {
 	asked map[*Object][]int64
 	named map[pointedAt]string
@@ -30,7 +29,6 @@ func (p *pointed) ask(f *Field, values ...any) {
 	}
 }
 
-// called is what a value's record is called now, a list for a field of several, and nothing for one the viewer may not read.
 func (p *pointed) called(f *Field, v any) any {
 	names := []any{}
 	for _, id := range several(v) {
