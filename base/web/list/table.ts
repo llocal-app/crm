@@ -7,6 +7,7 @@ import { called, daysTo, span, stalled } from '../format';
 import { t } from '../i18n';
 import { app } from '../manifest';
 import { InputOf } from '../form/input';
+import { Rating, scale } from '../form/scale';
 import { Column } from './kind';
 import { Bunch, Line } from './lines';
 import { Make } from './make';
@@ -60,7 +61,7 @@ const right = (kind: string) => kind === 'currency' || kind === 'number' || kind
 .sheet.wide .dt thead th:not(:first-child,.c-check+*){scroll-snap-align:start}
 .sheet.wide.rest{-webkit-mask:linear-gradient(90deg,#000 calc(100% - 48px),#0000);mask:linear-gradient(90deg,#000 calc(100% - 48px),#0000)}
 [dir=rtl] .sheet.wide.rest{-webkit-mask:linear-gradient(270deg,#000 calc(100% - 48px),#0000);mask:linear-gradient(270deg,#000 calc(100% - 48px),#0000)}`,
-  imports: [Count, Glyph, InputOf, Make, NgComponentOutlet, NgTemplateOutlet, Pop, RouterLink, StageMark, Status, TaskMark, ValueOf],
+  imports: [Count, Glyph, InputOf, Make, NgComponentOutlet, NgTemplateOutlet, Pop, Rating, RouterLink, StageMark, Status, TaskMark, ValueOf],
   template: `
     <ng-template #head let-b><button type="button" class="grp-b" [attr.aria-expanded]="b.open" (click)="fold.emit(b)"><app-i [m]="b.open ? 'opens' : 'go'" [s]="14" [b]="true" />@if (b.value != null) {<app-value [object]="o.name" [field]="by()!" [rec]="valued(b)" [plain]="true" [long]="true" />} @else {<span class="meta">{{ t('list.no_value', 'No {field, lower}', { field: by()!.label }) }}</span>}</button><app-count [n]="b.count" /></ng-template>
     @let o = object();
@@ -111,9 +112,9 @@ const right = (kind: string) => kind === 'currency' || kind === 'number' || kind
                   } @else {
                     @if (f.is_name && nested()) {<span class="deep" [style.--deep]="x.depth ?? 0">@if (x.kids) {<button type="button" [attr.aria-expanded]="opened().has(r['id'])" [attr.aria-label]="t('list.children_of', '{n, plural, one {# under {name}} other {# under {name}}}', { n: x.kids, name: r[nameOf()] })" [title]="t('list.children', '{n, number} under it', { n: x.kids })" (click)="unfold.emit(r['id'])"><app-i [m]="opened().has(r['id']) ? 'opens' : 'go'" [s]="14" [b]="true" /></button>}</span>}
                     @if (f === sum().amount && r[f.name] > 0) {<i class="amb" [class.stale]="isStale(r)" [class.rest]="api.closed(o.name, r)" [style.inline-size.px]="4 + (r[f.name] / widest()) * 56" aria-hidden="true"></i>}
-                    <app-value [object]="o.name" [field]="f" [rec]="r" />@if (f.is_name && r['waiting_since']) {<span class="wt" [title]="t('table.wrote_why', 'They wrote last on a mail thread here, and wait on an answer')"><app-i m="mail" [s]="14" />{{ t('table.waits', 'Waits {span}', { span: waited(r['waiting_since']) }) }}</span>}
+                    @if (scale(f) === 'rating' && canEdit(f, r)) {<app-rating [may]="true" [value]="r[f.name]" [label]="f.label" (changed)="put(r, f, $event)" />} @else {<app-value [object]="o.name" [field]="f" [rec]="r" />}@if (f.is_name && r['waiting_since']) {<span class="wt" [title]="t('table.wrote_why', 'They wrote last on a mail thread here, and wait on an answer')"><app-i m="mail" [s]="14" />{{ t('table.waits', 'Waits {span}', { span: waited(r['waiting_since']) }) }}</span>}
                     @if ((f === sum().date || !sum().date && f.is_name) && sum().quiet && isStale(r)) {<span class="qt"><app-value [object]="o.name" [field]="sum().quiet!" [rec]="r" [long]="true" /></span>}
-                    @if (canEdit(f, r)) {
+                    @if (canEdit(f, r) && scale(f) !== 'rating') {
                       <button type="button" class="pen" tabindex="-1" [attr.aria-label]="t('table.edit', 'Edit {field, lower}', { field: f.label })" (click)="edit(r, f)"><app-i m="edit" [s]="12" [b]="true" /></button>
                     }
                   }
@@ -318,7 +319,8 @@ export class Table {
   protected readonly every = computed(() => this.rows().length > 0 && this.rows().every(r => this.selected().has(r['id'])));
   protected readonly some = computed(() => this.rows().some(r => this.selected().has(r['id'])));
 
-  protected isRight(f: Field) { return right(this.api.kind(f)); }
+  protected isRight(f: Field) { return right(this.api.kind(f)) && !scale(f); }
+  protected readonly scale = scale;
   protected soft(f: Field) { return !f.is_name && ['text', 'lookup', 'email', 'phone', 'url', 'picklist'].includes(this.api.kind(f)); }
   protected sorted(f: Field) { return this.sort()[0] === f.name ? 'up' : this.sort()[0] === '-' + f.name ? 'down' : ''; }
   protected canEdit(f: Field, r: Rec) { return !drawn(this.object().name, f.name)?.edits && this.api.editable(this.object(), f, r); }
@@ -343,6 +345,12 @@ export class Table {
     this.draft.set({ ...r });
     this.editing.set({ id: r['id'], field: f.name });
     this.focusEditor();
+  }
+
+  protected put(r: Rec, f: Field, value: unknown) {
+    this.edit(r, f);
+    this.typed({ [f.name]: value });
+    this.save();
   }
 
   private focusEditor() {

@@ -32,6 +32,7 @@ type ObjectMap struct {
 	Fill       string            `json:"fill,omitempty"`
 	Defaults   map[string]string `json:"defaults,omitempty"`
 	Fields     []FieldMap        `json:"fields"`
+	Formulas   []string          `json:"formulas,omitempty"`
 	Suggest    bool              `json:"suggest,omitempty"`
 	Count      int64             `json:"count"`
 	Said       int64             `json:"said,omitempty"`
@@ -631,7 +632,7 @@ func (e *Engine) review(ctx context.Context, c *Catalog, r *ImportRun, p *Import
 	for i := range m.Objects {
 		om := &m.Objects[i]
 		om.Count, om.Unread = counts[om.Source], unread[om.Source]
-		om.Said, om.Problem, om.Note, om.Here, om.Needs, om.Suggest, om.Matched = 0, "", "", 0, nil, false, ""
+		om.Said, om.Problem, om.Note, om.Here, om.Needs, om.Suggest, om.Matched, om.Formulas = 0, "", "", 0, nil, false, "", nil
 		for j := range om.Fields {
 			fm := &om.Fields[j]
 			fm.Problem, fm.Note, fm.Adds, fm.Missing, fm.NoMatch, fm.Seen, fm.Nearest, fm.By = "", "", nil, nil, false, nil, nil, ""
@@ -648,6 +649,9 @@ func (e *Engine) review(ctx context.Context, c *Catalog, r *ImportRun, p *Import
 		}
 		if so != nil {
 			om.Plural, om.NotRead = so.Plural, so.NotRead
+			for _, f := range c.unmade(om.To, so.Formulas) {
+				om.Formulas = append(om.Formulas, f.Label)
+			}
 		}
 		switch {
 		case om.To == "" && !om.Make:
@@ -871,8 +875,8 @@ func held(ctx context.Context, db *sql.DB, object string, sf bundle.Field) ([]st
 
 func distinct(ctx context.Context, db *sql.DB, object, field string) ([]string, error) {
 	var out []string
-	err := Each(ctx, db, `SELECT v FROM (SELECT trim(CAST(json_extract(nullif(content, ''), '$.fields.' || json_quote(?)) AS TEXT)) AS v FROM import_row WHERE source_object = ?)
-		WHERE v <> '' GROUP BY v ORDER BY count(*) DESC, v LIMIT 60`, []any{field, object}, func(rows *sql.Rows) error {
+	err := Each(ctx, db, `SELECT v FROM (SELECT trim(CAST(e.value AS TEXT)) AS v FROM (SELECT content, '$.fields.' || json_quote(?) AS at FROM import_row WHERE source_object = ? AND content <> '') r,
+		json_each(iif(json_type(r.content, r.at) = 'array', json_extract(r.content, r.at), json_array(json_extract(r.content, r.at)))) e) WHERE v <> '' GROUP BY v ORDER BY count(*) DESC, v LIMIT 60`, []any{field, object}, func(rows *sql.Rows) error {
 		var v string
 		err := rows.Scan(&v)
 		out = append(out, v)
@@ -1180,7 +1184,7 @@ func (e *Engine) makeMapped(ctx context.Context, v *Viewer, r *ImportRun, m *Map
 					sf = f
 				}
 			}
-			spec := FieldSpec{Object: om.To, Label: labelOf(sf.Label, sf.Name), Type: madeType(sf.Type)}
+			spec := FieldSpec{Object: om.To, Label: labelOf(sf.Label, sf.Name), Type: madeType(sf.Type), Kind: sf.Kind, Help: sf.Help}
 			person := sf.Lookup == "user" || sf.Lookup == "team"
 			if sf.Type == "lookup" && (person || to[sf.Lookup] != "" && to[sf.Lookup] != "activity" && to[sf.Lookup] != "file") {
 				spec.Type, spec.Lookup, spec.OnDelete = "lookup", cmp.Or(to[sf.Lookup], sf.Lookup), "clear"
@@ -1198,7 +1202,8 @@ func (e *Engine) makeMapped(ctx context.Context, v *Viewer, r *ImportRun, m *Map
 					return err
 				}
 				for _, s := range splitAll(seen) {
-					spec.Values = append(spec.Values, Value{Value: s, Label: strings.TrimPrefix(s, sf.Under[s]+"/"), Parent: sf.Under[s], Active: true})
+					look := sf.Looks[s]
+					spec.Values = append(spec.Values, Value{Value: s, Label: cmp.Or(look.Label, strings.TrimPrefix(s, sf.Under[s]+"/")), Color: look.Color, Default: look.Default, Parent: sf.Under[s], Active: true})
 				}
 			}
 			if own := e.Catalog().fieldFor(om.To, sf, &r.Manifest); own != "" && !e.Catalog().ByName[om.To].byName[own].Custom {
@@ -1221,6 +1226,9 @@ func (e *Engine) makeMapped(ctx context.Context, v *Viewer, r *ImportRun, m *Map
 			fm.To, fm.Make = f.Name, false
 			r.Summary.Made = append(r.Summary.Made, Made{Object: om.To, Field: f.Name, Label: f.Label})
 		}
+	}
+	if err := e.makeFormulas(ctx, v, r, m); err != nil {
+		return err
 	}
 	plan := &ImportPlan{Run: r, Mapping: *m}
 	if err := e.review(ctx, e.Catalog(), r, plan); err != nil {
@@ -1253,10 +1261,36 @@ func (e *Engine) makeMapped(ctx context.Context, v *Viewer, r *ImportRun, m *Map
 	return nil
 }
 
+func (c *Catalog) unmade(object string, formulas []bundle.Formula) []bundle.Formula {
+	o := c.ByName[object]
+	if o == nil || !o.Stored() {
+		return nil
+	}
+	return slices.DeleteFunc(slices.Clone(formulas), func(f bundle.Formula) bool {
+		return slices.ContainsFunc(o.Fields, func(x *Field) bool { return x.Name == f.Name || strings.EqualFold(x.Label, f.Label) })
+	})
+}
+
+// makeFormulas makes the fields that are worked out once those they read are here. One that reads a field left out stays out.
+func (e *Engine) makeFormulas(ctx context.Context, v *Viewer, r *ImportRun, m *Mapping) error {
+	for _, om := range m.Objects {
+		for _, f := range e.Catalog().unmade(om.To, SourceObject(&r.Manifest, om.Source).Formulas) {
+			made, err := e.MakeField(ctx, v, FieldSpec{Object: om.To, Name: f.Name, Label: f.Label, Help: f.Help, Type: "formula", Formula: f.Formula, FormulaType: f.Gives})
+			if TurnedDown(err) {
+				continue
+			} else if err != nil {
+				return err
+			}
+			r.Summary.Made = append(r.Summary.Made, Made{Object: om.To, Field: made.Name, Label: made.Label})
+		}
+	}
+	return nil
+}
+
 func (e *Engine) keepMapping(ctx context.Context, v *Viewer, r *ImportRun, m Mapping, moving bool) (*ImportPlan, error) {
 	keep := Mapping{Users: slices.Clone(m.Users)}
 	for _, om := range m.Objects {
-		om.Count, om.Said, om.Unread, om.Problem, om.Note, om.Plural, om.Here, om.Needs, om.Suggest, om.Matched, om.NotRead = 0, 0, 0, "", "", "", 0, nil, false, "", ""
+		om.Count, om.Said, om.Unread, om.Problem, om.Note, om.Plural, om.Here, om.Needs, om.Suggest, om.Matched, om.NotRead, om.Formulas = 0, 0, 0, "", "", "", 0, nil, false, "", "", nil
 		if om.Fill != "replace" {
 			om.Fill = ""
 		}

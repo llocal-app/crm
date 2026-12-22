@@ -10,7 +10,7 @@ import type { Meaning } from './marks/marks-shell';
 export type Rec = Record<string, any>;
 export interface Value { value: string; label: string; color?: string; meaning?: string; is_default?: boolean; is_active: boolean; when?: string[] }
 export interface Field {
-  id: number; name: string; label: string; help?: string; type: string; lookup?: string; on_delete?: string; converts_to?: string; controlling_field?: string; kind?: string;
+  id: number; name: string; label: string; help?: string; blank?: string; type: string; lookup?: string; on_delete?: string; converts_to?: string; controlling_field?: string; kind?: string;
   formula_type?: string; rollup?: { fn: string; object: string; field?: string }; default_value?: string; scale?: number;
   problem?: string;
   is_required?: boolean; is_unique?: boolean; is_name?: boolean; is_read_only?: boolean; is_custom?: boolean; is_tracked?: boolean; is_indexed?: boolean; values?: Value[];

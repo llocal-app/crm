@@ -6,7 +6,6 @@ import (
 	"database/sql"
 	"fmt"
 	"slices"
-	"strings"
 )
 
 type Happening struct {
@@ -26,10 +25,10 @@ type Turned struct {
 	Field string `json:"field"`
 	Old   any    `json:"old"`
 	New   any    `json:"new"`
-	Was   string `json:"was,omitempty"`
-	Now   string `json:"now,omitempty"`
+	Was   any    `json:"was,omitempty"`
+	Now   any    `json:"now,omitempty"`
 
-	person bool
+	points *Field
 }
 
 const (
@@ -135,7 +134,7 @@ func onlyBy(column string, by int64) string {
 func (e *Engine) changedLately(ctx context.Context, v *Viewer, on map[int64]Hit, by int64) ([]Happening, error) {
 	c := e.Catalog()
 	var out []Happening
-	people := []string{}
+	to := newPointed()
 	err := Each(ctx, e.db, fmt.Sprintf(`SELECT h.record_id, h.event, h.field_id, h.old_value, h.new_value, h.changed_at, coalesce(h.changed_by, 0), coalesce(`+wrote("h")+`, ''), coalesce(h.through, '')
 		FROM field_history h LEFT JOIN _user u ON u.id = h.changed_by WHERE h.event <> 'deleted' AND h.record_id IN (%s)%s ORDER BY h.changed_at DESC, h.id DESC LIMIT %d`, recordsOf(on), onlyBy("h.changed_by", by), 4*streamed), nil, func(rows *sql.Rows) error {
 		var h Happening
@@ -149,13 +148,11 @@ func (e *Engine) changedLately(ctx context.Context, v *Viewer, on map[int64]Hit,
 				return nil
 			}
 			t.Field = f.Name
-			if f.Target != nil && f.Target.Kind != "kit" || f.Of != nil {
-				t.Old, t.New = nil, nil
+			if cmp.Or(f.Target, f.Of) != nil {
+				t.points = f
+				to.ask(f, t.Old, t.New)
 			} else {
 				t.Old, t.New = Shown(f, f.whole(f.asWords(t.Old))), Shown(f, f.whole(f.asWords(t.New)))
-			}
-			if t.person = f.Target != nil && f.Target.Name == "user"; t.person {
-				people = append(people, fmt.Sprint(Num(t.Old)), fmt.Sprint(Num(t.New)))
 			}
 			h.Turned = []Turned{t}
 		}
@@ -166,21 +163,14 @@ func (e *Engine) changedLately(ctx context.Context, v *Viewer, on map[int64]Hit,
 		out = append(out, h)
 		return nil
 	})
-	if err != nil || len(people) == 0 {
-		return out, err
+	if err == nil {
+		err = to.find(ctx, e, v)
 	}
-	called := map[int64]string{}
-	err = Each(ctx, e.db, `SELECT id, name FROM _user WHERE id IN (`+strings.Join(people, ", ")+`)`, nil, func(rows *sql.Rows) error {
-		var id int64
-		var name string
-		err := rows.Scan(&id, &name)
-		called[id] = name
-		return err
-	})
 	for _, h := range out {
 		for i, t := range h.Turned {
-			if t.person {
-				h.Turned[i].Was, h.Turned[i].Now = called[Num(t.Old)], called[Num(t.New)]
+			if t.points != nil {
+				h.Turned[i].Old, h.Turned[i].Was = to.shown(t.points, t.Old)
+				h.Turned[i].New, h.Turned[i].Now = to.shown(t.points, t.New)
 			}
 		}
 	}

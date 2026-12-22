@@ -217,7 +217,10 @@ func (a *App) exportReport(v *engine.Viewer, w http.ResponseWriter, r *http.Requ
 	if err != nil {
 		return err
 	}
-	name := "report"
+	name := a.E.Catalog().ByName[def.Object].Plural
+	if k, ok := a.E.ReportKind(def.Kind); ok {
+		name = k.Title.In(a.Lang(r, v))
+	}
 	if from != nil {
 		name = from.Name
 	}
@@ -250,17 +253,23 @@ func (a *App) exportReport(v *engine.Viewer, w http.ResponseWriter, r *http.Requ
 			}
 			out.Write(row)
 		}
+		called := func(k engine.Key) string {
+			if k.Label == "" && k.Value != nil {
+				return cellText(fmt.Sprint(k.Value))
+			}
+			return cellText(k.Label)
+		}
 		var walk func(rows []*engine.Bucket, keys []string)
 		walk = func(rows []*engine.Bucket, keys []string) {
 			for _, b := range rows {
-				at := append(slices.Clone(keys), cellText(b.Label))
+				at := append(slices.Clone(keys), called(b.Key))
 				switch {
 				case len(b.Children) > 0:
 					walk(b.Children, at)
 				case answer.Across != nil:
 					for i, cell := range b.Cells {
 						if cell != nil {
-							line(append(slices.Clone(at), cellText(answer.Columns[i].Label)), cell)
+							line(append(slices.Clone(at), called(answer.Columns[i])), cell)
 						}
 					}
 				default:

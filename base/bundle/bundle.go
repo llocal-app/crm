@@ -71,6 +71,8 @@ type Object struct {
 	Becomes string  `json:"becomes,omitempty"` // what it is here, if the source knows: "contact", "activity", "file"
 	Custom  bool    `json:"is_custom,omitempty"`
 	Fields  []Field `json:"fields"`
+	// Formulas are the company's own fields that are worked out: no line holds one.
+	Formulas []Formula `json:"formulas,omitempty"`
 	// NotRead says why a pull could not read an object it moves, the key lacking its scope.
 	NotRead string `json:"not_read,omitempty"`
 }
@@ -82,6 +84,9 @@ type Field struct {
 	Lookup   string            `json:"lookup,omitempty"` // the object a lookup points at, or "*": its value names it, "Account:001"
 	Values   []string          `json:"values,omitempty"`
 	Under    map[string]string `json:"under,omitempty"`
+	Kind     string            `json:"kind,omitempty"` // what an app calls it, where one type has several kinds: rating, radio
+	Help     string            `json:"help,omitempty"`
+	Looks    map[string]Look   `json:"looks,omitempty"`
 	Required bool              `json:"is_required,omitempty"`
 	Custom   bool              `json:"is_custom,omitempty"`
 	// ID: a sheet's column that holds each row's own id there. It is kept as the row's id
@@ -91,6 +96,21 @@ type Field struct {
 	Unsure bool `json:"is_unsure,omitempty"`
 	// Empty: a sheet's column with nothing in it.
 	Empty bool `json:"is_empty,omitempty"`
+}
+
+// Look is what a choice shows beside its value.
+type Look struct {
+	Label   string `json:"label,omitempty"`
+	Color   string `json:"color,omitempty"`
+	Default bool   `json:"is_default,omitempty"`
+}
+
+type Formula struct {
+	Name    string `json:"name"`
+	Label   string `json:"label"`
+	Help    string `json:"help,omitempty"`
+	Gives   string `json:"gives"`
+	Formula string `json:"formula"`
 }
 
 type Pipeline struct {

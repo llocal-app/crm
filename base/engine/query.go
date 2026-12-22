@@ -230,13 +230,16 @@ func (s *Select) value(n *node, f *Field) string {
 	case err != nil:
 		return "NULL"
 	case f.FormulaType == "currency":
-		return fmt.Sprintf("CAST(round((%s) * %d) AS INTEGER)", x, int64(math.Pow10(s.c.Company.Digits)))
+		x = fmt.Sprintf("CAST(round((%s) * %d) AS INTEGER)", x, int64(math.Pow10(s.c.Company.Digits)))
 	case f.FormulaType == "percent":
-		return "((" + x + ") * 100.0)"
+		x = "((" + x + ") * 100.0)"
 	case f.FormulaType == "checkbox":
-		return "coalesce(" + x + ", 0)"
+		x = "coalesce(" + x + ", 0)"
 	case f.FormulaType == "text":
-		return "nullif(" + x + ", '')"
+		x = "nullif(" + x + ", '')"
+	}
+	if gone := s.absent(n, f); gone != "" {
+		return "CASE WHEN " + gone + " THEN NULL ELSE " + x + " END"
 	}
 	return x
 }

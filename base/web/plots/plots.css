@@ -5,6 +5,10 @@
 .pl-svg .gl{stroke:var(--rule);stroke-width:1}
 .pl-svg .off{fill:var(--ink);opacity:.035}
 .pl-svg .under{fill:color-mix(in srgb,var(--accent-tint) 55%,transparent)}
+.pl-svg .mark path{stroke:var(--ink-mute);stroke-width:1.5}
+.pl-svg .mark text{fill:var(--ink-soft);font-weight:var(--weight-strong)}
+.pl-svg .mark.late path{stroke:var(--warn)}
+.pl-svg .mark.late text{fill:var(--warn)}
 .pl-svg .guide{fill:none;stroke:var(--ink-mute);stroke-width:1.5;stroke-dasharray:3 5}
 .pl-svg .over{fill:none;stroke:var(--accent-fill);stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round}
 .pl-svg .last{fill:var(--accent-fill);stroke:var(--surface);stroke-width:3}

@@ -1,0 +1,14 @@
+.app-rating>span{display:inline-flex;align-items:center;gap:4px;vertical-align:middle}
+.app-rating i{width:9px;height:9px;border-radius:50%;background:var(--rule-strong)}
+.app-rating .on i,.app-rating i.on{background:var(--ink-soft)}
+.app-rating.may>span{gap:0;margin-inline-start:-6px}
+.app-rating label{display:grid;place-items:center;width:24px;height:28px;cursor:pointer}
+.app-rating label i{width:12px;height:12px;transition:scale .12s}
+.app-rating label:has(:focus-visible){border-radius:6px;outline:2px solid var(--accent-fill);outline-offset:-2px}
+.app-slider{display:inline-flex;align-items:center;gap:10px;vertical-align:middle}
+.app-slider>i{width:64px;height:5px;border-radius:3px;background:linear-gradient(to right,var(--ink-soft) var(--at),var(--rule-strong) var(--at))}
+.app-slider input{width:120px;margin:0;accent-color:var(--ink-soft);cursor:pointer}
+.app-slider.unset input{opacity:.5}
+.app-slider output{min-width:3ch;font-variant-numeric:tabular-nums}
+@media (hover:hover){.app-rating label:hover i{scale:1.2}.app-rating>[role=radiogroup]:hover label:not(:hover~label) i{background:var(--ink-mute)}}
+@media (pointer:coarse){.app-rating label{width:36px;height:44px}.app-rating label i{width:15px;height:15px}.app-slider input{width:160px;height:44px}}
