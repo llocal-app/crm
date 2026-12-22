@@ -261,9 +261,16 @@ func (s *Select) follow(n *node, f *Field) *node {
 func (s *Select) path(p string) (string, *Field, error) {
 	n, f, x, err := s.find(p)
 	if err == nil && s.guarded(f) {
-		x = s.follow(n, f).rec + ".id"
+		x = s.shown(n, f)
 	}
 	return x, f, err
+}
+
+func (s *Select) shown(n *node, f *Field) string {
+	if s.guarded(f) {
+		return s.follow(n, f).rec + ".id"
+	}
+	return s.value(n, f)
 }
 
 func (s *Select) find(p string) (*node, *Field, string, error) {
@@ -294,7 +301,7 @@ func (s *Select) find(p string) (*node, *Field, string, error) {
 		case f.As() == "picklist" && i == len(parts)-2 && parts[i+1] == "position":
 			return n, positionField, s.position(n, f), nil
 		case i == len(parts)-2 && parts[i+1] == "blank":
-			return n, blankField, "(" + s.value(n, f) + " IS NULL)", nil
+			return n, blankField, "(" + s.shown(n, f) + " IS NULL)", nil
 		case f.Target == nil:
 			return nil, nil, "", Refusing(400, i18n.T("query.not_lookup", "{field} is not a lookup, so nothing follows it in {path}.", "field", f.Label, "path", p))
 		case i == 2:

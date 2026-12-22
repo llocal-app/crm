@@ -21,6 +21,7 @@ type inRun struct {
 	run     int64
 	depth   int
 	starter int64
+	came    came
 	alone   bool
 	itself  bool
 	stopped []string
@@ -91,10 +92,10 @@ func (e *Engine) acting(ctx context.Context, r *flowRun) (*Viewer, error) {
 	if !r.f.spec.AsPerson {
 		return cmp.Or(r.f.spec.actor(), own), nil
 	}
-	v, err := e.People(ctx, r.starter)
+	v, err := e.whoever(ctx, e.db, r.starter, r.came.By)
 	if err != nil && err != sql.ErrNoRows {
 		return nil, err
-	} else if v == nil || err != nil || r.starter == 0 {
+	} else if v == nil || err != nil || r.starter == 0 && r.came.By == "" {
 		return nil, Refusing(400, i18n.T("flow.nobody", "It acts as whoever set it off, and nobody here did."))
 	}
 	as := *v
@@ -135,7 +136,7 @@ func (w *Work) started(ch *Change) error {
 				continue
 			}
 		}
-		run, err := w.setOff(f, ch.ID, begun{by: w.Me(), values: ch.Values, changed: changed, cause: map[string]any{"event": event}})
+		run, err := w.setOff(f, ch.ID, begun{by: NullID(w.V.Self()), values: ch.Values, changed: changed, cause: map[string]any{"event": event}})
 		if err != nil {
 			return err
 		}
@@ -278,10 +279,11 @@ func (w *Work) named(object string, id any) (any, error) {
 }
 
 func (w *Work) start(version int64, record any, depth int, starter, once any, changed string, cause map[string]any) (int64, error) {
-	if cause == nil {
-		cause = map[string]any{}
+	by := w.V.came()
+	if in, _ := w.Ctx.Value(running{}).(*inRun); in != nil {
+		by = in.came
 	}
-	why, _ := json.Marshal(cause)
+	why, _ := json.Marshal(by.in(cause))
 	res, err := w.Tx.ExecContext(w.Ctx, `INSERT INTO flow_run (flow_version_id, record_id, depth, started_by, once, started_at, changed, cause) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (once) WHERE once IS NOT NULL DO NOTHING`, version, record, depth, starter, once, w.Now, changed, string(why))
 	if err != nil {
@@ -296,6 +298,7 @@ func (w *Work) start(version int64, record any, depth int, starter, once any, ch
 
 type flowRun struct {
 	id, record, starter int64
+	came                came
 	state               string
 	step, depth         int
 	wake                sql.NullString
@@ -320,7 +323,7 @@ func (e *Engine) LoadRun(ctx context.Context, q Queryer, id int64) (*flowRun, er
 	if err != nil {
 		return nil, err
 	}
-	if err := errors.Join(json.Unmarshal([]byte(done), &r.done), json.Unmarshal([]byte(kept), &r.kept)); err != nil {
+	if err := errors.Join(json.Unmarshal([]byte(done), &r.done), json.Unmarshal([]byte(kept), &r.kept), json.Unmarshal([]byte(cause), &r.came)); err != nil {
 		return nil, err
 	}
 	r.worked = time.Duration(worked) * time.Millisecond
@@ -550,7 +553,7 @@ func (e *Engine) DoStep(ctx context.Context, r *flowRun) (outcome, error) {
 			}
 		}
 	}
-	in := &inRun{flow: r.f.id, run: r.id, depth: r.depth, starter: r.starter, alone: r.f.spec.Alone}
+	in := &inRun{flow: r.f.id, run: r.id, depth: r.depth, starter: r.starter, came: r.came, alone: r.f.spec.Alone}
 	was := *r
 	if was.kept.Each != nil {
 		each := *was.kept.Each

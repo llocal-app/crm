@@ -97,6 +97,18 @@ func (e *Engine) addFile(ctx context.Context, v *Viewer, object string, id int64
 	return got, err
 }
 
+// addsFiles says whether they may put a file on the record, before there is one to ask about.
+func (e *Engine) addsFiles(ctx context.Context, v *Viewer, record int64) (yes bool, err error) {
+	scope := e.scoped["file"]
+	if scope == nil {
+		return true, nil
+	}
+	c := e.Catalog()
+	cond := orEvery(scope(e.Select(c, v, c.ByName["record"], false), "x", ToMake))
+	err = e.db.QueryRowContext(ctx, `SELECT coalesce(`+cond+`, 0) FROM (SELECT ? AS record_id) x`, record).Scan(&yes)
+	return yes, err
+}
+
 func (e *Engine) StageFile(name string, body io.Reader) (*FileInfo, string, error) {
 	name = strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) || r == '/' || r == '\\' {
@@ -215,11 +227,8 @@ func (e *Engine) File(ctx context.Context, v *Viewer, id int64) (*FileInfo, *os.
 	if err != nil {
 		return nil, nil, err
 	}
-	var hers bool
-	if err := e.db.QueryRowContext(ctx, `SELECT (f.is_draft = 0 OR f.created_by = ?) AND `+e.ofFile(v)+` FROM file f WHERE f.id = ?`, v.Self(), id).Scan(&hers); err != nil {
+	if err := e.heardFile(ctx, e.db, v, id); err != nil {
 		return nil, nil, err
-	} else if !hers {
-		return nil, nil, Refusing(404, i18n.T("file.none", "There's no such file, or it isn't yours to see."))
 	}
 	if _, err := e.Get(ctx, v, object, f.Record, []string{"id"}); err != nil {
 		var refusal *Error
@@ -230,6 +239,15 @@ func (e *Engine) File(ctx context.Context, v *Viewer, id int64) (*FileInfo, *os.
 	}
 	bytes, err := e.Data.Open(e.stored(f.sha))
 	return f, bytes, err
+}
+
+func (e *Engine) heardFile(ctx context.Context, q Queryer, v *Viewer, id int64) error {
+	var hers bool
+	err := q.QueryRowContext(ctx, `SELECT (f.is_draft = 0 OR f.created_by = ?) AND `+e.ofFile(v)+` FROM file f WHERE f.id = ?`, v.Self(), id).Scan(&hers)
+	if err == nil && !hers {
+		err = Refusing(404, i18n.T("file.none", "There's no such file, or it isn't yours to see."))
+	}
+	return err
 }
 
 func (e *Engine) FileRow(ctx context.Context, q Queryer, id int64) (*FileInfo, string, error) {
@@ -252,19 +270,22 @@ func (e *Engine) RemoveFile(ctx context.Context, v *Viewer, id int64) error {
 		if err != nil {
 			return err
 		}
+		if err := e.heardFile(w.Ctx, w.Tx, v, id); err != nil {
+			return err
+		}
 		if e.scoped["file"] != nil {
 			if _, err = w.Readable(f.Record); err == nil {
 				err = w.scoped("file", id, ToDelete, i18n.T("file.cant_remove", "You can't remove this file."))
 			}
 		} else if f.By != nil && f.By == w.Me() {
 			_, err = w.Readable(f.Record)
-		} else if _, _, err = w.Mine(object, f.Record); err != nil {
-			var refusal *Error
-			if errors.As(err, &refusal) && refusal.Status == 404 {
-				err = Refusing(404, i18n.T("file.none", "There's no such file, or it isn't yours to see."))
-			}
+		} else {
+			_, _, err = w.Mine(object, f.Record)
 		}
-		if err != nil {
+		var refusal *Error
+		if errors.As(err, &refusal) && refusal.Status == 404 {
+			return Refusing(404, i18n.T("file.none", "There's no such file, or it isn't yours to see."))
+		} else if err != nil {
 			return err
 		}
 		sha = f.sha

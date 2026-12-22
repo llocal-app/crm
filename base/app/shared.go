@@ -16,6 +16,9 @@ import (
 type shared struct{ *App }
 
 func (on shared) add(method, pattern string, h http.HandlerFunc) {
+	if on.leftOut(pattern) {
+		h = http.NotFound
+	}
 	if on.Find(chi.NewRouteContext(), method, pattern) != pattern {
 		on.handlers[method+" "+pattern] = h
 		on.MethodFunc(method, pattern, h)
@@ -29,7 +32,7 @@ func (on shared) Patch(pattern string, h http.HandlerFunc)  { on.add(http.Method
 func (on shared) Delete(pattern string, h http.HandlerFunc) { on.add(http.MethodDelete, pattern, h) }
 
 func (on shared) Tool(route string, t kit.Tool) {
-	if on.tooled[route] {
+	if _, pattern, _ := strings.Cut(route, " "); on.tooled[route] || on.leftOut(pattern) {
 		return
 	}
 	said := on.worded(t)
@@ -47,13 +50,21 @@ func (a *App) Tool(route string, t kit.Tool) {
 	a.App.Tool(route, a.worded(t))
 }
 
-// Without takes out shared routes that an app has no use for, and the tools on them.
+// Without takes out shared routes that an app has no use for, and the tools on them: one, or all that start with a path.
 func (a *App) Without(routes ...string) {
 	for _, route := range routes {
-		method, pattern, _ := strings.Cut(route, " ")
+		method, pattern, one := strings.Cut(route, " ")
+		if !one {
+			a.without = append(a.without, route)
+			continue
+		}
 		a.tooled[route] = true
 		a.MethodFunc(method, pattern, http.NotFound)
 	}
+}
+
+func (a *App) leftOut(pattern string) bool {
+	return slices.ContainsFunc(a.without, func(path string) bool { return strings.HasPrefix(pattern, path) })
 }
 
 func (a *App) Alias(tool, old string) { a.aliases[tool] = old }

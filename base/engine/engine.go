@@ -50,6 +50,7 @@ type Viewer struct {
 	Teams   []int64
 	Mates   []int64
 	Key     int64
+	Machine string // the key or address it came by. It writes under its maker's id, and is not its maker
 	Admin   bool
 	Through string
 	AsRole  bool
@@ -59,7 +60,7 @@ type Viewer struct {
 }
 
 func (v *Viewer) Self() int64 {
-	if v == nil || v.AsRole {
+	if v == nil || v.AsRole || v.Machine != "" {
 		return 0
 	}
 	return v.ID

@@ -42,7 +42,7 @@ type Run struct {
 
 const RunsSQL = `SELECT r.id, v.flow_id, f.name, v.number, r.record_id, o.name, r.state, r.outcome, r.worked_ms, r.step, v.steps, r.wake_at,
 	(SELECT id FROM approval WHERE flow_run_id = r.id AND state = 'pending'), r.depth, r.error, r.started_at, r.ended_at, r.steps_done,
-	v.trigger_kind, r.cause, (SELECT json_group_array(key) FROM json_each(r.changed)), u.name
+	v.trigger_kind, r.cause, (SELECT json_group_array(key) FROM json_each(r.changed)), coalesce(u.name, r.cause->>'by_name')
 	FROM flow_run r JOIN flow_version v ON v.id = r.flow_version_id JOIN flow f ON f.id = v.flow_id LEFT JOIN record rec ON rec.id = r.record_id LEFT JOIN _object o ON o.id = rec.object_id
 	LEFT JOIN _user u ON u.id = r.started_by`
 

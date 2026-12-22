@@ -37,12 +37,20 @@ func (s *Select) audience(c string) string {
 	if s.free {
 		return "1"
 	}
-	may := []string{c + ".audience IS NULL"}
-	if me := s.v.Self(); me != 0 {
-		may = append(may, fmt.Sprintf("EXISTS (SELECT 1 FROM item ai WHERE ai.conversation_id = %s.id AND ai.created_by = %d)", c, me))
+	me := s.v.Self()
+	if me == 0 {
+		return c + ".audience IS NULL"
+	}
+	return fmt.Sprintf(`(%[1]s.audience IS NULL OR EXISTS (SELECT 1 FROM item ai WHERE ai.conversation_id = %[1]s.id AND ai.created_by = %[2]d)
+		OR EXISTS (SELECT 1 FROM conversation_link al WHERE al.conversation_id = %[1]s.id AND al.reason IN ('put', 'source') AND %[3]s))`, c, me, s.keptFor(c+".audience", "al.record_id"))
+}
+
+// keptFor is whether the viewer is one of those an audience names, on that record.
+func (s *Select) keptFor(audience, record string) string {
+	may := []string{audience + " IS NULL"}
+	if s.v.Self() != 0 {
 		for _, a := range s.e.audiences {
-			may = append(may, fmt.Sprintf(`EXISTS (SELECT 1 FROM conversation_link al WHERE al.conversation_id = %[1]s.id AND al.reason IN ('put', 'source') AND %[1]s.audience IN (SELECT '%[2]s:' || id FROM (%[3]s)))`,
-				c, a.Kind, a.Among(s.v, "al.record_id")))
+			may = append(may, fmt.Sprintf("%s IN (SELECT '%s:' || id FROM (%s))", audience, a.Kind, a.Among(s.v, record)))
 		}
 	}
 	return "(" + strings.Join(may, " OR ") + ")"

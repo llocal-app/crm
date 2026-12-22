@@ -128,22 +128,21 @@ func (e *Engine) BinnedActivities(ctx context.Context, v *Viewer) ([]map[string]
 	}
 	c := e.Catalog()
 	s := e.Select(c, v, c.ByName["record"], false)
-	err := Each(ctx, e.db, fmt.Sprintf(`SELECT b.id, b.kind, b.said, b.deleted_at, b.deleted_by, u.name, r.id, r.object_id, r.name, (%s) IS 1
+	err := Each(ctx, e.db, fmt.Sprintf(`SELECT b.id, b.kind, b.said, b.deleted_at, b.deleted_by, u.name, r.id, r.object_id, r.name
 		FROM item_bin b LEFT JOIN "_user" u ON u.id = b.deleted_by LEFT JOIN record r ON r.id = b.record_id
-		WHERE b.created_by = ?1 OR b.deleted_by = ?1 OR ?2 AND b.kept->>'$.conversation[0].audience' IS NULL ORDER BY b.deleted_at DESC, b.id DESC LIMIT 200`, s.Whichever("r")), []any{v.ID, v.Admin}, func(rows *sql.Rows) error {
+		WHERE %s ORDER BY b.deleted_at DESC, b.id DESC LIMIT 200`, s.theirBin()), nil, func(rows *sql.Rows) error {
 		var id int64
 		var kind, said, at string
 		var by, record, object sql.NullInt64
 		var who, name sql.NullString
-		var sees bool
-		if err := rows.Scan(&id, &kind, &said, &at, &by, &who, &record, &object, &name, &sees); err != nil {
+		if err := rows.Scan(&id, &kind, &said, &at, &by, &who, &record, &object, &name); err != nil {
 			return err
 		}
 		row := map[string]any{"id": id, "kind": kind, "said": said, "deleted_at": at, "deleted_by": nil, "deleted_by.name": nil}
 		if by.Valid {
 			row["deleted_by"], row["deleted_by.name"] = by.Int64, who.String
 		}
-		if record.Valid && sees && c.ByID[object.Int64] != nil {
+		if record.Valid && c.ByID[object.Int64] != nil {
 			o := c.ByID[object.Int64]
 			row["on"] = map[string]any{"id": record.Int64, "object": o.Name, "name": e.Called(v, o, name.String)}
 		}
@@ -153,18 +152,25 @@ func (e *Engine) BinnedActivities(ctx context.Context, v *Viewer) ([]map[string]
 	return out, err
 }
 
+// theirBin is what somebody wrote, or removed and may still read, on a record they still read.
+func (s *Select) theirBin() string {
+	me, removed := s.v.Self(), "1"
+	if !s.v.Admin {
+		removed = fmt.Sprintf("b.deleted_by = %d", me)
+	}
+	kept := `coalesce(b.kept->>'$.conversation[0].audience', (SELECT audience FROM conversation WHERE id = b.kept->>'$.item[0].conversation_id'))`
+	return fmt.Sprintf("(b.created_by = %d OR %s AND %s) AND (r.id IS NULL OR (%s) IS 1)", me, removed, s.keptFor(kept, "b.record_id"), s.Whichever("r"))
+}
+
 func (e *Engine) RestoreActivity(ctx context.Context, v *Viewer, id int64) error {
+	if v == nil || v.ID == 0 {
+		return Refusing(404, i18n.T("bin.not_there", "That isn't in the Recycle Bin."))
+	}
 	return e.Write(ctx, v, func(w *Work) error {
 		var kept string
-		var by, deleter sql.NullInt64
-		var open bool
-		err := w.Tx.QueryRowContext(w.Ctx, `SELECT kept, created_by, deleted_by, kept->>'$.conversation[0].audience' IS NULL FROM item_bin WHERE id = ?`, id).Scan(&kept, &by, &deleter, &open)
-		mine := w.V != nil && w.V.ID != 0 && (by.Int64 == w.V.ID || deleter.Int64 == w.V.ID || w.V.Admin && open)
-		switch {
-		case err == sql.ErrNoRows || err == nil && !mine:
-			return Refusing(404, i18n.T("bin.not_there", "That isn't in the Recycle Bin."))
-		case err != nil:
-			return err
+		s := e.Select(w.C, v, w.C.ByName["record"], false)
+		if err := w.Tx.QueryRowContext(w.Ctx, `SELECT b.kept FROM item_bin b LEFT JOIN record r ON r.id = b.record_id WHERE b.id = ? AND `+s.theirBin(), id).Scan(&kept); err != nil {
+			return CmpErr(Ignore(err, sql.ErrNoRows), Refusing(404, i18n.T("bin.not_there", "That isn't in the Recycle Bin.")))
 		}
 		var b map[string][]map[string]any
 		d := json.NewDecoder(bytes.NewReader([]byte(kept)))
@@ -232,6 +238,9 @@ func (e *Engine) RestoreActivity(ctx context.Context, v *Viewer, id int64) error
 					return err
 				}
 				return w.keptFiles(rich.Stored(doc), records, id, b["item"][0]["created_by"])
+			},
+			func() error {
+				return w.scoped("item", id, ToMake, i18n.T("talk.cant_write", "You can't comment here."))
 			},
 		} {
 			if err := step(); err != nil {
