@@ -283,10 +283,8 @@ func TestEveryChangeSaysWhereToLook(t *testing.T) {
 		if method == "GET" {
 			continue
 		}
-		if !slices.ContainsFunc(seenAt, func(p struct{ method, route, page string }) bool {
-			return (p.method == "" || p.method == method) && (route == p.route || strings.HasPrefix(route, p.route+"/"))
-		}) {
-			t.Errorf("%s (%s %s) says nowhere a person sees what it did: give its route a page in seenAt", tool.Name, method, route)
+		if !c.api.Shows(method, route) {
+			t.Errorf("%s (%s %s) says nowhere a person sees what it did: give its route a page in pages.go", tool.Name, method, route)
 		}
 	}
 

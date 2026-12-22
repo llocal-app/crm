@@ -1,0 +1,118 @@
+package app
+
+import (
+	"context"
+	"io/fs"
+	"log"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/llocal-app/crm/base/engine"
+	"github.com/llocal-app/crm/base/i18n"
+
+	"llocal.app/kit"
+	"llocal.app/kit/recipe"
+)
+
+type Spec struct {
+	Name    string
+	Title   string
+	Version string
+	Words   fs.FS
+	Skills  fs.FS
+	Guide   []byte
+	Engine  []func(*engine.Engine)
+	Parts   []func(*App)
+}
+
+type App struct {
+	*kit.App
+	Spec
+	E    *engine.Engine
+	Live *Hub
+
+	Home      func(*engine.Viewer) string
+	Checklist func(context.Context, *engine.Viewer) ([]Step, error)
+	Beside    func(context.Context, *engine.Viewer, Ran) (map[string]any, error)
+	Mail      Mail
+	Ready     Ready
+
+	roles    []recipe.Role
+	fallback string
+	limits   *limits
+	registry
+}
+
+type registry struct {
+	acts      map[string]Act
+	settings  []Setting
+	places    []Place
+	called    map[string]Place
+	elsewhere map[string]i18n.Msg
+	seen      []Seen
+	aliases   map[string]string
+	tooled    map[string]bool
+	adds      map[string]more
+	makes     map[string]Draft
+}
+
+func Run(s Spec) {
+	i18n.Lay(s.Words)
+	engine.Register()
+	k := kit.New()
+	if _, err := Start(s, k); err != nil {
+		log.Fatal(err)
+	}
+	k.Run()
+}
+
+func Start(s Spec, k *kit.App) (*App, error) {
+	rec, err := recipe.Load("llocal.json")
+	if err != nil {
+		return nil, err
+	}
+	now, err := s.clock()
+	if err != nil {
+		return nil, err
+	}
+	key, err := s.sealKey()
+	if err != nil {
+		return nil, err
+	}
+	ctx := context.Background()
+	e, err := engine.Open(ctx, k.DB, s.Name, now, s.Engine...)
+	if err != nil {
+		return nil, err
+	}
+	a := &App{App: k, Spec: s, E: e, roles: rec.Roles, limits: newLimits(),
+		registry: registry{acts: map[string]Act{}, called: map[string]Place{}, elsewhere: map[string]i18n.Msg{}, aliases: map[string]string{}, tooled: map[string]bool{}, adds: map[string]more{}, makes: map[string]Draft{}}}
+	_, a.fallback = rec.RoleNames()
+	a.Home, a.Checklist = a.home, a.steps
+	a.Live = newHub(a.Viewer, e.Sees)
+	e.People, e.Data, e.URL, e.Changed = a.person, k.Files, os.Getenv("LLOCAL_URL"), a.Live.publish
+	e.SetKey(key)
+	for _, part := range s.Parts {
+		part(a)
+	}
+	a.places = placed(a.places)
+	a.seen = append(a.seen, seen...)
+	on := shared{a}
+	for _, routes := range []func(shared){a.recordRoutes, a.screenRoutes, a.stageRoutes, a.timelineRoutes, a.sameRoutes, a.flowRoutes, a.reportRoutes, a.dashboardRoutes,
+		a.accessRoutes, a.myRoutes, a.setupRoutes, a.importRoutes, a.integrationRoutes, a.skillRoutes, a.workRoutes} {
+		routes(on)
+	}
+	return a, a.readyMade(ctx)
+}
+
+// clock is the time, or where <NAME>_CLOCK is set the one moment it stops at: the same figures on every screen photographed.
+func (s Spec) clock() (func() time.Time, error) {
+	at := os.Getenv(s.env("CLOCK"))
+	if at == "" {
+		return time.Now, nil
+	}
+	stopped, err := time.Parse(time.RFC3339, at)
+	return func() time.Time { return stopped }, err
+}
+
+func (s Spec) env(name string) string { return strings.ToUpper(s.Name) + "_" + name }

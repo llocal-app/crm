@@ -5,9 +5,8 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/llocal-app/crm/base/app"
 	base "github.com/llocal-app/crm/base/engine"
-
-	"llocal.app/kit"
 
 	"github.com/llocal-app/crm/engine"
 )
@@ -51,234 +50,238 @@ import (
 //	POST   /api/setup/hours/{id}/default                         those hours become the default
 //	PUT    /api/setup/teams/{id}/hours                           {business_hours_id}: the hours a team's cases count in; none for the default
 //	GET    /api/setup/mailboxes, POST, PATCH /{id}               support mailboxes, for an Admin
-func service(app *kit.App, a *api, live *hub) {
-	app.Get("/api/cases/views", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
+func (a *api) service() {
+	a.Get("/api/cases/views", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
 		return a.e.CaseViews(r.Context(), v, queueTeam(r))
 	}))
-	app.Get("/api/cases", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
+	a.Get("/api/cases", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
 		in := r.URL.Query()
 		limit, _ := strconv.Atoi(in.Get("limit"))
-		return a.e.CaseQueue(r.Context(), v, in.Get("view"), queueTeam(r), list(in.Get("fields")), in.Get("after"), limit)
+		return a.e.CaseQueue(r.Context(), v, in.Get("view"), queueTeam(r), app.List(in.Get("fields")), in.Get("after"), limit)
 	}))
-	app.Get("/api/cases/next", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
+	a.Get("/api/cases/next", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
 		after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
 		var seen []int64
-		for _, s := range list(r.URL.Query().Get("seen")) {
+		for _, s := range app.List(r.URL.Query().Get("seen")) {
 			if n, err := strconv.ParseInt(s, 10, 64); err == nil {
 				seen = append(seen, n)
 			}
 		}
 		return a.e.NextCase(r.Context(), v, r.URL.Query().Get("view"), queueTeam(r), after, seen)
 	}))
-	app.Get("/api/cases/{id}/conversation", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
+	a.Get("/api/cases/{id}/conversation", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
 		before, _ := strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
 		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-		return a.e.CaseConversation(r.Context(), v, id(r), before, limit)
+		return a.e.CaseConversation(r.Context(), v, app.ID(r), before, limit)
 	}))
-	app.Post("/api/cases/{id}/submit", a.as(a.submitCase(nil)))
-	app.Post("/api/cases/{id}/reply", a.as(a.submitCase(func(s *engine.Submission) { s.Kind = "reply" })))
-	app.Post("/api/cases/{id}/note", a.as(a.submitCase(func(s *engine.Submission) { s.Kind, s.Status = "note", "" })))
-	app.Post("/api/cases/{id}/solve", a.as(a.submitCase(func(s *engine.Submission) {
+	a.Post("/api/cases/{id}/submit", a.As(a.submitCase(nil)))
+	a.Post("/api/cases/{id}/reply", a.As(a.submitCase(func(s *engine.Submission) { s.Kind = "reply" })))
+	a.Post("/api/cases/{id}/note", a.As(a.submitCase(func(s *engine.Submission) { s.Kind, s.Status = "note", "" })))
+	a.Post("/api/cases/{id}/solve", a.As(a.submitCase(func(s *engine.Submission) {
 		if s.Kind = ""; s.Body != "" {
 			s.Kind = "reply"
 		}
 		s.Status = "solved"
 	})))
-	app.Post("/api/cases/{id}/replies/{item}/resend", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
+	a.Post("/api/cases/{id}/replies/{item}/resend", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
 		item, _ := strconv.ParseInt(r.PathValue("item"), 10, 64)
-		return nil, a.e.Resend(r.Context(), v, id(r), item)
+		return nil, a.e.Resend(r.Context(), v, app.ID(r), item)
 	}))
-	app.Get("/api/cases/{id}/clocks", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
+	a.Get("/api/cases/{id}/clocks", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
 		if r.URL.Query().Has("priority") {
-			return a.e.ClocksAt(r.Context(), v, id(r), map[string]any{"priority": r.URL.Query().Get("priority")})
+			return a.e.ClocksAt(r.Context(), v, app.ID(r), map[string]any{"priority": r.URL.Query().Get("priority")})
 		}
-		return a.e.Clocks(r.Context(), v, id(r))
+		return a.e.Clocks(r.Context(), v, app.ID(r))
 	}))
-	app.Post("/api/cases/{id}/merge", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
+	a.Post("/api/cases/{id}/merge", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in struct {
 			Into int64 `json:"into"`
 		}
-		if err := sent(r, &in); err != nil {
+		if err := app.Sent(r, &in); err != nil {
 			return nil, err
 		}
-		if err := a.e.MergeCase(r.Context(), v, id(r), in.Into); err != nil {
+		if err := a.e.MergeCase(r.Context(), v, app.ID(r), in.Into); err != nil {
 			return nil, err
 		}
 		return a.e.Get(r.Context(), v, "case", in.Into, nil)
 	}))
-	app.Post("/api/cases/{id}/split", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
+	a.Post("/api/cases/{id}/split", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in engine.Split
-		if err := sent(r, &in); err != nil {
+		if err := app.Sent(r, &in); err != nil {
 			return nil, err
 		}
-		return a.e.SplitCase(r.Context(), v, id(r), in)
+		return a.e.SplitCase(r.Context(), v, app.ID(r), in)
 	}))
-	app.Post("/api/cases/{id}/split/undo", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
-		from, err := a.e.UndoSplit(r.Context(), v, id(r))
+	a.Post("/api/cases/{id}/split/undo", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
+		from, err := a.e.UndoSplit(r.Context(), v, app.ID(r))
 		if err != nil {
 			return nil, err
 		}
 		return a.e.Get(r.Context(), v, "case", from, nil)
 	}))
-	app.Get("/api/cases/{id}/ratings", a.as(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.Ratings(r.Context(), v, id(r)) }))
-	app.Get("/api/cases/{id}/customer-links", a.as(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.CustomerLinks(r.Context(), v, id(r)) }))
-	app.Get("/api/cases/{id}/presence", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
-		if _, err := a.e.Get(r.Context(), v, "case", id(r), []string{"id"}); err != nil {
+	a.Get("/api/cases/{id}/ratings", a.As(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.Ratings(r.Context(), v, app.ID(r)) }))
+	a.Get("/api/cases/{id}/customer-links", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
+		return a.e.CustomerLinks(r.Context(), v, app.ID(r))
+	}))
+	a.Get("/api/cases/{id}/presence", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
+		if _, err := a.e.Get(r.Context(), v, "case", app.ID(r), []string{"id"}); err != nil {
 			return nil, err
 		}
-		return live.present(id(r), v.ID), nil
+		return a.Live.Present(base.Event{Object: "case", ID: app.ID(r)}, v.ID), nil
 	}))
-	app.Post("/api/cases/{id}/presence", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
+	a.Post("/api/cases/{id}/presence", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in struct {
 			Typing string `json:"typing"`
 		}
-		if err := sent(r, &in); err != nil {
+		if err := app.Sent(r, &in); err != nil {
 			return nil, err
 		}
 		if in.Typing != "" && in.Typing != "reply" && in.Typing != "note" {
 			return nil, &base.Error{Status: 400, Text: `Typing is "", "reply" or "note".`}
 		}
-		if _, err := a.e.Get(r.Context(), v, "case", id(r), []string{"id"}); err != nil {
+		if _, err := a.e.Get(r.Context(), v, "case", app.ID(r), []string{"id"}); err != nil {
 			return nil, err
 		}
-		live.arrive(id(r), v, in.Typing)
+		a.Live.Arrive(base.Event{Object: "case", ID: app.ID(r)}, v, in.Typing)
 		return nil, nil
 	}))
-	app.Delete("/api/cases/{id}/presence", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
-		live.leave(id(r), v.ID)
+	a.Delete("/api/cases/{id}/presence", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
+		a.Live.Leave(base.Event{Object: "case", ID: app.ID(r)}, v.ID)
 		return nil, nil
 	}))
-	app.Get("/api/cases/{id}/macros/{macro}", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
+	a.Get("/api/cases/{id}/macros/{macro}", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
 		macro, _ := strconv.ParseInt(r.PathValue("macro"), 10, 64)
-		return a.e.ApplyMacro(r.Context(), v, id(r), macro)
+		return a.e.ApplyMacro(r.Context(), v, app.ID(r), macro)
 	}))
-	app.Get("/api/macros", a.as(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.Macros(r.Context(), v) }))
-	saveMacro := a.as(func(v *base.Viewer, r *http.Request) (any, error) {
+	a.Get("/api/macros", a.As(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.Macros(r.Context(), v) }))
+	saveMacro := a.As(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in engine.Macro
-		if err := sent(r, &in); err != nil {
+		if err := app.Sent(r, &in); err != nil {
 			return nil, err
 		}
-		in.ID = id(r)
+		in.ID = app.ID(r)
 		saved, err := a.e.SaveMacro(r.Context(), v, in)
 		return map[string]int64{"id": saved}, err
 	})
-	app.Post("/api/macros", saveMacro)
-	app.Patch("/api/macros/{id}", saveMacro)
-	app.Delete("/api/macros/{id}", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
-		return nil, a.e.RemoveMacro(r.Context(), v, id(r))
+	a.Post("/api/macros", saveMacro)
+	a.Patch("/api/macros/{id}", saveMacro)
+	a.Delete("/api/macros/{id}", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
+		return nil, a.e.RemoveMacro(r.Context(), v, app.ID(r))
 	}))
-	app.Get("/api/articles/search", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
+	a.Get("/api/articles/search", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
 		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
 		return a.e.SearchArticles(r.Context(), v, r.URL.Query().Get("q"), limit)
 	}))
-	app.Get("/api/articles/{id}/insert", a.as(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.InsertArticle(r.Context(), v, id(r)) }))
-	app.Get("/api/articles/{id}/versions", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
-		return a.e.ArticleVersions(r.Context(), v, id(r))
+	a.Get("/api/articles/{id}/insert", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
+		return a.e.InsertArticle(r.Context(), v, app.ID(r))
 	}))
-	app.Post("/api/articles/{id}/publish", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
-		if err := a.e.Publish(r.Context(), v, id(r)); err != nil {
+	a.Get("/api/articles/{id}/versions", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
+		return a.e.ArticleVersions(r.Context(), v, app.ID(r))
+	}))
+	a.Post("/api/articles/{id}/publish", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
+		if err := a.e.Publish(r.Context(), v, app.ID(r)); err != nil {
 			return nil, err
 		}
-		return a.e.Get(r.Context(), v, "article", id(r), nil)
+		return a.e.Get(r.Context(), v, "article", app.ID(r), nil)
 	}))
-	app.Post("/api/articles/{id}/unpublish", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
-		if err := a.e.Unpublish(r.Context(), v, id(r)); err != nil {
+	a.Post("/api/articles/{id}/unpublish", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
+		if err := a.e.Unpublish(r.Context(), v, app.ID(r)); err != nil {
 			return nil, err
 		}
-		return a.e.Get(r.Context(), v, "article", id(r), nil)
+		return a.e.Get(r.Context(), v, "article", app.ID(r), nil)
 	}))
-	app.Get("/api/suspended", a.as(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.Suspended(r.Context(), v) }))
-	app.Post("/api/suspended/{id}/release", a.as(func(v *base.Viewer, r *http.Request) (any, error) { return nil, a.e.Release(r.Context(), v, id(r)) }))
-	app.Delete("/api/suspended/{id}", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
-		return nil, a.e.Discard(r.Context(), v, id(r), r.URL.Query().Get("block") == "true")
+	a.Get("/api/suspended", a.As(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.Suspended(r.Context(), v) }))
+	a.Post("/api/suspended/{id}/release", a.As(func(v *base.Viewer, r *http.Request) (any, error) { return nil, a.e.Release(r.Context(), v, app.ID(r)) }))
+	a.Delete("/api/suspended/{id}", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
+		return nil, a.e.Discard(r.Context(), v, app.ID(r), r.URL.Query().Get("block") == "true")
 	}))
-	app.Get("/api/setup/sla", a.as(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.SLAPolicies(r.Context(), v) }))
-	saveSLA := a.as(func(v *base.Viewer, r *http.Request) (any, error) {
+	a.Get("/api/setup/sla", a.As(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.SLAPolicies(r.Context(), v) }))
+	saveSLA := a.As(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in engine.SLAPolicy
-		if err := sent(r, &in); err != nil {
+		if err := app.Sent(r, &in); err != nil {
 			return nil, err
 		}
-		in.ID = id(r)
+		in.ID = app.ID(r)
 		saved, err := a.e.SaveSLAPolicy(r.Context(), v, in)
 		return map[string]int64{"id": saved}, err
 	})
-	app.Post("/api/setup/sla", saveSLA)
-	app.Patch("/api/setup/sla/{id}", saveSLA)
-	app.Delete("/api/setup/sla/{id}", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
-		return nil, a.e.RemoveSLAPolicy(r.Context(), v, id(r))
+	a.Post("/api/setup/sla", saveSLA)
+	a.Patch("/api/setup/sla/{id}", saveSLA)
+	a.Delete("/api/setup/sla/{id}", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
+		return nil, a.e.RemoveSLAPolicy(r.Context(), v, app.ID(r))
 	}))
-	app.Get("/api/setup/holidays", a.as(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.Holidays(r.Context(), v) }))
-	saveHoliday := a.as(func(v *base.Viewer, r *http.Request) (any, error) {
+	a.Get("/api/setup/holidays", a.As(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.Holidays(r.Context(), v) }))
+	saveHoliday := a.As(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in engine.Holiday
-		if err := sent(r, &in); err != nil {
+		if err := app.Sent(r, &in); err != nil {
 			return nil, err
 		}
-		in.ID = id(r)
+		in.ID = app.ID(r)
 		saved, err := a.e.SaveHoliday(r.Context(), v, in)
 		return map[string]int64{"id": saved}, err
 	})
-	app.Post("/api/setup/holidays", saveHoliday)
-	app.Patch("/api/setup/holidays/{id}", saveHoliday)
-	app.Delete("/api/setup/holidays/{id}", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
-		return nil, a.e.RemoveHoliday(r.Context(), v, id(r))
+	a.Post("/api/setup/holidays", saveHoliday)
+	a.Patch("/api/setup/holidays/{id}", saveHoliday)
+	a.Delete("/api/setup/holidays/{id}", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
+		return nil, a.e.RemoveHoliday(r.Context(), v, app.ID(r))
 	}))
-	app.Get("/api/setup/hours", a.as(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.Schedules(r.Context(), v) }))
-	saveHours := a.as(func(v *base.Viewer, r *http.Request) (any, error) {
+	a.Get("/api/setup/hours", a.As(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.Schedules(r.Context(), v) }))
+	saveHours := a.As(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in engine.Schedule
-		if err := sent(r, &in); err != nil {
+		if err := app.Sent(r, &in); err != nil {
 			return nil, err
 		}
-		in.ID = id(r)
+		in.ID = app.ID(r)
 		saved, err := a.e.SaveSchedule(r.Context(), v, in)
 		return map[string]int64{"id": saved}, err
 	})
-	app.Post("/api/setup/hours", saveHours)
-	app.Patch("/api/setup/hours/{id}", saveHours)
-	app.Delete("/api/setup/hours/{id}", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
-		return nil, a.e.RemoveSchedule(r.Context(), v, id(r))
+	a.Post("/api/setup/hours", saveHours)
+	a.Patch("/api/setup/hours/{id}", saveHours)
+	a.Delete("/api/setup/hours/{id}", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
+		return nil, a.e.RemoveSchedule(r.Context(), v, app.ID(r))
 	}))
-	app.Post("/api/setup/hours/{id}/default", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
-		return nil, a.e.MakeDefault(r.Context(), v, id(r))
+	a.Post("/api/setup/hours/{id}/default", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
+		return nil, a.e.MakeDefault(r.Context(), v, app.ID(r))
 	}))
-	app.Put("/api/setup/teams/{id}/hours", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
+	a.Put("/api/setup/teams/{id}/hours", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in struct {
 			Hours *int64 `json:"business_hours_id"`
 		}
-		if err := sent(r, &in); err != nil {
+		if err := app.Sent(r, &in); err != nil {
 			return nil, err
 		}
-		return nil, a.e.SetTeamHours(r.Context(), v, id(r), in.Hours)
+		return nil, a.e.SetTeamHours(r.Context(), v, app.ID(r), in.Hours)
 	}))
-	app.Put("/api/cases/{id}/hours", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
+	a.Put("/api/cases/{id}/hours", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in struct {
 			Hours *int64 `json:"business_hours_id"`
 		}
-		if err := sent(r, &in); err != nil {
+		if err := app.Sent(r, &in); err != nil {
 			return nil, err
 		}
 		var to any
 		if in.Hours != nil {
 			to = *in.Hours
 		}
-		if err := a.e.Update(r.Context(), v, "case", id(r), map[string]any{"business_hours_id": to}, nil); err != nil {
+		if err := a.e.Update(r.Context(), v, "case", app.ID(r), map[string]any{"business_hours_id": to}, nil); err != nil {
 			return nil, err
 		}
-		return a.e.Clocks(r.Context(), v, id(r))
+		return a.e.Clocks(r.Context(), v, app.ID(r))
 	}))
-	app.Get("/api/setup/mailboxes", a.as(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.Mailboxes(r.Context(), v) }))
-	saveMailbox := a.as(func(v *base.Viewer, r *http.Request) (any, error) {
+	a.Get("/api/setup/mailboxes", a.As(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.Mailboxes(r.Context(), v) }))
+	saveMailbox := a.As(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in engine.MailboxSpec
-		if err := sent(r, &in); err != nil {
+		if err := app.Sent(r, &in); err != nil {
 			return nil, err
 		}
-		in.ID = id(r)
+		in.ID = app.ID(r)
 		saved, err := a.e.SaveMailbox(r.Context(), v, in)
 		return map[string]int64{"id": saved}, err
 	})
-	app.Post("/api/setup/mailboxes", saveMailbox)
-	app.Patch("/api/setup/mailboxes/{id}", saveMailbox)
-	help(app, a)
-	serviceTools(app)
+	a.Post("/api/setup/mailboxes", saveMailbox)
+	a.Patch("/api/setup/mailboxes/{id}", saveMailbox)
+	a.help()
+	a.serviceTools()
 }
 
 // submitCase is the reply box's one act, answered with what it did and the case as it is
@@ -287,17 +290,17 @@ func service(app *kit.App, a *api, live *hub) {
 func (a *api) submitCase(fixed func(*engine.Submission)) func(*base.Viewer, *http.Request) (any, error) {
 	return func(v *base.Viewer, r *http.Request) (any, error) {
 		var in engine.Submission
-		if err := sent(r, &in); err != nil {
+		if err := app.Sent(r, &in); err != nil {
 			return nil, err
 		}
 		if fixed != nil {
 			fixed(&in)
 		}
-		did, err := a.e.Submit(r.Context(), v, id(r), in)
+		did, err := a.e.Submit(r.Context(), v, app.ID(r), in)
 		if err != nil {
 			return nil, err
 		}
-		kase, err := a.e.Get(r.Context(), v, "case", id(r), nil)
+		kase, err := a.e.Get(r.Context(), v, "case", app.ID(r), nil)
 		// Handed to someone the person shares no team with, it is no longer theirs to read: it was done all the same.
 		if refusal := (*base.Error)(nil); errors.As(err, &refusal) && refusal.Status == http.StatusNotFound {
 			return map[string]any{"submitted": did, "case": nil}, nil

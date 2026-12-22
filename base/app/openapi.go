@@ -3,14 +3,14 @@ package app
 import (
 	"net/http"
 
-	base "github.com/llocal-app/crm/base/engine"
+	"github.com/llocal-app/crm/base/engine"
 )
 
 // openAPI describes the API a key opens, as OpenAPI 3.1, made from the catalog as the asker
 // sees it: a path for each object's records, with a schema of its fields, custom ones
 // included, so it needs no keeping up by hand and says only what the asker may read.
-func (a *api) openAPI(v *base.Viewer, r *http.Request) (any, error) {
-	c := a.e.For(v)
+func (a *App) openAPI(v *engine.Viewer, r *http.Request) (any, error) {
+	c := a.E.For(v)
 	type obj = map[string]any
 	ref := func(name string) obj { return obj{"$ref": "#/components/schemas/" + name} }
 	text := obj{"type": "string"}
@@ -116,8 +116,8 @@ func (a *api) openAPI(v *base.Viewer, r *http.Request) (any, error) {
 	}
 	return obj{
 		"openapi":    "3.1.0",
-		"info":       obj{"title": c.Company.Name + " CRM", "version": "1", "description": "Every route answers as the key's role may. docs/INTEGRATIONS.md, in the CRM's repository, has the webhooks, the limits and examples."},
-		"servers":    []obj{{"url": a.e.Address("/api/v1")}},
+		"info":       obj{"title": c.Company.Name + " " + a.Title, "version": "1", "description": "Every route answers as the key's role may. docs/INTEGRATIONS.md, in its repository, has the webhooks, the limits and examples."},
+		"servers":    []obj{{"url": a.E.Address("/api/v1")}},
 		"security":   []obj{{"key": []string{}}},
 		"paths":      paths,
 		"components": obj{"schemas": schemas, "securitySchemes": obj{"key": obj{"type": "http", "scheme": "bearer", "description": "A key from Setup, API and webhooks, Keys."}}},

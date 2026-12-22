@@ -773,10 +773,11 @@ func TestSeed(t *testing.T) {
 	} {
 		must(app.DB.Exec(`UPDATE stage SET guidance = ? WHERE id = ?`, guidance, stages[stage]))
 	}
-	svc, err := setup(app)
+	a, err := setup(app)
 	if err != nil {
 		t.Fatal(err)
 	}
+	svc := a.e
 	ago := func(days, hour int) string { return at(-days, hour, 12) }
 	ask := func(person int, method, path string, body any) map[string]any {
 		t.Helper()

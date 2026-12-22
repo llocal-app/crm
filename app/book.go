@@ -13,9 +13,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/llocal-app/crm/base/app"
 	base "github.com/llocal-app/crm/base/engine"
-
-	"llocal.app/kit"
 
 	"github.com/llocal-app/crm/base/i18n"
 	"github.com/llocal-app/crm/engine"
@@ -34,14 +33,14 @@ var (
 	unsubscribes = &limiter{sent: map[[32]byte][]time.Time{}, most: 30}
 )
 
-func bookRoutes(app *kit.App, a *api) {
-	app.Get("/book/{slug}", a.bookPage)
-	app.Post("/book/{slug}", a.book)
-	app.Get("/book/manage/{token}", a.managePage)
-	app.Post("/book/manage/{token}", a.manage)
-	app.Get("/book/manage/{token}/meeting.ics", a.calendarFile)
-	app.Get("/unsubscribe/{token}", a.unsubscribePage)
-	app.Post("/unsubscribe/{token}", a.unsubscribe)
+func (a *api) bookRoutes() {
+	a.Get("/book/{slug}", a.bookPage)
+	a.Post("/book/{slug}", a.book)
+	a.Get("/book/manage/{token}", a.managePage)
+	a.Post("/book/manage/{token}", a.manage)
+	a.Get("/book/manage/{token}/meeting.ics", a.calendarFile)
+	a.Get("/unsubscribe/{token}", a.unsubscribePage)
+	a.Post("/unsubscribe/{token}", a.unsubscribe)
 }
 
 func private(w http.ResponseWriter) {
@@ -141,7 +140,7 @@ func (a *api) bookRefused(w http.ResponseWriter, r *http.Request, err error) {
 		a.bookState(w, r, http.StatusNotFound, "gone", "This page isn’t here", "The link may be old, or the page was turned off.", "", "")
 		return
 	}
-	failed(w, r, err, false)
+	app.Failed(w, r, err, false)
 }
 
 func (a *api) book(w http.ResponseWriter, r *http.Request) {
@@ -160,7 +159,7 @@ func (a *api) book(w http.ResponseWriter, r *http.Request) {
 		answers = append(answers, r.PostForm.Get("q"+strconv.Itoa(i)))
 	}
 	in := engine.Booking{Minutes: minutes, Start: r.PostForm.Get("start"), Name: r.PostForm.Get("name"), Email: r.PostForm.Get("email"), Answers: answers}
-	if v, err := a.people.viewer(r); err == nil && v != nil {
+	if v, err := a.Viewer(r); err == nil && v != nil {
 		in.By = v.ID
 	}
 	token, err := a.e.Book(r.Context(), r.PathValue("slug"), in)
@@ -361,7 +360,7 @@ func (a *api) manage(w http.ResponseWriter, r *http.Request) {
 	}
 	token := r.PathValue("token")
 	var by int64
-	if v, err := a.people.viewer(r); err == nil && v != nil {
+	if v, err := a.Viewer(r); err == nil && v != nil {
 		by = v.ID
 	}
 	var err error
@@ -391,7 +390,7 @@ func (a *api) manage(w http.ResponseWriter, r *http.Request) {
 	case refused:
 		a.bookState(w, r, refusal.Status, "clock", refusal.Error(), "Nothing was changed.", "Back to your meeting", "/book/manage/"+token)
 	default:
-		failed(w, r, err, false)
+		app.Failed(w, r, err, false)
 	}
 }
 
@@ -404,7 +403,7 @@ func (a *api) unsubscribePage(w http.ResponseWriter, r *http.Request) {
 	to, err := a.e.Unsubscriber(r.Context(), r.PathValue("token"))
 	switch {
 	case err != nil:
-		failed(w, r, err, false)
+		app.Failed(w, r, err, false)
 	case to == "":
 		a.badLink(w, r, "Nothing was changed. Write to us and we’ll stop the mail by hand.")
 	default:
@@ -421,7 +420,7 @@ func (a *api) unsubscribe(w http.ResponseWriter, r *http.Request) {
 	good, err := a.e.Unsubscribe(r.Context(), r.PathValue("token"))
 	switch {
 	case err != nil:
-		failed(w, r, err, false)
+		app.Failed(w, r, err, false)
 	case !good:
 		a.badLink(w, r, "Nothing was changed. Write to us and we’ll stop the mail by hand.")
 	default:

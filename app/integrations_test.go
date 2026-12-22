@@ -6,6 +6,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/llocal-app/crm/base/app"
 )
 
 // machine sends a request with a key, as a machine outside does, and answers the status and body.
@@ -90,7 +92,7 @@ func TestTheAPIForMachines(t *testing.T) {
 	if status, _ := c.machine(reader, "POST", "/api/v1/records/lead", map[string]any{"values": map[string]any{"last_name": "No"}}); status != 403 {
 		t.Errorf("a viewer's key wrote: %d", status)
 	}
-	for range keyWrites {
+	for range app.KeyWrites {
 		c.machine(reader, "PATCH", "/api/v1/records/lead/1", map[string]any{"values": map[string]any{}})
 	}
 	if status, said := c.machine(reader, "PATCH", "/api/v1/records/lead/1", map[string]any{"values": map[string]any{}}); status != 429 || !strings.Contains(said, "in a minute") {
@@ -125,13 +127,13 @@ func TestAnAddressTakesPostsFromOutside(t *testing.T) {
 	if status, said := c.post(path, "application/json", `[{"answers": {"email": "kim@example.com", "name": "Kim Lee"}}, {"answers": {}}]`); status != 200 || !strings.Contains(said, `"records":[{"outcome":"changed"`) {
 		t.Errorf("a list: %d %s", status, said)
 	}
-	if status, _ := c.post(path, "application/json", `{"a": "`+strings.Repeat("x", arriving)+`"}`); status != 413 {
+	if status, _ := c.post(path, "application/json", `{"a": "`+strings.Repeat("x", app.Arriving)+`"}`); status != 413 {
 		t.Errorf("too large: %d", status)
 	}
 	if status, said := c.post("/in/not-an-address", "application/json", `{}`); status != 404 || said != "There’s no address here." {
 		t.Errorf("no address: %d %s", status, said)
 	}
-	for range arrivals {
+	for range app.Arrivals {
 		c.post(path, "application/json", `{}`)
 	}
 	if status, _ := c.post(path, "application/json", `{}`); status != 429 {

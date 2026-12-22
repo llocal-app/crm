@@ -28,6 +28,7 @@ import (
 // someone: from their browser, or with agent as their AI agent.
 type crm struct {
 	*kit.App
+	api  *api
 	e    *engine.Engine
 	t    *testing.T
 	key  ed25519.PrivateKey
@@ -46,16 +47,16 @@ func start(t *testing.T) *crm {
 	installed(t, filepath.Join(data, "app.db"))
 	app := kit.New()
 	t.Cleanup(func() { app.DB.Close() })
-	e, err := setup(app)
+	a, err := setup(app)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		if err := base.Pinned(context.Background(), e.DB()); err != nil {
+		if err := base.Pinned(context.Background(), a.e.DB()); err != nil {
 			t.Errorf("a connection was left held to an old snapshot:\n%v", err)
 		}
 	})
-	return &crm{app, e, t, key, data}
+	return &crm{app, a, a.e, t, key, data}
 }
 
 var migrated []byte
