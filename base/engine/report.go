@@ -109,6 +109,7 @@ type Key struct {
 	Tone  string `json:"tone,omitempty"`
 	Color string `json:"color,omitempty"`
 	On    string `json:"on,omitempty"`
+	Query string `json:"query,omitempty"`
 }
 
 type Part struct {
@@ -532,7 +533,7 @@ func (p *plan) group(s *Select, by By) (*grouping, error) {
 		of := func(cut string) string { return "(SELECT " + cut + " FROM (SELECT " + day + " AS d))" }
 		expr, ok := map[string]string{
 			"day": day, "": "substr(" + day + ", 1, 7)", "month": "substr(" + day + ", 1, 7)", "year": "substr(" + day + ", 1, 4)",
-			"week":    of("date(d, '-' || strftime('%w', d) || ' days')"),
+			"week":    of(fmt.Sprintf("date(d, '-' || ((strftime('%%w', d) + %d) %% 7) || ' days')", (7-s.c.Company.WeekStart%7)%7)),
 			"quarter": of("substr(d, 1, 4) || '-Q' || ((CAST(substr(d, 6, 2) AS INTEGER) + 2) / 3)"),
 			"age":     of("CASE WHEN d IS NULL THEN NULL WHEN julianday(:today) - julianday(d) < 1 THEN 0 WHEN julianday(:today) - julianday(d) < 4 THEN 1 WHEN julianday(:today) - julianday(d) < 8 THEN 2 WHEN julianday(:today) - julianday(d) < 31 THEN 3 ELSE 4 END"),
 		}[by.By]

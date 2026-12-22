@@ -1,6 +1,6 @@
 // Package i18n renders sentences in a reader's language, from the same catalogs the screens read:
 // one JSON file a language, each key a message in ICU's MessageFormat (its arguments, plural,
-// select and number). The English is written in the code beside each key; en.json is extracted from
+// select, number, and date for a day like 2027-05-01). The English is written in the code beside each key; en.json is extracted from
 // the code, and every other file translates it. Catalogs stands under an app's own (Lay).
 package i18n
 
@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 )
@@ -226,6 +227,8 @@ func format(out *strings.Builder, lang, p string, args map[string]any, hash *flo
 			} else {
 				out.WriteString(Number(lang, n))
 			}
+		case "date":
+			out.WriteString(Day(lang, text(lang, v)))
 		case "lower":
 			s := text(lang, v)
 			r, size := utf8.DecodeRuneInString(s)
@@ -343,6 +346,18 @@ func Number(lang string, n float64) string {
 		digits = "-" + digits
 	}
 	return digits
+}
+
+// Day is a day like 2027-05-01 as a sentence says it.
+func Day(lang, date string) string {
+	day, err := time.Parse(time.DateOnly, date)
+	switch {
+	case err != nil:
+		return date
+	case lang == "pl":
+		return strconv.Itoa(day.Day()) + " " + strings.Fields("sty lut mar kwi maj cze lip sie wrz paź lis gru")[day.Month()-1]
+	}
+	return day.Format("Jan 2")
 }
 
 // Plural is the plural category CLDR gives a number in a language.

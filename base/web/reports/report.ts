@@ -685,8 +685,8 @@ export class ReportPage {
   }
   protected readonly queried = computed(() => ({ query: this.def()!.query ?? '', said: (query: string) => this.change({ query: query || undefined }) }));
   protected press(p: Picked) {
-    const opens = own(this.answer()!.lists)?.opens;
-    if (opens) opens(this.router, this.reports, { of: this.source(), at: p.at, label: p.label, count: p.cell.count, ...this.boardAsk() });
+    const answer = this.answer()!, opens = own(answer.lists)?.opens;
+    if (opens) opens(this.router, this.reports, { of: this.source(), def: this.def()!, answer, at: p.at, count: p.cell.count, ...this.boardAsk() }).then(said => said && this.toasts.show(said));
     else this.drill.set(p);
   }
   protected exportLink(figures: boolean) { return this.reports.exportLink(this.source(), figures, this.boardAsk()); }
@@ -855,7 +855,7 @@ export class ReportPage {
     if (!b && !named.trim()) return;
     try {
       const board = b ?? (await this.reports.saveDashboard({ name: named.trim(), folder: this.saved()!.folder, tiles: [], shared: this.saved()!.template ? [{ with: 'everyone' }] : this.saved()!.shared }));
-      await this.reports.addTile(board.id, this.saved()!.id);
+      await this.reports.addTile(board.id, { report_id: this.saved()!.id });
       this.naming.set(false);
       this.added.set({ id: board.id, name: board.name ?? named.trim(), made: !b });
     } catch (e) {

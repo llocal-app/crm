@@ -12,9 +12,9 @@ declare module '../parts' {
   interface Places { report: ReportKind }
 }
 
-export interface Point { of: number | Definition; at: At[]; label: string; count: number; period?: string; whose?: string }
-// `query` is the bar an app's own query language is written in, and `opens` its own way to the records behind a point.
-export interface ReportKind { quota?: string; hours?: Said; boards?: Record<string, string>; period?: string; query?: Type<unknown>; opens?: (router: Router, reports: ReportsApi, point: Point) => void }
+export interface Point { of: number | Definition; def: Definition; answer: Answer; at: At[]; count: number; period?: string; whose?: string }
+// `query` is the bar an app's own query language is written in, and `opens` its own way to the records behind a point, which may say something of them.
+export interface ReportKind { quota?: string; hours?: Said; boards?: Record<string, string>; period?: string; query?: Type<unknown>; opens?: (router: Router, reports: ReportsApi, point: Point) => Promise<string | undefined> }
 export const own = (object: string) => partOf('report', object);
 
 export interface By { field: string; by?: string }
@@ -29,7 +29,7 @@ export interface Definition {
 export interface Saved extends Standing { id: number; name: string; folder: string; template?: string; object: string; definition: Definition; updated_at: string }
 export interface Kind { name: string; title: string; about: string; how?: string; object: string; chart: ChartKind; during?: string; inputs: Field[] }
 
-export interface Key { value: any; label: string; tone?: string; color?: string; on?: string }
+export interface Key { value: any; label: string; tone?: string; color?: string; on?: string; query?: string }
 export interface Cell { count: number; values: (number | string | null)[]; of?: (number | null)[] }
 export interface Bucket extends Key, Cell { cells?: (Cell | null)[]; children?: Bucket[] }
 export interface Level { field: string; label: string; kind: string; by?: string; several?: boolean }
@@ -111,7 +111,7 @@ export class ReportsApi {
     return all;
   }
   gadget(kind: string, settings: Rec) { return firstValueFrom(this.http.get<unknown>(`/api/gadgets/${kind}`, { params: { settings: JSON.stringify(settings) } })); }
-  addTile(dashboard: number, report_id: number) { return firstValueFrom(this.http.post(`/api/dashboards/${dashboard}/tiles`, { report_id })); }
+  addTile(dashboard: number, tile: { report_id: number } | { kind: 'report'; settings: { definition: Definition }; title?: string; width?: number }) { return firstValueFrom(this.http.post(`/api/dashboards/${dashboard}/tiles`, tile)); }
 
   beside(def: Definition): { object: Obj; label: string; prefix: string } | undefined {
     const o = this.api.object(def.object);

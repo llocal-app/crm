@@ -208,7 +208,7 @@ e.Reports(engine.ReportKind{Name: "laying_up", Title: i18n.T("laying_up.title", 
 - An input's `Type` is a field's, or `object`, `field` (one of `Lookup`'s fields, of the types in `Of`), or `saved` (a saved thing of the kind `Lookup`).
 - `e.Queries("boat", func(ctx, v, query) ([]Filter, error))` reads an app's own query language: any report of boats is then narrowed by
   its `query` too. In the browser `add('report', '*', { query: Bar })` is the bar it is written in, given `query` and `said(query)`.
-- `add('report', 'boat', { opens })` opens the records behind a point the app's own way.
+- `add('report', 'boat', { opens })` opens the records behind a point the app's own way. A `Key` may carry the `Query` that finds the same.
 
 `a.Query` is the saved filters as a query, `a.Inputs`, `a.From` and `a.To` what was asked. `e.List`, `e.Turns` and
 `e.Spans` answer it. What each chart reads of a row's values:

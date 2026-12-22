@@ -343,6 +343,8 @@ export class Dashboards {
   protected when(it: Tile) {
     const d = it.report?.definition, period = lower(this.periodName());
     if (it.kind !== 'list' && this.listed(it)) return this.listed(it);
+    const of = Object.entries(this.value(this.answers().get((it as Placed).k), it)?.inputs ?? {}).filter(([name]) => name.endsWith('.name')).map(([, named]) => named).join(' · ');
+    if (of) return of;
     if (!d || !this.period()) return '';
     if (d.kind) return this.reports.kinds().find(k => k.name === d.kind)?.during ? period : '';
     if (d.date === '-') return t('dash.now', 'now');
@@ -351,7 +353,8 @@ export class Dashboards {
   }
   protected press(tile: Placed, picked: Picked) {
     const answer = this.value(this.answers().get(tile.k), tile)!, opens = own(answer.lists)?.opens;
-    if (opens) opens(this.router, this.reports, { of: tile.report_id ?? this.definition(tile)!, at: picked.at, label: picked.label, count: picked.cell.count, period: this.period() || undefined, whose: this.whose() === 'all' ? undefined : this.whose() });
+    const def = this.definition(tile)!, asked = { period: this.period() || undefined, whose: this.whose() === 'all' ? undefined : this.whose() };
+    if (opens) opens(this.router, this.reports, { of: tile.report_id ?? def, def, answer, at: picked.at, count: picked.cell.count, ...asked }).then(said => said && this.toasts.show(said));
     else this.drill.set({ tile, picked });
   }
   protected quotable(it: Tile) { const d = it.report?.definition; const quota = d && own(d.object)?.quota; return !!quota && (d.values ?? []).some(v => v.field === quota && v.fn === 'sum'); }

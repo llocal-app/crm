@@ -66,9 +66,9 @@ export abstract class Plot {
 
 export function daysAlong(from: number, to: number, room: number, wide = 62) {
   const days = Math.round((to - from) / day), fits = Math.max(1, Math.floor(room / wide));
-  const step = [1, 2, 7, 14, 28, 56, 91, 182, 364].find(s => days / s <= fits) ?? 364 * 2, out = [];
+  const step = [1, 2, 7, 14, 28, 56, 91, 182, 364].find(s => days / s <= fits) ?? 364 * 2, out: { at: number; label: string }[] = [];
   for (let d = new Date(from); d.getTime() <= to; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + step)) out.push({ at: (d.getTime() - from) / (to - from || 1), label: dayIn(isoDay(d)) });
-  return out;
+  return out.filter((d, i) => !i || (d.at - out[0].at) * room > wide * 0.7);
 }
 
 export function apart<T>(all: T[], x: (one: T) => number, weight: (one: T) => number, most: number, taken: number[]): T[] {

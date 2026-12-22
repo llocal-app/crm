@@ -18,6 +18,7 @@ import { Plot, TipBox, apart, daysAlong, figure, has, timeOf } from './plot';
     </svg>
     @if (g.last; as l) {<p class="pl-now" [class.before]="l.before" [style.left.px]="l.x" [style.top.px]="l.top">@for (s of l.says; track $index) {<span [class.behind]="s.tone === 'late'">{{ s.text }}</span>}</p>}
     @if (g.named; as n) {<span class="pl-named" [style.left.px]="n.x" [style.top.px]="n.y">{{ answer().values[1].label }}</span>}
+    @if (!g.named && !compact() && g.guide) {<p class="ch-keys" aria-hidden="true"><span><i class="line"></i>{{ answer().values[0].label }}</span><span><i class="usual"></i>{{ answer().values[1].label }}</span></p>}
     @if (tip(); as p) {<app-tip [of]="p" />}
   `,
 })
@@ -30,7 +31,7 @@ export class Burn extends Plot {
     const line = points.map((p, i) => (i ? `H${p.x.toFixed(1)}V${p.y.toFixed(1)}` : `M${p.x.toFixed(1)} ${p.y.toFixed(1)}`)).join('');
     const guides = rows.filter(r => has(r.row, 1)).map(({ row, at }) => [x(at), y(figure(row, 1))]);
     const last = points.at(-1), mid = guides[Math.floor(guides.length * 0.72)];
-    const says = a.says?.length ? a.says : last ? [{ text: `${this.say(last.left)} ${a.values[0].label.toLowerCase()}`, tone: '' }] : [];
+    const says = a.says?.length ? a.says.slice(0, this.compact() ? 2 : 4) : last ? [{ text: `${this.say(last.left)} ${a.values[0].label.toLowerCase()}`, tone: '' }] : [];
     const wide = Math.max(0, ...says.map(s => s.text.length)) * 7.4 + 20, beside = !!last && last.x + wide > w;
     return {
       floor, points, line, under: last ? `${line}V${floor}H${points[0].x}z` : '', guide: guides.map(([gx, gy], i) => `${i ? 'L' : 'M'}${gx.toFixed(1)} ${gy.toFixed(1)}`).join(''),

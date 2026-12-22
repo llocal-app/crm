@@ -155,6 +155,8 @@ func (e *Engine) Told(ctx context.Context, v *Viewer, inputs []Question, given m
 			f.Type = "lookup"
 		case "object", "field":
 			f.Type, f.Values = "picklist", of
+		case "query":
+			f.Type = "long_text"
 		}
 		value, err := c.Value(f, raw, false)
 		if err != nil {
@@ -250,9 +252,9 @@ func Point(n int64, records func() []int64, values ...any) *Cell {
 
 func (a *Answer) Of(records []int64) { a.of = records }
 
-// Like answers with a report of the records themselves, over what this one was asked of.
+// Like answers with a report of the records themselves, narrowed as this one was asked.
 func (a *Asking) Like(ctx context.Context, def Report) error {
-	def.Object, def.Filters, def.Query, def.Whose = a.Object, a.def.Filters, a.def.Query, a.def.Whose
+	def.Object, def.Filters, def.Query, def.Whose = a.Object, slices.Concat(a.def.Filters, def.Filters), a.def.Query, a.def.Whose
 	answer, err := a.E.Report(ctx, a.V, def)
 	if err != nil {
 		return err

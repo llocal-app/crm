@@ -414,7 +414,7 @@ export class Chart {
 
   protected readonly delta = computed(() => {
     const a = this.answer(), m = this.model();
-    if (this.drawn() === 'number' && this.target() == null) return undefined;
+    if (a.kind || (this.drawn() === 'number' && this.target() == null)) return undefined;
     if (this.target() != null && a.from && a.to && ['line', 'number'].includes(this.drawn())) {
       if (a.pace == null) return undefined;
       return againstPace(m.total, a.pace, v => this.say(v));
