@@ -11,8 +11,6 @@ import (
 	"time"
 )
 
-// Catalog is every object, field, picklist value, section, list view, pipeline and stage,
-// read whole from the catalog's tables. Nothing in it changes once it is made.
 type Catalog struct {
 	Objects   []*Object   `json:"objects"`
 	Pipelines []*Pipeline `json:"pipelines"`
@@ -23,45 +21,30 @@ type Catalog struct {
 	ByID      map[int64]*Object  `json:"-"`
 	FieldByID map[int64]*Field   `json:"-"`
 	StageByID map[int64]*Stage   `json:"-"`
-	stage     *Object            // the stage table, as a path and a formula reach it
+	stage     *Object
 	zone      *time.Location
-	// pointers are the columns of any table that point at a record by a foreign key.
-	pointers []pointer
-	// ordered are the columns ("table.column") that a whole index leads with: a list in
-	// that column's order can be read off the index.
-	Ordered map[string]bool `json:"-"`
-	// gone are the fields in Setup's bin.
-	gone []*Field
-	// words are what other systems call its objects and fields.
-	words *Words
-	// roles are those object_access has rows for: every role but Admin, who needs none.
-	roles []string
+	pointers  []pointer
+	Ordered   map[string]bool `json:"-"`
+	gone      []*Field
+	words     *Words
+	roles     []string
 }
 
 type pointer struct{ table, column, parent string }
 
 type Company struct {
-	Name     string `json:"name"`
-	Currency string `json:"currency"`
-	Digits   int    `json:"currency_digits"`
-	Zone     string `json:"time_zone"`
-	// FiscalMonth is the month (1 to 12) the company's year starts in: its quarters and its
-	// year count from it.
-	FiscalMonth int `json:"fiscal_year_month"`
-	// Language is the company's own; Languages those it offers; WeekStart 1 Monday to 7
-	// Sunday, 0 for as the reader's language has it.
-	Language  string   `json:"language"`
-	Languages []string `json:"languages"`
-	WeekStart int      `json:"week_start,omitempty"`
-	// TaxRate is the sales tax every quote carries, a percent to two places; 0 charges none.
-	TaxRate float64 `json:"tax_rate,omitempty"`
-	// DayFrom and DayTo are the company's working day, the earliest its hours start and the
-	// latest they end, in minutes after midnight: what a calendar opens at. None without hours.
-	DayFrom int `json:"day_from,omitempty"`
-	DayTo   int `json:"day_to,omitempty"`
-	// ZoneUnset: nobody has saved the company's settings, so its zone is UTC by default and the
-	// first Admin's browser gives it one (LearnZone).
-	ZoneUnset bool `json:"zone_unset,omitempty"`
+	Name        string   `json:"name"`
+	Currency    string   `json:"currency"`
+	Digits      int      `json:"currency_digits"`
+	Zone        string   `json:"time_zone"`
+	FiscalMonth int      `json:"fiscal_year_month"`
+	Language    string   `json:"language"`
+	Languages   []string `json:"languages"`
+	WeekStart   int      `json:"week_start,omitempty"`
+	TaxRate     float64  `json:"tax_rate,omitempty"`
+	DayFrom     int      `json:"day_from,omitempty"`
+	DayTo       int      `json:"day_to,omitempty"`
+	ZoneUnset   bool     `json:"zone_unset,omitempty"`
 }
 
 type Object struct {
@@ -79,21 +62,18 @@ type Object struct {
 	Fields        []*Field   `json:"fields"`
 	Sections      []*Section `json:"sections,omitempty"`
 	Views         []*View    `json:"views,omitempty"`
-	// Related are the lookups that point at this object: its related lists, in the tabs' order.
-	Related []Related `json:"related,omitempty"`
-	// Rules are its validation rules, for an Admin.
-	Rules []*Rule `json:"rules,omitempty"`
-	// Teams are the teams its records may be with until someone takes them: team_object.
-	Teams []int64 `json:"teams,omitempty"`
+	Related       []Related  `json:"related,omitempty"`
+	Rules         []*Rule    `json:"rules,omitempty"`
+	Teams         []int64    `json:"teams,omitempty"`
 
 	Table   string `json:"-"`
 	base    *Object
 	parent  *Field
 	name    *Field
 	byName  map[string]*Field
-	rollups []*Field // the roll-ups, on other objects, over this one's records
+	rollups []*Field
 	access  map[string]Rights
-	over    *Field // its trait's: the time that says a record is history
+	over    *Field
 }
 
 type Related struct {
@@ -128,34 +108,23 @@ type Field struct {
 	Custom      bool    `json:"is_custom,omitempty"`
 	RemovedAt   string  `json:"removed_at,omitempty"`
 	Values      []Value `json:"values,omitempty"`
-	// ConvertsTo is a lead's field's place on the record Convert makes: "account.industry".
-	ConvertsTo string `json:"converts_to,omitempty"`
-	// Unit is what a number counts where its type alone does not say: business_minutes, a
-	// length of time counted in business hours.
-	Unit string `json:"unit,omitempty"`
-	// Broken is why its formula could not be read; it then reads as blank.
-	Broken string `json:"broken,omitempty"`
-	// Problem is why a job on it gave up: its index could not be made, or its removal finished.
-	Problem string `json:"problem,omitempty"`
+	ConvertsTo  string  `json:"converts_to,omitempty"`
+	Unit        string  `json:"unit,omitempty"`
+	Broken      string  `json:"broken,omitempty"`
+	Problem     string  `json:"problem,omitempty"`
 
-	Column  string  `json:"-"`
-	Object  *Object `json:"-"` // where it is kept: the object, the base it shares a table with, or record
-	onlyFor int64
-	Target  *Object `json:"-"`
-	parsed  *Formula
-	filter  *Formula // a roll-up's
-	manual  *Field   // the checkbox that says a roll-up's value was typed
-	// controlling is the picklist whose value says which of this one's values are offered.
-	controlling *Field
-	// unsearched: hidden from some role, so never put into search.
-	unsearched bool
-	valuesOf   int64
-	// roles is field_access: "hidden" or "read_only" for a role. reads are the fields a
-	// formula or a roll-up works from, which hide it where they are hidden.
-	roles map[string]string
-	reads []*Field
-	// readers and editors are the roles that may read its object's records, and change them;
-	// nil for a field of every object.
+	Column           string  `json:"-"`
+	Object           *Object `json:"-"`
+	onlyFor          int64
+	Target           *Object `json:"-"`
+	parsed           *Formula
+	filter           *Formula
+	manual           *Field
+	controlling      *Field
+	unsearched       bool
+	valuesOf         int64
+	roles            map[string]string
+	reads            []*Field
 	readers, editors map[string]bool
 }
 
@@ -176,7 +145,7 @@ type Value struct {
 	Meaning string   `json:"meaning,omitempty"`
 	Default bool     `json:"is_default,omitempty"`
 	Active  bool     `json:"is_active"`
-	When    []string `json:"when,omitempty"` // the controlling field's values it is offered for
+	When    []string `json:"when,omitempty"`
 	id      int64
 }
 
@@ -206,24 +175,21 @@ type Pipeline struct {
 	Default bool     `json:"is_default,omitempty"`
 	Active  bool     `json:"is_active"`
 	Stages  []*Stage `json:"stages"`
-	// Fields are what a record on it shows, in order; none: every field of its object.
-	Fields []string `json:"fields,omitempty"`
+	Fields  []string `json:"fields,omitempty"`
 }
 
 type Stage struct {
-	ID          int64  `json:"id"`
-	Name        string `json:"name"`
-	Category    string `json:"category"`
-	Probability *int64 `json:"probability,omitempty"`
-	Forecast    string `json:"forecast_category,omitempty"`
-	Guidance    string `json:"guidance,omitempty"`
-	Color       string `json:"color,omitempty"`
-	Active      bool   `json:"is_active"`
-	// StallDays is how long a record may sit here unchanged before it is stalled; 0 is 14.
-	StallDays int64 `json:"stall_days,omitempty"`
-	// Needs are the fields a record must have filled in to be moved here (stage_field).
-	Needs    []Need    `json:"needs,omitempty"`
-	Pipeline *Pipeline `json:"-"`
+	ID          int64     `json:"id"`
+	Name        string    `json:"name"`
+	Category    string    `json:"category"`
+	Probability *int64    `json:"probability,omitempty"`
+	Forecast    string    `json:"forecast_category,omitempty"`
+	Guidance    string    `json:"guidance,omitempty"`
+	Color       string    `json:"color,omitempty"`
+	Active      bool      `json:"is_active"`
+	StallDays   int64     `json:"stall_days,omitempty"`
+	Needs       []Need    `json:"needs,omitempty"`
+	Pipeline    *Pipeline `json:"-"`
 }
 
 type Tab struct {
@@ -231,8 +197,6 @@ type Tab struct {
 	Object string `json:"object"`
 }
 
-// Rule is a validation rule: when its criteria are true of a save, the save is refused with
-// its message, beside its field.
 type Rule struct {
 	ID       int64  `json:"id"`
 	Name     string `json:"name"`
@@ -240,16 +204,12 @@ type Rule struct {
 	Message  string `json:"message"`
 	Field    string `json:"field,omitempty"`
 	Active   bool   `json:"is_active"`
-	// Broken is why its criteria can no longer be read (a field they name was removed behind
-	// them); it then refuses nothing.
 	Broken   string `json:"broken,omitempty"`
 	criteria *Formula
 }
 
-// Zone is the company's time zone, which a day it names is in.
 func (c *Catalog) Zone() *time.Location { return c.zone }
 
-// Object finds an object people can ask for by name: one with records, or the kit's.
 func (c *Catalog) Object(name string) (*Object, error) {
 	o := c.ByName[name]
 	if o == nil || o.RemovedAt != "" {
@@ -258,14 +218,10 @@ func (c *Catalog) Object(name string) (*Object, error) {
 	return o, nil
 }
 
-// Field finds a field of the object by name.
 func (o *Object) Field(name string) *Field { return o.byName[name] }
 
-// stored says the object's records have a row in record.
 func (o *Object) Stored() bool { return o.Kind == "record" || o.Kind == "detail" }
 
-// family is the objects whose records a lookup to this one may point at: itself, or for a
-// table shared by several, each of them; for record, every one.
 func (c *Catalog) family(o *Object) []*Object {
 	if o.Kind != "base" {
 		return []*Object{o}
@@ -289,7 +245,6 @@ func Num(v any) int64 {
 	return n
 }
 
-// table reads a whole query into rows by column name.
 func Table(ctx context.Context, q Queryer, query string, args ...any) ([]map[string]any, error) {
 	var out []map[string]any
 	err := Each(ctx, q, query, args, func(rows *sql.Rows) error {
@@ -311,7 +266,6 @@ func Table(ctx context.Context, q Queryer, query string, args ...any) ([]map[str
 	return out, err
 }
 
-// load reads the catalog and puts it in place.
 func (e *Engine) Load(ctx context.Context) error {
 	c := &Catalog{ByName: map[string]*Object{}, ByID: map[int64]*Object{}, FieldByID: map[int64]*Field{}, StageByID: map[int64]*Stage{}, words: &e.words}
 	db := e.db
@@ -357,7 +311,7 @@ func (e *Engine) Load(ctx context.Context) error {
 		return err
 	}
 	record := c.ByName["record"]
-	var later []func() // what waits for every field to be read
+	var later []func()
 	for _, r := range rows {
 		f := &Field{ID: Num(r["id"]), Name: Str(r["name"]), Label: Str(r["label"]), Help: Str(r["help"]), Type: Str(r["type"]), Alias: Str(r["alias"]),
 			Length: Num(r["length"]), OnDelete: Str(r["on_delete"]), Format: Str(r["format"]), Formula: Str(r["formula"]), FormulaType: Str(r["formula_type"]),
@@ -413,8 +367,6 @@ func (e *Engine) Load(ctx context.Context) error {
 		}
 	}
 
-	// Every object has its own fields, those of the table it shares that apply to it, and,
-	// when its records are in the registry, the registry's. Only what has an owner has those two.
 	for _, o := range c.Objects {
 		for _, r := range rows {
 			f := c.FieldByID[Num(r["id"])]
@@ -488,7 +440,6 @@ func (e *Engine) Load(ctx context.Context) error {
 			json.Unmarshal([]byte(Str(r["sort"])), &sorts)); err != nil {
 			return fmt.Errorf("list view %d: %w", v.ID, err)
 		}
-		// A field the view names that is gone is left out of it.
 		for _, f := range filters {
 			if p := c.pathOf(f.Field); p != "" {
 				v.Filters = append(v.Filters, Filter{p, f.Op, f.Value})
@@ -549,8 +500,6 @@ func (e *Engine) Load(ctx context.Context) error {
 		}
 	}
 
-	// Related lists, roll-ups, the checkbox beside a roll-up that may be typed over, and
-	// every formula made ready.
 	formulas := formulas{c: c}
 	for _, o := range c.Objects {
 		if !o.Stored() || o.RemovedAt != "" {
@@ -634,8 +583,6 @@ func (e *Engine) Load(ctx context.Context) error {
 	return err
 }
 
-// pathOf turns a field's id, or the ids along a path to a field of a record this one looks
-// up to, as a list view keeps them, into names: "amount", "account_id.industry".
 func (c *Catalog) pathOf(raw json.RawMessage) string {
 	var ids []int64
 	var one int64
@@ -655,7 +602,6 @@ func (c *Catalog) pathOf(raw json.RawMessage) string {
 	return strings.Join(names, ".")
 }
 
-// idsOf is the other way: what a list view keeps for a path.
 func (c *Catalog) idsOf(o *Object, path string) (any, error) {
 	var ids []int64
 	for _, name := range strings.Split(path, ".") {
@@ -674,8 +620,6 @@ func (c *Catalog) idsOf(o *Object, path string) (any, error) {
 	return ids, nil
 }
 
-// For is the catalog as one viewer may see it: without the objects they cannot read, the
-// fields hidden from them and other people's list views.
 func (e *Engine) For(v *Viewer) *Catalog {
 	c := e.Catalog()
 	out := &Catalog{Pipelines: c.Pipelines, Company: c.Company}
@@ -694,8 +638,7 @@ func (e *Engine) For(v *Viewer) *Catalog {
 				mine.Fields = append(mine.Fields, f)
 			}
 		}
-		// A view that filters, sorts or groups by a field hidden from them is not theirs: its
-		// answer would give the field away. A hidden column is left out of it.
+		// A view that filters, sorts or groups by a hidden field would give it away.
 		sees := func(path string) bool {
 			_, _, err := e.Select(c, v, o, false).path(strings.TrimPrefix(path, "-"))
 			return err == nil
@@ -724,7 +667,6 @@ func (e *Engine) For(v *Viewer) *Catalog {
 	return out
 }
 
-// readable says the viewer may read some record of the object.
 func (e *Engine) readable(c *Catalog, v *Viewer, o *Object) bool {
 	for o.Kind == "detail" && o.parent != nil {
 		o = o.parent.Target
@@ -732,7 +674,6 @@ func (e *Engine) readable(c *Catalog, v *Viewer, o *Object) bool {
 	return o.Kind != "record" || !e.Access.Reach(v, o, false).None()
 }
 
-// SentenceCase writes a label as the screens do: "Close Date" is "Close date", an acronym stays.
 func SentenceCase(label string) string {
 	words := strings.Fields(label)
 	for i, w := range words {

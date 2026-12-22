@@ -13,10 +13,9 @@ import (
 	"strings"
 )
 
-// FieldSpec is a custom field to make.
 type FieldSpec struct {
 	Object      string  `json:"object"`
-	Name        string  `json:"name"` // from the label when left out; "__c" is added
+	Name        string  `json:"name"`
 	Label       string  `json:"label"`
 	Help        string  `json:"help"`
 	Type        string  `json:"type"`
@@ -25,7 +24,7 @@ type FieldSpec struct {
 	Lookup      string  `json:"lookup"`
 	OnDelete    string  `json:"on_delete"`
 	Values      []Value `json:"values"`
-	Controlling string  `json:"controlling_field"` // a picklist whose value says which of these values are offered (each value's when)
+	Controlling string  `json:"controlling_field"`
 	Format      string  `json:"format"`
 	Formula     string  `json:"formula"`
 	FormulaType string  `json:"formula_type"`
@@ -39,7 +38,6 @@ type FieldSpec struct {
 	Searchable  bool    `json:"is_searchable"`
 }
 
-// A picklist's value may be sent as its text alone.
 func (v *Value) UnmarshalJSON(raw []byte) error {
 	type plain Value
 	p := plain{Active: true}
@@ -52,21 +50,18 @@ func (v *Value) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
-// ObjectSpec is a custom object to make.
 type ObjectSpec struct {
 	Name          string `json:"name"`
 	Label         string `json:"label"`
 	Plural        string `json:"plural_label"`
 	Icon          string `json:"icon"`
-	DefaultAccess string `json:"default_access"` // edit unless set
-	NameLabel     string `json:"name_label"`     // "<Label> Name" unless set
-	NameFormat    string `json:"name_format"`    // set: records are numbered, like "P-{0000}"
-	Tab           string `json:"tab"`            // "sales" or "service": a tab there
+	DefaultAccess string `json:"default_access"`
+	NameLabel     string `json:"name_label"`
+	NameFormat    string `json:"name_format"`
+	Tab           string `json:"tab"`
 }
 
 var (
-	// Above these many rows an index is made by a job at a quiet hour, not in Setup's
-	// transaction, and a removed field's column is renamed and left rather than dropped.
 	IndexRows, DropRows = 200000, 50000
 
 	CustomName = regexp.MustCompile(`^[a-z][a-z0-9]*(_[a-z0-9]+)*__c$`)
@@ -76,8 +71,6 @@ var (
 		"phone": "TEXT", "url": "TEXT", "lookup": "INTEGER", "stage": "INTEGER", "auto_number": "TEXT", "rollup": "REAL"}
 )
 
-// named gives a custom thing its name: the one asked for or one made from its label,
-// ending __c.
 func named(name, label string) (string, error) {
 	stem := strings.Trim(notName.ReplaceAllString(strings.ToLower(strings.TrimSuffix(cmp.Or(name, label), "__c")), "_"), "_")
 	if name = stem + "__c"; !CustomName.MatchString(name) || len(name) > 43 {
@@ -86,10 +79,6 @@ func named(name, label string) (string, error) {
 	return name, nil
 }
 
-// indexes are the statements that make the indexes a run-time column needs: a plain one
-// for a lookup or a field filtered often, a partial unique one for a unique field.
-// labelFree refuses a label another field of these objects has: each label an admin sees is
-// its object's alone.
 func labelFree(in []*Object, label string, self *Field) error {
 	for _, x := range in {
 		for _, f := range x.Fields {
@@ -101,7 +90,6 @@ func labelFree(in []*Object, label string, self *Field) error {
 	return nil
 }
 
-// objectLabelFree refuses a label or plural another object has.
 func (c *Catalog) objectLabelFree(label, plural string, self *Object) error {
 	for _, x := range c.Objects {
 		if x != self && x.RemovedAt == "" && (strings.EqualFold(x.Label, strings.TrimSpace(label)) || strings.EqualFold(x.Plural, strings.TrimSpace(plural))) {
@@ -111,7 +99,6 @@ func (c *Catalog) objectLabelFree(label, plural string, self *Object) error {
 	return nil
 }
 
-// showing are the objects a field is on: its own and those that share its table.
 func (c *Catalog) showing(f *Field) []*Object {
 	var in []*Object
 	for _, x := range c.Objects {
@@ -133,8 +120,6 @@ func indexes(tableName, column string, plain, unique bool) []string {
 	return ddl
 }
 
-// change is one change to the catalog: a transaction on the one writer, a line in
-// setup_audit, and then the catalog read again and every open page told.
 func (e *Engine) change(ctx context.Context, v *Viewer, area, operation string, do func(tx *sql.Tx, c *Catalog) (target string, err error)) error {
 	return e.ChangeAs(ctx, v, area, operation, func(tx *sql.Tx, c *Catalog) (string, any, error) {
 		target, err := do(tx, c)
@@ -142,7 +127,6 @@ func (e *Engine) change(ctx context.Context, v *Viewer, area, operation string, 
 	})
 }
 
-// unchanged is a change whose detail says it was what it is now: nothing to keep in the audit.
 func Unchanged(operation string, detail []byte) bool {
 	var d struct{ Was, Now any }
 	if operation != "changed" || json.Unmarshal(detail, &d) != nil || d.Was == nil && d.Now == nil {
@@ -153,7 +137,6 @@ func Unchanged(operation string, detail []byte) bool {
 	return string(was) == string(now)
 }
 
-// changeAs is change with what was and what is now kept in the audit's detail.
 func (e *Engine) ChangeAs(ctx context.Context, v *Viewer, area, operation string, do func(tx *sql.Tx, c *Catalog) (target string, detail any, err error)) error {
 	if v == nil || !v.Admin {
 		return Refuse(403, "Only an Admin changes Setup.")
@@ -208,8 +191,6 @@ func run(ctx context.Context, tx *sql.Tx, statements ...string) error {
 	return nil
 }
 
-// MakeObject makes a custom object: its row in the catalog with a name field, a section,
-// its standard list views, what each role may do with it, and its table and trigger.
 func (e *Engine) MakeObject(ctx context.Context, v *Viewer, spec ObjectSpec) (*Object, error) {
 	name, err := named(spec.Name, spec.Label)
 	if err != nil {
@@ -268,9 +249,6 @@ func (e *Engine) MakeObject(ctx context.Context, v *Viewer, spec ObjectSpec) (*O
 	return e.Catalog().ByName[name], err
 }
 
-// MakeField makes a custom field: its row in the catalog and, in the same transaction, its
-// column, with the index a lookup, a unique field or one filtered often needs. On a table
-// of over 200,000 rows the index is left to a job at a quiet hour.
 func (e *Engine) MakeField(ctx context.Context, v *Viewer, spec FieldSpec) (*Field, error) {
 	name, err := named(spec.Name, spec.Label)
 	if err != nil {
@@ -323,7 +301,6 @@ func (e *Engine) MakeField(ctx context.Context, v *Viewer, spec FieldSpec) (*Fie
 			if formulaType = spec.FormulaType; gives[spec.FormulaType] == 0 {
 				return "", Refuse(400, "Say what the formula gives: text, number, currency, percent, date, datetime or checkbox.")
 			}
-			// The catalog it is read against has the field itself, so one that reads itself is caught.
 			self := &Field{Name: name, Type: "formula", Formula: spec.Formula, FormulaType: spec.FormulaType, Custom: true}
 			if _, err := Parse(spec.Formula, formulas{c, o, self}, Place{Object: o.Name, Gives: gives[spec.FormulaType], User: true}); err != nil {
 				return "", Refuse(400, "%s", err)
@@ -365,8 +342,6 @@ func (e *Engine) MakeField(ctx context.Context, v *Viewer, spec FieldSpec) (*Fie
 		if err := c.checkDefault(o, probe, spec.Default); err != nil {
 			return "", err
 		}
-		// Its column's name is given once: the field's name, or with _2, _3 where the table
-		// already has that one.
 		var column any
 		if spec.Type != "formula" {
 			taken := map[string]bool{}
@@ -406,7 +381,6 @@ func (e *Engine) MakeField(ctx context.Context, v *Viewer, spec FieldSpec) (*Fie
 				return "", err
 			}
 		}
-		// It goes at the end of the first section of each object that has it.
 		var has []int64
 		for _, x := range c.Objects {
 			if x == o || x.base == o {
@@ -418,7 +392,6 @@ func (e *Engine) MakeField(ctx context.Context, v *Viewer, spec FieldSpec) (*Fie
 			WHERE s.id IN (SELECT min(id) FROM _section WHERE object_id IN (%s) GROUP BY object_id)`, id, Ints(has))); err != nil {
 			return "", err
 		}
-		// A custom object's own fields stand in its lists too, in the order they were made, up to eight columns.
 		if o.Custom {
 			if err := run(ctx, tx, fmt.Sprintf(`UPDATE _list_view SET columns = json_insert(columns, '$[#]', %d)
 				WHERE object_id = %d AND is_standard = 1 AND json_array_length(columns) < 8`, id, o.ID)); err != nil {
@@ -442,7 +415,6 @@ func (e *Engine) MakeField(ctx context.Context, v *Viewer, spec FieldSpec) (*Fie
 	return e.Catalog().FieldByID[id], err
 }
 
-// holder is somewhere a formula is kept, with the object it is written for.
 type holder struct {
 	table, column string
 	id            int64
@@ -451,8 +423,6 @@ type holder struct {
 	what          string
 }
 
-// holders are the formulas the catalog keeps: formula fields, defaults, roll-ups' filters
-// and validation rules.
 func (c *Catalog) holders(ctx context.Context, q Queryer) ([]holder, error) {
 	var all []holder
 	for _, f := range c.FieldByID {
@@ -486,8 +456,6 @@ func (c *Catalog) holders(ctx context.Context, q Queryer) ([]holder, error) {
 	return all, err
 }
 
-// naming finds where the formulas the catalog keeps name a field: what a rename rewrites,
-// and what stops a removal.
 func (c *Catalog) naming(ctx context.Context, q Queryer, f *Field, each func(h holder, at [][2]int) error) error {
 	holders, err := c.holders(ctx, q)
 	if err != nil {
@@ -514,8 +482,6 @@ func (c *Catalog) naming(ctx context.Context, q Queryer, f *Field, each func(h h
 	return nil
 }
 
-// relabel rewrites the formulas that name a field by its label, written without its spaces,
-// to its new label, so a label changed never breaks one.
 func (c *Catalog) relabel(ctx context.Context, tx *sql.Tx, f *Field, label string) error {
 	flat := func(s string) string { return strings.Join(strings.Fields(s), "") }
 	return c.naming(ctx, tx, f, func(h holder, at [][2]int) error {
@@ -533,16 +499,12 @@ func (c *Catalog) relabel(ctx context.Context, tx *sql.Tx, f *Field, label strin
 	})
 }
 
-// ChangeField changes what may change of a field: its label and help, whether it is
-// required, tracked, searchable or filtered often, its default, a formula field's formula,
-// a picklist's values, and a custom field's name, which rewrites every formula that names it.
 func (e *Engine) ChangeField(ctx context.Context, v *Viewer, object, name string, patch map[string]any) error {
 	return e.ChangeAs(ctx, v, "field", "changed", func(tx *sql.Tx, c *Catalog) (string, any, error) {
 		target, err := e.changeField(ctx, tx, c, object, name, patch)
 		if err != nil {
 			return "", nil, err
 		}
-		// What it was, in the patch's own words, read from the field as it stood.
 		var all map[string]any
 		raw, _ := json.Marshal(c.ByName[object].byName[name])
 		json.Unmarshal(raw, &all)
@@ -668,7 +630,6 @@ func (e *Engine) changeField(ctx context.Context, tx *sql.Tx, c *Catalog, object
 				if json.Unmarshal(raw, &values) != nil || f.Type != "picklist" && f.Type != "multi_picklist" || f.valuesOf != 0 {
 					return "", Refuse(400, "Give a picklist of its own its values, in order.")
 				}
-				// A value left out is retired, never deleted: the rows that have it keep it.
 				if _, err := tx.ExecContext(ctx, `UPDATE _picklist_value SET is_active = 0, is_default = 0 WHERE field_id = ?`, f.ID); err != nil {
 					return "", err
 				}
@@ -687,7 +648,6 @@ func (e *Engine) changeField(ctx context.Context, tx *sql.Tx, c *Catalog, object
 					return "", err
 				}
 			case "controlling_field":
-				// A new controlling field starts every value offered: its when goes with values.
 				if _, ok := patch["values"]; !ok {
 					if err := depend(ctx, tx, o, f, text, nil); err != nil {
 						return "", err
@@ -706,7 +666,6 @@ func (e *Engine) changeField(ctx context.Context, tx *sql.Tx, c *Catalog, object
 						return "", Refuse(400, "%s already have a field called %s.", x.Plural, renamed)
 					}
 				}
-				// The column keeps its name: only the catalog and the formulas change.
 				err = c.naming(ctx, tx, f, func(h holder, at [][2]int) error {
 					source := h.source
 					for i := len(at) - 1; i >= 0; i-- {
@@ -729,8 +688,6 @@ func (e *Engine) changeField(ctx context.Context, tx *sql.Tx, c *Catalog, object
 	}
 }
 
-// checkDefault reads a field's default as a new record will: a formula that gives what the
-// field holds, or a value it can hold.
 func (c *Catalog) checkDefault(o *Object, f *Field, def string) error {
 	switch {
 	case def == "":
@@ -747,9 +704,6 @@ func (c *Catalog) checkDefault(o *Object, f *Field, def string) error {
 	return err
 }
 
-// depend makes a picklist's values depend on another picklist of the object, or with no
-// controlling field on none: each value is then offered only while the controlling field
-// holds one of the values in its when, or always when its when is empty.
 func depend(ctx context.Context, tx *sql.Tx, o *Object, f *Field, controlling string, values []Value) error {
 	var ctl any
 	if controlling != "" {
@@ -780,8 +734,6 @@ func depend(ctx context.Context, tx *sql.Tx, o *Object, f *Field, controlling st
 	return nil
 }
 
-// RemoveField puts a custom field in Setup's bin: gone from every screen and its name free
-// at once, its column and values kept for 30 days, then dropped by a job.
 func (e *Engine) RemoveField(ctx context.Context, v *Viewer, object, name string) error {
 	return e.change(ctx, v, "field", "removed", func(tx *sql.Tx, c *Catalog) (string, error) {
 		o, err := c.Object(object)
@@ -813,7 +765,6 @@ func (e *Engine) RemoveField(ctx context.Context, v *Viewer, object, name string
 	})
 }
 
-// RestoreField brings a field back from Setup's bin, values and all.
 func (e *Engine) RestoreField(ctx context.Context, v *Viewer, id int64) error {
 	return e.change(ctx, v, "field", "restored", func(tx *sql.Tx, c *Catalog) (string, error) {
 		f := c.FieldByID[id]
@@ -836,7 +787,6 @@ func (e *Engine) RestoreField(ctx context.Context, v *Viewer, id int64) error {
 	})
 }
 
-// ChangeObject changes an object's label, plural label, icon or default access.
 func (e *Engine) ChangeObject(ctx context.Context, v *Viewer, name string, patch map[string]string) error {
 	return e.change(ctx, v, "object", "changed", func(tx *sql.Tx, c *Catalog) (string, error) {
 		o, err := c.Object(name)
@@ -858,8 +808,6 @@ func (e *Engine) ChangeObject(ctx context.Context, v *Viewer, name string, patch
 	})
 }
 
-// RemoveObject puts a custom object in Setup's bin; 30 days on a job deletes its records,
-// its table and its rows in the catalog. RestoreObject brings it back before then.
 func (e *Engine) RemoveObject(ctx context.Context, v *Viewer, name string) error {
 	return e.change(ctx, v, "object", "removed", func(tx *sql.Tx, c *Catalog) (string, error) {
 		o, err := c.Object(name)
@@ -895,8 +843,6 @@ func (e *Engine) RestoreObject(ctx context.Context, v *Viewer, name string) erro
 	})
 }
 
-// SaveRule makes a validation rule on an object, or changes the one with its id. Its criteria
-// are read as a formula that gives yes or no and may ask what the save changes.
 func (e *Engine) SaveRule(ctx context.Context, v *Viewer, object string, r Rule) (id int64, err error) {
 	err = e.change(ctx, v, "rule", map[bool]string{true: "changed", false: "made"}[r.ID != 0], func(tx *sql.Tx, c *Catalog) (string, error) {
 		o, err := c.Object(object)
@@ -918,7 +864,6 @@ func (e *Engine) SaveRule(ctx context.Context, v *Viewer, object string, r Rule)
 		if err != nil {
 			return "", Refuse(400, "%s", err)
 		}
-		// A roll-up is worked out after the rules, so what a save changes of it is not known to them.
 		for _, n := range criteria.Names() {
 			before := strings.ToUpper(strings.TrimRight(r.Criteria[:n.Pos], " \t\n"))
 			if f := o.byName[n.Field]; len(n.Path) == 0 && f != nil && f.Rollup != nil && f.manual == nil &&
@@ -944,7 +889,6 @@ func (e *Engine) SaveRule(ctx context.Context, v *Viewer, object string, r Rule)
 	return id, err
 }
 
-// RemoveRule deletes a validation rule.
 func (e *Engine) RemoveRule(ctx context.Context, v *Viewer, id int64) error {
 	return e.change(ctx, v, "rule", "removed", func(tx *sql.Tx, c *Catalog) (string, error) {
 		var name string
@@ -957,8 +901,6 @@ func (e *Engine) RemoveRule(ctx context.Context, v *Viewer, id int64) error {
 	})
 }
 
-// SaveView makes a list view, or changes the one with its id. A view is the viewer's own
-// unless shared, which is an Admin's to make and change.
 func (e *Engine) SaveView(ctx context.Context, v *Viewer, object string, view View) (int64, error) {
 	c := e.Catalog()
 	o, err := c.Object(object)
@@ -968,7 +910,6 @@ func (e *Engine) SaveView(ctx context.Context, v *Viewer, object string, view Vi
 	if v == nil || v.ID == 0 && view.Mine || !v.Admin && !view.Mine {
 		return 0, Refuse(403, "A view everyone sees is an Admin's to save. Save it as your own.")
 	}
-	// The builder reads it once, so a view that could not be listed is never saved.
 	if _, err := e.ListSQL(c, v, Query{Object: object, Fields: view.Columns, Filters: view.Filters, Sort: view.Sort, Scope: view.Scope}); err != nil {
 		return 0, err
 	}
@@ -1015,7 +956,6 @@ func (e *Engine) SaveView(ctx context.Context, v *Viewer, object string, view Vi
 			SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, coalesce(max(position), 0) + 1, ?10, ?10 FROM _list_view WHERE object_id = ?1 RETURNING id`,
 			o.ID, view.Name, user, cmp.Or(view.Scope, "all"), string(fj), string(cj), string(sj), cmp.Or(view.Layout, "table"), board, e.Stamp()).Scan(&id)
 	} else {
-		// Only its own: another person's view, or a shared one for someone who is no Admin, is not found.
 		err = e.db.QueryRowContext(ctx, `UPDATE _list_view SET name = ?, scope = ?, filters = ?, columns = ?, sort = ?, layout = ?, board_field_id = ?, updated_at = ?
 			WHERE id = ? AND object_id = ? AND (user_id = ? OR user_id IS NULL AND ?) RETURNING id`,
 			view.Name, cmp.Or(view.Scope, "all"), string(fj), string(cj), string(sj), cmp.Or(view.Layout, "table"), board, e.Stamp(), id, o.ID, v.ID, v.Admin).Scan(&id)
@@ -1025,7 +965,7 @@ func (e *Engine) SaveView(ctx context.Context, v *Viewer, object string, view Vi
 	} else if err != nil {
 		return 0, mended(err, o)
 	}
-	// The catalog is read again before pages are told: one that reads it at once finds the view.
+	// Read again before pages are told: one that asks at once finds the view.
 	if err := e.Load(ctx); err != nil {
 		return 0, err
 	}
@@ -1033,8 +973,6 @@ func (e *Engine) SaveView(ctx context.Context, v *Viewer, object string, view Vi
 	return id, nil
 }
 
-// DeleteView removes a saved view: one's own, or for an Admin a shared one. The standard
-// views stay.
 func (e *Engine) DeleteView(ctx context.Context, v *Viewer, id int64) error {
 	if v == nil {
 		return Refuse(403, "Sign in to remove a view.")
@@ -1055,10 +993,6 @@ func (e *Engine) DeleteView(ctx context.Context, v *Viewer, id int64) error {
 	return nil
 }
 
-// Reconcile makes whatever the catalog names and the file lacks: a custom object's table,
-// a record table's trigger, a custom field's column. A missing index it queues as a job.
-// It never drops anything, and what it cannot make it logs and leaves, so it never stops a
-// start. It answers how many things it made.
 func (e *Engine) Reconcile(ctx context.Context) (int, error) {
 	c := e.Catalog()
 	have := map[string]bool{}

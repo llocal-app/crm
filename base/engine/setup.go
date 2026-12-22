@@ -18,14 +18,9 @@ import (
 	"github.com/llocal-app/crm/base/i18n"
 )
 
-// What Setup asks beyond making and changing fields and objects: what waits in its bin and
-// the day it goes, a formula checked as it is typed, a rule tried on a real record, the
-// sections of a record's page, the company's settings, and a field's change of type.
-
-// Waiting is a field or an object in Setup's bin, and the day it goes for good.
 type Waiting struct {
 	ID        int64  `json:"id"`
-	Kind      string `json:"kind"` // field or object
+	Kind      string `json:"kind"`
 	Object    string `json:"object"`
 	Name      string `json:"name"`
 	Label     string `json:"label"`
@@ -34,7 +29,6 @@ type Waiting struct {
 	GoesAt    string `json:"goes_at"`
 }
 
-// Removed is Setup's bin, newest first, for an Admin.
 func (e *Engine) Removed(ctx context.Context, v *Viewer) ([]Waiting, error) {
 	if err := OnlyAdmin(v); err != nil {
 		return nil, err
@@ -67,14 +61,10 @@ func (e *Engine) Removed(ctx context.Context, v *Viewer) ([]Waiting, error) {
 	return out, err
 }
 
-// Checked is a formula read as it is typed: what it comes to, or the sentence about what is
-// wrong and the character it is about (from 1; 0 for the whole formula).
 type Checked struct {
-	Gives string `json:"gives,omitempty"`
-	Pos   int    `json:"pos,omitempty"`
-	Error string `json:"error,omitempty"`
-	// What it comes to on the record changed last, and that record's name: a preview that is
-	// a real value. Absent for a rule, and where there is no record to read.
+	Gives    string `json:"gives,omitempty"`
+	Pos      int    `json:"pos,omitempty"`
+	Error    string `json:"error,omitempty"`
 	Sample   any    `json:"sample,omitempty"`
 	SampleOf string `json:"sample_of,omitempty"`
 }
@@ -82,9 +72,6 @@ type Checked struct {
 var typeNames = map[formula.Type]string{formula.Number: "number", formula.Text: "text", formula.Date: "date", formula.DateTime: "datetime",
 	formula.Checkbox: "checkbox", formula.ID: "text"}
 
-// CheckFormula reads a formula on an object: a formula field's, which must give what (one of
-// a formula field's types; any when blank), or with rule a validation rule's, which gives yes
-// or no and may ask what a save changes.
 func (e *Engine) CheckFormula(v *Viewer, object, source, what string, rule bool) (*Checked, error) {
 	if err := OnlyAdmin(v); err != nil {
 		return nil, err
@@ -117,8 +104,6 @@ func (e *Engine) CheckFormula(v *Viewer, object, source, what string, rule bool)
 	return &Checked{Gives: typeNames[parsed.Gives()]}, nil
 }
 
-// TryRule says whether a rule's criteria would refuse a save of a record as it is now, for an
-// Admin trying the rule before saving it.
 func (e *Engine) TryRule(ctx context.Context, v *Viewer, object, criteria string, id int64) (bool, error) {
 	if err := OnlyAdmin(v); err != nil {
 		return false, err
@@ -142,7 +127,6 @@ func (e *Engine) TryRule(ctx context.Context, v *Viewer, object, criteria string
 	return broken == true, err
 }
 
-// rules are the object's validation rules, its base's first.
 func (o *Object) rules() []*Rule {
 	if o.base == nil {
 		return o.Rules
@@ -150,14 +134,11 @@ func (o *Object) rules() []*Rule {
 	return append(slices.Clone(o.base.Rules), o.Rules...)
 }
 
-// Owed is an active rule a move answers to, and whether the record as it is meets it.
 type Owed struct {
 	*Rule
 	Met bool
 }
 
-// Hides says a rule is about a field hidden from the viewer: the one it is said on, or one its
-// criteria read. Its sentence, written in Setup, may name that field, so it is never shown to them.
 func (e *Engine) Hides(v *Viewer, o *Object, r *Rule) bool {
 	c := e.Catalog()
 	if f := o.Field(r.Field); f != nil && e.Access.Field(v, f) == "hidden" {
@@ -172,10 +153,6 @@ func (e *Engine) Hides(v *Viewer, o *Object, r *Rule) bool {
 	})
 }
 
-// Owing reads a record once and answers, for a value of one of its fields (a stage), the rules
-// a move to it answers to, worked out as a save would without writing: a rule that would
-// refuse the record with that value and the rule's own field blank, but not with the moved
-// field blank too, and any rule that would refuse the record as it is with that value.
 func (e *Engine) Owing(ctx context.Context, v *Viewer, object string, id int64, field string) (func(to any) ([]Owed, error), error) {
 	c := e.Catalog()
 	o, err := c.Object(object)
@@ -215,7 +192,6 @@ func (e *Engine) Owing(ctx context.Context, v *Viewer, object string, id int64, 
 	}, nil
 }
 
-// MayChange says the viewer may change a record, asking nothing of it but that.
 func (e *Engine) MayChange(ctx context.Context, v *Viewer, object string, id int64) bool {
 	o, err := e.Catalog().Object(object)
 	if err != nil {
@@ -229,7 +205,6 @@ func (e *Engine) MayChange(ctx context.Context, v *Viewer, object string, id int
 	return e.db.QueryRowContext(ctx, query, args...).Scan(into...) == nil
 }
 
-// row is a record's stored values as the viewer may read them, for a formula to work out.
 func (e *Engine) StoredRow(ctx context.Context, c *Catalog, v *Viewer, o *Object, id int64) (map[string]any, error) {
 	query, args, keys := e.RowSQL(c, v, o, id, "read")
 	values, into := make([]any, len(keys)), make([]any, len(keys))
@@ -246,8 +221,6 @@ func (e *Engine) StoredRow(ctx context.Context, c *Catalog, v *Viewer, o *Object
 	return row, nil
 }
 
-// Sample works a formula that reads well out on the record of the object changed last, for
-// the preview beside it. Nothing to read, or a value that won't work out, leaves it as it is.
 func (e *Engine) Sample(ctx context.Context, v *Viewer, object, source string, checked *Checked) error {
 	if err := OnlyAdmin(v); err != nil {
 		return err
@@ -280,8 +253,6 @@ func (e *Engine) Sample(ctx context.Context, v *Viewer, object, source string, c
 	return nil
 }
 
-// SaveSections sets the sections of an object's record page and its form, in order, with
-// their fields in order. A field in none is not on the page.
 func (e *Engine) SaveSections(ctx context.Context, v *Viewer, object string, sections []Section) error {
 	return e.ChangeAs(ctx, v, "sections", "changed", func(tx *sql.Tx, c *Catalog) (string, any, error) {
 		o, err := c.Object(object)
@@ -322,36 +293,27 @@ func (e *Engine) SaveSections(ctx context.Context, v *Viewer, object string, sec
 	})
 }
 
-// Settings of the company: its name, its currency's code, its time zone, the month its year
-// starts in, the terms every new quote starts with, and the hours it works (its default
-// business hours), each a weekday (0 is Sunday) from a minute after midnight to another.
 type CompanySettings struct {
-	Name        string  `json:"name"`
-	Currency    string  `json:"currency"`
-	Digits      int     `json:"currency_digits"`
-	Zone        string  `json:"time_zone"`
-	FiscalMonth int     `json:"fiscal_year_month"`
-	QuoteTerms  string  `json:"quote_terms"`
-	Hours       []Hours `json:"hours"`
-	// Language is the company's own, among Languages, those it offers; WeekStart 1 Monday to
-	// 7 Sunday, 0 as the reader's language has it. Each left out stays as it is.
-	Language  string   `json:"language,omitempty"`
-	Languages []string `json:"languages,omitempty"`
-	WeekStart *int     `json:"week_start,omitempty"`
-	// What the company signs its quotes with: its address as it writes it, its phone, email and
-	// registration or tax number. HasLogo says whether a logo was uploaded (SetLogo).
+	Name        string   `json:"name"`
+	Currency    string   `json:"currency"`
+	Digits      int      `json:"currency_digits"`
+	Zone        string   `json:"time_zone"`
+	FiscalMonth int      `json:"fiscal_year_month"`
+	QuoteTerms  string   `json:"quote_terms"`
+	Hours       []Hours  `json:"hours"`
+	Language    string   `json:"language,omitempty"`
+	Languages   []string `json:"languages,omitempty"`
+	WeekStart   *int     `json:"week_start,omitempty"`
 	Documents
 	HasLogo bool `json:"has_logo"`
 }
 
-// Documents is the company as a quote it sends names it.
 type Documents struct {
-	Address   string `json:"document_address"`
-	Phone     string `json:"document_phone"`
-	Email     string `json:"document_email"`
-	TaxNumber string `json:"document_tax_number"`
-	// TaxRate is the sales tax on every quote, a percent to two places: 8.81.
-	TaxRate float64 `json:"tax_rate"`
+	Address   string  `json:"document_address"`
+	Phone     string  `json:"document_phone"`
+	Email     string  `json:"document_email"`
+	TaxNumber string  `json:"document_tax_number"`
+	TaxRate   float64 `json:"tax_rate"`
 }
 
 type Hours struct {
@@ -360,7 +322,6 @@ type Hours struct {
 	To      int `json:"to_minute"`
 }
 
-// Company reads the company's settings, for an Admin.
 func (e *Engine) Company(ctx context.Context, v *Viewer) (*CompanySettings, error) {
 	if err := OnlyAdmin(v); err != nil {
 		return nil, err
@@ -380,9 +341,6 @@ func (e *Engine) Company(ctx context.Context, v *Viewer) (*CompanySettings, erro
 	})
 }
 
-// LearnZone gives a company whose settings nobody has saved the time zone of its first Admin's
-// browser, through SetCompany, so it is in the audit trail and changed in Setup as any other.
-// Once the settings are saved it changes nothing.
 func (e *Engine) LearnZone(ctx context.Context, v *Viewer, zone string) error {
 	s, err := e.Company(ctx, v)
 	if err != nil || !e.Catalog().Company.ZoneUnset {
@@ -392,9 +350,6 @@ func (e *Engine) LearnZone(ctx context.Context, v *Viewer, zone string) error {
 	return e.SetCompany(ctx, v, *s)
 }
 
-// SetCompany sets the company's name, currency code, time zone, year, quote terms and hours,
-// for an Admin. The currency's decimal places stay: every amount in the file is counted in
-// them. A year's month left out stays as it was.
 func (e *Engine) SetCompany(ctx context.Context, v *Viewer, s CompanySettings) error {
 	was, err := e.Company(ctx, v)
 	if err != nil {
@@ -465,7 +420,6 @@ func (e *Engine) SetCompany(ctx context.Context, v *Viewer, s CompanySettings) e
 				return "", nil, err
 			}
 		}
-		// The default hours keep the company's time zone, unless they were given one of their own.
 		for _, step := range [][]any{
 			{`UPDATE company SET name = ?, currency = ?, time_zone = ?, fiscal_year_month = ?, quote_terms = ?, business_hours_id = ?, language = ?, languages = ?, week_start = nullif(?, 0),
 				document_address = ?, document_phone = ?, document_email = ?, document_tax_number = ?, tax_rate = ?, updated_at = ?, updated_by = nullif(?, 0)`,
@@ -489,7 +443,6 @@ func (e *Engine) SetCompany(ctx context.Context, v *Viewer, s CompanySettings) e
 				return "", nil, &Error{Status: 400, Fields: []FieldError{{"hours", "Two of a day's hours start at the same minute."}}}
 			}
 		}
-		// The clocks that count these hours are worked out again.
 		if err := e.Queue(ctx, tx, "sla_again", strconv.FormatInt(hours.Int64, 10), e.Now()); err != nil {
 			return "", nil, err
 		}
@@ -497,10 +450,6 @@ func (e *Engine) SetCompany(ctx context.Context, v *Viewer, s CompanySettings) e
 	})
 }
 
-// Conversion is what changing a field's type would do: in place, when every value it can
-// hold the new type holds as it is; otherwise a new column the values are copied into, with
-// how many records have a value, how many of those will not convert, the commonest of them,
-// and for a picklist the values it will start with.
 type Conversion struct {
 	InPlace  bool     `json:"in_place"`
 	Values   int64    `json:"values"`
@@ -515,14 +464,12 @@ type Sample struct {
 }
 
 var (
-	// Types a field moves between, and the changes made in place: the column and every value stay.
 	retypes = []string{"text", "long_text", "email", "phone", "url", "number", "currency", "percent", "date", "datetime", "checkbox", "picklist", "multi_picklist"}
 	inPlace = map[string][]string{"text": {"long_text"}, "email": {"text", "long_text"}, "phone": {"text", "long_text"}, "url": {"text", "long_text"},
 		"picklist": {"text", "long_text"}, "number": {"percent"}, "percent": {"number"}}
 	texty = []string{"text", "long_text", "email", "phone", "url", "picklist", "multi_picklist"}
 )
 
-// retype checks a change of a field's type and answers the field and what it becomes.
 func (e *Engine) retype(ctx context.Context, q Queryer, c *Catalog, object, name string, spec FieldSpec) (*Field, *Field, error) {
 	o, err := c.Object(object)
 	if err != nil {
@@ -577,9 +524,6 @@ func (e *Engine) retype(ctx context.Context, q Queryer, c *Catalog, object, name
 	return f, to, nil
 }
 
-// carry turns a stored value of one field into what another field of a new type holds:
-// money counted in the currency's smallest unit becomes a number of whole units and back, a
-// checkbox that is ticked becomes Yes or 1, a day becomes its first moment and a moment its day.
 func (c *Catalog) carry(from, to *Field, raw any) (any, error) {
 	scale := math.Pow10(c.Company.Digits)
 	switch n := raw.(type) {
@@ -611,7 +555,6 @@ func (c *Catalog) carry(from, to *Field, raw any) (any, error) {
 	return c.parse(to, raw, false)
 }
 
-// Conversion says what changing a field's type would do, for an Admin.
 func (e *Engine) Conversion(ctx context.Context, v *Viewer, object, name string, spec FieldSpec) (*Conversion, error) {
 	if err := OnlyAdmin(v); err != nil {
 		return nil, err
@@ -649,10 +592,6 @@ func (e *Engine) Conversion(ctx context.Context, v *Viewer, object, name string,
 	return out, err
 }
 
-// ChangeType changes a custom field's type, for an Admin. A safe change is made in place.
-// Any other is a new field of the same name, label, access, place and history, made for the
-// Admin with every value that converts copied into it; the old field goes to Setup's bin,
-// to be dropped 30 days on, with the values that did not.
 func (e *Engine) ChangeType(ctx context.Context, v *Viewer, object, name string, spec FieldSpec) error {
 	return e.ChangeAs(ctx, v, "field", "changed", func(tx *sql.Tx, c *Catalog) (string, any, error) {
 		f, to, err := e.retype(ctx, tx, c, object, name, spec)

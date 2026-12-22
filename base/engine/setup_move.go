@@ -13,37 +13,21 @@ import (
 	"github.com/llocal-app/crm/base/bundle"
 )
 
-// How the CRM is set up moves with its records: each table of setup is a part of the bundle,
-// setup/<table>.ndjson, a row a line, its columns by name. A column that points at something
-// says what by name, never by a number that means nothing in another CRM: {"object": "account"},
-// {"field": "account.tier__c"}, {"user": "ana@acme.example"}, {"team": "Support"},
-// {"record": "account:1204"}, {"stage": "opportunity/Prospecting"}, {"row": 7} (a row of a part
-// carried before or after it). A load puts each row back with what it points at found here.
-// Nothing secret is ever carried: what holds a key (connections, mailboxes, addresses flows
-// call) is named in connect_again instead, to connect again.
-
-// setupParts are the tables of setup a bundle carries, in the order a load puts them back.
 var setupParts = []string{"folder", "report", "dashboard", "dashboard_tile", "report_schedule", "flow", "flow_version",
 	"_validation_rule", "_list_view", "business_hours", "business_hours_interval", "holiday", "holiday_hours", "team_hours",
 	"object_access", "field_access", "team_object", "setup_audit", "field_history"}
 
-// setupStandard are the rows every CRM starts with, left out of an export: a CRM has its own.
 var setupStandard = map[string]string{"report": "template IS NULL", "dashboard": "template IS NULL", "flow": "template IS NULL", "_list_view": "is_standard = 0",
 	"flow_version": "flow_id IN (SELECT id FROM flow WHERE template IS NULL)", "dashboard_tile": "dashboard_id IN (SELECT id FROM dashboard WHERE template IS NULL)"}
 
-// fieldLists are the columns that hold fields by their ids in JSON: a list view's columns,
-// conditions and order.
 var fieldLists = map[string][]string{"_list_view": {"columns", "filters", "sort"}}
 
-// SetupParts adds tables of the app's setup to what a bundle carries, put back after the one named.
 func (e *Engine) SetupParts(after string, tables ...string) {
 	e.setupParts = slices.Insert(e.setupParts, slices.Index(e.setupParts, after)+1, tables...)
 }
 
-// ConnectAgain adds what else of the app's a move leaves behind, being secret.
 func (e *Engine) ConnectAgain(what ...string) { e.connectAgain = append(e.connectAgain, what...) }
 
-// connectAgain are what a move leaves behind, being secret.
 var connectAgain = []string{
 	"Addresses flows call: each is made again with a new secret, and the flows' Call steps pointed at it.",
 	"Connections to other systems, and keys pasted to move in.",
@@ -63,7 +47,6 @@ func foreignKeys(ctx context.Context, q Queryer, table string) ([]fkey, error) {
 	return out, err
 }
 
-// exportSetup writes each part of setup into the bundle, and says them in the manifest.
 func (e *Engine) exportSetup(ctx context.Context, w *bundle.Writer, m *bundle.Manifest) error {
 	c := e.Catalog()
 	var defaultHours int64
@@ -84,7 +67,6 @@ func (e *Engine) exportSetup(ctx context.Context, w *bundle.Writer, m *bundle.Ma
 			return err
 		}
 		for _, row := range rows {
-			// Which business hours are the default goes with them, for a CRM that has none yet.
 			if part == "business_hours" && Num(row["id"]) == defaultHours {
 				row["is_default"] = true
 			}
@@ -113,7 +95,6 @@ func (e *Engine) exportSetup(ctx context.Context, w *bundle.Writer, m *bundle.Ma
 	return nil
 }
 
-// portable is what an id a column holds points at, by name.
 func (e *Engine) portable(ctx context.Context, c *Catalog, table string, v any) (any, error) {
 	id, _ := v.(int64)
 	var name string
@@ -157,7 +138,6 @@ func (e *Engine) portable(ctx context.Context, c *Catalog, table string, v any) 
 	return nil, nil
 }
 
-// stepNames are the columns of a step's that point at a table's row: a person, a team and its kind's own.
 func (e *Engine) stepNames(kind string) map[string]string {
 	names := map[string]string{"user": "_user", "team": "_group"}
 	if k := e.stepKinds.of[kind]; k != nil {
@@ -166,7 +146,6 @@ func (e *Engine) stepNames(kind string) map[string]string {
 	return names
 }
 
-// portableSteps are a flow's steps with the people, teams and templates they name by name.
 func (e *Engine) portableSteps(ctx context.Context, steps string) string {
 	var list []map[string]any
 	if json.Unmarshal([]byte(steps), &list) != nil {
@@ -185,9 +164,6 @@ func (e *Engine) portableSteps(ctx context.Context, steps string) string {
 	return string(raw)
 }
 
-// setupJob puts back, a slice at a time, the parts of setup a bundle carries: each row with
-// what it points at found here, a row like one here already (a standard one, an access rule)
-// taking its place. Where it got to is the part and the row.
 func (l *loader) setup(ctx context.Context, j *Job, b *bundle.Bundle, until func() bool) (bool, error) {
 	e := l.e
 	for p := j.Progress["part"]; p < int64(len(e.setupParts)); p++ {
@@ -218,7 +194,6 @@ func (l *loader) setup(ctx context.Context, j *Job, b *bundle.Bundle, until func
 		}
 		j.Progress["part"], j.Progress["row"] = p+1, 0
 	}
-	// Then what pointed at a part not put back yet: a flow's running version.
 	err := Each(ctx, l.stage, `SELECT tbl, new, col, ref FROM setup_fix`, nil, func(rows *sql.Rows) error {
 		var tbl, col string
 		var row, ref int64
@@ -251,7 +226,6 @@ func (l *loader) setup(ctx context.Context, j *Job, b *bundle.Bundle, until func
 	return true, e.Load(ctx)
 }
 
-// primary is a table's own id column, or "" for one keyed by what it joins.
 func (e *Engine) primary(ctx context.Context, table string) (string, error) {
 	var pk []string
 	err := Each(ctx, e.db, `SELECT name FROM pragma_table_info(?) WHERE pk > 0`, []any{table}, func(rows *sql.Rows) error {
@@ -272,9 +246,6 @@ func (l *loader) mapped(ctx context.Context, table string, old int64) (int64, bo
 	return id, err == nil
 }
 
-// putBack puts one row of a part back. What it points at that isn't here leaves its column
-// empty, or the row out where the column can't be empty; a row like one here already takes
-// that one's place.
 func (l *loader) putBack(ctx context.Context, table string, keys []fkey, pk string, row map[string]any) error {
 	e, c := l.e, l.c
 	old := WholeNum(row[pk])
@@ -323,7 +294,6 @@ func (l *loader) putBack(ctx context.Context, table string, keys []fkey, pk stri
 		cols, args = append(cols, Ident(col)), append(args, v)
 	}
 	if pk != "" {
-		// A row just like one here (one every CRM starts with) is that one.
 		var where []string
 		var same []any
 		for i, col := range cols {
@@ -355,7 +325,6 @@ func (l *loader) putBack(ctx context.Context, table string, keys []fkey, pk stri
 		}
 	}
 	if err != nil {
-		// A row whose column can't be empty, pointing at what isn't here, is left out.
 		if strings.Contains(err.Error(), "constraint") {
 			return nil
 		}
@@ -367,15 +336,11 @@ func (l *loader) putBack(ctx context.Context, table string, keys []fkey, pk stri
 	return l.kept(ctx, table, old, id, fix, row)
 }
 
-// laterRef is a column of a row put back that points at a row of a part not put back yet.
 type laterRef struct {
 	col string
 	ref int64
 }
 
-// kept notes a row put back, as the row it became here (none for a table keyed by what it
-// joins), for the check and for what points at it. The default business hours there are the
-// default here, where there is none yet.
 func (l *loader) kept(ctx context.Context, table string, old, id int64, fix []laterRef, row map[string]any) error {
 	if _, err := l.stage.ExecContext(ctx, `INSERT INTO setup_count (tbl, n) VALUES (?, 1) ON CONFLICT DO UPDATE SET n = n + 1`, table); err != nil {
 		return err
@@ -399,7 +364,6 @@ func (l *loader) kept(ctx context.Context, table string, old, id int64, fix []la
 	return nil
 }
 
-// same is the row here a row put back is like, by the table's unique columns.
 func (e *Engine) same(ctx context.Context, table string, cols []string, args []any) (int64, error) {
 	var indexes []string
 	err := Each(ctx, e.db, `SELECT name FROM pragma_index_list(?) WHERE "unique" = 1`, []any{table}, func(rows *sql.Rows) error {
@@ -440,8 +404,6 @@ func (e *Engine) same(ctx context.Context, table string, cols []string, args []a
 	return 0, nil
 }
 
-// resolve finds here what a portable reference names. later says it names a row of a part
-// not put back yet.
 func (l *loader) resolve(ctx context.Context, c *Catalog, ref map[string]any) (any, bool, bool) {
 	switch {
 	case ref["object"] != nil:
@@ -486,7 +448,6 @@ func (l *loader) resolve(ctx context.Context, c *Catalog, ref map[string]any) (a
 	return nil, false, false
 }
 
-// objectHere is what an object of the bundle became here.
 func (l *loader) objectHere(name string) string {
 	if om := l.maps[name]; om != nil && om.To != "" {
 		return om.To
@@ -494,7 +455,6 @@ func (l *loader) objectHere(name string) string {
 	return name
 }
 
-// restoreSteps are a flow's steps with the people, teams and templates they name found here.
 func (l *loader) restoreSteps(ctx context.Context, steps string) string {
 	var list []map[string]any
 	if json.Unmarshal([]byte(steps), &list) != nil {
@@ -522,7 +482,6 @@ func (l *loader) restoreSteps(ctx context.Context, steps string) string {
 	return string(raw)
 }
 
-// columns are a table's columns, by name: a row put back sets only those.
 func (e *Engine) columns(ctx context.Context, table string) (map[string]bool, error) {
 	out := map[string]bool{}
 	err := Each(ctx, e.db, `SELECT name FROM pragma_table_info(?)`, []any{table}, func(rows *sql.Rows) error {
@@ -534,8 +493,6 @@ func (e *Engine) columns(ctx context.Context, table string) (map[string]bool, er
 	return out, err
 }
 
-// portableFields is a JSON list of field ids, or of conditions or orders naming a field by
-// its id, with each field named instead.
 func (e *Engine) portableFields(ctx context.Context, c *Catalog, raw string) string {
 	var list []any
 	if json.Unmarshal([]byte(raw), &list) != nil {
@@ -555,7 +512,6 @@ func (e *Engine) portableFields(ctx context.Context, c *Catalog, raw string) str
 	return string(out)
 }
 
-// restoreFields is portableFields undone: each field named found here by its id.
 func (l *loader) restoreFields(ctx context.Context, raw string) string {
 	var list []any
 	if json.Unmarshal([]byte(raw), &list) != nil {
@@ -565,13 +521,13 @@ func (l *loader) restoreFields(ctx context.Context, raw string) string {
 	for _, x := range list {
 		switch v := x.(type) {
 		case map[string]any:
-			if ref, ok := v["field"].(map[string]any); ok { // a condition or an order
+			if ref, ok := v["field"].(map[string]any); ok {
 				id, found, _ := l.resolve(ctx, l.c, ref)
 				if !found {
 					continue
 				}
 				v["field"] = id
-			} else if _, ok := v["field"].(string); ok { // a column
+			} else if _, ok := v["field"].(string); ok {
 				id, found, _ := l.resolve(ctx, l.c, v)
 				if !found {
 					continue

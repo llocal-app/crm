@@ -9,35 +9,31 @@ import (
 	"strings"
 )
 
-// Run is a run as Setup shows it, step by step. The records its steps name are named only
-// to someone who may read them; the steps are there for everyone who may read the run.
 type Run struct {
-	ID        int64   `json:"id"`
-	Flow      int64   `json:"flow_id"`
-	FlowName  string  `json:"flow"`
-	Version   int     `json:"version"`
-	Record    *int64  `json:"record_id"`
-	Object    string  `json:"object,omitempty"`
-	Name      string  `json:"name,omitempty"`
-	State     string  `json:"state"` // running, waiting, done, failed, stopped
-	Next      int     `json:"next_step"`
-	Count     int     `json:"step_count"`
-	WakeAt    *string `json:"wake_at"`
-	Approval  *int64  `json:"approval_id"` // what it waits on, when it is an answer
-	Depth     int     `json:"depth"`
-	Error     string  `json:"error,omitempty"`
-	Fix       string  `json:"fix,omitempty"` // what is wrong with the step, when the flow is what must change
-	CanRetry  bool    `json:"can_retry"`
-	Blocked   string  `json:"retry_blocked,omitempty"` // why it can't be tried again yet
-	StartedAt string  `json:"started_at"`
-	EndedAt   *string `json:"ended_at"`
-	Steps     []Done  `json:"steps"`
-	// Why it started: how the version it ran starts, what else started it (by hand, the
-	// activity and the words it said, the promise), the fields whose change did, and whose act.
-	Trigger string         `json:"trigger"`
-	Cause   map[string]any `json:"cause"`
-	Changed []string       `json:"changed"`
-	By      *string        `json:"started_by.name"`
+	ID        int64          `json:"id"`
+	Flow      int64          `json:"flow_id"`
+	FlowName  string         `json:"flow"`
+	Version   int            `json:"version"`
+	Record    *int64         `json:"record_id"`
+	Object    string         `json:"object,omitempty"`
+	Name      string         `json:"name,omitempty"`
+	State     string         `json:"state"`
+	Next      int            `json:"next_step"`
+	Count     int            `json:"step_count"`
+	WakeAt    *string        `json:"wake_at"`
+	Approval  *int64         `json:"approval_id"`
+	Depth     int            `json:"depth"`
+	Error     string         `json:"error,omitempty"`
+	Fix       string         `json:"fix,omitempty"`
+	CanRetry  bool           `json:"can_retry"`
+	Blocked   string         `json:"retry_blocked,omitempty"`
+	StartedAt string         `json:"started_at"`
+	EndedAt   *string        `json:"ended_at"`
+	Steps     []Done         `json:"steps"`
+	Trigger   string         `json:"trigger"`
+	Cause     map[string]any `json:"cause"`
+	Changed   []string       `json:"changed"`
+	By        *string        `json:"started_by.name"`
 }
 
 const RunsSQL = `SELECT r.id, v.flow_id, f.name, v.number, r.record_id, o.name, r.state, r.step, json_array_length(v.steps), r.wake_at,
@@ -46,8 +42,6 @@ const RunsSQL = `SELECT r.id, v.flow_id, f.name, v.number, r.record_id, o.name, 
 	FROM flow_run r JOIN flow_version v ON v.id = r.flow_version_id JOIN flow f ON f.id = v.flow_id LEFT JOIN record rec ON rec.id = r.record_id LEFT JOIN _object o ON o.id = rec.object_id
 	LEFT JOIN _user u ON u.id = r.started_by`
 
-// Runs are a flow's runs, newest first, before the one with the id given (or the newest).
-// For an Admin.
 func (e *Engine) Runs(ctx context.Context, v *Viewer, flow, before int64, limit int) ([]Run, error) {
 	if err := OnlyAdmin(v); err != nil {
 		return nil, err
@@ -64,7 +58,6 @@ func (e *Engine) Runs(ctx context.Context, v *Viewer, flow, before int64, limit 
 	return e.RunsOf(ctx, v, RunsSQL+fmt.Sprintf(` WHERE v.flow_id = ? AND r.id < ? ORDER BY r.id DESC LIMIT %d`, limit), flow, before)
 }
 
-// Run is one run, step by step. For an Admin.
 func (e *Engine) Run(ctx context.Context, v *Viewer, id int64) (*Run, error) {
 	if err := OnlyAdmin(v); err != nil {
 		return nil, err
@@ -149,8 +142,6 @@ func (e *Engine) RunsOf(ctx context.Context, v *Viewer, query string, args ...an
 	return out, nil
 }
 
-// RetryRun tries a failed run again from the step it failed at, on the version it started
-// on. For an Admin.
 func (e *Engine) RetryRun(ctx context.Context, v *Viewer, id int64) error {
 	r, err := e.Run(ctx, v, id)
 	if err != nil {

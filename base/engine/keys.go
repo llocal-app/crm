@@ -10,27 +10,18 @@ import (
 	"github.com/llocal-app/crm/base/i18n"
 )
 
-// Keys for machines: an Admin makes one for a named machine (Zapier, a warehouse system, a
-// company's own code) with one of the CRM's roles. It is shown once and only its hash is
-// kept. A request with it is that machine, with that role's access and no person's: what it
-// writes is marked in history as it, and the records it makes are its maker's unless they
-// name another owner. Revoked, it stops at once.
-
-// MachineKey is a key for a machine, as Setup shows it: never the key itself.
 type MachineKey struct {
 	ID        int64   `json:"id"`
 	Name      string  `json:"name"`
 	Role      string  `json:"role"`
-	Hint      string  `json:"hint"` // its last four characters
+	Hint      string  `json:"hint"`
 	CreatedAt string  `json:"created_at"`
 	By        *string `json:"created_by.name"`
 	UsedAt    *string `json:"used_at"`
 }
 
-// keyPrefix starts every key, so one pasted somewhere it shouldn't be is known for what it is.
 const keyPrefix = "crm_"
 
-// Keys are the keys for machines not revoked, by name. For an Admin.
 func (e *Engine) Keys(ctx context.Context, v *Viewer) ([]MachineKey, error) {
 	if err := OnlyAdmin(v); err != nil {
 		return nil, err
@@ -46,8 +37,6 @@ func (e *Engine) Keys(ctx context.Context, v *Viewer) ([]MachineKey, error) {
 	return out, err
 }
 
-// MakeKey makes a key for a named machine with one of the CRM's roles, and answers it, shown
-// this once. For an Admin.
 func (e *Engine) MakeKey(ctx context.Context, v *Viewer, name, role string) (id int64, key string, err error) {
 	if err := OnlyAdmin(v); err != nil {
 		return 0, "", err
@@ -77,7 +66,6 @@ func (e *Engine) MakeKey(ctx context.Context, v *Viewer, name, role string) (id 
 	return id, key, err
 }
 
-// RevokeKey stops a key at once: a machine that sends it is refused from then on. For an Admin.
 func (e *Engine) RevokeKey(ctx context.Context, v *Viewer, id int64) error {
 	if err := OnlyAdmin(v); err != nil {
 		return err
@@ -91,9 +79,6 @@ func (e *Engine) RevokeKey(ctx context.Context, v *Viewer, id int64) error {
 	})
 }
 
-// Holder is the machine a key is, as the engine knows a viewer: its role, its name in
-// history, whose the records it makes are. A key that isn't one, or was revoked, is refused.
-// Its use is noted at most once an hour, so a machine that only reads hardly writes.
 func (e *Engine) Holder(ctx context.Context, key string) (*Viewer, int64, error) {
 	var id, by int64
 	var name, role string

@@ -7,9 +7,6 @@ import (
 	"strings"
 )
 
-// A flow's step or trigger holds the fields every app has, and in Own those of a kind an app
-// registered: a struct of the kind's, or what came in JSON until the kind reads it.
-
 func (s Step) MarshalJSON() ([]byte, error) {
 	type plain Step
 	return spliced(plain(s), s.Own)

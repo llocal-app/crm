@@ -7,13 +7,11 @@ import (
 	"unicode/utf8"
 )
 
-// Tag is a word put on records, for anyone to filter a list by.
 type Tag struct {
 	Name  string `json:"name"`
 	Color string `json:"color"`
 }
 
-// Tag puts a tag on a record the viewer may change, making the tag if it is new.
 func (e *Engine) Tag(ctx context.Context, v *Viewer, object string, id int64, name string) error {
 	name = strings.Join(strings.Fields(name), " ")
 	if name == "" || utf8.RuneCountInString(name) > 40 {
@@ -31,7 +29,6 @@ func (e *Engine) Tag(ctx context.Context, v *Viewer, object string, id int64, na
 	})
 }
 
-// Untag takes a tag off a record the viewer may change.
 func (e *Engine) Untag(ctx context.Context, v *Viewer, object string, id int64, name string) error {
 	return e.Write(ctx, v, func(w *Work) error {
 		if _, _, err := w.Mine(object, id); err != nil {
@@ -42,7 +39,6 @@ func (e *Engine) Untag(ctx context.Context, v *Viewer, object string, id int64, 
 	})
 }
 
-// Tags are the tags on a record the viewer may read, by name.
 func (e *Engine) Tags(ctx context.Context, v *Viewer, object string, id int64) ([]Tag, error) {
 	if _, err := e.Get(ctx, v, object, id, []string{"id"}); err != nil {
 		return nil, err
@@ -50,8 +46,6 @@ func (e *Engine) Tags(ctx context.Context, v *Viewer, object string, id int64) (
 	return e.tags(ctx, `SELECT g.name, g.color FROM record_tag rt JOIN tag g ON g.id = rt.tag_id WHERE rt.record_id = ? ORDER BY g.name`, id)
 }
 
-// TagNames are the tags there are, whose names start with what was typed: the words people
-// tag with, like a picklist's values, without what they are on.
 func (e *Engine) TagNames(ctx context.Context, v *Viewer, typed string) ([]Tag, error) {
 	if v == nil {
 		return nil, Refuse(403, "Only someone signed in sees the tags.")

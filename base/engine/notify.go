@@ -12,15 +12,10 @@ import (
 	"time"
 )
 
-// notify puts a line on a colleague's bell. once is what it is about, when they are told of
-// it once: a second line with the same once is not made, whatever retries. Nobody is told
-// what they did themselves. Whoever chose mail for its kind is also mailed it, through the
-// mailbox Setup names for notices; sending it sets mailed_at.
 func (w *Work) Notify(user int64, kind string, record any, once string) error {
 	return w.NotifyWith(user, kind, record, once, "")
 }
 
-// notifyWith is notify with a word of its own kept on the line: what a person asks about.
 func (w *Work) NotifyWith(user int64, kind string, record any, once, body string) error {
 	if user == 0 || w.V != nil && w.V.ID == user || hushed(w.Ctx) {
 		return nil
@@ -42,7 +37,6 @@ func (w *Work) NotifyWith(user int64, kind string, record any, once, body string
 	return nil
 }
 
-// toFollowers tells everyone who follows the records.
 func (w *Work) TellFollowers(records []int64, kind, once string) error {
 	var users []int64
 	err := Each(w.Ctx, w.Tx, fmt.Sprintf(`SELECT DISTINCT user_id FROM follower WHERE record_id IN (%s)`, Ints(records)), nil, func(rows *sql.Rows) error {
@@ -59,8 +53,6 @@ func (w *Work) TellFollowers(records []int64, kind, once string) error {
 	return err
 }
 
-// told is what a record's write tells people, and what it starts: whoever it is newly
-// given to; and its followers, when its stage moves.
 func (w *Work) told(ch *Change, changed []*Field) error {
 	for _, f := range changed {
 		switch {
@@ -84,30 +76,24 @@ func (w *Work) told(ch *Change, changed []*Field) error {
 	return nil
 }
 
-// Notice is one line of the bell.
 type Notice struct {
 	ID        int64  `json:"id"`
-	Kind      string `json:"kind"` // assigned, mentioned, followed, and an app's own
+	Kind      string `json:"kind"`
 	Record    any    `json:"record_id"`
 	Object    string `json:"object,omitempty"`
 	Name      string `json:"name,omitempty"`
-	Subject   string `json:"subject,omitempty"`  // of a record named by a number
-	Due       string `json:"due_date,omitempty"` // while it is still to be done
-	About     string `json:"about,omitempty"`    // what it is about, by name, telling two of one name apart
+	Subject   string `json:"subject,omitempty"`
+	Due       string `json:"due_date,omitempty"`
+	About     string `json:"about,omitempty"`
 	Actor     any    `json:"actor_id"`
 	ActorName any    `json:"actor_id.name"`
 	Body      string `json:"body,omitempty"`
-	// Report is the report a line of kind report is about, which Name then names.
-	Report any `json:"report_id,omitempty"`
-	// Merge is the merge a line of kind merged is about, which may be undone from it.
-	Merge any    `json:"merge_id,omitempty"`
-	At    string `json:"created_at"`
-	Read  any    `json:"read_at"`
+	Report    any    `json:"report_id,omitempty"`
+	Merge     any    `json:"merge_id,omitempty"`
+	At        string `json:"created_at"`
+	Read      any    `json:"read_at"`
 }
 
-// Bell is the viewer's notifications, newest first, before the one with the id given (or
-// the newest), and how many are unread. A line about a record they may no longer read is
-// not theirs any more.
 func (e *Engine) Bell(ctx context.Context, v *Viewer, before int64, limit int) (_ []Notice, unread int64, err error) {
 	if limit <= 0 || limit > 100 {
 		limit = 50
@@ -144,7 +130,6 @@ func (e *Engine) Bell(ctx context.Context, v *Viewer, before int64, limit int) (
 	return out, unread, err
 }
 
-// bellLines are what a line of the bell reads, each part of a record where the viewer may read it.
 func (e *Engine) BellLines(c *Catalog, v *Viewer) string {
 	due, about := "NULL", "NULL"
 	for _, line := range e.notices.lines {
@@ -153,7 +138,6 @@ func (e *Engine) BellLines(c *Catalog, v *Viewer) string {
 	return "n.id, n.kind, n.record_id, r.object_id, coalesce(r.name, rp.name), n.actor_id, u.name, n.body, n.created_at, n.read_at, n.report_id, n.once, " + cmp.Or(e.title(c, v, "r"), "NULL") + ", " + due + ", " + about
 }
 
-// Unread is the bell's count.
 func (e *Engine) Unread(ctx context.Context, v *Viewer) (int64, error) {
 	query, args := e.BellSQL(v, "count(*)", "notification", " AND n.read_at IS NULL")
 	var n int64
@@ -161,9 +145,6 @@ func (e *Engine) Unread(ctx context.Context, v *Viewer) (int64, error) {
 	return n, err
 }
 
-// bellPageSQL is a page of the bell, newest first by when each line was made: the lines
-// before the one given, read from no more of the newest than a few pages' worth, so a page
-// costs what it shows however many notices a person has had.
 func (e *Engine) BellPageSQL(v *Viewer, selects string, before int64, limit int) (string, []any) {
 	after := ""
 	if before < 1<<62 {
@@ -188,7 +169,6 @@ func me(v *Viewer) int64 {
 	return v.ID
 }
 
-// Read marks one of the viewer's notifications read, or with id 0 every one.
 func (e *Engine) Read(ctx context.Context, v *Viewer, id int64) error {
 	if v == nil || v.ID == 0 {
 		return Refuse(403, "Only someone signed in has a bell.")
@@ -214,13 +194,11 @@ func (e *Engine) Read(ctx context.Context, v *Viewer, id int64) error {
 
 const FollowersSQL = `SELECT u.id, u.name FROM follower f JOIN _user u ON u.id = f.user_id WHERE f.record_id = ? AND u.gone_at IS NULL ORDER BY u.name`
 
-// Follower is someone who follows a record.
 type Follower struct {
 	ID   int64  `json:"id"`
 	Name string `json:"name"`
 }
 
-// Followers are who follows a record the viewer may read: colleagues, by name.
 func (e *Engine) Followers(ctx context.Context, v *Viewer, object string, id int64) ([]Follower, error) {
 	if _, err := e.Get(ctx, v, object, id, []string{"id"}); err != nil {
 		return nil, err
@@ -235,16 +213,12 @@ func (e *Engine) Followers(ctx context.Context, v *Viewer, object string, id int
 	return out, err
 }
 
-// Colleague is someone a record can be handed to, and whether they may read it as it is.
 type Colleague struct {
 	ID    int64  `json:"id"`
 	Name  string `json:"name"`
 	Reads bool   `json:"reads"`
 }
 
-// Readers are the colleagues who may read a record the viewer may read (Reads: whom a
-// mention may name), and those whose role reads what they own, to whom it can be handed.
-// Each is asked of the rules as that colleague, as a mention is.
 func (e *Engine) Readers(ctx context.Context, v *Viewer, object string, id int64) ([]Colleague, error) {
 	if _, err := e.Get(ctx, v, object, id, []string{"id"}); err != nil {
 		return nil, err
@@ -278,8 +252,6 @@ func (e *Engine) Readers(ctx context.Context, v *Viewer, object string, id int64
 	return out, nil
 }
 
-// trimBell deletes notifications older than 90 days, oldest first by id, which runs in the
-// order of time, a slice at a time; then sleeps until the next quiet hour.
 func (e *Engine) TrimBell(ctx context.Context, j *Job) error {
 	done, err := e.Sliced(ctx, time.Now().Add(Slice), `DELETE FROM notification WHERE id IN (SELECT id FROM notification ORDER BY id LIMIT 500) AND created_at < ?`,
 		e.Now().AddDate(0, 0, -90).UTC().Format(Stamp))
@@ -289,13 +261,11 @@ func (e *Engine) TrimBell(ctx context.Context, j *Job) error {
 	return err
 }
 
-// Today is the day it is for the viewer, in their own time zone: what overdue is against.
 func (e *Engine) Today(ctx context.Context, v *Viewer) (string, error) {
 	zone, err := e.ZoneOf(ctx, v.ID)
 	return e.Now().In(zone).Format(time.DateOnly), err
 }
 
-// zone is a person's time zone: their own setting, or the company's.
 func (e *Engine) ZoneOf(ctx context.Context, user int64) (*time.Location, error) {
 	c := e.Catalog()
 	var name sql.NullString
@@ -308,7 +278,6 @@ func (e *Engine) ZoneOf(ctx context.Context, user int64) (*time.Location, error)
 	return time.LoadLocation(name.String)
 }
 
-// bell tells people what happened, and trims what it told them long ago.
 func (e *Engine) bell() {
 	e.Handle("sweep_files", e.sweepFiles)
 	e.Repeat("trim_bell", e.TrimBell, e.Tonight)

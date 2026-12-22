@@ -13,12 +13,6 @@ import (
 	"github.com/llocal-app/crm/base/i18n"
 )
 
-// How flows start beyond a write, and how a run under way stops: an activity written on a
-// record, a case's promise warning or breaking, someone starting it by hand; and a version's
-// Stop when, which ends a run whose record has come to meet it.
-
-// once is the key a run for a record starts under when the flow starts once for it, or at
-// most once a calendar day or week in the company's zone: nil when it starts each time.
 func (f *flow) once(record int64, now time.Time, zone *time.Location) any {
 	local := now.In(zone)
 	switch f.spec.Runs {
@@ -40,12 +34,10 @@ func sooner(a, b time.Time) time.Time {
 	return a
 }
 
-// may says the viewer may start the flow by hand: an Admin, or someone holding a role it names.
 func (f *flow) may(v *Viewer) bool {
 	return v != nil && (v.Admin || slices.ContainsFunc(f.spec.RunBy, func(r string) bool { return slices.Contains(v.Roles, r) }))
 }
 
-// hears says an activity of a kind saying text is one the flow starts on, with the words it says.
 func (f *flow) hears(kind, text string) ([]string, bool) {
 	if kind == "" || len(f.detail.Kinds) > 0 && !slices.Contains(f.detail.Kinds, kind) {
 		return nil, false
@@ -59,10 +51,6 @@ func (f *flow) hears(kind, text string) ([]string, bool) {
 	return said, len(f.says) == 0 || len(said) > 0
 }
 
-// hear starts the flows each activity written in this transaction calls for, on each record it
-// is on, once its links are made, and looks at the runs under way on those records. An item
-// kept to one person, or written more than a day after it happened (a mailbox's past brought
-// in), starts nothing.
 func (w *Work) hear() error {
 	items := w.Heard
 	w.Heard = nil
@@ -161,8 +149,6 @@ func (w *Work) hear() error {
 	return nil
 }
 
-// tally counts the activities a flow starts on, in its last days, on the record above
-// one: the record's own when it has none.
 func (w *Work) tally(f *flow, o *Object, id int64, row map[string]any) (int, error) {
 	on := id
 	if above := w.e.talk.Above; above != nil {
@@ -186,8 +172,6 @@ func (w *Work) tally(f *flow, o *Object, id int64, row map[string]any) (int, err
 	return n, err
 }
 
-// calls starts the flows an app's own trigger starts on a record, of those whose own fields fit:
-// each once for its key.
 func (w *Work) StartFlows(trigger string, o *Object, record int64, key string, cause map[string]any, fits func(own any) bool) error {
 	set, err := w.e.live(w.Ctx)
 	if err != nil || len(set.called[trigger]) == 0 {
@@ -215,9 +199,6 @@ func (w *Work) StartFlows(trigger string, o *Object, record int64, key string, c
 	return nil
 }
 
-// watch looks at the runs under way about a record just written: one whose version's Stop when
-// now holds stops; one waiting until a condition holds that now does is brought forward.
-// values are the record as it is stored, or nil to read it.
 func (w *Work) watch(o *Object, id int64, values map[string]any) error {
 	if hushed(w.Ctx) {
 		return nil
@@ -278,8 +259,6 @@ func (w *Work) watch(o *Object, id int64, values map[string]any) error {
 	return nil
 }
 
-// stopRun ends a run under way as stopped, with the Stop when that held on its line, and
-// withdraws an approval it waits for, which frees the record.
 func (w *Work) stopRun(run int64, step int, f *flow, record int64) error {
 	line, _ := json.Marshal(Done{Step: step, At: w.Now, Did: "Stopped: its Stop when held", Held: f.spec.Stop})
 	res, err := w.Tx.ExecContext(w.Ctx, `UPDATE flow_run SET state = 'stopped', step = ?, wake_at = NULL, ended_at = ?, steps_done = json_insert(steps_done, '$[#]', json(?))
@@ -299,14 +278,11 @@ func (w *Work) stopRun(run int64, step int, f *flow, record int64) error {
 	return w.Exec(`UPDATE flow SET last_run_at = ? WHERE id = ?`, w.Now, f.id)
 }
 
-// Ran is what starting a flow by hand did: the runs it started, and each record it started
-// none for, with why: gone (not there, or not the viewer's to change), waits (for an
-// approval), unmet (its If), ran (as often as the flow runs for a record).
 type Ran struct {
 	Started int     `json:"started"`
 	Runs    []int64 `json:"run_ids"`
 	Skipped []Unrun `json:"skipped"`
-	URL     string  `json:"url"` // where to see them: the flow's runs for an Admin, else the record or the list
+	URL     string  `json:"url"`
 }
 
 type Unrun struct {
@@ -314,9 +290,6 @@ type Unrun struct {
 	Why    string `json:"why"`
 }
 
-// RunFlow starts the version of a flow that runs on records, by hand, for whoever may change
-// them and is an Admin or holds a role the flow names: its If is still asked, and how often it
-// runs for a record still kept.
 func (e *Engine) RunFlow(ctx context.Context, v *Viewer, id int64, records []int64) (*Ran, error) {
 	if v == nil || v.ID == 0 && !v.Admin {
 		return nil, Refusing(403, i18n.T("flow.run_signed_in", "Only someone signed in runs a flow."))
@@ -398,8 +371,6 @@ func (e *Engine) RunFlow(ctx context.Context, v *Viewer, id int64, records []int
 	return ran, err
 }
 
-// FlowsToRun are the flows switched on about a kind of record that the viewer may start by
-// hand, by name.
 func (e *Engine) FlowsToRun(ctx context.Context, v *Viewer, object string) ([]Named, error) {
 	c := e.Catalog()
 	o, err := c.Object(object)

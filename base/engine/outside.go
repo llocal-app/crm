@@ -26,32 +26,21 @@ import (
 	"github.com/llocal-app/crm/base/i18n"
 )
 
-// Addresses outside that a flow calls with JSON, each signed with a secret shown once to the
-// Admin who made it and kept sealed. Only public addresses are called: every connection is
-// checked as it is made, after the name is resolved, so a name that resolves to a private
-// address, a redirect to one and every way of writing one are refused alike.
-
-// Webhook is an address a flow may call. Its secret is never given out after it is made, nor
-// its whole address: only where it goes.
 type Webhook struct {
-	ID        int64  `json:"id"`
-	Name      string `json:"name"`
-	URL       string `json:"url"` // its scheme and host
-	Active    bool   `json:"is_active"`
-	CreatedAt string `json:"created_at"`
-	UsedBy    int    `json:"used_by"`              // the flows whose running or newest version calls it
-	CalledAt  string `json:"called_at,omitempty"`  // when a run last called it
-	CallError string `json:"call_error,omitempty"` // why that call failed; empty when it worked
-	// Failing is since when its calls have failed with no success between; Paused, when a
-	// day of that paused it; Waiting, how many calls wait to be tried again or are held.
-	Failing string `json:"failing_since,omitempty"`
-	Paused  string `json:"paused_at,omitempty"`
-	Waiting int    `json:"waiting"`
-	// Sends are the objects every change of whose records a flow switched on sends it.
-	Sends []string `json:"sends"`
+	ID        int64    `json:"id"`
+	Name      string   `json:"name"`
+	URL       string   `json:"url"`
+	Active    bool     `json:"is_active"`
+	CreatedAt string   `json:"created_at"`
+	UsedBy    int      `json:"used_by"`
+	CalledAt  string   `json:"called_at,omitempty"`
+	CallError string   `json:"call_error,omitempty"`
+	Failing   string   `json:"failing_since,omitempty"`
+	Paused    string   `json:"paused_at,omitempty"`
+	Waiting   int      `json:"waiting"`
+	Sends     []string `json:"sends"`
 }
 
-// closed are the ranges no call goes to, beyond what netip itself knows is not public.
 var closed = func() []netip.Prefix {
 	var out []netip.Prefix
 	for _, p := range []string{"0.0.0.0/8", "100.64.0.0/10", "192.0.0.0/24", "192.0.2.0/24", "198.18.0.0/15", "198.51.100.0/24", "203.0.113.0/24", "240.0.0.0/4",
@@ -61,7 +50,6 @@ var closed = func() []netip.Prefix {
 	return out
 }()
 
-// public says an address is one a flow may call.
 func PublicAddress(ap netip.AddrPort) bool {
 	a := ap.Addr().Unmap()
 	if !a.IsGlobalUnicast() || a.IsPrivate() {
@@ -88,7 +76,7 @@ func (e *Engine) client() *http.Client {
 	return &http.Client{
 		Timeout:   10 * time.Second,
 		Transport: &http.Transport{Proxy: nil, DialContext: dial.DialContext, TLSHandshakeTimeout: 5 * time.Second, ResponseHeaderTimeout: 10 * time.Second, MaxResponseHeaderBytes: 16 << 10, DisableKeepAlives: true},
-		// A signed delivery never goes to another host: there it could be replayed to this one.
+		// A signed delivery sent on to another host could be replayed to this one.
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= 3 {
 				return Refuse(400, "It redirected more than three times.")
@@ -101,8 +89,6 @@ func (e *Engine) client() *http.Client {
 	}
 }
 
-// address checks an address an Admin gives: http or https, a name or an address that is
-// public, and no password in it.
 func (e *Engine) address(ctx context.Context, raw string) (*url.URL, error) {
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || u.Scheme != "https" && u.Scheme != "http" || u.Hostname() == "" || u.User != nil || len(raw) > 2000 {
@@ -127,14 +113,11 @@ func (e *Engine) address(ctx context.Context, raw string) (*url.URL, error) {
 	return u, nil
 }
 
-// called is what an address to call keeps sealed: the whole address, which may itself be a
-// secret (many services' hook addresses are), and the key its requests are signed with.
 type called struct {
 	URL string `json:"url"`
 	Key string `json:"key"`
 }
 
-// Webhooks are the addresses flows may call, without their secrets. For an Admin.
 func (e *Engine) Webhooks(ctx context.Context, v *Viewer) ([]Webhook, error) {
 	if err := OnlyAdmin(v); err != nil {
 		return nil, err
@@ -171,8 +154,6 @@ func (e *Engine) Webhooks(ctx context.Context, v *Viewer) ([]Webhook, error) {
 	return out, err
 }
 
-// SaveWebhook keeps an address flows may call, and answers its secret: shown this once and
-// never again. For an Admin.
 func (e *Engine) SaveWebhook(ctx context.Context, v *Viewer, name, raw string) (id int64, secret string, err error) {
 	if err := OnlyAdmin(v); err != nil {
 		return 0, "", err
@@ -205,8 +186,6 @@ func (e *Engine) SaveWebhook(ctx context.Context, v *Viewer, name, raw string) (
 	return id, secret, err
 }
 
-// RemoveWebhook stops an address being called; a flow's step that names it then fails with
-// a sentence. For an Admin.
 func (e *Engine) RemoveWebhook(ctx context.Context, v *Viewer, id int64) error {
 	if err := OnlyAdmin(v); err != nil {
 		return err
@@ -220,8 +199,6 @@ func (e *Engine) RemoveWebhook(ctx context.Context, v *Viewer, id int64) error {
 	})
 }
 
-// attempt is one try of a call: what it did or why it failed, the answer's status (0 when none
-// came), and whether trying again may work and how long the far end asked to be left first.
 type attempt struct {
 	name   string
 	said   string
@@ -231,11 +208,6 @@ type attempt struct {
 	after  time.Duration
 }
 
-// try sends JSON to an address once, signed: X-CRM-Signature is sha256= and the hex of
-// HMAC-SHA256, keyed with the secret, of X-CRM-Timestamp, a dot and the body. X-CRM-Delivery
-// is the same on every try of one delivery, so the far end can tell a repeat. A timeout, a
-// refusal to connect, a 5xx and a 429 may work later; any other answer, a redirect elsewhere
-// and an address no longer public will not.
 func (e *Engine) try(ctx context.Context, hook int64, body []byte, delivery string) (attempt, error) {
 	var t attempt
 	var sealed []byte
@@ -290,7 +262,6 @@ func (e *Engine) try(ctx context.Context, hook int64, body []byte, delivery stri
 	return t, nil
 }
 
-// retryAfter is how long an answer's Retry-After asks to be left: seconds, or a date.
 func retryAfter(said string, now time.Time) time.Duration {
 	if n, err := strconv.Atoi(strings.TrimSpace(said)); err == nil && n > 0 {
 		return time.Duration(n) * time.Second
@@ -301,11 +272,6 @@ func retryAfter(said string, now time.Time) time.Duration {
 	return 0
 }
 
-// SetKey takes the secret stored secrets are sealed with, CRM_SEAL_KEY, read once at start:
-// llocal makes it when it installs the CRM, and someone running it themselves sets it. It is
-// never in the data folder, so a copy of the data carries no key beside what it protects.
-// Empty or shorter than 32 characters (a checker's placeholder, a guessable word), it is no
-// key: the CRM runs and whatever must seal a secret refuses with a sentence saying so.
 func (e *Engine) SetKey(secret string) {
 	if e.key = nil; len(secret) >= 32 {
 		sum := sha256.Sum256([]byte("crm seal\x00" + secret))
@@ -313,13 +279,10 @@ func (e *Engine) SetKey(secret string) {
 	}
 }
 
-// errNoKey is what anything that must seal a secret answers while no key is set.
 var errNoKey = Refuse(409, "Secrets can't be kept until CRM_SEAL_KEY is set. llocal sets it when it installs the CRM; running it yourself, set it to a random value of 32 characters or more, such as what `openssl rand -hex 32` prints, and start the CRM again.")
 
-// Sealing says whether secrets can be kept: CRM_SEAL_KEY is set.
 func (e *Engine) Sealing() bool { return len(e.key) > 0 }
 
-// KeyFor is a key for one purpose, worked out from the one secrets are sealed with.
 func (e *Engine) KeyFor(purpose string) ([]byte, error) {
 	if len(e.key) == 0 {
 		return nil, errNoKey
@@ -340,9 +303,6 @@ func (e *Engine) gcm() (cipher.AEAD, error) {
 	return cipher.NewGCM(block)
 }
 
-// seal seals a secret for one place: bound names what it is and, where it is someone's, whose.
-// It opens only for the same words, so a sealed value moved to another row or column of the
-// file is refused there rather than used, or shown, as what that place holds.
 func (e *Engine) Seal(plain []byte, bound string) ([]byte, error) {
 	g, err := e.gcm()
 	if err != nil {

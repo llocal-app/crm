@@ -16,35 +16,19 @@ import (
 	"github.com/llocal-app/crm/base/i18n"
 )
 
-// Flows: "when this, if that, then do these". A flow is a name and a switch; what it does is
-// a version, never edited. The live version starts runs from writes (made, changed, a field
-// becoming a value, deleted, restored, or any of those), from the clock (a date some days away, a time of day), from forms, from
-// activities written on a record, from a case's promise warning or breaking, and by hand;
-// each run is a row worked by the job runner a step at a time (flowrun.go). A version says
-// how often it may start for one record, and when a run under way stops.
-
-// FlowSpec is a flow as Setup saves it: a new one, or with ID a new version of one.
 type FlowSpec struct {
-	ID       int64  `json:"id,omitempty"`
-	Name     string `json:"name"`
-	Object   string `json:"object,omitempty"`
-	Trigger  string `json:"trigger"`
-	Detail   Detail `json:"trigger_detail"`
-	Criteria string `json:"criteria"`
-	Steps    []Step `json:"steps"`
-	// Runs is how often it may start for one record: each time ("" or each), once, or at most
-	// once a calendar day or week.
-	Runs string `json:"runs,omitempty"`
-	// Stop is a condition on the record: a run under way stops once it holds.
-	Stop string `json:"stop_when,omitempty"`
-	// RunBy are the roles besides Admins who may start it by hand.
-	RunBy []string `json:"run_by,omitempty"`
+	ID       int64    `json:"id,omitempty"`
+	Name     string   `json:"name"`
+	Object   string   `json:"object,omitempty"`
+	Trigger  string   `json:"trigger"`
+	Detail   Detail   `json:"trigger_detail"`
+	Criteria string   `json:"criteria"`
+	Steps    []Step   `json:"steps"`
+	Runs     string   `json:"runs,omitempty"`
+	Stop     string   `json:"stop_when,omitempty"`
+	RunBy    []string `json:"run_by,omitempty"`
 }
 
-// Detail is what a trigger needs: field_becomes a field and a value; date_near a date field,
-// how many days from today its date is (7: a week away, -2: two days past) and the hour; a
-// time of day its hour and minute; form the form; activity the kinds (none: any), the words
-// it says any of, and how many such in how many days on the account.
 type Detail struct {
 	Field   string   `json:"field,omitempty"`
 	Value   any      `json:"value,omitempty"`
@@ -58,34 +42,28 @@ type Detail struct {
 	Own     any      `json:"-"`
 }
 
-// Step is one thing a flow does. Do says which: set, create, tell, assign, wait, ask, call,
-// branch, or a kind an app registered. If is a condition on the record as it is when the step's turn
-// comes, and a branch's own test; On (approved or rejected) runs it only after that answer to
-// the run's last ask, and (yes or no) only on that side of the last branch. A value that starts with
-// = is a formula on the record. A message may hold merge fields: {{Name}}, {{Account.Name}}.
 type Step struct {
 	Do      string         `json:"do"`
 	If      string         `json:"if,omitempty"`
 	On      string         `json:"on,omitempty"`
-	Object  string         `json:"object,omitempty"`     // create: what to make
-	Values  map[string]any `json:"values,omitempty"`     // set, create
-	User    int64          `json:"user,omitempty"`       // tell, assign, ask: a person
-	Owner   bool           `json:"owner,omitempty"`      // tell, ask: the record's owner
-	Manager bool           `json:"manager,omitempty"`    // tell, ask: a Manager who shares a team with the record's owner
-	Team    int64          `json:"team,omitempty"`       // tell, assign, ask: a team
-	Role    string         `json:"role,omitempty"`       // tell: everyone who holds the role
-	Round   int64          `json:"round,omitempty"`      // assign: a team's members in turn, skipping who is away
-	Message string         `json:"message,omitempty"`    // tell; ask: what is asked
-	Days    float64        `json:"days,omitempty"`       // wait (with holds: at most)
-	Hours   float64        `json:"hours,omitempty"`      // wait (with holds: at most)
-	Until   string         `json:"until,omitempty"`      // wait: a formula giving a date or a time
-	Holds   string         `json:"holds,omitempty"`      // wait: until this condition holds of the record, Days or Hours at most
-	Open    bool           `json:"open_hours,omitempty"` // wait: Days and Hours count only business hours, the record's or the company's
-	Webhook int64          `json:"webhook,omitempty"`    // call
+	Object  string         `json:"object,omitempty"`
+	Values  map[string]any `json:"values,omitempty"`
+	User    int64          `json:"user,omitempty"`
+	Owner   bool           `json:"owner,omitempty"`
+	Manager bool           `json:"manager,omitempty"`
+	Team    int64          `json:"team,omitempty"`
+	Role    string         `json:"role,omitempty"`
+	Round   int64          `json:"round,omitempty"`
+	Message string         `json:"message,omitempty"`
+	Days    float64        `json:"days,omitempty"`
+	Hours   float64        `json:"hours,omitempty"`
+	Until   string         `json:"until,omitempty"`
+	Holds   string         `json:"holds,omitempty"`
+	Open    bool           `json:"open_hours,omitempty"`
+	Webhook int64          `json:"webhook,omitempty"`
 	Own     any            `json:"-"`
 }
 
-// flow is a version read and checked against the catalog: ready to start runs and do steps.
 type flow struct {
 	id, version int64
 	number      int
@@ -93,10 +71,10 @@ type flow struct {
 	object      *Object
 	trigger     string
 	detail      Detail
-	becomes     any // field_becomes: the value as stored
+	becomes     any
 	criteria    *Formula
 	stop        *Formula
-	says        []*regexp.Regexp // activity: its words, each whole
+	says        []*regexp.Regexp
 	steps       []step
 	spec        FlowSpec
 }
@@ -104,32 +82,25 @@ type flow struct {
 type step struct {
 	Step
 	cond    *Formula
-	values  map[string]any // literals as given, or *Formula
+	values  map[string]any
 	until   *Formula
 	holds   *Formula
 	message []MergePart
 }
 
-// part is a piece of a message: text, or a merge field's formula; field when that is one of
-// the record's own fields, said as a person reads it.
 type MergePart struct {
 	Text    string
 	Formula *Formula
 	Field   *Field
-	Raw     string // a merge field as it was written: {{Lead.FirstName}}
+	Raw     string
 }
 
-// changes says a change to a record starts the flow: an Ask in it holds that change.
 func changes(trigger string) bool {
 	return trigger == "changed" || trigger == "made_or_changed" || trigger == "field_becomes"
 }
 
-// clocked says the trigger is the clock's: no write starts it.
 func clocked(trigger string) bool { return trigger == "date_near" || trigger == "time_of_day" }
 
-// compile checks a flow against the catalog and the rows it names, and makes it ready. Each
-// problem is said against where it is: "criteria", "steps.2.values.status", with ":12" after
-// it when a formula's sentence is about its twelfth character.
 func (e *Engine) Compile(ctx context.Context, q Queryer, c *Catalog, spec FlowSpec) (*flow, []FieldError) {
 	f := &flow{name: strings.TrimSpace(spec.Name), trigger: spec.Trigger, detail: spec.Detail, spec: spec}
 	k := &Checking{Ctx: ctx, e: e, Q: q, c: c, f: f}
@@ -252,7 +223,6 @@ func (e *Engine) Compile(ctx context.Context, q Queryer, c *Catalog, spec FlowSp
 	return f, k.problems
 }
 
-// vouch has each step take note of what an Admin saving or trying the flow takes on.
 func (e *Engine) vouch(ctx context.Context, q Queryer, spec *FlowSpec) error {
 	if err := e.owned(spec); err != nil {
 		return err
@@ -274,14 +244,10 @@ func (e *Engine) Exists(ctx context.Context, q Queryer, query string, args ...an
 
 var MergeMark = regexp.MustCompile(`\{\{\s*([^{}]+?)\s*\}\}`)
 
-// saying matches a word or a phrase whole, in any case, with any space between its words:
-// "cancel" is not in "cancellation".
 func saying(w string) *regexp.Regexp {
 	return regexp.MustCompile(`(?i)(?:^|[^\p{L}\p{N}_])` + strings.Join(strings.Fields(regexp.QuoteMeta(w)), `\s+`) + `(?:$|[^\p{L}\p{N}_])`)
 }
 
-// merge reads a message's merge fields, each a field of the flow's record as a formula names
-// it, with the object's name or label before it or not: {{Lead.FirstName}}, {{Account.Name}}.
 func (e *Engine) MergeParts(c *Catalog, o *Object, text string) ([]MergePart, error) {
 	var parts []MergePart
 	last := 0
@@ -316,32 +282,31 @@ func (e *Engine) MergeParts(c *Catalog, o *Object, text string) ([]MergePart, er
 	return append(parts, MergePart{Text: text[last:]}), nil
 }
 
-// Flow is a flow as Setup lists it, and with Versions as one flow's page shows it.
 type Flow struct {
 	ID        int64         `json:"id"`
 	Name      string        `json:"name"`
 	Object    string        `json:"object,omitempty"`
 	Template  *string       `json:"template"`
 	On        bool          `json:"is_active"`
-	Live      *int          `json:"live_version"`   // the number of the version that runs
-	Latest    int           `json:"latest_version"` // the newest; above Live: an edit not switched on yet
+	Live      *int          `json:"live_version"`
+	Latest    int           `json:"latest_version"`
 	Trigger   string        `json:"trigger"`
 	LastRunAt *string       `json:"last_run_at"`
-	LastState *string       `json:"last_run_state"` // of its newest run: running, waiting, done, failed
+	LastState *string       `json:"last_run_state"`
 	LastError *string       `json:"last_run_error"`
-	FailedDay int           `json:"failed_last_day"` // runs that failed in the last 24 hours
-	Running   int           `json:"waiting_runs"`    // runs not ended
+	FailedDay int           `json:"failed_last_day"`
+	Running   int           `json:"waiting_runs"`
 	Versions  []FlowVersion `json:"versions,omitempty"`
 }
 
 type FlowVersion struct {
-	ID        int64    `json:"id"`
-	Number    int      `json:"number"`
-	FlowSpec           // as saved
+	ID     int64 `json:"id"`
+	Number int   `json:"number"`
+	FlowSpec
 	CreatedAt string   `json:"created_at"`
 	CreatedBy *int64   `json:"created_by"`
 	ByName    *string  `json:"created_by.name"`
-	Problems  []string `json:"problems,omitempty"` // what stops it running now: a field gone, a team gone
+	Problems  []string `json:"problems,omitempty"`
 }
 
 const flowsSQL = `SELECT f.id, f.name, o.name, f.template, f.is_active, (SELECT number FROM flow_version WHERE id = f.version_id),
@@ -360,7 +325,6 @@ func scanFlow(rows *sql.Rows) (Flow, error) {
 	return f, err
 }
 
-// Flows are every flow, on or off, with its last run and how it ended, for an Admin.
 func (e *Engine) Flows(ctx context.Context, v *Viewer) ([]Flow, error) {
 	if err := OnlyAdmin(v); err != nil {
 		return nil, err
@@ -374,7 +338,6 @@ func (e *Engine) Flows(ctx context.Context, v *Viewer) ([]Flow, error) {
 	return out, err
 }
 
-// Flow is one flow with every version, newest first, and what stops each running now.
 func (e *Engine) Flow(ctx context.Context, v *Viewer, id int64) (*Flow, error) {
 	if err := OnlyAdmin(v); err != nil {
 		return nil, err
@@ -419,8 +382,6 @@ func decode(text string, into any) error {
 	return dec.Decode(into)
 }
 
-// SaveFlow saves a flow as a new version, switched off: a new flow, or with ID a new version
-// of one, while the version that runs goes on running. For an Admin. It answers the flow's id.
 func (e *Engine) SaveFlow(ctx context.Context, v *Viewer, spec FlowSpec) (id int64, err error) {
 	if v == nil || !v.Admin {
 		return 0, Refuse(403, "Only an Admin saves flows.")
@@ -483,7 +444,6 @@ func flowName(err error) error {
 	return err
 }
 
-// audit notes a change to Setup made inside a write.
 func (w *Work) Audit(area, operation, target string, detail any) error {
 	said, _ := json.Marshal(detail)
 	if Unchanged(operation, said) {
@@ -493,9 +453,6 @@ func (w *Work) Audit(area, operation, target string, detail any) error {
 		w.Now, w.Me(), w.Through(), area, operation, target, string(said))
 }
 
-// SwitchFlow turns a flow on, running the version numbered (its newest when 0), or off. A
-// version that no longer fits the catalog, or names something gone, is refused with what
-// to fix. Runs under way finish on the version they started on. For an Admin.
 func (e *Engine) SwitchFlow(ctx context.Context, v *Viewer, id int64, on bool, number int) error {
 	if v == nil || !v.Admin {
 		return Refuse(403, "Only an Admin switches flows on and off.")
@@ -520,7 +477,6 @@ func (e *Engine) SwitchFlow(ctx context.Context, v *Viewer, id int64, on bool, n
 			return err
 		}
 		if clocked(f.trigger) {
-			// Its clock starts from now: what fell due while it was off is not done.
 			due, _ := f.due(w.e.Now(), c.zone)
 			if err := w.Exec(`INSERT INTO job (kind, about, run_at, progress) VALUES ('flow_clock', ?1, ?2, ?3) ON CONFLICT (kind, about) DO UPDATE SET run_at = ?2, failed_at = NULL, tries = 0, progress = ?3`,
 				fmt.Sprint(id), w.Now, fmt.Sprintf(`{"day": %d}`, dayNumber(due))); err != nil {
@@ -533,9 +489,6 @@ func (e *Engine) SwitchFlow(ctx context.Context, v *Viewer, id int64, on bool, n
 	return err
 }
 
-// RemoveFlow removes a flow the company made, its versions and its runs: what waits on it
-// stops, and an approval it asked is withdrawn. A ready-made flow is switched off, never
-// removed. For an Admin.
 func (e *Engine) RemoveFlow(ctx context.Context, v *Viewer, id int64) error {
 	if v == nil || !v.Admin {
 		return Refuse(403, "Only an Admin removes flows.")
@@ -570,7 +523,6 @@ func (e *Engine) RemoveFlow(ctx context.Context, v *Viewer, id int64) error {
 	return err
 }
 
-// version reads one version of a flow (its newest when number is 0) and checks it.
 func (e *Engine) version(ctx context.Context, q Queryer, c *Catalog, id int64, number int) (*flow, []FieldError, error) {
 	var spec FlowSpec
 	var detail, steps, by string
@@ -593,9 +545,6 @@ func (e *Engine) version(ctx context.Context, q Queryer, c *Catalog, id int64, n
 	return f, problems, nil
 }
 
-// flowSet is the live versions of the flows switched on, by the object whose writes (on), or
-// whose activities (heard), start them, and those an app's own trigger starts (called), as the catalog
-// they were read against has them.
 type flowSet struct {
 	c      *Catalog
 	on     map[string][]*flow
@@ -603,7 +552,6 @@ type flowSet struct {
 	called map[string][]*flow
 }
 
-// live is the flows switched on, read again once a flow is switched or the catalog changes.
 func (e *Engine) live(ctx context.Context) (*flowSet, error) {
 	c := e.Catalog()
 	if set := e.flows.Load(); set != nil && set.c == c {
@@ -630,7 +578,6 @@ func (e *Engine) live(ctx context.Context) (*flowSet, error) {
 		if err != nil {
 			return nil, err
 		}
-		// A flow its catalog no longer fits starts nothing; its page says why.
 		_, own := e.flowTriggers[f.trigger]
 		switch {
 		case len(problems) > 0:

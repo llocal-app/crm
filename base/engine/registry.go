@@ -6,15 +6,12 @@ import (
 	"slices"
 )
 
-// registry is what the engine's parts and the app's add to it before it starts, each through the
-// function in its own part's file.
 type registry struct {
-	starts   []func(context.Context) error
-	hooks    map[string]*hooks
-	jobs     map[string]func(context.Context, *Job) error
-	jobWords map[string]string
-	notices  notices
-	// stepKinds and flowTriggers are what a flow's step may do, and what of the app's starts one.
+	starts       []func(context.Context) error
+	hooks        map[string]*hooks
+	jobs         map[string]func(context.Context, *Job) error
+	jobWords     map[string]string
+	notices      notices
 	stepKinds    stepKinds
 	flowTriggers map[string]Trigger
 	triggerNames []string
@@ -31,12 +28,9 @@ type registry struct {
 	signals      map[string]bool
 	setupParts   []string
 	connectAgain []string
-	// units are what a field's number counts, by its object and name.
-	units map[string]string
-	// tallies are the numbers kept up in every write.
-	tallies []tally
-	// earned are the conditions a tally may count once, by name.
-	earned map[string]string
+	units        map[string]string
+	tallies      []tally
+	earned       map[string]string
 }
 
 func newRegistry() registry {

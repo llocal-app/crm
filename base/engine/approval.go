@@ -13,33 +13,24 @@ import (
 	"github.com/llocal-app/crm/base/i18n"
 )
 
-// Approvals: a flow's Ask. While a record has one pending, every write that changes it is
-// refused with who is asked; the answer goes on its timeline and to the asker's bell, and the
-// run that asked goes on down the step marked for that answer.
-
-// Approval is one waiting for an answer, as the approver's list shows it.
 type Approval struct {
-	ID          int64   `json:"id"`
-	Record      int64   `json:"record_id"`
-	Object      string  `json:"object"`
-	Name        string  `json:"name,omitempty"` // empty where the approver may not read the record's name
-	Request     string  `json:"request"`
-	RequestedBy *int64  `json:"requested_by"`
-	ByName      *string `json:"requested_by.name"`
-	RequestedAt string  `json:"requested_at"`
-	Approver    *int64  `json:"approver_id"`
-	Team        *int64  `json:"approver_team_id"`
-	TeamName    *string `json:"approver_team_id.name"`
-	Flow        *string `json:"flow"`
-	// Changed is the change that started the flow that asks, field by field, before and
-	// after; Figure the record's money, by its field: together what is being approved.
+	ID          int64             `json:"id"`
+	Record      int64             `json:"record_id"`
+	Object      string            `json:"object"`
+	Name        string            `json:"name,omitempty"`
+	Request     string            `json:"request"`
+	RequestedBy *int64            `json:"requested_by"`
+	ByName      *string           `json:"requested_by.name"`
+	RequestedAt string            `json:"requested_at"`
+	Approver    *int64            `json:"approver_id"`
+	Team        *int64            `json:"approver_team_id"`
+	TeamName    *string           `json:"approver_team_id.name"`
+	Flow        *string           `json:"flow"`
 	Changed     map[string][2]any `json:"changed,omitempty"`
 	FigureField string            `json:"figure_field,omitempty"`
 	Figure      any               `json:"figure,omitempty"`
 }
 
-// shown fills what an approval shows of its record, to a viewer who may read it: the fields
-// of the change they may see, and the record's money.
 func (e *Engine) shown(ctx context.Context, v *Viewer, a *Approval, changed sql.NullString) error {
 	if a.Name == "" {
 		return nil
@@ -72,7 +63,6 @@ func (e *Engine) shown(ctx context.Context, v *Viewer, a *Approval, changed sql.
 	return nil
 }
 
-// money says a field's value is money, whatever works it out.
 func (c *Catalog) money(f *Field) bool {
 	switch f.Type {
 	case "formula":
@@ -84,8 +74,6 @@ func (c *Catalog) money(f *Field) bool {
 	return f.Type == "currency"
 }
 
-// pending refuses a change to a record that waits for an approval, saying whom it waits for
-// and, from the day after it was asked, for how many days.
 func (w *Work) pending(o *Object, id int64) error {
 	var person, team sql.NullString
 	var asked string
@@ -103,8 +91,6 @@ func (w *Work) pending(o *Object, id int64) error {
 		"object", o.Label, "whom", cmp.Or(team.String, person.String), "team", map[bool]string{true: "yes", false: "no"}[team.Valid], "days", int(now.Sub(from).Hours()/24)))
 }
 
-// Approvals are those waiting for the viewer's answer, oldest first: asked of them, or of a
-// team they are in. One read for Home and the bell.
 func (e *Engine) Approvals(ctx context.Context, v *Viewer) ([]Approval, error) {
 	out := []Approval{}
 	if v == nil || v.ID == 0 {
@@ -140,15 +126,12 @@ func (e *Engine) Approvals(ctx context.Context, v *Viewer) ([]Approval, error) {
 	return out, err
 }
 
-// Asked is the approval a record waits for, to whoever may read the record: who is asked,
-// by whom, since when, and whether the answer is the viewer's to give.
 type Asked struct {
 	Approval
 	ApproverName *string `json:"approver_id.name"`
 	Yours        bool    `json:"is_yours"`
 }
 
-// Pending is the approval a record waits for, or nil when it waits for none.
 func (e *Engine) Pending(ctx context.Context, v *Viewer, object string, id int64) (*Asked, error) {
 	if _, err := e.Get(ctx, v, object, id, []string{"id"}); err != nil {
 		return nil, err
@@ -171,9 +154,6 @@ func (e *Engine) Pending(ctx context.Context, v *Viewer, object string, id int64
 	return w, e.shown(ctx, v, &w.Approval, changed)
 }
 
-// Decide answers an approval asked of the viewer, or of a team they are in: approved, or
-// not, with a comment. An Admin may answer any, so none waits on someone gone. Another's
-// approval is, to them, not there.
 func (e *Engine) Decide(ctx context.Context, v *Viewer, id int64, approve bool, comment string) error {
 	if v == nil || v.ID == 0 {
 		return Refuse(404, "There's no such approval waiting for you.")

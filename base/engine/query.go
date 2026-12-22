@@ -16,39 +16,31 @@ import (
 	"unicode"
 )
 
-// Query is what is asked of an object's records. Every read of a record is one of these,
-// and the builder adds to each what the viewer may see.
 type Query struct {
-	Object string
-	// Fields are names, and paths to fields of a record this one looks up to: "amount",
-	// "account_id.industry". None: the columns of the object's All view.
+	Object  string
 	Fields  []string
-	Filters []Filter // all of them must hold
-	Scope   string   // "all", "mine", "my_teams", "recent" or "waiting"; the engine's own "team", with crew
-	Words   string   // only records these words are found in
-	Sort    []string // "name", "-close_date"
-	After   string   // a page's Next: the records after it
-	Limit   int      // 50 unless set, 200 at most
-	Bin     bool     // the Recycle Bin: what was deleted, without what went with it
-	Change  bool     // only what the viewer may change
-	Tag     string   // only records with this tag
+	Filters []Filter
+	Scope   string
+	Words   string
+	Sort    []string
+	After   string
+	Limit   int
+	Bin     bool
+	Change  bool
+	Tag     string
 
-	ID    int64
-	Free  bool // the engine's own read, for nobody: no access is applied
-	any   bool // deleted or not
-	total bool // counted and summed, not listed
-	Busy  bool // the calendar's read: another's private meeting too, which it shows only as time taken
-	// crew are the people whose records the "team" scope reads beside what the viewer's teams
-	// hold: the viewer and everyone in a team with them.
-	Crew []int64
-	// report is the report asking: activities may be read this way, a lead who became a
-	// contact still counts as one, and the report adds its own joins and conditions.
+	ID     int64
+	Free   bool
+	any    bool
+	total  bool
+	Busy   bool
+	Crew   []int64
 	report *plan
 }
 
 type Filter struct {
 	Field string `json:"field"`
-	Op    string `json:"op"` // = != < <= > >= contains starts in includes blank not_blank
+	Op    string `json:"op"`
 	Value any    `json:"value"`
 }
 
@@ -57,8 +49,6 @@ type Page struct {
 	Next    string           `json:"next,omitempty"`
 }
 
-// sel is one SELECT being put together. Everything that reads a record is made by it, so
-// that nothing can leave out the test of what the viewer may see.
 type Select struct {
 	e      *Engine
 	c      *Catalog
@@ -71,31 +61,26 @@ type Select struct {
 	args   []any
 	subs   int
 	search bool
-	// page is a statement that finds the ids to read, where this one only reads their columns.
 	page   string
 	prefix string
-	// object is where the test of the record's object is among the conditions, and narrow
-	// says the registry itself narrows the records: an owner, a scope, words, an id. hint is
-	// an index SQLite is told to use.
 	object int
 	narrow bool
 	hint   string
 	busy   bool
 }
 
-// node is a record in the statement: the one asked for, or one it looks up to.
 type node struct {
 	o        *Object
-	rec, tbl string // the aliases of its registry row and of its own table's row
-	joined   bool   // its own table is in the statement
+	rec, tbl string
+	joined   bool
 	path     string
 }
 
 type column struct {
 	key, expr string
 	f         *Field
-	object    bool // an object's id, given as its name
-	may       bool // whether the viewer may change the record: a row's _may
+	object    bool
+	may       bool
 }
 
 var (
@@ -113,8 +98,6 @@ func (e *Engine) Select(c *Catalog, v *Viewer, o *Object, free bool) *Select {
 	return s
 }
 
-// unregistered says the object's rows are its own table's alone, with none in the registry:
-// the kit's people and teams, and what was said.
 func (o *Object) unregistered() bool { return o.Kind == "kit" || o.Kind == "talk" }
 
 func (s *Select) Arg(v any) string {
@@ -123,7 +106,6 @@ func (s *Select) Arg(v any) string {
 	return ":" + name
 }
 
-// sql is the statement: what to select, and what follows the conditions.
 func (s *Select) SQL(selects, tail string) (string, []any) {
 	from := "record r" + s.hint
 	if s.root.o.unregistered() {
@@ -142,7 +124,6 @@ func (s *Select) SQL(selects, tail string) (string, []any) {
 		append(s.args, s.e.Params(s.c, s.v)...)
 }
 
-// column is where a field's value is kept in the statement.
 func (s *Select) column(n *node, f *Field) string {
 	if f.Object.Name == "record" {
 		return n.rec + "." + Ident(f.Column)
@@ -156,9 +137,6 @@ func (s *Select) column(n *node, f *Field) string {
 	return n.tbl + "." + Ident(f.Column)
 }
 
-// value is a field as it reads: its column, the registry's copy of a name, or a formula
-// worked out in SQL.
-// Col is where a field of the statement's own object is kept, by its name.
 func (s *Select) Col(field string) string { return s.column(s.root, s.root.o.byName[field]) }
 
 func (s *Select) value(n *node, f *Field) string {
@@ -170,7 +148,6 @@ func (s *Select) value(n *node, f *Field) string {
 	case f.parsed == nil:
 		return "NULL"
 	}
-	// What a formula reads is not the viewer's to be refused: it gives the same answer to everyone.
 	was := s.free
 	s.free = true
 	defer func() { s.free = was }()
@@ -184,8 +161,7 @@ func (s *Select) value(n *node, f *Field) string {
 		}
 		return s.column(m, m.o.byName[ref.Field])
 	})
-	// In SQL a formula's yes or no may come out as NULL, which is no, and its text as '',
-	// which is blank.
+	// In SQL a formula's yes or no may come out as NULL, which is no, and its text as '', which is blank.
 	switch {
 	case err != nil:
 		return "NULL"
@@ -201,8 +177,6 @@ func (s *Select) value(n *node, f *Field) string {
 	return x
 }
 
-// follow joins the record a lookup points at, once, and only if the viewer may read it:
-// what they may not read is as good as blank.
 func (s *Select) follow(n *node, f *Field) *node {
 	key := fmt.Sprintf("%v:%s%s.", s.free, n.path, f.Name)
 	if m := s.nodes[key]; m != nil {
@@ -221,7 +195,6 @@ func (s *Select) follow(n *node, f *Field) *node {
 	return m
 }
 
-// path is a field by name, or a field of a record one or two lookups away.
 func (s *Select) path(p string) (string, *Field, error) {
 	n := s.root
 	parts := strings.Split(p, ".")
@@ -232,7 +205,6 @@ func (s *Select) path(p string) (string, *Field, error) {
 		case last && name == "id":
 			return n.rec + ".id", idField, nil
 		case last && name == "name" && f == nil && !n.o.unregistered():
-			// What a record is called, whatever its name field is called: the registry's copy.
 			if n.o.name != nil && !s.free && s.e.Access.Field(s.v, n.o.name) == "hidden" {
 				return "NULL", nameField, nil
 			}
@@ -265,10 +237,6 @@ func owned(rec string, r Reach) string {
 	return "(" + strings.Join(parts, " OR ") + ")"
 }
 
-// test is the condition that the viewer may read (or change) the record whose registry row
-// is aliased rec, a record of object o: "" when they may every one, "0" when none. It is a
-// test of one row already found. A record that belongs to another, or follows another's
-// access, is tested through that one.
 func (s *Select) Test(o *Object, rec string, change bool) string {
 	t, p := s.reached(o, rec, change), s.private(o, rec)
 	switch {
@@ -280,9 +248,6 @@ func (s *Select) Test(o *Object, rec string, change bool) string {
 	return "(" + t + " AND " + p + ")"
 }
 
-// private hides another's private meeting, whatever else lets the viewer read it: only its
-// owner reads it, and the calendar, which shows its time as taken and nothing more. An Admin
-// reads it as they read everything.
 func (s *Select) private(o *Object, rec string) string {
 	flag := s.e.traits[o.Name].Private
 	if flag == "" || s.free || s.busy || s.v != nil && s.v.Admin {
@@ -291,7 +256,6 @@ func (s *Select) private(o *Object, rec string) string {
 	return fmt.Sprintf("(%s.owner_id IS %d OR NOT EXISTS (SELECT 1 FROM %s pe WHERE pe.id = %[1]s.id AND pe.%[4]s = 1))", rec, s.v.Self(), Ident(o.Table), Ident(flag))
 }
 
-// reached is test's part that is the viewer's reach.
 func (s *Select) reached(o *Object, rec string, change bool) string {
 	if s.free || o.Kind == "kit" {
 		return ""
@@ -348,31 +312,22 @@ func (s *Select) reached(o *Object, rec string, change bool) string {
 	if o.Kind == "detail" {
 		return has
 	}
-	// By the private rule when the lookup is blank, or what it points at is gone.
 	return fmt.Sprintf("(%s OR (%s AND NOT EXISTS (%s)))", has, owned(rec, reach), link)
 }
 
-// restrict limits the statement to the object's records, in the bin or out of it, that the
-// viewer may read. Where the viewer reads only what some people and teams have, the records
-// are found as the union of two index ranges (record_owner, record_team), never by testing
-// every record of the object.
 func (s *Select) restrict(q *Query) {
 	o := s.root.o
 	s.busy = q.Busy
 	if o.Kind == "kit" {
-		// Someone who is gone is in no picker; a stage is never gone.
 		s.Where = append(s.Where, cmp.Or(map[string]string{"stage": "1"}[o.Name], s.e.traits[o.Name].Pick, "r.gone_at IS NULL"))
 		return
 	}
 	if o.Kind == "talk" {
-		// What was said is read by the rule for talk, whatever asks.
 		s.joins = append(s.joins, "JOIN conversation cv ON cv.id = r.conversation_id")
 		s.Where = append(s.Where, "("+s.heard("cv", "r")+") IS 1")
 		return
 	}
 	if became := s.c.ByName[s.e.traits[o.Name].Became]; q.report != nil && became != nil && !q.Bin && !q.any {
-		// A report counts every record that is or was one of the object's: one that became another's
-		// is read by the other's own rule.
 		s.object = len(s.Where)
 		arm := func(x *Object, more string) string {
 			t := s.Test(x, "r", q.Change)
@@ -415,9 +370,7 @@ func (s *Select) restrict(q *Query) {
 	case reach.None():
 		s.Where = append(s.Where, "0")
 	case !reach.All:
-		// Two whole arms, each naming the object and what is not deleted: the form SQLite
-		// answers from both indexes at once (its plan says MULTI-INDEX OR), a record in both
-		// arms once. One arm with an OR inside it would read every record of the object.
+		// Two whole arms, which SQLite answers from both indexes: one arm with an OR inside it reads every record.
 		var arms []string
 		head := fmt.Sprintf("(r.object_id = %d AND r.deleted_at IS NULL AND ", o.ID)
 		if len(reach.Users) > 0 {
@@ -427,7 +380,7 @@ func (s *Select) restrict(q *Query) {
 			arms = append(arms, head+fmt.Sprintf("r.owner_team_id IS NOT NULL AND r.owner_team_id IN (%s))", Ints(reach.Teams)))
 		}
 		if s.narrow = true; q.total {
-			// Counted, the arms alone: beside them the object's own test tempts SQLite to walk it.
+			// Beside the arms, the object's own test tempts SQLite to walk every record of it.
 			s.Where = s.Where[:s.object]
 		}
 		s.Where = append(s.Where, "("+strings.Join(arms, " OR ")+")")
@@ -441,10 +394,8 @@ func (s *Select) restrict(q *Query) {
 	}
 }
 
-// filter adds one condition on a field.
 func (s *Select) filter(f Filter) error {
 	if arms, ok := f.Value.([][]Filter); ok && f.Op == "any" {
-		// The engine's own "or": any of the arms holds, each arm all of its filters.
 		before, ors := len(s.Where), []string{}
 		for _, arm := range arms {
 			for _, g := range arm {
@@ -477,7 +428,6 @@ func (s *Select) filter(f Filter) error {
 	}
 	if token, ok := f.Value.(string); ok && (as == "date" || as == "datetime") {
 		if strings.Contains("< <= > >=", f.Op) && f.Op != "" && token == "now" && as == "datetime" {
-			// Before or after this moment: a promise already missed, a meeting still to come.
 			s.Where = append(s.Where, x+" "+f.Op+" :now")
 			return nil
 		}
@@ -507,7 +457,7 @@ func (s *Select) filter(f Filter) error {
 		if err != nil {
 			return err
 		}
-		// "=" is written = and not IS, which is what lets a partial index on the column answer it.
+		// = and not IS, which lets a partial index on the column answer it.
 		if cond = x + " " + map[string]string{"!=": "IS NOT"}[f.Op] + strings.Trim(f.Op, "!") + " " + p; f.Op == "!=" {
 			cond = x + " IS NOT " + p
 		} else if blank {
@@ -541,7 +491,6 @@ func (s *Select) filter(f Filter) error {
 	return nil
 }
 
-// key is one thing a list is sorted by.
 type key struct {
 	expr     string
 	desc     bool
@@ -556,7 +505,6 @@ func (s *Select) keys(q *Query) ([]key, error) {
 		if err != nil {
 			return nil, err
 		}
-		// A lookup sorts by the name of what it points at, a stage by its place in the pipeline.
 		if by := map[bool]string{true: ".position", false: ".name"}[f.Type == "stage"]; f.Target != nil {
 			if x, _, err = s.path(p + by); err != nil {
 				return nil, err
@@ -571,21 +519,16 @@ func (s *Select) keys(q *Query) ([]key, error) {
 		case q.Scope == "recent":
 			keys = append(keys, key{"rv.viewed_at", true, false})
 		case q.Scope == "waiting":
-			// The person's own first, then the longest wait.
 			keys = append(keys, key{fmt.Sprintf("(r.owner_id IS NOT %d)", s.me()), false, false}, key{"wt.since", false, false})
 		case q.Bin:
 			keys = append(keys, key{"r.deleted_at", true, false})
 		case s.root.o.Kind == "talk":
 			keys = append(keys, key{"r.occurred_at", true, false})
 		case s.root.o.name != nil && (s.free || s.e.Access.Field(s.v, s.root.o.name) != "hidden") || s.root.o.Kind == "base":
-			// A page's cursor carries its keys: a name hidden from the reader is no key.
 			keys = append(keys, key{"r.name", false, false})
 		}
 	}
-	// The last key is the id. Where the list is in the order of one column of the object's
-	// own table that an index leads with, and the registry narrows nothing, the id is read
-	// from that table too and the registry's indexes are kept out of it (the +), so SQLite
-	// walks that index in order and stops at the page's end.
+	// The + keeps the registry's indexes out, so SQLite walks the column's index in order and stops at the page's end.
 	id := "r.id"
 	if len(keys) == 1 && !s.narrow && s.c.Ordered[strings.ReplaceAll(strings.Replace(keys[0].expr, "t.", s.root.o.Table+".", 1), `"`, "")] && strings.HasPrefix(keys[0].expr, "t.") {
 		id, s.Where[s.object] = "t.id", "+"+s.Where[s.object]
@@ -593,8 +536,6 @@ func (s *Select) keys(q *Query) ([]key, error) {
 	return append(keys, key{id, len(keys) > 0 && keys[len(keys)-1].desc, false}), nil
 }
 
-// after is the condition that a row comes after the one a page ended on, in the order of
-// the keys, and with it whatever bound lets an index start there.
 func (s *Select) after(keys []key, last []any) string {
 	var arms []string
 	for i, k := range keys {
@@ -604,7 +545,7 @@ func (s *Select) after(keys []key, last []any) string {
 		}
 		switch {
 		case last[i] == nil && k.desc:
-			continue // blanks come last going down: nothing follows one
+			continue
 		case last[i] == nil:
 			parts = append(parts, k.expr+" IS NOT NULL")
 		case k.desc && k.nullable:
@@ -625,8 +566,6 @@ func (s *Select) after(keys []key, last []any) string {
 	return cond
 }
 
-// columns are what a list gives for each record: the fields asked for, and beside a lookup
-// the name of what it points at (and what kind of record, where that varies).
 func (s *Select) columns(paths []string) ([]column, error) {
 	cols := []column{{key: "id", expr: "r.id", f: idField}}
 	seen := map[string]bool{"id": true}
@@ -643,7 +582,6 @@ func (s *Select) columns(paths []string) ([]column, error) {
 		if f.Target != nil && strings.Count(p, ".") < 2 {
 			name, _, err := s.path(p + ".name")
 			if err != nil {
-				// What it points at has a name field hidden from the reader.
 				name = "NULL"
 			}
 			cols = append(cols, column{key: p + ".name", expr: name, f: nameField})
@@ -659,7 +597,6 @@ func (s *Select) columns(paths []string) ([]column, error) {
 	return cols, nil
 }
 
-// prepare makes the statement for a query, up to its conditions.
 func (e *Engine) Prepare(c *Catalog, v *Viewer, q *Query) (*Select, error) {
 	o, err := c.Object(q.Object)
 	if err != nil {
@@ -688,7 +625,6 @@ func (e *Engine) Prepare(c *Catalog, v *Viewer, q *Query) (*Select, error) {
 		if q.Crew == nil {
 			return nil, e.noScope()
 		}
-		// The crew's records and their teams' own, as two whole arms, as restrict writes them.
 		head := fmt.Sprintf("(r.object_id = %d AND r.deleted_at IS NULL AND ", o.ID)
 		s.Where = append(s.Where, "("+head+fmt.Sprintf("r.owner_id IS NOT NULL AND r.owner_id IN (%s)) OR ", Ints(q.Crew))+
 			head+fmt.Sprintf("r.owner_team_id IS NOT NULL AND r.owner_team_id IN (%s)))", Ints(append([]int64{0}, teams...))))
@@ -738,16 +674,10 @@ func (e *Engine) noScope() error {
 	return Refuse(400, "A list is of %s.", either(scopes))
 }
 
-// unindexed keeps out of a search the records whose object is being written into search
-// again: what they hold there may be a field since hidden.
 const unindexed = "r.object_id NOT IN (SELECT CAST(about AS INTEGER) FROM job WHERE kind = 'reindex')"
 
-// ranked is the order of what a search finds: best first, a word in a record's name
-// counting for ten in its other fields.
 const ranked = "bm25(search, 10.0, 1.0)"
 
-// matching turns what a person typed into an FTS5 query: every word, each as the start of
-// one. names keeps it to records' names, for a lookup's type-ahead.
 func matching(words string, names bool) string {
 	var terms []string
 	for _, w := range strings.FieldsFunc(words, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
@@ -762,20 +692,15 @@ func matching(words string, names bool) string {
 	return strings.Join(terms, " ")
 }
 
-// listing is the statement for a page of a list, and how to read its rows.
 type listing struct {
 	SQL   string
 	Args  []any
 	cols  []column
-	keys  int  // after the columns: what the page is sorted by, for the next page's start
-	paged bool // more pages can follow
+	keys  int
+	paged bool
 	limit int
 }
 
-// listSQL is the statement for a page of a list, in two steps. The inner one finds the
-// page: the ids, in order, of the records that pass the conditions and the viewer's access,
-// reading no more than they need (the registry alone, where nothing asked of the object's
-// own table). The outer one then reads the page's columns, for those ids only.
 func (e *Engine) ListSQL(c *Catalog, v *Viewer, q Query) (*listing, error) {
 	s, err := e.Prepare(c, v, &q)
 	if err != nil {
@@ -790,7 +715,6 @@ func (e *Engine) ListSQL(c *Catalog, v *Viewer, q Query) (*listing, error) {
 		l.limit = 50
 	}
 	if s.search && len(q.Sort) == 0 {
-		// Best first, and no further pages: narrow the words instead.
 		keys, l.paged = []key{{expr: ranked}}, false
 	}
 	if q.After != "" {
@@ -825,7 +749,6 @@ func (e *Engine) ListSQL(c *Catalog, v *Viewer, q Query) (*listing, error) {
 	out := e.Select(c, v, s.root.o, q.Free)
 	out.page, out.prefix, out.Where = page, "b", []string{"1"}
 	if len(q.Fields) == 0 && len(out.root.o.Views) > 0 {
-		// The columns of the object's All view, without what is hidden from the viewer.
 		for _, name := range out.root.o.Views[0].Columns {
 			if _, _, err := out.path(name); err == nil {
 				q.Fields = append(q.Fields, name)
@@ -836,8 +759,6 @@ func (e *Engine) ListSQL(c *Catalog, v *Viewer, q Query) (*listing, error) {
 		return nil, err
 	}
 	if o := out.root.o; o.Stored() && !q.Free && !q.Bin {
-		// What the viewer may do with each row, from its registry row already read: the test of
-		// change, which for a record that follows another's is that one's.
 		may := map[string]string{"": "1", "0": "0"}[out.Test(o, "r", true)]
 		if may == "" {
 			may = out.Test(o, "r", true)
@@ -860,7 +781,6 @@ func (e *Engine) ListSQL(c *Catalog, v *Viewer, q Query) (*listing, error) {
 	return l, nil
 }
 
-// List is a page of an object's records, with what its trait adds to them.
 func (e *Engine) List(ctx context.Context, v *Viewer, q Query) (*Page, error) {
 	page, err := e.ListIn(ctx, e.db, e.Catalog(), v, q)
 	if dress := e.traits[q.Object].Dress; err == nil && dress != nil {
@@ -915,8 +835,6 @@ func (e *Engine) ListIn(ctx context.Context, db Queryer, c *Catalog, v *Viewer, 
 	return page, err
 }
 
-// Get is one record, with the fields asked for, or every field the viewer may see, and in _may
-// whether they may change it and delete it, as every row of a list has it.
 func (e *Engine) Get(ctx context.Context, v *Viewer, object string, id int64, fields []string) (map[string]any, error) {
 	c := e.Catalog()
 	o, err := c.Object(object)
@@ -940,9 +858,6 @@ func (e *Engine) Get(ctx context.Context, v *Viewer, object string, id int64, fi
 	return page.Records[0], nil
 }
 
-// reach is one value of one record, at the end of a path from it. With no viewer it is the
-// engine's own read, for a formula; for a viewer, it is blank where a field on the way is
-// hidden from them or a record on the way is not theirs to read.
 func (e *Engine) ValueAt(ctx context.Context, db Queryer, c *Catalog, v *Viewer, o *Object, id int64, path string) (any, error) {
 	s := e.Select(c, v, o, v == nil)
 	x, _, err := s.path(path)
@@ -967,8 +882,6 @@ func (e *Engine) ValueAt(ctx context.Context, db Queryer, c *Catalog, v *Viewer,
 	return got, nil
 }
 
-// Sees says the viewer may be told of an event: that they may read the record it is about,
-// in the bin or not, or some record of the object it is about.
 func (e *Engine) Sees(ctx context.Context, v *Viewer, ev Event) bool {
 	c := e.Catalog()
 	o := c.ByName[ev.Object]
@@ -998,8 +911,6 @@ func (e *Engine) Sees(ctx context.Context, v *Viewer, ev Event) bool {
 	return e.db.QueryRowContext(ctx, query, args...).Scan(&one) == nil
 }
 
-// Totals is how many records a query finds, the sums of its number and money fields, and
-// the same for each value of a field when grouped: a list's foot and a board's columns.
 type Totals struct {
 	Count  int64          `json:"count"`
 	Sums   map[string]any `json:"sums,omitempty"`
@@ -1015,7 +926,6 @@ type Group struct {
 	Next    string           `json:"next,omitempty"`
 }
 
-// totalsSQL is the statement for a query's count and sums, by group when one is named.
 func (e *Engine) TotalsSQL(c *Catalog, v *Viewer, q Query, sums []string, group string) (string, []any, *Field, error) {
 	q.total = true
 	s, err := e.Prepare(c, v, &q)
@@ -1042,8 +952,7 @@ func (e *Engine) TotalsSQL(c *Catalog, v *Viewer, q Query, sums []string, group 
 		selects, tail, by = append([]string{x}, selects...), " GROUP BY 1", f
 	}
 	if !s.narrow && !s.root.joined && len(s.joins) == 0 && len(s.Where) == 2 && s.root.o.Stored() {
-		// Every record of the object, counted from the registry: by an index, which SQLite
-		// takes for dearer than reading the whole table and is twice as quick.
+		// By an index, which SQLite takes for dearer than reading the whole table and is twice as quick.
 		s.hint = " INDEXED BY record_created"
 	}
 	query, args := s.SQL(strings.Join(selects, ", "), tail)
@@ -1091,8 +1000,6 @@ func (e *Engine) Totals(ctx context.Context, v *Viewer, q Query, sums []string, 
 	if err != nil || by == nil {
 		return total, err
 	}
-	// A board has a column for each stage and each value there is, in their order, records
-	// or none; then whatever else the records hold.
 	take := func(value any, label string) {
 		g := found[value]
 		if g == nil {
@@ -1124,9 +1031,7 @@ func (e *Engine) Totals(ctx context.Context, v *Viewer, q Query, sums []string, 
 	return total, nil
 }
 
-// Board is Totals by a field with the first records of each group: a board's columns.
 func (e *Engine) Board(ctx context.Context, v *Viewer, q Query, sums []string, group string, each int) (*Totals, error) {
-	// A column is one list read, so a board's columns are the few of a stage or a picklist.
 	if o := e.Catalog().ByName[q.Object]; o != nil {
 		if f := o.byName[group]; f == nil || f.Type != "stage" && f.As() != "picklist" {
 			return nil, Refuse(400, "A board's columns are a stage or a picklist of %s.", strings.ToLower(o.Plural))
@@ -1154,7 +1059,6 @@ func (e *Engine) Board(ctx context.Context, v *Viewer, q Query, sums []string, g
 	return total, nil
 }
 
-// RelatedList is the records of one object that look up to a record.
 type RelatedList struct {
 	Object  string           `json:"object"`
 	Field   string           `json:"field"`
@@ -1164,8 +1068,6 @@ type RelatedList struct {
 	Next    string           `json:"next,omitempty"`
 }
 
-// Related is a record's related lists: for each lookup that points at its object, the
-// first records that point at it, with the columns of their All view, and how many there are.
 func (e *Engine) Related(ctx context.Context, v *Viewer, object string, id int64, limit int) ([]RelatedList, error) {
 	if _, err := e.Get(ctx, v, object, id, []string{"id"}); err != nil {
 		return nil, err
@@ -1195,31 +1097,22 @@ func (e *Engine) Related(ctx context.Context, v *Viewer, object string, id int64
 	return lists, nil
 }
 
-// Hit is a record a search found.
 type Hit struct {
 	ID     int64  `json:"id"`
 	Object string `json:"object"`
 	Name   string `json:"name"`
-	// Title is what a record named by a number (a case) is called by: its subject.
-	Title string `json:"title,omitempty"`
-	// Said is the message the words were found in, when they were found in what was said on
-	// the record and not in the record itself.
-	Said *Found `json:"said,omitempty"`
+	Title  string `json:"title,omitempty"`
+	Said   *Found `json:"said,omitempty"`
 }
 
-// Found is a message a search found: its item, its kind (email, note, call, ..) and the words
-// around what matched.
 type Found struct {
 	Item    int64  `json:"item"`
 	Kind    string `json:"kind"`
 	Excerpt string `json:"excerpt"`
-	At      string `json:"at"` // when it was said
-	By      string `json:"by"` // who said it: the colleague who wrote it, or the name it came from
+	At      string `json:"at"`
+	By      string `json:"by"`
 }
 
-// Find searches records by their names and searchable fields: across every object, or in
-// one. names is a lookup's type-ahead: what the names start with. It is one statement, the
-// index joined to the registry with what the viewer may see, then the limit.
 func (e *Engine) Find(ctx context.Context, v *Viewer, words, object string, names bool, limit int) (_ []Hit, err error) {
 	ctx, done := Bounded(ctx, &err)
 	defer done()
@@ -1230,8 +1123,6 @@ func (e *Engine) Find(ctx context.Context, v *Viewer, words, object string, name
 		return hits, err
 	}
 	if o.name != nil && o.name.Type == "auto_number" && names {
-		// A record named by a number (a case) is found by what people type for it: its number
-		// as 3 or #3, or the words it holds, its subject.
 		if n, err := strconv.Atoi(strings.TrimPrefix(strings.TrimSpace(words), "#")); err == nil && n > 0 {
 			words = numbered.ReplaceAllStringFunc(o.name.Format, func(zeros string) string { return fmt.Sprintf("%0*d", len(zeros)-2, n) })
 		} else {
@@ -1270,7 +1161,6 @@ func (e *Engine) Find(ctx context.Context, v *Viewer, words, object string, name
 	return hits, e.titled(ctx, v, hits)
 }
 
-// title is the field that says what a record named by a number is about, if the object is so named.
 func (o *Object) title() *Field {
 	if o.name == nil || o.name.Type != "auto_number" {
 		return nil
@@ -1278,7 +1168,6 @@ func (o *Object) title() *Field {
 	return o.byName["subject"]
 }
 
-// titled gives each hit named by a number its subject, read as the viewer may read it.
 func (e *Engine) titled(ctx context.Context, v *Viewer, hits []Hit) error {
 	c, ids := e.Catalog(), map[string][]any{}
 	for _, h := range hits {
@@ -1302,8 +1191,6 @@ func (e *Engine) titled(ctx context.Context, v *Viewer, hits []Hit) error {
 	return nil
 }
 
-// numberedAs is what was typed for a record named by a number, a case's 529 or #529, as each
-// such object of o's family writes its names ("00529"): none when it is not a number.
 func numberedAs(c *Catalog, o *Object, words string) []string {
 	n, err := strconv.Atoi(strings.TrimPrefix(strings.TrimSpace(words), "#"))
 	if err != nil || n <= 0 {
@@ -1318,7 +1205,6 @@ func numberedAs(c *Catalog, o *Object, words string) []string {
 	return out
 }
 
-// orNumbered lets an FTS query also find a record by its number, written as its name is.
 func orNumbered(c *Catalog, o *Object, words, match string) string {
 	for _, n := range numberedAs(c, o, words) {
 		match = fmt.Sprintf(`(%s) OR name : "%s"`, match, strings.ReplaceAll(n, `"`, ""))
@@ -1326,9 +1212,6 @@ func orNumbered(c *Catalog, o *Object, words, match string) string {
 	return match
 }
 
-// findSaid adds to what a search found the records whose conversations hold the words: only
-// messages the viewer may hear (never a private thread or a note they may not read), on
-// records they may read, each record once, with the message that matched.
 func (e *Engine) findSaid(ctx context.Context, c *Catalog, v *Viewer, o *Object, words string, limit int, hits []Hit) ([]Hit, error) {
 	s := e.Select(c, v, c.ByName["record"], false)
 	kinds := []int64{0}
@@ -1368,7 +1251,6 @@ func (e *Engine) findSaid(ctx context.Context, c *Catalog, v *Viewer, o *Object,
 	return hits, err
 }
 
-// excerpt is about 120 characters of a message around the first word that matched.
 func excerpt(body string, terms []string) string {
 	text := []rune(strings.Join(strings.Fields(body), " "))
 	lower, at := strings.ToLower(string(text)), -1
@@ -1392,8 +1274,6 @@ func excerpt(body string, terms []string) string {
 	return out
 }
 
-// Binned is the Recycle Bin: what was deleted, newest first, without what went with it,
-// limit at most (200 unless set lower), and who deleted it.
 func (e *Engine) Binned(ctx context.Context, v *Viewer, limit int) ([]map[string]any, error) {
 	if limit <= 0 || limit > 200 {
 		limit = 200
@@ -1425,14 +1305,11 @@ func (e *Engine) FindSQL(c *Catalog, v *Viewer, o *Object, words string, names b
 	}
 	s.Where = append(s.Where, "search MATCH "+s.Arg(match), unindexed)
 	if names {
-		// A lookup's type-ahead takes the first names that match, and does not rank them all.
 		return s.SQL("r.id, r.object_id, r.name", fmt.Sprintf(" LIMIT %d", limit))
 	}
 	return s.SQL("r.id, r.object_id, r.name", fmt.Sprintf(" ORDER BY %s%s LIMIT %d", overLast(c), ranked, limit))
 }
 
-// overLast puts what is over (a solved or closed case, a won or lost deal) after open work,
-// each in the order the search ranks it: the case being worked on is never behind old ones.
 func overLast(c *Catalog) string {
 	over := map[string][]int64{}
 	for _, p := range c.Pipelines {
@@ -1456,11 +1333,8 @@ func overLast(c *Catalog) string {
 	return "CASE r.object_id " + strings.Join(whens, " ") + " ELSE 0 END, "
 }
 
-// readFor is the longest a read of records may take, so that one person's filter on a field
-// no index answers, over millions of records, cannot hold a small server's reads.
 var ReadFor = 2 * time.Second
 
-// bounded gives a read its time, and when done turns running out of it into a sentence.
 func Bounded(ctx context.Context, err *error) (context.Context, func()) {
 	timed, cancel := context.WithTimeout(ctx, ReadFor)
 	return timed, func() {

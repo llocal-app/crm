@@ -24,42 +24,28 @@ import (
 	"github.com/llocal-app/crm/base/bundle"
 )
 
-// Pulling from another system: the CRM fetches a company's data from Salesforce, HubSpot or
-// Zendesk itself, with credentials an Admin pastes, and writes the same staging rows a bundle
-// does, so the mapping, trial, load, check and Undo are the import's own. Each object is pulled
-// a page at a time by the job import_pull, keeping where it got to in import_pull, so a pull
-// that is cut off carries on at the page it was on. docs/MOVING.md says what each system allows.
-
-// Credentials are what an Admin pastes: sealed as one, used only to call the system they are
-// for, never given out, and removed when the import is marked finished.
 type Credentials struct {
-	Address  string `json:"address,omitempty"`   // Salesforce: the org's My Domain address; Zendesk: its subdomain
-	ClientID string `json:"client_id,omitempty"` // Salesforce's consumer key; a Zendesk OAuth client's identifier
-	Secret   string `json:"secret,omitempty"`    // and its secret
-	Email    string `json:"email,omitempty"`     // Zendesk: the admin an API token made before they were retired belongs to
-	Token    string `json:"token,omitempty"`     // HubSpot: a service key or a legacy app's token; Zendesk: an API token
+	Address  string `json:"address,omitempty"`
+	ClientID string `json:"client_id,omitempty"`
+	Secret   string `json:"secret,omitempty"`
+	Email    string `json:"email,omitempty"`
+	Token    string `json:"token,omitempty"`
 }
 
-// PullStep is how far one object's pull has come: fetched of what the system said it had.
 type PullStep struct {
 	Object string `json:"object"`
-	Label  string `json:"label,omitempty"` // what the system calls them, in words ("Organizations")
-	To     string `json:"to,omitempty"`    // what they become here
+	Label  string `json:"label,omitempty"`
+	To     string `json:"to,omitempty"`
 
 	Fetched int64  `json:"fetched"`
 	Total   *int64 `json:"total"`
 	Done    bool   `json:"is_done"`
 }
 
-// fileMost is the largest file a pull fetches: a larger one is listed on the check, not moved.
 const PulledFileMost = 25 << 20
 
-// errLarge is a file over what the CRM keeps.
 var errLarge = errors.New("over the most a file may be")
 
-// download fetches a file's body from the system's own host, or the one it keeps files on,
-// following one redirect from the first to the second and no further. The key goes only to
-// the system's own host.
 func (p *Pulling) download(ctx context.Context, address string) ([]byte, error) {
 	for hop := 0; hop < 2; hop++ {
 		if strings.HasPrefix(address, "/") {
@@ -111,8 +97,6 @@ func (p *Pulling) download(ctx context.Context, address string) ([]byte, error) 
 	return nil, Refuse(400, "%s redirected a file more than once.", p.Label)
 }
 
-// attach fetches a file and keeps it for a line, which is left without one, to be listed
-// with why (_missing: large or gone), when the file is over the most, or the system no longer has it.
 func (p *Pulling) Attach(ctx context.Context, l *bundle.Line, address string, size int64) error {
 	if size > PulledFileMost {
 		l.Fields["_missing"] = "large"
@@ -134,7 +118,6 @@ func (p *Pulling) Attach(ctx context.Context, l *bundle.Line, address string, si
 	return err
 }
 
-// pull is one slice of a pull: the run, its system and credentials, and what it has learnt.
 type Pulling struct {
 	e           *Engine
 	r           *ImportRun
@@ -145,16 +128,16 @@ type Pulling struct {
 	Credentials Credentials
 	Host        string
 	base        string
-	Token       string // an access token asked for this slice
-	Since       string // a run for what changed: the time it changed since
+	Token       string
+	Since       string
 	client      *http.Client
 	Staged      *sql.DB
 	Manifest    *bundle.Manifest
 	steps       []pullStep
-	Pause       time.Duration // asked for by the system's rate: the next slice waits this long
-	bare        bool          // a call that asks for a token, and so carries none
+	Pause       time.Duration
+	bare        bool
 	Keys        map[string]string
-	extra       []extraLine // lines a page found that belong to another object: HubSpot's leads among its contacts
+	extra       []extraLine
 }
 
 type extraLine struct {
@@ -165,10 +148,9 @@ type extraLine struct {
 type pullStep struct {
 	object string
 	total  *int64
-	at     string // where it starts: Salesforce's query
+	at     string
 }
 
-// waiting is a pull told to wait: by a rate limit, or a system that didn't answer.
 type Wait struct {
 	For time.Duration
 	why string
@@ -176,13 +158,11 @@ type Wait struct {
 
 func (w *Wait) Error() string { return w.why }
 
-// keyRefused is a key the system no longer takes: pulling again with it can't help.
 type keyRefused struct{ said *Error }
 
 func (k *keyRefused) Error() string { return k.said.Error() }
 func (k *keyRefused) Unwrap() error { return k.said }
 
-// status is an answer that was no success, for a vendor to say what it means.
 type Answered struct {
 	Code int
 	text string
@@ -202,12 +182,11 @@ func (e *Engine) pullClient() *http.Client {
 		Timeout: 2 * time.Minute,
 		Transport: &http.Transport{Proxy: nil, DialContext: dial.DialContext, TLSClientConfig: e.PullTLS, TLSHandshakeTimeout: 10 * time.Second,
 			ResponseHeaderTimeout: time.Minute, MaxResponseHeaderBytes: 64 << 10, DisableKeepAlives: true},
-		// A system's own answers never send the CRM elsewhere: a redirect is not followed.
+		// A system's own answers never send the app elsewhere.
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 }
 
-// newPull makes a pull's caller for a system and what was pasted, its address checked.
 func (e *Engine) newPull(name string, c Credentials) (*Pulling, error) {
 	v := e.vendor(name)
 	if v == nil || v.Pull == nil {
@@ -228,8 +207,6 @@ func (e *Engine) newPull(name string, c Credentials) (*Pulling, error) {
 	return &Pulling{e: e, name: name, Label: v.Name, v: v.Pull, limits: v.Limits, Credentials: c, Host: u.Host, base: base, client: e.pullClient()}, nil
 }
 
-// StartPull checks pasted credentials against the system they are for, seals them, and begins
-// a pull of everything there. For an Admin.
 func (e *Engine) StartPull(ctx context.Context, v *Viewer, name string, c Credentials) (*ImportRun, error) {
 	if err := OnlyAdmin(v); err != nil {
 		return nil, err
@@ -242,7 +219,6 @@ func (e *Engine) StartPull(ctx context.Context, v *Viewer, name string, c Creden
 			return nil, Refuse(400, "That is longer than any key is.")
 		}
 	}
-	// Nothing is sent anywhere while the key couldn't be kept.
 	if _, err := e.Seal(nil, ""); err != nil {
 		return nil, err
 	}
@@ -300,9 +276,6 @@ func (e *Engine) StartPull(ctx context.Context, v *Viewer, name string, c Creden
 	return e.RunOf(ctx, id)
 }
 
-// PullAgain begins a pull of only what changed there since a pull of the same system began:
-// the bulk first, then again on the day of the switch. A pull that stopped before any of the
-// system's loaded is pulled again whole, with the key it kept. For an Admin.
 func (e *Engine) PullAgain(ctx context.Context, v *Viewer, id int64) (*ImportRun, error) {
 	if err := OnlyAdmin(v); err != nil {
 		return nil, err
@@ -332,7 +305,6 @@ func (e *Engine) PullAgain(ctx context.Context, v *Viewer, id int64) (*ImportRun
 	}
 	switch {
 	case since.Valid:
-		// What changed since the newest pull loaded began: each began before what it fetched.
 		e.db.QueryRowContext(ctx, `SELECT max(started_at) FROM import_run WHERE source = ? AND state = 'done'`, r.Source).Scan(&since)
 	case r.State != "failed":
 		return nil, Refuse(400, "Load the first pull before pulling what changed.")
@@ -348,8 +320,6 @@ func (e *Engine) PullAgain(ctx context.Context, v *Viewer, id int64) (*ImportRun
 	return e.RunOf(ctx, next)
 }
 
-// FinishImport marks a move from another system finished: the key it pulled with is removed,
-// for good, and no pull of it runs again. For an Admin.
 func (e *Engine) FinishImport(ctx context.Context, v *Viewer, id int64) (*ImportRun, error) {
 	if err := OnlyAdmin(v); err != nil {
 		return nil, err
@@ -367,7 +337,6 @@ func (e *Engine) FinishImport(ctx context.Context, v *Viewer, id int64) (*Import
 	return e.RunOf(ctx, id)
 }
 
-// disconnect removes a connection's key and stops every pull that would use it.
 func (e *Engine) disconnect(ctx context.Context, conn int64) error {
 	if _, err := e.db.ExecContext(ctx, `UPDATE connection SET token = NULL, state = 'disconnected', disconnected_at = coalesce(disconnected_at, ?) WHERE id = ?`, e.Stamp(), conn); err != nil {
 		return err
@@ -379,7 +348,6 @@ func (e *Engine) disconnect(ctx context.Context, conn int64) error {
 	return err
 }
 
-// puller opens a run's pull: its credentials unsealed, its staging, its manifest so far.
 func (e *Engine) Puller(ctx context.Context, r *ImportRun) (*Pulling, error) {
 	var sealed []byte
 	var since sql.NullString
@@ -425,7 +393,6 @@ func (e *Engine) PullJob(ctx context.Context, j *Job) error {
 	if p.Staged != nil {
 		p.Staged.Close()
 	}
-	// A system failing on its side is waited out, five times in a row at most.
 	var st *Answered
 	if errors.As(err, &st) && st.Code >= 500 {
 		if j.Progress["failures"]++; j.Progress["failures"] >= 5 {
@@ -462,8 +429,6 @@ func (e *Engine) PullJob(ctx context.Context, j *Job) error {
 	return err
 }
 
-// work does a slice of a pull: first the description of everything there, then pages of each
-// object in turn, each page staged before where it got to is kept.
 func (p *Pulling) work(ctx context.Context, j *Job) error {
 	e, id := p.e, p.r.ID
 	if j.Progress["described"] == 0 {
@@ -536,7 +501,6 @@ func (p *Pulling) work(ctx context.Context, j *Job) error {
 	return nil
 }
 
-// keep stages a page's lines: a record staged already takes its newer content.
 func (p *Pulling) keep(ctx context.Context, object string, lines []bundle.Line) error {
 	tx, err := p.Staged.BeginTx(ctx, nil)
 	if err != nil {
@@ -556,8 +520,6 @@ func (p *Pulling) keep(ctx context.Context, object string, lines []bundle.Line) 
 	return tx.Commit()
 }
 
-// finish ends a pull: each object's count is what the system said it had, or what came where
-// it said nothing, and the run is ready to map.
 func (p *Pulling) finish(ctx context.Context) error {
 	counts := map[string]int64{}
 	Each(ctx, p.e.db, `SELECT object, coalesce(total, fetched) FROM import_pull WHERE import_run_id = ?`, []any{p.r.ID}, func(rows *sql.Rows) error {
@@ -577,37 +539,30 @@ func (p *Pulling) finish(ctx context.Context) error {
 	return err
 }
 
-// step names an object to pull, with how many the system says it has (nil: it doesn't say).
 func (p *Pulling) Step(object string, total *int64) {
 	p.StepAt(object, total, "")
 }
 
-// stepAt is a step that starts somewhere: Salesforce's at its query.
 func (p *Pulling) StepAt(object string, total *int64, at string) {
 	p.steps = append(p.steps, pullStep{object, total, at})
 }
 
-// beside adds a line a page found that belongs to another object.
 func (p *Pulling) Beside(object string, l bundle.Line) {
 	p.extra = append(p.extra, extraLine{object, l})
 }
 
-// known says a record came here in an earlier move from the same account.
 func (p *Pulling) Known(ctx context.Context, object, id string) (bool, error) {
 	var n int
 	err := p.e.db.QueryRowContext(ctx, `SELECT count(*) FROM external_ref WHERE ref = ?`, p.r.Source+":"+object+":"+id).Scan(&n)
 	return n > 0, err
 }
 
-// object adds an object to the manifest.
 func (p *Pulling) Object(o bundle.Object) { p.Manifest.Objects = append(p.Manifest.Objects, o) }
 
-// automation adds something that does not move, to rebuild.
 func (p *Pulling) Automation(a bundle.Automation) {
 	p.Manifest.Automations = append(p.Manifest.Automations, a)
 }
 
-// get calls the system and decodes its JSON answer into into, up to most bytes.
 func (p *Pulling) Get(ctx context.Context, address string, into any) error {
 	_, body, err := p.Call(ctx, http.MethodGet, address, nil, "", 32<<20)
 	if err != nil {
@@ -625,9 +580,6 @@ func (p *Pulling) Decode(body []byte, into any) error {
 	return nil
 }
 
-// call makes one call to the system: only to its own host, over https, the answer read up to
-// most bytes. A rate limit or a system that didn't answer is a wait; a key it refuses, or an
-// answer no system sends, is said in a sentence that never carries the key.
 func (p *Pulling) Call(ctx context.Context, method, address string, body []byte, contentType string, most int64) (http.Header, []byte, error) {
 	if strings.HasPrefix(address, "/") {
 		address = p.base + address
@@ -696,7 +648,6 @@ func (p *Pulling) Call(ctx context.Context, method, address string, body []byte,
 	}
 }
 
-// optional is an answer a plan may not have: what isn't there is nothing to pull.
 func Optional(err error) error {
 	var s *Answered
 	if errors.As(err, &s) && (s.Code == 403 || s.Code == 404) {
@@ -707,12 +658,10 @@ func Optional(err error) error {
 
 var unsafeName = regexp.MustCompile(`[^A-Za-z0-9_.-]`)
 
-// pulledFile is where a file pulled for a run is kept until the load takes it.
 func pulledFile(run int64, name string) string {
 	return path.Join("import", fmt.Sprintf("%d.files", run), unsafeName.ReplaceAllString(name, "_"))
 }
 
-// keepFile saves a file a pull fetched, under the run's own folder, and answers its name there.
 func (p *Pulling) KeepFile(name string, body []byte) (string, error) {
 	dir := path.Dir(pulledFile(p.r.ID, name))
 	if err := p.e.Data.Mkdir(dir, 0o755); err != nil && !errors.Is(err, os.ErrExist) {
@@ -726,7 +675,6 @@ func (p *Pulling) KeepFile(name string, body []byte) (string, error) {
 	return path.Base(pulledFile(p.r.ID, name)), CmpErr(err, f.Close())
 }
 
-// pulled are the files a pull kept, for the load to take.
 type pulled struct {
 	e   *Engine
 	run int64
@@ -745,7 +693,6 @@ func (f pulled) File(name string) (io.ReadCloser, int64, error) {
 	return r, info.Size(), nil
 }
 
-// dropPulled removes the files a pull kept.
 func (e *Engine) dropPulled(id int64) {
 	dir := path.Dir(pulledFile(id, "x"))
 	d, err := e.Data.Open(dir)
@@ -760,17 +707,13 @@ func (e *Engine) dropPulled(id int64) {
 	e.Data.Remove(dir)
 }
 
-// wholeNum reads a JSON number, or a number in text, as an int64.
 func WholeNum(v any) int64 {
 	n, _ := strconv.ParseInt(strings.TrimSpace(TextOf(v)), 10, 64)
 	return n
 }
 
-// count is a total a system said.
 func Counted(n int64) *int64 { return &n }
 
-// grant asks a system's token address for an access token with a client's credentials, and
-// answers the token's JSON.
 func (p *Pulling) Grant(ctx context.Context, address string, values url.Values, into any) error {
 	p.bare = true
 	defer func() { p.bare = false }()

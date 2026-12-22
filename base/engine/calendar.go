@@ -6,16 +6,13 @@ import (
 	"time"
 )
 
-// calendar is when a promise's clock counts: a week of opening hours in a time zone, less
-// holidays. A nil calendar counts every minute of every day.
 type OpenHours struct {
 	Name string
 	Zone *time.Location
-	Week [7][][2]int // each day's hours, as minutes after midnight
-	Off  [][2]string // holidays, first and last day
+	Week [7][][2]int
+	Off  [][2]string
 }
 
-// calendarOf reads business hours: nil for none, or for hours with no day open.
 func OpenHoursOf(ctx context.Context, q Queryer, hours sql.NullInt64) (*OpenHours, error) {
 	if !hours.Valid {
 		return nil, nil
@@ -46,8 +43,6 @@ func OpenHoursOf(ctx context.Context, q Queryer, hours sql.NullInt64) (*OpenHour
 	})
 }
 
-// spans hands each stretch of open time from from onwards to take, in order, until take says
-// stop or two years have been looked through.
 func (k *OpenHours) Spans(from time.Time, take func(start, end time.Time) bool) {
 	local := from.In(k.Zone)
 	y, m, d := local.Date()
@@ -72,7 +67,6 @@ func (k *OpenHours) Spans(from time.Time, take func(start, end time.Time) bool) 
 	}
 }
 
-// open says a day has opening hours and is no holiday.
 func (k *OpenHours) open(day time.Time) bool {
 	date := day.Format(time.DateOnly)
 	for _, h := range k.Off {
@@ -83,9 +77,6 @@ func (k *OpenHours) open(day time.Time) bool {
 	return len(k.Week[day.Weekday()]) > 0
 }
 
-// later is when a wait of days and hours ends, counting only open time: each day an open
-// day, to the same time of day or the first open moment after it; each hour an hour open. A
-// nil calendar counts every hour.
 func (k *OpenHours) later(from time.Time, days, hours float64) time.Time {
 	if k == nil {
 		return from.Add(time.Duration((days*24 + hours) * float64(time.Hour)))
@@ -103,7 +94,6 @@ func (k *OpenHours) later(from time.Time, days, hours float64) time.Time {
 	return k.Add(at, time.Duration(hours*float64(time.Hour))).UTC()
 }
 
-// add is when d of counted time has passed after from.
 func (k *OpenHours) Add(from time.Time, d time.Duration) time.Time {
 	if k == nil || d <= 0 {
 		return from.Add(max(d, 0))
@@ -120,7 +110,6 @@ func (k *OpenHours) Add(from time.Time, d time.Duration) time.Time {
 	return due.UTC()
 }
 
-// between is how much counted time lies from a to b.
 func (k *OpenHours) Between(a, b time.Time) time.Duration {
 	if !b.After(a) {
 		return 0

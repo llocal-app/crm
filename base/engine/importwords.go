@@ -2,9 +2,6 @@ package engine
 
 import "maps"
 
-// Words are what other systems call an app's objects and fields, where a name alone doesn't
-// say, each without case, spaces or underscores. Own is what a word means of one object where it
-// means another thing elsewhere.
 type Words struct {
 	Objects, Fields map[string]string
 	Own             map[string]map[string]string

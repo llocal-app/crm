@@ -11,13 +11,8 @@ import (
 	sqlite3 "modernc.org/sqlite/lib"
 )
 
-// DB is the kit's database, which the engine reads and writes through.
 func (e *Engine) DB() *sql.DB { return e.db }
 
-// Pinned names each of a handle's connections left inside a transaction or with a statement
-// not finished: a connection held to an old snapshot, whose reads miss every later write and
-// whose writes fail with SQLITE_BUSY_SNAPSHOT. It takes every connection, so nothing else may
-// use the handle meanwhile.
 func Pinned(ctx context.Context, db *sql.DB) error {
 	var pinned []error
 	for i := range db.Stats().OpenConnections {
@@ -44,8 +39,6 @@ func Pinned(ctx context.Context, db *sql.DB) error {
 	return errors.Join(pinned...)
 }
 
-// Handle is the SQLite handle of a connection of modernc's, which keeps it unexported, or of
-// one that wraps one in a field named sqliteConn, as the kit's does.
 func Handle(conn any) uintptr {
 	v := reflect.ValueOf(conn).Elem()
 	if inner := v.FieldByName("sqliteConn"); inner.IsValid() {

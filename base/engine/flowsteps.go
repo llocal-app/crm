@@ -77,8 +77,6 @@ func doSet(d *Doing) error {
 	return d.e.Update(d.Ctx, d.V, d.Object().Name, d.r.record, values, nil)
 }
 
-// values works out what a set or a create gives each field: as stored, to be sent as a
-// person sends it. A formula's money is in main units and its percent a fraction.
 func (d *Doing) values(o *Object) (map[string]any, []string, error) {
 	out, labels := map[string]any{}, []string{}
 	for name, v := range d.st.values {
@@ -145,7 +143,6 @@ func doTell(d *Doing) error {
 	return err
 }
 
-// tellThem puts the step's message on the bell of each person it is for, and names them.
 func (d *Doing) TellThem() (string, error) {
 	people, err := d.Whom()
 	if err != nil {
@@ -167,14 +164,12 @@ func (d *Doing) TellThem() (string, error) {
 	return Listed(named), nil
 }
 
-// Whom are the people a message goes to: active, and once each.
 func (d *Doing) Whom() ([]int64, error) {
 	query, arg := `SELECT id FROM _user WHERE id = ? AND gone_at IS NULL`, any(d.st.User)
 	switch {
 	case d.st.Owner:
 		arg = d.Row["owner_id"]
 	case d.st.Manager:
-		// The owner's manager; the owner, if none shares a team with them.
 		boss, err := ManagerOf(d.Ctx, d.Q, d.Row["owner_id"])
 		if arg = d.Row["owner_id"]; boss != 0 || err != nil {
 			arg = boss
@@ -192,7 +187,6 @@ func (d *Doing) Whom() ([]int64, error) {
 	return idsIn(d.Ctx, d.Q, query, arg)
 }
 
-// listed is names as a sentence lists them: "Tom", "Tom and Sam", "Tom, Sam and 3 more".
 func Listed(names []string) string {
 	switch n := len(names); {
 	case n == 0:
@@ -206,7 +200,6 @@ func Listed(names []string) string {
 	}
 }
 
-// managerOf is a Manager who shares a team with someone, or 0.
 func ManagerOf(ctx context.Context, q Queryer, user any) (int64, error) {
 	var boss int64
 	err := q.QueryRowContext(ctx, `SELECT r.user_id FROM _user_role r JOIN _user u ON u.id = r.user_id JOIN _user_group a ON a.user_id = r.user_id
@@ -243,8 +236,6 @@ func doAssign(d *Doing) error {
 	return d.e.Update(d.Ctx, d.V, d.Object().Name, d.r.record, values, nil)
 }
 
-// Taking is whose turn it is in a team, noted as given unless the run is a dry one: the member
-// after the one the flow gave the last to, counting only those here and not away.
 func (d *Doing) Taking(team int64) (int64, error) {
 	var last int64
 	if err := d.Q.QueryRowContext(d.Ctx, `SELECT coalesce(json_extract(turns, '$."' || ? || '"'), 0) FROM flow WHERE id = ?`, team, d.r.f.id).Scan(&last); err != nil && err != sql.ErrNoRows {
@@ -316,8 +307,6 @@ func doWait(d *Doing) error {
 	return nil
 }
 
-// waitHolds keeps the run on its step until its condition holds of the record, or its limit
-// passes; either way it then goes on. The step's first line says until when at most.
 func (d *Doing) waitHolds() error {
 	held, err := d.Eval(d.st.holds)
 	if err != nil {
@@ -354,8 +343,6 @@ func (d *Doing) waitHolds() error {
 	return nil
 }
 
-// hours is what an open-hours wait counts in: the record's business hours, or the company's;
-// nil for every hour, as a wait that is not one counts.
 func (d *Doing) hours() (*OpenHours, error) {
 	if !d.st.Open {
 		return nil, nil
@@ -378,7 +365,6 @@ func checkAsk(k *Checking) {
 		k.Bad("", Refuse(400, "Ask one person, the record's owner, or a team."))
 	}
 	k.Worded()
-	// An Ask in a flow a change starts holds that change until answered, so nothing may act before it.
 	if changes(k.f.trigger) && k.i > 0 && !slices.ContainsFunc(k.f.steps, func(x step) bool { return x.Do == "ask" }) {
 		k.Bad("", Refuse(400, "An Ask holds the change that started the flow until it is answered, so nothing comes before it: move it to the top, or start the flow when a record is made."))
 	}
@@ -457,9 +443,6 @@ func doCall(d *Doing) error {
 	return d.ahead.err
 }
 
-// payload is what a call sends: the flow, the run, the step, what happened to the record
-// (made, changed, deleted or restored, for a flow a save starts), each field's value before
-// and after a change, and the record as it is stored.
 func (d *Doing) payload(row map[string]any) []byte {
 	record := map[string]any{}
 	for k, v := range row {

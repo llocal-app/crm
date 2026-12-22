@@ -13,28 +13,16 @@ import (
 	"time"
 )
 
-// Timeline is a record's activity: what is coming and overdue (Next, on the first page
-// only: its open tasks, the overdue first, and its events still to come), then the past,
-// newest first, a page at a time (Past, with After for the page after it): what was said,
-// tasks done, events held, and its fields' changes.
 type Timeline struct {
 	Next  []map[string]any `json:"next"`
 	Past  []map[string]any `json:"past"`
 	After string           `json:"after,omitempty"`
 }
 
-// Timeline is a record's timeline, of every kind or of those named (note, call, meeting,
-// email, chat, sms, form, task, event, change). An account's has what was said with its
-// people and on its deals, and their tasks and events. Nothing is on it that the viewer may
-// not read: an item by the rule for talk, a task or an event as a record, a change to a
-// field hidden from them not at all.
 func (e *Engine) Timeline(ctx context.Context, v *Viewer, object string, id int64, kinds []string, after string, limit int) (*Timeline, error) {
 	return e.TimelineOf(ctx, v, object, id, kinds, after, limit, false)
 }
 
-// TimelineOf is Timeline, or with own a record's own only: on an account, what was written on
-// it, with it or from its domain, and its own tasks and events, without what came through its
-// people and its opportunities.
 func (e *Engine) TimelineOf(ctx context.Context, v *Viewer, object string, id int64, kinds []string, after string, limit int, own bool) (_ *Timeline, err error) {
 	if _, err := e.Get(ctx, v, object, id, []string{"id"}); err != nil {
 		return nil, err
@@ -121,7 +109,6 @@ func (e *Engine) TimelineOf(ctx context.Context, v *Viewer, object string, id in
 	return t, err
 }
 
-// theirs leaves out, for a record's own timeline, what came to it through another record.
 func (t *Talk) theirs(own bool) string {
 	if own && t.Through != "" {
 		return " AND l.reason <> '" + t.Through + "'"
@@ -129,8 +116,6 @@ func (t *Talk) theirs(own bool) string {
 	return ""
 }
 
-// pastSQL is the statement for a page of a timeline's past: each kind's newest, from its
-// own index, then merged in order. It gives each moment's kind of row, time and id.
 func (e *Engine) PastSQL(c *Catalog, v *Viewer, o *Object, id int64, wants func(string) bool, cursor []any, limit int, own bool) (string, []any) {
 	args := []any{sql.Named("rec", id), sql.Named("moment", e.Stamp())}
 	if cursor != nil {
@@ -152,8 +137,6 @@ func (e *Engine) PastSQL(c *Catalog, v *Viewer, o *Object, id int64, wants func(
 	}
 	if len(talk) > 0 {
 		s := e.Select(c, v, c.ByName["record"], false)
-		// Whether a thread may be read is worked out once for each thread, then for its items
-		// only what is their own: who wrote them and who was on them.
 		arms = append(arms, fmt.Sprintf(`WITH lc AS MATERIALIZED (SELECT l.conversation_id AS id, c.private_user_id AS private, (%s) AS ok
 			FROM conversation_link l JOIN conversation c ON c.id = l.conversation_id WHERE l.record_id = :rec%s)
 			SELECT 'item' AS source, i.occurred_at AS at, i.id AS id FROM lc JOIN item i ON i.conversation_id = lc.id
@@ -196,9 +179,6 @@ func (e *Engine) PastSQL(c *Catalog, v *Viewer, o *Object, id int64, wants func(
 		append(args, e.Params(c, v)...)
 }
 
-// items are what was said, by id, as a timeline shows them: with who wrote it, whom it
-// mentions, and on an account's timeline the record of the account's it came through, where
-// the viewer may read that record.
 func (e *Engine) items(ctx context.Context, c *Catalog, v *Viewer, rec int64, ids []int64) (map[int64]map[string]any, error) {
 	out := map[int64]map[string]any{}
 	if len(ids) == 0 {
@@ -244,8 +224,6 @@ func (e *Engine) ItemsSQL(c *Catalog, v *Viewer, rec int64, ids []int64) (string
 		WHERE i.id IN (%s)`, may, Ints(ids)), append([]any{rec}, e.Params(c, v)...)
 }
 
-// title is the subject of the record aliased rec where its object names it by a number and the
-// viewer may read it, or "" where no object does.
 func (e *Engine) title(c *Catalog, v *Viewer, rec string) string {
 	var said []string
 	for _, o := range c.Objects {
@@ -259,7 +237,6 @@ func (e *Engine) title(c *Catalog, v *Viewer, rec string) string {
 	return strings.Join(said, "")
 }
 
-// calledBy is the record aliased rec as a line names it: by its subject, where a number is its name.
 func (e *Engine) calledBy(c *Catalog, v *Viewer, rec string) string {
 	if title := e.title(c, v, rec); title != "" {
 		return fmt.Sprintf("coalesce(%s, %s.name)", title, rec)
@@ -267,7 +244,6 @@ func (e *Engine) calledBy(c *Catalog, v *Viewer, rec string) string {
 	return rec + ".name"
 }
 
-// byIDs are records that lie on timelines, by id, read through the builder.
 func (e *Engine) byIDs(ctx context.Context, v *Viewer, x *Coming, ids []int64) (map[int64]map[string]any, error) {
 	out := map[int64]map[string]any{}
 	if len(ids) == 0 {
@@ -288,8 +264,6 @@ func (e *Engine) byIDs(ctx context.Context, v *Viewer, x *Coming, ids []int64) (
 	return out, nil
 }
 
-// changes are lines of a record's history, by id, as a timeline shows them: a stage and a
-// person by name, and Undo where it was an agent's change the viewer may take back.
 func (e *Engine) changes(ctx context.Context, c *Catalog, v *Viewer, o *Object, rec int64, ids []int64) (map[int64]map[string]any, error) {
 	out := map[int64]map[string]any{}
 	if len(ids) == 0 {
@@ -349,7 +323,6 @@ func (e *Engine) changes(ctx context.Context, c *Catalog, v *Viewer, o *Object, 
 	return out, err
 }
 
-// next is what is coming on a record, by day; 50 of each object at most.
 func (e *Engine) next(ctx context.Context, c *Catalog, v *Viewer, rec int64, wants func(string) bool, own bool) ([]map[string]any, error) {
 	out := []map[string]any{}
 	zone := c.zone
@@ -402,7 +375,6 @@ func (e *Engine) next(ctx context.Context, c *Catalog, v *Viewer, rec int64, wan
 	}
 }
 
-// nextSQL is the statement for a record's records to come of one object: their ids, in order.
 func (e *Engine) NextSQL(c *Catalog, v *Viewer, object string, rec int64, own bool) (string, []any) {
 	x := e.comings[slices.IndexFunc(e.comings, func(x Coming) bool { return x.Object == object })]
 	s := e.Select(c, v, c.ByName[x.Object], false)
@@ -413,8 +385,6 @@ func (e *Engine) NextSQL(c *Catalog, v *Viewer, object string, rec int64, own bo
 	return query, append(args, sql.Named("rec", rec), sql.Named("moment", e.Stamp()))
 }
 
-// Undo takes back a change to a field shown on a timeline: the field is set to what it was,
-// unless it has since been changed again, which is refused as any change made over another is.
 func (e *Engine) Undo(ctx context.Context, v *Viewer, object string, id, change int64) error {
 	if _, err := e.Get(ctx, v, object, id, []string{"id"}); err != nil {
 		return err

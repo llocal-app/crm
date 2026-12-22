@@ -8,11 +8,6 @@ import (
 	"time"
 )
 
-// sweep is the job that brings the records already here under the rules, in slices: a rule
-// that is new or changed reads every record of its object; each night, every rule reads what
-// changed since its last sweep, which is what any write that went round the write path left.
-// A removed rule's values are taken out the same way. Where it has got to is its progress:
-// the rule, the last record read, how many it has read, and when that sweep began.
 func (e *Engine) sweep(ctx context.Context, j *Job) error {
 	until := time.Now().Add(Slice)
 	for time.Now().Before(until) {
@@ -65,8 +60,6 @@ func (e *Engine) sweep(ctx context.Context, j *Job) error {
 	return nil
 }
 
-// sweepDue is the rule to sweep next, and the time from which its records changed: one never
-// swept reads everything; one swept more than twenty hours ago, what changed since.
 func (e *Engine) sweepDue(ctx context.Context, j *Job) (*SameRule, string, error) {
 	c := e.Catalog()
 	day := e.Now().Add(-20 * time.Hour).UTC().Format(Stamp)
@@ -84,7 +77,6 @@ func (e *Engine) sweepDue(ctx context.Context, j *Job) (*SameRule, string, error
 		if row.swept.Valid {
 			at = row.swept.String
 		}
-		// The one under way first, then whole sweeps, then the night's.
 		if j.Progress["rule"] == r.ID {
 			return r, at, nil
 		}
@@ -95,9 +87,6 @@ func (e *Engine) sweepDue(ctx context.Context, j *Job) (*SameRule, string, error
 	return pick, since, nil
 }
 
-// sweepSome reads up to n records of a rule's object after the last one read, keeps their
-// values and acts on what they meet, as the write path would for nobody, and answers how many
-// it read.
 func (e *Engine) sweepSome(ctx context.Context, r *SameRule, since string, j *Job, n int) (int, error) {
 	o := r.o
 	cols, names := []string{"r.id", "r.name"}, []string{"id", "_name"}
@@ -125,7 +114,7 @@ func (e *Engine) sweepSome(ctx context.Context, r *SameRule, since string, j *Jo
 		add(o.over)
 	}
 	var batch []map[string]any
-	// Walked by id, whatever indexes the object has: +r.object_id keeps the planner off them.
+	// The + keeps the planner on the id.
 	err := Each(ctx, e.db, fmt.Sprintf(`SELECT %s FROM record r JOIN %s t ON t.id = r.id WHERE +r.object_id = ? AND r.deleted_at IS NULL AND r.id > ? AND r.updated_at >= ?
 		ORDER BY r.id LIMIT %d`, strings.Join(cols, ", "), Ident(o.Table), n), []any{o.ID, j.Progress["after"], since}, func(rows *sql.Rows) error {
 		values, into := make([]any, len(cols)), make([]any, len(cols))

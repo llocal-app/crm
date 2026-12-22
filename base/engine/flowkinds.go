@@ -10,20 +10,13 @@ import (
 	"github.com/llocal-app/crm/base/formula"
 )
 
-// StepKind is one thing a step of a flow does.
 type StepKind struct {
-	// Own is a new value of the struct a step keeps this kind's own fields in; nil for none.
-	Own func() any
-	// Names are the own fields that name a row of setup, each with its table.
-	Names map[string]string
-	// Check says what is wrong with a step, and readies it.
-	Check func(*Checking)
-	// Vouch takes note of what an Admin saving the flow takes on.
-	Vouch func(ctx context.Context, q Queryer, own any) error
-	// Outside gives what a step does outside the app, ahead of its transaction, or nil for nothing.
+	Own     func() any
+	Names   map[string]string
+	Check   func(*Checking)
+	Vouch   func(ctx context.Context, q Queryer, own any) error
 	Outside func(Step) func(*Doing) (string, error)
-	// Do does the step, or in a dry run only says it.
-	Do func(*Doing) error
+	Do      func(*Doing) error
 }
 
 type stepKinds struct {
@@ -31,8 +24,6 @@ type stepKinds struct {
 	of    map[string]*StepKind
 }
 
-// Step registers a kind of step. One registered again takes the place of the one before, which is
-// returned, so a kind can add to another.
 func (e *Engine) Step(name string, kind StepKind) *StepKind {
 	was := e.stepKinds.of[name]
 	if was == nil {
@@ -42,7 +33,6 @@ func (e *Engine) Step(name string, kind StepKind) *StepKind {
 	return was
 }
 
-// Trigger is something of an app's that starts a flow about a record: StartFlows starts them.
 type Trigger struct {
 	Own   func() any
 	Check func(*Checking)
@@ -57,7 +47,6 @@ var triggers = []string{"made", "changed", "made_or_changed", "field_becomes", "
 
 func (e *Engine) triggers() []string { return append(slices.Clone(triggers), e.triggerNames...) }
 
-// owned reads each step's own fields, and the trigger's, as their kinds hold them.
 func (e *Engine) owned(spec *FlowSpec) (err error) {
 	if spec.Detail.Own, err = ownOf(spec.Detail.Own, e.flowTriggers[spec.Trigger].Own); err != nil {
 		return Refuse(400, "This start can't be read: %s.", err)
@@ -72,7 +61,6 @@ func (e *Engine) owned(spec *FlowSpec) (err error) {
 	return nil
 }
 
-// Checking is a flow being checked, a step at a time.
 type Checking struct {
 	Ctx      context.Context
 	e        *Engine
@@ -85,13 +73,10 @@ type Checking struct {
 	problems []FieldError
 }
 
-// Step is the step being checked, or with a trigger's own check nil.
 func (k *Checking) Step() *Step { return &k.st.Step }
 
-// Object is what the flow is about, or nil.
 func (k *Checking) Object() *Object { return k.f.object }
 
-// Start is what the trigger holds of its own.
 func (k *Checking) Start() any { return k.f.detail.Own }
 
 func (k *Checking) bad(at string, err error) {
@@ -117,8 +102,6 @@ func (k *Checking) parse(where, source string, gives formula.Type, before bool) 
 	return parsed
 }
 
-// Bad says what is wrong with the step, at one of its fields or, with "", as a whole; or with a
-// trigger, at one of the flow's.
 func (k *Checking) Bad(field string, err error) {
 	if k.st != nil {
 		field = strings.TrimSuffix(fmt.Sprintf("steps.%d.%s", k.i, field), ".")
@@ -126,12 +109,10 @@ func (k *Checking) Bad(field string, err error) {
 	k.bad(field, err)
 }
 
-// Parse reads a formula a step holds.
 func (k *Checking) Parse(field, source string, gives formula.Type) *Formula {
 	return k.parse(fmt.Sprintf("steps.%d.%s", k.i, field), source, gives, false)
 }
 
-// Message reads a message's merge fields.
 func (k *Checking) Message(field, text string) []MergePart {
 	parts, err := k.e.MergeParts(k.c, k.f.object, text)
 	if err != nil {
@@ -140,10 +121,8 @@ func (k *Checking) Message(field, text string) []MergePart {
 	return parts
 }
 
-// Worded reads the step's own message.
 func (k *Checking) Worded() { k.st.message = k.Message("message", k.st.Message) }
 
-// About says the flow is about a record, which this step acts on.
 func (k *Checking) About() bool {
 	if k.f.object == nil {
 		k.Bad("do", Refuse(400, "This step acts on a record, and the flow is about none."))
@@ -151,13 +130,10 @@ func (k *Checking) About() bool {
 	return k.f.object != nil
 }
 
-// Exists says a row the step names is there.
 func (k *Checking) Exists(query string, args ...any) bool {
 	return k.e.Exists(k.Ctx, k.Q, query, args...) == nil
 }
 
-// Whom checks the one the step is for: exactly one of a person, the record's owner, their
-// manager, a team, a role or a team's members in turn.
 func (k *Checking) Whom() {
 	s := k.st
 	n := 0
@@ -173,7 +149,6 @@ func (k *Checking) Whom() {
 	k.People()
 }
 
-// People checks that whoever the step names is here.
 func (k *Checking) People() {
 	s := k.st
 	if s.Manager && k.f.object == nil {
@@ -189,11 +164,10 @@ func (k *Checking) People() {
 	}
 }
 
-// Doing is a step being done for a record, or in a dry run only said.
 type Doing struct {
 	*exec
 	Ctx context.Context
-	W   *Work // nil in a dry run, which reads the file as it is
+	W   *Work
 	Q   Queryer
 	st  step
 	i   int
@@ -231,7 +205,6 @@ func (d *Doing) Team(id int64) string { return d.Name(`SELECT name FROM _group W
 
 func (d *Doing) Step() *Step { return &d.st.Step }
 
-// Message is the step's own, with its merge fields filled in.
 func (d *Doing) Message() (string, error) { return d.Render(d.st.message) }
 
 func (d *Doing) Object() *Object { return d.r.f.object }
@@ -242,7 +215,6 @@ func (d *Doing) Record() int64 { return d.r.record }
 
 func (d *Doing) Flow() int64 { return d.r.f.id }
 
-// Ahead is what the step's Outside did, or nothing in a dry run.
 func (d *Doing) Ahead() (string, error) {
 	if d.ahead == nil {
 		return "", nil

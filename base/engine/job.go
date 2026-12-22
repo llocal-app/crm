@@ -11,25 +11,18 @@ import (
 	"time"
 )
 
-// Job is one row of job being worked: a slice of it. What the slice leaves in Progress is
-// where the next one starts.
 type Job struct {
 	ID       int64
 	Kind     string
 	About    string
 	Progress map[string]int64
-	// Done: the job is finished, and its row goes. Otherwise it is due again at Next, or at
-	// once when Next is zero.
-	Done bool
-	Next time.Time
-	// Stop: an error from this slice is final, and waits for a person.
-	Stop bool
+	Done     bool
+	Next     time.Time
+	Stop     bool
 }
 
-// slice is how long one slice writes before it lets others in.
 const Slice = 150 * time.Millisecond
 
-// JobKinds are the kinds of job there are, each in words.
 func (e *Engine) JobKinds() map[string]string {
 	kinds := map[string]string{}
 	for kind := range e.jobs {
@@ -38,10 +31,8 @@ func (e *Engine) JobKinds() map[string]string {
 	return kinds
 }
 
-// Handle makes a kind of job workable: run does one slice of it.
 func (e *Engine) Handle(kind string, run func(context.Context, *Job) error) { e.jobs[kind] = run }
 
-// Repeat is a job that puts itself off after each round: queued as the engine starts, unless it is already.
 func (e *Engine) Repeat(kind string, run func(context.Context, *Job) error, first func() time.Time) {
 	e.jobs[kind] = run
 	e.Start(func(ctx context.Context) error {
@@ -56,9 +47,6 @@ func (e *Engine) In(d time.Duration) func() time.Time {
 	return func() time.Time { return e.Now().Add(d) }
 }
 
-// Queue asks for a job. Asking again for the same kind and about is the same job, started
-// again from the beginning, so what the job does is done as asked last: a slice being worked
-// keeps none of its progress (Work). One that gave up is tried again at the time asked.
 func (e *Engine) Queue(ctx context.Context, q Queryer, kind, about string, at time.Time) error {
 	_, err := q.ExecContext(ctx, `INSERT INTO job (kind, about, run_at) VALUES (?, ?, ?) ON CONFLICT (kind, about)
 		DO UPDATE SET progress = '{}', lease_ends_at = NULL, tries = 0, run_at = CASE WHEN failed_at IS NOT NULL THEN excluded.run_at ELSE run_at END, failed_at = NULL`,
@@ -66,7 +54,6 @@ func (e *Engine) Queue(ctx context.Context, q Queryer, kind, about string, at ti
 	return err
 }
 
-// quiet is the next quiet hour of the company's night: when work that holds the writer runs.
 func (e *Engine) Quiet(c *Catalog, after time.Time) time.Time {
 	y, m, d := after.In(c.zone).Date()
 	at := time.Date(y, m, d, 3, 0, 0, 0, c.zone)
@@ -76,12 +63,8 @@ func (e *Engine) Quiet(c *Catalog, after time.Time) time.Time {
 	return at
 }
 
-// Work does one slice of the oldest due job, and says whether there was one. Asking is a
-// read: the lease, which takes the writer, is taken only when something is due.
 func (e *Engine) Work(ctx context.Context) (bool, error) { return e.work(ctx, 0) }
 
-// WorkOn does one slice of a job now, when it is due and nobody holds it: what a request that
-// queued it does after answering, so its person need not wait for the tick.
 func (e *Engine) WorkOn(ctx context.Context, id int64) error {
 	_, err := e.work(ctx, id)
 	return err
@@ -113,13 +96,11 @@ func (e *Engine) work(ctx context.Context, only int64) (bool, error) {
 	}
 	err = run(ctx, j)
 	saved, _ := json.Marshal(j.Progress)
-	// What follows holds only while the lease does: a job asked for again meanwhile starts over.
 	switch {
 	case err != nil && (j.Stop || tries >= 4):
 		if _, err := e.db.ExecContext(ctx, `UPDATE job SET tries = tries + 1, error = ?, failed_at = ?, lease_ends_at = NULL WHERE id = ? AND lease_ends_at = ?`, err.Error(), now, j.ID, lease); err != nil {
 			return true, err
 		}
-		// What gave up on a field is said on it.
 		return true, e.Load(ctx)
 	case err != nil:
 		_, err = e.db.ExecContext(ctx, `UPDATE job SET tries = tries + 1, error = ?, run_at = ?, lease_ends_at = NULL, progress = ? WHERE id = ? AND lease_ends_at = ?`,
@@ -137,11 +118,8 @@ func (e *Engine) work(ctx context.Context, only int64) (bool, error) {
 	return true, err
 }
 
-// soon is how far ahead WorkFor waits for work: a pull waiting seconds on another system's job.
 const soon = 10 * time.Second
 
-// WorkFor works due jobs, oldest first, until none is due or the time is up, and answers
-// how many slices it did and whether more is due. Work due in a few seconds is waited for.
 func (e *Engine) WorkFor(ctx context.Context, d time.Duration) (worked int, more bool, err error) {
 	until := time.Now().Add(d)
 	for waited := false; time.Now().Before(until); {
@@ -166,8 +144,6 @@ func (e *Engine) WorkFor(ctx context.Context, d time.Duration) (worked int, more
 	return worked, true, nil
 }
 
-// Tick is llocal's scheduled call: due work for four minutes at most, and a note that it came,
-// which is how the CRM knows its schedule runs by itself.
 func (e *Engine) Tick(ctx context.Context) (int, bool, error) {
 	if _, err := e.db.ExecContext(ctx, `UPDATE company SET ticked_at = ?`, e.Stamp()); err != nil {
 		return 0, false, err
@@ -175,8 +151,6 @@ func (e *Engine) Tick(ctx context.Context) (int, bool, error) {
 	return e.WorkFor(ctx, 4*time.Minute)
 }
 
-// RunNow is the tick's work inside an Admin's request, for 20 seconds: before the app is
-// live llocal runs no schedules, and nothing else would.
 func (e *Engine) RunNow(ctx context.Context, v *Viewer) (int, bool, error) {
 	if err := OnlyAdmin(v); err != nil {
 		return 0, false, err
@@ -184,19 +158,15 @@ func (e *Engine) RunNow(ctx context.Context, v *Viewer) (int, bool, error) {
 	return e.WorkFor(ctx, 20*time.Second)
 }
 
-// WorkState is what Setup says of due work: whether the schedule runs it by itself (a tick
-// came in the last twenty minutes, the schedule's fifteen and some to spare), when the last came, and what waits.
 type WorkState struct {
 	ByItself bool    `json:"runs_by_itself"`
-	TickedAt *string `json:"ticked_at"` // never, before the app is live
+	TickedAt *string `json:"ticked_at"`
 	Due      int     `json:"due"`
 	Later    int     `json:"later"`
 	GaveUp   int     `json:"gave_up"`
-	Kinds    []Kind  `json:"kinds"` // what waits, a line a kind of work
+	Kinds    []Kind  `json:"kinds"`
 }
 
-// Kind is one kind of work that waits: how many, how many of them are due by the clock Due
-// counts with, when it next runs, and when it last did.
 type Kind struct {
 	What  string  `json:"what"`
 	Count int     `json:"count"`
@@ -231,19 +201,17 @@ func (e *Engine) WorkState(ctx context.Context, v *Viewer) (*WorkState, error) {
 	})
 }
 
-// Stuck is a job that gave up, as Setup lists it with Retry.
 type Stuck struct {
 	ID       int64  `json:"id"`
 	Kind     string `json:"kind"`
-	What     string `json:"what"` // the kind, in words
+	What     string `json:"what"`
 	About    string `json:"about"`
 	Error    string `json:"error"`
 	Tries    int    `json:"tries"`
 	FailedAt string `json:"failed_at"`
-	Clash    *Clash `json:"clash,omitempty"` // a unique field's index: the records that share a value
+	Clash    *Clash `json:"clash,omitempty"`
 }
 
-// Clash is why a field can't be made unique: the value two or more records share, and them.
 type Clash struct {
 	Field   string `json:"field"`
 	Plural  string `json:"plural"`
@@ -258,7 +226,6 @@ var jobWords = map[string]string{"index": "Getting a field ready", "drop_field":
 	"import_stage": "Reading an import", "import_load": "Loading an import", "import_undo": "Undoing an import", "import_owners": "Giving imported records to people who joined",
 	"import_tidy": "Removing an import's upload", "import_pull": "Pulling from another system"}
 
-// GaveUp are the jobs that gave up, newest first, each with its last error. For an Admin.
 func (e *Engine) GaveUp(ctx context.Context, v *Viewer) ([]Stuck, error) {
 	if err := OnlyAdmin(v); err != nil {
 		return nil, err
@@ -282,7 +249,6 @@ func (e *Engine) GaveUp(ctx context.Context, v *Viewer) ([]Stuck, error) {
 	return out, err
 }
 
-// clash is the first value a unique field's records share, and the records that share it.
 func (e *Engine) clash(ctx context.Context, about string) (*Clash, error) {
 	id, _ := strconv.ParseInt(about, 10, 64)
 	f := e.Catalog().FieldByID[id]
@@ -305,7 +271,6 @@ func (e *Engine) clash(ctx context.Context, about string) (*Clash, error) {
 	return c, err
 }
 
-// RetryJob sets a job that gave up going again, from where it got to. For an Admin.
 func (e *Engine) RetryJob(ctx context.Context, v *Viewer, id int64) error {
 	if err := OnlyAdmin(v); err != nil {
 		return err
@@ -329,8 +294,6 @@ func Ignore(err, what error) error {
 	return err
 }
 
-// sliced runs a statement that takes a bounded bite of something, over and over until it
-// finds nothing or the slice's time is up. It answers whether nothing is left.
 func (e *Engine) Sliced(ctx context.Context, until time.Time, query string, args ...any) (bool, error) {
 	for {
 		res, err := e.db.ExecContext(ctx, query, args...)
@@ -346,16 +309,12 @@ func (e *Engine) Sliced(ctx context.Context, until time.Time, query string, args
 	}
 }
 
-// rows counts a table's rows up to most and one more: through q, the transaction a caller
-// holds, since a connection the kit opens while one is held waits for it.
 func (e *Engine) rows(ctx context.Context, q Queryer, tableName string, most int) (int, error) {
 	var n int
 	err := q.QueryRowContext(ctx, fmt.Sprintf(`SELECT count(*) FROM (SELECT 1 FROM %s LIMIT %d)`, Ident(tableName), most+1)).Scan(&n)
 	return n, err
 }
 
-// makeIndex makes the indexes a custom field needs and the file lacks. On a large table
-// that is hundreds of milliseconds with the writer held, which is why it is a job.
 func (e *Engine) makeIndex(ctx context.Context, j *Job) error {
 	id, _ := strconv.ParseInt(j.About, 10, 64)
 	f := e.Catalog().FieldByID[id]
@@ -375,8 +334,6 @@ func (e *Engine) makeIndex(ctx context.Context, j *Job) error {
 	return e.Load(ctx)
 }
 
-// dropField finishes the removal of a field that has been in Setup's bin for 30 days: its
-// history, then its values, then its indexes and its column, a slice at a time.
 func (e *Engine) dropField(ctx context.Context, j *Job) error {
 	id, _ := strconv.ParseInt(j.About, 10, 64)
 	f := e.Catalog().FieldByID[id]
@@ -431,8 +388,6 @@ func (e *Engine) dropField(ctx context.Context, j *Job) error {
 	return e.Load(ctx)
 }
 
-// dropObject finishes the removal of a custom object: its records in slices, then its
-// table and its rows in the catalog.
 func (e *Engine) dropObject(ctx context.Context, j *Job) error {
 	id, _ := strconv.ParseInt(j.About, 10, 64)
 	o := e.Catalog().ByID[id]
@@ -463,10 +418,6 @@ func (e *Engine) dropObject(ctx context.Context, j *Job) error {
 	return e.Load(ctx)
 }
 
-// purgeBin deletes for good what the Recycle Bin has held for 30 days, a slice at a time:
-// for each record first what hangs on it in number, then its registry row, whose foreign
-// keys take the rest. What went to the bin with a record goes before it. With nothing left
-// it sleeps until the next quiet hour, after the file's own upkeep.
 func (e *Engine) purgeBin(ctx context.Context, j *Job) error {
 	c := e.Catalog()
 	until := time.Now().Add(Slice)
@@ -518,10 +469,9 @@ func (e *Engine) purgeBin(ctx context.Context, j *Job) error {
 	return nil
 }
 
-// reindex writes an object's rows in search again, after what is searchable changed.
 func (e *Engine) reindex(ctx context.Context, j *Job) error {
 	id, _ := strconv.ParseInt(j.About, 10, 64)
-	// The catalog as Setup last left it: not one a change has committed and not yet loaded.
+	// Not a catalog a change has committed and not yet loaded.
 	e.SettingUp.Lock()
 	o := e.Catalog().ByID[id]
 	e.SettingUp.Unlock()
@@ -550,7 +500,6 @@ func (e *Engine) reindex(ctx context.Context, j *Job) error {
 	})
 }
 
-// rateLimited is a system asking to be left alone: the slice stops, and starts again then.
 type RateLimited struct{ After time.Duration }
 
 func (r *RateLimited) Error() string { return fmt.Sprintf("asked to wait %s", r.After) }

@@ -11,30 +11,15 @@ import (
 	"github.com/llocal-app/crm/base/i18n"
 )
 
-// An Ask holds the change that set its flow off. When a change to a record would start a
-// flow whose first act is an Ask, the change is not made: the record keeps its values, an
-// approval holds what was sent, and the record waits, locked, for the answer. Approve makes
-// the change as the person who asked, every rule checked again then; decline leaves the
-// record as it was. Someone who would be asked about their own change is not: it is made,
-// and the timeline says so.
-
-// heldKey carries, into a write, where to say the changes it held.
 type heldKey struct{}
 
-// applying rides on the context of a held change being made at last: the flow that held it,
-// which neither holds it again nor starts again.
 type applying struct{}
 
-// Holding is a context under which a write reports each change an approval held, as the
-// sentence to tell the person who made it: "Sent to Tom Lindqvist to approve."
 func Holding(ctx context.Context) (context.Context, *[]string) {
 	held := &[]string{}
 	return context.WithValue(ctx, heldKey{}, held), held
 }
 
-// holds finds the flow switched on that would hold this change, and holds it: true when the
-// change is to wait. A flow's own writes, a held change being made, and a new record are
-// never held. A change its own approver makes is made, and noted as theirs to make.
 func (w *Work) holds(ch *Change, input map[string]any) (bool, error) {
 	if ch.New || input == nil || w.Ctx.Value(running{}) != nil || w.Ctx.Value(applying{}) != nil || w.V == nil || w.V.ID == 0 {
 		return false, nil
@@ -72,8 +57,6 @@ func (w *Work) holds(ch *Change, input map[string]any) (bool, error) {
 	return false, nil
 }
 
-// hold asks the flow's approver about the change instead of making it, or, when the person
-// making it is the one who would be asked, marks the run their own to answer.
 func (w *Work) hold(ch *Change, input map[string]any, f *flow) (bool, error) {
 	st := f.steps[0]
 	approver, team := st.User, st.Team
@@ -109,7 +92,6 @@ func (w *Work) hold(ch *Change, input map[string]any, f *flow) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	// What the card shows is what was asked for, not what follows from it (a stage's chance).
 	asked := *ch
 	asked.Values = maps.Clone(ch.Old)
 	for name := range input {
@@ -149,8 +131,6 @@ func (w *Work) hold(ch *Change, input map[string]any, f *flow) (bool, error) {
 	return true, nil
 }
 
-// ownAnswer marks a run its starter's to answer: the Ask is answered yes at once, as theirs,
-// and the timeline says so.
 func (w *Work) ownAnswer(run, record int64) error {
 	lines, _ := json.Marshal([]Done{{Step: 0, At: w.Now, Did: "Asked " + w.V.Name + " to approve"},
 		{Step: 0, At: w.Now, Did: "Approved: " + w.V.Name + " made the change and is the one asked", Answer: "approved"}})
@@ -161,8 +141,6 @@ func (w *Work) ownAnswer(run, record int64) error {
 		record, "Their own change, so nobody else was asked", w.Now, w.Me(), w.Through())
 }
 
-// apply makes a held change as the person who asked for it, once approved. Every rule is
-// checked again: a change that can no longer be made is not, and both people are told why.
 func (w *Work) apply(approval, record, flowID, by, run int64, held string) (bool, error) {
 	o, err := w.Kind(record)
 	if err != nil {

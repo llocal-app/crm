@@ -11,12 +11,6 @@ import (
 	"github.com/llocal-app/crm/base/i18n"
 )
 
-// What is written on a timeline and deleted waits in the Recycle Bin for 30 days, as a
-// record does: item_bin keeps its rows whole (the item, whom it mentions and was with, and its
-// thread and links when they went with it), and RestoreActivity puts them back under the
-// same ids. Talk is no record, so it waits beside the records, not among them.
-
-// keep is the rows of a table that a query names, each by its columns, for putting back.
 func (w *Work) keep(table, where string, args ...any) ([]map[string]any, error) {
 	out := []map[string]any{}
 	rows, err := w.Tx.QueryContext(w.Ctx, fmt.Sprintf(`SELECT * FROM %s WHERE %s`, Ident(table), where), args...)
@@ -49,7 +43,6 @@ func (w *Work) keep(table, where string, args ...any) ([]map[string]any, error) 
 	return out, rows.Err()
 }
 
-// putBack writes kept rows into their table again, as they were.
 func (w *Work) putBack(table string, rows []map[string]any) error {
 	for _, row := range rows {
 		cols, marks, vals := []string{}, []string{}, []any{}
@@ -70,8 +63,6 @@ func (w *Work) putBack(table string, rows []map[string]any) error {
 	return nil
 }
 
-// binItem keeps an item and what goes with it, each table's rows by its name, before it is
-// deleted; whole is whether its thread goes too, being nothing else's.
 func (w *Work) binItem(id, conversation int64, whole bool) error {
 	b := map[string][]map[string]any{}
 	var err error
@@ -104,7 +95,6 @@ func (w *Work) binItem(id, conversation int64, whole bool) error {
 	return w.e.talk.Binned(w, id)
 }
 
-// standing are the kept rows of a table whose every column points at something still here.
 func (w *Work) standing(table string, rows []map[string]any) ([]map[string]any, error) {
 	keys, err := foreignKeys(w.Ctx, w.Tx, table)
 	if err != nil {
@@ -127,8 +117,6 @@ func (w *Work) standing(table string, rows []map[string]any) ([]map[string]any, 
 	return out, nil
 }
 
-// BinnedActivities are what was written on timelines and is in the Recycle Bin that are the viewer's
-// to restore: those they wrote or deleted, and for an Admin every one. Each says what it was on.
 func (e *Engine) BinnedActivities(ctx context.Context, v *Viewer) ([]map[string]any, error) {
 	out := []map[string]any{}
 	if v == nil || v.ID == 0 {
@@ -151,7 +139,6 @@ func (e *Engine) BinnedActivities(ctx context.Context, v *Viewer) ([]map[string]
 		if by.Valid {
 			row["deleted_by"], row["deleted_by.name"] = by.Int64, who.String
 		}
-		// What it was on is named only to whoever may read that.
 		if record.Valid && sees && c.ByID[object.Int64] != nil {
 			o := c.ByID[object.Int64]
 			row["on"] = map[string]any{"id": record.Int64, "object": o.Name, "name": e.Called(v, o, name.String)}
@@ -162,8 +149,6 @@ func (e *Engine) BinnedActivities(ctx context.Context, v *Viewer) ([]map[string]
 	return out, err
 }
 
-// RestoreActivity puts what was binned back where it was, for whoever wrote or
-// deleted it, or an Admin.
 func (e *Engine) RestoreActivity(ctx context.Context, v *Viewer, id int64) error {
 	return e.Write(ctx, v, func(w *Work) error {
 		var kept string
@@ -191,7 +176,6 @@ func (e *Engine) RestoreActivity(ctx context.Context, v *Viewer, id int64) error
 			if len(b["conversation"]) == 0 {
 				return Refusing(400, i18n.T("bin.thread_gone", "The thread it was in is gone, so it can't come back."))
 			}
-			// Links to records deleted for good meanwhile are left out: what it was on is what is still here.
 			if err := w.putBack("conversation", b["conversation"]); err != nil {
 				return err
 			}
@@ -209,7 +193,6 @@ func (e *Engine) RestoreActivity(ctx context.Context, v *Viewer, id int64) error
 		if err := w.putBack("item", b["item"]); err != nil {
 			return err
 		}
-		// Whom it was with and mentioned are put back only while they are still here.
 		for _, table := range append([]string{"item_mention"}, w.e.talk.Kept...) {
 			rows, err := w.standing(table, b[table])
 			if err != nil {

@@ -11,9 +11,6 @@ import (
 
 var symbols = map[string]string{"USD": "$", "EUR": "€", "GBP": "£", "JPY": "¥", "CAD": "CA$", "AUD": "A$", "NZD": "NZ$", "INR": "₹", "CHF": "CHF "}
 
-// said is a stored value as a person reads it, the way a record shows it: money as money, a
-// stage and a lookup by name, a picklist by its label, a day as Dec 5, 2026. A message a
-// flow sends and a sentence a run keeps say values this way, never as they are stored.
 func (c *Catalog) Said(ctx context.Context, q Queryer, f *Field, v any) string {
 	if v == nil || v == "" {
 		return ""
@@ -67,11 +64,8 @@ func (c *Catalog) Said(ctx context.Context, q Queryer, f *Field, v any) string {
 	return fmt.Sprint(v)
 }
 
-// Amount is an amount in the company's currency's smallest unit, as a person reads it: $92,800.
 func (c *Catalog) Amount(units int64) string { return c.amount(units, false) }
 
-// Exact is an amount to the currency's smallest unit always, as a document a customer pays
-// against writes it: $8,800.00, $775.28.
 func (c *Catalog) Exact(units int64) string { return c.amount(units, true) }
 
 func (c *Catalog) amount(units int64, exact bool) string {
@@ -91,7 +85,6 @@ func (c *Catalog) amount(units int64, exact bool) string {
 	return sign + symbol + grouped(text)
 }
 
-// grouped puts a comma between each three digits of a number's whole part: 92800 is 92,800.
 func grouped(text string) string {
 	whole, rest, _ := strings.Cut(text, ".")
 	sign := ""

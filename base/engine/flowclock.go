@@ -9,11 +9,6 @@ import (
 	"time"
 )
 
-// The clock's flows: a date some days away or past, and a time of day. Each such flow switched
-// on has a job of its own, due at its next time. A day is worked in slices, each record once
-// for each flow and date (flow_run.once), so a slice cut off and done again starts nothing
-// twice. A missed time of day is not made up; a missed date is, up to a week back.
-
 func day(n int64, zone *time.Location) time.Time {
 	return time.Date(int(n/10000), time.Month(n/100%100), int(n%100), 0, 0, 0, 0, zone)
 }
@@ -23,7 +18,6 @@ func dayNumber(t time.Time) int64 {
 	return int64(y*10000 + int(m)*100 + d)
 }
 
-// due is the last day whose time has come, and the time on a day.
 func (f *flow) due(now time.Time, zone *time.Location) (time.Time, func(time.Time) time.Time) {
 	at := func(d time.Time) time.Time {
 		return time.Date(d.Year(), d.Month(), d.Day(), f.detail.Hour, f.detail.Minute, 0, 0, zone)
@@ -74,7 +68,6 @@ func (e *Engine) clock(ctx context.Context, j *Job) error {
 	return err
 }
 
-// clockDay starts a day's runs, a slice of records at a time, and says when none are left.
 func (e *Engine) clockDay(ctx context.Context, f *flow, d time.Time, j *Job) (bool, error) {
 	key := d.Format(time.DateOnly)
 	if f.object == nil {
@@ -142,8 +135,6 @@ func (e *Engine) clockDay(ctx context.Context, f *flow, d time.Time, j *Job) (bo
 	return false, nil
 }
 
-// trimRuns deletes runs ended more than 30 days ago, by id, a slice at a time, but for those
-// of a flow that runs once per record, which say it ran; then sleeps until the next quiet hour.
 func (e *Engine) TrimRuns(ctx context.Context, j *Job) error {
 	done, err := e.Sliced(ctx, time.Now().Add(Slice), `DELETE FROM flow_run WHERE id IN (SELECT id FROM flow_run WHERE ended_at < ? AND coalesce(once, '') NOT LIKE 'one:%' ORDER BY id LIMIT 200)`,
 		e.Now().AddDate(0, 0, -30).UTC().Format(Stamp))
@@ -156,8 +147,6 @@ func (e *Engine) TrimRuns(ctx context.Context, j *Job) error {
 	return err
 }
 
-// FormFlows starts the flows a form's submission calls for, in the transaction that keeps
-// it: the record it made or matched.
 func (e *Engine) FormFlows(ctx context.Context, form, record int64) error {
 	c := e.Catalog()
 	return e.Write(ctx, nil, func(w *Work) error {

@@ -13,41 +13,32 @@ import (
 	"time"
 )
 
-// Records that are the same person or company. A rule names an object, the fields it
-// compares and how, and what it does when two records match: merges them by itself, asks a
-// person, warns the person typing, or blocks the save. Each record's normalised values are
-// kept in same_key, so a check is a lookup. Every create and change passes here (settle), and
-// a sweep in the tick's slices covers what was there before a rule and what slipped past.
-
-// SameRule is a rule as Setup, the screens and the tools read it.
 type SameRule struct {
-	ID       int64      `json:"id"`
-	Object   string     `json:"object"`
-	Name     string     `json:"name"`
-	Parts    []SamePart `json:"parts"`
-	Action   string     `json:"action"`   // merge, ask, warn or block
-	Sureness int64      `json:"sureness"` // how sure a match makes it, out of 100
-	Survivor string     `json:"survivor"` // which record a merge keeps: older or newer
-	Source   string     `json:"source,omitempty"`
-	Active   bool       `json:"is_active"`
-	Standard bool       `json:"is_standard"`
-	Sentence string     `json:"sentence"`
-	Broken   string     `json:"broken,omitempty"` // a field it compares is gone: it matches nothing
-	SweptAt  any        `json:"swept_at"`
-	Guards   int64      `json:"guards"` // how many records it holds values of
-	Of       int64      `json:"of"`     // how many records its object has
-	// Sweep is how far the sweep over its records has got, while one is under way.
-	Sweep *SweepState `json:"sweep,omitempty"`
+	ID       int64       `json:"id"`
+	Object   string      `json:"object"`
+	Name     string      `json:"name"`
+	Parts    []SamePart  `json:"parts"`
+	Action   string      `json:"action"`
+	Sureness int64       `json:"sureness"`
+	Survivor string      `json:"survivor"`
+	Source   string      `json:"source,omitempty"`
+	Active   bool        `json:"is_active"`
+	Standard bool        `json:"is_standard"`
+	Sentence string      `json:"sentence"`
+	Broken   string      `json:"broken,omitempty"`
+	SweptAt  any         `json:"swept_at"`
+	Guards   int64       `json:"guards"`
+	Of       int64       `json:"of"`
+	Sweep    *SweepState `json:"sweep,omitempty"`
 
 	o      *Object
 	fields [][]*Field
 }
 
-// SamePart is one thing a rule compares: any of its fields, compared as how says.
 type SamePart struct {
 	Fields []string `json:"fields"`
 	Labels []string `json:"labels,omitempty"`
-	How    string   `json:"how"` // email, phone, domain, name, company or exact
+	How    string   `json:"how"`
 }
 
 type SweepState struct {
@@ -70,7 +61,6 @@ type sameRow struct {
 func (e *Engine) sames() {
 	e.jobs["same_merge"] = e.sureMerges
 	e.Start(e.LoadSame)
-	// Due now while a rule has never been swept, else at the night's quiet hour.
 	e.Repeat("same_sweep", e.sweep, func() time.Time {
 		if slices.ContainsFunc(*e.sameRows.Load(), func(r *sameRow) bool { return r.active && !r.swept.Valid || r.removed }) {
 			return e.Now()
@@ -79,7 +69,6 @@ func (e *Engine) sames() {
 	})
 }
 
-// loadSame reads the rules into memory: every write asks them.
 func (e *Engine) LoadSame(ctx context.Context) error {
 	var all []*sameRow
 	err := Each(ctx, e.db, `SELECT id, object_id, name, parts, does, sureness, survivor, coalesce(source, ''), is_active, is_standard, removed_at IS NOT NULL, swept_at
@@ -98,7 +87,6 @@ func (e *Engine) LoadSame(ctx context.Context) error {
 	return err
 }
 
-// rule is a row as the catalog now reads it.
 func (r *sameRow) rule(c *Catalog) *SameRule {
 	o := c.ByID[r.object]
 	if o == nil {
@@ -135,7 +123,6 @@ var howWords = map[string]string{"email": "the same address, whatever its case o
 var actionWords = map[string]string{"merge": "they are merged by themselves", "ask": "a person is asked", "warn": "the person typing is warned",
 	"block": "the save is refused"}
 
-// sentence is the rule in words. The screens build their own from parts, in the person's language.
 func (r *SameRule) sentence() string {
 	var said []string
 	for _, p := range r.Parts {
@@ -144,7 +131,6 @@ func (r *SameRule) sentence() string {
 	return fmt.Sprintf("%s match on %s; %s.", r.o.Plural, strings.Join(said, ", and "), actionWords[r.Action])
 }
 
-// rulesOf are the rules that check an object's records now.
 func (e *Engine) rulesOf(c *Catalog, object string) []*SameRule {
 	var out []*SameRule
 	for _, r := range *e.sameRows.Load() {
@@ -157,7 +143,6 @@ func (e *Engine) rulesOf(c *Catalog, object string) []*SameRule {
 	return out
 }
 
-// value is what a record holds of a field, its name being worked out rather than stored.
 func (r *SameRule) value(f *Field, values map[string]any, name string) any {
 	if f == r.o.name && f.Column == "" {
 		return name
@@ -165,8 +150,6 @@ func (r *SameRule) value(f *Field, values map[string]any, name string) any {
 	return values[f.Name]
 }
 
-// keys are what the rule keeps of a record: one for each way its parts can be read. A part
-// with nothing to compare leaves none. A record that is history matches nothing.
 func (r *SameRule) keys(values map[string]any, name string, own func(string) bool) []int64 {
 	if r.o.over != nil && values[r.o.over.Name] != nil {
 		return nil
@@ -198,7 +181,6 @@ func (r *SameRule) keys(values map[string]any, name string, own func(string) boo
 	return keys
 }
 
-// touches says a change reaches what the rule compares.
 func (r *SameRule) touches(ch *Change, name string) bool {
 	if r.o.over != nil && ch.Changed(r.o.over.Name) {
 		return true
@@ -213,7 +195,6 @@ func (r *SameRule) touches(ch *Change, name string) bool {
 	return false
 }
 
-// hides says a field the rule compares is hidden from the viewer: a match would tell them its value.
 func (e *Engine) hides(v *Viewer, r *SameRule) bool {
 	for _, fields := range r.fields {
 		for _, f := range fields {
@@ -232,8 +213,6 @@ func own(ctx context.Context, q Queryer) func(string) bool {
 	}
 }
 
-// sameAfter is the write path's check: each rule of the object whose fields the write
-// touched keeps the record's values again and acts on what they meet.
 func (w *Work) sameAfter(ch *Change, name string) error {
 	for _, r := range w.e.rulesOf(w.C, ch.Object.Name) {
 		if !ch.New && !r.touches(ch, name) {
@@ -243,8 +222,6 @@ func (w *Work) sameAfter(ch *Change, name string) error {
 			return err
 		}
 	}
-	// One human as a record of each of two objects is one person: this one says who, by the
-	// address rule of the other.
 	kin := w.e.alikes[ch.Object.Name]
 	if kin.In == "" || ch.Values[kin.In] != nil || !ch.New && !ch.Changed("email") {
 		return nil
@@ -266,7 +243,6 @@ func (w *Work) sameAfter(ch *Change, name string) error {
 	return nil
 }
 
-// sameRecord keeps a record's values for a rule, and meets the records that share them.
 func (w *Work) sameRecord(r *SameRule, id int64, values map[string]any, name string, had bool) error {
 	keys := r.keys(values, name, own(w.Ctx, w.Tx))
 	var old []int64
@@ -306,11 +282,8 @@ const AlikeSQL = `SELECT k.record_id FROM same_key k
 		AND NOT EXISTS (SELECT 1 FROM same_apart a WHERE a.record_id = min(?3, k.record_id) AND a.other_id = max(?3, k.record_id))
 		ORDER BY k.record_id LIMIT ?5`
 
-// keptSQL is what a rule keeps of one record.
 const KeptSQL = `SELECT hash FROM same_key WHERE record_id = ? AND rule_id = ?`
 
-// alike are the records, oldest first, that share a key of a rule with a record, but for
-// those a person said are not the same as it.
 func alike(ctx context.Context, q Queryer, r *SameRule, id, key int64, limit int) ([]int64, error) {
 	var out []int64
 	err := Each(ctx, q, AlikeSQL, []any{r.ID, key, id, r.o.ID, limit}, func(rows *sql.Rows) error {
@@ -322,9 +295,6 @@ func alike(ctx context.Context, q Queryer, r *SameRule, id, key int64, limit int
 	return out, err
 }
 
-// sameMeet acts on the records a record now shares a key with, as the rule says. A block
-// names the match only to a person who may read it and every field the rule compares; anyone
-// else's save goes through, and the pair waits for a person who may see both.
 func (w *Work) sameMeet(r *SameRule, id, key int64) error {
 	found, err := alike(w.Ctx, w.Tx, r, id, key, 5)
 	if err != nil {
@@ -361,8 +331,6 @@ func (w *Work) sameMeet(r *SameRule, id, key int64) error {
 	return nil
 }
 
-// sure says a rule that merges by itself may merge these two: they still share its values,
-// and two people writing from one address do not have two different first names.
 func (w *Work) sure(r *SameRule, a, b int64) (bool, error) {
 	var rows [2]map[string]any
 	for i, id := range []int64{a, b} {
@@ -387,8 +355,6 @@ func (w *Work) sure(r *SameRule, a, b int64) (bool, error) {
 	return false, nil
 }
 
-// pair puts two records in the queue, or for a sure rule in line to be merged; the
-// strongest rule that found them is the one kept.
 func (w *Work) pair(r *SameRule, a, b int64, sure bool) error {
 	a, b = min(a, b), max(a, b)
 	if err := w.Exec(`INSERT INTO same_pair (rule_id, record_id, other_id, sureness, is_sure, found_at) VALUES (?, ?, ?, ?, ?, ?)
@@ -404,7 +370,6 @@ func (w *Work) pair(r *SameRule, a, b int64, sure bool) error {
 	return nil
 }
 
-// SameMatch is a record already here that looks like one being typed.
 type SameMatch struct {
 	ID       int64    `json:"id"`
 	Object   string   `json:"object"`
@@ -413,35 +378,24 @@ type SameMatch struct {
 	RuleName string   `json:"rule"`
 	Action   string   `json:"action"`
 	Sureness int64    `json:"sureness"`
-	Fields   []string `json:"fields"` // what matched
+	Fields   []string `json:"fields"`
 }
 
-// SameFound is what a check finds: the matches the viewer may read, strongest first, and
-// whether a save would be refused.
 type SameFound struct {
 	Matches []SameMatch
 	Blocked bool
-	Values  map[string]any // those given, as the object reads them, without what is hidden
+	Values  map[string]any
 }
 
-// Alike is what the app says of an object whose records are people, for its duplicates.
 type Alike struct {
-	// Kin is the other object whose records may be the same people, by its rules on an address
-	// alone, and In the field of this one's that says which of them a record is.
-	Kin, In string
-	// Home says whether a domain is where either of two records' people work.
-	Home func(ctx context.Context, q Queryer, domain string, keep, lose map[string]any) (bool, error)
-	// Merging keeps what one of two records being merged is reached at, and Unmerged gives back
-	// what came to the one that stayed since by an address that is the other's again.
+	Kin, In  string
+	Home     func(ctx context.Context, q Queryer, domain string, keep, lose map[string]any) (bool, error)
 	Merging  func(w *Work, id int64, row map[string]any) error
 	Unmerged func(w *Work, keep, lose int64, at string) (int64, error)
 }
 
 func (e *Engine) Alike(object string, a Alike) { e.alikes[object] = a }
 
-// SameAs are the records a viewer may read that the rules of the object, and for a person the
-// other kind of person's address rules, say are the same as the values given. A field hidden
-// from them is never compared. It only reads.
 func (e *Engine) SameAs(ctx context.Context, v *Viewer, object string, input map[string]any, except int64) (*SameFound, error) {
 	c := e.Catalog()
 	o, err := c.Object(object)
@@ -516,7 +470,6 @@ func (e *Engine) SameAs(ctx context.Context, v *Viewer, object string, input map
 	return found, nil
 }
 
-// SameRuleSpec is a rule as Setup sends it.
 type SameRuleSpec struct {
 	Object   string     `json:"object"`
 	Name     string     `json:"name"`
@@ -530,8 +483,6 @@ type SameRuleSpec struct {
 
 var sourceName = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,39}$`)
 
-// SameRules are every rule, by object, with how many records each guards and how far a
-// sweep has got. For an Admin.
 func (e *Engine) SameRules(ctx context.Context, v *Viewer) ([]*SameRule, error) {
 	if err := OnlyAdmin(v); err != nil {
 		return nil, err
@@ -566,8 +517,6 @@ func (e *Engine) SameRules(ctx context.Context, v *Viewer) ([]*SameRule, error) 
 	return out, nil
 }
 
-// SaveSameRule makes a rule (id 0) or changes one. A change to what a rule compares makes it a
-// new rule whose sweep starts again; the old one's values go in the tick's slices. For an Admin.
 func (e *Engine) SaveSameRule(ctx context.Context, v *Viewer, id int64, spec SameRuleSpec) (*SameRule, error) {
 	if err := OnlyAdmin(v); err != nil {
 		return nil, err
@@ -711,8 +660,6 @@ func mendedRule(err error) error {
 	return err
 }
 
-// RemoveSameRule takes a rule away: the pairs it found go, and its values in the tick's
-// slices. One the CRM came with is switched off instead. For an Admin.
 func (e *Engine) RemoveSameRule(ctx context.Context, v *Viewer, id int64) error {
 	if err := OnlyAdmin(v); err != nil {
 		return err
@@ -746,13 +693,10 @@ func (e *Engine) RemoveSameRule(ctx context.Context, v *Viewer, id int64) error 
 	return e.LoadSame(ctx)
 }
 
-// wake brings the sweep forward to now, keeping where it had got to.
 func (e *Engine) wake(w *Work) error {
 	return w.Exec(`INSERT INTO job (kind, about, run_at) VALUES ('same_sweep', '', ?) ON CONFLICT (kind, about) DO UPDATE SET run_at = min(run_at, excluded.run_at), failed_at = NULL`, w.Now)
 }
 
-// SamePair is a pair or a group in the queue: the records, and the pairs between them with
-// the rule that found each.
 type SameGroup struct {
 	Records []map[string]any `json:"records"`
 	Pairs   []SamePairOf     `json:"pairs"`
@@ -764,13 +708,10 @@ type SamePairOf struct {
 	Rule     int64    `json:"rule_id"`
 	RuleName string   `json:"rule"`
 	Sureness int64    `json:"sureness"`
-	Fields   []string `json:"fields"` // what matched
+	Fields   []string `json:"fields"`
 	FoundAt  string   `json:"found_at"`
 }
 
-// SameQueue is a page of what waits for a person, for the viewer: only pairs whose two records
-// they may read, found by rules that compare nothing hidden from them; pairs that share a
-// record are one group. after is the last pair id of the page before.
 func (e *Engine) SameQueue(ctx context.Context, v *Viewer, object string, after int64, limit int) ([]SameGroup, int64, error) {
 	if limit <= 0 || limit > 100 {
 		limit = 50
@@ -832,8 +773,6 @@ func (e *Engine) SameQueue(ctx context.Context, v *Viewer, object string, after 
 	return out, last, nil
 }
 
-// queueRules are the rules whose pairs may wait for the viewer: of an object (or every one),
-// comparing nothing hidden from them, of an object they may read.
 func (e *Engine) queueRules(c *Catalog, v *Viewer, object string) map[int64]*SameRule {
 	rules := map[int64]*SameRule{}
 	for _, row := range *e.sameRows.Load() {
@@ -844,7 +783,6 @@ func (e *Engine) queueRules(c *Catalog, v *Viewer, object string) map[int64]*Sam
 	return rules
 }
 
-// waiting are the pairs that wait for a person and the viewer may decide: both records theirs to read.
 func (e *Engine) waiting(ctx context.Context, c *Catalog, v *Viewer, rules map[int64]*SameRule, tail string) ([]SamePairOf, error) {
 	s := e.Select(c, v, c.ByName["record"], false)
 	query := fmt.Sprintf(`SELECT p.id, p.rule_id, p.record_id, p.other_id, p.sureness, p.found_at FROM same_pair p JOIN record a ON a.id = p.record_id JOIN record b ON b.id = p.other_id
@@ -860,8 +798,6 @@ func (e *Engine) waiting(ctx context.Context, c *Catalog, v *Viewer, rules map[i
 	return pairs, err
 }
 
-// decisions numbers each pair's group, in the order the groups first appear: pairs that share a
-// record, directly or through others, are one group, one decision.
 func decisions(pairs []SamePairOf) ([]int, int) {
 	root := map[int64]int64{}
 	var find func(int64) int64
@@ -888,8 +824,6 @@ func decisions(pairs []SamePairOf) ([]int, int) {
 	return at, len(groups)
 }
 
-// SameBy is a record alike by one thing alone, by the object's rules that compare only that and
-// whose fields the viewer may see; or 0.
 func (e *Engine) SameBy(ctx context.Context, v *Viewer, object, how, value string) (int64, error) {
 	for _, r := range e.rulesOf(e.Catalog(), object) {
 		if len(r.Parts) != 1 || r.Parts[0].How != how || e.hides(v, r) {
@@ -908,8 +842,6 @@ func (e *Engine) SameBy(ctx context.Context, v *Viewer, object, how, value strin
 	return 0, nil
 }
 
-// keyFields are what the queue shows of a record: its name, owner, when it was made and
-// changed, and what the rule compares, as far as the viewer may see them.
 func (e *Engine) keyFields(v *Viewer, r *SameRule) []string {
 	fields := []string{"name", "owner_id", "created_at", "updated_at"}
 	for _, p := range r.Parts {
@@ -927,8 +859,6 @@ func (e *Engine) keyFields(v *Viewer, r *SameRule) []string {
 	return out
 }
 
-// pairOf is a pair a viewer may see: both records readable, and a rule that compares nothing
-// hidden from them. Anything else is not there, to them.
 func (e *Engine) pairOf(ctx context.Context, q Queryer, v *Viewer, id int64) (*SamePairOf, *SameRule, error) {
 	p := &SamePairOf{ID: id}
 	err := q.QueryRowContext(ctx, `SELECT rule_id, record_id, other_id, sureness, found_at FROM same_pair WHERE id = ? AND is_sure = 0`, id).
@@ -961,7 +891,6 @@ func (e *Engine) pairOf(ctx context.Context, q Queryer, v *Viewer, id int64) (*S
 	return p, r, nil
 }
 
-// SamePairDetail is one pair with both records, what hangs on each, and what a merge would do.
 type SamePairDetail struct {
 	SamePairOf
 	Records []map[string]any `json:"records"`
@@ -969,7 +898,6 @@ type SamePairDetail struct {
 	Plan    *MergePlan       `json:"plan"`
 }
 
-// Hanging is how many of one kind of thing hang on a record, of those the viewer may read.
 type Hanging struct {
 	Object string `json:"object"`
 	Field  string `json:"field,omitempty"`
@@ -977,7 +905,6 @@ type Hanging struct {
 	Count  int64  `json:"count"`
 }
 
-// SamePair is one pair of the queue, for a person deciding it.
 func (e *Engine) SamePair(ctx context.Context, v *Viewer, id int64) (*SamePairDetail, error) {
 	p, r, err := e.pairOf(ctx, e.db, v, id)
 	if err != nil {
@@ -1001,7 +928,6 @@ func (e *Engine) SamePair(ctx context.Context, v *Viewer, id int64) (*SamePairDe
 	return d, nil
 }
 
-// hangs counts what hangs on a record: the records that point at it, its files and tags.
 func (e *Engine) hangs(ctx context.Context, v *Viewer, object string, id int64) ([]Hanging, error) {
 	related, err := e.Related(ctx, v, object, id, 1)
 	if err != nil {
@@ -1029,8 +955,6 @@ func (e *Engine) hangs(ctx context.Context, v *Viewer, object string, id int64) 
 	return out, nil
 }
 
-// SameApart says two records are not the same: the pair leaves the queue, and no rule ever
-// offers it again, to anyone. For someone who may read both.
 func (e *Engine) SameApart(ctx context.Context, v *Viewer, id int64) error {
 	if _, _, err := e.pairOf(ctx, e.db, v, id); err != nil {
 		return err
@@ -1047,10 +971,6 @@ func (e *Engine) SameApart(ctx context.Context, v *Viewer, id int64) error {
 	})
 }
 
-// SameFigures are the queue's numbers: how many decisions wait for the viewer (pairs that
-// share a record are one), how many merges of records they may read were made this month, by a
-// person and by a rule, and how many pairs a person kept apart this month, so every pair the
-// month found is somewhere in them.
 type SameFigures struct {
 	Waiting      int64  `json:"waiting"`
 	ByPeople     int64  `json:"merged_by_people"`

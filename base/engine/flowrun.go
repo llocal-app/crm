@@ -14,46 +14,33 @@ import (
 	"time"
 )
 
-// A run is a row worked a step at a time by the job runner. Each step is one transaction:
-// what it does, and the run moved past it, commit together, so a step is done once whatever
-// stops the app between two of them. A write starts runs in its own transaction, so a save
-// that commits has its runs to come, and one undone has none.
-
-// inRun rides on the context of a run's steps: its writes are the flow's.
 type inRun struct {
 	flow    int64
 	run     int64
 	depth   int
 	starter int64
-	stopped []string // flows its writes did not start: they would have been six deep
+	stopped []string
 }
 
 type running struct{}
 
-// Done is one line of a run, step by step: what a step did, to which record, how long it
-// took; why it failed; what it waits for.
 type Done struct {
-	Step    int    `json:"step"` // from 0
-	At      string `json:"at"`
-	Did     string `json:"did,omitempty"`
-	Error   string `json:"error,omitempty"`
-	Ms      int64  `json:"ms"`
-	Record  int64  `json:"record_id,omitempty"` // the record it made or changed, where not the run's own
-	Waiting string `json:"waiting,omitempty"`   // a time, or "approval"
-	Answer  string `json:"answer,omitempty"`    // approved or rejected: an Ask's answer; yes or no: which way an If went
-	Held    string `json:"held,omitempty"`      // a stopped run's: the Stop when that held, as written
-	Object  string `json:"object,omitempty"`    // filled as it is read: Record's object and its name, to whoever may read it
-	Name    string `json:"name,omitempty"`
-	// Fix is what is wrong with the step itself, in an Admin's words, when the flow is what
-	// must change: Error is then what the save was told.
-	Fix string `json:"fix,omitempty"`
-	// Delivery is a call step's call outside; Sent, filled as it is read, where it stands now.
+	Step     int     `json:"step"`
+	At       string  `json:"at"`
+	Did      string  `json:"did,omitempty"`
+	Error    string  `json:"error,omitempty"`
+	Ms       int64   `json:"ms"`
+	Record   int64   `json:"record_id,omitempty"`
+	Waiting  string  `json:"waiting,omitempty"`
+	Answer   string  `json:"answer,omitempty"`
+	Held     string  `json:"held,omitempty"`
+	Object   string  `json:"object,omitempty"`
+	Name     string  `json:"name,omitempty"`
+	Fix      string  `json:"fix,omitempty"`
 	Delivery int64   `json:"delivery_id,omitempty"`
 	Sent     *Called `json:"sent,omitempty"`
 }
 
-// blame says what a step that sets or makes a record lacks, when a rule refused the save for
-// a field the step leaves as it is: the flow is what is wrong, not the record.
 func (r *flowRun) blame(c *Catalog, refusal *Error) string {
 	st := r.f.steps[r.step]
 	o := r.f.object
@@ -80,13 +67,10 @@ func (e *Engine) automation() {
 	e.Repeat("trim_runs", e.TrimRuns, e.Tonight)
 }
 
-// flowViewer is who a flow acts as: itself, with the right to everything, named in history.
 func FlowViewer(name string) *Viewer {
 	return &Viewer{Name: name, Roles: []string{"admin"}, Admin: true, Through: "flow: " + name}
 }
 
-// started starts the runs a record's write calls for: every flow switched on whose trigger
-// and criteria it meets, except the flow whose step made the write, and none six deep.
 func (w *Work) started(ch *Change) error {
 	if hushed(w.Ctx) {
 		return nil
@@ -155,8 +139,6 @@ func NullID(id int64) any {
 	return id
 }
 
-// changed is what a change to a record changed, as a person reads it: each field's value
-// before and after, a lookup by the name of what it points at. Nothing for a new record.
 func (w *Work) changed(ch *Change) (string, error) {
 	out := map[string][2]any{}
 	for _, f := range ch.Object.Fields {
@@ -179,7 +161,6 @@ func (w *Work) changed(ch *Change) (string, error) {
 	return string(said), err
 }
 
-// named is the name of the record an id points at, or nil.
 func (w *Work) named(object string, id any) (any, error) {
 	if id == nil {
 		return nil, nil
@@ -196,9 +177,6 @@ func (w *Work) named(object string, id any) (any, error) {
 	return name.String, err
 }
 
-// start makes a run and the job that works it. once, where given, makes it the only run
-// ever started for what it names; changed is the change that started it, cause anything else
-// that did. It says the run's number, 0 when once had started one.
 func (w *Work) start(version int64, record any, depth int, starter, once any, changed string, cause map[string]any) (int64, error) {
 	if cause == nil {
 		cause = map[string]any{}
@@ -216,7 +194,6 @@ func (w *Work) start(version int64, record any, depth int, starter, once any, ch
 	return id, w.e.Queue(w.Ctx, w.Tx, "flow_run", fmt.Sprint(id), w.e.Now())
 }
 
-// flowRun is a run as its job reads it.
 type flowRun struct {
 	id, record, starter int64
 	state               string
@@ -225,8 +202,7 @@ type flowRun struct {
 	done                []Done
 	f                   *flow
 	problems            []FieldError
-	// cause and changed are what started it, as a call outside sends them.
-	cause, changed json.RawMessage
+	cause, changed      json.RawMessage
 }
 
 func (e *Engine) LoadRun(ctx context.Context, q Queryer, id int64) (*flowRun, error) {
@@ -249,8 +225,6 @@ func (e *Engine) LoadRun(ctx context.Context, q Queryer, id int64) (*flowRun, er
 
 var errTaken = errors.New("another worker did this step")
 
-// runJob works a run's steps, as many as fit in a slice: up to a wait, an ask, the end, or
-// a failure, which ends the run with its sentence.
 func (e *Engine) runJob(ctx context.Context, j *Job) error {
 	id, _ := strconv.ParseInt(j.About, 10, 64)
 	r, err := e.LoadRun(ctx, e.db, id)
@@ -262,19 +236,16 @@ func (e *Engine) runJob(ctx context.Context, j *Job) error {
 	}
 	switch {
 	case r.state == "waiting" && !r.wake.Valid, r.state != "waiting" && r.state != "running":
-		// An ask's answer queues it again.
 		j.Done = true
 		return nil
 	case r.state == "waiting":
 		if wake, _ := time.Parse(Stamp, r.wake.String); wake.After(e.Now()) {
-			// A run waiting until a condition holds is looked at each hour, and goes on once it does.
 			if held, err := e.heldNow(ctx, r); err != nil || !held {
 				j.Next = sooner(wake, e.Now().Add(time.Hour))
 				return err
 			}
 		}
 	}
-	// Runs about one record go in the order they started.
 	if r.record != 0 && e.Exists(ctx, e.db, `SELECT 1 FROM flow_run WHERE record_id = ? AND id < ? AND state = 'running'`, r.record, r.id) == nil {
 		j.Next = e.Now().Add(15 * time.Second)
 		return nil
@@ -327,26 +298,20 @@ func (e *Engine) runJob(ctx context.Context, j *Job) error {
 }
 
 type outcome struct {
-	d     Done
-	wake  *time.Time
-	asked bool
-	// stay keeps the run on its step, waiting until a condition holds; quiet adds no line,
-	// since the step's first already says what it waits for.
+	d           Done
+	wake        *time.Time
+	asked       bool
 	stay, quiet bool
 	stopped     bool
 }
 
-// exec does a run's steps, or with dry says what each would do and does nothing.
 type exec struct {
-	e   *Engine
-	C   *Catalog
-	r   *flowRun
-	V   *Viewer
-	Dry bool
-	// ahead is what the step did outside the app before its transaction.
+	e     *Engine
+	C     *Catalog
+	r     *flowRun
+	V     *Viewer
+	Dry   bool
 	ahead *ahead
-	// plain renders each merged value as plain words: a mail to a stranger, on a record a
-	// public form made, carries nothing they typed that could be a link, an address or a number.
 	Plain bool
 }
 
@@ -359,8 +324,6 @@ type ahead struct {
 
 var unplain = regexp.MustCompile(`(?i)@|://|^www\.|\w\.[a-z]{2,}|\d.*\d.*\d`)
 
-// plainWords is what a stranger typed with every word that could be a link, an address or a
-// phone number left out, at most 80 characters.
 func PlainWords(typed string) string {
 	words := strings.Fields(typed)
 	words = slices.DeleteFunc(words, unplain.MatchString)
@@ -370,8 +333,6 @@ func PlainWords(typed string) string {
 	return strings.Join(words, " ")
 }
 
-// doStep does the run's next step in one transaction with the run moved past it. A call
-// outside is made before it: nothing holds the writer while waiting on another's server.
 func (e *Engine) DoStep(ctx context.Context, r *flowRun) (outcome, error) {
 	began := time.Now()
 	x := &exec{e: e, C: e.Catalog(), r: r, V: FlowViewer(r.f.name)}
@@ -455,7 +416,6 @@ func (x *exec) act(ctx context.Context, w *Work, i int) (outcome, error) {
 	return d.out, err
 }
 
-// joined is Atomic with the work in hand: writes given its context join its transaction.
 func (e *Engine) joined(ctx context.Context, v *Viewer, do func(*Work) error) error {
 	return e.Write(ctx, v, func(w *Work) error {
 		w.Join()
@@ -463,8 +423,6 @@ func (e *Engine) joined(ctx context.Context, v *Viewer, do func(*Work) error) er
 	})
 }
 
-// fail ends a run with the sentence that says why, on the step it stopped at, and tells
-// whoever looks after flows: the Admins.
 func (e *Engine) fail(ctx context.Context, r *flowRun, why, fix string) error {
 	return e.Write(ctx, nil, func(w *Work) error {
 		line, _ := json.Marshal(Done{Step: r.step, At: w.Now, Error: why, Fix: fix})
@@ -504,7 +462,6 @@ func idsIn(ctx context.Context, q Queryer, query string, args ...any) ([]int64, 
 	return out, err
 }
 
-// tell puts a line with words of its own on someone's bell, once for what once names.
 func (w *Work) Tell(user int64, kind string, record any, body, once string) error {
 	res, err := w.Tx.ExecContext(w.Ctx, `INSERT INTO notification (user_id, kind, record_id, actor_id, body, once, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (user_id, once) WHERE once IS NOT NULL DO NOTHING`, user, kind, record, w.Me(), body, once, w.Now)
@@ -517,7 +474,6 @@ func (w *Work) Tell(user int64, kind string, record any, body, once string) erro
 	return nil
 }
 
-// row is the run's record as it is stored now: nil for a run about none.
 func (x *exec) row(ctx context.Context, q Queryer) (map[string]any, error) {
 	o := x.r.f.object
 	if o == nil || x.r.record == 0 {
@@ -537,7 +493,6 @@ func (x *exec) row(ctx context.Context, q Queryer) (map[string]any, error) {
 	for i, k := range keys {
 		row[k] = values[i]
 	}
-	// A flow that starts when a record is deleted reads it in the bin, as it was.
 	if row["_deleted_at"] != nil && x.r.f.trigger != "deleted" && x.r.f.trigger != "any_change" {
 		return nil, Refuse(400, "The %s is in the Recycle Bin.", strings.ToLower(o.Label))
 	}
@@ -548,10 +503,8 @@ func (x *exec) eval(ctx context.Context, q Queryer, f *Formula, row map[string]a
 	return f.Eval(x.e.OnRow(ctx, q, x.C, nil, x.r.f.object, row, nil))
 }
 
-// skip says why a step is passed over: its If is not met, or it is for the other answer.
 func (x *exec) skip(ctx context.Context, q Queryer, st step, row map[string]any) (string, error) {
 	if st.On != "" {
-		// An Ask's answer for a step on approved or rejected; an If's way for one on yes or no.
 		ways := []string{"approved", "rejected"}
 		if st.On == "yes" || st.On == "no" {
 			ways = []string{"yes", "no"}
@@ -578,7 +531,6 @@ func (x *exec) skip(ctx context.Context, q Queryer, st step, row map[string]any)
 	return "", nil
 }
 
-// render fills a message's merge fields from the record.
 func (x *exec) render(ctx context.Context, q Queryer, parts []MergePart, row map[string]any) (string, error) {
 	var b strings.Builder
 	for _, p := range parts {
@@ -602,8 +554,6 @@ func (x *exec) render(ctx context.Context, q Queryer, parts []MergePart, row map
 	return b.String(), nil
 }
 
-// heldNow says a waiting run waits at its step until a condition holds, and that it holds of
-// the record now, or the record can no longer be read: then its step is what says so.
 func (e *Engine) heldNow(ctx context.Context, r *flowRun) (bool, error) {
 	if r.step >= len(r.f.steps) || r.f.steps[r.step].holds == nil || !slices.ContainsFunc(r.done, func(d Done) bool { return d.Step == r.step && d.Waiting != "" }) {
 		return false, nil
@@ -620,7 +570,6 @@ func (e *Engine) heldNow(ctx context.Context, r *flowRun) (bool, error) {
 	return held == true, err
 }
 
-// stops ends the run in its step's transaction when its Stop when holds of the record.
 func (x *exec) stops(w *Work) (bool, error) {
 	if x.r.f.stop == nil {
 		return false, nil
@@ -638,8 +587,6 @@ func (x *exec) stops(w *Work) (bool, error) {
 	return true, w.stopRun(x.r.id, x.r.step, x.r.f, x.r.record)
 }
 
-// TryFlow says what a flow would do to a record as it is now, and does nothing: whether its
-// criteria are met, then each step in turn. For an Admin, before saving it.
 func (e *Engine) TryFlow(ctx context.Context, v *Viewer, spec FlowSpec, record int64) ([]Done, error) {
 	if v == nil || !v.Admin {
 		return nil, Refuse(403, "Only an Admin tries flows.")

@@ -12,50 +12,29 @@ import (
 	"time"
 )
 
-// Report is a question asked of an object's records: which of them, grouped how, and what is
-// worked out of each group. It is data, kept as it is written here, and is answered by the
-// query builder like any list: with what the reader may see, and nothing else.
 type Report struct {
-	Object string `json:"object"`
-	// With is the one related object. "account_id", a lookup of this object, is the record it
-	// points at, whose fields are then written "account_id.industry". "opportunity.account_id",
-	// another object's lookup to this one, is the records that point here: a row for each, their
-	// fields written "opportunity.amount". "history" is each stay in a stage, from the record's
-	// history: "history.stage", "history.days", "history.entered_at".
-	With    string   `json:"with,omitempty"`
-	Columns []string `json:"columns,omitempty"`
-	Filters []Filter `json:"filters,omitempty"`
-	// Scope is whose records: all, mine, my_teams or team:<id>. Whoever knows the teams turns
-	// it into Whose.
-	Scope string `json:"scope,omitempty"`
-	// Date is the field a dashboard's period is put on: created_at unless set, none for "-".
-	Date   string    `json:"date,omitempty"`
-	Rows   []By      `json:"rows,omitempty"`   // up to two
-	Across *By       `json:"across,omitempty"` // and one across: a matrix
-	Values []Measure `json:"values,omitempty"`
-	// Sort is "-value" for the largest group first, "value" for the smallest, "-group" for the
-	// groups' own order backwards; left out, the groups stand in their own order: stages as
-	// the pipeline has them, days as they come.
-	Sort string `json:"sort,omitempty"`
-	// Chart is how it is drawn (number, bars, stacked, line, ring, funnel, table); left out,
-	// the shape of the answer chooses. Running adds each point of a line to those before it.
-	Chart   string `json:"chart,omitempty"`
-	Running bool   `json:"running,omitempty"`
+	Object  string    `json:"object"`
+	With    string    `json:"with,omitempty"`
+	Columns []string  `json:"columns,omitempty"`
+	Filters []Filter  `json:"filters,omitempty"`
+	Scope   string    `json:"scope,omitempty"`
+	Date    string    `json:"date,omitempty"`
+	Rows    []By      `json:"rows,omitempty"`
+	Across  *By       `json:"across,omitempty"`
+	Values  []Measure `json:"values,omitempty"`
+	Sort    string    `json:"sort,omitempty"`
+	Chart   string    `json:"chart,omitempty"`
+	Running bool      `json:"running,omitempty"`
 
 	Whose  *Whose `json:"-"`
-	Sample bool   `json:"-"` // of the newest records only: a builder's quick look
+	Sample bool   `json:"-"`
 }
 
-// By is a field records are grouped by. A day is grouped by its day, week, month (unless
-// said), quarter or year, or by its age: how long ago it was.
 type By struct {
 	Field string `json:"field"`
 	By    string `json:"by,omitempty"`
 }
 
-// Measure is a figure worked out of each group: count, sum, avg, min or max of a field, or
-// share, the percent of records where the field is ticked or filled in. With Since, a day,
-// it is of the time from that day to the field's, in minutes.
 type Measure struct {
 	Fn    string `json:"fn"`
 	Field string `json:"field,omitempty"`
@@ -63,18 +42,13 @@ type Measure struct {
 	Label string `json:"label,omitempty"`
 }
 
-// Whose narrows a report to what these people have and what is with these teams.
 type Whose struct {
 	Users []int64
 	Teams []int64
 }
 
-// Answer is a report's figures: a row for each group, with the groups inside it where there
-// are two, each with its figure across where there is a field across; and the totals. Hidden
-// names the fields the report reads that the reader may not see: then nothing else is given.
 type Answer struct {
-	Object string `json:"object"`
-	// Lists is the object whose records are the rows, and Noun what one and several are called.
+	Object  string    `json:"object"`
 	Lists   string    `json:"lists"`
 	Noun    [2]string `json:"noun"`
 	Count   int64     `json:"count"`
@@ -84,19 +58,13 @@ type Answer struct {
 	Values  []Figure  `json:"values"`
 	Rows    []*Bucket `json:"rows"`
 	Totals  *Cell     `json:"totals"`
-	// Down are the totals of each column across.
-	Down   []*Cell  `json:"down,omitempty"`
-	Hidden []string `json:"hidden,omitempty"`
-	// Apart are the totals of the open, won and lost stages each alone, where the rows are stages
-	// of more than one of them: one total over all would add what is won to what may yet be.
-	Apart []*Part `json:"apart,omitempty"`
-	// Unseen names the fields of figures and columns hidden from the reader, which are left out.
-	Unseen  []string `json:"unseen,omitempty"`
-	Sampled bool     `json:"sampled,omitempty"`
+	Down    []*Cell   `json:"down,omitempty"`
+	Hidden  []string  `json:"hidden,omitempty"`
+	Apart   []*Part   `json:"apart,omitempty"`
+	Unseen  []string  `json:"unseen,omitempty"`
+	Sampled bool      `json:"sampled,omitempty"`
 }
 
-// Level is what one grouping is: its field's label, the kind of value, and for a day how it
-// is cut.
 type Level struct {
 	Field string `json:"field"`
 	Label string `json:"label"`
@@ -104,19 +72,14 @@ type Level struct {
 	By    string `json:"by,omitempty"`
 }
 
-// Figure is what one measure is: its words, and whether it is a number, money, a percent, a
-// length of time in minutes, or a day.
 type Figure struct {
 	Label string `json:"label"`
 	Kind  string `json:"kind"`
 	Fn    string `json:"fn"`
 	Field string `json:"field,omitempty"`
-	// Hours is "business" where a length of time is counted in business hours only.
 	Hours string `json:"hours,omitempty"`
 }
 
-// Key is one group's value and what it reads as. Tone is a stage's category or a picklist
-// value's meaning, and Color a picklist value's own: what a chart colours it by.
 type Key struct {
 	Value any    `json:"value"`
 	Label string `json:"label"`
@@ -124,7 +87,6 @@ type Key struct {
 	Color string `json:"color,omitempty"`
 }
 
-// Part is the total of the stages of one kind: open, won or lost.
 type Part struct {
 	Tone string `json:"tone"`
 	Cell
@@ -133,13 +95,10 @@ type Part struct {
 type Cell struct {
 	Count  int64 `json:"count"`
 	Values []any `json:"values"`
-	// Of is, for each average, how many of the records had a value to average where that is
-	// fewer than Count (a case not answered has no time to its first reply); absent when none is.
-	Of   []any `json:"of,omitempty"`
-	figs []fig
+	Of     []any `json:"of,omitempty"`
+	figs   []fig
 }
 
-// work sets a cell's figures from what was added up.
 func (c *Cell) work(values []Figure) {
 	c.Values, c.Of = worked(values, c.figs), nil
 	for i, m := range values {
@@ -155,14 +114,12 @@ func (c *Cell) work(values []Figure) {
 type Bucket struct {
 	Key
 	Cell
-	Cells    []*Cell   `json:"cells,omitempty"` // one for each column across; nil where there is none
+	Cells    []*Cell   `json:"cells,omitempty"`
 	Children []*Bucket `json:"children,omitempty"`
 	byKey    map[any]*Bucket
 	across   map[any]*Cell
 }
 
-// fig is a measure being added up: a and b are what its function sums (an average's sum and
-// how many), v the least or the most so far.
 type fig struct {
 	a, b float64
 	v    any
@@ -173,36 +130,30 @@ const (
 	sampleOf     = 2000
 )
 
-// ratingField is a case's rating, whose Good and Bad are drawn as what they mean.
 const ratingField = 1719
 
 var ages = []string{"Today", "1 to 3 days", "4 to 7 days", "8 to 30 days", "Over 30 days"}
 
-// plan is a report made ready: the object whose records are its rows, how each name it uses
-// is written for that object, and which of them are hidden from the reader.
 type plan struct {
-	e     *Engine
-	c     *Catalog
-	v     *Viewer
-	def   *Report
-	asked *Object // the object the report is of
-	root  *Object // the object whose records are its rows
-	down  *Field  // down: the rows' lookup to the object asked for
-	up    *Field  // up: the lookup followed
-	stays *Field  // history: the stage whose stays are joined
-	// listing: the records are asked for, not their figures: each once, however many stays it has.
+	e       *Engine
+	c       *Catalog
+	v       *Viewer
+	def     *Report
+	asked   *Object
+	root    *Object
+	down    *Field
+	up      *Field
+	stays   *Field
 	listing bool
 	at      []*At
-	hidden  []string // what decides its records, hidden from the reader: then nothing is given
-	unseen  []string // its figures' and columns' fields hidden from the reader, left out
+	hidden  []string
+	unseen  []string
 }
 
-// At is one group's value, to read the rows behind it; nil in a list is any value.
 type At struct {
 	Value any `json:"value"`
 }
 
-// grouping is one field grouped by, in a statement.
 type grouping struct {
 	expr, label string
 	f           *Field
@@ -246,8 +197,6 @@ func (e *Engine) Ready(c *Catalog, v *Viewer, def *Report) (*plan, error) {
 	if len(def.Rows) > 2 {
 		return nil, Refuse(400, "A report's rows are grouped by two fields at most.")
 	}
-	// A funnel counts each record in every stage up to the furthest it reached: its table and the
-	// records behind each step are read the same way.
 	if st := StageOf(p.root); def.Chart == "funnel" && st != nil && p.down == nil && p.stays == nil && len(def.Rows) == 1 && def.Rows[0].Field == st.Name && def.Across == nil {
 		def.Rows = []By{{Field: st.Name, By: "reached"}}
 		for _, m := range def.Values {
@@ -259,8 +208,6 @@ func (e *Engine) Ready(c *Catalog, v *Viewer, def *Report) (*plan, error) {
 	if len(def.Values) > 6 || len(def.Columns) > 40 {
 		return nil, Refuse(400, "A report has 6 figures and 40 columns at most.")
 	}
-	// What decides which records and how they group is read whole or not at all; a figure or a
-	// column of a field hidden from the reader is left out, and the rest is answered.
 	hidden := func(names ...string) ([]string, error) {
 		var out []string
 		read := []*Field{}
@@ -321,7 +268,6 @@ func (e *Engine) Ready(c *Catalog, v *Viewer, def *Report) (*plan, error) {
 			return nil, err
 		}
 		if len(gone) > 0 && m.Label != "" {
-			// A figure with words of its own is left out by them: "Weighted", as everywhere else.
 			gone = []string{m.Label}
 		}
 		if p.unseen = append(p.unseen, gone...); len(gone) == 0 {
@@ -350,8 +296,6 @@ func (f *Field) lookupOr() *Object {
 	return f.Target
 }
 
-// written is a name of the report's as the rows' object writes it, and whether it is one of
-// the stays in a stage.
 func (p *plan) written(name string) (string, bool, error) {
 	head, rest, dotted := strings.Cut(name, ".")
 	switch {
@@ -362,7 +306,6 @@ func (p *plan) written(name string) (string, bool, error) {
 	case p.down != nil && !dotted:
 		return p.down.Name + "." + name, false, nil
 	case p.down == nil && dotted && p.root.byName[head] != nil && p.root.byName[head].Type == "stage" && !strings.Contains(rest, "."):
-		// A record's stage is its own: its category and place are no second object.
 		return name, false, nil
 	case dotted && (p.up == nil || head != p.up.Name || strings.Contains(rest, ".")):
 		return "", false, Refuse(400, "%s is not a field of %s or of the one object beside them.", name, strings.ToLower(p.asked.Plural))
@@ -376,7 +319,6 @@ var stay = map[string]*Field{
 	"entered_at": {Name: "entered_at", Label: "Entered", Type: "datetime"},
 }
 
-// fields are the fields a name goes through: the lookups on its way and the one it ends at.
 func (p *plan) fields(name string) ([]*Field, error) {
 	path, history, err := p.written(name)
 	if err != nil {
@@ -415,7 +357,6 @@ func (p *plan) fields(name string) ([]*Field, error) {
 	return fields, nil
 }
 
-// path is a name of the report's in a statement: where its value is, and its field.
 func (p *plan) path(s *Select, name string) (string, *Field, error) {
 	path, history, err := p.written(name)
 	if err != nil {
@@ -427,7 +368,6 @@ func (p *plan) path(s *Select, name string) (string, *Field, error) {
 	return map[string]string{"stage": "CAST(sh.stage AS INTEGER)", "days": "round(julianday(coalesce(sh.until, :now)) - julianday(sh.at), 1)", "entered_at": "sh.at"}[path], stay[path], nil
 }
 
-// query is the report as the builder takes it: its filters, written for the rows' object.
 func (p *plan) query() (Query, error) {
 	q := Query{Object: p.root.Name, report: p}
 	for _, f := range p.def.Filters {
@@ -443,8 +383,6 @@ func (p *plan) query() (Query, error) {
 	return q, nil
 }
 
-// narrow adds to a statement what only a report asks: that a row has the record it belongs
-// beside, each stay in a stage, whose records they are, the newest only, and one group's rows.
 func (p *plan) narrow(s *Select) error {
 	owner := s.root
 	if p.down != nil {
@@ -453,16 +391,12 @@ func (p *plan) narrow(s *Select) error {
 	}
 	stays := ""
 	if p.stays != nil {
-		// Each stay: the stage a record was made in (its first change's old value, or where it
-		// is if it never moved), then every change, each until the next.
 		stays = fmt.Sprintf(`(SELECT rec, stage, at, lead(at) OVER (PARTITION BY rec ORDER BY at, n) AS until FROM (
 			SELECT hr.id AS rec, 0 AS n, hr.created_at AS at, coalesce((SELECT h.old_value FROM field_history h WHERE h.record_id = hr.id AND +h.field_id = %[1]d
 				ORDER BY h.changed_at, h.id LIMIT 1), ht.%[2]s) AS stage FROM record hr JOIN %[3]s ht ON ht.id = hr.id WHERE hr.object_id = %[4]d AND hr.deleted_at IS NULL
 			UNION ALL SELECT h.record_id, h.id, h.changed_at, h.new_value FROM field_history h WHERE h.field_id = %[1]d)) sh`,
 			p.stays.ID, Ident(p.stays.Column), Ident(p.root.Table), p.root.ID)
 		if !p.listing {
-			// A stage that ends the path (won, lost, closed) is where a record stopped, not one it
-			// passed through: it has no stay to time.
 			ends := []int64{0}
 			for _, pl := range p.c.Pipelines {
 				for _, st := range pl.Stages {
@@ -529,8 +463,6 @@ func (p *plan) narrow(s *Select) error {
 	return nil
 }
 
-// group is a field grouped by, in a statement: what the rows are grouped on and what each
-// group reads as, where its value alone does not say.
 func (p *plan) group(s *Select, by By) (*grouping, error) {
 	x, f, err := p.path(s, by.Field)
 	if err != nil {
@@ -547,7 +479,6 @@ func (p *plan) group(s *Select, by By) (*grouping, error) {
 		if as == "datetime" {
 			day = LocalDay(s.c.zone, x, s.e.Now())
 		}
-		// The day is worked out once a row, as d, however often its cut reads it.
 		of := func(cut string) string { return "(SELECT " + cut + " FROM (SELECT " + day + " AS d))" }
 		expr, ok := map[string]string{
 			"day": day, "": "substr(" + day + ", 1, 7)", "month": "substr(" + day + ", 1, 7)", "year": "substr(" + day + ", 1, 4)",
@@ -562,8 +493,6 @@ func (p *plan) group(s *Select, by By) (*grouping, error) {
 	case as == "long_text" || as == "rich_text":
 		return nil, Refuse(400, "%s is too long a text to group by.", f.Label)
 	case f.Target != nil:
-		// By the record a lookup points at, as far as the reader may read it: what they may
-		// not is one group with no name.
 		path, _, _ := p.written(by.Field)
 		n := s.root
 		for _, part := range strings.Split(path, ".") {
@@ -579,8 +508,6 @@ func (p *plan) group(s *Select, by By) (*grouping, error) {
 	return g, nil
 }
 
-// passed are the stages of the rows' object a record can pass through on its way, each pipeline's
-// in its order: every stage but those where a record is lost or closed.
 func (p *plan) passed() [][]*Stage {
 	var out [][]*Stage
 	for _, pl := range p.c.Pipelines {
@@ -598,7 +525,6 @@ func (p *plan) passed() [][]*Stage {
 	return out
 }
 
-// onFrom are a stage and those after it on its pipeline's way: what a record that reached it has.
 func (p *plan) onFrom(stage int64) []int64 {
 	for _, on := range p.passed() {
 		for i, st := range on {
@@ -614,8 +540,6 @@ func (p *plan) onFrom(stage int64) []int64 {
 	return nil
 }
 
-// furthest is the furthest stage a record reached on its way, from its stage now and every
-// stage its history names; one made where it was lost, with no history, reached the first.
 func (p *plan) furthest(s *Select, x string, f *Field) string {
 	var place, first strings.Builder
 	var ids []int64
@@ -638,8 +562,6 @@ func (p *plan) furthest(s *Select, x string, f *Field) string {
 		x, rec, f.ID, Ints(append([]int64{0}, ids...)), place.String(), first.String())
 }
 
-// reach turns a funnel's groups, each the records whose furthest stage it is, into each stage's
-// records that reached it: those whose furthest is it or a stage after it on its way.
 func (p *plan) reach(g *grouping, values []Figure, rows []*Bucket) []*Bucket {
 	at := map[any]*Bucket{}
 	for _, b := range rows {
@@ -668,10 +590,6 @@ func (p *plan) reach(g *grouping, values []Figure, rows []*Bucket) []*Bucket {
 	return out
 }
 
-// localDay is the day, in the company's time zone, of a time kept as UTC text, worked out by
-// SQLite itself: for each stretch between two changes of the clock, the time shifted by that
-// stretch's hours. Thirty years back and five on; a time outside them is asked of the formula
-// language's own function, which is right for any time and slower.
 func LocalDay(zone *time.Location, x string, now time.Time) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "CASE WHEN %s >= '%s' THEN formula_day(%s, :zone)", x, now.AddDate(5, 0, 0).UTC().Format(Stamp), x)
@@ -695,7 +613,6 @@ func maxTime(a, b time.Time) time.Time {
 	return b
 }
 
-// measure is a figure in a statement: the one or two sums it is worked out from.
 func (p *plan) measure(s *Select, m Measure) (string, string, Figure, error) {
 	fig := Figure{Label: m.Label, Kind: "number", Fn: m.Fn, Field: m.Field}
 	if m.Fn == "count" && m.Field == "" {
@@ -708,7 +625,6 @@ func (p *plan) measure(s *Select, m Measure) (string, string, Figure, error) {
 	}
 	as := f.As()
 	numeric, day := as == "number" || as == "currency" || as == "percent", as == "date" || as == "datetime"
-	// "Average amount", and "Average ARR": a word is lowered, never an acronym.
 	lowered := func(label string) string {
 		if len(label) > 1 && strings.ToLower(label[1:2]) == label[1:2] {
 			return strings.ToLower(label[:1]) + label[1:]
@@ -733,7 +649,6 @@ func (p *plan) measure(s *Select, m Measure) (string, string, Figure, error) {
 	} else if f.Unit == "business_minutes" {
 		fig.Kind, fig.Hours = "duration", "business"
 	} else if f == stay["days"] {
-		// A stay's days are a length of time like any other: in minutes, so it is written as one.
 		x, fig.Kind = "("+x+") * 1440.0", "duration"
 	}
 	fig.Label = cmp.Or(fig.Label, label)
@@ -763,8 +678,6 @@ func (p *plan) measure(s *Select, m Measure) (string, string, Figure, error) {
 	return "sum(" + x + ")", "NULL", fig, nil
 }
 
-// Report answers a report's figures, for the viewer: grouped and totalled over the records
-// they may read, and with nothing at all where it reads a field hidden from them.
 func (e *Engine) Report(ctx context.Context, v *Viewer, def Report) (_ *Answer, err error) {
 	c := e.Catalog()
 	p, err := e.Ready(c, v, &def)
@@ -825,8 +738,6 @@ func (e *Engine) Report(ctx context.Context, v *Viewer, def Report) (_ *Answer, 
 				to.figs[i].add(m.Fn, figs[2*i], figs[2*i+1])
 			}
 		}
-		// The row adds to the whole, to its group and to the group inside that, and in each to
-		// its column across.
 		path := []*Bucket{total}
 		for i := 0; i < 2 && groups[i] != nil; i++ {
 			at := path[len(path)-1]
@@ -856,7 +767,6 @@ func (e *Engine) Report(ctx context.Context, v *Viewer, def Report) (_ *Answer, 
 	if err != nil {
 		return nil, err
 	}
-	// The groups in their own order, each with what it reads as; then the figures worked out.
 	order := func(i int, values []any) []Key {
 		keys := make([]Key, len(values))
 		for k, value := range values {
@@ -933,8 +843,6 @@ func (e *Engine) Report(ctx context.Context, v *Viewer, def Report) (_ *Answer, 
 	return out, nil
 }
 
-// byKind are the totals of stages by their kind, where there is more than one kind among them
-// and one of them ends the path.
 func byKind(values []Figure, rows []*Bucket) []*Part {
 	kind := func(tone string) string {
 		switch tone {
@@ -974,7 +882,6 @@ func byKind(values []Figure, rows []*Bucket) []*Part {
 	return out
 }
 
-// text is a value as a map can key it and JSON carries it: bytes as text.
 func text(v any) any {
 	if b, ok := v.([]byte); ok {
 		return string(b)
@@ -982,7 +889,6 @@ func text(v any) any {
 	return v
 }
 
-// reportSQL is the statement for a report's figures: a row for each group there is.
 func (e *Engine) ReportSQL(c *Catalog, v *Viewer, p *plan, out *Answer) (string, []any, []*grouping, error) {
 	q, err := p.query()
 	if err != nil {
@@ -1023,8 +929,7 @@ func (e *Engine) ReportSQL(c *Catalog, v *Viewer, p *plan, out *Answer) (string,
 			selects = append(selects, "NULL", "NULL")
 			continue
 		}
-		// The + keeps an index on the field out of the grouping: read in the index's order, every
-		// row would be fetched on its own, which is slower than reading them all as they lie.
+		// The + keeps an index out of the grouping: in its order every row is fetched on its own.
 		selects, by = append(selects, "+("+g.expr+")", "max("+cmp.Or(g.label, "NULL")+")"), append(by, strconv.Itoa(2*i+1))
 	}
 	selects = append(selects, "count(*)")
@@ -1074,8 +979,6 @@ func (f *fig) add(fn string, a, b any) {
 	f.a, f.b = f.a+x, f.b+y
 }
 
-// worked are a group's figures from what was added up: money and whole numbers whole, an
-// average to two places, nothing where there was nothing to work from.
 func worked(values []Figure, figs []fig) []any {
 	out := make([]any, len(values))
 	for i, m := range values {
@@ -1108,7 +1011,6 @@ func worked(values []Figure, figs []fig) []any {
 	return out
 }
 
-// key is a group's value with what it reads as.
 func (p *plan) key(g *grouping, value any, said string) Key {
 	k := Key{Value: value, Label: said}
 	switch {
@@ -1141,9 +1043,6 @@ func (p *plan) key(g *grouping, value any, said string) Key {
 	return k
 }
 
-// sort puts a grouping's keys in their own order: stages as their pipelines have them, a
-// picklist's values as it lists them, days and numbers as they come, anything else by what
-// it reads as; blank last.
 func (p *plan) sort(g *grouping, keys []Key) {
 	place := map[any]int{}
 	switch g.kind {
@@ -1183,8 +1082,6 @@ func (p *plan) sort(g *grouping, keys []Key) {
 	})
 }
 
-// ReportRows is a page of the records behind a report, or behind one of its groups: at is a
-// value for each grouping in turn, the rows' two and then the one across, nil for any.
 func (e *Engine) ReportRows(ctx context.Context, v *Viewer, def Report, at []*At, sort []string, after string, limit int) (*Page, error) {
 	c := e.Catalog()
 	p, err := e.Ready(c, v, &def)
@@ -1199,7 +1096,6 @@ func (e *Engine) ReportRows(ctx context.Context, v *Viewer, def Report, at []*At
 	if err != nil {
 		return nil, err
 	}
-	// Each column as the report names it and as the rows' object writes it.
 	var columns [][2]string
 	for _, name := range def.Columns {
 		path, history, err := p.written(name)
@@ -1222,7 +1118,6 @@ func (e *Engine) ReportRows(ctx context.Context, v *Viewer, def Report, at []*At
 	if became != "" {
 		q.Fields = append(q.Fields, p.root.over.Name)
 	}
-	// Whether each record is over goes with it, so a closed deal's day is never read as late.
 	if p.root.Field("is_closed") != nil {
 		q.Fields = append(q.Fields, "is_closed")
 	}
@@ -1238,7 +1133,6 @@ func (e *Engine) ReportRows(ctx context.Context, v *Viewer, def Report, at []*At
 	if err != nil {
 		return nil, err
 	}
-	// A row is given by the report's own names, with the object it is a record of.
 	for i, r := range page.Records {
 		row := map[string]any{"id": r["id"], "_object": p.root.Name}
 		if closed, ok := r["is_closed"]; ok {

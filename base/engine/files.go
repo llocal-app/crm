@@ -24,15 +24,10 @@ import (
 	"unicode"
 )
 
-// FileMost is the largest file the CRM keeps.
 const FileMost = 25 << 20
 
-// filing is held from a file's bytes being put in place to its row being written, and from a
-// row going to its bytes going, so the same bytes added and removed at once are never lost.
 var Filing sync.Mutex
 
-// FileInfo is a file on a record. Its bytes are kept once by their SHA-256, whatever it was
-// called, and its type is what its bytes are.
 type FileInfo struct {
 	ID     int64  `json:"id"`
 	Record int64  `json:"record_id"`
@@ -42,23 +37,18 @@ type FileInfo struct {
 	At     string `json:"created_at"`
 	By     any    `json:"created_by"`
 	ByName any    `json:"created_by.name"`
-	// Inline says a page may show it: an image, never SVG. Everything else downloads.
-	Inline bool `json:"is_inline"`
+	Inline bool   `json:"is_inline"`
 	sha    string
 }
 
-// inline are the types a page may show.
 var inline = []string{"image/png", "image/jpeg", "image/gif", "image/webp"}
 
 func Inline(kind string) bool { return slices.Contains(inline, kind) }
 
-// Open reads a file's bytes from the data folder.
 func (f *FileInfo) Open(data *os.Root) (io.ReadCloser, error) { return data.Open(stored(f.sha)) }
 
 func stored(sha string) string { return path.Join("crm", sha[:2], sha) }
 
-// AddFile keeps a file on a record the viewer may read: any type, up to 25 MB, its type
-// decided by its bytes and never by its name.
 func (e *Engine) AddFile(ctx context.Context, v *Viewer, object string, id int64, name string, body io.Reader) (*FileInfo, error) {
 	if _, err := e.Get(ctx, v, object, id, []string{"id"}); err != nil {
 		return nil, err
@@ -87,8 +77,6 @@ func (e *Engine) AddFile(ctx context.Context, v *Viewer, object string, id int64
 	return got, err
 }
 
-// stage writes a file's bytes beside the store, under a name of its own, and answers what
-// they are; keep then puts them in the store, with filing held until their row is written.
 func (e *Engine) StageFile(name string, body io.Reader) (*FileInfo, string, error) {
 	name = strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) || r == '/' || r == '\\' {
@@ -144,7 +132,6 @@ func (e *Engine) KeepFile(got *FileInfo, part string) error {
 	}
 }
 
-// file writes the row of bytes kept, on its record and with the message it came with.
 func (w *Work) File(got *FileInfo, item int64) error {
 	var with any
 	if item != 0 {
@@ -162,7 +149,6 @@ func (w *Work) File(got *FileInfo, item int64) error {
 const FilesSQL = `SELECT f.id, f.record_id, f.name, f.size, f.media_type, f.created_at, f.created_by, u.name FROM file f LEFT JOIN _user u ON u.id = f.created_by
 		WHERE f.record_id = ? ORDER BY f.id DESC LIMIT 200`
 
-// Files are the files on a record the viewer may read, newest first.
 func (e *Engine) Files(ctx context.Context, v *Viewer, object string, id int64) ([]FileInfo, error) {
 	if _, err := e.Get(ctx, v, object, id, []string{"id"}); err != nil {
 		return nil, err
@@ -178,8 +164,6 @@ func (e *Engine) Files(ctx context.Context, v *Viewer, object string, id int64) 
 	return out, err
 }
 
-// File is one file, by its id, with its bytes to read, for someone who may read the record
-// it is on. A file is found only by its id: its bytes' address is never served.
 func (e *Engine) File(ctx context.Context, v *Viewer, id int64) (*FileInfo, *os.File, error) {
 	f, object, err := e.FileRow(ctx, e.db, id)
 	if err != nil {
@@ -209,8 +193,6 @@ func (e *Engine) FileRow(ctx context.Context, q Queryer, id int64) (*FileInfo, s
 	return &f, e.Catalog().ByID[kind].Name, err
 }
 
-// RemoveFile takes a file off its record: for whoever added it, or may change the record.
-// Its bytes go when no other file has them.
 func (e *Engine) RemoveFile(ctx context.Context, v *Viewer, id int64) error {
 	var sha string
 	err := e.Write(ctx, v, func(w *Work) error {
@@ -239,7 +221,6 @@ func (e *Engine) RemoveFile(ctx context.Context, v *Viewer, id int64) error {
 	return e.DropFiles(ctx, sha)
 }
 
-// unfile removes the bytes no file names any more.
 func (e *Engine) DropFiles(ctx context.Context, shas ...string) error {
 	Filing.Lock()
 	defer Filing.Unlock()
@@ -258,8 +239,6 @@ func (e *Engine) DropFiles(ctx context.Context, shas ...string) error {
 	return nil
 }
 
-// sweepFiles removes, at the quiet hour, the bytes no file names and what an upload that
-// stopped halfway left: one folder of the 256 a slice.
 func (e *Engine) sweepFiles(ctx context.Context, j *Job) error {
 	until := time.Now().Add(Slice)
 	for ; j.Progress["dir"] < 257 && time.Now().Before(until); j.Progress["dir"]++ {
@@ -298,27 +277,18 @@ func (e *Engine) sweepFiles(ctx context.Context, j *Job) error {
 	return nil
 }
 
-// Storage is what the CRM takes on disk, for an Admin: the file's pages in use, and the
-// files people attached, each kept once; and the room its data folder has, which on llocal
-// is what the app's plan holds.
 type Storage struct {
-	Database int64 `json:"database_bytes"`
-	Files    int64 `json:"files_bytes"`
-	Count    int64 `json:"files"`
-	Room     int64 `json:"room_bytes"` // what the plan gives the data folder: its filesystem's size, which a quota sets on llocal
-	// Objects are how many records each object holds, every object with any, the fullest first.
-	Objects []Holds `json:"objects"`
-	// MailPerThousand is what a thousand kept mail messages take, as measured
-	// (TestTheDiskOfAThousandMessages): their words, threads, links and search, never their
-	// formatted mail or attachments, which stay at Google or Microsoft unless saved to a record.
-	MailPerThousand int64 `json:"mail_per_thousand_bytes"`
-	// Mail is how many mail messages are kept.
-	Mail int64 `json:"mail"`
+	Database        int64   `json:"database_bytes"`
+	Files           int64   `json:"files_bytes"`
+	Count           int64   `json:"files"`
+	Room            int64   `json:"room_bytes"`
+	Objects         []Holds `json:"objects"`
+	MailPerThousand int64   `json:"mail_per_thousand_bytes"`
+	Mail            int64   `json:"mail"`
 }
 
 const mailPerThousand = 2_300_000
 
-// Holds is how many records one object holds.
 type Holds struct {
 	Object string `json:"object"`
 	Label  string `json:"label"`

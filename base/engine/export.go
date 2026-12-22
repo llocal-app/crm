@@ -15,9 +15,6 @@ import (
 	"github.com/llocal-app/crm/base/bundle"
 )
 
-// Export writes everything the company has, streamed, for an Admin: as the bundle an import
-// reads (manifest.json, objects/<name>.ndjson, files/), or with sheets as a zip of CSV files,
-// one an object. A company can leave whenever it likes, with all of it.
 func (e *Engine) Export(ctx context.Context, v *Viewer, w io.Writer, sheets bool) error {
 	if err := OnlyAdmin(v); err != nil {
 		return err
@@ -86,10 +83,6 @@ func (e *Engine) Export(ctx context.Context, v *Viewer, w io.Writer, sheets bool
 	return out.close(m)
 }
 
-// exported is an object as the manifest says it, and the fields its lines carry: every field
-// with a column that is not worked out, the registry's owner and times aside. A stage is by
-// its name, and a roll-up that can be typed (a deal's amount) by its value, which is typed
-// where it lands.
 func ExportObject(c *Catalog, o *Object) (bundle.Object, []*Field) {
 	so := bundle.Object{Name: o.Name, Label: o.Label, Plural: o.Plural, Becomes: o.Name, Custom: o.Custom}
 	var fields []*Field
@@ -118,7 +111,6 @@ func ExportObject(c *Catalog, o *Object) (bundle.Object, []*Field) {
 	return so, fields
 }
 
-// writer is where an export goes: a bundle's lines, or a sheet's rows.
 type writer interface {
 	object(o bundle.Object) error
 	line(o bundle.Object, l bundle.Line) error
@@ -158,7 +150,6 @@ func (w *sheetWriter) line(o bundle.Object, l bundle.Line) error {
 func (w *sheetWriter) file(string, io.Reader) error { return nil }
 func (w *sheetWriter) close(bundle.Manifest) error  { return w.s.Close() }
 
-// exportRecords writes an object's records a page at a time, read as the Admin reads them.
 func (e *Engine) exportRecords(ctx context.Context, v *Viewer, c *Catalog, o *Object, fields []*Field, so *bundle.Object, out writer) (int64, error) {
 	if err := out.object(*so); err != nil {
 		return 0, err
@@ -224,7 +215,6 @@ func idText(v any) string {
 	return fmt.Sprint(v)
 }
 
-// kinds are the objects of the records a page's lookups to any record point at.
 func (e *Engine) kinds(ctx context.Context, records []map[string]any, fields []*Field) (map[int64]string, error) {
 	var ids []int64
 	for _, r := range records {
@@ -248,8 +238,6 @@ func (e *Engine) kinds(ctx context.Context, records []map[string]any, fields []*
 	return out, err
 }
 
-// exportItems writes every item on a record's timeline: what was said and done, with the
-// records it is on as on, on_2 and so on.
 func (e *Engine) exportItems(ctx context.Context, c *Catalog, out writer) (bundle.Object, error) {
 	so := ActivityObject()
 	if err := out.object(so); err != nil {
@@ -326,10 +314,8 @@ func (e *Engine) exportItems(ctx context.Context, c *Catalog, out writer) (bundl
 	}
 }
 
-// mostOn is how many records an item is said to be on, in a bundle: on, on_2 and so on.
 const mostOn = 5
 
-// activityObject is what a bundle says of its items: their fields, and the records each is on.
 func ActivityObject() bundle.Object {
 	so := bundle.Object{Name: "activity", Label: "Activity", Plural: "Activities", Becomes: "activity", Fields: []bundle.Field{
 		{Name: "kind", Type: "picklist", Values: []string{"email", "note", "call", "meeting", "chat", "sms", "form"}}, {Name: "direction", Type: "picklist", Values: []string{"in", "out"}},
@@ -347,8 +333,6 @@ func OnName(i int) string {
 	return fmt.Sprint("on_", i)
 }
 
-// exportFiles writes every file people attached, then a line for each saying whose it is: a
-// zip writes one entry at a time, so the bytes go first and the lines after.
 func (e *Engine) exportFiles(ctx context.Context, out writer, sheets bool) (bundle.Object, error) {
 	so := bundle.Object{Name: "file", Label: "File", Plural: "Files", Becomes: "file", Fields: []bundle.Field{{Name: "name", Type: "text"}, {Name: "on", Type: "lookup", Lookup: "*"}}}
 	c := e.Catalog()

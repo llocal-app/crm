@@ -12,9 +12,6 @@ import (
 	"time"
 )
 
-// PointRule is a number of points a record earns: while a formula over it holds, or for each
-// row of a table that points at it by a foreign key ("campaign_member.person_id"); or once, for
-// a condition of the app's, by its name.
 type PointRule struct {
 	ID       int64  `json:"id"`
 	Name     string `json:"name"`
@@ -23,11 +20,8 @@ type PointRule struct {
 	Points   int64  `json:"points"`
 }
 
-// Earning names a condition over a record, whose id is r.id, that earns its points once.
 func (e *Engine) Earning(name, cond string) { e.earned[name] = cond }
 
-// tallySQL is a statement that reads, for each record of the object that where lets
-// through, its id and what each rule earns it. It is the engine's own read, for nobody.
 func (e *Engine) TallySQL(c *Catalog, o *Object, rules []PointRule, where string, args ...any) (string, []any, error) {
 	s := e.Select(c, nil, o, true)
 	s.restrict(&Query{Free: true})
@@ -74,8 +68,6 @@ func (e *Engine) TallySQL(c *Catalog, o *Object, rules []PointRule, where string
 	return query, append(args, all...), nil
 }
 
-// CheckRules says whether rules can be worked out over an object's records, with the
-// sentence that says why not.
 func (e *Engine) CheckRules(object string, rules []PointRule) error {
 	c := e.Catalog()
 	o, err := c.Object(object)
@@ -86,9 +78,6 @@ func (e *Engine) CheckRules(object string, rules []PointRule) error {
 	return err
 }
 
-// Tally keeps a number field the engine alone writes as the sum of what rules earn each
-// record, for the records after an id, until a slice's time is up: a job's work. It answers
-// the last record it reached, and whether that was the last there is.
 func (e *Engine) Tally(ctx context.Context, object, field string, rules []PointRule, after int64, until time.Time) (int64, bool, error) {
 	c := e.Catalog()
 	o, err := c.Object(object)
@@ -135,7 +124,6 @@ func (e *Engine) Tally(ctx context.Context, object, field string, rules []PointR
 
 type score struct{ id, total int64 }
 
-// tallied reads what a tally's statement answers: each record and the sum its rules earn it.
 func tallied(ctx context.Context, q Queryer, query string, args []any, rules int) ([]score, error) {
 	var scores []score
 	err := Each(ctx, q, query, args, func(rows *sql.Rows) error {
@@ -156,21 +144,15 @@ func tallied(ctx context.Context, q Queryer, query string, args []any, rules int
 	return scores, err
 }
 
-// A tally kept up in every write: the object and field (see Tally), and the rules it sums.
 type tally struct {
 	object, field string
 	rules         func(context.Context, *sql.Tx) ([]PointRule, error)
 }
 
-// Tallied has the engine keep a tally up to date in the very write that makes or changes a
-// record of the object, or a row that points at one through a rule's Each, whatever way it
-// came in: a form, a tool, an import, a convert, a flow. The job that walks every record
-// stays, for what a rule's new wording changes.
 func (e *Engine) Tallied(object, field string, rules func(context.Context, *sql.Tx) ([]PointRule, error)) {
 	e.tallies = append(e.tallies, tally{object, field, rules})
 }
 
-// retally works out again, before the write commits, the tallies of the records it touched.
 func (w *Work) retally() error {
 	if len(w.touched) == 0 {
 		return nil
@@ -208,7 +190,7 @@ func (w *Work) retally() error {
 			query, args, err := w.e.TallySQL(w.C, o, rules, "r.id IN (SELECT value FROM json_each(:ids))", sql.Named("ids", string(raw)))
 			var broken *Error
 			if errors.As(err, &broken) {
-				break // a rule that can no longer be read stops the job, which Setup shows; never a save
+				break
 			} else if err != nil {
 				return err
 			}
@@ -226,8 +208,6 @@ func (w *Work) retally() error {
 	return nil
 }
 
-// Earned is what each rule earns one record, by the rule's id, as the viewer may be told:
-// a rule that reads a field hidden from them is left out. Nothing when they may not read it.
 func (e *Engine) Earned(ctx context.Context, v *Viewer, object string, id int64, rules []PointRule) (map[int64]int64, error) {
 	if _, err := e.Get(ctx, v, object, id, []string{"id"}); err != nil {
 		return nil, err
@@ -274,18 +254,13 @@ func (e *Engine) Earned(ctx context.Context, v *Viewer, object string, id int64,
 	return earned, err
 }
 
-// Spread is how an object's records would fall across scores under rules, none of it
-// written: how many records come to each total, and how many each rule gives points to.
 type Spread struct {
 	Records int64      `json:"records"`
-	Scores  [][2]int64 `json:"scores"`  // a total and how many records come to it, lowest first
-	Touches []int64    `json:"touches"` // for each rule, in order, the records it gives points to
-	Sampled bool       `json:"sampled"` // only the first 25,000 records were read
+	Scores  [][2]int64 `json:"scores"`
+	Touches []int64    `json:"touches"`
+	Sampled bool       `json:"sampled"`
 }
 
-// Spread reads what rules would earn each of an object's records, for an Admin to see what
-// a change to them would do before saving it. A rule about a field these records lack (a
-// contact's, asked of leads) earns them nothing.
 func (e *Engine) Spread(ctx context.Context, v *Viewer, object string, rules []PointRule) (*Spread, error) {
 	if err := OnlyAdmin(v); err != nil {
 		return nil, err

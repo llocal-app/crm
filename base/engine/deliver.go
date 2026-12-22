@@ -12,30 +12,20 @@ import (
 	"github.com/llocal-app/crm/base/i18n"
 )
 
-// A flow's call outside is a delivery, kept with what it sends until the address answers. The
-// first try is made as the step runs; one that may work later (a timeout, a refusal to
-// connect, a 5xx, a 429) is tried again by itself, with growing waits and any Retry-After
-// honoured, for about a day, under the same X-CRM-Delivery so the far end can drop a repeat.
-// Any other answer is final. An address that has failed for a day without a success between is
-// paused: what is due for it is held, and its Admins are told, until one starts it again.
-
-// waits are how long a delivery waits before each try after the first; the last repeats.
 var waits = []time.Duration{time.Minute, 5 * time.Minute, 15 * time.Minute, 30 * time.Minute, time.Hour, 2 * time.Hour, 4 * time.Hour, 8 * time.Hour}
 
-// patience is how long a delivery is tried, and how long an address may fail before it is paused.
 const patience = 24 * time.Hour
 
-// Delivery is one call outside as an address's log shows it.
 type Delivery struct {
 	ID      int64   `json:"id"`
-	Ref     string  `json:"ref"`   // its X-CRM-Delivery
-	About   string  `json:"about"` // the flow that sent it
+	Ref     string  `json:"ref"`
+	About   string  `json:"about"`
 	Run     *int64  `json:"flow_run_id"`
 	Flow    *int64  `json:"flow_id"`
 	Record  *int64  `json:"record_id"`
 	Object  string  `json:"object,omitempty"`
 	Name    string  `json:"name,omitempty"`
-	State   string  `json:"state"` // sent, waiting, held, failed
+	State   string  `json:"state"`
 	Tries   int     `json:"tries"`
 	Status  *int    `json:"status"`
 	Error   string  `json:"error,omitempty"`
@@ -44,7 +34,6 @@ type Delivery struct {
 	NextAt  *string `json:"next_at"`
 }
 
-// Called is where a run's call stands now, as its line shows it.
 type Called struct {
 	State  string  `json:"state"`
 	Tries  int     `json:"tries"`
@@ -52,9 +41,6 @@ type Called struct {
 	NextAt *string `json:"next_at"`
 }
 
-// deliver sends a delivery's first try, unless its address is paused, and keeps it, by its
-// ref: tried again for a run whose step is done again, it is the same delivery. It answers the
-// delivery, what the run's line says, and a refusal when it failed for good.
 func (e *Engine) deliver(ctx context.Context, hook, run, record int64, about string, body []byte, ref string) (int64, string, error) {
 	var name string
 	var paused bool
@@ -122,9 +108,6 @@ func errorOf(t attempt) string {
 	return t.said
 }
 
-// answered notes how a try at an address went: a success ends its failing; a failure starts
-// it, and once it has failed for a day the address is paused, what waits for it is held, and
-// its Admins are told how to start it again.
 func (w *Work) answered(hook int64, ok bool) error {
 	if ok {
 		return w.Exec(`UPDATE webhook SET failing_since = NULL WHERE id = ?`, hook)
@@ -154,8 +137,6 @@ func (w *Work) answered(hook int64, ok bool) error {
 	return err
 }
 
-// redeliver is a delivery's next try, as its job: done once it is answered, failed for good, or
-// given up after a day; held while its address is paused.
 func (e *Engine) redeliver(ctx context.Context, j *Job) error {
 	id, _ := strconv.ParseInt(j.About, 10, 64)
 	var hook int64
@@ -208,8 +189,6 @@ func (e *Engine) redeliver(ctx context.Context, j *Job) error {
 	})
 }
 
-// Deliveries are an address's calls, newest first, before the one with the id given: what was
-// sent and for which flow, how it stands, its tries and the last answer. For an Admin.
 func (e *Engine) Deliveries(ctx context.Context, v *Viewer, hook, before int64, limit int) ([]Delivery, error) {
 	if err := OnlyAdmin(v); err != nil {
 		return nil, err
@@ -252,8 +231,6 @@ func (e *Engine) Deliveries(ctx context.Context, v *Viewer, hook, before int64, 
 	return out, nil
 }
 
-// ResendDelivery tries a delivery again now, whatever it came to, with the same
-// X-CRM-Delivery. For an Admin; not while its address is paused.
 func (e *Engine) ResendDelivery(ctx context.Context, v *Viewer, id int64) error {
 	if err := OnlyAdmin(v); err != nil {
 		return err
@@ -274,8 +251,6 @@ func (e *Engine) ResendDelivery(ctx context.Context, v *Viewer, id int64) error 
 	})
 }
 
-// StartWebhook starts a paused address again: what was held for it is sent now, and a day's
-// failing is counted from its next failure. For an Admin.
 func (e *Engine) StartWebhook(ctx context.Context, v *Viewer, id int64) error {
 	if err := OnlyAdmin(v); err != nil {
 		return err
@@ -298,10 +273,6 @@ func (e *Engine) StartWebhook(ctx context.Context, v *Viewer, id int64) error {
 	})
 }
 
-// SendChanges makes, for each object, a flow switched on that sends every change of its
-// records (made, changed, deleted or restored) to an address: the CRM's webhook
-// subscription, as flows. An object that already has one for the address keeps it. For an
-// Admin; answers the flows' ids.
 func (e *Engine) SendChanges(ctx context.Context, v *Viewer, hook int64, objects []string) ([]int64, error) {
 	if err := OnlyAdmin(v); err != nil {
 		return nil, err
@@ -338,7 +309,6 @@ func (e *Engine) SendChanges(ctx context.Context, v *Viewer, hook int64, objects
 	return out, nil
 }
 
-// freeName is a flow's name no other flow has: the name, or it with a number after it.
 func (e *Engine) freeName(ctx context.Context, name string) string {
 	for n := 2; e.Exists(ctx, e.db, `SELECT 1 FROM flow WHERE name = ?`, name) == nil; n++ {
 		name = fmt.Sprintf("%s %d", strings.TrimSuffix(name, fmt.Sprintf(" %d", n-1)), n)
@@ -346,7 +316,6 @@ func (e *Engine) freeName(ctx context.Context, name string) string {
 	return name
 }
 
-// trimDeliveries removes deliveries finished more than 30 days ago, with what they sent.
 func (e *Engine) trimDeliveries(ctx context.Context, until time.Time) (bool, error) {
 	return e.Sliced(ctx, until, `DELETE FROM delivery WHERE id IN (SELECT id FROM delivery WHERE state IN ('sent', 'failed') AND created_at < ? ORDER BY id LIMIT 200)`,
 		e.Now().AddDate(0, 0, -30).UTC().Format(Stamp))

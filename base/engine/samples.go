@@ -15,29 +15,23 @@ import (
 	"github.com/llocal-app/crm/base/i18n"
 )
 
-// Demo is an app's sample data, for someone who wants to see it working before they move in: a
-// bundle in the app's own shape, written for the day it is loaded, which comes in as any move
-// does and whose Undo is its removal. While it is in, no move begins.
 type Demo struct {
-	Held  []string // the objects a file with none of whose records takes it
+	Held  []string
 	Write func(out *bytes.Buffer, c *Catalog, v *Viewer, now time.Time) error
 }
 
-// SampleTag is on every record the sample brings: the mark that says so on its page.
 const SampleTag = "Sample"
 
 func (e *Engine) Demo(d Demo) { e.demo = d }
 
 var sampling sync.Mutex
 
-// SampleIn is the sample's run while sample data is in, and 0 when it is not.
 func (e *Engine) SampleIn(ctx context.Context) (int64, error) {
 	var id int64
 	err := e.db.QueryRowContext(ctx, `SELECT id FROM import_run WHERE kind = 'sample' AND state <> 'undone' ORDER BY id DESC LIMIT 1`).Scan(&id)
 	return id, Ignore(err, sql.ErrNoRows)
 }
 
-// noSample refuses a move while sample data is in.
 func (e *Engine) noSample(ctx context.Context) error {
 	in, err := e.SampleIn(ctx)
 	if err == nil && in != 0 {
@@ -46,8 +40,6 @@ func (e *Engine) noSample(ctx context.Context) error {
 	return err
 }
 
-// LoadSample puts the sample data into an app with nothing in it yet, for an Admin, and
-// works it through in the request: it is small, and the person is waiting to see it.
 func (e *Engine) LoadSample(ctx context.Context, v *Viewer) (*ImportRun, error) {
 	if err := OnlyAdmin(v); err != nil {
 		return nil, err
@@ -80,7 +72,6 @@ func (e *Engine) LoadSample(ctx context.Context, v *Viewer) (*ImportRun, error) 
 	}
 	err := e.fillSample(ctx, v, id, raw.Bytes())
 	if err != nil {
-		// What came in before it stopped is removed as the rest would be: the run stays, failed, with its Remove.
 		e.db.ExecContext(ctx, `DELETE FROM job WHERE kind LIKE 'import_%' AND about = ?`, fmt.Sprint(id))
 		return nil, CmpErr(err, e.failImport(ctx, id, err))
 	}
@@ -114,8 +105,6 @@ func (e *Engine) fillSample(ctx context.Context, v *Viewer, id int64, raw []byte
 	return e.through(ctx, "import_load", id)
 }
 
-// RemoveSample takes the sample data out, for an Admin: every record it brought, with their
-// activity, changed since or not. What people made themselves stays.
 func (e *Engine) RemoveSample(ctx context.Context, v *Viewer) (*ImportRun, error) {
 	if err := OnlyAdmin(v); err != nil {
 		return nil, err
@@ -139,8 +128,6 @@ func (e *Engine) RemoveSample(ctx context.Context, v *Viewer) (*ImportRun, error
 	return e.RunOf(ctx, id)
 }
 
-// through works a run's job to its end within the request that asked for it, a slice at a
-// time, waiting a moment whenever another worker holds it.
 func (e *Engine) through(ctx context.Context, kind string, run int64) error {
 	for {
 		var job int64

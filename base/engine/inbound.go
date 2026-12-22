@@ -23,40 +23,26 @@ import (
 	"github.com/llocal-app/crm/base/i18n"
 )
 
-// Addresses that take data in: an Admin makes one for an object, and anything outside (a
-// form elsewhere, Zapier, Make, n8n, a company's own code) posts JSON to it. Each value the
-// mapping names is read from what arrives, shaped as an import shapes a value, and written
-// through the engine like anything else: the access of the role the address writes with, the
-// object's rules, its duplicate rules and its flows, marked in history as the address. The
-// address's token is shown once and only its hash kept; a secret to check the sender's
-// signature, when given, is sealed. What arrived and what it did is kept in a log.
-
-// Inbound is an address that takes data in, as Setup shows it: never its token or its secret.
 type Inbound struct {
-	ID        int64    `json:"id"`
-	Name      string   `json:"name"`
-	Object    string   `json:"object"`
-	Mode      string   `json:"mode"`                // create, update or upsert
-	Key       string   `json:"key_field,omitempty"` // what finds the record to change: a field, or outside_id
-	Mapping   []Mapped `json:"mapping"`
-	Role      string   `json:"role"`
-	Header    string   `json:"signature_header,omitempty"` // the header its sender signs in; empty: none
-	CreatedAt string   `json:"created_at"`
-	ArrivedAt *string  `json:"arrived_at"`
-	// Day is what arrived in the last day: how many records it made and changed, and how many it refused.
-	Day map[string]int `json:"last_day"`
+	ID        int64          `json:"id"`
+	Name      string         `json:"name"`
+	Object    string         `json:"object"`
+	Mode      string         `json:"mode"`
+	Key       string         `json:"key_field,omitempty"`
+	Mapping   []Mapped       `json:"mapping"`
+	Role      string         `json:"role"`
+	Header    string         `json:"signature_header,omitempty"`
+	CreatedAt string         `json:"created_at"`
+	ArrivedAt *string        `json:"arrived_at"`
+	Day       map[string]int `json:"last_day"`
 }
 
-// Mapped is one field an address writes: from a path in what arrives (data.email,
-// items.0.sku), or a value it always gets.
 type Mapped struct {
 	Field string `json:"field"`
 	From  string `json:"from,omitempty"`
 	Value any    `json:"value,omitempty"`
 }
 
-// InboundSpec is an address as an Admin saves it: a new one, or with ID a change to one. An
-// empty Secret keeps the one kept; Unsign drops it.
 type InboundSpec struct {
 	ID      int64    `json:"id,omitempty"`
 	Name    string   `json:"name"`
@@ -69,11 +55,10 @@ type InboundSpec struct {
 	Secret  string   `json:"secret,omitempty"`
 }
 
-// Arrival is a line of an address's log: one record of what arrived, and what it did.
 type Arrival struct {
 	ID      int64  `json:"id"`
 	At      string `json:"arrived_at"`
-	Outcome string `json:"outcome"` // made, changed or refused
+	Outcome string `json:"outcome"`
 	Record  *int64 `json:"record_id"`
 	Object  string `json:"object,omitempty"`
 	Name    string `json:"name,omitempty"`
@@ -81,23 +66,19 @@ type Arrival struct {
 	Body    string `json:"body"`
 }
 
-// Took is what an arrival did, record by record, as its sender is answered.
 type Took struct {
 	Outcome string `json:"outcome"`
 	ID      int64  `json:"id,omitempty"`
 	Said    string `json:"said,omitempty"`
 }
 
-// headerName is a header's name, as a sender signs in one.
 var headerName = regexp.MustCompile(`^[A-Za-z0-9-]{1,64}$`)
 
-// mostArrived is how many records one arrival may carry, and logKept how many lines a log keeps.
 const (
 	mostArrived = 100
 	logKept     = 500
 )
 
-// address is where an address's token is posted to.
 func (e *Engine) inboundAddress(token string) string { return e.Address("/in/" + token) }
 
 func hashed(token string) []byte {
@@ -105,15 +86,10 @@ func hashed(token string) []byte {
 	return sum[:]
 }
 
-// asMachine is a machine at work for the Admin who made it, with one of the CRM's roles: what
-// it writes is theirs, marked in history as coming through it, as an agent's is; it reads
-// what that role reads of their records, and the records it makes are theirs unless they name
-// another owner.
 func asMachine(name, role string, maker int64) *Viewer {
 	return &Viewer{ID: maker, Name: name, Roles: []string{role}, Admin: role == "admin", Through: name}
 }
 
-// checkInbound checks an address against the catalog: what it may be, said against each part.
 func (e *Engine) checkInbound(c *Catalog, spec *InboundSpec) (*Object, error) {
 	var bad []FieldError
 	say := func(field string, m i18n.Msg) { bad = append(bad, FieldError{field, m.String()}) }
@@ -166,8 +142,6 @@ func (e *Engine) checkInbound(c *Catalog, spec *InboundSpec) (*Object, error) {
 	return o, nil
 }
 
-// keyable says a field may find the record an arrival changes: an email, a unique field, the
-// CRM's own id, or an id from the system that sends it.
 func keyable(o *Object, key string) bool {
 	if key == "id" || key == "outside_id" {
 		return true
@@ -176,8 +150,6 @@ func keyable(o *Object, key string) bool {
 	return f != nil && f.Column != "" && (f.Unique || f.Type == "email")
 }
 
-// Inbounds are the addresses that take data in, with what arrived at each in the last day.
-// For an Admin.
 func (e *Engine) Inbounds(ctx context.Context, v *Viewer) ([]Inbound, error) {
 	if err := OnlyAdmin(v); err != nil {
 		return nil, err
@@ -199,8 +171,6 @@ func (e *Engine) Inbounds(ctx context.Context, v *Viewer) ([]Inbound, error) {
 	return out, err
 }
 
-// SaveInbound keeps an address that takes data in, and for a new one answers its address,
-// shown this once: only its token's hash is kept. For an Admin.
 func (e *Engine) SaveInbound(ctx context.Context, v *Viewer, spec InboundSpec) (id int64, address string, err error) {
 	if err := OnlyAdmin(v); err != nil {
 		return 0, "", err
@@ -251,8 +221,6 @@ func (e *Engine) SaveInbound(ctx context.Context, v *Viewer, spec InboundSpec) (
 	return id, e.inboundAddress(token), nil
 }
 
-// NewInboundAddress gives an address a new token, shown this once: the one before stops
-// working at once. For an Admin.
 func (e *Engine) NewInboundAddress(ctx context.Context, v *Viewer, id int64) (string, error) {
 	if err := OnlyAdmin(v); err != nil {
 		return "", err
@@ -271,8 +239,6 @@ func (e *Engine) NewInboundAddress(ctx context.Context, v *Viewer, id int64) (st
 	return e.inboundAddress(token), nil
 }
 
-// RemoveInbound removes an address and its log: what posts to it is refused from then on.
-// For an Admin.
 func (e *Engine) RemoveInbound(ctx context.Context, v *Viewer, id int64) error {
 	if err := OnlyAdmin(v); err != nil {
 		return err
@@ -286,8 +252,6 @@ func (e *Engine) RemoveInbound(ctx context.Context, v *Viewer, id int64) error {
 	})
 }
 
-// InboundLog is what arrived at an address, newest first, before the line with the id given:
-// each record it made or changed, or why it was refused. For an Admin.
 func (e *Engine) InboundLog(ctx context.Context, v *Viewer, id, before int64, limit int) ([]Arrival, error) {
 	if err := OnlyAdmin(v); err != nil {
 		return nil, err
@@ -326,17 +290,14 @@ func (e *Engine) InboundLog(ctx context.Context, v *Viewer, id, before int64, li
 	return out, err
 }
 
-// Trial is what a sample would write, field by field, and what it would do: make a record,
-// change one (named), or be refused, and why.
 type Trial struct {
 	Values  []TrialValue `json:"values"`
-	Outcome string       `json:"outcome"` // made, changed or refused
+	Outcome string       `json:"outcome"`
 	Record  int64        `json:"record_id,omitempty"`
 	Name    string       `json:"name,omitempty"`
 	Said    []FieldError `json:"said,omitempty"`
 }
 
-// TrialValue is one field a sample fills, as it would be kept and as a person reads it.
 type TrialValue struct {
 	Field string `json:"field"`
 	Label string `json:"label"`
@@ -344,11 +305,8 @@ type TrialValue struct {
 	Shown string `json:"shown"`
 }
 
-// errTrial ends a trial's transaction, so nothing it wrote is kept.
 var errTrial = errors.New("a trial keeps nothing")
 
-// TryInbound says what an address would do with a sample of what its sender posts, through the
-// same checks, and keeps nothing. For an Admin, before saving it.
 func (e *Engine) TryInbound(ctx context.Context, v *Viewer, spec InboundSpec, sample json.RawMessage) (*Trial, error) {
 	if err := OnlyAdmin(v); err != nil {
 		return nil, err
@@ -401,7 +359,6 @@ func (w *Work) nameOf(id int64) string {
 	return name
 }
 
-// inbound is an address as an arrival reads it.
 type inbound struct {
 	id     int64
 	name   string
@@ -417,10 +374,6 @@ type inbound struct {
 
 func (in *inbound) viewer() *Viewer { return asMachine("Inbound: "+in.name, in.role, in.owner) }
 
-// Receive takes what was posted to an address: each record it carries is written as the
-// address's mapping says, through the same checks as anything else, and a line of its log
-// says what it did. A post to no address, or signed wrongly, is refused before anything is
-// read. header reads the request's headers.
 func (e *Engine) Receive(ctx context.Context, token, kind string, header func(string) string, body []byte) ([]Took, error) {
 	in := &inbound{}
 	var object int64
@@ -481,7 +434,6 @@ func (e *Engine) Receive(ctx context.Context, token, kind string, header func(st
 	return out, nil
 }
 
-// logRefused keeps a line for an arrival refused whole, and answers its refusal.
 func (e *Engine) logRefused(ctx context.Context, id int64, refusal error, body []byte) error {
 	if err := e.Write(ctx, nil, func(w *Work) error { return w.logged(id, "refused", 0, refusal.Error(), body) }); err != nil {
 		return err
@@ -489,8 +441,6 @@ func (e *Engine) logRefused(ctx context.Context, id int64, refusal error, body [
 	return refusal
 }
 
-// logged writes a line of an address's log, notes when it last heard, and keeps the newest
-// lines only.
 func (w *Work) logged(inbound int64, outcome string, record int64, said string, body []byte) error {
 	if len(body) > 4<<10 {
 		body = append(body[:4<<10:4<<10], []byte("…")...)
@@ -500,8 +450,6 @@ func (w *Work) logged(inbound int64, outcome string, record int64, said string, 
 			w.Exec(`DELETE FROM inbound_log WHERE inbound_id = ?1 AND id <= (SELECT id FROM inbound_log WHERE inbound_id = ?1 ORDER BY id DESC LIMIT 1 OFFSET ?2)`, inbound, logKept)))
 }
 
-// signed checks the sender's signature: HMAC-SHA256 of the body, keyed with the secret, in
-// hex or base64, with or without sha256= before it, as most senders write it.
 func (e *Engine) signedBy(in *inbound, said string, body []byte) error {
 	secret, err := e.Unseal(in.secret, "inbound")
 	if err != nil {
@@ -520,7 +468,6 @@ func (e *Engine) signedBy(in *inbound, said string, body []byte) error {
 	return Refusing(401, i18n.T("inbound.unsigned", "Its signature in {header} doesn’t match: it isn’t from the sender this address was given, or the secret differs.", "header", in.header))
 }
 
-// posted reads what was posted: a JSON object, a list of up to 100, or a form's fields.
 func posted(body []byte, kind string) ([]map[string]any, error) {
 	if strings.HasPrefix(kind, "application/x-www-form-urlencoded") {
 		form, err := url.ParseQuery(string(body))
@@ -559,7 +506,6 @@ func posted(body []byte, kind string) ([]map[string]any, error) {
 	return nil, Refusing(400, i18n.T("inbound.json", "What arrived isn’t JSON: send an object, or a list of objects."))
 }
 
-// atPath is the value at a path in what arrived: data.email, items.0.sku; nil when there is none.
 func atPath(item map[string]any, path string) any {
 	var v any = item
 	for _, step := range strings.Split(path, ".") {
@@ -579,9 +525,6 @@ func atPath(item map[string]any, path string) any {
 	return v
 }
 
-// mapped is what an item writes, by field, shaped as an import shapes a value; the key that
-// finds the record to change; and what could not be read, field by field. A path with nothing
-// at it leaves its field as it is.
 func (e *Engine) mapped(c *Catalog, o *Object, maps []Mapped, item map[string]any) (map[string]any, any, []FieldError) {
 	values := map[string]any{}
 	var key any
@@ -620,8 +563,6 @@ func (e *Engine) mapped(c *Catalog, o *Object, maps []Mapped, item map[string]an
 	return values, key, bad
 }
 
-// arrive writes one item: it finds the record its key names, and changes it, or makes one,
-// as the address says. It answers the record and made or changed.
 func (w *Work) arrive(in *inbound, values map[string]any, outside any) (int64, string, error) {
 	o := in.object
 	var found []int64
@@ -653,7 +594,6 @@ func (w *Work) arrive(in *inbound, values map[string]any, outside any) (int64, s
 	return id, "made", err
 }
 
-// keyed are the records of the address's object its key finds that its role may read.
 func (w *Work) keyed(in *inbound, key any) ([]int64, error) {
 	o := in.object
 	var ids []int64
@@ -685,17 +625,12 @@ func (w *Work) keyed(in *inbound, key any) ([]int64, error) {
 	return out, nil
 }
 
-// newToken is a long random token: what an address or a key carries.
 func newToken() string {
 	b := make([]byte, 30)
 	rand.Read(b)
 	return strings.TrimRight(base64.RawURLEncoding.EncodeToString(b), "=")
 }
 
-// Upsert changes the record of an object that key finds (an email, a unique field, or id, the
-// CRM's own) holding the value values give it, or makes one when none does: what a machine
-// sends to keep a record in step with its own. Values are as a person sends them. It answers
-// the record and made or changed.
 func (e *Engine) Upsert(ctx context.Context, v *Viewer, object, key string, values map[string]any) (id int64, outcome string, err error) {
 	o, err := e.Catalog().Object(object)
 	if err != nil {

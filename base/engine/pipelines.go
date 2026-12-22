@@ -9,15 +9,11 @@ import (
 	"time"
 )
 
-// Need is a field a record must have filled in to be moved to a stage. One that does not
-// block only reminds.
 type Need struct {
 	Field    string `json:"field"`
 	Blocking bool   `json:"is_blocking"`
 }
 
-// Needs are what a move to a stage asks for: its own, and the blocking ones of the stages
-// before it in the pipeline, unless it is lost, which asks only its own.
 func (p *Pipeline) Needs(st *Stage) []Need {
 	var out []Need
 	seen := map[string]bool{}
@@ -44,7 +40,6 @@ func (p *Pipeline) Needs(st *Stage) []Need {
 	return out
 }
 
-// loadNeeds reads what each stage needs and the fields each pipeline shows.
 func (c *Catalog) loadNeeds(ctx context.Context, db Queryer) error {
 	rows, err := Table(ctx, db, `SELECT stage_id, field_id, is_blocking FROM stage_field ORDER BY stage_id, is_blocking DESC, field_id`)
 	if err != nil {
@@ -68,8 +63,6 @@ func (c *Catalog) loadNeeds(ctx context.Context, db Queryer) error {
 	return nil
 }
 
-// PipelineSpec is a pipeline as Setup saves it: the whole of it, its stages in order. A
-// stage left out is deleted, unless records are in it: then it is to be switched off.
 type PipelineSpec struct {
 	ID      int64       `json:"id"`
 	Object  string      `json:"object"`
@@ -95,8 +88,6 @@ type StageSpec struct {
 
 func yes(b *bool) bool { return b == nil || *b }
 
-// pipelineSaid is a pipeline as the audit keeps it, before and after: its name, whether it
-// is on, and each stage with its chance and the fields it needs.
 type pipelineSaid struct {
 	Name   string      `json:"name"`
 	Active bool        `json:"is_active"`
@@ -111,7 +102,6 @@ type stageSaid struct {
 	Needs       []string `json:"needs"`
 }
 
-// SavePipeline makes a pipeline or changes one, for an Admin, and answers its id.
 func (e *Engine) SavePipeline(ctx context.Context, v *Viewer, in PipelineSpec) (id int64, err error) {
 	operation := map[bool]string{true: "made", false: "changed"}[in.ID == 0]
 	err = e.ChangeAs(ctx, v, "pipeline", operation, func(tx *sql.Tx, c *Catalog) (string, any, error) {
@@ -165,7 +155,7 @@ func (e *Engine) SavePipeline(ctx context.Context, v *Viewer, in PipelineSpec) (
 			}
 			return nil, Refuse(400, "%s have no field called %s to ask for.", o.Plural, name)
 		}
-		// Each stage's name is put aside first, so two stages may swap names.
+		// Each name is put aside first, so two stages may swap names.
 		if err := exec(`UPDATE stage SET name = '~' || id WHERE pipeline_id = ?`, id); err != nil {
 			return "", nil, err
 		}
@@ -262,7 +252,6 @@ func (e *Engine) SavePipeline(ctx context.Context, v *Viewer, in PipelineSpec) (
 	return id, err
 }
 
-// Span is a stretch of time a record spent in one stage; To is blank while it is there.
 type Span struct {
 	Stage int64   `json:"stage_id"`
 	From  string  `json:"from"`
@@ -270,9 +259,6 @@ type Span struct {
 	Days  float64 `json:"days"`
 }
 
-// Path is the stages a record has been in, in order, and how long it spent in each, from
-// the history of its stage field: one statement. Nothing when that field is hidden from the
-// viewer, or the object has none.
 func (e *Engine) Path(ctx context.Context, v *Viewer, object string, id int64) ([]Span, error) {
 	if _, err := e.Get(ctx, v, object, id, []string{"id"}); err != nil {
 		return nil, err
@@ -313,8 +299,6 @@ func StageOf(o *Object) *Field {
 	return nil
 }
 
-// pathSQL is the statement for a record's path: the stage it was made in (the first change's
-// old value, or where it is if it never moved), then each change, by the record's history.
 func PathSQL(o *Object, f *Field, id int64) (string, []any) {
 	return fmt.Sprintf(`SELECT stage, at, lead(at) OVER (ORDER BY at, n) FROM (
 		SELECT 0 AS n, r.created_at AS at, coalesce((SELECT h.old_value FROM field_history h WHERE h.record_id = r.id AND +h.field_id = ?2 ORDER BY h.changed_at, h.id LIMIT 1), t.%s) AS stage

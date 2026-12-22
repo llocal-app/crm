@@ -19,9 +19,6 @@ var (
 	phoneForm = regexp.MustCompile(`^[0-9+()\-. /x#*]*[0-9][0-9+()\-. /x#*]*$`)
 )
 
-// parse turns what was sent for a field into what is stored: an int64, a float64, a string
-// or nil for blank. A refusal is a sentence about the field. loose is for a filter's value,
-// which need not be on a picklist's list.
 func (c *Catalog) parse(f *Field, raw any, loose bool) (any, error) {
 	if n, ok := raw.(json.Number); ok {
 		if i, err := n.Int64(); err == nil {
@@ -182,7 +179,6 @@ func (c *Catalog) parse(f *Field, raw any, loose bool) (any, error) {
 	return text, nil
 }
 
-// value is parse, where a stage may also be given by its name, as people and agents know it.
 func (c *Catalog) Value(f *Field, raw any, loose bool) (any, error) {
 	if text, ok := raw.(string); ok && f.Type == "stage" {
 		for _, st := range c.StageByID {
@@ -194,8 +190,6 @@ func (c *Catalog) Value(f *Field, raw any, loose bool) (any, error) {
 	return c.parse(f, raw, loose)
 }
 
-// pick finds a picklist value by its value or, as people and agents write it, its label.
-// A list with no values yet takes whatever is given.
 func (f *Field) PickValue(text string, loose bool) (string, bool) {
 	if loose || len(f.Values) == 0 {
 		return text, text != ""
@@ -208,8 +202,6 @@ func (f *Field) PickValue(text string, loose bool) (string, bool) {
 	return "", false
 }
 
-// rank is a picklist value's place in its list, which runs up as a case's priorities do, from
-// Low to Urgent; nothing stands where the list's default does, and a value not listed lowest.
 func (f *Field) Rank(v any) int {
 	for i, x := range f.Values {
 		if v != nil && x.Value == Str(v) || v == nil && x.Default {
@@ -219,9 +211,6 @@ func (f *Field) Rank(v any) int {
 	return -1
 }
 
-// unoffered is the first of a dependent picklist's stored values that is not offered while
-// its controlling field holds ctl: a value is offered for the controlling values in its When,
-// or always when it has none.
 func (f *Field) unoffered(stored, ctl any) string {
 	for _, chosen := range strings.Split(Str(stored), ";") {
 		for _, v := range f.Values {
@@ -243,8 +232,6 @@ func (f *Field) offered() string {
 	return strings.Join(labels, ", ")
 }
 
-// shown is a stored value as the API gives it: a checkbox as true or false, a multi-select
-// as a list, everything else as it is kept (money in the currency's smallest unit).
 func Shown(f *Field, v any) any {
 	switch f.As() {
 	case "checkbox":
@@ -257,7 +244,6 @@ func Shown(f *Field, v any) any {
 	return v
 }
 
-// same says two stored values are one: 5 and 5.0 are.
 func Same(a, b any) bool {
 	x, isX := a.(int64)
 	y, isY := b.(int64)
@@ -270,7 +256,6 @@ func Same(a, b any) bool {
 	return a == b
 }
 
-// kept is a stored value as field history keeps it.
 func kept(v any) any {
 	switch v := v.(type) {
 	case nil:
@@ -281,15 +266,9 @@ func kept(v any) any {
 	return fmt.Sprint(v)
 }
 
-// days is the span of days a word in a filter stands for, in the company's time zone:
-// today, this_month, last_7_days. It runs from the first moment to the moment after the last.
 func (c *Catalog) days(token string, now time.Time) (from, to time.Time, ok bool) {
 	y, m, d := now.In(c.zone).Date()
 	day := func(y int, m time.Month, d int) time.Time { return time.Date(y, m, d, 0, 0, 0, 0, c.zone) }
-	// The company's quarters and year start in its fiscal month: a year starting in February
-	// has its first quarter February to April, and is named for the year it starts in.
-	// The calendar's quarters and year stand beside them, and the fiscal ones also answer to
-	// Salesforce's names for them.
 	fiscal := time.Month(c.Company.FiscalMonth)
 	today, week, quarter, calendar := day(y, m, d), day(y, m, d-int(now.In(c.zone).Weekday())), m-(m-fiscal+12)%3, m-(m-1)%3
 	fy := y
@@ -304,7 +283,6 @@ func (c *Catalog) days(token string, now time.Time) (from, to time.Time, ok bool
 	case fmtScan(token, "next_%d_days", &n):
 		return today, today.AddDate(0, 0, n+1), true
 	}
-	// A day as a person writes it is that day, for a time as for a date.
 	if at, err := time.ParseInLocation(time.DateOnly, token, c.zone); err == nil {
 		return at, at.AddDate(0, 0, 1), true
 	}
@@ -322,8 +300,6 @@ func (c *Catalog) days(token string, now time.Time) (from, to time.Time, ok bool
 	return span[0], span[1], ok
 }
 
-// Span is the days a word like this_quarter stands for, from the first to the day after the
-// last, in the company's time zone.
 func (c *Catalog) Span(token string, now time.Time) (from, to time.Time, ok bool) {
 	return c.days(token, now)
 }
@@ -342,8 +318,6 @@ var (
 		"a": true, "blockquote": true, "h1": true, "h2": true, "h3": true, "code": true, "pre": true}
 )
 
-// sanitize cuts formatted text down to a safe few tags, with no attribute but a link's
-// address, which must be a web or mail one. Everything else that looks like markup is text.
 func Sanitize(in string) string {
 	in = unsafe.ReplaceAllString(in, "")
 	var out strings.Builder
@@ -399,8 +373,6 @@ func Sanitize(in string) string {
 	return out.String()
 }
 
-// searchText is what goes into search for a record: the text of its searchable fields.
-// A field hidden from any role is never there, so a match cannot give away what it holds.
 func searchText(o *Object, values map[string]any) string {
 	var words []string
 	for _, f := range o.Fields {

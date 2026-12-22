@@ -14,20 +14,11 @@ import (
 	"time"
 )
 
-// Merging two records of an object into one, and taking a merge apart again. Everything
-// that pointed at the record that goes points at the one that stays, row by row, and each row
-// moved is noted, so an undo within 30 days puts it back. The record that goes is kept in the
-// registry, out of every list (deleted_with_id is itself), until the bin's purge takes it
-// with the note.
-
-// MergePlan is what a merge of two records would do: which stays, and for each field whose
-// values differ, whose value it takes and why.
 type MergePlan struct {
 	Keep   int64        `json:"keep_id"`
 	Lose   int64        `json:"lose_id"`
 	Fields []MergeField `json:"fields"`
-	// Hangs is what hangs on each, the one that stays first: what the merge moves across.
-	Hangs [2][]Hanging `json:"hangs"`
+	Hangs  [2][]Hanging `json:"hangs"`
 }
 
 type MergeField struct {
@@ -35,13 +26,11 @@ type MergeField struct {
 	Label string `json:"label"`
 	Keep  any    `json:"keep_value"`
 	Lose  any    `json:"lose_value"`
-	From  string `json:"from"` // keep or lose
-	Why   string `json:"why"`  // empty: the other is blank; recent: changed later; source: from the system the rule names; work: at the account's own domain
-	// Both says a person's address or number that loses is kept too, as another of theirs.
-	Both bool `json:"keeps_both,omitempty"`
+	From  string `json:"from"`
+	Why   string `json:"why"`
+	Both  bool   `json:"keeps_both,omitempty"`
 }
 
-// mergeable are the fields a merge chooses a value of: what a person can type, of the record's own.
 func mergeable(o *Object) []*Field {
 	var out []*Field
 	for _, f := range o.Fields {
@@ -52,7 +41,6 @@ func mergeable(o *Object) []*Field {
 	return out
 }
 
-// winners are the fields whose value the merge takes from lose, with why, and those it keeps.
 func (e *Engine) winners(ctx context.Context, q Queryer, o *Object, keep, lose map[string]any, source string) ([]MergeField, error) {
 	ref := func(id any) (bool, error) {
 		if source == "" {
@@ -81,7 +69,6 @@ func (e *Engine) winners(ctx context.Context, q Queryer, o *Object, keep, lose m
 		}
 		return at, nil
 	}
-	// An address at the domain where they work comes first, then any company's, then a free-mail one.
 	rank := func(address any) (int, error) {
 		d := NormalDomain(Str(address))
 		if d == "" {
@@ -102,7 +89,6 @@ func (e *Engine) winners(ctx context.Context, q Queryer, o *Object, keep, lose m
 		}
 		m := MergeField{Name: f.Name, Label: f.Label, Keep: k, Lose: l, From: "keep", Both: e.alikes[o.Name].Merging != nil && k != nil && l != nil && (f.Type == "email" || f.Type == "phone")}
 		if l == nil {
-			// The other is blank: the value stays, and a person can still choose the blank.
 			m.Why = "empty"
 			out = append(out, m)
 			continue
@@ -149,7 +135,6 @@ func (e *Engine) winners(ctx context.Context, q Queryer, o *Object, keep, lose m
 	return out, nil
 }
 
-// survivor is the record of two that a rule keeps: the older, or the newer.
 func survivor(ctx context.Context, q Queryer, newer bool, a, b int64) (keep, lose int64, err error) {
 	err = q.QueryRowContext(ctx, `SELECT id FROM record WHERE id IN (?, ?) ORDER BY created_at, id LIMIT 1`, a, b).Scan(&keep)
 	if keep == a {
@@ -163,8 +148,6 @@ func survivor(ctx context.Context, q Queryer, newer bool, a, b int64) (keep, los
 	return keep, lose, err
 }
 
-// SamePlan is what merging two records would do, for someone who may read both: by the rule
-// named (0: the older stays, the latest value wins), without the fields hidden from them.
 func (e *Engine) SamePlan(ctx context.Context, v *Viewer, object string, a, b, rule int64) (*MergePlan, error) {
 	c := e.Catalog()
 	o, err := c.Object(object)
@@ -222,15 +205,11 @@ func (e *Engine) SamePlan(ctx context.Context, v *Viewer, object string, a, b, r
 	return p, nil
 }
 
-// Merge folds lose into keep: values are what keep is to hold, the rest stays keep's own.
 func (e *Engine) Merge(ctx context.Context, v *Viewer, object string, keep, lose int64, values map[string]any) error {
 	_, err := e.SameMerge(ctx, v, object, keep, lose, values, false)
 	return err
 }
 
-// SameMerge folds lose into keep and answers the merge's id. With plan, each field the person
-// did not choose takes the rule's default (MergePlan); values chosen win over it. It needs the
-// right to change both and to delete records of the object.
 func (e *Engine) SameMerge(ctx context.Context, v *Viewer, object string, keep, lose int64, values map[string]any, plan bool) (id int64, err error) {
 	err = e.Write(ctx, v, func(w *Work) error {
 		o, err := w.C.Object(object)
@@ -243,7 +222,6 @@ func (e *Engine) SameMerge(ctx context.Context, v *Viewer, object string, keep, 
 	return id, err
 }
 
-// raw is a record's registry row and its table's row, every column, as they are stored.
 func (w *Work) raw(o *Object, id int64) (map[string]map[string]any, error) {
 	out := map[string]map[string]any{}
 	for name, query := range map[string]string{"record": `SELECT * FROM record WHERE id = ?`, "row": fmt.Sprintf(`SELECT * FROM %s WHERE id = ?`, Ident(o.Table))} {
@@ -301,7 +279,7 @@ func (w *Work) merge(o *Object, keep, lose int64, values map[string]any, plan bo
 			case w.V == nil || w.e.Access.Field(w.V, o.byName[m.Name]) == "":
 				final[m.Name] = m.Lose
 			default:
-				hidden[m.Name] = m.Lose // the rule's default, which the person can neither see nor choose
+				hidden[m.Name] = m.Lose
 			}
 		}
 	}
@@ -398,8 +376,6 @@ func (w *Work) merge(o *Object, keep, lose int64, values map[string]any, plan bo
 	return merge, nil
 }
 
-// ruler is who a rule's merge is made as: nobody here, with the right to everything, named in
-// the history as the rule.
 func ruler(r *SameRule) *Viewer {
 	v := &Viewer{Name: "Duplicate rule", Roles: []string{"admin"}, Admin: true, Through: "duplicate rule"}
 	if r != nil {
@@ -415,7 +391,6 @@ func ruleThrough(r *SameRule) any {
 	return "duplicate rule: " + r.Name
 }
 
-// rekey keeps a record's values again for every rule of its object, as it now stands.
 func (w *Work) rekey(o *Object, id int64) error {
 	row, err := w.Row(o, id, "")
 	if err != nil || row == nil {
@@ -429,7 +404,6 @@ func (w *Work) rekey(o *Object, id int64) error {
 	return nil
 }
 
-// rekeyMoved keeps again the values of records a merge or an undo changed a lookup of.
 func (w *Work) rekeyMoved(records []int64) error {
 	for _, id := range records {
 		o, err := w.Kind(id)
@@ -443,7 +417,7 @@ func (w *Work) rekeyMoved(records []int64) error {
 	return nil
 }
 
-var keyColumns sync.Map // table: its primary key's columns, or rowid
+var keyColumns sync.Map
 
 func (w *Work) keyOf(tbl string) ([]string, error) {
 	if cols, ok := keyColumns.Load(tbl); ok {
@@ -463,9 +437,6 @@ func (w *Work) keyOf(tbl string) ([]string, error) {
 	return cols, err
 }
 
-// moves are the columns a merge points at the survivor: the refs to other systems first, then
-// every key and custom lookup to a record of the object, its history among them, but the
-// duplicate tables' own rows.
 func (w *Work) moves(o *Object) []pointer {
 	moves := []pointer{{"external_ref", "record_id", "record"}}
 	for _, p := range w.C.pointers {
@@ -481,9 +452,6 @@ func (w *Work) moves(o *Object) []pointer {
 	return moves
 }
 
-// move points what pointed at lose at keep, a column at a time, noting each row it moved.
-// What cannot move (a tag both have, a link between the two) stays on lose. It answers the
-// records whose own lookups it changed.
 func (w *Work) move(merge int64, o *Object, keep, lose int64) ([]int64, error) {
 	var records []int64
 	stored := map[string]bool{}
@@ -530,7 +498,6 @@ func (w *Work) move(merge int64, o *Object, keep, lose int64) ([]int64, error) {
 			test[i] = cols[i] + " = ?"
 		}
 		for _, key := range keys {
-			// Moved, unless the row is still lose's: it would have clashed with one keep has.
 			var still int
 			if err := w.Tx.QueryRowContext(w.Ctx, fmt.Sprintf(`SELECT count(*) FROM %s WHERE %s AND %s = ?`, Ident(p.table), strings.Join(test, " AND "), Ident(p.column)),
 				append(slices.Clone(key), lose)...).Scan(&still); err != nil {
@@ -559,7 +526,6 @@ func (w *Work) move(merge int64, o *Object, keep, lose int64) ([]int64, error) {
 	return records, nil
 }
 
-// decoded is a value as JSON kept it, as the column holds it again.
 func decoded(raw json.RawMessage) any {
 	d := json.NewDecoder(strings.NewReader(string(raw)))
 	d.UseNumber()
@@ -575,10 +541,6 @@ func decoded(raw json.RawMessage) any {
 	return x
 }
 
-// Unmerged is what an undo did: rows put back on the record that went, rows that could not
-// be (removed or moved again since), and threads put back on it because they are with one of
-// its addresses. What was added to the survivor since by hand (a task, a note, a change)
-// cannot be told apart, and stays with the survivor.
 type Unmerged struct {
 	Back      int64 `json:"moved_back"`
 	Missing   int64 `json:"not_moved_back"`
@@ -586,9 +548,6 @@ type Unmerged struct {
 	Unchanged bool  `json:"survivor_unchanged_since"`
 }
 
-// SameUndo takes a merge apart again, within 30 days: both records with their own values
-// and what was theirs, and the pair remembered as not the same, so no rule merges it again.
-// It needs the right to change both and to delete records of the object.
 func (e *Engine) SameUndo(ctx context.Context, v *Viewer, id int64) (*Unmerged, error) {
 	out := &Unmerged{}
 	err := e.Write(ctx, v, func(w *Work) error {
@@ -638,7 +597,6 @@ func (e *Engine) SameUndo(ctx context.Context, v *Viewer, id int64) (*Unmerged, 
 		if loseWith.Int64 != lose.Int64 {
 			return Refuse(409, "The record that went is no longer merged away.")
 		}
-		// What was moved goes back.
 		var moved []int64
 		err = Each(w.Ctx, w.Tx, `SELECT table_name, column_name, row_key FROM same_moved WHERE merge_id = ?`, []any{id}, func(rows *sql.Rows) error {
 			var tbl, col, key string
@@ -680,7 +638,6 @@ func (e *Engine) SameUndo(ctx context.Context, v *Viewer, id int64) (*Unmerged, 
 				return err
 			}
 		}
-		// The record that went, as it was.
 		var gone map[string]map[string]json.RawMessage
 		if err := json.Unmarshal([]byte(loseBefore), &gone); err != nil {
 			return err
@@ -697,7 +654,6 @@ func (e *Engine) SameUndo(ctx context.Context, v *Viewer, id int64) (*Unmerged, 
 				return mended(err, o)
 			}
 		}
-		// The survivor: each value the merge set, and nobody changed since, as it was before.
 		var was, then map[string]map[string]json.RawMessage
 		if err := json.Unmarshal([]byte(keepBefore), &was); err != nil {
 			return err
@@ -718,7 +674,7 @@ func (e *Engine) SameUndo(ctx context.Context, v *Viewer, id int64) (*Unmerged, 
 				switch {
 				case col == "id" || string(then[part.name][col]) == string(was[part.name][col]):
 				case string(current) != string(then[part.name][col]):
-					out.Unchanged = false // changed since: it stays as it is now
+					out.Unchanged = false
 				default:
 					set, args = append(set, Ident(col)+" = ?"), append(args, decoded(was[part.name][col]))
 				}
@@ -776,18 +732,16 @@ func decodedName(gone map[string]map[string]json.RawMessage) string {
 	return Str(decoded(gone["record"]["name"]))
 }
 
-// SameMergeLine is one merge, as a record's page and the bell offer its undo.
 type SameMergeLine struct {
-	ID       int64  `json:"id"`
-	Object   string `json:"object"`
-	Keep     int64  `json:"keep_id"`
-	KeepName string `json:"keep_name"`
-	Lose     int64  `json:"lose_id"`
-	LoseName string `json:"lose_name"`
-	// When the record that went was added, and by whom: what tells it from the survivor when the two have one name.
+	ID        int64  `json:"id"`
+	Object    string `json:"object"`
+	Keep      int64  `json:"keep_id"`
+	KeepName  string `json:"keep_name"`
+	Lose      int64  `json:"lose_id"`
+	LoseName  string `json:"lose_name"`
 	LoseAdded any    `json:"lose_added_at"`
 	LoseBy    any    `json:"lose_added_by.name"`
-	Rule      string `json:"rule,omitempty"` // the rule that merged it by itself
+	Rule      string `json:"rule,omitempty"`
 	By        any    `json:"merged_by"`
 	ByName    any    `json:"merged_by.name"`
 	Through   any    `json:"through,omitempty"`
@@ -796,8 +750,6 @@ type SameMergeLine struct {
 	CanUndo   bool   `json:"can_undo"`
 }
 
-// SameMerges are the merges of records the viewer may read, newest first: of one record, kept
-// or gone, or all of them.
 func (e *Engine) SameMerges(ctx context.Context, v *Viewer, record int64, limit int) ([]SameMergeLine, error) {
 	if limit <= 0 || limit > 100 {
 		limit = 50
@@ -835,9 +787,6 @@ func (e *Engine) SameMerges(ctx context.Context, v *Viewer, record int64, limit 
 	return out, err
 }
 
-// sureMerges is the job that does what rules sure of a pair found: each merge in a write of
-// its own, the survivor as the rule says. A pair a merge is refused for (a record waiting
-// for an approval, a rule since switched off) waits for a person instead.
 func (e *Engine) sureMerges(ctx context.Context, j *Job) error {
 	until := time.Now().Add(Slice)
 	for time.Now().Before(until) {

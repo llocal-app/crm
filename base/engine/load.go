@@ -22,9 +22,6 @@ import (
 	"github.com/llocal-app/crm/base/bundle"
 )
 
-// LoadImport starts a run's load as jobs, or with dry its trial, which does everything but
-// keep what it wrote. A mapping with anything red is not loaded; a load that would not fit
-// on the disk is refused before it starts, with what it needs.
 func (e *Engine) LoadImport(ctx context.Context, v *Viewer, id int64, dry, flowsOn bool) (*ImportRun, error) {
 	if err := OnlyAdmin(v); err != nil {
 		return nil, err
@@ -42,7 +39,6 @@ func (e *Engine) LoadImport(ctx context.Context, v *Viewer, id int64, dry, flows
 	case plan.Problems > 0:
 		return nil, Refuse(400, "%s in the mapping %s you first: %s", Count(plan.Problems, "thing"), map[bool]string{true: "needs", false: "need"}[plan.Problems == 1], FirstProblem(&plan.Mapping))
 	}
-	// What is loaded is the mapping the screen shows: the kept one with what this file adds.
 	if plan, err = e.SaveImportMapping(ctx, v, id, plan.Mapping); err != nil {
 		return nil, err
 	}
@@ -72,8 +68,6 @@ func Count(n int, what string) string {
 	return fmt.Sprintf("%d %ss", n, what)
 }
 
-// firstProblem is the first thing a mapping needs fixed, said of the object or the field by
-// what people call it.
 func FirstProblem(m *Mapping) string {
 	for _, om := range m.Objects {
 		object := labelOf(om.Label, om.Source)
@@ -89,44 +83,35 @@ func FirstProblem(m *Mapping) string {
 	return ""
 }
 
-// loader is one slice of a load: the run, its mapping resolved onto the catalog, and the
-// people and keys it has looked up so far.
 type loader struct {
-	e     *Engine
-	r     *ImportRun
-	c     *Catalog
-	stage *sql.DB
-	dry   bool
-	order []*ObjectMap
-	maps  map[string]*ObjectMap
-	users map[string]int64
-	// waiting are the people there not here yet, by their id there: their source_owner row.
+	e       *Engine
+	r       *ImportRun
+	c       *Catalog
+	stage   *sql.DB
+	dry     bool
+	order   []*ObjectMap
+	maps    map[string]*ObjectMap
+	users   map[string]int64
 	waiting map[string]int64
 	owner   *Field
 	creator *Field
 }
 
-// staged is a row of staging, and what became of it.
 type staged struct {
-	id      int64
-	object  string
-	source  string
-	content string
-	line    bundle.Line
-	state   string
-	note    string
-	record  int64
-	waiting bool
-	empty   int
-	done    bool
-	// changed is what it changed in a record that was here before it: each field as it was and
-	// as it is now, as JSON.
-	changed string
-	// mine: it landed on a record another row of this run made.
-	mine bool
-	// wants are, of a refused row, the fields its refusal names and what the row has for each.
-	wants map[string]any
-	// waitingFor are the lookups the first pass left for the second.
+	id         int64
+	object     string
+	source     string
+	content    string
+	line       bundle.Line
+	state      string
+	note       string
+	record     int64
+	waiting    bool
+	empty      int
+	done       bool
+	changed    string
+	mine       bool
+	wants      map[string]any
 	waitingFor []string
 }
 
@@ -152,7 +137,6 @@ func (e *Engine) loader(ctx context.Context, r *ImportRun) (*loader, error) {
 	for _, u := range m.Users {
 		l.users[u.Source] = u.To
 	}
-	// What is pointed at goes first; then people before the leads that may be them, and items and files last.
 	rank := func(om *ObjectMap) int {
 		switch om.To {
 		case "activity":
@@ -163,7 +147,7 @@ func (e *Engine) loader(ctx context.Context, r *ImportRun) (*loader, error) {
 		return 2
 	}
 	early := func(om *ObjectMap) int { return e.landings[om.To].Early }
-	depends := func(a, b *ObjectMap) bool { // a points at b, or must follow it
+	depends := func(a, b *ObjectMap) bool {
 		if early(b) > 0 && early(b) < early(a) || rank(a) >= 3 && rank(b) < rank(a) {
 			return true
 		}
@@ -197,7 +181,7 @@ func (e *Engine) loader(ctx context.Context, r *ImportRun) (*loader, error) {
 				next = om
 			}
 		}
-		if next == nil { // a ring of lookups: the second pass fills what the first could not
+		if next == nil {
 			for _, om := range l.order {
 				if !placed[om] && (next == nil || rank(om) < rank(next)) {
 					next = om
@@ -212,19 +196,10 @@ func (e *Engine) loader(ctx context.Context, r *ImportRun) (*loader, error) {
 
 var errDry = errors.New("a trial keeps nothing")
 
-// mergedBefore ends the note of a row that is one with a record it joined in an earlier run:
-// nothing is written for it this time.
 const mergedBefore = ", as before."
 
-// twice begins the note of a row that updated a record this same run made: the file holds it
-// more than once, and nothing that was here before was touched.
 const twice = "In the file more than once"
 
-// loadJob does a slice of a load. Phase 1 makes or updates each row's record by its key, in
-// the order of what points at what; phase 2 fills the lookups the first could not; phase 3
-// takes the files; phase 4 puts back how the CRM was set up, from a bundle that carries it;
-// phase 5 checks it all against the source. A trial does each phase's
-// writes and then undoes them.
 func (e *Engine) loadJob(ctx context.Context, j *Job) error {
 	var id int64
 	fmt.Sscan(j.About, &id)
@@ -243,8 +218,7 @@ func (e *Engine) loadJob(ctx context.Context, j *Job) error {
 		ctx = context.WithValue(ctx, quiet{}, true)
 	}
 	until := time.Now().Add(importSlice)
-	// The planner's statistics are of the file before the load: every 20 slices they are taken
-	// again, or a join to record that was cheap on a small file is a scan of a large one.
+	// Statistics taken before a load make a join that was cheap on a small file a scan of a large one.
 	if j.Progress["slices"]++; j.Progress["slices"]%20 == 1 {
 		if _, err := e.db.ExecContext(ctx, `PRAGMA analysis_limit = 400; PRAGMA optimize = 0x10002`); err != nil {
 			return err
@@ -383,8 +357,6 @@ func (e *Engine) loadJob(ctx context.Context, j *Job) error {
 	return nil
 }
 
-// rows reads the next rows of an object from staging, those still to load, or with waiting
-// those whose lookups wait for the second pass.
 func (l *loader) rows(ctx context.Context, object string, after int64, waiting bool, most int) ([]staged, error) {
 	query := `SELECT id, source_id, content, record_id, state, note, is_waiting, empty_lookups, changed FROM import_row WHERE source_object = ? AND id > ? AND state = 'staged' ORDER BY id LIMIT ?`
 	if waiting {
@@ -407,7 +379,6 @@ func (l *loader) rows(ctx context.Context, object string, after int64, waiting b
 	return out, err
 }
 
-// keep writes what became of rows into staging.
 func (l *loader) keep(ctx context.Context, rows []staged) error {
 	tx, err := l.stage.BeginTx(ctx, nil)
 	if err != nil {
@@ -418,8 +389,6 @@ func (l *loader) keep(ctx context.Context, rows []staged) error {
 		if !s.done {
 			continue
 		}
-		// A trial keeps the record a row would land on only where it was here before the trial:
-		// what the trial made is gone.
 		record := NullID(s.record)
 		if l.dry && (s.state == "made" || s.mine) {
 			record = nil
@@ -437,8 +406,6 @@ func (l *loader) keep(ctx context.Context, rows []staged) error {
 	return tx.Commit()
 }
 
-// first loads rows as one transaction on the one writer, each behind a savepoint so a row
-// refused undoes only itself, until the slice's time is up. A trial undoes the transaction.
 func (l *loader) first(ctx context.Context, om *ObjectMap, rows []staged, until time.Time) error {
 	err := l.e.Write(ctx, importer(), func(w *Work) error {
 		for i := range rows {
@@ -460,23 +427,16 @@ func (l *loader) first(ctx context.Context, om *ObjectMap, rows []staged, until 
 		return err
 	}
 	if l.dry {
-		// What the trial wrote, the people kept by name among it, is gone.
 		l.waiting = map[string]int64{}
 	}
 	return l.keep(ctx, rows)
 }
 
-// made is whether this run made a record: a row like it is then the same thing in the file
-// again, not something that was here before.
 func (l *loader) made(w *Work, record int64) (mine bool, err error) {
 	err = w.Tx.QueryRowContext(w.Ctx, `SELECT EXISTS (SELECT 1 FROM external_ref WHERE record_id = ? AND import_run_id = ?)`, record, l.r.ID).Scan(&mine)
 	return mine, err
 }
 
-// key is a row's one key: what external_ref and item.ref hold for it.
-// A sheet with no id column names its rows by their place, which is no identity: their key is
-// of this file alone, by its content, so another file of the same name never finds them, and
-// its rows find a record by what identifies them.
 func (l *loader) key(object, id string) string {
 	if l.r.Kind == "spreadsheet" && strings.HasPrefix(id, "row ") {
 		id += "@" + l.r.Summary.File
@@ -484,8 +444,6 @@ func (l *loader) key(object, id string) string {
 	return l.r.Source + ":" + object + ":" + id
 }
 
-// hash is what a row was when it was loaded, under the mapping it was loaded with: a second
-// run passes over a row whose hash is the same.
 func hash(content string, om *ObjectMap) string {
 	h := sha256.New()
 	h.Write([]byte(content))
@@ -495,8 +453,6 @@ func hash(content string, om *ObjectMap) string {
 	return hex.EncodeToString(h.Sum(nil))[:32]
 }
 
-// row loads one row: by its key it is made, updated or found unchanged; a person is merged
-// by email; a spreadsheet's row like a record already here does what the mapping says.
 func (l *loader) row(w *Work, om *ObjectMap, s *staged) error {
 	key, sum := l.key(om.Source, s.source), hash(s.content, om)
 	if om.To == "activity" {
@@ -518,8 +474,6 @@ func (l *loader) row(w *Work, om *ObjectMap, s *staged) error {
 		return err
 	}
 	found, hadHash := err == nil, ref.hash
-	// One of two systems' accounts a person said is the same as a record here: it only fills
-	// what that record lacks, run after run.
 	same := found && !ref.run.Valid && strings.HasPrefix(ref.hash.String, "same:")
 	if same && ref.hash.String == "same:"+sum {
 		ref.hash.String = sum
@@ -529,7 +483,6 @@ func (l *loader) row(w *Work, om *ObjectMap, s *staged) error {
 		s.state, s.note = "refused", "It was deleted here. Restore it from the Recycle Bin, then run the import again to bring it back."
 		return nil
 	case found && ref.hash.String == sum && !ref.run.Valid:
-		// Matched to a record already here, as it was the last time.
 		s.state, s.record, s.note = "merged", ref.record, fmt.Sprintf("One with %s"+mergedBefore, cmp.Or(ref.name, "a record here"))
 		return nil
 	case found && ref.hash.String == sum && (ref.loaded.Valid || l.r.Since != nil):
@@ -558,8 +511,6 @@ func (l *loader) row(w *Work, om *ObjectMap, s *staged) error {
 		state, matched, note = "merged", true, fmt.Sprintf("One with %s, as you said.", cmp.Or(ref.name, "a record here"))
 		sum = "same:" + sum
 	}
-	// here: the record was here before this row, and is not one this source made and nobody
-	// has changed since. What it has stays, unless the person chose to replace it.
 	here := found && (same || !ref.run.Valid)
 	if found && !here {
 		var by sql.NullInt64
@@ -571,8 +522,6 @@ func (l *loader) row(w *Work, om *ObjectMap, s *staged) error {
 	mine, landing := false, l.e.landings[om.To]
 	var beside int64
 	if object, sid, ok := strings.Cut(s.line.SameAs, ":"); ok && !found && l.dry {
-		// What a trial made is gone by the next slice: a record that became there one the trial made
-		// is one with it all the same.
 		var state, content string
 		if l.stage.QueryRowContext(w.Ctx, `SELECT state, content FROM import_row WHERE source_object = ? AND source_id = ?`, object, sid).Scan(&state, &content) == nil && state == "made" {
 			name, err := l.e.rowName(w.Ctx, l, object, sql.NullInt64{}, content)
@@ -620,8 +569,6 @@ func (l *loader) row(w *Work, om *ObjectMap, s *staged) error {
 		}
 		here, s.mine = record != 0 && !mine, mine
 	}
-	// The source's own record: what each load leaves it is kept, so a later one knows what
-	// was changed here since. One matched to a record that was here keeps nothing.
 	own := found && ref.run.Valid && !same || !found && !matched
 	base := sums(ref.loaded)
 	var changed map[string][2]any
@@ -630,7 +577,6 @@ func (l *loader) row(w *Work, om *ObjectMap, s *staged) error {
 	err = w.within(w.Ctx, w.V, func(w *Work) error {
 		switch {
 		case record == 0:
-			// A record with no owner there is the person's who moved it, never no one's.
 			if _, has := values["owner_id"]; !has && pending == 0 && o.Kind == "record" && l.r.StartedBy != nil {
 				values["owner_id"] = *l.r.StartedBy
 			}
@@ -640,14 +586,10 @@ func (l *loader) row(w *Work, om *ObjectMap, s *staged) error {
 			}
 			record, state = id, "made"
 		case mine:
-			// A record this run made of an earlier row: the row again is joined to it.
 			if _, err := l.change(w, o, record, values, "join", nil); err != nil {
 				return err
 			}
 		case found && (!here || own && base != nil && om.Fill != "replace"):
-			// The source's own record: each field nobody here has changed since the last load
-			// (base says which) is kept in step with it, or all of them while nobody here has
-			// changed the record.
 			how := map[bool]string{true: "since", false: "all"}[base != nil]
 			if changed, err = l.change(w, o, record, values, how, base); err != nil {
 				return err
@@ -744,20 +686,11 @@ func (l *loader) row(w *Work, om *ObjectMap, s *staged) error {
 	return nil
 }
 
-// change writes a row's values to a record that is here, and answers what it changed: each
-// field as it was and as it now is. How: "all" writes every value (the source's own record,
-// kept in step with it); "replace" writes every value the row has over what the record has;
-// "fill" writes only what the record lacks; "join", of a row a file holds again, fills what the
-// record lacks, takes a value written better (Elena where it had elena) and adds a note's
-// words to its own; "since" writes what the record lacks and each field
-// that still holds what the last load left it (base, its sums), and keeps one changed here
-// since. What it keeps is taken out of values.
 func (l *loader) change(w *Work, o *Object, record int64, values map[string]any, how string, base map[string]string) (map[string][2]any, error) {
 	before, err := w.Row(o, record, "")
 	if err != nil {
 		return nil, err
 	}
-	// An owner who waits to join is the record's owner already.
 	if _, owned := values["owner_id"]; owned && before["owner_id"] == nil && l.owner != nil {
 		var waits int64
 		if err := w.Tx.QueryRowContext(w.Ctx, `SELECT count(*) FROM pending_user WHERE record_id = ? AND field_id = ?`, record, l.owner.ID).Scan(&waits); err != nil {
@@ -816,8 +749,6 @@ func (l *loader) change(w *Work, o *Object, record int64, values map[string]any,
 
 func blankValue(v any) bool { return v == nil || v == "" }
 
-// cased is how well a value is written: in mixed case (Blue Sage Bistro) better than all in
-// small letters or all in capitals.
 func cased(s string) int {
 	if s != strings.ToLower(s) && s != strings.ToUpper(s) {
 		return 1
@@ -825,13 +756,11 @@ func cased(s string) int {
 	return 0
 }
 
-// sumOf is a field's value as external_ref.loaded keeps it: a short sum, never the value.
 func sumOf(v any) string {
 	h := sha256.Sum256([]byte(fmt.Sprint(v)))
 	return hex.EncodeToString(h[:6])
 }
 
-// sums are a record's field sums as the last load from there left them, or nil where none were kept.
 func sums(loaded sql.NullString) map[string]string {
 	if !loaded.Valid {
 		return nil
@@ -841,10 +770,6 @@ func sums(loaded sql.NullString) map[string]string {
 	return out
 }
 
-// loaded is what external_ref.loaded becomes once a load wrote values to a record: the sum
-// of each it wrote, over what it held before. A whole load also starts from what the record
-// holds each field the row gave that nothing was kept for (a record moved before sums were
-// kept): from then on, a change there to it comes. Until a whole load, such a record keeps none.
 func (l *loader) loaded(w *Work, o *Object, record int64, base map[string]string, written map[string]any, given []string) (any, error) {
 	if base == nil && l.r.Since != nil {
 		return nil, nil
@@ -875,7 +800,6 @@ func (l *loader) loaded(w *Work, o *Object, record int64, base map[string]string
 	return string(raw), nil
 }
 
-// changedJSON is what a row changed, as staging keeps it.
 func changedJSON(changed map[string][2]any) string {
 	if len(changed) == 0 {
 		return ""
@@ -884,8 +808,6 @@ func changedJSON(changed map[string][2]any) string {
 	return string(raw)
 }
 
-// keepChange keeps what a row changed in a record that was here before it, and how it found
-// the row's key there, so Undo can put both back.
 func (l *loader) keepChange(w *Work, record int64, key string, had bool, hash sql.NullString, changed map[string][2]any) error {
 	if len(changed) == 0 || l.dry {
 		return nil
@@ -910,8 +832,6 @@ func (l *loader) keepChange(w *Work, record int64, key string, had bool, hash sq
 		ON CONFLICT (import_run_id, ref) DO UPDATE SET was = excluded.was, now = excluded.now`, l.r.ID, record, key, had, hash, string(rawWas), string(rawNow))
 }
 
-// createdOf is when a row says its record was made there, from a column that holds it and
-// fills no field.
 func createdOf(om *ObjectMap, s *staged) string {
 	for _, fm := range om.Fields {
 		if fm.To == "" && createdWords[Norm(fm.Source)] {
@@ -921,8 +841,6 @@ func createdOf(om *ObjectMap, s *staged) string {
 	return ""
 }
 
-// dryProblems are a trial's refusal without what only a trial says: a lookup that waits for
-// a record the trial would have made. In a load those are there by then.
 func (l *loader) dryProblems(om *ObjectMap, s *staged, refusal *Error) string {
 	var kept []string
 	for _, f := range refusal.Fields {
@@ -946,9 +864,6 @@ func ownerValue(om *ObjectMap, s *staged) string {
 	return ""
 }
 
-// values are a row's mapped fields as the object takes them, its lookups found by their keys,
-// and what can't be read said in a sentence each.
-// strict is the trial's second pass: a lookup counts as filled only by what came across.
 func (l *loader) values(ctx context.Context, q Queryer, om *ObjectMap, s *staged, strict bool) (map[string]any, []string, error) {
 	values := map[string]any{}
 	var problems []string
@@ -971,8 +886,6 @@ func (l *loader) values(ctx context.Context, q Queryer, om *ObjectMap, s *staged
 		if f.Type == "lookup" && f.Lookup != "*" {
 			text := cmp.Or(ref, TextOf(raw))
 			if !ok && !isRef && l.r.Kind != "spreadsheet" {
-				// The source didn't say: a link here is never cleared for it. A sheet's empty
-				// cell does say: empty.
 				continue
 			}
 			if text == "" {
@@ -1013,7 +926,6 @@ func (l *loader) values(ctx context.Context, q Queryer, om *ObjectMap, s *staged
 		}
 	}
 	delete(values, "_name")
-	// What a person gave on the map for those that lack it, and what they gave this row itself.
 	o := l.c.ByName[om.To]
 	for name, given := range om.Defaults {
 		if f := o.byName[name]; f != nil && blankValue(values[name]) && (f.Required || l.askedAt(o, values, name)) {
@@ -1045,7 +957,6 @@ func (s *staged) want(field, value string) {
 	s.wants[field] = value
 }
 
-// rawOf is what a row's line has for a field of ours, as text: what a person puts right.
 func rawOf(om *ObjectMap, s *staged, field string) string {
 	if set, ok := s.line.Fields[putRight].(map[string]any); ok && set[field] != nil {
 		return TextOf(set[field])
@@ -1058,10 +969,8 @@ func rawOf(om *ObjectMap, s *staged, field string) string {
 	return ""
 }
 
-// putRight is where a row keeps what a person gave it after it was refused.
 const putRight = "_put_right"
 
-// askedAt says the stage a row's values put it at asks for a field.
 func (l *loader) askedAt(o *Object, values map[string]any, field string) bool {
 	for _, f := range o.Fields {
 		name, ok := values[f.Name].(string)
@@ -1079,8 +988,6 @@ func (l *loader) askedAt(o *Object, values map[string]any, field string) bool {
 	return false
 }
 
-// point finds the record a lookup's value names: by its key from this source, or for a sheet
-// by its name. coming says it is not here yet and will be, once its object loads.
 func (l *loader) point(ctx context.Context, q Queryer, sf bundle.Field, f *Field, text string, strict bool) (int64, bool, error) {
 	object, id := sf.Lookup, text
 	if before, after, ok := strings.Cut(text, ":"); ok && l.maps[before] != nil {
@@ -1106,7 +1013,6 @@ func (l *loader) point(ctx context.Context, q Queryer, sf bundle.Field, f *Field
 		came := slices.Contains([]string{"made", "updated", "unchanged", "merged"}, state)
 		return 0, err == nil && (came || !strict && state == "staged"), Ignore(err, sql.ErrNoRows)
 	}
-	// A sheet names what it points at.
 	if f.Target == nil {
 		return 0, false, nil
 	}
@@ -1119,8 +1025,6 @@ func (l *loader) point(ctx context.Context, q Queryer, sf bundle.Field, f *Field
 	return record, false, Ignore(err, sql.ErrNoRows)
 }
 
-// who is the person here a person there is: someone here, or nobody yet and the row that
-// keeps their name, so their records follow them the day they join.
 func (l *loader) who(w *Work, ref string) (user int64, pending int64) {
 	ref = strings.TrimSpace(ref)
 	if ref == "" {
@@ -1139,7 +1043,6 @@ func (l *loader) who(w *Work, ref string) (user int64, pending int64) {
 		}
 	}
 	if _, known := l.users[ref]; !known {
-		// A sheet's owner column: an email or a name of someone here.
 		if strings.Contains(ref, "@") {
 			email = strings.ToLower(ref)
 		}
@@ -1158,8 +1061,6 @@ func (l *loader) who(w *Work, ref string) (user int64, pending int64) {
 	return 0, id
 }
 
-// twin is a record already here that a row is: for a person, one with their email; for a
-// sheet's row, one of the same name. Its object, and its name, come with it.
 func (l *loader) twin(w *Work, o *Object, om *ObjectMap, s *staged, values map[string]any) (id int64, object, name string, same bool, err error) {
 	sheet := l.r.Kind == "spreadsheet"
 	if om.Duplicates == "add" {
@@ -1195,7 +1096,6 @@ func (l *loader) twin(w *Work, o *Object, om *ObjectMap, s *staged, values map[s
 	return id, l.c.ByID[kind].Name, name, false, nil
 }
 
-// second fills the lookups the first pass left for it, now that what they point at is here.
 func (l *loader) second(ctx context.Context, om *ObjectMap, rows []staged, until time.Time) error {
 	err := l.e.Write(ctx, importer(), func(w *Work) error {
 		for i := range rows {
@@ -1288,8 +1188,6 @@ func (l *loader) second(ctx context.Context, om *ObjectMap, rows []staged, until
 	return l.keep(ctx, rows)
 }
 
-// dryLookups is a trial's second pass: a lookup that waited counts as filled when what it
-// points at came across in the trial, and as left empty when not. It only reads.
 func (l *loader) dryLookups(ctx context.Context) error {
 	for _, om := range l.order {
 		for after := int64(0); ; {
@@ -1315,8 +1213,6 @@ func (l *loader) dryLookups(ctx context.Context) error {
 	return nil
 }
 
-// item makes an item of an activity row: its words, kind and time, on the records it was on,
-// with the people it was with; once, by its key.
 func (l *loader) item(w *Work, om *ObjectMap, s *staged, key string) error {
 	var seen int64
 	if err := w.Tx.QueryRowContext(w.Ctx, `SELECT id FROM item WHERE ref_key = ? AND ref = ?`, RefKey(key), key).Scan(&seen); err == nil {
@@ -1407,7 +1303,6 @@ func (l *loader) item(w *Work, om *ObjectMap, s *staged, key string) error {
 		return nil
 	}
 	at := cmp.Or(Str(values["occurred_at"]), Str(Moment(s.line.CreatedAt)), w.Now)
-	// An end says how long it lasted, where nothing else does.
 	if end, err := time.Parse(Stamp, Str(values["ends_at"])); err == nil && values["duration_seconds"] == nil {
 		if start, err := time.Parse(Stamp, at); err == nil && end.After(start) {
 			values["duration_seconds"] = int64(end.Sub(start).Seconds())
@@ -1497,7 +1392,6 @@ func (l *loader) item(w *Work, om *ObjectMap, s *staged, key string) error {
 	return nil
 }
 
-// file takes a file the bundle carries onto the record its line names, once.
 func (l *loader) file(ctx context.Context, om *ObjectMap, b filer, s *staged) error {
 	so := SourceObject(&l.r.Manifest, om.Source)
 	var on int64
@@ -1597,7 +1491,6 @@ func (l *loader) file(ctx context.Context, om *ObjectMap, b filer, s *staged) er
 	return nil
 }
 
-// filer is what a run's files are taken from: its bundle or export, or what a pull kept.
 type filer interface {
 	File(name string) (io.ReadCloser, int64, error)
 }
@@ -1617,7 +1510,6 @@ func (e *Engine) files(r *ImportRun) (filer, func(), error) {
 	return nil, func() {}, nil
 }
 
-// team is the team here a line's team there is: one of the same name, or none.
 func (l *loader) team(w *Work, line bundle.Line) int64 {
 	ref := TextOf(line.Fields["_team"])
 	if ref == "" {
@@ -1633,7 +1525,6 @@ func (l *loader) team(w *Work, line bundle.Line) int64 {
 	return 0
 }
 
-// tags are what a line carries as _tags: "a;b" or a list.
 func (l *loader) tags(w *Work, record int64, line bundle.Line) error {
 	for _, name := range splitAll([]string{strings.ReplaceAll(TextOf(line.Fields["_tags"]), ",", ";")}) {
 		if name = strings.Join(strings.Fields(name), " "); name == "" || utf8.RuneCountInString(name) > 40 {
@@ -1649,7 +1540,6 @@ func (l *loader) tags(w *Work, record int64, line bundle.Line) error {
 	return nil
 }
 
-// textOf is a source value as text: a number with every digit it was sent with.
 func TextOf(raw any) string {
 	switch v := raw.(type) {
 	case nil:
@@ -1673,7 +1563,6 @@ func TextOf(raw any) string {
 	return string(raw2)
 }
 
-// moment is a time as the CRM writes one, or nil for nothing a time can be read from.
 func Moment(text string) any {
 	text = strings.TrimSpace(text)
 	if text == "" {
@@ -1690,8 +1579,6 @@ func Moment(text string) any {
 	return nil
 }
 
-// shape turns a source value into what one of our fields takes, or says why it can't in a
-// sentence. What the field then refuses (a picklist's value, an address) the write says.
 func (c *Catalog) shape(f *Field, fm *FieldMap, raw any) (any, error) {
 	text := TextOf(raw)
 	if text == "" {
@@ -1750,8 +1637,6 @@ func Clip(s string) string {
 	return s
 }
 
-// minor is an amount in whole units, as other systems write it (12,500.50, $3, -0.5), in the
-// currency's smallest unit, rounded half away from zero.
 func minor(text string, digits int) (int64, bool) {
 	text = strings.NewReplacer("$", "", "€", "", "£", "", ",", "", " ", "").Replace(text)
 	r, ok := new(big.Rat).SetString(text)
@@ -1766,7 +1651,6 @@ func minor(text string, digits int) (int64, bool) {
 	return n.Int64(), n.IsInt64()
 }
 
-// unstage reads a staged line, keeping every digit of its numbers.
 func Unstage(content string, into *bundle.Line) error {
 	dec := json.NewDecoder(strings.NewReader(content))
 	dec.UseNumber()

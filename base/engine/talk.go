@@ -12,11 +12,6 @@ import (
 	"time"
 )
 
-// heard is the condition that the viewer may read item i of conversation c: the rule for
-// talk in docs/SCHEMA.md. A private thread is its person's alone; a person reads what they wrote
-// or were on; a thread placed on records is read by whoever may read every one of them, a
-// binned one included; one only matched is read by whoever may read a record it is matched
-// to that is not in the bin, a domain's link counting for nothing.
 func (s *Select) heard(c, i string) string {
 	if s.free {
 		return "1"
@@ -32,8 +27,6 @@ func (s *Select) me() int64 {
 	return s.v.ID
 }
 
-// thread is the part of heard that is the same for every item of a conversation that is not
-// private: whether the records it is on let the viewer read it.
 func (s *Select) thread(c string) string {
 	may := s.Whichever("lr")
 	switch {
@@ -48,7 +41,6 @@ func (s *Select) thread(c string) string {
 		ELSE EXISTS (%[2]s l.reason IN (%[5]s) AND lr.deleted_at IS NULL AND (%[3]s) IS 1) END`, c, links, may, s.e.talk.placed(), inList(s.e.talk.Matched))
 }
 
-// own is the part of heard that is the item's: the viewer wrote it, or was on it.
 func (s *Select) own(i string) string {
 	if s.me() == 0 {
 		return "0"
@@ -60,10 +52,6 @@ func (s *Select) own(i string) string {
 	return "(" + wrote + " OR " + s.e.talk.Present(i, s.me()) + ")"
 }
 
-// whichever is the condition that the viewer may read the record whose registry row is
-// aliased rec, whatever its object: "1" for every record, "0" for none. Each object's own test
-// is asked only of that object's records, so a test of a record that belongs to another is
-// never worked out for the whole file.
 func (s *Select) Whichever(rec string) string {
 	var open []int64
 	var some []string
@@ -85,7 +73,6 @@ func (s *Select) Whichever(rec string) string {
 	return fmt.Sprintf("CASE WHEN %s.object_id IN (%s) THEN 1 %s ELSE 0 END", rec, Ints(append([]int64{0}, open...)), strings.Join(some, " "))
 }
 
-// hears says the viewer may read an item.
 func (e *Engine) Hears(ctx context.Context, v *Viewer, item int64) bool {
 	var one int
 	return e.db.QueryRowContext(ctx, e.HearsSQL(e.Catalog(), v), item).Scan(&one) == nil
@@ -96,17 +83,14 @@ func (e *Engine) HearsSQL(c *Catalog, v *Viewer) string {
 	return fmt.Sprintf(`SELECT 1 FROM item i JOIN conversation c ON c.id = i.conversation_id WHERE i.id = ? AND (%s) IS 1`, s.heard("c", "i"))
 }
 
-// Note is something said here on records the writer may read, for colleagues.
 type Note struct {
-	Records    []int64 `json:"records"` // the records it is put on, the one it was written on first
+	Records    []int64 `json:"records"`
 	Subject    string  `json:"subject"`
 	Body       string  `json:"body"`
-	OccurredAt string  `json:"occurred_at"` // when it was; now unless said
-	Mentions   []int64 `json:"mentions"`    // colleagues named with @, by their number
+	OccurredAt string  `json:"occurred_at"`
+	Mentions   []int64 `json:"mentions"`
 }
 
-// manner is how something written here was said, where it was more than a note. with ties it to
-// whoever else it was with, by link.
 type Manner struct {
 	Kind      string
 	Direction any
@@ -115,7 +99,6 @@ type Manner struct {
 	With      func(item int64, link func(record int64, reason string, via any) error) error
 }
 
-// WriteNote writes a note, with the colleagues it mentions, and answers its id.
 func (e *Engine) WriteNote(ctx context.Context, v *Viewer, n Note) (item int64, err error) {
 	mentioned, err := e.Mentioned(ctx, n.Mentions)
 	if err != nil {
@@ -128,8 +111,6 @@ func (e *Engine) WriteNote(ctx context.Context, v *Viewer, n Note) (item int64, 
 	return item, err
 }
 
-// mentioned are the people a note names. They are read before the writer's turn is taken: a read
-// on the kit's connections while a transaction holds one waits behind every write queued for it.
 func (e *Engine) Mentioned(ctx context.Context, ids []int64) (map[int64]*Viewer, error) {
 	out := map[int64]*Viewer{}
 	for _, id := range ids {
@@ -184,7 +165,6 @@ func (w *Work) Note(n Note, how Manner, mentioned map[int64]*Viewer) (int64, err
 		return 0, err
 	}
 	conversation, _ := res.LastInsertId()
-	// What is written here is for colleagues: only what is sent is the customer's.
 	res, err = w.Tx.ExecContext(w.Ctx, `INSERT INTO item (conversation_id, kind, direction, is_public, occurred_at, duration_seconds, outcome, created_by, created_through, created_at, body)
 		VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)`, conversation, how.Kind, how.Direction, at, how.Duration, Nullable(how.Outcome), w.Me(), w.Through(), w.Now, n.Body)
 	if err != nil {
@@ -235,7 +215,6 @@ func (w *Work) Note(n Note, how Manner, mentioned map[int64]*Viewer) (int64, err
 			return 0, err
 		}
 	}
-	// Who follows a record it is put on is told of it, once, unless a mention told them.
 	if err := w.TellFollowers(n.Records, "followed", once); err != nil {
 		return 0, err
 	}
@@ -243,7 +222,6 @@ func (w *Work) Note(n Note, how Manner, mentioned map[int64]*Viewer) (int64, err
 	return item, nil
 }
 
-// above links to the record above one what is said on it.
 func (w *Work) Above(o *Object, id int64, row map[string]any, link func(record int64, reason string, via any) error) error {
 	t := &w.e.talk
 	if t.Above == nil {
@@ -255,8 +233,6 @@ func (w *Work) Above(o *Object, id int64, row map[string]any, link func(record i
 	return nil
 }
 
-// readable is the object of a record the viewer may read, and not in the bin; a sentence
-// that names nothing otherwise.
 func (w *Work) Readable(id int64) (*Object, error) {
 	o, err := w.Kind(id)
 	if err != nil || o == nil || !o.Stored() {
@@ -269,7 +245,6 @@ func (w *Work) Readable(id int64) (*Object, error) {
 	return o, nil
 }
 
-// mentionable is a colleague who may read every record a note is put on.
 func (w *Work) Mentionable(id int64, them *Viewer, records []int64, placed map[int64]*Object) error {
 	var name string
 	if err := w.Tx.QueryRowContext(w.Ctx, `SELECT name FROM _user WHERE id = ? AND gone_at IS NULL`, id).Scan(&name); err != nil {
@@ -287,7 +262,6 @@ func (w *Work) Mentionable(id int64, them *Viewer, records []int64, placed map[i
 	return nil
 }
 
-// ChangeActivity changes the words of what its writer wrote here, or for an Admin anyone's.
 func (e *Engine) ChangeActivity(ctx context.Context, v *Viewer, id int64, subject, body *string) error {
 	return e.Write(ctx, v, func(w *Work) error {
 		kind, conversation, err := w.authored(id, true)
@@ -322,8 +296,6 @@ func (e *Engine) ChangeActivity(ctx context.Context, v *Viewer, id int64, subjec
 	})
 }
 
-// DeleteActivity moves what was written here to the Recycle Bin, for its writer
-// or an Admin, and its thread with it once nothing else is in it.
 func (e *Engine) DeleteActivity(ctx context.Context, v *Viewer, id int64) error {
 	return e.Write(ctx, v, func(w *Work) error {
 		_, conversation, err := w.authored(id, true)
@@ -337,7 +309,6 @@ func (e *Engine) DeleteActivity(ctx context.Context, v *Viewer, id int64) error 
 		if err := w.binItem(id, conversation, others == 0); err != nil {
 			return err
 		}
-		// What it told the bell goes with it: nobody is sent to words that are gone.
 		told, err := w.Tx.QueryContext(w.Ctx, `DELETE FROM notification WHERE once = ? AND record_id IN (SELECT record_id FROM conversation_link WHERE conversation_id = ?) RETURNING user_id`, fmt.Sprint("item:", id), conversation)
 		if err != nil {
 			return err
@@ -361,8 +332,6 @@ func (e *Engine) DeleteActivity(ctx context.Context, v *Viewer, id int64) error 
 	})
 }
 
-// authored finds an item written here that the viewer wrote, or with admin, that an Admin
-// may remove.
 func (w *Work) authored(id int64, admin bool) (string, int64, error) {
 	var kind string
 	var conversation int64
@@ -389,7 +358,6 @@ func Nullable(s string) any {
 	return s
 }
 
-// refKey is what an item is found by from its source's own id.
 func RefKey(ref string) int64 {
 	sum := sha256.Sum256([]byte(ref))
 	return int64(binary.BigEndian.Uint64(sum[:8]))

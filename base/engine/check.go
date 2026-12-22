@@ -18,22 +18,14 @@ import (
 	"github.com/llocal-app/crm/base/bundle"
 )
 
-// Check is what a load is held to: how many of each object came across against what the
-// source said it had, a sample of records compared field by field, the open pipeline stage by
-// stage and every money field's total on both sides, the lookups left empty, and why each
-// refused row was refused. Its line says it at a glance.
 type Check struct {
-	Line  string `json:"line"`
-	Trial bool   `json:"is_trial,omitempty"`
-	// Total and Came count records only: activities, files and setup rows are counted apart,
-	// each on its own line of Objects. Look is everything that needs a look, of any kind.
-	Total int64 `json:"total"`
-	Came  int64 `json:"came"`
-	// Records are the records here the rows that came landed on: fewer than Came by the rows
-	// a file held twice, which landed on the record made of the first.
+	Line     string        `json:"line"`
+	Trial    bool          `json:"is_trial,omitempty"`
+	Total    int64         `json:"total"`
+	Came     int64         `json:"came"`
 	Records  int64         `json:"records"`
 	Look     int64         `json:"look"`
-	Differ   int64         `json:"differ"` // values not the same on both sides: totals, stages and samples
+	Differ   int64         `json:"differ"`
 	Objects  []CheckObject `json:"objects"`
 	Pipeline []StageSum    `json:"pipeline,omitempty"`
 	Sums     []SumCheck    `json:"sums,omitempty"`
@@ -42,20 +34,15 @@ type Check struct {
 		Matched int64 `json:"matched"`
 		Of      int64 `json:"of"`
 	} `json:"owners"`
-	Empty int64 `json:"empty_lookups"`
-	// Touched are the records that were here before the move and that it updated or joined a
-	// row to: Undo leaves them as the move left them.
-	Touched int64   `json:"touched,omitempty"`
-	Merged  []Noted `json:"merged,omitempty"`
-	Refused []Noted `json:"refused,omitempty"`
-	// Changes are the records that were here before and that rows changed, each field with
-	// what it had (There) and what it has now (Here): the first of them.
+	Empty   int64     `json:"empty_lookups"`
+	Touched int64     `json:"touched,omitempty"`
+	Merged  []Noted   `json:"merged,omitempty"`
+	Refused []Noted   `json:"refused,omitempty"`
 	Changes []Changed `json:"changes,omitempty"`
-	Changed int64     `json:"changed,omitempty"` // rows that changed a record that was here before: Changes are the first of them
+	Changed int64     `json:"changed,omitempty"`
 	At      string    `json:"checked_at"`
 }
 
-// Changed is a record that was here before a move, and what a row of it changed.
 type Changed struct {
 	Object string `json:"object"`
 	Source string `json:"source"`
@@ -66,28 +53,23 @@ type Changed struct {
 }
 
 type CheckObject struct {
-	Source  string `json:"source"`
-	Object  string `json:"object"` // "" for an object left out
-	Said    int64  `json:"said"`   // what the manifest says it had
-	Rows    int64  `json:"rows"`   // what the bundle had
-	Made    int64  `json:"made"`
-	Updated int64  `json:"updated"`
-	// Twice: rows the file holds more than once, each one with the record this run made of the
-	// first. They are among Updated, or among Merged (TwiceJoined of them), by how they landed.
-	Twice       int64 `json:"twice,omitempty"`
-	TwiceJoined int64 `json:"twice_joined,omitempty"`
-	Unchanged   int64 `json:"unchanged"`
-	Merged      int64 `json:"merged"`
-	Skipped     int64 `json:"skipped"`
-	Refused     int64 `json:"refused"`
-	Came        int64 `json:"came"`
-	Look        int64 `json:"look"`
-	// Records are the records here its rows landed on: Came less rows that landed on a record
-	// another row of the run had.
-	Records int64 `json:"records"`
+	Source      string `json:"source"`
+	Object      string `json:"object"`
+	Said        int64  `json:"said"`
+	Rows        int64  `json:"rows"`
+	Made        int64  `json:"made"`
+	Updated     int64  `json:"updated"`
+	Twice       int64  `json:"twice,omitempty"`
+	TwiceJoined int64  `json:"twice_joined,omitempty"`
+	Unchanged   int64  `json:"unchanged"`
+	Merged      int64  `json:"merged"`
+	Skipped     int64  `json:"skipped"`
+	Refused     int64  `json:"refused"`
+	Came        int64  `json:"came"`
+	Look        int64  `json:"look"`
+	Records     int64  `json:"records"`
 }
 
-// StageSum is one open stage's pipeline there and here.
 type StageSum struct {
 	Object string `json:"object"`
 	Stage  string `json:"stage"`
@@ -96,7 +78,6 @@ type StageSum struct {
 	Count  int64  `json:"count"`
 }
 
-// SumCheck is a money field's total over what came across, there and here.
 type SumCheck struct {
 	Object string `json:"object"`
 	Field  string `json:"field"`
@@ -105,41 +86,32 @@ type SumCheck struct {
 	Here   int64  `json:"here"`
 }
 
-// Sampled is a record compared field by field with the line it came from.
 type Sampled struct {
 	Object string `json:"object"`
 	Source string `json:"source"`
-	ID     string `json:"source_id"` // its id there, kept on the record here
+	ID     string `json:"source_id"`
 	Record int64  `json:"record_id"`
 	Name   string `json:"name"`
 	Fields []Pair `json:"fields"`
 }
 
 type Pair struct {
-	Field  string `json:"field"`
-	Label  string `json:"label"`
-	Source string `json:"source_field"`
-	There  any    `json:"there"`
-	Here   any    `json:"here"`
-	Same   bool   `json:"is_same"`
-	// ThereID: for a link, the id there of what it points at; There is that record's name.
+	Field   string `json:"field"`
+	Label   string `json:"label"`
+	Source  string `json:"source_field"`
+	There   any    `json:"there"`
+	Here    any    `json:"here"`
+	Same    bool   `json:"is_same"`
 	ThereID string `json:"there_id,omitempty"`
-	// Kept: they are not the same because the record was here before and kept what it had, as
-	// the mapping said: no value differs that anyone should look for. Filled: the other system
-	// had none, and the CRM filled it itself (a default, or what it works out, as a deal's
-	// forecast category from its stage): nothing that came differs.
-	Kept   bool `json:"is_kept,omitempty"`
-	Filled bool `json:"is_filled,omitempty"`
+	Kept    bool   `json:"is_kept,omitempty"`
+	Filled  bool   `json:"is_filled,omitempty"`
 }
 
-// Noted is a row and what was said of it.
 type Noted struct {
-	Object string `json:"object"`
-	ID     string `json:"source_id"`
-	Name   string `json:"name,omitempty"` // the record's name here, or what its line names it
-	Note   string `json:"note"`
-	// Of a refused row: what it would be here, and the fields its refusal names, each with what
-	// the row has for it, to be put right where it is.
+	Object string         `json:"object"`
+	ID     string         `json:"source_id"`
+	Name   string         `json:"name,omitempty"`
+	Note   string         `json:"note"`
 	To     string         `json:"to,omitempty"`
 	Fields []string       `json:"fields,omitempty"`
 	Values map[string]any `json:"values,omitempty"`
@@ -147,8 +119,6 @@ type Noted struct {
 
 const samplesPer = 25
 
-// joinedMost is how many rows that joined another record the check names: every one, short of
-// a very large move, whose list then says it is the first of them.
 const joinedMost = 500
 
 func thousands(n int64) string {
@@ -159,7 +129,6 @@ func thousands(n int64) string {
 	return s
 }
 
-// check works out a load's check from its staging and the records it made, reading only.
 func (e *Engine) check(ctx context.Context, r *ImportRun, l *loader) (*Check, error) {
 	ch := &Check{Trial: l.dry, At: e.Stamp()}
 	states := map[string]map[string]int64{}
@@ -193,7 +162,6 @@ func (e *Engine) check(ctx context.Context, r *ImportRun, l *loader) (*Check, er
 	if err != nil {
 		return nil, err
 	}
-	// What the move made or changed, of anything: none, and every row matched what was here as it was.
 	var touched int64
 	for _, so := range r.Manifest.Objects {
 		om := l.maps[so.Name]
@@ -209,7 +177,6 @@ func (e *Engine) check(ctx context.Context, r *ImportRun, l *loader) (*Check, er
 			ch.Objects = append(ch.Objects, co)
 			continue
 		}
-		// What is here now, not what the load said it did: a record gone since is not across.
 		live := co.Made + co.Updated + co.Unchanged
 		if !l.dry && co.Object != "activity" && co.Object != "file" {
 			if live, err = e.alive(ctx, l, so.Name); err != nil {
@@ -225,7 +192,6 @@ func (e *Engine) check(ctx context.Context, r *ImportRun, l *loader) (*Check, er
 		}
 		ch.Objects = append(ch.Objects, co)
 	}
-	// How the CRM was set up: each part's rows there against those put back here.
 	for _, part := range r.Manifest.Setup {
 		co := CheckObject{Source: "setup/" + part.Table, Object: "setup", Said: part.Count, Rows: part.Count, Came: part.Count}
 		if !l.dry {
@@ -236,7 +202,6 @@ func (e *Engine) check(ctx context.Context, r *ImportRun, l *loader) (*Check, er
 		ch.Look += co.Look
 		ch.Objects = append(ch.Objects, co)
 	}
-	// People, not teams: a team there is no one to match.
 	for _, u := range r.Manifest.Users {
 		if u.Team || u.System {
 			continue
@@ -251,8 +216,6 @@ func (e *Engine) check(ctx context.Context, r *ImportRun, l *loader) (*Check, er
 			return nil, err
 		}
 	}
-	// What joined another record is every row that did: one that updated the record this run
-	// made of an earlier row is listed with them, so each count has its rows named.
 	for _, list := range []struct {
 		where string
 		into  *[]Noted
@@ -334,10 +297,6 @@ func (e *Engine) check(ctx context.Context, r *ImportRun, l *loader) (*Check, er
 	return ch, nil
 }
 
-// landed is how many records here the rows that came across are, of each object and in all:
-// a row that landed on a record another row of the run landed on adds none. Each record a run
-// made counts once, and each that was here before once, however many rows landed on it; a
-// trial, which keeps none of what it made, counts its made rows, and no row that joined one.
 func (l *loader) landed(ctx context.Context, ch *Check) (int64, error) {
 	at := map[string]*CheckObject{}
 	for i := range ch.Objects {
@@ -371,8 +330,6 @@ func (l *loader) landed(ctx context.Context, ch *Check) (int64, error) {
 	return n, err
 }
 
-// changedRecords are the first records that were here before a run and that its rows changed, each
-// field as it was and as it is, said as people read it.
 func (e *Engine) changedRecords(ctx context.Context, l *loader) ([]Changed, error) {
 	var out []Changed
 	var lines []string
@@ -414,8 +371,6 @@ func (e *Engine) changedRecords(ctx context.Context, l *loader) ([]Changed, erro
 	return out, err
 }
 
-// shown is a stored value as people read it: a link by the name of what it points at, a stage
-// by its name, money in whole units.
 func (l *loader) shown(ctx context.Context, f *Field, v any) any {
 	n, isID := v.(float64)
 	switch {
@@ -435,8 +390,6 @@ func (l *loader) shown(ctx context.Context, f *Field, v any) any {
 	return v
 }
 
-// touched is how many records that were here before this run its rows updated or joined: the
-// records of rows that did so, less those the run itself made.
 func (e *Engine) touched(ctx context.Context, l *loader) (int64, error) {
 	var ids []int64
 	err := Each(ctx, l.stage, `SELECT DISTINCT record_id FROM import_row WHERE (state = 'updated' OR state = 'merged' AND note NOT LIKE '%' || ?) AND record_id IS NOT NULL ORDER BY record_id`, []any{mergedBefore}, func(rows *sql.Rows) error {
@@ -457,8 +410,6 @@ func (e *Engine) touched(ctx context.Context, l *loader) (int64, error) {
 	return n, err
 }
 
-// rowName is what a row is called: what its own line holds in the fields that fill the name (a
-// file's name, an activity's subject), else the name of the record it became or joined here.
 func (e *Engine) rowName(ctx context.Context, l *loader, source string, record sql.NullInt64, content string) (string, error) {
 	om := l.maps[source]
 	if om == nil {
@@ -504,7 +455,6 @@ func (e *Engine) rowName(ctx context.Context, l *loader, source string, record s
 	return "", nil
 }
 
-// alive is how many of an object's rows that made, updated or found a record have it here now.
 func (e *Engine) alive(ctx context.Context, l *loader, object string) (int64, error) {
 	ids, err := l.records(ctx, object)
 	if err != nil {
@@ -531,7 +481,6 @@ func (e *Engine) alive(ctx context.Context, l *loader, object string) (int64, er
 	return n, nil
 }
 
-// records are the records an object's rows made, updated or found unchanged.
 func (l *loader) records(ctx context.Context, object string) ([]int64, error) {
 	var ids []int64
 	err := Each(ctx, l.stage, `SELECT record_id FROM import_row WHERE source_object = ? AND state IN ('made', 'updated', 'unchanged') AND record_id IS NOT NULL ORDER BY id`,
@@ -544,8 +493,6 @@ func (l *loader) records(ctx context.Context, object string) ([]int64, error) {
 	return ids, err
 }
 
-// compare holds what is here to the lines it came from: money totals, the open pipeline by
-// stage, and a sample of records field by field, each read back through the query builder.
 func (e *Engine) compare(ctx context.Context, l *loader, ch *Check) error {
 	c := l.c
 	for _, om := range l.order {
@@ -589,7 +536,6 @@ func (e *Engine) compare(ctx context.Context, l *loader, ch *Check) error {
 			}
 			continue
 		}
-		// Two rows of one record (a sheet's duplicates) are held to the last of them.
 		last := map[int64]int64{}
 		err = Each(ctx, l.stage, `SELECT record_id, max(id) FROM import_row WHERE source_object = ? AND state IN ('made', 'updated', 'unchanged', 'merged') AND record_id IS NOT NULL GROUP BY record_id`,
 			[]any{om.Source}, func(r *sql.Rows) error {
@@ -612,7 +558,6 @@ func (e *Engine) compare(ctx context.Context, l *loader, ch *Check) error {
 		for i := range rows {
 			ids[i] = rows[i].record
 		}
-		// Money, and the open pipeline: what the lines say, against what is stored.
 		for _, fm := range money {
 			f := target(c, om.To, fm.To)
 			sc := SumCheck{Object: om.To, Field: f.Name, Label: f.Label}
@@ -677,7 +622,6 @@ func (e *Engine) compare(ctx context.Context, l *loader, ch *Check) error {
 				}
 			}
 		}
-		// A sample, spread across the object.
 		step := max(1, len(rows)/samplesPer)
 		for i := 0; i < len(rows) && i/step < samplesPer; i += step {
 			sample, err := e.sample(ctx, l, om, o, rows[i].record, rows[i].id, rows[i].line, rows[i].state != "made" && om.Fill != "replace")
@@ -698,8 +642,6 @@ func (e *Engine) compare(ctx context.Context, l *loader, ch *Check) error {
 	return nil
 }
 
-// sample reads a record back as an Admin reads it and compares each mapped field with what
-// its line says, once shaped as the field takes it.
 func (e *Engine) sample(ctx context.Context, l *loader, om *ObjectMap, o *Object, record int64, id string, line bundle.Line, here bool) (*Sampled, error) {
 	c := l.c
 	var fields []string
@@ -780,7 +722,6 @@ func (e *Engine) sample(ctx context.Context, l *loader, om *ObjectMap, o *Object
 		if f.Type == "stage" {
 			p.Here = got[f.Name+".name"]
 		}
-		// A choice as people read it, on both sides.
 		if f.Type == "picklist" {
 			for _, v := range f.Values {
 				if v.Value == Str(have) && v.Label != "" {
@@ -795,7 +736,6 @@ func (e *Engine) sample(ctx context.Context, l *loader, om *ObjectMap, o *Object
 		p.Filled = !p.Same && !p.Kept && blankValue(want) && strings.TrimSpace(TextOf(raw)) == "" && ref == "" && !blankValue(have)
 		s.Fields = append(s.Fields, p)
 	}
-	// Whose it is: the person there against the person here, or the name it waits under.
 	if who := cmp.Or(line.Owner, ownerValue(om, &staged{line: line})); who != "" && o.Kind == "record" {
 		p := Pair{Field: "owner_id", Label: c.ByName["record"].byName["owner_id"].Label, Source: "owner", There: who}
 		for _, u := range l.r.Manifest.Users {
@@ -815,7 +755,6 @@ func (e *Engine) sample(ctx context.Context, l *loader, om *ObjectMap, o *Object
 			if waits != "" {
 				p.Here, p.Same = waits, true
 			} else {
-				// A sheet's owner column names someone here by email or by name.
 				p.Same = owner != 0 && (strings.EqualFold(email, who) || strings.EqualFold(name, who))
 			}
 		}
@@ -825,8 +764,6 @@ func (e *Engine) sample(ctx context.Context, l *loader, om *ObjectMap, o *Object
 	return s, nil
 }
 
-// thereName is what the source calls the record a link points at: the name its own line
-// gives it, found by its id there. Nothing when the line didn't come, or it has no name.
 func (e *Engine) thereName(ctx context.Context, l *loader, sf bundle.Field, text string) (string, error) {
 	object, id := sf.Lookup, text
 	if before, after, ok := strings.Cut(text, ":"); ok && l.maps[before] != nil {
@@ -840,8 +777,6 @@ func (e *Engine) thereName(ctx context.Context, l *loader, sf bundle.Field, text
 	return e.rowName(ctx, l, object, sql.NullInt64{}, content)
 }
 
-// given is what a line holds for the field a source field fills: what a person put right on
-// it, else its own value.
 func given(line bundle.Line, fm FieldMap) any {
 	if set, ok := line.Fields[putRight].(map[string]any); ok && set[fm.To] != nil {
 		return set[fm.To]
@@ -870,7 +805,6 @@ func money(v any, digits int) any {
 	return out
 }
 
-// ImportReport is a run's check: the move's once it is loaded, else its trial's.
 func (e *Engine) ImportReport(ctx context.Context, v *Viewer, id int64) (*Check, error) {
 	if err := OnlyAdmin(v); err != nil {
 		return nil, err
@@ -888,7 +822,6 @@ func (e *Engine) ImportReport(ctx context.Context, v *Viewer, id int64) (*Check,
 	return nil, Refuse(404, "This import has no check yet: it comes once a trial or the move has run.")
 }
 
-// CheckImport works a loaded run's check out again, from what is here now.
 func (e *Engine) CheckImport(ctx context.Context, v *Viewer, id int64) (*Check, error) {
 	if err := OnlyAdmin(v); err != nil {
 		return nil, err
@@ -918,7 +851,6 @@ func (e *Engine) CheckImport(ctx context.Context, v *Viewer, id int64) (*Check, 
 	return ch, err
 }
 
-// ImportRefused writes the rows that need a look as CSV: the object and id there, and why.
 func (e *Engine) ImportRefused(ctx context.Context, v *Viewer, id int64, w io.Writer) error {
 	if err := OnlyAdmin(v); err != nil {
 		return err
@@ -949,31 +881,21 @@ func (e *Engine) ImportRefused(ctx context.Context, v *Viewer, id int64, w io.Wr
 	return CmpErr(err, out.Error())
 }
 
-// Undid is what Undo did: the records, items and files it removed, and the records it left
-// because they were changed here since, or something that stays points at them.
 type Undid struct {
-	Removed int64  `json:"removed"`
-	Items   int64  `json:"items"`
-	Files   int64  `json:"files"`
-	Kept    int64  `json:"kept"`
-	Line    string `json:"line"`
-	// KeptLine says why the kept stayed; Stayed names the first of them.
+	Removed  int64    `json:"removed"`
+	Items    int64    `json:"items"`
+	Files    int64    `json:"files"`
+	Kept     int64    `json:"kept"`
+	Line     string   `json:"line"`
 	KeptLine string   `json:"kept_line,omitempty"`
 	Stayed   []Stayed `json:"stayed,omitempty"`
 	At       string   `json:"undone_at,omitempty"`
-	// Restored are the records that were here before and are put back as they were. What Undo
-	// does not take back, said so nobody thinks it did: Touched, the records that were here
-	// before and keep a change the move made because it was changed here again since; Made,
-	// the objects and fields the mapping made in Setup that are still there; Setup, the rows
-	// of setup a bundle put back.
-	Restored int64  `json:"restored,omitempty"`
-	Touched  int64  `json:"touched,omitempty"`
-	Made     []Made `json:"made,omitempty"`
-	Setup    int64  `json:"setup,omitempty"`
+	Restored int64    `json:"restored,omitempty"`
+	Touched  int64    `json:"touched,omitempty"`
+	Made     []Made   `json:"made,omitempty"`
+	Setup    int64    `json:"setup,omitempty"`
 }
 
-// Stayed is a record Undo left, and why: a person changed it or wrote on it here since
-// ("changed"), or a record that stays points at it ("pointed at").
 type Stayed struct {
 	Object string `json:"object"`
 	ID     int64  `json:"record_id"`
@@ -981,9 +903,6 @@ type Stayed struct {
 	Why    string `json:"why"`
 }
 
-// UndoImport removes what a run made, as a job: its items and files, then its records, the
-// newest first, but never a record a person changed or wrote on since, nor one that a record
-// that stays points at. What the run only matched or updated stays as it is.
 func (e *Engine) UndoImport(ctx context.Context, v *Viewer, id int64) (*ImportRun, error) {
 	if err := OnlyAdmin(v); err != nil {
 		return nil, err
@@ -1006,7 +925,6 @@ func (e *Engine) UndoImport(ctx context.Context, v *Viewer, id int64) (*ImportRu
 	return e.RunOf(ctx, id)
 }
 
-// undoJob does a slice of Undo.
 func (e *Engine) undoJob(ctx context.Context, j *Job) error {
 	var id int64
 	fmt.Sscan(j.About, &id)
@@ -1077,7 +995,6 @@ func (e *Engine) undoJob(ctx context.Context, j *Job) error {
 				if err != nil {
 					return err
 				}
-				// The sample's records go whatever was done to them since: none of them is the company's.
 				if keep && r.Kind != "sample" {
 					j.Progress["kept"]++
 					continue
@@ -1110,8 +1027,6 @@ func (e *Engine) undoJob(ctx context.Context, j *Job) error {
 				if err := w.Exec(`DELETE FROM record WHERE id = ?`, rec); err != nil {
 					return err
 				}
-				// What was said on it alone goes with it, and so does a thread of its own left with
-				// nothing said, though it lay on a record that stays.
 				if err := w.Exec(fmt.Sprintf(`DELETE FROM conversation WHERE id IN (%s) AND %s
 					AND (NOT EXISTS (SELECT 1 FROM conversation_link WHERE conversation_id = conversation.id) OR NOT EXISTS (SELECT 1 FROM item WHERE conversation_id = conversation.id))`, Ints(talk), e.talk.loose())); err != nil {
 					return err
@@ -1171,9 +1086,6 @@ func (e *Engine) undoJob(ctx context.Context, j *Job) error {
 	return e.Queue(ctx, e.db, "sweep_files", "", e.Now())
 }
 
-// putBack puts the records a run changed back as they were, the newest change first, and the
-// keys its rows gave them as it found them. A field changed here again since is left as it is
-// now, and its record counted as touched. It says whether it is done.
 func (e *Engine) putBack(ctx context.Context, j *Job, run int64, until time.Time) (bool, error) {
 	type change struct {
 		id, record int64
@@ -1222,7 +1134,6 @@ func (e *Engine) putBack(ctx context.Context, j *Job, run int64, until time.Time
 				}
 				j.Progress[map[bool]string{true: "touched", false: "restored"}[since]]++
 				if c.had {
-					// What the record holds again is what an earlier load left it.
 					var loaded sql.NullString
 					if err := w.Tx.QueryRowContext(w.Ctx, `SELECT loaded FROM external_ref WHERE ref = ?`, c.ref).Scan(&loaded); err != nil {
 						return err
@@ -1254,7 +1165,6 @@ func (e *Engine) putBack(ctx context.Context, j *Job, run int64, until time.Time
 	return false, nil
 }
 
-// asStored is a number read back from JSON as the integer it was stored as.
 func asStored(v any) any {
 	if n, ok := v.(float64); ok && n == float64(int64(n)) {
 		return int64(n)
@@ -1262,7 +1172,6 @@ func asStored(v any) any {
 	return v
 }
 
-// undoLine says what Undo removed: the records, and what came with them.
 func undoLine(u *Undid) string {
 	with := []string{}
 	if u.Items > 0 {
@@ -1278,7 +1187,6 @@ func undoLine(u *Undid) string {
 	return line + "."
 }
 
-// keptLine says why Undo left what it left.
 func keptLine(u *Undid) string {
 	changed, pointed := 0, 0
 	for _, s := range u.Stayed {
@@ -1299,8 +1207,6 @@ func keptLine(u *Undid) string {
 	return fmt.Sprintf("Kept %s changed here since, or that something here points at.", Count(int(u.Kept), "record"))
 }
 
-// stays says Undo leaves a record the run made: a person changed it or wrote on it since, or
-// a record that is not going with the run points at it.
 func (w *Work) stays(c *Catalog, run, rec int64) (bool, error) {
 	var by sql.NullInt64
 	var written int
@@ -1317,7 +1223,6 @@ func (w *Work) stays(c *Catalog, run, rec int64) (bool, error) {
 	}
 	for _, p := range c.Pointing(o) {
 		var n int
-		// What points at it from a record the run made and Undo will remove does not count.
 		err := w.Tx.QueryRowContext(w.Ctx, fmt.Sprintf(`SELECT EXISTS (SELECT 1 FROM %s t WHERE t.%s = ? AND t.id <> ?
 			AND NOT EXISTS (SELECT 1 FROM external_ref x WHERE x.record_id = t.id AND x.import_run_id = ? AND (SELECT updated_by FROM record WHERE id = t.id) IS NULL))`,
 			Ident(p.Field.Object.Table), Ident(p.Field.Column)), rec, rec, run).Scan(&n)
@@ -1331,8 +1236,6 @@ func (w *Work) stays(c *Catalog, run, rec int64) (bool, error) {
 	return false, nil
 }
 
-// ownersJob gives the records of people there to them here once they join: each tick, a
-// person whose email has appeared among llocal's people takes what waited for them.
 func (e *Engine) ownersJob(ctx context.Context, j *Job) error {
 	until := time.Now().Add(importSlice)
 	j.Next = e.Now().Add(time.Hour)
@@ -1361,8 +1264,6 @@ func (e *Engine) ownersJob(ctx context.Context, j *Job) error {
 	return nil
 }
 
-// hand gives a person here what waited under the name of one there, a slice at a time until
-// then: done once every record of theirs is.
 func (e *Engine) hand(ctx context.Context, source, user int64, until time.Time) (bool, error) {
 	c := e.Catalog()
 	owner, creator := c.ByName["record"].byName["owner_id"], c.ByName["record"].byName["created_by"]
@@ -1407,9 +1308,6 @@ func (e *Engine) hand(ctx context.Context, source, user int64, until time.Time) 
 	return true, err
 }
 
-// HandWaiting gives a person there who isn't here to someone who is: the kept mapping says so
-// for the source's next pull, and once moved, what waited under their name is that person's
-// now. For an Admin.
 func (e *Engine) HandWaiting(ctx context.Context, v *Viewer, id int64, source string, to int64) (*ImportPlan, error) {
 	if err := OnlyAdmin(v); err != nil {
 		return nil, err
@@ -1467,10 +1365,6 @@ func (e *Engine) HandWaiting(ctx context.Context, v *Viewer, id int64, source st
 
 func truth(v any) bool { return v == true || v == int64(1) }
 
-// RetryImportRow tries one refused row again by itself, with what a person gave it for the
-// fields its refusal named: in the trial as a trial, after the move for real. The values stay
-// with the row, so a move after the trial takes them too. It answers the check worked out
-// again. For an Admin.
 func (e *Engine) RetryImportRow(ctx context.Context, v *Viewer, id int64, object, sourceID string, set map[string]any) (*Check, error) {
 	if err := OnlyAdmin(v); err != nil {
 		return nil, err
@@ -1555,8 +1449,6 @@ func (e *Engine) RetryImportRow(ctx context.Context, v *Viewer, id int64, object
 	return ch, err
 }
 
-// ImportOwned are the rows a person there had, by name: what handing their records to someone
-// here hands. The first hundred. For an Admin.
 func (e *Engine) ImportOwned(ctx context.Context, v *Viewer, id int64, person string) ([]Noted, error) {
 	plan, err := e.ImportMapping(ctx, v, id)
 	if err != nil {
@@ -1589,8 +1481,6 @@ func (e *Engine) ImportOwned(ctx context.Context, v *Viewer, id int64, person st
 	return out, err
 }
 
-// Landed is a row of a move and what became of it: the record it is here, how it landed, and
-// why, where that is said.
 type Landed struct {
 	ID     string `json:"source_id"`
 	Name   string `json:"name"`
@@ -1600,8 +1490,6 @@ type Landed struct {
 	Row    int64  `json:"row"`
 }
 
-// ImportRows are an object's rows of a move, in the file's order, after the row given, a
-// hundred at a time: record by record, what came across. For an Admin.
 func (e *Engine) ImportRows(ctx context.Context, v *Viewer, id int64, object string, after int64) ([]Landed, error) {
 	if err := OnlyAdmin(v); err != nil {
 		return nil, err
@@ -1637,8 +1525,6 @@ func (e *Engine) ImportRows(ctx context.Context, v *Viewer, id int64, object str
 	return out, err
 }
 
-// EmptyLink is a link a move left empty: the row it is on, the field here, and what it
-// pointed at there, which didn't come.
 type EmptyLink struct {
 	Object string `json:"source_object"`
 	ID     string `json:"source_id"`
@@ -1648,9 +1534,6 @@ type EmptyLink struct {
 	To     string `json:"to"`
 }
 
-// ImportEmptyLinks are the links a move, or its trial, leaves empty, the first hundred: each
-// row's link whose record didn't come, by its field and what it pointed at. It only reads. For
-// an Admin.
 func (e *Engine) ImportEmptyLinks(ctx context.Context, v *Viewer, id int64) ([]EmptyLink, error) {
 	if err := OnlyAdmin(v); err != nil {
 		return nil, err
@@ -1718,7 +1601,6 @@ func (e *Engine) ImportEmptyLinks(ctx context.Context, v *Viewer, id int64) ([]E
 			if err != nil {
 				return nil, err
 			}
-			// A bundle's link names the object it points at, "Account:001X": what is said is its id there.
 			pointed := text
 			if before, after, ok := strings.Cut(text, ":"); ok && l.maps[before] != nil {
 				pointed = after

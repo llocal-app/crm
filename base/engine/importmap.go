@@ -15,52 +15,33 @@ import (
 	"github.com/llocal-app/crm/base/bundle"
 )
 
-// Mapping is how a source's objects, fields, values, stages and people become the CRM's,
-// kept for the source's next run. Most of it is decided before anyone looks: by name and by
-// type, by what was kept from the last run, and people by their email.
 type Mapping struct {
 	Objects []ObjectMap `json:"objects"`
 	Users   []UserMap   `json:"users"`
 }
 
-// ObjectMap is a source object and what its records become: an object's records, items on
-// timelines ("activity"), files on records ("file"), or nothing ("").
 type ObjectMap struct {
-	Source     string `json:"source"`
-	To         string `json:"to"`
-	Make       bool   `json:"make,omitempty"`       // a custom object is made for it, called Label
-	Label      string `json:"label,omitempty"`      // the source's label, and the made object's
-	Plural     string `json:"plural,omitempty"`     // the source's word for many of them, when it gives one: never kept
-	Duplicates string `json:"duplicates,omitempty"` // a spreadsheet's rows like a record already here: update (the default), skip or add
-	// Fill is what a row does to a record that was here before it: fill only what it lacks
-	// (""), or replace its values with the file's ("replace"). Defaults are a value for each
-	// field a record must have and its row lacks, by the field's name here.
-	Fill     string            `json:"fill,omitempty"`
-	Defaults map[string]string `json:"defaults,omitempty"`
-	Fields   []FieldMap        `json:"fields"`
-	// Suggest asks, of a mapping looked at and not kept, for its fields to be matched afresh:
-	// its object was changed on the page.
-	Suggest bool `json:"suggest,omitempty"`
-	// What follows is worked out each time, and never kept. Count is the rows the file or the
-	// pull holds; Said what the source says it has, where that is more; Unread the lines that
-	// could not be read as a record.
-	Count   int64  `json:"count"`
-	Said    int64  `json:"said,omitempty"`
-	Unread  int64  `json:"unread,omitempty"`
-	Problem string `json:"problem,omitempty"`
-	Note    string `json:"note,omitempty"`
-	NotRead string `json:"not_read,omitempty"` // why the pull could not read it
-	// Here is how many records of what it becomes are here already, which a move may touch;
-	// Needs, what this CRM asks every record or a stage for and nothing in the mapping gives.
-	Here  int64    `json:"here,omitempty"`
-	Needs []Needed `json:"needs,omitempty"`
-	// Matched is how a sheet's row finds a record it made before, or one here: by the sheet's
-	// own id column ("id"), or by what identifies it, as the duplicate rules do ("identity").
-	Matched string `json:"matched,omitempty"`
+	Source     string            `json:"source"`
+	To         string            `json:"to"`
+	Make       bool              `json:"make,omitempty"`
+	Label      string            `json:"label,omitempty"`
+	Plural     string            `json:"plural,omitempty"`
+	Duplicates string            `json:"duplicates,omitempty"`
+	Fill       string            `json:"fill,omitempty"`
+	Defaults   map[string]string `json:"defaults,omitempty"`
+	Fields     []FieldMap        `json:"fields"`
+	Suggest    bool              `json:"suggest,omitempty"`
+	Count      int64             `json:"count"`
+	Said       int64             `json:"said,omitempty"`
+	Unread     int64             `json:"unread,omitempty"`
+	Problem    string            `json:"problem,omitempty"`
+	Note       string            `json:"note,omitempty"`
+	NotRead    string            `json:"not_read,omitempty"`
+	Here       int64             `json:"here,omitempty"`
+	Needs      []Needed          `json:"needs,omitempty"`
+	Matched    string            `json:"matched,omitempty"`
 }
 
-// Needed is a field this CRM asks for that the other system does not fill: of every record,
-// or of those at a stage. Rows is how many rows lack it.
 type Needed struct {
 	Field string `json:"field"`
 	Label string `json:"label"`
@@ -68,73 +49,51 @@ type Needed struct {
 	Rows  int64  `json:"rows"`
 }
 
-// FieldMap is a source field and the field it fills: one of ours, one made for it, or none.
 type FieldMap struct {
-	Source string `json:"source"`
-	To     string `json:"to"`
-	Make   bool   `json:"make,omitempty"`
-	// Values maps a picklist's or a stage's values there to ours. A value that maps to
-	// nothing is added to our list as it is; a stage must map to one of ours.
+	Source  string            `json:"source"`
+	To      string            `json:"to"`
+	Make    bool              `json:"make,omitempty"`
 	Values  map[string]string `json:"values,omitempty"`
 	Type    string            `json:"type,omitempty"`
 	Label   string            `json:"label,omitempty"`
-	Seen    []string          `json:"seen,omitempty"` // the values it has there, for a picklist or a stage
+	Seen    []string          `json:"seen,omitempty"`
 	Problem string            `json:"problem,omitempty"`
 	Note    string            `json:"note,omitempty"`
-	// Adds are the values it has there that our picklist lacks, and will be given. NoMatch: it
-	// is left out because nothing here is like it, not because someone chose so.
-	Adds    []string `json:"adds,omitempty"`
-	NoMatch bool     `json:"no_match,omitempty"`
-	// Missing are the stages it has there with none here yet, each a line to fix; Nearest, for
-	// each, the stage here nearest it by probability, else by its place. By: of a field left
-	// out, the field there that fills what it would ("second").
+	Adds    []string          `json:"adds,omitempty"`
+	NoMatch bool              `json:"no_match,omitempty"`
 	Missing []string          `json:"missing,omitempty"`
 	Nearest map[string]string `json:"nearest,omitempty"`
 	By      string            `json:"by,omitempty"`
 }
 
-// UserMap is a person there and who has their records here: someone here (matched by email
-// or picked), or nobody yet, their name kept so the records follow them the day they join.
 type UserMap struct {
 	Source  string `json:"source"`
 	Name    string `json:"name"`
 	Email   string `json:"email,omitempty"`
 	To      int64  `json:"to,omitempty"`
 	Matched bool   `json:"is_matched,omitempty"`
-	By      string `json:"matched_by,omitempty"` // email, or name
+	By      string `json:"matched_by,omitempty"`
 	Records int64  `json:"records"`
-	// Team: a team there, not a person. Its records go to the team of its name here, when
-	// llocal has one (Matched).
-	Team bool `json:"is_team,omitempty"`
+	Team    bool   `json:"is_team,omitempty"`
 }
 
-// ImportPlan is a run's mapping as the screen shows it: each line with what is wrong (red)
-// and what is worth knowing, the room it will take, and what does not move.
 type ImportPlan struct {
-	Run      *ImportRun `json:"run"`
-	Mapping  Mapping    `json:"mapping"`
-	Kept     bool       `json:"is_kept"`
-	Problems int        `json:"problems"`
-	Rows     int64      `json:"rows"`
-	// Of is what the mapping moves, by kind: the records, counted as the check counts them,
-	// and the activities and files that come with them.
-	Of   Kinds `json:"of"`
-	Need int64 `json:"need_bytes"`
-	Free int64 `json:"free_bytes"`
-	// ByItself: llocal's schedule runs the CRM's work, so a pull or a load carries on with no
-	// page open. Made: what the mapping has made in Setup.
+	Run       *ImportRun          `json:"run"`
+	Mapping   Mapping             `json:"mapping"`
+	Kept      bool                `json:"is_kept"`
+	Problems  int                 `json:"problems"`
+	Rows      int64               `json:"rows"`
+	Of        Kinds               `json:"of"`
+	Need      int64               `json:"need_bytes"`
+	Free      int64               `json:"free_bytes"`
 	ByItself  bool                `json:"runs_by_itself"`
 	Made      []Made              `json:"made,omitempty"`
 	Pipelines []bundle.Pipeline   `json:"pipelines,omitempty"`
 	NotMoved  []bundle.Automation `json:"not_moved"`
-	// Earlier are the moves from Salesforce this export may be from, when its file does not say
-	// which org it is: the person says whether it is, and until then it is of its own.
-	Earlier []Earlier      `json:"earlier,omitempty"`
-	Drafted map[int]string `json:"drafted,omitempty"`
+	Earlier   []Earlier           `json:"earlier,omitempty"`
+	Drafted   map[int]string      `json:"drafted,omitempty"`
 }
 
-// activityFields are what an item takes from a source object mapped to activity: its own
-// columns, its words, and "on", the records it was on.
 var activityFields = []*Field{{Name: "kind", Label: "Type", Type: "picklist", Values: []Value{{Value: "note", Active: true}, {Value: "call", Active: true},
 	{Value: "email", Active: true}, {Value: "meeting", Active: true}}}, {Name: "direction", Label: "Direction", Type: "picklist", Values: []Value{{Value: "in", Active: true}, {Value: "out", Active: true}}},
 	{Name: "occurred_at", Label: "Date", Type: "datetime"}, {Name: "subject", Label: "Subject", Type: "text"}, {Name: "body", Label: "Body", Type: "long_text"},
@@ -144,7 +103,6 @@ var activityFields = []*Field{{Name: "kind", Label: "Type", Type: "picklist", Va
 
 var fileFields = []*Field{{Name: "name", Label: "File Name", Type: "text"}, {Name: "on", Label: "On", Type: "lookup", Lookup: "*"}}
 
-// targets are the fields a source field may fill: those a person may set, and the owner.
 func (c *Catalog) targets(to string) []*Field {
 	switch to {
 	case "activity":
@@ -175,10 +133,8 @@ func (c *Catalog) targets(to string) []*Field {
 	return out
 }
 
-// wholeName is a column holding a person's whole name, which fills their first and last.
 var wholeName = &Field{Name: "_name", Label: "Full name", Type: "text"}
 
-// split is a whole name as its first and last: the last word is the last name.
 func split(whole string) (first, last string) {
 	words := strings.Fields(whole)
 	if len(words) < 2 {
@@ -196,8 +152,6 @@ func target(c *Catalog, to, name string) *Field {
 	return nil
 }
 
-// norm is a name as two systems might both write it: no case, no spaces or underscores, no
-// custom suffix. "Close_Date__c", "closedate" and "Close Date" are one.
 func Norm(s string) string {
 	s = strings.TrimSuffix(strings.ToLower(s), "__c")
 	var b strings.Builder
@@ -221,15 +175,10 @@ func Singular(s string) string {
 	return s
 }
 
-// createdWords are a column's names for when a record was made there: it is kept as the
-// record's own created date, field or no field.
 var createdWords = map[string]bool{"createddate": true, "createdat": true, "createdon": true, "datecreated": true, "createdate": true, "created": true, "createtime": true}
 
-// activityWords are what other systems call an item's words.
 var activityWords = map[string]string{"description": "body", "notes": "body", "content": "body", "comments": "body", "message": "body", "text": "body", "textbody": "body"}
 
-// says is how well a source field says what it fills, where two would fill one: when a record
-// was made there yields to anything else, and a mail's date or an event's start says it best.
 func says(source string) int {
 	switch Norm(source) {
 	case "messagedate", "startdatetime":
@@ -241,8 +190,6 @@ func says(source string) int {
 	return 1
 }
 
-// suggest is a mapping for a manifest: the kept one's choices where it has them, the rest
-// by name and type.
 func (e *Engine) suggest(ctx context.Context, c *Catalog, r *ImportRun, kept *Mapping) (Mapping, error) {
 	m := &r.Manifest
 	sheet := r.Kind == "spreadsheet"
@@ -275,8 +222,6 @@ func (e *Engine) suggest(ctx context.Context, c *Catalog, r *ImportRun, kept *Ma
 		if sheet && om.Duplicates == "" {
 			om.Duplicates = "update"
 		}
-		// What each suggested target is filled by: two fields that would fill one leave it to the
-		// one that says it better, the other left out.
 		first := map[string]int{}
 		for _, sf := range so.Fields {
 			fm := FieldMap{Source: sf.Name, Type: sf.Type, Label: labelOf(sf.Label, sf.Name)}
@@ -307,7 +252,6 @@ func (e *Engine) suggest(ctx context.Context, c *Catalog, r *ImportRun, kept *Ma
 		}
 		out.Objects = append(out.Objects, om)
 	}
-	// People here by their email, then by their whole name where only one has it.
 	byEmail, byName := map[string]int64{}, map[string]int64{}
 	err := Each(ctx, e.db, `SELECT id, name, lower(email) FROM _user WHERE gone_at IS NULL`, nil, func(rows *sql.Rows) error {
 		var id int64
@@ -361,8 +305,6 @@ func (e *Engine) suggest(ctx context.Context, c *Catalog, r *ImportRun, kept *Ma
 	return out, err
 }
 
-// suggestField is what a source field fills, judged by its name and type: one of ours, or one
-// made for it where the object is made, or it is the other system's own or a sheet's column.
 func (c *Catalog) suggestField(om *ObjectMap, sf bundle.Field, m *bundle.Manifest, sheet bool) (string, bool) {
 	if om.Make {
 		return fieldName(sf), true
@@ -376,7 +318,6 @@ func (c *Catalog) suggestField(om *ObjectMap, sf bundle.Field, m *bundle.Manifes
 	return "", false
 }
 
-// fieldName is the name a field made for a source field will have: from its label, as Setup names one.
 func fieldName(sf bundle.Field) string {
 	name, err := named("", cmp.Or(sf.Label, sf.Name))
 	if err != nil {
@@ -385,7 +326,6 @@ func fieldName(sf bundle.Field) string {
 	return name
 }
 
-// objectFor is the object a source object's records most likely are.
 func (c *Catalog) objectFor(so bundle.Object) string {
 	if so.Becomes != "" && (so.Becomes == "activity" || so.Becomes == "file" || c.ByName[so.Becomes] != nil && c.ByName[so.Becomes].Stored()) {
 		return so.Becomes
@@ -411,7 +351,6 @@ func (c *Catalog) objectFor(so bundle.Object) string {
 	return ""
 }
 
-// fieldFor is the field of ours a source field most likely fills, of a type it can fill.
 func (c *Catalog) fieldFor(to string, sf bundle.Field, m *bundle.Manifest) string {
 	if to == "" {
 		return ""
@@ -438,7 +377,6 @@ func (c *Catalog) fieldFor(to string, sf bundle.Field, m *bundle.Manifest) strin
 	return ""
 }
 
-// fits says why a source field can't fill one of ours, or "".
 func fits(sf bundle.Field, f *Field, c *Catalog, m *bundle.Manifest) string {
 	is := func(types ...string) bool { return slices.Contains(types, sf.Type) }
 	words := map[string]string{"text": "text", "long_text": "text", "number": "a number", "currency": "money", "percent": "a percent", "date": "a day",
@@ -453,7 +391,6 @@ func fits(sf bundle.Field, f *Field, c *Catalog, m *bundle.Manifest) string {
 				return no
 			}
 		case is("text"):
-			// a sheet names what it points at: found by name, or by its id there
 		case !is("lookup"):
 			return no
 		case f.Lookup == "*" || sf.Lookup == "*":
@@ -486,8 +423,6 @@ func fits(sf bundle.Field, f *Field, c *Catalog, m *bundle.Manifest) string {
 	return ""
 }
 
-// labelOf is a thing's label, or, where the other system gives none but its name, its name as
-// people would say it.
 func labelOf(label, name string) string {
 	if label == "" || label == name {
 		return PlainName(name)
@@ -495,8 +430,6 @@ func labelOf(label, name string) string {
 	return label
 }
 
-// plainName is what people would call a name another system gives a thing with no label of
-// its own: "Region__c" is "Region", "AnnualRevenue" "Annual revenue", "organizations" "Organizations".
 func PlainName(name string) string {
 	var b strings.Builder
 	for i, r := range strings.ReplaceAll(strings.TrimSuffix(name, "__c"), "_", " ") {
@@ -521,8 +454,6 @@ func SourceObject(m *bundle.Manifest, name string) *bundle.Object {
 	return nil
 }
 
-// ImportMapping is a run's mapping: the one saved for it, else one suggested from the kept
-// one and the names and types, with what is wrong and worth knowing on each line.
 func (e *Engine) ImportMapping(ctx context.Context, v *Viewer, id int64) (*ImportPlan, error) {
 	if err := OnlyAdmin(v); err != nil {
 		return nil, err
@@ -539,7 +470,6 @@ func (e *Engine) ImportMapping(ctx context.Context, v *Viewer, id int64) (*Impor
 	if at, err := time.Parse(Stamp, ticked.String); err == nil {
 		p.ByItself = e.Now().Sub(at) < 20*time.Minute
 	}
-	// A run that stopped before it was read, a pull among them, has nothing staged to map.
 	if r.State == "receiving" || r.State == "failed" && (r.Source == "" || r.FailedIn == "receiving") {
 		return p, nil
 	}
@@ -558,9 +488,6 @@ func (e *Engine) ImportMapping(ctx context.Context, v *Viewer, id int64) (*Impor
 	return p, e.review(ctx, c, r, p)
 }
 
-// PreviewImportMapping works out a mapping as the page holds it, as a kept one is, and keeps it
-// nowhere and makes nothing: what it would move, what is red, what it needs. An object marked
-// Suggest has its fields matched afresh, its target having changed. For an Admin.
 func (e *Engine) PreviewImportMapping(ctx context.Context, v *Viewer, id int64, m Mapping) (*ImportPlan, error) {
 	p, err := e.ImportMapping(ctx, v, id)
 	if err != nil || len(p.Mapping.Objects) == 0 {
@@ -599,8 +526,6 @@ func (e *Engine) keptMapping(ctx context.Context, source string) (*Mapping, erro
 	return &m, json.Unmarshal([]byte(raw), &m)
 }
 
-// review fills in what is worked out: each object's count, each line's problem and note, the
-// values a picklist has there, how many records each person there had, the room it takes.
 func (e *Engine) review(ctx context.Context, c *Catalog, r *ImportRun, p *ImportPlan) error {
 	db, err := e.Staging(r.ID, false)
 	if err != nil {
@@ -664,7 +589,6 @@ func (e *Engine) review(ctx context.Context, c *Catalog, r *ImportRun, p *Import
 			}
 		}
 		p.Rows += om.Count
-		// An object still to be made is counted as the records it will hold.
 		p.Of.add(cmp.Or(om.To, "new"), om.Count)
 		filled, fills := map[string]string{}, map[string]string{}
 		for _, fm := range om.Fields {
@@ -683,18 +607,15 @@ func (e *Engine) review(ctx context.Context, c *Catalog, r *ImportRun, p *Import
 				}
 			}
 			if fm.To == "" && sf.ID {
-				// Not left out: each record keeps it as its id there, field or no field.
 				fm.Note = "id"
 				continue
 			}
 			if fm.To == "" && createdWords[Norm(sf.Name)] && om.To != "activity" && om.To != "file" {
-				// Not left out: it is when each record was made there, kept as when it was made here.
 				fm.Note = "created"
 				continue
 			}
 			if fm.To == "" {
 				if to := c.fieldFor(om.To, sf, &r.Manifest); to != "" && fills[to] != "" {
-					// Not lost: another field there fills what it would.
 					fm.Note, fm.By = "second", fills[to]
 				} else {
 					fm.NoMatch = !om.Make && to == ""
@@ -755,7 +676,6 @@ func (e *Engine) review(ctx context.Context, c *Catalog, r *ImportRun, p *Import
 					}
 				}
 				if f.Type == "stage" {
-					// A stage there that one here plainly is ("hold", On hold) is matched to it.
 					for _, v := range splitAll(seen) {
 						if like := c.stageLike(om.To, v); like != nil && fm.Values[v] == "" && c.stageNamed(om.To, v) == nil {
 							if fm.Values == nil {
@@ -805,8 +725,6 @@ func (e *Engine) review(ctx context.Context, c *Catalog, r *ImportRun, p *Import
 			m.Users[i].Records = owned[m.Users[i].Source]
 		}
 	}
-	// Each line drawn red is one: a stage there with none here is a line of its own, and so
-	// is each field a stage or every record needs.
 	for _, om := range m.Objects {
 		for _, fm := range om.Fields {
 			if fm.Problem != "" {
@@ -829,11 +747,6 @@ func (e *Engine) review(ctx context.Context, c *Catalog, r *ImportRun, p *Import
 	return err
 }
 
-// estimate is the disk a load of rows will take: measured on a generated bundle (docs/IMPORT.md
-// has the figures), the records, their registry rows, search and history of ids, as a share
-// of what their staged lines take plus some for each; and the write-ahead log's room, which
-// is as much again up to 64 MB. So a large move's figure is what was measured, and a move of
-// three records reads as small as it is.
 func estimate(rows, content int64) int64 {
 	kept := content*3/2 + rows*100
 	return kept + min(kept, 64<<20)
@@ -855,10 +768,6 @@ func label(c *Catalog, name string) string {
 	return map[string]string{"activity": "Activities", "file": "Files"}[name]
 }
 
-// distinct are the values a source field has in the rows staged, the commonest first: a
-// sheet's picklist or stage, which no manifest lists.
-// held are a picklist's values there: those it lists, then those its records hold that it
-// doesn't, as a picklist there that isn't restricted lets them.
 func held(ctx context.Context, db *sql.DB, object string, sf bundle.Field) ([]string, error) {
 	seen, err := distinct(ctx, db, object, sf.Name)
 	out := slices.Clone(sf.Values)
@@ -882,8 +791,6 @@ func distinct(ctx context.Context, db *sql.DB, object, field string) ([]string, 
 	return out, err
 }
 
-// values says what is wrong with how a source field's values map onto a picklist or a stage
-// of ours, and what is worth knowing: values that will be added, or matched by meaning.
 func (c *Catalog) values(object string, f *Field, fm *FieldMap, seen []string) (problem, note string, adds, missing []string) {
 	var added []string
 	for _, v := range seen {
@@ -921,8 +828,6 @@ func (c *Catalog) values(object string, f *Field, fm *FieldMap, seen []string) (
 	return "", "", nil, nil
 }
 
-// stageLike is the one stage of the object's pipelines whose name holds every word of a name
-// there: Zendesk's "hold" is On hold. None where two would.
 func (c *Catalog) stageLike(object, name string) *Stage {
 	want := strings.Fields(strings.ToLower(name))
 	var like *Stage
@@ -943,9 +848,6 @@ func (c *Catalog) stageLike(object, name string) *Stage {
 	return like
 }
 
-// nearest is the stage here nearest a stage there that has none of its name: of the same
-// kind (open, won or done, lost), by probability where both have one, else by its place
-// among those of its kind; the earlier of two as near.
 func (c *Catalog) nearest(object, name string, there []bundle.Stage) string {
 	kind := func(category string) string {
 		switch category {
@@ -1005,7 +907,6 @@ func (c *Catalog) nearest(object, name string, there []bundle.Stage) string {
 	return best
 }
 
-// stageNamed is a stage of the object's pipelines by its name.
 func (c *Catalog) stageNamed(object, name string) *Stage {
 	for _, p := range c.Pipelines {
 		if p.Object != object {
@@ -1020,9 +921,6 @@ func (c *Catalog) stageNamed(object, name string) *Stage {
 	return nil
 }
 
-// needs are the fields of ours a mapping leaves empty that a record must have: every record
-// of the object (a required field), or those at a stage that asks for it before a record may
-// stand there. A value given for those that lack it, or a column that fills it, answers one.
 func (e *Engine) needs(ctx context.Context, c *Catalog, db *sql.DB, om *ObjectMap, filled map[string]string) ([]Needed, error) {
 	o := c.ByName[om.To]
 	if o == nil {
@@ -1081,9 +979,6 @@ func (e *Engine) needs(ctx context.Context, c *Catalog, db *sql.DB, om *ObjectMa
 	return out, nil
 }
 
-// SaveImportMapping keeps a run's mapping for its source and makes what it says to make, in
-// Setup, as the person: the objects and fields, and the picklist values it adds. It answers
-// the mapping as it now stands.
 func (e *Engine) SaveImportMapping(ctx context.Context, v *Viewer, id int64, m Mapping) (*ImportPlan, error) {
 	if err := OnlyAdmin(v); err != nil {
 		return nil, err
@@ -1103,8 +998,6 @@ func (e *Engine) SaveImportMapping(ctx context.Context, v *Viewer, id int64, m M
 			return nil, Refuse(400, "What a duplicate does is update, skip or add.")
 		}
 	}
-	// A stage there given a new stage here is made in the object's default pipeline, among its
-	// open stages by its probability there.
 	for i := range m.Objects {
 		om := &m.Objects[i]
 		for j := range om.Fields {
@@ -1129,15 +1022,12 @@ func (e *Engine) SaveImportMapping(ctx context.Context, v *Viewer, id int64, m M
 			}
 		}
 	}
-	// What is made is made first, objects before fields, so a lookup made can point at an
-	// object made, and the mapping kept names them.
 	to := map[string]string{}
 	for i := range m.Objects {
 		om := &m.Objects[i]
 		so := SourceObject(&r.Manifest, om.Source)
 		if om.Make {
 			label := labelOf(om.Label, so.Name)
-			// Made already, by the last save of this mapping: the same object.
 			if name, err := named("", label); err == nil && e.Catalog().ByName[name] != nil && e.Catalog().ByName[name].Custom && e.Catalog().ByName[name].RemovedAt == "" {
 				om.To, om.Make = name, false
 			} else {
@@ -1155,8 +1045,6 @@ func (e *Engine) SaveImportMapping(ctx context.Context, v *Viewer, id int64, m M
 		}
 		to[om.Source] = om.To
 	}
-	// A field that can't be made as asked (it would point at what is left out) is not made as
-	// something else: it stays to be made, with what is wrong said on its line.
 	if err := e.review(ctx, e.Catalog(), r, &ImportPlan{Run: r, Mapping: m}); err != nil {
 		return nil, err
 	}
@@ -1217,7 +1105,6 @@ func (e *Engine) SaveImportMapping(ctx context.Context, v *Viewer, id int64, m M
 			r.Summary.Made = append(r.Summary.Made, Made{Object: om.To, Field: f.Name, Label: f.Label})
 		}
 	}
-	// Picklist values the source has and ours lacks are added to ours, at the end.
 	plan := &ImportPlan{Run: r, Mapping: m}
 	if err := e.review(ctx, e.Catalog(), r, plan); err != nil {
 		return nil, err
@@ -1273,8 +1160,6 @@ func (e *Engine) SaveImportMapping(ctx context.Context, v *Viewer, id int64, m M
 		keep.Users[i].Records, keep.Users[i].Matched, keep.Users[i].Team, keep.Users[i].By = 0, false, false, ""
 	}
 	raw, _ := json.Marshal(keep)
-	// A trial is of the mapping it ran with: once the mapping is another, the trial says nothing
-	// of what a move would do, and the run is to be tried again.
 	var was string
 	if err := Ignore(e.db.QueryRowContext(ctx, `SELECT mapping FROM import_mapping WHERE source = ?`, r.Source).Scan(&was), sql.ErrNoRows); err != nil {
 		return nil, err
@@ -1294,11 +1179,8 @@ func (e *Engine) SaveImportMapping(ctx context.Context, v *Viewer, id int64, m M
 	return e.ImportMapping(ctx, v, id)
 }
 
-// newStage is what a stage there maps to when a stage of its name is to be made here.
 const newStage = "+"
 
-// addStage makes a stage in an object's default pipeline, open, after the open stages of a
-// lower probability, or after every open one.
 func (e *Engine) addStage(ctx context.Context, v *Viewer, object, name string, prob *int64) error {
 	if e.Catalog().stageNamed(object, name) != nil {
 		return nil
@@ -1346,7 +1228,6 @@ func splitAll(values []string) []string {
 	return out
 }
 
-// madeType is the type of the field made for a source field of a type.
 func madeType(t string) string {
 	switch t {
 	case "stage":
@@ -1364,14 +1245,11 @@ func capital(s string) string {
 	return strings.ToUpper(s[:1]) + s[1:]
 }
 
-// Earlier is a source an earlier move came from, and when its first move began.
 type Earlier struct {
 	Source string `json:"source"`
 	At     string `json:"started_at"`
 }
 
-// earlier are the sources an export that does not say its org may be of: every other source a
-// move from the same system came from, oldest first. None for an export that says whose it is.
 func (e *Engine) earlier(ctx context.Context, r *ImportRun) ([]Earlier, error) {
 	own := ownExport(r.Kind, r.Summary.File)
 	if v := e.vendor(r.Kind); v == nil || v.Read == nil || r.IsPull || r.Summary.File == "" || r.Source != own && !strings.HasPrefix(r.Manifest.Source, ownExport(r.Kind, "")) {
@@ -1388,10 +1266,6 @@ func (e *Engine) earlier(ctx context.Context, r *ImportRun) ([]Earlier, error) {
 	return out, err
 }
 
-// SetImportSource says whose an export that does not say its org is: of the same system
-// as an earlier move (its source), whose records it then finds by their ids, or of its own
-// (its own source), which never finds another's. A trial is of the source it ran with. For an
-// Admin.
 func (e *Engine) SetImportSource(ctx context.Context, v *Viewer, id int64, source string) (*ImportPlan, error) {
 	if err := OnlyAdmin(v); err != nil {
 		return nil, err

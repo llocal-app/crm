@@ -5,7 +5,6 @@ import (
 	"slices"
 )
 
-// Rights are what a role may do with an object's records: object_access, one row.
 type Rights struct {
 	Create    bool `json:"create"`
 	Read      bool `json:"read"`
@@ -15,8 +14,6 @@ type Rights struct {
 	ModifyAll bool `json:"modify_all"`
 }
 
-// rights are what a person holding these roles may do with the object's records: what any of
-// them may.
 func (o *Object) rights(roles []string) Rights {
 	var r Rights
 	for _, role := range roles {
@@ -28,11 +25,6 @@ func (o *Object) rights(roles []string) Rights {
 
 var rank = map[string]int{"": 0, "read_only": 1, "hidden": 2}
 
-// held is a field to someone holding these roles, counting only those of them that may read
-// its object: hidden only if hidden for each, read-only unless one of them may change it and
-// has it neither hidden nor read-only; and hidden as well where it
-// is worked out from a field hidden from them. Where none of them may read its object (a
-// formula's way through a lookup) every role they hold counts.
 func (f *Field) held(roles []string) string {
 	if reading := slices.DeleteFunc(slices.Clone(roles), func(role string) bool { return f.readers != nil && !f.readers[role] }); len(reading) > 0 {
 		roles = reading
@@ -41,7 +33,7 @@ func (f *Field) held(roles []string) string {
 	for _, role := range roles {
 		held := f.roles[role]
 		if held == "" && f.editors != nil && !f.editors[role] {
-			held = "read_only" // the role may not change the object's records at all
+			held = "read_only"
 		}
 		if rank[held] < rank[least] {
 			least = held
@@ -57,7 +49,6 @@ func (f *Field) held(roles []string) string {
 	return least
 }
 
-// root is the record object whose records a detail object's belong to.
 func root(o *Object) *Object {
 	for o.Kind == "detail" && o.parent != nil {
 		o = o.parent.Target
@@ -65,9 +56,6 @@ func root(o *Object) *Object {
 	return o
 }
 
-// rules are the CRM's access: object_access, each object's default_access, who has a record
-// and the teams, and field_access, all read with the catalog. An Admin may do everything;
-// nobody (a nil viewer) may do nothing.
 type Rules struct{}
 
 func (Rules) Reach(v *Viewer, o *Object, change bool) Reach {
@@ -85,8 +73,6 @@ func (Rules) Reach(v *Viewer, o *Object, change bool) Reach {
 	case change && may.ModifyAll, !change && may.ViewAll, o.DefaultAccess == "edit", o.DefaultAccess == "read" && !change:
 		return Reach{All: true}
 	}
-	// Private, and what a parent's blank lookup leaves to it: the person's own records, those
-	// of the teams they are in, and for a Manager those of everyone who shares one.
 	return Reach{Users: append([]int64{v.ID}, v.Mates...), Teams: v.Teams}
 }
 
@@ -97,7 +83,6 @@ func (r Rules) May(v *Viewer, o *Object, act string) bool {
 	case v.Admin:
 		return true
 	case o.Kind == "detail":
-		// What belongs to a record is made and removed by whoever may change that record.
 		return !r.Reach(v, o, true).None()
 	}
 	may := o.rights(v.Roles)
@@ -114,9 +99,6 @@ func (Rules) Field(v *Viewer, f *Field) string {
 	return f.held(v.Roles)
 }
 
-// loadAccess reads object_access, field_access and team_object into the catalog, and works
-// out what each formula and roll-up reads, so that hiding a field hides what is worked out
-// from it, and keeps both out of search.
 func (c *Catalog) loadAccess(ctx context.Context, db Queryer) error {
 	rows, err := Table(ctx, db, `SELECT * FROM object_access ORDER BY role`)
 	if err != nil {
@@ -150,8 +132,6 @@ func (c *Catalog) loadAccess(ctx context.Context, db Queryer) error {
 		o := c.ByID[Num(r["object_id"])]
 		o.Teams = append(o.Teams, Num(r["team_id"]))
 	}
-	// Who may read each field's object: the objects of a shared table, or what a detail
-	// belongs to. A field of the registry's is on every object, so every role counts for it.
 	for _, f := range c.FieldByID {
 		if f.Object.Name == "record" {
 			continue
@@ -190,8 +170,6 @@ func (c *Catalog) loadAccess(ctx context.Context, db Queryer) error {
 	return nil
 }
 
-// called is what a record is called, to a viewer: nothing where its object's name field is
-// hidden from them.
 func (e *Engine) Called(v *Viewer, o *Object, name string) string {
 	if o.name != nil && e.Access.Field(v, o.name) == "hidden" {
 		return ""

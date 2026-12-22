@@ -11,38 +11,25 @@ import (
 	"time"
 )
 
-// ObjectAccess is what Setup's Access screen shows and changes of one object: its default,
-// what each role may do with its records, the teams they may be with, and for each field set
-// for a role whether it is hidden or read-only.
 type ObjectAccess struct {
-	Object        string                       `json:"object"`
-	Label         string                       `json:"label"`
-	DefaultAccess string                       `json:"default_access"`
-	Parent        string                       `json:"parent_field,omitempty"`
-	Rights        map[string]Rights            `json:"rights"`
-	Teams         []int64                      `json:"teams"`
-	Fields        map[string]map[string]string `json:"fields"`
-	// HiddenWith is, for a field kept from a role because what it is worked out from is hidden
-	// from that role, the field that hides it, by role: "expected_revenue": {"support": Amount}.
-	HiddenWith map[string]map[string]FieldRef `json:"hidden_with"`
-	// WorkedFrom is, for each formula and roll-up, every field it is worked out from, through
-	// other formulas and roll-ups too: what still shows a role its figures unless hidden as well.
-	WorkedFrom map[string][]FieldRef `json:"worked_from"`
-	// Others is, by role, what the role may do with a record it does not reach as its own: a
-	// colleague's, or for a Manager, one outside their teams.
-	Others map[string]Others `json:"others"`
+	Object        string                         `json:"object"`
+	Label         string                         `json:"label"`
+	DefaultAccess string                         `json:"default_access"`
+	Parent        string                         `json:"parent_field,omitempty"`
+	Rights        map[string]Rights              `json:"rights"`
+	Teams         []int64                        `json:"teams"`
+	Fields        map[string]map[string]string   `json:"fields"`
+	HiddenWith    map[string]map[string]FieldRef `json:"hidden_with"`
+	WorkedFrom    map[string][]FieldRef          `json:"worked_from"`
+	Others        map[string]Others              `json:"others"`
 }
 
-// Others is what a role may do with someone else's records.
 type Others struct {
 	Read   bool `json:"read"`
 	Edit   bool `json:"edit"`
 	Delete bool `json:"delete"`
 }
 
-// others asks the access hook, as the builder and the write path do, whether someone holding
-// only the role reaches every record of the object, to read and to change: through the record
-// it follows, where it follows one.
 func (e *Engine) others(o *Object, role string) Others {
 	v := &Viewer{Roles: []string{role}}
 	var every func(o *Object, change bool) bool
@@ -54,14 +41,12 @@ func (e *Engine) others(o *Object, role string) Others {
 	return Others{Read: every(o, false), Edit: change, Delete: change && o.rights(v.Roles).Delete}
 }
 
-// FieldRef is a field by its object and name, with the words a screen says it in.
 type FieldRef struct {
-	Object string `json:"object"`
-	Field  string `json:"field"`
-	Label  string `json:"label"`
-	Of     string `json:"of"` // its object's plural label
-	Type   string `json:"type"`
-	// SeenBy are the roles that may read it now (worked_from only).
+	Object string   `json:"object"`
+	Field  string   `json:"field"`
+	Label  string   `json:"label"`
+	Of     string   `json:"of"`
+	Type   string   `json:"type"`
 	SeenBy []string `json:"seen_by,omitempty"`
 }
 
@@ -69,8 +54,6 @@ func refTo(f *Field) FieldRef {
 	return FieldRef{Object: f.Object.Name, Field: f.Name, Label: f.Label, Of: f.Object.Plural, Type: f.Type}
 }
 
-// hiddenBy is the field, set hidden from the role, that a field is worked out from, through
-// other formulas and roll-ups if need be; nil when nothing it reads is hidden from the role.
 func hiddenBy(f *Field, role string, seen map[*Field]bool) *Field {
 	for _, x := range f.reads {
 		if seen[x] {
@@ -87,8 +70,6 @@ func hiddenBy(f *Field, role string, seen map[*Field]bool) *Field {
 	return nil
 }
 
-// workedFrom is every field a field reads, through those it reads in turn, never a lookup's
-// own field (the way to the records a roll-up counts) nor the field itself.
 func workedFrom(f *Field, roles []string) []FieldRef {
 	out, seen := []FieldRef{}, map[*Field]bool{f: true}
 	var walk func(*Field)
@@ -114,8 +95,6 @@ func workedFrom(f *Field, roles []string) []FieldRef {
 	return out
 }
 
-// AccessSettings are every object's access, and the roles Setup gives rights to: every role
-// but Admin, who may do everything and has no rows.
 type AccessSettings struct {
 	Roles   []string       `json:"roles"`
 	Objects []ObjectAccess `json:"objects"`
@@ -128,7 +107,6 @@ func OnlyAdmin(v *Viewer) error {
 	return nil
 }
 
-// Settings are the access settings, for an Admin.
 func (e *Engine) Settings(v *Viewer) (*AccessSettings, error) {
 	if err := OnlyAdmin(v); err != nil {
 		return nil, err
@@ -168,7 +146,6 @@ func (e *Engine) Settings(v *Viewer) (*AccessSettings, error) {
 	return out, nil
 }
 
-// SetObjectAccess changes an object's default, when given, and what each role given may do.
 func (e *Engine) SetObjectAccess(ctx context.Context, v *Viewer, object string, in ObjectAccess) error {
 	return e.ChangeAs(ctx, v, "access", "changed", func(tx *sql.Tx, c *Catalog) (string, any, error) {
 		o, err := c.Object(object)
@@ -200,7 +177,6 @@ func (e *Engine) SetObjectAccess(ctx context.Context, v *Viewer, object string, 
 	})
 }
 
-// SetFieldAccess makes a field hidden, read-only or neither ("") for each role given.
 func (e *Engine) SetFieldAccess(ctx context.Context, v *Viewer, object, field string, roles map[string]string) error {
 	return e.ChangeAs(ctx, v, "access", "changed", func(tx *sql.Tx, c *Catalog) (string, any, error) {
 		o, err := c.Object(object)
@@ -223,7 +199,6 @@ func (e *Engine) SetFieldAccess(ctx context.Context, v *Viewer, object, field st
 				return "", nil, Refuse(400, "A field is hidden, read_only, or neither (empty) for a role.")
 			}
 		}
-		// What search holds of it follows: a field hidden from any role is never in search.
 		for _, x := range c.Objects {
 			if x.Stored() && x.byName[f.Name] == f {
 				if err := e.Queue(ctx, tx, "reindex", fmt.Sprint(x.ID), e.Now()); err != nil {
@@ -235,7 +210,6 @@ func (e *Engine) SetFieldAccess(ctx context.Context, v *Viewer, object, field st
 	})
 }
 
-// SetTeamObjects says which objects' records a team may hold until someone takes them.
 func (e *Engine) SetTeamObjects(ctx context.Context, v *Viewer, team int64, objects []string) error {
 	return e.ChangeAs(ctx, v, "access", "changed", func(tx *sql.Tx, c *Catalog) (string, any, error) {
 		var name string
@@ -263,8 +237,6 @@ func (e *Engine) SetTeamObjects(ctx context.Context, v *Viewer, team int64, obje
 	})
 }
 
-// HandOn gives every record one person has to another, in slices by a job: for a person who
-// is gone from llocal, whose records stay theirs until then.
 func (e *Engine) HandOn(ctx context.Context, v *Viewer, from, to int64) error {
 	return e.ChangeAs(ctx, v, "people", "changed", func(tx *sql.Tx, c *Catalog) (string, any, error) {
 		var was, now string
@@ -283,10 +255,7 @@ func (e *Engine) HandOn(ctx context.Context, v *Viewer, from, to int64) error {
 	})
 }
 
-// handOn is a slice of HandOn: a bite of the records the person has, out of the bin and in
-// it, each with its line of history, until none is left.
 func (e *Engine) handOn(ctx context.Context, j *Job) error {
-	// "<from> <to> <by> <through>": the last is the AI connection it was asked through, if one.
 	var from, to, by int64
 	fmt.Sscan(j.About, &from, &to, &by)
 	about := strings.SplitN(j.About, " ", 4)
@@ -337,8 +306,6 @@ func (e *Engine) handOn(ctx context.Context, j *Job) error {
 	return nil
 }
 
-// Holdings are how many records, out of the bin, each of these people has: what Setup
-// offers to hand on for someone who is gone. For an Admin.
 func (e *Engine) Holdings(ctx context.Context, v *Viewer, people []int64) (map[int64]int64, error) {
 	if err := OnlyAdmin(v); err != nil {
 		return nil, err
@@ -356,7 +323,6 @@ func (e *Engine) Holdings(ctx context.Context, v *Viewer, people []int64) (map[i
 	})
 }
 
-// owned are the objects whose records someone has.
 func (c *Catalog) owned() []int64 {
 	var kinds []int64
 	for _, o := range c.Objects {
@@ -367,8 +333,6 @@ func (c *Catalog) owned() []int64 {
 	return kinds
 }
 
-// handOnSQL picks a bite of what one person has: by record_owner out of the bin, by
-// record_deleted in it.
 func HandOnSQL(c *Catalog) []string {
 	return []string{
 		fmt.Sprintf(`SELECT id FROM record WHERE object_id IN (%s) AND owner_id = ? AND deleted_at IS NULL AND owner_id IS NOT NULL LIMIT 500`, Ints(c.owned())),
@@ -382,7 +346,6 @@ func (e *Engine) HoldingsSQL(c *Catalog, people []int64) string {
 		Ints(kinds), Ints(people))
 }
 
-// AuditLine is one line of Setup's audit trail.
 type AuditLine struct {
 	ID        int64           `json:"id"`
 	At        string          `json:"changed_at"`
@@ -395,8 +358,6 @@ type AuditLine struct {
 	Detail    json.RawMessage `json:"detail"`
 }
 
-// Audit is who changed what in Setup and when, newest first: limit lines (100 unless set
-// lower) before the line with the id before, or the newest. For an Admin.
 func (e *Engine) Audit(ctx context.Context, v *Viewer, before int64, limit int) ([]AuditLine, error) {
 	if err := OnlyAdmin(v); err != nil {
 		return nil, err
