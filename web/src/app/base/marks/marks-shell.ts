@@ -92,6 +92,17 @@ export const glyphs = [
   ['chart-funnel', ['chart-funnel']],
   ['hash', ['chart-number']],
   ['chart-table', ['chart-table']],
+  ['chart-burn', ['chart-burn']],
+  ['chart-bands', ['chart-bands']],
+  ['chart-dots', ['chart-dots']],
+  ['chart-pairs', ['chart-pairs']],
+  ['chart-heat', ['chart-heat']],
+  ['chart-road', ['chart-road']],
+  ['star', ['star']],
+  ['star-on', ['starred']],
+  ['expand', ['full-screen']],
+  ['play', ['play']],
+  ['nest', ['nested']],
   ['key', ['access']],
 ] as const;
 

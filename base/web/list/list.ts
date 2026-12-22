@@ -2,15 +2,19 @@ import { Component, ElementRef, ViewEncapsulation, afterRenderEffect, computed, 
 import { NgComponentOutlet, NgTemplateOutlet } from '@angular/common';
 import { Title } from '@angular/platform-browser';
 import { Router, RouterLink } from '@angular/router';
-import { Api, Field, Filter, Rec, Totals, View, refusal } from '../api';
+import { Api, Field, Filter, Rec, Share, Standing, Totals, View, refusal } from '../api';
 import { again } from '../again';
 import { Board } from '../board/board';
+import { ListApi } from './api';
 import { FilterAdd, filterable, words } from './filters';
 import { Dialog } from '../form/form';
 import { num } from '../format';
 import { t } from '../i18n';
 import { app } from '../manifest';
 import { InputOf } from '../form/input';
+import { Shares } from '../share/shares';
+import { ShareButton, Star } from '../share/share';
+import { Bunch, Kids, groupable, linesOf, parentOf, roots } from './lines';
 import { Count, Glyph, Tile } from '../marks/marks';
 import { Pop } from '../marks/pop';
 import { RunFlow } from '../record/run-flow';
@@ -27,7 +31,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
   selector: 'app-list',
   styleUrl: './list.css',
   encapsulation: ViewEncapsulation.None,
-  imports: [State, Board, NgComponentOutlet, NgTemplateOutlet, RouterLink, Count, Dialog, FilterAdd, Glyph, InputOf, Pop, RunFlow, SameMerge, Table, Tile],
+  imports: [State, Board, NgComponentOutlet, NgTemplateOutlet, RouterLink, Count, Dialog, FilterAdd, Glyph, InputOf, Pop, RunFlow, SameMerge, ShareButton, Shares, Star, Table, Tile],
   template: `
     @if (o(); as o) {
       <div class="viewbar">
@@ -45,6 +49,10 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
           }
         </app-pop>
         <div class="viewbar-a">
+          @if (current(); as v) {
+            <app-star class="hide-phone" kind="view" [id]="v.id" [name]="v.name" [starred]="stars().has(v.id)" (changed)="api.catalog.reload()" />
+            @if (mayUpdate() && !api.cat()?.alone) {<app-share kind="view" [id]="v.id" [standing]="standing(v)" (changed)="api.catalog.reload()" />}
+          }
           @if (groupBy()) {
             <div class="seg worded hide-phone" role="group" [attr.aria-label]="t('list.layout', 'Layout')">
               <button type="button" [class.on]="!board()" [attr.aria-label]="t('list.as_list', 'As a list')" [attr.aria-pressed]="!board()" (click)="go({ as: 'list' })"><app-i m="as-list" [s]="18" />{{ t('list.list_word', 'List') }}</button>
@@ -103,6 +111,8 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
                 </div>
               </div>
             }
+            @if (!board() && groupFields().length) {<div class="fsheet-sort"><label for="groupby" class="meta">{{ t('list.group_by', 'Group by') }}</label>
+              <select id="groupby" #gs (change)="go({ g: gs.value })"><option value="" [selected]="!grouping()">{{ t('list.no_groups', 'No groups') }}</option>@for (f of groupFields(); track f.name) {<option [value]="f.name" [selected]="grouping() === f.name">{{ groupWord(f.name) }}</option>}</select></div>}
             @if (!board()) {<div class="fsheet-x"><ng-container *ngTemplateOutlet="exportT" /></div>}
             <div class="pop-f"><button type="button" class="btn quiet" (click)="fsheet.close(false); editing.set(undefined); adder.show(fg)"><app-i m="add" [s]="16" />{{ t('list.add_filter', 'Add filter') }}</button><span class="grow"></span><button type="button" class="btn" (click)="fsheet.close()">{{ t('common.done', 'Done') }}</button></div>
           </app-pop>
@@ -147,16 +157,12 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
               <h2 class="sheet-t">{{ t('list.save_view', 'Save this view') }}</h2>
               <form (submit)="$event.preventDefault(); save(saver)" [attr.aria-label]="t('list.save_view', 'Save this view')">
                 <div class="field"><label for="vn">{{ t('list.view_name', 'Name') }}</label><input id="vn" #vn autofocus [value]="viewName()" (focus)="named(vn)" (input)="viewName.set(vn.value)" /></div>
-                @if (api.me()?.is_admin && !api.cat()?.alone) {
-                  <div class="seg wide" role="radiogroup" [attr.aria-label]="t('list.who_sees', 'Who sees it')">
-                    <button type="button" role="radio" [class.on]="onlyMe()" [attr.aria-checked]="onlyMe()" (click)="onlyMe.set(true)"><app-i m="person" [s]="16" />{{ t('list.only_me', 'Only me') }}</button>
-                    <button type="button" role="radio" [class.on]="!onlyMe()" [attr.aria-checked]="!onlyMe()" (click)="onlyMe.set(false)"><app-i m="people" [s]="16" />{{ t('list.everyone', 'Everyone') }}</button>
-                  </div>
-                }
+                @if (!api.cat()?.alone) {<div class="field"><span class="field-label">{{ t('share.with', 'Shared with') }}</span><app-shares kind="view" [(shares)]="sharing" /></div>}
                 @if (saveError()) {<p class="field-error" role="alert">{{ saveError() }}</p>}
                 <div class="pop-f"><button type="button" class="btn quiet sm" (click)="saver.close()">{{ t('common.cancel', 'Cancel') }}</button><button class="btn primary sm" [disabled]="!viewName().trim()">{{ t('common.save', 'Save') }}</button></div>
               </form>
             </app-pop>
+            @if (onlyColumns()) {<button type="button" class="btn quiet sm" [title]="t('list.for_me_why', 'You see these columns here, and everyone else the view’s own')" (click)="keepColumns(columnNames())">{{ t('list.for_me', 'Keep for me') }}</button>}
             <button type="button" class="btn quiet sm reset" (click)="pick(current()!)">{{ t('list.reset', 'Reset') }}</button>
           </span>
         }
@@ -164,6 +170,12 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
           @if (board() && totals(); as tt) {
             <span class="boardsum"><span class="meta">{{ t('list.open', '{n, number} open', { n: tt.count }) }}</span>@if (sums()[0]; as s) {@if (tt.sums?.[s] != null) {<b>{{ api.money(tt.sums![s]!) }}</b>}}</span>
           } @else if (!board()) {
+            @if (arranging() && ownColumns() && !changed()) {<button type="button" class="btn quiet sm" (click)="keepColumns([])"><app-i m="undo" [s]="16" />{{ t('list.view_columns', 'The view’s own columns') }}</button>}
+            <button type="button" class="btn quiet sm hide-phone" #gb [class.on]="!!grouping()" aria-haspopup="menu" (click)="grouper.toggle(gb)"><app-i m="nested" [s]="18" />{{ grouping() ? t('list.by', 'By {field, lower}', { field: groupWord(grouping()) }) : t('list.group', 'Group') }}</button>
+            <app-pop #grouper role="menu" align="right">
+              <button type="button" role="menuitem" [class.on]="!grouping()" (click)="go({ g: '' })">{{ t('list.no_groups', 'No groups') }}@if (!grouping()) {<app-i m="done" [s]="16" class="cur" />}</button>
+              @for (f of groupFields(); track f.name) {<button type="button" role="menuitem" [class.on]="grouping() === f.name" (click)="go({ g: f.name })">{{ groupWord(f.name) }}@if (grouping() === f.name) {<app-i m="done" [s]="16" class="cur" />}</button>}
+            </app-pop>
             <button type="button" class="btn quiet sm" [class.on]="arranging()" [attr.aria-pressed]="arranging()" (click)="arranging.set(!arranging())"><app-i m="columns" [s]="18" />{{ t('list.columns', 'Columns') }}</button>
             <ng-container *ngTemplateOutlet="exportT" />
           }
@@ -199,7 +211,8 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
           </app-state>
         }
       } @else {
-        <app-table [class.reading]="reading()" [object]="o" [columns]="columns()" [arranging]="arranging()" [more]="unshown()" (column)="toggleColumn($event)" [rows]="rows()" [sort]="sort()" [totals]="totals()" [live]="lit()" [own]="kind().column()" [picks]="o.may.change || o.may.delete || !!acts().length" [(selected)]="selected" (sortBy)="sortBy($event)" (patched)="patch($event)" />
+        <app-table [class.reading]="reading()" [object]="o" [columns]="columns()" [arranging]="arranging()" [more]="unshown()" (column)="toggleColumn($event)" [rows]="rows()" [sort]="sort()" [totals]="totals()" [live]="lit()" [own]="kind().column()" [picks]="o.may.change || o.may.delete || !!acts().length" [(selected)]="selected" (sortBy)="sortBy($event)" (patched)="patch($event)"
+          [lines]="lines()" [by]="bunches() ? field(grouping()) : undefined" [nested]="tops() ? parent() : undefined" [opened]="opened()" [makes]="o.may.create" (fold)="fold($event)" (further)="further($event)" (unfold)="unfold($event)" (made)="showNew($event)" (order)="go({ cols: $event })" />
         <div #end class="pager" aria-hidden="true">@if (paging()) {<span class="dots"><i></i><i></i><i></i></span>}</div>
       }
 
@@ -269,8 +282,10 @@ export class List {
   readonly s = input<string>();
   readonly cols = input<string>();
   readonly q = input<string>();
+  readonly g = input<string>();
 
   protected readonly api = inject(Api);
+  private readonly lists = inject(ListApi);
   protected readonly shell = inject(Shell);
   private readonly router = inject(Router);
   private readonly toasts = inject(Toasts);
@@ -287,7 +302,9 @@ export class List {
   protected readonly o = computed(() => { const o = this.api.object(this.object()); return o?.views?.length ? o : undefined; });
   private readonly views = computed(() => (this.o()?.views ?? []).filter(v => v.layout !== 'board' && !(this.api.cat()?.alone && v.scope === 'mine' && v.is_standard)));
   protected readonly current = computed(() => this.views().find(v => String(v.id) === this.view()) ?? this.views().find(v => String(v.id) === this.remembered()) ?? this.views()[0]);
-  protected readonly shown = computed(() => this.views().filter((v, i) => v.is_standard || v.id === this.current()?.id || i < 4));
+  protected readonly shown = computed(() => this.views().filter((v, i) => v.is_standard || v.id === this.current()?.id || this.stars().has(v.id) || i < 4));
+  protected readonly stars = computed(() => new Set(this.api.me()?.starred_views ?? []));
+  protected standing(v: View): Standing { return { is_mine: !!v.is_mine, may_change: !!v.may_change, shared: v.shared ?? [], owner_id: v.owner_id }; }
   protected readonly folded = computed(() => this.views().filter(v => !this.shown().includes(v)));
 
   protected readonly filters = computed<Filter[]>(() => (this.f() != null ? JSON.parse(this.f()!) : (this.current()?.filters ?? [])));
@@ -306,8 +323,26 @@ export class List {
   protected readonly columns = computed(() => this.columnNames().flatMap(n => this.o()!.fields.filter(f => f.name === n)));
   protected readonly changed = computed(() => {
     const v = this.current();
-    return !!v && ((this.f() != null && !same(this.filters(), v.filters)) || (this.scope() != null && this.scope() !== v.scope) || (this.s() != null && !same(this.sort(), v.sort)) || (this.cols() != null && !same(this.cols()!.split(','), v.columns)));
+    return !!v && ((this.f() != null && !same(this.filters(), v.filters)) || (this.scope() != null && this.scope() !== v.scope) || (this.g() != null && this.g() !== (v.group_field ?? '')) || (this.s() != null && !same(this.sort(), v.sort)) || (this.cols() != null && !same(this.cols()!.split(','), v.columns)));
   });
+  protected readonly onlyColumns = computed(() => this.cols() != null && this.f() == null && this.scope() == null && this.s() == null && this.g() == null && !!this.api.me());
+  protected readonly ownColumns = computed(() => this.api.me()?.view_columns?.[this.current()?.id ?? 0]);
+  protected async keepColumns(names: string[]) {
+    await this.lists.keepColumns(this.current()!.id, names);
+    this.go({ cols: undefined, own: true });
+  }
+
+  protected readonly parent = computed(() => parentOf(this.o()));
+  protected field(name: string) { return this.o()?.fields.find(f => f.name === name); }
+  protected readonly groupFields = computed(() => (this.o()?.fields ?? []).filter(f => groupable(f, this.api.kind(f)) && f.type !== 'formula' && !['created_by', 'updated_by', 'is_closed'].includes(f.name) && !(this.api.cat()?.alone && f.name.startsWith('owner_'))));
+  protected groupWord(name: string) { const f = this.field(name); return f && f === this.parent() ? t('list.under_parent', 'Its {field, lower}', { field: f.label }) : (f?.label ?? ''); }
+  protected readonly grouping = computed(() => { const g = this.g() ?? this.current()?.group_field ?? ''; return this.field(g) ? g : ''; });
+  protected readonly bunches = signal<Bunch[] | undefined>(undefined);
+  protected readonly tops = signal<number[] | undefined>(undefined);
+  private readonly kids = signal(new Map<number, Kids>());
+  protected readonly opened = signal(new Set<number>());
+  protected readonly lines = computed(() => linesOf(this.rows(), this.bunches(), this.kids(), this.opened(), this.tops()));
+
   protected readonly bare = computed(() => this.state() === 'ready' && !this.rows().length && !this.narrowed() && !this.board());
   protected readonly narrowed = computed(() => this.filters().length > 0 || this.inScope() !== 'all' || !!this.q());
   protected readonly groupBy = computed(() => this.o()?.views?.find(v => v.board_field)?.board_field ?? this.o()?.fields.find(f => f.type === 'stage')?.name);
@@ -360,7 +395,7 @@ export class List {
   protected readonly exporting = signal(false);
   protected readonly bulkField = signal<Field | undefined>(undefined);
   protected readonly held = signal<Rec>({});
-  protected readonly onlyMe = signal(true);
+  protected readonly sharing = signal<Share[]>([]);
   protected readonly viewName = signal('');
   protected readonly saveError = signal('');
   private readonly names = signal<Record<number, string>>({});
@@ -419,7 +454,7 @@ export class List {
     });
     effect(() => {
       if (!this.o() || this.board()) return;
-      this.query(); this.asked();
+      this.query(); this.asked(); this.grouping();
       untracked(() => this.load());
     });
     effect(() => {
@@ -456,7 +491,8 @@ export class List {
     const o = this.o()!, mine = ++this.loads, key = o.name;
     if (key !== this.loaded) { this.rows.set([]); this.totals.set(undefined); this.state.set('loading'); }
     else if (!quiet) this.reading.set(true);
-    const q = { ...this.query(), fields: this.asked() };
+    const by = this.grouping(), nest = by && by === this.parent()?.name ? roots(by, this.query()) : undefined;
+    const q = { ...this.query(), fields: this.asked(), ...(nest ? { filters: nest } : {}) };
     try {
       const closes = !!o.fields.some(f => f.name === 'is_closed') && !q.filters.some(f => f.field === 'is_closed');
       const counted = (t: Promise<Totals>): Promise<Totals> => t.catch(e => (refusal(e).status === 400 ? { count: 0, uncounted: true } : Promise.reject(e)));
@@ -472,15 +508,21 @@ export class List {
         }
         return page;
       };
-      const [page, totals, open] = await Promise.all([upTo(), counted(this.api.totals(o.name, q, closes ? [] : this.sums())),
-        closes && this.sums().length ? counted(this.api.totals(o.name, { ...q, filters: [...q.filters, { field: 'is_closed', op: '=', value: false }] }, this.sums())) : undefined]);
+      const grouped = by && !nest && by !== this.parent()?.name;
+      const [page, totals, open] = await Promise.all([grouped ? this.bunched(by) : upTo(), counted(this.api.totals(o.name, { ...q, filters: this.query().filters }, closes ? [] : this.sums())),
+        closes && this.sums().length ? counted(this.api.totals(o.name, { ...q, filters: [...this.query().filters, { field: 'is_closed', op: '=', value: false }] }, this.sums())) : undefined]);
+      const under = nest ? await this.childrenOf(page.records.map(r => r['id'])) : undefined;
       if (mine !== this.loads) return;
       this.reading.set(false);
+      this.bunches.set('bunches' in page ? (page.bunches as Bunch[]) : undefined);
+      this.tops.set(nest ? page.records.map(r => r['id']) : undefined);
+      this.kids.set(under ?? new Map());
       this.rows.set(page.records);
       this.next.set(page.next);
       this.totals.set(open && !totals.uncounted ? { ...totals, sums: open.sums, open: true } : totals);
       this.state.set('ready');
       this.loaded = key;
+      if (nest) for (const id of this.opened()) if (under?.get(id)) this.reach(id);
       const here = new Set(page.records.map(r => r['id']));
       if ([...this.selected()].some(id => !here.has(id))) this.selected.set(new Set([...this.selected()].filter(id => here.has(id))));
     } catch (e) {
@@ -495,13 +537,54 @@ export class List {
     }
   }
 
+  private async bunched(by: string) {
+    const was = new Map((this.bunches() ?? []).map(b => [b.value, b])), each = 20;
+    const all = await this.lists.groups(this.o()!.name, { ...this.query(), fields: this.asked() }, this.sums(), by, each);
+    const bunches: Bunch[] = (all.groups ?? []).filter(g => g.count).map((g, i) => ({ ...g, ids: (g.records ?? []).map(r => r['id']), open: was.get(g.value)?.open ?? i < 25, next: g.next }));
+    return { records: (all.groups ?? []).flatMap(g => g.records ?? []), next: undefined, bunches };
+  }
+  protected async further(b: Bunch) {
+    const by = this.grouping(), at: Filter = b.value == null ? { field: by, op: 'blank' } : { field: by, op: '=', value: b.value };
+    const page = await this.api.list(this.o()!.name, { ...this.query(), filters: [...this.query().filters, at], fields: this.asked(), after: b.next, limit: 50 });
+    this.rows.update(rows => [...rows, ...page.records]);
+    this.bunches.update(all => all?.map(x => (x.value === b.value ? { ...x, ids: [...x.ids, ...page.records.map(r => r['id'])], next: page.next } : x)));
+  }
+  protected fold(b: Bunch) {
+    this.bunches.update(all => all?.map(x => (x.value === b.value ? { ...x, open: !x.open } : x)));
+    if (!b.open && !b.ids.length) this.further(b);
+  }
+  private async childrenOf(ids: number[]): Promise<Map<number, Kids>> {
+    const by = this.parent()!.name, q = this.query();
+    if (!ids.length) return new Map();
+    const all = await this.lists.groups(this.o()!.name, { scope: q.scope, filters: [...q.filters, { field: by, op: 'in', value: ids }] }, [], by, -1);
+    return new Map((all.groups ?? []).map(g => [g.value as number, { count: g.count }]));
+  }
+  protected unfold(id: number) {
+    const open = new Set(this.opened());
+    if (!open.delete(id)) { open.add(id); this.reach(id); }
+    this.opened.set(open);
+  }
+  private async reach(id: number) {
+    const q = this.query(), page = await this.api.list(this.o()!.name, { ...q, filters: [...q.filters, { field: this.parent()!.name, op: '=', value: id }], fields: this.asked(), limit: 200 });
+    const ids = page.records.map(r => r['id'] as number), under = await this.childrenOf(ids);
+    this.rows.update(rows => [...rows.filter(r => !ids.includes(r['id'])), ...page.records]);
+    this.kids.update(all => new Map([...all, ...under, [id, { count: ids.length, ids }]]));
+  }
+  protected async showNew(rec: Rec) {
+    await this.load(true);
+    this.lit.update(s => new Set(s).add(rec['id']));
+  }
+
   private async more() {
     if (!this.next() || this.paging()) return;
     this.paging.set(true);
     const mine = this.loads;
     try {
-      const page = await this.api.list(this.o()!.name, { ...this.query(), fields: this.asked(), after: this.next(), limit: 50 });
+      const nest = this.tops() ? roots(this.grouping(), this.query()) : undefined;
+      const page = await this.api.list(this.o()!.name, { ...this.query(), ...(nest ? { filters: nest } : {}), fields: this.asked(), after: this.next(), limit: 50 });
+      const ids = page.records.map(r => r['id'] as number), under = nest ? await this.childrenOf(ids) : undefined;
       if (mine !== this.loads) return;
+      if (under) { this.tops.update(all => [...(all ?? []), ...ids]); this.kids.update(all => new Map([...all, ...under])); }
       this.rows.update(rows => [...rows, ...page.records]);
       this.next.set(page.next);
     } finally {
@@ -509,7 +592,7 @@ export class List {
     }
   }
 
-  protected go(change: { view?: number; as?: string; f?: Filter[]; scope?: string; s?: string[]; cols?: string[]; q?: string }) {
+  protected go(change: { view?: number; as?: string; f?: Filter[]; scope?: string; s?: string[]; cols?: string[]; q?: string; g?: string; own?: boolean }) {
     const v = this.current();
     if (change.as) { localStorage.setItem(`${app.id}.as.${this.object()}`, change.as); this.layout.set(change.as); }
     const queryParams: Rec = {};
@@ -518,6 +601,8 @@ export class List {
     if (change.scope) queryParams['scope'] = change.scope === v?.scope ? null : change.scope;
     if (change.s) queryParams['s'] = v && same(change.s, v.sort) ? null : change.s.join(',');
     if (change.cols) queryParams['cols'] = v && same(change.cols, this.shownOf(v)) ? null : change.cols.join(',');
+    if (change.own) queryParams['cols'] = null;
+    if (change.g != null) queryParams['g'] = change.g === (v?.group_field ?? '') ? null : change.g;
     if (change.q != null) queryParams['q'] = change.q || null;
     this.router.navigate([], { queryParams, queryParamsHandling: 'merge', replaceUrl: true });
   }
@@ -539,7 +624,7 @@ export class List {
   }
 
   private shownOf(v?: View) {
-    return (v?.columns ?? []).filter(n => !(n.startsWith('owner_') && (this.api.cat()?.alone || this.inScope() === 'mine')));
+    return ((v && this.api.me()?.view_columns?.[v.id]) || v?.columns || []).filter(n => !(n.startsWith('owner_') && (this.api.cat()?.alone || this.inScope() === 'mine')));
   }
 
   protected toggleColumn(f: Field) {
@@ -553,7 +638,7 @@ export class List {
 
   protected mayUpdate() {
     const v = this.current();
-    return !!v && !v.is_standard && (v.is_mine || !!this.api.me()?.is_admin);
+    return !!v && !v.is_standard && !!v.may_change;
   }
 
   private offered = false;
@@ -566,14 +651,15 @@ export class List {
     this.offered = true;
     this.viewName.set(this.chips().map(c => `${c.label} ${c.value}`).join(', '));
     this.saveError.set('');
+    this.sharing.set([]);
   }
 
   private shape(v: View) {
-    return { scope: this.inScope(), filters: this.query().filters, columns: this.cols() != null ? this.cols()!.split(',') : v.columns, sort: this.sort(), layout: 'table' };
+    return { scope: this.inScope(), filters: this.query().filters, columns: this.cols() != null ? this.cols()!.split(',') : v.columns, sort: this.sort(), layout: 'table', group_field: this.grouping() || undefined };
   }
 
   protected async save(pop: Pop) {
-    const v = this.current()!, view = { name: this.viewName().trim(), is_mine: this.onlyMe() || !this.api.me()?.is_admin, ...this.shape(v) };
+    const v = this.current()!, view = { name: this.viewName().trim(), is_mine: true, shared: this.sharing(), ...this.shape(v) };
     try {
       const id = await this.api.saveView(this.object(), view);
       pop.close();

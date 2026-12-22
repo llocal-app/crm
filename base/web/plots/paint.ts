@@ -7,7 +7,7 @@ const tones: Record<string, string> = {
 };
 export const blue = 'var(--accent-fill)', mute = 'var(--chart-mute)';
 const toneOf = (k: Key, statuses: boolean) => (k.tone === 'open' && !statuses ? '' : (k.tone ?? ''));
-const ramp = (n: number, i: number) => (n < 2 ? blue : `oklch(from var(--accent-fill) ${(0.67 - (0.4 * i) / (n - 1)).toFixed(3)} c h)`);
+const ramp = (n: number, i: number) => (n < 2 ? blue : `oklch(from var(--accent-fill) calc(var(--ramp, .67) - ${((0.4 * i) / (n - 1)).toFixed(3)}) c h)`);
 export const toned = (tone: string | undefined, or: string) => tones[tone ?? ''] ?? or;
 
 export function paint(keys: Key[], series: boolean, tone: string): string[] {

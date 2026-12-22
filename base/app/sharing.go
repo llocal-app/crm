@@ -16,7 +16,7 @@ func (a *App) sharingRoutes(on shared) {
 	on.Delete("/api/shared/{kind}/{id}/star", a.As(a.star))
 	on.Tool("GET /api/audiences", kit.Tool{Name: "list_audiences", Title: "Who something may be shared with",
 		Description: "Who a saved report, dashboard or list view may be shared with: people, teams and what else {app} has, each kind (with) with the ids and names in it (who). Everyone signed in is with: everyone, where to_all says the person may.",
-		Input: Args(savedKind)})
+		Input:       Args(savedKind)})
 	on.Tool("GET /api/shared/{kind}/{id}", kit.Tool{Name: "read_sharing", Title: "Who a saved thing is shared with",
 		Description: "Whose a saved thing is, whom it is shared with and who of them may change it.", Input: Args(savedKind, "id integer: its id")})
 	on.Tool("PUT /api/shared/{kind}/{id}", kit.Tool{Name: "share", Title: "Share a saved thing",

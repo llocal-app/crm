@@ -1,7 +1,11 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, ViewEncapsulation, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { Api, Field, Filter, refusal } from '../api';
+import { Api, Field, Filter, Rec, Share, Standing, refusal } from '../api';
+import { Asks } from '../gadgets/asks';
+import { Mini } from '../plots/mini';
+import { ShareButton, Star } from '../share/share';
+import { Shares } from '../share/shares';
 import { Picked } from '../plots/plot';
 import { Chart } from './charts';
 import { FilterAdd, spanSaid, words } from '../list/filters';
@@ -11,7 +15,7 @@ import { app } from '../manifest';
 import { Count, Face, Glyph, Hidden, Meaning, Phrase, Tile } from '../marks/marks';
 import { Pop } from '../marks/pop';
 import { ReportRows } from './rows';
-import { Answer, At, Bucket, By, Cell, ChartKind, Dashboard, Definition, ReportsApi, Saved, Sending, allOf, chosen, count, counted, cuts, flows, fns, hiddenSaid, own, ringable, stages, unadded } from './api';
+import { Answer, At, Bucket, By, Cell, ChartKind, Dashboard, Definition, Kind, ReportsApi, Saved, Sending, allOf, chosen, count, counted, cuts, flows, fns, hiddenSaid, own, plotted, ringable, stages, unadded } from './api';
 import { Dialog, Toasts } from '../../ui';
 
 type Load = { state: 'loading' } | { state: 'ready'; value: Answer } | { state: 'failed'; said: string; status: number; field?: string };
@@ -20,13 +24,29 @@ interface Offered { name: string; field: Field; label: string }
 
 const kinds = (): [ChartKind, string, Meaning][] => [
   ['number', t('report.kind_number', 'One number'), 'chart-number'], ['bars', t('report.kind_bars', 'Bars'), 'chart-bars'], ['stacked', t('report.kind_stacked', 'Stacked bars'), 'chart-columns'], ['line', t('report.kind_line', 'A line over time'), 'chart-line'],
-  ['ring', t('report.kind_ring', 'A ring'), 'chart-share'], ['funnel', t('report.kind_funnel', 'A funnel'), 'chart-funnel'], ['table', t('report.kind_table', 'A table'), 'chart-table'],
+  ['ring', t('report.kind_ring', 'A ring'), 'chart-share'], ['funnel', t('report.kind_funnel', 'A funnel'), 'chart-funnel'], ['pairs', t('report.kind_pairs', 'Pairs'), 'chart-pairs'], ['bands', t('report.kind_bands', 'Bands over time'), 'chart-bands'],
+  ['heat', t('report.kind_heat', 'A heat map'), 'chart-heat'], ['calendar', t('report.kind_calendar', 'A calendar'), 'calendar'], ['road', t('report.kind_road', 'A road map'), 'chart-road'],
+  ['burn', t('report.kind_burn', 'A burndown'), 'chart-burn'], ['dots', t('report.kind_dots', 'Dots'), 'chart-dots'], ['table', t('report.kind_table', 'A table'), 'chart-table'],
 ];
+
+const fits = (k: ChartKind, a: Answer | undefined): boolean => {
+  if (a?.kind) return k === 'table' || k === a.chart;
+  const first = a?.levels[0], dated = first?.kind === 'date' && first.by !== 'age', two = (a?.values.length === 2 && a.values[0].kind === a.values[1].kind && !a.columns) || (a?.columns?.length === 2 && (a.values.length ?? 0) < 2);
+  switch (k) {
+    case 'pairs': return !!first && two && a!.rows.length < 40;
+    case 'bands': return dated && !!a?.columns && (a?.rows.length ?? 0) > 2;
+    case 'heat': return !!a?.columns && !!first;
+    case 'calendar': return dated && first?.by === 'day';
+    case 'road': return !!first && ['date', 'datetime'].includes(a?.values[0]?.kind ?? '');
+    case 'burn': case 'dots': return false;
+  }
+  return true;
+};
 
 @Component({
   selector: 'app-report',
-  imports: [Chart, Count, Dialog, Face, FilterAdd, Glyph, Hidden, NgTemplateOutlet, Phrase, Pop, ReportRows, RouterLink, Tile],
-  styleUrl: './reports.css',
+  imports: [Asks, Chart, Count, Dialog, Face, FilterAdd, Glyph, Hidden, Mini, NgTemplateOutlet, Phrase, Pop, ReportRows, RouterLink, ShareButton, Shares, Star, Tile],
+  styleUrls: ['./reports.css', '../gadgets/gadgets.css'],
   encapsulation: ViewEncapsulation.None,
   host: { '(document:pointermove)': 'dragged($event)', '(document:pointerup)': 'dropped()', '(document:keydown.escape)': 'drag.set(undefined)' },
   template: `
@@ -35,6 +55,10 @@ const kinds = (): [ChartKind, string, Meaning][] => [
       <div class="card state" role="status"><app-i m="report" [s]="24" /><h2>{{ t('report.lost', 'No such report') }}</h2><p>{{ lost() }}</p><div class="state-a"><a class="btn primary" routerLink="/reports">{{ t('report.all', 'All reports') }}</a></div></div>
     } @else if (!def()) {
       @if (id() === 'new') {
+        @if (reports.kinds().length) {
+          <h1 class="rp-new-h">{{ t('report.ready_drawn', 'Ready drawn') }}</h1>
+          <div class="rp-objs rp-kindset">@for (k of reports.kinds(); track k.name) {<button type="button" class="card rp-obj" [title]="k.about" (click)="start(k)"><app-mini [kind]="k.chart" [object]="k.object" /><b>{{ k.title }}</b></button>}</div>
+        }
         <h1 class="rp-new-h">{{ t('report.what_about', 'What is it about?') }}</h1>
         <div class="rp-objs">
           @for (o of objects(); track o.name) {
@@ -50,13 +74,14 @@ const kinds = (): [ChartKind, string, Meaning][] => [
       @let o = object();
       <header class="rp-head">
         <div class="rp-t">
-          <h1>{{ name() || t('report.new', 'New report') }}</h1>
+          <h1>{{ name() || computed()?.title || t('report.new', 'New report') }}@if (saved(); as s) {<app-star kind="report" [id]="s.id" [name]="s.name" [starred]="!!s.is_starred" />}</h1>
           <p class="meta">
-            @if (saved(); as s) {{{ s.folder || t('saved.yours', 'Only you') }}} @else {{{ t('report.not_saved', 'Not saved') }}}
+            @if (saved(); as s) {{{ s.folder || (s.template || s.shared.length ? t('share.shared', 'Shared') : t('saved.yours', 'Only you')) }}} @else {{{ t('report.not_saved', 'Not saved') }}}
             @if (answer(); as a) {@if (!a.hidden?.length) { · {{ noun(a.count) }}}@if (a.sampled) { {{ t('report.of_newest', 'of the newest {n, number}', { n: 2000 }) }} · <button type="button" class="rp-lnk" (click)="whole.set(true)">{{ t('report.count_all', 'Count them all') }}</button>}}
           </p>
         </div>
         <div class="rp-acts">
+          @if (saved(); as s) {@if (s.may_change && !api.cat()?.alone) {<app-share kind="report" [id]="s.id" [standing]="s" [ready]="!!s.template" (changed)="reshared($event)" />}}
           <button type="button" class="btn icon" #mb [attr.aria-label]="t('report.menu', 'Export, send and more')" [title]="t('report.menu', 'Export, send and more')" aria-haspopup="menu" (click)="more.toggle(mb)"><app-i m="more" /></button>
           <app-pop #more role="menu" align="right">
             @if (answer() && !answer()!.hidden?.length) {
@@ -67,7 +92,7 @@ const kinds = (): [ChartKind, string, Meaning][] => [
               <button type="button" role="menuitem" (click)="openSending()"><app-i m="send" [s]="18" />{{ t('report.schedule', 'Send on a schedule') }}</button>
               <button type="button" role="menuitem" class="only-phone" #adm (click)="boards(adm)"><app-i m="dashboard" [s]="18" />{{ t('report.to_dashboard', 'Add to dashboard') }}</button>
               @if (!blocked()) {<button type="button" role="menuitem" #cp (click)="saveAs(cp)"><app-i m="copy" [s]="18" />{{ t('report.copy', 'Save a copy') }}</button>}
-              @if (s.may_change) {<hr /><button type="button" role="menuitem" (click)="asking.set(true)"><app-i m="delete" [s]="18" />{{ t('common.delete', 'Delete') }}</button>}
+              @if (s.may_give) {<hr /><button type="button" role="menuitem" (click)="asking.set(true)"><app-i m="delete" [s]="18" />{{ t('common.delete', 'Delete') }}</button>}
             }
           </app-pop>
           @if (saved() && !blocked()) {<button type="button" class="btn hide-phone" #ad (click)="boards(ad)"><app-i m="dashboard" [s]="18" />{{ t('report.to_dashboard', 'Add to dashboard') }}</button>}
@@ -91,13 +116,8 @@ const kinds = (): [ChartKind, string, Meaning][] => [
           </app-pop>
           <app-pop #saver look="pop savepop" role="dialog" [label]="t('report.save_label', 'Save the report')" align="right" (closed)="popOpen.set(false)">
             <div class="field"><label for="rp-name">{{ t('common.name', 'Name') }}</label><input id="rp-name" autofocus [value]="name()" #nm (input)="typedName.set(nm.value)" (keydown.enter)="keep()" /></div>
-            <div class="field"><span class="field-label">{{ t('list.who_sees', 'Who sees it') }}</span>
-              <div class="rp-folders" role="radiogroup" [attr.aria-label]="t('list.who_sees', 'Who sees it')">
-                <button type="button" role="radio" class="chip" [class.on]="folder() === ''" [attr.aria-checked]="folder() === ''" (click)="folder.set('')">{{ t('list.only_me', 'Only me') }}</button>
-                @for (f of folders(); track f) {<button type="button" role="radio" class="chip" [class.on]="folder() === f" [attr.aria-checked]="folder() === f" (click)="folder.set(f)">{{ f }}</button>}
-              </div>
-              <label class="rp-nfl"><app-i m="add" [s]="14" /><input class="in rp-nf" [placeholder]="t('report.or_folder', 'Or a new shared folder')" [attr.aria-label]="t('report.a_folder', 'A new shared folder')" #nf (input)="folder.set(nf.value.trim())" /></label>
-            </div>
+            @if (!api.cat()?.alone) {<div class="field"><span class="field-label">{{ t('share.with', 'Shared with') }}</span><app-shares kind="report" [(shares)]="sharing" /></div>}
+            <div class="field"><label for="rp-folder">{{ t('report.folder', 'Folder') }}</label><input id="rp-folder" class="in" list="rp-folders" [value]="folder()" [placeholder]="t('report.no_folder', 'None')" #nf (input)="folder.set(nf.value.trim())" /><datalist id="rp-folders">@for (f of folders(); track f) {<option [value]="f"></option>}</datalist></div>
             @if (wrong()) {<p class="field-error" role="alert">{{ wrong() }}</p>}
             <div class="pop-f"><button type="button" class="btn sm" (click)="saver.close()">{{ t('common.cancel', 'Cancel') }}</button><button type="button" class="btn primary sm" [disabled]="!typedName().trim()" (click)="keep()">{{ t('common.save', 'Save') }}</button></div>
           </app-pop>
@@ -114,7 +134,7 @@ const kinds = (): [ChartKind, string, Meaning][] => [
               <span class="chip rp-rec"><app-tile [object]="d.object" size="xs" />{{ o?.plural_label ?? d.object }}</span>
               @if (d.with) {
                 <button type="button" class="chip" [attr.aria-label]="t('report.without', 'Without {beside}', { beside: withLabel() })" (click)="setWith('')"><app-phrase [of]="parts('report.with_chip', 'with {beside}', { beside: bold(withLabel()) })" /><app-i m="remove" [s]="12" [b]="true" /></button>
-              } @else if (related().length) {
+              } @else if (related().length && !d.kind) {
                 <button type="button" class="chipadd" #wb [attr.aria-label]="t('report.add_related', 'Add a related object')" [title]="t('report.with_related', 'With a related object')" aria-haspopup="menu" (click)="withs.toggle(wb)"><app-i m="add" [s]="14" [b]="true" /></button>
                 <app-pop #withs role="menu">
                   <div class="cmenu-h">{{ t('report.with_menu', 'With') }}</div>
@@ -123,6 +143,9 @@ const kinds = (): [ChartKind, string, Meaning][] => [
               }
             </div>
           </section>
+          @if (computed(); as k) {
+            <section><h3>{{ k.title }}</h3><app-asks [asks]="asks()" [told]="told()" (toldChange)="tell($event)" /></section>
+          }
           @for (w of wells(); track w.key) {
             <section class="rp-well" [class.over]="drag()?.over === w.key" [class.can]="drag() && takes(w.key, drag()!.name)" [attr.data-well]="w.key">
               <h3>{{ w.label }}</h3>
@@ -179,6 +202,7 @@ const kinds = (): [ChartKind, string, Meaning][] => [
               </div>
             </div>
           </app-pop>
+          @if (!d.kind) {
           <div class="rp-palh hide-phone">
             <h3>{{ t('formula.fields', 'Fields') }} <span class="meta">{{ t('report.drag_in', 'drag one in') }}</span></h3>
             <input class="in fadd-q" [placeholder]="t('setup.fields.find', 'Find a field')" [attr.aria-label]="t('report.find_drag', 'Find a field to drag')" #pq (focus)="bp.scrollTop = bp.scrollHeight" (input)="palette.set(pq.value)" />
@@ -195,6 +219,7 @@ const kinds = (): [ChartKind, string, Meaning][] => [
               }
             </app-pop>
           </section>
+          }
         </aside>
         }
 
@@ -230,6 +255,8 @@ const kinds = (): [ChartKind, string, Meaning][] => [
             @case ('failed') {
               @if (status() === 403) {
                 <section class="card state" role="status"><app-i m="hidden" [s]="24" /><h2>{{ said() }}</h2><p>{{ t('report.ask_admin', 'An Admin can give your role access.') }}</p></section>
+              } @else if (status() === 400 && gone() && d.kind) {
+                <section class="card state" role="status"><app-i m="adjust" [s]="24" /><h2>{{ said() }}</h2><div class="state-a only-phone"><button type="button" class="btn primary" (click)="editing.set(true)">{{ t('dash.set', 'Set it up') }}</button></div></section>
               } @else if (status() === 400 && gone()) {
                 <section class="card state" role="status"><app-i m="report" [s]="24" /><h2>{{ t('report.gone_field', 'A field is gone') }}</h2><p>{{ said() }}</p>
                   <div class="state-a"><button type="button" class="btn primary" (click)="strip(gone()!)"><app-i m="remove" [s]="18" />{{ t('report.strip', 'Remove it from the report') }}</button></div></section>
@@ -257,7 +284,7 @@ const kinds = (): [ChartKind, string, Meaning][] => [
                   <section class="card rp-chart" [class.fresh]="fresh()" [attr.aria-label]="t('report.chart', 'Chart')">
                     <ng-container *ngTemplateOutlet="kindRow" />
                     <div class="rp-ch">
-                      @if (a.values.length > 1) {
+                      @if (a.values.length > 1 && !drawnWhole()) {
                         <div class="seg rp-figs" role="tablist" [attr.aria-label]="t('report.which_figure', 'Which figure')">@for (v of a.values; track $index) {<button type="button" role="tab" [class.on]="fig() === $index" [attr.aria-selected]="fig() === $index" (click)="fig.set($index)">{{ v.label }}</button>}</div>
                       } @else {<h2>{{ soFar(a.levels[0]?.by === 'reached' ? t('chart.reached', 'Reached') : (a.values[0]?.label ?? count())) }}</h2>}
                       @if (a.values[fig()]?.hours) {<span class="meta rp-hours" [title]="own(a.lists)?.hours?.() ?? ''">{{ t('report.hours', 'business hours') }}</span>}
@@ -265,7 +292,8 @@ const kinds = (): [ChartKind, string, Meaning][] => [
                       <span class="grow"></span>
                       @if (kind() !== 'number' && !unadded(a, fig())) {<b class="rp-total" [title]="t('report.all_of', 'All {objects}', { objects: a.noun[1] })">{{ total(a) }}</b>}
                     </div>
-                    @if (!a.count) {
+                    @if (severalOf(a); as many) {<p class="rp-several"><app-i m="info" [s]="14" />{{ t('report.counts_each', 'A record with several {field, lower} counts under each; the total counts it once.', { field: many }) }}</p>}
+                    @if (!a.count && !(a.kind && a.rows.length)) {
                       <div class="state small"><span class="lg"><app-i m="report" [s]="24" /></span><p>{{ t('report.nothing', 'Nothing matches.') }}@if (d.filters?.length) { {{ t('report.fewer_filters', 'Take a filter away to see more.') }}}</p></div>
                     } @else {
                       <app-chart [answer]="a" [kind]="kind()" [figure]="fig()" [running]="!!d.running" (picked)="drill.set($event)" />
@@ -294,7 +322,7 @@ const kinds = (): [ChartKind, string, Meaning][] => [
                           <ng-container *ngTemplateOutlet="row; context: { r, at: [{ value: r.value }], level: 0 }" />
                         }
                       </tbody>
-                      <tfoot>
+                      @if (!a.kind) {<tfoot>
                         @if (!a.columns && a.apart?.length && unadded(a, fig())) {
                           @for (part of a.apart!; track part.tone) {<tr class="part">
                             <th scope="row">{{ ending(part.tone) }}</th>
@@ -311,7 +339,7 @@ const kinds = (): [ChartKind, string, Meaning][] => [
                             @for (v of a.values; track $index) {<td class="num" [class.hide-phone]="$index !== fig()">{{ reports.figure(a.totals!.values[$index], v.kind, true) }}@if (of(a.totals!, $index); as n) {<small class="rp-of">{{ n }}</small>}</td>}
                           }
                         </tr>}
-                      </tfoot>
+                      </tfoot>}
                     </table></div>
                   } @else {
                     <app-report-rows [def]="d" [of]="source()" [period]="board()?.period" [whose]="board()?.whose" [lists]="a.lists" [limit]="25" [fit]="true" />
@@ -374,11 +402,7 @@ const kinds = (): [ChartKind, string, Meaning][] => [
                     @if (may().includes(p.id)) {<button type="button" class="chip" role="checkbox" [class.on]="s.recipients.includes(p.id)" [attr.aria-checked]="s.recipients.includes(p.id)" (click)="toggleTo(p.id)"><app-face [name]="p.name" size="sm" />{{ p.id === api.me()?.id ? t('report.me', 'Me') : p.name }}</button>}
                   }
                 </div>
-                @if (may().length < 2 && !saved()?.folder && saved()?.may_change) {
-                  <p class="rp-shareto"><span class="meta">{{ t('report.share_to_send', 'Only you can open this report. Share it in a folder to send it to others.') }}</span>
-                    @for (f of shares(); track f) {<button type="button" class="btn sm" (click)="shareIn(f)"><app-i m="people" [s]="16" />{{ t('report.share_in', 'Share in {folder}', { folder: f }) }}</button>}
-                  </p>
-                }
+                @if (may().length < 2 && !saved()?.shared?.length && !saved()?.template && saved()?.may_change) {<p class="rp-shareto meta">{{ t('report.share_to_send', 'Only you can open this report. Share it to send it to others.') }}</p>}
               </div>
               <p class="rp-note"><app-i [m]="s.mail ? 'mail' : 'bell'" [s]="16" /><span>{{ s.mail ? t('report.lands_mail', 'In each person’s bell and their mail, with a link to the report.') : t('report.lands_bell', 'In each person’s bell, with a link to the report. No mail goes until a mailbox is connected.') }}</span></p>
               @if (wrong()) {<p class="field-error" role="alert">{{ wrong() }}</p>}
@@ -434,8 +458,8 @@ export class ReportPage {
   protected readonly scopes = computed<[string, string][]>(() => [['all', allOf(this.api)], ['mine', t('report.me', 'Me')], ['my_teams', t('report.my_teams', 'My teams')]]);
   protected wells(): { key: Well; label: string; verb: string }[] {
     return [
-      { key: 'rows', label: t('report.rows', 'Rows'), verb: t('report.rows_do', 'Group the rows by it') }, { key: 'across', label: t('report.across', 'Across'), verb: t('report.across_do', 'Put it across') },
-      { key: 'values', label: t('report.values', 'Values'), verb: t('report.values_do', 'Add it up') }, { key: 'columns', label: t('report.columns', 'Show'), verb: t('report.columns_do', 'Show it as a column') },
+      ...(this.def()?.kind ? [] : [{ key: 'rows' as Well, label: t('report.rows', 'Rows'), verb: t('report.rows_do', 'Group the rows by it') }, { key: 'across' as Well, label: t('report.across', 'Across'), verb: t('report.across_do', 'Put it across') },
+      { key: 'values' as Well, label: t('report.values', 'Values'), verb: t('report.values_do', 'Add it up') }]), { key: 'columns', label: t('report.columns', 'Show'), verb: t('report.columns_do', 'Show it as a column') },
     ];
   }
 
@@ -443,12 +467,14 @@ export class ReportPage {
   readonly o = input<string>();
   readonly p = input<string>();
   readonly w = input<string>();
+  readonly d = input<string>();
 
   protected readonly saved = signal<Saved | undefined>(undefined);
   protected readonly def = signal<Definition | undefined>(undefined);
   protected readonly name = signal('');
   protected readonly typedName = signal('');
   protected readonly folder = signal('');
+  protected readonly sharing = signal<Share[]>([]);
   protected readonly folders = signal<string[]>([]);
   protected readonly lost = signal('');
   protected readonly load = signal<Load>({ state: 'loading' });
@@ -468,7 +494,27 @@ export class ReportPage {
   protected readonly unadded = unadded;
   protected readonly parts = parts;
   protected readonly bold = bold;
-  protected shares() { return this.folders().length ? this.folders() : [t('report.shared_folder', 'Shared')]; }
+  protected readonly computed = computed(() => this.reports.kinds().find(k => k.name === this.def()?.kind));
+  private readonly starts = computed(() => Object.fromEntries((this.computed()?.inputs ?? []).flatMap(f => { const v = f.values?.find(x => x.is_default); return v ? [[f.name, v.value]] : []; })));
+  protected readonly told = computed<Rec>(() => ({ ...this.starts(), ...this.def()?.inputs, during: this.def()?.during ?? this.computed()?.during }));
+  protected readonly asks = computed<Field[]>(() => {
+    const k = this.computed();
+    if (!k?.during) return k?.inputs ?? [];
+    const spans = ['this_month', 'last_30_days', 'last_90_days', 'this_quarter', 'last_quarter', 'this_year', 'last_year'].map(x => ({ value: x, label: spanSaid(this.api, x), is_active: true }));
+    return [...k.inputs, { id: 0, name: 'during', label: t('report.during', 'Over'), type: 'picklist', is_required: true, values: spans }];
+  });
+  protected tell({ during, ...inputs }: Rec) { this.change({ inputs, during }); }
+  protected start(k: Kind) {
+    this.editing.set(true);
+    this.def.set({ object: k.object, kind: k.name, inputs: {} });
+    this.def.update(d => ({ ...d!, inputs: this.starts() }));
+  }
+  protected readonly drawnWhole = computed(() => plotted.some(p => p === this.kind()));
+  protected severalOf(a: Answer) { return [...a.levels, a.across].find(l => l?.several)?.label; }
+  protected reshared(s: Standing | undefined) {
+    if (s) this.saved.update(x => x && { ...x, ...s });
+    else this.router.navigate(['/reports']);
+  }
   protected ending(tone: 'open' | 'won' | 'lost') { return { open: t('pipelines.open', 'Open'), won: t('pipelines.won', 'Won'), lost: t('pipelines.lost', 'Lost') }[tone]; }
   protected soFar(figure: string) { return this.def()?.running ? t('chart.running', '{figure} so far', { figure }) : figure; }
   protected readonly mine = signal<Dashboard[]>([]);
@@ -486,7 +532,7 @@ export class ReportPage {
   protected readonly offeredKinds = computed(() => {
     const a = this.answer(), down = a?.levels[0]?.kind === 'date' && a.levels[0].by !== 'age';
     return kinds()
-      .filter(k => (k[0] !== 'funnel' || (this.def() && flows(this.def()!, this.api))) && (k[0] !== 'ring' || !a || ringable(a, this.fig())))
+      .filter(k => fits(k[0], a) && (k[0] !== 'funnel' || (this.def() && flows(this.def()!, this.api))) && (k[0] !== 'ring' || !a || ringable(a, this.fig())))
       .map(k => (k[0] === 'stacked' && !down ? ['stacked', k[1], 'chart-stacked'] : k) as [ChartKind, string, Meaning]);
   });
   protected readonly renaming = signal(-1);
@@ -559,7 +605,9 @@ export class ReportPage {
     if (id === 'new') {
       this.saved.set(undefined);
       this.name.set('');
-      if (this.o() && this.api.object(this.o()!)) this.begin(this.o()!);
+      this.sharing.set([]);
+      if (this.d()) this.def.set(JSON.parse(this.d()!));
+      else if (this.o() && this.api.object(this.o()!)) this.begin(this.o()!);
       else this.def.set(undefined);
       return;
     }
@@ -576,6 +624,7 @@ export class ReportPage {
     this.saved.set(s);
     this.name.set(s.name);
     this.folder.set(s.folder);
+    this.sharing.set(s.shared);
     this.whole.set(false);
     this.opened.set(new Set());
     this.def.set(structuredClone(s.definition));
@@ -762,14 +811,14 @@ export class ReportPage {
     this.copying = true;
     this.wrong.set('');
     this.typedName.set(this.saved() ? t('report.mine', '{name} (mine)', { name: this.name() }) : this.name());
-    if (this.saved() && !this.saved()!.may_change) this.folder.set('');
+    if (this.saved() && !this.saved()!.may_change) { this.folder.set(''); this.sharing.set([]); }
     this.popOpen.set(true);
     setTimeout(() => this.saver()?.show(opener));
   }
   protected async keep() {
     const s = this.saved(), fresh = this.copying || !s;
     try {
-      const kept = await this.reports.save({ id: fresh ? undefined : s!.id, name: fresh ? this.typedName().trim() : this.name(), folder: this.folder(), definition: this.def()! });
+      const kept = await this.reports.save({ id: fresh ? undefined : s!.id, name: fresh ? this.typedName().trim() : this.name(), folder: this.folder(), definition: this.def()!, ...(fresh ? { shared: this.sharing() } : {}) });
       this.copying = false;
       this.saver()?.close();
       this.saved.set(kept);
@@ -802,7 +851,7 @@ export class ReportPage {
   protected async addTo(b: Dashboard | undefined, named = '') {
     if (!b && !named.trim()) return;
     try {
-      const board = b ?? (await this.reports.saveDashboard({ name: named.trim(), folder: this.saved()!.folder, tiles: [] }));
+      const board = b ?? (await this.reports.saveDashboard({ name: named.trim(), folder: this.saved()!.folder, tiles: [], shared: this.saved()!.template ? [{ with: 'everyone' }] : this.saved()!.shared }));
       await this.reports.addTile(board.id, this.saved()!.id);
       this.naming.set(false);
       this.added.set({ id: board.id, name: board.name ?? named.trim(), made: !b });
@@ -838,16 +887,6 @@ export class ReportPage {
       this.sending.set(got.schedule ?? { every: 'week', hour: 8, weekday: 1, recipients: [me], mail: false });
     } catch (e) {
       this.toasts.show(refusal(e).lines.map(l => l.text).join(' '));
-    }
-  }
-  protected async shareIn(folder: string) {
-    const s = this.saved()!;
-    try {
-      this.saved.set(await this.reports.save({ id: s.id, name: s.name, folder, definition: s.definition }));
-      this.folder.set(folder);
-      this.may.set((await this.reports.schedule(s.id)).may);
-    } catch (e) {
-      this.wrong.set(refusal(e).lines.map(l => l.text).join(' '));
     }
   }
   protected send(patch: Partial<Sending>) { this.sending.update(s => ({ ...s!, ...patch })); }

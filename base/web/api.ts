@@ -168,7 +168,7 @@ export class Api {
   toMinor(units: number) { return Math.round(units * 10 ** this.cat()!.company.currency_digits); }
   fromMinor(minor: number) { return minor / 10 ** this.cat()!.company.currency_digits; }
 
-  private params(object: string, q: Query, more: Record<string, string> = {}) {
+  params(object: string, q: Query, more: Record<string, string> = {}) {
     const hidden = new Set(this.object(object)?.hidden ?? []), seen = (f: string) => !hidden.has(f.replace(/^-/, '').split('.')[0]);
     const p: Record<string, string> = { ...more };
     if (more['totals'] !== undefined) p['totals'] = more['totals'].split(',').filter(f => f && seen(f)).join(',');
@@ -186,7 +186,6 @@ export class Api {
   list(object: string, q: Query = {}) { return firstValueFrom(this.http.get<Page>(`/api/records/${object}`, this.params(object, q))); }
   totals(object: string, q: Query, sums: string[] = []) { return firstValueFrom(this.http.get<Totals>(`/api/records/${object}`, this.params(object, q, { totals: sums.join(',') }))); }
   board(object: string, q: Query, sums: string[], group: string, each = 20) { return firstValueFrom(this.http.get<Totals>(`/api/records/${object}`, this.params(object, q, { totals: sums.join(','), group, each: String(each) }))); }
-  groups(object: string, q: Query, sums: string[], by: string, each = 20) { return firstValueFrom(this.http.get<Totals>(`/api/records/${object}`, this.params(object, q, { totals: sums.join(','), by, each: String(each) }))); }
   get(object: string, id: number, fields: string[] = []) { return firstValueFrom(this.http.get<Rec>(`/api/records/${object}/${id}`, { params: fields.length ? { fields: fields.join(',') } : {} })); }
   create(object: string, values: Rec) { return firstValueFrom(this.http.post<Rec>(`/api/records/${object}`, { values })); }
   change(object: string, id: number, values: Rec, was: Rec) { return firstValueFrom(this.http.patch<Rec>(`/api/records/${object}/${id}`, { values, was })).then(held); }
@@ -201,7 +200,6 @@ export class Api {
     this.catalog.reload();
     return saved.id;
   }
-  async keepColumns(id: number, columns: string[]) { await firstValueFrom(this.http.put(`/api/views/${id}/columns`, { columns })); this.catalog.reload(); }
   async deleteView(id: number) { await firstValueFrom(this.http.delete(`/api/views/${id}`)); this.catalog.reload(); }
   search(q: string) { return firstValueFrom(this.http.get<{ go: Place[]; records: Hit[] }>('/api/search', { params: { q } })); }
   async names(object: string, q: string) { return (await firstValueFrom(this.http.get<{ records: Hit[] }>('/api/search', { params: { q, object, names: '1' } }))).records; }

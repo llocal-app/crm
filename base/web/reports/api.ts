@@ -165,7 +165,7 @@ export class ReportsApi {
   group(key: Key, level: Level | undefined, long = false): string {
     if (key.value == null) return none();
     const v = String(key.on ?? key.value);
-    if (level?.kind === 'datetime') return key.label ? t('report.at', '{what} · {when}', { what: key.label, when: moment(v) }) : moment(v);
+    if (level?.kind === 'datetime') return key.label ? t('report.what_when', '{what} · {when}', { what: key.label, when: moment(v) }) : moment(v);
     if (level?.kind === 'date' && level.by !== 'age') {
       const thisYear = v.slice(0, 4) === today().slice(0, 4);
       switch (level.by) {

@@ -17,9 +17,11 @@ export interface Field {
 }
 export interface Section { label: string; fields: string[] }
 export interface Filter { field: string; op: string; value?: any }
+export interface Share { with: string; whom?: string; edit?: boolean; name?: string }
+export interface Standing { owner_id?: number; 'owner_id.name'?: string; is_mine: boolean; is_starred?: boolean; shared: Share[]; may_change: boolean; may_give?: boolean }
 export interface View {
   id: number; name: string; is_mine?: boolean; scope: string; filters: Filter[]; columns: string[]; sort: string[];
-  layout: string; board_field?: string; is_standard?: boolean;
+  layout: string; board_field?: string; group_field?: string; is_standard?: boolean; owner_id?: number; shared?: Share[]; may_change?: boolean;
 }
 export interface Obj {
   id: number; name: string; kind: string; label: string; plural_label: string; name_field?: string; parent_field?: string; is_custom?: boolean; default_access?: string;
@@ -32,7 +34,7 @@ export interface Pipeline { id: number; object: string; name: string; is_default
 export interface Catalog {
   objects: Obj[]; pipelines: Pipeline[]; tabs: { app: string; object: string }[];
   company: { name: string; currency: string; currency_digits: number; time_zone: string; zone_unset?: boolean; fiscal_year_month: number; language: string; languages: string[]; week_start?: number; tax_rate?: number; day_from?: number; day_to?: number };
-  me: { id: number; name: string; roles: string[]; teams: number[] | null; is_admin: boolean; language: string; language_chosen: boolean; home_app: string; queue_team_id: number | null };
+  me: { id: number; name: string; roles: string[]; teams: number[] | null; is_admin: boolean; language: string; language_chosen: boolean; home_app: string; queue_team_id: number | null; starred_views: number[]; view_columns: Record<number, string[]> };
   alone: boolean;
   sample: number;
 }
@@ -166,7 +168,7 @@ export class Api {
   toMinor(units: number) { return Math.round(units * 10 ** this.cat()!.company.currency_digits); }
   fromMinor(minor: number) { return minor / 10 ** this.cat()!.company.currency_digits; }
 
-  private params(object: string, q: Query, more: Record<string, string> = {}) {
+  params(object: string, q: Query, more: Record<string, string> = {}) {
     const hidden = new Set(this.object(object)?.hidden ?? []), seen = (f: string) => !hidden.has(f.replace(/^-/, '').split('.')[0]);
     const p: Record<string, string> = { ...more };
     if (more['totals'] !== undefined) p['totals'] = more['totals'].split(',').filter(f => f && seen(f)).join(',');

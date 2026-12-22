@@ -8,7 +8,7 @@ export interface Tip { x: number; y: number; title: string; lines: { color?: str
 
 const day = 86_400_000;
 export const timeOf = (v: unknown) => toDate(String(v)).getTime();
-export const has = (c: Cell | null | undefined, i: number): c is Cell => typeof c?.values[i] === 'number';
+export const has = (c: Cell | null | undefined, i: number): boolean => typeof c?.values[i] === 'number';
 export const figure = (c: Cell, i: number) => c.values[i] as number;
 
 @Component({

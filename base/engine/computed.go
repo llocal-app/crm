@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"maps"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -311,4 +312,32 @@ func (l *loader) openToAll(ctx context.Context, table string, id int64) error {
 		}
 	}
 	return nil
+}
+
+type Usual struct {
+	Average, Low, High float64
+	Far                bool
+}
+
+func UsualOf(took []float64) []Usual {
+	out, sorted := make([]Usual, len(took)), slices.Sorted(slices.Values(took))
+	if len(took) == 0 {
+		return out
+	}
+	at := func(q float64) float64 { return sorted[int(q*float64(len(sorted)-1)+0.5)] }
+	far, around := at(0.75)+1.5*(at(0.75)-at(0.25)), max(2, len(took)/10)
+	for i := range took {
+		near := took[max(0, i-around):min(len(took), i+around+1)]
+		var sum, square float64
+		for _, x := range near {
+			sum += x
+		}
+		mean := sum / float64(len(near))
+		for _, x := range near {
+			square += (x - mean) * (x - mean)
+		}
+		off := math.Sqrt(square / float64(len(near)))
+		out[i] = Usual{mean, max(0, mean-off), mean + off, took[i] > far}
+	}
+	return out
 }

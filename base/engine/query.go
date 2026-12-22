@@ -1032,7 +1032,7 @@ func (e *Engine) Groups(ctx context.Context, v *Viewer, q Query, sums []string, 
 		return nil, Refusing(400, i18n.T("query.groups_most", "That makes over {n} groups. Group by something with fewer values, or add a filter.", "n", groupsMost))
 	}
 	for i, g := range total.Groups {
-		if g.Count == 0 || i >= groupsRead {
+		if g.Count == 0 || i >= groupsRead || each < 0 {
 			continue
 		}
 		of := q

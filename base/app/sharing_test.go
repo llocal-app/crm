@@ -87,7 +87,9 @@ func TestWhoOpensChangesAndStarsWhatIsShared(t *testing.T) {
 			return status
 		},
 	}
-	with := func(kind, whom string, edit bool) []engine.Share { return []engine.Share{{With: kind, Whom: whom, Edit: edit}} }
+	with := func(kind, whom string, edit bool) []engine.Share {
+		return []engine.Share{{With: kind, Whom: whom, Edit: edit}}
+	}
 	const opens, changes = "ok", "ok, changes"
 	for _, x := range []struct {
 		what               string

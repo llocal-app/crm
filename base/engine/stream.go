@@ -59,9 +59,11 @@ func (e *Engine) stream(ctx context.Context, a *Asking) (_ []Happening, err erro
 				continue
 			}
 			q := of
+			named := ""
 			q.Object, q.Fields, q.Sort, q.Limit, q.Filters = object, []string{"name", "created_at", "created_by"}, more.Sort, lately, append(slices.Clone(of.Filters), more.Filters...)
-			if title := c.ByName[object].title(); title != nil && e.Access.Field(a.V, title) != "hidden" {
-				q.Fields = append(q.Fields, title.Name)
+			if title := c.ByName[object].title; title != nil && e.Access.Field(a.V, title) != "hidden" {
+				named = title.Name
+				q.Fields = append(q.Fields, named)
 			}
 			page, err := e.List(ctx, a.V, q)
 			if err != nil {
@@ -70,7 +72,7 @@ func (e *Engine) stream(ctx context.Context, a *Asking) (_ []Happening, err erro
 			for _, r := range page.Records {
 				id := Num(r["id"])
 				if on[id].ID == 0 {
-					on[id] = Hit{ID: id, Object: object, Name: cmp.Or(Str(r["subject"]), Str(r["name"]))}
+					on[id] = Hit{ID: id, Object: object, Name: cmp.Or(Str(r[named]), Str(r["name"]))}
 					seen = append(seen, Happening{At: Str(r["created_at"]), By: Num(r["created_by"]), ByName: Str(r["created_by.name"]), Record: id, Did: "made"})
 				}
 			}
