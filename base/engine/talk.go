@@ -34,7 +34,7 @@ func (s *Select) me() int64 {
 func (s *Select) thread(c string) string {
 	may := s.Whichever("lr")
 	switch {
-	case s.me() == 0 && (s.v == nil || !strings.HasPrefix(s.v.Through, flowing)) || may == "0":
+	case s.me() == 0 && !s.v.Does("flow") || may == "0":
 		return "0"
 	case may == "1":
 		return "1"

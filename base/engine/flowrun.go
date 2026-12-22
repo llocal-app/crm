@@ -92,10 +92,8 @@ func (e *Engine) acting(ctx context.Context, r *flowRun) (*Viewer, error) {
 	return e.actor(ctx, e.db, r.f.spec, v)
 }
 
-const flowing = "flow: "
-
 func FlowViewer(name string) *Viewer {
-	return &Viewer{Name: name, Roles: []string{"admin"}, Admin: true, Through: flowing + name}
+	return &Viewer{Name: name, Roles: []string{"admin"}, Admin: true, Through: "flow: " + name, Doing: "flow"}
 }
 
 func (w *Work) started(ch *Change) error {
