@@ -4,8 +4,8 @@ import { Api, refusal } from '../api';
 import { Glyph, Late } from '../marks/marks';
 import { slot, t } from '../i18n';
 import { Credentials, SetupApi } from '../setup/api';
-import { MoveTrack, trackOf } from './track';
-import { vendor } from './vendors';
+import { MoveTrack, pullPath, trackOf } from './track';
+import { own, vendor } from './vendors';
 import { AgentLine } from '../agent/line';
 import { SampleNote } from './sample-note';
 
@@ -53,7 +53,7 @@ import { SampleNote } from './sample-note';
             <button type="submit" class="btn" [class.primary]="!api.cat()?.sample" [disabled]="!ready() || busy()"><app-i [m]="busy() ? 'wait' : 'then'" [s]="18" />{{ busy() ? t('pull.checking', 'Checking the key') : t('pull.connect', 'Connect and pull') }}</button>
             <span class="pl-sealed"><app-i m="promise" [s]="16" />{{ t('pull.sealed', 'Sealed, never shown again') }}</span>
           </div>
-          <p class="meta">{{ t('pull.then', 'It pulls a copy, a page at a time within {name}’s limits, and changes nothing there. Nothing moves in until you have looked over the mapping and tried it.', { name: v.name() }) }}</p>
+          <p class="meta">{{ v.then?.() ?? t('pull.then', 'It pulls a copy, a page at a time within {name}’s limits, and changes nothing there. Nothing moves in until you have looked over the mapping and tried it.', { name: v.name() }) }}</p>
           @if (w.other) {<button type="button" class="btn small pl-switch" (click)="at.set(at() + 1)">{{ w.other() }}</button>}
         </form>
         <section class="card pl-what" aria-labelledby="pl-what">
@@ -82,7 +82,7 @@ export class SetupPull {
   protected readonly vendor = computed(() => vendor(this.from()));
   protected readonly at = signal(0);
   protected readonly way = computed(() => this.vendor()?.ways[this.at() % this.vendor()!.ways.length]);
-  protected readonly steps = computed(() => trackOf(undefined, undefined, undefined, { from: this.vendor() && this.from(), blocked: this.sealing() === false ? t('pull.track.no_keys', 'No key kept yet') : undefined }));
+  protected readonly steps = computed(() => own().waits ? pullPath() : trackOf(undefined, undefined, undefined, { from: this.vendor() && this.from(), blocked: this.sealing() === false ? t('pull.track.no_keys', 'No key kept yet') : undefined }));
   protected readonly sealing = signal<boolean | undefined>(undefined);
   protected readonly typed = signal<Credentials>({});
   protected readonly said = signal<{ field: string; text: string } | undefined>(undefined);

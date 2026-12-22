@@ -308,6 +308,8 @@ export class SetupMove {
   protected readonly toMove = toMove;
   protected readonly vendor = vendor;
   protected readonly same = moves().same;
+  /** Whether it asks which records of two systems are one. */
+  protected readonly asksSame: boolean = true;
   protected readonly core = own().core;
   protected readonly plan = signal<ImportPlan | undefined>(undefined);
   protected readonly map = signal<Mapping | undefined>(undefined);
@@ -356,7 +358,7 @@ export class SetupMove {
     });
     effect(() => {
       const r = this.run();
-      if (!r || r.stuck_job || !(r.is_reading || (r.state === 'receiving' && r.pulled) || r.state === 'loading' || r.state === 'checking' || r.is_undoing)) return;
+      if (!r || r.stuck_job || r.is_held || !(r.is_reading || (r.state === 'receiving' && r.pulled) || r.state === 'loading' || r.state === 'checking' || r.is_undoing)) return;
       untracked(async () => {
         const until = Date.now() + 1200;
         let worked = false;
@@ -464,7 +466,7 @@ export class SetupMove {
       const plan = await this.setup.importPlan(+this.id());
       const r = plan.run;
       const check = r.state === 'ready' || r.state === 'done' ? await this.setup.importCheck(r.id) : undefined;
-      if ((r.state === 'mapping' || r.state === 'ready') && r.is_pull) this.matches.set(await this.setup.matches(r.id));
+      if (this.asksSame && (r.state === 'mapping' || r.state === 'ready') && r.is_pull) this.matches.set(await this.setup.matches(r.id));
       const keep = this.dirty();
       this.plan.set(plan);
       this.check.set(check);
