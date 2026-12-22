@@ -1,11 +1,16 @@
-import { Component, ElementRef, HostListener, Injector, afterNextRender, computed, effect, inject, output, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, HostListener, Injector, Type, afterNextRender, computed, effect, inject, output, signal, viewChild } from '@angular/core';
 import { NavigationEnd, Router } from '@angular/router';
-import { Api, Hit, Place } from '../api';
+import { Api, Hit, Place, Rec } from '../api';
 import { t } from '../i18n';
 import { app } from '../manifest';
+import { partOf } from '../parts';
 import { LauncherList } from './launcher-list';
 import { Glyph, Key } from '../marks/marks-shell';
 import { Shell } from './shell';
+
+declare module '../parts' {
+  interface Places { launch: { is: Type<unknown>; reads: string[] } }
+}
 
 interface Row { place?: Place; hit?: Hit }
 
@@ -42,7 +47,11 @@ export class Launcher {
   readonly waiting = signal(false);
   private readonly found = signal<{ go: Place[]; records: Hit[] }>({ go: [], records: [] });
   readonly starred = signal<Hit[]>([]);
-  readonly places = computed(() => (this.q() ? this.found().go.filter(p => !(this.api.cat()?.alone && (p.kind === 'people' || p.name === 'access'))).slice(0, 5) : []));
+  readonly read = signal(new Map<number, Rec>());
+  readonly places = computed(() => {
+    const all = this.q() ? this.found().go.filter(p => !(this.api.cat()?.alone && (p.kind === 'people' || p.name === 'access'))) : [];
+    return [...all.filter(p => p.kind !== 'thing').slice(0, 5), ...all.filter(p => p.kind === 'thing').slice(0, 5)];
+  });
   readonly hits = computed<Hit[]>(() => {
     if (!this.q()) return [...this.starred(), ...this.api.recent().filter(r => !this.starred().some(s => s.id === r.id)).slice(0, 6)];
     const all = this.found().records, leads = app.apps[this.shell.app()]?.leads, lead = all.filter(h => h.object === leads);
@@ -55,7 +64,7 @@ export class Launcher {
 
   constructor() {
     this.shell.search = () => this.focus();
-    effect(() => { if (this.open() && this.api.me()) this.api.starred().then(all => this.starred.set(all.slice(0, 6))); });
+    effect(() => { if (this.open() && this.api.me()) this.api.starred().then(all => { this.starred.set(all.slice(0, 6)); return this.reads(this.hits()); }); });
     this.router.events.subscribe(e => {
       if (!(e instanceof NavigationEnd)) return;
       // The page's own arrival, which a quick press on a phone comes before.
@@ -91,6 +100,16 @@ export class Launcher {
     this.input().nativeElement.blur();
   }
 
+  // What an app draws its own hits with is read with them.
+  private async reads(hits: Hit[]) {
+    await app.parts['launch']?.();
+    const pages = await Promise.all([...new Set(hits.map(h => h.object))].flatMap(object => {
+      const part = partOf('launch', object), ids = hits.filter(h => h.object === object).map(h => h.id);
+      return part ? [this.api.list(object, { filters: [{ field: 'id', op: 'in', value: ids }], fields: part.reads, limit: ids.length })] : [];
+    }));
+    this.read.update(was => new Map([...was, ...pages.flatMap(p => p.records).map(r => [r['id'], r] as const)]));
+  }
+
   protected async typed(q: string) {
     this.entered = undefined;
     this.q.set(q);
@@ -101,6 +120,7 @@ export class Launcher {
     if (!q.trim()) return this.found.set({ go: [], records: [] });
     try {
       const found = await this.api.search(q.trim());
+      await this.reads(found.records);
       if (mine !== this.asked) return;
       this.found.set(found);
       this.at.set(0);
@@ -135,10 +155,15 @@ export class Launcher {
     row.place ? this.shell.go(row.place) : this.router.navigate(['/o', row.hit!.object, row.hit!.id]);
   }
 
+  results() {
+    const q = this.q().trim(), to = app.results?.(q) ?? { link: ['/search'], query: { q } };
+    return this.router.createUrlTree(to.link, { queryParams: to.query });
+  }
   all(e: Event) {
     e.preventDefault();
-    const q = this.q().trim();
+    const to = this.results();
+    if (app.results) this.typed('');
     this.close();
-    this.router.navigate(['/search'], { queryParams: { q } });
+    this.router.navigateByUrl(to);
   }
 }
