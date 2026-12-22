@@ -4,7 +4,7 @@ import { Dialog } from '../../ui';
 import { refusal } from '../api';
 import { dayIn, num, today } from '../format';
 import { t } from '../i18n';
-import { Face, Glyph, Info, Late, Tile } from '../marks/marks';
+import { Face, Glyph, Info, Tile } from '../marks/marks';
 import { Mapping, Noted, UserMap, bytes, plainName } from '../setup/api';
 import { own as setup } from '../setup/kind';
 import { MoveMap } from './map';
@@ -19,7 +19,7 @@ interface Kind { object: string; came: number; short: number; name: string }
   selector: 'app-move-brief',
   styleUrls: ['./import.css', './brief.css'],
   encapsulation: ViewEncapsulation.None,
-  imports: [Dialog, Face, Glyph, Info, Late, MoveMap, MoveTrack, RouterLink, Tile],
+  imports: [Dialog, Face, Glyph, Info, MoveMap, MoveTrack, RouterLink, Tile],
   template: `
     @let p = plan();
     @let r = run();

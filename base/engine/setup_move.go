@@ -78,7 +78,7 @@ var setupTables = []SetupTable{
 	{Table: "star", IDs: ofThing},
 	{Table: "view_columns", Only: "list_view_id IN (SELECT id FROM _list_view WHERE is_standard = 0)", IDs: fieldLists("columns")},
 	{Table: "flow", Only: ownFlow, Lacks: []string{"token_hash"}, IDs: placesNamed, Fits: func(_ context.Context, _ *Engine, row map[string]any) error {
-		if row["within"] == nil {
+		if within, said := row["within"]; said && within == nil {
 			return Refusing(400, i18n.T("flow.no_place", "What it was kept to isn’t here."))
 		}
 		return nil
@@ -665,7 +665,7 @@ func (l *loader) putBack(ctx context.Context, part *SetupTable, keys []fkey, pk 
 	if part.Fits != nil {
 		var refusal *Error
 		if err := part.Fits(ctx, e, now); errors.As(err, &refusal) {
-			_, err = l.stage.ExecContext(ctx, `INSERT INTO setup_left (tbl, name, note) VALUES (?, ?, ?)`, table, Str(row[cmp.Or(part.Named, pk)]), refusal.Text)
+			_, err = l.stage.ExecContext(ctx, `INSERT INTO setup_left (tbl, name, note) VALUES (?, ?, ?)`, table, cmp.Or(Str(row["name"]), Str(row[cmp.Or(part.Named, pk)])), refusal.Text)
 			return err
 		} else if err != nil {
 			return err
