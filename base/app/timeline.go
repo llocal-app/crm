@@ -188,6 +188,10 @@ func (a *App) download(v *engine.Viewer, w http.ResponseWriter, r *http.Request)
 	disposition, kind := "attachment", "application/octet-stream"
 	if f.Inline {
 		disposition, kind = "inline", f.Type
+	} else if f.Type == "application/pdf" && r.URL.Query().Has("look") {
+		// The browser's own reader draws it apart from this app's pages, and doesn't start in a sandbox.
+		disposition, kind = "inline", f.Type
+		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'self'")
 	}
 	h.Set("Content-Type", kind)
 	h.Set("Content-Disposition", mime.FormatMediaType(disposition, map[string]string{"filename": f.Name}))

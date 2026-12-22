@@ -534,6 +534,9 @@ func (w *Work) settle(ch *Change) error {
 			return err
 		}
 	}
+	if err := w.workedOn(o, ch.ID, ch.Values); err != nil {
+		return err
+	}
 	w.touched = append(w.touched, ch)
 	w.touch(o, ch.Old, ch.Values)
 	w.Events = append(w.Events, Event{o.Name, ch.ID})
@@ -949,6 +952,17 @@ func (e *Engine) Viewed(ctx context.Context, v *Viewer, object string, id int64)
 		}
 		return w.Exec(`DELETE FROM recent_view WHERE user_id = ?1 AND viewed_at < (SELECT viewed_at FROM recent_view WHERE user_id = ?1 ORDER BY viewed_at DESC LIMIT 1 OFFSET 200)`, v.ID)
 	})
+}
+
+// workedOn puts a record among those the writer worked on lately: its parent, for a line of one.
+func (w *Work) workedOn(o *Object, id int64, values map[string]any) error {
+	if o.Kind == "detail" && o.parent != nil {
+		o, id = o.parent.Target, Num(values[o.parent.Name])
+	}
+	if o.Kind != "record" || id == 0 || w.Me() == nil || w.V.Through == "import" {
+		return nil
+	}
+	return w.Exec(`INSERT INTO recent_view (record_id, user_id, viewed_at, worked_at) VALUES (?1, ?2, ?3, ?3) ON CONFLICT (record_id, user_id) DO UPDATE SET worked_at = excluded.worked_at`, id, w.Me(), w.Now)
 }
 
 type Past struct {

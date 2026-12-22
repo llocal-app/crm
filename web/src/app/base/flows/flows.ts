@@ -7,9 +7,11 @@ import { t } from '../i18n';
 import { Glyph, Info, Late, Meaning, Tile } from '../marks/marks';
 import { RunMark } from '../marks/marks-setup';
 import { Flow, FlowSpec, Run, SetupApi, Work, runDots } from '../setup/api';
+import { clean } from './draft';
 import { kind } from './kinds';
 import { FlowsNav } from './nav';
 import { FlowPicks } from './picks';
+import { every } from './tree';
 import { Word, Words, line, sentence } from './words';
 
 @Component({
@@ -100,7 +102,7 @@ export class SetupFlows {
   protected readonly ready = computed(() => (this.flows() ?? []).filter(f => f.template && f.live_version === null));
   protected readonly mine = computed(() => (this.flows() ?? []).filter(f => !this.ready().includes(f)).sort((a, b) => +b.is_active - +a.is_active));
   readonly only = input('');
-  protected readonly asking = computed(() => this.mine().filter(f => this.spec(f)?.steps.some(st => st.do === 'ask')));
+  protected readonly asking = computed(() => this.mine().filter(f => every(this.spec(f)?.steps ?? []).some(st => st.do === 'ask')));
   protected readonly shown = computed(() => (this.only() === 'approvals' ? this.asking() : this.mine()));
   protected readonly t = t;
   protected readonly Object = Object;
@@ -129,7 +131,7 @@ export class SetupFlows {
 
   protected spec(f: Flow): FlowSpec | undefined { return this.details()[f.id]?.versions?.[0]; }
   protected clash(f: Flow) {
-    const assigns = (x: Flow) => x.is_active && !!this.spec(x)?.steps.some(st => st.do === 'assign');
+    const assigns = (x: Flow) => x.is_active && every(this.spec(x)?.steps ?? []).some(st => st.do === 'assign');
     const when = (x: Flow) => ({ made: ['made'], changed: ['changed'], made_or_changed: ['made', 'changed'], field_becomes: ['changed'] } as Record<string, string[]>)[this.spec(x)?.trigger ?? ''] ?? [];
     if (!assigns(f)) return '';
     return (this.flows() ?? []).filter(x => x.id !== f.id && x.object === f.object && assigns(x) && when(x).some(t => when(f).includes(t))).map(x => x.name).join(', ');
@@ -141,13 +143,13 @@ export class SetupFlows {
   }
   protected rail(f: Flow): Meaning[] {
     const v = this.spec(f);
-    return v ? ['when', ...(v.criteria.trim() ? ['if' as Meaning] : []), ...v.steps.map(s => kind(s.do).glyph)] : [];
+    return v ? ['when', ...(v.criteria.trim() || v.match?.length ? ['if' as Meaning] : []), ...every(v.steps).slice(0, 8).map(s => kind(s.do).glyph)] : [];
   }
-  protected steps(f: Flow) { return (this.spec(f)?.steps ?? []).map(s => kind(s.do).verb).join(', '); }
+  protected steps(f: Flow) { return every(this.spec(f)?.steps ?? []).map(s => kind(s.do).verb).join(', '); }
   protected ended(f: Flow) { return ({ done: t('common.done', 'Done'), failed: t('alerts.failed', 'Failed'), waiting: t('move.said.held', 'Waiting'), running: t('setup.run.running', 'Running') } as Record<string, string>)[f.last_run_state ?? ''] ?? ''; }
   protected needsTeam(f: Flow) {
     const st = this.spec(f)?.steps[0];
-    return !!st && st.do === 'assign' && !st.user && !st.team && !st.round;
+    return !!st && st.do === 'assign' && !st.user && !st.team && !st.round && !st.users && !st.field && !st.person;
   }
   protected needsChannel(f: Flow) {
     const st = this.spec(f)?.steps[0];
@@ -163,7 +165,7 @@ export class SetupFlows {
     if (!team) return;
     const v = this.spec(f)!;
     try {
-      this.took(await this.setup.saveFlow({ id: f.id, name: v.name, object: v.object, trigger: v.trigger, trigger_detail: v.trigger_detail, criteria: v.criteria, steps: [{ ...v.steps[0], round: team }, ...v.steps.slice(1)] }));
+      this.took(await this.setup.saveFlow({ ...clean(v), id: f.id, steps: [{ ...v.steps[0], round: team }, ...v.steps.slice(1)] }));
     } catch (e) {
       this.toasts.show(refusal(e).lines[0].text);
     }
@@ -172,7 +174,7 @@ export class SetupFlows {
     const v = this.spec(f)!, channel = this.known().slackChannels?.[n - 1];
     if (!channel) return;
     try {
-      this.took(await this.setup.saveFlow({ id: f.id, name: v.name, object: v.object, trigger: v.trigger, trigger_detail: v.trigger_detail, criteria: v.criteria, runs: v.runs, steps: [{ ...v.steps[0], slack: channel.id, slack_name: channel.name, slack_private: channel.is_private || undefined }, ...v.steps.slice(1)] }));
+      this.took(await this.setup.saveFlow({ ...clean(v), id: f.id, steps: [{ ...v.steps[0], slack: channel.id, slack_name: channel.name, slack_private: channel.is_private || undefined }, ...v.steps.slice(1)] }));
     } catch (e) {
       this.toasts.show(refusal(e).lines[0].text);
     }

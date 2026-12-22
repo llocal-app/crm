@@ -453,6 +453,8 @@ func (s *Select) keys(q *Query) ([]key, error) {
 		switch {
 		case q.Scope == "recent":
 			keys = append(keys, key{"rv.viewed_at", true, false})
+		case q.Scope == "worked":
+			keys = append(keys, key{"rv.worked_at", true, false})
 		case q.Scope == "waiting":
 			keys = append(keys, key{fmt.Sprintf("(r.owner_id IS NOT %d)", s.me()), false, false}, key{"wt.since", false, false})
 		case q.Bin:
@@ -567,6 +569,8 @@ func (e *Engine) Prepare(c *Catalog, v *Viewer, q *Query) (*Select, error) {
 			head+fmt.Sprintf("r.owner_team_id IS NOT NULL AND r.owner_team_id IN (%s)))", Ints(append([]int64{0}, teams...))))
 	case "recent":
 		s.joins = append(s.joins, fmt.Sprintf("JOIN recent_view rv ON rv.record_id = r.id AND rv.user_id = %d", me))
+	case "worked":
+		s.joins = append(s.joins, fmt.Sprintf("JOIN recent_view rv ON rv.record_id = r.id AND rv.worked_at IS NOT NULL AND rv.user_id = %d", me))
 	case "waiting":
 		if e.talk.Waiting == nil {
 			return nil, e.noScope()
@@ -604,7 +608,7 @@ func (e *Engine) Prepare(c *Catalog, v *Viewer, q *Query) (*Select, error) {
 }
 
 func (e *Engine) scopes() []string {
-	scopes := []string{"all", "mine", "my_teams", "recent"}
+	scopes := []string{"all", "mine", "my_teams", "recent", "worked"}
 	if e.talk.Waiting != nil {
 		scopes = append(scopes, "waiting")
 	}
@@ -1101,7 +1105,8 @@ func (e *Engine) Find(ctx context.Context, v *Viewer, words, object string, name
 		}
 		return hits, nil
 	}
-	query, args := e.FindSQL(c, v, o, words, names, limit)
+	titled := names && o.title != nil
+	query, args := e.FindSQL(c, v, o, words, names && !titled, limit)
 	err = Each(ctx, e.db, query, args, func(rows *sql.Rows) error {
 		var h Hit
 		var kind int64
@@ -1112,10 +1117,10 @@ func (e *Engine) Find(ctx context.Context, v *Viewer, words, object string, name
 		hits = append(hits, h)
 		return nil
 	})
-	if err != nil || names {
+	if err != nil || names && !titled {
 		return hits, err
 	}
-	if len(hits) < limit {
+	if len(hits) < limit && !titled {
 		if hits, err = e.findSaid(ctx, c, v, o, words, limit, hits); err != nil {
 			return nil, err
 		}

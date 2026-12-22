@@ -69,7 +69,7 @@ func (a *App) recordTools(on shared) {
 				`year (this_fiscal_quarter says so too), and this_calendar_quarter or last_calendar_year are the calendar's`,
 			"q? string: words to look for in the records' names and searchable fields",
 			"tag? string: only records with this tag",
-			"scope? string: mine for what the person has, my_teams for what their teams have, recent for what they opened lately, waiting for where someone outside wrote last on a linked thread (each record then says waiting_since; the person's own first, the longest wait next)",
+			"scope? string: mine for what the person has, my_teams for what their teams have, recent for what they opened lately, worked for what they last made, changed or wrote on, waiting for where someone outside wrote last on a linked thread (each record then says waiting_since; the person's own first, the longest wait next)",
 			"sort? string: fields to sort by, separated by commas; a leading - is downwards: -amount,name",
 			"after? string: the next value of the answer before, for the records after it",
 			"limit? integer: how many, 50 unless set and 200 at most",
@@ -124,7 +124,7 @@ func (a *App) recordTools(on shared) {
 		Description: "Saves a list of an object's records as a view the person finds again: its name, filters, columns and sort. With id it changes that view. It is the " +
 			"person's own (is_mine true) unless they are an Admin saving one for everyone. Answers the view's id.",
 		Input: Args(Object, "name string: what the view is called", "is_mine? boolean: true for the person's own view",
-			"id? integer: an existing view to change, from describe_{name}", "scope? string: all, mine, my_teams or recent", "columns? strings: field names, in order",
+			"id? integer: an existing view to change, from describe_{name}", "scope? string: all, mine, my_teams, recent or worked", "columns? strings: field names, in order",
 			`filters? objects: each {"field": "amount", "op": ">", "value": 100000}`, "sort? strings: field names, a leading - downwards",
 			"layout? string: table or board", "board_field? string: a board's columns: a stage or picklist field")})
 	on.Tool("DELETE /api/views/{id}", kit.Tool{Name: "delete_view", Title: "Delete a list view",

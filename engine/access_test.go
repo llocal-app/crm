@@ -422,7 +422,7 @@ func TestTheHookIsNeverBypassed(t *testing.T) {
 	}
 	// A flow Ben may run by hand starts nothing on a record hidden from him, and says only that it is gone.
 	hand := e.switched(t, base.FlowSpec{Name: "By hand", Object: "opportunity", Trigger: "by_hand", RunBy: []string{"sales"}, Steps: []base.Step{{Do: "set", Values: map[string]any{"name": "Mine"}}}})
-	if ran := must(e.RunFlow(ctx, ben, hand, []int64{deal}))(t); ran.Started != 0 || fmt.Sprint(ran.Skipped) != fmt.Sprintf("[{%d gone}]", deal) {
+	if ran := must(e.RunFlow(ctx, ben, hand, []int64{deal}, nil))(t); ran.Started != 0 || fmt.Sprint(ran.Skipped) != fmt.Sprintf("[{%d gone}]", deal) {
 		t.Errorf("a hidden record run by hand: %+v", ran)
 	}
 	e.drain(t)
@@ -497,7 +497,7 @@ func TestEveryWayInIsSwept(t *testing.T) {
 		"SameAs", "SameCheck", "SameQueue", "SamePair", "SamePlan", "SameMerges", "SameFigures", "QuoteLife", "Gaps", "CaseRouting", "CaseTeams", "EnrichRuns", "EnrichRun", "FilledOn", "PageOf", "ItemPage", "WorkQueue", "Prospecting", "Playbook", "MyRules", "Unfiled"}
 	refused := []string{"Create", "Update", "Delete", "Restore", "Merge", "Bulk", "Rank", "Viewed", "Recast", "Repoint", "MakeObject", "MakeField", "ChangeField", "RemoveField",
 		"RestoreField", "ChangeObject", "RemoveObject", "RestoreObject", "SaveView", "DeleteView", "SaveRule", "RemoveRule",
-		"LogActivity", "WriteNote", "ChangeActivity", "DeleteActivity", "RestoreActivity", "CompleteTask", "Undo", "Invite", "Read", "AddFile", "DraftFile", "React", "RemoveFile", "Tag", "Untag", "Decide",
+		"LogActivity", "WriteNote", "ChangeActivity", "DeleteActivity", "RestoreActivity", "CompleteTask", "Undo", "Invite", "Read", "AddFile", "DraftFile", "React", "Follow", "RemoveFile", "Tag", "Untag", "Decide",
 		"Submit", "MergeCase", "SplitCase", "UndoSplit", "SaveMacro", "RemoveMacro", "Publish", "Unpublish", "Release", "Discard", "CameFromTheWeb", "Resend",
 		"Connect", "Connected", "Disconnect", "RetrySlice", "AnswerOffer", "SendEmail", "CancelSend", "MarkPrivate", "StopLogging", "SaveToRecord", "SaveTemplate", "RemoveTemplate",
 		"SaveSequence", "Enrol", "StopEnrolment", "SaveBookingPage", "RemoveBookingPage", "MoveBookingAs", "CancelBookingAs", "ZoomLink", "Notify", "AskForMail", "SameMerge", "SameUndo", "SameApart", "ShareQuote", "WithdrawQuote", "Enrich",
@@ -514,14 +514,14 @@ func TestEveryWayInIsSwept(t *testing.T) {
 	// ZoomHost says what Zoom does for the person asking, no record.
 	neither := []string{"ZoomHost", "Address", "Sends", "VisitorZone", "SampleIn", "Skills", "FlowsToRun", "Catalog", "Before", "Handle", "Queue", "Work", "Reconcile", "Atomic", "Tally", "Tallied", "CheckRules", "TagNames", "Today", "DB", "Submitted", "Tick", "WorkFor", "Addressed", "AnswersByMail", "SetKey", "Sealing", "WorkOn", "Seller", "TaxRate", "Hides"}
 	// What an app and its parts register before the engine takes a request, and what they registered.
-	registers := []string{"After", "Alike", "Answers", "Beginning", "ByMail", "Keyed", "KeptTo", "BellLine", "Coming", "ConnectAgain", "Deleting", "Demo", "Earning", "HoursUse", "Joined", "JobWords", "Landing", "Making", "Noticed", "Notices", "Repeat", "Roads", "Scopes", "Sending", "SetupParts", "Signal", "Start", "Step", "Systems", "OwnDomain", "Talk", "Telling", "Trait", "Trigger", "Undone", "Unit", "Untold", "Vendor", "VendorHost", "VendorName", "Wording", "Words", "Register", "CompanyPart", "Define"}
+	registers := []string{"After", "Alike", "Answers", "Beginning", "ByMail", "Keyed", "KeptTo", "BellLine", "Coming", "ConnectAgain", "Deleting", "Demo", "Earning", "HoursUse", "Joined", "JobWords", "Landing", "Making", "Noticed", "Notices", "Repeat", "Roads", "Scopes", "Sending", "SetupParts", "Signal", "Start", "Step", "Systems", "OwnDomain", "Talk", "Telling", "Trait", "Trigger", "Undone", "Unit", "Untold", "Vendor", "VendorHost", "VendorName", "Wording", "Words", "Register", "CompanyPart", "Define", "Condition", "Fact", "ReadyFlow"}
 	// What the engine gives the parts built on it, never a request: each takes the viewer its caller has already read
 	// the record for, answers within a write, or says what a statement is.
 	parts := []string{"Arriving", "BellLines", "BellPageSQL", "BellSQL", "BoxFailed", "BoxOf", "Call", "Called", "ChangeAs", "Compile", "Conn", "Connections", "DoStep", "DropFiles", "DropStaging", "Exists", "FileRow", "FilesSQL", "FindSQL", "HasMailbox", "Hears", "HearsSQL", "HoldingsSQL", "In", "ItemsSQL", "JobBox", "JobKinds", "KeepArrived", "KeepFile", "KeyFor", "ListIn", "ListSQL", "Load", "LoadRun", "KeyPattern", "LoadSame", "MayChange", "MergeParts", "NextSQL", "NoticeWords", "OnRecord", "OpenBox", "OpenFile", "OnRow", "OwnHost", "Params", "PastSQL", "Post", "Prepare", "Provider", "PullJob", "Puller", "Quiet", "ReadNew", "RichFor", "Ready", "ReadySystems", "ReportSQL", "RollupSQL", "RowSQL", "RunOf", "RunsOf", "SameBy", "Seal", "Select", "Sliced", "StageFile", "Staging", "Stamp", "StoredRow", "TallySQL", "Tonight", "TotalsSQL", "TrimBell", "TrimRuns", "Unseal", "Unstage", "ValueAt", "WaitOr", "Write", "ZoneOf", "ToDos", "Vendors"}
 	// An Admin's alone: each is refused everyone else, in TestSetupIsAnAdmins.
 	admins := []string{"Settings", "SetObjectAccess", "SetFieldAccess", "SetTeamObjects", "HandOn", "Holdings", "Audit", "SavePipeline", "Erase", "Erasing", "Storage",
 		"Removed", "CheckFormula", "Sample", "TryRule", "SaveSections", "Company", "SetCompany", "LearnZone", "Conversion", "ChangeType",
-		"Flows", "Flow", "SaveFlow", "SwitchFlow", "RemoveFlow", "TryFlow", "Runs", "Run", "RetryRun", "Webhooks", "SaveWebhook", "RemoveWebhook",
+		"Flows", "Flow", "SaveFlow", "SwitchFlow", "RemoveFlow", "TryFlow", "Runs", "Run", "RunLines", "FlowLog", "FlowAddress", "RetryRun", "Webhooks", "SaveWebhook", "RemoveWebhook",
 		"Deliveries", "ResendDelivery", "StartWebhook", "SendChanges", "Inbounds", "SaveInbound", "NewInboundAddress", "RemoveInbound", "InboundLog", "TryInbound", "Keys", "MakeKey", "RevokeKey", "WorkState", "RunNow", "GaveUp", "RetryJob", "Spread", "Templates",
 		"SLAPolicies", "SaveSLAPolicy", "RemoveSLAPolicy", "Holidays", "SaveHoliday", "RemoveHoliday", "Mailboxes", "SaveMailbox",
 		"Schedules", "SaveSchedule", "MakeDefault", "RemoveSchedule", "SetTeamHours",
@@ -556,7 +556,7 @@ func TestEveryWayInIsSwept(t *testing.T) {
 	}
 	// Types a part holds only inside a write, a step, a pull or a statement already made for a viewer, and the
 	// catalog's own; a system people move from has a Puller's five.
-	given := []string{"Work", "Checking", "Doing", "Pulling", "Select", "Catalog", "Object", "Field", "Change", "Viewer", "Reach", "Rules", "OpenHours", "hubspot", "salesforce", "zendesk"}
+	given := []string{"Work", "Checking", "Doing", "Pulling", "Select", "Catalog", "Object", "Field", "Change", "Viewer", "Reach", "Rules", "OpenHours", "facts", "thing", "group", "choice", "hubspot", "salesforce", "zendesk"}
 	engine := reflect.TypeOf(&Engine{})
 	for i := range engine.NumMethod() {
 		if name := engine.Method(i).Name; !slices.Contains(swept, name) && !slices.Contains(refused, name) && !slices.Contains(neither, name) && !slices.Contains(registers, name) && !slices.Contains(parts, name) && !slices.Contains(admins, name) && !slices.Contains(strangers, name) {

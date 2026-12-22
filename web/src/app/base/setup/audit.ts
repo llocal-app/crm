@@ -1,7 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Api, Rec, refusal } from '../api';
-import { first, isoDay, timeOf, when } from '../format';
+import { first, isoDay, timeOf, toDate, today, when } from '../format';
 import { Agent, Face, Glyph, Steps, Tile, Was } from '../marks/marks';
 import { t } from '../i18n';
 import { AuditLine, SetupApi, stepsSaid } from './api';
@@ -96,8 +96,8 @@ export class SetupAudit {
     const out: { day: string; lines: { l: AuditLine; t: Told; back: boolean }[] }[] = [];
     for (const l of fold(this.lines() ?? [])) {
       if ((this.who() && this.by(l) !== this.who()) || (this.part() && l.area !== this.part())) continue;
-      if (this.within() && isoDay(new Date(l.changed_at)) < isoDay(new Date(Date.now() - (this.within() - 1) * 86_400_000))) continue;
-      const day = when(isoDay(new Date(l.changed_at)));
+      if (this.within() && isoDay(toDate(l.changed_at)) < today(1 - this.within())) continue;
+      const day = when(isoDay(toDate(l.changed_at)));
       if (out.at(-1)?.day !== day) out.push({ day, lines: [] });
       const t = tell(l, this.api);
       out.at(-1)!.lines.push({ l, t, back: !!l.folded && !t.changes.length });

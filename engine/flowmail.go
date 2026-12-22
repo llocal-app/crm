@@ -8,8 +8,8 @@ import (
 	"strings"
 
 	base "github.com/llocal-app/crm/base/engine"
-
 	"github.com/llocal-app/crm/base/formula"
+	"github.com/llocal-app/crm/base/values"
 )
 
 type MailStep struct {
@@ -56,7 +56,7 @@ func (e *Engine) checkMail(k *base.Checking) {
 // A merge field added since by someone who isn't an Admin is left out.
 func vouched(parts []base.MergePart, merges []string) []base.MergePart {
 	for i, p := range parts {
-		if p.Formula != nil && !slices.Contains(merges, p.Raw) {
+		if p.Raw != "" && !slices.Contains(merges, p.Raw) {
 			parts[i] = base.MergePart{}
 		}
 	}
@@ -69,7 +69,12 @@ func vouchMail(ctx context.Context, q base.Queryer, own any) error {
 	if err := base.Ignore(q.QueryRowContext(ctx, `SELECT subject, body FROM email_template WHERE id = ?`, s.Template).Scan(&subject, &body), sql.ErrNoRows); err != nil {
 		return err
 	}
-	s.Merges = append(base.MergeMark.FindAllString(subject, -1), base.MergeMark.FindAllString(body, -1)...)
+	s.Merges = nil
+	for _, p := range append(values.Pieces(subject), values.Pieces(body)...) {
+		if p.Tag != "" {
+			s.Merges = append(s.Merges, p.Tag)
+		}
+	}
 	return nil
 }
 
