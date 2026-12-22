@@ -3,7 +3,7 @@ import { Router, RouterLink } from '@angular/router';
 import { again } from '../again';
 import { Api, Field, Rec, Standing, refusal } from '../api';
 import { list, lower } from '../format';
-import { Asks } from '../gadgets/asks';
+import { Asks, asked, starts } from '../gadgets/asks';
 import { Gallery } from '../gadgets/gallery';
 import { gadgetKind } from '../gadgets/kind';
 import { t } from '../i18n';
@@ -145,7 +145,7 @@ const spans = [0, 2, 3, 4, 6], step = 120, each = 5 * 60_000, showing = 30_000;
     }
 
     <ui-dialog [heading]="t('dash.add_tile', 'Add a tile')" [open]="adding()" (closed)="adding.set(false)">
-      @if (adding() && offered(); as o) {<div class="dialog-body"><app-gallery [gadgets]="o.gadgets" [kinds]="o.kinds" [reports]="o.reports" [pictured]="pictured" (gadget)="put({ kind: $event.name })" (kind)="put({ definition: $event })" (report)="put({ report: $event })" /></div>}
+      @if (adding() && offered(); as o) {<div class="dialog-body"><app-gallery [gadgets]="o.gadgets" [kinds]="o.kinds" [reports]="o.reports" [pictured]="pictured" (gadget)="put({ gadget: $event })" (kind)="put({ kind: $event })" (report)="put({ report: $event })" /></div>}
     </ui-dialog>
     <ui-dialog [heading]="drill() ? title(drill()!.tile) + ' · ' + drill()!.picked.label : ''" [open]="!!drill()" (closed)="drill.set(undefined)">
       @if (drill(); as d) {
@@ -377,15 +377,12 @@ export class Dashboards {
 
   protected readonly pictured = (r: Saved) => this.kind({ report: r, chart: {} } as Tile, undefined) as string;
   protected asksOf(it: Tile): Field[] {
-    const d = this.definition(it), k = this.kindOf(it);
-    if (it.report_id || !k) return [];
-    const during = (k as Kind).during ? [{ id: 0, name: 'during', label: t('report.during', 'Over'), type: 'picklist', values: this.periods().filter(x => x[0]).map(x => ({ value: x[0], label: x[1], is_active: true })) } as Field] : [];
-    return d ? [...k.inputs, ...during] : k.inputs;
+    const k = this.kindOf(it);
+    return it.report_id || !k ? [] : asked(this.api, k.inputs, (k as Kind).during);
   }
   protected told(it: Tile): Rec {
-    const d = this.definition(it), k = this.kindOf(it);
-    const starts = Object.fromEntries((k?.inputs ?? []).flatMap(f => { const v = f.values?.find(x => x.is_default) ?? (f.is_required && f.values?.length === 1 ? f.values[0] : undefined); return v ? [[f.name, v.value]] : []; }));
-    return d ? { ...starts, ...d.inputs, during: d.during ?? (k as Kind)?.during } : { ...starts, ...it.settings };
+    const d = this.definition(it);
+    return d ? { ...d.inputs, during: d.during ?? (this.kindOf(it) as Kind)?.during } : it.settings;
   }
   protected tell(i: number, told: Rec) {
     const it = this.draft()[i], d = this.definition(it), { during, ...inputs } = told;
@@ -393,12 +390,12 @@ export class Dashboards {
     this.askOne(this.draft()[i]);
   }
   protected set(it: Placed) { this.setting.update(s => { const next = new Set(s); if (!next.delete(it.k)) next.add(it.k); return next; }); }
-  protected put(what: { kind?: string; definition?: Kind; report?: Saved }) {
-    const d = what.definition, k = ++this.next;
-    const it: Placed = { kind: what.kind ?? 'report', report_id: what.report?.id, report: what.report, settings: d ? { definition: { object: d.object, kind: d.name, inputs: {}, during: d.during } } : {}, called: d?.title ?? this.offered()?.gadgets.find(g => g.name === what.kind)?.title, title: '', chart: {}, width: d ? 2 : 1, height: 1, k };
+  protected put(what: { gadget?: Gadget; kind?: Kind; report?: Saved }) {
+    const { gadget, kind, report } = what, k = ++this.next;
+    const settings = kind ? { definition: { object: kind.object, kind: kind.name, inputs: starts(kind.inputs), during: kind.during } } : starts(gadget?.inputs ?? []);
+    const it: Placed = { kind: gadget?.name ?? 'report', report_id: report?.id, report, settings, called: (kind ?? gadget)?.title, title: '', chart: {}, width: kind ? 2 : 1, height: 1, k };
     this.adding.set(false);
     this.draft.update(all => [...all, it]);
-    it.settings = d ? { definition: { ...this.definition(it)!, inputs: (({ during, ...inputs }) => inputs)(this.told(it)) } } : this.told(it);
     if (this.asksOf(it).some(f => f.is_required && this.told(it)[f.name] == null)) this.set(it);
     this.askOne(it);
     setTimeout(() => document.getElementById(`tile-${k}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));

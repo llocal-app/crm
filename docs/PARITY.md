@@ -52,7 +52,7 @@ file in `web/e2e/`.
 | Account email domains | S H | Done | `accounts.go` `domains`, `crm/about.ts`; `TestNoWayToAPrivateDeal`, `sales.spec`. Changed as chips with the account's details; read by Convert, support mail and the duplicate check |
 | Company data enrichment | H | Done | by the company's own AI agent with its own web search, not a data vendor: the skill `crm-enrich-companies` and the tools `find_company_gaps` and `fill_company_data` (`enrich.go`, `engine/enrich.go`). Fills only blank company fields of accounts and open leads (website, email domains, industry, employees, phone, billing address, description, a parent already here, revenue a company publishes, and custom fields named), as the person; each value is a line of the record's history with Undo, and one note names the values and the pages they came from; a record looked for is left 30 days (`TestAnAgentFillsOnlyWhatIsBlank`, `TestAnAgentFillsOnlyWhatThePersonMay`, `enrich.spec`). Asked from Bring your agent, or for one record from an account's or a lead's menu; nothing runs by itself unless the agent can schedule its own runs, which the skill offers. Each run has its page, Company data (`/company-data`, `engine/enrichruns.go`), as an enrichment history: who asked, through which agent, what for and how far it got, live as the agent works; each record filled with its values and their pages, skipped with why, or waiting for the person to choose among the companies it could be; Undo for a value, a record or the run; a record's own agent-filled values each open on their pages and run (`TestARunIsSeenAsTheAgentWorks`, `TestARunShowsOnlyWhatThePersonMayRead`, `enrich.spec`) |
 | An agent's work, linked | - | Done | every tool that changes something answers `url`, the whole address of the page where the person sees it (the record, the move's track, Connections, a company data run, the Prospecting page), worked out once from the tool's route (`links.go`, `TestEveryChangeSaysWhereToLook`); every skill ends by giving that page and opening it where the agent drives a browser |
-| Saved list views: filters, sort, columns, shared or own | S Z H | Done | `base/engine/structure.go` `SaveView`; `list.spec`. Only an Admin shares a view |
+| Saved list views: filters, sort, columns, shared or own | S Z H | Done | `base/engine/structure.go` `SaveView`; `base/engine/share.go`; `TestWhoOpensChangesAndStarsWhatIsShared`, `list.spec`. Shared with a person or a team by whoever owns it, with everyone by an Admin |
 | Whose records a view holds, on its face and changed there | S | Done | `list.ts` `whose`; `firstday3.spec`. A saved view says `Mine`, `My team's` or `Everyone's` as its first chip, which offers the others; the Owner column can be added to any view, Mine too |
 | Mass update from a list view | S Z H | Done | `base/engine/write.go` `Bulk`; `list.spec`. Up to 200 ticked rows, all or nothing |
 | Mass change owner | S Z H | Done | same; `list.spec` |
@@ -338,9 +338,9 @@ file in `web/e2e/`.
 | A dashboard card says the day its figures are counted by | S | Done | `dashboards.ts`; `firstday3-setup.spec`. The report's own day, else the first day it is filtered by (`close date this quarter`), else `made` |
 | A related object in the report | S Z H | Done | one at a time |
 | Joined and multi-object reports | S H | Partly | one related object |
-| Charts | S Z H | Done | number, bars, stacked, line, ring, funnel, table; `reports.spec`. Parts with no meaning of their own are blues a person tells apart: the lightest 3:1 on white, each 1.6:1 from the next for up to four |
+| Charts | S Z H | Done | number, bars, stacked, line, ring, funnel, pairs, bands, heat map, calendar, road map, burndown, dots, table; `reports.spec`, `gadgets.spec`. Parts with no meaning of their own are blues a person tells apart: the lightest 3:1 on white, each 1.6:1 from the next for up to four |
 | Open the records behind a figure | S Z H | Done | `reports.spec`, `dashboards.spec` |
-| Folders and sharing | S Z H | Done | own or a shared folder; no rights per folder |
+| Folders and sharing | S Z H | Done | with everyone, a team or a person, to open or to change, an owner an Admin can hand on (`TestWhoOpensChangesAndStarsWhatIsShared`); a folder is a heading, with no rights of its own |
 | Report sent on a schedule | S Z H | Partly | `TestReportsAreKeptRunExportedAndSent`, `reports.spec`. The bell now; the mail waits in the outbox until a mailbox is connected, which the schedule says beside itself |
 | Export a report | S Z H | Partly | CSV, guarded against formula injection; no Excel |
 | Dashboards | S Z H | Done | `TestDashboards`, `dashboards.spec` |
@@ -348,10 +348,10 @@ file in `web/e2e/`.
 | Show a dashboard as one person sees it to others | S | Missing | each viewer sees their own records only |
 | Each viewer's own figures | S | Done | `dashboards.spec` |
 | Time in stage | S H | Done | stages only; other fields' history cannot be reported |
-| Snapshots and trends over time | S Z H | Missing | |
+| Snapshots and trends over time | S Z H | Partly | the open pipeline by week and what is left to close by day, from the stages' history (`app/drawn.go`); nothing else is kept as it was |
 | Ready-made reports | S Z H | Done | 15 and 2 dashboards (`readymade.go`); `TestEachReadyMadeReportByHand` |
 | Support figures: first reply, solve time, rating | Z H | Done | `TestSupportReportsReadTheDesk`. In working hours |
-| Live dashboards | Z | Missing | a Refresh button |
+| Live dashboards | Z | Done | `dashboards.ts`; `gadgets.spec`. A change anywhere asks the tiles again a few seconds later, on a wall too |
 | Calculated columns in a report | S Z H | Missing | a formula field instead |
 | Funnel and conversion | S H | Partly | from today's stages, not their history |
 | Report on activities | S H | Done | ready-made "Activities by person" |
@@ -581,7 +581,7 @@ meet them.
 - The queue's bands, rings and last words in views of one's own
 - Side conversations
 - Approver by role or by manager
-- Snapshots and trends; live dashboards; calculated report columns; a dashboard shown as one person sees it
+- Snapshots of anything but a stage; calculated report columns; a dashboard shown as one person sees it
 - Loops in flows; an AI step
 - A test copy (sandbox)
 - Phone app from the stores, offline, push notifications, home-screen install
