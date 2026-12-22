@@ -119,7 +119,7 @@ export const plainName = (name: string) => {
 export interface ImportRun {
   id: number; kind: string; source: string; file_name: string; state: 'receiving' | 'mapping' | 'ready' | 'loading' | 'checking' | 'done' | 'failed' | 'undone';
   is_dry_run: boolean; has_flows_on: boolean; received_bytes: number; total_bytes: number; error?: string; started_at: string; finished_at: string | null;
-  is_reading?: boolean; is_undoing?: boolean; undo_until?: string; progress?: ImportTally; line?: string;
+  is_reading?: boolean; is_undoing?: boolean; undo_until?: string; progress?: ImportTally; share?: number; line?: string;
   phase?: 'records' | 'links' | 'files' | 'setup'; is_tried?: boolean; stuck_job?: number; failed_in?: 'receiving' | 'loading' | 'checking';
   undo?: { removed: number; items: number; files: number; kept: number; line: string; kept_line?: string; stayed?: { object: string; record_id: number; name: string; why: string }[];
     undone_at?: string; restored?: number; touched?: number; made?: Made[]; setup?: number };

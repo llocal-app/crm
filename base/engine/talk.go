@@ -187,13 +187,15 @@ func (w *Work) Note(n Note, how Manner) (int64, error) {
 			return 0, err
 		}
 	}
-	for _, id := range n.Records {
-		row, err := w.Row(placed[id], id, "")
-		if err != nil {
-			return 0, err
-		}
-		if err := w.Above(placed[id], id, row, link); err != nil {
-			return 0, err
+	if w.e.talk.Above != nil {
+		for _, id := range n.Records {
+			row, err := w.Row(placed[id], id, "")
+			if err != nil {
+				return 0, err
+			}
+			if err := w.Above(placed[id], id, row, link); err != nil {
+				return 0, err
+			}
 		}
 	}
 	if how.With != nil {
