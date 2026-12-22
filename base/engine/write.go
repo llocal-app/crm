@@ -398,7 +398,7 @@ func (w *Work) sees(ch *Change) error {
 	ch.seen = map[string]any{}
 	var unseen []FieldError
 	for _, f := range ch.Object.Fields {
-		if !ch.Given(f.Name) || !ch.Changed(f.Name) || ch.Values[f.Name] == nil {
+		if to := cmp.Or(f.Target, f.Of); to == nil || w.e.scoped[to.Name] == nil || !ch.Given(f.Name) || !ch.Changed(f.Name) || ch.Values[f.Name] == nil {
 			continue
 		}
 		wrong, err := w.unseen(ch, f)
@@ -415,9 +415,6 @@ func (w *Work) sees(ch *Change) error {
 
 func (w *Work) unseen(ch *Change, f *Field) (wrong []FieldError, err error) {
 	to := cmp.Or(f.Target, f.Of)
-	if to == nil {
-		return nil, nil
-	}
 	for _, id := range f.newly(ch.Old[f.Name], ch.Values[f.Name]) {
 		if ok, err := w.points(ch.Object, f, id); err != nil {
 			return nil, err
