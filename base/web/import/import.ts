@@ -27,10 +27,10 @@ const keptKey = 'crm.import';
   encapsulation: ViewEncapsulation.None,
   imports: [AgentLine, Glyph, Late, MoveTrack, RouterLink, SampleNote, Status],
   template: `
-    <header class="su-head mv-head"><h1>{{ t('setup.page.import', 'Import') }}</h1><a class="btn quiet" routerLink="/setup/export"><crm-i m="export" [s]="18" />{{ t('setup.page.export', 'Export') }}</a></header>
+    <header class="su-head mv-head"><h1>{{ t('setup.page.import', 'Import') }}</h1><a class="btn quiet" routerLink="/setup/export"><app-i m="export" [s]="18" />{{ t('setup.page.export', 'Export') }}</a></header>
     <div class="mv">
       <!-- While sample data is in, the ways in wait where they are, and the note holds the one filled button. -->
-      @if (api.cat()?.sample) {<crm-sample-note />}
+      @if (api.cat()?.sample) {<app-sample-note />}
       <!-- A new file’s progress is its card’s own, so nothing comes in above the card it was dropped on; an upload that stopped part-way stands on the move’s track. -->
       @if (paused()) {<app-move-track [steps]="steps()" />}
       <div class="mv-ways" [class.waits]="!!api.cat()?.sample" [attr.inert]="api.cat()?.sample ? '' : null">
@@ -39,29 +39,29 @@ const keptKey = 'crm.import';
           <p class="meta">{{ t('move.ways.pull.what', 'The CRM pulls everything itself, with a key you make there. Each page says what comes across before it asks for one.') }}</p>
           <ul class="pl-from" [attr.aria-label]="t('move.ways.where', 'Where from')">
             @for (v of vendors; track v.id) {
-              <li><a [routerLink]="['/setup/import/from', v.id]" [attr.aria-label]="t('pull.title', 'From {name}', { name: v.name })"><b>{{ v.name }}</b><crm-i m="go" [s]="16" /></a></li>
+              <li><a [routerLink]="['/setup/import/from', v.id]" [attr.aria-label]="t('pull.title', 'From {name}', { name: v.name })"><b>{{ v.name }}</b><app-i m="go" [s]="16" /></a></li>
             }
           </ul>
-          <div class="mv-act"><crm-agent-line for="data" /></div>
+          <div class="mv-act"><app-agent-line for="data" /></div>
         </section>
         <section class="card mv-drop" id="drop" [style.min-height.px]="sending() ? tall : null" [class.over]="over()" (dragover)="$event.preventDefault(); over.set(true)" (dragleave)="over.set(false)" (drop)="dropped($event)" [attr.aria-label]="t('move.ways.file', 'From a file')">
           <input #picker type="file" class="sr-only" tabindex="-1" aria-hidden="true" accept=".zip,.csv,.tsv,.txt,.xlsx,.xlsm" (change)="picked(picker)" />
           <h2>{{ t('move.ways.file', 'From a file') }}</h2>
           @if (sending(); as s) {
             <div class="mv-up" role="status" [attr.aria-label]="t('move.sending', 'Sending {name}', { name: s.name })">
-              <p><crm-i m="doc" [s]="18" /><b>{{ s.name }}</b><span class="meta">{{ t('move.part', '{done} of {total}', { done: bytes(s.at), total: bytes(s.size) }) }}</span></p>
+              <p><app-i m="doc" [s]="18" /><b>{{ s.name }}</b><span class="meta">{{ t('move.part', '{done} of {total}', { done: bytes(s.at), total: bytes(s.size) }) }}</span></p>
               <span class="mv-bar" role="progressbar" [attr.aria-valuenow]="pct(s.at, s.size)" aria-valuemin="0" aria-valuemax="100"><i [style.width.%]="pct(s.at, s.size)"></i></span>
               <p class="meta"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>{{ t('move.sending.keep', 'Sending, a piece at a time. Keep this page open until it is in.') }}</p>
             </div>
           } @else if (paused(); as p) {
             <div class="mv-up" role="status">
-              <p><crm-i m="doc" [s]="18" /><b>{{ p.file_name }}</b><span class="meta">{{ t('move.paused.sent', '{pct} of {size} is in', { pct: pct(p.received_bytes, p.total_bytes) + '%', size: bytes(p.total_bytes) }) }}</span></p>
+              <p><app-i m="doc" [s]="18" /><b>{{ p.file_name }}</b><span class="meta">{{ t('move.paused.sent', '{pct} of {size} is in', { pct: pct(p.received_bytes, p.total_bytes) + '%', size: bytes(p.total_bytes) }) }}</span></p>
               <span class="mv-bar"><i [style.width.%]="pct(p.received_bytes, p.total_bytes)"></i></span>
-              @if (sendFailed()) {<crm-late>{{ sendFailed() }}</crm-late>}
+              @if (sendFailed()) {<app-late>{{ sendFailed() }}</app-late>}
               <p>{{ t('move.paused.pick', 'The upload stopped part-way. Pick the same file again and it carries on from where it was.') }}</p>
             </div>
             <div class="mv-act">
-              <button type="button" class="btn primary" (click)="picker.click()"><crm-i m="attach" [s]="18" />{{ t('move.paused.again', 'Pick {name} again', { name: p.file_name }) }}</button>
+              <button type="button" class="btn primary" (click)="picker.click()"><app-i m="attach" [s]="18" />{{ t('move.paused.again', 'Pick {name} again', { name: p.file_name }) }}</button>
               <button type="button" class="btn quiet" (click)="forget(p)">{{ t('move.paused.over', 'Start over') }}</button>
             </div>
           } @else {
@@ -70,18 +70,18 @@ const keptKey = 'crm.import';
               <li><b>{{ t('move.takes.sheet', 'A spreadsheet') }}</b><span class="meta">{{ t('move.takes.sheet.what', 'CSV, or Excel with an object a sheet') }}</span></li>
               <li><b>{{ t('move.takes.bundle', 'A bundle') }}</b><span class="meta">{{ t('move.takes.bundle.what', 'the .zip this CRM’s Export makes') }}</span></li>
             </ul>
-            @if (refused()) {<crm-late>{{ refused() }}</crm-late>}
+            @if (refused()) {<app-late>{{ refused() }}</app-late>}
             <div class="mv-act">
-              <button type="button" class="btn mv-choose" [class.primary]="!api.cat()?.sample" (click)="picker.click()"><crm-i m="attach" [s]="18" />{{ t('move.choose', 'Choose a file') }}</button>
+              <button type="button" class="btn mv-choose" [class.primary]="!api.cat()?.sample" (click)="picker.click()"><app-i m="attach" [s]="18" />{{ t('move.choose', 'Choose a file') }}</button>
               <span class="meta hide-phone">{{ t('move.or_drop', 'or drop one here') }}</span>
-              <crm-agent-line for="sheet" />
+              <app-agent-line for="sheet" />
             </div>
           }
         </section>
       </div>
 
       @if (failed()) {
-        <div class="state" role="alert"><span class="lg"><crm-i m="failed" [s]="24" /></span><h2>{{ t('move.list_failed', 'The moves so far didn’t load') }}</h2><p>{{ failed() }}</p><button type="button" class="btn" (click)="load()"><crm-i m="refresh" [s]="18" />{{ t('common.try_again', 'Try again') }}</button></div>
+        <div class="state" role="alert"><span class="lg"><app-i m="failed" [s]="24" /></span><h2>{{ t('move.list_failed', 'The moves so far didn’t load') }}</h2><p>{{ failed() }}</p><button type="button" class="btn" (click)="load()"><app-i m="refresh" [s]="18" />{{ t('common.try_again', 'Try again') }}</button></div>
       } @else if (!runs()) {
         <div class="sheet" role="status" [attr.aria-label]="t('common.loading', 'Loading')">@for (r of [0, 1]; track r) {<div class="skel-r"><span class="skel sq"></span><span class="skel" [style.width.%]="30 + r * 10"></span><span class="grow"></span><span class="skel" style="width:64px;height:22px"></span></div>}</div>
       } @else if (runs()!.length) {
@@ -92,9 +92,9 @@ const keptKey = 'crm.import';
               @let st = stateOf(r);
               <li>
                 <a [routerLink]="['/setup/import', r.id]">
-                  <crm-i [m]="r.is_pull ? 'repeats' : 'doc'" [s]="20" />
+                  <app-i [m]="r.is_pull ? 'repeats' : 'doc'" [s]="20" />
                   <span class="mv-t"><b>{{ titleOf(r) }}</b><span class="meta">{{ said(r) }}</span></span>
-                  @if (r.state === 'failed' || r.stuck_job) {<crm-late>{{ st[0] }}</crm-late>} @else {<crm-status [tone]="st[1]">{{ st[0] }}</crm-status>}
+                  @if (r.state === 'failed' || r.stuck_job) {<app-late>{{ st[0] }}</app-late>} @else {<app-status [tone]="st[1]">{{ st[0] }}</app-status>}
                   <time class="meta hide-phone">{{ when(r.started_at) }}</time>
                 </a>
               </li>

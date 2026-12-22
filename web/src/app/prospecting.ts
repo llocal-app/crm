@@ -24,34 +24,34 @@ import { Toasts } from './ui';
   imports: [Age, Face, Glyph, Info, RouterLink, RunMark, State, Status, Tile],
   template: `
     <header class="pr-head">
-      @if (open()) {<button type="button" class="btn quiet sm icon only-phone" [attr.aria-label]="t('prospect.back', 'Back')" (click)="pick(undefined)"><crm-i m="back" [s]="18" /></button>}
+      @if (open()) {<button type="button" class="btn quiet sm icon only-phone" [attr.aria-label]="t('prospect.back', 'Back')" (click)="pick(undefined)"><app-i m="back" [s]="18" /></button>}
       <h1>{{ t('prospect.title', 'Prospecting') }}</h1>
-      <crm-info [text]="t('prospect.info', 'Your own AI agent works your leads and contacts: it picks who is worth writing to now, researches each company from public pages and their role only, and leaves you a short email here. Nothing is sent until you send it.')" />
+      <app-info [text]="t('prospect.info', 'Your own AI agent works your leads and contacts: it picks who is worth writing to now, researches each company from public pages and their role only, and leaves you a short email here. Nothing is sent until you send it.')" />
       <span class="grow"></span>
       @if (whose().length > 1) {
         <select class="pr-whose" [attr.aria-label]="t('prospect.whose', 'Whose')" [value]="owner() ?? ''" (change)="setOwner($any($event.target).value)">
           @for (p of whose(); track p.id) {<option [value]="p.id === me() ? '' : p.id">{{ p.id === me() ? t('prospect.mine', 'Mine') : p.name }}</option>}
         </select>
       }
-      @if (mine()) {<button type="button" class="btn" [class.primary]="empty()" [class.hide-phone]="!!open()" (click)="copy()"><crm-i m="agent" [s]="18" />{{ t('agent.copy', 'Copy for your agent') }}</button>}
+      @if (mine()) {<button type="button" class="btn" [class.primary]="empty()" [class.hide-phone]="!!open()" (click)="copy()"><app-i m="agent" [s]="18" />{{ t('agent.copy', 'Copy for your agent') }}</button>}
     </header>
     @if (data()?.playbook === false) {
-      <p class="pr-book"><crm-i m="saved" [s]="18" /><span>{{ t('prospect.page_no_playbook', 'Your agent writes from the company’s playbook, and there is none yet.') }}</span>
+      <p class="pr-book"><app-i m="saved" [s]="18" /><span>{{ t('prospect.page_no_playbook', 'Your agent writes from the company’s playbook, and there is none yet.') }}</span>
         @if (api.admin()) {<a class="btn sm" routerLink="/setup/prospecting">{{ t('prospect.write_playbook', 'Write the playbook') }}</a>} @else {<span class="meta">{{ t('prospect.ask_admin', 'An Admin writes it in Setup.') }}</span>}</p>
     }
     @if (failed(); as said) {
-      <div class="card"><crm-state m="failed" tone="bad" [line]="said"><button type="button" class="btn" (click)="load()"><crm-i m="refresh" [s]="18" />{{ t('common.try_again', 'Try again') }}</button></crm-state></div>
+      <div class="card"><app-state m="failed" tone="bad" [line]="said"><button type="button" class="btn" (click)="load()"><app-i m="refresh" [s]="18" />{{ t('common.try_again', 'Try again') }}</button></app-state></div>
     } @else if (!data()) {
       <div class="prs" role="status" [attr.aria-label]="t('common.loading', 'Loading')">
         <div class="card pr-list">@for (r of [0, 1, 2, 3]; track r) {<div class="pr-row bone"><span class="skel circ"></span><span class="pr-t"><span class="skel" [style.width.%]="50 + r * 8"></span><span class="skel" [style.width.%]="30"></span></span></div>}</div>
         <div class="card pr-main hide-phone">@for (w of [40, 70, 90, 60]; track w) {<span class="skel" [style.width.%]="w"></span>}</div>
       </div>
     } @else if (empty() && !mine()) {
-      <div class="card"><crm-state m="agent" [line]="t('prospect.empty_theirs', 'Nobody’s agent has worked their leads and contacts in the last 30 days.')" /></div>
+      <div class="card"><app-state m="agent" [line]="t('prospect.empty_theirs', 'Nobody’s agent has worked their leads and contacts in the last 30 days.')" /></div>
     } @else if (empty()) {
-      <div class="card"><crm-state m="agent" [line]="t('prospect.empty', 'Your agent’s drafts wait here for you to send.')">
+      <div class="card"><app-state m="agent" [line]="t('prospect.empty', 'Your agent’s drafts wait here for you to send.')">
         <p class="meta pr-how">{{ t('prospect.empty_how', 'Copy the line above into your AI agent. It takes your leads and contacts worth writing to now and leaves a draft for each.') }}</p>
-      </crm-state></div>
+      </app-state></div>
     } @else {
       <div class="pr-chips" role="group" [attr.aria-label]="t('prospect.show', 'Show')">
         @for (s of chips(); track s.key) {
@@ -62,11 +62,11 @@ import { Toasts } from './ui';
         <div class="pr-side">
           @if (ticked().length) {
             <div class="pr-bulk" role="region" [attr.aria-label]="t('prospect.ticked_region', 'Ticked drafts')">
-              <crm-face [name]="api.me()?.name" [yours]="true" size="sm" />
+              <app-face [name]="api.me()?.name" [yours]="true" size="sm" />
               <span>{{ t('prospect.ticked', '{n, plural, one {# draft ticked} other {# drafts ticked}}', { n: ticked().length }) }}</span>
               <button type="button" class="btn quiet sm" (click)="ticked.set([])">{{ t('prospect.untick', 'Clear') }}</button>
               <span class="grow"></span>
-              <button type="button" class="btn primary" [disabled]="busy()" (click)="send(ticked())"><crm-i m="send" [s]="18" />{{ t('prospect.send_all', 'Send all') }}</button>
+              <button type="button" class="btn primary" [disabled]="busy()" (click)="send(ticked())"><app-i m="send" [s]="18" />{{ t('prospect.send_all', 'Send all') }}</button>
             </div>
           }
           <ul class="card pr-list" [attr.aria-label]="t('prospect.people', 'People')">
@@ -76,15 +76,15 @@ import { Toasts } from './ui';
                   <label class="pr-tick"><input type="checkbox" [checked]="ticked().includes(p.id)" (change)="tick(p.id)" [attr.aria-label]="t('prospect.tick', 'Tick {name}', { name: p.name })" /></label>
                 } @else {<span class="pr-tick"></span>}
                 <button type="button" class="pr-row" [attr.aria-current]="p.id === open()?.id ? 'true' : null" (click)="pick(p.id)">
-                  <crm-tile [object]="p.object" size="sm" />
+                  <app-tile [object]="p.object" size="sm" />
                   <span class="pr-t"><b>{{ p.name }}</b><span class="meta">{{ role(p) }}</span>
-                    <span class="pr-st">@if (p.state === 'researching') {<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>}<crm-status [tone]="states[p.state].tone">{{ states[p.state].word() }}</crm-status>@if (p.cue; as c) {<span class="meta pr-cue">{{ cues[c].word() }}</span>}</span>
+                    <span class="pr-st">@if (p.state === 'researching') {<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>}<app-status [tone]="states[p.state].tone">{{ states[p.state].word() }}</app-status>@if (p.cue; as c) {<span class="meta pr-cue">{{ cues[c].word() }}</span>}</span>
                   </span>
-                  <crm-run class="hide-phone" [dots]="states[p.state].dots" [label]="states[p.state].word()" />
+                  <app-run class="hide-phone" [dots]="states[p.state].dots" [label]="states[p.state].word()" />
                 </button>
               </li>
             } @empty {
-              <li class="pr-none"><crm-state m="done" [small]="true" [flat]="true" [line]="t('prospect.none_here', 'Nobody here')" /></li>
+              <li class="pr-none"><app-state m="done" [small]="true" [flat]="true" [line]="t('prospect.none_here', 'Nobody here')" /></li>
             }
           </ul>
         </div>
@@ -92,33 +92,33 @@ import { Toasts } from './ui';
           @if (open(); as p) {
             <section class="card pr-one" [attr.aria-label]="p.name">
               <div class="pr-who">
-                <crm-tile [object]="p.object" />
+                <app-tile [object]="p.object" />
                 <span class="pr-t"><a class="pr-name" [routerLink]="['/o', p.object, p.person_id]">{{ p.name }}</a><span class="meta">{{ role(p) }}</span></span>
-                <span class="pr-where"><crm-run [dots]="states[p.state].dots" [label]="states[p.state].word()" /><crm-status [tone]="states[p.state].tone">{{ states[p.state].word() }}</crm-status></span>
+                <span class="pr-where"><app-run [dots]="states[p.state].dots" [label]="states[p.state].word()" /><app-status [tone]="states[p.state].tone">{{ states[p.state].word() }}</app-status></span>
               </div>
               @if (p.cue || p.state !== 'skipped') {<p class="pr-why">
-                @if (p.cue; as c) {<span class="pr-cuechip">@if (cues[c].m; as m) {<crm-i [m]="m" [s]="14" />} @else {<crm-age [stale]="true"></crm-age>}{{ cues[c].word() }}</span>}
+                @if (p.cue; as c) {<span class="pr-cuechip">@if (cues[c].m; as m) {<app-i [m]="m" [s]="14" />} @else {<app-age [stale]="true"></app-age>}{{ cues[c].word() }}</span>}
                 @if (p.why && p.state !== 'skipped') {<span>{{ p.why }}</span>}
               </p>}
-              @if (p.stopped) {<p class="pr-warn"><crm-i m="blocks" [s]="16" />{{ t('prospect.page_stopped', 'Its sequence stopped for them since this was drafted ({why}). Discard it.', { why: p.stopped }) }}</p>}
+              @if (p.stopped) {<p class="pr-warn"><app-i m="blocks" [s]="16" />{{ t('prospect.page_stopped', 'Its sequence stopped for them since this was drafted ({why}). Discard it.', { why: p.stopped }) }}</p>}
               @if (p.state === 'skipped') {
-                <p class="pr-skip"><crm-i m="apart" [s]="16" />{{ t('prospect.skipped_because', 'Skipped: {why}', { why: p.why }) }}</p>
+                <p class="pr-skip"><app-i m="apart" [s]="16" />{{ t('prospect.skipped_because', 'Skipped: {why}', { why: p.why }) }}</p>
               } @else if (p.subject) {
                 <div class="pr-mail">
                   <p class="pr-to"><span class="meta">{{ t('prospect.to', 'To') }}</span><span>{{ p.to ?? p.name }}</span>
-                    @if (p.sequence) {<span class="pr-seq"><crm-i m="sequence" [s]="14" />{{ p.state === 'waiting' ? t('prospect.held_in', 'First step of {sequence}, held until you send', { sequence: p.sequence }) : p.sequence }}</span>}
-                    @if (p.reply_to) {<span class="pr-seq"><crm-i m="reply" [s]="14" />{{ t('prospect.in_thread', 'In their thread') }}</span>}</p>
+                    @if (p.sequence) {<span class="pr-seq"><app-i m="sequence" [s]="14" />{{ p.state === 'waiting' ? t('prospect.held_in', 'First step of {sequence}, held until you send', { sequence: p.sequence }) : p.sequence }}</span>}
+                    @if (p.reply_to) {<span class="pr-seq"><app-i m="reply" [s]="14" />{{ t('prospect.in_thread', 'In their thread') }}</span>}</p>
                   @if (p.state === 'waiting' && mine()) {
                     <label class="sr-only" for="pr-s">{{ t('prospect.subject_label', 'Subject') }}</label>
                     <input id="pr-s" class="pr-subject" [value]="subject()" (input)="subject.set($any($event.target).value)" maxlength="255" />
                     <label class="sr-only" for="pr-b">{{ t('prospect.words', 'Words') }}</label>
                     <textarea id="pr-b" class="pr-body" rows="9" [value]="body()" (input)="body.set($any($event.target).value)"></textarea>
-                    @if (wrong()) {<p class="form-error" role="alert"><crm-i m="late" [s]="16" />{{ wrong() }}</p>}
+                    @if (wrong()) {<p class="form-error" role="alert"><app-i m="late" [s]="16" />{{ wrong() }}</p>}
                     <div class="pr-acts">
-                      <button type="button" class="btn" [disabled]="busy()" (click)="discard(p)"><crm-i m="delete" [s]="18" />{{ t('prospect.discard', 'Discard') }}</button>
+                      <button type="button" class="btn" [disabled]="busy()" (click)="discard(p)"><app-i m="delete" [s]="18" />{{ t('prospect.discard', 'Discard') }}</button>
                       <span class="grow"></span>
                       @if (changed()) {<button type="button" class="btn" [disabled]="busy()" (click)="save(p)">{{ t('common.save', 'Save') }}</button>}
-                      <button type="button" class="btn" [class.primary]="!ticked().length" [disabled]="busy()" (click)="send([p.id])"><crm-i m="send" [s]="18" />{{ t('prospect.send', 'Send') }}</button>
+                      <button type="button" class="btn" [class.primary]="!ticked().length" [disabled]="busy()" (click)="send([p.id])"><app-i m="send" [s]="18" />{{ t('prospect.send', 'Send') }}</button>
                     </div>
                   } @else {
                     <p class="pr-subject read">{{ p.subject }}</p>
@@ -131,17 +131,17 @@ import { Toasts } from './ui';
               }
               @if (p.found || p.sources.length) {
                 <div class="pr-found">
-                  <h2><crm-i m="agent" [s]="16" />{{ t('prospect.found_title', 'What your agent found') }}</h2>
+                  <h2><app-i m="agent" [s]="16" />{{ t('prospect.found_title', 'What your agent found') }}</h2>
                   @if (p.found) {<p>{{ p.found }}</p>}
                   @if (p.sources.length) {
-                    <ul class="pr-pages" [attr.aria-label]="t('prospect.pages', 'Pages read')">@for (s of p.sources; track s) {<li><a [href]="s" target="_blank" rel="noopener noreferrer"><crm-i m="out" [s]="14" />{{ host(s) }}</a></li>}</ul>
+                    <ul class="pr-pages" [attr.aria-label]="t('prospect.pages', 'Pages read')">@for (s of p.sources; track s) {<li><a [href]="s" target="_blank" rel="noopener noreferrer"><app-i m="out" [s]="14" />{{ host(s) }}</a></li>}</ul>
                   }
-                  <a class="meta pr-note" [routerLink]="['/o', p.object, p.person_id]">{{ t('prospect.note_on', 'Kept as a note on {name}', { name: p.name }) }}<crm-i m="go" [s]="12" [b]="true" /></a>
+                  <a class="meta pr-note" [routerLink]="['/o', p.object, p.person_id]">{{ t('prospect.note_on', 'Kept as a note on {name}', { name: p.name }) }}<app-i m="go" [s]="12" [b]="true" /></a>
                 </div>
               }
             </section>
           } @else {
-            <div class="card pr-pick hide-phone"><crm-state m="mail" [flat]="true" [line]="t('prospect.pick', 'Pick someone to read what your agent wrote')" /></div>
+            <div class="card pr-pick hide-phone"><app-state m="mail" [flat]="true" [line]="t('prospect.pick', 'Pick someone to read what your agent wrote')" /></div>
           }
         </div>
       </div>

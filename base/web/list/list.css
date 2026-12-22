@@ -268,8 +268,8 @@ input[type="checkbox"].mixed{border-color:var(--accent-fill);background:var(--ac
 .fsheet-chips{display:flex;flex-wrap:wrap;gap:8px}
 .fsheet-x{display:flex;margin-inline-start:-10px}
 /* While another view's rows are read, the ones on screen fade, so they are not taken for its own. */
-crm-table :is(.dt tbody,.plist){transition:opacity var(--fast) var(--ease)}
-crm-table.reading :is(.dt tbody,.plist){opacity:.45;transition-delay:200ms}
+app-table :is(.dt tbody,.plist){transition:opacity var(--fast) var(--ease)}
+app-table.reading :is(.dt tbody,.plist){opacity:.45;transition-delay:200ms}
 .sheet-t{margin-bottom:12px;font-size:var(--b);font-weight:var(--weight-heavy)}
 @media (min-width:640px){.bulkpop{width:288px}
 }
@@ -294,7 +294,7 @@ crm-table.reading :is(.dt tbody,.plist){opacity:.45;transition-delay:200ms}
 @media (pointer:coarse),(max-width:639.98px){.kmove{opacity:1;width:32px;height:32px}.kmove::after{content:"";position:absolute;inset:-6px}.kc3 a.n{padding-right:30px}
 }
 .needl{display:flex;align-items:flex-start;gap:6px;font-weight:var(--weight-strong);white-space:normal}
-.needl crm-i{margin-top:2px}
+.needl app-i{margin-top:2px}
 .bcol.strip{cursor:pointer}
 .stagestrip button{cursor:pointer}
 .cv-opt{cursor:pointer}

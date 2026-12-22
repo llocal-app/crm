@@ -27,15 +27,15 @@ type At = { pi: number; si: number; kind: 'show' | 'need' | 'stage' | 'likely' |
   imports: [Add, Glyph, Info, Likely, Needs, Pop, Tile],
   template: `
     <header class="su-head">
-      <h1>Pipelines</h1><crm-info text="A stage’s colour and place say what it counts as, the band over it its forecast category, the disc how likely a deal there is. Under a stage is what it needs before a record moves in: with the bar it stops the move, with the dot it only reminds; press one to switch it. A stage’s menu has the rest." />
+      <h1>Pipelines</h1><app-info text="A stage’s colour and place say what it counts as, the band over it its forecast category, the disc how likely a deal there is. Under a stage is what it needs before a record moves in: with the bar it stops the move, with the dot it only reminds; press one to switch it. A stage’s menu has the rest." />
       <span class="grow"></span>
       @if (objects().length > 1) {
-        <div class="seg" role="tablist" aria-label="Object">@for (o of objects(); track o) {<button type="button" role="tab" [attr.aria-selected]="object() === o" [class.on]="object() === o" (click)="object.set(o)"><crm-tile [object]="o" size="xs" />{{ api.object(o)?.plural_label }}</button>}</div>
+        <div class="seg" role="tablist" aria-label="Object">@for (o of objects(); track o) {<button type="button" role="tab" [attr.aria-selected]="object() === o" [class.on]="object() === o" (click)="object.set(o)"><app-tile [object]="o" size="xs" />{{ api.object(o)?.plural_label }}</button>}</div>
       }
-      @if (pipes()) {<button type="button" class="btn pp-new" [class.primary]="!dirty()" (click)="newPipeline()"><crm-i m="add" [s]="18" />New pipeline</button>}
+      @if (pipes()) {<button type="button" class="btn pp-new" [class.primary]="!dirty()" (click)="newPipeline()"><app-i m="add" [s]="18" />New pipeline</button>}
     </header>
     @if (failed()) {
-      <div class="state" role="alert"><span class="lg"><crm-i m="failed" [s]="24" /></span><h2>Pipelines didn’t load</h2><p>{{ failed() }}</p><button type="button" class="btn" (click)="load()"><crm-i m="refresh" [s]="18" />Try again</button></div>
+      <div class="state" role="alert"><span class="lg"><app-i m="failed" [s]="24" /></span><h2>Pipelines didn’t load</h2><p>{{ failed() }}</p><button type="button" class="btn" (click)="load()"><app-i m="refresh" [s]="18" />Try again</button></div>
     } @else if (!pipes()) {
       <div class="card pp" role="status" aria-label="Loading"><span class="skel" style="width:120px;height:14px"></span><div class="pp-track bone">@for (s of [0, 1, 2, 3, 4, 5]; track s) {<div class="pp-s"><span class="skel pp-seg"></span><span class="skel" style="width:60%"></span></div>}</div></div>
     } @else {
@@ -47,71 +47,71 @@ type At = { pi: number; si: number; kind: 'show' | 'need' | 'stage' | 'likely' |
             @if (p.is_default) {<span class="scope" title="New records start on it">Default</span>}
             <span class="grow"></span>
             <button type="button" class="chip" #sb [title]="'A record on this pipeline shows these fields'" (click)="open(shows, sb, { pi, si: -1, kind: 'show' })">Shows <b>{{ p.fields?.length ? p.fields!.length + (p.fields!.length === 1 ? ' field' : ' fields') : 'every field' }}</b></button>
-            @if (!p.is_default) {<button type="button" class="btn quiet sm icon" #pm [attr.aria-label]="'More for ' + p.name" aria-haspopup="menu" (click)="open(pipe, pm, { pi, si: -1, kind: 'pipe' })"><crm-i m="more" [s]="16" /></button>}
+            @if (!p.is_default) {<button type="button" class="btn quiet sm icon" #pm [attr.aria-label]="'More for ' + p.name" aria-haspopup="menu" (click)="open(pipe, pm, { pi, si: -1, kind: 'pipe' })"><app-i m="more" [s]="16" /></button>}
           </div>
           <ol class="pp-track" [class.path]="isPath()">
             @for (s of p.stages; track s.id || 'n' + $index; let si = $index) {
               <li class="pp-s" [class]="'c-' + s.category" [class.off]="!s.is_active" [class.ends]="si === firstEnd(p)" draggable="true" (dragstart)="drag = { pi, si }" (dragover)="$event.preventDefault()" (drop)="drop(pi, si)">
-                @if (si === firstEnd(p)) {<button type="button" class="pp-plus" [attr.aria-label]="'Add a stage to ' + p.name" title="Add a stage" (click)="addStage(pi)"><crm-i m="add" [s]="16" [b]="true" /></button>}
-                @else if (si > 0 && s.category !== 'won' && s.category !== 'lost') {<button type="button" class="pp-plus" [attr.aria-label]="'Add a stage before ' + s.name" [title]="'Add a stage before ' + s.name" (click)="addStage(pi, si)"><crm-i m="add" [s]="16" [b]="true" /></button>}
+                @if (si === firstEnd(p)) {<button type="button" class="pp-plus" [attr.aria-label]="'Add a stage to ' + p.name" title="Add a stage" (click)="addStage(pi)"><app-i m="add" [s]="16" [b]="true" /></button>}
+                @else if (si > 0 && s.category !== 'won' && s.category !== 'lost') {<button type="button" class="pp-plus" [attr.aria-label]="'Add a stage before ' + s.name" [title]="'Add a stage before ' + s.name" (click)="addStage(pi, si)"><app-i m="add" [s]="16" [b]="true" /></button>}
                 @if (isPath()) {<span class="pp-z" [class.first]="zoneStarts(p, si)" [class.last]="zoneEnds(p, si)">@if (zoneStarts(p, si)) {<span>{{ zone(s) }}</span>}</span>}
                 <div class="pp-seg">
-                  <button type="button" class="vgrip" [attr.aria-label]="'Move ' + s.name + ' with the arrow keys'" (keydown)="moveKey($event, pi, si)"><crm-i m="drag" [s]="14" /></button>
-                  @if (s.category === 'won' || s.category === 'solved') {<crm-i m="done" [s]="16" [b]="true" />}
+                  <button type="button" class="vgrip" [attr.aria-label]="'Move ' + s.name + ' with the arrow keys'" (keydown)="moveKey($event, pi, si)"><app-i m="drag" [s]="14" /></button>
+                  @if (s.category === 'won' || s.category === 'solved') {<app-i m="done" [s]="16" [b]="true" />}
                   <textarea class="pp-sn" rows="1" [value]="s.name" [attr.aria-label]="'Stage ' + (si + 1)" (keydown.enter)="$event.preventDefault()" (input)="edit(pi, x => (x.stages[si].name = $any($event.target).value))"></textarea>
-                  <button type="button" class="btn quiet sm icon" #st [attr.aria-label]="'More for ' + s.name" aria-haspopup="menu" (click)="open(stage, st, { pi, si, kind: 'stage' })"><crm-i m="more" [s]="16" /></button>
+                  <button type="button" class="btn quiet sm icon" #st [attr.aria-label]="'More for ' + s.name" aria-haspopup="menu" (click)="open(stage, st, { pi, si, kind: 'stage' })"><app-i m="more" [s]="16" /></button>
                 </div>
                 <div class="pp-m">
-                  @if (isPath()) {<button type="button" class="pp-p" #lb [attr.aria-label]="'How likely a deal in ' + s.name + ' is won: ' + (s.probability ?? 0) + '%. Press to change'" (click)="open(likely, lb, { pi, si, kind: 'likely' })"><crm-likely [p]="s.probability ?? 0" /></button>}
+                  @if (isPath()) {<button type="button" class="pp-p" #lb [attr.aria-label]="'How likely a deal in ' + s.name + ' is won: ' + (s.probability ?? 0) + '%. Press to change'" (click)="open(likely, lb, { pi, si, kind: 'likely' })"><app-likely [p]="s.probability ?? 0" /></button>}
                   @if (!s.is_active) {<span class="scope">Off</span>} @else if (s.open !== undefined) {<span class="meta">{{ s.open }} {{ counted(s) }}</span>}
                 </div>
-                @if (isPath() && drops(p, si); as d) {<p class="pp-drop" [title]="d.why"><crm-i m="sorted-down" [s]="14" [b]="true" />{{ t('pipelines.less_likely', 'less likely than {stage}', { stage: d.than }) }}</p>}
+                @if (isPath() && drops(p, si); as d) {<p class="pp-drop" [title]="d.why"><app-i m="sorted-down" [s]="14" [b]="true" />{{ t('pipelines.less_likely', 'less likely than {stage}', { stage: d.than }) }}</p>}
                 @if (s.needs?.length || s.guidance || guiding() === pi + '.' + si) {
                   <ul class="pp-needs">
                     @for (n of s.needs ?? []; track n.field) {
-                      <li><button type="button" class="need" [attr.aria-label]="label(n.field) + (n.is_blocking ? ' stops the move. Press to only remind' : ' reminds. Press to stop the move')" (click)="edit(pi, x => (x.stages[si].needs![$index].is_blocking = !n.is_blocking))"><crm-needs [kind]="n.is_blocking ? 'blocks' : 'reminds'"><span class="need-t">{{ label(n.field) }}<small class="need-w">{{ n.is_blocking ? t('pipelines.need_required', 'required: stops the move') : t('pipelines.need_reminder', 'reminder only') }}</small></span></crm-needs></button>
-                        <button type="button" class="chip-x" [attr.aria-label]="'Drop ' + label(n.field)" (click)="edit(pi, x => (x.stages[si].needs = x.stages[si].needs!.filter(y => y.field !== n.field)))"><crm-i m="close" [s]="12" [b]="true" /></button></li>
+                      <li><button type="button" class="need" [attr.aria-label]="label(n.field) + (n.is_blocking ? ' stops the move. Press to only remind' : ' reminds. Press to stop the move')" (click)="edit(pi, x => (x.stages[si].needs![$index].is_blocking = !n.is_blocking))"><app-needs [kind]="n.is_blocking ? 'blocks' : 'reminds'"><span class="need-t">{{ label(n.field) }}<small class="need-w">{{ n.is_blocking ? t('pipelines.need_required', 'required: stops the move') : t('pipelines.need_reminder', 'reminder only') }}</small></span></app-needs></button>
+                        <button type="button" class="chip-x" [attr.aria-label]="'Drop ' + label(n.field)" (click)="edit(pi, x => (x.stages[si].needs = x.stages[si].needs!.filter(y => y.field !== n.field)))"><app-i m="close" [s]="12" [b]="true" /></button></li>
                     }
                     @if (s.guidance || guiding() === pi + '.' + si) {<li><textarea class="pp-g" rows="1" [value]="s.guidance ?? ''" placeholder="What to do here" title="The first line shows under the stage; more lines wait behind its (i)" [attr.aria-label]="'Guidance at ' + s.name" (input)="edit(pi, x => (x.stages[si].guidance = $any($event.target).value))" (blur)="guiding.set('')"></textarea></li>}
                   </ul>
                 }
-                <button type="button" class="pp-more" #nb [attr.aria-label]="'Add what ' + s.name + ' needs'" (click)="open(fields, nb, { pi, si, kind: 'need' })"><crm-add>Needs</crm-add></button>
+                <button type="button" class="pp-more" #nb [attr.aria-label]="'Add what ' + s.name + ' needs'" (click)="open(fields, nb, { pi, si, kind: 'need' })"><app-add>Needs</app-add></button>
               </li>
             }
-            @if (firstEnd(p) < 0) {<li class="pp-s"><button type="button" class="pp-plus last" [attr.aria-label]="'Add a stage to ' + p.name" title="Add a stage" (click)="addStage(pi)"><crm-i m="add" [s]="16" [b]="true" /></button></li>}
+            @if (firstEnd(p) < 0) {<li class="pp-s"><button type="button" class="pp-plus last" [attr.aria-label]="'Add a stage to ' + p.name" title="Add a stage" (click)="addStage(pi)"><app-i m="add" [s]="16" [b]="true" /></button></li>}
           </ol>
         </section>
       }
       @if (dirty()) {
-        <div class="savebar" role="status">@if (problem()) {<span class="form-error"><crm-i m="late" [s]="16" />{{ problem() }}</span>} @else {<span class="meta">Not saved</span>}
+        <div class="savebar" role="status">@if (problem()) {<span class="form-error"><app-i m="late" [s]="16" />{{ problem() }}</span>} @else {<span class="meta">Not saved</span>}
           <button type="button" class="btn quiet" (click)="reset()">Undo</button><button type="button" class="btn primary" [disabled]="busy()" (click)="save()">Save</button>
         </div>
       }
     }
-    <crm-pop #fields role="menu" [label]="'What it needs'">
+    <app-pop #fields role="menu" [label]="'What it needs'">
       @for (f of choosable(); track f.name) {<button type="button" role="menuitem" (click)="choose(f.name)">{{ f.label }}</button>}
-    </crm-pop>
-    <crm-pop #shows role="menu" [label]="'Shows'">
+    </app-pop>
+    <app-pop #shows role="menu" [label]="'Shows'">
       @if (at()?.kind === 'show') {
         <button type="button" role="menuitemcheckbox" [attr.aria-checked]="!now()!.fields?.length" [class.on]="!now()!.fields?.length" (click)="edit(at()!.pi, x => (x.fields = []))">Every field</button><hr />
-        @for (f of showable(); track f.name) {<button type="button" role="menuitemcheckbox" [attr.aria-checked]="shown(f.name)" [class.on]="shown(f.name)" (click)="toggleShown(f.name)">@if (shown(f.name)) {<crm-i m="yes" [s]="16" [b]="true" />} @else {<span class="nomark"></span>}{{ f.label }}</button>}
+        @for (f of showable(); track f.name) {<button type="button" role="menuitemcheckbox" [attr.aria-checked]="shown(f.name)" [class.on]="shown(f.name)" (click)="toggleShown(f.name)">@if (shown(f.name)) {<app-i m="yes" [s]="16" [b]="true" />} @else {<span class="nomark"></span>}{{ f.label }}</button>}
       }
-    </crm-pop>
-    <crm-pop #pipe role="menu" [label]="'Pipeline'">
-      <button type="button" role="menuitem" (click)="makeDefault(at()!.pi)"><crm-i m="new" [s]="18" />Start new records here</button>
-    </crm-pop>
-    <crm-pop #likely look="pop pp-lk" [label]="'How likely'">
+    </app-pop>
+    <app-pop #pipe role="menu" [label]="'Pipeline'">
+      <button type="button" role="menuitem" (click)="makeDefault(at()!.pi)"><app-i m="new" [s]="18" />Start new records here</button>
+    </app-pop>
+    <app-pop #likely look="pop pp-lk" [label]="'How likely'">
       @if (at()?.kind === 'likely' && here(); as s) {
-        <label class="pp-lk-r"><crm-likely [p]="s.probability ?? 0" /><input type="range" min="0" max="100" step="5" autofocus [value]="s.probability ?? 0" [attr.aria-label]="'How likely, in percent, at ' + s.name" (input)="edit(at()!.pi, x => (x.stages[at()!.si].probability = +$any($event.target).value))" /></label>
+        <label class="pp-lk-r"><app-likely [p]="s.probability ?? 0" /><input type="range" min="0" max="100" step="5" autofocus [value]="s.probability ?? 0" [attr.aria-label]="'How likely, in percent, at ' + s.name" (input)="edit(at()!.pi, x => (x.stages[at()!.si].probability = +$any($event.target).value))" /></label>
       }
-    </crm-pop>
-    <crm-pop #stall look="pop pp-lk" [label]="'Stalls after'">
+    </app-pop>
+    <app-pop #stall look="pop pp-lk" [label]="'Stalls after'">
       @if (at()?.kind === 'stall' && here(); as s) {
         <div class="field"><label for="pp-stall">Days quiet before a deal here stalls</label>
           <input id="pp-stall" type="number" inputmode="numeric" min="1" max="365" autofocus [value]="s.stall_days ?? 14" (input)="edit(at()!.pi, x => (x.stages[at()!.si].stall_days = +$any($event.target).value || undefined))" /></div>
       }
-    </crm-pop>
-    <crm-pop #stage role="menu" [label]="'Stage'">
+    </app-pop>
+    <app-pop #stage role="menu" [label]="'Stage'">
       @if (at()?.kind === 'stage' && here(); as s) {
         <p class="cmenu-h">Counts as</p>
         @for (c of cats(); track c[0]) {<button type="button" role="menuitem" [class.on]="s.category === c[0]" (click)="edit(at()!.pi, x => (x.stages[at()!.si].category = c[0]))"><span class="pp-dot" [class]="'c-' + c[0]"></span>{{ c[1] }}</button>}
@@ -120,13 +120,13 @@ type At = { pi: number; si: number; kind: 'show' | 'need' | 'stage' | 'likely' |
           @for (c of forecasts; track c[0]) {<button type="button" role="menuitem" [class.on]="s.forecast_category === c[0]" (click)="edit(at()!.pi, x => (x.stages[at()!.si].forecast_category = c[0]))">{{ c[1] }}</button>}
         }
         <hr />
-        <button type="button" role="menuitem" (click)="require()"><crm-i m="blocks" [s]="18" />Require a field</button>
-        <button type="button" role="menuitem" (click)="guide()"><crm-i m="note" [s]="18" />{{ s.guidance ? 'Change the guidance' : 'Add guidance' }}</button>
-        @if (isPath() && s.category === 'open') {<button type="button" role="menuitem" (click)="stallAt()"><crm-i m="slow" [s]="18" />{{ 'Stalls after ' + (s.stall_days ?? 14) + ' days quiet' }}</button>}
-        <button type="button" role="menuitem" (click)="toggleStage()"><crm-i [m]="s.is_active ? 'close' : 'undo'" [s]="18" />{{ s.is_active ? 'Switch off' : 'Switch on' }}</button>
-        <button type="button" role="menuitem" (click)="dropStage()"><crm-i m="delete" [s]="18" />Remove</button>
+        <button type="button" role="menuitem" (click)="require()"><app-i m="blocks" [s]="18" />Require a field</button>
+        <button type="button" role="menuitem" (click)="guide()"><app-i m="note" [s]="18" />{{ s.guidance ? 'Change the guidance' : 'Add guidance' }}</button>
+        @if (isPath() && s.category === 'open') {<button type="button" role="menuitem" (click)="stallAt()"><app-i m="slow" [s]="18" />{{ 'Stalls after ' + (s.stall_days ?? 14) + ' days quiet' }}</button>}
+        <button type="button" role="menuitem" (click)="toggleStage()"><app-i [m]="s.is_active ? 'close' : 'undo'" [s]="18" />{{ s.is_active ? 'Switch off' : 'Switch on' }}</button>
+        <button type="button" role="menuitem" (click)="dropStage()"><app-i m="delete" [s]="18" />Remove</button>
       }
-    </crm-pop>
+    </app-pop>
   `,
 })
 export class SetupPipelines {

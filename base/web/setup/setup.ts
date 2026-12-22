@@ -44,18 +44,18 @@ interface Need { tone: 'bad' | 'ask' | 'off'; glyph: Meaning; what: string; deta
     @if (needs().length) {
       <ul class="attn" aria-label="Needs you">
         @for (n of needs(); track n.what) {
-          <li [class]="n.tone"><crm-i [m]="n.glyph" [s]="20" /><span class="attn-t"><b>{{ n.what }}</b>@if (n.detail) {<span>{{ n.detail }}</span>}</span><a class="btn" [class.primary]="$first" [routerLink]="n.link" [queryParams]="n.query">{{ n.act }}</a></li>
+          <li [class]="n.tone"><app-i [m]="n.glyph" [s]="20" /><span class="attn-t"><b>{{ n.what }}</b>@if (n.detail) {<span>{{ n.detail }}</span>}</span><a class="btn" [class.primary]="$first" [routerLink]="n.link" [queryParams]="n.query">{{ n.act }}</a></li>
         }
       </ul>
     } @else if (g.flows && g.work && g.storage && (g.mail || !api.object('case'))) {
-      <p class="allok"><crm-i m="done" [s]="16" [b]="true" />Nothing needs you</p>
+      <p class="allok"><app-i m="done" [s]="16" [b]="true" />Nothing needs you</p>
     }
     <div class="su">
       <section class="card su-t su-ag" [class.all]="agentDone() === g.agent?.steps?.length">
-        <h2><a routerLink="/setup/agent"><crm-i m="agent" [s]="18" />{{ t('agent.title', 'Bring your agent') }}</a></h2>
+        <h2><a routerLink="/setup/agent"><app-i m="agent" [s]="18" />{{ t('agent.title', 'Bring your agent') }}</a></h2>
         <div class="su-p">
           @if (g.agent; as ag) {
-            <span class="su-agm" aria-hidden="true">@for (s of ag.steps; track s.key) {<span [class.on]="s.done"><crm-i [m]="stepGlyph[s.key]" [s]="16" /></span>}</span>
+            <span class="su-agm" aria-hidden="true">@for (s of ag.steps; track s.key) {<span [class.on]="s.done"><app-i [m]="stepGlyph[s.key]" [s]="16" /></span>}</span>
             <p class="su-n"><span>{{ t('agent.progress', '{done} of {n} set up', { done: agentDone(), n: ag.steps.length }) }}</span></p>
           } @else if (failed().includes('agent')) {
             <span class="su-fail">{{ t('setup.tile.failed_load', 'Didn’t load') }}<button type="button" (click)="load()">{{ t('common.try_again', 'Try again') }}</button></span>
@@ -66,19 +66,19 @@ interface Need { tone: 'bad' | 'ask' | 'off'; glyph: Meaning; what: string; deta
       </section>
 
       <section class="card su-t wide-p">
-        <h2><a routerLink="/setup/objects"><crm-i m="objects" [s]="18" />Object Manager</a></h2>
+        <h2><a routerLink="/setup/objects"><app-i m="objects" [s]="18" />Object Manager</a></h2>
         <div class="su-p">
           @if (api.cat()) {
             <span class="su-six" role="group" [attr.aria-label]="t('setup.tile.core', 'Core objects')">
-              @for (o of core(); track o.name) {<a class="su-om named" [routerLink]="['/setup', 'objects', o.name]"><crm-tile [object]="o.name" size="sm" /><small>{{ o.plural_label }}</small></a>}
+              @for (o of core(); track o.name) {<a class="su-om named" [routerLink]="['/setup', 'objects', o.name]"><app-tile [object]="o.name" size="sm" /><small>{{ o.plural_label }}</small></a>}
             </span>
             <span class="su-objs" role="group" [attr.aria-label]="t('setup.tile.others', 'The other objects')">
               @for (o of others(); track o.name) {
                 <a class="su-om" [routerLink]="['/setup', 'objects', o.name]" [title]="o.label" [attr.aria-label]="o.label" (pointerenter)="pointed.set(o.label)" (pointerleave)="pointed.set('')" (focus)="pointed.set(o.label)" (blur)="pointed.set('')">
-                  <span class="su-o" [class.cu]="o.is_custom"><crm-i [m]="glyphFor(o.name)" [s]="14" /></span>
+                  <span class="su-o" [class.cu]="o.is_custom"><app-i [m]="glyphFor(o.name)" [s]="14" /></span>
                 </a>
               }
-              <a class="su-o plus" routerLink="/setup/objects" [queryParams]="{ new: 1 }" aria-label="New object" title="New object"><crm-i m="add" [s]="14" [b]="true" /></a>
+              <a class="su-o plus" routerLink="/setup/objects" [queryParams]="{ new: 1 }" aria-label="New object" title="New object"><app-i m="add" [s]="14" [b]="true" /></a>
             </span>
             <p class="su-n">@if (pointed(); as p) {<b>{{ p }}</b>} @else {<span>{{ t('setup.tile.objects', '{n, plural, one {# object} other {# objects}}', { n: objects().length }) }}</span>@if (custom(); as n) {<span>{{ t('setup.tile.yours', '{n} yours', { n }) }}</span>}}</p>
           } @else {
@@ -88,14 +88,14 @@ interface Need { tone: 'bad' | 'ask' | 'off'; glyph: Meaning; what: string; deta
       </section>
 
       <section class="card su-t wide-p">
-        <h2><a routerLink="/setup/flows"><crm-i m="flow" [s]="18" />Flows</a></h2>
+        <h2><a routerLink="/setup/flows"><app-i m="flow" [s]="18" />Flows</a></h2>
         <div class="su-p">
           @if (g.flows; as flows) {
             <span class="su-fls" role="img" [attr.aria-label]="on() + ' of ' + flows.length + ' flows are on'">
-              @for (f of shownFlows(); track f.id) {<span class="su-fl" [class.calm]="!f.is_active" [title]="f.name + (f.is_active ? ': on' : ': off')">@if (f.object) {<crm-tile [object]="f.object" size="xs" />}<span>{{ f.name }}</span>@if (f.last_run_state) {<crm-run [dots]="[dot(f.last_run_state)]" [label]="f.last_run_state" />@if (f.last_run_state === 'failed') {<span class="su-flw">{{ t('setup.tile.failed', 'Failed') }}</span>}}</span>}
+              @for (f of shownFlows(); track f.id) {<span class="su-fl" [class.calm]="!f.is_active" [title]="f.name + (f.is_active ? ': on' : ': off')">@if (f.object) {<app-tile [object]="f.object" size="xs" />}<span>{{ f.name }}</span>@if (f.last_run_state) {<app-run [dots]="[dot(f.last_run_state)]" [label]="f.last_run_state" />@if (f.last_run_state === 'failed') {<span class="su-flw">{{ t('setup.tile.failed', 'Failed') }}</span>}}</span>}
             </span>
-            <p class="su-n"><b>{{ on() }}</b> on@if (flows.length > on()) {<span><b>{{ flows.length - on() }}</b> off</span>}@if (failedRuns(); as n) {<crm-late>{{ n }} failed in the last day</crm-late>}</p>
-            @if (g.run; as r) {<p class="su-run"><crm-run [dots]="runDots(r)" [label]="r.flow + ', ' + r.state" /><span class="meta"><span class="su-rf">{{ r.flow }}</span><span>{{ ended(r.state) }} · {{ when(r.started_at) }}</span></span></p>}
+            <p class="su-n"><b>{{ on() }}</b> on@if (flows.length > on()) {<span><b>{{ flows.length - on() }}</b> off</span>}@if (failedRuns(); as n) {<app-late>{{ n }} failed in the last day</app-late>}</p>
+            @if (g.run; as r) {<p class="su-run"><app-run [dots]="runDots(r)" [label]="r.flow + ', ' + r.state" /><span class="meta"><span class="su-rf">{{ r.flow }}</span><span>{{ ended(r.state) }} · {{ when(r.started_at) }}</span></span></p>}
           } @else if (failed().includes('flows')) {
             <span class="su-fail">Didn’t load<button type="button" (click)="load()">Try again</button></span>
           } @else {
@@ -105,7 +105,7 @@ interface Need { tone: 'bad' | 'ask' | 'off'; glyph: Meaning; what: string; deta
       </section>
 
       <section class="card su-t wide-p">
-        <h2><a routerLink="/setup/pipelines"><crm-i m="adjust" [s]="18" />Pipelines</a></h2>
+        <h2><a routerLink="/setup/pipelines"><app-i m="adjust" [s]="18" />Pipelines</a></h2>
         <div class="su-p">
           @if (shapes(); as shapes) {
             <span class="su-pls">
@@ -126,12 +126,12 @@ interface Need { tone: 'bad' | 'ask' | 'off'; glyph: Meaning; what: string; deta
 
       @if (api.cat() && !api.cat()!.alone) {
         <section class="card su-t wide4">
-          <h2><a routerLink="/setup/access"><crm-i m="access" [s]="18" />Access</a></h2>
+          <h2><a routerLink="/setup/access"><app-i m="access" [s]="18" />Access</a></h2>
           <div class="su-p">
             @if (g.access; as a) {
               <span class="su-roles">
                 @for (r of a.roles; track r.name) {
-                  <span><span class="avs">@for (p of holders(a, r.name).slice(0, 5); track p.id) {<crm-face [name]="p.name" />} @empty {<crm-face [name]="null" />}</span><span class="su-n"><b>{{ r.title }}</b>@if (holders(a, r.name).length > 5) {<span>+{{ holders(a, r.name).length - 5 }}</span>}</span></span>
+                  <span><span class="avs">@for (p of holders(a, r.name).slice(0, 5); track p.id) {<app-face [name]="p.name" />} @empty {<app-face [name]="null" />}</span><span class="su-n"><b>{{ r.title }}</b>@if (holders(a, r.name).length > 5) {<span>+{{ holders(a, r.name).length - 5 }}</span>}</span></span>
                 }
               </span>
             } @else if (failed().includes('access')) {
@@ -144,7 +144,7 @@ interface Need { tone: 'bad' | 'ask' | 'off'; glyph: Meaning; what: string; deta
       }
 
       <section class="card su-t">
-        <h2><a routerLink="/setup/storage"><crm-i m="doc" [s]="18" />Storage</a></h2>
+        <h2><a routerLink="/setup/storage"><app-i m="doc" [s]="18" />Storage</a></h2>
         <div class="su-p">
           @if (g.storage; as s) {
             <p class="su-big"><b>{{ bytes(used(s)) }}</b>&ngsp;<span class="meta">@if (near(s)) {of {{ bytes(s.room_bytes) }}} @else {used}</span></p>
@@ -159,7 +159,7 @@ interface Need { tone: 'bad' | 'ask' | 'off'; glyph: Meaning; what: string; deta
       </section>
 
       <section class="card su-t">
-        <h2><a routerLink="/setup/scoring"><crm-i m="chart-bars" [s]="18" />Lead scoring</a></h2>
+        <h2><a routerLink="/setup/scoring"><app-i m="chart-bars" [s]="18" />Lead scoring</a></h2>
         <div class="su-p">
           @if (g.scoring && g.spread) {
             @if (rulesOn()) {
@@ -167,7 +167,7 @@ interface Need { tone: 'bad' | 'ask' | 'off'; glyph: Meaning; what: string; deta
                 <span class="su-ax" aria-hidden="true">@for (t of marks(); track t[0]) {<small [style.left.%]="t[1]">{{ t[0] }}</small>}</span></span>
               <p class="su-n"><span><b>{{ bands().hot }}</b> hot</span><span><b>{{ bands().warm }}</b> warm</span><span><b>{{ bands().cold }}</b> cold</span></p>
             } @else {
-              <crm-add>Rules</crm-add>
+              <app-add>Rules</app-add>
             }
           } @else if (failed().includes('scoring') || failed().includes('spread')) {
             <span class="su-fail">Didn’t load<button type="button" (click)="load()">Try again</button></span>
@@ -178,10 +178,10 @@ interface Need { tone: 'bad' | 'ask' | 'off'; glyph: Meaning; what: string; deta
       </section>
 
       <section class="card su-t">
-        <h2><a routerLink="/setup/forms"><crm-i m="web" [s]="18" />Forms</a></h2>
+        <h2><a routerLink="/setup/forms"><app-i m="web" [s]="18" />Forms</a></h2>
         <div class="su-p">
           @if (g.forms; as forms) {
-            @for (f of forms.slice(0, 3); track f.id) {<span class="rchip" [class.calm]="!f.is_active"><crm-tile [object]="f.object" size="xs" /><span>{{ f.name }}</span></span>} @empty {<crm-add>Form</crm-add>}
+            @for (f of forms.slice(0, 3); track f.id) {<span class="rchip" [class.calm]="!f.is_active"><app-tile [object]="f.object" size="xs" /><span>{{ f.name }}</span></span>} @empty {<app-add>Form</app-add>}
             @if (forms.length) {<p class="su-n"><b>{{ formsOn() }}</b> on your site</p>}
           } @else if (failed().includes('forms')) {
             <span class="su-fail">Didn’t load<button type="button" (click)="load()">Try again</button></span>
@@ -194,7 +194,7 @@ interface Need { tone: 'bad' | 'ask' | 'off'; glyph: Meaning; what: string; deta
       @defer (on idle) {<app-setup-same-tile />}
 
       <section class="card su-t">
-        <h2><a routerLink="/setup/company"><crm-i m="company" [s]="18" />Company</a></h2>
+        <h2><a routerLink="/setup/company"><app-i m="company" [s]="18" />Company</a></h2>
         <div class="su-p su-co">
           @if (g.company; as c) {
             <span class="su-wk" role="img" [attr.aria-label]="'Open ' + c.hours.length + ' days a week'">@for (d of week; track d) {<span>@if (day(c, d); as h) {<i [style.top.%]="h.from_minute / 14.4" [style.height.%]="(h.to_minute - h.from_minute) / 14.4"></i>}<small>{{ 'SMTWTFS'[d] }}</small></span>}</span>
@@ -212,13 +212,13 @@ interface Need { tone: 'bad' | 'ask' | 'off'; glyph: Meaning; what: string; deta
       }
 
       <section class="card su-t wide4">
-        <h2><a routerLink="/setup/audit"><crm-i m="history" [s]="18" />Audit trail</a><span class="grow"></span><a class="btn quiet sm" routerLink="/setup/erase" title="For a privacy request"><crm-i m="hidden" [s]="16" />Erase a person</a></h2>
+        <h2><a routerLink="/setup/audit"><app-i m="history" [s]="18" />Audit trail</a><span class="grow"></span><a class="btn quiet sm" routerLink="/setup/erase" title="For a privacy request"><app-i m="hidden" [s]="16" />Erase a person</a></h2>
         <div class="su-p">
           @if (g.audit; as lines) {
             <ul class="su-au">
               @for (l of lines.slice(0, 3); track l.id) {
                 @let t = tell(l, api);
-                <li><crm-face [name]="l['user_id.name']" size="sm" /><span class="su-au-t">{{ l['user_id.name'] ?? '' }} {{ t.verb }} <b>{{ t.thing }}</b>@if (t.where) {<span class="meta"> {{ t.where }}</span>}</span><time class="meta">{{ when(l.changed_at) }}</time></li>
+                <li><app-face [name]="l['user_id.name']" size="sm" /><span class="su-au-t">{{ l['user_id.name'] ?? '' }} {{ t.verb }} <b>{{ t.thing }}</b>@if (t.where) {<span class="meta"> {{ t.where }}</span>}</span><time class="meta">{{ when(l.changed_at) }}</time></li>
               } @empty {
                 <li class="meta">No changes yet</li>
               }
@@ -232,14 +232,14 @@ interface Need { tone: 'bad' | 'ask' | 'off'; glyph: Meaning; what: string; deta
       </section>
 
       <section class="card su-t">
-        <h2><a routerLink="/setup/bin"><crm-i m="bin" [s]="18" />Recycle Bin</a></h2>
+        <h2><a routerLink="/setup/bin"><app-i m="bin" [s]="18" />Recycle Bin</a></h2>
         <div class="su-p">
           @if (g.removed && g.bin) {
             @if (g.removed.length + g.bin.length) {
               <p class="su-big"><b>{{ g.bin.length >= 50 ? '50+' : g.removed.length + g.bin.length }}</b>&ngsp;<span class="meta">to restore</span></p>
               <p class="su-n">@if (g.bin.length) {<span>{{ g.bin.length >= 50 ? '50+ records' : plural(g.bin.length, 'record') }}</span>}@if (g.removed.length) {<span>{{ plural(g.removed.length, 'field or object', 'fields and objects') }}</span>}</p>
             } @else {
-              <p class="su-n"><crm-i m="done" [s]="14" [b]="true" />Nothing waits</p>
+              <p class="su-n"><app-i m="done" [s]="14" [b]="true" />Nothing waits</p>
             }
           } @else if (failed().includes('removed') || failed().includes('bin')) {
             <span class="su-fail">Didn’t load<button type="button" (click)="load()">Try again</button></span>
@@ -249,7 +249,7 @@ interface Need { tone: 'bad' | 'ask' | 'off'; glyph: Meaning; what: string; deta
         </div>
       </section>
     </div>
-    <p class="su-foot"><a routerLink="/setup/about"><span class="mark"><crm-i m="crm" /></span>llocal CRM@if (g.about?.version; as v) {<span class="meta">{{ v }}</span>}@if (g.about?.built_at; as at) {<span class="meta">built {{ since(at) }}</span>}</a></p>
+    <p class="su-foot"><a routerLink="/setup/about"><span class="mark"><app-i m="crm" /></span>llocal CRM@if (g.about?.version; as v) {<span class="meta">{{ v }}</span>}@if (g.about?.built_at; as at) {<span class="meta">built {{ since(at) }}</span>}</a></p>
   `,
 })
 export class Setup {

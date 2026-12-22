@@ -19,49 +19,49 @@ type Load = { state: 'idle' | 'loading' } | { state: 'ready'; notices: Notice[];
  * Opening a notice's record reads it. New ones arrive over the live stream.
  */
 @Component({
-  selector: 'crm-bell',
+  selector: 'app-bell',
   imports: [State, Approvals, Count, Face, Glyph, Late, Pop, SameBell, SameUndo, Tile],
   styleUrl: './bell.css',
   encapsulation: ViewEncapsulation.None,
   template: `
     <button type="button" class="tool bell" #bb [attr.aria-label]="t('bell.label', '{n, plural, =0 {Notifications} other {Notifications, # unread}}', { n: unread() })" [title]="t('bell.title', 'Notifications')" aria-haspopup="dialog" [attr.aria-expanded]="panel.open()" (click)="toggle(bb)">
-      <crm-i m="bell" />@if (unread()) {<crm-count [n]="unread() > 99 ? '99+' : unread()" tone="new" />}
+      <app-i m="bell" />@if (unread()) {<app-count [n]="unread() > 99 ? '99+' : unread()" tone="new" />}
     </button>
-    <crm-pop #panel look="pop bellpop" [role]="'dialog'" [label]="t('bell.title', 'Notifications')" align="right" (closed)="shut()">
+    <app-pop #panel look="pop bellpop" [role]="'dialog'" [label]="t('bell.title', 'Notifications')" align="right" (closed)="shut()">
       <div class="bp-h">
         <h2>{{ t('bell.title', 'Notifications') }}</h2>
         <!-- What the number on the bell counts, said once it is pressed. -->
         @if (unread()) {<span class="meta bp-n-said">{{ t('bell.unread', '{n, plural, one {# unread} other {# unread}}', { n: unread() }) }}</span>}
-        @if (unread() && load().state === 'ready') {<button type="button" class="btn quiet sm" (click)="readAll()"><crm-i m="done" [s]="16" />{{ t('bell.read_all', 'Mark all read') }}</button>}
+        @if (unread() && load().state === 'ready') {<button type="button" class="btn quiet sm" (click)="readAll()"><app-i m="done" [s]="16" />{{ t('bell.read_all', 'Mark all read') }}</button>}
       </div>
       @if (open$()) {
-        @defer {<crm-approvals [small]="true" (records)="asking.set($event)" />}
-        @defer {<crm-same-bell (went)="panel.close(false)" />}
+        @defer {<app-approvals [small]="true" (records)="asking.set($event)" />}
+        @defer {<app-same-bell (went)="panel.close(false)" />}
       }
       @switch (load().state) {
         @case ('failed') {
-          <crm-state m="failed" tone="bad" [line]="said()" [flat]="true" [small]="true"><button type="button" class="btn sm" (click)="fetch()"><crm-i m="refresh" [s]="16" />{{ t('common.try_again', 'Try again') }}</button></crm-state>
+          <app-state m="failed" tone="bad" [line]="said()" [flat]="true" [small]="true"><button type="button" class="btn sm" (click)="fetch()"><app-i m="refresh" [s]="16" />{{ t('common.try_again', 'Try again') }}</button></app-state>
         }
         @case ('ready') {
           @if (!notices().length) {
-            @if (!asking().length) {<crm-state class="bp-none" m="bell" [line]="t('bell.none', 'Nothing new')" [flat]="true" [small]="true" />}
+            @if (!asking().length) {<app-state class="bp-none" m="bell" [line]="t('bell.none', 'Nothing new')" [flat]="true" [small]="true" />}
           } @else {
             <ul class="bp-list" role="list">
               @for (n of grouped(); track n.id) {
                 @if (older() === n.id) {<li class="bp-rule" role="separator"><span class="meta">{{ t('bell.older', 'Older') }}</span></li>}
                 <li>
                   <button type="button" class="bp-n" [class.unread]="!n.read_at" (click)="open(n)" [attr.aria-label]="t('bell.notice', '{line}, {when}{unread, select, yes {, unread} other {}}', { line: aloud(n), when: when(n.created_at), unread: n.read_at ? 'no' : 'yes' })">
-                    @if (n['actor_id.name']) {<crm-face [name]="n['actor_id.name']" />} @else {<span class="bp-k"><crm-i [m]="n.kind === 'task_due' ? 'date' : n.kind === 'report' ? 'report' : n.kind === 'merged' ? 'merge' : n.kind === 'quote' ? 'quote' : n.kind === 'booking' ? 'event' : hook(n) ? 'out' : 'bell'" [s]="16" /></span>}
+                    @if (n['actor_id.name']) {<app-face [name]="n['actor_id.name']" />} @else {<span class="bp-k"><app-i [m]="n.kind === 'task_due' ? 'date' : n.kind === 'report' ? 'report' : n.kind === 'merged' ? 'merge' : n.kind === 'quote' ? 'quote' : n.kind === 'booking' ? 'event' : hook(n) ? 'out' : 'bell'" [s]="16" /></span>}
                     <span class="bp-t">
-                      @for (p of line(n); track $index) {@if (p.slot === 'actor') {<b>{{ firstName(n['actor_id.name'] ?? '') }}</b>} @else if (p.slot === 'record') {<span class="bp-r">@if (n.object && n.object !== 'task') {<crm-tile [object]="n.object" size="xs" />}<span>{{ named(n) }}</span></span>} @else {{{ p.text }}}}
-                      @if (late(n)) {<crm-late class="bp-late">{{ when(n.due_date!) }}</crm-late>}
+                      @for (p of line(n); track $index) {@if (p.slot === 'actor') {<b>{{ firstName(n['actor_id.name'] ?? '') }}</b>} @else if (p.slot === 'record') {<span class="bp-r">@if (n.object && n.object !== 'task') {<app-tile [object]="n.object" size="xs" />}<span>{{ named(n) }}</span></span>} @else {{{ p.text }}}}
+                      @if (late(n)) {<app-late class="bp-late">{{ when(n.due_date!) }}</app-late>}
                       @if (n.about) {<span class="bp-b">{{ called(n.about) }}</span>}
                       @if (meeting(n); as m) {@if (m.did === 'cancelled') {<s class="bp-b">{{ m.when }}</s>} @else {<span class="bp-b">{{ m.when }}</span>}}
                       @else if (n.body && n.kind !== 'quote' && !hook(n)) {<span class="bp-b">{{ n.body }}</span>}
                     </span>
                     <time [attr.datetime]="n.created_at">{{ when(n.created_at) }}</time>
                   </button>
-                  @if (n.merge_id) {<crm-same-undo [merge]="n.merge_id" (undone)="fetch()" />}
+                  @if (n.merge_id) {<app-same-undo [merge]="n.merge_id" (undone)="fetch()" />}
                 </li>
               }
             </ul>
@@ -72,7 +72,7 @@ type Load = { state: 'idle' | 'loading' } | { state: 'ready'; notices: Notice[];
           <ul class="bp-list" role="status" [attr.aria-label]="t('common.loading', 'Loading')">@for (r of [0, 1, 2]; track r) {<li class="bp-n bone"><span class="skel sq round"></span><span class="bp-t"><span class="skel" [style.width.%]="60 + r * 10"></span><span class="skel" [style.width.%]="40"></span></span></li>}</ul>
         }
       }
-    </crm-pop>
+    </app-pop>
   `,
 })
 export class Bell {

@@ -14,9 +14,9 @@ import { SetupApi, Storage, bytes, near, share, used } from './api';
   selector: 'app-setup-storage',
   imports: [Glyph, Info, RouterLink, Tile],
   template: `
-    <header class="su-head"><h1>Storage</h1><crm-info text="The room is what this app’s plan at llocal holds. Records live in one file; files people attach are kept once each, however many records hold them. A thousand kept mail messages take about 2.3 MB: their words only, while formatted mail and attachments stay at Google or Microsoft unless saved to a record." /></header>
+    <header class="su-head"><h1>Storage</h1><app-info text="The room is what this app’s plan at llocal holds. Records live in one file; files people attach are kept once each, however many records hold them. A thousand kept mail messages take about 2.3 MB: their words only, while formatted mail and attachments stay at Google or Microsoft unless saved to a record." /></header>
     @if (failed()) {
-      <div class="state" role="alert"><span class="lg"><crm-i m="failed" [s]="24" /></span><h2>Storage didn’t load</h2><p>{{ failed() }}</p><button type="button" class="btn" (click)="load()"><crm-i m="refresh" [s]="18" />Try again</button></div>
+      <div class="state" role="alert"><span class="lg"><app-i m="failed" [s]="24" /></span><h2>Storage didn’t load</h2><p>{{ failed() }}</p><button type="button" class="btn" (click)="load()"><app-i m="refresh" [s]="18" />Try again</button></div>
     } @else if (!s()) {
       <div class="stores" role="status" aria-label="Loading">@for (c of [0, 1]; track c) {<div class="card store"><span class="skel" style="width:30%;height:32px"></span><span class="skel" style="width:100%;height:10px"></span>@for (r of [0, 1, 2, 3]; track r) {<span class="skel" [style.width.%]="30 + r * 6"></span>}</div>}</div>
     } @else {
@@ -30,14 +30,14 @@ import { SetupApi, Storage, bytes, near, share, used } from './api';
           @if (bounded()) {<li><i></i><span>Free</span><b>{{ bytes(room() - used()) }}</b></li>}
         </ul>
         @if (p() >= 80) {
-          <div class="store-warn" role="status"><p><crm-i m="late" [s]="18" [b]="true" /><b>{{ p() >= 100 ? 'Full: nothing new can be saved' : 'Nearly full' }}</b></p><a class="btn sm" routerLink="/setup/bin">Empty the Recycle Bin</a><a class="btn sm primary" href="/_llocal/app" target="_blank">A larger plan<crm-i m="out" [s]="14" [b]="true" /></a></div>
+          <div class="store-warn" role="status"><p><app-i m="late" [s]="18" [b]="true" /><b>{{ p() >= 100 ? 'Full: nothing new can be saved' : 'Nearly full' }}</b></p><a class="btn sm" routerLink="/setup/bin">Empty the Recycle Bin</a><a class="btn sm primary" href="/_llocal/app" target="_blank">A larger plan<app-i m="out" [s]="14" [b]="true" /></a></div>
         }
       </section>
       @if (mix().length) {
         <section class="card store" aria-label="The records, by object">
           <p class="store-n"><b>{{ num(records()) }}</b>&ngsp;<span class="meta">records</span></p>
           <span class="store-mix" role="img" [attr.aria-label]="'Records by object'">@for (m of mix(); track m.name) {<i [class]="m.hue" [style.flex-grow]="m.n" [title]="m.label + ': ' + m.n"></i>}</span>
-          <ul class="store-o">@for (m of mix(); track m.name) {<li><crm-tile [object]="m.name" size="xs" /><span>{{ m.label }}</span><b>{{ num(m.n) }}</b></li>}</ul>
+          <ul class="store-o">@for (m of mix(); track m.name) {<li><app-tile [object]="m.name" size="xs" /><span>{{ m.label }}</span><b>{{ num(m.n) }}</b></li>}</ul>
         </section>
       }
       </div>

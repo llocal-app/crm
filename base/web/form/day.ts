@@ -9,7 +9,7 @@ import { t } from '../i18n';
  * on leaving the field, a picked one at once; nothing is sent while typing.
  */
 @Component({
-  selector: 'crm-day',
+  selector: 'app-day',
   styleUrl: './day.css',
   encapsulation: ViewEncapsulation.None,
   imports: [Glyph],
@@ -17,7 +17,7 @@ import { t } from '../i18n';
   template: `
     <input #t type="text" [attr.id]="for() || null" [attr.aria-label]="label() || null" autocomplete="off" [placeholder]="hint()" [class.invalid]="invalid() || wrong()"
       [attr.aria-invalid]="invalid() || wrong() || null" (input)="wrong.set(false)" (keydown.enter)="$event.preventDefault(); commit(t.value, true)" (blur)="commit(t.value, false)" />
-    <button type="button" class="day-b" tabindex="-1" [attr.aria-label]="'Pick ' + (label() || 'a day')" (click)="open()"><crm-i m="date" [s]="16" /></button>
+    <button type="button" class="day-b" tabindex="-1" [attr.aria-label]="'Pick ' + (label() || 'a day')" (click)="open()"><app-i m="date" [s]="16" /></button>
     <input #p class="day-p" type="date" tabindex="-1" aria-hidden="true" [value]="value() ?? ''" (input)="p.value && pick(p.value)" (change)="p.value && p.value !== value() && pick(p.value)" />
   `,
 })

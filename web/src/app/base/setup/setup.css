@@ -88,8 +88,8 @@
 .lkv.mid>span:last-child{flex:none}
 
 .su-head{display:flex;align-items:center;gap:var(--space-4);margin-bottom:var(--space-5)}
-.su-head h1:not(:has(+ crm-info)){margin-right:auto}
-.su-head crm-info{margin-left:-8px;margin-right:auto}
+.su-head h1:not(:has(+ app-info)){margin-right:auto}
+.su-head app-info{margin-left:-8px;margin-right:auto}
 
 /* What needs an Admin now: red-washed, each with the button that goes to fix it; the first is the filled one. */
 .attn{display:grid;gap:2px;margin-bottom:var(--space-4);border-radius:var(--radius-l);overflow:hidden}
@@ -99,7 +99,7 @@
 .attn-t{display:grid;flex:1;min-width:0;color:var(--ink)}
 .attn-t span{color:var(--ink-soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .allok{display:flex;align-items:center;gap:8px;margin:-8px 0 var(--space-4);color:var(--ink-mute);font-weight:var(--weight-medium)}
-.allok crm-i{color:var(--good)}
+.allok app-i{color:var(--good)}
 
 /* The tiles: each section by its own shape. A tile's name is its link, and covers the tile. */
 /* Rows that always fill: a tile grows into what its row leaves, so the grid has no hole whatever tiles there are. */
@@ -114,13 +114,13 @@
 .su-t h2 a.btn::after{content:none}
 .su-t h2 a:focus-visible{outline:0}
 .su-t:has(h2 a:focus-visible){outline:2px solid var(--focus);outline-offset:2px}
-.su-t h2 crm-i{color:var(--ink-mute)}
+.su-t h2 app-i{color:var(--ink-mute)}
 @media (hover:hover){.su-t:hover{box-shadow:var(--shadow-1),0 0 0 1px var(--rule-strong)}}
 .su-p{display:grid;gap:12px;align-content:start;justify-items:start;min-height:76px}
 .su-n{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;color:var(--ink-mute)}
 .su-n b{color:var(--ink);font-weight:var(--weight-strong)}
 .su-n>span{white-space:nowrap}
-.su-n>crm-late{flex-basis:100%}
+.su-n>app-late{flex-basis:100%}
 .su-big{display:flex;align-items:baseline;gap:8px}
 .su-big b{font-size:var(--d);letter-spacing:-.02em;line-height:1}
 .su-objs{display:flex;flex-wrap:wrap;gap:6px}
@@ -303,7 +303,7 @@
 .nf3-acc .nf3-with{display:block;font-weight:var(--weight-regular)}
 .nf3-acc li.nf3-leak{flex-wrap:wrap;padding:8px 10px;border-radius:12px;background:var(--warn-wash);color:var(--warn);font-size:var(--m)}
 .nf3-leak>span{display:flex;align-items:flex-start;gap:6px;flex:1 1 200px;color:var(--ink)}
-.nf3-leak crm-i{color:var(--warn);flex:none;margin-top:1px}
+.nf3-leak app-i{color:var(--warn);flex:none;margin-top:1px}
 .nf3-also{display:inline-flex;align-items:center;gap:8px;min-height:36px;color:var(--ink);font-weight:var(--weight-medium)}
 .sa3{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:var(--space-3)}
 .sa3>*{flex:none}
@@ -319,9 +319,9 @@
 .sa3-s{display:inline-flex;align-items:center;gap:6px;color:var(--accent-ink);font-size:var(--m)}
 .nf3-sw{display:flex;align-items:center;justify-content:space-between;min-height:32px}
 .nf3-md{display:flex;align-items:flex-start;gap:8px;margin:0;padding:10px 12px;border-radius:var(--radius);background:var(--wash);color:var(--ink-soft)}
-.nf3-md crm-i{flex:none;margin-top:2px;color:var(--ink-mute)}
+.nf3-md app-i{flex:none;margin-top:2px;color:var(--ink-mute)}
 .nf3-sw>span:first-child{display:inline-flex;align-items:center;gap:8px}
-.nf3-sw crm-i{color:var(--ink-mute)}
+.nf3-sw app-i{color:var(--ink-mute)}
 .swi{appearance:none;flex:none;width:36px !important;height:20px !important;margin:0;padding:2px;border:0;border-radius:10px;background:var(--rule-strong);cursor:pointer;transition:background var(--fast) var(--ease)}
 .swi::before{content:"";display:block;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgb(21 23 28 / .2);transition:margin var(--fast) var(--ease)}
 .swi:checked{background:var(--accent-fill)}.swi:checked::before{margin-left:16px}
@@ -442,19 +442,19 @@ html:has(.savebar){scroll-padding-bottom:110px}
 .colr{min-height:44px;border-top:1px solid var(--rule)}
 .colr:nth-child(2){border-top:0}
 .colr span[role=cell]{display:flex;align-items:center;min-width:0;padding:0 12px 0 22px;overflow:hidden;white-space:nowrap;color:var(--ink)}
-.colr crm-value{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.colr app-value{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .colr .stage{display:flex;align-items:center;gap:8px;min-width:0}.colr .stage .meta{overflow:hidden;text-overflow:ellipsis}
 
 /* Rules. */
 .rules-h{display:flex;margin-bottom:var(--space-3)}
 .rulef{display:grid;gap:var(--space-4);margin-bottom:var(--space-4);padding:var(--space-4) var(--pad)}
-.rulef label crm-i{color:var(--ink-mute)}
+.rulef label app-i{color:var(--ink-mute)}
 .tried{display:flex;align-items:center;gap:6px;margin-top:6px;color:var(--good)}
 .tried.stops{color:var(--ink)}
-.tried.stops crm-i{color:var(--bad)}
+.tried.stops app-i{color:var(--bad)}
 .rulel li{display:flex;align-items:center;gap:12px;min-height:56px;padding:10px var(--pad);border-top:1px solid var(--rule)}
 .rulel li:first-child{border-top:0}
-.rulel li>crm-i{color:var(--ink-mute)}
+.rulel li>app-i{color:var(--ink-mute)}
 .rulel li.off{opacity:.6}
 .rl-t{flex:1;min-width:0;display:grid;gap:2px;text-align:left}
 .rl-t .rl-c{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;color:var(--ink-soft)}
@@ -499,7 +499,7 @@ html:has(.savebar){scroll-padding-bottom:110px}
 /* ---- Access: a picture. The verbs are said once, in the corner; every cell is the same four steps,
    then whose records (one person: their own; two: their teams'; none: every one), then the fields kept from the role. */
 .outbtn{color:var(--accent-ink)}
-.outbtn crm-i:last-child{color:var(--ink-mute)}
+.outbtn app-i:last-child{color:var(--ink-mute)}
 .seeas-c{display:flex;align-items:center;gap:10px}
 .acc-t{width:100%;border-collapse:collapse;table-layout:fixed}
 .acc-t th,.acc-t td{padding:0 var(--space-3);text-align:left;font-weight:var(--weight-normal)}
@@ -773,7 +773,7 @@ button.chip:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
 .store-mix i:not(.o-lead,.o-contact,.o-account,.o-opp,.o-case,.o-campaign){background:var(--rule-strong)}
 .store-o{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:2px var(--space-6)}
 .store-o li{display:flex;align-items:center;gap:8px;min-height:36px;color:var(--ink-soft)}
-.store-o li>crm-tile{display:grid;place-items:center;flex:none;width:20px}
+.store-o li>app-tile{display:grid;place-items:center;flex:none;width:20px}
 .store-o span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* ---- The audit trail: a sentence a change, what changed as a diff, a day at a time. Removed things, to restore. */
@@ -787,9 +787,9 @@ button.chip:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
 .audit .au-t b{overflow-wrap:anywhere}
 .au-t{flex:1;min-width:0;display:grid;gap:6px}
 .au-t>p{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;line-height:1.5}
-.au-t .rchip>crm-i,.au-t>p>crm-i{color:var(--ink-mute)}
+.au-t .rchip>app-i,.au-t>p>app-i{color:var(--ink-mute)}
 .audit>li>.au-x{flex:none;width:44px;min-height:44px;margin:-10px -12px -10px -4px}
-.au-x[aria-expanded=true] crm-i{transform:rotate(180deg)}
+.au-x[aria-expanded=true] app-i{transform:rotate(180deg)}
 .audit>li.open{background:var(--wash)}
 .audit>li:not(.open){align-items:center}
 .audit>li:not(.open)>time{padding-top:0}
@@ -857,7 +857,7 @@ select.au-part{width:auto;min-height:36px;padding:0 34px 0 12px;border-radius:10
 .sc-s:hover{background:var(--wash)}
 .sc-s .rl-c{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;color:var(--ink-soft)}
 .sc-s .rl-c .chip{height:24px;font-size:var(--m)}
-.score crm-late,.score .fx-says{scroll-margin-bottom:96px}
+.score app-late,.score .fx-says{scroll-margin-bottom:96px}
 .score textarea.sc-n{field-sizing:content;width:calc(100% + 8px);min-height:36px;max-height:none;padding:8px;margin-left:-8px;border:0;border-radius:8px;box-shadow:none;background:none;resize:none;overflow:hidden;font-weight:var(--weight-strong);line-height:1.4}
 .score textarea.sc-n::placeholder{color:var(--ink-mute);font-weight:var(--weight-medium);font-style:italic}
 .score textarea.sc-n:focus{background:var(--wash)}
@@ -923,7 +923,7 @@ select.au-part{width:auto;min-height:36px;padding:0 34px 0 12px;border-radius:10
 @media (max-width:639.98px){
   .savebar{bottom:calc(var(--dock) + 12px)}
   html:has(.savebar){scroll-padding-bottom:calc(60px + env(safe-area-inset-bottom) + 110px)}
-  .score crm-late,.score .fx-says{scroll-margin-bottom:calc(var(--dock) + 110px)}
+  .score app-late,.score .fx-says{scroll-margin-bottom:calc(var(--dock) + 110px)}
   .nf3>.nf3-f{bottom:calc(-1 * var(--pad) - env(safe-area-inset-bottom))}
   .page:has(.savebar){padding-bottom:calc(var(--dock) + 150px)}
   .co{padding:var(--space-4)}
@@ -969,12 +969,12 @@ select.au-part{width:auto;min-height:36px;padding:0 34px 0 12px;border-radius:10
 .ru-mock{display:grid;gap:4px;justify-items:start}
 .ru-mock b{font-size:var(--m)}
 .ru-mock i{display:block;width:min(240px,100%);height:28px;border-radius:8px;background:var(--surface);box-shadow:inset 0 0 0 1.5px var(--bad)}
-.ru-mock crm-late{white-space:normal}
+.ru-mock app-late{white-space:normal}
 
 /* People: everyone who may open the CRM, and one person's reach. */
 .pe-from{max-width:68ch;margin:calc(-1 * var(--space-3)) 0 var(--space-4);font-size:var(--s)}
 .pe-sign{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;max-width:68ch;margin:calc(-1 * var(--space-2)) 0 var(--space-4);font-size:var(--s)}
-.pe-sign>crm-i{align-self:center;color:var(--ink-mute)}
+.pe-sign>app-i{align-self:center;color:var(--ink-mute)}
 .pe-sign>span{flex:1 1 30ch;min-width:0}
 .pe-sign a{display:inline-flex;align-items:center;gap:4px;font-weight:var(--weight-strong)}
 .pe-find{display:flex;align-items:center;gap:8px;max-width:360px;margin-bottom:var(--space-3);padding:0 12px;border-radius:var(--radius-full);background:var(--surface);box-shadow:inset 0 0 0 1px var(--edge);color:var(--ink-mute)}
@@ -987,7 +987,7 @@ select.au-part{width:auto;min-height:36px;padding:0 34px 0 12px;border-radius:10
 .pe-r,.pe-t{display:flex;flex-wrap:wrap;gap:4px 8px;min-width:0}
 .pe-t>span,.pe-tm{display:inline-flex;align-items:center;gap:6px}
 .pe-s{white-space:nowrap;font-size:var(--m);text-align:end}
-.pe li>a>crm-i{color:var(--ink-mute)}
+.pe li>a>app-i{color:var(--ink-mute)}
 .pe-none{padding:16px var(--pad)}
 .chip.sm{height:24px;padding:0 10px;font-size:var(--m)}
 .pe-who{display:grid;margin-right:auto;min-width:0}.pe-who h1{margin:0}
@@ -1009,11 +1009,11 @@ select.au-part{width:auto;min-height:36px;padding:0 34px 0 12px;border-radius:10
   .pe-from{margin-top:calc(-1 * var(--space-2))}
   .pe-find{max-width:none}
   .pe li a{grid-template-columns:44px minmax(0,1fr) 16px;grid-template-areas:"f n g" "f r g" "f t g" "f s g";row-gap:4px}
-  .pe li a>crm-face{grid-area:f;align-self:start}
+  .pe li a>app-face{grid-area:f;align-self:start}
   .pe-n{grid-area:n}.pe-r{grid-area:r}.pe-t{grid-area:t}.pe-s{grid-area:s}
-  .pe li a>crm-i{grid-area:g}
+  .pe li a>app-i{grid-area:g}
   .pe-may li{grid-template-columns:24px minmax(0,1fr) auto;grid-template-areas:"t o l" "t w w"}
-  .pe-may li>crm-tile{grid-area:t;align-self:start}.pe-o{grid-area:o}.pe-l{grid-area:l}.pe-w{grid-area:w}
+  .pe-may li>app-tile{grid-area:t;align-self:start}.pe-o{grid-area:o}.pe-l{grid-area:l}.pe-w{grid-area:w}
   .su-head .outbtn{padding:0 12px}
 }
 .acc-how{margin:calc(-1 * var(--space-3)) 0 var(--space-4);font-size:var(--s)}
@@ -1075,7 +1075,7 @@ select.au-part{width:auto;min-height:36px;padding:0 34px 0 12px;border-radius:10
 .api-ok.no{color:var(--bad)}
 /* The audit's By is a filter: Everyone is its first choice, and a person picked is said over the trail with the way back. */
 .au-only{display:flex;align-items:center;gap:8px;margin:0 0 var(--space-3)}
-.au-p:not(:has(crm-face)){padding-inline:12px}
+.au-p:not(:has(app-face)){padding-inline:12px}
 /* A head that stays over the rows steps back by its words, not its ground, so no row shows through it. */
 .acc.seeing thead th:not(.as-on):not(.acc-key)>*{opacity:.3}
 /* Bring your agent's tile: first while there is a step to do, last once all are set up. */

@@ -42,7 +42,7 @@ const about: Record<string, [Meaning, () => string]> = {
 
 /** What "Search or go to" lists under its field: the places, then the records. Fetched once the first screen is drawn. */
 @Component({
-  selector: 'crm-launcher-list',
+  selector: 'app-launcher-list',
   imports: [Glyph, Key, Match, StageMark, Tile],
   host: { class: 'launchw' },
   styleUrl: './launcher.css',
@@ -58,17 +58,17 @@ const about: Record<string, [Meaning, () => string]> = {
             @let i = l.rows().indexOf(rowOf(p));
             <a class="opt" role="option" [class.on]="i === l.at()" [attr.aria-selected]="i === l.at()" [attr.href]="href(p)" [attr.target]="p.kind === 'people' ? '_blank' : null" (click)="l.go($event, { place: p })" (pointermove)="l.at.set(i)">
               @if (p.kind === 'object') {
-                <crm-tile [object]="p.name" />
+                <app-tile [object]="p.name" />
               } @else if (p.name === 'pipelines') {
-                <span class="lg"><crm-stage [n]="4" /></span>
+                <span class="lg"><app-stage [n]="4" /></span>
               } @else {
-                <span class="lg"><crm-i [m]="glyph(p)" /></span>
+                <span class="lg"><app-i [m]="glyph(p)" /></span>
               }
-              <span><span class="t"><crm-match [text]="p.label" [q]="l.q()" />@if (p.kind === 'people') {<crm-i m="out" [s]="12" [b]="true" />}</span>@if ((i === l.at() || p.says) && line(p)) {<span class="m">{{ line(p) }}</span>}</span>
+              <span><span class="t"><app-match [text]="p.label" [q]="l.q()" />@if (p.kind === 'people') {<app-i m="out" [s]="12" [b]="true" />}</span>@if ((i === l.at() || p.says) && line(p)) {<span class="m">{{ line(p) }}</span>}</span>
               @if (p.also?.length) {
-                <span class="alias">@for (a of p.also!.slice(0, 2); track a) {{{ $first ? '' : ', ' }}<crm-match [text]="a" [q]="l.q()" />}@if (p.also!.length > 2) { <b>+{{ p.also!.length - 2 }}</b>}</span>
+                <span class="alias">@for (a of p.also!.slice(0, 2); track a) {{{ $first ? '' : ', ' }}<app-match [text]="a" [q]="l.q()" />}@if (p.also!.length > 2) { <b>+{{ p.also!.length - 2 }}</b>}</span>
               }
-              @if (i === l.at()) {<crm-key>↵</crm-key>}
+              @if (i === l.at()) {<app-key>↵</app-key>}
             </a>
           }
         }
@@ -77,9 +77,9 @@ const about: Record<string, [Meaning, () => string]> = {
           @for (h of l.hits(); track h.id) {
             @let i = l.rows().indexOf(rowOf(h));
             <a class="opt" role="option" [class.on]="i === l.at()" [attr.aria-selected]="i === l.at()" [attr.href]="'/o/' + h.object + '/' + h.id" (click)="l.go($event, { hit: h })" (pointermove)="l.at.set(i)">
-              <crm-tile [object]="h.object" />
-              <span><span class="t"><crm-match [text]="h.title || called(h.name)" [q]="l.q()" /></span><span class="m keep">{{ api.object(h.object)?.label }}{{ h.title && ' · ' + called(h.name) }}</span></span>
-              @if (i === l.at()) {<crm-key>↵</crm-key>}
+              <app-tile [object]="h.object" />
+              <span><span class="t"><app-match [text]="h.title || called(h.name)" [q]="l.q()" /></span><span class="m keep">{{ api.object(h.object)?.label }}{{ h.title && ' · ' + called(h.name) }}</span></span>
+              @if (i === l.at()) {<app-key>↵</app-key>}
             </a>
           }
         }
@@ -89,7 +89,7 @@ const about: Record<string, [Meaning, () => string]> = {
           <p class="l-none">{{ t('launcher.empty', 'Type a name, a place, or what it was called where you came from.') }}</p>
         }
         @if (l.q()) {
-          <a class="l-all" [attr.href]="'/search?q=' + l.q()" (click)="l.all($event)">{{ t('launcher.all', 'All results') }}<crm-i m="go" [s]="14" [b]="true" /></a>
+          <a class="l-all" [attr.href]="'/search?q=' + l.q()" (click)="l.all($event)">{{ t('launcher.all', 'All results') }}<app-i m="go" [s]="14" [b]="true" /></a>
         }
       </div>
     }

@@ -96,10 +96,10 @@ let pen: CanvasRenderingContext2D | undefined;
  * the data's one blue. Hovering shows a figure, pressing a mark gives it to (picked), and
  * the same figures are a table for a screen reader.
  *
- *   <crm-chart [answer]="a" kind="bars" (picked)="open($event)" />
+ *   <app-chart [answer]="a" kind="bars" (picked)="open($event)" />
  */
 @Component({
-  selector: 'crm-chart',
+  selector: 'app-chart',
   imports: [Delta, Glyph, Late],
   encapsulation: ViewEncapsulation.None,
   host: { class: 'ch', '[class.sm]': 'compact()', '(pointerleave)': 'tip.set(undefined); at.set(0)' },
@@ -110,7 +110,7 @@ let pen: CanvasRenderingContext2D | undefined;
       @case ('number') {
         <div class="ch-num" [class.bad]="tone() === 'late' && m.total > 0">
           <button type="button" class="ch-fig" [disabled]="!a.count" [attr.aria-label]="m.name + ': ' + say(m.total)" (click)="pick([], m.name, a.totals!)">
-            @if (tone() === 'late' && m.total > 0) {<crm-late>{{ reports.headline(a, figure()) }}</crm-late>} @else {{{ reports.headline(a, figure()) }}}
+            @if (tone() === 'late' && m.total > 0) {<app-late>{{ reports.headline(a, figure()) }}</app-late>} @else {{{ reports.headline(a, figure()) }}}
           </button>
           @if (target(); as t) {
             <span class="meta">of {{ say(t, true) }}</span>
@@ -133,7 +133,7 @@ let pen: CanvasRenderingContext2D | undefined;
             </li>
           }
         </ul>
-        @if (m.marks.length > shown().length) {<button type="button" class="ch-more" (click)="all.set(true)">{{ m.marks.length - shown().length }} more<crm-i m="opens" [s]="14" [b]="true" /></button>}
+        @if (m.marks.length > shown().length) {<button type="button" class="ch-more" (click)="all.set(true)">{{ m.marks.length - shown().length }} more<app-i m="opens" [s]="14" [b]="true" /></button>}
       }
       @case ('funnel') {
         <ol class="ch-rows ch-funnel two">
@@ -144,7 +144,7 @@ let pen: CanvasRenderingContext2D | undefined;
                 <span class="ch-l">{{ f.mark.label }}</span>
                 <svg class="ch-b" aria-hidden="true"><rect [attr.x]="pct(steps()[0].reached - f.reached, steps()[0].reached * 2)" [attr.width]="pct(f.reached, steps()[0].reached)" height="100%" rx="4" [attr.fill]="f.mark.color" /></svg>
                 <b class="ch-v">{{ say(f.reached) }}</b>
-                <span class="ch-s ch-conv" title="Of those that reached the stage before">@if (!$first) {<crm-i m="then" [s]="12" [b]="true" />{{ share(f.reached, steps()[$index - 1].reached) }}}</span>
+                <span class="ch-s ch-conv" title="Of those that reached the stage before">@if (!$first) {<app-i m="then" [s]="12" [b]="true" />{{ share(f.reached, steps()[$index - 1].reached) }}}</span>
               </button>
             </li>
           }
@@ -173,7 +173,7 @@ let pen: CanvasRenderingContext2D | undefined;
             }
           }
         </ul>
-        @if (m.marks.length > shown().length) {<button type="button" class="ch-more" (click)="all.set(true)">{{ m.marks.length - shown().length }} more<crm-i m="opens" [s]="14" [b]="true" /></button>}
+        @if (m.marks.length > shown().length) {<button type="button" class="ch-more" (click)="all.set(true)">{{ m.marks.length - shown().length }} more<app-i m="opens" [s]="14" [b]="true" /></button>}
         <p class="ch-keys" aria-hidden="true">@for (s of m.legend; track $index) {<span><i [style.background]="s.color"></i>{{ s.label }}</span>}</p>
       }
       @case ('columns') {
@@ -222,13 +222,13 @@ let pen: CanvasRenderingContext2D | undefined;
           </svg>
           <ul>
             @for (k of m.marks; track $index) {
-              <li><button type="button" class="ch-arc" (click)="pick(k.at, k.label, k.cell)">@if (k.tone === 'bad') {<crm-i m="unhappy" [s]="14" />} @else {<i [style.background]="k.color"></i>}<span class="ch-l" [class.nil]="k.label === 'None'">{{ k.label }}</span><b>{{ say(k.value) }}</b><span class="meta">{{ shares()[$index] }}%</span></button></li>
+              <li><button type="button" class="ch-arc" (click)="pick(k.at, k.label, k.cell)">@if (k.tone === 'bad') {<app-i m="unhappy" [s]="14" />} @else {<i [style.background]="k.color"></i>}<span class="ch-l" [class.nil]="k.label === 'None'">{{ k.label }}</span><b>{{ say(k.value) }}</b><span class="meta">{{ shares()[$index] }}%</span></button></li>
             }
           </ul>
         </div>
       }
     }
-    @if (delta(); as d) {<p class="ch-delta"><crm-delta [tone]="d.tone">{{ d.text }}</crm-delta></p>}
+    @if (delta(); as d) {<p class="ch-delta"><app-delta [tone]="d.tone">{{ d.text }}</app-delta></p>}
     @if (tip(); as t) {
       <div class="ch-tip" role="tooltip" [style.left.px]="t.x" [style.top.px]="t.y"><b>{{ t.title }}</b>@for (l of t.lines; track $index) {<span>@if (l.color) {<i [style.background]="l.color"></i>}{{ l.label }}<em>{{ l.value }}</em></span>}</div>
     }

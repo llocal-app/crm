@@ -29,16 +29,16 @@ import { Dialog, Toasts } from '../../ui';
     @let r = run();
     @let ch = check();
     <header class="su-head mv-head">
-      <a class="btn quiet icon" routerLink="/setup/import" [attr.aria-label]="t('move.back', 'Back to Import')"><crm-i m="back" [s]="18" /></a>
+      <a class="btn quiet icon" routerLink="/setup/import" [attr.aria-label]="t('move.back', 'Back to Import')"><app-i m="back" [s]="18" /></a>
       <h1>{{ r ? titleOf(r) : t('setup.page.import', 'Import') }}</h1>
       @if (r?.state === 'done' && !r!.is_undoing && r!.undo_until) {
         @if (undoable()) {
-          <button type="button" class="btn quiet" (click)="undoing.set(true)"><crm-i m="undo" [s]="18" />{{ t('move.undo', 'Undo the move') }}<span class="meta">{{ t('move.undo.until', 'until {day}', { day: dayIn(r!.undo_until!) }) }}</span></button>
+          <button type="button" class="btn quiet" (click)="undoing.set(true)"><app-i m="undo" [s]="18" />{{ t('move.undo', 'Undo the move') }}<span class="meta">{{ t('move.undo.until', 'until {day}', { day: dayIn(r!.undo_until!) }) }}</span></button>
         } @else {<span class="meta mv-past">{{ t('move.undo.ended', 'Undo ended {day}', { day: dayIn(r!.undo_until!) }) }}</span>}
       }
     </header>
     @if (failedLoad()) {
-      <div class="state" role="alert"><span class="lg"><crm-i m="failed" [s]="24" /></span><h2>{{ t('move.load_failed', 'This move didn’t load') }}</h2><p>{{ failedLoad() }}</p><button type="button" class="btn" (click)="load()"><crm-i m="refresh" [s]="18" />{{ t('common.try_again', 'Try again') }}</button></div>
+      <div class="state" role="alert"><span class="lg"><app-i m="failed" [s]="24" /></span><h2>{{ t('move.load_failed', 'This move didn’t load') }}</h2><p>{{ failedLoad() }}</p><button type="button" class="btn" (click)="load()"><app-i m="refresh" [s]="18" />{{ t('common.try_again', 'Try again') }}</button></div>
     } @else if (!r || !p) {
       <div class="mv" role="status" [attr.aria-label]="t('common.loading', 'Loading')"><div class="card"><span class="skel" style="width:70%"></span></div><div class="card">@for (b of [0, 1, 2, 3]; track b) {<span class="skel" [style.width.%]="40 + b * 10"></span>}</div></div>
     } @else {
@@ -47,22 +47,22 @@ import { Dialog, Toasts } from '../../ui';
 
         @if (r.stuck_job) {
           <section class="card mv-now waits" role="alert">
-            <h2><crm-i m="failed" [s]="20" />{{ t('move.stuck', 'It stopped part-way') }}</h2>
+            <h2><app-i m="failed" [s]="20" />{{ t('move.stuck', 'It stopped part-way') }}</h2>
             <p>{{ t('move.stuck.what', 'Nothing is lost and nothing is half-done: it carries on from where it was.') }}</p>
-            <div class="mv-act"><button type="button" class="btn primary" [disabled]="saving()" (click)="retry()"><crm-i m="refresh" [s]="18" />{{ t('move.stuck.again', 'Carry on') }}</button>
-              @if (r.is_dry_run) {<button type="button" class="btn" [disabled]="saving()" (click)="discard()"><crm-i m="delete" [s]="18" />{{ t('move.discard', 'Discard this move') }}</button>}</div>
+            <div class="mv-act"><button type="button" class="btn primary" [disabled]="saving()" (click)="retry()"><app-i m="refresh" [s]="18" />{{ t('move.stuck.again', 'Carry on') }}</button>
+              @if (r.is_dry_run) {<button type="button" class="btn" [disabled]="saving()" (click)="discard()"><app-i m="delete" [s]="18" />{{ t('move.discard', 'Discard this move') }}</button>}</div>
           </section>
         } @else if (r.state === 'failed') {
           <section class="card mv-now" role="alert">
-            <h2><crm-i m="failed" [s]="20" />{{ r.failed_in === 'receiving' || !r.failed_in ? (r.is_pull ? t('move.failed.pull', 'The pull stopped') : t('move.failed.read', 'It couldn’t be read')) : r.is_dry_run ? t('move.failed.trial', 'The trial stopped') : t('move.failed.move', 'The move stopped') }}</h2>
+            <h2><app-i m="failed" [s]="20" />{{ r.failed_in === 'receiving' || !r.failed_in ? (r.is_pull ? t('move.failed.pull', 'The pull stopped') : t('move.failed.read', 'It couldn’t be read')) : r.is_dry_run ? t('move.failed.trial', 'The trial stopped') : t('move.failed.move', 'The move stopped') }}</h2>
             <p>{{ r.error }}</p>
             <div class="mv-act">
               @if (r.is_pull && r.has_token && !r.is_key_refused) {
-                <button type="button" class="btn primary" [disabled]="saving()" (click)="again()"><crm-i m="refresh" [s]="18" />{{ t('move.failed.again', 'Pull again') }}</button>
-                <a class="btn" [routerLink]="['/setup/import/from', r.kind]"><crm-i m="then" [s]="18" />{{ t('move.failed.connect', 'Connect again') }}</a>
-              } @else if (r.is_pull) {<a class="btn primary" [routerLink]="['/setup/import/from', r.kind]"><crm-i m="then" [s]="18" />{{ t('move.failed.connect', 'Connect again') }}</a>}
-              @else {<a class="btn primary" routerLink="/setup/import"><crm-i m="attach" [s]="18" />{{ t('move.failed.another', 'Send another file') }}</a>}
-              @if (r.failed_in !== 'checking' && (r.is_dry_run || r.failed_in === 'receiving' || !r.failed_in)) {<button type="button" class="btn" [disabled]="saving()" (click)="discard()"><crm-i m="delete" [s]="18" />{{ t('move.discard', 'Discard this move') }}</button>}
+                <button type="button" class="btn primary" [disabled]="saving()" (click)="again()"><app-i m="refresh" [s]="18" />{{ t('move.failed.again', 'Pull again') }}</button>
+                <a class="btn" [routerLink]="['/setup/import/from', r.kind]"><app-i m="then" [s]="18" />{{ t('move.failed.connect', 'Connect again') }}</a>
+              } @else if (r.is_pull) {<a class="btn primary" [routerLink]="['/setup/import/from', r.kind]"><app-i m="then" [s]="18" />{{ t('move.failed.connect', 'Connect again') }}</a>}
+              @else {<a class="btn primary" routerLink="/setup/import"><app-i m="attach" [s]="18" />{{ t('move.failed.another', 'Send another file') }}</a>}
+              @if (r.failed_in !== 'checking' && (r.is_dry_run || r.failed_in === 'receiving' || !r.failed_in)) {<button type="button" class="btn" [disabled]="saving()" (click)="discard()"><app-i m="delete" [s]="18" />{{ t('move.discard', 'Discard this move') }}</button>}
             </div>
           </section>
         } @else if (r.state === 'receiving' && r.pulled) {
@@ -72,15 +72,15 @@ import { Dialog, Toasts } from '../../ui';
               <ul class="mv-bars">
                 @for (s of r.pulled; track s.object) {
                   <li [class.done]="s.is_done">
-                    <span class="mv-what">@if (s.to && s.to !== 'activity' && s.to !== 'file') {<crm-tile [object]="s.to" size="xs" />} @else {<crm-i [m]="s.to === 'file' ? 'attach' : s.to === 'activity' ? 'note' : 'objects'" [s]="16" />}
+                    <span class="mv-what">@if (s.to && s.to !== 'activity' && s.to !== 'file') {<app-tile [object]="s.to" size="xs" />} @else {<app-i [m]="s.to === 'file' ? 'attach' : s.to === 'activity' ? 'note' : 'objects'" [s]="16" />}
                       <span class="mv-src"><b>{{ s.to ? label(s.to) : s.label || plainName(s.object) }}</b>@if (s.to) {<span class="meta">{{ t('move.from_what', 'from {what}', { what: s.label || plainName(s.object) }) }}</span>}</span></span>
                     <span class="mv-bar" [class.done]="s.is_done"><i [style.width.%]="s.is_done ? 100 : s.total ? pct(s.fetched, s.total) : 0"></i></span>
-                    <span class="n">@if (s.is_done) {<crm-i m="done" [s]="12" [b]="true" />}{{ s.total !== null && s.fetched > s.total ? beyond(r, s.object, s.fetched, s.total) : s.total !== null ? t('move.part', '{done} of {total}', { done: num(s.fetched), total: num(s.total) }) : s.fetched || s.is_done ? num(s.fetched) : t('move.pull.to_come', 'to come') }}</span>
+                    <span class="n">@if (s.is_done) {<app-i m="done" [s]="12" [b]="true" />}{{ s.total !== null && s.fetched > s.total ? beyond(r, s.object, s.fetched, s.total) : s.total !== null ? t('move.part', '{done} of {total}', { done: num(s.fetched), total: num(s.total) }) : s.fetched || s.is_done ? num(s.fetched) : t('move.pull.to_come', 'to come') }}</span>
                   </li>
                 }
               </ul>
             } @else {<p class="meta mv-leave"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>{{ t('move.pull.describing', 'Reading what is there') }}</p>}
-            @if (r.waiting) {<p class="mv-wait"><crm-i m="wait" [s]="16" />{{ r.waiting }}</p>}
+            @if (r.waiting) {<p class="mv-wait"><app-i m="wait" [s]="16" />{{ r.waiting }}</p>}
             <p class="meta mv-leave">@if (!r.waiting && r.pulled.length) {<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>}{{ leave(p) }} {{ t('move.pull.next', 'When it ends, the mapping is here to look over: nothing moves before that.') }}</p>
           </section>
         } @else if (r.state === 'receiving') {
@@ -92,7 +92,7 @@ import { Dialog, Toasts } from '../../ui';
               <h2>{{ t('move.paused', 'The upload is paused') }}<span class="meta">{{ t('move.paused.sent', '{pct} of {size} is in', { pct: pct(r.received_bytes, r.total_bytes) + '%', size: bytes(r.total_bytes) }) }}</span></h2>
               <span class="mv-bar"><i [style.width.%]="pct(r.received_bytes, r.total_bytes)"></i></span>
               <p>{{ t('move.paused.how', 'Pick the same file again on Import and it carries on from here.') }}</p>
-              <div class="mv-act"><a class="btn primary" routerLink="/setup/import"><crm-i m="attach" [s]="18" />{{ t('move.paused.go', 'Carry on sending it') }}</a></div>
+              <div class="mv-act"><a class="btn primary" routerLink="/setup/import"><app-i m="attach" [s]="18" />{{ t('move.paused.go', 'Carry on sending it') }}</a></div>
             }
           </section>
         } @else if (r.is_undoing) {
@@ -106,7 +106,7 @@ import { Dialog, Toasts } from '../../ui';
             <h2>{{ doing(r) }}@if (pr && (phase(r) === 'records' || phase(r) === 'files')) {<span class="meta">{{ phase(r) === 'records' ? t('move.load.records', '{done} of {total, plural, one {# record} other {# records}}', { done: num(pr.done.records), total: pr.of.records }) : t('move.load.files', '{done} of {total, plural, one {# file} other {# files}}', { done: num(pr.done.files), total: pr.of.files }) }}</span>}</h2>
             <span class="mv-bar"><i [style.width.%]="pr ? (phase(r) === 'files' ? pct(pr.done.files, pr.of.files) : phase(r) === 'records' ? pct(pr.done.records, pr.of.records) : 100) : 0"></i></span>
             <ol class="mv-phases" [attr.aria-label]="t('move.phases', 'What it is doing')">
-              @for (f of phases(r, p); track f.id) {<li [class]="f.tone">@if (f.tone === 'ok') {<crm-i m="done" [s]="12" [b]="true" />} @else if (f.tone === 'now') {<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>}{{ f.name }}</li>}
+              @for (f of phases(r, p); track f.id) {<li [class]="f.tone">@if (f.tone === 'ok') {<app-i m="done" [s]="12" [b]="true" />} @else if (f.tone === 'now') {<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>}{{ f.name }}</li>}
             </ol>
             <p class="meta mv-leave">@if (r.is_dry_run) {{{ t('move.load.trial', 'A trial: every step is done, and no record is kept.') }} } @else if (!r.has_flows_on) {{{ t('move.load.quiet', 'Flows and notifications are off until it ends.') }} }{{ leave(p) }}</p>
           </section>
@@ -116,17 +116,17 @@ import { Dialog, Toasts } from '../../ui';
             <h2>{{ t('move.ready.title', '{n, plural, one {# record to move} other {# records to move}}', { n: of.records }) }}
               @if (of.activities) {<span class="mv-chip">{{ t('move.n_activities', '{n, plural, one {# activity} other {# activities}}', { n: of.activities }) }}</span>}
               @if (of.files) {<span class="mv-chip">{{ t('move.n_files', '{n, plural, one {# file} other {# files}}', { n: of.files }) }}</span>}</h2>
-            @if (problems(); as n) {<p class="mv-fix"><crm-late>{{ t('move.fix_first', '{n, plural, one {Fix the 1 in red first} other {Fix the # in red first}}', { n }) }}</crm-late></p>}
-            @else if (wasRed()) {<p class="mv-fix"><span class="mv-quiet"><crm-i m="done" [s]="14" [b]="true" />{{ t('move.fix_done', 'Nothing left in red') }}</span></p>}
+            @if (problems(); as n) {<p class="mv-fix"><app-late>{{ t('move.fix_first', '{n, plural, one {Fix the 1 in red first} other {Fix the # in red first}}', { n }) }}</app-late></p>}
+            @else if (wasRed()) {<p class="mv-fix"><span class="mv-quiet"><app-i m="done" [s]="14" [b]="true" />{{ t('move.fix_done', 'Nothing left in red') }}</span></p>}
             @if (short(); as n) {<p class="mv-watch">{{ t('move.ready.short', '{n, plural, one {What was read holds # record fewer than {source} counted} other {What was read holds # records fewer than {source} counted}}: the lines below say where.', { n, source: sourceIn(r) }) }}</p>}
             <p>{{ t('move.ready.what', 'Look over what goes where below, then try it. A trial does every step of the move and keeps no record, so you see what would come across, and what would not, before anything is here.') }}</p>
             @if (willMake(); as w) {<p class="mv-made"><span class="mv-flag new">{{ t('move.new', 'New') }}</span>{{ t('move.ready.makes_stay', 'Starting the trial or the move makes these in Setup, and they stay, even if you undo it: {what}.', { what: w }) }}</p>}
             <ng-container [ngTemplateOutlet]="same" />
             <ng-container [ngTemplateOutlet]="whose" />
-            @if (touches()) {<p class="mv-made mv-undoes"><crm-i m="undo" [s]="16" />{{ t('move.ready.undo', 'Records already here keep what they have unless you chose to replace it, and Undo puts back what the move changes in them, unless someone changes them again here first.') }}</p>}
+            @if (touches()) {<p class="mv-made mv-undoes"><app-i m="undo" [s]="16" />{{ t('move.ready.undo', 'Records already here keep what they have unless you chose to replace it, and Undo puts back what the move changes in them, unless someone changes them again here first.') }}</p>}
             <div class="mv-act">
-              @if (problems(); as n) {<button type="button" class="btn primary" (click)="showRed()"><crm-i m="then" [s]="18" />{{ t('move.fix.show_n', '{n, plural, one {Show the 1 to fix} other {Show the # to fix}}', { n }) }}</button>}
-              <button type="button" class="btn" [class.primary]="!problems()" [disabled]="!!problems() || saving()" (click)="start(true)"><crm-i m="records" [s]="18" />{{ t('move.start_trial', 'Start trial run') }}</button>
+              @if (problems(); as n) {<button type="button" class="btn primary" (click)="showRed()"><app-i m="then" [s]="18" />{{ t('move.fix.show_n', '{n, plural, one {Show the 1 to fix} other {Show the # to fix}}', { n }) }}</button>}
+              <button type="button" class="btn" [class.primary]="!problems()" [disabled]="!!problems() || saving()" (click)="start(true)"><app-i m="records" [s]="18" />{{ t('move.start_trial', 'Start trial run') }}</button>
               <button type="button" class="btn" [disabled]="!!problems() || saving()" (click)="start(false)">{{ t('move.now', 'Move it now') }}</button>
             </div>
             @if (startFailed()) {<p class="form-error" role="alert">{{ startFailed() }}</p>}
@@ -134,21 +134,21 @@ import { Dialog, Toasts } from '../../ui';
           </section>
         } @else if (r.state === 'ready' && ch) {
           <section class="card mv-now mv-verdict" [class.look]="ch.look > 0" [attr.aria-label]="t('move.trial', 'The trial')">
-            <p class="mv-line">@if (ch.look > 0) {<crm-i m="failed" [s]="24" />} @else {<crm-i m="done" [s]="24" [b]="true" />}{{ ch.line }}</p>
+            <p class="mv-line">@if (ch.look > 0) {<app-i m="failed" [s]="24" />} @else {<app-i m="done" [s]="24" [b]="true" />}{{ ch.line }}</p>
             @if (stale()) {<p class="mv-watch">{{ t('move.trial.stale', 'The mapping changed since this trial: what it says is of the mapping before.') }}</p>}
             <p>{{ t('move.trial.what', 'No record was kept: this is what a move would do, counted below. Move when it reads right.') }}</p>
             <ng-container [ngTemplateOutlet]="whose" />
             @if (madeNames(p); as w) {<p class="mv-made"><span class="mv-flag">{{ t('move.made_flag', 'Made for this move') }}</span>{{ t('move.trial.made', 'Made in Setup when the trial began, where they stay: {what}.', { what: w }) }}</p>}
             <ng-container [ngTemplateOutlet]="same" />
-            @if (problems(); as n) {<p class="mv-fix"><crm-late>{{ t('move.fix_first', '{n, plural, one {Fix the 1 in red first} other {Fix the # in red first}}', { n }) }}</crm-late></p>}
-            @else if (wasRed()) {<p class="mv-fix"><span class="mv-quiet"><crm-i m="done" [s]="14" [b]="true" />{{ t('move.fix_done', 'Nothing left in red') }}</span></p>}
+            @if (problems(); as n) {<p class="mv-fix"><app-late>{{ t('move.fix_first', '{n, plural, one {Fix the 1 in red first} other {Fix the # in red first}}', { n }) }}</app-late></p>}
+            @else if (wasRed()) {<p class="mv-fix"><span class="mv-quiet"><app-i m="done" [s]="14" [b]="true" />{{ t('move.fix_done', 'Nothing left in red') }}</span></p>}
             <div class="mv-act">
-              @if (problems(); as n) {<button type="button" class="btn primary" (click)="showRed()"><crm-i m="then" [s]="18" />{{ t('move.fix.show_n', '{n, plural, one {Show the 1 to fix} other {Show the # to fix}}', { n }) }}</button>}
+              @if (problems(); as n) {<button type="button" class="btn primary" (click)="showRed()"><app-i m="then" [s]="18" />{{ t('move.fix.show_n', '{n, plural, one {Show the 1 to fix} other {Show the # to fix}}', { n }) }}</button>}
               @if (stale()) {
-                <button type="button" class="btn" [class.primary]="!problems()" [disabled]="!!problems() || saving()" (click)="start(true)"><crm-i m="records" [s]="18" />{{ t('move.trial.again', 'Run the trial again') }}</button>
+                <button type="button" class="btn" [class.primary]="!problems()" [disabled]="!!problems() || saving()" (click)="start(true)"><app-i m="records" [s]="18" />{{ t('move.trial.again', 'Run the trial again') }}</button>
                 <button type="button" class="btn" [disabled]="!!problems() || saving()" (click)="start(false)">{{ t('move.now', 'Move it now') }}</button>
               } @else {
-                <button type="button" class="btn" [class.primary]="!problems()" [disabled]="!!problems() || saving()" (click)="start(false)"><crm-i m="then" [s]="18" />{{ t('move.move_n', '{n, plural, one {Move # record} other {Move # records}}', { n: toMove(moves(), ch, false) }) }}</button>
+                <button type="button" class="btn" [class.primary]="!problems()" [disabled]="!!problems() || saving()" (click)="start(false)"><app-i m="then" [s]="18" />{{ t('move.move_n', '{n, plural, one {Move # record} other {Move # records}}', { n: toMove(moves(), ch, false) }) }}</button>
                 <button type="button" class="btn" [disabled]="!!problems() || saving()" (click)="start(true)">{{ t('move.trial.again', 'Run the trial again') }}</button>
               }
               @if (ch.look > 0) {<a class="btn" href="#look" (click)="scroll($event, 'look')">{{ t('move.look_at', '{n, plural, one {Look at the 1} other {Look at the #}}', { n: ch.look }) }}</a>}
@@ -159,47 +159,47 @@ import { Dialog, Toasts } from '../../ui';
         } @else if (r.state === 'done' && ch) {
           @let open = ch.look + ch.differ;
           <section class="card mv-now mv-verdict" id="check" [class.look]="open > 0" [attr.aria-label]="t('move.check', 'The check')">
-            <p class="mv-line">@if (open > 0) {<crm-i m="failed" [s]="24" />} @else {<crm-i m="done" [s]="24" [b]="true" />}{{ ch.line }}</p>
+            <p class="mv-line">@if (open > 0) {<app-i m="failed" [s]="24" />} @else {<app-i m="done" [s]="24" [b]="true" />}{{ ch.line }}</p>
             <div class="mv-sides2">
               <div><span class="meta">{{ sourceOf(r) }}</span><b class="mv-big">{{ num(ch.total) }}</b><span class="meta">{{ t('move.sides.there', '{n, plural, one {record there} other {records there}}', { n: ch.total }) }}</span></div>
-              <span class="mv-join" [class.look]="open > 0"><crm-link [state]="open > 0 ? 'you' : 'ok'" [long]="true" /></span>
+              <span class="mv-join" [class.look]="open > 0"><app-link [state]="open > 0 ? 'you' : 'ok'" [long]="true" /></span>
               <div><span class="meta">{{ t('move.here', 'This CRM') }}</span><b class="mv-big">{{ num(ch.records) }}</b><span class="meta mv-parts">@for (k of landed(ch); track k) {<span>{{ k }}</span>}</span></div>
             </div>
             @if (withThem(ch); as w) {<p class="mv-with">@for (o of w; track o) {<span class="mv-chip">{{ o }}</span>}</p>}
             <div class="mv-act">
-              @if (open > 0) {<a class="btn primary" href="#look" (click)="scroll($event, ch.look ? 'look' : 'counted')"><crm-i m="then" [s]="18" />{{ t('move.look_at', '{n, plural, one {Look at the 1} other {Look at the #}}', { n: open }) }}</a>}
-              @if (toRebuild(p); as n) {<a class="btn" [class.primary]="!open" [routerLink]="['/setup/import', r.id, 'rebuild']"><crm-i m="edit" [s]="18" />{{ t('move.rebuild_n', '{n, plural, one {See the 1 to rebuild} other {See the # to rebuild}}', { n }) }}</a>}
-              @if (first(ch); as o) {<a class="btn" [class.primary]="!open && !toRebuild(p)" [routerLink]="['/o', o]" [queryParams]="{ scope: 'all' }">{{ t('move.open_all', 'All {plural}', { plural: label(o) }) }}<crm-i m="go" [s]="16" /></a>}
+              @if (open > 0) {<a class="btn primary" href="#look" (click)="scroll($event, ch.look ? 'look' : 'counted')"><app-i m="then" [s]="18" />{{ t('move.look_at', '{n, plural, one {Look at the 1} other {Look at the #}}', { n: open }) }}</a>}
+              @if (toRebuild(p); as n) {<a class="btn" [class.primary]="!open" [routerLink]="['/setup/import', r.id, 'rebuild']"><app-i m="edit" [s]="18" />{{ t('move.rebuild_n', '{n, plural, one {See the 1 to rebuild} other {See the # to rebuild}}', { n }) }}</a>}
+              @if (first(ch); as o) {<a class="btn" [class.primary]="!open && !toRebuild(p)" [routerLink]="['/o', o]" [queryParams]="{ scope: 'all' }">{{ t('move.open_all', 'All {plural}', { plural: label(o) }) }}<app-i m="go" [s]="16" /></a>}
             </div>
             <p class="meta mv-counted">{{ t('move.check.how', 'Counted {when}, from what was here then, against what {source} said it had.', { source: sourceIn(r), when: since(ch.checked_at) }) }}
-              <button type="button" class="btn quiet small" [disabled]="saving()" (click)="recount()"><crm-i m="refresh" [s]="16" />{{ t('move.check.again', 'Count again') }}</button></p>
+              <button type="button" class="btn quiet small" [disabled]="saving()" (click)="recount()"><app-i m="refresh" [s]="16" />{{ t('move.check.again', 'Count again') }}</button></p>
           </section>
         } @else if (r.state === 'undone' && r.undo) {
           <section class="card mv-now" [attr.aria-label]="t('move.undone', 'Undone')">
             <p class="mv-line">{{ r.undo.line }}</p>
             @if (r.undo.kept_line) {
               <p>{{ r.undo.kept_line }}</p>
-              <p class="mv-stayed">@for (k of r.undo.stayed ?? []; track k.record_id) {<a class="rchip" [routerLink]="['/o', k.object, k.record_id]">@if (six.includes(k.object)) {<crm-tile [object]="k.object" size="xs" />}<span>{{ k.name }}</span><span class="meta">{{ k.why === 'changed' ? t('move.undone.changed', 'changed here since') : t('move.undone.pointed', 'something here points at it') }}</span></a>}@if (r.undo.kept > (r.undo.stayed?.length ?? 0)) {<span class="meta">{{ t('move.undone.more', 'and {n} more', { n: num(r.undo.kept - r.undo.stayed!.length) }) }}</span>}</p>
+              <p class="mv-stayed">@for (k of r.undo.stayed ?? []; track k.record_id) {<a class="rchip" [routerLink]="['/o', k.object, k.record_id]">@if (six.includes(k.object)) {<app-tile [object]="k.object" size="xs" />}<span>{{ k.name }}</span><span class="meta">{{ k.why === 'changed' ? t('move.undone.changed', 'changed here since') : t('move.undone.pointed', 'something here points at it') }}</span></a>}@if (r.undo.kept > (r.undo.stayed?.length ?? 0)) {<span class="meta">{{ t('move.undone.more', 'and {n} more', { n: num(r.undo.kept - r.undo.stayed!.length) }) }}</span>}</p>
             }
             @if (r.undo.restored) {<p>{{ t('move.undone.restored', '{n, plural, one {# record that was here before the move is back as it was} other {# records that were here before the move are back as they were}}.', { n: r.undo.restored }) }}</p>}
             @if (r.undo.touched) {<p>{{ t('move.undone.touched_since', '{n, plural, one {# record that was here before keeps what the move changed in it, as it was changed here again since} other {# records that were here before keep what the move changed in them, as they were changed here again since}}.', { n: r.undo.touched }) }}</p>}
             @if (r.undo.made?.length) {<p>{{ t('move.undone.made', 'Still in Setup, made for this move: {what}.', { what: names(r.undo.made!) }) }} <a routerLink="/setup/objects">{{ t('move.undone.objects', 'Remove them in Object Manager') }}</a></p>}
             @if (r.undo.setup) {<p>{{ t('move.undone.setup', '{n, plural, one {The # row of Setup it put back stays} other {The # rows of Setup it put back stay}}: flows, reports and the rest are changed where they live.', { n: r.undo.setup }) }}</p>}
-            <div class="mv-act"><a class="btn" routerLink="/setup/import"><crm-i m="records" [s]="18" />{{ t('move.undone.again', 'Start another move') }}</a></div>
+            <div class="mv-act"><a class="btn" routerLink="/setup/import"><app-i m="records" [s]="18" />{{ t('move.undone.again', 'Start another move') }}</a></div>
           </section>
         }
 
         @if (r.state === 'done' && r.is_pull) {
           <section class="card mv-switch" [attr.aria-label]="t('move.switch', 'Until the day you switch')">
             @if (r.has_token) {
-              <h2><crm-i m="repeats" [s]="18" />{{ t('move.switch', 'Until the day you switch') }}</h2>
+              <h2><app-i m="repeats" [s]="18" />{{ t('move.switch', 'Until the day you switch') }}</h2>
               <p>{{ t('move.switch.how', 'People may still be working in {source}. Pull what changed whenever you like, and once more on the day you switch; then make it read-only there. Finish removes the key this CRM pulls with, for good.', { source: sourceIn(r) }) }}</p>
               <div class="mv-act">
-                <button type="button" class="btn" [disabled]="saving()" (click)="again()"><crm-i m="refresh" [s]="18" />{{ t('move.switch.pull', 'Pull what changed') }}</button>
-                <button type="button" class="btn" [class.primary]="finishNext()" [disabled]="saving()" (click)="finishing.set(true)"><crm-i m="internal" [s]="18" />{{ t('move.switch.finish', 'Finish') }}</button>
+                <button type="button" class="btn" [disabled]="saving()" (click)="again()"><app-i m="refresh" [s]="18" />{{ t('move.switch.pull', 'Pull what changed') }}</button>
+                <button type="button" class="btn" [class.primary]="finishNext()" [disabled]="saving()" (click)="finishing.set(true)"><app-i m="internal" [s]="18" />{{ t('move.switch.finish', 'Finish') }}</button>
               </div>
             } @else {
-              <h2><crm-i m="done" [s]="18" [b]="true" />{{ t('move.finished', 'Finished') }}</h2>
+              <h2><app-i m="done" [s]="18" [b]="true" />{{ t('move.finished', 'Finished') }}</h2>
               <p>{{ t('move.finished.what', 'The key this CRM pulled with is removed, and nothing more is pulled from {source}. What came across is here to stay.', { source: sourceIn(r) }) }}</p>
             }
           </section>
@@ -208,13 +208,13 @@ import { Dialog, Toasts } from '../../ui';
         @if (matches().length && (r.state === 'mapping' || r.state === 'ready')) {
           <section class="card" id="same" [attr.aria-label]="t('move.same', 'Same accounts')">
             <h2>{{ t('move.same', 'Same accounts') }}<span class="meta">{{ matches().length }}</span>
-              <crm-info [text]="t('move.same.info', 'Found by an id one system holds of the other, then by web domain, then by name. People are one by their email.')" /></h2>
+              <app-info [text]="t('move.same.info', 'Found by an id one system holds of the other, then by web domain, then by name. People are one by their email.')" /></h2>
             <p>{{ t('move.same.what_default', 'These are accounts another system brought already, each taken as the same: this system’s cases and people go on the account here, which keeps what it has and fills what it lacks. Press Another for one that isn’t.') }}</p>
             <ul class="pl-match">
               @for (m of matches(); track m.source_object + m.source_id) {
                 <li>
                   <span class="mv-src"><b>{{ m.name }}</b><span class="meta">{{ sourceOf(r) }}</span></span>
-                  <crm-i m="then" [s]="16" />
+                  <app-i m="then" [s]="16" />
                   <span class="mv-src pl-here"><b>{{ m.record_name }}</b><span class="meta">{{ whyOf(m) }}</span></span>
                   <span class="pl-yes" role="group" [attr.aria-label]="t('move.same.is', 'Is {name} the same account as {here}?', { name: m.name || m.source_id, here: m.record_name })">
                     <button type="button" class="btn small" [attr.aria-pressed]="m.is_same !== false" [attr.aria-label]="t('move.same.yes_is', 'Yes, {name} is {here}', { name: m.name || m.source_id, here: m.record_name })" (click)="decide(m, true)">{{ t('move.same.yes', 'Same') }}</button>
@@ -234,24 +234,24 @@ import { Dialog, Toasts } from '../../ui';
 
         @if ((p.not_moved.length || r.is_pull) && r.state !== 'receiving' && !(r.state === 'failed' && (!r.failed_in || r.failed_in === 'receiving'))) {
           <a class="card pl-rebuild" [routerLink]="['/setup/import', r.id, 'rebuild']" [attr.aria-label]="t('move.rebuild', 'To rebuild')">
-            <h2>{{ t('move.rebuild', 'To rebuild') }}<span class="meta">{{ p.not_moved.length || t('rebuild.none_listed', 'Nothing listed') }}</span><span class="grow"></span><crm-i m="go" [s]="16" /></h2>
+            <h2>{{ t('move.rebuild', 'To rebuild') }}<span class="meta">{{ p.not_moved.length || t('rebuild.none_listed', 'Nothing listed') }}</span><span class="grow"></span><app-i m="go" [s]="16" /></h2>
             @if (p.not_moved.length) {
               <p>{{ t('move.rebuild.what', 'What {source} did that is not a record doesn’t move. Each is listed with what it did, and what maps can be drafted here, switched off.', { source: sourceIn(r) }) }}</p>
-              <span class="pl-kinds">@for (k of kinds(p); track k[0]) {<span><crm-i [m]="k[1]" [s]="14" />{{ k[0] }}<b>{{ k[2] }}</b></span>}</span>
+              <span class="pl-kinds">@for (k of kinds(p); track k[0]) {<span><app-i [m]="k[1]" [s]="14" />{{ k[0] }}<b>{{ k[2] }}</b></span>}</span>
             } @else {<p>{{ agentReads(r) }}</p>}
           </a>
         } @else if (r.kind === 'salesforce' && !r.is_pull && r.state !== 'receiving' && r.state !== 'failed') {
           <section class="card pl-rebuild" [attr.aria-label]="t('move.rebuild', 'To rebuild')">
             <h2>{{ t('move.rebuild', 'To rebuild') }}</h2>
             <p>{{ t('move.rebuild.file', 'A file carries records only, no rules or flows: so none of them came, and none is listed from it. What to rebuild here is what its Setup held: {what}', { what: rebuilt.salesforce() }) }}</p>
-            <a class="btn small" routerLink="/setup/flows">{{ t('move.rebuild.flows', 'Open Flows') }}<crm-i m="go" [s]="14" /></a>
+            <a class="btn small" routerLink="/setup/flows">{{ t('move.rebuild.flows', 'Open Flows') }}<app-i m="go" [s]="14" /></a>
           </section>
         }
       </div>
     }
     <ng-template #same>
-      @if (matches().length) {<p class="mv-made"><crm-i m="merge" [s]="16" />{{ t('move.same.line', '{n, plural, one {# account is one already here from {from}: it is joined, not made again.} other {# accounts are ones already here from {from}: each is joined, not made again.}}', { n: sameCount(), from: matches()[0].from }) }}
-        <a class="btn quiet small" href="#same" (click)="scroll($event, 'same')">{{ t('move.same.see', 'Same accounts') }}<crm-i m="go" [s]="14" /></a></p>}
+      @if (matches().length) {<p class="mv-made"><app-i m="merge" [s]="16" />{{ t('move.same.line', '{n, plural, one {# account is one already here from {from}: it is joined, not made again.} other {# accounts are ones already here from {from}: each is joined, not made again.}}', { n: sameCount(), from: matches()[0].from }) }}
+        <a class="btn quiet small" href="#same" (click)="scroll($event, 'same')">{{ t('move.same.see', 'Same accounts') }}<app-i m="go" [s]="14" /></a></p>}
     </ng-template>
     <ng-template #whose>
       @if (plan()?.earlier?.length && editable()) {
@@ -266,15 +266,15 @@ import { Dialog, Toasts } from '../../ui';
     <ng-template #foot>
       @if (plan(); as p) {
         <div class="mv-foot">
-          <span class="mv-room" [class.near]="p.need_bytes > p.free_bytes * 0.8" [class.over]="p.need_bytes > p.free_bytes"><crm-i m="doc" [s]="16" />{{ t('move.room', 'Takes about {need}; {free} is free', { need: bytes(p.need_bytes), free: bytes(p.free_bytes) }) }}</span>
-          <label><input type="checkbox" role="switch" class="swi" [checked]="flowsOn()" (change)="flowsOn.set($any($event.target).checked)" />{{ t('move.flows_on', 'Flows run while it loads') }}<crm-info [text]="t('move.flows_on.info', 'Off, nothing is started or told while it loads: no flow, no notification, no mail. Scores, roll-ups and search are kept up either way.')" /></label>
+          <span class="mv-room" [class.near]="p.need_bytes > p.free_bytes * 0.8" [class.over]="p.need_bytes > p.free_bytes"><app-i m="doc" [s]="16" />{{ t('move.room', 'Takes about {need}; {free} is free', { need: bytes(p.need_bytes), free: bytes(p.free_bytes) }) }}</span>
+          <label><input type="checkbox" role="switch" class="swi" [checked]="flowsOn()" (change)="flowsOn.set($any($event.target).checked)" />{{ t('move.flows_on', 'Flows run while it loads') }}<app-info [text]="t('move.flows_on.info', 'Off, nothing is started or told while it loads: no flow, no notification, no mail. Scores, roll-ups and search are kept up either way.')" /></label>
         </div>
       }
     </ng-template>
     <ui-dialog [heading]="t('move.finish.ask', 'Finish the move?')" [open]="finishing()" (closed)="finishing.set(false)">
       <form class="dialog-form" (submit)="$event.preventDefault(); finish()">
         <div class="dialog-body"><p>{{ t('move.finish.what', 'The key this CRM pulls with is removed for good, and nothing more is pulled. What came across stays, and Undo stays until its last day.') }}</p></div>
-        <footer class="dialog-foot"><button type="button" class="btn" (click)="finishing.set(false)">{{ t('move.finish.not_yet', 'Not yet') }}</button><button type="submit" class="btn ink"><crm-i m="internal" [s]="18" />{{ t('move.switch.finish', 'Finish') }}</button></footer>
+        <footer class="dialog-foot"><button type="button" class="btn" (click)="finishing.set(false)">{{ t('move.finish.not_yet', 'Not yet') }}</button><button type="submit" class="btn ink"><app-i m="internal" [s]="18" />{{ t('move.switch.finish', 'Finish') }}</button></footer>
       </form>
     </ui-dialog>
     <ui-dialog [heading]="t('move.undo.ask', 'Undo the move?')" [open]="undoing()" (closed)="undoing.set(false)">
@@ -288,7 +288,7 @@ import { Dialog, Toasts } from '../../ui';
           </ul>
           <p>{{ t('move.undo.says', 'Once it is done, it says how many of each.') }}</p>
         </div>
-        <footer class="dialog-foot"><button type="button" class="btn" (click)="undoing.set(false)">{{ t('move.undo.keep', 'Keep it') }}</button><button type="submit" class="btn ink"><crm-i m="undo" [s]="18" />{{ t('move.undo', 'Undo the move') }}</button></footer>
+        <footer class="dialog-foot"><button type="button" class="btn" (click)="undoing.set(false)">{{ t('move.undo.keep', 'Keep it') }}</button><button type="submit" class="btn ink"><app-i m="undo" [s]="18" />{{ t('move.undo', 'Undo the move') }}</button></footer>
       </form>
     </ui-dialog>
   `,

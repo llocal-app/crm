@@ -38,25 +38,25 @@ type Load = { state: 'loading' } | { state: 'ready'; value: Forecast } | { state
     <div class="fc-head">
       <h1>Forecast</h1>
       <div class="fc-pick">
-        <button type="button" class="btn" #pb aria-haspopup="menu" [attr.aria-label]="'Period: ' + period().label" (click)="pm.toggle(pb)"><crm-i m="date" [s]="18" />{{ period().label }}<crm-i m="opens" [s]="14" [b]="true" /></button>
-        <crm-pop #pm role="menu">
+        <button type="button" class="btn" #pb aria-haspopup="menu" [attr.aria-label]="'Period: ' + period().label" (click)="pm.toggle(pb)"><app-i m="date" [s]="18" />{{ period().label }}<app-i m="opens" [s]="14" [b]="true" /></button>
+        <app-pop #pm role="menu">
           @for (p of periods; track p.key) {<button type="button" role="menuitem" [class.on]="p === period()" (click)="go({ p: p.key })">{{ p.label }}</button>}
-        </crm-pop>
+        </app-pop>
         @if (!api.cat()?.alone) {
-          <button type="button" class="btn" #wb aria-haspopup="menu" [attr.aria-label]="'Whose: ' + whose().name + (refused() ? ', hidden from you' : '')" (click)="wm.toggle(wb)">@if (refused()) {<crm-i m="hidden" [s]="18" /><s class="fc-hid">{{ whose().name }}</s>} @else {<crm-face [name]="whose().face" size="sm" [team]="!!team()" />{{ whose().name }}}<crm-i m="opens" [s]="14" [b]="true" /></button>
-          <crm-pop #wm role="menu" align="right">
-            <button type="button" role="menuitem" [class.on]="!u() && !team()" (click)="go({ u: null, t: null })"><crm-face [name]="api.me()?.name" size="sm" />Me</button>
+          <button type="button" class="btn" #wb aria-haspopup="menu" [attr.aria-label]="'Whose: ' + whose().name + (refused() ? ', hidden from you' : '')" (click)="wm.toggle(wb)">@if (refused()) {<app-i m="hidden" [s]="18" /><s class="fc-hid">{{ whose().name }}</s>} @else {<app-face [name]="whose().face" size="sm" [team]="!!team()" />{{ whose().name }}}<app-i m="opens" [s]="14" [b]="true" /></button>
+          <app-pop #wm role="menu" align="right">
+            <button type="button" role="menuitem" [class.on]="!u() && !team()" (click)="go({ u: null, t: null })"><app-face [name]="api.me()?.name" size="sm" />Me</button>
             @if (teams().length) {
               <hr />
-              @for (g of teams(); track g['id']) {<button type="button" role="menuitem" [class.on]="+team()! === g['id']" (click)="go({ t: g['id'], u: null })"><crm-face [name]="g['name']" size="sm" [team]="true" />{{ g['name'] }}</button>}
+              @for (g of teams(); track g['id']) {<button type="button" role="menuitem" [class.on]="+team()! === g['id']" (click)="go({ t: g['id'], u: null })"><app-face [name]="g['name']" size="sm" [team]="true" />{{ g['name'] }}</button>}
             }
             @if (others().length) {
               <hr />
-              @for (p of others(); track p.id) {<button type="button" role="menuitem" [class.on]="+u()! === p.id" (click)="go({ u: p.id, t: null })"><crm-face [name]="p.name" size="sm" />{{ p.name }}</button>}
+              @for (p of others(); track p.id) {<button type="button" role="menuitem" [class.on]="+u()! === p.id" (click)="go({ u: p.id, t: null })"><app-face [name]="p.name" size="sm" />{{ p.name }}</button>}
             }
             <!-- Who is not here, and why: said where a Manager looks for them. -->
             @if (!api.admin() && manages().length) {<hr /><p class="meta fc-not" role="note">{{ t('forecast.not_listed', 'Only your teams’ people are here. Someone else’s quota is set by an Admin, or they join your team at llocal.') }}</p>}
-          </crm-pop>
+          </app-pop>
         }
       </div>
     </div>
@@ -73,11 +73,11 @@ type Load = { state: 'loading' } | { state: 'ready'; value: Forecast } | { state
       }
       @case ('failed') {
         @if (refused()) {
-          <crm-state m="hidden" line="That forecast isn’t yours to see." [attr.title]="said()"><button type="button" class="btn primary" (click)="go({ u: null, t: null })">Show mine</button></crm-state>
+          <app-state m="hidden" line="That forecast isn’t yours to see." [attr.title]="said()"><button type="button" class="btn primary" (click)="go({ u: null, t: null })">Show mine</button></app-state>
         } @else {
-          <crm-state m="failed" tone="bad" [line]="said() || 'The forecast didn’t load.'">
-            @if (u() || team()) {<button type="button" class="btn" (click)="go({ u: null, t: null })">Show mine</button>} @else {<button type="button" class="btn" (click)="read()"><crm-i m="refresh" [s]="18" />Try again</button>}
-          </crm-state>
+          <app-state m="failed" tone="bad" [line]="said() || 'The forecast didn’t load.'">
+            @if (u() || team()) {<button type="button" class="btn" (click)="go({ u: null, t: null })">Show mine</button>} @else {<button type="button" class="btn" (click)="read()"><app-i m="refresh" [s]="18" />Try again</button>}
+          </app-state>
         }
       }
       @case ('ready') {
@@ -85,7 +85,7 @@ type Load = { state: 'loading' } | { state: 'ready'; value: Forecast } | { state
         @if (f.quota || f.deals.length || f.figures.closed.count || f.figures.pipeline.count) {
         <section class="card fc-hero" aria-label="Against the quota">
           @if (hidden()) {
-            <p class="fc-hid"><crm-hidden>Amounts are hidden from your role</crm-hidden></p>
+            <p class="fc-hid"><app-hidden>Amounts are hidden from your role</app-hidden></p>
             <div class="fc-figs">
               <div class="won"><span class="meta">Won</span><b>{{ plural(f.figures.closed.count, 'deal') }}</b></div>
               <div><span class="meta">Commit</span><b>{{ plural(f.figures.commit.count, 'deal') }}</b></div>
@@ -103,18 +103,18 @@ type Load = { state: 'loading' } | { state: 'ready'; value: Forecast } | { state
               <div><span class="meta"><i class="fc-key b"></i>Best case</span><b>{{ api.money(amount(f.figures, 'best_case')) }}</b></div>
               @if (f.quota) {
                 <div><span class="meta"><i class="fc-key q"></i>Quota</span>
-                  <b class="fc-ed">{{ api.money(f.quota) }}@if (mayQuota()) {<button type="button" class="pen" #hq aria-label="Change the quota" title="Change the quota" (click)="quotaOf(heroWho(), hq)"><crm-i m="edit" [s]="14" /></button>}</b>
+                  <b class="fc-ed">{{ api.money(f.quota) }}@if (mayQuota()) {<button type="button" class="pen" #hq aria-label="Change the quota" title="Change the quota" (click)="quotaOf(heroWho(), hq)"><app-i m="edit" [s]="14" /></button>}</b>
                 </div>
               } @else if (mayQuota()) {
-                <div><span class="meta"><i class="fc-key q"></i>Quota</span><button type="button" class="fc-set" #hs (click)="quotaOf(heroWho(), hs)"><crm-i m="add" [s]="14" [b]="true" />{{ t('forecast.set_quota', 'Set a quota') }}</button></div>
+                <div><span class="meta"><i class="fc-key q"></i>Quota</span><button type="button" class="fc-set" #hs (click)="quotaOf(heroWho(), hs)"><app-i m="add" [s]="14" [b]="true" />{{ t('forecast.set_quota', 'Set a quota') }}</button></div>
               }
               @if (f.called) {
-                <div><span class="meta"><crm-i m="edit" [s]="12" />{{ t('forecast.adjusted', 'Adjusted') }}</span><b [title]="t('forecast.adjusted_why', 'Won and commit, with a manager’s adjustment in place of a person’s own deals')">{{ api.money(f.expected ?? 0) }}</b></div>
+                <div><span class="meta"><app-i m="edit" [s]="12" />{{ t('forecast.adjusted', 'Adjusted') }}</span><b [title]="t('forecast.adjusted_why', 'Won and commit, with a manager’s adjustment in place of a person’s own deals')">{{ api.money(f.expected ?? 0) }}</b></div>
               }
               @if (f.quota) {
                 @let gap = gapShown();
                 <div class="fc-gap"><span class="meta">{{ t('forecast.gap', '{called, select, yes {{over, select, yes {Adjusted covers it} other {Adjusted leaves}}} other {{over, select, yes {Commit covers it} other {Commit leaves}}}}', { called: f.called ? 'yes' : 'no', over: gap > 0 ? 'no' : 'yes' }) }}</span>
-                  <b>@if (gap > 0) {<crm-delta tone="bad">{{ api.money(gap) }} to find</crm-delta>} @else {<crm-delta tone="good">+{{ api.money(-gap) }} over</crm-delta>}</b>
+                  <b>@if (gap > 0) {<app-delta tone="bad">{{ api.money(gap) }} to find</app-delta>} @else {<app-delta tone="good">+{{ api.money(-gap) }} over</app-delta>}</b>
                 </div>
               }
             </div>
@@ -126,19 +126,19 @@ type Load = { state: 'loading' } | { state: 'ready'; value: Forecast } | { state
           @let sum = crewSum();
           <section class="card fc-team" aria-labelledby="fc-team-h">
             <div class="card-h">
-              @if (!team()) {<crm-face [name]="crewName()" size="sm" [team]="true" />}
+              @if (!team()) {<app-face [name]="crewName()" size="sm" [team]="true" />}
               <h2 id="fc-team-h">{{ crewName() }}</h2>
-              @if (!hidden()) {<b class="fc-sum" [attr.title]="sum.called ? t('forecast.team_called', 'Counts your calls. Their own deals: {own}', { own: api.money(sum.own) }) : null">@if (sum.called) {<crm-i m="edit" [s]="12" />}{{ api.money(sum.shown) }}</b>}
+              @if (!hidden()) {<b class="fc-sum" [attr.title]="sum.called ? t('forecast.team_called', 'Counts your calls. Their own deals: {own}', { own: api.money(sum.own) }) : null">@if (sum.called) {<app-i m="edit" [s]="12" />}{{ api.money(sum.shown) }}</b>}
               <span class="meta">{{ t('forecast.won_commit', 'won and commit') }}</span>
             </div>
             <p class="meta fc-who">{{ team() ? t('forecast.covers_team', 'Everyone in {team}.', { team: whose().name }) : t('forecast.covers_quota', 'The people in {team}, the team you manage. Someone on no team of yours, like a new hire, has their quota set by an Admin, or joins your team at llocal.', { team: crewName() }) }}
-              <a [href]="'/_llocal/app?tab=people'" target="_blank">{{ t('forecast.teams_at_llocal', 'Teams at llocal') }}<crm-i m="out" [s]="12" [b]="true" /></a></p>
+              <a [href]="'/_llocal/app?tab=people'" target="_blank">{{ t('forecast.teams_at_llocal', 'Teams at llocal') }}<app-i m="out" [s]="12" [b]="true" /></a></p>
             <ul>
               @for (p of crewRows(); track p.id) {
                 @let b = bar(p.figures, p.quota, sum.scale);
                 @let mine = amount(p.figures, 'closed') + amount(p.figures, 'commit');
                 <li class="fc-p">
-                  <crm-face [name]="p.name" />
+                  <app-face [name]="p.name" />
                   <a class="n" [routerLink]="[]" [queryParams]="{ u: p.id, t: null }" queryParamsHandling="merge">{{ p.name }}</a>
                   <span class="fc-bar sm" role="img" [attr.aria-label]="p.name + ': won ' + api.money(amount(p.figures, 'closed')) + ', commit ' + api.money(amount(p.figures, 'commit')) + (p.quota ? ', quota ' + api.money(p.quota) : '')">
                     <span class="fc-trk"><i class="w" [style.width.%]="b.won"></i><i class="c" [style.width.%]="b.commit"></i><i class="b" [style.width.%]="b.best"></i></span>
@@ -146,7 +146,7 @@ type Load = { state: 'loading' } | { state: 'ready'; value: Forecast } | { state
                   </span>
                   @if (!hidden()) {
                     @if (mayQuotaOf(p.id)) {
-                      <button type="button" class="fc-quota" #qb [attr.aria-label]="t('forecast.quota_of', 'Quota for {name}', { name: p.name })" (click)="quotaOf(p, qb)">@if (p.quota) {<b>{{ pct(amount(p.figures, 'closed') / p.quota) }}</b><span class="meta">{{ t('forecast.of_quota', 'of {quota}', { quota: api.money(p.quota) }) }}</span>} @else {<span class="meta">{{ t('forecast.no_quota', 'No quota') }}</span>}<crm-i m="edit" [s]="12" /></button>
+                      <button type="button" class="fc-quota" #qb [attr.aria-label]="t('forecast.quota_of', 'Quota for {name}', { name: p.name })" (click)="quotaOf(p, qb)">@if (p.quota) {<b>{{ pct(amount(p.figures, 'closed') / p.quota) }}</b><span class="meta">{{ t('forecast.of_quota', 'of {quota}', { quota: api.money(p.quota) }) }}</span>} @else {<span class="meta">{{ t('forecast.no_quota', 'No quota') }}</span>}<app-i m="edit" [s]="12" /></button>
                     } @else {
                       <span class="fc-quota">@if (p.quota) {<b>{{ pct(amount(p.figures, 'closed') / p.quota) }}</b><span class="meta">{{ t('forecast.of_quota', 'of {quota}', { quota: api.money(p.quota) }) }}</span>} @else {<span class="meta">{{ t('forecast.no_quota', 'No quota') }}</span>}</span>
                     }
@@ -155,18 +155,18 @@ type Load = { state: 'loading' } | { state: 'ready'; value: Forecast } | { state
                     @if (editing() === p.id) {
                       <input class="fc-in" type="number" inputmode="numeric" min="0" step="1" autofocus [attr.aria-label]="'Your call for ' + p.name" [value]="p.call ? api.fromMinor(p.call.amount) : api.fromMinor(mine)" (keydown.enter)="saveCall(p.id, ci.value)" (keydown.escape)="editing.set(undefined)" (blur)="saveCall(p.id, ci.value)" #ci />
                     } @else if (hidden()) {
-                      <crm-hidden />
+                      <app-hidden />
                     } @else if (p.call) {
                       <span class="meta">{{ t('forecast.adjusted_by', '{whose, select, mine {Adjusted by you} other {Adjusted by {name}}}', { whose: p.call.called_by === api.me()?.id ? 'mine' : 'theirs', name: first(p.call['called_by.name']) }) }}</span>
                       @if (mayCall(p.id)) {
-                        <button type="button" class="called" [attr.aria-label]="'Your call for ' + p.name" [title]="t('forecast.own', 'Their own deals: {own}', { own: api.money(mine) })" (click)="editing.set(p.id)"><crm-i m="edit" [s]="12" />{{ api.money(p.call.amount) }}</button>
+                        <button type="button" class="called" [attr.aria-label]="'Your call for ' + p.name" [title]="t('forecast.own', 'Their own deals: {own}', { own: api.money(mine) })" (click)="editing.set(p.id)"><app-i m="edit" [s]="12" />{{ api.money(p.call.amount) }}</button>
                       } @else {
-                        <b class="called" [title]="t('forecast.own', 'Their own deals: {own}', { own: api.money(mine) })"><crm-i m="edit" [s]="12" />{{ api.money(p.call.amount) }}</b>
+                        <b class="called" [title]="t('forecast.own', 'Their own deals: {own}', { own: api.money(mine) })"><app-i m="edit" [s]="12" />{{ api.money(p.call.amount) }}</b>
                       }
                     } @else {
                       <b>{{ api.money(mine) }}</b>
                     }
-                    @if (mayCall(p.id) && editing() !== p.id && !hidden() && !p.call) {<button type="button" class="pen" [attr.aria-label]="'Your call for ' + p.name" [title]="'Your call for ' + p.name" (click)="editing.set(p.id)"><crm-i m="edit" [s]="14" /></button>}
+                    @if (mayCall(p.id) && editing() !== p.id && !hidden() && !p.call) {<button type="button" class="pen" [attr.aria-label]="'Your call for ' + p.name" [title]="'Your call for ' + p.name" (click)="editing.set(p.id)"><app-i m="edit" [s]="14" /></button>}
                   </span>
                 </li>
               }
@@ -174,7 +174,7 @@ type Load = { state: 'loading' } | { state: 'ready'; value: Forecast } | { state
           </section>
         }
 
-        <crm-pop #qpop look="pop" role="dialog" [label]="t('forecast.quota_of', 'Quota for {name}', { name: quotaFor()?.name ?? '' })" (closed)="quotaFor.set(undefined)">
+        <app-pop #qpop look="pop" role="dialog" [label]="t('forecast.quota_of', 'Quota for {name}', { name: quotaFor()?.name ?? '' })" (closed)="quotaFor.set(undefined)">
           @if (quotaFor(); as q) {
             <form class="fc-qf" (submit)="$event.preventDefault(); saveQuotas()">
               <h3>{{ t('forecast.quota_of', 'Quota for {name}', { name: q.name }) }}</h3>
@@ -185,14 +185,14 @@ type Load = { state: 'loading' } | { state: 'ready'; value: Forecast } | { state
               <div class="pop-f"><span class="grow"></span><button class="btn primary sm">{{ t('forecast.save_quota', 'Save quota') }}</button></div>
             </form>
           }
-        </crm-pop>
+        </app-pop>
 
         <div class="fc-body">
           <section class="card fc-deals" aria-label="The deals behind it">
             @if (!f.deals.length && !f.figures.pipeline.count) {
-              <crm-state m="opp" [line]="'No deals close ' + period().label.toLowerCase() + '.'" [flat]="true">
-                @if (period().key !== 'q1') {<button type="button" class="btn sm" (click)="go({ p: 'q1' })">See next quarter</button>} @else if (api.object('opportunity')?.may?.create) {<button type="button" class="btn sm" (click)="shell.new('opportunity')"><crm-i m="new" [s]="16" />New opportunity</button>}
-              </crm-state>
+              <app-state m="opp" [line]="'No deals close ' + period().label.toLowerCase() + '.'" [flat]="true">
+                @if (period().key !== 'q1') {<button type="button" class="btn sm" (click)="go({ p: 'q1' })">See next quarter</button>} @else if (api.object('opportunity')?.may?.create) {<button type="button" class="btn sm" (click)="shell.new('opportunity')"><app-i m="new" [s]="16" />New opportunity</button>}
+              </app-state>
             } @else {
               @for (g of groups(); track g.key) {
                 <h2 class="fc-gh"><span>{{ g.label }}</span>@if (!hidden()) {<span class="meta">{{ api.money(amount(f.figures, g.key)) }}</span>}</h2>
@@ -201,25 +201,25 @@ type Load = { state: 'loading' } | { state: 'ready'; value: Forecast } | { state
                     <li class="fc-deal" [class.lit]="d['id'] === moved()">
                       <span class="nm"><a class="n" [routerLink]="['/o', 'opportunity', d['id']]">{{ d['name'] }}</a>@if (d['account_id.name']) {<span class="meta">{{ d['account_id.name'] }}</span>}</span>
                       <span class="am" aria-hidden="true">@if (!hidden()) {<i [class]="g.key" [style.--w]="share(d)"></i>}</span>
-                      <span class="s"><crm-stage [n]="api.dashes(d['stage_id'])" [label]="d['stage_id.name']" /><span class="meta">{{ d['stage_id.name'] }}</span></span>
-                      <span class="d meta">@if (late(d)) {<crm-late>{{ when(d['close_date']) }}</crm-late>} @else {{{ when(d['close_date']) }}}</span>
+                      <span class="s"><app-stage [n]="api.dashes(d['stage_id'])" [label]="d['stage_id.name']" /><span class="meta">{{ d['stage_id.name'] }}</span></span>
+                      <span class="d meta">@if (late(d)) {<app-late>{{ when(d['close_date']) }}</app-late>} @else {{{ when(d['close_date']) }}}</span>
                       @if (!hidden()) {<b class="a">{{ api.money(d['amount'] ?? 0) }}</b>}
                       @if (canPlace(d)) {
-                        <button type="button" class="btn sm fc-cat" #cb aria-haspopup="menu" [attr.aria-label]="'Category of ' + d['name'] + ': ' + label(d['forecast_category'])" (click)="cm.toggle(cb)">{{ label(d['forecast_category']) }}<crm-i m="opens" [s]="14" [b]="true" /></button>
-                        <crm-pop #cm role="menu" align="right">
+                        <button type="button" class="btn sm fc-cat" #cb aria-haspopup="menu" [attr.aria-label]="'Category of ' + d['name'] + ': ' + label(d['forecast_category'])" (click)="cm.toggle(cb)">{{ label(d['forecast_category']) }}<app-i m="opens" [s]="14" [b]="true" /></button>
+                        <app-pop #cm role="menu" align="right">
                           @for (c of placed; track c) {<button type="button" role="menuitem" [class.on]="c === d['forecast_category']" (click)="place(d, c)">{{ label(c) }}</button>}
-                        </crm-pop>
+                        </app-pop>
                       } @else {
                         <span class="fc-cat meta">{{ label(d['forecast_category']) }}</span>
                       }
                     </li>
                   }
-                  @if (g.deals.length > shown(g).length) {<li><button type="button" class="fc-more" (click)="unfold(g.key)">{{ g.deals.length - shown(g).length }} more<crm-i m="opens" [s]="14" [b]="true" /></button></li>}
+                  @if (g.deals.length > shown(g).length) {<li><button type="button" class="fc-more" (click)="unfold(g.key)">{{ g.deals.length - shown(g).length }} more<app-i m="opens" [s]="14" [b]="true" /></button></li>}
                 </ul>
               }
               <a class="fc-pipe" routerLink="/o/opportunity" [queryParams]="pipeLink()">
                 <b>Pipeline</b><span class="meta">@if (!hidden()) {{{ api.money(amount(f.figures, 'pipeline')) }} · }{{ plural(f.figures.pipeline.count, 'deal') }}</span>
-                <crm-i m="go" [s]="18" />
+                <app-i m="go" [s]="18" />
               </a>
             }
           </section>

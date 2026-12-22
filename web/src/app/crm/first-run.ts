@@ -11,7 +11,7 @@ import { Glyph, Late } from '../base/marks/marks';
  * way in, for an Admin, the other road: the sample company, to look round first.
  */
 @Component({
-  selector: 'crm-first-run',
+  selector: 'app-first-run',
   imports: [Glyph, Late, RouterLink],
   template: `
     <section class="fr" aria-labelledby="h-first">
@@ -19,18 +19,18 @@ import { Glyph, Late } from '../base/marks/marks';
       <h1 id="h-first">Your agent moves you in</h1>
       <div class="fr-a">
         <a class="btn primary" routerLink="/setup/agent">Bring your agent</a>
-        <a class="btn quiet" routerLink="/setup/import"><crm-i m="by-hand" [s]="18" />Move it myself</a>
+        <a class="btn quiet" routerLink="/setup/import"><app-i m="by-hand" [s]="18" />Move it myself</a>
         @if (api.object('lead')?.may?.create) {
-          <button type="button" class="btn quiet" (click)="lead.emit()"><crm-i m="new" [s]="18" />New lead</button>
+          <button type="button" class="btn quiet" (click)="lead.emit()"><app-i m="new" [s]="18" />New lead</button>
         }
       </div>
       @if (api.admin()) {
         <div class="fr-try">
           <button type="button" class="btn quiet" [disabled]="trying()" (click)="sample()">
-            @if (trying()) {<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>} @else {<crm-i m="records" [s]="18" />}{{ trying() ? t('first.sample_loading', 'Loading sample data…') : t('first.sample', 'Try with sample data') }}
+            @if (trying()) {<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>} @else {<app-i m="records" [s]="18" />}{{ trying() ? t('first.sample_loading', 'Loading sample data…') : t('first.sample', 'Try with sample data') }}
           </button>
           <span class="meta">{{ t('first.sample_what', 'A made-up company to look round. One press takes it out again.') }}</span>
-          @if (failed()) {<crm-late>{{ failed() }}</crm-late>}
+          @if (failed()) {<app-late>{{ failed() }}</app-late>}
         </div>
       }
     </section>

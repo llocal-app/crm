@@ -29,19 +29,19 @@ const specials = ['activity', 'file'];
     @let edit = editable();
     <section class="card mv-map" [attr.aria-label]="title()">
       <h2>{{ title() }}<span class="meta">{{ held().length }}</span>
-        @if (edit) {<crm-info [text]="t('move.map.objects.info', 'Each object there, and what its records become here. An object of your own there can be made here as it is.')" />}</h2>
+        @if (edit) {<app-info [text]="t('move.map.objects.info', 'Each object there, and what its records become here. An object of your own there can be made here as it is.')" />}</h2>
       <p class="mv-cols" aria-hidden="true"><span>{{ sourceOf(r) }}</span><span></span><span>{{ t('move.here', 'This CRM') }}</span></p>
       <ul class="mv-rows">
         @for (om of held(); track om.source) {
           <li [class.red]="!!om.problem && !om.needs?.length" [class.out]="!om.to && !om.make">
             <span class="mv-src">
-              <span class="mv-nm"><b>{{ om.plural || nameOf(om) }}</b>@if (om.label && om.label !== om.source) {<crm-info [text]="there(om.source)" />}</span>
+              <span class="mv-nm"><b>{{ om.plural || nameOf(om) }}</b>@if (om.label && om.label !== om.source) {<app-info [text]="there(om.source)" />}</span>
               <span class="meta">{{ t('move.n_rows_of', '{n, plural, one {# record} other {# records}}', { n: om.count }) }}</span>
             </span>
-            <crm-i m="then" [s]="16" />
+            <app-i m="then" [s]="16" />
             <span class="mv-to">
               <span class="mv-slot">
-                @if (om.make) {<crm-i m="add" [s]="16" [b]="true" />} @else if (om.to === 'activity') {<crm-i m="note" [s]="18" />} @else if (om.to === 'file') {<crm-i m="attach" [s]="18" />} @else if (om.to) {<crm-tile [object]="om.to" size="xs" />}
+                @if (om.make) {<app-i m="add" [s]="16" [b]="true" />} @else if (om.to === 'activity') {<app-i m="note" [s]="18" />} @else if (om.to === 'file') {<app-i m="attach" [s]="18" />} @else if (om.to) {<app-tile [object]="om.to" size="xs" />}
               </span>
               @if (edit) {
                 <select [attr.aria-label]="t('move.map.becomes', 'What {what} becomes', { what: nameOf(om) })" [class.unset]="!om.to && !om.make" (change)="becomes(om.source, $any($event.target).value)">
@@ -59,13 +59,13 @@ const specials = ['activity', 'file'];
               @if (om.said) {<span class="mv-watch">{{ t('move.map.short', 'Holds {count} of the {said} that {source} counted.', { count: num(om.count), said: num(om.said), source: sourceIn(r) }) }}</span>}
               @if (om.unread) {<span class="mv-watch">{{ t('move.map.unread', '{n, plural, one {# line can’t be read as a record} other {# lines can’t be read as records}}: listed after the move.', { n: om.unread }) }}</span>}
               @if (edit && !om.to && !om.make && om.count) {<span class="mv-quiet">{{ t('move.map.stays', '{n, plural, one {Its # record stays behind} other {Its # records stay behind}}.', { n: om.count }) }}</span>}
-              @if (om.problem && !om.needs?.length) {<crm-late>{{ om.problem }}</crm-late>}
+              @if (om.problem && !om.needs?.length) {<app-late>{{ om.problem }}</app-late>}
             </span>
           </li>
           @if (om.duplicates && (om.to || om.make)) {
             <li class="sub">
-              <span class="mv-src"><b>{{ t('move.map.like', 'A row like a record already here') }}</b><crm-info [text]="t('move.map.like.info', 'A person with the same email, or anything else with the same name.')" /></span>
-              <crm-i m="then" [s]="16" />
+              <span class="mv-src"><b>{{ t('move.map.like', 'A row like a record already here') }}</b><app-info [text]="t('move.map.like.info', 'A person with the same email, or anything else with the same name.')" /></span>
+              <app-i m="then" [s]="16" />
               <span class="mv-to"><span class="mv-slot"></span>
                 @if (edit) {
                   <select [attr.aria-label]="t('move.map.like_does', 'What a duplicate of {what} does', { what: nameOf(om) })" (change)="duplicates(om.source, $any($event.target).value)">
@@ -79,7 +79,7 @@ const specials = ['activity', 'file'];
           @if ((om.to || om.make) && om.count && (om.here || om.fill)) {
             <li class="sub">
               <span class="mv-src"><b>{{ t('move.map.here', 'What records already here have') }}</b><span class="meta">{{ t('move.map.here_all', '{objects} here now, all told: {n}', { objects: target(om.to), n: num(om.here ?? 0) }) }}</span></span>
-              <crm-i m="then" [s]="16" />
+              <app-i m="then" [s]="16" />
               <span class="mv-to"><span class="mv-slot"></span>
                 @if (edit) {
                   <select [attr.aria-label]="t('move.map.fill_does', 'What {what} does to records already here', { what: nameOf(om) })" (change)="fill(om.source, $any($event.target).value)">
@@ -94,7 +94,7 @@ const specials = ['activity', 'file'];
           @for (n of asked(om); track n.field) {
             <li class="sub" [class.red]="edit && !om.defaults?.[n.field]">
               <span class="mv-src"><span class="mv-nm"><b>{{ n.label }}</b></span><span class="meta">{{ !n.rows ? t('move.map.need_given', 'Given to those that lack one') : n.stage ? t('move.map.need_at', 'Asked for at {stage} · {n, plural, one {# record lacks it} other {# records lack it}}', { stage: n.stage, n: n.rows }) : t('move.map.need_all', 'Every {object} needs one · {n, plural, one {# record lacks it} other {# records lack it}}', { object: one(om.to), n: n.rows }) }}</span></span>
-              <crm-i m="then" [s]="16" />
+              <app-i m="then" [s]="16" />
               <span class="mv-to"><span class="mv-slot"></span>
                 @if (!edit) {
                   <span class="mv-fixed"><b>{{ om.defaults?.[n.field] }}</b></span>
@@ -109,7 +109,7 @@ const specials = ['activity', 'file'];
                 }
               </span>
               <!-- Put right, its line stays and says so, so nothing under the picker moves as its red goes. -->
-              @if (edit) {<span class="mv-notes">@if (!om.defaults?.[n.field]) {<crm-late>{{ t('move.map.need_why', 'This CRM won’t keep one without it: give a value, or the column it is in.') }}</crm-late>} @else {<span class="mv-quiet"><crm-i m="done" [s]="14" [b]="true" />{{ t('move.map.need_given_now', 'This CRM won’t keep one without it: those that lack one are given this.') }}</span>}</span>}
+              @if (edit) {<span class="mv-notes">@if (!om.defaults?.[n.field]) {<app-late>{{ t('move.map.need_why', 'This CRM won’t keep one without it: give a value, or the column it is in.') }}</app-late>} @else {<span class="mv-quiet"><app-i m="done" [s]="14" [b]="true" />{{ t('move.map.need_given_now', 'This CRM won’t keep one without it: those that lack one are given this.') }}</span>}</span>}
             </li>
           }
         }
@@ -130,19 +130,19 @@ const specials = ['activity', 'file'];
           }
         </h2>
         @if (!toLook().length && !pinned().size && !all()) {
-          <p class="mv-allgood"><crm-i m="done" [s]="16" [b]="true" />{{ t('move.map.all_match', '{n, plural, one {The one field matches a field here} other {All # fields match fields here}}.', { n: allLines().length }) }}
+          <p class="mv-allgood"><app-i m="done" [s]="16" [b]="true" />{{ t('move.map.all_match', '{n, plural, one {The one field matches a field here} other {All # fields match fields here}}.', { n: allLines().length }) }}
             <button type="button" class="btn quiet small" (click)="all.set(true)">{{ t('move.map.show_them', 'Show them') }}</button></p>
         } @else {
           @if (leftOut()) {<p class="meta">{{ t('move.map.left_how', '{n, plural, one {# is left out, having nothing like it here} other {# are left out, having nothing like them here}}: pick a field for one, or New field, to bring it.', { n: leftOut() }) }}</p>}
           <p class="mv-cols" aria-hidden="true"><span>{{ sourceOf(r) }}</span><span></span><span>{{ t('move.here', 'This CRM') }}</span></p>
           <ul class="mv-rows">
             @for (l of lines(); track l.om.source + l.fm.source; let first = $first) {
-              @if (first || l.om !== lines()[$index - 1].om) {<li class="mv-obj"><crm-i m="objects" [s]="14" />{{ nameOf(l.om) }}</li>}
+              @if (first || l.om !== lines()[$index - 1].om) {<li class="mv-obj"><app-i m="objects" [s]="14" />{{ nameOf(l.om) }}</li>}
               <li [class.red]="!!l.fm.problem && !stagesOf(l)" [class.out]="!l.fm.to && l.fm.note !== 'id' && l.fm.note !== 'created'">
-                <span class="mv-src"><span class="mv-nm"><b>{{ nameOf(l.fm) }}</b><crm-info [text]="becomesOf(l)" /></span></span>
-                <crm-i m="then" [s]="16" />
+                <span class="mv-src"><span class="mv-nm"><b>{{ nameOf(l.fm) }}</b><app-info [text]="becomesOf(l)" /></span></span>
+                <app-i m="then" [s]="16" />
                 <span class="mv-to">
-                  <span class="mv-slot">@if (l.fm.make) {<crm-i m="add" [s]="16" [b]="true" />}</span>
+                  <span class="mv-slot">@if (l.fm.make) {<app-i m="add" [s]="16" [b]="true" />}</span>
                   <select [attr.aria-label]="t('move.map.fills', 'What {what} fills', { what: nameOf(l.fm) })" [class.unset]="!l.fm.to && l.fm.note !== 'id' && l.fm.note !== 'created'" [disabled]="!l.om.to && !l.om.make" (change)="fills(l, $any($event.target).value)">
                     <option value="" [selected]="!l.fm.to">{{ l.fm.note === 'id' ? t('move.map.id_kept', 'Kept as the record’s id there') : l.fm.note === 'created' ? t('move.map.created_kept', 'Kept as when the record was made') : t('move.map.left_out', 'Left out') }}</option>
                     @if (!specials.includes(l.om.to)) {<option value="+" [selected]="l.fm.make">{{ t('move.map.new_field', 'New field: {name}', { name: nameOf(l.fm) }) }}</option>}
@@ -158,7 +158,7 @@ const specials = ['activity', 'file'];
                   @if (!l.fm.to && l.fm.note === 'id') {<span class="mv-quiet">{{ t('move.map.id_note', 'It fills no field: each record keeps it out of sight, so a second run finds the record again. Pick New field to show it as well.') }}</span>}
                   @if (l.fm.to === 'owner_id') {<span class="mv-quiet">{{ t('move.map.owner', 'Each owner is matched to a person here, under People.') }}</span>}
                   @if (stagesOf(l)) {<span class="mv-quiet">{{ t('move.map.stages', 'Each stage there becomes a stage here:') }}</span>}
-                  @else if (l.fm.problem) {<crm-late>{{ l.fm.problem }}</crm-late>}
+                  @else if (l.fm.problem) {<app-late>{{ l.fm.problem }}</app-late>}
                 </span>
               </li>
               @if (stagesOf(l); as seen) {
@@ -166,8 +166,8 @@ const specials = ['activity', 'file'];
                   @let made = l.fm.values?.[v] === '+';
                   <li class="sub" [class.red]="!made && !stageOf(l.om.to, l.fm.values?.[v] || v)">
                     <span class="mv-src"><b>{{ said(v) }}</b></span>
-                    <crm-i m="then" [s]="16" />
-                    <span class="mv-to"><span class="mv-slot">@if (made) {<crm-i m="add" [s]="16" [b]="true" />}</span>
+                    <app-i m="then" [s]="16" />
+                    <span class="mv-to"><span class="mv-slot">@if (made) {<app-i m="add" [s]="16" [b]="true" />}</span>
                       <select [attr.aria-label]="t('move.map.stage', 'The stage {stage} becomes', { stage: said(v) })" (change)="stage(l, v, $any($event.target).value)">
                         @if (!made && !stageOf(l.om.to, l.fm.values?.[v] || v)) {<option value="" selected>{{ t('move.map.pick_stage', 'Pick a stage') }}</option>}
                         @for (s of stages(l.om.to); track s.id) {<option [value]="s.name" [selected]="!made && (l.fm.values?.[v] || v).toLowerCase() === s.name.toLowerCase()">{{ s.name }}</option>}
@@ -178,12 +178,12 @@ const specials = ['activity', 'file'];
                     @if (!stageOf(l.om.to, v)) {
                       <span class="mv-notes">
                         @if (made) {<span class="mv-quiet"><span class="mv-flag new">{{ t('move.new', 'New') }}</span>{{ t('move.map.stage_new', 'No stage of that name here: one is made') }}</span>}
-                        @else if (!stageOf(l.om.to, l.fm.values?.[v] || v)) {<crm-late>{{ t('move.map.no_stage', 'No stage of that name here: pick the one it becomes') }}</crm-late>}
-                        @else {<span class="mv-quiet"><crm-i m="done" [s]="14" [b]="true" />{{ t('move.map.stage_picked', 'No stage of that name here: it becomes the one picked') }}</span>}
+                        @else if (!stageOf(l.om.to, l.fm.values?.[v] || v)) {<app-late>{{ t('move.map.no_stage', 'No stage of that name here: pick the one it becomes') }}</app-late>}
+                        @else {<span class="mv-quiet"><app-i m="done" [s]="14" [b]="true" />{{ t('move.map.stage_picked', 'No stage of that name here: it becomes the one picked') }}</span>}
                         <span class="mv-near">
-                          @if (made) {<span class="mv-quiet">{{ t('move.map.becomes_new', 'Becomes a new stage of {object}', { object: target(l.om.to) }) }}</span><crm-info [text]="t('move.map.stage_made', 'A stage of {object}, made in Setup when the trial or the move starts.', { object: target(l.om.to) })" />}
+                          @if (made) {<span class="mv-quiet">{{ t('move.map.becomes_new', 'Becomes a new stage of {object}', { object: target(l.om.to) }) }}</span><app-info [text]="t('move.map.stage_made', 'A stage of {object}, made in Setup when the trial or the move starts.', { object: target(l.om.to) })" />}
                           @else if (stageOf(l.om.to, l.fm.values?.[v] || v); as st) {<span class="mv-quiet">{{ t('move.map.becomes_stage', 'Becomes {stage}', { stage: st.name }) }}</span>}
-                          @else if (l.fm.nearest?.[v]; as near) {<button type="button" class="btn small" (click)="stage(l, v, near)">{{ t('move.map.use_near', 'Use {stage}', { stage: near }) }}</button><crm-info [text]="t('move.map.near_why', 'The stage here nearest it, by its probability there, or else by its place in the pipeline.')" />}
+                          @else if (l.fm.nearest?.[v]; as near) {<button type="button" class="btn small" (click)="stage(l, v, near)">{{ t('move.map.use_near', 'Use {stage}', { stage: near }) }}</button><app-info [text]="t('move.map.near_why', 'The stage here nearest it, by its probability there, or else by its place in the pipeline.')" />}
                         </span>
                       </span>
                     }
@@ -196,13 +196,13 @@ const specials = ['activity', 'file'];
       </section>
     } @else {
       <details class="card mv-fold">
-        <summary><h2>{{ t('move.map.fields', 'Fields') }}<span class="meta">{{ allLines().length }}</span></h2><crm-i m="opens" [s]="16" /></summary>
+        <summary><h2>{{ t('move.map.fields', 'Fields') }}<span class="meta">{{ allLines().length }}</span></h2><app-i m="opens" [s]="16" /></summary>
         <ul class="mv-rows">
           @for (l of allLines(); track l.om.source + l.fm.source; let first = $first) {
-            @if (first || l.om !== allLines()[$index - 1].om) {<li class="mv-obj"><crm-i m="objects" [s]="14" />{{ nameOf(l.om) }}</li>}
+            @if (first || l.om !== allLines()[$index - 1].om) {<li class="mv-obj"><app-i m="objects" [s]="14" />{{ nameOf(l.om) }}</li>}
             <li [class.out]="!l.fm.to && l.fm.note !== 'id' && l.fm.note !== 'created'">
               <span class="mv-src"><b>{{ nameOf(l.fm) }}</b></span>
-              <crm-i m="then" [s]="16" />
+              <app-i m="then" [s]="16" />
               <span class="mv-to"><span class="mv-slot"></span><span class="mv-fixed"><b>{{ l.fm.to ? fieldLabel(l) : l.fm.note === 'id' ? t('move.map.id_kept', 'Kept as the record’s id there') : l.fm.note === 'created' ? t('move.map.created_kept', 'Kept as when the record was made') : t('move.map.left_out', 'Left out') }}</b>@if (madeField(l)) {<span class="mv-flag">{{ t('move.made_flag', 'Made for this move') }}</span>}</span></span>
             </li>
           }
@@ -213,18 +213,18 @@ const specials = ['activity', 'file'];
     @if (m.users.length && withPeople()) {
       <section class="card mv-map" [attr.aria-label]="t('move.people', 'People')">
         <h2>{{ t('move.people', 'People') }}<span class="meta">{{ t('move.people.matched_any', '{n} of {of} matched', { n: matched().length, of: people().length }) }}</span>
-          <crm-info [text]="t('move.people.info_name', 'People there are matched to people here by email, then by name. Someone not here yet keeps their records under their name, and has them the day they join; or hand theirs to someone here now.')" /></h2>
+          <app-info [text]="t('move.people.info_name', 'People there are matched to people here by email, then by name. Someone not here yet keeps their records under their name, and has them the day they join; or hand theirs to someone here now.')" /></h2>
         @if (matched().length) {
-          <p class="mv-faces"><crm-i m="done" [s]="16" [b]="true" /><span class="avs">@for (u of matched().slice(0, 12); track u.source) {<crm-face [name]="u.name" size="sm" />}</span><span class="meta">{{ t('move.people.matched_names', 'Matched: {names}', { names: listed(matchedNames()) }) }}</span></p>
+          <p class="mv-faces"><app-i m="done" [s]="16" [b]="true" /><span class="avs">@for (u of matched().slice(0, 12); track u.source) {<app-face [name]="u.name" size="sm" />}</span><span class="meta">{{ t('move.people.matched_names', 'Matched: {names}', { names: listed(matchedNames()) }) }}</span></p>
         }
         @if (unmatched().length || teams().length) {
           <ul class="mv-rows">
             @for (u of unmatched(); track u.source) {
               <li>
-                <span class="mv-src"><span class="mv-nm"><crm-face [name]="u.name || u.email" size="sm" /><b>{{ u.name || u.email }}</b></span>
-                  <span class="meta">{{ u.email }}@if (u.records) {<button type="button" class="btn quiet small mv-theirs" [attr.aria-expanded]="open() === u.source" (click)="theirs(u)">{{ t('move.n_records', '{n, plural, one {# record} other {# records}}', { n: u.records }) }}<crm-i m="opens" [s]="14" /></button>}</span></span>
-                <crm-i m="then" [s]="16" />
-                <span class="mv-to"><span class="mv-slot">@if (u.to) {<crm-face [name]="api.people().get(u.to)" size="sm" />}</span>
+                <span class="mv-src"><span class="mv-nm"><app-face [name]="u.name || u.email" size="sm" /><b>{{ u.name || u.email }}</b></span>
+                  <span class="meta">{{ u.email }}@if (u.records) {<button type="button" class="btn quiet small mv-theirs" [attr.aria-expanded]="open() === u.source" (click)="theirs(u)">{{ t('move.n_records', '{n, plural, one {# record} other {# records}}', { n: u.records }) }}<app-i m="opens" [s]="14" /></button>}</span></span>
+                <app-i m="then" [s]="16" />
+                <span class="mv-to"><span class="mv-slot">@if (u.to) {<app-face [name]="api.people().get(u.to)" size="sm" />}</span>
                   @if (edit) {
                     <select [attr.aria-label]="t('move.people.who', 'Who has {name}’s records', { name: u.name || u.email })" (change)="hands(u.source, +$any($event.target).value)">
                       <option value="0" [selected]="!u.to">{{ t('move.people.keep', 'Kept as {name}, until they join', { name: u.name || u.email }) }}</option>
@@ -234,7 +234,7 @@ const specials = ['activity', 'file'];
                 </span>
                 @if (open() === u.source) {
                   <ul class="mv-theirs-list" [attr.aria-label]="t('move.people.theirs', '{name}’s records', { name: u.name || u.email })">
-                    @for (n of owned(); track n.object + n.source_id) {<li>@if (n.to && api.object(n.to)) {<crm-tile [object]="n.to" size="xs" />}<b>{{ n.name || n.source_id }}</b><span class="meta">{{ sourceLabel(n.object) }}</span></li>}
+                    @for (n of owned(); track n.object + n.source_id) {<li>@if (n.to && api.object(n.to)) {<app-tile [object]="n.to" size="xs" />}<b>{{ n.name || n.source_id }}</b><span class="meta">{{ sourceLabel(n.object) }}</span></li>}
                     @if (owned().length < u.records) {<li class="meta">{{ t('move.people.first', 'The first {n} of them', { n: owned().length }) }}</li>}
                   </ul>
                 }
@@ -242,9 +242,9 @@ const specials = ['activity', 'file'];
             }
             @for (g of teams(); track g.source) {
               <li [class.out]="!g.is_matched">
-                <span class="mv-src"><span class="mv-nm"><crm-face [name]="g.name" [team]="true" size="sm" /><b>{{ g.name }}</b></span><span class="meta">{{ t('move.people.team_there', 'A team there') }}</span></span>
-                <crm-i m="then" [s]="16" />
-                <span class="mv-to"><span class="mv-slot">@if (g.is_matched) {<crm-face [name]="g.name" [team]="true" size="sm" />}</span>
+                <span class="mv-src"><span class="mv-nm"><app-face [name]="g.name" [team]="true" size="sm" /><b>{{ g.name }}</b></span><span class="meta">{{ t('move.people.team_there', 'A team there') }}</span></span>
+                <app-i m="then" [s]="16" />
+                <span class="mv-to"><span class="mv-slot">@if (g.is_matched) {<app-face [name]="g.name" [team]="true" size="sm" />}</span>
                   <span class="mv-fixed"><b>{{ g.is_matched ? t('move.people.team_here', 'The team {name} here', { name: g.name }) : t('move.people.no_team', 'No team of that name here') }}</b></span></span>
                 @if (!g.is_matched) {<span class="mv-notes"><span class="mv-quiet">{{ api.cat()?.alone ? t('move.people.team_alone', 'Its records come with no team: a CRM run by itself has none. It stays on To rebuild with its people.') : t('move.people.team_note', 'Its records come with no team. Teams are made at llocal: make one named {name} first to keep them together.', { name: g.name }) }}</span></span>}
               </li>

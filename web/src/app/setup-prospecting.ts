@@ -50,19 +50,19 @@ const blank: Playbook = { sells: '', buyers: '', problems: '', proof: '', tone: 
 }`,
   template: `
     <header class="su-head"><h1>{{ t('setup.page.prospecting', 'Prospecting') }}</h1>
-      <crm-info [text]="t('playbook.info', 'The playbook every rep’s AI agent writes its outreach from. Agents leave drafts on each rep’s Prospecting page, and nothing is sent until the rep sends it.')" />
-      <button type="button" class="btn quiet" (click)="copy()"><crm-i m="agent" [s]="18" />{{ t('playbook.agent', 'Have your agent draft it') }}</button>
+      <app-info [text]="t('playbook.info', 'The playbook every rep’s AI agent writes its outreach from. Agents leave drafts on each rep’s Prospecting page, and nothing is sent until the rep sends it.')" />
+      <button type="button" class="btn quiet" (click)="copy()"><app-i m="agent" [s]="18" />{{ t('playbook.agent', 'Have your agent draft it') }}</button>
     </header>
     @if (failed(); as said) {
-      <div class="card"><crm-state m="failed" tone="bad" [line]="said"><button type="button" class="btn" (click)="load()"><crm-i m="refresh" [s]="18" />{{ t('common.try_again', 'Try again') }}</button></crm-state></div>
+      <div class="card"><app-state m="failed" tone="bad" [line]="said"><button type="button" class="btn" (click)="load()"><app-i m="refresh" [s]="18" />{{ t('common.try_again', 'Try again') }}</button></app-state></div>
     } @else if (!books()) {
       <div class="card pb-form" role="status" [attr.aria-label]="t('common.loading', 'Loading')">@for (w of [1, 2, 3, 4]; track w) {<span class="skel" style="height:96px"></span>}</div>
     } @else {
       @if (books()!.waiting; as w) {
         <section class="pb-waits" [attr.aria-label]="t('playbook.waits', 'A draft waits for you')">
-          <p><crm-agent /><b>{{ t('playbook.drafted', 'Your agent drafted this playbook') }}</b><span class="meta">{{ dayIn(w.written_at!) }}</span></p>
+          <p><app-agent /><b>{{ t('playbook.drafted', 'Your agent drafted this playbook') }}</b><span class="meta">{{ dayIn(w.written_at!) }}</span></p>
           <p class="meta">{{ t('playbook.drafted_how', 'Read it below and change what isn’t right. Agents write from it once you approve it.') }}</p>
-          @if (w.sources.length) {<ul class="pb-pages" [attr.aria-label]="t('prospect.pages', 'Pages read')">@for (s of w.sources; track s) {<li><a [href]="s" target="_blank" rel="noopener noreferrer"><crm-i m="out" [s]="14" />{{ s }}</a></li>}</ul>}
+          @if (w.sources.length) {<ul class="pb-pages" [attr.aria-label]="t('prospect.pages', 'Pages read')">@for (s of w.sources; track s) {<li><a [href]="s" target="_blank" rel="noopener noreferrer"><app-i m="out" [s]="14" />{{ s }}</a></li>}</ul>}
         </section>
       }
       <form class="card pb-form" [attr.aria-label]="t('playbook.title', 'Playbook')" (submit)="$event.preventDefault(); save()">
@@ -70,22 +70,22 @@ const blank: Playbook = { sells: '', buyers: '', problems: '', proof: '', tone: 
           <div class="field">
             <label class="field-label" [for]="'pb-' + p.key">{{ p.label() }}</label>
             <textarea [id]="'pb-' + p.key" rows="3" maxlength="2000" [placeholder]="p.hint()" [value]="draft()[p.key]" [class.invalid]="!!said()[p.key]" (input)="set(p.key, $any($event.target).value)"></textarea>
-            @if (said()[p.key]; as e) {<p class="field-error" role="alert"><crm-i m="late" [s]="14" [b]="true" />{{ e }}</p>}
+            @if (said()[p.key]; as e) {<p class="field-error" role="alert"><app-i m="late" [s]="14" [b]="true" />{{ e }}</p>}
           </div>
         }
         <div class="pb-acts">
-          @if (said()['']; as e) {<p class="form-error" role="alert"><crm-i m="late" [s]="16" />{{ e }}</p>}
+          @if (said()['']; as e) {<p class="form-error" role="alert"><app-i m="late" [s]="16" />{{ e }}</p>}
           @if (books()!.in_use; as u) {<span class="meta">{{ t('playbook.in_use', 'In use since {day}', { day: dayIn(u.approved_at!) }) }}</span>}
           <span class="grow"></span>
           @if (books()!.waiting) {
             <button type="button" class="btn" [disabled]="busy()" (click)="decide(false)">{{ t('prospect.discard', 'Discard') }}</button>
-            <button type="submit" class="btn primary" [disabled]="busy()"><crm-i m="done" [s]="18" />{{ t('playbook.approve', 'Approve') }}</button>
+            <button type="submit" class="btn primary" [disabled]="busy()"><app-i m="done" [s]="18" />{{ t('playbook.approve', 'Approve') }}</button>
           } @else {
             <button type="submit" class="btn" [class.primary]="changed()" [disabled]="busy() || !changed()">{{ t('common.save', 'Save') }}</button>
           }
         </div>
       </form>
-      <p class="pb-use"><crm-i m="people" [s]="16" />{{ t('playbook.reps', 'Each rep starts their agent from their own Prospecting page.') }}<a class="btn sm quiet" routerLink="/prospecting">{{ t('playbook.open_prospecting', 'Open Prospecting') }}</a></p>
+      <p class="pb-use"><app-i m="people" [s]="16" />{{ t('playbook.reps', 'Each rep starts their agent from their own Prospecting page.') }}<a class="btn sm quiet" routerLink="/prospecting">{{ t('playbook.open_prospecting', 'Open Prospecting') }}</a></p>
     }
   `,
 })

@@ -9,28 +9,28 @@ import { Pop } from '../marks/pop';
  * A lookup: type and the records whose names start with it show under the field; the last
  * choice makes a new one from what was typed. Arrow keys move, Enter picks.
  *
- *   <crm-lookup [object]="'account'" [id]="draft.account_id" [name]="draft['account_id.name']" (picked)="set($event)" (make)="newAccount($event)" />
+ *   <app-lookup [object]="'account'" [id]="draft.account_id" [name]="draft['account_id.name']" (picked)="set($event)" (make)="newAccount($event)" />
  */
 @Component({
-  selector: 'crm-lookup',
+  selector: 'app-lookup',
   styleUrl: './input.css',
   encapsulation: ViewEncapsulation.None,
   imports: [Add, Glyph, Key, Match, Pop, Tile],
   template: `
     <div class="lk" #box>
-      <crm-i m="search" [s]="18" />
+      <app-i m="search" [s]="18" />
       <input #inp [id]="for()" [attr.autofocus]="autofocus() || null" [value]="text()" [class.invalid]="invalid()" [attr.aria-invalid]="invalid() || null" [placeholder]="'Search ' + (target()?.plural_label ?? 'records').toLowerCase()"
         role="combobox" aria-autocomplete="list" [attr.aria-expanded]="pop.open()" autocomplete="off"
         (input)="typed(inp.value, box)" (focus)="inp.select(); focused(box)" (keydown)="key($event, box)" (blur)="left()" />
       @if (id()) {
-        <button type="button" class="lk-x" aria-label="Clear" (click)="pick(null); inp.focus()"><crm-i m="remove" [s]="12" [b]="true" /></button>
+        <button type="button" class="lk-x" aria-label="Clear" (click)="pick(null); inp.focus()"><app-i m="remove" [s]="12" [b]="true" /></button>
       }
     </div>
-    <crm-pop #pop look="pop lk-pop" role="listbox" [hold]="true" [under]="true">
+    <app-pop #pop look="pop lk-pop" role="listbox" [hold]="true" [under]="true">
       @for (hit of hits(); track hit.id; let i = $index) {
         <button type="button" class="opt" role="option" [class.on]="i === at()" [attr.aria-selected]="i === at()" (pointerdown)="$event.preventDefault()" (click)="pick(hit)">
-          <crm-tile [object]="hit.object" /><span><span class="t"><crm-match [text]="hit.name" [q]="text()" /></span></span>
-          @if (i === at()) {<crm-key>↵</crm-key>}
+          <app-tile [object]="hit.object" /><span><span class="t"><app-match [text]="hit.name" [q]="text()" /></span></span>
+          @if (i === at()) {<app-key>↵</app-key>}
         </button>
       }
       @if (!hits().length) {
@@ -38,10 +38,10 @@ import { Pop } from '../marks/pop';
       }
       @if (creatable() && text().trim()) {
         <button type="button" class="opt newopt" role="option" [class.on]="at() === hits().length" [attr.aria-selected]="at() === hits().length" (pointerdown)="$event.preventDefault()" (click)="pop.close(false); make.emit(text().trim())">
-          <crm-add /><span class="t">New {{ target()!.label.toLowerCase() }} “{{ text().trim() }}”</span>
+          <app-add /><span class="t">New {{ target()!.label.toLowerCase() }} “{{ text().trim() }}”</span>
         </button>
       }
-    </crm-pop>
+    </app-pop>
   `,
 })
 export class Lookup {
@@ -140,7 +140,7 @@ export class Lookup {
 
 /** Simple rich text: bold, a list, a link. What it holds is HTML, which the server cuts down to a safe few tags. */
 @Component({
-  selector: 'crm-rich',
+  selector: 'app-rich',
   styleUrl: './input.css',
   encapsulation: ViewEncapsulation.None,
   imports: [Glyph],
@@ -148,8 +148,8 @@ export class Lookup {
   template: `
     <div class="rich-tools">
       <button type="button" class="btn quiet sm icon" aria-label="Bold" (pointerdown)="$event.preventDefault()" (click)="run('bold')"><b>B</b></button>
-      <button type="button" class="btn quiet sm icon" aria-label="Bulleted list" (pointerdown)="$event.preventDefault()" (click)="run('insertUnorderedList')"><crm-i m="bullets" [s]="18" /></button>
-      <button type="button" class="btn quiet sm icon" aria-label="Link" (pointerdown)="$event.preventDefault()" (click)="link()"><crm-i m="link" [s]="18" /></button>
+      <button type="button" class="btn quiet sm icon" aria-label="Bulleted list" (pointerdown)="$event.preventDefault()" (click)="run('insertUnorderedList')"><app-i m="bullets" [s]="18" /></button>
+      <button type="button" class="btn quiet sm icon" aria-label="Link" (pointerdown)="$event.preventDefault()" (click)="link()"><app-i m="link" [s]="18" /></button>
     </div>
     <div #box class="rich in" contenteditable="true" role="textbox" aria-multiline="true" [attr.aria-label]="label()" (input)="changed.emit(box.innerHTML)"></div>
   `,
@@ -190,10 +190,10 @@ const toUTC = (local: string) => new Date(local).toISOString().slice(0, 19) + 'Z
  * money is typed in whole units. It holds nothing itself: what is typed goes out as
  * (changed), with a lookup's name beside its id.
  *
- *   <crm-input [object]="'contact'" [field]="f" [rec]="draft()" (changed)="set($event)" />
+ *   <app-input [object]="'contact'" [field]="f" [rec]="draft()" (changed)="set($event)" />
  */
 @Component({
-  selector: 'crm-input',
+  selector: 'app-input',
   styleUrl: './input.css',
   encapsulation: ViewEncapsulation.None,
   imports: [Day, Lookup, Rich],
@@ -202,7 +202,7 @@ const toUTC = (local: string) => new Date(local).toISOString().slice(0, 19) + 'Z
     @let v = rec()[f.name];
     @switch (control()) {
       @case ('lookup') {
-        <crm-lookup [object]="f.lookup!" [for]="for()" [id]="v" [name]="rec()[f.name + '.name']" [invalid]="invalid()" [makes]="makes()" [people]="people()"
+        <app-lookup [object]="f.lookup!" [for]="for()" [id]="v" [name]="rec()[f.name + '.name']" [invalid]="invalid()" [makes]="makes()" [people]="people()"
           (picked)="looked($event); done.emit()" (make)="make.emit($event)" />
       }
       @case ('select') {
@@ -223,8 +223,8 @@ const toUTC = (local: string) => new Date(local).toISOString().slice(0, 19) + 'Z
       }
       @case ('checkbox') { <input type="checkbox" [id]="for()" [checked]="!!v" #c (change)="emit(c.checked); done.emit()" /> }
       @case ('long') { <textarea #t [id]="for()" rows="3" [value]="v ?? ''" [class.invalid]="invalid()" (input)="emit(t.value || null)"></textarea> }
-      @case ('rich') { <crm-rich [value]="v" [label]="f.label" (changed)="emit($event || null)" /> }
-      @case ('date') { <crm-day [for]="for()" [value]="v" [invalid]="invalid()" (changed)="emit($event)" (done)="done.emit()" /> }
+      @case ('rich') { <app-rich [value]="v" [label]="f.label" (changed)="emit($event || null)" /> }
+      @case ('date') { <app-day [for]="for()" [value]="v" [invalid]="invalid()" (changed)="emit($event)" (done)="done.emit()" /> }
       @case ('datetime') { <input #dt type="datetime-local" [id]="for()" [value]="v ? local(v) : ''" [class.invalid]="invalid()" (input)="emit(dt.value ? utc(dt.value) : null)" (change)="picked()" (keydown)="key($event)" (pointerdown)="pointed()" /> }
       @case ('number') {
         <input #n [id]="for()" inputmode="decimal" autocomplete="off" [value]="v == null ? '' : kind() === 'currency' ? api.fromMinor(v) : v" [class.invalid]="invalid()" [attr.aria-invalid]="invalid() || null"

@@ -180,7 +180,7 @@ test('the queue: five views with their counts, the cases in bands by their clock
   await expect(page.locator('.dq-end')).toHaveText('All caught up after these');
   if (phone()) {
     // A phone's row keeps what the computer's does: the clock on its first line, its status, and its title whole to two lines.
-    await expect(rows(page).locator('.dq-l3 crm-status')).toHaveCount(await rows(page).count());
+    await expect(rows(page).locator('.dq-l3 app-status')).toHaveCount(await rows(page).count());
     for (const row of await rows(page).all()) expect(await row.locator('.dq-l1 b').evaluate(b => b.scrollHeight <= b.clientHeight + 1 && b.scrollWidth <= b.clientWidth + 1), 'a title is not cut').toBe(true);
   }
   await shot(page, '21-desk');
@@ -313,7 +313,7 @@ test('an agent takes a case, reads, replies with a saved reply and an article, s
   await expect(page.locator('.cs-sub .cs-pr .pr.urgent')).toBeVisible();
   await expect(page.locator('.cs-sub .cs-own')).toHaveText('T1Tier 1');
   await expect(page.locator('.cs-sub').getByRole('button', { name: 'Take' })).toBeVisible();
-  await expect(page.locator('.cs-sub crm-clock')).toHaveText([/^Reply(: | in )/, /^Solve(: | in )/]);
+  await expect(page.locator('.cs-sub app-clock')).toHaveText([/^Reply(: | in )/, /^Solve(: | in )/]);
   await expect(page.locator(':is(.sla, .late):visible')).toHaveCount(2);
   if (!phone()) {
     const marks = await page.locator('.cs-sub > *').evaluateAll(all => all.map(e => e.getBoundingClientRect()).map(r => r.top + r.height / 2));
@@ -427,7 +427,7 @@ test('a note is another thing at a glance, a draft survives a reload, sending ca
   await page.getByRole('option', { name: /Kai Wen/ }).click();
   await expect(box(page, 'Internal note')).toHaveValue(/motor mount\. @Kai Wen $/);
   // The dock turns to the paper notes are on.
-  await expect(page.locator('crm-reply')).toHaveClass(/dk-note/);
+  await expect(page.locator('app-reply')).toHaveClass(/dk-note/);
   // (Its ground eases from white: asked until it has left it.)
   await expect(page.locator('.dk')).not.toHaveCSS('background-color', 'rgb(255, 255, 255)');
   if (phone()) await onTheBar(page);
@@ -839,7 +839,7 @@ test('a queue clock empties against its own promise, and is amber within four ho
     await route.fulfill({ json: got });
   });
   await page.goto('/o/case?view=mine');
-  const clocks = rows(page).locator('crm-clock');
+  const clocks = rows(page).locator('app-clock');
   await expect(clocks).toHaveCount(2);
   // Each ring is as full as its counted time left against its promise; only the one within four hours is amber, whatever its fill.
   const filled = async (p: number) => { for (const c of await clocks.all()) if (+(await c.locator('.ring').evaluate(e => getComputedStyle(e).getPropertyValue('--p'))) === p) return c; throw new Error(`no ring ${p}% full`); };
@@ -861,12 +861,12 @@ test('a case’s ring is one drawing: the queue and the case fill it alike, by c
   expect(wall, 'and far more by the wall').toBeGreaterThan(50);
   await page.goto('/o/case?view=mine');
   const row = rows(page).filter({ hasText: r.subject });
-  const inQueue = await row.locator('crm-clock .ring').evaluate(e => getComputedStyle(e).getPropertyValue('--p'));
+  const inQueue = await row.locator('app-clock .ring').evaluate(e => getComputedStyle(e).getPropertyValue('--p'));
   expect(Math.abs(+inQueue - counted)).toBeLessThan(2);
   // Its colour is the wall's, as At risk's is: more than a day away, it is calm, nearly empty as it is.
-  await expect(row.locator('crm-clock')).not.toHaveClass(/low/);
+  await expect(row.locator('app-clock')).not.toHaveClass(/low/);
   await page.goto(`/o/case/${r.id}`);
-  const head = page.locator('.cs-sub crm-clock');
+  const head = page.locator('.cs-sub app-clock');
   await expect(head).not.toHaveClass(/low/);
   expect(await head.locator('.ring').evaluate(e => getComputedStyle(e).getPropertyValue('--p'))).toBe(inQueue);
 });
@@ -887,7 +887,7 @@ test('the dock holds at every width its column can take: Send never leaves its r
     // The keys open over the page and move nothing in it.
     for (const sheet of [false, true]) {
       if (sheet) {
-        await page.locator('crm-keys button').click();
+        await page.locator('app-keys button').click();
         await expect(page.getByText('Send: a reply goes on to the next case, a note stays')).toBeVisible();
       }
       const got = await page.evaluate(() => {

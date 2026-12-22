@@ -10,7 +10,7 @@ needs no second style sheet. This is how, what was rejected, and what is left to
 
 ```html
 <h2>{{ t('bell.title', 'Notifications') }}</h2>
-<crm-state [line]="t('list.none_yet', 'No {plural, lower} yet', { plural: o.plural_label })" />
+<app-state [line]="t('list.none_yet', 'No {plural, lower} yet', { plural: o.plural_label })" />
 ```
 
 `t` (`base/web/i18n.ts`) looks the key up in the person's catalog and falls back to the

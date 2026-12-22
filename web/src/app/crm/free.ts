@@ -10,10 +10,10 @@ import { Face } from '../base/marks/marks';
  * under the chosen day its times. The soonest is picked to begin with. The times are read
  * from the calendars of the person and the colleagues named, and their events here.
  *
- *   <crm-free [minutes]="30" [colleagues]="[4]" [value]="start()" (picked)="start.set($event)" />
+ *   <app-free [minutes]="30" [colleagues]="[4]" [value]="start()" (picked)="start.set($event)" />
  */
 @Component({
-  selector: 'crm-free',
+  selector: 'app-free',
   styleUrl: './mail.css',
   encapsulation: ViewEncapsulation.None,
   imports: [Face],
@@ -24,7 +24,7 @@ import { Face } from '../base/marks/marks';
       <p class="fr-no">No free time in the next two weeks</p>
     } @else {
       <!-- Whose free time it is: the person's own and the colleagues asked, whose calendars are read. -->
-      <p class="fr-who"><span class="avs">@for (n of whose(); track $index) {<crm-face [name]="n" size="sm" />}</span><span class="meta">{{ whoseSaid() }}</span></p>
+      <p class="fr-who"><span class="avs">@for (n of whose(); track $index) {<app-face [name]="n" size="sm" />}</span><span class="meta">{{ whoseSaid() }}</span></p>
       <div class="fr-days" role="tablist" aria-label="Day">
         @for (d of days(); track d.day) {<button type="button" role="tab" [class.on]="d.day === day()" [attr.aria-selected]="d.day === day()" [attr.aria-label]="d.label" (click)="pickDay(d)"><span class="meta">{{ d.weekday }}</span><b>{{ d.date }}</b></button>}
       </div>

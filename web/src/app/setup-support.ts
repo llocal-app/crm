@@ -80,16 +80,16 @@ const fits = (criteria: string) => {
   encapsulation: ViewEncapsulation.None,
   imports: [Dialog, Glyph, Info, Late, RouterLink, Was],
   template: `
-    <header class="su-head"><h1>Response times</h1><crm-info text="A case takes the first promise it fits, top to bottom. Its clocks stop while it is Pending or On hold, and run again when the customer writes." />
-      @if (all()) {<button type="button" class="btn" [class.primary]="!dirty()" (click)="add()"><crm-i m="new" [s]="18" />New promise</button>}
+    <header class="su-head"><h1>Response times</h1><app-info text="A case takes the first promise it fits, top to bottom. Its clocks stop while it is Pending or On hold, and run again when the customer writes." />
+      @if (all()) {<button type="button" class="btn" [class.primary]="!dirty()" (click)="add()"><app-i m="new" [s]="18" />New promise</button>}
     </header>
     @if (failed()) {
-      <div class="state" role="alert"><span class="lg"><crm-i m="failed" [s]="24" /></span><h2>The promises didn’t load</h2><p>{{ failed() }}</p><button type="button" class="btn" (click)="load()"><crm-i m="refresh" [s]="18" />Try again</button></div>
+      <div class="state" role="alert"><span class="lg"><app-i m="failed" [s]="24" /></span><h2>The promises didn’t load</h2><p>{{ failed() }}</p><button type="button" class="btn" (click)="load()"><app-i m="refresh" [s]="18" />Try again</button></div>
     } @else if (!all()) {
       <div class="card sl skel-c" role="status" aria-label="Loading"><span class="skel" [style.width.%]="30"></span><span class="skel block"></span></div>
     } @else {
       @if (!schedules().length) {
-        <p class="attn1"><crm-i m="date" [s]="18" /><span>{{ t('promises.no_hours', 'There are no business hours yet, so every clock runs around the clock.') }}</span><a class="btn sm" routerLink="/setup/hours">{{ t('promises.set_hours', 'Set the hours') }}</a></p>
+        <p class="attn1"><app-i m="date" [s]="18" /><span>{{ t('promises.no_hours', 'There are no business hours yet, so every clock runs around the clock.') }}</span><a class="btn sm" routerLink="/setup/hours">{{ t('promises.set_hours', 'Set the hours') }}</a></p>
       }
       @for (p of all(); track p.id; let i = $index) {
         <section class="card sl" [class.off]="!p.is_active" [attr.aria-label]="p.name || 'New promise'">
@@ -100,24 +100,24 @@ const fits = (criteria: string) => {
               <option value="" [selected]="kind(p) === ''">{{ i === all()!.length - 1 && all()!.length > 1 ? 'every other case' : 'every case' }}</option>
               @for (o of choices(); track o.key) {<option [value]="o.key" [selected]="kind(p) === o.key">{{ o.label }}</option>}
               @if (kind(p) === 'formula') {<option value="formula" selected>cases that fit a formula</option>}
-            </select><crm-i m="opens" [s]="12" [b]="true" /></label>
+            </select><app-i m="opens" [s]="12" [b]="true" /></label>
             <span class="grow"></span>
             <div class="seg sl-when" role="radiogroup" aria-label="When its clocks run" [title]="schedules().length ? '' : t('promises.hours_first', 'Set the business hours first')">
               <button type="button" role="radio" [class.on]="!p.business_hours" [attr.aria-checked]="!p.business_hours" (click)="set(p, { business_hours: false, business_hours_id: null })">24/7</button>
               <button type="button" role="radio" [class.on]="p.business_hours" [attr.aria-checked]="p.business_hours" [disabled]="!schedules().length" (click)="set(p, { business_hours: true })">Business hours</button>
             </div>
             @if (p.business_hours && schedules().length > 1) {
-              <label class="chip pickc"><select [attr.aria-label]="t('promises.which_hours', 'Which business hours')" #bh (change)="set(p, { business_hours_id: bh.value ? +bh.value : null })"><option value="" [selected]="!p.business_hours_id">{{ t('promises.case_hours', 'each case’s own') }}</option>@for (s of schedules(); track s.id) {<option [value]="s.id" [selected]="s.id === p.business_hours_id">{{ s.name }}</option>}</select><crm-i m="opens" [s]="12" [b]="true" /></label>
+              <label class="chip pickc"><select [attr.aria-label]="t('promises.which_hours', 'Which business hours')" #bh (change)="set(p, { business_hours_id: bh.value ? +bh.value : null })"><option value="" [selected]="!p.business_hours_id">{{ t('promises.case_hours', 'each case’s own') }}</option>@for (s of schedules(); track s.id) {<option [value]="s.id" [selected]="s.id === p.business_hours_id">{{ s.name }}</option>}</select><app-i m="opens" [s]="12" [b]="true" /></label>
             }
             <label class="swl">On<input type="checkbox" role="switch" class="swi" [checked]="p.is_active" (change)="set(p, { is_active: $any($event.target).checked })" /></label>
-            <button type="button" class="btn quiet sm icon" [attr.aria-label]="'Remove ' + p.name" title="Remove" (click)="removing.set(p)"><crm-i m="delete" [s]="16" /></button>
+            <button type="button" class="btn quiet sm icon" [attr.aria-label]="'Remove ' + p.name" title="Remove" (click)="removing.set(p)"><app-i m="delete" [s]="16" /></button>
           </div>
           @if (kind(p) === 'formula') {<input class="in sl-f" aria-label="Formula" [value]="p.criteria" #f (input)="set(p, { criteria: f.value })" [class.invalid]="wrong()[p.id]?.['criteria']" />}
-          @for (e of problems(p); track e) {<p class="field-error" role="alert"><crm-late>{{ e }}</crm-late></p>}
+          @for (e of problems(p); track e) {<p class="field-error" role="alert"><app-late>{{ e }}</app-late></p>}
           <div class="sl-pic">
             <div class="sl-labels">
               @for (c of clocks; track c[0]) {
-                <label class="sl-l"><span>{{ c[1] }} within@if (was(p, c[0]); as old) {<crm-was class="sl-was" [old]="old" />}</span><input class="sl-len" [attr.aria-label]="c[1] + ' within'" placeholder="none" [value]="p[c[0]] == null ? '' : long(p, p[c[0]]!)" #len (change)="length(p, c[0], len)" [class.invalid]="wrong()[p.id]?.[c[0]]" />
+                <label class="sl-l"><span>{{ c[1] }} within@if (was(p, c[0]); as old) {<app-was class="sl-was" [old]="old" />}</span><input class="sl-len" [attr.aria-label]="c[1] + ' within'" placeholder="none" [value]="p[c[0]] == null ? '' : long(p, p[c[0]]!)" #len (change)="length(p, c[0], len)" [class.invalid]="wrong()[p.id]?.[c[0]]" />
                   @if (drawn(p, c[0]); as d) {<b>by {{ moment(d.end) }}</b>}
                 </label>
               }
@@ -145,21 +145,21 @@ const fits = (criteria: string) => {
           </div>
         </section>
       } @empty {
-        <div class="state"><span class="lg"><crm-i m="promise" [s]="24" /></span><h2>No promise yet</h2><p>Say how soon a case is answered and solved. Each case then carries a clock, and whoever has it is told before it runs out.</p><button type="button" class="btn primary" (click)="add()">Make the first promise</button></div>
+        <div class="state"><span class="lg"><app-i m="promise" [s]="24" /></span><h2>No promise yet</h2><p>Say how soon a case is answered and solved. Each case then carries a clock, and whoever has it is told before it runs out.</p><button type="button" class="btn primary" (click)="add()">Make the first promise</button></div>
       }
 
       <a class="card smail sm-held" routerLink="/setup/hours">
-        <crm-i m="date" [s]="20" /><div><h2>{{ t('promises.holidays', 'Holidays') }}</h2><p class="soft">{{ t('promises.holidays_where', 'No clock runs on them. They are kept with the business hours, each set its own.') }}</p></div>
-        <span class="sm-n">{{ t('promises.holiday_count', '{n, plural, =0 {None} one {# holiday} other {# holidays}}', { n: holidays() }) }}</span><crm-i m="go" [s]="16" [b]="true" />
+        <app-i m="date" [s]="20" /><div><h2>{{ t('promises.holidays', 'Holidays') }}</h2><p class="soft">{{ t('promises.holidays_where', 'No clock runs on them. They are kept with the business hours, each set its own.') }}</p></div>
+        <span class="sm-n">{{ t('promises.holiday_count', '{n, plural, =0 {None} one {# holiday} other {# holidays}}', { n: holidays() }) }}</span><app-i m="go" [s]="16" [b]="true" />
       </a>
       @if (dirty()) {
         <div class="savebar" role="status"><span class="meta">Not saved</span><button type="button" class="btn quiet" (click)="undo()">Undo</button><button type="button" class="btn primary" [disabled]="busy()" (click)="save()">Save</button></div>
       }
-      <crm-dialog [open]="!!removing()" (closed)="removing.set(undefined)">
+      <app-dialog [open]="!!removing()" (closed)="removing.set(undefined)">
         <h2 head>Remove {{ quote(removing()?.name ?? '') }}?</h2>
         <div class="dialog-body"><p>Its cases are fitted to the promises that remain, and their clocks are worked out again.</p></div>
         <footer class="dialog-foot"><button type="button" class="btn" (click)="removing.set(undefined)">Keep it</button><button type="button" class="btn ink" (click)="remove()">Remove</button></footer>
-      </crm-dialog>
+      </app-dialog>
     }
   `,
 })
@@ -347,33 +347,33 @@ export class SetupPromises {
   template: `
     <header class="su-head"><h1>Support mail</h1></header>
     @if (failed()) {
-      <div class="state" role="alert"><span class="lg"><crm-i m="failed" [s]="24" /></span><h2>The mailboxes didn’t load</h2><p>{{ failed() }}</p><button type="button" class="btn" (click)="load()"><crm-i m="refresh" [s]="18" />Try again</button></div>
+      <div class="state" role="alert"><span class="lg"><app-i m="failed" [s]="24" /></span><h2>The mailboxes didn’t load</h2><p>{{ failed() }}</p><button type="button" class="btn" (click)="load()"><app-i m="refresh" [s]="18" />Try again</button></div>
     } @else if (!boxes()) {
       <div class="card smail skel-c" role="status" aria-label="Loading"><span class="skel" [style.width.%]="40"></span><span class="skel block"></span></div>
     } @else {
       <section class="card smail" aria-label="Mail">
-        <div class="sm-now"><crm-link state="off" [long]="true" /><div><h2>No mailbox is connected yet</h2><p class="soft">Until one is, nothing is sent or fetched by mail.</p></div><span class="grow"></span><a class="btn primary" routerLink="/connections"><crm-i m="mail" [s]="18" />Connect a mailbox</a></div>
+        <div class="sm-now"><app-link state="off" [long]="true" /><div><h2>No mailbox is connected yet</h2><p class="soft">Until one is, nothing is sent or fetched by mail.</p></div><span class="grow"></span><a class="btn primary" routerLink="/connections"><app-i m="mail" [s]="18" />Connect a mailbox</a></div>
         <div class="sm-road" role="img" aria-label="Until a mailbox is connected, a reply is kept on the case and shown on the customer’s page; it is not mailed">
-          <span class="sm-node"><crm-i m="reply" [s]="18" /><b>A reply</b></span>
+          <span class="sm-node"><app-i m="reply" [s]="18" /><b>A reply</b></span>
           <i class="sm-line"></i>
-          <span class="sm-node on"><crm-i m="case" [s]="18" /><b>Kept on the case</b></span>
+          <span class="sm-node on"><app-i m="case" [s]="18" /><b>Kept on the case</b></span>
           <i class="sm-line"></i>
-          <span class="sm-node on"><crm-i m="web" [s]="18" /><b>On the customer’s page</b><span class="meta">their link, with a reply box</span></span>
+          <span class="sm-node on"><app-i m="web" [s]="18" /><b>On the customer’s page</b><span class="meta">their link, with a reply box</span></span>
           <i class="sm-line dead"></i>
-          <span class="sm-node dead"><crm-i m="mail" [s]="18" /><b>By mail</b><span class="meta">not yet</span></span>
+          <span class="sm-node dead"><app-i m="mail" [s]="18" /><b>By mail</b><span class="meta">not yet</span></span>
         </div>
-        <p class="sm-in soft"><crm-i m="web" [s]="16" /><span>Customers reach you through a <a routerLink="/setup/forms">form</a> and their page. A case is made from each.</span></p>
+        <p class="sm-in soft"><app-i m="web" [s]="16" /><span>Customers reach you through a <a routerLink="/setup/forms">form</a> and their page. A case is made from each.</span></p>
       </section>
       @if (boxes()!.length) {
         <section class="card smail" aria-label="Addresses">
-          <div class="sl-h"><h2>Addresses</h2><crm-info text="A practice mailbox stands in for a real one inside this CRM: its mail never leaves, and nothing reaches it from outside. It is for trying out which team an address’s cases go to." /></div>
+          <div class="sl-h"><h2>Addresses</h2><app-info text="A practice mailbox stands in for a real one inside this CRM: its mail never leaves, and nothing reaches it from outside. It is for trying out which team an address’s cases go to." /></div>
           <ul class="sm-list">
             @for (m of boxes(); track m.id) {
               <li [class.off]="!m.is_active">
-                <crm-i m="mail" [s]="18" /><b>{{ m.address }}</b>
-                @if (m.system === 'standin') {<span class="chip">Practice mailbox<crm-info [text]="practice" /></span>} @else {<span class="chip">{{ m.system }}</span>}
-                <crm-i m="then" [s]="14" [b]="true" />
-                <label class="chip pickc"><crm-face [name]="team(m.team_id)" size="sm" [team]="true" /><select [attr.aria-label]="'The team ' + m.address + ' goes to'" #tm (change)="change(m, { team_id: tm.value ? +tm.value : null })"><option value="" [selected]="m.team_id == null">No team</option>@for (g of teams(); track g['id']) {<option [value]="g['id']" [selected]="g['id'] === m.team_id">{{ g['name'] }}</option>}</select><crm-i m="opens" [s]="12" [b]="true" /></label>
+                <app-i m="mail" [s]="18" /><b>{{ m.address }}</b>
+                @if (m.system === 'standin') {<span class="chip">Practice mailbox<app-info [text]="practice" /></span>} @else {<span class="chip">{{ m.system }}</span>}
+                <app-i m="then" [s]="14" [b]="true" />
+                <label class="chip pickc"><app-face [name]="team(m.team_id)" size="sm" [team]="true" /><select [attr.aria-label]="'The team ' + m.address + ' goes to'" #tm (change)="change(m, { team_id: tm.value ? +tm.value : null })"><option value="" [selected]="m.team_id == null">No team</option>@for (g of teams(); track g['id']) {<option [value]="g['id']" [selected]="g['id'] === m.team_id">{{ g['name'] }}</option>}</select><app-i m="opens" [s]="12" [b]="true" /></label>
                 <span class="grow"></span>
                 <label class="swl">On<input type="checkbox" role="switch" class="swi" [checked]="m.is_active" [attr.aria-label]="m.address + ' is on'" (change)="change(m, { is_active: $any($event.target).checked })" /></label>
                 <!-- With a team, its cases can go straight to someone on it, as a form's team does. -->
@@ -382,11 +382,11 @@ export class SetupPromises {
                     <label class="swl"><input type="checkbox" role="switch" class="swi" [checked]="!!m.give_out" [attr.aria-label]="t('setup.mail_give_label', 'Give out {address}’s cases automatically', { address: m.address })" (change)="change(m, { give_out: $any($event.target).checked ? 'turn' : '' })" />{{ t('setup.mail_give', 'Give out automatically') }}</label>
                     @if (m.give_out) {
                       <div class="seg" role="radiogroup" [attr.aria-label]="t('flow.how', 'How')">
-                        <button type="button" role="radio" [class.on]="m.give_out === 'turn'" [attr.aria-checked]="m.give_out === 'turn'" (click)="change(m, { give_out: 'turn' })"><crm-i m="in-turn" [s]="16" />{{ t('flow.in_turn', 'In turn') }}</button>
+                        <button type="button" role="radio" [class.on]="m.give_out === 'turn'" [attr.aria-checked]="m.give_out === 'turn'" (click)="change(m, { give_out: 'turn' })"><app-i m="in-turn" [s]="16" />{{ t('flow.in_turn', 'In turn') }}</button>
                         <button type="button" role="radio" [class.on]="m.give_out === 'fewest'" [attr.aria-checked]="m.give_out === 'fewest'" (click)="change(m, { give_out: 'fewest' })">{{ t('flow.fewest', 'Fewest open') }}</button>
                       </div>
                     }
-                    <crm-info [text]="t('setup.mail_give_about', 'Each case its mail makes goes at once to someone in {team}: in turn, or to whoever has fewest open, of those here who hold every skill it needs and are under their most open cases at once. With nobody, it waits in the team’s queue, saying what for, and goes to the first who can take it. Off, it stays with the team until someone takes it.', { team: team(m.team_id) ?? '' })" />
+                    <app-info [text]="t('setup.mail_give_about', 'Each case its mail makes goes at once to someone in {team}: in turn, or to whoever has fewest open, of those here who hold every skill it needs and are under their most open cases at once. With nobody, it waits in the team’s queue, saying what for, and goes to the first who can take it. Off, it stays with the team until someone takes it.', { team: team(m.team_id) ?? '' })" />
                   </div>
                 }
               </li>
@@ -395,8 +395,8 @@ export class SetupPromises {
         </section>
       }
       <a class="card smail sm-held" [routerLink]="['/o', 'case']" [queryParams]="{ view: 'held' }">
-        <crm-i m="blocks" [s]="20" /><div><h2>Held mail</h2><p class="soft">Automatic replies, blocked senders and loops wait 14 days to be released or deleted.</p></div>
-        <span class="sm-n">{{ held().length ? held().length + ' waiting' : 'None' }}</span><crm-i m="go" [s]="16" [b]="true" />
+        <app-i m="blocks" [s]="20" /><div><h2>Held mail</h2><p class="soft">Automatic replies, blocked senders and loops wait 14 days to be released or deleted.</p></div>
+        <span class="sm-n">{{ held().length ? held().length + ' waiting' : 'None' }}</span><app-i m="go" [s]="16" [b]="true" />
       </a>
     }
   `,
@@ -451,13 +451,13 @@ export class SetupMail {
   host: { style: 'display:contents' },
   template: `
     <section class="card su-t">
-      <h2><a routerLink="/setup/promises"><crm-i m="promise" [s]="18" />Response times</a></h2>
+      <h2><a routerLink="/setup/promises"><app-i m="promise" [s]="18" />Response times</a></h2>
       <div class="su-p">
         @if (promises(); as all) {
           @for (p of all.slice(0, 3); track p.id) {
             <span class="st-p" [class.calm]="!p.is_active"><b>{{ p.name }}</b><span class="st-b" role="img" [attr.aria-label]="said(p)"><i [style.width.%]="len(p.first_reply_minutes)"></i><i class="solve" [style.width.%]="len(p.resolution_minutes)"></i></span><span class="meta">{{ said(p) }}</span></span>
           } @empty {
-            <crm-add>Promise</crm-add>
+            <app-add>Promise</app-add>
           }
         } @else {
           <span class="skel" style="width:70%"></span><span class="skel" style="width:50%"></span>
@@ -465,13 +465,13 @@ export class SetupMail {
       </div>
     </section>
     <section class="card su-t">
-      <h2><a routerLink="/setup/hours"><crm-i m="date" [s]="18" />{{ t('setup.page.hours', 'Business hours') }}</a></h2>
+      <h2><a routerLink="/setup/hours"><app-i m="date" [s]="18" />{{ t('setup.page.hours', 'Business hours') }}</a></h2>
       <div class="su-p">
         @if (schedules(); as all) {
           @for (s of all.slice(0, 3); track s.id) {
             <span class="st-h"><b>{{ s.name }}</b><span class="meta">{{ s.is_default ? t('setup.hours_default_in', 'Default · {zone}', { zone: zone(s.time_zone) }) : zone(s.time_zone) }}</span></span>
           } @empty {
-            <crm-add>{{ t('setup.hours_add', 'Hours') }}</crm-add>
+            <app-add>{{ t('setup.hours_add', 'Hours') }}</app-add>
           }
         } @else {
           <span class="skel" style="width:60%"></span><span class="skel" style="width:40%"></span>
@@ -479,9 +479,9 @@ export class SetupMail {
       </div>
     </section>
     <section class="card su-t wide-p">
-      <h2><a routerLink="/setup/mail"><crm-i m="mail" [s]="18" />Support mail</a></h2>
+      <h2><a routerLink="/setup/mail"><app-i m="mail" [s]="18" />Support mail</a></h2>
       <div class="su-p">
-        <crm-link state="off" [long]="true" />
+        <app-link state="off" [long]="true" />
         <p class="su-n"><span>{{ t('setup.mail_none', 'No mailbox connected yet') }}</span>@if (held(); as n) {<span>{{ t('setup.mail_held', '{n, plural, one {# message held for you to look at} other {# messages held for you to look at}}', { n }) }}</span>}</p>
       </div>
     </section>

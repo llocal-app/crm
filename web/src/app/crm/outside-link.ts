@@ -13,18 +13,18 @@ import { Count, Face, Glyph } from '../base/marks/marks';
  * two days off. Read after the page is up, and again as the list changes.
  */
 @Component({
-  selector: 'crm-outside-link',
+  selector: 'app-outside-link',
   styleUrl: './capture.css',
   encapsulation: ViewEncapsulation.None,
   imports: [Count, Face, Glyph, RouterLink],
   template: `
     @if (n()) {
       <a class="card h3-out" routerLink="/unfiled">
-        <span class="uf-g"><crm-i m="mail" [s]="18" /></span>
+        <span class="uf-g"><app-i m="mail" [s]="18" /></span>
         <span class="h3o-t"><b>{{ t('unfiled.title', 'From outside') }}</b><span class="meta" [class.uf-held]="soon()" [class.near]="soon()">{{ soon() ? t('home.outside_soon', '{n, plural, one {# goes within two days unless filed} other {# go within two days unless filed}}', { n: soon() }) : t('home.outside_waits', 'Not on any record yet') }}</span></span>
-        <span class="avs" aria-hidden="true">@for (w of who(); track w) {<crm-face [name]="w" size="sm" />}</span>
-        <crm-count [n]="n()" />
-        <crm-i m="go" [s]="14" [b]="true" />
+        <span class="avs" aria-hidden="true">@for (w of who(); track w) {<app-face [name]="w" size="sm" />}</span>
+        <app-count [n]="n()" />
+        <app-i m="go" [s]="14" [b]="true" />
       </a>
     }
   `,

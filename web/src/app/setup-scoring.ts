@@ -22,19 +22,19 @@ const by = 5;
   selector: 'app-setup-scoring',
   imports: [Condition, Glyph, Info, Late, Share, Was, Words],
   template: `
-    <header class="su-head"><h1>Lead scoring</h1><crm-info text="A lead’s score is the sum of the points of every rule it meets. A field rule is said in words, like Lead source is Web; an activity counts each time it happens. Nothing changes until you save." /></header>
+    <header class="su-head"><h1>Lead scoring</h1><app-info text="A lead’s score is the sum of the points of every rule it meets. A field rule is said in words, like Lead source is Web; an activity counts each time it happens. Nothing changes until you save." /></header>
     @if (failed()) {
-      <div class="state" role="alert"><span class="lg"><crm-i m="failed" [s]="24" /></span><h2>Scoring didn’t load</h2><p>{{ failed() }}</p><button type="button" class="btn" (click)="load()"><crm-i m="refresh" [s]="18" />Try again</button></div>
+      <div class="state" role="alert"><span class="lg"><app-i m="failed" [s]="24" /></span><h2>Scoring didn’t load</h2><p>{{ failed() }}</p><button type="button" class="btn" (click)="load()"><app-i m="refresh" [s]="18" />Try again</button></div>
     } @else if (!rules()) {
       <div class="card sc-pic" role="status" aria-label="Loading"><div class="sc-bands">@for (b of [0, 1, 2]; track b) {<span class="skel" style="width:72px;height:22px"></span>}</div><div class="sc-chart bone">@for (h of [100, 30, 48, 22, 14, 30, 10, 18, 6, 10, 4, 8]; track $index) {<i class="skel" [style.height.%]="h"></i>}</div></div>
     } @else if (!rules()!.length && !saved()!.length) {
-      <div class="state"><span class="lg"><crm-i m="chart-bars" [s]="24" /></span><h2>No scoring yet</h2><p>Give points for what a lead is and does, and the hottest rise to the top.</p>
-        <div class="state-a"><button type="button" class="btn primary" (click)="add(false)"><crm-i m="add" [s]="16" />For a field</button><button type="button" class="btn" (click)="add(true)"><crm-i m="add" [s]="16" />For an activity</button></div></div>
+      <div class="state"><span class="lg"><app-i m="chart-bars" [s]="24" /></span><h2>No scoring yet</h2><p>Give points for what a lead is and does, and the hottest rise to the top.</p>
+        <div class="state-a"><button type="button" class="btn primary" (click)="add(false)"><app-i m="add" [s]="16" />For a field</button><button type="button" class="btn" (click)="add(true)"><app-i m="add" [s]="16" />For an activity</button></div></div>
     } @else {
       <section class="card sc-pic" aria-label="How the leads score">
         <div class="sc-bands">
           @for (b of bandList(); track b.name) {
-            <p [class]="b.name"><i></i><b>@if (was() && b.was !== b.n) {<crm-was [old]="'' + b.was">{{ b.n }}</crm-was>} @else {{{ b.n }}}</b>&ngsp;<span>{{ b.name }}</span></p>
+            <p [class]="b.name"><i></i><b>@if (was() && b.was !== b.n) {<app-was [old]="'' + b.was">{{ b.n }}</app-was>} @else {{{ b.n }}}</b>&ngsp;<span>{{ b.name }}</span></p>
           }
           <span class="grow"></span>
           @if (spread(); as s) {<span class="meta">{{ plural(s.records, 'lead') }}@if (s.sampled) {, the first read}</span>}
@@ -68,15 +68,15 @@ const by = 5;
             } @else {
               <button type="button" class="sc-s" [attr.aria-label]="'Change ' + (r.name || auto(r))" [title]="r.criteria ?? ''" (click)="editing.set(i)"><b>{{ r.name || auto(r) }}</b>@if (r.activity !== null) {<span class="meta">{{ did[r.activity] ?? r.activity }}</span>} @else {<app-words class="rl-c" [words]="said(r.criteria ?? '')" />}</button>
             }
-            <span class="sc-t" [title]="'How many leads it gives points to'">@if (spread(); as s) {<crm-share [p]="s.records ? ((s.touches[i] ?? 0) / s.records) * 100 : 0" /><span class="meta">{{ plural(s.touches[i] ?? 0, 'lead') }}</span>}</span>
+            <span class="sc-t" [title]="'How many leads it gives points to'">@if (spread(); as s) {<app-share [p]="s.records ? ((s.touches[i] ?? 0) / s.records) * 100 : 0" /><span class="meta">{{ plural(s.touches[i] ?? 0, 'lead') }}</span>}</span>
             <input type="checkbox" role="switch" class="swi" [checked]="r.is_active" [attr.aria-label]="(r.name || 'This rule') + ' is on'" (change)="edit(i, { is_active: $any($event.target).checked })" />
-            <button type="button" class="btn quiet sm icon" [attr.aria-label]="'Remove ' + (r.name || 'this rule')" (click)="remove(i)"><crm-i m="close" [s]="14" [b]="true" /></button>
+            <button type="button" class="btn quiet sm icon" [attr.aria-label]="'Remove ' + (r.name || 'this rule')" (click)="remove(i)"><app-i m="close" [s]="14" [b]="true" /></button>
           </li>
         }
       </ul>
-      <div class="sc-add"><button type="button" class="btn sm" [class.primary]="!dirty()" (click)="add(false)"><crm-i m="add" [s]="16" />For a field</button><button type="button" class="btn sm" (click)="add(true)"><crm-i m="add" [s]="16" />For an activity</button></div>
+      <div class="sc-add"><button type="button" class="btn sm" [class.primary]="!dirty()" (click)="add(false)"><app-i m="add" [s]="16" />For a field</button><button type="button" class="btn sm" (click)="add(true)"><app-i m="add" [s]="16" />For an activity</button></div>
       @if (dirty()) {
-        <div class="savebar" role="status">@if (problem()) {<span class="form-error"><crm-i m="late" [s]="16" />{{ problem() }}</span>} @else if (wrong() !== undefined) {<crm-late>{{ named()[wrong()!].name || 'A rule' }} can’t be read yet</crm-late>} @else {<span class="meta">Not saved</span>}
+        <div class="savebar" role="status">@if (problem()) {<span class="form-error"><app-i m="late" [s]="16" />{{ problem() }}</span>} @else if (wrong() !== undefined) {<app-late>{{ named()[wrong()!].name || 'A rule' }} can’t be read yet</app-late>} @else {<span class="meta">Not saved</span>}
           <button type="button" class="btn quiet" (click)="undo()">Undo</button><button type="button" class="btn" [class.primary]="wrong() === undefined" [disabled]="wrong() !== undefined" [title]="wrong() !== undefined ? 'Put ' + (named()[wrong()!].name || 'that rule') + ' right first' : ''" (click)="save()">Save</button></div>
       }
     }
@@ -210,7 +210,7 @@ export class SetupScoring {
       if (this.rules()?.[i]?.criteria !== text) return;
       this.checks.update(all => ({ ...all, [i]: c }));
       // What is wrong stands clear of the bar pinned at the foot of the screen.
-      if ((c as Checked).error) setTimeout(() => document.querySelectorAll('.score > li')[i]?.querySelector('crm-late, .fx-says')?.scrollIntoView({ block: 'nearest' }));
+      if ((c as Checked).error) setTimeout(() => document.querySelectorAll('.score > li')[i]?.querySelector('app-late, .fx-says')?.scrollIntoView({ block: 'nearest' }));
     }, 250);
   }
 

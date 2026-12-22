@@ -89,10 +89,10 @@ export function placement(el: HTMLElement, opener: HTMLElement, align: 'left' | 
  * focus back to what opened it. Arrow keys walk its items.
  *
  *   <button type="button" #b (click)="m.toggle(b)">More</button>
- *   <crm-pop #m class="cmenu"><button role="menuitem">Clone</button></crm-pop>
+ *   <app-pop #m class="cmenu"><button role="menuitem">Clone</button></app-pop>
  */
 @Component({
-  selector: 'crm-pop',
+  selector: 'app-pop',
   template: `<div #el popover="manual" class="cpop" [class]="look()" [class.under]="under()" [attr.role]="role()" [attr.aria-label]="label()" (keydown)="key($event)" (click)="chose($event)"><ng-content /></div>`,
 })
 export class Pop {

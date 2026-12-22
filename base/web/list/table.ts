@@ -39,7 +39,7 @@ const right = (kind: string) => kind === 'currency' || kind === 'number' || kind
  * keys walk the cells; Enter changes the one in focus.
  */
 @Component({
-  selector: 'crm-table',
+  selector: 'app-table',
   styleUrl: './table.css',
   encapsulation: ViewEncapsulation.None,
   styles: `/* An account's open pipeline in a list: its deals as blocks, as long as their amounts, then the sum. */
@@ -88,15 +88,15 @@ const right = (kind: string) => kind === 'currency' || kind === 'number' || kind
             @for (f of columns(); track f.name) {
               @if ($index === 1 && opens()) {<th class="r c-open">{{ t('table.open', 'Open') }}</th>}
               <th [class.r]="isRight(f)" [class.sorted]="sorted(f)" [attr.data-f]="f.name" [attr.aria-sort]="sorted(f) === 'up' ? 'ascending' : sorted(f) === 'down' ? 'descending' : null">
-                @if (f === sum().amount && stalls()) {<span class="amb-key"><i class="amb stale" aria-hidden="true"></i>{{ t('table.stalled_over', 'stalled {span}+', { span: stallSpan() }) }}</span>}<button type="button" class="th-b" (click)="sortBy.emit(f.name)">{{ f.label }}@if (sorted(f); as way) {<crm-i [m]="way === 'up' ? 'sorted-up' : 'sorted-down'" [s]="12" [b]="true" />}</button>
-                @if (arranging() && !f.is_name) {<button type="button" class="th-x" [attr.aria-label]="t('table.hide', 'Hide {field, lower}', { field: f.label })" [title]="t('table.hide', 'Hide {field, lower}', { field: f.label })" (click)="column.emit(f)"><crm-i m="remove" [s]="12" [b]="true" /></button>}
+                @if (f === sum().amount && stalls()) {<span class="amb-key"><i class="amb stale" aria-hidden="true"></i>{{ t('table.stalled_over', 'stalled {span}+', { span: stallSpan() }) }}</span>}<button type="button" class="th-b" (click)="sortBy.emit(f.name)">{{ f.label }}@if (sorted(f); as way) {<app-i [m]="way === 'up' ? 'sorted-up' : 'sorted-down'" [s]="12" [b]="true" />}</button>
+                @if (arranging() && !f.is_name) {<button type="button" class="th-x" [attr.aria-label]="t('table.hide', 'Hide {field, lower}', { field: f.label })" [title]="t('table.hide', 'Hide {field, lower}', { field: f.label })" (click)="column.emit(f)"><app-i m="remove" [s]="12" [b]="true" /></button>}
               </th>
             }
             @if (arranging()) {
               <th class="c-add">
                 @if (more().length) {
-                  <button type="button" class="chipadd" #ab aria-haspopup="menu" [attr.aria-label]="t('table.add_column', 'Add a column')" [title]="t('table.add_column', 'Add a column')" (click)="adder.toggle(ab)"><crm-i m="add" [s]="14" [b]="true" /></button>
-                  <crm-pop #adder role="menu" align="right">@for (f of more(); track f.name) {<button type="button" role="menuitem" (click)="column.emit(f)">{{ f.label }}</button>}</crm-pop>
+                  <button type="button" class="chipadd" #ab aria-haspopup="menu" [attr.aria-label]="t('table.add_column', 'Add a column')" [title]="t('table.add_column', 'Add a column')" (click)="adder.toggle(ab)"><app-i m="add" [s]="14" [b]="true" /></button>
+                  <app-pop #adder role="menu" align="right">@for (f of more(); track f.name) {<button type="button" role="menuitem" (click)="column.emit(f)">{{ f.label }}</button>}</app-pop>
                 }
               </th>
             }
@@ -113,14 +113,14 @@ const right = (kind: string) => kind === 'currency' || kind === 'number' || kind
                 <td [class.r]="isRight(f)" [class.c-name]="f.is_name" [class.soft]="soft(f)" tabindex="-1" [attr.data-f]="f.name" [attr.data-id]="r['id']" (dblclick)="!f.is_name && canEdit(f, r) && edit(r, f)">
                   @if (editing()?.id === r['id'] && editing()?.field === f.name) {
                     <span class="cell-edit" (keydown.escape)="$event.stopPropagation(); cancel()" (focusout)="left($event)">
-                      <crm-input [object]="o.name" [field]="f" [rec]="draft()" (changed)="typed($event)" (done)="save()" />
+                      <app-input [object]="o.name" [field]="f" [rec]="draft()" (changed)="typed($event)" (done)="save()" />
                     </span>
                   } @else {
                     @if (f === sum().amount && r[f.name] > 0) {<i class="amb" [class.stale]="isStale(r)" [class.rest]="api.closed(o.name, r)" [style.inline-size.px]="4 + (r[f.name] / widest()) * 56" aria-hidden="true"></i>}
-                    <crm-value [object]="o.name" [field]="f" [rec]="r" />@if (f.is_name && r['waiting_since']) {<span class="wt" [title]="t('table.wrote_why', 'They wrote last on a mail thread here, and wait on an answer')"><crm-i m="mail" [s]="14" />{{ t('table.waits', 'Waits {span}', { span: waited(r['waiting_since']) }) }}</span>}
-                    @if ((f === sum().date || !sum().date && f.is_name) && sum().quiet && isStale(r)) {<span class="qt"><crm-value [object]="o.name" [field]="sum().quiet!" [rec]="r" [long]="true" /></span>}
+                    <app-value [object]="o.name" [field]="f" [rec]="r" />@if (f.is_name && r['waiting_since']) {<span class="wt" [title]="t('table.wrote_why', 'They wrote last on a mail thread here, and wait on an answer')"><app-i m="mail" [s]="14" />{{ t('table.waits', 'Waits {span}', { span: waited(r['waiting_since']) }) }}</span>}
+                    @if ((f === sum().date || !sum().date && f.is_name) && sum().quiet && isStale(r)) {<span class="qt"><app-value [object]="o.name" [field]="sum().quiet!" [rec]="r" [long]="true" /></span>}
                     @if (canEdit(f, r)) {
-                      <button type="button" class="pen" tabindex="-1" [attr.aria-label]="t('table.edit', 'Edit {field, lower}', { field: f.label })" (click)="edit(r, f)"><crm-i m="edit" [s]="12" [b]="true" /></button>
+                      <button type="button" class="pen" tabindex="-1" [attr.aria-label]="t('table.edit', 'Edit {field, lower}', { field: f.label })" (click)="edit(r, f)"><app-i m="edit" [s]="12" [b]="true" /></button>
                     }
                   }
                 </td>
@@ -151,23 +151,23 @@ const right = (kind: string) => kind === 'currency' || kind === 'number' || kind
           @if (picks()) {<input type="checkbox" [checked]="selected().has(r['id'])" [attr.aria-label]="t('table.select', 'Select {name}', { name: r[nameOf()] })" (change)="tick(r['id'])" />}
           <a [routerLink]="['/o', o.name, r['id']]">
             <!-- A case is called by its subject and its number, as everywhere on the desk. Line two is the stage's mark and one thing, whole: where it belongs, or with nothing there, the stage's name. -->
-            <b>@if (o.name === 'task') {<crm-task [done]="api.closed(o.name, r)" />}@if (o.name === 'case' && r['subject']) {{{ r['subject'] }} <span class="meta">{{ called(r['number']) }}</span>} @else {{{ o.name === 'case' ? called(r[nameOf()]) : r[nameOf()] }}}</b>
+            <b>@if (o.name === 'task') {<app-task [done]="api.closed(o.name, r)" />}@if (o.name === 'case' && r['subject']) {{{ r['subject'] }} <span class="meta">{{ called(r['number']) }}</span>} @else {{{ o.name === 'case' ? called(r[nameOf()]) : r[nameOf()] }}}</b>
             @if (sum().amount; as f) {<span class="amt">@if (r[f.name] != null) {{{ api.money(r[f.name]) }}}</span>}
             <span class="l2">
-              @if (sum().stage; as f) {@if (r[f.name] == null) {} @else if (o.name === 'case') {<crm-status [tone]="api.tone(r[f.name])">{{ api.stage(r[f.name])?.name }}</crm-status>} @else {<crm-stage [n]="api.dashes(r[f.name])" [label]="api.stage(r[f.name])?.name ?? ''" />@if (!lineOf(r).length) {<span class="stn">{{ api.stage(r[f.name])?.name }}</span>}}} @else if (o.name === 'lead' && r['status']) {<crm-stage [n]="api.leadDashes(r['status'])" [label]="r['status']" />@if (!lineOf(r).length) {<span class="stn">{{ r['status'] }}</span>}}
+              @if (sum().stage; as f) {@if (r[f.name] == null) {} @else if (o.name === 'case') {<app-status [tone]="api.tone(r[f.name])">{{ api.stage(r[f.name])?.name }}</app-status>} @else {<app-stage [n]="api.dashes(r[f.name])" [label]="api.stage(r[f.name])?.name ?? ''" />@if (!lineOf(r).length) {<span class="stn">{{ api.stage(r[f.name])?.name }}</span>}}} @else if (o.name === 'lead' && r['status']) {<app-stage [n]="api.leadDashes(r['status'])" [label]="r['status']" />@if (!lineOf(r).length) {<span class="stn">{{ r['status'] }}</span>}}
               <span class="nx">
                 @for (f of lineOf(r); track f.name) {
-                  <span class="nxp"><crm-value [object]="o.name" [field]="f" [rec]="r" [bare]="true" [plain]="true" /></span>
+                  <span class="nxp"><app-value [object]="o.name" [field]="f" [rec]="r" [bare]="true" [plain]="true" /></span>
                 }
               </span>
             </span>
             <span class="r2">
               @if (r['waiting_since']) {
-                <span class="wt"><crm-i m="mail" [s]="14" />{{ t('table.waits', 'Waits {span}', { span: waited(r['waiting_since']) }) }}</span>
+                <span class="wt"><app-i m="mail" [s]="14" />{{ t('table.waits', 'Waits {span}', { span: waited(r['waiting_since']) }) }}</span>
               } @else if (sum().quiet && isStale(r) && !isLate(r)) {
-                <crm-value [object]="o.name" [field]="sum().quiet!" [rec]="r" [long]="true" />
+                <app-value [object]="o.name" [field]="sum().quiet!" [rec]="r" [long]="true" />
               } @else if (sum().date; as f) {
-                <span class="meta"><crm-value [object]="o.name" [field]="f" [rec]="r" /></span>
+                <span class="meta"><app-value [object]="o.name" [field]="f" [rec]="r" /></span>
               }
             </span>
           </a>
@@ -347,7 +347,7 @@ export class Table {
     });
   }
 
-  /** What is typed is only held: the change is sent on Enter, on a pick, or on leaving the cell (crm-input's done, and focusout). */
+  /** What is typed is only held: the change is sent on Enter, on a pick, or on leaving the cell (app-input's done, and focusout). */
   protected typed(change: Rec) {
     this.draft.update(d => ({ ...d, ...change }));
   }

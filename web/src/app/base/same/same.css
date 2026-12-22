@@ -21,7 +21,7 @@
 .sp-who{display:grid;min-width:0}
 .sp-name{overflow:hidden;color:var(--ink);font-weight:var(--weight-heavy);text-overflow:ellipsis;white-space:nowrap}
 .sp-who .meta{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.sp-who .meta crm-face{display:inline-grid;vertical-align:middle;margin-inline-end:4px}
+.sp-who .meta app-face{display:inline-grid;vertical-align:middle;margin-inline-end:4px}
 .sp-mark{display:inline-grid;place-items:center;flex:none;width:18px;height:18px;border-radius:50%;background:var(--ink-soft);color:var(--surface);font-size:11px;font-weight:var(--weight-heavy);font-variant-numeric:tabular-nums}
 .sp-mark.b{background:var(--accent-ink)}
 .sp-f{grid-column:2;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
@@ -53,7 +53,7 @@ button.sp-a:focus-visible{outline:2px solid var(--focus)}
 .sp-v.same.win{color:var(--ink)}
 button.sp-v{cursor:pointer;transition:background var(--fast) var(--ease),box-shadow var(--fast) var(--ease)}
 .sp-v.win:not(.same){position:relative;background:var(--accent-wash);box-shadow:inset 0 0 0 1.5px var(--accent-line);font-weight:var(--weight-strong)}
-.sp-v.win>crm-i{color:var(--accent-ink)}
+.sp-v.win>app-i{color:var(--accent-ink)}
 .sp-v.lose{color:var(--ink-mute)}
 .sp-v.lose .sp-x{text-decoration:line-through;text-decoration-color:var(--rule-strong)}
 @media (hover:hover){button.sp-v.lose:hover{background:var(--wash)}button.sp-v.lose:hover .sp-x{text-decoration:none}}

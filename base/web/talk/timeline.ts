@@ -70,14 +70,14 @@ const glyphOf: Record<string, Meaning> = { note: 'note', call: 'call', meeting: 
  * glyph a kind. A task is done with one press. More of the past arrives as the end is
  * reached; what someone else does arrives as they do it and slides in.
  *
- *   <crm-timeline object="opportunity" [id]="39" [rec]="rec" (next)="coming.set($event)" (changed)="reload()" />
+ *   <app-timeline object="opportunity" [id]="39" [rec]="rec" (next)="coming.set($event)" (changed)="reload()" />
  */
 @Component({
-  selector: 'crm-timeline',
+  selector: 'app-timeline',
   imports: [State, Agent, Came, Face, FileMark, Glyph, Guests, Late, NotSales, Pop, RouterLink, StageMark, TaskMark, Thread, Tile, Was],
   template: `
     @if (failed(); as text) {
-      <crm-state m="failed" tone="bad" [line]="text" [small]="true"><button type="button" class="btn sm" (click)="load()"><crm-i m="refresh" [s]="16" />Try again</button></crm-state>
+      <app-state m="failed" tone="bad" [line]="text" [small]="true"><button type="button" class="btn sm" (click)="load()"><app-i m="refresh" [s]="16" />Try again</button></app-state>
     } @else if (!past()) {
       <div class="tl-bone" role="status" aria-label="Loading">
         @for (w of [46, 72, 58]; track w) {<span class="tl-i"><span class="skel sq round"></span><span class="skel" [style.width.%]="w"></span></span>}
@@ -88,40 +88,40 @@ const glyphOf: Record<string, Meaning> = { note: 'note', call: 'call', meeting: 
         <ol class="tl" aria-label="Next">
           @for (n of running(); track n.id) {
             <li class="tl-i" [class.end]="$last && !coming().length">
-              <span class="tl-n"><crm-i m="send" /></span>
+              <span class="tl-n"><app-i m="send" /></span>
               <div class="tl-t"><a class="x" routerLink="/sequences"><b>{{ n.sequence }}</b></a>@if (n.next_at) {<time>next step {{ since(n.next_at) }}</time>}</div>
               <div class="tl-m"><span>Stops when they reply</span>@if (may()) {<button type="button" class="undo" (click)="stop(n)">Stop</button>}</div>
             </li>
           }
           @for (i of coming(); track i.key) {
             @if (i.thread; as th) {
-              <li class="tl-i th" [class.end]="$last" [class.fresh]="i.fresh"><crm-thread [thread]="th" [object]="object()" [id]="id()" [may]="may()" (changed)="load()" (writing)="writing.emit($event)" /></li>
+              <li class="tl-i th" [class.end]="$last" [class.fresh]="i.fresh"><app-thread [thread]="th" [object]="object()" [id]="id()" [may]="may()" (changed)="load()" (writing)="writing.emit($event)" /></li>
             } @else {
             <li class="tl-i" [class.end]="$last" [class.fresh]="i.fresh" [class.isdone]="i.done" [class.goes]="!!i.later">
-              <span class="tl-n"><crm-i [m]="i.glyph" /></span>
+              <span class="tl-n"><app-i [m]="i.glyph" /></span>
               @if (i.later; as m) {
-                <div class="tl-t"><span class="x"><b>{{ i.title }}</b></span><span class="meta tl-to">{{ i.tail }}</span><time class="tl-goes"><crm-i m="date" [s]="14" />{{ i.time }}</time></div>
+                <div class="tl-t"><span class="x"><b>{{ i.title }}</b></span><span class="meta tl-to">{{ i.tail }}</span><time class="tl-goes"><app-i m="date" [s]="14" />{{ i.time }}</time></div>
                 <div class="tl-m">
-                  @if (m.mail.is_private) {<span class="who"><crm-i m="internal" [s]="14" />{{ t('mail.only_you_read', 'Only you read it') }}</span>}
+                  @if (m.mail.is_private) {<span class="who"><app-i m="internal" [s]="14" />{{ t('mail.only_you_read', 'Only you read it') }}</span>}
                   @for (f of m.mail.files; track f.id) {<span>{{ f.name }}</span>}
-                  @if (m.mail.is_mine && may()) {<button type="button" class="undo" (click)="takeBack(i)"><crm-i m="undo" [s]="14" />{{ t('mail.take_back', 'Take back') }}</button>}
+                  @if (m.mail.is_mine && may()) {<button type="button" class="undo" (click)="takeBack(i)"><app-i m="undo" [s]="14" />{{ t('mail.take_back', 'Take back') }}</button>}
                 </div>
                 <div class="tl-b later"><span class="tl-x" [class.open]="opened().has(i.key)" (click)="open(i.key)">@for (p of linked(m.body); track $index) {@if (p.href) {<a [href]="p.href" target="_blank" rel="noopener noreferrer">{{ p.text }}</a>} @else {{{ p.text }}}}</span></div>
               } @else {
               <div class="tl-t">
                 @if (i.task) {
-                  @if (may()) {<button type="button" class="tkb" [attr.aria-label]="'Done: ' + i.title" [disabled]="i.done" (click)="complete(i)"><crm-task [done]="!!i.done" /></button>}
+                  @if (may()) {<button type="button" class="tkb" [attr.aria-label]="'Done: ' + i.title" [disabled]="i.done" (click)="complete(i)"><app-task [done]="!!i.done" /></button>}
                 }
                 <a class="x" [routerLink]="i.link"><b>{{ i.title }}</b></a>
-                @if (i.overdue) {<crm-late>{{ i.time }}</crm-late>} @else {<time>{{ i.time }}</time>}
+                @if (i.overdue) {<app-late>{{ i.time }}</app-late>} @else {<time>{{ i.time }}</time>}
               </div>
               @if (i.who || (i.via && !i.again) || i.meta?.length || i.event || i.sort) {
                 <div class="tl-m">
                   @if (i.sort) {<span class="tl-k">{{ i.sort }}</span>}
-                  @if (!i.again && i.via; as v) {<a class="via" [routerLink]="['/o', v.object, v.id]"><crm-tile [object]="v.object" size="xs" />{{ v.name }}</a>}
-                  @if (i.who) {<span class="who"><crm-face [name]="i.who" size="sm" />{{ i.who }}</span>}
+                  @if (!i.again && i.via; as v) {<a class="via" [routerLink]="['/o', v.object, v.id]"><app-tile [object]="v.object" size="xs" />{{ v.name }}</a>}
+                  @if (i.who) {<span class="who"><app-face [name]="i.who" size="sm" />{{ i.who }}</span>}
                   @for (m of i.meta; track m) {<span>{{ m }}</span>}
-                  @if (i.event; as ev) {<crm-guests [event]="i.id" [url]="ev.url" />}
+                  @if (i.event; as ev) {<app-guests [event]="i.id" [url]="ev.url" />}
                 </div>
               }
               }
@@ -136,10 +136,10 @@ const glyphOf: Record<string, Meaning> = { note: 'note', call: 'call', meeting: 
         <ul class="tl of" aria-label="Not contacts yet">
           @for (o of offers(); track o.id) {
             <li class="tl-i end">
-              <span class="tl-n plain"><crm-face [name]="made().has(o.id) ? (o.name || o.address) : null" size="sm" /></span>
+              <span class="tl-n plain"><app-face [name]="made().has(o.id) ? (o.name || o.address) : null" size="sm" /></span>
               <div class="tl-t"><span class="x"><b>{{ o.name || o.address }}</b></span>
-                @if (made().get(o.id); as contact) {<a class="of-made" [routerLink]="['/o', 'contact', contact]"><crm-i m="done" [s]="14" [b]="true" />Contact made</a>}
-                @else if (mayAdd()) {<button type="button" class="btn sm" (click)="take(o)"><crm-i m="add" [s]="16" />Add contact</button><button type="button" class="btn quiet sm icon" [attr.aria-label]="'Not a contact: ' + (o.name || o.address)" title="Not a contact" (click)="wave(o)"><crm-i m="close" [s]="14" [b]="true" /></button>}
+                @if (made().get(o.id); as contact) {<a class="of-made" [routerLink]="['/o', 'contact', contact]"><app-i m="done" [s]="14" [b]="true" />Contact made</a>}
+                @else if (mayAdd()) {<button type="button" class="btn sm" (click)="take(o)"><app-i m="add" [s]="16" />Add contact</button><button type="button" class="btn quiet sm icon" [attr.aria-label]="'Not a contact: ' + (o.name || o.address)" title="Not a contact" (click)="wave(o)"><app-i m="close" [s]="14" [b]="true" /></button>}
               </div>
               <div class="tl-m"><span>{{ t('timeline.offer_wrote', 'Wrote {when} · {address}', { when: since(o.seen_at), address: o.address }) }}</span></div>
             </li>
@@ -149,31 +149,31 @@ const glyphOf: Record<string, Meaning> = { note: 'note', call: 'call', meeting: 
       <div class="tl-h"><span>Earlier</span>
         <!-- Filters, not ways to add: the funnel heads them, and the kind shown says its name with the cross that shows everything again. -->
         <span class="tl-f" role="group" [attr.aria-label]="t('timeline.show_only', 'Show only')">
-          <crm-i m="filters" [s]="14" class="tl-fg" [title]="t('timeline.show_only', 'Show only')" />
+          <app-i m="filters" [s]="14" class="tl-fg" [title]="t('timeline.show_only', 'Show only')" />
           <!-- An account's timeline is its people's and its deals' too, each line naming where it came from; this shows the account's own. -->
-          @if (object() === 'account') {<button type="button" class="tl-own" [class.on]="own()" [attr.aria-pressed]="own()" (click)="ownOnly()"><crm-i m="account" [s]="16" /><span>{{ t('timeline.own', 'This account only') }}</span>@if (own()) {<crm-i m="remove" [s]="12" [b]="true" />}</button>}
+          @if (object() === 'account') {<button type="button" class="tl-own" [class.on]="own()" [attr.aria-pressed]="own()" (click)="ownOnly()"><app-i m="account" [s]="16" /><span>{{ t('timeline.own', 'This account only') }}</span>@if (own()) {<app-i m="remove" [s]="12" [b]="true" />}</button>}
           @for (k of kinds; track k[0]) {
-            <button type="button" [class.on]="only() === k[0]" [attr.aria-pressed]="only() === k[0]" (click)="filter(k[0])"><crm-i [m]="k[2]" [s]="16" /><span>{{ k[1] }}</span>@if (only() === k[0]) {<crm-i m="remove" [s]="12" [b]="true" />}</button>
+            <button type="button" [class.on]="only() === k[0]" [attr.aria-pressed]="only() === k[0]" (click)="filter(k[0])"><app-i [m]="k[2]" [s]="16" /><span>{{ k[1] }}</span>@if (only() === k[0]) {<app-i m="remove" [s]="12" [b]="true" />}</button>
           }
         </span>
       </div>
       <ol class="tl" aria-label="Earlier">
         @for (i of past(); track i.key) {
           @if (i.thread; as th) {
-            <li class="tl-i th" [class.end]="$last" [class.fresh]="i.fresh"><crm-thread [thread]="th" [object]="object()" [id]="id()" [may]="may()" (changed)="load()" (writing)="writing.emit($event)" /></li>
+            <li class="tl-i th" [class.end]="$last" [class.fresh]="i.fresh"><app-thread [thread]="th" [object]="object()" [id]="id()" [may]="may()" (changed)="load()" (writing)="writing.emit($event)" /></li>
           } @else {
           @if (i.kind === 'made' && opening(); as c) {
-            <li class="tl-i tl-msg"><span class="tl-n plain"><crm-face [name]="c.who" size="sm" /></span><div class="msg-b"><div class="msg-h"><b>{{ c.who }}</b><time>{{ i.time }}</time></div><p>{{ c.text }}</p></div></li>
+            <li class="tl-i tl-msg"><span class="tl-n plain"><app-face [name]="c.who" size="sm" /></span><div class="msg-b"><div class="msg-h"><b>{{ c.who }}</b><time>{{ i.time }}</time></div><p>{{ c.text }}</p></div></li>
           }
           <li class="tl-i" [class.end]="$last" [class.fresh]="i.fresh" [class.chg]="i.kind === 'change'">
-            @if (i.agent) {<span class="tl-n plain"><crm-agent /></span>} @else {<span class="tl-n"><crm-i [m]="i.glyph" /></span>}
+            @if (i.agent) {<span class="tl-n plain"><app-agent /></span>} @else {<span class="tl-n"><app-i [m]="i.glyph" /></span>}
             <div class="tl-t">
-              @if (i.task) {<crm-task [done]="true" />}
+              @if (i.task) {<app-task [done]="true" />}
               <span class="x" [class.whole]="i.whole">
                 @if (i.stages; as st) {
-                  <span class="stagechange"><span class="stage"><crm-stage [n]="api.dashes(st[0])" />{{ i.old }}</span><crm-i m="then" [s]="12" [b]="true" /><span class="stage"><crm-stage [n]="api.dashes(st[1])" /><b>{{ i.now }}</b></span></span>
+                  <span class="stagechange"><span class="stage"><app-stage [n]="api.dashes(st[0])" />{{ i.old }}</span><app-i m="then" [s]="12" [b]="true" /><span class="stage"><app-stage [n]="api.dashes(st[1])" /><b>{{ i.now }}</b></span></span>
                 } @else if (i.label) {
-                  <span class="meta">{{ i.label }}</span>@if (i.old != null) {<crm-was [old]="i.old">{{ i.now }}</crm-was>} @else {<b>{{ i.now }}</b>}
+                  <span class="meta">{{ i.label }}</span>@if (i.old != null) {<app-was [old]="i.old">{{ i.now }}</app-was>} @else {<b>{{ i.now }}</b>}
                 } @else if (i.link) {
                   <a [routerLink]="i.link"><b>{{ i.title }}</b></a>
                 } @else {
@@ -181,19 +181,19 @@ const glyphOf: Record<string, Meaning> = { note: 'note', call: 'call', meeting: 
                 }
               </span>
               <time>{{ i.time }}</time>
-              @if (i.own && editing() !== i.key) {<button type="button" class="tl-more" #im aria-haspopup="menu" [attr.aria-label]="t('timeline.edit_or_delete', 'Edit or delete')" (click)="acting.set(i); itemMenu.toggle(im)"><crm-i m="more" [s]="16" /></button>}
-              @else if (i.zoom) {<button type="button" class="tl-more" #zm aria-haspopup="menu" [attr.aria-label]="t('capture.not_sales', 'Not sales')" [title]="t('capture.not_sales', 'Not sales')" (click)="unselling.set(i); zns.open(zm)"><crm-i m="more" [s]="16" /></button>}
+              @if (i.own && editing() !== i.key) {<button type="button" class="tl-more" #im aria-haspopup="menu" [attr.aria-label]="t('timeline.edit_or_delete', 'Edit or delete')" (click)="acting.set(i); itemMenu.toggle(im)"><app-i m="more" [s]="16" /></button>}
+              @else if (i.zoom) {<button type="button" class="tl-more" #zm aria-haspopup="menu" [attr.aria-label]="t('capture.not_sales', 'Not sales')" [title]="t('capture.not_sales', 'Not sales')" (click)="unselling.set(i); zns.open(zm)"><app-i m="more" [s]="16" /></button>}
             </div>
             @if (i.by || (i.via && !i.again) || i.undo || i.event || i.came || i.sort || i.files?.length || i.slack) {
               <div class="tl-m">
                 @if (i.sort) {<span class="tl-k">{{ i.sort }}</span>}
-                @if (!i.again && i.via; as v) {<a class="via" [routerLink]="['/o', v.object, v.id]"><crm-tile [object]="v.object" size="xs" />{{ v.name }}</a>}
+                @if (!i.again && i.via; as v) {<a class="via" [routerLink]="['/o', v.object, v.id]"><app-tile [object]="v.object" size="xs" />{{ v.name }}</a>}
                 @if (i.by) {<span>{{ i.by }}</span>}
-                @for (f of i.files; track $index) {@if (f.url) {<a class="tl-out" [href]="f.url" target="_blank" rel="noopener noreferrer"><crm-file [name]="f.name" />{{ f.name }}<crm-i m="out" [s]="12" /></a>} @else {<span class="tl-out"><crm-file [name]="f.name" />{{ f.name }}</span>}}
-                @if (i.slack) {<a class="tl-out" [href]="i.slack" target="_blank" rel="noopener noreferrer"><crm-i m="out" [s]="14" />{{ t('timeline.open_slack', 'Open in Slack') }}</a>}
-                @if (i.event; as ev) {<crm-guests [event]="i.id" [url]="ev.url" [past]="true" />}
-                @if (i.came; as who) {<crm-came [who]="who" [item]="i.id" (changed)="load(true)" />}
-                @if (i.undo && may()) {<button type="button" class="undo" (click)="undo(i)"><crm-i m="undo" [s]="14" />Undo</button>}
+                @for (f of i.files; track $index) {@if (f.url) {<a class="tl-out" [href]="f.url" target="_blank" rel="noopener noreferrer"><app-file [name]="f.name" />{{ f.name }}<app-i m="out" [s]="12" /></a>} @else {<span class="tl-out"><app-file [name]="f.name" />{{ f.name }}</span>}}
+                @if (i.slack) {<a class="tl-out" [href]="i.slack" target="_blank" rel="noopener noreferrer"><app-i m="out" [s]="14" />{{ t('timeline.open_slack', 'Open in Slack') }}</a>}
+                @if (i.event; as ev) {<app-guests [event]="i.id" [url]="ev.url" [past]="true" />}
+                @if (i.came; as who) {<app-came [who]="who" [item]="i.id" (changed)="load(true)" />}
+                @if (i.undo && may()) {<button type="button" class="undo" (click)="undo(i)"><app-i m="undo" [s]="14" />Undo</button>}
               </div>
             }
             @if (editing() === i.key) {
@@ -203,7 +203,7 @@ const glyphOf: Record<string, Meaning> = { note: 'note', call: 'call', meeting: 
               </form>
             } @else if (i.body || i.subject) {
               <div class="tl-b" [class.inote]="i.internal">
-                @if (i.internal) {<crm-i m="internal" [s]="14" />}
+                @if (i.internal) {<app-i m="internal" [s]="14" />}
                 @if (i.subject) {<span class="s">{{ i.subject }}</span>}
                 <span class="tl-x" [class.open]="opened().has(i.key)" (click)="open(i.key)">@for (p of i.body; track $index) {@if (p.at) {<span class="at">{{ p.text }}</span>} @else if (p.path) {<a [routerLink]="p.path">{{ p.text }}</a>} @else if (p.href) {<a [href]="p.href" target="_blank" rel="noopener noreferrer">{{ p.text }}</a>} @else {{{ p.text }}}}</span>
               </div>
@@ -215,12 +215,12 @@ const glyphOf: Record<string, Meaning> = { note: 'note', call: 'call', meeting: 
         }
       </ol>
       <div #end class="tl-end">@if (more()) {<span class="dots" role="status" aria-label="Loading more"><i></i><i></i><i></i></span>}</div>
-      <crm-not-sales #zns [address]="unselling()?.with ?? ''" [free]="!!unselling()?.free" (chose)="notSales($event)" />
-      <crm-pop #itemMenu role="menu" align="right">
-        <button type="button" role="menuitem" (click)="itemMenu.close(); startEditing(acting()!)"><crm-i m="edit" [s]="18" />{{ t('common.edit', 'Edit') }}</button>
+      <app-not-sales #zns [address]="unselling()?.with ?? ''" [free]="!!unselling()?.free" (chose)="notSales($event)" />
+      <app-pop #itemMenu role="menu" align="right">
+        <button type="button" role="menuitem" (click)="itemMenu.close(); startEditing(acting()!)"><app-i m="edit" [s]="18" />{{ t('common.edit', 'Edit') }}</button>
         <hr />
-        <button type="button" role="menuitem" (click)="itemMenu.close(); remove(acting()!)"><crm-i m="delete" [s]="18" />{{ t('common.delete', 'Delete') }}</button>
-      </crm-pop>
+        <button type="button" role="menuitem" (click)="itemMenu.close(); remove(acting()!)"><app-i m="delete" [s]="18" />{{ t('common.delete', 'Delete') }}</button>
+      </app-pop>
     }
   `,
 })

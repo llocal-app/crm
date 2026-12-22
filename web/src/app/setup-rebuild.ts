@@ -31,20 +31,20 @@ const made: Record<string, string> = {
   imports: [AgentLine, Glyph, MoveTrack, RouterLink, Status],
   template: `
     @let p = plan();
-    <header class="su-head mv-head"><a class="btn quiet icon" [routerLink]="['/setup/import', id()]" [attr.aria-label]="t('rebuild.back', 'Back to the move')"><crm-i m="back" [s]="18" /></a>
+    <header class="su-head mv-head"><a class="btn quiet icon" [routerLink]="['/setup/import', id()]" [attr.aria-label]="t('rebuild.back', 'Back to the move')"><app-i m="back" [s]="18" /></a>
       <h1>{{ t('move.rebuild', 'To rebuild') }}</h1>@if (p) {<span class="meta mv-past">{{ titleOf(p.run) }}</span>}</header>
     <div class="mv">
       @if (failed()) {
-        <div class="state" role="alert"><span class="lg"><crm-i m="failed" [s]="24" /></span><h2>{{ t('rebuild.load_failed', 'This didn’t load') }}</h2><p>{{ failed() }}</p><button type="button" class="btn" (click)="load()"><crm-i m="refresh" [s]="18" />{{ t('common.try_again', 'Try again') }}</button></div>
+        <div class="state" role="alert"><span class="lg"><app-i m="failed" [s]="24" /></span><h2>{{ t('rebuild.load_failed', 'This didn’t load') }}</h2><p>{{ failed() }}</p><button type="button" class="btn" (click)="load()"><app-i m="refresh" [s]="18" />{{ t('common.try_again', 'Try again') }}</button></div>
       } @else if (!p) {
         <div class="card" role="status" [attr.aria-label]="t('common.loading', 'Loading')">@for (b of [0, 1, 2, 3]; track b) {<span class="skel" [style.width.%]="35 + b * 12"></span>}</div>
       } @else {
         <app-move-track [steps]="steps()" />
         @if (!p.not_moved.length && p.run.is_pull) {
-          <div class="card state"><crm-i m="agent" [s]="24" /><h2>{{ t('rebuild.none_listed', 'Nothing listed') }}</h2><p>{{ agentReads(p.run) }}</p>
-            <crm-agent-line for="rebuild" [quiet]="false" /></div>
+          <div class="card state"><app-i m="agent" [s]="24" /><h2>{{ t('rebuild.none_listed', 'Nothing listed') }}</h2><p>{{ agentReads(p.run) }}</p>
+            <app-agent-line for="rebuild" [quiet]="false" /></div>
         } @else if (!p.not_moved.length) {
-          <div class="card state"><crm-i m="done" [s]="24" /><h2>{{ t('rebuild.none', 'Nothing to rebuild') }}</h2><p>{{ t('rebuild.none.what', '{source} had no automation, view or report of its own to list: everything it held came as records.', { source: sourceOf(p.run) }) }}</p>
+          <div class="card state"><app-i m="done" [s]="24" /><h2>{{ t('rebuild.none', 'Nothing to rebuild') }}</h2><p>{{ t('rebuild.none.what', '{source} had no automation, view or report of its own to list: everything it held came as records.', { source: sourceOf(p.run) }) }}</p>
             <a class="btn primary" [routerLink]="['/setup/import', id()]">{{ t('rebuild.back', 'Back to the move') }}</a></div>
         } @else {
           <section class="card mv-now" [attr.aria-label]="t('rebuild.drafts', 'Drafts')">
@@ -52,28 +52,28 @@ const made: Record<string, string> = {
             <p>{{ t('rebuild.what', 'Each is listed below with what it did. Where this CRM has something like it, a draft is made here, switched off, so nothing runs until you have read it and turned it on; the rest you make by hand, where each line says.') }}</p>
             <div class="mv-act">
               @if (draftable(); as n) {
-                <button type="button" class="btn primary" [disabled]="busy()" (click)="draft()"><crm-i m="edit" [s]="18" />{{ t('rebuild.draft', '{n, plural, one {Draft the 1 that can be, switched off} other {Draft the # that can be, switched off}}', { n }) }}</button>
+                <button type="button" class="btn primary" [disabled]="busy()" (click)="draft()"><app-i m="edit" [s]="18" />{{ t('rebuild.draft', '{n, plural, one {Draft the 1 that can be, switched off} other {Draft the # that can be, switched off}}', { n }) }}</button>
               }
               @if (draftedCount(); as n) {<span class="mv-chip">{{ t('rebuild.drafted_n', '{n, plural, one {# drafted} other {# drafted}}', { n }) }}</span>}
               @if (byHand(); as n) {<span class="mv-chip">{{ t('rebuild.by_hand_n', '{n, plural, one {# to make by hand} other {# to make by hand}}', { n }) }}</span>}
-              <crm-agent-line for="rebuild" />
+              <app-agent-line for="rebuild" />
             </div>
           </section>
           @for (g of groups(); track g.kind) {
             <section class="card" [attr.aria-label]="g.name">
-              <h2><crm-i [m]="g.glyph" [s]="18" />{{ g.name }}<span class="meta">{{ g.items.length }}</span></h2>
+              <h2><app-i [m]="g.glyph" [s]="18" />{{ g.name }}<span class="meta">{{ g.items.length }}</span></h2>
               <ul class="pl-list">
                 @for (a of g.items; track a.i) {
                   <li [class.off]="a.a.is_active === false">
                     <span class="pl-t"><b>{{ a.a.name }}</b>@if (a.a.does) {<span>{{ a.a.does }}</span>}@if (whyNot(g.kind, a.a, a.i); as why) {<span class="meta">{{ why }}</span>}</span>
                     <span class="pl-s">
-                      @if (a.a.is_active === false) {<crm-status tone="closed">{{ t('rebuild.was_off', 'Was off there') }}</crm-status>}
+                      @if (a.a.is_active === false) {<app-status tone="closed">{{ t('rebuild.was_off', 'Was off there') }}</app-status>}
                       @if (drafted(a.i); as d) {
-                        @if (d.startsWith('none')) {@if (where(g.kind, a.a); as to) {<a class="btn quiet small" [routerLink]="to">{{ t('rebuild.by_hand', 'Make it by hand') }}<crm-i m="go" [s]="14" /></a>}}
-                        @else if (link(d, a.a); as to) {<a class="btn small" [routerLink]="to">{{ t('rebuild.open_draft', 'Open the draft') }}<crm-i m="go" [s]="14" /></a>} @else {<crm-status tone="hold">{{ t('rebuild.drafted', 'Drafted, off') }}</crm-status>}
-                      } @else if (a.a.draft && !leftOut(a.a)) {<crm-status tone="open">{{ t('rebuild.can', 'Can be drafted') }}</crm-status>}
+                        @if (d.startsWith('none')) {@if (where(g.kind, a.a); as to) {<a class="btn quiet small" [routerLink]="to">{{ t('rebuild.by_hand', 'Make it by hand') }}<app-i m="go" [s]="14" /></a>}}
+                        @else if (link(d, a.a); as to) {<a class="btn small" [routerLink]="to">{{ t('rebuild.open_draft', 'Open the draft') }}<app-i m="go" [s]="14" /></a>} @else {<app-status tone="hold">{{ t('rebuild.drafted', 'Drafted, off') }}</app-status>}
+                      } @else if (a.a.draft && !leftOut(a.a)) {<app-status tone="open">{{ t('rebuild.can', 'Can be drafted') }}</app-status>}
                       @else if (g.kind === 'team') {<span class="meta">{{ t('rebuild.team', 'Teams are made at llocal') }}</span>}
-                      @else if (where(g.kind, a.a); as to) {<a class="btn quiet small" [routerLink]="to">{{ t('rebuild.by_hand', 'Make it by hand') }}<crm-i m="go" [s]="14" /></a>}
+                      @else if (where(g.kind, a.a); as to) {<a class="btn quiet small" [routerLink]="to">{{ t('rebuild.by_hand', 'Make it by hand') }}<app-i m="go" [s]="14" /></a>}
                     </span>
                   </li>
                 }

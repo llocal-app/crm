@@ -21,13 +21,13 @@ type Tab = 'fields' | 'sections' | 'columns' | 'rules';
   selector: 'app-new-object',
   imports: [Dialog, Glyph, Info],
   template: `
-    <crm-dialog [open]="true" (closed)="closed()">
-      <ng-container head><span class="su-o cu"><crm-i m="custom" [s]="16" /></span><h2>New object</h2></ng-container>
+    <app-dialog [open]="true" (closed)="closed()">
+      <ng-container head><span class="su-o cu"><app-i m="custom" [s]="16" /></span><h2>New object</h2></ng-container>
       <form class="dialog-form" (submit)="$event.preventDefault(); make()" novalidate>
         <div class="dialog-body nobj">
           <div class="field"><label for="no-l">One is a</label><input id="no-l" placeholder="Project" [value]="label()" (input)="label.set($any($event.target).value); plural.set(plural() && plural() !== auto() ? plural() : '')" autofocus /></div>
           <div class="field"><label for="no-p">Several are</label><input id="no-p" [placeholder]="auto() || 'Projects'" [value]="plural()" (input)="plural.set($any($event.target).value)" /></div>
-          <div class="field"><span class="field-label">Each record has<crm-info text="A name people type, like Kitchen refit; or a number given in order, like P-0001." /></span>
+          <div class="field"><span class="field-label">Each record has<app-info text="A name people type, like Kitchen refit; or a number given in order, like P-0001." /></span>
             <div class="seg" role="radiogroup" aria-label="Each record has">
               <button type="button" role="radio" [attr.aria-checked]="!numbered()" [class.on]="!numbered()" (click)="numbered.set(false)">A name</button>
               <button type="button" role="radio" [attr.aria-checked]="numbered()" [class.on]="numbered()" (click)="numbered.set(true)">A number</button>
@@ -39,11 +39,11 @@ type Tab = 'fields' | 'sections' | 'columns' | 'rules';
               @for (t of [['sales', 'Sales'], ['service', 'Service'], ['', 'Neither']]; track t[0]) {<button type="button" role="radio" [attr.aria-checked]="tab() === t[0]" [class.on]="tab() === t[0]" (click)="tab.set(t[0])">{{ t[1] }}</button>}
             </div>
           </div>
-          @if (problem()) {<p class="form-error" role="alert"><crm-i m="late" [s]="18" />{{ problem() }}</p>}
+          @if (problem()) {<p class="form-error" role="alert"><app-i m="late" [s]="18" />{{ problem() }}</p>}
         </div>
         <footer class="dialog-foot"><button type="button" class="btn quiet" (click)="closed()">Cancel</button><button class="btn primary" [disabled]="!label().trim() || busy()">Make it</button></footer>
       </form>
-    </crm-dialog>
+    </app-dialog>
   `,
 })
 export class NewObject {
@@ -89,7 +89,7 @@ export class NewObject {
     @if (!api.cat()) {
       <div class="objm" role="status" aria-label="Loading"><div class="om-rail">@for (r of [0, 1, 2, 3, 4]; track r) {<span class="skel" style="height:28px"></span>}</div><div class="sheet">@for (r of [0, 1, 2, 3, 4, 5]; track r) {<div class="skel-r"><span class="skel sq"></span><span class="skel" [style.width.%]="20 + r * 6"></span></div>}</div></div>
     } @else if (!o()) {
-      <div class="state"><span class="lg"><crm-i m="objects" [s]="24" /></span><h2>That object isn’t here</h2><p>It may have been removed. A removed object waits 30 days in the Recycle Bin.</p><div class="state-a"><a class="btn primary" routerLink="/setup/objects">All objects</a><a class="btn quiet" routerLink="/setup/bin" [queryParams]="{ tab: 'fields' }">Recycle Bin</a></div></div>
+      <div class="state"><span class="lg"><app-i m="objects" [s]="24" /></span><h2>That object isn’t here</h2><p>It may have been removed. A removed object waits 30 days in the Recycle Bin.</p><div class="state-a"><a class="btn primary" routerLink="/setup/objects">All objects</a><a class="btn quiet" routerLink="/setup/bin" [queryParams]="{ tab: 'fields' }">Recycle Bin</a></div></div>
     } @else {
       <div class="objm" [class.paneled]="panel() !== undefined">
         <nav class="om-rail" aria-label="Objects">
@@ -97,23 +97,23 @@ export class NewObject {
             @if (g.objects.length) {
               <p class="rail-h">{{ g.label }}</p>
               @for (x of g.objects; track x.name) {
-                <a [routerLink]="['/setup', 'objects', x.name]" [queryParams]="{ tab: tab() }" [class.on]="x.name === o()!.name" [attr.aria-current]="x.name === o()!.name ? 'page' : null"><crm-tile [object]="x.name" size="sm" /><span>{{ x.label }}</span></a>
+                <a [routerLink]="['/setup', 'objects', x.name]" [queryParams]="{ tab: tab() }" [class.on]="x.name === o()!.name" [attr.aria-current]="x.name === o()!.name ? 'page' : null"><app-tile [object]="x.name" size="sm" /><span>{{ x.label }}</span></a>
               }
             }
           }
-          <a class="newobj" [class.btn]="next() === 'object'" [class.primary]="next() === 'object'" [routerLink]="[]" [queryParams]="{ new: 1 }" queryParamsHandling="merge"><crm-i m="add" [s]="14" [b]="true" />New object</a>
+          <a class="newobj" [class.btn]="next() === 'object'" [class.primary]="next() === 'object'" [routerLink]="[]" [queryParams]="{ new: 1 }" queryParamsHandling="merge"><app-i m="add" [s]="14" [b]="true" />New object</a>
         </nav>
 
         <div class="om-main">
           <header class="om-head">
-            <crm-tile [object]="o()!.name" size="lg" />
+            <app-tile [object]="o()!.name" size="lg" />
             <div><h1>{{ o()!.label }}</h1>@if (person()) {<p class="meta">shared by leads and contacts</p>}</div>
             <span class="grow"></span>
-            <button type="button" class="btn quiet sm icon" #om aria-label="Object" aria-haspopup="menu" (click)="omenu.toggle(om)"><crm-i m="more" /></button>
-            <crm-pop #omenu role="menu" align="right">
-              <button type="button" role="menuitem" (click)="renaming.set(true)"><crm-i m="edit" [s]="18" />Rename</button>
-              @if (o()!.is_custom) {<hr /><button type="button" role="menuitem" (click)="removingObject.set(true)"><crm-i m="delete" [s]="18" />Remove</button>}
-            </crm-pop>
+            <button type="button" class="btn quiet sm icon" #om aria-label="Object" aria-haspopup="menu" (click)="omenu.toggle(om)"><app-i m="more" /></button>
+            <app-pop #omenu role="menu" align="right">
+              <button type="button" role="menuitem" (click)="renaming.set(true)"><app-i m="edit" [s]="18" />Rename</button>
+              @if (o()!.is_custom) {<hr /><button type="button" role="menuitem" (click)="removingObject.set(true)"><app-i m="delete" [s]="18" />Remove</button>}
+            </app-pop>
           </header>
           @if (renaming()) {
             <form class="card rename" (submit)="$event.preventDefault(); rename(rl.value, rp.value)">
@@ -126,33 +126,33 @@ export class NewObject {
             <div class="card rmq" role="alert">
               <p><b>Remove {{ o()!.plural_label }}?</b></p>
               <p class="meta">They leave every screen now and wait 30 days in the Recycle Bin with every record, then go for good. Until then one press brings them back.</p>
-              @if (problem()) {<p class="form-error"><crm-i m="late" [s]="18" />{{ problem() }}</p>}
+              @if (problem()) {<p class="form-error"><app-i m="late" [s]="18" />{{ problem() }}</p>}
               <div class="nf3-f"><button type="button" class="btn" (click)="removingObject.set(false); problem.set('')">Keep them</button><button type="button" class="btn ink" (click)="removeObject()">Remove</button></div>
             </div>
           }
           <nav class="views om-tabs" [attr.aria-label]="o()!.label">
             @for (t of tabs; track t[0]) {
-              <a [routerLink]="[]" [queryParams]="{ tab: t[0], field: null }" queryParamsHandling="merge" [class.on]="tab() === t[0]" [attr.aria-current]="tab() === t[0] ? 'page' : null">{{ t[1] }}@if (t[0] === 'fields') {<crm-count [n]="shownFields().length" />} @else if (t[0] === 'rules' && rules().length) {<crm-count [n]="rules().length" />}</a>
+              <a [routerLink]="[]" [queryParams]="{ tab: t[0], field: null }" queryParamsHandling="merge" [class.on]="tab() === t[0]" [attr.aria-current]="tab() === t[0] ? 'page' : null">{{ t[1] }}@if (t[0] === 'fields') {<app-count [n]="shownFields().length" />} @else if (t[0] === 'rules' && rules().length) {<app-count [n]="rules().length" />}</a>
             }
           </nav>
 
           @switch (tab()) {
             @case ('fields') {
-              <div class="fl-bar"><div class="fl-find"><crm-i m="search" [s]="16" /><input type="search" [attr.aria-label]="t('setup.fields.find', 'Find a field')" [placeholder]="t('setup.fields.find_eg', 'Find a field by its label or API name')" [value]="find()" (input)="find.set($any($event.target).value)" />@if (find()) {<button type="button" class="fl-clear" [attr.aria-label]="t('setup.fields.clear_find', 'Show every field')" (click)="find.set('')"><crm-i m="close" [s]="14" /></button>}</div>
-              <button type="button" class="btn sm hide-phone newf" [class.primary]="next() === 'field'" (click)="open(null)"><crm-i m="add" [s]="16" />New field</button></div>
+              <div class="fl-bar"><div class="fl-find"><app-i m="search" [s]="16" /><input type="search" [attr.aria-label]="t('setup.fields.find', 'Find a field')" [placeholder]="t('setup.fields.find_eg', 'Find a field by its label or API name')" [value]="find()" (input)="find.set($any($event.target).value)" />@if (find()) {<button type="button" class="fl-clear" [attr.aria-label]="t('setup.fields.clear_find', 'Show every field')" (click)="find.set('')"><app-i m="close" [s]="14" /></button>}</div>
+              <button type="button" class="btn sm hide-phone newf" [class.primary]="next() === 'field'" (click)="open(null)"><app-i m="add" [s]="16" />New field</button></div>
               @if (find()) {<p class="meta fl-filtered">{{ t('setup.fields.filtered', 'Showing the fields that match “{typed}”', { typed: find() }) }}</p>}
               <div class="sheet fl" role="table" aria-label="Fields" [class.narrow]="panel() !== undefined" [class.no-u]="!shownFields().some(f => f.is_unique)" [class.no-h]="!shownFields().some(f => hiddenFrom(f) || trouble(f))">
                 <div class="fl-head hide-phone" role="row"><span role="columnheader" class="grow">Field</span><span role="columnheader">Required</span><span role="columnheader" class="c-u">Unique</span><span role="columnheader" class="c-hi">History</span><span role="columnheader" class="c-hid">Hidden from</span></div>
                 <ul>
                   @for (f of listed(); track f.name) {
                     <li role="row" [class.on]="panel() === f.name" [class.over]="over() === f.name" [draggable]="placed(f.name)" (dragstart)="dragField = f.name" (dragend)="dragField = ''; over.set('')" (dragover)="overField($event, f.name)" (drop)="dropField(f.name)">
-                      @if (placed(f.name)) {<button type="button" class="vgrip hide-phone" [attr.aria-label]="'Move ' + f.label + ' with the arrow keys'" (keydown)="fieldKey($event, f.name)"><crm-i m="drag" [s]="14" /></button>} @else {<span class="vgrip hide-phone"></span>}
+                      @if (placed(f.name)) {<button type="button" class="vgrip hide-phone" [attr.aria-label]="'Move ' + f.label + ' with the arrow keys'" (keydown)="fieldKey($event, f.name)"><app-i m="drag" [s]="14" /></button>} @else {<span class="vgrip hide-phone"></span>}
                       <app-tg [type]="typeOf(f)" />
-                      <span class="c-label" role="cell"><button type="button" class="name" (click)="open(f.name)">{{ f.label }}</button><span class="meta" [attr.title]="$any(f).formula ? labelled(o()!.fields, $any(f).formula) : null">{{ kindOf(typeOf(f)).label }}@if (more(f); as m) { · {{ m }}}@if (f.is_custom) { · {{ t('setup.field.custom', 'custom') }}}@if (person() && scope(f); as sc) { · {{ sc.toLowerCase() }} only}@if (!placed(f.name) && sections().length) { · {{ t('setup.fields.off_page', 'not on the page') }}}</span><button type="button" class="api hide-phone" [title]="t('setup.fields.copy_api', 'API name: press to copy it')" [attr.aria-label]="t('setup.fields.copy_api_of', 'Copy the API name {name}', { name: f.name })" (click)="copy(f.name)">{{ f.name }}@if (copied() === f.name) {<span class="api-ok" role="status"><crm-i m="done" [s]="12" [b]="true" />{{ t('setup.field.copied', 'Copied') }}</span>} @else if (copied() === '!' + f.name) {<span class="api-ok no" role="status"><crm-i m="late" [s]="12" [b]="true" />{{ t('setup.field.not_copied', 'Not copied') }}</span>}</button></span>
-                      <span class="c-m" role="cell">@if (f.is_required) {<crm-req />} @else if (fromStage(f); as st) {<span class="fromst" [title]="'Required from ' + st + ' on'"><crm-req /><span class="meta hide-phone">from {{ st }}</span></span>} @else if (remindsAt(f); as st) {<span class="fromst rem" [title]="t('setup.fields.reminds_why', '{stage} reminds of it; a move there is not stopped', { stage: st })"><crm-needs kind="reminds"><span class="meta">{{ t('setup.fields.reminds', 'reminder at {stage}', { stage: st }) }}</span></crm-needs></span>}</span>
-                      <span class="c-m c-u hide-phone" role="cell">@if (f.is_unique) {<crm-i m="yes" [s]="16" [b]="true" role="img" aria-label="Unique" />}</span>
-                      <span class="c-m c-hi hide-phone" role="cell">@if (f.is_tracked) {<crm-i m="history" [s]="16" role="img" aria-label="Keeps history" />}</span>
-                      <span class="c-m c-hid" role="cell">@if (hiddenFrom(f); as h) {<crm-hidden><span class="hide-phone">{{ h }}</span></crm-hidden>}@if (trouble(f); as t) {<span class="bad" [title]="t"><crm-i m="failed" [s]="16" /></span>}</span>
+                      <span class="c-label" role="cell"><button type="button" class="name" (click)="open(f.name)">{{ f.label }}</button><span class="meta" [attr.title]="$any(f).formula ? labelled(o()!.fields, $any(f).formula) : null">{{ kindOf(typeOf(f)).label }}@if (more(f); as m) { · {{ m }}}@if (f.is_custom) { · {{ t('setup.field.custom', 'custom') }}}@if (person() && scope(f); as sc) { · {{ sc.toLowerCase() }} only}@if (!placed(f.name) && sections().length) { · {{ t('setup.fields.off_page', 'not on the page') }}}</span><button type="button" class="api hide-phone" [title]="t('setup.fields.copy_api', 'API name: press to copy it')" [attr.aria-label]="t('setup.fields.copy_api_of', 'Copy the API name {name}', { name: f.name })" (click)="copy(f.name)">{{ f.name }}@if (copied() === f.name) {<span class="api-ok" role="status"><app-i m="done" [s]="12" [b]="true" />{{ t('setup.field.copied', 'Copied') }}</span>} @else if (copied() === '!' + f.name) {<span class="api-ok no" role="status"><app-i m="late" [s]="12" [b]="true" />{{ t('setup.field.not_copied', 'Not copied') }}</span>}</button></span>
+                      <span class="c-m" role="cell">@if (f.is_required) {<app-req />} @else if (fromStage(f); as st) {<span class="fromst" [title]="'Required from ' + st + ' on'"><app-req /><span class="meta hide-phone">from {{ st }}</span></span>} @else if (remindsAt(f); as st) {<span class="fromst rem" [title]="t('setup.fields.reminds_why', '{stage} reminds of it; a move there is not stopped', { stage: st })"><app-needs kind="reminds"><span class="meta">{{ t('setup.fields.reminds', 'reminder at {stage}', { stage: st }) }}</span></app-needs></span>}</span>
+                      <span class="c-m c-u hide-phone" role="cell">@if (f.is_unique) {<app-i m="yes" [s]="16" [b]="true" role="img" aria-label="Unique" />}</span>
+                      <span class="c-m c-hi hide-phone" role="cell">@if (f.is_tracked) {<app-i m="history" [s]="16" role="img" aria-label="Keeps history" />}</span>
+                      <span class="c-m c-hid" role="cell">@if (hiddenFrom(f); as h) {<app-hidden><span class="hide-phone">{{ h }}</span></app-hidden>}@if (trouble(f); as t) {<span class="bad" [title]="t"><app-i m="failed" [s]="16" /></span>}</span>
                     </li>
                   }
                   @if (!listed().length) {<li class="fl-none meta">{{ t('setup.fields.none', 'No field matches “{typed}”', { typed: find() }) }}</li>}
@@ -161,44 +161,44 @@ export class NewObject {
                   }
                 </ul>
               </div>
-              <button type="button" class="btn fab only-phone" [class.primary]="next() === 'field'" (click)="open(null)"><crm-i m="add" [s]="18" />New field</button>
+              <button type="button" class="btn fab only-phone" [class.primary]="next() === 'field'" (click)="open(null)"><app-i m="add" [s]="18" />New field</button>
             }
             @case ('sections') {
               <div class="secs">
                 @for (s of sections(); track $index; let si = $index) {
                   <section class="sheet sec" (dragover)="$event.preventDefault()" (drop)="dropInto(si, -1)">
                     <div class="sec-h"><input class="sec-n" [value]="s.label" [attr.aria-label]="'Section ' + (si + 1) + ' name'" (input)="renameSection(si, $any($event.target).value)" />
-                      <button type="button" class="btn quiet sm icon" #sm [attr.aria-label]="'More for the section ' + s.label" aria-haspopup="menu" (click)="secMenu = si; secPop.toggle(sm)"><crm-i m="more" [s]="16" /></button>
+                      <button type="button" class="btn quiet sm icon" #sm [attr.aria-label]="'More for the section ' + s.label" aria-haspopup="menu" (click)="secMenu = si; secPop.toggle(sm)"><app-i m="more" [s]="16" /></button>
                     </div>
                     <ul class="sec-g">
                       @for (name of s.fields; track name; let fi = $index) {
                         <li class="sf" draggable="true" (dragstart)="dragging = { s: si, f: fi }" (dragover)="$event.preventDefault()" (drop)="$event.stopPropagation(); dropInto(si, fi)">
-                          <button type="button" class="vgrip" [attr.aria-label]="'Move ' + label(name) + ' with the arrow keys'" (keydown)="moveKey($event, si, fi)"><crm-i m="drag" [s]="14" /></button>
+                          <button type="button" class="vgrip" [attr.aria-label]="'Move ' + label(name) + ' with the arrow keys'" (keydown)="moveKey($event, si, fi)"><app-i m="drag" [s]="14" /></button>
                           <span class="sf-t"><span class="meta">{{ label(name) }}</span><span class="sf-v"><app-tg [type]="type(name)" /><i></i></span></span>
-                          <button type="button" class="btn quiet sm icon" #mv [attr.aria-label]="'Move ' + label(name) + ' to another section'" [title]="'Move to another section'" aria-haspopup="menu" (click)="mover.toggle(mv); moving = { s: si, f: fi }"><crm-i m="more" [s]="16" /></button>
+                          <button type="button" class="btn quiet sm icon" #mv [attr.aria-label]="'Move ' + label(name) + ' to another section'" [title]="'Move to another section'" aria-haspopup="menu" (click)="mover.toggle(mv); moving = { s: si, f: fi }"><app-i m="more" [s]="16" /></button>
                         </li>
                       } @empty {
-                        <li class="sf empty"><crm-add>Drop a field</crm-add></li>
+                        <li class="sf empty"><app-add>Drop a field</app-add></li>
                       }
                     </ul>
                   </section>
                 }
-                <button type="button" class="btn sec-add" (click)="addSection()"><crm-i m="add" [s]="16" />Section</button>
+                <button type="button" class="btn sec-add" (click)="addSection()"><app-i m="add" [s]="16" />Section</button>
                 @if (unplaced().length) {
                   <section class="sec tray" (dragover)="$event.preventDefault()" (drop)="dropInto(-1, -1)">
-                    <div class="sec-h"><b>{{ t('setup.sections.tray', '{n, plural, one {# field not on the page} other {# fields not on the page}}', { n: unplaced().length }) }}</b><crm-info text="These fields are kept, and shown nowhere on a record." /></div><p class="meta tray-how">{{ t('setup.sections.tray_how', 'Drag one into a section, or press it to put it at the end of the last.') }}</p>
-                    <ul class="chips">@for (name of unplaced(); track name) {<li><button type="button" class="chip" draggable="true" (dragstart)="dragging = { s: -1, f: unplaced().indexOf(name), name }" (click)="place(name)"><crm-i m="add" [s]="12" [b]="true" />{{ label(name) }}</button></li>}</ul>
+                    <div class="sec-h"><b>{{ t('setup.sections.tray', '{n, plural, one {# field not on the page} other {# fields not on the page}}', { n: unplaced().length }) }}</b><app-info text="These fields are kept, and shown nowhere on a record." /></div><p class="meta tray-how">{{ t('setup.sections.tray_how', 'Drag one into a section, or press it to put it at the end of the last.') }}</p>
+                    <ul class="chips">@for (name of unplaced(); track name) {<li><button type="button" class="chip" draggable="true" (dragstart)="dragging = { s: -1, f: unplaced().indexOf(name), name }" (click)="place(name)"><app-i m="add" [s]="12" [b]="true" />{{ label(name) }}</button></li>}</ul>
                   </section>
                 }
               </div>
-              <crm-pop #mover role="menu">
+              <app-pop #mover role="menu">
                 <p class="cmenu-h">Move to</p>
                 @for (s of sections(); track $index; let si = $index) {<button type="button" role="menuitem" (click)="moveTo(si)">{{ s.label }}</button>}
                 <hr /><button type="button" role="menuitem" (click)="moveTo(-1)">Off the page</button>
-              </crm-pop>
-              <crm-pop #secPop role="menu">
-                <button type="button" role="menuitem" (click)="dropSection(secMenu)"><crm-i m="delete" [s]="18" />Remove@if (sections()[secMenu]?.fields?.length; as n) {<span class="meta">{{ n }} {{ n === 1 ? 'field leaves' : 'fields leave' }} the page</span>}</button>
-              </crm-pop>
+              </app-pop>
+              <app-pop #secPop role="menu">
+                <button type="button" role="menuitem" (click)="dropSection(secMenu)"><app-i m="delete" [s]="18" />Remove@if (sections()[secMenu]?.fields?.length; as n) {<span class="meta">{{ n }} {{ n === 1 ? 'field leaves' : 'fields leave' }} the page</span>}</button>
+              </app-pop>
               <ng-container *ngTemplateOutlet="savebar; context: { $implicit: 'sections' }" />
             }
             @case ('columns') {
@@ -206,32 +206,32 @@ export class NewObject {
                 <ol class="colh" role="row" [style.--n]="columns().length">
                   @for (c of columns(); track c; let i = $index) {
                     <li role="columnheader" draggable="true" (dragstart)="dragCol = i" (dragover)="$event.preventDefault()" (drop)="dropCol(i)">
-                      <button type="button" class="vgrip" [attr.aria-label]="'Move ' + label(c) + ' with the arrow keys'" (keydown)="moveCol($event, i)"><crm-i m="drag" [s]="14" /></button>
+                      <button type="button" class="vgrip" [attr.aria-label]="'Move ' + label(c) + ' with the arrow keys'" (keydown)="moveCol($event, i)"><app-i m="drag" [s]="14" /></button>
                       <span class="cl">{{ label(c) }}</span>
-                      <button type="button" class="btn quiet sm icon" [attr.aria-label]="'Take ' + label(c) + ' off'" (click)="columns.set(columns().filter(x => x !== c))"><crm-i m="close" [s]="12" [b]="true" /></button>
+                      <button type="button" class="btn quiet sm icon" [attr.aria-label]="'Take ' + label(c) + ' off'" (click)="columns.set(columns().filter(x => x !== c))"><app-i m="close" [s]="12" [b]="true" /></button>
                     </li>
                   }
                 </ol>
                 @for (r of sample(); track r['id']) {
-                  <div class="colr" role="row" [style.--n]="columns().length">@for (c of columns(); track c) {<span role="cell">@if (fieldOf(c); as f) {<crm-value [object]="o()!.name" [field]="f" [rec]="r" [plain]="true" />}</span>}</div>
+                  <div class="colr" role="row" [style.--n]="columns().length">@for (c of columns(); track c) {<span role="cell">@if (fieldOf(c); as f) {<app-value [object]="o()!.name" [field]="f" [rec]="r" [plain]="true" />}</span>}</div>
                 }
               </div>
               <ol class="sheet cols only-phone">
                 @for (c of columns(); track c; let i = $index) {
                   <li draggable="true" (dragstart)="dragCol = i" (dragover)="$event.preventDefault()" (drop)="dropCol(i)">
-                    <button type="button" class="vgrip" [attr.aria-label]="'Move ' + label(c) + ' with the arrow keys'" (keydown)="moveCol($event, i)"><crm-i m="drag" [s]="16" /></button>
+                    <button type="button" class="vgrip" [attr.aria-label]="'Move ' + label(c) + ' with the arrow keys'" (keydown)="moveCol($event, i)"><app-i m="drag" [s]="16" /></button>
                     <span class="cn">{{ i + 1 }}</span><app-tg [type]="type(c)" /><span class="cl">{{ label(c) }}</span>
-                    <button type="button" class="btn quiet sm icon" [attr.aria-label]="'Take ' + label(c) + ' off'" (click)="columns.set(columns().filter(x => x !== c))"><crm-i m="close" [s]="14" [b]="true" /></button>
+                    <button type="button" class="btn quiet sm icon" [attr.aria-label]="'Take ' + label(c) + ' off'" (click)="columns.set(columns().filter(x => x !== c))"><app-i m="close" [s]="14" [b]="true" /></button>
                   </li>
                 }
               </ol>
               <div class="addcols">
-                <button type="button" class="btn sm" #ac [disabled]="!addable().length" aria-haspopup="menu" (click)="addPop.toggle(ac)"><crm-i m="add" [s]="16" />Column</button>
-                <crm-info [text]="'What every list of ' + o()!.plural_label.toLowerCase() + ' starts with, in order. People can change their own lists; these are where each starts, in the All view.'" />
+                <button type="button" class="btn sm" #ac [disabled]="!addable().length" aria-haspopup="menu" (click)="addPop.toggle(ac)"><app-i m="add" [s]="16" />Column</button>
+                <app-info [text]="'What every list of ' + o()!.plural_label.toLowerCase() + ' starts with, in order. People can change their own lists; these are where each starts, in the All view.'" />
               </div>
-              <crm-pop #addPop role="menu">
+              <app-pop #addPop role="menu">
                 @for (f of addable(); track f.name) {<button type="button" role="menuitem" (click)="columns.set([...columns(), f.name]); addPop.close()"><app-tg [type]="f.type" />{{ f.label }}</button>}
-              </crm-pop>
+              </app-pop>
               <ng-container *ngTemplateOutlet="savebar; context: { $implicit: 'columns' }" />
             }
             @case ('rules') {
@@ -250,7 +250,7 @@ export class NewObject {
 
     <ng-template #savebar let-what>
       @if (dirty() === what) {
-        <div class="savebar" role="status">@if (problem()) {<span class="form-error"><crm-i m="late" [s]="16" />{{ problem() }}</span>} @else {<span class="meta">Not saved</span>}
+        <div class="savebar" role="status">@if (problem()) {<span class="form-error"><app-i m="late" [s]="16" />{{ problem() }}</span>} @else {<span class="meta">Not saved</span>}
           <button type="button" class="btn quiet" (click)="reset()">Undo</button><button type="button" class="btn primary" (click)="saveLayout(what)">Save</button>
         </div>
       }

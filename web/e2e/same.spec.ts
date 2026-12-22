@@ -30,7 +30,7 @@ test('what waits is one number everywhere, a group of pairs one decision: the qu
     expect((await (await page.request.get('/api/same/figures')).json()).waiting, who).toBe(groups);
     await page.goto('/duplicates');
     await expect(page.locator('h1', { hasText: 'Duplicates' })).toBeVisible();
-    if (groups) await expect(page.locator('.dq-head crm-count')).toHaveText(String(groups));
+    if (groups) await expect(page.locator('.dq-head app-count')).toHaveText(String(groups));
     // The list is one row a decision: a group of three records is one row that says so.
     if (groups && !phone()) {
       await expect(page.locator('.dq-list > li')).toHaveCount(groups);
@@ -269,7 +269,7 @@ test('two picked from a record’s menu merge with the result shown and a value 
   await expect(page.getByText(/^Merged into/)).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`/o/contact/${one.id}$`));
   // The two had one name: the line names the one absorbed as another of it, and is the one Undo.
-  const line = page.locator('crm-same-line');
+  const line = page.locator('app-same-line');
   await expect(line.getByText(`Merged in another Lena ${last}`)).toBeVisible();
   await expect(line).not.toContainText(`Merged in Lena ${last}`);
   // One toast, with its Undo, whichever way the merge was made.
@@ -295,7 +295,7 @@ test('two picked from a record’s menu merge with the result shown and a value 
   // The demo's own merge, Tom's of two days ago: the line, and what an undo says before it is pressed.
   const wok = (await (await page.request.get(`/api/records/account?fields=name&q=${encodeURIComponent('Golden Wok')}&limit=5`)).json()).records.find((r: { name: string }) => r.name === 'Golden Wok');
   await page.goto(`/o/account/${wok.id}`);
-  const theirs = page.locator('crm-same-line');
+  const theirs = page.locator('app-same-line');
   await expect(theirs.getByText('Merged in Golden Wok Restaurant')).toBeVisible();
   await theirs.getByRole('button', { name: 'Undo' }).click();
   await expect(page.getByText(/Anything added since stays on the one that stayed/)).toBeVisible();

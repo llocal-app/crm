@@ -52,10 +52,10 @@ export function symbols(text: string): string {
       <textarea #box class="mono" [rows]="rows()" spellcheck="false" autocapitalize="off" autocomplete="off" [id]="inputId()" [attr.aria-label]="label() || null" [placeholder]="placeholder()" [value]="value()" [class.invalid]="!!error()"
         [attr.aria-invalid]="!!error()" [attr.aria-describedby]="inputId() + '-says'" (input)="type(box)" (keyup)="caret.set(box.selectionStart)" (click)="caret.set(box.selectionStart)" (focus)="focused.set(true); caret.set(box.selectionStart)"></textarea>
       @if (error() && pos()) {<pre class="fx-m mono" aria-hidden="true">{{ parts()[0] }}<mark #at>{{ parts()[1] }}</mark>{{ parts()[2] }}</pre>}
-      @if (value()) {<button type="button" class="fx-x" [attr.aria-label]="t('formula.clear', 'Clear it')" [title]="t('formula.clear', 'Clear it')" (pointerdown)="$event.preventDefault()" (click)="clear(box)"><crm-i m="close" [s]="12" [b]="true" /></button>}
+      @if (value()) {<button type="button" class="fx-x" [attr.aria-label]="t('formula.clear', 'Clear it')" [title]="t('formula.clear', 'Clear it')" (pointerdown)="$event.preventDefault()" (click)="clear(box)"><app-i m="close" [s]="12" [b]="true" /></button>}
     </div>
     <div class="fx-says" [id]="inputId() + '-says'" aria-live="polite" [style.--x.px]="x()">
-      @if (error(); as e) {<crm-late [class.at]="!!pos()">{{ e }}</crm-late>} @else if (ok() && value().trim()) {<span class="fok"><crm-i m="done" [s]="14" [b]="true" />{{ ok() }}</span>}
+      @if (error(); as e) {<app-late [class.at]="!!pos()">{{ e }}</app-late>} @else if (ok() && value().trim()) {<span class="fok"><app-i m="done" [s]="14" [b]="true" />{{ ok() }}</span>}
     </div>
     @if (focused() && offers().length) {
       <div class="fx-offer" role="group" aria-label="Put a field in">@if (help()) {<span class="meta">{{ t('formula.fields', 'Fields') }}</span>}@for (f of offers(); track f.name) {<button type="button" class="chip" tabindex="-1" [title]="f.name" (pointerdown)="$event.preventDefault()" (click)="insert(box, token(f))">{{ f.label }}</button>}</div>

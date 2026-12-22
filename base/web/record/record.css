@@ -111,7 +111,7 @@ input[type="checkbox"].mixed{border-color:var(--accent-fill);background:var(--ac
 .cv-opt.on{background:var(--accent-wash);box-shadow:inset 0 0 0 1.5px var(--accent-ink)}
 /* With no contact to choose among, the new one is a plain row with its tick. */
 .cv-one{display:flex;align-items:center;gap:10px;min-height:42px;padding:6px 12px}
-.cv-one>crm-i{color:var(--accent-ink)}
+.cv-one>app-i{color:var(--accent-ink)}
 .pop-f{display:flex;justify-content:flex-end;gap:6px}
 .details .card-h{min-height:44px}
 .stagechange{display:inline-flex;align-items:center;gap:8px}
@@ -289,7 +289,7 @@ span.hd-sub{color:var(--ink-mute)}
 .fl-r .lkv.mid{display:inline;white-space:normal;overflow-wrap:anywhere}
 .fl-r .lkv.mid>span:first-child{overflow:visible}
 .fl-r .lkv.mid wbr{display:inline}
-.fl-r dd>crm-value:has(.mid){overflow:visible;white-space:normal}
+.fl-r dd>app-value:has(.mid){overflow:visible;white-space:normal}
 .cst.fresh .state-a{margin-top:4px}
 
 /* ---- The head: the name, whose it is and where it belongs in one quiet line; the few values that matter at its right. */
@@ -332,7 +332,7 @@ button.hd-own .i{color:var(--ink-mute)}
 /* A met need's value, said whole where it fits and cut where it does not; pressed, it is changed there. */
 .needb.said{min-width:0;max-width:44ch;text-align:start}
 .needb.said .needs{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.needb.said .needs>crm-i{vertical-align:-2px;margin-inline-end:4px}
+.needb.said .needs>app-i{vertical-align:-2px;margin-inline-end:4px}
 .hng-m{display:none}
 .fixpop{width:300px}
 .clf{display:grid;gap:12px}
@@ -442,10 +442,10 @@ input.chipin.grow{flex:1 1 140px;width:auto}
 .fl-r{display:grid;grid-template-columns:subgrid;grid-column:1/-1;align-items:center;min-height:34px}
 .fl-r dt{display:flex;align-items:center;gap:6px;min-width:0;color:var(--ink-mute);overflow-wrap:anywhere}
 .fl-r dd{position:relative;display:flex;align-items:center;gap:6px;min-width:0;margin:0;font-weight:var(--weight-medium);overflow-wrap:anywhere}
-.fl-r dd>crm-value{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fl-r dd>app-value{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fl-r.long{grid-template-columns:minmax(0,1fr);gap:2px;padding:6px 0}
 .fl-r.long dd{font-weight:var(--weight-normal);color:var(--ink-soft)}
-.fl-r.long dd>crm-value{white-space:normal}
+.fl-r.long dd>app-value{white-space:normal}
 .fl .pen{position:static;translate:none;flex:none;opacity:0}
 /* A row being changed: its name stays level with the box, however much stands under it. */
 .fl-r:has(.fe){align-items:start;padding-block:3px}
@@ -506,7 +506,7 @@ input.chipin.grow{flex:1 1 140px;width:auto}
 .cv-b h3 .sw{margin-left:auto}
 .cv-t{display:grid;flex:1;min-width:0}
 .cv-find{padding:0;box-shadow:none}
-.cv-find crm-lookup{flex:1}
+.cv-find app-lookup{flex:1}
 .cv-find .lk input{width:100%;min-height:42px;padding:8px 12px 8px 38px;border:1px solid var(--rule-strong);border-radius:var(--radius);background:var(--surface);font:inherit}
 .cv-deal{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
 .cv-deal .field:first-child{grid-column:1/-1}
@@ -641,7 +641,7 @@ a.rel-sum .meta{font-weight:var(--weight-medium)}
 /* On a phone the stage card's stage is pressed to move it: a menu of the steps, each by its mark. */
 .pm-st{display:inline-flex;align-items:center;gap:10px;min-height:var(--tap);margin-block:-8px;padding-inline:4px;border-radius:10px;font:inherit;font-weight:var(--weight-strong);color:var(--ink);cursor:pointer}
 .pm-st small{color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium)}
-.pm-st>crm-i{color:var(--ink-mute)}
+.pm-st>app-i{color:var(--ink-mute)}
 /* A lead's score is pressed for what earned it. */
 button.heat,button.pm-heat{font:inherit;color:inherit;cursor:pointer;border-radius:10px;padding-inline:4px;margin-inline:-4px}
 @media (hover:hover){button.heat:hover,button.pm-heat:hover{background:var(--wash)}}
@@ -653,7 +653,7 @@ button.heat,button.pm-heat{font:inherit;color:inherit;cursor:pointer;border-radi
 .heat-r b{font-variant-numeric:tabular-nums;color:var(--ink)}
 /* An amount its products make: their glyph before it, and a press that says so and leads to them. */
 button.hd-amt.from{display:inline-flex;align-items:center;gap:6px;border-radius:10px;padding-inline:4px;color:var(--ink);font-family:inherit;cursor:pointer}
-button.hd-amt.from>crm-i{color:var(--ink-mute)}
+button.hd-amt.from>app-i{color:var(--ink-mute)}
 button.hd-amt.from>.meta{align-self:flex-end;margin-block-end:4px;font-weight:var(--weight-medium);letter-spacing:0}
 .quietb{cursor:pointer;border-radius:8px}
 /* What quiet means hangs under it in a narrow card, clear of the name and whose it is. */
@@ -671,7 +671,7 @@ button.hd-amt.from>.meta{align-self:flex-end;margin-block-end:4px;font-weight:va
 .pm-st{flex:0 1 auto;min-width:0;gap:6px;padding:6px 8px 6px 10px;border-radius:var(--radius-full);box-shadow:inset 0 0 0 1px var(--rule-strong)}
 .pm-st .stg{width:30px}
 .pm-st>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pm-st>crm-stage,.pm-st>small,.pm-st>crm-i{flex:none}
+.pm-st>app-stage,.pm-st>small,.pm-st>app-i{flex:none}
 /* A phone has no room for the kinds beside Earlier: they stand under it, a strip of their words that slides, fading at its edge. */
 .tl-h:has(.tl-f){flex-wrap:wrap;row-gap:8px}
 @media (max-width:639.98px){

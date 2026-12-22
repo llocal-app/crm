@@ -183,7 +183,7 @@ const said = (tone: Tone) => ({ ok: t('move.said.done', 'Done'), now: t('move.sa
     <ol class="mv-track" [attr.aria-label]="t('move.track', 'The move, step by step')" [style.--n]="steps().length">
       @for (s of steps(); track s.id) {
         <li [class]="s.tone" [attr.aria-current]="s.tone === 'now' || s.tone === 'waits' ? 'step' : null">
-          <span class="mv-node">@if (s.tone === 'ok') {<crm-i m="done" [s]="12" [b]="true" />}</span>
+          <span class="mv-node">@if (s.tone === 'ok') {<app-i m="done" [s]="12" [b]="true" />}</span>
           <b>{{ s.name }}</b><span class="sr-only">{{ said(s.tone) }}</span>
           @if (s.note) {<span class="meta">{{ s.note }}</span>}
         </li>

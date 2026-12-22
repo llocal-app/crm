@@ -12,22 +12,22 @@ import { Pop } from '../marks/pop';
  * started, or why not. Opened from the control that asked, as any menu is.
  */
 @Component({
-  selector: 'crm-run-flow',
+  selector: 'app-run-flow',
   imports: [Glyph, Pop, RouterLink],
   template: `
-    <crm-pop #p role="menu" [label]="t('flow.run_a_flow', 'Run a flow')" align="right">
-      <p class="cmenu-head rf-h"><crm-i m="by-hand" [s]="18" /><b>{{ ids().length > 1 ? t('flow.run_on_n', 'Run a flow on {n, plural, one {# record} other {# records}}', { n: ids().length }) : t('flow.run_a_flow', 'Run a flow') }}</b></p>
+    <app-pop #p role="menu" [label]="t('flow.run_a_flow', 'Run a flow')" align="right">
+      <p class="cmenu-head rf-h"><app-i m="by-hand" [s]="18" /><b>{{ ids().length > 1 ? t('flow.run_on_n', 'Run a flow on {n, plural, one {# record} other {# records}}', { n: ids().length }) : t('flow.run_a_flow', 'Run a flow') }}</b></p>
       @if (failed()) {
         <p class="rf-say" role="alert">{{ failed() }}</p>
       } @else if (!flows()) {
         <p class="rf-say meta" role="status">{{ t('common.loading', 'Loading') }}</p>
       } @else if (!flows()!.length) {
         <p class="rf-say meta">{{ t('flow.none_by_hand', 'No flow here is one you may run by hand.') }}</p>
-        @if (api.admin()) {<a role="menuitem" routerLink="/setup/flows"><crm-i m="flow" [s]="18" />{{ t('flow.go_flows', 'Flows in Setup') }}</a>}
+        @if (api.admin()) {<a role="menuitem" routerLink="/setup/flows"><app-i m="flow" [s]="18" />{{ t('flow.go_flows', 'Flows in Setup') }}</a>}
       } @else {
-        @for (f of flows(); track f.id) {<button type="button" role="menuitem" [disabled]="busy()" (click)="run(f)"><crm-i m="flow" [s]="18" />{{ f.name }}</button>}
+        @for (f of flows(); track f.id) {<button type="button" role="menuitem" [disabled]="busy()" (click)="run(f)"><app-i m="flow" [s]="18" />{{ f.name }}</button>}
       }
-    </crm-pop>
+    </app-pop>
   `,
   styles: `.rf-h{margin:0}.rf-say{margin:0;padding:6px 10px 10px;max-width:300px}`,
 })

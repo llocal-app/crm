@@ -107,7 +107,7 @@ muted colours outside the contract.
 
 Every glyph and mark is an entry in the dictionary in the code, `base/web/marks/marks.ts` (what
 it draws, what it means, what kind of shape it is). A screen asks for a glyph by its meaning
-(`<crm-i m="call" />`) and for a mark by its component (`<crm-stage>`, `<crm-late>`), never by
+(`<app-i m="call" />`) and for a mark by its component (`<app-stage>`, `<app-late>`), never by
 a class name. A meaning the dictionary lacks does not compile. The glyph table and the few marks
 the shell itself draws are in `marks-shell.ts`, with the shell's drawings in `glyphs-shell.css`:
 the first load carries only these. Every other drawing is in `glyphs.css`, which a screen's glyph

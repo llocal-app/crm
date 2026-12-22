@@ -14,7 +14,7 @@ export * from './marks-shell';
  * first time one is drawn. Its exportAs gives it an id of its own: Angular keys a component's
  * styles by a hash of its shape, which its styles are not part of, and this one is shaped as the shell's.
  */
-@Component({ selector: 'crm-i', exportAs: 'glyph', template: '', styleUrl: './glyphs.css', encapsulation: ViewEncapsulation.None })
+@Component({ selector: 'app-i', exportAs: 'glyph', template: '', styleUrl: './glyphs.css', encapsulation: ViewEncapsulation.None })
 export class Glyph extends ShellGlyph {}
 
 // [class, name, kind]: the marks that are drawn. No two share a kind.
@@ -62,7 +62,7 @@ export const marks = [
  * so no two stages look alike; one green bar is won; all hollow is lost. A bare number is of four.
  */
 @Component({
-  selector: 'crm-stage',
+  selector: 'app-stage',
   host: { class: 'stg', '[class.won]': 'n() === "won"', '[class.lost]': 'n() === "lost" || n() === 0 || $any(n())[0] === 0', role: 'img', '[attr.aria-label]': 'label()' },
   template: `@if (n() === 'won') {<i></i>} @else {@for (d of dashes(); track $index) {<i [class.on]="d"></i>}}`,
 })
@@ -76,30 +76,30 @@ export class StageMark {
 }
 
 /** How long since anyone touched it; the amber dot when stalled. */
-@Component({ selector: 'crm-age', host: { class: 'age', '[class.stale]': 'stale()' }, template: `@if (stale()) {<i></i>}<ng-content />` })
+@Component({ selector: 'app-age', host: { class: 'age', '[class.stale]': 'stale()' }, template: `@if (stale()) {<i></i>}<ng-content />` })
 export class Age {
   readonly stale = input(false);
 }
 
 /** Overdue or failed: the one red, always with what or when. */
-@Component({ selector: 'crm-late', imports: [Glyph], host: { class: 'late' }, template: `<crm-i m="late" [s]="14" [b]="true" /><ng-content />` })
+@Component({ selector: 'app-late', imports: [Glyph], host: { class: 'late' }, template: `<app-i m="late" [s]="14" [b]="true" /><ng-content />` })
 export class Late {}
 
 /** How likely: the disc, with its percent. */
-@Component({ selector: 'crm-likely', host: { class: 'likely', '[style.--p]': 'p()', role: 'img', '[attr.aria-label]': 'p() + "% likely"' }, template: `<i></i>{{ p() }}%` })
+@Component({ selector: 'app-likely', host: { class: 'likely', '[style.--p]': 'p()', role: 'img', '[attr.aria-label]': 'p() + "% likely"' }, template: `<i></i>{{ p() }}%` })
 export class Likely {
   readonly p = input.required<number>();
 }
 
 /** A share of a whole: the thin bar; its count stands beside it. */
-@Component({ selector: 'crm-share', host: { class: 'share', '[style.--p]': 'p()', role: 'img', '[attr.aria-label]': 'p() + "%"' }, template: `<i></i>` })
+@Component({ selector: 'app-share', host: { class: 'share', '[style.--p]': 'p()', role: 'img', '[attr.aria-label]': 'p() + "%"' }, template: `<i></i>` })
 export class Share {
   readonly p = input.required<number>();
 }
 
 /** A lead's score: a half ring filled as far as the score goes, out of a hundred; its word and number beside it. */
 @Component({
-  selector: 'crm-score',
+  selector: 'app-score',
   host: { class: 'lscore', role: 'img', '[attr.aria-label]': '"Scores " + n()' },
   template: `<svg viewBox="0 0 24 14" aria-hidden="true"><path d="M3 12a9 9 0 0 1 18 0" /><path class="on" d="M3 12a9 9 0 0 1 18 0" pathLength="100" [attr.stroke-dasharray]="n() + ' 100'" /></svg>`,
 })
@@ -112,10 +112,10 @@ export class Score {
  * task's hollow circle; amber once it runs out within the hours At risk counts. Past its time it is the late mark.
  */
 @Component({
-  selector: 'crm-clock',
+  selector: 'app-clock',
   imports: [Glyph],
   host: { '[class]': 'p() <= 0 ? "late" : soon() ? "sla low" : "sla"' },
-  template: `@if (p() <= 0) {<crm-i m="late" [s]="14" [b]="true" />} @else {<svg class="ring" viewBox="0 0 16 16" aria-hidden="true" [style.--p]="p()"><path d="M6 1.25h4M8 1.25V3.5" /><circle class="tr" cx="8" cy="9.75" r="5.25" /><circle cx="8" cy="9.75" r="5.25" pathLength="100" transform="rotate(-90 8 9.75)" [attr.stroke-dasharray]="p() + ' 100'" [attr.stroke-dashoffset]="p() - 100" /></svg>}<ng-content />`,
+  template: `@if (p() <= 0) {<app-i m="late" [s]="14" [b]="true" />} @else {<svg class="ring" viewBox="0 0 16 16" aria-hidden="true" [style.--p]="p()"><path d="M6 1.25h4M8 1.25V3.5" /><circle class="tr" cx="8" cy="9.75" r="5.25" /><circle cx="8" cy="9.75" r="5.25" pathLength="100" transform="rotate(-90 8 9.75)" [attr.stroke-dasharray]="p() + ' 100'" [attr.stroke-dashoffset]="p() - 100" /></svg>}<ng-content />`,
 })
 export class Clock {
   /** How full: its counted time left against the promise's length. */
@@ -127,10 +127,10 @@ export class Clock {
 const priorities: Record<string, Meaning> = { urgent: 'urgent', high: 'high', low: 'low' };
 /** Priority: a solid shape in ink. Normal has no mark. */
 @Component({
-  selector: 'crm-priority',
+  selector: 'app-priority',
   imports: [Glyph],
   host: { '[class]': 'glyph() ? "pr " + glyph() : "sr-only"', '[title]': 'level() + " priority"' },
-  template: `@if (glyph(); as g) {<crm-i [m]="g" [s]="16" />}<span class="sr-only">{{ level() }}</span>`,
+  template: `@if (glyph(); as g) {<app-i [m]="g" [s]="16" />}<span class="sr-only">{{ level() }}</span>`,
 })
 export class Priority {
   readonly level = input.required<string>();
@@ -139,10 +139,10 @@ export class Priority {
 
 /** A status: the word in a pill of its tone (new, open, pending, hold, solved, closed). */
 @Component({
-  selector: 'crm-status',
+  selector: 'app-status',
   imports: [Glyph],
   host: { '[class]': '"st " + tone()' },
-  template: `@if (tone() === 'solved') {<crm-i m="done" [s]="12" [b]="true" />}<ng-content />`,
+  template: `@if (tone() === 'solved') {<app-i m="done" [s]="12" [b]="true" />}<ng-content />`,
 })
 export class Status {
   readonly tone = input.required<string>();
@@ -150,27 +150,27 @@ export class Status {
 
 /** A task's circle: hollow to do, ticked when done. The only hollow circle. */
 @Component({
-  selector: 'crm-task',
+  selector: 'app-task',
   imports: [Glyph],
   host: { class: 'tk', '[class.done]': 'done()' },
-  template: `@if (done()) {<crm-i m="done" [s]="12" [b]="true" />}`,
+  template: `@if (done()) {<app-i m="done" [s]="12" [b]="true" />}`,
 })
 export class TaskMark {
   readonly done = input(false);
 }
 
 /** Nothing here yet: a plus and the word for what to add. */
-@Component({ selector: 'crm-add', imports: [Glyph], host: { class: 'addone' }, template: `<crm-i m="add" [s]="12" [b]="true" /><ng-content />` })
+@Component({ selector: 'app-add', imports: [Glyph], host: { class: 'addone' }, template: `<app-i m="add" [s]="12" [b]="true" /><ng-content />` })
 export class Add {}
 
-@Component({ selector: 'crm-req', host: { class: 'req', title: 'Required' }, template: `*` })
+@Component({ selector: 'app-req', host: { class: 'req', title: 'Required' }, template: `*` })
 export class Req {}
 
 /** (i): an explanation behind a press, and on a computer behind the pointer too. */
 @Component({
-  selector: 'crm-info',
+  selector: 'app-info',
   imports: [Glyph],
-  template: `<button type="button" class="tip" [attr.aria-label]="text()" [attr.aria-expanded]="below() ? open() : null" (click)="open.set(!open())" (blur)="!below() && open.set(false)" (keydown.escape)="(open() || over()) && shut($event)" (pointerenter)="near($event, true)" (pointerleave)="near($event, false)"><crm-i m="info" [s]="12" [b]="true" />@if ((open() || over()) && !below()) {<span class="ipop" role="tooltip" #pop>{{ text() }}</span>}</button>`,
+  template: `<button type="button" class="tip" [attr.aria-label]="text()" [attr.aria-expanded]="below() ? open() : null" (click)="open.set(!open())" (blur)="!below() && open.set(false)" (keydown.escape)="(open() || over()) && shut($event)" (pointerenter)="near($event, true)" (pointerleave)="near($event, false)"><app-i m="info" [s]="12" [b]="true" />@if ((open() || over()) && !below()) {<span class="ipop" role="tooltip" #pop>{{ text() }}</span>}</button>`,
 })
 export class Info {
   readonly text = input.required<string>();
@@ -196,31 +196,31 @@ export class Info {
 }
 
 /** What it was, what it is. */
-@Component({ selector: 'crm-was', imports: [Glyph], host: { class: 'wasw' }, template: `<span class="was">{{ old() }}</span> <crm-i m="then" [s]="12" [b]="true" /> <b><ng-content /></b>` })
+@Component({ selector: 'app-was', imports: [Glyph], host: { class: 'wasw' }, template: `<span class="was">{{ old() }}</span> <app-i m="then" [s]="12" [b]="true" /> <b><ng-content /></b>` })
 export class Was {
   readonly old = input.required<string>();
 }
 
 /** A field the viewer's role may not see. */
-@Component({ selector: 'crm-hidden', imports: [Glyph], host: { class: 'hid', title: 'Hidden from your role' }, template: `<crm-i m="hidden" [s]="16" /><ng-content />` })
+@Component({ selector: 'app-hidden', imports: [Glyph], host: { class: 'hid', title: 'Hidden from your role' }, template: `<app-i m="hidden" [s]="16" /><ng-content />` })
 export class Hidden {}
 
-/** A skill: what a case needs of whoever takes it, and what a person holds. <crm-skill>Spanish</crm-skill> */
-@Component({ selector: 'crm-skill', imports: [Glyph], host: { class: 'skc' }, template: `<crm-i m="skill" [s]="12" /><span><ng-content /></span>` })
+/** A skill: what a case needs of whoever takes it, and what a person holds. <app-skill>Spanish</app-skill> */
+@Component({ selector: 'app-skill', imports: [Glyph], host: { class: 'skc' }, template: `<app-i m="skill" [s]="12" /><span><ng-content /></span>` })
 export class SkillMark {}
 
 /** Against the pace: ahead is green, behind amber; a change that is neither better nor worse by itself, ink. The words say against what. */
-@Component({ selector: 'crm-delta', host: { '[class]': '"delta " + tone()' }, template: `<ng-content />` })
+@Component({ selector: 'app-delta', host: { '[class]': '"delta " + tone()' }, template: `<ng-content />` })
 export class Delta {
   readonly tone = input.required<'good' | 'bad' | 'plain'>();
 }
 
 /** What a stage needs: done, a tick; must be done before the move, the blocks glyph in bold; worth doing, a dot. */
 @Component({
-  selector: 'crm-needs',
+  selector: 'app-needs',
   imports: [Glyph],
   host: { '[class]': '"needs " + kind()' },
-  template: `@if (kind() === 'done') {<crm-i m="done" [s]="14" [b]="true" />} @else if (kind() === 'blocks') {<crm-i m="blocks" [s]="16" />} @else {<i class="soft"></i>}<ng-content />`,
+  template: `@if (kind() === 'done') {<app-i m="done" [s]="14" [b]="true" />} @else if (kind() === 'blocks') {<app-i m="blocks" [s]="16" />} @else {<i class="soft"></i>}<ng-content />`,
 })
 export class Needs {
   readonly kind = input.required<'done' | 'blocks' | 'reminds'>();
@@ -228,17 +228,17 @@ export class Needs {
 
 /** An agent did this: the dark tile with the spark; beside a value an agent changed, the spark alone. */
 @Component({
-  selector: 'crm-agent',
+  selector: 'app-agent',
   imports: [Glyph],
   host: { '[class]': 'mini() ? "agtm" : "agt"', role: 'img', '[attr.aria-label]': '"An agent"', '[attr.title]': 'mini() ? null : "Done by an agent"' },
-  template: `<crm-i m="agent" [s]="mini() ? 12 : 14" />`,
+  template: `<app-i m="agent" [s]="mini() ? 12 : 14" />`,
 })
 export class Agent {
   readonly mini = input(false);
 }
 
 /** A file, by its kind: the letters of its ending in a box. */
-@Component({ selector: 'crm-file', host: { class: 'ftype' }, template: `{{ letters() }}` })
+@Component({ selector: 'app-file', host: { class: 'ftype' }, template: `{{ letters() }}` })
 export class FileMark {
   readonly name = input.required<string>();
   protected readonly letters = computed(() => (/\.([a-z0-9]{1,4})$/i.exec(this.name())?.[1] ?? 'file').toUpperCase());
@@ -250,7 +250,7 @@ export const accessVerbs = ['see', 'create', 'change', 'delete'];
 export const mayDo = (can: boolean[]) => accessVerbs.filter((_, i) => can[i]).join(', ') || 'nothing';
 /** Access: four rising steps, each filled where a role may do its verb: see, create, change, delete. As far as n, or each of can. */
 @Component({
-  selector: 'crm-steps',
+  selector: 'app-steps',
   host: { class: 'steps', role: 'img', '[attr.aria-label]': 'label() || "May " + say()' },
   template: `@for (on of on(); track $index) {<i [class.on]="on"></i>}`,
 })
@@ -263,21 +263,21 @@ export class Steps {
 }
 
 /** A picklist value's own colour: one of three muted swatches, or none. */
-@Component({ selector: 'crm-swatch', host: { '[class]': '"swatch " + (c() ?? "")', 'aria-hidden': 'true' }, template: `` })
+@Component({ selector: 'app-swatch', host: { '[class]': '"swatch " + (c() ?? "")', 'aria-hidden': 'true' }, template: `` })
 export class Swatch {
   readonly c = input<string | undefined>('');
 }
 
 /** A promise kept: the green tick, with how long it took. */
-@Component({ selector: 'crm-met', imports: [Glyph], host: { class: 'sla met' }, template: `<crm-i m="met" [s]="14" [b]="true" /><ng-content />` })
+@Component({ selector: 'app-met', imports: [Glyph], host: { class: 'sla met' }, template: `<app-i m="met" [s]="14" [b]="true" /><ng-content />` })
 export class Met {}
 
 /** A clock stopped while the customer is asked something: two bars, with the time left. */
-@Component({ selector: 'crm-held', imports: [Glyph], host: { class: 'sla held' }, template: `<crm-i m="held" [s]="14" /><ng-content />` })
+@Component({ selector: 'app-held', imports: [Glyph], host: { class: 'sla held' }, template: `<app-i m="held" [s]="14" /><ng-content />` })
 export class HeldClock {}
 
 /** Rating: the face, with how many of the last ratings were good, or what one was. */
-@Component({ selector: 'crm-rated', imports: [Glyph], host: { class: 'rated' }, template: `<crm-i [m]="bad() ? 'unhappy' : 'rating'" [s]="18" /><ng-content />` })
+@Component({ selector: 'app-rated', imports: [Glyph], host: { class: 'rated' }, template: `<app-i [m]="bad() ? 'unhappy' : 'rating'" [s]="18" /><ng-content />` })
 export class Rated {
   readonly bad = input(false);
 }

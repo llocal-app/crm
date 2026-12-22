@@ -32,7 +32,7 @@ const needsOne = () => t('form.person_needs_one', 'Add a name or an email.');
  * [head], before the close button.
  */
 @Component({
-  selector: 'crm-dialog',
+  selector: 'app-dialog',
   styleUrl: './form.css',
   encapsulation: ViewEncapsulation.None,
   imports: [Glyph],
@@ -40,7 +40,7 @@ const needsOne = () => t('form.person_needs_one', 'Add a name or an email.');
     <dialog #dialog class="dialog" [class.wide]="wide()" [attr.aria-labelledby]="id" (close)="ended(); closed.emit()" (pointerdown)="down = $event.target" (click)="outside($event)">
       <header class="dialog-head">
         <span class="dialog-t" [id]="id"><ng-content select="[head]" /></span>
-        <button type="button" class="btn quiet icon" aria-label="Close" (click)="dialog.close()"><crm-i m="close" /></button>
+        <button type="button" class="btn quiet icon" aria-label="Close" (click)="dialog.close()"><app-i m="close" /></button>
       </header>
       <ng-content />
     </dialog>
@@ -53,7 +53,7 @@ export class Dialog {
   readonly held = input(true);
   readonly closed = output();
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
-  protected readonly id = `crm-dialog-${++dialogs}`;
+  protected readonly id = `app-dialog-${++dialogs}`;
   protected down: EventTarget | null = null;
 
   /**
@@ -104,38 +104,38 @@ export class Dialog {
  * that revealed it, and one a rule blocks holds Save back, saying why.
  * "New" inside a lookup opens this form again for the record looked up to.
  *
- *   <crm-record-form object="contact" [(open)]="adding" (saved)="list.reload()" />
- *   <crm-record-form object="contact" [rec]="contact" [(open)]="editing" />
+ *   <app-record-form object="contact" [(open)]="adding" (saved)="list.reload()" />
+ *   <app-record-form object="contact" [rec]="contact" [(open)]="editing" />
  */
 @Component({
-  selector: 'crm-record-form',
+  selector: 'app-record-form',
   styleUrl: './form.css',
   encapsulation: ViewEncapsulation.None,
   imports: [Dialog, Face, Glyph, Info, InputOf, Late, NgTemplateOutlet, Req, SameWarn, Tile],
   template: `
     @if (o(); as o) {
-      <crm-dialog [open]="open()" [wide]="true" (closed)="open.set(false)">
+      <app-dialog [open]="open()" [wide]="true" (closed)="open.set(false)">
         <ng-container head>
           @if (person()) {
             <!-- Who is being made, as they will be drawn: the dashed circle until they have a name or an address to be known by, which is the one thing a person needs. -->
-            <crm-face [name]="called() || null" />
-            <span class="dialog-who"><h2>{{ rec() ? 'Edit ' + lower(o.label) : 'New ' + lower(o.label) }}</h2>@if (called()) {<span class="meta">{{ called() }}</span>} @else {<span class="meta"><crm-req />{{ t('form.person_needs', 'A name or an email') }}</span>}</span>
+            <app-face [name]="called() || null" />
+            <span class="dialog-who"><h2>{{ rec() ? 'Edit ' + lower(o.label) : 'New ' + lower(o.label) }}</h2>@if (called()) {<span class="meta">{{ called() }}</span>} @else {<span class="meta"><app-req />{{ t('form.person_needs', 'A name or an email') }}</span>}</span>
           } @else {
-            <crm-tile [object]="o.name" /><h2>{{ rec() ? 'Edit ' + lower(o.label) : 'New ' + lower(o.label) }}</h2>
+            <app-tile [object]="o.name" /><h2>{{ rec() ? 'Edit ' + lower(o.label) : 'New ' + lower(o.label) }}</h2>
           }
           @if (wrong(); as n) {
-            <button type="button" class="fix" (click)="toFirst()"><crm-late>{{ n }} to fix</crm-late></button>
+            <button type="button" class="fix" (click)="toFirst()"><app-late>{{ n }} to fix</app-late></button>
           }
         </ng-container>
         <form class="dialog-form" #form (submit)="$event.preventDefault(); save()" (keydown.enter)="onward($event)" novalidate>
           <div class="dialog-body">
             @if (errors()['']; as e) {
-              <p class="form-error" role="alert"><crm-i m="late" [s]="18" />{{ e }}</p>
+              <p class="form-error" role="alert"><app-i m="late" [s]="18" />{{ e }}</p>
             }
             <div class="fgrid">
               @for (f of locked(); track f.name) {
                 <!-- A value its lines make is not typed while it has them: it stands here, saying why, where the person looks for it. -->
-                <div class="field locked"><span class="flabel">{{ f.label }}</span><p class="lockv"><b>{{ api.money(rec()![f.name]) }}</b><span class="meta"><crm-i m="product" [s]="14" />{{ t('form.from_products', 'The total of its products. Change them to change it.') }}</span></p></div>
+                <div class="field locked"><span class="flabel">{{ f.label }}</span><p class="lockv"><b>{{ api.money(rec()![f.name]) }}</b><span class="meta"><app-i m="product" [s]="14" />{{ t('form.from_products', 'The total of its products. Change them to change it.') }}</span></p></div>
               }
               @for (f of main(); track f.name) {
                 <ng-container *ngTemplateOutlet="one; context: { $implicit: f }" />
@@ -149,7 +149,7 @@ export class Dialog {
                   }
                 </div>
               } @else {
-                <button type="button" class="morefields" (click)="more.set(true)"><crm-i m="opens" [s]="12" [b]="true" />{{ restName() }}</button>
+                <button type="button" class="morefields" (click)="more.set(true)"><app-i m="opens" [s]="12" [b]="true" />{{ restName() }}</button>
               }
             }
           </div>
@@ -162,29 +162,29 @@ export class Dialog {
             <button class="btn" [class.primary]="!!rec() || touched()" [disabled]="saving() || !!twins()?.blocked" [title]="twins()?.blocked ? 'One like it is already here' : ''" [attr.aria-describedby]="twins()?.blocked ? 'blocked-' + o.name : null">{{ merges() ? t('form.save_merge', 'Save and merge') : 'Save' }}</button>
           </footer>
         </form>
-      </crm-dialog>
+      </app-dialog>
       <ng-template #one let-f>
         <div class="field" [class.wide]="f.type === 'long_text' || f.type === 'rich_text' || f.type === 'multi_picklist'" [class.tick]="f.type === 'checkbox'">
-          <label [for]="uid + f.name">{{ api.kind(f) === 'percent' ? t('form.in_percent', '{label} (%)', { label: f.label }) : f.label }}@if (f.is_required) {<crm-req />}@if (f.help) {<crm-info [text]="f.help" />}</label>
-          <crm-input [object]="o.name" [field]="f" [rec]="draft()" [for]="uid + f.name" [invalid]="!!errors()[f.name]" [makes]="true" (changed)="set($event)" (make)="making.set({ field: f, name: $event })" />
+          <label [for]="uid + f.name">{{ api.kind(f) === 'percent' ? t('form.in_percent', '{label} (%)', { label: f.label }) : f.label }}@if (f.is_required) {<app-req />}@if (f.help) {<app-info [text]="f.help" />}</label>
+          <app-input [object]="o.name" [field]="f" [rec]="draft()" [for]="uid + f.name" [invalid]="!!errors()[f.name]" [makes]="true" (changed)="set($event)" (make)="making.set({ field: f, name: $event })" />
           @if (errors()[f.name]; as e) {
-            <p class="field-error" role="alert"><crm-i m="late" [s]="14" [b]="true" />{{ e }}</p>
+            <p class="field-error" role="alert"><app-i m="late" [s]="14" [b]="true" />{{ e }}</p>
           } @else if (f.problem) {
-            <p class="field-error"><crm-i m="late" [s]="14" [b]="true" />{{ f.problem }}</p>
+            <p class="field-error"><app-i m="late" [s]="14" [b]="true" />{{ f.problem }}</p>
           }
           @if (f.name === 'end_at' && timed() && !errors()[f.name]) {
             @if (draft()['start_at'] && draft()['end_at'] && draft()['end_at'] <= draft()['start_at']) {
-              <p class="clash" role="alert"><crm-i m="warns" [s]="14" [b]="true" />{{ t('form.ends_first', 'It ends before it starts') }}</p>
+              <p class="clash" role="alert"><app-i m="warns" [s]="14" [b]="true" />{{ t('form.ends_first', 'It ends before it starts') }}</p>
             }
             @for (c of clash(); track c['id']) {
-              <p class="clash"><crm-i m="event" [s]="14" [b]="true" /><span>{{ t('form.clashes', 'At the same time as {subject} at {time}', { subject: c['subject'], time: timeOf(c['start_at']) }) }}</span></p>
+              <p class="clash"><app-i m="event" [s]="14" [b]="true" /><span>{{ t('form.clashes', 'At the same time as {subject} at {time}', { subject: c['subject'], time: timeOf(c['start_at']) }) }}</span></p>
             }
           }
-          @if (!errors()[f.name]) {<crm-same-warn [object]="o.name" [field]="f.name" [shown]="shownNames()" [found]="twins()" [draft]="draft()" (opened)="openTwin($event)" (use)="set($event)" />}
+          @if (!errors()[f.name]) {<app-same-warn [object]="o.name" [field]="f.name" [shown]="shownNames()" [found]="twins()" [draft]="draft()" (opened)="openTwin($event)" (use)="set($event)" />}
         </div>
       </ng-template>
       @if (making(); as m) {
-        <crm-record-form [object]="m.field.lookup!" [preset]="named(m.field.lookup!, m.name)" [open]="true" (openChange)="making.set(undefined)" (saved)="made(m.field, $event)" />
+        <app-record-form [object]="m.field.lookup!" [preset]="named(m.field.lookup!, m.name)" [open]="true" (openChange)="making.set(undefined)" (saved)="made(m.field, $event)" />
       }
     }
   `,

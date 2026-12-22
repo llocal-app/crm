@@ -20,17 +20,17 @@
 
 /* ---- A list, running. */
 .th-b{display:inline-flex;align-items:center;gap:2px;font:inherit;color:inherit;cursor:pointer}
-.cell-edit crm-input{display:contents}
+.cell-edit app-input{display:contents}
 .cell-edit :is(input,select),.cell-edit .lk input{flex:1;min-width:0;min-height:0;height:100%;padding:0;border:0;outline:0;background:none;box-shadow:none;font:inherit}
-.cell-edit crm-lookup{display:contents}
+.cell-edit app-lookup{display:contents}
 .cell-edit .lk{display:flex;align-items:center;gap:6px;flex:1;min-width:0;height:100%}
-.cell-edit .lk>crm-i{position:static;margin:0;width:14px;height:14px}
+.cell-edit .lk>app-i{position:static;margin:0;width:14px;height:14px}
 .dt td:has(.cell-edit){min-width:150px}
 .dt td .qt{margin-inline-start:10px;font-size:var(--m)}
 .nxp+.nxp::before{content:"·";margin:0 6px;color:var(--ink-mute)}
 .plist .nx{display:block}
 /* Two lines whatever an object has: the name and its amount, then where it belongs and its date. */
 .plist a>b{grid-area:1/1}.plist .amt{grid-area:1/2}.plist .l2{grid-area:2/1}.plist .r2{grid-area:2/2}
-.plist .nx crm-value,.plist .nxp{display:inline}
-.plist .nxq{display:inline;margin-inline-end:8px}.plist .nxq crm-value{display:inline-flex;vertical-align:-2px}
-.plist b>crm-task{display:inline-grid;vertical-align:-3px;margin-inline-end:8px}
+.plist .nx app-value,.plist .nxp{display:inline}
+.plist .nxq{display:inline;margin-inline-end:8px}.plist .nxq app-value{display:inline-flex;vertical-align:-2px}
+.plist b>app-task{display:inline-grid;vertical-align:-3px;margin-inline-end:8px}

@@ -18,25 +18,25 @@ import { State } from '../marks/state';
   template: `
     <header class="phead"><h1>Recycle Bin</h1>@if (rows()?.length; as n) {<span class="meta">{{ n }} to restore</span>}</header>
     @if (failed()) {
-      <crm-state m="failed" tone="bad" [line]="failed()!"><button type="button" class="btn" (click)="load()"><crm-i m="refresh" [s]="18" />Try again</button></crm-state>
+      <app-state m="failed" tone="bad" [line]="failed()!"><button type="button" class="btn" (click)="load()"><app-i m="refresh" [s]="18" />Try again</button></app-state>
     } @else if (!rows()) {
       <div class="sheet skel-t" role="status" aria-label="Loading">@for (r of [0, 1, 2, 3, 4]; track r) {<div class="skel-r"><span class="skel sq"></span><span class="skel" [style.width.%]="24 + r * 5"></span><span class="skel" [style.width.%]="10"></span></div>}</div>
     } @else if (!rows()!.length) {
-      <crm-state m="bin" line="Nothing in the bin. What you delete waits here 30 days." />
+      <app-state m="bin" line="Nothing in the bin. What you delete waits here 30 days." />
     } @else {
       <div class="sheet">
         @for (r of rows(); track (r['kind'] ? 'a' : 'r') + r['id']) {
           <div class="binrow">
             @if (r['kind']) {
               <!-- A note, call or meeting: what it said, and what it was on. -->
-              <span class="b-g"><crm-i [m]="r['kind'] === 'call' ? 'call' : r['kind'] === 'meeting' ? 'meeting' : 'note'" [s]="18" /></span>
+              <span class="b-g"><app-i [m]="r['kind'] === 'call' ? 'call' : r['kind'] === 'meeting' ? 'meeting' : 'note'" [s]="18" /></span>
               <span class="b-t"><b>{{ r['said'] || kindWord(r) }}</b><span class="meta">@if (r['on']; as on) {{{ t('bin.kind_on', '{kind} on {record}', { kind: kindWord(r), record: on.name }) }}} @else {{{ kindWord(r) }}}@if (!api.cat()?.alone) { · {{ r['deleted_by.name'] }}} · {{ when(r['deleted_at']) }}</span></span>
             } @else {
-              <crm-tile [object]="r['object']" />
+              <app-tile [object]="r['object']" />
               <span class="b-t"><b>{{ r['name'] }}</b><span class="meta">{{ api.object(r['object'])?.label }}@if (!api.cat()?.alone) { · {{ r['deleted_by.name'] }}} · {{ when(r['deleted_at']) }}</span></span>
             }
-            <span class="b-left" [title]="'Deleted for good ' + when(gone(r))"><crm-share [p]="Math.round(left(r) / 30 * 100)" /><span class="meta">{{ left(r) }}d left</span></span>
-            @if (r['kind'] || api.object(r['object'])?.may?.delete) {<button type="button" class="btn sm" [attr.aria-label]="'Restore ' + (r['name'] ?? r['said'])" (click)="restore(r)"><crm-i m="undo" [s]="16" />Restore</button>}
+            <span class="b-left" [title]="'Deleted for good ' + when(gone(r))"><app-share [p]="Math.round(left(r) / 30 * 100)" /><span class="meta">{{ left(r) }}d left</span></span>
+            @if (r['kind'] || api.object(r['object'])?.may?.delete) {<button type="button" class="btn sm" [attr.aria-label]="'Restore ' + (r['name'] ?? r['said'])" (click)="restore(r)"><app-i m="undo" [s]="16" />Restore</button>}
           </div>
         }
       </div>

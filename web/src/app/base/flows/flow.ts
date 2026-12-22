@@ -43,21 +43,21 @@ export type Said = Record<string, { text: string; pos?: number }>;
         </select></div>
         <!-- A case given out in a team: in turn, or to whoever has fewest open, of those who can take it now. -->
         @if (s.round && spec().object === 'case') {
-          <div class="field"><span class="field-label">{{ t('flow.how', 'How') }}<crm-info [text]="t('flow.how_about', 'Only people of the team who are here, hold every skill the case needs and are under their most open cases at once take part. With nobody, the case waits in the team’s queue, saying what for, and goes to the first who can take it.')" /></span>
+          <div class="field"><span class="field-label">{{ t('flow.how', 'How') }}<app-info [text]="t('flow.how_about', 'Only people of the team who are here, hold every skill the case needs and are under their most open cases at once take part. With nobody, the case waits in the team’s queue, saying what for, and goes to the first who can take it.')" /></span>
             <div class="seg" role="radiogroup" [attr.aria-label]="t('flow.how', 'How')">
-              <button type="button" role="radio" [class.on]="s.how !== 'fewest'" [attr.aria-checked]="s.how !== 'fewest'" (click)="patch({ how: undefined })"><crm-i m="in-turn" [s]="16" />{{ t('flow.in_turn', 'In turn') }}</button>
+              <button type="button" role="radio" [class.on]="s.how !== 'fewest'" [attr.aria-checked]="s.how !== 'fewest'" (click)="patch({ how: undefined })"><app-i m="in-turn" [s]="16" />{{ t('flow.in_turn', 'In turn') }}</button>
               <button type="button" role="radio" [class.on]="s.how === 'fewest'" [attr.aria-checked]="s.how === 'fewest'" (click)="patch({ how: 'fewest' })">{{ t('flow.fewest', 'Fewest open') }}</button>
             </div>
           </div>
         }
       }
       @case ('skills') {
-        <div class="field"><span class="field-label">{{ t('flow.skills', 'Skills it needs') }}<crm-info [text]="t('flow.skills_about', 'Added to what the case already needs: whoever takes it holds every one. Setup’s Skills makes them.')" /></span>
+        <div class="field"><span class="field-label">{{ t('flow.skills', 'Skills it needs') }}<app-info [text]="t('flow.skills_about', 'Added to what the case already needs: whoever takes it holds every one. Setup’s Skills makes them.')" /></span>
           <div class="fs-sk">
             @for (k of picks().skills ?? []; track k.id) {@for (x of k.skills; track x.id) {@if (x.is_active || s.skills?.includes(x.id)) {
               <label class="chip pickc"><input type="checkbox" [checked]="!!s.skills?.includes(x.id)" (change)="patch({ skills: $any($event.target).checked ? [...(s.skills ?? []), x.id] : (s.skills ?? []).filter(y => y !== x.id) })" />{{ x.name }}<span class="meta">{{ k.name }}</span></label>
             }}} @empty {<a class="meta" routerLink="/setup/skills">{{ t('flow.make_skills', 'Make skills first') }}</a>}
-          </div>@if (bad('skills'); as e) {<crm-late>{{ e.text }}</crm-late>}</div>
+          </div>@if (bad('skills'); as e) {<app-late>{{ e.text }}</app-late>}</div>
       }
       @case ('tell') {
         <div class="field"><label [for]="id + 'w'">Whom</label><select [id]="id + 'w'" [class.invalid]="!!bad('')" (change)="toWhom($any($event.target).value)"><option value="">{{ s.slack || s.teams ? t('flow.only_channels', 'Nobody: only the channel') : 'Choose' }}</option>
@@ -67,7 +67,7 @@ export type Said = Record<string, { text: string; pos?: number }>;
           <optgroup label="A team">@for (t of picks().access?.teams ?? []; track t.id) {<option [value]="'team:' + t.id" [selected]="s.team === t.id">{{ t.name }}</option>}</optgroup>
           <optgroup label="One person">@for (p of people(); track p.id) {<option [value]="'user:' + p.id" [selected]="s.user === p.id">{{ p.name }}</option>}</optgroup>
         </select></div>
-        <div class="field"><label [for]="id + 'm'">Say<crm-info [text]="merge" /></label><textarea [id]="id + 'm'" rows="2" [value]="s.message ?? ''" [class.invalid]="!!bad('message')" (input)="patch({ message: $any($event.target).value })"></textarea>@if (bad('message'); as e) {<crm-late>{{ e.text }}</crm-late>}</div>
+        <div class="field"><label [for]="id + 'm'">Say<app-info [text]="merge" /></label><textarea [id]="id + 'm'" rows="2" [value]="s.message ?? ''" [class.invalid]="!!bad('message')" (input)="patch({ message: $any($event.target).value })"></textarea>@if (bad('message'); as e) {<app-late>{{ e.text }}</app-late>}</div>
         <!-- Where else it posts: Slack and Teams, once joined in Connections. -->
         @if (picks().slack || picks().teamsChannels?.length) {
           <div class="fs-two">
@@ -78,29 +78,29 @@ export type Said = Record<string, { text: string; pos?: number }>;
                 } @else {
                   <input [id]="id + 'sl'" placeholder="C0123ABCD" [value]="s.slack ?? ''" [class.invalid]="!!bad('slack')" [attr.aria-describedby]="id + 'slp'" (input)="toSlack($any($event.target).value.trim())" />
                 }
-                <span class="meta fs-slp" [id]="id + 'slp'"><crm-i m="internal" [s]="12" />{{ t('flow.private_shows', 'A private channel shows here once the app is invited to it: /invite in the channel.') }}</span>
-                @if (bad('slack'); as e) {<crm-late>{{ e.text }}</crm-late>}
+                <span class="meta fs-slp" [id]="id + 'slp'"><app-i m="internal" [s]="12" />{{ t('flow.private_shows', 'A private channel shows here once the app is invited to it: /invite in the channel.') }}</span>
+                @if (bad('slack'); as e) {<app-late>{{ e.text }}</app-late>}
               </div>
             }
             @if (picks().teamsChannels?.length) {
-              <div class="field"><label [for]="id + 'tm'">{{ t('flow.teams_channel', 'Teams channel') }}</label><select [id]="id + 'tm'" [class.invalid]="!!bad('teams')" (change)="patch({ teams: +$any($event.target).value || undefined })"><option value="0">{{ t('flow.none', 'None') }}</option>@for (c of picks().teamsChannels; track c.id) {<option [value]="c.id" [selected]="s.teams === c.id">{{ c.name }}</option>}</select>@if (bad('teams'); as e) {<crm-late>{{ e.text }}</crm-late>}</div>
+              <div class="field"><label [for]="id + 'tm'">{{ t('flow.teams_channel', 'Teams channel') }}</label><select [id]="id + 'tm'" [class.invalid]="!!bad('teams')" (change)="patch({ teams: +$any($event.target).value || undefined })"><option value="0">{{ t('flow.none', 'None') }}</option>@for (c of picks().teamsChannels; track c.id) {<option [value]="c.id" [selected]="s.teams === c.id">{{ c.name }}</option>}</select>@if (bad('teams'); as e) {<app-late>{{ e.text }}</app-late>}</div>
             }
           </div>
-          @if (picks().slack) {<label class="fs-chk"><input type="checkbox" [checked]="!!s.in_slack" [disabled]="!(s.user || s.owner || s.manager || s.team || s.role)" (change)="patch({ in_slack: $any($event.target).checked || undefined, once_per: $any($event.target).checked || s.slack ? s.once_per : undefined })" />{{ t('flow.in_slack', 'Tell them in Slack too') }}<crm-info [text]="t('flow.in_slack_about', 'Each person named gets the message from the CRM’s app in Slack as well, found there by their email.')" /></label>}
+          @if (picks().slack) {<label class="fs-chk"><input type="checkbox" [checked]="!!s.in_slack" [disabled]="!(s.user || s.owner || s.manager || s.team || s.role)" (change)="patch({ in_slack: $any($event.target).checked || undefined, once_per: $any($event.target).checked || s.slack ? s.once_per : undefined })" />{{ t('flow.in_slack', 'Tell them in Slack too') }}<app-info [text]="t('flow.in_slack_about', 'Each person named gets the message from the CRM’s app in Slack as well, found there by their email.')" /></label>}
           <!-- Posting to Slack: one record is told of at most once in a while, the rest held back in the alert log. -->
           @if (s.slack || s.in_slack) {
-            <div class="field"><span class="field-label" [id]="id + 'op'">{{ t('flow.once_per_label', 'Once per record') }}<crm-info [text]="t('flow.once_per_about', 'Slack is told of one record at most once in this time. What would have gone in between is held back, and the alert log says so.')" /></span>
+            <div class="field"><span class="field-label" [id]="id + 'op'">{{ t('flow.once_per_label', 'Once per record') }}<app-info [text]="t('flow.once_per_about', 'Slack is told of one record at most once in this time. What would have gone in between is held back, and the alert log says so.')" /></span>
               <div class="seg fs-seg" role="radiogroup" [attr.aria-labelledby]="id + 'op'">@for (o of oncePer(); track o[0]) {<button type="button" role="radio" [attr.aria-checked]="(s.once_per ?? '') === o[0]" [class.on]="(s.once_per ?? '') === o[0]" (click)="patch({ once_per: $any(o[0]) || undefined })">{{ o[1] }}</button>}</div>
-              @if (bad('once_per'); as e) {<crm-late>{{ e.text }}</crm-late>}</div>
+              @if (bad('once_per'); as e) {<app-late>{{ e.text }}</app-late>}</div>
           }
         } @else {
           <a class="meta" routerLink="/setup/connections">{{ t('flow.join_chat', 'To post to Slack or Teams, join them in Connections') }}</a>
         }
       }
       @case ('enrol') {
-        <div class="field"><label [for]="id + 'sq'">{{ t('flow.sequence', 'Sequence') }}<crm-info [text]="t('flow.enrol_about', 'The lead or contact is enrolled from its owner’s mailbox. Someone who opted out of mail, or has no address, is passed over.')" /></label>
+        <div class="field"><label [for]="id + 'sq'">{{ t('flow.sequence', 'Sequence') }}<app-info [text]="t('flow.enrol_about', 'The lead or contact is enrolled from its owner’s mailbox. Someone who opted out of mail, or has no address, is passed over.')" /></label>
           <select [id]="id + 'sq'" [class.invalid]="!!bad('sequence')" (change)="patch({ sequence: +$any($event.target).value || undefined })"><option value="0">Choose</option>@for (q of picks().sequences ?? []; track q.id) {@if (q.is_active || q.id === s.sequence) {<option [value]="q.id" [selected]="s.sequence === q.id">{{ q.name }}</option>}}</select>
-          @if (!(picks().sequences ?? []).length) {<a class="meta" routerLink="/sequences">{{ t('flow.make_sequence', 'Make a sequence first') }}</a>}@if (bad('sequence'); as e) {<crm-late>{{ e.text }}</crm-late>}</div>
+          @if (!(picks().sequences ?? []).length) {<a class="meta" routerLink="/sequences">{{ t('flow.make_sequence', 'Make a sequence first') }}</a>}@if (bad('sequence'); as e) {<app-late>{{ e.text }}</app-late>}</div>
       }
       @case ('branch') {
         <app-formula [inputId]="id + 'b'" [rows]="1" [label]="t('flow.branch_label', 'If')" help="condition" [value]="s.if ?? ''" (valueChange)="patch({ if: $event }); typed.emit($event)" [fields]="fields()" [error]="bad('if')?.text" [pos]="bad('if')?.pos" [ok]="read() === s.if ? 'Reads well' : ''" />
@@ -114,18 +114,18 @@ export type Said = Record<string, { text: string; pos?: number }>;
           <optgroup label="One person">@for (p of people(); track p.id) {<option [value]="'user:' + p.id" [selected]="s.user === p.id">{{ p.name }}</option>}</optgroup>
         </select></div>
         @if (s.manager) {<span class="meta">{{ t('flow.manager_ask', 'A Manager who shares a team with the owner. With none, the run stops there and says so.') }}</span>}
-        <div class="field"><label [for]="id + 'm'">What is asked<crm-info [text]="'What the approver reads. Until they answer, the record can’t be changed. ' + merge" /></label><textarea [id]="id + 'm'" rows="2" [value]="s.message ?? ''" [class.invalid]="!!bad('message')" (input)="patch({ message: $any($event.target).value })"></textarea>@if (bad('message'); as e) {<crm-late>{{ e.text }}</crm-late>}</div>
+        <div class="field"><label [for]="id + 'm'">What is asked<app-info [text]="'What the approver reads. Until they answer, the record can’t be changed. ' + merge" /></label><textarea [id]="id + 'm'" rows="2" [value]="s.message ?? ''" [class.invalid]="!!bad('message')" (input)="patch({ message: $any($event.target).value })"></textarea>@if (bad('message'); as e) {<app-late>{{ e.text }}</app-late>}</div>
       }
       @case ('task') {
-        <div class="field"><label [for]="id + 'm'">Subject<crm-info [text]="merge" /></label><input [id]="id + 'm'" [value]="s.message ?? ''" [placeholder]="taskEg" [class.invalid]="!!bad('message')" (input)="patch({ message: $any($event.target).value })" />@if (bad('message'); as e) {<crm-late>{{ e.text }}</crm-late>}</div>
+        <div class="field"><label [for]="id + 'm'">Subject<app-info [text]="merge" /></label><input [id]="id + 'm'" [value]="s.message ?? ''" [placeholder]="taskEg" [class.invalid]="!!bad('message')" (input)="patch({ message: $any($event.target).value })" />@if (bad('message'); as e) {<app-late>{{ e.text }}</app-late>}</div>
         <div class="field"><label [for]="id + 'w'">For</label><select [id]="id + 'w'" [class.invalid]="!!bad('')" (change)="toWhom($any($event.target).value)">
           <option value="owner" [selected]="!!s.owner">The record’s owner</option>
           <option value="manager" [selected]="!!s.manager">The owner’s manager</option>
           <optgroup label="One person">@for (p of people(); track p.id) {<option [value]="'user:' + p.id" [selected]="s.user === p.id">{{ p.name }}</option>}</optgroup>
           <optgroup label="A team’s members, in turn">@for (t of picks().access?.teams ?? []; track t.id) {<option [value]="'round:' + t.id" [selected]="s.round === t.id">{{ t.name }}, in turn</option>}</optgroup>
         </select>@if (s.manager) {<span class="meta">A Manager who shares a team with the owner; the owner, if none does.</span>}</div>
-        <div class="field"><label [for]="id + 'd'">Due, days after it is made</label><input [id]="id + 'd'" type="number" min="0" max="366" step="1" class="fs-n" [value]="s.days ?? 0" [class.invalid]="!!bad('days')" (input)="patch({ days: +$any($event.target).value || undefined })" />@if (bad('days'); as e) {<crm-late>{{ e.text }}</crm-late>}</div>
-        <p class="fs-tie"><crm-i m="link" [s]="16" />Tied to the {{ (api.object(spec().object ?? '')?.label ?? 'record').toLowerCase() }} that started the flow: it shows on its page.</p>
+        <div class="field"><label [for]="id + 'd'">Due, days after it is made</label><input [id]="id + 'd'" type="number" min="0" max="366" step="1" class="fs-n" [value]="s.days ?? 0" [class.invalid]="!!bad('days')" (input)="patch({ days: +$any($event.target).value || undefined })" />@if (bad('days'); as e) {<app-late>{{ e.text }}</app-late>}</div>
+        <p class="fs-tie"><app-i m="link" [s]="16" />Tied to the {{ (api.object(spec().object ?? '')?.label ?? 'record').toLowerCase() }} that started the flow: it shows on its page.</p>
       }
       @case ('set') {
         <ng-container *ngTemplateOutlet="vals" />
@@ -135,9 +135,9 @@ export type Said = Record<string, { text: string; pos?: number }>;
         @if (s.object) {<ng-container *ngTemplateOutlet="vals" />}
       }
       @case ('mail') {
-        <div class="field"><label [for]="id + 't'">Email</label><select [id]="id + 't'" [class.invalid]="!!bad('template')" (change)="patch({ template: +$any($event.target).value })"><option value="0">Choose</option>@for (t of picks().templates; track t.id) {<option [value]="t.id" [selected]="s.template === t.id">{{ t.name }}</option>}</select>@if (bad('template'); as e) {<crm-late>{{ e.text }}</crm-late>}
+        <div class="field"><label [for]="id + 't'">Email</label><select [id]="id + 't'" [class.invalid]="!!bad('template')" (change)="patch({ template: +$any($event.target).value })"><option value="0">Choose</option>@for (t of picks().templates; track t.id) {<option [value]="t.id" [selected]="s.template === t.id">{{ t.name }}</option>}</select>@if (bad('template'); as e) {<app-late>{{ e.text }}</app-late>}
           <a class="btn quiet sm fl-tpl" routerLink="/templates" [queryParams]="s.template ? { id: s.template } : { new: 1 }">{{ s.template ? 'Edit this template' : 'Write a template' }}</a></div>
-        <div class="field"><label [for]="id + 'to'">To<crm-info text="A formula that gives the address, like Contact.Email. Left empty, it is the record’s own Email." /></label><app-formula [inputId]="id + 'to'" [rows]="1" placeholder="Email" [value]="s.to ?? ''" (valueChange)="patch({ to: $event })" [fields]="fields()" [error]="bad('to')?.text" [pos]="bad('to')?.pos" /></div>
+        <div class="field"><label [for]="id + 'to'">To<app-info text="A formula that gives the address, like Contact.Email. Left empty, it is the record’s own Email." /></label><app-formula [inputId]="id + 'to'" [rows]="1" placeholder="Email" [value]="s.to ?? ''" (valueChange)="patch({ to: $event })" [fields]="fields()" [error]="bad('to')?.text" [pos]="bad('to')?.pos" /></div>
       }
       @case ('wait') {
         <div class="seg fs-seg" role="radiogroup" aria-label="Wait">@for (m of waits; track m[0]) {<button type="button" role="radio" [attr.aria-checked]="waitMode(s) === m[0]" [class.on]="waitMode(s) === m[0]" (click)="waitAs(m[0])">{{ m[1] }}</button>}</div>
@@ -150,28 +150,28 @@ export type Said = Record<string, { text: string; pos?: number }>;
             <input type="number" min="0" step="1" class="fs-n" aria-label="How long" [value]="s.days || s.hours || ''" (input)="patch(s.hours ? { hours: +$any($event.target).value } : { days: +$any($event.target).value })" />
             <div class="seg" role="radiogroup" aria-label="Unit">@for (u of ['days', 'hours']; track u) {<button type="button" role="radio" [attr.aria-checked]="!!s.hours === (u === 'hours')" [class.on]="!!s.hours === (u === 'hours')" (click)="patch(u === 'hours' ? { hours: s.hours || s.days || 1, days: undefined } : { days: s.days || s.hours || 1, hours: undefined })">{{ u }}</button>}</div>
           </div>
-          <label class="fs-chk"><input type="checkbox" [checked]="!!s.open_hours" (change)="patch({ open_hours: $any($event.target).checked || undefined })" />{{ t('flow.open_hours', 'Count only open hours') }}<crm-info [text]="t('flow.open_hours_about', 'Business hours: the case’s, or the company’s. An hour is an open hour; a day is an open day, to the same time of day.')" /></label>
+          <label class="fs-chk"><input type="checkbox" [checked]="!!s.open_hours" (change)="patch({ open_hours: $any($event.target).checked || undefined })" />{{ t('flow.open_hours', 'Count only open hours') }}<app-info [text]="t('flow.open_hours_about', 'Business hours: the case’s, or the company’s. An hour is an open hour; a day is an open day, to the same time of day.')" /></label>
         } @else {
           <app-formula [inputId]="id + 'u'" [rows]="1" label="Until" placeholder="CloseDate - 7" [value]="s.until" (valueChange)="patch({ until: $event })" [fields]="fields()" [error]="bad('until')?.text" [pos]="bad('until')?.pos" />
         }
       }
       @case ('call') {
         <div class="field"><label [for]="id + 'h'">Address</label><select [id]="id + 'h'" [class.invalid]="!!bad('webhook')" (change)="patch({ webhook: +$any($event.target).value })"><option value="0">Choose</option>@for (h of picks().webhooks; track h.id) {@if (h.is_active) {<option [value]="h.id" [selected]="s.webhook === h.id">{{ h.name }}</option>}}</select>
-          @if (!picks().webhooks.length) {<a class="meta" routerLink="/setup/flows/webhooks">Add an address first</a>}@if (bad('webhook'); as e) {<crm-late>{{ e.text }}</crm-late>}</div>
+          @if (!picks().webhooks.length) {<a class="meta" routerLink="/setup/flows/webhooks">Add an address first</a>}@if (bad('webhook'); as e) {<app-late>{{ e.text }}</app-late>}</div>
       }
     }
     @if (s.if !== undefined && s.do !== 'branch') {
       <div class="field"><label [for]="id + 'if'">Only if</label><app-formula [inputId]="id + 'if'" [rows]="1" help="condition" [value]="s.if" (valueChange)="patch({ if: $event }); typed.emit($event)" [fields]="fields()" [error]="bad('if')?.text" [pos]="bad('if')?.pos" [ok]="read() === s.if ? 'Reads well' : ''" /></div>
     }
-    @if (bad(''); as e) {<crm-late>{{ e.text }}</crm-late>}
+    @if (bad(''); as e) {<app-late>{{ e.text }}</app-late>}
     <div class="fs-f">
-      @if (s.if === undefined && spec().object && s.do !== 'branch') {<button type="button" class="btn quiet sm" (click)="patch({ if: '' })"><crm-i m="if" [s]="16" />Only if</button>}
+      @if (s.if === undefined && spec().object && s.do !== 'branch') {<button type="button" class="btn quiet sm" (click)="patch({ if: '' })"><app-i m="if" [s]="16" />Only if</button>}
       @if (ons().length > 1) {<div class="seg fs-seg" role="radiogroup" aria-label="Runs after the answer">@for (a of ons(); track a[0]) {<button type="button" role="radio" [attr.aria-checked]="(s.on ?? '') === a[0]" [class.on]="(s.on ?? '') === a[0]" (click)="patch({ on: a[0] || undefined })">{{ a[1] }}</button>}</div>}
       <span class="grow"></span>
-      <button type="button" class="btn quiet sm" (click)="removed.emit()"><crm-i m="delete" [s]="16" />Remove</button>
+      <button type="button" class="btn quiet sm" (click)="removed.emit()"><app-i m="delete" [s]="16" />Remove</button>
     </div>
     <ng-template #vals>
-      <div class="field"><span class="field-label">{{ s.do === 'set' ? 'Set' : 'With' }}<crm-info text="A value that starts with = is a formula on the record: =TODAY() + 2." /></span>
+      <div class="field"><span class="field-label">{{ s.do === 'set' ? 'Set' : 'With' }}<app-info text="A value that starts with = is a formula on the record: =TODAY() + 2." /></span>
         <ul class="fs-v">
           @for (v of values(); track v[0]; let i = $index) {
             <li><select [attr.aria-label]="'Field ' + (i + 1)" (change)="rename(v[0], $any($event.target).value)">@for (f of settable(); track f.name) {@if (f.name === v[0] || !taken(f.name)) {<option [value]="f.name" [selected]="f.name === v[0]">{{ f.label }}</option>}}</select>
@@ -180,11 +180,11 @@ export type Said = Record<string, { text: string; pos?: number }>;
               } @else {
                 <input [attr.aria-label]="'Value of ' + v[0]" placeholder="A value, or =a formula" [value]="shown(v[0], v[1])" [class.invalid]="!!bad('values.' + v[0])" (input)="value(v[0], $any($event.target).value)" />
               }
-              <button type="button" class="btn quiet sm icon" [attr.aria-label]="'Drop ' + v[0]" (click)="rename(v[0], '')"><crm-i m="close" [s]="14" [b]="true" /></button>
-              @if (bad('values.' + v[0]); as e) {<crm-late>{{ e.text }}</crm-late>}
+              <button type="button" class="btn quiet sm icon" [attr.aria-label]="'Drop ' + v[0]" (click)="rename(v[0], '')"><app-i m="close" [s]="14" [b]="true" /></button>
+              @if (bad('values.' + v[0]); as e) {<app-late>{{ e.text }}</app-late>}
             </li>
           }
-          @if (free().length) {<li><button type="button" class="btn quiet sm" (click)="value(free()[0].name, '')"><crm-i m="add" [s]="14" [b]="true" />Field</button>@if (bad('values'); as e) {<crm-late>{{ e.text }}</crm-late>}</li>}
+          @if (free().length) {<li><button type="button" class="btn quiet sm" (click)="value(free()[0].name, '')"><app-i m="add" [s]="14" [b]="true" />Field</button>@if (bad('values'); as e) {<app-late>{{ e.text }}</app-late>}</li>}
         </ul>
       </div>
     </ng-template>
@@ -281,9 +281,9 @@ type Open = number | 'when' | 'if' | 'stop' | null;
   selector: 'app-setup-flow',
   imports: [Add, Count, Condition, FlowStep, Glyph, Hold, Info, Late, Lookup, Pop, RouterLink, RunMark, Tile, Words],
   template: `
-    <a class="back" routerLink="/setup/flows"><crm-i m="back" [s]="14" [b]="true" />Flows</a>
+    <a class="back" routerLink="/setup/flows"><app-i m="back" [s]="14" [b]="true" />Flows</a>
     @if (failed()) {
-      <div class="state" role="alert"><span class="lg"><crm-i m="failed" [s]="24" /></span><h2>The flow didn’t load</h2><p>{{ failed() }}</p><div class="state-a"><button type="button" class="btn" (click)="load()"><crm-i m="refresh" [s]="18" />Try again</button><a class="btn quiet" routerLink="/setup/flows">All flows</a></div></div>
+      <div class="state" role="alert"><span class="lg"><app-i m="failed" [s]="24" /></span><h2>The flow didn’t load</h2><p>{{ failed() }}</p><div class="state-a"><button type="button" class="btn" (click)="load()"><app-i m="refresh" [s]="18" />Try again</button><a class="btn quiet" routerLink="/setup/flows">All flows</a></div></div>
     } @else if (!spec()) {
       <div class="fw" role="status" aria-label="Loading"><div><span class="skel" style="width:260px;height:26px;margin-bottom:28px"></span><ol class="fw-rail">@for (r of [0, 1, 2, 3]; track r) {<li class="fw-step"><span class="fw-node"></span><div class="fw-card bone"><span class="skel" style="width:44px"></span><span class="skel" [style.width.%]="30 + r * 9"></span></div></li>}</ol></div></div>
     } @else {
@@ -296,18 +296,18 @@ type Open = number | 'when' | 'if' | 'stop' | null;
             @if (f) {
               <label class="pp-on" [title]="blocked() && !f.is_active ? blocked() : ''"><input type="checkbox" role="switch" class="swi" [checked]="f.is_active" [disabled]="!f.is_active && (!!blocked() || dirty())" aria-label="On" (change)="turn($any($event.target).checked)" /><span>{{ f.is_active ? 'On' : 'Off' }}</span></label>
               @if (f.is_active && f.live_version) {<span class="meta">Version {{ f.live_version }}</span>}
-              @if (f.failed_last_day) {<crm-late>{{ f.failed_last_day === 1 ? '1 run' : f.failed_last_day + ' runs' }} failed in the last day</crm-late>}
+              @if (f.failed_last_day) {<app-late>{{ f.failed_last_day === 1 ? '1 run' : f.failed_last_day + ' runs' }} failed in the last day</app-late>}
               @if (f.waiting_runs) {<span class="meta">{{ f.waiting_runs }} waiting</span>}
               @if (f.last_run_at) {<span class="meta">Last ran {{ since(f.last_run_at) }}</span>}
             } @else {
               <span class="meta">Not saved yet</span>
             }
-            @if (said()['name']; as e) {<crm-late>{{ e.text }}</crm-late>}
+            @if (said()['name']; as e) {<app-late>{{ e.text }}</app-late>}
           </p>
         </div>
         <span class="grow"></span>
         <div class="fw-acts">
-          <a class="fw-pin only-phone" [class.gone]="!headGone()" routerLink="/setup/flows" aria-label="Back to Flows"><crm-i m="back" [s]="16" [b]="true" /><b>{{ s.name || 'New flow' }}</b><span class="meta">{{ f ? (f.is_active ? 'On' : 'Off') : 'Not saved yet' }}</span></a>
+          <a class="fw-pin only-phone" [class.gone]="!headGone()" routerLink="/setup/flows" aria-label="Back to Flows"><app-i m="back" [s]="16" [b]="true" /><b>{{ s.name || 'New flow' }}</b><span class="meta">{{ f ? (f.is_active ? 'On' : 'Off') : 'Not saved yet' }}</span></a>
           @if (s.object) {<button type="button" class="btn" [class.on]="trying()" [attr.aria-pressed]="trying()" (click)="trying.set(!trying()); tried.set(undefined); quiet()">Try it</button>}
           <button type="button" class="btn" [class.primary]="dirty() && !wrong()" [disabled]="!dirty() || busy()" [title]="wrong()" (click)="save()">Save</button>
         </div>
@@ -316,32 +316,32 @@ type Open = number | 'when' | 'if' | 'stop' | null;
       @if (f && waits(); as v) {
         <section class="fw-ver" [class.stop]="!!v.problems?.length || !!unfinished().length" aria-label="The saved version">
           <p><b>Version {{ v.number }}</b> is saved and not running.@if (f.is_active && f.live_version) { Version {{ f.live_version }} still is.}</p>
-          @if (v.problems?.length || unfinished().length) {<ul>@for (p of v.problems ?? []; track p) {<li><crm-i m="blocks" [s]="16" />{{ p }}</li>}@for (u of unfinished(); track u.at) {<li><crm-i m="blocks" [s]="16" /><button type="button" class="fw-fix" (click)="open.set(u.at)">{{ u.text }}</button></li>}</ul>}
+          @if (v.problems?.length || unfinished().length) {<ul>@for (p of v.problems ?? []; track p) {<li><app-i m="blocks" [s]="16" />{{ p }}</li>}@for (u of unfinished(); track u.at) {<li><app-i m="blocks" [s]="16" /><button type="button" class="fw-fix" (click)="open.set(u.at)">{{ u.text }}</button></li>}</ul>}
           @else {<button type="button" class="btn" [class.primary]="!dirty()" [disabled]="dirty() || busy()" [title]="dirty() ? 'Save first' : ''" (click)="turn(true)">{{ f.is_active ? 'Run version ' + v.number : 'Switch it on' }}</button>}
         </section>
       }
-      @if (switchSaid()) {<p class="form-error" role="alert"><crm-i m="late" [s]="18" />{{ switchSaid() }}</p>}
+      @if (switchSaid()) {<p class="form-error" role="alert"><app-i m="late" [s]="18" />{{ switchSaid() }}</p>}
 
       @if (f) {
-        <nav class="views fw-tabs only-phone" aria-label="Flow"><a [class.on]="tab() === 'steps'" [attr.aria-current]="tab() === 'steps' ? 'page' : null" (click)="tab.set('steps')" tabindex="0" (keydown.enter)="tab.set('steps')">Steps</a><a [class.on]="tab() === 'runs'" [attr.aria-current]="tab() === 'runs' ? 'page' : null" (click)="tab.set('runs')" tabindex="0" (keydown.enter)="tab.set('runs')">Runs@if (runs()?.length; as n) {<crm-count [n]="n" />}</a></nav>
+        <nav class="views fw-tabs only-phone" aria-label="Flow"><a [class.on]="tab() === 'steps'" [attr.aria-current]="tab() === 'steps' ? 'page' : null" (click)="tab.set('steps')" tabindex="0" (keydown.enter)="tab.set('steps')">Steps</a><a [class.on]="tab() === 'runs'" [attr.aria-current]="tab() === 'runs' ? 'page' : null" (click)="tab.set('runs')" tabindex="0" (keydown.enter)="tab.set('runs')">Runs@if (runs()?.length; as n) {<app-count [n]="n" />}</a></nav>
       }
 
       <div class="fw" [class.runs]="tab() === 'runs'">
         <div class="fw-main">
           @if (trying()) {
             <section class="fw-try" aria-label="Try it">
-              <label [for]="'fw-try'">Try it on {{ article(object()!.label) }} {{ object()!.label.toLowerCase() }}</label><crm-info text="What each step would do to this record as it is now. Nothing is written, sent or asked." />
-              <crm-lookup for="fw-try" [object]="s.object!" [id]="sample()?.id ?? null" [name]="sample()?.name ?? null" (picked)="tryOn($event)" />
-              @if (triedSaid()) {<crm-late>{{ triedSaid() }}</crm-late>} @else if (tried() && !tried()!.length) {<span class="meta">It has no steps to try.</span>}
+              <label [for]="'fw-try'">Try it on {{ article(object()!.label) }} {{ object()!.label.toLowerCase() }}</label><app-info text="What each step would do to this record as it is now. Nothing is written, sent or asked." />
+              <app-lookup for="fw-try" [object]="s.object!" [id]="sample()?.id ?? null" [name]="sample()?.name ?? null" (picked)="tryOn($event)" />
+              @if (triedSaid()) {<app-late>{{ triedSaid() }}</app-late>} @else if (tried() && !tried()!.length) {<span class="meta">It has no steps to try.</span>}
             </section>
           }
           <ol class="fw-rail">
             <li class="fw-step" [class.open]="open() === 'when'" [class.bad]="badAt('trigger') || badAt('object')">
-              <span class="fw-node dark" [title]="t('flow.node_when', 'When: how the flow starts')" (click)="toggle('when')"><crm-i m="when" [s]="18" /></span>
+              <span class="fw-node dark" [title]="t('flow.node_when', 'When: how the flow starts')" (click)="toggle('when')"><app-i m="when" [s]="18" /></span>
               <div class="fw-card">
                 <button type="button" class="fw-line" [attr.aria-expanded]="open() === 'when'" (click)="toggle('when')"><span class="fw-k">When</span>
-                  <span class="fw-s">@if (object(); as o) {<span class="fw-o"><crm-tile [object]="o.name" size="xs" /><b>{{ article(o.label) === 'an' ? 'An' : 'A' }} {{ o.label.toLowerCase() }}</b></span>}<app-words [words]="whenWords()" /></span>
-                  <crm-i [m]="open() === 'when' ? 'folds' : 'opens'" [s]="16" [b]="true" /></button>
+                  <span class="fw-s">@if (object(); as o) {<span class="fw-o"><app-tile [object]="o.name" size="xs" /><b>{{ article(o.label) === 'an' ? 'An' : 'A' }} {{ o.label.toLowerCase() }}</b></span>}<app-words [words]="whenWords()" /></span>
+                  <app-i [m]="open() === 'when' ? 'folds' : 'opens'" [s]="16" [b]="true" /></button>
                 @if (open() === 'when') {
                   <div class="fs">
                     <div class="fs-two">
@@ -379,12 +379,12 @@ type Open = number | 'when' | 'if' | 'stop' | null;
                         <div class="field"><label for="fw-fm">Form</label><select id="fw-fm" [class.invalid]="badAt('trigger_detail.form')" (change)="detail({ form: +$any($event.target).value })"><option value="0">Choose</option>@for (x of picks().forms; track x.id) {@if (x.object === s.object) {<option [value]="x.id" [selected]="s.trigger_detail.form === x.id">{{ x.name }}</option>}}</select></div>
                       }
                       @case ('activity') {
-                        <div class="field"><span class="field-label" id="fw-k">{{ t('flow.kinds_label', 'Of these kinds') }}<crm-info [text]="t('flow.kinds_about', 'None chosen is any of them. Mail kept to one person, and mail from a mailbox’s past brought in, starts nothing.')" /></span>
+                        <div class="field"><span class="field-label" id="fw-k">{{ t('flow.kinds_label', 'Of these kinds') }}<app-info [text]="t('flow.kinds_about', 'None chosen is any of them. Mail kept to one person, and mail from a mailbox’s past brought in, starts nothing.')" /></span>
                           <div class="fs-starts" role="group" aria-labelledby="fw-k" [class.invalid]="badAt('trigger_detail.kinds')">@for (k of activities(); track k[0]) {<button type="button" role="checkbox" class="chip" [class.on]="!!s.trigger_detail.kinds?.includes(k[0])" [attr.aria-checked]="!!s.trigger_detail.kinds?.includes(k[0])" (click)="toggleKind(k[0])">{{ k[1] }}</button>}</div></div>
-                        <div class="field"><label for="fw-wd">{{ t('flow.says_any', 'Saying any of') }}<crm-info [text]="t('flow.says_about', 'Whole words or phrases, in any case, in its subject or its own new words: cancel is not in cancellation. None: whatever it says.')" /></label>
-                          <div class="fs-words" [class.invalid]="badAt('trigger_detail.words')">@for (w of s.trigger_detail.words ?? []; track $index) {<span class="chip">{{ w }}<button type="button" class="x" [attr.aria-label]="t('flow.drop_word', 'Drop {word}', { word: w })" (click)="dropWord($index)"><crm-i m="close" [s]="12" [b]="true" /></button></span>}
+                        <div class="field"><label for="fw-wd">{{ t('flow.says_any', 'Saying any of') }}<app-info [text]="t('flow.says_about', 'Whole words or phrases, in any case, in its subject or its own new words: cancel is not in cancellation. None: whatever it says.')" /></label>
+                          <div class="fs-words" [class.invalid]="badAt('trigger_detail.words')">@for (w of s.trigger_detail.words ?? []; track $index) {<span class="chip">{{ w }}<button type="button" class="x" [attr.aria-label]="t('flow.drop_word', 'Drop {word}', { word: w })" (click)="dropWord($index)"><app-i m="close" [s]="12" [b]="true" /></button></span>}
                             <input id="fw-wd" #wd [placeholder]="t('flow.word_eg', 'A word, then Enter')" (keydown.enter)="$event.preventDefault(); addWord(wd)" (keydown.,)="$event.preventDefault(); addWord(wd)" (blur)="addWord(wd)" /></div></div>
-                        <div class="field"><span class="field-label" id="fw-al">{{ t('flow.at_least_label', 'How many') }}<crm-info [text]="t('flow.at_least_about', 'Counted on the record’s account, or the record itself when it has none. Left empty, one is enough.')" /></span>
+                        <div class="field"><span class="field-label" id="fw-al">{{ t('flow.at_least_label', 'How many') }}<app-info [text]="t('flow.at_least_about', 'Counted on the record’s account, or the record itself when it has none. Left empty, one is enough.')" /></span>
                           <div class="fs-row fs-many" role="group" aria-labelledby="fw-al">@for (p of parts('flow.at_least_in', 'At least {n} in {days} days', { n: slot('n'), days: slot('days') }); track $index) {
                             @if (p.slot === 'n') {<input type="number" min="1" max="100" class="fs-n" [attr.aria-label]="t('flow.at_least', 'At least')" [value]="s.trigger_detail.at_least ?? ''" [class.invalid]="badAt('trigger_detail.at_least')" (input)="detail({ at_least: +$any($event.target).value || undefined, days: +$any($event.target).value ? s.trigger_detail.days || 7 : undefined })" />}
                             @else if (p.slot === 'days') {<input type="number" min="1" max="365" class="fs-n" [attr.aria-label]="t('flow.in_days', 'in days')" [disabled]="!s.trigger_detail.at_least" [value]="s.trigger_detail.days ?? ''" (input)="detail({ days: +$any($event.target).value || undefined })" />}
@@ -403,12 +403,12 @@ type Open = number | 'when' | 'if' | 'stop' | null;
                       }
                     }
                     @if (s.object) {
-                      <div class="field"><span class="field-label" id="fw-r">{{ t('flow.runs_label', 'Runs for a record') }}<crm-info [text]="t('flow.runs_about', 'Each time its start is met; once ever; or at most once a calendar day or week. Run by hand, it keeps to this too.')" /></span>
+                      <div class="field"><span class="field-label" id="fw-r">{{ t('flow.runs_label', 'Runs for a record') }}<app-info [text]="t('flow.runs_about', 'Each time its start is met; once ever; or at most once a calendar day or week. Run by hand, it keeps to this too.')" /></span>
                         <div class="fs-starts" role="radiogroup" aria-labelledby="fw-r" [class.invalid]="badAt('runs')">@for (r of runsFor(); track r[0]) {<button type="button" role="radio" class="chip" [class.on]="(s.runs ?? 'each') === r[0]" [attr.aria-checked]="(s.runs ?? 'each') === r[0]" (click)="edit({ runs: r[0] === 'each' ? undefined : $any(r[0]) })">{{ r[1] }}</button>}</div></div>
-                      <div class="field"><span class="field-label" id="fw-rb">{{ t('flow.run_by_label', 'Run by hand by') }}<crm-info [text]="t('flow.run_by_about', 'Admins always may. Whoever else holds a role ticked here may run it on records they may change.')" /></span>
+                      <div class="field"><span class="field-label" id="fw-rb">{{ t('flow.run_by_label', 'Run by hand by') }}<app-info [text]="t('flow.run_by_about', 'Admins always may. Whoever else holds a role ticked here may run it on records they may change.')" /></span>
                         <div class="fs-starts" role="group" aria-labelledby="fw-rb" [class.invalid]="badAt('run_by')"><span class="chip on" aria-disabled="true">{{ t('flow.admins', 'Admins') }}</span>@for (r of runRoles(); track r.name) {<button type="button" role="checkbox" class="chip" [class.on]="!!s.run_by?.includes(r.name)" [attr.aria-checked]="!!s.run_by?.includes(r.name)" (click)="toggleRole(r.name)">{{ r.title }}</button>}</div></div>
                     }
-                    @for (e of saidUnder(['object', 'trigger', 'trigger_detail', 'runs', 'run_by']); track e) {<crm-late>{{ e }}</crm-late>}
+                    @for (e of saidUnder(['object', 'trigger', 'trigger_detail', 'runs', 'run_by']); track e) {<app-late>{{ e }}</app-late>}
                   </div>
                 }
               </div>
@@ -416,95 +416,95 @@ type Open = number | 'when' | 'if' | 'stop' | null;
 
             @if (s.object && (s.criteria || open() === 'if')) {
               <li class="fw-step" [class.open]="open() === 'if'" [class.bad]="!!said()['criteria']">
-                <span class="fw-node" [title]="t('flow.node_if', 'If: only when its condition holds')" (click)="toggle('if')"><crm-i m="if" [s]="18" /></span>
+                <span class="fw-node" [title]="t('flow.node_if', 'If: only when its condition holds')" (click)="toggle('if')"><app-i m="if" [s]="18" /></span>
                 <div class="fw-card">
-                  <button type="button" class="fw-line" [attr.aria-expanded]="open() === 'if'" (click)="toggle('if')"><span class="fw-k">If</span><span class="fw-s"><app-words [words]="ifWords()" /></span><span class="fw-else">else stop</span><crm-i [m]="open() === 'if' ? 'folds' : 'opens'" [s]="16" [b]="true" /></button>
-                  @if (tried()?.[0]?.step === -1) {<p class="fw-would stop"><crm-i m="blocks" [s]="14" />{{ tried()![0].did }}</p>}
+                  <button type="button" class="fw-line" [attr.aria-expanded]="open() === 'if'" (click)="toggle('if')"><span class="fw-k">If</span><span class="fw-s"><app-words [words]="ifWords()" /></span><span class="fw-else">else stop</span><app-i [m]="open() === 'if' ? 'folds' : 'opens'" [s]="16" [b]="true" /></button>
+                  @if (tried()?.[0]?.step === -1) {<p class="fw-would stop"><app-i m="blocks" [s]="14" />{{ tried()![0].did }}</p>}
                   @if (open() === 'if') {
-                    <div class="fs" crmHold>
+                    <div class="fs" appHold>
                       @if (becomesHint(); as h) {
-                        <p class="fw-hint" role="status"><crm-i m="when" [s]="14" /><span>{{ ifWord(h) }}</span><button type="button" class="btn sm" (click)="toBecomes(h)">{{ onlyWord(h) }}</button></p>
+                        <p class="fw-hint" role="status"><app-i m="when" [s]="14" /><span>{{ ifWord(h) }}</span><button type="button" class="btn sm" (click)="toBecomes(h)">{{ onlyWord(h) }}</button></p>
                       }
                       <app-condition inputId="fw-if" [rows]="2" label="If" [formula]="true" [object]="object()!" [changes]="!['date_near', 'form', 'time_of_day'].includes(s.trigger)" [value]="s.criteria" (valueChange)="edit({ criteria: $event }); check('criteria', $event, true)" [fields]="fields()" [error]="said()['criteria']?.text" [pos]="said()['criteria']?.pos" [ok]="read()['criteria'] === s.criteria ? 'Reads well' : ''" />
                       <p class="meta fw-else-how">{{ t('flow.else_how', 'Otherwise the flow stops here. For steps that run in one case and not another, give each step its own Only if.') }}</p>
-                      <div class="fs-f"><span class="grow"></span><crm-info text="ISCHANGED(field), PRIORVALUE(field) and ISNEW() ask what the save changed." /><button type="button" class="btn quiet sm" (click)="edit({ criteria: '' }); open.set(null)"><crm-i m="delete" [s]="16" />Remove</button></div>
+                      <div class="fs-f"><span class="grow"></span><app-info text="ISCHANGED(field), PRIORVALUE(field) and ISNEW() ask what the save changed." /><button type="button" class="btn quiet sm" (click)="edit({ criteria: '' }); open.set(null)"><app-i m="delete" [s]="16" />Remove</button></div>
                     </div>
                   }
                 </div>
               </li>
             } @else if (s.object) {
-              <li class="fw-gap"><button type="button" (click)="open.set('if')"><crm-add>Only if</crm-add></button>@if (s.stop_when === undefined) {<button type="button" (click)="edit({ stop_when: '' }); open.set('stop')"><crm-add>{{ t('flow.stop_when', 'Stop when') }}</crm-add></button>}</li>
+              <li class="fw-gap"><button type="button" (click)="open.set('if')"><app-add>Only if</app-add></button>@if (s.stop_when === undefined) {<button type="button" (click)="edit({ stop_when: '' }); open.set('stop')"><app-add>{{ t('flow.stop_when', 'Stop when') }}</app-add></button>}</li>
             }
             @if (s.object && s.stop_when !== undefined) {
               <li class="fw-step" [class.open]="open() === 'stop'" [class.bad]="!!said()['stop_when']">
-                <span class="fw-node" [title]="t('flow.node_stop', 'Stop when: a run under way ends once its record meets this')" (click)="toggle('stop')"><crm-i m="blocks" [s]="18" /></span>
+                <span class="fw-node" [title]="t('flow.node_stop', 'Stop when: a run under way ends once its record meets this')" (click)="toggle('stop')"><app-i m="blocks" [s]="18" /></span>
                 <div class="fw-card">
-                  <button type="button" class="fw-line" [attr.aria-expanded]="open() === 'stop'" (click)="toggle('stop')"><span class="fw-k">{{ t('flow.stop_when', 'Stop when') }}</span><span class="fw-s"><app-words [words]="stopWords()" /></span><crm-i [m]="open() === 'stop' ? 'folds' : 'opens'" [s]="16" [b]="true" /></button>
+                  <button type="button" class="fw-line" [attr.aria-expanded]="open() === 'stop'" (click)="toggle('stop')"><span class="fw-k">{{ t('flow.stop_when', 'Stop when') }}</span><span class="fw-s"><app-words [words]="stopWords()" /></span><app-i [m]="open() === 'stop' ? 'folds' : 'opens'" [s]="16" [b]="true" /></button>
                   @if (open() === 'stop') {
-                    <div class="fs" crmHold>
+                    <div class="fs" appHold>
                       <app-condition inputId="fw-stop" [rows]="2" [label]="t('flow.stop_when', 'Stop when')" [formula]="true" [object]="object()!" [changes]="false" [value]="s.stop_when" (valueChange)="edit({ stop_when: $event }); check('stop_when', $event, false)" [fields]="fields()" [error]="said()['stop_when']?.text" [pos]="said()['stop_when']?.pos" [ok]="read()['stop_when'] === s.stop_when ? 'Reads well' : ''" />
                       <p class="meta fw-else-how">{{ t('flow.stop_how', 'A run under way ends once its record meets this: as the record is saved, as an activity is logged on it, and before each step. What it did stays done.') }}</p>
-                      <div class="fs-f"><span class="grow"></span><button type="button" class="btn quiet sm" (click)="edit({ stop_when: undefined }); open.set(null)"><crm-i m="delete" [s]="16" />Remove</button></div>
+                      <div class="fs-f"><span class="grow"></span><button type="button" class="btn quiet sm" (click)="edit({ stop_when: undefined }); open.set(null)"><app-i m="delete" [s]="16" />Remove</button></div>
                     </div>
                   }
                 </div>
               </li>
             } @else if (s.object && (s.criteria || open() === 'if')) {
-              <li class="fw-gap"><button type="button" (click)="edit({ stop_when: '' }); open.set('stop')"><crm-add>{{ t('flow.stop_when', 'Stop when') }}</crm-add></button></li>
+              <li class="fw-gap"><button type="button" (click)="edit({ stop_when: '' }); open.set('stop')"><app-add>{{ t('flow.stop_when', 'Stop when') }}</app-add></button></li>
             }
 
             @for (st of s.steps; track $index; let i = $index) {
-              @if (st.on && s.steps[i - 1]?.on !== st.on) {<li class="fw-fork"><span class="fw-node sm"><crm-i m="if" [s]="14" /></span><span>{{ forkWord(st.on) }}</span></li>}
+              @if (st.on && s.steps[i - 1]?.on !== st.on) {<li class="fw-fork"><span class="fw-node sm"><app-i m="if" [s]="14" /></span><span>{{ forkWord(st.on) }}</span></li>}
               <li class="fw-step" [class.sub]="!!st.on" [class.open]="open() === i" [class.bad]="stepBad(i)" [class.todo]="!stepBad(i) && needs(i)" [class.over]="over() === i" draggable="true" (dragstart)="dragged = i" (dragend)="dragged = -1; over.set(-1)" (dragover)="overStep($event, i)" (drop)="drop(i)">
-                <span class="fw-node" [title]="needOf(i) || t('flow.node_step', 'Step {n}: {kind}', { n: i + 1, kind: kind(st.do).verb })" (click)="toggle(i)"><crm-i [m]="kind(st.do).glyph" [s]="18" /><span class="fw-num" aria-hidden="true">{{ i + 1 }}</span></span>
+                <span class="fw-node" [title]="needOf(i) || t('flow.node_step', 'Step {n}: {kind}', { n: i + 1, kind: kind(st.do).verb })" (click)="toggle(i)"><app-i [m]="kind(st.do).glyph" [s]="18" /><span class="fw-num" aria-hidden="true">{{ i + 1 }}</span></span>
                 <div class="fw-card">
                   <div class="fw-line">
-                    <button type="button" class="vgrip" [attr.aria-label]="'Move step ' + (i + 1) + ' with the arrow keys'" (keydown)="moveKey($event, i)"><crm-i m="drag" [s]="14" /></button>
+                    <button type="button" class="vgrip" [attr.aria-label]="'Move step ' + (i + 1) + ' with the arrow keys'" (keydown)="moveKey($event, i)"><app-i m="drag" [s]="14" /></button>
                     <button type="button" class="fw-open" [attr.aria-expanded]="open() === i" [attr.aria-label]="'Step ' + (i + 1) + ': ' + kind(st.do).verb" (click)="toggle(i)"><span class="fw-k">Then<small class="fw-kn">@for (p of parts('flow.step_n', 'Step {n}', { n: slot('n') }); track $index) {@if (p.slot) {<span class="fw-numk">{{ i + 1 }}</span>} @else {{{ p.text }}}}</small></span>
                       <span class="fw-s"><b>{{ kind(st.do).verb }}</b><app-words [words]="stepWords()[i]" />@if (st.if && st.do !== 'branch') {<span class="fw-if"><span>if</span><app-words [words]="ifOf(st.if)" /></span>}</span>
-                      <crm-i [m]="open() === i ? 'folds' : 'opens'" [s]="16" [b]="true" /></button>
+                      <app-i [m]="open() === i ? 'folds' : 'opens'" [s]="16" [b]="true" /></button>
                   </div>
-                  @if (st.do === 'ask' && i === 0 && ['changed', 'made_or_changed', 'field_becomes'].includes(s.trigger)) {<p class="meta fw-holds"><crm-i m="blocks" [s]="14" />Holds the change until answered</p>}
-                  @if (!stepBad(i) && stepNeed(i); as n) {<p class="fw-would todo"><crm-i m="warns" [s]="14" />{{ n }}</p>}
-                  @if (failedHere() === i && lastFailed(); as r) {<p class="fw-would bad"><crm-late>{{ r.fix || r.error }}</crm-late></p>}
-                  @if (triedAt(i); as d) {<p class="fw-would" [class.bad]="!!d.error" [class.skip]="!!d.did?.startsWith('Skipped')">@if (d.error) {<crm-late>{{ d.error }}</crm-late>} @else {<crm-i [m]="d.did?.startsWith('Skipped') ? 'more' : 'then'" [s]="14" [b]="true" />{{ d.did }}}</p>}
-                  @if (open() === i) {<app-flow-step crmHold [step]="st" [spec]="s" [picks]="picks()" [said]="saidOf(i)" [read]="read()['steps.' + i + '.if'] ?? ''" [after]="afterOf(i)" (stepChange)="setStep(i, $event)" (removed)="removeStep(i)" (typed)="check('steps.' + i + '.if', $event, false)" />}
+                  @if (st.do === 'ask' && i === 0 && ['changed', 'made_or_changed', 'field_becomes'].includes(s.trigger)) {<p class="meta fw-holds"><app-i m="blocks" [s]="14" />Holds the change until answered</p>}
+                  @if (!stepBad(i) && stepNeed(i); as n) {<p class="fw-would todo"><app-i m="warns" [s]="14" />{{ n }}</p>}
+                  @if (failedHere() === i && lastFailed(); as r) {<p class="fw-would bad"><app-late>{{ r.fix || r.error }}</app-late></p>}
+                  @if (triedAt(i); as d) {<p class="fw-would" [class.bad]="!!d.error" [class.skip]="!!d.did?.startsWith('Skipped')">@if (d.error) {<app-late>{{ d.error }}</app-late>} @else {<app-i [m]="d.did?.startsWith('Skipped') ? 'more' : 'then'" [s]="14" [b]="true" />{{ d.did }}}</p>}
+                  @if (open() === i) {<app-flow-step appHold [step]="st" [spec]="s" [picks]="picks()" [said]="saidOf(i)" [read]="read()['steps.' + i + '.if'] ?? ''" [after]="afterOf(i)" (stepChange)="setStep(i, $event)" (removed)="removeStep(i)" (typed)="check('steps.' + i + '.if', $event, false)" />}
                 </div>
               </li>
             }
             <li class="fw-addrow">
-              <button type="button" class="fw-add" #ab aria-haspopup="menu" (click)="adder.toggle(ab)"><span class="fw-node dash"><crm-i m="add" [s]="18" /></span>Add a step</button>
-              @if (said()['steps']; as e) {<crm-late>{{ e.text }}</crm-late>}
+              <button type="button" class="fw-add" #ab aria-haspopup="menu" (click)="adder.toggle(ab)"><span class="fw-node dash"><app-i m="add" [s]="18" /></span>Add a step</button>
+              @if (said()['steps']; as e) {<app-late>{{ e.text }}</app-late>}
             </li>
           </ol>
-          <crm-pop #adder role="menu" [label]="'Add a step'">
-            @for (k of kinds(); track k.do) {@if ((s.object || ['wait', 'call', 'tell', 'create'].includes(k.do)) && (k.do !== 'skills' || s.object === 'case') && (k.do !== 'enrol' || s.object === 'lead' || s.object === 'contact')) {<button type="button" role="menuitem" (click)="addStep(k.do)"><crm-i [m]="k.glyph" [s]="18" />{{ k.add }}</button>}}
-          </crm-pop>
+          <app-pop #adder role="menu" [label]="'Add a step'">
+            @for (k of kinds(); track k.do) {@if ((s.object || ['wait', 'call', 'tell', 'create'].includes(k.do)) && (k.do !== 'skills' || s.object === 'case') && (k.do !== 'enrol' || s.object === 'lead' || s.object === 'contact')) {<button type="button" role="menuitem" (click)="addStep(k.do)"><app-i [m]="k.glyph" [s]="18" />{{ k.add }}</button>}}
+          </app-pop>
         </div>
 
         @if (f) {
           <aside class="card fw-runs" aria-label="Runs">
             <div class="card-h hide-phone"><h2>Runs</h2>@if (runs()?.length) {<span class="n">{{ runs()!.length === 20 ? 'The last 20' : runs()!.length }}</span>}</div>
-            @if (key().length) {<p class="rn-key" [attr.aria-label]="t('flow.key', 'What a run’s dots say')">@for (k of key(); track k[0]) {<span><crm-run [dots]="[k[0]]" />{{ k[1] }}</span>}</p>}
+            @if (key().length) {<p class="rn-key" [attr.aria-label]="t('flow.key', 'What a run’s dots say')">@for (k of key(); track k[0]) {<span><app-run [dots]="[k[0]]" />{{ k[1] }}</span>}</p>}
             @if (runsFailed()) {
-              <div class="state small" role="alert"><p>{{ runsFailed() }}</p><button type="button" class="btn sm" (click)="loadRuns()"><crm-i m="refresh" [s]="16" />Try again</button></div>
+              <div class="state small" role="alert"><p>{{ runsFailed() }}</p><button type="button" class="btn sm" (click)="loadRuns()"><app-i m="refresh" [s]="16" />Try again</button></div>
             } @else if (!runs()) {
               <ul class="rn" role="status" aria-label="Loading">@for (r of [0, 1, 2]; track r) {<li class="rn-bone"><span class="skel" style="width:96px"></span><span class="grow"></span><span class="skel" style="width:70px"></span></li>}</ul>
             } @else if (!runs()!.length) {
-              <div class="state small"><crm-run [dots]="noDots" label="No runs yet" /><p>{{ f.is_active ? 'It hasn’t run yet.' : t('flow.no_runs', 'No runs yet.') }}</p></div>
+              <div class="state small"><app-run [dots]="noDots" label="No runs yet" /><p>{{ f.is_active ? 'It hasn’t run yet.' : t('flow.no_runs', 'No runs yet.') }}</p></div>
             } @else {
               <ul class="rn">
                 @for (r of runs(); track r.id) {
                   <li [class.failed]="r.state === 'failed'">
                     <button type="button" class="rn-h" [attr.aria-expanded]="seen() === r.id" (click)="seen.set(seen() === r.id ? 0 : r.id)">
                       <span class="rn-t"><b>{{ r.name || (r.record_id ? 'A record you may not see' : 'No record') }}</b><span class="meta">{{ when(r.started_at) }}</span></span>
-                      <crm-run [dots]="runDots(r)" [label]="r.state" />
+                      <app-run [dots]="runDots(r)" [label]="r.state" />
                       <span class="rn-e">
                         @switch (r.state) {
                           @case ('done') {<span class="meta">Done</span>}
-                          @case ('failed') {<crm-late>Failed</crm-late>}
+                          @case ('failed') {<app-late>Failed</app-late>}
                           @case ('stopped') {<span class="meta">{{ t('flow.stopped', 'Stopped') }}</span>}
-                          @case ('waiting') {<span class="rn-w"><crm-i [m]="r.wake_at ? 'wait' : 'ask'" [s]="14" />{{ r.wake_at ? left(r.wake_at) : 'An answer' }}</span>}
+                          @case ('waiting') {<span class="rn-w"><app-i [m]="r.wake_at ? 'wait' : 'ask'" [s]="14" />{{ r.wake_at ? left(r.wake_at) : 'An answer' }}</span>}
                           @default {<span class="meta">Running</span>}
                         }
                       </span>
@@ -531,18 +531,18 @@ type Open = number | 'when' | 'if' | 'stop' | null;
                       <p class="rn-wait meta">{{ waitsFor(r) }}</p>
                     }
                     @if (seen() === r.id) {
-                      <p class="rn-why"><crm-i m="when" [s]="14" /><span>{{ startedWhy(r) }}</span></p>
+                      <p class="rn-why"><app-i m="when" [s]="14" /><span>{{ startedWhy(r) }}</span></p>
                       <ol class="rn-steps">
                         @for (line of trace(r); track $index; let i = $index) {
-                          <li [class.bad]="line.bad" [class.skip]="line.skip"><span class="rn-n">{{ i + 1 }}</span><span class="rn-d">@for (d of line.done; track $index) {@if (d.error) {<crm-late>{{ d.fix || d.error }}</crm-late>} @else {<span>{{ did(d) }}</span>}
-                            @if (d.record_id && d.object && d.name) {<a class="rchip" [routerLink]="['/o', d.object, d.record_id]"><crm-tile [object]="d.object" size="xs" /><span>{{ d.name }}</span></a>}
-                            @if (d.sent; as c) {<a [class]="'rn-sent ' + c.state" routerLink="/setup/api" [queryParams]="{ hook: hookOf(r, d) }"><crm-i [m]="c.state === 'sent' ? 'done' : c.state === 'failed' ? 'late' : c.state === 'held' ? 'held' : 'wait'" [s]="14" [b]="true" />{{ sentNow(c) }}</a>}} @empty {<span class="meta">Not reached</span>}</span></li>
+                          <li [class.bad]="line.bad" [class.skip]="line.skip"><span class="rn-n">{{ i + 1 }}</span><span class="rn-d">@for (d of line.done; track $index) {@if (d.error) {<app-late>{{ d.fix || d.error }}</app-late>} @else {<span>{{ did(d) }}</span>}
+                            @if (d.record_id && d.object && d.name) {<a class="rchip" [routerLink]="['/o', d.object, d.record_id]"><app-tile [object]="d.object" size="xs" /><span>{{ d.name }}</span></a>}
+                            @if (d.sent; as c) {<a [class]="'rn-sent ' + c.state" routerLink="/setup/api" [queryParams]="{ hook: hookOf(r, d) }"><app-i [m]="c.state === 'sent' ? 'done' : c.state === 'failed' ? 'late' : c.state === 'held' ? 'held' : 'wait'" [s]="14" [b]="true" />{{ sentNow(c) }}</a>}} @empty {<span class="meta">Not reached</span>}</span></li>
                         }
                       </ol>
                       @if (r.state === 'stopped' && r.steps.at(-1)?.held; as held) {
-                        <p class="rn-why"><crm-i m="blocks" [s]="14" /><span>@for (p of parts('flow.why_stopped', 'Stopped: its record met {condition}', { condition: slot('condition') }); track $index) {@if (p.slot) {<app-words [words]="ifOf(held)" />} @else {{{ p.text }}}}</span></p>
+                        <p class="rn-why"><app-i m="blocks" [s]="14" /><span>@for (p of parts('flow.why_stopped', 'Stopped: its record met {condition}', { condition: slot('condition') }); track $index) {@if (p.slot) {<app-words [words]="ifOf(held)" />} @else {{{ p.text }}}}</span></p>
                       } @else if (r.state === 'done') {
-                        <p class="rn-why"><crm-i m="done" [s]="14" /><span>{{ t('flow.why_done', 'It ran to its last step.') }}</span></p>
+                        <p class="rn-why"><app-i m="done" [s]="14" /><span>{{ t('flow.why_done', 'It ran to its last step.') }}</span></p>
                       }
                       @if (r.record_id && r.object && r.name || r.version !== latest()?.number) {<p class="rn-foot meta">@if (r.version !== latest()?.number) {<span>Ran version {{ r.version }}</span>}<span class="grow"></span>@if (r.record_id && r.object && r.name) {<a [routerLink]="['/o', r.object, r.record_id]">Open the {{ api.object(r.object)?.label?.toLowerCase() }}</a>}</p>}
                     }

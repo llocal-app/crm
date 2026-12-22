@@ -41,51 +41,51 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
             <a [class.on]="v.id === current()?.id" [attr.aria-current]="v.id === current()?.id ? 'true' : null" href="" (click)="$event.preventDefault(); pick(v)">{{ v.name }}</a>
           }
           @if (folded().length) {
-            <a class="vmore" href="" #vm aria-haspopup="menu" (click)="$event.preventDefault(); more.toggle(vm)">{{ t('list.more_views', '{n} more', { n: folded().length }) }}<crm-i m="opens" [s]="14" [b]="true" /></a>
+            <a class="vmore" href="" #vm aria-haspopup="menu" (click)="$event.preventDefault(); more.toggle(vm)">{{ t('list.more_views', '{n} more', { n: folded().length }) }}<app-i m="opens" [s]="14" [b]="true" /></a>
           }
         </nav>
-        <crm-pop #more role="menu">
+        <app-pop #more role="menu">
           @for (v of folded(); track v.id) {
-            <div class="vrow"><button type="button" role="menuitem" [class.on]="v.id === current()?.id" (click)="pick(v)">{{ v.name }}</button>@if (v.is_mine || api.me()?.is_admin) {<button type="button" class="btn quiet sm icon" [attr.aria-label]="t('list.delete_view', 'Delete the view {name}', { name: v.name })" (click)="dropView(v)"><crm-i m="delete" [s]="16" /></button>}</div>
+            <div class="vrow"><button type="button" role="menuitem" [class.on]="v.id === current()?.id" (click)="pick(v)">{{ v.name }}</button>@if (v.is_mine || api.me()?.is_admin) {<button type="button" class="btn quiet sm icon" [attr.aria-label]="t('list.delete_view', 'Delete the view {name}', { name: v.name })" (click)="dropView(v)"><app-i m="delete" [s]="16" /></button>}</div>
           }
-        </crm-pop>
+        </app-pop>
         <div class="viewbar-a">
           @if (groupBy()) {
             <div class="seg worded hide-phone" role="group" [attr.aria-label]="t('list.layout', 'Layout')">
-              <button type="button" [class.on]="!board()" [attr.aria-label]="t('list.as_list', 'As a list')" [attr.aria-pressed]="!board()" (click)="go({ as: 'list' })"><crm-i m="as-list" [s]="18" />{{ t('list.list_word', 'List') }}</button>
-              <button type="button" [class.on]="board()" [attr.aria-label]="t('list.as_board', 'As a board')" [attr.aria-pressed]="board()" (click)="go({ as: 'board' })"><crm-i m="as-board" [s]="18" />{{ t('list.board_word', 'Board') }}</button>
+              <button type="button" [class.on]="!board()" [attr.aria-label]="t('list.as_list', 'As a list')" [attr.aria-pressed]="!board()" (click)="go({ as: 'list' })"><app-i m="as-list" [s]="18" />{{ t('list.list_word', 'List') }}</button>
+              <button type="button" [class.on]="board()" [attr.aria-label]="t('list.as_board', 'As a board')" [attr.aria-pressed]="board()" (click)="go({ as: 'board' })"><app-i m="as-board" [s]="18" />{{ t('list.board_word', 'Board') }}</button>
             </div>
           }
           @if (o.may.create && !(state() === 'ready' && !rows().length && !board() && !narrowed())) {
-            <button type="button" class="btn newbtn" (click)="shell.new(o.name, {}, true)"><crm-i m="new" [s]="18" />{{ t('shell.new', 'New') }}</button>
+            <button type="button" class="btn newbtn" (click)="shell.new(o.name, {}, true)"><app-i m="new" [s]="18" />{{ t('shell.new', 'New') }}</button>
           }
         </div>
       </div>
       <div class="filterbar" [attr.aria-label]="t('list.filters', 'Filters')" [style.display]="bare() ? 'none' : null">
         <div class="fchips">
           @if (board() && pipes().length > 1) {
-            <button type="button" class="chip pipe" #pb aria-haspopup="menu" [attr.aria-label]="t('list.pipeline', 'Pipeline: {name}', { name: pipe()!.name })" (click)="pipem.toggle(pb)">{{ t('list.pipeline_word', 'Pipeline') }}<b>{{ pipe()!.name }}</b><crm-i m="opens" [s]="14" [b]="true" /></button>
-            <crm-pop #pipem role="menu"><p class="cmenu-h only-phone">{{ t('list.pipeline_word', 'Pipeline') }}</p>@for (p of pipes(); track p.id) {<button type="button" role="menuitem" [class.on]="p.id === pipe()!.id" [attr.aria-current]="p.id === pipe()!.id ? 'true' : null" (click)="choosePipe(p.id)">{{ p.name }}@if (p.id === pipe()!.id) {<crm-i m="done" [s]="16" class="cur" />}</button>}</crm-pop>
+            <button type="button" class="chip pipe" #pb aria-haspopup="menu" [attr.aria-label]="t('list.pipeline', 'Pipeline: {name}', { name: pipe()!.name })" (click)="pipem.toggle(pb)">{{ t('list.pipeline_word', 'Pipeline') }}<b>{{ pipe()!.name }}</b><app-i m="opens" [s]="14" [b]="true" /></button>
+            <app-pop #pipem role="menu"><p class="cmenu-h only-phone">{{ t('list.pipeline_word', 'Pipeline') }}</p>@for (p of pipes(); track p.id) {<button type="button" role="menuitem" [class.on]="p.id === pipe()!.id" [attr.aria-current]="p.id === pipe()!.id ? 'true' : null" (click)="choosePipe(p.id)">{{ p.name }}@if (p.id === pipe()!.id) {<app-i m="done" [s]="16" class="cur" />}</button>}</app-pop>
           }
-          <button type="button" class="fglyph" #fg [attr.aria-label]="t('list.filter', 'Filter')" [title]="t('list.filter', 'Filter')" (click)="phone() ? fsheetPop()!.toggle(fg) : adder.toggle(fg)"><crm-i m="filters" [s]="16" /></button>
+          <button type="button" class="fglyph" #fg [attr.aria-label]="t('list.filter', 'Filter')" [title]="t('list.filter', 'Filter')" (click)="phone() ? fsheetPop()!.toggle(fg) : adder.toggle(fg)"><app-i m="filters" [s]="16" /></button>
           @if (whose(); as w) {
             <span class="chip fchip whose">
-              <button type="button" class="fchip-b" #wb aria-haspopup="menu" [attr.aria-label]="t('list.whose_is', 'Whose records: {whose}. Change', { whose: whoseWord(w) })" (click)="whoseMenu.toggle(wb)"><crm-i m="owner" [s]="14" />{{ whoseWord(w) }}<crm-i m="opens" [s]="12" [b]="true" /></button>
-              @if (w !== (current()?.scope ?? 'all')) {<button type="button" class="fchip-x" [attr.aria-label]="t('list.whose_back', 'Back to the view’s own: {whose}', { whose: whoseWord(current()?.scope ?? 'all') })" [title]="t('list.remove_word', 'Remove')" (click)="go({ scope: current()?.scope ?? 'all' })"><crm-i m="remove" [s]="12" [b]="true" /></button>}
+              <button type="button" class="fchip-b" #wb aria-haspopup="menu" [attr.aria-label]="t('list.whose_is', 'Whose records: {whose}. Change', { whose: whoseWord(w) })" (click)="whoseMenu.toggle(wb)"><app-i m="owner" [s]="14" />{{ whoseWord(w) }}<app-i m="opens" [s]="12" [b]="true" /></button>
+              @if (w !== (current()?.scope ?? 'all')) {<button type="button" class="fchip-x" [attr.aria-label]="t('list.whose_back', 'Back to the view’s own: {whose}', { whose: whoseWord(current()?.scope ?? 'all') })" [title]="t('list.remove_word', 'Remove')" (click)="go({ scope: current()?.scope ?? 'all' })"><app-i m="remove" [s]="12" [b]="true" /></button>}
             </span>
-            <crm-pop #whoseMenu role="menu"><p class="cmenu-h">{{ t('list.whose', 'Whose records') }}</p>@for (s of scopes(); track s) {<button type="button" role="menuitem" [class.on]="s === w" (click)="go({ scope: s })">{{ whoseWord(s) }}@if (s === w) {<crm-i m="done" [s]="16" class="cur" />}</button>}</crm-pop>
+            <app-pop #whoseMenu role="menu"><p class="cmenu-h">{{ t('list.whose', 'Whose records') }}</p>@for (s of scopes(); track s) {<button type="button" role="menuitem" [class.on]="s === w" (click)="go({ scope: s })">{{ whoseWord(s) }}@if (s === w) {<app-i m="done" [s]="16" class="cur" />}</button>}</app-pop>
           }
           @for (c of chips(); track $index) {
             <ng-container *ngTemplateOutlet="chipT; context: { $implicit: c, cls: 'hide-phone' }" />
           }
           @if (chips().length) {
-            <button type="button" class="chip only-phone" #fc (click)="fsheetPop()?.toggle(fc)">{{ t('list.filters', 'Filters') }}<crm-count [n]="chips().length" /></button>
+            <button type="button" class="chip only-phone" #fc (click)="fsheetPop()?.toggle(fc)">{{ t('list.filters', 'Filters') }}<app-count [n]="chips().length" /></button>
           }
           @if (openable()) {
             <button type="button" class="chip opensw hide-phone" aria-pressed="false" (click)="onlyOpen()"><i class="minisw" aria-hidden="true"></i>{{ t('list.only_open', 'Open only') }}</button>
           }
           @if (phone()) {
-          <crm-pop #fsheet look="pop fsheet" [role]="'dialog'" [label]="t('list.filters', 'Filters')">
+          <app-pop #fsheet look="pop fsheet" [role]="'dialog'" [label]="t('list.filters', 'Filters')">
             <h2 class="sheet-t">{{ t('list.filters', 'Filters') }}</h2>
             @if (openable()) {<div class="fsheet-chips"><button type="button" class="chip opensw" aria-pressed="false" (click)="onlyOpen()"><i class="minisw" aria-hidden="true"></i>{{ t('list.only_open', 'Open only') }}</button></div>}
             @if (chips().length) {
@@ -111,60 +111,60 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
             }
             <!-- On a phone the rows have no columns to arrange, and the export is here. -->
             @if (!board()) {<div class="fsheet-x"><ng-container *ngTemplateOutlet="exportT" /></div>}
-            <div class="pop-f"><button type="button" class="btn quiet" (click)="fsheet.close(false); editing.set(undefined); adder.show(fg)"><crm-i m="add" [s]="16" />{{ t('list.add_filter', 'Add filter') }}</button><span class="grow"></span><button type="button" class="btn" (click)="fsheet.close()">{{ t('common.done', 'Done') }}</button></div>
-          </crm-pop>
+            <div class="pop-f"><button type="button" class="btn quiet" (click)="fsheet.close(false); editing.set(undefined); adder.show(fg)"><app-i m="add" [s]="16" />{{ t('list.add_filter', 'Add filter') }}</button><span class="grow"></span><button type="button" class="btn" (click)="fsheet.close()">{{ t('common.done', 'Done') }}</button></div>
+          </app-pop>
           }
-          <button type="button" class="chipadd word" #fa [attr.aria-label]="t('list.add_a_filter', 'Add a filter')" (click)="editing.set(undefined); adder.toggle(fa)"><crm-i m="add" [s]="14" [b]="true" /><span [class.hide-phone]="chips().length">{{ t('list.filter', 'Filter') }}</span></button>
-          <crm-pop #adder look="pop">
+          <button type="button" class="chipadd word" #fa [attr.aria-label]="t('list.add_a_filter', 'Add a filter')" (click)="editing.set(undefined); adder.toggle(fa)"><app-i m="add" [s]="14" [b]="true" /><span [class.hide-phone]="chips().length">{{ t('list.filter', 'Filter') }}</span></button>
+          <app-pop #adder look="pop">
             @if (adder.open()) {
               @if (editing() != null) {
-                <crm-filter-add [object]="o" [columns]="columnNames()" [editing]="filters()[editing()!]" (add)="adder.close(); swap(editing()!, $event)" />
+                <app-filter-add [object]="o" [columns]="columnNames()" [editing]="filters()[editing()!]" (add)="adder.close(); swap(editing()!, $event)" />
               } @else {
-                <crm-filter-add [object]="o" [columns]="columnNames()" (add)="adder.close(); go({ f: [...filters(), ...$event] })" />
+                <app-filter-add [object]="o" [columns]="columnNames()" (add)="adder.close(); go({ f: [...filters(), ...$event] })" />
               }
             }
-          </crm-pop>
+          </app-pop>
           <ng-template #exportT>
             @if (state() === 'failed' || totals()?.count === 0 && !totals()?.uncounted) {
               <!-- Nothing to write: no export is offered until there is. -->
             } @else if (totals()?.uncounted || !totals()) {
-              <button type="button" class="btn quiet sm" [attr.aria-label]="t('list.export', 'Export to CSV')" [title]="t('list.export', 'Export to CSV')" [disabled]="exporting()" (click)="export()"><crm-i m="export" [s]="18" />{{ t('list.export_as_csv', 'Export as CSV') }}</button>
+              <button type="button" class="btn quiet sm" [attr.aria-label]="t('list.export', 'Export to CSV')" [title]="t('list.export', 'Export to CSV')" [disabled]="exporting()" (click)="export()"><app-i m="export" [s]="18" />{{ t('list.export_as_csv', 'Export as CSV') }}</button>
             } @else {
-              <button type="button" class="btn quiet sm" [attr.aria-label]="t('list.export_n', '{n, plural, one {Export # {one, lower} to CSV} other {Export # {many, lower} to CSV}}', { n: totals()!.count, one: o.label, many: o.plural_label })" [title]="t('list.export', 'Export to CSV')" [disabled]="exporting()" (click)="export()"><crm-i m="export" [s]="18" />{{ t('list.export_count_csv', 'Export {n, number} as CSV', { n: totals()!.count }) }}</button>
+              <button type="button" class="btn quiet sm" [attr.aria-label]="t('list.export_n', '{n, plural, one {Export # {one, lower} to CSV} other {Export # {many, lower} to CSV}}', { n: totals()!.count, one: o.label, many: o.plural_label })" [title]="t('list.export', 'Export to CSV')" [disabled]="exporting()" (click)="export()"><app-i m="export" [s]="18" />{{ t('list.export_count_csv', 'Export {n, number} as CSV', { n: totals()!.count }) }}</button>
             }
           </ng-template>
           <ng-template #chipT let-c let-cls="cls">
             <span class="chip fchip" [class]="cls">
               @if (c.at != null) {<button type="button" class="fchip-b" #cb aria-haspopup="dialog" [attr.aria-label]="t('list.change_filter', 'Change the filter {label} {value}', { label: c.label, value: c.value })" (click)="edit(c.at, cb)">{{ c.label }}<b>{{ c.value }}</b></button>} @else {<span class="fchip-b">{{ c.label }}<b>{{ c.value }}</b></span>}
-              <button type="button" class="fchip-x" [attr.aria-label]="t('list.remove_filter', 'Remove the filter {label} {value}', { label: c.label, value: c.value })" [title]="t('list.remove_word', 'Remove')" (click)="c.remove()"><crm-i m="remove" [s]="12" [b]="true" /></button>
+              <button type="button" class="fchip-x" [attr.aria-label]="t('list.remove_filter', 'Remove the filter {label} {value}', { label: c.label, value: c.value })" [title]="t('list.remove_word', 'Remove')" (click)="c.remove()"><app-i m="remove" [s]="12" [b]="true" /></button>
             </span>
           </ng-template>
         </div>
-        @if (o.may.create && !(state() === 'ready' && !rows().length && !board() && !narrowed())) {<button type="button" class="btn sm newp only-phone" (click)="shell.new(o.name, {}, true)"><crm-i m="new" [s]="16" />{{ t('shell.new', 'New') }}</button>}
+        @if (o.may.create && !(state() === 'ready' && !rows().length && !board() && !narrowed())) {<button type="button" class="btn sm newp only-phone" (click)="shell.new(o.name, {}, true)"><app-i m="new" [s]="16" />{{ t('shell.new', 'New') }}</button>}
         @if (groupBy()) {
           <div class="seg only-phone" role="group" [attr.aria-label]="t('list.layout', 'Layout')">
-            <button type="button" [class.on]="!board()" [attr.aria-label]="t('list.as_list', 'As a list')" (click)="go({ as: 'list' })"><crm-i m="as-list" [s]="18" /></button>
-            <button type="button" [class.on]="board()" [attr.aria-label]="t('list.as_board', 'As a board')" (click)="go({ as: 'board' })"><crm-i m="as-board" [s]="18" /></button>
+            <button type="button" [class.on]="!board()" [attr.aria-label]="t('list.as_list', 'As a list')" (click)="go({ as: 'list' })"><app-i m="as-list" [s]="18" /></button>
+            <button type="button" [class.on]="board()" [attr.aria-label]="t('list.as_board', 'As a board')" (click)="go({ as: 'board' })"><app-i m="as-board" [s]="18" /></button>
           </div>
         }
         @if (changed()) {
           <span class="recm">
             @if (mayUpdate()) {<button type="button" class="btn sm saveview changed" [disabled]="savingNow()" (click)="saveNow()">{{ t('common.save', 'Save') }}</button>}
-            <button type="button" class="btn sm saveas" [class.saveview]="!mayUpdate()" [class.changed]="!mayUpdate()" [class.quiet]="mayUpdate()" #sv aria-haspopup="dialog" (click)="startSave(); saver.toggle(sv)">{{ t('list.save_as_new', 'Save as new') }}<crm-i m="opens" [s]="12" [b]="true" /></button>
-            <crm-pop #saver look="pop savepop">
+            <button type="button" class="btn sm saveas" [class.saveview]="!mayUpdate()" [class.changed]="!mayUpdate()" [class.quiet]="mayUpdate()" #sv aria-haspopup="dialog" (click)="startSave(); saver.toggle(sv)">{{ t('list.save_as_new', 'Save as new') }}<app-i m="opens" [s]="12" [b]="true" /></button>
+            <app-pop #saver look="pop savepop">
               <h2 class="sheet-t">{{ t('list.save_view', 'Save this view') }}</h2>
               <form (submit)="$event.preventDefault(); save(saver)" [attr.aria-label]="t('list.save_view', 'Save this view')">
                 <div class="field"><label for="vn">{{ t('list.view_name', 'Name') }}</label><input id="vn" #vn autofocus [value]="viewName()" (focus)="named(vn)" (input)="viewName.set(vn.value)" /></div>
                 @if (api.me()?.is_admin && !api.cat()?.alone) {
                   <div class="seg wide" role="radiogroup" [attr.aria-label]="t('list.who_sees', 'Who sees it')">
-                    <button type="button" role="radio" [class.on]="onlyMe()" [attr.aria-checked]="onlyMe()" (click)="onlyMe.set(true)"><crm-i m="person" [s]="16" />{{ t('list.only_me', 'Only me') }}</button>
-                    <button type="button" role="radio" [class.on]="!onlyMe()" [attr.aria-checked]="!onlyMe()" (click)="onlyMe.set(false)"><crm-i m="people" [s]="16" />{{ t('list.everyone', 'Everyone') }}</button>
+                    <button type="button" role="radio" [class.on]="onlyMe()" [attr.aria-checked]="onlyMe()" (click)="onlyMe.set(true)"><app-i m="person" [s]="16" />{{ t('list.only_me', 'Only me') }}</button>
+                    <button type="button" role="radio" [class.on]="!onlyMe()" [attr.aria-checked]="!onlyMe()" (click)="onlyMe.set(false)"><app-i m="people" [s]="16" />{{ t('list.everyone', 'Everyone') }}</button>
                   </div>
                 }
                 @if (saveError()) {<p class="field-error" role="alert">{{ saveError() }}</p>}
                 <div class="pop-f"><button type="button" class="btn quiet sm" (click)="saver.close()">{{ t('common.cancel', 'Cancel') }}</button><button class="btn primary sm" [disabled]="!viewName().trim()">{{ t('common.save', 'Save') }}</button></div>
               </form>
-            </crm-pop>
+            </app-pop>
             <button type="button" class="btn quiet sm reset" (click)="pick(current()!)">{{ t('list.reset', 'Reset') }}</button>
           </span>
         }
@@ -172,19 +172,19 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
           @if (board() && totals(); as tt) {
             <span class="boardsum"><span class="meta">{{ t('list.open', '{n, number} open', { n: tt.count }) }}</span>@if (sums()[0]; as s) {@if (tt.sums?.[s] != null) {<b>{{ api.money(tt.sums![s]!) }}</b>}}</span>
           } @else if (!board()) {
-            <button type="button" class="btn quiet sm" [class.on]="arranging()" [attr.aria-pressed]="arranging()" (click)="arranging.set(!arranging())"><crm-i m="columns" [s]="18" />{{ t('list.columns', 'Columns') }}</button>
+            <button type="button" class="btn quiet sm" [class.on]="arranging()" [attr.aria-pressed]="arranging()" (click)="arranging.set(!arranging())"><app-i m="columns" [s]="18" />{{ t('list.columns', 'Columns') }}</button>
             <ng-container *ngTemplateOutlet="exportT" />
           }
         </span>
       </div>
 
       @if (board()) {
-        <crm-board [object]="o" [query]="boardQuery()" [pipeline]="pipe()" [group]="groupBy()!" [refresh]="tick()" (totals)="totals.set($event)" />
+        <app-board [object]="o" [query]="boardQuery()" [pipeline]="pipe()" [group]="groupBy()!" [refresh]="tick()" (totals)="totals.set($event)" />
       } @else if (state() === 'failed') {
         @if (asked400()) {
-          <crm-state m="filters" [line]="problem()"><button type="button" class="btn primary" (click)="adder.show(fa)"><crm-i m="add" [s]="18" />{{ t('list.add_a_filter', 'Add a filter') }}</button></crm-state>
+          <app-state m="filters" [line]="problem()"><button type="button" class="btn primary" (click)="adder.show(fa)"><app-i m="add" [s]="18" />{{ t('list.add_a_filter', 'Add a filter') }}</button></app-state>
         } @else {
-          <crm-state m="failed" tone="bad" [line]="problem() || t('list.failed', 'The {plural, lower} didn’t load.', { plural: o.plural_label })"><button type="button" class="btn" (click)="load()"><crm-i m="refresh" [s]="18" />{{ t('common.try_again', 'Try again') }}</button></crm-state>
+          <app-state m="failed" tone="bad" [line]="problem() || t('list.failed', 'The {plural, lower} didn’t load.', { plural: o.plural_label })"><button type="button" class="btn" (click)="load()"><app-i m="refresh" [s]="18" />{{ t('common.try_again', 'Try again') }}</button></app-state>
         }
       } @else if (state() === 'loading') {
         <div class="sheet skel-t" role="status" [attr.aria-label]="t('common.loading', 'Loading')">
@@ -192,22 +192,22 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
         </div>
       } @else if (!rows().length) {
         @if (narrowed()) {
-          <crm-state m="filters" [line]="chips().length === 1 && q() ? t('list.none_with', 'No {plural, lower} with “{q}”', { plural: o.plural_label, q: q() }) : t('list.none_match', 'No {plural, lower} match', { plural: o.plural_label })"><button type="button" class="btn" (click)="go({ f: [], scope: 'all', q: '' })">{{ t('list.clear_filters', 'Clear filters') }}</button></crm-state>
+          <app-state m="filters" [line]="chips().length === 1 && q() ? t('list.none_with', 'No {plural, lower} with “{q}”', { plural: o.plural_label, q: q() }) : t('list.none_match', 'No {plural, lower} match', { plural: o.plural_label })"><button type="button" class="btn" (click)="go({ f: [], scope: 'all', q: '' })">{{ t('list.clear_filters', 'Clear filters') }}</button></app-state>
         } @else {
-          <crm-state class="fresh" [line]="t('list.none_yet', 'No {plural, lower} yet', { plural: o.plural_label })">
+          <app-state class="fresh" [line]="t('list.none_yet', 'No {plural, lower} yet', { plural: o.plural_label })">
             <svg tile class="mini pic" viewBox="0 0 220 84" width="220" height="84" role="img" [attr.aria-label]="t('list.flowing', 'Records flowing into {plural, lower}', { plural: o.plural_label })">
               <path class="stream thin" d="M58 44C84 26 104 60 136 42"/>
               @for (c of [[-10, 34, 30], [7, 44, 40], [-4, 30, 52]]; track $index) {<g class="pc old" [attr.transform]="'translate(' + c[1] + ' ' + c[2] + ') rotate(' + c[0] + ') scale(.5)'"><rect x="-38" y="-25" width="76" height="50" rx="10"/><path class="l" d="M-26 -10h40M-26 0h28M-26 10h48"/></g>}
               <circle class="glow" cx="176" cy="42" r="40"/>
             </svg>
-            <crm-tile tile [object]="o.name" size="lg" />
+            <app-tile tile [object]="o.name" size="lg" />
             @if (o.may.create) {
-              <div class="state-a"><button type="button" class="btn primary" (click)="shell.new(o.name, {}, true)"><crm-i m="new" [s]="18" />{{ t('list.new_one', 'New {object, lower}', { object: o.label }) }}</button>@if (o.name === 'lead' && api.cat()?.me?.is_admin) {<a class="btn quiet" routerLink="/setup/import">{{ t('list.import', 'Import') }}</a><a class="btn quiet" routerLink="/setup/forms">{{ t('list.web_forms', 'Web forms') }}</a>}</div>
+              <div class="state-a"><button type="button" class="btn primary" (click)="shell.new(o.name, {}, true)"><app-i m="new" [s]="18" />{{ t('list.new_one', 'New {object, lower}', { object: o.label }) }}</button>@if (o.name === 'lead' && api.cat()?.me?.is_admin) {<a class="btn quiet" routerLink="/setup/import">{{ t('list.import', 'Import') }}</a><a class="btn quiet" routerLink="/setup/forms">{{ t('list.web_forms', 'Web forms') }}</a>}</div>
             }
-          </crm-state>
+          </app-state>
         }
       } @else {
-        <crm-table [class.reading]="reading()" [object]="o" [columns]="columns()" [arranging]="arranging()" [more]="unshown()" (column)="toggleColumn($event)" [rows]="rows()" [sort]="sort()" [totals]="totals()" [live]="lit()" [picks]="o.may.change || o.may.delete || campaignable()" [(selected)]="selected" (sortBy)="sortBy($event)" (patched)="patch($event)" />
+        <app-table [class.reading]="reading()" [object]="o" [columns]="columns()" [arranging]="arranging()" [more]="unshown()" (column)="toggleColumn($event)" [rows]="rows()" [sort]="sort()" [totals]="totals()" [live]="lit()" [picks]="o.may.change || o.may.delete || campaignable()" [(selected)]="selected" (sortBy)="sortBy($event)" (patched)="patch($event)" />
         <div #end class="pager" aria-hidden="true">@if (paging()) {<span class="dots"><i></i><i></i><i></i></span>}</div>
       }
 
@@ -216,64 +216,64 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
           <span class="n">{{ num(n) }}</span>@if (pickedSum() != null) {<span class="sum">{{ api.money(pickedSum()!) }}</span>}<span class="sep"></span>
           @if (o.may.change) {
             @if (!api.cat()?.alone && owner()) {
-              <button type="button" #ob (click)="bulkField.set(owner()); held.set({}); bulkpop.toggle(ob)"><crm-i m="owner" [s]="18" />{{ t('list.owner', 'Owner') }}</button>
+              <button type="button" #ob (click)="bulkField.set(owner()); held.set({}); bulkpop.toggle(ob)"><app-i m="owner" [s]="18" />{{ t('list.owner', 'Owner') }}</button>
             }
-            <button type="button" #eb (click)="bulkField.set(undefined); held.set({}); bulkpop.toggle(eb)"><crm-i m="edit" [s]="18" />{{ t('common.edit', 'Edit') }}</button>
-            <crm-pop #bulkpop look="pop bulkpop">
+            <button type="button" #eb (click)="bulkField.set(undefined); held.set({}); bulkpop.toggle(eb)"><app-i m="edit" [s]="18" />{{ t('common.edit', 'Edit') }}</button>
+            <app-pop #bulkpop look="pop bulkpop">
               @if (bulkField(); as f) {
-                <div class="field"><label for="bulkf">{{ f.label }}</label><crm-input [object]="o.name" [field]="f" [rec]="held()" for="bulkf" (changed)="held.set($event)" /></div>
+                <div class="field"><label for="bulkf">{{ f.label }}</label><app-input [object]="o.name" [field]="f" [rec]="held()" for="bulkf" (changed)="held.set($event)" /></div>
                 <div class="pop-f"><button type="button" class="btn quiet sm" (click)="bulkpop.close()">{{ t('common.cancel', 'Cancel') }}</button><button type="button" class="btn primary sm" [disabled]="held()[f.name] === undefined" (click)="bulkpop.close(); changeTo(f)">{{ t('list.change_n', 'Change {n, number}', { n }) }}</button></div>
               } @else {
                 <div class="fadd-list tall" role="listbox">
                   @for (f of changeable(); track f.name) {<button type="button" class="fadd-opt" role="option" (click)="bulkField.set(f)">{{ f.label }}</button>}
                 </div>
               }
-            </crm-pop>
+            </app-pop>
           }
           @if (campaignable()) {
-            <button type="button" class="wide" #cpb (click)="held.set({}); camp.toggle(cpb)"><crm-i m="campaign" [s]="18" />{{ t('list.campaign', 'Campaign') }}</button>
-            <crm-pop #camp look="pop bulkpop">
-              <div class="field"><label for="bulkc">{{ t('list.add_to_campaign', 'Add to campaign') }}</label><crm-input object="campaign_member" [field]="campaignField()!" [rec]="held()" for="bulkc" [makes]="true" (changed)="held.set($event)" (make)="camp.close(); newCampaign.set($event)" /></div>
+            <button type="button" class="wide" #cpb (click)="held.set({}); camp.toggle(cpb)"><app-i m="campaign" [s]="18" />{{ t('list.campaign', 'Campaign') }}</button>
+            <app-pop #camp look="pop bulkpop">
+              <div class="field"><label for="bulkc">{{ t('list.add_to_campaign', 'Add to campaign') }}</label><app-input object="campaign_member" [field]="campaignField()!" [rec]="held()" for="bulkc" [makes]="true" (changed)="held.set($event)" (make)="camp.close(); newCampaign.set($event)" /></div>
               <div class="pop-f"><button type="button" class="btn quiet sm" (click)="camp.close()">{{ t('common.cancel', 'Cancel') }}</button><button type="button" class="btn primary sm" [disabled]="held()['campaign_id'] == null" (click)="camp.close(); addToCampaign()">{{ t('list.add_n', 'Add {n, number}', { n }) }}</button></div>
-            </crm-pop>
+            </app-pop>
           }
-          @if (campaignable()) {<button type="button" class="wide" (click)="toSequence()"><crm-i m="send" [s]="18" />{{ t('list.sequence', 'Sequence') }}</button>}
-          @if (o.may.change) {<button type="button" class="wide" #rfb [disabled]="n > 250" [title]="n > 250 ? t('flow.run_most', 'A flow runs on 250 at once at most') : ''" (click)="runner.show(rfb)"><crm-i m="by-hand" [s]="18" />{{ t('flow.run_a_flow', 'Run a flow') }}</button>}
+          @if (campaignable()) {<button type="button" class="wide" (click)="toSequence()"><app-i m="send" [s]="18" />{{ t('list.sequence', 'Sequence') }}</button>}
+          @if (o.may.change) {<button type="button" class="wide" #rfb [disabled]="n > 250" [title]="n > 250 ? t('flow.run_most', 'A flow runs on 250 at once at most') : ''" (click)="runner.show(rfb)"><app-i m="by-hand" [s]="18" />{{ t('flow.run_a_flow', 'Run a flow') }}</button>}
           @if (n === 2 && o.may.delete && o.fields.some(f => f.name === 'owner_id')) {
-            <button type="button" class="wide" (click)="merging.set(true)"><crm-i m="merge" [s]="18" />{{ t('list.merge', 'Merge') }}</button>
+            <button type="button" class="wide" (click)="merging.set(true)"><app-i m="merge" [s]="18" />{{ t('list.merge', 'Merge') }}</button>
           }
           @if (o.may.delete) {
-            <button type="button" class="wide" (click)="deleting.set(true)"><crm-i m="delete" [s]="18" />{{ t('common.delete', 'Delete') }}</button>
+            <button type="button" class="wide" (click)="deleting.set(true)"><app-i m="delete" [s]="18" />{{ t('common.delete', 'Delete') }}</button>
           }
           @if (o.may.delete || campaignable() || o.may.change) {
-            <button type="button" class="only-phone" #mb [attr.aria-label]="t('shell.more', 'More')" (click)="bmore.toggle(mb)"><crm-i m="more" /></button>
-            <crm-pop #bmore role="menu">
-              @if (o.may.change && n <= 250) {<button type="button" role="menuitem" (click)="runner.show(mb)"><crm-i m="by-hand" [s]="18" />{{ t('flow.run_a_flow', 'Run a flow') }}</button>}
-              @if (campaignable()) {<button type="button" role="menuitem" #cpm (click)="held.set({}); camp()?.show(mb)"><crm-i m="campaign" [s]="18" />{{ t('list.campaign', 'Campaign') }}</button>}
-              @if (n === 2 && o.may.delete && o.fields.some(f => f.name === 'owner_id')) {<button type="button" role="menuitem" (click)="merging.set(true)"><crm-i m="merge" [s]="18" />{{ t('list.merge', 'Merge') }}</button>}
-              @if (o.may.delete) {<button type="button" role="menuitem" (click)="deleting.set(true)"><crm-i m="delete" [s]="18" />{{ t('common.delete', 'Delete') }}</button>}
-            </crm-pop>
+            <button type="button" class="only-phone" #mb [attr.aria-label]="t('shell.more', 'More')" (click)="bmore.toggle(mb)"><app-i m="more" /></button>
+            <app-pop #bmore role="menu">
+              @if (o.may.change && n <= 250) {<button type="button" role="menuitem" (click)="runner.show(mb)"><app-i m="by-hand" [s]="18" />{{ t('flow.run_a_flow', 'Run a flow') }}</button>}
+              @if (campaignable()) {<button type="button" role="menuitem" #cpm (click)="held.set({}); camp()?.show(mb)"><app-i m="campaign" [s]="18" />{{ t('list.campaign', 'Campaign') }}</button>}
+              @if (n === 2 && o.may.delete && o.fields.some(f => f.name === 'owner_id')) {<button type="button" role="menuitem" (click)="merging.set(true)"><app-i m="merge" [s]="18" />{{ t('list.merge', 'Merge') }}</button>}
+              @if (o.may.delete) {<button type="button" role="menuitem" (click)="deleting.set(true)"><app-i m="delete" [s]="18" />{{ t('common.delete', 'Delete') }}</button>}
+            </app-pop>
           }
           <span class="sep"></span>
-          <button type="button" class="x" [attr.aria-label]="t('list.clear_selection', 'Clear the selection')" (click)="selected.set(none)"><crm-i m="close" [s]="18" /></button>
+          <button type="button" class="x" [attr.aria-label]="t('list.clear_selection', 'Clear the selection')" (click)="selected.set(none)"><app-i m="close" [s]="18" /></button>
         </div>
-        <crm-run-flow #runner [object]="o.name" [ids]="[...selected()]" />
+        <app-run-flow #runner [object]="o.name" [ids]="[...selected()]" />
         @if (merging() && selected().size === 2) {
-          @defer {<crm-same-merge [object]="o.name" [from]="picked()[0]" [other]="picked()[1]['id']" (merged)="merging.set(false); selected.set(none)" (closed)="merging.set(false)" />}
+          @defer {<app-same-merge [object]="o.name" [from]="picked()[0]" [other]="picked()[1]['id']" (merged)="merging.set(false); selected.set(none)" (closed)="merging.set(false)" />}
         }
         @if (newCampaign() != null) {
-          <crm-record-form object="campaign" [preset]="{ name: newCampaign() }" [open]="true" (openChange)="newCampaign.set(undefined)" (saved)="held.set({ campaign_id: $event['id'], 'campaign_id.name': $event['name'] }); addToCampaign()" />
+          <app-record-form object="campaign" [preset]="{ name: newCampaign() }" [open]="true" (openChange)="newCampaign.set(undefined)" (saved)="held.set({ campaign_id: $event['id'], 'campaign_id.name': $event['name'] }); addToCampaign()" />
         }
-        <crm-dialog [open]="deleting()" (closed)="deleting.set(false)">
+        <app-dialog [open]="deleting()" (closed)="deleting.set(false)">
           <h2 head>{{ t('list.delete_title', '{n, plural, one {Delete # {one, lower}?} other {Delete # {many, lower}?}}', { n, one: o.label, many: o.plural_label }) }}</h2>
           <div class="dialog-body"><p>{{ t('list.delete_line', 'They go to the Recycle Bin, where they can be restored.') }}</p></div>
           <footer class="dialog-foot"><button type="button" class="btn quiet" (click)="deleting.set(false)">{{ t('common.cancel', 'Cancel') }}</button><button type="button" class="btn primary" (click)="remove()">{{ t('list.delete_n', 'Delete {n, number}', { n }) }}</button></footer>
-        </crm-dialog>
+        </app-dialog>
       }
     } @else if (api.catalog.error()) {
-      <crm-state m="failed" tone="bad" [line]="t('common.crm_failed', 'The CRM didn’t load. Check your connection.')"><button type="button" class="btn" (click)="api.catalog.reload()"><crm-i m="refresh" [s]="18" />{{ t('common.try_again', 'Try again') }}</button></crm-state>
+      <app-state m="failed" tone="bad" [line]="t('common.crm_failed', 'The CRM didn’t load. Check your connection.')"><button type="button" class="btn" (click)="api.catalog.reload()"><app-i m="refresh" [s]="18" />{{ t('common.try_again', 'Try again') }}</button></app-state>
     } @else if (api.cat()) {
-      <crm-state m="bullets" [line]="t('list.no_such', 'There’s no such list, or it isn’t yours to see.')"><a class="btn" href="/">{{ t('common.go_home', 'Go home') }}</a></crm-state>
+      <app-state m="bullets" [line]="t('list.no_such', 'There’s no such list, or it isn’t yours to see.')"><a class="btn" href="/">{{ t('common.go_home', 'Go home') }}</a></app-state>
     }
   `,
 })

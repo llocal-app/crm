@@ -35,19 +35,19 @@ export function watchSame(same: Same, said: (found: SameFound | undefined) => vo
  * since the save will be refused. Under the address of a new contact, the account whose
  * domain it is, offered in one press.
  *
- *   <crm-same-warn [object]="o.name" [field]="f.name" [shown]="names" [found]="found()" [draft]="draft()" (opened)="go($event)" (account)="set($event)" />
+ *   <app-same-warn [object]="o.name" [field]="f.name" [shown]="names" [found]="found()" [draft]="draft()" (opened)="go($event)" (account)="set($event)" />
  */
 @Component({
-  selector: 'crm-same-warn',
+  selector: 'app-same-warn',
   imports: [Glyph, RouterLink, Tile],
   host: { style: 'display:contents' },
   styles: `.dupe{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:baseline;gap:6px;margin-top:6px;color:var(--warn);font-size:var(--m);font-weight:var(--weight-medium)}
 .dupe b{color:var(--ink);font-weight:var(--weight-strong)}
 .dupe.blocks{color:var(--ink)}
-.dupe.blocks crm-i{color:var(--ink)}
+.dupe.blocks app-i{color:var(--ink)}
 .dupe button{min-height:24px;color:var(--accent-ink);font-weight:var(--weight-strong);cursor:pointer}
 .dupe.acct{grid-template-columns:auto minmax(0,1fr) auto;color:var(--ink-soft);align-items:center}
-.dupe>crm-i{align-self:center}
+.dupe>app-i{align-self:center}
 .dupe-c{grid-column:2/-1;display:flex;align-items:center;gap:10px;min-width:0;padding:6px 6px 6px 10px;border-radius:12px;background:var(--warn-wash);color:var(--ink)}
 .dupe.blocks .dupe-c{background:var(--wash)}
 .dupe-c>span{display:grid;flex:1;min-width:0}
@@ -58,14 +58,14 @@ export function watchSame(same: Same, said: (found: SameFound | undefined) => vo
   template: `
     @for (m of mine(); track m.id) {
       <p class="dupe" [class.blocks]="m.action === 'block'" [attr.id]="m.action === 'block' ? 'blocked-' + object() : null" [attr.role]="m.action === 'block' ? 'alert' : null">
-        <crm-i [m]="m.action === 'block' ? 'blocks' : 'warns'" [s]="14" [b]="true" />
+        <app-i [m]="m.action === 'block' ? 'blocks' : 'warns'" [s]="14" [b]="true" />
         <span>{{ says(m) }}</span>
-        <span class="dupe-c"><crm-tile [object]="m.object" size="sm" /><span><b>{{ called(m.name) }}</b>@if (m.account) {<small>{{ m.account }}</small>}@if (value(m); as v) {<small>{{ v }}</small>}</span><button type="button" (click)="opened.emit(m)">Open</button></span>
+        <span class="dupe-c"><app-tile [object]="m.object" size="sm" /><span><b>{{ called(m.name) }}</b>@if (m.account) {<small>{{ m.account }}</small>}@if (value(m); as v) {<small>{{ v }}</small>}</span><button type="button" (click)="opened.emit(m)">Open</button></span>
         @if (m.action === 'block') {<small class="dupe-r">@if (api.admin()) {<a routerLink="/setup/duplicates">{{ byRule(m) }}</a>} @else {{{ byRule(m) }}}</small>}
       </p>
     }
     @if (account(); as a) {
-      <p class="dupe acct"><crm-tile object="account" size="xs" /><span>{{ atWords(a.name) }}</span><button type="button" (click)="use.emit({ account_id: a.id, 'account_id.name': a.name, 'account_id.object': 'account' })">Use it</button></p>
+      <p class="dupe acct"><app-tile object="account" size="xs" /><span>{{ atWords(a.name) }}</span><button type="button" (click)="use.emit({ account_id: a.id, 'account_id.name': a.name, 'account_id.object': 'account' })">Use it</button></p>
     }
   `,
 })

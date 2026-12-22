@@ -68,7 +68,7 @@ function split(text: string, by: string): string[] {
   template: `
     @if (writing()) {
       <app-formula [inputId]="inputId()" [rows]="rows()" [label]="label()" [help]="changes() ? 'change' : 'condition'" [example]="example()" [placeholder]="placeholder()" [value]="value()" (valueChange)="valueChange.emit($event)" [fields]="fields()" [error]="error()" [pos]="pos()" [ok]="ok()" />
-      <div class="cd-a"><button type="button" class="btn quiet sm" [disabled]="!!value().trim() && !read(value())" [title]="value().trim() && !read(value()) ? 'This one is too tangled to say in words' : ''" (click)="toWords()"><crm-i m="bullets" [s]="16" />In words</button></div>
+      <div class="cd-a"><button type="button" class="btn quiet sm" [disabled]="!!value().trim() && !read(value())" [title]="value().trim() && !read(value()) ? 'This one is too tangled to say in words' : ''" (click)="toWords()"><app-i m="bullets" [s]="16" />In words</button></div>
     } @else {
       <div role="group" [attr.aria-label]="label()">
         @for (l of lines(); track $index; let i = $index) {
@@ -95,14 +95,14 @@ function split(text: string, by: string): string[] {
                 }
               }
             }
-            @if (lines().length > 1) {<button type="button" class="cd-x" [attr.aria-label]="'Take line ' + (i + 1) + ' away'" (click)="drop(i)"><crm-i m="close" [s]="14" [b]="true" /></button>}
+            @if (lines().length > 1) {<button type="button" class="cd-x" [attr.aria-label]="'Take line ' + (i + 1) + ' away'" (click)="drop(i)"><app-i m="close" [s]="14" [b]="true" /></button>}
           </div>
         }
       </div>
-      @if (error()) {<crm-late>{{ error() }}</crm-late>}
+      @if (error()) {<app-late>{{ error() }}</app-late>}
       <div class="cd-a">
-        <button type="button" class="btn quiet sm" (click)="add()"><crm-i m="add" [s]="16" />{{ any() ? 'Or' : 'And' }}</button>
-        <button type="button" class="btn quiet sm" (click)="writing.set(true)"><crm-i m="edit" [s]="16" />Write a formula</button>
+        <button type="button" class="btn quiet sm" (click)="add()"><app-i m="add" [s]="16" />{{ any() ? 'Or' : 'And' }}</button>
+        <button type="button" class="btn quiet sm" (click)="writing.set(true)"><app-i m="edit" [s]="16" />Write a formula</button>
       </div>
     }
   `,

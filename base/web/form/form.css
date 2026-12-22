@@ -17,7 +17,7 @@
 .dupe button{color:var(--accent-ink);font-weight:var(--weight-strong)}
 /* An event at the same time as one of the person's own, said under its end before it is saved. */
 .clash{display:flex;align-items:baseline;gap:6px;margin:6px 0 0;color:var(--warn);font-size:var(--m);font-weight:var(--weight-medium)}
-.clash>crm-i{align-self:center;flex:none}
+.clash>app-i{align-self:center;flex:none}
 .field.locked .flabel{display:block;margin-bottom:6px;color:var(--ink-soft);font-size:var(--m);font-weight:var(--weight-medium)}
 .lockv{display:grid;gap:4px;margin:0}
 .lockv .meta{display:inline-flex;align-items:center;gap:6px}

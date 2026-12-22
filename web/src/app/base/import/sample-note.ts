@@ -9,11 +9,11 @@ import { Glyph } from '../marks/marks';
  * leads to, its one filled button. Removed, the note goes with it and the page is as it was.
  */
 @Component({
-  selector: 'crm-sample-note',
+  selector: 'app-sample-note',
   imports: [Glyph],
   template: `
     <div class="mv-sample" role="note">
-      <p><crm-i m="records" [s]="18" />{{ t('sample.first', 'Sample data is in: remove it first, so what you move in is never mixed with it.') }}</p>
+      <p><app-i m="records" [s]="18" />{{ t('sample.first', 'Sample data is in: remove it first, so what you move in is never mixed with it.') }}</p>
       <button type="button" class="btn primary" [disabled]="removing()" (click)="remove()">@if (removing()) {<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>}{{ removing() ? t('sample.removing', 'Removing…') : t('sample.remove', 'Remove sample data') }}</button>
     </div>
   `,

@@ -9,8 +9,8 @@ export function marked(text: string, typed: string): [string, string, string] {
   return [text.slice(0, from), text.slice(from, from + q.length), text.slice(from + q.length)];
 }
 
-/** A name with what was searched for marked in it, once. <crm-match [text]="hit.name" [q]="typed" /> */
-@Component({ selector: 'crm-match', template: `{{ cut()[0] }}@if (cut()[1]) {<mark>{{ cut()[1] }}</mark>}{{ cut()[2] }}` })
+/** A name with what was searched for marked in it, once. <app-match [text]="hit.name" [q]="typed" /> */
+@Component({ selector: 'app-match', template: `{{ cut()[0] }}@if (cut()[1]) {<mark>{{ cut()[1] }}</mark>}{{ cut()[2] }}` })
 export class Match {
   readonly text = input.required<string>();
   readonly q = input.required<string>();

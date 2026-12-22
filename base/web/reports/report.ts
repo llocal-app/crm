@@ -36,15 +36,15 @@ const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 
   encapsulation: ViewEncapsulation.None,
   host: { '(document:pointermove)': 'dragged($event)', '(document:pointerup)': 'dropped()', '(document:keydown.escape)': 'drag.set(undefined)' },
   template: `
-    <a class="back" routerLink="/reports"><crm-i m="back" [s]="14" [b]="true" />Reports</a>
+    <a class="back" routerLink="/reports"><app-i m="back" [s]="14" [b]="true" />Reports</a>
     @if (lost()) {
-      <div class="card state" role="status"><crm-i m="report" [s]="24" /><h2>No such report</h2><p>{{ lost() }}</p><div class="state-a"><a class="btn primary" routerLink="/reports">All reports</a></div></div>
+      <div class="card state" role="status"><app-i m="report" [s]="24" /><h2>No such report</h2><p>{{ lost() }}</p><div class="state-a"><a class="btn primary" routerLink="/reports">All reports</a></div></div>
     } @else if (!def()) {
       @if (id() === 'new') {
         <h1 class="rp-new-h">What is it about?</h1>
         <div class="rp-objs">
           @for (o of objects(); track o.name) {
-            <button type="button" class="card rp-obj" (click)="begin(o.name)"><crm-tile [object]="o.name" size="lg" /><b>{{ o.plural_label }}</b></button>
+            <button type="button" class="card rp-obj" (click)="begin(o.name)"><app-tile [object]="o.name" size="lg" /><b>{{ o.plural_label }}</b></button>
           }
         </div>
       } @else {
@@ -63,50 +63,50 @@ const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 
           </p>
         </div>
         <div class="rp-acts">
-          <button type="button" class="btn icon" #mb aria-label="Export, send and more" title="Export, send and more" aria-haspopup="menu" (click)="more.toggle(mb)"><crm-i m="more" /></button>
-          <crm-pop #more role="menu" align="right">
+          <button type="button" class="btn icon" #mb aria-label="Export, send and more" title="Export, send and more" aria-haspopup="menu" (click)="more.toggle(mb)"><app-i m="more" /></button>
+          <app-pop #more role="menu" align="right">
             @if (answer() && !answer()!.hidden?.length) {
-              @if (d.rows?.length || d.across) {<a role="menuitem" [href]="exportLink(true)" download><crm-i m="export" [s]="18" />Export the figures</a>}
-              <a role="menuitem" [href]="exportLink(false)" download><crm-i m="export" [s]="18" />Export the records</a>
+              @if (d.rows?.length || d.across) {<a role="menuitem" [href]="exportLink(true)" download><app-i m="export" [s]="18" />Export the figures</a>}
+              <a role="menuitem" [href]="exportLink(false)" download><app-i m="export" [s]="18" />Export the records</a>
             }
             @if (saved(); as s) {
-              <button type="button" role="menuitem" (click)="openSending()"><crm-i m="send" [s]="18" />Send on a schedule</button>
-              <button type="button" role="menuitem" class="only-phone" #adm (click)="boards(adm)"><crm-i m="dashboard" [s]="18" />Add to dashboard</button>
-              @if (!blocked()) {<button type="button" role="menuitem" #cp (click)="saveAs(cp)"><crm-i m="copy" [s]="18" />Save a copy</button>}
-              @if (s.may_change) {<hr /><button type="button" role="menuitem" (click)="asking.set(true)"><crm-i m="delete" [s]="18" />Delete</button>}
+              <button type="button" role="menuitem" (click)="openSending()"><app-i m="send" [s]="18" />Send on a schedule</button>
+              <button type="button" role="menuitem" class="only-phone" #adm (click)="boards(adm)"><app-i m="dashboard" [s]="18" />Add to dashboard</button>
+              @if (!blocked()) {<button type="button" role="menuitem" #cp (click)="saveAs(cp)"><app-i m="copy" [s]="18" />Save a copy</button>}
+              @if (s.may_change) {<hr /><button type="button" role="menuitem" (click)="asking.set(true)"><app-i m="delete" [s]="18" />Delete</button>}
             }
-          </crm-pop>
-          @if (saved() && !blocked()) {<button type="button" class="btn hide-phone" #ad (click)="boards(ad)"><crm-i m="dashboard" [s]="18" />Add to dashboard</button>}
-          @if (!blocked()) {<button type="button" class="btn only-phone" (click)="editing.set(true)"><crm-i m="edit" [s]="18" />Edit</button>}
+          </app-pop>
+          @if (saved() && !blocked()) {<button type="button" class="btn hide-phone" #ad (click)="boards(ad)"><app-i m="dashboard" [s]="18" />Add to dashboard</button>}
+          @if (!blocked()) {<button type="button" class="btn only-phone" (click)="editing.set(true)"><app-i m="edit" [s]="18" />Edit</button>}
           @if (!blocked() && (dirty() || saved()?.may_change)) {<button type="button" class="btn" [class.primary]="dirty() && !popOpen() && !(status() === 400 && gone())" #sb [disabled]="!dirty()" (click)="save(sb)">Save</button>}
-          <crm-pop #adder look="cmenu" role="menu" align="right" (closed)="naming.set(false); added.set(undefined)">
+          <app-pop #adder look="cmenu" role="menu" align="right" (closed)="naming.set(false); added.set(undefined)">
             @if (added(); as b) {
-              <div class="rp-added" role="status"><p><crm-i m="done" [s]="16" [b]="true" />{{ b.made ? t('report.made_dashboard', 'Made {name}, with this report on it', { name: b.name }) : t('report.added_to', 'Added to {name}', { name: b.name }) }}</p>
+              <div class="rp-added" role="status"><p><app-i m="done" [s]="16" [b]="true" />{{ b.made ? t('report.made_dashboard', 'Made {name}, with this report on it', { name: b.name }) : t('report.added_to', 'Added to {name}', { name: b.name }) }}</p>
                 <div class="pop-f"><span class="grow"></span><a class="btn primary sm" [routerLink]="['/dashboards', b.id]">{{ t('report.open_dashboard', 'Open {name}', { name: b.name }) }}</a></div></div>
             } @else if (naming()) {
               <form class="rp-newdb" (submit)="$event.preventDefault(); addTo(undefined, dn.value)">
                 <div class="field"><label for="rp-dbname">{{ t('report.new_dashboard_name', 'Name of the new dashboard') }}</label><input id="rp-dbname" class="in" autofocus required #dn [placeholder]="name()" /></div>
-                <div class="pop-f"><span class="grow"></span><button class="btn primary sm"><crm-i m="add" [s]="16" />{{ t('report.make_dashboard', 'Make it') }}</button></div>
+                <div class="pop-f"><span class="grow"></span><button class="btn primary sm"><app-i m="add" [s]="16" />{{ t('report.make_dashboard', 'Make it') }}</button></div>
               </form>
             } @else {
               <div class="cmenu-h">Add to</div>
-              @for (b of mine(); track b.id) {<button type="button" role="menuitem" (click)="$event.stopPropagation(); addTo(b)"><crm-i m="dashboard" [s]="18" />{{ b.name }}</button>}
+              @for (b of mine(); track b.id) {<button type="button" role="menuitem" (click)="$event.stopPropagation(); addTo(b)"><app-i m="dashboard" [s]="18" />{{ b.name }}</button>}
               @if (!mine().length) {<p class="rp-none">None of the dashboards is yours to change.</p>}
-              <hr /><button type="button" role="menuitem" (click)="$event.stopPropagation(); naming.set(true)"><crm-i m="add" [s]="18" />New dashboard</button>
+              <hr /><button type="button" role="menuitem" (click)="$event.stopPropagation(); naming.set(true)"><app-i m="add" [s]="18" />New dashboard</button>
             }
-          </crm-pop>
-          <crm-pop #saver look="pop savepop" role="dialog" label="Save the report" align="right" (closed)="popOpen.set(false)">
+          </app-pop>
+          <app-pop #saver look="pop savepop" role="dialog" label="Save the report" align="right" (closed)="popOpen.set(false)">
             <div class="field"><label for="rp-name">Name</label><input id="rp-name" autofocus [value]="name()" #nm (input)="typedName.set(nm.value)" (keydown.enter)="keep()" /></div>
             <div class="field"><span class="field-label">Who sees it</span>
               <div class="rp-folders" role="radiogroup" aria-label="Who sees it">
                 <button type="button" role="radio" class="chip" [class.on]="folder() === ''" [attr.aria-checked]="folder() === ''" (click)="folder.set('')">Only me</button>
                 @for (f of folders(); track f) {<button type="button" role="radio" class="chip" [class.on]="folder() === f" [attr.aria-checked]="folder() === f" (click)="folder.set(f)">{{ f }}</button>}
               </div>
-              <label class="rp-nfl"><crm-i m="add" [s]="14" /><input class="in rp-nf" placeholder="Or a new shared folder" aria-label="A new shared folder" #nf (input)="folder.set(nf.value.trim())" /></label>
+              <label class="rp-nfl"><app-i m="add" [s]="14" /><input class="in rp-nf" placeholder="Or a new shared folder" aria-label="A new shared folder" #nf (input)="folder.set(nf.value.trim())" /></label>
             </div>
             @if (wrong()) {<p class="field-error" role="alert">{{ wrong() }}</p>}
             <div class="pop-f"><button type="button" class="btn sm" (click)="saver.close()">Cancel</button><button type="button" class="btn primary sm" [disabled]="!typedName().trim()" (click)="keep()">Save</button></div>
-          </crm-pop>
+          </app-pop>
         </div>
       </header>
 
@@ -117,15 +117,15 @@ const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 
           <section>
             <h3>Records</h3>
             <div class="rp-chips">
-              <span class="chip rp-rec"><crm-tile [object]="d.object" size="xs" />{{ o?.plural_label ?? d.object }}</span>
+              <span class="chip rp-rec"><app-tile [object]="d.object" size="xs" />{{ o?.plural_label ?? d.object }}</span>
               @if (d.with) {
-                <button type="button" class="chip" [attr.aria-label]="'Without ' + withLabel()" (click)="setWith('')">with <b>{{ withLabel() }}</b><crm-i m="remove" [s]="12" [b]="true" /></button>
+                <button type="button" class="chip" [attr.aria-label]="'Without ' + withLabel()" (click)="setWith('')">with <b>{{ withLabel() }}</b><app-i m="remove" [s]="12" [b]="true" /></button>
               } @else if (related().length) {
-                <button type="button" class="chipadd" #wb aria-label="Add a related object" title="With a related object" aria-haspopup="menu" (click)="withs.toggle(wb)"><crm-i m="add" [s]="14" [b]="true" /></button>
-                <crm-pop #withs role="menu">
+                <button type="button" class="chipadd" #wb aria-label="Add a related object" title="With a related object" aria-haspopup="menu" (click)="withs.toggle(wb)"><app-i m="add" [s]="14" [b]="true" /></button>
+                <app-pop #withs role="menu">
                   <div class="cmenu-h">With</div>
-                  @for (r of related(); track r.with) {<button type="button" role="menuitem" (click)="setWith(r.with)">@if (r.object) {<crm-tile [object]="r.object" size="xs" />} @else {<crm-i m="history" [s]="18" />}{{ r.label }}</button>}
-                </crm-pop>
+                  @for (r of related(); track r.with) {<button type="button" role="menuitem" (click)="setWith(r.with)">@if (r.object) {<app-tile [object]="r.object" size="xs" />} @else {<app-i m="history" [s]="18" />}{{ r.label }}</button>}
+                </app-pop>
               }
             </div>
           </section>
@@ -138,19 +138,19 @@ const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 
                     <input class="in rp-rename" autofocus [attr.aria-label]="'Name of ' + c.label" [value]="c.label" #rn (keydown.enter)="rename($index, rn.value)" (keydown.escape)="renaming.set(-1)" (blur)="rename($index, rn.value)" />
                   } @else {
                   <span class="chip rp-c" [class.hidden-f]="c.hidden" [attr.title]="c.hidden ? 'Hidden from your role: left out' : null" [class.lift]="drag()?.from === w.key && drag()?.at === $index" (pointerdown)="grab($event, c.name, c.label, w.key, $index)">
-                    @if (c.hidden) {<crm-i m="hidden" [s]="14" />}
+                    @if (c.hidden) {<app-i m="hidden" [s]="14" />}
                     @if (c.menu.length) {
                       <button type="button" class="rp-cm" #cb aria-haspopup="menu" [attr.aria-label]="c.label + ': ' + c.how" (click)="cm.toggle(cb)"><b>{{ c.label }}</b><i>{{ c.how }}</i></button>
-                      <crm-pop #cm role="menu">@for (x of c.menu; track x[0]) {<button type="button" role="menuitem" [class.on]="x[0] === c.value" (click)="cm.close(); c.set(x[0])">{{ x[1] }}</button>}</crm-pop>
+                      <app-pop #cm role="menu">@for (x of c.menu; track x[0]) {<button type="button" role="menuitem" [class.on]="x[0] === c.value" (click)="cm.close(); c.set(x[0])">{{ x[1] }}</button>}</app-pop>
                     } @else {<b>{{ c.label }}</b>}
-                    <button type="button" class="rp-x" [attr.aria-label]="'Remove ' + c.label + ' from ' + w.label" (click)="take(w.key, $index)"><crm-i m="remove" [s]="12" [b]="true" /></button>
+                    <button type="button" class="rp-x" [attr.aria-label]="'Remove ' + c.label + ' from ' + w.label" (click)="take(w.key, $index)"><app-i m="remove" [s]="12" [b]="true" /></button>
                   </span>
                   }
                 }
                 @if (w.key === 'values' && !d.values?.length) {<span class="chip rp-implied" title="Each group's records are counted until a figure is added">Count</span>}
                 @else if (!chips(w.key).length) {<span class="rp-ghost" aria-hidden="true">e.g. {{ example(w.key) }}</span>}
                 @if (room(w.key)) {
-                  <button type="button" class="chipadd" #ab [attr.aria-label]="'Add to ' + w.label" [title]="'Add to ' + w.label" aria-haspopup="listbox" (click)="adding.set(w.key); find.set(''); fields.toggle(ab)"><crm-i m="add" [s]="14" [b]="true" /></button>
+                  <button type="button" class="chipadd" #ab [attr.aria-label]="'Add to ' + w.label" [title]="'Add to ' + w.label" aria-haspopup="listbox" (click)="adding.set(w.key); find.set(''); fields.toggle(ab)"><app-i m="add" [s]="14" [b]="true" /></button>
                 }
               </div>
             </section>
@@ -162,29 +162,29 @@ const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 
                 <ng-container *ngTemplateOutlet="filterChip; context: { $implicit: c, pop: filtb, d }" />
               }
               @if (!sentence().length) {<span class="rp-ghost" aria-hidden="true">e.g. Stage is Closed Won</span>}
-              @if (o) {<button type="button" class="chipadd" #fb2 aria-label="Add a filter" title="Add a filter" (click)="openFilter(filtb, fb2)"><crm-i m="add" [s]="14" [b]="true" /></button>}
+              @if (o) {<button type="button" class="chipadd" #fb2 aria-label="Add a filter" title="Add a filter" (click)="openFilter(filtb, fb2)"><app-i m="add" [s]="14" [b]="true" /></button>}
             </div>
-            <crm-pop #filtb look="pop" role="dialog" label="Add a filter">
-              @if (filtb.open() && o) {<crm-filter-add [object]="o" [beside]="reports.beside(d)" [columns]="d.columns ?? []" [editing]="editedFilter()" (add)="filtb.close(); filtered($event)" />}
-            </crm-pop>
+            <app-pop #filtb look="pop" role="dialog" label="Add a filter">
+              @if (filtb.open() && o) {<app-filter-add [object]="o" [beside]="reports.beside(d)" [columns]="d.columns ?? []" [editing]="editedFilter()" (add)="filtb.close(); filtered($event)" />}
+            </app-pop>
           </section>
           @if (d.rows?.length) {
             <section class="rp-well">
               <h3>Order</h3>
               <div class="rp-chips">
-                <button type="button" class="chip" #ob aria-haspopup="menu" [attr.aria-label]="'Order: ' + order()" (click)="om.toggle(ob)"><crm-i [m]="(d.sort ?? '').startsWith('-') ? 'sorted-down' : 'sorted-up'" [s]="14" [b]="true" />{{ order() }}</button>
-                <crm-pop #om role="menu">@for (x of orders(); track x[0]) {<button type="button" role="menuitem" [class.on]="(d.sort ?? '') === x[0]" (click)="om.close(); change({ sort: x[0] || undefined })">{{ x[1] }}</button>}</crm-pop>
+                <button type="button" class="chip" #ob aria-haspopup="menu" [attr.aria-label]="'Order: ' + order()" (click)="om.toggle(ob)"><app-i [m]="(d.sort ?? '').startsWith('-') ? 'sorted-down' : 'sorted-up'" [s]="14" [b]="true" />{{ order() }}</button>
+                <app-pop #om role="menu">@for (x of orders(); track x[0]) {<button type="button" role="menuitem" [class.on]="(d.sort ?? '') === x[0]" (click)="om.close(); change({ sort: x[0] || undefined })">{{ x[1] }}</button>}</app-pop>
               </div>
             </section>
           }
-          <crm-pop #fields look="pop" role="dialog" [label]="'Add a field'">
+          <app-pop #fields look="pop" role="dialog" [label]="'Add a field'">
             <div class="fadd">
               <input class="in fadd-q" placeholder="Find a field" aria-label="Find a field" autofocus #fq [value]="find()" (input)="find.set(fq.value)" (keydown.enter)="$event.preventDefault(); takeFirst(fields)" />
               <div class="fadd-list tall" role="listbox">
-                @for (f of offered(adding()); track f.name) {<button type="button" class="fadd-opt" role="option" [class.hot]="$first && find().trim()" (click)="put(adding()!, f.name); fields.close()"><crm-i [m]="glyph(f.field)" [s]="16" />{{ f.label }}</button>}
+                @for (f of offered(adding()); track f.name) {<button type="button" class="fadd-opt" role="option" [class.hot]="$first && find().trim()" (click)="put(adding()!, f.name); fields.close()"><app-i [m]="glyph(f.field)" [s]="16" />{{ f.label }}</button>}
               </div>
             </div>
-          </crm-pop>
+          </app-pop>
           <!-- The finder stays at the foot of the panel while it is scrolled above; pressed, the panel scrolls to the fields under it. -->
           <div class="rp-palh hide-phone">
             <h3>Fields <span class="meta">drag one in</span></h3>
@@ -193,14 +193,14 @@ const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 
           <section class="rp-pal hide-phone">
             <ul>
               @for (f of offered(undefined, palette()); track f.name) {
-                <li><button type="button" class="rp-f" [class.used]="used(f.name)" #fb (pointerdown)="grab($event, f.name, f.label)" (click)="tapped.set(f); taps.toggle(fb)" aria-haspopup="menu"><crm-i m="drag" [s]="14" /><crm-i [m]="glyph(f.field)" [s]="16" /><span>{{ f.label }}</span>@if (used(f.name)) {<crm-i m="done" [s]="14" [b]="true" />}</button></li>
+                <li><button type="button" class="rp-f" [class.used]="used(f.name)" #fb (pointerdown)="grab($event, f.name, f.label)" (click)="tapped.set(f); taps.toggle(fb)" aria-haspopup="menu"><app-i m="drag" [s]="14" /><app-i [m]="glyph(f.field)" [s]="16" /><span>{{ f.label }}</span>@if (used(f.name)) {<app-i m="done" [s]="14" [b]="true" />}</button></li>
               }
             </ul>
-            <crm-pop #taps role="menu" align="side">
+            <app-pop #taps role="menu" align="side">
               @if (tapped(); as f) {
                 @for (w of wells; track w.key) {@if (takes(w.key, f.name) && room(w.key)) {<button type="button" role="menuitem" (click)="put(w.key, f.name)">{{ w.verb }}</button>}}
               }
-            </crm-pop>
+            </app-pop>
           </section>
         </aside>
         }
@@ -211,43 +211,43 @@ const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 
             <span class="rp-w">{{ o?.plural_label ?? d.object }}</span>
             @if (!api.cat()?.alone) {
               <span class="rp-w">of</span>
-              <button type="button" class="chip" #wh aria-haspopup="menu" [attr.aria-label]="'Whose: ' + whose()" (click)="wm.toggle(wh)"><b>{{ whose() }}</b><crm-i m="opens" [s]="12" [b]="true" /></button>
-              <crm-pop #wm role="menu">
+              <button type="button" class="chip" #wh aria-haspopup="menu" [attr.aria-label]="'Whose: ' + whose()" (click)="wm.toggle(wh)"><b>{{ whose() }}</b><app-i m="opens" [s]="12" [b]="true" /></button>
+              <app-pop #wm role="menu">
                 @for (s of scopes(); track s[0]) {<button type="button" role="menuitem" [class.on]="(d.scope || 'all') === s[0]" (click)="change({ scope: s[0] === 'all' ? undefined : s[0] })">{{ s[1] }}</button>}
-              </crm-pop>
+              </app-pop>
             }
             @if (board(); as b) {
               <span class="rp-w">where</span>
-              <button type="button" class="chip rp-board" [attr.aria-label]="t('report.board_period_remove', 'Read it without the dashboard’s period')" [title]="t('report.board_period_remove', 'Read it without the dashboard’s period')" (click)="leaveBoard()"><crm-i m="dashboard" [s]="12" />{{ reports.field(d, b.on)?.label ?? b.on }} <b>{{ spanSaid(api, b.period).toLowerCase() }}</b><span class="meta">{{ t('report.from_board', 'as on the dashboard') }}</span><crm-i m="remove" [s]="12" [b]="true" /></button>
+              <button type="button" class="chip rp-board" [attr.aria-label]="t('report.board_period_remove', 'Read it without the dashboard’s period')" [title]="t('report.board_period_remove', 'Read it without the dashboard’s period')" (click)="leaveBoard()"><app-i m="dashboard" [s]="12" />{{ reports.field(d, b.on)?.label ?? b.on }} <b>{{ spanSaid(api, b.period).toLowerCase() }}</b><span class="meta">{{ t('report.from_board', 'as on the dashboard') }}</span><app-i m="remove" [s]="12" [b]="true" /></button>
             }
             @for (c of sentence(); track $index) {
               <span class="rp-w">{{ $first && !board() ? 'where' : 'and' }}</span>
               <ng-container *ngTemplateOutlet="filterChip; context: { $implicit: c, pop: filt, d }" />
             }
             @if (o) {
-              <button type="button" class="chipadd" #fa aria-label="Add a filter" title="Add a filter" (click)="openFilter(filt, fa)"><crm-i m="add" [s]="14" [b]="true" /></button>
+              <button type="button" class="chipadd" #fa aria-label="Add a filter" title="Add a filter" (click)="openFilter(filt, fa)"><app-i m="add" [s]="14" [b]="true" /></button>
             }
-            <crm-pop #filt look="pop" role="dialog" label="Add a filter">
-              @if (filt.open() && o) {<crm-filter-add [object]="o" [beside]="reports.beside(d)" [columns]="d.columns ?? []" [editing]="editedFilter()" (add)="filt.close(); filtered($event)" />}
-            </crm-pop>
+            <app-pop #filt look="pop" role="dialog" label="Add a filter">
+              @if (filt.open() && o) {<app-filter-add [object]="o" [beside]="reports.beside(d)" [columns]="d.columns ?? []" [editing]="editedFilter()" (add)="filt.close(); filtered($event)" />}
+            </app-pop>
           </div>
           }
 
           @switch (load().state) {
             @case ('failed') {
               @if (status() === 403) {
-                <section class="card state" role="status"><crm-i m="hidden" [s]="24" /><h2>{{ said() }}</h2><p>An Admin can give your role access.</p></section>
+                <section class="card state" role="status"><app-i m="hidden" [s]="24" /><h2>{{ said() }}</h2><p>An Admin can give your role access.</p></section>
               } @else if (status() === 400 && gone()) {
-                <section class="card state" role="status"><crm-i m="report" [s]="24" /><h2>A field is gone</h2><p>{{ said() }}</p>
-                  <div class="state-a"><button type="button" class="btn primary" (click)="strip(gone()!)"><crm-i m="remove" [s]="18" />Remove it from the report</button></div></section>
+                <section class="card state" role="status"><app-i m="report" [s]="24" /><h2>A field is gone</h2><p>{{ said() }}</p>
+                  <div class="state-a"><button type="button" class="btn primary" (click)="strip(gone()!)"><app-i m="remove" [s]="18" />Remove it from the report</button></div></section>
               } @else if (status() === 400) {
                 <section class="card state" role="status">
-                  <crm-i [m]="slow() ? 'slow' : 'report'" [s]="24" /><h2>{{ slow() ? 'Too much to draw quickly' : 'This report can’t be drawn as it is' }}</h2><p>{{ slow() ? 'Add a filter, or a shorter stretch of days.' : said() }}</p>
-                  @if (slow() && o) {<div class="state-a"><button type="button" class="btn primary" #fa2 (click)="filt2.toggle(fa2)"><crm-i m="filters" [s]="18" />Add a filter</button></div>
-                    <crm-pop #filt2 look="pop" role="dialog" label="Add a filter">@if (filt2.open()) {<crm-filter-add [object]="o" [columns]="d.columns ?? []" (add)="filt2.close(); change({ filters: [...(d.filters ?? []), ...$event] })" />}</crm-pop>}
+                  <app-i [m]="slow() ? 'slow' : 'report'" [s]="24" /><h2>{{ slow() ? 'Too much to draw quickly' : 'This report can’t be drawn as it is' }}</h2><p>{{ slow() ? 'Add a filter, or a shorter stretch of days.' : said() }}</p>
+                  @if (slow() && o) {<div class="state-a"><button type="button" class="btn primary" #fa2 (click)="filt2.toggle(fa2)"><app-i m="filters" [s]="18" />Add a filter</button></div>
+                    <app-pop #filt2 look="pop" role="dialog" label="Add a filter">@if (filt2.open()) {<app-filter-add [object]="o" [columns]="d.columns ?? []" (add)="filt2.close(); change({ filters: [...(d.filters ?? []), ...$event] })" />}</app-pop>}
                 </section>
               } @else {
-                <section class="card state" role="alert"><crm-i m="failed" [s]="24" /><h2>The report didn’t load</h2><p>{{ said() }}</p><div class="state-a"><button type="button" class="btn" (click)="run()"><crm-i m="refresh" [s]="18" />Try again</button></div></section>
+                <section class="card state" role="alert"><app-i m="failed" [s]="24" /><h2>The report didn’t load</h2><p>{{ said() }}</p><div class="state-a"><button type="button" class="btn" (click)="run()"><app-i m="refresh" [s]="18" />Try again</button></div></section>
               }
             }
             @case ('loading') {
@@ -258,7 +258,7 @@ const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 
             @case ('ready') {
               @let a = answer()!;
               @if (a.hidden?.length) {
-                <section class="card state" role="status"><crm-hidden>{{ listed(a.hidden!) }} {{ a.hidden!.length > 1 ? 'are' : 'is' }} hidden from your role</crm-hidden><p>This report reads {{ a.hidden!.length > 1 ? 'them' : 'it' }}, so it has nothing to show you.</p></section>
+                <section class="card state" role="status"><app-hidden>{{ listed(a.hidden!) }} {{ a.hidden!.length > 1 ? 'are' : 'is' }} hidden from your role</app-hidden><p>This report reads {{ a.hidden!.length > 1 ? 'them' : 'it' }}, so it has nothing to show you.</p></section>
               } @else {
                 @if (kind() !== 'table') {
                   <section class="card rp-chart" [class.fresh]="fresh()" aria-label="Chart">
@@ -268,14 +268,14 @@ const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 
                         <div class="seg rp-figs" role="tablist" aria-label="Which figure">@for (v of a.values; track $index) {<button type="button" role="tab" [class.on]="fig() === $index" [attr.aria-selected]="fig() === $index" (click)="fig.set($index)">{{ v.label }}</button>}</div>
                       } @else {<h2>{{ a.levels[0]?.by === 'reached' ? 'Reached' : (a.values[0]?.label ?? 'Count') }}{{ d.running ? ' so far' : '' }}</h2>}
                       @if (a.values[fig()]?.hours) {<span class="meta rp-hours" title="Counted in business hours only, from when each case came in">business hours</span>}
-                      @if (a.unseen?.length) {<crm-hidden>{{ listed(a.unseen!) }}</crm-hidden>}
+                      @if (a.unseen?.length) {<app-hidden>{{ listed(a.unseen!) }}</app-hidden>}
                       <span class="grow"></span>
                       @if (kind() !== 'number' && !unadded(a, fig())) {<b class="rp-total" [title]="'All ' + a.noun[1]">{{ total(a) }}</b>}
                     </div>
                     @if (!a.count) {
-                      <div class="state small"><span class="lg"><crm-i m="report" [s]="24" /></span><p>Nothing matches.@if (d.filters?.length) { Take a filter away to see more.}</p></div>
+                      <div class="state small"><span class="lg"><app-i m="report" [s]="24" /></span><p>Nothing matches.@if (d.filters?.length) { Take a filter away to see more.}</p></div>
                     } @else {
-                      <crm-chart [answer]="a" [kind]="kind()" [figure]="fig()" [running]="!!d.running" (picked)="drill.set($event)" />
+                      <app-chart [answer]="a" [kind]="kind()" [figure]="fig()" [running]="!!d.running" (picked)="drill.set($event)" />
                     }
                   </section>
                 }
@@ -322,7 +322,7 @@ const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 
                       </tfoot>
                     </table></div>
                   } @else {
-                    <crm-report-rows [def]="d" [of]="source()" [period]="board()?.period" [whose]="board()?.whose" [lists]="a.lists" [limit]="25" [fit]="true" />
+                    <app-report-rows [def]="d" [of]="source()" [period]="board()?.period" [whose]="board()?.whose" [lists]="a.lists" [limit]="25" [fit]="true" />
                   }
                 </section>
               }
@@ -336,13 +336,13 @@ const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 
         @let key = keyOf(at);
         <tr class="g" [class.sub]="level > 0" [class.on]="opened().has(key)">
           <th scope="row">
-            <button type="button" class="rp-fold" [attr.aria-expanded]="opened().has(key)" (click)="fold(key)"><crm-i [m]="opened().has(key) ? 'folds' : 'go'" [s]="14" [b]="true" /><span [class.nil]="r.value == null">{{ reports.group(r, a.levels[level], true) }}</span></button>
+            <button type="button" class="rp-fold" [attr.aria-expanded]="opened().has(key)" (click)="fold(key)"><app-i [m]="opened().has(key) ? 'folds' : 'go'" [s]="14" [b]="true" /><span [class.nil]="r.value == null">{{ reports.group(r, a.levels[level], true) }}</span></button>
           </th>
           @if (a.columns) {
             @for (c of r.cells ?? []; track $index) {<td class="num">@if (c) {<button type="button" class="rp-cell" (click)="drill.set({ at: cellAt(at, a.columns![$index].value), label: reports.group(r, a.levels[level], true) + ' · ' + reports.group(a.columns![$index], a.across, true), cell: c })">{{ cellText(c, a) }}</button>}</td>}
             @if (!unadded(a, fig())) {<td class="num"><b>{{ cellText(r, a) }}</b></td>}
           } @else {
-            @if (counted(a)) {<td class="num cnt"><crm-count [n]="num(level === 0 ? shownCount(r) : r.count)" /></td>}
+            @if (counted(a)) {<td class="num cnt"><app-count [n]="num(level === 0 ? shownCount(r) : r.count)" /></td>}
             @for (v of a.values; track $index) {<td class="num" [class.hide-phone]="$index !== fig()"><b>{{ reports.figure(level === 0 ? shown(r, $index) : r.values[$index], v.kind, true) }}</b>@if (of(r, $index); as n) {<small class="rp-of">{{ n }}</small>}</td>}
           }
         </tr>
@@ -350,7 +350,7 @@ const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 
           @if (r.children?.length) {
             @for (c of r.children; track $index) {<ng-container *ngTemplateOutlet="row; context: { r: c, at: [at[0], { value: c.value }], level: 1 }" />}
           } @else {
-            <tr class="recs"><td [attr.colspan]="span(a)"><crm-report-rows [def]="def()!" [of]="source()" [period]="board()?.period" [whose]="board()?.whose" [lists]="a.lists" [at]="key" /></td></tr>
+            <tr class="recs"><td [attr.colspan]="span(a)"><app-report-rows [def]="def()!" [of]="source()" [period]="board()?.period" [whose]="board()?.whose" [lists]="a.lists" [at]="key" /></td></tr>
           }
         }
       </ng-template>
@@ -359,7 +359,7 @@ const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 
         @if (drill(); as p) {
           <div class="dialog-body rp-drill">
             <p class="rp-dfig"><b>{{ noun(p.cell.count) }}</b>@for (v of answer()?.values ?? []; track $index) {@if (v.fn !== 'count' || v.field) {<span>{{ v.label }} <b>{{ reports.figure(p.cell.values[$index], v.kind, true) }}</b></span>}}</p>
-            <crm-report-rows [def]="def()!" [of]="source()" [period]="board()?.period" [whose]="board()?.whose" [lists]="answer()!.lists" [at]="keyOf(p.at)" [limit]="25" [fit]="true" />
+            <app-report-rows [def]="def()!" [of]="source()" [period]="board()?.period" [whose]="board()?.whose" [lists]="answer()!.lists" [at]="keyOf(p.at)" [limit]="25" [fit]="true" />
           </div>
         }
       </ui-dialog>
@@ -379,17 +379,17 @@ const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 
               <div class="field"><span class="field-label">To</span>
                 <div class="rp-to">
                   @for (p of people(); track p.id) {
-                    @if (may().includes(p.id)) {<button type="button" class="chip" role="checkbox" [class.on]="s.recipients.includes(p.id)" [attr.aria-checked]="s.recipients.includes(p.id)" (click)="toggleTo(p.id)"><crm-face [name]="p.name" size="sm" />{{ p.id === api.me()?.id ? 'Me' : p.name }}</button>}
+                    @if (may().includes(p.id)) {<button type="button" class="chip" role="checkbox" [class.on]="s.recipients.includes(p.id)" [attr.aria-checked]="s.recipients.includes(p.id)" (click)="toggleTo(p.id)"><app-face [name]="p.name" size="sm" />{{ p.id === api.me()?.id ? 'Me' : p.name }}</button>}
                   }
                 </div>
                 @if (may().length < 2 && !saved()?.folder && saved()?.may_change) {
                   <p class="rp-shareto"><span class="meta">{{ t('report.share_to_send', 'Only you can open this report. Share it in a folder to send it to others.') }}</span>
-                    @for (f of folders().length ? folders() : [t('report.shared_folder', 'Shared')]; track f) {<button type="button" class="btn sm" (click)="shareIn(f)"><crm-i m="people" [s]="16" />{{ t('report.share_in', 'Share in {folder}', { folder: f }) }}</button>}
+                    @for (f of folders().length ? folders() : [t('report.shared_folder', 'Shared')]; track f) {<button type="button" class="btn sm" (click)="shareIn(f)"><app-i m="people" [s]="16" />{{ t('report.share_in', 'Share in {folder}', { folder: f }) }}</button>}
                   </p>
                 }
               </div>
               <!-- Where it lands is said plainly: whether any mail goes decides what a person expects. -->
-              <p class="rp-note"><crm-i [m]="s.mail ? 'mail' : 'bell'" [s]="16" /><span>{{ s.mail ? t('report.lands_mail', 'In each person’s bell and their mail, with a link to the report.') : t('report.lands_bell', 'In each person’s bell, with a link to the report. No mail goes until a mailbox is connected.') }}</span></p>
+              <p class="rp-note"><app-i [m]="s.mail ? 'mail' : 'bell'" [s]="16" /><span>{{ s.mail ? t('report.lands_mail', 'In each person’s bell and their mail, with a link to the report.') : t('report.lands_bell', 'In each person’s bell, with a link to the report. No mail goes until a mailbox is connected.') }}</span></p>
               @if (wrong()) {<p class="field-error" role="alert">{{ wrong() }}</p>}
             </div>
             <footer class="dialog-foot">
@@ -412,12 +412,12 @@ const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 
     }
     <!-- A filter's chip: its body opens it to be changed, its cross takes it off. -->
             <ng-template #filterChip let-c let-pop="pop" let-d="d">
-              <span class="chip fchip"><button type="button" class="fchip-b" #cb aria-haspopup="dialog" [attr.aria-label]="t('report.change_filter', 'Change the filter {label} {value}', { label: c.label, value: c.value })" (click)="openFilter(pop, cb, c.at)">{{ c.label }} <b>{{ c.value }}</b></button><button type="button" class="fchip-x" [attr.aria-label]="'Remove the filter ' + c.label + ' ' + c.value" [title]="t('list.remove_word', 'Remove')" (click)="change({ filters: without(d.filters ?? [], c.at) })"><crm-i m="remove" [s]="12" [b]="true" /></button></span>
+              <span class="chip fchip"><button type="button" class="fchip-b" #cb aria-haspopup="dialog" [attr.aria-label]="t('report.change_filter', 'Change the filter {label} {value}', { label: c.label, value: c.value })" (click)="openFilter(pop, cb, c.at)">{{ c.label }} <b>{{ c.value }}</b></button><button type="button" class="fchip-x" [attr.aria-label]="'Remove the filter ' + c.label + ' ' + c.value" [title]="t('list.remove_word', 'Remove')" (click)="change({ filters: without(d.filters ?? [], c.at) })"><app-i m="remove" [s]="12" [b]="true" /></button></span>
             </ng-template>
     <ng-template #kindRow>
       <div class="rp-kinds" role="radiogroup" aria-label="Chart">
         @for (k of offeredKinds(); track k[0]) {
-          <button type="button" role="radio" [class.on]="kind() === k[0]" [attr.aria-checked]="kind() === k[0]" [attr.aria-label]="k[1]" [title]="k[1] + (auto() === k[0] ? ', as its shape chose' : '')" (pointerenter)="pointed.set(k[0])" (pointerleave)="pointed.set(undefined)" (focus)="pointed.set(k[0])" (blur)="pointed.set(undefined)" (click)="setKind(k[0])"><crm-i [m]="k[2]" [s]="20" /><span class="hide-phone">{{ k[1] }}</span></button>
+          <button type="button" role="radio" [class.on]="kind() === k[0]" [attr.aria-checked]="kind() === k[0]" [attr.aria-label]="k[1]" [title]="k[1] + (auto() === k[0] ? ', as its shape chose' : '')" (pointerenter)="pointed.set(k[0])" (pointerleave)="pointed.set(undefined)" (focus)="pointed.set(k[0])" (blur)="pointed.set(undefined)" (click)="setKind(k[0])"><app-i [m]="k[2]" [s]="20" /><span class="hide-phone">{{ k[1] }}</span></button>
         }
         <span class="meta rp-kname only-phone" aria-hidden="true">{{ kindName() }}</span>
       </div>

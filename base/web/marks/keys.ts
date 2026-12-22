@@ -31,23 +31,23 @@ export function told(toasts: Toasts, key: string, does: string) {
  * The keys of a screen, behind one quiet "? Shortcuts": for people who never touch the mouse,
  * and never printed on the page. "?" opens it too.
  *
- *   <crm-keys [keys]="[['J', 'Next case'], ['K', 'Previous case']]" />
+ *   <app-keys [keys]="[['J', 'Next case'], ['K', 'Previous case']]" />
  */
 @Component({
-  selector: 'crm-keys',
+  selector: 'app-keys',
   styleUrl: './keys.css',
   encapsulation: ViewEncapsulation.None,
   imports: [Key, Pop],
   host: { class: 'hide-phone' },
   template: `
     <button type="button" class="keysb" #b aria-label="Keyboard shortcuts" title="Keyboard shortcuts" aria-haspopup="dialog" (click)="pop.toggle(b)"><b>?</b>{{ t('keys.shortcuts', 'Shortcuts') }}</button>
-    <crm-pop #pop look="pop keys" align="right" label="Keyboard shortcuts">
+    <app-pop #pop look="pop keys" align="right" label="Keyboard shortcuts">
       <dl>
         @for (k of keys(); track k[1]) {
-          @if (k[0]) {<div><dt>@for (c of k[0].split(' '); track $index) {<crm-key>{{ c }}</crm-key>}</dt><dd>{{ k[1] }}</dd></div>} @else {<h3>{{ k[1] }}</h3>}
+          @if (k[0]) {<div><dt>@for (c of k[0].split(' '); track $index) {<app-key>{{ c }}</app-key>}</dt><dd>{{ k[1] }}</dd></div>} @else {<h3>{{ k[1] }}</h3>}
         }
       </dl>
-    </crm-pop>
+    </app-pop>
   `,
 })
 export class Keys {

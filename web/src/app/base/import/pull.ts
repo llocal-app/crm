@@ -118,25 +118,25 @@ const stays: Record<Vendor, () => string> = {
   template: `
     @let v = vendor();
     @let w = way();
-    <header class="su-head mv-head"><a class="btn quiet icon" routerLink="/setup/import" [attr.aria-label]="t('move.back', 'Back to Import')"><crm-i m="back" [s]="18" /></a><h1>{{ v ? t('pull.title', 'From {name}', { name: vendorName(v) }) : t('setup.page.import', 'Import') }}</h1></header>
+    <header class="su-head mv-head"><a class="btn quiet icon" routerLink="/setup/import" [attr.aria-label]="t('move.back', 'Back to Import')"><app-i m="back" [s]="18" /></a><h1>{{ v ? t('pull.title', 'From {name}', { name: vendorName(v) }) : t('setup.page.import', 'Import') }}</h1></header>
     <div class="mv">
-      @if (api.cat()?.sample) {<crm-sample-note />}
+      @if (api.cat()?.sample) {<app-sample-note />}
       @if (!v || !w) {
-        <div class="state" role="alert"><span class="lg"><crm-i m="failed" [s]="24" /></span><h2>{{ t('pull.unknown', 'The CRM doesn’t pull from there') }}</h2><a class="btn primary" routerLink="/setup/import">{{ t('move.back', 'Back to Import') }}</a></div>
+        <div class="state" role="alert"><span class="lg"><app-i m="failed" [s]="24" /></span><h2>{{ t('pull.unknown', 'The CRM doesn’t pull from there') }}</h2><a class="btn primary" routerLink="/setup/import">{{ t('move.back', 'Back to Import') }}</a></div>
       } @else if (sealing() === undefined) {
         <div class="card" role="status" [attr.aria-label]="t('common.loading', 'Loading')">@for (b of [0, 1, 2]; track b) {<span class="skel" [style.width.%]="40 + b * 15"></span>}</div>
       } @else if (!sealing()) {
         <app-move-track [steps]="steps()" />
-        <div class="card state" role="alert"><crm-i m="internal" [s]="24" /><h2>{{ t('pull.no_keys', 'This CRM can’t keep secrets yet') }}</h2>
+        <div class="card state" role="alert"><app-i m="internal" [s]="24" /><h2>{{ t('pull.no_keys', 'This CRM can’t keep secrets yet') }}</h2>
           <p>{{ t('pull.no_keys.who', 'A key you paste is locked with a secret the CRM is given when it starts, and it has none. On llocal, ask llocal to switch keys on for this CRM; run by itself, whoever starts it sets one. Then come back here.') }}</p>
-          <a class="btn primary" routerLink="/setup/import"><crm-i m="attach" [s]="18" />{{ t('pull.no_keys.file', 'Move by file instead') }}</a></div>
+          <a class="btn primary" routerLink="/setup/import"><app-i m="attach" [s]="18" />{{ t('pull.no_keys.file', 'Move by file instead') }}</a></div>
       } @else {
         <app-move-track [steps]="steps()" />
         <section class="card pl-how" [class.waits]="!!api.cat()?.sample" [attr.inert]="api.cat()?.sample ? '' : null" [attr.aria-label]="w.make()">
           <h2><span class="pl-num">1</span>{{ w.make() }}</h2>
           <ol>@for (s of w.steps(); track s) {<li>{{ s }}</li>}</ol>
           <p class="meta">{{ w.note() }}</p>
-          <div class="pl-agent"><crm-agent-line [for]="v" /></div>
+          <div class="pl-agent"><app-agent-line [for]="v" /></div>
         </section>
         <form class="card pl-form" [class.waits]="!!api.cat()?.sample" [attr.inert]="api.cat()?.sample ? '' : null" (submit)="$event.preventDefault(); connect()" autocomplete="off" [attr.aria-label]="t('pull.paste', 'Paste it here')">
           <h2><span class="pl-num">2</span>{{ t('pull.paste', 'Paste it here') }}</h2>
@@ -145,14 +145,14 @@ const stays: Record<Vendor, () => string> = {
               <span>{{ b.label() }}</span>@if (b.tip) {<span class="meta pl-tip">{{ b.tip() }}</span>}
               <input [type]="b.secret ? 'password' : 'text'" [name]="b.key" [placeholder]="b.hint ?? ''" spellcheck="false" autocapitalize="off" autocomplete="off"
                 [class.invalid]="said()?.field === b.key" [attr.aria-invalid]="said()?.field === b.key" [value]="typed()[b.key] ?? ''" (input)="type(b.key, $any($event.target).value)" />
-              @if (said()?.field === b.key) {<crm-late>{{ said()!.text }}</crm-late>}
+              @if (said()?.field === b.key) {<app-late>{{ said()!.text }}</app-late>}
             </label>
-            @if (b.key === 'address' && opens(); as href) {<a class="btn quiet small pl-open" [href]="href" target="_blank" rel="noopener">{{ w.opens!.label() }}<crm-i m="go" [s]="14" /></a>}
+            @if (b.key === 'address' && opens(); as href) {<a class="btn quiet small pl-open" [href]="href" target="_blank" rel="noopener">{{ w.opens!.label() }}<app-i m="go" [s]="14" /></a>}
           }
           @if (said() && !said()!.field) {<p class="form-error" role="alert">{{ said()!.text }}</p>}
           <div class="mv-act">
-            <button type="submit" class="btn" [class.primary]="!api.cat()?.sample" [disabled]="!ready() || busy()"><crm-i [m]="busy() ? 'wait' : 'then'" [s]="18" />{{ busy() ? t('pull.checking', 'Checking the key') : t('pull.connect', 'Connect and pull') }}</button>
-            <span class="pl-sealed"><crm-i m="promise" [s]="16" />{{ t('pull.sealed', 'Sealed, never shown again') }}</span>
+            <button type="submit" class="btn" [class.primary]="!api.cat()?.sample" [disabled]="!ready() || busy()"><app-i [m]="busy() ? 'wait' : 'then'" [s]="18" />{{ busy() ? t('pull.checking', 'Checking the key') : t('pull.connect', 'Connect and pull') }}</button>
+            <span class="pl-sealed"><app-i m="promise" [s]="16" />{{ t('pull.sealed', 'Sealed, never shown again') }}</span>
           </div>
           <p class="meta">{{ t('pull.then', 'It pulls a copy, a page at a time within {name}’s limits, and changes nothing there. Nothing moves in until you have looked over the mapping and tried it.', { name: vendorName(v) }) }}</p>
           @if (v === 'zendesk') {<button type="button" class="btn small pl-switch" (click)="older.set(!older())">{{ older() ? t('pull.zd.use_oauth', 'Use an OAuth client instead') : t('pull.zd.have_token', 'I have an API token') }}</button>}
@@ -160,14 +160,14 @@ const stays: Record<Vendor, () => string> = {
         <section class="card pl-what" aria-labelledby="pl-what">
           <h2 id="pl-what">{{ t('pull.sf.what', 'What comes across') }}</h2>
           <p class="mv-cols" aria-hidden="true"><span>{{ vendorName(v) }}</span><span></span><span>{{ t('move.here', 'This CRM') }}</span></p>
-          <ul>@for (x of brings(); track $index) {<li><span class="pl-theirs">{{ x[0]() }}</span><crm-i m="then" [s]="14" [b]="true" /><span>{{ x[1]() }}</span></li>}</ul>
+          <ul>@for (x of brings(); track $index) {<li><span class="pl-theirs">{{ x[0]() }}</span><app-i m="then" [s]="14" [b]="true" /><span>{{ x[1]() }}</span></li>}</ul>
           <dl class="pl-not">
             <dt>{{ t('pull.rebuild', 'Listed to rebuild here, not moved') }}</dt><dd>{{ rebuilt() }}</dd>
             <dt>{{ t('pull.stays', 'Stays behind') }}</dt><dd>{{ stays() }}</dd>
           </dl>
         </section>
         @if (v === 'salesforce') {
-          <div class="pl-or"><crm-i m="doc" [s]="18" /><span>@for (p of noApi(); track $index) {@if (p.slot) {<b>{{ t('pull.sf.no_api.q', 'No API?') }}</b>} @else {{{ p.text }}}}</span><a class="btn small" routerLink="/setup/import" fragment="drop">{{ t('pull.sf.no_api.go', 'Drop its Data Export') }}<crm-i m="go" [s]="14" /></a></div>
+          <div class="pl-or"><app-i m="doc" [s]="18" /><span>@for (p of noApi(); track $index) {@if (p.slot) {<b>{{ t('pull.sf.no_api.q', 'No API?') }}</b>} @else {{{ p.text }}}}</span><a class="btn small" routerLink="/setup/import" fragment="drop">{{ t('pull.sf.no_api.go', 'Drop its Data Export') }}<app-i m="go" [s]="14" /></a></div>
         }
       }
     </div>

@@ -19,7 +19,7 @@ import { Support } from '../../crm/support';
   template: `
     <nav class="views om-tabs" aria-label="Automation">
       <a routerLink="/setup/flows" routerLinkActive="on" ariaCurrentWhenActive="page" [routerLinkActiveOptions]="{ paths: 'exact', queryParams: 'ignored', matrixParams: 'ignored', fragment: 'ignored' }">Flows</a>
-      <a routerLink="/setup/flows/work" routerLinkActive="on" ariaCurrentWhenActive="page">Work@if (gaveUp()) {<crm-count [n]="gaveUp()" tone="over" />}</a>
+      <a routerLink="/setup/flows/work" routerLinkActive="on" ariaCurrentWhenActive="page">Work@if (gaveUp()) {<app-count [n]="gaveUp()" tone="over" />}</a>
       <a routerLink="/setup/api">Addresses</a>
     </nav>
   `,
@@ -38,34 +38,34 @@ export class FlowsNav {
   selector: 'app-setup-flows',
   imports: [FlowsNav, Glyph, Info, Late, RouterLink, RunMark, Tile, Words],
   template: `
-    <header class="su-head"><h1>Flows</h1><crm-info text="A flow does things by itself: when something happens, if a condition holds, then its steps in order. It runs while it is on; a change to it is a new version, which waits until you switch to it." /><span class="grow"></span>
-      <a class="btn primary" routerLink="/setup/flows/new"><crm-i m="add" [s]="18" />New flow</a></header>
+    <header class="su-head"><h1>Flows</h1><app-info text="A flow does things by itself: when something happens, if a condition holds, then its steps in order. It runs while it is on; a change to it is a new version, which waits until you switch to it." /><span class="grow"></span>
+      <a class="btn primary" routerLink="/setup/flows/new"><app-i m="add" [s]="18" />New flow</a></header>
     <app-flows-nav [gaveUp]="work()?.gave_up ?? 0" />
     @if (failed()) {
-      <div class="state" role="alert"><span class="lg"><crm-i m="failed" [s]="24" /></span><h2>The flows didn’t load</h2><p>{{ failed() }}</p><button type="button" class="btn" (click)="load()"><crm-i m="refresh" [s]="18" />Try again</button></div>
+      <div class="state" role="alert"><span class="lg"><app-i m="failed" [s]="24" /></span><h2>The flows didn’t load</h2><p>{{ failed() }}</p><button type="button" class="btn" (click)="load()"><app-i m="refresh" [s]="18" />Try again</button></div>
     } @else if (!flows()) {
       <div class="sheet" role="status" aria-label="Loading">@for (r of [0, 1, 2]; track r) {<div class="skel-r"><span class="skel sq24"></span><span class="skel" [style.width.%]="22 + r * 6"></span><span class="grow"></span><span class="skel" style="width:60px"></span><span class="skel" style="width:36px;height:20px;border-radius:10px"></span></div>}</div>
     } @else {
       @if (asking().length || only() === 'approvals') {
         <div class="fwl-only" role="group" [attr.aria-label]="t('flows.which', 'Which flows')">
           <a class="chip" routerLink="." [queryParams]="{ only: null }" [class.on]="only() !== 'approvals'" [attr.aria-current]="only() !== 'approvals' ? 'page' : null">{{ t('flows.all', 'All') }}<span class="meta">{{ mine().length }}</span></a>
-          <a class="chip" routerLink="." [queryParams]="{ only: 'approvals' }" [class.on]="only() === 'approvals'" [attr.aria-current]="only() === 'approvals' ? 'page' : null"><crm-i m="ask" [s]="14" />{{ t('flows.approvals', 'Approvals') }}<span class="meta">{{ asking().length }}</span></a>
+          <a class="chip" routerLink="." [queryParams]="{ only: 'approvals' }" [class.on]="only() === 'approvals'" [attr.aria-current]="only() === 'approvals' ? 'page' : null"><app-i m="ask" [s]="14" />{{ t('flows.approvals', 'Approvals') }}<span class="meta">{{ asking().length }}</span></a>
           @if (only() === 'approvals') {<span class="meta">{{ t('flows.approvals_are', 'Each flow with an Ask step: what Salesforce calls an approval process.') }}</span>}
         </div>
       }
       @if (only() === 'approvals' && !asking().length && Object.keys(details()).length === flows()!.length) {
-        <div class="state small"><span class="lg"><crm-i m="ask" [s]="24" /></span><p>{{ t('flows.no_approvals', 'No flow asks for approval yet. A flow’s Ask step makes it one.') }}</p><a class="btn" routerLink="/setup/flows/new"><crm-i m="add" [s]="18" />{{ t('flows.new', 'New flow') }}</a></div>
+        <div class="state small"><span class="lg"><app-i m="ask" [s]="24" /></span><p>{{ t('flows.no_approvals', 'No flow asks for approval yet. A flow’s Ask step makes it one.') }}</p><a class="btn" routerLink="/setup/flows/new"><app-i m="add" [s]="18" />{{ t('flows.new', 'New flow') }}</a></div>
       }
       @if (shown().length) {
         <ul class="sheet fwl" aria-label="Flows">
           @for (f of shown(); track f.id) {
             <li [class.off]="!f.is_active">
-              @if (f.object) {<crm-tile [object]="f.object" />} @else {<span class="su-o"><crm-i m="flow" [s]="14" /></span>}
+              @if (f.object) {<app-tile [object]="f.object" />} @else {<span class="su-o"><app-i m="flow" [s]="14" /></span>}
               <a class="fwl-n" [routerLink]="['/setup', 'flows', f.id]"><b>{{ f.name }}</b><span class="meta">{{ says(f) }}</span>@if (clash(f); as c) {<span class="fwl-clash" [title]="'Both flows hand the same records to someone: the one that runs last decides'">Also assigned by {{ c }}</span>}</a>
-              <span class="fw-mini hide-phone" aria-hidden="true">@for (g of rail(f); track $index) {<i [class.dark]="!$index"><crm-i [m]="g" [s]="12" /></i>}</span>
+              <span class="fw-mini hide-phone" aria-hidden="true">@for (g of rail(f); track $index) {<i [class.dark]="!$index"><app-i [m]="g" [s]="12" /></i>}</span>
               <a class="fwl-r" [routerLink]="['/setup', 'flows', f.id]" [queryParams]="{ tab: 'runs' }" [attr.aria-label]="'The runs of ' + f.name">
-                @if (last()[f.id]; as r) {<crm-run [dots]="runDots(r)" [label]="r.state" />}
-                @if (f.failed_last_day) {<crm-late>{{ f.failed_last_day }} failed in the last day</crm-late>} @else if (f.waiting_runs) {<span class="meta">{{ f.waiting_runs }} waiting</span>} @else if (f.last_run_at) {<span class="meta">{{ ended(f) }} · {{ when(f.last_run_at) }}</span>} @else {<span class="meta">Hasn’t run yet</span>}
+                @if (last()[f.id]; as r) {<app-run [dots]="runDots(r)" [label]="r.state" />}
+                @if (f.failed_last_day) {<app-late>{{ f.failed_last_day }} failed in the last day</app-late>} @else if (f.waiting_runs) {<span class="meta">{{ f.waiting_runs }} waiting</span>} @else if (f.last_run_at) {<span class="meta">{{ ended(f) }} · {{ when(f.last_run_at) }}</span>} @else {<span class="meta">Hasn’t run yet</span>}
               </a>
               <label class="pp-on"><input type="checkbox" role="switch" class="swi" [checked]="f.is_active" [disabled]="busy() === f.id" [attr.aria-label]="f.name + ' is on'" (change)="turn(f, $any($event.target))" /><span>{{ f.is_active ? 'On' : 'Off' }}</span></label>
             </li>
@@ -77,19 +77,19 @@ export class FlowsNav {
         <ul class="fwr">
           @for (f of ready(); track f.id) {
             <li class="card">
-              <span class="fwr-i">@if (f.object) {<crm-tile [object]="f.object" />}</span>
+              <span class="fwr-i">@if (f.object) {<app-tile [object]="f.object" />}</span>
               <a class="fwr-n" [routerLink]="['/setup', 'flows', f.id]"><b>{{ f.name }}</b></a>
-              <span class="fw-mini fwr-r" [attr.aria-label]="'Its steps: ' + steps(f)">@for (g of rail(f); track $index) {<i [class.dark]="!$index"><crm-i [m]="g" [s]="14" /></i>}</span>
+              <span class="fw-mini fwr-r" [attr.aria-label]="'Its steps: ' + steps(f)">@for (g of rail(f); track $index) {<i [class.dark]="!$index"><app-i [m]="g" [s]="14" /></i>}</span>
               @if (spec(f); as v) {<app-words class="fwr-s" [words]="words(v, f)" [choices]="needsTeam(f) ? access()?.teams ?? [] : needsChannel(f) && slack()?.channels?.length ? picks() : undefined" (chose)="needsTeam(f) ? giveTeam(f, $event) : giveChannel(f, $event)" />} @else {<p class="fwr-s"><span class="skel" style="width:80%"></span></p>}
               <div class="fwr-f">
                 @if (needsTeam(f)) {
-                  <span class="fwr-p"><crm-i m="blocks" [s]="16" />Choose its team first</span>
+                  <span class="fwr-p"><app-i m="blocks" [s]="16" />Choose its team first</span>
                 } @else if (needsChannel(f) && slack() && !slack()!.on) {
-                  <span class="fwr-p"><crm-i m="chat" [s]="16" />{{ t('flow.slack_off', 'Slack isn’t connected yet') }}</span><a class="btn quiet sm" routerLink="/setup/connections">{{ t('setup.page.connections', 'Connections') }}</a>
+                  <span class="fwr-p"><app-i m="chat" [s]="16" />{{ t('flow.slack_off', 'Slack isn’t connected yet') }}</span><a class="btn quiet sm" routerLink="/setup/connections">{{ t('setup.page.connections', 'Connections') }}</a>
                 } @else if (needsChannel(f)) {
-                  <span class="fwr-p"><crm-i m="blocks" [s]="16" />{{ t('flow.channel_first', 'Choose its channel first') }}</span>
+                  <span class="fwr-p"><app-i m="blocks" [s]="16" />{{ t('flow.channel_first', 'Choose its channel first') }}</span>
                 } @else if (problem(f)) {
-                  <span class="fwr-p"><crm-i m="blocks" [s]="16" />{{ problem(f) }}</span>
+                  <span class="fwr-p"><app-i m="blocks" [s]="16" />{{ problem(f) }}</span>
                 } @else {
                   <span class="grow"></span>
                 }
@@ -273,20 +273,20 @@ export class SetupFlows {
   selector: 'app-setup-work',
   imports: [FlowsNav, Glyph, Info, Late, LinkMark, RouterLink, Tile],
   template: `
-    <header class="su-head"><h1>Work</h1><crm-info text="Flows, waits, clocks and sends are work that falls due. Once this app is live at llocal, its schedule calls the CRM every 15 minutes and what is due is done. Until then, due work is done while someone has the CRM open, or by Run now." /><span class="grow"></span>
-      @if (work(); as w) {<button type="button" class="btn" [class.primary]="w.due > 0" [disabled]="running()" (click)="runNow()"><crm-i m="refresh" [s]="18" />{{ running() ? 'Working' : 'Run now' }}</button>}</header>
+    <header class="su-head"><h1>Work</h1><app-info text="Flows, waits, clocks and sends are work that falls due. Once this app is live at llocal, its schedule calls the CRM every 15 minutes and what is due is done. Until then, due work is done while someone has the CRM open, or by Run now." /><span class="grow"></span>
+      @if (work(); as w) {<button type="button" class="btn" [class.primary]="w.due > 0" [disabled]="running()" (click)="runNow()"><app-i m="refresh" [s]="18" />{{ running() ? 'Working' : 'Run now' }}</button>}</header>
     <app-flows-nav [gaveUp]="work()?.gave_up ?? 0" />
     @if (failed()) {
-      <div class="state" role="alert"><span class="lg"><crm-i m="failed" [s]="24" /></span><h2>Work didn’t load</h2><p>{{ failed() }}</p><button type="button" class="btn" (click)="load()"><crm-i m="refresh" [s]="18" />Try again</button></div>
+      <div class="state" role="alert"><span class="lg"><app-i m="failed" [s]="24" /></span><h2>Work didn’t load</h2><p>{{ failed() }}</p><button type="button" class="btn" (click)="load()"><app-i m="refresh" [s]="18" />Try again</button></div>
     } @else if (!work()) {
       <div class="card wo" role="status" aria-label="Loading"><span class="skel" style="width:200px;height:28px"></span><div class="wo-n">@for (r of [0, 1, 2]; track r) {<span class="skel" style="width:72px;height:36px"></span>}</div></div>
     } @else {
       @let w = work()!;
       <section class="card wo" aria-label="Whether the CRM runs by itself">
         <div class="wo-by">
-          <span class="wo-e"><span class="wo-end"><crm-i m="date" [s]="18" /></span><small>llocal’s schedule</small></span>
-          <crm-link [state]="w.runs_by_itself ? 'ok' : 'off'" [long]="true" />
-          <span class="wo-e"><span class="mark"><crm-i m="crm" /></span><small>This CRM</small></span>
+          <span class="wo-e"><span class="wo-end"><app-i m="date" [s]="18" /></span><small>llocal’s schedule</small></span>
+          <app-link [state]="w.runs_by_itself ? 'ok' : 'off'" [long]="true" />
+          <span class="wo-e"><span class="mark"><app-i m="crm" /></span><small>This CRM</small></span>
           <span class="wo-t"><b>{{ w.runs_by_itself ? 'Runs by itself' : w.ticked_at ? 'Stopped running by itself' : 'Doesn’t run by itself yet' }}</b>
             <span class="meta">@if (w.ticked_at) {Last ran {{ when(w.ticked_at) }}@if (w.runs_by_itself) {, next about {{ when(next(w.ticked_at)) }}}} @else {Due work is done while the CRM is open, or by Run now}</span></span>
         </div>
@@ -302,12 +302,12 @@ export class SetupFlows {
             <li><span class="wo-j">
               @if (j.clash; as c) {
                 <b>Couldn’t make {{ c.field }} unique</b>
-                <span class="wo-c"><crm-late>{{ c.records.length }} {{ c.plural }} share {{ c.value }}</crm-late>@for (r of c.records; track r.id) {<a class="rchip" [routerLink]="['/o', r.object, r.id]"><crm-tile [object]="r.object" size="xs" /><span>{{ r.name }}</span></a>}</span>
+                <span class="wo-c"><app-late>{{ c.records.length }} {{ c.plural }} share {{ c.value }}</app-late>@for (r of c.records; track r.id) {<a class="rchip" [routerLink]="['/o', r.object, r.id]"><app-tile [object]="r.object" size="xs" /><span>{{ r.name }}</span></a>}</span>
                 <span class="meta">Change one, then Retry · {{ when(j.failed_at) }}</span>
               } @else {
-                <b>{{ j.what }}</b><crm-late>{{ j.error || 'It failed without saying why.' }}</crm-late><span class="meta">{{ j.tries }} {{ j.tries === 1 ? 'try' : 'tries' }} · {{ when(j.failed_at) }}</span>
+                <b>{{ j.what }}</b><app-late>{{ j.error || 'It failed without saying why.' }}</app-late><span class="meta">{{ j.tries }} {{ j.tries === 1 ? 'try' : 'tries' }} · {{ when(j.failed_at) }}</span>
               }</span>
-              <button type="button" class="btn sm" [disabled]="running()" (click)="retry(j)"><crm-i m="refresh" [s]="16" />Retry</button></li>
+              <button type="button" class="btn sm" [disabled]="running()" (click)="retry(j)"><app-i m="refresh" [s]="16" />Retry</button></li>
           }
         </ul>
       }

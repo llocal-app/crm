@@ -1,5 +1,5 @@
 /* The glyphs the shell itself can draw (marks-shell.ts), and what every glyph shares: each is drawn on a 24px
-   grid with a 1.75px rounded line, as a CSS mask, so <crm-i m="mail" /> takes the text's colour. Sizes s12 s14
+   grid with a 1.75px rounded line, as a CSS mask, so <app-i m="mail" /> takes the text's colour. Sizes s12 s14
    s16 s18 (20 by default) s24 s28 s32; .b is the heavier cut. Every other drawing is in glyphs.css, which comes
    with the screens. marks_test.go holds the two to the table. */
 .i{display:inline-block;flex:none;width:20px;height:20px;background:currentColor;-webkit-mask:var(--i) center/100% 100% no-repeat;mask:var(--i) center/100% 100% no-repeat}

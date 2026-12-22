@@ -1,5 +1,5 @@
 /* The bell: its count, and the panel of notices under it (a sheet on a phone). */
-crm-bell{display:contents}
+app-bell{display:contents}
 /* Under the bell, over the page, which stays as it is: never taller than most of the window. */
 .cpop.bellpop{width:420px;max-height:min(70dvh,640px);padding:0}
 /* What is under it is older than today. */

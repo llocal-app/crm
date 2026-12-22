@@ -34,37 +34,37 @@ const dockGlyphs: Record<string, Meaning> = { opportunity: 'opp', article: 'know
       <div class="top-a">
         <div class="top-l">
           <button type="button" class="appsw" #sw aria-haspopup="menu" [attr.aria-label]="t('shell.app', 'App: {app}', { app: shell.appName() })" (click)="apps.toggle(sw)">
-            <span class="mark"><crm-i m="crm" /></span><span class="appsw-n">{{ shell.appName() }}</span><crm-i m="opens" [s]="14" [b]="true" />
+            <span class="mark"><app-i m="crm" /></span><span class="appsw-n">{{ shell.appName() }}</span><app-i m="opens" [s]="14" [b]="true" />
           </button>
-          <crm-pop #apps role="menu">
+          <app-pop #apps role="menu">
             @for (app of shell.apps(); track app) {
               <button type="button" role="menuitem" [class.on]="app === shell.app()" (click)="switch(app)">{{ shell.nameOf(app) }}</button>
             }
             @if (api.me()?.is_admin) {
               <hr />
-              <button type="button" role="menuitem" [class.on]="shell.app() === 'setup'" (click)="switch('setup')"><crm-i m="setup" [s]="18" />{{ shell.nameOf('setup') }}</button>
+              <button type="button" role="menuitem" [class.on]="shell.app() === 'setup'" (click)="switch('setup')"><app-i m="setup" [s]="18" />{{ shell.nameOf('setup') }}</button>
             }
-          </crm-pop>
+          </app-pop>
         </div>
-        <crm-launcher #launch (opened)="searching.set($event)" />
+        <app-launcher #launch (opened)="searching.set($event)" />
         <nav class="tools" [attr.aria-label]="t('shell.tools', 'Tools')">
-          <button type="button" class="tool only-phone t-search" [attr.aria-label]="t('shell.search', 'Search')" (click)="launch.focus()"><crm-i m="search" /></button>
+          <button type="button" class="tool only-phone t-search" [attr.aria-label]="t('shell.search', 'Search')" (click)="launch.focus()"><app-i m="search" /></button>
           @if (creatable().length) {
-            <button type="button" class="tool" #nb [attr.aria-label]="t('shell.new', 'New')" [title]="t('shell.new', 'New')" aria-haspopup="menu" (click)="news.toggle(nb)"><crm-i m="new" /></button>
-            <crm-pop #news role="menu" align="right">
+            <button type="button" class="tool" #nb [attr.aria-label]="t('shell.new', 'New')" [title]="t('shell.new', 'New')" aria-haspopup="menu" (click)="news.toggle(nb)"><app-i m="new" /></button>
+            <app-pop #news role="menu" align="right">
               @for (o of creatable(); track o.name) {
-                <button type="button" role="menuitem" (click)="shell.new(o.name)"><crm-tile [object]="o.name" size="sm" />{{ o.label }}</button>
+                <button type="button" role="menuitem" (click)="shell.new(o.name)"><app-tile [object]="o.name" size="sm" />{{ o.label }}</button>
               }
-            </crm-pop>
+            </app-pop>
           }
-          @defer (on idle; when belled()) {<crm-bell [tapped]="belled()" />} @placeholder {<button type="button" class="tool bell" (click)="belled.set(true)" [attr.aria-label]="t('bell.label', '{n, plural, =0 {Notifications} other {Notifications, # unread}}', { n: api.unread() })"><crm-i m="bell" />@if (api.unread()) {<crm-count [n]="api.unread() > 99 ? '99+' : api.unread()" tone="new" />}</button>}
+          @defer (on idle; when belled()) {<app-bell [tapped]="belled()" />} @placeholder {<button type="button" class="tool bell" (click)="belled.set(true)" [attr.aria-label]="t('bell.label', '{n, plural, =0 {Notifications} other {Notifications, # unread}}', { n: api.unread() })"><app-i m="bell" />@if (api.unread()) {<app-count [n]="api.unread() > 99 ? '99+' : api.unread()" tone="new" />}</button>}
           @if (api.me()?.is_admin) {
-            <a class="tool hide-phone" [class.on]="shell.app() === 'setup'" routerLink="/setup" [attr.aria-label]="t('shell.setup', 'Setup')" [title]="t('shell.setup', 'Setup')" (click)="shell.open('setup')"><crm-i m="setup" /></a>
+            <a class="tool hide-phone" [class.on]="shell.app() === 'setup'" routerLink="/setup" [attr.aria-label]="t('shell.setup', 'Setup')" [title]="t('shell.setup', 'Setup')" (click)="shell.open('setup')"><app-i m="setup" /></a>
           }
           @if (api.me(); as me) {
-            <button type="button" class="tool you" #mb [attr.aria-label]="me.name" aria-haspopup="menu" (click)="mine.toggle(mb)"><crm-face [name]="me.name" /></button>
-            <crm-pop #mine role="menu" align="right">
-              <div class="cmenu-head"><crm-face [name]="me.name" size="lg" /><div><b>{{ me.name }}</b>@if (api.who.hasValue()) {<span class="meta">{{ api.who.value().email }}</span>}</div></div>
+            <button type="button" class="tool you" #mb [attr.aria-label]="me.name" aria-haspopup="menu" (click)="mine.toggle(mb)"><app-face [name]="me.name" /></button>
+            <app-pop #mine role="menu" align="right">
+              <div class="cmenu-head"><app-face [name]="me.name" size="lg" /><div><b>{{ me.name }}</b>@if (api.who.hasValue()) {<span class="meta">{{ api.who.value().email }}</span>}</div></div>
               <hr />
               <a role="menuitem" routerLink="/connections" [queryParams]="{ connect: 1 }">{{ t('shell.my_mailbox', 'My mailbox') }}</a>
               @if (languages().length > 1) {
@@ -74,7 +74,7 @@ const dockGlyphs: Record<string, Meaning> = { opportunity: 'opp', article: 'know
                 <hr />
               }
               <a role="menuitem" href="/_llocal/logout">{{ t('shell.sign_out', 'Sign out') }}</a>
-            </crm-pop>
+            </app-pop>
           }
         </nav>
       </div>
@@ -83,24 +83,24 @@ const dockGlyphs: Record<string, Meaning> = { opportunity: 'opp', article: 'know
           <a class="otab" [class.over]="i >= fit()" [attr.tabindex]="i >= fit() ? -1 : null" [routerLink]="tab.link" routerLinkActive="on" ariaCurrentWhenActive="page" [routerLinkActiveOptions]="{ exact: !!tab.exact }">{{ tab.label }}</a>
         }
         <span class="more-w">
-          <button type="button" class="otab om" #mo aria-haspopup="menu" [class.on]="!lit(shell.tabs().slice(0, fit()))" (click)="more.toggle(mo)">{{ t('shell.more', 'More') }}<crm-i m="opens" [s]="14" [b]="true" /></button>
-          <crm-pop #more role="menu">
+          <button type="button" class="otab om" #mo aria-haspopup="menu" [class.on]="!lit(shell.tabs().slice(0, fit()))" (click)="more.toggle(mo)">{{ t('shell.more', 'More') }}<app-i m="opens" [s]="14" [b]="true" /></button>
+          <app-pop #more role="menu">
             @for (tab of [...shell.tabs().slice(fit()), ...shell.more()]; track tab.link.join('/')) {
-              <a role="menuitem" [routerLink]="tab.link"><crm-i [m]="glyph(tab)" [s]="18" />{{ tab.label }}@if (tab.app) {<span class="meta">{{ t('shell.in_app', 'In {app}', { app: shell.nameOf(tab.app) }) }}</span>}</a>
+              <a role="menuitem" [routerLink]="tab.link"><app-i [m]="glyph(tab)" [s]="18" />{{ tab.label }}@if (tab.app) {<span class="meta">{{ t('shell.in_app', 'In {app}', { app: shell.nameOf(tab.app) }) }}</span>}</a>
             }
             @if (shell.tabs().length > fit() || shell.more().length) {<hr />}
-            <a role="menuitem" [routerLink]="shell.bin()"><crm-i m="bin" [s]="18" />{{ t('shell.bin', 'Recycle Bin') }}</a>
-          </crm-pop>
+            <a role="menuitem" [routerLink]="shell.bin()"><app-i m="bin" [s]="18" />{{ t('shell.bin', 'Recycle Bin') }}</a>
+          </app-pop>
         </span>
       </nav>
     </header>
     @if (api.offline()) {
-      <p class="offline" role="status"><crm-i m="failed" [s]="16" [b]="true" />{{ t('shell.offline', 'Can’t reach the CRM. It will pick up when the connection is back.') }}</p>
+      <p class="offline" role="status"><app-i m="failed" [s]="16" [b]="true" />{{ t('shell.offline', 'Can’t reach the CRM. It will pick up when the connection is back.') }}</p>
     }
     @if (api.cat()?.sample) {
       <!-- The one place that says sample data is in, on every screen while it is, with the one press that takes it out. -->
       <div class="sample-in" role="status">
-        <span class="sample-n"><crm-i m="records" [s]="16" /><b>{{ t('sample.in', 'Sample data is in') }}</b></span>
+        <span class="sample-n"><app-i m="records" [s]="16" /><b>{{ t('sample.in', 'Sample data is in') }}</b></span>
         <span class="meta">{{ t('sample.in.what', 'What you add yourself stays when it goes.') }}</span>
         @if (api.me()?.is_admin) {<button type="button" class="btn quiet sm" [disabled]="removing()" (click)="removeSample()">@if (removing()) {<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>}{{ removing() ? t('sample.removing', 'Removing…') : t('sample.remove', 'Remove sample data') }}</button>}
       </div>
@@ -108,24 +108,24 @@ const dockGlyphs: Record<string, Meaning> = { opportunity: 'opp', article: 'know
     <main class="page" id="main" tabindex="-1"><router-outlet /></main>
     <nav class="dock" [attr.aria-label]="shell.appName()">
       @for (tab of dock(); track tab.link.join('/')) {
-        <a [routerLink]="tab.link" routerLinkActive="on" ariaCurrentWhenActive="page" [routerLinkActiveOptions]="{ exact: !!tab.exact }"><span class="dock-i"><crm-i [m]="glyph(tab)" [s]="24" /></span>{{ tab.label }}</a>
+        <a [routerLink]="tab.link" routerLinkActive="on" ariaCurrentWhenActive="page" [routerLinkActiveOptions]="{ exact: !!tab.exact }"><span class="dock-i"><app-i [m]="glyph(tab)" [s]="24" /></span>{{ tab.label }}</a>
       }
-      <button type="button" #dm aria-haspopup="menu" [class.on]="!lit(dock())" (click)="dmore.toggle(dm)"><span class="dock-i"><crm-i m="more" [s]="24" /></span>{{ t('shell.more', 'More') }}</button>
-      <crm-pop #dmore role="menu">
+      <button type="button" #dm aria-haspopup="menu" [class.on]="!lit(dock())" (click)="dmore.toggle(dm)"><span class="dock-i"><app-i m="more" [s]="24" /></span>{{ t('shell.more', 'More') }}</button>
+      <app-pop #dmore role="menu">
         <!-- One order whatever app is open: the places every app shares, then this app's other tabs, then another app's, which say where they open. -->
         @for (tab of [...shell.more().filter(x => !x.app), ...shell.tabs().filter(x => !dock().includes(x)), ...shell.more().filter(x => x.app)]; track tab.link.join('/')) {
-          <a role="menuitem" [routerLink]="tab.link"><crm-i [m]="glyph(tab)" [s]="18" />{{ tab.label }}@if (tab.app) {<span class="meta">{{ t('shell.in_app', 'In {app}', { app: shell.nameOf(tab.app) }) }}</span>}</a>
+          <a role="menuitem" [routerLink]="tab.link"><app-i [m]="glyph(tab)" [s]="18" />{{ tab.label }}@if (tab.app) {<span class="meta">{{ t('shell.in_app', 'In {app}', { app: shell.nameOf(tab.app) }) }}</span>}</a>
         }
         <hr />
-        <a role="menuitem" [routerLink]="shell.bin()"><crm-i m="bin" [s]="18" />{{ t('shell.bin', 'Recycle Bin') }}</a>
-        @if (api.me()?.is_admin && shell.app() !== 'setup') {<a role="menuitem" routerLink="/setup" (click)="shell.open('setup')"><crm-i m="setup" [s]="18" />{{ t('shell.setup', 'Setup') }}</a>}
-      </crm-pop>
+        <a role="menuitem" [routerLink]="shell.bin()"><app-i m="bin" [s]="18" />{{ t('shell.bin', 'Recycle Bin') }}</a>
+        @if (api.me()?.is_admin && shell.app() !== 'setup') {<a role="menuitem" routerLink="/setup" (click)="shell.open('setup')"><app-i m="setup" [s]="18" />{{ t('shell.setup', 'Setup') }}</a>}
+      </app-pop>
     </nav>
     <ui-toasts />
     @if (shell.adding(); as a) {
       <!-- The form is fetched the first time New is pressed: the first screen loads without it. -->
       @defer (on immediate) {
-        <crm-record-form [object]="a.object" [preset]="a.preset ?? {}" [open]="true" (openChange)="shell.adding.set(undefined)" (saved)="made(a, $event)" />
+        <app-record-form [object]="a.object" [preset]="a.preset ?? {}" [open]="true" (openChange)="shell.adding.set(undefined)" (saved)="made(a, $event)" />
       }
     }
   `,

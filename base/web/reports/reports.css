@@ -136,7 +136,7 @@ button.ch-v{cursor:pointer;border-radius:6px}
 .ch-ring .ct{font:650 17px var(--font);fill:var(--ink)}
 .ch-ring .cn{font:500 10px var(--font);fill:var(--ink-mute)}
 .ch-ring ul{flex:1;display:grid;gap:2px;min-width:0;max-width:240px}
-.ch-arc crm-i{color:var(--ink-soft)}
+.ch-arc app-i{color:var(--ink-soft)}
 .ch-arc{display:grid;grid-template-columns:10px minmax(0,1fr) auto 34px;align-items:center;gap:10px;width:100%;min-height:30px;border-radius:8px;text-align:left;cursor:pointer}
 .ch-arc .meta{text-align:right}
 .ch.sm .ch-ring svg{width:112px;height:112px}
@@ -257,7 +257,7 @@ a.rs-card:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .rp-table .rp-ch{margin:0;padding:var(--space-3) var(--space-5)}
 .rp-total{font-size:18px;font-weight:var(--weight-strong);white-space:nowrap;margin-inline-start:auto}
 .rp-figs>button{cursor:pointer}
-.rp-chart.fresh crm-chart{animation:rp-in 240ms var(--ease-out)}
+.rp-chart.fresh app-chart{animation:rp-in 240ms var(--ease-out)}
 @keyframes rp-in{from{opacity:.4}}
 .rp-kinds{display:flex;gap:2px;margin:var(--space-4) -6px -6px}
 .rp-kinds.inl{margin:0}
@@ -297,7 +297,7 @@ a.rs-card:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .rp-table .skel-r{padding:0 var(--space-5)}
 .rp-drill{padding-left:0;padding-right:0}
 .rp-drill{min-width:0}
-.rp-drill crm-report-rows{display:block;max-width:100%;overflow-x:auto}
+.rp-drill app-report-rows{display:block;max-width:100%;overflow-x:auto}
 .rp-dfig{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 18px;padding:0 var(--space-5) var(--space-3);color:var(--ink-mute)}
 .rp-dfig b{color:var(--ink);font-weight:var(--weight-strong)}
 .rp-dfig .rp-lnk{margin-left:auto}
@@ -341,7 +341,7 @@ a.rs-card:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .db-empty>span{flex:1 1 240px}
 .db-empty .btn{margin-inline-start:auto}
 .db-quota{display:inline-flex;align-items:center;gap:4px}
-.db-tile crm-chart{flex:1}
+.db-tile app-chart{flex:1}
 .db-foot{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-top:var(--space-4);padding-top:var(--space-3);border-top:1px solid var(--rule)}
 .db-foot b{font-weight:var(--weight-strong)}
 .db-state{flex:1;display:grid;place-content:center;justify-items:center;gap:8px;min-height:120px;color:var(--ink-mute);text-align:center}
@@ -360,14 +360,14 @@ a.rs-card:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .db-tile.hero .db-th{grid-column:1;margin-bottom:6px}
 .db-tile.hero .db-hl{grid-column:1;grid-row:2;display:grid;align-content:start;gap:6px}
 .db-big{font-size:clamp(28px,1.4rem + 1.2vw,36px);font-weight:var(--weight-heavy);letter-spacing:-.025em;line-height:1.05}
-.db-tile.hero crm-chart{grid-column:2;grid-row:1 / span 2;position:static}
+.db-tile.hero app-chart{grid-column:2;grid-row:1 / span 2;position:static}
 .db-tile.hero .ch-delta{position:absolute;left:var(--space-6);top:132px;margin:0}
 .db-tile.hero .ch-tip{position:fixed;display:none}
 .db-tile.hero .db-state,.db-tile.hero .db-bone{grid-column:1 / -1}
 .db-tools{display:flex;align-items:center;gap:4px}
 .db-grip{display:grid;place-items:center;width:28px;height:28px;margin-left:-8px;border-radius:8px;color:var(--ink-mute);cursor:grab;touch-action:none}
 .db-grid.editing .db-tile{box-shadow:var(--shadow-1),0 0 0 1.5px var(--accent-line)}
-.db-grid.editing .db-tile crm-chart,.db-grid.editing .db-foot,.db-grid.editing .db-hl,.db-grid.editing .db-multi{opacity:.5;pointer-events:none}
+.db-grid.editing .db-tile app-chart,.db-grid.editing .db-foot,.db-grid.editing .db-hl,.db-grid.editing .db-multi{opacity:.5;pointer-events:none}
 .db-add{grid-column:span 2;display:flex;align-items:center;justify-content:center;gap:8px;min-height:160px;background:none;box-shadow:none;border:1.5px dashed var(--rule-strong);color:var(--ink-soft);font-weight:var(--weight-strong);cursor:pointer}
 @media (hover:hover){.db-add:hover{border-color:var(--accent-ink);color:var(--accent-ink)}}
 .db-add:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
@@ -478,4 +478,4 @@ a.rs-card:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 /* A report put on a dashboard: said where it was asked, with the way to open it. */
 .rp-added{display:grid;gap:10px;width:264px;max-width:100%;padding:4px}
 .rp-added p{display:flex;align-items:flex-start;gap:8px;margin:0;font-weight:var(--weight-medium)}
-.rp-added p crm-i{flex:none;margin-block-start:2px;color:var(--good)}
+.rp-added p app-i{flex:none;margin-block-start:2px;color:var(--good)}

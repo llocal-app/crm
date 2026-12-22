@@ -48,92 +48,92 @@ interface Act { key: string; word: string; short?: string; name?: string; glyph?
   imports: [State, About, Age, Agent, Approvals, Clock, Closing, Composer, Convert, Dialog, Face, Glyph, Hidden, Info, InputOf, Late, Likely, Needs, NgTemplateOutlet, Pop, Priority, QuoteLifeOf, RecordForm, RouterLink, RunFlow, SameLine, SameMerge, Score, StageMark, Status, Tile, TimelineOf, ValueOf, FreeTimes],
   template: `
     @if (o(); as o) {
-      <a class="back" [routerLink]="['/o', o.name]"><crm-i m="back" [s]="14" [b]="true" />{{ o.plural_label }}</a>
+      <a class="back" [routerLink]="['/o', o.name]"><app-i m="back" [s]="14" [b]="true" />{{ o.plural_label }}</a>
       @if (rec(); as r) {
         <section class="card hd" [class.doc]="o.name === 'quote'" [attr.aria-label]="o.label">
           <div class="hd-top">
-            <crm-tile [object]="o.name" size="lg" />
+            <app-tile [object]="o.name" size="lg" />
             <div class="hd-t">
               <h1>{{ title() }}</h1>
               <div class="hd-sub">
                 @if (number(); as n) {<span>{{ n }}</span>}
                 @if (quiet(); as w) {<span>{{ w }}</span>}
-                @for (l of links(); track l.id) {<a [routerLink]="['/o', l.object, l.id]"><crm-tile [object]="l.object" size="xs" />{{ l.name }}</a>}
+                @for (l of links(); track l.id) {<a [routerLink]="['/o', l.object, l.id]"><app-tile [object]="l.object" size="xs" />{{ l.name }}</a>}
                 @if (owner(); as ow) {
                   @if (mayChange()) {
-                    <button type="button" class="hd-own" [attr.aria-label]="t('record.owner_hand', 'Owner: {name}. Hand over', { name: ow.name })" [title]="t('record.hand_over', 'Hand over')" (click)="startHand()"><crm-face [name]="ow.face" size="sm" [team]="ow.team" />{{ ow.name }}<crm-i m="opens" [s]="12" [b]="true" /></button>
+                    <button type="button" class="hd-own" [attr.aria-label]="t('record.owner_hand', 'Owner: {name}. Hand over', { name: ow.name })" [title]="t('record.hand_over', 'Hand over')" (click)="startHand()"><app-face [name]="ow.face" size="sm" [team]="ow.team" />{{ ow.name }}<app-i m="opens" [s]="12" [b]="true" /></button>
                   } @else {
-                    <span class="hd-own"><crm-face [name]="ow.face" size="sm" [team]="ow.team" />{{ ow.name }}</span>
+                    <span class="hd-own"><app-face [name]="ow.face" size="sm" [team]="ow.team" />{{ ow.name }}</span>
                   }
                 }
               </div>
             </div>
             <div class="hd-strip">
               @if (reach().length) {
-                <span class="hd-reach">@for (b of reach(); track b.href) {@if (!dialed(b.href)) {@if (writes(b)) {<button type="button" class="rbtn" [attr.aria-label]="b.label" [title]="b.title" (click)="composing.set('mail')"><crm-i [m]="b.glyph" [s]="18" /><span>{{ b.word }}</span></button>} @else {<a class="rbtn" [href]="b.href" [attr.aria-label]="b.label" [title]="b.title"><crm-i [m]="b.glyph" [s]="18" /><span>{{ b.glyph === 'call' && mainLine() ? b.short : b.word }}</span></a>}}}</span>
+                <span class="hd-reach">@for (b of reach(); track b.href) {@if (!dialed(b.href)) {@if (writes(b)) {<button type="button" class="rbtn" [attr.aria-label]="b.label" [title]="b.title" (click)="composing.set('mail')"><app-i [m]="b.glyph" [s]="18" /><span>{{ b.word }}</span></button>} @else {<a class="rbtn" [href]="b.href" [attr.aria-label]="b.label" [title]="b.title"><app-i [m]="b.glyph" [s]="18" /><span>{{ b.glyph === 'call' && mainLine() ? b.short : b.word }}</span></a>}}}</span>
               }
-              @if (heat(); as h) {<button type="button" class="fx heat" #hb aria-haspopup="dialog" [attr.aria-label]="h.label" (click)="whyHeat.toggle(hb)">@if (h.score != null) {<crm-score [n]="h.score" />} @else {<span class="meta">{{ h.why }}</span>}<b>{{ h.word }}</b>@if (h.score != null) {<span class="meta">{{ t('record.scores', 'scores {n, number}', { n: h.score }) }}</span>}</button>}
+              @if (heat(); as h) {<button type="button" class="fx heat" #hb aria-haspopup="dialog" [attr.aria-label]="h.label" (click)="whyHeat.toggle(hb)">@if (h.score != null) {<app-score [n]="h.score" />} @else {<span class="meta">{{ h.why }}</span>}<b>{{ h.word }}</b>@if (h.score != null) {<span class="meta">{{ t('record.scores', 'scores {n, number}', { n: h.score }) }}</span>}</button>}
               @if (sums(); as sm) {
-                @if (sm.hidden) {<crm-hidden>{{ t('record.amounts', 'Amounts') }}</crm-hidden>} @else if (sm.open) {<a class="fx" [routerLink]="['/o', 'opportunity']" [queryParams]="sm.query"><crm-tile object="opportunity" size="xs" />{{ api.money(sm.open) }}<span class="meta">{{ t('table.open_sum', 'open') }}</span></a>}
-                @if (sm.cases) {<a class="fx" [routerLink]="['/o', 'case']" [queryParams]="sm.query"><crm-tile object="case" size="xs" />@for (p of parts('record.open_cases', '{n, plural, one {{count} open case} other {{count} open cases}}', { n: sm.cases, count: slot('count') }); track $index) {@if (p.slot) {{{ num(sm.cases) }}} @else {<span class="meta">{{ p.text }}</span>}}</a>}
+                @if (sm.hidden) {<app-hidden>{{ t('record.amounts', 'Amounts') }}</app-hidden>} @else if (sm.open) {<a class="fx" [routerLink]="['/o', 'opportunity']" [queryParams]="sm.query"><app-tile object="opportunity" size="xs" />{{ api.money(sm.open) }}<span class="meta">{{ t('table.open_sum', 'open') }}</span></a>}
+                @if (sm.cases) {<a class="fx" [routerLink]="['/o', 'case']" [queryParams]="sm.query"><app-tile object="case" size="xs" />@for (p of parts('record.open_cases', '{n, plural, one {{count} open case} other {{count} open cases}}', { n: sm.cases, count: slot('count') }); track $index) {@if (p.slot) {{{ num(sm.cases) }}} @else {<span class="meta">{{ p.text }}</span>}}</a>}
               }
               @if (status(); as st) {
                 @if (mayChange()) {
-                  <button type="button" class="stbtn" #sb aria-haspopup="menu" [attr.aria-label]="t('record.status_change', 'Status: {name}. Change', { name: st.name })" (click)="statuses.toggle(sb)"><crm-status [tone]="api.tone(st.id)">{{ st.name }}</crm-status><crm-i m="opens" [s]="12" [b]="true" /></button>
+                  <button type="button" class="stbtn" #sb aria-haspopup="menu" [attr.aria-label]="t('record.status_change', 'Status: {name}. Change', { name: st.name })" (click)="statuses.toggle(sb)"><app-status [tone]="api.tone(st.id)">{{ st.name }}</app-status><app-i m="opens" [s]="12" [b]="true" /></button>
                 } @else {
-                  <crm-status [tone]="api.tone(st.id)">{{ st.name }}</crm-status>
+                  <app-status [tone]="api.tone(st.id)">{{ st.name }}</app-status>
                 }
-                @if (r['priority'] && r['priority'] !== 'Normal') {<span class="fx"><crm-priority [level]="r['priority']" />{{ r['priority'] }}</span>}
+                @if (r['priority'] && r['priority'] !== 'Normal') {<span class="fx"><app-priority [level]="r['priority']" />{{ r['priority'] }}</span>}
               }
-              @if (clock(); as c) {<crm-clock [p]="c.p" [title]="c.label">{{ c.words }}</crm-clock>}
-              @if (stale(); as d) {<button type="button" class="fx quietb" #qb aria-haspopup="dialog" [title]="quietWhy()" (click)="whyQuiet.toggle(qb)"><crm-age [stale]="true">{{ t('record.quiet', '{span} quiet', { span: d }) }}</crm-age></button>}
-              @if (likely(); as p) {<crm-likely [p]="p.p" [title]="p.why" />}
+              @if (clock(); as c) {<app-clock [p]="c.p" [title]="c.label">{{ c.words }}</app-clock>}
+              @if (stale(); as d) {<button type="button" class="fx quietb" #qb aria-haspopup="dialog" [title]="quietWhy()" (click)="whyQuiet.toggle(qb)"><app-age [stale]="true">{{ t('record.quiet', '{span} quiet', { span: d }) }}</app-age></button>}
+              @if (likely(); as p) {<app-likely [p]="p.p" [title]="p.why" />}
               @if (day(); as d) {
-                @if (d.late && o.name === 'quote') {<span class="fx ql-ran" [title]="d.label"><crm-i m="date" [s]="16" />{{ t('record.quote_expired', 'Expired {day}', { day: fullDay(r['expiration_date']) }) }}</span>} @else if (d.late) {<crm-late [title]="d.label">{{ d.when }}</crm-late>} @else {<span class="fx" [title]="d.label"><crm-i m="date" [s]="16" />@if (o.name === 'quote') {<span class="meta">{{ t('record.good_until', 'Good until') }}</span>}{{ d.when }}@if (d.until) {<span class="meta">{{ d.until }}</span>}@if (d.agent) {<crm-agent [mini]="true" [title]="t('record.by_agent', 'Moved by an agent')" />}</span>}
+                @if (d.late && o.name === 'quote') {<span class="fx ql-ran" [title]="d.label"><app-i m="date" [s]="16" />{{ t('record.quote_expired', 'Expired {day}', { day: fullDay(r['expiration_date']) }) }}</span>} @else if (d.late) {<app-late [title]="d.label">{{ d.when }}</app-late>} @else {<span class="fx" [title]="d.label"><app-i m="date" [s]="16" />@if (o.name === 'quote') {<span class="meta">{{ t('record.good_until', 'Good until') }}</span>}{{ d.when }}@if (d.until) {<span class="meta">{{ d.until }}</span>}@if (d.agent) {<app-agent [mini]="true" [title]="t('record.by_agent', 'Moved by an agent')" />}</span>}
               }
               @for (f of extra(); track f.name) {
-                <span class="fx" [title]="f.label"><crm-value [object]="o.name" [field]="f" [rec]="r" [long]="true" [bare]="true" />@if (api.kind(f) === 'number' || api.kind(f) === 'percent') {<span class="meta">{{ lower(f.label) }}</span>}</span>
+                <span class="fx" [title]="f.label"><app-value [object]="o.name" [field]="f" [rec]="r" [long]="true" [bare]="true" />@if (api.kind(f) === 'number' || api.kind(f) === 'percent') {<span class="meta">{{ lower(f.label) }}</span>}</span>
               }
               @if (amount(); as a) {
-                @if (a.hidden) {<crm-hidden />} @else if (a.lines) {<button type="button" class="hd-amt from" [attr.aria-label]="t('record.amount_from', '{amount}, the total of its products', { amount: a.text })" [title]="t('record.amount_from_title', 'The total of its products')" (click)="toLines()"><crm-i m="product" [s]="16" />{{ a.text }}<span class="meta">{{ t('record.from_products', 'from products') }}</span></button>} @else {<b class="hd-amt" [title]="a.label">{{ a.text }}</b>}
+                @if (a.hidden) {<app-hidden />} @else if (a.lines) {<button type="button" class="hd-amt from" [attr.aria-label]="t('record.amount_from', '{amount}, the total of its products', { amount: a.text })" [title]="t('record.amount_from_title', 'The total of its products')" (click)="toLines()"><app-i m="product" [s]="16" />{{ a.text }}<span class="meta">{{ t('record.from_products', 'from products') }}</span></button>} @else {<b class="hd-amt" [title]="a.label">{{ a.text }}</b>}
               }
             </div>
             <div class="hd-a">
               @if (!steps().length) {<ng-container *ngTemplateOutlet="actsT; context: { $implicit: acts(), cls: 'btn hide-phone' }" />}
-              @if (o.name === 'quote') {<a class="btn hide-phone" [href]="'/api/quotes/' + r['id'] + '/page'" target="_blank" rel="noopener"><crm-i m="export" [s]="18" /><span>{{ t('record.print_quote', 'Print or save as PDF') }}</span></a>}
-              @if (mayChange()) {<button type="button" class="btn icon hide-phone" [attr.aria-label]="t('common.edit', 'Edit')" [title]="t('common.edit', 'Edit')" (click)="editing.set(true)"><crm-i m="edit" [s]="18" /></button>} @else {<span class="hd-ro meta hide-phone" [title]="t('record.view_only_why', 'Your role may read this record, not change it.')">{{ t('record.view_only', 'View only') }}</span>}
-              <button type="button" class="btn icon" #mb [attr.aria-label]="t('record.more', 'More: Change owner, Clone, Follow, Delete')" aria-haspopup="menu" (click)="menu.toggle(mb)"><crm-i m="more" /></button>
-              <crm-pop #menu role="menu" align="right">
-                @if (mayChange()) {<button type="button" role="menuitem" class="only-phone" (click)="editing.set(true)"><crm-i m="edit" [s]="18" />{{ t('common.edit', 'Edit') }}</button>}
-                @if (mayChange() && s().owner && !api.cat()?.alone) {<button type="button" role="menuitem" (click)="startHand()"><crm-i m="owner" [s]="18" />{{ t('record.change_owner', 'Change owner') }}</button>}
+              @if (o.name === 'quote') {<a class="btn hide-phone" [href]="'/api/quotes/' + r['id'] + '/page'" target="_blank" rel="noopener"><app-i m="export" [s]="18" /><span>{{ t('record.print_quote', 'Print or save as PDF') }}</span></a>}
+              @if (mayChange()) {<button type="button" class="btn icon hide-phone" [attr.aria-label]="t('common.edit', 'Edit')" [title]="t('common.edit', 'Edit')" (click)="editing.set(true)"><app-i m="edit" [s]="18" /></button>} @else {<span class="hd-ro meta hide-phone" [title]="t('record.view_only_why', 'Your role may read this record, not change it.')">{{ t('record.view_only', 'View only') }}</span>}
+              <button type="button" class="btn icon" #mb [attr.aria-label]="t('record.more', 'More: Change owner, Clone, Follow, Delete')" aria-haspopup="menu" (click)="menu.toggle(mb)"><app-i m="more" /></button>
+              <app-pop #menu role="menu" align="right">
+                @if (mayChange()) {<button type="button" role="menuitem" class="only-phone" (click)="editing.set(true)"><app-i m="edit" [s]="18" />{{ t('common.edit', 'Edit') }}</button>}
+                @if (mayChange() && s().owner && !api.cat()?.alone) {<button type="button" role="menuitem" (click)="startHand()"><app-i m="owner" [s]="18" />{{ t('record.change_owner', 'Change owner') }}</button>}
                 @if (o.name === 'quote') {
-                  <a role="menuitem" class="only-phone" [href]="'/api/quotes/' + r['id'] + '/page'" target="_blank" rel="noopener"><crm-i m="export" [s]="18" />{{ t('record.print_quote', 'Print or save as PDF') }}</a>
+                  <a role="menuitem" class="only-phone" [href]="'/api/quotes/' + r['id'] + '/page'" target="_blank" rel="noopener"><app-i m="export" [s]="18" />{{ t('record.print_quote', 'Print or save as PDF') }}</a>
                 }
                 @if (booking()?.may && !over()) {
-                  <button type="button" role="menuitem" (click)="moving.set(true)"><crm-i m="event" [s]="18" />{{ t('record.booking_move', 'Move the meeting') }}</button>
-                  <button type="button" role="menuitem" (click)="cancelling.set(true)"><crm-i m="remove" [s]="18" />{{ t('record.booking_cancel', 'Cancel the meeting') }}</button>
+                  <button type="button" role="menuitem" (click)="moving.set(true)"><app-i m="event" [s]="18" />{{ t('record.booking_move', 'Move the meeting') }}</button>
+                  <button type="button" role="menuitem" (click)="cancelling.set(true)"><app-i m="remove" [s]="18" />{{ t('record.booking_cancel', 'Cancel the meeting') }}</button>
                 }
-                @if (booking()?.url; as url) {<a role="menuitem" [href]="url" target="_blank" rel="noopener"><crm-i m="out" [s]="18" />{{ t('record.booking_page', 'Their page for this meeting') }}</a>}
-                @if (o.may.create) {<button type="button" role="menuitem" (click)="clone(r)"><crm-i m="copy" [s]="18" />{{ t('record.clone', 'Clone') }}</button>}
-                @if (mayChange() && (o.name === 'lead' || o.name === 'contact')) {<a role="menuitem" routerLink="/sequences" [queryParams]="{ people: r['id'] }"><crm-i m="send" [s]="18" />{{ t('record.add_to_sequence', 'Add to a sequence') }}</a>}
-                @if (mayChange() && (o.name === 'account' || o.name === 'lead' && !ended())) {<button type="button" role="menuitem" (click)="enrich(r)"><crm-i m="agent" [s]="18" />{{ t('record.enrich', 'Fill in company data with your agent') }}</button>}
+                @if (booking()?.url; as url) {<a role="menuitem" [href]="url" target="_blank" rel="noopener"><app-i m="out" [s]="18" />{{ t('record.booking_page', 'Their page for this meeting') }}</a>}
+                @if (o.may.create) {<button type="button" role="menuitem" (click)="clone(r)"><app-i m="copy" [s]="18" />{{ t('record.clone', 'Clone') }}</button>}
+                @if (mayChange() && (o.name === 'lead' || o.name === 'contact')) {<a role="menuitem" routerLink="/sequences" [queryParams]="{ people: r['id'] }"><app-i m="send" [s]="18" />{{ t('record.add_to_sequence', 'Add to a sequence') }}</a>}
+                @if (mayChange() && (o.name === 'account' || o.name === 'lead' && !ended())) {<button type="button" role="menuitem" (click)="enrich(r)"><app-i m="agent" [s]="18" />{{ t('record.enrich', 'Fill in company data with your agent') }}</button>}
                 @if (mayChange() && api.field(o.name, 'has_opted_out_of_email'); as f) {
-                  <button type="button" role="menuitemcheckbox" class="optm" [attr.aria-checked]="!!r['has_opted_out_of_email']" (click)="optOut(r, f.label)"><crm-i m="blocks" [s]="18" /><span class="grow">{{ f.label }}</span>@if (r['has_opted_out_of_email']) {<crm-i m="done" [s]="16" [b]="true" />}</button>
+                  <button type="button" role="menuitemcheckbox" class="optm" [attr.aria-checked]="!!r['has_opted_out_of_email']" (click)="optOut(r, f.label)"><app-i m="blocks" [s]="18" /><span class="grow">{{ f.label }}</span>@if (r['has_opted_out_of_email']) {<app-i m="done" [s]="16" [b]="true" />}</button>
                 }
-                @if (mayChange()) {<button type="button" role="menuitem" (click)="runner.show(mb)"><crm-i m="by-hand" [s]="18" />{{ t('flow.run_a_flow', 'Run a flow') }}</button>}
-                <button type="button" role="menuitem" (click)="follow()"><crm-i m="follow" [s]="18" />{{ following() ? t('record.unfollow', 'Unfollow') : t('record.follow', 'Follow') }}</button>
-                @if (steps().length && mayChange() && !ended()) {<button type="button" role="menuitem" class="only-phone" (click)="startClose(); closer.show(mb)"><crm-i m="blocks" [s]="18" />{{ o.name === 'lead' ? t('record.unqualified', 'Mark unqualified') : t('record.close', 'Close') }}</button>}
-                @if (api.admin() && (o.name === 'lead' || o.name === 'contact')) {<hr /><a role="menuitem" routerLink="/setup/erase" [queryParams]="{ object: o.name, id: r['id'] }"><crm-i m="hidden" [s]="18" />Erase for a privacy request</a>}
-                @if (r['_may']?.delete && !waits() && owned()) {<button type="button" role="menuitem" (click)="merging.set(true)"><crm-i m="merge" [s]="18" />{{ t('record.merge', 'Merge') }}</button>}
-                @if (r['_may']?.delete && !waits()) {<hr /><button type="button" role="menuitem" (click)="deleting.set(true)"><crm-i m="delete" [s]="18" />{{ t('common.delete', 'Delete') }}</button>}
-              </crm-pop>
-              <crm-run-flow #runner [object]="o.name" [ids]="[r['id']]" />
-              <crm-pop #statuses role="menu" align="right">
-                @for (st of statusList(); track st.id) {<button type="button" role="menuitem" [class.on]="st.id === status()?.id" (click)="move(st)"><crm-status [tone]="api.tone(st.id)">{{ st.name }}</crm-status></button>}
-              </crm-pop>
+                @if (mayChange()) {<button type="button" role="menuitem" (click)="runner.show(mb)"><app-i m="by-hand" [s]="18" />{{ t('flow.run_a_flow', 'Run a flow') }}</button>}
+                <button type="button" role="menuitem" (click)="follow()"><app-i m="follow" [s]="18" />{{ following() ? t('record.unfollow', 'Unfollow') : t('record.follow', 'Follow') }}</button>
+                @if (steps().length && mayChange() && !ended()) {<button type="button" role="menuitem" class="only-phone" (click)="startClose(); closer.show(mb)"><app-i m="blocks" [s]="18" />{{ o.name === 'lead' ? t('record.unqualified', 'Mark unqualified') : t('record.close', 'Close') }}</button>}
+                @if (api.admin() && (o.name === 'lead' || o.name === 'contact')) {<hr /><a role="menuitem" routerLink="/setup/erase" [queryParams]="{ object: o.name, id: r['id'] }"><app-i m="hidden" [s]="18" />Erase for a privacy request</a>}
+                @if (r['_may']?.delete && !waits() && owned()) {<button type="button" role="menuitem" (click)="merging.set(true)"><app-i m="merge" [s]="18" />{{ t('record.merge', 'Merge') }}</button>}
+                @if (r['_may']?.delete && !waits()) {<hr /><button type="button" role="menuitem" (click)="deleting.set(true)"><app-i m="delete" [s]="18" />{{ t('common.delete', 'Delete') }}</button>}
+              </app-pop>
+              <app-run-flow #runner [object]="o.name" [ids]="[r['id']]" />
+              <app-pop #statuses role="menu" align="right">
+                @for (st of statusList(); track st.id) {<button type="button" role="menuitem" [class.on]="st.id === status()?.id" (click)="move(st)"><app-status [tone]="api.tone(st.id)">{{ st.name }}</app-status></button>}
+              </app-pop>
             </div>
           </div>
-          @if (o.name === 'quote') {<crm-quote-life [rec]="r" [may]="mayChange()" [tick]="tick()" (act)="quoteAct.set($event)" (lines)="tab.set('details')" (changed)="load()" />}
+          @if (o.name === 'quote') {<app-quote-life [rec]="r" [may]="mayChange()" [tick]="tick()" (act)="quoteAct.set($event)" (lines)="tab.set('details')" (changed)="load()" />}
           @if (steps().length) {
             <div class="pth-row">
               @if (pipelines() > 1) {<span class="pth-of" title="Pipeline">{{ pipe()?.name }}</span>}
@@ -141,11 +141,11 @@ interface Act { key: string; word: string; short?: string; name?: string; glyph?
                 <ol class="pth" [class.closing]="closer.open()" [class.ended]="ended()" [class.won]="won()" [style.--at]="here()" [style.--of]="steps().length + 1" [style.grid-template-columns]="columns()" aria-label="Path" [attr.aria-description]="'Stage ' + at() + ' of ' + (steps().length + 1) + ', ' + stageName()">
                   @for (st of steps(); track st.key) {
                     <li class="ps" [class.done]="st.state === 'done'" [class.now]="st.state === 'now'" [class.just]="st.key === justDone()" [attr.aria-current]="st.state === 'now' ? 'step' : null">
-                      <button type="button" class="ps-b" [disabled]="!mayChange() || st.state === 'now' || converted()" [title]="st.state === 'now' || !mayChange() ? '' : 'Move to ' + st.name" (click)="go(st)">@if (st.state === 'done') {<crm-i m="done" [s]="14" [b]="true" />} @else if (st.state === 'now') {<crm-stage [n]="mark()" />}{{ st.name }}@if (st.days != null) {<small>{{ st.days ? st.days + 'd' : 'today' }}</small>}</button>
+                      <button type="button" class="ps-b" [disabled]="!mayChange() || st.state === 'now' || converted()" [title]="st.state === 'now' || !mayChange() ? '' : 'Move to ' + st.name" (click)="go(st)">@if (st.state === 'done') {<app-i m="done" [s]="14" [b]="true" />} @else if (st.state === 'now') {<app-stage [n]="mark()" />}{{ st.name }}@if (st.days != null) {<small>{{ st.days ? st.days + 'd' : 'today' }}</small>}</button>
                     </li>
                   }
                   <li class="ps closing" [class.now]="ended()" [class.picked]="closer.open()">
-                    <button type="button" class="ps-b" #cl [disabled]="!mayChange() || ended()" aria-haspopup="dialog" (click)="startClose(); closer.toggle(cl)">@if (ended()) {<crm-stage [n]="mark()" />}{{ ended() ? stageName() : endWord() }}</button>
+                    <button type="button" class="ps-b" #cl [disabled]="!mayChange() || ended()" aria-haspopup="dialog" (click)="startClose(); closer.toggle(cl)">@if (ended()) {<app-stage [n]="mark()" />}{{ ended() ? stageName() : endWord() }}</button>
                   </li>
                 </ol>
                 @if (hung().length || guide()) {
@@ -159,29 +159,29 @@ interface Act { key: string; word: string; short?: string; name?: string; glyph?
             <div class="pth-mini">
               @if (mayChange() && !converted()) {
                 <!-- Where the path is not drawn, the stage itself is pressed to move it, as a board's card is. -->
-                <button type="button" class="pm-st" #pm aria-haspopup="menu" [attr.aria-label]="t('record.stage_move', '{stage}. Move to another', { stage: stageName() })" (click)="stagesPop.toggle(pm)"><crm-stage [n]="mark()" /><span>{{ stageName() }}</span>@if (nowDays() != null) {<small>{{ nowDays() ? nowDays() + 'd' : 'today' }}</small>}<crm-i m="opens" [s]="12" [b]="true" /></button>
-                <crm-pop #stagesPop role="menu">
+                <button type="button" class="pm-st" #pm aria-haspopup="menu" [attr.aria-label]="t('record.stage_move', '{stage}. Move to another', { stage: stageName() })" (click)="stagesPop.toggle(pm)"><app-stage [n]="mark()" /><span>{{ stageName() }}</span>@if (nowDays() != null) {<small>{{ nowDays() ? nowDays() + 'd' : 'today' }}</small>}<app-i m="opens" [s]="12" [b]="true" /></button>
+                <app-pop #stagesPop role="menu">
                   <p class="cmenu-h">{{ t('record.move_to', 'Move to') }}</p>
                   @for (st of steps(); track st.key) {
-                    <button type="button" role="menuitem" [class.on]="st.state === 'now' && !ended()" [attr.aria-current]="st.state === 'now' && !ended() ? 'true' : null" [disabled]="st.state === 'now' && !ended()" (click)="stagesPop.close(); go(st)">@if (st.stage) {<crm-stage [n]="api.dashes(st.stage.id)" />} @else {<crm-stage [n]="api.leadDashes(st.value!)" />}{{ st.name }}@if (st.state === 'now' && !ended()) {<crm-i m="done" [s]="16" class="cur" />}</button>
+                    <button type="button" role="menuitem" [class.on]="st.state === 'now' && !ended()" [attr.aria-current]="st.state === 'now' && !ended() ? 'true' : null" [disabled]="st.state === 'now' && !ended()" (click)="stagesPop.close(); go(st)">@if (st.stage) {<app-stage [n]="api.dashes(st.stage.id)" />} @else {<app-stage [n]="api.leadDashes(st.value!)" />}{{ st.name }}@if (st.state === 'now' && !ended()) {<app-i m="done" [s]="16" class="cur" />}</button>
                   }
-                  @if (!ended()) {<button type="button" role="menuitem" (click)="stagesPop.close(false); startClose(); closer.show(pm)"><crm-stage [n]="0" />{{ endWord() }}</button>}
-                </crm-pop>
+                  @if (!ended()) {<button type="button" role="menuitem" (click)="stagesPop.close(false); startClose(); closer.show(pm)"><app-stage [n]="0" />{{ endWord() }}</button>}
+                </app-pop>
               } @else {
-                <crm-stage [n]="mark()" /><span>{{ stageName() }}</span>@if (nowDays() != null) {<small>{{ nowDays() ? nowDays() + 'd' : 'today' }}</small>}
+                <app-stage [n]="mark()" /><span>{{ stageName() }}</span>@if (nowDays() != null) {<small>{{ nowDays() ? nowDays() + 'd' : 'today' }}</small>}
               }
               <span class="grow"></span>
               <ng-container *ngTemplateOutlet="actsT; context: { $implicit: spare(), cls: 'btn sm' }" /><ng-container *ngTemplateOutlet="restT; context: { word: t('record.complete', 'Complete'), cls: 'btn sm msc' }" />
-              @if (!spare().length && heat(); as h) {<button type="button" class="fx pm-heat" #ph aria-haspopup="dialog" [attr.aria-label]="h.label" (click)="whyHeat.toggle(ph)">@if (h.score != null) {<crm-score [n]="h.score" />} @else {<span class="meta">{{ h.why }}</span>}<b>{{ h.word }}</b>@if (h.score != null) {<span class="meta">{{ t('record.scores', 'scores {n, number}', { n: h.score }) }}</span>}</button>}
+              @if (!spare().length && heat(); as h) {<button type="button" class="fx pm-heat" #ph aria-haspopup="dialog" [attr.aria-label]="h.label" (click)="whyHeat.toggle(ph)">@if (h.score != null) {<app-score [n]="h.score" />} @else {<span class="meta">{{ h.why }}</span>}<b>{{ h.word }}</b>@if (h.score != null) {<span class="meta">{{ t('record.scores', 'scores {n, number}', { n: h.score }) }}</span>}</button>}
             </div>
             <!-- On a phone the need that leads is the pinned act and the stage card's reason: its line is not said a third time here. -->
             @if (hung().length > (leads() ? 1 : 0) || guide()) {<ul class="hng-m" [attr.aria-label]="hung().length ? 'Before ' + ahead() : stageName()"><ng-container *ngTemplateOutlet="guideT" /><ng-container *ngTemplateOutlet="needsT; context: { fill: false, pinned: true }" /></ul>}
           }
-          @if (owned()) {@defer (on idle) {<crm-same-line [object]="o.name" [id]="r['id']" />}}
+          @if (owned()) {@defer (on idle) {<app-same-line [object]="o.name" [id]="r['id']" />}}
         </section>
         <ng-template #guideT>
           <!-- The rest of the guidance unfolds under its line, in the card, pushing what is below down: never a popover over the page. -->
-          @if (guide(); as g) {<li class="guide"><crm-i m="note" [s]="14" /><span [title]="g.line" dir="auto">{{ g.line }}</span>@if (g.more) {<crm-info [text]="g.more" [below]="true" [(open)]="guideOpen" />}</li>
+          @if (guide(); as g) {<li class="guide"><app-i m="note" [s]="14" /><span [title]="g.line" dir="auto">{{ g.line }}</span>@if (g.more) {<app-info [text]="g.more" [below]="true" [(open)]="guideOpen" />}</li>
             @if (g.more && guideOpen()) {<li class="guide-more" role="note" dir="auto">{{ g.more }}</li>}}
         </ng-template>
         <ng-template #needsT let-fill="fill" let-pinned="pinned">
@@ -190,64 +190,64 @@ interface Act { key: string; word: string; short?: string; name?: string; glyph?
             <li [class.just]="n.field === justMet()">
               @if (n.is_met && valueOf(n) && mayChange()) {
                 <!-- A need met by a value says the value, and a press changes it there. -->
-                <button type="button" class="needb said" #nb [title]="valueOf(n)" (click)="fix(n, nb)"><crm-needs kind="done">{{ metWord(n) }}</crm-needs></button>
+                <button type="button" class="needb said" #nb [title]="valueOf(n)" (click)="fix(n, nb)"><app-needs kind="done">{{ metWord(n) }}</app-needs></button>
               } @else if (n.is_met) {
-                <crm-needs kind="done" [title]="valueOf(n)">{{ metWord(n) }}</crm-needs>
+                <app-needs kind="done" [title]="valueOf(n)">{{ metWord(n) }}</app-needs>
               } @else if (fill && n === leads()) {
                 <button type="button" class="btn sm needf" [class.primary]="!hushed()" #nb [title]="n.text" (click)="fix(n, nb)">{{ needWord(n) }}</button>
               } @else if (n.can_do_now && mayChange()) {
-                <button type="button" class="needb" #nb [title]="n.text" (click)="fix(n, nb)"><crm-needs [kind]="n.is_blocking ? 'blocks' : 'reminds'">{{ needWord(n) }}</crm-needs></button>
+                <button type="button" class="needb" #nb [title]="n.text" (click)="fix(n, nb)"><app-needs [kind]="n.is_blocking ? 'blocks' : 'reminds'">{{ needWord(n) }}</app-needs></button>
               } @else {
-                <crm-needs [kind]="n.is_blocking ? 'blocks' : 'reminds'" [title]="n.text">{{ needWord(n) }}</crm-needs>
+                <app-needs [kind]="n.is_blocking ? 'blocks' : 'reminds'" [title]="n.text">{{ needWord(n) }}</app-needs>
               }
             </li>
             }
           }
         </ng-template>
         <ng-template #restT let-word="word" let-cls="cls">
-          @if (blocked(); as b) {<span class="msc-w"><button type="button" [class]="cls" disabled aria-describedby="msc-why" [title]="b.text"><crm-i m="blocks" [s]="18" /><span>{{ word }}</span></button><small id="msc-why" class="msc-why">{{ whyNot(b) }}</small></span>}
+          @if (blocked(); as b) {<span class="msc-w"><button type="button" [class]="cls" disabled aria-describedby="msc-why" [title]="b.text"><app-i m="blocks" [s]="18" /><span>{{ word }}</span></button><small id="msc-why" class="msc-why">{{ whyNot(b) }}</small></span>}
         </ng-template>
         <ng-template #actsT let-list let-cls="cls">
           @for (a of list; track a.key) {
             @if (a.href) {
-              <a [class]="cls" [class.primary]="a.filled && !hushed()" [href]="a.href" [title]="a.about ?? ''" [attr.aria-label]="a.name">@if (a.glyph) {<crm-i [m]="a.glyph" [s]="18" />}<span>{{ a.word }}</span></a>
+              <a [class]="cls" [class.primary]="a.filled && !hushed()" [href]="a.href" [title]="a.about ?? ''" [attr.aria-label]="a.name">@if (a.glyph) {<app-i [m]="a.glyph" [s]="18" />}<span>{{ a.word }}</span></a>
             } @else if (a.link) {
-              <a [class]="cls" [class.primary]="a.filled && !hushed()" [routerLink]="a.link" [title]="a.about ?? ''" [attr.aria-label]="a.name">@if (a.glyph) {<crm-i [m]="a.glyph" [s]="18" />}<span>{{ a.word }}</span></a>
+              <a [class]="cls" [class.primary]="a.filled && !hushed()" [routerLink]="a.link" [title]="a.about ?? ''" [attr.aria-label]="a.name">@if (a.glyph) {<app-i [m]="a.glyph" [s]="18" />}<span>{{ a.word }}</span></a>
             } @else {
-              <button type="button" [class]="cls" [class.primary]="a.filled && !hushed()" #ab [title]="a.about ?? ''" [attr.aria-label]="a.name" (click)="a.run(ab)">@if (a.glyph) {<crm-i [m]="a.glyph" [s]="18" />}<span>{{ a.word }}</span></button>
+              <button type="button" [class]="cls" [class.primary]="a.filled && !hushed()" #ab [title]="a.about ?? ''" [attr.aria-label]="a.name" (click)="a.run(ab)">@if (a.glyph) {<app-i [m]="a.glyph" [s]="18" />}<span>{{ a.word }}</span></button>
             }
           }
         </ng-template>
-        <crm-pop #whyQuiet look="pop heatpop quietpop" [role]="'dialog'" [label]="t('record.quiet_label', 'Quiet')" align="right"><p>{{ quietWhy() }}</p></crm-pop>
-        <crm-pop #whyHeat look="pop heatpop" [role]="'dialog'" [label]="t('record.score_why', 'What the score is')" align="right">
+        <app-pop #whyQuiet look="pop heatpop quietpop" [role]="'dialog'" [label]="t('record.quiet_label', 'Quiet')" align="right"><p>{{ quietWhy() }}</p></app-pop>
+        <app-pop #whyHeat look="pop heatpop" [role]="'dialog'" [label]="t('record.score_why', 'What the score is')" align="right">
           @if (heat(); as h) {
-            <p class="heat-t">@if (h.score != null) {<crm-score [n]="h.score" />}<b>{{ h.word }}</b>@if (h.score != null) {<span class="meta">{{ t('record.score_of', '{n, number} of 100', { n: h.score }) }}</span>}</p>
+            <p class="heat-t">@if (h.score != null) {<app-score [n]="h.score" />}<b>{{ h.word }}</b>@if (h.score != null) {<span class="meta">{{ t('record.score_of', '{n, number} of 100', { n: h.score }) }}</span>}</p>
             @if (h.reasons.length) {
               <ul class="heat-r">@for (x of h.reasons; track x.name) {<li><span>{{ x.name }}</span><b>{{ x.points > 0 ? '+' : '' }}{{ num(x.points) }}</b></li>}</ul>
             } @else {<p class="meta">{{ h.why }}</p>}
           }
-        </crm-pop>
-        <crm-pop #closer look="pop closepop" align="right">
-          @if (closer.open()) {<crm-closing [object]="o.name" [rec]="r" [options]="closers()" [asked]="asked()" [refused]="closing()" (closed)="close($event)" (cancel)="closer.close()" />}
-        </crm-pop>
-        <crm-pop #fixer look="pop fixpop" align="right">
+        </app-pop>
+        <app-pop #closer look="pop closepop" align="right">
+          @if (closer.open()) {<app-closing [object]="o.name" [rec]="r" [options]="closers()" [asked]="asked()" [refused]="closing()" (closed)="close($event)" (cancel)="closer.close()" />}
+        </app-pop>
+        <app-pop #fixer look="pop fixpop" align="right">
           @if (fixing(); as n) {
             @if (api.field(o.name, n.field ?? ''); as f) {
               <form class="clf" [attr.aria-label]="needWord(n)" (submit)="$event.preventDefault(); fixed(n)">
-                <div class="field"><label for="fix-f">{{ f.label }}</label><crm-input [object]="o.name" [field]="f" [rec]="held()" for="fix-f" [invalid]="!!fixError()" (changed)="held.set(merge($event))" (done)="fixed(n)" />
-                  @if (fixError()) {<p class="field-error" role="alert"><crm-i m="late" [s]="14" [b]="true" />{{ fixError() }}</p>} @else if (n.text !== needWord(n)) {<p class="meta">{{ n.text }}</p>}
+                <div class="field"><label for="fix-f">{{ f.label }}</label><app-input [object]="o.name" [field]="f" [rec]="held()" for="fix-f" [invalid]="!!fixError()" (changed)="held.set(merge($event))" (done)="fixed(n)" />
+                  @if (fixError()) {<p class="field-error" role="alert"><app-i m="late" [s]="14" [b]="true" />{{ fixError() }}</p>} @else if (n.text !== needWord(n)) {<p class="meta">{{ n.text }}</p>}
                 </div>
-                @if (wanted(); as w) {<p class="stagechange fix-to" [title]="t('record.then_moves', 'Then it moves to {stage}', { stage: w.name })"><span class="stage"><crm-stage [n]="mark()" />{{ stageName() }}</span><crm-i m="then" [s]="12" [b]="true" /><span class="stage"><crm-stage [n]="api.dashes(w.id)" /><b>{{ w.name }}</b></span></p>}
+                @if (wanted(); as w) {<p class="stagechange fix-to" [title]="t('record.then_moves', 'Then it moves to {stage}', { stage: w.name })"><span class="stage"><app-stage [n]="mark()" />{{ stageName() }}</span><app-i m="then" [s]="12" [b]="true" /><span class="stage"><app-stage [n]="api.dashes(w.id)" /><b>{{ w.name }}</b></span></p>}
                 <div class="pop-f"><button type="button" class="btn quiet sm" (click)="fixer.close()">{{ t('common.cancel', 'Cancel') }}</button><button class="btn primary sm" [disabled]="held()[f.name] == null || held()[f.name] === ''">{{ needWord(n) }}</button></div>
               </form>
             }
           }
-        </crm-pop>
+        </app-pop>
 
         @for (m of matches(); track m.id) {
-          <a class="card match only-phone" [routerLink]="['/o', m.object, m.id]"><crm-tile [object]="m.object" /><span class="m-t"><b>{{ m.name }}</b><span class="meta">Possible match · {{ why(m) }}</span></span><crm-i m="go" [s]="14" [b]="true" /></a>
+          <a class="card match only-phone" [routerLink]="['/o', m.object, m.id]"><app-tile [object]="m.object" /><span class="m-t"><b>{{ m.name }}</b><span class="meta">Possible match · {{ why(m) }}</span></span><app-i m="go" [s]="14" [b]="true" /></a>
         }
-        <crm-approvals [record]="[o.name, r['id']]" (pending)="waits.set($event)" />
+        <app-approvals [record]="[o.name, r['id']]" (pending)="waits.set($event)" />
         <nav class="rtabs" aria-label="Sections">
           <a href="" [class.on]="tab() === 'activity'" (click)="$event.preventDefault(); tab.set('activity')">Activity</a>
           <a href="" [class.on]="tab() === 'details'" (click)="$event.preventDefault(); tab.set('details')">Details</a>
@@ -256,19 +256,19 @@ interface Act { key: string; word: string; short?: string; name?: string; glyph?
         <div class="rc" [class.details]="tab() === 'details'">
           <div class="rc-main">
             @if (mayChange() && !phone()) {
-              <crm-composer [object]="o.name" [id]="r['id']" [people]="people()" [open]="coming()" [internal]="internal()" [(kind)]="composing" (done)="wrote()" (filed)="tick.set(tick() + 1)" />
+              <app-composer [object]="o.name" [id]="r['id']" [people]="people()" [open]="coming()" [internal]="internal()" [(kind)]="composing" (done)="wrote()" (filed)="tick.set(tick() + 1)" />
             }
-            <crm-timeline [object]="o.name" [id]="r['id']" [rec]="r" [opening]="said()" [may]="mayChange()" [internal]="internal()" [asked]="pathAsks().includes('next_step')" (next)="coming.set($event)" (agent)="byAgent.set($event)" (changed)="took($event)" (writing)="replying.set($event)" (talking)="talking.set($event)" (owed)="owedTo.set($event)" />
+            <app-timeline [object]="o.name" [id]="r['id']" [rec]="r" [opening]="said()" [may]="mayChange()" [internal]="internal()" [asked]="pathAsks().includes('next_step')" (next)="coming.set($event)" (agent)="byAgent.set($event)" (changed)="took($event)" (writing)="replying.set($event)" (talking)="talking.set($event)" (owed)="owedTo.set($event)" />
           </div>
           <aside class="rc-side" #side>
             @for (m of matches(); track m.id) {
-              <a class="card match hide-phone" [routerLink]="['/o', m.object, m.id]"><crm-tile [object]="m.object" /><span class="m-t"><b>{{ m.name }}</b><span class="meta">Possible match · {{ why(m) }}</span></span><crm-i m="go" [s]="14" [b]="true" /></a>
+              <a class="card match hide-phone" [routerLink]="['/o', m.object, m.id]"><app-tile [object]="m.object" /><span class="m-t"><b>{{ m.name }}</b><span class="meta">Possible match · {{ why(m) }}</span></span><app-i m="go" [s]="14" [b]="true" /></a>
             }
             @if (customer(); as c) {
               <section class="card cust" aria-label="Customer">
-                <div class="rel-row"><crm-face [name]="c['name']" size="lg" /><a [routerLink]="['/o', 'contact', c['id']]"><span class="t">{{ c['name'] }}</span>@if (c['title']) {<span class="m">{{ c['title'] }}</span>}</a>
-                  @if (c['email']) {<a class="rbtn" [href]="'mailto:' + c['email']" [attr.aria-label]="'Email ' + c['name']" [title]="c['email']"><crm-i m="mail" [s]="18" /></a>}
-                  @if (c['phone'] || c['mobile']; as n) {<a class="rbtn" [href]="'tel:' + n" [attr.aria-label]="'Call ' + c['name']" [title]="n"><crm-i m="call" [s]="18" /></a>}
+                <div class="rel-row"><app-face [name]="c['name']" size="lg" /><a [routerLink]="['/o', 'contact', c['id']]"><span class="t">{{ c['name'] }}</span>@if (c['title']) {<span class="m">{{ c['title'] }}</span>}</a>
+                  @if (c['email']) {<a class="rbtn" [href]="'mailto:' + c['email']" [attr.aria-label]="'Email ' + c['name']" [title]="c['email']"><app-i m="mail" [s]="18" /></a>}
+                  @if (c['phone'] || c['mobile']; as n) {<a class="rbtn" [href]="'tel:' + n" [attr.aria-label]="'Call ' + c['name']" [title]="n"><app-i m="call" [s]="18" /></a>}
                 </div>
               </section>
             }
@@ -277,74 +277,74 @@ interface Act { key: string; word: string; short?: string; name?: string; glyph?
                 <div class="card-h"><h2>{{ t('record.sequences', 'Sequences') }}</h2></div>
                 @for (n of enrolments(); track n.id) {
                   <div class="rel-row seq-row">
-                    <crm-i m="send" [s]="18" />
+                    <app-i m="send" [s]="18" />
                     <a [routerLink]="['/sequences']" [queryParams]="{ id: n.sequence_id }"><span class="t">{{ n.sequence }}</span><span class="m">{{ inSequence(n) }}</span></a>
                     @if (n.state === 'active' && (n.user_id === api.me()?.id || api.admin())) {<button type="button" class="btn quiet sm end" [attr.aria-label]="t('record.sequence_stop_for', 'Stop {sequence} for {name}', { sequence: n.sequence, name: title() })" (click)="stopSequence(n)">{{ t('record.sequence_stop', 'Stop') }}</button>}
                   </div>
                 }
               </section>
             }
-            <crm-about [object]="o.name" [rec]="r" [related]="related()" [account]="account()" [head]="inHead()" [asked]="pathAsks()" [tick]="tick()" [talking]="talking()" (saved)="rec.set($event)" (reload)="load()" (lines)="lineSum.set($event)" (asking)="asking.set($event)" />
+            <app-about [object]="o.name" [rec]="r" [related]="related()" [account]="account()" [head]="inHead()" [asked]="pathAsks()" [tick]="tick()" [talking]="talking()" (saved)="rec.set($event)" (reload)="load()" (lines)="lineSum.set($event)" (asking)="asking.set($event)" />
           </aside>
         </div>
 
         @if (bar().length || (mayChange() && phone())) {
           <div class="actbar">
-            @if (mayChange()) {<button type="button" class="notef" [attr.aria-label]="internal() ? 'Internal note' : 'Write a note'" (click)="composing.set('note')"><crm-i m="note" [s]="18" /><span class="nf-l">{{ internal() ? 'Internal note' : 'Write a note' }}</span><span class="nf-s">{{ t('record.note_short', 'Note') }}</span></button>}
+            @if (mayChange()) {<button type="button" class="notef" [attr.aria-label]="internal() ? 'Internal note' : 'Write a note'" (click)="composing.set('note')"><app-i m="note" [s]="18" /><span class="nf-l">{{ internal() ? 'Internal note' : 'Write a note' }}</span><span class="nf-s">{{ t('record.note_short', 'Note') }}</span></button>}
             <!-- The first way to reach them says whom it reaches; the envelope beside it needs no second name. -->
-            @for (b of reach(); track b.href; let i = $index) {@if (!dialed(b.href)) {@if (writes(b)) {<button type="button" class="rbtn" [class.worded]="i === 0" [attr.aria-label]="b.label" (click)="composing.set('mail')"><crm-i [m]="b.glyph" [s]="18" />@if (i === 0) {<span class="rb-l">{{ b.long }}</span><span class="rb-s">{{ b.short }}</span>}</button>} @else {<a class="rbtn" [class.worded]="i === 0" [href]="b.href" [attr.aria-label]="b.label"><crm-i [m]="b.glyph" [s]="18" />@if (i === 0) {<span class="rb-l">{{ b.long }}</span><span class="rb-s">{{ b.short }}</span>}</a>}}}
+            @for (b of reach(); track b.href; let i = $index) {@if (!dialed(b.href)) {@if (writes(b)) {<button type="button" class="rbtn" [class.worded]="i === 0" [attr.aria-label]="b.label" (click)="composing.set('mail')"><app-i [m]="b.glyph" [s]="18" />@if (i === 0) {<span class="rb-l">{{ b.long }}</span><span class="rb-s">{{ b.short }}</span>}</button>} @else {<a class="rbtn" [class.worded]="i === 0" [href]="b.href" [attr.aria-label]="b.label"><app-i [m]="b.glyph" [s]="18" />@if (i === 0) {<span class="rb-l">{{ b.long }}</span><span class="rb-s">{{ b.short }}</span>}</a>}}}
             <ng-container *ngTemplateOutlet="actsT; context: { $implicit: bar(), cls: 'btn' }" />
           </div>
         }
         @if (phone()) {
-          <crm-dialog [open]="!!composing()" (closed)="composing.set('')">
+          <app-dialog [open]="!!composing()" (closed)="composing.set('')">
             <h2 head>{{ title() }}</h2>
-            @if (composing()) {<crm-composer [object]="o.name" [id]="r['id']" [people]="people()" [open]="coming()" [internal]="internal()" [sheet]="true" [(kind)]="composing" (done)="wrote()" (filed)="tick.set(tick() + 1)" />}
-          </crm-dialog>
+            @if (composing()) {<app-composer [object]="o.name" [id]="r['id']" [people]="people()" [open]="coming()" [internal]="internal()" [sheet]="true" [(kind)]="composing" (done)="wrote()" (filed)="tick.set(tick() + 1)" />}
+          </app-dialog>
         }
 
-        <crm-record-form [object]="o.name" [rec]="r" [(open)]="editing" (saved)="took($event)" />
-        @if (o.name === 'lead') {<crm-convert [lead]="r" [(open)]="converting" />}
-        @if (merging()) {@defer {<crm-same-merge [object]="o.name" [from]="r" (merged)="mergedInto($event.keep_id)" (closed)="merging.set(false)" />}}
-        <crm-dialog [open]="owning()" (closed)="owning.set(false)">
+        <app-record-form [object]="o.name" [rec]="r" [(open)]="editing" (saved)="took($event)" />
+        @if (o.name === 'lead') {<app-convert [lead]="r" [(open)]="converting" />}
+        @if (merging()) {@defer {<app-same-merge [object]="o.name" [from]="r" (merged)="mergedInto($event.keep_id)" (closed)="merging.set(false)" />}}
+        <app-dialog [open]="owning()" (closed)="owning.set(false)">
           <h2 head>Hand over</h2>
-          <div class="dialog-body">@if (owning() && s().owner; as f) {<div class="field"><label for="newowner">New owner</label><crm-input [object]="o.name" [field]="f" [rec]="held()" [people]="owners.hasValue() ? owners.value() : []" for="newowner" (changed)="held.set($event)" />
-            @if (held()['owner_id.name']; as who) {<p class="meta hand-told"><crm-i m="bell" [s]="14" />{{ t('record.hand_told', '{name} is told in their notifications.', { name: who }) }}</p>}</div>
+          <div class="dialog-body">@if (owning() && s().owner; as f) {<div class="field"><label for="newowner">New owner</label><app-input [object]="o.name" [field]="f" [rec]="held()" [people]="owners.hasValue() ? owners.value() : []" for="newowner" (changed)="held.set($event)" />
+            @if (held()['owner_id.name']; as who) {<p class="meta hand-told"><app-i m="bell" [s]="14" />{{ t('record.hand_told', '{name} is told in their notifications.', { name: who }) }}</p>}</div>
             @if (openTasks().length) {<label class="hand-tasks"><input type="checkbox" [checked]="moveTasks()" (change)="moveTasks.set(!moveTasks())" />{{ t('record.hand_tasks', '{n, plural, one {Hand over its open task too} other {Hand over its # open tasks too}}', { n: openTasks().length }) }}</label>}
           }</div>
           <footer class="dialog-foot"><button type="button" class="btn quiet" (click)="owning.set(false)">Cancel</button><button type="button" class="btn primary" [disabled]="held()['owner_id'] == null" (click)="changeOwner()">Hand over</button></footer>
-        </crm-dialog>
+        </app-dialog>
         @if (booking(); as b) {
-          <crm-dialog [open]="moving()" (closed)="moving.set(false)">
+          <app-dialog [open]="moving()" (closed)="moving.set(false)">
             <h2 head>{{ t('record.booking_move', 'Move the meeting') }}</h2>
             <div class="dialog-body bk-move">
               <p class="meta">{{ b.mailed ? t('record.booking_move_said', '{name} is mailed the new time, with their link to move or cancel it.', { name: whoBooked() }) : t('record.booking_move_unmailed', '{name} isn’t mailed: your mail goes to nobody yet.', { name: whoBooked() }) }}</p>
               @if (moveByHand()) {
                 <label class="chip pickc"><input type="datetime-local" [attr.aria-label]="t('record.booking_starts', 'Starts')" #mv (change)="moveTo.set(mv.value ? instantOf(mv.value) : '')" /></label>
               } @else {
-                <crm-free [minutes]="length()" [value]="moveTo()" (picked)="moveTo.set($event)" />
+                <app-free [minutes]="length()" [value]="moveTo()" (picked)="moveTo.set($event)" />
               }
               <button type="button" class="btn quiet sm" (click)="moveByHand.set(!moveByHand())">{{ moveByHand() ? t('record.booking_free', 'Free times') : t('record.booking_other', 'Another time') }}</button>
-              @if (moveError()) {<p class="field-error" role="alert"><crm-i m="late" [s]="14" [b]="true" />{{ moveError() }}</p>}
+              @if (moveError()) {<p class="field-error" role="alert"><app-i m="late" [s]="14" [b]="true" />{{ moveError() }}</p>}
             </div>
             <footer class="dialog-foot"><button type="button" class="btn quiet" (click)="moving.set(false)">{{ t('common.cancel', 'Cancel') }}</button><button type="button" class="btn primary" [disabled]="!moveTo()" (click)="moveMeeting()">{{ t('record.booking_move_to', 'Move it') }}</button></footer>
-          </crm-dialog>
-          <crm-dialog [open]="cancelling()" (closed)="cancelling.set(false)">
+          </app-dialog>
+          <app-dialog [open]="cancelling()" (closed)="cancelling.set(false)">
             <h2 head>{{ t('record.booking_cancel_q', 'Cancel this meeting?') }}</h2>
             <div class="dialog-body"><p>{{ b.mailed ? t('record.booking_cancel_said', '{name} is mailed that it is cancelled, with a link to book another time. It leaves your calendar, and the event goes to the Recycle Bin.', { name: whoBooked() }) : t('record.booking_cancel_unmailed', 'It leaves your calendar, and the event goes to the Recycle Bin. {name} isn’t mailed: your mail goes to nobody yet.', { name: whoBooked() }) }}</p></div>
             <footer class="dialog-foot"><button type="button" class="btn quiet" (click)="cancelling.set(false)">{{ t('record.booking_keep', 'Keep it') }}</button><button type="button" class="btn primary" (click)="cancelMeeting()">{{ t('record.booking_cancel', 'Cancel the meeting') }}</button></footer>
-          </crm-dialog>
+          </app-dialog>
         }
-        <crm-dialog [open]="deleting()" (closed)="deleting.set(false)">
+        <app-dialog [open]="deleting()" (closed)="deleting.set(false)">
           <h2 head>Delete {{ quote(title()) }}?</h2>
           <div class="dialog-body"><p>It goes to the Recycle Bin with what belongs to it, and can be restored from there.</p></div>
           <footer class="dialog-foot"><button type="button" class="btn quiet" (click)="deleting.set(false)">Cancel</button><button type="button" class="btn primary" (click)="remove()">Delete</button></footer>
-        </crm-dialog>
+        </app-dialog>
       } @else if (problem(); as p) {
         <div class="state" [attr.role]="p.gone ? null : 'alert'">
-          @if (p.gone) {<span class="ghost" aria-hidden="true"><crm-tile [object]="o.name" size="lg" /><i></i><i></i></span>} @else {<span class="lg"><crm-i m="failed" [s]="24" /></span>}
+          @if (p.gone) {<span class="ghost" aria-hidden="true"><app-tile [object]="o.name" size="lg" /><i></i><i></i></span>} @else {<span class="lg"><app-i m="failed" [s]="24" /></span>}
           <h2>{{ p.gone ? 'There’s no such ' + lower(o.label) : 'The ' + lower(o.label) + ' didn’t load' }}</h2><p>{{ p.gone ? 'It may have been deleted, or it isn’t yours to see.' : p.text }}</p>
-          @if (p.gone) {<div class="state-a"><a class="btn primary" [routerLink]="['/o', o.name]">All {{ lower(o.plural_label) }}</a><a class="btn" routerLink="/bin"><crm-i m="bin" [s]="18" />{{ t('record.look_in_bin', 'Look in the Recycle Bin') }}</a></div>} @else {<button type="button" class="btn" (click)="load()"><crm-i m="refresh" [s]="18" />Try again</button>}
+          @if (p.gone) {<div class="state-a"><a class="btn primary" [routerLink]="['/o', o.name]">All {{ lower(o.plural_label) }}</a><a class="btn" routerLink="/bin"><app-i m="bin" [s]="18" />{{ t('record.look_in_bin', 'Look in the Recycle Bin') }}</a></div>} @else {<button type="button" class="btn" (click)="load()"><app-i m="refresh" [s]="18" />Try again</button>}
         </div>
       } @else {
         <section class="card hd skel-hd" role="status" aria-label="Loading">
@@ -359,7 +359,7 @@ interface Act { key: string; word: string; short?: string; name?: string; glyph?
         </div>
       }
     } @else if (api.cat()) {
-      <crm-state m="records" line="There’s nothing at this address."><a class="btn" routerLink="/">Go home</a></crm-state>
+      <app-state m="records" line="There’s nothing at this address."><a class="btn" routerLink="/">Go home</a></app-state>
     }
   `,
 })

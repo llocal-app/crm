@@ -12,15 +12,15 @@ import { undoSays } from './merge';
  * On a record that absorbed another: one quiet line, which one and when, and Undo while it is
  * allowed (30 days), which says first what an undo puts back and what it cannot.
  *
- *   <crm-same-line object="account" [id]="rec.id" />
+ *   <app-same-line object="account" [id]="rec.id" />
  */
 @Component({
-  selector: 'crm-same-line',
+  selector: 'app-same-line',
   imports: [Glyph, Pop],
   styles: `:host{display:block}
 .sml{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:12px;padding-top:12px;border-top:1px solid var(--rule);color:var(--ink-mute);font-size:var(--m)}
 .sml b{color:var(--ink-soft);font-weight:var(--weight-strong)}
-.sml>crm-i{color:var(--ink-mute)}
+.sml>app-i{color:var(--ink-mute)}
 .sml-u{display:grid;gap:12px;max-width:320px;padding:4px}
 .sml-u p{color:var(--ink-soft);line-height:1.45}
 .sml-u div{display:flex;justify-content:flex-end;gap:8px}
@@ -28,19 +28,19 @@ import { undoSays } from './merge';
   template: `
     @if (line(); as m) {
       <p class="sml">
-        <crm-i m="merge" [s]="14" />
+        <app-i m="merge" [s]="14" />
         <span>{{ absorbed(m) }}</span>
         @if (more()) {<span>{{ moreWords(more()) }}</span>}
         @if (!copy(m)) {<span>· {{ when(m.merged_at) }}</span>}
         @if ((!copy(m) || m.rule) && who(m); as w) {<span>· {{ w }}</span>}
         @if (m.can_undo) {
-          <button type="button" class="btn quiet sm" #ub aria-haspopup="dialog" (click)="ask.toggle(ub)"><crm-i m="undo" [s]="14" />Undo</button>
-          <crm-pop #ask look="pop" label="Undo the merge" align="right">
+          <button type="button" class="btn quiet sm" #ub aria-haspopup="dialog" (click)="ask.toggle(ub)"><app-i m="undo" [s]="14" />Undo</button>
+          <app-pop #ask look="pop" label="Undo the merge" align="right">
             <div class="sml-u">
               <p>{{ undoSays }}</p>
               <div><button type="button" class="btn quiet sm" (click)="ask.close()">Cancel</button><button type="button" class="btn primary sm" [disabled]="busy()" (click)="ask.close(); undo(m)">Undo the merge</button></div>
             </div>
-          </crm-pop>
+          </app-pop>
         }
       </p>
     }

@@ -26,12 +26,12 @@ interface Blocked { rec: Rec; was: Rec; from: Group; to: Group; lines: { field: 
  * itself, and a card held near either end scrolls it.
  */
 @Component({
-  selector: 'crm-board',
+  selector: 'app-board',
   imports: [State, Age, Count, Glyph, Hidden, NgTemplateOutlet, Pop, RecordForm, RouterLink, StageMark, ValueOf],
   template: `
     @let o = object();
     @if (state() === 'failed') {
-      <crm-state m="failed" tone="bad" [line]="problem() || 'The board didn’t load.'"><button type="button" class="btn" (click)="load()"><crm-i m="refresh" [s]="18" />Try again</button></crm-state>
+      <app-state m="failed" tone="bad" [line]="problem() || 'The board didn’t load.'"><button type="button" class="btn" (click)="load()"><app-i m="refresh" [s]="18" />Try again</button></app-state>
     } @else if (state() === 'loading') {
       <nav class="stagestrip only-phone" aria-hidden="true">@for (w of [96, 110, 84]; track $index) {<span class="bone-chip"><span class="skel" [style.width.px]="w"></span></span>}</nav>
       <div class="brd" role="status" aria-label="Loading">
@@ -43,7 +43,7 @@ interface Blocked { rec: Rec; was: Rec; from: Group; to: Group; lines: { field: 
       <nav class="stagestrip only-phone" aria-label="Stage">
         @for (g of groups(); track g.value) {
           <button type="button" [class.on]="g === showing()" (click)="reveal(g)">
-            @if (path()) {<crm-stage [n]="api.dashes(g.value)" />}{{ g.label }}<span class="meta">{{ g.count }}</span>@if (sumField() && g === showing() && g.sums?.[sumField()!.name] != null) {<b>{{ api.short(g.sums![sumField()!.name]!) }}</b>}
+            @if (path()) {<app-stage [n]="api.dashes(g.value)" />}{{ g.label }}<span class="meta">{{ g.count }}</span>@if (sumField() && g === showing() && g.sums?.[sumField()!.name] != null) {<b>{{ api.short(g.sums![sumField()!.name]!) }}</b>}
           </button>
         }
       </nav>
@@ -51,12 +51,12 @@ interface Blocked { rec: Rec; was: Rec; from: Group; to: Group; lines: { field: 
         @for (g of groups(); track g.value) {
           @if (folded(g)) {
             <button type="button" class="bcol strip" [class.over]="drag()?.over?.value === g.value" [attr.data-g]="g.value" [attr.aria-label]="g.label + ', ' + g.count + '. Open'" (click)="open(g)">
-              <crm-stage [n]="kind(g) === 'won' ? 'won' : 'lost'" /><span>{{ word(g) }}</span><crm-count [n]="g.count" />
+              <app-stage [n]="kind(g) === 'won' ? 'won' : 'lost'" /><span>{{ word(g) }}</span><app-count [n]="g.count" />
             </button>
           } @else {
             <section class="bcol" [class.wonc]="kind(g) === 'won'" [class.over]="dropsOn(g)" [attr.data-g]="g.value" [attr.aria-label]="g.label">
               <div class="bcol-h">
-                @if (path()) {<crm-stage [n]="api.dashes(g.value)" />}
+                @if (path()) {<app-stage [n]="api.dashes(g.value)" />}
                 <h2>{{ word(g) }}</h2>
                 <span class="bcol-n">
                   @let by = dropsOn(g) ? 1 : leaves(g) ? -1 : 0;
@@ -69,7 +69,7 @@ interface Blocked { rec: Rec; was: Rec; from: Group; to: Group; lines: { field: 
                   <div class="landed">
                     <ng-container *ngTemplateOutlet="card; context: { $implicit: r, g, placed: true }" />
                     <div class="pop needpop" role="alertdialog" [attr.aria-label]="g.label + ' needs'">
-                      @for (l of blocked()!.lines; track $index) {<p class="needl"><crm-i m="blocks" [s]="16" />{{ l.text }}</p>}
+                      @for (l of blocked()!.lines; track $index) {<p class="needl"><app-i m="blocks" [s]="16" />{{ l.text }}</p>}
                       <div class="pop-f"><button type="button" class="btn quiet sm" (click)="putBack()">Put it back</button>@if (fixable().length) {<button type="button" class="btn primary sm" autofocus (click)="fixing.set(true)">{{ fixWord() }}</button>}</div>
                     </div>
                   </div>
@@ -99,31 +99,31 @@ interface Blocked { rec: Rec; was: Rec; from: Group; to: Group; lines: { field: 
         <article class="kc3" [class.placed]="placed" [class.live]="lit().has(r['id'])" (pointerdown)="down($event, r, g)">
           <a class="n" [routerLink]="['/o', o.name, r['id']]" draggable="false" (keydown)="keyed($event, r, g)">{{ r[s().name!.name] }}</a>
           @if (s().sub; as f) {@if (r[f.name + '.name']) {<span class="a">{{ r[f.name + '.name'] }}</span>}}
-          @else if (s().rest[0]; as f) {<span class="a"><crm-value [object]="o.name" [field]="f" [rec]="r" [bare]="true" [plain]="true" /></span>}
+          @else if (s().rest[0]; as f) {<span class="a"><app-value [object]="o.name" [field]="f" [rec]="r" [bare]="true" [plain]="true" /></span>}
           @if (s().next; as f) {
             @if (r[f.name] || !api.closed(o.name, r)) {
-              <span class="nx">@if (r[f.name]) {<span class="nxt" [title]="r[f.name]">{{ r[f.name] }}</span>} @else {<span class="nonext">No next step</span>}@if (stale(r)) {<crm-age [stale]="true">{{ days(r) }}d quiet</crm-age>}</span>
+              <span class="nx">@if (r[f.name]) {<span class="nxt" [title]="r[f.name]">{{ r[f.name] }}</span>} @else {<span class="nonext">No next step</span>}@if (stale(r)) {<app-age [stale]="true">{{ days(r) }}d quiet</app-age>}</span>
             }
           }
           <span class="ft">
-            @if (s().amount; as f) {@if (r[f.name] > 0) {<i class="amb" [class.stale]="stale(r)" [class.rest]="api.closed(o.name, r)" [style.inline-size.px]="4 + share(r) * 0.36" aria-hidden="true"></i>}<b>@if (r[f.name] != null) {{{ api.money(r[f.name]) }}}</b>} @else if (s().masked.length) {<crm-hidden />}
-            @else if (!path() && s().rest[1]; as f) {<crm-value [object]="o.name" [field]="f" [rec]="r" [bare]="true" />}
+            @if (s().amount; as f) {@if (r[f.name] > 0) {<i class="amb" [class.stale]="stale(r)" [class.rest]="api.closed(o.name, r)" [style.inline-size.px]="4 + share(r) * 0.36" aria-hidden="true"></i>}<b>@if (r[f.name] != null) {{{ api.money(r[f.name]) }}}</b>} @else if (s().masked.length) {<app-hidden />}
+            @else if (!path() && s().rest[1]; as f) {<app-value [object]="o.name" [field]="f" [rec]="r" [bare]="true" />}
             <span class="grow"></span>
-            @if (s().date; as f) {@if (r[f.name]) {<span class="meta"><crm-value [object]="o.name" [field]="f" [rec]="r" /></span>}}
+            @if (s().date; as f) {@if (r[f.name]) {<span class="meta"><app-value [object]="o.name" [field]="f" [rec]="r" /></span>}}
             @if (o.may.change) {
-              <button type="button" class="kmove" #mv [attr.aria-label]="'Move ' + r[s().name!.name]" title="Move to" aria-haspopup="menu" (pointerdown)="$event.stopPropagation()" (click)="mover.toggle(mv)"><crm-i m="more" [s]="16" /></button>
-              <crm-pop #mover role="menu" align="right">
+              <button type="button" class="kmove" #mv [attr.aria-label]="'Move ' + r[s().name!.name]" title="Move to" aria-haspopup="menu" (pointerdown)="$event.stopPropagation()" (click)="mover.toggle(mv)"><app-i m="more" [s]="16" /></button>
+              <app-pop #mover role="menu" align="right">
                 <p class="cmenu-h">Move to</p>
                 @for (to of groups(); track to.value) {
-                  <button type="button" role="menuitem" [class.on]="to === g" [attr.aria-current]="to === g ? 'true' : null" [disabled]="to === g" (click)="move(r, g, to)">@if (path()) {<crm-stage [n]="api.dashes(to.value)" />}{{ word(to) }}@if (to === g) {<crm-i m="done" [s]="16" class="cur" />}</button>
+                  <button type="button" role="menuitem" [class.on]="to === g" [attr.aria-current]="to === g ? 'true' : null" [disabled]="to === g" (click)="move(r, g, to)">@if (path()) {<app-stage [n]="api.dashes(to.value)" />}{{ word(to) }}@if (to === g) {<app-i m="done" [s]="16" class="cur" />}</button>
                 }
-              </crm-pop>
+              </app-pop>
             }
           </span>
         </article>
       </ng-template>
       @if (blocked(); as b) {
-        <crm-record-form [object]="o.name" [rec]="b.was" [preset]="moving()" [need]="fixable()" [(open)]="fixing" (saved)="fixed($event)" />
+        <app-record-form [object]="o.name" [rec]="b.was" [preset]="moving()" [need]="fixable()" [(open)]="fixing" (saved)="fixed($event)" />
       }
     }
   `,

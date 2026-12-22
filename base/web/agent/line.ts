@@ -56,9 +56,9 @@ export class Agent {
 
 /** One press copies the line that hands this card's work to the person's own AI agent. */
 @Component({
-  selector: 'crm-agent-line',
+  selector: 'app-agent-line',
   imports: [Glyph],
-  template: `<button type="button" class="btn sm" [class.quiet]="quiet()" [disabled]="disabled() || !agent.got()" (click)="copy()"><crm-i m="agent" [s]="16" />{{ t('agent.copy', 'Copy for your agent') }}</button>`,
+  template: `<button type="button" class="btn sm" [class.quiet]="quiet()" [disabled]="disabled() || !agent.got()" (click)="copy()"><app-i m="agent" [s]="16" />{{ t('agent.copy', 'Copy for your agent') }}</button>`,
 })
 export class AgentLine {
   readonly for = input.required<Line>();

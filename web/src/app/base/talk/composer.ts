@@ -26,34 +26,34 @@ const soon = () => { const d = new Date(Date.now() + 3_600_000); return `${isoDa
  * a task or an event. @ names a colleague; a file is dropped on it or picked; ⌘↵ saves and
  * Escape puts it away. While it is open its button is the filled one.
  *
- *   <crm-composer object="opportunity" [id]="39" [people]="contacts" [(kind)]="writing" (done)="reload()" />
+ *   <app-composer object="opportunity" [id]="39" [people]="contacts" [(kind)]="writing" (done)="reload()" />
  */
 @Component({
-  selector: 'crm-composer',
+  selector: 'app-composer',
   imports: [Day, Face, FreeTimes, Glyph, Key, MailComposer, NgTemplateOutlet, TaskMark],
   template: `
     @if (!kind()) {
       <div class="cmp" [class.over]="over()" (dragover)="drag($event)" (dragleave)="over.set(false)" (drop)="drop($event)">
         <input class="cmp-in" [placeholder]="internal() ? 'Write an internal note' : 'Write a note'" [attr.aria-label]="internal() ? 'Write an internal note' : 'Write a note'" (focus)="kind.set('note')" />
-        <button type="button" class="kd" aria-label="Attach a file" title="Attach a file" (click)="pick.click()"><crm-i m="attach" [s]="18" /></button>
-        @for (k of others; track k[0]) {<button type="button" class="kd worded" [attr.aria-label]="k[1]" [title]="k[1]" (click)="kind.set(k[0])"><crm-i [m]="k[2]" [s]="18" /><span>{{ k[3]() }}</span></button>}
+        <button type="button" class="kd" aria-label="Attach a file" title="Attach a file" (click)="pick.click()"><app-i m="attach" [s]="18" /></button>
+        @for (k of others; track k[0]) {<button type="button" class="kd worded" [attr.aria-label]="k[1]" [title]="k[1]" (click)="kind.set(k[0])"><app-i [m]="k[2]" [s]="18" /><span>{{ k[3]() }}</span></button>}
       </div>
     } @else if (kind() === 'mail') {
       <div class="cmpf cmpf-mail">
         @if (sheet()) {<ng-container *ngTemplateOutlet="kindsT" />}
-        <crm-mail [object]="object()" [id]="id()" [people]="people()" (done)="kind.set(''); done.emit()" (closed)="kind.set('')" (filed)="filed.emit()" />
+        <app-mail [object]="object()" [id]="id()" [people]="people()" (done)="kind.set(''); done.emit()" (closed)="kind.set('')" (filed)="filed.emit()" />
       </div>
     } @else {
       <form class="cmpf" #form [class.over]="over()" [attr.aria-label]="label()" (submit)="$event.preventDefault(); send()" (keydown.meta.enter)="send()" (keydown.control.enter)="send()" (keydown.escape)="escape($event)"
         (dragover)="drag($event)" (dragleave)="over.set(false)" (drop)="drop($event)">
         @if (sheet()) {<ng-container *ngTemplateOutlet="kindsT" />}
-        @if (errors()['']; as e) {<p class="form-error" role="alert"><crm-i m="late" [s]="18" />{{ e }}</p>}
+        @if (errors()['']; as e) {<p class="form-error" role="alert"><app-i m="late" [s]="18" />{{ e }}</p>}
         @switch (kind()) {
           @case ('call') {
-            <div class="cmpf-h"><crm-i m="call" [s]="18" /><span>Call</span>
+            <div class="cmpf-h"><app-i m="call" [s]="18" /><span>Call</span>
               @if (people().length) {
                 <span>with</span>
-                <label class="chip pickc"><crm-face [name]="whoName()" size="sm" /><select aria-label="Who it was with" #w (change)="who.set(+w.value)">@for (p of people(); track p.id) {<option [value]="p.id" [selected]="p.id === who()">{{ p.name }}</option>}<option value="0" [selected]="!who()">Someone else</option></select><crm-i m="opens" [s]="12" [b]="true" /></label>
+                <label class="chip pickc"><app-face [name]="whoName()" size="sm" /><select aria-label="Who it was with" #w (change)="who.set(+w.value)">@for (p of people(); track p.id) {<option [value]="p.id" [selected]="p.id === who()">{{ p.name }}</option>}<option value="0" [selected]="!who()">Someone else</option></select><app-i m="opens" [s]="12" [b]="true" /></label>
               }
               <span class="grow"></span>
               <label class="mins"><input inputmode="numeric" aria-label="Minutes it took" placeholder="0" [value]="minutes()" #m (input)="minutes.set(m.value)" />m</label>
@@ -62,43 +62,43 @@ const soon = () => { const d = new Date(Date.now() + 3_600_000); return `${isoDa
               @for (o of outcomes; track o) {<button type="button" role="radio" [class.on]="outcome() === o" [attr.aria-checked]="outcome() === o" (click)="outcome.set(o)">{{ o }}</button>}
             </div>
             <!-- The open call task with this person is ticked by the call that makes it: unticked, it stays open. -->
-            @if (dueCall(); as d) {<button type="button" class="cl-done" [attr.aria-pressed]="closing()" (click)="kept.set(closing() ? d['id'] : undefined)"><crm-task [done]="closing()" /><span>{{ t('composer.call_done', 'Done: {task}', { task: d['subject'] }) }}</span></button>}
+            @if (dueCall(); as d) {<button type="button" class="cl-done" [attr.aria-pressed]="closing()" (click)="kept.set(closing() ? d['id'] : undefined)"><app-task [done]="closing()" /><span>{{ t('composer.call_done', 'Done: {task}', { task: d['subject'] }) }}</span></button>}
           }
           @case ('task') {
-            <div class="cmpf-h"><crm-task /><input class="cmpf-s" data-first aria-label="Task" placeholder="What is to be done" [value]="subject()" #s (input)="subject.set(s.value)" [class.invalid]="!!errors()['subject']" /></div>
-            @if (errors()['subject']; as e) {<p class="field-error" role="alert"><crm-i m="late" [s]="14" [b]="true" />{{ e }}</p>}
+            <div class="cmpf-h"><app-task /><input class="cmpf-s" data-first aria-label="Task" placeholder="What is to be done" [value]="subject()" #s (input)="subject.set(s.value)" [class.invalid]="!!errors()['subject']" /></div>
+            @if (errors()['subject']; as e) {<p class="field-error" role="alert"><app-i m="late" [s]="14" [b]="true" />{{ e }}</p>}
             <div class="cmpf-row">
               <span class="seg" role="radiogroup" aria-label="Kind of task">
-                @for (t of types; track t[0]) {<button type="button" role="radio" [class.on]="type() === t[0]" [attr.aria-checked]="type() === t[0]" [attr.aria-label]="t[0]" [title]="t[0]" (click)="type.set(t[0])"><crm-i [m]="t[1]" [s]="16" /></button>}
+                @for (t of types; track t[0]) {<button type="button" role="radio" [class.on]="type() === t[0]" [attr.aria-checked]="type() === t[0]" [attr.aria-label]="t[0]" [title]="t[0]" (click)="type.set(t[0])"><app-i [m]="t[1]" [s]="16" /></button>}
               </span>
-              <crm-day class="chip pickc" label="Due" [value]="due()" (changed)="due.set($event ?? '')" />
+              <app-day class="chip pickc" label="Due" [value]="due()" (changed)="due.set($event ?? '')" />
               @if (!api.cat()?.alone) {
-                <label class="chip pickc"><crm-face [name]="api.people().get(owner())" size="sm" /><select aria-label="Assigned to" #o (change)="owner.set(+o.value)">@for (p of api.people(); track p[0]) {<option [value]="p[0]" [selected]="p[0] === owner()">{{ p[1] }}</option>}</select><crm-i m="opens" [s]="12" [b]="true" /></label>
+                <label class="chip pickc"><app-face [name]="api.people().get(owner())" size="sm" /><select aria-label="Assigned to" #o (change)="owner.set(+o.value)">@for (p of api.people(); track p[0]) {<option [value]="p[0]" [selected]="p[0] === owner()">{{ p[1] }}</option>}</select><app-i m="opens" [s]="12" [b]="true" /></label>
               }
             </div>
           }
           @case ('event') {
-            <div class="cmpf-h"><crm-i m="event" [s]="18" /><input class="cmpf-s" data-first aria-label="Event" placeholder="What is happening" [value]="subject()" #s (input)="subject.set(s.value)" [class.invalid]="!!errors()['subject']" /></div>
-            @if (errors()['subject']; as e) {<p class="field-error" role="alert"><crm-i m="late" [s]="14" [b]="true" />{{ e }}</p>}
+            <div class="cmpf-h"><app-i m="event" [s]="18" /><input class="cmpf-s" data-first aria-label="Event" placeholder="What is happening" [value]="subject()" #s (input)="subject.set(s.value)" [class.invalid]="!!errors()['subject']" /></div>
+            @if (errors()['subject']; as e) {<p class="field-error" role="alert"><app-i m="late" [s]="14" [b]="true" />{{ e }}</p>}
             @if (byHand()) {
               <div class="cmpf-row"><label class="chip pickc"><input type="datetime-local" aria-label="Starts" [value]="start()" #st (change)="start.set(st.value)" /></label><button type="button" class="btn quiet sm" (click)="byHand.set(false)">Free times</button></div>
             } @else {
-              <crm-free [minutes]="length()" [colleagues]="guests()" [value]="when()" (picked)="when.set($event)" />
+              <app-free [minutes]="length()" [colleagues]="guests()" [value]="when()" (picked)="when.set($event)" />
             }
             <div class="cmpf-row">
-              <label class="chip pickc"><select aria-label="How long" #l (change)="length.set(+l.value)">@for (n of [15, 30, 45, 60, 90, 120]; track n) {<option [value]="n" [selected]="n === length()">{{ n < 60 ? n + 'm' : n % 60 ? '1h 30m' : n / 60 + 'h' }}</option>}</select><crm-i m="opens" [s]="12" [b]="true" /></label>
+              <label class="chip pickc"><select aria-label="How long" #l (change)="length.set(+l.value)">@for (n of [15, 30, 45, 60, 90, 120]; track n) {<option [value]="n" [selected]="n === length()">{{ n < 60 ? n + 'm' : n % 60 ? '1h 30m' : n / 60 + 'h' }}</option>}</select><app-i m="opens" [s]="12" [b]="true" /></label>
               <input class="chip chipin" aria-label="Where" placeholder="Where" [value]="where()" #wh (input)="where.set(wh.value)" />
-              @if (zoomable()) {<button type="button" class="chip zoomc" [class.on]="zoom()" [attr.aria-pressed]="zoom()" (click)="zoom.set(!zoom())"><crm-i m="meeting" [s]="14" />{{ t('composer.zoom', 'Zoom link') }}</button>}
-              @for (g of asked(); track g.key) {<span class="chip"><crm-face [name]="g.name" size="sm" />{{ g.name }}<button type="button" class="ml-x" [attr.aria-label]="'Take ' + g.name + ' off'" (click)="unask(g.key)"><crm-i m="remove" [s]="12" [b]="true" /></button></span>}
+              @if (zoomable()) {<button type="button" class="chip zoomc" [class.on]="zoom()" [attr.aria-pressed]="zoom()" (click)="zoom.set(!zoom())"><app-i m="meeting" [s]="14" />{{ t('composer.zoom', 'Zoom link') }}</button>}
+              @for (g of asked(); track g.key) {<span class="chip"><app-face [name]="g.name" size="sm" />{{ g.name }}<button type="button" class="ml-x" [attr.aria-label]="'Take ' + g.name + ' off'" (click)="unask(g.key)"><app-i m="remove" [s]="12" [b]="true" /></button></span>}
               @if (askable().length) {
-                <label class="chip pickc"><crm-i m="add" [s]="12" [b]="true" /><select aria-label="Ask someone" #c (change)="ask(c.value); c.value = ''"><option value="">Ask someone</option>@for (p of askable(); track p.key) {<option [value]="p.key">{{ p.name }}</option>}</select></label>
+                <label class="chip pickc"><app-i m="add" [s]="12" [b]="true" /><select aria-label="Ask someone" #c (change)="ask(c.value); c.value = ''"><option value="">Ask someone</option>@for (p of askable(); track p.key) {<option [value]="p.key">{{ p.name }}</option>}</select></label>
               }
             </div>
             @if (zoom() && hosting.hasValue()) {
               @let h = hosting.value();
-              @if (!h.host) {<p class="cmpf-warn" role="note"><crm-i m="late" [s]="14" [b]="true" />{{ h.why }}</p>
+              @if (!h.host) {<p class="cmpf-warn" role="note"><app-i m="late" [s]="14" [b]="true" />{{ h.why }}</p>
                 @if (h.only) {<div class="cmpf-row"><button type="button" class="btn sm" (click)="hostAs(h.only)">{{ t('zoom.host_as', 'Host as {email}', { email: h.only }) }}</button></div>}}
-              @else if (h.longest && length() > h.longest) {<p class="cmpf-warn" role="note"><crm-i m="late" [s]="14" [b]="true" />{{ t('composer.zoom_longest', 'Zoom’s Basic plan ends a meeting after {n, plural, one {# minute} other {# minutes}}.', { n: h.longest }) }}</p>}
+              @else if (h.longest && length() > h.longest) {<p class="cmpf-warn" role="note"><app-i m="late" [s]="14" [b]="true" />{{ t('composer.zoom_longest', 'Zoom’s Basic plan ends a meeting after {n, plural, one {# minute} other {# minutes}}.', { n: h.longest }) }}</p>}
             }
           }
         }
@@ -109,33 +109,33 @@ const soon = () => { const d = new Date(Date.now() + 3_600_000); return `${isoDa
             @if (matches().length) {
               <div class="pop atpop" role="listbox" aria-label="Colleagues">
                 @for (p of matches(); track p.id; let i = $index) {
-                  <button type="button" class="opt" role="option" [class.on]="i === at()" [attr.aria-selected]="i === at()" (pointerdown)="$event.preventDefault()" (click)="mention(p, box)"><crm-face [name]="p.name" size="sm" /><span><span class="t">{{ p.name }}</span></span>@if (i === at()) {<crm-key>↵</crm-key>}</button>
+                  <button type="button" class="opt" role="option" [class.on]="i === at()" [attr.aria-selected]="i === at()" (pointerdown)="$event.preventDefault()" (click)="mention(p, box)"><app-face [name]="p.name" size="sm" /><span><span class="t">{{ p.name }}</span></span>@if (i === at()) {<app-key>↵</app-key>}</button>
                 }
               </div>
             }
           </div>
-          @if (errors()['body'] || errors()['mentions']; as e) {<p class="field-error" role="alert"><crm-i m="late" [s]="14" [b]="true" />{{ e }}</p>}
+          @if (errors()['body'] || errors()['mentions']; as e) {<p class="field-error" role="alert"><app-i m="late" [s]="14" [b]="true" />{{ e }}</p>}
         }
         @if (kind() === 'call') {
-          <div class="then"><crm-task /><input class="chip chipin grow" aria-label="Follow-up task" placeholder="Follow up" [value]="then()" #t (input)="then.set(t.value); follow.set(!!t.value.trim())" />
-            <crm-day class="chip pickc" label="Follow-up due" [value]="due()" (changed)="due.set($event ?? '')" />
+          <div class="then"><app-task /><input class="chip chipin grow" aria-label="Follow-up task" placeholder="Follow up" [value]="then()" #t (input)="then.set(t.value); follow.set(!!t.value.trim())" />
+            <app-day class="chip pickc" label="Follow-up due" [value]="due()" (changed)="due.set($event ?? '')" />
             <label class="swl">Add this task<button type="button" role="switch" class="sw" [class.on]="follow()" [attr.aria-checked]="follow()" aria-label="Add this task" (click)="follow.set(!follow())"></button></label>
           </div>
         }
         <div class="cmpf-f">
           <button type="button" class="btn quiet sm" (click)="cancel()">Cancel</button>
           @if (kind() === 'event' && !byHand()) {<button type="button" class="btn quiet sm" (click)="byHand.set(true)">Another time</button>}
-          @if (kind() === 'note' || kind() === 'call') {<button type="button" class="btn quiet sm icon" aria-label="Attach a file" title="Attach a file" (click)="pick.click()"><crm-i m="attach" [s]="18" /></button>}
+          @if (kind() === 'note' || kind() === 'call') {<button type="button" class="btn quiet sm icon" aria-label="Attach a file" title="Attach a file" (click)="pick.click()"><app-i m="attach" [s]="18" /></button>}
           <span class="grow"></span>
-          <button class="btn primary" [disabled]="busy()">{{ label() }}<crm-key>⌘↵</crm-key></button>
+          <button class="btn primary" [disabled]="busy()">{{ label() }}<app-key>⌘↵</app-key></button>
         </div>
       </form>
     }
     <input type="file" hidden multiple #pick aria-label="Files to attach" (change)="add(pick.files); pick.value = ''" />
     <ng-template #kindsT>
       <div class="seg cmpf-k" role="radiogroup" aria-label="What to write">
-        <button type="button" role="radio" [class.on]="kind() === 'note'" [attr.aria-checked]="kind() === 'note'" aria-label="Write a note" (click)="kind.set('note')"><crm-i m="note" [s]="18" /><span>{{ t('composer.k_note', 'Note') }}</span></button>
-        @for (k of others; track k[0]) {<button type="button" role="radio" [class.on]="kind() === k[0]" [attr.aria-checked]="kind() === k[0]" [attr.aria-label]="k[1]" (click)="kind.set(k[0])"><crm-i [m]="k[2]" [s]="18" /><span>{{ k[3]() }}</span></button>}
+        <button type="button" role="radio" [class.on]="kind() === 'note'" [attr.aria-checked]="kind() === 'note'" aria-label="Write a note" (click)="kind.set('note')"><app-i m="note" [s]="18" /><span>{{ t('composer.k_note', 'Note') }}</span></button>
+        @for (k of others; track k[0]) {<button type="button" role="radio" [class.on]="kind() === k[0]" [attr.aria-checked]="kind() === k[0]" [attr.aria-label]="k[1]" (click)="kind.set(k[0])"><app-i [m]="k[2]" [s]="18" /><span>{{ k[3]() }}</span></button>}
       </div>
     </ng-template>
   `,

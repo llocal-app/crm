@@ -84,15 +84,15 @@ export function filterable(api: Api, o: Obj, columns: string[]): Field[] {
  * a named span or a range of two days; a number is at least and at most; a picklist is any
  * of the values ticked.
  *
- *   <crm-filter-add [object]="o" [columns]="cols" (add)="filters.push(...$event)" />
+ *   <app-filter-add [object]="o" [columns]="cols" (add)="filters.push(...$event)" />
  */
 @Component({
-  selector: 'crm-filter-add',
+  selector: 'app-filter-add',
   imports: [Glyph, InputOf],
   template: `
     @if (field(); as f) {
       <div class="fadd">
-        <button type="button" class="fadd-h" (click)="field.set(undefined)"><crm-i m="back" [s]="14" [b]="true" />{{ f.label }}</button>
+        <button type="button" class="fadd-h" (click)="field.set(undefined)"><app-i m="back" [s]="14" [b]="true" />{{ f.label }}</button>
         @switch (way()) {
           @case ('pick') {
             <div class="fadd-list">
@@ -137,7 +137,7 @@ export function filterable(api: Api, o: Obj, columns: string[]): Field[] {
             </div>
           }
           @case ('lookup') {
-            <crm-input [object]="of().name" [field]="f" [rec]="held()" (changed)="held.set($event)" />
+            <app-input [object]="of().name" [field]="f" [rec]="held()" (changed)="held.set($event)" />
           }
           @default {
             <div class="field"><label [for]="'has' + f.name">Has the words</label><input [id]="'has' + f.name" autofocus #has [value]="least()" (input)="least.set(has.value)" (keydown.enter)="apply()" /></div>

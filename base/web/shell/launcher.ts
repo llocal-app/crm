@@ -14,22 +14,22 @@ interface Row { place?: Place; hit?: Hit }
  * with nothing typed, what was opened lately. Arrow keys move, Enter goes, Escape closes.
  */
 @Component({
-  selector: 'crm-launcher',
+  selector: 'app-launcher',
   imports: [Glyph, Key, LauncherList],
   host: { class: 'launchw' },
   template: `
     <label class="gsearch" [class.focus]="open()">
-      <crm-i m="search" [s]="18" />
+      <app-i m="search" [s]="18" />
       <input #field type="search" [placeholder]="t('launcher.placeholder', 'Search or go to')" [attr.aria-label]="t('launcher.label', 'Search everything, or go to a page')" role="combobox" [attr.aria-expanded]="open()" aria-controls="launcher" autocomplete="off" [attr.readonly]="api.browser ? null : ''"
         [value]="q()" (input)="typed(field.value)" (focus)="open.set(true)" (keydown)="key($event)" />
       @if (q()) {
-        <button type="button" class="gclear" [attr.aria-label]="t('common.clear', 'Clear')" (click)="typed(''); field.focus()"><crm-i m="close" [s]="14" [b]="true" /></button>
+        <button type="button" class="gclear" [attr.aria-label]="t('common.clear', 'Clear')" (click)="typed(''); field.focus()"><app-i m="close" [s]="14" [b]="true" /></button>
       } @else {
-        <crm-key>⌘K</crm-key>
+        <app-key>⌘K</app-key>
       }
     </label>
     <!-- The list is fetched once the first screen is drawn, or at once if the field opens before. -->
-    @defer (on idle; when open()) {<crm-launcher-list />}
+    @defer (on idle; when open()) {<app-launcher-list />}
   `,
 })
 export class Launcher {

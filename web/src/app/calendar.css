@@ -137,7 +137,7 @@ li.cal-row{cursor:default}
 .cp{display:grid;gap:8px}
 .cp h2{font-size:var(--b);font-weight:var(--weight-heavy)}
 .cp p{display:flex;align-items:center;gap:8px;color:var(--ink-soft)}
-.cp p crm-i{color:var(--ink-mute)}
+.cp p app-i{color:var(--ink-mute)}
 .cp-where{padding-left:24px}
 .cp-who{display:grid;gap:6px;margin-top:4px;padding-top:10px;border-top:1px solid var(--rule)}
 .cp-who li{display:flex;align-items:center;gap:8px;min-width:0}

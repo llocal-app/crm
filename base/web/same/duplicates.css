@@ -17,7 +17,7 @@
 .dq-t .meta{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dq-main{display:grid;gap:12px;min-width:0}
 .dq-why{display:flex;align-items:flex-start;gap:10px;color:var(--ink-soft)}
-.dq-why>crm-i{margin-top:2px;color:var(--warn)}
+.dq-why>app-i{margin-top:2px;color:var(--warn)}
 .dq-why>span{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
 .dq-why b{color:var(--ink);font-weight:var(--weight-strong)}
 .dq-hit{display:inline-flex;align-items:center;max-width:100%;height:26px;padding:0 10px;border-radius:var(--radius-full);background:var(--warn-wash);color:var(--ink);font-size:var(--m);font-weight:var(--weight-medium);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

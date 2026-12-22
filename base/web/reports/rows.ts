@@ -9,16 +9,16 @@ import { ValueOf } from '../list/value';
  * written as every list writes it, each record a link to itself. In a column of priorities
  * each is its mark with its word, Normal too, so no cell is a mark to learn or a blank.
  *
- *   <crm-report-rows [def]="def" [of]="reportId" [lists]="answer.lists" at='[{"value":"Web"}]' />
+ *   <app-report-rows [def]="def" [of]="reportId" [lists]="answer.lists" at='[{"value":"Web"}]' />
  */
 @Component({
-  selector: 'crm-report-rows',
+  selector: 'app-report-rows',
   imports: [Glyph, ValueOf],
   template: `
     @if (state() === 'loading' && !records().length) {
       <div role="status" aria-label="Loading">@for (r of [0, 1, 2]; track r) {<div class="skel-r"><span class="skel" [style.width.%]="22 + r * 7"></span><span class="grow"></span><span class="skel" [style.width.px]="60"></span></div>}</div>
     } @else if (state() === 'failed') {
-      <div class="state small" role="alert"><p>{{ said() }}</p><div class="state-a"><button type="button" class="btn sm" (click)="read()"><crm-i m="refresh" [s]="16" />Try again</button></div></div>
+      <div class="state small" role="alert"><p>{{ said() }}</p><div class="state-a"><button type="button" class="btn sm" (click)="read()"><app-i m="refresh" [s]="16" />Try again</button></div></div>
     } @else if (!records().length) {
       <div class="state small"><p>No records.</p></div>
     } @else {
@@ -28,13 +28,13 @@ import { ValueOf } from '../list/value';
           @for (r of records(); track r['id']) {
             <tr>@for (c of columns(); track c.name) {
               <td [class.num]="c.num" [class.hide-phone]="!onPhone($index)">
-                @if (c.field) {<crm-value [object]="c.own ? r['_object'] : c.object" [field]="c.field" [rec]="cell(r, c)" [plain]="!c.own || !api.object(r['_object'])" [long]="c.field.name === 'priority'" />} @else {{{ r[c.name] }}}
+                @if (c.field) {<app-value [object]="c.own ? r['_object'] : c.object" [field]="c.field" [rec]="cell(r, c)" [plain]="!c.own || !api.object(r['_object'])" [long]="c.field.name === 'priority'" />} @else {{{ r[c.name] }}}
               </td>
             }</tr>
           }
         </tbody>
       </table>
-      @if (next()) {<button type="button" class="ch-more" [disabled]="state() === 'loading'" (click)="read(next())">Show more<crm-i m="opens" [s]="14" [b]="true" /></button>}
+      @if (next()) {<button type="button" class="ch-more" [disabled]="state() === 'loading'" (click)="read(next())">Show more<app-i m="opens" [s]="14" [b]="true" /></button>}
     }
   `,
 })

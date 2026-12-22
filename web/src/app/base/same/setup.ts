@@ -25,10 +25,10 @@ const saysOf = Object.fromEntries(does.map(d => [d.value, d.says])) as Record<Do
     @if (f(); as f) {
       <div class="sm-fig" role="img" [attr.aria-label]="t('same.month_aloud', '{rules, number} merged by rules, {people, number} merged by people, {apart, number} kept apart and {waiting, number} waiting this month', { rules: f.merged_by_rules, people: f.merged_by_people, apart: f.kept_apart, waiting: f.waiting })">
         <span class="sm-k">This month</span>
-        <span class="sm-n rules"><b>{{ num(f.merged_by_rules) }}</b><span><crm-i m="merge" [s]="14" [b]="true" />by rules</span></span>
-        <span class="sm-n people"><b>{{ num(f.merged_by_people) }}</b><span><crm-i m="person" [s]="14" [b]="true" />by people</span></span>
-        <span class="sm-n apart"><b>{{ num(f.kept_apart) }}</b><span><crm-i m="apart" [s]="14" [b]="true" />{{ t('same.kept_apart', 'kept apart') }}</span></span>
-        <a class="sm-n waits" routerLink="/duplicates"><b>{{ num(f.waiting) }}</b><span><crm-i m="ask" [s]="14" [b]="true" />waiting</span></a>
+        <span class="sm-n rules"><b>{{ num(f.merged_by_rules) }}</b><span><app-i m="merge" [s]="14" [b]="true" />by rules</span></span>
+        <span class="sm-n people"><b>{{ num(f.merged_by_people) }}</b><span><app-i m="person" [s]="14" [b]="true" />by people</span></span>
+        <span class="sm-n apart"><b>{{ num(f.kept_apart) }}</b><span><app-i m="apart" [s]="14" [b]="true" />{{ t('same.kept_apart', 'kept apart') }}</span></span>
+        <a class="sm-n waits" routerLink="/duplicates"><b>{{ num(f.waiting) }}</b><span><app-i m="ask" [s]="14" [b]="true" />waiting</span></a>
         <span class="sm-bar" aria-hidden="true">
           <i class="rules" [style.flex-grow]="f.merged_by_rules"></i><i class="people" [style.flex-grow]="f.merged_by_people"></i><i class="apart" [style.flex-grow]="f.kept_apart"></i><i class="waits" [style.flex-grow]="f.waiting"></i>
         </span>
@@ -57,26 +57,26 @@ export class SameMonth {
   template: `
     <header class="su-head">
       <h1>Duplicate rules</h1>
-      <crm-info text="A rule says when two records are the same, and what happens when they meet: merged by itself, a person asked, the person typing warned, or the save blocked. A new rule is swept over the records already here." />
-      @if (!draft()) {<button type="button" class="btn primary" (click)="start()"><crm-i m="add" [s]="18" />New rule</button>}
+      <app-info text="A rule says when two records are the same, and what happens when they meet: merged by itself, a person asked, the person typing warned, or the save blocked. A new rule is swept over the records already here." />
+      @if (!draft()) {<button type="button" class="btn primary" (click)="start()"><app-i m="add" [s]="18" />New rule</button>}
     </header>
     <app-same-month [f]="figures()" />
     @if (failed(); as said) {
-      <div class="state"><span class="lg"><crm-i m="failed" [s]="24" /></span><h2>{{ said }}</h2><button type="button" class="btn" (click)="load()"><crm-i m="refresh" [s]="18" />Try again</button></div>
+      <div class="state"><span class="lg"><app-i m="failed" [s]="24" /></span><h2>{{ said }}</h2><button type="button" class="btn" (click)="load()"><app-i m="refresh" [s]="18" />Try again</button></div>
     } @else if (!rules()) {
       <div class="sheet sr-bone" role="status" aria-label="Loading">@for (r of [0, 1, 2, 3, 4]; track r) {<div><span class="skel sq"></span><span class="skel" [style.width.%]="40 + r * 7"></span><span class="skel" [style.width.%]="12"></span></div>}</div>
     } @else {
       @if (draft() && !draft()!.id) {<ng-container *ngTemplateOutlet="editor" />}
       @for (g of groups(); track g.o.name) {
         <section class="sr-g" [attr.aria-label]="g.o.plural_label">
-          <h2><crm-tile [object]="g.o.name" size="sm" />{{ g.o.plural_label }}<span class="sr-when">{{ twoWords(g.o) }}</span></h2>
+          <h2><app-tile [object]="g.o.name" size="sm" />{{ g.o.plural_label }}<span class="sr-when">{{ twoWords(g.o) }}</span></h2>
           <ul class="sheet sr-list">
             @for (r of g.rules; track r.id) {
               @if (draft()?.id === r.id) {
                 <li class="sr-open"><ng-container *ngTemplateOutlet="editor" /></li>
               } @else {
                 <li [class.off]="!r.is_active">
-                  <span [class]="'sr-do ' + r.action" [title]="says(r.action)"><crm-i [m]="glyph(r.action)" [s]="18" /></span>
+                  <span [class]="'sr-do ' + r.action" [title]="says(r.action)"><app-i [m]="glyph(r.action)" [s]="18" /></span>
                   <button type="button" class="sr-t" (click)="start(r)" [attr.aria-label]="'Change ' + r.name">
                     <b>{{ r.name }}</b>
                     <span class="sr-s">
@@ -84,15 +84,15 @@ export class SameMonth {
                         @if (i) {<span>{{ andWords }}</span>}
                         <span class="chip">{{ (p.labels ?? p.fields).join(orWords) }}</span><span>{{ how(p.how, g.o, p.fields) }}</span>
                       }
-                      <span class="sr-then"><crm-i m="then" [s]="12" [b]="true" />{{ says(r.action) }}</span>
+                      <span class="sr-then"><app-i m="then" [s]="12" [b]="true" />{{ says(r.action) }}</span>
                     </span>
-                    @if (r.broken) {<crm-late>{{ r.broken }}</crm-late>}
+                    @if (r.broken) {<app-late>{{ r.broken }}</app-late>}
                   </button>
                   <span class="sr-guard">
                     @if (r.sweep; as w) {
-                      <span class="sr-sweep" role="status"><crm-share [p]="w.total ? Math.round(w.done / w.total * 100) : 0" /><span class="meta">{{ sweeping(w) }}</span></span>
+                      <span class="sr-sweep" role="status"><app-share [p]="w.total ? Math.round(w.done / w.total * 100) : 0" /><span class="meta">{{ sweeping(w) }}</span></span>
                     } @else {
-                      <span class="meta">@for (p of guarded(g.o, r); track $index) {@if (p.slot) {<b>{{ num(r.guards) }}</b>} @else {{{ p.text }}}}<crm-info [text]="t('same.checked_what', 'The records holding a value this rule compares: each new one is checked against them.')" /></span>
+                      <span class="meta">@for (p of guarded(g.o, r); track $index) {@if (p.slot) {<b>{{ num(r.guards) }}</b>} @else {{{ p.text }}}}<app-info [text]="t('same.checked_what', 'The records holding a value this rule compares: each new one is checked against them.')" /></span>
                     }
                   </span>
                   <input type="checkbox" role="switch" class="swi" [checked]="r.is_active" [attr.aria-label]="r.name + ' is on'" (change)="toggle(r, $any($event.target).checked)" />
@@ -110,7 +110,7 @@ export class SameMonth {
         <form class="card sr-f" (submit)="$event.preventDefault(); save()" [attr.aria-label]="d.id ? 'Change ' + d.name : 'New rule'">
           <div class="sr-line" role="group" aria-label="When two are the same">
             <span>{{ twoWordsBefore }}</span>
-            @if (d.id) {<span class="chip"><crm-tile [object]="d.object" size="xs" />{{ o.plural_label.toLowerCase() }}</span>}
+            @if (d.id) {<span class="chip"><app-tile [object]="d.object" size="xs" />{{ o.plural_label.toLowerCase() }}</span>}
             @else {<select class="chip" aria-label="Records" (change)="objectTo($any($event.target).value)">@for (x of objects(); track x.name) {<option [value]="x.name" [selected]="x.name === d.object">{{ x.plural_label.toLowerCase() }}</option>}</select>}
             <span>{{ sameWhen }}</span>
             @for (p of d.parts; track $index; let i = $index) {
@@ -126,11 +126,11 @@ export class SameMonth {
                 <select class="chip" [attr.aria-label]="'How ' + (i + 1)" (change)="howTo(i, $any($event.target).value)">
                   @for (h of howList; track h) {<option [value]="h" [selected]="h === p.how">{{ how(h, o, p.fields) }}</option>}
                 </select>
-                @if (p.fields.length < 3 && p.fields[0]) {<button type="button" class="btn quiet sm" [attr.aria-label]="'Or another field, ' + (i + 1)" (click)="orField(i)"><crm-i m="add" [s]="14" />{{ orWords.trim() }}</button>}
-                @if (d.parts.length > 1) {<button type="button" class="btn quiet sm icon" [attr.aria-label]="'Take away part ' + (i + 1)" (click)="dropPart(i)"><crm-i m="close" [s]="14" /></button>}
+                @if (p.fields.length < 3 && p.fields[0]) {<button type="button" class="btn quiet sm" [attr.aria-label]="'Or another field, ' + (i + 1)" (click)="orField(i)"><app-i m="add" [s]="14" />{{ orWords.trim() }}</button>}
+                @if (d.parts.length > 1) {<button type="button" class="btn quiet sm icon" [attr.aria-label]="'Take away part ' + (i + 1)" (click)="dropPart(i)"><app-i m="close" [s]="14" /></button>}
               </span>
             }
-            @if (d.parts.length < 3) {<button type="button" class="btn quiet sm" (click)="addPart()"><crm-i m="add" [s]="14" />{{ andWords }}</button>}
+            @if (d.parts.length < 3) {<button type="button" class="btn quiet sm" (click)="addPart()"><app-i m="add" [s]="14" />{{ andWords }}</button>}
           </div>
 
           <div class="sr-does" role="radiogroup" aria-label="When they meet">
@@ -138,14 +138,14 @@ export class SameMonth {
               <label class="sr-opt" [class.on]="d.action === x.value" [class.no]="x.value === 'merge' && !mergeable()" [title]="x.value === 'merge' && !mergeable() ? mergeWhy : x.tip">
                 <input type="radio" class="sr-only" name="sr-does" [checked]="d.action === x.value" [disabled]="x.value === 'merge' && !mergeable()" (change)="set({ action: x.value })" />
                 <span [class]="'sr-pic ' + x.value" aria-hidden="true"><i></i><i></i></span>
-                <span class="sr-w"><crm-i [m]="x.glyph" [s]="16" />{{ x.says }}</span>
+                <span class="sr-w"><app-i [m]="x.glyph" [s]="16" />{{ x.says }}</span>
                 @if (x.value === 'merge' && !mergeable()) {<small class="sr-why">{{ t('same.merge_only', 'Only an email, on a lead or a contact, merges by itself') }}</small>}
               </label>
             }
           </div>
 
           <p class="sr-line sr-def" role="group" aria-label="What a merge keeps">
-            <crm-i m="merge" [s]="16" />
+            <app-i m="merge" [s]="16" />
             <span>{{ keepsWords }}</span>
             <select class="chip" aria-label="Which record stays" (change)="set({ survivor: $any($event.target).value })"><option value="older" [selected]="d.survivor === 'older'">the older record</option><option value="newer" [selected]="d.survivor === 'newer'">the newer record</option></select>
             <span>{{ winsWords }}</span>
@@ -153,9 +153,9 @@ export class SameMonth {
           </p>
 
           <div class="sr-name field"><label for="sr-n">Name</label><input id="sr-n" [value]="d.name" (input)="set({ name: $any($event.target).value, named: true })" /></div>
-          @if (problem()) {<p class="form-error" role="alert"><crm-i m="late" [s]="18" />{{ problem() }}</p>}
+          @if (problem()) {<p class="form-error" role="alert"><app-i m="late" [s]="18" />{{ problem() }}</p>}
           <div class="nf3-f">
-            @if (d.id && !d.is_standard) {<button type="button" class="btn quiet rm" (click)="remove(d)"><crm-i m="delete" [s]="16" />Remove</button>}
+            @if (d.id && !d.is_standard) {<button type="button" class="btn quiet rm" (click)="remove(d)"><app-i m="delete" [s]="16" />Remove</button>}
             <button type="button" class="btn quiet" (click)="draft.set(undefined)">Cancel</button>
             <button class="btn primary" [disabled]="!ready() || busy()">Save rule</button>
           </div>
@@ -347,11 +347,11 @@ a.sst-w{position:relative;z-index:1;color:var(--ink-mute)}
 a.sst-w b{color:var(--warn)}
 @media (hover:hover){a.sst-w:hover{color:var(--accent-ink)}}`,
   template: `
-    <h2><a routerLink="/setup/duplicates"><crm-i m="merge" [s]="18" />Duplicate rules</a></h2>
+    <h2><a routerLink="/setup/duplicates"><app-i m="merge" [s]="18" />Duplicate rules</a></h2>
     <div class="su-p">
       @if (rules(); as rules) {
-        <span class="sst-r" role="img" [attr.aria-label]="on() + ' of ' + rules.length + ' rules are on'">@for (g of byObject(); track g.object) {<span class="sst-g"><small>{{ g.label }}</small>@for (r of g.rules; track r.id) {<span [class]="r.action + (r.is_active ? '' : ' off')" [title]="said(r)" (pointerenter)="pointed.set(said(r))" (pointerleave)="pointed.set('')"><crm-i [m]="glyph(r.action)" [s]="14" /></span>}</span>}</span>
-        <p class="meta sst-k">@for (d of shownDoes(); track d) {<span><span [class]="'sst-sq ' + d"><crm-i [m]="glyph(d)" [s]="12" /></span>{{ says(d) }}</span>}</p>
+        <span class="sst-r" role="img" [attr.aria-label]="on() + ' of ' + rules.length + ' rules are on'">@for (g of byObject(); track g.object) {<span class="sst-g"><small>{{ g.label }}</small>@for (r of g.rules; track r.id) {<span [class]="r.action + (r.is_active ? '' : ' off')" [title]="said(r)" (pointerenter)="pointed.set(said(r))" (pointerleave)="pointed.set('')"><app-i [m]="glyph(r.action)" [s]="14" /></span>}</span>}</span>
+        <p class="meta sst-k">@for (d of shownDoes(); track d) {<span><span [class]="'sst-sq ' + d"><app-i [m]="glyph(d)" [s]="12" /></span>{{ says(d) }}</span>}</p>
         <p class="su-n">@if (pointed(); as p) {<b>{{ p }}</b>} @else {<span><b>{{ on() }}</b> on</span>@if (waiting(); as n) {<a class="sst-w" routerLink="/duplicates"><b>{{ n }}</b> waiting</a>}}</p>
       } @else if (failed()) {
         <span class="su-fail">Didn’t load<button type="button" (click)="load()">Try again</button></span>

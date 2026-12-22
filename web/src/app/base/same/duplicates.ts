@@ -32,29 +32,29 @@ const keys: KeyRow[] = [['M', 'Merge'], ['N', 'Not the same'], ['J', 'Next pair'
   template: `
     <header class="dq-head">
       <h1>Duplicates</h1>
-      @if (decisions(all()); as n) {<crm-count [n]="n" tone="soon" />}
+      @if (decisions(all()); as n) {<app-count [n]="n" tone="soon" />}
       <span class="grow"></span>
       @if (objects().length > 1) {
         <div class="dq-chips" role="group" aria-label="Which records">
           <button type="button" class="chip" [class.on]="!only()" [attr.aria-pressed]="!only()" (click)="only.set('')">All</button>
           @for (o of objects(); track o.name) {
-            <button type="button" class="chip" [class.on]="only() === o.name" [attr.aria-pressed]="only() === o.name" (click)="only.set(o.name)"><crm-tile [object]="o.name" size="xs" />{{ o.label }}<span class="meta">{{ o.n }}</span></button>
+            <button type="button" class="chip" [class.on]="only() === o.name" [attr.aria-pressed]="only() === o.name" (click)="only.set(o.name)"><app-tile [object]="o.name" size="xs" />{{ o.label }}<span class="meta">{{ o.n }}</span></button>
           }
         </div>
       }
-      @if (all()?.length) {<crm-keys [keys]="keys" />}
-      @if (api.admin()) {<a class="btn sm" routerLink="/setup/duplicates"><crm-i m="setup" [s]="16" />{{ t('same.rules_link', 'Duplicate rules') }}</a>}
+      @if (all()?.length) {<app-keys [keys]="keys" />}
+      @if (api.admin()) {<a class="btn sm" routerLink="/setup/duplicates"><app-i m="setup" [s]="16" />{{ t('same.rules_link', 'Duplicate rules') }}</a>}
     </header>
-    @if (!api.admin()) {<p class="meta dq-rules"><crm-i m="rules" [s]="14" />{{ t('same.rules_admins', 'Each pair says the rule that found it. Rules are an Admin’s to change, in Setup: ask yours to block a duplicate, or to warn about one.') }}</p>}
+    @if (!api.admin()) {<p class="meta dq-rules"><app-i m="rules" [s]="14" />{{ t('same.rules_admins', 'Each pair says the rule that found it. Rules are an Admin’s to change, in Setup: ask yours to block a duplicate, or to warn about one.') }}</p>}
     @if (failed(); as said) {
-      <crm-state m="failed" tone="bad" [line]="said"><button type="button" class="btn" (click)="load()"><crm-i m="refresh" [s]="18" />Try again</button></crm-state>
+      <app-state m="failed" tone="bad" [line]="said"><button type="button" class="btn" (click)="load()"><app-i m="refresh" [s]="18" />Try again</button></app-state>
     } @else if (!all()) {
       <div class="dq" role="status" aria-label="Loading">
         <div class="dq-list sheet hide-phone">@for (r of [0, 1, 2, 3]; track r) {<div class="dq-row bone"><span class="skel sq"></span><span class="skel" [style.width.%]="50 + r * 8"></span></div>}</div>
         <div class="dq-main"><div class="dq-bone sheet">@for (r of [0, 1, 2, 3, 4, 5]; track r) {<div><span class="skel" [style.width.%]="30"></span><span class="skel" [style.width.%]="60"></span><span class="skel" [style.width.%]="55"></span></div>}</div></div>
       </div>
     } @else if (!shown().length) {
-      <crm-state m="done" [line]="only() ? 'None of these wait' : 'Nothing waits. The rules will put any new pair here.'">@if (api.admin()) {<a class="btn" routerLink="/setup/duplicates"><crm-i m="setup" [s]="18" />Duplicate rules</a>}</crm-state>
+      <app-state m="done" [line]="only() ? 'None of these wait' : 'Nothing waits. The rules will put any new pair here.'">@if (api.admin()) {<a class="btn" routerLink="/setup/duplicates"><app-i m="setup" [s]="18" />Duplicate rules</a>}</app-state>
     } @else {
       <div class="dq">
         <ul class="dq-list sheet hide-phone" aria-label="Waiting">
@@ -62,7 +62,7 @@ const keys: KeyRow[] = [['M', 'Merge'], ['N', 'Not the same'], ['J', 'Next pair'
             @let on = d.includes(current()!);
             <li>
               <button type="button" class="dq-row" [class.on]="on" [attr.aria-current]="on ? 'true' : null" (click)="at.set(d[0].pair.id)">
-                <crm-tile [object]="d[0].object" size="sm" />
+                <app-tile [object]="d[0].object" size="sm" />
                 <span class="dq-t"><b>{{ names(d) }}</b><span class="meta">@if (d.length > 1) {{{ t('same.group_of', '{n, plural, one {# record} other {# records}}', { n: records(d) }) }} · }{{ d[0].pair.rule }}</span></span>
               </button>
             </li>
@@ -70,28 +70,28 @@ const keys: KeyRow[] = [['M', 'Merge'], ['N', 'Not the same'], ['J', 'Next pair'
         </ul>
         <div class="dq-main">
           <p class="dq-of only-phone" aria-live="polite">{{ decisions(shown().slice(0, place() + 1)) }} of {{ decisions(shown()) }}<span class="grow"></span>
-            <button type="button" class="btn quiet icon" aria-label="Previous pair" [disabled]="!place()" (click)="step(-1)"><crm-i m="back" [s]="18" /></button>
-            <button type="button" class="btn quiet icon" aria-label="Next pair" [disabled]="place() >= shown().length - 1" (click)="step(1)"><crm-i m="go" [s]="18" /></button>
+            <button type="button" class="btn quiet icon" aria-label="Previous pair" [disabled]="!place()" (click)="step(-1)"><app-i m="back" [s]="18" /></button>
+            <button type="button" class="btn quiet icon" aria-label="Next pair" [disabled]="place() >= shown().length - 1" (click)="step(1)"><app-i m="go" [s]="18" /></button>
           </p>
           @if (detail(); as d) {
             <div class="dq-why">
-              <crm-i m="ask" [s]="18" />
+              <app-i m="ask" [s]="18" />
               <span><b [title]="d.sureness + '% sure'">{{ d.rule }}</b>@for (v of matchedValues(d); track $index) {<span class="dq-hit">{{ v }}</span>}</span>
             </div>
-            <crm-same-pair [object]="current()!.object" [recs]="d.records" [plan]="d.plan" [matched]="d.fields" [(keep)]="keep" [(picks)]="picks" />
+            <app-same-pair [object]="current()!.object" [recs]="d.records" [plan]="d.plan" [matched]="d.fields" [(keep)]="keep" [(picks)]="picks" />
             <div class="dq-acts">
-              @if (wrong()) {<p class="form-error" role="alert"><crm-i m="late" [s]="18" />{{ wrong() }}</p>}
+              @if (wrong()) {<p class="form-error" role="alert"><app-i m="late" [s]="18" />{{ wrong() }}</p>}
               <span class="grow hide-phone"></span>
               @if (asking()) {
                 <button type="button" class="btn" (click)="asking.set(false)">{{ t('same.back', 'Back') }}</button>
-                <button type="button" class="btn primary" [disabled]="busy()" (click)="merge()"><crm-i m="merge" [s]="18" />{{ t('same.confirm', 'Keep {kept}, merge {gone} into it', { kept: called(stays(d)?.['name']), gone: called(goes(d)?.['name']) }) }}<crm-key>M</crm-key></button>
+                <button type="button" class="btn primary" [disabled]="busy()" (click)="merge()"><app-i m="merge" [s]="18" />{{ t('same.confirm', 'Keep {kept}, merge {gone} into it', { kept: called(stays(d)?.['name']), gone: called(goes(d)?.['name']) }) }}<app-key>M</app-key></button>
               } @else {
-                <button type="button" class="btn" [disabled]="busy()" (click)="apart()"><crm-i m="apart" [s]="18" />Not the same<crm-key>N</crm-key></button>
-                <button type="button" class="btn primary" [disabled]="busy()" (click)="asking.set(true)"><crm-i m="merge" [s]="18" />Merge<crm-key>M</crm-key></button>
+                <button type="button" class="btn" [disabled]="busy()" (click)="apart()"><app-i m="apart" [s]="18" />Not the same<app-key>N</app-key></button>
+                <button type="button" class="btn primary" [disabled]="busy()" (click)="asking.set(true)"><app-i m="merge" [s]="18" />Merge<app-key>M</app-key></button>
               }
             </div>
           } @else if (detailFailed(); as said) {
-            <crm-state m="failed" tone="bad" [line]="said"><button type="button" class="btn" (click)="open(at()!)"><crm-i m="refresh" [s]="18" />Try again</button></crm-state>
+            <app-state m="failed" tone="bad" [line]="said"><button type="button" class="btn" (click)="open(at()!)"><app-i m="refresh" [s]="18" />Try again</button></app-state>
           } @else {
             <div class="dq-bone sheet" role="status" aria-label="Loading">@for (r of [0, 1, 2, 3, 4, 5]; track r) {<div><span class="skel" [style.width.%]="30"></span><span class="skel" [style.width.%]="60"></span><span class="skel" [style.width.%]="55"></span></div>}</div>
           }

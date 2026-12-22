@@ -308,7 +308,7 @@ export function line(api: Api, spec: FlowSpec, names: Names): string {
   host: { class: 'fw-w' },
   template: `@for (w of words(); track $index) {@switch (w.k) {
     @case ('text') {<span>{{ w.v }}</span>} @case ('chip') {<span class="chip">{{ w.v }}</span>} @case ('code') {<code>{{ w.v }}</code>}
-    @case ('person') {<span class="chip"><crm-face [name]="w.v" size="sm" />{{ w.v }}</span>} @case ('team') {<span class="chip"><crm-face [name]="w.v" size="sm" [team]="true" />{{ w.v }}</span>}
+    @case ('person') {<span class="chip"><app-face [name]="w.v" size="sm" />{{ w.v }}</span>} @case ('team') {<span class="chip"><app-face [name]="w.v" size="sm" [team]="true" />{{ w.v }}</span>}
     @case ('need') {
       @if (choices()) {<select class="chip need" [attr.aria-label]="w.v" (change)="chose.emit(+$any($event.target).value)"><option value="0" selected disabled>{{ w.v }}</option>@for (c of choices(); track c.id) {<option [value]="c.id">{{ c.name }}</option>}</select>}
       @else {<span class="chip need">{{ w.v }}</span>}

@@ -1,6 +1,6 @@
 /* An approval: who asks, about what, in what words; a note, Decline and Approve. On a record that waits, who is asked. */
-crm-approvals{display:grid;gap:var(--space-3)}
-crm-approvals:empty{display:none}
+app-approvals{display:grid;gap:var(--space-3)}
+app-approvals:empty{display:none}
 .apv{display:grid;gap:10px;margin-bottom:var(--space-4);padding:var(--space-4) var(--pad);border-radius:var(--radius-l);background:var(--surface);box-shadow:0 0 0 1.5px var(--accent-line),var(--shadow-1)}
 .apv-h{display:flex;align-items:center;gap:10px;min-width:0}
 .apv-h>span{flex:1;min-width:0}

@@ -13,10 +13,10 @@ export interface Closed { stage?: Stage; values: Rec; note: string }
  * reason and nothing is drawn as a choice. What the server still needs is said under the
  * field it is about.
  *
- *   <crm-closing object="opportunity" [rec]="rec" [options]="closers" [asked]="needs" (closed)="close($event)" (cancel)="pop.close()" />
+ *   <app-closing object="opportunity" [rec]="rec" [options]="closers" [asked]="needs" (closed)="close($event)" (cancel)="pop.close()" />
  */
 @Component({
-  selector: 'crm-closing',
+  selector: 'app-closing',
   imports: [Glyph, InputOf],
   template: `
     <form class="clf" [attr.aria-label]="options().length ? 'Close this record' : 'Mark this lead unqualified'" (submit)="$event.preventDefault(); done()">
@@ -37,14 +37,14 @@ export interface Closed { stage?: Stage; values: Rec; note: string }
               @for (v of f.values; track v.value) {@if (v.is_active) {<option [value]="v.value" [selected]="held()[f.name] === v.value">{{ v.label }}</option>}}
             </select>
           } @else {
-            <crm-input [object]="object()" [field]="f" [rec]="held()" [for]="'cl-' + f.name" [invalid]="!!said()[f.name]" (changed)="held.set(merge($event))" />
+            <app-input [object]="object()" [field]="f" [rec]="held()" [for]="'cl-' + f.name" [invalid]="!!said()[f.name]" (changed)="held.set(merge($event))" />
           }
-          @if (said()[f.name]; as e) {<p class="field-error" role="alert"><crm-i m="late" [s]="14" [b]="true" />{{ e }}</p>}
+          @if (said()[f.name]; as e) {<p class="field-error" role="alert"><app-i m="late" [s]="14" [b]="true" />{{ e }}</p>}
           @else if (f.name === 'close_date' && rec()['close_date'] && rec()['close_date'] !== held()['close_date']) {<p class="meta">{{ held()['close_date'] === today ? t('closing.today', 'Set to today, the day it closed. It said {day}.', { day: when(rec()['close_date']) }) : t('closing.was', 'It said {day}.', { day: when(rec()['close_date']) }) }}</p>}
         </div>
       }
       @if (asks().length) {<div class="field"><input aria-label="A note" placeholder="Add a note" [value]="note()" #n (input)="note.set(n.value)" /></div>}
-      @if (said()['']; as e) {<p class="form-error" role="alert"><crm-i m="late" [s]="18" />{{ e }}</p>}
+      @if (said()['']; as e) {<p class="form-error" role="alert"><app-i m="late" [s]="18" />{{ e }}</p>}
       <div class="pop-f"><button type="button" class="btn quiet sm" (click)="cancel.emit()">Cancel</button><button class="btn primary sm" [disabled]="!ready()">{{ confirm() }}</button></div>
     </form>
   `,

@@ -43,7 +43,7 @@ interface Form {
   template: `
     <div class="nf3-h">
       <h2>@if (field(); as f) {{{ f.label }}} @else {New field}</h2>
-      <button type="button" class="btn quiet sm icon" aria-label="Close" (click)="leave()"><crm-i m="close" /></button>
+      <button type="button" class="btn quiet sm icon" aria-label="Close" (click)="leave()"><app-i m="close" /></button>
     </div>
     @if (asking()) {
       <div class="card nf3-ask" role="alertdialog" [attr.aria-label]="t('setup.field.ask_close', 'Close without saving?')">
@@ -69,13 +69,13 @@ interface Form {
           }
         </div>
       } @else {
-        <button type="button" class="ty-more" (click)="more.set(true)">{{ rest.length }} more<crm-i m="opens" [s]="12" [b]="true" /></button>
+        <button type="button" class="ty-more" (click)="more.set(true)">{{ rest.length }} more<app-i m="opens" [s]="12" [b]="true" /></button>
       }
       @if (step() === 'retype') {
         @if (conversion(); as c) {
           <div class="conv" [class.ok]="c.in_place || !c.lost" role="status">
             @if (c.in_place) {
-              <p><crm-i m="done" [s]="16" [b]="true" /><b>Changes in place</b></p><p class="meta">Every value stays as it is.</p>
+              <p><app-i m="done" [s]="16" [b]="true" /><b>Changes in place</b></p><p class="meta">Every value stays as it is.</p>
             } @else {
               <p class="conv-n"><b>{{ c.values - c.lost }}</b> of {{ c.values }} values convert</p>
               <span class="conv-bar" role="img" [attr.aria-label]="(c.values - c.lost) + ' of ' + c.values + ' convert'"><i [style.width.%]="c.values ? ((c.values - c.lost) / c.values) * 100 : 100"></i></span>
@@ -90,7 +90,7 @@ interface Form {
           <div class="conv" role="status" aria-label="Reading the values"><span class="skel" style="width:60%"></span><span class="skel" style="width:100%;height:8px"></span></div>
         }
       }
-      @if (problem()) {<p class="form-error" role="alert"><crm-i m="late" [s]="18" />{{ problem() }}</p>}
+      @if (problem()) {<p class="form-error" role="alert"><app-i m="late" [s]="18" />{{ problem() }}</p>}
       <div class="nf3-f">
         @if (step() === 'retype') {
           <button type="button" class="btn quiet" (click)="step.set('form'); conversion.set(undefined)">Back</button>
@@ -110,14 +110,14 @@ interface Form {
             <button type="button" class="btn quiet sm" (click)="startRetype()">Change type</button>
           }
         </div>
-        @if (fills(); as c) {<p class="nf3-md"><crm-i m="then" [s]="16" />{{ t('setup.field.converts_to', 'Convert copies it to the new {object, lower}’s {field}', c) }}</p>}
+        @if (fills(); as c) {<p class="nf3-md"><app-i m="then" [s]="16" />{{ t('setup.field.converts_to', 'Convert copies it to the new {object, lower}’s {field}', c) }}</p>}
         <div class="field"><label [for]="id + 'l'">Label</label><input [id]="id + 'l'" #first [value]="form().label" (input)="set('label', $any($event.target).value)" [class.invalid]="said('label')" /></div>
         @if (field(); as f) {
           <p class="nf3-api"><span class="meta">{{ t('setup.field.api_name', 'API name') }}</span><code #api>{{ f.name }}</code>
             <button type="button" class="btn quiet sm" [attr.aria-label]="t('setup.fields.copy_api_of', 'Copy the API name {name}', { name: f.name })" (click)="copyName(f.name, api)">@switch (copied()) {
-              @case ('yes') {<crm-i m="done" [s]="14" [b]="true" /><span role="status">{{ t('setup.field.copied', 'Copied') }}</span>}
-              @case ('no') {<crm-i m="late" [s]="14" [b]="true" /><span role="status">{{ t('setup.field.not_copied', 'Not copied') }}</span>}
-              @default {<crm-i m="copy" [s]="14" />{{ t('setup.field.copy', 'Copy') }}}
+              @case ('yes') {<app-i m="done" [s]="14" [b]="true" /><span role="status">{{ t('setup.field.copied', 'Copied') }}</span>}
+              @case ('no') {<app-i m="late" [s]="14" [b]="true" /><span role="status">{{ t('setup.field.not_copied', 'Not copied') }}</span>}
+              @default {<app-i m="copy" [s]="14" />{{ t('setup.field.copy', 'Copy') }}}
             }</button></p>
         }
         @if (person() && !field()) {
@@ -136,7 +136,7 @@ interface Form {
           }
           <div class="field"><span class="field-label" [id]="id + 'od'">{{ t('setup.field.on_delete', 'When the {object} it points at is deleted', { object: (api.object(form().lookup)?.label ?? t('setup.field.record', 'record')).toLowerCase() }) }}</span>
             @if (form().type === 'master_detail') {
-              <p class="nf3-md"><crm-i m="lookup" [s]="16" />{{ t('setup.field.master_detail', 'Master-detail: this record belongs to it, goes to the Recycle Bin with it and comes back with it.') }}</p>
+              <p class="nf3-md"><app-i m="lookup" [s]="16" />{{ t('setup.field.master_detail', 'Master-detail: this record belongs to it, goes to the Recycle Bin with it and comes back with it.') }}</p>
             } @else if (field()) {
               <p class="nf3-md">{{ ondeleteSaid(form().ondelete) }}</p>
             } @else {
@@ -149,7 +149,7 @@ interface Form {
         }
         @switch (form().type) {
           @case ('formula') {
-            <div class="field"><label [for]="id + 'f'">Formula<crm-info text="A field goes in by its label without its spaces (Budget left as BudgetLeft), or with a press on it below. Functions are those of Salesforce: IF, AND, TODAY, TEXT, ROUND and more." /></label>
+            <div class="field"><label [for]="id + 'f'">Formula<app-info text="A field goes in by its label without its spaces (Budget left as BudgetLeft), or with a press on it below. Functions are those of Salesforce: IF, AND, TODAY, TEXT, ROUND and more." /></label>
               <app-formula [inputId]="id + 'f'" [rows]="3" help="value" [value]="form().formula" (valueChange)="set('formula', $event)" [fields]="insertable()" [error]="check()?.error" [pos]="check()?.pos" [ok]="check()?.gives ? 'Gives ' + givesWord(form().gives) : ''" />
             </div>
             @if (!field()) {
@@ -171,14 +171,14 @@ interface Form {
                   <select [id]="id + 'rf'" [value]="form().rollField" (change)="set('rollField', $any($event.target).value)"><option value="">Choose a field</option>@for (f of summable(); track f.name) {<option [value]="f.name">{{ f.label }}</option>}</select>
                 </div>
               }
-              <div class="field"><label [for]="id + 'rw'">Only where<crm-info text="A condition on each record counted, like ISPICKVAL(Status, &quot;Active&quot;). Leave it empty to take every one." /></label>
+              <div class="field"><label [for]="id + 'rw'">Only where<app-info text="A condition on each record counted, like ISPICKVAL(Status, &quot;Active&quot;). Leave it empty to take every one." /></label>
                 <input [id]="id + 'rw'" class="mono" [value]="form().rollFilter" (input)="set('rollFilter', $any($event.target).value)" placeholder="Every record" />
               </div>
             }
           }
           @case ('auto_number') {
             @if (!field()) {
-              <div class="field"><label [for]="id + 'n'">Format<crm-info text="Zeros in braces are the number: P-{0000} gives P-0001, P-0002." /></label><input [id]="id + 'n'" class="mono" [value]="form().format" (input)="set('format', $any($event.target).value)" /></div>
+              <div class="field"><label [for]="id + 'n'">Format<app-info text="Zeros in braces are the number: P-{0000} gives P-0001, P-0002." /></label><input [id]="id + 'n'" class="mono" [value]="form().format" (input)="set('format', $any($event.target).value)" /></div>
             }
           }
         }
@@ -188,24 +188,24 @@ interface Form {
             <ul class="vals" role="list">
               @for (v of form().values; track $index; let i = $index) {
                 <li [class.off]="!v.is_active" draggable="true" (dragstart)="drag = i" (dragover)="$event.preventDefault()" (drop)="drop(i)">
-                  <button type="button" class="vgrip" [attr.aria-label]="'Move ' + (v.label || 'value') + ' up or down with the arrow keys'" (keydown)="moveKey($event, i)"><crm-i m="drag" [s]="16" /></button>
-                  <button type="button" class="vsw" [attr.aria-label]="'Colour of ' + (v.label || 'value')" (click)="recolor(i)"><crm-swatch [c]="v.color" /></button>
+                  <button type="button" class="vgrip" [attr.aria-label]="'Move ' + (v.label || 'value') + ' up or down with the arrow keys'" (keydown)="moveKey($event, i)"><app-i m="drag" [s]="16" /></button>
+                  <button type="button" class="vsw" [attr.aria-label]="'Colour of ' + (v.label || 'value')" (click)="recolor(i)"><app-swatch [c]="v.color" /></button>
                   <input class="v" [value]="v.label" [attr.aria-label]="'Value ' + (i + 1)" (input)="relabel(i, $any($event.target).value)" (keydown.enter)="$event.preventDefault(); nextValue(i, $any($event.target))" />
                   @if (v.was && v.was !== v.label) {<span class="meta was-n" title="Records with it keep it, under the new name">was {{ v.was }}</span>}
-                  @if (twin(i); as w) {<span class="vtwin" role="status"><crm-i m="warns" [s]="14" />{{ t('setup.field.value_twin', 'Like {other}', { other: w }) }}</span>}
+                  @if (twin(i); as w) {<span class="vtwin" role="status"><app-i m="warns" [s]="14" />{{ t('setup.field.value_twin', 'Like {other}', { other: w }) }}</span>}
                   @if (field() && v.was) {
-                    <button type="button" class="vx" [attr.aria-label]="(v.is_active ? 'Retire ' : 'Bring back ') + v.label" [title]="v.is_active ? 'Retire: records keep it, nobody picks it again' : 'Bring back'" (click)="retire(i)"><crm-i [m]="v.is_active ? 'close' : 'undo'" [s]="12" [b]="true" /></button>
+                    <button type="button" class="vx" [attr.aria-label]="(v.is_active ? 'Retire ' : 'Bring back ') + v.label" [title]="v.is_active ? 'Retire: records keep it, nobody picks it again' : 'Bring back'" (click)="retire(i)"><app-i [m]="v.is_active ? 'close' : 'undo'" [s]="12" [b]="true" /></button>
                   } @else {
-                    <button type="button" class="vx" [attr.aria-label]="'Remove ' + (v.label || 'value')" (click)="drop(i, true)"><crm-i m="close" [s]="12" [b]="true" /></button>
+                    <button type="button" class="vx" [attr.aria-label]="'Remove ' + (v.label || 'value')" (click)="drop(i, true)"><app-i m="close" [s]="12" [b]="true" /></button>
                   }
                 </li>
               }
-              <li class="add"><button type="button" (click)="addValue()"><crm-i m="add" [s]="12" [b]="true" />Value</button><span class="meta vkey"><crm-swatch c="v1" />{{ t('setup.field.swatch_says', 'Press a square to colour a value') }}</span></li>
+              <li class="add"><button type="button" (click)="addValue()"><app-i m="add" [s]="12" [b]="true" />Value</button><span class="meta vkey"><app-swatch c="v1" />{{ t('setup.field.swatch_says', 'Press a square to colour a value') }}</span></li>
             </ul>
             @if (twins()) {<p class="meta vtwin-s" role="status">{{ t('setup.field.twins_said', 'Two values differ only in capitals or spaces. Both are kept if you save; remove one if it is a slip.') }}</p>}
           </div>
           @if (controls().length) {
-            <div class="field"><label [for]="id + 'c'">Values shown by<crm-info text="Pick a field, then tick which of these values show for each of its values." /></label>
+            <div class="field"><label [for]="id + 'c'">Values shown by<app-info text="Pick a field, then tick which of these values show for each of its values." /></label>
               <select [id]="id + 'c'" [value]="form().controlling" (change)="set('controlling', $any($event.target).value)"><option value="">Always every value</option>@for (c of controls(); track c.name) {<option [value]="c.name">{{ c.label }}</option>}</select>
             </div>
             @if (controller(); as c) {
@@ -231,15 +231,15 @@ interface Form {
               @if (stages().length) {<button type="button" role="radio" [attr.aria-checked]="form().required === 'stage'" [class.on]="form().required === 'stage'" [disabled]="owned()" (click)="set('required', 'stage')">From a stage</button>}
             </div>
             @if (owned()) {<span class="meta">{{ t('setup.field.md_required', 'Always: each one belongs to its {object, lower}.', { object: api.object(form().lookup)?.label ?? t('setup.field.record', 'record') }) }}</span>}
-            @if (form().required !== 'stage' && reminder(); as st) {<span class="meta nf3-why"><crm-needs kind="reminds">{{ t('setup.field.reminder', '{stage} only reminds of it: set in Pipelines', { stage: st }) }}</crm-needs></span>}
+            @if (form().required !== 'stage' && reminder(); as st) {<span class="meta nf3-why"><app-needs kind="reminds">{{ t('setup.field.reminder', '{stage} only reminds of it: set in Pipelines', { stage: st }) }}</app-needs></span>}
             @if (form().required === 'stage') {
               <div class="stagepicks" role="radiogroup" aria-label="From which stage">
-                @for (s of stages(); track s.id) {<button type="button" class="chip" role="radio" [attr.aria-checked]="form().stage === s.id" [class.on]="form().stage === s.id" (click)="set('stage', s.id)"><crm-stage [n]="api.dashes(s.id)" />{{ s.name }}</button>}
+                @for (s of stages(); track s.id) {<button type="button" class="chip" role="radio" [attr.aria-checked]="form().stage === s.id" [class.on]="form().stage === s.id" (click)="set('stage', s.id)"><app-stage [n]="api.dashes(s.id)" />{{ s.name }}</button>}
               </div>
             }
           </div>
           @if (uniqueable()) {
-            <label class="nf3-sw"><span><crm-i m="yes" [s]="16" [b]="true" />No two the same<crm-info text="No two records may hold the same value." /></span><input type="checkbox" role="switch" class="swi" [checked]="form().unique" (change)="set('unique', $any($event.target).checked)" /></label>
+            <label class="nf3-sw"><span><app-i m="yes" [s]="16" [b]="true" />No two the same<app-info text="No two records may hold the same value." /></span><input type="checkbox" role="switch" class="swi" [checked]="form().unique" (change)="set('unique', $any($event.target).checked)" /></label>
           }
         }
 
@@ -260,7 +260,7 @@ interface Form {
                     </span>
                   </li>
                   @if (leaks(r).length) {
-                    <li class="nf3-leak" role="status"><span><crm-i m="late" [s]="16" [b]="true" />{{ roleTitle(r) }} still sees {{ refWords(leaks(r), object().name) }}</span>
+                    <li class="nf3-leak" role="status"><span><app-i m="late" [s]="16" [b]="true" />{{ roleTitle(r) }} still sees {{ refWords(leaks(r), object().name) }}</span>
                       <label class="nf3-also"><input type="checkbox" role="switch" class="swi" [checked]="!!alsoHide()[r]" [attr.aria-label]="'Hide them from ' + roleTitle(r) + ' too'" (change)="hideToo(r, $any($event.target).checked)" /><span>Hide them too</span></label>
                     </li>
                   }
@@ -271,9 +271,9 @@ interface Form {
         }
 
         @if (typed()) {
-          <label class="nf3-sw"><span><crm-i m="history" [s]="16" />Keep history</span><input type="checkbox" role="switch" class="swi" [checked]="form().tracked" (change)="set('tracked', $any($event.target).checked)" /></label>
-          <label class="nf3-sw"><span><crm-i m="filters" [s]="16" />Filtered often<crm-info text="Lists and reports that filter or sort by it answer faster: it is given an index, which is made in the background." /></span><input type="checkbox" role="switch" class="swi" [checked]="form().indexed" (change)="set('indexed', $any($event.target).checked)" /></label>
-          <div class="field"><label [for]="id + 'd'">Starts as<crm-info text="What a new record holds, unless someone types another. A formula starts with =, like =TODAY() + 30." /></label><input [id]="id + 'd'" [value]="form().fallback" (input)="set('fallback', $any($event.target).value)" placeholder="Nothing" [class.invalid]="said('default_value')" /></div>
+          <label class="nf3-sw"><span><app-i m="history" [s]="16" />Keep history</span><input type="checkbox" role="switch" class="swi" [checked]="form().tracked" (change)="set('tracked', $any($event.target).checked)" /></label>
+          <label class="nf3-sw"><span><app-i m="filters" [s]="16" />Filtered often<app-info text="Lists and reports that filter or sort by it answer faster: it is given an index, which is made in the background." /></span><input type="checkbox" role="switch" class="swi" [checked]="form().indexed" (change)="set('indexed', $any($event.target).checked)" /></label>
+          <div class="field"><label [for]="id + 'd'">Starts as<app-info text="What a new record holds, unless someone types another. A formula starts with =, like =TODAY() + 30." /></label><input [id]="id + 'd'" [value]="form().fallback" (input)="set('fallback', $any($event.target).value)" placeholder="Nothing" [class.invalid]="said('default_value')" /></div>
         }
         @if (!field() && object().sections?.length) {
           <div class="field"><span class="field-label">On the page</span>
@@ -287,13 +287,13 @@ interface Form {
             </div>
           </div>
         }
-        <div class="field"><label [for]="id + 'h'">Help<crm-info text="Shown behind an (i) beside the field." /></label><input [id]="id + 'h'" [value]="form().help" (input)="set('help', $any($event.target).value)" placeholder="None" /></div>
+        <div class="field"><label [for]="id + 'h'">Help<app-info text="Shown behind an (i) beside the field." /></label><input [id]="id + 'h'" [value]="form().help" (input)="set('help', $any($event.target).value)" placeholder="None" /></div>
 
-        @if (sample()) {<div class="nf3-prev" aria-label="How it will look"><span class="meta">{{ form().label || 'Label' }}@if (form().required === 'always') {<crm-req />}</span>@if (sample()) {<span class="pv" [attr.title]="check()?.sample_of ? 'On ' + check()!.sample_of : null">{{ sample() }}</span>}</div>}
+        @if (sample()) {<div class="nf3-prev" aria-label="How it will look"><span class="meta">{{ form().label || 'Label' }}@if (form().required === 'always') {<app-req />}</span>@if (sample()) {<span class="pv" [attr.title]="check()?.sample_of ? 'On ' + check()!.sample_of : null">{{ sample() }}</span>}</div>}
 
-        @if (problem()) {<p class="form-error" role="alert"><crm-i m="late" [s]="18" />{{ problem() }}</p>}
+        @if (problem()) {<p class="form-error" role="alert"><app-i m="late" [s]="18" />{{ problem() }}</p>}
       </div>
-      <crm-dialog [open]="!!field()?.is_custom && removing()" (closed)="removing.set(false)">
+      <app-dialog [open]="!!field()?.is_custom && removing()" (closed)="removing.set(false)">
         <h2 head>Remove {{ field()?.label }}?</h2>
         <div class="dialog-body rm-q">
           @if (breaks().length) {
@@ -303,10 +303,10 @@ interface Form {
           <p class="meta">It waits 30 days in the Recycle Bin, then goes with every value. Until then it comes back in one press.</p>
         </div>
         <footer class="dialog-foot"><button type="button" class="btn" (click)="removing.set(false)">Keep it</button><button type="button" class="btn ink" [disabled]="busy()" (click)="remove()">Remove</button></footer>
-      </crm-dialog>
+      </app-dialog>
       @if (!removing()) {
         <div class="nf3-f">
-          @if (field()?.is_custom) {<button type="button" class="btn quiet rm" (click)="askRemove()"><crm-i m="delete" [s]="16" />Remove</button>}
+          @if (field()?.is_custom) {<button type="button" class="btn quiet rm" (click)="askRemove()"><app-i m="delete" [s]="16" />Remove</button>}
           @if (missing(); as m) {<span class="meta nf3-why" role="status">{{ m }}</span>}
           <button type="button" class="btn quiet hide-phone" (click)="leave()">Cancel</button>
           <button type="button" class="btn primary" [disabled]="busy() || !ready()" (click)="save()">{{ field() ? 'Save' : 'Add field' }}</button>
@@ -451,7 +451,7 @@ export class FieldPanel {
 
   /** Escape closes the innermost thing open: an ask first; a panel with typing in it asks before it closes. */
   protected escape(e: Event) {
-    if ((e.target as HTMLElement).closest('crm-dialog, .cpop')) return;
+    if ((e.target as HTMLElement).closest('app-dialog, .cpop')) return;
     e.stopPropagation();
     if (this.asking()) return this.asking.set(false);
     if (!this.dirty()) return this.closed.emit();

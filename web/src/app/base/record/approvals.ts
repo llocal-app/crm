@@ -28,7 +28,7 @@ export class ApprovalsApi {
  * and that the record can't be changed until they answer.
  */
 @Component({
-  selector: 'crm-approvals',
+  selector: 'app-approvals',
   imports: [Face, Glyph, Late, RouterLink, Status, Tile, Was],
   styleUrl: './approvals.css',
   encapsulation: ViewEncapsulation.None,
@@ -36,40 +36,40 @@ export class ApprovalsApi {
     @for (a of list(); track a.id) {
       @if (small()) {
         <section class="apv small" aria-label="Asked of you">
-          <crm-face [name]="a['requested_by.name'] ?? a.flow" size="sm" />
+          <app-face [name]="a['requested_by.name'] ?? a.flow" size="sm" />
           <a class="apv-l" [routerLink]="['/o', a.object, a.record_id]" [title]="a.request ?? ''"><b>{{ first(a['requested_by.name'] ?? a.flow ?? 'A flow') }}</b> asks: <span class="apv-n">{{ a.name || 'a record' }}</span>@for (c of changes(a); track c.label) {<span class="apv-to"> → {{ c.is }}</span>}</a>
           <button type="button" class="btn sm" [disabled]="busy() === a.id" (click)="answer(a, false, '')">Decline</button><button type="button" class="btn sm primary" [disabled]="busy() === a.id" (click)="answer(a, true, '')">Approve</button>
-          @if (said()[a.id]; as s) {<crm-late>{{ s }}</crm-late>}
+          @if (said()[a.id]; as s) {<app-late>{{ s }}</app-late>}
         </section>
       } @else if (!record() || a.is_yours) {
         <section class="apv" [class.small]="small()" aria-label="Asked of you">
-          <p class="apv-h"><crm-face [name]="a['requested_by.name'] ?? a.flow" /><span><b>{{ a['requested_by.name'] ?? a.flow ?? 'A flow' }}</b> asks {{ mine(a) ? 'you' : whom(a) }} to approve</span><time class="meta">{{ when(a.requested_at) }}</time></p>
+          <p class="apv-h"><app-face [name]="a['requested_by.name'] ?? a.flow" /><span><b>{{ a['requested_by.name'] ?? a.flow ?? 'A flow' }}</b> asks {{ mine(a) ? 'you' : whom(a) }} to approve</span><time class="meta">{{ when(a.requested_at) }}</time></p>
           @if (a.request) {<h3 class="apv-t">{{ a.request }}</h3>}
           @if (!record()) {
-            <a class="apv-r" [routerLink]="['/o', a.object, a.record_id]"><crm-tile [object]="a.object" size="xs" /><span class="apv-n">{{ a.name || 'A record you can’t open' }}</span>@if (a.figure != null) {<b class="apv-f">{{ api.money(a.figure) }}</b>}</a>
+            <a class="apv-r" [routerLink]="['/o', a.object, a.record_id]"><app-tile [object]="a.object" size="xs" /><span class="apv-n">{{ a.name || 'A record you can’t open' }}</span>@if (a.figure != null) {<b class="apv-f">{{ api.money(a.figure) }}</b>}</a>
           }
           @if (changes(a); as cs) {
             @if (cs.length) {
               <ul class="apv-c" aria-label="The change it asks about">
-                @for (c of cs; track c.label) {<li><span class="meta">{{ c.label }}</span><crm-was [old]="c.was">{{ c.is }}</crm-was></li>}
+                @for (c of cs; track c.label) {<li><span class="meta">{{ c.label }}</span><app-was [old]="c.was">{{ c.is }}</app-was></li>}
               </ul>
             }
           }
           <div class="apv-a"><input #note placeholder="Add a note" [attr.aria-label]="'A note with your answer about ' + (a.name ?? 'this record')" (keydown.enter)="answer(a, true, note.value)" />
             <button type="button" class="btn" [disabled]="busy() === a.id" (click)="answer(a, false, note.value)">Decline</button><button type="button" class="btn primary" [disabled]="busy() === a.id" (click)="answer(a, true, note.value)">Approve</button></div>
-          @if (said()[a.id]; as s) {<crm-late>{{ s }}</crm-late>}
+          @if (said()[a.id]; as s) {<app-late>{{ s }}</app-late>}
         </section>
       } @else {
         <section class="apv waits" aria-label="Waiting for approval">
-          <p class="apv-h"><crm-face [name]="whom(a)" [yours]="true" /><span>Waiting for <b>{{ whom(a) }}</b> to approve <span class="meta">since {{ since(a.requested_at) }}</span></span><crm-status tone="pending">Needs approval</crm-status></p>
+          <p class="apv-h"><app-face [name]="whom(a)" [yours]="true" /><span>Waiting for <b>{{ whom(a) }}</b> to approve <span class="meta">since {{ since(a.requested_at) }}</span></span><app-status tone="pending">Needs approval</app-status></p>
           @if (changes(a); as cs) {
             @if (cs.length) {
               <ul class="apv-c" aria-label="The change that waits">
-                @for (c of cs; track c.label) {<li><span class="meta">{{ c.label }}</span><crm-was [old]="c.was">{{ c.is }}</crm-was></li>}
+                @for (c of cs; track c.label) {<li><span class="meta">{{ c.label }}</span><app-was [old]="c.was">{{ c.is }}</app-was></li>}
               </ul>
             }
           }
-          <p class="apv-w"><crm-i m="blocks" [s]="14" />It can’t be changed until {{ a.approver_team_id ? 'one of them answers' : first(whom(a)) + ' answers' }}.</p>
+          <p class="apv-w"><app-i m="blocks" [s]="14" />It can’t be changed until {{ a.approver_team_id ? 'one of them answers' : first(whom(a)) + ' answers' }}.</p>
         </section>
       }
     }

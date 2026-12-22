@@ -20,10 +20,10 @@ interface Step { key: string; name: string; at?: string; state: 'done' | 'now' |
  * the link once sent, Mark won once accepted. Send opens the mail that carries it, with the link
  * to copy beside it; the link's own panel copies it, withdraws it, or mails it again.
  *
- *   <crm-quote-life [rec]="r" [may]="mayChange()" [tick]="tick()" (act)="quoteAct.set($event)" (lines)="tab.set('details')" />
+ *   <app-quote-life [rec]="r" [may]="mayChange()" [tick]="tick()" (act)="quoteAct.set($event)" (lines)="tab.set('details')" />
  */
 @Component({
-  selector: 'crm-quote-life',
+  selector: 'app-quote-life',
   encapsulation: ViewEncapsulation.None,
   imports: [Glyph, Info, MailComposer, NgTemplateOutlet, Pop],
   styleUrl: './quote-life.css',
@@ -32,50 +32,50 @@ interface Step { key: string; name: string; at?: string; state: 'done' | 'now' |
       <ol class="pth" [attr.aria-label]="t('quote_life.life', 'Where the quote is')">
         @for (s of steps(); track s.key) {
           <li class="ps" [class.done]="s.state === 'done'" [class.now]="s.state === 'now' && !s.end" [class.good]="s.end === 'good' && s.state === 'now'" [class.bad]="s.end === 'bad' && s.state === 'now'" [class.ran]="s.end === 'ran' && s.state === 'now'" [attr.aria-current]="s.state === 'now' ? 'step' : null">
-            <b>@if (s.state === 'done' || s.end === 'good' && s.state === 'now') {<crm-i m="done" [s]="14" [b]="true" />}{{ s.name }}</b>@if (s.at) {<small>{{ s.at }}</small>}
+            <b>@if (s.state === 'done' || s.end === 'good' && s.state === 'now') {<app-i m="done" [s]="14" [b]="true" />}{{ s.name }}</b>@if (s.at) {<small>{{ s.at }}</small>}
           </li>
         }
       </ol>
       @if (answer(); as a) {
         @if (a.answer === 'accepted') {
-          <div class="ql-note good" role="status"><crm-i m="done" [s]="18" /><span class="grow">{{ t('quote_life.accepted_by_on', 'Accepted by {name}, {when}', { name: a.answered_by ?? '', when: when(a.answered_at) }) }}</span>
-            @if (a.answered_from) {<crm-info [text]="t('quote_life.accepted_from', 'Typed their name and accepted on the quote’s page, from {address}.', { address: a.answered_from })" />}
+          <div class="ql-note good" role="status"><app-i m="done" [s]="18" /><span class="grow">{{ t('quote_life.accepted_by_on', 'Accepted by {name}, {when}', { name: a.answered_by ?? '', when: when(a.answered_at) }) }}</span>
+            @if (a.answered_from) {<app-info [text]="t('quote_life.accepted_from', 'Typed their name and accepted on the quote’s page, from {address}.', { address: a.answered_from })" />}
           </div>
         } @else {
-          <div class="ql-note" role="status"><crm-i m="close" [s]="18" /><span class="grow">{{ t('quote_life.declined_when', 'Declined {when}', { when: when(a.answered_at) }) }}</span>@if (a.reason) {<crm-info [text]="a.reason" />}</div>
+          <div class="ql-note" role="status"><app-i m="close" [s]="18" /><span class="grow">{{ t('quote_life.declined_when', 'Declined {when}', { when: when(a.answered_at) }) }}</span>@if (a.reason) {<app-info [text]="a.reason" />}</div>
         }
       } @else if (life()?.changed && sent()) {
-        <div class="ql-note warn" role="status"><crm-i m="edit" [s]="18" /><span class="grow">{{ t('quote_life.changed', 'Changed since it was sent. Send it again so it can be accepted.') }}</span></div>
+        <div class="ql-note warn" role="status"><app-i m="edit" [s]="18" /><span class="grow">{{ t('quote_life.changed', 'Changed since it was sent. Send it again so it can be accepted.') }}</span></div>
       } @else if (sent()?.withdrawn_at) {
-        <div class="ql-note" role="status"><crm-i m="undo" [s]="18" /><span class="grow">{{ t('quote_life.withdrawn_when', 'Withdrawn {when}', { when: when(sent()!.withdrawn_at) }) }}</span></div>
+        <div class="ql-note" role="status"><app-i m="undo" [s]="18" /><span class="grow">{{ t('quote_life.withdrawn_when', 'Withdrawn {when}', { when: when(sent()!.withdrawn_at) }) }}</span></div>
       }
       @if (sent(); as v) {
         @if (v.views || v.questions || (life()?.versions?.length ?? 0) > 1) {
           <p class="ql-facts">
-            @if (v.views) {<span><crm-i m="web" [s]="14" />@if (v.viewed_at) {{{ t('quote_life.views', '{n, plural, one {Opened once} other {Opened # times}}', { n: v.views }) }}} @else {{{ t('quote_life.views_late', '{n, plural, one {Opened once, after it ran out} other {Opened # times, after it ran out}}', { n: v.views }) }}}</span>}
-            @if (v.questions) {<span><crm-i m="ask" [s]="14" />{{ t('quote_life.questions', '{n, plural, one {# question} other {# questions}}', { n: v.questions }) }}</span>}
-            @if ((life()?.versions?.length ?? 0) > 1) {<span><crm-i m="history" [s]="14" />{{ t('quote_life.version', 'Version {n}', { n: v.n }) }}</span>}
+            @if (v.views) {<span><app-i m="web" [s]="14" />@if (v.viewed_at) {{{ t('quote_life.views', '{n, plural, one {Opened once} other {Opened # times}}', { n: v.views }) }}} @else {{{ t('quote_life.views_late', '{n, plural, one {Opened once, after it ran out} other {Opened # times, after it ran out}}', { n: v.views }) }}}</span>}
+            @if (v.questions) {<span><app-i m="ask" [s]="14" />{{ t('quote_life.questions', '{n, plural, one {# question} other {# questions}}', { n: v.questions }) }}</span>}
+            @if ((life()?.versions?.length ?? 0) > 1) {<span><app-i m="history" [s]="14" />{{ t('quote_life.version', 'Version {n}', { n: v.n }) }}</span>}
           </p>
         }
       }
       @if (gap(); as g) {
-        <div class="ql-note" role="status"><crm-i m="quote" [s]="18" /><span class="grow">{{ t('quote_life.deal_differs', 'The deal says {deal}; this quote comes to {quote} before tax and shipping, which is what a deal’s amount counts.', { deal: api.money(g.deal), quote: api.money(g.quote) }) }}</span>
+        <div class="ql-note" role="status"><app-i m="quote" [s]="18" /><span class="grow">{{ t('quote_life.deal_differs', 'The deal says {deal}; this quote comes to {quote} before tax and shipping, which is what a deal’s amount counts.', { deal: api.money(g.deal), quote: api.money(g.quote) }) }}</span>
           @if (g.may) {<button type="button" class="btn sm" (click)="match(g.quote)">{{ t('quote_life.deal_match', 'Make the deal {amount}', { amount: api.money(g.quote) }) }}</button>}
         </div>
       }
-      @if (sent() && !sent()!.withdrawn_at && !life()?.changed) {<p class="ql-see"><button type="button" class="btn quiet sm" (click)="see()"><crm-i m="out" [s]="16" />{{ t('quote_life.see_as_customer', 'See it as the customer') }}</button></p>}
+      @if (sent() && !sent()!.withdrawn_at && !life()?.changed) {<p class="ql-see"><button type="button" class="btn quiet sm" (click)="see()"><app-i m="out" [s]="16" />{{ t('quote_life.see_as_customer', 'See it as the customer') }}</button></p>}
       @if (inline()) {<div class="ql-inline"><ng-container *ngTemplateOutlet="sendT" /></div>}
-      <button type="button" class="ql-sum" (click)="lines.emit()"><span>{{ t('quote_life.lines_count', '{n, plural, one {# line} other {# lines}}', { n: count() }) }}</span><span class="grow"></span>@if (total() != null) {<b>{{ api.money(total()!, true) }}</b>}<crm-i m="go" [s]="14" [b]="true" /></button>
+      <button type="button" class="ql-sum" (click)="lines.emit()"><span>{{ t('quote_life.lines_count', '{n, plural, one {# line} other {# lines}}', { n: count() }) }}</span><span class="grow"></span>@if (total() != null) {<b>{{ api.money(total()!, true) }}</b>}<app-i m="go" [s]="14" [b]="true" /></button>
     </div>
-    <crm-pop #sender look="pop" align="right" [label]="t('quote_life.send', 'Send')">
+    <app-pop #sender look="pop" align="right" [label]="t('quote_life.send', 'Send')">
       @if (sender.open()) {<ng-container *ngTemplateOutlet="sendT" />}
-    </crm-pop>
+    </app-pop>
     <ng-template #sendT>
       @if (writing()) {
         <!-- Send writes the mail that carries the quote: on its opportunity, to its contact, its PDF attached and its link put in as it goes. -->
         <div class="ql-send ql-mail">
-          <div class="cmpf cmpf-mail"><crm-mail [object]="on().object" [id]="on().id" [people]="people()" [quote]="rec()['id']" (done)="mailed()" (closed)="shut()" /></div>
-          <p class="ql-or"><button type="button" class="btn quiet sm" (click)="copy()"><crm-i m="link" [s]="16" />{{ t('quote_life.copy_instead', 'Copy the customer’s link instead') }}</button></p>
+          <div class="cmpf cmpf-mail"><app-mail [object]="on().object" [id]="on().id" [people]="people()" [quote]="rec()['id']" (done)="mailed()" (closed)="shut()" /></div>
+          <p class="ql-or"><button type="button" class="btn quiet sm" (click)="copy()"><app-i m="link" [s]="16" />{{ t('quote_life.copy_instead', 'Copy the customer’s link instead') }}</button></p>
         </div>
       } @else {
         <div class="ql-send">
@@ -83,8 +83,8 @@ interface Step { key: string; name: string; at?: string; state: 'done' | 'now' |
           <p class="meta">{{ t('quote_life.send_how', 'Copy the link into your mail. They open it, ask, and accept or decline there.') }}</p>
           <div class="row">
             @if (sent() && !sent()!.withdrawn_at && !answer()) {<button type="button" class="btn quiet sm" (click)="withdraw()">{{ t('quote_life.withdraw', 'Withdraw') }}</button>}
-            <button type="button" class="btn sm" (click)="writing.set(true)"><crm-i m="mail" [s]="16" />{{ t('quote_life.mail_again', 'Email it again') }}</button>
-            <button type="button" class="btn primary sm" (click)="copy()"><crm-i m="link" [s]="16" />{{ t('quote_life.copy_link', 'Copy the customer’s link') }}</button>
+            <button type="button" class="btn sm" (click)="writing.set(true)"><app-i m="mail" [s]="16" />{{ t('quote_life.mail_again', 'Email it again') }}</button>
+            <button type="button" class="btn primary sm" (click)="copy()"><app-i m="link" [s]="16" />{{ t('quote_life.copy_link', 'Copy the customer’s link') }}</button>
           </div>
         </div>
       }

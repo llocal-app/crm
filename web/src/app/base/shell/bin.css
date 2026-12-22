@@ -8,10 +8,10 @@
 .b-who{display:inline-flex;align-items:center;gap:8px;min-width:0;color:var(--ink-soft);white-space:nowrap;overflow:hidden}
 .b-d{text-align:right;color:var(--ink-mute);font-size:var(--m);white-space:nowrap}
 .b-left{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
-.b-left crm-share{width:48px}
+.b-left app-share{width:48px}
 @media (max-width:639.98px){
   .binrow{grid-template-columns:28px minmax(0,1fr) auto;grid-template-areas:"i t r" "i l r";gap:4px 12px;padding-block:10px}
-  .binrow crm-tile{grid-area:i;align-self:start}
+  .binrow app-tile{grid-area:i;align-self:start}
   .b-t{grid-area:t}
   .b-t b,.b-t .meta{white-space:normal}
   .b-left{grid-area:l}

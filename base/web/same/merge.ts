@@ -26,10 +26,10 @@ const asked = ['email', 'phone', 'mobile', 'first_name', 'last_name', 'name', 'c
  * first the other one (the records the rules say look like it are offered before anything is
  * typed), then the picture of what will be, each differing value a press to flip, and Merge.
  *
- *   <crm-same-merge object="contact" [from]="rec" [other]="id" (merged)="go($event)" (closed)="merging.set(false)" />
+ *   <app-same-merge object="contact" [from]="rec" [other]="id" (merged)="go($event)" (closed)="merging.set(false)" />
  */
 @Component({
-  selector: 'crm-same-merge',
+  selector: 'app-same-merge',
   imports: [Dialog, Glyph, Info, SamePair, Tile],
   encapsulation: ViewEncapsulation.None,
   styles: `.smg-find{display:grid;gap:8px}
@@ -45,8 +45,8 @@ const asked = ['email', 'phone', 'mobile', 'first_name', 'last_name', 'name', 'c
 .smg-bone{display:grid;gap:10px;padding:8px 0}
 .dialog-foot>.btn.quiet.smg-again.smg-again{display:inline-flex}`,
   template: `
-    <crm-dialog [open]="true" [wide]="true" (closed)="closed.emit()">
-      <ng-container head><crm-i m="merge" /><h2>{{ title() }}</h2></ng-container>
+    <app-dialog [open]="true" [wide]="true" (closed)="closed.emit()">
+      <ng-container head><app-i m="merge" /><h2>{{ title() }}</h2></ng-container>
       <div class="dialog-body smg-body">
         @if (!otherId()) {
           <div class="smg-find">
@@ -54,17 +54,17 @@ const asked = ['email', 'phone', 'mobile', 'first_name', 'last_name', 'name', 'c
             <div class="smg-list" role="listbox" [attr.aria-label]="plural()">
               @if (!q().trim() && likely().length) {<p class="smg-k">Looks the same</p>}
               @for (h of shown(); track h.id) {
-                <button type="button" class="smg-opt" role="option" aria-selected="false" (click)="otherId.set(h.id)"><crm-tile [object]="object()" size="sm" /><span><b>{{ called(h.name) }}</b></span></button>
+                <button type="button" class="smg-opt" role="option" aria-selected="false" (click)="otherId.set(h.id)"><app-tile [object]="object()" size="sm" /><span><b>{{ called(h.name) }}</b></span></button>
               } @empty {
                 <p class="smg-none">{{ q().trim() ? 'Nothing by that name' : 'Type a name to find it' }}</p>
               }
             </div>
           </div>
         } @else {
-          @if (wrong()) {<p class="form-error" role="alert"><crm-i m="late" [s]="18" />{{ wrong() }}</p>}
+          @if (wrong()) {<p class="form-error" role="alert"><app-i m="late" [s]="18" />{{ wrong() }}</p>}
           @if (plan(); as p) {
-            <crm-same-pair [object]="object()" [recs]="recs()" [plan]="p" [(keep)]="keep" [(picks)]="picks" />
-            <p class="smg-undo"><crm-i m="undo" [s]="14" />Undo for 30 days<crm-info [text]="undoSays" /></p>
+            <app-same-pair [object]="object()" [recs]="recs()" [plan]="p" [(keep)]="keep" [(picks)]="picks" />
+            <p class="smg-undo"><app-i m="undo" [s]="14" />Undo for 30 days<app-info [text]="undoSays" /></p>
           } @else if (!wrong()) {
             <div class="smg-bone" role="status" aria-label="Loading">@for (w of [70, 90, 60, 80]; track $index) {<span class="skel" [style.width.%]="w"></span>}</div>
           }
@@ -75,13 +75,13 @@ const asked = ['email', 'phone', 'mobile', 'first_name', 'last_name', 'name', 'c
         <span class="grow"></span>
         @if (asking()) {
           <button type="button" class="btn quiet" (click)="asking.set(false)">{{ t('same.back', 'Back') }}</button>
-          <button type="button" class="btn primary" [disabled]="busy()" (click)="merge()"><crm-i m="merge" [s]="18" />{{ t('same.confirm', 'Keep {kept}, merge {gone} into it', { kept: called(stays()?.['name']), gone: called(goes()?.['name']) }) }}</button>
+          <button type="button" class="btn primary" [disabled]="busy()" (click)="merge()"><app-i m="merge" [s]="18" />{{ t('same.confirm', 'Keep {kept}, merge {gone} into it', { kept: called(stays()?.['name']), gone: called(goes()?.['name']) }) }}</button>
         } @else {
           <button type="button" class="btn quiet" (click)="closed.emit()">Cancel</button>
-          <button type="button" class="btn primary" [disabled]="!plan() || busy()" (click)="asking.set(true)"><crm-i m="merge" [s]="18" />Merge</button>
+          <button type="button" class="btn primary" [disabled]="!plan() || busy()" (click)="asking.set(true)"><app-i m="merge" [s]="18" />Merge</button>
         }
       </footer>
-    </crm-dialog>
+    </app-dialog>
   `,
 })
 export class SameMerge {

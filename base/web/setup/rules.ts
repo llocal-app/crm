@@ -30,7 +30,7 @@ interface Rule { id?: number; name: string; criteria: string; message: string; f
     @if (editing(); as r) {
       <form class="card rulef" (submit)="$event.preventDefault(); save()" aria-label="Rule">
         <div class="field"><label for="ru-n">Name</label><input id="ru-n" [value]="r.name" (input)="set('name', $any($event.target).value)" placeholder="Amount only goes up" autofocus /></div>
-        <div class="field"><span class="field-label" id="ru-c-l"><crm-i m="blocks" [s]="14" />Stop the save when<crm-info text="Said in words: a field, what it is, and a value. A save that meets it is stopped, and its sentence is shown. Write a formula for anything the words can’t say." /></span>
+        <div class="field"><span class="field-label" id="ru-c-l"><app-i m="blocks" [s]="14" />Stop the save when<app-info text="Said in words: a field, what it is, and a value. A save that meets it is stopped, and its sentence is shown. Write a formula for anything the words can’t say." /></span>
           <app-condition inputId="ru-c" label="Stop the save when" [rows]="3" [object]="object()" [changes]="true" [value]="r.criteria" (valueChange)="set('criteria', $event)" [fields]="insertable()" [error]="check()?.error" [pos]="check()?.pos" [ok]="check() && !check()!.error ? 'Reads well' : ''" />
         </div>
         <div class="field"><label for="ru-m">Say</label><input id="ru-m" [value]="r.message" (input)="set('message', $any($event.target).value)" placeholder="What to change, in a sentence" /></div>
@@ -41,40 +41,40 @@ interface Rule { id?: number; name: string; criteria: string; message: string; f
           }
           <div class="ru-at" role="status" [attr.aria-label]="r.field ? t('rules.shows_beside', 'Shows beside {field}', { field: label(r.field) }) : t('rules.shows_top', 'Shows at the top of the form')">
             <span class="meta">{{ r.field ? t('rules.shows_beside', 'Shows beside {field}', { field: label(r.field) }) : t('rules.shows_top', 'Shows at the top of the form') }}</span>
-            <span class="ru-mock" aria-hidden="true">@if (r.field) {<b>{{ label(r.field) }}</b><i></i>}<crm-late>{{ r.message || t('rules.its_sentence', 'Its sentence') }}</crm-late></span>
+            <span class="ru-mock" aria-hidden="true">@if (r.field) {<b>{{ label(r.field) }}</b><i></i>}<app-late>{{ r.message || t('rules.its_sentence', 'Its sentence') }}</app-late></span>
           </div>
         </div>
         <div class="field try"><span class="field-label">Try it on {{ /^[aeiou]/i.test(object().label) ? 'an' : 'a' }} {{ object().label.toLowerCase() }}</span>
-          <crm-lookup [object]="object().name" [id]="sample()?.id ?? null" [name]="sample()?.name ?? null" (picked)="trySample($event)" />
+          <app-lookup [object]="object().name" [id]="sample()?.id ?? null" [name]="sample()?.name ?? null" (picked)="trySample($event)" />
           @if (tried(); as t) {
-            <p class="tried" [class.stops]="t === 'stops'" role="status">@if (t === 'stops') {<crm-i m="blocks" [s]="16" /><b>Stops</b> a save of {{ sample()!.name }}: “{{ r.message || 'its sentence' }}”} @else if (t === 'passes') {<crm-i m="done" [s]="16" [b]="true" />Lets a save of {{ sample()!.name }} through} @else {{{ t }}}</p>
+            <p class="tried" [class.stops]="t === 'stops'" role="status">@if (t === 'stops') {<app-i m="blocks" [s]="16" /><b>Stops</b> a save of {{ sample()!.name }}: “{{ r.message || 'its sentence' }}”} @else if (t === 'passes') {<app-i m="done" [s]="16" [b]="true" />Lets a save of {{ sample()!.name }} through} @else {{{ t }}}</p>
           }
         </div>
-        @if (problem()) {<p class="form-error" role="alert"><crm-i m="late" [s]="18" />{{ problem() }}</p>}
+        @if (problem()) {<p class="form-error" role="alert"><app-i m="late" [s]="18" />{{ problem() }}</p>}
         <div class="nf3-f">
-          @if (r.id) {<button type="button" class="btn quiet rm" (click)="remove(r)"><crm-i m="delete" [s]="16" />Remove</button>}
+          @if (r.id) {<button type="button" class="btn quiet rm" (click)="remove(r)"><app-i m="delete" [s]="16" />Remove</button>}
           <button type="button" class="btn quiet" (click)="editing.set(undefined)">Cancel</button>
           <button class="btn primary" [disabled]="!r.name.trim() || !r.criteria.trim() || !r.message.trim() || !!check()?.error || busy()">Save rule</button>
         </div>
       </form>
     } @else if (rules().length) {
-      <div class="rules-h"><span class="grow"></span><button type="button" class="btn sm primary" (click)="start()"><crm-i m="add" [s]="16" />New rule</button></div>
+      <div class="rules-h"><span class="grow"></span><button type="button" class="btn sm primary" (click)="start()"><app-i m="add" [s]="16" />New rule</button></div>
     }
     @if (rules().length) {
       <ul class="sheet rulel">
         @for (r of rules(); track r.id) {
           <li [class.off]="!r.is_active">
-            <crm-i m="blocks" [s]="18" />
+            <app-i m="blocks" [s]="18" />
             <button type="button" class="rl-t" (click)="start(r)"><b>{{ r.name }}</b><app-words class="rl-c" [words]="said(r.criteria)" [title]="r.criteria" />
               <span class="rl-m">“{{ r.message }}”@if (r.field) {<span class="meta"> · beside {{ label(r.field) }}</span>}</span>
-              @if (r.broken) {<crm-late>{{ r.broken }}</crm-late>}
+              @if (r.broken) {<app-late>{{ r.broken }}</app-late>}
             </button>
             <input type="checkbox" role="switch" class="swi" [checked]="r.is_active" [attr.aria-label]="r.name + ' is on'" (change)="toggle(r, $any($event.target).checked)" />
           </li>
         }
       </ul>
     } @else if (!editing()) {
-      <div class="state"><span class="lg"><crm-i m="rules" [s]="24" /></span><h2>No rules yet</h2><p>A rule stops a save that breaks it, and says why beside the field.</p><button type="button" class="btn primary" (click)="start()">New rule</button></div>
+      <div class="state"><span class="lg"><app-i m="rules" [s]="24" /></span><h2>No rules yet</h2><p>A rule stops a save that breaks it, and says why beside the field.</p><button type="button" class="btn primary" (click)="start()">New rule</button></div>
     }
   `,
 })

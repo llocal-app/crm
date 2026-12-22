@@ -45,7 +45,7 @@ export function zoneGroups(named: (zone: string) => string) {
             }
           </span>
           <span class="wk-t">@if (day(d); as h) {{{ t('week.from_to', '{from} – {to}', { from: clock(h.from_minute), to: clock(h.to_minute) }) }}} @else {{{ t('week.closed', 'Closed') }}}</span>
-          @if (day(d) && hours().length > 1) {<button type="button" class="btn quiet sm icon wk-copy" [attr.aria-label]="t('week.copy_from', 'The same hours on every working day as {day}', { day: long(d) })" [title]="t('week.copy', 'The same hours on every working day')" (click)="copyDay(d)"><crm-i m="copy" [s]="16" /></button>} @else {<span></span>}
+          @if (day(d) && hours().length > 1) {<button type="button" class="btn quiet sm icon wk-copy" [attr.aria-label]="t('week.copy_from', 'The same hours on every working day as {day}', { day: long(d) })" [title]="t('week.copy', 'The same hours on every working day')" (click)="copyDay(d)"><app-i m="copy" [s]="16" /></button>} @else {<span></span>}
         </div>
       }
     </div>

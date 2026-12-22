@@ -214,39 +214,39 @@ export function tell(l: AuditLine, api: Api): Told {
         <span class="au-who" role="group" [attr.aria-label]="t('audit.by', 'By')">
           <span class="meta">{{ t('audit.by', 'By') }}</span>
           <button type="button" class="au-p" [class.on]="!who()" [attr.aria-pressed]="!who()" (click)="who.set('')">{{ t('audit.everyone', 'Everyone') }}</button>
-          @for (p of people(); track p) {<button type="button" class="au-p" [class.on]="who() === p" [attr.aria-pressed]="who() === p" [attr.aria-label]="'Only ' + p" [title]="p" (click)="who.set(who() === p ? '' : p)"><crm-face [name]="p" size="sm" /><span>{{ first(p) }}</span></button>}
+          @for (p of people(); track p) {<button type="button" class="au-p" [class.on]="who() === p" [attr.aria-pressed]="who() === p" [attr.aria-label]="'Only ' + p" [title]="p" (click)="who.set(who() === p ? '' : p)"><app-face [name]="p" size="sm" /><span>{{ first(p) }}</span></button>}
         </span>
         <select class="au-part" aria-label="Which part of Setup" (change)="part.set($any($event.target).value)"><option value="">All of Setup</option>@for (a of areas(); track a) {<option [value]="a" [selected]="part() === a">{{ parts[a] ?? otherParts[a]?.() ?? a }}</option>}</select>
         <select class="au-part" aria-label="When" (change)="within.set(+$any($event.target).value)">@for (w of withins; track w[0]) {<option [value]="w[0]" [selected]="within() === w[0]">{{ w[1] }}</option>}</select>
       }
     </header>
-    @if (who(); as w) {<p class="au-only meta" role="status">{{ t('audit.only', 'Only {person}’s changes are shown', { person: w }) }}<button type="button" class="btn quiet sm" (click)="who.set('')"><crm-i m="close" [s]="14" />{{ t('audit.show_everyone', 'Show everyone’s') }}</button></p>}
+    @if (who(); as w) {<p class="au-only meta" role="status">{{ t('audit.only', 'Only {person}’s changes are shown', { person: w }) }}<button type="button" class="btn quiet sm" (click)="who.set('')"><app-i m="close" [s]="14" />{{ t('audit.show_everyone', 'Show everyone’s') }}</button></p>}
     @if (failed()) {
-      <div class="state" role="alert"><span class="lg"><crm-i m="failed" [s]="24" /></span><h2>The audit trail didn’t load</h2><p>{{ failed() }}</p><button type="button" class="btn" (click)="load()"><crm-i m="refresh" [s]="18" />Try again</button></div>
+      <div class="state" role="alert"><span class="lg"><app-i m="failed" [s]="24" /></span><h2>The audit trail didn’t load</h2><p>{{ failed() }}</p><button type="button" class="btn" (click)="load()"><app-i m="refresh" [s]="18" />Try again</button></div>
     } @else if (!lines()) {
       <div role="status" aria-label="Loading"><p class="au-day"><span class="skel" style="width:48px"></span></p><div class="sheet">@for (r of [0, 1, 2, 3]; track r) {<div class="skel-r"><span class="skel sq round"></span><span class="skel" [style.width.%]="30 + r * 7"></span><span class="grow"></span><span class="skel" style="width:44px"></span></div>}</div></div>
     } @else if (!lines()!.length) {
-      <div class="state"><span class="lg"><crm-i m="history" [s]="24" /></span><h2>No changes yet</h2><p>Every change to Setup is kept here: who, what and when.</p></div>
+      <div class="state"><span class="lg"><app-i m="history" [s]="24" /></span><h2>No changes yet</h2><p>Every change to Setup is kept here: who, what and when.</p></div>
     } @else {
       @for (d of days(); track d.day) {
         <h2 class="au-day">{{ d.day }}</h2>
         <ul class="sheet audit">
           @for (x of d.lines; track x.l.id) {
             <li [class.open]="open() === x.l.id">
-              @if (x.l.through) {<crm-agent [title]="'Through ' + x.l.through" />} @else {<crm-face [name]="x.l['user_id.name']" size="sm" />}
+              @if (x.l.through) {<app-agent [title]="'Through ' + x.l.through" />} @else {<app-face [name]="x.l['user_id.name']" size="sm" />}
               <div class="au-t">
                 <p><b>{{ x.l['user_id.name'] ?? 'Someone gone' }}</b> {{ x.t.verb }}
-                  @if (x.t.link) {<a class="rchip" [routerLink]="x.t.link" [queryParams]="x.t.query">@if (x.t.object) {<crm-tile [object]="x.t.object" size="xs" />} @else if (x.t.glyph) {<crm-i [m]="x.t.glyph" [s]="14" />}<span>{{ x.t.thing }}</span></a>} @else {@if (x.t.glyph) {<crm-i [m]="x.t.glyph" [s]="14" />}<b>{{ x.t.thing }}</b>}
+                  @if (x.t.link) {<a class="rchip" [routerLink]="x.t.link" [queryParams]="x.t.query">@if (x.t.object) {<app-tile [object]="x.t.object" size="xs" />} @else if (x.t.glyph) {<app-i [m]="x.t.glyph" [s]="14" />}<span>{{ x.t.thing }}</span></a>} @else {@if (x.t.glyph) {<app-i [m]="x.t.glyph" [s]="14" />}<b>{{ x.t.thing }}</b>}
                   @if (x.t.where) {<span class="meta">{{ x.t.where }}</span>}
                   @if (x.back) {<span class="meta">and back</span>}
                   @if (x.l.through) {<span class="meta">through {{ x.l.through }}</span>}
                 </p>
                 @if (open() === x.l.id) {
-                  <ul class="au-d">@for (c of x.t.changes; track c.what) {<li><span class="meta">{{ c.what }}</span>@if (c.steps) {<crm-steps [can]="c.steps[0]" /><crm-was [old]="stepsSaid(c.steps[0])"><crm-steps [can]="c.steps[1]" />{{ stepsSaid(c.steps[1]) }}</crm-was>} @else if (c.was === 'nothing') {<b>{{ c.now }}</b>} @else {<crm-was [old]="c.was!">{{ c.now }}</crm-was>}</li>}</ul>
+                  <ul class="au-d">@for (c of x.t.changes; track c.what) {<li><span class="meta">{{ c.what }}</span>@if (c.steps) {<app-steps [can]="c.steps[0]" /><app-was [old]="stepsSaid(c.steps[0])"><app-steps [can]="c.steps[1]" />{{ stepsSaid(c.steps[1]) }}</app-was>} @else if (c.was === 'nothing') {<b>{{ c.now }}</b>} @else {<app-was [old]="c.was!">{{ c.now }}</app-was>}</li>}</ul>
                 }
               </div>
               <time class="meta" [attr.datetime]="x.l.changed_at">{{ time(x.l.changed_at) }}</time>
-              @if (x.t.changes.length) {<button type="button" class="btn quiet icon au-x" [attr.aria-expanded]="open() === x.l.id" [attr.aria-label]="'What changed: ' + x.t.thing" (click)="open.set(open() === x.l.id ? 0 : x.l.id)"><crm-i m="opens" [s]="16" /></button>} @else {<span class="au-x"></span>}
+              @if (x.t.changes.length) {<button type="button" class="btn quiet icon au-x" [attr.aria-expanded]="open() === x.l.id" [attr.aria-label]="'What changed: ' + x.t.thing" (click)="open.set(open() === x.l.id ? 0 : x.l.id)"><app-i m="opens" [s]="16" /></button>} @else {<span class="au-x"></span>}
             </li>
           }
         </ul>

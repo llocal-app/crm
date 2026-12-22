@@ -46,9 +46,9 @@ const stamp = (d: Date) => d.toISOString().slice(0, 19) + 'Z';
       <h1>{{ title() }}</h1>
       @if (view() === 'month' && load().state === 'ready' && !busy() && !weeks().some(w => w.some(d => d.inMonth && d.events.length))) {<p class="cal-none hide-phone">Nothing this month@if (mayAdd()) {<button type="button" class="link" (click)="add(chosenDate())">Add one</button>}</p>}
       <div class="cal-nav">
-        <button type="button" class="btn icon" [attr.aria-label]="'Previous ' + view()" [title]="'Previous ' + view()" (click)="step(-1)"><crm-i m="back" [s]="18" /></button>
+        <button type="button" class="btn icon" [attr.aria-label]="'Previous ' + view()" [title]="'Previous ' + view()" (click)="step(-1)"><app-i m="back" [s]="18" /></button>
         <button type="button" class="btn" [class.off]="showsToday()" (click)="go({ date: null })">Today</button>
-        <button type="button" class="btn icon" [attr.aria-label]="'Next ' + view()" [title]="'Next ' + view()" (click)="step(1)"><crm-i m="go" [s]="18" /></button>
+        <button type="button" class="btn icon" [attr.aria-label]="'Next ' + view()" [title]="'Next ' + view()" (click)="step(1)"><app-i m="go" [s]="18" /></button>
       </div>
       <div class="seg" role="radiogroup" aria-label="Show">
         @for (v of views; track v) {<button type="button" role="radio" [class.on]="v === view()" [attr.aria-checked]="v === view()" (click)="go({ view: v === 'week' ? null : v })">{{ v.charAt(0).toUpperCase() + v.slice(1) }}</button>}
@@ -62,7 +62,7 @@ const stamp = (d: Date) => d.toISOString().slice(0, 19) + 'Z';
     </div>
 
     @if (load().state === 'failed') {
-      <crm-state m="failed" tone="bad" [line]="said() || 'The calendar didn’t load.'">@if (whose() === 'team') {<button type="button" class="btn" (click)="go({ whose: null })">Show mine</button>} @else {<button type="button" class="btn" (click)="read()"><crm-i m="refresh" [s]="18" />Try again</button>}</crm-state>
+      <app-state m="failed" tone="bad" [line]="said() || 'The calendar didn’t load.'">@if (whose() === 'team') {<button type="button" class="btn" (click)="go({ whose: null })">Show mine</button>} @else {<button type="button" class="btn" (click)="read()"><app-i m="refresh" [s]="18" />Try again</button>}</app-state>
     } @else {
       <div class="cal" [class.busy]="busy()" [attr.aria-busy]="busy()">
         @if (view() === 'month') {
@@ -81,7 +81,7 @@ const stamp = (d: Date) => d.toISOString().slice(0, 19) + 'Z';
                       }
                       @if (d.events.length > 3) {<li><button type="button" class="cal-more" (click)="$event.stopPropagation(); go({ view: 'day', date: d.key })">{{ d.events.length - 2 }} more</button></li>}
                     </ul>
-                    <button type="button" class="cal-add hide-phone" [attr.aria-label]="'New event on ' + dayLabel(d.date)" title="New event" (click)="$event.stopPropagation(); add(d.date)"><crm-i m="add" [s]="14" [b]="true" /></button>
+                    <button type="button" class="cal-add hide-phone" [attr.aria-label]="'New event on ' + dayLabel(d.date)" title="New event" (click)="$event.stopPropagation(); add(d.date)"><app-i m="add" [s]="14" [b]="true" /></button>
                   </div>
                 }
               }
@@ -127,14 +127,14 @@ const stamp = (d: Date) => d.toISOString().slice(0, 19) + 'Z';
                         [style.top.px]="p.top" [style.height.px]="p.height" [style.--lines]="lines(p.height)" [style.left]="'calc(' + (p.lane / p.lanes) * 100 + '% + 4px)'" [style.width]="'calc(' + 100 / p.lanes + '% - 8px)'"
                         [attr.aria-label]="p.ev.rec['subject'] + ', ' + range(p.ev) + (p.ev.rec['location'] ? ', ' + p.ev.rec['location'] : '')"
                         (click)="$event.stopPropagation(); open(p.ev, eb)">
-                        <b>@if (p.ev.rec['what_id'] != null) {<crm-tile [object]="p.ev.rec['what_id.object']" size="xs" />}<span>{{ p.ev.rec['subject'] }}</span></b><span>{{ clock(p.ev.start) }}@if (p.ev.rec['location']) { · {{ p.ev.rec['location'] }}}</span>
+                        <b>@if (p.ev.rec['what_id'] != null) {<app-tile [object]="p.ev.rec['what_id.object']" size="xs" />}<span>{{ p.ev.rec['subject'] }}</span></b><span>{{ clock(p.ev.start) }}@if (p.ev.rec['location']) { · {{ p.ev.rec['location'] }}}</span>
                       </button>
                     }
                     @if (d.today) {<i class="cal-now" [style.top.px]="nowTop()"></i>}
                   </div>
                 }
                 @if (view() === 'day' && load().state === 'ready' && !chosenEvents().length) {
-                  <button type="button" class="cal-free in" [style.top.px]="8 * hourPx" [style.height.px]="hourPx" [disabled]="!mayAdd()" (click)="add(chosenDate())"><crm-i m="event" [s]="18" /><span>Nothing planned.@if (mayAdd()) {{{ ' ' }}<span class="link">Add one</span>}</span></button>
+                  <button type="button" class="cal-free in" [style.top.px]="8 * hourPx" [style.height.px]="hourPx" [disabled]="!mayAdd()" (click)="add(chosenDate())"><app-i m="event" [s]="18" /><span>Nothing planned.@if (mayAdd()) {{{ ' ' }}<span class="link">Add one</span>}</span></button>
                 }
               </div>
             </div>
@@ -145,7 +145,7 @@ const stamp = (d: Date) => d.toISOString().slice(0, 19) + 'Z';
               @if (shown(); as e) {
                 <section class="card cal-pick" [attr.aria-label]="e.rec['subject']"><ng-container *ngTemplateOutlet="evT; context: { $implicit: e }" /></section>
               } @else if (load().state === 'ready') {
-                <button type="button" class="card cal-free" [disabled]="!mayAdd()" (click)="add(chosenDate())"><crm-i m="event" [s]="18" /><span>Nothing planned.@if (mayAdd()) {{{ ' ' }}<span class="link">Add one</span>}</span></button>
+                <button type="button" class="card cal-free" [disabled]="!mayAdd()" (click)="add(chosenDate())"><app-i m="event" [s]="18" /><span>Nothing planned.@if (mayAdd()) {{{ ' ' }}<span class="link">Add one</span>}</span></button>
               }
               <ng-container *ngTemplateOutlet="dayTasksT" />
             </aside>
@@ -155,20 +155,20 @@ const stamp = (d: Date) => d.toISOString().slice(0, 19) + 'Z';
 
         <section class="card cal-day only-phone" aria-labelledby="cal-day-h">
           <div class="card-h"><h2 id="cal-day-h">{{ view() === 'day' ? t('calendar.events', 'Events') : dayLabel(chosenDate()) }}</h2>
-            @if (mayAdd()) {<button type="button" class="btn quiet sm icon" [attr.aria-label]="'New event on ' + dayLabel(chosenDate())" title="New event" (click)="add(chosenDate())"><crm-i m="add" /></button>}
+            @if (mayAdd()) {<button type="button" class="btn quiet sm icon" [attr.aria-label]="'New event on ' + dayLabel(chosenDate())" title="New event" (click)="add(chosenDate())"><app-i m="add" /></button>}
           </div>
           @if (load().state === 'loading') {
             <span class="cal-load" aria-hidden="true"><span class="dots"><i></i><i></i><i></i></span></span>
             <ul role="status" aria-label="Loading">@for (r of [0, 1, 2]; track r) {<li class="cal-row"><span class="skel" [style.width.px]="52"></span><span class="skel" [style.width.%]="40 + r * 10"></span></li>}</ul>
           } @else if (!chosenEvents().length) {
-            <button type="button" class="cal-free" [disabled]="!mayAdd()" (click)="add(chosenDate())"><crm-i m="event" [s]="18" /><span>Nothing planned.@if (mayAdd()) {{{ ' ' }}<span class="link">Add one</span>}</span></button>
+            <button type="button" class="cal-free" [disabled]="!mayAdd()" (click)="add(chosenDate())"><app-i m="event" [s]="18" /><span>Nothing planned.@if (mayAdd()) {{{ ' ' }}<span class="link">Add one</span>}</span></button>
           } @else {
             <ul>
               @for (e of chosenEvents(); track e.rec['id']) {
                 <li><button type="button" class="cal-row" [class.past]="e.past" #rb (click)="open(e, rb)">
                   <time>@if (e.allDay) {All day} @else {{{ clock(e.start) }}<span class="meta">{{ span((e.end.getTime() - e.start.getTime()) / 60000) }}</span>}</time>
                   <span class="cal-rt"><b>{{ e.rec['subject'] }}</b>@if (sub(e); as s) {<span class="meta">{{ s }}</span>}</span>
-                  @if (e.theirs) {<crm-face [name]="e.rec['owner_id.name']" size="sm" />}
+                  @if (e.theirs) {<app-face [name]="e.rec['owner_id.name']" size="sm" />}
                 </button></li>
               }
             </ul>
@@ -182,29 +182,29 @@ const stamp = (d: Date) => d.toISOString().slice(0, 19) + 'Z';
     <ng-template #dayTasksT>
       @if (tasksOn(chosen()).length) {
         <section class="card cal-tasks" [attr.aria-label]="t('calendar.tasks', 'Tasks')">
-          <div class="card-h"><h2>{{ t('calendar.tasks', 'Tasks') }}</h2><crm-count [n]="tasksOn(chosen()).length" /></div>
+          <div class="card-h"><h2>{{ t('calendar.tasks', 'Tasks') }}</h2><app-count [n]="tasksOn(chosen()).length" /></div>
           <ul>
             @for (x of tasksOn(chosen()); track x['id']) {
-              <li><button type="button" class="tkb" [attr.aria-label]="t('calendar.task_done', 'Done: {task}', { task: x['subject'] })" (click)="tick(x)"><crm-task /></button><a class="cal-rt" [routerLink]="['/o', 'task', x['id']]"><b>{{ x['subject'] }}</b>@if (x['what_id.name'] ?? x['who_id.name']; as about) {<span class="meta">{{ about }}</span>}</a></li>
+              <li><button type="button" class="tkb" [attr.aria-label]="t('calendar.task_done', 'Done: {task}', { task: x['subject'] })" (click)="tick(x)"><app-task /></button><a class="cal-rt" [routerLink]="['/o', 'task', x['id']]"><b>{{ x['subject'] }}</b>@if (x['what_id.name'] ?? x['who_id.name']; as about) {<span class="meta">{{ about }}</span>}</a></li>
             }
           </ul>
         </section>
       }
     </ng-template>
-    <crm-pop #pop look="pop calpop" align="side" [label]="picked()?.rec?.['subject'] ?? null" (closed)="picked.set(undefined)">
+    <app-pop #pop look="pop calpop" align="side" [label]="picked()?.rec?.['subject'] ?? null" (closed)="picked.set(undefined)">
       @if (picked(); as e) {<ng-container *ngTemplateOutlet="evT; context: { $implicit: e }" />}
-    </crm-pop>
+    </app-pop>
     <ng-template #tkT let-day>@if (tasksOn(day).length; as n) {<span class="cal-tk" [title]="t('calendar.tasks_due', '{n, plural, one {# task due} other {# tasks due}}', { n })">@for (x of tasksOn(day).slice(0, 3); track x['id']) {<i></i>}@if (n > 3) {<small>{{ t('calendar.more_tasks', '+{n, number}', { n: n - 3 }) }}</small>}</span>}</ng-template>
     <ng-template #evT let-e>
       <div class="cp">
         <h2>{{ e.rec['subject'] }}</h2>
-        <p class="cp-when"><crm-i m="date" [s]="16" />{{ range(e) }}</p>
+        <p class="cp-when"><app-i m="date" [s]="16" />{{ range(e) }}</p>
         @if (e.rec['location']) {<p class="cp-where">{{ e.rec['location'] }}</p>}
-        @if (e.rec['what_id'] != null) {<a class="rchip" [routerLink]="['/o', e.rec['what_id.object'], e.rec['what_id']]"><crm-tile [object]="e.rec['what_id.object']" size="xs" /><span>{{ e.rec['what_id.name'] }}</span></a>}
+        @if (e.rec['what_id'] != null) {<a class="rchip" [routerLink]="['/o', e.rec['what_id.object'], e.rec['what_id']]"><app-tile [object]="e.rec['what_id.object']" size="xs" /><span>{{ e.rec['what_id.name'] }}</span></a>}
         @if (coming().length) {
           <ul class="cp-who" aria-label="Who is coming">
-            @if (hosts(e)) {<li><crm-face [name]="e.rec['owner_id.name']" size="sm" /><span>{{ e.rec['owner_id.name'] }}</span><span class="meta">{{ t('calendar.organizer', 'Organizer') }}</span></li>}
-            @for (a of coming(); track a.endpoint_id) {<li [class.no]="a.response === 'declined'"><crm-face [name]="a.name || a.address" size="sm" /><span>{{ a.name || a.address }}</span>@if (answer(a.response); as word) {<span class="meta">{{ word }}</span>}</li>}
+            @if (hosts(e)) {<li><app-face [name]="e.rec['owner_id.name']" size="sm" /><span>{{ e.rec['owner_id.name'] }}</span><span class="meta">{{ t('calendar.organizer', 'Organizer') }}</span></li>}
+            @for (a of coming(); track a.endpoint_id) {<li [class.no]="a.response === 'declined'"><app-face [name]="a.name || a.address" size="sm" /><span>{{ a.name || a.address }}</span>@if (answer(a.response); as word) {<span class="meta">{{ word }}</span>}</li>}
           </ul>
         }
         <div class="pop-f"><a class="btn sm" [routerLink]="['/o', 'event', e.rec['id']]" (click)="pop.close(false)">Open</a></div>

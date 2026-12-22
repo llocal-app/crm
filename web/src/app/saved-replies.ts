@@ -21,35 +21,35 @@ import { t } from './base/i18n';
   imports: [Face, Glyph, Info, SavedReply, State],
   template: `
     <header class="mp-head">
-      <h1>{{ t('saved.title', 'Saved replies') }}</h1><crm-info [text]="t('saved.about', 'Words an agent sends often, put into a case’s reply with Saved replies. One can also set the status, fields, a tag and who has the case when the reply is sent. Elsewhere they are called macros.')" />
+      <h1>{{ t('saved.title', 'Saved replies') }}</h1><app-info [text]="t('saved.about', 'Words an agent sends often, put into a case’s reply with Saved replies. One can also set the status, fields, a tag and who has the case when the reply is sent. Elsewhere they are called macros.')" />
       <span class="grow"></span>
-      @if (all()?.length) {<button type="button" class="btn" (click)="editing.set({})"><crm-i m="add" [s]="18" />{{ t('saved.new', 'New saved reply') }}</button>}
+      @if (all()?.length) {<button type="button" class="btn" (click)="editing.set({})"><app-i m="add" [s]="18" />{{ t('saved.new', 'New saved reply') }}</button>}
     </header>
     @if (failed(); as text) {
-      <crm-state m="failed" tone="bad" [line]="text"><button type="button" class="btn" (click)="load()"><crm-i m="refresh" [s]="18" />{{ t('common.try_again', 'Try again') }}</button></crm-state>
+      <app-state m="failed" tone="bad" [line]="text"><button type="button" class="btn" (click)="load()"><app-i m="refresh" [s]="18" />{{ t('common.try_again', 'Try again') }}</button></app-state>
     } @else if (!all()) {
       <div class="card mp-bone" role="status" [attr.aria-label]="t('common.loading', 'Loading')">@for (w of [40, 64, 52]; track w) {<span class="skel" [style.width.%]="w"></span>}</div>
     } @else if (!all()!.length) {
-      <crm-state m="saved" [line]="t('saved.none', 'Words you send often, written once')"><button type="button" class="btn primary" (click)="editing.set({})"><crm-i m="add" [s]="18" />{{ t('saved.new', 'New saved reply') }}</button></crm-state>
+      <app-state m="saved" [line]="t('saved.none', 'Words you send often, written once')"><button type="button" class="btn primary" (click)="editing.set({})"><app-i m="add" [s]="18" />{{ t('saved.new', 'New saved reply') }}</button></app-state>
     } @else {
       <input class="in sr-find" type="search" [attr.aria-label]="t('saved.find', 'Find a saved reply')" [placeholder]="t('saved.find', 'Find a saved reply')" #q (input)="words.set(q.value)" />
       <ul class="card sr-list" [attr.aria-label]="t('saved.title', 'Saved replies')">
         @for (m of found(); track m.id) {
           <li>
-            @if (m.whose === 'mine') {<crm-face [name]="api.me()?.name" size="sm" />} @else if (m.whose === 'team') {<crm-face [name]="teams().get(m.team_id!) ?? ''" size="sm" [team]="true" />} @else {<span class="sr-all"><crm-i m="everyone" [s]="18" /></span>}
+            @if (m.whose === 'mine') {<app-face [name]="api.me()?.name" size="sm" />} @else if (m.whose === 'team') {<app-face [name]="teams().get(m.team_id!) ?? ''" size="sm" [team]="true" />} @else {<span class="sr-all"><app-i m="everyone" [s]="18" /></span>}
             <div class="sr-t">
               <b>{{ m.name }}</b>
               <span class="meta">@if (sets(api, m, teams()); as s) {{{ t('saved.shared_sets', '{whose} · sets {what}', { whose: shared(api, m, teams()), what: s }) }}} @else {{{ shared(api, m, teams()) }}}</span>
               @if (words_(m); as w) {<p class="sr-w">{{ w }}</p>}
             </div>
-            @if (m.whose === 'mine' || api.me()?.is_admin) {<button type="button" class="btn quiet sm icon" [attr.aria-label]="t('saved.edit', 'Edit {name}', { name: m.name })" [title]="t('common.edit', 'Edit')" (click)="editing.set(m)"><crm-i m="edit" [s]="16" /></button>}
+            @if (m.whose === 'mine' || api.me()?.is_admin) {<button type="button" class="btn quiet sm icon" [attr.aria-label]="t('saved.edit', 'Edit {name}', { name: m.name })" [title]="t('common.edit', 'Edit')" (click)="editing.set(m)"><app-i m="edit" [s]="16" /></button>}
           </li>
         } @empty {
           <li class="sr-none">{{ t('saved.no_match', 'No saved reply has these words') }}</li>
         }
       </ul>
     }
-    @if (editing(); as e) {<crm-saved-reply [macro]="e" (closed)="editing.set(undefined)" (saved)="editing.set(undefined); load()" />}
+    @if (editing(); as e) {<app-saved-reply [macro]="e" (closed)="editing.set(undefined)" (saved)="editing.set(undefined); load()" />}
   `,
   styles: `
     .in.sr-find{width:min(100%,360px);margin-block-end:var(--space-3)}

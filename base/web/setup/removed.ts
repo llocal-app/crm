@@ -18,42 +18,42 @@ import { Toasts, quote } from '../../ui';
   template: `
     <header class="su-head"><h1>Recycle Bin</h1></header>
     <nav class="views om-tabs" aria-label="Recycle Bin">
-      <a [routerLink]="[]" [queryParams]="{ tab: null }" [class.on]="!fields()" [attr.aria-current]="!fields() ? 'page' : null">Records@if (bin()?.length; as n) {<crm-count [n]="n >= 50 ? '50+' : n" />}</a>
-      <a [routerLink]="[]" [queryParams]="{ tab: 'fields' }" [class.on]="fields()" [attr.aria-current]="fields() ? 'page' : null">Fields and objects@if (rows()?.length; as n) {<crm-count [n]="n" />}</a>
+      <a [routerLink]="[]" [queryParams]="{ tab: null }" [class.on]="!fields()" [attr.aria-current]="!fields() ? 'page' : null">Records@if (bin()?.length; as n) {<app-count [n]="n >= 50 ? '50+' : n" />}</a>
+      <a [routerLink]="[]" [queryParams]="{ tab: 'fields' }" [class.on]="fields()" [attr.aria-current]="fields() ? 'page' : null">Fields and objects@if (rows()?.length; as n) {<app-count [n]="n" />}</a>
     </nav>
     @if (failed()) {
-      <div class="state" role="alert"><span class="lg"><crm-i m="failed" [s]="24" /></span><h2>The Recycle Bin didn’t load</h2><p>{{ failed() }}</p><button type="button" class="btn" (click)="load()"><crm-i m="refresh" [s]="18" />Try again</button></div>
+      <div class="state" role="alert"><span class="lg"><app-i m="failed" [s]="24" /></span><h2>The Recycle Bin didn’t load</h2><p>{{ failed() }}</p><button type="button" class="btn" (click)="load()"><app-i m="refresh" [s]="18" />Try again</button></div>
     } @else if (!shown()) {
       <div class="sheet" role="status" aria-label="Loading">@for (r of [0, 1, 2]; track r) {<div class="skel-r"><span class="skel sq"></span><span class="skel" [style.width.%]="26 + r * 6"></span><span class="grow"></span><span class="skel" style="width:72px;height:24px"></span></div>}</div>
     } @else if (fields()) {
       @if (!rows()!.length) {
-        <div class="state"><span class="lg"><crm-i m="undo" [s]="24" /></span><h2>Nothing waiting</h2><p>A field or object you remove waits here 30 days, to restore.</p></div>
+        <div class="state"><span class="lg"><app-i m="undo" [s]="24" /></span><h2>Nothing waiting</h2><p>A field or object you remove waits here 30 days, to restore.</p></div>
       } @else {
         @for (g of fieldGroups(); track g.kind) {
           <h2 class="au-day rm-g">{{ g.label }}<span class="meta">{{ g.rows.length }}</span></h2>
           <ul class="sheet rmlist">
             @for (r of g.rows; track r.kind + r.id) {
               <li>
-                @if (r.kind === 'field') {<app-tg [type]="r.type ?? 'text'" />} @else {<span class="su-o cu"><crm-i m="custom" [s]="14" /></span>}
+                @if (r.kind === 'field') {<app-tg [type]="r.type ?? 'text'" />} @else {<span class="su-o cu"><app-i m="custom" [s]="14" /></span>}
                 <span class="rm-t"><b>{{ r.label }}</b><span class="meta">{{ r.kind === 'field' ? kindOf(r.type ?? 'text').label + ' on ' + where(r.object) : 'With every record' }}</span></span>
                 <span class="rm-d meta" [title]="'Goes for good ' + (when(r.goes_at) || 'soon')">Goes {{ when(r.goes_at) || 'soon' }}</span>
-                <button type="button" class="btn quiet sm rm-r" [attr.aria-label]="'Restore ' + r.label" (click)="restore(r)"><crm-i m="undo" [s]="16" />Restore</button>
+                <button type="button" class="btn quiet sm rm-r" [attr.aria-label]="'Restore ' + r.label" (click)="restore(r)"><app-i m="undo" [s]="16" />Restore</button>
               </li>
             }
           </ul>
         }
       }
     } @else if (!bin()!.length) {
-      <div class="state"><span class="lg"><crm-i m="bin" [s]="24" /></span><h2>Nothing in the Recycle Bin</h2><p>A record you delete waits here 30 days, to restore.</p></div>
+      <div class="state"><span class="lg"><app-i m="bin" [s]="24" /></span><h2>Nothing in the Recycle Bin</h2><p>A record you delete waits here 30 days, to restore.</p></div>
     } @else {
       @for (g of binGroups(); track g.object) {
-        <h2 class="au-day rm-g"><crm-tile [object]="g.object" size="xs" />{{ api.object(g.object)?.plural_label ?? g.object }}<span class="meta">{{ g.rows.length }}</span></h2>
+        <h2 class="au-day rm-g"><app-tile [object]="g.object" size="xs" />{{ api.object(g.object)?.plural_label ?? g.object }}<span class="meta">{{ g.rows.length }}</span></h2>
         <ul class="sheet rmlist">
           @for (r of g.rows; track r['id']) {
             <li>
               <span class="rm-t"><b>{{ r['name'] }}</b><span class="meta">@if (!api.cat()?.alone && r['deleted_by.name']) {{{ r['deleted_by.name'] }} · }removed {{ when(r['deleted_at']) }}</span></span>
               <span class="rm-d meta" [title]="'Goes for good ' + when(goes(r['deleted_at']))">Goes {{ when(goes(r['deleted_at'])) }}</span>
-              <button type="button" class="btn quiet sm rm-r" [attr.aria-label]="'Restore ' + r['name']" (click)="back(r)"><crm-i m="undo" [s]="16" />Restore</button>
+              <button type="button" class="btn quiet sm rm-r" [attr.aria-label]="'Restore ' + r['name']" (click)="back(r)"><app-i m="undo" [s]="16" />Restore</button>
             </li>
           }
         </ul>

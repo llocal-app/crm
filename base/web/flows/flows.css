@@ -57,7 +57,7 @@ input.fw-name.invalid{box-shadow:inset 0 0 0 1.5px var(--bad)}
 .fw-main{min-width:0;display:grid;gap:var(--space-4)}
 .fw-try{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 10px 10px var(--pad);border-radius:var(--radius-l);border:1.5px dashed var(--accent-line);background:var(--accent-wash)}
 .fw-try label{font-weight:var(--weight-strong)}
-.fw-try crm-lookup{flex:1 1 220px;min-width:0}
+.fw-try app-lookup{flex:1 1 220px;min-width:0}
 .fw-try .late,.fw-try>.meta{flex:1 1 100%;white-space:normal}
 
 .fw-rail{position:relative;display:grid;gap:10px}
@@ -126,7 +126,7 @@ button.fw-line:focus-visible,.fw-open:focus-visible{outline:2px solid var(--focu
 .fs-row .seg{flex:1;display:flex}.fs-row .seg>*{flex:1}
 input.fs-n,.fs .field>input.fs-n{width:96px;flex:none}
 .fs-tie{display:flex;align-items:center;gap:8px;margin:0;color:var(--ink-soft);font-size:var(--m)}
-.fs-tie crm-i{color:var(--ink-mute);flex:none}
+.fs-tie app-i{color:var(--ink-mute);flex:none}
 .fs-h{max-width:200px}
 .fs-f{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:32px}
 .fs-f .seg>*{height:28px;font-size:var(--m)}
@@ -279,7 +279,7 @@ input.fs-n,.fs .field>input.fs-n{width:96px;flex:none}
 .fs-starts .chip{min-height:34px}
 .fs-starts.invalid{border-radius:12px;box-shadow:0 0 0 1.5px var(--bad)}
 .fw-hint{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0;padding:10px 12px;border-radius:12px;background:var(--warn-wash);font-size:var(--m)}
-.fw-hint>crm-i{color:var(--warn)}
+.fw-hint>app-i{color:var(--warn)}
 .fw-hint>span{flex:1 1 200px;min-width:0}
 @media (max-width:640px){.fs-starts .chip{min-height:44px}}
 /* A run's dots, said once in words over the runs. */
@@ -309,7 +309,7 @@ app-flow-step{display:block}
 .fs-two>.meta{align-self:center}
 /* Why a run started, and why it ended. */
 .rn-why{display:flex;align-items:baseline;gap:8px;margin:0;padding:0 var(--pad) 10px;color:var(--ink-soft);font-size:var(--m)}
-.rn-why>crm-i{flex:none;translate:0 2px}
+.rn-why>app-i{flex:none;translate:0 2px}
 .rn-why .fw-w{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px;margin-inline-start:4px}
 @media (max-width:639.98px){.fs-words .chip .x{width:44px;height:44px}.fs-words input{min-height:44px}.fs-chk{min-height:44px}}
 .fs-slp{display:flex;align-items:flex-start;gap:5px;margin-block-start:4px}

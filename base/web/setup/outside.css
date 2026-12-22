@@ -17,7 +17,7 @@
 .ox-row>:first-child{margin-top:6px}
 .ox-row>.ox-acts{margin-top:4px}
 .ox-sends>.btn:first-child{padding-inline-start:0}
-.ox-row>.tile,.ox-row>crm-tile{flex:none}
+.ox-row>.tile,.ox-row>app-tile{flex:none}
 .ox-n{background:none;border:0;padding:4px 0;text-align:start;font:inherit;color:inherit;cursor:pointer;border-radius:8px}
 .ox-n:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .ox-n>b{font-weight:var(--weight-strong)}

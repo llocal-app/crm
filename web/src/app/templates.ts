@@ -27,25 +27,25 @@ const common = ['first_name', 'last_name', 'name', 'company', 'title', 'account_
   imports: [Dialog, Glyph, Info, RouterLink, State, Tile],
   template: `
     <header class="mp-head">
-      @if (editing()) {<button type="button" class="btn quiet sm icon only-phone" aria-label="All templates" (click)="close()"><crm-i m="back" [s]="18" /></button>}
-      <h1>Templates</h1><crm-info text="A template is words you send often. Its merge fields are filled from the record each time: a lead’s first name, a deal’s amount. Put one in a folder to share it with everyone." />
+      @if (editing()) {<button type="button" class="btn quiet sm icon only-phone" aria-label="All templates" (click)="close()"><app-i m="back" [s]="18" /></button>}
+      <h1>Templates</h1><app-info text="A template is words you send often. Its merge fields are filled from the record each time: a lead’s first name, a deal’s amount. Put one in a folder to share it with everyone." />
       <span class="grow"></span>
-      @if (list()?.length) {<button type="button" class="btn" [class.hide-phone]="!!editing()" (click)="start()"><crm-i m="add" [s]="18" />New template</button>}
+      @if (list()?.length) {<button type="button" class="btn" [class.hide-phone]="!!editing()" (click)="start()"><app-i m="add" [s]="18" />New template</button>}
     </header>
     @if (failed(); as text) {
-      <div class="card"><crm-state m="failed" tone="bad" [line]="text"><button type="button" class="btn" (click)="load()"><crm-i m="refresh" [s]="18" />Try again</button></crm-state></div>
+      <div class="card"><app-state m="failed" tone="bad" [line]="text"><button type="button" class="btn" (click)="load()"><app-i m="refresh" [s]="18" />Try again</button></app-state></div>
     } @else if (!list()) {
       <div class="card mp-bone" role="status" aria-label="Loading">@for (w of [40, 64, 52]; track w) {<span class="skel" [style.width.%]="w"></span>}</div>
     } @else if (!list()!.length && !editing()) {
-      <div class="card"><crm-state m="saved" line="Words you send often, written once"><button type="button" class="btn primary" (click)="start()"><crm-i m="add" [s]="18" />New template</button></crm-state></div>
+      <div class="card"><app-state m="saved" line="Words you send often, written once"><button type="button" class="btn primary" (click)="start()"><app-i m="add" [s]="18" />New template</button></app-state></div>
     } @else {
       <div class="tp" [class.editing]="!!editing()">
         <nav class="card tp-list" aria-label="Templates">
           @for (g of groups(); track g.folder) {
-            <p class="tp-f">@if (g.folder === standard) {<crm-i m="crm" [s]="14" />Standard} @else if (g.folder) {<crm-i m="people" [s]="14" />{{ g.folder }}} @else {<crm-i m="person" [s]="14" />Mine}</p>
+            <p class="tp-f">@if (g.folder === standard) {<app-i m="crm" [s]="14" />Standard} @else if (g.folder) {<app-i m="people" [s]="14" />{{ g.folder }}} @else {<app-i m="person" [s]="14" />Mine}</p>
             @for (t of g.templates; track t.id) {
               <button type="button" class="tp-t" [class.on]="t.id === editing()?.id" [attr.aria-current]="t.id === editing()?.id ? 'true' : null" (click)="open(t)">
-                @if (t.object) {<crm-tile [object]="t.object" size="xs" />} @else {<span class="tp-any"><crm-i m="saved" [s]="14" /></span>}
+                @if (t.object) {<app-tile [object]="t.object" size="xs" />} @else {<span class="tp-any"><app-i m="saved" [s]="14" /></span>}
                 <span class="tp-n"><b>{{ t.name }}</b><span class="meta">@for (p of mail.parts(t.subject); track $index) {@if (p.field) {<span class="mf fill">{{ p.text }}</span>} @else {{{ p.text }}}}</span></span>
               </button>
             }
@@ -54,34 +54,34 @@ const common = ['first_name', 'last_name', 'name', 'company', 'title', 'account_
         @if (editing(); as t) {
           <div class="seg tp-tabs only-phone" role="tablist" aria-label="Template"><button type="button" role="tab" [attr.aria-selected]="!previewing()" [class.on]="!previewing()" (click)="previewing.set(false)">Edit</button><button type="button" role="tab" [attr.aria-selected]="previewing()" [class.on]="previewing()" (click)="previewing.set(true)">Preview</button></div>
           <form class="card tp-edit" [class.away]="previewing()" aria-label="Template" (submit)="$event.preventDefault(); save()">
-            <label class="tp-namebox" [class.invalid]="!!errors()['name']"><input class="tp-name" aria-label="Name" placeholder="Name it" maxlength="120" [value]="t.name" #n (input)="set({ name: n.value })" /><crm-i m="edit" [s]="16" /></label>
-            @if (errors()['name']; as e) {<p class="field-error" role="alert"><crm-i m="late" [s]="14" [b]="true" />{{ e }}</p>}
+            <label class="tp-namebox" [class.invalid]="!!errors()['name']"><input class="tp-name" aria-label="Name" placeholder="Name it" maxlength="120" [value]="t.name" #n (input)="set({ name: n.value })" /><app-i m="edit" [s]="16" /></label>
+            @if (errors()['name']; as e) {<p class="field-error" role="alert"><app-i m="late" [s]="14" [b]="true" />{{ e }}</p>}
             <div class="tp-row">
               <span class="seg" role="radiogroup" aria-label="Who uses it">
-                <button type="button" role="radio" [attr.aria-checked]="!shared()" [class.on]="!shared()" (click)="shared.set(false); set({ folder: '' })"><crm-i m="person" [s]="16" />Only me</button>
-                <button type="button" role="radio" [attr.aria-checked]="shared()" [class.on]="shared()" (click)="shared.set(true); set({ folder: t.folder || folders()[0] || 'Shared' })"><crm-i m="people" [s]="16" />Everyone</button>
+                <button type="button" role="radio" [attr.aria-checked]="!shared()" [class.on]="!shared()" (click)="shared.set(false); set({ folder: '' })"><app-i m="person" [s]="16" />Only me</button>
+                <button type="button" role="radio" [attr.aria-checked]="shared()" [class.on]="shared()" (click)="shared.set(true); set({ folder: t.folder || folders()[0] || 'Shared' })"><app-i m="people" [s]="16" />Everyone</button>
               </span>
               @if (shared()) {<label class="chip pickc tp-folder"><span class="meta">Folder</span><input aria-label="Folder" placeholder="Its name" list="tp-folders" maxlength="120" [value]="t.folder" #f (input)="set({ folder: f.value })" /></label><datalist id="tp-folders">@for (x of folders(); track x) {<option [value]="x"></option>}</datalist>}
             </div>
             <div class="tp-row" role="group" aria-label="Whose fields it merges">
               <span class="tp-l" aria-hidden="true">Merges from</span>
-              @for (o of objects(); track o.name) {<button type="button" class="chip" [class.on]="t.object === o.name" [attr.aria-pressed]="t.object === o.name" (click)="set({ object: t.object === o.name ? '' : o.name })"><crm-tile [object]="o.name" size="xs" />{{ o.label }}</button>}
-              <button type="button" class="tp-none" [class.on]="!t.object" [attr.aria-pressed]="!t.object" (click)="set({ object: '' })">No merge fields</button><crm-info [text]="noMergeWhy" />
+              @for (o of objects(); track o.name) {<button type="button" class="chip" [class.on]="t.object === o.name" [attr.aria-pressed]="t.object === o.name" (click)="set({ object: t.object === o.name ? '' : o.name })"><app-tile [object]="o.name" size="xs" />{{ o.label }}</button>}
+              <button type="button" class="tp-none" [class.on]="!t.object" [attr.aria-pressed]="!t.object" (click)="set({ object: '' })">No merge fields</button><app-info [text]="noMergeWhy" />
             </div>
-            @if (usedBy().length) {<p class="tp-used"><span class="meta">Sent by</span>@for (s of usedBy(); track s.id) {<a class="chip" routerLink="/sequences" [queryParams]="{ id: s.id }" [title]="'The sequence ' + s.name"><crm-i m="then" [s]="14" /><span>{{ s.name }}</span></a>}</p>}
+            @if (usedBy().length) {<p class="tp-used"><span class="meta">Sent by</span>@for (s of usedBy(); track s.id) {<a class="chip" routerLink="/sequences" [queryParams]="{ id: s.id }" [title]="'The sequence ' + s.name"><app-i m="then" [s]="14" /><span>{{ s.name }}</span></a>}</p>}
             <div class="tp-sl"><span class="tp-l" aria-hidden="true">Subject</span><div class="tp-s" #subject role="textbox" aria-label="Subject" contenteditable="plaintext-only" data-ph="What the mail is about" [class.invalid]="!!errors()['subject']" (focus)="last = 'subject'" (keydown.enter)="$event.preventDefault()" (input)="typed()"></div></div>
-            @if (errors()['subject']; as e) {<p class="field-error" role="alert"><crm-i m="late" [s]="14" [b]="true" />{{ e }}</p>}
+            @if (errors()['subject']; as e) {<p class="field-error" role="alert"><app-i m="late" [s]="14" [b]="true" />{{ e }}</p>}
             <div class="ml-b tp-b" #body role="textbox" aria-multiline="true" aria-label="Words" contenteditable="plaintext-only" data-ph="Write it once" [class.invalid]="!!errors()['body']" (focus)="last = 'body'" (input)="typed()"></div>
-            @if (errors()['body'] || errors()['']; as e) {<p class="field-error" role="alert"><crm-i m="late" [s]="14" [b]="true" />{{ e }}</p>}
+            @if (errors()['body'] || errors()['']; as e) {<p class="field-error" role="alert"><app-i m="late" [s]="14" [b]="true" />{{ e }}</p>}
             <p class="meta tp-plain">A link pasted in is a link in the mail. Files are added when the mail is written.</p>
             @if (t.object) {
               <div class="tp-ins" role="group" aria-label="Put in a merge field"><span class="tp-strip">
                 @for (f of fields().slice(0, 6); track f.name) {<button type="button" class="mf fill" (pointerdown)="$event.preventDefault()" (click)="insert(f.name)">{{ f.label }}</button>}
-                @if (fields().length > 6) {<label class="chip pickc"><select aria-label="More merge fields" #more (change)="insert(more.value); more.value = ''"><option value="">More</option>@for (f of fields().slice(6); track f.name) {<option [value]="f.name">{{ f.label }}</option>}</select><crm-i m="opens" [s]="12" [b]="true" /></label>}
+                @if (fields().length > 6) {<label class="chip pickc"><select aria-label="More merge fields" #more (change)="insert(more.value); more.value = ''"><option value="">More</option>@for (f of fields().slice(6); track f.name) {<option [value]="f.name">{{ f.label }}</option>}</select><app-i m="opens" [s]="12" [b]="true" /></label>}
               </span></div>
             }
             <div class="tp-foot">
-              @if (t.id && (t.is_mine || api.admin())) {<button type="button" class="btn quiet sm" (click)="removing.set(true)"><crm-i m="delete" [s]="16" />Delete</button>}
+              @if (t.id && (t.is_mine || api.admin())) {<button type="button" class="btn quiet sm" (click)="removing.set(true)"><app-i m="delete" [s]="16" />Delete</button>}
               <span class="grow"></span>
               <button type="button" class="btn quiet" (click)="close()">Close</button>
               <button class="btn" [class.primary]="dirty()" [disabled]="busy() || !dirty()">{{ t.id ? 'Save' : 'Save template' }}</button>
@@ -91,7 +91,7 @@ const common = ['first_name', 'last_name', 'name', 'company', 'title', 'account_
             <div class="tp-as">
               @if (t.object && records().length) {
                 <span class="meta">As</span>
-                <label class="chip pickc"><crm-tile [object]="t.object" size="xs" /><select aria-label="Preview as" #pa (change)="record.set(+pa.value)">@for (r of records(); track r['id']) {<option [value]="r['id']" [selected]="r['id'] === record()">{{ r['name'] }}</option>}</select><crm-i m="opens" [s]="12" [b]="true" /></label>
+                <label class="chip pickc"><app-tile [object]="t.object" size="xs" /><select aria-label="Preview as" #pa (change)="record.set(+pa.value)">@for (r of records(); track r['id']) {<option [value]="r['id']" [selected]="r['id'] === record()">{{ r['name'] }}</option>}</select><app-i m="opens" [s]="12" [b]="true" /></label>
               } @else if (t.object) {
                 <span class="meta">No {{ noun(t.object) }} to try it on yet</span>
               } @else {
@@ -107,11 +107,11 @@ const common = ['first_name', 'last_name', 'name', 'company', 'title', 'account_
         }
       </div>
     }
-    <crm-dialog [open]="removing()" (closed)="removing.set(false)">
+    <app-dialog [open]="removing()" (closed)="removing.set(false)">
       <h2 head>Delete {{ quote(editing()?.name ?? '') }}?</h2>
       <div class="dialog-body"><p>Mail already sent from it stays as it is.</p></div>
       <footer class="dialog-foot"><button type="button" class="btn quiet" (click)="removing.set(false)">Cancel</button><button type="button" class="btn primary" (click)="remove()">Delete</button></footer>
-    </crm-dialog>
+    </app-dialog>
   `,
 })
 export class Templates {

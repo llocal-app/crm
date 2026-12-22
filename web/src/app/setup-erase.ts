@@ -66,44 +66,44 @@ const stays: Kind[] = [
 @media (max-width:639.98px){.er-two{grid-template-columns:1fr}}
 `,
   template: `
-    <header class="su-head"><h1>Erase a person</h1><crm-info text="For a privacy request. An erase is for good: the Recycle Bin cannot bring anything back. What colleagues wrote on other records stays as they wrote it." /></header>
+    <header class="su-head"><h1>Erase a person</h1><app-info text="For a privacy request. An erase is for good: the Recycle Bin cannot bring anything back. What colleagues wrote on other records stays as they wrote it." /></header>
     <div class="er">
       @if (done(); as d) {
-        <crm-state m="done" [line]="d.finished ? d.name + ' is erased.' : d.name + ' is being erased. The rest finishes by itself in a few minutes.'">
+        <app-state m="done" [line]="d.finished ? d.name + ' is erased.' : d.name + ' is being erased. The rest finishes by itself in a few minutes.'">
           <div class="state-a"><a class="btn" routerLink="/setup/audit">See it in the audit trail</a><button type="button" class="btn" (click)="reset()">Erase someone else</button></div>
-        </crm-state>
+        </app-state>
       } @else if (!object() || !id()) {
         <section class="card er-find" aria-label="Find the person">
           <div class="field"><label for="er-q">Who asked to be erased</label><input id="er-q" type="search" placeholder="A lead or contact’s name or email" autocomplete="off" (input)="look($any($event.target).value)" /></div>
           @if (found(); as f) {
             <ul>
-              @for (p of f; track p['id']) {<li><a [routerLink]="[]" [queryParams]="{ object: p['_object'], id: p['id'] }"><crm-face [name]="p['name']" /><span>{{ p['name'] }}</span><span class="meta">{{ p['email'] }}</span><crm-tile [object]="p['_object']" size="xs" /></a></li>}
+              @for (p of f; track p['id']) {<li><a [routerLink]="[]" [queryParams]="{ object: p['_object'], id: p['id'] }"><app-face [name]="p['name']" /><span>{{ p['name'] }}</span><span class="meta">{{ p['email'] }}</span><app-tile [object]="p['_object']" size="xs" /></a></li>}
               @empty {<li class="meta">Nobody by that name or address.</li>}
             </ul>
           }
         </section>
       } @else if (failed(); as f) {
-        <crm-state m="failed" tone="bad" [line]="f"><button type="button" class="btn" (click)="reset()">Find someone else</button></crm-state>
+        <app-state m="failed" tone="bad" [line]="f"><button type="button" class="btn" (click)="reset()">Find someone else</button></app-state>
       } @else if (about(); as a) {
         <section class="card er-who" aria-label="Who">
-          <crm-face [name]="a.person['name']" size="lg" />
+          <app-face [name]="a.person['name']" size="lg" />
           <div><b>{{ a.person['name'] }}</b><span class="meta">{{ whoLine() }}</span></div>
           <span class="grow"></span><a class="btn quiet sm" [routerLink]="['/o', object(), id()]">Open</a>
         </section>
         <div class="er-two">
-          <section class="card er-l er-goes" aria-labelledby="er-goes"><h2 id="er-goes"><crm-i m="delete" [s]="18" />Goes for good</h2>
-            <ul>@for (k of goes; track k.key) {<li [class.zero]="!gone(a)[k.key]"><crm-i [m]="k.glyph" [s]="16" /><span>{{ k.said(gone(a)[k.key]) }}</span>@if (k.why) {<crm-info [text]="k.why" />}</li>}</ul>
+          <section class="card er-l er-goes" aria-labelledby="er-goes"><h2 id="er-goes"><app-i m="delete" [s]="18" />Goes for good</h2>
+            <ul>@for (k of goes; track k.key) {<li [class.zero]="!gone(a)[k.key]"><app-i [m]="k.glyph" [s]="16" /><span>{{ k.said(gone(a)[k.key]) }}</span>@if (k.why) {<app-info [text]="k.why" />}</li>}</ul>
           </section>
-          <section class="card er-l er-stays" aria-labelledby="er-stays"><h2 id="er-stays"><crm-i m="done" [s]="18" />Stays</h2>
+          <section class="card er-l er-stays" aria-labelledby="er-stays"><h2 id="er-stays"><app-i m="done" [s]="18" />Stays</h2>
             <ul>
-              @for (k of listed(stays, a.stays); track k.key) {<li><crm-i [m]="k.glyph" [s]="16" /><span>{{ k.said(a.stays[k.key]) }}</span>@if (k.why) {<crm-info [text]="k.why" />}</li>}
-              <li><crm-i m="history" [s]="16" /><span>One line in the audit trail that names nobody</span><crm-info text="That an erase was done, by whom and when: the proof the request was answered." /></li>
+              @for (k of listed(stays, a.stays); track k.key) {<li><app-i [m]="k.glyph" [s]="16" /><span>{{ k.said(a.stays[k.key]) }}</span>@if (k.why) {<app-info [text]="k.why" />}</li>}
+              <li><app-i m="history" [s]="16" /><span>One line in the audit trail that names nobody</span><app-info text="That an erase was done, by whom and when: the proof the request was answered." /></li>
             </ul>
           </section>
         </div>
         <form class="card er-ok" (submit)="$event.preventDefault(); erase()">
           <div class="field"><label for="er-n">Type {{ a.person['name'] }} to confirm</label><input id="er-n" autocomplete="off" [value]="typed()" (input)="typed.set($any($event.target).value)" /></div>
-          @if (problem()) {<p class="form-error" role="alert"><crm-i m="late" [s]="16" />{{ problem() }}</p>}
+          @if (problem()) {<p class="form-error" role="alert"><app-i m="late" [s]="16" />{{ problem() }}</p>}
           <div class="row"><button type="button" class="btn" (click)="reset()">Cancel</button><button class="btn ink" [disabled]="!named() || busy()">{{ 'Erase ' + a.person['name'] }}</button></div>
         </form>
       } @else {

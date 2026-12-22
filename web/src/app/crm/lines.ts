@@ -17,10 +17,10 @@ interface Typed { quantity?: string; discount?: string }
  * Add products picks from the price book the deal is priced from (the standard one until it
  * has one), each at the book's price; a line typed by hand is the last choice.
  *
- *   <crm-lines object="opportunity" [id]="rec['id']" [book]="rec['price_book_id']" [may]="true" (changed)="reload()" />
+ *   <app-lines object="opportunity" [id]="rec['id']" [book]="rec['price_book_id']" [may]="true" (changed)="reload()" />
  */
 @Component({
-  selector: 'crm-lines',
+  selector: 'app-lines',
   encapsulation: ViewEncapsulation.None,
   imports: [Add, Count, Glyph, Hidden, Pop, RouterLink],
   styles: `
@@ -70,19 +70,19 @@ interface Typed { quantity?: string; discount?: string }
 `,
   template: `
     <section class="card ln" [attr.aria-label]="title()">
-      <div class="card-h"><h2>{{ title() }}@if (lines().length) {<crm-count [n]="lines().length" />}</h2>
-        @if (can() && lines().length) {<button type="button" class="btn quiet sm icon" #ab [attr.aria-label]="'Add products'" title="Add products" aria-haspopup="dialog" (click)="pick(ab)"><crm-i m="add" /></button>}
+      <div class="card-h"><h2>{{ title() }}@if (lines().length) {<app-count [n]="lines().length" />}</h2>
+        @if (can() && lines().length) {<button type="button" class="btn quiet sm icon" #ab [attr.aria-label]="'Add products'" title="Add products" aria-haspopup="dialog" (click)="pick(ab)"><app-i m="add" /></button>}
       </div>
       @if (state() === 'loading') {
         <div class="ln-r" role="status" aria-label="Loading"><span class="skel" style="width:60%"></span><span class="skel" style="width:48px"></span></div>
       } @else if (state() === 'failed') {
-        <div class="ln-none"><button type="button" class="btn sm" (click)="load()"><crm-i m="refresh" [s]="16" />The lines didn’t load. Try again</button></div>
+        <div class="ln-none"><button type="button" class="btn sm" (click)="load()"><app-i m="refresh" [s]="16" />The lines didn’t load. Try again</button></div>
       } @else {
         @for (l of lines(); track l['id']) {
           @let t = typed()[l['id']];
           <div class="ln-r">
             <a class="t" [routerLink]="['/o', lineObject(), l['id']]" [title]="l['name']">{{ l['name'] }}</a>
-            <span class="sum">@if (hidden()) {<crm-hidden />} @else {@if (cut(l)) {<s>{{ money(subtotal(l)) }}</s>}{{ money(total(l)) }}}</span>
+            <span class="sum">@if (hidden()) {<app-hidden />} @else {@if (cut(l)) {<s>{{ money(subtotal(l)) }}</s>}{{ money(total(l)) }}}</span>
             <div class="ln-q">
               @if (can()) {
                 <label><input inputmode="decimal" [value]="t?.quantity ?? num(l['quantity'])" [attr.aria-label]="'Quantity of ' + l['name']" (input)="type(l, 'quantity', $any($event.target).value)" (keydown.enter)="$any($event.target).blur()" (blur)="save(l)" /></label>
@@ -97,9 +97,9 @@ interface Typed { quantity?: string; discount?: string }
                 }
                 @if (rate() && !exempt()) {
                   <!-- What the line is, in words: taxed, or not; a press turns it the other way. -->
-                  <button type="button" class="ln-off ln-tax" [class.on]="l['is_tax_exempt']" [attr.aria-pressed]="!l['is_tax_exempt']" [attr.aria-label]="tr('lines.taxed_on', 'Tax on {name}', { name: l['name'] })" [title]="l['is_tax_exempt'] ? tr('lines.tax_it', 'Press to tax this line') : tr('lines.untax_it', 'Press to take this line out of the tax')" (click)="untax(l)"><crm-i [m]="l['is_tax_exempt'] ? 'checkbox' : 'done'" [s]="14" />{{ l['is_tax_exempt'] ? tr('lines.not_taxed', 'Not taxed') : tr('lines.taxed', 'Taxed') }}</button>
+                  <button type="button" class="ln-off ln-tax" [class.on]="l['is_tax_exempt']" [attr.aria-pressed]="!l['is_tax_exempt']" [attr.aria-label]="tr('lines.taxed_on', 'Tax on {name}', { name: l['name'] })" [title]="l['is_tax_exempt'] ? tr('lines.tax_it', 'Press to tax this line') : tr('lines.untax_it', 'Press to take this line out of the tax')" (click)="untax(l)"><app-i [m]="l['is_tax_exempt'] ? 'checkbox' : 'done'" [s]="14" />{{ l['is_tax_exempt'] ? tr('lines.not_taxed', 'Not taxed') : tr('lines.taxed', 'Taxed') }}</button>
                 }
-                <button type="button" class="ln-x" [attr.aria-label]="'Remove ' + l['name']" (click)="remove(l)"><crm-i m="remove" [s]="14" [b]="true" /></button>
+                <button type="button" class="ln-x" [attr.aria-label]="'Remove ' + l['name']" (click)="remove(l)"><app-i m="remove" [s]="14" [b]="true" /></button>
               } @else {
                 @if (l['discount_percent']) {<span class="ln-d">{{ tr('lines.off', '{p}% off', { p: num(l['discount_percent']) }) }}</span>}
                 @if (rate() && !exempt() && l['is_tax_exempt']) {<span class="ln-off on">{{ tr('lines.not_taxed', 'Not taxed') }}</span>}
@@ -107,7 +107,7 @@ interface Typed { quantity?: string; discount?: string }
             </div>
           </div>
         } @empty {
-          <div class="ln-none">@if (can()) {<button type="button" class="addb" #eb aria-haspopup="dialog" (click)="pick(eb)"><crm-add>Add products</crm-add></button>} @else {<span class="meta">No products yet</span>}</div>
+          <div class="ln-none">@if (can()) {<button type="button" class="addb" #eb aria-haspopup="dialog" (click)="pick(eb)"><app-add>Add products</app-add></button>} @else {<span class="meta">No products yet</span>}</div>
         }
         @if (lines().length && !hidden()) {
           @if (object() === 'quote' && (rate() || extra()['tax'] || extra()['shipping'])) {
@@ -120,10 +120,10 @@ interface Typed { quantity?: string; discount?: string }
           }
           <div class="ln-f"><span>{{ tr('lines.total', 'Total') }}</span><b>{{ money(sum() + (extra()['tax'] ?? 0) + (extra()['shipping'] ?? 0)) }}</b></div>
         }
-        @if (extra()['terms']) {<details class="ln-terms"><summary><crm-i m="note" [s]="16" />{{ tr('lines.terms', 'Terms') }}<crm-i m="opens" [s]="12" [b]="true" /></summary><p>{{ extra()['terms'] }}</p></details>}
+        @if (extra()['terms']) {<details class="ln-terms"><summary><app-i m="note" [s]="16" />{{ tr('lines.terms', 'Terms') }}<app-i m="opens" [s]="12" [b]="true" /></summary><p>{{ extra()['terms'] }}</p></details>}
       }
     </section>
-    <crm-pop #picker look="pop" [label]="'Add products'">
+    <app-pop #picker look="pop" [label]="'Add products'">
       @if (picker.open()) {
         <div class="ln-pick">
           <input type="search" placeholder="Find a product" aria-label="Find a product" autofocus (input)="find.set($any($event.target).value)" />
@@ -132,16 +132,16 @@ interface Typed { quantity?: string; discount?: string }
           } @else {
             <ul>
               @for (e of found(); track e['id']) {
-                <li><button type="button" (click)="add(e)"><crm-i m="product" [s]="16" /><span class="t">{{ e['product_id.name'] }}</span>@if (!hidden()) {<span class="p">{{ money(e['unit_price']) }}</span>}</button></li>
+                <li><button type="button" (click)="add(e)"><app-i m="product" [s]="16" /><span class="t">{{ e['product_id.name'] }}</span>@if (!hidden()) {<span class="p">{{ money(e['unit_price']) }}</span>}</button></li>
               } @empty {
                 <li class="meta">{{ entries()!.length ? 'Nothing by that name in ' + bookName() : bookName() + ' has no products yet' }}</li>
               }
-              <li><button type="button" (click)="byHand()"><crm-i m="edit" [s]="16" /><span class="t">A line typed by hand</span></button></li>
+              <li><button type="button" (click)="byHand()"><app-i m="edit" [s]="16" /><span class="t">A line typed by hand</span></button></li>
             </ul>
           }
         </div>
       }
-    </crm-pop>
+    </app-pop>
   `,
 })
 export class Lines {

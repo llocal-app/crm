@@ -1,8 +1,8 @@
 /* Mail on a record: the composer, a thread on the timeline, who is asked to an event, and the strip of free times. */
-crm-mail{display:block;min-width:0}
+app-mail{display:block;min-width:0}
 .cmpf-mail{padding:var(--space-3) var(--space-4) var(--space-3)}
 /* One column that never grows past its box: a long address or name is cut short, not the page pushed wide. */
-.ml,.th-b,.th-m,crm-free{grid-template-columns:minmax(0,1fr)}
+.ml,.th-b,.th-m,app-free{grid-template-columns:minmax(0,1fr)}
 .ml{display:grid;gap:2px;min-width:0}
 .ml.over{outline:2px dashed var(--accent-ink);outline-offset:6px;border-radius:var(--radius)}
 .ml-bone{display:grid;gap:14px;padding:var(--space-2) 0}
@@ -38,7 +38,7 @@ input.ml-s.invalid,.ml-row.bad{border-block-end-color:var(--bad)}
 .ml-files{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding-block-end:var(--space-3)}
 .ml-file{max-inline-size:100%;padding-inline-end:4px}
 .ml-lim{display:inline-flex;align-items:center;gap:8px;margin-inline-start:auto;color:var(--ink-mute);font-size:var(--m);white-space:nowrap}
-.ml-lim crm-share{inline-size:48px}
+.ml-lim app-share{inline-size:48px}
 .ml-files.over .ml-lim{color:var(--warn)}
 .ml-f{display:flex;align-items:center;gap:6px;min-width:0;padding-block-start:var(--space-3);border-block-start:1px solid var(--rule)}
 .ml-f .grow{flex:1 1 auto}
@@ -95,7 +95,7 @@ input.ml-s.invalid,.ml-row.bad{border-block-end-color:var(--bad)}
 }
 
 /* A thread on the timeline. */
-crm-thread{display:contents}
+app-thread{display:contents}
 .th-h .ipop{display:none}
 .th-why{grid-column:2;margin:2px 0 0;color:var(--ink-mute);font-size:var(--m)}
 .th-h{gap:8px}
@@ -109,7 +109,7 @@ button.th-priv{cursor:pointer;font:inherit;font-size:var(--m);font-weight:var(--
 .th-b{grid-column:2;display:grid;gap:6px;margin-block-start:6px;min-width:0}
 .th-b>*{min-width:0}
 .th-m,.th-l{margin-inline-end:9%;border-radius:14px;background:var(--surface);box-shadow:var(--shadow-1)}
-.th-m.ours,.th-l.ours,.th-b>crm-mail{margin-inline:9% 0}
+.th-m.ours,.th-l.ours,.th-b>app-mail{margin-inline:9% 0}
 .th-m.ours,.th-l.ours{background:color-mix(in oklch,var(--accent-wash) 70%,var(--surface))}
 .th-m{display:grid;gap:6px;padding:12px 14px;min-width:0}
 .th-m.fresh,.th-l.fresh{animation:lit 1.2s var(--ease)}
@@ -128,7 +128,7 @@ button.th-priv{cursor:pointer;font:inherit;font-size:var(--m);font-weight:var(--
 .th-p{flex:1;overflow:hidden;min-width:0;color:var(--ink-mute);text-overflow:ellipsis;white-space:nowrap}
 .cmpf-row input.chipin{inline-size:150px;min-height:0;block-size:28px;padding:0 11px;border:0;border-radius:var(--radius-full);background:var(--surface);box-shadow:inset 0 0 0 1px var(--rule-strong);font-size:inherit}
 .th-b .ml-b{min-height:84px}
-.th-b>crm-mail{padding:12px 14px;background:var(--surface);box-shadow:inset 0 0 0 1.5px var(--accent-ink);border-radius:14px}
+.th-b>app-mail{padding:12px 14px;background:var(--surface);box-shadow:inset 0 0 0 1.5px var(--accent-ink);border-radius:14px}
 @media (hover:hover){.th-act:hover{background:var(--wash)}.th-l:hover{box-shadow:var(--shadow-1),inset 0 0 0 1px var(--rule-strong)}.th-subj:hover b{color:var(--accent-ink)}}
 @media (max-width:639.98px){
   .th-act{inline-size:40px;block-size:40px;margin-inline:-4px}
@@ -138,9 +138,9 @@ button.th-priv{cursor:pointer;font:inherit;font-size:var(--m);font-weight:var(--
   .th-h .th-subj{white-space:normal;flex:1 1 100%}
   .th-h time{margin-inline-start:auto}
   .th-h>.th-act{block-size:28px}
-  .th-b>crm-mail{padding:10px 12px}
+  .th-b>app-mail{padding:10px 12px}
   .th-m,.th-l{margin-inline-end:5%}
-  .th-m.ours,.th-l.ours,.th-b>crm-mail{margin-inline:5% 0}
+  .th-m.ours,.th-l.ours,.th-b>app-mail{margin-inline:5% 0}
   /* Who it went to stays on the name's line. Theirs came to us: on a phone only ours say whom they went to, by first name. */
   .th-m:not(.ours) .th-to{display:none}
   .th-b .ml-f{gap:2px}
@@ -148,9 +148,9 @@ button.th-priv{cursor:pointer;font:inherit;font-size:var(--m);font-weight:var(--
   .th-b .ml-send{margin-inline-start:auto}
   .th-b .ml-send .btn:first-child{padding-inline:14px}
   /* A reply in a thread is written across the thread's width, and its foot is one row: Cancel, the two tools, Send with later. */
-  .th-b>crm-mail{margin-inline:0}
+  .th-b>app-mail{margin-inline:0}
   .th-b .ml-f{flex-wrap:wrap}
-  .th-b .ml-send .btn:first-child crm-i{display:none}
+  .th-b .ml-send .btn:first-child app-i{display:none}
   .tl.of .tl-i{grid-template-columns:26px minmax(0,1fr) auto;align-items:center}
   .tl.of .tl-t{display:contents}
   .tl.of .tl-t .x{grid-column:2;grid-row:1;min-width:0}
@@ -170,7 +170,7 @@ button.th-priv{cursor:pointer;font:inherit;font-size:var(--m);font-weight:var(--
   .ml-more .both{display:inline-grid;place-items:center}
   input.ml-in{flex-basis:10px}
   input.ml-in:focus{flex-basis:140px}
-  .th-b>crm-mail .ml-f{position:static}
+  .th-b>app-mail .ml-f{position:static}
   .cmpf-row input.chipin{block-size:44px;font-size:16px}
 }
 
@@ -181,7 +181,7 @@ button.th-priv{cursor:pointer;font:inherit;font-size:var(--m);font-weight:var(--
 .of-made{display:inline-flex;align-items:center;gap:4px;margin-inline-start:auto;color:var(--good);font-size:var(--m);font-weight:var(--weight-strong)}
 
 /* Who is asked to an event. */
-crm-guests,crm-came{display:inline-flex;align-items:center;gap:10px;min-width:0}
+app-guests,app-came{display:inline-flex;align-items:center;gap:10px;min-width:0}
 .gs{display:inline-flex;align-items:center;gap:6px;min-width:0}
 .gs-f{position:relative;display:inline-grid}
 .gs-f+.gs-f{margin-inline-start:-6px}
@@ -191,7 +191,7 @@ crm-guests,crm-came{display:inline-flex;align-items:center;gap:10px;min-width:0}
 .gs-join{block-size:24px;padding:0 9px;color:var(--accent-ink);font-weight:var(--weight-strong)}
 
 /* Free times, as a strip. */
-crm-free{display:grid;gap:8px;min-width:0}
+app-free{display:grid;gap:8px;min-width:0}
 .fr-days{display:flex;gap:2px;overflow-x:auto;padding-inline-end:64px;scrollbar-width:none;mask-image:linear-gradient(to right,#000 calc(100% - 56px),transparent)}
 .fr-who{display:flex;align-items:center;gap:8px;margin:2px 0 6px}
 .fr-days button{flex:none;display:grid;justify-items:center;min-width:44px;min-height:44px;padding:2px 8px;border-radius:9px;color:var(--ink-mute);font-weight:var(--weight-medium);white-space:nowrap;cursor:pointer;line-height:1.15}
@@ -204,7 +204,7 @@ crm-free{display:grid;gap:8px;min-width:0}
 @media (min-width:640px){.fr-days,.fr-times{flex-wrap:wrap;overflow:visible;padding-inline-end:0;mask-image:none}}
 .cmpf-row .zoomc{cursor:pointer}
 .cmpf-warn{display:flex;align-items:flex-start;gap:8px;margin:0;color:var(--warn);font-size:var(--m);font-weight:var(--weight-medium)}
-.cmpf-warn crm-i{flex:none;margin-block-start:2px}
+.cmpf-warn app-i{flex:none;margin-block-start:2px}
 @media (max-width:639.98px){.fr-days button,.fr-times .chip{min-height:44px;block-size:44px}.cmpf-row :is(.chip.pickc,.zoomc){block-size:44px}}
 
 /* Whose turn it is, in words beside the node that is the person's own face: never by colour alone. */

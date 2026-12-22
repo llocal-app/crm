@@ -25,11 +25,11 @@ type Said = NonNullable<Hit['said']> & { on: { id: number; object: string; name:
   imports: [State, Count, Face, Glyph, Match, Priority, RouterLink, Tile, ValueOf],
   template: `
     <form class="s-field only-phone" role="search" (submit)="$event.preventDefault(); ask(sf.value)">
-      <crm-i m="search" [s]="18" /><input #sf type="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" [value]="q()" [attr.aria-label]="t('search.field', 'Search')" [placeholder]="t('search.field', 'Search')" />
-      <button type="button" class="s-clear" [attr.aria-label]="t('search.clear', 'Clear the search')" (click)="sf.value = ''; sf.focus()"><crm-i m="close" [s]="16" [b]="true" /></button>
+      <app-i m="search" [s]="18" /><input #sf type="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" [value]="q()" [attr.aria-label]="t('search.field', 'Search')" [placeholder]="t('search.field', 'Search')" />
+      <button type="button" class="s-clear" [attr.aria-label]="t('search.clear', 'Clear the search')" (click)="sf.value = ''; sf.focus()"><app-i m="close" [s]="16" [b]="true" /></button>
     </form>
     @if (failed()) {
-      <crm-state m="failed" tone="bad" [line]="failed()!"><button type="button" class="btn" (click)="run()"><crm-i m="refresh" [s]="18" />Try again</button></crm-state>
+      <app-state m="failed" tone="bad" [line]="failed()!"><button type="button" class="btn" (click)="run()"><app-i m="refresh" [s]="18" />Try again</button></app-state>
     } @else if (!found()) {
       <div class="search" role="status" aria-label="Searching">
         <div class="s-rail">@for (r of [0, 1, 2]; track r) {<span class="skel" [style.width.px]="90"></span>}</div>
@@ -39,42 +39,42 @@ type Said = NonNullable<Hit['said']> & { on: { id: number; object: string; name:
       @if (places().length) {
         <!-- Nothing holds the words, but a place answers to them: it is offered, with what it does here. -->
         <p class="s-q" role="status">{{ t('search.no_records', 'No record holds “{q}”. It is a place:', { q: q() }) }}</p>
-        <div class="sheet s-go">@for (p of places(); track p.kind + p.name) {<button type="button" class="s-place" (click)="shell.go(p)"><span class="t">{{ p.label }}</span>@if (p.says) {<span class="m">{{ p.says }}</span>}<crm-i m="go" [s]="14" [b]="true" /></button>}</div>
+        <div class="sheet s-go">@for (p of places(); track p.kind + p.name) {<button type="button" class="s-place" (click)="shell.go(p)"><span class="t">{{ p.label }}</span>@if (p.says) {<span class="m">{{ p.says }}</span>}<app-i m="go" [s]="14" [b]="true" /></button>}</div>
       } @else {
-        <crm-state m="search" [line]="q().trim().includes(' ') ? t('search.none_words', 'Nothing found for “{q}”. Try fewer words.', { q: q() }) : t('search.none', 'Nothing found for “{q}”.', { q: q() })" />
+        <app-state m="search" [line]="q().trim().includes(' ') ? t('search.none_words', 'Nothing found for “{q}”. Try fewer words.', { q: q() }) : t('search.none', 'Nothing found for “{q}”.', { q: q() })" />
       }
     } @else {
       <p class="s-q" role="status">{{ plural(total(), 'result') }} for “{{ q() }}”</p>
       <div class="search">
         <nav class="s-rail" aria-label="Results by object" [class.alone]="!found()!.length">
-          <a href="" [class.on]="!only()" (click)="$event.preventDefault(); only.set('')"><span class="l">All</span><crm-count [n]="total()" /></a>
+          <a href="" [class.on]="!only()" (click)="$event.preventDefault(); only.set('')"><span class="l">All</span><app-count [n]="total()" /></a>
           @for (g of found(); track g.o.name) {
-            <a href="" [class.on]="only() === g.o.name" (click)="$event.preventDefault(); only.set(g.o.name)"><crm-tile [object]="g.o.name" size="sm" /><span class="l">{{ g.o.plural_label }}</span><crm-count [n]="g.count" /></a>
+            <a href="" [class.on]="only() === g.o.name" (click)="$event.preventDefault(); only.set(g.o.name)"><app-tile [object]="g.o.name" size="sm" /><span class="l">{{ g.o.plural_label }}</span><app-count [n]="g.count" /></a>
           }
         </nav>
         <div class="s-main">
           @if (top(); as hit) {
             <a class="card tophit" [routerLink]="['/o', hit.o.name, hit.rec['id']]">
-              <crm-tile [object]="hit.o.name" size="lg" />
-              <div class="th-t"><h1><crm-match [text]="hit.name" [q]="q()" /></h1><p class="meta"><span class="pt">{{ hit.o.label }}</span>@for (p of hit.line; track $index) {{{ ' ' }}<span class="pt">{{ p }}</span>}@if (hit.rec['owner_id.name'] && !api.cat()?.alone) {{{ ' ' }}<span class="pt who"><crm-face [name]="hit.rec['owner_id.name']" size="sm" />{{ hit.rec['owner_id.name'] }}</span>}</p>
-                @if (sums(); as m) {<p class="th-s">@if (m.open != null) {<span><crm-tile object="opportunity" size="xs" />{{ api.money(m.open) }} open</span>}@if (m.cases) {<span><crm-tile object="case" size="xs" />{{ plural(m.cases, 'open case') }}</span>}</p>}
+              <app-tile [object]="hit.o.name" size="lg" />
+              <div class="th-t"><h1><app-match [text]="hit.name" [q]="q()" /></h1><p class="meta"><span class="pt">{{ hit.o.label }}</span>@for (p of hit.line; track $index) {{{ ' ' }}<span class="pt">{{ p }}</span>}@if (hit.rec['owner_id.name'] && !api.cat()?.alone) {{{ ' ' }}<span class="pt who"><app-face [name]="hit.rec['owner_id.name']" size="sm" />{{ hit.rec['owner_id.name'] }}</span>}</p>
+                @if (sums(); as m) {<p class="th-s">@if (m.open != null) {<span><app-tile object="opportunity" size="xs" />{{ api.money(m.open) }} open</span>}@if (m.cases) {<span><app-tile object="case" size="xs" />{{ plural(m.cases, 'open case') }}</span>}</p>}
               </div>
-              <crm-i m="go" class="th-go" />
+              <app-i m="go" class="th-go" />
             </a>
           }
           @for (g of groups(); track g.o.name) {
             @let sum = sumOf(g.o);
             <section [attr.aria-labelledby]="'s-' + g.o.name">
-              <div class="s-h"><crm-tile [object]="g.o.name" size="sm" /><h2 [id]="'s-' + g.o.name">{{ g.o.plural_label }}</h2>@if (g.count) {<a class="s-all" [routerLink]="['/o', g.o.name]" [queryParams]="allOf(g)">All {{ g.count }}<crm-i m="go" [s]="14" [b]="true" /></a>}</div>
+              <div class="s-h"><app-tile [object]="g.o.name" size="sm" /><h2 [id]="'s-' + g.o.name">{{ g.o.plural_label }}</h2>@if (g.count) {<a class="s-all" [routerLink]="['/o', g.o.name]" [queryParams]="allOf(g)">All {{ g.count }}<app-i m="go" [s]="14" [b]="true" /></a>}</div>
               <div class="sheet">
                 @for (r of g.records; track r['id']) {
                   @let name = title(g.o, r);
                   <a class="hit" [routerLink]="['/o', g.o.name, r['id']]">
-                    @if (person(g.o)) {<crm-face [name]="name" />}
-                    <span class="h-t"><b><crm-match [text]="name" [q]="q()" /></b><span class="m">@if (r['priority']) {<crm-priority [level]="r['priority']" />}@for (p of line(g.o, r); track $index) {{{ ' ' }}<span class="pt">{{ p }}</span>}</span></span>
-                    @if (sum.stage; as f) {<span class="h-e"><crm-value [object]="g.o.name" [field]="f" [rec]="r" /></span>}
+                    @if (person(g.o)) {<app-face [name]="name" />}
+                    <span class="h-t"><b><app-match [text]="name" [q]="q()" /></b><span class="m">@if (r['priority']) {<app-priority [level]="r['priority']" />}@for (p of line(g.o, r); track $index) {{{ ' ' }}<span class="pt">{{ p }}</span>}</span></span>
+                    @if (sum.stage; as f) {<span class="h-e"><app-value [object]="g.o.name" [field]="f" [rec]="r" /></span>}
                     @if (sum.amount; as f) {<span class="h-n">@if (r[f.name] > 0) {<i class="amb" [class.stale]="api.stalled(r) && !api.closed(g.o.name, r)" [class.rest]="api.closed(g.o.name, r)" [style.inline-size.px]="4 + (r[f.name] / most(g, f.name)) * 56" aria-hidden="true"></i>}@if (r[f.name] != null) {{{ api.money(r[f.name]) }}}</span>}
-                    @if (sum.date; as f) {<span class="h-d"><crm-value [object]="g.o.name" [field]="f" [rec]="r" /></span>}
+                    @if (sum.date; as f) {<span class="h-d"><app-value [object]="g.o.name" [field]="f" [rec]="r" /></span>}
                   </a>
                 }
               </div>
@@ -82,14 +82,14 @@ type Said = NonNullable<Hit['said']> & { on: { id: number; object: string; name:
           }
           @if (!only() && said().length) {
             <section aria-labelledby="s-said">
-              <div class="s-h"><crm-i m="chat" [s]="18" /><h2 id="s-said">In what was said</h2></div>
+              <div class="s-h"><app-i m="chat" [s]="18" /><h2 id="s-said">In what was said</h2></div>
               <div class="sheet">
                 @for (s of said(); track s.item) {
                   <div class="said">
-                    <span class="sd-k" aria-hidden="true"><crm-i [m]="kindOf(s.kind)" [s]="16" /></span>
-                    <span class="sd-t"><span class="sd-w"><crm-match [text]="s.excerpt" [q]="q()" /></span>
+                    <span class="sd-k" aria-hidden="true"><app-i [m]="kindOf(s.kind)" [s]="16" /></span>
+                    <span class="sd-t"><span class="sd-w"><app-match [text]="s.excerpt" [q]="q()" /></span>
                       <span class="m">@if (s.by) {<span class="pt">{{ s.by }}</span>}<span class="pt">{{ when(s.at) }}</span></span></span>
-                    <span class="sd-on">@for (r of s.on; track r.id) {<a class="chip" [routerLink]="['/o', r.object, r.id]"><crm-tile [object]="r.object" size="xs" />{{ r.name }}</a>}</span>
+                    <span class="sd-on">@for (r of s.on; track r.id) {<a class="chip" [routerLink]="['/o', r.object, r.id]"><app-tile [object]="r.object" size="xs" />{{ r.name }}</a>}</span>
                   </div>
                 }
               </div>

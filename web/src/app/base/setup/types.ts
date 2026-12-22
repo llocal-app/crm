@@ -49,7 +49,7 @@ export function detail(f: Field & { lookup?: string; formula?: string; format?: 
   selector: 'app-tg',
   imports: [Glyph],
   host: { class: 'tg', 'aria-hidden': 'true' },
-  template: `@if (kind().glyph; as g) {<crm-i [m]="g" [s]="16" />} @else {{{ kind().tg }}}`,
+  template: `@if (kind().glyph; as g) {<app-i [m]="g" [s]="16" />} @else {{{ kind().tg }}}`,
 })
 export class TypeMark {
   readonly type = input.required<string>();

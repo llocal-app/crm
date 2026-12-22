@@ -423,7 +423,7 @@ test('a Data Export: every red line counted, what a stage needs asked on the map
   await fields.getByRole('button', { name: /^All/ }).click();
   await expect(fields.getByRole('combobox', { name: 'What Created date fills' })).toHaveValue('');
   await expect(fields.locator('li', { has: page.getByRole('combobox', { name: 'What Created date fills' }) })).toContainText('Kept as when the record was made');
-  await expect(fields.locator('li', { has: page.getByRole('combobox', { name: 'What Owner id fills' }) }).first().locator('crm-info button')).toHaveAttribute('aria-label', /matched to a person here by email, then by name/);
+  await expect(fields.locator('li', { has: page.getByRole('combobox', { name: 'What Owner id fills' }) }).first().locator('app-info button')).toHaveAttribute('aria-label', /matched to a person here by email, then by name/);
   // Whose records a person there had is one press away, before they are handed on.
   const people = page.getByRole('region', { name: 'People' });
   await people.locator('li', { hasText: 'Dale Rourke' }).getByRole('button', { name: '3 records' }).click();

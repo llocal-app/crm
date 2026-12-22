@@ -112,8 +112,8 @@ export const glyphs = [
 export type Meaning = (typeof glyphs)[number][2][number];
 export const drawing = Object.fromEntries(glyphs.flatMap(([d, , as]) => as.map(a => [a, d]))) as Record<Meaning, string>;
 
-/** A glyph, asked for by what it means: <crm-i m="search" />. It takes the text's colour. The shell's draws from glyphs-shell.css alone. */
-@Component({ selector: 'crm-i', template: '', host: { '[class]': 'cls()', 'aria-hidden': 'true' } })
+/** A glyph, asked for by what it means: <app-i m="search" />. It takes the text's colour. The shell's draws from glyphs-shell.css alone. */
+@Component({ selector: 'app-i', template: '', host: { '[class]': 'cls()', 'aria-hidden': 'true' } })
 export class Glyph {
   readonly m = input.required<Meaning>();
   readonly s = input<12 | 14 | 16 | 18 | 20 | 24 | 28 | 32>(20);
@@ -133,12 +133,12 @@ export const hueOf = (object: string | undefined) => (object && tiles[object] ? 
 /** The glyph an object is known by, whichever way it is drawn. */
 export const glyphFor = (object: string): Meaning => tiles[object] ?? bares[object] ?? 'custom';
 
-/** An object's mark: one of the six tinted tiles, or its glyph, bare. <crm-tile object="opportunity" size="lg" /> */
+/** An object's mark: one of the six tinted tiles, or its glyph, bare. <app-tile object="opportunity" size="lg" /> */
 @Component({
-  selector: 'crm-tile',
+  selector: 'app-tile',
   imports: [Glyph],
   host: { '[class]': 'cls()' },
-  template: `<crm-i [m]="glyph()" [s]="hue() ? 20 : size() === 'lg' ? 24 : 18" />`,
+  template: `<app-i [m]="glyph()" [s]="hue() ? 20 : size() === 'lg' ? 24 : 18" />`,
 })
 export class Tile {
   readonly object = input.required<string>();
@@ -156,10 +156,10 @@ export const initials = (name: string) => {
 
 /** A person (grey circle), a team (outlined square), nobody yet (dashed circle), or you when something waits for you. */
 @Component({
-  selector: 'crm-face',
+  selector: 'app-face',
   imports: [Glyph],
   host: { role: 'img', '[class]': 'cls()', '[title]': 'name() || "Nobody yet"', '[attr.aria-label]': 'name() || "Nobody yet"' },
-  template: `@if (name()) {{{ letters() }}} @else {<crm-i m="person" [s]="12" />}`,
+  template: `@if (name()) {{{ letters() }}} @else {<app-i m="person" [s]="12" />}`,
 })
 export class Face {
   readonly name = input.required<string | null | undefined>();
@@ -171,11 +171,11 @@ export class Face {
 }
 
 /** How many: on the tab or title it counts. */
-@Component({ selector: 'crm-count', host: { '[class]': '"count " + tone()' }, template: `{{ n() }}` })
+@Component({ selector: 'app-count', host: { '[class]': '"count " + tone()' }, template: `{{ n() }}` })
 export class Count {
   readonly n = input.required<number | string>();
   readonly tone = input<'' | 'new' | 'soon' | 'over'>('');
 }
 
-@Component({ selector: 'crm-key', template: `<kbd><ng-content /></kbd>` })
+@Component({ selector: 'app-key', template: `<kbd><ng-content /></kbd>` })
 export class Key {}

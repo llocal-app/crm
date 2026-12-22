@@ -28,30 +28,30 @@ interface Done { key: string; said: string; link?: (string | number)[] }
   encapsulation: ViewEncapsulation.None,
   imports: [Count, Dialog, Face, Glyph, Info, Lookup, NotSales, RouterLink, State],
   template: `
-    <header class="mp-head"><h1>{{ t('unfiled.title', 'From outside') }}</h1><crm-info [text]="t('unfiled.about', 'Mail and meetings with people who aren’t in the CRM yet, on no record. A stranger’s first mail waits here 14 days, then it is deleted; mail with someone you wrote to or met stays until you file it. Only you see this list.')" /></header>
+    <header class="mp-head"><h1>{{ t('unfiled.title', 'From outside') }}</h1><app-info [text]="t('unfiled.about', 'Mail and meetings with people who aren’t in the CRM yet, on no record. A stranger’s first mail waits here 14 days, then it is deleted; mail with someone you wrote to or met stays until you file it. Only you see this list.')" /></header>
     @if (failed(); as text) {
-      <crm-state m="failed" tone="bad" [line]="text"><button type="button" class="btn" (click)="load()"><crm-i m="refresh" [s]="18" />{{ t('common.try_again', 'Try again') }}</button></crm-state>
+      <app-state m="failed" tone="bad" [line]="text"><button type="button" class="btn" (click)="load()"><app-i m="refresh" [s]="18" />{{ t('common.try_again', 'Try again') }}</button></app-state>
     } @else if (!data()) {
       <ul class="card uf-list" role="status" [attr.aria-label]="t('common.loading', 'Loading')">@for (b of [0, 1, 2]; track b) {<li class="uf-row"><span class="skel circ"></span><span class="uf-main"><span class="skel" [style.width.%]="36 + b * 8"></span><span class="skel" [style.width.%]="60 - b * 6"></span></span></li>}</ul>
     } @else {
       @let d = data()!;
       @if (d.items.length || d.asks.length || done().length) {
-        <p class="uf-lead">@if (held(); as n) {<span><crm-i m="wait" [s]="14" />{{ t('unfiled.held_count', '{n, plural, one {# waits 14 days at most} other {# wait 14 days at most}}', { n }) }}</span>}@if (kept(); as n) {<span><crm-i m="done" [s]="14" [b]="true" />{{ t('unfiled.kept_count', '{n, plural, one {# stays until filed} other {# stay until filed}}', { n }) }}</span>}</p>
+        <p class="uf-lead">@if (held(); as n) {<span><app-i m="wait" [s]="14" />{{ t('unfiled.held_count', '{n, plural, one {# waits 14 days at most} other {# wait 14 days at most}}', { n }) }}</span>}@if (kept(); as n) {<span><app-i m="done" [s]="14" [b]="true" />{{ t('unfiled.kept_count', '{n, plural, one {# stays until filed} other {# stay until filed}}', { n }) }}</span>}</p>
       }
       @if (d.asks.length) {
         <section class="card uf-sec" [attr.aria-label]="t('unfiled.asks', 'Zoom meetings to keep')">
-          <h2 class="uf-h"><crm-i m="meeting" [s]="18" />{{ t('unfiled.asks', 'Zoom meetings to keep') }}<crm-info [text]="t('unfiled.asks_about', 'Zoom knows who came only by name, and no invite says who they were. Keep reads its transcript and puts it here to file; Forget keeps nothing.')" /></h2>
+          <h2 class="uf-h"><app-i m="meeting" [s]="18" />{{ t('unfiled.asks', 'Zoom meetings to keep') }}<app-info [text]="t('unfiled.asks_about', 'Zoom knows who came only by name, and no invite says who they were. Keep reads its transcript and puts it here to file; Forget keeps nothing.')" /></h2>
           <ul class="uf-list">
             @for (a of d.asks; track a.id) {
               <li class="uf-row">
-                <span class="uf-pic"><span class="uf-g"><crm-i m="meeting" [s]="18" /></span></span>
+                <span class="uf-pic"><span class="uf-g"><app-i m="meeting" [s]="18" /></span></span>
                 <div class="uf-main">
                   <div class="uf-t"><b>{{ a.topic || t('unfiled.zoom_meeting', 'Zoom meeting') }}</b><time>{{ dayTime(a.start_at) }}</time></div>
                   <p class="uf-x">{{ t('unfiled.came', '{who} came · {long}', { who: list(a.guests), long: span(a.minutes) }) }}</p>
-                  <p class="uf-k"><span class="uf-held" [class.near]="near(a.asked_until)"><crm-i m="wait" [s]="14" />{{ goes(a.asked_until) }}</span></p>
+                  <p class="uf-k"><span class="uf-held" [class.near]="near(a.asked_until)"><app-i m="wait" [s]="14" />{{ goes(a.asked_until) }}</span></p>
                 </div>
                 <div class="uf-acts">
-                  <button type="button" class="btn sm" (click)="answer(a, true)"><crm-i m="done" [s]="16" />{{ t('unfiled.keep', 'Keep') }}</button>
+                  <button type="button" class="btn sm" (click)="answer(a, true)"><app-i m="done" [s]="16" />{{ t('unfiled.keep', 'Keep') }}</button>
                   <button type="button" class="btn quiet sm" (click)="answer(a, false)">{{ t('unfiled.forget', 'Forget') }}</button>
                 </div>
               </li>
@@ -62,23 +62,23 @@ interface Done { key: string; said: string; link?: (string | number)[] }
       @if (d.items.length || done().length) {
         <ul class="card uf-list" [attr.aria-label]="t('unfiled.list', 'From outside, not filed')">
           @for (x of done(); track x.key) {
-            <li class="uf-row done" role="status"><span class="uf-ok"><crm-i m="done" [s]="18" [b]="true" /></span><span class="uf-main"><span>{{ x.said }}</span>@if (x.link) {<a [routerLink]="x.link">{{ t('unfiled.open', 'Open') }}</a>}</span></li>
+            <li class="uf-row done" role="status"><span class="uf-ok"><app-i m="done" [s]="18" [b]="true" /></span><span class="uf-main"><span>{{ x.said }}</span>@if (x.link) {<a [routerLink]="x.link">{{ t('unfiled.open', 'Open') }}</a>}</span></li>
           }
           @for (u of d.items; track u.kind + u.id) {
             <li class="uf-row" [attr.aria-label]="u.subject || who(u)">
-              <span class="uf-pic">@if (u.kind === 'event' || u.meeting || u.chat) {<span class="uf-g"><crm-i [m]="u.kind === 'event' ? 'event' : u.chat ? 'chat' : 'meeting'" [s]="18" /></span>} @else {<crm-face [name]="who(u)" />}</span>
+              <span class="uf-pic">@if (u.kind === 'event' || u.meeting || u.chat) {<span class="uf-g"><app-i [m]="u.kind === 'event' ? 'event' : u.chat ? 'chat' : 'meeting'" [s]="18" /></span>} @else {<app-face [name]="who(u)" />}</span>
               <div class="uf-main">
                 <div class="uf-t"><b>{{ who(u) }}</b>@if (u.name && u.address) {<span class="meta uf-a">{{ u.address }}</span>}<time>{{ when(u.at) }}</time></div>
-                <p class="uf-s"><span class="uf-subj">{{ u.subject || t('mail.no_subject', 'No subject') }}</span>@if (u.count > 1) {<crm-count [n]="u.count" />}</p>
+                <p class="uf-s"><span class="uf-subj">{{ u.subject || t('mail.no_subject', 'No subject') }}</span>@if (u.count > 1) {<app-count [n]="u.count" />}</p>
                 @if (u.said) {<p class="uf-x">{{ u.said }}</p>}
                 <p class="uf-k">
-                  @if (u.held_until; as at) {<span class="uf-held" [class.near]="near(at)"><crm-i m="wait" [s]="14" />{{ goes(at) }}</span>}
-                  @else {<span class="uf-kept"><crm-i m="internal" [s]="14" />{{ t('unfiled.stays', 'Only you · stays until filed') }}</span>}
+                  @if (u.held_until; as at) {<span class="uf-held" [class.near]="near(at)"><app-i m="wait" [s]="14" />{{ goes(at) }}</span>}
+                  @else {<span class="uf-kept"><app-i m="internal" [s]="14" />{{ t('unfiled.stays', 'Only you · stays until filed') }}</span>}
                 </p>
               </div>
               <div class="uf-acts">
-                <button type="button" class="btn sm" (click)="filing.set(u)"><crm-i m="link" [s]="16" />{{ t('unfiled.file', 'File') }}</button>
-                @if (u.address) {<button type="button" class="btn sm" (click)="lead(u)"><crm-i m="lead" [s]="16" />{{ t('unfiled.lead', 'Add as a lead') }}</button>}
+                <button type="button" class="btn sm" (click)="filing.set(u)"><app-i m="link" [s]="16" />{{ t('unfiled.file', 'File') }}</button>
+                @if (u.address) {<button type="button" class="btn sm" (click)="lead(u)"><app-i m="lead" [s]="16" />{{ t('unfiled.lead', 'Add as a lead') }}</button>}
                 <button type="button" class="btn quiet sm" #nb aria-haspopup="menu" (click)="asking.set(u); ns.open(nb)">{{ t('capture.not_sales', 'Not sales') }}</button>
               </div>
             </li>
@@ -86,18 +86,18 @@ interface Done { key: string; said: string; link?: (string | number)[] }
         </ul>
       }
       @if (!d.items.length && !d.asks.length) {
-        <crm-state m="done" [line]="t('unfiled.none', 'Nothing from outside waits to be filed.')" class="uf-none"><a class="btn quiet" routerLink="/connections">{{ t('unfiled.what_is_captured', 'What is captured') }}<crm-i m="go" [s]="14" [b]="true" /></a></crm-state>
+        <app-state m="done" [line]="t('unfiled.none', 'Nothing from outside waits to be filed.')" class="uf-none"><a class="btn quiet" routerLink="/connections">{{ t('unfiled.what_is_captured', 'What is captured') }}<app-i m="go" [s]="14" [b]="true" /></a></app-state>
       }
     }
-    <crm-not-sales #ns [address]="asking()?.address ?? ''" [free]="asking()?.free ?? true" (chose)="notSales($event)" />
-    <crm-dialog [open]="!!filing()" (closed)="filing.set(undefined)">
+    <app-not-sales #ns [address]="asking()?.address ?? ''" [free]="asking()?.free ?? true" (chose)="notSales($event)" />
+    <app-dialog [open]="!!filing()" (closed)="filing.set(undefined)">
       <h2 head>{{ t('unfiled.file_to', 'File to a record') }}</h2>
       <div class="dialog-body uf-file">
         @if (filing(); as u) {<p class="meta">{{ u.subject || who(u) }}</p>}
         <label class="meta" for="uf-pick">{{ t('unfiled.file_where', 'An account, a contact, a deal or any record') }}</label>
-        <crm-lookup object="record" for="uf-pick" (picked)="file($event)" />
+        <app-lookup object="record" for="uf-pick" (picked)="file($event)" />
       </div>
-    </crm-dialog>
+    </app-dialog>
   `,
 })
 export class Unfiled {

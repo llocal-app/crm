@@ -11,14 +11,14 @@ import { t } from '../i18n';
  * press opens the queue. Nothing is drawn while none wait.
  */
 @Component({
-  selector: 'crm-same-bell',
+  selector: 'app-same-bell',
   imports: [Glyph, RouterLink],
   host: { style: 'display:contents' },
   styles: `.bp-dup{display:flex;align-items:center;gap:12px;margin:6px 6px 0;min-height:48px;padding:8px 12px;border-radius:12px;background:var(--warn-wash);color:var(--ink);font-weight:var(--weight-medium)}
-.bp-dup>crm-i:first-child{color:var(--warn)}
+.bp-dup>app-i:first-child{color:var(--warn)}
 .bp-dup span{flex:1}
 @media (hover:hover){.bp-dup:hover{background:color-mix(in oklch,var(--warn-wash) 70%,var(--warn) 8%)}}`,
-  template: `@if (decides() && waiting(); as n) {<a class="bp-dup" routerLink="/duplicates" (click)="went.emit()"><crm-i m="merge" [s]="18" /><span>{{ t('same.bell_check', '{n, plural, one {A possible duplicate to check} other {# possible duplicates to check}}', { n }) }}</span><crm-i m="go" [s]="14" [b]="true" /></a>}`,
+  template: `@if (decides() && waiting(); as n) {<a class="bp-dup" routerLink="/duplicates" (click)="went.emit()"><app-i m="merge" [s]="18" /><span>{{ t('same.bell_check', '{n, plural, one {A possible duplicate to check} other {# possible duplicates to check}}', { n }) }}</span><app-i m="go" [s]="14" [b]="true" /></a>}`,
 })
 export class SameBell {
   protected readonly t = t;
@@ -34,13 +34,13 @@ export class SameBell {
 
 /** Undo on the bell's line of a merge a rule made by itself. */
 @Component({
-  selector: 'crm-same-undo',
+  selector: 'app-same-undo',
   imports: [Glyph],
   encapsulation: ViewEncapsulation.None,
-  styles: `crm-same-undo{position:absolute;inset-inline-end:10px;bottom:8px}
-li:has(>crm-same-undo){position:relative}
-li:has(>crm-same-undo) .bp-n{padding-bottom:46px}`,
-  template: `<button type="button" class="btn quiet sm" [disabled]="busy()" (click)="undo()"><crm-i m="undo" [s]="14" />Undo</button>`,
+  styles: `app-same-undo{position:absolute;inset-inline-end:10px;bottom:8px}
+li:has(>app-same-undo){position:relative}
+li:has(>app-same-undo) .bp-n{padding-bottom:46px}`,
+  template: `<button type="button" class="btn quiet sm" [disabled]="busy()" (click)="undo()"><app-i m="undo" [s]="14" />Undo</button>`,
 })
 export class SameUndo {
   readonly merge = input.required<number>();

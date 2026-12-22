@@ -14,7 +14,7 @@
   .launcher{position:static;translate:none;width:auto;margin:calc(-1 * var(--space-2)) calc(-1 * var(--gutter) + 8px);padding:0;box-shadow:none}
   .alias{flex-basis:100%;max-width:none;padding-left:38px;text-align:left}
   .launcher .opt{flex-wrap:wrap}
-  .launcher crm-key{display:none}
+  .launcher app-key{display:none}
 }
 .launcher{top:-46px}
 .gcancel{flex:none;padding:0 4px 0 10px;color:var(--accent-ink);font-weight:var(--weight-strong)}

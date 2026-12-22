@@ -32,10 +32,10 @@ interface List { key: string; object: string; field: string; label: string; coun
  * who and what belong to it; its files, tags and followers. What is empty is a plus and its
  * name. "All fields" opens the rest in the same rows, section by section.
  *
- *   <crm-about object="opportunity" [rec]="rec" [related]="lists" [head]="shownAbove" (saved)="rec.set($event)" />
+ *   <app-about object="opportunity" [rec]="rec" [related]="lists" [head]="shownAbove" (saved)="rec.set($event)" />
  */
 @Component({
-  selector: 'crm-about',
+  selector: 'app-about',
   encapsulation: ViewEncapsulation.None,
   styles: `/* Someone else's change, waiting for the person's choice. */
 .fe-c{display:grid;gap:10px;margin-top:8px;padding:10px 12px;border-radius:12px;background:var(--warn-wash)}
@@ -55,7 +55,7 @@ interface List { key: string; object: string; field: string; label: string; coun
 .ab-agc{margin:8px 0 0}
 .ab-ags{display:grid;gap:2px;margin:10px 0 0;padding:0;list-style:none}
 .ab-ags a{display:flex;align-items:center;gap:8px;min-height:36px;padding:0 8px;border-radius:9px;color:var(--ink);text-decoration:none;overflow-wrap:anywhere}
-.ab-ags a crm-i{flex:none;color:var(--ink-mute)}
+.ab-ags a app-i{flex:none;color:var(--ink-mute)}
 @media (hover:hover){.ab-ags a:hover{background:var(--wash);color:var(--accent-ink)}}`,
   imports: [Add, Agent, BytesPipe, Count, Face, FileMark, Glyph, Hidden, Info, InputOf, Late, Lines, NgTemplateOutlet, Pop, RouterLink, StageMark, Status, Tile, ValueOf],
   host: { class: 'about' },
@@ -72,7 +72,7 @@ interface List { key: string; object: string; field: string; label: string; coun
             @if (editing() === f.name) {
               <div class="fact-e"><label [for]="'e-' + f.name">{{ f.label }}</label><ng-container *ngTemplateOutlet="ed; context: { $implicit: f }" /></div>
             } @else {
-              <p class="ab-p" [class.can]="can(f)" [title]="f.label" (dblclick)="dbl(f)" (click)="tap(f)"><crm-value [object]="ob.name" [field]="f" [rec]="r" [long]="true" /><ng-container *ngTemplateOutlet="byAgent; context: { $implicit: f }" />@if (can(f)) {<button type="button" class="pen" [attr.aria-label]="'Edit ' + lower(f.label)" (click)="edit(f)"><crm-i m="edit" [s]="12" [b]="true" /></button>}</p>
+              <p class="ab-p" [class.can]="can(f)" [title]="f.label" (dblclick)="dbl(f)" (click)="tap(f)"><app-value [object]="ob.name" [field]="f" [rec]="r" [long]="true" /><ng-container *ngTemplateOutlet="byAgent; context: { $implicit: f }" />@if (can(f)) {<button type="button" class="pen" [attr.aria-label]="'Edit ' + lower(f.label)" (click)="edit(f)"><app-i m="edit" [s]="12" [b]="true" /></button>}</p>
             }
           }
           @if (offering().length || editingAdd()) {
@@ -81,7 +81,7 @@ interface List { key: string; object: string; field: string; label: string; coun
                 @if (editing() === f.name) {
                   <div class="fact-e"><label [for]="'e-' + f.name">{{ f.label }}</label><ng-container *ngTemplateOutlet="ed; context: { $implicit: f }" /></div>
                 } @else {
-                  <button type="button" class="addb" (click)="edit(f)"><crm-add>{{ f.label }}</crm-add></button>
+                  <button type="button" class="addb" (click)="edit(f)"><app-add>{{ f.label }}</app-add></button>
                 }
               }
             </div>
@@ -92,44 +92,44 @@ interface List { key: string; object: string; field: string; label: string; coun
               <h3 class="fl-h">{{ sec.label }}</h3>
               <dl class="fl">@for (f of shown(sec.fields); track f.name) {<ng-container *ngTemplateOutlet="row; context: { $implicit: f, sec: sec.label }" />}</dl>
               @if (lacking(sec.fields).length) {
-                <div class="adds">@for (f of lacking(sec.fields); track f.name) {<button type="button" class="addb" (click)="edit(f)"><crm-add>{{ f.label }}</crm-add></button>}</div>
+                <div class="adds">@for (f of lacking(sec.fields); track f.name) {<button type="button" class="addb" (click)="edit(f)"><app-add>{{ f.label }}</app-add></button>}</div>
               }
             } @else {
-              <div class="adds"><button type="button" class="addb" (click)="unfold(sec.label)"><crm-add>{{ sec.label }}</crm-add></button></div>
+              <div class="adds"><button type="button" class="addb" (click)="unfold(sec.label)"><app-add>{{ sec.label }}</app-add></button></div>
             }
           }
         }
         @if (domains(); as ds) {
           <div class="ab-dm" role="group" aria-label="Domains">
-            @for (d of ds; track d) {<span class="chip tagc"><crm-i m="web" [s]="14" />{{ d }}@if (may()) {<button type="button" [attr.aria-label]="'Remove the domain ' + d" (click)="setDomains(ds, d)"><crm-i m="remove" [s]="12" [b]="true" /></button>}</span>}
+            @for (d of ds; track d) {<span class="chip tagc"><app-i m="web" [s]="14" />{{ d }}@if (may()) {<button type="button" [attr.aria-label]="'Remove the domain ' + d" (click)="setDomains(ds, d)"><app-i m="remove" [s]="12" [b]="true" /></button>}</span>}
             @if (may()) {
               @if (addingDomain()) {
                 <input class="chip chipin" #dm aria-label="Domain" placeholder="acme.com" autocomplete="off" (keydown.enter)="setDomains(ds, '', dm.value); dm.value = ''" (keydown.escape)="$event.stopPropagation(); addingDomain.set(false)" (blur)="setDomains(ds, '', dm.value); addingDomain.set(false)" />
               } @else {
-                <span class="ab-dma"><button type="button" class="addb" (click)="startDomain()"><crm-add>Domain</crm-add></button><crm-info text="Mail from these domains is matched to this account, a lead at one is offered it on Convert, and the duplicate check reads them." /></span>
+                <span class="ab-dma"><button type="button" class="addb" (click)="startDomain()"><app-add>Domain</app-add></button><app-info text="Mail from these domains is matched to this account, a lead at one is offered it on Convert, and the duplicate check reads them." /></span>
               }
-            } @else {<crm-info text="Mail from these domains is matched to this account, a lead at one is offered it on Convert, and the duplicate check reads them." />}
+            } @else {<app-info text="Mail from these domains is matched to this account, a lead at one is offered it on Convert, and the duplicate check reads them." />}
           </div>
         }
         <div class="ab-f">
           @for (t of tags(); track t.name) {
-            <span class="chip tagc">{{ t.name }}@if (may()) {<button type="button" [attr.aria-label]="'Remove the tag ' + t.name" (click)="untag(t.name)"><crm-i m="remove" [s]="12" [b]="true" /></button>}</span>
+            <span class="chip tagc">{{ t.name }}@if (may()) {<button type="button" [attr.aria-label]="'Remove the tag ' + t.name" (click)="untag(t.name)"><app-i m="remove" [s]="12" [b]="true" /></button>}</span>
           }
           @if (may()) {
             @if (tagging()) {
               <input class="chip chipin" #tg aria-label="Tag" placeholder="Tag" list="ab-tags" (keydown.enter)="tag(tg.value); tg.value = ''" (keydown.escape)="$event.stopPropagation(); tagging.set(false)" (blur)="tag(tg.value); tagging.set(false)" (input)="suggest(tg.value)" />
               <datalist id="ab-tags">@for (t of known(); track t.name) {<option [value]="t.name"></option>}</datalist>
             } @else {
-              <button type="button" class="addb" (click)="startTag()"><crm-add>Tag</crm-add></button>
+              <button type="button" class="addb" (click)="startTag()"><app-add>Tag</app-add></button>
             }
-            @if (calm() && !files().length) {<button type="button" class="addb" (click)="pick.click()"><crm-add>{{ t('about.file', 'File') }}</crm-add></button>}
+            @if (calm() && !files().length) {<button type="button" class="addb" (click)="pick.click()"><app-add>{{ t('about.file', 'File') }}</app-add></button>}
           }
           <span class="grow"></span>
           @if (followers().length) {
-            <span class="flw" [attr.aria-label]="'Followed by ' + followerNames()" [title]="'Following: ' + followerNames()"><span class="meta">{{ t('about.following', 'Following') }}</span><span class="avs lap">@for (p of followers().slice(0, 4); track p.id) {<crm-face [name]="p.name" size="sm" />}</span></span>
+            <span class="flw" [attr.aria-label]="'Followed by ' + followerNames()" [title]="'Following: ' + followerNames()"><span class="meta">{{ t('about.following', 'Following') }}</span><span class="avs lap">@for (p of followers().slice(0, 4); track p.id) {<app-face [name]="p.name" size="sm" />}</span></span>
           }
           @if (sections().length) {
-            <button type="button" class="morefields" [attr.aria-expanded]="all()" (click)="all.set(!all())"><crm-i [m]="all() ? 'folds' : 'opens'" [s]="12" [b]="true" />{{ all() ? 'Fewer' : 'All fields' }}</button>
+            <button type="button" class="morefields" [attr.aria-expanded]="all()" (click)="all.set(!all())"><app-i [m]="all() ? 'folds' : 'opens'" [s]="12" [b]="true" />{{ all() ? 'Fewer' : 'All fields' }}</button>
           }
         </div>
       </section>
@@ -139,49 +139,49 @@ interface List { key: string; object: string; field: string; label: string; coun
       @for (l of cards; track l.key) {
         @if (l.key === 'family') {
           <section class="card fam" aria-label="Family">
-            <div class="card-h"><h2>Family<crm-count [n]="family().length" /></h2>@if (familyOpen(); as fo) {<a class="rel-sum" [routerLink]="['/o', 'opportunity']" [queryParams]="fo.query" [title]="'Open across the family'">@if (fo.hidden) {<crm-hidden />} @else {{{ api.money(fo.amount) }}}<span class="meta">open</span></a>}</div>
+            <div class="card-h"><h2>Family<app-count [n]="family().length" /></h2>@if (familyOpen(); as fo) {<a class="rel-sum" [routerLink]="['/o', 'opportunity']" [queryParams]="fo.query" [title]="'Open across the family'">@if (fo.hidden) {<app-hidden />} @else {{{ api.money(fo.amount) }}}<span class="meta">open</span></a>}</div>
             <ul class="fam-t">
               @for (n of family(); track n.id) {
-                <li [style.--d]="n.depth" [class.sub]="n.depth > 0" [class.here]="n.id === r['id']">@if (n.id === r['id']) {<span class="fam-n" aria-current="page"><crm-tile object="account" size="xs" />{{ n.name }}</span>} @else {<a class="fam-n" [routerLink]="['/o', 'account', n.id]"><crm-tile object="account" size="xs" />{{ n.name }}</a>}</li>
+                <li [style.--d]="n.depth" [class.sub]="n.depth > 0" [class.here]="n.id === r['id']">@if (n.id === r['id']) {<span class="fam-n" aria-current="page"><app-tile object="account" size="xs" />{{ n.name }}</span>} @else {<a class="fam-n" [routerLink]="['/o', 'account', n.id]"><app-tile object="account" size="xs" />{{ n.name }}</a>}</li>
               }
             </ul>
           </section>
         } @else if (l.key === 'lines') {
-          <crm-lines [object]="$any(object())" [id]="r['id']" [may]="may()" [tick]="tick()" (changed)="reload.emit()" (total)="lines.emit($event)" />
+          <app-lines [object]="$any(object())" [id]="r['id']" [may]="may()" [tick]="tick()" (changed)="reload.emit()" (total)="lines.emit($event)" />
         } @else if (l.count || offers(l).length || bare(l)) {
           <section class="card" [attr.aria-label]="l.label">
             @if (bare(l)) {
               <div class="card-h"><h2>{{ l.label }}</h2></div>
-              <div class="rel-row rel-empty"><crm-face [name]="null" /><span class="t meta">{{ t('about.no_contacts', 'No contacts yet') }}</span>@if (addable(l)) {<button type="button" class="btn sm" (click)="add(l)"><crm-i m="add" [s]="16" />{{ t('about.add_contact', 'Add contact') }}</button>}</div>
+              <div class="rel-row rel-empty"><app-face [name]="null" /><span class="t meta">{{ t('about.no_contacts', 'No contacts yet') }}</span>@if (addable(l)) {<button type="button" class="btn sm" (click)="add(l)"><app-i m="add" [s]="16" />{{ t('about.add_contact', 'Add contact') }}</button>}</div>
             }
-            @if (!bare(l)) {<div class="card-h"><h2>@if (l.all) {<a [routerLink]="['/o', l.object]" [queryParams]="allOf(l)">{{ l.label }}</a>} @else {{{ l.label }}}@if (l.count) {<crm-count [n]="l.count" />}</h2>@if (l.sum != null) {<b class="rel-sum">{{ api.money(l.sum) }}</b>}@if (addable(l)) {<button type="button" class="btn quiet sm icon" [attr.aria-label]="'New ' + lower(api.object(l.object)!.label)" (click)="add(l)"><crm-i m="add" /></button>}</div>}
+            @if (!bare(l)) {<div class="card-h"><h2>@if (l.all) {<a [routerLink]="['/o', l.object]" [queryParams]="allOf(l)">{{ l.label }}</a>} @else {{{ l.label }}}@if (l.count) {<app-count [n]="l.count" />}</h2>@if (l.sum != null) {<b class="rel-sum">{{ api.money(l.sum) }}</b>}@if (addable(l)) {<button type="button" class="btn quiet sm icon" [attr.aria-label]="'New ' + lower(api.object(l.object)!.label)" (click)="add(l)"><app-i m="add" /></button>}</div>}
             @for (c of l.records; track c['id']) {
               @switch (l.object) {
                 @case ('opportunity_contact_role') {
                   @if (c['opportunity_id'] != null) {
                     <a class="rel-row" [routerLink]="['/o', 'opportunity', c['opportunity_id']]"><div><span class="t">{{ c['opportunity_id.name'] }}</span></div><span class="role" [title]="sentence(c['role'])">{{ does(c['role']) }}</span></a>
                   } @else {
-                    <a class="rel-row" [class.landed]="c['contact_id'] === landed()" [routerLink]="['/o', 'contact', c['contact_id']]"><crm-face [name]="c['contact_id.name']" /><div><span class="t">{{ c['contact_id.name'] }}</span></div><span class="role" [title]="sentence(c['role'])">{{ does(c['role']) }}</span></a>
+                    <a class="rel-row" [class.landed]="c['contact_id'] === landed()" [routerLink]="['/o', 'contact', c['contact_id']]"><app-face [name]="c['contact_id.name']" /><div><span class="t">{{ c['contact_id.name'] }}</span></div><span class="role" [title]="sentence(c['role'])">{{ does(c['role']) }}</span></a>
                   }
                 }
                 @case ('contact') {
-                  <div class="rel-row"><crm-face [name]="c['name']" /><a [routerLink]="['/o', 'contact', c['id']]"><span class="t">{{ c['name'] }}</span>@if (c['title']) {<span class="m">{{ c['title'] }}</span>}</a>
-                    @if (c['email']) {<a class="rbtn" [href]="'mailto:' + c['email']" [attr.aria-label]="'Email ' + c['name']" [title]="c['email']"><crm-i m="mail" [s]="16" /></a>}
-                    @if (c['phone'] || c['mobile']; as n) {<a class="rbtn" [href]="'tel:' + n" [attr.aria-label]="'Call ' + c['name']" [title]="n"><crm-i m="call" [s]="16" /></a>}
+                  <div class="rel-row"><app-face [name]="c['name']" /><a [routerLink]="['/o', 'contact', c['id']]"><span class="t">{{ c['name'] }}</span>@if (c['title']) {<span class="m">{{ c['title'] }}</span>}</a>
+                    @if (c['email']) {<a class="rbtn" [href]="'mailto:' + c['email']" [attr.aria-label]="'Email ' + c['name']" [title]="c['email']"><app-i m="mail" [s]="16" /></a>}
+                    @if (c['phone'] || c['mobile']; as n) {<a class="rbtn" [href]="'tel:' + n" [attr.aria-label]="'Call ' + c['name']" [title]="n"><app-i m="call" [s]="16" /></a>}
                   </div>
                 }
                 @case ('opportunity') {
-                  <a class="rel-row" [routerLink]="['/o', 'opportunity', c['id']]"><div><span class="t">{{ c['name'] }}</span><span class="m stage"><crm-stage [n]="api.dashes(c['stage_id'])" />{{ c['stage_id.name'] }}</span></div>@if (c['amount'] != null) {<span class="end">{{ api.money(c['amount']) }}</span>} @else if (noAmounts()) {<crm-hidden />}</a>
+                  <a class="rel-row" [routerLink]="['/o', 'opportunity', c['id']]"><div><span class="t">{{ c['name'] }}</span><span class="m stage"><app-stage [n]="api.dashes(c['stage_id'])" />{{ c['stage_id.name'] }}</span></div>@if (c['amount'] != null) {<span class="end">{{ api.money(c['amount']) }}</span>} @else if (noAmounts()) {<app-hidden />}</a>
                 }
                 @case ('account_person') {
                   @if (object() === 'account') {
-                    <a class="rel-row" [routerLink]="['/o', 'contact', c['person_id']]"><crm-face [name]="c['person_id.name']" /><div><span class="t">{{ c['person_id.name'] }}</span>@if (c['roles']?.length) {<span class="m">{{ said(field('account_person', 'roles'), c) }}</span>}</div></a>
+                    <a class="rel-row" [routerLink]="['/o', 'contact', c['person_id']]"><app-face [name]="c['person_id.name']" /><div><span class="t">{{ c['person_id.name'] }}</span>@if (c['roles']?.length) {<span class="m">{{ said(field('account_person', 'roles'), c) }}</span>}</div></a>
                   } @else {
-                    <a class="rel-row" [routerLink]="['/o', 'account', c['account_id']]"><crm-tile object="account" size="sm" /><div><span class="t">{{ c['account_id.name'] }}</span>@if (c['roles']?.length) {<span class="m">{{ said(field('account_person', 'roles'), c) }}</span>}</div></a>
+                    <a class="rel-row" [routerLink]="['/o', 'account', c['account_id']]"><app-tile object="account" size="sm" /><div><span class="t">{{ c['account_id.name'] }}</span>@if (c['roles']?.length) {<span class="m">{{ said(field('account_person', 'roles'), c) }}</span>}</div></a>
                   }
                 }
                 @case ('case') {
-                  <a class="rel-row" [routerLink]="['/o', 'case', c['id']]"><div><span class="t">{{ c['subject'] }}</span><span class="m">{{ numbered(c['number']) }}</span></div><crm-status [tone]="api.tone(c['stage_id'])">{{ c['stage_id.name'] }}</crm-status></a>
+                  <a class="rel-row" [routerLink]="['/o', 'case', c['id']]"><div><span class="t">{{ c['subject'] }}</span><span class="m">{{ numbered(c['number']) }}</span></div><app-status [tone]="api.tone(c['stage_id'])">{{ c['stage_id.name'] }}</app-status></a>
                 }
                 @case ('opportunity_line_item') {
                   <a class="rel-row" [routerLink]="['/o', l.object, c['id']]"><div><span class="t">{{ c['name'] }}</span>@if (c['quantity'] > 1) {<span class="m">{{ c['quantity'] }} × {{ api.money(c['unit_price']) }}</span>}</div><span class="end">{{ api.money(c['total']) }}</span></a>
@@ -192,46 +192,46 @@ interface List { key: string; object: string; field: string; label: string; coun
                 @default {
                   @let row = relRow(l, c);
                   <a class="rel-row" [routerLink]="['/o', l.object, c['id']]">
-                    @if (row.face) {<crm-face [name]="row.title" />}
+                    @if (row.face) {<app-face [name]="row.title" />}
                     <div><span class="t">{{ row.title }}</span>@if (row.meta) {<span class="m">{{ row.meta }}</span>}</div>
-                    @if (row.end; as f) {<span class="end"><crm-value [object]="l.object" [field]="f" [rec]="c" [bare]="true" [plain]="true" /></span>}
+                    @if (row.end; as f) {<span class="end"><app-value [object]="l.object" [field]="f" [rec]="c" [bare]="true" [plain]="true" /></span>}
                   </a>
                 }
               }
             }
             @if (l.closed; as cl) {
               @let shown = closedOpen() ?? !l.records.length;
-              <button type="button" class="rel-row rel-fold" [attr.aria-expanded]="shown" (click)="closedOpen.set(!shown)"><span class="t">{{ t('about.won_lost', 'Won and lost') }}</span><crm-count [n]="cl.count" /><span class="grow"></span><crm-i [m]="shown ? 'folds' : 'opens'" [s]="12" [b]="true" /></button>
+              <button type="button" class="rel-row rel-fold" [attr.aria-expanded]="shown" (click)="closedOpen.set(!shown)"><span class="t">{{ t('about.won_lost', 'Won and lost') }}</span><app-count [n]="cl.count" /><span class="grow"></span><app-i [m]="shown ? 'folds' : 'opens'" [s]="12" [b]="true" /></button>
               @if (shown) {
                 @for (c of cl.records; track c['id']) {
-                  <a class="rel-row closed" [routerLink]="['/o', 'opportunity', c['id']]"><div><span class="t">{{ c['name'] }}</span><span class="m stage"><crm-stage [n]="api.dashes(c['stage_id'])" />{{ c['stage_id.name'] }}@if (c['close_date']) {<span> · {{ when(c['close_date']) }}</span>}</span></div>@if (c['amount'] != null) {<span class="end">{{ api.money(c['amount']) }}</span>} @else if (noAmounts()) {<crm-hidden />}</a>
+                  <a class="rel-row closed" [routerLink]="['/o', 'opportunity', c['id']]"><div><span class="t">{{ c['name'] }}</span><span class="m stage"><app-stage [n]="api.dashes(c['stage_id'])" />{{ c['stage_id.name'] }}@if (c['close_date']) {<span> · {{ when(c['close_date']) }}</span>}</span></div>@if (c['amount'] != null) {<span class="end">{{ api.money(c['amount']) }}</span>} @else if (noAmounts()) {<app-hidden />}</a>
                 }
               }
             }
             @for (p of offers(l); track p.id) {
-              <div class="rel-row offer"><crm-face [name]="p.name" /><div><span class="t">{{ p.name }}</span><span class="m">{{ t('about.in_mails', '{n, plural, one {In # mail here} other {In # mails here}}', { n: p.mails }) }}</span></div>
-                <button type="button" class="btn sm" [attr.aria-expanded]="picking() === p.id" [attr.aria-label]="t('about.add_person', 'Add {name} to its people', { name: p.name })" (click)="picking.set(picking() === p.id ? 0 : p.id)"><crm-i [m]="picking() === p.id ? 'close' : 'add'" [s]="16" />@if (picking() !== p.id) {{{ t('about.add_to_deal', 'Add to deal') }}}</button>
+              <div class="rel-row offer"><app-face [name]="p.name" /><div><span class="t">{{ p.name }}</span><span class="m">{{ t('about.in_mails', '{n, plural, one {In # mail here} other {In # mails here}}', { n: p.mails }) }}</span></div>
+                <button type="button" class="btn sm" [attr.aria-expanded]="picking() === p.id" [attr.aria-label]="t('about.add_person', 'Add {name} to its people', { name: p.name })" (click)="picking.set(picking() === p.id ? 0 : p.id)"><app-i [m]="picking() === p.id ? 'close' : 'add'" [s]="16" />@if (picking() !== p.id) {{{ t('about.add_to_deal', 'Add to deal') }}}</button>
                 @if (picking() === p.id) {<div class="rel-roles" role="group" [attr.aria-label]="t('about.add_as', '{name} in this deal', { name: p.name })">@for (v of roleValues(); track v.value) {<button type="button" class="chip" (click)="join(p, v.value)">{{ does(v.value) }}</button>}</div>}
               </div>
             }
-            @if (l.count > l.records.length) {<a class="rel-row rel-all" [routerLink]="['/o', l.object]" [queryParams]="allOf(l)">All {{ l.count }}<crm-i m="go" [s]="14" [b]="true" /></a>}
+            @if (l.count > l.records.length) {<a class="rel-row rel-all" [routerLink]="['/o', l.object]" [queryParams]="allOf(l)">All {{ l.count }}<app-i m="go" [s]="14" [b]="true" /></a>}
           </section>
         }
       }
       @if (files().length) {
         <section class="card" aria-label="Files">
-          <div class="card-h"><h2>Files<crm-count [n]="files().length" /></h2>@if (may()) {<button type="button" class="btn quiet sm icon" aria-label="Add a file" (click)="pick.click()"><crm-i m="add" /></button>}</div>
+          <div class="card-h"><h2>Files<app-count [n]="files().length" /></h2>@if (may()) {<button type="button" class="btn quiet sm icon" aria-label="Add a file" (click)="pick.click()"><app-i m="add" /></button>}</div>
           @for (f of files(); track f.id) {
-            <div class="rel-row"><crm-file [name]="f.name" /><a [href]="'/api/files/' + f.id" target="_blank" rel="noopener"><span class="t">{{ f.name }}</span></a><span class="end meta">{{ f.size | bytes }}</span>
-              @if (may()) {<button type="button" class="rel-x" [attr.aria-label]="'Remove ' + f.name" (click)="removeFile(f)"><crm-i m="remove" [s]="12" [b]="true" /></button>}
+            <div class="rel-row"><app-file [name]="f.name" /><a [href]="'/api/files/' + f.id" target="_blank" rel="noopener"><span class="t">{{ f.name }}</span></a><span class="end meta">{{ f.size | bytes }}</span>
+              @if (may()) {<button type="button" class="rel-x" [attr.aria-label]="'Remove ' + f.name" (click)="removeFile(f)"><app-i m="remove" [s]="12" [b]="true" /></button>}
             </div>
           }
         </section>
       }
       @if (empties(cards).length || (may() && !files().length && !calm())) {
         <section class="card rel-none" aria-label="Add">
-          @for (l of empties(cards); track l.key) {<button type="button" class="addb" (click)="add(l)"><crm-add>{{ word(l) }}</crm-add></button>}
-          @if (may() && !files().length && !calm()) {<button type="button" class="addb" (click)="pick.click()"><crm-add>Files</crm-add></button>}
+          @for (l of empties(cards); track l.key) {<button type="button" class="addb" (click)="add(l)"><app-add>{{ word(l) }}</app-add></button>}
+          @if (may() && !files().length && !calm()) {<button type="button" class="addb" (click)="pick.click()"><app-add>Files</app-add></button>}
         </section>
       }
     } @else {
@@ -241,7 +241,7 @@ interface List { key: string; object: string; field: string; label: string; coun
 
     <ng-template #row let-f let-sec="sec">
       <div class="fl-r" [class.can]="can(f)" [class.long]="isLong(f)" [class.reach]="!!glyphOf(f)" (dblclick)="api.kind(f) !== 'checkbox' && dbl(f)" (click)="editing() !== f.name && api.kind(f) !== 'checkbox' && tap(f)">
-        @if (!(isLong(f) && f.label === sec)) {<dt>@if (editing() === f.name) {<label [for]="'e-' + f.name">{{ f.label }}</label>} @else {{{ f.label }}}@if (f.help) {<crm-info [text]="f.help" />}</dt>}
+        @if (!(isLong(f) && f.label === sec)) {<dt>@if (editing() === f.name) {<label [for]="'e-' + f.name">{{ f.label }}</label>} @else {{{ f.label }}}@if (f.help) {<app-info [text]="f.help" />}</dt>}
         <dd>
           @if (editing() === f.name) {
             <ng-container *ngTemplateOutlet="ed; context: { $implicit: f }" />
@@ -249,40 +249,40 @@ interface List { key: string; object: string; field: string; label: string; coun
             @if (api.kind(f) === 'checkbox' && can(f)) {
               <button type="button" role="switch" class="sw" [class.on]="!!r[f.name]" [attr.aria-checked]="!!r[f.name]" [attr.aria-label]="f.label" (click)="$event.stopPropagation(); edit(f)"></button>
             } @else {
-              @if (chipped(f) && api.kind(f) !== 'checkbox') {<span>{{ said(f, r) }}</span>} @else {<crm-value [object]="ob.name" [field]="f" [rec]="r" [long]="true" />}
+              @if (chipped(f) && api.kind(f) !== 'checkbox') {<span>{{ said(f, r) }}</span>} @else {<app-value [object]="ob.name" [field]="f" [rec]="r" [long]="true" />}
               <ng-container *ngTemplateOutlet="byAgent; context: { $implicit: f }" />
-              @if (can(f)) {<button type="button" class="pen" [attr.aria-label]="'Edit ' + lower(f.label)" (click)="edit(f)"><crm-i m="edit" [s]="12" [b]="true" /></button>}
+              @if (can(f)) {<button type="button" class="pen" [attr.aria-label]="'Edit ' + lower(f.label)" (click)="edit(f)"><app-i m="edit" [s]="12" [b]="true" /></button>}
             }
           }
-          @if (f.problem) {<crm-late>{{ f.problem }}</crm-late>}
+          @if (f.problem) {<app-late>{{ f.problem }}</app-late>}
         </dd>
       </div>
     </ng-template>
     <!-- A value the person's own agent filled from public pages: its spark, which a press opens on the pages it came from and its run. -->
     <ng-template #byAgent let-f>
-      @if (agentFilled().get(f.name); as a) {<button type="button" class="ab-agv" #av [attr.aria-label]="t('about.filled_by', 'Filled by {agent}: where it came from', { agent: a.through ?? '' })" (click)="$event.stopPropagation(); shownAgent.set(a); agentPop.toggle(av)" (dblclick)="$event.stopPropagation()"><crm-agent [mini]="true" /></button>}
+      @if (agentFilled().get(f.name); as a) {<button type="button" class="ab-agv" #av [attr.aria-label]="t('about.filled_by', 'Filled by {agent}: where it came from', { agent: a.through ?? '' })" (click)="$event.stopPropagation(); shownAgent.set(a); agentPop.toggle(av)" (dblclick)="$event.stopPropagation()"><app-agent [mini]="true" /></button>}
     </ng-template>
-    <crm-pop #agentPop look="pop ab-agp" [role]="'dialog'" [label]="t('about.filled_from', 'Where this came from')" align="right">
+    <app-pop #agentPop look="pop ab-agp" [role]="'dialog'" [label]="t('about.filled_from', 'Where this came from')" align="right">
       @if (shownAgent(); as a) {
-        <p class="ab-agh"><crm-agent /><span><b>{{ t('about.filled_by_agent', 'Filled by {agent}', { agent: a.through ?? '' }) }}</b><span class="meta">{{ api.cat()?.alone || !a['user_id.name'] ? when(a.at) : t('about.filled_for', 'For {who} · {when}', { who: a['user_id.name'], when: when(a.at) }) }}</span></span></p>
+        <p class="ab-agh"><app-agent /><span><b>{{ t('about.filled_by_agent', 'Filled by {agent}', { agent: a.through ?? '' }) }}</b><span class="meta">{{ api.cat()?.alone || !a['user_id.name'] ? when(a.at) : t('about.filled_for', 'For {who} · {when}', { who: a['user_id.name'], when: when(a.at) }) }}</span></span></p>
         @if (a['decided_by.name']; as who) {<p class="meta ab-agc">{{ t('enrich.chose', '{name} chose this company', { name: who }) }}</p>}
-        @if (a.sources.length) {<ul class="ab-ags">@for (s of a.sources; track s) {<li><a [href]="s" target="_blank" rel="noopener noreferrer"><crm-i m="out" [s]="14" /><span>{{ pageName(s) }}</span></a></li>}</ul>}
+        @if (a.sources.length) {<ul class="ab-ags">@for (s of a.sources; track s) {<li><a [href]="s" target="_blank" rel="noopener noreferrer"><app-i m="out" [s]="14" /><span>{{ pageName(s) }}</span></a></li>}</ul>}
         <div class="pop-f"><a class="btn sm" [routerLink]="['/company-data', a.run]" (click)="agentPop.close()">{{ t('about.see_run', 'See the run') }}</a></div>
       }
-    </crm-pop>
+    </app-pop>
     <ng-template #ed let-f>
       <div class="fe" (keydown.escape)="$event.stopPropagation(); cancel()" (focusout)="left($event)" >
-        <crm-input [object]="ob.name" [field]="f" [rec]="draft()" [for]="'e-' + f.name" [invalid]="!!error()" (changed)="typed($event)" (done)="save()" />
+        <app-input [object]="ob.name" [field]="f" [rec]="draft()" [for]="'e-' + f.name" [invalid]="!!error()" (changed)="typed($event)" (done)="save()" />
         @if (theirs()) {
           <div class="fe-c" role="alert" [title]="error()">
             <span class="sr-only">{{ error() }}</span>
             <dl class="fe-v">
               <dt>Yours</dt><dd>{{ textOf(draft(), f.name) || 'empty' }}</dd>
-              <dt>Theirs</dt><dd><b>{{ textOf(theirs()!, f.name) || 'empty' }}</b>@if (theirs()!['updated_by.name']; as who) {<span class="meta"><crm-face [name]="who" size="sm" />{{ who }} · {{ when(theirs()!['updated_at']) }}</span>}</dd>
+              <dt>Theirs</dt><dd><b>{{ textOf(theirs()!, f.name) || 'empty' }}</b>@if (theirs()!['updated_by.name']; as who) {<span class="meta"><app-face [name]="who" size="sm" />{{ who }} · {{ when(theirs()!['updated_at']) }}</span>}</dd>
             </dl>
             <span class="fe-b"><button type="button" class="btn sm primary" [attr.aria-label]="'Use ' + theirWord()" (click)="useTheirs()">Use theirs</button><button type="button" class="btn sm" (click)="save()">Keep mine</button></span>
           </div>
-        } @else if (error()) {<p class="field-error" role="alert"><crm-i m="late" [s]="14" [b]="true" />{{ error() }}</p>}
+        } @else if (error()) {<p class="field-error" role="alert"><app-i m="late" [s]="14" [b]="true" />{{ error() }}</p>}
       </div>
     </ng-template>
   `,

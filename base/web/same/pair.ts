@@ -21,10 +21,10 @@ let pairs = 0;
  * washed amber, the value that wins ringed and the other struck (a press takes it instead), the
  * fields they agree on folded behind one more press. A phone keeps the two records in view at the top as it scrolls.
  *
- *   <crm-same-pair object="contact" [recs]="[a, b]" [plan]="plan" [matched]="['email']" [(keep)]="keep" [(picks)]="picks" />
+ *   <app-same-pair object="contact" [recs]="[a, b]" [plan]="plan" [matched]="['email']" [(keep)]="keep" [(picks)]="picks" />
  */
 @Component({
-  selector: 'crm-same-pair',
+  selector: 'app-same-pair',
   styleUrl: './same.css',
   encapsulation: ViewEncapsulation.None,
   imports: [Count, Face, Glyph, RouterLink, ValueOf],
@@ -42,12 +42,12 @@ let pairs = 0;
             </label>
             <span class="sp-who">
               <a class="sp-name" [routerLink]="['/o', object(), r['id']]">{{ called(r[o.name_field ?? 'name'] ?? r['name']) }}</a>
-              <span class="meta">@if (!api.cat()?.alone && r['owner_id.name']) {<crm-face [name]="r['owner_id.name']" size="sm" class="hide-phone" />{{ r['owner_id.name'] }} · }{{ added(r) }}</span>
+              <span class="meta">@if (!api.cat()?.alone && r['owner_id.name']) {<app-face [name]="r['owner_id.name']" size="sm" class="hide-phone" />{{ r['owner_id.name'] }} · }{{ added(r) }}</span>
             </span>
             <!-- On a phone the chips are marks and counts: a press on one names them all. -->
             <span class="sp-f" [class.moves]="r['id'] !== keep()" [class.named]="named()">
               @for (h of hangs(r['id']); track h.object + h.label) {
-                <button type="button" class="sp-hg" [title]="r['id'] !== keep() ? 'Moves to the one that stays' : h.label" [attr.aria-label]="t('same.hangs', '{what}: {n, number}', { what: h.label, n: h.count })" (click)="named.set(!named())">@if (r['id'] !== keep()) {<crm-i m="then" [s]="12" [b]="true" />}<crm-i [m]="glyph(h)" [s]="14" /><span class="sp-hl">{{ h.label }}</span><crm-count [n]="h.count" /></button>
+                <button type="button" class="sp-hg" [title]="r['id'] !== keep() ? 'Moves to the one that stays' : h.label" [attr.aria-label]="t('same.hangs', '{what}: {n, number}', { what: h.label, n: h.count })" (click)="named.set(!named())">@if (r['id'] !== keep()) {<app-i m="then" [s]="12" [b]="true" />}<app-i [m]="glyph(h)" [s]="14" /><span class="sp-hl">{{ h.label }}</span><app-count [n]="h.count" /></button>
               } @empty {
                 <span class="meta">{{ t('same.nothing_related', 'No related records') }}</span>
               }
@@ -57,7 +57,7 @@ let pairs = 0;
       </div>
 
       <section class="sp-after" [attr.aria-label]="t('same.after', 'As it will be')">
-        <h3><crm-i m="merge" [s]="16" />{{ t('same.after', 'As it will be') }}</h3>
+        <h3><app-i m="merge" [s]="16" />{{ t('same.after', 'As it will be') }}</h3>
         <p class="sp-says">{{ t('same.goes_into', 'Record {m} goes into record {n}, with all that hangs on it.', { n: stayN(), m: 3 - stayN() }) }}</p>
         <dl>
           @for (row of open(); track row.f.name) {
@@ -67,7 +67,7 @@ let pairs = 0;
               <dd>
                 @if (row.differs) {
                   <button type="button" class="sp-a" [title]="t('same.take_other', 'Take the other one')" [attr.aria-label]="t('same.after_value', '{field}: {value}, from {n}. Take the other one', { field: row.f.label, value: said(recs()[from], row.f), n: from + 1 })" (click)="pick(row.f.name, recs()[1 - from]['id'])">
-                    <span class="sp-mark" [class.b]="from">{{ from + 1 }}</span><span class="sp-x">@if (empty(recs()[from], row.f)) {<span class="meta">Empty</span>} @else {<crm-value [object]="object()" [field]="row.f" [rec]="recs()[from]" [plain]="true" [long]="true" />}</span><crm-i m="in-turn" [s]="14" class="sp-flip" />
+                    <span class="sp-mark" [class.b]="from">{{ from + 1 }}</span><span class="sp-x">@if (empty(recs()[from], row.f)) {<span class="meta">Empty</span>} @else {<app-value [object]="object()" [field]="row.f" [rec]="recs()[from]" [plain]="true" [long]="true" />}</span><app-i m="in-turn" [s]="14" class="sp-flip" />
                   </button>
                   @if (both(row.f.name) && !empty(recs()[1 - from], row.f)) {
                     <span class="sp-too"><span class="chip">{{ t('same.kept_too', '{kind, select, email {Kept as another address} other {Kept as another number}}', { kind: row.f.type === 'email' ? 'email' : 'phone' }) }}</span><span class="sp-mark" [class.b]="1 - from">{{ 2 - from }}</span><span class="sp-x">{{ said(recs()[1 - from], row.f) }}</span></span>
@@ -75,7 +75,7 @@ let pairs = 0;
                     <button type="button" class="sp-lost" [title]="t('same.take_this', 'Take this one')" [attr.aria-label]="t('same.lost', 'Not kept: {value}', { value: said(recs()[1 - from], row.f) })" (click)="pick(row.f.name, recs()[1 - from]['id'])"><span class="sp-mark" [class.b]="1 - from">{{ 2 - from }}</span><s class="sp-x">{{ empty(recs()[1 - from], row.f) ? t('same.empty', 'Empty') : said(recs()[1 - from], row.f) }}</s><span class="sp-take">{{ t('same.take_this', 'Take this one') }}</span>@if (rather(row.f.name, recs()[1 - from]['id']); as w) {<span class="sp-rather">{{ w }}</span>}</button>
                   }
                 } @else {
-                  <span class="sp-a still">@if (from >= 0) {<span class="sp-mark" [class.b]="from">{{ from + 1 }}</span>}<span class="sp-x">@if (empty(recs()[max(from, 0)], row.f)) {<span class="meta">Empty</span>} @else {<crm-value [object]="object()" [field]="row.f" [rec]="recs()[max(from, 0)]" [plain]="true" [long]="true" />}</span></span>
+                  <span class="sp-a still">@if (from >= 0) {<span class="sp-mark" [class.b]="from">{{ from + 1 }}</span>}<span class="sp-x">@if (empty(recs()[max(from, 0)], row.f)) {<span class="meta">Empty</span>} @else {<app-value [object]="object()" [field]="row.f" [rec]="recs()[max(from, 0)]" [plain]="true" [long]="true" />}</span></span>
                 }
               </dd>
             </div>
@@ -83,7 +83,7 @@ let pairs = 0;
         </dl>
       </section>
 
-      <button type="button" class="sp-cmp" [attr.aria-expanded]="compare()" (click)="compare.set(!compare())"><crm-i [m]="compare() ? 'folds' : 'opens'" [s]="12" [b]="true" />{{ t('same.compare', 'Compare all fields') }}</button>
+      <button type="button" class="sp-cmp" [attr.aria-expanded]="compare()" (click)="compare.set(!compare())"><app-i [m]="compare() ? 'folds' : 'opens'" [s]="12" [b]="true" />{{ t('same.compare', 'Compare all fields') }}</button>
       @if (compare()) {
       @for (row of open(); track row.f.name) {
         <span class="sp-l" [class.hit]="row.hit" [class.lit]="row.differs">{{ row.f.label }}</span>
@@ -92,19 +92,19 @@ let pairs = 0;
             <button type="button" class="sp-v" [class.sb]="s" [class.hit]="row.hit" [class.win]="picks()[row.f.name] === r['id']" [class.lose]="picks()[row.f.name] !== r['id']"
               [attr.aria-pressed]="picks()[row.f.name] === r['id']" [attr.aria-label]="row.f.label + ': ' + said(r, row.f) + (picks()[row.f.name] === r['id'] ? ', kept' : ', take this one')"
               [title]="picks()[row.f.name] === r['id'] ? why(row.f.name) + ': ' + said(r, row.f) : said(r, row.f)" (click)="pick(row.f.name, r['id'])">
-              <span class="sp-x">@if (empty(r, row.f)) {<span class="meta">Empty</span>} @else {<crm-value [object]="object()" [field]="row.f" [rec]="r" [plain]="true" [long]="true" />}</span>
-              @if (picks()[row.f.name] === r['id']) {<crm-i m="done" [s]="14" [b]="true" />}
+              <span class="sp-x">@if (empty(r, row.f)) {<span class="meta">Empty</span>} @else {<app-value [object]="object()" [field]="row.f" [rec]="r" [plain]="true" [long]="true" />}</span>
+              @if (picks()[row.f.name] === r['id']) {<app-i m="done" [s]="14" [b]="true" />}
             </button>
           } @else {
             <span class="sp-v same" [class.sb]="s" [class.hit]="row.hit" [class.win]="source(row) === s" [title]="said(r, row.f)">
-              <span class="sp-x">@if (empty(r, row.f)) {<span class="meta">Empty</span>} @else {<crm-value [object]="object()" [field]="row.f" [rec]="r" [plain]="true" [long]="true" />}</span>
+              <span class="sp-x">@if (empty(r, row.f)) {<span class="meta">Empty</span>} @else {<app-value [object]="object()" [field]="row.f" [rec]="r" [plain]="true" [long]="true" />}</span>
             </span>
           }
         }
       }
       @if (agree().length) {
         <button type="button" class="sp-more" [attr.aria-expanded]="unfolded()" (click)="unfolded.set(!unfolded())">
-          <crm-i [m]="unfolded() ? 'folds' : 'opens'" [s]="12" [b]="true" />{{ t('same.agree', '{n, plural, one {# field the same} other {# fields the same}}', { n: agree().length }) }}
+          <app-i [m]="unfolded() ? 'folds' : 'opens'" [s]="12" [b]="true" />{{ t('same.agree', '{n, plural, one {# field the same} other {# fields the same}}', { n: agree().length }) }}
         </button>
       }
       }

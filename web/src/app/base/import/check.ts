@@ -48,7 +48,7 @@ const setupParts: Record<string, [Meaning, () => string]> = {
         <li class="mv-hd"><span></span><b>{{ sourceOf(r) }}</b><b>{{ t('move.here', 'This CRM') }}</b><span></span></li>
         @for (x of records(); track x.o.source) {<ng-container [ngTemplateOutlet]="row" [ngTemplateOutletContext]="{ $implicit: x }" />}
         @if (records().length > 1) {
-          <li class="mv-sumrow"><span>{{ t('move.counted.records', 'Records') }}</span><b class="n">{{ num(ch.total) }}</b><b class="n">{{ num(ch.records) }}</b>@if (!recordsLook()) {<crm-i m="done" [s]="14" [b]="true" />} @else {<crm-i m="failed" [s]="14" />}</li>
+          <li class="mv-sumrow"><span>{{ t('move.counted.records', 'Records') }}</span><b class="n">{{ num(ch.total) }}</b><b class="n">{{ num(ch.records) }}</b>@if (!recordsLook()) {<app-i m="done" [s]="14" [b]="true" />} @else {<app-i m="failed" [s]="14" />}</li>
         }
         @if (others().length) {<li class="mv-and">{{ t('move.counted.with', 'And with them') }}</li>}
         @for (x of others(); track x.o.source) {<ng-container [ngTemplateOutlet]="row" [ngTemplateOutletContext]="{ $implicit: x }" />}
@@ -58,7 +58,7 @@ const setupParts: Record<string, [Meaning, () => string]> = {
       <!-- The links left empty, named a press away: each row, its field, and what it pointed at. -->
       @if (ch.empty_lookups) {
         <p class="meta mv-empties">{{ ch.is_trial ? t('move.trial.links', '{n, plural, one {# link would be left empty} other {# links would be left empty}}, pointing at what doesn’t come.', { n: ch.empty_lookups }) : t('move.links_empty', '{n, plural, one {# link was left empty} other {# links were left empty}}: what they point at didn’t come.', { n: ch.empty_lookups }) }}
-          <button type="button" class="btn quiet small" [attr.aria-expanded]="!!empties()" (click)="emptiesOpen()">{{ empties() ? t('move.list.close', 'Close the list') : t('move.links.which', 'Which ones') }}<crm-i [m]="empties() ? 'folds' : 'opens'" [s]="14" /></button></p>
+          <button type="button" class="btn quiet small" [attr.aria-expanded]="!!empties()" (click)="emptiesOpen()">{{ empties() ? t('move.list.close', 'Close the list') : t('move.links.which', 'Which ones') }}<app-i [m]="empties() ? 'folds' : 'opens'" [s]="14" /></button></p>
         @if (empties(); as links) {
           <ul class="mv-rowlist mv-emptylist" [attr.aria-label]="t('move.links.list', 'The links left empty')">
             @for (y of links; track y.source_object + y.source_id + y.field) {
@@ -73,18 +73,18 @@ const setupParts: Record<string, [Meaning, () => string]> = {
     <ng-template #row let-x>
       <li [class.off]="x.o.look > 0" [class.with]="x.kind !== 'record'">
         <span class="mv-what">
-          @if (x.kind === 'record') {<crm-tile [object]="x.o.object" size="xs" />} @else {<crm-i [m]="x.kind === 'file' ? 'attach' : x.kind === 'activity' ? 'note' : setupGlyph(x.o.source)" [s]="16" />}
+          @if (x.kind === 'record') {<app-tile [object]="x.o.object" size="xs" />} @else {<app-i [m]="x.kind === 'file' ? 'attach' : x.kind === 'activity' ? 'note' : setupGlyph(x.o.source)" [s]="16" />}
           <span class="mv-src"><b>{{ x.name }}</b><span class="meta">@if (x.from) {<span>{{ x.from }}</span>}@for (k of x.parts; track k) {<span>{{ k }}</span>}</span></span>
         </span>
         <b class="n">{{ num(x.there) }}</b><b class="n">{{ num(x.kind === 'record' ? x.o.records : x.o.came) }}</b>
-        @if (x.o.look > 0) {<crm-i m="failed" [s]="14" />} @else {<crm-i m="done" [s]="14" [b]="true" />}
+        @if (x.o.look > 0) {<app-i m="failed" [s]="14" />} @else {<app-i m="done" [s]="14" [b]="true" />}
         @if (x.why) {<span class="mv-why">{{ x.why }}</span>}
-        @if (x.kind !== 'setup' && x.there) {<button type="button" class="btn quiet small mv-list" [attr.aria-expanded]="listing() === x.o.source" (click)="list(x.o.source)">{{ listing() === x.o.source ? t('move.list.close', 'Close the list') : t('move.list.open', 'List them, one by one') }}<crm-i m="opens" [s]="14" /></button>}
+        @if (x.kind !== 'setup' && x.there) {<button type="button" class="btn quiet small mv-list" [attr.aria-expanded]="listing() === x.o.source" (click)="list(x.o.source)">{{ listing() === x.o.source ? t('move.list.close', 'Close the list') : t('move.list.open', 'List them, one by one') }}<app-i m="opens" [s]="14" /></button>}
         @if (listing() === x.o.source) {
           <ul class="mv-rowlist" [attr.aria-label]="t('move.list.of', 'Each of {what}', { what: x.name })">
             @for (y of listed(); track y.row) {
               <li>@if (y.record_id && y.state !== 'refused' && !ch.is_trial && x.kind === 'record') {<a [routerLink]="['/o', x.o.object, y.record_id]"><b>{{ y.name || y.source_id }}</b></a>} @else {<b>{{ y.name || y.source_id }}</b>}
-                <span class="meta">{{ landedAs(y.state, !!ch.is_trial) }}</span><crm-info [text]="thereId(y.source_id)" /></li>
+                <span class="meta">{{ landedAs(y.state, !!ch.is_trial) }}</span><app-info [text]="thereId(y.source_id)" /></li>
             }
             @if (more()) {<li><button type="button" class="btn quiet small" (click)="list(x.o.source, true)">{{ t('move.list.more', 'The next hundred') }}</button></li>}
           </ul>
@@ -95,17 +95,17 @@ const setupParts: Record<string, [Meaning, () => string]> = {
     @if (!ch.is_trial && (ch.pipeline?.length || ch.sums?.length)) {
       <div class="mv-sides">
         @if (ch.pipeline?.length) {
-          <section class="card" [attr.aria-label]="t('move.pipeline', 'Open pipeline')"><h2>{{ t('move.pipeline', 'Open pipeline') }}<crm-info [text]="t('move.pipeline.info', 'Each open stage’s amount there and here, over what came across, to the cent.')" /></h2>
+          <section class="card" [attr.aria-label]="t('move.pipeline', 'Open pipeline')"><h2>{{ t('move.pipeline', 'Open pipeline') }}<app-info [text]="t('move.pipeline.info', 'Each open stage’s amount there and here, over what came across, to the cent.')" /></h2>
             <ul class="mv-tw"><li class="mv-hd"><span></span><b>{{ sourceOf(r) }}</b><b>{{ t('move.here', 'This CRM') }}</b><span></span></li>
-              @for (s of ch.pipeline; track s.object + s.stage) {<li [class.off]="s.there !== s.here"><span>{{ s.stage }}<span class="meta mv-n">{{ t('move.pipeline.deals', '{n, plural, one {# deal} other {# deals}}', { n: s.count }) }}</span></span><b class="n">{{ cash(s.there) }}</b><b class="n">{{ cash(s.here) }}</b>@if (s.there === s.here) {<crm-i m="done" [s]="14" [b]="true" />} @else {<crm-i m="failed" [s]="14" />}</li>}
-              @if (ch.pipeline!.length > 1) {<li class="mv-sumrow"><span>{{ t('move.pipeline.open', 'All open') }}</span><b class="n">{{ cash(sum(ch.pipeline!, 'there')) }}</b><b class="n">{{ cash(sum(ch.pipeline!, 'here')) }}</b>@if (sum(ch.pipeline!, 'there') === sum(ch.pipeline!, 'here')) {<crm-i m="done" [s]="14" [b]="true" />} @else {<crm-i m="failed" [s]="14" />}</li>}
+              @for (s of ch.pipeline; track s.object + s.stage) {<li [class.off]="s.there !== s.here"><span>{{ s.stage }}<span class="meta mv-n">{{ t('move.pipeline.deals', '{n, plural, one {# deal} other {# deals}}', { n: s.count }) }}</span></span><b class="n">{{ cash(s.there) }}</b><b class="n">{{ cash(s.here) }}</b>@if (s.there === s.here) {<app-i m="done" [s]="14" [b]="true" />} @else {<app-i m="failed" [s]="14" />}</li>}
+              @if (ch.pipeline!.length > 1) {<li class="mv-sumrow"><span>{{ t('move.pipeline.open', 'All open') }}</span><b class="n">{{ cash(sum(ch.pipeline!, 'there')) }}</b><b class="n">{{ cash(sum(ch.pipeline!, 'here')) }}</b>@if (sum(ch.pipeline!, 'there') === sum(ch.pipeline!, 'here')) {<app-i m="done" [s]="14" [b]="true" />} @else {<app-i m="failed" [s]="14" />}</li>}
             </ul>
           </section>
         }
         @if (ch.sums?.length) {
-          <section class="card" [attr.aria-label]="t('move.totals', 'Money, in total')"><h2>{{ t('move.totals', 'Money, in total') }}<crm-info [text]="t('move.totals.info', 'Every money field added up over the records that came across, on both sides.')" /></h2>
+          <section class="card" [attr.aria-label]="t('move.totals', 'Money, in total')"><h2>{{ t('move.totals', 'Money, in total') }}<app-info [text]="t('move.totals.info', 'Every money field added up over the records that came across, on both sides.')" /></h2>
             <ul class="mv-tw"><li class="mv-hd"><span></span><b>{{ sourceOf(r) }}</b><b>{{ t('move.here', 'This CRM') }}</b><span></span></li>
-              @for (s of ch.sums; track s.object + s.field) {<li [class.off]="s.there !== s.here"><span>{{ s.label }}<span class="meta mv-n">{{ label(s.object) }}</span></span><b class="n">{{ cash(s.there) }}</b><b class="n">{{ cash(s.here) }}</b>@if (s.there === s.here) {<crm-i m="done" [s]="14" [b]="true" />} @else {<crm-i m="failed" [s]="14" />}</li>}
+              @for (s of ch.sums; track s.object + s.field) {<li [class.off]="s.there !== s.here"><span>{{ s.label }}<span class="meta mv-n">{{ label(s.object) }}</span></span><b class="n">{{ cash(s.there) }}</b><b class="n">{{ cash(s.here) }}</b>@if (s.there === s.here) {<app-i m="done" [s]="14" [b]="true" />} @else {<app-i m="failed" [s]="14" />}</li>}
             </ul>
           </section>
         }
@@ -114,17 +114,17 @@ const setupParts: Record<string, [Meaning, () => string]> = {
 
     @if (sample(); as s) {
       <section class="card" [attr.aria-label]="t('move.sample', 'A record, side by side')">
-        <h2>{{ t('move.sample', 'A record, side by side') }}<crm-info [text]="t('move.sample.info', 'A record read back from this CRM and held, field by field, to the line it came from.')" /></h2>
-        <p class="mv-who"><crm-tile [object]="s.object" size="xs" /><b>{{ called(s.name) || label(s.object) }}</b><span class="meta">{{ one(s.object) }}</span>
-          <span class="mv-acts"><a class="btn quiet small" [routerLink]="['/o', s.object, s.record_id]">{{ t('move.sample.open', 'Open it') }}<crm-i m="go" [s]="14" /></a>
-            @if (ch.samples!.length > 1) {<button type="button" class="btn quiet small" (click)="at.set(at() + 1)"><crm-i m="refresh" [s]="16" />{{ t('move.sample.another', 'Another of {n} samples', { n: num(ch.samples!.length) }) }}</button>}</span></p>
+        <h2>{{ t('move.sample', 'A record, side by side') }}<app-info [text]="t('move.sample.info', 'A record read back from this CRM and held, field by field, to the line it came from.')" /></h2>
+        <p class="mv-who"><app-tile [object]="s.object" size="xs" /><b>{{ called(s.name) || label(s.object) }}</b><span class="meta">{{ one(s.object) }}</span>
+          <span class="mv-acts"><a class="btn quiet small" [routerLink]="['/o', s.object, s.record_id]">{{ t('move.sample.open', 'Open it') }}<app-i m="go" [s]="14" /></a>
+            @if (ch.samples!.length > 1) {<button type="button" class="btn quiet small" (click)="at.set(at() + 1)"><app-i m="refresh" [s]="16" />{{ t('move.sample.another', 'Another of {n} samples', { n: num(ch.samples!.length) }) }}</button>}</span></p>
         <ul class="mv-pair">
           <li class="mv-hd"><span class="lb"></span><span>{{ sourceOf(r) }}</span><span>{{ t('move.here', 'This CRM') }}</span><span></span></li>
           @for (f of s.fields; track f.field) {
-            <li [class.off]="off(f)"><span class="lb">{{ f.label }}</span><span>{{ shown(f.there, s.object, f.field) }}@if (f.there_id) {<crm-info [text]="thereId(f.there_id)" />}</span><span>{{ shown(f.here, s.object, f.field) }}@if (f.is_kept) {<span class="meta mv-keptnote">{{ t('move.sample.kept', 'kept, as it was here') }}</span>} @else if (f.is_filled) {<span class="meta mv-keptnote">{{ t('move.sample.filled', 'filled here, as there was none') }}</span>}</span>@if (!off(f)) {<crm-i m="done" [s]="14" [b]="true" />} @else {<crm-i m="failed" [s]="14" />}</li>
+            <li [class.off]="off(f)"><span class="lb">{{ f.label }}</span><span>{{ shown(f.there, s.object, f.field) }}@if (f.there_id) {<app-info [text]="thereId(f.there_id)" />}</span><span>{{ shown(f.here, s.object, f.field) }}@if (f.is_kept) {<span class="meta mv-keptnote">{{ t('move.sample.kept', 'kept, as it was here') }}</span>} @else if (f.is_filled) {<span class="meta mv-keptnote">{{ t('move.sample.filled', 'filled here, as there was none') }}</span>}</span>@if (!off(f)) {<app-i m="done" [s]="14" [b]="true" />} @else {<app-i m="failed" [s]="14" />}</li>
           }
         </ul>
-        <p class="meta mv-kept">{{ t('move.sample.id', 'Its id in {source} stays on the record, so a second run finds it.', { source: sourceIn(r) }) }}&nbsp;<crm-info [text]="thereId(s.source_id)" /></p>
+        <p class="meta mv-kept">{{ t('move.sample.id', 'Its id in {source} stays on the record, so a second run finds it.', { source: sourceIn(r) }) }}&nbsp;<app-info [text]="thereId(s.source_id)" /></p>
       </section>
     }
 
@@ -133,13 +133,13 @@ const setupParts: Record<string, [Meaning, () => string]> = {
         <h2>{{ t('move.owners', 'Whose records') }}<span class="meta">{{ t('move.owners.matched', '{n} of {of} matched to a person here', { n: ch.owners.matched, of: ch.owners.of }) }}</span></h2>
         <ul class="mv-own">
           @for (u of people(); track u.source) {
-            <li><crm-face [name]="u.name || u.email" size="sm" /><span class="mv-src"><b>{{ u.name || u.email }}</b><span class="meta">@if (u.to) {{{ u.is_matched ? (u.matched_by === 'name' ? t('move.owners.by_name', 'Matched by name') : t('move.owners.same', 'Matched by email')) : t('move.owners.given', 'Theirs went to {name}', { name: api.people().get(u.to) ?? '' }) }}} @else {{{ t('move.owners.waits', 'Not here yet: their records wait under their name until they join') }}}</span></span>
-              @if (u.to) {<crm-i m="done" [s]="14" [b]="true" />} @else if (r.state === 'done') {
+            <li><app-face [name]="u.name || u.email" size="sm" /><span class="mv-src"><b>{{ u.name || u.email }}</b><span class="meta">@if (u.to) {{{ u.is_matched ? (u.matched_by === 'name' ? t('move.owners.by_name', 'Matched by name') : t('move.owners.same', 'Matched by email')) : t('move.owners.given', 'Theirs went to {name}', { name: api.people().get(u.to) ?? '' }) }}} @else {{{ t('move.owners.waits', 'Not here yet: their records wait under their name until they join') }}}</span></span>
+              @if (u.to) {<app-i m="done" [s]="14" [b]="true" />} @else if (r.state === 'done') {
                 <select class="mv-hand" [attr.aria-label]="t('move.people.who', 'Who has {name}’s records', { name: u.name || u.email })" [disabled]="handing()" (change)="hand(u.source, +$any($event.target).value)">
                   <option value="0" selected>{{ t('move.owners.hand', 'Hand to someone here') }}</option>
                   @for (pp of here(); track pp[0]) {<option [value]="pp[0]">{{ t('move.people.hand_to', 'Hand to {name}', { name: pp[1] }) }}</option>}
                 </select>
-              } @else {<crm-i m="wait" [s]="14" />}</li>
+              } @else {<app-i m="wait" [s]="14" />}</li>
           }
         </ul>
       </section>
@@ -148,12 +148,12 @@ const setupParts: Record<string, [Meaning, () => string]> = {
     @if (ch.look > 0 || ch.refused?.length || ch.differ > 0) {
       <section class="card" id="look" [attr.aria-label]="t('move.look', 'Needs a look')">
           <h2>{{ t('move.look', 'Needs a look') }}<span class="meta">{{ num(ch.look + ch.differ) }}</span><span class="grow"></span>
-            @if (refusedCount()) {<a class="btn quiet small" [href]="'/api/setup/imports/' + r.id + '/refused.csv'" download><crm-i m="export" [s]="16" />{{ t('move.look.csv', 'All {n} as CSV', { n: num(refusedCount()) }) }}</a>}</h2>
+            @if (refusedCount()) {<a class="btn quiet small" [href]="'/api/setup/imports/' + r.id + '/refused.csv'" download><app-i m="export" [s]="16" />{{ t('move.look.csv', 'All {n} as CSV', { n: num(refusedCount()) }) }}</a>}</h2>
           <ul class="mv-look">
             @for (x of short(); track x.o.source) {<li><span class="mv-src"><b>{{ x.name }}</b><span>{{ x.from }}</span></span><span>{{ x.why }}</span></li>}
             @for (n of ch.refused; track n.object + n.source_id) {
               <li [class.open]="fixing() === n.source_id">
-                <span class="mv-src"><span class="mv-nm">@if (n.fields?.length && r.state !== 'undone') {<button type="button" class="mv-fixit" [attr.aria-expanded]="fixing() === n.source_id" (click)="fix(n)"><b>{{ n.name || sourceLabel(n.object) }}</b><crm-i m="edit" [s]="14" /></button>} @else {<b>{{ n.name || sourceLabel(n.object) }}</b>}<crm-info [text]="thereId(n.source_id)" /></span><span>{{ sourceLabel(n.object) }}</span></span>
+                <span class="mv-src"><span class="mv-nm">@if (n.fields?.length && r.state !== 'undone') {<button type="button" class="mv-fixit" [attr.aria-expanded]="fixing() === n.source_id" (click)="fix(n)"><b>{{ n.name || sourceLabel(n.object) }}</b><app-i m="edit" [s]="14" /></button>} @else {<b>{{ n.name || sourceLabel(n.object) }}</b>}<app-info [text]="thereId(n.source_id)" /></span><span>{{ sourceLabel(n.object) }}</span></span>
                 <span>{{ n.note }}</span>
                 @if (fixing() === n.source_id) {
                   <form class="mv-putright" (submit)="$event.preventDefault(); retry(n)" [attr.aria-label]="t('move.fix.form', 'Put {name} right', { name: n.name || n.source_id })">
@@ -164,8 +164,8 @@ const setupParts: Record<string, [Meaning, () => string]> = {
                         } @else {<input type="text" [value]="given()[f] ?? ''" (input)="put(f, $any($event.target).value)" />}
                       </label>
                     }
-                    @if (fixFailed()) {<crm-late>{{ fixFailed() }}</crm-late>}
-                    <div class="mv-act"><button type="submit" class="btn primary small" [disabled]="trying()"><crm-i m="refresh" [s]="16" />{{ ch.is_trial ? t('move.fix.try', 'Try it again') : t('move.fix.bring', 'Bring it across') }}</button><button type="button" class="btn quiet small" (click)="fixing.set('')">{{ t('common.cancel', 'Cancel') }}</button></div>
+                    @if (fixFailed()) {<app-late>{{ fixFailed() }}</app-late>}
+                    <div class="mv-act"><button type="submit" class="btn primary small" [disabled]="trying()"><app-i m="refresh" [s]="16" />{{ ch.is_trial ? t('move.fix.try', 'Try it again') : t('move.fix.bring', 'Bring it across') }}</button><button type="button" class="btn quiet small" (click)="fixing.set('')">{{ t('common.cancel', 'Cancel') }}</button></div>
                   </form>
                 }
               </li>
@@ -178,11 +178,11 @@ const setupParts: Record<string, [Meaning, () => string]> = {
     @if (ch.changes?.length) {
       <section class="card" id="changed" [attr.aria-label]="t('move.changed', 'Already here, changed')">
         <h2>{{ ch.is_trial ? t('move.changed.trial', 'Already here, would change') : t('move.changed', 'Already here, changed') }}<span class="meta">{{ num(ch.changed ?? ch.changes!.length) }}</span>
-          <crm-info [text]="t('move.changed.info', 'Records that were here before the move, and what it wrote in them: what each had, and what it has now. Undo puts them back.')" /></h2>
+          <app-info [text]="t('move.changed.info', 'Records that were here before the move, and what it wrote in them: what each had, and what it has now. Undo puts them back.')" /></h2>
         <ul class="mv-changes">
           @for (c of ch.changes; track c.source + c.source_id) {
-            <li><span class="mv-who">@if (api.object(c.object)) {<crm-tile [object]="c.object" size="xs" />}@if (c.record_id && !ch.is_trial) {<a [routerLink]="['/o', c.object, c.record_id]"><b>{{ c.name || c.source_id }}</b></a>} @else {<b>{{ c.name || c.source_id }}</b>}</span>
-              <ul class="mv-pair">@for (f of c.fields; track f.field) {<li><span class="lb">{{ f.label }}</span><span class="mv-was">{{ shown(f.there, c.object, f.field) }}</span><crm-i m="then" [s]="14" /><span>{{ shown(f.here, c.object, f.field) }}</span></li>}</ul></li>
+            <li><span class="mv-who">@if (api.object(c.object)) {<app-tile [object]="c.object" size="xs" />}@if (c.record_id && !ch.is_trial) {<a [routerLink]="['/o', c.object, c.record_id]"><b>{{ c.name || c.source_id }}</b></a>} @else {<b>{{ c.name || c.source_id }}</b>}</span>
+              <ul class="mv-pair">@for (f of c.fields; track f.field) {<li><span class="lb">{{ f.label }}</span><span class="mv-was">{{ shown(f.there, c.object, f.field) }}</span><app-i m="then" [s]="14" /><span>{{ shown(f.here, c.object, f.field) }}</span></li>}</ul></li>
           }
         </ul>
         @if ((ch.changed ?? 0) > ch.changes!.length) {<p class="meta">{{ t('move.changed.first', 'The first {n} are here.', { n: ch.changes!.length }) }}</p>}
@@ -190,8 +190,8 @@ const setupParts: Record<string, [Meaning, () => string]> = {
     }
     @if (ch.merged?.length) {
       <section class="card" [attr.aria-label]="t('move.joined', 'Joined to another record')">
-          <h2>{{ ch.is_trial ? t('move.joined.trial', 'Would join another record') : t('move.joined', 'Joined to another record') }}<span class="meta">{{ num(joined()) }}</span><crm-info [text]="t('move.joined.info', 'Two rows with one email are one person here, a lead converted there joins the contact it became, and an account you said is the same takes what it lacks. Nothing is lost: the row’s id there stays on the record it joined.')" /></h2>
-          <ul class="mv-look">@for (n of ch.merged; track n.object + n.source_id) {<li><span class="mv-src"><span class="mv-nm"><b>{{ n.name || sourceLabel(n.object) }}</b><crm-info [text]="thereId(n.source_id)" /></span><span>{{ sourceLabel(n.object) }}</span></span><span>{{ n.note }}</span></li>}</ul>
+          <h2>{{ ch.is_trial ? t('move.joined.trial', 'Would join another record') : t('move.joined', 'Joined to another record') }}<span class="meta">{{ num(joined()) }}</span><app-info [text]="t('move.joined.info', 'Two rows with one email are one person here, a lead converted there joins the contact it became, and an account you said is the same takes what it lacks. Nothing is lost: the row’s id there stays on the record it joined.')" /></h2>
+          <ul class="mv-look">@for (n of ch.merged; track n.object + n.source_id) {<li><span class="mv-src"><span class="mv-nm"><b>{{ n.name || sourceLabel(n.object) }}</b><app-info [text]="thereId(n.source_id)" /></span><span>{{ sourceLabel(n.object) }}</span></span><span>{{ n.note }}</span></li>}</ul>
           @if (joined() > ch.merged!.length) {<p class="meta">{{ t('move.look.first_joined', 'The first {n} are here; each object’s own list, above, has every one.', { n: num(ch.merged!.length) }) }}</p>}
       </section>
     }

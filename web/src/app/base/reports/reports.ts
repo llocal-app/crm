@@ -6,7 +6,7 @@ import { ChartKind, ReportsApi, Saved, chosen } from './api';
 
 /** A chart's kind as a small picture: what a report will look like, before it is opened. */
 @Component({
-  selector: 'crm-mini',
+  selector: 'app-mini',
   host: { '[class]': '"mini" + hue()', 'aria-hidden': 'true' },
   template: `
     <svg viewBox="0 0 96 56">
@@ -43,15 +43,15 @@ type Load = { state: 'loading' } | { state: 'ready'; reports: Saved[] } | { stat
   template: `
     <div class="rs-head">
       <h1>Reports</h1>
-      <label class="rs-q"><crm-i m="search" [s]="18" /><input type="search" placeholder="Find a report" aria-label="Find a report" #q (input)="typed.set(q.value)" /></label>
-      <a class="btn" routerLink="/reports/new"><crm-i m="new" [s]="18" />New report</a>
+      <label class="rs-q"><app-i m="search" [s]="18" /><input type="search" placeholder="Find a report" aria-label="Find a report" #q (input)="typed.set(q.value)" /></label>
+      <a class="btn" routerLink="/reports/new"><app-i m="new" [s]="18" />New report</a>
     </div>
     @switch (load().state) {
       @case ('loading') {
         <div class="rs-grid" role="status" aria-label="Loading">@for (r of [0, 1, 2, 3, 4, 5, 6, 7]; track r) {<div class="card rs-card"><span class="mini bone"></span><span class="skel" [style.width.%]="50 + (r % 3) * 12"></span><span class="skel" [style.width.%]="34"></span></div>}</div>
       }
       @case ('failed') {
-        <div class="card state" role="alert"><crm-i m="failed" [s]="24" /><h2>The reports didn’t load</h2><p>{{ said() }}</p><div class="state-a"><button type="button" class="btn" (click)="read()"><crm-i m="refresh" [s]="18" />Try again</button></div></div>
+        <div class="card state" role="alert"><app-i m="failed" [s]="24" /><h2>The reports didn’t load</h2><p>{{ said() }}</p><div class="state-a"><button type="button" class="btn" (click)="read()"><app-i m="refresh" [s]="18" />Try again</button></div></div>
       }
       @case ('ready') {
         @for (g of groups(); track g.name) {
@@ -60,16 +60,16 @@ type Load = { state: 'loading' } | { state: 'ready'; reports: Saved[] } | { stat
             <div class="rs-grid">
               @for (r of g.reports; track r.id) {
                 <a class="card rs-card" [routerLink]="['/reports', r.id]">
-                  <crm-mini [kind]="kindOf(r)" [object]="r.object" />
+                  <app-mini [kind]="kindOf(r)" [object]="r.object" />
                   <b>{{ r.name }}</b>
-                  <span class="meta"><crm-tile [object]="r.object" size="xs" />{{ about(r) }}</span>
+                  <span class="meta"><app-tile [object]="r.object" size="xs" />{{ about(r) }}</span>
                 </a>
               }
             </div>
           </section>
         }
         @if (typed() && !groups().length) {
-          <div class="card state"><crm-i m="report" [s]="24" /><p>No report is called “{{ typed() }}”.</p><div class="state-a"><a class="btn primary" routerLink="/reports/new">New report</a></div></div>
+          <div class="card state"><app-i m="report" [s]="24" /><p>No report is called “{{ typed() }}”.</p><div class="state-a"><a class="btn primary" routerLink="/reports/new">New report</a></div></div>
         }
       }
     }

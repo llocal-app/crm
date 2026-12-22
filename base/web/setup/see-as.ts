@@ -38,11 +38,11 @@ interface Line { key: string; label: string; of?: string; object: string; field:
         } @else if (!shown()!.name) {
           <p class="meta">{{ t('access.reaches_none_with', '{role} reaches no {plural, lower} with {field} yet', { role: title(role()), plural: object().plural_label, field: label() }) }}</p>
         } @else {
-          <p class="sa3-h"><crm-tile [object]="object().name" size="xs" /><b>{{ shown()!.name }}</b><span class="meta">as {{ title(role()) }} is given it</span></p>
+          <p class="sa3-h"><app-tile [object]="object().name" size="xs" /><b>{{ shown()!.name }}</b><span class="meta">as {{ title(role()) }} is given it</span></p>
           <ul class="sa3-l">
             @for (l of shown()!.lines; track l.key) {
               <li [class.soon]="l.soon"><span class="meta">@if (l.of) {{{ l.of }} · }{{ l.label }}</span>
-                @if (l.hidden) {<span class="seen-hid"><crm-hidden />{{ t('access.hidden_none', '{role} sees nothing of it, not even its name', { role: title(role()) }) }}</span>} @else if (l.soon) {<span class="sa3-s"><crm-hidden />{{ t('access.hidden_after_save', 'After Save, {role} sees nothing of it, not even its name', { role: title(role()) }) }}</span>} @else if (l.rec && api.field(l.object, l.field); as f) {<b><crm-value [object]="l.object" [field]="f" [rec]="l.rec" [plain]="true" /></b>}
+                @if (l.hidden) {<span class="seen-hid"><app-hidden />{{ t('access.hidden_none', '{role} sees nothing of it, not even its name', { role: title(role()) }) }}</span>} @else if (l.soon) {<span class="sa3-s"><app-hidden />{{ t('access.hidden_after_save', 'After Save, {role} sees nothing of it, not even its name', { role: title(role()) }) }}</span>} @else if (l.rec && api.field(l.object, l.field); as f) {<b><app-value [object]="l.object" [field]="f" [rec]="l.rec" [plain]="true" /></b>}
               </li>
             }
           </ul>
@@ -122,31 +122,31 @@ export class SeeAs {
   imports: [Face, Glyph, Hidden, Status, Tile, ValueOf],
   template: `
     <section class="seen" aria-label="Preview">
-      <p class="seen-h"><crm-status tone="new">Preview</crm-status>
-        @if (seen().me.name; as who) {<span class="seen-who" [title]="t('access.read_as', 'Read as {person}, with {role} alone', { person: who, role: title() })">@for (p of parts('access.seen_through', 'A record as {role} is given it, read by {person}', { role: slot('role'), person: slot('person') }); track $index) {@if (p.slot === 'role') {<b>{{ title() }}</b>} @else if (p.slot) {<span class="seen-p"><crm-face [name]="who" size="sm" />{{ who }}</span>} @else {<span>{{ p.text }}</span>}}</span>}
+      <p class="seen-h"><app-status tone="new">Preview</app-status>
+        @if (seen().me.name; as who) {<span class="seen-who" [title]="t('access.read_as', 'Read as {person}, with {role} alone', { person: who, role: title() })">@for (p of parts('access.seen_through', 'A record as {role} is given it, read by {person}', { role: slot('role'), person: slot('person') }); track $index) {@if (p.slot === 'role') {<b>{{ title() }}</b>} @else if (p.slot) {<span class="seen-p"><app-face [name]="who" size="sm" />{{ who }}</span>} @else {<span>{{ p.text }}</span>}}</span>}
         @else {<span>A record as <b>{{ title() }}</b> is given it</span><span class="seen-who meta">{{ t('access.held_by_nobody', 'Nobody holds it yet') }}</span>}
         <span class="grow"></span><button type="button" class="btn sm" (click)="left.emit()">Leave</button></p>
       <div class="seen-o" role="tablist" aria-label="Which object">
-        @for (o of objects(); track o.name) {<button type="button" role="tab" class="chip" [class.on]="picked() === o.name" [attr.aria-selected]="picked() === o.name" (click)="pick(o.name)"><crm-tile [object]="o.name" size="xs" />{{ o.plural_label }}</button>}
+        @for (o of objects(); track o.name) {<button type="button" role="tab" class="chip" [class.on]="picked() === o.name" [attr.aria-selected]="picked() === o.name" (click)="pick(o.name)"><app-tile [object]="o.name" size="xs" />{{ o.plural_label }}</button>}
       </div>
       <div class="seen-whose" role="radiogroup" [attr.aria-label]="t('access.whose_record', 'Whose record')">
-        <button type="button" class="chip" role="radio" [class.on]="whose() === 'own'" [attr.aria-checked]="whose() === 'own'" (click)="whose.set('own')"><crm-i m="person" [s]="14" />{{ t('access.preview_own', 'One of their own') }}</button>
-        <button type="button" class="chip" role="radio" [class.on]="whose() === 'other'" [attr.aria-checked]="whose() === 'other'" (click)="whose.set('other')"><crm-i m="people" [s]="14" />{{ t('access.preview_other', 'A colleague’s') }}</button>
+        <button type="button" class="chip" role="radio" [class.on]="whose() === 'own'" [attr.aria-checked]="whose() === 'own'" (click)="whose.set('own')"><app-i m="person" [s]="14" />{{ t('access.preview_own', 'One of their own') }}</button>
+        <button type="button" class="chip" role="radio" [class.on]="whose() === 'other'" [attr.aria-checked]="whose() === 'other'" (click)="whose.set('other')"><app-i m="people" [s]="14" />{{ t('access.preview_other', 'A colleague’s') }}</button>
       </div>
       @if (page(); as p) {
         @if (!p.rec) {
           <p class="seen-none meta">@if (whose() !== 'other') {{{ t('access.reaches_none', '{role} reaches no {plural, lower} yet', { role: title(), plural: p.o.plural_label }) }}} @else if (p.exists) {{{ t('access.cant_open_others', '{role} can’t open a colleague’s {plural, lower}: they don’t see them at all, so they can’t change or delete them either.', { role: title(), plural: p.o.plural_label }) }}} @else {{{ t('access.no_others', 'No colleague has {plural, lower} yet.', { plural: p.o.plural_label }) }}}</p>
         } @else {
           <article class="seen-pg" [attr.aria-label]="p.o.label + ' ' + p.rec['name'] + ' as ' + title() + ' sees it'">
-            <header class="seen-hd"><crm-tile [object]="p.o.name" /><h3>{{ p.rec['name'] }}</h3>@if (p.rec['owner_id.name']; as owner) {<span class="seen-owner">{{ t('access.owned_by', 'Owned by {person}', { person: owner }) }}</span>}<span class="grow"></span>
-              <span class="seen-acts">@if (p.rec['_may']?.change) {<span class="btn sm" aria-disabled="true"><crm-i m="edit" [s]="16" />Edit</span>} @else {<span class="meta">Can’t change it</span>}
+            <header class="seen-hd"><app-tile [object]="p.o.name" /><h3>{{ p.rec['name'] }}</h3>@if (p.rec['owner_id.name']; as owner) {<span class="seen-owner">{{ t('access.owned_by', 'Owned by {person}', { person: owner }) }}</span>}<span class="grow"></span>
+              <span class="seen-acts">@if (p.rec['_may']?.change) {<span class="btn sm" aria-disabled="true"><app-i m="edit" [s]="16" />Edit</span>} @else {<span class="meta">Can’t change it</span>}
               @if (p.rec['_may']?.delete) {<span class="btn sm quiet" aria-disabled="true">Delete</span>} @else {<span class="meta">{{ t('access.cant_delete', 'Can’t delete it') }}</span>}</span>
             </header>
             @for (s of p.sections; track s.label) {
               <h4>{{ s.label }}</h4>
               <dl class="seen-f">
                 @for (f of s.fields; track f.name) {
-                  <div [class.gone]="p.as.hidden.includes(f.name)"><dt>{{ f.label }}</dt><dd>@if (p.as.hidden.includes(f.name)) {<span class="seen-hid"><crm-hidden />{{ t('access.hidden_none', '{role} sees nothing of it, not even its name', { role: title() }) }}</span>} @else {<crm-value [object]="p.o.name" [field]="f" [rec]="p.rec" [long]="true" [plain]="true" />@if (p.as.read_only.includes(f.name) && p.rec['_may']?.change) {<span class="meta"> read-only</span>}}</dd></div>
+                  <div [class.gone]="p.as.hidden.includes(f.name)"><dt>{{ f.label }}</dt><dd>@if (p.as.hidden.includes(f.name)) {<span class="seen-hid"><app-hidden />{{ t('access.hidden_none', '{role} sees nothing of it, not even its name', { role: title() }) }}</span>} @else {<app-value [object]="p.o.name" [field]="f" [rec]="p.rec" [long]="true" [plain]="true" />@if (p.as.read_only.includes(f.name) && p.rec['_may']?.change) {<span class="meta"> read-only</span>}}</dd></div>
                 }
               </dl>
             }

@@ -29,29 +29,29 @@ const byHand: Record<AgentStep['key'], { link: string[]; query?: Record<string, 
   encapsulation: ViewEncapsulation.None,
   imports: [AgentLine, Glyph, Info, RouterLink, State],
   template: `
-    <header class="su-head"><h1>{{ t('agent.title', 'Bring your agent') }}</h1><crm-info [text]="t('agent.info', 'Your own AI agent sets this CRM up in your browser, with skills the CRM serves at /skills. It does each step that needs no person, and stops for you at sign-ins, codes, consent screens and anything with a price. It never reads a secret: it presses Copy there and pastes here, or asks you to.')" /></header>
+    <header class="su-head"><h1>{{ t('agent.title', 'Bring your agent') }}</h1><app-info [text]="t('agent.info', 'Your own AI agent sets this CRM up in your browser, with skills the CRM serves at /skills. It does each step that needs no person, and stops for you at sign-ins, codes, consent screens and anything with a price. It never reads a secret: it presses Copy there and pastes here, or asks you to.')" /></header>
     @if (agent.failed() && !a()) {
-      <div class="card"><crm-state m="failed" tone="bad" [line]="agent.failed()"><button type="button" class="btn" (click)="agent.load()"><crm-i m="refresh" [s]="18" />{{ t('common.try_again', 'Try again') }}</button></crm-state></div>
+      <div class="card"><app-state m="failed" tone="bad" [line]="agent.failed()"><button type="button" class="btn" (click)="agent.load()"><app-i m="refresh" [s]="18" />{{ t('common.try_again', 'Try again') }}</button></app-state></div>
     } @else if (!a()) {
       <div class="card ag-hero" role="status" [attr.aria-label]="t('common.loading', 'Loading')"><span class="skel ag-pic"></span><span class="ag-say"><span class="skel" style="width:40%"></span><span class="skel ag-line" style="height:46px"></span></span></div>
       <div class="card ag-list" aria-hidden="true">@for (b of [0, 1, 2, 3]; track b) {<div class="skel-r"><span class="skel circ22"></span><span class="skel sq24"></span><span class="skel" [style.width.%]="24 + b * 6"></span></div>}</div>
     } @else {
       @let ag = a()!;
       <section class="card ag-hero" [attr.aria-label]="t('agent.paste', 'Paste this into your AI agent')">
-        <span class="ag-pic" aria-hidden="true"><crm-i m="agent" [s]="24" /></span>
+        <span class="ag-pic" aria-hidden="true"><app-i m="agent" [s]="24" /></span>
         <div class="ag-say">
           <h2>{{ t('agent.paste', 'Paste this into your AI agent') }}</h2>
           <p class="ag-line">@for (p of pieces(all()); track $index) {{{ p }}<wbr />}</p>
           <p class="meta">{{ t('agent.stops', 'It stops for you at sign-ins, consent screens and prices, and never sees a secret.') }}</p>
         </div>
         <div class="ag-acts">
-          <button type="button" class="btn primary" (click)="copy()"><crm-i m="copy" [s]="18" />{{ t('agent.copy_line', 'Copy') }}</button>
-          <a class="btn quiet" href="/skills" target="_blank" rel="noopener"><crm-i m="out" [s]="16" />{{ t('agent.skills', 'The skills') }}</a>
-          <a class="btn quiet" href="/skills/crm-skills.zip" download><crm-i m="export" [s]="16" />{{ t('agent.zip', 'As a zip') }}</a>
+          <button type="button" class="btn primary" (click)="copy()"><app-i m="copy" [s]="18" />{{ t('agent.copy_line', 'Copy') }}</button>
+          <a class="btn quiet" href="/skills" target="_blank" rel="noopener"><app-i m="out" [s]="16" />{{ t('agent.skills', 'The skills') }}</a>
+          <a class="btn quiet" href="/skills/crm-skills.zip" download><app-i m="export" [s]="16" />{{ t('agent.zip', 'As a zip') }}</a>
         </div>
       </section>
       @if (!ag.sealing) {
-        <p class="card ag-warn"><crm-i m="internal" [s]="18" /><span>{{ t('agent.no_key', 'Nothing can be connected until this CRM has its key. A spreadsheet can still come in.') }}</span><a class="btn sm" routerLink="/setup/connections">{{ t('agent.no_key_how', 'What to do') }}</a></p>
+        <p class="card ag-warn"><app-i m="internal" [s]="18" /><span>{{ t('agent.no_key', 'Nothing can be connected until this CRM has its key. A spreadsheet can still come in.') }}</span><a class="btn sm" routerLink="/setup/connections">{{ t('agent.no_key_how', 'What to do') }}</a></p>
       }
       <section class="card ag-list" [attr.aria-label]="t('agent.checklist', 'Checklist')">
         <header class="ag-lh"><h2>{{ t('agent.checklist', 'Checklist') }}</h2>
@@ -60,15 +60,15 @@ const byHand: Record<AgentStep['key'], { link: string[]; query?: Record<string, 
         <ol class="ag-steps">
           @for (s of ag.steps; track s.key) {
             <li [class.done]="s.done" [class.just]="just().includes(s.key)">
-              <span class="ag-tick" aria-hidden="true">@if (s.done) {<crm-i m="done" [s]="14" [b]="true" />}</span>
-              <span class="ag-g" aria-hidden="true"><crm-i [m]="stepGlyph[s.key]" [s]="20" /></span>
+              <span class="ag-tick" aria-hidden="true">@if (s.done) {<app-i m="done" [s]="14" [b]="true" />}</span>
+              <span class="ag-g" aria-hidden="true"><app-i [m]="stepGlyph[s.key]" [s]="20" /></span>
               <span class="ag-t"><b>{{ stepName(s.key) }}<span class="sr-only">, {{ s.done ? t('agent.is_done', 'done') : t('agent.not_yet', 'not yet') }}</span></b>@if (detail(s); as d) {<span class="meta">{{ d }}</span>}</span>
               <span class="ag-do">
-                @if (!s.done) {<crm-agent-line [for]="s.key" [disabled]="!ag.sealing && s.key !== 'data' && s.key !== 'team'" />}
+                @if (!s.done) {<app-agent-line [for]="s.key" [disabled]="!ag.sealing && s.key !== 'data' && s.key !== 'team'" />}
                 @if (s.key === 'team') {
-                  <a class="btn quiet sm" [href]="llocalPeople" target="_blank" rel="noopener">@if (!s.done) {<crm-i m="by-hand" [s]="16" />{{ t('agent.by_hand', 'Do it yourself') }}} @else {{{ t('agent.open', 'Open') }}}<crm-i m="out" [s]="12" [b]="true" /></a>
+                  <a class="btn quiet sm" [href]="llocalPeople" target="_blank" rel="noopener">@if (!s.done) {<app-i m="by-hand" [s]="16" />{{ t('agent.by_hand', 'Do it yourself') }}} @else {{{ t('agent.open', 'Open') }}}<app-i m="out" [s]="12" [b]="true" /></a>
                 } @else {
-                  <a class="btn quiet sm" [routerLink]="byHand[s.key].link" [queryParams]="byHand[s.key].query">@if (!s.done) {<crm-i m="by-hand" [s]="16" />{{ t('agent.by_hand', 'Do it yourself') }}} @else {{{ t('agent.open', 'Open') }}}</a>
+                  <a class="btn quiet sm" [routerLink]="byHand[s.key].link" [queryParams]="byHand[s.key].query">@if (!s.done) {<app-i m="by-hand" [s]="16" />{{ t('agent.by_hand', 'Do it yourself') }}} @else {{{ t('agent.open', 'Open') }}}</a>
                 }
               </span>
             </li>
@@ -76,17 +76,17 @@ const byHand: Record<AgentStep['key'], { link: string[]; query?: Record<string, 
         </ol>
       </section>
       <section class="card ag-more" [attr.aria-label]="t('agent.enrich', 'Fill in company data')">
-        <span class="ag-g" aria-hidden="true"><crm-i m="company" [s]="20" /></span>
-        <span class="ag-t"><span class="ag-h"><b>{{ t('agent.enrich', 'Fill in company data') }}</b><crm-info [text]="t('agent.enrich_info', 'Your agent finds each company on the web by its website or email domain, and fills only blank fields: website, industry, employees, phone, address, a short description. A company it can’t be sure of is skipped, nothing about people is looked up, and each value is noted on the record with its pages and can be undone there. For one record, use its menu.')" /></span>
+        <span class="ag-g" aria-hidden="true"><app-i m="company" [s]="20" /></span>
+        <span class="ag-t"><span class="ag-h"><b>{{ t('agent.enrich', 'Fill in company data') }}</b><app-info [text]="t('agent.enrich_info', 'Your agent finds each company on the web by its website or email domain, and fills only blank fields: website, industry, employees, phone, address, a short description. A company it can’t be sure of is skipped, nothing about people is looked up, and each value is noted on the record with its pages and can be undone there. For one record, use its menu.')" /></span>
           <span class="meta">{{ t('agent.enrich_line', 'Blank fields of accounts and leads, from public pages') }}</span></span>
-        <span class="ag-do"><crm-agent-line for="enrich" /><a class="btn quiet sm" routerLink="/company-data"><crm-i m="history" [s]="16" />{{ t('agent.enrich_runs', 'What it filled') }}</a></span>
+        <span class="ag-do"><app-agent-line for="enrich" /><a class="btn quiet sm" routerLink="/company-data"><app-i m="history" [s]="16" />{{ t('agent.enrich_runs', 'What it filled') }}</a></span>
       </section>
       <section class="card ag-more" [attr.aria-label]="t('agent.prospect', 'Prospecting')">
-        <span class="ag-g" aria-hidden="true"><crm-i m="send" [s]="20" /></span>
-        <span class="ag-t"><span class="ag-h"><b>{{ t('agent.prospect', 'Prospecting') }}</b><crm-info [text]="t('agent.prospect_info', 'Each rep’s agent takes their leads and contacts worth writing to now (a reply waiting, a form, a booking, a quote looked at, a stalled deal), researches each company from public pages and the person only by their role, and leaves a short email in your playbook’s voice on the rep’s Prospecting page. Nothing is sent until the rep sends it.')" /></span>
+        <span class="ag-g" aria-hidden="true"><app-i m="send" [s]="20" /></span>
+        <span class="ag-t"><span class="ag-h"><b>{{ t('agent.prospect', 'Prospecting') }}</b><app-info [text]="t('agent.prospect_info', 'Each rep’s agent takes their leads and contacts worth writing to now (a reply waiting, a form, a booking, a quote looked at, a stalled deal), researches each company from public pages and the person only by their role, and leaves a short email in your playbook’s voice on the rep’s Prospecting page. Nothing is sent until the rep sends it.')" /></span>
           <span class="meta">{{ t('agent.prospect_line', 'Your agent researches your leads and drafts emails you send') }}</span>
           <a class="meta" routerLink="/setup/prospecting">{{ t('agent.prospect_playbook', 'The playbook it writes from') }}</a></span>
-        <span class="ag-do"><crm-agent-line for="prospect" /></span>
+        <span class="ag-do"><app-agent-line for="prospect" /></span>
       </section>
     }
   `,
