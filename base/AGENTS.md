@@ -15,6 +15,7 @@ What an app over a catalog of objects is built on, whichever app it is: a Go mod
 - `app/`: the server over it: the routes under `/api/`, the tools for people's AI agents, live changes,
   Setup, reports, moves, "Search or go to". `app.Run(app.Spec{…})` is a whole app.
 - `formula/`: the formula language, as `formula/FORMULAS.md` specifies it.
+- `values/`: a value in a text, `{{Name.toUpperCase()}}`; `days/`: working days, weeks, and the times a cron line names.
 - `bundle/`: a bundle, a CSV file or a workbook, read as hostile into one shape. A reader of another
   system's own file fills a `NewSpreadsheet`, as `dataexport/` does.
 - `i18n/`: messages in the reader's language. `i18n/words` holds an app's words to its catalogs.
