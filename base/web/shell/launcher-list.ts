@@ -39,8 +39,8 @@ import { Shell } from './shell';
           }
         }
         @if (l.hits().length) {
-          <p class="l-h">{{ l.q() ? t('launcher.records', 'Records') : t('launcher.recent', 'Recent') }}</p>
           @for (h of l.hits(); track h.id) {
+            @if (l.q() ? $first : $first || $index === l.starred().length) {<p class="l-h">{{ l.q() ? t('launcher.records', 'Records') : $index < l.starred().length ? t('launcher.starred', 'Starred') : t('launcher.recent', 'Recent') }}</p>}
             @let i = l.rows().indexOf(rowOf(h));
             <a class="opt" role="option" [class.on]="i === l.at()" [attr.aria-selected]="i === l.at()" [attr.href]="'/o/' + h.object + '/' + h.id" (click)="l.go($event, { hit: h })" (pointermove)="l.at.set(i)">
               <app-tile [object]="h.object" />

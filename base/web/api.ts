@@ -204,6 +204,7 @@ export class Api {
     this.catalog.reload();
     return saved.id;
   }
+  starred() { return firstValueFrom(this.http.get<Hit[]>('/api/starred')); }
   search(q: string) { return firstValueFrom(this.http.get<{ go: Place[]; records: Hit[] }>('/api/search', { params: { q } })); }
   async names(object: string, q: string) { return (await firstValueFrom(this.http.get<{ records: Hit[] }>('/api/search', { params: { q, object, names: '1' } }))).records; }
 

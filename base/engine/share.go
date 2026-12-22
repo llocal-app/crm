@@ -354,6 +354,32 @@ func (e *Engine) Starred(ctx context.Context, v *Viewer, kind string) ([]int64, 
 	})
 }
 
+func (e *Engine) StarredRecords(ctx context.Context, v *Viewer) ([]Hit, error) {
+	c, out := e.Catalog(), []Hit{}
+	starred := []Hit{}
+	if err := Each(ctx, e.db, `SELECT r.id, r.object_id FROM star s JOIN record r ON r.id = s.thing WHERE s.user_id = ? AND s.kind = ? AND r.deleted_at IS NULL ORDER BY s.thing`, []any{v.Self(), starredRecord}, func(rows *sql.Rows) error {
+		var h Hit
+		var kind int64
+		err := rows.Scan(&h.ID, &kind)
+		h.Object = c.ByID[kind].Name
+		starred = append(starred, h)
+		return err
+	}); err != nil {
+		return nil, err
+	}
+	for _, h := range starred {
+		r, err := e.Get(ctx, v, h.Object, h.ID, []string{"name"})
+		if TurnedDown(err) {
+			continue
+		} else if err != nil {
+			return nil, err
+		}
+		h.Name = Str(r["name"])
+		out = append(out, h)
+	}
+	return out, nil
+}
+
 func (e *Engine) NameShares(ctx context.Context, v *Viewer, s *Standing) error {
 	for _, a := range e.sharedWith {
 		if !slices.ContainsFunc(s.Shared, func(x Share) bool { return x.With == a.Kind }) {

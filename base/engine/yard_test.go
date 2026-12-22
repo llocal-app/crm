@@ -513,7 +513,11 @@ func TestWhatSomeoneKeepsNear(t *testing.T) {
 	if err := y.Star(y.ctx, bo, "boat", gull, true); !TurnedDown(err) {
 		t.Errorf("a boat Bo can't see is starred: %v", err)
 	}
-	if got := near("chore", "starred") + ", " + near("chore", "worked"); got != "Rig, Rig" {
+	kept, err := y.StarredRecords(y.ctx, bo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := near("chore", "starred") + ", " + near("chore", "worked") + ", " + asJSON(kept); got != fmt.Sprintf(`Rig, Rig, [{"id":%d,"object":"chore","name":"Rig"}]`, rig) {
 		t.Errorf("starred and written about: %s", got)
 	}
 	if err := y.Star(y.ctx, bo, "chore", rig, false); err != nil || near("chore", "starred") != "" {
