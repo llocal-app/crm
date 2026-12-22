@@ -211,7 +211,7 @@ func (e *Engine) StoredRow(ctx context.Context, c *Catalog, v *Viewer, o *Object
 	for i := range values {
 		into[i] = &values[i]
 	}
-	if err := e.db.QueryRowContext(ctx, query, args...).Scan(into...); err != nil {
+	if err := e.Reader(ctx).QueryRowContext(ctx, query, args...).Scan(into...); err != nil {
 		return nil, err
 	}
 	row := make(map[string]any, len(keys))

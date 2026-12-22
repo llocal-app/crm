@@ -239,8 +239,9 @@ func (a *App) importTools(on shared) {
 			"the fields and objects its mapping made stay, and the import then says how many of each. It cannot itself be undone: ask the person first.", Input: Args(run)})
 	on.Tool("POST /api/setup/sample", kit.Tool{Name: "load_sample_data", Title: "Load the sample data",
 		Description: "For an Admin, while {app} has nothing in it yet: a small made-up company to try it with, " +
-			"dated around today, every record tagged Sample, all of it the person's, loaded and checked before it answers. While it is in, an import or a pull is refused until " +
-			"remove_sample_data has taken it out. Answers the run, as list_imports gives it (kind sample). Ask the person first."})
+			"dated around today, every record tagged Sample, all of it the person's. While it is in, an import or a pull is refused until " +
+			"remove_sample_data has taken it out. Answers the run, as list_imports gives it (kind sample): while its state is loading it is still being added, share out of 100, " +
+			"and do_due_work carries it on. Ask the person first."})
 	on.Tool("DELETE /api/setup/sample", kit.Tool{Name: "remove_sample_data", Title: "Remove the sample data",
 		Description: "For an Admin: removes every record the sample data brought, with what was said on them, whatever was changed in them since. Records people made themselves " +
 			"stay, and a link of theirs to a sample record is emptied. Ask the person first."})

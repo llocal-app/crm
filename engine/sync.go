@@ -502,7 +502,7 @@ func (e *Engine) mails() {
 	e.Before("event", e.eventSteps)
 	e.Deleting("event", func(w *base.Work, id int64) error {
 		// An event taken off here comes off its owner's calendar too.
-		if w.V == nil || w.V.Through != "calendar" {
+		if !w.V.Does("calendar") {
 			return e.Queue(w.Ctx, w.Tx, "cancel_event", fmt.Sprint(id), e.Now())
 		}
 		return nil

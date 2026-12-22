@@ -359,7 +359,7 @@ func TestAFlowThatWouldLoop(t *testing.T) {
 	if got := y.said(alone); got != "done:\n2 boats\nDid it for 2 records\n- GullSet Length\n- TernSet Length" {
 		t.Errorf("a flow that sets off no other: %s", got)
 	}
-	log, err := y.FlowLog(t.Context(), y.ada, itself, "", "", 2)
+	log, err := y.FlowLog(t.Context(), y.ada, itself, 0, "", "", 2)
 	if err != nil || len(log.Entries) != 2 || log.Next == "" || log.Entries[0].Run == nil && log.Entries[1].Run == nil {
 		t.Errorf("its log: %+v, %v", log, err)
 	}

@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/llocal-app/crm/base/formula"
 	"github.com/llocal-app/crm/base/i18n"
 )
 
@@ -78,19 +79,9 @@ func (e *Engine) automation() {
 	e.Repeat("trim_runs", e.TrimRuns, e.Tonight)
 }
 
-func (s FlowSpec) actor() *Viewer {
-	if s.AsPerson || len(s.Roles) == 0 || slices.Contains(s.Roles, "admin") {
-		return nil
-	}
-	v := FlowViewer(strings.TrimSpace(s.Name))
-	v.Roles, v.Admin = s.Roles, false
-	return v
-}
-
 func (e *Engine) acting(ctx context.Context, r *flowRun) (*Viewer, error) {
-	own := FlowViewer(r.f.name)
 	if !r.f.spec.AsPerson {
-		return cmp.Or(r.f.spec.actor(), own), nil
+		return e.actor(ctx, e.db, r.f.spec, nil)
 	}
 	v, err := e.whoever(ctx, e.db, r.starter, r.came.By)
 	if err != nil && err != sql.ErrNoRows {
@@ -98,13 +89,11 @@ func (e *Engine) acting(ctx context.Context, r *flowRun) (*Viewer, error) {
 	} else if v == nil || err != nil || r.starter == 0 && r.came.By == "" {
 		return nil, Refusing(400, i18n.T("flow.nobody", "It acts as whoever set it off, and nobody here did."))
 	}
-	as := *v
-	as.Through = own.Through
-	return &as, nil
+	return e.actor(ctx, e.db, r.f.spec, v)
 }
 
 func FlowViewer(name string) *Viewer {
-	return &Viewer{Name: name, Roles: []string{"admin"}, Admin: true, Through: "flow: " + name}
+	return &Viewer{Name: name, Roles: []string{"admin"}, Admin: true, Through: "flow: " + name, Doing: "flow"}
 }
 
 func (w *Work) started(ch *Change) error {
@@ -115,7 +104,6 @@ func (w *Work) started(ch *Change) error {
 	if err != nil || len(set.on[ch.Object.Name]) == 0 {
 		return err
 	}
-	on := w.e.OnRow(w.Ctx, w.Tx, w.C, w.V, ch.Object, ch.Values, ch.Old)
 	changed, err := w.changed(ch)
 	if err != nil {
 		return err
@@ -129,14 +117,7 @@ func (w *Work) started(ch *Change) error {
 		if f.id == held || !f.starts(ch, event) {
 			continue
 		}
-		if f.criteria != nil {
-			if yes, err := f.criteria.Eval(on); err != nil {
-				return err
-			} else if yes != true {
-				continue
-			}
-		}
-		run, err := w.setOff(f, ch.ID, begun{by: NullID(w.V.Self()), values: ch.Values, changed: changed, cause: map[string]any{"event": event}})
+		run, err := w.setOff(f, ch.ID, begun{by: NullID(w.V.Self()), who: w.V, values: ch.Values, old: ch.Old, changed: changed, cause: map[string]any{"event": event}})
 		if err != nil {
 			return err
 		}
@@ -182,7 +163,9 @@ func (f *flow) became(ch *Change) bool {
 
 type begun struct {
 	by      any
+	who     *Viewer
 	values  map[string]any
+	old     map[string]any
 	once    any
 	changed string
 	cause   map[string]any
@@ -200,11 +183,8 @@ func (w *Work) setOff(f *flow, record int64, b begun) (int64, error) {
 	if in != nil {
 		depth, b.by = in.depth+1, NullID(in.starter)
 	}
-	if len(f.spec.Match) > 0 {
-		held, err := w.matches(f, record, b)
-		if err != nil || !held {
-			return 0, err
-		}
+	if held, err := w.wants(f, record, b); err != nil || !held {
+		return 0, err
 	}
 	switch {
 	case in != nil && in.flow == f.id:
@@ -220,17 +200,62 @@ func (w *Work) setOff(f *flow, record int64, b begun) (int64, error) {
 	return w.start(f.version, NullID(record), depth, b.by, b.once, b.changed, b.cause)
 }
 
-func (w *Work) matches(f *flow, record int64, b begun) (bool, error) {
-	cause, err := json.Marshal(b.cause)
+// wants is whether a flow starts for a record: one kept to a place only for what is there and its own viewer reads.
+func (w *Work) wants(f *flow, record int64, b begun) (bool, error) {
+	if !f.kept() && f.criteria == nil && len(f.spec.Match) == 0 {
+		return true, nil
+	}
+	if f.kept() && f.object != nil && !slices.Contains(f.spec.Within, w.e.flowPlaces.Of(f.object, b.values)) {
+		return false, nil
+	}
+	d, err := w.before(f, record, b)
 	if err != nil {
 		return false, err
 	}
+	if f.kept() && f.object != nil {
+		if row, err := d.row(w.Ctx, w.Tx, f.object, record); row == nil {
+			return false, turnedDown(err)
+		}
+	}
+	if f.criteria != nil {
+		if yes, err := f.criteria.Eval(d.when(b)); err != nil || yes != true {
+			return false, err
+		}
+	}
+	return d.meets(f.spec.Match)
+}
+
+// before is a flow about to start, reading as itself where it is kept to a place and as the app elsewhere.
+func (w *Work) before(f *flow, record int64, b begun) (*Doing, error) {
+	cause, err := json.Marshal(b.cause)
+	if err != nil {
+		return nil, err
+	}
 	r := newRun(f, record)
-	r.cause, r.changed = cause, json.RawMessage(b.changed)
+	r.cause, r.changed = cause, json.RawMessage(cmp.Or(b.changed, "{}"))
 	r.starter, _ = b.by.(int64)
 	x := &exec{e: w.e, C: w.C, r: r, V: FlowViewer(f.name)}
-	d := &Doing{exec: x, Ctx: w.Ctx, W: w, Q: w.Tx, on: f.object, id: record, Row: b.values}
-	return d.meets(f.spec.Match)
+	if f.kept() {
+		if x.V, err = w.e.actor(w.Ctx, w.Tx, f.spec, nil); err != nil {
+			return nil, err
+		}
+	}
+	return &Doing{exec: x, Ctx: context.WithValue(w.Ctx, joined{}, w), W: w, Q: w.Tx, on: f.object, id: record, Row: b.values}, nil
+}
+
+// when is the record as its write has it, for a formula that may ask what it was.
+func (d *Doing) when(b begun) formula.Record {
+	on := d.e.OnRow(d.Ctx, d.Q, d.C, b.who, d.on, b.values, b.old)
+	if who := d.who(); who != nil {
+		here := on.Value
+		on.Value = func(ref Ref) (any, error) {
+			if len(ref.Path) == 0 && (ref.Field == "id" || d.e.Access.Field(who, d.on.byName[ref.Field]) != "hidden") {
+				return here(ref)
+			}
+			return d.e.ValueAt(d.Ctx, d.Q, d.C, who, d.on, d.id, strings.Join(append(slices.Clone(ref.Path), ref.Field), "."))
+		}
+	}
+	return on
 }
 
 func NullID(id int64) any {
@@ -676,8 +701,8 @@ func (e *Engine) fail(ctx context.Context, r *flowRun, why, fix string) error {
 		if err := w.Exec(`UPDATE flow SET last_run_at = ? WHERE id = ?`, w.Now, r.f.id); err != nil {
 			return err
 		}
-		admins, err := w.IDs(`SELECT id FROM _user u WHERE gone_at IS NULL AND (is_owner = 1 OR EXISTS (SELECT 1 FROM _user_role WHERE user_id = u.id AND role = 'admin'))`)
-		for _, a := range admins {
+		people, err := w.lookAfter(r.f)
+		for _, a := range people {
 			if err == nil {
 				err = w.Tell(a, "flow", NullID(r.record), fmt.Sprintf("%s failed at step %d: %s", r.f.name, r.step+1, cmp.Or(fix, why)), fmt.Sprintf("flow_run:%d:%d", r.id, r.step))
 			}
@@ -823,8 +848,10 @@ func newRun(f *flow, record int64) *flowRun {
 }
 
 func (e *Engine) TryFlow(ctx context.Context, v *Viewer, spec FlowSpec, record int64) ([]Done, error) {
-	if v == nil || !v.Admin {
+	if len(spec.Within) == 0 && (v == nil || !v.Admin) {
 		return nil, Refusing(403, i18n.T("flow.admin_tries", "Only an Admin tries flows."))
+	} else if err := e.keepsFlows(ctx, e.db, v, spec.Within); err != nil {
+		return nil, err
 	}
 	c := e.Catalog()
 	if err := e.vouch(ctx, e.db, &spec); err != nil {
@@ -847,16 +874,15 @@ func (e *Engine) TryFlow(ctx context.Context, v *Viewer, spec FlowSpec, record i
 	} else if err != nil {
 		return nil, err
 	}
-	met := true
+	d, met := &Doing{exec: x, Ctx: ctx, Q: e.db, on: f.object, id: record, Row: row}, true
 	if f.criteria != nil {
-		yes, err := f.criteria.Eval(e.OnRow(ctx, e.db, c, v, f.object, row, row))
+		yes, err := f.criteria.Eval(d.when(begun{who: v, values: row, old: row}))
 		if err != nil {
 			return nil, err
 		}
 		met = yes == true
 	}
-	if met && len(f.spec.Match) > 0 {
-		d := &Doing{exec: x, Ctx: ctx, Q: e.db, on: f.object, id: record, Row: row}
+	if met {
 		if met, err = d.meets(f.spec.Match); err != nil {
 			return nil, err
 		}

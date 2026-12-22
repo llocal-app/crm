@@ -19,18 +19,24 @@ type flowRegistry struct {
 	flowConditions map[string]Condition
 	flowFacts      map[string]Fact
 	flowsReady     []readyFlow
+	flowPlaces     *FlowPlaces
+	spelled        map[string]map[string]string
+	payloads       []func(*Doing, map[string]any) error
+	valuesNamed    func(d *Doing, o *Object, values map[string]any) (map[string]any, error)
 }
 
 func newFlowRegistry() flowRegistry {
-	return flowRegistry{stepKinds: stepKinds{of: map[string]*StepKind{}}, flowTriggers: map[string]Trigger{}, flowConditions: map[string]Condition{}, flowFacts: map[string]Fact{}}
+	return flowRegistry{stepKinds: stepKinds{of: map[string]*StepKind{}}, flowTriggers: map[string]Trigger{}, flowConditions: map[string]Condition{}, flowFacts: map[string]Fact{}, spelled: map[string]map[string]string{}}
 }
 
 type StepKind struct {
-	Own     func() any
-	Names   map[string]string
-	Check   func(*Checking)
-	Inside  func(*Checking)
-	Leaves  func(*facts, Step)
+	Own    func() any
+	Names  map[string]string
+	Check  func(*Checking)
+	Inside func(*Checking)
+	Leaves func(*facts, Step)
+	// Makes is the object of what the step makes, for the steps after it to read.
+	Makes   string
 	Vouch   func(ctx context.Context, q Queryer, own any) error
 	Outside func(Step) func(*Doing) (string, error)
 	Do      func(*Doing) error
@@ -50,9 +56,11 @@ func (e *Engine) Step(name string, kind StepKind) *StepKind {
 	return was
 }
 
+// Trigger is a start of an app's own. One that Changes a record comes with what changed, as {{change.field}} reads it.
 type Trigger struct {
-	Own   func() any
-	Check func(*Checking)
+	Own     func() any
+	Check   func(*Checking)
+	Changes bool
 }
 
 func (e *Engine) Trigger(name string, t Trigger) {
@@ -128,6 +136,11 @@ func (k *Checking) Step() *Step { return &k.st.Step }
 
 func (k *Checking) Object() *Object { return k.on }
 
+// Viewer is who the flow reads as, nil where nothing is kept from it.
+func (k *Checking) Viewer() *Viewer { return k.facts.who }
+
+func (k *Checking) In() bool { return k.each >= 0 }
+
 func (k *Checking) Start() any { return k.f.detail.Own }
 
 func (k *Checking) bad(at string, err error) {
@@ -191,7 +204,7 @@ func (k *Checking) Exists(query string, args ...any) bool {
 func (k *Checking) Whom() {
 	s := k.st
 	n := 0
-	for _, set := range []bool{s.User != 0, len(s.Users) > 0, s.Owner, s.Manager, s.Person, s.Field != "", s.Team != 0, s.Role != "", s.Round != 0} {
+	for _, set := range []bool{s.User != 0, len(s.Users) > 0, s.Owner, s.Manager, s.Person, s.Field != "", s.Team != 0, s.Role != "", s.Round != 0, s.Here} {
 		if set {
 			n++
 		}
@@ -298,6 +311,50 @@ func (d *Doing) Record() int64 { return d.id }
 func (d *Doing) Flow() int64 { return d.r.f.id }
 
 func (d *Doing) Person() int64 { return d.r.starter }
+
+// Reads is who the flow reads as, nil where nothing is kept from it.
+func (d *Doing) Reads() *Viewer { return d.who() }
+
+// Cause is what set the flow off, by the names StartFlows was given.
+func (d *Doing) Cause(name string) any { return d.facts().cause(name) }
+
+// Idle says the step did nothing that counts.
+func (d *Doing) Idle() { d.out.idle = true }
+
+// Within are the places its flow is kept to.
+func (d *Doing) Within() []int64 { return d.r.f.spec.Within }
+
+// Naming lets the values a step gives name records instead of numbering them: name gives them back with their ids.
+func (e *Engine) Naming(name func(d *Doing, o *Object, values map[string]any) (map[string]any, error)) {
+	e.valuesNamed = name
+}
+
+// Sets checks the values a step of an app's own gives a record, which may be none.
+func (k *Checking) Sets(o *Object) {
+	if len(k.st.Values) > 0 {
+		checkValues(k, o)
+	}
+}
+
+// Sets are those values, as this step reads them.
+func (d *Doing) Sets(o *Object) (map[string]any, error) {
+	values, _, err := d.values(o)
+	return values, err
+}
+
+// Source is what the records a step says are, once they are checked.
+func (k *Checking) Source() *Object { return k.source() }
+
+func (d *Doing) Gather() (o *Object, ids []int64, err error) {
+	o, ids, _, err = d.gather(foundMost)
+	return o, ids, err
+}
+
+// Made keeps a record a step made some other way than Make, for the steps after it.
+func (d *Doing) Made(object string, id int64) {
+	d.out.d.Object, d.out.d.Record = object, id
+	d.r.makes(object, id)
+}
 
 func (d *Doing) once() string {
 	if l := d.r.kept.Each; l != nil && d.st.each >= 0 {

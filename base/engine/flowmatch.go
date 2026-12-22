@@ -11,9 +11,13 @@ import (
 	"github.com/llocal-app/crm/base/i18n"
 )
 
+// Condition is one of an app's own. One that Means a filter is asked by a list too, in place of Holds: Here says the
+// filter is of the record at hand, so that no timetable starts from it.
 type Condition struct {
 	Check func(k *Checking, at string, f Filter)
 	Holds func(d *Doing, f Filter) (bool, error)
+	Means func(d *Doing, f Filter) (Filter, error)
+	Here  bool
 }
 
 func (e *Engine) Condition(name string, c Condition) { e.flowConditions[name] = c }
@@ -60,6 +64,14 @@ func (k *Checking) match(at string, f Filter) {
 }
 
 func (k *Checking) filter(at string, o *Object, f Filter) {
+	if own, named := k.e.flowConditions[f.Field]; named {
+		if own.Means == nil {
+			k.bad(at, Refusing(400, i18n.T("flow.not_of_many", "That is asked of the one record a flow is at, not of those it looks up.")))
+		} else {
+			own.Check(k, at, f)
+		}
+		return
+	}
 	s := k.e.Select(k.c, k.facts.who, o, k.facts.who == nil)
 	text, _ := f.Value.(string)
 	if holds, related := nested(f.Op); holds {
@@ -117,7 +129,7 @@ func (d *Doing) holds(f Filter) (bool, error) {
 		held, err := d.meets(in)
 		return held != (f.Op == "not"), err
 	}
-	if own, named := d.e.flowConditions[f.Field]; named {
+	if own, named := d.e.flowConditions[f.Field]; named && own.Means == nil {
 		return own.Holds(d, f)
 	}
 	if strings.Contains(f.Field, "{{") {
@@ -139,6 +151,13 @@ func (d *Doing) holds(f Filter) (bool, error) {
 func (d *Doing) filled(all []Filter) ([]Filter, error) {
 	out := slices.Clone(all)
 	for i, f := range out {
+		if own := d.e.flowConditions[f.Field]; own.Means != nil {
+			var err error
+			if out[i], err = own.Means(d, f); err != nil {
+				return nil, err
+			}
+			continue
+		}
 		text, _ := f.Value.(string)
 		switch holds, _ := nested(f.Op); {
 		case holds:
@@ -178,6 +197,15 @@ func (d *Doing) parts(text string) []MergePart {
 }
 
 func (d *Doing) written(text string) (string, error) { return d.Render(d.parts(text)) }
+
+// Written is a text with its values filled in, as this step reads them.
+func (d *Doing) Written(text string) (string, error) { return d.written(text) }
+
+// Phrased checks the values in a text of an app's own.
+func (k *Checking) Phrased(at, text string) { k.phrase(at, text) }
+
+// Refuse says what is wrong with a condition, at the place its Check was given.
+func (k *Checking) Refuse(at string, err error) { k.bad(at, err) }
 
 var against = map[string]func(a, b string) bool{
 	"=": func(a, b string) bool { return strings.EqualFold(a, b) }, "!=": func(a, b string) bool { return !strings.EqualFold(a, b) },

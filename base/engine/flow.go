@@ -24,6 +24,7 @@ type FlowSpec struct {
 	Runs     string   `json:"runs,omitempty"`
 	Stop     string   `json:"stop_when,omitempty"`
 	RunBy    []string `json:"run_by,omitempty"`
+	Within   []int64  `json:"within,omitempty"`
 	Terms
 }
 
@@ -31,7 +32,9 @@ type Terms struct {
 	Match    []Filter `json:"match,omitempty"`
 	AsPerson bool     `json:"as_person,omitempty"`
 	Roles    []string `json:"roles,omitempty"`
+	Holds    []int64  `json:"holds,omitempty"` // what a flow kept to a place is let hold there, by the app's own names for it
 	Alone    bool     `json:"alone,omitempty"`
+	About    string   `json:"about,omitempty"`
 	RunTeams []int64  `json:"run_by_teams,omitempty"`
 }
 
@@ -83,6 +86,7 @@ type Step struct {
 	Team    int64          `json:"team,omitempty"`
 	Role    string         `json:"role,omitempty"`
 	Round   int64          `json:"round,omitempty"`
+	Here    bool           `json:"here,omitempty"` // the people of the place its record is of
 	How     string         `json:"how,omitempty"`
 	Address string         `json:"address,omitempty"`
 	Subject string         `json:"subject,omitempty"`
@@ -184,7 +188,12 @@ func (e *Engine) Compile(ctx context.Context, q Queryer, c *Catalog, spec FlowSp
 		return f, k.problems
 	}
 	k.on = f.object
-	k.facts = &facts{e: e, c: c, ctx: ctx, q: q, f: f, sample: true, on: f.object, who: spec.actor()}
+	who, err := e.actor(ctx, q, spec, nil)
+	if err != nil {
+		bad("roles", err)
+		return f, k.problems
+	}
+	k.facts = &facts{e: e, c: c, ctx: ctx, q: q, f: f, sample: true, on: f.object, who: (&exec{V: who}).who()}
 	k.terms()
 	k.trigger()
 	_, own := e.flowTriggers[spec.Trigger]
@@ -216,6 +225,12 @@ func (k *Checking) terms() {
 			k.bad("run_by_teams", Refusing(400, i18n.T("flow.team_gone", "That team is not in {app}.")))
 			break
 		}
+	}
+	if len(spec.About) > 1000 {
+		k.bad("about", Refusing(400, i18n.T("flow.about_long", "Say what it is for in 1,000 characters at most.")))
+	}
+	if f := k.f; f.kept() && len(spec.Roles) > 0 {
+		k.bad("roles", Refusing(400, i18n.T("flow.kept_roles", "A flow kept to a place holds what it is given there, not {app}'s roles.")))
 	}
 	for _, role := range spec.Roles {
 		if role != "admin" && !slices.Contains(c.roles, role) {
@@ -400,6 +415,9 @@ func (k *Checking) step(i int, beside []Step) {
 	}
 	if kind.Leaves != nil {
 		kind.Leaves(k.facts, s)
+	}
+	if kind.Makes != "" {
+		k.facts.made = k.c.ByName[kind.Makes]
 	}
 }
 

@@ -8,6 +8,7 @@ import { Glyph, Late, Tile } from '../marks/marks';
 import { RunDot, RunMark } from '../marks/marks-setup';
 import { Done, FlowChange, Logged, Run, RunLine, SetupApi, runDots, skipped } from '../setup/api';
 import { ownTrigger } from './kinds';
+import { FlowPlace } from './place';
 import { didSay } from './rail';
 import { Words, condition } from './words';
 
@@ -53,7 +54,7 @@ import { Words, condition } from './words';
                     <div class="rn-a">
                       @if (r.fix || !r.can_retry) {
                         @if (flow()) {<button type="button" class="btn sm" [class.primary]="act() && r === first()" (click)="fix.emit(r)">{{ t('flow.page.fix', 'Fix step {n}', { n: r.next_step + 1 }) }}</button>}
-                        @else {<a class="btn sm" [routerLink]="['/setup', 'flows', r.flow_id]" [queryParams]="{ step: r.next_step }">{{ t('flow.page.fix', 'Fix step {n}', { n: r.next_step + 1 }) }}</a>}
+                        @else {<a class="btn sm" [routerLink]="place.to(r.flow_id)" [queryParams]="{ step: r.next_step }">{{ t('flow.page.fix', 'Fix step {n}', { n: r.next_step + 1 }) }}</a>}
                         <button type="button" class="btn sm" [disabled]="!r.can_retry" [title]="r.retry_blocked ?? ''" (click)="retry(r)">{{ t('common.try_again', 'Try again') }}</button>
                       } @else {
                         @if (r.record_id && r.object) {<a class="btn sm" [class.primary]="act() && r === first()" [routerLink]="['/o', r.object, r.record_id]">{{ t('flow.page.open', 'Open the {object, lower}', { object: api.object(r.object)?.label }) }}</a>}
@@ -96,6 +97,7 @@ import { Words, condition } from './words';
 })
 export class FlowLog {
   readonly flow = input(0);
+  protected readonly place = inject(FlowPlace);
   readonly version = input(0);
   readonly act = input(false);
   readonly fix = output<Run>();
@@ -133,7 +135,7 @@ export class FlowLog {
   async load(more = false) {
     this.failed.set('');
     try {
-      const page = await this.setup.flowLog(this.flow(), this.only(), more ? this.next() : '');
+      const page = await this.setup.flowLog(this.flow(), this.place.within(), this.only(), more ? this.next() : '');
       this.entries.update(was => (more ? [...(was ?? []), ...page.entries] : page.entries));
       this.next.set(page.next ?? '');
       if (!more && !this.only()) {

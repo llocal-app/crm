@@ -99,8 +99,8 @@ const right = (kind: string) => kind === 'currency' || kind === 'number' || kind
               @if (makes()) {<tr class="grp-m"><td [attr.colspan]="wideAs()" [style.--deep]="x.depth"><app-make class="mk-under" [object]="o.name" [preset]="beneath(over)" (made)="made.emit($event)" /></td></tr>}
             } @else {
             @let r = x.row!;
-            <tr [class.sel]="selected().has(r['id'])" [class.live]="live().has(r['id'])" [attr.data-row]="r['id']">
-              @if (picks()) {<td class="c-check"><input type="checkbox" [checked]="selected().has(r['id'])" [attr.aria-label]="t('table.select', 'Select {name}', { name: r[nameOf()] })" (change)="tick(r['id'])" /></td>}
+            <tr [class.sel]="selected().has(r['id'])" [class.live]="live().has(r['id'])" [class.at]="at() === r['id']" [attr.data-row]="r['id']">
+              @if (picks()) {<td class="c-check" (mousedown)="$event.shiftKey && $event.preventDefault()"><input type="checkbox" [checked]="selected().has(r['id'])" [attr.aria-label]="t('table.select', 'Select {name}', { name: r[nameOf()] })" (click)="tick(r['id'], $event.shiftKey)" /></td>}
               @for (f of columns(); track f.name) {
                 @if ($index === 1 && own(); as c) {<td class="r c-open">@if (c.of.get(r['id']); as value) {<ng-container *ngComponentOutlet="c.cell; inputs: { value }" />}</td>}
                 <td [class.r]="isRight(f)" [class.c-name]="f.is_name" [class.soft]="soft(f)" tabindex="-1" [attr.data-f]="f.name" [attr.data-id]="r['id']" (dblclick)="!f.is_name && canEdit(f, r) && edit(r, f)">
@@ -147,7 +147,7 @@ const right = (kind: string) => kind === 'currency' || kind === 'number' || kind
         @else if (x.more; as b) {<li class="grp-m"><button type="button" class="ch-more" (click)="further.emit(b)">{{ t('chart.more', '{n, number} more', { n: b.count - b.ids.length }) }}<app-i m="opens" [s]="14" [b]="true" /></button></li>}
         @else if (x.row; as r) {
         <li [style.--deep]="x.depth || null" [class.sel]="selected().has(r['id'])" [class.live]="live().has(r['id'])" [attr.data-row]="r['id']">
-          @if (picks()) {<input type="checkbox" [checked]="selected().has(r['id'])" [attr.aria-label]="t('table.select', 'Select {name}', { name: r[nameOf()] })" (change)="tick(r['id'])" />}
+          @if (picks()) {<input type="checkbox" [checked]="selected().has(r['id'])" [attr.aria-label]="t('table.select', 'Select {name}', { name: r[nameOf()] })" (click)="tick(r['id'], $event.shiftKey)" />}
           <a [routerLink]="['/o', o.name, r['id']]">
             <b>@if (ticks()) {<app-task [done]="api.closed(o.name, r)" />}@if (numbered() && r['subject']) {{{ r['subject'] }} <span class="meta">{{ called(r[nameOf()]) }}</span>} @else {{{ called(r[nameOf()]) }}}</b>
             @if (sum().amount; as f) {<span class="amt">@if (r[f.name] != null) {{{ api.money(r[f.name]) }}}</span>}
@@ -190,6 +190,7 @@ export class Table {
   readonly totals = input<Totals>();
   readonly own = input<Column>();
   readonly live = input(new Set<number>());
+  readonly at = input<number>();
   readonly selected = model(new Set<number>());
   readonly picks = input(true);
   readonly arranging = input(false);
@@ -325,9 +326,11 @@ export class Table {
   protected readonly stalls = computed(() => !!this.sum().amount && this.rows().some(r => r[this.sum().amount!.name] > 0 && this.isStale(r)));
   protected isStale(r: Rec) { return this.api.stalled(r) && !this.api.closed(this.object().name, r); }
 
-  protected tick(id: number) {
-    const next = new Set(this.selected());
-    next.has(id) ? next.delete(id) : next.add(id);
+  private ticked = 0;
+  protected tick(id: number, through: boolean) {
+    const next = new Set(this.selected()), on = !next.has(id), ids = this.lines().flatMap(l => (l.row ? [l.row['id'] as number] : [])), ends = [ids.indexOf(id), through ? ids.indexOf(this.ticked) : -1].filter(n => n >= 0);
+    for (const x of ids.slice(Math.min(...ends), Math.max(...ends) + 1)) on ? next.add(x) : next.delete(x);
+    this.ticked = id;
     this.selected.set(next);
   }
 

@@ -287,6 +287,9 @@ func Table(ctx context.Context, q Queryer, query string, args ...any) ([]map[str
 }
 
 func (e *Engine) Load(ctx context.Context) error {
+	// One at a time: a load that began before a change must not put its older reading over the change's own.
+	e.loads.Lock()
+	defer e.loads.Unlock()
 	c := &Catalog{ByName: map[string]*Object{}, ByID: map[int64]*Object{}, FieldByID: map[int64]*Field{}, StageByID: map[int64]*Stage{}, words: &e.words, landings: e.landings, sheet: e.sheet, setupTables: e.setupTables}
 	db := e.db
 

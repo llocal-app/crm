@@ -10,6 +10,8 @@ app-bell{display:contents}
 .bp-n-said{flex:1}
 .bp-h{flex-wrap:wrap}
 .bp-h>.btn{margin-inline-start:auto}
+.bp-tabs{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px 4px}
+.bp-tabs .seg button{gap:6px}
 .bp-list{display:grid;padding:6px}
 .bp-n{display:grid;grid-template-columns:26px minmax(0,1fr) auto;align-items:start;gap:12px;width:100%;min-height:52px;padding:10px 12px;border-radius:12px;text-align:left;cursor:pointer;color:var(--ink-soft);transition:background var(--fast) var(--ease)}
 .bp-n.bone{cursor:default}

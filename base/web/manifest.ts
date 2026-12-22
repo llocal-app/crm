@@ -31,11 +31,14 @@ export interface Manifest {
   apps: Record<string, { label: Said; dock: string[]; leads?: string; tabs?: (api: Api) => Page[] }>;
   makes?: { object: string; label: Said; run: () => void };
   beside?: () => Promise<Type<unknown>>;
+  results?: (q: string) => { link: string[]; query: Params };
   objects: Record<string, Facts>;
   tones?: Record<string, string>;
   brings: Record<string, string>;
   more: (string | Page)[];
   mine: Page[];
+  /** What the bell calls the notices it keeps apart from those for the person themselves, where the app has such. */
+  apart?: Said;
   setup: (string | [string, Said, Meaning?])[];
   setupRoutes: () => Promise<Routes>;
   parts: Record<string, () => Promise<unknown>>;

@@ -61,16 +61,20 @@ type registry struct {
 	gadgetNames  []string
 	scoped       map[string]Scope
 	many         func(context.Context, *Viewer) error
+	watching     func(w *Work, object string, record int64) error
+	spoken       []func(*Work, Spoken) error
+	filed        []func(w *Work, f *FileInfo, added bool) error
 }
 
 func newRegistry() registry {
 	return registry{
 		hooks: map[string]*hooks{}, jobs: map[string]func(context.Context, *Job) error{}, jobWords: maps.Clone(jobWords),
-		notices:      notices{words: maps.Clone(noticeWords), untold: map[string]bool{}, wording: map[string]func(*Work, *Letter) error{}},
+		notices:      notices{words: maps.Clone(noticeWords), untold: map[string]bool{}, own: map[string]bool{}, wording: map[string]func(*Work, *Letter) error{}},
 		flowRegistry: newFlowRegistry(), words: importWords(),
 		talk: notes(), traits: map[string]Trait{}, alikes: map[string]Alike{}, ownDomain: func(context.Context, Queryer, string) bool { return false }, landings: map[string]Landing{},
 		signals:     map[string]bool{"notification": true, "connection": false, "same": false},
 		setupTables: slices.Clone(setupTables), roads: map[string][]Road{"notice": {ByNoticeBox, BySharedBox}, "report": {ByNoticeBox, BySharedBox}}, units: map[string]string{}, earned: map[string]string{},
 		stageKinds: map[string]define.Kind{"open": define.Open}, things: map[string]Thing{}, reports: map[string]ReportKind{}, gadgets: map[string]Gadget{}, scoped: map[string]Scope{}, many: func(context.Context, *Viewer) error { return nil },
+		watching: func(w *Work, object string, record int64) error { _, _, err := w.Mine(object, record); return err },
 	}
 }
