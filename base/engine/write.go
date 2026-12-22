@@ -21,6 +21,7 @@ type Change struct {
 	Values  map[string]any
 	Columns map[string]any
 	Viewer  *Viewer
+	Work    *Work
 	input   map[string]any
 	Event   string
 
@@ -275,7 +276,7 @@ func (w *Work) Create(object string, input map[string]any) (int64, error) {
 	if o.Kind == "record" && !w.e.Access.May(w.V, o, "create") {
 		return 0, Refusing(403, i18n.T("record.cant_make", "You can't make {plural}.", "plural", strings.ToLower(o.Plural)))
 	}
-	ch := &Change{Object: o, New: true, Values: map[string]any{}, Columns: map[string]any{}, Viewer: w.V, input: input}
+	ch := &Change{Object: o, New: true, Values: map[string]any{}, Columns: map[string]any{}, Viewer: w.V, Work: w, input: input}
 	w.take(ch, input)
 	if err := w.defaults(ch); err != nil {
 		return 0, err
@@ -303,7 +304,7 @@ func (w *Work) Update(object string, id int64, input, was map[string]any) error 
 	if err != nil {
 		return err
 	}
-	ch := &Change{Object: o, ID: id, Old: old, Values: maps.Clone(old), Columns: map[string]any{}, Viewer: w.V, input: input}
+	ch := &Change{Object: o, ID: id, Old: old, Values: maps.Clone(old), Columns: map[string]any{}, Viewer: w.V, Work: w, input: input}
 	w.take(ch, input)
 	for _, f := range o.Fields {
 		if f.manual != nil && old[f.manual.Name] == int64(0) && ch.Changed(f.Name) {
