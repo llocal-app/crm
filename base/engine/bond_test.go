@@ -99,7 +99,7 @@ type pair struct {
 // newPair has boats in the one app and chores in the other, each its owner's alone. Ada runs both.
 func newPair(t *testing.T) *pair {
 	t.Parallel()
-	p := &pair{t: t, at: time.Date(2026, 3, 6, 9, 0, 0, 0, time.UTC)}
+	p := &pair{t: t, at: time.Now().UTC().Truncate(time.Second)}
 	open := func(name, object, kind, other string) *Engine {
 		e := newApp(t)(define.App{Roles: []define.Role{{Name: "hand", May: "create read edit delete"}}, Objects: []define.Object{{
 			Name: object, Label: strings.ToUpper(object[:1]) + object[1:], Access: "private",

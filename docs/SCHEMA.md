@@ -3095,6 +3095,7 @@ only its id there and how it stands.
 -- A bond is a record here and one of a linked app's. Each app keeps its own half, and of the other's record only how it stands.
 CREATE TABLE bond (
   id          INTEGER PRIMARY KEY,
+  object      TEXT NOT NULL,
   record_id   INTEGER NOT NULL REFERENCES record(id) ON DELETE CASCADE,
   app         TEXT NOT NULL,      -- the linked app, what it calls the record, and its id there
   kind        TEXT NOT NULL,
@@ -3140,6 +3141,12 @@ CREATE TABLE bond_news (
 ) STRICT;
 CREATE INDEX bond_news_app ON bond_news (app, id);
 CREATE UNIQUE INDEX bond_news_changed ON bond_news (app, about, kind, ref) WHERE did = 'changed';
+
+-- Whatever deletes a record outright, whoever holds the other half of its bonds is told.
+CREATE TRIGGER bond_deleted AFTER DELETE ON bond WHEN OLD.gone_at IS NULL BEGIN
+  INSERT INTO bond_news (app, object, about, kind, ref, did, created_at) VALUES (OLD.app, OLD.object, OLD.record_id, OLD.kind, OLD.ref, 'gone', strftime('%Y-%m-%dT%H:%M:%SZ', 'now'));
+  INSERT INTO job (kind, about, run_at) VALUES ('bond_news', OLD.app, strftime('%Y-%m-%dT%H:%M:%SZ', 'now')) ON CONFLICT (kind, about) DO NOTHING;
+END;
 ```
 
 - **Who sees what is the other app's to say.** A record's page asks it live, as the person, for each
@@ -3150,7 +3157,7 @@ CREATE UNIQUE INDEX bond_news_changed ON bond_news (app, about, kind, ref) WHERE
   same, and a flow, a key and a scheduled export, being nobody, count none.
 - **What crosses goes in order.** A write that touches a bound record leaves a row in `bond_news`,
   and a job tells the other app, as this app with nobody there: how the record stands (`changed`), that
-  it is parted or deleted (`gone`), merged into another (`became`), or words written for that side
+  it is parted or deleted (`gone`, which a trigger sees to however the record goes), merged into another (`became`), or words written for that side
   (`said`), which arrive as a note. Several changes not told yet are one. An app that doesn't answer,
   or isn't linked just then, is told later: for 30 days.
 - Only a person's own press makes a bond, and both apps must let them. News of one that isn't known

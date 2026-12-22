@@ -63,7 +63,7 @@ func (w *Work) news(what []any, where string, args ...any) error {
 		return nil
 	}
 	res, err := w.Tx.ExecContext(w.Ctx, `INSERT INTO bond_news (did, words, by_name, became, cause, created_at, app, object, about, kind, ref)
-		SELECT ?, ?, ?, ?, ?, ?, b.app, o.name, b.record_id, b.kind, b.ref FROM bond b JOIN record r ON r.id = b.record_id JOIN _object o ON o.id = r.object_id WHERE `+where+`
+		SELECT ?, ?, ?, ?, ?, ?, b.app, b.object, b.record_id, b.kind, b.ref FROM bond b JOIN record r ON r.id = b.record_id WHERE `+where+`
 		ON CONFLICT (app, about, kind, ref) WHERE did = 'changed' DO UPDATE SET cause = coalesce(nullif(excluded.cause, ''), cause)`,
 		append(append(what, kit.Cause(w.Ctx), w.Now), args...)...)
 	if err != nil {

@@ -878,7 +878,7 @@
   "flow.at_most_once": "{per, select, hour {at most once an hour} day {at most once a day} other {at most once a week}}",
   "flow.at_random": "At random",
   "flow.before_today": "{time} before today",
-  "flow.beyond_admin": "Only an Admin lets a flow act in a linked app. Ask one to add that step.",
+  "flow.beyond_admin": "Only an Admin has a flow act in a linked app, or changes what it does there.",
   "flow.beyond_app": "Choose an app that is linked to {app}.",
   "flow.beyond_how": "The {app} does it with nobody there, as the other app allows.",
   "flow.beyond_json": "{name} is written as JSON, its fields inside the quotes.",

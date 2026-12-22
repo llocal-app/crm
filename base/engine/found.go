@@ -12,6 +12,7 @@ import (
 type Match struct {
 	ID      int64  `json:"id"`
 	Object  string `json:"object"`
+	Name    string `json:"name"`
 	Kind    string `json:"kind"`
 	Title   string `json:"title"`
 	Address string `json:"address"`
@@ -51,7 +52,7 @@ func (e *Engine) Found(ctx context.Context, v *Viewer, words, object string, nam
 	out := make([]Match, len(hits))
 	for i, h := range hits {
 		x := known[h.ID]
-		out[i] = Match{ID: h.ID, Object: h.Object, Kind: c.ByName[h.Object].Label, Title: cmp.Or(x.Title, h.Title, h.Name), Address: cmp.Or(x.Address, fmt.Sprint("/o/", h.Object, "/", h.ID)), Key: x.Key, Status: x.Status, Tone: x.Tone, Whose: x.Whose}
+		out[i] = Match{ID: h.ID, Object: h.Object, Name: h.Name, Kind: c.ByName[h.Object].Label, Title: cmp.Or(x.Title, h.Title, h.Name), Address: cmp.Or(x.Address, fmt.Sprint("/o/", h.Object, "/", h.ID)), Key: x.Key, Status: x.Status, Tone: x.Tone, Whose: x.Whose}
 		out[i].Sample = run != 0 && e.Exists(ctx, e.Reader(ctx), `SELECT 1 FROM external_ref WHERE record_id = ? AND import_run_id = ?`, h.ID, run) == nil
 		line := []string{x.Key, x.Status, x.Whose}
 		if h.Said != nil {

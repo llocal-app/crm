@@ -211,6 +211,9 @@ func (e *Engine) layFlows(ctx context.Context) error {
 	}
 	return e.Write(ctx, nil, func(w *Work) error {
 		for _, r := range e.flowsReady {
+			if app := e.flowTriggers[r.spec.Trigger].App; app != "" && e.sibling(app) == nil {
+				continue
+			}
 			var object any
 			if r.spec.Object != "" {
 				o, err := w.C.Object(r.spec.Object)

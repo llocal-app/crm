@@ -1,6 +1,7 @@
 -- A bond is a record here and one of a linked app's. Each app keeps its own half, and of the other's record only how it stands.
 CREATE TABLE bond (
   id          INTEGER PRIMARY KEY,
+  object      TEXT NOT NULL,
   record_id   INTEGER NOT NULL REFERENCES record(id) ON DELETE CASCADE,
   app         TEXT NOT NULL,      -- the linked app, what it calls the record, and its id there
   kind        TEXT NOT NULL,
@@ -46,3 +47,9 @@ CREATE TABLE bond_news (
 ) STRICT;
 CREATE INDEX bond_news_app ON bond_news (app, id);
 CREATE UNIQUE INDEX bond_news_changed ON bond_news (app, about, kind, ref) WHERE did = 'changed';
+
+-- Whatever deletes a record outright, whoever holds the other half of its bonds is told.
+CREATE TRIGGER bond_deleted AFTER DELETE ON bond WHEN OLD.gone_at IS NULL BEGIN
+  INSERT INTO bond_news (app, object, about, kind, ref, did, created_at) VALUES (OLD.app, OLD.object, OLD.record_id, OLD.kind, OLD.ref, 'gone', strftime('%Y-%m-%dT%H:%M:%SZ', 'now'));
+  INSERT INTO job (kind, about, run_at) VALUES ('bond_news', OLD.app, strftime('%Y-%m-%dT%H:%M:%SZ', 'now')) ON CONFLICT (kind, about) DO NOTHING;
+END;

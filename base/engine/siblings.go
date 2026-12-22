@@ -74,7 +74,7 @@ func (e *Engine) AskLinked(ctx context.Context) error {
 	if e.linked.Store(&all); slices.Equal(was, slugs(all)) {
 		return nil
 	}
-	if err := e.Load(ctx); err != nil {
+	if err := CmpErr(e.Load(ctx), e.layFlows(ctx)); err != nil {
 		return err
 	}
 	e.Changed(Event{Object: "catalog"})

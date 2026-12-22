@@ -37,7 +37,7 @@ func (e *Engine) escalations() {
 		},
 	})
 	e.Introduces("account", base.Introduction{Reads: []string{"name"}, Says: func(row map[string]any, _ string) base.There {
-		return base.There{Title: base.Str(row["name"]), Whose: base.Str(row["name"])}
+		return base.There{Title: base.Str(row["name"])}
 	}})
 	e.Introduces("opportunity", base.Introduction{
 		Reads: []string{"name", "stage_id.name", "stage_id.category", "account_id.name", "amount"},

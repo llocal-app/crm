@@ -360,8 +360,8 @@ func (w *Work) bind(b *Bond, record, there int64, stand Stand) error {
 	if err != nil {
 		return err
 	}
-	if err := w.Exec(`INSERT INTO bond (record_id, app, kind, ref, tone, is_over, created_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT DO UPDATE SET tone = excluded.tone, is_over = excluded.is_over, gone_at = NULL`, record, b.App, b.Kind, there, stand.Tone, stand.Over, w.Now, w.Me()); err != nil {
+	if err := w.Exec(`INSERT INTO bond (object, record_id, app, kind, ref, tone, is_over, created_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT DO UPDATE SET tone = excluded.tone, is_over = excluded.is_over, gone_at = NULL`, b.Object, record, b.App, b.Kind, there, stand.Tone, stand.Over, w.Now, w.Me()); err != nil {
 		return err
 	}
 	// Whoever binds the two reads both, or one of the apps had refused.
@@ -402,9 +402,6 @@ func (e *Engine) Part(ctx context.Context, v *Viewer, object string, record int6
 		return Refusing(404, i18n.T("bond.none", "Nothing like that is linked here."))
 	}
 	return e.Write(ctx, v, func(w *Work) error {
-		if err := w.relay("gone", `b.record_id = ? AND b.app = ? AND b.kind = ? AND b.ref = ? AND b.gone_at IS NULL`, record, app, kind, there); err != nil {
-			return err
-		}
 		w.Events = append(w.Events, Event{object, record}, Event{Object: "bond"})
 		return w.Exec(`DELETE FROM bond WHERE record_id = ? AND app = ? AND kind = ? AND ref = ?`, record, app, kind, there)
 	})
@@ -497,7 +494,7 @@ func (e *Engine) boundThere(ctx context.Context, v *Viewer, b *Bond) (ids []int6
 func (e *Engine) MayPass(ctx context.Context, v *Viewer, records ...int64) error {
 	for _, record := range records {
 		var object string
-		if err := e.db.QueryRowContext(ctx, `SELECT o.name FROM record r JOIN _object o ON o.id = r.object_id WHERE r.id = ? AND r.id IN (SELECT record_id FROM bond WHERE gone_at IS NULL)`, record).Scan(&object); err == sql.ErrNoRows {
+		if err := e.db.QueryRowContext(ctx, `SELECT object FROM bond WHERE record_id = ? AND gone_at IS NULL LIMIT 1`, record).Scan(&object); err == sql.ErrNoRows {
 			continue
 		} else if err != nil {
 			return err
