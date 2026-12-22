@@ -1090,29 +1090,22 @@ func (e *Engine) Find(ctx context.Context, v *Viewer, words, object string, name
 	return hits, e.titled(ctx, v, hits)
 }
 
-func (o *Object) title() *Field {
-	if o.name == nil || o.name.Type != "auto_number" {
-		return nil
-	}
-	return o.byName["subject"]
-}
-
 func (e *Engine) titled(ctx context.Context, v *Viewer, hits []Hit) error {
 	c, ids := e.Catalog(), map[string][]any{}
 	for _, h := range hits {
-		if x := c.ByName[h.Object]; x != nil && x.title() != nil {
+		if x := c.ByName[h.Object]; x != nil && x.title != nil {
 			ids[h.Object] = append(ids[h.Object], h.ID)
 		}
 	}
 	for object, in := range ids {
-		page, err := e.List(ctx, v, Query{Object: object, Fields: []string{"subject"}, Filters: []Filter{{"id", "in", in}}, Limit: len(in)})
+		page, err := e.List(ctx, v, Query{Object: object, Fields: []string{c.ByName[object].title.Name}, Filters: []Filter{{"id", "in", in}}, Limit: len(in)})
 		if err != nil {
 			return err
 		}
 		for _, r := range page.Records {
 			for i := range hits {
 				if hits[i].Object == object && hits[i].ID == Num(r["id"]) {
-					hits[i].Title = Str(r["subject"])
+					hits[i].Title = Str(r[c.ByName[object].title.Name])
 				}
 			}
 		}

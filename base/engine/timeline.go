@@ -229,7 +229,7 @@ func (e *Engine) ItemsSQL(c *Catalog, v *Viewer, rec int64, ids []int64) (string
 func (e *Engine) title(c *Catalog, v *Viewer, rec string) string {
 	var said []string
 	for _, o := range c.Objects {
-		if f := o.title(); f != nil && e.Access.Field(v, f) != "hidden" {
+		if f := o.title; f != nil && e.Access.Field(v, f) != "hidden" {
 			said = append(said, fmt.Sprintf("(SELECT s.%s FROM %s s WHERE s.id = %s.id)", Ident(f.Column), Ident(o.Table), rec))
 		}
 	}
