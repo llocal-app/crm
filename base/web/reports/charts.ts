@@ -297,7 +297,7 @@ export class Chart {
   protected readonly drawn = computed(() => {
     const a = this.answer(), k = this.kind();
     if (!a.rows.length || k === 'number' || k === 'table') return 'number';
-    if (k === 'ring' && !ringable(a, this.figure())) return 'bars';
+    if (k === 'ring' && !(a.kind ? a.rows.length <= 8 : ringable(a, this.figure()))) return 'bars';
     if (k === 'funnel' && a.levels[0]?.by !== 'reached') return 'bars';
     if (k === 'stacked') return a.levels[0]?.kind === 'date' && a.levels[0].by !== 'age' ? 'columns' : a.columns || a.rows.some(r => r.children?.length) ? 'stacked' : 'bars';
     return k;

@@ -37,19 +37,27 @@ const (
 	lately   = 40
 )
 
-func (e *Engine) stream(ctx context.Context, a *Asking) (_ []Happening, err error) {
+func (e *Engine) stream(ctx context.Context, a *Asking) ([]Happening, error) {
+	by := Num(a.Inputs["by"])
+	if o, view := e.viewOf(a.V, Num(a.Inputs["view"])); view != nil {
+		return e.Stream(ctx, a.V, Query{Scope: view.Scope, Filters: view.Filters}, by, o.Name)
+	}
+	all, err := e.offerings(ctx, a.V, Question{Type: "object"})
+	if err != nil {
+		return nil, err
+	}
+	names := []string{}
+	for _, o := range all[:min(len(all), 8)] {
+		names = append(names, o.Value)
+	}
+	return e.Stream(ctx, a.V, Query{}, by, names...)
+}
+
+// Stream is what was made, changed and said lately on the records a query finds, by one person or anyone.
+func (e *Engine) Stream(ctx context.Context, v *Viewer, of Query, by int64, names ...string) (_ []Happening, err error) {
 	ctx, done := Bounded(ctx, &err)
 	defer done()
-	c, of := e.Catalog(), Query{}
-	names := []string{}
-	if o, view := e.viewOf(a.V, Num(a.Inputs["view"])); view != nil {
-		names, of.Scope, of.Filters = []string{o.Name}, view.Scope, view.Filters
-	} else {
-		for _, o := range e.offerings(a.V, Question{Type: "object"}) {
-			names = append(names, o.Value)
-		}
-		names = names[:min(len(names), 8)]
-	}
+	c := e.Catalog()
 	said, err := e.lastSaidOn(ctx)
 	if err != nil {
 		return nil, err
@@ -63,11 +71,11 @@ func (e *Engine) stream(ctx context.Context, a *Asking) (_ []Happening, err erro
 			q := of
 			named := ""
 			q.Object, q.Fields, q.Sort, q.Limit, q.Filters = object, []string{"name", "created_at", "created_by"}, more.Sort, lately, append(slices.Clone(of.Filters), more.Filters...)
-			if title := c.ByName[object].title; title != nil && e.Access.Field(a.V, title) != "hidden" {
+			if title := c.ByName[object].title; title != nil && e.Access.Field(v, title) != "hidden" {
 				named = title.Name
 				q.Fields = append(q.Fields, named)
 			}
-			page, err := e.List(ctx, a.V, q)
+			page, err := e.List(ctx, v, q)
 			if err != nil {
 				return nil, err
 			}
@@ -83,12 +91,11 @@ func (e *Engine) stream(ctx context.Context, a *Asking) (_ []Happening, err erro
 	if len(on) == 0 {
 		return seen, nil
 	}
-	by := Num(a.Inputs["by"])
-	changed, err := e.changedLately(ctx, a.V, on, by)
+	changed, err := e.changedLately(ctx, v, on, by)
 	if err != nil {
 		return nil, err
 	}
-	talked, err := e.saidLately(ctx, a.V, on, by)
+	talked, err := e.saidLately(ctx, v, on, by)
 	if err != nil {
 		return nil, err
 	}

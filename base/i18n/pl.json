@@ -2663,6 +2663,7 @@
   "report.no_kind": "Nie ma tu raportu o nazwie {name}.",
   "report.no_least": "{field} nie jest ani liczbą, ani dniem, więc nie ma najmniejszej ani największej wartości.",
   "report.no_lookup": "{plural}: nie ma odnośnika o nazwie {name}.",
+  "report.no_query": "{plural}: o nie nie pyta się zapytaniem.",
   "report.no_records": "Brak rekordów.",
   "report.no_stage": "{plural}: nie mają etapu, więc nie ma czasu w każdym z nich.",
   "report.no_value": "Brak",

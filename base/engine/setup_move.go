@@ -56,11 +56,11 @@ var setupTables = []SetupTable{
 	{Table: "folder"},
 	{Table: "_list_view", Only: "is_standard = 0", IDs: fieldLists("columns", "filters", "sort")},
 	{Table: "report", Only: "template IS NULL", IDs: func(e *Engine, row map[string]any, name Naming) {
-		row["definition"], _ = e.eachInput(Str(row["definition"]), inputs(name))
+		row["definition"], _ = e.eachInput(Str(row["definition"]), e.inputs(name))
 	}},
 	{Table: "dashboard", Only: "template IS NULL"},
 	{Table: "dashboard_tile", Only: "dashboard_id IN (SELECT id FROM dashboard WHERE template IS NULL)", IDs: func(e *Engine, row map[string]any, name Naming) {
-		row["settings"], _ = e.gadgetInputs(Str(row["kind"]), Str(row["settings"]), inputs(name))
+		row["settings"], _ = e.gadgetInputs(Str(row["kind"]), Str(row["settings"]), e.inputs(name))
 	}},
 	{Table: "report_schedule"},
 	{Table: "share", IDs: func(e *Engine, row map[string]any, name Naming) {
@@ -153,13 +153,13 @@ func textual(v any) any {
 	return fmt.Sprint(v)
 }
 
-func inputs(name Naming) func(Question, any) (any, error) {
+func (e *Engine) inputs(name Naming) func(Question, any) (any, error) {
 	return func(i Question, raw any) (any, error) {
 		if _, ref := raw.(map[string]any); !ref && WholeNum(raw) == 0 {
 			return raw, nil
 		}
-		if i.Type == "view" {
-			return name("_list_view", raw), nil
+		if kind := i.saved(); kind != "" {
+			return name(e.things[kind].Table, raw), nil
 		}
 		return name(cmp.Or(map[string]string{"user": "_user", "team": "_group"}[i.Lookup], "record"), raw), nil
 	}

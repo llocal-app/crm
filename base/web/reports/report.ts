@@ -1,4 +1,4 @@
-import { NgTemplateOutlet } from '@angular/common';
+import { NgComponentOutlet, NgTemplateOutlet } from '@angular/common';
 import { Component, ViewEncapsulation, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { Api, Field, Filter, Rec, Share, Standing, refusal } from '../api';
@@ -12,7 +12,7 @@ import { FilterAdd, spanSaid, words } from '../list/filters';
 import { collate, list, lower, minuteOf, num, weekdayName, when } from '../format';
 import { bold, parts, t } from '../i18n';
 import { app } from '../manifest';
-import { Count, Face, Glyph, Hidden, Meaning, Phrase, Tile } from '../marks/marks';
+import { Count, Face, Glyph, Hidden, Info, Meaning, Phrase, Tile } from '../marks/marks';
 import { Pop } from '../marks/pop';
 import { ReportRows } from './rows';
 import { Answer, At, Bucket, By, Cell, ChartKind, Dashboard, Definition, Kind, ReportsApi, Saved, Sending, allOf, chosen, count, counted, cuts, flows, fns, hiddenSaid, own, plotted, ringable, stages, unadded } from './api';
@@ -46,7 +46,7 @@ const fits = (k: ChartKind, a: Answer | undefined): boolean => {
 
 @Component({
   selector: 'app-report',
-  imports: [Asks, Chart, Count, Dialog, Face, FilterAdd, Glyph, Hidden, Mini, NgTemplateOutlet, Phrase, Pop, ReportRows, RouterLink, ShareButton, Shares, Star, Tile],
+  imports: [Asks, Chart, Count, Dialog, Face, FilterAdd, Glyph, Hidden, Info, Mini, NgComponentOutlet, NgTemplateOutlet, Phrase, Pop, ReportRows, RouterLink, ShareButton, Shares, Star, Tile],
   styleUrls: ['./reports.css', '../gadgets/gadgets.css'],
   encapsulation: ViewEncapsulation.None,
   host: { '(document:pointermove)': 'dragged($event)', '(document:pointerup)': 'dropped()', '(document:keydown.escape)': 'drag.set(undefined)' },
@@ -75,7 +75,7 @@ const fits = (k: ChartKind, a: Answer | undefined): boolean => {
       @let o = object();
       <header class="rp-head">
         <div class="rp-t">
-          <h1>{{ name() || computed()?.title || t('report.new', 'New report') }}@if (saved(); as s) {<app-star kind="report" [id]="s.id" [name]="s.name" [starred]="!!s.is_starred" />}</h1>
+          <h1>{{ name() || computed()?.title || t('report.new', 'New report') }}@if (computed()?.how; as how) {<app-info [text]="how" />}@if (saved(); as s) {<app-star kind="report" [id]="s.id" [name]="s.name" [starred]="!!s.is_starred" />}</h1>
           <p class="meta">
             @if (saved(); as s) {{{ s.folder || (s.template || s.shared.length ? t('share.shared', 'Shared') : t('saved.yours', 'Only you')) }}} @else {{{ t('report.not_saved', 'Not saved') }}}
             @if (answer(); as a) {@if (!a.hidden?.length) { · {{ noun(a.count) }}}@if (a.sampled) { {{ t('report.of_newest', 'of the newest {n, number}', { n: 2000 }) }} · <button type="button" class="rp-lnk" (click)="whole.set(true)">{{ t('report.count_all', 'Count them all') }}</button>}}
@@ -173,6 +173,7 @@ const fits = (k: ChartKind, a: Answer | undefined): boolean => {
               </div>
             </section>
           }
+          @if (own('*')?.query; as bar) {<section class="rp-well"><h3>{{ t('list.filters', 'Filters') }}</h3><ng-container *ngComponentOutlet="bar; inputs: queried()" /></section>} @else {
           <section class="rp-well">
             <h3>{{ t('list.filters', 'Filters') }}</h3>
             <div class="rp-chips">
@@ -186,6 +187,7 @@ const fits = (k: ChartKind, a: Answer | undefined): boolean => {
               @if (filtb.open() && o) {<app-filter-add [object]="o" [beside]="reports.beside(d)" [columns]="d.columns ?? []" [editing]="editedFilter()" (add)="filtb.close(); filtered($event)" />}
             </app-pop>
           </section>
+          }
           @if (d.rows?.length) {
             <section class="rp-well">
               <h3>{{ t('list.order', 'Order') }}</h3>
@@ -243,7 +245,7 @@ const fits = (k: ChartKind, a: Answer | undefined): boolean => {
               <span class="rp-w">{{ $first && !board() ? t('report.where', 'where') : t('report.and', 'and') }}</span>
               <ng-container *ngTemplateOutlet="filterChip; context: { $implicit: c, pop: filt, d }" />
             }
-            @if (o) {
+            @if (o && !own('*')?.query) {
               <button type="button" class="chipadd" #fa [attr.aria-label]="t('list.add_a_filter', 'Add a filter')" [title]="t('list.add_a_filter', 'Add a filter')" (click)="openFilter(filt, fa)"><app-i m="add" [s]="14" [b]="true" /></button>
             }
             <app-pop #filt look="pop" role="dialog" [label]="t('list.add_a_filter', 'Add a filter')">
@@ -287,7 +289,7 @@ const fits = (k: ChartKind, a: Answer | undefined): boolean => {
                     <div class="rp-ch">
                       @if (a.values.length > 1 && !drawnWhole()) {
                         <div class="seg rp-figs" role="tablist" [attr.aria-label]="t('report.which_figure', 'Which figure')">@for (v of a.values; track $index) {<button type="button" role="tab" [class.on]="fig() === $index" [attr.aria-selected]="fig() === $index" (click)="fig.set($index)">{{ v.label }}</button>}</div>
-                      } @else {<h2>{{ soFar(a.levels[0]?.by === 'reached' ? t('chart.reached', 'Reached') : (a.values[0]?.label ?? count())) }}</h2>}
+                      } @else if (a.kind && a.chart !== 'burn' && a.says?.length) {<h2 [class.behind]="a.says![0].tone === 'late'">{{ a.says![0].text }}</h2>@for (s of a.says!.slice(1); track $index) {<span class="meta">{{ s.text }}</span>}} @else {<h2>{{ soFar(a.levels[0]?.by === 'reached' ? t('chart.reached', 'Reached') : (a.values[0]?.label ?? count())) }}</h2>}
                       @if (a.values[fig()]?.hours) {<span class="meta rp-hours" [title]="own(a.lists)?.hours?.() ?? ''">{{ t('report.hours', 'business hours') }}</span>}
                       @if (a.unseen?.length) {<app-hidden>{{ list(a.unseen!) }}</app-hidden>}
                       <span class="grow"></span>
@@ -297,7 +299,7 @@ const fits = (k: ChartKind, a: Answer | undefined): boolean => {
                     @if (!a.count && !(a.kind && a.rows.length)) {
                       <div class="state small"><span class="lg"><app-i m="report" [s]="24" /></span><p>{{ t('report.nothing', 'Nothing matches.') }}@if (d.filters?.length) { {{ t('report.fewer_filters', 'Take a filter away to see more.') }}}</p></div>
                     } @else {
-                      <app-chart [answer]="a" [kind]="kind()" [figure]="fig()" [running]="!!d.running" (picked)="drill.set($event)" />
+                      <app-chart [answer]="a" [kind]="kind()" [figure]="fig()" [running]="!!d.running" (picked)="press($event)" />
                     }
                   </section>
                 }
@@ -680,6 +682,12 @@ export class ReportPage {
   protected glyph(f: Field): Meaning {
     const k = this.api.kind(f);
     return k === 'date' || k === 'datetime' ? 'date' : k === 'lookup' ? 'lookup' : k === 'picklist' || k === 'multi_picklist' ? 'picklist' : k === 'checkbox' ? 'checkbox' : k === 'stage' ? (app.objects[this.def()!.object]?.glyph ?? 'chart-funnel') : ['currency', 'number', 'percent'].includes(k) ? 'chart-number' : 'note';
+  }
+  protected readonly queried = computed(() => ({ query: this.def()!.query ?? '', said: (query: string) => this.change({ query: query || undefined }) }));
+  protected press(p: Picked) {
+    const opens = own(this.answer()!.lists)?.opens;
+    if (opens) opens(this.router, this.reports, { of: this.source(), at: p.at, label: p.label, count: p.cell.count, ...this.boardAsk() });
+    else this.drill.set(p);
   }
   protected exportLink(figures: boolean) { return this.reports.exportLink(this.source(), figures, this.boardAsk()); }
   protected boardAsk() { const b = this.board(); return b ? { period: b.period, whose: b.whose } : {}; }

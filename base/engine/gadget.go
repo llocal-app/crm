@@ -3,6 +3,7 @@ package engine
 import (
 	"cmp"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"slices"
 	"strconv"
@@ -160,11 +161,31 @@ func (e *Engine) starredViews(ctx context.Context, v *Viewer) ([]Starred, error)
 	return out, err
 }
 
-func (e *Engine) offerings(v *Viewer, i Question) (out []Value) {
-	if i.Type != "object" && i.Type != "view" {
-		return nil
-	}
+func (e *Engine) offerings(ctx context.Context, v *Viewer, i Question) (out []Value, err error) {
 	c := e.For(v)
+	switch i.Type {
+	case "saved":
+		open, err := e.Things(ctx, v, i.Lookup)
+		if err != nil {
+			return nil, err
+		}
+		return out, Each(ctx, e.db, `SELECT id, name FROM `+Ident(e.things[i.Lookup].Table)+` ORDER BY name COLLATE NOCASE, id`, nil, func(rows *sql.Rows) error {
+			var id int64
+			var name string
+			err := rows.Scan(&id, &name)
+			if open[id] != nil {
+				out = append(out, Value{Value: strconv.FormatInt(id, 10), Label: name, Active: true})
+			}
+			return err
+		})
+	case "field":
+		for _, f := range e.Catalog().ByName[i.Lookup].Fields {
+			if slices.Contains(i.Of, f.Type) && e.Access.Field(v, f) != "hidden" {
+				out = append(out, Value{Value: f.Name, Label: f.Label, Active: true})
+			}
+		}
+		return out, nil
+	}
 	for _, o := range c.Objects {
 		if o.Kind != "record" || len(o.Views) == 0 {
 			continue
@@ -180,7 +201,11 @@ func (e *Engine) offerings(v *Viewer, i Question) (out []Value) {
 	if i.Type == "object" {
 		slices.SortStableFunc(out, func(a, b Value) int { return cmp.Compare(e.tabOf(c, a.Value), e.tabOf(c, b.Value)) })
 	}
-	return out
+	return out, nil
+}
+
+func (e *Engine) called(ctx context.Context, kind string, id int64) (name string, err error) {
+	return name, e.db.QueryRowContext(ctx, `SELECT name FROM `+Ident(e.things[kind].Table)+` WHERE id = ?`, id).Scan(&name)
 }
 
 func (e *Engine) tabOf(c *Catalog, object string) int {
@@ -215,7 +240,7 @@ func (e *Engine) gadgetInputs(kind, settings string, do func(Question, any) (any
 func swapped(inputs []Question, values any, do func(Question, any) (any, error)) error {
 	told, _ := values.(map[string]any)
 	for _, i := range inputs {
-		if told[i.Name] == nil || i.Type != "lookup" && i.Type != "view" {
+		if told[i.Name] == nil || i.Type != "lookup" && i.saved() == "" {
 			continue
 		}
 		to, err := do(i, told[i.Name])

@@ -124,25 +124,34 @@ func (a *App) reports(v *engine.Viewer, r *http.Request) (any, error) {
 		}
 	}
 	folders, err := a.folders(r.Context(), "report")
-	return map[string]any{"reports": list, "folders": folders, "kinds": a.reportKinds(v, a.Lang(r, v))}, cmp.Or(err, rows.Err())
+	if err != nil {
+		return nil, err
+	}
+	kinds, err := a.reportKinds(r.Context(), v, a.Lang(r, v))
+	return map[string]any{"reports": list, "folders": folders, "kinds": kinds}, cmp.Or(err, rows.Err())
 }
 
 type drawnKind struct {
 	Name   string          `json:"name"`
 	Title  string          `json:"title"`
 	About  string          `json:"about"`
+	How    string          `json:"how,omitempty"`
 	Object string          `json:"object,omitempty"`
 	Chart  string          `json:"chart,omitempty"`
 	During string          `json:"during,omitempty"`
 	Inputs []*engine.Field `json:"inputs"`
 }
 
-func (a *App) reportKinds(v *engine.Viewer, lang string) []drawnKind {
+func (a *App) reportKinds(ctx context.Context, v *engine.Viewer, lang string) ([]drawnKind, error) {
 	out := []drawnKind{}
 	for _, k := range a.E.ReportKinds(v) {
-		out = append(out, drawnKind{k.Name, k.Title.In(lang), k.About.In(lang), k.Object, k.Chart, k.During, a.E.Asks(v, k.Inputs, lang)})
+		inputs, err := a.E.Asks(ctx, v, k.Inputs, lang)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, drawnKind{k.Name, k.Title.In(lang), k.About.In(lang), k.How.In(lang), k.Object, k.Chart, k.During, inputs})
 	}
-	return out
+	return out, nil
 }
 
 func (a *App) folders(ctx context.Context, kind string) ([]string, error) {

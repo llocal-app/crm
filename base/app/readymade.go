@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -20,11 +21,15 @@ type ReadyReport struct {
 
 type ReadyDashboard struct {
 	Template, Name, Folder string
+	Period                 string
+	Start                  bool
 	Tiles                  []ReadyTile
 }
 
 type ReadyTile struct {
 	Report, Title, Chart string
+	Kind                 string
+	Settings             map[string]any
 	Width, Height        int
 }
 
@@ -49,8 +54,8 @@ func (a *App) readyMade(ctx context.Context) error {
 			if err != nil {
 				return err
 			}
-			res, err := tx.ExecContext(ctx, `INSERT INTO dashboard (name, folder_id, template, created_at, updated_at) SELECT ?1, ?2, ?3, ?4, ?4
-				WHERE NOT EXISTS (SELECT 1 FROM dashboard WHERE template = ?3)`, d.Name, folder, d.Template, at)
+			res, err := tx.ExecContext(ctx, `INSERT INTO dashboard (name, folder_id, template, created_at, updated_at, period, is_start) SELECT ?1, ?2, ?3, ?4, ?4, ?5, ?6 AND NOT EXISTS (SELECT 1 FROM dashboard WHERE is_start = 1)
+				WHERE NOT EXISTS (SELECT 1 FROM dashboard WHERE template = ?3)`, d.Name, folder, d.Template, at, d.Period, d.Start)
 			if err != nil {
 				return err
 			}
@@ -59,8 +64,12 @@ func (a *App) readyMade(ctx context.Context) error {
 			}
 			made, _ := res.LastInsertId()
 			for i, t := range d.Tiles {
-				if _, err := tx.ExecContext(ctx, `INSERT INTO dashboard_tile (dashboard_id, report_id, title, chart, position, width, height)
-					SELECT ?, id, ?, ?, ?, ?, ? FROM report WHERE template = ?`, made, t.Title, t.Chart, i, t.Width, t.Height, t.Report); err != nil {
+				if t.Settings == nil {
+					t.Settings = map[string]any{}
+				}
+				settings, _ := json.Marshal(t.Settings)
+				if _, err := tx.ExecContext(ctx, `INSERT INTO dashboard_tile (dashboard_id, kind, report_id, settings, title, chart, position, width, height)
+					SELECT ?1, ?2, r.id, ?3, ?4, ?5, ?6, ?7, ?8 FROM (SELECT 1) LEFT JOIN report r ON r.template = ?9`, made, cmp.Or(t.Kind, "report"), string(settings), t.Title, cmp.Or(t.Chart, "{}"), i, t.Width, t.Height, t.Report); err != nil {
 					return err
 				}
 			}
