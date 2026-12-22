@@ -145,6 +145,8 @@ export class Composer {
   readonly id = input.required<number>();
   /** The leads and contacts a call may have been with: the record's own people. */
   readonly people = input<{ id: number; name: string }[]>([]);
+  /** Whom the call being written down is with, where one was just made: 0 for a number that is none of theirs. */
+  readonly calling = input<number>();
   /** The record's open tasks: a call logged with the person one of them is a call to closes it, unless it is unticked. */
   readonly open = input<Rec[]>([]);
   protected readonly dueCall = computed(() => this.open().find(x => x['kind'] === 'task' && x['type'] === 'Call' && x['who_id'] != null && x['who_id'] === this.who() && !x['completed_at']));
@@ -238,7 +240,7 @@ export class Composer {
 
   constructor() {
     effect(() => {
-      const first = this.people()[0]?.id ?? 0, me = this.api.me()?.id ?? 0;
+      const first = this.calling() ?? this.people()[0]?.id ?? 0, me = this.api.me()?.id ?? 0;
       untracked(() => { this.who.set(first); this.owner.set(me); });
     });
     // Opening puts the caret where the writing starts, as soon as it is drawn.

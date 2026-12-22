@@ -3,6 +3,7 @@ import { NavigationEnd, NavigationStart, Router, RouterLink, RouterLinkActive, R
 import { Api, Rec, refusal } from './api';
 import { t, useLanguage } from './i18n';
 import { Bell } from './crm/bell';
+import { Dial, dialers } from './crm/dial';
 import { RecordForm } from './crm/form';
 import { Launcher } from './crm/launcher';
 import { Count, Face, Glyph, Meaning, Tile, drawing } from './crm/marks-shell';
@@ -27,7 +28,7 @@ const dockGlyphs: Record<string, Meaning> = { opportunity: 'opp', article: 'know
   selector: 'app-root',
   imports: [Bell, Count, Face, Glyph, Launcher, Pop, RecordForm, RouterLink, RouterLinkActive, RouterOutlet, Tile, ToastOutlet],
   // Drawn ahead of the app (the prerendered page every path is answered with), the shell takes no press until the app runs it.
-  host: { class: 'shell', '[class.searching]': 'searching()', '[attr.inert]': 'api.browser ? null : ""' },
+  host: { class: 'shell', '[class.searching]': 'searching()', '[attr.inert]': 'api.browser ? null : ""', '(click)': 'pressed($event)' },
   template: `
     <a class="skip" href="#main">{{ t('shell.skip', 'Skip to the page') }}</a>
     <header class="top">
@@ -67,6 +68,7 @@ const dockGlyphs: Record<string, Meaning> = { opportunity: 'opp', article: 'know
               <div class="cmenu-head"><crm-face [name]="me.name" size="lg" /><div><b>{{ me.name }}</b>@if (api.who.hasValue()) {<span class="meta">{{ api.who.value().email }}</span>}</div></div>
               <hr />
               <a role="menuitem" routerLink="/connections" [queryParams]="{ connect: 1 }">{{ t('shell.my_mailbox', 'My mailbox') }}</a>
+              <button type="button" role="menuitem" class="hide-phone" (click)="dial.asking.set({ from: mb })">{{ t('dial.with', 'Call with') }} <span class="meta">{{ dial.app()?.name() }}</span></button>
               @if (languages().length > 1) {
                 <div class="cmenu-langs" role="group" [attr.aria-label]="t('shell.language', 'Language')">
                   @for (l of languages(); track l) {<button type="button" role="menuitemradio" [attr.aria-checked]="l === lang()" [class.on]="l === lang()" [attr.lang]="l" (click)="speak(l); mine.close()">{{ native(l) }}</button>}
@@ -121,6 +123,9 @@ const dockGlyphs: Record<string, Meaning> = { opportunity: 'opp', article: 'know
         @if (api.me()?.is_admin && shell.app() !== 'setup') {<a role="menuitem" routerLink="/setup" (click)="shell.open('setup')"><crm-i m="setup" [s]="18" />{{ t('shell.setup', 'Setup') }}</a>}
       </crm-pop>
     </nav>
+    <crm-pop #dials role="menu" [label]="t('dial.with', 'Call with')" align="right" (closed)="dial.asking.set(undefined)">
+      @for (d of dialers; track d.key) {<button type="button" role="menuitemradio" [attr.aria-checked]="d === dial.app()" [class.on]="d === dial.app()" (click)="dial.pick(d); dials.close()">{{ d.name() }}</button>}
+    </crm-pop>
     <ui-toasts />
     @if (shell.adding(); as a) {
       <!-- The form is fetched the first time New is pressed: the first screen loads without it. -->
@@ -133,6 +138,9 @@ const dockGlyphs: Record<string, Meaning> = { opportunity: 'opp', article: 'know
 export class App {
   protected readonly api = inject(Api);
   protected readonly shell = inject(Shell);
+  protected readonly dial = inject(Dial);
+  protected readonly dialers = dialers;
+  private readonly dials = viewChild.required<Pop>('dials');
   protected readonly t = t;
   protected readonly lang = this.api.lang;
   /** The bell was tapped before its code had come: it opens as soon as it has. */
@@ -191,6 +199,7 @@ export class App {
       const apps = this.shell.apps(), home = this.api.me()?.home_app;
       if (apps.length && this.shell.app() !== 'setup' && !apps.includes(this.shell.app())) this.shell.app.set(apps.find(a => a === home) ?? apps[0]);
     });
+    effect(() => { const a = this.dial.asking(); if (a) this.dials().show(a.from); });
     afterRenderEffect(onCleanup => {
       this.shell.tabs();
       const bar = this.bar().nativeElement, measure = () => {
@@ -208,6 +217,12 @@ export class App {
       document.fonts.ready.then(measure);
       onCleanup(() => watch.disconnect());
     });
+  }
+
+  /** A number pressed anywhere is a call. */
+  protected pressed(e: MouseEvent) {
+    const link = (e.target as Element).closest<HTMLAnchorElement>('a[href^="tel:"]');
+    if (link) this.dial.press(e, link);
   }
 
   /** Whether one of these tabs is the page open: where none is, the page lives under More, which is lit. */

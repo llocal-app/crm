@@ -165,7 +165,7 @@ file in `web/e2e/`.
 | Calendar both ways with Google or Microsoft | S H | Done | `engine/google.go`, `engine/sync.go`, `engine/calsync.go`; `connections_test.go`, `docs/integrations/GOOGLE.md`. Google is proven on a real account (December 10 and 11, 2026); Microsoft 365 is built (`engine/microsoft.go`, `providers_test.go`) and has not run in a real tenant |
 | Email open tracking | H | On purpose | no tracking pixels, and no click tracking: mail reads as the person's own. Searching "email tracking" or "open tracking" says so (`TestTheWordsASalespersonBringsFindTheirPlace`) |
 | Snippets | H | Partly | a template is put in where the caret is; a one-line template serves; searching "snippets" says so |
-| Calling from the browser, recording | H | Planned | phone is a later set; a phone number dials the device's own phone and the call is logged by hand |
+| Calling from the browser, recording | H | Partly | a phone number opens in the app the person calls with (Google Voice, Microsoft Teams, Dialpad or the computer's own; a phone dials itself), asked once on each device, and the call's log opens for whoever was called (`web/src/app/crm/dial.ts`, `calls.spec.ts`). Missing: a call placed inside the CRM, its recording and its transcript |
 | Playbooks and call scripts | H | Missing | |
 | Task queues for a team | H | Done | `engine/tasks.go`, `tasks.ts`; `TestTakeAndWhoMaySetSkills`. The Tasks page's My team's lists the tasks the person's teams hold with nobody on them yet beside their teammates', each with the team's square and Take, which makes it theirs with Undo, or says who took it a moment sooner. Which teams may hold tasks is a switch beside Leads and Cases under Access's teams that can own |
 

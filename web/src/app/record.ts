@@ -1,6 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { again } from './crm/again';
 import { Component, ElementRef, ViewEncapsulation, computed, effect, inject, input, resource, signal, untracked, viewChild } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Title } from '@angular/platform-browser';
 import { Router, RouterLink } from '@angular/router';
 import { AccountSummary, Api, Match, Need, Next, Past, Path, Rec, RelatedList, Stage, refusal } from './api';
@@ -10,6 +11,7 @@ import { Approvals } from './crm/approvals';
 import { Closed, Closing } from './crm/closing';
 import { Composer, Kind } from './crm/composer';
 import { Convert } from './crm/convert';
+import { Dial } from './crm/dial';
 import { Dialog, RecordForm } from './crm/form';
 import { age, dayTime, daysTo, first, fullDay, instant, lower, num, pct, span, timeOf, until, when } from './crm/format';
 import { FreeTimes } from './crm/free';
@@ -256,7 +258,7 @@ interface Act { key: string; word: string; short?: string; name?: string; glyph?
         <div class="rc" [class.details]="tab() === 'details'">
           <div class="rc-main">
             @if (mayChange() && !phone()) {
-              <crm-composer [object]="o.name" [id]="r['id']" [people]="people()" [open]="coming()" [internal]="internal()" [(kind)]="composing" (done)="wrote()" (filed)="tick.set(tick() + 1)" />
+              <crm-composer [object]="o.name" [id]="r['id']" [people]="people()" [calling]="calling()" [open]="coming()" [internal]="internal()" [(kind)]="composing" (done)="wrote()" (filed)="tick.set(tick() + 1)" />
             }
             <crm-timeline [object]="o.name" [id]="r['id']" [rec]="r" [opening]="said()" [may]="mayChange()" [internal]="internal()" [asked]="pathAsks().includes('next_step')" (next)="coming.set($event)" (agent)="byAgent.set($event)" (changed)="took($event)" (writing)="replying.set($event)" (talking)="talking.set($event)" (owed)="owedTo.set($event)" />
           </div>
@@ -299,7 +301,7 @@ interface Act { key: string; word: string; short?: string; name?: string; glyph?
         @if (phone()) {
           <crm-dialog [open]="!!composing()" (closed)="composing.set('')">
             <h2 head>{{ title() }}</h2>
-            @if (composing()) {<crm-composer [object]="o.name" [id]="r['id']" [people]="people()" [open]="coming()" [internal]="internal()" [sheet]="true" [(kind)]="composing" (done)="wrote()" (filed)="tick.set(tick() + 1)" />}
+            @if (composing()) {<crm-composer [object]="o.name" [id]="r['id']" [people]="people()" [calling]="calling()" [open]="coming()" [internal]="internal()" [sheet]="true" [(kind)]="composing" (done)="wrote()" (filed)="tick.set(tick() + 1)" />}
           </crm-dialog>
         }
 
@@ -405,6 +407,9 @@ export class RecordPage {
   protected readonly following = signal(false);
   protected readonly tab = signal<'activity' | 'details'>('activity');
   protected readonly composing = signal<Kind>('');
+  private readonly dial = inject(Dial);
+  /** Whom the call just made is with, for the log that opens on it. */
+  protected readonly calling = signal<number | undefined>(undefined);
   protected readonly editing = signal(false);
   protected readonly owning = signal(false);
   protected readonly deleting = signal(false);
@@ -750,6 +755,18 @@ export class RecordPage {
         this.composing.set(r.open ? 'mail' : '');
         this.mail.retaken.set(undefined);
       });
+    });
+    // A call made from here is written down here: the log opens for whoever has the number, unless something is being written already.
+    this.dial.called.pipe(takeUntilDestroyed()).subscribe(number => {
+      if (this.composing() || !this.mayChange()) return;
+      const whose = [this.rec(), this.person(), ...(this.account()?.people?.records ?? [])].find(p => p && [p['phone'], p['mobile']].includes(number))?.['id'];
+      this.calling.set(this.people().some(p => p.id === whose) ? whose : 0);
+      this.composing.set('call');
+    });
+    effect(() => {
+      if (!this.composing()) this.calling.set(undefined);
+      // Where the page is one column, what is being written stands under Activity.
+      else if (!this.phone()) this.tab.set('activity');
     });
     // The person a task is with is read once, for their number and address.
     effect(() => {

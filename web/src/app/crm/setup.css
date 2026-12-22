@@ -104,7 +104,7 @@
 /* The tiles: each section by its own shape. A tile's name is its link, and covers the tile. */
 /* Rows that always fill: a tile grows into what its row leaves, so the grid has no hole whatever tiles there are. */
 .su{display:flex;flex-wrap:wrap;gap:var(--space-4)}
-.su-t{position:relative;flex:1 1 300px;min-width:0;display:grid;grid-template-rows:auto 1fr;gap:var(--space-4);padding:var(--space-4) var(--pad) var(--pad);transition:box-shadow var(--fast) var(--ease)}
+.su-t{position:relative;flex:1 1 300px;min-width:0;display:grid;grid-template:auto 1fr / minmax(0,1fr);gap:var(--space-4);padding:var(--space-4) var(--pad) var(--pad);transition:box-shadow var(--fast) var(--ease)}
 .su-t.wide4{flex:2 1 616px}
 .su-t h2 a{display:flex;align-items:center;gap:8px}
 .su-t h2 a::after{content:"";position:absolute;inset:0;border-radius:var(--radius-l)}
@@ -116,7 +116,7 @@
 .su-t:has(h2 a:focus-visible){outline:2px solid var(--focus);outline-offset:2px}
 .su-t h2 crm-i{color:var(--ink-mute)}
 @media (hover:hover){.su-t:hover{box-shadow:var(--shadow-1),0 0 0 1px var(--rule-strong)}}
-.su-p{display:grid;gap:12px;align-content:start;justify-items:start;min-height:76px}
+.su-p{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-content:start;justify-items:start;min-height:76px}
 .su-n{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;color:var(--ink-mute)}
 .su-n b{color:var(--ink);font-weight:var(--weight-strong)}
 .su-n>span{white-space:nowrap}
@@ -476,7 +476,7 @@ html:has(.savebar){scroll-padding-bottom:110px}
   .om-rail .newobj:not(.primary){margin:0;box-shadow:none;background:none}
   .om-rail .newobj.primary{margin:0}
   .om-head h1{font-size:22px}
-  .om-tabs{margin-inline:calc(-1 * var(--gutter));padding-inline:var(--gutter)}
+  .om-tabs{margin-inline:calc(-1 * var(--gutter));padding-inline:var(--gutter);overflow:auto hidden;scrollbar-width:none}
   .fl li,.fl.narrow li{grid-template-columns:28px minmax(0,1fr) auto auto;padding:6px var(--pad);gap:10px;min-height:52px}
   .fl .c-label{display:grid;gap:0}
   .sec-g{grid-template-columns:minmax(0,1fr)}

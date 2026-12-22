@@ -1,5 +1,5 @@
 /* Mail on a record: the composer, a thread on the timeline, who is asked to an event, and the strip of free times. */
-crm-mail{display:block;min-width:0}
+crm-mail{display:block;min-width:0;container:mail / inline-size}
 .cmpf-mail{padding:var(--space-3) var(--space-4) var(--space-3)}
 /* One column that never grows past its box: a long address or name is cut short, not the page pushed wide. */
 .ml,.th-b,.th-m,crm-free{grid-template-columns:minmax(0,1fr)}
@@ -19,6 +19,7 @@ crm-mail{display:block;min-width:0}
 input.ml-in,input.ml-s{inline-size:auto;min-width:0;min-height:0;padding:0;border:0;border-radius:0;outline:0;background:none;box-shadow:none;font:inherit;color:var(--ink);transition:none}
 input.ml-in:focus-visible,input.ml-s:focus-visible{box-shadow:none}
 input.ml-in{flex:1 1 140px;block-size:28px}
+.ml-c~input.ml-in{flex-basis:60px}
 .ml-in::placeholder,.ml-s::placeholder{color:var(--placeholder)}
 .ml-sug{background:none;box-shadow:none;border:1px dashed var(--rule-strong);color:var(--ink-mute);cursor:pointer}
 .ml-more{display:flex;flex:none;gap:2px;padding-block-start:2px}
@@ -41,7 +42,7 @@ input.ml-s.invalid,.ml-row.bad{border-block-end-color:var(--bad)}
 .ml-lim crm-share{inline-size:48px}
 .ml-files.over .ml-lim{color:var(--warn)}
 .ml-f{display:flex;align-items:center;gap:6px;min-width:0;padding-block-start:var(--space-3);border-block-start:1px solid var(--rule)}
-.ml-f .grow{flex:1 1 auto}
+.ml-f .grow{flex:999 1 auto}
 .ml-from{display:inline-flex;flex-wrap:wrap;align-items:center;gap:2px 6px;min-width:0;margin-inline-end:6px;color:var(--ink-mute);font-size:var(--m)}
 .ml-prac{block-size:22px;padding:0 8px;font-size:var(--m)}
 .ml-send{display:inline-flex;flex:none;gap:1px}
@@ -57,6 +58,13 @@ input.ml-s.invalid,.ml-row.bad{border-block-end-color:var(--bad)}
 .ml-kept>span{flex:1;min-width:0}
 .th-prac{display:inline-flex;align-items:center;gap:6px;color:var(--ink-soft)}
 .ml-nobox{display:inline-flex;align-items:center;gap:6px;margin-inline-end:6px;color:var(--ink-soft);font-weight:var(--weight-medium);white-space:nowrap}
+/* Too narrow for one line, whom it goes from takes the first and the buttons the next; a send pushed to a line of its own fills it. */
+@container mail (max-width:600px){
+  .ml-f{flex-wrap:wrap}
+  .ml-from,.ml-nobox{order:-1;flex:1 1 100%;margin:0 0 4px}
+  .ml-f>.btn.primary,.ml-send{flex:1 0 auto}
+  .ml-send .btn:first-child{flex:1}
+}
 .ml-asked{display:inline-flex;align-items:center;gap:5px;color:var(--good);font-size:var(--m);font-weight:var(--weight-strong);white-space:nowrap}
 .ml-later{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:var(--space-3);border-radius:var(--radius);background:var(--wash)}
 .ml-later .chip{block-size:32px;background:var(--surface);cursor:pointer;font-variant-numeric:tabular-nums}
@@ -78,19 +86,16 @@ input.ml-s.invalid,.ml-row.bad{border-block-end-color:var(--bad)}
 .ml-pop hr,.ml-place hr{margin:6px 0;border:0;border-block-start:1px solid var(--rule)}
 @media (hover:hover){.ml-x:hover,.ml-more button:hover,.ml-all:not(:disabled):hover{background:var(--wash)}.ml-sug:hover{color:var(--ink)}}
 @media (max-width:639.98px){
-  .cmpf-mail{padding:0;box-shadow:none}
   input.ml-in,input.ml-s,.ml-b{font-size:16px}
   .ml-row{min-height:48px}
   .ml-x{inline-size:28px;block-size:28px}
   .ml-more button{min-inline-size:44px;block-size:36px}
   .ml-b{min-height:150px;max-height:none}
-  .ml-f{position:sticky;inset-block-end:0;flex-wrap:wrap;background:var(--surface);padding-block:var(--space-3)}
+  .ml-f{position:sticky;inset-block-end:0;background:var(--surface);padding-block:var(--space-3)}
   .ml-f .btn{min-height:44px}
   .ml-f .btn.icon{inline-size:44px}
-  .ml-from{order:-1;flex:1 1 100%;margin:0 0 4px}
   .ml-send .btn:first-child{padding-inline:var(--space-5)}
   .ml-send .btn:last-child{padding-inline:12px 10px}
-  .ml-nobox{flex:1 1 100%;order:-1}
   .ml-lim{flex:1 1 100%;margin:0}
 }
 
@@ -220,7 +225,7 @@ crm-free{display:grid;gap:8px;min-width:0}
 .gs-guess b{color:var(--accent-ink);font-weight:var(--weight-strong)}
 @media (max-width:639.98px){
   .came{display:flex;flex-basis:100%}
-  .gs-guess{flex:1 1 100%;border-radius:14px;padding:4px}
-  .gs-guess b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+  .gs-guess{flex:1 1 100%;flex-wrap:wrap;min-width:0;border-radius:14px;padding:4px}
+  .gs-guess b{flex:1 0 auto;max-width:calc(100% - 36px);overflow:hidden;text-overflow:ellipsis}
   .gs-guess .btn{min-height:44px}
 }
