@@ -122,7 +122,17 @@ func (a *App) create(v *engine.Viewer, r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return a.E.Get(r.Context(), v, r.PathValue("object"), made, nil)
+	return a.inSight(v, r, made)
+}
+
+// inSight is a record just written. What was written can take it out of the person's sight, and it was written all the same.
+func (a *App) inSight(v *engine.Viewer, r *http.Request, id int64) (map[string]any, error) {
+	record, err := a.E.Get(r.Context(), v, r.PathValue("object"), id, nil)
+	var gone *engine.Error
+	if errors.As(err, &gone) && gone.Status == http.StatusNotFound {
+		return map[string]any{"id": id, "out_of_sight": true}, nil
+	}
+	return record, err
 }
 
 func (a *App) change(v *engine.Viewer, r *http.Request) (any, error) {
@@ -134,12 +144,7 @@ func (a *App) change(v *engine.Viewer, r *http.Request) (any, error) {
 	if err := a.E.Update(ctx, v, r.PathValue("object"), ID(r), in.Values, in.Was); err != nil {
 		return nil, err
 	}
-	record, err := a.E.Get(r.Context(), v, r.PathValue("object"), ID(r), nil)
-	var gone *engine.Error
-	if errors.As(err, &gone) && gone.Status == http.StatusNotFound {
-		// The change can take the record out of the person's sight: it was made all the same.
-		return map[string]any{"id": ID(r), "out_of_sight": true}, nil
-	}
+	record, err := a.inSight(v, r, ID(r))
 	if err == nil && len(*held) > 0 {
 		record["held"] = (*held)[0]
 	}
