@@ -619,6 +619,9 @@ func (l *loader) row(w *Work, om *ObjectMap, s *staged) error {
 				Moment(cmp.Or(s.line.CreatedAt, createdOf(om, s))), Moment(s.line.UpdatedAt), Moment(cmp.Or(s.line.CreatedAt, createdOf(om, s))), NullID(created), record); err != nil {
 				return err
 			}
+			if err := w.began(o, record); err != nil {
+				return err
+			}
 			if createdPending != 0 && l.creator != nil {
 				if err := w.Exec(`INSERT OR REPLACE INTO pending_user (record_id, field_id, source_owner_id) VALUES (?, ?, ?)`, record, l.creator.ID, createdPending); err != nil {
 					return err

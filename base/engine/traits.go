@@ -7,6 +7,8 @@ type Trait struct {
 	Private      string
 	Pick         string
 	Dress        func(context.Context, *Page, Query) error
+	History      bool
+	Spans        []string
 }
 
 func (e *Engine) Trait(object string, t Trait) { e.traits[object] = t }

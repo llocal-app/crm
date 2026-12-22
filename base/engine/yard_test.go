@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 type yard struct {
@@ -14,11 +15,18 @@ type yard struct {
 	ctx     context.Context
 	readers [3]*Viewer
 	ids     map[string]int64
+	day     string
 }
 
 func newYard(t *testing.T) *yard {
 	t.Helper()
-	y := &yard{Engine: newApp(t), ctx: context.Background(), ids: map[string]int64{}}
+	y := &yard{Engine: newApp(t, func(e *Engine) {
+		e.Trait("job__c", Trait{History: true, Spans: []string{"state__c", "lead__c", "crew__c", "cost__c"}})
+	}), ctx: context.Background(), ids: map[string]int64{}, day: "2026-03-01"}
+	y.Now = func() time.Time {
+		at, _ := time.Parse(time.DateTime, y.day+" 18:00:00")
+		return at
+	}
 	y.readers = [3]*Viewer{{ID: 1, Name: "Ada", Admin: true}, {ID: 2, Name: "Bo", Roles: []string{"sales"}, Teams: []int64{1}}, {ID: 3, Name: "Cal", Roles: []string{"viewer"}}}
 	ada := y.readers[0]
 	if _, err := y.db.Exec(`INSERT INTO _group (id, llocal_id, name) VALUES (1, 'yard', 'Yard'), (2, 'office', 'Office'); INSERT INTO _user_group VALUES (1, 2), (2, 1)`); err != nil {
@@ -81,6 +89,28 @@ func (y *yard) filters(t *testing.T, text string) (filters []Filter) {
 	return filters
 }
 
+func (y *yard) finds(t *testing.T, filters, sort string, wants ...string) {
+	t.Helper()
+	q := Query{Object: "job__c", Fields: []string{"name"}, Filters: y.filters(t, filters)}
+	if sort != "" {
+		q.Sort = strings.Split(sort, ",")
+	}
+	for i, want := range wants {
+		page, err := y.List(y.ctx, y.readers[i], q)
+		got := []string{}
+		if err != nil {
+			got = append(got, err.Error())
+		} else {
+			for _, r := range page.Records {
+				got = append(got, Str(r["name"]))
+			}
+		}
+		if said := strings.Join(got, " "); said != want && (want != "no field" || !strings.Contains(said, "have no field called")) {
+			t.Errorf("%s by %q for %s: %s; want %s", filters, sort, y.readers[i].Name, said, want)
+		}
+	}
+}
+
 func TestWhatAFilterFinds(t *testing.T) {
 	y := newYard(t)
 	for _, x := range []struct{ filters, sort, ada, bo, cal string }{
@@ -113,24 +143,7 @@ func TestWhatAFilterFinds(t *testing.T) {
 		{`[{"field": "state__c.position", "op": ">=", "value": 1}]`, "-state__c.position,lead__c.name,-name", "Mast Sand Refit Hull", "Mast Sand Refit Hull", "Mast Sand Refit Hull"},
 		{`[]`, "boat__c.name,-cost__c", "Sand Rig Mast Refit Hull", "Sand Rig Mast Refit Hull", "no field"},
 	} {
-		q := Query{Object: "job__c", Fields: []string{"name"}, Filters: y.filters(t, x.filters)}
-		if x.sort != "" {
-			q.Sort = strings.Split(x.sort, ",")
-		}
-		for i, want := range []string{x.ada, x.bo, x.cal} {
-			page, err := y.List(y.ctx, y.readers[i], q)
-			got := []string{}
-			if err != nil {
-				got = append(got, err.Error())
-			} else {
-				for _, r := range page.Records {
-					got = append(got, Str(r["name"]))
-				}
-			}
-			if said := strings.Join(got, " "); said != want && (want != "no field" || !strings.Contains(said, "have no field called")) {
-				t.Errorf("%s by %q for %s: %s; want %s", x.filters, x.sort, y.readers[i].Name, said, want)
-			}
-		}
+		y.finds(t, x.filters, x.sort, x.ada, x.bo, x.cal)
 	}
 	const kept = `[{"op":"or","value":[{"field":"cost__c","op":"=","value":200},{"field":"job__c:under__c*","op":"some","value":[{"field":"under__c.state__c","op":"in","value":["Doing"]}]}]}]`
 	if _, err := y.SaveView(y.ctx, y.readers[0], "job__c", View{Name: "Dear", Filters: y.filters(t, kept)}); err != nil {
@@ -235,5 +248,75 @@ func TestEachKindOfField(t *testing.T) {
 	}
 	if values := theirs.Catalog().ByName["job__c"].Field("work__c").Values; values[1].Parent != "Hull" || values[1].Label != "Paint" {
 		t.Errorf("a choice in two steps moved as %v", values)
+	}
+}
+
+func TestWhatThePastSays(t *testing.T) {
+	y := newYard(t)
+	for _, step := range []struct {
+		day string
+		who int
+		job string
+		set map[string]any
+	}{
+		{"2026-03-02", 0, "Rig", map[string]any{"state__c": "Doing"}},
+		{"2026-03-03", 1, "Rig", map[string]any{"state__c": "Ashore", "crew__c": "1;2"}},
+		{"2026-03-04", 1, "Rig", map[string]any{"crew__c": "2;3"}},
+		{"2026-03-05", 0, "Rig", map[string]any{"state__c": "Doing", "lead__c": 2}},
+		{"2026-03-05", 0, "Rig", map[string]any{"state__c": "Waiting"}},
+		{"2026-03-05", 0, "Rig", map[string]any{"state__c": "Doing"}},
+		{"2026-03-05", 0, "Hull", map[string]any{"lead__c": 1, "weight__c": 13.5, "cost__c": 600}},
+		{"2026-03-06", 0, "Rig", map[string]any{"crew__c": nil}},
+	} {
+		y.day = step.day
+		if err := y.Update(y.ctx, y.readers[step.who], "job__c", y.ids[step.job], step.set, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, x := range []struct{ filter, ada, bo, cal string }{
+		{`{"field": "state__c", "op": "was", "value": "Ashore"}`, "Mast Rig Sand", "Mast Rig Sand", "Mast Rig Sand"},
+		{`{"field": "state__c", "op": "was", "value": {"is": "Ashore", "before": "2026-03-03"}}`, "Mast Sand", "Mast Sand", "Mast Sand"},
+		{`{"field": "state__c", "op": "was", "value": {"is": ["Ashore", "Waiting"], "by": "me"}}`, "Mast Rig Sand", "Rig", ""},
+		{`{"field": "state__c", "op": "was_not", "value": ["Ashore", "Waiting"]}`, "Hull Refit", "Hull Refit", "Hull Refit"},
+		{`{"field": "state__c", "op": "changed"}`, "Rig", "Rig", "Rig"},
+		{`{"field": "state__c", "op": "changed", "value": {"from": "Waiting", "to": "Ashore"}}`, "", "", ""},
+		{`{"field": "state__c", "op": "changed", "value": {"from": "Doing", "to": "Ashore", "on": "2026-03-03", "by": 2}}`, "Rig", "Rig", "Rig"},
+		{`{"field": "state__c", "op": "changed", "value": {"from": "Ashore", "after": "2026-03-04", "before": "2026-03-05T19:00:00Z"}}`, "Rig", "Rig", "Rig"},
+		{`{"field": "crew__c", "op": "was", "value": {"is": 1, "during": ["2026-03-03", "2026-03-04"]}}`, "Refit Rig", "Refit Rig", "Refit Rig"},
+		{`{"field": "crew__c", "op": "changed", "value": {"to": 3, "by": "me"}}`, "", "Rig", ""},
+		{`{"field": "crew__c", "op": "changed", "value": {"from": 1}}`, "Rig", "Rig", "Rig"},
+		{`{"field": "lead__c", "op": "was", "value": null}`, "Rig", "Rig", "Rig"},
+		{`{"field": "lead__c", "op": "was", "value": {"is": 2, "after": "2026-03-05"}}`, "Rig Sand", "Rig Sand", "Rig Sand"},
+		{`{"field": "under__c.state__c", "op": "was", "value": "Waiting"}`, "Mast", "Mast", "Mast"},
+		{`{"field": "weight__c", "op": "changed", "value": {"to": 13.5}}`, "Hull", "Hull", "Hull"},
+		{`{"field": "cost__c", "op": "was", "value": 500}`, "Hull Sand", "Hull Sand", "no field"},
+	} {
+		y.finds(t, "["+x.filter+"]", "", x.ada, x.bo, x.cal)
+	}
+	spans := func() string {
+		held, err := y.Spans(y.ctx, y.readers[2], Query{Object: "job__c", Filters: y.filters(t, `[{"field": "name", "op": "=", "value": "Rig"}]`)}, "state__c", "crew__c")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var said []string
+		for _, h := range held {
+			said = append(said, strings.Trim(fmt.Sprint(h.Value, " ", h.From[8:10], "-", strings.TrimSuffix(h.Until, "T18:00:00Z")), "-"))
+		}
+		return strings.ReplaceAll(strings.Join(said, ", "), "2026-03-", "")
+	}
+	const want = "Waiting 01-02, <nil> 01-03, Doing 02-03, Ashore 03-05, 1 03-04, 2 03-06, 3 04-06, Doing 05-05, Waiting 05-05, Doing 05, <nil> 06"
+	if got := spans(); got != want {
+		t.Errorf("Rig's spans are\n%s\nnot\n%s", got, want)
+	}
+	if err := y.Write(y.ctx, y.readers[0], func(w *Work) error { return w.Replay("job__c", y.ids["Rig"]) }); err != nil || spans() != want {
+		t.Errorf("played again from the history they are\n%s (%v)", spans(), err)
+	}
+	past, err := y.History(y.ctx, y.readers[0], "job__c", y.ids["Rig"])
+	if err != nil || fmt.Sprint(past[len(past)-4].Added, past[len(past)-4].Gone) != "[3] [1]" {
+		t.Errorf("the crew's second change: %+v, %v", past, err)
+	}
+	turns, err := y.Turns(y.ctx, y.readers[0], Query{Object: "job__c"}, "weight__c", "cost__c")
+	if said := fmt.Sprint(turns); err != nil || said != fmt.Sprintf("[{%d cost__c 500 600 2026-03-05T18:00:00Z 1} {%[1]d weight__c 12.5 13.5 2026-03-05T18:00:00Z 1}]", y.ids["Hull"]) {
+		t.Errorf("the turns are %s, %v", said, err)
 	}
 }

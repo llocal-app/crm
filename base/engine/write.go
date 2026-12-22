@@ -487,19 +487,8 @@ func (w *Work) settle(ch *Change) error {
 	if err := w.sameAfter(ch, name); err != nil {
 		return err
 	}
-	for _, f := range changed {
-		filling := w.Filling == ch.ID
-		if !f.Tracked && !filling || ch.New {
-			continue
-		}
-		before, after := f.kept(ch.Old[f.Name]), f.kept(ch.Values[f.Name])
-		if (f.Type == "long_text" || f.Type == "rich_text") && !filling {
-			before, after = nil, nil
-		}
-		if err := w.Exec(`INSERT INTO field_history (record_id, field_id, old_value, new_value, changed_at, changed_by, through) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			ch.ID, f.ID, before, after, w.Now, w.Me(), w.Through()); err != nil {
-			return err
-		}
+	if err := w.remember(ch, changed); err != nil {
+		return err
 	}
 	if err := w.index(o, ch.ID, name, ch.Values); err != nil {
 		return err
@@ -914,6 +903,8 @@ type Past struct {
 	Label  string `json:"label,omitempty"`
 	Old    any    `json:"old_value"`
 	New    any    `json:"new_value"`
+	Added  []any  `json:"added,omitempty"`
+	Gone   []any  `json:"removed,omitempty"`
 	At     string `json:"changed_at"`
 	By     any    `json:"changed_by"`
 	ByName any    `json:"changed_by.name"`
@@ -938,6 +929,9 @@ func (e *Engine) History(ctx context.Context, v *Viewer, object string, id int64
 				return nil
 			}
 			p.Field, p.Label = f.Name, f.Label
+			if f.Of != nil || e.traits[object].History {
+				p.Added, p.Gone = f.moves(p.Old, p.New)
+			}
 		}
 		if (p.Event == "merged" || p.Event == "split") && e.Called(v, c.ByName[object], "x") == "" {
 			for _, at := range []*any{&p.Old, &p.New} {

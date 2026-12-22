@@ -559,7 +559,7 @@ func (e *Engine) Load(ctx context.Context) error {
 	for _, o := range c.Objects {
 		tables[o.Table] = o.Stored() || tables[o.Table]
 	}
-	err = Each(ctx, db, `SELECT m.name, f."from", f."table" FROM sqlite_schema m JOIN pragma_foreign_key_list(m.name) f WHERE m.type = 'table' AND m.name <> 'field_link'`, nil, func(rows *sql.Rows) error {
+	err = Each(ctx, db, `SELECT m.name, f."from", f."table" FROM sqlite_schema m JOIN pragma_foreign_key_list(m.name) f WHERE m.type = 'table' AND m.name NOT IN ('field_link', 'field_span')`, nil, func(rows *sql.Rows) error {
 		var p pointer
 		if err := rows.Scan(&p.table, &p.column, &p.parent); err != nil {
 			return err

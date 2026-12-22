@@ -120,6 +120,8 @@ func (s *Select) cond(f Filter) (string, error) {
 	}
 	to := cmp.Or(field.Target, field.Of, &Object{})
 	switch {
+	case f.Op == "was" || f.Op == "was_not" || f.Op == "changed":
+		return s.past(n, field, f.Op, f.Value)
 	case f.Op == "under":
 		return s.under(field, x, f.Value)
 	case f.Op == "member_of" && to.Name == "user":

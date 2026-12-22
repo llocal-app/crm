@@ -345,8 +345,10 @@ func (e *Engine) dropField(ctx context.Context, j *Job) error {
 	}
 	until := time.Now().Add(Slice)
 	t, col := Ident(f.Object.Table), Ident(f.Column)
-	if done, err := e.Sliced(ctx, until, `DELETE FROM field_history WHERE id IN (SELECT id FROM field_history WHERE field_id = ? LIMIT 500)`, id); err != nil || !done {
-		return err
+	for _, past := range []string{"field_history", "field_span"} {
+		if done, err := e.Sliced(ctx, until, `DELETE FROM `+past+` WHERE id IN (SELECT id FROM `+past+` WHERE field_id = ? LIMIT 500)`, id); err != nil || !done {
+			return err
+		}
 	}
 	if f.Column != "" {
 		empty := fmt.Sprintf(`UPDATE %s SET %s = NULL WHERE id IN (SELECT id FROM %[1]s WHERE %[2]s IS NOT NULL LIMIT 500)`, t, col)
@@ -440,6 +442,7 @@ func (e *Engine) purgeBin(ctx context.Context, j *Job) error {
 		}
 		for _, bite := range []string{
 			`DELETE FROM field_history WHERE id IN (SELECT id FROM field_history WHERE record_id = ?1 LIMIT 500)`,
+			`DELETE FROM field_span WHERE id IN (SELECT id FROM field_span WHERE record_id = ?1 LIMIT 500)`,
 			`DELETE FROM conversation_link WHERE (conversation_id, record_id) IN (SELECT conversation_id, record_id FROM conversation_link WHERE record_id = ?1 LIMIT 500)`,
 			`DELETE FROM record_link WHERE (record_id, related_id) IN (SELECT record_id, related_id FROM record_link WHERE record_id = ?1 OR related_id = ?1 LIMIT 500)`,
 		} {

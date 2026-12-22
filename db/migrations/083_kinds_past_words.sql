@@ -70,3 +70,17 @@ CREATE TABLE field_link (
   PRIMARY KEY (field_id, target, record_id)
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX field_link_record ON field_link (record_id, field_id);
+
+CREATE TABLE field_span (
+  id         INTEGER PRIMARY KEY,
+  record_id  INTEGER NOT NULL REFERENCES record(id) ON DELETE CASCADE,
+  field_id   INTEGER NOT NULL REFERENCES _field(id) ON DELETE CASCADE,
+  value      TEXT NOT NULL,          -- one value, as field_history writes it; '': blank
+  was        TEXT,                   -- what it took the place of; NULL: the record began with it
+  from_at    TEXT NOT NULL CHECK (from_at IS strftime('%Y-%m-%dT%H:%M:%SZ', from_at)),
+  from_by    INTEGER REFERENCES _user(id),
+  until_at   TEXT CHECK (until_at IS strftime('%Y-%m-%dT%H:%M:%SZ', until_at)),   -- NULL: it holds it still
+  until_by   INTEGER REFERENCES _user(id)
+) STRICT;
+CREATE INDEX field_span_record ON field_span (record_id, field_id, until_at);
+CREATE INDEX field_span_held   ON field_span (field_id, value, from_at, until_at, record_id);

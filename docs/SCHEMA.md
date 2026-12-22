@@ -1971,9 +1971,9 @@ CREATE UNIQUE INDEX enrichment_value_change ON enrichment_value (change_id);
 
 ### field_history
 
-One row for each change to a field marked `is_tracked` (and to any field an agent's company
-data fill changes, [`enrichment`](#enrichment)), and for each thing that happens to a record
-as a whole. It is the audit of the data, the source of "days in each stage", and
+One row for each change to a field marked `is_tracked` (to every field of an object whose
+trait asks for its `History`, and to any an agent's company data fill changes,
+[`enrichment`](#enrichment)), and for each thing that happens to a record as a whole. It is the audit of the data, the source of "days in each stage", and
 what an SLA clock is rebuilt from if business hours change.
 
 ```sql
@@ -2025,6 +2025,30 @@ CREATE TRIGGER field_history_values_changed BEFORE UPDATE OF event ON field_hist
 - A split (`069_split.sql`) writes `split` on both cases: on the one split from, `new_value` the
   case it made as `<id> <number>`; on the one it made, `old_value` the one it came from, likewise.
   Its Undo removes the case it made, and the line on the other with it.
+
+### field_span
+
+For the fields an object names (its trait's `Spans`), which value a record held from when to
+when, beside its history and written with it: a row a value, so a field of several has several
+open at once. A question about the past (what was at Review last week, what Bo ever had) is
+answered by `field_span_held`; a change to one value from another is a row whose `was` says it.
+An object with none has no rows here. `Replay` writes a record's rows again from its history.
+
+```sql
+CREATE TABLE field_span (
+  id         INTEGER PRIMARY KEY,
+  record_id  INTEGER NOT NULL REFERENCES record(id) ON DELETE CASCADE,
+  field_id   INTEGER NOT NULL REFERENCES _field(id) ON DELETE CASCADE,
+  value      TEXT NOT NULL,          -- one value, as field_history writes it; '': blank
+  was        TEXT,                   -- what it took the place of; NULL: the record began with it
+  from_at    TEXT NOT NULL CHECK (from_at IS strftime('%Y-%m-%dT%H:%M:%SZ', from_at)),
+  from_by    INTEGER REFERENCES _user(id),
+  until_at   TEXT CHECK (until_at IS strftime('%Y-%m-%dT%H:%M:%SZ', until_at)),   -- NULL: it holds it still
+  until_by   INTEGER REFERENCES _user(id)
+) STRICT;
+CREATE INDEX field_span_record ON field_span (record_id, field_id, until_at);
+CREATE INDEX field_span_held   ON field_span (field_id, value, from_at, until_at, record_id);
+```
 
 ### notification
 
