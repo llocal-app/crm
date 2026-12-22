@@ -40,6 +40,14 @@ func (e *Engine) vendor(kind string) *Vendor {
 	return nil
 }
 
+func (e *Engine) Vendors() []string {
+	kinds := make([]string, len(e.vendors))
+	for i, v := range e.vendors {
+		kinds[i] = v.Kind
+	}
+	return kinds
+}
+
 func (e *Engine) VendorName(kind string) string {
 	if v := e.vendor(kind); v != nil {
 		return v.Name

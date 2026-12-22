@@ -193,7 +193,7 @@ What the CRM reads, and what it needs to stay true:
   `_user_group` row. With one person, who holds every role, every access test passes and no
   screen about access shows.
 
-**How the CRM reads them** (`people.go`): the kit hands over the person signed in with their
+**How the CRM reads them** (`base/app/people.go`): the kit hands over the person signed in with their
 number and roles (`kit.CurrentUser(r)`), and records them, or what changed of them, before
 the request reaches the CRM; llocal's roster fills everyone else, visited or not, with their
 groups. On each request the CRM reads the person's roles as the kit recorded them, from

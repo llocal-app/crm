@@ -428,13 +428,13 @@ func TestDashboards(t *testing.T) {
 	}
 	sales := c.get(ben, "GET", fmt.Sprint("/api/dashboards/", list[0].(map[string]any)["id"]), nil)
 	tiles := sales["tiles"].([]any)
-	if len(tiles) != len(readyDashboards[0].tiles) || tiles[0].(map[string]any)["width"] != float64(4) || tiles[0].(map[string]any)["report"].(map[string]any)["template"] != "won_by_week" {
+	if len(tiles) != len(readyDashboards[0].Tiles) || tiles[0].(map[string]any)["width"] != float64(4) || tiles[0].(map[string]any)["report"].(map[string]any)["template"] != "won_by_week" {
 		t.Errorf("the Sales dashboard's tiles: %v", tiles)
 	}
 	// Support, to someone in Support and to someone in Sales, who may read no case.
 	support := fmt.Sprint("/api/dashboards/", list[1].(map[string]any)["id"])
 	hers, his := c.get(cy, "GET", support, nil), c.get(rep, "GET", support, nil)
-	if len(hers["tiles"].([]any)) != len(readyDashboards[1].tiles) || hers["left_out"] != nil || len(his["tiles"].([]any)) != 0 || his["left_out"] != float64(len(readyDashboards[1].tiles)) {
+	if len(hers["tiles"].([]any)) != len(readyDashboards[1].Tiles) || hers["left_out"] != nil || len(his["tiles"].([]any)) != 0 || his["left_out"] != float64(len(readyDashboards[1].Tiles)) {
 		t.Errorf("the Support dashboard for Cy: %v; for Bo: %v", hers, his)
 	}
 

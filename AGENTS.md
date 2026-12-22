@@ -85,34 +85,28 @@ Read before you change anything:
   `rules_test.go` holds every case of who may see what, for every role and every way of reading;
   `plan_test.go` pins each statement the builder makes to its index on a large file: a new shape of
   query gets a line there; `base_test.go` fails when the foundation names something of the CRM's.
-- `main.go`, `live.go`: the kit's start and the stream that tells open pages what changed,
-  each page only of what its person may read.
-- `api.go`: registers every endpoint, under `/api/`, none written for one object. Answer 400
+- `base/app/`: the server for any such app, one file a part: its routes under `/api/` and the tools
+  for people's AI agents beside them, the stream of changes, access, Setup, flows, reports, moves,
+  outside systems, "Search or go to", the skills. None is written for one object. Answer 400
   with a sentence a person can read, one to a line, with `X-Fields` naming the field each
   line is about; 403 when the person may not, 404 when a record isn't there, 409 when what
   they are changing changed meanwhile, and 500 only when something failed.
-- `access.go`: Setup's Access screen, its audit, and a person's own settings. `languages.go`:
-  which language a person or a customer reads. `people.go`
-  also lets an Admin read the CRM as a role sees it (`?as_role=sales`).
+- `app/`: the CRM's own, built on that one. `main.go` says what the CRM is and lists its parts; each
+  registers its routes and tools, and `tools.go` adds the CRM's words to the shared tools,
+  `launcher.go` its places and the names other systems have for them, `pages.go` where a person sees
+  what an agent did, `readymade.go` its reports and dashboards, `agent.go` Setup's checklist.
 - `i18n/`: the CRM's catalogs (`en.json` extracted from the code, one file a language), laid over
   the foundation's in `base/i18n/`, whose Go says a message in a language; `web/src/app/i18n.ts` is the screens' side of it.
-- `integrations.go`: outside systems, both ways (`docs/INTEGRATIONS.md`): the addresses flows call and
-  each call's log (the engine's `outside.go` and `deliver.go`), addresses that take data in at
-  `/in/<token>` (`inbound.go`), and keys for machines (`keys.go`), which call the API at `/api/v1`
-  (the record routes the screens use; `openapi.go` describes them from the catalog). `/in` and
-  `/api/v1` are public paths in `llocal.json`: the CRM's own token or key is the only way in.
-- `tools.go`: each tool for people's AI agents, one of `api.go`'s routes named and described.
-  `skills/`: the skills a company's own agent follows to set the CRM up, which `skills.go` serves
-  open at `/skills` with Setup's Bring your agent checklist; a skill names the version it was
-  written for, so a change to a screen or a flow they walk changes them in the same commit.
-  `launcher.go`: the places "Search or go to" knows, with the names they also answer to.
-- `mail.go`: mail and calendar's endpoints (its head comment lists every one), with `book.go`
+- Outside systems, both ways (`docs/INTEGRATIONS.md`), are `base/app/integrations.go`. `/in` and `/api/v1`
+  are public paths in `llocal.json`: the CRM's own token or key is the only way in.
+- `skills/`: the skills a company's own agent follows to set the CRM up, served open at `/skills`; a
+  skill names the version it was written for, so a change to a screen or a flow they walk changes
+  them in the same commit.
+- `app/mail.go`: mail and calendar's endpoints (its head comment lists every one), with `book.go`
   for the pages a stranger opens. Their client on the front end is `web/src/app/mail-api.ts`,
   kept out of the first screen's load; `crm/mail.ts` is mail in the record's composer,
   `crm/thread.ts` a thread on a timeline, and `templates.ts`, `sequences.ts`, `booking.ts` and
   `connections.ts` their pages.
-- `people.go`: who is asking, read from the kit's people, roles and groups, which the CRM
-  never writes.
 - `db/migrations/`: the tables, held to `docs/SCHEMA.md` by a test. Those any app shares are
   `base/sql/`'s, and a change to one is a file there first (`base/AGENTS.md`).
 - `web/src/app/`: the screens, each a standalone component in its own file, state in

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/llocal-app/crm/base/app"
 	base "github.com/llocal-app/crm/base/engine"
 
 	"github.com/llocal-app/crm/engine"
@@ -21,7 +22,7 @@ import (
 // opportunities with their count and total, its closed ones, and its open cases with their count. Each list
 // and figure is the viewer's own read: what they may not read is neither listed nor counted.
 func (a *api) account(v *base.Viewer, r *http.Request) (any, error) {
-	ctx, account := r.Context(), id(r)
+	ctx, account := r.Context(), app.ID(r)
 	got, err := a.e.Get(ctx, v, "account", account, nil)
 	if err != nil {
 		return nil, err
@@ -54,12 +55,12 @@ func (a *api) account(v *base.Viewer, r *http.Request) (any, error) {
 		if l.key == "people" {
 			sort = []string{"name"}
 		}
-		q := base.Query{Object: l.object, Fields: a.shown(v, o, l.fields...), Filters: l.filters, Sort: sort, Limit: 50}
+		q := base.Query{Object: l.object, Fields: a.Shown(v, o, l.fields...), Filters: l.filters, Sort: sort, Limit: 50}
 		page, err := a.e.List(ctx, v, q)
 		if err != nil {
 			return nil, err
 		}
-		sums := a.shown(v, o, "amount")
+		sums := a.Shown(v, o, "amount")
 		if l.object != "opportunity" {
 			sums = nil
 		} else if len(sums) == 0 {
@@ -74,11 +75,11 @@ func (a *api) account(v *base.Viewer, r *http.Request) (any, error) {
 	if out["family"], err = a.family(ctx, v, got); err != nil {
 		return nil, err
 	}
-	if !a.sees(v, mustObject(c, "account"), "website") {
+	if !a.Sees(v, c.ByName["account"], "website") {
 		return out, nil
 	}
 	domains := []string{}
-	rows, err := a.people.db.QueryContext(ctx, `SELECT domain FROM account_domain WHERE account_id = ? ORDER BY domain`, account)
+	rows, err := a.DB.QueryContext(ctx, `SELECT domain FROM account_domain WHERE account_id = ? ORDER BY domain`, account)
 	if err != nil {
 		return nil, err
 	}
@@ -140,7 +141,7 @@ func (a *api) family(ctx context.Context, v *base.Viewer, account map[string]any
 	}
 	opportunity, _ := a.e.Catalog().Object("opportunity")
 	totals, err := a.e.Totals(ctx, v, base.Query{Object: "opportunity", Filters: []base.Filter{{Field: "account_id", Op: "in", Value: ids}, {Field: "is_closed", Op: "=", Value: false}}},
-		a.shown(v, opportunity, "amount"), "")
+		a.Shown(v, opportunity, "amount"), "")
 	out["open"] = map[string]any{"count": totals.Count, "sums": totals.Sums}
 	return out, err
 }
@@ -152,18 +153,18 @@ func (a *api) domains(v *base.Viewer, r *http.Request) (any, error) {
 	var in struct {
 		Domains []string `json:"domains"`
 	}
-	if err := sent(r, &in); err != nil {
+	if err := app.Sent(r, &in); err != nil {
 		return nil, err
 	}
-	got, err := a.e.Get(r.Context(), v, "account", id(r), []string{"id"})
+	got, err := a.e.Get(r.Context(), v, "account", app.ID(r), []string{"id"})
 	if err != nil {
 		return nil, err
 	}
-	if may, _ := got["_may"].(map[string]bool); !may["change"] || !a.sees(v, mustObject(a.e.Catalog(), "account"), "website") {
+	if may, _ := got["_may"].(map[string]bool); !may["change"] || !a.Sees(v, a.e.Catalog().ByName["account"], "website") {
 		return nil, &base.Error{Status: http.StatusForbidden, Text: "You can't change this account's domains."}
 	}
 	err = a.e.Atomic(r.Context(), v, func(ctx context.Context, tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM account_domain WHERE account_id = ?`, id(r)); err != nil {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM account_domain WHERE account_id = ?`, app.ID(r)); err != nil {
 			return err
 		}
 		for _, d := range in.Domains {
@@ -172,7 +173,7 @@ func (a *api) domains(v *base.Viewer, r *http.Request) (any, error) {
 				return &base.Error{Status: http.StatusBadRequest, Text: d + " is not a domain an account can have, like acme.example."}
 			}
 			res, err := tx.ExecContext(ctx, `INSERT INTO account_domain (domain, account_id) SELECT ?1, ?2 WHERE NOT EXISTS (SELECT 1 FROM company_domain WHERE domain = ?1)
-				ON CONFLICT DO NOTHING`, d, id(r))
+				ON CONFLICT DO NOTHING`, d, app.ID(r))
 			if err != nil {
 				return err
 			}
@@ -189,7 +190,7 @@ func (a *api) domains(v *base.Viewer, r *http.Request) (any, error) {
 // responded, the leads among them and how many converted, and its opportunities with the
 // amount of those won. Every count is of what the viewer may read.
 func (a *api) campaign(v *base.Viewer, r *http.Request) (any, error) {
-	ctx, campaign := r.Context(), id(r)
+	ctx, campaign := r.Context(), app.ID(r)
 	got, err := a.e.Get(ctx, v, "campaign", campaign, nil)
 	if err != nil {
 		return nil, err
@@ -212,7 +213,7 @@ func (a *api) campaign(v *base.Viewer, r *http.Request) (any, error) {
 		out[key] = n.Count
 	}
 	opportunity, _ := a.e.Catalog().Object("opportunity")
-	sums := a.shown(v, opportunity, "amount")
+	sums := a.Shown(v, opportunity, "amount")
 	if len(sums) == 0 {
 		out["hidden"] = []string{"amount"}
 	}
@@ -264,19 +265,19 @@ func (a *api) addMembers(v *base.Viewer, r *http.Request) (any, error) {
 		People []int64 `json:"person_ids"`
 		Status string  `json:"status"`
 	}
-	if err := sent(r, &in); err != nil {
+	if err := app.Sent(r, &in); err != nil {
 		return nil, err
 	}
 	if len(in.People) == 0 || len(in.People) > 200 {
 		return nil, &base.Error{Status: http.StatusBadRequest, Text: "Add from 1 to 200 people at a time."}
 	}
-	if _, err := a.e.Get(r.Context(), v, "campaign", id(r), []string{"id"}); err != nil {
+	if _, err := a.e.Get(r.Context(), v, "campaign", app.ID(r), []string{"id"}); err != nil {
 		return nil, err
 	}
 	added, already := 0, 0
 	err := a.e.Atomic(r.Context(), v, func(ctx context.Context, tx *sql.Tx) error {
 		for _, person := range in.People {
-			values := map[string]any{"campaign_id": id(r), "person_id": person}
+			values := map[string]any{"campaign_id": app.ID(r), "person_id": person}
 			if in.Status != "" {
 				values["status"] = in.Status
 			}
@@ -306,10 +307,10 @@ func (a *api) setStatuses(v *base.Viewer, r *http.Request) (any, error) {
 			Default   bool   `json:"is_default"`
 		} `json:"statuses"`
 	}
-	if err := sent(r, &in); err != nil {
+	if err := app.Sent(r, &in); err != nil {
 		return nil, err
 	}
-	got, err := a.e.Get(r.Context(), v, "campaign", id(r), []string{"id"})
+	got, err := a.e.Get(r.Context(), v, "campaign", app.ID(r), []string{"id"})
 	if err != nil {
 		return nil, err
 	}
@@ -326,9 +327,9 @@ func (a *api) setStatuses(v *base.Viewer, r *http.Request) (any, error) {
 		return nil, &base.Error{Status: http.StatusBadRequest, Text: "A campaign has statuses, one of which a new member is given."}
 	}
 	err = a.e.Atomic(r.Context(), v, func(ctx context.Context, tx *sql.Tx) error {
-		kept := []any{id(r)}
+		kept := []any{app.ID(r)}
 		marks := []string{}
-		if _, err := tx.ExecContext(ctx, `UPDATE campaign_member_status SET is_default = 0 WHERE campaign_id = ?`, id(r)); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE campaign_member_status SET is_default = 0 WHERE campaign_id = ?`, app.ID(r)); err != nil {
 			return err
 		}
 		for i, s := range in.Statuses {
@@ -337,7 +338,7 @@ func (a *api) setStatuses(v *base.Viewer, r *http.Request) (any, error) {
 			}
 			if _, err := tx.ExecContext(ctx, `INSERT INTO campaign_member_status (campaign_id, value, position, is_responded, is_default) VALUES (?, ?, ?, ?, ?)
 				ON CONFLICT (campaign_id, value) DO UPDATE SET position = excluded.position, is_responded = excluded.is_responded, is_default = excluded.is_default`,
-				id(r), s.Value, i+1, s.Responded, s.Default); err != nil {
+				app.ID(r), s.Value, i+1, s.Responded, s.Default); err != nil {
 				return err
 			}
 			kept, marks = append(kept, s.Value), append(marks, "?")

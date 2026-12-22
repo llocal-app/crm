@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/llocal-app/crm/base/app"
 	base "github.com/llocal-app/crm/base/engine"
 
 	"llocal.app/kit"
@@ -40,23 +41,23 @@ var (
 	votes   = &limiter{sent: map[[32]byte][]time.Time{}, most: 30}
 )
 
-func help(app *kit.App, a *api) {
-	app.Get("/help", a.helpHome)
-	app.Get("/help/figtree.woff2", func(w http.ResponseWriter, r *http.Request) {
+func (a *api) help() {
+	a.Get("/help", a.helpHome)
+	a.Get("/help/figtree.woff2", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "font/woff2")
 		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 		w.Write(figtree)
 	})
-	app.Get("/help/search", a.helpSearch)
-	app.Get("/help/suggest", a.helpSuggest)
-	app.Get("/help/categories/{name}", a.helpCategory)
-	app.Get("/help/articles/{slug}", a.helpArticle)
-	app.Post("/help/articles/{slug}/helpful", a.helpful)
-	app.Get("/help/contact", a.helpContact)
-	app.Get("/help/requests/{token}", a.requestPage)
-	app.Post("/help/requests/{token}", a.requestReply)
-	app.Get("/help/rate/{token}", a.ratePage)
-	app.Post("/help/rate/{token}", a.rate)
+	a.Get("/help/search", a.helpSearch)
+	a.Get("/help/suggest", a.helpSuggest)
+	a.Get("/help/categories/{name}", a.helpCategory)
+	a.Get("/help/articles/{slug}", a.helpArticle)
+	a.Post("/help/articles/{slug}/helpful", a.helpful)
+	a.Get("/help/contact", a.helpContact)
+	a.Get("/help/requests/{token}", a.requestPage)
+	a.Post("/help/requests/{token}", a.requestReply)
+	a.Get("/help/rate/{token}", a.ratePage)
+	a.Post("/help/rate/{token}", a.rate)
 }
 
 // sender is who sent a request: the address nginx saw, never one the request names itself.
@@ -102,12 +103,12 @@ type state struct {
 }
 
 func (a *api) draw(w http.ResponseWriter, r *http.Request, status int, page string, s shown) {
-	s.Accent, s.Zone, s.Lang = accent, a.e.Catalog().Company.Zone, a.lang(r, nil)
+	s.Accent, s.Zone, s.Lang = accent, a.e.Catalog().Company.Zone, a.Lang(r, nil)
 	script := "'none'"
 	if s.Stranger = strings.HasPrefix(r.URL.Path, "/book/") || strings.HasPrefix(r.URL.Path, "/unsubscribe/"); s.Stranger {
 		seller, err := a.e.Seller(r.Context())
 		if err != nil {
-			failed(w, r, err, false)
+			app.Failed(w, r, err, false)
 			return
 		}
 		s.Reach = seller.Documents
@@ -140,7 +141,7 @@ func (a *api) draw(w http.ResponseWriter, r *http.Request, status int, page stri
 	h.Set("Content-Security-Policy", policy)
 	w.WriteHeader(status)
 	if err := pages.ExecuteTemplate(w, page, s); err != nil {
-		failed(w, r, err, false)
+		app.Failed(w, r, err, false)
 	}
 }
 
@@ -149,7 +150,7 @@ func (a *api) draw(w http.ResponseWriter, r *http.Request, status int, page stri
 func (a *api) refused(w http.ResponseWriter, r *http.Request, err error, s shown) {
 	var refusal *base.Error
 	if !errors.As(err, &refusal) {
-		failed(w, r, err, false)
+		app.Failed(w, r, err, false)
 		return
 	}
 	switch refusal.Status {
@@ -168,10 +169,10 @@ func (a *api) refused(w http.ResponseWriter, r *http.Request, err error, s shown
 func (a *api) helpHome(w http.ResponseWriter, r *http.Request) {
 	h, err := a.e.HelpCenter(r.Context())
 	if err != nil {
-		failed(w, r, err, false)
+		app.Failed(w, r, err, false)
 		return
 	}
-	a.draw(w, r, http.StatusOK, "home", shown{Company: h.Company, Title: i18n.T("help.title", "Help").In(a.lang(r, nil)), Help: h})
+	a.draw(w, r, http.StatusOK, "home", shown{Company: h.Company, Title: i18n.T("help.title", "Help").In(a.Lang(r, nil)), Help: h})
 }
 
 func (a *api) helpSearch(w http.ResponseWriter, r *http.Request) {
@@ -181,7 +182,7 @@ func (a *api) helpSearch(w http.ResponseWriter, r *http.Request) {
 	}
 	found, err := a.e.HelpSearch(r.Context(), q, 50)
 	if err != nil {
-		failed(w, r, err, false)
+		app.Failed(w, r, err, false)
 		return
 	}
 	a.draw(w, r, http.StatusOK, "search", shown{Title: "Search", Search: q, Found: found})
@@ -195,7 +196,7 @@ func (a *api) helpSuggest(w http.ResponseWriter, r *http.Request) {
 	}
 	found, err := a.e.HelpSearch(r.Context(), q, 4)
 	if err != nil {
-		failed(w, r, err, false)
+		app.Failed(w, r, err, false)
 		return
 	}
 	type hit struct {
@@ -214,7 +215,7 @@ func (a *api) helpSuggest(w http.ResponseWriter, r *http.Request) {
 func (a *api) helpCategory(w http.ResponseWriter, r *http.Request) {
 	h, err := a.e.HelpCenter(r.Context())
 	if err != nil {
-		failed(w, r, err, false)
+		app.Failed(w, r, err, false)
 		return
 	}
 	for _, c := range h.Categories {
@@ -254,7 +255,7 @@ func (a *api) helpful(w http.ResponseWriter, r *http.Request) {
 func (a *api) helpContact(w http.ResponseWriter, r *http.Request) {
 	forms, err := a.loadForms(r.Context(), "f.is_active = 1 AND o.name = 'case'")
 	if err != nil {
-		failed(w, r, err, false)
+		app.Failed(w, r, err, false)
 		return
 	}
 	if len(forms) == 0 {

@@ -2,13 +2,16 @@ package app
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"math"
 	"net/http"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/llocal-app/crm/base/app"
 	base "github.com/llocal-app/crm/base/engine"
 )
 
@@ -62,7 +65,7 @@ func (a *api) whose(ctx context.Context, v *base.Viewer, in map[string][]string)
 			return nil, refused
 		}
 		var people []int64
-		rows, err := a.people.db.QueryContext(ctx, `SELECT g.user_id FROM _user_group g JOIN _user u ON u.id = g.user_id WHERE g.group_id = ? AND u.gone_at IS NULL ORDER BY u.name`, team)
+		rows, err := a.DB.QueryContext(ctx, `SELECT g.user_id FROM _user_group g JOIN _user u ON u.id = g.user_id WHERE g.group_id = ? AND u.gone_at IS NULL ORDER BY u.name`, team)
 		if err != nil {
 			return nil, err
 		}
@@ -132,7 +135,7 @@ func (a *api) forecast(v *base.Viewer, r *http.Request) (any, error) {
 		return nil, err
 	}
 	opportunity, _ := a.e.Catalog().Object("opportunity")
-	sums, hidden := a.shown(v, opportunity, "amount"), []string{}
+	sums, hidden := a.Shown(v, opportunity, "amount"), []string{}
 	if len(sums) == 0 {
 		hidden = append(hidden, "amount")
 	}
@@ -159,7 +162,7 @@ func (a *api) forecast(v *base.Viewer, r *http.Request) (any, error) {
 		for _, u := range owners {
 			args = append(args, u)
 		}
-		err := a.people.db.QueryRowContext(ctx, `SELECT sum(amount) FROM quota WHERE month_date >= ? AND month_date < ? AND user_id IN (`+marks+`)`, args...).Scan(&total)
+		err := a.DB.QueryRowContext(ctx, `SELECT sum(amount) FROM quota WHERE month_date >= ? AND month_date < ? AND user_id IN (`+marks+`)`, args...).Scan(&total)
 		return total, err
 	}
 	out := map[string]any{"start": start.Format(time.DateOnly), "end": end.Format(time.DateOnly), "months": months, "hidden": hidden}
@@ -169,7 +172,7 @@ func (a *api) forecast(v *base.Viewer, r *http.Request) (any, error) {
 	if out["quota"], err = quota(people); err != nil {
 		return nil, err
 	}
-	deals, err := a.e.List(ctx, v, base.Query{Object: "opportunity", Fields: a.shown(v, opportunity, "name", "account_id", "stage_id", "close_date", "amount", "forecast_category", "probability", "owner_id"),
+	deals, err := a.e.List(ctx, v, base.Query{Object: "opportunity", Fields: a.Shown(v, opportunity, "name", "account_id", "stage_id", "close_date", "amount", "forecast_category", "probability", "owner_id"),
 		Filters: append(of(people), base.Filter{Field: "forecast_category", Op: "in", Value: []any{"commit", "best_case"}}), Sort: []string{"close_date"}, Limit: 200})
 	if err != nil {
 		return nil, err
@@ -182,7 +185,7 @@ func (a *api) forecast(v *base.Viewer, r *http.Request) (any, error) {
 	called := false
 	for _, u := range people {
 		p := person{ID: u, Quotas: map[string]int64{}}
-		if err := a.people.db.QueryRowContext(ctx, `SELECT name FROM _user WHERE id = ?`, u).Scan(&p.Name); err != nil {
+		if err := a.DB.QueryRowContext(ctx, `SELECT name FROM _user WHERE id = ?`, u).Scan(&p.Name); err != nil {
 			return nil, err
 		}
 		if p.Figures, err = a.figures(ctx, v, of([]int64{u}), sums); err != nil {
@@ -191,7 +194,7 @@ func (a *api) forecast(v *base.Viewer, r *http.Request) (any, error) {
 		if p.Quota, err = quota([]int64{u}); err != nil {
 			return nil, err
 		}
-		byMonth, err := a.people.db.QueryContext(ctx, `SELECT month_date, amount FROM quota WHERE user_id = ? AND month_date >= ? AND month_date < ?`, u, start.Format(time.DateOnly), end.Format(time.DateOnly))
+		byMonth, err := a.DB.QueryContext(ctx, `SELECT month_date, amount FROM quota WHERE user_id = ? AND month_date >= ? AND month_date < ?`, u, start.Format(time.DateOnly), end.Format(time.DateOnly))
 		if err != nil {
 			return nil, err
 		}
@@ -208,7 +211,7 @@ func (a *api) forecast(v *base.Viewer, r *http.Request) (any, error) {
 			return nil, err
 		}
 		var c call
-		if err := a.people.db.QueryRowContext(ctx, `SELECT f.amount, f.called_by, u.name, f.called_at FROM forecast_call f JOIN _user u ON u.id = f.called_by
+		if err := a.DB.QueryRowContext(ctx, `SELECT f.amount, f.called_by, u.name, f.called_at FROM forecast_call f JOIN _user u ON u.id = f.called_by
 			WHERE f.user_id = ? AND f.start_date = ? AND f.months = ?`, u, start.Format(time.DateOnly), months).Scan(&c.Amount, &c.By, &c.ByName, &c.At); err == nil {
 			p.Call = &c
 		}
@@ -236,7 +239,7 @@ func (a *api) setQuota(v *base.Viewer, r *http.Request) (any, error) {
 		Month  string       `json:"month_date"`
 		Amount *json.Number `json:"amount"`
 	}
-	if err := sent(r, &in); err != nil {
+	if err := app.Sent(r, &in); err != nil {
 		return nil, err
 	}
 	if !v.Admin && !slices.Contains(v.Mates, in.User) {
@@ -248,14 +251,14 @@ func (a *api) setQuota(v *base.Viewer, r *http.Request) (any, error) {
 	}
 	month = month.AddDate(0, 0, 1-month.Day())
 	if in.Amount == nil {
-		_, err = a.people.db.ExecContext(r.Context(), `DELETE FROM quota WHERE user_id = ? AND month_date = ?`, in.User, month.Format(time.DateOnly))
+		_, err = a.DB.ExecContext(r.Context(), `DELETE FROM quota WHERE user_id = ? AND month_date = ?`, in.User, month.Format(time.DateOnly))
 		return nil, err
 	}
 	amount, err := in.Amount.Int64()
 	if err != nil {
 		return nil, &base.Error{Status: http.StatusBadRequest, Text: "A quota is money, in the currency's smallest unit: a whole number."}
 	}
-	_, err = a.people.db.ExecContext(r.Context(), `INSERT INTO quota (user_id, month_date, amount) VALUES (?, ?, ?) ON CONFLICT (user_id, month_date) DO UPDATE SET amount = excluded.amount`,
+	_, err = a.DB.ExecContext(r.Context(), `INSERT INTO quota (user_id, month_date, amount) VALUES (?, ?, ?) ON CONFLICT (user_id, month_date) DO UPDATE SET amount = excluded.amount`,
 		in.User, month.Format(time.DateOnly), amount)
 	if err != nil && strings.Contains(err.Error(), "FOREIGN KEY") {
 		return nil, &base.Error{Status: http.StatusBadRequest, Text: "There's no such person."}
@@ -272,7 +275,7 @@ func (a *api) setCall(v *base.Viewer, r *http.Request) (any, error) {
 		Months int          `json:"months"`
 		Amount *json.Number `json:"amount"`
 	}
-	if err := sent(r, &in); err != nil {
+	if err := app.Sent(r, &in); err != nil {
 		return nil, err
 	}
 	if !v.Admin && !slices.Contains(v.Mates, in.User) {
@@ -286,17 +289,51 @@ func (a *api) setCall(v *base.Viewer, r *http.Request) (any, error) {
 		return nil, err
 	}
 	if in.Amount == nil {
-		_, err = a.people.db.ExecContext(r.Context(), `DELETE FROM forecast_call WHERE user_id = ? AND start_date = ? AND months = ?`, in.User, start.Format(time.DateOnly), in.Months)
+		_, err = a.DB.ExecContext(r.Context(), `DELETE FROM forecast_call WHERE user_id = ? AND start_date = ? AND months = ?`, in.User, start.Format(time.DateOnly), in.Months)
 		return nil, err
 	}
 	amount, err := in.Amount.Int64()
 	if err != nil {
 		return nil, &base.Error{Status: http.StatusBadRequest, Text: "A call is money, in the currency's smallest unit: a whole number."}
 	}
-	_, err = a.people.db.ExecContext(r.Context(), `INSERT OR REPLACE INTO forecast_call (user_id, start_date, months, amount, called_by, called_at) VALUES (?, ?, ?, ?, ?, ?)`,
+	_, err = a.DB.ExecContext(r.Context(), `INSERT OR REPLACE INTO forecast_call (user_id, start_date, months, amount, called_by, called_at) VALUES (?, ?, ?, ?, ?, ?)`,
 		in.User, start.Format(time.DateOnly), in.Months, amount, v.ID, a.e.Now().UTC().Format(time.RFC3339))
 	if err != nil && strings.Contains(err.Error(), "FOREIGN KEY") {
 		return nil, &base.Error{Status: http.StatusBadRequest, Text: "There's no such person."}
 	}
 	return nil, err
+}
+
+type quotaOf struct {
+	Name   string `json:"name"`
+	Amount int64  `json:"amount"`
+}
+
+func (a *api) quotas(ctx context.Context, v *base.Viewer, ran app.Ran) (map[string]any, error) {
+	money := len(ran.Answer.Hidden) == 0 && len(ran.Answer.Values) > 0 && ran.Answer.Values[0].Kind == "currency"
+	if ran.Asked.Get("target") != "quota" || ran.To.IsZero() || !money {
+		return nil, nil
+	}
+	query, args := `SELECT u.name, sum(q.amount) FROM quota q JOIN "_user" u ON u.id = q.user_id WHERE q.month_date >= ? AND q.month_date < ?`,
+		[]any{ran.From.Format(time.DateOnly), ran.To.Format(time.DateOnly)}
+	if whose := ran.Report.Whose; whose != nil || !v.Admin {
+		users := append([]int64{v.ID}, v.Mates...)
+		if whose != nil {
+			users = slices.DeleteFunc(slices.Clone(whose.Users), func(u int64) bool { return !v.Admin && !slices.Contains(users, u) })
+		}
+		query += ` AND q.user_id IN (` + base.Ints(append(users, 0)) + `)`
+	}
+	var of []quotaOf
+	var total int64
+	err := base.Each(ctx, a.DB, query+` GROUP BY q.user_id ORDER BY 2 DESC, u.name`, args, func(rows *sql.Rows) error {
+		var q quotaOf
+		err := rows.Scan(&q.Name, &q.Amount)
+		of, total = append(of, q), total+q.Amount
+		return err
+	})
+	if err != nil || len(of) == 0 {
+		return nil, err
+	}
+	through := min(1, max(0, a.e.Now().Sub(ran.From).Seconds()/ran.To.Sub(ran.From).Seconds()))
+	return map[string]any{"quotas": of, "target": total, "pace": int64(math.Round(float64(total) * through))}, nil
 }

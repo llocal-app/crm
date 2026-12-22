@@ -1,0 +1,211 @@
+package app
+
+import (
+	"mime"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/llocal-app/crm/base/engine"
+
+	"llocal.app/kit"
+)
+
+func (a *App) timelineRoutes(on shared) {
+	on.Post("/api/records/{object}/{id}/activities", a.As(a.note))
+	on.Patch("/api/activities/{id}", a.As(a.changeActivity))
+	on.Delete("/api/activities/{id}", a.As(a.deleteActivity))
+	on.Get("/api/activities/bin", a.As(a.binnedActivities))
+	on.Post("/api/activities/{id}/restore", a.As(a.restoreActivity))
+	on.Get("/api/records/{object}/{id}/timeline", a.As(a.timeline))
+	on.Post("/api/records/{object}/{id}/history/{change}/undo", a.As(a.undo))
+	on.Get("/api/notifications", a.As(a.bell))
+	on.Get("/api/notifications/count", a.As(a.unread))
+	on.Post("/api/notifications/read", a.As(a.read))
+	on.Post("/api/notifications/{id}/read", a.As(a.read))
+	on.Get("/api/records/{object}/{id}/followers", a.As(a.followers))
+	on.Get("/api/records/{object}/{id}/readers", a.As(a.readers))
+	on.Get("/api/records/{object}/{id}/files", a.As(a.files))
+	on.Post("/api/records/{object}/{id}/files", a.As(a.addFile))
+	on.Get("/api/files/{id}", a.Stream(a.download))
+	on.Delete("/api/files/{id}", a.As(a.removeFile))
+	on.Get("/api/records/{object}/{id}/tags", a.As(a.tags))
+	on.Post("/api/records/{object}/{id}/tags", a.As(a.tag))
+	on.Delete("/api/records/{object}/{id}/tags/{name}", a.As(a.untag))
+	on.Get("/api/tags", a.As(a.tagNames))
+	on.Get("/api/setup/storage", a.As(a.storage))
+	a.timelineTools(on)
+}
+
+func (a *App) note(v *engine.Viewer, r *http.Request) (any, error) {
+	var in struct {
+		engine.Note
+		AlsoOn []int64 `json:"also_on"`
+	}
+	if err := Sent(r, &in); err != nil {
+		return nil, err
+	}
+	if _, err := a.E.Catalog().Object(r.PathValue("object")); err != nil {
+		return nil, err
+	}
+	in.Records = append([]int64{ID(r)}, in.AlsoOn...)
+	made, err := a.E.WriteNote(r.Context(), v, in.Note)
+	return map[string]int64{"id": made}, err
+}
+
+func (a *App) changeActivity(v *engine.Viewer, r *http.Request) (any, error) {
+	var in struct {
+		Subject *string `json:"subject"`
+		Body    *string `json:"body"`
+	}
+	if err := Sent(r, &in); err != nil {
+		return nil, err
+	}
+	return nil, a.E.ChangeActivity(r.Context(), v, ID(r), in.Subject, in.Body)
+}
+
+func (a *App) deleteActivity(v *engine.Viewer, r *http.Request) (any, error) {
+	return nil, a.E.DeleteActivity(r.Context(), v, ID(r))
+}
+
+func (a *App) binnedActivities(v *engine.Viewer, r *http.Request) (any, error) {
+	return a.E.BinnedActivities(r.Context(), v)
+}
+
+func (a *App) restoreActivity(v *engine.Viewer, r *http.Request) (any, error) {
+	return nil, a.E.RestoreActivity(r.Context(), v, ID(r))
+}
+
+func (a *App) timeline(v *engine.Viewer, r *http.Request) (any, error) {
+	in := r.URL.Query()
+	limit, _ := strconv.Atoi(in.Get("limit"))
+	return a.E.TimelineOf(r.Context(), v, r.PathValue("object"), ID(r), Several(r, "kind"), in.Get("after"), limit, in.Get("own") == "true")
+}
+
+func (a *App) undo(v *engine.Viewer, r *http.Request) (any, error) {
+	change, _ := strconv.ParseInt(r.PathValue("change"), 10, 64)
+	if err := a.E.Undo(r.Context(), v, r.PathValue("object"), ID(r), change); err != nil {
+		return nil, err
+	}
+	return a.E.Get(r.Context(), v, r.PathValue("object"), ID(r), nil)
+}
+
+func (a *App) bell(v *engine.Viewer, r *http.Request) (any, error) {
+	in := r.URL.Query()
+	before, _ := strconv.ParseInt(in.Get("before"), 10, 64)
+	limit, _ := strconv.Atoi(in.Get("limit"))
+	notices, unread, err := a.E.Bell(r.Context(), v, before, limit)
+	return map[string]any{"notifications": notices, "unread": unread}, err
+}
+
+func (a *App) unread(v *engine.Viewer, r *http.Request) (any, error) {
+	n, err := a.E.Unread(r.Context(), v)
+	return map[string]int64{"unread": n}, err
+}
+
+func (a *App) read(v *engine.Viewer, r *http.Request) (any, error) {
+	return nil, a.E.Read(r.Context(), v, ID(r))
+}
+
+func (a *App) followers(v *engine.Viewer, r *http.Request) (any, error) {
+	return a.E.Followers(r.Context(), v, r.PathValue("object"), ID(r))
+}
+
+func (a *App) readers(v *engine.Viewer, r *http.Request) (any, error) {
+	return a.E.Readers(r.Context(), v, r.PathValue("object"), ID(r))
+}
+
+func (a *App) files(v *engine.Viewer, r *http.Request) (any, error) {
+	return a.E.Files(r.Context(), v, r.PathValue("object"), ID(r))
+}
+
+func (a *App) addFile(v *engine.Viewer, r *http.Request) (any, error) {
+	return a.E.AddFile(r.Context(), v, r.PathValue("object"), ID(r), r.URL.Query().Get("name"), r.Body)
+}
+
+// Only an image shows in the page: nothing else is ever rendered, whatever it is called.
+func (a *App) download(v *engine.Viewer, w http.ResponseWriter, r *http.Request) error {
+	f, file, err := a.E.File(r.Context(), v, ID(r))
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	h := w.Header()
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	h.Set("Cache-Control", "private, no-cache")
+	disposition, kind := "attachment", "application/octet-stream"
+	if f.Inline {
+		disposition, kind = "inline", f.Type
+	}
+	h.Set("Content-Type", kind)
+	h.Set("Content-Disposition", mime.FormatMediaType(disposition, map[string]string{"filename": f.Name}))
+	at, _ := time.Parse(time.RFC3339, f.At)
+	http.ServeContent(w, r, "", at, file)
+	return nil
+}
+
+func (a *App) removeFile(v *engine.Viewer, r *http.Request) (any, error) {
+	return nil, a.E.RemoveFile(r.Context(), v, ID(r))
+}
+
+func (a *App) tags(v *engine.Viewer, r *http.Request) (any, error) {
+	return a.E.Tags(r.Context(), v, r.PathValue("object"), ID(r))
+}
+
+func (a *App) tag(v *engine.Viewer, r *http.Request) (any, error) {
+	var in struct {
+		Name string `json:"name"`
+	}
+	if err := Sent(r, &in); err != nil {
+		return nil, err
+	}
+	if err := a.E.Tag(r.Context(), v, r.PathValue("object"), ID(r), in.Name); err != nil {
+		return nil, err
+	}
+	return a.E.Tags(r.Context(), v, r.PathValue("object"), ID(r))
+}
+
+func (a *App) untag(v *engine.Viewer, r *http.Request) (any, error) {
+	if err := a.E.Untag(r.Context(), v, r.PathValue("object"), ID(r), r.PathValue("name")); err != nil {
+		return nil, err
+	}
+	return a.E.Tags(r.Context(), v, r.PathValue("object"), ID(r))
+}
+
+func (a *App) tagNames(v *engine.Viewer, r *http.Request) (any, error) {
+	return a.E.TagNames(r.Context(), v, r.URL.Query().Get("q"))
+}
+
+func (a *App) storage(v *engine.Viewer, r *http.Request) (any, error) {
+	return a.E.Storage(r.Context(), v)
+}
+
+func (a *App) timelineTools(on shared) {
+	on.Tool("POST /api/records/{object}/{id}/activities", kit.Tool{Name: "add_note", Title: "Write a note on a record",
+		Description: "Writes a note on a record's timeline, as the person, and on also_on too. mentions are colleagues to tell, who must be able to read the record. Answers its id.",
+		Input: Args(Object, Record, "body string: what it says, as plain text", "subject? string: a line that says what it is",
+			"also_on? integers: ids of other records to put it on as well", "mentions? integers: colleagues' numbers (owner_id values) to tell of it")})
+	on.Tool("PATCH /api/activities/{id}", kit.Tool{Name: "change_activity", Title: "Change a note",
+		Description: "Changes the words of a note or of anything else logged by hand: its subject or what was said. Only whoever wrote it may, or an Admin. " +
+			"Ask the person first.",
+		Input: Args("id integer: the activity's id, from timeline", "subject? string: the line that says what it was", "body? string: what was said, as plain text")})
+	on.Tool("DELETE /api/activities/{id}", kit.Tool{Name: "delete_activity", Title: "Delete a note",
+		Description: "Moves a note, or anything else logged by hand, to the Recycle Bin, where restore_activity brings it back for 30 days. Only whoever wrote it " +
+			"may, or an Admin. Ask the person first.",
+		Input: Args("id integer: the activity's id, from timeline")})
+	on.Tool("GET /api/activities/bin", kit.Tool{Name: "list_activity_bin", Title: "List deleted notes",
+		Description: "The notes and other things logged by hand in the Recycle Bin that the person wrote or deleted (an Admin's: all of them), newest first: each with its id, " +
+			"kind, first words, when it went and who deleted it, and the record it was on where the person may read that. These ids are not records': restore them " +
+			"with restore_activity, never restore_record.",
+		Input: Args()})
+	on.Tool("POST /api/activities/{id}/restore", kit.Tool{Name: "restore_activity", Title: "Restore a note",
+		Description: "Puts a deleted note back on the timelines it was on, as it was.", Input: Args("id integer: its id, from list_activity_bin")})
+	on.Tool("GET /api/records/{object}/{id}/timeline", kit.Tool{Name: "timeline", Title: "Read a record's timeline",
+		Description: "What was said and done on a record, and what is next: next is what is to come; past is " +
+			"newest first: what was said, and changes to its fields with who made them and through which agent. What came through a record under it names that record (via), and is left out when own is true. Each entry has its kind and at. " +
+			"For more, pass after from the answer before.",
+		Input: Args(Object, Record, "kind? strings: only these kinds, as entries name theirs: note, change",
+			"own? boolean: the record's own only, without what came through the records under it",
+			"after? string: the after of the answer before, for the next page", "limit? integer: how many, 50 unless set and 100 at most")})
+}

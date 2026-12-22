@@ -20,15 +20,17 @@ type Engine struct {
 	read sync.Map
 }
 
+func (e *Engine) Register(b *base.Engine) {
+	e.Engine = b
+	e.Define(shape)
+	for _, part := range []func(){e.activities, e.talks, e.people, e.services, e.mails, e.chats, e.quotes, e.papers, e.agents, e.systems, e.alderwood} {
+		part()
+	}
+}
+
 func Open(ctx context.Context, db *sql.DB, now func() time.Time) (*Engine, error) {
 	e := &Engine{}
-	_, err := base.Open(ctx, db, "crm", now, func(b *base.Engine) {
-		e.Engine = b
-		e.Define(shape)
-		for _, part := range []func(){e.activities, e.talks, e.people, e.services, e.mails, e.chats, e.quotes, e.papers, e.agents, e.systems, e.alderwood} {
-			part()
-		}
-	})
+	_, err := base.Open(ctx, db, "crm", now, e.Register)
 	return e, err
 }
 

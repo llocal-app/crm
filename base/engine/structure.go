@@ -195,7 +195,7 @@ func run(ctx context.Context, tx *sql.Tx, statements ...string) error {
 	return nil
 }
 
-func (e *Engine) TabGroups() []string {
+func (e *Engine) tabGroups() []string {
 	var groups []string
 	for _, tabs := range e.tabs {
 		groups = append(groups, tabs.Group)
@@ -217,8 +217,8 @@ func (e *Engine) MakeObject(ctx context.Context, v *Viewer, spec ObjectSpec) (*O
 			return "", Refusing(400, i18n.T("object.taken", "There is already an object called {name}.", "name", name))
 		case !slices.Contains([]string{"edit", "read", "private"}, access):
 			return "", Refusing(400, i18n.T("object.access", "An object's records are open to edit, to read, or private."))
-		case spec.Tab != "" && !slices.Contains(e.TabGroups(), spec.Tab):
-			return "", Refusing(400, i18n.T("object.tab", "A tab is in {groups}.", "groups", either(e.TabGroups())))
+		case spec.Tab != "" && !slices.Contains(e.tabGroups(), spec.Tab):
+			return "", Refusing(400, i18n.T("object.tab", "A tab is in {groups}.", "groups", either(e.tabGroups())))
 		}
 		if err := c.objectLabelFree(spec.Label, cmp.Or(spec.Plural, spec.Label+"s"), nil); err != nil {
 			return "", err

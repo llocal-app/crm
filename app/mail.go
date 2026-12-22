@@ -6,9 +6,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/llocal-app/crm/base/app"
 	base "github.com/llocal-app/crm/base/engine"
-
-	"llocal.app/kit"
 
 	"github.com/llocal-app/crm/engine"
 )
@@ -56,16 +55,16 @@ import (
 //	POST   /api/events/{id}/booking/cancel         a booked meeting cancelled by its host; the booker is mailed
 //
 // The open paths, for strangers (book.go): /book/<slug>, /book/manage/<token>, /unsubscribe/<token>.
-func mailRoutes(app *kit.App, a *api) {
-	bookRoutes(app, a)
-	captureRoutes(app, a)
-	mailTools(app)
-	connections := a.as(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.ConnectionsOf(r.Context(), v) })
-	app.Get("/api/connections", connections)
-	app.Get("/api/setup/connections", connections)
-	app.Put("/api/setup/connections/{kind}", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
+func (a *api) mailRoutes() {
+	a.bookRoutes()
+	a.captureRoutes()
+	a.mailTools()
+	connections := a.As(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.ConnectionsOf(r.Context(), v) })
+	a.Get("/api/connections", connections)
+	a.Get("/api/setup/connections", connections)
+	a.Put("/api/setup/connections/{kind}", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in engine.AppSpec
-		if err := sent(r, &in); err != nil {
+		if err := app.Sent(r, &in); err != nil {
 			return nil, err
 		}
 		if err := a.e.SaveApp(r.Context(), v, r.PathValue("kind"), in); err != nil {
@@ -73,26 +72,26 @@ func mailRoutes(app *kit.App, a *api) {
 		}
 		return a.e.ConnectionsOf(r.Context(), v)
 	}))
-	app.Put("/api/setup/mail", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
+	a.Put("/api/setup/mail", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in engine.MailSettings
-		if err := sent(r, &in); err != nil {
+		if err := app.Sent(r, &in); err != nil {
 			return nil, err
 		}
 		return nil, a.e.SetMailSettings(r.Context(), v, in)
 	}))
-	app.Post("/api/connections/{kind}/start", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
+	a.Post("/api/connections/{kind}/start", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in struct {
 			Mailbox string `json:"mailbox"`
 			Team    *int64 `json:"team_id"`
 		}
-		if err := sent(r, &in); err != nil {
+		if err := app.Sent(r, &in); err != nil {
 			return nil, err
 		}
 		address, err := a.e.Connect(r.Context(), v, r.PathValue("kind"), in.Mailbox, in.Team)
 		return map[string]string{"url": address}, err
 	}))
-	app.Get("/api/connect/return", func(w http.ResponseWriter, r *http.Request) {
-		v, err := a.people.viewer(r)
+	a.Get("/api/connect/return", func(w http.ResponseWriter, r *http.Request) {
+		v, err := a.Viewer(r)
 		if err == nil && v == nil {
 			err = &base.Error{Status: http.StatusUnauthorized, Text: "Sign in to connect a mailbox."}
 		}
@@ -106,54 +105,54 @@ func mailRoutes(app *kit.App, a *api) {
 		if refusal, ok := err.(*base.Error); ok {
 			to = "/connections?refused=" + url.QueryEscape(refusal.Error())
 		} else if err != nil {
-			failed(w, r, err, v != nil && v.Admin)
+			app.Failed(w, r, err, v != nil && v.Admin)
 			return
 		}
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		http.Redirect(w, r, to, http.StatusSeeOther)
 	})
-	app.Post("/api/connections/practice", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
+	a.Post("/api/connections/practice", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
 		made, err := a.e.Practice(r.Context(), v)
 		return map[string]int64{"id": made}, err
 	}))
-	app.Post("/api/connections/ask", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
+	a.Post("/api/connections/ask", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in struct {
 			About string `json:"about"`
 		}
-		if err := sent(r, &in); err != nil {
+		if err := app.Sent(r, &in); err != nil {
 			return nil, err
 		}
 		at, err := a.e.AskForMail(r.Context(), v, in.About)
 		return map[string]string{"asked_at": at}, err
 	}))
-	app.Post("/api/practice/mail", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
+	a.Post("/api/practice/mail", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in engine.PracticeMail
-		if err := sent(r, &in); err != nil {
+		if err := app.Sent(r, &in); err != nil {
 			return nil, err
 		}
 		return nil, a.e.Arrive(r.Context(), v, in)
 	}))
-	app.Delete("/api/connections/{id}", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
-		return nil, a.e.Disconnect(r.Context(), v, id(r))
+	a.Delete("/api/connections/{id}", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
+		return nil, a.e.Disconnect(r.Context(), v, app.ID(r))
 	}))
-	app.Post("/api/connections/failures/{id}/retry", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
-		return nil, a.e.RetrySlice(r.Context(), v, id(r))
+	a.Post("/api/connections/failures/{id}/retry", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
+		return nil, a.e.RetrySlice(r.Context(), v, app.ID(r))
 	}))
-	app.Get("/api/mail/offers", a.as(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.ContactOffers(r.Context(), v) }))
-	app.Post("/api/mail/offers/{id}", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
+	a.Get("/api/mail/offers", a.As(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.ContactOffers(r.Context(), v) }))
+	a.Post("/api/mail/offers/{id}", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in struct {
 			Take bool `json:"take"`
 		}
-		if err := sent(r, &in); err != nil {
+		if err := app.Sent(r, &in); err != nil {
 			return nil, err
 		}
-		contact, err := a.e.AnswerOffer(r.Context(), v, id(r), in.Take)
+		contact, err := a.e.AnswerOffer(r.Context(), v, app.ID(r), in.Take)
 		return map[string]int64{"contact_id": contact}, err
 	}))
-	app.Post("/api/mail/draft", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
+	a.Post("/api/mail/draft", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in engine.Draft
-		if err := sent(r, &in); err != nil {
+		if err := app.Sent(r, &in); err != nil {
 			return nil, err
 		}
 		if in.Quote != 0 && in.Subject == "" && in.Body == "" && in.Template == nil {
@@ -164,9 +163,9 @@ func mailRoutes(app *kit.App, a *api) {
 		}
 		return a.e.Draft(r.Context(), v, in)
 	}))
-	app.Post("/api/mail/send", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
+	a.Post("/api/mail/send", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in engine.Draft
-		if err := sent(r, &in); err != nil {
+		if err := app.Sent(r, &in); err != nil {
 			return nil, err
 		}
 		if in.Quote != 0 {
@@ -178,53 +177,53 @@ func mailRoutes(app *kit.App, a *api) {
 		n, _ := strconv.ParseInt(r.PathValue("item"), 10, 64)
 		return n
 	}
-	app.Delete("/api/mail/{item}", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
+	a.Delete("/api/mail/{item}", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
 		return a.e.CancelSend(r.Context(), v, item(r))
 	}))
-	app.Post("/api/mail/{item}/private", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
+	a.Post("/api/mail/{item}/private", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in struct {
 			Private bool `json:"private"`
 		}
-		if err := sent(r, &in); err != nil {
+		if err := app.Sent(r, &in); err != nil {
 			return nil, err
 		}
 		return nil, a.e.MarkPrivate(r.Context(), v, item(r), in.Private)
 	}))
-	app.Post("/api/mail/{item}/save", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
+	a.Post("/api/mail/{item}/save", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in struct {
 			Record int64 `json:"record_id"`
 		}
-		if err := sent(r, &in); err != nil {
+		if err := app.Sent(r, &in); err != nil {
 			return nil, err
 		}
 		return a.e.SaveToRecord(r.Context(), v, item(r), in.Record)
 	}))
-	app.Post("/api/mail/ignore", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
+	a.Post("/api/mail/ignore", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in struct {
 			Address string `json:"address"`
 			Stop    bool   `json:"stop"`
 		}
-		if err := sent(r, &in); err != nil {
+		if err := app.Sent(r, &in); err != nil {
 			return nil, err
 		}
 		return nil, a.e.StopLogging(r.Context(), v, in.Address, in.Stop)
 	}))
-	app.Get("/api/templates", a.as(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.EmailTemplates(r.Context(), v) }))
-	saveTemplate := a.as(func(v *base.Viewer, r *http.Request) (any, error) {
+	a.Get("/api/templates", a.As(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.EmailTemplates(r.Context(), v) }))
+	saveTemplate := a.As(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in engine.EmailTemplate
-		if err := sent(r, &in); err != nil {
+		if err := app.Sent(r, &in); err != nil {
 			return nil, err
 		}
-		in.ID = id(r)
+		in.ID = app.ID(r)
 		made, err := a.e.SaveTemplate(r.Context(), v, in)
 		return map[string]int64{"id": made}, err
 	})
-	app.Post("/api/templates", saveTemplate)
-	app.Patch("/api/templates/{id}", saveTemplate)
-	app.Delete("/api/templates/{id}", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
-		return nil, a.e.RemoveTemplate(r.Context(), v, id(r))
+	a.Post("/api/templates", saveTemplate)
+	a.Patch("/api/templates/{id}", saveTemplate)
+	a.Delete("/api/templates/{id}", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
+		return nil, a.e.RemoveTemplate(r.Context(), v, app.ID(r))
 	}))
-	app.Get("/api/sequences", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
+	a.Get("/api/sequences", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
 		var people []int64
 		for _, n := range strings.Split(r.URL.Query().Get("people"), ",") {
 			if id, err := strconv.ParseInt(n, 10, 64); err == nil {
@@ -233,36 +232,38 @@ func mailRoutes(app *kit.App, a *api) {
 		}
 		return a.e.Sequences(r.Context(), v, people...)
 	}))
-	saveSequence := a.as(func(v *base.Viewer, r *http.Request) (any, error) {
+	saveSequence := a.As(func(v *base.Viewer, r *http.Request) (any, error) {
 		sends, err := a.e.Sends(r.Context())
 		if err != nil {
 			return nil, err
 		}
 		in := engine.Sequence{Active: true, SendDays: sends.Days, FromMinute: sends.From, ToMinute: sends.To}
-		if err := sent(r, &in); err != nil {
+		if err := app.Sent(r, &in); err != nil {
 			return nil, err
 		}
-		in.ID = id(r)
+		in.ID = app.ID(r)
 		made, err := a.e.SaveSequence(r.Context(), v, in)
 		return map[string]int64{"id": made}, err
 	})
-	app.Post("/api/sequences", saveSequence)
-	app.Patch("/api/sequences/{id}", saveSequence)
-	app.Post("/api/sequences/{id}/enrol", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
+	a.Post("/api/sequences", saveSequence)
+	a.Patch("/api/sequences/{id}", saveSequence)
+	a.Post("/api/sequences/{id}/enrol", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in struct {
 			People []int64 `json:"people"`
 		}
-		if err := sent(r, &in); err != nil {
+		if err := app.Sent(r, &in); err != nil {
 			return nil, err
 		}
-		return a.e.Enrol(r.Context(), v, id(r), in.People)
+		return a.e.Enrol(r.Context(), v, app.ID(r), in.People)
 	}))
-	app.Get("/api/sequences/{id}/people", a.as(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.SequencePeople(r.Context(), v, id(r)) }))
-	app.Delete("/api/enrolments/{id}", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
-		return nil, a.e.StopEnrolment(r.Context(), v, id(r))
+	a.Get("/api/sequences/{id}/people", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
+		return a.e.SequencePeople(r.Context(), v, app.ID(r))
 	}))
-	app.Get("/api/records/{object}/{id}/enrolments", a.as(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.Enrolments(r.Context(), v, id(r)) }))
-	app.Get("/api/calendar/free", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
+	a.Delete("/api/enrolments/{id}", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
+		return nil, a.e.StopEnrolment(r.Context(), v, app.ID(r))
+	}))
+	a.Get("/api/records/{object}/{id}/enrolments", a.As(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.Enrolments(r.Context(), v, app.ID(r)) }))
+	a.Get("/api/calendar/free", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
 		days, _ := strconv.Atoi(r.URL.Query().Get("days"))
 		minutes, _ := strconv.Atoi(r.URL.Query().Get("minutes"))
 		var with []int64
@@ -273,32 +274,32 @@ func mailRoutes(app *kit.App, a *api) {
 		}
 		return a.e.FreeTimes(r.Context(), v, days, minutes, with)
 	}))
-	app.Get("/api/booking-pages", a.as(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.BookingPages(r.Context(), v) }))
-	savePage := a.as(func(v *base.Viewer, r *http.Request) (any, error) {
+	a.Get("/api/booking-pages", a.As(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.BookingPages(r.Context(), v) }))
+	savePage := a.As(func(v *base.Viewer, r *http.Request) (any, error) {
 		in := engine.BookingPage{Minutes: []int{30}, Notice: 240, DaysAhead: 30, Meeting: "none", Active: true, Questions: []engine.Question{}}
-		if err := sent(r, &in); err != nil {
+		if err := app.Sent(r, &in); err != nil {
 			return nil, err
 		}
-		in.ID = id(r)
+		in.ID = app.ID(r)
 		made, err := a.e.SaveBookingPage(r.Context(), v, in)
 		return map[string]int64{"id": made}, err
 	})
-	app.Post("/api/booking-pages", savePage)
-	app.Patch("/api/booking-pages/{id}", savePage)
-	app.Delete("/api/booking-pages/{id}", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
-		return nil, a.e.RemoveBookingPage(r.Context(), v, id(r))
+	a.Post("/api/booking-pages", savePage)
+	a.Patch("/api/booking-pages/{id}", savePage)
+	a.Delete("/api/booking-pages/{id}", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
+		return nil, a.e.RemoveBookingPage(r.Context(), v, app.ID(r))
 	}))
-	app.Get("/api/events/{id}/booking", a.as(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.BookingOf(r.Context(), v, id(r)) }))
-	app.Post("/api/events/{id}/booking/move", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
+	a.Get("/api/events/{id}/booking", a.As(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.BookingOf(r.Context(), v, app.ID(r)) }))
+	a.Post("/api/events/{id}/booking/move", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in struct {
 			Start string `json:"start"`
 		}
-		if err := sent(r, &in); err != nil {
+		if err := app.Sent(r, &in); err != nil {
 			return nil, err
 		}
-		return nil, a.e.MoveBookingAs(r.Context(), v, id(r), in.Start)
+		return nil, a.e.MoveBookingAs(r.Context(), v, app.ID(r), in.Start)
 	}))
-	app.Post("/api/events/{id}/booking/cancel", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
-		return nil, a.e.CancelBookingAs(r.Context(), v, id(r))
+	a.Post("/api/events/{id}/booking/cancel", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
+		return nil, a.e.CancelBookingAs(r.Context(), v, app.ID(r))
 	}))
 }

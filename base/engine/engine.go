@@ -89,6 +89,13 @@ type FieldError struct {
 	Msg         *i18n.Msg `json:"-"`
 }
 
+func (f FieldError) In(lang string) string {
+	if f.Msg == nil {
+		return f.Text
+	}
+	return f.Msg.In(lang)
+}
+
 func (f FieldError) String() string { return "{" + f.Field + " " + f.Text + "}" }
 
 type Named struct {
@@ -112,9 +119,7 @@ func (e *Error) In(lang string) string {
 	}
 	lines := make([]string, len(e.Fields))
 	for i, f := range e.Fields {
-		if lines[i] = f.Text; f.Msg != nil {
-			lines[i] = f.Msg.In(lang)
-		}
+		lines[i] = f.In(lang)
 	}
 	return strings.Join(lines, "\n")
 }
