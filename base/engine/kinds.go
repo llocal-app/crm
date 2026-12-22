@@ -187,7 +187,7 @@ func (c *Catalog) Duration(seconds int64) string {
 	return strings.Join(said, " ")
 }
 
-func (s *Select) names(n *node, f *Field) string {
+func (s *Select) names(x string, f *Field) string {
 	table, seen := "record", "x.deleted_at IS NULL"+s.seen(f.Of, "x")
 	if f.Of.Kind == "kit" {
 		table, seen = f.Of.Table, "1"
@@ -195,7 +195,7 @@ func (s *Select) names(n *node, f *Field) string {
 		seen = "0"
 	}
 	return fmt.Sprintf(`(SELECT json_group_array(name) FROM (SELECT x.name FROM json_each('[' || replace(%s, ';', ',') || ']') m LEFT JOIN %s x ON x.id = m.value AND %s ORDER BY m.key))`,
-		s.column(n, f), Ident(table), seen)
+		x, Ident(table), seen)
 }
 
 func linking(table, column string, field int64) []string {
@@ -238,6 +238,9 @@ func swap(ctx context.Context, q Queryer, f *Field, from int64, to any, only str
 }
 
 func (s *Select) linked(n *node, f *Field, targets string) string {
+	if f.Name == "followers" && f.Object == nil {
+		return fmt.Sprintf("%s.id IN (SELECT record_id FROM follower WHERE user_id IN (%s))", n.rec, targets)
+	}
 	return s.found(n, f, "IN", fmt.Sprintf("SELECT record_id FROM field_link WHERE field_id = %d AND target IN (%s)", f.ID, targets))
 }
 

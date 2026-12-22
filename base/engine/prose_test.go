@@ -190,6 +190,14 @@ func TestANoteKeptToATeam(t *testing.T) {
 			}
 			return map[bool]string{true: "keel"}[err == nil]
 		},
+		"how many files there are": func(v *Viewer) string {
+			page, _ := e.List(ctx, v, Query{Object: "boat", Filters: []Filter{{"files.count", ">", 0}}})
+			return map[bool]string{true: "keel"}[len(page.Records) > 0]
+		},
+		"what is new": func(v *Viewer) string {
+			lately, _ := e.saidLately(ctx, v, map[int64]Hit{boat: {}}, 0)
+			return asJSON(lately)
+		},
 		"the bell": func(v *Viewer) string {
 			all, _, _ := e.Bell(ctx, v, 0, 0)
 			return map[bool]string{true: "keel"}[len(all) > 0]

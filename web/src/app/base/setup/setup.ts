@@ -96,7 +96,7 @@ interface Got {
       </section>
 
       <section class="card su-t wide-p">
-        <h2><a routerLink="/setup/pipelines"><app-i m="adjust" [s]="18" />{{ t('setup.page.pipelines', 'Pipelines') }}</a></h2>
+        <h2><a routerLink="/setup/pipelines"><app-i m="adjust" [s]="18" />{{ own.words['pipelines']?.() ?? t('setup.page.pipelines', 'Pipelines') }}</a></h2>
         <div class="su-p">
           @if (shapes(); as shapes) {
             <span class="su-pls">

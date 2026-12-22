@@ -2,9 +2,11 @@ package app
 
 import (
 	"encoding/csv"
+	"encoding/json"
 	"fmt"
 	"math"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -52,8 +54,19 @@ func (a *App) column(def *engine.Report, name string) (string, *engine.Field) {
 
 func (a *App) written(f *engine.Field, row map[string]any, key string) string {
 	value := row[key]
-	if name, ok := row[key+".name"].(string); ok {
+	switch name := row[key+".name"].(type) {
+	case string:
 		return cellText(name)
+	case json.RawMessage:
+		var names []*string
+		json.Unmarshal(name, &names)
+		var said []string
+		for _, one := range names {
+			if one != nil {
+				said = append(said, *one)
+			}
+		}
+		return cellText(strings.Join(said, "; "))
 	}
 	switch v := value.(type) {
 	case nil:
@@ -106,6 +119,56 @@ func (a *App) figure(kind string, value any) string {
 	return ""
 }
 
+func sheet(w http.ResponseWriter, name string) *csv.Writer {
+	name = strings.Map(func(c rune) rune {
+		if c == '"' || c == '/' || c == '\\' || c < ' ' {
+			return '-'
+		}
+		return c
+	}, name)
+	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s.csv"; filename*=UTF-8''%s.csv`, strings.Map(func(c rune) rune {
+		if c > 126 {
+			return '_'
+		}
+		return c
+	}, name), url.PathEscape(name)))
+	return csv.NewWriter(w)
+}
+
+// Sheet answers every record a query finds as CSV, a column a field, as the reader sees them.
+func (a *App) Sheet(v *engine.Viewer, w http.ResponseWriter, r *http.Request, name string, q engine.Query) error {
+	q.Limit, v = 200, v.InMarkdown()
+	page, err := a.E.List(r.Context(), v, q)
+	if err != nil {
+		return err
+	}
+	out, fields, head := sheet(w, name), make([]*engine.Field, len(q.Fields)), make([]string, len(q.Fields))
+	for i, path := range q.Fields {
+		head[i], fields[i] = a.column(&engine.Report{Object: q.Object}, path)
+	}
+	out.Write(head)
+	for {
+		for _, row := range page.Records {
+			line := make([]string, len(fields))
+			for i, path := range q.Fields {
+				line[i] = a.written(fields[i], row, path)
+			}
+			out.Write(line)
+		}
+		out.Flush()
+		w.(http.Flusher).Flush()
+		if q.After = page.Next; q.After == "" {
+			return nil
+		}
+		if page, err = a.E.List(r.Context(), v, q); err != nil {
+			out.Write([]string{i18n.T("report.stopped", "The export stopped here: {why}", "why", err.Error()).String()})
+			out.Flush()
+			return nil
+		}
+	}
+}
+
 func (a *App) exportReport(v *engine.Viewer, w http.ResponseWriter, r *http.Request) error {
 	def, from, err := a.asking(v, r)
 	if err != nil {
@@ -113,18 +176,9 @@ func (a *App) exportReport(v *engine.Viewer, w http.ResponseWriter, r *http.Requ
 	}
 	name := "report"
 	if from != nil {
-		name = strings.Map(func(c rune) rune {
-			if c == '"' || c == '/' || c == '\\' || c < ' ' {
-				return '-'
-			}
-			return c
-		}, from.Name)
+		name = from.Name
 	}
-	begin := func() *csv.Writer {
-		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s.csv"`, name))
-		return csv.NewWriter(w)
-	}
+	begin := func() *csv.Writer { return sheet(w, name) }
 	if r.URL.Query().Get("what") == "figures" {
 		answer, err := a.E.Report(r.Context(), v, def)
 		if err == nil && len(answer.Hidden) > 0 {
@@ -177,7 +231,7 @@ func (a *App) exportReport(v *engine.Viewer, w http.ResponseWriter, r *http.Requ
 		out.Flush()
 		return nil
 	}
-	columns := def.Columns
+	columns, v := def.Columns, v.InMarkdown()
 	page, err := a.E.ReportRows(r.Context(), v, def, nil, nil, "", 200)
 	if err != nil {
 		return err

@@ -174,7 +174,7 @@ func (e *Engine) exportRecords(ctx context.Context, v *Viewer, c *Catalog, o *Ob
 	}
 	var n int64
 	for after := ""; ; {
-		page, err := e.List(ctx, written(v), Query{Object: o.Name, Fields: names, Sort: []string{by}, Limit: 200, After: after})
+		page, err := e.List(ctx, v.InMarkdown(), Query{Object: o.Name, Fields: names, Sort: []string{by}, Limit: 200, After: after})
 		if err != nil {
 			return n, err
 		}
@@ -225,13 +225,6 @@ func (e *Engine) exportRecords(ctx context.Context, v *Viewer, c *Catalog, o *Ob
 		}
 		after = page.Next
 	}
-}
-
-// What is exported is written out as an agent reads it: rich text as Markdown.
-func written(v *Viewer) *Viewer {
-	as := *v
-	as.Through = "export"
-	return &as
 }
 
 func idText(v any) string {
@@ -313,7 +306,7 @@ func (e *Engine) exportItems(ctx context.Context, v *Viewer, c *Catalog, out wri
 			return nil
 		})
 		if err == nil {
-			err = e.shownRich(ctx, e.db, written(v), docs, "body")
+			err = e.shownRich(ctx, e.db, v.InMarkdown(), docs, "body")
 		}
 		if err != nil || len(page) == 0 {
 			return so, err

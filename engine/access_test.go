@@ -571,7 +571,7 @@ func TestEveryWayInIsSwept(t *testing.T) {
 		"Error.Error", "FieldError.String", "Message.Header", "Message.Automatic", "RateLimited.Error", "Wait.Error", "Answered.Error", "FieldError.In", "Company.MarshalJSON", "CompanySettings.MarshalJSON", "CompanySettings.UnmarshalJSON", "term.String", "fact.String"}
 	for _, name := range strings.Fields(`Str Num Table Handle Refusing RefusingOn Wrong WrongAs Each Ident Ints ExportObject ActivityObject OnName Inline FlowViewer NullID PlainWords CheckTold Listed ManagerOf
 		Norm Singular PlainName SourceObject Ignore Count FirstProblem TextOf Moment Clip Unstage PublicAddress StageOf PathSQL Optional WholeNum Counted Bounded LocalDay Normal NormalPhone NormalDomain NormalName
-		Cut HTMLText Written MailRef MessageID ProviderSaid OnlyAdmin HandOnSQL Unchanged Nullable RefKey Shown Same Roles TurnedDown CmpErr OpenHoursOf`) {
+		Cut HTMLText Written MailRef MessageID ProviderSaid OnlyAdmin HandOnSQL Unchanged Nullable RefKey Shown Same Roles TurnedDown CmpErr OpenHoursOf Untelling`) {
 		plain = append(plain, name)
 	}
 	// Types a part holds only inside a write, a step, a pull or a statement already made for a viewer, and the

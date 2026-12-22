@@ -88,6 +88,13 @@ func names(ctx context.Context, q Queryer, docs ...rich.Node) (func(rich.Attrs) 
 // An agent, a key and a flow read Markdown; a person's screen reads the document.
 func (v *Viewer) readsMarkdown() bool { return v != nil && v.Through != "" && !v.Documents }
 
+// InMarkdown is the same reader of what is written to a file.
+func (v *Viewer) InMarkdown() *Viewer {
+	as := *v
+	as.Through, as.Documents = "export", false
+	return &as
+}
+
 func (e *Engine) shownRich(ctx context.Context, q Queryer, v *Viewer, records []map[string]any, fields ...string) error {
 	markdown := v.readsMarkdown()
 	var docs []rich.Node

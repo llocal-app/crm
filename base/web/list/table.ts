@@ -12,7 +12,7 @@ import { Bunch, Line } from './lines';
 import { Make } from './make';
 import { Count, Glyph, StageMark, Status, TaskMark } from '../marks/marks';
 import { Pop } from '../marks/pop';
-import { ValueOf, deadline } from './value';
+import { ValueOf, deadline, drawn } from './value';
 
 export function summary(api: Api, o: Obj) {
   const columns = (o.views?.find(v => v.scope === 'all')?.columns ?? []).flatMap(n => o.fields.filter(f => f.name === n));
@@ -320,7 +320,7 @@ export class Table {
   protected isRight(f: Field) { return right(this.api.kind(f)); }
   protected soft(f: Field) { return !f.is_name && ['text', 'lookup', 'email', 'phone', 'url', 'picklist'].includes(this.api.kind(f)); }
   protected sorted(f: Field) { return this.sort()[0] === f.name ? 'up' : this.sort()[0] === '-' + f.name ? 'down' : ''; }
-  protected canEdit(f: Field, r: Rec) { return this.api.editable(this.object(), f, r); }
+  protected canEdit(f: Field, r: Rec) { return !drawn(this.object().name, f.name)?.edits && this.api.editable(this.object(), f, r); }
   protected isLate(r: Rec) { const f = this.sum().date; return !!f && deadline.test(f.name) && r[f.name] != null && daysTo(r[f.name]) < 0 && !this.api.closed(this.object().name, r); }
   protected readonly stalls = computed(() => !!this.sum().amount && this.rows().some(r => r[this.sum().amount!.name] > 0 && this.isStale(r)));
   protected isStale(r: Rec) { return this.api.stalled(r) && !this.api.closed(this.object().name, r); }
