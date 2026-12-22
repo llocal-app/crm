@@ -114,7 +114,7 @@ func (w *Work) Me() any {
 }
 
 func (w *Work) tellable() bool {
-	return w.V != nil && (w.V.ID != 0 || w.V.Through == "import")
+	return w.V != nil && (w.V.ID != 0 || w.V.Does("import"))
 }
 
 func (w *Work) Through() any {
@@ -1056,7 +1056,7 @@ func (w *Work) workedOn(o *Object, id int64, values map[string]any) error {
 	if o.Kind == "detail" && o.parent != nil {
 		o, id = o.parent.Target, Num(values[o.parent.Name])
 	}
-	if o.Kind != "record" || id == 0 || w.Me() == nil || w.merging || w.V.Through == "import" {
+	if o.Kind != "record" || id == 0 || w.Me() == nil || w.merging || w.V.Does("import") {
 		return nil
 	}
 	if err := w.Exec(`INSERT INTO recent_work (record_id, user_id, worked_at) VALUES (?, ?, ?)

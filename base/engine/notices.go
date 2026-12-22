@@ -55,4 +55,4 @@ func (e *Engine) NoticeSays(fill func(ctx context.Context, v *Viewer, notices []
 	e.notices.says = append(e.notices.says, fill)
 }
 
-func (e *Engine) Untold(through string) { e.notices.untold[through] = true }
+func (e *Engine) Untold(doing string) { e.notices.untold[doing] = true }

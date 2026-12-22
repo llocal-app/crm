@@ -41,11 +41,11 @@ func (e *Engine) actor(ctx context.Context, q Queryer, s FlowSpec, starter *View
 		if err != nil {
 			return nil, err
 		}
-		v.Through = own.Through
+		v.Through, v.Doing = own.Through, own.Doing
 		return v, nil
 	case starter != nil:
 		as := *starter
-		as.Through = own.Through
+		as.Through, as.Doing = own.Through, own.Doing
 		return &as, nil
 	case len(s.Roles) > 0 && !slices.Contains(s.Roles, "admin"):
 		own.Roles, own.Admin = s.Roles, false

@@ -88,7 +88,7 @@ func (e *Engine) keepEvent(ctx context.Context, b *supportBox, ev CalEvent) erro
 		ref).Scan(&record), sql.ErrNoRows); err != nil {
 		return err
 	}
-	v := &base.Viewer{ID: b.User.Int64, Admin: true, Through: "calendar"}
+	v := &base.Viewer{ID: b.User.Int64, Admin: true, Through: "calendar", Doing: "calendar"}
 	if ev.Cancelled {
 		if record == 0 {
 			return nil
@@ -229,7 +229,7 @@ func (w *work) endpointOf(person int64) (int64, error) {
 // eventSteps sends an event made or changed here to its owner's calendar, when they have one
 // connected: one the calendar itself brought in, or a booking that sends its own, is not sent back.
 func (e *Engine) eventSteps(ctx context.Context, tx *sql.Tx, ch *base.Change) error {
-	if ch.Viewer != nil && (ch.Viewer.Through == "calendar" || ch.Viewer.Through == "booking") {
+	if ch.Viewer.Does("calendar", "booking") {
 		return nil
 	}
 	var connected int
@@ -321,7 +321,7 @@ func (e *Engine) push(ctx context.Context, id int64, meeting string) (string, er
 	if err != nil {
 		return "", err
 	}
-	return got.MeetingURL, e.write(ctx, &base.Viewer{ID: owner.Int64, Admin: true, Through: "calendar"}, func(w *work) error {
+	return got.MeetingURL, e.write(ctx, &base.Viewer{ID: owner.Int64, Admin: true, Through: "calendar", Doing: "calendar"}, func(w *work) error {
 		if had == "" {
 			if err := w.Exec(`INSERT INTO external_ref (ref, record_id, url, seen_at) VALUES (?, ?, nullif(?, ''), ?) ON CONFLICT DO NOTHING`, eventRef(b, got.ID), id, base.Cut(got.URL, 2000), w.Now); err != nil {
 				return err

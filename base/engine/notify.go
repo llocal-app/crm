@@ -112,7 +112,7 @@ func (w *Work) told(ch *Change, changed []*Field) error {
 	for _, f := range changed {
 		switch {
 		case f.Name == "owner_id" && f.Object.Name == "record":
-			if owner, ok := ch.Values["owner_id"].(int64); ok && !w.e.notices.own[ch.Object.Name] && (w.V == nil || !w.e.notices.untold[w.V.Through]) {
+			if owner, ok := ch.Values["owner_id"].(int64); ok && !w.e.notices.own[ch.Object.Name] && (w.V == nil || !w.e.notices.untold[w.V.Doing]) {
 				if err := w.Notify(owner, "assigned", ch.ID, fmt.Sprintf("assigned:%d:%s", ch.ID, w.Now)); err != nil {
 					return err
 				}
@@ -326,7 +326,7 @@ func (e *Engine) Follow(ctx context.Context, v *Viewer, object string, id, perso
 		if _, err := w.Readable(id); err != nil {
 			return err
 		}
-		if person != v.ID {
+		if person != v.Self() {
 			if err := w.e.watching(w, object, id); err != nil {
 				return err
 			}

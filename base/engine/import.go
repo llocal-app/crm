@@ -174,7 +174,7 @@ type Summary struct {
 }
 
 func importer() *Viewer {
-	return &Viewer{Name: "Import", Roles: []string{"admin"}, Admin: true, Through: "import"}
+	return &Viewer{Name: "Import", Roles: []string{"admin"}, Admin: true, Through: "import", Doing: "import"}
 }
 
 type quiet struct{}
