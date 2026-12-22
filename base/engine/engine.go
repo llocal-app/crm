@@ -55,6 +55,8 @@ type Viewer struct {
 	Through string
 	AsRole  bool
 	In      map[string][]string
+	// Documents has rich text given as it is stored to a viewer who would read Markdown.
+	Documents bool
 }
 
 func (v *Viewer) Self() int64 {

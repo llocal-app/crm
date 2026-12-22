@@ -54,6 +54,8 @@ func (a *App) openAPI(v *engine.Viewer, r *http.Request) (any, error) {
 				p["type"], p["format"] = "string", "date-time"
 			case "email":
 				p["type"], p["format"] = "string", "email"
+			case "rich_text":
+				p["type"], p["description"] = "string", "Markdown. With rich_text=document in the address it is read as the document it is kept as."
 			case "picklist", "stage":
 				p["type"] = "string"
 				var values []string

@@ -140,7 +140,7 @@ export class Dialog {
       <ng-template #one let-f>
         <div class="field" [class.wide]="f.type === 'long_text' || f.type === 'rich_text' || f.type === 'multi_picklist'" [class.tick]="f.type === 'checkbox'">
           <label [for]="uid + f.name">{{ api.kind(f) === 'percent' ? t('form.in_percent', '{label} (%)', { label: f.label }) : f.label }}@if (f.is_required) {<app-req />}@if (f.help) {<app-info [text]="f.help" />}</label>
-          <app-input [object]="o.name" [field]="f" [rec]="draft()" [for]="uid + f.name" [invalid]="!!errors()[f.name]" [makes]="true" (changed)="set($event)" (make)="making.set({ field: f, name: $event })" />
+          @if (open() || f.type !== 'rich_text') {<app-input [object]="o.name" [field]="f" [rec]="draft()" [for]="uid + f.name" [invalid]="!!errors()[f.name]" [makes]="true" (changed)="set($event)" (make)="making.set({ field: f, name: $event })" />}
           @if (errors()[f.name]; as e) {
             <p class="field-error" role="alert"><app-i m="late" [s]="14" [b]="true" />{{ e }}</p>
           } @else if (f.problem) {

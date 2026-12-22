@@ -154,7 +154,7 @@ func (w *Work) apply(approval, record, flowID, by, run int64, machine, held stri
 		return false, err
 	}
 	approver := w.V
-	asker, err := w.e.whoever(w.Ctx, w.Tx, by, machine)
+	asker, err := w.e.whoever(context.WithValue(w.Ctx, joined{}, w), w.Tx, by, machine)
 	if err == nil {
 		err = w.within(context.WithValue(w.Ctx, applying{}, flowID), asker, func(w *Work) error { return w.Update(o.Name, record, input, nil) })
 	}

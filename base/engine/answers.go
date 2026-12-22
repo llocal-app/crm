@@ -15,8 +15,10 @@ import (
 
 type Reply struct {
 	Record int64
-	Text   string
+	Text   Prose
 	At     time.Time
+	// Audience is who what it answers is kept to, which the answer is too.
+	Audience string
 }
 
 func (e *Engine) Answers(take func(*Work, Reply) (item int64, err error)) {
@@ -49,7 +51,7 @@ func (e *Engine) answered(ctx context.Context, b *Box, m Message) error {
 	if !m.Vouched || m.Automatic() || m.Header("X-Loop") == b.Address {
 		return nil
 	}
-	record, user, err := e.threadOf(ctx, m)
+	record, user, audience, err := e.threadOf(ctx, m)
 	if err != nil || record == 0 {
 		return err
 	}
@@ -95,7 +97,7 @@ func (e *Engine) answered(ctx context.Context, b *Box, m Message) error {
 		if err := w.Tx.QueryRowContext(w.Ctx, `SELECT EXISTS (SELECT 1 FROM item WHERE ref_key = ? AND ref = ?)`, RefKey(ref), ref).Scan(&seen); err != nil || seen {
 			return err
 		}
-		item, err := e.takeAnswer(w, Reply{record, strings.ToValidUTF8(Cut(strings.TrimSpace(strings.Join(said, "\n\n")), 32<<10), ""), m.Date})
+		item, err := e.takeAnswer(w, Reply{record, Prose(strings.ToValidUTF8(Cut(strings.TrimSpace(strings.Join(said, "\n\n")), noteMost), "")), m.Date, audience})
 		if err != nil {
 			return err
 		}
@@ -113,16 +115,16 @@ func (e *Engine) answered(ctx context.Context, b *Box, m Message) error {
 	return err
 }
 
-func (e *Engine) threadOf(ctx context.Context, m Message) (record, user int64, err error) {
+func (e *Engine) threadOf(ctx context.Context, m Message) (record, user int64, audience string, err error) {
 	var ids []string
 	for _, id := range append(m.References, m.InReplyTo) {
 		ids = append(ids, messageOf(id))
 	}
 	named, _ := json.Marshal(ids)
-	err = e.db.QueryRowContext(ctx, `SELECT x.record_id, u.id FROM _user u CROSS JOIN json_each(?2) j CROSS JOIN external_ref x ON x.ref = 'mail:' || u.id || ':' || j.value
-		WHERE lower(u.email) = ?1 AND u.gone_at IS NULL AND NOT EXISTS (SELECT 1 FROM external_ref WHERE ref = 'mail:' || u.id || ':' || ?3) LIMIT 1`,
-		m.sender(), string(named), messageOf(m.ID)).Scan(&record, &user)
-	return record, user, Ignore(err, sql.ErrNoRows)
+	err = e.db.QueryRowContext(ctx, `SELECT x.record_id, u.id, coalesce(x.audience, '') FROM _user u CROSS JOIN json_each(?2) j CROSS JOIN external_ref x ON x.ref = 'mail:' || u.id || ':' || j.value
+		WHERE lower(u.email) = ?1 AND u.gone_at IS NULL AND NOT EXISTS (SELECT 1 FROM external_ref WHERE ref = 'mail:' || u.id || ':' || ?3) ORDER BY j.key DESC LIMIT 1`,
+		m.sender(), string(named), messageOf(m.ID)).Scan(&record, &user, &audience)
+	return record, user, audience, Ignore(err, sql.ErrNoRows)
 }
 
 func (e *Engine) threads(o *Outgoing) bool {
@@ -149,7 +151,8 @@ func (e *Engine) threaded(ctx context.Context, o *Outgoing, message string) erro
 	if !e.threads(o) {
 		return nil
 	}
-	_, err := e.db.ExecContext(ctx, `INSERT INTO external_ref (ref, record_id, seen_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING`, threadRef(o.reader.Int64, messageOf(message)), o.record, e.Stamp())
+	_, err := e.db.ExecContext(ctx, `INSERT INTO external_ref (ref, record_id, seen_at, audience) VALUES (?, ?, ?, (SELECT c.audience FROM outbox b JOIN notification n ON n.id = b.notification_id
+		JOIN item i ON i.id = CAST(substr(n.once, 6) AS INTEGER) AND n.once LIKE 'item:%' JOIN conversation c ON c.id = i.conversation_id WHERE b.id = ?)) ON CONFLICT DO NOTHING`, threadRef(o.reader.Int64, messageOf(message)), o.record, e.Stamp(), o.ID)
 	return err
 }
 

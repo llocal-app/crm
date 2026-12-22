@@ -170,6 +170,10 @@ textarea.dk-box{display:block;width:100%;min-height:66px;max-height:min(36dvh,26
 textarea.dk-box:focus-visible{box-shadow:none}
 textarea.dk-box::placeholder{color:var(--placeholder)}
 .atpop.up{top:auto;bottom:100%;margin:0 0 4px}
+.dk-ed :is(.ed-box,.ed-box:focus-within){background:none;box-shadow:none}
+.dk-ed :is(.ed-box>.rt-host,.ProseMirror,p.ed-ph){min-height:36px;max-height:min(36dvh,260px);padding:4px;overflow-y:auto}
+.dk-ed .ed-foot{padding:0;margin-inline-start:-6px}
+.dk:not(.open) .ed-foot{display:none}
 .dk-macro{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:7px 10px;border-radius:var(--radius);background:var(--wash)}
 .dk-macro>.i{color:var(--ink-mute)}
 .dk-macro .dk-x{margin-left:auto}

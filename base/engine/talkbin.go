@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/llocal-app/crm/base/i18n"
+	"github.com/llocal-app/crm/base/rich"
 )
 
 func (w *Work) keep(table, where string, args ...any) ([]map[string]any, error) {
@@ -69,7 +70,7 @@ func (w *Work) binItem(id, conversation int64, whole bool) error {
 	if b["item"], err = w.keep("item", "id = ?", id); err != nil {
 		return err
 	}
-	for _, table := range append([]string{"item_mention"}, w.e.talk.Kept...) {
+	for _, table := range append([]string{"item_mention", "item_reaction"}, w.e.talk.Kept...) {
 		if b[table], err = w.keep(table, "item_id = ?", id); err != nil {
 			return err
 		}
@@ -84,6 +85,9 @@ func (w *Work) binItem(id, conversation int64, whole bool) error {
 	}
 	kept, err := json.Marshal(b)
 	if err != nil {
+		return err
+	}
+	if err := w.Exec(`UPDATE file SET is_draft = 1 WHERE item_id = ? AND EXISTS (SELECT 1 FROM conversation WHERE id = ? AND audience IS NOT NULL)`, id, conversation); err != nil {
 		return err
 	}
 	if err := w.Exec(`INSERT INTO item_bin (id, kind, record_id, said, created_by, deleted_by, deleted_at, kept)
@@ -148,13 +152,14 @@ func (e *Engine) BinnedActivities(ctx context.Context, v *Viewer) ([]map[string]
 	return out, err
 }
 
-// theirBin is what somebody wrote or removed, on a record they still read.
+// theirBin is what somebody wrote, or removed and may still read, on a record they still read.
 func (s *Select) theirBin() string {
-	who := fmt.Sprintf("(b.created_by = %d OR b.deleted_by = %[1]d)", s.v.ID)
-	if s.v.Admin {
-		who = "1"
+	me, removed := s.v.ID, "1"
+	if !s.v.Admin {
+		removed = fmt.Sprintf("b.deleted_by = %d", me)
 	}
-	return fmt.Sprintf("%s AND (r.id IS NULL OR (%s) IS 1)", who, s.Whichever("r"))
+	kept := `coalesce(b.kept->>'$.conversation[0].audience', (SELECT audience FROM conversation WHERE id = b.kept->>'$.item[0].conversation_id'))`
+	return fmt.Sprintf("(b.created_by = %d OR %s AND %s) AND (r.id IS NULL OR (%s) IS 1)", me, removed, s.keptFor(kept, "b.record_id"), s.Whichever("r"))
 }
 
 func (e *Engine) RestoreActivity(ctx context.Context, v *Viewer, id int64) error {
@@ -199,7 +204,7 @@ func (e *Engine) RestoreActivity(ctx context.Context, v *Viewer, id int64) error
 		if err := w.putBack("item", b["item"]); err != nil {
 			return err
 		}
-		for _, table := range append([]string{"item_mention"}, w.e.talk.Kept...) {
+		for _, table := range append([]string{"item_mention", "item_reaction"}, w.e.talk.Kept...) {
 			rows, err := w.standing(table, b[table])
 			if err != nil {
 				return err
@@ -223,6 +228,17 @@ func (e *Engine) RestoreActivity(ctx context.Context, v *Viewer, id int64) error
 				return w.Exec(`UPDATE conversation SET item_count = (SELECT count(*) FROM item WHERE conversation_id = ?1) WHERE id = ?1`, conversation)
 			},
 			func() error { return w.Exec(`DELETE FROM item_bin WHERE id = ?`, id) },
+			func() error {
+				doc, ok := b["item"][0]["doc"].(string)
+				if !ok {
+					return nil
+				}
+				records, err := w.IDs(`SELECT record_id FROM conversation_link WHERE conversation_id = ?`, conversation)
+				if err != nil {
+					return err
+				}
+				return w.keptFiles(rich.Stored(doc), records, id, b["item"][0]["created_by"])
+			},
 			func() error {
 				return w.scoped("item", id, ToMake, i18n.T("talk.cant_write", "You can't comment here."))
 			},

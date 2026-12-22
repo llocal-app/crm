@@ -126,7 +126,7 @@ func TestAnActivityStartsAFlow(t *testing.T) {
 	acme := must(e.Create(ctx, ana, "account", map[string]any{"name": "Acme"}))(t)
 	dana := must(e.Create(ctx, ana, "contact", map[string]any{"last_name": "Reyes", "account_id": acme}))(t)
 	log := func(kind, body string, at string) {
-		must(e.LogActivity(ctx, ana, Activity{Kind: kind, Records: []int64{dana}, Body: body, OccurredAt: at}))(t)
+		must(e.LogActivity(ctx, ana, Activity{Kind: kind, Records: []int64{dana}, Body: base.Prose(body), OccurredAt: at}))(t)
 	}
 	log("note", "They talked about a cancellation.", "")
 	log("meeting", "They will cancel.", "")

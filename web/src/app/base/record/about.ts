@@ -3,6 +3,8 @@ import { Component, ElementRef, Injector, afterNextRender, computed, effect, inj
 import { RouterLink } from '@angular/router';
 import { BytesPipe, Toasts } from '../../ui';
 import { Api, Field, Rec, Tag, refusal } from '../api';
+import { draftOf, drafted } from '../editor/draft';
+import { RichField } from '../editor/field';
 import { InputOf } from '../form/input';
 import { brief, lower, when } from '../format';
 import { t } from '../i18n';
@@ -23,7 +25,7 @@ import { AboutKind, List } from './kind';
 .fe-v dd b{font-weight:var(--weight-strong)}
 .fe-v .meta{display:inline-flex;align-items:center;gap:6px}
 .fe-b{display:flex;gap:6px}`,
-  imports: [Add, BytesPipe, Count, Face, FileMark, Glyph, Hidden, Info, InputOf, Late, NgComponentOutlet, NgTemplateOutlet, RouterLink, StageMark, Status, Tile, ValueOf],
+  imports: [Add, BytesPipe, Count, Face, FileMark, Glyph, Hidden, Info, InputOf, Late, NgComponentOutlet, NgTemplateOutlet, RichField, RouterLink, StageMark, Status, Tile, ValueOf],
   host: { class: 'about' },
   template: `
     @let r = rec();
@@ -35,7 +37,9 @@ import { AboutKind, List } from './kind';
             <dl class="fl">@for (f of facts(); track f.name) {<ng-container *ngTemplateOutlet="row; context: { $implicit: f }" />}</dl>
           }
           @for (f of prose(); track f.name) {
-            @if (editing() === f.name) {
+            @if (api.kind(f) === 'rich_text') {
+              <app-rich-field class="ab-rich" [object]="ob.name" [rec]="r" [field]="f" [may]="can(f)" [open]="editing() === f.name" [fold]="320" (saved)="saved.emit($event)" (closed)="cancel()" />
+            } @else if (editing() === f.name) {
               <div class="fact-e"><label [for]="'e-' + f.name">{{ f.label }}</label><ng-container *ngTemplateOutlet="ed; context: { $implicit: f }" /></div>
             } @else {
               <p class="ab-p" [class.can]="can(f)" [title]="f.label" (dblclick)="dbl(f)" (click)="tap(f)"><app-value [object]="ob.name" [field]="f" [rec]="r" [long]="true" /><ng-container *ngTemplateOutlet="byAgent; context: { $implicit: f }" />@if (can(f)) {<button type="button" class="pen" [attr.aria-label]="t('table.edit', 'Edit {field, lower}', { field: f.label })" (click)="edit(f)"><app-i m="edit" [s]="12" [b]="true" /></button>}</p>
@@ -134,10 +138,12 @@ import { AboutKind, List } from './kind';
     <input type="file" hidden multiple #pick [attr.aria-label]="t('about.files_to_add', 'Files to add')" (change)="addFiles(pick.files); pick.value = ''" />
 
     <ng-template #row let-f let-sec="sec">
-      <div class="fl-r" [class.can]="can(f)" [class.long]="isLong(f)" [class.reach]="!!glyphOf(f)" (dblclick)="api.kind(f) !== 'checkbox' && dbl(f)" (click)="editing() !== f.name && api.kind(f) !== 'checkbox' && tap(f)">
+      <div class="fl-r" [class.can]="can(f)" [class.long]="isLong(f)" [class.reach]="!!glyphOf(f)" (dblclick)="!whole(f) && dbl(f)" (click)="editing() !== f.name && !whole(f) && tap(f)">
         @if (!(isLong(f) && f.label === sec)) {<dt>@if (editing() === f.name) {<label [for]="'e-' + f.name">{{ f.label }}</label>} @else {{{ f.label }}}@if (f.help) {<app-info [text]="f.help" />}</dt>}
         <dd>
-          @if (editing() === f.name) {
+          @if (f.type === 'rich_text') {
+            <app-rich-field [object]="ob.name" [rec]="r" [field]="f" [may]="can(f)" [open]="editing() === f.name" (saved)="saved.emit($event)" (closed)="cancel()" />
+          } @else if (editing() === f.name) {
             <ng-container *ngTemplateOutlet="ed; context: { $implicit: f }" />
           } @else {
             @if (api.kind(f) === 'checkbox' && can(f)) {
@@ -263,8 +269,9 @@ export class About {
   protected textOf(r: Rec, name: string) { return this.valueOf(r, name); }
   private valueOf(r: Rec, name: string) { const v = r[name + '.name'] ?? r[name]; return v == null ? '' : String(v); }
 
-  protected has(r: Rec, f: Field) { const v = r[f.name]; return v != null && v !== '' && !(Array.isArray(v) && !v.length) && !(this.api.kind(f) === 'checkbox' && !v); }
+  protected has(r: Rec, f: Field) { const v = r[f.name]; return (this.api.kind(f) === 'rich_text' && !!drafted(draftOf(this.api, this.object(), r['id'], f.name))) || v != null && v !== '' && !(Array.isArray(v) && !v.length) && !(this.api.kind(f) === 'checkbox' && !v); }
   protected can(f: Field) { return this.api.editable(this.o(), f, this.rec()); }
+  protected whole(f: Field) { return ['checkbox', 'rich_text'].includes(this.api.kind(f)); }
   protected isLong(f: Field) { return ['long_text', 'rich_text'].includes(this.api.kind(f)); }
   protected glyphOf(f: Field): Meaning | undefined { const k = this.api.kind(f); return k === 'phone' ? 'call' : k === 'email' ? 'mail' : k === 'url' ? 'web' : k === 'checkbox' ? 'yes' : undefined; }
   protected chipped(f: Field) { return ['picklist', 'multi_picklist', 'checkbox'].includes(this.api.kind(f)) && f.name !== 'priority'; }
@@ -285,7 +292,7 @@ export class About {
     this.error.set('');
     this.theirs.set(undefined);
     this.editing.set(f.name);
-    this.focus();
+    if (this.api.kind(f) !== 'rich_text') this.focus();
   }
 
   private focus() {

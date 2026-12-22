@@ -1,3 +1,4 @@
+import type { Doc } from '../base/editor/doc';
 import { HttpClient } from '@angular/common/http';
 import { Service, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
@@ -44,7 +45,7 @@ export interface Place { id: number; position: number; count: number; here: numb
 export interface Said {
   id: number; kind: 'customer' | 'reply' | 'note' | 'moved'; via: string; body: string; subject?: string | null; occurred_at: string; created_by: number | null; 'created_by.name': string | null; through: string | null;
   from: string | null; from_name: string | null; to: string[]; cc: string[]; mail?: 'sent' | 'waiting' | 'failed' | 'bounced' | 'none'; system?: string; files: FileInfo[]; case_id: number;
-  mentions: { id: number; name: string }[] | null; moved_to?: CaseRef;
+  doc?: Doc; mentions: { id: number; name: string }[] | null; moved_to?: CaseRef;
 }
 /** A case by its id and number: the one a split made, and where a message went (its number only to someone who may read it). */
 export interface CaseRef { id: number; number: string }
@@ -57,11 +58,11 @@ export interface Step { do: 'text' | 'set' | 'tag' | 'assign'; text?: string; va
 export interface Macro { id: number; name: string; whose: 'mine' | 'team' | 'everyone'; team_id: number | null; actions: Step[] }
 /** What a saved reply would do to a case: its words with the case's own filled in, and what it sets when sent. */
 export interface Applied { text: string; values: Rec; tags: string[]; owner_id: number | null; owner_team_id: number | null }
-export interface Submission { kind?: 'reply' | 'note' | ''; body?: string; cc?: string[]; file_ids?: number[]; mentions?: number[]; status?: string; values?: Rec; was?: Rec; macro_id?: number }
+export interface Submission { kind?: 'reply' | 'note' | ''; body?: string | Doc; cc?: string[]; file_ids?: number[]; status?: string; values?: Rec; was?: Rec; macro_id?: number }
 /** Where a case's customer reads it, and the address a reply is mailed from: absent while replies are only kept on the case and their page. */
 export interface Links { request: string; rating?: string; mail?: string; mail_system?: string }
 export interface Answer { is_good: boolean; remark: string; answered_at: string }
-export interface Version { id: number; number: number; title: string; body: string; created_at: string; 'created_by.name': string | null; is_published: boolean }
+export interface Version { id: number; number: number; title: string; body: Doc | null; created_at: string; 'created_by.name': string | null; is_published: boolean }
 export interface Held { id: number; mailbox: string; cause: 'blocked' | 'automatic' | 'loop' | 'too_many'; from_address: string; from_name: string; subject: string; body: string; received_at: string }
 export interface Policy { id: number; name: string; position: number; criteria: string; first_reply_minutes: number | null; next_reply_minutes: number | null; resolution_minutes: number | null; warning_minutes: number; business_hours: boolean; business_hours_id: number | null; is_active: boolean }
 export interface Holiday { id: number; name: string; start_date: string; end_date: string; business_hours_ids: number[] }

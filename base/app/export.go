@@ -13,7 +13,6 @@ import (
 
 	"github.com/llocal-app/crm/base/engine"
 	"github.com/llocal-app/crm/base/i18n"
-	"github.com/llocal-app/crm/base/rich"
 )
 
 // A cell a spreadsheet would run as a formula is written as text.
@@ -81,11 +80,6 @@ func (a *App) written(f *engine.Field, row map[string]any, key string) string {
 	case []string:
 		return cellText(strings.Join(v, "; "))
 	case string:
-		if f != nil && f.Type == "rich_text" {
-			if doc, err := rich.Read([]byte(v)); err == nil {
-				v = doc.Plain(func(int64) string { return "" })
-			}
-		}
 		if f != nil {
 			for _, pv := range f.Values {
 				if pv.Value == v {
@@ -144,7 +138,7 @@ func sheet(w http.ResponseWriter, name string) *csv.Writer {
 
 // Sheet answers every record a query finds as CSV, a column a field, as the reader sees them.
 func (a *App) Sheet(v *engine.Viewer, w http.ResponseWriter, r *http.Request, name string, q engine.Query) error {
-	q.Limit = 200
+	q.Limit, v = 200, v.InMarkdown()
 	page, err := a.E.List(r.Context(), v, q)
 	if err != nil {
 		return err
@@ -237,7 +231,7 @@ func (a *App) exportReport(v *engine.Viewer, w http.ResponseWriter, r *http.Requ
 		out.Flush()
 		return nil
 	}
-	columns := def.Columns
+	columns, v := def.Columns, v.InMarkdown()
 	page, err := a.E.ReportRows(r.Context(), v, def, nil, nil, "", 200)
 	if err != nil {
 		return err

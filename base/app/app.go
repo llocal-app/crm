@@ -54,6 +54,7 @@ type registry struct {
 	aliases   map[string]string
 	handlers  map[string]http.HandlerFunc
 	tooled    map[string]bool
+	without   []string
 	adds      map[string]more
 	makes     map[string]Draft
 	machines  []string

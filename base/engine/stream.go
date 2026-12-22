@@ -145,7 +145,7 @@ func (e *Engine) changedLately(ctx context.Context, v *Viewer, on map[int64]Hit,
 			if f.Target != nil && f.Target.Kind != "kit" || f.Of != nil {
 				t.Old, t.New = nil, nil
 			} else {
-				t.Old, t.New = Shown(f, f.whole(t.Old)), Shown(f, f.whole(t.New))
+				t.Old, t.New = Shown(f, f.whole(f.asWords(t.Old))), Shown(f, f.whole(f.asWords(t.New)))
 			}
 			if t.person = f.Target != nil && f.Target.Name == "user"; t.person {
 				people = append(people, fmt.Sprint(Num(t.Old)), fmt.Sprint(Num(t.New)))
@@ -193,7 +193,7 @@ func (e *Engine) saidLately(ctx context.Context, v *Viewer, on map[int64]Hit, by
 		if err := rows.Scan(&h.Record, &kind, &h.At, &h.By, &h.ByName, &body); err != nil {
 			return err
 		}
-		h.Said = excerpt(AnyTag.ReplaceAllString(body, " "), nil)
+		h.Said = excerpt(body, nil)
 		out = append(out, h)
 		return nil
 	})

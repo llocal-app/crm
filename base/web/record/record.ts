@@ -98,7 +98,7 @@ type Move = Omit<Act, 'key' | 'filled'> & { quiet?: boolean };
                 <button type="button" role="menuitem" (click)="follow()"><app-i m="follow" [s]="18" />{{ following() ? t('record.unfollow', 'Unfollow') : t('record.follow', 'Follow') }}</button>
                 @if (steps().length && mayChange() && !ended()) {<button type="button" role="menuitem" class="only-phone" (click)="startClose(); closer.show(mb)"><app-i m="blocks" [s]="18" />{{ facts()?.lost?.act() ?? t('record.close', 'Close') }}</button>}
                 @if (doings().last.length) {<hr /><ng-container *ngTemplateOutlet="doingsT; context: { $implicit: doings().last }" />}
-                @if (r['_may']?.delete && !waits() && owned()) {<button type="button" role="menuitem" (click)="merging.set(true)"><app-i m="merge" [s]="18" />{{ t('record.merge', 'Merge') }}</button>}
+                @if (r['_may']?.delete && !waits() && merges()) {<button type="button" role="menuitem" (click)="merging.set(true)"><app-i m="merge" [s]="18" />{{ t('record.merge', 'Merge') }}</button>}
                 @if (r['_may']?.delete && !waits()) {<hr /><button type="button" role="menuitem" (click)="deleting.set(true)"><app-i m="delete" [s]="18" />{{ t('common.delete', 'Delete') }}</button>}
               </app-pop>
               <app-pop #statuses role="menu" align="right">
@@ -149,7 +149,7 @@ type Move = Omit<Act, 'key' | 'filled'> & { quiet?: boolean };
             </div>
             @if (hung().length > (leads() ? 1 : 0) || guide()) {<ul class="hng-m" [attr.aria-label]="hung().length ? t('record.before', 'Before {stage}', { stage: ahead() }) : stageName()"><ng-container *ngTemplateOutlet="guideT" /><ng-container *ngTemplateOutlet="needsT; context: { fill: false, pinned: true }" /></ul>}
           }
-          @if (owned()) {@defer (on idle) {<app-same-line [object]="o.name" [id]="r['id']" />}}
+          @if (merges()) {@defer (on idle) {<app-same-line [object]="o.name" [id]="r['id']" />}}
         </section>
         <ng-template #guideT>
           @if (guide(); as g) {<li class="guide"><app-i m="note" [s]="14" /><span [title]="g.line" dir="auto">{{ g.line }}</span>@if (g.more) {<app-info [text]="g.more" [below]="true" [(open)]="guideOpen" />}</li>
@@ -223,8 +223,9 @@ type Move = Omit<Act, 'key' | 'filled'> & { quiet?: boolean };
 
         <div class="rc" [class.details]="tab() === 'details'">
           <div class="rc-main">
-            @if (mayChange() && !phone()) {<app-composer [kind]="kind()" />}
+            @if (mayChange() && !phone() && !kind().talk.oldest()) {<app-composer [kind]="kind()" />}
             <app-timeline [kind]="kind()" [asked]="pathAsks().includes('next_step')" />
+            @if (mayChange() && !phone() && kind().talk.oldest()) {<app-composer [kind]="kind()" />}
           </div>
           <aside class="rc-side" #side>
             @if (kind().above; as part) {<ng-container *ngComponentOutlet="part; inputs: { kind: kind(), at: 'hide-phone' }" />}
@@ -338,7 +339,7 @@ export class RecordPage implements RecordView {
 
   protected readonly kind: Signal<RecordKind> = made(() => `${this.object()} ${this.id()}`, (object): RecordKind => new (partOf('record', object) ?? RecordKind)(this));
   protected readonly facts = computed(() => app.objects[this.object()]?.path);
-  protected readonly owned = computed(() => !!this.o()?.fields.some(f => f.name === 'owner_id'));
+  protected readonly merges = computed(() => !!app.parts['same'] && !!this.o()?.fields.some(f => f.name === 'owner_id'));
   protected readonly mayChange = computed(() => !!this.o()?.may.change && this.rec()?.['_may']?.change !== false && !this.waits());
   readonly may = this.mayChange;
   protected readonly hushed = computed(() => this.replying() || this.asking() || this.waits() || this.editing() || this.owning() || this.deleting() || this.kind().busy() || !!this.writing() || !!this.closerPop()?.open() || !!this.fixerPop()?.open());

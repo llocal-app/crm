@@ -797,7 +797,7 @@ func (e *Engine) slackShortcut(ctx context.Context, v *base.Viewer, in *slackIn)
 	if len(records) == 0 {
 		return e.slackReply(ctx, in.Reply, "There's no such record, or it isn't yours to see.", nil)
 	}
-	_, err := e.LogActivity(ctx, v, Activity{Kind: "note", Records: records, Body: base.Cut(text, 32<<10)})
+	_, err := e.LogActivity(ctx, v, Activity{Kind: "note", Records: records, Body: base.Prose(base.Cut(text, 32<<10))})
 	var refusal *base.Error
 	if errors.As(err, &refusal) {
 		return e.slackReply(ctx, in.Reply, "Nothing was logged: "+refusal.Error(), nil)

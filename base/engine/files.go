@@ -43,7 +43,8 @@ type FileInfo struct {
 	sha    string
 }
 
-var inline = []string{"image/png", "image/jpeg", "image/gif", "image/webp"}
+// Only these are ever drawn in a page: none of them can hold a script.
+var inline = []string{"image/png", "image/jpeg", "image/gif", "image/webp", "video/mp4", "video/webm"}
 
 func Inline(kind string) bool { return slices.Contains(inline, kind) }
 
@@ -52,6 +53,15 @@ func (e *Engine) OpenFile(f *FileInfo) (io.ReadCloser, error) { return e.Data.Op
 func (e *Engine) stored(sha string) string { return path.Join(e.App, sha[:2], sha) }
 
 func (e *Engine) AddFile(ctx context.Context, v *Viewer, object string, id int64, name string, body io.Reader) (*FileInfo, error) {
+	return e.addFile(ctx, v, object, id, name, body, false)
+}
+
+// DraftFile adds a file to something being written: only whoever adds it sees it until that is saved.
+func (e *Engine) DraftFile(ctx context.Context, v *Viewer, object string, id int64, name string, body io.Reader) (*FileInfo, error) {
+	return e.addFile(ctx, v, object, id, name, body, true)
+}
+
+func (e *Engine) addFile(ctx context.Context, v *Viewer, object string, id int64, name string, body io.Reader, draft bool) (*FileInfo, error) {
 	if _, err := e.Get(ctx, v, object, id, []string{"id"}); err != nil {
 		return nil, err
 	}
@@ -74,6 +84,11 @@ func (e *Engine) AddFile(ctx context.Context, v *Viewer, object string, id int64
 		}
 		if err := w.scoped("file", got.ID, ToMake, i18n.T("file.cant_add", "You can't add files here.")); err != nil {
 			return err
+		}
+		if draft {
+			if err := w.Exec(`UPDATE file SET is_draft = 1 WHERE id = ?`, got.ID); err != nil {
+				return err
+			}
 		}
 		got.By, got.ByName = w.Me(), v.Name
 		w.Events = append(w.Events, Event{object, id})
@@ -163,15 +178,26 @@ func (w *Work) File(got *FileInfo, item int64) error {
 	return nil
 }
 
-const FilesSQL = `SELECT f.id, f.record_id, f.name, f.size, f.media_type, f.created_at, f.created_by, u.name FROM file f LEFT JOIN _user u ON u.id = f.created_by
-		WHERE f.record_id = ? ORDER BY f.id DESC LIMIT 200`
+func (e *Engine) FilesSQL(v *Viewer) string {
+	return `SELECT f.id, f.record_id, f.name, f.size, f.media_type, f.created_at, f.created_by, u.name FROM file f LEFT JOIN _user u ON u.id = f.created_by
+		WHERE f.record_id = ? AND f.is_draft = 0 AND ` + e.ofFile(v) + ` ORDER BY f.id DESC LIMIT 200`
+}
+
+func (e *Engine) ofFile(v *Viewer) string {
+	c := e.Catalog()
+	return e.Select(c, v, c.ByName["record"], false).ofFile()
+}
+
+func (s *Select) ofFile() string {
+	return fmt.Sprintf(`(f.item_id IS NULL OR (SELECT %s FROM item fi JOIN conversation fc ON fc.id = fi.conversation_id WHERE fi.id = f.item_id))`, s.audience("fc"))
+}
 
 func (e *Engine) Files(ctx context.Context, v *Viewer, object string, id int64) ([]FileInfo, error) {
 	if _, err := e.Get(ctx, v, object, id, []string{"id"}); err != nil {
 		return nil, err
 	}
 	out := []FileInfo{}
-	err := Each(ctx, e.db, FilesSQL, []any{id}, func(rows *sql.Rows) error {
+	err := Each(ctx, e.db, e.FilesSQL(v), []any{id}, func(rows *sql.Rows) error {
 		var f FileInfo
 		err := rows.Scan(&f.ID, &f.Record, &f.Name, &f.Size, &f.Type, &f.At, &f.By, &f.ByName)
 		f.Inline = Inline(f.Type)
@@ -186,6 +212,9 @@ func (e *Engine) File(ctx context.Context, v *Viewer, id int64) (*FileInfo, *os.
 	if err != nil {
 		return nil, nil, err
 	}
+	if err := e.heardFile(ctx, e.db, v, id); err != nil {
+		return nil, nil, err
+	}
 	if _, err := e.Get(ctx, v, object, f.Record, []string{"id"}); err != nil {
 		var refusal *Error
 		if errors.As(err, &refusal) {
@@ -195,6 +224,15 @@ func (e *Engine) File(ctx context.Context, v *Viewer, id int64) (*FileInfo, *os.
 	}
 	bytes, err := e.Data.Open(e.stored(f.sha))
 	return f, bytes, err
+}
+
+func (e *Engine) heardFile(ctx context.Context, q Queryer, v *Viewer, id int64) error {
+	var hers bool
+	err := q.QueryRowContext(ctx, `SELECT (f.is_draft = 0 OR f.created_by = ?) AND `+e.ofFile(v)+` FROM file f WHERE f.id = ?`, v.Self(), id).Scan(&hers)
+	if err == nil && !hers {
+		err = Refusing(404, i18n.T("file.none", "There's no such file, or it isn't yours to see."))
+	}
+	return err
 }
 
 func (e *Engine) FileRow(ctx context.Context, q Queryer, id int64) (*FileInfo, string, error) {
@@ -215,6 +253,9 @@ func (e *Engine) RemoveFile(ctx context.Context, v *Viewer, id int64) error {
 	err := e.Write(ctx, v, func(w *Work) error {
 		f, object, err := e.FileRow(w.Ctx, w.Tx, id)
 		if err != nil {
+			return err
+		}
+		if err := e.heardFile(w.Ctx, w.Tx, v, id); err != nil {
 			return err
 		}
 		if e.scoped["file"] != nil {
@@ -293,6 +334,9 @@ func (e *Engine) sweepFiles(ctx context.Context, j *Job) error {
 		Filing.Unlock()
 	}
 	if j.Progress["dir"] == 257 {
+		if _, err := e.db.ExecContext(ctx, `DELETE FROM file WHERE is_draft = 1 AND created_at < ?`, e.Now().AddDate(0, 0, -30).UTC().Format(Stamp)); err != nil {
+			return err
+		}
 		j.Progress["dir"], j.Next = 0, e.Quiet(e.Catalog(), e.Now().Add(time.Hour))
 	}
 	return nil

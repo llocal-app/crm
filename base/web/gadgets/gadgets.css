@@ -21,8 +21,6 @@
 .gd-stars span{display:grid;min-width:0}
 .gd-stars b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:var(--weight-strong)}
 .gd-stars .n{font-variant-numeric:tabular-nums}
-.gd-note{overflow-wrap:anywhere}
-.gd-note>:first-child{margin-top:0}
 app-asks{display:grid;gap:var(--space-3)}
 app-gallery{display:grid;gap:var(--space-4)}
 app-gallery h3{margin:0 0 8px;color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium)}

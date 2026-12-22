@@ -7,9 +7,11 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"path"
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -213,6 +215,16 @@ func sweep(t *testing.T, e *Engine, v *base.Viewer) (map[int64]bool, string) {
 		take("the prospecting queue", queue.People)
 		all = append(all, queue, must(e.Prospecting(ctx, v, 0, 0))(t))
 	}
+	numbered := []string{}
+	for n := range 100 {
+		numbered = append(numbered, fmt.Sprint("#", n+1))
+	}
+	named := must(e.Names(ctx, v, numbered))(t)
+	for _, n := range named {
+		id, _ := strconv.ParseInt(path.Base(n.Link), 10, 64)
+		seen[id] = true
+	}
+	all = append(all, named)
 	take("bin", must(e.List(ctx, v, base.Query{Object: "record", Bin: true, Fields: []string{"name"}}))(t).Records)
 	take("the bin's page", must(e.Binned(ctx, v, 0))(t))
 	all = append(all, must(e.BinnedActivities(ctx, v))(t))
@@ -495,14 +507,14 @@ func TestAUniqueValueInTheBinIsNamedOnlyToItsReaders(t *testing.T) {
 // later, on Engine or on anything else the package exports, fails here until it is put in a
 // list, and so in the sweep or the refusals.
 func TestEveryWayInIsSwept(t *testing.T) {
-	swept := []string{"For", "List", "Get", "Sees", "Totals", "Board", "Groups", "Columns", "RunGadget", "Spans", "Turns", "Report", "ReportRows", "Related", "Find", "Binned", "BinnedActivities", "History", "Path", "Owing", "Earned", "Readers",
+	swept := []string{"For", "List", "Get", "Sees", "Totals", "Board", "Groups", "Columns", "RunGadget", "Spans", "Turns", "Report", "ReportRows", "Related", "Find", "Binned", "BinnedActivities", "History", "Path", "Owing", "Earned", "Readers", "Audiences", "Names",
 		"Timeline", "TimelineOf", "Tasks", "Calendar", "Attendees", "Bell", "Unread", "Followers", "Files", "File", "Tags", "Approvals", "Pending",
 		"CaseConversation", "Clocks", "ClocksAt", "CaseViews", "CaseQueue", "NextCase", "Macros", "ApplyMacro", "ArticleVersions", "SearchArticles", "InsertArticle", "Suspended", "CustomerLinks", "Ratings",
 		"ConnectionsOf", "ContactOffers", "Draft", "EmailTemplates", "Sequences", "SequencePeople", "Enrolments", "FreeTimes", "BookingPages", "BookingOf",
 		"SameAs", "SameCheck", "SameQueue", "SamePair", "SamePlan", "SameMerges", "SameFigures", "QuoteLife", "Gaps", "CaseRouting", "CaseTeams", "EnrichRuns", "EnrichRun", "FilledOn", "PageOf", "ItemPage", "WorkQueue", "Prospecting", "Playbook", "MyRules", "Unfiled"}
 	refused := []string{"Create", "Update", "Delete", "Restore", "Merge", "Bulk", "Rank", "Viewed", "Recast", "Repoint", "MakeObject", "MakeField", "ChangeField", "RemoveField",
 		"RestoreField", "ChangeObject", "RemoveObject", "RestoreObject", "SaveView", "DeleteView", "SaveRule", "RemoveRule",
-		"LogActivity", "WriteNote", "ChangeActivity", "DeleteActivity", "RestoreActivity", "CompleteTask", "Undo", "Invite", "Read", "AddFile", "RemoveFile", "Tag", "Untag", "Decide",
+		"LogActivity", "WriteNote", "ChangeActivity", "DeleteActivity", "RestoreActivity", "CompleteTask", "Undo", "Invite", "Read", "AddFile", "DraftFile", "React", "RemoveFile", "Tag", "Untag", "Decide",
 		"Submit", "MergeCase", "SplitCase", "UndoSplit", "SaveMacro", "RemoveMacro", "Publish", "Unpublish", "Release", "Discard", "CameFromTheWeb", "Resend",
 		"Connect", "Connected", "Disconnect", "RetrySlice", "AnswerOffer", "SendEmail", "CancelSend", "MarkPrivate", "StopLogging", "SaveToRecord", "SaveTemplate", "RemoveTemplate",
 		"SaveSequence", "Enrol", "StopEnrolment", "SaveBookingPage", "RemoveBookingPage", "MoveBookingAs", "CancelBookingAs", "ZoomLink", "Notify", "AskForMail", "SameMerge", "SameUndo", "SameApart", "ShareQuote", "WithdrawQuote", "Enrich",
@@ -522,10 +534,10 @@ func TestEveryWayInIsSwept(t *testing.T) {
 	neither := []string{"Offers", "Joins", "ThingPage", "Things", "Thing", "Changing", "Giving", "Share", "Give", "Star", "Starred", "NameShares", "ViewColumns", "KeepColumns",
 		"ReportKind", "ReportKinds", "GadgetKinds", "Gadget", "Asks", "Told", "ZoomHost", "Address", "Sends", "VisitorZone", "SampleIn", "Skills", "FlowsToRun", "Catalog", "Before", "Handle", "Queue", "Work", "Reconcile", "Atomic", "Tally", "Tallied", "CheckRules", "TagNames", "Today", "DB", "Submitted", "Tick", "WorkFor", "Addressed", "AnswersByMail", "SetKey", "Sealing", "WorkOn", "Seller", "TaxRate", "Hides"}
 	// What an app and its parts register before the engine takes a request, and what they registered.
-	registers := []string{"After", "Alike", "Answers", "Beginning", "ByMail", "BellLine", "Coming", "Condition", "ConnectAgain", "Deleting", "Demo", "Earning", "Fact", "HoursUse", "ReadyFlow", "Renaming", "Joined", "JobWords", "Landing", "Loading", "Making", "Noticed", "Notices", "Repeat", "Many", "Roads", "Scope", "Scopes", "Sending", "SetupParts", "Signal", "Start", "Step", "Systems", "OwnDomain", "Talk", "Telling", "Trait", "Trigger", "Undone", "Unit", "Untold", "Vendor", "VendorHost", "VendorName", "Wording", "Words", "Register", "CompanyPart", "Define", "Saves", "SharedWith", "Reports", "Gadgets"}
+	registers := []string{"After", "Alike", "Answers", "Beginning", "ByMail", "BellLine", "Coming", "Condition", "ConnectAgain", "Deleting", "Demo", "Earning", "Fact", "HoursUse", "ReadyFlow", "Renaming", "Joined", "JobWords", "Landing", "Loading", "Making", "Noticed", "Notices", "Repeat", "Many", "Roads", "Scope", "Scopes", "Sending", "SetupParts", "Signal", "Start", "Step", "Systems", "OwnDomain", "Talk", "Telling", "Trait", "Trigger", "Undone", "Unit", "Untold", "Vendor", "VendorHost", "VendorName", "Wording", "Words", "Register", "CompanyPart", "Define", "Saves", "SharedWith", "Reports", "Gadgets", "Keyed", "KeptTo"}
 	// What the engine gives the parts built on it, never a request: each takes the viewer its caller has already read
 	// the record for, answers within a write, or says what a statement is.
-	parts := []string{"Arriving", "BellLines", "BellPageSQL", "BellSQL", "BoxFailed", "BoxOf", "Call", "Called", "ChangeAs", "Compile", "Conn", "Connections", "DoStep", "DropFiles", "DropStaging", "Exists", "FileRow", "FindSQL", "HasMailbox", "Hears", "HearsSQL", "HoldingsSQL", "In", "ItemsSQL", "JobBox", "JobKinds", "KeepArrived", "KeepFile", "KeyFor", "ListIn", "ListSQL", "Load", "LoadRun", "LoadSame", "MayChange", "Mentioned", "MergeParts", "Might", "NextSQL", "NoticeWords", "OnRecord", "OpenBox", "OpenFile", "OnRow", "OwnHost", "Params", "PastSQL", "Post", "Prepare", "Provider", "PullJob", "Puller", "Quiet", "ReadNew", "Ready", "ReadySystems", "ReportSQL", "RollupSQL", "RowSQL", "RunOf", "RunsOf", "SameBy", "Scoped", "Seal", "Select", "Sliced", "StageFile", "Staging", "Stamp", "StoredRow", "TallySQL", "Tonight", "TotalsSQL", "TrimBell", "TrimRuns", "Unseal", "Unstage", "ValueAt", "WaitOr", "Write", "ZoneOf", "ToDos", "Vendors"}
+	parts := []string{"Arriving", "BellLines", "BellPageSQL", "BellSQL", "BoxFailed", "BoxOf", "Call", "Called", "ChangeAs", "Compile", "Conn", "Connections", "DoStep", "DropFiles", "DropStaging", "Exists", "FileRow", "FindSQL", "HasMailbox", "Hears", "HearsSQL", "HoldingsSQL", "In", "ItemsSQL", "JobBox", "JobKinds", "KeepArrived", "KeepFile", "KeyFor", "ListIn", "ListSQL", "Load", "LoadRun", "LoadSame", "MayChange", "Mentioned", "MergeParts", "Might", "NextSQL", "NoticeWords", "OnRecord", "OpenBox", "OpenFile", "OnRow", "OwnHost", "Params", "PastSQL", "Post", "Prepare", "Provider", "PullJob", "Puller", "Quiet", "ReadNew", "Ready", "ReadySystems", "ReportSQL", "RollupSQL", "RowSQL", "RunOf", "RunsOf", "SameBy", "Scoped", "Seal", "Select", "Sliced", "StageFile", "Staging", "Stamp", "StoredRow", "TallySQL", "Tonight", "TotalsSQL", "TrimBell", "TrimRuns", "Unseal", "Unstage", "ValueAt", "WaitOr", "Write", "ZoneOf", "ToDos", "Vendors", "FilesSQL", "KeyPattern", "Reader", "RichFor"}
 	// An Admin's alone: each is refused everyone else, in TestSetupIsAnAdmins.
 	admins := []string{"Settings", "SetObjectAccess", "SetFieldAccess", "SetTeamObjects", "HandOn", "Holdings", "Audit", "SavePipeline", "Erase", "Erasing", "Storage",
 		"Removed", "CheckFormula", "Sample", "TryRule", "SaveSections", "Company", "SetCompany", "LearnZone", "Conversion", "ChangeType",
@@ -548,7 +560,7 @@ func TestEveryWayInIsSwept(t *testing.T) {
 	strangers := []string{"RequestPage", "RequestReply", "RatingPage", "Rate", "HelpCenter", "HelpSearch", "HelpArticleBySlug", "Helpful", "Receipt",
 		"BookingView", "Book", "BookingByToken", "MoveBooking", "CancelBooking", "Unsubscribe", "Unsubscriber", "Heard", "QuoteFor", "QuoteSeen", "AnswerQuote", "AskAboutQuote", "Receive", "Holder"}
 	// What else the package gives out, none of which reads or writes a record.
-	plain := []string{"Register", "Open", "Pinned", "Holding", "Bytes", "Error.In", "Value.UnmarshalJSON",
+	plain := []string{"Register", "Open", "Pinned", "Holding", "Bytes", "Error.In", "Value.UnmarshalJSON", "Prose.UnmarshalJSON",
 		"formulas.Label", "formulas.CurrencyDigits", "formulas.Fields",
 		"StandIn.Deliver", "StandIn.Sent", "standInBox.Fetch", "standInBox.Send", "Carried", "pulled.File", "waiting.Error", "status.Error", "keyRefused.Error", "keyRefused.Unwrap",
 		"StandIn.Arrived", "StandIn.Schedule", "StandIn.Events", "standInBox.Start", "standInBox.Window", "standInBox.Raw", "rateLimited.Error", "guarded.RoundTrip",
@@ -559,7 +571,7 @@ func TestEveryWayInIsSwept(t *testing.T) {
 		"Error.Error", "FieldError.String", "Message.Header", "Message.Automatic", "RateLimited.Error", "Wait.Error", "Answered.Error", "FieldError.In", "Company.MarshalJSON", "CompanySettings.MarshalJSON", "CompanySettings.UnmarshalJSON", "term.String", "fact.String"}
 	for _, name := range strings.Fields(`Str Num Table Handle Refusing RefusingOn Wrong WrongAs Each Ident Ints ExportObject ActivityObject OnName Inline FlowViewer NullID PlainWords CheckTold Listed ManagerOf
 		Norm Singular PlainName SourceObject Ignore Count FirstProblem TextOf Moment Clip Unstage PublicAddress StageOf PathSQL Optional WholeNum Counted Bounded LocalDay Normal NormalPhone NormalDomain NormalName
-		Cut HTMLText Written MailRef MessageID ProviderSaid OnlyAdmin HandOnSQL Unchanged Nullable RefKey Shown Same Sanitize TurnedDown CmpErr OpenHoursOf Untelling`) {
+		Cut HTMLText Written MailRef MessageID ProviderSaid OnlyAdmin HandOnSQL Unchanged Nullable RefKey Shown Same Roles TurnedDown CmpErr OpenHoursOf Untelling`) {
 		plain = append(plain, name)
 	}
 	// Types a part holds only inside a write, a step, a pull or a statement already made for a viewer, and the

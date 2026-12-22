@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/llocal-app/crm/base/i18n"
 )
@@ -18,8 +20,8 @@ func (s *Select) heard(c, i string) string {
 	if s.free {
 		return "1"
 	}
-	return fmt.Sprintf("CASE WHEN %[1]s.private_user_id IS NOT NULL THEN %[1]s.private_user_id = %[2]d WHEN (%[3]s) IS 1 THEN 1 ELSE %[4]s END",
-		c, s.v.Self(), s.thread(c), s.own(i))
+	return fmt.Sprintf("%[5]s AND CASE WHEN %[1]s.private_user_id IS NOT NULL THEN %[1]s.private_user_id = %[2]d WHEN (%[3]s) IS 1 THEN 1 ELSE %[4]s END",
+		c, s.v.Self(), s.thread(c), s.own(i), s.audience(c))
 }
 
 func (s *Select) me() int64 {
@@ -88,9 +90,10 @@ func (e *Engine) HearsSQL(c *Catalog, v *Viewer) string {
 type Note struct {
 	Records    []int64 `json:"records"`
 	Subject    string  `json:"subject"`
-	Body       string  `json:"body"`
+	Body       Prose   `json:"body"`
 	OccurredAt string  `json:"occurred_at"`
 	Mentions   []int64 `json:"mentions"`
+	Audience   string  `json:"audience"`
 }
 
 type Manner struct {
@@ -102,38 +105,29 @@ type Manner struct {
 }
 
 func (e *Engine) WriteNote(ctx context.Context, v *Viewer, n Note) (item int64, err error) {
-	mentioned, err := e.Mentioned(ctx, n.Mentions)
-	if err != nil {
-		return 0, err
-	}
 	err = e.Write(ctx, v, func(w *Work) error {
-		item, err = w.Note(n, Manner{Kind: "note"}, mentioned)
+		item, err = w.Note(n, Manner{Kind: "note"})
 		return err
 	})
 	return item, err
 }
 
-func (e *Engine) Mentioned(ctx context.Context, ids []int64) (map[int64]*Viewer, error) {
-	out := map[int64]*Viewer{}
-	for _, id := range ids {
-		var err error
-		if out[id], err = e.People(ctx, id); err != nil && err != sql.ErrNoRows {
-			return nil, err
-		}
-	}
-	return out, nil
-}
+const noteMost = 32 << 10
 
-func (w *Work) Note(n Note, how Manner, mentioned map[int64]*Viewer) (int64, error) {
-	n.Subject, n.Body = strings.TrimSpace(n.Subject), strings.TrimSpace(n.Body)
+func (w *Work) Note(n Note, how Manner) (int64, error) {
+	n.Subject = strings.TrimSpace(n.Subject)
+	body, err := w.Reads(n.Body)
+	if err != nil {
+		return 0, err
+	}
 	switch {
 	case w.V == nil || w.V.ID == 0 && w.Ctx.Value(running{}) == nil:
 		return 0, Refusing(403, i18n.T("talk.signed_in", "Only someone signed in writes on a record."))
 	case len(n.Records) == 0 || len(n.Records) > 20:
 		return 0, Refusing(400, i18n.T("talk.records", "Put it on 1 to 20 records."))
-	case how.Kind == "note" && n.Body == "":
+	case how.Kind == "note" && body.Text == "":
 		return 0, RefusingOn("body", i18n.T("talk.empty", "Write the note."))
-	case len(n.Body) > 32<<10:
+	case len(body.Text) > noteMost:
 		return 0, RefusingOn("body", i18n.T("talk.long", "Keep it under 32 KB."))
 	case len(n.Subject) > 255:
 		return 0, RefusingOn("subject", i18n.T("talk.subject", "Keep the subject under 255 characters."))
@@ -156,28 +150,26 @@ func (w *Work) Note(n Note, how Manner, mentioned map[int64]*Viewer) (int64, err
 		}
 		placed[id] = o
 	}
-	for _, id := range n.Mentions {
-		if err := w.Mentionable(id, mentioned[id], n.Records, placed); err != nil {
-			return 0, err
-		}
+	if err := w.mayKeep(n.Audience, n.Records[0]); err != nil {
+		return 0, err
 	}
 
-	res, err := w.Tx.ExecContext(w.Ctx, `INSERT INTO conversation (kind, subject, item_count, last_item_at, created_at) VALUES (?, ?, 1, ?, ?)`, how.Kind, n.Subject, at, w.Now)
+	res, err := w.Tx.ExecContext(w.Ctx, `INSERT INTO conversation (kind, subject, audience, item_count, last_item_at, created_at) VALUES (?, ?, ?, 1, ?, ?)`, how.Kind, n.Subject, Nullable(n.Audience), at, w.Now)
 	if err != nil {
 		return 0, err
 	}
 	conversation, _ := res.LastInsertId()
 	res, err = w.Tx.ExecContext(w.Ctx, `INSERT INTO item (conversation_id, kind, direction, is_public, occurred_at, duration_seconds, outcome, created_by, created_through, created_at, body)
-		VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)`, conversation, how.Kind, how.Direction, at, how.Duration, Nullable(how.Outcome), w.Me(), w.Through(), w.Now, n.Body)
+		VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)`, conversation, how.Kind, how.Direction, at, how.Duration, Nullable(how.Outcome), w.Me(), w.Through(), w.Now, body.Text)
 	if err != nil {
 		return 0, err
 	}
 	item, _ := res.LastInsertId()
 	w.Heard = append(w.Heard, item)
-	if err := w.Exec(`INSERT INTO item_search (rowid, body) VALUES (?, ?)`, item, strings.TrimSpace(n.Subject+" "+n.Body)); err != nil {
+	if err := w.Exec(`INSERT INTO item_search (rowid, body) VALUES (?, ?)`, item, strings.TrimSpace(n.Subject+" "+body.Text)); err != nil {
 		return 0, err
 	}
-	if err := w.spoke(item, n.Body); err != nil {
+	if err := w.spoke(item, body.Text); err != nil {
 		return 0, err
 	}
 	linked := []int64{}
@@ -214,16 +206,15 @@ func (w *Work) Note(n Note, how Manner, mentioned map[int64]*Viewer) (int64, err
 	if err := w.scoped("item", item, ToMake, i18n.T("talk.cant_write", "You can't comment here.")); err != nil {
 		return 0, err
 	}
-	once := fmt.Sprint("item:", item)
-	for _, id := range n.Mentions {
-		if err := w.Exec(`INSERT INTO item_mention (item_id, user_id) VALUES (?, ?) ON CONFLICT DO NOTHING`, item, id); err != nil {
-			return 0, err
-		}
-		if err := w.Notify(id, "mentioned", n.Records[0], once); err != nil {
-			return 0, err
-		}
+	if err := w.Takes(item, body, n.Mentions, n.Records); err != nil {
+		return 0, err
 	}
-	if err := w.TellFollowers(n.Records, "followed", once); err != nil {
+	if err := w.tellFollowers(n.Records, "followed", itemOnce(item), func(user int64) (bool, error) {
+		if n.Audience == "" {
+			return true, nil
+		}
+		return w.mayHear(user, item)
+	}); err != nil {
 		return 0, err
 	}
 	w.Events = append(w.Events, Event{"activity", item})
@@ -253,26 +244,86 @@ func (w *Work) Readable(id int64) (*Object, error) {
 	return o, nil
 }
 
-func (w *Work) Mentionable(id int64, them *Viewer, records []int64, placed map[int64]*Object) error {
-	var name string
-	if err := w.Tx.QueryRowContext(w.Ctx, `SELECT name FROM _user WHERE id = ? AND gone_at IS NULL`, id).Scan(&name); err != nil {
-		return CmpErr(Ignore(err, sql.ErrNoRows), RefusingOn("mentions", i18n.T("talk.mention", "Mention someone who may open {app}.")))
+func itemOnce(item int64) string { return fmt.Sprint("item:", item) }
+
+func (w *Work) mention(item int64, people, teams, records []int64) error {
+	members, err := w.members(nil, teams)
+	if err != nil {
+		return err
 	}
-	as := *w
-	as.V = them
-	for _, record := range records {
-		if row, err := as.Row(placed[record], record, "read"); err != nil {
+	for _, id := range people {
+		if err := w.mentionable(id, item, records); err != nil {
 			return err
-		} else if row == nil {
-			return RefusingOn("mentions", i18n.T("talk.mention_unseen", "{name} can't see this record, so they can't be mentioned.", "name", name))
+		}
+	}
+	for _, id := range append(people, members...) {
+		if named := slices.Contains(people, id); named {
+			if err := w.Exec(`INSERT INTO item_mention (item_id, user_id) VALUES (?, ?) ON CONFLICT DO NOTHING`, item, id); err != nil {
+				return err
+			}
+		} else if may, err := w.mayHear(id, item); err != nil {
+			return err
+		} else if !may {
+			continue
+		}
+		if err := w.Notify(id, "mentioned", records[0], itemOnce(item)); err != nil {
+			return err
 		}
 	}
 	return nil
 }
 
-func (e *Engine) ChangeActivity(ctx context.Context, v *Viewer, id int64, subject, body *string) error {
+func (w *Work) mayHear(user, item int64) (bool, error) {
+	them, err := w.person(user)
+	if err != nil {
+		return false, Ignore(err, sql.ErrNoRows)
+	}
+	return w.hears(them, item)
+}
+
+func (w *Work) mentionable(id, item int64, records []int64) error {
+	var name string
+	if err := w.Tx.QueryRowContext(w.Ctx, `SELECT name FROM _user WHERE id = ? AND gone_at IS NULL`, id).Scan(&name); err != nil {
+		return CmpErr(Ignore(err, sql.ErrNoRows), RefusingOn("mentions", i18n.T("talk.mention", "Mention someone who may open {app}.")))
+	}
+	them, err := w.person(id)
+	if err != nil {
+		return err
+	}
+	as := *w
+	as.V = them
+	for _, record := range records {
+		o, err := w.Kind(record)
+		if err != nil {
+			return err
+		}
+		if row, err := as.Row(o, record, "read"); err != nil {
+			return err
+		} else if row == nil {
+			return RefusingOn("mentions", i18n.T("talk.mention_unseen", "{name} can't see this record, so they can't be mentioned.", "name", name))
+		}
+	}
+	if hears, err := w.hears(them, item); err != nil {
+		return err
+	} else if !hears {
+		return RefusingOn("mentions", i18n.T("talk.mention_unheard", "{name} isn't one of those this is kept to, so they can't be mentioned.", "name", name))
+	}
+	return nil
+}
+
+type Edit struct {
+	Subject  *string `json:"subject"`
+	Body     *Prose  `json:"body"`
+	Audience *string `json:"audience"`
+}
+
+func (e *Engine) ChangeActivity(ctx context.Context, v *Viewer, id int64, change Edit) error {
 	return e.Write(ctx, v, func(w *Work) error {
 		kind, conversation, err := w.authored(id, ToChange)
+		if err != nil {
+			return err
+		}
+		records, err := w.IDs(`SELECT record_id FROM conversation_link WHERE conversation_id = ? AND reason IN ('put', 'source') ORDER BY created_at, record_id`, conversation)
 		if err != nil {
 			return err
 		}
@@ -283,19 +334,21 @@ func (e *Engine) ChangeActivity(ctx context.Context, v *Viewer, id int64, subjec
 			}
 			return Refusing(400, i18n.T("talk.cant_change", "Only {kinds} words are changed after they are written.", "kinds", either(theirs)))
 		}
-		if body != nil {
-			if kind == "note" && strings.TrimSpace(*body) == "" || len(*body) > 32<<10 {
-				return RefusingOn("body", i18n.T("talk.words", "A note has words, under 32 KB."))
-			}
-			if err := w.Exec(`UPDATE item SET body = ?, updated_at = ? WHERE id = ?`, strings.TrimSpace(*body), w.Now, id); err != nil {
+		if change.Audience != nil {
+			if err := w.mayKeep(*change.Audience, records[0]); err != nil {
 				return err
 			}
-			if err := w.spoke(id, *body); err != nil {
+			if err := w.Exec(`UPDATE conversation SET audience = ? WHERE id = ?`, Nullable(*change.Audience), conversation); err != nil {
 				return err
 			}
 		}
-		if subject != nil {
-			if err := w.Exec(`UPDATE conversation SET subject = ? WHERE id = ?`, strings.TrimSpace(*subject), conversation); err != nil {
+		if change.Body != nil {
+			if err := w.rewrite(id, kind, records, *change.Body); err != nil {
+				return err
+			}
+		}
+		if change.Subject != nil {
+			if err := w.Exec(`UPDATE conversation SET subject = ? WHERE id = ?`, strings.TrimSpace(*change.Subject), conversation); err != nil {
 				return err
 			}
 		}
@@ -304,6 +357,51 @@ func (e *Engine) ChangeActivity(ctx context.Context, v *Viewer, id int64, subjec
 		}
 		w.Events = append(w.Events, Event{"activity", id})
 		return nil
+	})
+}
+
+func (w *Work) rewrite(item int64, kind string, records []int64, words Prose) error {
+	body, err := w.Reads(words)
+	if err != nil {
+		return err
+	}
+	if kind == "note" && body.Text == "" || len(body.Text) > noteMost {
+		return RefusingOn("body", i18n.T("talk.words", "A note has words, under 32 KB."))
+	}
+	if err := w.Exec(`UPDATE item SET body = ?, doc = NULL, updated_at = ? WHERE id = ?`, body.Text, w.Now, item); err != nil {
+		return err
+	}
+	if err := w.spoke(item, body.Text); err != nil {
+		return err
+	}
+	if people, _ := body.Mentions(); len(people) > 0 {
+		if err := w.Exec(fmt.Sprintf(`DELETE FROM item_mention WHERE item_id = ? AND user_id NOT IN (%s)`, Ints(people)), item); err != nil {
+			return err
+		}
+	}
+	return w.Takes(item, body, nil, records)
+}
+
+func (e *Engine) React(ctx context.Context, v *Viewer, id int64, emoji string, on bool) error {
+	if v == nil || v.ID == 0 {
+		return Refusing(403, i18n.T("talk.signed_in", "Only someone signed in writes on a record."))
+	}
+	if n := utf8.RuneCountInString(emoji); n == 0 || n > 10 || strings.ContainsFunc(emoji, func(r rune) bool {
+		return r < 0x80 && r != '#' && r != '*' && !unicode.IsDigit(r) || unicode.IsLetter(r)
+	}) {
+		return RefusingOn("emoji", i18n.T("talk.emoji", "React with one emoji."))
+	}
+	return e.Write(ctx, v, func(w *Work) error {
+		if may, err := w.hears(v, id); err != nil {
+			return err
+		} else if !may {
+			return Refusing(404, i18n.T("talk.none", "There's no such activity, or it isn't yours to see."))
+		}
+		w.Events = append(w.Events, Event{"activity", id})
+		if on {
+			return w.Exec(`INSERT INTO item_reaction (item_id, emoji, user_id, created_at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING`, id, emoji, v.ID, w.Now)
+		}
+		return w.Exec(`DELETE FROM item_reaction WHERE item_id = ? AND emoji = ? AND user_id = ?`, id, emoji, v.ID)
 	})
 }
 
@@ -320,7 +418,7 @@ func (e *Engine) DeleteActivity(ctx context.Context, v *Viewer, id int64) error 
 		if err := w.binItem(id, conversation, others == 0); err != nil {
 			return err
 		}
-		told, err := w.Tx.QueryContext(w.Ctx, `DELETE FROM notification WHERE once = ? AND record_id IN (SELECT record_id FROM conversation_link WHERE conversation_id = ?) RETURNING user_id`, fmt.Sprint("item:", id), conversation)
+		told, err := w.Tx.QueryContext(w.Ctx, `DELETE FROM notification WHERE once = ? AND record_id IN (SELECT record_id FROM conversation_link WHERE conversation_id = ?) RETURNING user_id`, itemOnce(id), conversation)
 		if err != nil {
 			return err
 		}

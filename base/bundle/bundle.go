@@ -74,7 +74,7 @@ type Object struct {
 type Field struct {
 	Name     string            `json:"name"`
 	Label    string            `json:"label,omitempty"`
-	Type     string            `json:"type"`             // text, long_text, number, currency, percent, date, datetime, checkbox, picklist, multi_picklist, email, phone, url, lookup, stage, multi_lookup, duration, decimal
+	Type     string            `json:"type"`             // text, long_text, rich_text, number, currency, percent, date, datetime, checkbox, picklist, multi_picklist, email, phone, url, lookup, stage, multi_lookup, duration, decimal
 	Lookup   string            `json:"lookup,omitempty"` // the object a lookup points at, or "*": its value names it, "Account:001"
 	Values   []string          `json:"values,omitempty"`
 	Under    map[string]string `json:"under,omitempty"`
@@ -302,7 +302,7 @@ func (b *Bundle) check() error {
 }
 
 // Types are the types a bundle's field may have.
-var Types = map[string]bool{"text": true, "long_text": true, "number": true, "currency": true, "percent": true, "date": true, "datetime": true,
+var Types = map[string]bool{"text": true, "long_text": true, "rich_text": true, "number": true, "currency": true, "percent": true, "date": true, "datetime": true,
 	"checkbox": true, "picklist": true, "multi_picklist": true, "email": true, "phone": true, "url": true, "lookup": true, "stage": true,
 	"multi_lookup": true, "duration": true, "decimal": true}
 

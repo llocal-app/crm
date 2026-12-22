@@ -654,7 +654,7 @@ func (e *Engine) DraftOutreach(ctx context.Context, v *base.Viewer, d Outreach) 
 			lines = append(lines, "", i18n.T("prospect.note_sources", "Pages read:").In(lang))
 		}
 		note, err := w.logActivity(Activity{Kind: "note", Records: []int64{d.Person}, Subject: i18n.T("prospect.note_subject", "Prospecting").In(lang),
-			Body: strings.Join(append(lines, d.Sources...), "\n")}, nil)
+			Body: base.Prose(strings.Join(append(lines, d.Sources...), "\n"))})
 		out.Note = note.Item
 		w.Events = append(w.Events, base.Event{Object: "prospect", ID: 0})
 		return err

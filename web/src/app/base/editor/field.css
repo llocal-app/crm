@@ -1,0 +1,15 @@
+.rf{display:block;min-width:0}
+.rf form{display:grid;gap:8px}
+.rf-f{display:flex;gap:6px}
+.rf-r{position:relative;margin:-6px -10px;padding:6px 10px;border-radius:var(--radius);transition:background var(--fast) var(--ease)}
+.rf-r.can{cursor:text}
+.rf .rf-r>.pen{inset:6px 6px auto auto;translate:none;opacity:0}
+.rf .rf-r:hover>.pen,.rf .rf-r>.pen:focus-visible{opacity:1}
+@media (hover:hover){.rf-r.can:hover{background:var(--wash)}}
+.rf-draft{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin:8px 0 0;font-size:var(--m);font-weight:var(--weight-medium)}
+.rf-draft button{min-height:24px;color:var(--accent-ink);cursor:pointer}
+.rf-theirs{display:grid;justify-items:start;gap:8px;padding:10px 12px;border-radius:var(--radius);background:var(--warn-wash)}
+.rf-theirs>p{margin:0}
+.rf-v{justify-self:stretch;padding:10px 12px;border-radius:9px;background:var(--surface)}
+.rf-by{display:inline-flex;align-items:center;gap:6px}
+@media (pointer:coarse){.rf-draft button{min-height:var(--tap)}.rf .rf-r>.pen{display:none}}

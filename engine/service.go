@@ -23,6 +23,22 @@ import (
 // are clocks (sla_timer), worked out in the hours they count whenever something happens to
 // the case, and read again from the hours whenever they are read.
 
+// casesNumbered finds the cases a text names by their numbers, as #1042.
+func (e *Engine) casesNumbered(ctx context.Context, q base.Queryer, keys []string) (map[string]int64, error) {
+	c, found := e.Catalog(), map[string]int64{}
+	for _, key := range keys {
+		for _, number := range c.Numbered(c.ByName["case"], key) {
+			var id int64
+			if err := q.QueryRowContext(ctx, `SELECT id FROM support_case WHERE number = ?`, number).Scan(&id); err == nil {
+				found[key] = id
+			} else if err != sql.ErrNoRows {
+				return nil, err
+			}
+		}
+	}
+	return found, nil
+}
+
 // services makes ready what cases, articles and mail need: the steps they take on every
 // write, and the jobs that fetch and send mail, warn of promises running out, close what was
 // solved and keep the clocks right.
@@ -41,6 +57,7 @@ func (e *Engine) services() {
 		}
 		return e.clocks(ctx, page, q.Fields)
 	}})
+	e.Keyed(base.Keys{Pattern: "#[1-9][0-9]{0,8}", Find: e.casesNumbered})
 	e.Trait("business_hours", base.Trait{Pick: "r.is_booking = 0"})
 	e.Landing("case", base.Landing{Landed: e.landed})
 	e.SetupParts("report_schedule", "email_template")
@@ -819,6 +836,7 @@ type Said struct {
 	Kind     string          `json:"kind"` // reply (ours, to the customer), customer (theirs), note (internal), moved (where a split took one of theirs)
 	Via      string          `json:"via"`  // email, web (the customer's page or a form), flow, or the item's own kind
 	Body     string          `json:"body"`
+	Doc      any             `json:"doc,omitempty"` // a note's document, where it says more than body
 	Subject  any             `json:"subject"`
 	At       string          `json:"occurred_at"`
 	By       any             `json:"created_by"`
@@ -857,19 +875,19 @@ func (e *Engine) CaseConversation(ctx context.Context, v *base.Viewer, id, befor
 		before = 1 << 62
 	}
 	out := &Conversation{Items: []Said{}}
-	byID := map[int64]*Said{}
+	byID, docs := map[int64]*Said{}, map[int64]string{}
 	var order []int64
-	err := base.Each(ctx, e.DB(), `SELECT i.id, i.kind, i.direction, i.is_public, i.body, nullif(coalesce(i.subject, ''), ''), i.occurred_at, i.created_by, u.name, i.created_through, i.delivery,
+	err := base.Each(ctx, e.DB(), `SELECT i.id, i.kind, i.direction, i.is_public, i.body, i.doc, nullif(coalesce(i.subject, ''), ''), i.occurred_at, i.created_by, u.name, i.created_through, i.delivery,
 		s.id, (SELECT json_group_array(json_object('id', m.user_id, 'name', mu.name)) FROM item_mention m JOIN _user mu ON mu.id = m.user_id WHERE m.item_id = i.id),
 		(SELECT g.kind FROM mailbox b JOIN connection n ON n.id = b.connection_id JOIN integration g ON g.id = n.integration_id WHERE b.id = i.mailbox_id)
 		FROM conversation_link l JOIN support_case s ON s.conversation_id = l.conversation_id JOIN item i ON i.conversation_id = l.conversation_id LEFT JOIN _user u ON u.id = i.created_by
 		WHERE l.record_id = ? AND l.reason = 'case' AND i.id < ? ORDER BY i.id DESC LIMIT ?`, []any{id, before, limit + 1}, func(rows *sql.Rows) error {
 		var s Said
 		var kind string
-		var direction, delivery, system sql.NullString
+		var direction, delivery, system, doc sql.NullString
 		var public bool
 		var mentions string
-		if err := rows.Scan(&s.ID, &kind, &direction, &public, &s.Body, &s.Subject, &s.At, &s.By, &s.ByName, &s.Through, &delivery, &s.Case, &mentions, &system); err != nil {
+		if err := rows.Scan(&s.ID, &kind, &direction, &public, &s.Body, &doc, &s.Subject, &s.At, &s.By, &s.ByName, &s.Through, &delivery, &s.Case, &mentions, &system); err != nil {
 			return err
 		}
 		s.Mentions, s.To, s.Cc, s.Files = json.RawMessage(mentions), []string{}, []string{}, []base.FileInfo{}
@@ -896,10 +914,21 @@ func (e *Engine) CaseConversation(ctx context.Context, v *base.Viewer, id, befor
 			out.Earlier = order[len(order)-1]
 		}
 		byID[s.ID] = &s
+		if doc.Valid {
+			docs[s.ID] = doc.String
+		}
 		return nil
 	})
 	if err != nil {
 		return nil, err
+	}
+	for item, doc := range docs {
+		if byID[item].Doc, err = e.RichFor(ctx, v, doc); err != nil {
+			return nil, err
+		}
+		if markdown, ok := byID[item].Doc.(string); ok {
+			byID[item].Body, byID[item].Doc = markdown, nil
+		}
 	}
 	lines, err := e.movedLines(ctx, v, id, out.Earlier, before, byID)
 	if err != nil || len(order) == 0 {
@@ -951,7 +980,7 @@ func (e *Engine) CaseConversation(ctx context.Context, v *base.Viewer, id, befor
 // saved reply whose steps to apply, all in one act.
 type Submission struct {
 	Kind     string         `json:"kind"` // reply, note, or empty
-	Body     string         `json:"body"`
+	Body     base.Prose     `json:"body"`
 	Cc       []string       `json:"cc"`
 	Files    []int64        `json:"file_ids"` // files already on the case, sent with a reply
 	Mentions []int64        `json:"mentions"` // colleagues named in a note
@@ -972,7 +1001,7 @@ type Submitted struct {
 // Submit answers a case: the reply or note, the status, the saved reply's fields, tags and
 // assignment, and any other fields, in one transaction, or none of it.
 func (e *Engine) Submit(ctx context.Context, v *base.Viewer, id int64, s Submission) (*Submitted, error) {
-	s.Body, s.Kind = strings.TrimSpace(s.Body), strings.TrimSpace(s.Kind)
+	s.Body, s.Kind = base.Prose(strings.TrimSpace(string(s.Body))), strings.TrimSpace(s.Kind)
 	switch {
 	case v == nil || v.ID == 0:
 		return nil, refuse(403, "Only someone signed in answers a case.")
@@ -980,7 +1009,9 @@ func (e *Engine) Submit(ctx context.Context, v *base.Viewer, id int64, s Submiss
 		return nil, &base.Error{Status: 400, Fields: []base.FieldError{{Field: "kind", Text: "Send a reply or a note."}}}
 	case s.Kind != "" && s.Body == "":
 		return nil, &base.Error{Status: 400, Fields: []base.FieldError{{Field: "body", Text: "Write the " + s.Kind + "."}}}
-	case len(s.Body) > 32<<10:
+	case s.Kind == "reply" && strings.HasPrefix(string(s.Body), `{"`) && json.Valid([]byte(s.Body)):
+		return nil, &base.Error{Status: 400, Fields: []base.FieldError{{Field: "body", Text: "A reply is plain text."}}}
+	case s.Kind == "reply" && len(s.Body) > 32<<10:
 		return nil, &base.Error{Status: 400, Fields: []base.FieldError{{Field: "body", Text: "Keep it under 32 KB."}}}
 	case s.Kind == "" && s.Status == "" && len(s.Values) == 0 && s.Macro == 0:
 		return nil, refuse(400, "Write a reply or a note, or pick a status.")
@@ -996,17 +1027,10 @@ func (e *Engine) Submit(ctx context.Context, v *base.Viewer, id int64, s Submiss
 			return nil, &base.Error{Status: 400, Fields: []base.FieldError{{Field: "cc", Text: address + " is not an email address."}}}
 		}
 	}
-	mentioned := map[int64]*base.Viewer{}
-	for _, m := range s.Mentions {
-		var err error
-		if mentioned[m], err = e.People(ctx, m); err != nil && err != sql.ErrNoRows {
-			return nil, err
-		}
-	}
 	got := &Submitted{}
 	err := e.write(ctx, v, func(w *work) error {
 		w.Join()
-		o, row, err := w.Mine("case", id)
+		_, row, err := w.Mine("case", id)
 		if err != nil {
 			return err
 		}
@@ -1061,30 +1085,24 @@ func (e *Engine) Submit(ctx context.Context, v *base.Viewer, id int64, s Submiss
 		}
 		switch s.Kind {
 		case "note":
-			for _, m := range s.Mentions {
-				if err := w.Mentionable(m, mentioned[m], []int64{id}, map[int64]*base.Object{id: o}); err != nil {
-					return err
-				}
-			}
-			item, err := w.say(k.conversation, said{kind: "note", at: w.Now, body: s.Body})
+			body, err := w.Reads(s.Body)
 			if err != nil {
 				return err
 			}
-			got.Item = item
-			once := fmt.Sprint("item:", item)
-			for _, m := range s.Mentions {
-				if err := w.Exec(`INSERT INTO item_mention (item_id, user_id) VALUES (?, ?) ON CONFLICT DO NOTHING`, item, m); err != nil {
-					return err
-				}
-				if err := w.Notify(m, "mentioned", id, once); err != nil {
-					return err
-				}
+			if len(body.Text) > 32<<10 {
+				return &base.Error{Status: 400, Fields: []base.FieldError{{Field: "body", Text: "Keep it under 32 KB."}}}
 			}
-			if err := w.TellFollowers([]int64{id}, "followed", once); err != nil {
+			if got.Item, err = w.say(k.conversation, said{kind: "note", at: w.Now, body: body.Text}); err != nil {
+				return err
+			}
+			if err := w.Takes(got.Item, body, s.Mentions, []int64{id}); err != nil {
+				return err
+			}
+			if err := w.TellFollowers([]int64{id}, "followed", fmt.Sprint("item:", got.Item)); err != nil {
 				return err
 			}
 		case "reply":
-			if got.Item, got.Mail, got.Says, err = w.reply(k, "", s.Body, s.Cc, s.Files, "case_reply"); err != nil {
+			if got.Item, got.Mail, got.Says, err = w.reply(k, "", string(s.Body), s.Cc, s.Files, "case_reply"); err != nil {
 				return err
 			}
 			var replied, policy, first any

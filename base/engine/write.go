@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/llocal-app/crm/base/i18n"
+	"github.com/llocal-app/crm/base/rich"
 )
 
 type Change struct {
@@ -329,6 +330,13 @@ func (w *Work) Update(object string, id int64, input, was map[string]any) error 
 	ch := &Change{Object: o, ID: id, Old: old, Values: maps.Clone(old), Columns: map[string]any{}, Viewer: w.V, Work: w, input: input}
 	w.take(ch, input)
 	for _, f := range o.Fields {
+		if f.Type == "rich_text" && ch.Changed(f.Name) {
+			if same, err := w.sameRich(ch.Values[f.Name], old[f.Name]); err != nil {
+				return err
+			} else if same {
+				ch.Values[f.Name] = old[f.Name]
+			}
+		}
 		if f.manual != nil && old[f.manual.Name] == int64(0) && ch.Changed(f.Name) {
 			of := w.C.ByName[f.Rollup.Object]
 			return RefusingOn(f.Name, i18n.T("record.rolled_up", "This {object, lower}’s {field, lower} is its {parts, lower}’ total. Change a {part, lower} to change it.",
@@ -353,8 +361,20 @@ func (w *Work) Update(object string, id int64, input, was map[string]any) error 
 				is = nil
 			}
 		}
-		if !Same(seen, is) && !Same(ch.Values[name], old[name]) {
-			clashes = append(clashes, Wrong(name, i18n.T("record.changed", "{field} was changed while you were editing: it is now {value}. Check it, then save again.", "field", f.Label, "value", fmt.Sprint(cmpAny(Shown(f, is), "blank")))))
+		same, now := Same(seen, is), Shown(f, is)
+		if f.Type == "rich_text" && now != nil {
+			if same, err = w.sameRich(seen, is); err != nil {
+				return err
+			}
+			doc := rich.Stored(Str(is))
+			called, err := names(w.Ctx, w.Tx, doc)
+			if err != nil {
+				return err
+			}
+			now = excerpt(doc.Plain(called), nil)
+		}
+		if !same && !Same(ch.Values[name], old[name]) {
+			clashes = append(clashes, Wrong(name, i18n.T("record.changed", "{field} was changed while you were editing: it is now {value}. Check it, then save again.", "field", f.Label, "value", fmt.Sprint(cmpAny(now, "blank")))))
 		}
 	}
 	if len(clashes) > 0 {
@@ -577,6 +597,13 @@ func (w *Work) settle(ch *Change) error {
 	}
 	if err := w.told(ch, changed); err != nil {
 		return err
+	}
+	for _, f := range changed {
+		if f.Type == "rich_text" {
+			if err := w.namedIn(ch, f); err != nil {
+				return err
+			}
+		}
 	}
 	if err := w.started(ch); err != nil {
 		return err
@@ -1048,6 +1075,7 @@ func (e *Engine) History(ctx context.Context, v *Viewer, object string, id int64
 				return nil
 			}
 			p.Field, p.Label = f.Name, f.Label
+			p.Old, p.New = f.asWords(p.Old), f.asWords(p.New)
 			if f.Of != nil || e.traits[object].History {
 				p.Added, p.Gone = f.moves(p.Old, p.New)
 			}

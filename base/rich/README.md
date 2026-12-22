@@ -3,7 +3,10 @@
 A description, a comment or a long field is stored as one JSON document in ProseMirror's shape:
 `type`, `attrs`, `content`, `text`, `marks`. `Read` checks every document that comes from outside: it
 refuses a node, a mark or a link it does not know, drops attributes that are not the node's own, and gives
-back what to store. A document is at most 1 MB and 50 parts deep.
+back what to store. A document is at most 1 MB and 50 parts deep. `From` takes what a person or an agent
+sends: a document, a web page's HTML, or Markdown, whose lines stay lines as in a note (`FromLines`);
+`FromMarkdown` runs them on, as in a file. `Stored` reads a column, which may hold the HTML kept
+before there were documents.
 
 | Node | Holds | Attributes | In Markdown |
 |---|---|---|---|
@@ -15,7 +18,7 @@ back what to store. A document is at most 1 MB and 50 parts deep.
 | `listItem`, `taskItem` | blocks | `done` on a task | `- [x] sent` |
 | `codeBlock` | `text` with no marks | `language` | a fence |
 | `blockquote` | blocks | | `> said` |
-| `panel` | blocks | `kind`: info, note, success, warning, error | `> [!NOTE]`, `IMPORTANT`, `TIP`, `WARNING`, `CAUTION` |
+| `panel` | blocks | `kind`: info, note, success, warning, error, decision | `> [!NOTE]`, `IMPORTANT`, `TIP`, `WARNING`, `CAUTION`, `DECISION` |
 | `expand` | blocks | `title` | `<details><summary>Title</summary>` |
 | `rule` | | | `---` |
 | `table` | `tableRow` | | a table |
@@ -27,14 +30,15 @@ back what to store. A document is at most 1 MB and 50 parts deep.
 |---|---|---|
 | `text` | | |
 | `hardBreak` | | a line ending in `\` |
-| `mention` | `person`, or `name` for someone who is not a person here | `[@Ana Silva](mention:12)` |
+| `mention` | `person`, `team`, or `name` for someone who is neither here | `[@Ana Silva](mention:12)`, `[@Billing](mention:team-3)` |
 | `date` | `day`, as 2026-12-31 | `[2026-12-31](date:2026-12-31)` |
 | `status` | `text`, `color`: neutral, purple, blue, red, yellow, green | `[In review](status:blue)` |
 | `file` | `file`, `name` | `[log.txt](file:7)` |
 
 Marks, from the outside in: `link` (`href`: http, https, mailto or tel), `strong`, `em`, `underline`,
-`strike`, `sub`, `sup`, `code`. An emoji is its own character. A record's key, such as PAY-12, is plain
-text: `Keys` finds it, and `HTML` links it where `View.Key` knows its address.
+`strike`, `sub`, `sup`, `color` (`color`, as a status has; `<font color="red">`), `code`. An emoji is its own character. A record's key, such as PAY-12, is plain
+text: `Keys` finds it by the pattern an app's keys have (`Keyed`), and `HTML` links it where `View.Key` knows its
+address.
 
-A mention holds the person's id, never their name, so whoever shows a document says what the person is
+A mention holds the person's or the team's id, never the name, so whoever shows a document says what they are
 called now.

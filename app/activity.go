@@ -28,7 +28,7 @@ func (a *api) activities() {
 			"record given and on also_on. who are the leads or contacts it was with; mentions are colleagues to tell, who must be able to read the record. task makes a " +
 			"follow-up task in the same act, about the same record and person. Answers the new activity's id and the task's. Mail is not sent this way.",
 		Input: app.Args(app.Object, "id integer: the record it is about, from find_records or search", "kind string: note, call or meeting",
-			"body? string: what was said, as plain text; a note needs it", "subject? string: a line that says what it was",
+			"body? string: what was said, as Markdown; a note needs it. "+app.Mentioning, "subject? string: a line that says what it was",
 			"occurred_at? string: when it happened, like 2026-12-05T15:04:05Z; now unless given", "direction? string: a call: out (the default) or in",
 			"outcome? string: a call: Reached, No answer, Left a message, or a few words", "duration_seconds? integer: how long the call or meeting took",
 			"who? integers: ids of the leads or contacts it was with", "also_on? integers: ids of other records to put it on as well",

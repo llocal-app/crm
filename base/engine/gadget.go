@@ -96,9 +96,7 @@ func (e *Engine) showing() {
 		Gadget{Kind: "note", Title: i18n.T("gadget.note", "Note"), About: i18n.T("gadget.note_about", "Words, links and lists, in Markdown"),
 			Inputs: []Question{{Name: "text", Label: i18n.T("gadget.text", "Text"), Type: "long_text", Required: true}},
 			Run: func(ctx context.Context, a *Asking) (any, error) {
-				return map[string]string{"html": rich.FromMarkdown(Str(a.Inputs["text"])).HTML(rich.View{
-					Person: func(id int64) string { return "" }, Day: func(day string) string { return day },
-					File: func(int64) (string, bool) { return "", false }, Key: func(string) string { return "" }})}, nil
+				return map[string]any{"doc": rich.FromMarkdown(Str(a.Inputs["text"]))}, nil
 			}})
 }
 

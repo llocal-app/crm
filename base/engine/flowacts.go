@@ -161,7 +161,7 @@ func doComment(d *Doing) error {
 		return nil
 	}
 	return d.e.Write(d.Ctx, d.V, func(w *Work) error {
-		_, err := w.Note(Note{Records: []int64{d.id}, Body: body}, Manner{Kind: "note"}, nil)
+		_, err := w.Note(Note{Records: []int64{d.id}, Body: Prose(body)}, Manner{Kind: "note"})
 		return err
 	})
 }

@@ -132,15 +132,18 @@ func (f *Field) decimal(v any) json.Number {
 }
 
 func (f *Field) plain(x string) string {
-	if f.As() == "decimal" {
+	switch f.As() {
+	case "decimal":
 		return fmt.Sprintf("(%s / %d.0)", x, power(f.places()))
+	case "rich_text":
+		return "rich_words(" + x + ")"
 	}
 	return x
 }
 
 func (f *Field) number(v any) any {
 	if v == nil || f.As() != "decimal" {
-		return v
+		return f.asWords(v)
 	}
 	x, _ := f.decimal(v).Float64()
 	return x

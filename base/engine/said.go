@@ -22,6 +22,8 @@ func (c *Catalog) Said(ctx context.Context, q Queryer, f *Field, v any) string {
 		return grouped(fmt.Sprint(v))
 	case "percent":
 		return fmt.Sprint(v) + "%"
+	case "rich_text":
+		return plainly(Str(v))
 	case "checkbox":
 		if v == int64(0) || v == false {
 			return "No"

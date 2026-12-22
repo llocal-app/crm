@@ -48,7 +48,7 @@ const (
 	Record = "id integer: the record's id, from find_records or search"
 	Values = "values object: the fields to set, by name, as describe_{name} lists them for the object. Money is a whole number of the currency's smallest unit (1250 for 12.50), " +
 		"a date is 2026-12-05, a time is 2026-12-05T15:04:05Z, yes or no is true or false, a picklist is one of its values, a lookup is the id of the record it points at, " +
-		"a stage is its name. null empties a field"
+		"a stage is its name, a rich text is Markdown. null empties a field"
 )
 
 func (a *App) recordTools(on shared) {

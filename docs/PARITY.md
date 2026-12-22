@@ -142,6 +142,8 @@ file in `web/e2e/`.
 | Recurring tasks | S | Done | `TestTasks`, `tasks.spec` |
 | Log a call, meeting or note | S H | Done | `base/engine/talk.go`; `TestActivitiesThroughTheAPI`, `record.spec`. A call and its follow-up in one act, and the open call task with the person called ticked by it, which a press leaves open |
 | Change or delete a logged activity | S H | Done | `base/engine/talk.go`, `base/engine/talkbin.go`, `crm/timeline.ts`; `TestATimelineShowsEachKindInOrder`, `TestNobodyReadsAPrivateDealsNotesAnotherWay`, `firstday.spec`. A note's, call's or meeting's words, from its line's "…", by whoever wrote it or an Admin; deleted, it waits 30 days in the Recycle Bin and comes back whole. Mail is not changed |
+| Notes in rich text | S Z H | Done | `base/web/editor`, `base/engine/prose.go`; `TestARichField`, `editor.spec`. Headings, lists, checklists that tick in place, tables, code, quotes, panels, folds, links, dates, status marks, mentions of a person or a team, emoji, pictures and files; Markdown as it is typed and pasted; a case's number becomes its link; a draft is kept until it is saved. An agent or a key gives and takes Markdown |
+| React to a note, link to it, read the oldest first | S Z H | Done | `base/web/talk`; `editor.spec` |
 | An event's clash said before it is saved | S H | Done | `crm/form.ts`; `firstday.spec`. The person's own events at the same time, under its end; a moved start keeps its length |
 | Calendar by day, week and month | S H | Done | `TestTheCalendar`, `calendar.spec` |
 | Invite people to an event | S H | Partly | attendees kept and shown; no invitation goes out |
@@ -193,7 +195,7 @@ file in `web/e2e/`.
 | Teams as queues | S Z H | Done | `engine/routing.go` `CaseTeams`, `desk.ts`; `teams.spec`. A team that holds cases is a queue: the queue's switch shows it, mailboxes and forms send to it, and a case nobody has offers Take on its row and on the case, with Undo, saying who was a moment sooner (`TestTakeAndWhoMaySetSkills`) |
 | Escalation rules | S Z | Done | ready-made flow "Escalate a case left waiting"; `TestTheReadyMadeFlows`. A flow, by whole days |
 | Public reply and internal note | S Z H | Done | `TestTheSupportDesk`, `desk.spec` |
-| Files on a reply | S Z H | Partly | on a reply, up to 10; not on a note |
+| Files on a reply or a note | S Z H | Done | on a reply, up to 10, and in a note, where a picture is shown |
 | Copies (CC) and followers | Z H | Done | `crm/reply.ts`, `base/app/screens.go`. CC is per reply |
 | Saved replies with placeholders, own or shared | S Z H | Done | `engine/macro.go`; `TestTheReplyBox`, `desk.spec`. Each says in words whom it is shared with; a page of their own (`saved-replies.ts`) lists, makes and changes them outside a case (`deskday.spec`); one made from a reply goes into that reply, and the menu opens by the reply box every time (`deskday3.spec`) |
 | Saved replies that also set the status, fields, tags, a person and a team | Z H | Done | applied in the reply's own save; `TestADeskAnAgentFromAnotherFinds`, `deskday.spec` |
@@ -251,7 +253,7 @@ file in `web/e2e/`.
 
 | Line | From | Mark | Where, and how it differs |
 |---|---|---|---|
-| Articles in rich text | S Z H | Partly | bold, headings, lists, links; no images, tables or files |
+| Articles in rich text | S Z H | Partly | everything a note has but pictures and files |
 | Versions with what changed | S Z | Partly | versions and word diffs (`knowledge.spec`); no restore of an old one |
 | Draft, publish, unpublish | S Z H | Done | `TestTheHelpCenter` |
 | Review before publishing | S Z | Missing | |
@@ -607,11 +609,11 @@ meet them.
 - Event invitations are not sent
 - The queue's clock ring ignores working hours; a breach can only notify
 - Solved-to-closed days cannot be set
-- Notes take no files; the case form takes no file
+- The case form takes no file
 - Ratings are good or bad only
 - Viewers cannot add a note
 - Search does not read notes, calls or replies
-- Articles: no images or tables, no restore of a version, one level of category
+- Articles: no images, no restore of a version, one level of category
 - Setup audit misses forms, saved replies, shared views, imports, pulls and exports
 - Undo from history only for agents' changes
 - Export carries no secret (connections are made again) and no people, teams or roles (llocal's); a pipeline's stages are matched by name when it loads back, not made

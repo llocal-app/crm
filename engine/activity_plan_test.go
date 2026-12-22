@@ -146,7 +146,7 @@ func TestActivityPlansOnALargeFile(t *testing.T) {
 			return e.BellSQL(&base.Viewer{ID: 7}, "count(*)", "notification", " AND n.read_at IS NULL")
 		}, "notification_unread", fast},
 		{"a record's followers", func() (string, []any) { return base.FollowersSQL, []any{140001} }, "", fast},
-		{"a record's files", func() (string, []any) { return base.FilesSQL, []any{1005} }, "file_record", fast},
+		{"a record's files", func() (string, []any) { return e.FilesSQL(&base.Viewer{ID: 7}), []any{1005} }, "file_record", fast},
 		{"a list by a tag", list(manager, base.Query{Object: "account", Tag: "tag 7"}), "record_tag_tag", fast},
 		{"what came due", func() (string, []any) {
 			return dueSQL, []any{"2026-12-05T11:55:00Z", "2026-12-05T12:00:00Z", "2026-12-04", "2026-12-06"}

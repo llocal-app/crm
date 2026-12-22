@@ -76,7 +76,7 @@ func (a *App) seenAs(ctx context.Context, number int64, name, email, agent strin
 	}
 	v := &engine.Viewer{ID: number, Name: name, Email: email, Roles: roles, Admin: owner || slices.Contains(roles, "admin"), Through: agent}
 	var teams, mates string
-	if err := a.DB.QueryRowContext(ctx, `SELECT (SELECT json_group_array(group_id) FROM _user_group WHERE user_id = ?1),
+	if err := a.E.Reader(ctx).QueryRowContext(ctx, `SELECT (SELECT json_group_array(group_id) FROM _user_group WHERE user_id = ?1),
 		(SELECT json_group_array(DISTINCT b.user_id) FROM _user_group a JOIN _user_group b ON b.group_id = a.group_id AND b.user_id <> ?1 WHERE a.user_id = ?1)`,
 		number).Scan(&teams, &mates); err != nil {
 		return nil, err
@@ -145,7 +145,7 @@ func (a *App) colleagues(ctx context.Context, typed string) ([]Place, error) {
 func (a *App) person(ctx context.Context, id int64) (*engine.Viewer, error) {
 	var name, email, held string
 	var owner bool
-	if err := a.DB.QueryRowContext(ctx, `SELECT name, email, is_owner, (SELECT json_group_array(role) FROM _user_role WHERE user_id = _user.id) FROM _user WHERE id = ?`, id).
+	if err := a.E.Reader(ctx).QueryRowContext(ctx, `SELECT name, email, is_owner, (SELECT json_group_array(role) FROM _user_role WHERE user_id = _user.id) FROM _user WHERE id = ?`, id).
 		Scan(&name, &email, &owner, &held); err != nil {
 		return nil, err
 	}

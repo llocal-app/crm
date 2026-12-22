@@ -4,12 +4,13 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"html"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
 
 	base "github.com/llocal-app/crm/base/engine"
+	"github.com/llocal-app/crm/base/rich"
 )
 
 // Knowledge: articles are records, edited as a draft and published as numbered versions.
@@ -59,7 +60,7 @@ func (e *Engine) edited(ctx context.Context, page *base.Page) error {
 		var id int64
 		var title, body, seenTitle, seenBody string
 		err := rows.Scan(&id, &title, &body, &seenTitle, &seenBody)
-		at[id]["is_edited"] = title != seenTitle || base.Sanitize(body) != seenBody
+		at[id]["is_edited"] = title != seenTitle || !sameDraft(body, seenBody)
 		return err
 	})
 }
@@ -72,13 +73,13 @@ func (e *Engine) Publish(ctx context.Context, v *base.Viewer, id int64) error {
 		if err != nil {
 			return err
 		}
-		if strings.TrimSpace(base.AnyTag.ReplaceAllString(base.Str(row["body"]), "")) == "" {
+		if base.Str(row["body"]) == "" || rich.Stored(base.Str(row["body"])).Empty() {
 			return &base.Error{Status: 400, Fields: []base.FieldError{{Field: "body", Text: "Write the article before publishing it."}}}
 		}
 		var version int64
 		if err := w.Tx.QueryRowContext(w.Ctx, `INSERT INTO article_version (article_id, number, title, body, created_at, created_by)
 			VALUES (?1, (SELECT coalesce(max(number), 0) + 1 FROM article_version WHERE article_id = ?1), ?, ?, ?, ?) RETURNING id`,
-			id, base.Str(row["title"]), base.Sanitize(base.Str(row["body"])), w.Now, w.Me()).Scan(&version); err != nil {
+			id, base.Str(row["title"]), row["body"], w.Now, w.Me()).Scan(&version); err != nil {
 			return err
 		}
 		if err := w.Exec(`UPDATE article SET published_version_id = ?, published_at = ? WHERE id = ?`, version, w.Now, id); err != nil {
@@ -105,7 +106,7 @@ type Version struct {
 	ID        int64  `json:"id"`
 	Number    int64  `json:"number"`
 	Title     string `json:"title"`
-	Body      string `json:"body"`
+	Body      any    `json:"body"`
 	At        string `json:"created_at"`
 	By        any    `json:"created_by"`
 	ByName    any    `json:"created_by.name"`
@@ -123,11 +124,17 @@ func (e *Engine) ArticleVersions(ctx context.Context, v *base.Viewer, id int64) 
 	err := base.Each(ctx, e.DB(), `SELECT av.id, av.number, av.title, av.body, av.created_at, av.created_by, u.name, a.published_version_id IS av.id FROM article_version av
 		JOIN article a ON a.id = av.article_id LEFT JOIN _user u ON u.id = av.created_by WHERE av.article_id = ? ORDER BY av.number DESC LIMIT 100`, []any{id}, func(rows *sql.Rows) error {
 		var x Version
-		err := rows.Scan(&x.ID, &x.Number, &x.Title, &x.Body, &x.At, &x.By, &x.ByName, &x.Published)
-		x.Title, x.Body = seen("title", x.Title), seen("body", x.Body)
+		var body string
+		err := rows.Scan(&x.ID, &x.Number, &x.Title, &body, &x.At, &x.By, &x.ByName, &x.Published)
+		x.Title, x.Body = seen("title", x.Title), seen("body", body)
 		out = append(out, x)
 		return err
 	})
+	for i := range out {
+		if err == nil && out[i].Body != "" {
+			out[i].Body, err = e.RichFor(ctx, v, out[i].Body.(string))
+		}
+	}
 	return out, err
 }
 
@@ -180,11 +187,23 @@ func (e *Engine) InsertArticle(ctx context.Context, v *base.Viewer, id int64) (*
 	return &out, nil
 }
 
-var blockEnd = regexp.MustCompile(`(?i)</(p|li|h[1-6]|div|blockquote)>|<br\s*/?>`)
+// asPage is an article's draft as its readers get it. A stranger is given no file, so one is only its name.
+func asPage(body string) string {
+	if body == "" {
+		return ""
+	}
+	return rich.Stored(body).HTML(rich.View{
+		Name: func(a rich.Attrs) string { return a.Name }, Day: func(day string) string { return day }, File: func(int64) (string, bool) { return "", false },
+	})
+}
 
-// plain is rich text as plain text: a line for each block.
-func plain(rich string) string {
-	text := html.UnescapeString(base.AnyTag.ReplaceAllString(blockEnd.ReplaceAllString(rich, "\n"), ""))
+func sameDraft(a, b string) bool {
+	return reflect.DeepEqual(rich.Stored(a), rich.Stored(b))
+}
+
+// plain is an article's words: a line for each block.
+func plain(body string) string {
+	text := rich.Stored(body).Plain(func(a rich.Attrs) string { return a.Name })
 	var lines []string
 	for _, l := range strings.Split(text, "\n") {
 		if l = strings.TrimSpace(l); l != "" {
@@ -245,9 +264,8 @@ func (e *Engine) published(ctx context.Context, where string, args ...any) ([]He
 			if err := rows.Scan(&version, &title, &body); err != nil {
 				return err
 			}
-			body = base.Sanitize(body)
 			words := plain(body)
-			e.read.Store(version, [3]string{body, strings.ToLower(title + " " + words), wholeWords(words, 160)})
+			e.read.Store(version, [3]string{asPage(body), strings.ToLower(title + " " + words), wholeWords(words, 160)})
 			return nil
 		})
 	}

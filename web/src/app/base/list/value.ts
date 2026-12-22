@@ -2,6 +2,7 @@ import { NgComponentOutlet } from '@angular/common';
 import { Component, Type, computed, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Api, Field, Rec } from '../api';
+import { Doc, plain } from '../editor/doc';
 import { age, called, daysTo, hourSpan, list, num, stalled, until, when } from '../format';
 import { t } from '../i18n';
 import { app } from '../manifest';
@@ -48,7 +49,7 @@ export const deadline = /^(close|due|expiration|end)_date$|_due_at$/;
       @case ('phone') { <a class="lkv" [href]="'tel:' + v">{{ v }}</a> }
       @case ('url') { <a class="lkv" [href]="v" target="_blank" rel="noopener">{{ v }}</a> }
       @case ('pick') { <span class="pick"><app-swatch [c]="color()" />{{ label() }}</span> }
-      @case ('rich') { <span class="rich" [innerHTML]="v"></span> }
+      @case ('rich') { <span class="rich">{{ text(v) }}</span> }
       @default { {{ label() }} }
     }
   `,
@@ -67,6 +68,7 @@ export class ValueOf {
   protected readonly t = t;
   protected readonly stale = computed(() => stalled(this.rec()[this.field().name], this.api.stage(this.rec()['stage_id'])?.stall_days));
   protected readonly num = num;
+  protected text(doc: Doc) { return plain(doc, a => this.api.people().get(a['person']) ?? ''); }
   protected readonly called = called;
 
   protected readonly facts = computed(() => app.objects[this.object()]);

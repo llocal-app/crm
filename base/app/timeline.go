@@ -3,10 +3,13 @@ package app
 import (
 	"mime"
 	"net/http"
+	"net/url"
 	"strconv"
 	"time"
 
 	"github.com/llocal-app/crm/base/engine"
+	"github.com/llocal-app/crm/base/i18n"
+	"github.com/llocal-app/crm/base/rich"
 
 	"llocal.app/kit"
 )
@@ -17,6 +20,11 @@ func (a *App) timelineRoutes(on shared) {
 	on.Delete("/api/activities/{id}", a.As(a.deleteActivity))
 	on.Get("/api/activities/bin", a.As(a.binnedActivities))
 	on.Post("/api/activities/{id}/restore", a.As(a.restoreActivity))
+	on.Post("/api/activities/{id}/reactions", a.As(a.react))
+	on.Delete("/api/activities/{id}/reactions/{emoji}", a.As(a.unreact))
+	on.Get("/api/records/{object}/{id}/audiences", a.As(a.audiences))
+	on.Get("/api/names", a.As(a.names))
+	on.Post("/api/rich", a.As(a.rich))
 	on.Get("/api/records/{object}/{id}/timeline", a.As(a.timeline))
 	on.Post("/api/records/{object}/{id}/history/{change}/undo", a.As(a.undo))
 	on.Get("/api/notifications", a.As(a.bell))
@@ -54,14 +62,47 @@ func (a *App) note(v *engine.Viewer, r *http.Request) (any, error) {
 }
 
 func (a *App) changeActivity(v *engine.Viewer, r *http.Request) (any, error) {
+	var in engine.Edit
+	if err := Sent(r, &in); err != nil {
+		return nil, err
+	}
+	return nil, a.E.ChangeActivity(r.Context(), v, ID(r), in)
+}
+
+func (a *App) react(v *engine.Viewer, r *http.Request) (any, error) {
 	var in struct {
-		Subject *string `json:"subject"`
-		Body    *string `json:"body"`
+		Emoji string `json:"emoji"`
 	}
 	if err := Sent(r, &in); err != nil {
 		return nil, err
 	}
-	return nil, a.E.ChangeActivity(r.Context(), v, ID(r), in.Subject, in.Body)
+	return nil, a.E.React(r.Context(), v, ID(r), in.Emoji, true)
+}
+
+func (a *App) unreact(v *engine.Viewer, r *http.Request) (any, error) {
+	emoji, err := url.PathUnescape(r.PathValue("emoji"))
+	if err != nil {
+		return nil, engine.Refusing(http.StatusBadRequest, i18n.T("talk.emoji", "React with one emoji."))
+	}
+	return nil, a.E.React(r.Context(), v, ID(r), emoji, false)
+}
+
+func (a *App) audiences(v *engine.Viewer, r *http.Request) (any, error) {
+	return a.E.Audiences(r.Context(), v, r.PathValue("object"), ID(r))
+}
+
+func (a *App) names(v *engine.Viewer, r *http.Request) (any, error) {
+	return a.E.Names(r.Context(), v, Several(r, "of"))
+}
+
+func (a *App) rich(_ *engine.Viewer, r *http.Request) (any, error) {
+	var in struct {
+		Markdown string `json:"markdown"`
+	}
+	if err := Sent(r, &in); err != nil {
+		return nil, err
+	}
+	return rich.FromLines(in.Markdown), nil
 }
 
 func (a *App) deleteActivity(v *engine.Viewer, r *http.Request) (any, error) {
@@ -112,7 +153,7 @@ func (a *App) followers(v *engine.Viewer, r *http.Request) (any, error) {
 }
 
 func (a *App) readers(v *engine.Viewer, r *http.Request) (any, error) {
-	return a.E.Readers(r.Context(), v, r.PathValue("object"), ID(r))
+	return a.E.Readers(r.Context(), v, r.PathValue("object"), ID(r), r.URL.Query().Get("audience"))
 }
 
 func (a *App) files(v *engine.Viewer, r *http.Request) (any, error) {
@@ -120,7 +161,11 @@ func (a *App) files(v *engine.Viewer, r *http.Request) (any, error) {
 }
 
 func (a *App) addFile(v *engine.Viewer, r *http.Request) (any, error) {
-	return a.E.AddFile(r.Context(), v, r.PathValue("object"), ID(r), r.URL.Query().Get("name"), r.Body)
+	add := a.E.AddFile
+	if r.URL.Query().Get("draft") == "true" {
+		add = a.E.DraftFile
+	}
+	return add(r.Context(), v, r.PathValue("object"), ID(r), r.URL.Query().Get("name"), r.Body)
 }
 
 // Only an image shows in the page: nothing else is ever rendered, whatever it is called.
@@ -181,15 +226,25 @@ func (a *App) storage(v *engine.Viewer, r *http.Request) (any, error) {
 	return a.E.Storage(r.Context(), v)
 }
 
+const Mentioning = "[@Ana](mention:12) names the colleague whose number is 12 and tells them, [@Billing](mention:team-3) a team"
+
 func (a *App) timelineTools(on shared) {
 	on.Tool("POST /api/records/{object}/{id}/activities", kit.Tool{Name: "add_note", Title: "Write a note on a record",
 		Description: "Writes a note on a record's timeline, as the person, and on also_on too. mentions are colleagues to tell, who must be able to read the record. Answers its id.",
-		Input: Args(Object, Record, "body string: what it says, as plain text", "subject? string: a line that says what it is",
-			"also_on? integers: ids of other records to put it on as well", "mentions? integers: colleagues' numbers (owner_id values) to tell of it")})
+		Input: Args(Object, Record, "body string: what it says, as Markdown; "+Mentioning, "subject? string: a line that says what it is",
+			"also_on? integers: ids of other records to put it on as well", "mentions? integers: colleagues' numbers (owner_id values) to tell of it",
+			"audience? string: keep it to some of those who read the record: a key from list_audiences")})
+	on.Tool("GET /api/records/{object}/{id}/audiences", kit.Tool{Name: "list_audiences", Title: "Who a note may be kept to",
+		Description: "The groups of people the person is in that a note on this record may be kept to, each with its key and name. Empty: everyone who reads the record reads its notes.",
+		Input:       Args(Object, Record)})
+	on.Tool("POST /api/activities/{id}/reactions", kit.Tool{Name: "react", Title: "React to a note",
+		Description: "Puts one emoji on a note as the person.", Input: Args("id integer: the activity's id, from timeline", "emoji string: one emoji, like 👍")})
+	on.Tool("DELETE /api/activities/{id}/reactions/{emoji}", kit.Tool{Name: "remove_reaction", Title: "Take back a reaction",
+		Description: "Takes the person's own emoji off a note.", Input: Args("id integer: the activity's id, from timeline", "emoji string: the emoji to take off")})
 	on.Tool("PATCH /api/activities/{id}", kit.Tool{Name: "change_activity", Title: "Change a note",
 		Description: "Changes the words of a note or of anything else logged by hand: its subject or what was said. Only whoever wrote it may, or an Admin. " +
 			"Ask the person first.",
-		Input: Args("id integer: the activity's id, from timeline", "subject? string: the line that says what it was", "body? string: what was said, as plain text")})
+		Input: Args("id integer: the activity's id, from timeline", "subject? string: the line that says what it was", "body? string: what was said, as Markdown", "audience? string: whom it is kept to: a key from list_audiences, or empty for everyone who reads the record")})
 	on.Tool("DELETE /api/activities/{id}", kit.Tool{Name: "delete_activity", Title: "Delete a note",
 		Description: "Moves a note, or anything else logged by hand, to the Recycle Bin, where restore_activity brings it back for 30 days. Only whoever wrote it " +
 			"may, or an Admin. Ask the person first.",
@@ -203,7 +258,7 @@ func (a *App) timelineTools(on shared) {
 		Description: "Puts a deleted note back on the timelines it was on, as it was.", Input: Args("id integer: its id, from list_activity_bin")})
 	on.Tool("GET /api/records/{object}/{id}/timeline", kit.Tool{Name: "timeline", Title: "Read a record's timeline",
 		Description: "What was said and done on a record, and what is next: next is what is to come; past is " +
-			"newest first: what was said, and changes to its fields with who made them and through which agent. What came through a record under it names that record (via), and is left out when own is true. Each entry has its kind and at. " +
+			"newest first: what was said, and changes to its fields with who made them and through which agent. What came through a record under it names that record (via), and is left out when own is true. Each entry has its kind and at; body is Markdown. " +
 			"For more, pass after from the answer before.",
 		Input: Args(Object, Record, "kind? strings: only these kinds, as entries name theirs: note, change",
 			"own? boolean: the record's own only, without what came through the records under it",

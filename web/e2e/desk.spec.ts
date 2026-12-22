@@ -425,7 +425,7 @@ test('a note is another thing at a glance, a draft survives a reload, sending ca
   // A colleague is named by picking them: the note will tell Kai.
   await box(page, 'Internal note').pressSequentially('@Ka');
   await page.getByRole('option', { name: /Kai Wen/ }).click();
-  await expect(box(page, 'Internal note')).toHaveValue(/motor mount\. @Kai Wen $/);
+  await expect(box(page, 'Internal note')).toHaveText(/motor mount\. @Kai Wen $/);
   // The dock turns to the paper notes are on.
   await expect(page.locator('app-reply')).toHaveClass(/dk-note/);
   // (Its ground eases from white: asked until it has left it.)
@@ -435,7 +435,7 @@ test('a note is another thing at a glance, a draft survives a reload, sending ca
 
   // A reload, and what was being written is still there, still a note.
   await page.reload();
-  await expect(box(page, 'Internal note')).toHaveValue(/^The bearing was replaced in March/);
+  await expect(box(page, 'Internal note')).toHaveText(/^The bearing was replaced in March/);
   await expect(page.getByRole('radio', { name: 'Note' })).toBeChecked();
 
   // Sent with two presses of the key: it is written once. With no view to go on to, it stays.
@@ -444,7 +444,7 @@ test('a note is another thing at a glance, a draft survives a reload, sending ca
   const note = said(page).locator('.cs-m.inner');
   await expect(note).toContainText('The bearing was replaced in March');
   // The draft came through a reload, and it still names Kai: a mention is told by the note's words.
-  await expect(note.locator('.at')).toHaveText('@Kai Wen');
+  await expect(note.locator('.rt-at')).toHaveText('@Kai Wen');
   expect((await talk(own.kase.id)).find(i => i.kind === 'note').mentions.map((m: any) => m.name)).toEqual(['Kai Wen']);
   await expect(box(page)).toHaveValue('');
   expect((await talk(own.kase.id)).filter(i => i.kind === 'note')).toHaveLength(1);

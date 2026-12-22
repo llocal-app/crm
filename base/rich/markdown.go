@@ -22,12 +22,36 @@ var (
 
 const deepest = MaxDepth - 8
 
-func FromMarkdown(text string) Node {
+// kept is whether a paragraph's lines stay lines, as in what people type, or run on as in a file.
+type kept bool
+
+func FromMarkdown(text string) Node { return kept(false).doc(text) }
+
+func FromLines(text string) Node { return kept(true).doc(text) }
+
+func (k kept) doc(text string) Node {
 	text = strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\x00", "")
-	return Doc(read(strings.Split(text, "\n"), 1)...)
+	return Doc(k.read(strings.Split(text, "\n"), 1)...)
 }
 
-func read(lines []string, depth int) []Node {
+var broken = regexp.MustCompile(`(?:^|[^\\])(?:\\\\)*\\$|  $`)
+
+func (k kept) join(lines []string) string {
+	var b strings.Builder
+	for i, line := range lines {
+		b.WriteString(line)
+		if i == len(lines)-1 {
+			break
+		}
+		if bool(k) && !broken.MatchString(line) {
+			b.WriteByte('\\')
+		}
+		b.WriteByte('\n')
+	}
+	return b.String()
+}
+
+func (k kept) read(lines []string, depth int) []Node {
 	var nodes []Node
 	add := func(n ...Node) { nodes = append(nodes, n...) }
 	if depth > deepest {
@@ -64,15 +88,15 @@ func read(lines []string, depth int) []Node {
 			for open := opens(line); i < len(lines) && open > 0; i++ {
 				open += opens(lines[i])
 			}
-			add(expand(lines[from:i], depth))
+			add(k.expand(lines[from:i], depth))
 		case strings.HasPrefix(strings.TrimSpace(line), ">"):
 			for i < len(lines) && strings.HasPrefix(strings.TrimSpace(lines[i]), ">") {
 				i++
 			}
-			add(quoted(lines[from:i], depth))
+			add(k.quoted(lines[from:i], depth))
 		case item.MatchString(line):
 			var list Node
-			list, i = readList(lines, from, depth)
+			list, i = k.readList(lines, from, depth)
 			add(list)
 		case tabled(lines[from:]):
 			for i++; i < len(lines) && strings.Contains(lines[i], "|"); i++ {
@@ -82,7 +106,7 @@ func read(lines []string, depth int) []Node {
 			for i < len(lines) && !interrupts(lines[i:]) && !under.MatchString(lines[i]) {
 				i++
 			}
-			text := strings.Join(lines[from:i], "\n")
+			text := k.join(lines[from:i])
 			if i < len(lines) && under.MatchString(lines[i]) {
 				level := 1
 				if strings.Contains(lines[i], "-") {
@@ -105,7 +129,7 @@ func interrupts(lines []string) bool {
 		heading.MatchString(line) || fence.MatchString(line) || ruler.MatchString(line) || folded.MatchString(line) || tabled(lines)
 }
 
-func readList(lines []string, i, depth int) (Node, int) {
+func (k kept) readList(lines []string, i, depth int) (Node, int) {
 	var list Node
 	base := indent(lines[i])
 	for i < len(lines) {
@@ -138,7 +162,7 @@ func readList(lines []string, i, depth int) (Node, int) {
 			own = append(own, dedent(lines[i:next+1], len(m[0]))...)
 			i = next
 		}
-		entry.Content = filled(read(own, depth+2))
+		entry.Content = filled(k.read(own, depth+2))
 		list.Content = append(list.Content, entry)
 		if next := filledLine(lines, i); next < len(lines) && item.MatchString(lines[next]) {
 			i = next
@@ -154,7 +178,7 @@ func filledLine(lines []string, i int) int {
 	return i
 }
 
-func quoted(lines []string, depth int) Node {
+func (k kept) quoted(lines []string, depth int) Node {
 	inner := make([]string, len(lines))
 	for i, line := range lines {
 		inner[i] = strings.TrimPrefix(strings.TrimPrefix(strings.TrimSpace(line), ">"), " ")
@@ -162,11 +186,11 @@ func quoted(lines []string, depth int) Node {
 	if m := alert.FindStringSubmatch(inner[0]); m != nil {
 		for kind, name := range alerts {
 			if strings.EqualFold(name, m[1]) {
-				return Node{Type: "panel", Attrs: Attrs{Kind: kind}, Content: filled(read(inner[1:], depth+1))}
+				return Node{Type: "panel", Attrs: Attrs{Kind: kind}, Content: filled(k.read(inner[1:], depth+1))}
 			}
 		}
 	}
-	return Node{Type: "blockquote", Content: filled(read(inner, depth+1))}
+	return Node{Type: "blockquote", Content: filled(k.read(inner, depth+1))}
 }
 
 func opens(line string) int {
@@ -174,7 +198,7 @@ func opens(line string) int {
 	return strings.Count(line, "<details") - strings.Count(line, "</details>")
 }
 
-func expand(lines []string, depth int) Node {
+func (k kept) expand(lines []string, depth int) Node {
 	text := strings.Join(lines, "\n")
 	text = text[len(folded.FindString(text)):]
 	text = strings.TrimSuffix(strings.TrimSpace(text), "</details>")
@@ -183,7 +207,7 @@ func expand(lines []string, depth int) Node {
 		n.Attrs.Title = words(Node{Content: phrase(m[1])})
 		text = text[len(m[0]):]
 	}
-	n.Content = filled(read(strings.Split(text, "\n"), depth+1))
+	n.Content = filled(k.read(strings.Split(text, "\n"), depth+1))
 	return n
 }
 

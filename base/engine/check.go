@@ -17,6 +17,7 @@ import (
 
 	"github.com/llocal-app/crm/base/bundle"
 	"github.com/llocal-app/crm/base/i18n"
+	"github.com/llocal-app/crm/base/rich"
 )
 
 type Check struct {
@@ -721,8 +722,11 @@ func (e *Engine) sample(ctx context.Context, l *loader, om *ObjectMap, o *Object
 		} else if f.Name == "_name" {
 			want, p.Here = TextOf(raw), got[o.name.Name]
 		} else if v, err := c.shape(f, &maps[i], raw); err == nil && v != nil {
-			if want, _ = c.Value(f, v, false); f.As() == "decimal" {
+			switch want, _ = c.Value(f, v, false); {
+			case f.As() == "decimal":
 				want = Shown(f, want)
+			case f.Type == "rich_text" && want != nil:
+				want = rich.Stored(Str(want)).Markdown(unnamed)
 			}
 		}
 		have := got[f.Name]

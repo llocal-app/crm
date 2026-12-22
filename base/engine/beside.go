@@ -23,7 +23,7 @@ func (s *Select) beside(rec, path string) (*Field, string) {
 	case "followers.count":
 		return followersCount, fmt.Sprintf("(SELECT count(*) FROM follower f WHERE f.record_id = %s.id%s)", rec, s.following())
 	case "files.count":
-		return filesCount, fmt.Sprintf("(SELECT count(*) FROM file WHERE record_id = %s.id)", rec)
+		return filesCount, fmt.Sprintf("(SELECT count(*) FROM file f WHERE f.record_id = %s.id AND f.is_draft = 0 AND %s)", rec, s.ofFile())
 	case "viewed_at":
 		return viewedField, fmt.Sprintf("(SELECT viewed_at FROM recent_view WHERE record_id = %s.id AND user_id = %d)", rec, s.v.Self())
 	}

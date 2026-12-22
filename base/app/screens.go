@@ -70,7 +70,7 @@ func (a *App) catalog(v *engine.Viewer, r *http.Request) (any, error) {
 	}
 	return map[string]any{
 		"objects": objects, "pipelines": c.Pipelines, "tabs": c.Tabs, "company": c.Company,
-		"me": me, "alone": alone, "sample": sample,
+		"me": me, "alone": alone, "sample": sample, "keys": a.E.KeyPattern(),
 	}, nil
 }
 

@@ -220,6 +220,7 @@ func (s *Select) compare(x string, field *Field, f Filter) (string, error) {
 		if f.Op == "contains" {
 			pattern = "%" + pattern
 		}
+		x = field.plain(x)
 		cond = x + " LIKE " + s.Arg(pattern) + ` ESCAPE '\'`
 	case "includes":
 		cond = "instr(';' || " + x + " || ';', ';' || " + s.Arg(fmt.Sprint(f.Value)) + " || ';') > 0"

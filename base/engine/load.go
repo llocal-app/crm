@@ -13,6 +13,7 @@ import (
 	"maps"
 	"math/big"
 	"path"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -1270,11 +1271,13 @@ func (l *loader) item(w *Work, om *ObjectMap, s *staged, key string) error {
 	values := map[string]any{}
 	var on []int64
 	var problems []string
+	formatted := false
 	for _, fm := range om.Fields {
 		f := target(l.c, "activity", fm.To)
 		if f == nil {
 			continue
 		}
+		formatted = formatted || f.Name == "body" && slices.ContainsFunc(so.Fields, func(x bundle.Field) bool { return x.Name == fm.Source && x.Type == "rich_text" })
 		raw, ref := s.line.Fields[fm.Source], s.line.Refs[fm.Source]
 		if f.Name == "on" {
 			var sf bundle.Field
@@ -1354,12 +1357,20 @@ func (l *loader) item(w *Work, om *ObjectMap, s *staged, key string) error {
 		}
 	}
 	body := Str(values["body"])
-	if len(body) > 32<<10 {
-		cut := 32 << 10
+	whole := Reading{Text: body}
+	if formatted {
+		var err error
+		if whole, err = w.Reads(Prose(foreigners(body))); err != nil {
+			return err
+		}
+	}
+	body = whole.Text
+	if len(body) > noteMost {
+		cut := noteMost
 		for !utf8.RuneStart(body[cut]) {
 			cut--
 		}
-		body, s.note = body[:cut], "Its words were cut to 32 KB."
+		body, whole.Doc, s.note = body[:cut], nil, "Its words were cut to 32 KB."
 	}
 	author, _ := l.who(w, cmp.Or(s.line.CreatedBy, s.line.Owner))
 	err := w.within(w.Ctx, w.V, func(w *Work) error {
@@ -1383,8 +1394,8 @@ func (l *loader) item(w *Work, om *ObjectMap, s *staged, key string) error {
 			}
 			a.Conversation, _ = res.LastInsertId()
 		}
-		columns, marks, args := []string{"conversation_id", "kind", "direction", "is_public", "occurred_at", "duration_seconds", "outcome", "ref", "ref_key", "created_by", "created_through", "created_at", "body"},
-			"?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'import', ?, ?", []any{a.Conversation, a.Kind, a.Direction, a.Public, at, values["duration_seconds"], Nullable(Str(values["outcome"])), key, RefKey(key), NullID(author), w.Now, body}
+		columns, marks, args := []string{"conversation_id", "kind", "direction", "is_public", "occurred_at", "duration_seconds", "outcome", "ref", "ref_key", "created_by", "created_through", "created_at", "body", "doc"},
+			"?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'import', ?, ?, ?", []any{a.Conversation, a.Kind, a.Direction, a.Public, at, values["duration_seconds"], Nullable(Str(values["outcome"])), key, RefKey(key), NullID(author), w.Now, body, whole.Doc}
 		for _, f := range l.c.ByName["activity"].Fields {
 			if v, ok := values[f.Name]; ok && f.Custom {
 				columns, marks, args = append(columns, Ident(f.Column)), marks+", ?", append(args, v)
@@ -1627,6 +1638,18 @@ func Moment(text string) any {
 	return nil
 }
 
+// A person's or a file's number is another's in the system a document comes from.
+var foreign = regexp.MustCompile(`\]\(mention:[^)\s]+\)|!?\[((?:[^\]\\]|\\.)*)\]\(file:[^)]*\)`)
+
+func foreigners(text string) string {
+	return foreign.ReplaceAllStringFunc(text, func(m string) string {
+		if strings.HasPrefix(m, "](") {
+			return "](mention:)"
+		}
+		return foreign.FindStringSubmatch(m)[1]
+	})
+}
+
 func (c *Catalog) shape(f *Field, fm *FieldMap, raw any) (any, error) {
 	text := TextOf(raw)
 	if text == "" {
@@ -1682,6 +1705,8 @@ func (c *Catalog) shape(f *Field, fm *FieldMap, raw any) (any, error) {
 			}
 		}
 		return strings.Join(out, ";"), nil
+	case "rich_text":
+		return foreigners(text), nil
 	}
 	return text, nil
 }
