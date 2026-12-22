@@ -39,6 +39,12 @@ func (e *Engine) Sending(step func(context.Context, *Outgoing) (refused string, 
 	e.sending = append(e.sending, step)
 }
 
+func (e *Engine) Post(ctx context.Context, q Queryer, purpose string, l Letter) error {
+	_, err := q.ExecContext(ctx, `INSERT INTO outbox (purpose, user_id, to_addresses, subject, body, notification_id, created_at, send_at) VALUES (?, ?, json_array(?), ?, ?, ?, ?7, ?7)`,
+		purpose, l.From, l.To, l.Subject, l.Body, l.Notice, e.Stamp())
+	return err
+}
+
 func (e *Engine) mail() {
 	e.mailSystems()
 	e.Repeat("send_mail", e.sendMail, e.In(time.Minute))

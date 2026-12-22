@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/llocal-app/crm/base/app"
 	base "github.com/llocal-app/crm/base/engine"
 
 	"github.com/llocal-app/crm/base/i18n"
@@ -27,7 +28,7 @@ func (a *api) addProducts(v *base.Viewer, r *http.Request) (any, error) {
 	var in struct {
 		Lines []map[string]any `json:"lines"`
 	}
-	if err := sent(r, &in); err != nil {
+	if err := app.Sent(r, &in); err != nil {
 		return nil, err
 	}
 	if len(in.Lines) == 0 || len(in.Lines) > 200 {
@@ -37,7 +38,7 @@ func (a *api) addProducts(v *base.Viewer, r *http.Request) (any, error) {
 	if strings.HasPrefix(r.URL.Path, "/api/quotes/") {
 		object = "quote"
 	}
-	ctx, parent, opportunity := r.Context(), id(r), id(r)
+	ctx, parent, opportunity := r.Context(), app.ID(r), app.ID(r)
 	if object == "quote" {
 		got, err := a.e.Get(ctx, v, "quote", parent, []string{"opportunity_id"})
 		if err != nil {
@@ -132,7 +133,7 @@ func (a *api) lines(ctx context.Context, v *base.Viewer, object string, id int64
 		return nil, err
 	}
 	child, _ := a.e.Catalog().Object(object + "_line_item")
-	page, err := a.e.List(ctx, v, base.Query{Object: child.Name, Fields: a.shown(v, child, lineFields...), Sort: []string{"position"}, Limit: 200,
+	page, err := a.e.List(ctx, v, base.Query{Object: child.Name, Fields: a.Shown(v, child, lineFields...), Sort: []string{"position"}, Limit: 200,
 		Filters: []base.Filter{{Field: map[string]string{"opportunity": "opportunity_id", "quote": "quote_id"}[object], Op: "=", Value: id}}})
 	if err != nil {
 		return nil, err
@@ -148,10 +149,10 @@ func (a *api) makeQuote(v *base.Viewer, r *http.Request) (any, error) {
 	var in struct {
 		Values map[string]any `json:"values"`
 	}
-	if err := sent(r, &in); err != nil {
+	if err := app.Sent(r, &in); err != nil {
 		return nil, err
 	}
-	ctx, opportunity := r.Context(), id(r)
+	ctx, opportunity := r.Context(), app.ID(r)
 	deal, err := a.lines(ctx, v, "opportunity", opportunity)
 	if err != nil {
 		return nil, err
@@ -159,7 +160,7 @@ func (a *api) makeQuote(v *base.Viewer, r *http.Request) (any, error) {
 	o := deal["opportunity"].(map[string]any)
 	values := map[string]any{"name": o["name"], "opportunity_id": opportunity, "expiration_date": a.e.Now().In(a.e.Catalog().Zone()).AddDate(0, 0, 30).Format(time.DateOnly)}
 	var terms sql.NullString
-	if err := a.people.db.QueryRowContext(ctx, `SELECT nullif(quote_terms, '') FROM company`).Scan(&terms); err != nil {
+	if err := a.DB.QueryRowContext(ctx, `SELECT nullif(quote_terms, '') FROM company`).Scan(&terms); err != nil {
 		return nil, err
 	} else if terms.Valid {
 		values["terms"] = terms.String
@@ -219,7 +220,7 @@ func (a *api) wonQuote(v *base.Viewer, r *http.Request) (any, error) {
 		return nil, base.Refusing(http.StatusConflict, i18n.T("quote.won_unaccepted", "Only a quote its customer accepted can mark its deal won."))
 	}
 	ctx := r.Context()
-	quote, err := a.lines(ctx, v, "quote", id(r))
+	quote, err := a.lines(ctx, v, "quote", app.ID(r))
 	if err != nil {
 		return nil, err
 	}
@@ -232,7 +233,7 @@ func (a *api) wonQuote(v *base.Viewer, r *http.Request) (any, error) {
 	if o["is_closed"] == true {
 		return nil, base.Refusing(http.StatusConflict, i18n.T("quote.won_closed", "This quote’s deal is already closed."))
 	}
-	_, pipeline := stageOf(a.e.Catalog(), o["stage_id"])
+	_, pipeline := app.StageOf(a.e.Catalog(), o["stage_id"])
 	i := slices.IndexFunc(pipeline.Stages, func(st *base.Stage) bool { return st.Category == "won" && st.Active })
 	if i < 0 {
 		return nil, base.Refusing(http.StatusConflict, i18n.T("quote.won_no_stage", "{pipeline} has no won stage to move the deal to.", "pipeline", pipeline.Name))
@@ -254,15 +255,15 @@ func (a *api) wonQuote(v *base.Viewer, r *http.Request) (any, error) {
 				return err
 			}
 		}
-		return a.e.Update(ctx, v, "opportunity", opportunity, map[string]any{stageField(object).Name: pipeline.Stages[i].ID}, nil)
+		return a.e.Update(ctx, v, "opportunity", opportunity, map[string]any{app.StageField(object).Name: pipeline.Stages[i].ID}, nil)
 	})
-	return a.moved(r.Context(), v, object, opportunity, err, held)
+	return a.Moved(r, v, object, opportunity, err, held)
 }
 
 // printQuote is everything a quote's printed page shows, in one read: the company, the quote
 // with its totals, whom it is for, and its lines.
 func (a *api) printQuote(v *base.Viewer, r *http.Request) (any, error) {
-	return a.quote(r.Context(), v, id(r))
+	return a.quote(r.Context(), v, app.ID(r))
 }
 
 func (a *api) quote(ctx context.Context, v *base.Viewer, id int64) (any, error) {

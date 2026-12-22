@@ -848,7 +848,7 @@ func (e *Engine) ConnectionsOf(ctx context.Context, v *base.Viewer) (*Connection
 	if err != nil {
 		return nil, err
 	}
-	out := &Connections{Sealing: e.Sealing(), Systems: []string{}, Connections: []Connection{}}
+	out := &Connections{Sealing: e.Sealing(), Connections: []Connection{}}
 	if err := e.DB().QueryRowContext(ctx, `SELECT sequence_daily_limit FROM company`).Scan(&out.DailyLimit); err != nil {
 		return nil, err
 	}
@@ -872,12 +872,7 @@ func (e *Engine) ConnectionsOf(ctx context.Context, v *base.Viewer) (*Connection
 	}); err != nil {
 		return nil, err
 	}
-	if err := base.Each(ctx, e.DB(), `SELECT kind FROM integration WHERE kind IN ('google', 'microsoft') AND state = 'ready' ORDER BY kind`, nil, func(rows *sql.Rows) error {
-		var kind string
-		err := rows.Scan(&kind)
-		out.Systems = append(out.Systems, kind)
-		return err
-	}); err != nil {
+	if out.Systems, err = e.ReadySystems(ctx); err != nil {
 		return nil, err
 	}
 	if v.Admin {

@@ -1,28 +1,15 @@
 package app
 
 import (
-	"slices"
-	"strings"
-
-	base "github.com/llocal-app/crm/base/engine"
-
+	"github.com/llocal-app/crm/base/app"
 	"github.com/llocal-app/crm/base/i18n"
 )
 
-// place is somewhere "Search or go to" can take a person: an object's list, an app, a page
-// of Setup, the Recycle Bin, or the people at llocal. Also are the other names it answers
-// to: what the same thing is called where they came from.
-type place struct {
-	Kind   string   `json:"kind"` // object, page, app, setup, bin, home, people (at llocal) or person (a colleague, in Setup's People)
-	Name   string   `json:"name"` // the object's, the app's or the page's
-	Label  string   `json:"label"`
-	Also   []string `json:"also,omitempty"`
-	Within string   `json:"within,omitempty"` // "Setup", "Object Manager"
-	Says   string   `json:"says,omitempty"`   // what the word typed is called or done by here, when that is not plain from the place's name
+func (a *api) places() {
+	a.Places(places...)
+	a.Elsewhere(elsewhere)
 }
 
-// elsewhere says, for a word from another desk or CRM, what does its job here, or that it is
-// not here: one line, under the place the word leads to. The words stand in each place's Also.
 var elsewhere = map[string]i18n.Msg{
 	"Record Types":              i18n.T("launcher.sf.record_types", "Record types: a pipeline, with the fields a record on it shows, does this here"),
 	"Page Layouts":              i18n.T("launcher.sf.page_layouts", "Page layouts: an object’s Sections are its one layout, for every role"),
@@ -139,152 +126,69 @@ var elsewhere = map[string]i18n.Msg{
 	"Escalation":         i18n.T("launcher.escalation", "Escalation: a flow can start when a case’s promise warns or breaks; Escalate a breached case is ready-made"),
 }
 
-// enriching are the names company data enrichment goes by elsewhere.
 var enriching = []string{"Enrichment", "Data enrichment", "Enrich", "Clearbit", "Breeze Intelligence", "ZoomInfo", "Data.com", "Company insights", "Data agent", "Enrichment history"}
 
-var fixed = []place{
-	{Kind: "home", Name: "home", Label: "Home", Also: []string{"Chatter", "Stalled deals"}},
+var places = []app.Place{
+	{Kind: "object", Name: "article", Label: "Knowledge", Also: []string{"Help Center"}},
+	{Kind: "object", Name: "opportunity", Also: []string{"Deals", "Deals board"}},
+	{Kind: "object", Name: "case", Also: []string{"Tickets", "Queue", "Queues", "Views", "SLA", "Suspended tickets", "Follow-up", "Split", "Split ticket", "Split case", "Side conversations", "Time tracking", "Pending", "Accept", "Take it", "My skills"},
+		Others: []string{"SLA policy", "Triggers", "Automations", "Skills-based routing", "Routing attributes", "Omnichannel routing", "Omni-Channel", "Capacity"}},
+	{Kind: "object", Name: "account", Also: []string{"Organizations"}},
+	{Kind: "object", Name: "lead", Also: []string{"Email Opt Out"}},
+	{Kind: "object", Name: "contact", Also: []string{"Email Opt Out"}},
+	{Kind: "home", Name: "home", Also: []string{"Chatter", "Stalled deals"}},
 	{Kind: "app", Name: "sales", Label: "Sales", Also: []string{"App Launcher"}},
 	{Kind: "app", Name: "service", Label: "Service", Also: []string{"App Launcher"}},
-	{Kind: "app", Name: "setup", Label: "Setup", Also: []string{"App Launcher"}},
-	{Kind: "page", Name: "forecast", Label: "Forecast", Also: []string{"Forecasts", "Quotas", "Quota", "Collaborative Forecasts", "Forecast Categories", "My team"}},
-	{Kind: "page", Name: "calendar", Label: "Calendar", Also: []string{"Activities"}},
-	{Kind: "page", Name: "reports", Label: "Reports", Also: []string{"Report Builder", "Report Types", "Analytics", "Explore", "Insights", "Satisfaction", "CSAT"}},
-	{Kind: "page", Name: "dashboards", Label: "Dashboards", Also: []string{"Dashboard Builder", "Dashboard folders", "Analytics", "Insights", "Charts"}},
+	{Kind: "app", Name: "setup", Also: []string{"App Launcher"}},
+	{Kind: "page", Name: "forecast", Reads: "opportunity", Label: "Forecast", Also: []string{"Forecasts", "Quotas", "Quota", "Collaborative Forecasts", "Forecast Categories", "My team"}},
+	{Kind: "page", Name: "calendar", Reads: "event", Label: "Calendar", Also: []string{"Activities"}},
+	{Kind: "page", Name: "reports", Also: []string{"Report Builder", "Report Types", "Analytics", "Explore", "Insights", "Satisfaction", "CSAT"}},
+	{Kind: "page", Name: "dashboards", Also: []string{"Dashboard Builder", "Dashboard folders", "Analytics", "Insights", "Charts"}},
 	{Kind: "page", Name: "connections", Label: "My mailbox", Also: []string{"Email Integration", "Activity Capture", "Gmail", "Outlook", "Calendar Sync", "Connect my mailbox", "Email tracking", "Open tracking", "Click tracking", "Never log", "My other addresses"}},
 	{Kind: "page", Name: "unfiled", Label: "From outside", Also: []string{"Not filed", "Held mail", "Activity Capture", "Email logging", "Unlogged email", "Suggested leads"}},
-	// What the company is joined to, for everyone: an Admin finds it in Setup.
-	{Kind: "page", Name: "joined", Label: "Connections", Also: []string{"Integrations", "Slack", "Microsoft Teams", "Zoom", "Connected Apps", "Apps"}},
-	{Kind: "page", Name: "saved-replies", Label: "Saved replies", Also: []string{"Macros", "Canned responses", "Quick Text"}},
-	{Kind: "page", Name: "o/case", Label: "Keyboard shortcuts", Also: []string{"Shortcuts", "Hotkeys", "Keyboard shortcuts"}},
-	{Kind: "page", Name: "prospecting", Label: "Prospecting", Also: []string{"Prospecting agent", "Breeze", "Breeze Prospecting Agent", "Agentforce SDR", "Agentforce Sales Development", "AI SDR", "SDR agent", "Sales agent", "Outreach", "Buying signals", "Intent signals"}},
+	{Kind: "page", Name: "joined", NotAdmin: true, Label: "Connections", Also: []string{"Integrations", "Slack", "Microsoft Teams", "Zoom", "Connected Apps", "Apps"}},
+	{Kind: "page", Name: "saved-replies", Reads: "case", Label: "Saved replies", Also: []string{"Macros", "Canned responses", "Quick Text"}},
+	{Kind: "page", Name: "o/case", Reads: "case", Label: "Keyboard shortcuts", Also: []string{"Shortcuts", "Hotkeys", "Keyboard shortcuts"}},
+	{Kind: "page", Name: "prospecting", Reads: "lead", Label: "Prospecting", Also: []string{"Prospecting agent", "Breeze", "Breeze Prospecting Agent", "Agentforce SDR", "Agentforce Sales Development", "AI SDR", "SDR agent", "Sales agent", "Outreach", "Buying signals", "Intent signals"}},
 	{Kind: "page", Name: "templates", Label: "Templates", Also: []string{"Email Templates", "Classic Email Templates", "Lightning Email Templates", "Snippets"}},
-	{Kind: "page", Name: "sequences", Label: "Sequences", Also: []string{"Cadences", "Sales Engagement", "Sales Cadences", "Drip", "List Email", "Mass Email", "Workflows", "Unsubscribe"}},
+	{Kind: "page", Name: "sequences", Label: "Sequences", Also: []string{"Cadences", "Sales Engagement", "Sales Cadences", "Drip", "List Email", "Mass Email", "Unsubscribe"}, Others: []string{"Workflows"}},
 	{Kind: "page", Name: "booking", Label: "Booking pages", Also: []string{"Scheduler", "Meetings", "Meeting links", "Inbound scheduling", "Meetings link"}},
-	{Kind: "page", Name: "company-data", Label: "Company data", Also: enriching},
-	{Kind: "page", Name: "duplicates", Label: "Duplicates", Also: []string{"Duplicate Record Sets", "Possible duplicates", "Merge records", "Dedupe", "Duplicate Rules", "Matching Rules"}},
-	{Kind: "bin", Name: "bin", Label: "Recycle Bin"},
-	{Kind: "setup", Name: "people", Label: "People", Within: "Setup", Also: []string{"Users", "User Management", "Active Users", "Login History", "Session Settings", "Password Policies", "Login IP Ranges", "Network Access", "Single Sign-On", "Capacity", "Presence Configurations"}},
-	{Kind: "people", Name: "people", Label: "People at llocal", Also: []string{"Users", "Invite", "Roles", "Queues", "Groups", "Public Groups"}},
-	{Kind: "setup", Name: "objects", Label: "Object Manager", Within: "Setup", Also: []string{"Custom Objects", "Objects", "Schema Builder"}},
-	{Kind: "setup", Name: "fields", Label: "Fields", Within: "Object Manager", Also: []string{"Fields & Relationships", "Custom Fields", "Picklist Value Sets", "Field Dependencies", "Set History Tracking", "Master-Detail", "Master Detail", "Roll-Up Summary", "Global Value Sets", "Map Lead Fields", "Lead Field Mapping"}},
-	{Kind: "setup", Name: "sections", Label: "Sections", Within: "Object Manager", Also: []string{"Page Layouts", "Lightning Record Pages", "Record Page"}},
-	{Kind: "setup", Name: "columns", Label: "Columns", Within: "Object Manager", Also: []string{"Compact Layouts", "Search Layouts", "List view columns"}},
-	{Kind: "setup", Name: "rules", Label: "Rules", Within: "Object Manager", Also: []string{"Validation Rules"}},
-	{Kind: "setup", Name: "access", Label: "Access", Within: "Setup", Also: []string{"Profiles", "Permission Sets", "Permission Set Groups", "User permissions", "Sharing Rules", "Role Hierarchy", "Org-wide defaults", "Login As", "View as User", "Field-Level Security", "Queues", "Territories"}},
-	{Kind: "setup", Name: "flows", Label: "Flows", Within: "Setup", Also: []string{"Flow Builder", "Process Builder", "Workflow Rules", "Assignment Rules", "Auto-Response Rules", "Escalation Rules", "Automation", "Automations", "Triggers", "Workflows",
+	{Kind: "page", Name: "company-data", Reads: "account", Last: true, Label: "Company data", Also: enriching},
+	{Kind: "page", Name: "duplicates", Also: []string{"Duplicate Record Sets", "Possible duplicates", "Merge records", "Dedupe", "Duplicate Rules", "Matching Rules"}},
+	{Kind: "bin", Name: "bin"},
+	{Kind: "setup", Name: "people", Also: []string{"Users", "User Management", "Active Users", "Login History", "Session Settings", "Password Policies", "Login IP Ranges", "Network Access", "Single Sign-On", "Capacity", "Presence Configurations"}},
+	{Kind: "people", Name: "people", Also: []string{"Users", "Invite", "Roles", "Queues", "Groups", "Public Groups"}},
+	{Kind: "setup", Name: "objects", Also: []string{"Custom Objects", "Objects", "Schema Builder"}},
+	{Kind: "setup", Name: "fields", Also: []string{"Fields & Relationships", "Custom Fields", "Picklist Value Sets", "Field Dependencies", "Set History Tracking", "Master-Detail", "Master Detail", "Roll-Up Summary", "Global Value Sets", "Map Lead Fields", "Lead Field Mapping"}},
+	{Kind: "setup", Name: "sections", Also: []string{"Page Layouts", "Lightning Record Pages", "Record Page"}},
+	{Kind: "setup", Name: "columns", Also: []string{"Compact Layouts", "Search Layouts", "List view columns"}},
+	{Kind: "setup", Name: "rules", Also: []string{"Validation Rules"}},
+	{Kind: "setup", Name: "access", Also: []string{"Profiles", "Permission Sets", "Permission Set Groups", "User permissions", "Sharing Rules", "Role Hierarchy", "Org-wide defaults", "Login As", "View as User", "Field-Level Security", "Queues", "Territories"}},
+	{Kind: "setup", Name: "flows", Also: []string{"Flow Builder", "Process Builder", "Workflow Rules", "Assignment Rules", "Auto-Response Rules", "Escalation Rules", "Automation", "Automations", "Triggers", "Workflows",
 		"Re-enrollment", "Unenroll", "Unenrollment", "Goals", "Manual enrollment", "Enroll in workflow", "Trigger on reply", "Keyword alerts", "Escalation"}},
-	{Kind: "setup", Name: "approvals", Label: "Approvals", Within: "Flows", Also: []string{"Approval Processes", "Approvals"}},
-	{Kind: "setup", Name: "work", Label: "Work", Within: "Flows", Also: []string{"Scheduled Jobs", "Apex Jobs", "Background Jobs", "Paused Flow Interviews"}},
-	{Kind: "setup", Name: "api", Label: "Addresses to call", Within: "API and webhooks", Also: []string{"Webhooks", "Outbound Messages", "Named Credentials", "Remote Site Settings", "Webhook subscriptions", "Outbound webhooks"}},
-	{Kind: "setup", Name: "api/in", Label: "Addresses that take data in", Within: "API and webhooks", Also: []string{"Inbound webhooks", "Webhooks in", "Catch hook", "Zapier", "Make", "n8n", "Web-to-anything"}},
-	{Kind: "setup", Name: "api/keys", Label: "Keys for machines", Within: "API and webhooks", Also: []string{"API", "API keys", "API tokens", "Private apps", "Integration users", "Access tokens", "OpenAPI", "REST API"}},
-	{Kind: "setup", Name: "pipelines", Label: "Pipelines", Within: "Setup", Also: []string{"Record Types", "Sales Processes", "Support Processes", "Path", "Forecast Categories"}},
-	{Kind: "setup", Name: "agent", Label: "Bring your agent", Within: "Setup", Also: []string{"Setup Assistant", "Guidance Center", "Onboarding", "Getting started", "AI agent", "Skills", "Checklist", "Migration Assistant"}},
+	{Kind: "setup", Name: "approvals", Also: []string{"Approval Processes", "Approvals"}},
+	{Kind: "setup", Name: "work", Also: []string{"Scheduled Jobs", "Apex Jobs", "Background Jobs", "Paused Flow Interviews"}},
+	{Kind: "setup", Name: "api", Also: []string{"Webhooks", "Outbound Messages", "Named Credentials", "Remote Site Settings", "Webhook subscriptions", "Outbound webhooks"}},
+	{Kind: "setup", Name: "api/in", Also: []string{"Inbound webhooks", "Webhooks in", "Catch hook", "Zapier", "Make", "n8n", "Web-to-anything"}},
+	{Kind: "setup", Name: "api/keys", Also: []string{"API", "API keys", "API tokens", "Private apps", "Integration users", "Access tokens", "OpenAPI", "REST API"}},
+	{Kind: "setup", Name: "pipelines", Also: []string{"Record Types", "Sales Processes", "Support Processes", "Path", "Forecast Categories"}},
+	{Kind: "setup", Name: "agent", Also: []string{"Setup Assistant", "Guidance Center", "Onboarding", "Getting started", "AI agent", "Skills", "Checklist", "Migration Assistant"}},
 	{Kind: "setup", Name: "connections", Label: "Connections", Within: "Setup", Also: []string{"Connected Apps", "Email Integration", "Google Workspace", "Microsoft 365", "Auth. Providers", "Slack", "Microsoft Teams", "Zoom", "Integrations"}},
 	{Kind: "setup", Name: "alerts", Label: "Alert log", Within: "Connections", Also: []string{"Slack alerts", "Alert history", "Notification log", "Slack log", "Sent alerts"}},
 	{Kind: "setup", Name: "capture", Label: "Activity capture", Within: "Setup", Also: []string{"Einstein Activity Capture", "Activity Capture", "Email logging", "Never log", "Excluded domains", "Excluded addresses", "Internal email", "Log email"}},
-	{Kind: "setup", Name: "company", Label: "Company", Within: "Setup", Also: []string{"Company Information", "Currency", "Time Zone", "Fiscal Year", "Custom Fiscal Years"}},
-	{Kind: "setup", Name: "storage", Label: "Storage", Within: "Setup", Also: []string{"Storage Usage", "Data Storage", "File Storage"}},
-	{Kind: "setup", Name: "audit", Label: "Audit trail", Within: "Setup", Also: []string{"View Setup Audit Trail", "Setup Audit Trail"}},
+	{Kind: "setup", Name: "company", Also: []string{"Company Information", "Currency", "Time Zone", "Fiscal Year", "Custom Fiscal Years"}},
+	{Kind: "setup", Name: "storage", Also: []string{"Storage Usage", "Data Storage", "File Storage"}},
+	{Kind: "setup", Name: "audit", Also: []string{"View Setup Audit Trail", "Setup Audit Trail"}},
 	{Kind: "setup", Name: "prospecting", Label: "Prospecting", Within: "Setup", Also: []string{"Playbook", "Prospecting playbook", "Prospecting agent", "Seller profile", "Brand voice", "Value proposition"}},
 	{Kind: "setup", Name: "scoring", Label: "Lead scoring", Within: "Setup", Also: []string{"Einstein Lead Scoring", "Lead Score"}},
-	{Kind: "setup", Name: "duplicates", Label: "Duplicate rules", Within: "Setup", Also: []string{"Matching Rules", "Duplicate Management", "Duplicate Jobs"}},
+	{Kind: "setup", Name: "duplicates", Also: []string{"Matching Rules", "Duplicate Management", "Duplicate Jobs"}},
 	{Kind: "setup", Name: "forms", Label: "Forms", Within: "Setup", Also: []string{"Web-to-Lead", "Web-to-Case", "Web Forms"}},
 	{Kind: "setup", Name: "promises", Label: "Response times", Within: "Setup", Also: []string{"SLA Policies", "SLA policy", "Entitlements", "Milestones", "Service Level Agreements"}},
 	{Kind: "setup", Name: "hours", Label: "Business hours", Within: "Setup", Also: []string{"Business Hours", "Schedules", "Schedule", "Multiple schedules", "Holidays", "Time zones", "Time zone", "Working hours", "Hours of operation", "Opening hours"}},
 	{Kind: "setup", Name: "skills", Label: "Skills", Within: "Setup", Also: []string{"Skills-based routing", "Routing attributes", "Routing rules", "Omnichannel routing", "Omni-Channel", "Skill Types", "Routing Configurations", "Service Resources"}},
 	{Kind: "setup", Name: "mail", Label: "Support mail", Within: "Setup", Also: []string{"Email-to-Case", "Support Addresses", "Mailboxes", "Suspended Tickets", "Omnichannel routing for email", "Auto-assign"}},
-	{Kind: "setup", Name: "import", Label: "Import", Within: "Setup", Also: []string{"Data Import Wizard", "Data Loader", "Import Wizard", "Mass Import", "Migration", "Migrate", "Move from Salesforce"}},
-	{Kind: "setup", Name: "export", Label: "Export", Within: "Setup", Also: []string{"Data Export", "Export Backup Data", "Weekly Export", "Backup", "Sandboxes", "Change Sets"}},
-	{Kind: "setup", Name: "bin", Label: "Recycle Bin", Within: "Setup", Also: []string{"Deleted Fields", "Deleted Objects", "Removed"}},
-	{Kind: "setup", Name: "about", Label: "About", Within: "Setup", Also: []string{"Version", "Release"}},
-}
-
-// pageOf is the object a page reads: who may not read it has no such page. Reports and
-// dashboards read whatever their person may.
-var pageOf = map[string]string{"prospecting": "lead", "forecast": "opportunity", "calendar": "event", "saved-replies": "case", "o/case": "case", "company-data": "account"}
-
-// places are the places a person may go whose name, or one of whose other names, has a word
-// that starts with what they typed: the objects they may read first, then the fixed ones.
-// Setup's pages are an Admin's.
-func places(c *base.Catalog, typed string, admin bool, lang string) []place {
-	typed = strings.ToLower(strings.TrimSpace(typed))
-	found := []place{}
-	if typed == "" {
-		return found
-	}
-	starts := func(name string) bool {
-		name = strings.ToLower(name)
-		for at := 0; at >= 0 && at < len(name); {
-			if strings.HasPrefix(name[at:], typed) {
-				return true
-			}
-			next := strings.IndexAny(name[at:], " -&")
-			if next < 0 {
-				break
-			}
-			at += next + 1
-		}
-		return false
-	}
-	all, reads := []place{}, map[string]bool{}
-	for _, o := range c.Objects {
-		reads[o.Name] = true
-		if o.Name == "article" {
-			// Articles are known by where they are kept.
-			all = append(all, place{Kind: "object", Name: o.Name, Label: "Knowledge", Also: []string{o.Plural, o.Label, "Help Center"}})
-		} else if o.Kind == "record" {
-			also := []string{o.Label}
-			if o.Name == "opportunity" {
-				also = append(also, "Deals", "Deals board")
-			}
-			if o.Name == "case" {
-				// The desk, by the names its agents bring from other desks.
-				also = append(also, "Tickets", "Queue", "Queues", "Views", "SLA", "Suspended tickets", "Follow-up", "Split", "Split ticket", "Split case", "Side conversations", "Time tracking", "Pending", "Accept", "Take it", "My skills")
-				if !admin {
-					// Setup's places are an Admin's: an agent's words for them lead to the desk, which says where they are.
-					also = append(also, "SLA policy", "Triggers", "Automations", "Skills-based routing", "Routing attributes", "Omnichannel routing", "Omni-Channel", "Capacity")
-				}
-			}
-			if o.Name == "account" {
-				also = append(also, "Organizations")
-			}
-			if o.Name == "lead" || o.Name == "contact" {
-				also = append(also, "Email Opt Out")
-			}
-			all = append(all, place{Kind: "object", Name: o.Name, Label: o.Plural, Also: also})
-		}
-	}
-	// A place found only by another product's name for enrichment comes after the rest: "zoom"
-	// is Zoom before it is ZoomInfo.
-	var later []place
-	for _, p := range append(all, fixed...) {
-		var also []string
-		says := ""
-		for _, other := range p.Also {
-			// An Admin's Workflows are Flows; anyone else's, the follow-ups a sequence sends.
-			if admin && p.Name == "sequences" && other == "Workflows" {
-				continue
-			}
-			if starts(other) {
-				also = append(also, other)
-				if m, ok := elsewhere[other]; ok && says == "" {
-					says = m.In(lang)
-				}
-			}
-		}
-		if (starts(p.Label) || len(also) > 0) && (admin || p.Kind != "setup" && p.Name != "setup") && !(admin && p.Name == "joined") && (p.Kind != "page" || pageOf[p.Name] == "" || reads[pageOf[p.Name]]) {
-			only := !starts(p.Label) && !slices.ContainsFunc(also, func(w string) bool { return !slices.Contains(enriching, w) })
-			if p.Also, p.Says = also, says; p.Kind == "object" {
-				p.Also = nil
-			}
-			if only {
-				later = append(later, p)
-			} else {
-				found = append(found, p)
-			}
-		}
-	}
-	return append(found, later...)
+	{Kind: "setup", Name: "import", Also: []string{"Data Import Wizard", "Data Loader", "Import Wizard", "Mass Import", "Migration", "Migrate", "Move from Salesforce"}},
+	{Kind: "setup", Name: "export", Also: []string{"Data Export", "Export Backup Data", "Weekly Export", "Backup", "Sandboxes", "Change Sets"}},
+	{Kind: "setup", Name: "bin", Also: []string{"Deleted Fields", "Deleted Objects", "Removed"}},
+	{Kind: "setup", Name: "about", Also: []string{"Version", "Release"}},
 }

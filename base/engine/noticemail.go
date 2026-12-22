@@ -10,8 +10,8 @@ import (
 )
 
 type Letter struct {
-	Notice               int64
-	Words, Subject, Body string
+	Notice, From             int64
+	To, Words, Subject, Body string
 }
 
 func (e *Engine) ByMail(kinds ...string) { e.notices.mailed = append(e.notices.mailed, kinds...) }
@@ -30,7 +30,7 @@ func (w *Work) MailNotice(id, user int64, kind string, record any) error {
 	if !wanted || !EmailForm.MatchString(email) {
 		return nil
 	}
-	l := &Letter{Notice: id, Words: w.e.NoticeWords(kind).String()}
+	l := &Letter{Notice: id, From: user, To: email, Words: w.e.NoticeWords(kind).String()}
 	if word := w.e.notices.wording[kind]; word != nil {
 		if err := word(w, l); err != nil {
 			return err
@@ -45,6 +45,6 @@ func (w *Work) MailNotice(id, user int64, kind string, record any) error {
 		subject += ": " + name
 		body = i18n.T("notice.letter", "{about}\n\nOpen it: {address}", "about", subject, "address", w.e.Address(fmt.Sprint("/o/", object, "/", record))).String()
 	}
-	return w.Exec(`INSERT INTO outbox (purpose, user_id, to_addresses, subject, body, notification_id, created_at, send_at) VALUES ('notice', ?, json_array(?), ?, ?, ?, ?, ?6)`,
-		user, email, Cut(cmp.Or(l.Subject, subject), 255), cmp.Or(l.Body, body), id, w.Now)
+	l.Subject, l.Body = Cut(cmp.Or(l.Subject, subject), 255), cmp.Or(l.Body, body)
+	return w.e.Post(w.Ctx, w.Tx, "notice", *l)
 }

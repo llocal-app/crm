@@ -529,3 +529,19 @@ func (e *Engine) Connections(ctx context.Context, v *Viewer) ([]Connection, erro
 	}
 	return out, nil
 }
+
+func (e *Engine) ReadySystems(ctx context.Context) ([]string, error) {
+	out := []string{}
+	err := Each(ctx, e.db, `SELECT kind FROM integration WHERE kind IN (`+e.kindsOf(func(s *System) bool { return s.SignIn })+`) AND state = 'ready' ORDER BY kind`, nil, func(rows *sql.Rows) error {
+		var kind string
+		err := rows.Scan(&kind)
+		out = append(out, kind)
+		return err
+	})
+	return out, err
+}
+
+func (e *Engine) HasMailbox(ctx context.Context) (has bool, err error) {
+	err = e.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM mailbox)`).Scan(&has)
+	return has, err
+}

@@ -14,6 +14,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/llocal-app/crm/base/app"
 )
 
 // Each skill is in the open SKILL.md format, named for its folder, written for this version of
@@ -21,6 +23,7 @@ import (
 // is seen, with the vendor's click path as last checked and dated beside it; the plugin they make
 // is this version's, and the README lists them all.
 func TestEachSkillIsWrittenForThisVersion(t *testing.T) {
+	listed := (&app.App{Spec: app.Spec{Name: "crm", Skills: assets.Skills}}).SkillList()
 	dirs, _ := filepath.Glob("skills/crm-*")
 	if len(dirs) != 14 {
 		t.Fatalf("the skills: %v", dirs)
@@ -33,12 +36,12 @@ func TestEachSkillIsWrittenForThisVersion(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		i := slices.IndexFunc(skillList(), func(s skill) bool { return s.Name == name })
+		i := slices.IndexFunc(listed, func(s app.Skill) bool { return s.Name == name })
 		if i < 0 {
 			t.Errorf("%s: its frontmatter's name is not its folder's", name)
 			continue
 		}
-		s := skillList()[i]
+		s := listed[i]
 		if s.Description == "" || len(s.Description) > 1024 || s.Version != Version {
 			t.Errorf("%s: a description of %d characters, written for %q", name, len(s.Description), s.Version)
 		}
@@ -240,7 +243,7 @@ func TestTheSkillsAsATool(t *testing.T) {
 	c.roster(ana, rep)
 	if c.writes(func() {
 		list, failed := c.call(rep, "read_skill", nil)
-		var got struct{ Skills []skill }
+		var got struct{ Skills []app.Skill }
 		json.Unmarshal([]byte(list), &got)
 		if failed || len(got.Skills) != 14 || got.Skills[0].Name != "crm-agent-setup" {
 			t.Errorf("the list: %.300s", list)
