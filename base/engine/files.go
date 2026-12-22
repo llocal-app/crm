@@ -82,6 +82,9 @@ func (e *Engine) addFile(ctx context.Context, v *Viewer, object string, id int64
 		if err := w.File(got, 0); err != nil {
 			return err
 		}
+		if err := w.scoped("file", got.ID, ToMake, i18n.T("file.cant_add", "You can't add files here.")); err != nil {
+			return err
+		}
 		if draft {
 			if err := w.Exec(`UPDATE file SET is_draft = 1 WHERE id = ?`, got.ID); err != nil {
 				return err
@@ -247,7 +250,11 @@ func (e *Engine) RemoveFile(ctx context.Context, v *Viewer, id int64) error {
 		if err != nil {
 			return err
 		}
-		if f.By != nil && f.By == w.Me() {
+		if e.scoped["file"] != nil {
+			if _, err = w.Readable(f.Record); err == nil {
+				err = w.scoped("file", id, ToDelete, i18n.T("file.cant_remove", "You can't remove this file."))
+			}
+		} else if f.By != nil && f.By == w.Me() {
 			_, err = w.Readable(f.Record)
 		} else if _, _, err = w.Mine(object, f.Record); err != nil {
 			var refusal *Error

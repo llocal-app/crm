@@ -40,4 +40,14 @@ func (e *Engine) Deleting(object string, step func(*Work, int64) error) {
 	h.deleting = append(h.deleting, step)
 }
 
+// Loading reads what an app keeps in memory beside the catalog, each time the catalog is read.
+func (e *Engine) Loading(do func(context.Context, Queryer, *Catalog) error) {
+	e.loading = append(e.loading, do)
+}
+
+// Renaming is told of a field's new name before it has it, by what keeps fields by their names.
+func (e *Engine) Renaming(do func(context.Context, Queryer, *Field, string) error) {
+	e.renaming = append(e.renaming, do)
+}
+
 func (e *Engine) JobWords(words map[string]string) { maps.Copy(e.jobWords, words) }

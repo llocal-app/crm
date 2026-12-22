@@ -1,0 +1,112 @@
+package engine
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+
+	"github.com/llocal-app/crm/base/i18n"
+)
+
+type Act string
+
+const (
+	ToRead   Act = "read"
+	ToMake   Act = "make"
+	ToChange Act = "change"
+	ToOrder  Act = "order"
+	ToDelete Act = "delete"
+)
+
+type Scope func(s *Select, rec string, act Act) string
+
+func (e *Engine) Scope(of string, scope Scope) { e.scoped[of] = scope }
+
+func (e *Engine) Many(may func(context.Context, *Viewer) error) { e.many = may }
+
+func (e *Engine) Scoped(of string) bool { return e.scoped[of] != nil }
+
+func (s *Select) Viewer() *Viewer { return s.v }
+
+func (s *Select) DB() Queryer {
+	if s.c.tx != nil {
+		return s.c.tx
+	}
+	return s.e.db
+}
+
+func (s *Select) Lists(object, rec string) bool {
+	return s.root != nil && rec == s.root.rec && s.root.o.Name == object
+}
+
+func (s *Select) Narrow() { s.narrow = true }
+
+func (s *Select) Allows(o *Object, rec string, act Act) string {
+	if scope := s.e.scoped[o.Name]; scope != nil && !s.free {
+		if s.v == nil {
+			return "0"
+		}
+		return scope(s, rec, act)
+	}
+	if act == ToDelete && o.Kind == "record" && !s.free && !s.e.Access.May(s.v, o, "delete") {
+		return "0"
+	}
+	t, p := s.reached(o, rec, act), s.private(o, rec)
+	switch {
+	case p == "" || t == "0":
+		return t
+	case t == "":
+		return p
+	}
+	return "(" + t + " AND " + p + ")"
+}
+
+func (e *Engine) Might(v *Viewer, o *Object, act Act) bool {
+	return e.Select(e.Catalog(), v, o, false).Allows(o, "r", act) != "0"
+}
+
+func (s *Select) guarded(f *Field) bool {
+	return f.Target != nil && s.e.scoped[f.Target.Name] != nil && !s.free
+}
+
+func (w *Work) Allowed(table string, id int64, act Act) (bool, error) {
+	s := w.e.Select(w.C, w.V, w.C.ByName["record"], false)
+	var yes bool
+	err := w.Tx.QueryRowContext(w.Ctx, fmt.Sprintf(`SELECT coalesce(%s, 0) FROM %s x WHERE x.id = ?`, orEvery(w.e.scoped[table](s, "x", act)), Ident(table)), id).Scan(&yes)
+	return yes, Ignore(err, sql.ErrNoRows)
+}
+
+func (w *Work) scoped(table string, id int64, act Act, no i18n.Msg) error {
+	if w.e.scoped[table] == nil {
+		return nil
+	}
+	yes, err := w.Allowed(table, id, act)
+	if err == nil && !yes {
+		err = Refusing(403, no)
+	}
+	return err
+}
+
+func (w *Work) deletes(o *Object, id int64) (bool, error) {
+	if w.e.scoped[o.Name] == nil {
+		return w.e.Access.May(w.V, o, "delete"), nil
+	}
+	row, err := w.Row(o, id, string(ToDelete))
+	return row != nil, err
+}
+
+func orEvery(cond string) string {
+	if cond == "" {
+		return "1"
+	}
+	return "(" + cond + ")"
+}
+
+func (e *Engine) scopedRows(table, rec string, v *Viewer) string {
+	scope := e.scoped[table]
+	if scope == nil {
+		return ""
+	}
+	c := e.Catalog()
+	return " AND " + orEvery(scope(e.Select(c, v, c.ByName["record"], false), rec, ToRead))
+}

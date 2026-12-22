@@ -24,6 +24,9 @@ export function make(tag: string, cls = '', ...inside: (Node | string)[]) {
 export const glyph = (m: Meaning, size = 18) => make('span', `i i-${drawing(m)} s${size}`);
 export const ending = (name: string) => (/\.(\w{1,4})$/.exec(name)?.[1] ?? '').toUpperCase();
 
+// What the editor reads back when a person copies from here into it.
+const copied = (el: HTMLElement, data: Record<string, string>) => { Object.assign(el.dataset, data); return el; };
+
 interface Drawing { called(a: Attrs): string; found: Names['found']; me?: number; tick?: (path: number[]) => void }
 
 function drawAll(nodes: DocNode[] | undefined, path: number[], d: Drawing) { return (nodes ?? []).map((n, i) => draw(n, [...path, i], d)); }
@@ -40,7 +43,7 @@ function draw(n: DocNode, path: number[], d: Drawing): Node {
     case 'taskList': return make('ul', 'rt-tasks', ...inside());
     case 'taskItem': return task(a, path, d, inside());
     case 'codeBlock': return code(n);
-    case 'panel': return make('div', `rt-panel ${a['kind']}`, glyph(panelGlyphs[a['kind'] as Panel]), make('div', '', ...inside()));
+    case 'panel': return copied(make('div', `rt-panel ${a['kind']}`, glyph(panelGlyphs[a['kind'] as Panel]), make('div', '', ...inside())), { panel: a['kind'] });
     case 'expand': return make('details', 'rt-fold', make('summary', '', a['title'] || t('editor.fold_untitled', 'More')), make('div', '', ...inside()));
     case 'table': return make('div', 'rt-table', make('table', '', make('tbody', '', ...inside())));
     case 'tableHeader': case 'tableCell': {
@@ -49,7 +52,7 @@ function draw(n: DocNode, path: number[], d: Drawing): Node {
       el.rowSpan = a['rowspan'] ?? 1;
       return el;
     }
-    case 'media': return media(a);
+    case 'media': return copied(media(a), { media: '', at: JSON.stringify(a) });
     case 'text': case 'mention': case 'date': case 'status': case 'file': return phrase(n, d);
   }
   return make(tags[n.type], '', ...inside());
@@ -71,7 +74,7 @@ function code(n: DocNode) {
   copy.type = 'button';
   copy.ariaLabel = copy.title = t('editor.copy_code', 'Copy');
   copy.onclick = () => navigator.clipboard.writeText(text).then(() => { copy.replaceChildren(glyph('done', 16)); setTimeout(() => copy.replaceChildren(glyph('copy', 16)), 1500); });
-  return make('div', 'rt-code', ...(language ? [make('span', 'rt-lang', language)] : []), copy, make('pre', '', make('code', '', text)));
+  return make('div', 'rt-code', ...(language ? [make('span', 'rt-lang', language)] : []), copy, make('pre', '', make('code', language ? `language-${language}` : '', text)));
 }
 
 export function media(a: Attrs) {
@@ -103,8 +106,8 @@ export function chip(n: DocNode, called: (a: Attrs) => string, me?: number) {
 
 function phrase(n: DocNode, d: Drawing): Node {
   const plainly = !n.marks?.some(m => m.type === 'link' || m.type === 'code');
-  let out: Node = n.type !== 'text' ? chip(n, d.called, d.me) : plainly ? keyed(n.text!, d) : document.createTextNode(n.text!);
-  for (const m of [...(n.marks ?? [])].reverse()) out = m.type === 'link' ? link(ours(m.attrs!['href']), '', out) : m.type === 'color' ? make('span', `rt-ink ${m.attrs!['color']}`, out) : make(tags[m.type], '', out);
+  let out: Node = n.type !== 'text' ? copied(chip(n, d.called, d.me), { chip: n.type, at: JSON.stringify(n.attrs ?? {}) }) : plainly ? keyed(n.text!, d) : document.createTextNode(n.text!);
+  for (const m of [...(n.marks ?? [])].reverse()) out = m.type === 'link' ? link(ours(m.attrs!['href']), '', out) : m.type === 'color' ? copied(make('span', `rt-ink ${m.attrs!['color']}`, out), { ink: m.attrs!['color'] }) : make(tags[m.type], '', out);
   return out;
 }
 

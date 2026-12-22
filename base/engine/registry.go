@@ -10,6 +10,8 @@ import (
 
 type registry struct {
 	starts   []func(context.Context) error
+	loading  []func(context.Context, Queryer, *Catalog) error
+	renaming []func(context.Context, Queryer, *Field, string) error
 	hooks    map[string]*hooks
 	jobs     map[string]func(context.Context, *Job) error
 	jobWords map[string]string
@@ -46,6 +48,8 @@ type registry struct {
 	objects      []define.Object
 	stageKinds   map[string]define.Kind
 	company      CompanyPart
+	scoped       map[string]Scope
+	many         func(context.Context, *Viewer) error
 }
 
 func newRegistry() registry {
@@ -56,6 +60,6 @@ func newRegistry() registry {
 		talk: notes(), traits: map[string]Trait{}, alikes: map[string]Alike{}, ownDomain: func(context.Context, Queryer, string) bool { return false }, landings: map[string]Landing{},
 		signals:    map[string]bool{"notification": true, "connection": false, "same": false},
 		setupParts: slices.Clone(setupParts), roads: map[string][]Road{"notice": {ByNoticeBox, BySharedBox}, "report": {ByNoticeBox, BySharedBox}}, units: map[string]string{}, earned: map[string]string{},
-		stageKinds: map[string]define.Kind{"open": define.Open},
+		stageKinds: map[string]define.Kind{"open": define.Open}, scoped: map[string]Scope{}, many: func(context.Context, *Viewer) error { return nil },
 	}
 }

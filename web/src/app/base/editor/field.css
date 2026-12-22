@@ -9,7 +9,7 @@
 .rf-draft{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin:8px 0 0;font-size:var(--m);font-weight:var(--weight-medium)}
 .rf-draft button{min-height:24px;color:var(--accent-ink);cursor:pointer}
 .rf-theirs{display:grid;justify-items:start;gap:8px;padding:10px 12px;border-radius:var(--radius);background:var(--warn-wash)}
-.rf-theirs p{margin:0}
+.rf-theirs>p{margin:0}
 .rf-v{justify-self:stretch;padding:10px 12px;border-radius:9px;background:var(--surface)}
 .rf-by{display:inline-flex;align-items:center;gap:6px}
 @media (pointer:coarse){.rf-draft button{min-height:var(--tap)}.rf .rf-r>.pen{display:none}}

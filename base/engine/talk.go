@@ -203,6 +203,9 @@ func (w *Work) Note(n Note, how Manner) (int64, error) {
 	if err := w.Exec(fmt.Sprintf(`UPDATE record SET last_activity_at = ? WHERE id IN (%s) AND (last_activity_at IS NULL OR last_activity_at < ?)`, Ints(linked)), at, at); err != nil {
 		return 0, err
 	}
+	if err := w.scoped("item", item, ToMake, i18n.T("talk.cant_write", "You can't comment here.")); err != nil {
+		return 0, err
+	}
 	if err := w.Takes(item, body, n.Mentions, n.Records); err != nil {
 		return 0, err
 	}
@@ -276,7 +279,7 @@ func (w *Work) mention(item int64, people, teams, records []int64) error {
 }
 
 func (w *Work) mayHear(user, item int64) (bool, error) {
-	them, err := w.e.People(w.Ctx, user)
+	them, err := w.person(user)
 	if err != nil {
 		return false, Ignore(err, sql.ErrNoRows)
 	}
@@ -288,7 +291,7 @@ func (w *Work) mentionable(id, item int64, records []int64) error {
 	if err := w.Tx.QueryRowContext(w.Ctx, `SELECT name FROM _user WHERE id = ? AND gone_at IS NULL`, id).Scan(&name); err != nil {
 		return CmpErr(Ignore(err, sql.ErrNoRows), RefusingOn("mentions", i18n.T("talk.mention", "Mention someone who may open {app}.")))
 	}
-	them, err := w.e.People(w.Ctx, id)
+	them, err := w.person(id)
 	if err != nil {
 		return err
 	}
@@ -321,7 +324,7 @@ type Edit struct {
 
 func (e *Engine) ChangeActivity(ctx context.Context, v *Viewer, id int64, change Edit) error {
 	return e.Write(ctx, v, func(w *Work) error {
-		kind, conversation, err := w.authored(id, true)
+		kind, conversation, err := w.authored(id, ToChange)
 		if err != nil {
 			return err
 		}
@@ -409,7 +412,7 @@ func (e *Engine) React(ctx context.Context, v *Viewer, id int64, emoji string, o
 
 func (e *Engine) DeleteActivity(ctx context.Context, v *Viewer, id int64) error {
 	return e.Write(ctx, v, func(w *Work) error {
-		_, conversation, err := w.authored(id, true)
+		_, conversation, err := w.authored(id, ToDelete)
 		if err != nil {
 			return err
 		}
@@ -443,7 +446,7 @@ func (e *Engine) DeleteActivity(ctx context.Context, v *Viewer, id int64) error 
 	})
 }
 
-func (w *Work) authored(id int64, admin bool) (string, int64, error) {
+func (w *Work) authored(id int64, act Act) (string, int64, error) {
 	var kind string
 	var conversation int64
 	var by any
@@ -456,7 +459,10 @@ func (w *Work) authored(id int64, admin bool) (string, int64, error) {
 		return "", 0, Refusing(404, i18n.T("talk.none", "There's no such activity, or it isn't yours to see."))
 	case err != nil:
 		return "", 0, err
-	case by == nil || by != w.Me() && !(admin && w.V.Admin):
+	case w.e.scoped["item"] != nil:
+		err := w.scoped("item", id, act, i18n.T("talk.cant_touch", "You can't change or remove this comment."))
+		return kind, conversation, err
+	case by == nil || by != w.Me() && !w.V.Admin:
 		return "", 0, Refusing(403, i18n.T("talk.not_yours", "Only whoever wrote it changes or removes it."))
 	}
 	return kind, conversation, nil

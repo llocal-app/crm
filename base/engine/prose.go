@@ -224,7 +224,7 @@ func (w *Work) namedIn(ch *Change, f *Field) error {
 	}
 	for _, id := range them {
 		as := *w
-		if as.V, err = w.e.People(w.Ctx, id); err != nil {
+		if as.V, err = w.person(id); err != nil {
 			return err
 		}
 		if row, err := as.Row(ch.Object, ch.ID, "read"); err != nil {

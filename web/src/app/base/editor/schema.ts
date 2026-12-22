@@ -40,7 +40,7 @@ const nodes: Record<string, NodeSpec> = {
   listItem: holder('li', ''),
   codeBlock: {
     content: 'text*', group: 'block', marks: '', code: true, defining: true, attrs: { language: { default: '' } },
-    parseDOM: [{ tag: 'pre', preserveWhitespace: 'full', getAttrs: el => ({ language: /language-([\w+#.-]+)/.exec(el.innerHTML)?.[1] ?? '' }) }],
+    parseDOM: [{ tag: 'pre', preserveWhitespace: 'full', getAttrs: el => ({ language: /language-([\w+#.-]+)/.exec(el.innerHTML)?.[1] ?? '' }) }, { tag: '.rt-lang', ignore: true }],
     toDOM: n => ['pre', ['code', n.attrs['language'] ? { class: `language-${n.attrs['language']}` } : {}, 0]],
   },
   blockquote: holder('blockquote'),
@@ -77,9 +77,9 @@ const simple = (tag: string, ...more: NonNullable<MarkSpec['parseDOM']>): MarkSp
 const marks: Record<string, MarkSpec> = {
   link: {
     attrs: { href: {} }, inclusive: false, toDOM: m => ['a', { href: m.attrs['href'], rel: 'noopener noreferrer' }, 0],
-    parseDOM: [{ tag: 'a[href]', getAttrs: el => (safe((el as HTMLAnchorElement).href) ? { href: (el as HTMLAnchorElement).href } : false) }],
+    parseDOM: [{ tag: 'a.rt-key', skip: true }, { tag: 'a[href]', getAttrs: el => (safe((el as HTMLAnchorElement).href) ? { href: (el as HTMLAnchorElement).href } : false) }],
   },
-  strong: simple('strong', { tag: 'b', getAttrs: el => (el.style.fontWeight === 'normal' ? false : null) }, { style: 'font-weight', getAttrs: v => (/^(bold(er)?|[6-9]\d\d)$/.test(v) ? null : false) }),
+  strong: simple('strong', { tag: 'b', getAttrs: el => (el.style.fontWeight === 'normal' ? false : null) }, { tag: ':is(span,p):not([data-chip])', consuming: false, getAttrs: el => (/^(bold(er)?|[6-9]\d\d)$/.test(el.style.fontWeight) ? null : false) }),
   em: simple('em', { tag: 'i' }, { style: 'font-style=italic' }),
   underline: simple('u', { tag: 'ins' }),
   strike: simple('s', { tag: 'del' }, { tag: 'strike' }, { style: 'text-decoration=line-through' }),

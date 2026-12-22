@@ -161,9 +161,9 @@ test('a note names a colleague with @, offered only those who may read the recor
   await box.pressSequentially('Worth a visit. @to');
   await expect(page.getByRole('option', { name: 'Tom Lindqvist' })).toBeVisible();
   await page.keyboard.press('Enter');
-  await expect(box).toHaveValue('Worth a visit. @Tom Lindqvist ');
+  await expect(box).toHaveText('Worth a visit. @Tom Lindqvist');
   await box.press('ControlOrMeta+Enter');
-  await expect(earlier(page).locator('.at')).toHaveText('@Tom Lindqvist');
+  await expect(earlier(page).locator('.rt-at')).toHaveText('@Tom Lindqvist');
 
   const made = await deal(page, 'Bar refrigeration, phase two');
   await visit(page, 'opportunity', made.id);
@@ -179,14 +179,16 @@ test('a file dropped on the composer, or picked, is on the record', async ({ pag
   if (phone()) {
     await compose(page, 'Write a note');
     await page.getByLabel('Files to attach').setInputFiles({ name: 'Layout.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 layout') });
-    await page.keyboard.press('Escape');
+    await expect(page.getByRole('textbox', { name: 'Note', exact: true })).toContainText('Layout.pdf');
+    await page.getByRole('button', { name: /^Add note/ }).click();
+    await expect(earlier(page).getByRole('link', { name: 'Layout.pdf' })).toBeVisible();
   } else {
     const dropped = await page.evaluateHandle(() => { const d = new DataTransfer(); d.items.add(new File(['%PDF-1.4 layout'], 'Layout.pdf', { type: 'application/pdf' })); return d; });
     await page.locator('.cmp').dispatchEvent('dragover', { dataTransfer: dropped });
     await expect(page.locator('.cmp')).toHaveClass(/over/);
     await page.locator('.cmp').dispatchEvent('drop', { dataTransfer: dropped });
+    await expect(page.getByText('Added “Layout.pdf”')).toBeVisible();
   }
-  await expect(page.getByText('Added “Layout.pdf”')).toBeVisible();
   await details(page);
   await expect(page.getByRole('region', { name: 'Files' })).toContainText('Layout.pdf');
 });

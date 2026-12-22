@@ -250,7 +250,9 @@ func (w *Work) merge(o *Object, keep, lose int64, values map[string]any, plan bo
 		if _, _, err := w.Mine(o.Name, lose); err != nil {
 			return 0, err
 		}
-		if o.Kind == "record" && !w.e.Access.May(w.V, o, "delete") {
+		if may, err := w.deletes(o, lose); err != nil {
+			return 0, err
+		} else if o.Kind == "record" && !may {
 			return 0, Refusing(403, i18n.T("merge.cant", "You can't merge {plural}: a merge deletes one of the two, and you may not delete them.", "plural", strings.ToLower(o.Plural)))
 		}
 	}
@@ -589,7 +591,9 @@ func (e *Engine) SameUndo(ctx context.Context, v *Viewer, id int64) (*Unmerged, 
 			if _, _, err := w.Mine(o.Name, keep.Int64); err != nil {
 				return err
 			}
-			if !w.e.Access.May(w.V, o, "delete") {
+			if may, err := w.deletes(o, lose.Int64); err != nil {
+				return err
+			} else if !may {
 				return Refusing(403, i18n.T("merge.cant_undo", "You can't undo this merge."))
 			}
 		}

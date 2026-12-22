@@ -598,7 +598,7 @@ A note, an article and any field of rich text are written and read the same way 
   behind words or words themselves, never a mark of the app's.
 - **A record's key** in the words is a link, struck when the record is over. A mention is a name on a wash,
   and yours is solid.
-- **A field at rest** is its words with a pencil on a hover; double-pressed, it is written where it stands.
+- **A field at rest** is its words with a pencil on a hover; pressed, it is written where it stands.
   Whoever may change it ticks its checklist without opening it.
 
 ### 6.6 An opportunity

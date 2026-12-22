@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/llocal-app/crm/base/i18n"
+	"github.com/llocal-app/crm/base/rich"
 )
 
 type Change struct {
@@ -34,6 +35,12 @@ func (c *Change) Given(field string) bool {
 	_, given := c.input[field]
 	return given
 }
+
+// Input is what whoever writes gave, as they gave it.
+func (c *Change) Input() map[string]any { return c.input }
+
+// Refuse stops the write, and says why beside whatever else is wrong with it.
+func (c *Change) Refuse(problems ...FieldError) { c.problems = append(c.problems, problems...) }
 
 type Work struct {
 	e       *Engine
@@ -66,7 +73,7 @@ func (e *Engine) Write(ctx context.Context, v *Viewer, do func(*Work) error) err
 		return err
 	}
 	defer tx.Rollback()
-	w := &Work{e: e, C: e.Catalog(), V: v, Ctx: ctx, Tx: tx, Now: e.Stamp(), stale: map[stale]bool{}}
+	w := &Work{e: e, C: e.Catalog().within(tx), V: v, Ctx: ctx, Tx: tx, Now: e.Stamp(), stale: map[stale]bool{}}
 	if err := do(w); err != nil {
 		return err
 	}
@@ -132,7 +139,7 @@ func (w *Work) Row(o *Object, id int64, how string) (map[string]any, error) {
 
 func (e *Engine) RowSQL(c *Catalog, v *Viewer, o *Object, id int64, how string) (string, []any, []string) {
 	s := e.Select(c, v, o, how == "")
-	s.restrict(&Query{any: true, Change: how == "change"})
+	s.restrict(&Query{any: true, to: Act(how)})
 	s.Where = append(s.Where, fmt.Sprintf("r.id = %d", id))
 	keys, cols := []string{"id", "_object", "_name", "_deleted_at"}, []string{"r.id", "r.object_id", "r.name", "r.deleted_at"}
 	for _, f := range o.Fields {
@@ -145,6 +152,10 @@ func (e *Engine) RowSQL(c *Catalog, v *Viewer, o *Object, id int64, how string) 
 }
 
 func (w *Work) Mine(object string, id int64) (*Object, map[string]any, error) {
+	return w.mine(object, id, ToChange)
+}
+
+func (w *Work) mine(object string, id int64, act Act) (*Object, map[string]any, error) {
 	o, err := w.C.Object(object)
 	if err != nil {
 		return nil, nil, err
@@ -152,7 +163,7 @@ func (w *Work) Mine(object string, id int64) (*Object, map[string]any, error) {
 	if !o.Stored() {
 		return nil, nil, Refusing(400, i18n.T("record.not_here", "{plural} can't be changed here.", "plural", o.Plural))
 	}
-	row, err := w.Row(o, id, "change")
+	row, err := w.Row(o, id, string(act))
 	if err == nil && row != nil && row["_deleted_at"] == nil {
 		err = w.pending(o, id)
 	}
@@ -161,6 +172,9 @@ func (w *Work) Mine(object string, id int64) (*Object, map[string]any, error) {
 	}
 	if seen, err := w.Row(o, id, "read"); err != nil || seen == nil || seen["_deleted_at"] != nil {
 		return nil, nil, CmpErr(err, Refusing(404, i18n.T("merge.no_record", "There's no such {object}.", "object", strings.ToLower(o.Label))))
+	}
+	if act == ToDelete {
+		return nil, nil, Refusing(403, i18n.T("record.cant_delete", "You can't delete {plural}.", "plural", strings.ToLower(o.Plural)))
 	}
 	return nil, nil, Refusing(403, i18n.T("record.cant_change", "You can't change this {object}.", "object", strings.ToLower(o.Label)))
 }
@@ -274,7 +288,10 @@ func (w *Work) Create(object string, input map[string]any) (int64, error) {
 	if !o.Stored() {
 		return 0, Refusing(400, i18n.T("flow.not_made", "{plural} are not made here.", "plural", o.Plural))
 	}
-	if o.Kind == "record" && !w.e.Access.May(w.V, o, "create") {
+	if o.Kind == "record" && w.e.scoped[o.Name] == nil && !w.e.Access.May(w.V, o, "create") {
+		return 0, Refusing(403, i18n.T("record.cant_make", "You can't make {plural}.", "plural", strings.ToLower(o.Plural)))
+	}
+	if w.e.scoped[o.Name] != nil && w.e.Select(w.C, w.V, o, false).Allows(o, "r", ToMake) == "0" {
 		return 0, Refusing(403, i18n.T("record.cant_make", "You can't make {plural}.", "plural", strings.ToLower(o.Plural)))
 	}
 	ch := &Change{Object: o, New: true, Values: map[string]any{}, Columns: map[string]any{}, Viewer: w.V, Work: w, input: input}
@@ -336,7 +353,12 @@ func (w *Work) Update(object string, id int64, input, was map[string]any) error 
 			if same, err = w.sameRich(seen, old[name]); err != nil {
 				return err
 			}
-			now = excerptOf(plainly(Str(old[name])))
+			doc := rich.Stored(Str(old[name]))
+			called, err := names(w.Ctx, w.Tx, doc)
+			if err != nil {
+				return err
+			}
+			now = excerptOf(doc.Plain(called))
 		}
 		if !same && !Same(ch.Values[name], old[name]) {
 			clashes = append(clashes, Wrong(name, i18n.T("record.changed", "{field} was changed while you were editing: it is now {value}. Check it, then save again.", "field", f.Label, "value", fmt.Sprint(cmpAny(now, "blank")))))
@@ -427,7 +449,7 @@ func (w *Work) settle(ch *Change) error {
 			}
 		}
 	}
-	if o.Kind == "detail" && o.parent != nil && (ch.New || ch.Changed(o.parent.Name)) {
+	if o.Kind == "detail" && o.parent != nil && w.e.scoped[o.Name] == nil && (ch.New || ch.Changed(o.parent.Name)) {
 		if id, ok := ch.Values[o.parent.Name].(int64); ok {
 			if row, err := w.Row(o.parent.Target, id, "change"); err != nil {
 				return err
@@ -485,6 +507,11 @@ func (w *Work) settle(ch *Change) error {
 	}
 	if err != nil {
 		return mended(err, o)
+	}
+	if w.e.scoped[o.Name] != nil && (ch.New || o.parent != nil && ch.Changed(o.parent.Name)) {
+		if made, err := w.Row(o, ch.ID, string(ToMake)); err != nil || made == nil {
+			return CmpErr(err, Refusing(403, i18n.T("record.cant_make_there", "You can't add {plural} there.", "plural", strings.ToLower(o.Plural))))
+		}
 	}
 	if ch.New {
 		if ch.Values, err = w.Row(o, ch.ID, ""); err != nil {
@@ -745,11 +772,15 @@ func (e *Engine) Delete(ctx context.Context, v *Viewer, object string, id int64)
 }
 
 func (w *Work) Delete(object string, id int64) error {
-	o, old, err := w.Mine(object, id)
+	act := ToChange
+	if w.e.scoped[object] != nil {
+		act = ToDelete
+	}
+	o, old, err := w.mine(object, id, act)
 	if err != nil {
 		return err
 	}
-	if o.Kind != "detail" && !w.e.Access.May(w.V, o, "delete") {
+	if o.Kind != "detail" && act == ToChange && !w.e.Access.May(w.V, o, "delete") {
 		return Refusing(403, i18n.T("record.cant_delete", "You can't delete {plural}.", "plural", strings.ToLower(o.Plural)))
 	}
 	for _, step := range w.e.hook(o.Name).deleting {
@@ -842,7 +873,11 @@ func (e *Engine) Restore(ctx context.Context, v *Viewer, id int64) error {
 		} else if err != nil {
 			return err
 		}
-		row, err := w.Row(o, id, "change")
+		act := ToChange
+		if w.e.scoped[o.Name] != nil {
+			act = ToDelete
+		}
+		row, err := w.Row(o, id, string(act))
 		if err != nil {
 			return err
 		}
@@ -852,7 +887,7 @@ func (e *Engine) Restore(ctx context.Context, v *Viewer, id int64) error {
 			}
 			return Refusing(403, i18n.T("record.cant_restore", "You can't restore this {object}.", "object", strings.ToLower(o.Label)))
 		}
-		if !w.e.Access.May(w.V, o, "delete") {
+		if act == ToChange && !w.e.Access.May(w.V, o, "delete") {
 			return Refusing(403, i18n.T("record.cant_restore_any", "You can't restore {plural}.", "plural", strings.ToLower(o.Plural)))
 		}
 		back := map[*Object][]int64{}
@@ -917,6 +952,11 @@ func (w *Work) repoint(o *Object, keep, lose int64, refs bool) error {
 func (e *Engine) Bulk(ctx context.Context, v *Viewer, object string, ids []int64, values map[string]any, remove bool) error {
 	if len(ids) == 0 || len(ids) > 200 {
 		return Refusing(400, i18n.T("bulk.most", "Pick from 1 to 200 records at a time."))
+	}
+	if len(ids) > 1 {
+		if err := e.many(ctx, v); err != nil {
+			return err
+		}
 	}
 	return e.Write(ctx, v, func(w *Work) error {
 		for _, id := range ids {
@@ -989,7 +1029,7 @@ func (e *Engine) History(ctx context.Context, v *Viewer, object string, id int64
 	c := e.Catalog()
 	past, to := []Past{}, newPointed()
 	err := Each(ctx, e.db, `SELECT h.event, h.field_id, h.old_value, h.new_value, h.changed_at, h.changed_by, u.name, h.through
-		FROM field_history h LEFT JOIN _user u ON u.id = h.changed_by WHERE h.record_id = ? ORDER BY h.changed_at DESC, h.id DESC LIMIT 200`, []any{id}, func(rows *sql.Rows) error {
+		FROM field_history h LEFT JOIN _user u ON u.id = h.changed_by WHERE h.record_id = ?`+e.present(c, c.ByName[object], "h.record_id", "h.field_id")+` ORDER BY h.changed_at DESC, h.id DESC LIMIT 200`, []any{id}, func(rows *sql.Rows) error {
 		var p Past
 		var field sql.NullInt64
 		if err := rows.Scan(&p.Event, &field, &p.Old, &p.New, &p.At, &p.By, &p.ByName, &p.Via); err != nil {

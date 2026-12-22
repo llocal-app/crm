@@ -20,6 +20,19 @@ func (e *Engine) Atomic(ctx context.Context, v *Viewer, do func(ctx context.Cont
 
 func (w *Work) Join() { w.Ctx = context.WithValue(w.Ctx, joined{}, w) }
 
+// Reader is the write ctx is part of, or else the database: a write that asked the database for
+// another connection would wait on the writes waiting for its own.
+func (e *Engine) Reader(ctx context.Context) Queryer {
+	if w, ok := ctx.Value(joined{}).(*Work); ok && w.e == e {
+		return w.Tx
+	}
+	return e.db
+}
+
+func (w *Work) person(id int64) (*Viewer, error) {
+	return w.e.People(context.WithValue(w.Ctx, joined{}, w), id)
+}
+
 func (w *Work) within(ctx context.Context, v *Viewer, do func(*Work) error) error {
 	was, wasCtx, events, heard, stale := w.V, w.Ctx, len(w.Events), len(w.Heard), maps.Clone(w.stale)
 	w.V, w.Ctx = v, ctx

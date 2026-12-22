@@ -146,7 +146,7 @@ func (w *Work) apply(approval, record, flowID, by, run int64, held string) (bool
 	if err != nil {
 		return false, err
 	}
-	asker, err := w.e.People(w.Ctx, by)
+	asker, err := w.person(by)
 	if err != nil {
 		return false, err
 	}
