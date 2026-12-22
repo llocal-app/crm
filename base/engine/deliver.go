@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -103,6 +104,16 @@ func (e *Engine) deliver(ctx context.Context, hook, run, record int64, about str
 		return id, nil, fmt.Sprintf("%s: it is tried again by itself for up to a day, and the run went on", strings.TrimSuffix(t.said, ".")), nil
 	}
 	return id, nil, "", &Error{Status: 400, Text: t.said}
+}
+
+// Call sends a body to an outside address once the write is done, and again by itself while the address is down.
+func (w *Work) Call(hook, record int64, about string, body []byte) error {
+	var id int64
+	if err := w.Tx.QueryRowContext(w.Ctx, `INSERT INTO delivery (webhook_id, ref, record_id, about, body, state, created_at, next_at) VALUES (?1, ?2, ?3, ?4, ?5, 'waiting', ?6, ?6) RETURNING id`,
+		hook, rand.Text(), NullID(record), about, string(body), w.Now).Scan(&id); err != nil {
+		return err
+	}
+	return w.e.Queue(w.Ctx, w.Tx, "delivery", fmt.Sprint(id), w.e.Now())
 }
 
 func nullInt(n int) any {

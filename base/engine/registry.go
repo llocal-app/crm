@@ -10,6 +10,8 @@ import (
 
 type registry struct {
 	starts   []func(context.Context) error
+	loading  []func(context.Context, Queryer, *Catalog) error
+	renaming []func(context.Context, Queryer, *Field, string) error
 	hooks    map[string]*hooks
 	jobs     map[string]func(context.Context, *Job) error
 	jobWords map[string]string

@@ -77,11 +77,14 @@ own, by name:
 
 - an object that behaves unlike any other: `Making`, `Before`, `After` and `Deleting` for its
   writes, `Trait` (what it asks for beyond that, which a `define.Object` may say too: `History` of every field, `Spans`,
-  `Near`, `Words`, `Title` beside its name, `AnyTeam`, `Aside`),
+  `Near`, `Words`, `Title` beside its name, `AnyTeam`, `Aside`), and `Absent`, when a record has no such field: it is
+  blank then in every list, filter, total, history and search, and keeps what it held; `ch.Refuse` adds what is wrong
+  with a write to what else is;
   `Alike` for its duplicates, `Landing` for how a move's rows come in;
 - what flows gain, below; a job with `Handle` or `Repeat`, and `JobWords`;
 - `Notices` and `Noticed`, `BellLine`, a `Coming` thing on a timeline, `Talk` for the kinds of note;
 - what counts in working hours, `HoursUse`; for mail, what the next section names;
+- `Loading` for what it keeps in memory beside the catalog, `Renaming` for what keeps a field by its name;
 - `CompanyPart` for what its company's settings hold beside the shared ones;
 - a `Vendor` a move comes from, a `Signal` pages listen for, `SetupParts` an export carries, a `Demo`.
 

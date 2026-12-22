@@ -307,6 +307,9 @@ func (e *Engine) MakeField(ctx context.Context, v *Viewer, spec FieldSpec) (*Fie
 			return "", err
 		}
 		var lookup, onDelete, formulaType, format, next, fn, over, by, of, filter any
+		if spec.Format != "" {
+			format = spec.Format
+		}
 		if spec.Values, err = stepped(spec.Values); err != nil {
 			return "", err
 		}
@@ -592,6 +595,13 @@ func (e *Engine) changeField(ctx context.Context, tx *sql.Tx, c *Catalog, object
 						return "", err
 					}
 				}
+			case "format":
+				if f.Type == "auto_number" {
+					return "", Refusing(400, i18n.T("field.format_stays", "How a number given in order is written stays as it was made."))
+				}
+				if _, err := tx.ExecContext(ctx, `UPDATE _field SET format = nullif(?, '') WHERE id = ?`, text, f.ID); err != nil {
+					return "", err
+				}
 			case "is_required", "is_tracked", "is_searchable":
 				if _, err := tx.ExecContext(ctx, `UPDATE _field SET `+key+` = ? WHERE id = ?`, yes, f.ID); err != nil {
 					return "", err
@@ -722,11 +732,16 @@ func (e *Engine) changeField(ctx context.Context, tx *sql.Tx, c *Catalog, object
 				if err != nil {
 					return "", err
 				}
+				for _, tell := range e.renaming {
+					if err := tell(ctx, tx, f, renamed); err != nil {
+						return "", err
+					}
+				}
 				if _, err := tx.ExecContext(ctx, `UPDATE _field SET name = ? WHERE id = ?`, renamed, f.ID); err != nil {
 					return "", err
 				}
 			default:
-				return "", Refusing(400, i18n.T("field.cant_change", "{key} can't be changed on a field. Its label, help, default_value, name, formula, values, controlling_field, is_required, is_unique, is_tracked, is_searchable and is_indexed can.", "key", key))
+				return "", Refusing(400, i18n.T("field.cant_change", "{key} can't be changed on a field. Its label, help, default_value, name, format, formula, values, controlling_field, is_required, is_unique, is_tracked, is_searchable and is_indexed can.", "key", key))
 			}
 		}
 		return o.Name + "." + name, nil

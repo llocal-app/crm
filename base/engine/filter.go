@@ -293,12 +293,12 @@ func (s *Select) related(f Filter) (string, error) {
 		return "", err
 	}
 	word, count, _ := strings.Cut(f.Op, " ")
-	in, having := " IN (", ""
+	in, having := "IN", ""
 	switch word {
 	case "all":
-		in, want = " NOT IN (", []Filter{{Op: "not", Value: want}}
+		in, want = "NOT IN", []Filter{{Op: "not", Value: want}}
 	case "none":
-		in = " NOT IN ("
+		in = "NOT IN"
 	case "count":
 		is, most, _ := strings.Cut(count, " ")
 		n, err := strconv.Atoi(most)
@@ -307,7 +307,7 @@ func (s *Select) related(f Filter) (string, error) {
 			return "", Refusing(400, i18n.T("query.count", `Say how many as "count >= 2".`))
 		}
 		if none := map[string]bool{"=": n == 0, "!=": n != 0, "<": n > 0, "<=": true, ">=": n == 0}[is]; none {
-			in, is = " NOT IN (", against
+			in, is = "NOT IN", against
 		}
 		having = fmt.Sprintf(" GROUP BY 1 HAVING count(*) %s %d", strings.Replace(is, "!=", "<>", 1), n)
 	}
@@ -331,7 +331,7 @@ func (s *Select) related(f Filter) (string, error) {
 		}
 		query, _ := there.SQL("r.id", "")
 		s.args = append(s.args, there.args...)
-		return fmt.Sprintf("%s.id%sSELECT record_id FROM field_link WHERE field_id = %d AND target IN (%s)%s)", here.rec, in, f.ID, query, having), nil
+		return s.found(here, f, in, fmt.Sprintf("SELECT record_id FROM field_link WHERE field_id = %d AND target IN (%s)%s", f.ID, query, having)), nil
 	}
 	none := Refusing(400, i18n.T("query.no_relation", "{name} joins no records to {plural}.", "name", f.Field, "plural", here.o.Plural))
 	o := s.c.ByName[path[dot:]]
@@ -356,7 +356,7 @@ func (s *Select) related(f Filter) (string, error) {
 		query = "SELECT top FROM (" + query + ")"
 	}
 	s.args = append(s.args, there.args...)
-	return here.rec + ".id" + in + query + having + ")", nil
+	return fmt.Sprintf("%s.id %s (%s%s)", here.rec, in, query, having), nil
 }
 
 func (s *Select) inside(o *Object, want []Filter) (*Select, error) {
