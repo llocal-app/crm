@@ -308,10 +308,10 @@ func TestWhomAFlowActsAs(t *testing.T) {
 		terms        Terms
 		want         string
 	}{
-		{"with no roles of its own, as an Admin", "boat", y.tern, Terms{}, "done:\nSet Name"},
+		{"with no roles of its own, as an Admin", "boat", y.tern, Terms{}, "done:\nSet Boat"},
 		{"with a role that may not see it", "boat", y.tern, Terms{Roles: []string{"captain"}}, "failed:\nIts roles don’t let the flow see this boat."},
 		{"with a role that may only read", "berth", y.berth, Terms{Roles: []string{"hand"}}, "failed:\nYou can't change this berth."},
-		{"as whoever set it off", "boat", y.tern, Terms{AsPerson: true}, "done:\nSet Name"},
+		{"as whoever set it off", "boat", y.tern, Terms{AsPerson: true}, "done:\nSet Boat"},
 	} {
 		c.terms.Alone = true
 		flow := y.on(FlowSpec{Name: c.does, Object: c.object, Trigger: "by_hand", Terms: c.terms, Steps: []Step{{Do: "set", Values: map[string]any{"name": c.does}}}})
