@@ -33,7 +33,7 @@ import { t } from '../i18n';
       @if (!hits().length) {
         <p class="meta lk-none">{{ t('input.none', 'No match') }}</p>
       }
-      @if (creatable() && text().trim()) {
+      @if (offers()) {
         <button type="button" class="opt newopt" role="option" [class.on]="at() === hits().length" [attr.aria-selected]="at() === hits().length" (pointerdown)="$event.preventDefault()" (click)="pop.close(false); make.emit(text().trim())">
           <app-add /><span class="t">{{ t('input.new', 'New {object} “{name}”', { object: target()!.label.toLowerCase(), name: text().trim() }) }}</span>
         </button>
@@ -63,6 +63,10 @@ export class Lookup {
   protected readonly pop = viewChild.required(Pop);
   protected readonly target = computed(() => this.api.object(this.object()));
   protected readonly creatable = computed(() => this.makes() && !!this.target()?.may.create && this.target()!.kind === 'record');
+  protected readonly offers = computed(() => {
+    const name = this.text().trim(), named = this.target()?.fields.find(f => f.name === this.target()!.name_field);
+    return this.creatable() && !!name && !(named?.is_unique && this.hits().some(h => h.name.toLowerCase() === name.toLowerCase()));
+  });
   protected readonly everyone = computed(() => (this.among() ?? (this.object() === 'user' ? [...this.api.people()].map(([id, name]) => ({ id, name })) : undefined))?.filter(p => !this.without().includes(p.id)).map((p): Hit => ({ id: p.id, object: this.object(), name: p.name })));
   protected readonly lately = computed(() => (this.recents() ? this.api.recent().filter(r => r.object === this.object()).slice(0, 6) : []));
   private asked = 0;
@@ -102,7 +106,7 @@ export class Lookup {
   }
 
   protected key(e: KeyboardEvent, box: HTMLElement) {
-    const n = this.hits().length + (this.creatable() && this.text().trim() ? 1 : 0);
+    const n = this.hits().length + (this.offers() ? 1 : 0);
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       if (!this.pop().open()) return void this.typed(this.text(), box);
