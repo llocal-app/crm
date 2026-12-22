@@ -35,3 +35,5 @@ app-move-acts{display:contents}
   .mb-room{margin-inline-start:0;width:100%}
   .mb-now .btn,.mb-comes .mv-act>.btn{flex:1}
 }
+.mb-from{margin-inline-end:auto}
+.mv-head:has(.mb-from) h1{margin-inline-end:0}

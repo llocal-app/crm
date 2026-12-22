@@ -139,7 +139,7 @@ export interface ObjectMap {
   fields: FieldMap[]; count: number; said?: number; unread?: number; problem?: string; note?: string; here?: number; needs?: Needed[]; matched?: 'id' | 'identity';
   not_read?: string; is_spread?: boolean;
 }
-export interface UserMap { source: string; name: string; email?: string; to?: number; is_matched?: boolean; matched_by?: 'email' | 'name'; records: number; is_team?: boolean }
+export interface UserMap { source: string; name: string; email?: string; to?: number; is_matched?: boolean; matched_by?: 'email' | 'name'; records: number; is_team?: boolean; has_left?: boolean }
 export interface Mapping { objects: ObjectMap[]; users: UserMap[] }
 export interface Automation { id?: string; name: string; kind: string; object?: string; does: string; is_active?: boolean; draft?: { kind: string; object: string }; note?: string }
 export interface ImportPlan { run: ImportRun; mapping: Mapping; is_kept: boolean; problems: number; rows: number; of: Kinds; need_bytes: number; free_bytes: number; runs_by_itself: boolean; made?: Made[]; not_moved: Automation[]; drafted?: Record<number, string>; beside?: { name: string; label: string }[]; earlier?: { source: string; started_at: string }[] }

@@ -4074,6 +4074,10 @@ CREATE TABLE import_setup (        -- a pull's rows of Setup, as setup/ of a bun
   content  TEXT NOT NULL,          -- JSON
   UNIQUE (tbl, key)
 ) STRICT;
+CREATE TABLE import_answer (       -- what a page of a pull had been answered when it was cut off, for it to go on from there
+  asked   TEXT PRIMARY KEY,
+  answer  BLOB NOT NULL
+) STRICT;
 CREATE TABLE setup_id (                  -- a bundle's setup row, and the row it became here: what later rows point at
   tbl  TEXT NOT NULL,
   old  INTEGER NOT NULL,

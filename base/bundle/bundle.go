@@ -60,6 +60,7 @@ type User struct {
 	// System: the system's own user, an automation's or an integration's, never a person to
 	// match or hand records to. What it made waits under its name.
 	System bool `json:"is_system,omitempty"`
+	Left   bool `json:"has_left,omitempty"` // no longer lets themselves in there
 }
 
 type Object struct {

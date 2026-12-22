@@ -21,6 +21,7 @@ export function titleOf(r: ImportRun) {
 export function stateOf(r: ImportRun): [string, string] {
   if (r.is_undoing) return [t('move.state.undoing', 'Undoing'), 'pending'];
   if (r.stuck_job) return [t('move.state.stopped', 'Stopped'), 'pending'];
+  if (r.is_held) return [t('move.state.held', 'Waits for you'), 'hold'];
   if (r.state === 'receiving' && r.pulled) return r.waiting ? [t('move.state.waiting', 'Waiting'), 'hold'] : [t('move.state.pulling', 'Pulling'), 'open'];
   if (r.state === 'receiving') return r.is_reading ? [t('move.state.reading', 'Reading'), 'open'] : [t('move.state.paused', 'Paused'), 'hold'];
   switch (r.state) {
@@ -129,6 +130,14 @@ export function trackOf(r: ImportRun | undefined, plan?: ImportPlan, check?: Imp
   set('check', !open ? 'ok' : finished ? 'waits' : 'now', open ? t('move.track.to_look', '{n} to look at', { n: num(open) }) : t('move.track.all_there', 'All there'));
   if (pull) set('finish', finished ? 'ok' : open ? '' : 'now', finished ? t('move.track.key_removed', 'Key removed') : '');
   return out();
+}
+
+/** The way of a pull that tells what it found and waits before it brings anything. */
+export function pullPath(r?: ImportRun, checked: Tone = '', moved: Tone = ''): Step[] {
+  const looked = !!r?.pulled?.[0]?.is_done || !!r && r.state !== 'receiving' && r.state !== 'failed', read = r?.state === 'failed' ? 'bad' : 'now';
+  const step = (id: Step['id'], name: string, tone: Tone) => ({ id, name, tone, note: '' });
+  return [step('in', t('move.step.connect', 'Connect'), r ? 'ok' : 'now'), step('map', t('brief.path.look', 'First look'), !r ? '' : r.is_held ? 'waits' : looked ? 'ok' : read),
+    step('read', t('move.step.pull', 'Pull'), !looked || r!.is_held ? '' : r!.state === 'receiving' || r!.state === 'failed' ? read : 'ok'), step('trial', t('move.step.check', 'Check'), checked), step('move', t('setup.page.import', 'Import'), moved)];
 }
 
 const said = (tone: Tone) => ({ ok: t('move.said.done', 'Done'), now: t('move.said.now', 'Now'), waits: t('move.said.held', 'Waiting'), bad: t('move.said.failed', 'Failed'), passed: t('move.said.skipped', 'Passed over'), '': t('move.said.later', 'Not yet') })[tone];

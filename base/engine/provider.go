@@ -78,6 +78,7 @@ func (s standing) RoundTrip(r *http.Request) (*http.Response, error) {
 	if fake, ok := s.e.Hosts[r.URL.Hostname()]; ok {
 		to, _ := url.Parse(fake)
 		r = r.Clone(r.Context())
+		r.Header.Set("X-Forwarded-Host", r.URL.Host)
 		r.URL.Scheme, r.URL.Host, r.Host = to.Scheme, to.Host, to.Host
 	}
 	return s.inner.RoundTrip(r)

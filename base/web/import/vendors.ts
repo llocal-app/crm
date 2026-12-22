@@ -18,6 +18,10 @@ export interface Vendor {
   stays: Said;
   rebuild: Said;
   reads: Said;
+  /** What its pull is at, by the name of each step. */
+  steps?: Record<string, Said>;
+  /** What becomes of what it pulls. */
+  then?: Said;
   file?: { name: Said; what: Said; ask: Said; how: (ask: Args[string]) => Part[]; go: Said; whose: Said; which: Said; another: Said };
   archived?: { of: string; there: (n: string, active: string, archived: string) => string; counted: (n: number) => string };
 }
@@ -26,6 +30,8 @@ export interface MoveKind {
   open: (n: number) => string;
   joined: Said;
   parts: Record<string, [Meaning, Said]>;
+  /** Objects whose number says nothing to whoever moves a company. */
+  uncounted?: string[];
   /** What else a file may be, beside a sheet and a bundle, and how its name ends. */
   takes?: { name: Said; what: Said; ends: string }[];
   /** What an app shows of a pull that waits for somebody, and of what it counted for itself in a check. Each takes the plan. */

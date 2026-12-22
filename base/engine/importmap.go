@@ -79,6 +79,7 @@ type UserMap struct {
 	By      string `json:"matched_by,omitempty"`
 	Records int64  `json:"records"`
 	Team    bool   `json:"is_team,omitempty"`
+	Left    bool   `json:"has_left,omitempty"`
 }
 
 type ImportPlan struct {
@@ -286,7 +287,7 @@ func (e *Engine) peopleThere(ctx context.Context, r *ImportRun, kept *Mapping) (
 		if u.System {
 			continue
 		}
-		um := UserMap{Source: u.ID, Name: u.Name, Email: u.Email, Team: u.Team}
+		um := UserMap{Source: u.ID, Name: u.Name, Email: u.Email, Team: u.Team, Left: u.Left}
 		if u.Team {
 			um.Matched = teams[strings.ToLower(u.Name)]
 			out = append(out, um)

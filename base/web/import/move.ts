@@ -294,7 +294,7 @@ export class SetupMove {
   protected readonly api = inject(Api);
   protected readonly setup = inject(SetupApi);
   protected readonly toasts = inject(Toasts);
-  protected readonly router = inject(Router);
+  private readonly router = inject(Router);
   protected readonly t = t;
   protected readonly bytes = bytes;
   protected readonly num = num;
@@ -308,6 +308,8 @@ export class SetupMove {
   protected readonly toMove = toMove;
   protected readonly vendor = vendor;
   protected readonly same = moves().same;
+  /** Whether it asks which records of two systems are one. */
+  protected readonly asksSame: boolean = true;
   protected readonly core = own().core;
   protected readonly plan = signal<ImportPlan | undefined>(undefined);
   protected readonly map = signal<Mapping | undefined>(undefined);
@@ -464,7 +466,7 @@ export class SetupMove {
       const plan = await this.setup.importPlan(+this.id());
       const r = plan.run;
       const check = r.state === 'ready' || r.state === 'done' ? await this.setup.importCheck(r.id) : undefined;
-      if ((r.state === 'mapping' || r.state === 'ready') && r.is_pull) this.matches.set(await this.setup.matches(r.id));
+      if (this.asksSame && (r.state === 'mapping' || r.state === 'ready') && r.is_pull) this.matches.set(await this.setup.matches(r.id));
       const keep = this.dirty();
       this.plan.set(plan);
       this.check.set(check);
