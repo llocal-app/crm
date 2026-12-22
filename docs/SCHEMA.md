@@ -345,7 +345,7 @@ CREATE TABLE _field (
   removed_at            TEXT CHECK (removed_at IS strftime('%Y-%m-%dT%H:%M:%SZ', removed_at)),   -- in Setup's bin for 30 days
   created_at            TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')) CHECK (created_at IS strftime('%Y-%m-%dT%H:%M:%SZ', created_at)),
   created_by            INTEGER REFERENCES _user(id),
-  kind                  TEXT,   -- what an app calls it where one type has several kinds, as a choice of one is a list or radio buttons
+  kind                  TEXT,                       -- what an app calls it where a type has several kinds
   UNIQUE (object_id, column_name),
   CHECK (is_custom = (name GLOB '*__c')),
   CHECK ((type = 'formula') = (column_name IS NULL)),

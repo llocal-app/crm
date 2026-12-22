@@ -206,7 +206,7 @@ func (e *Engine) Followers(ctx context.Context, v *Viewer, object string, id int
 		return nil, err
 	}
 	out := []Follower{}
-	err := Each(ctx, e.db, FollowersSQL, []any{id}, func(rows *sql.Rows) error {
+	err := Each(ctx, e.db, strings.Replace(FollowersSQL, " ORDER", e.scopedRows("follower", "f", v)+" ORDER", 1), []any{id}, func(rows *sql.Rows) error {
 		var f Follower
 		err := rows.Scan(&f.ID, &f.Name)
 		out = append(out, f)

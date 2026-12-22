@@ -56,6 +56,7 @@ type registry struct {
 	tooled    map[string]bool
 	adds      map[string]more
 	makes     map[string]Draft
+	machines  []string
 }
 
 func Run(s Spec) {

@@ -31,6 +31,7 @@ type Catalog struct {
 	gone      []*Field
 	words     *Words
 	roles     []string
+	tx        *sql.Tx
 }
 
 type pointer struct{ table, column, parent string }
@@ -707,7 +708,16 @@ func (e *Engine) For(v *Viewer) *Catalog {
 	return out
 }
 
+func (c *Catalog) within(tx *sql.Tx) *Catalog {
+	in := *c
+	in.tx = tx
+	return &in
+}
+
 func (e *Engine) readable(c *Catalog, v *Viewer, o *Object) bool {
+	if e.scoped[o.Name] != nil {
+		return e.Might(v, o, ToRead)
+	}
 	for o.Kind == "detail" && o.parent != nil {
 		o = o.parent.Target
 	}

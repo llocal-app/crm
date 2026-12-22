@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -272,7 +273,7 @@ func (a *App) integrationRoutes(on shared) {
 			return
 		}
 		path := "/api" + strings.TrimPrefix(r.URL.Path, "/api/v1")
-		if !opens(r.Method, path) {
+		if !a.forMachines(r.Method, path) {
 			http.Error(w, i18n.T("key.no_route", "The API has no such route: /api/v1/openapi lists them.").String(), http.StatusNotFound)
 			return
 		}
@@ -292,8 +293,10 @@ func (a *App) integrationRoutes(on shared) {
 	a.integrationTools(on)
 }
 
-func opens(method, path string) bool {
-	for _, route := range machineAt {
+func (a *App) Machines(routes ...string) { a.machines = append(a.machines, routes...) }
+
+func (a *App) forMachines(method, path string) bool {
+	for _, route := range append(slices.Clone(machineAt), a.machines...) {
 		m, pattern, _ := strings.Cut(route, " ")
 		if m == method && fits(pattern, path) {
 			return true

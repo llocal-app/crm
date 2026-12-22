@@ -92,5 +92,7 @@ func (e *Engine) Holder(ctx context.Context, key string) (*Viewer, int64, error)
 			return nil, 0, err
 		}
 	}
-	return asMachine("API: "+name, role, by), id, nil
+	v := asMachine("API: "+name, role, by)
+	v.Key = id
+	return v, id, nil
 }
