@@ -172,7 +172,7 @@ func (e *Engine) Told(ctx context.Context, v *Viewer, inputs []Question, given m
 			if _, err := e.Thing(ctx, v, kind, id); err != nil {
 				return nil, &Error{Status: 400, Fields: []FieldError{WrongAs(i.Name, err)}}
 			}
-			if out[i.Name+".name"], err = e.called(ctx, kind, id); err != nil {
+			if out[i.Name+".name"], err = e.thingName(ctx, kind, id); err != nil {
 				return nil, err
 			}
 		}

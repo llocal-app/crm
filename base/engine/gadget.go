@@ -204,7 +204,7 @@ func (e *Engine) offerings(ctx context.Context, v *Viewer, i Question) (out []Va
 	return out, nil
 }
 
-func (e *Engine) called(ctx context.Context, kind string, id int64) (name string, err error) {
+func (e *Engine) thingName(ctx context.Context, kind string, id int64) (name string, err error) {
 	return name, e.db.QueryRowContext(ctx, `SELECT name FROM `+Ident(e.things[kind].Table)+` WHERE id = ?`, id).Scan(&name)
 }
 
