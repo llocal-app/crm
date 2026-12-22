@@ -10,7 +10,7 @@ root=$PWD part=${GATE:-all} jobs=${JOBS:-4} port=${CRM_PORT:-8046}
 # The demo company is in Denver, and the specs read its day off the browser's clock.
 export TZ=America/Denver work CRM_SEAL_KEY='demo-only-seal-key-never-for-real-data-5f3a9c'
 work=$(mktemp -d "${TMPDIR:-/tmp}/gate.XXXX")
-trap 'kill $(cat "$work"/*.pid 2>/dev/null) 2>/dev/null; wait; rm -rf "$work"' EXIT
+trap 'kill $(cat "$work"/*.pid 2>/dev/null) 2>/dev/null; wait; [ -f "$work/failed" ] && rm -rf "$work"/{app,seed,data-*,*.test,llocal-dev,go-build*} || rm -rf "$work"' EXIT
 export TMPDIR=$work
 
 run() {
@@ -19,10 +19,10 @@ run() {
   "$@" >"$log" 2>&1 && return
   touch "$work/failed"
   echo "FAILED: $name"
-  grep -avE '^[0-9]{4}/[0-9]{2}/[0-9]{2} ' "$log" | grep -aE -A12 '^ *--- FAIL|^panic:|^  [0-9]+\) |\.go:[0-9]+:[0-9]+: |ERROR|^Error' | cut -c1-400 | head -150
+  { grep -avE '^[0-9]{4}/[0-9]{2}/[0-9]{2} ' "$log" | grep -aE -A12 '^ *--- FAIL|^panic:|^  [0-9]+\) |\.go:[0-9]+:[0-9]+: |ERROR|^Error' || tail -n 20 "$log"; } | cut -c1-400 | head -150
 }
 
-shard() { cd "$1" && run "$(basename "$1")-$3" "$2" -test.short -test.timeout 5m -test.run "^($4)\$"; }
+shard() { cd "$1" && run "$(basename "$2" .test)-$3" "$2" -test.short -test.timeout 5m -test.run "^($4)\$"; }
 export -f run shard
 
 # Each package's tests, in as many processes as there are jobs, twice over: neighbours, which are alike, are dealt apart.
@@ -35,7 +35,7 @@ go_tests() {
       test=$work/${pkg//\//-}.test
       run "build ${pkg//\//-}" go test -c -o "$test" "$pkg"
       [ -f "$test" ] && (cd "$dir" && "$test" -test.list .) | awk -v at="$dir $test" -v n=$((2 * jobs)) '
-        /^(Test|Fuzz|Example)/ { s = NR % n; of[s] = of[s] (s in of ? "|" : "") $0 } END { for (s in of) print at, s, of[s] }'
+        /^(Test|Fuzz|Example)/ { s = NR % n; of[s] = (s in of ? of[s] "|" : "") $0 } END { for (s in of) print at, s, of[s] }'
     done < <(go list -f '{{if or .TestGoFiles .XTestGoFiles}}{{.Dir}} {{.ImportPath}}{{end}}' ./...) >>"$work/shards"
     cd "$root"
   done
@@ -93,5 +93,5 @@ case $part in
     wait $web && wait $demo && specs "$@"
     ;;
 esac
-if [ -f "$work/failed" ]; then echo "GATE $part: FAILED in ${SECONDS}s"; exit 1; fi
+if [ -f "$work/failed" ]; then echo "GATE $part: FAILED in ${SECONDS}s; the logs, and each page as it stood, are in $work"; exit 1; fi
 echo "GATE $part: passed in ${SECONDS}s"

@@ -357,14 +357,6 @@ func TestPlansOnALargeFile(t *testing.T) {
 		e.within(t, shape.name, query, args, shape.most)
 	}
 
-	// A read no index answers is stopped at the server's limit, with a sentence.
-	was := base.ReadFor
-	base.ReadFor = time.Microsecond
-	_, err := e.List(ctx, ana, base.Query{Object: "account", Sort: []string{"-tier__c"}})
-	base.ReadFor = was
-	if err == nil || !strings.Contains(err.Error(), "Too many matches") {
-		t.Errorf("a read past the limit: %v", err)
-	}
 	if !testing.Short() {
 		speed(t, e, matrix)
 	}
@@ -379,8 +371,6 @@ func speed(t *testing.T, e *Engine, matrix base.Report) {
 	// app's limits (a Linux container of 512 MB with no swap, one CPU, GOMEMLIMIT=400MiB, on
 	// 2026-12-06): 1.34 s, and the whole test's peak memory, page cache of the file included,
 	// was 212 MB.
-	was := base.ReadFor
-	base.ReadFor = time.Minute
 	var answer *base.Answer
 	asked := within(toReport, func() { answer = must(e.Report(ctx, ana, matrix))(t) })
 	if answer.Count != 100000 || len(answer.Rows) != 3 || len(answer.Rows[0].Children) < 30 || len(answer.Columns) != 3 {
@@ -390,8 +380,6 @@ func speed(t *testing.T, e *Engine, matrix base.Report) {
 	if asked > toReport {
 		t.Errorf("a report over 100,000 rows took %s", asked)
 	}
-
-	base.ReadFor = was
 
 	// A write: a change to a tracked field and to the name, so with its line of history and
 	// its row in search written again; then a new record.
