@@ -3146,9 +3146,10 @@ CREATE TABLE approval (
   requested_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')) CHECK (requested_at IS strftime('%Y-%m-%dT%H:%M:%SZ', requested_at)),
   decided_at        TEXT CHECK (decided_at IS strftime('%Y-%m-%dT%H:%M:%SZ', decided_at)),
   decided_by        INTEGER REFERENCES _user(id)
-, held TEXT) STRICT;   -- JSON: the change an Ask holds, as it was sent ({"stage_id": 6}), made as requested_by when approved; NULL when the record was already changed or made. The held_change migration adds it, so its line starts with a comma
+, held TEXT, kind TEXT, round INTEGER) STRICT;   -- JSON: the change an Ask holds, as it was sent ({"stage_id": 6}), made as requested_by when approved; NULL when the record was already changed or made. The held_change migration adds it, so its line starts with a comma
+-- kind: what an app's own step asked for, of several people at once, a round; NULL: a flow asked
 CREATE INDEX approval_record ON approval (record_id);
-CREATE UNIQUE INDEX approval_pending ON approval (record_id) WHERE state = 'pending';
+CREATE UNIQUE INDEX approval_pending ON approval (record_id, coalesce(kind, ''), coalesce(round, 0), iif(kind IS NULL, 0, approver_id)) WHERE state = 'pending';
 CREATE INDEX approval_flow_run ON approval (flow_run_id) WHERE flow_run_id IS NOT NULL;
 CREATE INDEX approval_waiting ON approval (approver_id) WHERE state = 'pending';
 ```
