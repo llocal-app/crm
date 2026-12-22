@@ -18,6 +18,7 @@ import (
 
 type Engine struct {
 	App       string
+	Title     string
 	db        *sql.DB
 	catalog   atomic.Pointer[Catalog]
 	SettingUp sync.Mutex
@@ -37,6 +38,7 @@ type Engine struct {
 	PullHosts func(vendor, host string) bool
 	PullTLS   *tls.Config
 	sameRows  atomic.Pointer[[]*sameRow]
+	StandIn   *StandIn
 }
 
 type Viewer struct {
@@ -147,12 +149,12 @@ func WrongAs(field string, err error) FieldError {
 const Stamp = "2006-01-02T15:04:05Z"
 
 func Open(ctx context.Context, db *sql.DB, app string, now func() time.Time, parts ...func(*Engine)) (*Engine, error) {
-	e := &Engine{App: app, db: db, Access: Rules{}, Changed: func(...Event) {}, Now: now, Sleep: time.Sleep, Outside: PublicAddress, registry: newRegistry()}
+	e := &Engine{App: app, Title: strings.ToUpper(app[:1]) + app[1:], db: db, Access: Rules{}, Changed: func(...Event) {}, Now: now, Sleep: time.Sleep, Outside: PublicAddress, registry: newRegistry()}
 	e.jobs = map[string]func(context.Context, *Job) error{
 		"index": e.makeIndex, "drop_field": e.dropField, "drop_object": e.dropObject, "purge_bin": e.purgeBin, "reindex": e.reindex, "hand_on": e.handOn, "even_rank": e.evenRank,
 	}
 	e.PullHosts = e.VendorHost
-	for _, part := range append([]func(*Engine){(*Engine).bell, (*Engine).automation, (*Engine).imports, (*Engine).sames}, parts...) {
+	for _, part := range append([]func(*Engine){(*Engine).bell, (*Engine).automation, (*Engine).imports, (*Engine).sames, (*Engine).mail}, parts...) {
 		part(e)
 	}
 	e.ask()

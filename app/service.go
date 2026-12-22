@@ -45,10 +45,7 @@ import (
 //	POST   /api/suspended/{id}/release             held mail becomes the case or reply it would have been
 //	DELETE /api/suspended/{id}?block=true          held mail deleted, its sender held from now on with block
 //	GET    /api/setup/sla, POST, PATCH /{id}, DELETE /{id}       promises, for an Admin
-//	GET    /api/setup/holidays, POST, PATCH /{id}, DELETE /{id}  holidays, each with the business hours that keep it, for an Admin
 //	GET    /api/setup/hours, POST, PATCH /{id}, DELETE /{id}     business hours: a name, a time zone and a week, with what uses them, for an Admin
-//	POST   /api/setup/hours/{id}/default                         those hours become the default
-//	PUT    /api/setup/teams/{id}/hours                           {business_hours_id}: the hours a team's cases count in; none for the default
 //	GET    /api/setup/mailboxes, POST, PATCH /{id}               support mailboxes, for an Admin
 func (a *api) service() {
 	a.Get("/api/cases/views", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
@@ -210,21 +207,6 @@ func (a *api) service() {
 	a.Delete("/api/setup/sla/{id}", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
 		return nil, a.e.RemoveSLAPolicy(r.Context(), v, app.ID(r))
 	}))
-	a.Get("/api/setup/holidays", a.As(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.Holidays(r.Context(), v) }))
-	saveHoliday := a.As(func(v *base.Viewer, r *http.Request) (any, error) {
-		var in engine.Holiday
-		if err := app.Sent(r, &in); err != nil {
-			return nil, err
-		}
-		in.ID = app.ID(r)
-		saved, err := a.e.SaveHoliday(r.Context(), v, in)
-		return map[string]int64{"id": saved}, err
-	})
-	a.Post("/api/setup/holidays", saveHoliday)
-	a.Patch("/api/setup/holidays/{id}", saveHoliday)
-	a.Delete("/api/setup/holidays/{id}", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
-		return nil, a.e.RemoveHoliday(r.Context(), v, app.ID(r))
-	}))
 	a.Get("/api/setup/hours", a.As(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.Schedules(r.Context(), v) }))
 	saveHours := a.As(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in engine.Schedule
@@ -237,21 +219,6 @@ func (a *api) service() {
 	})
 	a.Post("/api/setup/hours", saveHours)
 	a.Patch("/api/setup/hours/{id}", saveHours)
-	a.Delete("/api/setup/hours/{id}", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
-		return nil, a.e.RemoveSchedule(r.Context(), v, app.ID(r))
-	}))
-	a.Post("/api/setup/hours/{id}/default", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
-		return nil, a.e.MakeDefault(r.Context(), v, app.ID(r))
-	}))
-	a.Put("/api/setup/teams/{id}/hours", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
-		var in struct {
-			Hours *int64 `json:"business_hours_id"`
-		}
-		if err := app.Sent(r, &in); err != nil {
-			return nil, err
-		}
-		return nil, a.e.SetTeamHours(r.Context(), v, app.ID(r), in.Hours)
-	}))
 	a.Put("/api/cases/{id}/hours", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in struct {
 			Hours *int64 `json:"business_hours_id"`

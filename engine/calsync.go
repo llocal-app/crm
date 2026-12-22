@@ -23,22 +23,23 @@ import (
 // syncCalendar reads what changed at a person's calendar, a page at a time.
 func (e *Engine) syncCalendar(ctx context.Context, j *base.Job) error {
 	id, _ := strconv.ParseInt(j.About, 10, 64)
-	b, err := e.boxOf(ctx, id, "personal")
+	b, err := e.BoxOf(ctx, id, "personal")
 	if err != nil || b == nil {
 		j.Done = b == nil
 		return err
 	}
 	j.Next = e.Now().Add(2 * time.Minute)
 	cal, err := e.openCalendar(ctx, b)
-	if err == errReconnect {
+	if err == base.ErrReconnect {
 		return nil
 	} else if err != nil {
 		return err
 	}
 	var position string
-	if err := e.DB().QueryRowContext(ctx, `SELECT calendar_position FROM mailbox WHERE id = ?`, b.id).Scan(&position); err != nil {
+	if err := e.DB().QueryRowContext(ctx, `SELECT calendar_position FROM mailbox WHERE id = ?`, b.ID).Scan(&position); err != nil {
 		return err
 	}
+	judged := &supportBox{Box: b}
 	for until := time.Now().Add(fetchFor); time.Now().Before(until); {
 		got, next, err := cal.Changes(ctx, position)
 		var wait *base.RateLimited
@@ -46,17 +47,17 @@ func (e *Engine) syncCalendar(ctx context.Context, j *base.Job) error {
 		case errors.As(err, &wait):
 			j.Next = e.Now().Add(wait.After)
 			return nil
-		case err == errGone:
+		case err == base.ErrGone:
 			next, got = "", nil
 		case err != nil:
-			return e.failedBox(ctx, b, err)
+			return e.BoxFailed(ctx, b, err)
 		}
 		for _, ev := range got {
-			if err := e.keepEvent(ctx, b, ev); err != nil {
+			if err := e.keepEvent(ctx, judged, ev); err != nil {
 				return err
 			}
 		}
-		if _, err := e.DB().ExecContext(ctx, `UPDATE mailbox SET calendar_position = ? WHERE id = ?`, next, b.id); err != nil {
+		if _, err := e.DB().ExecContext(ctx, `UPDATE mailbox SET calendar_position = ? WHERE id = ?`, next, b.ID); err != nil {
 			return err
 		}
 		if next == position || len(got) == 0 && !strings.HasPrefix(next, "p:") {
@@ -69,8 +70,8 @@ func (e *Engine) syncCalendar(ctx context.Context, j *base.Job) error {
 }
 
 // eventRef is the key an event at a calendar is kept under.
-func eventRef(b *supportBox, id string) string {
-	return fmt.Sprintf("%s:%d:event:%s", b.kind, b.id, id)
+func eventRef(b *base.Box, id string) string {
+	return fmt.Sprintf("%s:%d:event:%s", b.System, b.ID, id)
 }
 
 // keepEvent makes or changes the event here of one at the calendar. One made here, or kept
@@ -81,13 +82,13 @@ func (e *Engine) keepEvent(ctx context.Context, b *supportBox, ev CalEvent) erro
 	if ev.ID == "" {
 		return nil
 	}
-	ref := eventRef(b, ev.ID)
+	ref := eventRef(b.Box, ev.ID)
 	var record int64
 	if err := base.Ignore(e.DB().QueryRowContext(ctx, `SELECT x.record_id FROM external_ref x JOIN record r ON r.id = x.record_id WHERE x.ref = ? AND r.deleted_at IS NULL`,
 		ref).Scan(&record), sql.ErrNoRows); err != nil {
 		return err
 	}
-	v := &base.Viewer{ID: b.user.Int64, Admin: true, Through: "calendar"}
+	v := &base.Viewer{ID: b.User.Int64, Admin: true, Through: "calendar"}
 	if ev.Cancelled {
 		if record == 0 {
 			return nil
@@ -104,7 +105,7 @@ func (e *Engine) keepEvent(ctx context.Context, b *supportBox, ev CalEvent) erro
 	}
 	if b.capture == nil {
 		var err error
-		if b.capture, err = e.capturing(ctx, b.user.Int64); err != nil {
+		if b.capture, err = e.capturing(ctx, b.User.Int64); err != nil {
 			return err
 		}
 	}
@@ -113,7 +114,7 @@ func (e *Engine) keepEvent(ctx context.Context, b *supportBox, ev CalEvent) erro
 	for _, a := range append([]string{ev.Organizer}, ev.Attendees...) {
 		if a = strings.ToLower(strings.TrimSpace(a)); base.EmailForm.MatchString(a) && !slices.Contains(guests, a) {
 			guests = append(guests, a)
-			if !k.inside(a) && a != b.address && !k.self(a, ev.Names[a]) {
+			if !k.inside(a) && a != b.Address && !k.self(a, ev.Names[a]) {
 				outside = append(outside, a)
 			}
 		}
@@ -156,13 +157,13 @@ func (e *Engine) keepEvent(ctx context.Context, b *supportBox, ev CalEvent) erro
 	}
 	if record == 0 && !knows {
 		// Strangers only: kept when the person asked them or said yes; until then it waits at the calendar, whose next change brings it.
-		if ev.Organizer != b.address && !slices.Contains([]string{"organizer", "accepted", "tentative"}, ev.Mine) {
+		if ev.Organizer != b.Address && !slices.Contains([]string{"organizer", "accepted", "tentative"}, ev.Mine) {
 			return nil
 		}
 		private = true
 	}
-	values := map[string]any{"subject": cut(cmp.Or(strings.TrimSpace(ev.Subject), "(no title)"), 255), "start_at": ev.Start.UTC().Format(base.Stamp), "end_at": later(ev.End, ev.Start).UTC().Format(base.Stamp),
-		"is_all_day": ev.AllDay, "location": base.Nullable(cut(ev.Location, 255)), "meeting_url": base.Nullable(cut(ev.MeetingURL, 2000)), "description": base.Nullable(cut(ev.Description, 32<<10)),
+	values := map[string]any{"subject": base.Cut(cmp.Or(strings.TrimSpace(ev.Subject), "(no title)"), 255), "start_at": ev.Start.UTC().Format(base.Stamp), "end_at": later(ev.End, ev.Start).UTC().Format(base.Stamp),
+		"is_all_day": ev.AllDay, "location": base.Nullable(base.Cut(ev.Location, 255)), "meeting_url": base.Nullable(base.Cut(ev.MeetingURL, 2000)), "description": base.Nullable(base.Cut(ev.Description, 32<<10)),
 		"show_as": map[bool]string{true: "busy", false: "free"}[ev.Busy]}
 	if who.Valid {
 		values["who_id"] = who.Int64
@@ -177,19 +178,19 @@ func (e *Engine) keepEvent(ctx context.Context, b *supportBox, ev CalEvent) erro
 				return err
 			}
 		} else {
-			values["type"], values["owner_id"] = "Meeting", b.user.Int64
+			values["type"], values["owner_id"] = "Meeting", b.User.Int64
 			var err error
 			if id, err = w.Create("event", values); err != nil {
 				return err
 			}
 			// Everyone asked is kept with the name they came with: a guest of its Zoom meeting known only by name is matched by it.
 			for _, a := range guests {
-				end, person, _, err := w.address(a, cut(ev.Names[a], 255))
+				end, person, _, err := w.address(a, base.Cut(ev.Names[a], 255))
 				if err != nil {
 					return err
 				}
-				if a == b.address {
-					err = w.Exec(`UPDATE endpoint SET user_id = ? WHERE id = ? AND person_id IS NULL AND user_id IS NULL`, b.user.Int64, end)
+				if a == b.Address {
+					err = w.Exec(`UPDATE endpoint SET user_id = ? WHERE id = ? AND person_id IS NULL AND user_id IS NULL`, b.User.Int64, end)
 				} else if !person.Valid && slices.Contains(outside, a) {
 					err = w.Exec(`UPDATE endpoint SET person_id = (SELECT p.id FROM person p JOIN record r ON r.id = p.id WHERE p.email = ? AND r.deleted_at IS NULL ORDER BY p.id LIMIT 1) WHERE id = ? AND user_id IS NULL`, a, end)
 				}
@@ -200,7 +201,7 @@ func (e *Engine) keepEvent(ctx context.Context, b *supportBox, ev CalEvent) erro
 					return err
 				}
 			}
-			if err := w.Exec(`INSERT INTO external_ref (ref, record_id, url, seen_at) VALUES (?, ?, nullif(?, ''), ?)`, ref, id, cut(ev.URL, 2000), w.Now); err != nil {
+			if err := w.Exec(`INSERT INTO external_ref (ref, record_id, url, seen_at) VALUES (?, ?, nullif(?, ''), ?)`, ref, id, base.Cut(ev.URL, 2000), w.Now); err != nil {
 				return err
 			}
 		}
@@ -281,7 +282,7 @@ func (e *Engine) push(ctx context.Context, id int64, meeting string) (string, er
 	} else if err != nil {
 		return "", err
 	}
-	b, err := e.boxOf(ctx, box, "personal")
+	b, err := e.BoxOf(ctx, box, "personal")
 	if err != nil || b == nil {
 		return "", err
 	}
@@ -291,7 +292,7 @@ func (e *Engine) push(ctx context.Context, id int64, meeting string) (string, er
 	if err := base.Each(ctx, e.DB(), `SELECT ep.address FROM event_attendee a JOIN endpoint ep ON ep.id = a.endpoint_id WHERE a.event_id = ? AND ep.kind = 'email'`, []any{id}, func(rows *sql.Rows) error {
 		var a string
 		err := rows.Scan(&a)
-		if !contains(ev.Attendees, a) {
+		if !slices.Contains(ev.Attendees, a) {
 			ev.Attendees = append(ev.Attendees, a)
 		}
 		return err
@@ -303,7 +304,7 @@ func (e *Engine) push(ctx context.Context, id int64, meeting string) (string, er
 		// A booking gets the link its page offers and no other: a page of No link, or Zoom's, asks the calendar for none.
 		meeting = cmp.Or(map[string]string{"meet": "meet", "teams": "teams"}[page.String], "none")
 	case meeting == "" && kind == "Meeting" && ev.MeetingURL == "":
-		meeting = map[string]string{"google": "meet", "microsoft": "teams", "standin": "meet"}[b.kind]
+		meeting = map[string]string{"google": "meet", "microsoft": "teams", "standin": "meet"}[b.System]
 	}
 	ev.Meeting = meeting
 	prefix := eventRef(b, "")
@@ -322,12 +323,12 @@ func (e *Engine) push(ctx context.Context, id int64, meeting string) (string, er
 	}
 	return got.MeetingURL, e.write(ctx, &base.Viewer{ID: owner.Int64, Admin: true, Through: "calendar"}, func(w *work) error {
 		if had == "" {
-			if err := w.Exec(`INSERT INTO external_ref (ref, record_id, url, seen_at) VALUES (?, ?, nullif(?, ''), ?) ON CONFLICT DO NOTHING`, eventRef(b, got.ID), id, cut(got.URL, 2000), w.Now); err != nil {
+			if err := w.Exec(`INSERT INTO external_ref (ref, record_id, url, seen_at) VALUES (?, ?, nullif(?, ''), ?) ON CONFLICT DO NOTHING`, eventRef(b, got.ID), id, base.Cut(got.URL, 2000), w.Now); err != nil {
 				return err
 			}
 		}
 		if got.MeetingURL != "" && got.MeetingURL != ev.MeetingURL {
-			return w.Update("event", id, map[string]any{"meeting_url": cut(got.MeetingURL, 2000)}, nil)
+			return w.Update("event", id, map[string]any{"meeting_url": base.Cut(got.MeetingURL, 2000)}, nil)
 		}
 		return nil
 	})
@@ -365,7 +366,7 @@ func (e *Engine) cancelEvent(ctx context.Context, id int64) error {
 	} else if err != nil {
 		return err
 	}
-	b, err := e.boxOf(ctx, box, "personal")
+	b, err := e.BoxOf(ctx, box, "personal")
 	if err != nil || b == nil {
 		return err
 	}
@@ -396,7 +397,7 @@ func (e *Engine) busy(ctx context.Context, user int64, from, to time.Time) ([][2
 	} else if err != nil {
 		return nil, err
 	}
-	b, err := e.boxOf(ctx, box, "personal")
+	b, err := e.BoxOf(ctx, box, "personal")
 	if err != nil || b == nil {
 		return out, err
 	}

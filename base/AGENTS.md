@@ -6,8 +6,10 @@ What an app over a catalog of objects is built on, whichever app it is: a Go mod
 
 - `engine/`: the data layer: the catalog in memory, the one query builder, every write and its
   history, who may see what, custom fields and objects, jobs in slices, flows, duplicates, reports,
-  notes and files, the bell, importing and exporting, calls out and in, keys for machines.
-  `engine/FILTERS.md` has the shape of a filter, of a question about the past, of a move and of a board.
+  notes and files, the bell, importing and exporting, calls out and in, keys for machines, working
+  hours, and mail through a Google or Microsoft mailbox.
+  `engine/FILTERS.md` has what an object may ask for, and the shape of a filter, of a question about the
+  past, of a move and of a board.
 - `define/`: the words an app says its records in.
 - `sql/`: the tables every app shares, and a file for each change since.
 - `app/`: the server over it: the routes under `/api/`, the tools for people's AI agents, live changes,
@@ -24,7 +26,7 @@ What an app over a catalog of objects is built on, whichever app it is: a Go mod
 Code that reads the catalog and works for every object, or that knows no object at all.
 
 Never: the name of an app or of an object only one app has; an import of the app's code (an app
-hands in what is its own); another system's client; an app's migrations, routes or seed. A
+hands in what is its own); another system's client, but for the two mailboxes; an app's migrations, routes or seed. A
 difference between two apps is something an app registers, never an `if` here.
 
 ## An app's records
@@ -77,6 +79,7 @@ own, by name:
   `Alike` for its duplicates, `Landing` for how a move's rows come in;
 - a flow's `Trigger` and `Step`; a job with `Handle` or `Repeat`, and `JobWords`;
 - `Notices` and `Noticed`, `BellLine`, a `Coming` thing on a timeline, `Talk` for the kinds of note;
+- what counts in working hours, `HoursUse`; for mail, what the next section names;
 - `CompanyPart` for what its company's settings hold beside the shared ones;
 - a `Vendor` a move comes from, a `Signal` pages listen for, `SetupParts` an export carries, a `Demo`.
 
@@ -85,6 +88,21 @@ own, by name:
 A write is `e.Write(ctx, viewer, func(w *Work) error)`: one transaction, its history, flows and
 duplicates with it. A refusal is `Refusing(status, i18n.T(…))`, or `RefusingOn(field, …)` for one
 field; several wrong fields at once are an `Error` of `Wrong(field, …)`.
+
+## Mail
+
+- A mailbox is connected with `Connect` and `Connected` through the company's own app (`SaveApp`), or
+  with `Practice` at the stand-in, `e.StandIn`, which tests deliver to and read from. It is a person's
+  own (`personal`) or the company's (`support`). `Joined` is told of each; `Scopes` asks for more there, and
+  `Systems` adds another outside system whose calls go through `Provider`, to its own hosts alone.
+- What goes out is a row of `outbox` (`e.Post`), sent on the tick. `sender` picks its road, a mailbox
+  by the order `Roads` gives its purpose; `Sending` may refuse it or add headers.
+- A notice goes by mail to whoever chose that, or unless they said no for the kinds in `ByMail`;
+  `Wording` writes a kind's letter.
+- `e.Answers(func(w, reply) (item, error))` takes a person's answer to a notice: the one it was sent to,
+  vouched for by the system it arrived at, in their own thread, once, and never an automatic reply. The part
+  writes it as that person and gives back the item; its files are kept on it. An app that takes answers has
+  each person's mail about one record in one thread, kept in `external_ref` as `mail:<person>:<message id>`.
 
 ## An app's screens
 
@@ -136,7 +154,7 @@ A part takes the `App` before the shared routes are made, and gives it what is t
 - `a.Places` and `a.Elsewhere` for "Search or go to", `a.Seen` for where a person sees what a tool did;
 - `a.Setting`, one of a person's own settings; `a.Staged(objects…)`, whose stages ask for what they need;
   `a.Act`, an object's one next act; `a.Draft`, a kind of thing a move drafts;
-- `a.Home`, `a.Ready` (reports and dashboards), `a.Checklist`, `a.Mail`, `a.Beside` (what a report's
+- `a.Home`, `a.Ready` (reports and dashboards), `a.Checklist`, `a.Beside` (what a report's
   answer carries with it).
 
 The roles are `llocal.json`'s. `admin` may do everything, and a `manager` reads what their teams' people have.

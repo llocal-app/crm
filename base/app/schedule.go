@@ -56,17 +56,6 @@ func (a *App) zone() *time.Location {
 	return zone
 }
 
-type Mail struct {
-	On   func(context.Context) (bool, error)
-	Send func(context.Context, *sql.Tx, Letter) error
-}
-
-type Letter struct {
-	From              int64
-	To, Subject, Body string
-	Notice            int64
-}
-
 func (a *App) opens(ctx context.Context, user, report int64) (bool, error) {
 	who, err := a.E.People(ctx, user)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && who == nil {
@@ -135,10 +124,8 @@ func (a *App) schedule(v *engine.Viewer, r *http.Request) (any, error) {
 		return nil, err
 	}
 	a.DB.QueryRowContext(r.Context(), `SELECT run_at FROM job WHERE kind = 'report_send' AND about = ?`, strconv.FormatInt(sid, 10)).Scan(&s.Next)
-	if a.Mail.On != nil {
-		if s.Mail, err = a.Mail.On(r.Context()); err != nil {
-			return nil, err
-		}
+	if s.Mail, err = a.E.HasMailbox(r.Context()); err != nil {
+		return nil, err
 	}
 	out["schedule"] = s
 	return out, nil
@@ -271,10 +258,7 @@ func (a *App) sendReport(ctx context.Context, j *engine.Job) error {
 				return nil
 			}
 			notice, _ := res.LastInsertId()
-			if a.Mail.Send == nil {
-				return nil
-			}
-			return a.Mail.Send(ctx, tx, Letter{From: asker, To: who.Email, Subject: name, Body: body, Notice: notice})
+			return a.E.Post(ctx, tx, "report", engine.Letter{From: asker, To: who.Email, Subject: name, Body: body, Notice: notice})
 		})
 		if err != nil {
 			return err

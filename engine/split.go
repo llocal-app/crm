@@ -299,7 +299,7 @@ func (e *Engine) movedLines(ctx context.Context, v *base.Viewer, id, from, befor
 // where it has one other than its case's, else its first words.
 func subjectOf(subject, body, kase string) string {
 	if s := strings.TrimSpace(marker.ReplaceAllString(replied.ReplaceAllString(subject, ""), "")); s != "" && !strings.EqualFold(s, kase) {
-		return cut(s, 255)
+		return base.Cut(s, 255)
 	}
 	return cmp.Or(wholeWords(firstWords(body), 80), kase)
 }

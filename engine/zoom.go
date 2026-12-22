@@ -91,7 +91,7 @@ func (e *Engine) zoomToken(ctx context.Context, fresh bool) (string, string, err
 		return "", "", err
 	}
 	if len(kept) > 0 && !fresh {
-		var t grant
+		var t base.Grant
 		if plain, err := e.Unseal(kept, "connection zoom"); err == nil && json.Unmarshal(plain, &t) == nil && e.Now().Add(time.Minute).Unix() < t.Expiry {
 			return t.Access, t.Scope, nil
 		}
@@ -106,7 +106,7 @@ func (e *Engine) zoomToken(ctx context.Context, fresh bool) (string, string, err
 	}
 	req.SetBasicAuth(client, string(secret))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	resp, err := e.provider("zoom").Do(req)
+	resp, err := e.Provider("zoom").Do(req)
 	if err != nil {
 		return "", "", refuse(400, "Zoom could not be reached.")
 	}
@@ -127,7 +127,7 @@ func (e *Engine) zoomToken(ctx context.Context, fresh bool) (string, string, err
 		}
 		return "", "", refuse(400, "Zoom answered %d with no token.", resp.StatusCode)
 	}
-	raw, _ := json.Marshal(grant{Access: got.Access, Expiry: e.Now().Add(time.Duration(got.ExpiresIn) * time.Second).Unix(), Scope: got.Scope})
+	raw, _ := json.Marshal(base.Grant{Access: got.Access, Expiry: e.Now().Add(time.Duration(got.ExpiresIn) * time.Second).Unix(), Scope: got.Scope})
 	if again, err := e.Seal(raw, "connection zoom"); err == nil {
 		e.DB().ExecContext(ctx, `UPDATE connection SET token = ? WHERE state <> 'disconnected' AND integration_id = (SELECT id FROM integration WHERE kind = 'zoom')`, again)
 	}
@@ -176,11 +176,11 @@ func (e *Engine) zoomCall(ctx context.Context, method, address string, in, out a
 		if in != nil {
 			req.Header.Set("Content-Type", "application/json")
 		}
-		resp, err := e.provider("zoom").Do(req)
+		resp, err := e.Provider("zoom").Do(req)
 		if err != nil {
 			return refuse(400, "Zoom could not be reached.")
 		}
-		raw, err := io.ReadAll(io.LimitReader(resp.Body, answerMost))
+		raw, err := io.ReadAll(io.LimitReader(resp.Body, base.AnswerMost))
 		resp.Body.Close()
 		if err != nil {
 			return err
@@ -206,12 +206,12 @@ func (e *Engine) zoomCall(ctx context.Context, method, address string, in, out a
 			named := strings.Split(strings.Trim(zoomScopeList.FindString(said.Message), "[]"), ", ")
 			return zoomLacks(slices.DeleteFunc(named, func(s string) bool { return !strings.HasSuffix(s, ":admin") }))
 		case resp.StatusCode == 404:
-			return errGone
+			return base.ErrGone
 		case resp.StatusCode >= 500:
-			return providerSaid("Zoom", resp.StatusCode, cmp.Or(said.Message, http.StatusText(resp.StatusCode)))
+			return base.ProviderSaid("Zoom", resp.StatusCode, cmp.Or(said.Message, http.StatusText(resp.StatusCode)))
 		case resp.StatusCode > 299:
 			// Zoom refusing what was asked is said to whoever asked, in Zoom's words.
-			return refuse(400, "%s", providerSaid("Zoom", resp.StatusCode, cmp.Or(said.Message, http.StatusText(resp.StatusCode))))
+			return refuse(400, "%s", base.ProviderSaid("Zoom", resp.StatusCode, cmp.Or(said.Message, http.StatusText(resp.StatusCode))))
 		}
 		if out == nil || len(raw) == 0 {
 			return nil
@@ -323,19 +323,19 @@ func (e *Engine) zoomMeeting(ctx context.Context, id int64) (string, error) {
 	in := zoomTimes(subject, start, end)
 	in["type"], in["settings"] = 2, map[string]any{"join_before_host": false, "waiting_room": true}
 	err := e.zoomCall(ctx, "POST", zoomAPI+"/users/"+url.PathEscape(email.String)+"/meetings", in, &got)
-	if err == errGone {
+	if err == base.ErrGone {
 		// Said by name: an address is one long word, which a toast on a phone can't wrap.
 		return "", refuse(400, "%s isn't a Zoom user in the company's account, so Zoom can't host it for them. An Admin links them to one of its users in Connections.", cmp.Or(name.String, email.String))
 	} else if err != nil {
 		return "", err
 	}
 	link, err := url.Parse(got.JoinURL)
-	if err != nil || link.Scheme != "https" || !ownHost("zoom", link.Hostname()) || got.ID == 0 {
+	if err != nil || link.Scheme != "https" || !e.OwnHost("zoom", link.Hostname()) || got.ID == 0 {
 		return "", refuse(400, "Zoom's answer had no link to its meeting.")
 	}
 	_, err = e.DB().ExecContext(ctx, `INSERT INTO external_ref (ref, record_id, url, seen_at) VALUES (?, ?, ?, ?) ON CONFLICT (ref) DO UPDATE SET record_id = excluded.record_id, url = excluded.url`,
-		fmt.Sprintf("zoom:meeting:%d", got.ID), id, cut(got.JoinURL, 2000), e.Stamp())
-	return cut(got.JoinURL, 2000), err
+		fmt.Sprintf("zoom:meeting:%d", got.ID), id, base.Cut(got.JoinURL, 2000), e.Stamp())
+	return base.Cut(got.JoinURL, 2000), err
 }
 
 // zoomBasic is how long, in minutes, Zoom lets a Basic user's meeting run (a user of type 1):
@@ -371,7 +371,7 @@ func (e *Engine) zoomUsers(ctx context.Context) (map[string]zoomUser, error) {
 		}
 		for _, u := range got.Users {
 			email := strings.ToLower(u.Email)
-			users[email] = zoomUser{Email: email, Name: cut(cmp.Or(u.Display, strings.TrimSpace(u.First+" "+u.Last)), 200), Basic: u.Type == 1, owner: u.Role == "0"}
+			users[email] = zoomUser{Email: email, Name: base.Cut(cmp.Or(u.Display, strings.TrimSpace(u.First+" "+u.Last)), 200), Basic: u.Type == 1, owner: u.Role == "0"}
 		}
 		if page = got.Next; page == "" {
 			break
@@ -574,7 +574,7 @@ func (e *Engine) LinkZoomHost(ctx context.Context, v *base.Viewer, user int64, z
 // zoomTimes are an event's subject and time as a Zoom meeting takes them: its start in UTC, and
 // its length in minutes, 15 at least.
 func zoomTimes(subject, start, end string) map[string]any {
-	return map[string]any{"topic": cut(subject, 200), "start_time": start, "duration": max(int(instant(end).Sub(instant(start)).Minutes()), 15), "timezone": "UTC"}
+	return map[string]any{"topic": base.Cut(subject, 200), "start_time": start, "duration": max(int(instant(end).Sub(instant(start)).Minutes()), 15), "timezone": "UTC"}
 }
 
 // zoomSteps has an event's Zoom meeting follow it when its time or subject changes, whoever
@@ -631,7 +631,7 @@ func (e *Engine) zoomFollow(ctx context.Context, j *base.Job) error {
 	case errors.As(err, &wait):
 		j.Next = e.Now().Add(wait.After)
 		return nil
-	case err != nil && err != errGone:
+	case err != nil && err != base.ErrGone:
 		return err
 	}
 	j.Done = true
@@ -700,7 +700,7 @@ func (e *Engine) zoomMeetings(ctx context.Context, j *base.Job) error {
 		case err == errZoomGone:
 			j.Next = e.Now().Add(zoomEvery)
 			return nil
-		case err == errGone:
+		case err == base.ErrGone:
 		case err == errZoomPlan:
 			// Not a failure: the plan has no who came, and trying again can't change that. Links still work.
 			j.Progress["limited"] = 1
@@ -708,7 +708,7 @@ func (e *Engine) zoomMeetings(ctx context.Context, j *base.Job) error {
 			j.Progress["failed"] = 1
 			// Every read takes the days again, so a stretch that failed is tried again at the next.
 			if _, err := e.DB().ExecContext(ctx, `INSERT INTO sync_failure (connection_id, stream, slice_from, slice_to, error, failed_at, retry_at) VALUES (?, 'meetings', ?, ?, ?, ?, ?)
-				ON CONFLICT DO UPDATE SET tries = tries + 1, error = excluded.error, failed_at = excluded.failed_at, retry_at = excluded.retry_at`, connection, window[0], window[1], cut(p.email+": "+err.Error(), 500), e.Stamp(),
+				ON CONFLICT DO UPDATE SET tries = tries + 1, error = excluded.error, failed_at = excluded.failed_at, retry_at = excluded.retry_at`, connection, window[0], window[1], base.Cut(p.email+": "+err.Error(), 500), e.Stamp(),
 				e.Now().Add(zoomEvery).UTC().Format(base.Stamp)); err != nil {
 				return err
 			}
@@ -855,7 +855,7 @@ func (e *Engine) keepMeeting(ctx context.Context, host zoomPerson, m finished) e
 			return err
 		}
 		for _, p := range got.Participants {
-			all = cameAgain(all, came{Name: cut(strings.TrimSpace(p.Name), 120), Email: strings.ToLower(strings.TrimSpace(p.Email)), Seconds: max(p.Duration, 0)})
+			all = cameAgain(all, came{Name: base.Cut(strings.TrimSpace(p.Name), 120), Email: strings.ToLower(strings.TrimSpace(p.Email)), Seconds: max(p.Duration, 0)})
 		}
 		if page = got.Next; page == "" || len(all) > 300 {
 			break
@@ -958,7 +958,7 @@ func (e *Engine) keepMeeting(ctx context.Context, host zoomPerson, m finished) e
 			at = e.Stamp()
 		}
 		if _, err := e.DB().ExecContext(ctx, `INSERT INTO zoom_ask (uuid, meeting, user_id, topic, start_at, minutes, guests, asked_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
-			m.UUID, m.ID, host.id, cut(strings.TrimSpace(m.Topic), 255), at, max(m.Duration, 0), string(names), e.Stamp()); err != nil {
+			m.UUID, m.ID, host.id, base.Cut(strings.TrimSpace(m.Topic), 255), at, max(m.Duration, 0), string(names), e.Stamp()); err != nil {
 			return err
 		}
 		e.Changed(base.Event{Object: "unfiled", ID: host.id})
@@ -1064,10 +1064,10 @@ func (e *Engine) writeMeeting(ctx context.Context, host zoomPerson, m finished, 
 		}
 		var conversation int64
 		if err := w.Tx.QueryRowContext(w.Ctx, `INSERT INTO conversation (kind, subject, private_user_id, created_at) VALUES ('meeting', ?, ?, ?) RETURNING id`,
-			cut(cmp.Or(strings.TrimSpace(m.Topic), "Zoom meeting"), 255), private, w.Now).Scan(&conversation); err != nil {
+			base.Cut(cmp.Or(strings.TrimSpace(m.Topic), "Zoom meeting"), 255), private, w.Now).Scan(&conversation); err != nil {
 			return err
 		}
-		item, err := w.say(conversation, said{kind: "meeting", at: at, ref: "zoom:" + m.UUID, body: cut(body, 32<<10)})
+		item, err := w.say(conversation, said{kind: "meeting", at: at, ref: "zoom:" + m.UUID, body: base.Cut(body, 32<<10)})
 		if err != nil || item == 0 {
 			return err
 		}
@@ -1158,17 +1158,17 @@ func (e *Engine) recordingOf(ctx context.Context, uuid string) (string, string, 
 	}
 	err := e.zoomCall(ctx, "GET", zoomAPI+"/meetings/"+zoomUUID(uuid)+"/recordings", nil, &got)
 	var refusal *base.Error
-	if err == errGone || err == errZoomPlan || errors.As(err, &refusal) && refusal != errZoomGone {
+	if err == base.ErrGone || err == errZoomPlan || errors.As(err, &refusal) && refusal != errZoomGone {
 		return "", "", nil
 	} else if err != nil {
 		return "", "", err
 	}
 	zoom := func(raw string) string {
 		u, err := url.Parse(raw)
-		if err != nil || u.Scheme != "https" || !ownHost("zoom", u.Hostname()) {
+		if err != nil || u.Scheme != "https" || !e.OwnHost("zoom", u.Hostname()) {
 			return ""
 		}
-		return cut(raw, 2000)
+		return base.Cut(raw, 2000)
 	}
 	watch := zoom(got.Share)
 	transcript := ""
@@ -1200,14 +1200,14 @@ func (e *Engine) zoomTranscript(ctx context.Context, address string) (string, er
 			return "", err
 		}
 		req.Header.Set("Authorization", "Bearer "+token)
-		resp, err := e.provider("zoom").Do(req)
+		resp, err := e.Provider("zoom").Do(req)
 		if err != nil {
 			return "", nil
 		}
 		if resp.StatusCode >= 300 && resp.StatusCode < 400 {
 			resp.Body.Close()
 			next, err := resp.Request.URL.Parse(resp.Header.Get("Location"))
-			if err != nil || next.Scheme != "https" || !ownHost("zoom", next.Hostname()) {
+			if err != nil || next.Scheme != "https" || !e.OwnHost("zoom", next.Hostname()) {
 				return "", nil
 			}
 			address = next.String()
@@ -1226,7 +1226,7 @@ func (e *Engine) zoomTranscript(ctx context.Context, address string) (string, er
 			}
 			said = append(said, line)
 		}
-		return cut(strings.Join(said, "\n"), 24<<10), nil
+		return base.Cut(strings.Join(said, "\n"), 24<<10), nil
 	}
 	return "", nil
 }

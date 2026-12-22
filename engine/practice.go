@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"slices"
 	"strings"
 
 	base "github.com/llocal-app/crm/base/engine"
@@ -34,41 +33,7 @@ func (e *Engine) Practice(ctx context.Context, v *base.Viewer) (int64, error) {
 	if !base.EmailForm.MatchString(address) {
 		return 0, refuse(409, "A practice mailbox takes your own address, and llocal hasn't said what it is.")
 	}
-	var connection int64
-	err := e.write(ctx, v, func(w *work) error {
-		var integration, box int64
-		if err := w.Tx.QueryRowContext(w.Ctx, `INSERT INTO integration (kind, state, created_at, created_by, updated_at) VALUES ('standin', 'ready', ?1, ?2, ?1)
-			ON CONFLICT (kind) DO UPDATE SET updated_at = excluded.updated_at RETURNING id`, w.Now, w.Me()).Scan(&integration); err != nil {
-			return err
-		}
-		if err := w.Tx.QueryRowContext(w.Ctx, `INSERT INTO connection (integration_id, user_id, account, granted, connected_at) VALUES (?, ?, ?, 'mail calendar', ?)
-			ON CONFLICT (integration_id, account) WHERE state <> 'disconnected' DO UPDATE SET state = 'connected', error = '' RETURNING id`, integration, v.ID, address, w.Now).Scan(&connection); err != nil {
-			return err
-		}
-		err := w.Tx.QueryRowContext(w.Ctx, `INSERT INTO mailbox (connection_id, address, kind, user_id) VALUES (?, ?, 'personal', ?)
-			ON CONFLICT (address) DO UPDATE SET connection_id = excluded.connection_id, is_active = 1, failures = 0, error = '' WHERE mailbox.kind = 'personal' AND mailbox.user_id = excluded.user_id
-			RETURNING id`, connection, address, v.ID).Scan(&box)
-		if err == sql.ErrNoRows {
-			return refuse(409, "%s is connected already, by someone else or as another kind of mailbox.", address)
-		} else if err != nil {
-			return err
-		}
-		_, domain, _ := strings.Cut(address, "@")
-		if err := w.Exec(`INSERT INTO company_domain (domain) SELECT ? WHERE ? = 1 ON CONFLICT DO NOTHING`, domain, !slices.Contains(base.FreeMailDomains, domain)); err != nil {
-			return err
-		}
-		for _, kind := range []string{"sync_mail", "sync_calendar"} {
-			if err := e.Queue(w.Ctx, w.Tx, kind, fmt.Sprint(box), e.Now()); err != nil {
-				return err
-			}
-		}
-		w.Events = append(w.Events, base.Event{Object: "connection", ID: 0})
-		return w.Audit("connection", "made", address, map[string]any{"system": "standin", "mailbox": "personal"})
-	})
-	if err != nil {
-		return 0, err
-	}
-	return connection, e.Load(ctx)
+	return e.Engine.Practice(ctx, v, "personal", address)
 }
 
 // PracticeMail is a message made to arrive in a practice mailbox, as if someone outside had
@@ -98,7 +63,7 @@ func (e *Engine) Arrive(ctx context.Context, v *base.Viewer, m PracticeMail) err
 	if !base.EmailForm.MatchString(m.From) || len(m.From) > 254 || len(m.Name) > 255 || len(m.Subject) > 255 || len(m.Text) > 64<<10 {
 		return &base.Error{Status: 400, Fields: []base.FieldError{{Field: "from", Text: "It is from an email address, with a subject of 255 characters and 64 KB of text at most."}}}
 	}
-	out := Message{ID: messageID(m.From), From: m.From, Name: m.Name, To: []string{m.To}, Subject: m.Subject, Text: m.Text, Date: e.Now()}
+	out := Message{ID: base.MessageID(m.From), From: m.From, Name: m.Name, To: []string{m.To}, Subject: m.Subject, Text: m.Text, Date: e.Now()}
 	if m.ReplyTo != 0 {
 		var ref sql.NullString
 		if !e.Hears(ctx, v, m.ReplyTo) || e.DB().QueryRowContext(ctx, `SELECT ref FROM item WHERE id = ? AND kind = 'email'`, m.ReplyTo).Scan(&ref) != nil || !ref.Valid {
