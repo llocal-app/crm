@@ -577,7 +577,6 @@ span.tl-out{color:var(--ink-soft)}
 .tl-older{min-height:36px;margin:0 0 var(--space-3) 38px;color:var(--accent-ink);font-weight:var(--weight-medium);cursor:pointer}
 .nb-who{margin-inline-start:auto;cursor:pointer}
 .nb-who.kept{background:var(--warn-wash);color:var(--warn)}
-.ab-rich{margin-top:var(--space-3)}
 .cmpf .ed-box,.cmpf .ed-box:focus-within{box-shadow:none}
 .cmpf .ed-box :is(.ProseMirror,.rt-host,p.ed-ph),.cmpf .ed-box>.rt-host{padding:0}
 .cmpf .ed-foot{padding:4px 0 0;margin-inline-start:-6px}

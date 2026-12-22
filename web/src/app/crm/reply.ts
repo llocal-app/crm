@@ -1,4 +1,4 @@
-import { Component, ElementRef, afterRenderEffect, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
+import { ChangeDetectorRef, Component, ElementRef, afterRenderEffect, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Api, Rec, refusal } from '../base/api';
 import { Doc, blank, fromText, plain } from '../base/editor/doc';
@@ -202,6 +202,7 @@ export class ReplyDock {
   private readonly desk = inject(Support);
   private readonly toasts = inject(Toasts);
   private readonly names = inject(Names);
+  private readonly drawn = inject(ChangeDetectorRef);
   private readonly box = viewChild<ElementRef<HTMLTextAreaElement>>('box');
   private readonly editor = viewChild(Editor);
   private readonly dk = viewChild<ElementRef<HTMLElement>>('dk');
@@ -363,7 +364,8 @@ export class ReplyDock {
   }
   private start() {
     this.caret.set(true);
-    if (this.kind() === 'note') this.editor()?.focus(); else setTimeout(() => this.box()?.nativeElement.focus());
+    this.drawn.detectChanges();
+    if (this.kind() === 'note') this.editor()?.focus(); else this.box()?.nativeElement.focus();
   }
 
   protected typed(words: string) { this.body.set(words); this.told(); }

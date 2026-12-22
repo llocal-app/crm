@@ -179,14 +179,16 @@ test('a file dropped on the composer, or picked, is on the record', async ({ pag
   if (phone()) {
     await compose(page, 'Write a note');
     await page.getByLabel('Files to attach').setInputFiles({ name: 'Layout.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 layout') });
-    await page.keyboard.press('Escape');
+    await expect(page.getByRole('textbox', { name: 'Note', exact: true })).toContainText('Layout.pdf');
+    await page.getByRole('button', { name: /^Add note/ }).click();
+    await expect(earlier(page).getByRole('link', { name: 'Layout.pdf' })).toBeVisible();
   } else {
     const dropped = await page.evaluateHandle(() => { const d = new DataTransfer(); d.items.add(new File(['%PDF-1.4 layout'], 'Layout.pdf', { type: 'application/pdf' })); return d; });
     await page.locator('.cmp').dispatchEvent('dragover', { dataTransfer: dropped });
     await expect(page.locator('.cmp')).toHaveClass(/over/);
     await page.locator('.cmp').dispatchEvent('drop', { dataTransfer: dropped });
+    await expect(page.getByText('Added “Layout.pdf”')).toBeVisible();
   }
-  await expect(page.getByText('Added “Layout.pdf”')).toBeVisible();
   await details(page);
   await expect(page.getByRole('region', { name: 'Files' })).toContainText('Layout.pdf');
 });
@@ -401,7 +403,7 @@ test('an account is the hub: its sums, its people, its open deals and cases, and
   await expect(acts(page).getByRole('link', { name: 'Call Dana' })).toHaveClass(/primary/);
   await expect(page.locator('.btn.primary:visible')).toHaveCount(1);
   await expect(next(page).locator('.via').first()).toContainText('Walk-in cooler replacement');
-  await expect(earlier(page).locator('.rt-at').first()).toHaveText('@Maya Okafor');
+  await expect(earlier(page).locator('.at').first()).toHaveText('@Maya Okafor');
   // What came through a case is named by the case's subject, never its bare number.
   await expect(earlier(page).locator('.via').filter({ hasText: /^#\d+$/ })).toHaveCount(0);
   // Its number beside a call to one of its people says it is the main line: never Call beside Call Dana.
@@ -449,7 +451,7 @@ test('a Viewer sees the record and what was said, with no composer, no pencil, n
   const account = await found(page, 'account', 'Brightwater Hotel Group');
   await context.addCookies([{ name: 'llocal_dev_as', value: '4', url: test.info().project.use.baseURL! }]);
   await visit(page, 'account', account.id);
-  await expect(earlier(page).locator('.rt-at').first()).toHaveText('@Maya Okafor');
+  await expect(earlier(page).locator('.at').first()).toHaveText('@Maya Okafor');
   await expect(page.locator('app-composer, .cmp, .actbar .notef, .tkb, .undo')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Edit', exact: true })).toHaveCount(0);
   // Where Edit would stand, the head says the record is hers to read only.

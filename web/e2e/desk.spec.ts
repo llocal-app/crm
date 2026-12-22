@@ -425,7 +425,7 @@ test('a note is another thing at a glance, a draft survives a reload, sending ca
   // A colleague is named by picking them: the note will tell Kai.
   await box(page, 'Internal note').pressSequentially('@Ka');
   await page.getByRole('option', { name: /Kai Wen/ }).click();
-  await expect(box(page, 'Internal note')).toHaveText(/motor mount\. @Kai Wen$/);
+  await expect(box(page, 'Internal note')).toHaveText(/motor mount\. @Kai Wen $/);
   // The dock turns to the paper notes are on.
   await expect(page.locator('app-reply')).toHaveClass(/dk-note/);
   // (Its ground eases from white: asked until it has left it.)
