@@ -1234,7 +1234,7 @@ type Held struct {
 
 // handles says the viewer handles a support desk's mail: an Admin, or a role that makes cases.
 // Answered with the condition on a held mail's mailbox (aliased m) that it is theirs: any for
-// an Admin, else one of their teams' or one with no team.
+// an Admin, else one of their teams' or one with no team, while it is still a desk's.
 func (e *Engine) handles(v *Viewer) (string, error) {
 	if v == nil || !e.Access.May(v, e.Catalog().objects["case"], "create") {
 		return "", refuse(403, "Only someone who makes cases sees held mail.")
@@ -1242,7 +1242,7 @@ func (e *Engine) handles(v *Viewer) (string, error) {
 	if v.Admin {
 		return "1", nil
 	}
-	return fmt.Sprintf("(m.team_id IS NULL OR m.team_id IN (%s))", ints(append([]int64{0}, v.Teams...))), nil
+	return fmt.Sprintf("(m.kind = 'support' AND (m.team_id IS NULL OR m.team_id IN (%s)))", ints(append([]int64{0}, v.Teams...))), nil
 }
 
 // Suspended is the mail held back, newest first.

@@ -747,14 +747,30 @@ func (e *Engine) Connected(ctx context.Context, v *Viewer, state, code, refused 
 	}
 	var connection, box int64
 	err = e.write(ctx, v, func(w *work) error {
+		var user any = v.ID
+		var teamID any
+		if mailbox == "support" {
+			user, teamID = nil, team
+		}
 		var owner sql.NullInt64
-		var kindHad string
-		err := w.tx.QueryRowContext(w.ctx, `SELECT m.user_id, m.kind FROM mailbox m JOIN connection n ON n.id = m.connection_id WHERE m.address = ? AND n.state <> 'disconnected'`, account).Scan(&owner, &kindHad)
-		switch {
-		case err == nil && (kindHad != mailbox || mailbox == "personal" && owner.Int64 != v.ID):
-			return refuse(409, "%s is connected already, by someone else or as another kind of mailbox.", account)
-		case err != nil && err != sql.ErrNoRows:
+		var kindHad, stateHad string
+		err := w.tx.QueryRowContext(w.ctx, `SELECT m.user_id, m.kind, n.state FROM mailbox m JOIN connection n ON n.id = m.connection_id WHERE m.address = ?`, account).Scan(&owner, &kindHad, &stateHad)
+		switch other := kindHad != mailbox || mailbox == "personal" && owner.Int64 != v.ID; {
+		case err == sql.ErrNoRows:
+		case err != nil:
 			return err
+		case other && stateHad != "disconnected":
+			return refuse(409, "%s is connected already, by someone else or as another kind of mailbox.", account)
+		case other:
+			// It starts as a new address does, so mail that came to who had it is never read as this
+			// one's, and mail to it is no longer mail to them.
+			if err := w.exec(`UPDATE mailbox SET kind = ?, user_id = ?, team_id = NULL, give_out = NULL, turn_id = NULL, mail_position = '', calendar_position = '',
+				synced_at = NULL, filled_back_to_at = NULL, fill_back_to_at = NULL WHERE address = ?`, mailbox, user, account); err != nil {
+				return err
+			}
+			if err := w.exec(`UPDATE endpoint SET user_id = NULL WHERE kind = 'email' AND address = ?`, account); err != nil {
+				return err
+			}
 		}
 		if err := w.tx.QueryRowContext(w.ctx, `INSERT INTO connection (integration_id, user_id, account, granted, token, expires_at, state, connected_at)
 			VALUES ((SELECT id FROM integration WHERE kind = ?1), ?2, ?3, ?4, ?5, ?6, 'connected', ?7)
@@ -763,13 +779,8 @@ func (e *Engine) Connected(ctx context.Context, v *Viewer, state, code, refused 
 			kind, v.ID, account, cut(tok.Scope, 2000), sealed, expires, w.now).Scan(&connection); err != nil {
 			return err
 		}
-		var user any = v.ID
-		var teamID any
-		if mailbox == "support" {
-			user, teamID = nil, team
-		}
 		if err := w.tx.QueryRowContext(w.ctx, `INSERT INTO mailbox (connection_id, address, kind, user_id, team_id) VALUES (?, ?, ?, ?, ?)
-			ON CONFLICT (address) DO UPDATE SET connection_id = excluded.connection_id, is_active = 1, failures = 0, error = '' RETURNING id`,
+			ON CONFLICT (address) DO UPDATE SET connection_id = excluded.connection_id, team_id = coalesce(excluded.team_id, team_id), is_active = 1, failures = 0, error = '' RETURNING id`,
 			connection, account, mailbox, user, teamID).Scan(&box); err != nil {
 			return err
 		}

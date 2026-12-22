@@ -146,3 +146,101 @@ func TestARealLoopIsStillHeld(t *testing.T) {
 		})
 	}
 }
+
+// disconnect ends the connection the CRM has.
+func (c *crm) disconnect() {
+	c.t.Helper()
+	var id int64
+	if err := c.DB.QueryRow(`SELECT id FROM connection WHERE state = 'connected'`).Scan(&id); err != nil {
+		c.t.Fatal(err)
+	}
+	if status, said, _ := c.ask(ana, "DELETE", fmt.Sprintf("/api/connections/%d", id), nil); status != 204 {
+		c.t.Fatalf("disconnecting: %d %s", status, said)
+	}
+}
+
+// A person's own address, disconnected and connected again as a support mailbox, is one: its
+// new mail makes its team's cases. What it kept while it was theirs stays theirs alone, what
+// came in between is nobody's case, and the person has no way in to the desk's mail by it.
+func TestAPersonsAddressBecomesASupportMailbox(t *testing.T) {
+	c, f := google(t)
+	c.roster(ana, ben, sue, bea)
+	c.disconnect()
+	f.account = "ben@northwind.example"
+	if to := c.connect(ben, "google", "personal", nil); strings.Contains(to, "refused") {
+		t.Fatalf("Ben connecting: %s", to)
+	}
+	dana := c.get(ana, "POST", "/api/records/contact", map[string]any{"values": map[string]any{"last_name": "Diaz", "email": "dana@acme.example"}})
+	timeline := fmt.Sprintf("/api/records/contact/%.0f/timeline", dana["id"])
+	c.sync()
+	f.mail("INBOX", "<p1@acme.example>", "dana@acme.example", f.account, "Lunch", "Privatemark", nil)
+	c.sync()
+	if !strings.Contains(c.raw(ben, timeline), "Privatemark") || strings.Contains(c.raw(sue, timeline), "Privatemark") {
+		t.Fatal("Ben's mail isn't his alone to begin with: the test proves nothing")
+	}
+	c.disconnect()
+	f.mail("INBOX", "<p2@acme.example>", "dana@acme.example", f.account, "Dinner", "Betweenmark", nil)
+	if to := c.connect(ana, "google", "support", c.team("Support")); strings.Contains(to, "refused") {
+		t.Fatalf("connecting it as a support mailbox: %s", to)
+	}
+	c.work()
+	if got := c.get(ana, "GET", "/api/setup/mailboxes", nil)["list"].([]any); len(got) != 1 || got[0].(map[string]any)["team_id.name"] != "Support" {
+		t.Fatalf("the support mailboxes: %v", got)
+	}
+	f.mail("INBOX", "<p3@acme.example>", "dana@acme.example", f.account, "Oven won't light", "Deskmark", nil)
+	c.work()
+	if n := c.count(`SELECT count(*) FROM support_case`); n != 1 {
+		t.Errorf("%d cases, not the one from the mail since", n)
+	}
+	kase := c.caseOf("Oven won't light")
+	if kase["owner_team_id"] != float64(c.team("Support")) || kase["owner_id"] != nil {
+		t.Errorf("its case is not its team's: %v", kase)
+	}
+	if said := c.raw(sue, timeline); strings.Contains(said, "Privatemark") || strings.Contains(said, "Betweenmark") {
+		t.Error("the team reads mail from when the address was Ben's")
+	}
+	if said := c.raw(ben, timeline); !strings.Contains(said, "Privatemark") || strings.Contains(said, "Deskmark") {
+		t.Error("Ben lost his own mail, or reads the desk's")
+	}
+	// Connected again as what it is, it goes on from where it was, for its team or the one picked.
+	for _, again := range []struct{ to, now any }{{nil, "Support"}, {c.team("Billing"), "Billing"}} {
+		c.disconnect()
+		subject := fmt.Sprint("While away, now ", again.now)
+		f.mail("INBOX", fmt.Sprintf("<w%v@acme.example>", again.now), "dana@acme.example", f.account, subject, "Still broken.", nil)
+		c.connect(ana, "google", "support", again.to)
+		c.work()
+		if got := c.caseOf(subject); got["owner_team_id"] != float64(c.team(again.now.(string))) {
+			t.Errorf("connected again, its cases go to %v, not %v", got["owner_team_id"], again.now)
+		}
+	}
+}
+
+// A support address that becomes a person's own makes no more cases of their mail, and what
+// was held for its team is not shown to the others.
+func TestASupportAddressBecomesAPersons(t *testing.T) {
+	c, f := supportAt(t, "google")
+	c.roster(ana, ben, sue, bea)
+	f.mail("INBOX", "<s1@acme.example>", "dana@acme.example", f.account, "Out of office", "Heldmark", map[string]string{"Auto-Submitted": "auto-replied"})
+	f.mail("INBOX", "<s2@acme.example>", "dana@acme.example", f.account, "Oven won't light", "It clicks.", nil)
+	c.work()
+	c.disconnect()
+	if to := c.connect(ben, "google", "personal", nil); strings.Contains(to, "refused") {
+		t.Fatalf("Ben connecting: %s", to)
+	}
+	c.sync()
+	f.mail("INBOX", "<s3@acme.example>", "dana@acme.example", f.account, "Lunch", "Privatemark", nil)
+	c.work()
+	c.sync()
+	if n := c.count(`SELECT count(*) FROM support_case`); n != 1 {
+		t.Errorf("Ben's own mail made %d cases", n-1)
+	}
+	if n := c.count(`SELECT count(*) FROM item i JOIN conversation c ON c.id = i.conversation_id WHERE i.body = 'Privatemark' AND c.private_user_id = (SELECT id FROM _user WHERE email = ?)`, ben.Email); n != 1 {
+		t.Error("Ben's own mail isn't kept as his alone")
+	}
+	if got := c.held(); len(got) != 1 {
+		t.Errorf("held, as an Admin reads it: %v", got)
+	}
+	if strings.Contains(c.raw(bea, "/api/suspended"), "Heldmark") {
+		t.Error("Bea, in another team, reads what was held for Support")
+	}
+}

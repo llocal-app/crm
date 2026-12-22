@@ -2316,7 +2316,11 @@ CREATE INDEX contact_offer_user    ON contact_offer (user_id) WHERE user_id IS N
   with its bounds, and the sync goes on. The row is retried with a growing wait and deleted
   when it works. One broken week of one mailbox never stops the rest.
 - **Disconnecting** sets `state`, clears `token` and keeps the row, so what it brought in
-  still says where it came from. A row is never deleted from these four tables.
+  still says where it came from. A row is never deleted from these four tables. Connected again
+  as it was, a mailbox goes on from its positions. An address connected again as the other kind
+  of mailbox, or by another person, takes the new kind, person and team and starts as a new
+  one does: what it kept as personal mail stays its person's (`conversation.private_user_id`),
+  and no mail from before becomes a case.
 - A mailbox is a row of its own with its own two positions; today each authorisation reads
   one mailbox (a shared Microsoft 365 mailbox read through a person's connection is not
   built). `integration.state` is `draft` until an Admin's Test passes, then `ready`; nothing
