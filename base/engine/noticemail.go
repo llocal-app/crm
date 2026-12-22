@@ -13,6 +13,8 @@ type Letter struct {
 	To, Words, Subject, Body, HTML string
 	// Audience is who what a gathered letter says is kept to, which an answer to it is too.
 	Audience string
+	// About is the record it tells of, which whoever here it goes to must still see as it leaves, and Flow the flow kept to a place that wrote it.
+	About, Flow int64
 }
 
 func (e *Engine) ByMail(kinds ...string) { e.notices.mailed = append(e.notices.mailed, kinds...) }

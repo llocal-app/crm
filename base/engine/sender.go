@@ -34,7 +34,7 @@ type Outgoing struct {
 	tries                               int
 	files                               string
 	mailbox, user, item, reader, record sql.NullInt64
-	notice                              sql.NullInt64
+	notice, about, flow                 sql.NullInt64
 	told                                []int64
 	audience                            string
 }
@@ -46,14 +46,15 @@ func (e *Engine) Sending(step func(context.Context, *Outgoing) (refused string, 
 }
 
 func (e *Engine) Post(ctx context.Context, q Queryer, purpose string, l Letter) error {
-	_, err := q.ExecContext(ctx, `INSERT INTO outbox (purpose, user_id, to_addresses, subject, body, body_html, notification_id, created_at, send_at) VALUES (?, ?, json_array(?), ?, ?, ?, ?, ?8, ?8)`,
-		purpose, NullID(l.From), l.To, l.Subject, l.Body, l.HTML, NullID(l.Notice), e.Stamp())
+	_, err := q.ExecContext(ctx, `INSERT INTO outbox (purpose, user_id, to_addresses, subject, body, body_html, notification_id, record_id, flow_id, created_at, send_at) VALUES (?, ?, json_array(?), ?, ?, ?, ?, ?, ?, ?10, ?10)`,
+		purpose, NullID(l.From), l.To, l.Subject, l.Body, l.HTML, NullID(l.Notice), NullID(l.About), NullID(l.Flow), e.Stamp())
 	return err
 }
 
 func (e *Engine) mail() {
 	e.mailSystems()
 	e.Sending(e.unseen)
+	e.Sending(e.astray)
 	e.Repeat("send_mail", e.sendMail, e.In(time.Minute))
 }
 
@@ -102,11 +103,11 @@ func (e *Engine) sendMail(ctx context.Context, j *Job) error {
 func (e *Engine) outgoing(ctx context.Context) ([]*Outgoing, error) {
 	var out []*Outgoing
 	err := Each(ctx, e.db, `SELECT o.id, o.tries, o.purpose, o.mailbox_id, o.user_id, o.item_id, o.to_addresses, o.cc_addresses, o.bcc_addresses, o.subject, o.body, o.body_html, o.file_ids, coalesce(o.reply_to_ref, ''),
-		n.user_id, n.record_id, n.id FROM outbox o LEFT JOIN notification n ON n.id = o.notification_id WHERE o.state = 'waiting' AND o.send_at <= ? ORDER BY o.send_at, o.id LIMIT 50`,
+		n.user_id, n.record_id, n.id, o.record_id, o.flow_id FROM outbox o LEFT JOIN notification n ON n.id = o.notification_id WHERE o.state = 'waiting' AND o.send_at <= ? ORDER BY o.send_at, o.id LIMIT 50`,
 		[]any{e.Stamp()}, func(rows *sql.Rows) error {
 			o := &Outgoing{Mail: Message{Headers: map[string]string{}}}
 			var to, cc, bcc string
-			if err := rows.Scan(&o.ID, &o.tries, &o.Purpose, &o.mailbox, &o.user, &o.item, &to, &cc, &bcc, &o.Mail.Subject, &o.Mail.Text, &o.Mail.HTML, &o.files, &o.Mail.InReplyTo, &o.reader, &o.record, &o.notice); err != nil {
+			if err := rows.Scan(&o.ID, &o.tries, &o.Purpose, &o.mailbox, &o.user, &o.item, &to, &cc, &bcc, &o.Mail.Subject, &o.Mail.Text, &o.Mail.HTML, &o.files, &o.Mail.InReplyTo, &o.reader, &o.record, &o.notice, &o.about, &o.flow); err != nil {
 				return err
 			}
 			o.Mail.Subject, o.Mail.InReplyTo = strings.Join(strings.Fields(o.Mail.Subject), " "), messageOf(o.Mail.InReplyTo)

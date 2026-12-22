@@ -227,9 +227,12 @@ func (w *Work) watch(o *Object, id int64, values map[string]any) error {
 				return err
 			}
 		}
-		on := w.e.OnRow(w.Ctx, w.Tx, w.C, nil, o, values, nil)
+		d, err := w.before(f, id, begun{values: values})
+		if err != nil {
+			return err
+		}
 		if f.stop != nil {
-			if held, err := f.stop.Eval(on); err != nil {
+			if held, err := d.Eval(f.stop); err != nil {
 				return err
 			} else if held == true {
 				if err := w.stopRun(r.run, r.step, f, id); err != nil {
@@ -239,7 +242,7 @@ func (w *Work) watch(o *Object, id int64, values map[string]any) error {
 			}
 		}
 		if r.state == "waiting" && r.step < len(f.steps) && f.steps[r.step].holds != nil {
-			if held, err := f.steps[r.step].holds.Eval(on); err != nil {
+			if held, err := d.Eval(f.steps[r.step].holds); err != nil {
 				return err
 			} else if held == true {
 				if err := w.Exec(`UPDATE job SET run_at = ?1 WHERE kind = 'flow_run' AND about = ?2 AND run_at > ?1`, w.Now, fmt.Sprint(r.run)); err != nil {

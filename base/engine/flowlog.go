@@ -93,6 +93,9 @@ func (e *Engine) RunsOf(ctx context.Context, v *Viewer, query string, args ...an
 	named := e.naming(ctx, v)
 	for i := range out {
 		r := &out[i]
+		if o := c.ByName[r.Object]; o != nil {
+			r.Changed = slices.DeleteFunc(r.Changed, func(name string) bool { f := o.byName[name]; return f != nil && e.Access.Field(v, f) == "hidden" })
+		}
 		if r.Record != nil {
 			_, r.Name = named(*r.Record)
 		}
@@ -218,7 +221,7 @@ func (e *Engine) FlowLog(ctx context.Context, v *Viewer, flow, place int64, outc
 		if _, err := e.flowKept(ctx, e.db, v, flow); err != nil {
 			return nil, err
 		}
-	} else if err := e.keepsFlows(ctx, e.db, v, slices.DeleteFunc([]int64{place}, func(id int64) bool { return id == 0 })); err != nil {
+	} else if err := e.keepsFlows(ctx, e.db, v, slices.DeleteFunc([]int64{place}, func(id int64) bool { return id == 0 }), false); err != nil {
 		return nil, err
 	}
 	if limit <= 0 || limit > 100 {

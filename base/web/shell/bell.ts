@@ -168,6 +168,8 @@ export class Bell {
     const kind = partOf('notice', n.kind), hook = this.hook(n);
     if (kind) return kind.line(n);
     if (hook) return parts('bell.hook_paused', '{name} is paused: its calls failed for a day', { name: hook.hook });
+    if (n.page) return n.page.startsWith('/setup/mail') ? parts('bell.ask_address', '{actor} asks you to allow letters to {address}', { actor: slot('actor'), address: new URLSearchParams(n.page.split('?')[1]).get('allow') }) : parts('bell.ask_flow', '{actor} asks you to have a flow call an outside address', { actor: slot('actor') });
+    if (n.kind === 'flow' && !n.record_id) return parts('bell.flow', 'A flow tells you');
     return parts('bell.line', '{kind, select, mentioned {{times, plural, =0 {{actor} mentioned you on {record}} other {{actor} mentioned you # times on {record}}}} assigned {{by, select, yes {{actor} gave you {record}} other {{record} is yours now}}} followed {{times, plural, =0 {{actor} updated {record}} other {{actor} made # changes to {record}}}} approval {{actor} asks you to approve {record}} flow {A flow: {record}} import {The move: {record}} failed_job {Didn’t finish: {record}} report {{by, select, yes {{actor} sent you {record}} other {Your report {record} is ready}}} merged {A rule merged a duplicate into {record}} other {{actor} {record}}}',
       { kind: n.kind, by: n['actor_id.name'] ? 'yes' : 'no', times: n.also?.length ? n.also.length + 1 : 0, actor: slot('actor'), record: slot('record') });
   }
@@ -179,7 +181,7 @@ export class Bell {
   protected glyph(n: Notice) { return partOf('notice', n.kind)?.glyph ?? (this.hook(n) ? 'out' : ({ report: 'report', merged: 'merge' } as Record<string, Meaning>)[n.kind] ?? 'bell'); }
   protected under(n: Notice) {
     const kind = partOf('notice', n.kind);
-    return kind ? kind.under?.(n) : n.body && !this.hook(n) ? { text: n.body } : undefined;
+    return kind ? kind.under?.(n) : n.body && !this.hook(n) && !n.page ? { text: n.body } : undefined;
   }
 
   protected async open(n: Notice & { also: Notice[] }) {
@@ -193,6 +195,7 @@ export class Bell {
     this.panel().close(false);
     if (n.object && n.record_id != null) this.router.navigate(['/o', n.object, n.record_id]);
     else if (n.report_id != null) this.router.navigate(['/reports', n.report_id]);
+    else if (n.page) this.router.navigateByUrl(n.page);
     else {
       const hook = this.hook(n), opens = hook ? { link: ['/setup/api'], query: { hook: hook.id } } : partOf('notice', n.kind)?.opens;
       if (opens) this.router.navigate(opens.link, { queryParams: opens.query });

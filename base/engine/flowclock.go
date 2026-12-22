@@ -80,13 +80,11 @@ func (e *Engine) clockAt(ctx context.Context, f *flow, at, last time.Time, j *Jo
 	c := e.Catalog()
 	o := f.object
 	kind := "day"
-	d := &Doing{exec: &exec{e: e, C: c, r: newRun(f, 0)}, Ctx: ctx, Q: e.db}
-	if f.kept() {
-		var err error
-		if d.V, err = e.actor(ctx, e.db, f.spec, nil); err != nil {
-			return false, err
-		}
+	x, err := e.reading(ctx, e.db, c, newRun(f, 0))
+	if err != nil {
+		return false, err
 	}
+	d := &Doing{exec: x, Ctx: ctx, Q: e.db}
 	where, err := d.queried()
 	if err != nil {
 		return false, err

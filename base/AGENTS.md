@@ -161,11 +161,22 @@ log. An app adds to it by name, in the part that owns the thing:
   follows the app's words until someone saves it or switches it on. Where flows are kept to places it is offered there
   instead, until `TakeReady` makes it one of the place's.
 
-**A place of its own.** `e.FlowsKeptTo(FlowPlaces{Object, Of, Keeps, Acts})` lets whoever `Keeps` a record of `Object` make
-flows `Within` it, that start on what is `Of` it alone. `Acts` gives the viewer such a flow reads and acts as, never the
-app's own: an app bounds it with `Viewer.Bound`, which its own `Scope`s read. `People` are who works there, whom `assign` with
-`here` hands work round. Only an Admin adds a call out to one. The
-screens take a `FlowPlace` (`web/flows/place.ts`), which says where they stand.
+**A place of its own.** `e.FlowsKeptTo(FlowPlaces{Object, Of, Keeps, Keepers, Acts})` lets whoever `Keeps` a record of `Object`
+make flows `Within` it, that start on what is `Of` it alone. `Keepers` are told what becomes of them. `People` are who works
+there, whom `assign` with `here` hands work round. The screens take a `FlowPlace` (`web/flows/place.ts`), which says where
+they stand. Whoever wrote such a flow gets nothing by it that they could not have themselves:
+
+- `Acts` gives the viewer it reads and acts as, never the app's own: an app bounds it with `Viewer.Bound`, which its own
+  `Scope`s read. Acting as whoever set it off, it still reads as itself, and does what both may: its viewer has `Both`, and
+  every `Scope` is asked of each. What it sets off has nobody to act as;
+- so a step reads as `d.Reads()`, does things as `d.V`, and prints a value with `e.SaidTo`, never by SQL of its own. What it says
+  to a person, `readBy` has read as they may too;
+- a call out is an Admin's whole step. Letters go outside to whom an Admin allows (`engine/addresses.go`): that is asked as the
+  flow is saved, as it runs and as the letter leaves. An app has others `KeptToList` too;
+- it makes and sends 500 things a day at most, counted in `Work.Create`, `Work.Note` and where a letter or a notice is written;
+- one kept to several places ends with whoever last saved it, once they no longer keep them all.
+
+A refusal's `Ask` is what an Admin alone allows. `<app-refused>` shows it with the button to allow it or to ask them.
 
 In the screens `add('flows', '*', {steps, triggers, conditions, values, words})` says the same names, each with its words
 and its form (`web/flows/kinds.ts`). `{{…}}` is read by `values/`, dates by `days/`.

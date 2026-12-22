@@ -2585,7 +2585,7 @@ CREATE INDEX slack_alert_by ON slack_alert (sent_by) WHERE sent_by IS NOT NULL;
   each held back within a flow's `once_per` (`slack_alert_once` answers that). Lines older than
   90 days are deleted by `slack_watch`.
 
-### outbox, suspended_mail
+### outbox, outside_address, suspended_mail
 
 Mail waiting to go, and mail held back on the way in.
 
@@ -2610,14 +2610,25 @@ CREATE TABLE outbox (
   error         TEXT NOT NULL DEFAULT '',
   sent_at       TEXT CHECK (sent_at IS strftime('%Y-%m-%dT%H:%M:%SZ', sent_at)),
   created_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')) CHECK (created_at IS strftime('%Y-%m-%dT%H:%M:%SZ', created_at))
-, notification_id INTEGER REFERENCES notification(id) ON DELETE CASCADE, bcc_addresses TEXT NOT NULL DEFAULT '[]', send_key TEXT) STRICT;
+, notification_id INTEGER REFERENCES notification(id) ON DELETE CASCADE, bcc_addresses TEXT NOT NULL DEFAULT '[]', send_key TEXT,
+  record_id INTEGER REFERENCES record(id) ON DELETE CASCADE, flow_id INTEGER REFERENCES flow(id) ON DELETE CASCADE) STRICT;
 -- notification_id: a notice, the bell's line it mails. bcc_addresses: JSON, who else it goes to, unseen by the rest.
 -- send_key: the composer's own key for a message: sent twice with one key, it goes once.
+-- record_id: what it tells of, which whoever here it goes to must still see. flow_id: the flow kept to a place that wrote it.
 CREATE UNIQUE INDEX outbox_send_key ON outbox (user_id, send_key) WHERE send_key IS NOT NULL;
 CREATE INDEX outbox_waiting   ON outbox (send_at) WHERE state = 'waiting';
 CREATE INDEX outbox_item      ON outbox (item_id) WHERE item_id IS NOT NULL;
 CREATE INDEX outbox_enrolment ON outbox (enrolment_id) WHERE enrolment_id IS NOT NULL;
 CREATE INDEX outbox_notification ON outbox (notification_id) WHERE notification_id IS NOT NULL;
+CREATE INDEX outbox_record    ON outbox (record_id) WHERE record_id IS NOT NULL;
+CREATE INDEX outbox_flow      ON outbox (flow_id) WHERE flow_id IS NOT NULL;
+
+CREATE TABLE outside_address (
+  id          INTEGER PRIMARY KEY,
+  address     TEXT NOT NULL UNIQUE,   -- in small letters: till@shop.example, or shop.example for everyone there
+  created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')) CHECK (created_at IS strftime('%Y-%m-%dT%H:%M:%SZ', created_at)),
+  created_by  INTEGER REFERENCES _user(id)
+) STRICT;
 
 CREATE TABLE suspended_mail (
   id            INTEGER PRIMARY KEY,
@@ -2643,6 +2654,8 @@ CREATE INDEX suspended_mail_mailbox ON suspended_mail (mailbox_id, received_at);
   mailbox is connected the rows wait, and tests read them. Mail a person wrote is logged at
   once as an item with `delivery = 'waiting'`; the row here carries what the item does not
   keep (the formatting, the attachments, when to send). Sent rows are deleted after 30 days.
+- `outside_address` is whom an app's Admins let a flow kept to a place write to outside the company. No flow here is kept to
+  one, so nothing here asks it.
 - `suspended_mail` holds what a support mailbox received and did not turn into a case: from
   a blocked sender, an automatic reply, a loop, too many in an hour (from one sender, or new
   cases at one address), or a message the desk could not take (`unreadable`, with its
@@ -2732,6 +2745,8 @@ CREATE TABLE "flow" (
   token_hash   BLOB,                        -- a called flow's address: the SHA-256 of its token, shown once
   created_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')) CHECK (created_at IS strftime('%Y-%m-%dT%H:%M:%SZ', created_at)),
   created_by   INTEGER REFERENCES _user(id),
+  day          TEXT,                        -- the last day a flow kept to a place made or sent something,
+  day_did      INTEGER NOT NULL DEFAULT 0,  -- and how much
   UNIQUE (within, name),
   UNIQUE (within, template)
 ) STRICT;
@@ -2751,6 +2766,7 @@ CREATE TABLE flow_version (
   created_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')) CHECK (created_at IS strftime('%Y-%m-%dT%H:%M:%SZ', created_at)),
   created_by      INTEGER REFERENCES _user(id),
   terms           TEXT NOT NULL DEFAULT '{}',   -- JSON: {"match": [..], "as_person": true, "roles": ["sales"], "alone": true, "run_by_teams": [1]}
+  by_admin        INTEGER NOT NULL DEFAULT 0 CHECK (by_admin IN (0, 1)),   -- an Admin saved it
   UNIQUE (flow_id, number)
 ) STRICT;
 
@@ -3130,9 +3146,10 @@ CREATE TABLE approval (
   requested_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')) CHECK (requested_at IS strftime('%Y-%m-%dT%H:%M:%SZ', requested_at)),
   decided_at        TEXT CHECK (decided_at IS strftime('%Y-%m-%dT%H:%M:%SZ', decided_at)),
   decided_by        INTEGER REFERENCES _user(id)
-, held TEXT) STRICT;   -- JSON: the change an Ask holds, as it was sent ({"stage_id": 6}), made as requested_by when approved; NULL when the record was already changed or made. The held_change migration adds it, so its line starts with a comma
+, held TEXT, kind TEXT, round INTEGER) STRICT;   -- JSON: the change an Ask holds, as it was sent ({"stage_id": 6}), made as requested_by when approved; NULL when the record was already changed or made. The held_change migration adds it, so its line starts with a comma
+-- kind: what an app's own step asked for, of several people at once, a round; NULL: a flow asked
 CREATE INDEX approval_record ON approval (record_id);
-CREATE UNIQUE INDEX approval_pending ON approval (record_id) WHERE state = 'pending';
+CREATE UNIQUE INDEX approval_pending ON approval (record_id, coalesce(kind, ''), coalesce(round, 0), iif(kind IS NULL, 0, approver_id)) WHERE state = 'pending';
 CREATE INDEX approval_flow_run ON approval (flow_run_id) WHERE flow_run_id IS NOT NULL;
 CREATE INDEX approval_waiting ON approval (approver_id) WHERE state = 'pending';
 ```

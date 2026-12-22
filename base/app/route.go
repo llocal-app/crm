@@ -43,6 +43,9 @@ func (a *App) As(do func(*engine.Viewer, *http.Request) (any, error)) http.Handl
 				fields[i] = f.Field
 			}
 			w.Header().Set("X-Fields", strings.Join(fields, ","))
+			if refusal.Ask != "" {
+				w.Header().Set("X-Ask", refusal.Ask)
+			}
 			http.Error(w, a.say(w, r, v, refusal), refusal.Status)
 		case err != nil:
 			Failed(w, r, err, v != nil && v.Admin)
