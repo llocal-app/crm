@@ -115,6 +115,11 @@ func (a *App) keptOf(ctx context.Context, v *engine.Viewer, all []Setting) ([]an
 		into[i] = &kept[i]
 	}
 	err := a.DB.QueryRowContext(ctx, `SELECT `+strings.Join(names(all), ", ")+` FROM user_setting WHERE user_id = ?`, v.ID).Scan(into...)
+	for i, s := range all {
+		if kept[i] == "" {
+			kept[i] = s.Start(v)
+		}
+	}
 	return kept, engine.Ignore(err, sql.ErrNoRows)
 }
 
