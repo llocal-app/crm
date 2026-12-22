@@ -129,7 +129,6 @@ export class SamePair {
   protected readonly open = computed(() => this.rows().filter(r => this.unfolded() || !r.agree || r.hit));
   protected readonly label = computed(() => list(this.recs().map(r => called(r['name']))));
 
-  protected readonly stayer = computed(() => called(this.recs().find(r => r['id'] === this.keep())?.['name']));
   static nameAfter(recs: Rec[], keep: number, picks: Record<string, number>): string {
     const take = (f: string) => recs.find(r => r['id'] === (picks[f] ?? keep))![f];
     if ('name' in picks) return called(take('name'));

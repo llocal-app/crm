@@ -1,6 +1,6 @@
 import { Component, ElementRef, ViewEncapsulation, afterRenderEffect, computed, input, model, signal, viewChild } from '@angular/core';
 import { Part, t } from '../i18n';
-import { Count, Face, Glyph as ShellGlyph, Key, Meaning, Tile } from './marks-shell';
+import { Glyph as ShellGlyph, Meaning } from './marks-shell';
 
 export * from './marks-shell';
 
@@ -208,5 +208,3 @@ export class Rated {
 export class Phrase {
   readonly of = input.required<Part[]>();
 }
-
-export const Marks = [Agent, FileMark, Needs, Glyph, Tile, StageMark, Age, Late, Likely, Share, Clock, Met, HeldClock, Rated, Priority, Status, Face, TaskMark, Add, Phrase, Req, Count, Info, Was, Key, Hidden, Delta, Steps, Swatch] as const;

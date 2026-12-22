@@ -108,7 +108,7 @@ export const plainName = (name: string) => {
   return s.charAt(0).toUpperCase() + s.slice(1);
 };
 export interface ImportRun {
-  id: number; kind: 'bundle' | 'spreadsheet' | 'salesforce' | 'hubspot' | 'zendesk' | 'sample'; source: string; file_name: string; state: 'receiving' | 'mapping' | 'ready' | 'loading' | 'checking' | 'done' | 'failed' | 'undone';
+  id: number; kind: string; source: string; file_name: string; state: 'receiving' | 'mapping' | 'ready' | 'loading' | 'checking' | 'done' | 'failed' | 'undone';
   is_dry_run: boolean; has_flows_on: boolean; received_bytes: number; total_bytes: number; error?: string; started_at: string; finished_at: string | null;
   is_reading?: boolean; is_undoing?: boolean; undo_until?: string; progress?: ImportTally; line?: string;
   phase?: 'records' | 'links' | 'files' | 'setup'; is_tried?: boolean; stuck_job?: number; failed_in?: 'receiving' | 'loading' | 'checking';

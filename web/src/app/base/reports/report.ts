@@ -586,7 +586,6 @@ export class ReportPage {
     this.def.set({ object, columns: (o.views?.[0]?.columns ?? o.fields.map(f => f.name)).filter(c => !c.includes('.')).slice(0, 6), rows: [], values: [], filters: [] });
   }
 
-  protected mixed(a: Answer) { return a.levels[0]?.kind === 'stage' && a.rows.some(r => ['won', 'lost'].includes(r.tone ?? '')) && a.rows.some(r => !['won', 'lost'].includes(r.tone ?? '')); }
   protected shown(r: Bucket, i: number) {
     const a = this.answer()!;
     if (!this.def()?.running) return r.values[i];

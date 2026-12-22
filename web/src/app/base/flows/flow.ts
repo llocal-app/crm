@@ -9,7 +9,7 @@ import { Add, Count, Glyph, Info, Late, Phrase, Tile } from '../marks/marks';
 import { RunDot, RunMark } from '../marks/marks-setup';
 import { Pop } from '../marks/pop';
 import { Checked, Done, Flow, FlowSpec, FlowVersion, Run, SetupApi, Step, runDots, skipped } from '../setup/api';
-import { exampleOf, token } from '../setup/formula';
+import { token } from '../setup/formula';
 import { startOn } from '../setup/kind';
 import { Condition } from './condition';
 import { activities, asItIs, kind, kinds, own, ownTrigger, runsFor, triggers } from './kinds';
@@ -350,7 +350,6 @@ export class SetupFlow {
   protected readonly object = computed(() => this.api.object(this.spec()?.object ?? ''));
   protected readonly objects = computed(() => (this.api.cat()?.objects ?? []).filter(o => o.kind === 'record'));
   protected readonly fields = computed(() => (this.object() ? insertable(this.object()!) : []));
-  protected readonly example = computed(() => exampleOf(this.fields(), f => this.api.kind(f)));
   protected readonly t = t;
   protected readonly parts = parts;
   protected readonly skipped = skipped;
