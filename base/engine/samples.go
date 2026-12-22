@@ -2,6 +2,7 @@ package engine
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -62,47 +63,109 @@ func (e *Engine) LoadSample(ctx context.Context, v *Viewer) (*ImportRun, error) 
 	if err := e.demo.Write(&raw, e.Catalog(), v, e.Now()); err != nil {
 		return nil, err
 	}
-	if err := os.MkdirAll(filepath.Join(e.Data.Name(), "import"), 0o755); err != nil {
-		return nil, err
-	}
-	var id int64
-	if err := e.db.QueryRowContext(ctx, `INSERT INTO import_run (kind, source, file_name, total_bytes, received_bytes, started_at, started_by) VALUES ('sample', '', 'sample.zip', ?1, ?1, ?, ?) RETURNING id`,
-		raw.Len(), e.Stamp(), NullID(v.ID)).Scan(&id); err != nil {
-		return nil, err
-	}
-	err := e.fillSample(ctx, v, id, raw.Bytes())
+	id, err := e.atOnce(ctx, v, "sample", raw.Bytes(), func(m *Mapping) {
+		for i := range m.Users {
+			m.Users[i].To = v.ID
+		}
+	})
 	if err != nil {
-		e.db.ExecContext(ctx, `DELETE FROM job WHERE kind LIKE 'import_%' AND about = ?`, fmt.Sprint(id))
-		return nil, CmpErr(err, e.failImport(ctx, id, err))
+		return nil, err
 	}
 	e.Changed(Event{Object: "catalog"})
 	return e.RunOf(ctx, id)
 }
 
-func (e *Engine) fillSample(ctx context.Context, v *Viewer, id int64, raw []byte) error {
-	if err := os.WriteFile(e.importAbs(id, "upload"), raw, 0o644); err != nil {
-		return err
+// asNew is the kind of a move that begins something of the app's own, which nothing here remembers as a move once it is in.
+const asNew = "template"
+
+// BeginFrom makes what a bundle holds as though v had made it now. given is what its records lack, by object and field; it
+// says what came of each object. One row refused is all of it refused.
+func (e *Engine) BeginFrom(ctx context.Context, v *Viewer, raw []byte, given map[string]map[string]string) (map[string][]int64, error) {
+	admin := &Viewer{ID: v.ID, Name: v.Name, Admin: true, Through: v.Through}
+	id, err := e.atOnce(ctx, admin, asNew, raw, func(m *Mapping) {
+		for i := range m.Objects {
+			m.Objects[i].Defaults = given[m.Objects[i].To]
+		}
+	})
+	if id == 0 {
+		return nil, err
 	}
-	if err := e.Queue(ctx, e.db, "import_stage", fmt.Sprint(id), e.Now()); err != nil {
-		return err
+	r, failed := e.RunOf(ctx, id)
+	if failed != nil {
+		return nil, failed
 	}
-	if err := e.through(ctx, "import_stage", id); err != nil {
-		return err
+	if err == nil && len(r.Summary.Check.Refused) > 0 {
+		first := r.Summary.Check.Refused[0]
+		err = Refusing(409, i18n.T("begin.refused", "{name}: {why}", "name", cmp.Or(first.Name, first.ID), "why", first.Note))
 	}
-	plan, err := e.ImportMapping(ctx, v, id)
 	if err != nil {
-		return err
+		if _, failed := e.UndoImport(ctx, admin, id); failed != nil {
+			return nil, errors.Join(err, failed)
+		} else if failed := e.through(ctx, "import_undo", id); failed != nil {
+			return nil, errors.Join(err, failed)
+		}
 	}
-	for i := range plan.Mapping.Users {
-		plan.Mapping.Users[i].To = v.ID
+	came := map[string][]int64{}
+	if failed := e.Write(ctx, importer(), func(w *Work) error {
+		if err := Each(w.Ctx, w.Tx, `SELECT o.name, r.id FROM external_ref x JOIN record r ON r.id = x.record_id JOIN _object o ON o.id = r.object_id WHERE x.import_run_id = ?`, []any{id}, func(rows *sql.Rows) error {
+			var object string
+			var record int64
+			err := rows.Scan(&object, &record)
+			came[object] = append(came[object], record)
+			return err
+		}); err != nil {
+			return err
+		}
+		if err := w.Exec(`UPDATE record SET created_by = ? WHERE id IN (SELECT record_id FROM external_ref WHERE import_run_id = ?)`, NullID(v.ID), id); err != nil {
+			return err
+		}
+		if err := w.Exec(`DELETE FROM import_mapping WHERE source = ?`, r.Source); err != nil {
+			return err
+		}
+		return w.Exec(`DELETE FROM external_ref WHERE ref LIKE ? || ':%'`, r.Source)
+	}); failed != nil {
+		return nil, errors.Join(err, failed)
 	}
-	if _, err := e.SaveImportMapping(ctx, v, id, plan.Mapping); err != nil {
-		return err
+	e.Changed(Event{Object: "catalog"})
+	return came, CmpErr(err, e.ForgetImport(ctx, admin, id))
+}
+
+func (e *Engine) atOnce(ctx context.Context, v *Viewer, kind string, raw []byte, settle func(*Mapping)) (id int64, err error) {
+	if err := os.MkdirAll(filepath.Join(e.Data.Name(), "import"), 0o755); err != nil {
+		return 0, err
 	}
-	if _, err := e.LoadImport(ctx, v, id, false, false); err != nil {
-		return err
+	if err := e.db.QueryRowContext(ctx, `INSERT INTO import_run (kind, source, file_name, total_bytes, received_bytes, started_at, started_by) VALUES (?1, '', ?1 || '.zip', ?2, ?2, ?3, ?4) RETURNING id`,
+		kind, len(raw), e.Stamp(), NullID(v.ID)).Scan(&id); err != nil {
+		return 0, err
 	}
-	return e.through(ctx, "import_load", id)
+	err = func() error {
+		if err := os.WriteFile(e.importAbs(id, "upload"), raw, 0o644); err != nil {
+			return err
+		}
+		if err := e.Queue(ctx, e.db, "import_stage", fmt.Sprint(id), e.Now()); err != nil {
+			return err
+		}
+		if err := e.through(ctx, "import_stage", id); err != nil {
+			return err
+		}
+		plan, err := e.ImportMapping(ctx, v, id)
+		if err != nil {
+			return err
+		}
+		settle(&plan.Mapping)
+		if _, err := e.SaveImportMapping(ctx, v, id, plan.Mapping); err != nil {
+			return err
+		}
+		if _, err := e.LoadImport(ctx, v, id, false, false); err != nil {
+			return err
+		}
+		return e.through(ctx, "import_load", id)
+	}()
+	if err != nil {
+		e.db.ExecContext(ctx, `DELETE FROM job WHERE kind LIKE 'import_%' AND about = ?`, fmt.Sprint(id))
+		return id, CmpErr(err, e.failImport(ctx, id, err))
+	}
+	return id, nil
 }
 
 func (e *Engine) RemoveSample(ctx context.Context, v *Viewer) (*ImportRun, error) {

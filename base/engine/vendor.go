@@ -17,8 +17,10 @@ type Vendor struct {
 	Second      map[string]bool
 	Export      string
 	Read        func(io.ReaderAt, int64) (bundle.Source, error)
-	Org         func(file string) string
-	Pull        Puller
+	// Ext is how a file only this reads ends, as ".json".
+	Ext  string
+	Org  func(file string) string
+	Pull Puller
 }
 
 type Puller interface {

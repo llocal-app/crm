@@ -20,8 +20,8 @@ import (
 )
 
 // Version is the bundle's format. A bundle of a later version is refused with a sentence.
-// Version 2 adds setup/: how the CRM is set up, which version 1 bundles lack.
-const Version = 2
+// Version 2 added setup/, version 3 a record's history on its own line.
+const Version = 3
 
 // Manifest says what a bundle holds: where it came from, its people, its objects with their
 // fields, its pipelines, how many records of each, and its automations as words.
@@ -83,6 +83,10 @@ type Field struct {
 	// ID: a sheet's column that holds each row's own id there. It is kept as the row's id
 	// whether or not it fills a field.
 	ID bool `json:"is_id,omitempty"`
+	// Unsure: a sheet's days that may be day first or month first, by every value it has.
+	Unsure bool `json:"is_unsure,omitempty"`
+	// Empty: a sheet's column with nothing in it.
+	Empty bool `json:"is_empty,omitempty"`
 }
 
 type Pipeline struct {
@@ -147,8 +151,24 @@ type Line struct {
 	CreatedBy string            `json:"created_by,omitempty"` // a user's id
 	CreatedAt string            `json:"created_at,omitempty"`
 	UpdatedAt string            `json:"updated_at,omitempty"`
-	SameAs    string            `json:"same_as,omitempty"` // "Contact:003..": the record this one became there (a converted lead)
-	File      string            `json:"file,omitempty"`    // a file's line: its path in the bundle, under files/
+	SameAs    string            `json:"same_as,omitempty"`   // "Contact:003..": the record this one became there (a converted lead)
+	Also      []string          `json:"also,omitempty"`      // the other names it is pointed at by there: a key beside an id
+	Followers []string          `json:"followers,omitempty"` // users' ids
+	History   []Turn            `json:"history,omitempty"`   // what it went through, oldest first
+	File      string            `json:"file,omitempty"`      // a file's line: its path in the bundle, under files/
+	Address   string            `json:"address,omitempty"`   // a file's line: where it is fetched from, when the bundle has no copy
+}
+
+// Turn is one change a record went through: a field by its name there, and what it held before and after, each written
+// as the field's own value or ref is.
+type Turn struct {
+	At      string `json:"at"`
+	By      string `json:"by,omitempty"` // a user's id
+	Field   string `json:"field,omitempty"`
+	Event   string `json:"event,omitempty"` // what happened to the whole record, where it is no field's change
+	From    string `json:"from,omitempty"`
+	To      string `json:"to,omitempty"`
+	Through string `json:"through,omitempty"` // what it was done through, where not by hand
 }
 
 // The limits a bundle is held to. A legitimate export is far inside every one.
