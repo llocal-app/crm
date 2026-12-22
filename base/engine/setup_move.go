@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/llocal-app/crm/base/bundle"
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 // SetupTable is a table of how an app is set up, which a bundle brings along, a row a line.
@@ -76,9 +77,15 @@ var setupTables = []SetupTable{
 	}},
 	{Table: "star", IDs: ofThing},
 	{Table: "view_columns", Only: "list_view_id IN (SELECT id FROM _list_view WHERE is_standard = 0)", IDs: fieldLists("columns")},
-	{Table: "flow", Only: "template IS NULL", Lacks: []string{"token_hash"}},
-	{Table: "flow_version", Only: "flow_id IN (SELECT id FROM flow WHERE template IS NULL)", IDs: func(e *Engine, row map[string]any, name Naming) {
-		row["steps"], row["terms"] = e.renamed(Str(row["steps"]), name), e.renamed(Str(row["terms"]), name)
+	{Table: "flow", Only: ownFlow, Lacks: []string{"token_hash"}, IDs: placesNamed, Fits: func(_ context.Context, _ *Engine, row map[string]any) error {
+		if row["within"] == nil {
+			return Refusing(400, i18n.T("flow.no_place", "What it was kept to isn’t here."))
+		}
+		return nil
+	}},
+	{Table: "flow_version", Only: "flow_id IN (SELECT id FROM flow WHERE " + ownFlow + ")", IDs: func(e *Engine, row map[string]any, name Naming) {
+		row["steps"], row["terms"] = e.renamed(Str(row["steps"]), name, nil), e.renamed(Str(row["terms"]), name, map[string]string{"holds": "record"})
+		row["trigger_detail"] = e.renamed(Str(row["trigger_detail"]), name, e.flowTriggers[Str(row["trigger_kind"])].Names)
 	}},
 	{Table: "_validation_rule"},
 	{Table: "business_hours", Out: func(ctx context.Context, e *Engine, row map[string]any) error {
@@ -97,6 +104,30 @@ var setupTables = []SetupTable{
 	}},
 	{Table: "business_hours_interval"}, {Table: "holiday"}, {Table: "holiday_hours"}, {Table: "team_hours"},
 	{Table: "object_access"}, {Table: "field_access"}, {Table: "team_object"}, {Table: "setup_audit"},
+}
+
+// ownFlow is one the company made, or a ready-made one it has in a place of its own.
+const ownFlow = `(template IS NULL OR within <> '[]')`
+
+func placesNamed(_ *Engine, row map[string]any, name Naming) {
+	held, in := row["within"].([]any)
+	if !in && json.Unmarshal([]byte(Str(row["within"])), &held) != nil {
+		return
+	}
+	named, ids := []any{}, []int64{}
+	for _, one := range held {
+		if to := name("record", one); to != nil {
+			named, ids = append(named, to), append(ids, Num(to))
+		}
+	}
+	switch {
+	case len(named) == 0 && len(held) > 0:
+		row["within"] = nil
+	case in:
+		row["within"] = placed(ids)
+	default:
+		row["within"] = named
+	}
 }
 
 const historyPart = "field_history"
@@ -357,20 +388,24 @@ func (e *Engine) stepNames(kind string) map[string]string {
 	return names
 }
 
-func (e *Engine) renamed(held string, name Naming) string {
+func (e *Engine) renamed(held string, name Naming, top map[string]string) string {
 	var all any
 	if json.Unmarshal([]byte(held), &all) != nil {
 		return held
 	}
-	var within func(v any)
-	within = func(v any) {
+	var within func(v any, also map[string]string)
+	within = func(v any, also map[string]string) {
 		switch v := v.(type) {
 		case []any:
 			for _, one := range v {
-				within(one)
+				within(one, nil)
 			}
 		case map[string]any:
 			names := e.stepNames(Str(v["do"]))
+			maps.Copy(names, also)
+			if of := e.flowConditions[Str(v["field"])].Of; of != "" {
+				names["value"] = of
+			}
 			if v["field"] == "@person" && v["op"] == "in_team" {
 				names["value"] = "_group"
 			}
@@ -397,12 +432,12 @@ func (e *Engine) renamed(held string, name Naming) string {
 			}
 			for key, one := range v {
 				if names[key] == "" && key != "values" {
-					within(one)
+					within(one, nil)
 				}
 			}
 		}
 	}
-	within(all)
+	within(all, top)
 	raw, _ := json.Marshal(all)
 	return string(raw)
 }
@@ -442,30 +477,28 @@ func (l *loader) setup(ctx context.Context, j *Job, b *bundle.Bundle, until func
 		}
 		j.Progress["part"], j.Progress["row"] = p+1, 0
 	}
-	err := Each(ctx, l.stage, `SELECT tbl, new, col, ref FROM setup_fix`, nil, func(rows *sql.Rows) error {
-		var tbl, col string
-		var row, ref int64
-		if err := rows.Scan(&tbl, &row, &col, &ref); err != nil {
-			return err
-		}
-		keys, kerr := foreignKeys(ctx, e.db, tbl)
-		if kerr != nil {
-			return kerr
+	fixes, err := Table(ctx, l.stage, `SELECT tbl, new, col, ref FROM setup_fix`)
+	if err != nil {
+		return false, err
+	}
+	for _, f := range fixes {
+		tbl, col := Str(f["tbl"]), Str(f["col"])
+		keys, err := foreignKeys(ctx, e.db, tbl)
+		if err != nil {
+			return false, err
 		}
 		to, ok := int64(0), false
 		for _, k := range keys {
 			if k.from == col {
-				to, ok = l.mapped(ctx, k.table, ref)
+				to, ok = l.mapped(ctx, k.table, Num(f["ref"]))
 			}
 		}
 		if !ok {
-			return nil
+			continue
 		}
-		_, err := e.db.ExecContext(ctx, fmt.Sprintf(`UPDATE %s SET %s = ? WHERE id = ?`, Ident(tbl), Ident(col)), to, row)
-		return err
-	})
-	if err != nil {
-		return false, err
+		if _, err := e.db.ExecContext(ctx, fmt.Sprintf(`UPDATE %s SET %s = ? WHERE id = ?`, Ident(tbl), Ident(col)), to, f["new"]); err != nil {
+			return false, err
+		}
 	}
 	if _, err := l.stage.ExecContext(ctx, `DELETE FROM setup_fix`); err != nil {
 		return false, err

@@ -59,6 +59,7 @@ func (e *Engine) Step(name string, kind StepKind) *StepKind {
 // Trigger is a start of an app's own. One that Changes a record comes with what changed, as {{change.field}} reads it.
 type Trigger struct {
 	Own     func() any
+	Names   map[string]string // as a step's: which of Own's fields are ids, and of which table
 	Check   func(*Checking)
 	Changes bool
 }

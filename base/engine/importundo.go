@@ -251,19 +251,38 @@ func (e *Engine) eachSet(ctx context.Context, run int64, told func(id int64, tab
 	return nil
 }
 
+// unset takes away what a move made in Setup, a pass at a time: what one row was held by may go in the one before.
 func (e *Engine) unset(ctx context.Context, run int64) (stay int64, err error) {
-	err = e.eachSet(ctx, run, func(_ int64, table string, row map[string]any, was string) error {
+	for gone := int64(1); gone > 0 && err == nil; {
+		stay, gone, err = e.unsetOnce(ctx, run)
+	}
+	if err != nil {
+		return 0, err
+	}
+	e.flows.Store(nil)
+	return stay, e.Load(ctx)
+}
+
+func (e *Engine) unsetOnce(ctx context.Context, run int64) (stay, gone int64, err error) {
+	return stay, gone, e.eachSet(ctx, run, func(_ int64, table string, row map[string]any, was string) error {
 		now, err := json.Marshal(row)
 		if err != nil {
 			return err
 		}
 		rested := was != "" && string(now) != was
-		if err := Each(ctx, e.db, `SELECT t.name, k."from" FROM sqlite_schema t, pragma_foreign_key_list(t.name) k WHERE t.type = 'table' AND k."table" = ?`, []any{table}, func(rows *sql.Rows) error {
+		if err := Each(ctx, e.db, `SELECT t.name, k."from", k.on_delete = 'CASCADE' FROM sqlite_schema t, pragma_foreign_key_list(t.name) k WHERE t.type = 'table' AND k."table" = ?`, []any{table}, func(rows *sql.Rows) error {
 			var in, column string
-			if err := rows.Scan(&in, &column); err != nil || rested {
+			var follows bool
+			if err := rows.Scan(&in, &column, &follows); err != nil || rested {
 				return err
 			}
-			return e.db.QueryRowContext(ctx, fmt.Sprintf(`SELECT EXISTS (SELECT 1 FROM %s WHERE %s = ?)`, Ident(in), Ident(column)), row["id"]).Scan(&rested)
+			also := ""
+			if pk, err := e.primary(ctx, in); err != nil {
+				return err
+			} else if follows && pk != "" {
+				also = fmt.Sprintf(` AND NOT EXISTS (SELECT 1 FROM import_set s WHERE s.import_run_id = %d AND s.tbl = '%s' AND s.made = t.id)`, run, in)
+			}
+			return e.db.QueryRowContext(ctx, fmt.Sprintf(`SELECT EXISTS (SELECT 1 FROM %s t WHERE t.%s = ?%s)`, Ident(in), Ident(column), also), row["id"]).Scan(&rested)
 		}); err != nil {
 			return err
 		}
@@ -277,14 +296,10 @@ func (e *Engine) unset(ctx context.Context, run int64) (stay int64, err error) {
 			stay++
 			return nil
 		}
+		gone++
 		_, err = e.db.ExecContext(ctx, fmt.Sprintf(`DELETE FROM %s WHERE id = ?`, Ident(table)), row["id"])
 		return err
 	})
-	if err != nil {
-		return 0, err
-	}
-	e.flows.Store(nil)
-	return stay, e.Load(ctx)
 }
 
 func (e *Engine) unmake(ctx context.Context, r *ImportRun) error {
