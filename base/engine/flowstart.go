@@ -35,7 +35,8 @@ func sooner(a, b time.Time) time.Time {
 }
 
 func (f *flow) may(v *Viewer) bool {
-	return v != nil && (v.Admin || slices.ContainsFunc(f.spec.RunBy, func(r string) bool { return slices.Contains(v.Roles, r) }))
+	return v != nil && (v.Admin || slices.ContainsFunc(f.spec.RunBy, func(r string) bool { return slices.Contains(v.Roles, r) }) ||
+		slices.ContainsFunc(f.spec.RunTeams, func(team int64) bool { return slices.Contains(v.Teams, team) }))
 }
 
 func (f *flow) hears(kind, text string) ([]string, bool) {
@@ -61,7 +62,6 @@ func (w *Work) hear() error {
 	if err != nil {
 		return err
 	}
-	in, _ := w.Ctx.Value(running{}).(*inRun)
 	for _, item := range items {
 		var kind, text, occurred, created string
 		var direction sql.NullString
@@ -79,10 +79,8 @@ func (w *Work) hear() error {
 		if k == "" || private || at.Before(written.Add(-24*time.Hour)) {
 			continue
 		}
-		depth, starter := 0, w.Me()
-		if in != nil {
-			depth, starter = in.depth+1, NullID(in.starter)
-		} else if direction.String == "in" {
+		starter := w.Me()
+		if direction.String == "in" {
 			starter = nil
 		}
 		type on struct {
@@ -109,7 +107,7 @@ func (w *Work) hear() error {
 			}
 			for _, f := range set.heard[o.Name] {
 				said, ok := f.hears(k, text)
-				if !ok || in != nil && in.flow == f.id {
+				if !ok {
 					continue
 				}
 				row, err := w.Row(o, r.id, "")
@@ -136,11 +134,7 @@ func (w *Work) hear() error {
 					}
 					cause["count"] = n
 				}
-				if depth > 5 {
-					in.stopped = append(in.stopped, f.name)
-					continue
-				}
-				if _, err := w.start(f.version, r.id, depth, starter, f.once(r.id, w.e.Now(), w.C.zone), "{}", cause); err != nil {
+				if _, err := w.begin(f, r.id, begun{by: starter, values: row, cause: cause}); err != nil {
 					return err
 				}
 			}
@@ -172,6 +166,7 @@ func (w *Work) tally(f *flow, o *Object, id int64, row map[string]any) (int, err
 	return n, err
 }
 
+// StartFlows starts those that answer a trigger of an app's own, or one told of here, on one record.
 func (w *Work) StartFlows(trigger string, o *Object, record int64, key string, cause map[string]any, fits func(own any) bool) error {
 	set, err := w.e.live(w.Ctx)
 	if err != nil || len(set.called[trigger]) == 0 {
@@ -182,7 +177,7 @@ func (w *Work) StartFlows(trigger string, o *Object, record int64, key string, c
 		return err
 	}
 	for _, f := range set.called[trigger] {
-		if f.object != o || !fits(f.detail.Own) {
+		if f.object != o || fits != nil && !fits(f.detail.Own) || f.detail.Value != nil && f.detail.Value != cause["as"] {
 			continue
 		}
 		if f.criteria != nil {
@@ -196,7 +191,7 @@ func (w *Work) StartFlows(trigger string, o *Object, record int64, key string, c
 		if once == nil && key != "" {
 			once = fmt.Sprintf("%s:%d:%s", trigger, f.id, key)
 		}
-		if _, err := w.start(f.version, record, 0, nil, once, "{}", cause); err != nil {
+		if _, err := w.begin(f, record, begun{by: w.Me(), values: row, once: once, cause: cause}); err != nil {
 			return err
 		}
 	}
@@ -265,7 +260,7 @@ func (w *Work) watch(o *Object, id int64, values map[string]any) error {
 
 func (w *Work) stopRun(run int64, step int, f *flow, record int64) error {
 	line, _ := json.Marshal(Done{Step: step, At: w.Now, Did: "Stopped: its Stop when held", Held: f.spec.Stop})
-	res, err := w.Tx.ExecContext(w.Ctx, `UPDATE flow_run SET state = 'stopped', step = ?, wake_at = NULL, ended_at = ?, steps_done = json_insert(steps_done, '$[#]', json(?))
+	res, err := w.Tx.ExecContext(w.Ctx, `UPDATE flow_run SET state = 'stopped', outcome = 'stopped', step = ?, wake_at = NULL, ended_at = ?, steps_done = json_insert(steps_done, '$[#]', json(?))
 		WHERE id = ? AND state IN ('running', 'waiting')`, step, w.Now, string(line), run)
 	if err != nil {
 		return err
@@ -294,7 +289,7 @@ type Unrun struct {
 	Why    string `json:"why"`
 }
 
-func (e *Engine) RunFlow(ctx context.Context, v *Viewer, id int64, records []int64) (*Ran, error) {
+func (e *Engine) RunFlow(ctx context.Context, v *Viewer, id int64, records []int64, inputs map[string]any) (*Ran, error) {
 	if v == nil || v.ID == 0 && !v.Admin {
 		return nil, Refusing(403, i18n.T("flow.run_signed_in", "Only someone signed in runs a flow."))
 	}
@@ -322,6 +317,14 @@ func (e *Engine) RunFlow(ctx context.Context, v *Viewer, id int64, records []int
 	case len(problems) > 0:
 		return nil, &Error{Status: 400, Text: problems[0].Text, Msg: problems[0].Msg}
 	}
+	given, err := f.asked(inputs)
+	if err != nil {
+		return nil, err
+	}
+	cause := map[string]any{"hand": true}
+	if len(given) > 0 {
+		cause["inputs"] = given
+	}
 	ran := &Ran{Runs: []int64{}, Skipped: []Unrun{}}
 	err = e.Write(ctx, v, func(w *Work) error {
 		seen := map[int64]bool{}
@@ -347,8 +350,15 @@ func (e *Engine) RunFlow(ctx context.Context, v *Viewer, id int64, records []int
 					why = "unmet"
 				}
 			}
+			if b := (begun{by: NullID(v.ID), values: row, changed: "{}", cause: cause}); why == "" && len(f.spec.Match) > 0 {
+				if held, err := w.matches(f, record, b); err != nil {
+					return err
+				} else if !held {
+					why = "unmet"
+				}
+			}
 			if why == "" {
-				run, err := w.start(f.version, record, 0, NullID(v.ID), f.once(record, w.e.Now(), c.zone), "{}", map[string]any{"hand": true})
+				run, err := w.start(f.version, record, 0, NullID(v.ID), f.once(record, w.e.Now(), c.zone), "{}", cause)
 				if err != nil {
 					return err
 				}
@@ -375,7 +385,134 @@ func (e *Engine) RunFlow(ctx context.Context, v *Viewer, id int64, records []int
 	return ran, err
 }
 
-func (e *Engine) FlowsToRun(ctx context.Context, v *Viewer, object string) ([]Named, error) {
+// asked is what a person gave a flow that asks for it, each held to its kind.
+func (f *flow) asked(given map[string]any) (map[string]any, error) {
+	out := map[string]any{}
+	var wrong []FieldError
+	for _, in := range f.detail.Inputs {
+		value := given[in.Name]
+		if text, is := value.(string); is && strings.TrimSpace(text) == "" {
+			value = nil
+		}
+		if value == nil {
+			if in.Needed {
+				wrong = append(wrong, Wrong("inputs."+in.Name, i18n.T("field.needed", "{field} is needed.", "field", in.Label)))
+			}
+			continue
+		}
+		fits := false
+		switch v := value.(type) {
+		case string:
+			_, notDay := time.Parse(time.DateOnly, v)
+			fits = len(v) <= 4000 && (in.Kind == "text" || in.Kind == "date" && notDay == nil || in.Kind == "choice" && slices.Contains(in.Choices, v))
+		case float64, json.Number, int, int64:
+			fits = in.Kind == "number"
+		case bool:
+			fits = in.Kind == "yes"
+		}
+		if !fits {
+			wrong = append(wrong, Wrong("inputs."+in.Name, i18n.T("flow.input_wrong", "{field} is {kind, select, number {a number} date {a day, like 2026-12-05} yes {yes or no} choice {one of its choices} other {text, of 4,000 characters at most}}.", "field", in.Label, "kind", in.Kind)))
+		}
+		out[in.Name] = value
+	}
+	if len(wrong) > 0 {
+		return nil, &Error{Status: 400, Fields: wrong}
+	}
+	return out, nil
+}
+
+// callFlow starts the flow whose address was called: once, or for each record it matches.
+func (e *Engine) callFlow(ctx context.Context, token, kind string, body []byte) ([]Took, error) {
+	nowhere := Refusing(404, i18n.T("inbound.nowhere", "There’s no address here."))
+	var id int64
+	var number int
+	if err := e.db.QueryRowContext(ctx, `SELECT f.id, v.number FROM flow f JOIN flow_version v ON v.id = f.version_id WHERE f.token_hash = ? AND f.is_active = 1 AND v.trigger_kind = 'called'`, hashed(token)).
+		Scan(&id, &number); err != nil {
+		return nil, CmpErr(Ignore(err, sql.ErrNoRows), nowhere)
+	}
+	f, problems, err := e.version(ctx, e.db, e.Catalog(), id, number)
+	if err != nil {
+		return nil, err
+	} else if len(problems) > 0 {
+		return nil, Refusing(409, i18n.T("flow.cant_run", "{flow} can't run: {problem}", "flow", f.name, "problem", problems[0].Text))
+	}
+	items, err := posted(body, kind)
+	if err != nil {
+		return nil, err
+	}
+	var sent any = items
+	if len(items) == 1 {
+		sent = items[0]
+	}
+	cause := map[string]any{"sent": sent}
+	took := []Took{}
+	return took, e.Write(ctx, nil, func(w *Work) error {
+		records := []int64{0}
+		if f.object != nil {
+			raw, _ := json.Marshal(cause)
+			r := newRun(f, 0)
+			r.cause = raw
+			x := &exec{e: e, C: w.C, r: r, V: FlowViewer(f.name)}
+			d := &Doing{exec: x, Ctx: w.Ctx, W: w, Q: w.Tx}
+			where, err := d.queried()
+			if err != nil {
+				return err
+			}
+			if records, _, err = e.idsOf(w.Ctx, w.Tx, w.C, nil, Query{Object: f.object.Name, Filters: where}, eachMost); err != nil {
+				return err
+			}
+		}
+		for _, record := range records {
+			b := begun{cause: cause}
+			if record != 0 {
+				var err error
+				if b.values, err = w.Row(f.object, record, ""); err != nil {
+					return err
+				}
+				if f.criteria != nil {
+					if yes, err := f.criteria.Eval(w.e.OnRow(w.Ctx, w.Tx, w.C, nil, f.object, b.values, nil)); err != nil {
+						return err
+					} else if yes != true {
+						continue
+					}
+				}
+			}
+			run, err := w.begin(f, record, b)
+			if err != nil {
+				return err
+			} else if run != 0 {
+				took = append(took, Took{Outcome: "started", ID: run})
+			}
+		}
+		if len(took) == 0 {
+			took = append(took, Took{Outcome: "nothing"})
+		}
+		return nil
+	})
+}
+
+// FlowAddress gives a flow the address that calls it, in place of any it had.
+func (e *Engine) FlowAddress(ctx context.Context, v *Viewer, id int64) (string, error) {
+	if err := OnlyAdmin(v); err != nil {
+		return "", err
+	}
+	token := newToken()
+	err := e.Write(ctx, v, func(w *Work) error {
+		var name string
+		if err := w.Tx.QueryRowContext(w.Ctx, `UPDATE flow SET token_hash = ? WHERE id = ? RETURNING name`, hashed(token), id).Scan(&name); err != nil {
+			return CmpErr(Ignore(err, sql.ErrNoRows), Refusing(404, i18n.T("flow.not_there", "There's no such flow.")))
+		}
+		return w.Audit("flow", "changed", name, map[string]any{"id": id, "address": "new"})
+	})
+	return e.inboundAddress(token), err
+}
+
+type FlowToRun struct {
+	Named
+	Inputs []Input `json:"inputs,omitempty"`
+}
+
+func (e *Engine) FlowsToRun(ctx context.Context, v *Viewer, object string) ([]FlowToRun, error) {
 	c := e.Catalog()
 	o, err := c.Object(object)
 	if err != nil {
@@ -395,14 +532,14 @@ func (e *Engine) FlowsToRun(ctx context.Context, v *Viewer, object string) ([]Na
 		}); err != nil {
 		return nil, err
 	}
-	out := []Named{}
+	out := []FlowToRun{}
 	for _, l := range found {
 		f, problems, err := e.version(ctx, e.db, c, l.id, l.number)
 		if err != nil {
 			return nil, err
 		}
 		if len(problems) == 0 && f.may(v) {
-			out = append(out, Named{f.id, f.name})
+			out = append(out, FlowToRun{Named{f.id, f.name}, f.detail.Inputs})
 		}
 	}
 	return out, nil

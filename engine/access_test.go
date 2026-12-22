@@ -386,7 +386,7 @@ func TestTheHookIsNeverBypassed(t *testing.T) {
 	}
 	// A flow Ben may run by hand starts nothing on a record hidden from him, and says only that it is gone.
 	hand := e.switched(t, base.FlowSpec{Name: "By hand", Object: "opportunity", Trigger: "by_hand", RunBy: []string{"sales"}, Steps: []base.Step{{Do: "set", Values: map[string]any{"name": "Mine"}}}})
-	if ran := must(e.RunFlow(ctx, ben, hand, []int64{deal}))(t); ran.Started != 0 || fmt.Sprint(ran.Skipped) != fmt.Sprintf("[{%d gone}]", deal) {
+	if ran := must(e.RunFlow(ctx, ben, hand, []int64{deal}, nil))(t); ran.Started != 0 || fmt.Sprint(ran.Skipped) != fmt.Sprintf("[{%d gone}]", deal) {
 		t.Errorf("a hidden record run by hand: %+v", ran)
 	}
 	e.drain(t)

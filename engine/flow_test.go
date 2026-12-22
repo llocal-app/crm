@@ -768,7 +768,7 @@ func TestTheReadyMadeFlows(t *testing.T) {
 }
 
 // A dry run says what each step would do, and does nothing; a run's steps name a record only
-// to whoever may read it; runs are trimmed 30 days after they end.
+// to whoever may read it; runs are trimmed 90 days after they end.
 func TestTryRunsAndTrim(t *testing.T) {
 	e := start(t)
 	e.at("2026-12-05T15:00:00Z")
@@ -802,10 +802,10 @@ func TestTryRunsAndTrim(t *testing.T) {
 			t.Errorf("%s reads the run as %+v", v.Name, runs[0])
 		}
 	}
-	e.at("2027-01-10T15:00:00Z")
+	e.at("2027-03-10T15:00:00Z")
 	e.drain(t)
 	if e.count(t, `SELECT count(*) FROM flow_run`) != 0 {
-		t.Error("a run that ended 36 days ago is kept")
+		t.Error("a run that ended 95 days ago is kept")
 	}
 }
 

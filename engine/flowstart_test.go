@@ -45,7 +45,7 @@ func TestAFlowRunsOncePerRecord(t *testing.T) {
 	if spec := must(e.Flow(ctx, ana, flows["week"]))(t).Versions[0]; spec.Runs != "week" {
 		t.Errorf("the version says it runs %q", spec.Runs)
 	}
-	e.at("2027-02-01T15:00:00Z")
+	e.at("2027-04-01T15:00:00Z")
 	ok(t, e.TrimRuns(ctx, &base.Job{Progress: map[string]int64{}}))
 	if e.count(t, `SELECT count(*) FROM flow_run`) != 1 || e.count(t, `SELECT count(*) FROM flow_run WHERE once LIKE 'one:%'`) != 1 {
 		t.Error("the trim took the run that says the flow ran once, or kept the others")

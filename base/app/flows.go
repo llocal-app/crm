@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"net/http"
 	"strconv"
 
@@ -17,12 +18,13 @@ func (a *App) flowRoutes(on shared) {
 	on.Post("/api/setup/flows/{id}/switch", a.As(a.switchFlow))
 	on.Post("/api/setup/flows/{id}/run", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
 		var in struct {
-			Records []int64 `json:"record_ids"`
+			Records []int64        `json:"record_ids"`
+			Inputs  map[string]any `json:"inputs"`
 		}
 		if err := Sent(r, &in); err != nil {
 			return nil, err
 		}
-		return a.E.RunFlow(r.Context(), v, ID(r), in.Records)
+		return a.E.RunFlow(r.Context(), v, ID(r), in.Records, in.Inputs)
 	}))
 	on.Get("/api/records/{object}/flows", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
 		flows, err := a.E.FlowsToRun(r.Context(), v, r.PathValue("object"))
@@ -35,6 +37,23 @@ func (a *App) flowRoutes(on shared) {
 		before, _ := strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
 		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
 		return a.E.Runs(r.Context(), v, ID(r), before, limit)
+	}))
+	on.Get("/api/setup/flows/log", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
+		q := r.URL.Query()
+		flow, _ := strconv.ParseInt(q.Get("flow"), 10, 64)
+		limit, _ := strconv.Atoi(q.Get("limit"))
+		return a.E.FlowLog(r.Context(), v, flow, q.Get("outcome"), q.Get("before"), limit)
+	}))
+	on.Post("/api/setup/flows/{id}/address", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
+		address, err := a.E.FlowAddress(r.Context(), v, ID(r))
+		if err != nil {
+			return nil, err
+		}
+		return a.secret(r, ID(r), "address", address, fmt.Sprintf("/setup/flows/%d", ID(r))), nil
+	}))
+	on.Get("/api/setup/runs/{id}/lines", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
+		after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
+		return a.E.RunLines(r.Context(), v, ID(r), after, r.URL.Query().Get("wrong") != "")
 	}))
 	on.Get("/api/setup/runs/{id}", a.As(func(v *engine.Viewer, r *http.Request) (any, error) { return a.E.Run(r.Context(), v, ID(r)) }))
 	on.Post("/api/setup/runs/{id}/retry", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {

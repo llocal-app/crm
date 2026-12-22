@@ -41,19 +41,29 @@ type Called struct {
 	NextAt *string `json:"next_at"`
 }
 
-func (e *Engine) deliver(ctx context.Context, hook, run, record int64, about string, body []byte, ref string) (int64, string, error) {
+// asking is one call: how it is made, and whether whoever makes it waits for the answer.
+type asking struct {
+	Method string `json:"method,omitempty"`
+	Path   string `json:"path,omitempty"`
+	Answer bool   `json:"-"`
+	body   []byte
+}
+
+func (e *Engine) deliver(ctx context.Context, hook, run, record int64, about string, ask asking, ref string) (int64, *answered, string, error) {
 	var name string
 	var paused bool
 	if err := e.db.QueryRowContext(ctx, `SELECT name, paused_at IS NOT NULL FROM webhook WHERE id = ? AND kind = 'call' AND is_active = 1`, hook).Scan(&name, &paused); err != nil && err != sql.ErrNoRows {
-		return 0, "", err
+		return 0, nil, "", err
 	}
 	var t attempt
 	if !paused {
 		var err error
-		if t, err = e.try(ctx, hook, body, ref); err != nil {
-			return 0, "", err
+		if t, err = e.try(ctx, hook, ask, ref); err != nil {
+			return 0, nil, "", err
 		}
 	}
+	t.again = t.again && !ask.Answer
+	how, _ := json.Marshal(ask)
 	var id int64
 	err := e.Write(ctx, nil, func(w *Work) error {
 		state, next := "sent", any(nil)
@@ -65,12 +75,12 @@ func (e *Engine) deliver(ctx context.Context, hook, run, record int64, about str
 		case !t.ok:
 			state = "failed"
 		}
-		err := w.Tx.QueryRowContext(w.Ctx, `INSERT INTO delivery (webhook_id, ref, flow_run_id, record_id, about, body, state, tries, status, error, created_at, tried_at, next_at)
-			VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+		err := w.Tx.QueryRowContext(w.Ctx, `INSERT INTO delivery (webhook_id, ref, flow_run_id, record_id, about, body, state, tries, status, error, created_at, tried_at, next_at, how)
+			VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
 			ON CONFLICT (ref) DO UPDATE SET body = excluded.body, state = excluded.state, tries = tries + excluded.tries, status = excluded.status, error = excluded.error,
 				tried_at = excluded.tried_at, next_at = excluded.next_at RETURNING id`,
-			hook, ref, NullID(run), NullID(record), about, string(body), state, map[bool]int{true: 0, false: 1}[paused], nullInt(t.status), errorOf(t), w.Now,
-			map[bool]any{true: nil, false: w.Now}[paused], next).Scan(&id)
+			hook, ref, NullID(run), NullID(record), about, string(ask.body), state, map[bool]int{true: 0, false: 1}[paused], nullInt(t.status), errorOf(t), w.Now,
+			map[bool]any{true: nil, false: w.Now}[paused], next, string(how)).Scan(&id)
 		if err != nil || paused {
 			return err
 		}
@@ -83,15 +93,17 @@ func (e *Engine) deliver(ctx context.Context, hook, run, record int64, about str
 	})
 	switch {
 	case err != nil:
-		return 0, "", err
+		return 0, nil, "", err
+	case paused && ask.Answer:
+		return id, nil, "", Refusing(400, i18n.T("call.paused", "{name} is paused, so nothing answers: an Admin starts it again.", "name", name))
 	case paused:
-		return id, fmt.Sprintf("%s is paused: the call waits until an Admin starts it again, and the run went on", name), nil
+		return id, nil, fmt.Sprintf("%s is paused: the call waits until an Admin starts it again, and the run went on", name), nil
 	case t.ok:
-		return id, t.said, nil
+		return id, t.answer, t.said, nil
 	case t.again:
-		return id, fmt.Sprintf("%s: it is tried again by itself for up to a day, and the run went on", strings.TrimSuffix(t.said, ".")), nil
+		return id, nil, fmt.Sprintf("%s: it is tried again by itself for up to a day, and the run went on", strings.TrimSuffix(t.said, ".")), nil
 	}
-	return id, "", &Error{Status: 400, Text: t.said}
+	return id, nil, "", &Error{Status: 400, Text: t.said}
 }
 
 func nullInt(n int) any {
@@ -140,10 +152,10 @@ func (w *Work) answered(hook int64, ok bool) error {
 func (e *Engine) redeliver(ctx context.Context, j *Job) error {
 	id, _ := strconv.ParseInt(j.About, 10, 64)
 	var hook int64
-	var ref, body, state, created string
+	var ref, body, state, created, how string
 	var paused bool
-	err := e.db.QueryRowContext(ctx, `SELECT d.webhook_id, d.ref, d.body, d.state, d.created_at, h.paused_at IS NOT NULL FROM delivery d JOIN webhook h ON h.id = d.webhook_id WHERE d.id = ?`, id).
-		Scan(&hook, &ref, &body, &state, &created, &paused)
+	err := e.db.QueryRowContext(ctx, `SELECT d.webhook_id, d.ref, d.body, d.state, d.created_at, d.how, h.paused_at IS NOT NULL FROM delivery d JOIN webhook h ON h.id = d.webhook_id WHERE d.id = ?`, id).
+		Scan(&hook, &ref, &body, &state, &created, &how, &paused)
 	if err == sql.ErrNoRows || err == nil && state != "waiting" {
 		j.Done = true
 		return nil
@@ -156,7 +168,11 @@ func (e *Engine) redeliver(ctx context.Context, j *Job) error {
 			return w.Exec(`UPDATE delivery SET state = 'held', next_at = NULL WHERE id = ? AND state = 'waiting'`, id)
 		})
 	}
-	t, err := e.try(ctx, hook, []byte(body), ref)
+	ask := asking{body: []byte(body)}
+	if err := json.Unmarshal([]byte(how), &ask); err != nil {
+		return err
+	}
+	t, err := e.try(ctx, hook, ask, ref)
 	if err != nil {
 		return err
 	}
@@ -292,8 +308,8 @@ func (e *Engine) SendChanges(ctx context.Context, v *Viewer, hook int64, objects
 			return nil, err
 		}
 		var flow int64
-		err = e.db.QueryRowContext(ctx, `SELECT f.id FROM flow f JOIN flow_version v ON v.id = f.version_id, json_each(v.steps) s
-			WHERE f.object_id = ? AND v.trigger_kind = 'any_change' AND s.value->>'do' = 'call' AND s.value->>'webhook' = ?`, o.ID, hook).Scan(&flow)
+		err = e.db.QueryRowContext(ctx, `SELECT f.id FROM flow f JOIN flow_version v ON v.id = f.version_id, json_tree(v.steps) s
+			WHERE f.object_id = ? AND v.trigger_kind = 'any_change' AND s.key = 'webhook' AND s.atom = ?`, o.ID, hook).Scan(&flow)
 		if err == sql.ErrNoRows {
 			flow, err = e.SaveFlow(ctx, v, FlowSpec{Name: e.freeName(ctx, i18n.T("call.changes_flow", "Send {plural} to {name}", "plural", o.Plural, "name", name).String()),
 				Object: o.Name, Trigger: "any_change", Steps: []Step{{Do: "call", Webhook: hook}}})

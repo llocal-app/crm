@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -15,6 +16,8 @@ type StepKind struct {
 	Own     func() any
 	Names   map[string]string
 	Check   func(*Checking)
+	Inside  func(*Checking)
+	Leaves  func(*facts, Step)
 	Vouch   func(ctx context.Context, q Queryer, own any) error
 	Outside func(Step) func(*Doing) (string, error)
 	Do      func(*Doing) error
@@ -44,22 +47,54 @@ func (e *Engine) Trigger(name string, t Trigger) {
 	e.triggerNames = append(e.triggerNames, name)
 }
 
-var triggers = []string{"made", "changed", "made_or_changed", "field_becomes", "date_near", "time_of_day", "activity", "by_hand", "deleted", "restored", "any_change"}
+var triggers = []string{"made", "changed", "made_or_changed", "field_becomes", "date_near", "time_of_day", "activity", "by_hand", "deleted", "restored", "any_change",
+	"assigned", "linked", "unlinked", "called"}
 
 func (e *Engine) triggers() []string { return append(slices.Clone(triggers), e.triggerNames...) }
+
+func eachStep(steps []Step, do func(*Step) error) error {
+	for i := range steps {
+		if err := do(&steps[i]); err != nil {
+			return err
+		}
+		for w := range steps[i].Ways {
+			if err := eachStep(steps[i].Ways[w].Steps, do); err != nil {
+				return err
+			}
+		}
+		if err := eachStep(steps[i].Steps, do); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
 func (e *Engine) owned(spec *FlowSpec) (err error) {
 	if spec.Detail.Own, err = ownOf(spec.Detail.Own, e.flowTriggers[spec.Trigger].Own); err != nil {
 		return Refusing(400, i18n.T("flow.start_unread", "This start can't be read: {problem}.", "problem", err.Error()))
 	}
-	for i, s := range spec.Steps {
+	n := 0
+	return eachStep(spec.Steps, func(s *Step) error {
+		n++
 		if kind := e.stepKinds.of[s.Do]; kind != nil {
-			if spec.Steps[i].Own, err = ownOf(s.Own, kind.Own); err != nil {
-				return Refusing(400, i18n.T("flow.step_unread", "Step {n} can't be read: {problem}.", "n", i+1, "problem", err.Error()))
+			if s.Own, err = ownOf(s.Own, kind.Own); err != nil {
+				return Refusing(400, i18n.T("flow.step_unread", "Step {n} can't be read: {problem}.", "n", n, "problem", err.Error()))
 			}
 		}
+		return nil
+	})
+}
+
+func (e *Engine) vouch(ctx context.Context, q Queryer, spec *FlowSpec) error {
+	if err := e.owned(spec); err != nil {
+		return err
 	}
-	return nil
+	return eachStep(spec.Steps, func(s *Step) error {
+		if kind := e.stepKinds.of[s.Do]; kind != nil && kind.Vouch != nil {
+			return kind.Vouch(ctx, q, s.Own)
+		}
+		return nil
+	})
 }
 
 type Checking struct {
@@ -69,14 +104,16 @@ type Checking struct {
 	c        *Catalog
 	f        *flow
 	st       *step
-	i        int
+	i, each  int
+	on       *Object
+	facts    *facts
 	asItIs   bool
 	problems []FieldError
 }
 
 func (k *Checking) Step() *Step { return &k.st.Step }
 
-func (k *Checking) Object() *Object { return k.f.object }
+func (k *Checking) Object() *Object { return k.on }
 
 func (k *Checking) Start() any { return k.f.detail.Own }
 
@@ -92,43 +129,46 @@ func (k *Checking) parse(where, source string, gives formula.Type, before bool) 
 	if source == "" {
 		return nil
 	}
-	if k.f.object == nil {
+	if k.on == nil {
 		k.bad(where, Refusing(400, i18n.T("flow.no_fields", "A flow about no record has no fields to read.")))
 		return nil
 	}
-	parsed, err := k.c.Formula(source, Place{Object: k.f.object.Name, Gives: gives, Before: before, User: before})
+	parsed, err := k.c.Formula(source, Place{Object: k.on.Name, Gives: gives, Before: before, User: before})
 	if err != nil {
 		k.bad(where, err)
 	}
 	return parsed
 }
 
+func (k *Checking) at(field string) string {
+	return strings.TrimSuffix(fmt.Sprintf("steps.%d.%s", k.i, field), ".")
+}
+
 func (k *Checking) Bad(field string, err error) {
 	if k.st != nil {
-		field = strings.TrimSuffix(fmt.Sprintf("steps.%d.%s", k.i, field), ".")
+		field = k.at(field)
 	}
 	k.bad(field, err)
 }
 
 func (k *Checking) Parse(field, source string, gives formula.Type) *Formula {
-	return k.parse(fmt.Sprintf("steps.%d.%s", k.i, field), source, gives, false)
+	return k.parse(k.at(field), source, gives, false)
 }
 
-func (k *Checking) Message(field, text string) []MergePart {
-	parts, err := k.e.MergeParts(k.c, k.f.object, text)
-	if err != nil {
-		k.Bad(field, err)
-	}
-	return parts
-}
+func (k *Checking) Message(field, text string) []MergePart { return k.phrase(k.at(field), text) }
 
 func (k *Checking) Worded() { k.st.message = k.Message("message", k.st.Message) }
 
 func (k *Checking) About() bool {
-	if k.f.object == nil {
+	if k.on == nil {
 		k.Bad("do", Refusing(400, i18n.T("flow.step_on_record", "This step acts on a record, and the flow is about none.")))
 	}
-	return k.f.object != nil
+	return k.on != nil
+}
+
+func (e *Engine) Exists(ctx context.Context, q Queryer, query string, args ...any) error {
+	var one int
+	return q.QueryRowContext(ctx, query, args...).Scan(&one)
 }
 
 func (k *Checking) Exists(query string, args ...any) bool {
@@ -138,7 +178,7 @@ func (k *Checking) Exists(query string, args ...any) bool {
 func (k *Checking) Whom() {
 	s := k.st
 	n := 0
-	for _, set := range []bool{s.User != 0, s.Owner, s.Manager, s.Team != 0, s.Role != "", s.Round != 0} {
+	for _, set := range []bool{s.User != 0, len(s.Users) > 0, s.Owner, s.Manager, s.Person, s.Field != "", s.Team != 0, s.Role != "", s.Round != 0} {
 		if set {
 			n++
 		}
@@ -152,15 +192,26 @@ func (k *Checking) Whom() {
 
 func (k *Checking) People() {
 	s := k.st
-	if s.Manager && k.f.object == nil {
+	if (s.Manager || s.Field != "") && k.on == nil {
 		k.Bad("", Refusing(400, i18n.T("flow.step_on_record", "This step acts on a record, and the flow is about none.")))
+		return
 	}
-	if s.User != 0 && !k.Exists(`SELECT 1 FROM _user WHERE id = ? AND gone_at IS NULL`, s.User) {
-		k.Bad("user", Refusing(400, i18n.T("flow.person_gone", "That person is not in {app}.")))
+	for _, user := range append([]int64{s.User}, s.Users...) {
+		if user != 0 && !k.Exists(`SELECT 1 FROM _user WHERE id = ? AND gone_at IS NULL`, user) {
+			k.Bad("user", Refusing(400, i18n.T("flow.person_gone", "That person is not in {app}.")))
+			break
+		}
 	}
 	for _, team := range []int64{s.Team, s.Round} {
 		if team != 0 && !k.Exists(`SELECT 1 FROM _group WHERE id = ? AND gone_at IS NULL`, team) {
 			k.Bad("team", Refusing(400, i18n.T("flow.team_gone", "That team is not in {app}.")))
+		}
+	}
+	if s.Field != "" {
+		if _, f, err := k.e.Select(k.c, k.facts.who, k.on, k.facts.who == nil).path(s.Field); err != nil {
+			k.Bad("field", err)
+		} else if f.Target == nil || f.Target.Name != "user" {
+			k.Bad("field", Refusing(400, i18n.T("flow.not_person", "{field} holds nobody it could be given to.", "field", f.Label)))
 		}
 	}
 }
@@ -172,6 +223,8 @@ type Doing struct {
 	Q   Queryer
 	st  step
 	i   int
+	on  *Object
+	id  int64
 	Row map[string]any
 	out outcome
 }
@@ -182,17 +235,33 @@ func (d *Doing) Say(would, did string) {
 	}
 }
 
+// Tells says what a step did in every reader's language; the message chooses its words by {dry}.
+func (d *Doing) Tells(m i18n.Msg) {
+	said := m
+	said.Args = map[string]any{"dry": map[bool]string{true: "yes", false: "no"}[d.Dry]}
+	maps.Copy(said.Args, m.Args)
+	d.out.d.Did, d.out.d.Said = said.String(), &said
+}
+
 func (d *Doing) Make(object string, values map[string]any) (err error) {
 	if !d.Dry {
 		d.out.d.Record, err = d.e.Create(d.Ctx, d.V, object, values)
 		d.out.d.Object = object
+		d.r.makes(object, d.out.d.Record)
 	}
 	return err
 }
 
-func (d *Doing) Render(parts []MergePart) (string, error) { return d.render(d.Ctx, d.Q, parts, d.Row) }
+func (d *Doing) Change(values map[string]any) error {
+	if d.Dry {
+		return nil
+	}
+	return d.e.Update(d.Ctx, d.V, d.on.Name, d.id, values, nil)
+}
 
-func (d *Doing) Eval(f *Formula) (any, error) { return d.eval(d.Ctx, d.Q, f, d.Row) }
+func (d *Doing) Render(parts []MergePart) (string, error) { return d.fill(d.facts(), parts) }
+
+func (d *Doing) Eval(f *Formula) (any, error) { return d.eval(d.facts(), f) }
 
 func (d *Doing) Name(query string, id int64) string {
 	var name string
@@ -208,13 +277,23 @@ func (d *Doing) Step() *Step { return &d.st.Step }
 
 func (d *Doing) Message() (string, error) { return d.Render(d.st.message) }
 
-func (d *Doing) Object() *Object { return d.r.f.object }
+func (d *Doing) Object() *Object { return d.on }
 
-func (d *Doing) Label() string { return strings.ToLower(d.r.f.object.Label) }
+func (d *Doing) Label() string { return strings.ToLower(d.on.Label) }
 
-func (d *Doing) Record() int64 { return d.r.record }
+func (d *Doing) Record() int64 { return d.id }
 
 func (d *Doing) Flow() int64 { return d.r.f.id }
+
+func (d *Doing) Person() int64 { return d.r.starter }
+
+// once names this step of this run, for this record where it is one of many.
+func (d *Doing) once() string {
+	if l := d.r.kept.Each; l != nil && d.st.each >= 0 {
+		return fmt.Sprintf("%d:%d:%d", d.r.id, d.i, d.id)
+	}
+	return fmt.Sprintf("%d:%d", d.r.id, d.i)
+}
 
 func (d *Doing) Ahead() (string, error) {
 	if d.ahead == nil {

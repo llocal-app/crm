@@ -1,0 +1,376 @@
+package engine
+
+import (
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+type yard struct {
+	*Engine
+	t                *testing.T
+	ada, cal         *Viewer
+	berth, tern, old int64
+}
+
+func newYard(t *testing.T) *yard {
+	t.Parallel()
+	y := &yard{Engine: newApp(t)(harbor), t: t}
+	y.at("2026-03-06T09:00:00Z")
+	y.ada, _ = y.People(t.Context(), 1)
+	y.cal, _ = y.People(t.Context(), 3)
+	if _, err := y.db.Exec(`INSERT INTO _group (id, llocal_id, name) VALUES (1, 'g', 'Crew'); INSERT INTO _user_group (user_id, group_id) VALUES (1, 1), (2, 1)`); err != nil {
+		t.Fatal(err)
+	}
+	y.berth = y.make("berth", map[string]any{"name": "A4"})
+	y.tern = y.make("boat", map[string]any{"name": "Tern", "length": 8, "berth_id": y.berth})
+	y.old = y.make("boat", map[string]any{"name": "Gull", "length": 12, "berth_id": y.berth, "rig": "Ketch", "owner_id": 2})
+	for _, hours := range []int{2, 5, 9} {
+		y.make("repair", map[string]any{"boat_id": y.tern, "hours": hours})
+	}
+	return y
+}
+
+func (y *yard) at(when string) {
+	now, _ := time.Parse(Stamp, when)
+	y.Now = func() time.Time { return now }
+}
+
+func (y *yard) make(object string, values map[string]any) int64 {
+	y.t.Helper()
+	id, err := y.Create(y.t.Context(), y.ada, object, values)
+	if err != nil {
+		y.t.Fatal(err)
+	}
+	return id
+}
+
+func (y *yard) on(spec FlowSpec) int64 {
+	y.t.Helper()
+	id, err := y.SaveFlow(y.t.Context(), y.ada, spec)
+	if err == nil {
+		err = y.SwitchFlow(y.t.Context(), y.ada, id, true, 0)
+	}
+	if err != nil {
+		y.t.Fatalf("%s: %v", spec.Name, err)
+	}
+	return id
+}
+
+func (y *yard) drain() {
+	y.t.Helper()
+	for range 5000 {
+		if did, err := y.Work(y.t.Context()); err != nil {
+			y.t.Fatal(err)
+		} else if !did {
+			return
+		}
+	}
+	y.t.Fatal("the jobs never finished")
+}
+
+func (y *yard) one(query string, args ...any) string {
+	var got sql.NullString
+	if err := y.db.QueryRow(query, args...).Scan(&got); err != nil && err != sql.ErrNoRows {
+		y.t.Fatal(err)
+	}
+	return got.String
+}
+
+// said is how each of a flow's runs ended and what it wrote down, those of each record after a dash.
+func (y *yard) said(flow int64) string {
+	runs, err := y.RunsOf(y.t.Context(), y.ada, RunsSQL+` WHERE v.flow_id = ? ORDER BY r.id`, flow)
+	if err != nil {
+		y.t.Fatal(err)
+	}
+	var out []string
+	for _, r := range runs {
+		out = append(out, r.Outcome+":")
+		for _, s := range r.Steps {
+			out = append(out, s.Did+s.Error)
+		}
+		lines, err := y.RunLines(y.t.Context(), y.ada, r.ID, 0, false)
+		if err != nil {
+			y.t.Fatal(err)
+		}
+		for _, l := range lines {
+			out = append(out, "- "+l.AboutName+l.Did+l.Error)
+		}
+	}
+	return strings.Join(out, "\n")
+}
+
+func TestWhatAFlowDoes(t *testing.T) {
+	long := []Filter{{"length", ">", 10}}
+	log := func(message string) []Step { return []Step{{Do: "log", Message: message}} }
+	for _, c := range []struct {
+		does  string
+		steps []Step
+		said  string
+		sql   string
+		want  string
+	}{
+		{"if, else if and else", []Step{{Do: "if", Ways: []Way{{If: "length > 10", Steps: log("long")}, {Match: []Filter{{"rig", "=", "Sloop"}}, Steps: []Step{
+			{Do: "if", Ways: []Way{{If: "length > 9", Steps: log("no")}, {Steps: log("small sloop")}}}, {Do: "log", Message: "after"}}}, {Steps: log("other")}}}, {Do: "log", Message: "end"}},
+			"done:\n2 held: its steps ran\nNone held, so what is left ran\nsmall sloop\nafter\nend", "", ""},
+		{"nothing to do", []Step{{Do: "if", Ways: []Way{{If: "length > 10", Steps: log("long")}}}}, "nothing:\nIt didn’t hold, so nothing in it ran", "", ""},
+		{"each record under this one", []Step{{Do: "each", Over: "repair:boat_id", Where: []Filter{{"hours", ">", 2}}, Steps: []Step{{Do: "set", Values: map[string]any{"hours": "=Hours * 10"}}}}},
+			"done:\n2 repairs\nDid it for 2 records\n- Set Hours\n- Set Hours", `SELECT sum(hours) FROM repair`, "142"},
+		{"each a query finds, one of them refused", []Step{{Do: "each", Object: "boat", Sort: "-length", Steps: []Step{{Do: "set", Match: long, Values: map[string]any{"stage_id": "Laid up", "length": nil}}}}},
+			"errors:\n2 boats\nDid it for 2 records, 1 of them refused\n- GullLength is needed.\n- TernSkipped: its condition wasn’t met.", "", ""},
+		{"each it has just made, and what it is at", []Step{{Do: "create", Object: "voyage", Values: map[string]any{"boat_id": "=Id"}}, {Do: "clone", Values: map[string]any{"name": "{{Name}} II"}},
+			{Do: "each", Over: "made", Object: "voyage", Steps: []Step{{Do: "delete"}}}, {Do: "each", Over: "berth_id", Steps: []Step{{Do: "log", Message: "{{Name}} has {{Boats}}, {{boat.name}} is {{boat.length}}"}}}},
+			"done:\nMade a voyage\nMade a copy of the boat\nOne voyage\nDid it for 1 record\nOne berth\nDid it for 1 record\n- V-001Deleted the voyage\n- A4A4 has 3, Tern is 8", `SELECT count(*) FROM record WHERE name = 'Tern II' AND deleted_at IS NULL`, "1"},
+		{"what is looked up, written one a line", []Step{{Do: "find", Object: "boat", Where: []Filter{{"berth_id", "=", "{{Berth.Id}}"}}, Sort: "name"},
+			{Do: "log", Message: "{{found.size}}:{{#found}} {{Name}} {{length.multiply(2)}}{{^last}},{{/}}{{/}}"}}, "done:\nFound 2 boats\n2: Gull 24, Tern 16", "", ""},
+		{"a value kept, and a formula", []Step{{Do: "keep", Name: "double", Message: "=length * 2"}, {Do: "set", Values: map[string]any{"length": "{{double.plus(1)}}"}}},
+			"done:\nKept 16 as double\nSet Length", `SELECT length FROM boat WHERE id = $boat`, "17"},
+		{"a link", []Step{{Do: "link", Object: "boat", Where: long, Name: "sisters"}}, "done:\nLinked it to one boat", `SELECT label FROM record_link WHERE record_id = $boat`, "sisters"},
+		{"a comment", []Step{{Do: "comment", Message: "{{person.name}} looked on {{now.jiraDate}}"}}, "done:\nWrote “Ada looked on 2026-03-06”", `SELECT body FROM item`, "Ada looked on 2026-03-06"},
+		{"watchers", []Step{{Do: "watch", Team: 1}, {Do: "unwatch", Person: true}}, "done:\nAda and Bo watch it now\nAda watch it no more", `SELECT user_id FROM follower`, "2"},
+		{"whoever has fewest", []Step{{Do: "clone"}, {Do: "assign", Round: 1, How: "fewest"}}, "done:\nMade a copy of the boat\nGave it to Bo, who had fewest open", `SELECT owner_id FROM record WHERE id = $boat`, "2"},
+		{"as a related record is", []Step{{Do: "each", Object: "boat", Where: long, Steps: []Step{{Do: "assign", Users: []int64{3}}}}, {Do: "assign", Field: "owner_id"}},
+			"done:\nOne boat\nDid it for 1 record\nGave it to Ada\n- GullGave it to Cal, whose turn it was", "", ""},
+		{"two values compared, by a pattern", []Step{{Do: "log", Message: "yes", Match: []Filter{{"{{Name}}{{length}}", "matches", "^T.*[0-9]$"}, {"{{length}}", "<", "10"}}}}, "done:\nyes", "", ""},
+		{"who set it off", []Step{{Do: "log", Message: "crew", Match: []Filter{{"@person", "in_team", 1}, {"@person", "is", "owner_id"}, {"@files", "none", nil}}}, {Do: "log", Message: "no", Match: []Filter{{"@person", "has_role", "captain"}}}},
+			"done:\ncrew\nSkipped: its condition wasn’t met.", "", ""},
+	} {
+		t.Run(c.does, func(t *testing.T) {
+			y := newYard(t)
+			flow := y.on(FlowSpec{Name: "Flow", Object: "boat", Trigger: "by_hand", Steps: c.steps})
+			if _, err := y.TryFlow(t.Context(), y.ada, FlowSpec{Name: "Flow", Object: "boat", Trigger: "by_hand", Steps: c.steps}, y.tern); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := y.RunFlow(t.Context(), y.ada, flow, []int64{y.tern}, nil); err != nil {
+				t.Fatal(err)
+			}
+			y.drain()
+			if got := y.said(flow); got != c.said {
+				t.Errorf("said\n%s\nwant\n%s", got, c.said)
+			}
+			if got := y.one(cmpStr(strings.ReplaceAll(c.sql, "$boat", fmt.Sprint(y.tern)), "SELECT ''")); got != c.want {
+				t.Errorf("%s: %s, want %s", c.sql, got, c.want)
+			}
+		})
+	}
+}
+
+func TestAForEachIsWorkedInSlices(t *testing.T) {
+	y := newYard(t)
+	err := y.Write(t.Context(), y.ada, func(w *Work) error {
+		for i := range 500 {
+			if _, err := w.Create("repair", map[string]any{"boat_id": y.old, "hours": i}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	flow := y.on(FlowSpec{Name: "Each", Object: "boat", Trigger: "by_hand", Steps: []Step{{Do: "each", Over: "repair:boat_id", Steps: []Step{{Do: "set", Values: map[string]any{"hours": 1}}, {Do: "log", Message: "ok"}}}, {Do: "comment", Message: "done"}}})
+	if _, err := y.RunFlow(t.Context(), y.ada, flow, []int64{y.old}, nil); err != nil {
+		t.Fatal(err)
+	}
+	// The app stops with some of them done; what starts again goes on from there.
+	if _, err := y.Work(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	r, err := y.LoadRun(t.Context(), y.db, 1)
+	if err != nil || r.kept.Each == nil || r.kept.Each.At == 0 {
+		t.Fatalf("after one slice: %+v, %v", r, err)
+	}
+	behind := *r
+	if _, err := y.DoStep(t.Context(), r); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := y.DoStep(t.Context(), &behind); err != errTaken {
+		t.Errorf("a step taken twice: %v", err)
+	}
+	y.drain()
+	if got := y.one(`SELECT outcome || turn || (SELECT count(*) || ':' || count(DISTINCT record_id) FROM flow_line) || (SELECT sum(hours) FROM repair WHERE boat_id = ?) || (SELECT count(*) FROM item) FROM flow_run`, y.old); got != "done1003"+"1000:500"+"500.0"+"1" {
+		t.Errorf("five hundred: %s", got)
+	}
+}
+
+func TestWhatStartsAFlow(t *testing.T) {
+	y := newYard(t)
+	flows, address := map[string]int64{}, ""
+	for _, f := range []struct {
+		name string
+		FlowSpec
+	}{
+		{"rig or berth", FlowSpec{Trigger: "changed", Detail: Detail{Fields: []string{"rig", "berth_id"}}, Steps: []Step{{Do: "log", Message: "{{change.field}} {{change.from}} {{change.to}}"}}}},
+		{"back afloat", FlowSpec{Trigger: "field_becomes", Detail: Detail{Field: "stage_id", From: []any{"Laid up", "Wrecked"}, Value: "Afloat"}, Steps: []Step{{Do: "log", Message: "{{change.from}}"}}}},
+		{"assigned", FlowSpec{Trigger: "assigned", Terms: Terms{Match: []Filter{{"length", ">", 10}}}, Steps: []Step{{Do: "log", Message: "{{Owner.Name}}"}}}},
+		{"said", FlowSpec{Trigger: "activity", Steps: []Step{{Do: "log", Message: "{{comment.author}}: {{comment.body}}"}}}},
+		{"linked", FlowSpec{Trigger: "linked", Detail: Detail{Value: "sisters"}, Steps: []Step{{Do: "log", Message: "{{trigger.linked}}"}}}},
+		{"asked", FlowSpec{Trigger: "by_hand", Detail: Detail{Inputs: []Input{{Name: "why", Label: "Why", Kind: "choice", Choices: []string{"Rot"}, Needed: true}}}, Terms: Terms{RunTeams: []int64{1}}, Steps: []Step{{Do: "log", Message: "{{input.why}}"}}}},
+		{"weekdays", FlowSpec{Trigger: "time_of_day", Detail: Detail{Cron: "*/30 9-17 * * mon-fri", Since: true}, Terms: Terms{Match: []Filter{{"length", ">", 5}}}, Steps: []Step{{Do: "log", Message: "{{Name}}"}}}},
+		{"called", FlowSpec{Trigger: "called", Terms: Terms{Match: []Filter{{"name", "=", "{{sent.boat}}"}}}, Steps: []Step{{Do: "log", Message: "{{Name}} {{sent.why}}"}}}},
+	} {
+		f.Name, f.Object = f.name, "boat"
+		flows[f.name] = y.on(f.FlowSpec)
+	}
+	ctx, tern := t.Context(), y.tern
+	change := func(id int64, values map[string]any) func() error {
+		return func() error { return y.Update(ctx, y.ada, "boat", id, values, nil) }
+	}
+	for _, c := range []struct {
+		does string
+		do   func() error
+		want string
+	}{
+		{"another field", change(tern, map[string]any{"name": "Tern"}), ""},
+		{"one of its fields", change(tern, map[string]any{"rig": "Ketch", "length": 7}), "rig or berth: Rig Sloop Ketch"},
+		{"a stage it does not start from", change(tern, map[string]any{"stage_id": "Laid up"}), ""},
+		{"back from one it does", change(tern, map[string]any{"stage_id": "Afloat"}), "back afloat: Laid up"},
+		{"given to someone, too short", change(tern, map[string]any{"owner_id": 2}), ""},
+		{"given to someone", change(y.old, map[string]any{"owner_id": 3}), "assigned: Cal"},
+		{"a comment", func() error {
+			_, err := y.WriteNote(ctx, y.ada, Note{Records: []int64{tern}, Body: "Rot in the keel"})
+			return err
+		}, "said: Ada: Rot in the keel"},
+		{"a link of another kind", func() error {
+			return y.Write(ctx, y.ada, func(w *Work) error { return w.Link(y.old, tern, "rivals") })
+		}, ""},
+		{"a link", func() error {
+			return y.Write(ctx, y.ada, func(w *Work) error { return w.Link(tern, y.old, "sisters") })
+		}, "linked: Gull"},
+		{"by hand, with nothing given", func() error {
+			_, err := y.RunFlow(ctx, y.ada, flows["asked"], []int64{tern}, nil)
+			if err == nil || err.Error() != "Why is needed." {
+				return fmt.Errorf("asked nothing: %v", err)
+			}
+			return nil
+		}, ""},
+		{"by hand, by someone of its team", func() error {
+			bo := &Viewer{ID: 2, Name: "Bo", Roles: []string{"captain"}, Teams: []int64{1}}
+			_, err := y.RunFlow(ctx, bo, flows["asked"], []int64{tern}, map[string]any{"why": "Rot"})
+			return err
+		}, "asked: Rot"},
+		{"a call to its address", func() (err error) {
+			if address, err = y.FlowAddress(ctx, y.ada, flows["called"]); err != nil {
+				return err
+			}
+			_, token, _ := strings.Cut(address, "/in/")
+			took, err := y.Receive(ctx, token, "application/json", nil, []byte(`{"boat": "Gull", "why": "{{Name}}"}`))
+			if len(took) != 1 || took[0].Outcome != "started" {
+				return fmt.Errorf("took %v, %v", took, err)
+			}
+			return err
+		}, "called: Gull {{Name}}"},
+		{"its time, for those changed since", func() error {
+			y.at("2026-03-06T09:31:00Z")
+			return nil
+		}, "weekdays: Gull\nweekdays: Tern"},
+		{"its time, with nothing changed", func() error { y.at("2026-03-06T10:01:00Z"); return nil }, ""},
+		{"a day it keeps quiet", func() error {
+			y.at("2026-03-07T10:01:00Z")
+			return y.Update(ctx, y.ada, "boat", tern, map[string]any{"name": "Tern"}, nil)
+		}, ""},
+	} {
+		if err := c.do(); err != nil {
+			t.Fatalf("%s: %v", c.does, err)
+		}
+		y.drain()
+		var got []string
+		if err := Each(ctx, y.db, `SELECT f.name, r.steps_done, r.id FROM flow_run r JOIN flow_version v ON v.id = r.flow_version_id JOIN flow f ON f.id = v.flow_id ORDER BY r.id`, nil, func(rows *sql.Rows) error {
+			var name, done string
+			var id int64
+			var lines []Done
+			err := rows.Scan(&name, &done, &id)
+			json.Unmarshal([]byte(done), &lines)
+			got = append(got, name+": "+lines[len(lines)-1].Did+lines[len(lines)-1].Error)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		slices.Sort(got)
+		if said := strings.Join(got, "\n"); said != c.want {
+			t.Errorf("%s: %q, want %q", c.does, said, c.want)
+		}
+		if _, err := y.db.Exec(`DELETE FROM flow_run`); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestWhomAFlowActsAs(t *testing.T) {
+	y := newYard(t)
+	for _, c := range []struct {
+		does, object string
+		record       int64
+		terms        Terms
+		want         string
+	}{
+		{"with no roles of its own, as an Admin", "boat", y.tern, Terms{}, "done:\nSet Name"},
+		{"with a role that may not see it", "boat", y.tern, Terms{Roles: []string{"captain"}}, "failed:\nIts roles don’t let the flow see this boat."},
+		{"with a role that may only read", "berth", y.berth, Terms{Roles: []string{"hand"}}, "failed:\nYou can't change this berth."},
+		{"as whoever set it off", "boat", y.tern, Terms{AsPerson: true}, "done:\nSet Name"},
+	} {
+		c.terms.Alone = true
+		flow := y.on(FlowSpec{Name: c.does, Object: c.object, Trigger: "by_hand", Terms: c.terms, Steps: []Step{{Do: "set", Values: map[string]any{"name": c.does}}}})
+		if _, err := y.RunFlow(t.Context(), y.ada, flow, []int64{c.record}, nil); err != nil {
+			t.Fatal(err)
+		}
+		y.drain()
+		if got := y.said(flow); got != c.want {
+			t.Errorf("%s: %s", c.does, got)
+		}
+	}
+	if got := y.one(`SELECT u.name FROM record r JOIN _user u ON u.id = r.updated_by WHERE r.id = ?`, y.tern); got != "Ada" {
+		t.Errorf("what it wrote as a person is %q's", got)
+	}
+}
+
+func TestAFlowThatWouldLoop(t *testing.T) {
+	y := newYard(t)
+	longer := []Step{{Do: "set", Values: map[string]any{"length": "=length + 1"}}}
+	itself := y.on(FlowSpec{Name: "Itself", Object: "boat", Trigger: "changed", Criteria: "length < 100", Steps: longer})
+	alone := y.on(FlowSpec{Name: "Alone", Object: "berth", Trigger: "changed", Terms: Terms{Alone: true}, Steps: []Step{{Do: "each", Over: "boat:berth_id", Steps: longer}}})
+	if err := y.Update(t.Context(), y.ada, "boat", y.tern, map[string]any{"length": 9}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := y.Update(t.Context(), y.ada, "berth", y.berth, map[string]any{"name": "A5"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	y.drain()
+	if got := y.said(itself); got != "loop:\nSet Length" {
+		t.Errorf("a flow that sets itself off: %s", got)
+	}
+	if got := y.said(alone); got != "done:\n2 boats\nDid it for 2 records\n- GullSet Length\n- TernSet Length" {
+		t.Errorf("a flow that sets off no other: %s", got)
+	}
+	log, err := y.FlowLog(t.Context(), y.ada, itself, "", "", 2)
+	if err != nil || len(log.Entries) != 2 || log.Next == "" || log.Entries[0].Run == nil && log.Entries[1].Run == nil {
+		t.Errorf("its log: %+v, %v", log, err)
+	}
+}
+
+func TestWhatAFlowIsRefused(t *testing.T) {
+	y := newYard(t)
+	log := func(message string) Step { return Step{Do: "log", Message: message} }
+	for want, step := range map[string]Step{
+		"steps.0.message The merge field {{Nmae}}: Boat has no field Nmae.":                                      log("{{Nmae}}"),
+		"steps.0.message {{comment.body}}: there is nothing called comment to read here.":                        log("{{comment.body}}"),
+		"steps.0.message {{Name.rot13()}}: rot13 can’t be done to that.":                                         log("{{Name.rot13()}}"),
+		"steps.0.message {{length.toLowerCase()}}: toLowerCase can’t be done to that.":                           log("{{length.toLowerCase()}}"),
+		"steps.0.over name joins no records to Boats.":                                                           {Do: "each", Over: "name", Steps: []Step{log("x")}},
+		"steps.1.do A For each isn’t put inside another.":                                                        {Do: "each", Over: "berth_id", Steps: []Step{{Do: "each", Object: "boat", Steps: []Step{log("x")}}}},
+		"steps.1.do This step stops the whole run, so it isn’t put inside a For each.":                           {Do: "each", Over: "berth_id", Steps: []Step{{Do: "wait", Days: 1}}},
+		"steps.0.over No step before this one looks records up or makes them.":                                   {Do: "link", Over: "found"},
+		"steps.0.ways.0 Say when this way is taken. Only the last may be for all else.":                          {Do: "if", Ways: []Way{{Steps: []Step{log("x")}}}},
+		"steps.0.match.0 Boats have no field called depth.":                                                      {Do: "log", Message: "x", Match: []Filter{{"depth", ">", 1}}},
+		"steps.0.name Name what is kept with letters, figures and _, and not as something a flow reads already.": {Do: "keep", Name: "record", Message: "x"},
+	} {
+		_, problems := y.Compile(t.Context(), y.db, y.Catalog(), FlowSpec{Name: "x", Object: "boat", Trigger: "made", Steps: []Step{step}})
+		if len(problems) != 1 || problems[0].Field+" "+problems[0].Text != want {
+			t.Errorf("%v\nwant %s", problems, want)
+		}
+	}
+}
