@@ -87,40 +87,33 @@ func (e *Engine) LoadSample(ctx context.Context, v *Viewer) (*ImportRun, error) 
 	return e.RunOf(ctx, id)
 }
 
-func (e *Engine) LinkSample(ctx context.Context, v *Viewer) error {
-	run, state, err := e.SampleState(ctx)
-	if err == nil {
-		err = OnlyAdmin(v)
+func (e *Engine) LinkSample(ctx context.Context, v *Viewer) (linked int, err error) {
+	if err := OnlyAdmin(v); err != nil {
+		return 0, err
 	}
-	if err != nil || state != "done" {
-		return err
+	if _, state, err := e.SampleState(ctx); err != nil || state != "done" {
+		return 0, err
 	}
-	c := e.Catalog()
 	for _, p := range e.demo.Linked {
 		if e.sibling(p.App) == nil {
 			continue
 		}
-		here, err := e.List(ctx, v, Query{Object: p.Object, Fields: []string{"id"}, Filters: []Filter{{c.ByName[p.Object].title.Name, "=", p.Title}}, Tag: SampleTag, Limit: 1})
+		here, err := e.List(ctx, v, Query{Object: p.Object, Fields: []string{"id"}, Filters: []Filter{{e.Catalog().ByName[p.Object].title.Name, "=", p.Title}}, Tag: SampleTag, Limit: 1})
 		if err != nil {
-			return err
-		} else if len(here.Records) == 0 {
-			continue
+			return linked, err
 		}
-		id := Num(here.Records[0]["id"])
-		if e.Exists(ctx, e.Reader(ctx), `SELECT 1 FROM bond b JOIN external_ref f ON f.record_id = b.record_id WHERE b.record_id = ? AND b.app = ? AND f.import_run_id = ?`, id, p.App, run) == nil {
-			continue
-		}
-		found, err := e.FindThere(ctx, v, p.App, p.Kind, p.Words)
+		there, err := e.FindThere(ctx, v, p.App, p.Kind, p.Words)
 		if err != nil {
-			return err
+			return linked, err
 		}
-		if i := slices.IndexFunc(found, func(x There) bool { return x.Sample && x.Tone != "done" }); i >= 0 {
-			if _, err := e.Bind(ctx, v, p.Object, id, p.App, p.Kind, found[i].ID); err != nil {
-				return err
+		if i := slices.IndexFunc(there, func(x There) bool { return x.Sample && x.Tone != "done" }); i >= 0 && len(here.Records) > 0 {
+			if _, err := e.Bind(ctx, v, p.Object, Num(here.Records[0]["id"]), p.App, p.Kind, there[i].ID); err != nil {
+				return linked, err
 			}
+			linked++
 		}
 	}
-	return nil
+	return linked, nil
 }
 
 // asNew is the kind of a move that begins something of the app's own, which nothing here remembers as a move once it is in.
