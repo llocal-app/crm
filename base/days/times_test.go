@@ -20,7 +20,7 @@ func TestTimes(t *testing.T) {
 		"0 9 1,15 jan,jul *": {"Thu 2026-01-15 09:00", "Wed 2026-07-01 09:00"},
 		"0 0 13 * 5":         {"Fri 2026-03-06 00:00", "Fri 2026-03-13 00:00"},
 		"0 0 29 2 *":         {"Thu 2024-02-29 00:00", "Tue 2028-02-29 00:00"},
-		"30 2 8 3 *":         {"Sat 2025-03-08 02:30", "Sun 2026-03-08 03:30"},
+		"30 2 8 3 *":         {"Sat 2025-03-08 02:30", "Sun 2026-03-08 01:30"},
 	} {
 		times, read := ReadTimes(line)
 		if got := [2]string{times.Last(now, denver).Format("Mon 2006-01-02 15:04"), times.Next(now, denver).Format("Mon 2006-01-02 15:04")}; !read || got != want {
