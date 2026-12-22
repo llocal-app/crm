@@ -189,8 +189,11 @@ func (e *Engine) FilesSQL(v *Viewer) string {
 
 func (e *Engine) ofFile(v *Viewer) string {
 	c := e.Catalog()
-	return fmt.Sprintf(`(f.item_id IS NULL OR (SELECT %s FROM item fi JOIN conversation fc ON fc.id = fi.conversation_id WHERE fi.id = f.item_id))`,
-		e.Select(c, v, c.ByName["record"], false).audience("fc"))
+	return e.Select(c, v, c.ByName["record"], false).ofFile()
+}
+
+func (s *Select) ofFile() string {
+	return fmt.Sprintf(`(f.item_id IS NULL OR (SELECT %s FROM item fi JOIN conversation fc ON fc.id = fi.conversation_id WHERE fi.id = f.item_id))`, s.audience("fc"))
 }
 
 func (e *Engine) Files(ctx context.Context, v *Viewer, object string, id int64) ([]FileInfo, error) {

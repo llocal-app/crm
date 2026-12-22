@@ -91,7 +91,7 @@ test('a document with everything in it is written, kept, saved, changed and comm
   page.on('response', r => loaded.push(r.url()));
 
   await page.goto(at);
-  picture = (await page.locator('.hd').screenshot()).toString('base64');
+  picture = (await page.screenshot({ clip: { x: 0, y: 0, width: 640, height: 240 } })).toString('base64');
   await page.getByRole('button', { name: 'All fields' }).click();
   await page.waitForLoadState('networkidle');
   const before = loaded.length;

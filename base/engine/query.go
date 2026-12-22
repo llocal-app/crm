@@ -150,6 +150,10 @@ func (s *Select) column(n *node, f *Field) string {
 	return x
 }
 
+func (s *Select) lacks(n *node, f *Field) bool {
+	return f.Object != nil && f.Column != "" && s.absent(n, f) != ""
+}
+
 func (s *Select) absent(n *node, f *Field) string {
 	when := s.e.traits[n.o.Name].Absent
 	if when == nil || f.Object.Name == "record" {
