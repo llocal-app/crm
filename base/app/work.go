@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/llocal-app/crm/base/engine"
@@ -13,7 +14,8 @@ func (a *App) workRoutes(on shared) {
 		if err := a.visited(r.Context(), v, a.E.Now()); err != nil {
 			return nil, err
 		}
-		more, err := a.E.Work(r.Context())
+		// A page that closes part-way would leave the job leased, and nobody could go on with it for minutes.
+		more, err := a.E.Work(context.WithoutCancel(r.Context()))
 		return map[string]bool{"more": more}, err
 	}))
 	on.With(on.Scheduled).Post("/_tick", func(w http.ResponseWriter, r *http.Request) {
