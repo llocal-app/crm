@@ -32,7 +32,7 @@ import { Shell } from './shell';
               } @else {
                 <span class="lg"><app-i [m]="p.glyph ?? 'go'" /></span>
               }
-              <span><span class="t"><app-match [text]="p.label" [q]="l.q()" />@if (p.kind === 'people') {<app-i m="out" [s]="12" [b]="true" />}</span>@if (p.says ?? (i === l.at() ? p.about : ''); as said) {<span class="m">{{ said }}</span>}</span>
+              <span><span class="t"><app-match [text]="p.label" [q]="l.q()" />@if (p.kind === 'people') {<app-i m="out" [s]="12" [b]="true" />}</span>@if (p.says ?? (i === l.at() ? p.about : ''); as said) {<span class="m" [class.keep]="p.kind === 'thing'">{{ said }}</span>}</span>
               @if (p.also?.length) {
                 <span class="alias">@for (a of p.also!.slice(0, 2); track a) {{{ $first ? '' : ', ' }}<app-match [text]="a" [q]="l.q()" />}@if (p.also!.length > 2) { <b>+{{ p.also!.length - 2 }}</b>}</span>
               }
