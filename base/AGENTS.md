@@ -202,6 +202,7 @@ A part takes the `App` before the shared routes are made, and gives it what is t
 - a route, `a.Get(path, a.As(func(v, r) (any, error)))` or `a.Stream` for a download, and `a.Tool(route, …)`
   beside it. An app's own route, or its own tool on a route, stands in for the shared one; `a.Adds(tool, …)`
   adds words and arguments to a shared tool, and `a.Alias` gives one an old name;
+- `a.Without(route, …)`, the shared routes an app has no use for, and their tools;
 - `a.Places` and `a.Elsewhere` for "Search or go to", `a.Seen` for where a person sees what a tool did;
 - `a.Machines(routes…)`, which of its routes a machine's key may call under `/api/v1`;
 - `a.Setting`, one of a person's own settings; `a.Staged(objects…)`, whose stages ask for what they need;
