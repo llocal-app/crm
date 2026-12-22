@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"database/sql"
 	"maps"
 	"slices"
 
@@ -29,6 +30,7 @@ type registry struct {
 	unowned      bool
 	undoneWhole  bool
 	remarks      []func(*ImportRun, func(string) int64) []string
+	checks       func(context.Context, *ImportRun, map[string]*ObjectMap, *sql.DB) (any, error)
 	moved        []func(*Work, *ImportRun) error
 	beginning    []func(context.Context, *Viewer, int64) error
 	talk         Talk
