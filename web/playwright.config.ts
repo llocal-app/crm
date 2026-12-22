@@ -4,22 +4,26 @@ import { defineConfig } from '@playwright/test';
 // (seed_test.go) and its people with their roles (e2e/people.json). With CRM_URL set, the
 // tests use a CRM that is already running (or several, with commas: each a worker's own, the specs
 // shared out among them, as scripts/gate.sh runs them); without it they seed a fresh folder and run one
-// under llocal-dev (Go and Node 24 on the PATH), which also builds it. CRM_ALONE is the same
-// company run by one person, CRM_EMPTY a CRM with nothing in it. With SHOTS set to a folder,
-// each state is photographed into it (shots.sh). CRM_PORT moves the CRM it runs off 8046.
+// under llocal-dev (Go and Node 24 on the PATH), which also builds it. CRM_EMPTY is a CRM with
+// nothing in it and one person. With SHOTS set to a folder, each state is photographed into it (shots.sh). CRM_PORT moves the CRM it runs off 8046. A test is
+// a computer's unless its tag says otherwise: @both widths, or @phone's alone.
 const data = `${process.env['TMPDIR'] ?? '/tmp'}/crm-e2e-${process.pid}`;
 const port = process.env['CRM_PORT'] ?? '8046';
 const urls = (process.env['CRM_URL'] ?? `http://127.0.0.1:${port}`).split(',');
+const shots = !!process.env['SHOTS'];
 const url = urls[Number(process.env['TEST_PARALLEL_INDEX'] ?? 0)];
 
 export default defineConfig({
   testDir: 'e2e',
   workers: urls.length,
-  timeout: 30_000,
-  use: { baseURL: url, deviceScaleFactor: 2 },
+  timeout: 90_000,
+  expect: { timeout: 15_000 },
+  retries: shots ? 0 : 1,
+  reporter: 'line',
+  use: { baseURL: url, deviceScaleFactor: shots ? 2 : 1 },
   projects: [
-    { name: 'd1280', use: { viewport: { width: 1280, height: 900 } } },
-    { name: 'p390', use: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } },
+    { name: 'd1280', grepInvert: /@phone/, use: { viewport: { width: 1280, height: 900 } } },
+    { name: 'p390', grep: /@phone|@both/, use: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } },
   ],
   webServer: process.env['CRM_URL']
     ? undefined

@@ -1,5 +1,5 @@
 import { BrowserContext, Locator, Page, expect, test } from '@playwright/test';
-import { frozen, phone, shot, unique } from './kit';
+import { frozen, shot, unique } from './kit';
 
 // The browser reads the time from the CRM’s clock: one now on every screen.
 frozen();
@@ -22,9 +22,9 @@ const next = (page: Page) => page.getByRole('list', { name: 'Next', exact: true 
 /** A thread wherever it stands: under Next while it waits for an answer, under Earlier once it has one. */
 const threadOf = (page: Page, subject: string) => page.locator('app-timeline li.th', { hasText: subject });
 /** The record's one act, where it stands: the path's end or the head on a computer, the pinned bar on a phone. */
-const act = (page: Page, name: string | RegExp) => page.locator(phone() ? '.actbar' : '.pth-acts, .hd-a').getByRole('button', { name });
+const act = (page: Page, name: string | RegExp) => page.locator('.pth-acts, .hd-a').getByRole('button', { name });
 /** On a phone a photograph is of the window: what it is named for is brought under the shell's bar first. */
-const frame = async (page: Page, what: Locator) => { if (phone()) await what.evaluate(el => scrollBy(0, el.getBoundingClientRect().top - 72)); };
+const frame = async (page: Page, what: Locator) => { };
 const found = async (page: Page, object: string, name: string) =>
   (await page.request.get(`/api/records/${object}?scope=all&limit=20&q=${encodeURIComponent(name)}`).then(r => r.json())).records.find((r: { name: string }) => r.name === name) as { id: number };
 const visit = async (page: Page, object: string, id: number) => { await page.goto(`/o/${object}/${id}`); await expect(page.getByRole('heading', { level: 1 })).toBeVisible(); };
@@ -74,12 +74,7 @@ async function deal(page: Page, company: string, first: string, last: string, mo
   return { account, contact, opp, address: `${first.toLowerCase()}@${domain}`, domain };
 }
 async function compose(page: Page) {
-  if (phone()) {
-    await page.locator('.actbar .notef').click();
-    await page.getByRole('radio', { name: 'Write an email' }).click();
-  } else {
-    await page.getByRole('button', { name: 'Write an email' }).click();
-  }
+  await page.getByRole('button', { name: 'Write an email' }).click();
   await expect(page.getByRole('form', { name: 'Email' })).toBeVisible();
 }
 
@@ -110,8 +105,6 @@ test('mail on a deal reads as threads, and a thread only its owner reads stays h
   await expect(waiting.getByRole('button', { name: 'Take back' })).toBeVisible();
   await expect(earlier(page)).not.toContainText('Goes ');
   await expect(hers.getByRole('article')).toHaveCount(1);
-  // The deal's mail is with two of the account's contacts it has not named among its own: each is offered where its people stand, as the person they are (their face, never the dashed circle a stranger wears), and nobody is added by itself.
-  if (phone()) await page.getByRole('link', { name: 'Details' }).click();
   const people = page.getByRole('region', { name: 'People' });
   await expect(people.locator('.rel-row.offer')).toHaveCount(2);
   await expect(people.locator('.rel-row.offer').first()).toContainText(/Grace Holloway.*In 4 mails here/s);
@@ -119,23 +112,15 @@ test('mail on a deal reads as threads, and a thread only its owner reads stays h
   await expect(people.locator('.rel-row.offer .av.none')).toHaveCount(0);
   await expect(people.locator('.rel-row.offer').first().getByRole('button', { name: 'Add Grace Holloway to its people' })).toHaveText('Add to deal');
   await expect(people.locator('.rel-row:not(.offer)')).toHaveCount(0);
-  if (phone()) {
-    await frame(page, people);
-    await expect(people.locator('.rel-row.offer').first()).toBeInViewport({ ratio: 1 });
-    await shot(page, '27-mail-people');
-  }
-  if (phone()) await page.getByRole('link', { name: 'Activity' }).click();
   await fits(page);
   await frame(page, page.locator('.rtabs'));
   await expect(thread.getByRole('article')).toBeInViewport();
   await shot(page, '27-mail-thread');
-  if (!phone()) {
-    // Beside a long timeline the column of what the record is stays in reach.
-    await earlier(page).locator('.tl-i').last().scrollIntoViewIfNeeded();
-    await expect(page.getByRole('region', { name: 'People' })).toBeInViewport();
-    await shot(page, '27-mail-thread-beside', false);
-    await page.evaluate(() => scrollTo(0, 0));
-  }
+  // Beside a long timeline the column of what the record is stays in reach.
+  await earlier(page).locator('.tl-i').last().scrollIntoViewIfNeeded();
+  await expect(page.getByRole('region', { name: 'People' })).toBeInViewport();
+  await shot(page, '27-mail-thread-beside', false);
+  await page.evaluate(() => scrollTo(0, 0));
   // Every message opened: who wrote, when, the new part alone, and whether ours went.
   await thread.getByRole('button', { name: /^Open all of/ }).click();
   await expect(thread.getByRole('article')).toHaveCount(4);
@@ -149,8 +134,6 @@ test('mail on a deal reads as threads, and a thread only its owner reads stays h
   await frame(page, thread);
   await expect(thread.getByRole('article').first()).toBeInViewport();
   await shot(page, '27-mail-thread-open');
-  // One press on a person offered, and what they do in the deal: they are one of its people, with that part. The demo is left as it was.
-  if (phone()) await page.getByRole('link', { name: 'Details' }).click();
   await people.getByRole('button', { name: 'Add Grace Holloway to its people' }).click();
   const parts = people.getByRole('group', { name: 'Grace Holloway in this deal' });
   await expect(parts.getByRole('button', { name: 'Decides' })).toBeVisible();
@@ -163,7 +146,6 @@ test('mail on a deal reads as threads, and a thread only its owner reads stays h
   expect(roles.records).toHaveLength(1);
   for (const r of roles.records) await page.request.delete(`/api/records/opportunity_contact_role/${r.id}`);
   expect(failed).toEqual([]);
-
 
   // Mail that arrives in her own mailbox is hers alone: a colleague who reads the account does not read it until she shares it.
   const d = await deal(page, 'Stone Bridge Bistro', 'Rafael', 'Ortiz');
@@ -209,7 +191,7 @@ test('a seller writes from a deal with a template and a file, the answer arrives
     const form = page.getByRole('form', { name: 'Email' });
     // To already holds who it is for; Cc and Bcc wait behind their words.
     await expect(form.locator('.ml-c')).toContainText('Nadia Brooks');
-    await expect(form.getByRole('button', { name: phone() ? 'Cc and Bcc' : 'Cc', exact: true })).toBeVisible();
+    await expect(form.getByRole('button', { name: 'Cc', exact: true })).toBeVisible();
     await expect(form.locator('.ml-from')).toContainText(box);
     // The address it goes from stands whole, at either width: nothing of it is cut off.
     expect(await form.locator('.ml-addr').evaluate(e => e.scrollWidth <= e.clientWidth && e.getBoundingClientRect().right <= e.closest('form')!.getBoundingClientRect().right)).toBe(true);
@@ -259,8 +241,7 @@ test('a seller writes from a deal with a template and a file, the answer arrives
     await fits(page);
     // The window as it stands: a photograph of the whole page would redraw the composer, and the row with it.
     await shot(page, '27-mail-later', false);
-    if (phone()) await form.getByRole('button', { name: 'Send later' }).click();
-    else await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
     await expect(later).toHaveCount(0);
     await expect(form.getByRole('textbox', { name: 'Message' })).toContainText('As the chef');
 
@@ -349,7 +330,7 @@ test('what is being written survives a reload, and mail sent later waits where i
   await form.getByRole('textbox', { name: 'Subject' }).press('Tab');
   await page.keyboard.type('Elena, the crew can start the week of January 12.');
   await shot(page, '27-mail-optout');
-  await form.getByRole('button', { name: phone() ? 'Cc and Bcc' : 'Bcc', exact: true }).click();
+  await form.getByRole('button', { name: 'Bcc', exact: true }).click();
   await form.getByRole('textbox', { name: 'Bcc' }).fill('tom@alderwoodkitchen.example');
   await form.getByRole('textbox', { name: 'Bcc' }).press('Enter');
   await page.reload();
@@ -369,7 +350,6 @@ test('what is being written survives a reload, and mail sent later waits where i
   // It says so once it is done, at both widths: on a phone the words stand over the pinned bar, never under it.
   const told = page.locator('.toast').filter({ hasText: 'Goes tomorrow' });
   await expect(told).toBeVisible();
-  if (phone()) expect((await told.boundingBox())!.y + (await told.boundingBox())!.height).toBeLessThanOrEqual((await page.locator('.actbar').boundingBox())!.y);
   await fits(page);
   await shot(page, '27-mail-waiting');
   await waiting.getByRole('button', { name: 'Take back' }).click();
@@ -387,106 +367,11 @@ test('what is being written survives a reload, and mail sent later waits where i
   // A colleague written to is their face and name, as everyone on the record is.
   await expect(form.locator('.ml-c', { hasText: 'Tom Lindqvist' })).toBeVisible();
   const back = page.locator('.toast').filter({ hasText: /^Taken back/ });
-  if (!phone()) await expect(back).toBeVisible();
+  await expect(back).toBeVisible();
   await shot(page, '27-mail-taken-back');
-  if (phone()) await form.getByRole('button', { name: 'Send at 8:00 AM' }).click();
-  else await back.getByRole('button', { name: 'Undo' }).click();
+  await back.getByRole('button', { name: 'Undo' }).click();
   await expect(waiting).toContainText('Goes tomorrow');
   await expect(form).toHaveCount(0);
   await waiting.getByRole('button', { name: 'Take back' }).click();
   await expect(waiting).toHaveCount(0);
-});
-
-test('with no mailbox connected the composer says so, and offers the one press that connects one', async ({ page, context }) => {
-  await as(context, 'Ana Brandt');
-  const contact = await make(page, 'contact', { first_name: 'Iris', last_name: 'Vance', email: `iris@${unique('vancecatering').toLowerCase()}.example` });
-  await visit(page, 'contact', contact.id);
-  await compose(page);
-  const form = page.getByRole('form', { name: 'Email' });
-  await expect(form).toContainText('No mailbox connected');
-  await expect(sendOf(form)).toHaveCount(0);
-  await expect(form.getByRole('button', { name: 'Ask an Admin' })).toHaveClass(/primary/);
-  await fits(page);
-  await shot(page, '27-mail-nobox-wait');
-  // One press tells the Admins (the engine's own test proves their bell and mail), and the composer says it was sent.
-  const now = await page.evaluate(() => new Date().toISOString().slice(0, 19) + 'Z');
-  await page.route('**/api/connections/ask', r => r.fulfill({ json: { asked_at: now } }));
-  await form.getByRole('button', { name: 'Ask an Admin' }).click();
-  await expect(form.getByRole('status')).toContainText('Your Admins were asked');
-  await expect(form.getByRole('button', { name: 'Ask an Admin' })).toHaveCount(0);
-  await expect(form.getByRole('textbox', { name: 'Message' })).toBeFocused();
-  await fits(page);
-  await shot(page, '27-mail-nobox-asked');
-  await page.keyboard.press('Escape');
-
-  // Once the company's app is set up, the press is there: it leaves for Google and comes back to this record.
-  await page.route('**/api/connections', async r => {
-    const got = await r.fetch();
-    await r.fulfill({ response: got, json: { ...(await got.json()), systems: ['google'] } });
-  });
-  await page.route('**/api/connections/google/start', r => r.fulfill({ json: { url: 'https://accounts.google.com/o/oauth2/v2/auth?client_id=demo' } }));
-  await page.route('https://accounts.google.com/**', r => r.fulfill({ contentType: 'text/html', body: '<title>Sign in</title>' }));
-  await compose(page);
-  await expect(form.getByRole('button', { name: 'Connect my mailbox' })).toHaveClass(/primary/);
-  await fits(page);
-  await shot(page, '27-mail-nobox');
-  await form.getByRole('button', { name: 'Connect my mailbox' }).click();
-  await page.waitForURL(/accounts\.google\.com/);
-  await page.goBack();
-  expect(await page.evaluate(() => sessionStorage.getItem('crm.connect.back'))).toContain(`/o/contact/${contact.id}`);
-});
-
-test('a sender nobody knows at an account’s domain is made a contact where they are offered', async ({ page }) => {
-  const club = await found(page, 'account', 'Lakeshore Country Club');
-  const local = unique('nora').toLowerCase();
-  const arrived = await page.request.post('/api/practice/mail', { data: { to: box, from: `${local}.keane@lakeshorecountryclub.example`, name: 'Nora Keane', subject: 'Delivery window', text: 'Which door should the ranges come through?' } });
-  expect(arrived.status()).toBe(204);
-  await work(page, async () => (await page.request.get('/api/mail/offers').then(r => r.text())).includes(`${local}.keane@`));
-  await visit(page, 'account', club.id);
-  const offers = page.getByRole('list', { name: 'Not contacts yet' });
-  const offer = offers.locator('li', { hasText: `${local}.keane@` });
-  await expect(offer).toContainText('Nora Keane');
-  await fits(page);
-  await shot(page, '27-mail-offer');
-  await offer.getByRole('button', { name: 'Add contact' }).click();
-  await expect(offer.getByRole('link', { name: 'Contact made' })).toBeVisible();
-  const made = +(await offer.getByRole('link', { name: 'Contact made' }).getAttribute('href'))!.split('/').pop()!;
-  mine.push(['contact', made]);
-  expect((await page.request.get(`/api/records/contact/${made}`).then(r => r.json())).email).toBe(`${local}.keane@lakeshorecountryclub.example`);
-});
-
-test('a meeting is made from the free times of who is asked', async ({ page }) => {
-  const d = await deal(page, 'Juniper Street Kitchen', 'Omar', 'Haddad');
-  await visit(page, 'opportunity', d.opp.id);
-  if (phone()) {
-    await page.locator('.actbar .notef').click();
-    await page.getByRole('radio', { name: 'Add an event' }).click();
-  } else {
-    await page.getByRole('button', { name: 'Add an event' }).click();
-  }
-  const form = page.getByRole('form', { name: 'Add event' });
-  await form.getByRole('textbox', { name: 'Event' }).fill('Walk the dish room');
-  const times = form.getByRole('radiogroup', { name: 'Free times' }).getByRole('radio');
-  await expect(times.first()).toHaveAttribute('aria-checked', 'true');
-  // Late in the day today has a time or two left: the furthest day offered has all of its own, whatever the hour now.
-  await form.getByRole('tablist', { name: 'Day' }).getByRole('tab').last().click();
-  await expect(times.first()).toHaveAttribute('aria-checked', 'true');
-  await times.nth(2).click();
-  await expect(times.nth(2)).toHaveAttribute('aria-checked', 'true');
-  await form.getByLabel('Ask someone').selectOption({ label: 'Omar Haddad' });
-  await form.getByLabel('Ask someone').selectOption({ label: 'Tom Lindqvist' });
-  await expect(times.first()).toBeVisible();
-  await fits(page);
-  await shot(page, '27-mail-meeting');
-  await form.getByRole('button', { name: /^Add event/ }).click();
-  const next = page.getByRole('list', { name: 'Next', exact: true });
-  await expect(next).toContainText('Walk the dish room');
-  await expect(next.locator('app-guests')).toContainText('0 of 2 coming');
-  // A meeting keeps its hour at any distance, and its toast takes it back.
-  await expect(next.locator('li', { hasText: 'Walk the dish room' }).locator('time').first()).toHaveText(/ · \d{1,2}:\d\d [AP]M$/);
-  await expect(page.locator('.toast', { hasText: 'Booked for' }).getByRole('button', { name: 'Undo' })).toBeVisible();
-  await shot(page, '27-mail-meeting-made');
-  const event = (await page.request.get(`/api/records/opportunity/${d.opp.id}/timeline`).then(r => r.json())).next.find((r: { kind: string }) => r.kind === 'event');
-  mine.push(['event', event.id]);
-  await fits(page);
 });

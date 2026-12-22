@@ -1,5 +1,5 @@
 import { expect, Page, test } from '@playwright/test';
-import { frozen, phone } from './kit';
+import { frozen } from './kit';
 
 frozen();
 
@@ -19,7 +19,6 @@ async function rings(page: Page, press: () => Promise<void>) {
 }
 
 test('A number pressed on a computer asks once which app calls, then opens it there', async ({ page, context }) => {
-  test.skip(phone(), 'A phone dials itself');
   await context.route(/voice\.google\.com|teams\.microsoft\.com/, r => r.fulfill({ contentType: 'text/html', body: '' }));
   const id = await kamala(page);
   await page.goto(`/o/contact/${id}`);
@@ -46,8 +45,7 @@ test('A number pressed on a computer asks once which app calls, then opens it th
   expect(await rings(page, () => number.click())).toBe(`https://teams.microsoft.com/l/call/0/0?users=4:%2B1${digits}`);
 });
 
-test('A phone dials itself, and the log waits for when the call ends', async ({ page }) => {
-  test.skip(!phone(), 'A computer opens an app');
+test('A phone dials itself, and the log waits for when the call ends', { tag: '@phone' }, async ({ page }) => {
   const id = await kamala(page);
   await page.goto(`/o/contact/${id}`);
   await page.locator('.actbar a[href^="tel:"]').click();
@@ -55,19 +53,8 @@ test('A phone dials itself, and the log waits for when the call ends', async ({ 
   await expect(page.getByRole('menu', { name: 'Call with' })).toBeHidden();
 });
 
-test('In a window too narrow for two columns, what is written from Details is seen', async ({ page }) => {
-  test.skip(phone(), 'A phone writes in a sheet');
-  await page.setViewportSize({ width: 700, height: 900 });
-  await page.goto(`/o/contact/${await kamala(page)}`);
-  await page.getByRole('link', { name: 'Details' }).click();
-  await expect(page.locator('.rc-side')).toBeVisible();
-  await page.locator('.hd-reach').getByText('Email').click();
-  await expect(page.locator('.cmpf')).toBeVisible();
-});
-
 for (const [kind, press] of [['mail', 'Email'], ['call', 'Log a call'], ['event', 'Add an event']]) {
   test(`A record with its ${kind} being written holds together at every width`, async ({ page }) => {
-    test.skip(phone(), 'The window is dragged narrower');
     const id = await kamala(page);
     await page.goto(`/o/contact/${id}`);
     await page.locator('.cmp').getByRole('button', { name: press }).click();

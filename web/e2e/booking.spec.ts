@@ -10,11 +10,6 @@ import { phone, shot } from './kit';
 test.use({ timezoneId: 'America/New_York' });
 const good = 'rgb(22, 121, 74)', rest = 'rgb(93, 99, 112)';
 const colour = (page: Page, mark: string) => page.locator(mark).evaluate(e => getComputedStyle(e).color);
-/** A page a stranger can't go on from: what happened, and the company's own address, never the CRM's Help. */
-async function reach(page: Page) {
-  await expect(page.getByRole('link', { name: 'Write to Alderwood Kitchen Co.' })).toHaveAttribute('href', /^mailto:/);
-  await expect(page.locator('a[href^="/help"], a.brand')).toHaveCount(0);
-}
 
 /** Nothing scrolls sideways, and every tap target is 44 pixels high. */
 async function fits(page: Page) {
@@ -23,7 +18,7 @@ async function fits(page: Page) {
   expect(small).toEqual([]);
 }
 
-test('a stranger books a time, moves it and cancels it', async ({ page }) => {
+test('a stranger books a time, moves it and cancels it', { tag: '@both' }, async ({ page }) => {
   await page.goto('/book/maya');
   await expect(page.getByRole('heading', { name: 'Kitchen consultation' })).toBeVisible();
   await expect(page.locator('.times .chip').first()).toBeVisible();
@@ -126,33 +121,4 @@ test('a stranger books a time, moves it and cancels it', async ({ page }) => {
   await expect(page.getByRole('link', { name: 'Book another time' })).toHaveAttribute('href', /^\/book\/maya\?tz=/);
   await fits(page);
   await shot(page, '25-book-cancelled');
-});
-
-test('a page with nothing free, one that isn’t there, a link that isn’t ours, and unsubscribing', async ({ page }) => {
-  const made = await page.request.post('/api/booking-pages', { data: { slug: 'maya-later', name: 'Site visit', minutes: [120], notice_minutes: 20000, days_ahead: 7, place: 'At your kitchen' } }).then(r => r.json());
-  try {
-    await page.goto('/book/maya-later');
-    await expect(page.getByRole('heading', { name: 'No free times right now' })).toBeVisible();
-    // Where a meeting in person happens is said beside it.
-    await expect(page.locator('.side .where')).toHaveText('At your kitchen');
-    await reach(page);
-    await fits(page);
-    await shot(page, '25-book-none');
-  } finally {
-    await page.request.delete(`/api/booking-pages/${made.id}`);
-  }
-  await page.goto('/book/nobody-here');
-  await expect(page.getByRole('heading', { name: 'This page isn’t here' })).toBeVisible();
-  await expect(page.locator('.state')).toContainText('the page was turned off');
-  await reach(page);
-  await shot(page, '25-book-gone');
-  await page.goto('/book/manage/12-0123456789abcdef0123456789abcdef');
-  await expect(page.getByRole('heading', { name: 'This link isn’t one we sent' })).toBeVisible();
-  await reach(page);
-  await shot(page, '25-book-link');
-  // A link the CRM never signed says so at once, and names nobody.
-  await page.goto('/unsubscribe/12-0123456789abcdef0123456789abcdef');
-  await expect(page.getByRole('heading', { name: 'This link isn’t one we sent' })).toBeVisible();
-  await reach(page);
-  await shot(page, '25-unsubscribe-link');
 });

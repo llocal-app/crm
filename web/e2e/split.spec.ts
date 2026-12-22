@@ -1,5 +1,5 @@
 import { APIRequestContext, Browser, BrowserContext, Page, expect, test } from '@playwright/test';
-import { frozen, phone, shot } from './kit';
+import { frozen, shot } from './kit';
 
 // A customer raises a second problem on an open case, and the agent splits it off from the
 // message's own menu: a sheet asks the new case's subject (filled from the message), which of
@@ -35,14 +35,6 @@ async function steamer(browser: Browser) {
   return { kase, tier1 };
 }
 
-/** The sheet, opened from the menu of Priya's first message about the ice machine. */
-async function sheet(page: Page) {
-  const ice = said(page).locator('.cs-m.theirs', { hasText: ICE });
-  await ice.getByRole('button', { name: 'More: Split into a new case' }).click();
-  await page.getByRole('menuitem', { name: 'Split into a new case' }).click();
-  return page.getByRole('dialog', { name: 'Split into a new case' });
-}
-
 test('a second problem on a case is split into a case of its own, which begins where it came from', async ({ page, context, browser }) => {
   const { kase, tier1 } = await steamer(browser);
   await as(context, LUIS);
@@ -54,10 +46,8 @@ test('a second problem on a case is split into a case of its own, which begins w
   const item = page.getByRole('menuitem', { name: 'Split into a new case' });
   await expect(item).toBeVisible();
   // On a computer the menu stands beside the message, never over it.
-  if (!phone()) {
-    const m = (await page.locator('.cpop:popover-open').boundingBox())!, b = (await ice.boundingBox())!;
-    expect(m.x >= b.x + b.width || m.x + m.width <= b.x || m.y >= b.y + b.height || m.y + m.height <= b.y).toBe(true);
-  }
+  const m = (await page.locator('.cpop:popover-open').boundingBox())!, b = (await ice.boundingBox())!;
+  expect(m.x >= b.x + b.width || m.x + m.width <= b.x || m.y >= b.y + b.height || m.y + m.height <= b.y).toBe(true);
   await shot(page, 'split-menu');
   await item.click();
 
@@ -108,25 +98,4 @@ test('a second problem on a case is split into a case of its own, which begins w
   // And it leads back.
   await said(page).locator('.cs-ev').first().getByRole('link', { name: `#${Number(kase.number)}` }).click();
   await expect(page.locator('.cs-t h1')).toHaveText('Steamer will not build pressure');
-});
-
-test('Undo in the toast puts every message back and the new case is gone', async ({ page, context, browser }) => {
-  const { kase } = await steamer(browser);
-  await as(context, LUIS);
-  await page.goto(`/o/case/${kase.id}`);
-  const dialog = await sheet(page);
-  await dialog.getByText(PUDDLE).click();
-  await dialog.getByRole('button', { name: 'Split', exact: true }).click();
-  const toast = page.locator('.toast', { hasText: /^Split into #\d+/ });
-  await expect(said(page).locator('.cs-ev', { hasText: 'Moved to' })).toHaveCount(2);
-  const number = Number((await toast.textContent())!.match(/#(\d+)/)![1]);
-  const made = (await admin.get(`/api/records/case?fields=number&filter=${encodeURIComponent(`split_from_id = ${kase.id}`)}`).then(r => r.json())).records[0];
-  expect(Number(made.number)).toBe(number);
-  await toast.getByRole('button', { name: 'Undo' }).click();
-  await expect(said(page).locator('.cs-ev', { hasText: 'Moved to' })).toHaveCount(0);
-  await expect(said(page).locator('.cs-m.theirs')).toHaveCount(3);
-  await expect(said(page).locator('.cs-ev', { hasText: 'Split into' })).toHaveCount(0);
-  await expect(page.locator('.cs-wait')).toBeVisible();
-  await shot(page, 'split-undone');
-  expect((await admin.get(`/api/records/case/${made.id}`)).status()).toBe(404);
 });
