@@ -6,7 +6,7 @@ import { Dialog } from './crm/form';
 import { hourSpan, span, zoneLabel } from './crm/format';
 import { Add, Face, Glyph, Info, Late, Was } from './crm/marks';
 import { LinkMark } from './crm/marks-setup';
-import { Held, Mailbox, Policy, Schedule, Support, practice } from './crm/support';
+import { Held, Mailbox, Policy, Schedule, Support, mailStands, practice } from './crm/support';
 import { Hours } from './setup-api';
 import { clock } from './setup-company';
 import { Toasts, quote } from './ui';
@@ -335,9 +335,9 @@ export class SetupPromises {
 }
 
 /**
- * Support mail: which addresses customers write to, and which team each one's cases go to.
- * Today no mailbox can be connected, and the page says so plainly, with what happens to a
- * reply until one is: it is kept on the case, and the customer reads it on their own page.
+ * Support mail: whether a mailbox is connected, which addresses customers write to, and which
+ * team each one's cases go to. Until one is connected the page says what happens to a reply: it
+ * is kept on the case, and the customer reads it on their own page.
  */
 @Component({
   selector: 'app-setup-mail',
@@ -351,18 +351,21 @@ export class SetupPromises {
     } @else if (!boxes()) {
       <div class="card smail skel-c" role="status" aria-label="Loading"><span class="skel" [style.width.%]="40"></span><span class="skel block"></span></div>
     } @else {
+      @let mail = stands();
       <section class="card smail" aria-label="Mail">
-        <div class="sm-now"><crm-link state="off" [long]="true" /><div><h2>No mailbox is connected yet</h2><p class="soft">Until one is, nothing is sent or fetched by mail.</p></div><span class="grow"></span><a class="btn primary" routerLink="/connections"><crm-i m="mail" [s]="18" />Connect a mailbox</a></div>
-        <div class="sm-road" role="img" aria-label="Until a mailbox is connected, a reply is kept on the case and shown on the customer’s page; it is not mailed">
+        <div class="sm-now"><crm-link [state]="mail.link" [long]="true" /><div><h2>{{ mail.head }}</h2><p class="soft">{{ mail.about }}</p></div><span class="grow"></span><a class="btn" [class.primary]="mail.link !== 'ok'" routerLink="/connections"><crm-i m="mail" [s]="18" />Connect a mailbox</a></div>
+        <div class="sm-road" role="img" [attr.aria-label]="mail.link === 'ok' ? t('setup.mail_road', 'A reply is kept on the case, shown on the customer’s page and mailed to them') : t('setup.mail_road_none', 'Until a mailbox is connected, a reply is kept on the case and shown on the customer’s page; it is not mailed')">
           <span class="sm-node"><crm-i m="reply" [s]="18" /><b>A reply</b></span>
           <i class="sm-line"></i>
           <span class="sm-node on"><crm-i m="case" [s]="18" /><b>Kept on the case</b></span>
           <i class="sm-line"></i>
           <span class="sm-node on"><crm-i m="web" [s]="18" /><b>On the customer’s page</b><span class="meta">their link, with a reply box</span></span>
-          <i class="sm-line dead"></i>
-          <span class="sm-node dead"><crm-i m="mail" [s]="18" /><b>By mail</b><span class="meta">not yet</span></span>
+          <i class="sm-line" [class.dead]="mail.link !== 'ok'"></i>
+          <span class="sm-node" [class.on]="mail.link === 'ok'" [class.dead]="mail.link !== 'ok'"><crm-i m="mail" [s]="18" /><b>By mail</b>@if (mail.link !== 'ok') {<span class="meta">not yet</span>}</span>
         </div>
-        <p class="sm-in soft"><crm-i m="web" [s]="16" /><span>Customers reach you through a <a routerLink="/setup/forms">form</a> and their page. A case is made from each.</span></p>
+        @if (mail.link !== 'ok') {
+          <p class="sm-in soft"><crm-i m="web" [s]="16" /><span>Customers reach you through a <a routerLink="/setup/forms">form</a> and their page. A case is made from each.</span></p>
+        }
       </section>
       @if (boxes()!.length) {
         <section class="card smail" aria-label="Addresses">
@@ -409,6 +412,7 @@ export class SetupMail {
   private readonly toasts = inject(Toasts);
   protected readonly plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
   protected readonly boxes = signal<Mailbox[] | undefined>(undefined);
+  protected readonly stands = computed(() => mailStands(this.boxes() ?? []));
   protected readonly held = signal<Held[]>([]);
   protected readonly teams = signal<Rec[]>([]);
   protected readonly failed = signal('');
@@ -481,8 +485,12 @@ export class SetupMail {
     <section class="card su-t wide-p">
       <h2><a routerLink="/setup/mail"><crm-i m="mail" [s]="18" />Support mail</a></h2>
       <div class="su-p">
-        <crm-link state="off" [long]="true" />
-        <p class="su-n"><span>{{ t('setup.mail_none', 'No mailbox connected yet') }}</span>@if (held(); as n) {<span>{{ t('setup.mail_held', '{n, plural, one {# message held for you to look at} other {# messages held for you to look at}}', { n }) }}</span>}</p>
+        @if (mail(); as m) {
+          <crm-link [state]="m.link" [long]="true" />
+          <p class="su-n"><span>{{ m.head }}</span>@if (held(); as n) {<span>{{ t('setup.mail_held', '{n, plural, one {# message held for you to look at} other {# messages held for you to look at}}', { n }) }}</span>}</p>
+        } @else {
+          <span class="skel" style="width:60%"></span>
+        }
       </div>
     </section>
   `,
@@ -492,6 +500,7 @@ export class SupportTiles {
   protected readonly t = t;
   protected readonly promises = signal<Policy[] | undefined>(undefined);
   protected readonly schedules = signal<Schedule[] | undefined>(undefined);
+  protected readonly mail = signal<ReturnType<typeof mailStands> | undefined>(undefined);
   protected readonly held = signal(0);
   protected readonly zone = zoneLabel;
   private readonly longest = computed(() => Math.max(1, ...(this.promises() ?? []).map(p => p.resolution_minutes ?? p.first_reply_minutes ?? 0)));
@@ -499,6 +508,7 @@ export class SupportTiles {
   constructor() {
     this.desk.promises().then(p => this.promises.set(p), () => this.promises.set([]));
     this.desk.hours().then(h => this.schedules.set(h), () => this.schedules.set([]));
+    this.desk.mailboxes().then(b => this.mail.set(mailStands(b)), () => this.mail.set(mailStands([])));
     this.desk.held().then(h => this.held.set(h.length), () => undefined);
   }
   protected len(m: number | null) { return m ? Math.max(4, (m / this.longest()) * 100) : 0; }

@@ -1242,7 +1242,7 @@ a shape. A tile's name is its link, and covers the tile.
 | Audit trail | the last three changes: who, by face and name, and what. The tile opens the trail; Erase a person is its own press |
 | Recycle Bin | how many records, fields and objects wait to be restored |
 | Duplicate rules | each rule a square with what it does as its glyph, and under them the same squares, small, with their words (`Asks a person`, `Merges by itself`); a square under the pointer names its rule where the count stands, and in its tooltip |
-| Support mail | its link mark and `No mailbox connected yet`, `1 message held for you to look at` |
+| Support mail | its link mark, joined once a real mailbox is, and `A mailbox is connected` or `No mailbox is connected yet`, `1 message held for you to look at` |
 
 Home has no search box of its own: "Search or go to" finds every page of Setup by its name
 and by the one Salesforce gives it (6.13). Under the tiles the CRM's mark, name and version
@@ -2133,7 +2133,10 @@ is more than one, and a new one kept by every set, which the line under the form
 the not-joined mark, with `Connect a mailbox` its filled button (to Connections, as Setup Home's
 banner), and what happens to a reply until one is, as a picture: a reply, kept on
 the case, on the customer's page (their link, with a reply box), and by mail grey and
-dashed, `not yet`, never struck. Under it the addresses there are, each with the team its cases go to and a
+dashed, `not yet`, never struck. With a real one joined it says `A mailbox is connected`, or how
+many are, beside the joined mark; by mail is drawn as the other two are, and the button is quiet.
+One whose sign-in ended `must be connected again`, and one turned off `is switched off`: both keep
+the first picture. A practice mailbox counts as none. Under it the addresses there are, each with the team its cases go to and a
 switch; one that only stands in for a real mailbox says `Practice mailbox`, with the very words a
 reply's mark has behind its (i) (6.10): its mail stays inside this CRM, and what makes it real. An
 address with a team has a second line: `Give out automatically`, a switch, off until an Admin

@@ -150,7 +150,7 @@ web/src/app/setup-same.ts                51
 web/src/app/setup-scoring.ts             44
 web/src/app/setup-seeas.ts               16
 web/src/app/setup-storage.ts             15
-web/src/app/setup-support.ts             96
+web/src/app/setup-support.ts             68
 web/src/app/setup-types.ts               32
 web/src/app/setup.ts                     64
 web/src/app/tasks.ts                     40

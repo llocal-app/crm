@@ -97,6 +97,40 @@ test('response times are drawn as what they mean: a week, a case arriving, and e
   await clean();
 });
 
+test('support mail says where mail stands: joined, to be connected again, or switched off', async ({ page }) => {
+  const clean = watch(page);
+  // A real mailbox made up beside the demo's practice one, as the CRM lists it.
+  const real = { system: 'google', state: 'connected', is_active: true };
+  await page.route('**/api/setup/mailboxes', async route => {
+    const list = await route.fetch().then(r => r.json());
+    await route.fulfill({ json: [{ ...list[0], id: 9001, address: 'help@alderwoodkitchen.example', give_out: null, ...real }, ...list] });
+  });
+  await page.goto('/setup/mail');
+  const main = page.locator('main');
+  await expect(page.getByRole('heading', { name: 'A mailbox is connected', exact: true })).toBeVisible();
+  await expect(page.getByRole('img', { name: 'A reply is kept on the case, shown on the customer’s page and mailed to them' })).toBeVisible();
+  await expect(main).not.toContainText('No mailbox');
+  await expect(main).not.toContainText('not yet');
+  await expect(page.locator('.sm-node.dead')).toHaveCount(0);
+  await expect(page.locator('.btn.primary:visible')).toHaveCount(0);
+  await shot(page, '23-service-setup-mail-on');
+  await page.goto('/setup');
+  const tile = page.locator('section', { has: page.getByRole('heading', { name: 'Support mail' }) });
+  await expect(tile).toContainText('A mailbox is connected');
+  // Its sign-in ended, as a gmail.com address's does after 7 days.
+  real.state = 'reconnect';
+  await page.reload();
+  await expect(tile).toContainText('A mailbox must be connected again');
+  await page.goto('/setup/mail');
+  await expect(page.getByRole('heading', { name: 'A mailbox must be connected again' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Connect a mailbox' })).toHaveAttribute('href', '/connections');
+  await shot(page, '23-service-setup-mail-again');
+  Object.assign(real, { state: 'connected', is_active: false });
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'The mailbox is switched off' })).toBeVisible();
+  await clean();
+});
+
 test('support mail says plainly that no mailbox is connected, and what happens to a reply until one is', async ({ page }) => {
   const clean = watch(page);
   await page.goto('/setup/mail');
