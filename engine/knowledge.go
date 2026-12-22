@@ -28,7 +28,7 @@ func (e *Engine) articleSteps(ctx context.Context, tx *sql.Tx, ch *base.Change) 
 	if slug == "" {
 		return nil
 	}
-	slug = cut(slug, 80)
+	slug = base.Cut(slug, 80)
 	for n, try := 2, slug; ; n, try = n+1, fmt.Sprintf("%s-%d", slug, n) {
 		var taken int
 		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM article WHERE slug = ? AND id <> ?`, try, ch.ID).Scan(&taken); err != nil {

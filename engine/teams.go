@@ -68,7 +68,7 @@ func (e *Engine) SaveTeamsChannel(ctx context.Context, v *base.Viewer, name, add
 		bad = append(bad, base.FieldError{Field: "name", Text: "A channel needs a name, of 120 characters at most."})
 	}
 	u, err := url.Parse(strings.TrimSpace(address))
-	if err != nil || u.Scheme != "https" || u.User != nil || u.Port() != "" && u.Port() != "443" || !ownHost("teams", u.Hostname()) || len(address) > 2000 {
+	if err != nil || u.Scheme != "https" || u.User != nil || u.Port() != "" && u.Port() != "443" || !e.OwnHost("teams", u.Hostname()) || len(address) > 2000 {
 		bad = append(bad, base.FieldError{Field: "url", Text: "That isn’t a link from a Teams workflow. Make one with Send webhook alerts to a channel, and paste its link."})
 	}
 	if len(bad) > 0 {
@@ -133,9 +133,9 @@ func (e *Engine) teamsPost(ctx context.Context, id int64, words, title, link str
 	}
 	body := []any{}
 	if title != "" {
-		body = append(body, map[string]any{"type": "TextBlock", "text": cut(title, 200), "weight": "Bolder", "size": "Medium", "wrap": true})
+		body = append(body, map[string]any{"type": "TextBlock", "text": base.Cut(title, 200), "weight": "Bolder", "size": "Medium", "wrap": true})
 	}
-	body = append(body, map[string]any{"type": "TextBlock", "text": cut(words, 3000), "wrap": true})
+	body = append(body, map[string]any{"type": "TextBlock", "text": base.Cut(words, 3000), "wrap": true})
 	card := map[string]any{"$schema": "http://adaptivecards.io/schemas/adaptive-card.json", "type": "AdaptiveCard", "version": "1.4", "body": body}
 	if link != "" {
 		card["actions"] = []any{map[string]any{"type": "Action.OpenUrl", "title": "Open in the CRM", "url": link}}
@@ -146,7 +146,7 @@ func (e *Engine) teamsPost(ctx context.Context, id int64, words, title, link str
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := e.provider("teams").Do(req)
+	resp, err := e.Provider("teams").Do(req)
 	if err != nil {
 		return refuse(400, "The Teams channel %s could not be reached.", name)
 	}

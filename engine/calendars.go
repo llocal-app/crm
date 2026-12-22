@@ -6,7 +6,10 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
+
+	base "github.com/llocal-app/crm/base/engine"
 )
 
 // Calendars, at a seam of the same kind as mail's: a person's calendar at the system that
@@ -36,7 +39,7 @@ type CalEvent struct {
 // Calendar is one person's calendar.
 //
 //   - Changes is what changed since a position, a page at a time, and the position after:
-//     "" reads from 30 days back; a position the system no longer knows is errGone.
+//     "" reads from 30 days back; a position the system no longer knows is base.ErrGone.
 //   - Busy is when the calendar is taken between two times; it says nothing else of them.
 //   - Put makes an event, or with an ID changes one, and answers it as the system has it.
 //   - Cancel removes one, telling its attendees.
@@ -49,15 +52,29 @@ type Calendar interface {
 
 // openCalendar is the Calendar of a person's mailbox, by the system it is connected through.
 func (e *Engine) openCalendar(ctx context.Context, b *supportBox) (Calendar, error) {
-	switch b.kind {
+	switch b.System {
 	case "standin":
-		return e.StandIn.calendar(b.address), nil
+		return e.StandIn.calendar(b.Address), nil
 	case "google":
-		c, err := e.conn(ctx, b.connection)
+		c, err := e.Conn(ctx, b.Connection)
 		return googleCalendar{e, c}, err
 	}
-	c, err := e.conn(ctx, b.connection)
-	return outlookCalendar{e, c, b.address}, err
+	c, err := e.Conn(ctx, b.Connection)
+	return outlookCalendar{e, c, b.Address}, err
+}
+
+// StandIn is the stand-in with a calendar at each address.
+type StandIn struct {
+	*base.StandIn
+	mu  sync.Mutex
+	cal map[string]*standInCalendar
+	// Real makes it stand for a real mailbox, which answers every case, as the tests of mail
+	// need. Unset, as in the demo, it answers only the cases that came in through it.
+	Real bool
+}
+
+func newStandIn(mail *base.StandIn) *StandIn {
+	return &StandIn{StandIn: mail, cal: map[string]*standInCalendar{}}
 }
 
 // standInCalendar is an address's calendar held in memory: every change is kept in order,

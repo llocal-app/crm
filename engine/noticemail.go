@@ -74,5 +74,5 @@ func (w *work) mailNotice(id, user int64, kind string, record any) error {
 		}
 	}
 	return w.Exec(`INSERT INTO outbox (purpose, user_id, to_addresses, subject, body, notification_id, created_at, send_at) VALUES ('notice', ?, json_array(?), ?, ?, ?, ?, ?6)`,
-		user, email, cut(subject, 255), body, id, w.Now)
+		user, email, base.Cut(subject, 255), body, id, w.Now)
 }

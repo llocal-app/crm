@@ -1184,7 +1184,7 @@ func (w *work) reply(k *kase, subject, body string, cc []string, files []int64, 
 		says = "Not sent by mail, since the address was sent an automatic mail today and has not written back: it is kept on the case and shown on their page."
 	default:
 		s.mailbox, s.delivery, mail = box, "waiting", "waiting"
-		s.ref = "rfc822:" + messageID(address)
+		s.ref = "rfc822:" + base.MessageID(address)
 		from, _, _, err := w.address(address, "")
 		if err != nil {
 			return 0, "", "", err

@@ -1,11 +1,9 @@
 package engine
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"crypto/hmac"
-	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
@@ -18,7 +16,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	base "github.com/llocal-app/crm/base/engine"
@@ -26,220 +23,19 @@ import (
 	"github.com/llocal-app/crm/base/i18n"
 )
 
+type (
+	Message    = base.Message
+	Attachment = base.Attachment
+)
+
+var Carried = base.Carried
+
 // Mail, at a seam. A mailbox is a row with its address, whose it is (a person's, or a support
 // address and the team its cases go to) and its state; a Mailbox is how its messages are
 // fetched and sent, whatever system holds it: Google's (google.go), Microsoft's
 // (microsoft.go), or the stand-in, which answers the same calls and is what the tests and the
 // demo use. Every mail the CRM sends goes through the outbox, a job at a time; every mail a
 // mailbox receives is fetched by a job, a slice at a time.
-
-// Message is one mail, as a mailbox gives it and takes it.
-type Message struct {
-	ID         string // its Message-ID, with the angle brackets
-	From, Name string
-	To, Cc     []string
-	Bcc        []string // on the way out only: who else it goes to, unseen by the rest
-	Subject    string
-	Text       string // the plain text
-	InReplyTo  string
-	References []string
-	Date       time.Time
-	// Headers are the ones a loop is known by: Auto-Submitted, Precedence, X-Autoreply,
-	// X-Autorespond, X-Loop; on the way out, List-Unsubscribe too.
-	Headers map[string]string
-	Files   []Attachment
-	notKept []string // held mail's attachments, named in it when it is released
-	// ContentType is the message's own Content-Type: a delivery report is known by it.
-	ContentType string
-	// MIME is the whole message, where the system hands it over whole: the stand-in's.
-	MIME []byte
-	// Key is the system's own id of the message, Thread its thread there ("gmail:<id>",
-	// "graph:<id>"), and URL where a person opens the whole of it: Open in Gmail, in Outlook.
-	Key, Thread, URL string
-	// Filed: the system put it away from the person's own mail, as Gmail does what it files
-	// under Updates, Promotions, Social or Forums.
-	Filed bool
-}
-
-// Attachment is a file a message carries: its name, its size as the system says, and how to
-// read it. The CRM opens it once, when it keeps the message, and copies it straight to disk,
-// never more than the largest file it keeps; it never holds one in memory.
-type Attachment struct {
-	Name string
-	Size int64
-	Open func() (io.ReadCloser, error)
-}
-
-// Carried is an attachment whose bytes are already in hand: the stand-in's, and the tests'.
-func Carried(name string, body []byte) Attachment {
-	return Attachment{name, int64(len(body)), func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(body)), nil }}
-}
-
-// Mailbox is one mailbox at the system that holds it.
-//
-//   - Start is the position of now, from which Fetch reads what comes after.
-//   - Fetch is what is new since a position, and the position after it.
-//   - Window is what arrived between two times, newest first, a page at a time: page "" is
-//     the first, and an answer of "" the last. A first sync reads back through it a week at a time.
-//   - Send sends a message from it, threaded by its In-Reply-To and References, and answers
-//     the Message-ID it went with.
-//   - Raw is the whole of a message as the system keeps it (RFC 5322), by its Key.
-//
-// What a system must honour, so a slice of mail never takes more than a few MB of the app's
-// 512 MB: Fetch and Window answer at most fetchMost messages and, beyond the first, at most
-// fetchBytes of their text in all; a message's text may be cut at 1 MB; an attachment comes
-// as its name, size and Open, and its bytes are read only through Open, as a stream. Send
-// reads each attachment through Open, once, as it sends.
-type Mailbox interface {
-	Start(ctx context.Context) (string, error)
-	Fetch(ctx context.Context, position string) ([]Message, string, error)
-	Window(ctx context.Context, from, to time.Time, page string) ([]Message, string, error)
-	Send(ctx context.Context, m Message) (string, error)
-	Raw(ctx context.Context, key string) (io.ReadCloser, error)
-}
-
-const (
-	fetchMost  = 20
-	fetchBytes = 4 << 20
-)
-
-// StandIn is a mail and calendar system held in memory: mail delivered to an address is
-// fetched from it, mail that arrived before it was connected is read back by a first sync,
-// mail sent from one is kept to be read back, and each address has a calendar.
-type StandIn struct {
-	mu            sync.Mutex
-	in, out, past map[string][]Message
-	cal           map[string]*standInCalendar
-	Unhealthy     error // when set, every call fails with it
-	// Real makes it stand for a real mailbox, which answers every case, as the tests of mail
-	// need. Unset, as in the demo, it answers only the cases that came in through it.
-	Real bool
-}
-
-func newStandIn() *StandIn {
-	return &StandIn{in: map[string][]Message{}, out: map[string][]Message{}, past: map[string][]Message{}, cal: map[string]*standInCalendar{}}
-}
-
-// Deliver puts a message in the mailbox at an address, as if it had arrived.
-func (s *StandIn) Deliver(to string, m Message) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.in[strings.ToLower(to)] = append(s.in[strings.ToLower(to)], m)
-}
-
-// Arrived puts a message in the mailbox at an address as if it had arrived before the CRM
-// connected it, for a first sync to read back.
-func (s *StandIn) Arrived(to string, m Message) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.past[strings.ToLower(to)] = append(s.past[strings.ToLower(to)], m)
-}
-
-// Sent is what was sent from an address, oldest first.
-func (s *StandIn) Sent(from string) []Message {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return slices.Clone(s.out[strings.ToLower(from)])
-}
-
-type standInBox struct {
-	s       *StandIn
-	address string
-}
-
-func (b standInBox) Start(context.Context) (string, error) { return "0", nil }
-
-func (b standInBox) Fetch(_ context.Context, position string) ([]Message, string, error) {
-	b.s.mu.Lock()
-	defer b.s.mu.Unlock()
-	if b.s.Unhealthy != nil {
-		return nil, position, b.s.Unhealthy
-	}
-	from, _ := strconv.Atoi(position)
-	all := b.s.in[b.address]
-	// A position past the end is from before the stand-in was last started: what it holds now is all new.
-	if from > len(all) {
-		from = 0
-	}
-	got := page(all[from:])
-	return got, strconv.Itoa(from + len(got)), nil
-}
-
-// page is the first messages of a list that a call may answer.
-func page(all []Message) []Message {
-	var got []Message
-	for size := 0; len(got) < len(all) && len(got) < fetchMost && (len(got) == 0 || size+len(all[len(got)].Text) <= fetchBytes); {
-		size += len(all[len(got)].Text)
-		got = append(got, all[len(got)])
-	}
-	return got
-}
-
-func (b standInBox) Window(_ context.Context, from, to time.Time, at string) ([]Message, string, error) {
-	b.s.mu.Lock()
-	defer b.s.mu.Unlock()
-	if b.s.Unhealthy != nil {
-		return nil, at, b.s.Unhealthy
-	}
-	var in []Message
-	for _, m := range b.s.past[b.address] {
-		if !m.Date.Before(from) && m.Date.Before(to) {
-			in = append(in, m)
-		}
-	}
-	slices.SortStableFunc(in, func(x, y Message) int { return y.Date.Compare(x.Date) })
-	skip, _ := strconv.Atoi(at)
-	got := page(in[min(skip, len(in)):])
-	if skip+len(got) >= len(in) {
-		return got, "", nil
-	}
-	return got, strconv.Itoa(skip + len(got)), nil
-}
-
-func (b standInBox) Send(_ context.Context, m Message) (string, error) {
-	b.s.mu.Lock()
-	defer b.s.mu.Unlock()
-	if b.s.Unhealthy != nil {
-		return "", b.s.Unhealthy
-	}
-	b.s.out[b.address] = append(b.s.out[b.address], m)
-	return m.ID, nil
-}
-
-func (b standInBox) Raw(_ context.Context, key string) (io.ReadCloser, error) {
-	b.s.mu.Lock()
-	defer b.s.mu.Unlock()
-	for _, m := range slices.Concat(b.s.in[b.address], b.s.past[b.address], b.s.out[b.address]) {
-		if (m.Key == key || m.ID == key) && m.MIME != nil {
-			return io.NopCloser(bytes.NewReader(m.MIME)), nil
-		}
-		if m.Key == key || m.ID == key {
-			return io.NopCloser(strings.NewReader(fmt.Sprintf("From: %s\r\nTo: %s\r\nSubject: %s\r\nMessage-ID: %s\r\n\r\n%s", m.From, strings.Join(m.To, ", "), m.Subject, m.ID, m.Text))), nil
-		}
-	}
-	return nil, refuse(404, "The mailbox no longer has that message.")
-}
-
-// openMailbox is the Mailbox of a mailbox row, by the system it is connected through.
-func (e *Engine) openMailbox(ctx context.Context, kind, address string, connection int64) (Mailbox, error) {
-	if kind == "standin" {
-		return standInBox{e.StandIn, address}, nil
-	}
-	c, err := e.conn(ctx, connection)
-	if err != nil {
-		return nil, err
-	}
-	if kind == "google" {
-		return gmail{e, c, address}, nil
-	}
-	return outlook{e, c, address}, nil
-}
-
-// messageID makes a new Message-ID at the domain of the address it is sent from.
-func messageID(from string) string {
-	_, domain, _ := strings.Cut(from, "@")
-	return "<" + strings.ToLower(rand.Text()) + "@" + cmp.Or(domain, "crm.invalid") + ">"
-}
 
 // linkKey is what the links a customer is sent are signed with: worked out from the sealing
 // key, which is never in the data folder, so neither the database nor a copy of it signs anything.
@@ -305,7 +101,7 @@ func (e *Engine) CustomerLinks(ctx context.Context, v *base.Viewer, id int64) (m
 		return nil, err
 	} else if box != 0 && k.email != "" {
 		var system string
-		if err := e.DB().QueryRowContext(ctx, `SELECT g.kind FROM mailbox b JOIN connection n ON n.id = b.connection_id JOIN integration g ON g.id = n.integration_id WHERE b.id = ?`, box).Scan(&system); err != nil {
+		if err := e.DB().QueryRowContext(ctx, `SELECT g.kind FROM mailbox b JOIN connection n ON n.id = b.connection_id JOIN integration g ON g.id = n.integration_id WHERE b.ID = ?`, box).Scan(&system); err != nil {
 			return nil, err
 		}
 		out["mail"], out["mail_system"] = address, system
@@ -446,8 +242,7 @@ func (e *Engine) SaveMailbox(ctx context.Context, v *base.Viewer, m MailboxSpec)
 			if err := w.Tx.QueryRowContext(w.Ctx, `SELECT 1 FROM _group WHERE id = ?`, *m.Team).Scan(&one); err != nil {
 				return base.CmpErr(base.Ignore(err, sql.ErrNoRows), &base.Error{Status: 400, Fields: []base.FieldError{{Field: "team_id", Text: "There's no such team."}}})
 			}
-			// The team a mailbox's cases go to holds cases, and the customers who write to it.
-			if err := w.Exec(`INSERT OR IGNORE INTO team_object (team_id, object_id) VALUES (?1, ?2), (?1, ?3)`, *m.Team, w.C.ByName["case"].ID, w.C.ByName["contact"].ID); err != nil {
+			if err := w.deskTeam(*m.Team); err != nil {
 				return err
 			}
 		}
@@ -497,44 +292,23 @@ func (e *Engine) SaveMailbox(ctx context.Context, v *base.Viewer, m MailboxSpec)
 // The way in ---------------------------------------------------------------------------
 
 type supportBox struct {
-	id, connection         int64
-	address, kind, purpose string // kind: the system it is at; purpose: personal or support
-	team, user             sql.NullInt64
-	position               string
-	give                   sql.NullString // how its cases are given out in its team, if they are
-	capture                *capturer      // what a personal mailbox's mail is judged by, read once a slice
+	*base.Box
+	give    sql.NullString // how its cases are given out in its team, if they are
+	capture *capturer      // what a personal mailbox's mail is judged by, read once a slice
 }
 
-// boxOf is a mailbox that is on and connected, of a purpose ("" for either); nil otherwise.
-func (e *Engine) boxOf(ctx context.Context, id int64, purpose string) (*supportBox, error) {
-	b := &supportBox{}
-	err := e.DB().QueryRowContext(ctx, `SELECT m.id, m.connection_id, m.address, i.kind, m.kind, m.team_id, m.user_id, m.mail_position, m.give_out FROM mailbox m JOIN connection n ON n.id = m.connection_id
-		JOIN integration i ON i.id = n.integration_id WHERE m.id = ? AND (m.kind = ?2 OR ?2 = '') AND m.is_active = 1 AND n.state = 'connected'`, id, purpose).Scan(
-		&b.id, &b.connection, &b.address, &b.kind, &b.purpose, &b.team, &b.user, &b.position, &b.give)
-	if err == sql.ErrNoRows {
-		return nil, nil
+// boxOf is a mailbox that is on and connected, of a kind; nil otherwise.
+func (e *Engine) boxOf(ctx context.Context, id int64, kind string) (*supportBox, error) {
+	b, err := e.BoxOf(ctx, id, kind)
+	if err != nil || b == nil {
+		return nil, err
 	}
-	return b, err
+	box := &supportBox{Box: b}
+	return box, e.DB().QueryRowContext(ctx, `SELECT give_out FROM mailbox WHERE id = ?`, id).Scan(&box.give)
 }
 
 func (e *Engine) supportBox(ctx context.Context, id int64) (*supportBox, error) {
 	return e.boxOf(ctx, id, "support")
-}
-
-// open is a mailbox's Mailbox; a connection that must be made again leaves it alone.
-func (e *Engine) open(ctx context.Context, b *supportBox) (Mailbox, error) {
-	return e.openMailbox(ctx, b.kind, b.address, b.connection)
-}
-
-// failedBox notes why a mailbox could not be read or written: a token no longer honoured is
-// its connection's to be made again, anything else the mailbox's.
-func (e *Engine) failedBox(ctx context.Context, b *supportBox, err error) error {
-	if err == errReconnect {
-		return nil
-	}
-	_, uerr := e.DB().ExecContext(ctx, `UPDATE mailbox SET failures = failures + 1, error = ? WHERE id = ?`, cut("The mailbox could not be read: "+err.Error(), 500), b.id)
-	e.Changed(base.Event{Object: "connection", ID: 0})
-	return base.CmpErr(uerr, err)
 }
 
 // fetchMail reads what is new in a support mailbox, a message at a time, and moves its
@@ -548,51 +322,19 @@ func (e *Engine) fetchMail(ctx context.Context, j *base.Job) error {
 		return err
 	}
 	j.Next = e.Now().Add(time.Minute)
-	box, err := e.open(ctx, b)
-	if err == errReconnect {
+	box, err := e.OpenBox(ctx, b.Box)
+	if err == base.ErrReconnect {
 		return nil
 	} else if err != nil {
 		return err
 	}
-	if b.position == "" && b.kind != "standin" {
-		if b.position, err = box.Start(ctx); err != nil {
-			return e.waitOr(ctx, j, b, err)
+	if b.Position == "" {
+		if b.Position, err = box.Start(ctx); err != nil {
+			return e.WaitOr(ctx, j, b.Box, err)
 		}
 	}
-	until := time.Now().Add(base.Slice)
-	for time.Now().Before(until) {
-		got, next, err := box.Fetch(ctx, b.position)
-		if err != nil {
-			return e.waitOr(ctx, j, b, err)
-		}
-		for _, m := range got {
-			if err := e.takeOrHold(ctx, b, m); err != nil {
-				return err
-			}
-		}
-		if _, err := e.DB().ExecContext(ctx, `UPDATE mailbox SET mail_position = ?, synced_at = ?, failures = 0, error = '' WHERE id = ?`, next, e.Stamp(), b.id); err != nil {
-			return err
-		}
-		if b.position = next; len(got) == 0 {
-			break
-		}
-	}
-	return nil
-}
-
-// waitOr is what a slice does with an error from its system: a request to wait moves the job
-// to then; a position too old starts again from now; anything else is the mailbox's error.
-func (e *Engine) waitOr(ctx context.Context, j *base.Job, b *supportBox, err error) error {
-	var wait *base.RateLimited
-	switch {
-	case errors.As(err, &wait):
-		j.Next = e.Now().Add(wait.After)
-		return nil
-	case err == errGone:
-		_, err = e.DB().ExecContext(ctx, `UPDATE mailbox SET mail_position = '' WHERE id = ?`, b.id)
-		return err
-	}
-	return e.failedBox(ctx, b, err)
+	_, err = e.ReadNew(ctx, j, b.Box, box, time.Now().Add(base.Slice), func(m Message) error { return e.takeOrHold(ctx, b, m) })
+	return err
 }
 
 var (
@@ -629,7 +371,7 @@ func (e *Engine) guard(ctx context.Context, b *supportBox, m Message) (string, e
 		(SELECT count(*) FROM participant p JOIN endpoint ep ON ep.id = p.endpoint_id JOIN item i ON i.id = p.item_id WHERE ep.kind = 'email' AND ep.address = ?1 AND p.role = 'from' AND coalesce(i.created_at, i.occurred_at) > ?3)
 		+ (SELECT count(*) FROM suspended_mail WHERE from_address = ?1 AND received_at > ?3),
 		(SELECT count(*) FROM record r JOIN support_case s ON s.id = r.id WHERE r.object_id = ?4 AND r.deleted_at IS NULL AND r.created_at > ?3 AND s.mailbox_id = ?5)`,
-		from, h["x-loop"], e.Now().Add(-time.Hour).UTC().Format(base.Stamp), e.Catalog().ByName["case"].ID, b.id).Scan(&ours, &blocked, &lately, &made); err != nil {
+		from, h["x-loop"], e.Now().Add(-time.Hour).UTC().Format(base.Stamp), e.Catalog().ByName["case"].ID, b.ID).Scan(&ours, &blocked, &lately, &made); err != nil {
 		return "", err
 	}
 	auto := autoSent(h)
@@ -675,32 +417,33 @@ const heldMost = 500
 // hold puts a message in the suspended list, for a cause.
 func (e *Engine) hold(ctx context.Context, b *supportBox, m Message, cause, reason string) error {
 	var today int
-	if err := e.DB().QueryRowContext(ctx, `SELECT count(*) FROM suspended_mail WHERE mailbox_id = ? AND received_at > ?`, b.id, e.Now().AddDate(0, 0, -1).UTC().Format(base.Stamp)).Scan(&today); err != nil {
+	if err := e.DB().QueryRowContext(ctx, `SELECT count(*) FROM suspended_mail WHERE mailbox_id = ? AND received_at > ?`, b.ID, e.Now().AddDate(0, 0, -1).UTC().Format(base.Stamp)).Scan(&today); err != nil {
 		return err
 	}
-	body, isCut := cut(newPart(m.Text), 32<<10), today >= heldMost
+	body, isCut := base.Cut(newPart(m.Text), 32<<10), today >= heldMost
 	if isCut {
 		body = ""
 	}
 	var names []string
 	for _, a := range m.Files {
-		names = append(names, cut(strings.Join(strings.Fields(a.Name), " "), 255))
+		names = append(names, base.Cut(strings.Join(strings.Fields(a.Name), " "), 255))
 	}
 	_, err := e.DB().ExecContext(ctx, `INSERT INTO suspended_mail (mailbox_id, cause, reason, from_address, from_name, subject, body, is_cut, dropped, ref, reply_to_ref, received_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, nullif(?, ''), nullif(?, ''), ?)`, b.id, cause, cut(reason, 1000), cut(m.From, 320), cut(m.Name, 255), cut(m.Subject, 255), body, isCut,
-		cut(strings.Join(names, "\n"), 4000), cut(ref(m.ID), 1000), cut(ref(m.InReplyTo), 1000), e.Stamp())
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, nullif(?, ''), nullif(?, ''), ?)`, b.ID, cause, base.Cut(reason, 1000), base.Cut(m.From, 320), base.Cut(m.Name, 255), base.Cut(m.Subject, 255), body, isCut,
+		base.Cut(strings.Join(names, "\n"), 4000), base.Cut(base.MailRef(m.ID), 1000), base.Cut(base.MailRef(m.InReplyTo), 1000), e.Stamp())
 	return err
 }
 
 // take turns one message to a support mailbox into what it is: held back, a new case, or a
-// reply on its case. With guarded false it was released from the suspended list.
-func (e *Engine) take(ctx context.Context, b *supportBox, m Message, guarded bool) error {
+// reply on its case. With guarded false it was released from the suspended list, and lost names
+// the attachments that were not kept while it was held.
+func (e *Engine) take(ctx context.Context, b *supportBox, m Message, guarded bool, lost ...string) error {
 	// A sender is an address, or with a name around it the address in it; anything else is
 	// no one, whose mail makes a case of no one's.
 	if a, err := mail.ParseAddress(m.From); err == nil {
 		m.From, m.Name = a.Address, cmp.Or(m.Name, a.Name)
 	}
-	m.Name = cut(strings.TrimSpace(m.Name), 255)
+	m.Name = base.Cut(strings.TrimSpace(m.Name), 255)
 	if m.From = strings.ToLower(strings.TrimSpace(m.From)); !base.EmailForm.MatchString(m.From) {
 		m.From = ""
 	}
@@ -719,8 +462,8 @@ func (e *Engine) take(ctx context.Context, b *supportBox, m Message, guarded boo
 	if err != nil {
 		return err
 	}
-	if len(m.notKept) > 0 {
-		dropped = append([]string{"These attachments were not kept while this mail was held: " + strings.Join(m.notKept, ", ") + "."}, dropped...)
+	if len(lost) > 0 {
+		dropped = append([]string{"These attachments were not kept while this mail was held: " + strings.Join(lost, ", ") + "."}, dropped...)
 	}
 	if len(dropped) > 0 {
 		text = strings.TrimSpace(text + "\n\n" + strings.Join(dropped, "\n"))
@@ -737,7 +480,7 @@ func (e *Engine) take(ctx context.Context, b *supportBox, m Message, guarded boo
 		w.Join()
 		if m.ID != "" {
 			var seen int
-			if err := w.Tx.QueryRowContext(w.Ctx, `SELECT count(*) FROM item WHERE ref_key = ? AND ref = ?`, base.RefKey(ref(m.ID)), ref(m.ID)).Scan(&seen); err != nil || seen > 0 {
+			if err := w.Tx.QueryRowContext(w.Ctx, `SELECT count(*) FROM item WHERE ref_key = ? AND ref = ?`, base.RefKey(base.MailRef(m.ID)), base.MailRef(m.ID)).Scan(&seen); err != nil || seen > 0 {
 				return err
 			}
 		}
@@ -770,27 +513,27 @@ func (e *Engine) take(ctx context.Context, b *supportBox, m Message, guarded boo
 		made := k == nil
 		if made {
 			subject := strings.TrimSpace(marker.ReplaceAllString(replied.ReplaceAllString(m.Subject, ""), ""))
-			values := map[string]any{"subject": cut(cmp.Or(subject, "(no subject)"), 255), "description": cut(text, 32<<10), "origin": "Email", "contact_id": contact, "parent_id": parent}
+			values := map[string]any{"subject": base.Cut(cmp.Or(subject, "(no subject)"), 255), "description": base.Cut(text, 32<<10), "origin": "Email", "contact_id": contact, "parent_id": parent}
 			if values["account_id"], err = w.accountOf(contact); err != nil {
 				return err
 			}
-			if b.team.Valid {
-				values["owner_team_id"] = b.team.Int64
-			} else if b.user.Valid {
-				values["owner_id"] = b.user.Int64
+			if b.Team.Valid {
+				values["owner_team_id"] = b.Team.Int64
+			} else if b.User.Valid {
+				values["owner_id"] = b.User.Int64
 			}
 			if contact == nil {
-				values["supplied_email"], values["supplied_name"] = base.Nullable(m.From), cut(m.Name, 255)
+				values["supplied_email"], values["supplied_name"] = base.Nullable(m.From), base.Cut(m.Name, 255)
 			}
 			id, err := w.Create("case", values)
 			if err != nil {
 				return err
 			}
-			if err := w.Exec(`UPDATE support_case SET mailbox_id = ?, customer_replied_at = ? WHERE id = ?`, b.id, m.Date.UTC().Format(base.Stamp), id); err != nil {
+			if err := w.Exec(`UPDATE support_case SET mailbox_id = ?, customer_replied_at = ? WHERE id = ?`, b.ID, m.Date.UTC().Format(base.Stamp), id); err != nil {
 				return err
 			}
-			if b.team.Valid && b.give.Valid {
-				if _, _, err := w.give(id, b.team.Int64, b.give.String, turn{mailbox: b.id}); err != nil {
+			if b.Team.Valid && b.give.Valid {
+				if _, _, err := w.give(id, b.Team.Int64, b.give.String, turn{mailbox: b.ID}); err != nil {
 					return err
 				}
 			}
@@ -821,8 +564,8 @@ func (e *Engine) take(ctx context.Context, b *supportBox, m Message, guarded boo
 		if strings.EqualFold(strings.TrimSpace(replied.ReplaceAllString(marker.ReplaceAllString(subject, ""), "")), k.subject) {
 			subject = ""
 		}
-		item, err := w.say(into, said{kind: "email", direction: "in", public: true, at: m.Date.UTC().Format(base.Stamp), subject: cut(subject, 255), ref: ref(m.ID),
-			replyTo: ref(m.InReplyTo), mailbox: b.id, files: len(files) > 0, body: text, from: from, to: to, cc: cc})
+		item, err := w.say(into, said{kind: "email", direction: "in", public: true, at: m.Date.UTC().Format(base.Stamp), subject: base.Cut(subject, 255), ref: base.MailRef(m.ID),
+			replyTo: base.MailRef(m.InReplyTo), mailbox: b.ID, files: len(files) > 0, body: text, from: from, to: to, cc: cc})
 		if err != nil {
 			return err
 		}
@@ -910,23 +653,6 @@ func (e *Engine) unstage(files []arrived) {
 // disk the records share.
 const mailFilesMost = 200 << 20
 
-func ref(id string) string {
-	if id = strings.TrimSpace(id); id == "" {
-		return ""
-	}
-	if !strings.HasPrefix(id, "<") {
-		id = "<" + id + ">"
-	}
-	return "rfc822:" + id
-}
-
-func cut(s string, n int) string {
-	if len(s) > n {
-		return s[:n]
-	}
-	return s
-}
-
 // threadOf is the case a message answers: by the mail's own headers, then by the marker in
 // its subject. A reply joins only a case its sender is already on (the customer, or someone on
 // its mail), so a forged header joins nothing.
@@ -937,7 +663,7 @@ func (w *work) threadOf(m Message, from int64) (*kase, error) {
 		ids = append(ids, m.References[i])
 	}
 	for _, id := range ids {
-		r := ref(id)
+		r := base.MailRef(id)
 		if r == "" {
 			continue
 		}
@@ -1011,7 +737,7 @@ func (w *work) customer(address, name string, person sql.NullInt64) (any, error)
 		if last == "" {
 			first, last = "", cmp.Or(first, strings.SplitN(address, "@", 2)[0])
 		}
-		values := map[string]any{"first_name": base.Nullable(first), "last_name": cut(last, 80), "email": address, "source": nil}
+		values := map[string]any{"first_name": base.Nullable(first), "last_name": base.Cut(last, 80), "email": address, "source": nil}
 		var account int64
 		if err := w.Tx.QueryRowContext(w.Ctx, `SELECT account_id FROM account_domain WHERE domain = ?`, domain).Scan(&account); err == nil {
 			values["account_id"] = account
@@ -1094,17 +820,17 @@ func (e *Engine) sendMail(ctx context.Context, j *base.Job) error {
 		if b == nil {
 			continue
 		}
-		box, err := e.open(ctx, b)
-		if err == errReconnect {
+		box, err := e.OpenBox(ctx, b.Box)
+		if err == base.ErrReconnect {
 			continue
 		} else if err != nil {
 			return err
 		}
-		m := Message{From: b.address, Subject: strings.Join(strings.Fields(o.subject), " "), Text: o.body, Date: e.Now(), Headers: map[string]string{"X-Loop": b.address, "Auto-Submitted": "no"}}
+		m := Message{From: b.Address, Subject: strings.Join(strings.Fields(o.subject), " "), Text: o.body, Date: e.Now(), Headers: map[string]string{"X-Loop": b.Address, "Auto-Submitted": "no"}}
 		json.Unmarshal([]byte(o.to), &m.To)
 		json.Unmarshal([]byte(o.cc), &m.Cc)
 		json.Unmarshal([]byte(o.bcc), &m.Bcc)
-		if b.purpose == "personal" {
+		if b.Kind == "personal" {
 			m.Headers = map[string]string{}
 		}
 		var id string
@@ -1129,7 +855,7 @@ func (e *Engine) sendMail(ctx context.Context, j *base.Job) error {
 			}
 			m.Headers["List-Unsubscribe"], m.Headers["List-Unsubscribe-Post"] = "<"+link+">", "List-Unsubscribe=One-Click"
 		}
-		m.ID = cmp.Or(strings.TrimPrefix(id, "rfc822:"), messageID(b.address))
+		m.ID = cmp.Or(strings.TrimPrefix(id, "rfc822:"), base.MessageID(b.Address))
 		m.InReplyTo = strings.TrimPrefix(o.ref, "rfc822:")
 		var files []int64
 		json.Unmarshal([]byte(o.files), &files)
@@ -1138,7 +864,7 @@ func (e *Engine) sendMail(ctx context.Context, j *base.Job) error {
 			if err != nil {
 				continue
 			}
-			m.Files = append(m.Files, Attachment{info.Name, info.Size, func() (io.ReadCloser, error) { return e.OpenFile(info) }})
+			m.Files = append(m.Files, Attachment{Name: info.Name, Size: info.Size, Open: func() (io.ReadCloser, error) { return e.OpenFile(info) }})
 		}
 		state, delivery, problem := "sent", "sent", ""
 		var sent any = e.Stamp()
@@ -1150,7 +876,7 @@ func (e *Engine) sendMail(ctx context.Context, j *base.Job) error {
 		}
 		if err != nil {
 			state, delivery, problem, sent = "waiting", "waiting", err.Error(), nil
-			if o.tries >= 4 || err == errReconnect {
+			if o.tries >= 4 || err == base.ErrReconnect {
 				state, delivery = "failed", "failed"
 			}
 		}
@@ -1164,8 +890,8 @@ func (e *Engine) sendMail(ctx context.Context, j *base.Job) error {
 		}
 		if o.item.Valid {
 			// The system may send it with a Message-ID of its own: that is what a reply names.
-			if went != "" && "rfc822:"+went != ref(m.ID) {
-				if _, err := e.DB().ExecContext(ctx, `UPDATE item SET ref = ?1, ref_key = ?2 WHERE id = ?3 AND NOT EXISTS (SELECT 1 FROM item WHERE ref_key = ?2)`, ref(went), base.RefKey(ref(went)), o.item.Int64); err != nil {
+			if went != "" && "rfc822:"+went != base.MailRef(m.ID) {
+				if _, err := e.DB().ExecContext(ctx, `UPDATE item SET ref = ?1, ref_key = ?2 WHERE id = ?3 AND NOT EXISTS (SELECT 1 FROM item WHERE ref_key = ?2)`, base.MailRef(went), base.RefKey(base.MailRef(went)), o.item.Int64); err != nil {
 					return err
 				}
 			}
@@ -1243,8 +969,9 @@ func (e *Engine) Release(ctx context.Context, v *base.Viewer, id int64) error {
 		return base.CmpErr(base.Ignore(err, sql.ErrNoRows), refuse(404, "There's no such held mail."))
 	}
 	m.ID, m.InReplyTo, m.Date = strings.TrimPrefix(refText.String, "rfc822:"), strings.TrimPrefix(replyTo.String, "rfc822:"), instant(received)
+	var lost []string
 	if dropped != "" {
-		m.notKept = strings.Split(dropped, "\n")
+		lost = strings.Split(dropped, "\n")
 	}
 	b, err := e.supportBox(ctx, box)
 	if err != nil {
@@ -1256,7 +983,7 @@ func (e *Engine) Release(ctx context.Context, v *base.Viewer, id int64) error {
 	if _, err := e.DB().ExecContext(ctx, `UPDATE endpoint SET is_blocked = 0 WHERE kind = 'email' AND address = ?`, m.From); err != nil {
 		return err
 	}
-	if err := e.take(ctx, b, m, false); err != nil {
+	if err := e.take(ctx, b, m, false, lost...); err != nil {
 		return err
 	}
 	_, err = e.DB().ExecContext(ctx, `DELETE FROM suspended_mail WHERE id = ?`, id)

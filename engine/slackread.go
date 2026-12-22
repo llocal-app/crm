@@ -135,7 +135,7 @@ func (p *slackPeople) get(ctx context.Context, id string) (*slackUser, error) {
 		return nil, err
 	}
 	g := got.User
-	u := &slackUser{id: id, team: g.Team, email: strings.ToLower(strings.TrimSpace(g.Profile.Email)), name: cut(cmp.Or(g.Profile.Real, g.Real, g.Profile.Display, g.Name), 255),
+	u := &slackUser{id: id, team: g.Team, email: strings.ToLower(strings.TrimSpace(g.Profile.Email)), name: base.Cut(cmp.Or(g.Profile.Real, g.Real, g.Profile.Display, g.Name), 255),
 		bot: g.Bot || id == "USLACKBOT", gone: g.Deleted}
 	u.outside = g.Stranger || g.Guest || g.SingleSeat || g.Team != "" && g.Team != p.team
 	if !base.EmailForm.MatchString(u.email) {
@@ -190,7 +190,7 @@ func (e *Engine) slackWatch(ctx context.Context, j *base.Job) error {
 				}
 				if _, err := e.DB().ExecContext(ctx, `INSERT INTO slack_channel (id, kind, name, is_private, is_member, seen_at) VALUES (?, ?, ?, ?, ?, ?)
 					ON CONFLICT (id) DO UPDATE SET kind = excluded.kind, name = excluded.name, is_private = excluded.is_private, is_member = excluded.is_member, seen_at = excluded.seen_at`,
-					c.ID, kind, cut(c.Name, 255), c.Private || c.Group, c.Member, now); err != nil {
+					c.ID, kind, base.Cut(c.Name, 255), c.Private || c.Group, c.Member, now); err != nil {
 					return err
 				}
 			}
@@ -601,17 +601,17 @@ func (r *slackReader) keep(ctx context.Context, m slackMsg, thread string) (int6
 	if item != 0 {
 		// Seen again: what it says now, if it was edited there.
 		return item, e.write(ctx, &base.Viewer{Admin: true, Through: "slack"}, func(w *work) error {
-			if err := w.Exec(`UPDATE slack_message SET pass = ? WHERE item_id = ?`, room.pass, item); err != nil || body == cut(text, 32<<10) && attached == files {
+			if err := w.Exec(`UPDATE slack_message SET pass = ? WHERE item_id = ?`, room.pass, item); err != nil || body == base.Cut(text, 32<<10) && attached == files {
 				return err
 			}
 			w.Events = append(w.Events, base.Event{Object: "activity", ID: item})
-			if err := w.Exec(`UPDATE item SET body = ?, attached = ?, has_attachments = ? WHERE id = ?`, cut(text, 32<<10), files, files != "[]", item); err != nil {
+			if err := w.Exec(`UPDATE item SET body = ?, attached = ?, has_attachments = ? WHERE id = ?`, base.Cut(text, 32<<10), files, files != "[]", item); err != nil {
 				return err
 			}
 			if err := w.Exec(`UPDATE item SET updated_at = ? WHERE id = ?`, w.Now, item); err != nil {
 				return err
 			}
-			return w.Exec(`UPDATE item_search SET body = trim((SELECT subject FROM conversation WHERE id = (SELECT conversation_id FROM item WHERE id = ?1)) || ' ' || ?2) WHERE rowid = ?1`, item, cut(text, 32<<10))
+			return w.Exec(`UPDATE item_search SET body = trim((SELECT subject FROM conversation WHERE id = (SELECT conversation_id FROM item WHERE id = ?1)) || ' ' || ?2) WHERE rowid = ?1`, item, base.Cut(text, 32<<10))
 		})
 	}
 	if strings.TrimSpace(text) == "" && files == "[]" {
@@ -702,7 +702,7 @@ func (r *slackReader) keep(ctx context.Context, m slackMsg, thread string) (int6
 				subject = strings.Join(strings.Split(regexp.MustCompile(`^mpdm-|-[0-9]+$`).ReplaceAllString(room.name, ""), "--"), ", ")
 			}
 			if err := w.Tx.QueryRowContext(w.Ctx, `INSERT INTO conversation (kind, subject, private_user_id, thread_ref, held_until, created_at) VALUES ('chat', ?, ?, ?, ?, ?) RETURNING id`,
-				cut(subject, 255), private, threadRef, held, w.Now).Scan(&id); err != nil {
+				base.Cut(subject, 255), private, threadRef, held, w.Now).Scan(&id); err != nil {
 				return err
 			}
 		} else if !strangers || !speaks {
@@ -727,7 +727,7 @@ func (r *slackReader) keep(ctx context.Context, m slackMsg, thread string) (int6
 		if speaks {
 			direction = "in"
 		}
-		if item, err = w.say(id, said{kind: "chat", direction: direction, public: true, at: at.Format(base.Stamp), ref: ref, body: cut(text, 32<<10), files: files != "[]", attached: files, from: from}); err != nil || item == 0 {
+		if item, err = w.say(id, said{kind: "chat", direction: direction, public: true, at: at.Format(base.Stamp), ref: ref, body: base.Cut(text, 32<<10), files: files != "[]", attached: files, from: from}); err != nil || item == 0 {
 			return err
 		}
 		if err := w.Exec(`UPDATE item SET url = ? WHERE id = ?`, link, item); err != nil {
@@ -823,9 +823,9 @@ func (r *slackReader) files(m slackMsg) string {
 	for _, f := range m.Files[:min(len(m.Files), 50)] {
 		link := ""
 		if u, err := url.Parse(f.Permalink); err == nil && u.Scheme == "https" && (u.Hostname() == "slack.com" || strings.HasSuffix(u.Hostname(), ".slack.com")) {
-			link = cut(f.Permalink, 2000)
+			link = base.Cut(f.Permalink, 2000)
 		}
-		out = append(out, one{cut(strings.Join(strings.Fields(cmp.Or(f.Name, f.Title)), " "), 255), max(f.Size, 0), link})
+		out = append(out, one{base.Cut(strings.Join(strings.Fields(cmp.Or(f.Name, f.Title)), " "), 255), max(f.Size, 0), link})
 	}
 	raw, _ := json.Marshal(out)
 	return string(raw)
@@ -929,7 +929,7 @@ func (e *Engine) TieSlack(ctx context.Context, v *base.Viewer, channel string, t
 			return err
 		}
 		w.Events = append(w.Events, base.Event{Object: "connection", ID: 0})
-		return w.Audit("connection", "changed", "slack #"+name, map[string]any{"account_id": account, "reason": reason, "why": cut(strings.TrimSpace(t.Reason), 500)})
+		return w.Audit("connection", "changed", "slack #"+name, map[string]any{"account_id": account, "reason": reason, "why": base.Cut(strings.TrimSpace(t.Reason), 500)})
 	}); err != nil {
 		return nil, err
 	}

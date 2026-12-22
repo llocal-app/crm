@@ -34,6 +34,8 @@ type registry struct {
 	tallies      []tally
 	earned       map[string]string
 	hoursUse     HoursUse
+	systems      []*System
+	boxJoined    []func(*Work, *Box) error
 }
 
 func newRegistry() registry {

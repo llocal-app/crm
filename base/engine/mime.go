@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"crypto/rand"
 	"encoding/base64"
 	"fmt"
 	"html"
@@ -43,8 +42,8 @@ var (
 	newlines = map[string]bool{"<br>": true, "<br/>": true, "<br />": true, "</p>": true, "</div>": true, "</li>": true}
 )
 
-// htmlText is the words of a formatted mail, as plain text.
-func htmlText(body string) string {
+// HTMLText is the words of a formatted mail, as plain text.
+func HTMLText(body string) string {
 	text := tags.ReplaceAllStringFunc(body, func(t string) string {
 		if newlines[strings.ToLower(t)] {
 			return "\n"
@@ -53,8 +52,6 @@ func htmlText(body string) string {
 	})
 	return strings.TrimSpace(blank.ReplaceAllString(html.UnescapeString(text), "\n\n"))
 }
-
-func randomID() string { return strings.ToLower(rand.Text()) }
 
 // header makes a header's value safe to write: one line, words outside ASCII encoded.
 func header(v string) string {

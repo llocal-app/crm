@@ -23,17 +23,14 @@ app/setup.go                                 3
 engine/booking.go                        33
 engine/chat.go                           10
 engine/compose.go                        45
-engine/connect.go                        24
 engine/erase.go                          3
 engine/flowcase.go                       1
 engine/flowmail.go                       5
 engine/flowtell.go                       5
-engine/google.go                         1
 engine/knowledge.go                      4
 engine/macro.go                          21
 engine/mail.go                           14
 engine/match.go                          2
-engine/microsoft.go                      1
 engine/practice.go                       5
 engine/public.go                         8
 engine/pull_hubspot.go                   3

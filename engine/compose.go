@@ -371,7 +371,7 @@ func (w *work) compose(to, cc []string, subject, body string, files []int64, con
 		return 0, err
 	}
 	if conversation == 0 {
-		if err := w.Tx.QueryRowContext(w.Ctx, `INSERT INTO conversation (kind, subject, created_at) VALUES ('email', ?, ?) RETURNING id`, cut(strings.Join(strings.Fields(subject), " "), 255), w.Now).Scan(&conversation); err != nil {
+		if err := w.Tx.QueryRowContext(w.Ctx, `INSERT INTO conversation (kind, subject, created_at) VALUES ('email', ?, ?) RETURNING id`, base.Cut(strings.Join(strings.Fields(subject), " "), 255), w.Now).Scan(&conversation); err != nil {
 			return 0, err
 		}
 	}
@@ -411,7 +411,7 @@ func (w *work) compose(to, cc []string, subject, body string, files []int64, con
 	if err != nil {
 		return 0, err
 	}
-	item, err := w.say(conversation, said{kind: "email", direction: "out", public: true, at: w.Now, ref: "rfc822:" + messageID(from), replyTo: replyRef, mailbox: box, delivery: "waiting",
+	item, err := w.say(conversation, said{kind: "email", direction: "out", public: true, at: w.Now, ref: "rfc822:" + base.MessageID(from), replyTo: replyRef, mailbox: box, delivery: "waiting",
 		files: len(files) > 0, body: body, from: sender, to: toEnds, cc: ccEnds})
 	if err != nil {
 		return 0, err
@@ -675,7 +675,7 @@ func (e *Engine) SaveToRecord(ctx context.Context, v *base.Viewer, item, record 
 	if b == nil {
 		return nil, refuse(409, "Your mailbox isn't connected: connect it again to save its mail.")
 	}
-	mb, err := e.open(ctx, b)
+	mb, err := e.OpenBox(ctx, b.Box)
 	if err != nil {
 		return nil, err
 	}
@@ -689,7 +689,7 @@ func (e *Engine) SaveToRecord(ctx context.Context, v *base.Viewer, item, record 
 			return '-'
 		}
 		return r
-	}, cut(cmp.Or(strings.TrimSpace(subject), "Message"), 100)) + ".eml"
+	}, base.Cut(cmp.Or(strings.TrimSpace(subject), "Message"), 100)) + ".eml"
 	return e.AddFile(ctx, v, e.objectOf(ctx, record), record, name, io.LimitReader(raw, base.FileMost+1))
 }
 
@@ -745,7 +745,7 @@ func (e *Engine) AnswerOffer(ctx context.Context, v *base.Viewer, endpoint int64
 		if last == "" {
 			first, last = "", cmp.Or(first, strings.SplitN(o.Address, "@", 2)[0])
 		}
-		if id, err = e.Create(ctx, v, "contact", map[string]any{"first_name": base.Nullable(first), "last_name": cut(last, 80), "email": o.Address, "account_id": o.Account}); err != nil {
+		if id, err = e.Create(ctx, v, "contact", map[string]any{"first_name": base.Nullable(first), "last_name": base.Cut(last, 80), "email": o.Address, "account_id": o.Account}); err != nil {
 			return 0, err
 		}
 	}
