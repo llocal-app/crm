@@ -50,7 +50,7 @@ func (a *App) Tool(route string, t kit.Tool) {
 func (a *App) Alias(tool, old string) { a.aliases[tool] = old }
 
 func (a *App) worded(t kit.Tool) kit.Tool {
-	say := strings.NewReplacer("{app}", i18n.App.String(), "{name}", a.Name, "{roles}", a.roleNames(", "), "{objects}", a.objectNames(), "{homes}", strings.Join(a.homes(), " or ")).Replace
+	say := strings.NewReplacer("{app}", i18n.App.String(), "{name}", a.Name, "{roles}", a.roleNames(), "{objects}", a.objectNames(), "{homes}", strings.Join(a.homes(), " or ")).Replace
 	if add, ok := a.adds[t.Name]; ok {
 		t.Description += " " + add.says
 		if schema, some := t.Input.(json.RawMessage); some || len(add.args) > 0 {
@@ -71,12 +71,12 @@ type more struct {
 	args []string
 }
 
-func (a *App) roleNames(between string) string {
+func (a *App) roleNames() string {
 	names := make([]string, len(a.roles))
 	for i, r := range a.roles {
 		names[i] = r.Name
 	}
-	return strings.Join(names, between)
+	return strings.Join(names, ", ")
 }
 
 func (a *App) objectNames() string {
