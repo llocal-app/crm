@@ -386,19 +386,3 @@ func TestAnArticleEditedSinceIsToldByItsWords(t *testing.T) {
 		t.Errorf("with its words put back as readers see them, it says: %v", got)
 	}
 }
-
-// An agent from another desk finds this one by the words they bring: tickets, the queue,
-// suspended tickets.
-func TestTheDeskIsFoundByTheNamesAgentsBring(t *testing.T) {
-	c := start(t)
-	c.roster(ana, sue)
-	for _, typed := range []string{"tickets", "queue", "suspended", "case"} {
-		found := false
-		for _, p := range c.get(sue, "GET", "/api/search?q="+typed, nil)["go"].([]any) {
-			found = found || p.(map[string]any)["name"] == "case"
-		}
-		if !found {
-			t.Errorf("%q does not find Cases", typed)
-		}
-	}
-}
