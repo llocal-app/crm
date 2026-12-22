@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/llocal-app/crm/i18n"
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 // Each run of a company's own AI agent filling company data, as its page shows it: who asked,

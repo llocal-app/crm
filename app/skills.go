@@ -15,8 +15,8 @@ import (
 	"github.com/go-chi/chi/v5"
 	"llocal.app/kit"
 
+	"github.com/llocal-app/crm/base/i18n"
 	"github.com/llocal-app/crm/engine"
-	"github.com/llocal-app/crm/i18n"
 )
 
 // The skills a company's own AI agent follows to set the CRM up (skills/, in the open SKILL.md

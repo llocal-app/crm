@@ -14,8 +14,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/llocal-app/crm/formula"
-	"github.com/llocal-app/crm/i18n"
+	"github.com/llocal-app/crm/base/formula"
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 // What Setup asks beyond making and changing fields and objects: what waits in its bin and

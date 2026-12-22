@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/llocal-app/crm/i18n"
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 // An Ask holds the change that set its flow off. When a change to a record would start a

@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/llocal-app/crm/i18n"
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 // A run is a row worked a step at a time by the job runner. Each step is one transaction:

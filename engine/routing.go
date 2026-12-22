@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/llocal-app/crm/formula"
-	"github.com/llocal-app/crm/i18n"
+	"github.com/llocal-app/crm/base/formula"
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 // Routing: what Zendesk calls skills-based and omnichannel routing, and Salesforce Omni-Channel

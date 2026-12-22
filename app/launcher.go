@@ -4,8 +4,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/llocal-app/crm/base/i18n"
 	"github.com/llocal-app/crm/engine"
-	"github.com/llocal-app/crm/i18n"
 )
 
 // place is somewhere "Search or go to" can take a person: an object's list, an app, a page

@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/llocal-app/crm/i18n"
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 // Activity capture: one decision before every automatic write of a person's mail, their

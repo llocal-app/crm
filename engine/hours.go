@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/llocal-app/crm/i18n"
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 // Business hours, for an Admin: the schedules the company keeps, each a name, a time zone, a

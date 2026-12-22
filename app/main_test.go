@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 // TestMain runs the tests from the repository's root, where the files they read live, and gives
@@ -27,5 +29,6 @@ func TestMain(m *testing.M) {
 	})
 	integrationsGuide, _ = os.ReadFile("docs/INTEGRATIONS.md")
 	figtree, _ = os.ReadFile("web/src/styles/fonts/figtree-latin.woff2")
+	i18n.Lay(root)
 	os.Exit(m.Run())
 }

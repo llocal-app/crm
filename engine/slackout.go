@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/llocal-app/crm/i18n"
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 // Slack out: every message the CRM posts goes through post, which keeps a line of the alert log

@@ -11,10 +11,10 @@ import (
 
 	"modernc.org/sqlite"
 
-	"github.com/llocal-app/crm/formula"
+	"github.com/llocal-app/crm/base/formula"
 )
 
-// This file is the engine's whole dealing with the formula language (docs/FORMULAS.md): what it
+// This file is the engine's whole dealing with the formula language (base/formula/FORMULAS.md): what it
 // tells it of the catalog, and how it hands it a record's values.
 
 type (

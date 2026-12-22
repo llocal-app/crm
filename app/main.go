@@ -18,20 +18,23 @@ import (
 	"llocal.app/kit"
 	"llocal.app/kit/recipe"
 
+	"github.com/llocal-app/crm/base/i18n"
 	"github.com/llocal-app/crm/engine"
 )
 
 // Assets are the files the binary carries, which the root package embeds: the skills folder
-// (rooted at skills/), docs/INTEGRATIONS.md and the help pages' font.
+// (rooted at skills/), docs/INTEGRATIONS.md, the help pages' font and the catalogs (i18n/<lang>.json).
 type Assets struct {
 	Skills       fs.FS
 	Integrations []byte
 	Figtree      []byte
+	Words        fs.FS
 }
 
 // Run is the CRM's server.
 func Run(a Assets) {
 	skillTree, integrationsGuide, figtree = a.Skills, a.Integrations, a.Figtree
+	i18n.Lay(a.Words)
 	// A formula's SQL reading calls functions of the formula package: SQLite is given them
 	// before the kit opens the database.
 	engine.Register()

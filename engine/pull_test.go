@@ -24,7 +24,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/llocal-app/crm/bundle"
+	"github.com/llocal-app/crm/base/bundle"
 )
 
 // The pulls, each from a fake of its system written from the system's own documents: the

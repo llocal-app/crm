@@ -15,8 +15,8 @@ import (
 
 	"llocal.app/kit"
 
+	"github.com/llocal-app/crm/base/i18n"
 	"github.com/llocal-app/crm/engine"
-	"github.com/llocal-app/crm/i18n"
 )
 
 // The pages a company's customers see, on the open path /help that llocal.json names: the

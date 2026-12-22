@@ -37,7 +37,17 @@ type sheet struct {
 	rows    func(each func(row int64, cells []string) error) error
 }
 
+// NewSpreadsheet is one with no sheets yet, for a reader that adds them.
+func NewSpreadsheet(m Manifest) *Spreadsheet {
+	return &Spreadsheet{m: m, sheets: map[string]*sheet{}}
+}
+
 func (s *Spreadsheet) About() *Manifest { return &s.m }
+
+// Rows hands on a sheet's rows as they are written, its headers first.
+func (s *Spreadsheet) Rows(sheet string, each func(row int64, cells []string) error) error {
+	return s.sheets[sheet].rows(each)
+}
 
 const (
 	mostColumns = 500
@@ -49,13 +59,13 @@ const (
 // Sheets reads a spreadsheet: name says which kind (.csv, .tsv, .txt or .xlsx). source is what
 // its rows' keys start with, so a second run of the same file finds the first's records.
 func Sheets(name, source string, r io.ReaderAt, size int64) (*Spreadsheet, error) {
-	s := &Spreadsheet{m: Manifest{Version: Version, Source: source, Name: name}, sheets: map[string]*sheet{}}
+	s := NewSpreadsheet(Manifest{Version: Version, Source: source, Name: name})
 	ext := strings.ToLower(path.Ext(name))
 	base := strings.TrimSuffix(path.Base(strings.ReplaceAll(name, `\`, "/")), path.Ext(name))
 	switch ext {
 	case ".csv", ".tsv", ".txt":
 		open := func() io.Reader { return io.NewSectionReader(r, 0, size) }
-		if err := s.add(sheetName(base), func(each func(int64, []string) error) error { return readCSV(open(), each) }); err != nil {
+		if err := s.Add(sheetName(base), func(each func(int64, []string) error) error { return ReadCSV(open(), each) }); err != nil {
 			return nil, err
 		}
 	case ".xlsx", ".xlsm":
@@ -64,7 +74,7 @@ func Sheets(name, source string, r io.ReaderAt, size int64) (*Spreadsheet, error
 			return nil, err
 		}
 		for _, sh := range book.sheets {
-			if err := s.add(sheetName(sh.name), func(each func(int64, []string) error) error { return book.rows(sh, each) }); err != nil {
+			if err := s.Add(sheetName(sh.name), func(each func(int64, []string) error) error { return book.rows(sh, each) }); err != nil {
 				return nil, err
 			}
 		}
@@ -90,8 +100,8 @@ func sheetName(name string) string {
 	return name
 }
 
-// add reads a sheet once: its headers, how many rows, and the type each column's values have.
-func (s *Spreadsheet) add(name string, rows func(each func(int64, []string) error) error) error {
+// Add reads a sheet once: its headers, how many rows, and the type each column's values have.
+func (s *Spreadsheet) Add(name string, rows func(each func(int64, []string) error) error) error {
 	for s.sheets[name] != nil {
 		name += " 2"
 	}
@@ -103,7 +113,7 @@ func (s *Spreadsheet) add(name string, rows func(each func(int64, []string) erro
 			if blank(cells) {
 				return nil
 			}
-			sh.headers = headers(cells)
+			sh.headers = Headers(cells)
 			guess = make([]*judge, len(sh.headers))
 			for i := range guess {
 				guess[i] = &judge{}
@@ -145,7 +155,8 @@ func (s *Spreadsheet) add(name string, rows func(each func(int64, []string) erro
 	return nil
 }
 
-func headers(cells []string) []string {
+// Headers are a header row's names, each made one of its own.
+func Headers(cells []string) []string {
 	out := make([]string, len(cells))
 	seen := map[string]bool{}
 	for i, c := range cells {
@@ -229,8 +240,8 @@ func (s *Spreadsheet) Lines(object string, from int64, each func(n int64, l Line
 	})
 }
 
-// readCSV reads CSV rows, each numbered by the line of the file it starts on, whichever of comma, semicolon or tab it is split by.
-func readCSV(r io.Reader, each func(int64, []string) error) error {
+// ReadCSV reads CSV rows, each numbered by the line of the file it starts on, whichever of comma, semicolon or tab it is split by.
+func ReadCSV(r io.Reader, each func(int64, []string) error) error {
 	in := bufio.NewReaderSize(r, 64<<10)
 	head, _ := in.Peek(4096)
 	head = bytes.TrimPrefix(head, []byte("\ufeff"))

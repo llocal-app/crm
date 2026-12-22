@@ -10,8 +10,9 @@ Read before you change anything:
 
 - `docs/SCHEMA.md`: every table, column, index and constraint, and why. The database is the
   foundation. A change to a table changes `docs/SCHEMA.md` in the same commit.
-- `docs/FORMULAS.md`: the one formula language (formula fields, validation rules, conditions).
+- `base/formula/FORMULAS.md`: the one formula language (formula fields, validation rules, conditions).
 - `DESIGN.md`: the kit's design system, which every screen is made of.
+- `base/AGENTS.md`: what is the foundation's, which other apps are built on, and what is the CRM's.
 - `docs/PROOF.md`: what was measured before the schema was written, and how.
 
 ## Three rules
@@ -84,10 +85,11 @@ Read before you change anything:
   `report.go` answers a report (groups two by one, figures, one related object, the stays in
   each stage) with the same builder; `reports.go` keeps reports and dashboards, exports and
   sends them, and `readymade.go` holds the ones every CRM starts with.
-- `formula/`: the formula language, as `docs/FORMULAS.md` specifies it.
-- `bundle/`: the move's file, as `docs/IMPORT.md` describes it: a bundle read as hostile and written
-  as it goes, and CSV and XLSX read into the same shape. The engine's `import.go`, `importmap.go`,
-  `load.go`, `check.go` and `export.go` stage, map, load, check, undo and export it.
+- `base/`: the foundation, a Go module of its own that `go.mod` replaces with this folder.
+  `base/formula/` is the formula language. `base/bundle/` is the move's file, as `docs/IMPORT.md`
+  describes it: a bundle read as hostile and written as it goes, and CSV and XLSX read into the
+  same shape; `dataexport/` reads Salesforce's Data Export into it. The engine's `import.go`,
+  `importmap.go`, `load.go`, `check.go` and `export.go` stage, map, load, check, undo and export it.
 - `main.go`, `live.go`: the kit's start and the stream that tells open pages what changed,
   each page only of what its person may read.
 - `api.go`: registers every endpoint, under `/api/`, none written for one object. Answer 400
@@ -97,8 +99,8 @@ Read before you change anything:
 - `access.go`: Setup's Access screen, its audit, and a person's own settings. `languages.go`:
   which language a person or a customer reads. `people.go`
   also lets an Admin read the CRM as a role sees it (`?as_role=sales`).
-- `i18n/`: the catalogs (`en.json` extracted from the code, one file a language) and the Go
-  that says a message in a language; `web/src/app/i18n.ts` is the screens' side of it.
+- `i18n/`: the CRM's catalogs (`en.json` extracted from the code, one file a language), laid over
+  the foundation's in `base/i18n/`, whose Go says a message in a language; `web/src/app/i18n.ts` is the screens' side of it.
 - `integrations.go`: outside systems, both ways (`docs/INTEGRATIONS.md`): the addresses flows call and
   each call's log (the engine's `outside.go` and `deliver.go`), addresses that take data in at
   `/in/<token>` (`inbound.go`), and keys for machines (`keys.go`), which call the API at `/api/v1`
@@ -149,9 +151,10 @@ goes through `web/src/app/crm/format.ts`; a layout reads the same from either si
   for words a third longer than English.
 - English uses ’ (never `\'`) so a message can sit in a template. Keys are
   `area.thing` in lower case; one key says one sentence everywhere.
-- `I18N_WRITE=1 go test -run TestTheCatalog .` extracts the English into `i18n/en.json`.
-  `TestNoWordsOutsideTheCatalog` fails on words written outside it, except in the files
-  `i18n/unconverted.txt` lists, which may only shrink.
+- `I18N_WRITE=1 go test -run TestTheCatalog ./app` extracts the English: `base/`'s into
+  `base/i18n/en.json`, the rest into `i18n/en.json`. A message both say is the foundation's alone.
+  `TestNoWordsOutsideTheCatalog` fails on words written outside them, except in the files each
+  one's `unconverted.txt` lists, whose words may only get fewer.
 
 ## The look
 
@@ -183,9 +186,9 @@ Angular needs Node 22.22.3 or 24.15 and later.
 
 ```bash
 (cd web && npm ci)
-go vet ./... && go test ./...
+scripts/gate.sh                          # vet, both modules' tests, the web build and the specs; GATE=go, web or e2e for one
 export CRM_SEAL_KEY="$(openssl rand -hex 32)"   # seals tokens and signs customers' links; the same value every start
 go run llocal.app/kit/cmd/llocal-dev     # builds it, and serves it signed in as a test person
-CRM_SEED=/an/empty/folder go test -v -run TestSeed .   # a demo company; it prints how to run it
+CRM_SEED=/an/empty/folder go test -v -run TestSeed ./app   # a demo company; it prints how to run it
 go run llocal.app/kit/cmd/llocal-check . # what llocal checks before each version starts
 ```

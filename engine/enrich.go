@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/llocal-app/crm/i18n"
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 // Company data, filled in by the company's own AI agent from public pages. The CRM has no data

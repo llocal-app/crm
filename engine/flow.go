@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/llocal-app/crm/formula"
-	"github.com/llocal-app/crm/i18n"
+	"github.com/llocal-app/crm/base/formula"
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 // Flows: "when this, if that, then do these". A flow is a name and a switch; what it does is

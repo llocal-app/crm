@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/llocal-app/crm/bundle"
+	"github.com/llocal-app/crm/base/bundle"
 )
 
 // Two systems into one: an account a second source brings (a Zendesk organization) that is one

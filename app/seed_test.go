@@ -35,7 +35,7 @@ import (
 // and ends by printing how to run the app as each of its people (web/e2e/people.json, which
 // names them with their roles):
 //
-//	CRM_SEED=/path/to/an/empty/folder go test -v -run TestSeed .
+//	CRM_SEED=/path/to/an/empty/folder go test -v -run TestSeed ./app
 func TestSeed(t *testing.T) {
 	data := os.Getenv("CRM_SEED")
 	if data == "" {

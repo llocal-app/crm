@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/llocal-app/crm/i18n"
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 // A note, call or meeting deleted from a timeline waits in the Recycle Bin for 30 days, as a

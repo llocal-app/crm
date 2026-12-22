@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/llocal-app/crm/bundle"
+	"github.com/llocal-app/crm/base/bundle"
 )
 
 // Check is what a load is held to: how many of each object came across against what the

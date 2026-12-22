@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/llocal-app/crm/i18n"
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 // How flows start beyond a write, and how a run under way stops: an activity written on a

@@ -15,8 +15,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/llocal-app/crm/bundle"
-	"github.com/llocal-app/crm/i18n"
+	"github.com/llocal-app/crm/base/bundle"
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 // Rebuilding what a move left behind: the company's own agent reads a system's automations,

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/llocal-app/crm/i18n"
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 // Promises (SLA policies) and the holidays, for an Admin. A change to either works the

@@ -13,8 +13,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/llocal-app/crm/bundle"
-	"github.com/llocal-app/crm/i18n"
+	"github.com/llocal-app/crm/base/bundle"
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 // The sample company, for someone who wants to see the CRM working before they move in: a

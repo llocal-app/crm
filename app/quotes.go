@@ -18,8 +18,8 @@ import (
 
 	"llocal.app/kit"
 
+	"github.com/llocal-app/crm/base/i18n"
 	"github.com/llocal-app/crm/engine"
-	"github.com/llocal-app/crm/i18n"
 )
 
 // A quote as a document: one sheet in the company's name, the seller and the buyer, the lines,

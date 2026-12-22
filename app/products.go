@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/llocal-app/crm/base/i18n"
 	"github.com/llocal-app/crm/engine"
-	"github.com/llocal-app/crm/i18n"
 )
 
 // An opportunity's products from a price book, its quotes, and a quote as it prints.

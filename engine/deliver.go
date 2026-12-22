@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/llocal-app/crm/i18n"
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 // A flow's call outside is a delivery, kept with what it sends until the address answers. The

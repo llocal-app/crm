@@ -1,5 +1,5 @@
 {
-  "@": "English, extracted from the code by I18N_WRITE=1 go test -run TestTheCatalog . Never edit it by hand: change the English where it is written.",
+  "@": "English, extracted from the code by I18N_WRITE=1 go test -run TestTheCatalog ./app. Never edit it by hand: change the English where it is written.",
   "about.add_as": "{name} in this deal",
   "about.add_contact": "Add contact",
   "about.add_person": "Add {name} to its people",
@@ -1154,7 +1154,7 @@
   "key.name": "Name the machine that uses it, in 120 characters at most.",
   "key.no_route": "The API has no such route: /api/v1/openapi lists them.",
   "key.none": "There’s no such key.",
-  "key.none_sent": "Send a key from Setup’s API and webhooks as Authorization: Bearer \u003ckey\u003e.",
+  "key.none_sent": "Send a key from Setup’s API and webhooks as Authorization: Bearer <key>.",
   "key.refused": "That key isn’t one of this CRM’s, or it was revoked.",
   "key.role": "Pick the role whose access it has.",
   "key.taken": "Another key has this name.",

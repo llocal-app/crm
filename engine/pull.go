@@ -22,7 +22,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/llocal-app/crm/bundle"
+	"github.com/llocal-app/crm/base/bundle"
 )
 
 // Pulling from another system: the CRM fetches a company's data from Salesforce, HubSpot or

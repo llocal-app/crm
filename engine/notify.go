@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/llocal-app/crm/i18n"
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 // notify puts a line on a colleague's bell. once is what it is about, when they are told of

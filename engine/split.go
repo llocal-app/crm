@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/llocal-app/crm/i18n"
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 // Splitting a case: a second problem a customer raises on an open case becomes a case of its

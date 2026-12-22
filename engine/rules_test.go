@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/llocal-app/crm/bundle"
+	"github.com/llocal-app/crm/base/bundle"
 )
 
 // The cast under the CRM's own rules, beside Ana (Admin, team 1), as people.go hands them

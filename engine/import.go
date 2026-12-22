@@ -20,7 +20,8 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/llocal-app/crm/bundle"
+	"github.com/llocal-app/crm/base/bundle"
+	"github.com/llocal-app/crm/dataexport"
 )
 
 // The move. Every way in (a bundle, a spreadsheet, and later a pull from another system) is
@@ -618,7 +619,7 @@ func (e *Engine) source(r *ImportRun) (bundle.Source, *bundle.Bundle, func(), er
 	}
 	closer := func() { f.Close() }
 	if r.Kind == "salesforce" {
-		x, err := bundle.SalesforceExport(f, info.Size())
+		x, err := dataexport.Read(f, info.Size())
 		if err != nil {
 			closer()
 			return nil, nil, nil, err
@@ -629,7 +630,7 @@ func (e *Engine) source(r *ImportRun) (bundle.Source, *bundle.Bundle, func(), er
 		b, err := bundle.Read(f, info.Size())
 		if err != nil {
 			// A zip of CSV files with no manifest is Salesforce's own Data Export.
-			if x, xerr := bundle.SalesforceExport(f, info.Size()); xerr == nil {
+			if x, xerr := dataexport.Read(f, info.Size()); xerr == nil {
 				return x, nil, closer, nil
 			}
 			closer()
@@ -697,7 +698,7 @@ func (e *Engine) stageJob(ctx context.Context, j *Job) error {
 			return err
 		}
 		kind := r.Kind
-		if _, export := src.(*bundle.Export); export {
+		if _, export := src.(*dataexport.Export); export {
 			kind = "salesforce"
 			// Salesforce names a Data Export by its org (WE_00D…_1.zip), and its Organization.csv
 			// says it too: two orgs' exports are two sources, whose ids may read the same. One
