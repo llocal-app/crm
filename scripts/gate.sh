@@ -9,6 +9,7 @@ root=$PWD part=${GATE:-all} jobs=${JOBS:-4} port=${CRM_PORT:-8046}
 export TZ=America/Denver work CRM_SEAL_KEY='demo-only-seal-key-never-for-real-data-5f3a9c'
 work=$(mktemp -d "${TMPDIR:-/tmp}/gate.XXXX")
 trap 'kill $(cat "$work"/*.pid 2>/dev/null) 2>/dev/null; wait; rm -rf "$work"' EXIT
+export TMPDIR=$work
 
 run() {
   local name=$1 log=$work/$1.log
