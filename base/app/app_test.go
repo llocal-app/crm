@@ -26,7 +26,14 @@ type person struct {
 	owner    bool
 }
 
-func TestAnAppOfBoats(t *testing.T) {
+type harbor struct {
+	*App
+	t   *testing.T
+	key ed25519.PrivateKey
+}
+
+func newHarbor(t *testing.T, more func(*engine.Engine), part func(*App)) *harbor {
+	t.Helper()
 	t.Chdir(t.TempDir())
 	os.MkdirAll("db/migrations", 0o755)
 	if err := tables.Write("db/migrations"); err != nil {
@@ -40,8 +47,10 @@ func TestAnAppOfBoats(t *testing.T) {
 	}
 	engine.Register()
 	k := kit.New()
-	defer k.DB.Close()
-	if _, err := k.DB.Exec(`INSERT INTO _user (id, llocal_id, name, email, is_owner) VALUES (1, 'a', 'Ada', 'a@harbor.example', 1), (2, 'b', 'Bo', 'b@harbor.example', 1)`); err != nil {
+	t.Cleanup(func() { k.DB.Close() })
+	if _, err := k.DB.Exec(`INSERT INTO _user (id, llocal_id, name, email, is_owner) VALUES (1, 'a', 'Ada', 'a@harbor.example', 1), (2, 'b', 'Bo', 'b@harbor.example', 0),
+		(3, 'c', 'Cal', 'c@harbor.example', 0), (4, 'd', 'Dee', 'd@harbor.example', 0); INSERT INTO _group (id, llocal_id, name) VALUES (5, 'yard', 'Yard'); INSERT INTO _user_group VALUES (3, 5);
+		CREATE TABLE sail_plan (id INTEGER PRIMARY KEY, name TEXT NOT NULL, user_id INTEGER REFERENCES _user(id)) STRICT`); err != nil {
 		t.Fatal(err)
 	}
 	boats := func(e *engine.Engine) {
@@ -51,50 +60,61 @@ func TestAnAppOfBoats(t *testing.T) {
 			Objects: []define.Object{{Name: "boat", Label: "Boat", Fields: []define.Field{define.Number("length", "Length"), define.Text("berth", "Berth")}}},
 		})
 	}
-	a, err := Start(Spec{Name: "harbor", Title: "Harbor", Version: "1.0", Engine: []func(*engine.Engine){boats}, Parts: []func(*App){func(a *App) {
-		a.Places(Place{Kind: "app", Name: "harbor", Label: "Harbor"}, Place{Kind: "page", Name: "tides", Label: "Tides"})
-		a.Alias("search", "find_boats")
-		a.Get("/api/tides", a.As(func(v *engine.Viewer, _ *http.Request) (any, error) { return map[string]string{"for": v.Name}, nil }))
-	}}}, k)
+	a, err := Start(Spec{Name: "harbor", Title: "Harbor", Version: "1.0", Engine: []func(*engine.Engine){boats, more}, Parts: []func(*App){part}}, k)
 	if err != nil {
 		t.Fatal(err)
 	}
-	ada, bo := person{"a", "Ada", true}, person{"b", "Bo", true}
-	send := func(who person, agent, method, path string, header map[string]string, body any) string {
-		t.Helper()
-		raw, _ := json.Marshal(body)
-		r := httptest.NewRequest(method, path, strings.NewReader(string(raw)))
-		r.Header.Set(identity.Header, identity.Sign("k", key, identity.Claims{Subject: who.id, Audience: "harbor.example.llocal.app", Agent: agent,
-			Expires: time.Now().Add(time.Minute).Unix(), Name: who.name, Email: who.id + "@harbor.example", Owner: who.owner}))
-		for name, value := range header {
-			r.Header.Set(name, value)
-		}
-		w := httptest.NewRecorder()
-		k.ServeHTTP(w, r)
-		if w.Code >= 300 {
-			t.Fatalf("%s %s: %d %s", method, path, w.Code, w.Body)
-		}
-		return w.Body.String()
+	return &harbor{a, t, key}
+}
+
+var ada, bo, cal, dee = person{"a", "Ada", true}, person{"b", "Bo", false}, person{"c", "Cal", false}, person{"d", "Dee", false}
+
+func (h *harbor) try(who person, agent, method, path string, header map[string]string, body any) (int, string) {
+	raw, _ := json.Marshal(body)
+	r := httptest.NewRequest(method, path, strings.NewReader(string(raw)))
+	r.Header.Set(identity.Header, identity.Sign("k", h.key, identity.Claims{Subject: who.id, Audience: "harbor.example.llocal.app", Agent: agent,
+		Expires: time.Now().Add(time.Minute).Unix(), Name: who.name, Email: who.id + "@harbor.example", Owner: who.owner}))
+	for name, value := range header {
+		r.Header.Set(name, value)
 	}
-	ask := func(who person, method, path string, body any) (out map[string]any) {
-		t.Helper()
-		json.Unmarshal([]byte(send(who, "", method, path, nil, body)), &out)
-		return out
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	return w.Code, w.Body.String()
+}
+
+func (h *harbor) ask(who person, method, path string, body any) (out map[string]any) {
+	h.t.Helper()
+	status, said := h.try(who, "", method, path, nil, body)
+	if status >= 300 {
+		h.t.Fatalf("%s %s: %d %s", method, path, status, said)
 	}
+	json.Unmarshal([]byte(said), &out)
+	return out
+}
+
+func (h *harbor) tool(who person, tool string, arguments map[string]any) string {
+	const version = "2026-07-28"
+	_, said := h.try(who, "Helper", "POST", "/_mcp", map[string]string{"Mcp-Protocol-Version": version, "Mcp-Method": "tools/call", "Mcp-Name": tool},
+		map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": map[string]any{"name": tool, "arguments": arguments, "_meta": map[string]string{"io.modelcontextprotocol/protocolVersion": version}}})
+	return said
+}
+
+func TestAnAppOfBoats(t *testing.T) {
+	a := newHarbor(t, func(*engine.Engine) {}, func(a *App) {
+		a.Places(Place{Kind: "app", Name: "harbor", Label: "Harbor"}, Place{Kind: "page", Name: "tides", Label: "Tides"})
+		a.Alias("search", "find_boats")
+		a.Get("/api/tides", a.As(func(v *engine.Viewer, _ *http.Request) (any, error) { return map[string]string{"for": v.Name}, nil }))
+	})
+	ask, mcp := a.ask, func(tool string, arguments map[string]any) string { return a.tool(ada, tool, arguments) }
 	flow := ask(ada, "POST", "/api/setup/flows", map[string]any{"name": "Berth new boats", "object": "boat", "trigger": "made", "steps": []map[string]any{{"do": "set", "values": map[string]any{"berth": "A1"}}}})
 	ask(ada, "POST", fmt.Sprint("/api/setup/flows/", flow["id"], "/switch"), map[string]any{"on": true})
 	tern := ask(ada, "POST", "/api/records/boat", map[string]any{"values": map[string]any{"name": "Tern", "length": 8}})["id"]
-	for more := true; more; {
+	for more, err := true, error(nil); more; {
 		if more, err = a.E.Work(context.Background()); err != nil {
 			t.Fatal(err)
 		}
 	}
 	ask(ada, "POST", fmt.Sprint("/api/records/boat/", tern, "/activities"), map[string]any{"body": "Bo, see her keel", "mentions": []int{2}})
-	mcp := func(tool string, arguments map[string]any) string {
-		const version = "2026-07-28"
-		return send(ada, "Helper", "POST", "/_mcp", map[string]string{"Mcp-Protocol-Version": version, "Mcp-Method": "tools/call", "Mcp-Name": tool},
-			map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": map[string]any{"name": tool, "arguments": arguments, "_meta": map[string]string{"io.modelcontextprotocol/protocolVersion": version}}})
-	}
 	for _, c := range []struct{ what, got, want string }{
 		{"the flow berthed her", fmt.Sprint(ask(ada, "GET", fmt.Sprint("/api/records/boat/", tern), nil)["berth"]), "A1"},
 		{"a report counts her", fmt.Sprint(ask(ada, "GET", "/api/reports/run?definition="+url.QueryEscape(`{"object": "boat", "values": [{"fn": "sum", "field": "length"}]}`), nil)["totals"]), "values:[8]"},

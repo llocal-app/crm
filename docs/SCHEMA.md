@@ -471,7 +471,7 @@ CREATE TABLE field_link (
 CREATE INDEX field_link_record ON field_link (record_id, field_id);
 ```
 
-### _section, _section_field, _list_view, _tab, _validation_rule
+### _section, _section_field, _list_view, view_columns, _tab, _validation_rule
 
 How an object is laid out and listed. All of it is Setup's and none of it is large.
 
@@ -495,8 +495,8 @@ CREATE TABLE _list_view (
   id              INTEGER PRIMARY KEY,
   object_id       INTEGER NOT NULL REFERENCES _object(id) ON DELETE CASCADE,
   name            TEXT NOT NULL,
-  user_id         INTEGER REFERENCES _user(id),   -- whose it is; NULL: everyone's
-  scope           TEXT NOT NULL DEFAULT 'all',   -- all, mine, my_teams, recent, waiting
+  user_id         INTEGER REFERENCES _user(id),   -- whose it is; NULL: the CRM's own. `share` says who else sees it
+  scope           TEXT NOT NULL DEFAULT 'all',   -- all, mine, my_teams, recent, watched, waiting
   filters         TEXT NOT NULL DEFAULT '[]',     -- JSON: [{"field": <_field.id>, "op": "=", "value": ..}], all of them must hold
   columns         TEXT NOT NULL DEFAULT '[]',     -- JSON: [<_field.id>, ..] in order
   sort            TEXT NOT NULL DEFAULT '[]',     -- JSON: [{"field": <_field.id>, "desc": false}]
@@ -506,7 +506,15 @@ CREATE TABLE _list_view (
   is_standard     INTEGER NOT NULL DEFAULT 0 CHECK (is_standard IN (0, 1)),   -- All, Mine, Recently viewed: made with the object, never removed
   created_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')) CHECK (created_at IS strftime('%Y-%m-%dT%H:%M:%SZ', created_at)),
   updated_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')) CHECK (updated_at IS strftime('%Y-%m-%dT%H:%M:%SZ', updated_at))
-) STRICT;
+, group_field_id INTEGER REFERENCES _field(id)) STRICT;   -- its rows are in groups by it; a lookup to the object itself: each under its parent
+
+CREATE TABLE view_columns (            -- the columns one person wants in a view, in place of the view's
+  user_id       INTEGER NOT NULL REFERENCES _user(id),
+  list_view_id  INTEGER NOT NULL REFERENCES _list_view(id) ON DELETE CASCADE,
+  columns       TEXT NOT NULL,         -- JSON, as _list_view.columns
+  PRIMARY KEY (user_id, list_view_id)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX view_columns_view ON view_columns (list_view_id);
 
 CREATE TABLE _tab (                    -- which objects are tabs, in which app, in what order
   app         TEXT NOT NULL,   -- sales, service
@@ -3450,7 +3458,7 @@ nothing readers see until it is published again. Its categories are the values o
 ## Reports
 
 ```sql
-CREATE TABLE folder (                    -- a shared folder. Something in no folder is its maker's alone
+CREATE TABLE folder (                    -- a heading saved things are listed under
   id    INTEGER PRIMARY KEY,
   kind  TEXT NOT NULL,   -- report, dashboard, email_template
   name  TEXT NOT NULL,
@@ -3486,15 +3494,20 @@ CREATE TABLE dashboard (
   user_id     INTEGER REFERENCES _user(id),
   created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')) CHECK (created_at IS strftime('%Y-%m-%dT%H:%M:%SZ', created_at)),
   updated_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')) CHECK (updated_at IS strftime('%Y-%m-%dT%H:%M:%SZ', updated_at))
-, template TEXT) STRICT;   -- a ready-made dashboard's own name: 'sales', 'support'
+, template TEXT, is_start INTEGER NOT NULL DEFAULT 0 CHECK (is_start IN (0, 1)), period TEXT NOT NULL DEFAULT 'this_quarter') STRICT;
+-- template: a ready-made dashboard's own name, 'sales' or 'support'; is_start: the one everyone
+-- starts with; period: the one it opens with, '' where each tile keeps its own
 CREATE UNIQUE INDEX dashboard_template ON dashboard (template) WHERE template IS NOT NULL;
+CREATE UNIQUE INDEX dashboard_start ON dashboard (is_start) WHERE is_start = 1;
 
 CREATE TABLE dashboard_tile (
   id            INTEGER PRIMARY KEY,
   dashboard_id  INTEGER NOT NULL REFERENCES dashboard(id) ON DELETE CASCADE,
-  report_id     INTEGER NOT NULL REFERENCES report(id) ON DELETE CASCADE,
+  kind          TEXT NOT NULL DEFAULT 'report',   -- the gadget it holds
+  report_id     INTEGER REFERENCES report(id) ON DELETE CASCADE,   -- NULL: another gadget, or a report asked in its settings
+  settings      TEXT NOT NULL DEFAULT '{}',       -- JSON: what the gadget was told
   title         TEXT NOT NULL DEFAULT '',
-  chart         TEXT NOT NULL DEFAULT '{}',   -- JSON: where it differs from the report's own
+  chart         TEXT NOT NULL DEFAULT '{}',       -- JSON: where it differs from the report's own
   position      INTEGER NOT NULL DEFAULT 0,
   width         INTEGER NOT NULL DEFAULT 1 CHECK (width BETWEEN 1 AND 4),
   height        INTEGER NOT NULL DEFAULT 1 CHECK (height BETWEEN 1 AND 4)
@@ -3502,7 +3515,29 @@ CREATE TABLE dashboard_tile (
 CREATE INDEX report_schedule_report ON report_schedule (report_id);
 CREATE INDEX dashboard_tile_dashboard ON dashboard_tile (dashboard_id, position);
 CREATE INDEX dashboard_tile_report ON dashboard_tile (report_id);
+
+CREATE TABLE share (                     -- whom a saved thing is shared with, beside its owner
+  kind      TEXT NOT NULL,               -- report, dashboard, view
+  thing     INTEGER NOT NULL,            -- its row: a trigger on its table takes this when it goes
+  audience  TEXT NOT NULL,               -- everyone, user, team
+  whom      TEXT NOT NULL DEFAULT '',    -- which of them; '' for everyone
+  can_edit  INTEGER NOT NULL DEFAULT 0 CHECK (can_edit IN (0, 1)),
+  PRIMARY KEY (kind, thing, audience, whom)
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE star (                      -- what a person keeps first in their lists
+  user_id  INTEGER NOT NULL REFERENCES _user(id),
+  kind     TEXT NOT NULL,
+  thing    INTEGER NOT NULL,
+  PRIMARY KEY (user_id, kind, thing)
+) STRICT, WITHOUT ROWID;
 ```
+
+A report, a dashboard or a list view is its owner's (`user_id`), who shares it (`share`). One
+that came with the CRM is everyone's to open. An Admin opens and changes whatever is shared
+with anyone, or whose owner is gone; what a person keeps to themselves stays theirs. A row's
+number is given out again once it is gone, so the engine puts a trigger, `<table>_unshared`, on
+each such table at start, which takes its `share` and `star` rows with it.
 
 A report is a saved question for the query builder, so it obeys the reader's access like any
 list, and has no SQL of its own. `definition` is the question as it is asked (`engine.Report`):
@@ -3514,7 +3549,9 @@ month, quarter, year or age); `values`, each `{fn, field}` with fn count, sum, a
 or share, and with `since` the time from that day to the field's; `sort`; `chart` and
 `running`; and `date`, the field a dashboard's period is put on. Fields are named, not
 numbered, so a report whose field was removed says which when it is run. `related_field_id`
-is the lookup `with` names, for whoever asks which reports a field is in.
+is the lookup `with` names, for whoever asks which reports a field is in. A report the CRM works
+out itself has its `kind`, its `inputs` and, where it takes a stretch of time, `during`. A field of
+several values grouped by counts a record under each, and the totals count it once.
 
 The ready-made reports and the two ready-made dashboards are put in place at each start from
 the code (`readymade.go`), by `template`: a report as it is written there, a dashboard only
@@ -3522,8 +3559,8 @@ where there is none yet, since once made it is its company's to arrange.
 
 A schedule is a job (`report_send`, about the schedule's id): come due, each recipient is told
 in the bell (`notification.report_id`, once a sending) and a mail to them waits in `outbox`
-with purpose `report`, holding the figures as that person may see them. A dashboard is a grid of them; its date and owner filters
-are the viewer's, not stored. Nothing a report shows is kept: there are no summary tables.
+with purpose `report`, holding the figures as that person may see them. A dashboard is a grid of tiles, each a report or another
+gadget with what it was told; whose records it shows, and another period, are the viewer's, not stored. Nothing a report shows is kept: there are no summary tables.
 An admin who marks a field "filtered often" (`_field.is_indexed`) gives it an index, and
 that is the whole of tuning. A report whose field has been removed is kept and shown as
 broken, with the field's name, never deleted with it.

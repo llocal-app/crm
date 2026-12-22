@@ -42,7 +42,7 @@ type Object struct {
 
 type View struct {
 	Name, Scope, Columns, Sort, Board string
-	Layout                            string
+	Layout, Group                     string
 	Filters                           []Filter
 }
 

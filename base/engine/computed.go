@@ -1,0 +1,314 @@
+package engine
+
+import (
+	"cmp"
+	"context"
+	"maps"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/llocal-app/crm/base/i18n"
+)
+
+type ReportKind struct {
+	Name         string
+	Title, About i18n.Msg
+	Object       string
+	Chart        string
+	Inputs       []Input
+	During       string
+	Reads        string
+	Run          func(context.Context, *Asking) error
+}
+
+type Input struct {
+	Name     string
+	Label    i18n.Msg
+	Type     string
+	Lookup   string
+	Choices  []Choice
+	Required bool
+	Default  any
+}
+
+type Choice struct {
+	Value string
+	Label i18n.Msg
+}
+
+type Asking struct {
+	*Answer
+	E        *Engine
+	V        *Viewer
+	Query    Query
+	Inputs   map[string]any
+	From, To time.Time
+	Lang     string
+}
+
+type Saying struct {
+	Text string `json:"text"`
+	Tone string `json:"tone,omitempty"`
+}
+
+func (e *Engine) Reports(kinds ...ReportKind) {
+	for _, k := range kinds {
+		if _, again := e.reports[k.Name]; !again {
+			e.reportNames = append(e.reportNames, k.Name)
+		}
+		e.reports[k.Name] = k
+	}
+}
+
+func (e *Engine) ReportKind(name string) (ReportKind, bool) {
+	k, ok := e.reports[name]
+	return k, ok
+}
+
+func (e *Engine) ReportKinds(v *Viewer) (out []ReportKind) {
+	c := e.Catalog()
+	for _, name := range e.reportNames {
+		if o := c.ByName[e.reports[name].Object]; o != nil && o.RemovedAt == "" && e.readable(c, v, o) {
+			out = append(out, e.reports[name])
+		}
+	}
+	return out
+}
+
+func (i Input) field(c *Catalog, lang string) *Field {
+	f := &Field{Name: i.Name, Label: i.Label.In(lang), Type: i.Type, Lookup: i.Lookup, Required: i.Required, Target: c.ByName[i.Lookup]}
+	for _, one := range i.Choices {
+		f.Values = append(f.Values, Value{Value: one.Value, Label: one.Label.In(lang), Default: one.Value == i.Default, Active: true})
+	}
+	return f
+}
+
+func (e *Engine) Asks(v *Viewer, inputs []Input, lang string) []*Field {
+	out := make([]*Field, len(inputs))
+	for i, one := range inputs {
+		out[i] = one.field(e.Catalog(), lang)
+		if one.Type == "view" || one.Type == "object" {
+			out[i].Type, out[i].Values = "picklist", e.offerings(v, one)
+		}
+	}
+	return out
+}
+
+func (e *Engine) Told(ctx context.Context, v *Viewer, inputs []Input, given map[string]any) (map[string]any, error) {
+	c, out := e.Catalog(), map[string]any{}
+	for name := range given {
+		if !slices.ContainsFunc(inputs, func(i Input) bool { return i.Name == name }) {
+			return nil, RefusingOn(name, i18n.T("asks.none", "It asks for nothing called {name}.", "name", name))
+		}
+	}
+	for _, i := range inputs {
+		raw, f := given[i.Name], i.field(c, "en")
+		if raw == nil || raw == "" {
+			raw = i.Default
+		}
+		if of := e.offerings(v, i); raw == nil && i.Type == "object" && len(of) > 0 {
+			raw = of[0].Value
+		}
+		if raw == nil && !i.Required {
+			continue
+		}
+		if raw == nil {
+			return nil, RefusingOn(i.Name, i18n.T("asks.needed", "Choose {what, lower} first.", "what", i.Label.String()))
+		}
+		if raw == "me" && i.Lookup == "user" {
+			raw = v.Self()
+		}
+		switch f.Type {
+		case "view":
+			f.Type = "lookup"
+		case "object":
+			f.Type, f.Values = "picklist", e.offerings(v, i)
+		}
+		value, err := c.Value(f, raw, false)
+		if err != nil {
+			return nil, &Error{Status: 400, Fields: []FieldError{WrongAs(i.Name, err)}}
+		}
+		if id := Num(value); i.Type == "lookup" {
+			row, err := e.Get(ctx, v, i.Lookup, id, []string{"name"})
+			if err != nil {
+				return nil, &Error{Status: 400, Fields: []FieldError{WrongAs(i.Name, err)}}
+			}
+			out[i.Name+".name"] = row["name"]
+		} else if i.Type == "view" {
+			if _, err := e.Thing(ctx, v, "view", id); err != nil {
+				return nil, &Error{Status: 400, Fields: []FieldError{WrongAs(i.Name, err)}}
+			}
+		}
+		out[i.Name] = value
+	}
+	return out, nil
+}
+
+func (e *Engine) compute(ctx context.Context, v *Viewer, def *Report) (_ *Answer, err error) {
+	k, ok := e.reports[def.Kind]
+	if !ok {
+		return nil, Refusing(400, i18n.T("report.no_kind", "There’s no report called {name} here.", "name", def.Kind))
+	}
+	c := e.Catalog()
+	def.Object = k.Object
+	p, err := e.Ready(c, v, &Report{Object: k.Object, Filters: def.Filters, Columns: def.Columns, Whose: def.Whose})
+	if err != nil {
+		return nil, err
+	}
+	o := p.root
+	out := &Answer{Object: o.Name, Lists: o.Name, Noun: [2]string{strings.ToLower(o.Label), strings.ToLower(o.Plural)}, Kind: k.Name, Chart: k.Chart,
+		Rows: []*Bucket{}, Levels: []Level{}, Values: []Figure{}, Hidden: p.hidden, Unseen: p.unseen}
+	def.Columns = p.def.Columns
+	for _, name := range strings.Fields(k.Reads) {
+		if f := o.byName[name]; e.Access.Field(v, f) == "hidden" {
+			out.Hidden = append(out.Hidden, f.Label)
+		}
+	}
+	if len(out.Hidden) > 0 {
+		return out, nil
+	}
+	a := &Asking{Answer: out, E: e, V: v, Lang: cmp.Or(def.Lang, c.Company.Language)}
+	if a.Inputs, err = e.Told(ctx, v, k.Inputs, def.Inputs); err != nil {
+		return nil, err
+	}
+	out.Inputs = a.Inputs
+	if during := cmp.Or(def.During, k.During); k.During != "" {
+		if a.From, a.To, ok = c.days(during, e.Now()); !ok {
+			return nil, Refusing(400, i18n.T("report.period", "{period} is not a period: use this_quarter, last_quarter, this_month, last_month, this_year, last_30_days or the like.", "period", during))
+		}
+		out.During = during
+	}
+	if a.Query, err = p.query(); err != nil {
+		return nil, err
+	}
+	ctx, done := Bounded(ctx, &err)
+	defer done()
+	if err = k.Run(ctx, a); err != nil {
+		return nil, err
+	}
+	out.Count = int64(len(out.behind()))
+	if out.Totals == nil {
+		out.Totals = &Cell{Count: out.Count, Values: make([]any, len(out.Values))}
+	}
+	return out, nil
+}
+
+func (a *Asking) Say(m i18n.Msg) string { return m.In(a.Lang) }
+
+func Behind(records []int64, values ...any) *Cell {
+	if values == nil {
+		values = []any{}
+	}
+	return &Cell{Count: int64(len(records)), Values: values, records: records}
+}
+
+func (a *Answer) Row(key Key, cell *Cell, across ...*Cell) *Bucket {
+	b := &Bucket{Key: key, Cell: *cell, Cells: across}
+	a.Rows = append(a.Rows, b)
+	return b
+}
+
+func (a *Answer) behind() []int64 {
+	all := map[int64]bool{}
+	for _, b := range a.Rows {
+		for _, cell := range append([]*Cell{&b.Cell}, b.Cells...) {
+			for _, id := range cell.of() {
+				all[id] = true
+			}
+		}
+	}
+	return slices.Sorted(maps.Keys(all))
+}
+
+func (c *Cell) of() []int64 {
+	if c == nil {
+		return nil
+	}
+	return c.records
+}
+
+func (a *Answer) at(at []*At) []int64 {
+	if len(at) == 0 || at[0] == nil {
+		return a.behind()
+	}
+	for _, b := range a.Rows {
+		if !Same(b.Value, at[0].Value) {
+			continue
+		}
+		if len(at) < 3 || at[2] == nil {
+			return b.records
+		}
+		if i := slices.IndexFunc(a.Columns, func(k Key) bool { return Same(k.Value, at[2].Value) }); i >= 0 && i < len(b.Cells) {
+			return b.Cells[i].of()
+		}
+	}
+	return nil
+}
+
+func (e *Engine) computedRows(ctx context.Context, v *Viewer, def Report, at []*At, sort []string, after string, limit int) (*Page, error) {
+	answer, err := e.compute(ctx, v, &def)
+	if err != nil {
+		return nil, err
+	}
+	if len(answer.Hidden) > 0 {
+		return nil, hiddenFrom(answer.Hidden)
+	}
+	return e.ReportRows(ctx, v, Report{Object: def.Object, Columns: def.Columns, only: append([]int64{0}, answer.at(at)...)}, nil, sort, after, limit)
+}
+
+func hiddenFrom(fields []string) error {
+	return Refusing(403, i18n.T("report.hidden", "{fields} is hidden from you, and this report reads it.", "fields", strings.Join(fields, ", ")))
+}
+
+func (e *Engine) once(ctx context.Context, v *Viewer, def Report, a *Answer) error {
+	ask := func(rows ...By) (*Answer, error) {
+		less := def
+		less.Rows, less.Across, less.Sort, less.Chart = rows, nil, "", ""
+		return e.Report(ctx, v, less)
+	}
+	whole, err := ask()
+	if err != nil {
+		return err
+	}
+	a.Count, a.Totals, a.Apart = whole.Count, whole.Totals, nil
+	if a.Across == nil && len(a.Levels) < 2 {
+		return nil
+	}
+	rows, err := ask(def.Rows[:min(1, len(def.Rows))]...)
+	if err != nil {
+		return err
+	}
+	for _, to := range a.Rows {
+		for _, from := range rows.Rows {
+			if from.Value == to.Value {
+				to.Count, to.Values, to.Of = from.Count, from.Values, from.Of
+			}
+		}
+	}
+	if a.Across == nil {
+		return nil
+	}
+	down, err := ask(*def.Across)
+	if err != nil {
+		return err
+	}
+	for i, k := range a.Columns {
+		for _, from := range down.Rows {
+			if from.Value == k.Value {
+				a.Down[i] = &from.Cell
+			}
+		}
+	}
+	return nil
+}
+
+func (l *loader) openToAll(ctx context.Context, table string, id int64) error {
+	for _, t := range l.e.things {
+		if t.Table == table {
+			_, err := l.e.db.ExecContext(ctx, `INSERT INTO share (kind, thing, audience) VALUES (?, ?, 'everyone') ON CONFLICT DO NOTHING`, t.Kind, id)
+			return err
+		}
+	}
+	return nil
+}

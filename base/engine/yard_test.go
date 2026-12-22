@@ -41,6 +41,7 @@ var harborYard = define.App{
 			define.LongText("notes", "Notes").Searched(),
 			define.Text("remark", "Remark").Searched(),
 			define.Pick("work", "Work", "Hull", "Rig").Under("Hull", "Paint", "Other").Under("Rig", "Other"),
+			define.Picks("gear", "Gear", "Rope", "Paint"),
 		}},
 	},
 }

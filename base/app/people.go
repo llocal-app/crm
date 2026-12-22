@@ -89,7 +89,7 @@ func (a *App) seenAs(ctx context.Context, number int64, name, email, agent strin
 			return nil, err
 		}
 	}
-	return v, nil
+	return v, a.E.Joins(ctx, v)
 }
 
 func (a *App) alone(ctx context.Context) (bool, error) {
