@@ -370,24 +370,85 @@ type AuditLine struct {
 	Detail    json.RawMessage `json:"detail"`
 }
 
-func (e *Engine) Audit(ctx context.Context, v *Viewer, before int64, limit int) ([]AuditLine, error) {
+// AuditAsked narrows the audit trail: to a person, a part of Setup, days of the company's from and to, and lines before one.
+type AuditAsked struct {
+	By, Before int64
+	Area       string
+	From, To   string
+	Limit      int
+}
+
+func (e *Engine) Audit(ctx context.Context, v *Viewer, asked AuditAsked) ([]AuditLine, error) {
+	lines := []AuditLine{}
+	if asked.Limit <= 0 || asked.Limit > 100 {
+		asked.Limit = 100
+	}
+	return lines, e.AuditEach(ctx, v, asked, func(l AuditLine) error {
+		lines = append(lines, l)
+		return nil
+	})
+}
+
+// AuditEach hands over the lines newest first, all of them without a limit.
+func (e *Engine) AuditEach(ctx context.Context, v *Viewer, asked AuditAsked, take func(AuditLine) error) error {
+	if err := OnlyAdmin(v); err != nil {
+		return err
+	}
+	from, err := e.dayBegins(asked.From, 0)
+	if err != nil {
+		return err
+	}
+	to, err := e.dayBegins(asked.To, 1)
+	if err != nil {
+		return err
+	}
+	return Each(ctx, e.db, `SELECT a.id, a.changed_at, a.user_id, u.name, a.through, a.area, a.operation, a.target, a.detail FROM setup_audit a LEFT JOIN _user u ON u.id = a.user_id
+		WHERE (?1 = 0 OR a.id < ?1) AND (?2 = 0 OR a.user_id = ?2) AND (?3 = '' OR a.area = ?3) AND (?4 = '' OR a.changed_at >= ?4) AND (?5 = '' OR a.changed_at < ?5) ORDER BY a.id DESC LIMIT iif(?6 = 0, -1, ?6)`,
+		[]any{asked.Before, asked.By, asked.Area, from, to, asked.Limit}, func(rows *sql.Rows) error {
+			var l AuditLine
+			var detail string
+			if err := rows.Scan(&l.ID, &l.At, &l.By, &l.ByName, &l.Through, &l.Area, &l.Operation, &l.Target, &detail); err != nil {
+				return err
+			}
+			l.Detail = json.RawMessage(detail)
+			return take(l)
+		})
+}
+
+func (e *Engine) dayBegins(day string, after int) (string, error) {
+	if day == "" {
+		return "", nil
+	}
+	at, err := time.ParseInLocation(time.DateOnly, day, e.Catalog().Zone())
+	if err != nil {
+		return "", Refusing(400, i18n.T("audit.day", "A day is written like 2026-12-05."))
+	}
+	return at.AddDate(0, 0, after).UTC().Format(Stamp), nil
+}
+
+// AuditParts are what the audit trail can be narrowed to: who is in it, and which parts of Setup.
+type AuditParts struct {
+	People []Named  `json:"people"`
+	Areas  []string `json:"areas"`
+}
+
+func (e *Engine) AuditParts(ctx context.Context, v *Viewer) (*AuditParts, error) {
 	if err := OnlyAdmin(v); err != nil {
 		return nil, err
 	}
-	if limit <= 0 || limit > 100 {
-		limit = 100
+	out := &AuditParts{People: []Named{}, Areas: []string{}}
+	if err := Each(ctx, e.db, `SELECT id, name FROM _user WHERE id IN (SELECT user_id FROM setup_audit) ORDER BY name`, nil, func(rows *sql.Rows) error {
+		var n Named
+		err := rows.Scan(&n.ID, &n.Name)
+		out.People = append(out.People, n)
+		return err
+	}); err != nil {
+		return nil, err
 	}
-	if before <= 0 {
-		before = 1 << 62
-	}
-	lines := []AuditLine{}
-	return lines, Each(ctx, e.db, `SELECT a.id, a.changed_at, a.user_id, u.name, a.through, a.area, a.operation, a.target, a.detail
-		FROM setup_audit a LEFT JOIN _user u ON u.id = a.user_id WHERE a.id < ? ORDER BY a.id DESC LIMIT ?`, []any{before, limit}, func(rows *sql.Rows) error {
-		var l AuditLine
-		var detail string
-		err := rows.Scan(&l.ID, &l.At, &l.By, &l.ByName, &l.Through, &l.Area, &l.Operation, &l.Target, &detail)
-		l.Detail = json.RawMessage(detail)
-		lines = append(lines, l)
+	return out, Each(ctx, e.db, `SELECT DISTINCT area FROM setup_audit ORDER BY area`, nil, func(rows *sql.Rows) error {
+		var area string
+		err := rows.Scan(&area)
+		out.Areas = append(out.Areas, area)
 		return err
 	})
 }

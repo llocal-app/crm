@@ -50,7 +50,7 @@ export interface Place { kind: string; name: string; label: string; also?: strin
 export interface Hit { id: number; object: string; name: string; title?: string; said?: { item: number; kind: string; excerpt: string; at: string; by: string } }
 export interface Recent extends Hit { at: number }
 export interface Approval {
-  id: number; record_id: number; object: string; name?: string; request: string; requested_by: number | null; 'requested_by.name': string | null; requested_at: string;
+  id: number; record_id: number; object: string; name?: string; subject?: string; request: string; requested_by: number | null; 'requested_by.name': string | null; requested_at: string;
   approver_id: number | null; 'approver_id.name'?: string | null; approver_team_id: number | null; 'approver_team_id.name': string | null; flow: string | null; is_yours?: boolean;
   changed?: Record<string, [any, any]>;
   figure_field?: string; figure?: number | null;

@@ -759,12 +759,9 @@ button.chip:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
 .au-d .wasw{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
 .au-day{position:sticky;top:104px;z-index:2;margin:var(--space-4) 0 var(--space-2);padding:4px 0;background:var(--ground);color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium)}
 .au-day:first-of-type{margin-top:0}
-.au-who{display:flex;align-items:center;gap:4px}
-.au-p{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 10px 0 4px;border-radius:999px;color:var(--ink-soft);font-size:var(--m);cursor:pointer;transition:box-shadow var(--fast) var(--ease)}
-.au-p.on{color:var(--ink)}
-.au-p.on{box-shadow:0 0 0 2px var(--accent-ink)}
-.au-p:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
-select.au-part{width:auto;min-height:36px;padding:0 34px 0 12px;border-radius:10px}
+select.au-part,.au-days input{width:auto;min-height:36px;padding:0 34px 0 12px;border-radius:10px}
+.au-days input{padding-inline:12px}
+.au-days{display:flex;gap:6px}
 .au-more{margin-top:var(--space-3)}
 .rm-t{flex:1;min-width:0;display:grid}
 .rm-d{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
@@ -891,7 +888,7 @@ select.au-part{width:auto;min-height:36px;padding:0 34px 0 12px;border-radius:10
   .au-day{top:56px}
   .au-d{display:grid;gap:4px}
   .au-d li{display:flex;flex-wrap:wrap;gap:2px 8px}
-  .su-head:has(.au-who){flex-wrap:wrap}
+  .su-head:has(.au-part){flex-wrap:wrap}
   .sc-bands{gap:var(--space-3) var(--space-5)}
   .sc-chart{height:160px;margin-inline:4px}
   .sc-cols{gap:2px}
@@ -1012,8 +1009,6 @@ select.au-part{width:auto;min-height:36px;padding:0 34px 0 12px;border-radius:10
 .fl-filtered{margin:-4px 0 var(--space-3)}
 .api-ok{display:inline-flex;align-items:center;gap:3px;margin-inline-start:6px;color:var(--good-ink, var(--accent-ink));font-family:var(--font, inherit);font-size:var(--m)}
 .api-ok.no{color:var(--bad)}
-.au-only{display:flex;align-items:center;gap:8px;margin:0 0 var(--space-3)}
-.au-p:not(:has(app-face)){padding-inline:12px}
 .acc.seeing thead th:not(.as-on):not(.acc-key)>*{opacity:.3}
 .su-ag.all{order:99}
 .su-agm{display:flex;flex-wrap:wrap;gap:6px}
