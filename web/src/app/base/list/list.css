@@ -290,7 +290,7 @@ a.morec{display:block}
 .fchip-b{display:inline-flex;align-items:center;gap:6px;block-size:100%;padding-inline:11px 5px;border-start-start-radius:inherit;border-end-start-radius:inherit;color:inherit}
 .fchip-x{display:inline-grid;place-items:center;block-size:100%;padding-inline:3px 9px;border-start-end-radius:inherit;border-end-end-radius:inherit;color:var(--ink-mute)}
 @media (hover:hover){button.fchip-b:hover,.fchip-x:hover{background:var(--wash);color:var(--ink)}}
-@media (pointer:coarse){.chip.fchip::after{content:none}.fchip>button{position:relative}.fchip>button::after{content:"";position:absolute;inset:-8px 0}.fchip-x{padding-inline:6px 12px}}
+@media (pointer:coarse){.fchip-x{padding-inline:6px 12px}}
 .fadd-cmp{display:flex;flex-wrap:wrap;gap:4px}
 .fadd-cmp .fadd-opt{width:auto;min-height:32px;padding:0 10px;border:1px solid var(--rule);border-radius:var(--radius-full)}
 .fadd-cmp .fadd-opt.on{border-color:var(--accent);background:var(--accent-wash);color:var(--accent-ink)}
