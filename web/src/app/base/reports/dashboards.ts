@@ -129,7 +129,7 @@ const spans = [0, 2, 3, 4, 6], step = 120, each = 5 * 60_000, showing = 30_000;
                 } @else {
                   @let to = link(it, l);
                   <h2>@if (to) {<a [routerLink]="to.path" [queryParams]="to.query">{{ title(it) }}</a>} @else {{{ title(it) }}}@if (it.how; as how) {<app-info [text]="how" />}@if (when(it); as w) {<span class="db-when">{{ w }}</span>}</h2>
-                  @if (a && a.count && !a.hidden?.length && k !== 'number' && !hero(it, k) && !multi(k, a) && !unadded(a)) {<b class="db-fig" [class.behind]="a.kind && a.says?.[0]?.tone === 'late'">{{ headline(a, k) }}</b>}
+                  @if (a && a.count && !a.hidden?.length && k !== 'number' && !hero(it, k) && !multi(k, a) && !unadded(a)) {<b class="db-fig" [class.found]="a.says?.length" [class.behind]="a.kind && a.says?.[0]?.tone === 'late'">{{ headline(a, k) }}</b>}
                 }
               </div>
               @if (editing() && setting().has(it.k)) {<app-asks class="db-asks" [asks]="asks" [told]="told(it)" (toldChange)="tell(i, $event)" />}
