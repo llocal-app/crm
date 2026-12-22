@@ -2,7 +2,7 @@ import { Component, DestroyRef, computed, effect, inject, signal, untracked } fr
 import { Router, RouterLink } from '@angular/router';
 import { Api, refusal } from '../api';
 import { t } from '../i18n';
-import { Glyph } from '../marks/marks-shell';
+import { Glyph } from '../marks/marks';
 import { SetupApi } from '../setup/api';
 import { Toasts } from '../../ui/toasts';
 
