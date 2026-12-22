@@ -83,7 +83,7 @@ func start(t testing.TB) *Engine {
 // connections, as the kit's have.
 func reopen(t testing.TB, path string) *Engine {
 	t.Helper()
-	db := must(sql.Open("sqlite", path+"?_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_txlock=immediate"))(t)
+	db := must(sql.Open("sqlite", path+"?_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_pragma=synchronous(OFF)&_txlock=immediate"))(t)
 	t.Cleanup(func() { db.Close() })
 	e, err := Open(ctx, db, time.Now)
 	if err != nil {
