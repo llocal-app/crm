@@ -401,6 +401,7 @@ func TestSetupIsAnAdmins(t *testing.T) {
 			"UndoImport":           second(e.UndoImport(ctx, v, 1)),
 			"LoadSample":           second(e.LoadSample(ctx, v)),
 			"RemoveSample":         second(e.RemoveSample(ctx, v)),
+			"TakeOutSample":        second(e.TakeOutSample(ctx, v)),
 			"Export":               e.Export(ctx, v, io.Discard, false),
 			"StartPull":            second(e.StartPull(ctx, v, "hubspot", base.Credentials{Token: "x"})),
 			"PullAgain":            second(e.PullAgain(ctx, v, 1)),

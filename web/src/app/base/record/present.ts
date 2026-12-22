@@ -7,7 +7,7 @@ import { Present, RecordApi } from './api';
 @Component({
   selector: 'app-present',
   imports: [Face],
-  host: { class: 'avs lap', 'aria-live': 'polite' },
+  host: { class: 'avs', 'aria-live': 'polite' },
   template: `@for (p of others(); track p.id) {<span class="here" role="img" [attr.aria-label]="said(p)" [title]="said(p)"><app-face [name]="p.name" size="sm" />@if (p.typing) {<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>}</span>}`,
   styles: `.here{position:relative;display:inline-flex}.here .dots{position:absolute;inset:auto auto -7px 50%;translate:-50% 0;scale:.6}`,
 })

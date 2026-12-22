@@ -33,7 +33,8 @@ func (e *Engine) SampleIn(ctx context.Context) (int64, error) {
 }
 
 func (e *Engine) SampleState(ctx context.Context) (id int64, state string, err error) {
-	err = e.db.QueryRowContext(ctx, `SELECT id, state FROM import_run WHERE kind = 'sample' AND state <> 'undone' ORDER BY id DESC LIMIT 1`).Scan(&id, &state)
+	err = e.db.QueryRowContext(ctx, `SELECT id, coalesce((SELECT iif(failed_at IS NULL, 'undoing', 'stuck') FROM job WHERE kind = 'import_undo' AND about = CAST(r.id AS TEXT)), state)
+		FROM import_run r WHERE kind = 'sample' AND state <> 'undone' ORDER BY id DESC LIMIT 1`).Scan(&id, &state)
 	return id, state, Ignore(err, sql.ErrNoRows)
 }
 
@@ -178,6 +179,21 @@ func (e *Engine) RemoveSample(ctx context.Context, v *Viewer) (*ImportRun, error
 	}
 	sampling.Lock()
 	defer sampling.Unlock()
+	r, err := e.TakeOutSample(ctx, v)
+	if err != nil {
+		return nil, err
+	}
+	if err := e.through(ctx, "import_undo", r.ID); err != nil {
+		return nil, err
+	}
+	return e.RunOf(ctx, r.ID)
+}
+
+// TakeOutSample answers at once, and the sample goes as a job.
+func (e *Engine) TakeOutSample(ctx context.Context, v *Viewer) (*ImportRun, error) {
+	if err := OnlyAdmin(v); err != nil {
+		return nil, err
+	}
 	id, state, err := e.SampleState(ctx)
 	switch {
 	case err != nil:
@@ -187,14 +203,11 @@ func (e *Engine) RemoveSample(ctx context.Context, v *Viewer) (*ImportRun, error
 	case state == "loading":
 		return nil, Refusing(409, i18n.T("sample.still_coming", "The sample data is still being added. Remove it once it is in."))
 	}
-	if _, err := e.UndoImport(ctx, v, id); err != nil {
-		return nil, err
+	r, err := e.UndoImport(ctx, v, id)
+	if err == nil {
+		e.Changed(Event{Object: "catalog"})
 	}
-	if err := e.through(ctx, "import_undo", id); err != nil {
-		return nil, err
-	}
-	e.Changed(Event{Object: "catalog"})
-	return e.RunOf(ctx, id)
+	return r, err
 }
 
 func (e *Engine) through(ctx context.Context, kind string, run int64) error {

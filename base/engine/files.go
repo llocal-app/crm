@@ -197,7 +197,8 @@ func (w *Work) File(got *FileInfo, item int64) error {
 
 func (w *Work) CopyFiles(from, to int64) (map[int64]int64, error) {
 	copied := map[int64]int64{}
-	files, err := w.IDs(`SELECT id FROM file WHERE record_id = ? AND item_id IS NULL AND is_draft = 0 ORDER BY id`, from)
+	files, err := w.IDs(`SELECT f.id FROM file f LEFT JOIN item i ON i.id = f.item_id LEFT JOIN conversation c ON c.id = i.conversation_id
+		WHERE f.record_id = ? AND f.is_draft = 0 AND (f.item_id IS NULL OR c.audience IS NULL AND c.private_user_id IS NULL) ORDER BY f.id`, from)
 	for _, id := range files {
 		if err != nil {
 			break

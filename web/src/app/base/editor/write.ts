@@ -13,6 +13,7 @@ import { Toasts } from '../../ui';
 import { refusal } from '../api';
 import { Day } from '../form/day';
 import { fold } from '../format';
+import { press } from '../chord';
 import { t } from '../i18n';
 import { Face, Glyph } from '../marks/marks';
 import { Pop } from '../marks/pop';
@@ -316,9 +317,6 @@ export class Write {
     view.focus();
   }
 }
-
-const mac = /Mac|iP/.test(navigator.platform);
-const press = (key: string) => (mac ? `⌘${key}` : t('editor.ctrl', 'Ctrl+{key}', { key }));
 
 const ends = (doc: Node) => ['paragraph', 'heading'].includes(doc.lastChild!.type.name);
 

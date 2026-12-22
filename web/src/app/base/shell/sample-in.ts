@@ -11,20 +11,20 @@ import { Toasts } from '../../ui/toasts';
   imports: [Glyph, RouterLink],
   template: `
     <div class="sample-in" role="status">
-      @if (state() === 'loading') {
-        <span class="sample-n"><app-i m="wait" [s]="16" /><b>{{ t('sample.coming', 'Adding the sample data') }}</b></span>
+      @if (busy()) {
+        <span class="sample-n"><app-i m="wait" [s]="16" /><b>{{ going() }}</b></span>
         @if (admin()) {
-          <span class="sample-b" role="progressbar" [attr.aria-label]="t('sample.coming', 'Adding the sample data')" [attr.aria-valuenow]="share()" aria-valuemin="0" aria-valuemax="100"><i [style.width.%]="share()"></i></span>
+          <span class="sample-b" role="progressbar" [attr.aria-label]="going()" [attr.aria-valuenow]="share()" aria-valuemin="0" aria-valuemax="100"><i [style.width.%]="share()"></i></span>
           <span class="num">{{ share() }}%</span>
         }
-      } @else if (state() === 'failed') {
-        <span class="sample-n"><app-i m="failed" [s]="16" /><b>{{ t('sample.stopped', 'Adding the sample data stopped part-way') }}</b></span>
+      } @else if (state() === 'failed' || state() === 'stuck') {
+        <span class="sample-n"><app-i m="failed" [s]="16" /><b>{{ state() === 'stuck' ? t('sample.stuck', 'Removing the sample data stopped part-way') : t('sample.stopped', 'Adding the sample data stopped part-way') }}</b></span>
         @if (admin()) {<a routerLink="/setup/work">{{ t('sample.why', 'See why') }}</a>}
       } @else {
         <span class="sample-n"><app-i m="records" [s]="16" /><b>{{ t('sample.in', 'Sample data is in') }}</b></span>
         <span class="meta sample-w">{{ t('sample.in.what', 'What you add yourself stays when it goes.') }}</span>
       }
-      @if (admin() && state() !== 'loading') {<button type="button" class="btn quiet sm" [disabled]="removing()" (click)="remove()">@if (removing()) {<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>}{{ removing() ? t('sample.removing', 'Removing…') : t('sample.remove', 'Remove sample data') }}</button>}
+      @if (admin() && !busy() && state() !== 'stuck') {<button type="button" class="btn quiet sm" [disabled]="removing()" (click)="remove()">@if (removing()) {<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>}{{ removing() ? t('sample.removing', 'Removing…') : t('sample.remove', 'Remove sample data') }}</button>}
     </div>
   `,
   styles: `
@@ -48,17 +48,24 @@ export class SampleIn {
   protected readonly share = signal(0);
   protected readonly admin = computed(() => this.api.me()?.is_admin);
   protected readonly state = computed(() => this.api.cat()?.sample_state);
+  protected readonly busy = computed(() => this.state() === 'loading' || this.state() === 'undoing');
+  protected readonly going = computed(() => (this.state() === 'undoing' ? t('sample.going', 'Removing the sample data') : t('sample.coming', 'Adding the sample data')));
 
   constructor() {
     let alive = true;
-    inject(DestroyRef).onDestroy(() => (alive = false));
+    // It goes when the sample has gone, whoever did the last of the work.
+    inject(DestroyRef).onDestroy(() => {
+      alive = false;
+      queueMicrotask(() => this.gone());
+    });
     effect(() => {
-      if (this.state() !== 'loading' || !this.admin()) return;
+      if (!this.busy() || !this.admin()) return;
       untracked(async () => {
-        while (alive && this.state() === 'loading') {
+        this.share.set(0);
+        while (alive && this.busy()) {
           const worked = (await this.setup.workOnce().catch(() => ({ more: false }))).more;
           const run = (await this.setup.imports().catch(() => [])).find(r => r.id === this.api.cat()?.sample);
-          if (run && run.state !== 'loading') return void this.api.catalog.reload();
+          if (run && (run.stuck_job || (run.state !== 'loading' && !run.is_undoing))) return void this.api.catalog.reload();
           if (run) this.share.set(run.share ?? 0);
           if (!worked) await new Promise(done => setTimeout(done, 2500));
         }
@@ -69,12 +76,16 @@ export class SampleIn {
   protected async remove() {
     this.removing.set(true);
     try {
-      await this.api.removeSample();
-      this.toasts.show(t('sample.removed', 'Removed the sample data'));
-      this.router.navigate(['/']);
+      if (await this.api.removeSample()) this.gone();
     } catch (e) {
       this.toasts.show(refusal(e).lines.map(l => l.text).join(' '));
+      this.removing.set(false);
     }
+  }
+  private gone() {
+    if (!this.removing()) return;
     this.removing.set(false);
+    this.toasts.show(t('sample.removed', 'Removed the sample data'));
+    this.router.navigate(['/']);
   }
 }

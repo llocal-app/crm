@@ -1,6 +1,7 @@
 import { Component, Directive, ElementRef, afterNextRender, computed, effect, inject, input, resource, signal, viewChild } from '@angular/core';
 import { refusal } from '../api';
 import { Editor } from '../editor/editor';
+import { press } from '../chord';
 import { t } from '../i18n';
 import { Glyph, Key } from '../marks/marks';
 import { Pop } from '../marks/pop';
@@ -53,7 +54,7 @@ export class Drop {
         <ng-content select="[beside]" />
         @if (attach()) {<button type="button" class="btn quiet sm icon" [attr.aria-label]="t('composer.attach', 'Attach a file')" [title]="t('composer.attach', 'Attach a file')" (click)="pick.click()"><app-i m="attach" [s]="18" /></button>}
         <span class="grow"></span>
-        <button class="btn primary" [disabled]="busy()">{{ label() }}<app-key>⌘↵</app-key></button>
+        <button class="btn primary" [disabled]="busy()">{{ label() }}<app-key>{{ press('↵') }}</app-key></button>
       </div>
       <input type="file" hidden multiple #pick [attr.aria-label]="t('composer.files', 'Files to attach')" (change)="kind().talk.attach(pick.files); pick.value = ''" />
     </form>
@@ -68,6 +69,7 @@ export class WritingForm {
   readonly errors = signal<Record<string, string>>({});
   protected readonly busy = signal(false);
   protected readonly t = t;
+  protected readonly press = press;
 
   constructor() {
     const host = inject<ElementRef<HTMLElement>>(ElementRef);
