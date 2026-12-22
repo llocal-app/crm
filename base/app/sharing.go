@@ -10,6 +10,7 @@ import (
 
 func (a *App) sharingRoutes(on shared) {
 	on.Get("/api/shared", a.As(a.offers))
+	on.Get("/api/starred", a.As(func(v *engine.Viewer, r *http.Request) (any, error) { return a.E.StarredRecords(r.Context(), v) }))
 	on.Get("/api/shared/{kind}/{id}", a.As(a.sharing))
 	on.Put("/api/shared/{kind}/{id}", a.As(a.share))
 	on.Post("/api/shared/{kind}/{id}/star", a.As(a.star))
@@ -25,7 +26,7 @@ func (a *App) sharingRoutes(on shared) {
 		Input: Args(savedKind, "id integer: its id", `shared? objects: each {"with": "everyone"}, or {"with": "user", "whom": "12"} as list_who_to_share_with names them, with "edit": true for who may change it`,
 			"owner_id? integer: whose it is from now on")})
 	on.Tool("POST /api/shared/{kind}/{id}/star", kit.Tool{Name: "star", Title: "Star a saved thing",
-		Description: "Stars a saved thing for the person, which keeps it first in their lists.", Input: Args(savedKind, "id integer: its id")})
+		Description: "Stars a saved thing or a record for the person, which keeps it first in their lists.", Input: Args(savedKind+", or a kind of record", "id integer: its id")})
 }
 
 const (

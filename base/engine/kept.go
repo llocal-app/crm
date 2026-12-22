@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/llocal-app/crm/base/i18n"
@@ -69,22 +68,13 @@ func (e *Engine) Audiences(ctx context.Context, v *Viewer, object string, id int
 	if _, err := e.Get(ctx, v, object, id, []string{"id"}); err != nil {
 		return nil, err
 	}
-	return e.keeps(ctx, e.db, v, id)
+	return e.among(ctx, e.db, v, id, Audience.offered)
 }
 
-// keeps is whom someone may keep a note to: those they are one of themselves, of those the app offers them.
-func (e *Engine) keeps(ctx context.Context, q Queryer, v *Viewer, record int64) ([]Kept, error) {
-	offered := slices.Clone(e.audiences)
-	for i, a := range offered {
-		offered[i].Named = a.offered(v)
-	}
-	return among(ctx, q, v, record, offered)
-}
-
-func among(ctx context.Context, q Queryer, v *Viewer, record int64, audiences []Audience) ([]Kept, error) {
+func (e *Engine) among(ctx context.Context, q Queryer, v *Viewer, record int64, of func(Audience, *Viewer) string) ([]Kept, error) {
 	out := []Kept{}
-	for _, a := range audiences {
-		if err := Each(ctx, q, fmt.Sprintf(`SELECT '%s:' || n.id, n.name FROM (%s) n WHERE n.id IN (SELECT id FROM (%s)) ORDER BY n.name`, a.Kind, a.Named, a.Among(v, fmt.Sprint(record))), nil, func(rows *sql.Rows) error {
+	for _, a := range e.audiences {
+		if err := Each(ctx, q, fmt.Sprintf(`SELECT '%s:' || n.id, n.name FROM (%s) n WHERE n.id IN (SELECT id FROM (%s)) ORDER BY n.name`, a.Kind, of(a, v), a.Among(v, fmt.Sprint(record))), nil, func(rows *sql.Rows) error {
 			var k Kept
 			err := rows.Scan(&k.Key, &k.Name)
 			out = append(out, k)
@@ -100,7 +90,7 @@ func (w *Work) mayKeep(key string, record int64) error {
 	if key == "" {
 		return nil
 	}
-	all, err := w.e.keeps(w.Ctx, w.Tx, w.V, record)
+	all, err := w.e.among(w.Ctx, w.Tx, w.V, record, Audience.offered)
 	for _, k := range all {
 		if k.Key == key {
 			return err

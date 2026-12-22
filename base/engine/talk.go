@@ -218,6 +218,11 @@ func (w *Work) Note(n Note, how Manner) (int64, error) {
 	}); err != nil {
 		return 0, err
 	}
+	for _, id := range n.Records {
+		if err := w.workedOn(placed[id], id, nil); err != nil {
+			return 0, err
+		}
+	}
 	w.Events = append(w.Events, Event{"activity", item})
 	return item, nil
 }

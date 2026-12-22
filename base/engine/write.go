@@ -55,6 +55,7 @@ type Work struct {
 	touched []*Change
 	held    []string
 	self    []int64
+	merging bool
 	Filling int64
 	Heard   []int64
 }
@@ -610,6 +611,9 @@ func (w *Work) settle(ch *Change) error {
 			return err
 		}
 	}
+	if err := w.workedOn(o, ch.ID, ch.Values); err != nil {
+		return err
+	}
 	w.touched = append(w.touched, ch)
 	w.touch(o, ch.Old, ch.Values)
 	w.Events = append(w.Events, Event{o.Name, ch.ID})
@@ -825,6 +829,14 @@ func (w *Work) Delete(object string, id int64) error {
 	if err != nil {
 		return err
 	}
+	if o.Kind != "detail" && act == ToChange && !w.e.Access.May(w.V, o, "delete") {
+		return Refusing(403, i18n.T("record.cant_delete", "You can't delete {plural}.", "plural", strings.ToLower(o.Plural)))
+	}
+	for _, step := range w.e.hook(o.Name).deleting {
+		if err := step(w, id); err != nil {
+			return err
+		}
+	}
 	w.touch(o, old)
 	if o.Kind == "detail" {
 		if parent, ok := old[o.parent.Name].(int64); ok {
@@ -834,14 +846,6 @@ func (w *Work) Delete(object string, id int64) error {
 		}
 		w.Events = append(w.Events, Event{Object: o.Name})
 		return w.Exec(`DELETE FROM record WHERE id = ?`, id)
-	}
-	if act == ToChange && !w.e.Access.May(w.V, o, "delete") {
-		return Refusing(403, i18n.T("record.cant_delete", "You can't delete {plural}.", "plural", strings.ToLower(o.Plural)))
-	}
-	for _, step := range w.e.hook(o.Name).deleting {
-		if err := step(w, id); err != nil {
-			return err
-		}
 	}
 	for _, p := range w.C.Pointing(o) {
 		if p.Field.OnDelete != "restrict" {
@@ -1040,12 +1044,28 @@ func (e *Engine) Viewed(ctx context.Context, v *Viewer, object string, id int64)
 	})
 }
 
+func (w *Work) workedOn(o *Object, id int64, values map[string]any) error {
+	if o.Kind == "detail" && o.parent != nil {
+		o, id = o.parent.Target, Num(values[o.parent.Name])
+	}
+	if o.Kind != "record" || id == 0 || w.Me() == nil || w.merging || w.V.Through == "import" {
+		return nil
+	}
+	if err := w.Exec(`INSERT INTO recent_work (record_id, user_id, worked_at) VALUES (?, ?, ?)
+		ON CONFLICT (record_id, user_id) DO UPDATE SET worked_at = excluded.worked_at`, id, w.Me(), w.Now); err != nil {
+		return err
+	}
+	return w.Exec(`DELETE FROM recent_work WHERE user_id = ?1 AND worked_at < (SELECT worked_at FROM recent_work WHERE user_id = ?1 ORDER BY worked_at DESC LIMIT 1 OFFSET 200)`, w.Me())
+}
+
 type Past struct {
 	Event  string `json:"event"`
 	Field  string `json:"field,omitempty"`
 	Label  string `json:"label,omitempty"`
 	Old    any    `json:"old_value"`
 	New    any    `json:"new_value"`
+	Was    any    `json:"old_value.name,omitempty"`
+	Is     any    `json:"new_value.name,omitempty"`
 	Added  []any  `json:"added,omitempty"`
 	Gone   []any  `json:"removed,omitempty"`
 	At     string `json:"changed_at"`
@@ -1059,7 +1079,7 @@ func (e *Engine) History(ctx context.Context, v *Viewer, object string, id int64
 		return nil, err
 	}
 	c := e.Catalog()
-	past := []Past{}
+	past, to := []Past{}, newPointed()
 	err := Each(ctx, e.db, `SELECT h.event, h.field_id, h.old_value, h.new_value, h.changed_at, h.changed_by, u.name, h.through
 		FROM field_history h LEFT JOIN _user u ON u.id = h.changed_by WHERE h.record_id = ?`+e.present(c, c.ByName[object], "h.record_id", "h.field_id")+` ORDER BY h.changed_at DESC, h.id DESC LIMIT 200`, []any{id}, func(rows *sql.Rows) error {
 		var p Past
@@ -1073,6 +1093,7 @@ func (e *Engine) History(ctx context.Context, v *Viewer, object string, id int64
 			}
 			p.Field, p.Label = f.Name, f.Label
 			p.Old, p.New = f.asWords(p.Old), f.asWords(p.New)
+			to.ask(f, p.Old, p.New)
 			if f.Of != nil || e.traits[object].History {
 				p.Added, p.Gone = f.moves(p.Old, p.New)
 			}
@@ -1087,5 +1108,13 @@ func (e *Engine) History(ctx context.Context, v *Viewer, object string, id int64
 		past = append(past, p)
 		return nil
 	})
+	if err == nil {
+		err = to.find(ctx, e, v)
+	}
+	for i, p := range past {
+		if f := c.ByName[object].byName[p.Field]; f != nil && cmp.Or(f.Target, f.Of) != nil {
+			past[i].Was, past[i].Is = to.called(f, p.Old), to.called(f, p.New)
+		}
+	}
 	return past, err
 }

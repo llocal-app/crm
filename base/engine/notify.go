@@ -249,6 +249,42 @@ func (e *Engine) Followers(ctx context.Context, v *Viewer, object string, id int
 	return out, err
 }
 
+func (e *Engine) Follow(ctx context.Context, v *Viewer, object string, id, person int64, on bool) error {
+	return e.Write(ctx, v, func(w *Work) error {
+		if v == nil || v.ID == 0 {
+			return Refusing(403, i18n.T("follow.signed_in", "Only someone signed in follows a record."))
+		}
+		if _, err := w.Readable(id); err != nil {
+			return err
+		}
+		if person != v.ID {
+			if _, _, err := w.Mine(object, id); err != nil {
+				return err
+			}
+		}
+		w.Events = append(w.Events, Event{object, id})
+		if !on {
+			return w.Exec(`DELETE FROM follower WHERE record_id = ? AND user_id = ?`, id, person)
+		}
+		if reads, err := w.readBy(person, id); err != nil || !reads {
+			return CmpErr(err, Refusing(400, i18n.T("follow.unseen", "They can't see this record, so they can't follow it.")))
+		}
+		return w.Exec(`INSERT INTO follower (record_id, user_id) VALUES (?, ?) ON CONFLICT DO NOTHING`, id, person)
+	})
+}
+
+func (w *Work) readBy(person, record int64) (bool, error) {
+	as := *w
+	var err error
+	if as.V, err = w.e.People(w.Ctx, person); err != nil {
+		return false, Ignore(err, sql.ErrNoRows)
+	}
+	if _, err = as.Readable(record); TurnedDown(err) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 type Colleague struct {
 	ID    int64  `json:"id"`
 	Name  string `json:"name"`
@@ -283,7 +319,7 @@ func (e *Engine) Readers(ctx context.Context, v *Viewer, object string, id int64
 			return nil, err
 		}
 		if r.Reads && audience != "" {
-			kept, err := among(ctx, e.db, them, id, e.audiences)
+			kept, err := e.among(ctx, e.db, them, id, func(a Audience, _ *Viewer) string { return a.Named })
 			if err != nil {
 				return nil, err
 			}

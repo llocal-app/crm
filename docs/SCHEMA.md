@@ -1880,7 +1880,7 @@ and once one of its files exists its sweep reads every text column of every tabl
 to see what still names it, which took 66 seconds on the proof's 430 MB file
 (`docs/PROOF.md`). The CRM's folder is one the sweep does not look in.
 
-### tag, record_tag, follower, recent_view
+### tag, record_tag, follower, recent_view, recent_work
 
 ```sql
 CREATE TABLE tag (
@@ -1910,9 +1910,17 @@ CREATE TABLE recent_view (               -- "Recently viewed": written by a requ
   PRIMARY KEY (record_id, user_id)
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX recent_view_user ON recent_view (user_id, viewed_at);
+
+CREATE TABLE recent_work (               -- what they last made, changed or wrote on, by the write itself
+  record_id  INTEGER NOT NULL REFERENCES record(id) ON DELETE CASCADE,
+  user_id    INTEGER NOT NULL REFERENCES _user(id),
+  worked_at  TEXT NOT NULL CHECK (worked_at IS strftime('%Y-%m-%dT%H:%M:%SZ', worked_at)),
+  PRIMARY KEY (record_id, user_id)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX recent_work_user ON recent_work (user_id, worked_at);
 ```
 
-The request that writes a view trims that person's to the newest 200.
+What writes a view or a piece of work trims that person's to the newest 200.
 
 ### enrichment
 
@@ -4849,7 +4857,7 @@ of `files/crm`.
 
 **What is trimmed, each by a job:** done jobs (at once); sent `outbox` rows and ended
 `flow_run` rows (30 days, but for a run a flow that starts once per record keeps); `notification` rows (90 days); `suspended_mail` (14 days);
-`import_row` (when the check is accepted); `recent_view` (the newest 200 a person); the
+`import_row` (when the check is accepted); `recent_view` and `recent_work` (the newest 200 a person); the
 Recycle Bin (30 days); a removed field's column and a removed object's table (30 days).
 `field_history` is written only for fields marked tracked, and `setup_audit` is the one
 table kept for good.

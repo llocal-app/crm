@@ -1,10 +1,15 @@
 package app
 
 import (
+	"archive/zip"
+	"fmt"
+	"io"
 	"mime"
 	"net/http"
 	"net/url"
+	"path"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/llocal-app/crm/base/engine"
@@ -35,6 +40,7 @@ func (a *App) timelineRoutes(on shared) {
 	on.Get("/api/records/{object}/{id}/readers", a.As(a.readers))
 	on.Get("/api/records/{object}/{id}/files", a.As(a.files))
 	on.Post("/api/records/{object}/{id}/files", a.As(a.addFile))
+	on.Get("/api/records/{object}/{id}/files.zip", a.Stream(a.allFiles))
 	on.Get("/api/files/{id}", a.Stream(a.download))
 	on.Delete("/api/files/{id}", a.As(a.removeFile))
 	on.Get("/api/records/{object}/{id}/tags", a.As(a.tags))
@@ -182,12 +188,47 @@ func (a *App) download(v *engine.Viewer, w http.ResponseWriter, r *http.Request)
 	disposition, kind := "attachment", "application/octet-stream"
 	if f.Inline {
 		disposition, kind = "inline", f.Type
+	} else if f.Type == "application/pdf" && r.URL.Query().Has("look") {
+		// The browser's own reader draws it apart from this app's pages, and doesn't start in a sandbox.
+		disposition, kind = "inline", f.Type
+		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'self'")
 	}
 	h.Set("Content-Type", kind)
 	h.Set("Content-Disposition", mime.FormatMediaType(disposition, map[string]string{"filename": f.Name}))
 	at, _ := time.Parse(time.RFC3339, f.At)
 	http.ServeContent(w, r, "", at, file)
 	return nil
+}
+
+func (a *App) allFiles(v *engine.Viewer, w http.ResponseWriter, r *http.Request) error {
+	files, err := a.E.Files(r.Context(), v, r.PathValue("object"), ID(r))
+	if err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": fmt.Sprint(r.PathValue("object"), "-", ID(r), ".zip")}))
+	z, named := zip.NewWriter(w), map[string]int{}
+	for _, one := range files {
+		_, file, err := a.E.File(r.Context(), v, one.ID)
+		if err != nil {
+			return err
+		}
+		name, ending := one.Name, path.Ext(one.Name)
+		if n := named[name]; n > 0 {
+			name = fmt.Sprintf("%s (%d)%s", strings.TrimSuffix(name, ending), n, ending)
+		}
+		named[one.Name]++
+		at, _ := time.Parse(time.RFC3339, one.At)
+		to, err := z.CreateHeader(&zip.FileHeader{Name: name, Method: zip.Deflate, Modified: at})
+		if err == nil {
+			_, err = io.Copy(to, file)
+		}
+		file.Close()
+		if err != nil {
+			return err
+		}
+	}
+	return z.Close()
 }
 
 func (a *App) removeFile(v *engine.Viewer, r *http.Request) (any, error) {

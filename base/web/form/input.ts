@@ -33,7 +33,7 @@ import { t } from '../i18n';
       @if (!hits().length) {
         <p class="meta lk-none">{{ t('input.none', 'No match') }}</p>
       }
-      @if (creatable() && text().trim()) {
+      @if (offers()) {
         <button type="button" class="opt newopt" role="option" [class.on]="at() === hits().length" [attr.aria-selected]="at() === hits().length" (pointerdown)="$event.preventDefault()" (click)="pop.close(false); make.emit(text().trim())">
           <app-add /><span class="t">{{ t('input.new', 'New {object} “{name}”', { object: target()!.label.toLowerCase(), name: text().trim() }) }}</span>
         </button>
@@ -49,7 +49,9 @@ export class Lookup {
   readonly for = input('');
   readonly invalid = input(false);
   readonly makes = input(false);
-  readonly people = input<{ id: number; name: string }[]>();
+  readonly among = input<{ id: number; name: string }[]>();
+  readonly without = input<number[]>([]);
+  readonly clears = input(false);
   readonly autofocus = input(false);
   readonly recents = input(false);
   readonly picked = output<Hit | null>();
@@ -61,7 +63,11 @@ export class Lookup {
   protected readonly pop = viewChild.required(Pop);
   protected readonly target = computed(() => this.api.object(this.object()));
   protected readonly creatable = computed(() => this.makes() && !!this.target()?.may.create && this.target()!.kind === 'record');
-  protected readonly everyone = computed(() => (this.object() === 'user' ? (this.people() ?? [...this.api.people()].map(([id, name]) => ({ id, name }))).map((p): Hit => ({ id: p.id, object: 'user', name: p.name })) : undefined));
+  protected readonly offers = computed(() => {
+    const name = this.text().trim(), named = this.target()?.fields.find(f => f.name === this.target()!.name_field);
+    return this.creatable() && !!name && !(named?.is_unique && this.hits().some(h => h.name.toLowerCase() === name.toLowerCase()));
+  });
+  protected readonly everyone = computed(() => (this.among() ?? (this.object() === 'user' ? [...this.api.people()].map(([id, name]) => ({ id, name })) : undefined))?.filter(p => !this.without().includes(p.id)).map((p): Hit => ({ id: p.id, object: this.object(), name: p.name })));
   protected readonly lately = computed(() => (this.recents() ? this.api.recent().filter(r => r.object === this.object()).slice(0, 6) : []));
   private asked = 0;
 
@@ -83,7 +89,7 @@ export class Lookup {
   protected async typed(q: string, box: HTMLElement, said = true) {
     if (said) this.text.set(q);
     const mine = ++this.asked, all = this.everyone(), words = q.trim().toLowerCase();
-    const hits = all ? all.filter(h => h.name.toLowerCase().includes(words)) : words ? (await this.api.names(this.object(), q.trim())).slice(0, 6) : this.lately();
+    const hits = all ? all.filter(h => h.name.toLowerCase().includes(words)) : words ? (await this.api.names(this.object(), q.trim())).filter(h => !this.without().includes(h.id)).slice(0, 6) : this.lately();
     if (mine !== this.asked) return;
     this.hits.set(hits);
     this.at.set(0);
@@ -100,7 +106,7 @@ export class Lookup {
   }
 
   protected key(e: KeyboardEvent, box: HTMLElement) {
-    const n = this.hits().length + (this.creatable() && this.text().trim() ? 1 : 0);
+    const n = this.hits().length + (this.offers() ? 1 : 0);
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       if (!this.pop().open()) return void this.typed(this.text(), box);
@@ -116,13 +122,51 @@ export class Lookup {
 
   protected pick(hit: Hit | null) {
     this.pop().close(false);
-    this.text.set(hit?.name ?? '');
+    this.text.set(this.clears() ? '' : (hit?.name ?? ''));
     this.picked.emit(hit);
   }
 
   protected left() {
     this.pop().close(false);
     if (this.text() !== (this.name() ?? '')) this.text() ? this.text.set(this.name() ?? '') : this.picked.emit(null);
+  }
+}
+
+@Component({
+  selector: 'app-several',
+  imports: [Glyph, Lookup],
+  host: { class: 'sv', role: 'group', '(keydown.backspace)': 'back($event)' },
+  template: `
+    @for (r of held(); track r.id) {<span class="chip">{{ r.name ?? t('input.unseen', 'One you can’t see') }}<button type="button" [attr.aria-label]="t('input.take_off', 'Take off {name}', { name: r.name ?? '' })" (click)="keep(r.id)"><app-i m="remove" [s]="12" [b]="true" /></button></span>}
+    <app-lookup [object]="object()" [for]="for()" [among]="among()" [without]="ids()" [clears]="true" [invalid]="invalid()" [makes]="nameAlone()" (picked)="$event && add($event)" (make)="make($event)" />
+  `,
+})
+export class Several {
+  readonly object = input.required<string>();
+  readonly ids = input.required<number[]>();
+  readonly names = input<(string | null)[]>([]);
+  readonly among = input<{ id: number; name: string }[]>();
+  readonly for = input('');
+  readonly invalid = input(false);
+  readonly makes = input(false);
+  readonly changed = output<{ id: number; name: string | null }[]>();
+  private readonly api = inject(Api);
+  protected readonly t = t;
+  protected readonly held = computed(() => this.ids().map((id, i) => ({ id, name: this.names()[i] ?? null })));
+  protected readonly nameAlone = computed(() => {
+    const o = this.api.object(this.object());
+    return this.makes() && !!o?.fields.every(f => !f.is_required || f.name === o.name_field);
+  });
+
+  protected keep(without: number) { this.changed.emit(this.held().filter(r => r.id !== without)); }
+  protected add(hit: { id: number; name: string }) { this.changed.emit([...this.held(), { id: hit.id, name: hit.name }]); }
+  protected async make(name: string) {
+    const o = this.api.object(this.object())!, made = await this.api.create(o.name, { [o.name_field!]: name });
+    this.add({ id: made['id'], name: made[o.name_field!] });
+  }
+  protected back(e: Event) {
+    const at = e.target as HTMLInputElement, last = this.held().at(-1);
+    if (at.tagName === 'INPUT' && !at.value && last) this.keep(last.id);
   }
 }
 
@@ -134,14 +178,21 @@ const toUTC = (local: string) => new Date(local).toISOString().slice(0, 19) + 'Z
   selector: 'app-input',
   styleUrl: './input.css',
   encapsulation: ViewEncapsulation.None,
-  imports: [Day, Editor, Lookup],
+  imports: [Day, Editor, Lookup, Several],
   template: `
     @let f = field();
     @let v = rec()[f.name];
     @switch (control()) {
       @case ('lookup') {
-        <app-lookup [object]="f.lookup!" [for]="for()" [id]="v" [name]="rec()[f.name + '.name']" [invalid]="invalid()" [makes]="makes()" [people]="people()"
+        <app-lookup [object]="f.lookup!" [for]="for()" [id]="v" [name]="rec()[f.name + '.name']" [invalid]="invalid()" [makes]="makes()" [among]="among()"
           (picked)="looked($event); done.emit()" (make)="make.emit($event)" />
+      }
+      @case ('several') {
+        <app-several [object]="f.lookup!" [for]="for()" [ids]="v ?? []" [names]="rec()[f.name + '.name'] ?? []" [invalid]="invalid()" [makes]="true" [among]="among()" (changed)="several($event)" />
+      }
+      @case ('duration') {
+        <input #l [id]="for()" autocomplete="off" placeholder="2h 30m" [value]="v == null ? '' : typeof v === 'number' ? api.spelled(v) : v" [class.invalid]="invalid()" [attr.aria-invalid]="invalid() || null"
+          (input)="emit(l.value.trim() ? (api.seconds(l.value) ?? l.value) : null)" (keydown.enter)="done.emit()" />
       }
       @case ('select') {
         <select #s [id]="for()" [class.invalid]="invalid()" [attr.aria-invalid]="invalid() || null" (change)="emit(s.value === '' ? null : f.type === 'stage' ? +s.value : s.value); picked()"
@@ -152,10 +203,15 @@ const toUTC = (local: string) => new Date(local).toISOString().slice(0, 19) + 'Z
           }
         </select>
       }
+      @case ('one') {
+        <div class="manypick listed" role="radiogroup" [attr.aria-label]="f.label">
+          @for (o of options(); track o.value) {<label><input type="radio" [name]="for() || f.name" [checked]="v === o.value" (change)="emit(o.value); done.emit()" />{{ o.label }}</label>}
+        </div>
+      }
       @case ('many') {
-        <div class="manypick" role="group">
+        <div class="manypick" [class.listed]="f.kind === 'checkboxes'" role="group" [attr.aria-label]="f.label">
           @for (o of options(); track o.value) {
-            <label class="chip" [class.on]="v?.includes(o.value)"><input type="checkbox" class="sr-only" [checked]="v?.includes(o.value)" (change)="emit(many(v, '' + o.value))" />{{ o.label }}</label>
+            <label [class.chip]="f.kind !== 'checkboxes'" [class.on]="v?.includes(o.value)"><input type="checkbox" [class.sr-only]="f.kind !== 'checkboxes'" [checked]="v?.includes(o.value)" (change)="emit(many(v, '' + o.value))" />{{ o.label }}</label>
           }
         </div>
       }
@@ -182,7 +238,7 @@ export class InputOf {
   readonly for = input('');
   readonly invalid = input(false);
   readonly makes = input(false);
-  readonly people = input<{ id: number; name: string }[]>();
+  readonly among = input<{ id: number; name: string }[]>();
   readonly changed = output<Rec>();
   readonly done = output();
   readonly make = output<string>();
@@ -195,7 +251,7 @@ export class InputOf {
 
   protected readonly control = computed(() => {
     const k = this.field().type === 'rollup' ? this.kind() : this.field().type;
-    return ({ lookup: 'lookup', picklist: 'select', stage: 'select', multi_picklist: 'many', checkbox: 'checkbox', long_text: 'long', rich_text: 'rich', date: 'date', datetime: 'datetime', number: 'number', percent: 'number', currency: 'number' } as Record<string, string>)[k] ?? 'text';
+    return ({ lookup: 'lookup', multi_lookup: 'several', duration: 'duration', picklist: this.field().kind === 'radio' ? 'one' : 'select', stage: 'select', multi_picklist: 'many', checkbox: 'checkbox', long_text: 'long', rich_text: 'rich', date: 'date', datetime: 'datetime', number: 'number', percent: 'number', currency: 'number', decimal: 'number' } as Record<string, string>)[k] ?? 'text';
   });
 
   protected readonly options = computed(() => {
@@ -221,6 +277,11 @@ export class InputOf {
   protected looked(hit: Hit | null) {
     const name = this.field().name;
     this.changed.emit({ [name]: hit?.id ?? null, [name + '.name']: hit?.name ?? null, [name + '.object']: hit?.object ?? null });
+  }
+
+  protected several(all: { id: number; name: string | null }[]) {
+    const name = this.field().name;
+    this.changed.emit({ [name]: all.length ? all.map(r => r.id) : null, [name + '.name']: all.map(r => r.name) });
   }
 
   protected emit(value: unknown) {

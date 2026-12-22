@@ -2,6 +2,8 @@ package app
 
 import (
 	"net/http"
+	"slices"
+	"strconv"
 
 	"github.com/llocal-app/crm/base/engine"
 )
@@ -75,22 +77,17 @@ func (a *App) catalog(v *engine.Viewer, r *http.Request) (any, error) {
 }
 
 func (a *App) follow(v *engine.Viewer, r *http.Request) (any, error) {
-	if _, err := a.E.Get(r.Context(), v, r.PathValue("object"), ID(r), []string{"id"}); err != nil {
-		return nil, err
+	person := v.ID
+	if r.PathValue("person") != "" {
+		person, _ = strconv.ParseInt(r.PathValue("person"), 10, 64)
 	}
-	var err error
-	switch r.Method {
-	case http.MethodPost:
-		_, err = a.DB.ExecContext(r.Context(), `INSERT INTO follower (record_id, user_id) VALUES (?, ?) ON CONFLICT DO NOTHING`, ID(r), v.ID)
-	case http.MethodDelete:
-		_, err = a.DB.ExecContext(r.Context(), `DELETE FROM follower WHERE record_id = ? AND user_id = ?`, ID(r), v.ID)
+	if r.Method != http.MethodGet {
+		if err := a.E.Follow(r.Context(), v, r.PathValue("object"), ID(r), person, r.Method == http.MethodPost); err != nil {
+			return nil, err
+		}
 	}
-	if err != nil {
-		return nil, err
-	}
-	var following bool
-	err = a.DB.QueryRowContext(r.Context(), `SELECT EXISTS (SELECT 1 FROM follower WHERE record_id = ? AND user_id = ?)`, ID(r), v.ID).Scan(&following)
-	return map[string]bool{"following": following}, err
+	all, err := a.E.Followers(r.Context(), v, r.PathValue("object"), ID(r))
+	return map[string]bool{"following": slices.ContainsFunc(all, func(f engine.Follower) bool { return f.ID == person })}, err
 }
 
 func (a *App) screenRoutes(on shared) {
@@ -99,4 +96,6 @@ func (a *App) screenRoutes(on shared) {
 	on.Get("/api/records/{object}/{id}/follow", a.As(a.follow))
 	on.Post("/api/records/{object}/{id}/follow", a.As(a.follow))
 	on.Delete("/api/records/{object}/{id}/follow", a.As(a.follow))
+	on.Post("/api/records/{object}/{id}/followers/{person}", a.As(a.follow))
+	on.Delete("/api/records/{object}/{id}/followers/{person}", a.As(a.follow))
 }

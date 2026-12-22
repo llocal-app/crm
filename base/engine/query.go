@@ -528,6 +528,8 @@ func (s *Select) keys(q *Query) ([]key, error) {
 		switch {
 		case q.Scope == "recent":
 			keys = append(keys, key{"rv.viewed_at", true, false})
+		case q.Scope == "worked":
+			keys = append(keys, key{"rw.worked_at", true, false})
 		case q.Scope == "waiting":
 			keys = append(keys, key{fmt.Sprintf("(r.owner_id IS NOT %d)", s.me()), false, false}, key{"wt.since", false, false})
 		case q.Bin:
@@ -644,6 +646,10 @@ func (e *Engine) Prepare(c *Catalog, v *Viewer, q *Query) (*Select, error) {
 		s.joins = append(s.joins, fmt.Sprintf("JOIN recent_view rv ON rv.record_id = r.id AND rv.user_id = %d", me))
 	case "watched":
 		s.joins = append(s.joins, fmt.Sprintf("JOIN follower fw ON fw.record_id = r.id AND fw.user_id = %d", me))
+	case "worked":
+		s.joins = append(s.joins, fmt.Sprintf("JOIN recent_work rw ON rw.record_id = r.id AND rw.user_id = %d", me))
+	case "starred":
+		s.joins = append(s.joins, fmt.Sprintf("JOIN star ON star.thing = r.id AND star.kind = '%s' AND star.user_id = %d", starredRecord, me))
 	case "waiting":
 		if e.talk.Waiting == nil {
 			return nil, e.noScope()
@@ -681,7 +687,7 @@ func (e *Engine) Prepare(c *Catalog, v *Viewer, q *Query) (*Select, error) {
 }
 
 func (e *Engine) scopes() []string {
-	scopes := []string{"all", "mine", "my_teams", "recent", "watched"}
+	scopes := []string{"all", "mine", "my_teams", "recent", "watched", "worked", "starred"}
 	if e.talk.Waiting != nil {
 		scopes = append(scopes, "waiting")
 	}
@@ -1215,7 +1221,12 @@ func (e *Engine) Find(ctx context.Context, v *Viewer, words, object string, name
 		}
 		return hits, nil
 	}
-	query, args := e.FindSQL(c, v, o, words, names, limit)
+	titled := names && o.title != nil
+	if hits, err = e.byKey(ctx, c, v, o, words); err != nil {
+		return nil, err
+	}
+	keyed := len(hits)
+	query, args := e.FindSQL(c, v, o, words, names && !titled, limit)
 	err = Each(ctx, e.db, query, args, func(rows *sql.Rows) error {
 		var h Hit
 		var kind int64
@@ -1223,13 +1234,15 @@ func (e *Engine) Find(ctx context.Context, v *Viewer, words, object string, name
 			return err
 		}
 		h.Object, h.Name = c.ByID[kind].Name, e.Called(v, c.ByID[kind], h.Name)
-		hits = append(hits, h)
+		if keyed == 0 || h.ID != hits[0].ID {
+			hits = append(hits, h)
+		}
 		return nil
 	})
-	if err != nil || names {
+	if err != nil || names && !titled {
 		return hits, err
 	}
-	if len(hits) < limit {
+	if len(hits) < limit && !titled {
 		if hits, err = e.findSaid(ctx, c, v, o, words, limit, hits); err != nil {
 			return nil, err
 		}

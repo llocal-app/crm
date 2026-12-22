@@ -10,7 +10,6 @@ app/help.go                                  67
 app/products.go                              8
 app/sales.go                                 6
 app/scoring.go                               5
-app/service.go                               1
 engine/booking.go                        33
 engine/chat.go                           10
 engine/compose.go                        44

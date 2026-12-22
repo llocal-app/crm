@@ -4,7 +4,7 @@ import { Component, ElementRef, ViewEncapsulation, afterRenderEffect, computed, 
 import { Title } from '@angular/platform-browser';
 import { Router, RouterLink } from '@angular/router';
 import { Api, Rec, Stage, refusal } from './base/api';
-import { FileInfo, Past, Reader, RecordApi, RelatedList } from './base/record/api';
+import { FileInfo, Past, Present, Reader, RecordApi, RelatedList } from './base/record/api';
 import { AccountSummary, SalesApi } from './sales-api';
 import { app } from './base/manifest';
 import { About } from './base/record/about';
@@ -20,7 +20,7 @@ import { CaseAbout } from './crm/record/case';
 import { Read } from './base/editor/read';
 import { ReplyDock } from './crm/reply';
 import { Split } from './crm/split';
-import { Answer, CaseRef, CaseSkill, Clock as Promised, Handing, Links, Place, Present, Routed, Said, SkillType, Support, Waits, counted, dated, drawn, failed, practice, pressing, soon, waited } from './crm/support';
+import { Answer, CaseRef, CaseSkill, Clock as Promised, Handing, Links, Place, Routed, Said, SkillType, Support, Waits, counted, dated, drawn, failed, practice, pressing, soon, waited } from './crm/support';
 import { Part, parts, slot, t } from './base/i18n';
 import { BytesPipe, Toasts, quote } from './ui';
 
@@ -837,16 +837,16 @@ export class CasePage {
     effect(onCleanup => {
       const id = +this.id();
       if (!this.rec() || !untracked(this.may)) return;
-      untracked(() => this.desk.here(id, this.saidTyping).catch(() => undefined));
-      const beat = setInterval(() => !document.hidden && this.desk.here(id, this.saidTyping).catch(() => undefined), 20_000);
+      untracked(() => this.records.here('case', id, this.saidTyping).catch(() => undefined));
+      const beat = setInterval(() => !document.hidden && this.records.here('case', id, this.saidTyping).catch(() => undefined), 20_000);
       onCleanup(() => {
         clearInterval(beat);
-        this.desk.left(id).catch(() => undefined);
+        this.records.left('case', id).catch(() => undefined);
       });
     });
     const live = again(() => this.load());
     const stop = this.api.onChange((object, id) => {
-      if (object === 'presence' && id === +this.id()) return void this.desk.present(id).then(p => this.present.set(p), () => undefined);
+      if (object === 'presence' && id === +this.id()) return void this.records.present('case', id).then(p => this.present.set(p), () => undefined);
       if (object === '*' || (object === 'case' && (!id || id === +this.id()))) live();
     });
     effect(onCleanup => onCleanup(stop));
@@ -962,7 +962,7 @@ export class CasePage {
       }
       const [place, links, related, following, present] = await Promise.all([
         view ? this.desk.place(view, id, this.desk.seen(view)) : undefined, this.may() ? this.desk.links(id).catch(() => undefined) : undefined, this.records.related('case', id),
-        first ? this.records.following('case', id) : undefined, this.may() ? this.desk.present(id).catch(() => []) : [],
+        first ? this.records.following('case', id) : undefined, this.may() ? this.records.present('case', id).catch(() => []) : [],
       ]);
       if (mine !== this.loads) return;
       this.place.set(place); this.links.set(links); this.related.set(related); this.present.set(present);
@@ -1061,7 +1061,7 @@ export class CasePage {
   protected saying(kind: '' | 'reply' | 'note') {
     if (kind === this.saidTyping) return;
     this.saidTyping = kind;
-    this.desk.here(+this.id(), kind).catch(() => undefined);
+    this.records.here('case', +this.id(), kind).catch(() => undefined);
   }
   /** R and N put the caret in the box at once, so what is typed next is never lost; from a phone's Customer tab, as soon as the dock is back. */
   protected write(kind: 'reply' | 'note') {
