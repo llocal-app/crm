@@ -273,6 +273,7 @@ that needs it, so the first load carries none.
 | `parts` | Places | What they are |
 |---|---|---|
 | `list` | `list` | a `ListKind`: what is done with the rows picked, a column, a panel |
+| `list` | `value` | the app's own drawing of an object's fields, by name, wherever a value shows: a component that takes the record as `rec`; `edits` where it changes the field itself |
 | `record` | `record`, `row` | a `RecordKind`: the head's acts, the lists and their lines |
 | `search` | `hit` | a search result's own line |
 | `bell` | `notice` | a kind of notice's glyph, line and link |

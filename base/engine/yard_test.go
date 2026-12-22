@@ -130,6 +130,12 @@ func (y *yard) finds(t *testing.T, filters, sort string, wants ...string) {
 
 func TestWhatAFilterFinds(t *testing.T) {
 	y := newYard(t)
+	if _, err := y.db.Exec(y.named(`INSERT INTO follower (record_id, user_id) VALUES (#Sand, 2), (#Sand, 3), (#Hull, 2)`)); err != nil {
+		t.Fatal(err)
+	}
+	if err := y.Viewed(y.ctx, y.readers[1], "chore", y.ids["Rig"]); err != nil {
+		t.Fatal(err)
+	}
 	for _, x := range []struct{ filters, sort, ada, bo, cal string }{
 		{`[{"field": "state", "op": "=", "value": "Doing"}, {"field": "lead", "op": "=", "value": "me"}]`, "", "Refit", "Hull", ""},
 		{`[{"op": "or", "value": [{"field": "state", "op": "=", "value": "Waiting"}, {"op": "and", "value": [{"field": "state", "op": "=", "value": "Ashore"}, {"field": "under.name", "op": "=", "value": "Hull"}]}]}]`, "", "Rig Sand", "Rig Sand", "Rig Sand"},
@@ -165,6 +171,15 @@ func TestWhatAFilterFinds(t *testing.T) {
 		{`[{"op": "matches", "value": "payer"}]`, "", "Refit", "Refit", ""},
 		{`[{"op": "matches", "value": "coat payer"}]`, "", "", "", ""},
 		{`[{"field": "remark", "op": "matches", "value": "payer"}]`, "", "Refit", "Refit", "no field"},
+		{`[{"field": "notes", "op": "matches", "value": "man?gement s*ns"}]`, "", "Refit", "Refit", "Refit"},
+		{`[{"field": "notes", "op": "matches", "value": "co?t"}]`, "", "", "", ""},
+		{`[{"field": "followers", "op": "includes", "value": "me"}]`, "", "", "Hull Sand", "Sand"},
+		{`[{"field": "followers", "op": "member_of", "value": 2}]`, "", "", "", ""},
+		{`[{"field": "followers.count", "op": ">=", "value": 2}]`, "", "Sand", "Sand", "Sand"},
+		{`[{"field": "followers", "op": "blank"}, {"field": "files.count", "op": "=", "value": 0}]`, "-lead.blank", "Rig Mast Refit", "Rig Mast Refit", "Rig Mast Refit"},
+		{`[{"field": "viewed_at", "op": "not_blank"}]`, "-viewed_at", "", "Rig", ""},
+		{`[{"op": "touched", "value": {"by": 2}}]`, "", "Rig", "Rig", "Rig"},
+		{`[{"op": "touched", "value": {"by": 1, "before": "2026-03-01"}}]`, "", "", "", ""},
 		{`[{"field": "state.position", "op": ">=", "value": 1}]`, "-state.position,lead.name,-name", "Mast Sand Refit Hull", "Mast Sand Refit Hull", "Mast Sand Refit Hull"},
 		{`[]`, "boat.name,-cost", "Sand Rig Mast Refit Hull", "Sand Rig Mast Refit Hull", "no field"},
 	} {
@@ -387,6 +402,7 @@ func TestWhatThePastSays(t *testing.T) {
 		{"2026-03-05", 0, "Rig", map[string]any{"state": "Doing"}},
 		{"2026-03-05", 0, "Hull", map[string]any{"lead": 1, "weight": 13.5, "cost": 600}},
 		{"2026-03-06", 0, "Rig", map[string]any{"crew": nil}},
+		{"2026-03-06", 0, "Mast", map[string]any{"remark": "late"}},
 	} {
 		y.day = step.day
 		if err := y.Update(y.ctx, y.readers[step.who], "chore", y.ids[step.job], step.set, nil); err != nil {
@@ -410,6 +426,8 @@ func TestWhatThePastSays(t *testing.T) {
 		{`{"field": "under.state", "op": "was", "value": "Waiting"}`, "Mast", "Mast", "Mast"},
 		{`{"field": "weight", "op": "changed", "value": {"to": 13.5}}`, "Hull", "Hull", "Hull"},
 		{`{"field": "cost", "op": "was", "value": 500}`, "Hull Sand", "Hull Sand", "no field"},
+		{`{"op": "touched", "value": {"by": 1, "after": "2026-03-04"}}`, "Hull Mast Rig", "Hull Mast Rig", "Hull Rig"},
+		{`{"op": "touched", "value": {"by": "me", "on": "2026-03-03"}}`, "", "Rig", ""},
 	} {
 		y.finds(t, "["+x.filter+"]", "", x.ada, x.bo, x.cal)
 	}

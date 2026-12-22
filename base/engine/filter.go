@@ -111,8 +111,11 @@ func (s *Select) cond(f Filter) (string, error) {
 		}
 		return all, err
 	}
-	if f.Op == "matches" {
+	switch f.Op {
+	case "matches":
 		return s.matches(f)
+	case "touched":
+		return s.touched(f)
 	}
 	n, field, x, err := s.find(f.Field)
 	if err != nil {
@@ -394,7 +397,7 @@ func (s *Select) position(n *node, f *Field) string {
 }
 
 func (s *Select) sees(f Filter) bool {
-	if holds, related := nested(f.Op); related || f.Op == "matches" {
+	if holds, related := nested(f.Op); related || f.Op == "matches" || f.Op == "touched" {
 		_, err := s.cond(f)
 		return err == nil
 	} else if holds {

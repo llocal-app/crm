@@ -787,8 +787,11 @@ CREATE TABLE user_seen (
   user_id   INTEGER PRIMARY KEY REFERENCES _user(id),
   first_at  TEXT NOT NULL CHECK (first_at IS strftime('%Y-%m-%dT%H:%M:%SZ', first_at)),
   last_at   TEXT NOT NULL CHECK (last_at IS strftime('%Y-%m-%dT%H:%M:%SZ', last_at))
-) STRICT;
+, came_at TEXT CHECK (came_at IS strftime('%Y-%m-%dT%H:%M:%SZ', came_at)), came_before_at TEXT CHECK (came_before_at IS strftime('%Y-%m-%dT%H:%M:%SZ', came_before_at))) STRICT;
 ```
+
+`came_at` is when this visit of theirs began and `came_before_at` the one before it, a visit being all
+they do with no four hours' rest in it (`asked.sql`).
 
 A person's language is theirs (`user_setting.language`, else their browser's); the company's
 currency, time zone, fiscal year and the day its week starts are the company's, whoever
@@ -2012,10 +2015,12 @@ CREATE TABLE field_history (
 ) STRICT;
 CREATE INDEX field_history_record ON field_history (record_id, changed_at);
 CREATE INDEX field_history_field  ON field_history (field_id, changed_at) WHERE field_id IS NOT NULL;
+CREATE INDEX field_history_by     ON field_history (changed_by, changed_at) WHERE field_id IS NOT NULL;
 ```
 
 - `stage_id` on opportunities and cases, and `owner_id`, are always tracked. A change of
   owner is a `changed` row for the registry's `owner_id` field.
+- `field_history_by` is for what someone changed, whichever record it was.
 - `field_history_field` is for reports across records: every stage change in a quarter is
   one range of it.
 - **The key to `_field` does nothing on delete.** A tracked field may have millions of rows
@@ -4122,14 +4127,16 @@ CREATE TRIGGER item_unsearch   AFTER DELETE ON item   BEGIN DELETE FROM item_sea
 - A record that belongs to another (a line, a member) has a row in `search` only if one of
   its object's fields is marked `is_searchable`: quotes are found, product lines are not.
 
-### text_stem, text_start
+### text_stem, text_start, text_word
 
-For an object that asks for its `Words`, each `is_searchable` field of a record is a row
+For an object that asks for its `Words`, each text of a record (its `is_searchable` fields, its long texts,
+and the texts Setup added) is a row
 of its own in both, `rowid = record.id * 1048576 + _field.id`, and each item one at the last
 place, `item.id * 1048576 + 1048575`. So a filter asks for words in one field, in any of those
 the reader may see, or in what was said. `text_stem` finds a word by its stem ("paint" finds
 "painting") and a phrase; `text_start` holds words as written, for a word begun (`manag*`), which
-a stem would miss. An object that does not ask has no rows here.
+a stem would miss, and `text_word` lists those words, for one with a letter left out (`gr?y`). An object
+that does not ask has no rows here.
 
 ```sql
 CREATE VIRTUAL TABLE text_stem USING fts5 (
@@ -4145,6 +4152,8 @@ CREATE VIRTUAL TABLE text_start USING fts5 (
   tokenize = 'unicode61 remove_diacritics 2'
 );
 INSERT INTO text_start (text_start, rank) VALUES ('secure-delete', 1);
+
+CREATE VIRTUAL TABLE text_word USING fts5vocab (text_start, row);
 
 CREATE TRIGGER record_unworded AFTER DELETE ON record BEGIN
   DELETE FROM text_stem WHERE rowid BETWEEN OLD.id * 1048576 AND OLD.id * 1048576 + 1048574;

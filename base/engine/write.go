@@ -410,7 +410,7 @@ func (w *Work) settle(ch *Change) error {
 		if v == nil {
 			continue
 		}
-		if to := cmp.Or(f.Target, f.Of); to != nil {
+		if to := cmp.Or(f.Target, f.Of); to != nil && (w.e.scoped[to.Name] == nil || ch.Given(f.Name)) {
 			for _, id := range f.newly(ch.Old[f.Name], v) {
 				if ok, err := w.points(o, f, id); err != nil {
 					return err

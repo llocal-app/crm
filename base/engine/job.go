@@ -350,7 +350,7 @@ func (e *Engine) dropField(ctx context.Context, j *Job) error {
 			return err
 		}
 	}
-	if f.Searchable {
+	if f.Worded() {
 		for _, table := range []string{"text_stem", "text_start"} {
 			if done, err := e.Sliced(ctx, until, fmt.Sprintf(`DELETE FROM %s WHERE rowid IN (SELECT s.rowid FROM %s t JOIN %[1]s s ON s.rowid = t.id * %[3]d + %[4]d LIMIT 500)`, table, t, places, id)); err != nil || !done {
 				return err

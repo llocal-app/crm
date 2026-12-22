@@ -95,6 +95,7 @@ var (
 	nameField  = &Field{Name: "name", Label: "Name", Type: "text"}
 
 	positionField = &Field{Name: "position", Label: "Position", Type: "number"}
+	blankField    = &Field{Name: "blank", Label: "Blank", Type: "number"}
 )
 
 func (e *Engine) Select(c *Catalog, v *Viewer, o *Object, free bool) *Select {
@@ -264,6 +265,11 @@ func (s *Select) find(p string) (*node, *Field, string, error) {
 	parts := strings.Split(p, ".")
 	for i, name := range parts {
 		f := n.o.byName[name]
+		if f == nil && n.o.Stored() {
+			if f, x := s.beside(n.rec, strings.Join(parts[i:], ".")); f != nil {
+				return n, f, x, nil
+			}
+		}
 		last := i == len(parts)-1
 		switch {
 		case last && name == "id":
@@ -278,9 +284,11 @@ func (s *Select) find(p string) (*node, *Field, string, error) {
 		case last:
 			return n, f, s.value(n, f), nil
 		case f.Of != nil && i == len(parts)-2 && parts[i+1] == "name":
-			return n, namesField, s.names(n, f), nil
+			return n, namesField, s.names(s.column(n, f), f), nil
 		case f.As() == "picklist" && i == len(parts)-2 && parts[i+1] == "position":
 			return n, positionField, s.position(n, f), nil
+		case i == len(parts)-2 && parts[i+1] == "blank":
+			return n, blankField, "(" + s.value(n, f) + " IS NULL)", nil
 		case f.Target == nil:
 			return nil, nil, "", Refusing(400, i18n.T("query.not_lookup", "{field} is not a lookup, so nothing follows it in {path}.", "field", f.Label, "path", p))
 		case i == 2:

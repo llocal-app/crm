@@ -13,7 +13,7 @@ ask later: a job then writes what its records lack.
 define.Object{Name: "chore", Label: "Chore",
 	History: true,          // every field's changes, not only those marked Tracked
 	Spans:   "state crew",  // the fields whose past can be asked
-	Words:   true,          // its searchable fields, and what is said on it, by their words
+	Words:   true,          // its texts, and what is said on it, by their words
 	Near:    "boat",        // the lookups its lists in order are narrowed by
 	Fields: []define.Field{
 		define.Lookup("under", "Under", "chore"),       // a lookup to itself is its parent
@@ -54,7 +54,20 @@ language that passes over blanks adds `not_blank`.
 | `member_of` | a person's, or people's: a team's id, a list, or `mine` |
 | `under` | a lookup's: a record's id, for it and all beneath it at any depth. A choice's: that choice and its second steps |
 
-`choice.position` is a choice's place in its list, to compare or to sort by.
+`choice.position` is a choice's place in its list, to compare or to sort by. `field.blank` is 1 where a
+field is, so a sort by `due.blank,due` has those with none last.
+
+## Beside a record
+
+Read as fields of it, unless its object has one of that name: `followers`, who follows it, as a field of
+several people; `followers.count`; `files.count`; `viewed_at`, when the reader last opened it.
+
+```json
+{"op": "touched", "value": {"by": "me", "after": "2026-03-01"}}
+```
+
+What someone made, changed or spoke on, as far as the reader may see that they did. `by`, and the days or
+times of the past below.
 
 ## Records joined to it
 
@@ -83,9 +96,10 @@ field asks for them too, and a record set aside still opens by its id.
 {"field": "notes", "op": "matches", "value": "paint \"two coats\" manag*"}
 ```
 
-Every word by its stem, a phrase in quotes, a word begun with `*`; all in one field. With no `field`,
-in any field the reader may see or in what was said on the record; `"talk"` for what was said alone.
-For an object that asks for `Words`, in fields marked `Searched`.
+Every word by its stem, a phrase in quotes, a word begun with `*`, a letter left out with `?`; all in one
+field. With no `field`, in any field the reader may see or in what was said on the record; `"talk"` for
+what was said alone. For an object that asks for `Words`, in fields marked `Searched`, its long texts and
+the texts Setup added.
 
 ## The past
 

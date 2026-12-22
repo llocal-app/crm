@@ -30,6 +30,11 @@ func (w *Work) MailNotice(id, user int64, kind string, record any) error {
 	if !wanted || !EmailForm.MatchString(email) {
 		return nil
 	}
+	if record != nil {
+		if may, err := w.reads(user, Num(record)); err != nil || !may {
+			return err
+		}
+	}
 	l := &Letter{Notice: id, From: user, To: email, Words: w.e.NoticeWords(kind).String()}
 	if word := w.e.notices.wording[kind]; word != nil {
 		if err := word(w, l); err != nil {
