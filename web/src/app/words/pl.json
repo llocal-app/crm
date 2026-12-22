@@ -528,6 +528,7 @@
   "dash.add_tile": "Dodaj kafelek",
   "dash.against_quota": "Na tle celu",
   "dash.another": "Otwórz inny",
+  "dash.both": "Ktoś inny też zmienił ten pulpit. Są na nim zmiany was wszystkich.",
   "dash.copy": "Utwórz kopię",
   "dash.copy_of": "Kopia: {name}",
   "dash.dated": "{field, lower}: {period}",

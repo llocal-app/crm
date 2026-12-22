@@ -261,7 +261,15 @@ func Shown(f *Field, v any) any {
 	return v
 }
 
+func whole(v any) any {
+	if n, ok := v.(int); ok {
+		return int64(n)
+	}
+	return v
+}
+
 func Same(a, b any) bool {
+	a, b = whole(a), whole(b)
 	x, isX := a.(int64)
 	y, isY := b.(int64)
 	if fa, ok := a.(float64); ok && isY {

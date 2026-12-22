@@ -3,6 +3,7 @@ package app
 import (
 	"cmp"
 	"context"
+	"math"
 	"slices"
 	"time"
 
@@ -118,35 +119,40 @@ func leftToClose(ctx context.Context, a *base.Asking) error {
 	}
 	a.Levels = []base.Level{{Label: a.Say(i18n.T("drawn.day", "Day")), Kind: "date", By: "day"}}
 	a.Values = []base.Figure{{Label: a.Say(i18n.T("drawn.left", "Left")), Kind: "number"}, {Label: a.Say(i18n.T("drawn.guideline", "Guideline")), Kind: "number"}, {Label: a.Say(i18n.T("drawn.new", "New")), Kind: "number"}}
-	open := a.E.Catalog().StageByID
-	days, start, left, guide := int(a.To.Sub(a.From).Hours()/24+0.5), 0, 0, 0.0
-	for n := range days + 1 {
-		day := a.From.AddDate(0, 0, n)
-		line := float64(start) * (1 - float64(n)/float64(days))
-		if day.After(a.E.Now()) {
-			a.Row(base.Key{Value: day.Format(time.DateOnly)}, base.Behind(nil, nil, line, nil))
-			continue
-		}
-		moment, before := min(day.AddDate(0, 0, 1).UTC().Format(base.Stamp), a.E.Stamp()), day.UTC().Format(base.Stamp)
-		var still []int64
-		came := 0
+	stage := a.E.Catalog().StageByID
+	open := func(at time.Time) (still []int64) {
+		moment := at.UTC().Format(base.Stamp)
 		for _, d := range deals {
-			if d.from < moment && !open[d.at(moment)].Over {
+			if d.from < moment && !stage[d.at(moment)].Over {
 				still = append(still, d.record)
-				if d.from >= before && n > 0 {
-					came++
-				}
 			}
 		}
-		if n == 0 {
-			start = len(still)
-			line = float64(start)
+		return still
+	}
+	still, now := open(a.From), a.E.Now()
+	days, start, left, behind := int(a.To.Sub(a.From).Hours()/24+0.5), len(still), len(still), 0
+	a.Row(base.Key{Value: "start", Label: a.Say(i18n.T("drawn.start", "Start")), On: a.From.UTC().Format(base.Stamp)}, base.Behind(still, start, start, 0))
+	for n := range days {
+		day, ends := a.From.AddDate(0, 0, n), a.From.AddDate(0, 0, n+1)
+		key, line := base.Key{Value: day.Format(time.DateOnly), On: ends.UTC().Format(base.Stamp)}, float64(start)*(1-float64(n+1)/float64(days))
+		if day.After(now) {
+			a.Row(key, base.Behind(nil, nil, line, nil))
+			continue
 		}
-		left, guide = len(still), line
-		a.Row(base.Key{Value: day.Format(time.DateOnly)}, base.Behind(still, left, guide, came))
+		if now.Before(ends) {
+			ends, key.On = now, a.E.Stamp()
+		}
+		still, came := open(ends), 0
+		for _, d := range deals {
+			if d.from >= day.UTC().Format(base.Stamp) && slices.Contains(still, d.record) {
+				came++
+			}
+		}
+		left, behind = len(still), len(still)-int(math.Round(float64(start)*(1-float64(n)/float64(days))))
+		a.Row(key, base.Behind(still, left, line, came))
 	}
 	a.Tell(i18n.T("drawn.n_left", "{n, number} left", "n", left), "")
-	if behind := left - int(guide+0.5); behind > 0 {
+	if behind > 0 {
 		a.Tell(i18n.T("drawn.behind", "{n, number} behind", "n", behind), "late")
 	}
 	return nil

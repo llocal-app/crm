@@ -199,6 +199,7 @@ export class Dashboards {
   protected readonly adding = signal(false);
   protected readonly setting = signal(new Set<number>());
   protected readonly draft = signal<Placed[]>([]);
+  private began: Placed[] = [];
   protected readonly draftName = signal('');
   protected readonly draftPeriod = signal('');
   protected readonly offered = signal<{ gadgets: Gadget[]; kinds: Kind[]; reports: Saved[] } | undefined>(undefined);
@@ -361,7 +362,8 @@ export class Dashboards {
 
   protected async edit(add = false) {
     const b = this.board()!;
-    this.draft.set(this.placed().map(it => ({ ...it })));
+    this.began = this.placed();
+    this.draft.set(this.began.map(it => ({ ...it })));
     this.draftName.set(b.name);
     this.draftPeriod.set(b.period);
     this.setting.set(new Set());
@@ -453,7 +455,11 @@ export class Dashboards {
 
   protected async keep() {
     try {
-      const kept = await this.reports.saveDashboard({ id: this.board()!.id, name: this.draftName().trim(), folder: this.board()!.folder, period: this.draftPeriod(), tiles: this.draft().map(({ k, report, called, how, ...it }) => it) });
+      const b = this.board()!, name = this.draftName().trim(), draft = this.draft(), as = ({ k, report, called, how, ...it }: Placed) => it;
+      const same = (it: Placed) => this.began.some(was => was.id === it.id && JSON.stringify(as(was)) === JSON.stringify(as(it)));
+      const kept = await this.reports.saveDashboard({ id: b.id, name: name === b.name ? undefined : name, period: this.draftPeriod() === b.period ? undefined : this.draftPeriod(), had: this.began.map(it => it.id!), tiles: draft.map(it => (same(it) ? { id: it.id } : as(it))) });
+      const now = kept.tiles ?? [], mine = draft.filter(it => !it.id || now.some(x => x.id === it.id));
+      if (mine.length < draft.length || mine.length < now.length) this.toasts.show(t('dash.both', 'Someone else changed this dashboard too. It has what you both did.'));
       this.editing.set(false);
       this.show(kept);
       this.list.set(await this.reports.dashboards());

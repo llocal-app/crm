@@ -528,6 +528,7 @@
   "dash.add_tile": "Add a tile",
   "dash.against_quota": "Against the quota",
   "dash.another": "Open another",
+  "dash.both": "Someone else changed this dashboard too. It has what you both did.",
   "dash.copy": "Make a copy",
   "dash.copy_of": "Copy of {name}",
   "dash.dated": "{field, lower} {period}",

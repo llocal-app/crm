@@ -204,7 +204,7 @@ const toUTC = (local: string) => new Date(local).toISOString().slice(0, 19) + 'Z
       @case ('select') {
         <select #s [id]="for()" [class.invalid]="invalid()" [attr.aria-invalid]="invalid() || null" (change)="emit(s.value === '' ? null : f.type === 'stage' ? +s.value : s.value); picked()"
           (keydown)="key($event)" (pointerdown)="pointed()">
-          <option value="" [selected]="v == null"></option>
+          <option value="" [selected]="v == null">{{ f.blank }}</option>
           @for (o of options(); track o.value) {
             <option [value]="o.value" [selected]="o.value == v">{{ o.label }}</option>
           }
