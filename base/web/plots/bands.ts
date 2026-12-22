@@ -37,7 +37,7 @@ export class Bands extends Plot {
       const said = side && now > 0 && textY > 10 ? { y: (below = textY), text: `${this.say(now)} ${labels[column]}` } : undefined;
       return { column, color: colors[column], label: labels[column], now: this.say(now), middle, said, d: `M${line([...base])}L${line(low, true)}z` };
     });
-    return { bands, floor, room, xs, all: bands.every(b => b.said || b.now === '0'), days: daysAlong(from, to, room).map(d => ({ x: d.at * room, label: d.label, anchor: d.at === 0 ? 'start' : d.at > 0.96 ? 'end' : 'middle' })) };
+    return { bands, floor, room, xs, all: bands.every(b => b.said || b.now === '0'), days: daysAlong(from, to, room).map(d => ({ ...d, x: d.at * room })) };
   });
 
   protected near(e: PointerEvent) {
