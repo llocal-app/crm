@@ -188,7 +188,8 @@ curl 'https://crm.example.com/api/v1/records/lead?filter=status%20%3D%20Open&lim
 
 These are the routes the CRM's own screens use, so they do exactly what a person in that role
 can. A refusal is `400`, `403`, `404` or `409` with a sentence a person can read, one to a
-line; `X-Fields` names the field each line is about. A record's answer carries `url`, its page
+line; `X-Fields` names the field each line is about. A field of rich text is read and written as Markdown;
+`rich_text=document` in the address reads it as the document it is kept as, which a write may give back. A record's answer carries `url`, its page
 in the CRM.
 
 ## Limits
