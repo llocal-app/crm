@@ -42,13 +42,13 @@ import { Word, Words, line, sentence } from './words';
           @for (f of shown(); track f.id) {
             <li [class.off]="!f.is_active">
               @if (f.object) {<app-tile [object]="f.object" />} @else {<span class="su-o"><app-i m="flow" [s]="14" /></span>}
-              <a class="fwl-n" [routerLink]="f.may_change ? place.to(f.id) : null"><b>{{ f.name }}</b><span class="meta">@if (kept(f); as k) {<span class="chip">{{ k }}</span> }{{ says(f) }}</span>@if (clash(f); as c) {<span class="fwl-clash" [title]="t('flows.clash', 'Both flows hand the same records to someone: the one that runs last decides')">{{ t('flows.also', 'Also assigned by {flow}', { flow: c }) }}</span>}</a>
+              <a class="fwl-n" [routerLink]="f.may_stop ? place.to(f.id) : null"><b>{{ f.name }}</b><span class="meta">@if (kept(f); as k) {<span class="chip">{{ k }}</span> }{{ says(f) }}</span>@if (clash(f); as c) {<span class="fwl-clash" [title]="t('flows.clash', 'Both flows hand the same records to someone: the one that runs last decides')">{{ t('flows.also', 'Also assigned by {flow}', { flow: c }) }}</span>}</a>
               <span class="fw-mini hide-phone" aria-hidden="true">@for (g of rail(f); track $index) {<i [class.dark]="!$index"><app-i [m]="g" [s]="12" /></i>}</span>
               @if (f.may_change) {<a class="fwl-r" [routerLink]="place.to(f.id)" [queryParams]="{ tab: 'runs' }" [attr.aria-label]="t('flows.runs_of', 'The runs of {name}', { name: f.name })">
                 @if (last()[f.id]; as r) {<app-run [dots]="runDots(r)" [label]="r.state" />}
                 @if (f.failed_last_day) {<app-late>{{ t('flows.failed_day', '{n, number} failed in the last day', { n: f.failed_last_day }) }}</app-late>} @else if (f.waiting_runs) {<span class="meta">{{ t('flow.page.waiting', '{n, number} waiting', { n: f.waiting_runs }) }}</span>} @else if (f.last_run_at) {<span class="meta">{{ ended(f) }} · {{ when(f.last_run_at) }}</span>} @else {<span class="meta">{{ t('flows.not_run', 'Hasn’t run yet') }}</span>}
-              </a>} @else {<span class="fwl-r meta">{{ t('flows.of_setup', 'Kept in Setup') }}</span>}
-              <label class="pp-on"><input type="checkbox" role="switch" class="swi" [checked]="f.is_active" [disabled]="busy() === f.id || !f.may_change" [attr.aria-label]="t('flows.is_on', '{name} is on', { name: f.name })" (change)="turn(f, $any($event.target))" /><span>{{ f.is_active ? t('pipelines.on', 'On') : t('pipelines.off', 'Off') }}</span></label>
+              </a>} @else {<span class="fwl-r meta">{{ f.may_stop ? '' : t('flows.of_setup', 'Kept in Setup') }}</span>}
+              <label class="pp-on"><input type="checkbox" role="switch" class="swi" [checked]="f.is_active" [disabled]="busy() === f.id || !(f.may_change || f.may_stop && f.is_active)" [attr.aria-label]="t('flows.is_on', '{name} is on', { name: f.name })" (change)="turn(f, $any($event.target))" /><span>{{ f.is_active ? t('pipelines.on', 'On') : t('pipelines.off', 'Off') }}</span></label>
             </li>
           }
         </ul>
@@ -125,9 +125,9 @@ export class SetupFlows {
     try {
       const flows = await s.flows(this.place.within());
       this.flows.set(flows);
-      for (const f of flows.filter(f => f.id && f.may_change)) {
+      for (const f of flows.filter(f => f.id && f.may_stop)) {
         s.flow(f.id).then(d => this.details.update(all => ({ ...all, [f.id]: d })), () => {});
-        if (f.last_run_at || f.waiting_runs) s.runs(f.id, 1).then(r => r[0] && this.last.update(all => ({ ...all, [f.id]: r[0] })), () => {});
+        if (f.may_change && (f.last_run_at || f.waiting_runs)) s.runs(f.id, 1).then(r => r[0] && this.last.update(all => ({ ...all, [f.id]: r[0] })), () => {});
       }
     } catch (e) {
       this.failed.set(refusal(e).lines[0].text);

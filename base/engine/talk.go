@@ -20,6 +20,10 @@ func (s *Select) heard(c, i string) string {
 	if s.free {
 		return "1"
 	}
+	return s.ofBoth(func() string { return s.hears(c, i) })
+}
+
+func (s *Select) hears(c, i string) string {
 	return fmt.Sprintf("%[5]s AND CASE WHEN %[1]s.private_user_id IS NOT NULL THEN %[1]s.private_user_id = %[2]d WHEN (%[3]s) IS 1 THEN 1 ELSE %[4]s END",
 		c, s.v.Self(), s.thread(c), s.own(i), s.audience(c))
 }
@@ -151,7 +155,7 @@ func (w *Work) Note(n Note, how Manner) (int64, error) {
 		}
 		placed[id] = o
 	}
-	if err := w.mayKeep(n.Audience, n.Records[0]); err != nil {
+	if err := CmpErr(w.mayKeep(n.Audience, n.Records[0]), w.counts()); err != nil {
 		return 0, err
 	}
 
