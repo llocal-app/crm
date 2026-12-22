@@ -264,6 +264,9 @@ func TestAFieldARecordDoesNotHave(t *testing.T) {
 	} {
 		y.finds(t, x.filters, x.sort, x.ada)
 	}
+	if list, err := y.ListSQL(y.Catalog(), ada, Query{Object: "chore", Filters: []Filter{{Field: "cost", Op: ">", Value: 0}}}); err != nil || !strings.Contains(list.SQL, `t."cost" > `) {
+		t.Error("no index could answer", list.SQL, err)
+	}
 	row, err := y.Get(y.ctx, ada, "chore", hull, []string{"cost", "crew", "crew.name", "state"})
 	if err != nil || row["cost"] != nil || row["crew"] != nil || row["state"] != "Doing" {
 		t.Error(row, err)
