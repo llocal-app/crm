@@ -2565,7 +2565,10 @@ CREATE INDEX suspended_mail_mailbox ON suspended_mail (mailbox_id, received_at);
   `reason`), which never stops the mailbox. Past 500 held at one mailbox in a day, a row keeps
   only who, when, the subject and why (`is_cut`). Held mail keeps no attachments; `dropped`
   names them, and releasing it says so in its message. Released, it becomes the item and case
-  it would have been, and the row goes; unreleased, it goes after 14 days.
+  it would have been, and the row goes; unreleased, it goes after 14 days. What the mailbox
+  itself sent (Gmail's `SENT` label, Outlook's Sent Items) is never held: a reply a person wrote
+  there to a case's customer is an `out` item on that case, known by the message it answers;
+  the rest is not kept. A loop is our own mail arriving.
 
 ## Work
 

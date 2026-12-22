@@ -140,11 +140,17 @@ func (k *capturer) noisy(a string) bool {
 
 // bulk says a message's headers mark it as sent by a machine or to a list.
 func bulk(m Message) bool {
+	h := lowered(m.Headers)
+	return autoSent(h) || h["list-id"] != "" || h["list-unsubscribe"] != ""
+}
+
+// lowered is a message's headers with their names and values in lower case.
+func lowered(headers map[string]string) map[string]string {
 	h := map[string]string{}
-	for name, v := range m.Headers {
+	for name, v := range headers {
 		h[strings.ToLower(name)] = strings.ToLower(strings.TrimSpace(v))
 	}
-	return autoSent(h) || h["list-id"] != "" || h["list-unsubscribe"] != ""
+	return h
 }
 
 // autoSent says headers mark a message as an automatic reply or bulk.

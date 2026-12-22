@@ -57,6 +57,8 @@ type Message struct {
 	// Filed: the system put it away from the person's own mail, as Gmail does what it files
 	// under Updates, Promotions, Social or Forums.
 	Filed bool
+	// Sent: the mailbox sent it, as Gmail's label or Outlook's folder says; it never arrived.
+	Sent bool
 }
 
 // Attachment is a file a message carries: its name, its size as the system says, and how to
@@ -622,10 +624,7 @@ func newPart(text string) string {
 // blocked sender, an automatic reply, a loop of our own mail, or too many in an hour, from one
 // sender or new cases at one address. "" lets it in.
 func (e *Engine) guard(ctx context.Context, b *supportBox, m Message) (string, error) {
-	h := map[string]string{}
-	for k, v := range m.Headers {
-		h[strings.ToLower(k)] = strings.ToLower(strings.TrimSpace(v))
-	}
+	h := lowered(m.Headers)
 	from := strings.ToLower(m.From)
 	var ours, blocked, lately, made int
 	if err := e.db.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM mailbox WHERE address IN (?1, ?2)), coalesce((SELECT is_blocked FROM endpoint WHERE kind = 'email' AND address = ?1), 0),
@@ -695,8 +694,25 @@ func (e *Engine) hold(ctx context.Context, b *supportBox, m Message, cause, reas
 	return err
 }
 
+// answers is the case a person answered from the mailbox itself, in Gmail or Outlook: the one
+// a message it sent names, when it went to that case's customer. 0 for any other mail it sent:
+// the CRM's own, which says X-Loop or is on its case already, an automatic reply, or mail to
+// someone else.
+func (e *Engine) answers(ctx context.Context, m Message) (id int64, err error) {
+	if bulk(m) || lowered(m.Headers)["x-loop"] != "" {
+		return 0, nil
+	}
+	to, _ := json.Marshal(slices.Concat(m.To, m.Cc))
+	err = e.db.QueryRowContext(ctx, `SELECT s.id FROM item i JOIN support_case s ON s.conversation_id = i.conversation_id JOIN record r ON r.id = s.id LEFT JOIN person p ON p.id = s.contact_id
+		WHERE i.ref_key IN (SELECT value FROM json_each(?1)) AND r.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM item WHERE ref_key = ?2)
+		AND EXISTS (SELECT 1 FROM endpoint ep WHERE ep.kind = 'email' AND ep.address IN (SELECT value FROM json_each(?3)) AND (ep.person_id = s.contact_id OR ep.address = coalesce(nullif(p.email, ''), s.supplied_email)))
+		ORDER BY i.id DESC LIMIT 1`, refKeys(m), refKey(ref(m.ID)), string(to)).Scan(&id)
+	return id, ignore(err, sql.ErrNoRows)
+}
+
 // take turns one message to a support mailbox into what it is: held back, a new case, or a
-// reply on its case. With guarded false it was released from the suspended list.
+// reply on its case; one it sent is our reply on its case, or nothing. With guarded false it
+// was released from the suspended list.
 func (e *Engine) take(ctx context.Context, b *supportBox, m Message, guarded bool) error {
 	// A sender is an address, or with a name around it the address in it; anything else is
 	// no one, whose mail makes a case of no one's.
@@ -711,7 +727,13 @@ func (e *Engine) take(ctx context.Context, b *supportBox, m Message, guarded boo
 		m.Date = e.Now()
 	}
 	text := newPart(m.Text)
-	if guarded {
+	var answered int64
+	if m.Sent {
+		var err error
+		if answered, err = e.answers(ctx, m); err != nil || answered == 0 {
+			return err
+		}
+	} else if guarded {
 		cause, err := e.guard(ctx, b, m)
 		if err != nil || cause != "" {
 			return cmpErr(err, e.hold(ctx, b, m, cause, ""))
@@ -753,7 +775,12 @@ func (e *Engine) take(ctx context.Context, b *supportBox, m Message, guarded boo
 				return err
 			}
 		}
-		found, err := w.threadOf(m, from)
+		var found *kase
+		if m.Sent {
+			found, err = w.e.kase(w.ctx, w.tx, answered)
+		} else {
+			found, err = w.threadOf(m, from)
+		}
 		if err != nil {
 			return err
 		}
@@ -761,13 +788,13 @@ func (e *Engine) take(ctx context.Context, b *supportBox, m Message, guarded boo
 		if err != nil {
 			return err
 		}
-		if m.From != "" {
+		if m.From != "" && !m.Sent {
 			if contact, err = w.customer(m.From, m.Name, person); err != nil {
 				return err
 			}
 		}
 		var parent any
-		if k != nil && category(w.c.stageOf(k.stage)) == "closed" {
+		if k != nil && !m.Sent && category(w.c.stageOf(k.stage)) == "closed" {
 			parent, k = k.id, nil
 		}
 		made := k == nil
@@ -824,8 +851,12 @@ func (e *Engine) take(ctx context.Context, b *supportBox, m Message, guarded boo
 		if strings.EqualFold(strings.TrimSpace(replied.ReplaceAllString(marker.ReplaceAllString(subject, ""), "")), k.subject) {
 			subject = ""
 		}
-		item, err := w.say(into, said{kind: "email", direction: "in", public: true, at: m.Date.UTC().Format(stamp), subject: cut(subject, 255), ref: ref(m.ID),
-			replyTo: ref(m.InReplyTo), mailbox: b.id, files: len(files) > 0, body: text, from: from, to: to, cc: cc})
+		direction, delivery := "in", any(nil)
+		if m.Sent {
+			direction, delivery = "out", "sent"
+		}
+		item, err := w.say(into, said{kind: "email", direction: direction, public: true, at: m.Date.UTC().Format(stamp), subject: cut(subject, 255), ref: ref(m.ID),
+			replyTo: ref(m.InReplyTo), mailbox: b.id, delivery: delivery, files: len(files) > 0, body: text, from: from, to: to, cc: cc})
 		if err != nil {
 			return err
 		}
@@ -846,6 +877,9 @@ func (e *Engine) take(ctx context.Context, b *supportBox, m Message, guarded boo
 		w.events = append(w.events, Event{"case", k.id})
 		if made {
 			return nil
+		}
+		if m.Sent {
+			return w.answeredThere(k)
 		}
 		return w.customerWrote(k)
 	})

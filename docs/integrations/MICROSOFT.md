@@ -58,6 +58,9 @@ confirmed*.
   `ccRecipients`, `receivedDateTime`, `body{contentType, content}`, `hasAttachments`, `webLink`,
   `isDraft`, `internetMessageHeaders` (only when selected). `Prefer: outlook.body-content-type="text"`
   asks for text; one page says bodies come only as HTML, so the CRM turns HTML into text itself.
+  The copy in Sent Items has no headers, answers on Microsoft Q&A say (*not confirmed*), so it
+  doesn't say what it answers: a reply written in Outlook from a support mailbox isn't put on
+  its case.
 - Attachments: `GET /messages/{id}/attachments?$select=id,name,size`, each read from
   `/attachments/{id}/$value`. The whole message: `GET /messages/{id}/$value`.
 - Sending: `POST /sendMail` answers 202 with no body and no message id, so the CRM makes a
@@ -135,4 +138,5 @@ version 1.4 with `Action.OpenUrl` drawn as written; private and shared channels.
 
 An app registration accepting the certificate the CRM makes and its PS256 assertion; the
 delegated permissions' consent without an admin; a draft's `internetMessageId` before it is
-sent; delta links' lifetimes; Teams links on a tenant with Teams; personal accounts refused.
+sent; delta links' lifetimes; Teams links on a tenant with Teams; personal accounts refused; which
+headers a message in Sent Items has.
