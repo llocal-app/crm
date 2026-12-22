@@ -70,6 +70,7 @@ func (o outlook) message(g graphMessage) Message {
 	for _, a := range g.CcRecipients {
 		m.Cc = append(m.Cc, strings.ToLower(a.EmailAddress.Address))
 	}
+	results, inside := "", ""
 	for _, h := range g.InternetMessageHeaders {
 		switch v := strings.TrimSpace(h.Value); strings.ToLower(h.Name) {
 		case "in-reply-to":
@@ -80,8 +81,13 @@ func (o outlook) message(g graphMessage) Message {
 			m.Headers[h.Name] = v
 		case "content-type":
 			m.ContentType = v
+		case "authentication-results":
+			results = cmp.Or(results, v)
+		case "x-ms-exchange-organization-authas":
+			inside = cmp.Or(inside, v)
 		}
 	}
+	m.Vouched = vouched(results, m.sender(), "") || inside == "Internal"
 	m.Text = g.Body.Content
 	if strings.EqualFold(g.Body.ContentType, "html") {
 		m.Text = HTMLText(m.Text)

@@ -8,6 +8,9 @@ import (
 	"database/sql"
 	"errors"
 	"io"
+	"net/mail"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -29,7 +32,6 @@ type Message struct {
 	// X-Autorespond, X-Loop; on the way out, List-Unsubscribe too.
 	Headers map[string]string
 	Files   []Attachment
-	notKept []string // held mail's attachments, named in it when it is released
 	// ContentType is the message's own Content-Type: a delivery report is known by it.
 	ContentType string
 	// MIME is the whole message, where the system hands it over whole: the stand-in's.
@@ -37,9 +39,35 @@ type Message struct {
 	// Key is the system's own id of the message, Thread its thread there ("gmail:<id>",
 	// "graph:<id>"), and URL where a person opens the whole of it: Open in Gmail, in Outlook.
 	Key, Thread, URL string
+	// Vouched: the system it arrived at says it is from who it says.
+	Vouched bool
 	// Filed: the system put it away from the person's own mail, as Gmail does what it files
 	// under Updates, Promotions, Social or Forums.
 	Filed bool
+}
+
+// Header is one of a message's headers, in lower case, however it is spelled.
+func (m Message) Header(name string) string {
+	for k, v := range m.Headers {
+		if strings.EqualFold(k, name) {
+			return strings.ToLower(strings.TrimSpace(v))
+		}
+	}
+	return ""
+}
+
+// Automatic says its headers mark a message as an automatic reply or bulk.
+func (m Message) Automatic() bool {
+	auto := m.Header("Auto-Submitted")
+	return auto != "" && auto != "no" || slices.Contains([]string{"bulk", "junk", "list", "auto_reply"}, m.Header("Precedence")) ||
+		m.Header("X-Autoreply") != "" || m.Header("X-Autorespond") != ""
+}
+
+func (m Message) sender() string {
+	if a, err := mail.ParseAddress(m.From); err == nil {
+		return strings.ToLower(a.Address)
+	}
+	return strings.ToLower(strings.TrimSpace(m.From))
 }
 
 // Attachment is a file a message carries: its name, its size as the system says, and how to
@@ -132,9 +160,32 @@ func (w *Work) boxJoined(b *Box) error {
 	return nil
 }
 
+// JobBox is the mailbox a job reads, of a kind, opened, and due again in a minute; nil while there
+// is none to read, and the job done with once the mailbox is off.
+func (e *Engine) JobBox(ctx context.Context, j *Job, kind string) (*Box, Mailbox, error) {
+	id, _ := strconv.ParseInt(j.About, 10, 64)
+	b, err := e.BoxOf(ctx, id, kind)
+	if err != nil || b == nil {
+		j.Done = b == nil && err == nil
+		return nil, nil, err
+	}
+	j.Next = e.Now().Add(time.Minute)
+	box, err := e.OpenBox(ctx, b)
+	if err == ErrReconnect {
+		return nil, nil, nil
+	}
+	return b, box, err
+}
+
 // ReadNew hands on what is new in a mailbox until a time, moving its position past each page taken,
-// and says whether it got to the end of it.
+// and says whether it read. A mailbox never read starts from now.
 func (e *Engine) ReadNew(ctx context.Context, j *Job, b *Box, box Mailbox, until time.Time, take func(Message) error) (bool, error) {
+	if b.Position == "" {
+		var err error
+		if b.Position, err = box.Start(ctx); err != nil {
+			return false, e.WaitOr(ctx, j, b, err)
+		}
+	}
 	for time.Now().Before(until) {
 		got, next, err := box.Fetch(ctx, b.Position)
 		if err != nil {
@@ -196,4 +247,8 @@ func MailRef(id string) string {
 		id = "<" + id + ">"
 	}
 	return "rfc822:" + id
+}
+
+func messageOf(ref string) string {
+	return strings.TrimPrefix(MailRef(strings.TrimPrefix(ref, "rfc822:")), "rfc822:")
 }

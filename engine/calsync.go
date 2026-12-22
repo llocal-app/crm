@@ -23,7 +23,7 @@ import (
 // syncCalendar reads what changed at a person's calendar, a page at a time.
 func (e *Engine) syncCalendar(ctx context.Context, j *base.Job) error {
 	id, _ := strconv.ParseInt(j.About, 10, 64)
-	b, err := e.boxOf(ctx, id, "personal")
+	b, err := e.BoxOf(ctx, id, "personal")
 	if err != nil || b == nil {
 		j.Done = b == nil
 		return err
@@ -39,6 +39,7 @@ func (e *Engine) syncCalendar(ctx context.Context, j *base.Job) error {
 	if err := e.DB().QueryRowContext(ctx, `SELECT calendar_position FROM mailbox WHERE id = ?`, b.ID).Scan(&position); err != nil {
 		return err
 	}
+	judged := &supportBox{Box: b}
 	for until := time.Now().Add(fetchFor); time.Now().Before(until); {
 		got, next, err := cal.Changes(ctx, position)
 		var wait *base.RateLimited
@@ -49,10 +50,10 @@ func (e *Engine) syncCalendar(ctx context.Context, j *base.Job) error {
 		case err == base.ErrGone:
 			next, got = "", nil
 		case err != nil:
-			return e.BoxFailed(ctx, b.Box, err)
+			return e.BoxFailed(ctx, b, err)
 		}
 		for _, ev := range got {
-			if err := e.keepEvent(ctx, b, ev); err != nil {
+			if err := e.keepEvent(ctx, judged, ev); err != nil {
 				return err
 			}
 		}
@@ -69,7 +70,7 @@ func (e *Engine) syncCalendar(ctx context.Context, j *base.Job) error {
 }
 
 // eventRef is the key an event at a calendar is kept under.
-func eventRef(b *supportBox, id string) string {
+func eventRef(b *base.Box, id string) string {
 	return fmt.Sprintf("%s:%d:event:%s", b.System, b.ID, id)
 }
 
@@ -81,7 +82,7 @@ func (e *Engine) keepEvent(ctx context.Context, b *supportBox, ev CalEvent) erro
 	if ev.ID == "" {
 		return nil
 	}
-	ref := eventRef(b, ev.ID)
+	ref := eventRef(b.Box, ev.ID)
 	var record int64
 	if err := base.Ignore(e.DB().QueryRowContext(ctx, `SELECT x.record_id FROM external_ref x JOIN record r ON r.id = x.record_id WHERE x.ref = ? AND r.deleted_at IS NULL`,
 		ref).Scan(&record), sql.ErrNoRows); err != nil {
@@ -281,7 +282,7 @@ func (e *Engine) push(ctx context.Context, id int64, meeting string) (string, er
 	} else if err != nil {
 		return "", err
 	}
-	b, err := e.boxOf(ctx, box, "personal")
+	b, err := e.BoxOf(ctx, box, "personal")
 	if err != nil || b == nil {
 		return "", err
 	}
@@ -365,7 +366,7 @@ func (e *Engine) cancelEvent(ctx context.Context, id int64) error {
 	} else if err != nil {
 		return err
 	}
-	b, err := e.boxOf(ctx, box, "personal")
+	b, err := e.BoxOf(ctx, box, "personal")
 	if err != nil || b == nil {
 		return err
 	}
@@ -396,7 +397,7 @@ func (e *Engine) busy(ctx context.Context, user int64, from, to time.Time) ([][2
 	} else if err != nil {
 		return nil, err
 	}
-	b, err := e.boxOf(ctx, box, "personal")
+	b, err := e.BoxOf(ctx, box, "personal")
 	if err != nil || b == nil {
 		return out, err
 	}

@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"net/mail"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -27,19 +26,11 @@ const fetchFor = 3 * time.Second
 // syncMail is a slice of a person's mailbox. It comes back in a minute, sooner while there is
 // more to read.
 func (e *Engine) syncMail(ctx context.Context, j *base.Job) error {
-	id, _ := strconv.ParseInt(j.About, 10, 64)
-	b, err := e.boxOf(ctx, id, "personal")
-	if err != nil || b == nil {
-		j.Done = b == nil
+	mailbox, box, err := e.JobBox(ctx, j, "personal")
+	if err != nil || mailbox == nil {
 		return err
 	}
-	j.Next = e.Now().Add(time.Minute)
-	box, err := e.OpenBox(ctx, b.Box)
-	if err == base.ErrReconnect {
-		return nil
-	} else if err != nil {
-		return err
-	}
+	b := &supportBox{Box: mailbox}
 	until := time.Now().Add(fetchFor)
 	if b.Position == "" {
 		if b.Position, err = box.Start(ctx); err != nil {
@@ -523,8 +514,45 @@ func (e *Engine) mails() {
 	e.Handle("cancel_event", e.cancelled)
 	e.JobWords(map[string]string{"sync_mail": "Reading a person's mailbox", "sync_calendar": "Reading a person's calendar", "push_event": "Sending an event to a calendar",
 		"cancel_event": "Taking an event off a calendar", "booking_reminder": "Reminding of a booked meeting", "sequence": "Sending sequences' steps"})
+	e.Roads("message", base.ByOwnBox)
+	e.Roads("sequence", base.ByOwnBox)
+	e.Roads("booking", base.ByOwnBox, base.BySharedBox)
+	e.Sending(e.sending)
 	e.captures()
 	e.Signal("unfiled", true)
 	e.Signal("sequence", false)
 	e.Repeat("sequence", e.runSequences, e.In(time.Minute))
+}
+
+// automatic are the kinds of mail no one wrote by hand to the person it goes to: what someone who
+// asked for no automatic mail is never sent. A booking's mail they asked for; a notice and a
+// report go to colleagues.
+var automatic = []string{"flow", "sequence", "csat"}
+
+func (e *Engine) sending(ctx context.Context, o *base.Outgoing) (string, error) {
+	if !slices.Contains(automatic, o.Purpose) {
+		return "", nil
+	}
+	// Whoever asked for no automatic mail since it was queued is not sent it.
+	var opted []string
+	for _, a := range slices.Concat(o.Mail.To, o.Mail.Cc) {
+		if no, err := e.optedOut(ctx, e.DB(), a); err != nil {
+			return "", err
+		} else if no {
+			opted = append(opted, a)
+		}
+	}
+	if len(opted) > 0 {
+		return "Not sent: " + strings.Join(opted, ", ") + " asked for no automatic mail.", nil
+	}
+	if o.Purpose != "sequence" {
+		return "", nil
+	}
+	var enrolment int64
+	if err := e.DB().QueryRowContext(ctx, `SELECT enrolment_id FROM outbox WHERE id = ?`, o.ID).Scan(&enrolment); err != nil {
+		return "", err
+	}
+	link, err := e.unsubscribeLink(ctx, enrolment)
+	o.Mail.Headers["List-Unsubscribe"], o.Mail.Headers["List-Unsubscribe-Post"] = "<"+link+">", "List-Unsubscribe=One-Click"
+	return "", err
 }

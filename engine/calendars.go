@@ -51,7 +51,7 @@ type Calendar interface {
 }
 
 // openCalendar is the Calendar of a person's mailbox, by the system it is connected through.
-func (e *Engine) openCalendar(ctx context.Context, b *supportBox) (Calendar, error) {
+func (e *Engine) openCalendar(ctx context.Context, b *base.Box) (Calendar, error) {
 	switch b.System {
 	case "standin":
 		return e.StandIn.calendar(b.Address), nil

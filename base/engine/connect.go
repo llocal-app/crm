@@ -444,3 +444,88 @@ func (e *Engine) Disconnect(ctx context.Context, v *Viewer, id int64) error {
 func taken(address string) error {
 	return Refusing(409, i18n.T("connect.taken", "{address} is connected already, by someone else or as another kind of mailbox.", "address", address))
 }
+
+// Connection is one authorisation, with its mailboxes and its failed slices.
+type Connection struct {
+	ID           int64           `json:"id"`
+	System       string          `json:"system"`
+	Account      string          `json:"account"`
+	User         *int64          `json:"user_id"`
+	UserName     *string         `json:"user_id.name"`
+	Granted      []string        `json:"granted"`
+	State        string          `json:"state"` // connected, failing, reconnect, disconnected
+	Error        string          `json:"error"`
+	ConnectedAt  string          `json:"connected_at"`
+	ExpiresAt    *string         `json:"expires_at"` // Google's Testing mode: connect again by then
+	Disconnected *string         `json:"disconnected_at"`
+	Mailboxes    []MailboxStatus `json:"mailboxes"`
+	Failures     []SliceFailure  `json:"failures"`
+}
+
+// MailboxStatus is where a mailbox's sync got to.
+type MailboxStatus struct {
+	ID         int64   `json:"id"`
+	Address    string  `json:"address"`
+	Kind       string  `json:"kind"` // personal, support
+	Team       *int64  `json:"team_id"`
+	Active     bool    `json:"is_active"`
+	SyncedAt   *string `json:"synced_at"`
+	FilledBack *string `json:"filled_back_to_at"` // the first sync has read back to here
+	FillBackTo *string `json:"fill_back_to_at"`   // and stops here
+	Error      string  `json:"error"`
+}
+
+// SliceFailure is a slice of a sync that failed, and when it is tried again (never: it waits
+// for Retry).
+type SliceFailure struct {
+	ID       int64   `json:"id"`
+	Mailbox  *int64  `json:"mailbox_id"`
+	Stream   string  `json:"stream"`
+	From     string  `json:"slice_from"`
+	To       string  `json:"slice_to"`
+	Error    string  `json:"error"`
+	Tries    int     `json:"tries"`
+	FailedAt string  `json:"failed_at"`
+	RetryAt  *string `json:"retry_at"`
+}
+
+func (e *Engine) Connections(ctx context.Context, v *Viewer) ([]Connection, error) {
+	if v == nil || v.ID == 0 {
+		return nil, Refusing(403, i18n.T("connect.sign_in_see", "Sign in to see your connections."))
+	}
+	out := []Connection{}
+	if err := Each(ctx, e.db, `SELECT n.id, g.kind, n.account, n.user_id, u.name, n.granted, n.state, n.error, n.connected_at, n.expires_at, n.disconnected_at FROM connection n
+		JOIN integration g ON g.id = n.integration_id LEFT JOIN _user u ON u.id = n.user_id WHERE g.kind IN (`+e.kindsOf(func(*System) bool { return true })+`) AND (n.user_id = ? OR ?)
+		ORDER BY n.state = 'disconnected', n.connected_at DESC, n.id DESC LIMIT 500`, []any{v.ID, v.Admin}, func(rows *sql.Rows) error {
+		c := Connection{Mailboxes: []MailboxStatus{}, Failures: []SliceFailure{}}
+		var granted string
+		err := rows.Scan(&c.ID, &c.System, &c.Account, &c.User, &c.UserName, &granted, &c.State, &c.Error, &c.ConnectedAt, &c.ExpiresAt, &c.Disconnected)
+		c.Granted = append([]string{}, strings.Fields(granted)...)
+		out = append(out, c)
+		return err
+	}); err != nil {
+		return nil, err
+	}
+	for i := range out {
+		c := &out[i]
+		if err := Each(ctx, e.db, `SELECT id, address, kind, team_id, is_active, synced_at, filled_back_to_at, fill_back_to_at, error FROM mailbox WHERE connection_id = ? ORDER BY address`,
+			[]any{c.ID}, func(rows *sql.Rows) error {
+				var m MailboxStatus
+				err := rows.Scan(&m.ID, &m.Address, &m.Kind, &m.Team, &m.Active, &m.SyncedAt, &m.FilledBack, &m.FillBackTo, &m.Error)
+				c.Mailboxes = append(c.Mailboxes, m)
+				return err
+			}); err != nil {
+			return nil, err
+		}
+		if err := Each(ctx, e.db, `SELECT id, mailbox_id, stream, slice_from, slice_to, error, tries, failed_at, retry_at FROM sync_failure WHERE connection_id = ? ORDER BY failed_at DESC LIMIT 50`,
+			[]any{c.ID}, func(rows *sql.Rows) error {
+				var f SliceFailure
+				err := rows.Scan(&f.ID, &f.Mailbox, &f.Stream, &f.From, &f.To, &f.Error, &f.Tries, &f.FailedAt, &f.RetryAt)
+				c.Failures = append(c.Failures, f)
+				return err
+			}); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}

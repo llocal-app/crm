@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-func newApp(t *testing.T) *Engine {
+func newApp(t *testing.T, parts ...func(*Engine)) *Engine {
 	t.Helper()
 	Register()
 	at := filepath.Join(t.TempDir(), "app.db")
@@ -42,7 +42,7 @@ func newApp(t *testing.T) *Engine {
 			t.Fatal(err)
 		}
 	}
-	e, err := Open(context.Background(), open("&_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)"), "harbor", time.Now)
+	e, err := Open(context.Background(), open("&_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)"), "harbor", time.Now, parts...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,6 +147,21 @@ func TestAnAppOfBoats(t *testing.T) {
 			line, err := e.Timeline(ctx, ada, "boat__c", boat, []string{"note"}, "", 10)
 			return len(line.Past) == 1 && line.Past[0]["id"] == note, err
 		}, "true"},
+		{"working hours are kept", func() (any, error) {
+			week := []Hours{}
+			for day := 1; day < 6; day++ {
+				week = append(week, Hours{Weekday: day, From: 9 * 60, To: 17 * 60})
+			}
+			id, err := e.SaveSchedule(ctx, ada, Schedule{Name: "Yard", Zone: "UTC", Week: week})
+			if err != nil {
+				return nil, err
+			}
+			if _, err := e.SaveHoliday(ctx, ada, Holiday{Name: "Launch day", Start: "2026-12-14"}); err != nil {
+				return nil, err
+			}
+			hours, err := OpenHoursOf(ctx, e.db, sql.NullInt64{Int64: id, Valid: true})
+			return hours.later(time.Date(2026, 12, 11, 16, 0, 0, 0, time.UTC), 0, 2).Format("Mon 15:04"), err
+		}, "Tue 10:00"},
 		{"it is exported", func() (any, error) {
 			var out bytes.Buffer
 			if err := e.Export(ctx, ada, &out, false); err != nil {

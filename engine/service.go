@@ -50,12 +50,11 @@ func (e *Engine) services() {
 	e.HoursUse(base.HoursUse{Changed: e.clocksAgain, Leaving: hoursLeaving})
 	e.Handle("sla_again", e.slaAgain)
 	e.Handle("route", e.routeJob)
-	e.Repeat("send_mail", e.sendMail, e.In(time.Minute))
 	e.Repeat("sla", e.slaTick, e.In(time.Minute))
 	e.Repeat("service_upkeep", e.upkeep, e.Tonight)
 	e.Unit("case.first_reply_minutes", "business_minutes")
 	e.Unit("case.solve_minutes", "business_minutes")
-	e.JobWords(map[string]string{"fetch_mail": "Reading a support mailbox", "send_mail": "Sending mail", "sla": "Warning of response times running out",
+	e.JobWords(map[string]string{"fetch_mail": "Reading a support mailbox", "sla": "Warning of response times running out",
 		"sla_again": "Working out the response times' clocks again", "service_upkeep": "Closing solved cases", "route": "Giving out cases that wait for someone"})
 	e.Start(func(ctx context.Context) error {
 		_, err := e.DB().ExecContext(ctx, `INSERT INTO job (kind, about, run_at) SELECT 'fetch_mail', m.id, ? FROM mailbox m JOIN connection n ON n.id = m.connection_id
@@ -1796,8 +1795,7 @@ func (e *Engine) upkeep(ctx context.Context, j *base.Job) error {
 			return nil
 		}
 	}
-	if _, err := e.DB().ExecContext(ctx, `DELETE FROM suspended_mail WHERE received_at < ?; DELETE FROM outbox WHERE state = 'sent' AND sent_at < ?`,
-		e.Now().AddDate(0, 0, -14).UTC().Format(base.Stamp), e.Now().AddDate(0, 0, -30).UTC().Format(base.Stamp)); err != nil {
+	if _, err := e.DB().ExecContext(ctx, `DELETE FROM suspended_mail WHERE received_at < ?`, e.Now().AddDate(0, 0, -14).UTC().Format(base.Stamp)); err != nil {
 		return err
 	}
 	j.Next = e.Quiet(c, e.Now().Add(time.Hour))

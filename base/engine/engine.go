@@ -149,7 +149,7 @@ func Open(ctx context.Context, db *sql.DB, app string, now func() time.Time, par
 		"index": e.makeIndex, "drop_field": e.dropField, "drop_object": e.dropObject, "purge_bin": e.purgeBin, "reindex": e.reindex, "hand_on": e.handOn,
 	}
 	e.PullHosts = e.VendorHost
-	for _, part := range append([]func(*Engine){(*Engine).bell, (*Engine).automation, (*Engine).imports, (*Engine).sames, (*Engine).mailSystems}, parts...) {
+	for _, part := range append([]func(*Engine){(*Engine).bell, (*Engine).automation, (*Engine).imports, (*Engine).sames, (*Engine).mail}, parts...) {
 		part(e)
 	}
 	if err := e.Load(ctx); err != nil {

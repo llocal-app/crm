@@ -255,8 +255,11 @@ func (e *Engine) Readers(ctx context.Context, v *Viewer, object string, id int64
 }
 
 func (e *Engine) TrimBell(ctx context.Context, j *Job) error {
-	done, err := e.Sliced(ctx, time.Now().Add(Slice), `DELETE FROM notification WHERE id IN (SELECT id FROM notification ORDER BY id LIMIT 500) AND created_at < ?`,
-		e.Now().AddDate(0, 0, -90).UTC().Format(Stamp))
+	until := time.Now().Add(Slice)
+	done, err := e.Sliced(ctx, until, `DELETE FROM notification WHERE id IN (SELECT id FROM notification ORDER BY id LIMIT 500) AND created_at < ?`, e.Now().AddDate(0, 0, -90).UTC().Format(Stamp))
+	if done {
+		done, err = e.trimMail(ctx, until)
+	}
 	if done {
 		j.Next = e.Quiet(e.Catalog(), e.Now().Add(time.Hour))
 	}
@@ -283,4 +286,5 @@ func (e *Engine) ZoneOf(ctx context.Context, user int64) (*time.Location, error)
 func (e *Engine) bell() {
 	e.Handle("sweep_files", e.sweepFiles)
 	e.Repeat("trim_bell", e.TrimBell, e.Tonight)
+	e.Noticed((*Work).MailNotice)
 }
