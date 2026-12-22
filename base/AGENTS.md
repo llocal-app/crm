@@ -7,6 +7,8 @@ What an app over a catalog of objects is built on, whichever app it is: a Go mod
 - `engine/`: the data layer: the catalog in memory, the one query builder, every write and its
   history, who may see what, custom fields and objects, jobs in slices, flows, duplicates, reports,
   notes and files, the bell, importing and exporting, calls out and in, keys for machines.
+- `app/`: the server over it: the routes under `/api/`, the tools for people's AI agents, live changes,
+  Setup, reports, moves, "Search or go to". `app.Run(app.Spec{…})` is a whole app.
 - `formula/`: the formula language, as `formula/FORMULAS.md` specifies it.
 - `bundle/`: a bundle, a CSV file or a workbook, read as hostile into one shape. A reader of another
   system's own file fills a `NewSpreadsheet`, as `dataexport/` does.
@@ -70,6 +72,31 @@ that needs it, so the first load carries none.
 | `setup` | `setup`, `stages`, `flows`, `agent`, `move` | Setup's order, tiles and words, an object's stages, a flow's own steps and triggers, the agent's lines, the systems a move comes from |
 
 `same`, `setup`, `flows`, `agent` and `move` are for the whole app, and each needs its `'*'`.
+
+## An app's server
+
+```go
+func main() {
+	i18n.App = i18n.T("app.name", "Harbor")
+	app.Run(app.Spec{Name: "harbor", Title: "Harbor", Version: "1.0", Words: words, Skills: skills,
+		Engine: []func(*engine.Engine){boats}, Parts: []func(*app.App){tides}})
+}
+```
+
+`Name` goes where the engine puts it, and into `describe_harbor`, `HARBOR_CLOCK` and the skills' prefix.
+A part takes the `App` before the shared routes are made, and gives it what is the app's own:
+
+- a route, `a.Get(path, a.As(func(v, r) (any, error)))` or `a.Stream` for a download, and `a.Tool(route, …)`
+  beside it. An app's own route, or its own tool on a route, stands in for the shared one; `a.Adds(tool, …)`
+  adds words and arguments to a shared tool, and `a.Alias` gives one an old name;
+- `a.Places` and `a.Elsewhere` for "Search or go to", `a.Seen` for where a person sees what a tool did;
+- `a.Setting`, one of a person's own settings; `a.Staged(objects…)`, whose stages ask for what they need;
+  `a.Act`, an object's one next act; `a.Draft`, a kind of thing a move drafts;
+- `a.Home`, `a.Ready` (reports and dashboards), `a.Checklist`, `a.Mail`, `a.Beside` (what a report's
+  answer carries with it).
+
+The roles are `llocal.json`'s. `admin` may do everything, and a `manager` reads what their teams' people have.
+In a tool's words `{app}` is the app, `{name}` its name, `{roles}` its roles and `{objects}` its first objects.
 
 ## Words
 

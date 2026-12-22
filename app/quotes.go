@@ -16,9 +16,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/llocal-app/crm/base/app"
 	base "github.com/llocal-app/crm/base/engine"
-
-	"llocal.app/kit"
 
 	"github.com/llocal-app/crm/base/i18n"
 	"github.com/llocal-app/crm/engine"
@@ -36,18 +35,18 @@ var (
 	looks        = &limiter{sent: map[[32]byte][]time.Time{}, most: 120}
 )
 
-func quotes(app *kit.App, a *api) {
-	app.Get("/api/quotes/{id}/page", a.quotePage)
-	app.Post("/api/quotes/{id}/link", a.as(a.shareQuote))
-	app.Post("/api/quotes/{id}/withdraw", a.as(a.withdrawQuote))
-	app.Post("/api/quotes/{id}/won", a.as(a.wonQuote))
-	app.Get("/api/quotes/{id}/life", a.as(a.quoteLife))
-	app.Post("/api/quotes/{id}/pdf", a.as(a.quotePDF))
-	app.Get("/quotes/{token}", a.customerQuote)
-	app.Post("/quotes/{token}/seen", a.quoteSeen)
-	app.Post("/quotes/{token}/accept", a.quoteAnswer)
-	app.Post("/quotes/{token}/decline", a.quoteAnswer)
-	app.Post("/quotes/{token}/ask", a.quoteAsk)
+func (a *api) quotes() {
+	a.Get("/api/quotes/{id}/page", a.quotePage)
+	a.Post("/api/quotes/{id}/link", a.As(a.shareQuote))
+	a.Post("/api/quotes/{id}/withdraw", a.As(a.withdrawQuote))
+	a.Post("/api/quotes/{id}/won", a.As(a.wonQuote))
+	a.Get("/api/quotes/{id}/life", a.As(a.quoteLife))
+	a.Post("/api/quotes/{id}/pdf", a.As(a.quotePDF))
+	a.Get("/quotes/{token}", a.customerQuote)
+	a.Post("/quotes/{token}/seen", a.quoteSeen)
+	a.Post("/quotes/{token}/accept", a.quoteAnswer)
+	a.Post("/quotes/{token}/decline", a.quoteAnswer)
+	a.Post("/quotes/{token}/ask", a.quoteAsk)
 }
 
 // sheet is a quote as its customer reads it: values, never words, so a version kept is said in
@@ -185,16 +184,16 @@ func (a *api) shared(ctx context.Context, id int64) func(owner *base.Viewer) (*e
 }
 
 func (a *api) shareQuote(v *base.Viewer, r *http.Request) (any, error) {
-	return a.e.ShareQuote(r.Context(), v, id(r), a.shared(r.Context(), id(r)))
+	return a.e.ShareQuote(r.Context(), v, app.ID(r), a.shared(r.Context(), app.ID(r)))
 }
 
 func (a *api) withdrawQuote(v *base.Viewer, r *http.Request) (any, error) {
-	return nil, a.e.WithdrawQuote(r.Context(), v, id(r))
+	return nil, a.e.WithdrawQuote(r.Context(), v, app.ID(r))
 }
 
 func (a *api) quoteLife(v *base.Viewer, r *http.Request) (any, error) {
-	return a.e.QuoteLife(r.Context(), v, id(r), func(owner *base.Viewer) (string, error) {
-		s, err := a.sheet(r.Context(), owner, id(r))
+	return a.e.QuoteLife(r.Context(), v, app.ID(r), func(owner *base.Viewer) (string, error) {
+		s, err := a.sheet(r.Context(), owner, app.ID(r))
 		if err != nil {
 			return "", err
 		}
@@ -206,7 +205,7 @@ func (a *api) quoteLife(v *base.Viewer, r *http.Request) (any, error) {
 // opportunity's files (the quote's own, when it has none), to go with the mail that sends it.
 // The same PDF made again is the file already there.
 func (a *api) quotePDF(v *base.Viewer, r *http.Request) (any, error) {
-	s, err := a.sheet(r.Context(), v, id(r))
+	s, err := a.sheet(r.Context(), v, app.ID(r))
 	if err != nil {
 		return nil, err
 	}
@@ -214,11 +213,11 @@ func (a *api) quotePDF(v *base.Viewer, r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	q, err := a.e.Get(r.Context(), v, "quote", id(r), []string{"opportunity_id"})
+	q, err := a.e.Get(r.Context(), v, "quote", app.ID(r), []string{"opportunity_id"})
 	if err != nil {
 		return nil, err
 	}
-	object, on := "quote", id(r)
+	object, on := "quote", app.ID(r)
 	if deal, ok := q["opportunity_id"].(int64); ok {
 		object, on = "opportunity", deal
 	}
@@ -357,21 +356,21 @@ func pageCount(lang string) template.CSS {
 
 // quotePage is the page for someone signed in who may read the quote, as it is now.
 func (a *api) quotePage(w http.ResponseWriter, r *http.Request) {
-	v, err := a.people.viewer(r)
+	v, err := a.Viewer(r)
 	if err == nil && v == nil {
 		http.Error(w, "Sign in to use the CRM.", http.StatusUnauthorized)
 		return
 	}
 	var s *sheet
 	if err == nil {
-		s, err = a.sheet(r.Context(), v, id(r))
+		s, err = a.sheet(r.Context(), v, app.ID(r))
 	}
 	var p *paper
 	if err == nil {
-		p, err = a.paper(r.Context(), a.lang(r, v), s)
+		p, err = a.paper(r.Context(), a.Lang(r, v), s)
 	}
 	if err != nil {
-		a.refused(w, r, err, shown{Title: i18n.T("quote.title", "Quote").In(a.lang(r, v))})
+		a.refused(w, r, err, shown{Title: i18n.T("quote.title", "Quote").In(a.Lang(r, v))})
 		return
 	}
 	a.draw(w, r, http.StatusOK, "quote", shown{Title: s.Number, Quote: p})
@@ -387,7 +386,7 @@ func (a *api) customerPage(r *http.Request, token string) (*paper, int64, error)
 	if err := json.Unmarshal(q.Sheet, &s); err != nil {
 		return nil, 0, err
 	}
-	lang := a.lang(r, nil)
+	lang := a.Lang(r, nil)
 	p, err := a.paper(r.Context(), lang, &s)
 	if err != nil {
 		return nil, 0, err
@@ -411,7 +410,7 @@ func (a *api) customerPage(r *http.Request, token string) (*paper, int64, error)
 }
 
 func (a *api) customerQuote(w http.ResponseWriter, r *http.Request) {
-	lang := a.lang(r, nil)
+	lang := a.Lang(r, nil)
 	p, _, err := a.customerPage(r, r.PathValue("token"))
 	if err != nil {
 		a.refused(w, r, err, shown{Title: i18n.T("quote.title", "Quote").In(lang)})
@@ -431,7 +430,7 @@ func (a *api) quoteSeen(w http.ResponseWriter, r *http.Request) {
 	}
 	q, err := a.e.QuoteFor(r.Context(), r.PathValue("token"))
 	if err == nil {
-		if v, _ := a.people.viewer(r); v != nil {
+		if v, _ := a.Viewer(r); v != nil {
 			if _, mine := a.e.Get(r.Context(), v, "quote", q.Quote, []string{"id"}); mine == nil {
 				w.WriteHeader(http.StatusNoContent)
 				return
@@ -444,7 +443,7 @@ func (a *api) quoteSeen(w http.ResponseWriter, r *http.Request) {
 	case errors.As(err, &refusal):
 		w.WriteHeader(refusal.Status)
 	case err != nil:
-		failed(w, r, err, false)
+		app.Failed(w, r, err, false)
 	default:
 		w.WriteHeader(http.StatusNoContent)
 	}
@@ -452,7 +451,7 @@ func (a *api) quoteSeen(w http.ResponseWriter, r *http.Request) {
 
 // quoteAnswer takes an acceptance, with the name typed, or a decline, with why if said.
 func (a *api) quoteAnswer(w http.ResponseWriter, r *http.Request) {
-	token, lang := r.PathValue("token"), a.lang(r, nil)
+	token, lang := r.PathValue("token"), a.Lang(r, nil)
 	if !quoteAnswers.allow(sender(r), time.Now()) {
 		a.refused(w, r, &base.Error{Status: http.StatusTooManyRequests}, shown{Title: i18n.T("quote.title", "Quote").In(lang)})
 		return
@@ -478,7 +477,7 @@ func (a *api) quoteAnswer(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *api) quoteAsk(w http.ResponseWriter, r *http.Request) {
-	token, lang := r.PathValue("token"), a.lang(r, nil)
+	token, lang := r.PathValue("token"), a.Lang(r, nil)
 	if !quoteAnswers.allow(sender(r), time.Now()) {
 		a.refused(w, r, &base.Error{Status: http.StatusTooManyRequests}, shown{Title: i18n.T("quote.title", "Quote").In(lang)})
 		return
@@ -501,7 +500,7 @@ func (a *api) quoteAsk(w http.ResponseWriter, r *http.Request) {
 // was, the page itself when the version can no longer take it (it says why).
 func (a *api) answered(w http.ResponseWriter, r *http.Request, token string, err error, kept func(*paper), done string) {
 	var refusal *base.Error
-	lang := a.lang(r, nil)
+	lang := a.Lang(r, nil)
 	if errors.As(err, &refusal) && refusal.Status == http.StatusBadRequest {
 		p, _, err := a.customerPage(r, token)
 		if err != nil {

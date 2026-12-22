@@ -1,0 +1,205 @@
+package app
+
+import (
+	"maps"
+	"net/http"
+	"slices"
+	"strings"
+
+	"github.com/llocal-app/crm/base/engine"
+	"github.com/llocal-app/crm/base/i18n"
+)
+
+type Place struct {
+	Kind   string   `json:"kind"`
+	Name   string   `json:"name"`
+	Label  string   `json:"label"`
+	Also   []string `json:"also,omitempty"`
+	Within string   `json:"within,omitempty"`
+	Glyph  string   `json:"glyph,omitempty"`
+	About  string   `json:"about,omitempty"`
+	Says   string   `json:"says,omitempty"`
+
+	Line     i18n.Msg `json:"-"`
+	Reads    string   `json:"-"`
+	Others   []string `json:"-"`
+	NotAdmin bool     `json:"-"`
+	Last     bool     `json:"-"`
+}
+
+func (a *App) Places(given ...Place) {
+	for _, p := range given {
+		if p.Kind == "object" {
+			a.called[p.Name] = p
+		} else {
+			a.places = append(a.places, p)
+		}
+	}
+}
+
+func (a *App) Elsewhere(words map[string]i18n.Msg) { maps.Copy(a.elsewhere, words) }
+
+var places = []Place{
+	{Kind: "home", Name: "home", Label: "Home", Glyph: "home", Line: i18n.T("launcher.about.home", "Your day")},
+	{Kind: "app", Name: "setup", Label: "Setup", Glyph: "setup", Line: i18n.T("launcher.about.setup", "Make {app} yours")},
+	{Kind: "page", Name: "reports", Label: "Reports", Also: []string{"Analytics"}},
+	{Kind: "page", Name: "dashboards", Label: "Dashboards", Also: []string{"Charts"}},
+	{Kind: "page", Name: "duplicates", Label: "Duplicates", Also: []string{"Merge records"}},
+	{Kind: "bin", Name: "bin", Label: "Recycle Bin", Glyph: "bin", Line: i18n.T("launcher.about.bin", "What was deleted, to restore")},
+	{Kind: "setup", Name: "people", Label: "People", Within: "Setup", Glyph: "people", Line: i18n.T("launcher.about.people_setup", "Who may open {app}, and what each may do"), Also: []string{"Users"}},
+	{Kind: "people", Name: "people", Label: "People at llocal", Glyph: "people", Line: i18n.T("launcher.about.people", "Add people and give them roles"), Also: []string{"Users", "Invite", "Roles", "Groups"}},
+	{Kind: "setup", Name: "objects", Label: "Object Manager", Within: "Setup", Glyph: "objects", Line: i18n.T("launcher.about.objects", "Every object and its fields"), Also: []string{"Custom Objects", "Objects"}},
+	{Kind: "setup", Name: "fields", Label: "Fields", Within: "Object Manager", Glyph: "objects", Line: i18n.T("launcher.about.fields", "Object Manager · what a record holds"), Also: []string{"Custom Fields"}},
+	{Kind: "setup", Name: "sections", Label: "Sections", Within: "Object Manager", Glyph: "objects", Line: i18n.T("launcher.about.sections", "Object Manager · how a record is laid out"), Also: []string{"Page Layouts"}},
+	{Kind: "setup", Name: "columns", Label: "Columns", Within: "Object Manager", Glyph: "columns", Line: i18n.T("launcher.about.columns", "Object Manager · what a list shows")},
+	{Kind: "setup", Name: "rules", Label: "Rules", Within: "Object Manager", Glyph: "rules", Line: i18n.T("launcher.about.rules", "Object Manager · stop a save that breaks a rule"), Also: []string{"Validation Rules"}},
+	{Kind: "setup", Name: "access", Label: "Access", Within: "Setup", Glyph: "access", Line: i18n.T("launcher.about.access", "What each role may do"), Also: []string{"Permissions", "Security"}},
+	{Kind: "setup", Name: "flows", Label: "Flows", Within: "Setup", Glyph: "flow", Line: i18n.T("launcher.about.flows", "What {app} does by itself"), Also: []string{"Automation", "Triggers", "Workflows"}},
+	{Kind: "setup", Name: "approvals", Label: "Approvals", Within: "Flows"},
+	{Kind: "setup", Name: "work", Label: "Work", Within: "Flows", Also: []string{"Background Jobs"}},
+	{Kind: "setup", Name: "api", Label: "Addresses to call", Within: "API and webhooks", Also: []string{"Webhooks"}},
+	{Kind: "setup", Name: "api/in", Label: "Addresses that take data in", Within: "API and webhooks", Also: []string{"Inbound webhooks", "Zapier", "Make", "n8n"}},
+	{Kind: "setup", Name: "api/keys", Label: "Keys for machines", Within: "API and webhooks", Also: []string{"API keys", "Access tokens", "REST API", "OpenAPI"}},
+	{Kind: "setup", Name: "pipelines", Label: "Pipelines", Within: "Setup", Glyph: "adjust", Line: i18n.T("launcher.about.pipelines", "What each stage needs"), Also: []string{"Stages"}},
+	{Kind: "setup", Name: "agent", Label: "Bring your agent", Within: "Setup", Also: []string{"AI agent", "Skills", "Getting started"}},
+	{Kind: "setup", Name: "company", Label: "Company", Within: "Setup", Glyph: "company", Line: i18n.T("launcher.about.company", "Name, currency, time zone and hours"), Also: []string{"Currency", "Time Zone", "Fiscal Year"}},
+	{Kind: "setup", Name: "storage", Label: "Storage", Within: "Setup", Glyph: "doc", Line: i18n.T("launcher.about.storage", "How much room is used")},
+	{Kind: "setup", Name: "audit", Label: "Audit trail", Within: "Setup", Glyph: "history", Line: i18n.T("launcher.about.audit", "Who changed which setting, and when")},
+	{Kind: "setup", Name: "duplicates", Label: "Duplicate rules", Within: "Setup"},
+	{Kind: "setup", Name: "import", Label: "Import", Within: "Setup", Glyph: "records", Line: i18n.T("launcher.about.import", "Bring records in from another system or a sheet"), Also: []string{"Migrate"}},
+	{Kind: "setup", Name: "export", Label: "Export", Within: "Setup", Glyph: "export", Line: i18n.T("launcher.about.export", "Everything, as a bundle or CSV files"), Also: []string{"Backup"}},
+	{Kind: "setup", Name: "bin", Label: "Recycle Bin", Within: "Setup", Glyph: "bin", Line: i18n.T("launcher.about.bin", "What was deleted, to restore"), Also: []string{"Deleted Fields", "Deleted Objects"}},
+	{Kind: "setup", Name: "about", Label: "About", Within: "Setup", Glyph: "info", Line: i18n.T("launcher.about.about", "{app, upper} and its version"), Also: []string{"Version"}},
+}
+
+// placed puts an app's places among the shared ones: one that is there already takes the app's words, and each other stands after the one given before it.
+func placed(given []Place) []Place {
+	all, at := slices.Clone(places), len(places)-1
+	for _, p := range given {
+		i := slices.IndexFunc(all, func(q Place) bool { return q.Kind == p.Kind && q.Name == p.Name })
+		if i < 0 {
+			at++
+			all = slices.Insert(all, at, p)
+			continue
+		}
+		if at = i; p.Label == "" {
+			p.Label = all[i].Label
+		}
+		if p.Within == "" {
+			p.Within = all[i].Within
+		}
+		if p.Also == nil {
+			p.Also = all[i].Also
+		}
+		if p.Glyph == "" {
+			p.Glyph, p.Line = all[i].Glyph, all[i].Line
+		}
+		all[i] = p
+	}
+	return all
+}
+
+func (a *App) home(*engine.Viewer) string { return a.homes()[0] }
+
+func (a *App) homes() []string {
+	var out []string
+	for _, p := range a.places {
+		if p.Kind == "app" && p.Name != "setup" {
+			out = append(out, p.Name)
+		}
+	}
+	if len(out) == 0 {
+		return []string{a.Name}
+	}
+	return out
+}
+
+func (a *App) find(c *engine.Catalog, typed string, admin bool, lang string) []Place {
+	typed = strings.ToLower(strings.TrimSpace(typed))
+	found := []Place{}
+	if typed == "" {
+		return found
+	}
+	starts := func(name string) bool {
+		name = strings.ToLower(name)
+		for at := 0; at >= 0 && at < len(name); {
+			if strings.HasPrefix(name[at:], typed) {
+				return true
+			}
+			next := strings.IndexAny(name[at:], " -&")
+			if next < 0 {
+				break
+			}
+			at += next + 1
+		}
+		return false
+	}
+	reads, all := map[string]bool{}, []Place{}
+	for _, o := range c.Objects {
+		if reads[o.Name] = true; o.Kind != "record" {
+			continue
+		}
+		p := Place{Kind: "object", Name: o.Name, Label: o.Plural, Also: []string{o.Label}}
+		known := a.called[o.Name]
+		if known.Label != "" {
+			p.Label, p.Also = known.Label, []string{o.Plural, o.Label}
+		}
+		p.Also, p.Others = append(p.Also, known.Also...), known.Others
+		all = append(all, p)
+	}
+	var later []Place
+	for _, p := range append(all, a.places...) {
+		setup := p.Kind == "setup" || p.Kind == "app" && p.Name == "setup"
+		if setup && !admin || p.NotAdmin && admin || p.Reads != "" && !reads[p.Reads] {
+			continue
+		}
+		names := p.Also
+		if !admin {
+			names = append(slices.Clone(names), p.Others...)
+		}
+		p.Also, p.Says = nil, ""
+		for _, other := range names {
+			if !starts(other) {
+				continue
+			}
+			p.Also = append(p.Also, other)
+			if m, ok := a.elsewhere[other]; ok && p.Says == "" {
+				p.Says = m.In(lang)
+			}
+		}
+		named := starts(p.Label)
+		switch {
+		case !named && len(p.Also) == 0:
+			continue
+		case !named && p.Last:
+			later = append(later, p)
+			continue
+		case p.Kind == "object":
+			p.Also = nil
+		}
+		found = append(found, p)
+	}
+	return append(found, later...)
+}
+
+func (a *App) search(v *engine.Viewer, r *http.Request) (any, error) {
+	in := r.URL.Query()
+	names := in.Get("names") != "" && in.Get("names") != "false"
+	records, err := a.E.Find(r.Context(), v, in.Get("q"), in.Get("object"), names, 20)
+	if err != nil || names || in.Get("object") != "" {
+		return map[string]any{"records": records}, err
+	}
+	lang := a.Lang(r, v)
+	to := a.find(a.E.For(v), in.Get("q"), v.Admin, lang)
+	if v.Admin {
+		who, err := a.colleagues(r.Context(), in.Get("q"))
+		if err != nil {
+			return nil, err
+		}
+		to = append(to, who...)
+	}
+	for i := range to {
+		to[i].About = to[i].Line.In(lang)
+	}
+	return map[string]any{"go": to, "records": records}, nil
+}

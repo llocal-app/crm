@@ -18,7 +18,7 @@ GATE=e2e scripts/gate.sh e2e/<the spec you touched>   # at both widths; with non
 - **Records are read through the engine's query builder and written through the engine**, so
   access holds. A new way in (an endpoint, a tool, a job) is added to the tests that sweep
   every way in (`TestEveryWayInIsSwept` and the hostile tests), never exempted from them.
-- **Everything a person can do has a tool** for their AI agent in `tools.go`, and a tool that
+- **Everything a person can do has a tool** for their AI agent beside its route, and a tool that
   reads never writes.
 - **No work outside the tick:** no timers or background loops; due work is a row in `job`,
   done in slices.

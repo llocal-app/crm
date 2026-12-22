@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/llocal-app/crm/base/app"
 	base "github.com/llocal-app/crm/base/engine"
 
 	"github.com/llocal-app/crm/engine"
@@ -55,7 +56,7 @@ var formFields = []string{"text", "long_text", "email", "phone", "url", "number"
 // loadForms reads forms, all of them or those a condition picks, with their fields by name.
 func (a *api) loadForms(ctx context.Context, where string, args ...any) ([]webForm, error) {
 	c := a.e.Catalog()
-	rows, err := a.people.db.QueryContext(ctx, `SELECT f.id, f.name, f.slug, o.name, f.fields, f.consent_text, f.thanks_text, f.campaign_id, f.owner_id, f.owner_team_id, f.is_active
+	rows, err := a.DB.QueryContext(ctx, `SELECT f.id, f.name, f.slug, o.name, f.fields, f.consent_text, f.thanks_text, f.campaign_id, f.owner_id, f.owner_team_id, f.is_active
 		FROM form f JOIN _object o ON o.id = f.object_id WHERE `+where+` ORDER BY f.name`, args...)
 	if err != nil {
 		return nil, err
@@ -139,7 +140,7 @@ var slugForm = regexp.MustCompile(`[^a-z0-9]+`)
 // order, its consent line, its thanks, the campaign whoever sends it joins, and whether it is on.
 func (a *api) saveForm(v *base.Viewer, r *http.Request) (any, error) {
 	var in webForm
-	if err := sent(r, &in); err != nil {
+	if err := app.Sent(r, &in); err != nil {
 		return nil, err
 	}
 	if !v.Admin {
@@ -182,7 +183,7 @@ func (a *api) saveForm(v *base.Viewer, r *http.Request) (any, error) {
 	case in.Owner != nil && in.Team != nil:
 		return nil, &base.Error{Status: http.StatusBadRequest, Text: "What a form makes goes to a person or to a team in turn, not both."}
 	case in.Team != nil:
-		if err := a.people.db.QueryRowContext(r.Context(), `SELECT id FROM _group WHERE id = ?`, *in.Team).Scan(new(int64)); err == sql.ErrNoRows {
+		if err := a.DB.QueryRowContext(r.Context(), `SELECT id FROM _group WHERE id = ?`, *in.Team).Scan(new(int64)); err == sql.ErrNoRows {
 			return nil, &base.Error{Status: http.StatusBadRequest, Text: "There's no such team to hand its records to."}
 		} else if err != nil {
 			return nil, err
@@ -191,7 +192,7 @@ func (a *api) saveForm(v *base.Viewer, r *http.Request) (any, error) {
 		in.Owner = &v.ID
 		fallthrough
 	default:
-		if err := a.people.db.QueryRowContext(r.Context(), `SELECT id FROM _user WHERE id = ? AND gone_at IS NULL`, *in.Owner).Scan(new(int64)); err == sql.ErrNoRows {
+		if err := a.DB.QueryRowContext(r.Context(), `SELECT id FROM _user WHERE id = ? AND gone_at IS NULL`, *in.Owner).Scan(new(int64)); err == sql.ErrNoRows {
 			return nil, &base.Error{Status: http.StatusBadRequest, Text: "There's nobody here by that number to give its records to."}
 		} else if err != nil {
 			return nil, err
@@ -200,13 +201,13 @@ func (a *api) saveForm(v *base.Viewer, r *http.Request) (any, error) {
 	slug := strings.Trim(slugForm.ReplaceAllString(strings.ToLower(cmpString(in.Slug, in.Name)), "-"), "-")
 	raw, _ := json.Marshal(fields)
 	query, args := `INSERT INTO form (name, slug, object_id, fields, consent_text, thanks_text, campaign_id, owner_id, owner_team_id, is_active, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11) RETURNING id`,
-		[]any{in.Name, slug, o.ID, string(raw), in.Consent, in.Thanks, in.Campaign, in.Owner, in.Team, in.Active == nil || *in.Active, stamp(a.e.Now())}
+		[]any{in.Name, slug, o.ID, string(raw), in.Consent, in.Thanks, in.Campaign, in.Owner, in.Team, in.Active == nil || *in.Active, a.e.Stamp()}
 	if r.Method == http.MethodPatch {
 		query, args = `UPDATE form SET name = ?1, slug = ?2, object_id = ?3, fields = ?4, consent_text = ?5, thanks_text = ?6, campaign_id = ?7, owner_id = ?8, owner_team_id = ?9, is_active = ?10,
-			updated_at = ?11 WHERE id = ?12 RETURNING id`, append(args, id(r))
+			updated_at = ?11 WHERE id = ?12 RETURNING id`, append(args, app.ID(r))
 	}
 	var saved int64
-	if err := a.people.db.QueryRowContext(r.Context(), query, args...).Scan(&saved); err == sql.ErrNoRows {
+	if err := a.DB.QueryRowContext(r.Context(), query, args...).Scan(&saved); err == sql.ErrNoRows {
 		return nil, &base.Error{Status: http.StatusNotFound, Text: "There's no such form."}
 	} else if err != nil && strings.Contains(err.Error(), "UNIQUE") {
 		return nil, &base.Error{Status: http.StatusBadRequest, Text: "Another form has the address " + slug + ": give this one another."}
@@ -226,7 +227,7 @@ func (a *api) removeForm(v *base.Viewer, r *http.Request) (any, error) {
 	if !v.Admin {
 		return nil, &base.Error{Status: http.StatusForbidden, Text: "Only an Admin changes Setup."}
 	}
-	_, err := a.people.db.ExecContext(r.Context(), `UPDATE form SET is_active = 0 WHERE id = ?`, id(r))
+	_, err := a.DB.ExecContext(r.Context(), `UPDATE form SET is_active = 0 WHERE id = ?`, app.ID(r))
 	return nil, err
 }
 
@@ -257,7 +258,7 @@ func (a *api) render(w http.ResponseWriter, r *http.Request, f webForm, sentValu
 	if form.Case && !thanks {
 		var err error
 		if form.ByMail, err = a.e.AnswersByMail(r.Context()); err != nil {
-			failed(w, r, err, false)
+			app.Failed(w, r, err, false)
 			return
 		}
 	}
@@ -292,7 +293,7 @@ func (a *api) formPage(w http.ResponseWriter, r *http.Request) {
 	f, ok, err := a.activeForm(r)
 	switch {
 	case err != nil:
-		failed(w, r, err, false)
+		app.Failed(w, r, err, false)
 	case !ok:
 		a.draw(w, r, http.StatusNotFound, "state", shown{Title: "Not here", State: &state{"gone", "This form isn't here", "It may have been switched off.", "Go to Help", "/help"}})
 	default:
@@ -335,7 +336,7 @@ var discard = errors.New("discarded")
 func (a *api) submit(w http.ResponseWriter, r *http.Request) {
 	f, ok, err := a.activeForm(r)
 	if err != nil {
-		failed(w, r, err, false)
+		app.Failed(w, r, err, false)
 		return
 	} else if !ok {
 		a.draw(w, r, http.StatusNotFound, "state", shown{Title: "Not here", State: &state{"gone", "This form isn't here", "It may have been switched off.", "Go to Help", "/help"}})
@@ -414,7 +415,7 @@ func (a *api) submit(w http.ResponseWriter, r *http.Request) {
 		}
 		found, err := a.e.List(ctx, form, base.Query{Object: o.Name, Fields: []string{"id"}, Filters: filters, Sort: []string{"id"}, Limit: 1})
 		if err != nil {
-			failed(w, r, err, false)
+			app.Failed(w, r, err, false)
 			return
 		}
 		if len(found.Records) == 1 {
@@ -423,7 +424,7 @@ func (a *api) submit(w http.ResponseWriter, r *http.Request) {
 		if o.Field("contact_id") != nil {
 			known, err := a.e.List(ctx, form, base.Query{Object: "contact", Fields: []string{"id"}, Filters: filters[:1], Sort: []string{"id"}, Limit: 1})
 			if err != nil {
-				failed(w, r, err, false)
+				app.Failed(w, r, err, false)
 				return
 			}
 			if len(known.Records) == 1 {
@@ -479,11 +480,11 @@ func (a *api) submit(w http.ResponseWriter, r *http.Request) {
 	case errors.As(err, &refusal):
 		a.render(w, r, f, answers, strings.Split(refusal.Error(), "\n"), false, http.StatusBadRequest)
 	case err != nil:
-		failed(w, r, err, false)
+		app.Failed(w, r, err, false)
 	case opened != 0:
 		receipt, err := a.e.Receipt(ctx, opened)
 		if err != nil {
-			failed(w, r, err, false)
+			app.Failed(w, r, err, false)
 			return
 		}
 		a.render(w, r, f, nil, nil, true, http.StatusOK, receipt)

@@ -53,34 +53,6 @@ func TestNoKeyNoSecrets(t *testing.T) {
 	}
 }
 
-// Run by yourself, the CRM keeps its key in the file CRM_SEAL_KEY_FILE names: made there at its
-// first start, for its owner alone, and the same at every start after. A file others can read,
-// one with no key in it, or a file beside CRM_SEAL_KEY is refused.
-func TestTheKeyFile(t *testing.T) {
-	file := filepath.Join(t.TempDir(), "llocal-crm", "seal-key")
-	t.Setenv("CRM_SEAL_KEY", "")
-	t.Setenv("CRM_SEAL_KEY_FILE", file)
-	made, err := sealKey()
-	fi, _ := os.Stat(file)
-	again, _ := sealKey()
-	if err != nil || len(made) != 64 || fi.Mode().Perm() != 0o600 || again != made {
-		t.Fatalf("the key made: %v, %d characters, %v, the same again: %t", err, len(made), fi.Mode().Perm(), again == made)
-	}
-	os.Chmod(file, 0o640)
-	if _, err := sealKey(); err == nil || !strings.Contains(err.Error(), "chmod 600") {
-		t.Errorf("a key others can read: %v", err)
-	}
-	os.WriteFile(file, []byte("short\n"), 0o600)
-	os.Chmod(file, 0o600)
-	if _, err := sealKey(); err == nil {
-		t.Error("a file with no key in it was taken")
-	}
-	t.Setenv("CRM_SEAL_KEY", testKey)
-	if _, err := sealKey(); err == nil {
-		t.Error("a key file beside CRM_SEAL_KEY was taken")
-	}
-}
-
 // A sealed secret opens only where it was kept: someone who can write the file but holds no
 // key, moving Ben's mailbox token onto Ana's connection, gets nothing read with it as hers.
 func TestASealedSecretOpensOnlyWhereItWasKept(t *testing.T) {

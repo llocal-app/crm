@@ -64,7 +64,7 @@ setup) is a later choice if that ever matters; the key's first word already name
 ## 2. Server sentences
 
 The engine says a refusal as a message, never as words: `refusing(400, i18n.T("approval.waits",
-"…", "whom", name, "days", 3))`. `engine.Error` carries the message; `api.go` says it at the
+"…", "whom", name, "days", 3))`. `engine.Error` carries the message; `base/app/route.go` says it at the
 edge in the reader's language (`a.say`), so the body stays one sentence a line for tools,
 agents and logs. Beside it, `X-Said` carries the pattern in that language and the values, and
 the screen (`refusal()` in `api.ts`) renders it itself, so a number, a date or an amount is
@@ -90,7 +90,7 @@ for the screen; for mail, the plan is month and day names as keys in the catalog
 | Fiscal year | the company's | `company.fiscal_year_month` |
 | First day of the week | the company's, else the reader's language's | `company.week_start`, else `Intl.Locale.getWeekInfo()` (`weekStarts()` in `format.ts`) |
 
-`languages.go` resolves it (`i18n.Pick`), the catalog sends it as `me.language`, and the
+`base/app/languages.go` resolves it (`i18n.Pick`), the catalog sends it as `me.language`, and the
 screens follow it. A customer on the help center or a booking page has no choice of their own:
 their browser's language where the company offers it, else the company's. The person's menu
 lists the offered languages by their own names only when there is more than one, and a choice
@@ -224,7 +224,7 @@ Group 8 and 9 read those by hand.
   "Recently viewed") are stored data; `launcher.go`'s places and their other names are matched
   in English on the server, so search must also match the reader's words.
 - *Server sentences with a date or an amount*: `engine/compose.go`'s quote and mail
-  sentences, `base/engine/flowrun.go`'s waits, `reports.go`'s scheduled mail, `engine/booking.go`'s
+  sentences, `base/engine/flowrun.go`'s waits, `base/app/schedule.go`'s scheduled mail, `engine/booking.go`'s
   times. On a screen, they move to `X-Said` values; in mail, they need the catalog's month and
   day names (section 2).
 - *Tests*: the e2e specs find things by their English names; each group runs its specs in

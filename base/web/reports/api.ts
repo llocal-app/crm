@@ -47,7 +47,7 @@ export const stages = () => t('report.in_stage', 'Time in each stage');
 export const nouns = (a: Answer) => a.noun[1].charAt(0).toUpperCase() + a.noun[1].slice(1);
 export const allOf = (api: Api) => (api.me()?.is_admin ? t('list.everyone', 'Everyone') : t('report.all_seen', 'All I can see'));
 export const hiddenSaid = (a: Answer) => t('report.hidden_from', '{names} {n, plural, one {is} other {are}} hidden from your role', { names: list(a.hidden!), n: a.hidden!.length });
-export const none = () => t('report.none', 'None');
+export const none = () => t('report.no_value', 'None');
 export const count = () => t('report.count', 'Count');
 export const counted = (n: number, noun?: [string, string]) => (noun ? t('table.count', '{n, plural, one {# {one, lower}} other {# {many, lower}}}', { n, one: noun[0], many: noun[1] }) : t('report.records', '{n, plural, one {# record} other {# records}}', { n }));
 

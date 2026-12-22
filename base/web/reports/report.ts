@@ -203,7 +203,7 @@ const kinds = (): [ChartKind, string, Meaning][] => [
             <span class="rp-w">{{ o?.plural_label ?? d.object }}</span>
             @if (!api.cat()?.alone) {
               <span class="rp-w">{{ t('report.of', 'of') }}</span>
-              <button type="button" class="chip" #wh aria-haspopup="menu" [attr.aria-label]="t('report.whose', 'Whose: {whose}', { whose: whose() })" (click)="wm.toggle(wh)"><b>{{ whose() }}</b><app-i m="opens" [s]="12" [b]="true" /></button>
+              <button type="button" class="chip" #wh aria-haspopup="menu" [attr.aria-label]="t('report.whose_is', 'Whose: {whose}', { whose: whose() })" (click)="wm.toggle(wh)"><b>{{ whose() }}</b><app-i m="opens" [s]="12" [b]="true" /></button>
               <app-pop #wm role="menu">
                 @for (s of scopes(); track s[0]) {<button type="button" role="menuitem" [class.on]="(d.scope || 'all') === s[0]" (click)="change({ scope: s[0] === 'all' ? undefined : s[0] })">{{ s[1] }}</button>}
               </app-pop>
@@ -365,7 +365,7 @@ const kinds = (): [ChartKind, string, Meaning][] => [
               <div class="rp-when">
                 @if (s.every === 'week') {<div class="field"><label for="rp-wd">{{ t('report.on', 'On') }}</label><select id="rp-wd" #wd (change)="send({ weekday: +wd.value })">@for (n of days; track n) {<option [value]="n" [selected]="s.weekday === n">{{ weekdayName(n, true) }}</option>}</select></div>}
                 @if (s.every === 'month') {<div class="field"><span class="field-label">{{ t('report.on', 'On') }}</span><span class="rp-fixed">{{ t('report.the_first', 'the 1st') }}</span></div>}
-                <div class="field"><label for="rp-hr">{{ t('report.at', 'At') }}</label><select id="rp-hr" #hr (change)="send({ hour: +hr.value })">@for (h of hours; track h) {<option [value]="h" [selected]="s.hour === h">{{ minuteOf(h * 60) }}</option>}</select></div>
+                <div class="field"><label for="rp-hr">{{ t('report.send_at', 'At') }}</label><select id="rp-hr" #hr (change)="send({ hour: +hr.value })">@for (h of hours; track h) {<option [value]="h" [selected]="s.hour === h">{{ minuteOf(h * 60) }}</option>}</select></div>
               </div>
               <div class="field"><span class="field-label">{{ t('report.to', 'To') }}</span>
                 <div class="rp-to">

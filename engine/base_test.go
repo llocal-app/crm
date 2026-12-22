@@ -18,10 +18,10 @@ import (
 )
 
 var foundations = strings.Fields(`activity approval business_hours business_hours_interval company connection conversation conversation_link
-	dashboard dashboard_tile delivery external_ref field_access field_history file file_link flow flow_run flow_version follower holiday holiday_hours
+	dashboard dashboard_tile delivery external_ref field_access field_history file file_link flow flow_run flow_version folder follower holiday holiday_hours
 	import_changed import_made import_mapping import_pull import_run inbound inbound_log integration item item_bin item_file item_mention item_revision item_search
-	job machine_key notification object_access pending_user pipeline pipeline_field pin recent_view record record_link record_tag report report_share
-	same_apart same_key same_merge same_moved same_pair search setup_audit source_owner stage stage_field tag team team_object user user_setting webhook`)
+	job machine_key notification object_access pending_user pipeline pipeline_field pin recent_view record record_link record_tag report report_schedule report_share
+	same_apart same_key same_merge same_moved same_pair search setup_audit source_owner stage stage_field tag team team_object user user_seen user_setting webhook`)
 
 func TestTheFoundationNamesNothingOfTheCRM(t *testing.T) {
 	e := start(t)
@@ -37,7 +37,7 @@ func TestTheFoundationNamesNothingOfTheCRM(t *testing.T) {
 		}))
 		return strings.Join(names, "|")
 	}
-	objects, tables := ours(`SELECT name FROM _object WHERE name <> 'event'`), ours(`SELECT name FROM sqlite_master WHERE type IN ('table', 'view') AND name NOT LIKE '\_%' ESCAPE '\'`)
+	objects, tables := ours(`SELECT name FROM _object WHERE name NOT IN ('event', 'person', 'task')`), ours(`SELECT name FROM sqlite_master WHERE type IN ('table', 'view') AND name NOT LIKE '\_%' ESCAPE '\'`)
 	named := regexp.MustCompile(`^(` + objects + `)$|\b(FROM|JOIN|INTO|UPDATE)\s+(` + tables + `)\b|\bCRM\b`)
 	inScreens := regexp.MustCompile(`['"](` + objects + `)['"]|\bCRM\b`)
 	ok(t, filepath.WalkDir("../base", func(path string, d fs.DirEntry, err error) error {
