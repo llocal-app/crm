@@ -16,7 +16,6 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -50,44 +49,6 @@ type PullStep struct {
 	Fetched int64  `json:"fetched"`
 	Total   *int64 `json:"total"`
 	Done    bool   `json:"is_done"`
-}
-
-// vendor is a system the CRM pulls from.
-type vendor interface {
-	// base is the address calls go to, from what was pasted.
-	base(c Credentials) (string, error)
-	// authorise sets what a call carries to be let in, asking the system for a token when it must.
-	authorise(ctx context.Context, p *pull, req *http.Request) error
-	// who checks the credentials and answers which account of the system they open, and its name.
-	who(ctx context.Context, p *pull) (account, name string, err error)
-	// describe fills the manifest and says the steps: each object to pull and how many it has.
-	describe(ctx context.Context, p *pull) error
-	// page pulls one page of a step from where it got to.
-	page(ctx context.Context, p *pull, step string, at string) (lines []bundle.Line, next string, done bool, err error)
-}
-
-var vendors = map[string]vendor{"salesforce": salesforce{}, "hubspot": hubspot{}, "zendesk": zendesk{}}
-
-// vendorNames are the systems as people name them.
-var vendorNames = map[string]string{"salesforce": "Salesforce", "hubspot": "HubSpot", "zendesk": "Zendesk"}
-
-var zendeskHost = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}\.zendesk\.com$`)
-
-// vendorHost says a host is the system's own: the only hosts a pull calls.
-func vendorHost(name, host string) bool {
-	switch name {
-	case "salesforce":
-		return strings.HasSuffix(host, ".my.salesforce.com") && !strings.ContainsAny(host, ":/@")
-	case "hubspot":
-		return host == "api.hubapi.com"
-	case "zendesk":
-		return zendeskHost.MatchString(host)
-	case "hubspot-files":
-		return slices.ContainsFunc([]string{".hubspotusercontent-na1.net", ".hubspotusercontent-eu1.net", ".hubspotusercontent.com", ".hubspotusercontent00.net"}, func(s string) bool { return strings.HasSuffix(host, s) })
-	case "zendesk-files":
-		return zendeskHost.MatchString(host) || strings.HasSuffix(host, ".zdusercontent.com") && !strings.ContainsAny(host, ":/@")
-	}
-	return false
 }
 
 // fileMost is the largest file a pull fetches: a larger one is listed on the check, not moved.
@@ -179,7 +140,8 @@ type pull struct {
 	r      *ImportRun
 	name   string
 	label  string
-	v      vendor
+	v      puller
+	limits func(http.Header) time.Duration
 	c      Credentials
 	host   string
 	base   string
@@ -228,11 +190,6 @@ type status struct {
 
 func (s *status) Error() string { return s.text }
 
-func (e *Engine) pulls() {
-	e.jobs["import_pull"] = e.pullJob
-	jobWords["import_pull"] = "Pulling from another system"
-}
-
 func (e *Engine) pullClient() *http.Client {
 	dial := &net.Dialer{Timeout: 10 * time.Second, Control: func(_, address string, _ syscall.RawConn) error {
 		ap, err := netip.ParseAddrPort(address)
@@ -252,19 +209,23 @@ func (e *Engine) pullClient() *http.Client {
 
 // newPull makes a pull's caller for a system and what was pasted, its address checked.
 func (e *Engine) newPull(name string, c Credentials) (*pull, error) {
-	v := vendors[name]
-	if v == nil {
-		return nil, refuse(400, "The CRM pulls from Salesforce, HubSpot or Zendesk.")
+	v := e.vendor(name)
+	if v == nil || v.Pull == nil {
+		var names []string
+		for _, v := range e.vendors {
+			names = append(names, v.Name)
+		}
+		return nil, refuse(400, "The CRM pulls from %s.", either(names))
 	}
-	base, err := v.base(c)
+	base, err := v.Pull.base(c)
 	if err != nil {
 		return nil, err
 	}
 	u, err := url.Parse(base)
 	if err != nil || u.Scheme != "https" || !e.hosts(name, u.Host) {
-		return nil, &Error{Status: 400, Fields: []FieldError{{"address", fmt.Sprintf("That isn’t %s’s own address.", vendorNames[name])}}}
+		return nil, &Error{Status: 400, Fields: []FieldError{{"address", fmt.Sprintf("That isn’t %s’s own address.", v.Name)}}}
 	}
-	return &pull{e: e, name: name, label: vendorNames[name], v: v, c: c, host: u.Host, base: base, client: e.pullClient()}, nil
+	return &pull{e: e, name: name, label: v.Name, v: v.Pull, limits: v.Limits, c: c, host: u.Host, base: base, client: e.pullClient()}, nil
 }
 
 // StartPull checks pasted credentials against the system they are for, seals them, and begins
@@ -353,16 +314,16 @@ func (e *Engine) PullAgain(ctx context.Context, v *Viewer, id int64) (*ImportRun
 	if err != nil {
 		return nil, err
 	}
-	if vendors[r.Kind] == nil || r.conn == 0 {
+	if e.vendor(r.Kind) == nil || r.conn == 0 {
 		return nil, refuse(400, "Only a pull from another system can be pulled again: send the file again instead.")
 	}
 	if !r.HasToken {
-		return nil, refuse(400, "This import was finished, and its key removed. Connect %s again to pull more.", vendorNames[r.Kind])
+		return nil, refuse(400, "This import was finished, and its key removed. Connect %s again to pull more.", e.VendorName(r.Kind))
 	}
 	var busy int
 	e.db.QueryRowContext(ctx, `SELECT count(*) FROM import_run WHERE source = ? AND state IN ('receiving', 'loading', 'checking')`, r.Source).Scan(&busy)
 	if busy > 0 {
-		return nil, refuse(409, "A pull of %s is under way already.", vendorNames[r.Kind])
+		return nil, refuse(409, "A pull of %s is under way already.", e.VendorName(r.Kind))
 	}
 	var since sql.NullString
 	if err := e.db.QueryRowContext(ctx, `SELECT min(coalesce(since_at, started_at)) FROM import_run WHERE source = ? AND state = 'done' AND id >= (SELECT max(id) FROM import_run WHERE source = ? AND state = 'done' AND since_at IS NULL)`,
@@ -691,7 +652,7 @@ func (p *pull) call(ctx context.Context, method, address string, body []byte, co
 		case int64(len(raw)) > most:
 			return nil, nil, refuse(400, "%s sent an answer over %s, larger than any page is. Nothing more was read.", p.label, Bytes(most))
 		}
-		p.limits(resp.Header)
+		p.pause = max(p.pause, p.limits(resp.Header))
 		switch code := resp.StatusCode; {
 		case code >= 200 && code < 300:
 			return resp.Header, raw, nil
@@ -712,26 +673,6 @@ func (p *pull) call(ctx context.Context, method, address string, body []byte, co
 			return nil, nil, &waiting{d, fmt.Sprintf("%s asked the CRM to slow down: the pull waits for its limit, then carries on.", p.label)}
 		default:
 			return nil, nil, &status{code, fmt.Sprintf("%s answered %d to %s.", p.label, code, u.Path)}
-		}
-	}
-}
-
-// limits reads what a system's answer says of its rate, and waits before it runs out.
-func (p *pull) limits(h http.Header) {
-	switch p.name {
-	case "salesforce":
-		var used, of float64
-		if _, err := fmt.Sscanf(h.Get("Sforce-Limit-Info"), "api-usage=%g/%g", &used, &of); err == nil && of > 0 && used/of >= 0.9 {
-			p.pause = time.Hour
-		}
-	case "hubspot":
-		if left, err := strconv.Atoi(h.Get("X-HubSpot-RateLimit-Remaining")); err == nil && left < 10 {
-			ms, _ := strconv.Atoi(h.Get("X-HubSpot-RateLimit-Interval-Milliseconds"))
-			p.pause = time.Duration(max(ms, 1000)) * time.Millisecond
-		}
-	case "zendesk":
-		if left, err := strconv.Atoi(h.Get("X-Rate-Limit-Remaining")); err == nil && left < 5 {
-			p.pause = time.Minute
 		}
 	}
 }

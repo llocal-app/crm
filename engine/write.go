@@ -296,14 +296,9 @@ func (w *work) create(object string, input map[string]any) (int64, error) {
 	if err := w.defaults(ch); err != nil {
 		return 0, err
 	}
-	// A case someone makes for themselves is with their team, so it stands in that team's queue,
-	// unless they named another team or none.
-	if _, named := input["owner_team_id"]; o.Name == "case" && !named && w.v.Through != "import" && ch.Values["owner_id"] == w.me() {
-		for _, team := range w.v.Teams {
-			if slices.Contains(o.Teams, team) {
-				ch.Values["owner_team_id"] = team
-				break
-			}
+	for _, step := range w.e.hook(o.Name).making {
+		if err := step(w, ch); err != nil {
+			return 0, err
 		}
 	}
 	res, err := w.tx.ExecContext(w.ctx, `INSERT INTO record (object_id, owner_id, owner_team_id, created_at, created_by, created_through, updated_at, updated_by)
@@ -366,7 +361,7 @@ func cmpAny(v, or any) any {
 func (w *work) settle(ch *Change) error {
 	o := ch.Object
 	ch.Values["id"] = ch.ID
-	for _, step := range w.e.before[o.Name] {
+	for _, step := range w.e.hook(o.Name).before {
 		if err := step(w.ctx, w.tx, ch); err != nil {
 			return err
 		}
@@ -767,14 +762,8 @@ func (w *work) delete(object string, id int64) error {
 	if !w.e.Access.May(w.v, o, "delete") {
 		return refuse(403, "You can't delete %s.", strings.ToLower(o.Plural))
 	}
-	if o.Name == "event" && (w.v == nil || w.v.Through != "calendar") {
-		// An event taken off here comes off its owner's calendar too.
-		if err := w.e.Queue(w.ctx, w.tx, "cancel_event", fmt.Sprint(id), w.e.Now()); err != nil {
-			return err
-		}
-	}
-	if o.Name == "event" {
-		if err := w.e.followZoom(w.ctx, w.tx, id); err != nil {
+	for _, step := range w.e.hook(o.Name).deleting {
+		if err := step(w, id); err != nil {
 			return err
 		}
 	}

@@ -51,8 +51,10 @@ func (e *Engine) LoadImport(ctx context.Context, v *Viewer, id int64, dry, flows
 		return nil, refuse(400, "This move needs about %s on disk, and %s is free. %s", Bytes(plan.Need), Bytes(plan.Free), e.larger(plan.Need))
 	}
 	if r.IsPull {
-		if err := e.takeMatches(ctx, v, id); err != nil {
-			return nil, err
+		for _, begin := range e.beginning {
+			if err := begin(ctx, v, id); err != nil {
+				return nil, err
+			}
 		}
 	}
 	if _, err := e.db.ExecContext(ctx, `UPDATE import_run SET state = 'loading', is_dry_run = ?, has_flows_on = ?, error = '' WHERE id = ?`, dry, flowsOn, id); err != nil {
@@ -158,15 +160,12 @@ func (e *Engine) loader(ctx context.Context, r *ImportRun) (*loader, error) {
 			return 3
 		case "file":
 			return 4
-		case "contact":
-			return 0
-		case "lead":
-			return 1
 		}
 		return 2
 	}
+	early := func(om *ObjectMap) int { return e.landings[om.To].Early }
 	depends := func(a, b *ObjectMap) bool { // a points at b, or must follow it
-		if a.To == "lead" && b.To == "contact" || rank(a) >= 3 && rank(b) < rank(a) {
+		if early(b) > 0 && early(b) < early(a) || rank(a) >= 3 && rank(b) < rank(a) {
 			return true
 		}
 		so := sourceObject(&r.manifest, a.Source)
@@ -570,14 +569,15 @@ func (l *loader) row(w *work, om *ObjectMap, s *staged) error {
 		}
 		here = by.Valid
 	}
-	mine := false
+	mine, landing := false, l.e.landings[om.To]
+	var beside int64
 	if object, sid, ok := strings.Cut(s.line.SameAs, ":"); ok && !found && l.dry {
-		// What a trial made is gone by the next slice: a lead converted there into a contact the
-		// trial made is one person with it all the same.
+		// What a trial made is gone by the next slice: a record that became there one the trial made
+		// is one with it all the same.
 		var state, content string
 		if l.stage.QueryRowContext(w.ctx, `SELECT state, content FROM import_row WHERE source_object = ? AND source_id = ?`, object, sid).Scan(&state, &content) == nil && state == "made" {
 			name, err := l.e.rowName(w.ctx, l, object, sql.NullInt64{}, content)
-			s.state, s.mine, s.note = "merged", true, fmt.Sprintf("Converted there: one person with %s.", name)
+			s.state, s.mine, s.note = "merged", true, fmt.Sprintf(landing.Became, name)
 			return err
 		}
 	}
@@ -597,7 +597,7 @@ func (l *loader) row(w *work, om *ObjectMap, s *staged) error {
 			return nil
 		case same:
 			record, state, matched = twin, "merged", true
-			note = fmt.Sprintf("Converted there: one person with %s.", twinName)
+			note = fmt.Sprintf(landing.Became, twinName)
 			o = l.c.objects[twinObject]
 			for name := range values {
 				if o.byName[name] == nil {
@@ -610,19 +610,14 @@ func (l *loader) row(w *work, om *ObjectMap, s *staged) error {
 			if mine {
 				note = fmt.Sprintf(twice+": one record with %s, which kept its own values, took what it lacked from this row, and both notes.", cmp.Or(twinName, "the row before"))
 			}
-		case twin != 0 && twinObject == om.To && o.Table == "person":
+		case twin != 0 && twinObject == om.To && landing.Twin != nil:
 			record, state, matched = twin, "merged", true
-			note = fmt.Sprintf("Same email as %s: one person here.", twinName)
+			note = fmt.Sprintf(landing.Same, twinName)
 			if mine {
-				note = twice + ", with one email: one person here, who kept their own values, took what they lacked from this row, and both notes."
+				note = twice + landing.Again
 			}
-		case twin != 0 && o.Table == "person" && twinObject != om.To:
-			note = fmt.Sprintf("Also the %s %s.", strings.ToLower(l.c.objects[twinObject].Label), twinName)
-			if om.To == "lead" {
-				values["_contact"] = twin
-			} else {
-				values["_lead"] = twin
-			}
+		case twin != 0 && twinObject != om.To:
+			note, beside = fmt.Sprintf("Also the %s %s.", strings.ToLower(l.c.objects[twinObject].Label), twinName), twin
 		}
 		here, s.mine = record != 0 && !mine, mine
 	}
@@ -634,9 +629,6 @@ func (l *loader) row(w *work, om *ObjectMap, s *staged) error {
 	var loaded any
 	given := slices.Collect(maps.Keys(values))
 	err = w.within(w.ctx, w.v, func(w *work) error {
-		lead, contact := values["_lead"], values["_contact"]
-		delete(values, "_lead")
-		delete(values, "_contact")
 		switch {
 		case record == 0:
 			// A record with no owner there is the person's who moved it, never no one's.
@@ -675,13 +667,8 @@ func (l *loader) row(w *work, om *ObjectMap, s *staged) error {
 				note = ""
 			}
 		}
-		if contact != nil {
-			if err := w.exec(`UPDATE person SET contact_id = ? WHERE id = ?`, contact, record); err != nil {
-				return err
-			}
-		}
-		if lead != nil {
-			if err := w.exec(`UPDATE person SET contact_id = ? WHERE id = ? AND contact_id IS NULL`, record, lead); err != nil {
+		if beside != 0 {
+			if err := landing.Beside(w, record, beside); err != nil {
 				return err
 			}
 		}
@@ -689,11 +676,6 @@ func (l *loader) row(w *work, om *ObjectMap, s *staged) error {
 			if err := w.exec(`UPDATE record SET created_at = coalesce(?, created_at), updated_at = coalesce(?, ?, updated_at), created_by = ? WHERE id = ?`,
 				moment(cmp.Or(s.line.CreatedAt, createdOf(om, s))), moment(s.line.UpdatedAt), moment(cmp.Or(s.line.CreatedAt, createdOf(om, s))), nullID(created), record); err != nil {
 				return err
-			}
-			if o.Table == "support_case" {
-				if err := l.settled(w, record, s.line.UpdatedAt); err != nil {
-					return err
-				}
 			}
 			if createdPending != 0 && l.creator != nil {
 				if err := w.exec(`INSERT OR REPLACE INTO pending_user (record_id, field_id, source_owner_id) VALUES (?, ?, ?)`, record, l.creator.ID, createdPending); err != nil {
@@ -714,8 +696,13 @@ func (l *loader) row(w *work, om *ObjectMap, s *staged) error {
 				return err
 			}
 		}
-		if err := l.extras(w, o, record, s.line); err != nil {
+		if err := l.tags(w, record, s.line); err != nil {
 			return err
+		}
+		if landing.Landed != nil {
+			if err := landing.Landed(w, record, s.line, state == "made"); err != nil {
+				return err
+			}
 		}
 		if err := l.keepChange(w, record, key, found, hadHash, changed); err != nil {
 			return err
@@ -1189,39 +1176,8 @@ func (l *loader) twin(w *work, o *Object, om *ObjectMap, s *staged, values map[s
 		}
 	}
 	switch {
-	case o.Table == "person":
-		email, _ := values["email"].(string)
-		if email = strings.ToLower(strings.TrimSpace(email)); email == "" && !sheet {
-			return 0, "", "", false, nil
-		}
-		err = sql.ErrNoRows
-		if email != "" {
-			err = w.tx.QueryRowContext(w.ctx, `SELECT p.id, (SELECT object_id FROM record WHERE id = p.id) AS k, (SELECT name FROM record WHERE id = p.id) FROM person p
-			WHERE p.email = ? AND (SELECT deleted_at FROM record WHERE id = p.id) IS NULL ORDER BY k = ? DESC, k = ? DESC, p.id LIMIT 1`, email, l.c.objects[om.To].ID, l.c.objects["contact"].ID).Scan(&id, &kind, &name)
-		}
-		if err == sql.ErrNoRows && sheet {
-			// A sheet's row with no email, or one the person here lacks, is them by their name and company.
-			first, _ := values["first_name"].(string)
-			last, _ := values["last_name"].(string)
-			company, _ := values["company"].(string)
-			account, _ := values["account_id"].(int64)
-			if strings.TrimSpace(last) == "" || strings.TrimSpace(company) == "" && account == 0 {
-				return 0, "", "", false, nil
-			}
-			err = w.tx.QueryRowContext(w.ctx, `SELECT p.id, r.object_id AS k, r.name FROM record r JOIN person p ON p.id = r.id
-				WHERE r.object_id IN (?, ?) AND r.name = ? AND r.deleted_at IS NULL
-				AND (p.account_id = ? OR ? <> '' AND lower(coalesce(p.company, (SELECT name FROM record WHERE id = p.account_id), '')) = lower(?))
-				AND coalesce(p.email, '') IN ('', ?) ORDER BY k = ? DESC, p.id LIMIT 1`, l.c.objects["lead"].ID, l.c.objects["contact"].ID, strings.TrimSpace(strings.TrimSpace(first)+" "+strings.TrimSpace(last)),
-				account, strings.TrimSpace(company), strings.TrimSpace(company), email, l.c.objects[om.To].ID).Scan(&id, &kind, &name)
-		}
-		if err == nil && l.c.byID[kind].Name == "lead" && om.To == "lead" {
-			// An open lead only: one converted already is history.
-			var converted sql.NullString
-			w.tx.QueryRowContext(w.ctx, `SELECT converted_at FROM person WHERE id = ?`, id).Scan(&converted)
-			if converted.Valid {
-				return 0, "", "", false, nil
-			}
-		}
+	case l.e.landings[om.To].Twin != nil:
+		id, kind, name, err = l.e.landings[om.To].Twin(w, o, values, sheet)
 	case sheet && o.name != nil && o.name.Column != "":
 		text, _ := values[o.name.Name].(string)
 		if text == "" {
@@ -1613,21 +1569,6 @@ func (l *loader) replied(w *work, id int64, direction any, at string) error {
 	return w.exec(`UPDATE support_case SET first_replied_at = ?, first_reply_minutes = ? WHERE id = ?`, at, took, id)
 }
 
-// settled says a case that came across solved was solved when it last changed where it came
-// from, and works out from that how long it took.
-func (l *loader) settled(w *work, id int64, changed string) error {
-	at := moment(changed)
-	var solved, policy any
-	if err := w.tx.QueryRowContext(w.ctx, `SELECT solved_at, sla_policy_id FROM support_case WHERE id = ?`, id).Scan(&solved, &policy); err != nil || solved == nil || at == nil {
-		return err
-	}
-	took, err := l.e.workMinutes(w.ctx, w.tx, id, policy, nil, at.(string))
-	if err != nil {
-		return err
-	}
-	return w.exec(`UPDATE support_case SET solved_at = ?1, closed_at = CASE WHEN closed_at IS NULL THEN NULL ELSE ?1 END, solve_minutes = ?2 WHERE id = ?3`, at, took, id)
-}
-
 func kindOf(text string) string {
 	l := strings.ToLower(strings.TrimSpace(text))
 	switch {
@@ -1673,7 +1614,7 @@ func (l *loader) file(ctx context.Context, om *ObjectMap, b filer, s *staged) er
 		}
 	}
 	if b == nil || s.line.File == "" {
-		there := cmp.Or(vendorNames[l.r.Kind], "the system it came from")
+		there := cmp.Or(l.e.VendorName(l.r.Kind), "the system it came from")
 		switch textOf(s.line.Fields["_missing"]) {
 		case "large":
 			s.note = fmt.Sprintf("It is over 25 MB, the most this CRM keeps, so it %s. It is still in %s.", map[bool]string{true: "won’t come", false: "didn’t come"}[l.dry], there)
@@ -1779,9 +1720,8 @@ func (l *loader) team(w *work, line bundle.Line) int64 {
 	return 0
 }
 
-// extras are what a line carries besides fields: its tags (_tags, "a;b" or a list), and on a
-// case the customer's rating (_rating: good or bad, with their comment), as the desk keeps one.
-func (l *loader) extras(w *work, o *Object, record int64, line bundle.Line) error {
+// tags are what a line carries as _tags: "a;b" or a list.
+func (l *loader) tags(w *work, record int64, line bundle.Line) error {
 	for _, name := range splitAll([]string{strings.ReplaceAll(textOf(line.Fields["_tags"]), ",", ";")}) {
 		if name = strings.Join(strings.Fields(name), " "); name == "" || utf8.RuneCountInString(name) > 40 {
 			continue
@@ -1793,17 +1733,7 @@ func (l *loader) extras(w *work, o *Object, record int64, line bundle.Line) erro
 			return err
 		}
 	}
-	rating, _ := line.Fields["_rating"].(map[string]any)
-	score := strings.ToLower(textOf(rating["score"]))
-	if o.Table != "support_case" || score != "good" && score != "bad" {
-		return nil
-	}
-	at := cmp.Or(str(moment(textOf(rating["at"]))), str(moment(line.UpdatedAt)), w.now)
-	if err := w.exec(`UPDATE support_case SET satisfaction = ? WHERE id = ?`, map[string]string{"good": "Good", "bad": "Bad"}[score], record); err != nil {
-		return err
-	}
-	return w.exec(`INSERT INTO csat (case_id, asked_at, score, remark, answered_at) SELECT ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM csat WHERE case_id = ? AND answered_at = ?)`,
-		record, at, map[string]int{"good": 5, "bad": 1}[score], textOf(rating["comment"]), at, record, at)
+	return nil
 }
 
 // textOf is a source value as text: a number with every digit it was sent with.

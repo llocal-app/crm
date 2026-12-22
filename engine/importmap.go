@@ -163,7 +163,7 @@ func (c *Catalog) targets(to string) []*Field {
 		return nil
 	}
 	var out []*Field
-	if o.Table == "person" {
+	if o.byName["first_name"] != nil && o.byName["last_name"] != nil {
 		out = append(out, wholeName)
 	}
 	for _, f := range o.Fields {
@@ -221,47 +221,6 @@ func singular(s string) string {
 	return s
 }
 
-// objectWords are what other systems call our objects.
-var objectWords = map[string]string{"organization": "account", "organisation": "account", "company": "account", "customer": "account",
-	"deal": "opportunity", "ticket": "case", "incident": "case", "person": "contact", "people": "contact", "enduser": "contact",
-	"note": "activity", "call": "activity", "email": "activity", "meeting": "activity", "engagement": "activity", "activity": "activity", "activityhistory": "activity",
-	"interaction": "activity", "comment": "activity", "ticketcomment": "activity", "casecomment": "activity", "emailmessage": "activity",
-	"attachment": "file", "file": "file", "contentdocument": "file", "contentversion": "file", "document": "file",
-	"opportunitylineitem": "opportunity_line_item", "lineitem": "opportunity_line_item", "dealproduct": "opportunity_line_item",
-	"campaignmember": "campaign_member", "accountcontactrelation": "account_person", "pricebook": "price_book", "pricebook2": "price_book",
-	"pricebookentry": "price_book_entry", "opportunitycontactrole": "opportunity_contact_role", "quotelineitem": "quote_line_item"}
-
-// fieldWords are what other systems call our fields, where a name alone does not say.
-var fieldWords = map[string]string{"dealname": "name", "accountname": "name", "companyname": "name", "organizationname": "name",
-	"dealstage": "stage_id", "stage": "stage_id", "stagename": "stage_id", "pipelinestage": "stage_id", "emailaddress": "email", "phonenumber": "phone",
-	"mobilephone": "mobile", "cellphone": "mobile", "owner": "owner_id", "ownerid": "owner_id", "owneremail": "owner_id", "hubspotownerid": "owner_id",
-	"assignee": "owner_id", "assigneeid": "owner_id", "assignedto": "owner_id", "recordowner": "owner_id", "leadsource": "source",
-	"organization": "account_id", "organizationid": "account_id",
-	"numberofemployees": "employees", "annualrevenue": "annual_revenue", "domain": "website", "url": "website", "zip": "postal_code", "zipcode": "postal_code",
-	"postcode": "postal_code", "postalcode": "postal_code", "body": "body", "description": "description", "content": "body", "text": "body", "comment": "body",
-	"type": "kind", "activitytype": "kind", "engagementtype": "kind", "date": "occurred_at", "activitydate": "occurred_at", "timestamp": "occurred_at",
-	"createddate": "occurred_at", "calldurationinseconds": "duration_seconds", "duration": "duration_seconds", "calldisposition": "outcome",
-	"whatid": "on", "whoid": "on", "parentid": "on", "relatedto": "on", "associatedrecord": "on", "linkedentityid": "on", "filename": "name", "title": "name",
-	"fullname": "_name", "contactname": "_name", "contact": "_name", "personname": "_name", "cell": "mobile", "cellnumber": "mobile", "mobilenumber": "mobile", "mobile": "mobile",
-	"jobtitle": "title", "position": "title", "company": "account_id", "employer": "account_id", "notes": "description", "note": "description", "comments": "description",
-	"tel": "phone", "telephone": "phone", "mail": "email", "emailaddr": "email", "web": "website", "webaddress": "website", "homepage": "website",
-	"hspipelinestage": "stage_id", "hstasksubject": "subject", "hstaskbody": "description", "hstaskstatus": "status", "hstasktype": "type",
-	"messagedate": "occurred_at", "startdatetime": "occurred_at", "activitydatetime": "occurred_at", "enddatetime": "ends_at", "fromaddress": "from", "toaddress": "to",
-	"ccaddress": "cc", "incoming": "direction", "htmlbody": "body"}
-
-// ownWords are what a word means of one object where it means another thing elsewhere.
-var ownWords = map[string]map[string]string{"account": {"company": "name", "organization": "name", "employer": "name"}, "case": {"content": "description"}}
-
-// stockSecond are stock fields every account of a system has beside another that fills the same
-// field here: the other is suggested, and these are left for a person to choose instead. HubSpot's
-// activities have their date and words made once by the pull (Date, Body), and a contact's
-// company is its association.
-var stockSecond = map[string]map[string]bool{
-	"salesforce": {"Opportunity.ForecastCategory": true, "Case.Comments": true, "Case.SuppliedCompany": true, "EmailMessage.Incoming": true, "EmailMessage.HtmlBody": true},
-	"hubspot": {"companies.domain": true, "contacts.company": true, "leads.hs_content_membership_status": true, "quotes.hs_deal_name": true,
-		"notes.hs_timestamp": true, "calls.hs_timestamp": true, "emails.hs_timestamp": true, "meetings.hs_timestamp": true, "emails.hs_email_text": true},
-}
-
 // createdWords are a column's names for when a record was made there: it is kept as the
 // record's own created date, field or no field.
 var createdWords = map[string]bool{"createddate": true, "createdat": true, "createdon": true, "datecreated": true, "createdate": true, "created": true, "createtime": true}
@@ -287,6 +246,10 @@ func says(source string) int {
 func (e *Engine) suggest(ctx context.Context, c *Catalog, r *ImportRun, kept *Mapping) (Mapping, error) {
 	m := &r.manifest
 	sheet := r.Kind == "spreadsheet"
+	var second map[string]bool
+	if v := e.vendor(r.Kind); v != nil {
+		second = v.Second
+	}
 	out := Mapping{Objects: []ObjectMap{}, Users: []UserMap{}}
 	keptObject := func(name string) *ObjectMap {
 		if kept == nil {
@@ -327,8 +290,7 @@ func (e *Engine) suggest(ctx context.Context, c *Catalog, r *ImportRun, kept *Ma
 			}
 			if keptField != nil {
 				fm.To, fm.Make, fm.Values = keptField.To, keptField.Make, keptField.Values
-			} else if !stockSecond[r.Kind][so.Name+"."+sf.Name] && !strings.HasPrefix(sf.Name, "standard::") {
-				// A field Zendesk makes itself (standard::…) is left for a person to bring.
+			} else if !second[so.Name+"."+sf.Name] && !strings.HasPrefix(sf.Name, "standard::") {
 				fm.To, fm.Make = c.suggestField(&om, sf, m, sheet)
 				if i, twice := first[fm.To]; twice && !fm.Make && fm.To != "on" {
 					if says(sf.Name) <= says(om.Fields[i].Source) {
@@ -437,7 +399,7 @@ func (c *Catalog) objectFor(so bundle.Object) string {
 		if key == "" {
 			continue
 		}
-		if to := objectWords[key]; to != "" {
+		if to := c.words.Objects[key]; to != "" {
 			return to
 		}
 		for _, o := range c.Objects {
@@ -461,7 +423,7 @@ func (c *Catalog) fieldFor(to string, sf bundle.Field, m *bundle.Manifest) strin
 	if to == "activity" && activityWords[key] != "" {
 		return activityWords[key]
 	}
-	keys := []string{key, norm(sf.Label), ownWords[to][key], fieldWords[key], fieldWords[norm(sf.Label)]}
+	keys := []string{key, norm(sf.Label), c.words.Own[to][key], c.words.Fields[key], c.words.Fields[norm(sf.Label)]}
 	for _, k := range keys {
 		if k == "" {
 			continue
@@ -1409,15 +1371,15 @@ type Earlier struct {
 }
 
 // earlier are the sources an export that does not say its org may be of: every other source a
-// move from Salesforce came from, oldest first. None for an export that says whose it is.
+// move from the same system came from, oldest first. None for an export that says whose it is.
 func (e *Engine) earlier(ctx context.Context, r *ImportRun) ([]Earlier, error) {
-	own := ownExport(r.summary.File)
-	if r.Kind != "salesforce" || r.IsPull || r.summary.File == "" || r.Source != own && !strings.HasPrefix(r.manifest.Source, "salesforce:file:") {
+	own := ownExport(r.Kind, r.summary.File)
+	if v := e.vendor(r.Kind); v == nil || v.Read == nil || r.IsPull || r.summary.File == "" || r.Source != own && !strings.HasPrefix(r.manifest.Source, ownExport(r.Kind, "")) {
 		return nil, nil
 	}
 	var out []Earlier
-	err := each(ctx, e.db, `SELECT source, min(started_at) FROM import_run WHERE source LIKE 'salesforce:%' AND source <> ? AND id <> ? AND state IN ('done', 'undone') GROUP BY source ORDER BY 2`,
-		[]any{own, r.ID}, func(rows *sql.Rows) error {
+	err := each(ctx, e.db, `SELECT source, min(started_at) FROM import_run WHERE source LIKE ? || ':%' AND source <> ? AND id <> ? AND state IN ('done', 'undone') GROUP BY source ORDER BY 2`,
+		[]any{r.Kind, own, r.ID}, func(rows *sql.Rows) error {
 			var x Earlier
 			err := rows.Scan(&x.Source, &x.At)
 			out = append(out, x)
@@ -1426,7 +1388,7 @@ func (e *Engine) earlier(ctx context.Context, r *ImportRun) ([]Earlier, error) {
 	return out, err
 }
 
-// SetImportSource says whose an export that does not say its org is: of the same Salesforce
+// SetImportSource says whose an export that does not say its org is: of the same system
 // as an earlier move (its source), whose records it then finds by their ids, or of its own
 // (its own source), which never finds another's. A trial is of the source it ran with. For an
 // Admin.
@@ -1445,8 +1407,9 @@ func (e *Engine) SetImportSource(ctx context.Context, v *Viewer, id int64, sourc
 	if err != nil {
 		return nil, err
 	}
-	source = cmp.Or(source, ownExport(r.summary.File))
-	if source != ownExport(r.summary.File) && !slices.ContainsFunc(earlier, func(x Earlier) bool { return x.Source == source }) {
+	own := ownExport(r.Kind, r.summary.File)
+	source = cmp.Or(source, own)
+	if source != own && !slices.ContainsFunc(earlier, func(x Earlier) bool { return x.Source == source }) {
 		return nil, refuse(400, "That is no earlier move this file can be from.")
 	}
 	if source != r.Source {

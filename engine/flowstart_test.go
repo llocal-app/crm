@@ -172,8 +172,8 @@ func TestABreachStartsAFlowOnce(t *testing.T) {
 	must(e.SaveSLAPolicy(ctx, ana, SLAPolicy{Name: "Fast", First: mins(60), Warning: 15}))(t)
 	e.drain(t)
 	tell := []Step{{Do: "tell", User: 2, Message: "{{CaseNumber}}"}}
-	warned := e.switched(t, FlowSpec{Name: "Warned", Object: "case", Trigger: "response_time", Detail: Detail{Metric: "first_reply", Warning: true}, Steps: tell})
-	solving := e.switched(t, FlowSpec{Name: "Late solving", Object: "case", Trigger: "response_time", Detail: Detail{Metric: "resolution"}, Steps: tell})
+	warned := e.switched(t, FlowSpec{Name: "Warned", Object: "case", Trigger: "response_time", Detail: Detail{Own: &ResponseTime{Metric: "first_reply", Warning: true}}, Steps: tell})
+	solving := e.switched(t, FlowSpec{Name: "Late solving", Object: "case", Trigger: "response_time", Detail: Detail{Own: &ResponseTime{Metric: "resolution"}}, Steps: tell})
 	var ready int64
 	e.db.QueryRow(`SELECT id FROM flow WHERE template = 'case_breach'`).Scan(&ready)
 	ok(t, e.SwitchFlow(ctx, ana, ready, true, 0))

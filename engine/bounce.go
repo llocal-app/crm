@@ -2,6 +2,7 @@ package engine
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"database/sql"
 	"io"
@@ -83,7 +84,7 @@ func (e *Engine) undelivered(ctx context.Context, b *supportBox, m Message) erro
 	if err != nil {
 		return err
 	}
-	raw, err := box.Raw(ctx, cmpString(m.Key, m.ID))
+	raw, err := box.Raw(ctx, cmp.Or(m.Key, m.ID))
 	if err != nil {
 		return nil
 	}
@@ -121,11 +122,4 @@ func (e *Engine) undelivered(ctx context.Context, b *supportBox, m Message) erro
 		}
 	}
 	return nil
-}
-
-func cmpString(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
 }

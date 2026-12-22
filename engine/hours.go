@@ -28,12 +28,6 @@ type Schedule struct {
 	Open     int64   `json:"open_cases"` // open cases with a clock that counts in it
 }
 
-// Named is a thing of Setup by its id and name.
-type Named struct {
-	ID   int64  `json:"id"`
-	Name string `json:"name"`
-}
-
 // Schedules are the company's business hours, the default first.
 func (e *Engine) Schedules(ctx context.Context, v *Viewer) ([]Schedule, error) {
 	if err := admin(v); err != nil {

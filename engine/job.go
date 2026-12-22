@@ -32,6 +32,21 @@ const slice = 150 * time.Millisecond
 // Handle makes a kind of job workable: run does one slice of it.
 func (e *Engine) Handle(kind string, run func(context.Context, *Job) error) { e.jobs[kind] = run }
 
+// Repeat is a job that puts itself off after each round: queued as the engine starts, unless it is already.
+func (e *Engine) Repeat(kind string, run func(context.Context, *Job) error, first func() time.Time) {
+	e.jobs[kind] = run
+	e.Start(func(ctx context.Context) error {
+		_, err := e.db.ExecContext(ctx, `INSERT INTO job (kind, about, run_at) VALUES (?, '', ?) ON CONFLICT (kind, about) DO NOTHING`, kind, first().UTC().Format(stamp))
+		return err
+	})
+}
+
+func (e *Engine) tonight() time.Time { return e.quiet(e.Catalog(), e.Now()) }
+
+func (e *Engine) in(d time.Duration) func() time.Time {
+	return func() time.Time { return e.Now().Add(d) }
+}
+
 // Queue asks for a job. Asking again for the same kind and about is the same job, started
 // again from the beginning, so what the job does is done as asked last: a slice being worked
 // keeps none of its progress (Work). One that gave up is tried again at the time asked.
@@ -228,13 +243,11 @@ type Clash struct {
 }
 
 var jobWords = map[string]string{"index": "Getting a field ready", "drop_field": "Removing a field for good", "drop_object": "Removing an object for good",
-	"purge_bin": "Emptying the Recycle Bin", "reindex": "Writing records into search again", "hand_on": "Handing records on", "due": "Telling people what is due",
-	"trim_bell": "Trimming old notifications", "erase": "Erasing a person", "sweep_files": "Sweeping away files no record names", "score": "Scoring leads", "report_send": "Sending a report",
-	"flow_run": "A flow’s run", "flow_clock": "A flow’s clock", "trim_runs": "Trimming old flow runs and calls outside", "delivery": "Calling an address outside again", "fetch_mail": "Reading a support mailbox", "send_mail": "Sending mail",
-	"sla": "Warning of response times running out", "sla_again": "Working out the response times' clocks again", "service_upkeep": "Closing solved cases",
-	"sync_mail": "Reading a person's mailbox", "capture_upkeep": "Deleting mail from outside left unfiled for two weeks", "capture_sweep": "Removing what the capture rules now leave out", "sync_calendar": "Reading a person's calendar", "push_event": "Sending an event to a calendar", "cancel_event": "Taking an event off a calendar", "booking_reminder": "Reminding of a booked meeting",
-	"sequence": "Sending sequences' steps", "slack": "Answering Slack", "slack_watch": "Listing the Slack conversations the app is in", "slack_read": "Reading a Slack conversation", "zoom_meetings": "Reading finished Zoom meetings", "zoom_event": "Moving or cancelling a Zoom meeting with its event", "quote_expiry": "Marking quotes expired",
-	"same_sweep": "Checking for duplicates", "same_merge": "Merging sure duplicates", "route": "Giving out cases that wait for someone"}
+	"purge_bin": "Emptying the Recycle Bin", "reindex": "Writing records into search again", "hand_on": "Handing records on", "trim_bell": "Trimming old notifications",
+	"sweep_files": "Sweeping away files no record names", "report_send": "Sending a report", "flow_run": "A flow’s run", "flow_clock": "A flow’s clock",
+	"trim_runs": "Trimming old flow runs and calls outside", "delivery": "Calling an address outside again", "same_sweep": "Checking for duplicates", "same_merge": "Merging sure duplicates",
+	"import_stage": "Reading an import", "import_load": "Loading an import", "import_undo": "Undoing an import", "import_owners": "Giving imported records to people who joined",
+	"import_tidy": "Removing an import's upload", "import_pull": "Pulling from another system"}
 
 // GaveUp are the jobs that gave up, newest first, each with its last error. For an Admin.
 func (e *Engine) GaveUp(ctx context.Context, v *Viewer) ([]Stuck, error) {
@@ -245,7 +258,7 @@ func (e *Engine) GaveUp(ctx context.Context, v *Viewer) ([]Stuck, error) {
 	err := each(ctx, e.db, `SELECT id, kind, about, error, tries, failed_at FROM job WHERE failed_at IS NOT NULL ORDER BY failed_at DESC, id DESC LIMIT 200`, nil, func(rows *sql.Rows) error {
 		var s Stuck
 		err := rows.Scan(&s.ID, &s.Kind, &s.About, &s.Error, &s.Tries, &s.FailedAt)
-		s.What = jobWords[s.Kind]
+		s.What = e.jobWords[s.Kind]
 		if s.What == "" {
 			s.What = s.Kind
 		}
@@ -527,3 +540,8 @@ func (e *Engine) reindex(ctx context.Context, j *Job) error {
 		return nil
 	})
 }
+
+// rateLimited is a system asking to be left alone: the slice stops, and starts again then.
+type rateLimited struct{ after time.Duration }
+
+func (r *rateLimited) Error() string { return fmt.Sprintf("asked to wait %s", r.after) }

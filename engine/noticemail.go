@@ -1,0 +1,65 @@
+package engine
+
+import (
+	"cmp"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"strings"
+)
+
+var bookingWords = map[string]string{"booked": "A meeting was booked with you", "moved": "A meeting with you was moved", "cancelled": "A meeting with you was cancelled"}
+
+func (e *Engine) noticeMail() {
+	e.Notices(map[string]string{"task_due": "A task is due", "sla_warning": "A promise runs out soon", "sla_breach": "A promise was broken",
+		"mail_asked": "Someone asks for the CRM's mail to be set up", "booking": "A meeting was booked with you"})
+	e.Untold("booking")
+	e.Noticed((*work).mailNotice)
+}
+
+// mailNotice puts a notice in the outbox for a colleague who chose mail (or both) for its kind.
+func (w *work) mailNotice(id, user int64, kind string, record any) error {
+	var email, choice string
+	if err := w.tx.QueryRowContext(w.ctx, `SELECT u.email, coalesce((SELECT s.notify->>? FROM user_setting s WHERE s.user_id = u.id), '') FROM _user u WHERE u.id = ? AND u.gone_at IS NULL`,
+		kind, user).Scan(&email, &choice); err != nil || choice != "mail" && choice != "both" && !(kind == "mail_asked" && choice == "") || !emailForm.MatchString(email) {
+		return ignore(err, sql.ErrNoRows)
+	}
+	words := w.e.notices.words[kind]
+	if kind == "booking" {
+		var about string
+		if err := w.tx.QueryRowContext(w.ctx, `SELECT body FROM notification WHERE id = ?`, id).Scan(&about); err != nil {
+			return err
+		}
+		var said struct {
+			Did string `json:"did"`
+		}
+		json.Unmarshal([]byte(about), &said)
+		words = cmp.Or(bookingWords[said.Did], words)
+	}
+	subject, body := words, words+"."
+	if record != nil {
+		var name, object string
+		if err := w.tx.QueryRowContext(w.ctx, `SELECT r.name, o.name FROM record r JOIN _object o ON o.id = r.object_id WHERE r.id = ?`, record).Scan(&name, &object); err != nil {
+			return ignore(err, sql.ErrNoRows)
+		}
+		subject += ": " + name
+		body = fmt.Sprintf("%s: %s\n\nOpen it: %s/o/%s/%v", words, name, strings.TrimSuffix(w.e.URL, "/"), object, record)
+	}
+	if kind == "mail_asked" {
+		var who string
+		if err := w.tx.QueryRowContext(w.ctx, `SELECT name FROM _user WHERE id = ?`, w.me()).Scan(&who); err != nil {
+			return err
+		}
+		var about string
+		if err := w.tx.QueryRowContext(w.ctx, `SELECT body FROM notification WHERE id = ?`, id).Scan(&about); err != nil {
+			return err
+		}
+		body = fmt.Sprintf("%s asks for the CRM to be joined to your company's mail, so they can write from it.\n\nSet it up: %s/setup/connections", who, strings.TrimSuffix(w.e.URL, "/"))
+		if about == "chat" {
+			subject = "Someone asks about Slack, Teams or Zoom"
+			body = fmt.Sprintf("%s asks for the CRM to be joined to the company's Slack, Teams or Zoom, or to hear what it posts there.\n\nSet it up: %s/setup/connections", who, strings.TrimSuffix(w.e.URL, "/"))
+		}
+	}
+	return w.exec(`INSERT INTO outbox (purpose, user_id, to_addresses, subject, body, notification_id, created_at, send_at) VALUES ('notice', ?, json_array(?), ?, ?, ?, ?, ?6)`,
+		user, email, cut(subject, 255), body, id, w.now)
+}

@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -66,18 +67,16 @@ type sameRow struct {
 	swept                     sql.NullString
 }
 
-func (e *Engine) sames(ctx context.Context) error {
-	e.jobs["same_merge"], e.jobs["same_sweep"] = e.sureMerges, e.sweep
-	if err := e.loadSame(ctx); err != nil {
-		return err
-	}
+func (e *Engine) sames() {
+	e.jobs["same_merge"] = e.sureMerges
+	e.Start(e.loadSame)
 	// Due now while a rule has never been swept, else at the night's quiet hour.
-	at := e.quiet(e.Catalog(), e.Now()).UTC().Format(stamp)
-	if slices.ContainsFunc(*e.sameRows.Load(), func(r *sameRow) bool { return r.active && !r.swept.Valid || r.removed }) {
-		at = e.now()
-	}
-	_, err := e.db.ExecContext(ctx, `INSERT INTO job (kind, about, run_at) VALUES ('same_sweep', '', ?) ON CONFLICT (kind, about) DO NOTHING`, at)
-	return err
+	e.Repeat("same_sweep", e.sweep, func() time.Time {
+		if slices.ContainsFunc(*e.sameRows.Load(), func(r *sameRow) bool { return r.active && !r.swept.Valid || r.removed }) {
+			return e.Now()
+		}
+		return e.tonight()
+	})
 }
 
 // loadSame reads the rules into memory: every write asks them.
@@ -167,9 +166,9 @@ func (r *SameRule) value(f *Field, values map[string]any, name string) any {
 }
 
 // keys are what the rule keeps of a record: one for each way its parts can be read. A part
-// with nothing to compare leaves none. A converted lead is history, and matches nothing.
+// with nothing to compare leaves none. A record that is history matches nothing.
 func (r *SameRule) keys(values map[string]any, name string, own func(string) bool) []int64 {
-	if r.o.Name == "lead" && values["converted_at"] != nil {
+	if r.o.over != nil && values[r.o.over.Name] != nil {
 		return nil
 	}
 	combos := [][]string{{}}
@@ -201,7 +200,7 @@ func (r *SameRule) keys(values map[string]any, name string, own func(string) boo
 
 // touches says a change reaches what the rule compares.
 func (r *SameRule) touches(ch *Change, name string) bool {
-	if r.o.Name == "lead" && ch.Changed("converted_at") {
+	if r.o.over != nil && ch.Changed(r.o.over.Name) {
 		return true
 	}
 	for _, fields := range r.fields {
@@ -244,12 +243,13 @@ func (w *work) sameAfter(ch *Change, name string) error {
 			return err
 		}
 	}
-	// One human as a lead and as a contact is one person: the lead says who, by the address
-	// rule of contacts.
-	if ch.Object.Name != "lead" || ch.Values["contact_id"] != nil || !ch.New && !ch.Changed("email") {
+	// One human as a record of each of two objects is one person: this one says who, by the
+	// address rule of the other.
+	kin := w.e.alikes[ch.Object.Name]
+	if kin.In == "" || ch.Values[kin.In] != nil || !ch.New && !ch.Changed("email") {
 		return nil
 	}
-	for _, r := range w.e.rulesOf(w.c, "contact") {
+	for _, r := range w.e.rulesOf(w.c, kin.Kin) {
 		if len(r.Parts) != 1 || r.Parts[0].How != "email" {
 			continue
 		}
@@ -259,7 +259,7 @@ func (w *work) sameAfter(ch *Change, name string) error {
 				return err
 			}
 			if len(found) > 0 {
-				return w.exec(`UPDATE person SET contact_id = ? WHERE id = ?`, found[0], ch.ID)
+				return w.exec(fmt.Sprintf(`UPDATE %s SET %s = ? WHERE id = ?`, ident(ch.Object.Table), ident(kin.In)), found[0], ch.ID)
 			}
 		}
 	}
@@ -414,21 +414,35 @@ type SameMatch struct {
 	Action   string   `json:"action"`
 	Sureness int64    `json:"sureness"`
 	Fields   []string `json:"fields"` // what matched
-	Account  string   `json:"account,omitempty"`
 }
 
 // SameFound is what a check finds: the matches the viewer may read, strongest first, and
-// whether a save would be refused, and for a contact the account its address's domain is.
+// whether a save would be refused.
 type SameFound struct {
-	Matches []SameMatch    `json:"matches"`
-	Blocked bool           `json:"blocked"`
-	Account map[string]any `json:"account,omitempty"`
+	Matches []SameMatch
+	Blocked bool
+	Values  map[string]any // those given, as the object reads them, without what is hidden
 }
 
-// SameCheck is the check made as a person types: the records they may read that the rules of
-// the object, and for a person the other kind of person's address rules, say are the same as
-// the values given. A field hidden from them is never compared. It only reads.
-func (e *Engine) SameCheck(ctx context.Context, v *Viewer, object string, input map[string]any, except int64) (*SameFound, error) {
+// Alike is what the app says of an object whose records are people, for its duplicates.
+type Alike struct {
+	// Kin is the other object whose records may be the same people, by its rules on an address
+	// alone, and In the field of this one's that says which of them a record is.
+	Kin, In string
+	// Home says whether a domain is where either of two records' people work.
+	Home func(ctx context.Context, q queryer, domain string, keep, lose map[string]any) (bool, error)
+	// Merging keeps what one of two records being merged is reached at, and Unmerged gives back
+	// what came to the one that stayed since by an address that is the other's again.
+	Merging  func(w *work, id int64, row map[string]any) error
+	Unmerged func(w *work, keep, lose int64, at string) (int64, error)
+}
+
+func (e *Engine) Alike(object string, a Alike) { e.alikes[object] = a }
+
+// SameAs are the records a viewer may read that the rules of the object, and for a person the
+// other kind of person's address rules, say are the same as the values given. A field hidden
+// from them is never compared. It only reads.
+func (e *Engine) SameAs(ctx context.Context, v *Viewer, object string, input map[string]any, except int64) (*SameFound, error) {
 	c := e.Catalog()
 	o, err := c.Object(object)
 	if err != nil {
@@ -456,23 +470,23 @@ func (e *Engine) SameCheck(ctx context.Context, v *Viewer, object string, input 
 		name = str(values[o.name.Name])
 	}
 	rules := e.rulesOf(c, object)
-	if other := map[string]string{"lead": "contact", "contact": "lead"}[object]; other != "" {
-		for _, r := range e.rulesOf(c, other) {
+	if kin := e.alikes[object].Kin; kin != "" {
+		for _, r := range e.rulesOf(c, kin) {
 			if len(r.Parts) == 1 && r.Parts[0].How == "email" {
 				r.Action = "warn"
 				rules = append(rules, r)
 			}
 		}
 	}
-	found := &SameFound{Matches: []SameMatch{}}
+	found := &SameFound{Values: values}
 	for _, r := range rules {
 		if e.hides(v, r) || !e.readable(c, v, r.o) {
 			continue
 		}
 		vals := values
-		if r.o != o {
+		if r.o != o && r.o.over != nil {
 			vals = maps.Clone(values)
-			delete(vals, "converted_at")
+			delete(vals, r.o.over.Name)
 		}
 		for _, k := range r.keys(vals, name, own(ctx, e.db)) {
 			ids, err := alike(ctx, e.db, r, except, k, 5)
@@ -483,11 +497,7 @@ func (e *Engine) SameCheck(ctx context.Context, v *Viewer, object string, input 
 				if slices.ContainsFunc(found.Matches, func(m SameMatch) bool { return m.ID == id }) {
 					continue
 				}
-				read := []string{"name"}
-				if f := r.o.byName["account_id"]; f != nil && e.Access.Field(v, f) != "hidden" {
-					read = append(read, "account_id")
-				}
-				got, err := e.get(ctx, v, r.o.Name, id, read)
+				got, err := e.get(ctx, v, r.o.Name, id, []string{"name"})
 				if refused, ok := err.(*Error); ok && refused.Status == 404 {
 					continue
 				} else if err != nil {
@@ -497,43 +507,12 @@ func (e *Engine) SameCheck(ctx context.Context, v *Viewer, object string, input 
 				for _, p := range r.Parts {
 					fields = append(fields, p.Fields...)
 				}
-				found.Matches = append(found.Matches, SameMatch{id, r.o.Name, e.called(v, r.o, str(got["name"])), r.ID, r.Name, r.Action, r.Sureness, fields, str(got["account_id.name"])})
+				found.Matches = append(found.Matches, SameMatch{id, r.o.Name, e.called(v, r.o, str(got["name"])), r.ID, r.Name, r.Action, r.Sureness, fields})
 				found.Blocked = found.Blocked || r.Action == "block"
 			}
 		}
 	}
 	slices.SortStableFunc(found.Matches, func(a, b SameMatch) int { return int(b.Sureness - a.Sureness) })
-	if domain := normalDomain(str(values["email"])); object == "contact" && values["account_id"] == nil && domain != "" {
-		// The account whose domain the address is at: as mail matches it (an account's domains
-		// are its website's, so only for a viewer who may see that), or by the account rules
-		// that compare a domain.
-		var account int64
-		if e.Access.Field(v, c.objects["account"].byName["website"]) != "hidden" {
-			err := e.db.QueryRowContext(ctx, `SELECT account_id FROM account_domain WHERE domain = ?`, domain).Scan(&account)
-			if err != nil && err != sql.ErrNoRows {
-				return nil, err
-			}
-		}
-		for _, r := range e.rulesOf(c, "account") {
-			if account != 0 || len(r.Parts) != 1 || r.Parts[0].How != "domain" || e.hides(v, r) {
-				continue
-			}
-			at := map[string]any{}
-			for _, f := range r.fields[0] {
-				at[f.Name] = domain
-			}
-			for _, k := range r.keys(at, "", own(ctx, e.db)) {
-				if ids, err := alike(ctx, e.db, r, 0, k, 1); err != nil {
-					return nil, err
-				} else if len(ids) > 0 {
-					account = ids[0]
-				}
-			}
-		}
-		if got, err := e.get(ctx, v, "account", account, []string{"name"}); err == nil && account != 0 {
-			found.Account = map[string]any{"id": account, "name": got["name"]}
-		}
-	}
 	return found, nil
 }
 
@@ -649,8 +628,14 @@ func (e *Engine) SaveSameRule(ctx context.Context, v *Viewer, id int64, spec Sam
 	if !slices.Contains([]string{"merge", "ask", "warn", "block"}, spec.Action) {
 		say("action", "What a rule does is merge, ask, warn or block.")
 	}
-	if spec.Action == "merge" && (o.Table != "person" || len(spec.Parts) != 1 || spec.Parts[0].How != "email") {
-		say("action", "Only an exact address on a lead or a contact is sure enough to merge by itself: ask a person instead.")
+	if spec.Action == "merge" && (e.alikes[o.Name].Merging == nil || len(spec.Parts) != 1 || spec.Parts[0].How != "email") {
+		var people []string
+		for _, x := range c.Objects {
+			if e.alikes[x.Name].Merging != nil {
+				people = append(people, "a "+strings.ToLower(x.Label))
+			}
+		}
+		say("action", "Only an exact address on %s is sure enough to merge by itself: ask a person instead.", either(people))
 	}
 	if spec.Sureness == 0 {
 		spec.Sureness = map[string]int64{"merge": 100, "block": 90, "ask": 75, "warn": 60}[spec.Action]
@@ -658,7 +643,7 @@ func (e *Engine) SaveSameRule(ctx context.Context, v *Viewer, id int64, spec Sam
 	if spec.Sureness < 1 || spec.Sureness > 100 {
 		say("sureness", "How sure is from 1 to 100.")
 	}
-	spec.Survivor = cmpString(spec.Survivor, "older")
+	spec.Survivor = cmp.Or(spec.Survivor, "older")
 	if spec.Survivor != "older" && spec.Survivor != "newer" {
 		say("survivor", "The record a merge keeps is the older or the newer.")
 	}

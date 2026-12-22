@@ -20,6 +20,11 @@ engine/flow.go                           47
 engine/flowclock.go                      1
 engine/flowrun.go                        10
 engine/flowruns.go                       4
+engine/flowcase.go                       1
+engine/flowkinds.go                      8
+engine/flowmail.go                       5
+engine/flowsteps.go                      16
+engine/flowtell.go                       5
 engine/google.go                         1
 engine/hold.go                           1
 engine/import.go                         17

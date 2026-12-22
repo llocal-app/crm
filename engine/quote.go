@@ -468,10 +468,9 @@ func (e *Engine) quoteExpiry(ctx context.Context, j *Job) error {
 	return nil
 }
 
-func (e *Engine) quotes(ctx context.Context) error {
-	e.jobs["quote_expiry"] = e.quoteExpiry
-	_, err := e.db.ExecContext(ctx, `INSERT INTO job (kind, about, run_at) VALUES ('quote_expiry', '', ?) ON CONFLICT (kind, about) DO NOTHING`, e.quiet(e.Catalog(), e.Now()).UTC().Format(stamp))
-	return err
+func (e *Engine) quotes() {
+	e.JobWords(map[string]string{"quote_expiry": "Marking quotes expired"})
+	e.Repeat("quote_expiry", e.quoteExpiry, e.tonight)
 }
 
 // Seller is the company as its documents name it: its name, what Setup's "On documents" holds,

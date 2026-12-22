@@ -44,8 +44,7 @@ type FlowSpec struct {
 // Detail is what a trigger needs: field_becomes a field and a value; date_near a date field,
 // how many days from today its date is (7: a week away, -2: two days past) and the hour; a
 // time of day its hour and minute; form the form; activity the kinds (none: any), the words
-// it says any of, and how many such in how many days on the account; response_time the
-// promise (none: any) and whether its warning, not its breach.
+// it says any of, and how many such in how many days on the account.
 type Detail struct {
 	Field   string   `json:"field,omitempty"`
 	Value   any      `json:"value,omitempty"`
@@ -56,52 +55,35 @@ type Detail struct {
 	Kinds   []string `json:"kinds,omitempty"`
 	Words   []string `json:"words,omitempty"`
 	AtLeast int      `json:"at_least,omitempty"`
-	Metric  string   `json:"metric,omitempty"`
-	Warning bool     `json:"warning,omitempty"`
+	Own     any      `json:"-"`
 }
 
-// Step is one thing a flow does. Do says which: set, create, task, mail, tell, assign, skills,
-// wait, ask, call, enrol, branch. If is a condition on the record as it is when the step's turn
+// Step is one thing a flow does. Do says which: set, create, tell, assign, wait, ask, call,
+// branch, or a kind an app registered. If is a condition on the record as it is when the step's turn
 // comes, and a branch's own test; On (approved or rejected) runs it only after that answer to
 // the run's last ask, and (yes or no) only on that side of the last branch. A value that starts with
 // = is a formula on the record. A message may hold merge fields: {{Name}}, {{Account.Name}}.
 type Step struct {
-	Do           string         `json:"do"`
-	If           string         `json:"if,omitempty"`
-	On           string         `json:"on,omitempty"`
-	Object       string         `json:"object,omitempty"`        // create: what to make
-	Values       map[string]any `json:"values,omitempty"`        // set, create
-	Template     int64          `json:"template,omitempty"`      // mail
-	Merges       []string       `json:"merges,omitempty"`        // mail, set by the CRM: the template's merge fields when an Admin last saved the flow, which merges as its Admin; one a maker who isn't an Admin adds since is left out
-	To           string         `json:"to,omitempty"`            // mail: a formula giving the address; the record's Email when left out
-	User         int64          `json:"user,omitempty"`          // tell, assign, ask: a person
-	Owner        bool           `json:"owner,omitempty"`         // tell, ask, task: the record's owner
-	Manager      bool           `json:"manager,omitempty"`       // task, tell, ask: a Manager who shares a team with the record's owner
-	Team         int64          `json:"team,omitempty"`          // tell, assign, ask: a team
-	Role         string         `json:"role,omitempty"`          // tell: everyone who holds the role
-	Round        int64          `json:"round,omitempty"`         // assign, task: a team's members in turn, skipping who is away
-	How          string         `json:"how,omitempty"`           // assign in a team, a case: in turn ("" or turn) or to whoever has fewest open
-	Skills       []int64        `json:"skills,omitempty"`        // skills: what the case needs of whoever takes it
-	Message      string         `json:"message,omitempty"`       // tell; ask: what is asked; task: its subject
-	Days         float64        `json:"days,omitempty"`          // wait (with holds: at most); task: due this many days after it is made
-	Hours        float64        `json:"hours,omitempty"`         // wait (with holds: at most)
-	Until        string         `json:"until,omitempty"`         // wait: a formula giving a date or a time
-	Holds        string         `json:"holds,omitempty"`         // wait: until this condition holds of the record, Days or Hours at most
-	Open         bool           `json:"open_hours,omitempty"`    // wait: Days and Hours count only business hours, the case's or the company's
-	Webhook      int64          `json:"webhook,omitempty"`       // call
-	Slack        string         `json:"slack,omitempty"`         // tell: a Slack channel's id, which gets the message as a card
-	SlackName    string         `json:"slack_name,omitempty"`    // tell: the channel's name as it was picked, which the alert log says even once Slack hides the channel from the app
-	SlackPrivate bool           `json:"slack_private,omitempty"` // tell: it was a private channel when picked: Slack not finding it means the app isn't in it
-	Teams        int64          `json:"teams,omitempty"`         // tell: a Teams channel, by its row in Setup's Connections
-	InSlack      bool           `json:"in_slack,omitempty"`      // tell: the people named are told in Slack too, found there by their email
-	OncePer      string         `json:"once_per,omitempty"`      // tell: Slack is told of one record at most once an hour, a day or a week
-	Sequence     int64          `json:"sequence,omitempty"`      // enrol: the lead or contact, from its owner's mailbox
+	Do      string         `json:"do"`
+	If      string         `json:"if,omitempty"`
+	On      string         `json:"on,omitempty"`
+	Object  string         `json:"object,omitempty"`     // create: what to make
+	Values  map[string]any `json:"values,omitempty"`     // set, create
+	User    int64          `json:"user,omitempty"`       // tell, assign, ask: a person
+	Owner   bool           `json:"owner,omitempty"`      // tell, ask: the record's owner
+	Manager bool           `json:"manager,omitempty"`    // tell, ask: a Manager who shares a team with the record's owner
+	Team    int64          `json:"team,omitempty"`       // tell, assign, ask: a team
+	Role    string         `json:"role,omitempty"`       // tell: everyone who holds the role
+	Round   int64          `json:"round,omitempty"`      // assign: a team's members in turn, skipping who is away
+	Message string         `json:"message,omitempty"`    // tell; ask: what is asked
+	Days    float64        `json:"days,omitempty"`       // wait (with holds: at most)
+	Hours   float64        `json:"hours,omitempty"`      // wait (with holds: at most)
+	Until   string         `json:"until,omitempty"`      // wait: a formula giving a date or a time
+	Holds   string         `json:"holds,omitempty"`      // wait: until this condition holds of the record, Days or Hours at most
+	Open    bool           `json:"open_hours,omitempty"` // wait: Days and Hours count only business hours, the record's or the company's
+	Webhook int64          `json:"webhook,omitempty"`    // call
+	Own     any            `json:"-"`
 }
-
-var triggers = []string{"made", "changed", "made_or_changed", "field_becomes", "date_near", "time_of_day", "form", "mail_on_case", "activity", "response_time", "by_hand", "deleted", "restored", "any_change"}
-
-// activities are the kinds of activity a flow may start on: mail in and out, a call, a meeting, a note.
-var activities = []string{"email_in", "email_out", "call", "meeting", "note", "chat_in", "chat_out"}
 
 // flow is a version read and checked against the catalog: ready to start runs and do steps.
 type flow struct {
@@ -121,15 +103,11 @@ type flow struct {
 
 type step struct {
 	Step
-	cond     *Formula
-	values   map[string]any // literals as given, or *Formula
-	to       *Formula
-	until    *Formula
-	holds    *Formula
-	message  []part
-	subject  []part // mail: the template's
-	body     []part
-	template string
+	cond    *Formula
+	values  map[string]any // literals as given, or *Formula
+	until   *Formula
+	holds   *Formula
+	message []part
 }
 
 // part is a piece of a message: text, or a merge field's formula; field when that is one of
@@ -153,22 +131,21 @@ func clocked(trigger string) bool { return trigger == "date_near" || trigger == 
 // problem is said against where it is: "criteria", "steps.2.values.status", with ":12" after
 // it when a formula's sentence is about its twelfth character.
 func (e *Engine) compile(ctx context.Context, q queryer, c *Catalog, spec FlowSpec) (*flow, []FieldError) {
-	var problems []FieldError
-	bad := func(at string, err error) {
-		var wrong *formula.Error
-		if errors.As(err, &wrong) && wrong.Pos > 0 {
-			at += fmt.Sprint(":", wrong.Pos)
-		}
-		problems = append(problems, FieldError{at, err.Error()})
-	}
 	f := &flow{name: strings.TrimSpace(spec.Name), trigger: spec.Trigger, detail: spec.Detail, spec: spec}
+	k := &Checking{ctx: ctx, e: e, q: q, c: c, f: f}
+	bad := k.bad
 	if f.name == "" || len(f.name) > 120 {
 		bad("name", refuse(400, "A flow needs a name, of 120 characters at most."))
 	}
-	if !slices.Contains(triggers, spec.Trigger) {
-		bad("trigger", refuse(400, "When is one of: %s.", strings.Join(triggers, ", ")))
-		return f, problems
+	if !slices.Contains(e.triggers(), spec.Trigger) {
+		bad("trigger", refuse(400, "When is one of: %s.", strings.Join(e.triggers(), ", ")))
+		return f, k.problems
 	}
+	if err := e.owned(&f.spec); err != nil {
+		bad("steps", err)
+		return f, k.problems
+	}
+	spec, f.detail = f.spec, f.spec.Detail
 	if spec.Object != "" {
 		o, err := c.Object(spec.Object)
 		if err == nil && !o.stored() {
@@ -176,12 +153,12 @@ func (e *Engine) compile(ctx context.Context, q queryer, c *Catalog, spec FlowSp
 		}
 		if err != nil {
 			bad("object", err)
-			return f, problems
+			return f, k.problems
 		}
 		f.object = o
 	} else if spec.Trigger != "time_of_day" {
 		bad("object", refuse(400, "Say what kind of record the flow is about."))
-		return f, problems
+		return f, k.problems
 	}
 	if !slices.Contains([]string{"", "each", "once", "day", "week"}, spec.Runs) {
 		bad("runs", refusing(400, i18n.T("flow.runs_are", "It runs each time, once, or at most once a day or a week for a record.")))
@@ -223,11 +200,9 @@ func (e *Engine) compile(ctx context.Context, q queryer, c *Catalog, spec FlowSp
 		if err := q.QueryRowContext(ctx, `SELECT object_id FROM form WHERE id = ?`, d.Form).Scan(&object); err != nil || object != f.object.ID {
 			bad("trigger_detail.form", refuse(400, "Pick a form that makes %s.", strings.ToLower(f.object.Plural)))
 		}
-	case "mail_on_case":
-		bad("trigger", refuse(400, "Mail arriving on a case starts flows once a support mailbox is connected."))
 	case "activity":
-		for _, k := range d.Kinds {
-			if !slices.Contains(activities, k) {
+		for _, kind := range d.Kinds {
+			if !slices.Contains(activities, kind) {
 				bad("trigger_detail.kinds", refusing(400, i18n.T("flow.kinds", "An activity is mail in or out, a call, a meeting, a note, or a message in Slack from outside or from here.")))
 				break
 			}
@@ -243,281 +218,51 @@ func (e *Engine) compile(ctx context.Context, q queryer, c *Catalog, spec FlowSp
 				bad("trigger_detail.at_least", refusing(400, i18n.T("flow.at_least_range", "At least is 1 to 100, in 1 to 365 days.")))
 			}
 		}
-	case "response_time":
-		if f.object.Name != "case" {
-			bad("object", refusing(400, i18n.T("flow.promise_cases", "A promise is a case’s: start the flow on cases.")))
-		}
-		if d.Metric != "" && !slices.Contains([]string{"first_reply", "next_reply", "resolution"}, d.Metric) {
-			bad("trigger_detail.metric", refusing(400, i18n.T("flow.metric", "A promise is the first reply, the next reply or the resolution.")))
+	default:
+		if own := e.flowTriggers[spec.Trigger]; own.Check != nil {
+			own.Check(k)
 		}
 	}
-	record := clocked(spec.Trigger) || slices.Contains([]string{"form", "activity", "response_time", "by_hand"}, spec.Trigger)
-	parse := func(where, source string, gives formula.Type, before bool) *Formula {
-		if source == "" {
-			return nil
-		}
-		if f.object == nil {
-			bad(where, refuse(400, "A flow about no record has no fields to read."))
-			return nil
-		}
-		parsed, err := Parse(source, formulas{c: c}, Place{Object: f.object.Name, Gives: gives, Before: before, User: before})
-		if err != nil {
-			bad(where, err)
-		}
-		return parsed
-	}
-	f.criteria = parse("criteria", spec.Criteria, formula.Checkbox, !record)
-	f.stop = parse("stop_when", spec.Stop, formula.Checkbox, false)
+	_, own := e.flowTriggers[spec.Trigger]
+	k.asItIs = own || clocked(spec.Trigger) || slices.Contains([]string{"form", "activity", "by_hand"}, spec.Trigger)
+	f.criteria = k.parse("criteria", spec.Criteria, formula.Checkbox, !k.asItIs)
+	f.stop = k.parse("stop_when", spec.Stop, formula.Checkbox, false)
 	if len(spec.Steps) == 0 || len(spec.Steps) > 50 {
 		bad("steps", refuse(400, "A flow has from 1 to 50 steps."))
 	}
 	for i, s := range spec.Steps {
-		where := fmt.Sprintf("steps.%d", i)
-		st := step{Step: s, values: map[string]any{}}
-		st.cond = parse(where+".if", s.If, formula.Checkbox, false)
+		k.i, k.st = i, &step{Step: s, values: map[string]any{}}
+		k.st.cond = k.Parse("if", s.If, formula.Checkbox)
 		switch s.On {
 		case "", "approved", "rejected":
 		case "yes", "no":
 			if !slices.ContainsFunc(spec.Steps[:i], func(x Step) bool { return x.Do == "branch" }) {
-				bad(where+".on", refusing(400, i18n.T("flow.on_branch", "A step runs on one side of an If that comes before it.")))
+				k.Bad("on", refusing(400, i18n.T("flow.on_branch", "A step runs on one side of an If that comes before it.")))
 			}
 		default:
-			bad(where+".on", refuse(400, "A step runs on approved or rejected, after an Ask."))
+			k.Bad("on", refuse(400, "A step runs on approved or rejected, after an Ask."))
 		}
-		needs := func() bool {
-			if f.object == nil {
-				bad(where+".do", refuse(400, "This step acts on a record, and the flow is about none."))
-			}
-			return f.object != nil
+		if kind := e.stepKinds.of[s.Do]; kind == nil {
+			k.Bad("do", refuse(400, "A step does one of: %s.", strings.Join(e.stepKinds.names, ", ")))
+		} else {
+			kind.Check(k)
 		}
-		message := func(field, text string) []part {
-			parts, err := e.merge(c, f.object, text)
-			if err != nil {
-				bad(where+"."+field, err)
-			}
-			return parts
-		}
-		whom := func(teamToo bool) {
-			n := 0
-			channel := s.Do == "tell" && (s.Slack != "" || s.Teams != 0)
-			for _, set := range []bool{s.User != 0, s.Owner, s.Manager, s.Team != 0 && teamToo, s.Role != "", s.Round != 0} {
-				if set {
-					n++
-				}
-			}
-			if n != 1 && !(channel && n == 0) {
-				if s.Do == "tell" && n == 0 {
-					bad(where, refuse(400, "Say whom, or pick a Slack or Teams channel to post to."))
-					return
-				}
-				bad(where, refuse(400, "Say whom: one person, the record's owner, or a team."))
-				return
-			}
-			if s.Manager && f.object == nil {
-				bad(where, refuse(400, "This step acts on a record, and the flow is about none."))
-			}
-			if s.User != 0 && e.exists(ctx, q, `SELECT 1 FROM _user WHERE id = ? AND gone_at IS NULL`, s.User) != nil {
-				bad(where+".user", refuse(400, "That person is not in the CRM."))
-			}
-			for _, team := range []int64{s.Team, s.Round} {
-				if team != 0 && e.exists(ctx, q, `SELECT 1 FROM _group WHERE id = ? AND gone_at IS NULL`, team) != nil {
-					bad(where+".team", refuse(400, "That team is not in the CRM."))
-				}
-			}
-		}
-		switch s.Do {
-		case "set", "create":
-			o := f.object
-			if s.Do == "create" {
-				var err error
-				if o, err = c.Object(s.Object); err == nil && !o.stored() {
-					err = refuse(400, "%s are not made here.", o.Plural)
-				}
-				if err != nil {
-					bad(where+".object", err)
-					break
-				}
-			} else if !needs() {
-				break
-			}
-			if len(s.Values) == 0 {
-				bad(where+".values", refuse(400, "Say which fields to set."))
-			}
-			for name, v := range s.Values {
-				fl := o.byName[name]
-				if fl == nil || fl.Column == "" || fl.ReadOnly && fl.manual == nil {
-					bad(where+".values."+name, refuse(400, "%s have no field called %s that can be set.", o.Plural, name))
-					continue
-				}
-				if text, ok := v.(string); ok && strings.HasPrefix(text, "=") {
-					if st.values[name] = parse(where+".values."+name, text[1:], gives[fl.as()], false); f.object == nil {
-						delete(st.values, name)
-					}
-				} else if _, err := c.value(fl, v, false); err != nil {
-					bad(where+".values."+name, err)
-				} else {
-					st.values[name] = v
-				}
-			}
-		case "mail":
-			if !needs() {
-				break
-			}
-			var subject, body string
-			var maker sql.NullInt64
-			if err := q.QueryRowContext(ctx, `SELECT name, subject, body, user_id FROM email_template WHERE id = ?`, s.Template).Scan(&st.template, &subject, &body, &maker); err != nil {
-				bad(where+".template", refuse(400, "Pick an email template."))
-				break
-			}
-			st.subject, st.body = message("template", subject), message("template", body)
-			if maker.Valid {
-				if who, err := e.People(ctx, maker.Int64); err != nil || who == nil || !who.Admin {
-					st.subject, st.body = vouched(st.subject, s.Merges), vouched(st.body, s.Merges)
-				}
-			}
-			to := s.To
-			if to == "" {
-				to = "Email"
-			}
-			st.to = parse(where+".to", to, formula.Text, false)
-		case "enrol":
-			if !needs() {
-				break
-			}
-			if f.object.Name != "lead" && f.object.Name != "contact" {
-				bad(where, refuse(400, "A flow enrols the lead or contact it is about: start it on leads or contacts."))
-			}
-			if err := q.QueryRowContext(ctx, `SELECT name FROM sequence WHERE id = ? AND is_active = 1`, s.Sequence).Scan(&st.template); err != nil {
-				bad(where+".sequence", refuse(400, "Pick a sequence that is switched on."))
-			}
-		case "tell":
-			whom(true)
-			if strings.TrimSpace(s.Message) == "" {
-				bad(where+".message", refuse(400, "Say what to tell them."))
-			}
-			if s.Role != "" && !slices.Contains(append([]string{"admin"}, c.roles...), s.Role) {
-				bad(where+".role", refuse(400, "%s is not one of the CRM's roles.", s.Role))
-			}
-			if s.Round != 0 {
-				bad(where+".round", refuse(400, "A message goes to a person, the owner, a team or a role."))
-			}
-			if s.Slack != "" && (!slackChannel.MatchString(s.Slack) || len(s.SlackName) > 80 || e.exists(ctx, q, `SELECT 1 FROM integration WHERE kind = 'slack' AND secret IS NOT NULL`) != nil) {
-				bad(where+".slack", refuse(400, "Pick a Slack channel, once Slack is connected in Connections."))
-			}
-			if s.InSlack && (s.User == 0 && !s.Owner && s.Team == 0 && s.Role == "" || e.exists(ctx, q, `SELECT 1 FROM integration WHERE kind = 'slack' AND secret IS NOT NULL`) != nil) {
-				bad(where+".in_slack", refuse(400, "Telling people in Slack needs Slack connected in Connections, and someone named to tell."))
-			}
-			if _, ok := oncePer[s.OncePer]; s.OncePer != "" && (!ok || s.Slack == "" && !s.InSlack) {
-				bad(where+".once_per", refusing(400, i18n.T("flow.once_per", "Slack is told at most once an hour, a day or a week for a record, when the step posts to Slack.")))
-			}
-			if s.Teams != 0 && e.exists(ctx, q, `SELECT 1 FROM webhook WHERE id = ? AND kind = 'teams' AND is_active = 1`, s.Teams) != nil {
-				bad(where+".teams", refuse(400, "Pick a Teams channel from Connections."))
-			}
-			st.message = message("message", s.Message)
-		case "task":
-			if needs() {
-				whom(true)
-				if s.Role != "" || s.Team != 0 {
-					bad(where, refuse(400, "A task is for one person, the record's owner, their manager or a team's members in turn."))
-				}
-				if strings.TrimSpace(s.Message) == "" {
-					bad(where+".message", refuse(400, "Say what the task is."))
-				}
-				if s.Days < 0 || s.Days > 366 || s.Days != float64(int(s.Days)) {
-					bad(where+".days", refuse(400, "A task is due from 0 to 366 days after it is made."))
-				}
-				st.message = message("message", s.Message)
-			}
-		case "assign":
-			if needs() {
-				whom(true)
-				if s.Owner || s.Role != "" {
-					bad(where, refuse(400, "Give it to a person, a team, or a team's members in turn."))
-				}
-				if s.How != "" && s.How != "turn" && (s.How != "fewest" || s.Round == 0 || f.object.Name != "case") {
-					bad(where+".how", refusing(400, i18n.T("routing.fewest_cases", "Fewest open gives out cases among a team’s members: pick a team, in turn.")))
-				}
-			}
-		case "skills":
-			if needs() {
-				if f.object.Name != "case" {
-					bad(where, refusing(400, i18n.T("routing.skills_cases", "Skills are what a case needs: start the flow on cases.")))
-				}
-				if len(s.Skills) == 0 || len(s.Skills) > 20 {
-					bad(where+".skills", refusing(400, i18n.T("routing.step_skills", "Pick from 1 to 20 skills.")))
-				}
-				for _, k := range s.Skills {
-					if e.exists(ctx, q, `SELECT 1 FROM skill WHERE id = ? AND is_active = 1`, k) != nil {
-						bad(where+".skills", refusing(400, i18n.T("routing.skill_gone", "One of those skills isn’t in use any more. Pick again.")))
-						break
-					}
-				}
-			}
-		case "wait":
-			long := s.Days != 0 || s.Hours != 0
-			if s.Until != "" && (long || s.Holds != "" || s.Open) || s.Until == "" && !long || s.Days < 0 || s.Hours < 0 || s.Days*24+s.Hours > 366*24 {
-				bad(where, refuse(400, "Wait some days or hours, up to a year, or until a date."))
-			}
-			st.until = parse(where+".until", s.Until, 0, false)
-			if st.until != nil && st.until.Gives() != formula.Date && st.until.Gives() != formula.DateTime {
-				bad(where+".until", refuse(400, "Until is a formula that gives a date or a time, like CloseDate - 7."))
-			}
-			st.holds = parse(where+".holds", s.Holds, formula.Checkbox, false)
-		case "ask":
-			if needs() {
-				whom(true)
-				if s.Role != "" || s.Round != 0 {
-					bad(where, refuse(400, "Ask one person, the record's owner, or a team."))
-				}
-				st.message = message("message", s.Message)
-				// An Ask in a flow a change starts holds that change until answered, so nothing may act before it.
-				if changes(spec.Trigger) && i > 0 && !slices.ContainsFunc(spec.Steps[:i], func(x Step) bool { return x.Do == "ask" }) {
-					bad(where, refuse(400, "An Ask holds the change that started the flow until it is answered, so nothing comes before it: move it to the top, or start the flow when a record is made."))
-				}
-			}
-		case "call":
-			if e.exists(ctx, q, `SELECT 1 FROM webhook WHERE id = ? AND kind = 'call' AND is_active = 1`, s.Webhook) != nil {
-				bad(where+".webhook", refuse(400, "Pick an address to call, from Setup's outside addresses."))
-			}
-		case "branch":
-			if needs() {
-				if s.If == "" {
-					bad(where+".if", refusing(400, i18n.T("flow.branch_if", "Say what the If asks of the record.")))
-				}
-				if s.On == "yes" || s.On == "no" {
-					bad(where+".on", refusing(400, i18n.T("flow.branch_once", "An If inside an If isn’t offered: give the step its own Only if.")))
-				}
-			}
-		default:
-			bad(where+".do", refuse(400, "A step does one of: set, create, task, mail, tell, assign, skills, wait, ask, call, enrol, branch."))
-		}
-		f.steps = append(f.steps, st)
+		f.steps = append(f.steps, *k.st)
 	}
-	return f, problems
+	return f, k.problems
 }
 
-// vouched leaves out of a message each merge field not among those an Admin saw.
-func vouched(parts []part, merges []string) []part {
-	for i, p := range parts {
-		if p.f != nil && !slices.Contains(merges, p.raw) {
-			parts[i] = part{}
-		}
+// vouch has each step take note of what an Admin saving or trying the flow takes on.
+func (e *Engine) vouch(ctx context.Context, q queryer, spec *FlowSpec) error {
+	if err := e.owned(spec); err != nil {
+		return err
 	}
-	return parts
-}
-
-// vouch sets each mail step's merge fields to its template's as they are now: what an Admin
-// saving or trying the flow takes on.
-func vouch(ctx context.Context, q queryer, spec *FlowSpec) error {
-	for i, s := range spec.Steps {
-		if s.Do != "mail" {
-			continue
+	for _, s := range spec.Steps {
+		if kind := e.stepKinds.of[s.Do]; kind != nil && kind.Vouch != nil {
+			if err := kind.Vouch(ctx, q, s.Own); err != nil {
+				return err
+			}
 		}
-		var subject, body string
-		if err := ignore(q.QueryRowContext(ctx, `SELECT subject, body FROM email_template WHERE id = ?`, s.Template).Scan(&subject, &body), sql.ErrNoRows); err != nil {
-			return err
-		}
-		spec.Steps[i].Merges = append(mergeField.FindAllString(subject, -1), mergeField.FindAllString(body, -1)...)
 	}
 	return nil
 }
@@ -629,28 +374,6 @@ func (e *Engine) Flows(ctx context.Context, v *Viewer) ([]Flow, error) {
 	return out, err
 }
 
-// Template is an email template a flow's mail step may send.
-type Template struct {
-	ID     int64  `json:"id"`
-	Name   string `json:"name"`
-	Object string `json:"object,omitempty"` // whose fields it merges
-}
-
-// Templates are the email templates, for an Admin choosing what a flow sends.
-func (e *Engine) Templates(ctx context.Context, v *Viewer) ([]Template, error) {
-	if err := admin(v); err != nil {
-		return nil, err
-	}
-	out := []Template{}
-	err := each(ctx, e.db, `SELECT t.id, t.name, coalesce(o.name, '') FROM email_template t LEFT JOIN _object o ON o.id = t.object_id ORDER BY t.name COLLATE NOCASE`, nil, func(rows *sql.Rows) error {
-		var t Template
-		err := rows.Scan(&t.ID, &t.Name, &t.Object)
-		out = append(out, t)
-		return err
-	})
-	return out, err
-}
-
 // Flow is one flow with every version, newest first, and what stops each running now.
 func (e *Engine) Flow(ctx context.Context, v *Viewer, id int64) (*Flow, error) {
 	if err := admin(v); err != nil {
@@ -677,6 +400,9 @@ func (e *Engine) Flow(ctx context.Context, v *Viewer, id int64) (*Flow, error) {
 			return err
 		}
 		fv.ID, fv.Name, fv.Object = id, f.Name, f.Object
+		if err := e.owned(&fv.FlowSpec); err != nil {
+			return err
+		}
 		_, problems := e.compile(ctx, e.db, c, fv.FlowSpec)
 		for _, p := range problems {
 			fv.Problems = append(fv.Problems, p.Text)
@@ -710,7 +436,7 @@ func (e *Engine) SaveFlow(ctx context.Context, v *Viewer, spec FlowSpec) (id int
 				return &Error{Status: 400, Fields: []FieldError{{"object", "A flow's object can't change: make a new flow for " + cmpStr(spec.Object, "no record") + "."}}}
 			}
 		}
-		if err := vouch(w.ctx, w.tx, &spec); err != nil {
+		if err := e.vouch(w.ctx, w.tx, &spec); err != nil {
 			return err
 		}
 		if _, problems := w.e.compile(w.ctx, w.tx, c, spec); len(problems) > 0 {
@@ -868,13 +594,13 @@ func (e *Engine) version(ctx context.Context, q queryer, c *Catalog, id int64, n
 }
 
 // flowSet is the live versions of the flows switched on, by the object whose writes (on), or
-// whose activities (heard), start them, and those a promise starts (late), as the catalog
+// whose activities (heard), start them, and those an app's own trigger starts (called), as the catalog
 // they were read against has them.
 type flowSet struct {
-	c     *Catalog
-	on    map[string][]*flow
-	heard map[string][]*flow
-	late  []*flow
+	c      *Catalog
+	on     map[string][]*flow
+	heard  map[string][]*flow
+	called map[string][]*flow
 }
 
 // live is the flows switched on, read again once a flow is switched or the catalog changes.
@@ -883,10 +609,10 @@ func (e *Engine) live(ctx context.Context) (*flowSet, error) {
 	if set := e.flows.Load(); set != nil && set.c == c {
 		return set, nil
 	}
-	set := &flowSet{c: c, on: map[string][]*flow{}, heard: map[string][]*flow{}}
+	set := &flowSet{c: c, on: map[string][]*flow{}, heard: map[string][]*flow{}, called: map[string][]*flow{}}
 	var ids []int64
 	err := each(ctx, e.db, `SELECT f.id FROM flow f JOIN flow_version v ON v.id = f.version_id WHERE f.is_active = 1
-		AND v.trigger_kind IN ('made', 'changed', 'made_or_changed', 'field_becomes', 'activity', 'response_time', 'deleted', 'restored', 'any_change') ORDER BY f.id`, nil, func(rows *sql.Rows) error {
+		AND v.trigger_kind NOT IN ('date_near', 'time_of_day', 'form', 'by_hand') ORDER BY f.id`, nil, func(rows *sql.Rows) error {
 		var id int64
 		err := rows.Scan(&id)
 		ids = append(ids, id)
@@ -905,12 +631,13 @@ func (e *Engine) live(ctx context.Context) (*flowSet, error) {
 			return nil, err
 		}
 		// A flow its catalog no longer fits starts nothing; its page says why.
+		_, own := e.flowTriggers[f.trigger]
 		switch {
 		case len(problems) > 0:
 		case f.trigger == "activity":
 			set.heard[f.object.Name] = append(set.heard[f.object.Name], f)
-		case f.trigger == "response_time":
-			set.late = append(set.late, f)
+		case own:
+			set.called[f.trigger] = append(set.called[f.trigger], f)
 		default:
 			set.on[f.object.Name] = append(set.on[f.object.Name], f)
 		}

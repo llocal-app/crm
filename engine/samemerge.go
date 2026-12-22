@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -76,24 +77,22 @@ func (e *Engine) winners(ctx context.Context, q queryer, o *Object, keep, lose m
 			if err := q.QueryRowContext(ctx, `SELECT max(changed_at) FROM field_history WHERE record_id = ? AND field_id = ?`, row["id"], f.ID).Scan(&last); err != nil {
 				return "", err
 			}
-			at = cmpString(last.String, str(row["created_at"]))
+			at = cmp.Or(last.String, str(row["created_at"]))
 		}
 		return at, nil
 	}
-	// An address at the account's own domain comes first, then any company's, then a free-mail one.
+	// An address at the domain where they work comes first, then any company's, then a free-mail one.
 	rank := func(address any) (int, error) {
 		d := normalDomain(str(address))
 		if d == "" {
 			return 2, nil
 		}
-		var one int
-		err := q.QueryRowContext(ctx, `SELECT 1 FROM account_domain WHERE domain = ?1 AND account_id IN (?2, ?3)
-			UNION ALL SELECT 1 FROM person p JOIN record r ON r.id = p.id WHERE p.account_id IN (?2, ?3) AND p.email LIKE '%@' || ?1 AND r.deleted_at IS NULL LIMIT 1`,
-			d, keep["account_id"], lose["account_id"]).Scan(&one)
-		if err == sql.ErrNoRows {
-			return 1, nil
+		if home := e.alikes[o.Name].Home; home != nil {
+			if at, err := home(ctx, q, d, keep, lose); at || err != nil {
+				return 0, err
+			}
 		}
-		return 0, err
+		return 1, nil
 	}
 	var out []MergeField
 	for _, f := range mergeable(o) {
@@ -101,7 +100,7 @@ func (e *Engine) winners(ctx context.Context, q queryer, o *Object, keep, lose m
 		if same(k, l) || f.Type == "lookup" && (same(l, keep["id"]) || same(l, lose["id"])) {
 			continue // a lookup to either of the two would point the survivor at itself
 		}
-		m := MergeField{Name: f.Name, Label: f.Label, Keep: k, Lose: l, From: "keep", Both: o.Table == "person" && k != nil && l != nil && (f.Type == "email" || f.Type == "phone")}
+		m := MergeField{Name: f.Name, Label: f.Label, Keep: k, Lose: l, From: "keep", Both: e.alikes[o.Name].Merging != nil && k != nil && l != nil && (f.Type == "email" || f.Type == "phone")}
 		if l == nil {
 			// The other is blank: the value stays, and a person can still choose the blank.
 			m.Why = "empty"
@@ -329,9 +328,9 @@ func (w *work) merge(o *Object, keep, lose int64, values map[string]any, plan bo
 		return 0, err
 	}
 	merge := id.(int64)
-	if o.Table == "person" {
+	if merging := w.e.alikes[o.Name].Merging; merging != nil {
 		for x, row := range map[int64]map[string]any{keep: kept, lose: gone} {
-			if err := w.addresses(x, row); err != nil {
+			if err := merging(w, x, row); err != nil {
 				return 0, err
 			}
 		}
@@ -397,26 +396,6 @@ func (w *work) merge(o *Object, keep, lose int64, values map[string]any, plan bo
 	}
 	w.events = append(w.events, Event{o.Name, keep}, Event{o.Name, lose}, Event{Object: o.Name}, Event{Object: "same"})
 	return merge, nil
-}
-
-// addresses makes each address and number a person holds an endpoint of theirs, so the
-// person a merge leaves keeps both where the two held different ones.
-func (w *work) addresses(id int64, row map[string]any) error {
-	for _, col := range []string{"email", "phone", "mobile"} {
-		kind, address := "phone", dialable(str(row[col]))
-		if col == "email" {
-			kind, address = "email", strings.ToLower(str(row[col]))
-		}
-		if strings.Trim(address, "+") == "" {
-			continue
-		}
-		if err := w.exec(`INSERT INTO endpoint (kind, address, name, person_id, created_at) VALUES (?, ?, ?, ?, ?)
-			ON CONFLICT (kind, address) DO UPDATE SET person_id = CASE WHEN endpoint.user_id IS NULL THEN coalesce(endpoint.person_id, excluded.person_id) END`,
-			kind, address, str(row["_name"]), id, w.now); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 // ruler is who a rule's merge is made as: nobody here, with the right to everything, named in
@@ -696,16 +675,10 @@ func (e *Engine) SameUndo(ctx context.Context, v *Viewer, id int64) (*Unmerged, 
 		if err != nil {
 			return err
 		}
-		if o.Table == "person" {
-			// A thread matched to the survivor since by an address that is the other's again goes with it.
-			res, err := w.tx.ExecContext(w.ctx, `UPDATE OR IGNORE conversation_link SET record_id = :lose WHERE record_id = :keep AND reason = 'participant' AND created_at >= :at
-				AND conversation_id IN (SELECT i.conversation_id FROM endpoint x JOIN participant p ON p.endpoint_id = x.id JOIN item i ON i.id = p.item_id WHERE x.person_id = :lose)
-				AND conversation_id NOT IN (SELECT i.conversation_id FROM endpoint x JOIN participant p ON p.endpoint_id = x.id JOIN item i ON i.id = p.item_id WHERE x.person_id = :keep)`,
-				sql.Named("lose", lose.Int64), sql.Named("keep", keep.Int64), sql.Named("at", at))
-			if err != nil {
+		if unmerged := w.e.alikes[o.Name].Unmerged; unmerged != nil {
+			if out.Rejoined, err = unmerged(w, keep.Int64, lose.Int64, at); err != nil {
 				return err
 			}
-			out.Rejoined, _ = res.RowsAffected()
 		}
 		// The record that went, as it was.
 		var gone map[string]map[string]json.RawMessage

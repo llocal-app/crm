@@ -85,7 +85,7 @@ func (e *Engine) Matches(ctx context.Context, v *Viewer, id int64) ([]Match, err
 			return err
 		}
 		system, _, _ := strings.Cut(ref, ":")
-		h.from = vendorNames[system]
+		h.from = e.VendorName(system)
 		if h.from == "" {
 			h.from = system
 		}

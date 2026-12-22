@@ -281,10 +281,11 @@ func (s *sel) test(o *Object, rec string, change bool) string {
 // owner reads it, and the calendar, which shows its time as taken and nothing more. An Admin
 // reads it as they read everything.
 func (s *sel) private(o *Object, rec string) string {
-	if o.Name != "event" || s.free || s.busy || s.v != nil && s.v.Admin {
+	flag := s.e.traits[o.Name].Private
+	if flag == "" || s.free || s.busy || s.v != nil && s.v.Admin {
 		return ""
 	}
-	return fmt.Sprintf("(%s.owner_id IS %d OR NOT EXISTS (SELECT 1 FROM %s pe WHERE pe.id = %[1]s.id AND pe.is_private = 1))", rec, s.v.self(), ident(o.Table))
+	return fmt.Sprintf("(%s.owner_id IS %d OR NOT EXISTS (SELECT 1 FROM %s pe WHERE pe.id = %[1]s.id AND pe.%[4]s = 1))", rec, s.v.self(), ident(o.Table), ident(flag))
 }
 
 // reached is test's part that is the viewer's reach.
@@ -356,8 +357,8 @@ func (s *sel) restrict(q *Query) {
 	o := s.root.o
 	s.busy = q.busy
 	if o.Kind == "kit" {
-		// Someone who is gone is in no picker; a stage is never gone; a booking page's own hours are no schedule.
-		s.where = append(s.where, cmp.Or(map[string]string{"stage": "1", "business_hours": "r.is_booking = 0"}[o.Name], "r.gone_at IS NULL"))
+		// Someone who is gone is in no picker; a stage is never gone.
+		s.where = append(s.where, cmp.Or(map[string]string{"stage": "1"}[o.Name], s.e.traits[o.Name].Pick, "r.gone_at IS NULL"))
 		return
 	}
 	if o.Kind == "talk" {
@@ -366,9 +367,9 @@ func (s *sel) restrict(q *Query) {
 		s.where = append(s.where, "("+s.heard("cv", "r")+") IS 1")
 		return
 	}
-	if contact := s.c.objects["contact"]; q.report != nil && o.Name == "lead" && contact != nil && !q.Bin && !q.any {
-		// A report on leads counts everyone who is or was one: a lead who became a contact is
-		// read by the contact's own rule.
+	if became := s.c.objects[s.e.traits[o.Name].Became]; q.report != nil && became != nil && !q.Bin && !q.any {
+		// A report counts every record that is or was one of the object's: one that became another's
+		// is read by the other's own rule.
 		s.object = len(s.where)
 		arm := func(x *Object, more string) string {
 			t := s.test(x, "r", q.Change)
@@ -377,7 +378,7 @@ func (s *sel) restrict(q *Query) {
 			}
 			return fmt.Sprintf("r.object_id = %d AND %s%s", x.ID, t, more)
 		}
-		s.where = append(s.where, "r.deleted_at IS NULL", "("+arm(o, "")+" OR "+arm(contact, " AND "+s.column(s.root, o.byName["converted_at"])+" IS NOT NULL")+")")
+		s.where = append(s.where, "r.deleted_at IS NULL", "("+arm(o, "")+" OR "+arm(became, " AND "+s.column(s.root, o.over)+" IS NOT NULL")+")")
 		return
 	}
 	var ids []int64
@@ -845,19 +846,13 @@ func (e *Engine) listSQL(c *Catalog, v *Viewer, q Query) (*listing, error) {
 	return l, nil
 }
 
-// List is a page of an object's records; a case's carry the clock its screens draw, and an
-// article's whether its draft is what readers see.
+// List is a page of an object's records, with what its trait adds to them.
 func (e *Engine) List(ctx context.Context, v *Viewer, q Query) (*Page, error) {
 	page, err := e.list(ctx, e.db, e.Catalog(), v, q)
-	switch {
-	case err != nil:
-		return page, err
-	case q.Object == "case":
-		return page, e.clocks(ctx, page, q.Fields)
-	case q.Object == "article":
-		return page, e.edited(ctx, page)
+	if dress := e.traits[q.Object].Dress; err == nil && dress != nil {
+		err = dress(ctx, page, q)
 	}
-	return page, nil
+	return page, err
 }
 
 func (e *Engine) list(ctx context.Context, db queryer, c *Catalog, v *Viewer, q Query) (page *Page, err error) {
@@ -926,17 +921,14 @@ func (e *Engine) get(ctx context.Context, v *Viewer, object string, id int64, fi
 			}
 		}
 	}
-	page, err := e.list(ctx, e.db, c, v, Query{Object: object, Fields: fields, id: id, Sort: []string{"id"}})
+	page, err := e.List(ctx, v, Query{Object: object, Fields: fields, id: id, Sort: []string{"id"}})
 	if err != nil {
 		return nil, err
 	}
 	if len(page.Records) == 0 {
 		return nil, refuse(404, "There's no such %s, or it isn't yours to see.", strings.ToLower(o.Label))
 	}
-	if object == "article" {
-		err = e.edited(ctx, page)
-	}
-	return page.Records[0], err
+	return page.Records[0], nil
 }
 
 // reach is one value of one record, at the end of a path from it. With no viewer it is the
@@ -971,12 +963,13 @@ func (e *Engine) reach(ctx context.Context, db queryer, c *Catalog, v *Viewer, o
 func (e *Engine) Sees(ctx context.Context, v *Viewer, ev Event) bool {
 	c := e.Catalog()
 	o := c.objects[ev.Object]
+	own, signal := e.signals[ev.Object]
 	switch {
 	case ev.Object == "catalog":
 		return true
-	case ev.Object == "notification" || ev.Object == "unfiled":
+	case signal && own:
 		return ev.ID == 0 || v != nil && v.ID == ev.ID
-	case ev.Object == "connection" || ev.Object == "sequence" || ev.Object == "same" || ev.Object == "enrichment" || ev.Object == "prospect" || ev.Object == "playbook":
+	case signal:
 		return v != nil && v.ID != 0
 	case ev.Object == "activity" && ev.ID != 0:
 		return e.hears(ctx, v, ev.ID)
@@ -1268,11 +1261,19 @@ func (e *Engine) Find(ctx context.Context, v *Viewer, words, object string, name
 	return hits, e.titled(ctx, v, hits)
 }
 
+// title is the field that says what a record named by a number is about, if the object is so named.
+func (o *Object) title() *Field {
+	if o.name == nil || o.name.Type != "auto_number" {
+		return nil
+	}
+	return o.byName["subject"]
+}
+
 // titled gives each hit named by a number its subject, read as the viewer may read it.
 func (e *Engine) titled(ctx context.Context, v *Viewer, hits []Hit) error {
 	c, ids := e.Catalog(), map[string][]any{}
 	for _, h := range hits {
-		if x := c.objects[h.Object]; x != nil && x.name != nil && x.name.Type == "auto_number" && x.byName["subject"] != nil {
+		if x := c.objects[h.Object]; x != nil && x.title() != nil {
 			ids[h.Object] = append(ids[h.Object], h.ID)
 		}
 	}

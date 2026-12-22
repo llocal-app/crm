@@ -7,14 +7,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/llocal-app/crm/i18n"
 )
 
 // A run is a row worked a step at a time by the job runner. Each step is one transaction:
@@ -77,11 +74,10 @@ func (r *flowRun) blame(c *Catalog, refusal *Error) string {
 	return fmt.Sprintf("Step %d needs %s too.", r.step+1, strings.Join(lack, " and "))
 }
 
-func (e *Engine) automation(ctx context.Context) error {
-	e.jobs["flow_run"], e.jobs["flow_clock"], e.jobs["trim_runs"], e.jobs["delivery"] = e.runJob, e.clock, e.trimRuns, e.redeliver
-	e.outside = public
-	_, err := e.db.ExecContext(ctx, `INSERT INTO job (kind, about, run_at) VALUES ('trim_runs', '', ?) ON CONFLICT (kind, about) DO NOTHING`, e.quiet(e.Catalog(), e.Now()).UTC().Format(stamp))
-	return err
+func (e *Engine) automation() {
+	e.jobs["flow_run"], e.jobs["flow_clock"], e.jobs["delivery"] = e.runJob, e.clock, e.redeliver
+	e.steps()
+	e.Repeat("trim_runs", e.trimRuns, e.tonight)
 }
 
 // flowViewer is who a flow acts as: itself, with the right to everything, named in history.
@@ -342,17 +338,23 @@ type outcome struct {
 
 // exec does a run's steps, or with dry says what each would do and does nothing.
 type exec struct {
-	e    *Engine
-	c    *Catalog
-	r    *flowRun
-	v    *Viewer
-	dry  bool
-	call func() (string, error) // a call's outcome, had before the step's transaction
-	// delivery is the call outside a call step made, kept and tried again until it is answered.
-	delivery int64
+	e   *Engine
+	c   *Catalog
+	r   *flowRun
+	v   *Viewer
+	dry bool
+	// ahead is what the step did outside the app before its transaction.
+	ahead *ahead
 	// plain renders each merged value as plain words: a mail to a stranger, on a record a
 	// public form made, carries nothing they typed that could be a link, an address or a number.
 	plain bool
+}
+
+type ahead struct {
+	row          map[string]any
+	skipped, did string
+	delivery     int64
+	err          error
 }
 
 var unplain = regexp.MustCompile(`(?i)@|://|^www\.|\w\.[a-z]{2,}|\d.*\d.*\d`)
@@ -373,28 +375,11 @@ func plainWords(typed string) string {
 func (e *Engine) doStep(ctx context.Context, r *flowRun) (outcome, error) {
 	began := time.Now()
 	x := &exec{e: e, c: e.Catalog(), r: r, v: flowViewer(r.f.name)}
-	if st := r.f.steps[r.step]; st.Do == "call" || st.outside() {
-		row, err := x.row(ctx, e.db)
-		if err != nil {
-			return outcome{}, err
-		}
-		if skip, err := x.skip(ctx, e.db, st, row); err != nil || skip != "" {
-			x.call = func() (string, error) { return skip, err }
-		} else if st.Do == "call" {
-			id, did, err := e.deliver(ctx, st.Webhook, r.id, r.record, r.f.name, x.payload(row), fmt.Sprintf("%d.%d", r.id, r.step))
-			var refusal *Error
-			if err != nil && !errors.As(err, &refusal) {
+	if out := e.stepKinds.of[r.f.steps[r.step].Do].Outside; out != nil {
+		if do := out(r.f.steps[r.step].Step); do != nil {
+			if err := x.reach(ctx, do); err != nil {
 				return outcome{}, err
 			}
-			x.delivery = id
-			x.call = func() (string, error) { return did, err }
-		} else {
-			did, err := x.tellOutside(ctx, st, row)
-			var wait *rateLimited
-			if errors.As(err, &wait) {
-				return outcome{}, err
-			}
-			x.call = func() (string, error) { return did, err }
 		}
 	}
 	in := &inRun{flow: r.f.id, run: r.id, depth: r.depth, starter: r.starter}
@@ -435,6 +420,41 @@ func (e *Engine) doStep(ctx context.Context, r *flowRun) (outcome, error) {
 	return out, err
 }
 
+func (x *exec) reach(ctx context.Context, do func(*Doing) (string, error)) (err error) {
+	d := &Doing{exec: x, ctx: ctx, q: x.e.db, st: x.r.f.steps[x.r.step], i: x.r.step}
+	x.ahead = &ahead{}
+	if x.ahead.row, err = x.row(ctx, d.q); err != nil {
+		return err
+	}
+	if x.ahead.skipped, err = x.skip(ctx, d.q, d.st, x.ahead.row); err != nil || x.ahead.skipped != "" {
+		return err
+	}
+	d.row = x.ahead.row
+	x.ahead.did, x.ahead.err = do(d)
+	var refusal *Error
+	if !errors.As(x.ahead.err, &refusal) {
+		return x.ahead.err
+	}
+	return nil
+}
+
+func (x *exec) act(ctx context.Context, w *work, i int) (outcome, error) {
+	d := &Doing{exec: x, ctx: ctx, w: w, q: x.e.db, st: x.r.f.steps[i], i: i, out: outcome{d: Done{Step: i, At: x.e.now()}}}
+	if w != nil {
+		d.q = w.tx
+	}
+	var err error
+	if x.ahead != nil {
+		d.row, d.out.d.Did = x.ahead.row, x.ahead.skipped
+	} else if d.row, err = x.row(ctx, d.q); err == nil {
+		d.out.d.Did, err = x.skip(ctx, d.q, d.st, d.row)
+	}
+	if err == nil && d.out.d.Did == "" {
+		err = x.e.stepKinds.of[d.st.Do].Do(d)
+	}
+	return d.out, err
+}
+
 // joined is Atomic with the work in hand: writes given its context join its transaction.
 func (e *Engine) joined(ctx context.Context, v *Viewer, do func(*work) error) error {
 	return e.write(ctx, v, func(w *work) error {
@@ -470,8 +490,12 @@ func (e *Engine) fail(ctx context.Context, r *flowRun, why, fix string) error {
 }
 
 func (w *work) ids(query string, args ...any) ([]int64, error) {
+	return idsIn(w.ctx, w.tx, query, args...)
+}
+
+func idsIn(ctx context.Context, q queryer, query string, args ...any) ([]int64, error) {
 	var out []int64
-	err := each(w.ctx, w.tx, query, args, func(rows *sql.Rows) error {
+	err := each(ctx, q, query, args, func(rows *sql.Rows) error {
 		var id int64
 		err := rows.Scan(&id)
 		out = append(out, id)
@@ -578,445 +602,6 @@ func (x *exec) render(ctx context.Context, q queryer, parts []part, row map[stri
 	return b.String(), nil
 }
 
-// values works out what a set or a create gives each field: as stored, to be sent as a
-// person sends it. A formula's money is in main units and its percent a fraction.
-func (x *exec) values(ctx context.Context, q queryer, st step, o *Object, row map[string]any) (map[string]any, []string, error) {
-	out, labels := map[string]any{}, []string{}
-	for name, v := range st.values {
-		f := o.byName[name]
-		labels = append(labels, SentenceCase(f.Label))
-		formula, ok := v.(*Formula)
-		if !ok {
-			out[name] = v
-			continue
-		}
-		got, err := x.eval(ctx, q, formula, row)
-		if err != nil {
-			return nil, nil, err
-		}
-		if n, ok := got.(float64); ok {
-			switch f.as() {
-			case "currency":
-				got = int64(math.Round(n * math.Pow10(x.c.Company.Digits)))
-			case "percent":
-				got = n * 100
-			}
-		}
-		out[name] = got
-	}
-	slices.Sort(labels)
-	return out, labels, nil
-}
-
-func (x *exec) name(ctx context.Context, q queryer, query string, id int64) string {
-	var name string
-	q.QueryRowContext(ctx, query, id).Scan(&name)
-	return name
-}
-
-// act does a step, or with dry says what it would do. w is the step's transaction; nil in a
-// dry run, which reads from the file as it is.
-func (x *exec) act(ctx context.Context, w *work, i int) (outcome, error) {
-	st := x.r.f.steps[i]
-	var q queryer = x.e.db
-	if w != nil {
-		q = w.tx
-	}
-	now := x.e.Now()
-	out := outcome{d: Done{Step: i, At: now.UTC().Format(stamp)}}
-	d := &out.d
-	would := func(dry, did string) {
-		if d.Did = did; x.dry {
-			d.Did = dry
-		}
-	}
-	if st.Do == "call" && !x.dry {
-		did, err := x.call()
-		d.Did, d.Delivery = did, x.delivery
-		return out, err
-	}
-	row, err := x.row(ctx, q)
-	if err != nil {
-		return out, err
-	}
-	if d.Did, err = x.skip(ctx, q, st, row); err != nil || d.Did != "" {
-		return out, err
-	}
-	o := x.r.f.object
-	user := `SELECT name FROM _user WHERE id = ?`
-	team := `SELECT name FROM _group WHERE id = ?`
-	switch st.Do {
-	case "set":
-		values, labels, err := x.values(ctx, q, st, o, row)
-		if err != nil {
-			return out, err
-		}
-		would("Would set "+strings.Join(labels, ", "), "Set "+strings.Join(labels, ", "))
-		if !x.dry {
-			return out, x.e.Update(ctx, x.v, o.Name, x.r.record, values, nil)
-		}
-	case "create":
-		into := x.c.objects[st.Object]
-		values, _, err := x.values(ctx, q, st, into, row)
-		if err != nil {
-			return out, err
-		}
-		if _, given := values["owner_id"]; !given && values["owner_team_id"] == nil && into.Kind == "record" && row != nil {
-			values["owner_id"] = row["owner_id"]
-		}
-		would("Would make a "+strings.ToLower(into.Label), "Made a "+strings.ToLower(into.Label))
-		if !x.dry {
-			d.Record, err = x.e.Create(ctx, x.v, into.Name, values)
-			d.Object = into.Name
-			return out, err
-		}
-	case "task":
-		subject, err := x.render(ctx, q, st.message, row)
-		if err != nil {
-			return out, err
-		}
-		values := map[string]any{"subject": subject, "due_date": now.In(x.c.zone).AddDate(0, 0, int(st.Days)).Format(time.DateOnly), "owner_id": st.User}
-		// Tied to the record that started the flow: a lead or contact as whom it is with.
-		if about := "what_id"; true {
-			if o.Table == "person" {
-				about = "who_id"
-			}
-			values[about] = x.r.record
-		}
-		switch {
-		case st.Round != 0:
-			if values["owner_id"], err = x.taking(ctx, w, q, st.Round); err != nil {
-				return out, err
-			}
-		case st.Owner || st.Manager:
-			values["owner_id"], values["owner_team_id"] = row["owner_id"], nil
-			if row["owner_id"] == nil {
-				values["owner_team_id"] = row["owner_team_id"]
-			}
-			if st.Manager && row["owner_id"] != nil {
-				boss, err := managerOf(ctx, q, row["owner_id"])
-				if err != nil {
-					return out, err
-				}
-				if boss != 0 {
-					values["owner_id"] = boss
-				}
-			}
-		}
-		to := "the team " + x.name(ctx, q, team, num(values["owner_team_id"]))
-		if values["owner_id"] != nil {
-			to = x.name(ctx, q, user, num(values["owner_id"]))
-		}
-		would("Would make the task "+subject+" for "+to, "Made the task "+subject+" for "+to)
-		if !x.dry {
-			d.Record, err = x.e.Create(ctx, x.v, "task", values)
-			d.Object = "task"
-			return out, err
-		}
-	case "mail":
-		to, err := x.eval(ctx, q, st.to, row)
-		if err != nil {
-			return out, err
-		}
-		address, _ := to.(string)
-		if address = strings.ToLower(strings.TrimSpace(address)); !emailForm.MatchString(address) {
-			return out, refuse(400, "The %s has no email address to send %s to.", strings.ToLower(o.Label), st.template)
-		}
-		if opted, err := x.e.optedOut(ctx, q, address); err != nil {
-			return out, err
-		} else if opted {
-			would("Would not send "+st.template+": "+address+" asked for no automatic mail", "Did not send "+st.template+": "+address+" asked for no automatic mail")
-			return out, nil
-		}
-		if !x.dry && o.Name != "case" {
-			var through sql.NullString
-			if err := w.tx.QueryRowContext(ctx, `SELECT created_through FROM record WHERE id = ?`, x.r.record).Scan(&through); err != nil {
-				return out, err
-			}
-			if through.String == "form" {
-				stranger, allowed, err := x.e.automatic(ctx, w.tx, address)
-				if err != nil || !allowed {
-					return out, err
-				}
-				x.plain = stranger
-				defer func() { x.plain = false }()
-			}
-		}
-		subject, err := x.render(ctx, q, st.subject, row)
-		if err != nil {
-			return out, err
-		}
-		body, err := x.render(ctx, q, st.body, row)
-		if err != nil {
-			return out, err
-		}
-		would("Would put "+st.template+" in the outbox", st.template+" waits in the outbox")
-		if !x.dry && o.Name == "case" {
-			// Mail about a case is a reply on it, to its customer, threaded and on their page.
-			k, err := x.e.kase(ctx, w.tx, x.r.record)
-			if err != nil {
-				return out, err
-			}
-			_, _, _, err = w.reply(k, subject, body, nil, nil, "flow")
-			return out, err
-		}
-		if !x.dry {
-			return out, w.exec(`INSERT INTO outbox (purpose, user_id, to_addresses, subject, body, created_at, send_at) VALUES ('flow', ?, json_array(?), ?, ?, ?, ?)`,
-				row["owner_id"], address, subject, body, w.now, w.now)
-		}
-	case "enrol":
-		would("Would enrol them in "+st.template, "Enrolled them in "+st.template)
-		if x.dry {
-			break
-		}
-		var box, first sql.NullInt64
-		var wait int
-		var email sql.NullString
-		var opted int
-		if err := w.tx.QueryRowContext(ctx, `SELECT (SELECT m.id FROM mailbox m JOIN connection n ON n.id = m.connection_id WHERE m.kind = 'personal' AND m.user_id = ?1 AND m.is_active = 1 AND n.state = 'connected' LIMIT 1),
-			(SELECT id FROM sequence_step WHERE sequence_id = ?2 ORDER BY position LIMIT 1), coalesce((SELECT wait_days FROM sequence_step WHERE sequence_id = ?2 ORDER BY position LIMIT 1), 0),
-			p.email, p.has_opted_out_of_email + (p.email_bounced_at IS NOT NULL) FROM person p WHERE p.id = ?3`, row["owner_id"], st.Sequence, x.r.record).Scan(&box, &first, &wait, &email, &opted); err != nil {
-			return out, err
-		}
-		switch {
-		case !box.Valid:
-			return out, refuse(400, "The %s's owner has no mailbox connected, so %s can't send from it.", strings.ToLower(o.Label), st.template)
-		case !email.Valid || opted > 0 || !first.Valid:
-			d.Did = "Did not enrol them in " + st.template + ": no address to send to, or they unsubscribed"
-			return out, nil
-		}
-		return out, w.exec(`INSERT INTO enrolment (sequence_id, person_id, user_id, mailbox_id, next_step_id, next_at, enrolled_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
-			st.Sequence, x.r.record, row["owner_id"], box.Int64, first.Int64, now.AddDate(0, 0, wait).UTC().Format(stamp), w.now)
-	case "tell":
-		var outside string
-		if x.call != nil && !x.dry {
-			if outside, err = x.call(); err != nil {
-				return out, err
-			}
-		}
-		if st.User == 0 && !st.Owner && !st.Manager && st.Team == 0 && st.Role == "" {
-			would("Would "+st.where(), outside)
-			break
-		}
-		people, err := x.whom(ctx, q, st, row)
-		if err != nil {
-			return out, err
-		}
-		message, err := x.render(ctx, q, st.message, row)
-		if err != nil {
-			return out, err
-		}
-		named := make([]string, len(people))
-		for n, p := range people {
-			named[n] = x.name(ctx, q, user, p)
-		}
-		dry, did := "Would tell "+listed(named), "Told "+listed(named)
-		if st.outside() {
-			dry, did = dry+" and "+st.where(), did+", "+outside
-		}
-		would(dry, did)
-		for _, p := range people {
-			if !x.dry {
-				if err := w.tell(p, "flow", nullID(x.r.record), message, fmt.Sprintf("flow_run:%d:%d:%d", x.r.id, i, p)); err != nil {
-					return out, err
-				}
-			}
-		}
-	case "assign":
-		values := map[string]any{"owner_id": st.User}
-		to := x.name(ctx, q, user, st.User)
-		switch {
-		case st.Team != 0:
-			values, to = map[string]any{"owner_team_id": st.Team, "owner_id": nil}, "the team "+x.name(ctx, q, team, st.Team)
-		case st.Round != 0 && o.Name == "case":
-			return x.route(ctx, w, q, st, out)
-		case st.Round != 0:
-			next, err := x.taking(ctx, w, q, st.Round)
-			if err != nil {
-				return out, err
-			}
-			values["owner_id"], to = next, x.name(ctx, q, user, next)+", whose turn it was"
-		}
-		would("Would give it to "+to, "Gave it to "+to)
-		if !x.dry {
-			return out, x.e.Update(ctx, x.v, o.Name, x.r.record, values, nil)
-		}
-	case "skills":
-		names, err := x.skillNames(ctx, q, st.Skills)
-		if err != nil {
-			return out, err
-		}
-		would("Would add "+names, "Added "+names)
-		if !x.dry {
-			return out, w.setSkills(x.r.record, st.Skills, false)
-		}
-	case "wait":
-		if st.holds != nil {
-			return x.waitHolds(ctx, q, st, i, row, out)
-		}
-		k, err := x.hours(ctx, q, st, row)
-		if err != nil {
-			return out, err
-		}
-		wake := k.later(now, st.Days, st.Hours)
-		if st.until != nil {
-			until, err := x.eval(ctx, q, st.until, row)
-			if err != nil {
-				return out, err
-			}
-			text, _ := until.(string)
-			var day time.Time
-			if day, err = time.ParseInLocation(time.DateOnly, text, x.c.zone); err != nil {
-				day, err = time.Parse(stamp, text)
-			}
-			if err != nil {
-				return out, refuse(400, "Until came to no date, so there was nothing to wait for.")
-			}
-			wake = day
-		}
-		if !wake.After(now) {
-			d.Did = "The time to wait for had passed"
-			return out, nil
-		}
-		at := wake.UTC().Format(stamp)
-		would("Would wait until "+at, "Waiting until "+at)
-		if d.Waiting = at; !x.dry {
-			out.wake = &wake
-		}
-	case "ask":
-		approver, approverTeam := nullID(st.User), nullID(st.Team)
-		if st.Owner || st.Manager {
-			if approver = row["owner_id"]; approver == nil {
-				return out, refuse(400, "The %s has no owner to ask.", strings.ToLower(o.Label))
-			}
-		}
-		if st.Manager {
-			boss, err := managerOf(ctx, q, approver)
-			if err != nil {
-				return out, err
-			} else if boss == 0 {
-				return out, refusing(400, i18n.T("flow.no_manager", "{owner} has no Manager in a team of theirs to ask.", "owner", x.name(ctx, q, user, num(approver))))
-			}
-			approver = boss
-		}
-		whom := x.name(ctx, q, user, num(approver))
-		if st.Team != 0 {
-			whom = "someone in " + x.name(ctx, q, team, st.Team)
-		}
-		request, err := x.render(ctx, q, st.message, row)
-		if err != nil {
-			return out, err
-		}
-		would("Would ask "+whom+" to approve, and wait", "Asked "+whom+" to approve")
-		if d.Waiting = "approval"; x.dry {
-			break
-		}
-		res, err := w.tx.ExecContext(w.ctx, `INSERT INTO approval (record_id, flow_run_id, requested_by, approver_id, approver_team_id, request, requested_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			x.r.record, x.r.id, nullID(x.r.starter), approver, approverTeam, request, w.now)
-		if err != nil && strings.Contains(err.Error(), "UNIQUE") {
-			return out, refuse(400, "The %s already waits for an approval, so another can't be asked.", strings.ToLower(o.Label))
-		} else if err != nil {
-			return out, err
-		}
-		asked, _ := res.LastInsertId()
-		people := []int64{num(approver)}
-		if st.Team != 0 {
-			if people, err = w.ids(`SELECT g.user_id FROM _user_group g JOIN _user u ON u.id = g.user_id WHERE g.group_id = ? AND u.gone_at IS NULL`, st.Team); err != nil {
-				return out, err
-			}
-		}
-		for _, p := range people {
-			if err := w.tell(p, "approval", x.r.record, request, fmt.Sprint("approval:", asked)); err != nil {
-				return out, err
-			}
-		}
-		w.events = append(w.events, Event{o.Name, x.r.record})
-		out.asked = true
-	case "call":
-		var name string
-		q.QueryRowContext(ctx, `SELECT name FROM webhook WHERE id = ?`, st.Webhook).Scan(&name)
-		d.Did = "Would call " + name
-	case "branch":
-		yes, err := x.eval(ctx, q, st.cond, row)
-		if err != nil {
-			return out, err
-		}
-		if d.Answer = "no"; yes == true {
-			d.Answer = "yes"
-		}
-		said := map[string][2]string{"yes": {"It holds: the If steps would run", "It held: the If steps ran"}, "no": {"It doesn’t hold: the Otherwise steps would run", "It didn’t hold: the Otherwise steps ran"}}[d.Answer]
-		would(said[0], said[1])
-	}
-	return out, nil
-}
-
-// managerOf is a Manager who shares a team with someone, or 0.
-func managerOf(ctx context.Context, q queryer, user any) (int64, error) {
-	var boss int64
-	err := q.QueryRowContext(ctx, `SELECT r.user_id FROM _user_role r JOIN _user u ON u.id = r.user_id JOIN _user_group a ON a.user_id = r.user_id
-		JOIN _user_group b ON b.group_id = a.group_id WHERE r.role = 'manager' AND b.user_id = ?1 AND r.user_id <> ?1 AND u.gone_at IS NULL ORDER BY r.user_id LIMIT 1`, user).Scan(&boss)
-	return boss, ignore(err, sql.ErrNoRows)
-}
-
-// hours is what an open-hours wait counts in: the case's business hours, or the company's;
-// nil for every hour, as a wait that is not one counts.
-func (x *exec) hours(ctx context.Context, q queryer, st step, row map[string]any) (*calendar, error) {
-	if !st.Open {
-		return nil, nil
-	}
-	var hours sql.NullInt64
-	if id, ok := row["business_hours_id"].(int64); ok && x.r.f.object.Name == "case" {
-		hours = sql.NullInt64{Int64: id, Valid: true}
-	} else if err := q.QueryRowContext(ctx, `SELECT business_hours_id FROM company`).Scan(&hours); err != nil {
-		return nil, err
-	}
-	return calendarOf(ctx, q, hours)
-}
-
-// waitHolds keeps the run on its step until its condition holds of the record, or its limit
-// passes; either way it then goes on. The step's first line says until when at most.
-func (x *exec) waitHolds(ctx context.Context, q queryer, st step, i int, row map[string]any, out outcome) (outcome, error) {
-	now := x.e.Now()
-	d := &out.d
-	would := func(dry, did string) {
-		if d.Did = did; x.dry {
-			d.Did = dry
-		}
-	}
-	held, err := x.eval(ctx, q, st.holds, row)
-	if err != nil {
-		return out, err
-	}
-	var deadline time.Time
-	for _, line := range x.r.done {
-		if line.Step == i && line.Waiting != "" {
-			deadline, _ = time.Parse(stamp, line.Waiting)
-		}
-	}
-	switch {
-	case held == true:
-		would("It holds now: it would go on", "It held, so it went on")
-		return out, nil
-	case !deadline.IsZero() && !deadline.After(now):
-		d.Did = "It didn’t hold in time, so it went on"
-		return out, nil
-	case !deadline.IsZero():
-		out.quiet = true
-	default:
-		k, err := x.hours(ctx, q, st, row)
-		if err != nil {
-			return out, err
-		}
-		deadline = k.later(now, st.Days, st.Hours)
-	}
-	at := deadline.UTC().Format(stamp)
-	would("Would wait until it holds, until "+at+" at most", "Waiting until it holds, until "+at+" at most")
-	if d.Waiting = at; !x.dry {
-		out.wake, out.stay = &deadline, true
-	}
-	return out, nil
-}
-
 // heldNow says a waiting run waits at its step until a condition holds, and that it holds of
 // the record now, or the record can no longer be read: then its step is what says so.
 func (e *Engine) heldNow(ctx context.Context, r *flowRun) (bool, error) {
@@ -1053,191 +638,6 @@ func (x *exec) stops(w *work) (bool, error) {
 	return true, w.stopRun(x.r.id, x.r.step, x.r.f, x.r.record)
 }
 
-// route gives a case out among a team's members as routing does, in turn or to whoever has
-// fewest open, of those who can take it now; or leaves it waiting with the team, saying for what.
-func (x *exec) route(ctx context.Context, w *work, q queryer, st step, out outcome) (outcome, error) {
-	t := turn{flow: x.r.f.id}
-	var who int64
-	var why *lack
-	var err error
-	if x.dry {
-		var last int64
-		if last, err = t.last(ctx, q, st.Round); err == nil {
-			who, why, err = x.e.pick(ctx, q, x.c, x.r.record, st.Round, st.How, last)
-		}
-	} else {
-		who, why, err = w.give(x.r.record, st.Round, st.How, t)
-	}
-	if err != nil {
-		return out, err
-	}
-	team := x.name(ctx, q, `SELECT name FROM _group WHERE id = ?`, st.Round)
-	if who != 0 {
-		to := x.name(ctx, q, `SELECT name FROM _user WHERE id = ?`, who) + map[bool]string{true: ", who had fewest open", false: ", whose turn it was"}[st.How == "fewest"]
-		if out.d.Did = "Gave it to " + to; x.dry {
-			out.d.Did = "Would give it to " + to
-		}
-		return out, nil
-	}
-	said := map[string]string{"nobody": ": nobody there works cases", "away": ": everyone is away", "full": ": everyone is full"}[why.Reason]
-	if why.Reason == "skills" {
-		names, err := x.skillNames(ctx, q, why.Lacking)
-		if err != nil {
-			return out, err
-		}
-		said = " for " + names
-	}
-	if out.d.Did = "Left it waiting in " + team + said; x.dry {
-		out.d.Did = "Would leave it waiting in " + team + said
-	}
-	return out, nil
-}
-
-// skillNames are skills by name, as a sentence lists them.
-func (x *exec) skillNames(ctx context.Context, q queryer, skills []int64) (string, error) {
-	var names []string
-	err := each(ctx, q, `SELECT name FROM skill WHERE id IN (`+ints(append([]int64{0}, skills...))+`) ORDER BY position, id`, nil, func(rows *sql.Rows) error {
-		var n string
-		err := rows.Scan(&n)
-		names = append(names, n)
-		return err
-	})
-	return listed(names), err
-}
-
-// outside says a tell step sends something outside the CRM: to Slack or Teams.
-func (st step) outside() bool {
-	return st.Do == "tell" && (st.Slack != "" || st.Teams != 0 || st.InSlack)
-}
-
-// where says where a tell step posts outside, as a dry run says it: "tell in Slack and post
-// to a Slack channel".
-func (st step) where() string {
-	var parts []string
-	if st.InSlack {
-		parts = append(parts, "tell in Slack")
-	}
-	if st.Slack != "" {
-		parts = append(parts, "post to a Slack channel")
-	}
-	if st.Teams != 0 {
-		parts = append(parts, "post to a Teams channel")
-	}
-	return strings.Join(parts, " and ")
-}
-
-// listed is names as a sentence lists them: "Tom", "Tom and Sam", "Tom, Sam and 3 more".
-func listed(names []string) string {
-	switch n := len(names); {
-	case n == 0:
-		return "nobody"
-	case n == 1:
-		return names[0]
-	case n <= 3:
-		return strings.Join(names[:n-1], ", ") + " and " + names[n-1]
-	default:
-		return fmt.Sprintf("%s, %s and %d more", names[0], names[1], n-2)
-	}
-}
-
-// whom are the people a message goes to: active, and once each.
-func (x *exec) whom(ctx context.Context, q queryer, st step, row map[string]any) ([]int64, error) {
-	query, arg := `SELECT id FROM _user WHERE id = ? AND gone_at IS NULL`, any(st.User)
-	switch {
-	case st.Owner:
-		arg = row["owner_id"]
-	case st.Manager:
-		// The owner's manager; the owner, if none shares a team with them.
-		boss, err := managerOf(ctx, q, row["owner_id"])
-		if arg = row["owner_id"]; boss != 0 || err != nil {
-			arg = boss
-		}
-		if err != nil {
-			return nil, err
-		}
-	case st.Team != 0:
-		query, arg = `SELECT g.user_id FROM _user_group g JOIN _user u ON u.id = g.user_id WHERE g.group_id = ? AND u.gone_at IS NULL`, st.Team
-	case st.Role == "admin":
-		query, arg = `SELECT id FROM _user u WHERE gone_at IS NULL AND (is_owner = 1 OR EXISTS (SELECT 1 FROM _user_role WHERE user_id = u.id AND role = ?))`, st.Role
-	case st.Role != "":
-		query, arg = `SELECT r.user_id FROM _user_role r JOIN _user u ON u.id = r.user_id WHERE r.role = ? AND u.gone_at IS NULL`, st.Role
-	}
-	var out []int64
-	err := each(ctx, q, query, []any{arg}, func(rows *sql.Rows) error {
-		var id int64
-		err := rows.Scan(&id)
-		out = append(out, id)
-		return err
-	})
-	return out, err
-}
-
-// taking is whose turn it is in a team, noted as given unless the run is a dry one.
-func (x *exec) taking(ctx context.Context, w *work, q queryer, team int64) (int64, error) {
-	next, err := x.turn(ctx, q, team)
-	if err != nil || x.dry {
-		return next, err
-	}
-	return next, w.exec(`UPDATE flow SET turns = json_set(turns, '$."' || ? || '"', ?) WHERE id = ?`, team, next, x.r.f.id)
-}
-
-// turn is whose turn it is in a team: the member after the one the flow gave the last to,
-// counting only those here and not away.
-func (x *exec) turn(ctx context.Context, q queryer, team int64) (int64, error) {
-	var last int64
-	if err := q.QueryRowContext(ctx, `SELECT coalesce(json_extract(turns, '$."' || ? || '"'), 0) FROM flow WHERE id = ?`, team, x.r.f.id).Scan(&last); err != nil && err != sql.ErrNoRows {
-		return 0, err
-	}
-	var members []int64
-	err := each(ctx, q, `SELECT u.id FROM _user_group g JOIN _user u ON u.id = g.user_id LEFT JOIN user_setting s ON s.user_id = u.id
-		WHERE g.group_id = ? AND u.gone_at IS NULL AND coalesce(s.is_away, 0) = 0 ORDER BY u.id`, []any{team}, func(rows *sql.Rows) error {
-		var id int64
-		err := rows.Scan(&id)
-		members = append(members, id)
-		return err
-	})
-	if err != nil {
-		return 0, err
-	}
-	if len(members) == 0 {
-		return 0, refuse(400, "Nobody in %s can take it: everyone is away.", x.name(ctx, q, `SELECT name FROM _group WHERE id = ?`, team))
-	}
-	for _, m := range members {
-		if m > last {
-			return m, nil
-		}
-	}
-	return members[0], nil
-}
-
-// payload is what a call sends: the flow, the run, the step, what happened to the record
-// (made, changed, deleted or restored, for a flow a save starts), each field's value before
-// and after a change, and the record as it is stored.
-func (x *exec) payload(row map[string]any) []byte {
-	record := map[string]any{}
-	for k, v := range row {
-		if !strings.HasPrefix(k, "_") {
-			record[k] = v
-		}
-	}
-	if o := x.r.f.object; o != nil {
-		record["object"] = o.Name
-	}
-	sent := map[string]any{"flow": x.r.f.name, "run": x.r.id, "step": x.r.step + 1, "record": record, "sent_at": x.e.now()}
-	var cause struct {
-		Event string `json:"event"`
-	}
-	json.Unmarshal(x.r.cause, &cause)
-	if cause.Event != "" {
-		sent["event"] = cause.Event
-	}
-	if len(x.r.changed) > 2 {
-		sent["changed"] = x.r.changed
-	}
-	body, _ := json.Marshal(sent)
-	return body
-}
-
 // TryFlow says what a flow would do to a record as it is now, and does nothing: whether its
 // criteria are met, then each step in turn. For an Admin, before saving it.
 func (e *Engine) TryFlow(ctx context.Context, v *Viewer, spec FlowSpec, record int64) ([]Done, error) {
@@ -1245,7 +645,7 @@ func (e *Engine) TryFlow(ctx context.Context, v *Viewer, spec FlowSpec, record i
 		return nil, refuse(403, "Only an Admin tries flows.")
 	}
 	c := e.Catalog()
-	if err := vouch(ctx, e.db, &spec); err != nil {
+	if err := e.vouch(ctx, e.db, &spec); err != nil {
 		return nil, err
 	}
 	f, problems := e.compile(ctx, e.db, c, spec)

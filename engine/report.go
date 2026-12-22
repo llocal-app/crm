@@ -1218,8 +1218,9 @@ func (e *Engine) ReportRows(ctx context.Context, v *Viewer, def Report, at []*At
 			}
 		}
 	}
-	if p.root.Name == "lead" {
-		q.Fields = append(q.Fields, "is_converted")
+	became := e.traits[p.root.Name].Became
+	if became != "" {
+		q.Fields = append(q.Fields, p.root.over.Name)
 	}
 	// Whether each record is over goes with it, so a closed deal's day is never read as late.
 	if p.root.Field("is_closed") != nil {
@@ -1243,8 +1244,8 @@ func (e *Engine) ReportRows(ctx context.Context, v *Viewer, def Report, at []*At
 		if closed, ok := r["is_closed"]; ok {
 			row["is_closed"] = closed
 		}
-		if r["is_converted"] == true && p.root.Name == "lead" {
-			row["_object"] = "contact"
+		if became != "" && r[p.root.over.Name] != nil {
+			row["_object"] = became
 		}
 		for _, col := range columns {
 			for _, part := range []string{"", ".name", ".object"} {

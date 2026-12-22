@@ -383,9 +383,10 @@ func bare(file string, src string) []string {
 
 // unconverted are the files the sweep has yet to put through the catalog. The list may only
 // shrink: this is how long it was when the catalog arrived, with the files of the branches
-// that were written beside it and merged after (nineteen so far), and marks-shell.ts, the
-// part of marks.ts the first load carries, whose words (the glyphs' names) were marks.ts's.
-const unconvertedMost = 160
+// that were written beside it and merged after or cut from one since (twenty-one so far), and
+// marks-shell.ts, the part of marks.ts the first load carries, whose words (the glyphs' names)
+// were marks.ts's.
+const unconvertedMost = 162
 
 func unconverted(t *testing.T) []string {
 	b, err := os.ReadFile("i18n/unconverted.txt")

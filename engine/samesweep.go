@@ -121,8 +121,8 @@ func (e *Engine) sweepSome(ctx context.Context, r *SameRule, since string, j *Jo
 			}
 		}
 	}
-	if o.Name == "lead" {
-		add(o.byName["converted_at"])
+	if o.over != nil {
+		add(o.over)
 	}
 	var batch []map[string]any
 	// Walked by id, whatever indexes the object has: +r.object_id keeps the planner off them.

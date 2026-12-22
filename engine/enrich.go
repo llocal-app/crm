@@ -276,9 +276,6 @@ type Filled struct {
 	changes []int64
 }
 
-// Address is where a page of the CRM is, whole: /company-data/4 as https://crm.acme.llocal.app/company-data/4.
-func (e *Engine) Address(path string) string { return strings.TrimSuffix(e.URL, "/") + path }
-
 // found holds what an agent found for one company to the rules: only fields it may fill, never
 // an empty one, a short description, an account's domains only for who may change its
 // website, and the pages it came from.

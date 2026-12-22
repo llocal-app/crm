@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -22,8 +23,8 @@ import (
 // call) is named in connect_again instead, to connect again.
 
 // setupParts are the tables of setup a bundle carries, in the order a load puts them back.
-var setupParts = []string{"folder", "report", "dashboard", "dashboard_tile", "report_schedule", "email_template", "flow", "flow_version",
-	"_validation_rule", "score_rule", "_list_view", "business_hours", "business_hours_interval", "holiday", "holiday_hours", "team_hours", "sla_policy", "macro",
+var setupParts = []string{"folder", "report", "dashboard", "dashboard_tile", "report_schedule", "flow", "flow_version",
+	"_validation_rule", "_list_view", "business_hours", "business_hours_interval", "holiday", "holiday_hours", "team_hours",
 	"object_access", "field_access", "team_object", "setup_audit", "field_history"}
 
 // setupStandard are the rows every CRM starts with, left out of an export: a CRM has its own.
@@ -34,9 +35,16 @@ var setupStandard = map[string]string{"report": "template IS NULL", "dashboard":
 // conditions and order.
 var fieldLists = map[string][]string{"_list_view": {"columns", "filters", "sort"}}
 
+// SetupParts adds tables of the app's setup to what a bundle carries, put back after the one named.
+func (e *Engine) SetupParts(after string, tables ...string) {
+	e.setupParts = slices.Insert(e.setupParts, slices.Index(e.setupParts, after)+1, tables...)
+}
+
+// ConnectAgain adds what else of the app's a move leaves behind, being secret.
+func (e *Engine) ConnectAgain(what ...string) { e.connectAgain = append(e.connectAgain, what...) }
+
 // connectAgain are what a move leaves behind, being secret.
 var connectAgain = []string{
-	"Mail and calendar: each mailbox's connection to Google or Microsoft 365.",
 	"Addresses flows call: each is made again with a new secret, and the flows' Call steps pointed at it.",
 	"Connections to other systems, and keys pasted to move in.",
 	"People and teams, and which roles each holds: those are set at llocal.",
@@ -62,7 +70,7 @@ func (e *Engine) exportSetup(ctx context.Context, w *bundle.Writer, m *bundle.Ma
 	if err := e.db.QueryRowContext(ctx, `SELECT coalesce(business_hours_id, 0) FROM company`).Scan(&defaultHours); err != nil {
 		return err
 	}
-	for _, part := range setupParts {
+	for _, part := range e.setupParts {
 		keys, err := e.foreignKeys(ctx, part)
 		if err != nil {
 			return err
@@ -101,7 +109,7 @@ func (e *Engine) exportSetup(ctx context.Context, w *bundle.Writer, m *bundle.Ma
 		}
 		m.Setup = append(m.Setup, bundle.SetupPart{Table: part, Count: n})
 	}
-	m.ConnectAgain = connectAgain
+	m.ConnectAgain = append(slices.Clone(e.connectAgain), connectAgain...)
 	return nil
 }
 
@@ -138,7 +146,7 @@ func (e *Engine) portable(ctx context.Context, c *Catalog, table string, v any) 
 				}
 			}
 		}
-	case slices.Contains(setupParts, table):
+	case slices.Contains(e.setupParts, table):
 		return map[string]any{"row": id}, nil
 	default:
 		var kind int64
@@ -149,6 +157,15 @@ func (e *Engine) portable(ctx context.Context, c *Catalog, table string, v any) 
 	return nil, nil
 }
 
+// stepNames are the columns of a step's that point at a table's row: a person, a team and its kind's own.
+func (e *Engine) stepNames(kind string) map[string]string {
+	names := map[string]string{"user": "_user", "team": "_group"}
+	if k := e.stepKinds.of[kind]; k != nil {
+		maps.Copy(names, k.Names)
+	}
+	return names
+}
+
 // portableSteps are a flow's steps with the people, teams and templates they name by name.
 func (e *Engine) portableSteps(ctx context.Context, steps string) string {
 	var list []map[string]any
@@ -157,7 +174,7 @@ func (e *Engine) portableSteps(ctx context.Context, steps string) string {
 	}
 	c := e.Catalog()
 	for _, s := range list {
-		for key, table := range map[string]string{"user": "_user", "team": "_group", "template": "email_template"} {
+		for key, table := range e.stepNames(str(s["kind"])) {
 			if n, ok := s[key].(float64); ok && n != 0 {
 				s[key], _ = e.portable(ctx, c, table, int64(n))
 			}
@@ -173,8 +190,8 @@ func (e *Engine) portableSteps(ctx context.Context, steps string) string {
 // taking its place. Where it got to is the part and the row.
 func (l *loader) setup(ctx context.Context, j *Job, b *bundle.Bundle, until func() bool) (bool, error) {
 	e := l.e
-	for p := j.Progress["part"]; p < int64(len(setupParts)); p++ {
-		table := setupParts[p]
+	for p := j.Progress["part"]; p < int64(len(e.setupParts)); p++ {
+		table := e.setupParts[p]
 		keys, err := e.foreignKeys(ctx, table)
 		if err != nil {
 			return false, err
@@ -278,7 +295,7 @@ func (l *loader) putBack(ctx context.Context, table string, keys []fkey, pk stri
 				for _, k := range keys {
 					if k.from == col {
 						to, found = l.mapped(ctx, k.table, wholeNum(ref["row"]))
-						later = !found && slices.Index(setupParts, k.table) > slices.Index(setupParts, table)
+						later = !found && slices.Index(e.setupParts, k.table) > slices.Index(e.setupParts, table)
 					}
 				}
 			}
@@ -484,13 +501,13 @@ func (l *loader) restoreSteps(ctx context.Context, steps string) string {
 		return steps
 	}
 	for _, s := range list {
-		for key, table := range map[string]string{"user": "", "team": "", "template": "email_template"} {
+		for key, table := range l.e.stepNames(str(s["kind"])) {
 			ref, ok := s[key].(map[string]any)
 			if !ok {
 				continue
 			}
 			delete(s, key)
-			if table != "" {
+			if slices.Contains(l.e.setupParts, table) {
 				if id, ok := l.mapped(ctx, table, wholeNum(ref["row"])); ok {
 					s[key] = id
 				}

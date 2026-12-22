@@ -938,8 +938,10 @@ func (e *Engine) captureUpkeep(ctx context.Context, j *Job) error {
 }
 
 // captures readies capture's jobs: the fortnight's upkeep, every hour.
-func (e *Engine) captures(ctx context.Context) error {
-	e.jobs["capture_upkeep"], e.jobs["capture_sweep"] = e.captureUpkeep, e.captureSweep
+func (e *Engine) captures() {
+	e.jobs["capture_sweep"] = e.captureSweep
+	e.Repeat("capture_upkeep", e.captureUpkeep, e.in(time.Hour))
+	e.JobWords(map[string]string{"capture_upkeep": "Deleting mail from outside left unfiled for two weeks", "capture_sweep": "Removing what the capture rules now leave out"})
 	e.Before("account", func(_ context.Context, _ *sql.Tx, ch *Change) error {
 		// A vendor's mail is no sale's: an account made a vendor is switched off, unless whoever made it said otherwise.
 		if _, said := ch.input["can_capture"]; !said && ch.Values["type"] == "Vendor" && (ch.New || ch.Changed("type")) {
@@ -947,8 +949,6 @@ func (e *Engine) captures(ctx context.Context) error {
 		}
 		return nil
 	})
-	_, err := e.db.ExecContext(ctx, `INSERT INTO job (kind, about, run_at) VALUES ('capture_upkeep', '', ?) ON CONFLICT (kind, about) DO NOTHING`, e.Now().Add(time.Hour).UTC().Format(stamp))
-	return err
 }
 
 // zoomRef is the key a Zoom meeting's number is kept under, on its event.

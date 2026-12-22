@@ -454,7 +454,7 @@ func TestEveryWayInIsSwept(t *testing.T) {
 		"Timeline", "TimelineOf", "Tasks", "Calendar", "Attendees", "Bell", "Unread", "Followers", "Files", "File", "Tags", "Approvals", "Pending",
 		"CaseConversation", "Clocks", "ClocksAt", "CaseViews", "CaseQueue", "NextCase", "Macros", "ApplyMacro", "ArticleVersions", "SearchArticles", "InsertArticle", "Suspended", "CustomerLinks", "Ratings",
 		"ConnectionsOf", "ContactOffers", "Draft", "EmailTemplates", "Sequences", "SequencePeople", "Enrolments", "FreeTimes", "BookingPages", "BookingOf",
-		"SameCheck", "SameQueue", "SamePair", "SamePlan", "SameMerges", "SameFigures", "QuoteLife", "Gaps", "CaseRouting", "CaseTeams", "EnrichRuns", "EnrichRun", "FilledOn", "PageOf", "ItemPage", "WorkQueue", "Prospecting", "Playbook", "MyRules", "Unfiled"}
+		"SameAs", "SameCheck", "SameQueue", "SamePair", "SamePlan", "SameMerges", "SameFigures", "QuoteLife", "Gaps", "CaseRouting", "CaseTeams", "EnrichRuns", "EnrichRun", "FilledOn", "PageOf", "ItemPage", "WorkQueue", "Prospecting", "Playbook", "MyRules", "Unfiled"}
 	refused := []string{"Create", "Update", "Delete", "Restore", "Merge", "Bulk", "Viewed", "Recast", "Repoint", "MakeObject", "MakeField", "ChangeField", "RemoveField",
 		"RestoreField", "ChangeObject", "RemoveObject", "RestoreObject", "SaveView", "DeleteView", "SaveRule", "RemoveRule",
 		"LogActivity", "ChangeActivity", "DeleteActivity", "RestoreActivity", "CompleteTask", "Undo", "Invite", "Read", "AddFile", "RemoveFile", "Tag", "Untag", "Decide",
@@ -472,7 +472,9 @@ func TestEveryWayInIsSwept(t *testing.T) {
 	// skill and their skills, no record, and who holds each only to an Admin (TestRouting);
 	// FlowsToRun names flows the viewer may start by hand, and no record; Address only makes a path whole;
 	// ZoomHost says what Zoom does for the person asking, no record.
-	neither := []string{"ZoomHost", "Address", "Sends", "VisitorZone", "SampleIn", "Skills", "FlowsToRun", "Catalog", "Before", "Handle", "Queue", "Work", "Reconcile", "Atomic", "Tally", "Tallied", "CheckRules", "TagNames", "Today", "DB", "Submitted", "Tick", "WorkFor", "Addressed", "AnswersByMail", "SetKey", "Sealing", "WorkOn", "Seller", "Hides"}
+	neither := []string{"ZoomHost", "Address", "Sends", "VisitorZone", "SampleIn", "Skills", "FlowsToRun", "Catalog", "Before", "Handle", "Queue", "Work", "Reconcile", "Atomic", "Tally", "Tallied", "CheckRules", "TagNames", "Today", "DB", "Submitted", "FormFlows", "Tick", "WorkFor", "Addressed", "AnswersByMail", "SetKey", "Sealing", "WorkOn", "Seller", "Hides"}
+	// What an app and its parts register before the engine takes a request, and what they registered.
+	registers := []string{"After", "Alike", "Beginning", "BellLine", "Coming", "ConnectAgain", "Deleting", "Demo", "JobWords", "Landing", "Making", "Noticed", "Notices", "Repeat", "SetupParts", "Signal", "Start", "Step", "Trait", "Trigger", "Undone", "Untold", "Vendor", "VendorName", "Words"}
 	// An Admin's alone: each is refused everyone else, in TestSetupIsAnAdmins.
 	admins := []string{"Settings", "SetObjectAccess", "SetFieldAccess", "SetTeamObjects", "HandOn", "Holdings", "Audit", "SavePipeline", "Erase", "Erasing", "Storage",
 		"Removed", "CheckFormula", "Sample", "TryRule", "SaveSections", "Company", "SetCompany", "LearnZone", "Conversion", "ChangeType",
@@ -501,10 +503,12 @@ func TestEveryWayInIsSwept(t *testing.T) {
 		"StandIn.Arrived", "StandIn.Schedule", "StandIn.Events", "standInBox.Start", "standInBox.Window", "standInBox.Raw", "rateLimited.Error", "guarded.RoundTrip",
 		"gmail.Start", "gmail.Fetch", "gmail.Window", "gmail.Send", "gmail.Raw", "outlook.Start", "outlook.Fetch", "outlook.Window", "outlook.Send", "outlook.Raw",
 		"googleCalendar.Changes", "googleCalendar.Busy", "googleCalendar.Put", "googleCalendar.Cancel", "outlookCalendar.Changes", "outlookCalendar.Busy", "outlookCalendar.Put", "outlookCalendar.Cancel",
-		"standInCalendar.Changes", "standInCalendar.Busy", "standInCalendar.Put", "standInCalendar.Cancel", "untilQuote.Read", "wrapped.Write", "SentenceCase", "Pipeline.Needs", "FreeMail"}
+		"standInCalendar.Changes", "standInCalendar.Busy", "standInCalendar.Put", "standInCalendar.Cancel", "untilQuote.Read", "wrapped.Write", "SentenceCase", "Pipeline.Needs", "FreeMail",
+		"Step.MarshalJSON", "Step.UnmarshalJSON", "Detail.MarshalJSON", "Detail.UnmarshalJSON", "Checking.Bad", "Checking.Parse", "Checking.Message", "Checking.About", "Checking.Exists", "Checking.Whom", "Checking.People",
+		"Doing.Say", "Doing.Make", "Doing.Render", "Doing.Eval", "Doing.Name", "Doing.User", "Doing.Team", "Doing.Whom", "Doing.Taking"}
 	engine := reflect.TypeOf(&Engine{})
 	for i := range engine.NumMethod() {
-		if name := engine.Method(i).Name; !slices.Contains(swept, name) && !slices.Contains(refused, name) && !slices.Contains(neither, name) && !slices.Contains(admins, name) && !slices.Contains(strangers, name) {
+		if name := engine.Method(i).Name; !slices.Contains(swept, name) && !slices.Contains(refused, name) && !slices.Contains(neither, name) && !slices.Contains(registers, name) && !slices.Contains(admins, name) && !slices.Contains(strangers, name) {
 			t.Errorf("Engine.%s is in no list here: if it reads records for a viewer, sweep it; if it writes, refuse it", name)
 		}
 	}

@@ -3,9 +3,7 @@ package engine
 import (
 	"cmp"
 	"context"
-	"crypto/sha256"
 	"database/sql"
-	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -26,15 +24,53 @@ import (
 // services makes ready what cases, articles and mail need: the steps they take on every
 // write, and the jobs that fetch and send mail, warn of promises running out, close what was
 // solved and keep the clocks right.
-func (e *Engine) services(ctx context.Context) error {
+func (e *Engine) services() {
+	e.Making("case", withTeam)
 	e.Before("case", e.caseSteps)
+	e.noticeMail()
+	e.caseFlows()
+	e.mailFlows()
+	e.tellFlows()
 	e.Before("article", e.articleSteps)
-	e.jobs["fetch_mail"], e.jobs["send_mail"], e.jobs["sla"], e.jobs["sla_again"], e.jobs["service_upkeep"], e.jobs["route"] = e.fetchMail, e.sendMail, e.slaTick, e.slaAgain, e.upkeep, e.routeJob
-	soon := e.Now().Add(time.Minute).UTC().Format(stamp)
-	_, err := e.db.ExecContext(ctx, `INSERT INTO job (kind, about, run_at) VALUES ('send_mail', '', ?1), ('sla', '', ?1), ('service_upkeep', '', ?2) ON CONFLICT (kind, about) DO NOTHING;
-		INSERT INTO job (kind, about, run_at) SELECT 'fetch_mail', m.id, ?1 FROM mailbox m JOIN connection n ON n.id = m.connection_id
-		  WHERE m.kind = 'support' AND m.is_active = 1 AND n.state = 'connected' ON CONFLICT (kind, about) DO NOTHING`, soon, e.quiet(e.Catalog(), e.Now()).UTC().Format(stamp))
-	return err
+	e.Trait("article", Trait{Dress: func(ctx context.Context, page *Page, _ Query) error { return e.edited(ctx, page) }})
+	e.Trait("case", Trait{Dress: func(ctx context.Context, page *Page, q Query) error {
+		if q.id != 0 {
+			return nil
+		}
+		return e.clocks(ctx, page, q.Fields)
+	}})
+	e.Trait("business_hours", Trait{Pick: "r.is_booking = 0"})
+	e.Landing("case", Landing{Landed: e.landed})
+	e.SetupParts("report_schedule", "email_template")
+	e.SetupParts("team_hours", "sla_policy", "macro")
+	e.ConnectAgain("Mail and calendar: each mailbox's connection to Google or Microsoft 365.")
+	e.jobs["fetch_mail"], e.jobs["sla_again"], e.jobs["route"] = e.fetchMail, e.slaAgain, e.routeJob
+	e.Repeat("send_mail", e.sendMail, e.in(time.Minute))
+	e.Repeat("sla", e.slaTick, e.in(time.Minute))
+	e.Repeat("service_upkeep", e.upkeep, e.tonight)
+	e.units["case.first_reply_minutes"], e.units["case.solve_minutes"] = "business_minutes", "business_minutes"
+	e.JobWords(map[string]string{"fetch_mail": "Reading a support mailbox", "send_mail": "Sending mail", "sla": "Warning of response times running out",
+		"sla_again": "Working out the response times' clocks again", "service_upkeep": "Closing solved cases", "route": "Giving out cases that wait for someone"})
+	e.Start(func(ctx context.Context) error {
+		_, err := e.db.ExecContext(ctx, `INSERT INTO job (kind, about, run_at) SELECT 'fetch_mail', m.id, ? FROM mailbox m JOIN connection n ON n.id = m.connection_id
+			WHERE m.kind = 'support' AND m.is_active = 1 AND n.state = 'connected' ON CONFLICT (kind, about) DO NOTHING`, e.Now().Add(time.Minute).UTC().Format(stamp))
+		return err
+	})
+}
+
+// withTeam gives a case someone makes for themselves to their team too, so it stands in that
+// team's queue, unless they named another team or none.
+func withTeam(w *work, ch *Change) error {
+	if _, named := ch.input["owner_team_id"]; named || w.v.Through == "import" || ch.Values["owner_id"] != w.me() {
+		return nil
+	}
+	for _, team := range w.v.Teams {
+		if slices.Contains(ch.Object.Teams, team) {
+			ch.Values["owner_team_id"] = team
+			break
+		}
+	}
+	return nil
 }
 
 // stageOf is a stage of the catalog by its id, with its pipeline.
@@ -303,10 +339,6 @@ func (e *Engine) policyByID(ctx context.Context, q queryer, c *Catalog, id sql.N
 	}
 	return nil, err
 }
-
-// businessTime are the case's figures that are lengths of business time, in minutes: the
-// first reply's and the solution's, each written once, at the moment it happens.
-var businessTime = map[int64]bool{1723: true, 1724: true}
 
 // workMinutes is the business time from when a case came in to a moment, in the hours its
 // promise counts (all day for a promise that runs all day), or with no promise its own: own
@@ -652,11 +684,6 @@ func (e *Engine) Ratings(ctx context.Context, v *Viewer, id int64) ([]Rated, err
 		return err
 	})
 	return out, err
-}
-
-func refKey(ref string) int64 {
-	sum := sha256.Sum256([]byte(ref))
-	return int64(binary.BigEndian.Uint64(sum[:8]))
 }
 
 // said is one item to write into a conversation.
@@ -1650,10 +1677,11 @@ func (e *Engine) slaTick(ctx context.Context, j *Job) error {
 	}
 	return e.write(ctx, nil, func(w *work) error {
 		for _, d := range all {
-			kind, once := "sla_warning", fmt.Sprintf("sla_timer:%d:warning", d.timer)
+			at := "warning"
 			if d.breach {
-				kind, once = "sla_breach", fmt.Sprintf("sla_timer:%d:breach", d.timer)
+				at = "breach"
 			}
+			kind, once := "sla_"+at, fmt.Sprintf("sla_timer:%d:%s", d.timer, at)
 			people := []int64{d.owner.Int64}
 			if !d.owner.Valid {
 				var err error
@@ -1661,7 +1689,10 @@ func (e *Engine) slaTick(ctx context.Context, j *Job) error {
 					return err
 				}
 			}
-			if err := w.late(d.record, d.timer, d.metric, !d.breach); err != nil {
+			if err := w.calls("response_time", w.c.objects["case"], d.record, fmt.Sprintf("%d:%s", d.timer, at), map[string]any{"metric": d.metric, "warning": !d.breach}, func(own any) bool {
+				on := own.(*ResponseTime)
+				return on.Warning != d.breach && (on.Metric == "" || on.Metric == d.metric)
+			}); err != nil {
 				return err
 			}
 			for _, p := range people {

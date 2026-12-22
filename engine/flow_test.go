@@ -197,7 +197,7 @@ func TestALeadFollowedUpAfterThreeDays(t *testing.T) {
 		{Do: "assign", Round: 1},
 		{Do: "create", Object: "task", Values: map[string]any{"subject": "Call the new lead", "who_id": "=Id", "due_date": "=TODAY() + 1"}},
 		{Do: "wait", Days: 3},
-		{Do: "mail", Template: 2, If: "ISBLANK(ConvertedDate)"},
+		{Do: "mail", Own: &MailStep{Template: 2}, If: "ISBLANK(ConvertedDate)"},
 	}})
 	sam := must(e.Create(ctx, form, "lead", map[string]any{"first_name": "Sam", "last_name": "Ito", "email": "sam@ito.example"}))(t)
 	must(e.Create(ctx, form, "lead", map[string]any{"last_name": "No address"}))(t)
@@ -359,7 +359,7 @@ func TestEachStep(t *testing.T) {
 		{Do: "tell", Owner: true, Message: "Yours"},
 		{Do: "assign", Team: 2, If: "Amount > 1000000"},
 		{Do: "wait", Until: "CloseDate - 30"},
-		{Do: "mail", Template: 3, To: "NextStep"},
+		{Do: "mail", Own: &MailStep{Template: 3, To: "NextStep"}},
 	}})
 	deal := must(e.Create(ctx, ben, "opportunity", map[string]any{"name": "Seats", "amount": 468000, "close_date": "2027-01-31"}))(t)
 	e.drain(t)
@@ -832,7 +832,7 @@ func TestATemplateChangedUnderAFlow(t *testing.T) {
 	e.at("2026-12-05T15:00:00Z")
 	welcome := EmailTemplate{Name: "Welcome", Object: "lead", Subject: "Welcome", Body: "Hello {{FirstName}}."}
 	welcome.ID = must(e.SaveTemplate(ctx, ben, welcome))(t)
-	spec := FlowSpec{Name: "Welcome leads", Object: "lead", Trigger: "made", Steps: []Step{{Do: "mail", Template: welcome.ID}}}
+	spec := FlowSpec{Name: "Welcome leads", Object: "lead", Trigger: "made", Steps: []Step{{Do: "mail", Own: &MailStep{Template: welcome.ID}}}}
 	spec.ID = e.switched(t, spec)
 	e.Access = fence{reach: func(*Viewer, *Object, bool) Reach { return Reach{All: true} }, fields: map[string]string{"person.industry": "hidden"}}
 	welcome.Body = "Hello {{FirstName}}, of {{Industry}}."

@@ -1,13 +1,154 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"fmt"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/llocal-app/crm/i18n"
 )
+
+// activities are the CRM's tasks and events: what each does on a write, what a line of the bell
+// says of a task, and the job that tells people what is due.
+func (e *Engine) activities() {
+	e.Before("task", e.taskSteps)
+	e.Before("event", e.accountSteps)
+	e.Before("contact", e.personNeeds)
+	e.Before("lead", e.personNeeds)
+	e.After("task", func(w *work, ch *Change) error {
+		switch {
+		case ch.Values["completed_at"] != nil && ch.Changed("completed_at"):
+			return w.completed(ch)
+		case ch.Values["completed_at"] == nil && (ch.New || ch.Changed("completed_at")):
+			return w.opened(ch)
+		}
+		return nil
+	})
+	e.BellLine(e.taskLine)
+	e.Trait("event", Trait{Private: "is_private"})
+	e.Coming(Coming{Object: "task", Fields: TaskFields, At: "completed_at",
+		Over:  func(col func(string) string) string { return col("completed_at") + " IS NOT NULL" },
+		Ahead: func(col func(string) string) string { return col("completed_at") + " IS NULL" },
+		Order: func(col func(string) string) string { return col("due_date") + " IS NULL, " + col("due_date") },
+		About: func(rec string, own bool) string { return about("task", rec, own) },
+		Day:   func(one map[string]any, _ *time.Location) string { return cmp.Or(str(one["due_date"]), "9999") },
+		Dress: func(one map[string]any, today string) {
+			one["overdue"] = one["due_date"] != nil && str(one["due_date"]) < today
+		}})
+	// A booked meeting moved or cancelled is a change of the record's, and a meeting's too.
+	e.Coming(Coming{Object: "event", Fields: EventFields, History: "meeting", At: "start_at",
+		Over:  func(col func(string) string) string { return col("end_at") + " < :moment" },
+		Ahead: func(col func(string) string) string { return col("end_at") + " >= :moment" },
+		Order: func(col func(string) string) string { return col("start_at") },
+		About: func(rec string, own bool) string { return about("event", rec, own) },
+		Day: func(one map[string]any, zone *time.Location) string {
+			at, _ := time.Parse(stamp, str(one["start_at"]))
+			return at.In(zone).Format(time.DateOnly) + "~"
+		}})
+	e.Step("task", StepKind{Check: checkTask, Do: doTask})
+	e.jobs["erase"] = e.erase
+	e.JobWords(map[string]string{"due": "Telling people what is due", "erase": "Erasing a person"})
+	e.Repeat("due", e.due, e.in(5*time.Minute))
+}
+
+// about is the tasks or events of a record: those about it, with it, of its account, or
+// linked to it as a second person or record; or with own only those about the record itself.
+func about(table, rec string, own bool) string {
+	if own {
+		return fmt.Sprintf(`SELECT id FROM %s WHERE what_id = %s`, table, rec)
+	}
+	return fmt.Sprintf(`SELECT id FROM %[1]s WHERE what_id = %[2]s UNION SELECT id FROM %[1]s WHERE who_id = %[2]s UNION SELECT id FROM %[1]s WHERE account_id = %[2]s
+		UNION SELECT record_id FROM record_link WHERE related_id = %[2]s`, table, rec)
+}
+
+func checkTask(k *Checking) {
+	if !k.About() {
+		return
+	}
+	s := k.st
+	k.Whom()
+	if s.Role != "" || s.Team != 0 {
+		k.Bad("", refuse(400, "A task is for one person, the record's owner, their manager or a team's members in turn."))
+	}
+	if strings.TrimSpace(s.Message) == "" {
+		k.Bad("message", refuse(400, "Say what the task is."))
+	}
+	if s.Days < 0 || s.Days > 366 || s.Days != float64(int(s.Days)) {
+		k.Bad("days", refuse(400, "A task is due from 0 to 366 days after it is made."))
+	}
+	s.message = k.Message("message", s.Message)
+}
+
+func doTask(d *Doing) error {
+	subject, err := d.Render(d.st.message)
+	if err != nil {
+		return err
+	}
+	// Tied to the record that started the flow: a lead or contact as whom it is with.
+	about := "what_id"
+	if d.object().Table == "person" {
+		about = "who_id"
+	}
+	values := map[string]any{"subject": subject, "due_date": d.e.Now().In(d.c.zone).AddDate(0, 0, int(d.st.Days)).Format(time.DateOnly), "owner_id": d.st.User, about: d.r.record}
+	owner := d.row["owner_id"]
+	switch {
+	case d.st.Round != 0:
+		if values["owner_id"], err = d.Taking(d.st.Round); err != nil {
+			return err
+		}
+	case d.st.Owner || d.st.Manager:
+		values["owner_id"], values["owner_team_id"] = owner, nil
+		if owner == nil {
+			values["owner_team_id"] = d.row["owner_team_id"]
+		} else if d.st.Manager {
+			if boss, err := managerOf(d.ctx, d.q, owner); err != nil {
+				return err
+			} else if boss != 0 {
+				values["owner_id"] = boss
+			}
+		}
+	}
+	to := "the team " + d.Team(num(values["owner_team_id"]))
+	if values["owner_id"] != nil {
+		to = d.User(num(values["owner_id"]))
+	}
+	d.Say("Would make the task "+subject+" for "+to, "Made the task "+subject+" for "+to)
+	return d.Make("task", values)
+}
+
+// taskLine is a task's day while it is open, and what it is about.
+func (e *Engine) taskLine(c *Catalog, v *Viewer) (due, about string) {
+	due, about = "NULL", "NULL"
+	task := c.objects["task"]
+	if e.Access.Field(v, task.Field("what_id")) != "hidden" {
+		about = fmt.Sprintf("(SELECT wr.name FROM task t JOIN record wr ON wr.id = coalesce(t.what_id, t.who_id) WHERE t.id = r.id AND wr.deleted_at IS NULL AND (%s) IS 1)", e.sel(c, v, c.objects["record"], false).whichever("wr"))
+	}
+	if e.Access.Field(v, task.Field("due_date")) != "hidden" {
+		due = "(SELECT t.due_date FROM task t WHERE t.id = r.id AND t.completed_at IS NULL)"
+	}
+	return due, about
+}
+
+// personNeeds holds a lead or a contact to the one thing a person needs: a name or an email,
+// either. A viewer the email is hidden from is not refused over it: that would tell them it is blank.
+func (e *Engine) personNeeds(_ context.Context, _ *sql.Tx, ch *Change) error {
+	if !ch.New && !ch.Changed("first_name") && !ch.Changed("last_name") && !ch.Changed("email") {
+		return nil
+	}
+	for _, name := range []string{"first_name", "last_name", "email"} {
+		if strings.TrimSpace(str(ch.Values[name])) != "" {
+			return nil
+		}
+	}
+	if f := ch.Object.Field("email"); !ch.New && f != nil && e.Access.Field(ch.Viewer, f) == "hidden" {
+		return nil
+	}
+	return refusingOn("first_name", i18n.T("record.person_needs_one", "Add a name or an email."))
+}
 
 // taskSteps are what every write of a task does: completed_at is set when its status comes
 // to mean closed, and emptied when it is opened again; and its account is worked out.

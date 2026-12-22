@@ -65,7 +65,7 @@ func (e *Engine) ReadThere(ctx context.Context, v *Viewer, id int64, address str
 	if err != nil || u.Scheme != "" || u.Host != "" || u.RawPath != "" || u.Fragment != "" || path.Clean(u.Path) != u.Path ||
 		!slices.ContainsFunc(rebuildReads[r.Kind], func(p string) bool { return strings.HasPrefix(u.Path, p) }) {
 		return nil, refusing(400, i18n.T("rebuild.read_where", "{system} is read here only where its automations, templates, forms and reports are: {where}.",
-			"system", vendorNames[r.Kind], "where", strings.Join(rebuildReads[r.Kind], ", ")))
+			"system", e.VendorName(r.Kind), "where", strings.Join(rebuildReads[r.Kind], ", ")))
 	}
 	p, err := e.puller(ctx, r)
 	if err != nil {

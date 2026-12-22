@@ -164,6 +164,14 @@ func (w *work) line(out *Filled, record int64, reason string, sources []string, 
 	return nil
 }
 
+// agents are what a person's own AI does with leads: enrichment, prospecting and its playbook.
+func (e *Engine) agents() {
+	e.Undone((*work).undone)
+	for _, name := range []string{"enrichment", "prospect", "playbook"} {
+		e.Signal(name, false)
+	}
+}
+
 // undone marks a line of history taken back: if it was a value an agent filled, its run's
 // page says so.
 func (w *work) undone(change int64) error {
@@ -554,11 +562,6 @@ func (e *Engine) undoDomains(ctx context.Context, v *Viewer, l lineRow, domains 
 		return nil
 	})
 	return n, err
-}
-
-func turnedDown(err error) bool {
-	e, ok := err.(*Error)
-	return ok && e.Status < 500
 }
 
 // TakeMatch fills a record, as the viewer, with what the agent found for the nth company it

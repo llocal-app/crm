@@ -205,20 +205,19 @@ func (w *work) tally(f *flow, o *Object, id int64, row map[string]any) (int, err
 	return n, err
 }
 
-// late starts the flows a case's promise calls for as the tick tells it warned or broke: once
-// for each promise.
-func (w *work) late(kase, timer int64, metric string, warning bool) error {
+// calls starts the flows an app's own trigger starts on a record, of those whose own fields fit:
+// each once for its key.
+func (w *work) calls(trigger string, o *Object, record int64, key string, cause map[string]any, fits func(own any) bool) error {
 	set, err := w.e.live(w.ctx)
-	if err != nil || len(set.late) == 0 {
+	if err != nil || len(set.called[trigger]) == 0 {
 		return err
 	}
-	o := w.c.objects["case"]
-	row, err := w.row(o, kase, "")
+	row, err := w.row(o, record, "")
 	if err != nil || row == nil {
 		return err
 	}
-	for _, f := range set.late {
-		if f.detail.Warning != warning || f.detail.Metric != "" && f.detail.Metric != metric {
+	for _, f := range set.called[trigger] {
+		if f.object != o || !fits(f.detail.Own) {
 			continue
 		}
 		if f.criteria != nil {
@@ -228,8 +227,7 @@ func (w *work) late(kase, timer int64, metric string, warning bool) error {
 				continue
 			}
 		}
-		key := fmt.Sprintf("sla:%d:%d:%s", f.id, timer, map[bool]string{true: "warning", false: "breach"}[warning])
-		if _, err := w.start(f.version, kase, 0, nil, cmp.Or(f.once(kase, w.e.Now(), w.c.zone), any(key)), "{}", map[string]any{"metric": metric, "warning": warning}); err != nil {
+		if _, err := w.start(f.version, record, 0, nil, cmp.Or(f.once(record, w.e.Now(), w.c.zone), any(fmt.Sprintf("%s:%d:%s", trigger, f.id, key))), "{}", cause); err != nil {
 			return err
 		}
 	}

@@ -3,7 +3,9 @@ package engine
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/binary"
 	"fmt"
 	"slices"
 	"strings"
@@ -461,4 +463,10 @@ func nullable(s string) any {
 		return nil
 	}
 	return s
+}
+
+// refKey is what an item is found by from its source's own id.
+func refKey(ref string) int64 {
+	sum := sha256.Sum256([]byte(ref))
+	return int64(binary.BigEndian.Uint64(sum[:8]))
 }

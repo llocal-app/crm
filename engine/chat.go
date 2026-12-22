@@ -32,8 +32,11 @@ var coldStart = ColdStart{Measured: 8918, On: "a container of 512 MB and one CPU
 // chats readies Slack's and Zoom's jobs, and Zoom's meetings following their events.
 func (e *Engine) chats() {
 	e.jobs["slack"], e.jobs["zoom_meetings"], e.jobs["zoom_event"] = e.slackJob, e.zoomMeetings, e.zoomFollow
+	e.JobWords(map[string]string{"slack": "Answering Slack", "zoom_meetings": "Reading finished Zoom meetings", "zoom_event": "Moving or cancelling a Zoom meeting with its event",
+		"slack_watch": "Listing the Slack conversations the app is in", "slack_read": "Reading a Slack conversation"})
 	e.slacks()
 	e.Before("event", e.zoomSteps)
+	e.Deleting("event", func(w *work, id int64) error { return e.followZoom(w.ctx, w.tx, id) })
 }
 
 // TestApp checks the company's Slack or Zoom app with the secrets pasted: who it is there,
@@ -206,72 +209,4 @@ func (e *Engine) slackTell(ctx context.Context, by *Viewer, flow int64, per stri
 		said += fmt.Sprintf(" (%d not in Slack)", missing)
 	}
 	return said, nil
-}
-
-// tellOutside does what a flow's tell step sends outside, before the step's transaction: the
-// card to a Slack channel, to the people named in Slack, and to a Teams channel.
-func (x *exec) tellOutside(ctx context.Context, st step, row map[string]any) (string, error) {
-	message, err := x.render(ctx, x.e.db, st.message, row)
-	if err != nil {
-		return "", err
-	}
-	object, record, name := "", int64(0), ""
-	if o := x.r.f.object; o != nil && row != nil {
-		object, record, name = o.Name, x.r.record, str(row["_name"])
-	}
-	var did []string
-	card := func() ([]any, error) {
-		if record == 0 {
-			return []any{map[string]any{"type": "section", "text": map[string]any{"type": "mrkdwn", "text": mrkdwn(message)}}}, nil
-		}
-		return x.e.cardFor(ctx, x.v, object, record, message)
-	}
-	if st.Slack != "" {
-		blocks, err := card()
-		if err != nil {
-			return "", err
-		}
-		a := alert{to: st.Slack, private: st.SlackPrivate, text: alertText(name, message), blocks: blocks, record: record, flow: x.r.f.id, by: x.v}
-		if st.SlackName != "" {
-			a.toName = "#" + st.SlackName
-		}
-		if held, err := x.e.held(ctx, a, st.OncePer); err != nil {
-			return "", err
-		} else if held {
-			did = append(did, "held back: posted to Slack within the "+st.OncePer)
-		} else if err := x.e.post(ctx, a); err != nil {
-			return "", err
-		} else {
-			did = append(did, "posted to Slack")
-		}
-	}
-	if st.InSlack {
-		people, err := x.whom(ctx, x.e.db, st, row)
-		if err != nil {
-			return "", err
-		}
-		var emails []string
-		for _, p := range people {
-			emails = append(emails, x.name(ctx, x.e.db, `SELECT email FROM _user WHERE id = ?`, p))
-		}
-		if record == 0 {
-			return "", refuse(400, "A message in Slack to people is about a record: start the flow on one.")
-		}
-		said, err := x.e.slackTell(ctx, x.v, x.r.f.id, st.OncePer, emails, message, object, record, name)
-		if err != nil {
-			return "", err
-		}
-		did = append(did, said)
-	}
-	if st.Teams != 0 {
-		link := ""
-		if record != 0 {
-			link = x.e.recordLink(object, record)
-		}
-		if err := x.e.teamsPost(ctx, st.Teams, message, name, link); err != nil {
-			return "", err
-		}
-		did = append(did, "posted to Teams")
-	}
-	return strings.Join(did, ", "), nil
 }

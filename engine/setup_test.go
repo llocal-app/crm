@@ -157,7 +157,7 @@ func TestAViewIsInTheCatalogBeforePagesAreTold(t *testing.T) {
 func TestEveryKindOfWorkIsNamed(t *testing.T) {
 	e := start(t)
 	for kind := range e.jobs {
-		if jobWords[kind] == "" {
+		if e.jobWords[kind] == "" {
 			t.Errorf("the work %s has no words", kind)
 		}
 	}

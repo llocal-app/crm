@@ -517,13 +517,22 @@ func (e *Engine) offer(ctx context.Context, b *supportBox, account int64, m Mess
 }
 
 // mails readies mail and calendars: their jobs, and events sent to their owners' calendars.
-func (e *Engine) mails(ctx context.Context) error {
+func (e *Engine) mails() {
+	e.StandIn = newStandIn()
 	e.Before("event", e.eventSteps)
-	e.jobs["sync_mail"], e.jobs["sync_calendar"], e.jobs["push_event"], e.jobs["booking_reminder"], e.jobs["sequence"] = e.syncMail, e.syncCalendar, e.pushEvent, e.remindBooking, e.runSequences
+	e.Deleting("event", func(w *work, id int64) error {
+		// An event taken off here comes off its owner's calendar too.
+		if w.v == nil || w.v.Through != "calendar" {
+			return e.Queue(w.ctx, w.tx, "cancel_event", fmt.Sprint(id), e.Now())
+		}
+		return nil
+	})
+	e.jobs["sync_mail"], e.jobs["sync_calendar"], e.jobs["push_event"], e.jobs["booking_reminder"] = e.syncMail, e.syncCalendar, e.pushEvent, e.remindBooking
 	e.jobs["cancel_event"] = e.cancelled
-	if err := e.captures(ctx); err != nil {
-		return err
-	}
-	_, err := e.db.ExecContext(ctx, `INSERT INTO job (kind, about, run_at) VALUES ('sequence', '', ?) ON CONFLICT (kind, about) DO NOTHING`, e.Now().Add(time.Minute).UTC().Format(stamp))
-	return err
+	e.JobWords(map[string]string{"sync_mail": "Reading a person's mailbox", "sync_calendar": "Reading a person's calendar", "push_event": "Sending an event to a calendar",
+		"cancel_event": "Taking an event off a calendar", "booking_reminder": "Reminding of a booked meeting", "sequence": "Sending sequences' steps"})
+	e.captures()
+	e.Signal("unfiled", true)
+	e.Signal("sequence", false)
+	e.Repeat("sequence", e.runSequences, e.in(time.Minute))
 }

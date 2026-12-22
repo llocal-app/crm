@@ -49,9 +49,14 @@ func (e *Engine) TimelineOf(ctx context.Context, v *Viewer, object string, id in
 		limit = 50
 	}
 	want := map[string]bool{}
+	every := slices.Clone(talkKinds)
+	for _, x := range e.comings {
+		every = append(every, x.Object)
+	}
+	every = append(every, "change")
 	for _, k := range kinds {
-		if !slices.Contains(talkKinds, k) && k != "task" && k != "event" && k != "change" {
-			return nil, refuse(400, "%q is no kind on a timeline: note, call, meeting, email, chat, sms, form, task, event or change.", k)
+		if !slices.Contains(every, k) {
+			return nil, refuse(400, "%q is no kind on a timeline: %s.", k, either(every))
 		}
 		want[k] = true
 	}
@@ -100,8 +105,8 @@ func (e *Engine) TimelineOf(ctx context.Context, v *Viewer, object string, id in
 	if found["item"], err = e.items(ctx, c, v, id, by["item"]); err != nil {
 		return nil, err
 	}
-	for _, kind := range []string{"task", "event"} {
-		if found[kind], err = e.byIDs(ctx, v, kind, by[kind]); err != nil {
+	for _, x := range e.comings {
+		if found[x.Object], err = e.byIDs(ctx, v, &x, by[x.Object]); err != nil {
 			return nil, err
 		}
 	}
@@ -127,21 +132,6 @@ func theirs(own bool) string {
 		return " AND l.reason <> 'account'"
 	}
 	return ""
-}
-
-// aboutOf is about, or with own only the tasks or events about the record itself.
-func aboutOf(table, rec string, own bool) string {
-	if own {
-		return fmt.Sprintf(`SELECT id FROM %s WHERE what_id = %s`, table, rec)
-	}
-	return about(table, rec)
-}
-
-// about is the tasks or events of a record: those about it, with it, of its account, or
-// linked to it as a second person or record.
-func about(table, rec string) string {
-	return fmt.Sprintf(`SELECT id FROM %[1]s WHERE what_id = %[2]s UNION SELECT id FROM %[1]s WHERE who_id = %[2]s UNION SELECT id FROM %[1]s WHERE account_id = %[2]s
-		UNION SELECT record_id FROM record_link WHERE related_id = %[2]s`, table, rec)
 }
 
 // pastSQL is the statement for a page of a timeline's past: each kind's newest, from its
@@ -175,27 +165,23 @@ func (e *Engine) pastSQL(c *Catalog, v *Viewer, o *Object, id int64, wants func(
 			WHERE i.kind IN (%s) AND CASE WHEN lc.private IS NOT NULL THEN lc.private = %d WHEN lc.ok IS 1 THEN 1 ELSE %s END`,
 			s.thread("c"), theirs(own), strings.Join(talk, ", "), s.v.self(), s.own("i"))+before("i.occurred_at", "item", "i.id")+tail)
 	}
-	for _, kind := range []string{"task", "event"} {
-		if !wants(kind) {
+	var along []string
+	for _, x := range e.comings {
+		if !wants(x.Object) {
 			continue
 		}
-		s := e.sel(c, v, c.objects[kind], false)
-		s.prefix = kind[:2]
+		s := e.sel(c, v, c.objects[x.Object], false)
+		s.prefix = x.Object
 		s.restrict(&Query{})
-		var at string
-		if kind == "task" {
-			at = s.column(s.root, c.objects[kind].byName["completed_at"])
-			s.where = append(s.where, at+" IS NOT NULL")
-		} else {
-			at = s.column(s.root, c.objects[kind].byName["start_at"])
-			s.where = append(s.where, s.column(s.root, c.objects[kind].byName["end_at"])+" < :moment")
-		}
-		s.where = append(s.where, "r.id IN ("+aboutOf(kind, ":rec", own)+")"+before(at, kind, "r.id"))
-		query, more := s.sql(fmt.Sprintf("'%s' AS source, %s AS at, r.id AS id", kind, at), tail)
+		at := s.col(x.At)
+		s.where = append(s.where, x.Over(s.col), "r.id IN ("+x.About(":rec", own)+")"+before(at, x.Object, "r.id"))
+		query, more := s.sql(fmt.Sprintf("'%s' AS source, %s AS at, r.id AS id", x.Object, at), tail)
 		arms, args = append(arms, query), append(args, more...)
+		if x.History != "" {
+			along = append(along, "'"+x.History+"'")
+		}
 	}
-	// A booked meeting moved or cancelled is a change of the record's, and a meeting's too.
-	if wants("change") || wants("event") {
+	if wants("change") || len(along) > 0 {
 		shown, only := []int64{0}, ""
 		for _, f := range o.Fields {
 			if e.Access.Field(v, f) != "hidden" {
@@ -203,7 +189,7 @@ func (e *Engine) pastSQL(c *Catalog, v *Viewer, o *Object, id int64, wants func(
 			}
 		}
 		if !wants("change") {
-			only = " AND h.event = 'meeting'"
+			only = " AND h.event IN (" + strings.Join(along, ", ") + ")"
 		}
 		arms = append(arms, fmt.Sprintf(`SELECT 'change' AS source, h.changed_at AS at, h.id AS id FROM field_history h WHERE h.record_id = :rec AND (h.field_id IS NULL OR h.field_id IN (%s))%s`,
 			ints(shown), only)+before("h.changed_at", "change", "h.id")+tail)
@@ -416,7 +402,7 @@ func (e *Engine) mailOf(ctx context.Context, v *Viewer, items map[int64]map[stri
 func (e *Engine) itemsSQL(c *Catalog, v *Viewer, rec int64, ids []int64) (string, []any) {
 	s := e.sel(c, v, c.objects["record"], false)
 	may := s.whichever("vr")
-	called := e.caseCalled(c, v, "vr")
+	called := e.calledBy(c, v, "vr")
 	return fmt.Sprintf(`SELECT i.id, i.kind, i.direction, i.is_public, i.occurred_at, nullif(coalesce(i.subject, c.subject), ''), i.body, i.duration_seconds, i.outcome,
 		i.created_by, u.name, i.created_through, i.updated_at, i.conversation_id, i.url, l.reason, vr.id, vr.object_id, `+called+`,
 		(SELECT json_group_array(json_object('id', m.user_id, 'name', mu.name)) FROM item_mention m JOIN _user mu ON mu.id = m.user_id WHERE m.item_id = i.id)
@@ -426,17 +412,31 @@ func (e *Engine) itemsSQL(c *Catalog, v *Viewer, rec int64, ids []int64) (string
 		WHERE i.id IN (%s)`, may, ints(ids)), append([]any{rec}, e.named(c, v)...)
 }
 
-// caseCalled is the name of the record aliased rec as a line names it: a case by what it is
-// about rather than its number, where the viewer may read its subject.
-func (e *Engine) caseCalled(c *Catalog, v *Viewer, rec string) string {
-	if o := c.objects["case"]; o != nil && o.Field("subject") != nil && e.Access.Field(v, o.Field("subject")) != "hidden" {
-		return fmt.Sprintf("coalesce((SELECT sc.subject FROM support_case sc WHERE sc.id = %[1]s.id), %[1]s.name)", rec)
+// title is the subject of the record aliased rec where its object names it by a number and the
+// viewer may read it, or "" where no object does.
+func (e *Engine) title(c *Catalog, v *Viewer, rec string) string {
+	var said []string
+	for _, o := range c.Objects {
+		if f := o.title(); f != nil && e.Access.Field(v, f) != "hidden" {
+			said = append(said, fmt.Sprintf("(SELECT s.%s FROM %s s WHERE s.id = %s.id)", ident(f.Column), ident(o.Table), rec))
+		}
+	}
+	if len(said) > 1 {
+		return "coalesce(" + strings.Join(said, ", ") + ")"
+	}
+	return strings.Join(said, "")
+}
+
+// calledBy is the record aliased rec as a line names it: by its subject, where a number is its name.
+func (e *Engine) calledBy(c *Catalog, v *Viewer, rec string) string {
+	if title := e.title(c, v, rec); title != "" {
+		return fmt.Sprintf("coalesce(%s, %s.name)", title, rec)
 	}
 	return rec + ".name"
 }
 
-// byIDs are tasks or events by id, read through the builder.
-func (e *Engine) byIDs(ctx context.Context, v *Viewer, object string, ids []int64) (map[int64]map[string]any, error) {
+// byIDs are records that lie on timelines, by id, read through the builder.
+func (e *Engine) byIDs(ctx context.Context, v *Viewer, x *Coming, ids []int64) (map[int64]map[string]any, error) {
 	out := map[int64]map[string]any{}
 	if len(ids) == 0 {
 		return out, nil
@@ -445,13 +445,12 @@ func (e *Engine) byIDs(ctx context.Context, v *Viewer, object string, ids []int6
 	for i, id := range ids {
 		in[i] = id
 	}
-	fields := map[string][]string{"task": TaskFields, "event": EventFields}[object]
-	page, err := e.List(ctx, v, Query{Object: object, Fields: fields, Filters: []Filter{{"id", "in", in}}, Limit: 200})
+	page, err := e.List(ctx, v, Query{Object: x.Object, Fields: x.Fields, Filters: []Filter{{"id", "in", in}}, Limit: 200})
 	if err != nil {
 		return nil, err
 	}
 	for _, r := range page.Records {
-		r["kind"] = object
+		r["kind"] = x.Object
 		out[r["id"].(int64)] = r
 	}
 	return out, nil
@@ -518,8 +517,7 @@ func (e *Engine) changes(ctx context.Context, c *Catalog, v *Viewer, o *Object, 
 	return out, err
 }
 
-// next is what is coming on a record: its open tasks, by due date with the overdue first and
-// those with no date last, and its events still to come, by start; 50 of each at most.
+// next is what is coming on a record, by day; 50 of each object at most.
 func (e *Engine) next(ctx context.Context, c *Catalog, v *Viewer, rec int64, wants func(string) bool, own bool) ([]map[string]any, error) {
 	out := []map[string]any{}
 	zone := c.zone
@@ -530,12 +528,12 @@ func (e *Engine) next(ctx context.Context, c *Catalog, v *Viewer, rec int64, wan
 		}
 	}
 	today := e.Now().In(zone).Format(time.DateOnly)
-	var tasks, events []map[string]any
-	for _, kind := range []string{"task", "event"} {
-		if !wants(kind) {
+	ahead := make([][]map[string]any, len(e.comings))
+	for i, x := range e.comings {
+		if !wants(x.Object) {
 			continue
 		}
-		query, args := e.nextSQL(c, v, kind, rec, own)
+		query, args := e.nextSQL(c, v, &x, rec, own)
 		var ids []int64
 		if err := each(ctx, e.db, query, args, func(rows *sql.Rows) error {
 			var id int64
@@ -545,54 +543,39 @@ func (e *Engine) next(ctx context.Context, c *Catalog, v *Viewer, rec int64, wan
 		}); err != nil {
 			return nil, err
 		}
-		found, err := e.byIDs(ctx, v, kind, ids)
+		found, err := e.byIDs(ctx, v, &x, ids)
 		if err != nil {
 			return nil, err
 		}
 		for _, id := range ids {
 			if one := found[id]; one != nil {
-				if kind == "task" {
-					one["overdue"] = one["due_date"] != nil && str(one["due_date"]) < today
-					tasks = append(tasks, one)
-				} else {
-					events = append(events, one)
+				if x.Dress != nil {
+					x.Dress(one, today)
 				}
+				ahead[i] = append(ahead[i], one)
 			}
 		}
 	}
-	// Merged by day: a task on the day of an event comes before it.
-	day := func(one map[string]any) string {
-		if one["kind"] == "task" {
-			return cmp.Or(str(one["due_date"]), "9999")
+	for {
+		first := -1
+		for i, x := range e.comings {
+			if len(ahead[i]) > 0 && (first < 0 || x.Day(ahead[i][0], zone) < e.comings[first].Day(ahead[first][0], zone)) {
+				first = i
+			}
 		}
-		at, _ := time.Parse(stamp, str(one["start_at"]))
-		return at.In(zone).Format(time.DateOnly) + "~"
-	}
-	for len(tasks) > 0 || len(events) > 0 {
-		if len(events) == 0 || len(tasks) > 0 && day(tasks[0]) <= day(events[0]) {
-			out, tasks = append(out, tasks[0]), tasks[1:]
-		} else {
-			out, events = append(out, events[0]), events[1:]
+		if first < 0 {
+			return out, nil
 		}
+		out, ahead[first] = append(out, ahead[first][0]), ahead[first][1:]
 	}
-	return out, nil
 }
 
-// nextSQL is the statement for a record's open tasks, or its events to come: their ids, in order.
-func (e *Engine) nextSQL(c *Catalog, v *Viewer, kind string, rec int64, own bool) (string, []any) {
-	o := c.objects[kind]
-	s := e.sel(c, v, o, false)
+// nextSQL is the statement for a record's records to come of one object: their ids, in order.
+func (e *Engine) nextSQL(c *Catalog, v *Viewer, x *Coming, rec int64, own bool) (string, []any) {
+	s := e.sel(c, v, c.objects[x.Object], false)
 	s.restrict(&Query{})
-	var order string
-	if kind == "task" {
-		order = s.column(s.root, o.byName["due_date"])
-		s.where = append(s.where, s.column(s.root, o.byName["completed_at"])+" IS NULL")
-		order = order + " IS NULL, " + order
-	} else {
-		order = s.column(s.root, o.byName["start_at"])
-		s.where = append(s.where, s.column(s.root, o.byName["end_at"])+" >= :moment")
-	}
-	s.where = append(s.where, "r.id IN ("+aboutOf(kind, ":rec", own)+")")
+	order := x.Order(s.col)
+	s.where = append(s.where, x.Ahead(s.col), "r.id IN ("+x.About(":rec", own)+")")
 	query, args := s.sql("r.id", " ORDER BY "+order+", r.id LIMIT 50")
 	return query, append(args, sql.Named("rec", rec), sql.Named("moment", e.now()))
 }
@@ -620,6 +603,11 @@ func (e *Engine) Undo(ctx context.Context, v *Viewer, object string, id, change 
 		if err := w.update(object, id, map[string]any{f.Name: old}, map[string]any{f.Name: now}); err != nil {
 			return err
 		}
-		return w.undone(change)
+		for _, do := range w.e.undone {
+			if err := do(w, change); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 }

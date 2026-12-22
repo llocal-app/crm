@@ -66,11 +66,6 @@ var scopes = map[string][]string{
 	"microsoft": {"openid", "email", "offline_access", "User.Read", "Mail.ReadWrite", "Mail.Send", "Calendars.ReadWrite"},
 }
 
-// rateLimited is a provider asking the CRM to wait: the slice stops, and starts again then.
-type rateLimited struct{ after time.Duration }
-
-func (r *rateLimited) Error() string { return fmt.Sprintf("asked to wait %s", r.after) }
-
 // errGone is a position the provider no longer knows: start again from now.
 var errGone = errors.New("the position is too old")
 

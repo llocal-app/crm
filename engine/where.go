@@ -40,3 +40,8 @@ func (e *Engine) ItemPage(ctx context.Context, v *Viewer, item int64) (string, e
 	}
 	return e.PageOf(ctx, v, record)
 }
+
+func turnedDown(err error) bool {
+	e, ok := err.(*Error)
+	return ok && e.Status < 500
+}

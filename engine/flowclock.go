@@ -156,22 +156,10 @@ func (e *Engine) trimRuns(ctx context.Context, j *Job) error {
 	return err
 }
 
-// Submitted starts the flows a form's submission calls for, in the transaction that keeps
+// FormFlows starts the flows a form's submission calls for, in the transaction that keeps
 // it: the record it made or matched.
-func (e *Engine) Submitted(ctx context.Context, form, record int64) error {
+func (e *Engine) FormFlows(ctx context.Context, form, record int64) error {
 	c := e.Catalog()
-	// A case the form left with its team is given out there, as a flow's Assign in turn does.
-	if err := e.write(ctx, &Viewer{Admin: true, Through: "form"}, func(w *work) error {
-		var team int64
-		if err := w.tx.QueryRowContext(w.ctx, `SELECT f.owner_team_id FROM form f JOIN record r ON r.id = ?1 WHERE f.id = ?2 AND f.object_id = ?3 AND r.owner_id IS NULL AND r.owner_team_id = f.owner_team_id`,
-			record, form, c.objects["case"].ID).Scan(&team); err != nil {
-			return ignore(err, sql.ErrNoRows)
-		}
-		_, _, err := w.give(record, team, "turn", turn{form: form})
-		return err
-	}); err != nil {
-		return err
-	}
 	return e.write(ctx, nil, func(w *work) error {
 		var found []struct{ id, number int64 }
 		err := each(w.ctx, w.tx, `SELECT f.id, v.number FROM flow f JOIN flow_version v ON v.id = f.version_id WHERE f.is_active = 1 AND v.trigger_kind = 'form'

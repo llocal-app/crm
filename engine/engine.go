@@ -44,11 +44,9 @@ type Engine struct {
 	Hosts map[string]string
 	// key seals stored secrets and signs customers' links: SetKey.
 	key []byte
-	// StandIn is the mailbox system the tests and the demo connect support mailboxes to.
-	StandIn *StandIn
+	crm
 
-	before map[string][]func(context.Context, *sql.Tx, *Change) error
-	jobs   map[string]func(context.Context, *Job) error
+	registry
 	// flows are the live versions of the flows switched on: nil until read again.
 	flows atomic.Pointer[flowSet]
 	// outside is how a flow calls an address outside: public ones only.
@@ -57,11 +55,6 @@ type Engine struct {
 	// what a pull trusts, nil for the system's roots (pull.go).
 	hosts   func(vendor, host string) bool
 	pullTLS *tls.Config
-	// read is each published version of an article as the help center reads it, by its id: a
-	// version never changes, so its sanitized body and plain words are worked out once.
-	read sync.Map
-	// tallies are the numbers kept up in every write (a lead's score).
-	tallies []tally
 	// sameRows are the duplicate rules, as stored (same.go).
 	sameRows atomic.Pointer[[]*sameRow]
 }
@@ -135,6 +128,12 @@ type Error struct {
 
 type FieldError struct{ Field, Text string }
 
+// Named is a thing of Setup by its id and name.
+type Named struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
 func (e *Error) Error() string {
 	if len(e.Fields) == 0 {
 		return e.Text
@@ -171,40 +170,27 @@ func refuse(status int, format string, args ...any) *Error {
 
 const stamp = "2006-01-02T15:04:05Z"
 
-// Open reads the catalog, makes whatever it names and the file lacks, and is then ready.
-// It runs after the kit's migrations and before the first request. Its clock is the CRM's
-// from the first job it queues.
-func Open(ctx context.Context, db *sql.DB, now func() time.Time) (*Engine, error) {
-	e := &Engine{db: db, Access: rules{}, Changed: func(...Event) {}, Now: now, sleep: time.Sleep, StandIn: newStandIn(),
-		before: map[string][]func(context.Context, *sql.Tx, *Change) error{}}
+// open makes the engine with its own parts and then the app's, each of which registers what it
+// adds; reads the catalog, does what the parts start with, makes whatever the catalog names and
+// the file lacks, and is then ready. It runs after the kit's migrations and before the first
+// request. Its clock is the app's from the first job it queues.
+func open(ctx context.Context, db *sql.DB, now func() time.Time, parts ...func(*Engine)) (*Engine, error) {
+	e := &Engine{db: db, Access: rules{}, Changed: func(...Event) {}, Now: now, sleep: time.Sleep, outside: public, registry: newRegistry()}
 	e.jobs = map[string]func(context.Context, *Job) error{
 		"index": e.makeIndex, "drop_field": e.dropField, "drop_object": e.dropObject, "purge_bin": e.purgeBin, "reindex": e.reindex, "hand_on": e.handOn,
+	}
+	e.hosts = e.vendorHost
+	for _, part := range append([]func(*Engine){(*Engine).bell, (*Engine).automation, (*Engine).imports, (*Engine).sames}, parts...) {
+		part(e)
 	}
 	if err := e.load(ctx); err != nil {
 		return nil, err
 	}
-	if err := e.activities(ctx); err != nil {
-		return nil, err
+	for _, start := range e.starts {
+		if err := start(ctx); err != nil {
+			return nil, err
+		}
 	}
-	if err := e.automation(ctx); err != nil {
-		return nil, err
-	}
-	if err := e.services(ctx); err != nil {
-		return nil, err
-	}
-	if err := e.mails(ctx); err != nil {
-		return nil, err
-	}
-	e.chats()
-	e.imports(ctx)
-	e.pulls()
-	if err := e.sames(ctx); err != nil {
-		return nil, err
-	}
-	if err := e.quotes(ctx); err != nil {
-		return nil, err
-	}
-	e.hosts = vendorHost
 	made, err := e.Reconcile(ctx)
 	if err != nil {
 		return nil, err
@@ -219,18 +205,14 @@ func Open(ctx context.Context, db *sql.DB, now func() time.Time) (*Engine, error
 	return e, err
 }
 
+// Start adds what a part does once the catalog is read, before the engine is ready.
+func (e *Engine) Start(do func(context.Context) error) { e.starts = append(e.starts, do) }
+
 // Catalog is the catalog as it is now. What it returns is never changed: a change in Setup
 // puts a new one in its place.
 func (e *Engine) Catalog() *Catalog { return e.catalog.Load() }
 
 func (e *Engine) now() string { return e.Now().UTC().Format(stamp) }
-
-// Before adds a step to every create and change of an object's records, run inside the
-// write's transaction once the record's id is known and before its row is written: what the
-// object does that no other does.
-func (e *Engine) Before(object string, step func(context.Context, *sql.Tx, *Change) error) {
-	e.before[object] = append(e.before[object], step)
-}
 
 // queryer is the database or a transaction on it.
 type queryer interface {
@@ -265,3 +247,6 @@ func ints(ids []int64) string {
 	}
 	return strings.Join(parts, ", ")
 }
+
+// Address is where a page of the CRM is, whole: /company-data/4 as https://crm.acme.llocal.app/company-data/4.
+func (e *Engine) Address(path string) string { return strings.TrimSuffix(e.URL, "/") + path }

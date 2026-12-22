@@ -601,6 +601,8 @@ func cdn(t *testing.T, e *Engine) *fake {
 // The hosts a pull may call, and a file's body may come from: each system's own, never one
 // that only ends like it.
 func TestOnlyTheSystemsOwnHosts(t *testing.T) {
+	e := &Engine{registry: newRegistry()}
+	e.systems()
 	for _, c := range []struct {
 		vendor, host string
 		ok           bool
@@ -608,7 +610,7 @@ func TestOnlyTheSystemsOwnHosts(t *testing.T) {
 		{"hubspot", "api.hubapi.com", true}, {"hubspot", "api.hubapi.com.evil.example", false}, {"zendesk", "acme.zendesk.com", true}, {"zendesk", "a.b.zendesk.com", false},
 		{"zendesk-files", "acme.zdusercontent.com", true}, {"zendesk-files", "evil.example.com", false}, {"zendesk-files", "zdusercontent.com.evil.example", false},
 		{"hubspot-files", "f.hubspotusercontent-na1.net", true}, {"hubspot-files", "hubspotusercontent-na1.net.evil.example", false}} {
-		if vendorHost(c.vendor, c.host) != c.ok {
+		if e.vendorHost(c.vendor, c.host) != c.ok {
 			t.Errorf("%s %s: %v", c.vendor, c.host, !c.ok)
 		}
 	}

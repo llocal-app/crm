@@ -13,7 +13,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"sync"
 	"syscall"
@@ -200,7 +199,8 @@ type quiet struct{}
 
 func hushed(ctx context.Context) bool { return ctx.Value(quiet{}) != nil }
 
-func (e *Engine) imports(ctx context.Context) {
+func (e *Engine) imports() {
+	e.jobs["import_pull"] = e.pullJob
 	e.jobs["import_stage"], e.jobs["import_load"], e.jobs["import_undo"], e.jobs["import_owners"] = e.stageJob, e.loadJob, e.undoJob, e.ownersJob
 	// A week after a move, its upload and staging go: what it made stays, with its keys.
 	e.jobs["import_tidy"] = func(_ context.Context, j *Job) error {
@@ -210,9 +210,6 @@ func (e *Engine) imports(ctx context.Context) {
 		j.Done = true
 		return nil
 	}
-	jobWords["import_tidy"] = "Removing an import's upload"
-	jobWords["import_stage"], jobWords["import_load"], jobWords["import_undo"], jobWords["import_owners"] =
-		"Reading an import", "Loading an import", "Undoing an import", "Giving imported records to people who joined"
 }
 
 func (e *Engine) importFile(id int64, ext string) string {
@@ -617,8 +614,8 @@ func (e *Engine) source(r *ImportRun) (bundle.Source, *bundle.Bundle, func(), er
 		return nil, nil, nil, err
 	}
 	closer := func() { f.Close() }
-	if r.Kind == "salesforce" {
-		x, err := bundle.SalesforceExport(f, info.Size())
+	if v := e.vendor(r.Kind); v != nil && v.Read != nil {
+		x, err := v.Read(f, info.Size())
 		if err != nil {
 			closer()
 			return nil, nil, nil, err
@@ -628,14 +625,21 @@ func (e *Engine) source(r *ImportRun) (bundle.Source, *bundle.Bundle, func(), er
 	if r.Kind == "bundle" || r.Kind == "sample" {
 		b, err := bundle.Read(f, info.Size())
 		if err != nil {
-			// A zip of CSV files with no manifest is Salesforce's own Data Export.
-			if x, xerr := bundle.SalesforceExport(f, info.Size()); xerr == nil {
-				return x, nil, closer, nil
+			neither := "not"
+			for _, v := range e.vendors {
+				if v.Read == nil {
+					continue
+				}
+				if x, err := v.Read(f, info.Size()); err == nil {
+					r.Kind = v.Kind
+					return x, nil, closer, nil
+				}
+				neither = "neither " + v.Export + " nor"
 			}
 			closer()
 			// A zip that is neither is most often the right files in a folder, or the wrong zip.
 			if errors.Is(err, bundle.NoManifest) {
-				err = refuse(400, "This zip is neither Salesforce’s Data Export nor a bundle from a CRM’s Export: it has no CSV files at its top, and nothing that says what it holds. If the CSV files are inside a folder, zip the files themselves, not the folder, and send that.")
+				err = refuse(400, "This zip is %s a bundle from a CRM’s Export: it has no CSV files at its top, and nothing that says what it holds. If the CSV files are inside a folder, zip the files themselves, not the folder, and send that.", neither)
 			}
 			return nil, nil, nil, err
 		}
@@ -696,20 +700,17 @@ func (e *Engine) stageJob(ctx context.Context, j *Job) error {
 		if err != nil {
 			return err
 		}
-		kind := r.Kind
-		if _, export := src.(*bundle.Export); export {
-			kind = "salesforce"
-			// Salesforce names a Data Export by its org (WE_00D…_1.zip), and its Organization.csv
-			// says it too: two orgs' exports are two sources, whose ids may read the same. One
-			// that says neither is a source of its own, unless the person says whose it is.
-			if org := exportOrg.FindStringSubmatch(r.Name); org != nil {
-				m.Source = "salesforce:" + org[1]
-			} else if m.Source == "salesforce:export" {
-				m.Source = ownExport(sum)
+		// Two companies' exports from one system are two sources, whose ids may read the same. One
+		// that doesn't say whose it is is a source of its own, unless the person says.
+		if v := e.vendor(r.Kind); v != nil {
+			if org := v.Org(r.Name); org != "" {
+				m.Source = r.Kind + ":" + org
+			} else if m.Source == r.Kind+":export" {
+				m.Source = ownExport(r.Kind, sum)
 			}
 		}
 		raw, _ := json.Marshal(m)
-		if _, err := e.db.ExecContext(ctx, `UPDATE import_run SET manifest = ?, source = ?, kind = ?, summary = json_set(summary, '$.file', ?) WHERE id = ?`, string(raw), m.Source, kind, sum, id); err != nil {
+		if _, err := e.db.ExecContext(ctx, `UPDATE import_run SET manifest = ?, source = ?, kind = ?, summary = json_set(summary, '$.file', ?) WHERE id = ?`, string(raw), m.Source, r.Kind, sum, id); err != nil {
 			return err
 		}
 	}
@@ -775,11 +776,6 @@ func (e *Engine) stageJob(ctx context.Context, j *Job) error {
 	_, err = e.db.ExecContext(ctx, `UPDATE import_run SET state = 'mapping' WHERE id = ? AND state = 'receiving'`, id)
 	return err
 }
-
-// ownExport is the source of an export that does not say which org it is of: its file alone.
-func ownExport(sum string) string { return "salesforce:file:" + sum }
-
-var exportOrg = regexp.MustCompile(`^WE_(00D[A-Za-z0-9]+)_\d+`)
 
 // fileSum is what an upload's content hashes to, short.
 func (e *Engine) fileSum(id int64) (string, error) {

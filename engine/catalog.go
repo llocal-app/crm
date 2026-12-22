@@ -32,6 +32,8 @@ type Catalog struct {
 	ordered map[string]bool
 	// gone are the fields in Setup's bin.
 	gone []*Field
+	// words are what other systems call its objects and fields.
+	words *Words
 	// roles are those object_access has rows for: every role but Admin, who needs none.
 	roles []string
 }
@@ -91,6 +93,7 @@ type Object struct {
 	byName  map[string]*Field
 	rollups []*Field // the roll-ups, on other objects, over this one's records
 	access  map[string]Rights
+	over    *Field // its trait's: the time that says a record is history
 }
 
 type Related struct {
@@ -310,7 +313,7 @@ func table(ctx context.Context, q queryer, query string, args ...any) ([]map[str
 
 // load reads the catalog and puts it in place.
 func (e *Engine) load(ctx context.Context) error {
-	c := &Catalog{objects: map[string]*Object{}, byID: map[int64]*Object{}, fields: map[int64]*Field{}, stages: map[int64]*Stage{}}
+	c := &Catalog{objects: map[string]*Object{}, byID: map[int64]*Object{}, fields: map[int64]*Field{}, stages: map[int64]*Stage{}, words: &e.words}
 	db := e.db
 
 	rows, err := table(ctx, db, `SELECT name, currency, currency_digits, time_zone, fiscal_year_month, language, languages, coalesce(week_start, 0) AS week_start, tax_rate,
@@ -369,9 +372,7 @@ func (e *Engine) load(ctx context.Context) error {
 		if f.lookup != nil {
 			f.Lookup = f.lookup.Name
 		}
-		if businessTime[f.ID] {
-			f.Unit = "business_minutes"
-		}
+		f.Unit = e.units[f.object.Name+"."+f.Name]
 		if f.Type == "stage" {
 			f.lookup = c.stage
 		}
@@ -580,6 +581,7 @@ func (e *Engine) load(ctx context.Context) error {
 		}
 	}
 	for _, o := range c.Objects {
+		o.over = o.byName[e.traits[o.Name].Over]
 		slices.SortStableFunc(o.Related, func(a, b Related) int {
 			return cmp.Compare(cmp.Or(place[c.objects[a.Object]], 1000), cmp.Or(place[c.objects[b.Object]], 1000))
 		})
