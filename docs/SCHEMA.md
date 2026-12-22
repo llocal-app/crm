@@ -2878,6 +2878,10 @@ CREATE INDEX flow_line_record ON flow_line (record_id) WHERE record_id IS NOT NU
 - **By hand**: whoever may change the record, and is an Admin or holds a role of `run_by`,
   starts the live version on up to 250 records at once; `started_by` is them, `cause`
   `{"hand": true}`, its criteria still asked, and `runs` still kept.
+- **By a machine**: a key or an inbound address is not whoever made it. `started_by` is null and
+  `cause` names it (`{"by": "key:3", "by_name": "API: Till"}`). A flow that acts as whoever set it
+  off acts as that key or address, with the role it has then, and a change an Ask held is made as
+  it too. One revoked or removed since is refused.
 - **A wait** is the run set to `waiting` with `wake_at`, and a `job` (`flow_run`, about the
   run's id) with `run_at` at the same time. Both are rows, so a restart loses nothing.
 - **A flow's own writes do not start it again**: the engine passes the run along with each

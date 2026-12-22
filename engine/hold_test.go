@@ -136,6 +136,26 @@ func TestTheApproverMakesTheirOwnChange(t *testing.T) {
 		t.Errorf("something waits: %+v", p)
 	}
 
+	// A key Cy made is not Cy: its change waits, and once approved is made as the key, if it is still let in.
+	keyID, key := must2(e.MakeKey(ctx, &base.Viewer{ID: 3, Name: "Cy Marsh", Admin: true}, "Till", "admin"))(t)
+	till, _, err := e.Holder(ctx, key)
+	ok(t, err)
+	for i, stands := range []string{"Closed Won", "Negotiation/Review"} {
+		sold := must(e.Create(ctx, ben, "opportunity", map[string]any{"name": fmt.Sprint("Till ", i), "amount": 9_000_000, "close_date": "2027-01-31", "stage_id": "Negotiation/Review"}))(t)
+		ok(t, e.Update(ctx, till, "opportunity", sold, map[string]any{"stage_id": "Closed Won"}, nil))
+		p := must(e.Pending(ctx, ana, "opportunity", sold))(t)
+		if p == nil || p.RequestedBy != nil || *p.ByName != "API: Till" {
+			t.Fatalf("what a key asks: %+v", p)
+		}
+		if i == 1 {
+			ok(t, e.RevokeKey(ctx, ana, keyID))
+		}
+		ok(t, e.Decide(ctx, cy, p.ID, true, ""))
+		if got := e.Catalog().StageByID[base.Num(must(e.Get(ctx, ana, "opportunity", sold, []string{"stage_id"}))(t)["stage_id"])].Name; got != stands {
+			t.Errorf("a key's change, approved: %s; want %s", got, stands)
+		}
+	}
+
 	e.switched(t, base.FlowSpec{Name: "New deals need Cy", Object: "opportunity", Trigger: "made", Steps: []base.Step{{Do: "ask", User: 3, Message: "A new deal"}}})
 	made := must(e.Create(ctx, ben, "opportunity", map[string]any{"name": "Fresh", "close_date": "2027-01-31"}))(t)
 	e.drain(t)

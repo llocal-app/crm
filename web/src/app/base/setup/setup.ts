@@ -42,6 +42,7 @@ interface Got {
       <p class="allok"><app-i m="done" [s]="16" [b]="true" />{{ t('setup.needs_nothing', 'Nothing needs you') }}</p>
     }
     <div class="su">
+      <ng-container *ngComponentOutlet="own.leads ?? null" />
       <section class="card su-t su-ag" [class.all]="agentDone() === g.agent?.steps?.length">
         <h2><a routerLink="/setup/agent"><app-i m="agent" [s]="18" />{{ t('agent.title', 'Bring your agent') }}</a></h2>
         <div class="su-p">
@@ -56,7 +57,7 @@ interface Got {
         </div>
       </section>
 
-      <section class="card su-t wide-p">
+      <section class="card su-t wide-p" [class.later]="own.later?.includes('objects')">
         <h2><a routerLink="/setup/objects"><app-i m="objects" [s]="18" />{{ t('setup.page.objects', 'Object Manager') }}</a></h2>
         <div class="su-p">
           @if (api.cat()) {
@@ -151,7 +152,7 @@ interface Got {
 
       <ng-container *ngComponentOutlet="own.tiles['storage'] ?? null" />
 
-      @defer (on idle) {<app-setup-same-tile />}
+      @defer (on idle) {<app-setup-same-tile [class.later]="own.later?.includes('same')" />}
 
       <section class="card su-t">
         <h2><a routerLink="/setup/company"><app-i m="company" [s]="18" />{{ t('setup.page.company', 'Company') }}</a></h2>

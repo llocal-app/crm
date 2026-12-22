@@ -243,12 +243,14 @@ func (s *Select) follow(n *node, f *Field) *node {
 	if m := s.nodes[key]; m != nil {
 		return m
 	}
+	// Reading the column may join a record too, which takes the next name.
+	at := s.column(n, f)
 	a := fmt.Sprintf("j%d", len(s.nodes)+1)
 	m := &node{o: f.Target, rec: a, tbl: a + "t", path: n.path + f.Name + "."}
-	on := fmt.Sprintf("LEFT JOIN record %s ON %[1]s.id = %s AND %[1]s.deleted_at IS NULL", a, s.column(n, f))
+	on := fmt.Sprintf("LEFT JOIN record %s ON %[1]s.id = %s AND %[1]s.deleted_at IS NULL", a, at)
 	if f.Target.Kind == "kit" {
 		m.tbl, m.joined = a, true
-		on = fmt.Sprintf("LEFT JOIN %s %s ON %[2]s.id = %s", Ident(f.Target.Table), a, s.column(n, f))
+		on = fmt.Sprintf("LEFT JOIN %s %s ON %[2]s.id = %s", Ident(f.Target.Table), a, at)
 	} else if t := s.Test(f.Target, a, false); t != "" {
 		on += " AND " + t
 	}
@@ -259,9 +261,16 @@ func (s *Select) follow(n *node, f *Field) *node {
 func (s *Select) path(p string) (string, *Field, error) {
 	n, f, x, err := s.find(p)
 	if err == nil && s.guarded(f) {
-		x = s.follow(n, f).rec + ".id"
+		x = s.shown(n, f)
 	}
 	return x, f, err
+}
+
+func (s *Select) shown(n *node, f *Field) string {
+	if s.guarded(f) {
+		return s.follow(n, f).rec + ".id"
+	}
+	return s.value(n, f)
 }
 
 func (s *Select) find(p string) (*node, *Field, string, error) {
@@ -292,7 +301,7 @@ func (s *Select) find(p string) (*node, *Field, string, error) {
 		case f.As() == "picklist" && i == len(parts)-2 && parts[i+1] == "position":
 			return n, positionField, s.position(n, f), nil
 		case i == len(parts)-2 && parts[i+1] == "blank":
-			return n, blankField, "(" + s.value(n, f) + " IS NULL)", nil
+			return n, blankField, "(" + s.shown(n, f) + " IS NULL)", nil
 		case f.Target == nil:
 			return nil, nil, "", Refusing(400, i18n.T("query.not_lookup", "{field} is not a lookup, so nothing follows it in {path}.", "field", f.Label, "path", p))
 		case i == 2:

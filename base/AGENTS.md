@@ -107,18 +107,20 @@ e.Scope("berth", func(s *engine.Select, rec string, act engine.Act) string {
 	if s.Viewer().Admin {
 		return ""
 	}
-	return fmt.Sprintf("EXISTS (SELECT 1 FROM crew c WHERE c.berth_id = %s.id AND c.user_id = %d)", rec, s.Viewer().ID)
+	return fmt.Sprintf("EXISTS (SELECT 1 FROM crew c WHERE c.berth_id = %s.id AND c.user_id = %d)", rec, s.Viewer().Self())
 })
 ```
 
 - It is SQL over the record called `rec`, `""` for every one and `"0"` for none, asked for each act: `ToRead`, `ToMake`,
   `ToChange`, `ToOrder`, `ToDelete`. Every list, count, search, report, link and tool has it in its query. What is made is
-  held to `ToMake` once it is written, so its own fields may decide. `s.DB()` reads what the write it is in has changed.
+  held to `ToMake` once it is written, so its own fields may decide. A change is asked for on what stood before it: where a
+  field decides who may, a `Before` refuses the change or asks again. `s.DB()` reads what the write it is in has changed.
 - Only the statement's own list is `s.Lists("berth", rec)`: there `s.Col("name")` is a column of the record, and `s.Narrow()`
   says few are found by the condition, so the list starts from them.
 - A lookup to a record of such an object the viewer can't read is blank, by whatever road.
 - `"file"`, `"item"` (a note) and `"follower"` take one too, over the row, for who adds, changes and removes them.
-- `e.Many` may refuse changing several records at once. A machine's key is `Viewer.Key`, beside whoever made it.
+- `e.Many` may refuse changing several records at once. A machine's key is `Viewer.Key`. A key or an
+  inbound address (`Viewer.Machine`) writes under the id of whoever made it and is nobody: `v.Self()` is 0.
 
 ## Flows
 
@@ -220,7 +222,7 @@ In an app's engine:
   it is written, struck once the record is over;
 - `e.KeptTo(engine.Teams, engine.Roles(titles))` lets a note be kept to a team or a role the writer is
   in, or to an `Audience` of the app's own, the same as things are shared with; `Among` is told the record the note
-  is on. Every road reads the one rule in `engine/kept.go`; whoever wrote it reads it, an admin doesn't;
+  is on, and `Offered` leaves out what its writer may not keep to. Every road reads the one rule in `engine/kept.go`; whoever wrote it reads it, an admin doesn't;
 - a write that takes words takes a `Prose`, and `w.Reads(prose)` gives its plain words and its document.
   `w.Note` does all of it; a kind of item an app writes itself calls `w.Takes(item, reading, …)` after.
 
@@ -285,7 +287,8 @@ that needs it, so the first load carries none.
 | `same` | `same` | what a merge shows, and which rules may merge alone |
 | `setup` | `setup`, `stages`, `flows`, `agent`, `move` | Setup's order, tiles and words, an object's stages, a flow's own steps and triggers, the agent's lines, the systems a move comes from |
 
-`same`, `setup`, `flows`, `agent` and `move` are for the whole app, and each needs its `'*'`.
+`same`, `setup`, `flows`, `agent` and `move` are for the whole app, and each needs its `'*'`. An app without `same` merges nothing:
+its server says `a.Without("/api/same", "POST /api/records/{object}/{id}/merge")`, and its manifest leaves out `duplicates`.
 
 ## An app's server
 
@@ -303,7 +306,7 @@ A part takes the `App` before the shared routes are made, and gives it what is t
 - a route, `a.Get(path, a.As(func(v, r) (any, error)))` or `a.Stream` for a download, and `a.Tool(route, …)`
   beside it. An app's own route, or its own tool on a route, stands in for the shared one; `a.Adds(tool, …)`
   adds words and arguments to a shared tool, and `a.Alias` gives one an old name;
-- `a.Without(route, …)`, the shared routes an app has no use for, and their tools;
+- `a.Without(route, …)`, the shared routes an app has no use for, or all that start with a path, and their tools;
 - `a.Places` and `a.Elsewhere` for "Search or go to", `a.Seen` for where a person sees what a tool did;
 - `a.Machines(routes…)`, which of its routes a machine's key may call under `/api/v1`;
 - `a.Setting`, one of a person's own settings; `a.Staged(objects…)`, whose stages ask for what they need;

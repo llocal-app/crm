@@ -222,7 +222,7 @@ func TestANoteKeptToATeam(t *testing.T) {
 	}
 
 	must(e.DeleteActivity(ctx, ada, item))
-	for road, got := range map[string]any{"the bin": first(e.BinnedActivities(ctx, cal)), "its files once deleted": first(e.Files(ctx, cal, "boat", boat)), "restoring it": e.RestoreActivity(ctx, cal, item) == nil} {
+	for road, got := range map[string]any{"the bin": first(e.BinnedActivities(ctx, cal)), "its files once deleted": first(e.Files(ctx, cal, "boat", boat)), "restoring it": e.RestoreActivity(ctx, cal, item) == nil, "removing its picture": e.RemoveFile(ctx, cal, picture.ID) == nil} {
 		if text := asJSON(got); strings.Contains(text, "keel") || strings.Contains(text, "rot") || text == "true" {
 			t.Errorf("%s, for Cal: %s", road, text)
 		}

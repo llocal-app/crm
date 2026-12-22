@@ -93,13 +93,13 @@ func (w *Work) pending(o *Object, id int64) error {
 
 func (e *Engine) Approvals(ctx context.Context, v *Viewer) ([]Approval, error) {
 	out := []Approval{}
-	if v == nil || v.ID == 0 {
+	if v.Self() == 0 {
 		return out, nil
 	}
 	teams, _ := json.Marshal(append([]int64{}, v.Teams...))
 	c := e.Catalog()
 	var changes []sql.NullString
-	err := Each(ctx, e.db, `SELECT a.id, a.record_id, r.object_id, r.name, a.request, a.requested_by, u.name, a.requested_at, a.approver_id, a.approver_team_id, g.name, f.name, fr.changed
+	err := Each(ctx, e.db, `SELECT a.id, a.record_id, r.object_id, r.name, a.request, a.requested_by, coalesce(u.name, fr.cause->>'by_name'), a.requested_at, a.approver_id, a.approver_team_id, g.name, f.name, fr.changed
 		FROM approval a JOIN record r ON r.id = a.record_id LEFT JOIN _user u ON u.id = a.requested_by LEFT JOIN _group g ON g.id = a.approver_team_id
 		LEFT JOIN flow_run fr ON fr.id = a.flow_run_id LEFT JOIN flow_version fv ON fv.id = fr.flow_version_id LEFT JOIN flow f ON f.id = fv.flow_id
 		WHERE a.state = 'pending' AND (a.approver_id = ? OR a.approver_team_id IN (SELECT value FROM json_each(?))) ORDER BY a.id`, []any{v.ID, string(teams)}, func(rows *sql.Rows) error {
@@ -139,7 +139,7 @@ func (e *Engine) Pending(ctx context.Context, v *Viewer, object string, id int64
 	w := &Asked{}
 	w.Record, w.Object = id, object
 	var changed sql.NullString
-	err := e.db.QueryRowContext(ctx, `SELECT a.id, a.request, a.requested_by, u.name, a.requested_at, a.approver_id, p.name, a.approver_team_id, g.name, f.name, fr.changed, r.name
+	err := e.db.QueryRowContext(ctx, `SELECT a.id, a.request, a.requested_by, coalesce(u.name, fr.cause->>'by_name'), a.requested_at, a.approver_id, p.name, a.approver_team_id, g.name, f.name, fr.changed, r.name
 		FROM approval a LEFT JOIN _user u ON u.id = a.requested_by LEFT JOIN _user p ON p.id = a.approver_id LEFT JOIN _group g ON g.id = a.approver_team_id
 		LEFT JOIN flow_run fr ON fr.id = a.flow_run_id LEFT JOIN flow_version fv ON fv.id = fr.flow_version_id LEFT JOIN flow f ON f.id = fv.flow_id
 		JOIN record r ON r.id = a.record_id
@@ -155,7 +155,7 @@ func (e *Engine) Pending(ctx context.Context, v *Viewer, object string, id int64
 }
 
 func (e *Engine) Decide(ctx context.Context, v *Viewer, id int64, approve bool, comment string) error {
-	if v == nil || v.ID == 0 {
+	if v.Self() == 0 {
 		return Refusing(404, i18n.T("approval.none", "There's no such approval waiting for you."))
 	}
 	if len(comment) > 4000 {
@@ -165,11 +165,11 @@ func (e *Engine) Decide(ctx context.Context, v *Viewer, id int64, approve bool, 
 	return e.Write(ctx, v, func(w *Work) error {
 		var record int64
 		var run, by, approver, team, flowID sql.NullInt64
-		var state string
+		var state, machine string
 		var held sql.NullString
-		err := w.Tx.QueryRowContext(w.Ctx, `SELECT a.record_id, a.flow_run_id, a.requested_by, a.approver_id, a.approver_team_id, a.state, a.held, v.flow_id
+		err := w.Tx.QueryRowContext(w.Ctx, `SELECT a.record_id, a.flow_run_id, a.requested_by, a.approver_id, a.approver_team_id, a.state, a.held, v.flow_id, coalesce(r.cause->>'by', '')
 			FROM approval a LEFT JOIN flow_run r ON r.id = a.flow_run_id LEFT JOIN flow_version v ON v.id = r.flow_version_id WHERE a.id = ?`, id).
-			Scan(&record, &run, &by, &approver, &team, &state, &held, &flowID)
+			Scan(&record, &run, &by, &approver, &team, &state, &held, &flowID, &machine)
 		if err == sql.ErrNoRows || err == nil && !v.Admin && approver.Int64 != v.ID && !(team.Valid && slices.Contains(v.Teams, team.Int64)) {
 			return Refusing(404, i18n.T("approval.none", "There's no such approval waiting for you."))
 		} else if err != nil {
@@ -196,7 +196,7 @@ func (e *Engine) Decide(ctx context.Context, v *Viewer, id int64, approve bool, 
 			}
 		}
 		if approve && held.Valid {
-			if made, err := w.apply(id, record, flowID.Int64, by.Int64, run.Int64, held.String); err != nil || !made {
+			if made, err := w.apply(id, record, flowID.Int64, by.Int64, run.Int64, machine, held.String); err != nil || !made {
 				return err
 			}
 		}

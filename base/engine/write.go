@@ -27,6 +27,7 @@ type Change struct {
 	Event   string
 
 	problems []FieldError
+	seen     map[string]any
 }
 
 func (c *Change) Changed(field string) bool { return !Same(c.Old[field], c.Values[field]) }
@@ -298,6 +299,9 @@ func (w *Work) Create(object string, input map[string]any) (int64, error) {
 	}
 	ch := &Change{Object: o, New: true, Values: map[string]any{}, Columns: map[string]any{}, Viewer: w.V, Work: w, input: input}
 	w.take(ch, input)
+	if err := w.sees(ch); err != nil {
+		return 0, err
+	}
 	if err := w.defaults(ch); err != nil {
 		return 0, err
 	}
@@ -350,12 +354,20 @@ func (w *Work) Update(object string, id int64, input, was map[string]any) error 
 		if err != nil {
 			return Refusing(400, i18n.T("record.bad_was", "What was says {field} was is not a value it can hold. Read the record again, then save.", "field", f.Label))
 		}
-		same, now := Same(seen, old[name]), Shown(f, old[name])
+		is := old[name]
+		if f.Target != nil && w.e.scoped[f.Target.Name] != nil && is != nil {
+			if ok, err := w.points(o, f, Num(is)); err != nil {
+				return err
+			} else if !ok {
+				is = nil
+			}
+		}
+		same, now := Same(seen, is), Shown(f, is)
 		if f.Type == "rich_text" && now != nil {
-			if same, err = w.sameRich(seen, old[name]); err != nil {
+			if same, err = w.sameRich(seen, is); err != nil {
 				return err
 			}
-			doc := rich.Stored(Str(old[name]))
+			doc := rich.Stored(Str(is))
 			called, err := names(w.Ctx, w.Tx, doc)
 			if err != nil {
 				return err
@@ -369,6 +381,9 @@ func (w *Work) Update(object string, id int64, input, was map[string]any) error 
 	if len(clashes) > 0 {
 		return &Error{Status: 409, Fields: clashes}
 	}
+	if err := w.sees(ch); err != nil {
+		return err
+	}
 	return w.settle(ch)
 }
 
@@ -377,6 +392,46 @@ func cmpAny(v, or any) any {
 		return or
 	}
 	return v
+}
+
+// sees refuses what names a record the writer can't read, before a step can say anything of that record.
+func (w *Work) sees(ch *Change) error {
+	ch.seen = map[string]any{}
+	var unseen []FieldError
+	for _, f := range ch.Object.Fields {
+		if to := cmp.Or(f.Target, f.Of); to == nil || w.e.scoped[to.Name] == nil || !ch.Given(f.Name) || !ch.Changed(f.Name) || ch.Values[f.Name] == nil {
+			continue
+		}
+		wrong, err := w.unseen(ch, f)
+		if err != nil {
+			return err
+		}
+		unseen, ch.seen[f.Name] = append(unseen, wrong...), ch.Values[f.Name]
+	}
+	if len(unseen) == 0 {
+		return nil
+	}
+	return ch.Object.wrong(append(ch.problems, unseen...))
+}
+
+func (w *Work) unseen(ch *Change, f *Field) (wrong []FieldError, err error) {
+	to := cmp.Or(f.Target, f.Of)
+	for _, id := range f.newly(ch.Old[f.Name], ch.Values[f.Name]) {
+		if ok, err := w.points(ch.Object, f, id); err != nil {
+			return nil, err
+		} else if !ok {
+			wrong = append(wrong, Wrong(f.Name, i18n.T("field.no_target", "{field}: there's no such {object}, or it isn't yours to see.", "field", f.Label, "object", strings.ToLower(to.Label))))
+		}
+	}
+	return wrong, nil
+}
+
+func (o *Object) wrong(problems []FieldError) *Error {
+	at := func(p FieldError) int {
+		return slices.IndexFunc(o.Fields, func(f *Field) bool { return f.Name == p.Field })
+	}
+	slices.SortStableFunc(problems, func(a, b FieldError) int { return at(a) - at(b) })
+	return &Error{Status: 400, Fields: problems}
 }
 
 func (w *Work) settle(ch *Change) error {
@@ -388,7 +443,7 @@ func (w *Work) settle(ch *Change) error {
 		}
 	}
 	var changed []*Field
-	problems := ch.problems
+	problems, unread := ch.problems, false
 	for _, f := range o.Fields {
 		if f.Column == "" {
 			continue
@@ -404,21 +459,17 @@ func (w *Work) settle(ch *Change) error {
 	if !ch.New && len(changed) == 0 && len(ch.Columns) == 0 && len(problems) == 0 {
 		return nil
 	}
-	unread := false
 	for _, f := range changed {
 		v := ch.Values[f.Name]
 		if v == nil {
 			continue
 		}
-		if to := cmp.Or(f.Target, f.Of); to != nil && (w.e.scoped[to.Name] == nil || ch.Given(f.Name)) {
-			for _, id := range f.newly(ch.Old[f.Name], v) {
-				if ok, err := w.points(o, f, id); err != nil {
-					return err
-				} else if !ok {
-					unread = true
-					problems = append(problems, Wrong(f.Name, i18n.T("field.no_target", "{field}: there's no such {object}, or it isn't yours to see.", "field", f.Label, "object", strings.ToLower(to.Label))))
-				}
+		if to := cmp.Or(f.Target, f.Of); to != nil && (w.e.scoped[to.Name] == nil || ch.Given(f.Name)) && !Same(v, ch.seen[f.Name]) {
+			wrong, err := w.unseen(ch, f)
+			if err != nil {
+				return err
 			}
+			unread, problems = unread || len(wrong) > 0, append(problems, wrong...)
 		}
 		if f.Unique {
 			rows, err := Table(w.Ctx, w.Tx, fmt.Sprintf(`SELECT r.id, r.name, r.deleted_at FROM %s t JOIN record r ON r.id = t.id WHERE t.%s = ? AND t.id <> ? LIMIT 1`,
@@ -477,11 +528,7 @@ func (w *Work) settle(ch *Change) error {
 		}
 	}
 	if len(problems) > 0 {
-		at := func(p FieldError) int {
-			return slices.IndexFunc(o.Fields, func(f *Field) bool { return f.Name == p.Field })
-		}
-		slices.SortStableFunc(problems, func(a, b FieldError) int { return at(a) - at(b) })
-		return &Error{Status: 400, Fields: problems}
+		return o.wrong(problems)
 	}
 	if held, err := w.holds(ch, ch.input); err != nil || held {
 		return err

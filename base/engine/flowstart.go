@@ -79,7 +79,7 @@ func (w *Work) hear() error {
 		if k == "" || private || at.Before(written.Add(-24*time.Hour)) {
 			continue
 		}
-		starter := w.Me()
+		starter := NullID(w.V.Self())
 		if direction.String == "in" {
 			starter = nil
 		}
@@ -190,7 +190,7 @@ func (w *Work) StartFlows(trigger string, o *Object, record int64, key string, c
 		if once == nil && key != "" {
 			once = fmt.Sprintf("%s:%d:%s", trigger, f.id, key)
 		}
-		if _, err := w.setOff(f, record, begun{by: w.Me(), values: row, once: once, cause: cause}); err != nil {
+		if _, err := w.setOff(f, record, begun{by: NullID(w.V.Self()), values: row, once: once, cause: cause}); err != nil {
 			return err
 		}
 	}
@@ -349,7 +349,7 @@ func (e *Engine) RunFlow(ctx context.Context, v *Viewer, id int64, records []int
 					why = "unmet"
 				}
 			}
-			if b := (begun{by: NullID(v.ID), values: row, changed: "{}", cause: cause}); why == "" && len(f.spec.Match) > 0 {
+			if b := (begun{by: NullID(v.Self()), values: row, changed: "{}", cause: cause}); why == "" && len(f.spec.Match) > 0 {
 				if held, err := w.matches(f, record, b); err != nil {
 					return err
 				} else if !held {
@@ -357,7 +357,7 @@ func (e *Engine) RunFlow(ctx context.Context, v *Viewer, id int64, records []int
 				}
 			}
 			if why == "" {
-				run, err := w.start(f.version, record, 0, NullID(v.ID), f.once(record, w.e.Now(), c.zone), "{}", cause)
+				run, err := w.start(f.version, record, 0, NullID(v.Self()), f.once(record, w.e.Now(), c.zone), "{}", cause)
 				if err != nil {
 					return err
 				}

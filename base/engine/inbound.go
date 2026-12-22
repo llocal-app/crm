@@ -86,10 +86,6 @@ func hashed(token string) []byte {
 	return sum[:]
 }
 
-func asMachine(name, role string, maker int64) *Viewer {
-	return &Viewer{ID: maker, Name: name, Roles: []string{role}, Admin: role == "admin", Through: name}
-}
-
 func (e *Engine) checkInbound(c *Catalog, spec *InboundSpec) (*Object, error) {
 	var bad []FieldError
 	say := func(field string, m i18n.Msg) { bad = append(bad, Wrong(field, m)) }
@@ -372,7 +368,7 @@ type inbound struct {
 	maps   []Mapped
 }
 
-func (in *inbound) viewer() *Viewer { return asMachine("Inbound: "+in.name, in.role, in.owner) }
+func (in *inbound) viewer() *Viewer { return asMachine("inbound", in.id, in.name, in.role, in.owner) }
 
 func (e *Engine) Receive(ctx context.Context, token, kind string, header func(string) string, body []byte) ([]Took, error) {
 	in := &inbound{}

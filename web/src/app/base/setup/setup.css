@@ -88,6 +88,7 @@
 
 .su{display:flex;flex-wrap:wrap;gap:var(--space-4)}
 .su-t{position:relative;flex:1 1 300px;min-width:0;display:grid;grid-template:auto 1fr / minmax(0,1fr);gap:var(--space-4);padding:var(--space-4) var(--pad) var(--pad);transition:box-shadow var(--fast) var(--ease)}
+.su-t.later{order:1}
 .su-t.wide4{flex:2 1 616px}
 .su-t h2 a{display:flex;align-items:center;gap:8px}
 .su-t h2 a::after{content:"";position:absolute;inset:0;border-radius:var(--radius-l)}

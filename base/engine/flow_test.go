@@ -303,6 +303,13 @@ func TestWhatStartsAFlow(t *testing.T) {
 
 func TestWhomAFlowActsAs(t *testing.T) {
 	y := newQuay(t)
+	if _, err := y.db.Exec(`INSERT INTO machine_key (id, name, role, hash, hint, created_at, created_by) VALUES (7, 'Tide', 'captain', x'00', 'x', '2026-03-01T12:00:00Z', 1); UPDATE record SET owner_id = 2 WHERE name = 'Gull'`); err != nil {
+		t.Fatal(err)
+	}
+	key, err := y.machine(t.Context(), y.db, "key:7")
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, c := range []struct {
 		does, object string
 		record       int64
@@ -313,10 +320,15 @@ func TestWhomAFlowActsAs(t *testing.T) {
 		{"with a role that may not see it", "boat", y.tern, Terms{Roles: []string{"captain"}}, "failed:\nIts roles don’t let the flow see this boat."},
 		{"with a role that may only read", "berth", y.berth, Terms{Roles: []string{"hand"}}, "failed:\nYou can't change this berth."},
 		{"as whoever set it off", "boat", y.tern, Terms{AsPerson: true}, "done:\nSet Boat"},
+		{"as the key that set it off, and not as who made the key", "berth", y.berth, Terms{AsPerson: true}, "done:\nOne boat\nDid it for 1 record\n- as the key that set it off, and not as who made the keySet Boat"},
 	} {
 		c.terms.Alone = true
-		flow := y.on(FlowSpec{Name: c.does, Object: c.object, Trigger: "by_hand", Terms: c.terms, Steps: []Step{{Do: "set", Values: map[string]any{"name": c.does}}}})
-		if _, err := y.RunFlow(t.Context(), y.ada, flow, []int64{c.record}, nil); err != nil {
+		by, steps := y.ada, []Step{{Do: "set", Values: map[string]any{"name": c.does}}}
+		if strings.Contains(c.does, "key") {
+			by, steps = key, []Step{{Do: "each", Over: "boat:berth_id", Steps: steps}}
+		}
+		flow := y.on(FlowSpec{Name: c.does, Object: c.object, Trigger: "by_hand", RunBy: []string{"captain"}, Terms: c.terms, Steps: steps})
+		if _, err := y.RunFlow(t.Context(), by, flow, []int64{c.record}, nil); err != nil {
 			t.Fatal(err)
 		}
 		y.drain()

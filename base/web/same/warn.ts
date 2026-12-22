@@ -22,7 +22,7 @@ export function watchSame(same: Same, said: (found: SameFound | undefined) => vo
     const mine = ++asked;
     setTimeout(async () => {
       if (mine !== asked) return;
-      const found = Object.keys(values).length ? await same.check(object, values, except).catch(() => undefined) : undefined;
+      const found = app.parts['same'] && Object.keys(values).length ? await same.check(object, values, except).catch(() => undefined) : undefined;
       if (mine === asked) said(found);
     }, 250);
   };

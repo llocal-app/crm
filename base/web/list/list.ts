@@ -237,7 +237,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
           }
           @for (a of acts(); track a.word) {<button type="button" class="wide" #ab (click)="a.run(ab)"><app-i [m]="a.glyph" [s]="18" />{{ a.word }}</button>}
           @if (o.may.change) {<button type="button" class="wide" #rfb [disabled]="n > 250" [title]="n > 250 ? t('flow.run_most', 'A flow runs on 250 at once at most') : ''" (click)="runner.show(rfb)"><app-i m="by-hand" [s]="18" />{{ t('flow.run_a_flow', 'Run a flow') }}</button>}
-          @if (n === 2 && o.may.delete && o.fields.some(f => f.name === 'owner_id')) {
+          @if (n === 2 && merges()) {
             <button type="button" class="wide" (click)="merging.set(true)"><app-i m="merge" [s]="18" />{{ t('list.merge', 'Merge') }}</button>
           }
           @if (o.may.delete) {
@@ -248,7 +248,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
             <app-pop #bmore role="menu">
               @if (o.may.change && n <= 250) {<button type="button" role="menuitem" (click)="runner.show(mb)"><app-i m="by-hand" [s]="18" />{{ t('flow.run_a_flow', 'Run a flow') }}</button>}
               @for (a of acts(); track a.word) {@if (!a.wide) {<button type="button" role="menuitem" (click)="a.run(mb)"><app-i [m]="a.glyph" [s]="18" />{{ a.word }}</button>}}
-              @if (n === 2 && o.may.delete && o.fields.some(f => f.name === 'owner_id')) {<button type="button" role="menuitem" (click)="merging.set(true)"><app-i m="merge" [s]="18" />{{ t('list.merge', 'Merge') }}</button>}
+              @if (n === 2 && merges()) {<button type="button" role="menuitem" (click)="merging.set(true)"><app-i m="merge" [s]="18" />{{ t('list.merge', 'Merge') }}</button>}
               @if (o.may.delete) {<button type="button" role="menuitem" (click)="deleting.set(true)"><app-i m="delete" [s]="18" />{{ t('common.delete', 'Delete') }}</button>}
             </app-pop>
           }
@@ -388,6 +388,7 @@ export class List {
   protected readonly kind = listKind({ object: this.object, rows: this.rows, selected: this.selected });
   protected readonly acts = computed(() => this.kind().acts());
   protected readonly merging = signal(false);
+  protected readonly merges = computed(() => !!app.parts['same'] && !!this.o()?.may.delete && !!this.o()?.fields.some(f => f.name === 'owner_id'));
   protected readonly picked = computed(() => this.rows().filter(r => this.selected().has(r['id'])));
   protected readonly lit = signal(new Set<number>());
   protected readonly tick = signal(0);
