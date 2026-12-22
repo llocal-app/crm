@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"slices"
 	"strings"
-	"unicode/utf8"
 
 	base "github.com/llocal-app/crm/base/engine"
 	"github.com/llocal-app/crm/base/i18n"
@@ -104,6 +103,7 @@ type Escalation struct {
 // Escalating is an escalation before it is sent, and where it may go: the projects the person may make issues in there.
 type Escalating struct {
 	Escalation
+	Words      any      `json:"description"` // the quotation: a document for a screen, Markdown for an agent
 	Projects   []Takes  `json:"projects"`
 	Priorities []string `json:"priorities"`
 }
@@ -144,10 +144,15 @@ func (e *Engine) Escalating(ctx context.Context, v *base.Viewer, id int64) (*Esc
 	}
 	words := base.Str(row["description"])
 	if words == "" {
-		err = base.Ignore(e.DB().QueryRowContext(ctx, `SELECT i.body FROM support_case s JOIN item i ON i.conversation_id = s.conversation_id WHERE s.id = ? AND i.direction = 'in' ORDER BY i.occurred_at, i.id LIMIT 1`, id).Scan(&words), sql.ErrNoRows)
+		if err := base.Ignore(e.DB().QueryRowContext(ctx, `SELECT i.body FROM support_case s JOIN item i ON i.conversation_id = s.conversation_id WHERE s.id = ? AND i.direction = 'in' ORDER BY i.occurred_at, i.id LIMIT 1`, id).Scan(&words), sql.ErrNoRows); err != nil {
+			return nil, err
+		}
 	}
 	quoted := base.Prose(quotation(words))
 	out.Summary, out.Description = base.Str(row["subject"]), &quoted
+	if out.Words, err = e.RichFor(ctx, v, string(quoted)); err != nil {
+		return nil, err
+	}
 	if n := len(out.Priorities); n > 0 {
 		steps := map[string]int{"Urgent": 0, "High": max(0, (n-1)/2-1), "Low": min(n-1, (n-1)/2+1)}
 		at, known := steps[base.Str(row["priority"])]
@@ -156,27 +161,24 @@ func (e *Engine) Escalating(ctx context.Context, v *base.Viewer, id int64) (*Esc
 		}
 		out.Priority = out.Priorities[at]
 	}
+	if err := base.Ignore(e.DB().QueryRowContext(ctx, `SELECT project, type FROM escalated WHERE team_id = ?`, row["owner_team_id"]).Scan(&out.Project, &out.Type), sql.ErrNoRows); err != nil {
+		return nil, err
+	}
 	at := out.Projects[0]
-	err = base.CmpErr(err, base.Ignore(e.DB().QueryRowContext(ctx, `SELECT project, type FROM escalated WHERE team_id = ?`, row["owner_team_id"]).Scan(&out.Project, &out.Type), sql.ErrNoRows))
 	if i := slices.IndexFunc(out.Projects, func(p Takes) bool { return p.Key == out.Project }); i >= 0 {
 		at = out.Projects[i]
 	}
 	if out.Project = at.Key; !slices.Contains(at.Types, out.Type) && len(at.Types) > 0 {
 		out.Type = at.Types[0]
 	}
-	return out, err
+	return out, nil
 }
 
-// quotation is what a customer wrote, as a quotation in Markdown: nothing they typed can be anything else in it.
+// quotation is what a customer wrote, as a document that quotes it: nothing they typed can be anything but words in it.
 func quotation(words string) string {
 	const most = 4000
-	if words = strings.TrimSpace(words); words == "" {
-		return ""
-	}
-	if len(words) > most {
-		for words = words[:most]; !utf8.ValidString(words); words = words[:len(words)-1] {
-		}
-		words += "…"
+	if words = strings.TrimSpace(words); len(words) > most {
+		words = strings.ToValidUTF8(words[:most], "") + "…"
 	}
 	quote := rich.Node{Type: "blockquote"}
 	for _, line := range strings.Split(words, "\n") {
@@ -184,7 +186,12 @@ func quotation(words string) string {
 			quote.Content = append(quote.Content, rich.Node{Type: "paragraph", Content: []rich.Node{rich.Text(line)}})
 		}
 	}
-	return rich.Doc(quote).Markdown(func(rich.Attrs) string { return "" })
+	doc := rich.Doc()
+	if len(quote.Content) > 0 {
+		doc = rich.Doc(quote, rich.Node{Type: "paragraph"})
+	}
+	said, _ := json.Marshal(doc)
+	return string(said)
 }
 
 // Escalate makes the issue there as the person, links the two, and remembers where the case's team sent it. What isn't

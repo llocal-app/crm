@@ -1,4 +1,5 @@
 import type { Type } from '@angular/core';
+import { linkedApps } from '../api';
 import type { Api, Filter, Obj } from '../api';
 import type { Said } from '../manifest';
 import type { Meaning } from '../marks/marks-shell';
@@ -15,7 +16,8 @@ export interface Choice { id: number; name: string; group?: string; object?: str
 export interface Telling { name(id: number): string; names: Names; api: Api; object?: Obj; brief?: boolean }
 interface Own<S> { on?: string[]; before?: string; part?: Type<unknown>; one: Said; load?: () => Promise<Choice[]>; says(spec: S, at: Telling): Word[] }
 export interface OwnStep extends Own<Step> { verb: Said; glyph: Meaning; add: Said; group?: Group; fresh?: Partial<Step> }
-export interface OwnTrigger extends Own<Detail> { label: Said; why(run: Run): string }
+/** `app` is the linked app that tells of it: offered while that is linked, to a flow of the whole company. */
+export interface OwnTrigger extends Own<Detail> { label: Said; app?: string; why(run: Run): string }
 /** `many` is one that says which records a step finds, as well as whether the one at hand holds. */
 export interface OwnCondition { add: Said; on?: string[]; many?: 'only' | 'too'; one?: Said; load?: () => Promise<Choice[]>; fresh: Partial<Filter>; part: Type<unknown>; says(f: Filter, api: Api, names: Names): Word[] }
 /** A way of an app's own to say which records: what a step is given when it is chosen. */
@@ -84,7 +86,7 @@ export const kinds = (): StepKind[] => {
 };
 export const kind = (name: string): StepKind => kinds().find(k => k.do === name) ?? { do: name, verb: name, glyph: 'flow', add: name, group: 'values' };
 
-export const triggers = (object: string | undefined): [string, string][] => {
+export const triggers = (object: string | undefined, kept = false): [string, string][] => {
   const clock: [string, string] = ['time_of_day', object ? t('flow.on.timetable', 'on a timetable') : t('flow.on.time_alone', 'On a timetable')], called: [string, string] = ['called', object ? t('flow.on.called', 'when its address is called') : t('flow.on.called_alone', 'When its address is called')];
   if (!object) return [clock, called];
   const all: [string, string][] = [
@@ -93,7 +95,7 @@ export const triggers = (object: string | undefined): [string, string][] => {
     ['assigned', t('flow.on.assigned', 'is assigned')], ['linked', t('flow.on.linked', 'is linked')], ['unlinked', t('flow.on.unlinked', 'is unlinked')], clock, called,
     ['deleted', t('flow.on_deleted', 'is deleted')], ['restored', t('flow.on_restored', 'is restored')], ['any_change', t('flow.on_any', 'is made, changed, deleted or restored')],
   ];
-  for (const [name, k] of Object.entries(own().triggers)) if (!k.on || k.on.includes(object)) all.splice(all.findIndex(x => x[0] === k.before), 0, [name, k.label()]);
+  for (const [name, k] of Object.entries(own().triggers)) if ((!k.on || k.on.includes(object)) && (!k.app || !kept && linkedApps().some(a => a.slug === k.app))) all.splice(all.findIndex(x => x[0] === k.before), 0, [name, k.label()]);
   return all.filter(([name]) => !own().without?.includes('on ' + name));
 };
 export const asItIs = (trigger: string) => !['made', 'changed', 'made_or_changed', 'field_becomes', 'assigned', 'deleted', 'restored', 'any_change'].includes(trigger);

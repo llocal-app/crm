@@ -1,0 +1,8 @@
+.esc{display:grid;gap:var(--space-4)}
+.esc .seg{justify-self:start}
+.esc .form-row{grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr)}
+.esc-d{display:block;max-block-size:16rem;overflow:auto}
+.esc-w{display:grid;gap:var(--space-3)}
+.esc-w .skel{inline-size:100%;block-size:36px}
+.esc-w .tall{block-size:120px}
+@media (max-width:639.98px){.esc .form-row{grid-template-columns:1fr 1fr}.esc .form-row>:first-child{grid-column:1/-1}}

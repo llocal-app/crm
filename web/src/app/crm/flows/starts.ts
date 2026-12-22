@@ -34,3 +34,16 @@ export class PromiseStart {
   protected readonly t = t;
   protected readonly promises = promises();
 }
+
+export const issueTo = (): [string, string][] => [['', t('flow.issue_any', 'Any')], ['todo', t('flow.issue_todo', 'To do')], ['progress', t('flow.issue_progress', 'In progress')], ['done', t('flow.issue_done', 'Done')]];
+
+@Component({
+  selector: 'app-issue-start',
+  host: { style: 'display:contents' },
+  template: `<div class="field"><span class="field-label" id="fw-it">{{ t('flow.issue_becomes', 'It becomes') }}</span><div class="seg fs-seg" role="radiogroup" aria-labelledby="fw-it">@for (x of to; track x[0]) {<button type="button" role="radio" [class.on]="(at().spec()!.trigger_detail['to'] ?? '') === x[0]" [attr.aria-checked]="(at().spec()!.trigger_detail['to'] ?? '') === x[0]" (click)="at().detail({ to: x[0] || undefined })">{{ x[1] }}</button>}</div></div>`,
+})
+export class IssueStart {
+  readonly at = input.required<FlowDraft>();
+  protected readonly t = t;
+  protected readonly to = issueTo();
+}

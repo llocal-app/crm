@@ -62,7 +62,7 @@ func Abroad(ctx context.Context, q Queryer, words Prose) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return doc.Loose(called).Markdown(unnamed), nil
+	return strings.TrimSpace(doc.Loose(called).Markdown(unnamed)), nil
 }
 
 func document(doc rich.Node) string {

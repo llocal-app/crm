@@ -54,12 +54,17 @@ func (e *Engine) LinkedTo(app string) error {
 
 // AskLinked learns which apps are linked now, once a minute at most. What rests on one that came or went comes and goes with it.
 func (e *Engine) AskLinked(ctx context.Context) error {
-	e.linking.Lock()
+	// While one asks, the others go on with what was known.
+	if e.Siblings == nil || !e.linking.TryLock() {
+		return nil
+	}
 	defer e.linking.Unlock()
-	if e.Siblings == nil || time.Since(e.linkedAt) < time.Minute {
+	if time.Since(e.linkedAt) < time.Minute {
 		return nil
 	}
 	e.linkedAt = time.Now()
+	ctx, done := context.WithTimeout(ctx, 5*time.Second)
+	defer done()
 	all, err := e.Siblings.Linked(ctx)
 	if err != nil {
 		return err

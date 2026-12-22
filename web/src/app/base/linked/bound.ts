@@ -23,7 +23,8 @@ const tones = { todo: '', progress: 'new', done: 'solved' };
         @if (!gone().has(r.id)) {
           <div class="bnd-r" [class.over]="r.is_over || r.parted_at">
             <app-logo [of]="b.app" />
-            <a class="bnd-a" [href]="r.address"><span class="bnd-k">{{ r.key }}</span><span class="bnd-t">{{ r.title }}</span></a>
+            <span class="bnd-k">{{ r.key }}</span>
+            <a class="bnd-t" [href]="r.address" [attr.aria-label]="((r.key ?? '') + ' ' + r.title).trim()">{{ r.title }}</a>
             @if (r.whose) {<span class="bnd-w">{{ r.whose }}</span>}
             @if (r.since && !r.is_over && !r.parted_at) {<span class="bnd-s" [title]="t('bound.since', 'Since {day}', { day: day(r.since) })">{{ age(r.since) }}</span>}
             @if (r.parted_at) {<app-status tone="closed">{{ t('bound.parted', 'Unlinked') }}</app-status>} @else if (r.status) {<app-status [tone]="tones[r.tone ?? 'todo']">{{ r.status }}</app-status>}
@@ -55,7 +56,13 @@ export class BoundLines {
   protected readonly gone = signal(new Set<number>());
 
   constructor() {
-    inject(DestroyRef).onDestroy(inject(Api).onChange((object, id) => (object === '*' || object === this.object() && id === this.id()) && this.all.reload()));
+    const api = inject(Api);
+    inject(DestroyRef).onDestroy(api.onChange((object, id) => {
+      if (object !== '*' && (object !== this.object() || id !== this.id())) return;
+      this.all.reload();
+      // What the other app is to be told of it goes now, not at the next tick.
+      if (this.some()) api.work();
+    }));
   }
 
   protected part(b: Bound, r: There) {

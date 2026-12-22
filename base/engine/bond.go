@@ -37,10 +37,12 @@ type Stand struct {
 	Over bool   `json:"is_over,omitempty"`
 }
 
-// Introduction is how an object's records are told of to a linked app: the fields it reads, and what it says from them.
+// Introduction is how an object's records are told of to a linked app: the fields it reads, what it says from them, and a
+// note on some.
 type Introduction struct {
 	Reads []string
 	Says  func(row map[string]any, lang string) There
+	Notes func(ctx context.Context, v *Viewer, all []There, lang string) error
 }
 
 func (e *Engine) Introduces(object string, how Introduction) { e.introductions[object] = how }
@@ -122,7 +124,10 @@ func (e *Engine) introduced(ctx context.Context, v *Viewer, object string, ids [
 		out[i].ID, out[i].Kind, out[i].Title = Num(row["id"]), object, Cut(out[i].Title, 255)
 		out[i].Address = cmp.Or(out[i].Address, fmt.Sprint("/o/", object, "/", out[i].ID))
 	}
-	return out, nil
+	if how.Notes != nil {
+		err = how.Notes(ctx, v, out, lang)
+	}
+	return out, err
 }
 
 func (e *Engine) showsPath(v *Viewer, o *Object, path string) bool {
@@ -168,7 +173,7 @@ func (e *Engine) BoundFrom(ctx context.Context, v *Viewer, object, app string, a
 // readThere asks a linked app, as whoever looks, for some of its records. One left out they may not read there.
 func (e *Engine) readThere(ctx context.Context, v *Viewer, app *Sibling, kind string, ids []int64) (map[int64]There, error) {
 	out := map[int64]There{}
-	if v.Self() == 0 || v.Doing != "" {
+	if !v.Present() {
 		return out, nil
 	}
 	for some := range slices.Chunk(ids, introducedMost) {
@@ -251,7 +256,7 @@ func (e *Engine) boundTo(ctx context.Context, v *Viewer, b *Bond, app *Sibling, 
 	if err != nil {
 		return nil, err
 	}
-	one := &Bound{App: *app, Kind: b.Kind, Records: []There{}, May: v.Self() != 0 && b.May(ctx, v, record) == nil}
+	one := &Bound{App: *app, Kind: b.Kind, Records: []There{}, May: v.Present() && b.May(ctx, v, record) == nil}
 	ids := make([]int64, len(rows))
 	for i, x := range rows {
 		ids[i] = x.there
@@ -275,7 +280,7 @@ func (e *Engine) boundTo(ctx context.Context, v *Viewer, b *Bond, app *Sibling, 
 
 // vouched is SQL for whether the other app has just said that the viewer may read what a bond is to. A flow is nobody.
 func (e *Engine) vouched(v *Viewer, bond string) string {
-	if v.Self() == 0 || v.Doing != "" {
+	if !v.Present() {
 		return "0"
 	}
 	return fmt.Sprintf(`EXISTS (SELECT 1 FROM bond_reader x JOIN bond_asked q ON q.user_id = x.user_id AND q.app = %[1]s.app AND q.until_at > '%[3]s' WHERE x.bond_id = %[1]s.id AND x.user_id = %[2]d)`, bond, v.Self(), e.Stamp())
@@ -407,7 +412,7 @@ const sightFor = 5 * time.Minute
 // Sight asks each linked app, as whoever looks, which of its records bound to ours they may read, for what counts them.
 // It says whether that changed.
 func (e *Engine) Sight(ctx context.Context, v *Viewer) (changed bool, err error) {
-	if v.Self() == 0 || v.Doing != "" {
+	if !v.Present() {
 		return false, nil
 	}
 	for _, app := range e.LinkedApps() {

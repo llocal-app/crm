@@ -3,7 +3,7 @@ import { again } from './base/again';
 import { Component, ElementRef, ViewEncapsulation, afterRenderEffect, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { Router, RouterLink } from '@angular/router';
-import { Api, Rec, Stage, refusal } from './base/api';
+import { Api, Rec, Stage, linkedApps, refusal } from './base/api';
 import { FileInfo, Past, Present, Reader, RecordApi, RelatedList } from './base/record/api';
 import { AccountSummary, SalesApi } from './sales-api';
 import { app } from './base/manifest';
@@ -13,6 +13,9 @@ import { called, dayTime, daysTo, first, isoDay, list, nowIn, since, span, timeO
 import { KeyRow, Keys, statusKey, told, typing } from './base/marks/keys';
 import { Clock, Count, Face, FileMark, Glyph, HeldClock, Info, Late, Meaning, Met, Priority, Rated, SkillMark, Status, Tile, Was } from './base/marks/marks';
 import { Lookup } from './base/form/input';
+import { There } from './base/linked/api';
+import { BoundLines } from './base/linked/bound';
+import { Escalate } from './crm/escalate';
 import { CasePick, Merge } from './crm/merge';
 import { Pop } from './base/marks/pop';
 import { RunFlow } from './base/record/run-flow';
@@ -77,7 +80,7 @@ function fold(body: string): [string, string] {
   selector: 'app-case',
   styleUrls: ['./base/record/record.css', './crm/case.css'],
   encapsulation: ViewEncapsulation.None,
-  imports: [About, BytesPipe, CasePick, Clock, Count, Dialog, Face, FileMark, Glyph, HeldClock, Info, Keys, Late, Lookup, Merge, Met, NgTemplateOutlet, Pop, Priority, Rated, Read, RecordForm, ReplyDock, RouterLink, RunFlow, SkillMark, Split, Status, Tile, Was],
+  imports: [About, BoundLines, BytesPipe, CasePick, Clock, Count, Dialog, Escalate, Face, FileMark, Glyph, HeldClock, Info, Keys, Late, Lookup, Merge, Met, NgTemplateOutlet, Pop, Priority, Rated, Read, RecordForm, ReplyDock, RouterLink, RunFlow, SkillMark, Split, Status, Tile, Was],
   host: { class: 'cs', '[class.side]': 'tab() === "customer"', '(document:keydown)': 'keyed($event)' },
   template: `
     <div class="cs-bar">
@@ -259,7 +262,7 @@ function fold(body: string): [string, string] {
           </div>
           @if (may()) {
             @for (k of [r['id']]; track k) {
-              <app-reply [kase]="r" [links]="links()" [customer]="reach()" [onward]="place()?.id ? called(place()!.number ?? '') : ''" [quiet]="hand.open() || merging() || editing() || deleting()" (sent)="sent($event)" (typing)="saying($event)" (followUp)="followingUp.set(true)">
+              <app-reply [kase]="r" [mended]="escalates()" [links]="links()" [customer]="reach()" [onward]="place()?.id ? called(place()!.number ?? '') : ''" [quiet]="hand.open() || merging() || editing() || deleting()" (sent)="sent($event)" (typing)="saying($event)" (followUp)="followingUp.set(true)">
                 @if (r['merged_into_id']) {<a merged class="lkv" [routerLink]="['/o', 'case', r['merged_into_id']]"><b>{{ called(r['merged_into_id.name']) }}</b></a>}
               </app-reply>
             }
@@ -311,6 +314,14 @@ function fold(body: string): [string, string] {
               <button type="button" class="rel-row cs-rated" #rb aria-haspopup="dialog" (click)="ratings(rb)"><span class="meta">{{ t('case.their_ratings', 'Their ratings') }}</span><app-rated [bad]="g.good * 2 < g.of">{{ t('case.good_of', '{good} of {of} good', { good: g.good, of: g.of }) }}</app-rated><app-i m="opens" [s]="12" [b]="true" /></button>
             }
           </section>
+          @if (tracked()) {
+            <section class="card cs-iss" [attr.aria-label]="t('case.issues', 'Issues')">
+              <div class="card-h"><h2>{{ t('case.issues', 'Issues') }}</h2>@if (may() && !r['merged_into_id']) {
+                @if (escalates()) {<button type="button" class="kd" [attr.aria-label]="t('escalate.another', 'Link another issue')" [title]="t('escalate.another', 'Link another issue')" (click)="escalating.set(true)"><app-i m="add" [s]="18" /></button>} @else {<button type="button" class="btn sm" (click)="escalating.set(true)">{{ t('escalate.go', 'Escalate') }}</button>}
+              }</div>
+              <app-bound #bound object="case" [id]="r['id']" />
+            </section>
+          }
           @if (rest().length) {
             <section class="card" aria-label="Other cases">
               <div class="card-h"><h2>{{ t('case.other_cases', 'Other cases') }}</h2><app-count [n]="otherCount() - twins().length" /></div>
@@ -324,6 +335,7 @@ function fold(body: string): [string, string] {
         </aside>
       </div>
 
+      @if (escalating()) {@defer (on immediate) {<app-escalate [kase]="r" (made)="escalated($event)" (closed)="escalating.set(false)" />}}
       @if (merging()) {<app-merge [from]="r" [into]="mergeInto()" [offer]="offerable()" (closed)="merging.set(false); mergeInto.set(undefined)" (merged)="merged($event)" />}
       @if (followingUp()) {<app-record-form object="case" [preset]="followUp(r)" [open]="true" (openChange)="followingUp.set(false)" (saved)="followed($event)" />}
       @if (splitting(); as m) {<app-split [kase]="r" [messages]="from(m)" [opening]="opening()" [teams]="teams()" [people]="readers()" (made)="split($event)" (closed)="splitting.set(undefined)" />}
@@ -362,6 +374,7 @@ function fold(body: string): [string, string] {
         @if (may()) {<button type="button" role="menuitem" (click)="runner.show(mb()!.nativeElement)"><app-i m="by-hand" [s]="18" />{{ t('flow.run_a_flow', 'Run a flow') }}</button>}
         @if (may() && !r['merged_into_id']) {
           <button type="button" role="menuitem" (click)="pickPriority(mb()!.nativeElement)"><app-i m="high" [s]="18" />{{ t('case.priority', 'Priority') }}</button>
+          @if (tracked()) {<button type="button" role="menuitem" (click)="escalating.set(true)"><app-i m="out" [s]="18" />{{ t('escalate.go', 'Escalate') }}</button>}
           <button type="button" role="menuitem" (click)="merging.set(true)"><app-i m="merge" [s]="18" />Merge</button>
           <button type="button" role="menuitem" (click)="parent.show(mb()!.nativeElement)"><app-i m="link" [s]="18" />{{ r['parent_id'] ? 'Change the parent case' : 'Link to a parent case' }}</button>
         }
@@ -562,6 +575,10 @@ export class CasePage {
   protected readonly tab = signal<'talk' | 'customer'>('talk');
   protected readonly tick = signal(0);
   protected readonly merging = signal(false);
+  protected readonly escalating = signal(false);
+  protected readonly tracked = computed(() => linkedApps().some(a => a.slug === 'projects'));
+  private readonly bound = viewChild<BoundLines>('bound');
+  protected readonly escalates = computed(() => !!this.bound()?.shown());
   /** The possible duplicate the merge was asked for from: it starts picked. */
   protected readonly mergeInto = signal<Rec | undefined>(undefined);
   /** What Send and next did, on which case: said in the bar of the one it went on to, a press from it. */
@@ -744,8 +761,8 @@ export class CasePage {
       const [lead, quoted] = fold(i.body);
       out.push({
         key: 'i' + i.id, at: i.occurred_at, kind: i.kind, item: i, fresh: fresh.has(i.id), quoted,
-        who: i.kind === 'customer' ? i.from_name || cust : by || (i.via === 'flow' ? 'Automatic reply' : 'Us'), lead: segs(lead, (i.mentions ?? []).map(m => m.name)),
-        face: i.kind === 'customer' ? i.from_name || cust : i.created_by === me ? mine : (i['created_by.name'] ?? undefined),
+        who: i.kind === 'customer' ? i.from_name || cust : by || (i.via === 'flow' ? 'Automatic reply' : i.kind === 'note' && i.through ? i.through : 'Us'), lead: segs(lead, (i.mentions ?? []).map(m => m.name)),
+        face: i.kind === 'customer' ? i.from_name || cust : i.created_by === me ? mine : (i['created_by.name'] ?? (i.kind === 'note' && i.via !== 'flow' ? i.through?.split(' · ')[0] : undefined)),
         to: moved ? stage(moved.new_value) : undefined, was: moved && theirs ? stage(moved.old_value) : undefined, from: i.case_id !== r['id'] ? this.numbers().get(i.case_id) : undefined,
         via: i.kind === 'customer' ? (i.via === 'email' ? { glyph: 'mail', label: t('case.via_mail', 'by mail') } : { glyph: 'web', label: t('case.via_page', 'on their page') }) : i.via === 'flow' ? { glyph: 'flow', label: t('case.via_flow', 'sent by a flow') } : undefined,
       });
@@ -1329,6 +1346,10 @@ export class CasePage {
       },
     });
     this.load();
+  }
+  protected escalated(issue: There) {
+    this.escalating.set(false);
+    this.toasts.show(t('escalate.made', '{key} is linked to this case', { key: issue.key ?? '' }));
   }
   protected merged(stays: number) {
     this.merging.set(false);

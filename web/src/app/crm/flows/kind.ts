@@ -6,7 +6,7 @@ import { SetupApi } from '../../base/setup/api';
 import { MailApi } from '../../mail-api';
 import { CrmSetup } from '../setup/api';
 import { Support } from '../support';
-import { FormStart, PromiseStart, promises } from './starts';
+import { FormStart, IssueStart, PromiseStart, issueTo, promises } from './starts';
 import { EnrolStep, MailStep, SkillsStep, TaskStep } from './steps';
 
 add('flows', '*', {
@@ -48,6 +48,15 @@ add('flows', '*', {
       label: () => t('flow.on_promise', 'has a promise warn or break'), on: ['case'], before: 'by_hand', part: PromiseStart, one: () => t('flow.any_promise_lower', 'a promise'),
       says: d => [txt(t('flow.has', 'has')), chip(d['metric'] ? promises().find(p => p[0] === d['metric'])![1] : t('flow.any_promise_lower', 'a promise')), txt(d['warning'] ? t('flow.warn', 'about to break') : t('flow.breaks', 'broken'))],
       why: r => t('flow.why_promise', '{metric, select, first_reply {The first reply’s promise} next_reply {The next reply’s promise} other {The resolution’s promise}} {warning, select, yes {warned it was about to break} other {broke}}.', { metric: r.cause?.['metric'] ?? '', warning: r.cause?.['warning'] ? 'yes' : 'no' }),
+    },
+    issue_moved: {
+      label: () => t('flow.on.issue_moved', 'has a linked issue move on'), on: ['case'], app: 'projects', before: 'by_hand', part: IssueStart, one: () => t('flow.an_issue', 'an issue'),
+      says: d => (d['to'] ? told({ to: chip(issueTo().find(x => x[0] === d['to'])![1]) }, at => parts('flow.says.issue_moved', 'has a linked issue become {to}', at)) : [txt(t('flow.on.issue_moved', 'has a linked issue move on'))]),
+      why: () => t('flow.why_issue_moved', 'An issue linked to it moved on.'),
+    },
+    issue_released: {
+      label: () => t('flow.on.issue_released', 'has its fix released'), on: ['case'], app: 'projects', before: 'by_hand', one: () => t('flow.a_fix', 'a fix'),
+      says: () => [txt(t('flow.on.issue_released', 'has its fix released'))], why: () => t('flow.why_issue_released', 'A release brought out an issue linked to it.'),
     },
   },
   fewest: { on: ['case'], about: () => t('flow.how_about', 'Only people of the team who are here, hold every skill the case needs and are under their most open cases at once take part. With nobody, the case waits in the team’s queue, saying what for, and goes to the first who can take it.') },

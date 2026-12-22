@@ -72,21 +72,25 @@ func (e *Engine) Flows(ctx context.Context, v *Viewer, place int64) ([]Flow, err
 	out := []Flow{}
 	err := Each(ctx, e.db, flowsSQL+where+` ORDER BY f.name COLLATE NOCASE`, args, func(rows *sql.Rows) error {
 		f, err := scanFlow(rows)
+		// One that starts on what an app tells is nothing to offer while no such app is linked.
+		if app := e.flowTriggers[f.Trigger].App; err == nil && f.Template != nil && f.Live == nil && app != "" && e.sibling(app) == nil {
+			return nil
+		}
 		if f.Change = v.Admin || slices.Equal(f.Within, of); !f.Change {
 			f = Flow{ID: f.ID, Name: f.Name, Object: f.Object, On: f.On, Trigger: f.Trigger, Template: f.Template, Live: f.Live}
 		}
 		out = append(out, f)
 		return err
 	})
-	return append(out, e.readyIn(out, of)...), err
+	if err != nil || e.flowPlaces == nil {
+		return out, err
+	}
+	return append(out, e.readyIn(out, of)...), nil
 }
 
 // readyIn are the ready-made flows a place doesn't have yet, each as it would start there.
 func (e *Engine) readyIn(has []Flow, within []int64) (out []Flow) {
 	for _, r := range e.flowsReady {
-		if app := e.flowTriggers[r.spec.Trigger].App; app != "" && (len(within) > 0 || e.sibling(app) == nil) {
-			continue
-		}
 		if slices.ContainsFunc(has, func(f Flow) bool { return f.Template != nil && *f.Template == r.key && slices.Equal(f.Within, within) }) {
 			continue
 		}
@@ -103,7 +107,7 @@ func (e *Engine) TakeReady(ctx context.Context, v *Viewer, key string, spec Flow
 		return 0, err
 	}
 	i := slices.IndexFunc(e.flowsReady, func(r readyFlow) bool { return r.key == key })
-	if i < 0 {
+	if i < 0 || e.flowPlaces == nil {
 		return 0, notThere()
 	}
 	if ready := e.flowsReady[i].spec; spec.Name == "" {

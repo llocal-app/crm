@@ -2,6 +2,7 @@ import type { Doc } from '../base/editor/doc';
 import { HttpClient } from '@angular/common/http';
 import { Service, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
+import type { There } from '../base/linked/api';
 import { Api, Page, Rec, refusal } from '../base/api';
 import { FileInfo } from '../base/record/api';
 import { hourSpan, list, since, span, when } from '../base/format';
@@ -57,7 +58,10 @@ export interface Step { do: 'text' | 'set' | 'tag' | 'assign'; text?: string; va
 export interface Macro { id: number; name: string; whose: 'mine' | 'team' | 'everyone'; team_id: number | null; actions: Step[] }
 /** What a saved reply would do to a case: its words with the case's own filled in, and what it sets when sent. */
 export interface Applied { text: string; values: Rec; tags: string[]; owner_id: number | null; owner_team_id: number | null }
-export interface Submission { kind?: 'reply' | 'note' | ''; body?: string | Doc; cc?: string[]; file_ids?: number[]; status?: string; values?: Rec; was?: Rec; macro_id?: number }
+export interface Escalation { project: string; type: string; priority: string; summary: string; description: Doc }
+/** An escalation filled in from its case, and the projects of the linked app the person may make issues in. */
+export interface Escalating extends Escalation { projects: { key: string; name: string; types: string[] }[]; priorities: string[] }
+export interface Submission { kind?: 'reply' | 'note' | ''; passes?: boolean; body?: string | Doc; cc?: string[]; file_ids?: number[]; status?: string; values?: Rec; was?: Rec; macro_id?: number }
 /** Where a case's customer reads it, and the address a reply is mailed from: absent while replies are only kept on the case and their page. */
 export interface Links { request: string; rating?: string; mail?: string; mail_system?: string }
 export interface Answer { is_good: boolean; remark: string; answered_at: string }
@@ -165,6 +169,8 @@ export class Support {
   resend(id: number, item: number) { return firstValueFrom(this.http.post(`/api/cases/${id}/replies/${item}/resend`, {})); }
   merge(id: number, into: number) { return firstValueFrom(this.http.post<Rec>(`/api/cases/${id}/merge`, { into })); }
   split(id: number, item_ids: number[], values: Rec) { return firstValueFrom(this.http.post<CaseRef>(`/api/cases/${id}/split`, { item_ids, values })); }
+  escalating(id: number) { return firstValueFrom(this.http.get<Escalating>(`/api/cases/${id}/escalate`)); }
+  escalate(id: number, e: Escalation) { return firstValueFrom(this.http.post<There>(`/api/cases/${id}/escalate`, e)); }
   unsplit(id: number) { return firstValueFrom(this.http.post<Rec>(`/api/cases/${id}/split/undo`, {})); }
 
   macros() { return firstValueFrom(this.http.get<Macro[]>('/api/macros')); }

@@ -79,6 +79,9 @@ func (v *Viewer) Self() int64 {
 	return v.ID
 }
 
+// Present is whether someone is there themselves: no flow of theirs, no key, no linked app with nobody behind it.
+func (v *Viewer) Present() bool { return v.Self() != 0 && v.Doing == "" }
+
 func (v *Viewer) Does(work ...string) bool { return v != nil && slices.Contains(work, v.Doing) }
 
 type Reach struct {
