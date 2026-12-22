@@ -11,10 +11,6 @@ import (
 	"github.com/llocal-app/crm/base/i18n"
 )
 
-type AssignStep struct {
-	How string `json:"how,omitempty"`
-}
-
 type SkillsStep struct {
 	Skills []int64 `json:"skills,omitempty"`
 }
@@ -31,19 +27,12 @@ type ResponseTime struct {
 func (e *Engine) caseFlows() {
 	e.Step("skills", base.StepKind{Own: func() any { return new(SkillsStep) }, Check: checkSkills, Do: e.doSkills})
 	var was *base.StepKind
-	was = e.Step("assign", base.StepKind{Own: func() any { return new(AssignStep) },
-		Check: func(k *base.Checking) {
-			was.Check(k)
-			if how := k.Step().Own.(*AssignStep).How; how != "" && how != "turn" && k.Object() != nil && (how != "fewest" || k.Step().Round == 0 || k.Object().Name != "case") {
-				k.Bad("how", base.Refusing(400, i18n.T("routing.fewest_cases", "Fewest open gives out cases among a team’s members: pick a team, in turn.")))
-			}
-		},
-		Do: func(d *base.Doing) error {
-			if d.Step().Round != 0 && d.Object().Name == "case" {
-				return e.route(d, d.Step().Own.(*AssignStep).How)
-			}
-			return was.Do(d)
-		}})
+	was = e.Step("assign", base.StepKind{Check: func(k *base.Checking) { was.Check(k) }, Do: func(d *base.Doing) error {
+		if how := d.Step().How; d.Step().Round != 0 && how != "random" && d.Object().Name == "case" {
+			return e.route(d, how)
+		}
+		return was.Do(d)
+	}})
 	e.Trigger("form", base.Trigger{Own: func() any { return new(FormStart) }, Check: func(k *base.Checking) {
 		if !k.Exists(`SELECT 1 FROM form WHERE id = ? AND object_id = ?`, k.Start().(*FormStart).Form, k.Object().ID) {
 			k.Bad("trigger_detail.form", base.Refusing(400, i18n.T("flow.pick_form", "Pick a form that makes {plural}.", "plural", strings.ToLower(k.Object().Plural))))

@@ -14,6 +14,8 @@ type Trait struct {
 	Near         []string
 	Aside        []string
 	Words        bool
+	// Absent says in SQL when a record has no such field; at is the column a path from it leads to.
+	Absent func(f *Field, at func(path string) string) string
 }
 
 func (e *Engine) Trait(object string, t Trait) { e.traits[object] = t }

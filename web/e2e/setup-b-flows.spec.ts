@@ -235,7 +235,7 @@ test('a flow that breaks is found from its runs: at which step, and why, with th
   await run.getByRole('button').first().click();
   await shot(page, phone() ? '10-flow-runs-failed' : '10-flow-failed');
   if (phone()) {
-    await page.getByRole('navigation', { name: 'Flow' }).getByText('Steps').click();
+    await page.getByRole('navigation', { name: 'Flow' }).getByText('Flow').click();
     await shot(page, '10-flow-failed');
   }
   // On the rail, the step it stopped at is the one marked, with the same sentence.
@@ -245,7 +245,7 @@ test('a flow that breaks is found from its runs: at which step, and why, with th
 
   // Put right at the record (a reason given), Try again carries the run on to its wait.
   await page.request.patch(`/api/records/lead/${lead.id}`, { data: { values: { unqualified_reason: 'Junk' }, was: {} } });
-  if (phone()) await page.getByRole('navigation', { name: 'Flow' }).getByText('Runs').click();
+  if (phone()) await page.getByRole('navigation', { name: 'Flow' }).getByText('Log').click();
   await run.getByRole('button', { name: 'Try again' }).click();
   await expect(run.locator('.run i')).toHaveClass(['ok', 'ok', 'now']);
   await expect(run.locator('.rn-w')).toBeVisible();
@@ -481,18 +481,21 @@ test('how a flow starts and stops: an activity with its kinds and words, how oft
   await page.getByRole('textbox', { name: 'Until this holds', exact: true }).fill('ISPICKVAL(Status, "Working")');
   await page.getByRole('checkbox', { name: /^Count only open hours/ }).check();
   await shot(page, 'flows-wait', false);
-  await add('If, Otherwise');
+  await add('If');
+  await page.getByRole('button', { name: 'Write a formula' }).click();
   await page.getByRole('textbox', { name: 'If', exact: true }).fill('ISPICKVAL(Rating, "Hot")');
-  await add('Ask for approval');
+  await page.getByRole('button', { name: 'Add to If' }).click();
+  await page.getByRole('menuitem', { name: 'Ask for approval' }).click();
   await page.getByRole('combobox', { name: 'Whom' }).selectOption({ label: 'The owner’s manager' });
-  await expect(page.locator('.fw-step.open')).toContainText('A Manager who shares a team with the owner');
+  await expect(page.locator('.fw-step.open').last()).toContainText('A Manager who shares a team with the owner');
   await page.getByRole('textbox', { name: /^What is asked/ }).fill('Offer {{Name}} a discount?');
-  await add('Tell someone');
-  await choose('Otherwise');
+  await page.getByRole('button', { name: 'Else', exact: true }).click();
+  await page.getByRole('button', { name: 'Add to Else' }).click();
+  await page.getByRole('menuitem', { name: 'Tell someone' }).click();
   await page.getByRole('combobox', { name: 'Whom' }).selectOption({ label: 'The record’s owner' });
   await page.getByRole('textbox', { name: /^Say/ }).fill('Call {{Name}} today.');
   await page.getByRole('button', { name: 'Step 6: Tell' }).click();
-  await expect(page.locator('.fw-fork')).toHaveText(['If it holds', 'Otherwise']);
+  await expect(page.locator('.fw-way')).toHaveText(/^\s*Else\s*$/);
   await expect(page.locator('.fw-open')).toHaveText([/Enrol\s*them in\s*New lead follow-up/, /Tell\s*the owner’s manager/, /Wait\s*until\s*Lead status\s*is\s*Working\s*at most\s*3 days\s*counting open hours/,
     /If\s*Rating\s*is\s*Hot/, /Ask\s*the owner’s manager\s*to approve/, /Tell\s*the owner/]);
   await page.evaluate(() => scrollTo(0, 0));
@@ -504,7 +507,8 @@ test('how a flow starts and stops: an activity with its kinds and words, how oft
   expect(v.trigger).toBe('activity');
   expect(v.trigger_detail).toEqual({ kinds: ['email_in', 'call'], words: ['cancel', 'price increase'], at_least: 2, days: 7 });
   expect([v.runs, v.stop_when, v.run_by]).toEqual(['week', 'ISPICKVAL(Status, "Unqualified")', ['sales']]);
-  expect(v.steps.map((s: { do: string; on?: string }) => s.do + (s.on ? ':' + s.on : ''))).toEqual(['enrol', 'tell', 'wait', 'branch', 'ask:yes', 'tell:no']);
+  expect(v.steps.map((s: { do: string }) => s.do)).toEqual(['enrol', 'tell', 'wait', 'if']);
+  expect(v.steps[3].ways.map((w: { if?: string; steps: { do: string }[] }) => [w.if, w.steps[0].do])).toEqual([['ISPICKVAL(Rating, "Hot")', 'ask'], [undefined, 'tell']]);
   expect(v.steps[2]).toMatchObject({ holds: 'ISPICKVAL(Status, "Working")', days: 3, open_hours: true });
   expect(v.problems ?? []).toEqual([]);
   await expect(page.getByRole('region', { name: 'The saved version' }).getByRole('button', { name: 'Switch it on' })).toBeVisible();

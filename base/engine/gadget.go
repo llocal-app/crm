@@ -16,7 +16,7 @@ import (
 type Gadget struct {
 	Kind         string
 	Title, About i18n.Msg
-	Inputs       []Input
+	Inputs       []Question
 	Run          func(context.Context, *Asking) (any, error)
 }
 
@@ -71,12 +71,12 @@ type Shortlist struct {
 }
 
 func (e *Engine) showing() {
-	object := Input{Name: "object", Label: i18n.T("gadget.of", "Of"), Type: "object"}
-	rows := Input{Name: "rows", Label: i18n.T("gadget.rows", "Rows"), Type: "number", Default: int64(8)}
+	object := Question{Name: "object", Label: i18n.T("gadget.of", "Of"), Type: "object"}
+	rows := Question{Name: "rows", Label: i18n.T("gadget.rows", "Rows"), Type: "number", Default: int64(8)}
 	e.Gadgets(
 		Gadget{Kind: "report", Title: i18n.T("gadget.report", "Report"), About: i18n.T("gadget.report_about", "A saved report, drawn")},
 		Gadget{Kind: "list", Title: i18n.T("gadget.list", "List"), About: i18n.T("gadget.list_about", "The first rows of a saved view"),
-			Inputs: []Input{{Name: "view", Label: i18n.T("gadget.view", "View"), Type: "view", Required: true}, rows},
+			Inputs: []Question{{Name: "view", Label: i18n.T("gadget.view", "View"), Type: "view", Required: true}, rows},
 			Run: func(ctx context.Context, a *Asking) (any, error) {
 				o, view := e.viewOf(a.V, Num(a.Inputs["view"]))
 				if view == nil {
@@ -84,17 +84,17 @@ func (e *Engine) showing() {
 				}
 				return e.listed(ctx, a, Shortlist{Object: o.Name, View: view.ID, Name: o.Plural + " · " + view.Name, Scope: view.Scope, Columns: view.Columns}, view.Filters, view.Sort)
 			}},
-		Gadget{Kind: "mine", Title: i18n.T("gadget.mine", "My records"), About: i18n.T("gadget.mine_about", "What is yours and still open"), Inputs: []Input{object, rows},
+		Gadget{Kind: "mine", Title: i18n.T("gadget.mine", "My records"), About: i18n.T("gadget.mine_about", "What is yours and still open"), Inputs: []Question{object, rows},
 			Run: func(ctx context.Context, a *Asking) (any, error) { return e.listedOf(ctx, a, "mine") }},
-		Gadget{Kind: "watched", Title: i18n.T("gadget.watched", "Watched"), About: i18n.T("gadget.watched_about", "What you follow"), Inputs: []Input{object, rows},
+		Gadget{Kind: "watched", Title: i18n.T("gadget.watched", "Watched"), About: i18n.T("gadget.watched_about", "What you follow"), Inputs: []Question{object, rows},
 			Run: func(ctx context.Context, a *Asking) (any, error) { return e.listedOf(ctx, a, "watched") }},
 		Gadget{Kind: "stream", Title: i18n.T("gadget.stream", "Activity"), About: i18n.T("gadget.stream_about", "What everyone changed and said, latest first"),
-			Inputs: []Input{{Name: "view", Label: i18n.T("gadget.view", "View"), Type: "view"}, {Name: "by", Label: i18n.T("gadget.by", "Who"), Type: "lookup", Lookup: "user"}},
+			Inputs: []Question{{Name: "view", Label: i18n.T("gadget.view", "View"), Type: "view"}, {Name: "by", Label: i18n.T("gadget.by", "Who"), Type: "lookup", Lookup: "user"}},
 			Run:    func(ctx context.Context, a *Asking) (any, error) { return e.stream(ctx, a) }},
 		Gadget{Kind: "starred", Title: i18n.T("gadget.starred", "Starred views"), About: i18n.T("gadget.starred_about", "Your starred views, with how many are in each"),
 			Run: func(ctx context.Context, a *Asking) (any, error) { return e.starredViews(ctx, a.V) }},
 		Gadget{Kind: "note", Title: i18n.T("gadget.note", "Note"), About: i18n.T("gadget.note_about", "Words, links and lists, in Markdown"),
-			Inputs: []Input{{Name: "text", Label: i18n.T("gadget.text", "Text"), Type: "long_text", Required: true}},
+			Inputs: []Question{{Name: "text", Label: i18n.T("gadget.text", "Text"), Type: "long_text", Required: true}},
 			Run: func(ctx context.Context, a *Asking) (any, error) {
 				return map[string]string{"html": rich.FromMarkdown(Str(a.Inputs["text"])).HTML(rich.View{
 					Person: func(id int64) string { return "" }, Day: func(day string) string { return day },
@@ -163,7 +163,7 @@ func (e *Engine) starredViews(ctx context.Context, v *Viewer) ([]Starred, error)
 	return out, err
 }
 
-func (e *Engine) offerings(v *Viewer, i Input) (out []Value) {
+func (e *Engine) offerings(v *Viewer, i Question) (out []Value) {
 	if i.Type != "object" && i.Type != "view" {
 		return nil
 	}
@@ -209,8 +209,8 @@ func (e *Engine) portableSaved(ctx context.Context, c *Catalog, table string, ro
 	return err
 }
 
-func (e *Engine) portableInput(ctx context.Context, c *Catalog) func(Input, any) (any, error) {
-	return func(i Input, raw any) (any, error) {
+func (e *Engine) portableInput(ctx context.Context, c *Catalog) func(Question, any) (any, error) {
+	return func(i Question, raw any) (any, error) {
 		id, err := strconv.ParseInt(fmt.Sprint(raw), 10, 64)
 		switch {
 		case err != nil:
@@ -223,7 +223,7 @@ func (e *Engine) portableInput(ctx context.Context, c *Catalog) func(Input, any)
 }
 
 func (l *loader) restoreSaved(ctx context.Context, table string, row map[string]any) string {
-	restore := func(_ Input, raw any) (any, error) {
+	restore := func(_ Question, raw any) (any, error) {
 		ref, ok := raw.(map[string]any)
 		if !ok {
 			return raw, nil
@@ -244,7 +244,7 @@ func (l *loader) restoreSaved(ctx context.Context, table string, row map[string]
 	return out
 }
 
-func (e *Engine) eachInput(definition string, do func(Input, any) (any, error)) (string, error) {
+func (e *Engine) eachInput(definition string, do func(Question, any) (any, error)) (string, error) {
 	var def map[string]any
 	if err := unpacked(definition, &def); err != nil || def["kind"] == nil {
 		return definition, err
@@ -253,7 +253,7 @@ func (e *Engine) eachInput(definition string, do func(Input, any) (any, error)) 
 	return encoded(def), err
 }
 
-func (e *Engine) gadgetInputs(kind, settings string, do func(Input, any) (any, error)) (string, error) {
+func (e *Engine) gadgetInputs(kind, settings string, do func(Question, any) (any, error)) (string, error) {
 	var told map[string]any
 	if err := unpacked(settings, &told); err != nil {
 		return settings, err
@@ -266,7 +266,7 @@ func (e *Engine) gadgetInputs(kind, settings string, do func(Input, any) (any, e
 	return encoded(told), err
 }
 
-func swapped(inputs []Input, values any, do func(Input, any) (any, error)) error {
+func swapped(inputs []Question, values any, do func(Question, any) (any, error)) error {
 	told, _ := values.(map[string]any)
 	for _, i := range inputs {
 		if told[i.Name] == nil || i.Type != "lookup" && i.Type != "view" {

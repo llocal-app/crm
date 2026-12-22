@@ -5,29 +5,44 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"math"
+	"math/rand/v2"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/llocal-app/crm/base/define"
 	"github.com/llocal-app/crm/base/formula"
 	"github.com/llocal-app/crm/base/i18n"
 )
 
 func (e *Engine) baseSteps() {
 	e.Step("set", StepKind{Check: checkSet, Do: doSet})
-	e.Step("create", StepKind{Check: checkCreate, Do: doCreate})
+	e.Step("create", StepKind{Check: checkCreate, Leaves: func(s *facts, st Step) { s.made = s.c.ByName[st.Object] }, Do: doCreate})
 	e.Step("tell", StepKind{Check: checkTell, Do: doTell})
 	e.Step("assign", StepKind{Check: checkAssign, Do: doAssign})
 	e.Step("wait", StepKind{Check: checkWait, Do: doWait})
 	e.Step("ask", StepKind{Check: checkAsk, Do: doAsk})
-	e.Step("call", StepKind{Check: checkCall, Outside: func(Step) func(*Doing) (string, error) { return call }, Do: doCall})
+	e.Step("call", StepKind{Names: map[string]string{"webhook": "webhook"}, Check: checkCall, Leaves: func(s *facts, st Step) { s.answered = s.answered || st.Answer }, Outside: func(Step) func(*Doing) (string, error) { return call }, Do: doCall})
 	e.Step("branch", StepKind{Check: checkBranch, Do: doBranch})
+	e.Step("if", StepKind{Check: func(*Checking) {}, Inside: (*Checking).insideIf, Do: doIf})
+	e.Step("each", StepKind{Check: checkEach, Inside: (*Checking).insideEach, Do: doEach})
+	e.Step("find", StepKind{Check: checkFind, Leaves: func(s *facts, st Step) { s.found = s.c.ByName[st.Object] }, Do: doFind})
+	e.Step("keep", StepKind{Check: checkKeep, Leaves: func(s *facts, st Step) { s.kept = append(s.kept, st.Name) }, Do: doKeep})
+	e.Step("clone", StepKind{Check: checkClone, Leaves: func(s *facts, _ Step) { s.made = s.on }, Do: doClone})
+	e.Step("delete", StepKind{Check: func(k *Checking) { k.About() }, Do: doDelete})
+	e.Step("link", StepKind{Check: checkLink, Do: doLink})
+	e.Step("unlink", StepKind{Check: checkLink, Do: doLink})
+	e.Step("comment", StepKind{Check: checkComment, Do: doComment})
+	e.Step("mail", StepKind{Check: checkMail, Do: doMail})
+	e.Roads("flow", BySharedBox, ByNoticeBox)
+	e.Step("watch", StepKind{Check: checkWatch, Do: doWatch})
+	e.Step("unwatch", StepKind{Check: checkWatch, Do: doWatch})
+	e.Step("log", StepKind{Check: checkComment, Do: doLog})
 }
 
 func checkSet(k *Checking) {
 	if k.About() {
-		checkValues(k, k.f.object)
+		checkValues(k, k.on)
 	}
 }
 
@@ -44,7 +59,7 @@ func checkCreate(k *Checking) {
 }
 
 func checkValues(k *Checking, o *Object) {
-	if len(k.st.Values) == 0 {
+	if len(k.st.Values) == 0 && k.st.Do != "clone" {
 		k.Bad("values", Refusing(400, i18n.T("flow.which_fields", "Say which fields to set.")))
 	}
 	for name, v := range k.st.Values {
@@ -54,9 +69,11 @@ func checkValues(k *Checking, o *Object) {
 			continue
 		}
 		if text, ok := v.(string); ok && strings.HasPrefix(text, "=") {
-			if k.st.values[name] = k.Parse("values."+name, text[1:], gives[f.As()]); k.f.object == nil {
+			if k.st.values[name] = k.Parse("values."+name, text[1:], gives[f.As()]); k.on == nil {
 				delete(k.st.values, name)
 			}
+		} else if strings.Contains(text, "{{") {
+			k.st.values[name] = k.Message("values."+name, text)
 		} else if _, err := k.c.Value(f, v, false); err != nil {
 			k.Bad("values."+name, err)
 		} else {
@@ -71,10 +88,7 @@ func doSet(d *Doing) error {
 		return err
 	}
 	d.Say("Would set "+strings.Join(labels, ", "), "Set "+strings.Join(labels, ", "))
-	if d.Dry {
-		return nil
-	}
-	return d.e.Update(d.Ctx, d.V, d.Object().Name, d.r.record, values, nil)
+	return d.Change(values)
 }
 
 func (d *Doing) values(o *Object) (map[string]any, []string, error) {
@@ -82,24 +96,22 @@ func (d *Doing) values(o *Object) (map[string]any, []string, error) {
 	for name, v := range d.st.values {
 		f := o.byName[name]
 		labels = append(labels, SentenceCase(f.Label))
-		formula, ok := v.(*Formula)
-		if !ok {
-			out[name] = v
-			continue
-		}
-		got, err := d.Eval(formula)
-		if err != nil {
-			return nil, nil, err
-		}
-		if n, ok := got.(float64); ok {
-			switch f.As() {
-			case "currency":
-				got = int64(math.Round(n * math.Pow10(d.C.Company.Digits)))
-			case "percent":
-				got = n * 100
+		switch v := v.(type) {
+		case *Formula:
+			got, err := d.Eval(v)
+			if err != nil {
+				return nil, nil, err
 			}
+			out[name] = d.scaled(f, got)
+		case []MergePart:
+			got, err := d.worth(v, f)
+			if err != nil {
+				return nil, nil, err
+			}
+			out[name] = got
+		default:
+			out[name] = v
 		}
-		out[name] = got
 	}
 	slices.Sort(labels)
 	return out, labels, nil
@@ -156,7 +168,7 @@ func (d *Doing) TellThem() (string, error) {
 	for i, p := range people {
 		named[i] = d.User(p)
 		if !d.Dry {
-			if err := d.W.Tell(p, "flow", NullID(d.r.record), message, fmt.Sprintf("flow_run:%d:%d:%d", d.r.id, d.i, p)); err != nil {
+			if err := d.W.Tell(p, "flow", NullID(d.id), message, fmt.Sprintf("flow_run:%s:%d", d.once(), p)); err != nil {
 				return "", err
 			}
 		}
@@ -167,6 +179,17 @@ func (d *Doing) TellThem() (string, error) {
 func (d *Doing) Whom() ([]int64, error) {
 	query, arg := `SELECT id FROM _user WHERE id = ? AND gone_at IS NULL`, any(d.st.User)
 	switch {
+	case len(d.st.Users) > 0:
+		return idsIn(d.Ctx, d.Q, `SELECT id FROM _user WHERE id IN (`+Ints(d.st.Users)+`) AND gone_at IS NULL ORDER BY name`)
+	case d.st.Person:
+		arg = d.r.starter
+	case d.st.Field != "":
+		var err error
+		if arg, err = d.e.ValueAt(d.Ctx, d.Q, d.C, d.who(), d.on, d.id, d.st.Field); err != nil {
+			return nil, err
+		} else if many := several(arg); len(many) > 0 {
+			return idsIn(d.Ctx, d.Q, `SELECT id FROM _user WHERE id IN (`+Ints(many)+`) AND gone_at IS NULL ORDER BY name`)
+		}
 	case d.st.Owner:
 		arg = d.Row["owner_id"]
 	case d.st.Manager:
@@ -208,11 +231,15 @@ func ManagerOf(ctx context.Context, q Queryer, user any) (int64, error) {
 }
 
 func checkAssign(k *Checking) {
-	if k.About() {
-		k.Whom()
-		if k.st.Owner || k.st.Role != "" {
-			k.Bad("", Refusing(400, i18n.T("flow.give_whom", "Give it to a person, a team, or a team's members in turn.")))
-		}
+	if !k.About() {
+		return
+	}
+	k.Whom()
+	if k.st.Owner || k.st.Role != "" {
+		k.Bad("", Refusing(400, i18n.T("flow.give_whom", "Give it to a person, a team, or a team's members in turn.")))
+	}
+	if how := k.st.How; how != "" && (!slices.Contains([]string{"turn", "fewest", "random"}, how) || k.st.Round == 0 && len(k.st.Users) == 0) {
+		k.Bad("how", Refusing(400, i18n.T("flow.give_how", "A team’s members, or several people, take it in turn, by who has fewest open, or at random.")))
 	}
 }
 
@@ -222,32 +249,97 @@ func doAssign(d *Doing) error {
 	switch {
 	case d.st.Team != 0:
 		values, to = map[string]any{"owner_team_id": d.st.Team, "owner_id": nil}, "the team "+d.Team(d.st.Team)
-	case d.st.Round != 0:
-		next, err := d.Taking(d.st.Round)
+	case d.st.Round != 0 || len(d.st.Users) > 0:
+		next, err := d.taking()
 		if err != nil {
 			return err
 		}
-		values["owner_id"], to = next, d.User(next)+", whose turn it was"
+		values["owner_id"], to = next, d.User(next)+map[string]string{"": ", whose turn it was", "turn": ", whose turn it was", "fewest": ", who had fewest open", "random": ", at random"}[d.st.How]
+	case d.st.User == 0:
+		named, err := d.Whom()
+		if err != nil {
+			return err
+		} else if len(named) == 0 {
+			return Refusing(400, i18n.T("flow.nobody_named", "There is nobody there to give it to."))
+		}
+		values["owner_id"], to = named[0], d.User(named[0])
 	}
 	d.Say("Would give it to "+to, "Gave it to "+to)
-	if d.Dry {
-		return nil
-	}
-	return d.e.Update(d.Ctx, d.V, d.Object().Name, d.r.record, values, nil)
+	return d.Change(values)
 }
 
-func (d *Doing) Taking(team int64) (int64, error) {
-	var last int64
-	if err := d.Q.QueryRowContext(d.Ctx, `SELECT coalesce(json_extract(turns, '$."' || ? || '"'), 0) FROM flow WHERE id = ?`, team, d.r.f.id).Scan(&last); err != nil && err != sql.ErrNoRows {
-		return 0, err
-	}
-	members, err := idsIn(d.Ctx, d.Q, `SELECT u.id FROM _user_group g JOIN _user u ON u.id = g.user_id LEFT JOIN user_setting s ON s.user_id = u.id
-		WHERE g.group_id = ? AND u.gone_at IS NULL AND coalesce(s.is_away, 0) = 0 ORDER BY u.id`, team)
+func (d *Doing) taking() (int64, error) {
+	members, err := d.present(d.st.Round)
 	if err != nil {
 		return 0, err
 	}
-	if len(members) == 0 {
-		return 0, Refusing(400, i18n.T("flow.all_away", "Nobody in {team} can take it: everyone is away.", "team", d.Team(team)))
+	switch d.st.How {
+	case "random":
+		return members[rand.IntN(len(members))], nil
+	case "fewest":
+		if members, err = d.fewest(members); err != nil {
+			return 0, err
+		}
+	}
+	return d.next(d.st.Round, members)
+}
+
+func (d *Doing) fewest(members []int64) ([]int64, error) {
+	s := d.e.Select(d.C, nil, d.on, true)
+	s.restrict(&Query{})
+	s.Where = append(s.Where, "r.owner_id IN ("+Ints(members)+")")
+	var closed []int64
+	for _, st := range d.C.StageByID {
+		if st.Pipeline.Object == d.on.Name && st.kind != define.Open {
+			closed = append(closed, st.ID)
+		}
+	}
+	for _, f := range d.on.Fields {
+		if f.Type == "stage" && len(closed) > 0 {
+			s.Where = append(s.Where, "coalesce("+s.column(s.root, f)+", 0) NOT IN ("+Ints(closed)+")")
+		}
+	}
+	has := map[int64]int{}
+	query, args := s.SQL("r.owner_id, count(*)", " GROUP BY r.owner_id")
+	if err := Each(d.Ctx, d.Q, query, args, func(rows *sql.Rows) error {
+		var who int64
+		var n int
+		err := rows.Scan(&who, &n)
+		has[who] = n
+		return err
+	}); err != nil {
+		return nil, err
+	}
+	least := has[slices.MinFunc(members, func(a, b int64) int { return has[a] - has[b] })]
+	return slices.DeleteFunc(members, func(m int64) bool { return has[m] > least }), nil
+}
+
+func (d *Doing) present(team int64) ([]int64, error) {
+	from, args := `SELECT u.id FROM _user u LEFT JOIN user_setting s ON s.user_id = u.id WHERE u.id IN (`+Ints(d.st.Users)+`)`, []any{}
+	if team != 0 {
+		from, args = `SELECT u.id FROM _user_group g JOIN _user u ON u.id = g.user_id LEFT JOIN user_setting s ON s.user_id = u.id WHERE g.group_id = ?`, []any{team}
+	}
+	members, err := idsIn(d.Ctx, d.Q, from+` AND u.gone_at IS NULL AND coalesce(s.is_away, 0) = 0 ORDER BY u.id`, args...)
+	if err == nil && len(members) == 0 && team == 0 {
+		err = Refusing(400, i18n.T("flow.people_away", "None of them can take it: everyone is away."))
+	} else if err == nil && len(members) == 0 {
+		err = Refusing(400, i18n.T("flow.all_away", "Nobody in {team} can take it: everyone is away.", "team", d.Team(team)))
+	}
+	return members, err
+}
+
+func (d *Doing) Taking(team int64) (int64, error) {
+	members, err := d.present(team)
+	if err != nil {
+		return 0, err
+	}
+	return d.next(team, members)
+}
+
+func (d *Doing) next(team int64, members []int64) (int64, error) {
+	var last int64
+	if err := d.Q.QueryRowContext(d.Ctx, `SELECT coalesce(json_extract(turns, '$."' || ? || '"'), 0) FROM flow WHERE id = ?`, team, d.r.f.id).Scan(&last); err != nil && err != sql.ErrNoRows {
+		return 0, err
 	}
 	next := members[0]
 	if i := slices.IndexFunc(members, func(m int64) bool { return m > last }); i >= 0 {
@@ -259,7 +351,17 @@ func (d *Doing) Taking(team int64) (int64, error) {
 	return next, d.W.Exec(`UPDATE flow SET turns = json_set(turns, '$."' || ? || '"', ?) WHERE id = ?`, team, next, d.r.f.id)
 }
 
+func (k *Checking) once() bool {
+	if k.each >= 0 {
+		k.Bad("do", Refusing(400, i18n.T("flow.once_only", "This step stops the whole run, so it isn’t put inside a For each.")))
+	}
+	return k.each >= 0
+}
+
 func checkWait(k *Checking) {
+	if k.once() {
+		return
+	}
 	s := k.st
 	long := s.Days != 0 || s.Hours != 0
 	if s.Until != "" && (long || s.Holds != "" || s.Open) || s.Until == "" && !long || s.Days < 0 || s.Hours < 0 || s.Days*24+s.Hours > 366*24 {
@@ -357,7 +459,7 @@ func (d *Doing) hours() (*OpenHours, error) {
 }
 
 func checkAsk(k *Checking) {
-	if !k.About() {
+	if !k.About() || k.once() {
 		return
 	}
 	k.Whom()
@@ -365,7 +467,10 @@ func checkAsk(k *Checking) {
 		k.Bad("", Refusing(400, i18n.T("flow.ask_whom", "Ask one person, the record's owner, or a team.")))
 	}
 	k.Worded()
-	if changes(k.f.trigger) && k.i > 0 && !slices.ContainsFunc(k.f.steps, func(x step) bool { return x.Do == "ask" }) {
+	if changes(k.f.trigger) && len(k.f.spec.Match) > 0 {
+		k.Bad("", Refusing(400, i18n.T("flow.ask_match", "An Ask holds the change before it is made, so what the flow asks of it is written as a condition on its fields.")))
+	}
+	if changes(k.f.trigger) && k.i > 0 && !slices.ContainsFunc(k.f.steps[:k.i], func(x step) bool { return x.Do == "ask" }) {
 		k.Bad("", Refusing(400, i18n.T("flow.ask_first", "An Ask holds the change that started the flow until it is answered, so nothing comes before it: move it to the top, or start the flow when a record is made.")))
 	}
 }
@@ -400,7 +505,7 @@ func doAsk(d *Doing) error {
 	}
 	w := d.W
 	res, err := w.Tx.ExecContext(w.Ctx, `INSERT INTO approval (record_id, flow_run_id, requested_by, approver_id, approver_team_id, request, requested_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		d.r.record, d.r.id, NullID(d.r.starter), approver, approverTeam, request, w.Now)
+		d.id, d.r.id, NullID(d.r.starter), approver, approverTeam, request, w.Now)
 	if err != nil && strings.Contains(err.Error(), "UNIQUE") {
 		return Refusing(400, i18n.T("flow.already_asked", "The {object} already waits for an approval, so another can't be asked.", "object", d.Label()))
 	} else if err != nil {
@@ -414,23 +519,45 @@ func doAsk(d *Doing) error {
 		}
 	}
 	for _, p := range people {
-		if err := w.Tell(p, "approval", d.r.record, request, fmt.Sprint("approval:", asked)); err != nil {
+		if err := w.Tell(p, "approval", d.id, request, fmt.Sprint("approval:", asked)); err != nil {
 			return err
 		}
 	}
-	w.Events = append(w.Events, Event{d.Object().Name, d.r.record})
+	w.Events = append(w.Events, Event{d.on.Name, d.id})
 	d.out.asked = true
 	return nil
 }
 
 func checkCall(k *Checking) {
-	if !k.Exists(`SELECT 1 FROM webhook WHERE id = ? AND kind = 'call' AND is_active = 1`, k.st.Webhook) {
+	s := k.st
+	if !k.Exists(`SELECT 1 FROM webhook WHERE id = ? AND kind = 'call' AND is_active = 1`, s.Webhook) {
 		k.Bad("webhook", Refusing(400, i18n.T("flow.pick_address", "Pick an address to call, from Setup's outside addresses.")))
 	}
+	if s.Method != "" && !slices.Contains([]string{"GET", "POST", "PUT", "PATCH", "DELETE"}, s.Method) {
+		k.Bad("method", Refusing(400, i18n.T("flow.call_method", "An address is called with GET, POST, PUT, PATCH or DELETE.")))
+	}
+	s.path = k.Message("path", s.Path)
+	k.Worded()
 }
 
 func call(d *Doing) (did string, err error) {
-	d.ahead.delivery, did, err = d.e.deliver(d.Ctx, d.st.Webhook, d.r.id, d.r.record, d.r.f.name, d.payload(d.Row), fmt.Sprintf("%d.%d", d.r.id, d.r.step))
+	path, err := d.Render(d.st.path)
+	if err != nil {
+		return "", err
+	}
+	body := d.payload(d.Row)
+	if d.st.Step.Message != "" {
+		written, err := d.Message()
+		if err != nil {
+			return "", err
+		}
+		body = []byte(written)
+	}
+	if d.st.Method == "GET" {
+		body = nil
+	}
+	ask := asking{Method: d.st.Method, Path: path, Answer: d.st.Answer, body: body}
+	d.ahead.delivery, d.ahead.answer, did, err = d.e.deliver(d.Ctx, d.st.Webhook, d.r.id, d.id, d.r.f.name, ask, strings.ReplaceAll(d.once(), ":", "."))
 	return did, err
 }
 
@@ -439,7 +566,9 @@ func doCall(d *Doing) error {
 		d.out.d.Did = "Would call " + d.Name(`SELECT name FROM webhook WHERE id = ?`, d.st.Webhook)
 		return nil
 	}
-	d.out.d.Did, d.out.d.Delivery = d.ahead.did, d.ahead.delivery
+	if d.out.d.Did, d.out.d.Delivery = d.ahead.did, d.ahead.delivery; d.st.Answer {
+		d.r.kept.Answer = d.ahead.answer
+	}
 	return d.ahead.err
 }
 
@@ -450,10 +579,10 @@ func (d *Doing) payload(row map[string]any) []byte {
 			record[k] = v
 		}
 	}
-	if o := d.r.f.object; o != nil {
-		record["object"] = o.Name
+	if d.on != nil {
+		record["object"] = d.on.Name
 	}
-	sent := map[string]any{"flow": d.r.f.name, "run": d.r.id, "step": d.r.step + 1, "record": record, "sent_at": d.e.Stamp()}
+	sent := map[string]any{"flow": d.r.f.name, "run": d.r.id, "step": d.i + 1, "record": record, "sent_at": d.e.Stamp()}
 	var cause struct {
 		Event string `json:"event"`
 	}

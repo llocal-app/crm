@@ -62,6 +62,7 @@ var seen = []Seen{
 	{Route: "/api/setup/pipelines", Page: "/setup/pipelines"},
 	{Method: "POST", Route: "/api/setup/flows", Page: "/setup/flows/{out.id}"},
 	{Method: "DELETE", Route: "/api/setup/flows/{id}", Page: "/setup/flows"},
+	{Route: "/api/setup/flows/log", Page: "/setup/flows/log"},
 	{Route: "/api/setup/flows/{id}", Page: "/setup/flows/{id}"},
 	{Route: "/api/setup/flows", Page: "/setup/flows"},
 	{Route: "/api/setup/agent", Page: "/setup/agent"},

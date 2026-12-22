@@ -606,8 +606,16 @@ func (e *Engine) Load(ctx context.Context) error {
 		c.Ordered[column] = true
 		return err
 	})
+	if err != nil {
+		return err
+	}
+	for _, load := range e.loading {
+		if err := load(ctx, db, c); err != nil {
+			return err
+		}
+	}
 	e.catalog.Store(c)
-	return err
+	return nil
 }
 
 func (c *Catalog) pathOf(raw json.RawMessage) string {

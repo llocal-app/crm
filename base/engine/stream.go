@@ -45,7 +45,7 @@ func (e *Engine) stream(ctx context.Context, a *Asking) (_ []Happening, err erro
 	if o, view := e.viewOf(a.V, Num(a.Inputs["view"])); view != nil {
 		names, of.Scope, of.Filters = []string{o.Name}, view.Scope, view.Filters
 	} else {
-		for _, o := range e.offerings(a.V, Input{Type: "object"}) {
+		for _, o := range e.offerings(a.V, Question{Type: "object"}) {
 			names = append(names, o.Value)
 		}
 		names = names[:min(len(names), 8)]

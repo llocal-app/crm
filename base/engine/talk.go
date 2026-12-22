@@ -127,7 +127,7 @@ func (e *Engine) Mentioned(ctx context.Context, ids []int64) (map[int64]*Viewer,
 func (w *Work) Note(n Note, how Manner, mentioned map[int64]*Viewer) (int64, error) {
 	n.Subject, n.Body = strings.TrimSpace(n.Subject), strings.TrimSpace(n.Body)
 	switch {
-	case w.V == nil || w.V.ID == 0:
+	case w.V == nil || w.V.ID == 0 && w.Ctx.Value(running{}) == nil:
 		return 0, Refusing(403, i18n.T("talk.signed_in", "Only someone signed in writes on a record."))
 	case len(n.Records) == 0 || len(n.Records) > 20:
 		return 0, Refusing(400, i18n.T("talk.records", "Put it on 1 to 20 records."))

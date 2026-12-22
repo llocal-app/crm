@@ -134,7 +134,55 @@ func (s *Select) column(n *node, f *Field) string {
 			s.joins = append(s.joins, fmt.Sprintf("LEFT JOIN %s %s ON %[2]s.id = %[3]s.id", Ident(n.o.Table), n.tbl, n.rec))
 		}
 	}
-	return n.tbl + "." + Ident(f.Column)
+	x := n.tbl + "." + Ident(f.Column)
+	if gone := s.absent(n, f); gone != "" {
+		return "CASE WHEN " + gone + " THEN NULL ELSE " + x + " END"
+	}
+	return x
+}
+
+func (s *Select) absent(n *node, f *Field) string {
+	when := s.e.traits[n.o.Name].Absent
+	if when == nil || f.Object.Name == "record" {
+		return ""
+	}
+	return when(f, func(path string) string {
+		was, m, parts := s.free, n, strings.Split(path, ".")
+		s.free = true
+		defer func() { s.free = was }()
+		for _, p := range parts[:len(parts)-1] {
+			m = s.follow(m, m.o.byName[p])
+		}
+		return s.column(m, m.o.byName[parts[len(parts)-1]])
+	})
+}
+
+// found is whether a query of a field's own tables finds the record: never, where the record has no such field.
+func (s *Select) found(n *node, f *Field, in, query string) string {
+	x, gone := fmt.Sprintf("%s.id %s (%s)", n.rec, in, query), s.absent(n, f)
+	switch {
+	case gone == "":
+		return x
+	case in == "IN":
+		return "(" + x + " AND (" + gone + ") IS NOT TRUE)"
+	}
+	return "(" + x + " OR (" + gone + ") IS TRUE)"
+}
+
+// present leaves out the rows of a past whose record has no such field.
+func (e *Engine) present(c *Catalog, o *Object, record, field string) string {
+	s, arms := e.Select(c, nil, o, true), ""
+	for _, f := range o.Fields {
+		if gone := s.absent(s.root, f); gone != "" {
+			arms += fmt.Sprintf(" WHEN %d THEN %s", f.ID, gone)
+		}
+	}
+	if arms == "" {
+		return ""
+	}
+	s.Where = []string{"r.id = " + record, "CASE " + field + arms + " END"}
+	query, _ := s.SQL("1", "")
+	return " AND NOT EXISTS (" + query + ")"
 }
 
 func (s *Select) Col(field string) string { return s.column(s.root, s.root.o.byName[field]) }

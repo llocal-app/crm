@@ -13,7 +13,7 @@ import (
 
 var stillOpen = ReportKind{
 	Name: "still_open", Title: i18n.T("yard.still_open", "Still open"), Object: "chore", Chart: "burn", During: "last_90_days", Reads: "state",
-	Inputs: []Input{
+	Inputs: []Question{
 		{Name: "boat", Label: i18n.T("yard.boat", "Boat"), Type: "lookup", Lookup: "boat"},
 		{Name: "from", Label: i18n.T("yard.from", "From"), Type: "date", Required: true},
 	},

@@ -298,7 +298,7 @@ func (s *Select) past(n *node, f *Field, op string, value any) (string, error) {
 		query = fmt.Sprintf("SELECT record_id FROM field_history WHERE field_id = %d", f.ID) +
 			among("from", "coalesce(old_value, '')") + among("to", "coalesce(new_value, '')") + among("by", "changed_by") + at("changed_at")
 	}
-	return fmt.Sprintf("%s.id %s (%s)", n.rec, in, query), wrong
+	return s.found(n, f, in, query), wrong
 }
 
 type Held struct {
@@ -333,7 +333,7 @@ func (e *Engine) heldSQL(c *Catalog, v *Viewer, q Query, fields []string, column
 		ids[i] = f.ID
 	}
 	records, args := s.SQL("r.id", "")
-	return fmt.Sprintf(`SELECT record_id, field_id, %s WHERE record_id IN (%s) AND field_id IN (%s) ORDER BY record_id, 5, id`, columns, records, Ints(ids)), args, nil
+	return fmt.Sprintf(`SELECT record_id, field_id, %s WHERE record_id IN (%s) AND field_id IN (%s)%s ORDER BY record_id, 5, id`, columns, records, Ints(ids), e.present(c, s.root.o, "record_id", "field_id")), args, nil
 }
 
 const (
