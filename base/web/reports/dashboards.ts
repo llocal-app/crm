@@ -43,7 +43,7 @@ const spans = [0, 2, 3, 4, 6], step = 120, each = 5 * 60_000, showing = 30_000;
         <h1>{{ board()?.name }}</h1><span class="grow"></span>
         @if (list().length > 1) {
           <button type="button" class="btn quiet icon" [attr.aria-label]="t('dash.previous', 'The dashboard before')" (click)="turn(-1)"><app-i m="back" /></button>
-          <button type="button" class="btn quiet icon" [attr.aria-pressed]="playing()" [attr.aria-label]="t('dash.play', 'Show each in turn')" [title]="t('dash.play', 'Show each in turn')" (click)="playing.set(!playing())"><app-i [m]="playing() ? 'held' : 'play'" /></button>
+          <button type="button" class="btn quiet icon" [attr.aria-pressed]="playing()" [attr.aria-label]="t('dash.play', 'Show each in turn')" [title]="t('dash.play', 'Show each in turn')" (click)="playing.set(!playing())"><app-i [m]="playing() ? 'held' : 'refresh'" /></button>
           <button type="button" class="btn quiet icon" [attr.aria-label]="t('dash.next', 'The next dashboard')" (click)="turn(1)"><app-i m="go" /></button>
         }
         <button type="button" class="btn quiet icon" [attr.aria-label]="t('dash.leave_wall', 'Leave full screen')" [title]="t('dash.leave_wall', 'Leave full screen')" (click)="unwall()"><app-i m="close" /></button>
@@ -75,7 +75,7 @@ const spans = [0, 2, 3, 4, 6], step = 120, each = 5 * 60_000, showing = 30_000;
           @if (board(); as b) {
             <button type="button" class="btn icon" #mo aria-haspopup="menu" [attr.aria-label]="t('dash.more', 'Copy, full screen and more')" [title]="t('dash.more', 'Copy, full screen and more')" (click)="mom.toggle(mo)"><app-i m="more" /></button>
             <app-pop #mom role="menu" align="right">
-              <button type="button" role="menuitem" class="hide-phone" (click)="walled()"><app-i m="full-screen" [s]="18" />{{ t('dash.wall', 'Full screen') }}</button>
+              <button type="button" role="menuitem" class="hide-phone" (click)="walled()"><app-i m="wall" [s]="18" />{{ t('dash.wall', 'Full screen') }}</button>
               <button type="button" role="menuitem" (click)="copy()"><app-i m="copy" [s]="18" />{{ t('dash.copy', 'Make a copy') }}</button>
               @if (api.me()?.is_admin && !api.cat()?.alone) {<button type="button" role="menuitem" [class.on]="b.is_start" (click)="begin(b)"><app-i m="home" [s]="18" />{{ b.is_start ? t('dash.is_start', 'Everyone starts here') : t('dash.start', 'Start everyone here') }}@if (b.is_start) {<app-i m="done" [s]="16" class="cur" />}</button>}
             </app-pop>

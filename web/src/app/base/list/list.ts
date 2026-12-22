@@ -212,7 +212,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
         }
       } @else {
         <app-table [class.reading]="reading()" [object]="o" [columns]="columns()" [arranging]="arranging()" [more]="unshown()" (column)="toggleColumn($event)" [rows]="rows()" [sort]="sort()" [totals]="totals()" [live]="lit()" [own]="kind().column()" [picks]="o.may.change || o.may.delete || !!acts().length" [(selected)]="selected" (sortBy)="sortBy($event)" (patched)="patch($event)"
-          [lines]="lines()" [by]="bunches() ? field(grouping()) : undefined" [nested]="tops() ? parent() : undefined" [opened]="opened()" [makes]="o.may.create" (fold)="fold($event)" (further)="further($event)" (unfold)="unfold($event)" (made)="showNew($event)" (order)="go({ cols: $event })" />
+          [lines]="lines()" [by]="bunches() ? field(grouping()) : undefined" [nested]="tops() ? parent() : undefined" [opened]="opened()" [makes]="o.may.create" [going]="!!next()" (fold)="fold($event)" (further)="further($event)" (unfold)="unfold($event)" (made)="showNew($event)" (order)="go({ cols: $event })" />
         <div #end class="pager" aria-hidden="true">@if (paging()) {<span class="dots"><i></i><i></i><i></i></span>}</div>
       }
 
@@ -686,7 +686,7 @@ export class List {
   }
 
   protected async dropView(v: View) {
-    await this.api.deleteView(v.id);
+    await this.lists.deleteView(v.id);
     this.toasts.show(t('list.deleted_view', 'Deleted the view “{name}”', { name: v.name }));
     if (v.id === this.current()?.id) this.pick(this.views()[0]);
   }

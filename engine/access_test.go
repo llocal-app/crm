@@ -519,7 +519,7 @@ func TestEveryWayInIsSwept(t *testing.T) {
 	// ZoomHost says what Zoom does for the person asking, no record; whom a saved thing is shared with, which
 	// is whose and who changes it, is no record either (TestWhoOpensChangesAndStarsWhatIsShared), nor is what
 	// a report or a gadget asks for: a record it is told is read as the person.
-	neither := []string{"Offers", "Joins", "Things", "Thing", "Changing", "Giving", "Share", "Give", "Star", "Starred", "NameShares", "ViewColumns", "KeepColumns",
+	neither := []string{"Offers", "Joins", "ThingPage", "Things", "Thing", "Changing", "Giving", "Share", "Give", "Star", "Starred", "NameShares", "ViewColumns", "KeepColumns",
 		"ReportKind", "ReportKinds", "GadgetKinds", "Gadget", "Asks", "Told", "ZoomHost", "Address", "Sends", "VisitorZone", "SampleIn", "Skills", "FlowsToRun", "Catalog", "Before", "Handle", "Queue", "Work", "Reconcile", "Atomic", "Tally", "Tallied", "CheckRules", "TagNames", "Today", "DB", "Submitted", "Tick", "WorkFor", "Addressed", "AnswersByMail", "SetKey", "Sealing", "WorkOn", "Seller", "TaxRate", "Hides"}
 	// What an app and its parts register before the engine takes a request, and what they registered.
 	registers := []string{"After", "Alike", "Answers", "Beginning", "ByMail", "BellLine", "Coming", "ConnectAgain", "Deleting", "Demo", "Earning", "HoursUse", "Joined", "JobWords", "Landing", "Making", "Noticed", "Notices", "Repeat", "Roads", "Scopes", "Sending", "SetupParts", "Signal", "Start", "Step", "Systems", "OwnDomain", "Talk", "Telling", "Trait", "Trigger", "Undone", "Unit", "Untold", "Vendor", "VendorHost", "VendorName", "Wording", "Words", "Register", "CompanyPart", "Define", "Saves", "SharedWith", "Reports", "Gadgets"}
@@ -555,7 +555,7 @@ func TestEveryWayInIsSwept(t *testing.T) {
 		"gmail.Start", "gmail.Fetch", "gmail.Window", "gmail.Send", "gmail.Raw", "outlook.Start", "outlook.Fetch", "outlook.Window", "outlook.Send", "outlook.Raw",
 		"googleCalendar.Changes", "googleCalendar.Busy", "googleCalendar.Put", "googleCalendar.Cancel", "outlookCalendar.Changes", "outlookCalendar.Busy", "outlookCalendar.Put", "outlookCalendar.Cancel",
 		"standInCalendar.Changes", "standInCalendar.Busy", "standInCalendar.Put", "standInCalendar.Cancel", "untilQuote.Read", "wrapped.Write", "SentenceCase", "Pipeline.Needs", "FreeMail",
-		"Step.MarshalJSON", "Step.UnmarshalJSON", "Standing.ToAll", "Asking.Say", "Answer.Row", "Behind", "Detail.MarshalJSON", "Detail.UnmarshalJSON",
+		"Step.MarshalJSON", "Step.UnmarshalJSON", "Standing.ToAll", "Asking.Say", "Asking.Tell", "Answer.Row", "Behind", "UsualOf", "Detail.MarshalJSON", "Detail.UnmarshalJSON",
 		"Error.Error", "FieldError.String", "Message.Header", "Message.Automatic", "RateLimited.Error", "Wait.Error", "Answered.Error", "FieldError.In", "Company.MarshalJSON", "CompanySettings.MarshalJSON", "CompanySettings.UnmarshalJSON", "term.String", "fact.String"}
 	for _, name := range strings.Fields(`Str Num Table Handle Refusing RefusingOn Wrong WrongAs Each Ident Ints ExportObject ActivityObject OnName Inline FlowViewer NullID PlainWords CheckTold Listed ManagerOf
 		Norm Singular PlainName SourceObject Ignore Count FirstProblem TextOf Moment Clip Unstage PublicAddress StageOf PathSQL Optional WholeNum Counted Bounded LocalDay Normal NormalPhone NormalDomain NormalName

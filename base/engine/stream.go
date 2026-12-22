@@ -130,7 +130,7 @@ func (e *Engine) changedLately(ctx context.Context, v *Viewer, on map[int64]Hit,
 	var out []Happening
 	people := []string{}
 	err := Each(ctx, e.db, fmt.Sprintf(`SELECT h.record_id, h.event, h.field_id, h.old_value, h.new_value, h.changed_at, coalesce(h.changed_by, 0), coalesce(u.name, ''), coalesce(h.through, '')
-		FROM field_history h LEFT JOIN _user u ON u.id = h.changed_by WHERE h.record_id IN (%s)%s ORDER BY h.changed_at DESC, h.id DESC LIMIT %d`, recordsOf(on), onlyBy("h.changed_by", by), 4*streamed), nil, func(rows *sql.Rows) error {
+		FROM field_history h LEFT JOIN _user u ON u.id = h.changed_by WHERE h.event <> 'deleted' AND h.record_id IN (%s)%s ORDER BY h.changed_at DESC, h.id DESC LIMIT %d`, recordsOf(on), onlyBy("h.changed_by", by), 4*streamed), nil, func(rows *sql.Rows) error {
 		var h Happening
 		var field sql.NullInt64
 		var t Turned

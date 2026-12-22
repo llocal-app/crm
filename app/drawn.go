@@ -145,9 +145,9 @@ func leftToClose(ctx context.Context, a *base.Asking) error {
 		left, guide = len(still), line
 		a.Row(base.Key{Value: day.Format(time.DateOnly)}, base.Behind(still, left, guide, came))
 	}
-	a.Says = []base.Saying{{Text: a.Say(i18n.T("drawn.n_left", "{n, number} left", "n", left))}}
+	a.Tell(i18n.T("drawn.n_left", "{n, number} left", "n", left), "")
 	if behind := left - int(guide+0.5); behind > 0 {
-		a.Says = append(a.Says, base.Saying{Text: a.Say(i18n.T("drawn.behind", "{n, number} behind", "n", behind)), Tone: "late"})
+		a.Tell(i18n.T("drawn.behind", "{n, number} behind", "n", behind), "late")
 	}
 	return nil
 }

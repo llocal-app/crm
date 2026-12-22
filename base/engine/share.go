@@ -18,6 +18,7 @@ type Thing struct {
 	Ready        string
 	None, Theirs i18n.Msg
 	Fixed        i18n.Msg
+	Page         string
 }
 
 type Someone struct {
@@ -46,20 +47,24 @@ type Standing struct {
 const Everyone = "everyone"
 
 func (e *Engine) saved() {
-	e.Saves(Thing{Kind: "report", Table: "report", Ready: "t.template IS NOT NULL",
+	e.Saves(Thing{Kind: "report", Table: "report", Page: "/reports/{id}", Ready: "t.template IS NOT NULL",
 		Fixed:  i18n.T("report.ready", "A ready-made report stays as it is: save a copy of it."),
 		None:   i18n.T("report.none", "There's no such report, or it is someone's own."),
 		Theirs: i18n.T("report.theirs", "This report is {person}’s to change: save a copy of it.")})
-	e.Saves(Thing{Kind: "dashboard", Table: "dashboard", Ready: "t.template IS NOT NULL",
+	e.Saves(Thing{Kind: "dashboard", Table: "dashboard", Page: "/dashboards/{id}", Ready: "t.template IS NOT NULL",
 		None:   i18n.T("dashboard.none", "There's no such dashboard, or it is someone's own."),
 		Theirs: i18n.T("dashboard.theirs", "This dashboard is {person}’s to change: make a copy of it.")})
-	e.Saves(Thing{Kind: "view", Table: "_list_view", Ready: "t.is_standard = 1",
+	e.Saves(Thing{Kind: "view", Table: "_list_view", Page: "/", Ready: "t.is_standard = 1",
 		None:   i18n.T("view.none", "There's no such view of yours."),
 		Theirs: i18n.T("view.theirs", "This view is {person}’s to change: save it as your own.")})
 	e.SharedWith(Colleagues, Teams)
 }
 
 func (e *Engine) Saves(t Thing) { e.things[t.Kind] = t }
+
+func (e *Engine) ThingPage(kind, id string) string {
+	return strings.ReplaceAll(e.things[kind].Page, "{id}", id)
+}
 
 func (e *Engine) SharedWith(kinds ...Audience) { e.sharedWith = append(e.sharedWith, kinds...) }
 
@@ -166,12 +171,9 @@ func (e *Engine) keptThings(ctx context.Context, q Queryer, t Thing, me, id int6
 		if err := rows.Scan(&k.id, &k.owner, &k.ready, &k.gone, &k.starred, &shares); err != nil {
 			return err
 		}
+		err := json.Unmarshal([]byte(shares), &k.shares)
 		out[k.id] = k
-		if err := json.Unmarshal([]byte(shares), &k.shares); err != nil {
-			return err
-		}
-		out[k.id] = k
-		return nil
+		return err
 	})
 }
 

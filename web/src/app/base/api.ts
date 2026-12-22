@@ -58,6 +58,7 @@ export interface Notice { id: number; kind: string; record_id: number | null; re
 const untyped = ['duration', 'multi_lookup', 'rank'];
 
 export const sentence = (label: string) => label.split(' ').map((w, i) => (i && /^[A-Z][a-z]+$/.test(w) ? w.toLowerCase() : w)).join(' ');
+const worded = (all: Obj[]): Obj[] => all.map(o => ({ ...o, fields: o.fields.map(f => ({ ...f, label: sentence(f.label) })) }));
 
 export function held<T>(answer: T): T {
   const said = (answer as { held?: string } | null)?.held;
@@ -99,7 +100,7 @@ export class Api {
   readonly cat = computed<Catalog | undefined>(() => {
     if (!this.catalog.hasValue()) return undefined;
     const c = this.catalog.value();
-    return { ...c, objects: c.objects.map(o => ({ ...o, fields: o.fields.map(f => ({ ...f, label: sentence(f.label) })) })) };
+    return { ...c, objects: worded(c.objects) };
   });
   private readonly users = httpResource<Page>(() => (this.browser ? '/api/records/user?limit=200&fields=name,email' : undefined));
   readonly people = computed(() => new Map((this.users.hasValue() ? this.users.value().records : []).map(u => [u['id'] as number, u['name'] as string])));
@@ -107,7 +108,7 @@ export class Api {
   readonly me = computed(() => this.cat()?.me);
   readonly admin = computed(() => (this.catalog.hasValue() ? !!this.catalog.value().me.is_admin : this.catalog.status() === 'error' ? false : undefined));
   private readonly beside = signal<Obj[]>([]);
-  adopt(objects: Obj[]) { this.beside.set(objects.map(o => ({ ...o, fields: o.fields.map(f => ({ ...f, label: sentence(f.label) })) }))); }
+  adopt(objects: Obj[]) { this.beside.set(worded(objects)); }
   private readonly byName = computed(() => new Map([...this.beside(), ...(this.cat()?.objects ?? [])].map(o => [o.name, o])));
   private readonly stages = computed(() => new Map((this.cat()?.pipelines ?? []).flatMap(p => p.stages.map(s => [s.id, { stage: s, pipeline: p }] as const))));
   readonly recent = signal<Recent[]>(this.stored());
@@ -200,7 +201,6 @@ export class Api {
     this.catalog.reload();
     return saved.id;
   }
-  async deleteView(id: number) { await firstValueFrom(this.http.delete(`/api/views/${id}`)); this.catalog.reload(); }
   search(q: string) { return firstValueFrom(this.http.get<{ go: Place[]; records: Hit[] }>('/api/search', { params: { q } })); }
   async names(object: string, q: string) { return (await firstValueFrom(this.http.get<{ records: Hit[] }>('/api/search', { params: { q, object, names: '1' } }))).records; }
 

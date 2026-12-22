@@ -113,7 +113,7 @@ test('saving a changed view: as a new one for only me, then updating it, then fo
   await expect(page.getByText(`Saved the view “${name}, everyone’s”`)).toBeVisible();
   const views = await page.request.get('/api/catalog').then(r => r.json());
   const saved = views.objects.find((o: any) => o.name === 'opportunity').views.filter((v: any) => v.name.startsWith(name));
-  expect(saved.map((v: any) => [v.name, v.shared.map((s: any) => s.with)])).toEqual(expect.arrayContaining([[name, []], [name + ', everyone’s', ['everyone']]]));
+  expect(saved.map((v: any) => [v.name, (v.shared ?? []).map((s: any) => s.with)])).toEqual(expect.arrayContaining([[name, []], [name + ', everyone’s', ['everyone']]]));
   for (const v of saved) await page.request.delete(`/api/views/${v.id}`);
 });
 

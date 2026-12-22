@@ -110,7 +110,7 @@ field; several wrong fields at once are an `Error` of `Wrong(field, …)`.
 
 A report, a dashboard and a list view are saved things: each has an owner, whom it is shared with
 (`share`) and who starred it (`star`). `engine/share.go` is asked by every road. `e.Saves(Thing{Kind,
-Table, …})` makes one of an app's own table, which has an `id`, a `name` and a `user_id`: then
+Table, Page, …})` makes one of an app's own table, which has an `id`, a `name` and a `user_id`: then
 `e.Thing`, `e.Changing` and `e.Giving` say who may open, change and give it away, `/api/shared/{kind}/{id}`
 shares it, and `<app-share>`, `<app-shares>`, `<app-shared>` and `<app-star>` (`web/share/`) are its marks.
 `e.ToAll` says who may share a kind with everyone.
@@ -152,7 +152,7 @@ e.Reports(engine.ReportKind{Name: "laying_up", Title: i18n.T("laying_up.title", 
 | `calendar` | rows by day |
 | `road` | `Key.On` or a date, `Key.Tone` `done` or `late`, and a percent if there is one |
 
-The older ones (`bars`, `line`, `ring`, `number`, `table` and the rest) take any report. `a.Says` is the line over it.
+The older ones (`bars`, `line`, `ring`, `number`, `table` and the rest) take any report. `a.Tell` says a line on it.
 
 A tile of a dashboard is a gadget: a saved report, a list, my records, what I watch, the activity, starred views, a
 note, and what an app registers with `e.Gadgets(engine.Gadget{Kind, Title, About, Inputs, Run})`, whose answer the

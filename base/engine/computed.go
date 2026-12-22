@@ -197,6 +197,10 @@ func (e *Engine) compute(ctx context.Context, v *Viewer, def *Report) (_ *Answer
 
 func (a *Asking) Say(m i18n.Msg) string { return m.In(a.Lang) }
 
+func (a *Asking) Tell(m i18n.Msg, tone string) {
+	a.Says = append(a.Says, Saying{Text: a.Say(m), Tone: tone})
+}
+
 func Behind(records []int64, values ...any) *Cell {
 	if values == nil {
 		values = []any{}

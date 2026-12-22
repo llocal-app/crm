@@ -38,6 +38,7 @@ export class StreamBody {
     const at = { who: slot('who'), record: slot('record') };
     if (h.did === 'made') return parts('stream.made', '{who} made {record}', at);
     if (h.did === 'said') return parts('stream.said', '{who} on {record}', at);
+    if (h.did === 'restored') return parts('stream.restored', '{who} brought {record} back', at);
     return parts('stream.changed', '{who} changed {record}', at);
   }
   protected shown(h: Happening) {

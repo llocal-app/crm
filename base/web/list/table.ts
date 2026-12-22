@@ -139,7 +139,7 @@ const right = (kind: string) => kind === 'currency' || kind === 'number' || kind
           </tfoot>
         }
       </table>
-      @if (makes() && !by()) {<app-make [object]="o.name" (made)="made.emit($event)" />}
+      @if (makes() && !by() && !going()) {<app-make [object]="o.name" (made)="made.emit($event)" />}
     </div>
     <ul class="plist only-phone" [attr.aria-label]="o.plural_label">
       @for (x of laid(); track x.key) {
@@ -199,6 +199,7 @@ export class Table {
   readonly nested = input<Field>();
   readonly opened = input(new Set<number>());
   readonly makes = input(false);
+  readonly going = input(false);
   readonly fold = output<Bunch>();
   readonly further = output<Bunch>();
   readonly unfold = output<number>();

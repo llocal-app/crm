@@ -100,8 +100,7 @@ export const glyphs = [
   ['chart-road', ['chart-road']],
   ['star', ['star']],
   ['star-on', ['starred']],
-  ['expand', ['full-screen']],
-  ['play', ['play']],
+  ['expand', ['wall']],
   ['nest', ['nested']],
   ['key', ['access']],
 ] as const;

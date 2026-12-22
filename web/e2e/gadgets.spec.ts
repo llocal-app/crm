@@ -3,10 +3,6 @@ import { flat, frozen, phone, shot, unique } from './kit';
 
 frozen();
 
-// A dashboard over every kind of chart and gadget: put together from the gallery, set, moved and
-// sized by the keyboard, shared with one person, starred and shown on a wall; at a phone's width,
-// the same tiles one under another.
-
 const as = (context: BrowserContext, at: number) => context.addCookies([{ name: 'llocal_dev_as', value: String(at), url: test.info().project.use.baseURL! }]);
 const tile = (page: Page, name: string) => page.locator('.db-grid').getByRole('region', { name, exact: true });
 const settled = async (page: Page) => {
@@ -46,9 +42,7 @@ test('a dashboard of every chart: made from the gallery, arranged by keyboard, s
       if (i) await page.getByRole('button', { name: 'Add a tile' }).click();
       await gallery.getByRole('button', { name, exact: true }).click();
     }
-    // A gadget that needs something asks for it where it stands.
     await tile(page, 'Note').getByLabel('Text').fill('**Monday** at nine');
-    // The keyboard moves a tile by its grip and sizes it by its corner.
     await tile(page, 'Time to solve').getByRole('button', { name: 'Drag to move' }).press('ArrowLeft');
     await expect(page.locator('.db-tile').first()).toHaveAttribute('aria-label', 'Time to solve');
     await tile(page, 'New cases by day').getByRole('button', { name: /^Size of/ }).press('ArrowRight');
@@ -61,15 +55,12 @@ test('a dashboard of every chart: made from the gallery, arranged by keyboard, s
   }
 
   await settled(page);
-  // Each is drawn, and has its figures as a table for who can't see it.
   for (const { name, mark } of [...computed, ...drawn]) {
     await expect(tile(page, name).locator(mark).first()).toBeAttached();
     expect(await tile(page, name).locator('table').first().locator('tbody tr').count(), name).toBeGreaterThan(1);
   }
   await flat(page);
   await shot(page, '21-every-chart');
-
-  // A dot opens the case behind it, a cell of the heat map its cases, a day of the calendar that day's.
   const behind = page.getByRole('dialog').filter({ has: page.locator('.rp-drill') });
   await tile(page, 'Time to solve').locator('.dot.far').first().click();
   await expect(behind.locator('.rp-dfig')).toContainText('1 case');
@@ -87,8 +78,6 @@ test('a dashboard of every chart: made from the gallery, arranged by keyboard, s
     await expect(tile(page, 'Note').locator('strong')).toHaveText('Monday');
     await expect(tile(page, 'My records').locator('.gd-list tr').first()).toBeVisible();
     await expect(tile(page, 'Activity').locator('.gd-stream li').first()).toBeVisible();
-
-    // Shared with Sam, who may open it and not change it, and finds it in his list.
     await page.getByRole('button', { name: 'Share', exact: true }).click();
     await page.getByRole('button', { name: 'Share with someone' }).click();
     await page.getByLabel('Find a person or a team').fill('sam');
@@ -98,8 +87,6 @@ test('a dashboard of every chart: made from the gallery, arranged by keyboard, s
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: `Star ${board}` }).click();
     await expect(page.getByRole('button', { name: `Star ${board}` })).toHaveAttribute('aria-pressed', 'true');
-
-    // On a wall, the shell gone, until Escape.
     await page.getByRole('button', { name: 'Copy, full screen and more' }).click();
     await page.getByRole('menuitem', { name: 'Full screen' }).click();
     await expect(page.locator('.db-wall').getByRole('heading', { name: board })).toBeVisible();
@@ -113,7 +100,6 @@ test('a dashboard of every chart: made from the gallery, arranged by keyboard, s
     await page.getByRole('menuitem', { name: board }).click();
     await settled(page);
     await expect(page.getByRole('button', { name: 'Edit', exact: true })).toHaveCount(0);
-    // His report and hers are apart: a report she kept to herself is not on it for him.
     await expect(tile(page, 'Cases by person and priority')).toHaveCount(0);
     await as(context, 0);
   }

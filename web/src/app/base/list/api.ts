@@ -9,4 +9,5 @@ export class ListApi {
   private readonly api = inject(Api);
   groups(object: string, q: Query, sums: string[], by: string, each = 20) { return firstValueFrom(this.http.get<Totals>(`/api/records/${object}`, this.api.params(object, q, { totals: sums.join(','), by, each: String(each) }))); }
   async keepColumns(view: number, columns: string[]) { await firstValueFrom(this.http.put(`/api/views/${view}/columns`, { columns })); this.api.catalog.reload(); }
+  async deleteView(id: number) { await firstValueFrom(this.http.delete(`/api/views/${id}`)); this.api.catalog.reload(); }
 }
