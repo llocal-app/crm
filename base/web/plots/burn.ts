@@ -35,7 +35,7 @@ export class Burn extends Plot {
     return {
       floor, points, line, under: last ? `${line}V${floor}H${points[0].x}z` : '', guide: guides.map(([gx, gy], i) => `${i ? 'L' : 'M'}${gx.toFixed(1)} ${gy.toFixed(1)}`).join(''),
       off: (a.off ?? []).map(([f, u]) => [Math.max(0, x(timeOf(f))), Math.min(w, x(timeOf(u)))]).filter(([f, u]) => u > f).map(([f, u]) => ({ x: f, w: u - f })),
-      changes: apart(points.filter(p => has(p.row, 2) && figure(p.row, 2)), p => p.x, p => Math.abs(figure(p.row, 2)), this.compact() ? 3 : 12, last?.x).map(p => ({ x: p.x, y: p.y, said: (figure(p.row, 2) > 0 ? '+' : '−') + this.say(Math.abs(figure(p.row, 2))) })),
+      changes: apart(points.filter(p => has(p.row, 2) && figure(p.row, 2)), p => p.x, p => Math.abs(figure(p.row, 2)), this.compact() ? 3 : 12, last ? [last.x, ...(beside ? [last.x - wide / 2, last.x - wide] : [])] : []).map(p => ({ x: p.x, y: p.y, said: (figure(p.row, 2) > 0 ? '+' : '−') + this.say(Math.abs(figure(p.row, 2))) })),
       last: last && { x: last.x, y: last.y, says, before: beside, top: beside ? Math.min(...points.filter(p => p.x > last.x - wide).map(p => p.y)) - 6 : last.y },
       named: mid && !this.compact() && last && mid[0] > last.x + wide ? { x: mid[0], y: mid[1] } : undefined,
       days: daysAlong(from, to, w).map(d => ({ x: d.at * w, label: d.label, anchor: d.at === 0 ? 'start' : d.at > 0.96 ? 'end' : 'middle' })),
