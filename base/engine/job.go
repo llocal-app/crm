@@ -222,7 +222,7 @@ type Clash struct {
 }
 
 var jobWords = map[string]string{"index": "Getting a field ready", "drop_field": "Removing a field for good", "drop_object": "Removing an object for good",
-	"purge_bin": "Emptying the Recycle Bin", "reindex": "Writing records into search again", "hand_on": "Handing records on", "trim_bell": "Trimming old notifications",
+	"purge_bin": "Emptying the Recycle Bin", "reindex": "Writing records into search again", "hand_on": "Handing records on", "even_rank": "Evening out the order of records", "trim_bell": "Trimming old notifications",
 	"sweep_files": "Sweeping away files no record names", "report_send": "Sending a report", "flow_run": "A flow’s run", "flow_clock": "A flow’s clock",
 	"trim_runs": "Trimming old flow runs and calls outside", "delivery": "Calling an address outside again", "same_sweep": "Checking for duplicates", "same_merge": "Merging sure duplicates",
 	"import_stage": "Reading an import", "import_load": "Loading an import", "import_undo": "Undoing an import", "import_owners": "Giving imported records to people who joined",
@@ -324,7 +324,7 @@ func (e *Engine) makeIndex(ctx context.Context, j *Job) error {
 	if f == nil || f.RemovedAt != "" {
 		return nil
 	}
-	for _, ddl := range indexes(f.Object.Table, f.Column, f.Type == "lookup" || f.Indexed, f.Unique) {
+	for _, ddl := range indexes(f.Object.Table, f.Column, f.indexed(), f.Unique) {
 		if _, err := e.db.ExecContext(ctx, ddl); err != nil && strings.Contains(err.Error(), "UNIQUE") {
 			j.Done, j.Stop = false, true
 			return fmt.Errorf("Two %s have the same %s, so it can't be made unique yet. Change one of them, then try again.", strings.ToLower(f.Object.Plural), f.Label)
@@ -374,6 +374,13 @@ func (e *Engine) dropField(ctx context.Context, j *Job) error {
 	steps := []string{fmt.Sprintf(`UPDATE _list_view SET board_field_id = NULL, layout = 'table' WHERE board_field_id = %d`, id)}
 	if f.Column != "" {
 		steps = append(append(steps, unlinking(f.Object.Table, f.Column)...), "DROP INDEX IF EXISTS "+Ident(f.Object.Table+"__"+f.Column), "DROP INDEX IF EXISTS "+Ident(f.Object.Table+"__"+f.Column+"__u"))
+		for _, o := range e.Catalog().Objects {
+			for _, r := range o.Fields {
+				if r.Type == "rank" {
+					steps = append(steps, "DROP INDEX IF EXISTS "+Ident(o.Table+"__"+f.Column+"__"+r.Column))
+				}
+			}
+		}
 		if n < DropRows {
 			steps = append(steps, fmt.Sprintf(`ALTER TABLE %s DROP COLUMN %s`, t, col))
 		} else {

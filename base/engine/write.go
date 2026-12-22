@@ -244,6 +244,11 @@ func (w *Work) defaults(ch *Change) error {
 				return err
 			}
 			ch.Values[f.Name] = numbered.ReplaceAllStringFunc(f.Format, func(zeros string) string { return fmt.Sprintf("%0*d", len(zeros)-2, n) })
+		case f.Type == "rank":
+			var err error
+			if ch.Values[f.Name], err = w.lastRank(f); err != nil {
+				return err
+			}
 		case f.Name == "owner_id" && f.Object.Name == "record" && ch.Values["owner_team_id"] == nil:
 			ch.Values[f.Name] = w.Me()
 		}

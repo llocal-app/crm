@@ -435,6 +435,8 @@ func (s *Select) keys(q *Query) ([]key, error) {
 			keys = append(keys, key{"r.deleted_at", true, false})
 		case s.root.o.Kind == "talk":
 			keys = append(keys, key{"r.occurred_at", true, false})
+		case s.root.o.ranked() != nil:
+			keys = append(keys, key{s.column(s.root, s.root.o.ranked()), false, true})
 		case s.root.o.name != nil && (s.free || s.e.Access.Field(s.v, s.root.o.name) != "hidden") || s.root.o.Kind == "base":
 			keys = append(keys, key{"r.name", false, false})
 		}
@@ -826,6 +828,7 @@ type Totals struct {
 	Count  int64          `json:"count"`
 	Sums   map[string]any `json:"sums,omitempty"`
 	Groups []*Group       `json:"groups,omitempty"`
+	Rest   []*Group       `json:"rest,omitempty"`
 }
 
 type Group struct {

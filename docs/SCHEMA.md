@@ -291,6 +291,7 @@ One row per field. `type` is one of:
 | `multi_lookup` | `TEXT` | several people, teams or records: their ids in order, joined with `;`. `field_link` is its index |
 | `duration` | `INTEGER` | seconds, written and read by the company's working day and week (`1d 4h`) |
 | `decimal` | `INTEGER` | an exact number, `scale` places after the point (6 unless set) counted as whole units: a value with more is refused, never rounded |
+| `rank` | `TEXT` | the object's own order (`base/rank`): a new record goes last, a move puts it between two others, and a job evens the keys out. Never typed, and no history |
 | `auto_number` | `TEXT` | `format` (`Q-{00000}`) and `next_number`. Unique |
 | `formula` | none | worked out when read, from `formula` (see `base/formula/FORMULAS.md`); `formula_type` is what it returns |
 | `rollup` | `REAL`, or `INTEGER` for a count or a sum of currency | kept current when a child is written, goes to the bin or comes back, and when a roll-up it sums changes: `rollup_fn` over `rollup_field_id` of the `rollup_object_id` records whose `rollup_lookup_id` points here and that pass `rollup_filter`. Beside a checkbox named `has_manual_<its name>` it may be typed over: typed, the checkbox is set and it no longer follows its records; blanked, it does again |
@@ -307,7 +308,7 @@ CREATE TABLE _field (
   help                  TEXT NOT NULL DEFAULT '',
   type                  TEXT NOT NULL CHECK (type IN ('text', 'long_text', 'rich_text', 'number', 'currency', 'percent', 'date', 'datetime',
                           'checkbox', 'picklist', 'multi_picklist', 'email', 'phone', 'url', 'lookup', 'stage', 'auto_number', 'formula', 'rollup',
-                          'multi_lookup', 'duration', 'decimal')),
+                          'multi_lookup', 'duration', 'decimal', 'rank')),
   length                INTEGER,
   scale                 INTEGER,
   lookup_object_id      INTEGER REFERENCES _object(id),

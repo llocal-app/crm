@@ -9,6 +9,7 @@ type Trait struct {
 	Dress        func(context.Context, *Page, Query) error
 	History      bool
 	Spans        []string
+	Near         []string
 }
 
 func (e *Engine) Trait(object string, t Trait) { e.traits[object] = t }

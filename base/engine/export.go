@@ -88,7 +88,7 @@ func ExportObject(c *Catalog, o *Object) (bundle.Object, []*Field) {
 	so := bundle.Object{Name: o.Name, Label: o.Label, Plural: o.Plural, Becomes: o.Name, Custom: o.Custom}
 	var fields []*Field
 	for _, f := range o.Fields {
-		if f.Column == "" || f.Object.Name == "record" || f.Type == "formula" || f.Rollup != nil && f.manual == nil || f.Target != nil && f.Target.Kind == "kit" && f.Type != "stage" ||
+		if f.Column == "" || f.Object.Name == "record" || f.Type == "formula" || f.Type == "rank" || f.Rollup != nil && f.manual == nil || f.Target != nil && f.Target.Kind == "kit" && f.Type != "stage" ||
 			slices.ContainsFunc(o.Fields, func(x *Field) bool { return x.manual == f }) {
 			continue
 		}
@@ -169,9 +169,14 @@ func (e *Engine) exportRecords(ctx context.Context, v *Viewer, c *Catalog, o *Ob
 	} else {
 		names = append(names, "created_at", "updated_at")
 	}
+	// In its own order, which a load keeps: a record made goes last.
+	by := "id"
+	if f := o.ranked(); f != nil {
+		by = f.Name
+	}
 	var n int64
 	for after := ""; ; {
-		page, err := e.List(ctx, v, Query{Object: o.Name, Fields: names, Sort: []string{"id"}, Limit: 200, After: after})
+		page, err := e.List(ctx, v, Query{Object: o.Name, Fields: names, Sort: []string{by}, Limit: 200, After: after})
 		if err != nil {
 			return n, err
 		}

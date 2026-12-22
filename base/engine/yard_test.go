@@ -2,6 +2,7 @@ package engine
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -21,7 +22,7 @@ type yard struct {
 func newYard(t *testing.T) *yard {
 	t.Helper()
 	y := &yard{Engine: newApp(t, func(e *Engine) {
-		e.Trait("job__c", Trait{History: true, Spans: []string{"state__c", "lead__c", "crew__c", "cost__c"}})
+		e.Trait("job__c", Trait{History: true, Spans: []string{"state__c", "lead__c", "crew__c", "cost__c"}, Near: []string{"boat__c"}})
 	}), ctx: context.Background(), ids: map[string]int64{}, day: "2026-03-01"}
 	y.Now = func() time.Time {
 		at, _ := time.Parse(time.DateTime, y.day+" 18:00:00")
@@ -43,7 +44,7 @@ func newYard(t *testing.T) *yard {
 	}
 	for _, f := range []FieldSpec{{Label: "Boat", Type: "lookup", Lookup: "boat__c"}, {Label: "Under", Type: "lookup", Lookup: "job__c"}, {Label: "Lead", Type: "lookup", Lookup: "user"},
 		{Label: "State", Type: "picklist", Values: []Value{{Value: "Waiting"}, {Value: "Doing"}, {Value: "Ashore"}}}, {Label: "Cost", Type: "currency"},
-		{Label: "Crew", Type: "multi_lookup", Lookup: "user"}, {Label: "Beside", Type: "multi_lookup", Lookup: "boat__c"}, {Label: "Gangs", Type: "multi_lookup", Lookup: "team"}, {Label: "Time", Type: "duration"}, {Label: "Weight", Type: "decimal"},
+		{Label: "Crew", Type: "multi_lookup", Lookup: "user"}, {Label: "Beside", Type: "multi_lookup", Lookup: "boat__c"}, {Label: "Gangs", Type: "multi_lookup", Lookup: "team"}, {Label: "Time", Type: "duration"}, {Label: "Weight", Type: "decimal"}, {Label: "Place", Type: "rank"},
 		{Label: "Work", Type: "picklist", Values: []Value{{Value: "Hull"}, {Value: "Paint", Parent: "Hull"}, {Value: "Other", Parent: "Hull"}, {Value: "Rig"}, {Value: "Other", Parent: "Rig"}}}} {
 		f.Object = "job__c"
 		_, err := y.MakeField(y.ctx, ada, f)
@@ -91,10 +92,7 @@ func (y *yard) filters(t *testing.T, text string) (filters []Filter) {
 
 func (y *yard) finds(t *testing.T, filters, sort string, wants ...string) {
 	t.Helper()
-	q := Query{Object: "job__c", Fields: []string{"name"}, Filters: y.filters(t, filters)}
-	if sort != "" {
-		q.Sort = strings.Split(sort, ",")
-	}
+	q := Query{Object: "job__c", Fields: []string{"name"}, Filters: y.filters(t, filters), Sort: strings.Split(cmp.Or(sort, "name"), ",")}
 	for i, want := range wants {
 		page, err := y.List(y.ctx, y.readers[i], q)
 		got := []string{}
@@ -230,7 +228,7 @@ func TestEachKindOfField(t *testing.T) {
 	drain()
 	fields := []string{"name", "crew__c.name", "gangs__c.name", "time__c", "weight__c", "work__c"}
 	records := func(e *Engine) string {
-		page, err := e.List(y.ctx, ada, Query{Object: "job__c", Fields: fields, Filters: y.filters(t, `[{"field": "beside__c", "op": "some", "value": [{"field": "name", "op": "=", "value": "Gull"}]}]`)})
+		page, err := e.List(y.ctx, ada, Query{Object: "job__c", Fields: fields, Sort: []string{"name"}, Filters: y.filters(t, `[{"field": "beside__c", "op": "some", "value": [{"field": "name", "op": "=", "value": "Gull"}]}]`)})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -318,5 +316,96 @@ func TestWhatThePastSays(t *testing.T) {
 	turns, err := y.Turns(y.ctx, y.readers[0], Query{Object: "job__c"}, "weight__c", "cost__c")
 	if said := fmt.Sprint(turns); err != nil || said != fmt.Sprintf("[{%d cost__c 500 600 2026-03-05T18:00:00Z 1} {%[1]d weight__c 12.5 13.5 2026-03-05T18:00:00Z 1}]", y.ids["Hull"]) {
 		t.Errorf("the turns are %s, %v", said, err)
+	}
+}
+
+func TestTheOrderAndTheBoard(t *testing.T) {
+	y := newYard(t)
+	ada := y.readers[0]
+	order := func(q Query) string {
+		t.Helper()
+		q.Object, q.Fields = "job__c", []string{"name"}
+		page, err := y.List(y.ctx, ada, q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var names []string
+		for _, r := range page.Records {
+			names = append(names, Str(r["name"]))
+		}
+		return strings.Join(names, " ")
+	}
+	move := func(who int, names string, beside string) error {
+		var ids []int64
+		for _, name := range strings.Fields(names) {
+			ids = append(ids, y.ids[name])
+		}
+		var b Beside
+		if name, before := strings.CutPrefix(beside, "<"); before {
+			b.Before = y.ids[name]
+		} else {
+			b.After = y.ids[beside]
+		}
+		return y.Rank(y.ctx, y.readers[who], "job__c", ids, b)
+	}
+	for _, x := range []struct {
+		who                 int
+		move, beside, order string
+	}{
+		{0, "Mast", "Refit", "Refit Mast Hull Sand Rig"},
+		{1, "Refit", "Rig", "Mast Hull Sand Rig Refit"},
+		{0, "Sand Mast", "<Refit", "Hull Rig Mast Sand Refit"},
+		{0, "Refit Hull", "<Hull", "Refit Hull Rig Mast Sand"},
+		{2, "Sand", "Refit", "refused"},
+		{0, "Sand", "Tern", "refused"},
+	} {
+		if err := move(x.who, x.move, x.beside); (err != nil) != (x.order == "refused") {
+			t.Fatal(x, err)
+		} else if got := order(Query{}); err == nil && got != x.order {
+			t.Fatalf("%s beside %s: %s; want %s", x.move, x.beside, got, x.order)
+		}
+	}
+	for i := range 90 {
+		if err := move(0, []string{"Rig", "Mast"}[i%2], "Refit"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	defer func(n int) { evenAtOnce = n }(evenAtOnce)
+	evenAtOnce = 2
+	longest := func() (n int) {
+		y.db.QueryRow(`SELECT max(length(place__c)) FROM job__c`).Scan(&n)
+		return n
+	}
+	grown := longest()
+	for more, moved := true, false; more; {
+		var err error
+		if more, err = y.Work(y.ctx); err != nil {
+			t.Fatal(err)
+		}
+		if !moved {
+			if moved, err = true, move(0, "Hull", "Mast"); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if got := order(Query{}); got != "Refit Mast Hull Rig Sand" || grown <= longRank || longest() > 8 {
+		t.Errorf("evened out: %s, from %d letters to %d", got, grown, longest())
+	}
+	columns := []Column{{Name: "Under way", Values: []any{"Doing", nil}}, {Name: "Done", Values: []any{"Ashore"}}}
+	board, err := y.Columns(y.ctx, ada, Query{Object: "job__c", Fields: []string{"name"}}, []string{"cost__c"}, "state__c", columns, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	said := ""
+	for _, g := range append(board.Groups, board.Rest...) {
+		said += fmt.Sprint(g.Label, " ", g.Count, " ", g.Sums["cost__c"])
+		if len(g.Records) > 0 {
+			said += fmt.Sprint(" ", g.Records[0]["name"])
+		}
+		said += "; "
+	}
+	next := order(Query{Filters: []Filter{columns[0].of("state__c")}, After: board.Groups[0].Next, Limit: 1})
+	if said != "Under way 2 1400 Refit; Done 2 500 Mast; Waiting 1 100; " || next != "Hull" {
+		t.Errorf("the board is %sthen %s", said, next)
 	}
 }

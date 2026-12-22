@@ -17,7 +17,7 @@ import (
 )
 
 var foundations = strings.Fields(`activity approval business_hours business_hours_interval company connection conversation conversation_link
-	dashboard dashboard_tile delivery external_ref field_access field_history file file_link flow flow_run flow_version follower holiday holiday_hours
+	dashboard dashboard_tile delivery external_ref field_access field_history field_link field_span file file_link flow flow_run flow_version follower holiday holiday_hours
 	import_changed import_made import_mapping import_pull import_run inbound inbound_log integration item item_bin item_file item_mention item_revision item_search
 	job machine_key notification object_access pending_user pipeline pipeline_field pin recent_view record record_link record_tag report report_share
 	same_apart same_key same_merge same_moved same_pair search setup_audit source_owner stage stage_field tag team team_object user user_setting webhook`)

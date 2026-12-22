@@ -71,7 +71,7 @@ var (
 	columnType = map[string]string{"text": "TEXT", "long_text": "TEXT", "rich_text": "TEXT", "number": "REAL", "currency": "INTEGER", "percent": "REAL",
 		"date": "TEXT", "datetime": "TEXT", "checkbox": "INTEGER NOT NULL DEFAULT 0", "picklist": "TEXT", "multi_picklist": "TEXT", "email": "TEXT",
 		"phone": "TEXT", "url": "TEXT", "lookup": "INTEGER", "stage": "INTEGER", "auto_number": "TEXT", "rollup": "REAL",
-		"multi_lookup": "TEXT", "duration": "INTEGER", "decimal": "INTEGER"}
+		"multi_lookup": "TEXT", "rank": "TEXT", "duration": "INTEGER", "decimal": "INTEGER"}
 )
 
 func named(name, label string) (string, error) {
@@ -374,7 +374,7 @@ func (e *Engine) MakeField(ctx context.Context, v *Viewer, spec FieldSpec) (*Fie
 			VALUES (?, ?, ?, nullif(?, ''), ?, ?, ?, ?, nullif(?, 0), ?, ?, ?, ?, ?, nullif(?, ''), ?, ?, ?, ?, ?, ?, nullif(?, ''), ?, ?, ?, ?, ?, ?, 1, ?, nullif(?, 0))`,
 			home.ID, name, column, spec.Alias, only, spec.Label, spec.Help, spec.Type, spec.Length, spec.Scale, lookup, onDelete,
 			format, next, spec.Formula, formulaType, fn, over, by, of, filter, spec.Default,
-			spec.Required, spec.Unique, spec.Indexed, spec.Tracked, spec.Searchable, spec.Type == "formula" || spec.Type == "auto_number" || spec.Type == "rollup", e.Stamp(), v.ID)
+			spec.Required, spec.Unique, spec.Indexed, spec.Tracked, spec.Searchable, spec.Type == "formula" || spec.Type == "auto_number" || spec.Type == "rollup" || spec.Type == "rank", e.Stamp(), v.ID)
 		if err != nil {
 			return "", err
 		}
@@ -392,6 +392,9 @@ func (e *Engine) MakeField(ctx context.Context, v *Viewer, spec FieldSpec) (*Fie
 			if err := depend(ctx, tx, o, &Field{ID: id, Type: spec.Type}, spec.Controlling, spec.Values); err != nil {
 				return "", err
 			}
+		}
+		if spec.Type == "rank" {
+			return o.Name + "." + name, run(ctx, tx, e.ranking(o, column.(string))...)
 		}
 		var has []int64
 		for _, x := range c.Objects {
@@ -1034,6 +1037,15 @@ func (e *Engine) Reconcile(ctx context.Context) (int, error) {
 			ddl = append(ddl, fmt.Sprintf(`CREATE TRIGGER %s AFTER DELETE ON %s BEGIN DELETE FROM record WHERE id = OLD.id; END`, Ident(o.Table+"_gone"), Ident(o.Table)))
 		}
 	}
+	for _, o := range c.Objects {
+		if f := o.ranked(); f != nil && o.RemovedAt == "" && have[o.Table+"."+f.Column] {
+			for _, index := range e.near(o, f.Column) {
+				if !have[index.name] {
+					ddl = append(ddl, index.ddl)
+				}
+			}
+		}
+	}
 	for _, id := range slices.Sorted(maps.Keys(c.FieldByID)) {
 		f := c.FieldByID[id]
 		if f.Column == "" || f.RemovedAt != "" || f.Object.RemovedAt != "" || !f.Custom && !f.Object.Custom {
@@ -1051,7 +1063,7 @@ func (e *Engine) Reconcile(ctx context.Context) (int, error) {
 		if f.Of != nil && !have[f.Object.Table+"__"+f.Column+"__made"] {
 			ddl = append(ddl, linking(f.Object.Table, f.Column, f.ID)...)
 		}
-		if (f.Type == "lookup" || f.Indexed) && !have[f.Object.Table+"__"+f.Column] || (f.Unique && !have[f.Object.Table+"__"+f.Column+"__u"]) {
+		if f.indexed() && !have[f.Object.Table+"__"+f.Column] || (f.Unique && !have[f.Object.Table+"__"+f.Column+"__u"]) {
 			index = append(index, id)
 		}
 	}
