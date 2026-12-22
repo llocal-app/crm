@@ -78,7 +78,7 @@ function askedIn(state: EditorState): Asking | undefined {
 
     <div #bar popover="manual" class="cpop under ed-bar" role="toolbar" [attr.aria-label]="t('editor.format', 'Format')" (pointerdown)="$event.preventDefault()">
       @for (m of formats; track m.name) {<button type="button" [class.on]="has(m.name)" [attr.aria-pressed]="has(m.name)" [attr.aria-label]="m.label()" [title]="m.label() + '  ' + m.keys" (click)="exec(toggle(m.name))">@if (m.glyph) {<app-i [m]="m.glyph" [s]="16" />} @else {<b [class]="'ed-' + m.name">{{ m.letter }}</b>}</button>}
-      <button type="button" [class.on]="has('link')" [attr.aria-label]="t('input.link', 'Link')" [title]="t('input.link', 'Link') + '  ' + mod + 'K'" (click)="linking.set(true)"><app-i m="link" [s]="16" /></button>
+      <button type="button" [class.on]="has('link')" [attr.aria-label]="t('input.link', 'Link')" [title]="t('input.link', 'Link') + '  ' + press('K')" (click)="linking.set(true)"><app-i m="link" [s]="16" /></button>
       <button type="button" #ink aria-haspopup="menu" [attr.aria-label]="t('editor.colour', 'Colour')" [title]="t('editor.colour', 'Colour')" (click)="inkPop.toggle(ink)"><app-i m="colour" [s]="16" /></button>
       <button type="button" #kind class="ed-kind" aria-haspopup="menu" [attr.aria-label]="t('editor.turn_into', 'Turn into')" [title]="t('editor.turn_into', 'Turn into')" (click)="kindPop.toggle(kind)"><app-i m="heading" [s]="16" /><app-i m="opens" [s]="12" [b]="true" /></button>
     </div>
@@ -87,7 +87,7 @@ function askedIn(state: EditorState): Asking | undefined {
 
     <div #tip popover="manual" class="cpop pop under ed-tip" (keydown.escape)="$event.stopPropagation(); $event.preventDefault(); back()">
       @if (linking()) {
-        <form (submit)="$event.preventDefault(); $event.stopPropagation(); setLink(href.value)"><input #href class="in" type="text" inputmode="url" autocomplete="off" [attr.aria-label]="t('editor.address', 'Address')" placeholder="https://" [value]="link()?.attrs?.['href'] ?? ''" (keydown.enter)="$event.preventDefault(); setLink(href.value)" /><button type="button" class="btn sm" (click)="setLink(href.value)">{{ t('common.done', 'Done') }}</button></form>
+        <form (submit)="$event.preventDefault(); $event.stopPropagation(); setLink(href.value)"><input #href class="in" type="text" inputmode="url" autocomplete="off" [attr.aria-label]="t('editor.address', 'Address')" [placeholder]="'https://'" [value]="link()?.attrs?.['href'] ?? ''" (keydown.enter)="$event.preventDefault(); setLink(href.value)" /><button type="button" class="btn sm" (click)="setLink(href.value)">{{ t('common.done', 'Done') }}</button></form>
       } @else if (chip(); as c) {
         @if (c.type.name === 'date') {<app-day [label]="t('editor.date', 'Date')" [value]="c.attrs['day']" (changed)="$event && recast({ day: $event })" (done)="back()" />}
         @else {
@@ -121,11 +121,11 @@ export class Write {
   private readonly tip = viewChild.required<ElementRef<HTMLElement>>('tip');
   private readonly pick = viewChild<ElementRef<HTMLInputElement>>('pick');
   protected readonly t = t;
+  protected readonly press = press;
   protected readonly colors = colors;
   protected readonly inks = [...colors, ''];
   protected readonly id = `ed${++made}`;
   private readonly touch = matchMedia('(pointer: coarse)').matches;
-  protected readonly mod = /Mac|iP/.test(navigator.platform) ? '⌘' : 'Ctrl+';
 
   private view?: EditorView;
   private last?: Doc | null;
@@ -149,9 +149,9 @@ export class Write {
   protected readonly all = computed(() => toInsert('', !!this.around().put));
 
   protected readonly formats = [
-    { name: 'strong', letter: 'B', keys: this.mod + 'B', label: () => t('input.bold', 'Bold') }, { name: 'em', letter: 'I', keys: this.mod + 'I', label: () => t('editor.italic', 'Italic') },
-    { name: 'underline', letter: 'U', keys: this.mod + 'U', label: () => t('editor.underline', 'Underline') }, { name: 'strike', letter: 'S', keys: this.mod + '⇧S', label: () => t('editor.strike', 'Strikethrough') },
-    { name: 'code', glyph: 'code' as const, keys: this.mod + '⇧M', label: () => t('editor.code', 'Code') },
+    { name: 'strong', letter: 'B', keys: press('B'), label: () => t('input.bold', 'Bold') }, { name: 'em', letter: 'I', keys: press('I'), label: () => t('editor.italic', 'Italic') },
+    { name: 'underline', letter: 'U', keys: press('U'), label: () => t('editor.underline', 'Underline') }, { name: 'strike', letter: 'S', keys: press('⇧S'), label: () => t('editor.strike', 'Strikethrough') },
+    { name: 'code', glyph: 'code' as const, keys: press('⇧M'), label: () => t('editor.code', 'Code') },
   ];
   protected readonly turns: Choice[] = [
     { key: 'text', label: t('editor.text', 'Normal text'), typed: '', run: (s, d) => (around(s, type => type.isInGroup('list')) ? asList(around(s, type => type.isInGroup('list'))!.node.type)(s, d) : asText(nodes['paragraph'])(s, d)) },
@@ -202,7 +202,7 @@ export class Write {
     const chosen: Command = () => { const c = this.asked() && this.choices()[this.on()]; if (!c) return false; this.choose(c); return true; };
     this.plugins = [
       ...written({
-        'ArrowDown': moves(1), 'ArrowUp': moves(-1), 'Enter': chosen, 'Tab': chosen, 'Mod-k': () => { this.linking.set(true); return true; },
+        'ArrowDown': moves(1), 'ArrowUp': moves(-1), 'Enter': chosen, 'Tab': chosen, 'mod-k': () => { this.linking.set(true); return true; },
         'Escape': () => { const a = this.asked(); if (!a || !this.choices().length) return false; this.dropped.set(a.from); return true; },
       }),
       typedAs, paste(taking), history(), dropCursor({ color: 'var(--accent-ink)', width: 2 }), gapCursor(), tableEditing(), redraw,
@@ -316,6 +316,9 @@ export class Write {
     view.focus();
   }
 }
+
+const mac = /Mac|iP/.test(navigator.platform);
+const press = (key: string) => (mac ? `⌘${key}` : t('editor.ctrl', 'Ctrl+{key}', { key }));
 
 const ends = (doc: Node) => ['paragraph', 'heading'].includes(doc.lastChild!.type.name);
 

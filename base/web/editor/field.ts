@@ -85,7 +85,7 @@ export class RichField {
   }
 
   protected pressed(e: MouseEvent) {
-    if (this.may() && !(e.target as HTMLElement).closest('a, button, summary, video') && getSelection()?.isCollapsed) this.edit();
+    if (this.may() && !(e.target as HTMLElement).closest('[href], button, summary, video') && getSelection()?.isCollapsed) this.edit();
   }
 
   protected typed(doc: Doc) {

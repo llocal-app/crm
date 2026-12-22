@@ -63,7 +63,7 @@ const backwards: Command = (state, dispatch) => {
 };
 
 const fenced: Command = (state, dispatch) => {
-  const { $from, empty } = state.selection, m = /^```([\w+#.-]*)$/.exec($from.parent.textContent);
+  const { $from, empty } = state.selection, m = /^\x60{3}([\w+#.-]*)$/.exec($from.parent.textContent);
   if (!empty || !m || $from.parent.type !== nodes['paragraph']) return false;
   dispatch?.(state.tr.delete($from.start(), $from.end()).setBlockType($from.start(), $from.start(), nodes['codeBlock'], { language: m[1] }));
   return true;
@@ -100,12 +100,12 @@ const { ['Mod-Enter']: _, ...base } = baseKeymap;
 export const written = (more: Record<string, Command>) => [
   keymap(more),
   keymap({
-    'Mod-z': undo, 'Mod-y': redo, 'Shift-Mod-z': redo,
-    'Mod-b': toggleMark(marks['strong']), 'Mod-i': toggleMark(marks['em']), 'Mod-u': toggleMark(marks['underline']), 'Mod-Shift-s': toggleMark(marks['strike']),
-    'Mod-Shift-m': toggleMark(marks['code']), 'Mod-e': toggleMark(marks['code']), 'Mod-Shift-,': toggleMark(marks['sub']), 'Mod-Shift-.': toggleMark(marks['sup']), 'Mod-\\': plainly,
-    'Mod-Alt-0': setBlockType(nodes['paragraph']),
-    ...Object.fromEntries([1, 2, 3, 4, 5, 6].map(level => [`Mod-Alt-${level}`, asText(nodes['heading'], { level })])),
-    'Mod-Shift-7': asList(nodes['orderedList']), 'Mod-Shift-8': asList(nodes['bulletList']), 'Mod-Shift-9': within(nodes['blockquote']),
+    'mod-z': undo, 'mod-y': redo, 'shift-mod-z': redo,
+    'mod-b': toggleMark(marks['strong']), 'mod-i': toggleMark(marks['em']), 'mod-u': toggleMark(marks['underline']), 'mod-shift-s': toggleMark(marks['strike']),
+    'mod-shift-m': toggleMark(marks['code']), 'mod-e': toggleMark(marks['code']), 'mod-shift-,': toggleMark(marks['sub']), 'mod-shift-.': toggleMark(marks['sup']), 'mod-\\': plainly,
+    'mod-alt-0': setBlockType(nodes['paragraph']),
+    ...Object.fromEntries([1, 2, 3, 4, 5, 6].map(level => [`mod-alt-${level}`, asText(nodes['heading'], { level })])),
+    'mod-shift-7': asList(nodes['orderedList']), 'mod-shift-8': asList(nodes['bulletList']), 'mod-shift-9': within(nodes['blockquote']),
     'Enter': chainCommands(fenced, leavesCode, inItem(type => splitListItem(type, type === nodes['taskItem'] ? { done: false } : undefined))),
     'Shift-Enter': newLine, 'Backspace': chainCommands(undoInputRule, backwards),
     'Tab': chainCommands(goToNextCell(1), inItem(sinkListItem), indent), 'Shift-Tab': chainCommands(goToNextCell(-1), inItem(liftListItem)),
@@ -150,14 +150,14 @@ export const typedAs = inputRules({
     wrappingInputRule(/^(\d{1,9})[.)]\s$/, nodes['orderedList'], m => ({ start: +m[1] }), (m, node) => node.childCount + node.attrs['start'] === +m[1]),
     wrappingInputRule(/^\s*>\s$/, nodes['blockquote']),
     wrappingInputRule(/^<>\s$/, nodes['panel'], { kind: 'decision' }),
-    textblockTypeInputRule(/^```([\w+#.-]*)\s$/, nodes['codeBlock'], m => ({ language: m[1] })),
+    textblockTypeInputRule(/^\x60{3}([\w+#.-]*)\s$/, nodes['codeBlock'], m => ({ language: m[1] })),
     new InputRule(/^(---|___|\*\*\*)$/, state => {
       const { $from } = state.selection, at = $from.before() + 1, tr = state.tr.replaceWith(at - 1, $from.after(), nodes['rule'].create());
       if (tr.doc.resolve(at).nodeAfter?.type !== nodes['paragraph']) tr.insert(at, nodes['paragraph'].create());
       return tr.setSelection(TextSelection.create(tr.doc, at + 1));
     }),
     new InputRule(/(^|\s)\/\/$/, (state, m, start, end) => state.tr.replaceWith(start + m[1].length, end, nodes['date'].create({ day: today() }))),
-    mark('**', marks['strong']), mark('__', marks['strong']), mark('*', marks['em']), mark('_', marks['em']), mark('~~', marks['strike']), mark('`', marks['code']),
+    mark('**', marks['strong']), mark('__', marks['strong']), mark('*', marks['em']), mark('_', marks['em']), mark('~~', marks['strike']), mark('\x60', marks['code']),
     linking(/\[([^\]]+)\]\((\S+)\)$/, m => ({ text: m[1], href: m[2] })),
     linking(/(^|\s)((?:https?:\/\/|www\.)[^\s<>"]*[^\s<>".,;:!?)])\s$/, m => ({ before: m[1], text: m[2], href: m[2].startsWith('www.') ? `https://${m[2]}` : m[2], after: ' ' })),
     ...emojis,

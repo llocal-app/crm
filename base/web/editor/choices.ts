@@ -44,7 +44,7 @@ export function toInsert(q: string, files: boolean): Choice[] {
     ...(files ? [{ key: 'file', label: t('editor.file', 'Picture, video or file'), also: 'image attachment upload', glyph: 'picture', ask: 'file' } as Choice] : []),
     { key: 'mention', label: t('editor.mention', 'Mention'), glyph: 'mention', typed: '@', ask: '@' },
     { key: 'table', label: t('editor.table', 'Table'), glyph: 'table', run: table },
-    { key: 'code', label: t('editor.code', 'Code'), also: 'snippet', glyph: 'code', typed: '```', run: asText(nodes['codeBlock']) },
+    { key: 'code', label: t('editor.code', 'Code'), also: 'snippet', glyph: 'code', typed: '\x60\x60\x60', run: asText(nodes['codeBlock']) },
     { key: 'link', label: t('input.link', 'Link'), also: 'url', glyph: 'link', ask: 'link' },
     { key: 'quoted', label: t('editor.quote', 'Quote'), glyph: 'quoted', typed: '>', run: within(nodes['blockquote']) },
     ...panels.map((kind): Choice => ({ key: kind, label: panelNames[kind](), glyph: panelGlyphs[kind], typed: kind === 'decision' ? '<>' : undefined, run: within(nodes['panel'], { kind }) })),
@@ -58,7 +58,7 @@ export function toInsert(q: string, files: boolean): Choice[] {
   return all.filter(c => !words || fold(`${c.label} ${c.also ?? ''}`).split(/\s+/).some(w => w.startsWith(words)) || fold(c.label).startsWith(words));
 }
 
-const languages = ['Bash', 'C', 'C#', 'C++', 'CSS', 'Diff', 'Go', 'HTML', 'Java', 'JavaScript', 'JSON', 'Kotlin', 'Markdown', 'PHP', 'Python', 'Ruby', 'Rust', 'SQL', 'Swift', 'TypeScript', 'XML', 'YAML'];
+const languages = ['', 'bash', 'c', 'c#', 'c++', 'css', 'diff', 'go', 'html', 'java', 'javascript', 'json', 'kotlin', 'markdown', 'php', 'python', 'ruby', 'rust', 'sql', 'swift', 'typescript', 'xml', 'yaml'];
 
 export function toChange(state: EditorState, dom: (pos: number) => HTMLElement | undefined): Corner | undefined {
   const on = around(state, type => ['table', 'panel', 'codeBlock'].includes(type.name)), picked = state.selection instanceof NodeSelection && state.selection.node.type === nodes['media'] ? state.selection : undefined;
@@ -74,7 +74,7 @@ export function toChange(state: EditorState, dom: (pos: number) => HTMLElement |
     case 'panel': return { at, label: panelNames[node.attrs['kind'] as Panel](), glyph: panelGlyphs[node.attrs['kind'] as Panel], choices: [...panels.map(kind => ({ key: kind, label: panelNames[kind](), glyph: panelGlyphs[kind], on: node.attrs['kind'] === kind, run: set({ kind }) })), remove] };
     case 'codeBlock': {
       const now = node.attrs['language'] as string, none = t('editor.no_language', 'No language');
-      return { at, label: now || none, choices: ['', ...languages].map(name => ({ key: name, label: name || none, on: now.toLowerCase() === name.toLowerCase(), run: set({ language: name.toLowerCase() }) })) };
+      return { at, label: now || none, choices: languages.map(language => ({ key: language, label: language || none, on: now === language, run: set({ language }) })) };
     }
   }
   const can = (key: string, label: string, run: Command, glyph?: Meaning): Choice[] => (run(state) ? [{ key, label, glyph, run }] : []);

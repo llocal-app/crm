@@ -1354,14 +1354,15 @@ func (l *loader) item(w *Work, om *ObjectMap, s *staged, key string) error {
 			values["duration_seconds"] = int64(end.Sub(start).Seconds())
 		}
 	}
-	whole := Reading{Text: Str(values["body"])}
+	body := Str(values["body"])
+	whole := Reading{Text: body}
 	if formatted {
 		var err error
-		if whole, err = w.Reads(Prose(foreigners(whole.Text))); err != nil {
+		if whole, err = w.Reads(Prose(foreigners(body))); err != nil {
 			return err
 		}
 	}
-	body := whole.Text
+	body = whole.Text
 	if len(body) > noteMost {
 		cut := noteMost
 		for !utf8.RuneStart(body[cut]) {
