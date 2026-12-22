@@ -15,24 +15,14 @@ import (
 	"sync"
 	"time"
 
-	"github.com/llocal-app/crm/base/engine"
-
 	"github.com/go-chi/chi/v5"
+	"github.com/llocal-app/crm/base/engine"
+	"github.com/llocal-app/crm/base/i18n"
+
 	"llocal.app/kit"
 	"llocal.app/kit/identity"
-
-	"github.com/llocal-app/crm/base/i18n"
 )
 
-// Outside systems, both ways, for whatever a company wires the CRM to: the addresses its
-// flows call and each call's log, addresses that take data in, and keys for machines. A
-// machine with a key calls the API at /api/v1: the same routes the screens use for records,
-// with nothing to keep in step, under a prefix llocal opens to requests with no session and
-// the CRM guards with its own key. What an address takes in arrives at /in/<token>, also open.
-// A secret is shown once: to a person at a screen in the answer, and for one their AI agent
-// made, on the page its answer's url opens, so the agent never reads it.
-
-// machineAt are the routes a key opens under /api/v1, as they are registered under /api.
 var machineAt = []string{
 	"GET /api/describe", "GET /api/search", "GET /api/openapi",
 	"GET /api/records/{object}", "POST /api/records/{object}", "POST /api/records/{object}/upsert", "POST /api/records/{object}/bulk",
@@ -41,7 +31,6 @@ var machineAt = []string{
 	"GET /api/bin", "POST /api/bin/{id}/restore",
 }
 
-// Limits: a key's requests and writes a minute, and an address's Arrivals a minute.
 const (
 	KeyAsks   = 600
 	KeyWrites = 120
@@ -69,7 +58,6 @@ type stashed struct {
 	until  time.Time
 }
 
-// allow counts one more ask against a limit a minute, and says how long to wait when it is spent.
 func (o *limits) allow(what string, most int) (bool, time.Duration) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
@@ -86,8 +74,6 @@ func (o *limits) allow(what string, most int) (bool, time.Duration) {
 	return true, 0
 }
 
-// stash keeps a secret an agent made for its one showing, at the screen its url opens, for
-// half an hour; it answers the code that shows it.
 func (o *limits) stash(secret string) string {
 	b := make([]byte, 16)
 	rand.Read(b)
@@ -103,14 +89,11 @@ func (o *limits) stash(secret string) string {
 	return code
 }
 
-// fromAgent says the request is a tool a person's AI agent called.
 func fromAgent(r *http.Request) bool {
 	u := kit.CurrentUser(r)
 	return u != nil && u.Agent != ""
 }
 
-// secret is what answers a request that made a secret: the secret itself to a person at a
-// screen; to an agent, where its person sees it once.
 func (a *App) secret(r *http.Request, id int64, field, secret, page string) map[string]any {
 	if !fromAgent(r) {
 		return map[string]any{"id": id, field: secret}
@@ -208,7 +191,6 @@ func (a *App) integrationRoutes(on shared) {
 	on.Delete("/api/setup/keys/{id}", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
 		return nil, a.E.RevokeKey(r.Context(), v, ID(r))
 	}))
-	// A secret an agent made, shown once to its person at the screen its answer's url opened.
 	on.Post("/api/setup/shown/{code}", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
 		if err := admin(v); err != nil || fromAgent(r) {
 			return nil, cmp.Or[error](err, engine.Refusing(http.StatusForbidden, i18n.T("shown.screen", "A secret is shown at a screen, never to an agent.")))
@@ -310,7 +292,6 @@ func (a *App) integrationRoutes(on shared) {
 	a.integrationTools(on)
 }
 
-// opens says a key opens a route: one of machineAt.
 func opens(method, path string) bool {
 	for _, route := range machineAt {
 		m, pattern, _ := strings.Cut(route, " ")
@@ -321,7 +302,6 @@ func opens(method, path string) bool {
 	return false
 }
 
-// fits says a path is one a pattern with {names} in it makes.
 func fits(pattern, path string) bool {
 	want, got := strings.Split(pattern, "/"), strings.Split(path, "/")
 	if len(want) != len(got) {

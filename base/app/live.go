@@ -15,29 +15,19 @@ import (
 	"github.com/llocal-app/crm/base/engine"
 )
 
-// hub tells every open page what changed, over GET /api/events, so a change one person
-// makes shows on everyone's screen without a reload. A message is a record ("opportunity
-// 1003"), an object some of whose records changed ("opportunity"), or "catalog". A page is
-// told only of what its person may read: sees is the engine's answer to that.
 type Hub struct {
-	mu sync.Mutex
-	// pages are the open streams, each with its request: who it is for is asked again at each
-	// change, so a stream opened before their access changed follows it.
+	mu    sync.Mutex
 	pages map[chan string]*http.Request
 	who   func(*http.Request) (*engine.Viewer, error)
 	sees  func(context.Context, *engine.Viewer, engine.Event) bool
-	// stop ends every stream when the app is told to stop, which otherwise waits for them.
-	stop context.Context
-	// here is who has each case open, kept only in memory: a person is gone from it when they
-	// say so, when their last stream closes (or none opens), or when they stop saying they are there.
-	here map[engine.Event]map[int64]*Present
+	stop  context.Context
+	here  map[engine.Event]map[int64]*Present
 }
 
-// present is someone with a case open, and what they are writing on it, if anything.
 type Present struct {
 	ID     int64  `json:"id"`
 	Name   string `json:"name"`
-	Typing string `json:"typing"` // "", reply or note
+	Typing string `json:"typing"`
 	at     time.Time
 }
 
@@ -46,10 +36,7 @@ func newHub(who func(*http.Request) (*engine.Viewer, error), sees func(context.C
 	return &Hub{pages: map[chan string]*http.Request{}, who: who, sees: sees, stop: stop, here: map[engine.Event]map[int64]*Present{}}
 }
 
-// publish tells each open page what changed, of what its person may read. A write that
-// changed many records says so once for each object; a notice still goes only to whose it is,
-// so one person's bell does not wake everyone's. A page too far behind to take it has its
-// stream ended: it opens it again and reads everything. So has the page of someone gone.
+// A page too far behind has its stream ended: it opens it again and reads everything.
 func (h *Hub) publish(events ...engine.Event) {
 	if len(events) > 8 {
 		for i := range events {
@@ -65,8 +52,6 @@ func (h *Hub) publish(events ...engine.Event) {
 	h.send(events, "")
 }
 
-// send puts each event on the streams of those who may read it, as what changed, or with a
-// word as that word and the record's id: "presence 1042".
 func (h *Hub) send(events []engine.Event, word string) {
 pages:
 	for page, r := range h.pages {
@@ -98,9 +83,7 @@ pages:
 	}
 }
 
-// serve is the stream of server-sent events a page opens with EventSource. A comment line
-// after 25 quiet seconds keeps proxies from closing the stream; on llocal it is too small
-// to keep the app awake, and it is no timer of the app's: it waits only on an open stream.
+// A line after 25 quiet seconds keeps proxies from closing the stream.
 func (h *Hub) serve(w http.ResponseWriter, r *http.Request) {
 	if !strings.Contains(r.Header.Get("Accept"), "text/event-stream") {
 		http.Error(w, "This is a stream of events: open it with EventSource.", http.StatusNotAcceptable)
@@ -152,8 +135,6 @@ func (h *Hub) serve(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// arrive says someone has a case open, and what they are writing; those who may read the
-// case are told "presence <case>", and ask who is there.
 func (h *Hub) Arrive(on engine.Event, v *engine.Viewer, typing string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -165,8 +146,7 @@ func (h *Hub) Arrive(on engine.Event, v *engine.Viewer, typing string) {
 	if was == nil || was.Typing != typing {
 		h.send([]engine.Event{on}, "presence")
 	}
-	// A tab shut as it said it was here would be believed for 45 seconds: its stream is closed, so
-	// nothing takes it off the case again. Whoever says so with no stream open is looked for once more.
+	// A tab shut as it said it was here has no stream left to take it off again.
 	if !h.listening(v.ID) {
 		time.AfterFunc(unheard, func() {
 			h.mu.Lock()
@@ -178,11 +158,8 @@ func (h *Hub) Arrive(on engine.Event, v *engine.Viewer, typing string) {
 	}
 }
 
-// unheard is how long someone is believed to be on a case with no stream open to hear what
-// happens there: time for a page's stream to open, and no longer.
 var unheard = 3 * time.Second
 
-// listening says a stream of theirs is open. The caller holds the lock.
 func (h *Hub) listening(user int64) bool {
 	for _, other := range h.pages {
 		if them, err := h.who(other); err == nil && them != nil && them.ID == user {
@@ -192,7 +169,6 @@ func (h *Hub) listening(user int64) bool {
 	return false
 }
 
-// leave says someone has left a case.
 func (h *Hub) Leave(on engine.Event, user int64) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -210,7 +186,6 @@ func (h *Hub) gone(on engine.Event, user int64) {
 	h.send([]engine.Event{on}, "presence")
 }
 
-// present is who else has a case open: anyone who has not said so for 45 seconds is gone.
 func (h *Hub) Present(on engine.Event, me int64) []Present {
 	h.mu.Lock()
 	defer h.mu.Unlock()

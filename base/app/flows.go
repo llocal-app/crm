@@ -9,9 +9,6 @@ import (
 	"llocal.app/kit"
 )
 
-// Automation: flows, their runs, approvals, the addresses flows call, and due work. Setup's
-// part is an Admin's; an approval is whoever it is asked of.
-
 func (a *App) flowRoutes(on shared) {
 	on.Get("/api/setup/flows", a.As(func(v *engine.Viewer, r *http.Request) (any, error) { return a.E.Flows(r.Context(), v) }))
 	on.Post("/api/setup/flows", a.As(a.saveFlow))

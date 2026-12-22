@@ -12,32 +12,6 @@ import (
 	"llocal.app/kit"
 )
 
-// Records that are the same person or company: the rules, the check as a person types, the
-// queue, the merge and its undo. Every read is the engine's, as the person asking.
-//
-// The screens' contract:
-//
-//	GET    /api/same/rules                rules, each with its sentence, parts, action, sureness,
-//	                                      survivor, source, records guarded, sweep progress (Admin)
-//	POST   /api/same/rules                make a rule: {object, name, parts: [{fields, how}], action,
-//	                                      sureness?, survivor?, source?, is_active?} (Admin)
-//	PUT    /api/same/rules/{id}           change one; a change to what it compares answers a new id (Admin)
-//	DELETE /api/same/rules/{id}           remove one; one the CRM came with is switched off instead (Admin)
-//	GET    /api/same/check/{object}       ?<field>=<value>&except=<id>: the records already here the
-//	                                      values look like, as the person types {matches, blocked, account}
-//	GET    /api/same/pairs                ?object=&after=&limit=: the queue, in groups {groups, next}
-//	GET    /api/same/pairs/{id}           one pair: both records, what hangs on each, the merge plan
-//	POST   /api/same/pairs/{id}/apart     not the same, for good
-//	GET    /api/same/plan/{object}        ?ids=<a>,<b>&rule=<id>: which stays, whose value each field takes, what hangs on each
-//	POST   /api/same/merge                {object, keep_id, lose_id, values?, use_plan?}: merge, answers {merge_id}
-//	GET    /api/same/merges               ?record=<id>&limit=: merges, newest first, with can_undo
-//	POST   /api/same/merges/{id}/undo     take a merge apart, within 30 days
-//	GET    /api/same/figures              pairs waiting, merges this month by people and by rules
-//
-// Live: the stream's event "same" says the queue or the rules changed; record events say
-// what a merge or an undo changed; "notification" brings the bell's line of a rule's merge,
-// whose merge_id offers Undo.
-
 func (a *App) sameRoutes(on shared) {
 	on.Get("/api/same/rules", a.As(a.sameRules))
 	on.Post("/api/same/rules", a.As(a.saveSameRule))
@@ -150,7 +124,6 @@ func (a *App) sameFigures(v *engine.Viewer, r *http.Request) (any, error) {
 	return a.E.SameFigures(r.Context(), v)
 }
 
-// The tools a person's AI agent has here, each one of the routes above.
 func (a *App) sameTools(on shared) {
 	on.Tool("GET /api/same/rules", kit.Tool{Name: "list_duplicate_rules", Title: "List the duplicate rules",
 		Description: "The rules that say when two records are the same, for an Admin: each its object, name, parts (the fields compared and how: email, phone, domain, " +

@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/llocal-app/crm/base/engine"
-
 	"github.com/llocal-app/crm/base/i18n"
 )
 
@@ -177,8 +176,6 @@ func (a *App) find(c *engine.Catalog, typed string, admin bool, lang string) []P
 	return append(found, later...)
 }
 
-// search is "Search or go to": the places whose names or other names start with what was
-// typed, and the records it is found in. With names, a lookup's type-ahead in one object.
 func (a *App) search(v *engine.Viewer, r *http.Request) (any, error) {
 	in := r.URL.Query()
 	names := in.Get("names") != "" && in.Get("names") != "false"

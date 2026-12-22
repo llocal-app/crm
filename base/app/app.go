@@ -105,7 +105,7 @@ func Start(s Spec, k *kit.App) (*App, error) {
 	return a, a.readyMade(ctx)
 }
 
-// clock is the time, or where <NAME>_CLOCK is set the one moment it stops at: the same figures on every screen photographed.
+// clock stands still at the moment <NAME>_CLOCK names, so every screen photographed says the same.
 func (s Spec) clock() (func() time.Time, error) {
 	at := os.Getenv(s.env("CLOCK"))
 	if at == "" {

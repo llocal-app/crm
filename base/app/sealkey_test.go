@@ -7,9 +7,6 @@ import (
 	"testing"
 )
 
-// Run by yourself, an app keeps its key in the file HARBOR_SEAL_KEY_FILE names: made there at its
-// first start, for its owner alone, and the same at every start after. A file others can read,
-// one with no key in it, or a file beside HARBOR_SEAL_KEY is refused.
 func TestTheKeyFile(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "harbor", "seal-key")
 	t.Setenv("HARBOR_SEAL_KEY", "")

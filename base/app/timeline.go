@@ -11,10 +11,6 @@ import (
 	"llocal.app/kit"
 )
 
-// What was said and what is next, on any record: notes, logged calls and meetings, tasks,
-// events and the calendar, a record's timeline, the bell, followers, files, tags, and
-// erasing a person. Every read and write is the engine's, as the person asking.
-
 func (a *App) timelineRoutes(on shared) {
 	on.Post("/api/records/{object}/{id}/activities", a.As(a.note))
 	on.Patch("/api/activities/{id}", a.As(a.changeActivity))
@@ -115,8 +111,6 @@ func (a *App) followers(v *engine.Viewer, r *http.Request) (any, error) {
 	return a.E.Followers(r.Context(), v, r.PathValue("object"), ID(r))
 }
 
-// readers are the colleagues who may read a record, and to whom it may be handed: whom @
-// offers, and Change owner.
 func (a *App) readers(v *engine.Viewer, r *http.Request) (any, error) {
 	return a.E.Readers(r.Context(), v, r.PathValue("object"), ID(r))
 }
@@ -125,13 +119,11 @@ func (a *App) files(v *engine.Viewer, r *http.Request) (any, error) {
 	return a.E.Files(r.Context(), v, r.PathValue("object"), ID(r))
 }
 
-// addFile takes a file's bytes as the request's body, and what it was called as ?name=.
 func (a *App) addFile(v *engine.Viewer, r *http.Request) (any, error) {
 	return a.E.AddFile(r.Context(), v, r.PathValue("object"), ID(r), r.URL.Query().Get("name"), r.Body)
 }
 
-// download gives a file's bytes as a download. Only an image (never SVG) is let show in the
-// page; nothing else is ever rendered, whatever it is or was called.
+// Only an image shows in the page: nothing else is ever rendered, whatever it is called.
 func (a *App) download(v *engine.Viewer, w http.ResponseWriter, r *http.Request) error {
 	f, file, err := a.E.File(r.Context(), v, ID(r))
 	if err != nil {

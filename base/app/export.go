@@ -13,8 +13,7 @@ import (
 	"github.com/llocal-app/crm/base/i18n"
 )
 
-// formula guards a cell a spreadsheet would run: one that starts with =, +, -, @, a tab or a
-// return is written after an apostrophe, and is then text.
+// A cell a spreadsheet would run as a formula is written as text.
 func cellText(cell string) string {
 	if cell != "" && strings.ContainsRune("=+-@\t\r", rune(cell[0])) {
 		return "'" + cell
@@ -22,7 +21,6 @@ func cellText(cell string) string {
 	return cell
 }
 
-// column is a column of a report as a person reads it: its label and its field.
 func (a *App) column(def *engine.Report, name string) (string, *engine.Field) {
 	c := a.E.Catalog()
 	o, err := c.Object(def.Object)
@@ -52,8 +50,6 @@ func (a *App) column(def *engine.Report, name string) (string, *engine.Field) {
 	return f.Label, f
 }
 
-// written is a value as a spreadsheet takes it: money in the currency's own units, a
-// picklist by its label, a record by its name, yes or no as TRUE or FALSE.
 func (a *App) written(f *engine.Field, row map[string]any, key string) string {
 	value := row[key]
 	if name, ok := row[key+".name"].(string); ok {
@@ -95,7 +91,6 @@ func kindOf(f *engine.Field) string {
 	return f.Type
 }
 
-// figure is a number as a spreadsheet takes it: money in the currency's own units.
 func (a *App) figure(kind string, value any) string {
 	switch n := value.(type) {
 	case int64:
@@ -111,8 +106,6 @@ func (a *App) figure(kind string, value any) string {
 	return ""
 }
 
-// exportReport streams a report as CSV: its records a page at a time, or with what=figures
-// its groups and their figures. The same rows the person sees on the screen, and no others.
 func (a *App) exportReport(v *engine.Viewer, w http.ResponseWriter, r *http.Request) error {
 	def, from, err := a.asking(v, r)
 	if err != nil {
@@ -184,15 +177,12 @@ func (a *App) exportReport(v *engine.Viewer, w http.ResponseWriter, r *http.Requ
 		out.Flush()
 		return nil
 	}
-	// The records: the first page is read before anything is sent, so a refusal is still a
-	// refusal; then a page at a time, each sent as it is read.
 	columns := def.Columns
 	page, err := a.E.ReportRows(r.Context(), v, def, nil, nil, "", 200)
 	if err != nil {
 		return err
 	}
 	if len(page.Records) > 0 {
-		// A column of a field hidden from the reader is not one of theirs.
 		columns = slices.DeleteFunc(slices.Clone(columns), func(c string) bool { _, ok := page.Records[0][c]; return !ok })
 	}
 	if len(columns) == 0 && len(page.Records) > 0 {
@@ -223,7 +213,6 @@ func (a *App) exportReport(v *engine.Viewer, w http.ResponseWriter, r *http.Requ
 			return nil
 		}
 		if page, err = a.E.ReportRows(r.Context(), v, def, nil, nil, page.Next, 200); err != nil {
-			// Cut short: the file ends here, and says so on its last line.
 			out.Write([]string{i18n.T("report.stopped", "The export stopped here: {why}", "why", err.Error()).String()})
 			out.Flush()
 			return nil

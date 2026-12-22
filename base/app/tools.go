@@ -8,13 +8,6 @@ import (
 	"llocal.app/kit"
 )
 
-// The tools a person's AI agent has: each is one of the routes in api.go, called as that
-// person, so it does what they may do in the CRM and no more. None is written for one
-// object: describe_crm says what objects and fields there are, and the others take the
-// object's name.
-
-// args is a tool's arguments as a JSON schema. Each is "name type: what it is"; a name that
-// ends ? may be left out. A type is string, integer, boolean, object, strings or integers.
 type schema struct {
 	Type       string         `json:"type"`
 	Properties map[string]any `json:"properties"`

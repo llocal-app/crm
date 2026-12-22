@@ -20,11 +20,6 @@ import (
 	"llocal.app/kit"
 )
 
-// Reports and dashboards. A report is a question kept as data (engine.Report); this file
-// keeps it, and asks the engine to answer it for whoever is looking, so two people opening
-// one report each see their own rows. A dashboard is reports as tiles, with one period and
-// one "whose" put on all of them as they are read. Nothing a report shows is kept.
-
 func (a *App) reportRoutes(on shared) {
 	on.Get("/api/reports", a.As(a.reports))
 	on.Post("/api/reports", a.As(a.saveReport))
@@ -77,11 +72,10 @@ func (a *App) reportRoutes(on shared) {
 			"weekday? integer: for a week, 0 (Sunday) to 6", "recipients? integers: the people's ids, from find_records on user")})
 }
 
-// saved is a report as it is kept.
 type saved struct {
 	ID         int64         `json:"id"`
 	Name       string        `json:"name"`
-	Folder     string        `json:"folder"` // "": its maker's alone
+	Folder     string        `json:"folder"`
 	Mine       bool          `json:"is_mine"`
 	Template   string        `json:"template,omitempty"`
 	Object     string        `json:"object"`
@@ -104,8 +98,6 @@ func scanReport(v *engine.Viewer, row interface{ Scan(...any) error }) (*saved, 
 	return &s, json.Unmarshal([]byte(definition), &s.Definition)
 }
 
-// reads answers whether the viewer may read some record of an object a report is of: a
-// report of one they may not is not offered to them.
 func (a *App) reads(v *engine.Viewer) func(object string) bool {
 	may := map[string]bool{"activity": true}
 	for _, o := range a.E.For(v).Objects {
@@ -114,8 +106,6 @@ func (a *App) reads(v *engine.Viewer) func(object string) bool {
 	return func(object string) bool { return may[object] }
 }
 
-// reports are the reports the person may open: their own and those in a shared folder, of
-// objects they may read; and the folders there are.
 func (a *App) reports(v *engine.Viewer, r *http.Request) (any, error) {
 	rows, err := a.DB.QueryContext(r.Context(), `SELECT `+reportColumns+` WHERE r.folder_id IS NOT NULL OR r.user_id = ? ORDER BY f.name IS NULL, f.name, r.name`, v.ID)
 	if err != nil {
@@ -153,8 +143,6 @@ func (a *App) folders(ctx context.Context, kind string) ([]string, error) {
 	return names, rows.Err()
 }
 
-// reportObjects are what a report can be of beside the catalog's objects: what was said, the
-// activities, which have no list of their own and are read by the rule for talk.
 func (a *App) reportObjects(v *engine.Viewer, r *http.Request) (any, error) {
 	o, err := a.E.Catalog().Object("activity")
 	if err != nil {
@@ -163,7 +151,6 @@ func (a *App) reportObjects(v *engine.Viewer, r *http.Request) (any, error) {
 	return []drawn{{Object: o, ReadOnly: []string{}, Hidden: []string{}}}, nil
 }
 
-// kept is one saved report, for someone who may open it.
 func (a *App) kept(ctx context.Context, v *engine.Viewer, id int64) (*saved, error) {
 	s, err := scanReport(v, a.DB.QueryRowContext(ctx, `SELECT `+reportColumns+` WHERE r.id = ? AND (r.folder_id IS NOT NULL OR r.user_id = ?)`, id, v.ID))
 	if errors.Is(err, sql.ErrNoRows) {
@@ -176,8 +163,6 @@ func (a *App) report(v *engine.Viewer, r *http.Request) (any, error) {
 	return a.kept(r.Context(), v, ID(r))
 }
 
-// asking is the report a request names: a saved one by id, or a definition sent whole; with
-// the period and whose a dashboard puts on it.
 func (a *App) asking(v *engine.Viewer, r *http.Request) (engine.Report, *saved, error) {
 	in := r.URL.Query()
 	var def engine.Report
@@ -206,8 +191,6 @@ func (a *App) asking(v *engine.Viewer, r *http.Request) (engine.Report, *saved, 
 	return def, from, err
 }
 
-// dated is the field a period is put on: the report's own choice, else the first day it is
-// already filtered by, else when its records were made; none where it says "-".
 func (a *App) dated(def *engine.Report) string {
 	o, err := a.E.Catalog().Object(def.Object)
 	switch {
@@ -227,8 +210,6 @@ func (a *App) dated(def *engine.Report) string {
 	return ""
 }
 
-// whoseRecords turns all, mine, my_teams, team:<id> and user:<id> into the people and teams
-// meant. It narrows what the viewer may read and never widens it, so anyone may ask for anyone.
 func (a *App) whoseRecords(ctx context.Context, v *engine.Viewer, scope string) (*engine.Whose, error) {
 	kind, of, _ := strings.Cut(scope, ":")
 	n, _ := strconv.ParseInt(of, 10, 64)
@@ -303,7 +284,6 @@ func (a *App) runReport(v *engine.Viewer, r *http.Request) (any, error) {
 	return with(answer, more), nil
 }
 
-// reportRows is a page of the records behind a report, or with at behind one of its groups.
 func (a *App) reportRows(v *engine.Viewer, r *http.Request) (any, error) {
 	def, _, err := a.asking(v, r)
 	if err != nil {
@@ -318,8 +298,6 @@ func (a *App) reportRows(v *engine.Viewer, r *http.Request) (any, error) {
 	return a.E.ReportRows(r.Context(), v, def, at, List(in.Get("sort")), in.Get("after"), limit)
 }
 
-// saveReport keeps a report: a new one, or with an id the maker's (or an Admin's) changes to
-// one. Its folder is a shared one by name, made if there is none, or empty for the maker alone.
 func (a *App) saveReport(v *engine.Viewer, r *http.Request) (any, error) {
 	var in struct {
 		Name       string        `json:"name"`

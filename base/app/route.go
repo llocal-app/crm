@@ -16,7 +16,6 @@ import (
 	"llocal.app/kit"
 )
 
-// as makes a route of a function that answers for the person signed in.
 func (a *App) As(do func(*engine.Viewer, *http.Request) (any, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		v, err := a.Viewer(r)
@@ -51,11 +50,6 @@ func (a *App) As(do func(*engine.Viewer, *http.Request) (any, error)) http.Handl
 	}
 }
 
-// failed answers what went wrong inside the CRM: a sentence to the person, and its detail,
-// which may hold a statement or a table's name, only in the server's log. An Admin is never
-// sent to tell an Admin: their next step is the CRM's page at llocal, which holds that log.
-// Neither is told to try again: that is the screen's own button, which the sentence does not
-// say twice.
 func Failed(w http.ResponseWriter, r *http.Request, err error, admin bool) {
 	log.Printf("%s %s: %v", r.Method, r.URL.Path, err)
 	said := i18n.T("failed.anyone", "Something went wrong in {app}. If it keeps happening, tell its Admin.")
@@ -65,7 +59,6 @@ func Failed(w http.ResponseWriter, r *http.Request, err error, admin bool) {
 	http.Error(w, said.String(), http.StatusInternalServerError)
 }
 
-// sent reads a request's JSON body. Numbers keep every digit.
 func Sent(r *http.Request, into any) error {
 	dec := json.NewDecoder(http.MaxBytesReader(nil, r.Body, 1<<20))
 	dec.UseNumber()
@@ -87,7 +80,6 @@ func List(text string) []string {
 	return strings.Split(text, ",")
 }
 
-// several reads a list given as one value with commas, or as the value repeated.
 func Several(r *http.Request, name string) []string {
 	var out []string
 	for _, v := range r.URL.Query()[name] {
@@ -96,9 +88,6 @@ func Several(r *http.Request, name string) []string {
 	return out
 }
 
-// stream makes a route of a function that writes its own answer: a download. A refusal
-// before anything is written is said as any other; once bytes have gone, a failure can only
-// cut the download short, and is in the log.
 func (a *App) Stream(do func(*engine.Viewer, http.ResponseWriter, *http.Request) error) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		v, err := a.Viewer(r)
@@ -122,7 +111,6 @@ func (a *App) Stream(do func(*engine.Viewer, http.ResponseWriter, *http.Request)
 	}
 }
 
-// started notes whether a download has begun.
 type started struct {
 	http.ResponseWriter
 	wrote bool
@@ -139,7 +127,6 @@ func (s *started) Flush() {
 	}
 }
 
-// httpNoBody takes the sentence a failure would have answered, once the answer has begun.
 type httpNoBody struct{}
 
 func (httpNoBody) Header() http.Header { return http.Header{} }
@@ -159,9 +146,6 @@ func signIn() error {
 
 func seconds(d time.Duration) string { return strconv.Itoa(int(d.Seconds()) + 1) }
 
-// say writes a refusal in the reader's language. Where it was written as a message, X-Said
-// carries its pattern in that language and its values, so the screen formats a date, a number
-// or an amount in it its own way.
 func (a *App) say(w http.ResponseWriter, r *http.Request, v *engine.Viewer, refusal *engine.Error) string {
 	lang := a.Lang(r, v)
 	if refusal.Msg != nil {

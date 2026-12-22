@@ -38,7 +38,6 @@ func (a *App) stageRoutes(on shared) {
 			"fields? strings: the fields a record on it shows, by name")})
 }
 
-// stageField is an object's stage field, or nil.
 func StageField(o *engine.Object) *engine.Field {
 	for _, f := range o.Fields {
 		if f.Type == "stage" {
@@ -48,7 +47,6 @@ func StageField(o *engine.Object) *engine.Field {
 	return nil
 }
 
-// stageOf finds a stage, and its pipeline, by its id.
 func StageOf(c *engine.Catalog, id any) (*engine.Stage, *engine.Pipeline) {
 	n, _ := id.(int64)
 	for _, p := range c.Pipelines {
@@ -67,8 +65,6 @@ func blank(f *engine.Field, v any) bool {
 	return v == nil || f.Type == "checkbox" && (v == int64(0) || v == false)
 }
 
-// unmet are the blocking needs of a move a record's values leave blank, each with its
-// sentence. A field hidden from the viewer is not asked for: the answer would say it is blank.
 func (a *App) unmet(v *engine.Viewer, o *engine.Object, p *engine.Pipeline, st *engine.Stage, values map[string]any) []engine.FieldError {
 	var out []engine.FieldError
 	for _, n := range p.Needs(st) {
@@ -81,8 +77,6 @@ func (a *App) unmet(v *engine.Viewer, o *engine.Object, p *engine.Pipeline, st *
 	return out
 }
 
-// staged keeps what follows a record's stage: its probability and forecast category unless
-// set by hand in the same save, when it closed, and what the stage asks for.
 func (a *App) Staged(objects ...string) {
 	for _, object := range objects {
 		a.E.Before(object, a.staged)
@@ -123,7 +117,6 @@ func (a *App) staged(_ context.Context, _ *sql.Tx, ch *engine.Change) error {
 	return nil
 }
 
-// need is one thing that stands between a record and a move, as a screen draws it.
 type need struct {
 	Field    string `json:"field,omitempty"`
 	Label    string `json:"label,omitempty"`
@@ -133,13 +126,10 @@ type need struct {
 	Now      bool   `json:"can_do_now"`
 }
 
-// doable says the viewer can fill a field in now.
 func (a *App) doable(v *engine.Viewer, f *engine.Field) bool {
 	return f != nil && f.Column != "" && (!f.ReadOnly || f.Type == "rollup") && a.E.Access.Field(v, f) == ""
 }
 
-// asNeeds turns a refused save into what a screen draws: each line, the field it is about,
-// and whether the viewer can see to it now.
 func (a *App) asNeeds(v *engine.Viewer, o *engine.Object, refusal *engine.Error) []need {
 	var out []need
 	lines := refusal.Fields
@@ -156,9 +146,6 @@ func (a *App) asNeeds(v *engine.Viewer, o *engine.Object, refusal *engine.Error)
 	return out
 }
 
-// ahead are what a move to a stage asks: the stage's own needs and those of each rule the move
-// answers to, one line a field, a rule's blocking sentence over the stage's. A field hidden from
-// the viewer is not drawn; held says a rule about one blocks the move all the same.
 func (a *App) ahead(v *engine.Viewer, o *engine.Object, p *engine.Pipeline, st *engine.Stage, record map[string]any, owed []engine.Owed) (out []need, held bool) {
 	out, at := []need{}, map[string]int{}
 	for _, n := range p.Needs(st) {
@@ -195,8 +182,6 @@ func (a *App) ahead(v *engine.Viewer, o *engine.Object, p *engine.Pipeline, st *
 	return out, held
 }
 
-// move moves a record to a stage, with whatever else is filled in on the way: moved, with the
-// record, or not, with the needs that block it.
 func (a *App) move(v *engine.Viewer, r *http.Request) (any, error) {
 	var in struct {
 		Stage  any            `json:"stage"`
@@ -223,8 +208,6 @@ func (a *App) move(v *engine.Viewer, r *http.Request) (any, error) {
 	return a.Moved(r.Context(), v, o, ID(r), a.E.Update(ctx, v, o.Name, ID(r), values, in.Was), held)
 }
 
-// moved answers a move: made, with the record as it now is; held for an approval; or not,
-// with what it needs.
 func (a *App) Moved(ctx context.Context, v *engine.Viewer, o *engine.Object, id int64, err error, held *[]string) (any, error) {
 	var refusal *engine.Error
 	if errors.As(err, &refusal) && refusal.Status == http.StatusBadRequest {
@@ -239,8 +222,6 @@ func (a *App) Moved(ctx context.Context, v *engine.Viewer, o *engine.Object, id 
 	return map[string]any{"moved": true, "record": record}, err
 }
 
-// path is a record's place on its pipeline: each stage with the days spent there, what it
-// asks for and whether that is met, and the stretches of time it went through.
 func (a *App) path(v *engine.Viewer, r *http.Request) (any, error) {
 	object := r.PathValue("object")
 	o, err := a.E.Catalog().Object(object)
@@ -294,9 +275,6 @@ type Act func(v *engine.Viewer, record map[string]any, mayChange bool) map[strin
 
 func (a *App) Act(object string, act Act) { a.acts[object] = act }
 
-// next is what a screen needs to pick its one filled button, in the design's order: an
-// overdue next step, then a stage act that can run now, then the next step; and why an act
-// cannot run yet.
 func (a *App) next(v *engine.Viewer, r *http.Request) (any, error) {
 	object := r.PathValue("object")
 	c := a.E.Catalog()
@@ -310,8 +288,6 @@ func (a *App) next(v *engine.Viewer, r *http.Request) (any, error) {
 	}
 	may, _ := record["_may"].(map[string]bool)
 	out := map[string]any{"filled": nil, "overdue": nil, "act": nil, "next_task": nil, "next_step": record["next_step"]}
-	// The record's open tasks as its timeline has them: about it, with it, or of its account;
-	// by day, those with none last; overdue by the day it is where the viewer is.
 	if due := a.E.ToDos(); len(due) > 0 {
 		line, err := a.E.Timeline(r.Context(), v, object, ID(r), due, "", 1)
 		if err != nil {
@@ -381,19 +357,15 @@ func (a *App) next(v *engine.Viewer, r *http.Request) (any, error) {
 	return out, nil
 }
 
-// sees says a field is one of the object's that the viewer may see.
 func (a *App) Sees(v *engine.Viewer, o *engine.Object, name string) bool {
 	f := o.Field(name)
 	return f != nil && a.E.Access.Field(v, f) != "hidden"
 }
 
-// shown are the names given that are fields of the object the viewer may see.
 func (a *App) Shown(v *engine.Viewer, o *engine.Object, names ...string) []string {
 	return slices.DeleteFunc(names, func(n string) bool { return !a.Sees(v, o, n) })
 }
 
-// pipelines are an object's pipelines as Setup shows them, each stage with how many records
-// are open in it.
 func (a *App) pipelines(v *engine.Viewer, r *http.Request) (any, error) {
 	if !v.Admin {
 		return nil, engine.Refusing(http.StatusForbidden, i18n.T("setup.admin", "Only an Admin changes Setup."))

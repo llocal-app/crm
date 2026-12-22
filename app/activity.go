@@ -7,10 +7,9 @@ import (
 
 	"github.com/llocal-app/crm/base/app"
 	base "github.com/llocal-app/crm/base/engine"
+	"github.com/llocal-app/crm/engine"
 
 	"llocal.app/kit"
-
-	"github.com/llocal-app/crm/engine"
 )
 
 func (a *api) activities() {
@@ -57,8 +56,6 @@ func (a *api) activities() {
 		Input: app.Args("object string: lead or contact", "id integer: the person's id")})
 }
 
-// logged is what the composer sends: a note, a call or a meeting on the record in the path,
-// and on also_on too.
 type logged struct {
 	engine.Activity
 	AlsoOn []int64 `json:"also_on"`
@@ -124,12 +121,9 @@ func (a *api) invite(v *base.Viewer, r *http.Request) (any, error) {
 	return a.e.Attendees(r.Context(), v, app.ID(r))
 }
 
-// erased is what an Admin is told before they erase someone, and after.
 const erased = "This removes the person, their addresses, the mail and calls they were on with nobody else from outside, and their files, for good: " +
 	"the Recycle Bin cannot bring them back. What colleagues wrote on other records stays as they wrote it, even where it names them."
 
-// erasing is what an Admin confirms before erasing a lead or contact they may read: who, the
-// sentence, and what would go and what would stay, counted.
 func (a *api) erasing(v *base.Viewer, r *http.Request) (any, error) {
 	if !v.Admin {
 		return nil, &base.Error{Status: http.StatusForbidden, Text: "Only an Admin erases a person."}

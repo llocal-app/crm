@@ -55,9 +55,8 @@ type board struct {
 	Template  string  `json:"template,omitempty"`
 	MayChange bool    `json:"may_change"`
 	Tiles     []*tile `json:"tiles"`
-	// LeftOut is how many of its tiles are left out for this person: of what they may not read.
-	LeftOut int `json:"left_out,omitempty"`
-	user    int64
+	LeftOut   int     `json:"left_out,omitempty"`
+	user      int64
 }
 
 const boardColumns = `d.id, d.name, coalesce(f.name, ''), coalesce(d.user_id, 0), coalesce(d.template, '') FROM dashboard d LEFT JOIN folder f ON f.id = d.folder_id`
@@ -71,7 +70,6 @@ func scanBoard(v *engine.Viewer, row interface{ Scan(...any) error }) (*board, e
 	return &b, nil
 }
 
-// dashboards are the dashboards the person may open: their own and the shared ones.
 func (a *App) dashboards(v *engine.Viewer, r *http.Request) (any, error) {
 	rows, err := a.DB.QueryContext(r.Context(), `SELECT `+boardColumns+` WHERE d.folder_id IS NOT NULL OR d.user_id = ? ORDER BY d.template IS NULL, d.id`, v.ID)
 	if err != nil {
@@ -89,9 +87,6 @@ func (a *App) dashboards(v *engine.Viewer, r *http.Request) (any, error) {
 	return list, rows.Err()
 }
 
-// dashboard is one dashboard with its tiles in order, each with the report it draws. A tile
-// whose report the person may not open, or is of an object they may not read, is left out:
-// its figures are asked for a tile at a time, as that person.
 func (a *App) dashboard(v *engine.Viewer, r *http.Request) (any, error) {
 	ctx := r.Context()
 	b, err := scanBoard(v, a.DB.QueryRowContext(ctx, `SELECT `+boardColumns+` WHERE d.id = ? AND (d.folder_id IS NOT NULL OR d.user_id = ?)`, ID(r), v.ID))
@@ -133,8 +128,6 @@ func (a *App) dashboard(v *engine.Viewer, r *http.Request) (any, error) {
 	return b, nil
 }
 
-// saveDashboard makes a dashboard, or with an id changes one that is the person's to change:
-// its name, its folder, and its tiles, the whole list in order.
 func (a *App) saveDashboard(v *engine.Viewer, r *http.Request) (any, error) {
 	var in struct {
 		Name   string  `json:"name"`
@@ -223,7 +216,6 @@ func (a *App) deleteDashboard(v *engine.Viewer, r *http.Request) (any, error) {
 	})
 }
 
-// addTile puts a report on a dashboard, after the tiles it has.
 func (a *App) addTile(v *engine.Viewer, r *http.Request) (any, error) {
 	var in struct {
 		Report int64 `json:"report_id"`

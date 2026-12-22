@@ -9,16 +9,13 @@ import (
 	"github.com/llocal-app/crm/base/i18n"
 )
 
-// describe is the catalog as an agent takes it in: the objects by name, or with object one
-// of them with its fields.
 func (a *App) describe(v *engine.Viewer, r *http.Request) (any, error) {
 	type field struct {
-		Name   string   `json:"name"`
-		Label  string   `json:"label"`
-		Type   string   `json:"type"`
-		Lookup string   `json:"lookup,omitempty"`
-		Values []string `json:"values,omitempty"`
-		// DependsOn is the picklist that says which values are offered: each in When only while it holds one of those.
+		Name      string              `json:"name"`
+		Label     string              `json:"label"`
+		Type      string              `json:"type"`
+		Lookup    string              `json:"lookup,omitempty"`
+		Values    []string            `json:"values,omitempty"`
 		DependsOn string              `json:"depends_on,omitempty"`
 		When      map[string][]string `json:"when,omitempty"`
 		Required  bool                `json:"required,omitempty"`
@@ -139,8 +136,6 @@ func (a *App) restoreField(v *engine.Viewer, r *http.Request) (any, error) {
 	return nil, a.E.RestoreField(r.Context(), v, ID(r))
 }
 
-// saveRule makes a validation rule, or with id changes it. A rule is active unless is_active
-// says false.
 func (a *App) saveRule(v *engine.Viewer, r *http.Request) (any, error) {
 	var in struct {
 		engine.Rule
@@ -158,8 +153,6 @@ func (a *App) removeRule(v *engine.Viewer, r *http.Request) (any, error) {
 	return nil, a.E.RemoveRule(r.Context(), v, ID(r))
 }
 
-// checkFormula reads a formula as it is typed (a read: nothing is saved). Formula is the
-// text; gives what a formula field must come to, or rule for a validation rule's criteria.
 func (a *App) checkFormula(v *engine.Viewer, r *http.Request) (any, error) {
 	var in struct {
 		Object  string `json:"object"`
@@ -177,7 +170,6 @@ func (a *App) checkFormula(v *engine.Viewer, r *http.Request) (any, error) {
 	return checked, err
 }
 
-// tryRule says whether criteria would refuse a save of the record id as it is now.
 func (a *App) tryRule(v *engine.Viewer, r *http.Request) (any, error) {
 	var in struct {
 		Criteria string `json:"criteria"`
@@ -190,7 +182,6 @@ func (a *App) tryRule(v *engine.Viewer, r *http.Request) (any, error) {
 	return map[string]bool{"refuses": refuses}, err
 }
 
-// conversion is what changing a field's type to ?to= would do.
 func (a *App) conversion(v *engine.Viewer, r *http.Request) (any, error) {
 	return a.E.Conversion(r.Context(), v, r.PathValue("object"), r.PathValue("field"), engine.FieldSpec{Type: r.URL.Query().Get("to")})
 }
@@ -210,8 +201,6 @@ func (a *App) changeType(v *engine.Viewer, r *http.Request) (any, error) {
 	return o.Field(r.PathValue("field")), nil
 }
 
-// addValues adds values to the end of a picklist's own list; a value it has already, active
-// or retired, is left as it is.
 func (a *App) addValues(v *engine.Viewer, r *http.Request) (any, error) {
 	var in struct {
 		Values []engine.Value `json:"values"`

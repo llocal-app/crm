@@ -5,9 +5,6 @@ import (
 	"llocal.app/kit"
 )
 
-// The sales tools a person's AI agent has, each one of the routes in sales.go, called as that
-// person.
-
 func (a *api) salesTools() {
 	a.Tool("POST /api/leads/{id}/convert", kit.Tool{Name: "convert_lead", Title: "Convert a lead",
 		Description: "Turns a lead into a contact at an account, with an opportunity or none, in one step, as Salesforce's Convert does. Give account_id for an existing " +

@@ -17,16 +17,13 @@ import (
 	"github.com/llocal-app/crm/base/i18n"
 )
 
-// sending is when a report is sent and to whom: every day, every week on a weekday, or every
-// month on its first day, at an hour of the company's day.
 type sending struct {
-	Every      string  `json:"every"`   // day, week or month
-	Hour       int     `json:"hour"`    // 0 to 23
-	Weekday    int     `json:"weekday"` // 0 is Sunday; a week's
+	Every      string  `json:"every"`
+	Hour       int     `json:"hour"`
+	Weekday    int     `json:"weekday"`
 	Recipients []int64 `json:"recipients"`
 	Next       string  `json:"next_at,omitempty"`
-	// Mail says a mailbox is connected, so it goes by mail as well as to the bell.
-	Mail bool `json:"mail"`
+	Mail       bool    `json:"mail"`
 }
 
 func (s sending) cron() string {
@@ -39,7 +36,6 @@ func (s sending) cron() string {
 	return fmt.Sprintf("0 %d * * *", s.Hour)
 }
 
-// due is the next time a schedule of these three shapes falls after a moment, in a zone.
 func due(cron string, after time.Time, zone *time.Location) time.Time {
 	part := strings.Fields(cron)
 	hour, _ := strconv.Atoi(part[1])
@@ -71,8 +67,6 @@ type Letter struct {
 	Notice            int64
 }
 
-// opens answers whether a person may open a report: it is theirs or in a shared folder, and of
-// an object they may read. A report is sent to nobody else.
 func (a *App) opens(ctx context.Context, user, report int64) (bool, error) {
 	who, err := a.E.People(ctx, user)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && who == nil {
@@ -88,7 +82,6 @@ func (a *App) opens(ctx context.Context, user, report int64) (bool, error) {
 	return err == nil && a.reads(who)(rep.Object), err
 }
 
-// schedule is the person's own schedule for a report, or nothing; and who it may go to.
 func (a *App) schedule(v *engine.Viewer, r *http.Request) (any, error) {
 	if _, err := a.kept(r.Context(), v, ID(r)); err != nil {
 		return nil, err
@@ -151,8 +144,6 @@ func (a *App) schedule(v *engine.Viewer, r *http.Request) (any, error) {
 	return out, nil
 }
 
-// setSchedule sets when the person has a report sent and to whom, or with no body's "every"
-// stops it. A report that is its maker's alone goes only to its maker.
 func (a *App) setSchedule(v *engine.Viewer, r *http.Request) (any, error) {
 	var in sending
 	if err := Sent(r, &in); err != nil {
@@ -224,9 +215,6 @@ func (a *App) setSchedule(v *engine.Viewer, r *http.Request) (any, error) {
 	return a.schedule(v, r)
 }
 
-// sendReport is a schedule come due: each person it goes to is told in their bell, with the
-// report to open, and a mail to them waits in the outbox for a mailbox to send it. What the
-// mail says of the figures is what that person may see; each is told of one sending once.
 func (a *App) sendReport(ctx context.Context, j *engine.Job) error {
 	sid, _ := strconv.ParseInt(j.About, 10, 64)
 	var report, asker int64
@@ -249,8 +237,6 @@ func (a *App) sendReport(ctx context.Context, j *engine.Job) error {
 	now := a.E.Now()
 	once := fmt.Sprintf("report:%d:%s", sid, now.In(a.zone()).Format("2006-01-02T15"))
 	for _, user := range to {
-		// Someone who can no longer open it (moved out of the role that reads it, or the report
-		// made private since) is sent nothing of it.
 		if ok, err := a.opens(ctx, user, report); err != nil || !ok {
 			if err != nil {
 				return err
@@ -268,7 +254,6 @@ func (a *App) sendReport(ctx context.Context, j *engine.Job) error {
 				if len(answer.Apart) == 0 {
 					body += fmt.Sprintf("\n%s: %s", m.Label, a.figure(m.Kind, answer.Totals.Values[i]))
 				}
-				// Open, won and lost each alone: one figure over all three would be none of them.
 				for _, part := range answer.Apart {
 					body += fmt.Sprintf("\n%s, %s: %s", m.Label, map[string]string{"open": "open", "won": "won", "lost": "lost"}[part.Tone], a.figure(m.Kind, part.Values[i]))
 				}

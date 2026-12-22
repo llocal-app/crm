@@ -5,10 +5,6 @@ import (
 	base "github.com/llocal-app/crm/base/engine"
 )
 
-// The reports and dashboards every CRM starts with, by the names people know them by. Each
-// is a question like any a person builds, kept in the same table under its own name
-// (template), and is put back as written here at each start: to change one, save a copy.
-
 func by(field string, cut ...string) base.By {
 	return base.By{Field: field, By: append(cut, "")[0]}
 }
@@ -62,7 +58,6 @@ var readyReports = []app.ReadyReport{
 		Rows: []base.By{by("created_at", "week")}, Values: []base.Measure{{Fn: "count", Label: "New cases"}}, Columns: ticket, Chart: "line"}},
 }
 
-// The two dashboards: a quarter of sales and a quarter of support, each legible at a glance.
 var readyDashboards = []app.ReadyDashboard{
 	{Template: "sales", Name: "Sales", Folder: "Sales", Tiles: []app.ReadyTile{
 		{Report: "won_by_week", Title: "Won", Chart: `{"target": "quota"}`, Width: 4, Height: 1},

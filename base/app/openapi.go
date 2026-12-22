@@ -6,9 +6,6 @@ import (
 	"github.com/llocal-app/crm/base/engine"
 )
 
-// openAPI describes the API a key opens, as OpenAPI 3.1, made from the catalog as the asker
-// sees it: a path for each object's records, with a schema of its fields, custom ones
-// included, so it needs no keeping up by hand and says only what the asker may read.
 func (a *App) openAPI(v *engine.Viewer, r *http.Request) (any, error) {
 	c := a.E.For(v)
 	type obj = map[string]any

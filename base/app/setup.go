@@ -12,11 +12,6 @@ import (
 	"llocal.app/kit"
 )
 
-// What Setup's screens ask beyond what api.go, access.go and sales.go answer: what waits in
-// Setup's bin, a formula checked as it is typed, a rule tried on a record, a field's change
-// of type and what it would do, the sections of a record's page, picklist values added to,
-// and the company's settings.
-
 func (a *App) setupRoutes(on shared) {
 	on.Post("/api/setup/objects", a.As(a.makeObject))
 	on.Patch("/api/setup/objects/{object}", a.As(a.changeObject))
@@ -38,7 +33,6 @@ func (a *App) setupRoutes(on shared) {
 	on.Get("/api/setup/about", a.As(a.about))
 	on.Get("/api/setup/company", a.As(func(v *engine.Viewer, r *http.Request) (any, error) { return a.E.Company(r.Context(), v) }))
 	on.Put("/api/setup/company", a.As(a.setCompany))
-	// A company never given a time zone takes its first Admin's browser's: {time_zone}.
 	on.Post("/api/setup/zone", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
 		var in struct {
 			Zone string `json:"time_zone"`
@@ -128,9 +122,6 @@ func (a *App) setupTools(on shared) {
 			`values? objects: a picklist's values, each {"value": "Gold"}; left out, the field's values as they are`)})
 }
 
-// about is what this CRM is and was built from: its own version, and as the build stamped
-// it, its commit and when that was made, and the kit's version. A build that carries no stamp says when its binary
-// was made. For an Admin.
 func (a *App) about(v *engine.Viewer, _ *http.Request) (any, error) {
 	if !v.Admin {
 		return nil, engine.Refusing(http.StatusForbidden, i18n.T("setup.read_admin", "Only an Admin reads Setup."))

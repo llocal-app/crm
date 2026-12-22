@@ -15,9 +15,6 @@ import (
 	"llocal.app/kit"
 )
 
-// What Setup's Access screen reads and changes, the audit of Setup, and a person's own
-// settings. Who holds a role and who is in a team are given at llocal and only read here.
-
 func (a *App) accessRoutes(on shared) {
 	on.Get("/api/setup/access", a.As(a.accessSettings))
 	on.Patch("/api/setup/access/objects/{object}", a.As(a.setObjectAccess))
@@ -52,8 +49,6 @@ func (a *App) accessRoutes(on shared) {
 		Input:       Args("before? integer: the id of a line, for the lines before it", "limit? integer: how many, 100 at most")})
 }
 
-// peopleAt is where people are given their roles: on llocal, its People page for the app;
-// anywhere else (llocal-dev's people file, or llocal-serve's one person) where the CRM runs.
 func peopleAt() string {
 	if u, err := url.Parse(os.Getenv("LLOCAL_URL")); err == nil && (u.Hostname() == "llocal.app" || strings.HasSuffix(u.Hostname(), ".llocal.app")) {
 		return "llocal"
@@ -69,20 +64,17 @@ type member struct {
 	GoneAt  *string  `json:"gone_at"`
 	Roles   []string `json:"roles"`
 	Teams   []int64  `json:"teams"`
-	Records *int64   `json:"records,omitempty"` // for someone gone: what they still have, to hand on
-	Seen    *string  `json:"seen_at"`           // when they last opened the CRM; null, never
+	Records *int64   `json:"records,omitempty"`
+	Seen    *string  `json:"seen_at"`
 }
 
 type team struct {
 	ID      int64    `json:"id"`
 	Name    string   `json:"name"`
 	Members []int64  `json:"members"`
-	Objects []string `json:"objects"` // whose records it may hold
+	Objects []string `json:"objects"`
 }
 
-// accessSettings is the Access screen: the roles, who holds each and who is in each team, as
-// llocal gives them; what each role may do with each object and field; and the teams'
-// objects. For an Admin.
 func (a *App) accessSettings(v *engine.Viewer, r *http.Request) (any, error) {
 	settings, err := a.E.Settings(v)
 	if err != nil {

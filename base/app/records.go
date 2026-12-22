@@ -11,12 +11,6 @@ import (
 	"github.com/llocal-app/crm/base/i18n"
 )
 
-// Every endpoint of the app is registered here, under /api/. None is written for one
-// object: each works on whatever the catalog describes, so a custom object has every one of
-// them the moment it is made. A refusal is 400, 403, 404 or 409 with a sentence a person can
-// act on, one to a line, and X-Fields names the field each line is about (empty for one
-// about the whole record). What a write changed reaches open pages through live.
-
 func (a *App) recordRoutes(on shared) {
 	on.Get("/api/describe", a.As(a.describe))
 	on.Get("/api/search", a.As(a.search))
@@ -37,9 +31,6 @@ func (a *App) recordRoutes(on shared) {
 	a.recordTools(on)
 }
 
-// asked reads a list's query string: view (a saved view's id, whose filters, columns, sort
-// and scope it starts from), fields, sort and scope, filter (a JSON list of {field, op,
-// value}, or one "field op value" each), q (words), tag, after and limit.
 func (a *App) Asked(v *engine.Viewer, r *http.Request) (engine.Query, error) {
 	in := r.URL.Query()
 	q := engine.Query{Object: r.PathValue("object"), Words: in.Get("q"), After: in.Get("after"), Tag: in.Get("tag")}
@@ -94,9 +85,6 @@ func (a *App) Asked(v *engine.Viewer, r *http.Request) (engine.Query, error) {
 	return q, nil
 }
 
-// list answers a page of records; with totals (a list of fields to sum, or nothing) how
-// many there are and their sums instead; with group, that for each value of a field with
-// the first records of each: a board.
 func (a *App) list(v *engine.Viewer, r *http.Request) (any, error) {
 	q, err := a.Asked(v, r)
 	if err != nil {
@@ -149,11 +137,10 @@ func (a *App) change(v *engine.Viewer, r *http.Request) (any, error) {
 	record, err := a.E.Get(r.Context(), v, r.PathValue("object"), ID(r), nil)
 	var gone *engine.Error
 	if errors.As(err, &gone) && gone.Status == http.StatusNotFound {
-		// The change took it out of the person's sight (handed to someone they cannot read for): it was made all the same.
+		// The change can take the record out of the person's sight: it was made all the same.
 		return map[string]any{"id": ID(r), "out_of_sight": true}, nil
 	}
 	if err == nil && len(*held) > 0 {
-		// An Ask holds the change: the record is as it was, and "held" says whom it waits for.
 		record["held"] = (*held)[0]
 	}
 	return record, err

@@ -14,8 +14,6 @@ import (
 	"llocal.app/kit"
 )
 
-// The move, in and out, for an Admin: an upload sent in pieces that carries on where it was,
-// its mapping, a trial, the load, its check and Undo; and the export of everything.
 func (a *App) importRoutes(on shared) {
 	on.Get("/api/setup/imports", a.As(func(v *engine.Viewer, r *http.Request) (any, error) { return a.E.Imports(r.Context(), v) }))
 	on.Post("/api/setup/imports", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
@@ -28,7 +26,6 @@ func (a *App) importRoutes(on shared) {
 		}
 		return a.E.StartImport(r.Context(), v, in.Name, in.Size)
 	}))
-	// A piece is the request's body, at ?offset= from the start of the file.
 	on.Put("/api/setup/imports/{id}/upload", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
 		offset, err := strconv.ParseInt(r.URL.Query().Get("offset"), 10, 64)
 		if err != nil || offset < 0 {
@@ -45,7 +42,6 @@ func (a *App) importRoutes(on shared) {
 		}
 		return a.E.SaveImportMapping(r.Context(), v, ID(r), m)
 	}))
-	// The mapping as the page holds it, worked out and kept nowhere: what it moves, what is red.
 	on.Post("/api/setup/imports/{id}/look", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
 		var m engine.Mapping
 		if err := json.NewDecoder(http.MaxBytesReader(nil, r.Body, 8<<20)).Decode(&m); err != nil {
@@ -53,12 +49,9 @@ func (a *App) importRoutes(on shared) {
 		}
 		return a.E.PreviewImportMapping(r.Context(), v, ID(r), m)
 	}))
-	// Whose records a person there had, by name: ?person= their id there.
 	on.Get("/api/setup/imports/{id}/owned", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
 		return a.E.ImportOwned(r.Context(), v, ID(r), r.URL.Query().Get("person"))
 	}))
-	// A person there who isn't here, handed to someone who is: in the mapping, and once moved,
-	// their records that waited.
 	on.Put("/api/setup/imports/{id}/owners", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
 		var in struct {
 			Person string `json:"person"`
@@ -69,16 +62,13 @@ func (a *App) importRoutes(on shared) {
 		}
 		return a.E.HandWaiting(r.Context(), v, ID(r), in.Person, in.To)
 	}))
-	// What came across of an object there, row by row: ?object=, and ?after= the last row seen.
 	on.Get("/api/setup/imports/{id}/rows", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
 		after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
 		return a.E.ImportRows(r.Context(), v, ID(r), r.URL.Query().Get("object"), after)
 	}))
-	// The links a move or its trial leaves empty, each by its row, its field and what it pointed at.
 	on.Get("/api/setup/imports/{id}/empty-links", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
 		return a.E.ImportEmptyLinks(r.Context(), v, ID(r))
 	}))
-	// Whose an export that does not say its org is: an earlier move's source, or its own.
 	on.Put("/api/setup/imports/{id}/source", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
 		var in struct {
 			Source string `json:"source"`
@@ -88,7 +78,6 @@ func (a *App) importRoutes(on shared) {
 		}
 		return a.E.SetImportSource(r.Context(), v, ID(r), in.Source)
 	}))
-	// A refused row put right and tried again by itself.
 	on.Post("/api/setup/imports/{id}/retry", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
 		var in struct {
 			Object string         `json:"source_object"`
@@ -110,8 +99,6 @@ func (a *App) importRoutes(on shared) {
 		}
 		return a.E.LoadImport(r.Context(), v, ID(r), in.Dry, in.FlowsOn)
 	}))
-	// The check, with every sample when ?samples=all (the screen's), else with those that
-	// differ and one an object: what an agent can take in.
 	on.Get("/api/setup/imports/{id}/report", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
 		ch, err := a.E.ImportReport(r.Context(), v, ID(r))
 		if err != nil || r.URL.Query().Get("samples") == "all" {
@@ -138,11 +125,8 @@ func (a *App) importRoutes(on shared) {
 		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="import-%d-to-look-at.csv"`, ID(r)))
 		return a.E.ImportRefused(r.Context(), v, ID(r), w)
 	}))
-	// The sample company, in with one press and out with one: a move of a bundle the CRM writes
-	// for the day, worked through before the answer.
 	on.Post("/api/setup/sample", a.As(func(v *engine.Viewer, r *http.Request) (any, error) { return a.E.LoadSample(r.Context(), v) }))
 	on.Delete("/api/setup/sample", a.As(func(v *engine.Viewer, r *http.Request) (any, error) { return a.E.RemoveSample(r.Context(), v) }))
-	// Everything the company has: ?as=csv for a zip of CSV files, else the bundle.
 	on.Get("/api/setup/export", a.Stream(func(v *engine.Viewer, w http.ResponseWriter, r *http.Request) error {
 		sheets := r.URL.Query().Get("as") == "csv"
 		name := a.Name + "-" + time.Now().UTC().Format("2006-01-02")

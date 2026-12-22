@@ -12,11 +12,6 @@ import (
 	base "github.com/llocal-app/crm/base/engine"
 )
 
-// Sales: what opportunities, leads, products, quotes, campaigns and forms do that no other
-// object does. Every read here is one of the engine's, as the person asking, so it gives
-// them only what they may see; what is worked out (a total, a count, a match) is worked out
-// from those reads alone.
-
 func (a *api) sales() {
 	a.e.Before("campaign", campaignStatuses)
 	a.Staged("opportunity", "case")
@@ -55,8 +50,6 @@ func (a *api) sales() {
 	a.Post("/forms/{slug}", a.submit)
 }
 
-// steps are what the sales objects do on every save, however it is made: a screen, a tool,
-// an import, a form.
 func (a *api) steps() {
 	e := a.e
 	for _, object := range []string{"opportunity_line_item", "quote_line_item"} {
@@ -76,8 +69,6 @@ func (a *api) steps() {
 	})
 }
 
-// setsKey carries what one write puts in fields only the CRM itself sets: when a lead was
-// converted, the list price a line was added at.
 type setsKey struct{}
 
 func setting(ctx context.Context, values map[string]any) context.Context {
@@ -104,8 +95,6 @@ func number(v any) float64 {
 	return 0
 }
 
-// lineTotals works out a line's subtotal (quantity times the sales price) and total (less its
-// discount), each rounded to a whole minor unit.
 func lineTotals(_ context.Context, _ *sql.Tx, ch *base.Change) error {
 	quantity := 1.0
 	if ch.Values["quantity"] != nil {
@@ -116,8 +105,6 @@ func lineTotals(_ context.Context, _ *sql.Tx, ch *base.Change) error {
 	return nil
 }
 
-// board is a pipeline's columns: each stage with its count and the total of what the viewer
-// may read in it, and its first cards; won as a column; lost folded to its count.
 func (a *api) board(v *base.Viewer, r *http.Request) (any, error) {
 	q, err := a.Asked(v, r)
 	if err != nil {
@@ -194,9 +181,7 @@ func cmpInt(n, or int) int {
 	return n
 }
 
-// A new campaign is given the statuses its members start from: Sent, the default, and
-// Responded, which counts as a response. Its row is written after this step, so the key to it
-// is checked when the write commits.
+// The campaign's row is written after this step, so the key to it is checked when the write commits.
 func campaignStatuses(ctx context.Context, tx *sql.Tx, ch *base.Change) error {
 	if !ch.New {
 		return nil
