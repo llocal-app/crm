@@ -161,9 +161,9 @@ test('a note names a colleague with @, offered only those who may read the recor
   await box.pressSequentially('Worth a visit. @to');
   await expect(page.getByRole('option', { name: 'Tom Lindqvist' })).toBeVisible();
   await page.keyboard.press('Enter');
-  await expect(box).toHaveValue('Worth a visit. @Tom Lindqvist ');
+  await expect(box).toHaveText('Worth a visit. @Tom Lindqvist');
   await box.press('ControlOrMeta+Enter');
-  await expect(earlier(page).locator('.at')).toHaveText('@Tom Lindqvist');
+  await expect(earlier(page).locator('.rt-at')).toHaveText('@Tom Lindqvist');
 
   const made = await deal(page, 'Bar refrigeration, phase two');
   await visit(page, 'opportunity', made.id);
@@ -401,7 +401,7 @@ test('an account is the hub: its sums, its people, its open deals and cases, and
   await expect(acts(page).getByRole('link', { name: 'Call Dana' })).toHaveClass(/primary/);
   await expect(page.locator('.btn.primary:visible')).toHaveCount(1);
   await expect(next(page).locator('.via').first()).toContainText('Walk-in cooler replacement');
-  await expect(earlier(page).locator('.at').first()).toHaveText('@Maya Okafor');
+  await expect(earlier(page).locator('.rt-at').first()).toHaveText('@Maya Okafor');
   // What came through a case is named by the case's subject, never its bare number.
   await expect(earlier(page).locator('.via').filter({ hasText: /^#\d+$/ })).toHaveCount(0);
   // Its number beside a call to one of its people says it is the main line: never Call beside Call Dana.
@@ -449,7 +449,7 @@ test('a Viewer sees the record and what was said, with no composer, no pencil, n
   const account = await found(page, 'account', 'Brightwater Hotel Group');
   await context.addCookies([{ name: 'llocal_dev_as', value: '4', url: test.info().project.use.baseURL! }]);
   await visit(page, 'account', account.id);
-  await expect(earlier(page).locator('.at').first()).toHaveText('@Maya Okafor');
+  await expect(earlier(page).locator('.rt-at').first()).toHaveText('@Maya Okafor');
   await expect(page.locator('app-composer, .cmp, .actbar .notef, .tkb, .undo')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Edit', exact: true })).toHaveCount(0);
   // Where Edit would stand, the head says the record is hers to read only.

@@ -33,7 +33,8 @@ export class Editor {
   readonly invalid = input(false);
   readonly changed = output<Doc>();
   protected readonly t = t;
-  private readonly w = viewChild<Write>('w');
+  // Naming Write's type here would load it with the page.
+  private readonly w = viewChild<{ put(files: File[]): void; add(doc: Doc): void; focus(): void }>('w');
   put(files: File[]) { this.w()?.put(files); }
   add(doc: Doc) { this.w()?.add(doc); }
   focus() { this.w()?.focus(); }
