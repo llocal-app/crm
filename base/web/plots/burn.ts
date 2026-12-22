@@ -10,7 +10,7 @@ import { Plot, TipBox, apart, daysAlong, endOf, figure, has, timeOf } from './pl
       @for (o of g.off; track $index) {<rect class="off" [attr.x]="o.x" y="0" [attr.width]="o.w" [attr.height]="g.floor" />}
       <path class="under" [attr.d]="g.under" /><path class="floor" [attr.d]="'M0 ' + g.floor + 'H' + w()" />
       <path class="guide" [attr.d]="g.guide" /><path class="over" [attr.d]="g.line" />
-      @for (m of g.marks; track $index) {<g class="mark" [class.late]="m.late"><path [attr.d]="'M' + m.x + ' 0V' + g.floor" /><text [attr.x]="m.x + (m.before ? -6 : 6)" y="12" [attr.text-anchor]="m.before ? 'end' : 'start'">{{ m.label }}</text></g>}
+      @for (m of g.marks; track $index) {<g class="mark" [class.late]="m.late"><path [attr.d]="'M' + m.x + ' 0V' + g.floor" />@if (!compact()) {<text [attr.x]="m.x + (m.before ? -6 : 6)" y="12" [attr.text-anchor]="m.before ? 'end' : 'start'">{{ m.label }}</text>}</g>}
       @for (c of g.changes; track $index) {<text class="step" [attr.x]="c.x + 6" [attr.y]="c.y - 6">{{ c.said }}</text>}
       @if (g.points[at()]; as p) {<line class="cross" [attr.x1]="p.mid" [attr.x2]="p.mid" y1="0" [attr.y2]="g.floor" /><circle class="on" [attr.cx]="p.mid" [attr.cy]="p.y" r="5" />}
       @if (g.last; as l) {<circle class="last" [attr.cx]="l.x" [attr.cy]="l.y" r="6" />}
