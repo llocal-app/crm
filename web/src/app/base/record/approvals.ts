@@ -13,7 +13,7 @@ export class ApprovalsApi {
   private readonly http = inject(HttpClient);
   asked() { return firstValueFrom(this.http.get<Approval[]>('/api/approvals')); }
   async of(object: string, id: number) { return (await firstValueFrom(this.http.get<{ approval: Approval | null }>(`/api/records/${object}/${id}/approval`))).approval; }
-  decide(id: number, approve: boolean, comment: string) { return firstValueFrom(this.http.post(`/api/approvals/${id}/${approve ? 'approve' : 'reject'}`, { comment })); }
+  decide(id: number, approve: boolean, comment: string) { return firstValueFrom(this.http.post(`/api/approvals/${id}/${approve ? 'approve' : 'reject'}`, { comment }, { keepalive: true })); }
 }
 
 @Component({
@@ -26,13 +26,18 @@ export class ApprovalsApi {
       @if (small()) {
         <section class="apv small" [attr.aria-label]="t('approval.asked', 'Asked of you')">
           <app-face [name]="a['requested_by.name'] ?? a.flow" size="sm" />
-          <a class="apv-l" [routerLink]="['/o', a.object, a.record_id]" [title]="a.request ?? ''"><app-phrase [of]="parts('approval.asks', '{who} asks:', { who: bold(first(who(a))) })" />&ngsp;<span class="apv-n">{{ a.subject || a.name || t('approval.a_record', 'a record') }}</span>@for (c of changes(a); track c.label) {<span class="apv-to"> → {{ c.is }}</span>}</a>
-          <button type="button" class="btn sm" [disabled]="busy() === a.id" (click)="answer(a, false, '')">{{ t('approval.decline', 'Decline') }}</button><button type="button" class="btn sm primary" [disabled]="busy() === a.id" (click)="answer(a, true, '')">{{ t('approval.approve', 'Approve') }}</button>
+          <a class="apv-l" [routerLink]="['/o', a.object, a.record_id]" [title]="a.request ?? ''">@if (who(a); as by) {<app-phrase [of]="parts('approval.asks', '{who} asks:', { who: bold(a.flow ? by : first(by)) })" />} @else {{{ t('approval.for_you', 'For you to approve:') }}}{{ ' ' }}<span class="apv-n">{{ a.subject || a.name || t('approval.a_record', 'a record') }}</span>@for (c of changes(a); track c.label) {<span class="apv-to"> → {{ c.is }}</span>}</a>
+          @if (why() === a.id) {
+            <input #note class="apv-why" autofocus [placeholder]="t('approval.why', 'Why? Whoever asked reads it')" [attr.aria-label]="t('approval.why', 'Why? Whoever asked reads it')" (keydown.enter)="answer(a, false, note.value)" />
+            <button type="button" class="btn sm" (click)="why.set(0)">{{ t('common.cancel', 'Cancel') }}</button><button type="button" class="btn sm primary" (click)="answer(a, false, note.value)">{{ t('approval.decline', 'Decline') }}</button>
+          } @else {
+            <button type="button" class="btn sm" [disabled]="busy() === a.id" (click)="answer(a, false, '')">{{ t('approval.decline', 'Decline') }}</button><button type="button" class="btn sm primary" [disabled]="busy() === a.id" (click)="answer(a, true, '')">{{ t('approval.approve', 'Approve') }}</button>
+          }
           @if (said()[a.id]; as s) {<app-late>{{ s }}</app-late>}
         </section>
       } @else if (!record() || a.is_yours) {
         <section class="apv" [class.small]="small()" [attr.aria-label]="t('approval.asked', 'Asked of you')">
-          <p class="apv-h"><app-face [name]="a['requested_by.name'] ?? a.flow" /><span><app-phrase [of]="mine(a) ? parts('approval.asks_you', '{who} asks you to approve', { who: bold(who(a)) }) : parts('approval.asks_whom', '{who} asks {whom} to approve', { who: bold(who(a)), whom: whom(a) })" /></span><time class="meta">{{ when(a.requested_at) }}</time></p>
+          <p class="apv-h"><app-face [name]="a['requested_by.name'] ?? a.flow" /><span><app-phrase [of]="!who(a) ? parts('approval.waits_you', 'It waits for your approval') : mine(a) ? parts('approval.asks_you', '{who} asks you to approve', { who: bold(who(a)) }) : parts('approval.asks_whom', '{who} asks {whom} to approve', { who: bold(who(a)), whom: whom(a) })" /></span><time class="meta">{{ when(a.requested_at) }}</time></p>
           @if (a.request) {<h3 class="apv-t">{{ a.request }}</h3>}
           @if (!record()) {
             <a class="apv-r" [routerLink]="['/o', a.object, a.record_id]"><app-tile [object]="a.object" size="xs" /><span class="apv-n">{{ a.subject || a.name || t('approval.no_open', 'A record you can’t open') }}</span>@if (a.figure != null) {<b class="apv-f">{{ api.money(a.figure) }}</b>}</a>
@@ -44,8 +49,8 @@ export class ApprovalsApi {
               </ul>
             }
           }
-          <div class="apv-a"><input #note [placeholder]="t('closing.add_note', 'Add a note')" [attr.aria-label]="t('approval.note', 'A note with your answer about {name}', { name: a.name ?? t('approval.this_record', 'this record') })" (keydown.enter)="answer(a, true, note.value)" />
-            <button type="button" class="btn" [disabled]="busy() === a.id" (click)="answer(a, false, note.value)">{{ t('approval.decline', 'Decline') }}</button><button type="button" class="btn primary" [disabled]="busy() === a.id" (click)="answer(a, true, note.value)">{{ t('approval.approve', 'Approve') }}</button></div>
+          <div class="apv-a"><input #note [placeholder]="why() === a.id ? t('approval.why', 'Why? Whoever asked reads it') : t('closing.add_note', 'Add a note')" [attr.aria-label]="t('approval.note', 'A note with your answer about {name}', { name: a.name ?? t('approval.this_record', 'this record') })" (keydown.enter)="answer(a, true, note.value)" />
+            <button type="button" class="btn" [disabled]="busy() === a.id" (click)="answer(a, false, note.value); why() === a.id && note.focus()">{{ t('approval.decline', 'Decline') }}</button><button type="button" class="btn primary" [disabled]="busy() === a.id" (click)="answer(a, true, note.value)">{{ t('approval.approve', 'Approve') }}</button></div>
           @if (said()[a.id]; as s) {<app-late>{{ s }}</app-late>}
         </section>
       } @else {
@@ -81,7 +86,10 @@ export class Approvals {
   private readonly all = signal<Approval[]>([]);
   protected readonly busy = signal(0);
   protected readonly said = signal<Record<number, string>>({});
-  protected readonly list = computed(() => this.all());
+  // One whose Decline was pressed and has still to say why, and those declined that may yet be taken back.
+  protected readonly why = signal(0);
+  private readonly held = signal<number[]>([]);
+  protected readonly list = computed(() => this.all().filter(a => !this.held().includes(a.id)));
 
   constructor() {
     if (!this.api.browser) return;
@@ -120,11 +128,17 @@ export class Approvals {
     return f.values?.find(o => o.value === v)?.label ?? String(v);
   }
 
-  protected who(a: Approval) { return a['requested_by.name'] ?? a.flow ?? t('approval.a_flow', 'A flow'); }
+  protected who(a: Approval) { return a['requested_by.name'] ?? a.flow ?? ''; }
   protected whom(a: Approval) { return a.approver_team_id ? t('approval.someone_in', 'someone in {team}', { team: a['approver_team_id.name'] }) : a['approver_id.name'] ?? this.api.people().get(a.approver_id ?? 0) ?? t('approval.approver', 'its approver'); }
   protected mine(a: Approval) { return a.approver_id === this.api.me()?.id || (a.approver_team_id != null && !!this.api.me()?.teams?.includes(a.approver_team_id)); }
 
   protected async answer(a: Approval, approve: boolean, note: string) {
+    if (!approve && !note.trim() && this.why() !== a.id) return this.why.set(a.id);
+    this.why.set(0);
+    if (this.small() && !approve) {
+      this.held.update(ids => [...ids, a.id]);
+      return this.toasts.show(t('approval.declined', 'Declined'), { undo: () => this.held.update(ids => ids.filter(id => id !== a.id)), commit: () => this.calls.decide(a.id, false, note.trim()) });
+    }
     this.busy.set(a.id);
     try {
       await this.calls.decide(a.id, approve, note.trim());

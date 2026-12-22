@@ -4087,9 +4087,9 @@ CREATE TABLE import_also (               -- the other ids a row is pointed at by
 CREATE TABLE import_setup (        -- a pull's rows of Setup, as setup/ of a bundle has them
   id       INTEGER PRIMARY KEY,
   tbl      TEXT NOT NULL,
-  key      TEXT NOT NULL,          -- its id there, or the whole row where it has none: a page read again brings none twice
+  ref      TEXT NOT NULL,          -- its id there, or the whole row where it has none: a page read again brings none twice
   content  TEXT NOT NULL,          -- JSON
-  UNIQUE (tbl, key)
+  UNIQUE (tbl, ref)
 ) STRICT;
 CREATE TABLE import_answer (       -- what a page of a pull had been answered when it was cut off, for it to go on from there
   asked   TEXT PRIMARY KEY,

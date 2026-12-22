@@ -210,8 +210,9 @@ and its form (`web/flows/kinds.ts`). `{{…}}` is read by `values/`, dates by `d
 A report, a dashboard and a list view are saved things: each has an owner, whom it is shared with
 (`share`) and who starred it (`star`). `engine/share.go` is asked by every road. `e.Saves(Thing{Kind,
 Table, Page, …})` makes one of an app's own table, which has an `id`, a `name` and a `user_id`: then
-`e.Thing`, `e.Changing` and `e.Giving` say who may open, change and give it away, `/api/shared/{kind}/{id}`
-shares it, and `<app-share>`, `<app-shares>`, `<app-shared>` and `<app-star>` (`web/share/`) are its marks.
+`e.Thing` and `e.Changing` say who may open and change it, `e.Giving` who may give it away or throw it away:
+its owner, or an Admin, and never whom it is shared with. A share to change gives a role that changes no
+record nothing more than reading. `/api/shared/{kind}/{id}` shares it, and `<app-share>`, `<app-shares>`, `<app-shared>` and `<app-star>` (`web/share/`) are its marks.
 `e.ToAll` says who may share a kind with everyone. With `Called`, what one of the kind is, "Search or go to" finds each by its name.
 
 ```go

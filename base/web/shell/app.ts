@@ -5,6 +5,7 @@ import { Api, Rec } from '../api';
 import { t, useLanguage } from '../i18n';
 import { Leaving } from '../leaving';
 import { app } from '../manifest';
+import { Banner } from './banner';
 import { Bell } from './bell';
 import { CallWith, Dialers } from './dial';
 import { RecordForm } from '../form/form';
@@ -19,10 +20,11 @@ import { ToastOutlet } from '../../ui/toasts';
 
 @Component({
   selector: 'app-root',
-  imports: [Bell, CallWith, Count, Dialers, Dialog, Face, Glyph, Launcher, NgComponentOutlet, Pop, RecordForm, RouterLink, RouterOutlet, SampleIn, Tile, ToastOutlet],
+  imports: [Banner, Bell, CallWith, Count, Dialers, Dialog, Face, Glyph, Launcher, NgComponentOutlet, Pop, RecordForm, RouterLink, RouterOutlet, SampleIn, Tile, ToastOutlet],
   host: { class: 'shell', '[class.searching]': 'searching()', '[attr.inert]': 'api.browser ? null : ""', '(click)': 'press($event)', '(window:beforeunload)': 'leaving.unload($event)' },
   template: `
     <a class="skip" href="#main">{{ t('shell.skip', 'Skip to the page') }}</a>
+    @if (api.cat()?.company?.banner; as says) {@defer (on immediate) {<app-banner [says]="says" [to]="api.cat()!.company.banner_url" />}}
     <header class="top">
       <div class="top-a">
         <div class="top-l">

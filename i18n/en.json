@@ -77,6 +77,7 @@
   "app.name": "the CRM",
   "app.sales": "Sales",
   "app.service": "Service",
+  "approval.a_flow": "A flow",
   "audit.business_hours": "In business hours",
   "audit.first_reply": "First reply within",
   "audit.hot": "Hot from",

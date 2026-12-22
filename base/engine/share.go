@@ -141,13 +141,13 @@ type keptThing struct {
 	shares               []Share
 }
 
-func (t Thing) stands(v *Viewer, k keptThing) (s *Standing, open bool) {
+func (e *Engine) stands(t Thing, v *Viewer, k keptThing) (s *Standing, open bool) {
 	me := v.Self()
 	s = &Standing{Owner: k.owner, Mine: me != 0 && k.owner == me, Starred: k.starred, Shared: k.shares, Alone: !k.ready && len(k.shares) == 0}
 	s.Change = s.Mine
 	for _, one := range k.shares {
 		if v.among(one) {
-			open, s.Change = true, s.Change || one.Edit
+			open, s.Change = true, s.Change || one.Edit && e.edits(v)
 		}
 	}
 	// What someone here keeps to themselves is theirs alone, an Admin's or not.
@@ -158,6 +158,11 @@ func (t Thing) stands(v *Viewer, k keptThing) (s *Standing, open bool) {
 		s.Change = false
 	}
 	return s, open
+}
+
+// Sharing gives nobody more than their role does: whoever changes no record changes nothing shared with them.
+func (e *Engine) edits(v *Viewer) bool {
+	return slices.ContainsFunc(e.Catalog().Objects, func(o *Object) bool { return o.rights(v.Roles).Edit })
 }
 
 func (s *Standing) ToAll() bool {
@@ -197,7 +202,7 @@ func (e *Engine) Things(ctx context.Context, v *Viewer, kind string) (map[int64]
 	all, err := e.keptThings(ctx, e.db, t, v.Self(), 0)
 	out := map[int64]*Standing{}
 	for id, k := range all {
-		if s, open := t.stands(v, k); open {
+		if s, open := e.stands(t, v, k); open {
 			out[id] = s
 		}
 	}
@@ -245,7 +250,7 @@ func (e *Engine) thingIn(ctx context.Context, q Queryer, v *Viewer, kind string,
 		return nil, err
 	}
 	k, here := all[id]
-	if s, open := t.stands(v, k); here && open {
+	if s, open := e.stands(t, v, k); here && open {
 		return s, nil
 	}
 	return nil, Refusing(404, t.None)
@@ -273,6 +278,9 @@ func (e *Engine) changing(ctx context.Context, q Queryer, v *Viewer, kind string
 		return nil, err
 	}
 	said := t.Theirs
+	if s.Change {
+		said = i18n.T("share.owners", "This is {person}’s: only they or an Admin throw it away or hand it on.")
+	}
 	said.Args = map[string]any{"person": name}
 	return nil, Refusing(403, said)
 }

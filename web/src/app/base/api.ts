@@ -2,7 +2,7 @@ import { isPlatformBrowser } from '@angular/common';
 import { HttpClient, HttpErrorResponse, HttpHeaders, httpResource } from '@angular/common/http';
 import { PLATFORM_ID, Service, computed, effect, inject, signal, untracked } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { browserZone, money, seconds, short, spelled, stalled, useZone } from './format';
+import { browserZone, money, seconds, short, spelled, stalled, useDates, useZone } from './format';
 import { lang, say, t, useLanguage } from './i18n';
 import { app } from './manifest';
 import type { Meaning } from './marks/marks-shell';
@@ -33,7 +33,7 @@ export interface Stage { id: number; name: string; category: string; probability
 export interface Pipeline { id: number; object: string; name: string; is_default?: boolean; is_active: boolean; stages: Stage[] }
 export interface Catalog {
   objects: Obj[]; pipelines: Pipeline[]; tabs: { app: string; object: string }[];
-  company: { name: string; currency: string; currency_digits: number; time_zone: string; zone_unset?: boolean; fiscal_year_month: number; language: string; languages: string[]; week_start?: number; tax_rate?: number; day_from?: number; day_to?: number; workday: number; workdays: number };
+  company: { name: string; banner?: string; banner_url?: string; dates?: string; time_unit?: string; currency: string; currency_digits: number; time_zone: string; zone_unset?: boolean; fiscal_year_month: number; language: string; languages: string[]; week_start?: number; tax_rate?: number; day_from?: number; day_to?: number; workday: number; workdays: number };
   me: { id: number; name: string; roles: string[]; teams: number[] | null; is_admin: boolean; language: string; language_chosen: boolean; home_app: string; queue_team_id: number | null; starred_views: number[]; view_columns: Record<number, string[]> };
   alone: boolean;
   sample: number;
@@ -91,7 +91,7 @@ export class Api {
   readonly browser = isPlatformBrowser(inject(PLATFORM_ID));
 
   readonly catalog = httpResource<Catalog>(() => (this.browser ? '/api/catalog' : undefined));
-  private readonly zoned = effect(() => this.catalog.hasValue() && useZone(this.catalog.value().company.time_zone));
+  private readonly zoned = effect(() => { if (this.catalog.hasValue()) { const { time_zone, dates } = this.catalog.value().company; useZone(time_zone); useDates(dates); } });
   private readonly placed = effect(() => {
     const c = this.catalog.hasValue() && this.catalog.value();
     if (c && c.company.zone_unset && c.me.is_admin && browserZone() !== c.company.time_zone) untracked(() => firstValueFrom(this.http.post('/api/setup/zone', { time_zone: browserZone() })).then(() => this.catalog.reload()));
@@ -173,7 +173,7 @@ export class Api {
   short(minor: number) { const c = this.cat()!.company; return short(minor, c.currency, c.currency_digits); }
   private readonly lengths = () => { const c = this.cat()!.company; return { w: c.workday * c.workdays, d: c.workday, h: 3600, m: 60, s: 1 } as Record<string, number>; };
   spelled(seconds: number) { return spelled(seconds, this.lengths()); }
-  seconds(text: string) { return seconds(text, this.lengths()); }
+  seconds(text: string) { return seconds(/\d\s*$/.test(text) ? text + (this.cat()!.company.time_unit ?? '') : text, this.lengths()); }
   toMinor(units: number) { return Math.round(units * 10 ** this.cat()!.company.currency_digits); }
   fromMinor(minor: number) { return minor / 10 ** this.cat()!.company.currency_digits; }
 

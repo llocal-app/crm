@@ -138,6 +138,9 @@ func placesNamed(_ *Engine, row map[string]any, name Naming) {
 
 const historyPart = "field_history"
 
+// setupTimes say when a row was made and last changed: now, where a bundle doesn't.
+var setupTimes = []string{"created_at", "updated_at", "changed_at"}
+
 func (c *Catalog) setupTable(table string) *SetupTable {
 	for i := range c.setupTables {
 		if c.setupTables[i].Table == table {
@@ -264,14 +267,22 @@ func foreignKeys(ctx context.Context, q Queryer, table string) ([]fkey, error) {
 }
 
 func (x *exporter) setup(w *bundle.Writer) error {
-	e, ctx := x.e, x.ctx
+	e, ctx, unnamed := x.e, x.ctx, x.part != nil && x.part.Blank && !x.part.Here
+	lost, off := false, map[int64]bool{}
 	name := func(table string, id any) any {
 		if _, ref := id.(map[string]any); ref {
 			return id
 		}
 		n := WholeNum(id)
-		if n == 0 || table == "webhook" || table == "_user" && x.part != nil && x.part.Blank {
+		if n == 0 || table == "webhook" {
 			return nil
+		}
+		if unnamed && table == "_user" {
+			lost = true
+			return nil
+		}
+		if table == "stage" {
+			x.wants(table, n)
 		}
 		to, err := e.portable(ctx, x.c, table, n)
 		if err != nil || to == nil {
@@ -306,17 +317,27 @@ func (x *exporter) setup(w *bundle.Writer) error {
 					return err
 				}
 			}
+			// A flow that names someone begins switched off where nobody comes along.
+			if part.Table == "flow" && off[Num(row["id"])] {
+				row["is_active"] = 0
+			}
+			flow := Num(row["flow_id"])
 			for _, k := range keys {
 				if row[k.from] != nil {
 					row[k.from] = name(k.table, row[k.from])
 				}
 			}
-			for _, col := range part.Lacks {
+			lacks := part.Lacks
+			if x.part != nil && x.part.Blank {
+				lacks = slices.Concat(lacks, setupTimes, []string{"last_run_at", "turns"})
+			}
+			for _, col := range lacks {
 				delete(row, col)
 			}
-			if part.IDs != nil {
+			if lost = false; part.IDs != nil {
 				part.IDs(e, row, name)
 			}
+			off[flow] = off[flow] || lost
 			if part.Out != nil {
 				if err := part.Out(ctx, e, row); err != nil {
 					return err
@@ -341,6 +362,10 @@ func (x *exporter) portion(part SetupTable) string {
 		return ""
 	case part.Of != "":
 		return fmt.Sprintf("%s IN (%s)", Ident(part.Of), Ints(x.chosen))
+	case part.Table == "flow":
+		return fmt.Sprintf("within <> '[]' AND NOT EXISTS (SELECT 1 FROM json_each(within) WHERE value NOT IN (%s))", Ints(x.chosen))
+	case part.Table == "flow_version":
+		return "id IN (SELECT version_id FROM flow WHERE " + x.portion(*x.c.setupTable("flow")) + ")"
 	case part.Table == "share":
 		var arms []string
 		for kind, t := range x.e.things {
@@ -668,7 +693,7 @@ func (l *loader) putBack(ctx context.Context, part *SetupTable, keys []fkey, pk 
 	if part.IDs != nil {
 		part.IDs(e, row, name)
 	}
-	if table == "flow" && !slices.Contains(l.r.Summary.KeepOn, old) {
+	if table == "flow" && l.r.Kind != asNew && !slices.Contains(l.r.Summary.KeepOn, old) {
 		row["is_active"] = int64(0)
 	}
 	if part.Of != "" && row[part.Of] != nil {
@@ -677,6 +702,11 @@ func (l *loader) putBack(ctx context.Context, part *SetupTable, keys []fkey, pk 
 			return err
 		} else if !mine {
 			return l.kept(ctx, part, old, 0, nil, row)
+		}
+	}
+	for _, k := range keys {
+		if _, said := row[k.from]; !said {
+			row[k.from] = nil
 		}
 	}
 	now := map[string]any{}
@@ -727,6 +757,11 @@ func (l *loader) putBack(ctx context.Context, part *SetupTable, keys []fkey, pk 
 		}
 		if err := l.renamedApart(ctx, part, cols, args); err != nil {
 			return err
+		}
+	}
+	for _, col := range setupTimes {
+		if known[col] && row[col] == nil {
+			cols, args = append(cols, col), append(args, e.Stamp())
 		}
 	}
 	marks := strings.TrimSuffix(strings.Repeat("?, ", len(cols)), ", ")
@@ -804,7 +839,7 @@ func (l *loader) alike(ctx context.Context, part *SetupTable, cols []string, arg
 	return 0, err
 }
 
-var untold = []string{"created_at", "updated_at", "changed_at", "changed_by", "revision"}
+var untold = slices.Concat(setupTimes, []string{"changed_by", "revision"})
 
 func isDocument(v any) bool {
 	text := Str(v)

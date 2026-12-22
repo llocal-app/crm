@@ -122,7 +122,7 @@ func (e *Engine) PeopleListed(ctx context.Context, v *Viewer, id int64, list io.
 				}
 			}
 			if len(columns) < 2 {
-				return &bundle.Refusal{Text: i18n.T("import.people_columns", "The list needs a column of user ids and one of emails.").String()}
+				return Refusing(400, i18n.T("import.people_columns", "The list needs a column of user ids and one of emails."))
 			}
 		} else if max(columns["id"], columns["email"]) < len(cells) {
 			emails[strings.TrimSpace(cells[columns["id"]])] = strings.TrimSpace(cells[columns["email"]])

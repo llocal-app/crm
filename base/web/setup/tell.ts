@@ -123,7 +123,7 @@ export function tell(l: AuditLine, api: Api): Told {
   };
   const changed = (say = word) => (l.operation !== 'changed' ? [] : Object.keys(now).filter(k => JSON.stringify(was[k] ?? null) !== JSON.stringify(now[k] ?? null)).flatMap(k => {
     const a = words(was[k]) ?? (typeof now[k] === 'boolean' ? false : null), b = words(now[k]);
-    return Array.isArray(b) && typeof b[0] === 'string' ? lines(k, a, b) : [{ what: nameOf(k), was: a === null || a === '' ? undefined : say(a, k), now: say(b, k) }];
+    return Array.isArray(b) && typeof (b[0] ?? (a as string[] | null)?.[0]) === 'string' ? lines(k, a, b) : [{ what: nameOf(k), was: a === null || a === '' ? undefined : say(a, k), now: say(b, k) }];
   }));
   const valued = (f: Field | undefined) => (v: unknown, k = ''): string => {
     if (v && k === 'default_value' && f) return f.values?.find(x => x.value === v)?.label ?? (api.kind(f) === 'currency' && /^-?\d+$/.test(String(v)) ? api.money(+v) : word(v, k));
@@ -132,7 +132,7 @@ export function tell(l: AuditLine, api: Api): Told {
   };
   const running = (a: unknown, b: unknown) => ({ what: nameOf('is_active'), was: onOff(a), now: onOff(b) });
   const out: Told = { verb: verbs[l.operation]?.() ?? l.operation, thing: l.target, changes: [] };
-  switch (l.area) {
+  switch (own().areas[l.area] ? '' : l.area) {
     case 'object':
       return { ...out, object: head, thing: o?.plural_label ?? was['plural_label'] ?? human(head), link: ['/setup', 'objects', head], changes: changed() };
     case 'field':

@@ -42,7 +42,7 @@ export class Day {
   }
 
   protected commit(typed: string, enter: boolean) {
-    const day = dayOf(typed);
+    const day = typed === this.shown() ? this.value() : dayOf(typed);
     if (day === undefined) return this.wrong.set(true);
     if (day !== this.value()) this.changed.emit(day);
     this.text().nativeElement.value = day ? dayIn(day) : '';
