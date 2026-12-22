@@ -62,7 +62,7 @@ func (e *Engine) keepsFlows(ctx context.Context, q Queryer, v *Viewer, within []
 	}
 	for _, place := range within {
 		if may, err := e.flowPlaces.Keeps(ctx, q, v, place); err != nil || !may {
-			return CmpErr(err, notThere())
+			return CmpErr(err, Refusing(403, i18n.T("flow.not_yours", "Its flows are for whoever looks after it.")))
 		}
 	}
 	return nil

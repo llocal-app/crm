@@ -1041,6 +1041,7 @@
   "flow.not_of_many": "That is asked of the one record a flow is at, not of those it looks up.",
   "flow.not_person": "{field} holds nobody it could be given to.",
   "flow.not_there": "There's no such flow.",
+  "flow.not_yours": "Its flows are for whoever looks after it.",
   "flow.note": "Note",
   "flow.object_fixed": "A flow's object can't change: make a new flow for {object}.",
   "flow.on.assigned": "is assigned",
