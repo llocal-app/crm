@@ -236,6 +236,7 @@ test('a dashboard is made, its tiles added and arranged, saved, and deleted', as
   for (const report of ['Pipeline by stage', 'Won by week', 'Leads by source']) {
     await page.getByRole('button', { name: 'Add a tile' }).click();
     await page.getByRole('dialog', { name: 'Add a tile' }).getByRole('button', { name: report, exact: true }).click();
+    await expect(page.getByRole('dialog', { name: 'Add a tile' })).toBeHidden();
   }
   await page.getByLabel('The dashboard’s name').fill(name);
   await expect(page.locator('.db-tile')).toHaveCount(3);
