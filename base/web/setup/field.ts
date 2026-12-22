@@ -13,7 +13,6 @@ import { dayIn } from '../format';
 import { t } from '../i18n';
 import { madeField } from '../record/fresh';
 
-/** A panel closed with typing in it: what was typed, to bring back with Undo. */
 let kept: { at: string; form: Form; place: number; type: string } | undefined;
 
 type Right = 'hidden' | 'see' | 'change';
@@ -22,20 +21,12 @@ type Draft = Value & { was?: string };
 const colors = ['', 'v1', 'v2', 'v3'];
 const roleTitle = (r: string) => r.charAt(0).toUpperCase() + r.slice(1);
 
-/** A field being made or changed: what is typed, before it is saved. */
 interface Form {
   label: string; help: string; type: string; scope: string; lookup: string; ondelete: string; values: Draft[]; controlling: string;
   formula: string; gives: string; format: string; rollObject: string; rollLookup: string; rollFn: string; rollField: string; rollFilter: string;
   required: 'no' | 'always' | 'stage'; stage: number | null; unique: boolean; tracked: boolean; indexed: boolean; fallback: string; rights: Record<string, Right>;
 }
 
-/**
- * The panel beside a list of fields: a new field (its type first, as tiles, then what that
- * type asks for) or one that is there (its label, help, default, values, whether it is
- * required or unique, keeps history, and who may see and change it). A formula is read as
- * it is typed, its sentence on the character it is about. A field's type changes after a
- * preview of what will not convert. A custom field is removed here, to wait 30 days.
- */
 @Component({
   selector: 'app-field-panel',
   imports: [Dialog, FormulaBox, Glyph, Info, Needs, Req, SeeAs, StageMark, Swatch, TypeMark],
@@ -319,11 +310,9 @@ export class FieldPanel {
   readonly object = input.required<Obj>();
   readonly field = input<Field | undefined>(undefined);
   readonly access = input<AccessSettings | undefined>(undefined);
-  /** Opened by the Undo of a panel closed with typing in it: what was typed comes back. */
   readonly draft = input(false);
   readonly closed = output();
   readonly saved = output<string>();
-  /** What is typed for a field not saved yet, for the list to draw its row. */
   readonly drafting = output<{ label: string; type: string } | undefined>();
 
   protected readonly api = inject(Api);
@@ -335,7 +324,6 @@ export class FieldPanel {
   protected readonly ondeletes: [string, () => string][] = [
     ['clear', () => t('setup.field.od_clear', 'Keep this, empty the link')], ['cascade', () => t('setup.field.od_cascade', 'Delete this too')], ['restrict', () => t('setup.field.od_restrict', 'Don’t allow it')],
   ];
-  /** A lookup's delete rule, said on a field that is there. */
   protected ondeleteSaid(d: string) { return this.ondeletes.find(x => x[0] === d)![1](); }
   protected readonly gives = gives;
   protected readonly kindOf = kindOf;
@@ -354,9 +342,7 @@ export class FieldPanel {
   private readonly fields = signal<string[]>([]);
   protected readonly busy = signal(false);
   protected readonly removing = signal(false);
-  /** The section a new field goes in, at its end: the first unless its maker picks another. */
   protected readonly place = signal(0);
-  /** What stops working while the field is removed: the rules and formulas that name it, the sections that show it. */
   protected readonly breaks = computed(() => {
     const f = this.field(), o = this.object();
     if (!f) return [];
@@ -372,19 +358,15 @@ export class FieldPanel {
 
   protected readonly roles = computed(() => (this.access()?.roles ?? []).map(r => r.name).filter(r => r !== 'admin'));
   protected readonly person = computed(() => ['lead', 'contact'].includes(this.object().name));
-  /** Where Convert copies a lead's field: the account's or the opportunity's field it fills. */
   protected readonly fills = computed(() => {
     const to = this.field()?.converts_to;
     if (!to) return undefined;
     const [object, name] = to.split('.');
     return { object: this.api.object(object)?.label ?? object, field: this.api.field(object, name)?.label ?? name };
   });
-  /** A lookup, or a master-detail, which is a lookup that goes with what it points at. */
   protected readonly linked = computed(() => ['lookup', 'master_detail'].includes(this.form().type));
-  /** A new master-detail: always filled in, since each belongs to the record it points at. */
   protected readonly owned = computed(() => this.form().type === 'master_detail' && !this.field());
   protected readonly picklist = computed(() => ['picklist', 'multi_picklist'].includes(this.form().type) && !(this.field() as { values_field?: string })?.values_field);
-  /** What people type, so it can be required, unique, kept in history or start as something. */
   protected readonly typed = computed(() => !['formula', 'rollup', 'auto_number'].includes(this.form().type) && !this.field()?.is_read_only);
   protected readonly uniqueable = computed(() => ['text', 'number', 'email', 'phone', 'url'].includes(this.form().type) && (!this.field() || !!this.field()!.is_custom));
   protected readonly targets = computed(() => (this.api.cat()?.objects ?? []).filter(o => o.kind === 'record'));
@@ -392,7 +374,6 @@ export class FieldPanel {
     const p = this.api.pipeline(this.object().name);
     return p ? p.stages.filter(s => s.is_active && s.category !== 'won') : [];
   });
-  /** Copy says Copied where it was pressed, for two seconds; where the browser refuses it, Not copied, with the name selected beside it to copy by hand. */
   protected readonly copied = signal<'' | 'yes' | 'no'>('');
   protected async copyName(name: string, from: HTMLElement) {
     const done = await navigator.clipboard.writeText(name).then(() => true, () => false);
@@ -400,12 +381,10 @@ export class FieldPanel {
     this.copied.set(done ? 'yes' : 'no');
     setTimeout(() => this.copied.set(''), 2000);
   }
-  /** The stage that only reminds of the field, as Pipelines sets it: not required, and said so. */
   protected readonly reminder = computed(() => {
     const f = this.field(), p = f && this.api.pipeline(this.object().name);
     return p?.stages.find(s => (s as { needs?: { field: string; is_blocking: boolean }[] }).needs?.some(n => n.field === f!.name && !n.is_blocking))?.name ?? '';
   });
-  /** The records that look up to this object, whose values a roll-up counts or sums. */
   protected readonly children = computed(() => (this.api.cat()?.objects ?? []).flatMap(o =>
     o.fields.filter(f => f.type === 'lookup' && f.lookup === this.object().name).map(f => ({ object: o.name, lookup: f.name, label: o.fields.length && o.fields.filter(x => x.type === 'lookup' && x.lookup === this.object().name).length > 1 ? `${o.plural_label} by ${f.label}` : o.plural_label }))));
   protected readonly summable = computed(() => (this.api.object(this.form().rollObject)?.fields ?? []).filter(f => ['number', 'currency', 'percent', 'date', 'datetime'].includes(f.type)));
@@ -423,7 +402,6 @@ export class FieldPanel {
     }
     return true;
   });
-  /** Why Add field waits, said beside it: the one thing still to give. */
   protected readonly missing = computed(() => {
     const f = this.form();
     if (this.ready() || this.field()) return '';
@@ -436,7 +414,6 @@ export class FieldPanel {
     }
     return '';
   });
-  /** Whether anything has been typed or chosen that a close would lose. */
   protected readonly dirty = computed(() => {
     const f = this.field(), x = this.form();
     if (this.step() === 'type' || JSON.stringify(x) === this.after()?.form) return false;
@@ -444,12 +421,10 @@ export class FieldPanel {
     return !!(x.label.trim() || x.help || x.fallback || x.lookup || x.formula.trim() || x.rollObject || x.values.some(v => v.label.trim()));
   });
   protected readonly asking = signal(false);
-  /** The form as it was saved, and the field and rights it was saved over, until the server's answer replaces them. */
   private readonly after = signal<{ field?: Field; access?: AccessSettings; form: string } | undefined>(undefined);
   private readonly keepOn = viewChild<ElementRef<HTMLButtonElement>>('keepOn');
   protected readonly t = t;
 
-  /** Escape closes the innermost thing open: an ask first; a panel with typing in it asks before it closes. */
   protected escape(e: Event) {
     if ((e.target as HTMLElement).closest('app-dialog, .cpop')) return;
     e.stopPropagation();
@@ -459,7 +434,6 @@ export class FieldPanel {
     setTimeout(() => this.keepOn()?.nativeElement.focus());
   }
 
-  /** Closes the panel. What was typed is kept, and the toast's Undo brings it back. */
   leave() {
     if (this.dirty()) {
       const f = this.field(), at = `${this.object().name} ${f?.name ?? 'new'}`, label = this.form().label.trim();
@@ -493,11 +467,6 @@ export class FieldPanel {
     return '';
   });
 
-  /**
-   * Which field the panel is about. The catalog is read again whenever anything in it changes
-   * (another tab, a flow, the stream reopening), and that hands the panel a new object; only a
-   * different field, or a field's new type, starts the form again, so what is typed is kept.
-   */
   private readonly about = computed(() => `${this.object().name} ${this.field()?.name ?? ''} ${this.field()?.type ?? ''}`);
 
   constructor() {
@@ -533,7 +502,6 @@ export class FieldPanel {
         if (f.type === 'formula') this.recheck();
       });
     });
-    // A saved form follows the field and its rights as the server hands them back, until it is typed in again.
     effect(() => {
       const f = this.field(), a = this.access(), at = this.after();
       if (!at || !f || (f === at.field && a === at.access)) return;
@@ -562,7 +530,6 @@ export class FieldPanel {
     };
   }
 
-  /** The form as a field that is there fills it. */
   private from(f: Field & { help?: string; default_value?: string; is_unique?: boolean; formula?: string }, o: Obj): Form {
     const access = this.access()?.objects.find(x => x.object === o.name)?.fields[f.name] ?? {};
     const rights: Record<string, Right> = {};
@@ -594,13 +561,11 @@ export class FieldPanel {
       return;
     }
     const label = this.form().label, owned = k.type === 'master_detail';
-    // A master-detail is a lookup that must be filled in and goes with the record it points at.
     if (owned) return this.form.set({ ...this.blank(k.type), label, ondelete: 'cascade', required: 'always' }), this.step.set('form');
     this.form.set({ ...this.blank(k.type), label, values: ['picklist', 'multi_picklist'].includes(k.type) ? [{ value: '', label: '', is_active: true, color: colors[1] }] : [] });
     this.step.set('form');
   }
 
-  /** Types a field holding what people type can become. */
   protected retypable(type: string, any = false) {
     const can = ['text', 'long_text', 'email', 'phone', 'url', 'number', 'currency', 'percent', 'date', 'datetime', 'checkbox', 'picklist', 'multi_picklist'];
     return can.includes(this.field()?.type ?? '') && (any || (can.includes(type) && type !== this.field()?.type));
@@ -627,7 +592,6 @@ export class FieldPanel {
     }
   }
 
-  // ---- A formula, read as it is typed.
   private recheck() {
     const n = ++this.checking, f = this.form();
     if (!f.formula.trim()) return this.check.set(undefined);
@@ -638,7 +602,6 @@ export class FieldPanel {
     }, 250);
   }
   protected readonly insertable = computed(() => insertable(this.object(), this.field()?.name).filter(f => f.type !== 'lookup'));
-  /** A formula's preview: what it comes to on the record changed last, as the field will show it; nothing until there is one. */
   private worked(): string {
     const v = this.check()?.sample, c = this.api.cat();
     if (v === undefined || v === null || !c) return '';
@@ -651,7 +614,6 @@ export class FieldPanel {
     }
     return String(v);
   }
-  /** What a formula gives, said as its row says it: Money, Number, Yes or no. */
   protected givesWord(g: string) { return gives.find(x => x.value === g)?.label ?? g; }
 
   protected rollFrom(both: string) {
@@ -659,19 +621,16 @@ export class FieldPanel {
     this.form.update(f => ({ ...f, rollObject: object, rollLookup: lookup, rollField: '' }));
   }
 
-  // ---- Picklist values: add, rename (rows keep theirs), retire, order, colour.
   private values(change: (values: Draft[]) => Draft[]) { this.form.update(f => ({ ...f, values: change([...f.values]) })); }
   protected addValue() {
     this.values(v => [...v, { value: '', label: '', is_active: true, color: colors[1 + (v.length % 3)] }]);
     setTimeout(() => (document.querySelectorAll<HTMLInputElement>('.vals input.v')).forEach((el, i, all) => i === all.length - 1 && el.focus()));
   }
   protected relabel(i: number, label: string) { this.values(v => v.map((x, j) => (j === i ? { ...x, label } : x))); }
-  /** Enter in a value goes to the next, making it when this is the last. */
   protected nextValue(i: number, at: HTMLInputElement) {
     if (i === this.form().values.length - 1) this.addValue();
     setTimeout(() => (at.closest('.vals')!.querySelectorAll<HTMLInputElement>('input.v')[i + 1])?.focus());
   }
-  /** An earlier value this one differs from only in capitals, spaces or marks: "Partner referral" beside "Partner Referral". */
   protected twin(i: number) {
     const flat = (l: string) => l.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''), vs = this.form().values, me = flat(vs[i]?.label ?? '');
     return me ? vs.slice(0, i).find(v => flat(v.label) === me)?.label ?? '' : '';
@@ -710,33 +669,26 @@ export class FieldPanel {
     }));
   }
 
-  /** What a role may already do with the field's records: hidden where it sees none, See where it changes none or nobody types the value. */
   protected natural(role: string): Right {
     const r = this.access()?.objects.find(x => x.object === this.object().name)?.rights[role];
     return r && !r.read ? 'hidden' : (r && !r.edit) || !this.typed() ? 'see' : 'change';
   }
-  /** The right a role has: what was picked, never past what it may already do. */
   protected right(role: string): Right {
     const picked = this.form().rights[role], most = this.natural(role);
     return rank[picked] < rank[most] ? picked : most;
   }
   protected readonly rank = rank;
-  /** The rights a role is offered: none past what it may already do with the object's records. */
   protected offered(role: string) { return this.rights.filter(w => rank[w] <= rank[this.natural(role)]); }
   protected readonly refWords = refWords;
   private readonly acc = computed(() => this.access()?.objects.find(x => x.object === this.object().name));
-  /** The field that keeps this one from a role because it is worked out from it, while the role's own setting would show it. */
   protected withOf(role: string) { return this.field() ? this.acc()?.hidden_with?.[this.field()!.name]?.[role] : undefined; }
-  /** What the field is worked out from that the role still sees, once it is hidden from the role: its figures still show. */
   protected leaks(role: string) {
     const f = this.field();
     if (!f || this.right(role) !== 'hidden') return [];
     return (this.acc()?.worked_from?.[f.name] ?? []).filter(x => x.seen_by?.includes(role));
   }
-  /** The roles whose leaks are hidden too, in the same Save. */
   protected readonly alsoHide = signal<Record<string, boolean>>({});
   protected hideToo(role: string, on: boolean) { this.alsoHide.update(a => ({ ...a, [role]: on })); }
-  /** What a Save would hide from each role, as "object.field": the field, what is worked out from it here, and what is hidden with it. */
   protected readonly soon = computed(() => {
     const f = this.field(), o = this.object(), out: Record<string, string[]> = {};
     if (!f) return out;
@@ -748,7 +700,6 @@ export class FieldPanel {
   });
   protected setRight(role: string, right: Right) { this.form.update(f => ({ ...f, rights: { ...f.rights, [role]: right } })); }
 
-  /** The values to send: a new one takes its text as its value; one renamed keeps its value, so its records keep it. */
   private sent(values: Draft[]) {
     return values.filter(v => v.label.trim()).map(({ was, ...v }) => ({ ...v, label: v.label.trim(), value: v.value || v.label.trim() }));
   }
@@ -769,7 +720,6 @@ export class FieldPanel {
         if (f.type === 'rollup') spec.rollup = { fn: f.rollFn, object: f.rollObject, lookup: f.rollLookup, field: f.rollFn === 'count' ? undefined : f.rollField, filter: f.rollFilter || undefined };
         name = (await this.setup.makeField(spec)).name;
         for (const at of spec.object === 'person' ? ['lead', 'contact'] : [o.name]) madeField(at, name!);
-        // It lands at the end of the section its maker chose; the server put it at the end of the first.
         if (this.place() > 0 && o.sections?.[this.place()]) {
           const secs = o.sections.map((sec, i) => ({ ...sec, fields: [...sec.fields.filter(x => x !== name), ...(i === this.place() ? [name!] : [])] }));
           await this.setup.saveSections(o.name, secs);
@@ -816,7 +766,6 @@ export class FieldPanel {
     }
   }
 
-  /** "Required from a stage": the stage and every one after it in its pipeline need the field filled in. */
   private async requireFrom(name: string, f: Form) {
     const object = this.object().name;
     if (!this.stages().length) return;
@@ -825,7 +774,6 @@ export class FieldPanel {
       const from = p.stages.findIndex(s => s.id === f.stage);
       let changed = false;
       const stages = p.stages.map((s, i) => {
-        // A stage that only reminds of the field is the pipeline's to say, and is left as it is.
         const need = s.needs?.find(n => n.field === name), want = f.required === 'stage' && from >= 0 && i >= from && s.category !== 'lost';
         if (!!need?.is_blocking === want) return s;
         if (!want && need && !need.is_blocking) return s;

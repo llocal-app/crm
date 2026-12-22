@@ -9,11 +9,6 @@ import { Shell } from './shell';
 
 interface Row { place?: Place; hit?: Hit }
 
-/**
- * "Search or go to": the one field that reaches everything. Typing lists the places whose
- * name, or whose name in another system, starts with it, then the records it is found in;
- * with nothing typed, what was opened lately. Arrow keys move, Enter goes, Escape closes.
- */
 @Component({
   selector: 'app-launcher',
   imports: [Glyph, Key, LauncherList],
@@ -29,7 +24,6 @@ interface Row { place?: Place; hit?: Hit }
         <app-key>⌘K</app-key>
       }
     </label>
-    <!-- The list is fetched once the first screen is drawn, or at once if the field opens before. -->
     @defer (on idle; when open()) {<app-launcher-list />}
   `,
 })
@@ -41,16 +35,13 @@ export class Launcher {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
   private readonly input = viewChild.required<ElementRef<HTMLInputElement>>('field');
-  /** Open or not, for the shell: on a phone the field takes the whole top row. */
   readonly opened = output<boolean>();
   readonly q = signal('');
   readonly open = signal(false);
   readonly at = signal(0);
   readonly waiting = signal(false);
   private readonly found = signal<{ go: Place[]; records: Hit[] }>({ go: [], records: [] });
-  /** Alone, the CRM draws nothing about people or access: neither is a place to go. */
   readonly places = computed(() => (this.q() ? this.found().go.filter(p => !(this.api.cat()?.alone && (p.kind === 'people' || p.name === 'access'))).slice(0, 5) : []));
-  /** What it found, the records first that the open app works on: on the desk, its cases lead, so Enter opens one. */
   readonly hits = computed<Hit[]>(() => {
     if (!this.q()) return this.api.recent().slice(0, 6);
     const all = this.found().records, leads = app.apps[this.shell.app()]?.leads, lead = all.filter(h => h.object === leads);
@@ -65,7 +56,6 @@ export class Launcher {
     this.router.events.subscribe(e => {
       if (!(e instanceof NavigationEnd)) return;
       this.close();
-      // On the results page the field holds what was searched.
       if (e.urlAfterRedirects.startsWith('/search')) this.q.set(this.router.parseUrl(e.urlAfterRedirects).queryParams['q'] ?? '');
     });
   }
@@ -107,7 +97,6 @@ export class Launcher {
     const found = await this.api.search(q.trim());
     if (mine !== this.asked) return;
     this.found.set(found);
-    // What it found is what Enter opens: its top row, whatever was chosen among the rows before it came.
     this.at.set(0);
     this.waiting.set(false);
   }

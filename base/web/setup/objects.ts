@@ -16,7 +16,6 @@ import { t } from '../i18n';
 
 type Tab = 'fields' | 'sections' | 'columns' | 'rules';
 
-/** A new custom object: one record's name, several, a name or a number for each record, and whether it is a tab and where. */
 @Component({
   selector: 'app-new-object',
   imports: [Dialog, Glyph, Info],
@@ -53,7 +52,6 @@ export class NewObject {
   protected readonly label = signal('');
   protected readonly plural = signal('');
   protected readonly numbered = signal(false);
-  /** The number's format, as typed; until it is, the name's initials: Site visit numbers SV-0001. */
   protected readonly format = signal('');
   protected readonly initials = computed(() => (this.label().match(/\p{L}+/gu) ?? ['R']).slice(0, 3).map(w => w[0].toUpperCase()).join(''));
   protected readonly tab = signal('sales');
@@ -77,11 +75,6 @@ export class NewObject {
   }
 }
 
-/**
- * Object Manager: the objects down the side (Core, Other, Yours, and New object); for the
- * chosen one its fields, the sections of its page, the columns its lists start with, and its
- * rules. A field opens in the panel beside the list, where a new one is made too.
- */
 @Component({
   selector: 'app-setup-objects',
   imports: [Add, Count, FieldPanel, Glyph, Hidden, Info, Needs, NewObject, NgTemplateOutlet, Pop, Req, RouterLink, Rules, Tile, TypeMark, ValueOf],
@@ -262,7 +255,6 @@ export class SetupObjects {
   readonly tabName = input('', { alias: 'tab' });
   readonly fieldName = input('', { alias: 'field' });
   readonly new = input('');
-  /** Set by the Undo of a field panel closed with typing in it. */
   readonly kept = input('', { alias: 'draft' });
 
   protected readonly api = inject(Api);
@@ -282,12 +274,10 @@ export class SetupObjects {
   protected readonly problem = signal('');
   protected readonly sections = signal<Section[]>([]);
   protected readonly columns = signal<string[]>([]);
-  /** Three of the object's records, drawn under the columns as the list will draw them. */
   protected readonly sample = signal<Record<string, any>[]>([]);
   protected dragging?: { s: number; f: number; name?: string };
   protected dragField = '';
   protected secMenu = 0;
-  /** The field a dragged one would land before. */
   protected readonly over = signal('');
   protected moving?: { s: number; f: number };
   protected dragCol = -1;
@@ -297,12 +287,9 @@ export class SetupObjects {
   protected readonly tab = computed<Tab>(() => (['fields', 'sections', 'columns', 'rules'].includes(this.tabName()) ? (this.tabName() as Tab) : 'fields'));
   protected readonly adding = computed(() => !!this.new());
   protected readonly person = computed(() => ['lead', 'contact'].includes(this.o()?.name ?? ''));
-  /** A field's panel: undefined closed, null a new field, or the field's name. */
   protected readonly panel = computed<string | null | undefined>(() => (this.fieldName() === 'new' ? null : this.fieldName() || undefined));
-  /** The one filled act, while nothing else is open: New object over the list, New field over an object's fields. */
   protected readonly next = computed(() => (this.panel() !== undefined || this.renaming() || this.removingObject() ? '' : !this.object() ? 'object' : this.tab() === 'fields' ? 'field' : ''));
   protected readonly panelField = computed(() => (this.panel() ? this.o()?.fields.find(f => f.name === this.panel()) : undefined));
-  /** The fields an Admin sets up: the record's own, not the ones every record has (who made it, when). */
   protected readonly shownFields = computed(() => {
     const o = this.o(), order = (o?.sections ?? []).flatMap(s => s.fields), at = (f: Field) => (order.includes(f.name) ? order.indexOf(f.name) : order.length + (o?.fields.indexOf(f) ?? 0));
     return (o?.fields ?? []).filter(f => !['created_by', 'created_at', 'updated_by', 'updated_at', 'last_activity_at', 'last_viewed_at'].includes(f.name)).sort((a, b) => at(a) - at(b));
@@ -313,14 +300,12 @@ export class SetupObjects {
     const placed = new Set(this.sections().flatMap(s => s.fields));
     return this.shownFields().filter(f => !placed.has(f.name)).map(f => f.name);
   });
-  /** What the box over the fields finds: a word of a label, or of an API name. */
   protected readonly find = signal('');
   protected readonly listed = computed(() => {
     const q = this.find().trim().toLowerCase();
     return q ? this.shownFields().filter(f => f.label.toLowerCase().includes(q) || f.name.toLowerCase().includes(q)) : this.shownFields();
   });
   protected readonly addable = computed(() => this.shownFields().filter(f => !this.columns().includes(f.name) && f.type !== 'long_text' && f.type !== 'rich_text'));
-  /** Which layout differs from what is saved. */
   protected readonly dirty = computed(() => {
     const o = this.o();
     if (!o) return '';
@@ -329,7 +314,6 @@ export class SetupObjects {
     return '';
   });
 
-  /** The box over the fields starts empty on each object: a word typed for one never hides another's fields. */
   private readonly objectName = computed(() => this.o()?.name);
   constructor() {
     effect(() => { this.objectName(); untracked(() => this.find.set('')); });
@@ -353,7 +337,6 @@ export class SetupObjects {
   }
 
   protected open(name: string | null) {
-    // What a toast said of the last field is old news once another is opened; one that can still undo stays.
     for (const x of this.toasts.shown()) if (!x.undo) this.toasts.end(x, false);
     this.router.navigate([], { queryParams: { field: name ?? 'new', tab: 'fields', draft: null }, queryParamsHandling: 'merge' });
   }
@@ -371,7 +354,6 @@ export class SetupObjects {
     const other = this.api.object(this.o()!.name === 'lead' ? 'contact' : 'lead');
     return other?.fields.some(x => x.id === f.id) ? '' : this.o()!.name === 'lead' ? 'Leads' : 'Contacts';
   }
-  /** The roles a field is kept from: set so, or hidden with a field it is worked out from ("Sales with Amount"), as the engine keeps it. */
   protected hiddenFrom(f: Field) {
     const acc = this.access()?.objects.find(x => x.object === this.o()!.name), title = (r: string) => r.charAt(0).toUpperCase() + r.slice(1);
     const set = Object.entries(acc?.fields[f.name] ?? {}).filter(([, a]) => a === 'hidden').map(([r]) => title(r));
@@ -380,15 +362,12 @@ export class SetupObjects {
     return [...set, ...[...by].map(([label, rs]) => `${rs.join(', ')} with ${label}`)].join(', ');
   }
   protected trouble(f: Field) { return f.problem || (f as { broken?: string }).broken || ''; }
-  /** The stage from which the field must be filled in before a record moves there: a need that stops the move, as Pipelines draws it. */
   protected fromStage(f: Field) { return this.needAt(f, true); }
-  /** The stage that only reminds of the field: a need that does not stop the move. */
   protected remindsAt(f: Field) { return this.needAt(f, false); }
   private needAt(f: Field, blocking: boolean) {
     const p = this.api.pipeline(this.o()!.name);
     return p?.stages.find(s => (s as { needs?: { field: string; is_blocking: boolean }[] }).needs?.some(n => n.field === f.name && !!n.is_blocking === blocking))?.name ?? '';
   }
-  /** Which API name was just copied, or marked `!` where the browser refused it: said beside it, for two seconds. */
   protected readonly copied = signal('');
   protected async copy(name: string) {
     const said = await navigator.clipboard.writeText(name).then(() => name, () => '!' + name);
@@ -396,7 +375,6 @@ export class SetupObjects {
     setTimeout(() => this.copied() === said && this.copied.set(''), 2000);
   }
 
-  // ---- The fields' order is the order of the record's page: a drag here moves the field there, saved at once.
   protected placed(name: string) { return (this.o()?.sections ?? []).some(s => s.fields.includes(name)); }
   protected overField(e: Event, name: string) {
     if (!this.dragField || !this.placed(name)) return;
@@ -427,7 +405,6 @@ export class SetupObjects {
     }
   }
 
-  // ---- Sections, by drag, by the arrow keys, or by "Move to".
   private sectioned(change: (s: Section[]) => void) {
     const next = structuredClone(this.sections());
     change(next);
@@ -470,7 +447,6 @@ export class SetupObjects {
     setTimeout(() => document.querySelectorAll<HTMLElement>('.secs .sec')[to.s]?.querySelectorAll<HTMLElement>('.vgrip')[to.f]?.focus());
   }
 
-  // ---- Columns.
   protected dropCol(i: number) {
     const from = this.dragCol;
     this.dragCol = -1;

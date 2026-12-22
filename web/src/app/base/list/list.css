@@ -1,15 +1,10 @@
-/* A list and its board: views, filters, the rows chosen, the cards. */
-
-/* Health: nothing when fine; an amber ring when going quiet; an amber dot when stalled. The age is always there. */
 .age{display:inline-flex;align-items:center;gap:6px;color:var(--ink-mute);white-space:nowrap}
 .age>i{flex:none;width:8px;height:8px;border-radius:50%;background:var(--chart-warn)}
 .age.stale{color:var(--warn);font-weight:var(--weight-medium)}
 
-/* How likely: a disc that fills. Nothing else is a filled disc. */
 .likely{display:inline-flex;align-items:center;gap:6px;font-weight:var(--weight-strong);white-space:nowrap}
 .likely>i{flex:none;width:18px;height:18px;border-radius:50%;background:conic-gradient(var(--ink-soft) calc(var(--p) * 1%),var(--rule-strong) 0)}
 
-/* Priority: solid shapes in ink. Normal has no mark. */
 .pr{display:inline-flex;align-items:center;gap:4px;flex:none;color:var(--ink-soft);font-weight:var(--weight-medium);white-space:nowrap}
 .pr.urgent{color:var(--ink);font-weight:var(--weight-strong)}
 .tk{position:relative;display:inline-grid;place-items:center;flex:none;width:20px;height:20px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--edge);color:#fff;vertical-align:middle}
@@ -23,7 +18,6 @@ input[type="checkbox"].mixed{border-color:var(--accent-fill);background:var(--ac
 .grow{flex:1 1 auto}
 .sheet{background:var(--surface);border-radius:var(--radius-l);box-shadow:var(--shadow-1);overflow:hidden}
 
-/* Views over a list: a few tabs, the rest in a menu; under them the filters that are on, as chips. */
 .viewbar{display:flex;align-items:center;gap:var(--space-5);margin-bottom:var(--space-3);border-bottom:1px solid var(--rule)}
 .viewbar-a{display:flex;align-items:center;gap:8px;margin-inline-start:auto;padding-bottom:6px}
 .filterbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:var(--space-4);color:var(--ink-mute)}
@@ -36,7 +30,6 @@ input[type="checkbox"].mixed{border-color:var(--accent-fill);background:var(--ac
   .filterbar .end{display:none}
 }
 
-/* The table: dense, select-many, edit in place. */
 .dt{width:100%;border-collapse:collapse}
 .dt th{height:36px;padding:0 12px;border-bottom:1px solid var(--rule);color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium);text-align:start;white-space:nowrap}
 .dt td{position:relative;height:44px;padding:0 12px;border-bottom:1px solid var(--rule);white-space:nowrap}
@@ -52,10 +45,8 @@ input[type="checkbox"].mixed{border-color:var(--accent-fill);background:var(--ac
 .dt tfoot td{height:40px;border-top:1px solid var(--rule);border-bottom:0;color:var(--ink-soft);font-weight:var(--weight-strong)}
 .dt tfoot td.first{color:var(--ink-mute);font-weight:var(--weight-medium)}
 .dt .stage,.dt .age,.dt .sla{vertical-align:middle}
-/* The pencil lies over the cell's free edge; it never moves the value. */
 .pen{position:absolute;top:50%;left:8px;translate:0 -50%;display:grid;place-items:center;width:22px;height:22px;border-radius:7px;background:var(--wash-strong);color:var(--ink-soft)}
 
-/* Many rows chosen: one dark bar. */
 .bulk{position:fixed;z-index:40;left:50%;bottom:24px;translate:-50% 0;display:flex;align-items:center;gap:2px;height:52px;padding:0 6px 0 10px;border-radius:var(--radius-l);background:#1b1e24;color:#f3f4f6;box-shadow:var(--shadow-pop);white-space:nowrap}
 .bulk .n{display:inline-grid;place-items:center;min-width:28px;height:28px;padding:0 8px;border-radius:9px;background:#fff;color:#1b1e24;font-weight:var(--weight-heavy)}
 .bulk .sum{padding:0 12px 0 10px;color:#c9cdd6}
@@ -76,13 +67,11 @@ input[type="checkbox"].mixed{border-color:var(--accent-fill);background:var(--ac
 .filterbar .chip.on b{font-weight:var(--weight-heavy)}
 .saveview{margin-inline-start:var(--space-2)}
 @media (max-width:639.98px){
-  /* New stands in the row of filters, so nothing floats over the rows. */
   .viewbar-a .newbtn,.recm .reset{display:none}
   .filterbar .newp{min-height:var(--tap);margin-inline-start:auto}
   .filterbar .newp+.seg{margin-inline-start:var(--space-2)}
 }
 
-/* ---- 03 The Board */
 .boardsum{gap:6px !important;color:var(--ink-mute)}
 .boardsum b{color:var(--ink);margin-inline-start:var(--space-3)}
 .boardsum b:first-child{margin-inline-start:0}
@@ -98,13 +87,10 @@ input[type="checkbox"].mixed{border-color:var(--accent-fill);background:var(--ac
 .cv-opt.on{background:var(--accent-wash);box-shadow:inset 0 0 0 1.5px var(--accent-ink)}
 .pop-f{display:flex;justify-content:flex-end;gap:6px}
 
-/* ---- 12 A lead, and Convert */
 .recm{position:relative;display:inline-flex}
 
-/* ---- Fixes found on the screens */
 .fchips{display:contents}
 @media (max-width:639.98px){.fchips:has(.pipe)>.fglyph{display:none}}
-/* On a phone the chips (whose records, the board's Pipeline, Filters) take a row of their own under New and the view switch, which keep their place: nothing hides under New. */
 @media (max-width:639.98px){.filterbar:has(:is(.pipe,.whose)){flex-wrap:wrap;row-gap:8px}.filterbar:has(:is(.pipe,.whose)) .newp{margin-inline-start:auto}.filterbar:has(:is(.pipe,.whose)) .seg.only-phone{margin-inline-start:0}.filterbar .fchips:has(:is(.pipe,.whose)){order:9;flex:1 1 100%;margin-inline-end:calc(-1 * var(--gutter))}}
 @media (max-width:639.98px){
   .filterbar:has(.fchips){overflow:visible;-webkit-mask:none;mask:none;gap:8px;padding-inline-end:var(--gutter)}
@@ -113,14 +99,10 @@ input[type="checkbox"].mixed{border-color:var(--accent-fill);background:var(--ac
   .filterbar .saveview{margin-inline-start:0}
 }
 
-/* ---- The board. A card: the name whole, the account, what is next, then the amount with its health and date. */
 .chipadd{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;color:var(--ink-mute)}
-/* What the plus adds is said beside it: a filter, never a record. */
 .chipadd.word{display:inline-flex;align-items:center;gap:4px;width:auto;padding:0 10px 0 8px;border-radius:var(--radius-full);font-size:var(--m);font-weight:var(--weight-medium);white-space:nowrap}
 @media (hover:hover){.chipadd.word:hover{background:var(--wash);color:var(--ink)}}
 @media (max-width:639.98px){.chipadd.word{min-height:36px}}
-/* The columns share the board's width, none narrower than a card reads at (--col; the board counts with it too). With more
-   stages than that fits, the board scrolls inside itself, edge to edge, never the page; its ends fade where columns go on. */
 .brd{--col:200px;--strip:56px;position:relative;display:flex;gap:var(--space-3);align-items:flex-start;overflow-x:auto;overscroll-behavior-x:contain;margin-inline:calc(-1 * var(--gutter));padding:2px var(--gutter) var(--space-3)}
 @media (min-width:640px){.brd{scroll-padding-inline:var(--gutter);-webkit-mask:linear-gradient(90deg,#0000,#000 var(--gutter),#000 calc(100% - var(--gutter)),#0000);mask:linear-gradient(90deg,#0000,#000 var(--gutter),#000 calc(100% - var(--gutter)),#0000)}}
 .bcol{flex:1 0 var(--col);min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding:8px;border-radius:var(--radius-l);background:var(--wash)}
@@ -136,15 +118,11 @@ input[type="checkbox"].mixed{border-color:var(--accent-fill);background:var(--ac
 .kc3{display:grid;gap:2px;padding:12px 12px 10px;border-radius:14px;background:var(--surface);box-shadow:var(--shadow-1)}
 .kc3 .n{font-weight:var(--weight-strong);line-height:1.3}
 .kc3 .a{color:var(--ink-mute);font-size:var(--m);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-/* What is next, and its quiet days at its right; on a narrow card the days go under it, and a long step ends in an ellipsis. */
 .kc3 .nx{display:flex;flex-wrap:wrap;margin-top:6px;color:var(--ink-soft);white-space:nowrap}
 .kc3 .nxt{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .kc3 .ft{display:flex;align-items:center;gap:8px;margin-top:8px;padding-top:8px;border-top:1px solid var(--rule)}
-/* A deal's amount is a length: the rule over a card's foot is filled as far as its amount goes against the largest on the board, in Home's block blue, amber when it has stalled. */
-/* A card's amount as every list draws one: a block before its figure, as long as the amount against the largest on the board; blue in play, amber stalled, grey once closed. */
 .kc3 .amb{flex:0 1 auto;min-inline-size:4px;block-size:10px;margin-inline-end:-2px;border-radius:3px;background:color-mix(in oklch,var(--accent-fill) 48%,var(--surface))}
 .kc3 .ft>b,.kc3 .ft>.meta{flex:none}
-/* A narrow card keeps inside itself: the date goes under the amount rather than past the card's edge. */
 .kc3 .ft{min-width:0;flex-wrap:wrap;row-gap:2px}
 .kc3 .amb.stale{background:var(--chart-warn)}
 .kc3 .amb.rest{background:var(--rule-strong)}
@@ -197,7 +175,6 @@ input[type="checkbox"].mixed{border-color:var(--accent-fill);background:var(--ac
 .pic .landed text{fill:var(--good);font-weight:650}
 .nonext{color:var(--warn);font-weight:var(--weight-medium);white-space:nowrap}
 
-/* The list and the board */
 .saveview.changed{color:var(--accent-ink)}
 .bcol-h .stg{width:42px}
 .boardsum{display:inline-flex;align-items:center;gap:10px}
@@ -212,7 +189,6 @@ input[type="checkbox"].mixed{border-color:var(--accent-fill);background:var(--ac
   .filterbar:not(:has(.fchips)){-webkit-mask:none;mask:none}
 }
 
-/* Corrections */
 .kc3 .nx{align-items:center;gap:2px 8px}
 .kc3 .nx .age{flex:none;margin-inline-start:auto}
 .cmenu-h{padding:6px 10px 4px;color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium)}
@@ -221,7 +197,6 @@ input[type="checkbox"].mixed{border-color:var(--accent-fill);background:var(--ac
 .skel-t{animation:late-in 0s 120ms both}
 .skel-r{display:flex;align-items:center;gap:var(--space-6);height:44px;padding:0 var(--pad);border-bottom:1px solid var(--rule)}
 .skel-r:last-child{border-bottom:0}
-/* A phone's rows wait in the shape they will have: the name and its figure, under them where it belongs and its day. */
 @media (max-width:639.98px){
   .skel-r{display:grid;grid-template-columns:22px minmax(0,1fr) auto;align-items:center;gap:8px 12px;height:65px;padding-block:10px}
   .skel-r>.sq{grid-row:1/3}
@@ -233,7 +208,6 @@ input[type="checkbox"].mixed{border-color:var(--accent-fill);background:var(--ac
 .state p{max-width:44ch}
 .state .btn{margin-top:var(--space-1)}
 .pager{display:grid;place-items:center;height:48px}
-/* A change by someone else: the row's ground tints, then fades. */
 .dt tr.live td,.plist li.live,.kc3.live{animation:lit 1.2s var(--ease)}
 .dt td:focus-visible{outline:2px solid var(--focus);outline-offset:-2px;border-radius:6px}
 .dt tr:has(a.name:focus-visible) td{background:var(--accent-wash)}
@@ -254,8 +228,6 @@ input[type="checkbox"].mixed{border-color:var(--accent-fill);background:var(--ac
 @media (hover:hover){.fadd-opt:hover{background:var(--wash)}
 }
 .fadd-two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-/* A day's two ends have room for the day as the browser writes it, clear of the calendar mark. The
-   named spans show a half row where they scroll on; a phone's sheet shows them all. */
 .fadd:has(.fadd-two [type=date]){width:304px}
 .fadd-two [type=date]{min-width:0;padding-inline:10px 36px;background-position:right 10px center}
 [dir=rtl] .fadd-two [type=date]{background-position:left 10px center}
@@ -267,13 +239,11 @@ input[type="checkbox"].mixed{border-color:var(--accent-fill);background:var(--ac
 .fadd-ago .in{min-height:36px;margin-block-start:4px}
 .fsheet-chips{display:flex;flex-wrap:wrap;gap:8px}
 .fsheet-x{display:flex;margin-inline-start:-10px}
-/* While another view's rows are read, the ones on screen fade, so they are not taken for its own. */
 app-table :is(.dt tbody,.plist){transition:opacity var(--fast) var(--ease)}
 app-table.reading :is(.dt tbody,.plist){opacity:.45;transition-delay:200ms}
 .sheet-t{margin-bottom:12px;font-size:var(--b);font-weight:var(--weight-heavy)}
 @media (min-width:640px){.bulkpop{width:288px}
 }
-/* With rows ticked, the bar takes the page's foot: toasts rise above it, and the list ends clear of it. */
 .shell:has(.bulk) .toasts{bottom:96px}
 .page:has(.bulk){padding-bottom:calc(var(--dock) + 120px)}
 @media (max-width:639.98px){.shell:has(.bulk) .toasts{bottom:calc(var(--dock) + 72px)}
@@ -284,7 +254,6 @@ app-table.reading :is(.dt tbody,.plist){opacity:.45;transition-delay:200ms}
 @media (pointer:coarse){.fadd-opt{min-height:var(--tap)}
 }
 
-/* ---- The board, running. */
 .kc3{position:relative;cursor:grab;touch-action:pan-y pan-x;user-select:none}
 .kc3.bone{display:grid;gap:10px;padding:14px;cursor:default}
 .kc3.drag{position:fixed;z-index:60;margin:0;pointer-events:none;rotate:2deg;box-shadow:var(--shadow-pop)}
@@ -313,52 +282,41 @@ a.morec{display:block}
   .filterbar .recm{flex-basis:100%;order:3}
 }
 .state-a{display:flex;flex-wrap:wrap;justify-content:center;gap:var(--space-2)}
-/* A long address gives way in its middle, never mid-word on a new line */
 .lkv.mid{display:inline-flex;gap:0;min-width:0;max-width:100%;white-space:nowrap}
 .lkv.mid>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .lkv.mid>span:last-child{flex:none}
-/* In a table's cell an address keeps its one line, giving way in its middle. */
 .dt .lkv.mid wbr{display:none}
 .cst-t .mini .stream{stroke:color-mix(in oklch,var(--accent-fill) 22%,transparent)}
 .cst-t .mini .glow{fill:color-mix(in oklch,var(--accent-fill) 8%,transparent)}
 .cst.fresh .state-a{margin-top:4px}
-/* A table wider than its room scrolls sideways. */
 .sheet:has(>table.dt){overflow-x:auto}
-/* Its head being arranged: tinted as what is in play, a cross on each column that can go, a plus at its end. */
 .dt.arr thead th{background:var(--accent-wash)}
 .dt .th-x{display:inline-grid;place-items:center;inline-size:20px;block-size:20px;margin-inline-start:2px;border-radius:6px;color:var(--ink-mute);vertical-align:middle}
 .dt .c-add{inline-size:44px;text-align:end}
 @media (hover:hover){.dt .th-x:hover{background:var(--surface);color:var(--ink)}}
 .filterbar .end .btn.on{background:var(--accent-tint);color:var(--accent-ink)}
 
-/* Undo keeps its glyph on a phone too. */
 .toasts>.toast .btn:not(.icon) ui-icon{display:block}
-/* The filter glyph opens the filters: the sheet on a phone, a new filter on a computer. */
 .fglyph{display:inline-grid;place-items:center;width:32px;height:32px;border-radius:50%;color:var(--ink-mute);cursor:pointer}
 @media (hover:hover){.fglyph:hover{background:var(--wash);color:var(--ink)}}
 @media (max-width:639.98px){.fglyph{width:var(--tap);height:var(--tap);margin-inline:-6px}}
-/* A filter offered, not in force: dashed, a press adds it. */
 .chip.suggest{border-style:dashed;background:none;color:var(--ink-soft);gap:4px}
 @media (hover:hover){.chip.suggest:hover{color:var(--ink);background:var(--wash)}}
 .seg.worded>button{display:inline-flex;align-items:center;gap:6px;width:auto;padding-inline:10px;font-weight:var(--weight-medium)}
-/* The filter sheet stands as tall as it will need and puts its acts at its foot: what it holds changes under a press, and nothing a finger is about to press moves. */
 @media (max-width:639.98px){.cpop.fsheet:popover-open{display:flex;flex-direction:column;min-height:min(440px,80dvh)}.fsheet>.pop-f{margin-top:auto}}
 .fsheet-sort{display:grid;gap:8px;margin-block:12px}
 .fsheet-sort select{width:100%}
-/* A filter's chip: its body opens it to be changed, its cross takes it off. */
 .chip.fchip{gap:0;padding:0}
 .fchip-b{display:inline-flex;align-items:center;gap:6px;block-size:100%;padding-inline:11px 5px;border-start-start-radius:inherit;border-end-start-radius:inherit;color:inherit}
 .fchip-x{display:inline-grid;place-items:center;block-size:100%;padding-inline:3px 9px;border-start-end-radius:inherit;border-end-end-radius:inherit;color:var(--ink-mute)}
 @media (hover:hover){button.fchip-b:hover,.fchip-x:hover{background:var(--wash);color:var(--ink)}}
 @media (pointer:coarse){.chip.fchip::after{content:none}.fchip>button{position:relative}.fchip>button::after{content:"";position:absolute;inset:-8px 0}.fchip-x{padding-inline:6px 12px}}
-/* A number's comparison in words, as chips; the field list's two parts, headed; the field Enter takes, lit. */
 .fadd-cmp{display:flex;flex-wrap:wrap;gap:4px}
 .fadd-cmp .fadd-opt{width:auto;min-height:32px;padding:0 10px;border:1px solid var(--rule);border-radius:var(--radius-full)}
 .fadd-cmp .fadd-opt.on{border-color:var(--accent);background:var(--accent-wash);color:var(--accent-ink)}
 @media (pointer:coarse){.fadd-cmp .fadd-opt{min-height:44px}}
 .fadd-hd{margin:6px 8px 2px;color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium)}
 .fadd-opt.hot{background:var(--wash)}
-/* Open only is a switch, drawn off until pressed; then the stage's chip says Open. */
 .chip.opensw{gap:8px;background:var(--surface);color:var(--ink-soft);cursor:pointer}
 .minisw{position:relative;flex:none;inline-size:24px;block-size:14px;border-radius:var(--radius-full);background:var(--rule-strong)}
 .minisw::after{content:"";position:absolute;inset-block-start:2px;inset-inline-start:2px;inline-size:10px;block-size:10px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgb(21 23 28/.2)}

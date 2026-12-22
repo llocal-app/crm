@@ -1,9 +1,7 @@
-/* API and webhooks: calls out, addresses in, keys. Built on Setup's sheet and form, and flows.css's addresses. */
 .ox-tabs a{display:inline-flex;align-items:center;gap:6px}
 .ox-tabs a .i{color:var(--ink-mute)}
 .ox-tabs a.on .i{color:inherit}
 
-/* Which way data goes: the CRM and the outside, a line between. */
 .ox-pic{display:inline-flex;align-items:center;gap:6px;color:var(--ink-mute);margin-bottom:var(--space-2)}
 .ox-pic>.i{color:var(--accent-ink)}
 .ox-node{display:inline-grid;place-items:center;width:40px;height:40px;border-radius:12px;background:var(--wash);color:var(--ink-soft)}
@@ -11,7 +9,6 @@
 .ox-node.sm{width:32px;height:32px;border-radius:10px;flex:none}
 .ox-wire{display:block;width:28px;border-top:2px dashed var(--rule-strong)}
 
-/* A list's line: its row, then what is sent there, then its log when pressed. */
 .ox-l>li{display:block;padding:0;min-height:0}
 .ox-row{display:flex;align-items:flex-start;gap:var(--space-3);min-height:60px;padding:8px 10px 8px var(--pad)}
 .ox-row>:first-child{margin-top:6px}
@@ -34,7 +31,6 @@
 .ox-n-made{color:var(--good);font-size:var(--m);font-weight:var(--weight-medium)}
 .ox-n-changed{color:var(--accent-ink);font-size:var(--m);font-weight:var(--weight-medium)}
 
-/* An address's log: a line a call or a record, its mark in the colour contract. */
 .ox-log{border-top:1px solid var(--rule);background:var(--ground);padding:8px 10px 10px var(--pad)}
 .ox-l>li:last-child .ox-log{border-end-start-radius:var(--radius-l);border-end-end-radius:var(--radius-l)}
 .ox-log>ul{display:grid}
@@ -54,7 +50,6 @@
 .ox-body summary{cursor:pointer;color:var(--ink-mute);font-size:var(--m);width:max-content}
 .ox-body pre{margin:6px 0 0;padding:8px 10px;border-radius:8px;background:var(--surface);border:1px solid var(--rule);font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:200px;overflow:auto}
 
-/* A new address in: its settings, the sample, the fields each from a place in it, and what a try would write. */
 .ox-form{display:grid;gap:var(--space-4);max-width:760px;margin-bottom:var(--space-4);padding:var(--space-5) var(--pad) var(--pad)}
 .ox-two{display:grid;grid-template-columns:1fr 1fr;gap:var(--space-4)}
 .ox-sample{min-height:88px;resize:vertical;font-size:12.5px}

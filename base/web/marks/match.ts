@@ -1,6 +1,5 @@
 import { Component, computed, input } from '@angular/core';
 
-/** A text cut at the first word that starts with what was typed: before it, the match, after it. */
 export function marked(text: string, typed: string): [string, string, string] {
   const q = typed.trim().toLowerCase();
   const at = q ? text.toLowerCase().search(new RegExp('(^|[\\s\\-&@./])' + q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))) : -1;
@@ -9,7 +8,6 @@ export function marked(text: string, typed: string): [string, string, string] {
   return [text.slice(0, from), text.slice(from, from + q.length), text.slice(from + q.length)];
 }
 
-/** A name with what was searched for marked in it, once. <app-match [text]="hit.name" [q]="typed" /> */
 @Component({ selector: 'app-match', template: `{{ cut()[0] }}@if (cut()[1]) {<mark>{{ cut()[1] }}</mark>}{{ cut()[2] }}` })
 export class Match {
   readonly text = input.required<string>();

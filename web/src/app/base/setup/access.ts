@@ -14,10 +14,8 @@ type Scope = 'all' | 'team' | 'own' | '';
 const words = ['Nothing', 'See', 'See and create', 'See, create and change', 'Everything, delete too'];
 const people = '/_llocal/app?tab=people';
 
-/** What a role may do with an object's records, step by step: see, create, change, delete. What the picture draws and "See it as" says. */
 export const can = (r: Rights | undefined) => [!!r?.read, !!r?.read && r.create, !!r?.read && r.edit, !!r?.read && r.delete];
 
-/** The rung of the ladder a role stands on, for the menu that sets one. */
 export function level(r: Rights | undefined): Level {
   if (!r?.read) return 0;
   if (r.delete) return 4;
@@ -25,14 +23,6 @@ export function level(r: Rights | undefined): Level {
   return r.create ? 2 : 1;
 }
 
-/**
- * Access, as a picture: a row an object, a column a role, every cell the same four steps,
- * with whose records the role reaches beside them (its own, its teams', or with no mark
- * every one) and under them the fields kept from it. Admin's column is full and fixed. Over
- * each role are the faces of who holds it, which lead to llocal, where people, roles and
- * teams are given; only the rights are the CRM's. "See it as" reads the CRM as the server
- * gives it to one role, framed as the preview it is.
- */
 @Component({
   selector: 'app-setup-access',
   imports: [Face, Glyph, Hidden, Info, NgTemplateOutlet, Pop, RouterLink, SeePage, Steps, Tile],
@@ -199,15 +189,9 @@ export class SetupAccess {
   protected readonly asRole = signal('');
   protected readonly seen = signal<Catalog | undefined>(undefined);
   protected picking?: { o: ObjectAccess; role: string };
-  /** The cell whose menu is open, as "object:role". */
   protected readonly editing = signal('');
 
   protected readonly roles = computed(() => (this.a()?.roles ?? []).filter(r => r.name !== 'admin'));
-  /**
-   * Every object a role can reach, a row each: those with rights of their own, each followed by
-   * the objects that belong to it (a deal's products, quotes and contact roles), which have
-   * none and are read and changed as the record they belong to is.
-   */
   protected readonly rows = computed(() => {
     const a = this.a();
     if (!a) return [];
@@ -218,7 +202,6 @@ export class SetupAccess {
 
   constructor() {
     if (this.api.browser) this.load();
-    // What See it as opens is brought into view, at either width: it stands under the picture.
     effect(() => this.preview()?.nativeElement.scrollIntoView({ block: 'start' }));
   }
 
@@ -231,7 +214,6 @@ export class SetupAccess {
     }
   }
 
-  /** Who holds a role, each under the first of theirs: an Admin who also holds Sales is an Admin. */
   protected holders(role: string): Member[] {
     const a = this.a()!;
     return a.people.filter(p => !p.gone_at && a.roles.find(r => p.roles.includes(r.name))?.name === role);
@@ -240,12 +222,10 @@ export class SetupAccess {
   protected person(id: number) { return this.a()?.people.find(p => p.id === id)?.name ?? ''; }
   protected title(role: string) { return this.a()?.roles.find(r => r.name === role)?.title ?? role; }
   protected label(object: string, field: string) { return this.api.field(object, field)?.label ?? field; }
-  /** The record an object that belongs to another finally belongs to: a quote's line, its quote's deal. */
   private root(name: string): string {
     const o = this.api.object(name);
     return o?.kind === 'detail' ? this.root(this.api.field(name, o.parent_field ?? '')?.lookup ?? '') : name;
   }
-  /** What a role may do with what belongs to a record: see it where it sees the record, and make, change and remove it where it changes the record. */
   protected follows(up: ObjectAccess, role: string) {
     const r = up.rights[role], see = !!r?.read, change = see && !!r?.edit;
     return [see, change, change, change];
@@ -256,7 +236,6 @@ export class SetupAccess {
   private parent(o: ObjectAccess) { return this.a()!.objects.find(x => x.object === this.api.field(o.object, o.parent_field ?? '')?.lookup); }
   protected parentLabel(o: ObjectAccess) { return this.api.object(this.parent(o)?.object ?? '')?.label.toLowerCase() ?? 'parent'; }
 
-  /** Whose records a role reaches: every one, those of its teams (a Manager), or its own. A record that follows another is reached as that one is. */
   protected scope(o: ObjectAccess, role: string): Scope {
     const r = o.rights[role];
     if (!r?.read) return '';
@@ -264,25 +243,20 @@ export class SetupAccess {
     const up = o.default_access === 'parent' ? this.parent(o) : undefined;
     return up ? this.scope(up, role) || 'own' : role === 'manager' ? 'team' : 'own';
   }
-  /** The fields of an object kept from a role: hidden, or shown without a pencil; and hidden with a field they are worked out from, as the engine keeps them. */
   protected kept(o: ObjectAccess, role: string) {
     return [...Object.entries(o.fields).filter(([, roles]) => roles[role]).map(([field, roles]) => ({ field, label: this.label(o.object, field), access: roles[role] })),
       ...Object.entries(o.hidden_with ?? {}).filter(([, roles]) => roles[role]).map(([field, roles]) => ({ field, label: `${this.label(o.object, field)} (with ${roles[role].label})`, access: 'hidden' }))];
   }
-  /** What a role may do with records not its own (for a Manager, outside their teams), as the steps: never create. */
   private others(o: ObjectAccess, role: string) { const x: Others | undefined = o.others?.[role]; return [!!x?.read, false, !!x?.edit, !!x?.delete]; }
-  /** Whether a role does less with others' records than with its own: then the cell says both. */
   protected splits(o: ObjectAccess, role: string) {
     const own = can(o.rights[role]), x = this.others(o, role);
     return own[0] && [0, 2, 3].some(i => own[i] !== x[i]);
   }
-  /** The mark beside a cell's steps: whose records the steps are about. */
   protected mark(o: ObjectAccess, role: string): Scope { return this.splits(o, role) ? (role === 'manager' ? 'team' : 'own') : this.scope(o, role); }
   protected othersCell(o: ObjectAccess, role: string) {
     const may = stepsSaid(this.others(o, role));
     return role === 'manager' ? t('access.cell_outside', 'outside their teams: {may}', { may }) : t('access.cell_others', 'others’: {may}', { may });
   }
-  /** Both halves in words: what the role may do with its own records, and with a colleague's. */
   protected both(o: ObjectAccess, role: string) {
     const own = stepsSaid(can(o.rights[role])), others = stepsSaid(this.others(o, role));
     if (!o.rights[role]?.read) return t('access.both_none', 'Nothing: they don’t see these records at all.');
@@ -306,19 +280,16 @@ export class SetupAccess {
     this.a.update(a => ({ ...a!, objects: a!.objects.map(x => (x === o ? { ...x, rights: { ...x.rights, [role]: to } } : x)) }));
     try {
       await this.setup.setObjectAccess(o.object, { rights: { [role]: to } });
-      // What the role may do with a colleague's records is the engine's answer: read it again.
       this.a.set(await this.setup.access());
     } catch (e) {
       this.a.set(before);
       this.toasts.show(refusal(e).lines[0].text);
     }
   }
-  /** A step up or down the ladder keeps whose records the role reaches, as far as the rung allows. */
   protected set(n: number) {
     const { o, role } = this.picking!, was = o.rights[role], all = n >= 1 && !!was?.view_all;
     this.change(o, role, { read: n >= 1, create: n >= 2, edit: n >= 3, delete: n >= 4, view_all: all, modify_all: n >= 4 && all && !!was?.modify_all });
   }
-  /** Whose records: their own, everyone's to see, or everyone's to change and delete as well. */
   protected sees(all: boolean, change = false) {
     const { o, role } = this.picking!;
     this.change(o, role, { ...o.rights[role], view_all: all, modify_all: change });
@@ -344,7 +315,6 @@ export class SetupAccess {
     }
   }
 
-  /** The catalog as the server gives it to someone holding only this role; with no role, the preview is left. */
   protected async seeAs(role: string) {
     this.asRole.set(role);
     this.seen.set(undefined);

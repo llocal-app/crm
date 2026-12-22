@@ -17,7 +17,6 @@ const order = ['lead', 'contact', 'account'];
 const glyphOf = Object.fromEntries(does.map(d => [d.value, d.glyph])) as Record<Does, Meaning>;
 const saysOf = Object.fromEntries(does.map(d => [d.value, d.says])) as Record<Does, string>;
 
-/** This month's work of the rules, drawn: merged by rules, merged by people, kept apart, and what waits: every pair the month found is in one of them. */
 @Component({
   selector: 'app-same-month',
   imports: [Glyph, RouterLink],
@@ -42,13 +41,6 @@ export class SameMonth {
   protected readonly t = t;
 }
 
-/**
- * Duplicate rules: each rule one sentence of chips ("Two contacts are the same when their
- * email is the same address"), what a match does as four pictures, how many records it guards
- * and how far its sweep of the records already here has got; this month's merges drawn at the
- * top. A rule opens into its chips where it stands; a rule the CRM came with is switched off,
- * never removed.
- */
 @Component({
   selector: 'app-setup-same',
   styleUrl: './setup.css',
@@ -190,7 +182,6 @@ export class SetupSame {
   protected readonly busy = signal(false);
   protected readonly figures = signal<SameFigures | undefined>(undefined);
 
-  /** Objects whose records have owners: what a rule can be about. */
   protected readonly objects = computed(() => (this.api.cat()?.objects ?? []).filter(o => o.kind === 'record' && o.fields.some(f => f.name === 'owner_id') && !['task', 'event'].includes(o.name)));
   protected readonly groups = computed(() => {
     const by = new Map<string, SameRule[]>();
@@ -212,7 +203,6 @@ export class SetupSame {
     effect(() => { if (this.api.cat()) untracked(() => this.load()); });
     const stop = this.api.onChange(o => (o === 'same' || o === '*') && this.load());
     effect(onCleanup => onCleanup(() => stop()));
-    // While a sweep is under way the page asks for the due work itself, so it is seen to run.
     effect(onCleanup => {
       if (!this.rules()?.some(r => r.sweep)) return;
       const t = setTimeout(async () => {
@@ -236,15 +226,12 @@ export class SetupSame {
 
   protected glyph(d: Does) { return glyphOf[d]; }
   protected says(d: Does) { return saysOf[d]; }
-  /** How a part compares, as its sentence says it: the same value of a lookup is the same record of its object. */
   protected how(h: How, o: Obj, fields: string[]) {
     const to = new Set(fields.map(f => o.fields.find(x => x.name === f)).map(f => (f?.type === 'lookup' ? f.lookup : undefined)));
     const thing = to.size === 1 && [...to][0] ? this.api.object([...to][0]!)?.label : undefined;
     return h === 'exact' && thing ? t('same.how_record', 'is the same {thing, lower}', { thing }) : hows[h].says;
   }
-  /** Said once over an object's rules: each rule's chips finish the sentence. */
   protected twoWords(o: Obj) { return t('same.two_when', 'Two {plural, lower} are the same when their…', { plural: o.plural_label }); }
-  /** What the rule's number counts, in one line: the records with every field it compares filled, so a rule on a field few fill shows few. */
   protected guarded(o: Obj, r: { of: number; parts: { fields: string[]; labels?: string[] }[] }) {
     return parts('same.guards', '{n} of {total, number} {plural, lower} have {fields}', { n: slot('n'), total: r.of, plural: o.plural_label, fields: r.parts.map(p => (p.labels ?? p.fields).join(this.orWords)).join(', ') });
   }
@@ -273,7 +260,6 @@ export class SetupSame {
   private parts(change: (parts: SamePart[]) => SamePart[]) { this.set({ parts: change(this.draft()!.parts.map(p => ({ ...p, fields: [...p.fields] }))) }); }
 
   protected objectTo(object: string) { this.set({ object, parts: [{ fields: [''], how: 'exact' }] }); }
-  /** A field picked suggests how to compare it: an address as an address, a number as a number. */
   protected fieldTo(i: number, j: number, name: string) {
     const f = this.api.field(this.draft()!.object, name)!;
     this.parts(ps => {
@@ -328,7 +314,6 @@ export class SetupSame {
   }
 }
 
-/** Setup home's tile: each rule as what it does, how many are on, and how many pairs wait. */
 @Component({
   selector: 'app-setup-same-tile',
   imports: [Glyph, RouterLink],
@@ -369,11 +354,8 @@ export class SameTile {
   protected readonly on = computed(() => (this.rules() ?? []).filter(r => r.is_active).length);
   protected glyph(d: Does) { return glyphOf[d]; }
   protected says(d: Does) { return saysOf[d]; }
-  /** A square's rule, in words: its name and what it does. */
   protected said(r: SameRule) { return t('same.rule_does', '{rule}: {does}', { rule: r.name, does: r.is_active ? saysOf[r.action] : t('same.rule_off', 'off') }); }
-  /** The rule under the pointer: its name stands where the count was, so no square waits on a tooltip. */
   protected readonly pointed = signal('');
-  /** The rules by the object they guard, each group named by it: no square waits on a tooltip to say what it is about. */
   protected readonly byObject = computed(() => {
     const out: { object: string; label: string; rules: SameRule[] }[] = [];
     for (const r of this.rules() ?? []) {
@@ -384,7 +366,6 @@ export class SameTile {
     return out;
   });
   private readonly api = inject(Api);
-  /** What each square means, said under them for the kinds there are. */
   protected readonly shownDoes = computed(() => does.map(d => d.value).filter(d => this.rules()?.some(r => r.action === d)));
   protected readonly t = t;
 

@@ -5,11 +5,6 @@ import { num } from '../format';
 import { Glyph, Info, Tile, hueOf } from '../marks/marks';
 import { SetupApi, Storage, bytes, near, share, used } from './api';
 
-/**
- * Storage, as one picture: what the CRM takes against the room its plan holds, as a bar of
- * records and files; then what the records are, object by object, in each object's own hue.
- * Nearly full, it says so in amber and offers the two things that make room.
- */
 @Component({
   selector: 'app-setup-storage',
   imports: [Glyph, Info, RouterLink, Tile],
@@ -57,7 +52,6 @@ export class SetupStorage {
   protected readonly p = computed(() => (this.s() ? share(this.s()!) : 0));
   protected readonly bounded = computed(() => !!this.s() && near(this.s()!));
   protected readonly records = computed(() => this.counts().reduce((n, c) => n + c.n, 0));
-  /** The objects that hold records, the fullest first, each in its own hue; an object without one is grey. */
   protected readonly mix = computed(() => this.counts().filter(c => c.n).sort((a, b) => b.n - a.n).map(c => ({ ...c, hue: hueOf(c.name) })));
 
   constructor() {

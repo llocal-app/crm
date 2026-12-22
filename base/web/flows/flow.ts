@@ -18,16 +18,12 @@ import { parts, slot, t } from '../i18n';
 import { insertable } from '../setup/rules';
 import { Toasts, quote } from '../../ui';
 
-/** What the pickers of a flow's forms choose from. */
 export interface Picks {
   access?: AccessSettings; templates: { id: number; name: string; object?: string }[]; webhooks: Webhook[]; forms: WebForm[]; skills?: SkillType[];
-  /** What a Tell may post to and an Enrol enrols in: Slack once it is joined, its channels, the Teams channels, the sequences. */
   sequences?: Sequence[]; slack?: boolean; slackChannels?: SlackChannel[]; teamsChannels?: { id: number; name: string }[];
 }
-/** What the server said about one part of a flow: its sentence, and the character it is about. */
 export type Said = Record<string, { text: string; pos?: number }>;
 
-/** The small form a step's sentence opens into: what its kind asks for, then Only if, which answer it runs on, and Remove. */
 @Component({
   selector: 'app-flow-step',
   imports: [FormulaBox, Glyph, Info, Late, NgTemplateOutlet, RouterLink],
@@ -41,7 +37,6 @@ export type Said = Record<string, { text: string; pos?: number }>;
           <optgroup label="A team, until someone takes it">@for (t of picks().access?.teams ?? []; track t.id) {<option [value]="'team:' + t.id" [selected]="s.team === t.id">{{ t.name }}</option>}</optgroup>
           <optgroup label="One person">@for (p of people(); track p.id) {<option [value]="'user:' + p.id" [selected]="s.user === p.id">{{ p.name }}</option>}</optgroup>
         </select></div>
-        <!-- A case given out in a team: in turn, or to whoever has fewest open, of those who can take it now. -->
         @if (s.round && spec().object === 'case') {
           <div class="field"><span class="field-label">{{ t('flow.how', 'How') }}<app-info [text]="t('flow.how_about', 'Only people of the team who are here, hold every skill the case needs and are under their most open cases at once take part. With nobody, the case waits in the team’s queue, saying what for, and goes to the first who can take it.')" /></span>
             <div class="seg" role="radiogroup" [attr.aria-label]="t('flow.how', 'How')">
@@ -68,7 +63,6 @@ export type Said = Record<string, { text: string; pos?: number }>;
           <optgroup label="One person">@for (p of people(); track p.id) {<option [value]="'user:' + p.id" [selected]="s.user === p.id">{{ p.name }}</option>}</optgroup>
         </select></div>
         <div class="field"><label [for]="id + 'm'">Say<app-info [text]="merge" /></label><textarea [id]="id + 'm'" rows="2" [value]="s.message ?? ''" [class.invalid]="!!bad('message')" (input)="patch({ message: $any($event.target).value })"></textarea>@if (bad('message'); as e) {<app-late>{{ e.text }}</app-late>}</div>
-        <!-- Where else it posts: Slack and Teams, once joined in Connections. -->
         @if (picks().slack || picks().teamsChannels?.length) {
           <div class="fs-two">
             @if (picks().slack) {
@@ -87,7 +81,6 @@ export type Said = Record<string, { text: string; pos?: number }>;
             }
           </div>
           @if (picks().slack) {<label class="fs-chk"><input type="checkbox" [checked]="!!s.in_slack" [disabled]="!(s.user || s.owner || s.manager || s.team || s.role)" (change)="patch({ in_slack: $any($event.target).checked || undefined, once_per: $any($event.target).checked || s.slack ? s.once_per : undefined })" />{{ t('flow.in_slack', 'Tell them in Slack too') }}<app-info [text]="t('flow.in_slack_about', 'Each person named gets the message from the CRM’s app in Slack as well, found there by their email.')" /></label>}
-          <!-- Posting to Slack: one record is told of at most once in a while, the rest held back in the alert log. -->
           @if (s.slack || s.in_slack) {
             <div class="field"><span class="field-label" [id]="id + 'op'">{{ t('flow.once_per_label', 'Once per record') }}<app-info [text]="t('flow.once_per_about', 'Slack is told of one record at most once in this time. What would have gone in between is held back, and the alert log says so.')" /></span>
               <div class="seg fs-seg" role="radiogroup" [attr.aria-labelledby]="id + 'op'">@for (o of oncePer(); track o[0]) {<button type="button" role="radio" [attr.aria-checked]="(s.once_per ?? '') === o[0]" [class.on]="(s.once_per ?? '') === o[0]" (click)="patch({ once_per: $any(o[0]) || undefined })">{{ o[1] }}</button>}</div>
@@ -194,15 +187,11 @@ export class FlowStep {
   readonly step = input.required<Step>();
   readonly spec = input.required<FlowSpec>();
   readonly picks = input.required<Picks>();
-  /** What the server said of this step, by its part ('' for the step itself). */
   readonly said = input<Said>({});
-  /** Its Only if as the server last read it without complaint. */
   readonly read = input('');
-  /** What comes before it that it may run on one way of: an Ask's answer, an If's two sides. */
   readonly after = input<{ ask: boolean; branch: boolean }>({ ask: false, branch: false });
   readonly stepChange = output<Step>();
   readonly removed = output();
-  /** Its Only if, as it is typed: read by the server. */
   readonly typed = output<string>();
   protected readonly api = inject(Api);
   protected readonly t = t;
@@ -210,7 +199,6 @@ export class FlowStep {
   protected readonly id = 'fs' + Math.random().toString(36).slice(2, 7);
   protected readonly taskEg = 'Call about {{Name}}';
   protected readonly waits: [string, string][] = [['for', 'For'], ['until', 'Until'], ['holds', t('flow.until_it_holds', 'Until it holds')]];
-  /** The ways it may run: either way, on an Ask's answer, on a side of an If (never an If's own, one level only). */
   protected readonly ons = computed<[string, string][]>(() => [['', t('flow.either_way', 'Either way')],
     ...(this.after().ask ? [['approved', 'If approved'], ['rejected', 'If rejected']] as [string, string][] : []),
     ...(this.after().branch && this.step().do !== 'branch' ? [['yes', t('flow.if_yes', 'If it holds')], ['no', t('flow.if_no', 'Otherwise')]] as [string, string][] : [])]);
@@ -224,7 +212,6 @@ export class FlowStep {
   protected readonly people = computed(() => (this.picks().access?.people ?? []).filter(p => !p.gone_at));
   protected readonly fields = computed(() => (this.api.object(this.spec().object ?? '') ? insertable(this.api.object(this.spec().object!)!) : []));
   protected readonly makeable = computed(() => (this.api.cat()?.objects ?? []).filter(o => o.kind === 'record' && o.may.create));
-  /** The object a set changes or a create makes, and its fields that can be given a value. */
   private readonly into = computed(() => this.api.object((this.step().do === 'create' ? this.step().object : this.spec().object) ?? ''));
   protected readonly settable = computed(() => (this.into()?.fields ?? []).filter(f => !f.is_read_only && !['formula', 'rollup', 'auto_number', 'stage'].includes(f.type)));
   protected readonly values = computed(() => Object.entries(this.step().values ?? {}));
@@ -232,7 +219,6 @@ export class FlowStep {
 
   protected bad(part: string) { return this.said()[part]; }
   protected patch(p: Partial<Step>) { this.stepChange.emit({ ...this.step(), ...p }); }
-  /** A Slack channel, kept with its name and whether it is private, or none: with neither it nor the people told in Slack, Once per record goes too. */
   protected toSlack(id: string) {
     const c = this.picks().slackChannels?.find(x => x.id === id);
     this.patch({ slack: id || undefined, slack_name: c?.name, slack_private: c?.is_private || undefined, ...(id || this.step().in_slack ? {} : { once_per: undefined }) });
@@ -244,13 +230,11 @@ export class FlowStep {
 
   protected taken(name: string) { return name in (this.step().values ?? {}); }
   private field(name: string): Field | undefined { return this.into()?.fields.find(f => f.name === name); }
-  /** A picklist's values, or yes and no: picked, never typed. */
   protected choices(name: string): [string, string][] | undefined {
     const f = this.field(name);
     if (f?.type === 'checkbox') return [['true', 'Yes'], ['false', 'No']];
     return f?.values?.length ? [['', 'Choose'], ...f.values.filter(v => v.is_active).map(v => [v.value, v.label] as [string, string])] : undefined;
   }
-  /** A value as it is typed: money in whole units, a formula with its =. */
   protected shown(name: string, v: unknown): string {
     const f = this.field(name);
     return typeof v === 'number' && f && this.api.kind(f) === 'currency' ? String(this.api.fromMinor(v)) : String(v ?? '');
@@ -260,7 +244,6 @@ export class FlowStep {
     const v: unknown = text.startsWith('=') || text === '' ? text : f?.type === 'checkbox' ? text === 'true' : kind === 'currency' && !isNaN(+text) ? this.api.toMinor(+text) : ['number', 'percent'].includes(kind) && !isNaN(+text) ? +text : text;
     this.patch({ values: { ...this.step().values, [name]: v } });
   }
-  /** A row given another field, or with none dropped; the others keep their order. */
   protected rename(from: string, to: string) {
     this.patch({ values: Object.fromEntries(this.values().flatMap(([k, v]) => (k !== from ? [[k, v]] : to ? [[to, '']] : []))) });
   }
@@ -268,15 +251,6 @@ export class FlowStep {
 
 type Open = number | 'when' | 'if' | 'stop' | null;
 
-/**
- * A flow, written as sentences on a rail: When, If, Then. Each sentence opens into its small
- * form. A condition is in the formula language, read as it is typed. Steps move by drag and
- * by the arrow keys; those after an Ask that wait on its answer stand under "If approved" or
- * "If rejected". It is saved as a new version, switched off, and what stops a version
- * running is said before the switch is tried. "Try it on" a record says what each step would
- * do and writes nothing. Beside it are its runs, each a row of dots; a failed one says at
- * which step and why, with the button that goes to fix that step.
- */
 @Component({
   selector: 'app-setup-flow',
   imports: [Add, Count, Condition, FlowStep, Glyph, Hold, Info, Late, Lookup, Pop, RouterLink, RunMark, Tile, Words],
@@ -587,7 +561,6 @@ export class SetupFlow {
   protected readonly picks = signal<Picks>({ templates: [], webhooks: [], forms: [] });
   protected readonly failed = signal('');
   protected readonly said = signal<Said>({});
-  /** Each condition as the server last read it without complaint: only that is said to read well. */
   protected readonly read = signal<Record<string, string>>({});
   protected readonly switchSaid = signal('');
   protected readonly busy = signal(false);
@@ -607,12 +580,10 @@ export class SetupFlow {
   protected readonly latest = computed<FlowVersion | undefined>(() => this.flow()?.versions?.[0]);
   private readonly savedSpec = computed(() => (this.latest() ? canon(clean(this.latest()!)) : ''));
   protected readonly dirty = computed(() => !!this.spec() && canon(clean(this.spec()!)) !== this.savedSpec());
-  /** The newest version, while it is not the one that runs. */
   protected readonly waits = computed(() => {
     const f = this.flow(), v = this.latest();
     return f && v && (!f.is_active || f.live_version !== v.number) ? v : undefined;
   });
-  /** What stops the newest version running, to say before the switch is tried. */
   protected readonly blocked = computed(() => this.latest()?.problems?.[0] ?? '');
   protected readonly object = computed(() => this.api.object(this.spec()?.object ?? ''));
   protected readonly objects = computed(() => (this.api.cat()?.objects ?? []).filter(o => o.kind === 'record'));
@@ -639,23 +610,16 @@ export class SetupFlow {
     };
   });
   protected readonly stopWords = computed(() => (this.spec()!.stop_when?.trim() ? condition(this.api, this.spec()!.object, this.spec()!.stop_when!) : [{ k: 'need', v: 'Write the condition' } as Word]));
-  /** The roles a flow may let run it by hand: every one but Admin, who always may. */
   protected readonly runRoles = computed(() => (this.picks().access?.roles ?? []).filter(r => r.name !== 'admin'));
   protected readonly whenWords = computed(() => whenWords(this.api, this.spec()!, this.names()));
   protected readonly ifWords = computed(() => (this.spec()!.criteria.trim() ? condition(this.api, this.spec()!.object, this.spec()!.criteria) : [{ k: 'need', v: 'Write the condition' } as Word]));
   protected readonly stepWords = computed(() => this.spec()!.steps.map(s => does(this.api, this.spec()!, s, this.names())));
-  /** The step a field of what is being set becomes a picklist of, in the When form. */
   protected readonly becomes = computed<[string, string][] | undefined>(() => {
     const f = this.object()?.fields.find(x => x.name === this.spec()!.trigger_detail.field);
     if (f?.type === 'stage') return (this.api.cat()?.pipelines ?? []).filter(p => p.object === this.object()!.name).flatMap(p => p.stages.map(st => [String(st.id), st.name] as [string, string]));
     if (f?.type === 'checkbox') return [['true', 'Yes'], ['false', 'No']];
     return f?.values?.length ? f.values.filter(v => v.is_active).map(v => [v.value, v.label]) : undefined;
   });
-  /**
-   * A condition that only asks whether a picklist or a stage holds a value, on a flow that starts
-   * at every change: it runs at every save while the value holds. The flow that starts when the
-   * field changes to the value is one press away.
-   */
   protected readonly becomesHint = computed(() => {
     const s = this.spec(), o = this.object();
     if (!s || !o || !['changed', 'made_or_changed'].includes(s.trigger)) return undefined;
@@ -673,38 +637,28 @@ export class SetupFlow {
     this.check('criteria', '', true);
     this.open.set('when');
   }
-  /** The newest failed run, and the step it failed at, while the flow is still the version it ran. */
   protected readonly lastFailed = computed(() => this.runs()?.find(r => r.state === 'failed'));
   protected readonly failedHere = computed(() => (this.lastFailed() && this.runs()![0] === this.lastFailed() && this.lastFailed()!.version === this.latest()?.number && !this.dirty() ? this.lastFailed()!.next_step : -1));
-  /** What a step still waits to be told, as the band says it: "Step 4 still needs a value". */
   protected readonly unfinished = computed(() => this.stepWords().flatMap((w, i) => w.filter(x => x.k === 'need').slice(0, 1).map(x => ({ at: i, text: /^(a|an) /.test(x.v) ? `Step ${i + 1} still needs ${x.v}` : `Step ${i + 1}: ${x.v.charAt(0).toLowerCase() + x.v.slice(1)}` }))));
   protected needs(i: number) { return this.unfinished().some(u => u.at === i); }
-  /** What a step ringed amber still needs, said on the step itself, whose number is beside it already. */
   protected stepNeed(i: number) {
     const v = this.stepWords()[i]?.find(x => x.k === 'need')?.v;
     return !v ? '' : /^(a|an) /.test(v) ? t('flow.step_still_needs', 'Still needs {what}', { what: v }) : v;
   }
-  /** The dots the runs shown use, each with its word: the key read once. */
   protected readonly key = computed(() => {
     const words: [RunDot, string][] = [['ok', t('flow.dot_done', 'done')], ['now', t('flow.dot_now', 'here now')], ['bad', t('flow.dot_failed', 'failed here')],
       ['skip', t('flow.dot_skipped', 'passed over')], ['', t('flow.dot_not_reached', 'not reached')]];
     const used = new Set((this.runs() ?? []).flatMap(r => runDots(r)));
     return words.filter(([d]) => used.has(d));
   });
-  /** The page's head, while it is in view; once it scrolls away, the strip pinned under the bar names the flow instead. */
   private readonly head = viewChild<ElementRef<HTMLElement>>('ht');
   protected readonly headGone = signal(false);
-  /** What a toast said is old news once something else is asked: it never stands over the answer. One that can still undo stays. */
   protected quiet() { for (const x of this.toasts.shown()) if (!x.undo) this.toasts.end(x, false); }
-  /** What a step ringed amber still needs, said beside it. */
   protected needOf(i: number) { return this.unfinished().find(u => u.at === i)?.text ?? ''; }
-  /** Why the flow can't work as it stands: what the server marked, or a step not finished. Save stands back while it is so. */
   protected readonly wrong = computed(() => Object.values(this.said())[0]?.text ?? this.unfinished()[0]?.text ?? '');
-  /** The view's one filled button: Save while something changed; then the switch for a version that can run; then what fixes the last run, if it failed. */
   protected readonly act = computed(() => (this.dirty() ? 'save' : this.waits() && !this.waits()!.problems?.length ? 'switch' : this.lastFailed() && this.runs()![0] === this.lastFailed() ? 'fix' : ''));
 
   constructor() {
-    // The catalog is read again whenever anything in it changes: only another flow, or the catalog's first arrival, loads the flow again, so what is being written is kept.
     const ready = computed(() => !!this.api.cat());
     effect(() => {
       this.id();
@@ -716,13 +670,11 @@ export class SetupFlow {
     effect(onCleanup => {
       const el = this.head()?.nativeElement;
       if (!el) return;
-      // Gone once it is under the bar and the strip pinned beneath it.
       const seen = new IntersectionObserver(([e]) => this.headGone.set(!e.isIntersecting), { rootMargin: '-120px 0px 0px 0px' });
       seen.observe(el);
       onCleanup(() => seen.disconnect());
     });
     if (this.api.browser) {
-      // A flow's runs follow what it does to records: read again a moment after anything changes.
       let soon: ReturnType<typeof setTimeout> | undefined;
       const stop = this.api.onChange(() => {
         clearTimeout(soon);
@@ -770,27 +722,23 @@ export class SetupFlow {
       this.runsFailed.set(refusal(e).lines[0].text);
     }
   }
-  /** The flow's state and runs, read again; what is being edited stays as it is. */
   private async refresh() {
     const f = await this.setup.flow(this.flow()!.id).catch(() => undefined);
     if (f) this.flow.set(f);
     this.loadRuns();
   }
 
-  // ---- Editing.
   protected edit(patch: Partial<FlowSpec>) {
     this.spec.update(s => ({ ...s!, ...patch }));
     this.tried.set(undefined);
     this.said.update(all => Object.fromEntries(Object.entries(all).filter(([k]) => !Object.keys(patch).some(p => k === p || k.startsWith(p + '.')))));
   }
   protected detail(patch: Partial<FlowSpec['trigger_detail']>) { this.edit({ trigger_detail: { ...this.spec()!.trigger_detail, ...patch } }); }
-  /** What a trigger starts with. */
   protected starts(trigger: string): FlowSpec['trigger_detail'] { return trigger === 'date_near' ? { days: 1, hour: 9 } : trigger === 'time_of_day' ? { hour: 9, minute: 0 } : {}; }
   protected toggleKind(k: string) {
     const now = this.spec()!.trigger_detail.kinds ?? [];
     this.detail({ kinds: now.includes(k) ? now.filter(x => x !== k) : [...now, k] });
   }
-  /** A word or phrase typed for an activity to say: kept once, as typed. */
   protected addWord(input: HTMLInputElement) {
     const w = input.value.trim(), now = this.spec()!.trigger_detail.words ?? [];
     input.value = '';
@@ -819,7 +767,6 @@ export class SetupFlow {
     this.said.update(all => Object.fromEntries(Object.entries(all).filter(([k]) => !k.startsWith('steps.'))));
     this.open.set(null);
   }
-  /** What comes before a step that it may run on one way of: an Ask, an If with its Otherwise. */
   protected afterOf(i: number) {
     const before = this.spec()!.steps.slice(0, i);
     return { ask: before.some(s => s.do === 'ask'), branch: before.some(s => s.do === 'branch') };
@@ -851,7 +798,6 @@ export class SetupFlow {
     setTimeout(() => document.querySelectorAll<HTMLElement>('.fw-rail .fw-line .vgrip')[to]?.focus());
   }
 
-  // ---- What the server said, by where it is: "steps.2.if:14" is step 3's Only if, its 14th character.
   protected badAt(place: string) { return !!this.said()[place]; }
   protected stepBad(i: number) { return this.failedHere() === i || Object.keys(this.said()).some(k => k === `steps.${i}` || k.startsWith(`steps.${i}.`)) || !!this.triedAt(i)?.error; }
   protected saidOf(i: number): Said {
@@ -873,7 +819,6 @@ export class SetupFlow {
     if (!first || (!step && !when && !['criteria', 'stop_when', 'name', 'steps'].includes(first))) this.switchSaid.set(refusal(e).lines.map(l => l.text).join(' '));
     this.tab.set('steps');
   }
-  /** A condition, read by the server as it is typed: its sentence goes where a save's would. */
   protected check(place: string, text: string, rule: boolean) {
     const n = ++this.checking;
     setTimeout(async () => {
@@ -885,7 +830,6 @@ export class SetupFlow {
     }, 250);
   }
 
-  // ---- Saving and switching.
   protected async save() {
     this.busy.set(true);
     this.switchSaid.set('');
@@ -919,7 +863,6 @@ export class SetupFlow {
     }
   }
 
-  // ---- Try it on a record: what each step would do, writing nothing.
   protected async tryOn(hit: Hit | null) {
     this.sample.set(hit ?? undefined);
     this.tried.set(undefined);
@@ -936,21 +879,17 @@ export class SetupFlow {
   }
   protected triedAt(i: number) { return this.tried()?.find(d => d.step === i); }
 
-  // ---- Runs.
   protected left(until: string) { return span((new Date(until).getTime() - Date.now()) / 60_000); }
   protected waitsFor(r: Run) {
     const last = r.steps.at(-1);
     if (last?.waiting && last.step === r.next_step) return t('flow.waits_holds', 'Waits until its condition holds, until {when} at most', { when: since(last.waiting) });
     return r.wake_at ? `Waits until ${since(r.wake_at)}` : `${last?.did ?? 'Asked for an answer'}, ${since(last?.at ?? r.started_at)}. It waits for the answer.`;
   }
-  /** Where a run's call outside stands now: answered, tried again by itself, held while its address is paused, or given up. */
   protected sentNow(c: NonNullable<Done['sent']>) {
     return t('flow.sent_now', '{state, select, sent {Delivered{tries, plural, one {} other {, on try #}}} waiting {Tried again by itself, next {next}} held {Held: its address is paused} other {Not delivered}}',
       { state: c.state, tries: c.tries, next: c.next_at ? dayTime(c.next_at, true) : '' });
   }
-  /** The address a call step calls, by its step in the version the run ran. */
   protected hookOf(r: Run, d: Done) { return this.flow()?.versions?.find(v => v.number === r.version)?.steps[d.step]?.webhook ?? null; }
-  /** Why a run started, in words: by hand and whose, the activity and what it said, the promise, the change. */
   protected startedWhy(r: Run) {
     const c = r.cause ?? {}, who = r['started_by.name'] ?? '', o = this.api.object(r.object ?? '');
     if (c.hand) return t('flow.why_hand', 'Run by hand by {who}', { who: who || t('flow.someone', 'someone') });
@@ -966,16 +905,13 @@ export class SetupFlow {
     const fields = (r.changed ?? []).map(f => o?.fields.find(x => x.name === f)?.label ?? f);
     return fields.length ? t('flow.why_changed', '{fields} changed{by, select, yes {, by {who}} other {}}.', { fields: list(fields), by: who ? 'yes' : 'no', who }) : t('flow.why_made', 'It was made{by, select, yes {, by {who}} other {}}.', { by: who ? 'yes' : 'no', who });
   }
-  /** A run step by step, one line for each of the flow's steps, as its dots and the rail number them. */
   protected trace(r: Run) {
     return Array.from({ length: r.step_count }, (_, i) => {
       const done = r.steps.filter(d => d.step === i);
       return { done, bad: done.some(d => !!d.error), skip: done.some(d => !!d.did?.startsWith('Skipped')) };
     });
   }
-  /** What a step did, with a time it names written as people write one. */
   protected did(d: Done) { return d.held !== undefined ? t('flow.stopped_here', 'Stopped here') : (d.did ?? '').replace(/\d{4}-\d\d-\d\dT[\d:]+Z/, at => when(at)); }
-  /** The step a failed run stopped at, opened, with the run's sentence on it. */
   protected fix(r: Run) {
     this.tab.set('steps');
     this.open.set(r.next_step);
@@ -994,12 +930,10 @@ export class SetupFlow {
   }
 }
 
-/** A value written the one way, its keys in order, to tell whether two are the same. */
 function canon(v: unknown): string {
   return JSON.stringify(v, (_, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a.localeCompare(b))) : x));
 }
 
-/** A flow as it is saved and compared: nothing empty that the server would leave out. */
 function clean(s: FlowSpec): FlowSpec {
   const tidy = (st: Step): Step => Object.fromEntries(Object.entries(st).filter(([, v]) => v !== undefined && v !== '' && v !== false && v !== 0 && !(typeof v === 'object' && v !== null && !Object.keys(v).length))) as unknown as Step;
   const kept = (v: unknown) => v !== undefined && v !== '' && v !== 0 && v !== false && !(Array.isArray(v) && !v.length);

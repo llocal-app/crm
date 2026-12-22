@@ -23,12 +23,6 @@ import { State } from '../marks/state';
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-/**
- * A list of any object's records: its views (All, Mine, Recently viewed, the saved ones),
- * the filters in force as chips, the table or the board, and the dark bar that rises when
- * rows are ticked. What differs from the saved view is in the address, so a changed list can
- * be linked to, and "Save changes" keeps it as a view.
- */
 @Component({
   selector: 'app-list',
   styleUrl: './list.css',
@@ -103,14 +97,12 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
                   <option value="" [selected]="!sortPicked()">{{ t('list.sort_view', 'The view’s own order') }}</option>
                   @for (f of sortable(); track f.name) {<option [value]="f.name" [selected]="f.name === sortField()">{{ f.label }}</option>}
                 </select>
-                <!-- Its room is kept while the view sorts its own way, so nothing in the sheet moves when a field is picked. -->
                 <div class="seg wide" role="radiogroup" [attr.aria-label]="t('list.order', 'Order')" [style.opacity]="sortPicked() ? null : 0" [attr.inert]="sortPicked() ? null : ''">
                   <button type="button" role="radio" [class.on]="!sortDown()" [attr.aria-checked]="!sortDown()" (click)="sortTo(sortField(), false)">{{ ways(sortField())[0] }}</button>
                   <button type="button" role="radio" [class.on]="sortDown()" [attr.aria-checked]="sortDown()" (click)="sortTo(sortField(), true)">{{ ways(sortField())[1] }}</button>
                 </div>
               </div>
             }
-            <!-- On a phone the rows have no columns to arrange, and the export is here. -->
             @if (!board()) {<div class="fsheet-x"><ng-container *ngTemplateOutlet="exportT" /></div>}
             <div class="pop-f"><button type="button" class="btn quiet" (click)="fsheet.close(false); editing.set(undefined); adder.show(fg)"><app-i m="add" [s]="16" />{{ t('list.add_filter', 'Add filter') }}</button><span class="grow"></span><button type="button" class="btn" (click)="fsheet.close()">{{ t('common.done', 'Done') }}</button></div>
           </app-pop>
@@ -127,7 +119,6 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
           </app-pop>
           <ng-template #exportT>
             @if (state() === 'failed' || totals()?.count === 0 && !totals()?.uncounted) {
-              <!-- Nothing to write: no export is offered until there is. -->
             } @else if (totals()?.uncounted || !totals()) {
               <button type="button" class="btn quiet sm" [attr.aria-label]="t('list.export', 'Export to CSV')" [title]="t('list.export', 'Export to CSV')" [disabled]="exporting()" (click)="export()"><app-i m="export" [s]="18" />{{ t('list.export_as_csv', 'Export as CSV') }}</button>
             } @else {
@@ -270,7 +261,6 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
   `,
 })
 export class List {
-  /** From the address: the object, and what differs from the saved view. */
   readonly object = input.required<string>();
   readonly view = input<string>();
   readonly as = input<string>();
@@ -291,21 +281,17 @@ export class List {
   protected readonly none = new Set<number>();
   private readonly end = viewChild<ElementRef<HTMLElement>>('end');
   protected readonly fsheetPop = viewChild<Pop>('fsheet');
-  /** The table's head is being arranged: each column can be taken off where it stands, and another added at its end. */
   protected readonly arranging = signal(false);
-  /** Another view's rows are being read: the ones on screen stay, faded, until they come. */
   protected readonly reading = signal(false);
 
   protected readonly o = computed(() => { const o = this.api.object(this.object()); return o?.views?.length ? o : undefined; });
   private readonly views = computed(() => (this.o()?.views ?? []).filter(v => v.layout !== 'board' && !(this.api.cat()?.alone && v.scope === 'mine' && v.is_standard)));
   protected readonly current = computed(() => this.views().find(v => String(v.id) === this.view()) ?? this.views().find(v => String(v.id) === this.remembered()) ?? this.views()[0]);
-  /** The standard views, the one open, then the rest under "more". */
   protected readonly shown = computed(() => this.views().filter((v, i) => v.is_standard || v.id === this.current()?.id || i < 4));
   protected readonly folded = computed(() => this.views().filter(v => !this.shown().includes(v)));
 
   protected readonly filters = computed<Filter[]>(() => (this.f() != null ? JSON.parse(this.f()!) : (this.current()?.filters ?? [])));
   protected readonly inScope = computed(() => this.scope() ?? this.current()?.scope ?? 'all');
-  /** Whose records a view holds, on its face, as Salesforce's own words for it: a saved view's always, a standard view's once it was changed. Pressed, it offers the others. */
   protected readonly whose = computed(() => {
     const s = this.inScope(), v = this.current();
     return this.api.cat()?.alone || !['all', 'mine', 'my_teams'].includes(s) || (v?.is_standard && s === v.scope) ? undefined : s;
@@ -322,33 +308,23 @@ export class List {
     const v = this.current();
     return !!v && ((this.f() != null && !same(this.filters(), v.filters)) || (this.scope() != null && this.scope() !== v.scope) || (this.s() != null && !same(this.sort(), v.sort)) || (this.cols() != null && !same(this.cols()!.split(','), v.columns)));
   });
-  /** The filters in force, in words: what an empty list has nothing of. */
-  /** A new object with nothing in it yet: nothing to filter, choose columns of or export. */
   protected readonly bare = computed(() => this.state() === 'ready' && !this.rows().length && !this.narrowed() && !this.board());
   protected readonly narrowed = computed(() => this.filters().length > 0 || this.inScope() !== 'all' || !!this.q());
-  /** What a board's columns are: the object's stage, or its status. */
   protected readonly groupBy = computed(() => this.o()?.views?.find(v => v.board_field)?.board_field ?? this.o()?.fields.find(f => f.type === 'stage')?.name);
   protected readonly board = computed(() => !!this.groupBy() && (this.as() ?? this.layout()) === 'board');
   protected readonly sums = computed(() => this.columns().filter(f => this.api.kind(f) === 'currency').map(f => f.name));
   protected readonly owner = computed(() => this.o()?.fields.find(f => f.name === 'owner_id'));
-  /** The fields that could be columns and are not. */
   protected readonly unshown = computed(() => filterable(this.api, this.o()!, this.columnNames()).filter(f => !this.columnNames().includes(f.name) && !f.name.startsWith(this.api.cat()?.alone ? 'owner_' : 'owner_team')));
   protected readonly changeable = computed(() => this.o()!.fields.filter(f => this.api.editable(this.o()!, f) && !f.is_name && !['long_text', 'rich_text'].includes(f.type) && !f.name.startsWith('has_manual_')));
-  /** A phone's width: the filter glyph opens the sheet that holds the filters and the sort. */
   protected readonly phone = signal(this.api.browser && matchMedia('(max-width: 639.98px)').matches);
-  /** Records that close (deals, cases) offer their open ones in one press, while no filter already says open or closed: neither open or closed itself, nor stages that are all open. One thing is said once. */
   protected readonly openable = computed(() => !!this.o()?.fields.some(f => f.name === 'is_closed') && !this.filters().some(f => f.field === 'is_closed' ||
     (this.o()!.fields.find(x => x.name === f.field)?.type === 'stage' && ['=', 'in'].includes(f.op) && [f.value].flat().every(id => !['won', 'lost', 'solved', 'closed'].includes(this.api.stage(+id)?.category ?? 'won')))));
-  /** Open only is a switch, drawn off: pressed, the closed records go, and the stage's chip that says Open stands in its place. */
   protected onlyOpen() { this.go({ f: [...this.filters(), { field: 'is_closed', op: '=', value: false }] }); }
-  /** On a phone, where there is no table head to press: the list's sort, picked from its columns. */
   protected readonly sortField = computed(() => this.sort()[0]?.replace(/^-/, '') ?? '');
   protected readonly sortDown = computed(() => !!this.sort()[0]?.startsWith('-'));
   protected readonly sortable = computed(() => this.columns().filter(f => !['long_text', 'rich_text', 'multi_picklist'].includes(f.type)));
-  /** The order is one the sheet offers: a view's own order on a field it does not show is "the view's own", with no way to turn. */
   protected readonly sortPicked = computed(() => this.sortable().some(f => f.name === this.sortField()));
   protected sortTo(field: string, down: boolean) { this.go({ s: field ? [(down ? '-' : '') + field] : [] }); }
-  /** The two ways a field sorts, in words that fit it. */
   protected ways(name: string): [string, string] {
     const field = this.o()!.fields.find(f => f.name === name), kind = field ? this.api.kind(field) : '';
     if (['currency', 'number', 'percent'].includes(kind)) return [t('list.small_first', 'Smallest first'), t('list.large_first', 'Largest first')];
@@ -357,7 +333,6 @@ export class List {
   }
 
   protected readonly query = computed(() => ({ scope: this.inScope(), filters: this.filters().map(({ field, op, value }) => ({ field, op, value })), sort: this.sort(), q: this.q() || undefined }));
-  /** An object with more than one pipeline: its board shows one, chosen before the filters and remembered on this device. */
   protected readonly pipes = computed(() => (this.api.cat()?.pipelines ?? []).filter(p => p.object === this.object() && p.is_active));
   private readonly pipeId = signal('');
   protected readonly pipe = computed(() => this.pipes().find(p => String(p.id) === this.pipeId()) ?? this.api.pipeline(this.object()));
@@ -372,7 +347,6 @@ export class List {
   protected readonly totals = signal<Totals | undefined>(undefined);
   protected readonly state = signal<'loading' | 'ready' | 'failed'>('loading');
   protected readonly problem = signal('');
-  /** The server could not answer the list as asked (too many matches to work out in time): narrowing it is what works. */
   protected readonly asked400 = signal(false);
   protected readonly paging = signal(false);
   protected readonly selected = signal(new Set<number>());
@@ -400,17 +374,14 @@ export class List {
     return f ? this.rows().filter(r => this.selected().has(r['id'])).reduce((sum, r) => sum + (r[f] ?? 0), 0) : null;
   });
 
-  /** The filter whose chip was pressed, open to be changed. */
   protected readonly editing = signal<number | undefined>(undefined);
   private readonly adderPop = viewChild<Pop>('adder');
   protected edit(at: number, from: HTMLElement) {
     this.editing.set(at);
-    // On a phone the chip stands in the filters' sheet: the filter opens in place of it.
     if (this.phone()) this.fsheetPop()?.close(false);
     this.adderPop()!.show(this.phone() ? this.fglyph()!.nativeElement : from);
   }
   private readonly fglyph = viewChild<ElementRef<HTMLElement>>('fg');
-  /** A filter changed: it takes the place of what it said. */
   protected swap(at: number, to: Filter[]) {
     const f = this.filters();
     this.go({ f: [...f.slice(0, at), ...to, ...f.slice(at + 1)] });
@@ -418,7 +389,6 @@ export class List {
 
   protected readonly chips = computed(() => {
     const o = this.o()!, chips: { label: string; value: string; remove: () => void; at?: number }[] = [];
-    // Recently viewed, where it is not the lit view, is said as a chip; whose records the rest are is the Whose chip's.
     if (this.inScope() === 'recent' && this.current()?.scope !== 'recent') chips.push({ label: t('list.opened', 'Opened'), value: t('list.lately', 'lately'), remove: () => this.go({ scope: 'all' }) });
     this.filters().forEach((f, i) => {
       const [label, said] = words(this.api, o, f);
@@ -431,7 +401,6 @@ export class List {
   });
 
   constructor() {
-    // The object's own last view and layout are where it opens next time.
     effect(() => {
       const object = this.object();
       untracked(() => {
@@ -441,7 +410,6 @@ export class List {
         this.selected.set(this.none);
       });
     });
-    // The view shown is in sight in its strip, which slides on a phone: one just saved is at its end.
     afterRenderEffect(() => {
       if (this.current()) document.querySelector('.views a.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     });
@@ -454,7 +422,6 @@ export class List {
       this.query(); this.asked();
       untracked(() => this.load());
     });
-    // A lookup in a saved filter is kept as its id: its name is read once, for the chip.
     effect(() => {
       const o = this.o();
       for (const f of o ? this.filters() : []) {
@@ -465,7 +432,6 @@ export class List {
         }
       }
     });
-    // More rows arrive as the end of the list nears, before it is reached.
     effect(onCleanup => {
       const end = this.end()?.nativeElement;
       if (!end) return;
@@ -473,7 +439,6 @@ export class List {
       near.observe(end);
       onCleanup(() => near.disconnect());
     });
-    // What someone else changed shows without a reload: the rows are read again, and theirs tints.
     const live = again(() => this.load(true));
     const stop = this.api.onChange((object, id) => {
       if (object !== this.object() && object !== '*') return;
@@ -487,18 +452,14 @@ export class List {
     effect(onCleanup => onCleanup(stop));
   }
 
-  /** Reads the first rows and the foot. The rows on screen stay until the new ones arrive, so nothing flashes. */
   protected async load(quiet = false) {
     const o = this.o()!, mine = ++this.loads, key = o.name;
     if (key !== this.loaded) { this.rows.set([]); this.totals.set(undefined); this.state.set('loading'); }
     else if (!quiet) this.reading.set(true);
     const q = { ...this.query(), fields: this.asked() };
     try {
-      // Money in the foot is what is still open, where records close: won and lost are not added to it.
       const closes = !!o.fields.some(f => f.name === 'is_closed') && !q.filters.some(f => f.field === 'is_closed');
-      // Counting every match may take longer than a read is given: the first rows are shown anyway, and no total is printed.
       const counted = (t: Promise<Totals>): Promise<Totals> => t.catch(e => (refusal(e).status === 400 ? { count: 0, uncounted: true } : Promise.reject(e)));
-      // Read again quietly, as many rows as were scrolled into view are read again, a page at a time.
       const want = quiet ? Math.max(50, this.rows().length) : 50;
       // A read that runs out of time in the order asked for is asked again in the order rows are kept, which never has to read them all: the first found show.
       const read = (x: typeof q, limit: number) => this.api.list(o.name, { ...x, limit }).catch(e => (refusal(e).status === 400 && !quiet ? this.api.list(o.name, { ...x, sort: ['id'], limit: 50 }) : Promise.reject(e)));
@@ -548,7 +509,6 @@ export class List {
     }
   }
 
-  /** Changes what the address says of this list; the list follows the address. */
   protected go(change: { view?: number; as?: string; f?: Filter[]; scope?: string; s?: string[]; cols?: string[]; q?: string }) {
     const v = this.current();
     if (change.as) { localStorage.setItem(`${app.id}.as.${this.object()}`, change.as); this.layout.set(change.as); }
@@ -578,7 +538,6 @@ export class List {
     this.go({ s: now === field ? ['-' + field] : now === '-' + field ? [] : [field] });
   }
 
-  /** A view's columns as it shows them: one person owns everything, and everything in "Mine" is yours, so the owner is not said on every row unless it is asked for. */
   private shownOf(v?: View) {
     return (v?.columns ?? []).filter(n => !(n.startsWith('owner_') && (this.api.cat()?.alone || this.inScope() === 'mine')));
   }
@@ -597,7 +556,6 @@ export class List {
     return !!v && !v.is_standard && (v.is_mine || !!this.api.me()?.is_admin);
   }
 
-  /** The name it offers is chosen when the box is first reached, so what is typed replaces it. */
   private offered = false;
   protected named(box: HTMLInputElement) {
     if (this.offered) { box.value = this.viewName(); box.select(); }
@@ -610,7 +568,6 @@ export class List {
     this.saveError.set('');
   }
 
-  /** What the view is now, as it would be saved. */
   private shape(v: View) {
     return { scope: this.inScope(), filters: this.query().filters, columns: this.cols() != null ? this.cols()!.split(',') : v.columns, sort: this.sort(), layout: 'table' };
   }
@@ -627,7 +584,6 @@ export class List {
     }
   }
 
-  /** Save: the change is kept in the view it was made from. */
   protected readonly savingNow = signal(false);
   protected async saveNow() {
     const v = this.current()!;
@@ -649,7 +605,6 @@ export class List {
     if (v.id === this.current()?.id) this.pick(this.views()[0]);
   }
 
-  /** Every ticked row changes at once on screen; if the server refuses, they go back and a toast says why. */
   protected async change(values: Rec) {
     const ids = [...this.selected()], before = this.rows();
     this.rows.update(rows => rows.map(r => (this.selected().has(r['id']) ? { ...r, ...values, ...Object.fromEntries(Object.entries(this.held()).filter(([k]) => k.includes('.'))) } : r)));
@@ -657,7 +612,6 @@ export class List {
       await this.api.bulk(this.object(), ids, { values });
       this.selected.set(this.none);
       await this.load(true);
-      // Handed to someone whose records this person cannot read, they leave the list: the toast says where they went.
       const o = this.o()!, gone = ids.filter(id => !this.rows().some(r => r['id'] === id)), to = this.held()['owner_id.name'];
       const was = new Map(before.filter(r => ids.includes(r['id'])).map(r => [r['id'] as number, Object.fromEntries(Object.keys(values).map(k => [k, r[k]]))]));
       const undo = async () => { await Promise.all([...was].map(([id, old]) => this.api.change(o.name, id, old, values))); this.load(true); };
@@ -688,7 +642,6 @@ export class List {
     }
   }
 
-  /** The whole view, not the page on screen, as a CSV file: the columns shown, written as a spreadsheet reads them. */
   protected async export() {
     const o = this.o()!, columns = this.columns();
     this.exporting.set(true);

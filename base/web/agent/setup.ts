@@ -11,18 +11,11 @@ import { llocalPeople } from '../setup/people';
 import { pieces } from '../../mail-api';
 import { Toasts } from '../../ui';
 
-/** Where each step is done by hand: a screen of the CRM's, and for the team llocal's People page. */
 const byHand: Record<AgentStep['key'], { link: string[]; query?: Record<string, string> }> = {
   data: { link: ['/setup/import'] }, mail: { link: ['/setup/connections'] }, chat: { link: ['/setup/connections'] },
   zoom: { link: ['/setup/connections'], query: { guide: 'zoom' } }, team: { link: [] },
 };
 
-/**
- * Bring your agent: the line to paste into any AI agent, which then sets the CRM up in the
- * person's own browser with the skills the CRM serves; and the checklist, which ticks itself
- * from what the CRM knows as the agent works. Each step has its own line, and "Do it yourself",
- * the same steps on the CRM's own screens.
- */
 @Component({
   selector: 'app-setup-agent',
   styleUrls: ['./agent.css'],
@@ -104,7 +97,6 @@ export class SetupAgent {
   protected readonly a = this.agent.got;
   protected readonly all = computed(() => line('all', this.a()!));
   protected readonly done = computed(() => this.a()!.steps.filter(s => s.done).length);
-  /** The steps that ticked while the page was open: their mark arrives, and the person is told. */
   protected readonly just = signal<string[]>([]);
 
   constructor() {
@@ -121,7 +113,6 @@ export class SetupAgent {
         if (this.a()) was = now;
       });
     read();
-    // It ticks as the agent works: whatever changed, a moment later.
     const every = setInterval(() => !document.hidden && read(), 10_000);
     const stop = this.api.onChange(object => (object === 'connection' || object === '*') && read());
     inject(DestroyRef).onDestroy(() => (clearInterval(every), stop()));

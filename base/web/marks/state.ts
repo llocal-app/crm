@@ -1,13 +1,6 @@
 import { Component, ViewEncapsulation, input } from '@angular/core';
 import { Glyph, Meaning } from './marks';
 
-/**
- * Every empty, failed or refused state in the app, drawn one way: a tinted tile with its glyph,
- * one line, and at most one action, inside the content's own card (`flat` when it already
- * stands in one). A failure's tile is red, the one red; everything else is at rest.
- *
- *   <app-state m="failed" tone="bad" line="Tasks didn’t load."><button class="btn">Try again</button></app-state>
- */
 @Component({
   selector: 'app-state',
   styleUrl: './state.css',

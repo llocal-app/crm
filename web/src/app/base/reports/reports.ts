@@ -4,7 +4,6 @@ import { Api, refusal } from '../api';
 import { Glyph, Tile, hueOf } from '../marks/marks';
 import { ChartKind, ReportsApi, Saved, chosen } from './api';
 
-/** A chart's kind as a small picture: what a report will look like, before it is opened. */
 @Component({
   selector: 'app-mini',
   host: { class: 'mini', '[class.hued]': 'hue() != null', '[style.--h]': 'hue()', 'aria-hidden': 'true' },
@@ -24,17 +23,12 @@ import { ChartKind, ReportsApi, Saved, chosen } from './api';
 })
 export class Mini {
   readonly kind = input.required<ChartKind>();
-  /** The object it is of: one of the six with a hue of its own draws in it. */
   readonly object = input('');
   protected readonly hue = computed(() => hueOf(this.object()));
 }
 
 type Load = { state: 'loading' } | { state: 'ready'; reports: Saved[] } | { state: 'failed'; said: string };
 
-/**
- * Reports: the person's own, then each shared folder's, every report a small picture of what
- * it draws, its name and what it is of. The ready-made ones are here from the first day.
- */
 @Component({
   selector: 'app-reports',
   imports: [Glyph, Mini, RouterLink, Tile],
@@ -82,7 +76,6 @@ export class Reports {
   protected readonly typed = signal('');
   protected readonly said = computed(() => (this.load().state === 'failed' ? (this.load() as { said: string }).said : ''));
 
-  /** The person's own first, then each folder in turn; a folder nothing matches is left out. */
   protected readonly groups = computed(() => {
     const l = this.load(), q = this.typed().trim().toLowerCase();
     if (l.state !== 'ready') return [];
@@ -105,14 +98,12 @@ export class Reports {
     }
   }
 
-  /** The chart a report draws: its own choice, or what its shape asks for (a line where its rows are days). */
   protected kindOf(r: Saved): ChartKind {
     const d = r.definition, first = d.rows?.[0] ? this.reports.field(d, d.rows[0].field) : undefined;
     if (!d.chart && first && ['date', 'datetime'].includes(this.api.kind(first.field)) && d.rows![0].by !== 'age') return 'line';
     return chosen(d, undefined, this.api);
   }
 
-  /** What a report is of: its object, and the one beside it. */
   protected about(r: Saved) {
     const d = r.definition, o = this.api.object(d.object)?.plural_label ?? (d.object.charAt(0).toUpperCase() + d.object.slice(1) + 's').replace('ys', 'ies');
     const beside = d.with === 'history' ? 'time in each stage' : this.reports.beside(d)?.label.toLowerCase();

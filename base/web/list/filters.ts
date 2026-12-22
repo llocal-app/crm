@@ -5,7 +5,6 @@ import { collate, fullDay, lower, num } from '../format';
 import { InputOf } from '../form/input';
 import { Glyph } from '../marks/marks';
 
-/** The spans of days a filter or a period can name, as the server knows them, each with what it is called. */
 const spanWords: Record<string, () => string> = {
   today: () => t('span.today', 'Today'), this_week: () => t('span.this_week', 'This week'), this_month: () => t('span.this_month', 'This month'),
   next_month: () => t('span.next_month', 'Next month'), last_month: () => t('span.last_month', 'Last month'),
@@ -17,28 +16,21 @@ const spanWords: Record<string, () => string> = {
   this_calendar_quarter: () => t('span.this_calendar_quarter', 'This calendar quarter'), next_calendar_quarter: () => t('span.next_calendar_quarter', 'Next calendar quarter'),
   last_calendar_quarter: () => t('span.last_calendar_quarter', 'Last calendar quarter'), this_calendar_year: () => t('span.this_calendar_year', 'This calendar year'), last_calendar_year: () => t('span.last_calendar_year', 'Last calendar year'),
 };
-/** Whether the company's year starts in another month than January: then its quarters and years are not the calendar's. */
 const fiscal = (api: Api) => api.cat()!.company.fiscal_year_month !== 1;
-/** A span said as the company's year has it: a quarter and a year are the company's, called fiscal where they are not the calendar's. */
 export function spanSaid(api: Api, token: string): string {
   return spanWords[fiscal(api) && /^(this|next|last)_(quarter|year)$/.test(token) ? token.replace('_', '_fiscal_') : token]?.() ?? token;
 }
-/** The spans a day can be filtered by: the calendar's quarters and year beside the company's, where the two differ. */
 export function spansOf(api: Api): string[] {
   const also = (...tokens: string[]) => (fiscal(api) ? tokens : []);
   return ['today', 'this_week', 'last_week', 'this_month', 'last_month', 'this_quarter', ...also('this_calendar_quarter'), 'last_quarter', ...also('last_calendar_quarter'),
     'this_year', ...also('this_calendar_year'), 'last_year', 'next_month', 'next_quarter'];
 }
-/** How a number filter compares: more than, less than, at least, at most, between two, or equal. */
 type Compare = 'gt' | 'lt' | 'ge' | 'le' | 'between' | 'eq';
-/** So many days back from today, as the server counts them: last_30_days. */
 const daysBack = (v: unknown) => /^last_(\d+)_days$/.exec(String(v))?.[1];
 
-/** A filter in a few words, as its chip reads: the field, then what it must be. */
 export function words(api: Api, o: Obj, f: Filter): [string, string] {
   const field = o.fields.find(x => x.name === f.field);
   if (!field) return [f.field, String(f.value ?? '')];
-  // Where a status is itself called Open (a case's), not yet closed is said so, never as that status.
   if (f.field === 'is_closed') return [o.fields.find(x => x.type === 'stage')?.label ?? 'Stage', truthy(f.value) === (f.op === '=') ? 'Closed' : api.pipeline(o.name)?.stages.some(s => s.name === 'Open') ? t('filters.not_closed', 'Not closed') : 'Open'];
   const kind = api.kind(field);
   const one = (v: any): string => {
@@ -73,19 +65,11 @@ export function words(api: Api, o: Obj, f: Filter): [string, string] {
 }
 const truthy = (v: any) => v === true || v === 1 || v === '1' || v === 'true';
 
-/** The fields a list can be narrowed by: what can be compared, the list's own columns first. */
 export function filterable(api: Api, o: Obj, columns: string[]): Field[] {
   const ok = o.fields.filter(f => !['long_text', 'rich_text'].includes(api.kind(f)) && !f.name.startsWith('has_manual_') && f.name !== 'last_activity_date');
   return [...columns.flatMap(c => ok.filter(f => f.name === c)), ...ok.filter(f => !columns.includes(f.name))];
 }
 
-/**
- * Adding a filter: pick a field, then say what it must be, in the way its type has. A day is
- * a named span or a range of two days; a number is at least and at most; a picklist is any
- * of the values ticked.
- *
- *   <app-filter-add [object]="o" [columns]="cols" (add)="filters.push(...$event)" />
- */
 @Component({
   selector: 'app-filter-add',
   imports: [Glyph, InputOf],
@@ -102,7 +86,6 @@ export function filterable(api: Api, o: Obj, columns: string[]): Field[] {
             </div>
           }
           @case ('range') {
-            <!-- How it compares, in words: a number is more or less than one, at least or at most one, between two, or one exactly. -->
             <div class="fadd-ago fadd-cmp" role="radiogroup" [attr.aria-label]="t('filters.compare', 'How it compares')">
               @for (c of compares; track c[0]) {<button type="button" role="radio" class="fadd-opt" [class.on]="cmp() === c[0]" [attr.aria-checked]="cmp() === c[0]" (click)="cmp.set(c[0])">{{ c[1]() }}</button>}
             </div>
@@ -154,7 +137,6 @@ export function filterable(api: Api, o: Obj, columns: string[]): Field[] {
     } @else {
       <div class="fadd">
         <input class="in fadd-q" [placeholder]="t('filters.find_any', 'Find any field')" aria-label="Find a field to filter by" autofocus #q (input)="typed.set(q.value)" (keydown.enter)="$event.preventDefault(); offered()[0] && choose(offered()[0].field, offered()[0].of, offered()[0].prefix)" />
-        <!-- Every field of the object can be a filter: the list's columns first, then every other field, A to Z. Enter takes the first that matches. -->
         <div class="fadd-list tall" role="listbox">
           @for (x of offered(); track x.name) {
             @if (x.head) {<p class="fadd-hd" role="presentation">{{ x.head }}</p>}
@@ -167,11 +149,9 @@ export function filterable(api: Api, o: Obj, columns: string[]): Field[] {
 })
 export class FilterAdd implements OnInit {
   readonly object = input.required<Obj>();
-  /** A filter in force, opened to be changed: its field is chosen and what it says filled in. */
   readonly editing = input<Filter>();
   protected readonly t = t;
   readonly columns = input<string[]>([]);
-  /** The one object beside a report's own, whose fields are offered after its own, by its prefix ("account_id."). */
   readonly beside = input<{ object: Obj; label: string; prefix: string } | undefined>();
   readonly add = output<Filter[]>();
   protected readonly api = inject(Api);
@@ -186,7 +166,6 @@ export class FilterAdd implements OnInit {
   protected readonly least = signal('');
   protected readonly most = signal('');
   protected readonly held = signal<Rec>({});
-  /** Counting days back from today: within the last so many, or more than so many ago. */
   protected readonly agoWays = ['within', 'over'] as const;
   protected readonly ago = signal<'within' | 'over' | undefined>(undefined);
   protected readonly back = signal('30');
@@ -203,7 +182,6 @@ export class FilterAdd implements OnInit {
     const found = [...own, ...more].filter(x => x.label.toLowerCase().includes(q));
     return q ? found.map(x => ({ ...x, head: '' })) : found;
   });
-  /** How a number compares, each in words, and the operators each writes. */
   protected readonly compares: [Compare, () => string][] = [['gt', () => t('filters.cmp_more', 'More than')], ['lt', () => t('filters.cmp_less', 'Less than')], ['ge', () => t('filters.cmp_least', 'At least')],
     ['le', () => t('filters.cmp_most', 'At most')], ['between', () => t('filters.cmp_between', 'Between')], ['eq', () => t('filters.cmp_equals', 'Equals')]];
   protected readonly cmp = signal<Compare>('ge');
@@ -219,7 +197,6 @@ export class FilterAdd implements OnInit {
   protected readonly ready = computed(() => (this.way() === 'pick' ? this.picked().length > 0 : this.way() === 'lookup' ? this.held()[this.field()!.name] != null : this.way() === 'days' && this.ago() ? +this.back() >= 1
     : this.way() === 'range' ? !!this.least().trim() && (this.cmp() !== 'between' || !!this.most().trim()) : !!(this.least().trim() || this.most().trim())));
 
-  /** A field's name as the report writes it: its own, or with the prefix of the object beside. */
   protected named(f: Field) { return this.prefix() + f.name; }
 
   protected choose(f: Field, of = this.object(), prefix = '') {
@@ -238,13 +215,10 @@ export class FilterAdd implements OnInit {
   ngOnInit() {
     const f = this.editing(), b = this.beside();
     if (!f) return;
-    // A field of the object beside a report's own is named with its prefix.
     const beside = !!b && f.field.startsWith(b.prefix), o = beside ? b!.object : this.object(), name = beside ? f.field.slice(b!.prefix.length) : f.field;
-    // Open or closed is said of the stage: changing it picks stages.
     const field = name === 'is_closed' ? o.fields.find(x => x.type === 'stage') : o.fields.find(x => x.name === name);
     if (!field) return;
     this.choose(field, o, beside ? b!.prefix : '');
-    // Open or closed is the stages that are: they stand ticked, to be narrowed.
     if (f.field === 'is_closed') return this.picked.set(this.choices().filter(c => (this.api.stage(c.value)?.category === 'open') === (truthy(f.value) !== (f.op === '='))).map(c => c.value));
     const v = f.value;
     if (f.op === 'in') this.picked.set(v);
@@ -256,7 +230,6 @@ export class FilterAdd implements OnInit {
     else if (f.op !== 'blank' && f.op !== 'not_blank' && !(this.way() === 'days' && f.op === '=')) this.least.set(this.typed1(field, v));
   }
 
-  /** A value as its box shows it: money in whole units. */
   private typed1(f: Field, v: any) { return String(this.api.kind(f) === 'currency' ? this.api.fromMinor(v) : v); }
 
   protected tick(v: any) {

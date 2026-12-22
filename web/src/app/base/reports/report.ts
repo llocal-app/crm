@@ -16,19 +16,12 @@ type Load = { state: 'loading' } | { state: 'ready'; value: Answer } | { state: 
 type Well = 'rows' | 'across' | 'values' | 'columns';
 interface Offered { name: string; field: Field; label: string; from: string }
 
-/** Each kind of chart: what it is called and the glyph that stands for it. */
 export const kinds: [ChartKind, string, Meaning][] = [
   ['number', 'One number', 'chart-number'], ['bars', 'Bars', 'chart-bars'], ['stacked', 'Stacked bars', 'chart-columns'], ['line', 'A line over time', 'chart-line'],
   ['ring', 'A ring', 'chart-share'], ['funnel', 'A funnel', 'chart-funnel'], ['table', 'A table', 'chart-table'],
 ];
 const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
-/**
- * A report: its question as a sentence of chips, the chart its shape chose (the others one
- * press away), and its figures as a table whose groups open onto their records. Beside it
- * on a computer, and behind Edit on a phone, the builder: fields dragged or pressed into
- * Rows, Across, Values and Show, the picture redrawn at each change from the newest records.
- */
 @Component({
   selector: 'app-report',
   imports: [Chart, Count, Dialog, Face, FilterAdd, Glyph, Hidden, NgTemplateOutlet, Pop, ReportRows, RouterLink, Tile],
@@ -185,7 +178,6 @@ const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 
               </div>
             </div>
           </app-pop>
-          <!-- The finder stays at the foot of the panel while it is scrolled above; pressed, the panel scrolls to the fields under it. -->
           <div class="rp-palh hide-phone">
             <h3>Fields <span class="meta">drag one in</span></h3>
             <input class="in fadd-q" placeholder="Find a field" aria-label="Find a field to drag" #pq (focus)="bp.scrollTop = bp.scrollHeight" (input)="palette.set(pq.value)" />
@@ -282,7 +274,6 @@ const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 
                 <section class="card rp-table" aria-label="Figures">
                   @if (kind() === 'table') {
                     <div class="rp-kpad"><ng-container *ngTemplateOutlet="kindRow" /></div>
-                    <!-- A table across a field, and a table on a phone, show one figure: the others are a press away here, as over a chart. -->
                     <div class="rp-ch"><h2>{{ o?.plural_label ?? d.object }}</h2>@if (a.values.length > 1) {<div class="seg rp-figs" [class.only-phone]="!a.columns" role="tablist" aria-label="Which figure">@for (v of a.values; track $index) {<button type="button" role="tab" [class.on]="fig() === $index" [attr.aria-selected]="fig() === $index" (click)="fig.set($index)">{{ v.label }}</button>}</div>}</div>
                   }
                   @if (a.levels.length) {
@@ -388,7 +379,6 @@ const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 
                   </p>
                 }
               </div>
-              <!-- Where it lands is said plainly: whether any mail goes decides what a person expects. -->
               <p class="rp-note"><app-i [m]="s.mail ? 'mail' : 'bell'" [s]="16" /><span>{{ s.mail ? t('report.lands_mail', 'In each person’s bell and their mail, with a link to the report.') : t('report.lands_bell', 'In each person’s bell, with a link to the report. No mail goes until a mailbox is connected.') }}</span></p>
               @if (wrong()) {<p class="field-error" role="alert">{{ wrong() }}</p>}
             </div>
@@ -410,7 +400,6 @@ const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 
 
       @if (drag(); as g) {@if (g.moved) {<span class="chip rp-drag" [style.left.px]="g.x" [style.top.px]="g.y" aria-hidden="true"><b>{{ g.label }}</b></span>}}
     }
-    <!-- A filter's chip: its body opens it to be changed, its cross takes it off. -->
             <ng-template #filterChip let-c let-pop="pop" let-d="d">
               <span class="chip fchip"><button type="button" class="fchip-b" #cb aria-haspopup="dialog" [attr.aria-label]="t('report.change_filter', 'Change the filter {label} {value}', { label: c.label, value: c.value })" (click)="openFilter(pop, cb, c.at)">{{ c.label }} <b>{{ c.value }}</b></button><button type="button" class="fchip-x" [attr.aria-label]="'Remove the filter ' + c.label + ' ' + c.value" [title]="t('list.remove_word', 'Remove')" (click)="change({ filters: without(d.filters ?? [], c.at) })"><app-i m="remove" [s]="12" [b]="true" /></button></span>
             </ng-template>
@@ -435,17 +424,14 @@ export class ReportPage {
   protected readonly num = num;
   protected readonly hours = Array.from({ length: 24 }, (_, i) => i);
   protected readonly every: ['day' | 'week' | 'month', string][] = [['day', 'Every day'], ['week', 'Every week'], ['month', 'Every month']];
-  /** Everyone is only an Admin's: anyone else reads all they may see, and the chip says so. */
   protected readonly scopes = computed<[string, string][]>(() => [['all', this.api.me()?.is_admin ? 'Everyone' : 'All I can see'], ['mine', 'Me'], ['my_teams', 'My teams']]);
   protected readonly wells: { key: Well; label: string; verb: string }[] = [
     { key: 'rows', label: 'Rows', verb: 'Group the rows by it' }, { key: 'across', label: 'Across', verb: 'Put it across' },
     { key: 'values', label: 'Values', verb: 'Add it up' }, { key: 'columns', label: 'Show', verb: 'Show it as a column' },
   ];
 
-  /** The address: /reports/<id> or /reports/new, with ?o=<object> to start from. */
   readonly id = input.required<string>();
   readonly o = input<string>();
-  /** Opened from a dashboard: its period (?p=this_quarter) and whose (?w=mine), which the report is read over until it is changed. */
   readonly p = input<string>();
   readonly w = input<string>();
 
@@ -457,7 +443,6 @@ export class ReportPage {
   protected readonly folders = signal<string[]>([]);
   protected readonly lost = signal('');
   protected readonly load = signal<Load>({ state: 'loading' });
-  /** Counted over every record, not the newest only, once asked. */
   protected readonly whole = signal(false);
   protected readonly editing = signal(false);
   protected readonly fig = signal(0);
@@ -468,7 +453,6 @@ export class ReportPage {
   protected readonly wrong = signal('');
   protected readonly asking = signal(false);
   protected readonly sending = signal<Sending | undefined>(undefined);
-  /** Who a report may be sent to: those who may open it. */
   protected readonly may = signal<number[]>([]);
   protected readonly t = t;
   protected readonly spanSaid = spanSaid;
@@ -479,7 +463,6 @@ export class ReportPage {
   protected readonly find = signal('');
   protected readonly palette = signal('');
   protected readonly tapped = signal<Offered | undefined>(undefined);
-  /** A field or a chip being dragged: where the pointer is, where it came from, and the well under it. */
   protected readonly drag = signal<{ name: string; label: string; x: number; y: number; sx: number; sy: number; moved: boolean; from?: Well; at?: number; over?: Well } | undefined>(undefined);
   private copying = false;
   private asked = 0;
@@ -487,7 +470,6 @@ export class ReportPage {
   private readonly adder = viewChild<Pop>('adder');
 
   protected readonly object = computed(() => (this.def() ? this.api.object(this.def()!.object) : undefined));
-  /** The kinds of chart the question can be drawn as: a funnel only for a flow through a path's stages. */
   protected readonly offeredKinds = computed(() => {
     const a = this.answer(), down = a?.levels[0]?.kind === 'date' && a.levels[0].by !== 'age';
     return kinds
@@ -495,7 +477,6 @@ export class ReportPage {
       .map(k => (k[0] === 'stacked' && !down ? ['stacked', k[1], 'chart-stacked'] : k) as [ChartKind, string, Meaning]);
   });
   protected readonly renaming = signal(-1);
-  /** The field a refusal names that the report reads and the catalog no longer has. */
   protected readonly gone = computed(() => (this.load().state === 'failed' ? (this.load() as { field?: string }).field : undefined));
   protected readonly orders = computed<[string, string][]>(() => {
     const d = this.def()!, a = this.answer(), group = this.reports.field(d, d.rows?.[0]?.field ?? '')?.label ?? 'Group', fig = a?.values[0]?.label ?? 'Count';
@@ -506,15 +487,12 @@ export class ReportPage {
   protected readonly answer = computed(() => (this.load().state === 'ready' ? (this.load() as { value: Answer }).value : undefined));
   protected readonly said = computed(() => (this.load().state === 'failed' ? (this.load() as { said: string }).said : ''));
   protected readonly status = computed(() => (this.load().state === 'failed' ? (this.load() as { status: number }).status : 0));
-  /** The report is not this person's to read, or reads a field hidden from them: there is nothing of it to build with. */
   protected readonly blocked = computed(() => this.status() === 403 || !!this.answer()?.hidden?.length);
   protected readonly slow = computed(() => this.said().startsWith('Too many matches') || this.said().includes('groups'));
   protected readonly dirty = computed(() => !!this.def() && (!this.saved() || JSON.stringify(this.def()) !== JSON.stringify(this.saved()!.definition)));
   protected readonly auto = computed(() => (this.def() ? chosen({ ...this.def()!, chart: '' }, this.answer(), this.api) : 'bars'));
   protected readonly kind = computed<ChartKind>(() => this.def()?.chart || this.auto());
-  /** The name of the kind pointed at, or else the one drawn, beside the row of kinds: what each glyph is. */
   protected readonly kindName = computed(() => kinds.find(k => k[0] === (this.pointed() ?? this.kind()))?.[1] ?? '');
-  /** The kind under the pointer or in focus: its name stands beside the row while it is, so no glyph waits on a tooltip. */
   protected readonly pointed = signal<ChartKind | undefined>(undefined);
   protected readonly people = computed(() => [...this.api.people()].map(([id, name]) => ({ id, name })).sort((a, b) => (a.id === this.api.me()?.id ? -1 : b.id === this.api.me()?.id ? 1 : a.name.localeCompare(b.name))));
   protected readonly whose = computed(() => this.scopes().find(s => s[0] === (this.def()?.scope || 'all'))![1]);
@@ -523,13 +501,11 @@ export class ReportPage {
     return (d?.filters ?? []).map((f, at) => ({ f, at })).filter(({ f }) => f.field !== b?.on).map(({ f, at }) => {
       const of = this.reports.field(d!, f.field);
       const [label, value] = o ? words(this.api, of && of.object !== o.name ? (this.api.object(of.object) ?? o) : o, { ...f, field: of?.field.name ?? f.field }) : [f.field, String(f.value ?? '')];
-      // A span of days the list's words lack ("last_90_days") reads as its own words.
       const said = f.value === 'now' ? (f.op.startsWith('<') ? 'before now' : 'after now') : /^[a-z]+(_[a-z0-9]+)+$/.test(value) ? value.replace(/_/g, ' ') : value;
       return { label: of && of.object !== o?.name ? of.label : label, value: said, at };
     });
   });
   protected readonly withLabel = computed(() => (this.def()?.with === 'history' ? 'time in each stage' : (this.reports.beside(this.def()!)?.label ?? this.def()?.with ?? '')));
-  /** The one object that can stand beside: what this one looks up to, what looks up to it, and its stays in each stage. */
   protected readonly related = computed(() => {
     const o = this.object();
     if (!o) return [];
@@ -537,7 +513,6 @@ export class ReportPage {
     const down = (o.related ?? []).filter(r => this.api.object(r.object)).map(r => ({ with: `${r.object}.${r.field}`, label: this.api.object(r.object)!.plural_label, object: r.object as string | undefined }));
     return [...up, ...down, ...(o.fields.some(f => f.type === 'stage') ? [{ with: 'history', label: 'Time in each stage', object: undefined }] : [])];
   });
-  /** Every field the report can name: its object's, then the one beside it. */
   private readonly all = computed<Offered[]>(() => {
     const d = this.def(), o = this.object();
     if (!d || !o) return [];
@@ -555,7 +530,6 @@ export class ReportPage {
       const id = this.id(), ready = !!this.api.cat();
       if (ready) untracked(() => this.open(id));
     });
-    // The picture follows the question: each change is asked again, of the newest records while it is being built.
     effect(() => {
       const d = this.def();
       this.whole();
@@ -594,28 +568,23 @@ export class ReportPage {
     this.def.set(structuredClone(s.definition));
   }
 
-  /** A new report of an object starts as its count, with the columns its list shows. */
   protected begin(object: string) {
     const o = this.api.object(object)!;
     this.editing.set(true);
     this.def.set({ object, columns: (o.views?.[0]?.columns ?? o.fields.map(f => f.name)).filter(c => !c.includes('.')).slice(0, 6), rows: [], values: [], filters: [] });
   }
 
-  /** A total over stages that end the path and stages still open would add what is won to what may be: it is not drawn. */
   protected mixed(a: Answer) { return a.levels[0]?.kind === 'stage' && a.rows.some(r => ['won', 'lost'].includes(r.tone ?? '')) && a.rows.some(r => !['won', 'lost'].includes(r.tone ?? '')); }
-  /** A group's figure as the table shows it: added to those before it where the report runs on. */
   protected shown(r: Bucket, i: number) {
     const a = this.answer()!;
     if (!this.def()?.running) return r.values[i];
     const at = a.rows.indexOf(r);
     return at < 0 ? r.values[i] : a.rows.slice(0, at + 1).reduce((s, x) => s + (Number(x.values[i]) || 0), 0);
   }
-  /** A group's count as the table shows it: with those before it, where the report runs on and the count is its figure. */
   protected shownCount(r: Bucket) {
     const a = this.answer()!;
     return this.def()?.running ? a.rows.slice(0, a.rows.indexOf(r) + 1).reduce((s, x) => s + x.count, 0) : r.count;
   }
-  /** What an empty well takes, shown as a chip that isn't there yet. */
   protected example(well: Well) {
     const o = this.object(), pick = (ok: (f: Field) => boolean) => o?.fields.find(ok)?.label;
     return { rows: pick(f => f.type === 'stage') ?? pick(f => f.type === 'picklist') ?? 'Owner', across: 'Owner', columns: pick(f => !!f.is_name) ?? 'Name', values: 'Count' }[well];
@@ -626,7 +595,6 @@ export class ReportPage {
     const d = this.def()!;
     this.change({ values: d.values!.map((x, at) => (at === i ? { ...x, label: label.trim() || undefined } : x)) });
   }
-  /** A field the catalog no longer has, taken out of every place the report names it. */
   protected strip(name: string) {
     const d = this.def()!, keep = (n?: string) => n !== name;
     this.change({ rows: (d.rows ?? []).filter(b => keep(b.field)), across: d.across && keep(d.across.field) ? d.across : undefined, values: (d.values ?? []).filter(v => keep(v.field) && keep(v.since)),
@@ -634,24 +602,16 @@ export class ReportPage {
   }
   protected noun(n: number) { const a = this.answer(); return plural(n, a?.noun[0] ?? 'record', a?.noun[1] ?? 'records'); }
   protected total(a: Answer) { return this.reports.headline(a, this.fig()); }
-  /** An average worked from fewer records than its row counts says how many: the rest had nothing to average (a case not answered yet). */
   protected of(c: Cell, i: number) { const n = c.of?.[i]; return n == null || this.def()?.running ? '' : t('report.avg_of', 'average of {n, number}', { n }); }
   protected cellText(c: Cell, a: Answer) { return a.values.length ? this.reports.figure(c.values[this.fig()], a.values[this.fig()].kind, true) : String(c.count); }
   protected span(a: Answer) { return 2 + (a.columns ? a.columns.length : a.values.length); }
-  /** The table counts each group's records itself, unless one of the report's figures already is that count. */
   protected counted(a: Answer) { return !a.values.some(v => v.fn === 'count' && !v.field); }
   protected without<T>(list: T[], i: number) { return list.filter((_, at) => at !== i); }
-  /** Names in a sentence: "Amount and Expected Revenue". */
   protected listed(names: string[]) { return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : (names[0] ?? ''); }
   protected clock(h: number) { return `${h % 12 || 12}:00 ${h < 12 ? 'AM' : 'PM'}`; }
   protected keyOf(at: At[]) { return JSON.stringify(at); }
   protected cellAt(at: At[], column: any): At[] { return [at[0], at[1] ?? null, { value: column }]; }
-  /** What is asked: the saved report by its id, or the question as it now stands. */
   protected readonly source = computed(() => (this.dirty() || !this.saved() ? this.def()! : this.saved()!.id));
-  /**
-   * The dashboard's period and whose, while the report is as it was saved: the day it is put on
-   * is the one the dashboard's tile reads, so the report counts what the tile counted.
-   */
   protected readonly board = computed(() => {
     const d = this.def(), p = this.p();
     if (!d || !p || !this.saved() || this.dirty() || d.date === '-') return undefined;
@@ -664,10 +624,7 @@ export class ReportPage {
   }
   protected exportLink(figures: boolean) { return this.reports.exportLink(this.source(), figures, this.boardAsk()); }
   protected boardAsk() { const b = this.board(); return b ? { period: b.period, whose: b.whose } : {}; }
-  /** The report read as it is saved, without the dashboard's period. */
   protected leaveBoard() { this.router.navigate([], { queryParams: { p: null, w: null }, queryParamsHandling: 'merge', replaceUrl: true }); }
-
-  // ---- The question, changed.
 
   protected change(patch: Partial<Definition>) {
     this.def.update(d => ({ ...d!, ...patch }));
@@ -683,7 +640,6 @@ export class ReportPage {
     const d = this.def()!;
     return (d.rows ?? []).some(b => b.field === name) || d.across?.field === name || (d.values ?? []).some(v => v.field === name) || (d.columns ?? []).includes(name);
   }
-  /** Whether a well takes a field: anything but long text groups, numbers, ticks and days add up. */
   protected takes(well: Well, name: string) {
     const f = this.all().find(x => x.name === name);
     if (!f) return false;
@@ -699,7 +655,6 @@ export class ReportPage {
     const q = typed.trim().toLowerCase();
     return this.all().filter(f => (!well || this.takes(well, f.name)) && f.label.toLowerCase().includes(q) && !(well === 'columns' && this.def()!.columns?.includes(f.name)));
   }
-  /** A field put into a well, the way its kind is used there: a number summed, a tick as its share, a day as its latest. */
   protected put(well: Well, name: string, at?: number) {
     const d = this.def()!, f = this.all().find(x => x.name === name);
     if (!f || !this.takes(well, name)) return;
@@ -715,10 +670,8 @@ export class ReportPage {
     const d = this.def()!;
     this.change(well === 'rows' ? { rows: this.without(d.rows ?? [], i) } : well === 'across' ? { across: undefined } : well === 'values' ? { values: this.without(d.values ?? [], i) } : { columns: this.without(d.columns ?? [], i) });
   }
-  /** A well's chips: each field in it, with how it is cut or added up, which a press changes. */
   protected chips(well: Well) {
     const d = this.def()!, of = (n: string) => this.reports.field(d, n), kind = (n: string) => (of(n) ? this.api.kind(of(n)!.field) : '');
-    // A field hidden from the reader is not in their catalog: it reads as its name, struck.
     const said = (n: string) => n.charAt(0).toUpperCase() + n.slice(1).replace(/_/g, ' ');
     const cut = (b: By, set: (by: string) => void) => {
       const day = ['date', 'datetime'].includes(kind(b.field));
@@ -729,7 +682,6 @@ export class ReportPage {
       case 'across': return d.across ? [cut(d.across, by => this.change({ across: { ...d.across!, by } }))] : [];
       case 'values': return (d.values ?? []).map((m, i) => {
         const k = kind(m.field ?? ''), menu = m.since || !m.field ? [] : k === 'checkbox' ? [] : ['date', 'datetime'].includes(k) ? fns.filter(f => ['min', 'max'].includes(f[0])) : fns.filter(f => f[0] !== 'share');
-        // A figure renamed says what it is of, so one field reads by one name wherever it stands.
         const field = m.field ? (of(m.field)?.label ?? said(m.field)) : 'Count', fn = (fns.find(f => f[0] === m.fn)?.[1] ?? m.fn).toLowerCase();
         return { name: m.field ?? '', label: m.label || field, how: !m.field ? '' : m.label ? t('report.figure_of', '{fn} of {field}', { fn, field }) : fn, value: m.fn, hidden: !!m.field && (!of(m.field) || m.field === this.gone()), menu: [...menu, ['rename', 'Rename'] as [string, string]],
           set: (fn: string) => (fn === 'rename' ? this.renaming.set(i) : this.change({ values: d.values!.map((x, at) => (at === i ? { ...x, fn } : x)) })) };
@@ -737,8 +689,6 @@ export class ReportPage {
       default: return (d.columns ?? []).map(n => ({ name: n, label: of(n)?.label ?? said(n), how: '', value: '', menu: [] as [string, string][], hidden: !of(n) || n === this.gone(), set: (_: string) => {} }));
     }
   }
-
-  // ---- Dragging a field, or a chip, into a well.
 
   protected grab(e: PointerEvent, name: string, label: string, from?: Well, at?: number) {
     if (e.pointerType !== 'mouse' || e.button !== 0 || (e.target as HTMLElement).closest('.rp-x')) return;
@@ -752,7 +702,6 @@ export class ReportPage {
     this.drag.set({ ...g, x: e.clientX, y: e.clientY, moved, over: well && this.takes(well, g.name) && (this.room(well) || well === g.from) ? well : undefined });
     if (moved) getSelection()?.removeAllRanges();
   }
-  /** Let go over a well, the field goes in; a chip let go anywhere else leaves its well. */
   protected dropped() {
     const g = this.drag();
     if (!g) return;
@@ -765,8 +714,6 @@ export class ReportPage {
     addEventListener('click', swallow, { capture: true, once: true });
     setTimeout(() => removeEventListener('click', swallow, true));
   }
-
-  // ---- Asking.
 
   protected async run(quiet = false) {
     const d = this.def();
@@ -790,8 +737,6 @@ export class ReportPage {
     if (!open.delete(key)) open.add(key);
     this.opened.set(open);
   }
-
-  // ---- Keeping.
 
   protected save(opener: HTMLElement) {
     const s = this.saved();
@@ -837,9 +782,7 @@ export class ReportPage {
     this.mine.set((await this.reports.dashboards()).filter(b => b.may_change));
     this.adder()?.show(opener);
   }
-  /** A new dashboard is asked its name as it is made. */
   protected readonly naming = signal(false);
-  /** The dashboard it was just put on: said where it was asked, with the way to open it. */
   protected readonly added = signal<{ id: number; name: string; made: boolean } | undefined>(undefined);
   protected async addTo(b: Dashboard | undefined, named = '') {
     if (!b && !named.trim()) return;
@@ -852,14 +795,12 @@ export class ReportPage {
       this.toasts.show(refusal(e).lines.map(l => l.text).join(' '));
     }
   }
-  /** Enter in the field picker takes the field that matches first, the one lit. */
   protected takeFirst(pop: Pop) {
     const f = this.offered(this.adding())[0];
     if (!f) return;
     this.put(this.adding()!, f.name);
     pop.close();
   }
-  /** A filter of the report being changed, by its place among them; none when one is being added. */
   private readonly editAt = signal<number | undefined>(undefined);
   protected readonly editedFilter = computed(() => { const i = this.editAt(); return i == null ? undefined : this.def()?.filters?.[i]; });
   protected openFilter(pop: Pop, at: HTMLElement, i?: number) {
@@ -873,8 +814,6 @@ export class ReportPage {
     this.change({ filters: all });
   }
 
-  // ---- Sending.
-
   protected async openSending() {
     this.wrong.set('');
     const me = this.api.me()!.id;
@@ -886,7 +825,6 @@ export class ReportPage {
       this.toasts.show(refusal(e).lines.map(l => l.text).join(' '));
     }
   }
-  /** Saved into a shared folder, a report can be sent to everyone who can then open it. */
   protected async shareIn(folder: string) {
     const s = this.saved()!;
     try {
@@ -904,7 +842,6 @@ export class ReportPage {
     try {
       const got = await this.reports.setSchedule(this.saved()!.id, { every: s.every, hour: s.hour, weekday: s.weekday, recipients: s.recipients });
       this.sending.set(undefined);
-      // The toast says where it lands, as the dialog did: the bell always, mail only from a connected mailbox.
       this.toasts.show(t('report.sending_set', '{every, select, day {Every day} week {Every {weekday}} other {On the 1st of each month}} at {time}, in each person’s bell{mail, select, yes { and their mail} other {. No mail goes until a mailbox is connected}}.',
         { every: s.every, weekday: days[s.weekday], time: this.clock(s.hour), mail: (got?.schedule?.mail ?? s.mail) ? 'yes' : 'no' }));
     } catch (e) {

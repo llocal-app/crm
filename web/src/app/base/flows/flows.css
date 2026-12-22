@@ -1,7 +1,3 @@
-/* Automation (docs/DESIGN-CRM.md, 6.20): the flows, a flow as sentences on a rail with its runs beside it, the
-   work that is due, and the addresses flows call. On the kit's tokens and the CRM's three sizes. */
-
-/* ---- The flows, listed. Red is only a run that failed. */
 .fwl li{display:flex;align-items:center;gap:var(--space-3);min-height:64px;padding:8px var(--pad);border-top:1px solid var(--rule)}
 .fwl li:first-child{border-top:0}
 .fwl li.off .tile{background:var(--wash-strong);color:var(--ink-mute)}
@@ -34,7 +30,6 @@
 .fwr-f .btn{margin-left:auto;flex:none}
 .fwr-p{display:flex;align-items:flex-start;gap:6px;flex:1;color:var(--ink-soft);font-size:var(--m)}
 
-/* ---- A flow: its head, then the rail of sentences with the runs beside it. */
 .back{display:inline-flex;align-items:center;gap:4px;min-height:32px;margin-bottom:var(--space-2);color:var(--ink-mute);font-weight:var(--weight-medium)}
 .back:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:6px}
 .fw-head{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-3);margin-bottom:var(--space-5)}
@@ -77,7 +72,6 @@ input.fw-name.invalid{box-shadow:inset 0 0 0 1.5px var(--bad)}
 .fw-step.sub{margin-left:28px}
 .fw-line{display:flex;align-items:center;gap:2px;width:100%;min-height:48px;text-align:left}
 button.fw-line,.fw-open{cursor:pointer}
-/* When and If start their words where each Then does, after its grip. */
 button.fw-line{gap:12px;padding:6px 14px 6px 30px;border-radius:var(--radius-l)}
 .fw-open{flex:1;min-width:0;display:flex;align-items:center;gap:12px;min-height:48px;padding:6px 14px 6px 4px;border-radius:var(--radius-l);text-align:left}
 button.fw-line:focus-visible,.fw-open:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
@@ -115,7 +109,6 @@ button.fw-line:focus-visible,.fw-open:focus-visible{outline:2px solid var(--focu
 .fw-add{display:inline-flex;align-items:center;gap:var(--space-3);justify-self:start;border-radius:22px;color:var(--accent-ink);font-weight:var(--weight-strong);cursor:pointer}
 .fw-addrow .late{margin-left:56px;white-space:normal}
 
-/* A step's small form. */
 .fs{display:grid;gap:var(--space-3);padding:4px var(--pad) var(--pad) calc(var(--pad) + 52px)}
 .fw-step .fw-card>.fs{padding-left:var(--pad)}
 .fs .field>select,.fs .field>input,.fs .field>textarea{min-height:40px}
@@ -136,7 +129,6 @@ input.fs-n,.fs .field>input.fs-n{width:96px;flex:none}
 .fs-v select,.fs-v input{min-height:38px;padding-block:0}
 .fs .late{white-space:normal;align-items:flex-start}
 
-/* ---- Runs: each a row of dots; a failed one says at which step and why. */
 .fw-runs{position:sticky;top:120px;max-height:calc(100dvh - 140px);overflow:auto}
 .fw-runs .card-h{border-bottom:1px solid var(--rule)}
 .rn>li{border-top:1px solid var(--rule)}
@@ -164,7 +156,6 @@ input.fs-n,.fs .field>input.fs-n{width:96px;flex:none}
 .rn-bone{display:flex;align-items:center;height:60px;padding:0 var(--pad)}
 .fw-runs .state.small .run{margin-bottom:6px}
 
-/* ---- Work: whether it runs by itself, what is due, what gave up. */
 .wo{display:grid;gap:var(--space-5);max-width:880px;margin-bottom:var(--space-4);padding:var(--space-5) var(--pad)}
 .wo-by{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 .wo-end{display:grid;place-items:center;width:28px;height:28px;border-radius:9px;background:var(--wash-strong);color:var(--ink-soft)}
@@ -189,7 +180,6 @@ input.fs-n,.fs .field>input.fs-n{width:96px;flex:none}
 .wo-j{flex:1;min-width:0;display:grid;gap:2px}
 .wo-j .late{white-space:normal;align-items:flex-start;font-weight:var(--weight-medium)}
 
-/* ---- The addresses flows call. A secret is shown once. */
 .wh-form,.wh-made{display:grid;gap:var(--space-4);max-width:640px;margin-bottom:var(--space-4);padding:var(--space-5) var(--pad) var(--pad)}
 .wh-made>p{display:flex;align-items:center;gap:8px}
 .wh-made>p .i{color:var(--good)}
@@ -217,13 +207,11 @@ input.fs-n,.fs .field>input.fs-n{width:96px;flex:none}
   .fw-ht{flex-basis:100%}
   input.fw-name{font-size:22px;min-width:0;width:100%}
   .fw-head>.grow{display:none}
-  /* On a phone Try it and Save stay in reach, pinned under the bar as the steps pass under them. */
   .fw-head{display:contents}
   .fw-ht{margin-bottom:4px}
   .fw-acts{position:sticky;top:56px;z-index:20;gap:8px;margin:0 calc(-1 * var(--gutter)) var(--space-4);padding:8px var(--gutter);background:var(--ground)}
   .fw-acts{flex-wrap:nowrap}
   .fw-acts>.btn{flex:1}
-  /* Once the page's head has scrolled away, the strip names the flow, its way back and whether it is on, beside Try it and Save: one head at a time. */
   .fw-pin{flex:1 1 auto;display:flex;align-items:center;gap:6px;min-width:0;min-height:var(--tap);color:var(--ink);font-size:var(--s)}
   .fw-pin.gone{display:none}
   .fw-pin:not(.gone)~.btn{flex:none}
@@ -282,20 +270,16 @@ input.fs-n,.fs .field>input.fs-n{width:96px;flex:none}
 .fw-hint>app-i{color:var(--warn)}
 .fw-hint>span{flex:1 1 200px;min-width:0}
 @media (max-width:640px){.fs-starts .chip{min-height:44px}}
-/* A run's dots, said once in words over the runs. */
 .rn-key{display:flex;flex-wrap:wrap;gap:4px 14px;margin:0;padding:8px var(--pad);border-bottom:1px solid var(--rule);color:var(--ink-mute);font-size:var(--m)}
 .rn-key>span{display:inline-flex;align-items:center;gap:6px}
 .fw-else-how{margin:6px 0 0;font-size:var(--m)}
-/* The step's number under Then wears the node's badge, so the badge reads as that number. */
 .fw-numk{display:inline-grid;place-items:center;min-width:16px;height:16px;margin-inline-start:3px;padding:0 3px;border-radius:8px;box-shadow:inset 0 0 0 1.5px var(--rule-strong);color:var(--ink-soft);font-weight:var(--weight-strong);font-variant-numeric:tabular-nums}
 app-flow-step{display:block}
-/* A step that says what skills a case needs: each a tick, its kind quietly beside it. */
 .fs-sk{display:flex;flex-wrap:wrap;gap:6px}
 .fs-sk .chip{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
 .fs-sk .chip .meta{font-size:var(--m)}
 @media (max-width:639.98px){.fs-sk .chip{min-height:44px}}
 
-/* An activity's words, each a chip that drops; the field to type another after them. */
 .fs-words{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:4px;border:1px solid var(--rule-strong);border-radius:12px;background:var(--surface)}
 .fs-words.invalid{box-shadow:0 0 0 1.5px var(--bad)}
 .fs-words .chip{display:inline-flex;align-items:center;gap:2px;padding-inline-end:2px}
@@ -307,14 +291,12 @@ app-flow-step{display:block}
 .seg.fs-seg{display:flex;flex-wrap:wrap;max-width:100%}.seg.fs-seg>*{flex:1 0 auto}
 .fs-chk{display:flex;align-items:center;gap:8px;min-height:36px;cursor:pointer}
 .fs-two>.meta{align-self:center}
-/* Why a run started, and why it ended. */
 .rn-why{display:flex;align-items:baseline;gap:8px;margin:0;padding:0 var(--pad) 10px;color:var(--ink-soft);font-size:var(--m)}
 .rn-why>app-i{flex:none;translate:0 2px}
 .rn-why .fw-w{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px;margin-inline-start:4px}
 @media (max-width:639.98px){.fs-words .chip .x{width:44px;height:44px}.fs-words input{min-height:44px}.fs-chk{min-height:44px}}
 .fs-slp{display:flex;align-items:flex-start;gap:5px;margin-block-start:4px}
 .fs-slp .i{flex:none;margin-block-start:2px}
-/* A run's call outside, where it stands now: its mark in the colour contract, a press to the address's log. */
 .rn-sent{display:inline-flex;align-items:center;gap:4px;font-size:var(--m);font-weight:var(--weight-medium);color:var(--ink-soft)}
 .rn-sent.sent .i{color:var(--good)}
 .rn-sent.waiting,.rn-sent.held{color:var(--warn)}

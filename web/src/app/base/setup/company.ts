@@ -9,17 +9,11 @@ import { t } from '../i18n';
 import { Toasts } from '../../ui';
 
 const intl = Intl as unknown as { supportedValuesOf(k: string): string[] };
-/** A time of day from minutes: "9 AM", "5:30 PM". */
 export function clock(m: number): string {
   const h = Math.floor(m / 60) % 24, min = m % 60;
   return `${h % 12 || 12}${min ? ':' + String(min).padStart(2, '0') : ''} ${h < 12 ? 'AM' : 'PM'}`;
 }
 
-/**
- * The company: its name, its currency and its time zone, each picked by the name people
- * know it by; and the hours it works, drawn as a week: a day a row, its hours a bar on the
- * day's track, moved by dragging the bar or either of its ends, or with the arrow keys.
- */
 @Component({
   selector: 'app-setup-company',
   imports: [Glyph, Info, RouterLink, Week],
@@ -92,7 +86,6 @@ export class SetupCompany {
   protected readonly t = t;
   protected readonly logoSaid = signal('');
   protected readonly logoAt = signal(Date.now());
-  /** A logo is put on documents at once, apart from the form's Save: it is a file, not a field. */
   protected async logo(file: File | null | undefined) {
     if (file === undefined) return;
     this.logoSaid.set('');
@@ -104,12 +97,10 @@ export class SetupCompany {
       this.logoSaid.set(refusal(e).lines[0].text);
     }
   }
-  /** Every currency by its code, its name and its sign: "USD · US Dollar ($)". */
   protected readonly currencies = intl.supportedValuesOf('currency').map(code => {
     const sign = new Intl.NumberFormat('en', { style: 'currency', currency: code, currencyDisplay: 'narrowSymbol' }).formatToParts(0).find(p => p.type === 'currency')!.value;
     return { code, label: `${code} · ${new Intl.DisplayNames(['en'], { type: 'currency' }).of(code)}${sign === code ? '' : ` (${sign})`}` };
   });
-  /** Every time zone by the name people call it and its city, under its part of the world. */
   protected readonly zones = (() => {
     const by = new Map<string, { id: string; label: string }[]>([['UTC', [{ id: 'UTC', label: 'UTC · Coordinated Universal Time' }]]]);
     for (const id of intl.supportedValuesOf('timeZone')) {
@@ -126,7 +117,6 @@ export class SetupCompany {
   protected readonly busy = signal(false);
   protected readonly dirty = computed(() => JSON.stringify(this.c()) !== JSON.stringify(this.saved()));
   protected readonly now = computed(() => new Intl.DateTimeFormat('en-US', { timeZone: this.c()!.time_zone, hour: 'numeric', minute: '2-digit' }).format(new Date()));
-  /** The twelve months in the calendar's order, each tinted by the quarter of the company's year it falls in. */
   protected readonly months = computed(() => {
     const start = this.c()!.fiscal_year_month, now = wall().getMonth() + 1;
     return Array.from({ length: 12 }, (_, i) => {
@@ -134,9 +124,7 @@ export class SetupCompany {
       return { n, short: monthName(n), long: monthName(n, true), q: Math.floor(at / 3) + 1, first: at % 3 === 0, now: n === now };
     });
   });
-  /** Where the year runs, in words: "Feb – Jan". */
   protected readonly yearSaid = computed(() => `${monthName(this.c()!.fiscal_year_month)} – ${monthName(((this.c()!.fiscal_year_month + 10) % 12) + 1)}`);
-  /** The arrow keys move the year's start a month at a time, as a radio group's do. */
   protected stepMonth(e: KeyboardEvent) {
     const by = ['ArrowRight', 'ArrowDown'].includes(e.key) ? 1 : ['ArrowLeft', 'ArrowUp'].includes(e.key) ? -1 : 0;
     if (!by) return;

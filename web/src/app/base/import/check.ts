@@ -8,15 +8,12 @@ import { t } from '../i18n';
 import { CheckObject, EmptyLink, ImportCheck, ImportPlan, ImportRun, Landed, Noted, Pair, SetupApi, plainName } from '../setup/api';
 import { sourceIn, sourceOf } from './track';
 
-/** A value that is not the same on both sides, and not because the record kept what it had. */
 const off = (f: Pair) => !f.is_same && !f.is_kept && !f.is_filled;
 
-/** Of an object's updated rows, those the file held more than once. */
 const twiceUpdated = (o: CheckObject) => (o.twice ?? 0) - (o.twice_joined ?? 0);
 
 interface Row { o: CheckObject; kind: 'record' | 'activity' | 'file' | 'setup'; name: string; from: string; there: number; parts: string[]; why: string }
 
-/** Each part of setup a bundle carries: its mark and what people call it. */
 const setupParts: Record<string, [Meaning, () => string]> = {
   folder: ['report', () => t('move.setup.folder', 'Report folders')], report: ['report', () => t('move.setup.report', 'Reports')], dashboard: ['dashboard', () => t('move.setup.dashboard', 'Dashboards')],
   dashboard_tile: ['dashboard', () => t('move.setup.dashboard_tile', 'Dashboard tiles')], report_schedule: ['report', () => t('move.setup.report_schedule', 'Report schedules')],
@@ -28,12 +25,6 @@ const setupParts: Record<string, [Meaning, () => string]> = {
   field_history: ['history', () => t('move.setup.history', 'Field history')],
 };
 
-/**
- * The proof. Every object counted there and here, side by side, with how each row landed; every
- * money field's total and the open pipeline stage by stage, to the cent; a record read back and
- * held to the line it came from, field by field; who has whose records; and each row that needs
- * a look, with why. A trial shows the same counts as what would be.
- */
 @Component({
   selector: 'app-move-check',
   styleUrls: ['./import.css'],
@@ -55,7 +46,6 @@ const setupParts: Record<string, [Meaning, () => string]> = {
       </ul>
       @if (leftOut().length) {<p class="meta">{{ t('move.counted.left_out', 'Left out by the mapping: {what}.', { what: leftOut().join(', ') }) }}</p>}
       @if (ch.is_trial) {<p class="meta">{{ t('move.trial.kept', 'A trial keeps no record.') }}</p>}
-      <!-- The links left empty, named a press away: each row, its field, and what it pointed at. -->
       @if (ch.empty_lookups) {
         <p class="meta mv-empties">{{ ch.is_trial ? t('move.trial.links', '{n, plural, one {# link would be left empty} other {# links would be left empty}}, pointing at what doesn’t come.', { n: ch.empty_lookups }) : t('move.links_empty', '{n, plural, one {# link was left empty} other {# links were left empty}}: what they point at didn’t come.', { n: ch.empty_lookups }) }}
           <button type="button" class="btn quiet small" [attr.aria-expanded]="!!empties()" (click)="emptiesOpen()">{{ empties() ? t('move.list.close', 'Close the list') : t('move.links.which', 'Which ones') }}<app-i [m]="empties() ? 'folds' : 'opens'" [s]="14" /></button></p>
@@ -201,12 +191,10 @@ export class MoveCheck {
   readonly check = input.required<ImportCheck>();
   readonly plan = input.required<ImportPlan>();
   readonly run = input.required<ImportRun>();
-  /** The check worked out again: a refused row was put right. */
   readonly recounted = output<ImportCheck>();
   protected readonly api = inject(Api);
   private readonly setup = inject(SetupApi);
   protected readonly listing = signal('');
-  /** The links left empty, once asked for. */
   protected readonly empties = signal<EmptyLink[] | undefined>(undefined);
   protected readonly listed = signal<Landed[]>([]);
   protected readonly more = signal(false);
@@ -220,13 +208,11 @@ export class MoveCheck {
   protected readonly sourceOf = sourceOf;
   protected readonly sourceIn = sourceIn;
   protected readonly at = signal(0);
-  /** The samples, those with a value that differs first: what a person looks for is what they see. */
   private readonly samples = computed(() => [...(this.check().samples ?? [])].sort((a, b) => +b.fields.some(off) - +a.fields.some(off)));
   protected readonly sample = computed(() => {
     const s = this.samples();
     return s.length ? s[this.at() % s.length] : undefined;
   });
-  /** Every value that differs, each by its record and field: as many as the check counts. */
   protected readonly differs = computed(() => {
     const ch = this.check(), out: { name: string; of: string; label: string; there: string; here: string }[] = [];
     for (const s of ch.samples ?? []) for (const f of s.fields.filter(off)) out.push({ name: called(s.name) || this.label(s.object), of: this.one(s.object), label: f.label, there: this.shown(f.there, s.object, f.field), here: this.shown(f.here, s.object, f.field) });
@@ -237,11 +223,9 @@ export class MoveCheck {
   protected readonly recordsLook = computed(() => this.records().reduce((n, x) => n + x.o.look, 0));
   protected readonly people = computed(() => (this.plan().mapping?.users ?? []).filter(u => !u.is_team));
   protected readonly here = computed(() => [...this.api.people()]);
-  /** Every row that joined another record, as the counts above say: the list names the first of them. */
   protected readonly joined = computed(() => Math.max(this.check().merged?.length ?? 0, this.check().objects.reduce((n, o) => n + o.merged + twiceUpdated(o), 0)));
   protected readonly handing = signal(false);
   protected readonly off = off;
-  /** What came, a row an object: records first, then what came with them. */
   protected readonly rows = computed<Row[]>(() => {
     const trial = !!this.check().is_trial, order = { record: 0, activity: 1, file: 2, setup: 3 };
     return this.check().objects.filter(o => o.object && (o.said || o.rows || o.came)).map(o => {
@@ -258,7 +242,6 @@ export class MoveCheck {
   });
   protected readonly records = computed(() => this.rows().filter(x => x.kind === 'record'));
   protected readonly others = computed(() => this.rows().filter(x => x.kind !== 'record'));
-  /** The objects whose file held fewer rows than their source counted. */
   protected readonly short = computed(() => this.rows().filter(x => x.o.said > x.o.rows));
   protected readonly leftOut = computed(() => this.check().objects.filter(o => !o.object && Math.max(o.said, o.rows) > 0).map(o => this.sourceLabel(o.source)));
   protected readonly refusedCount = computed(() => this.check().objects.reduce((n, o) => n + o.refused, 0));
@@ -267,9 +250,7 @@ export class MoveCheck {
     if (this.empties()) return this.empties.set(undefined);
     this.empties.set(await this.setup.emptyLinks(this.run().id));
   }
-  /** The object here a row there became, where it is a record's. */
   protected objectOf(source: string) { const to = this.plan().mapping?.objects?.find(o => o.source === source)?.to; return to && this.api.object(to)?.kind === 'record' ? to : undefined; }
-  /** One press lists an object's rows, record by record; the next hundred follow on. */
   protected async list(source: string, next = false) {
     if (!next && this.listing() === source) return this.listing.set('');
     const after = next ? this.listed().at(-1)?.row ?? 0 : 0;
@@ -289,7 +270,6 @@ export class MoveCheck {
       default: return trial ? t('move.as.refused_trial', 'Would be refused') : t('move.as.refused', 'Refused');
     }
   }
-  /** A refused row opens to the fields its refusal names, filled with what it has. */
   protected fix(n: Noted) {
     this.fixFailed.set('');
     if (this.fixing() === n.source_id) return this.fixing.set('');
@@ -312,7 +292,6 @@ export class MoveCheck {
       this.trying.set(false);
     }
   }
-  /** Why an object is short of what the source said, in a sentence under its line. */
   private why(o: CheckObject): string {
     if (o.look <= 0) return '';
     if (o.said > o.rows) return t('move.why.short', 'It holds {rows} of the {said} that {source} counted: {n, plural, one {# never arrived} other {# never arrived}}.', { rows: num(o.rows), said: num(o.said), source: sourceIn(this.run()), n: o.said - o.rows });
@@ -327,7 +306,6 @@ export class MoveCheck {
     const line = this.run().kind === 'spreadsheet' && /^row (\d+)/.exec(id);
     return line ? t('move.there_line', 'Line {n} of the spreadsheet: a second file finds it by its email or its name, not by this line', { n: line[1] }) : t('move.there_id', 'Its id in {source}: {id}', { source: sourceIn(this.run()), id });
   }
-  /** A person there who isn't here handed to someone who is: what waited under their name is theirs now. */
   protected async hand(person: string, to: number) {
     if (!to) return;
     this.handing.set(true);
@@ -340,13 +318,10 @@ export class MoveCheck {
       this.handing.set(false);
     }
   }
-  /** An object there by what it is called there: its label in the mapping, else its name said plainly. */
   protected sourceLabel(source: string) { const o = this.plan().mapping?.objects?.find(x => x.source === source); return o?.plural || o?.label || plainName(source); }
   protected label(object: string) { return this.api.object(object)?.plural_label ?? (object === 'activity' ? t('move.activities', 'Activities') : object === 'file' ? t('move.files', 'Files') : object); }
   protected one(object: string) { return this.api.object(object)?.label ?? object; }
-  /** Money exactly: an auditor's figure is to the cent. */
   protected cash(n: number) { return this.api.money(n, true); }
-  /** A value as people read it: money, given on both sides in whole units, as money; yes or no in words. */
   protected shown(v: unknown, object: string, field: string) {
     if (v == null || v === '') return '—';
     if (typeof v === 'boolean') return v ? t('move.yes', 'Yes') : t('move.no', 'No');

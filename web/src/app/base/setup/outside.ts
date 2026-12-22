@@ -8,12 +8,6 @@ import { parts, slot, t } from '../i18n';
 import { Arrival, Delivery, Inbound, InboundSpec, MachineKey, Mapped, Role, SetupApi, Trial, Webhook } from './api';
 import { Toasts, quote } from '../../ui';
 
-// API and webhooks: how a company wires the CRM to anything outside, both ways. Calls out are
-// the addresses its flows call, each with a log of its calls; addresses in take data from
-// outside into records; keys let a machine use the API. A secret is shown once, with Copy, and
-// never again: also when the company's agent made it, on the page its answer opened.
-
-/** The three pages' head and tabs, each a picture of which way data goes. */
 @Component({
   selector: 'app-outside-nav',
   imports: [Glyph, Info, RouterLink, RouterLinkActive],
@@ -31,7 +25,6 @@ export class OutsideNav {
   protected readonly t = t;
 }
 
-/** Which way data goes, drawn: the CRM, a line, and the outside, with what crosses. */
 @Component({
   selector: 'app-outside-pic',
   imports: [Glyph],
@@ -43,7 +36,6 @@ export class OutsidePic {
   readonly way = input.required<'out' | 'in' | 'key'>();
 }
 
-/** A secret shown this once, with Copy as the filled button; what to do with it after, under it. */
 @Component({
   selector: 'app-shown-once',
   imports: [Glyph],
@@ -71,7 +63,6 @@ export class ShownOnce {
   }
 }
 
-/** What a page shows once: a secret made here, or one an agent made, which its answer's url opens with ?shown=. */
 function showing() {
   const route = inject(ActivatedRoute), router = inject(Router), setup = inject(SetupApi), api = inject(Api);
   const made = signal<{ name: string; secret: string; api?: string } | undefined>(undefined), gone = signal('');
@@ -83,16 +74,8 @@ function showing() {
   return { made, gone };
 }
 
-/** Who makes or changes records, as a select names it: a role by its title. */
 const roleName = (roles: Role[], name: string) => roles.find(r => r.name === name)?.title ?? name;
 
-/**
- * Calls out: the addresses a flow's Call step may call, each a name and a web address outside,
- * which gets the record as JSON, signed. Each shows how its last call went; pressed, its log:
- * every call, where it stands (sent, tried again by itself, held, failed), its tries and the
- * last answer, with Resend. An address that failed for a day is paused, and Start again is the
- * filled button. Send changes makes the flows that send every change of some objects to it.
- */
 @Component({
   selector: 'app-setup-out',
   styleUrl: './outside.css',
@@ -221,7 +204,6 @@ export class SetupOut {
     }
   }
   protected plural(object: string) { return this.api.object(object)?.plural_label ?? object; }
-  /** The objects that can be sent and are not yet. */
   protected others(h: Webhook) { return (this.api.cat()?.objects ?? []).filter(o => o.kind === 'record' && !h.sends.includes(o.name)); }
   protected start() { this.clear(); this.made.set(undefined); this.adding.set(true); }
   protected clear() { this.problem.set(''); this.said.set(''); }
@@ -286,7 +268,6 @@ export class SetupOut {
       this.toasts.show(refusal(e).lines[0].text);
     }
   }
-  /** Where a call stands, in a few words: its answer and tries, or when it is tried next. */
   protected stands(d: Delivery) {
     return t('out.call', '{state, select, sent {Answered {status}} waiting {Next try {next}} held {Held while paused} other {{status, select, none {No answer} other {Answered {status}}}}}{tries, plural, =0 {} one { · # try} other { · # tries}}',
       { state: d.state, status: d.status ?? 'none', next: d.next_at ? dayTime(d.next_at, true) : '', tries: d.tries });
@@ -308,7 +289,6 @@ export class SetupOut {
   }
 }
 
-/** One leaf of a sample, as a path and the value at it: data.email, items.0.sku. */
 function leaves(value: unknown, at = '', out: [string, string][] = []): [string, string][] {
   if (value && typeof value === 'object') {
     const entries = Array.isArray(value) ? value.slice(0, 1).map((v, i) => [String(i), v] as const) : Object.entries(value);
@@ -318,14 +298,6 @@ function leaves(value: unknown, at = '', out: [string, string][] = []): [string,
 }
 const flat = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 
-/**
- * Addresses in: each an address outside systems post JSON to, for one object, which makes or
- * changes its records as the mapping says, through the CRM's access, rules, duplicate rules
- * and flows. A new one is made by pasting what the sender posts and picking, for each field, where
- * in it the value is; Try shows what the sample would write before anything is saved. Its
- * address is shown once. Pressed, an address shows its log: each record made or changed, or
- * refused and why.
- */
 @Component({
   selector: 'app-setup-in',
   styleUrl: './outside.css',
@@ -557,7 +529,6 @@ export class SetupIn {
       this.unread.set(text.trim() ? t('in.not_json', 'That isn’t JSON yet: paste one post as the sender sends it.') : '');
     }
   }
-  /** Each field whose name a leaf of the sample has, mapped to it, while nothing is mapped yet. */
   protected suggest() {
     const s = this.editing();
     if (!s || s.mapping.some(m => m.field)) return;
@@ -644,12 +615,6 @@ export class SetupIn {
   }
 }
 
-/**
- * Keys: each a named machine's key with one of the CRM's roles, which it calls the API at
- * /api/v1 with. Made, the key is shown once with Copy, with the address to call and the header
- * to send it in; listed after, only its last four characters, who made it and when it was last
- * used. Revoking asks first, and stops the machine at once.
- */
 @Component({
   selector: 'app-setup-keys',
   styleUrl: './outside.css',

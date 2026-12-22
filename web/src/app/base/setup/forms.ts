@@ -9,7 +9,6 @@ import { Toasts, quote } from '../../ui';
 const asks = ['text', 'long_text', 'email', 'phone', 'url', 'number', 'currency', 'percent', 'date', 'checkbox', 'picklist', 'multi_picklist'];
 const inputs: Record<string, string> = { email: 'email', phone: 'tel', url: 'url', number: 'number', currency: 'number', percent: 'number', date: 'date' };
 
-/** A form as its visitor will see it: the page the server sends, drawn from what is on the screen now. A picture: nothing in it can be pressed. */
 @Component({
   selector: 'app-form-view',
   host: { class: 'fv', role: 'img', '[attr.aria-label]': '"The form as its visitor will see it: " + asked()', '[attr.inert]': '""' },
@@ -37,11 +36,6 @@ export class FormView {
   protected field(name: string) { return this.api.field(this.form().object, name); }
 }
 
-/**
- * Forms on the company's own site: each makes a lead or a case from what is sent. A form is
- * edited beside itself as its visitor will see it, which follows every change; its link and
- * the code that puts it on a page are each one press to copy.
- */
 @Component({
   selector: 'app-setup-forms',
   imports: [Face, FormView, Glyph, Info, Pop, Tile],
@@ -121,7 +115,6 @@ export class SetupForms {
   private readonly toasts = inject(Toasts);
   protected readonly plural = plural;
   protected readonly forms = signal<WebForm[] | undefined>(undefined);
-  /** The people and teams a form's records may go to. */
   protected readonly access = signal<AccessSettings | undefined>(undefined);
   protected readonly editing = signal<WebForm | undefined>(undefined);
   protected readonly previewing = signal(false);
@@ -153,9 +146,7 @@ export class SetupForms {
     this.previewing.set(false);
     this.editing.set(f ? structuredClone(f) : { name: '', slug: '', object: 'lead', fields: this.asked('lead'), consent_text: '', thanks_text: '', campaign_id: null, owner_id: this.api.me()?.id ?? null, is_active: true });
   }
-  /** A field as a form asks it: required where the record needs it, and an email always, since a sender is matched and answered by it. */
   protected ask(x: Field) { return { field: x.name, label: x.label, required: !!x.is_required || x.type === 'email' }; }
-  /** What a new form asks first: what its record needs, and the sender's email. */
   protected asked(object: string) { return (this.api.object(object)?.fields ?? []).filter(x => asks.includes(x.type) && !x.is_read_only && (x.is_required || x.type === 'email')).map(x => this.ask(x)); }
   protected set(patch: Partial<WebForm>) { this.editing.update(f => ({ ...f!, ...patch })); this.problem.set(''); }
   protected req(i: number, on: boolean) { this.set({ fields: this.editing()!.fields.map((x, j) => (j === i ? { ...x, required: on } : x)) }); }

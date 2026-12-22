@@ -1,11 +1,6 @@
 import { Component, computed, input } from '@angular/core';
 import { Manifest, app } from '../manifest';
 
-// The dictionary's glyph table, and the marks the shell itself draws (a glyph, an object's
-// tile, a face, a count, a key): apart from marks.ts, so the first load carries these alone.
-// A screen asks for them from marks.ts, like every other mark.
-
-// [drawing, name, the meanings a screen may ask for]
 export const glyphs = [
   ['alert', ['late', 'failed']],
   ['check', ['done', 'met', 'yes']],
@@ -107,7 +102,6 @@ const shared = drawings(glyphs);
 let own: Record<string, string> | undefined;
 export const drawing = (m: string): string | undefined => shared[m] ?? (own ??= drawings(app.glyphs))[m];
 
-/** A glyph, asked for by what it means: <app-i m="search" />. It takes the text's colour. The shell's draws from glyphs-shell.css alone. */
 @Component({ selector: 'app-i', template: '', host: { '[class]': 'cls()', 'aria-hidden': 'true' } })
 export class Glyph {
   readonly m = input.required<Meaning>();
@@ -116,16 +110,12 @@ export class Glyph {
   protected readonly cls = computed(() => `i i-${drawing(this.m())}${this.s() === 20 ? '' : ' s' + this.s()}${this.b() ? ' b' : ''}`);
 }
 
-// Each mark's element is the mark: its component gives it the class, so a screen never does.
-
 const bares: Record<string, Meaning> = { user: 'person', team: 'people', activity: 'chat' };
 
 export const hueOf = (object: string | undefined) => (object ? app.objects[object]?.hue : undefined);
 
-/** The glyph an object is known by, whichever way it is drawn. */
 export const glyphFor = (object: string): Meaning => app.objects[object]?.glyph ?? bares[object] ?? 'custom';
 
-/** An object's mark: its glyph on a tile of its own hue, or bare. <app-tile object="project" size="lg" /> */
 @Component({
   selector: 'app-tile',
   imports: [Glyph],
@@ -139,13 +129,11 @@ export class Tile {
   protected readonly glyph = computed(() => glyphFor(this.object()));
 }
 
-/** The first letters of a name's first two words; an "&" between them is no word (Maple & Rye is MR). */
 export const initials = (name: string) => {
   const words = name.split(/\s+/).filter(Boolean), said = words.filter(w => /^[\p{L}\p{N}]/u.test(w));
   return (said.length ? said : words).slice(0, 2).map(w => w[0].toUpperCase()).join('');
 };
 
-/** A person (grey circle), a team (outlined square), nobody yet (dashed circle), or you when something waits for you. */
 @Component({
   selector: 'app-face',
   imports: [Glyph],
@@ -161,7 +149,6 @@ export class Face {
   protected readonly cls = computed(() => (this.yours() ? 'yours' : `av ${this.size()}${!this.name() ? ' none' : this.team() ? ' team' : ''}`));
 }
 
-/** How many: on the tab or title it counts. */
 @Component({ selector: 'app-count', host: { '[class]': '"count " + tone()' }, template: `{{ n() }}` })
 export class Count {
   readonly n = input.required<number | string>();

@@ -8,13 +8,11 @@ import { vendorName } from '../import/track';
 import { Toasts } from '../../ui';
 import { prospectLine } from '../../prospecting-api';
 
-/** What a line handed to an agent asks it to do: the whole setup, a step of it, or one system. */
 export type Line = 'all' | AgentStep['key'] | 'google' | 'microsoft' | 'slack' | 'teams' | 'salesforce' | 'hubspot' | 'zendesk' | 'sheet' | 'enrich' | 'prospect' | 'rebuild';
 
 const connects: Partial<Record<Line, string>> = { google: 'crm-connect-google', microsoft: 'crm-connect-microsoft', slack: 'crm-connect-slack', zoom: 'crm-connect-zoom', teams: 'crm-connect-microsoft' };
 const moves: Partial<Record<Line, string>> = { salesforce: 'crm-migrate-salesforce', hubspot: 'crm-migrate-hubspot', zendesk: 'crm-migrate-zendesk' };
 
-/** The line a person pastes into any AI agent: which skill, at this CRM's own address, to do what. */
 export function line(of: Line, a: AgentSetup): string {
   const crm = a.address, skills = a.skills, skill = (name: string) => `${skills}/${name}`;
   if (connects[of]) return t('agent.line.connect', 'Use the skill at {skill} to connect {system} to the CRM at {crm}.', { skill: skill(connects[of]!), system: systemName(of), crm });
@@ -32,16 +30,13 @@ export function line(of: Line, a: AgentSetup): string {
   }
 }
 
-/** Each step of the checklist: its mark, and its name. */
 export const stepGlyph: Record<AgentStep['key'], Meaning> = { data: 'records', mail: 'mail', chat: 'chat', zoom: 'meeting', team: 'people' };
 export const stepName = (key: AgentStep['key']) =>
   ({ data: t('agent.step.data', 'Bring your data'), mail: t('agent.step.mail', 'Email and calendar'), chat: t('agent.step.chat', 'Slack or Teams'),
     zoom: t('agent.step.zoom', 'Zoom'), team: t('agent.step.team', 'Invite your team') })[key];
-/** What did a step, in the words a screen shows: the system, or the kind of file. */
 export const doneBy = (by = '') =>
   by === 'spreadsheet' ? t('move.from.sheet', 'The spreadsheet') : (vendorName(by) ?? (connects[by as Line] ? systemName(by) : t('move.from.file', 'The file')));
 
-/** This CRM's address and skills, read once for the cards that copy a line; Bring your agent reads it again as it ticks. */
 @Service()
 export class Agent {
   private readonly setup = inject(SetupApi);
@@ -54,7 +49,6 @@ export class Agent {
   }
 }
 
-/** One press copies the line that hands this card's work to the person's own AI agent. */
 @Component({
   selector: 'app-agent-line',
   imports: [Glyph],

@@ -12,13 +12,6 @@ import { MoveMap } from './map';
 import { MoveTrack, agentReads, rebuildKinds, rebuilt, sourceIn, sourceOf, titleOf, toMove, trackOf } from './track';
 import { Dialog, Toasts } from '../../ui';
 
-/**
- * A move, from the moment it is here to its end: one track across the top, one card under it
- * that says where things stand and holds the one filled button, then the detail. While it
- * pulls, reads, tries, moves or checks, the card says what the work is doing and whether the
- * page may be left. Mapped, it is where an Admin decides. Moved, it is the proof: both sides
- * counted, the next thing to do, and Undo with its last day.
- */
 @Component({
   selector: 'app-setup-move',
   styleUrls: ['./import.css', './pull.css'],
@@ -321,32 +314,23 @@ export class SetupMove {
   protected readonly undoing = signal(false);
   protected readonly finishing = signal(false);
   protected readonly matches = signal<Match[]>([]);
-  /** The mapping on the page as the server works it out, while it differs from the one kept: its counts and what is red. */
   protected readonly looked = signal<ImportPlan | undefined>(undefined);
   private asked = 0;
   protected readonly flowsOn = signal(false);
-  /** The mapping on the page is not the one the server holds: it was changed here and not yet saved. */
   private readonly dirty = computed(() => !!this.map() && decided(this.map()!) !== decided(this.plan()?.mapping));
   protected readonly run = computed(() => this.plan()?.run);
   protected readonly editable = computed(() => this.run()?.state === 'mapping' || this.run()?.state === 'ready');
-  /** A trial is of the mapping it ran with: changed since, it says nothing of what a move would do. */
   protected readonly stale = computed(() => this.run()?.state === 'ready' && this.dirty());
   protected readonly steps = computed(() => trackOf(this.run(), this.plan(), this.check(), { changed: this.stale(), looked: this.dirty() ? this.looked() : undefined }));
   protected readonly undoable = computed(() => (this.run()?.undo_until ?? '') >= today());
-  /** The mapping as it stands on the page, worked out once, by the server: what is red, a line each, and what it moves. */
   private readonly current = computed(() => (this.dirty() ? this.looked() : undefined) ?? this.plan());
   protected readonly problems = computed(() => this.current()?.problems ?? 0);
-  /** Something was red on this page: put right, its line stays, saying so, so nothing under it moves. */
   protected readonly wasRed = signal(false);
   protected readonly moves = computed(() => this.current()?.of ?? { records: 0, activities: 0, files: 0 });
-  /** Whether the move may change records that are here already: the person is told Undo puts them back. */
   protected readonly touches = computed(() => (this.map()?.objects ?? []).some(om => (om.to || om.make) && om.count && om.here));
-  /** The records that were here before and that the move changed: what Undo puts back. */
   protected readonly changedHere = computed(() => this.check()?.changed ?? 0);
   protected readonly sameCount = computed(() => this.matches().filter(m => m.is_same !== false).length);
-  /** How many records fewer the file or the pull holds than its source said it had: what the check will hold it to. */
   protected readonly short = computed(() => (this.map()?.objects ?? []).reduce((n, om) => n + (om.said && (om.to || om.make) ? om.said - om.count : 0), 0));
-  /** What starting will make in Setup, said before it is made: the objects, then the fields, by name. */
   protected readonly willMake = computed(() => {
     const objects = this.map()?.objects ?? [];
     const names = objects.filter(om => om.make).map(om => t('move.makes.object', 'the object {name} with its fields', { name: om.label || plainName(om.source) }));
@@ -365,9 +349,6 @@ export class SetupMove {
       if (this.api.browser) untracked(() => this.load());
       void id;
     });
-    // While it pulls, reads, loads, checks or undoes, the page asks for the work a slice at a
-    // time, as an open page does, and shows where it got to. A run that only waits (for another
-    // system's limit, or for a job that gave up) is looked at again every few seconds, not hammered.
     effect(() => {
       const r = this.run();
       if (!r || r.stuck_job || !(r.is_reading || (r.state === 'receiving' && r.pulled) || r.state === 'loading' || r.state === 'checking' || r.is_undoing)) return;
@@ -386,13 +367,11 @@ export class SetupMove {
 
   protected pct(a: number, b: number) { return b ? Math.min(100, Math.round((a / b) * 100)) : 0; }
   protected label(object: string) { return this.api.object(object)?.plural_label ?? (object === 'activity' ? t('move.activities', 'Activities') : object === 'file' ? t('move.files', 'Files') : object); }
-  /** Whether the page may be left: the CRM's work runs on llocal's schedule, or only while a page is open. */
   protected leave(p: ImportPlan) {
     return p.runs_by_itself ? t('move.leave.yes', 'It works without stopping while this page is open. You can leave: it carries on by itself, a few minutes in every fifteen, and will be here when you come back.')
       : t('move.leave.no', 'Keep this page open: it carries on only while this CRM is open in a browser.');
   }
   protected phase(r: ImportRun) { return r.state === 'checking' ? 'checking' : (r.phase ?? 'records'); }
-  /** What a load is doing now, in words. */
   protected doing(r: ImportRun) {
     switch (this.phase(r)) {
       case 'links': return t('move.doing.links', 'Joining what points at what');
@@ -402,7 +381,6 @@ export class SetupMove {
       default: return r.is_dry_run ? t('move.doing.trying', 'Trying the records') : t('move.doing.records', 'Moving the records');
     }
   }
-  /** A load's own steps, in the order it does them: done, now or to come. */
   protected phases(r: ImportRun, p: ImportPlan) {
     const all: [string, string][] = [['records', t('move.phase.records', 'Records')], ['links', t('move.phase.links', 'Links between them')], ['files', t('move.phase.files', 'Files')],
       ['setup', t('move.phase.setup', 'Setup')], ['checking', t('move.phase.check', 'The check')]];
@@ -410,7 +388,6 @@ export class SetupMove {
     const at = mine.findIndex(([id]) => id === this.phase(r));
     return mine.map(([id, name], i) => ({ id, name, tone: i < at || at < 0 ? 'ok' : i === at ? 'now' : '' }));
   }
-  /** How what came across landed, under the figure here: new, updated, joined. */
   protected landed(ch: ImportCheck) {
     const sum = (k: 'made' | 'updated' | 'unchanged' | 'merged' | 'skipped') => ch.objects.filter(o => o.object && !['activity', 'file', 'setup'].includes(o.object)).reduce((n, o) => n + o[k], 0);
     const twice = ch.objects.reduce((n, o) => n + (o.twice ?? 0), 0), joined = sum('merged') - ch.objects.reduce((n, o) => n + (o.twice_joined ?? 0), 0), updated = sum('updated') + sum('merged') - joined - twice;
@@ -419,25 +396,19 @@ export class SetupMove {
       sum('skipped') ? t('move.part.skipped', '{n} left as here', { n: sum('skipped') }) : ''].filter(Boolean);
     return parts.length ? parts : [t('move.sides.here', '{n, plural, one {record here} other {records here}}', { n: ch.came })];
   }
-  /** What came besides records, each named with its count: activities, files, and each part of setup. */
   protected withThem(ch: ImportCheck) {
     const sum = (object: string) => ch.objects.filter(o => o.object === object).reduce((n, o) => n + o.came, 0);
     const out = [sum('activity') ? t('move.n_activities', '{n, plural, one {# activity} other {# activities}}', { n: sum('activity') }) : '', sum('file') ? t('move.n_files', '{n, plural, one {# file} other {# files}}', { n: sum('file') }) : '',
       sum('setup') ? t('move.n_setup', '{n, plural, one {# row of Setup} other {# rows of Setup}}', { n: sum('setup') }) : ''].filter(Boolean);
     return out.length ? out : undefined;
   }
-  /** The records a move made here, which Undo removes: what its check counted as new. */
   protected madeHere() { return (this.check()?.objects ?? []).filter(o => o.object && !['activity', 'file', 'setup'].includes(o.object)).reduce((n, o) => n + o.made, 0); }
-  /** How many of what did not move are still to rebuild: those not drafted here yet. */
   protected toRebuild(p: ImportPlan) { return p.not_moved.filter((_, i) => !p.drafted?.[i] || p.drafted[i].startsWith('none')).length; }
-  /** The object most of what came across is: where to go and look. */
   protected first(ch: ImportCheck) { return [...ch.objects].filter(o => o.came && this.api.object(o.object)?.kind === 'record').sort((a, b) => b.came - a.came)[0]?.object; }
-  /** An object pulled beyond what its system counted: Zendesk counts no archived ticket. */
   protected beyond(r: ImportRun, object: string, fetched: number, total: number) {
     return r.kind === 'zendesk' && object === 'tickets' ? t('move.pull.archived', '{n} ({active} active, {archived} archived)', { n: num(fetched), active: num(total), archived: num(fetched - total) })
       : t('move.pull.beyond', '{n}, of {total} counted there', { n: num(fetched), total: num(total) });
   }
-  /** A move that kept nothing, put away: a trial that stopped, or a file that couldn't be read. */
   protected async discard() {
     this.saving.set(true);
     try {
@@ -450,7 +421,6 @@ export class SetupMove {
     }
   }
   protected finishNext() { const ch = this.check(), p = this.plan(); return !!ch && !!p && !(ch.look + ch.differ) && !this.toRebuild(p); }
-  /** What a mapping made, by name: an object by its own, a field with the object it is on; a made object's fields go without saying. */
   protected names(made: Made[]) {
     const objects = new Set(made.filter(x => !x.field).map(x => x.object));
     const all = made.filter(x => !x.field || !objects.has(x.object)).map(x => (x.field ? t('move.made.field', '{name} on {object}', { name: x.label, object: this.label(x.object) }) : x.label));
@@ -476,7 +446,6 @@ export class SetupMove {
     e.preventDefault();
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
-  /** Brings the first line in red into view, the fields opened if it is among them. */
   protected showRed() {
     const red = document.querySelector<HTMLElement>('.mv-rows li.red');
     red?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -496,12 +465,10 @@ export class SetupMove {
       if (!keep && plan.mapping?.objects) this.map.set(structuredClone(plan.mapping));
       this.flowsOn.set(r.has_flows_on);
     } catch (e) {
-      // Said even when it was only looking again: a page that can't, never goes on looking busy.
       this.failedLoad.set(refusal(e).lines[0].text);
     }
   }
   protected isEarlier() { return !!this.plan()?.earlier?.some(x => x.source === this.run()?.source); }
-  /** Whose an export that doesn't say is: of an earlier move's Salesforce, or another; the trial and the mapping follow it. */
   protected async fromWhom(source: string) {
     this.saving.set(true);
     try {
@@ -516,7 +483,6 @@ export class SetupMove {
       this.saving.set(false);
     }
   }
-  /** A change on the page: shown at once, and worked out by the server, which matches the fields of an object given a new target and counts what is red. */
   protected async edited(m: Mapping) {
     this.map.set(m);
     const asked = ++this.asked;
@@ -540,7 +506,6 @@ export class SetupMove {
       this.saving.set(false);
     }
   }
-  /** Counts both sides again, from what is here now: after a row that needed a look was put right. */
   protected async recount() {
     this.saving.set(true);
     try {
@@ -579,7 +544,6 @@ export class SetupMove {
       this.toasts.show(refusal(e).lines[0].text);
     }
   }
-  /** Saves the mapping as it stands, then starts the trial or the move. */
   protected async start(dry: boolean) {
     const r = this.run()!;
     this.saving.set(true);
@@ -611,7 +575,6 @@ export class SetupMove {
   }
 }
 
-/** What a mapping decides, and nothing the server works out about it: two mappings that decide the same are the same. */
 function decided(m: Mapping | undefined) {
   return JSON.stringify([(m?.objects ?? []).map(o => [o.source, o.make ? '+' : o.to || '', o.duplicates ?? '', o.fill || '', Object.entries(o.defaults ?? {}).filter(([, v]) => v).sort(),
     o.fields.map(f => [f.source, f.make ? '+' : f.to || '', Object.entries(f.values ?? {}).sort()])]),

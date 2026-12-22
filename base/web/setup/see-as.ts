@@ -5,7 +5,6 @@ import { ValueOf } from '../list/value';
 import { AccessSettings, FieldRef, SetupApi } from './api';
 import { parts, slot, t } from '../i18n';
 
-/** Fields in a sentence, each object's together: "Amount, and Opportunity Products’ Total price and Unit price". */
 export function refWords(refs: FieldRef[], here: string): string {
   const and = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
   const by = new Map<string, FieldRef[]>();
@@ -15,12 +14,6 @@ export function refWords(refs: FieldRef[], here: string): string {
 
 interface Line { key: string; label: string; of?: string; object: string; field: string; rec?: Rec; hidden: boolean; soon: boolean }
 
-/**
- * See it as, in a field's panel: a real record of the object as one role is given it, with
- * the field, what is worked out from it, and what it is worked out from (on this record and
- * on the records under it), so a figure left showing is seen before anything is saved. What
- * the role is given now comes from the server; what a Save would hide is marked as such.
- */
 @Component({
   selector: 'app-see-as',
   imports: [Hidden, Tile, ValueOf],
@@ -55,7 +48,6 @@ export class SeeAs {
   readonly object = input.required<Obj>();
   readonly field = input.required<string>();
   readonly access = input.required<AccessSettings>();
-  /** What a Save would hide, by role, as "object.field". */
   readonly soon = input<Record<string, string[]>>({});
   protected readonly api = inject(Api);
   private readonly setup = inject(SetupApi);
@@ -87,7 +79,6 @@ export class SeeAs {
     const cat = await this.setup.catalogAs(role);
     if (!cat.objects.some(x => x.name === o.name)) return this.got.set({ name: '', closed: true, lines: [] });
     const hid = (object: string) => cat.objects.find(x => x.name === object)?.hidden ?? [];
-    // A record the role reaches, one with the field filled in where the role may ask that of it.
     const filled = hid(o.name).includes(name) ? [] : [{ field: name, op: 'not_blank' }];
     const pick = await this.setup.recordsAs(role, o.name, { limit: '1', fields: 'name', filter: JSON.stringify(filled) });
     const id = pick.records[0]?.['id'];
@@ -111,12 +102,6 @@ export class SeeAs {
   }
 }
 
-/**
- * See it as, on Access: a real record's page as the server gives it to one of the people who
- * hold the role (named, so "their own" is plain), laid out as that page is (its sections, two
- * fields to a row; one on a phone), each field it may not see the Hidden mark, each it may not
- * change the lock, and only the acts the server would allow on that very record.
- */
 @Component({
   selector: 'app-see-page',
   imports: [Face, Glyph, Hidden, Status, Tile, ValueOf],
@@ -161,7 +146,6 @@ export class SeeAs {
 export class SeePage {
   readonly role = input.required<string>();
   readonly title = input.required<string>();
-  /** The catalog as the server gives it to the role. */
   readonly seen = input.required<Catalog>();
   readonly left = output();
   private readonly api = inject(Api);
@@ -171,12 +155,9 @@ export class SeePage {
   protected readonly parts = parts;
   protected readonly slot = slot;
   protected readonly page = signal<{ o: Obj; as: Obj; sections: { label: string; fields: Field[] }[]; rec?: Rec; exists?: boolean } | undefined>(undefined);
-  /** Whose record the page is: the first the role reaches, until one the person owns or a colleague's is asked for. */
   protected readonly whose = signal<'' | 'own' | 'other'>('');
-  /** What the role meets that has a page: Admin's catalog lays it out, the role's says what it may. */
   protected readonly objects = computed(() => this.seen().objects.filter(o => o.kind === 'record' && this.api.object(o.name)?.sections?.length));
 
-  /** Until a chip is pressed, the page shown is the first the role reaches a record of: a deal's, if it reaches one. */
   private auto = true;
 
   constructor() {
@@ -202,9 +183,7 @@ export class SeePage {
     const sections = o.sections!.map(s => ({ label: s.label, fields: s.fields.map(f => this.api.field(name, f)).filter((f): f is Field => !!f) })).filter(s => s.fields.length);
     const fields = [...new Set(['name', ...sections.flatMap(s => s.fields.map(f => f.name)).filter(f => !as.hidden.includes(f))])];
     const rec = (await this.setup.recordsAs(role, name, { limit: '1', fields: [...fields, 'owner_id.name'].join(','), filter: owner })).records[0];
-    // A colleague's the role can't open: said so only where one exists.
     const exists = !rec && whose === 'other' && (await this.setup.recordsAs('', name, { limit: '1', fields: 'name', filter: owner })).records.length > 0;
-    // The page as it reads: what holds a value, and every field kept from the role; a section with neither is left out.
     const shown = rec ? sections.map(s => ({ ...s, fields: s.fields.filter(f => as.hidden.includes(f.name) || (rec[f.name] != null && rec[f.name] !== '' && rec[f.name] !== false)) })).filter(s => s.fields.length) : sections;
     if (this.picked() !== name || this.role() !== role || this.whose() !== whose) return;
     const next = this.objects().filter(x => x.name !== 'opportunity').find((_, i, all) => i > all.findIndex(y => y.name === name));

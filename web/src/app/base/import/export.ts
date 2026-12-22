@@ -4,12 +4,6 @@ import { Api } from '../api';
 import { Glyph } from '../marks/marks';
 import { t } from '../i18n';
 
-/**
- * Export: everything the company has, in the two shapes that leave: the bundle this CRM (or
- * another of its kind) reads back whole, and a zip of CSV files a spreadsheet opens. Each says
- * what it carries and what it does not. Each streams as it is read, so a large company's
- * comes down like any download.
- */
 @Component({
   selector: 'app-setup-export',
   styleUrls: ['./import.css'],

@@ -7,10 +7,6 @@ import { Toasts, quote } from '../../ui';
 import { t } from '../i18n';
 import { State } from '../marks/state';
 
-/**
- * The Recycle Bin: what was deleted, newest first, each with what it is, when it went and
- * who deleted it, and Restore. What went with a record (its children) comes back with it.
- */
 @Component({
   selector: 'app-bin',
   styleUrl: './bin.css',
@@ -29,7 +25,6 @@ import { State } from '../marks/state';
         @for (r of rows(); track (r['kind'] ? 'a' : 'r') + r['id']) {
           <div class="binrow">
             @if (r['kind']) {
-              <!-- A note, call or meeting: what it said, and what it was on. -->
               <span class="b-g"><app-i [m]="r['kind'] === 'call' ? 'call' : r['kind'] === 'meeting' ? 'meeting' : 'note'" [s]="18" /></span>
               <span class="b-t"><b>{{ r['said'] || kindWord(r) }}</b><span class="meta">@if (r['on']; as on) {{{ t('bin.kind_on', '{kind} on {record}', { kind: kindWord(r), record: on.name }) }}} @else {{{ kindWord(r) }}}@if (!api.cat()?.alone) { · {{ r['deleted_by.name'] }}} · {{ when(r['deleted_at']) }}</span></span>
             } @else {
@@ -59,14 +54,12 @@ export class Bin {
     if (this.api.browser) this.load();
   }
 
-  /** What the bin holds is deleted for good 30 days after it went. */
   protected gone(r: Rec) { return new Date(new Date(r['deleted_at']).getTime() + 30 * 86_400_000).toISOString(); }
   protected left(r: Rec) { return Math.max(0, Math.ceil((new Date(this.gone(r)).getTime() - Date.now()) / 86_400_000)); }
 
   protected async load() {
     this.failed.set('');
     try {
-      // Records, and the notes, calls and meetings deleted from timelines, newest first.
       const [records, talk] = await Promise.all([this.api.bin(), this.records.activityBin()]);
       this.rows.set([...records, ...talk].sort((a, b) => String(b['deleted_at']).localeCompare(String(a['deleted_at']))));
     } catch (e) {
@@ -74,7 +67,6 @@ export class Bin {
     }
   }
 
-  /** The row goes at once; if the server refuses, it comes back and a toast says why. */
   protected async restore(r: Rec) {
     const before = this.rows();
     this.rows.update(rows => rows?.filter(x => x !== r));

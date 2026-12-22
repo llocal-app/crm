@@ -10,10 +10,8 @@ import { SampleNote } from './sample-note';
 
 interface Box { key: keyof Credentials; label: () => string; tip?: () => string; secret?: boolean; hint?: string }
 interface Way { make: () => string; steps: () => string[]; note: () => string; boxes: Box[]; opens?: { label: () => string; at: (address: string) => string | undefined } }
-/** What a pull brings: what it is called there, and where it lands here. */
 type Brings = [() => string, () => string][];
 
-/** What each system needs pasted, and where its admin makes it (docs/MOVING.md says the rest). */
 const ways: Record<Vendor, Way> = {
   salesforce: {
     make: () => t('pull.sf.make', 'Make the key in Salesforce'),
@@ -50,7 +48,6 @@ const ways: Record<Vendor, Way> = {
     } },
   },
 };
-/** Zendesk's older way: an API token made before Zendesk retired them. */
 const legacy: Way = {
   make: () => t('pull.zd.token.make', 'Find your API token in Zendesk'),
   steps: () => [t('pull.zd.token.step1', 'In Zendesk Admin Center, open Apps and integrations, then APIs.'), t('pull.zd.token.step2', 'Copy your Zendesk address, the email of the admin who made the token, and the token into the boxes below.')],
@@ -61,7 +58,6 @@ const legacy: Way = {
     { key: 'token', label: () => t('pull.zd.token', 'API token'), secret: true },
   ],
 };
-/** What a pull from each system brings, object by object as that system names them, and where each lands here. */
 const brings: Record<Vendor, Brings> = {
   salesforce: [
     [() => t('pull.sf.people.theirs', 'Account, Contact, Lead'), () => t('pull.sf.people', 'Accounts, contacts and leads; a converted lead joined to what it became')],
@@ -97,19 +93,12 @@ const brings: Record<Vendor, Brings> = {
     [() => t('pull.zd.custom.theirs', 'Ticket, organization and user fields'), () => t('pull.zd.custom', 'Your own fields, made here as yours')],
   ],
 };
-/** What stays behind. */
 const stays: Record<Vendor, () => string> = {
   salesforce: () => t('pull.sf.stays', 'Field history is not moved; nor are Chatter posts, old-style attachments, or anything else not listed here.'),
   hubspot: () => t('pull.hs.stays', 'Workflows, sequences, forms, marketing email, reports and dashboards, and anything else not listed here.'),
   zendesk: () => t('pull.zd.stays', 'Help center categories and sections, chats and calls, and anything else not listed here.'),
 };
 
-/**
- * Connecting another system: the move's track with Connect now, where its admin makes the key
- * and what to turn on, said on the page; exactly what comes across, what is listed to rebuild
- * and what stays behind, before a key is asked for; the boxes to paste it in; and one filled
- * button that checks it and begins the pull. The key is sealed and never shown again.
- */
 @Component({
   selector: 'app-setup-pull',
   styleUrls: ['./import.css', './pull.css'],
@@ -193,7 +182,6 @@ export class SetupPull {
   protected readonly said = signal<{ field: string; text: string } | undefined>(undefined);
   protected readonly busy = signal(false);
   protected readonly ready = computed(() => !!this.way()?.boxes.every(b => (this.typed()[b.key] ?? '').trim()));
-  /** The page in the other system where its key is made, from the address typed: opened beside this one. */
   protected readonly opens = computed(() => {
     const a = (this.typed().address ?? '').trim().toLowerCase().replace(/^https?:\/\//, '').split('/')[0];
     return a ? this.way()?.opens?.at(a) : undefined;

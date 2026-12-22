@@ -8,26 +8,16 @@ import { Dialog } from '../form/form';
 import { Glyph, Info, Tile } from '../marks/marks';
 import { SamePair, chosen, planned } from './pair';
 
-/** What an undo puts back and what it cannot, said before it is pressed. */
 export const undoSays = 'Both come back as they were. Anything added since stays on the one that stayed.';
 
-/** A merge done: one toast, whose Undo takes it apart again. */
 export function mergedToast(toasts: Toasts, same: Same, merge: number, kept: string) {
   toasts.show(`Merged into ${quote(kept)}`, {
     undo: () => same.undo(merge).then(() => toasts.show('Merge undone: both are back'), e => toasts.show(refusal(e).lines.map(l => l.text).join(' '))),
   });
 }
 
-/** The fields worth asking the rules about, of a record already here: who and where it is. */
 const asked = ['email', 'phone', 'mobile', 'first_name', 'last_name', 'name', 'company', 'account_id', 'website'];
 
-/**
- * Merging two records a person picks themselves, from a record's "…" or two ticked rows:
- * first the other one (the records the rules say look like it are offered before anything is
- * typed), then the picture of what will be, each differing value a press to flip, and Merge.
- *
- *   <app-same-merge object="contact" [from]="rec" [other]="id" (merged)="go($event)" (closed)="merging.set(false)" />
- */
 @Component({
   selector: 'app-same-merge',
   imports: [Dialog, Glyph, Info, SamePair, Tile],
@@ -87,9 +77,7 @@ const asked = ['email', 'phone', 'mobile', 'first_name', 'last_name', 'name', 'c
 export class SameMerge {
   readonly object = input.required<string>();
   readonly from = input.required<Rec>();
-  /** The other record, when it is known already: two ticked in a list. */
   readonly other = input<number>();
-  /** The merge made: which record stayed. */
   readonly merged = output<{ merge_id: number; keep_id: number }>();
   readonly closed = output();
   protected readonly api = inject(Api);
@@ -108,7 +96,6 @@ export class SameMerge {
   protected readonly picks = signal<Record<string, number>>({});
   protected readonly busy = signal(false);
   protected readonly wrong = signal('');
-  /** Merge pressed once: the last press says which record stays and which goes into it. */
   protected readonly asking = signal(false);
   protected readonly stays = computed(() => this.recs().find(r => r['id'] === this.keep()));
   protected readonly goes = computed(() => this.recs().find(r => r['id'] !== this.keep()));
@@ -131,7 +118,6 @@ export class SameMerge {
     });
   }
 
-  /** The records the rules say look like this one, offered before anything is typed. */
   private async offer() {
     const r = this.from(), values: Record<string, string> = {};
     for (const k of asked) if (r[k] != null && r[k] !== '' && this.api.field(this.object(), k)) values[k] = String(r[k]);

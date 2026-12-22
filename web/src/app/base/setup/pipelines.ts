@@ -14,14 +14,6 @@ const forecasts: [string, string][] = [['pipeline', 'Pipeline'], ['best_case', '
 const ends = ['won', 'lost', 'solved', 'closed'];
 type At = { pi: number; si: number; kind: 'show' | 'need' | 'stage' | 'likely' | 'pipe' | 'stall' };
 
-/**
- * Pipelines, drawn as the path itself and edited where it stands. A stage is a shape on the
- * track: its name; how likely a deal there is, as the disc; how many records are in it now.
- * What it counts as is its colour and its place (the stages that end a record stand apart at
- * the end, won green and lost hollow), and its forecast category is the band over it. What a
- * stage needs before a record moves in hangs under it, as on a record: the bar stops the
- * move, the dot only reminds. Stages move by drag or by the arrow keys on a stage's grip.
- */
 @Component({
   selector: 'app-setup-pipelines',
   imports: [Add, Glyph, Info, Likely, Needs, Pop, Tile],
@@ -142,16 +134,13 @@ export class SetupPipelines {
   protected readonly problem = signal('');
   protected readonly busy = signal(false);
   protected drag?: { pi: number; si: number };
-  /** The pipeline and stage a menu is open for. */
   protected readonly at = signal<At | undefined>(undefined);
-  /** The stage whose line of guidance is being written, though it is empty still. */
   protected readonly guiding = signal('');
   private readonly needs = viewChild.required<Pop>('fields');
   private readonly stall = viewChild.required<Pop>('stall');
 
   protected readonly objects = computed(() => [...new Set((this.api.cat()?.pipelines ?? []).map(p => p.object))]);
   protected readonly cats = computed(() => categories[this.object()] ?? categories['opportunity']);
-  /** A pipeline with a Won is a path, with odds and a forecast; any other is statuses. */
   protected readonly isPath = computed(() => this.object() !== 'case');
   protected readonly dirty = computed(() => JSON.stringify(this.pipes()) !== JSON.stringify(this.saved()));
   protected readonly now = computed(() => (this.at() ? this.pipes()?.[this.at()!.pi] : undefined));
@@ -188,20 +177,16 @@ export class SetupPipelines {
     this.opener = opener;
     pop.toggle(opener);
   }
-  /** From a stage's menu: the fields it could need, opened where the menu was. */
   protected require() {
     this.at.update(a => ({ ...a!, kind: 'need' }));
     setTimeout(() => this.needs().show(this.opener!));
   }
-  /** From a stage's menu: how many quiet days before a deal there is stalled, opened where the menu was. */
   protected stallAt() {
     this.at.update(a => ({ ...a!, kind: 'stall' }));
     setTimeout(() => this.stall().show(this.opener!));
   }
   protected label(field: string) { return this.api.field(this.object(), field)?.label ?? field; }
   protected reset() { this.problem.set(''); this.pipes.set(structuredClone(this.saved())); }
-  /** Where the stages that end a record begin: a new stage goes in before them. */
-  /** A stage less likely than an open stage before it: allowed, and marked, since it is most often a slip. */
   protected drops(p: SetupPipeline, si: number) {
     const s = p.stages[si];
     if (s.category !== 'open' || !s.is_active) return undefined;

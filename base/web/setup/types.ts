@@ -2,10 +2,8 @@ import { Component, input } from '@angular/core';
 import { Field, Obj } from '../api';
 import { Glyph, Meaning } from '../marks/marks';
 
-/** A type of field: what it is called, and its mark: a few letters, or a glyph. */
 export interface Kind { type: string; label: string; tg?: string; glyph?: Meaning }
 
-/** The common types are tiles; the rest are chips under them. */
 export const common: Kind[] = [
   { type: 'text', label: 'Text', tg: 'Aa' }, { type: 'number', label: 'Number', tg: '#' }, { type: 'currency', label: 'Money', tg: '$' },
   { type: 'date', label: 'Date', glyph: 'date' }, { type: 'picklist', label: 'Picklist', glyph: 'picklist' }, { type: 'checkbox', label: 'Checkbox', glyph: 'checkbox' },
@@ -19,16 +17,13 @@ export const rest: Kind[] = [
 const extra: Kind[] = [{ type: 'stage', label: 'Path', glyph: 'adjust' }];
 export const kinds = [...common, ...rest, ...extra];
 export const kindOf = (type: string): Kind => kinds.find(k => k.type === type) ?? { type, label: type, tg: 'Aa' };
-/** A field's type as a Salesforce Admin names it: a lookup that is always filled in and goes to the Recycle Bin with what it points at is a master-detail. */
 export const typeOf = (f: Field) => (f.type === 'lookup' && f.on_delete === 'cascade' && f.is_required ? 'master_detail' : f.type);
 
-/** What a formula field may give. */
 export const gives = [
   { value: 'number', label: 'Number' }, { value: 'currency', label: 'Money' }, { value: 'percent', label: 'Percent' },
   { value: 'text', label: 'Text' }, { value: 'date', label: 'Date' }, { value: 'checkbox', label: 'Yes or no' },
 ];
 
-/** The quiet words after a field's type: "6 values", "Account", "Sum of Amount on Opportunities", what a formula gives (its formula is the row's tooltip). */
 export function detail(f: Field & { lookup?: string; formula?: string; format?: string; rollup?: { fn: string; object: string; field?: string } }, label: (o: string) => string, field: (o: string, f: string) => string): string {
   switch (f.type) {
     case 'picklist': case 'multi_picklist': return `${f.values?.filter(v => v.is_active).length ?? 0} values`;
@@ -44,7 +39,6 @@ export function detail(f: Field & { lookup?: string; formula?: string; format?: 
   return '';
 }
 
-/** A type's mark. */
 @Component({
   selector: 'app-tg',
   imports: [Glyph],
@@ -56,7 +50,6 @@ export class TypeMark {
   protected kind = () => kindOf(this.type());
 }
 
-/** The objects of the CRM in Object Manager's three groups. */
 export function grouped(objects: Obj[]) {
   const core = ['lead', 'account', 'contact', 'opportunity', 'case', 'campaign'];
   const records = objects.filter(o => o.kind === 'record' || o.kind === 'detail');

@@ -98,7 +98,6 @@ base/web/marks/marks.ts                 50
 web/src/app/crm/merge.ts                 15
 web/src/app/crm/reply.ts                 69
 base/web/reports/rows.ts           4
-base/web/same/bell.ts             4
 base/web/same/line.ts             8
 base/web/same/merge.ts            14
 base/web/same/pair.ts             13
@@ -118,7 +117,6 @@ base/web/reports/report.ts                    150
 base/web/reports/api.ts               25
 base/web/reports/reports.ts                   9
 base/web/same/api.ts                  14
-base/web/shell/search.ts                    9
 web/src/app/sequences.ts                 105
 base/web/setup/about.ts               8
 base/web/setup/access.ts              47

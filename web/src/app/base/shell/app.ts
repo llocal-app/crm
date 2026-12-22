@@ -11,15 +11,9 @@ import { Pop } from '../marks/pop';
 import { Shell, Tab } from './shell';
 import { ToastOutlet, Toasts } from '../../ui/toasts';
 
-/**
- * The shell around every screen. A computer: the app switch, "Search or go to", New, the
- * bell, Setup's gear and you; under them the app's tabs, as many as fit, then More. A phone:
- * one row, and four tabs and More along the bottom.
- */
 @Component({
   selector: 'app-root',
   imports: [Bell, Count, Face, Glyph, Launcher, Pop, RecordForm, RouterLink, RouterLinkActive, RouterOutlet, Tile, ToastOutlet],
-  // Drawn ahead of the app (the prerendered page every path is answered with), the shell takes no press until the app runs it.
   host: { class: 'shell', '[class.searching]': 'searching()', '[attr.inert]': 'api.browser ? null : ""' },
   template: `
     <a class="skip" href="#main">{{ t('shell.skip', 'Skip to the page') }}</a>
@@ -91,7 +85,6 @@ import { ToastOutlet, Toasts } from '../../ui/toasts';
       <p class="offline" role="status"><app-i m="failed" [s]="16" [b]="true" />{{ t('shell.offline', 'Can’t reach the {app}. It will pick up when the connection is back.') }}</p>
     }
     @if (api.cat()?.sample) {
-      <!-- The one place that says sample data is in, on every screen while it is, with the one press that takes it out. -->
       <div class="sample-in" role="status">
         <span class="sample-n"><app-i m="records" [s]="16" /><b>{{ t('sample.in', 'Sample data is in') }}</b></span>
         <span class="meta">{{ t('sample.in.what', 'What you add yourself stays when it goes.') }}</span>
@@ -105,7 +98,6 @@ import { ToastOutlet, Toasts } from '../../ui/toasts';
       }
       <button type="button" #dm aria-haspopup="menu" [class.on]="!lit(dock())" (click)="dmore.toggle(dm)"><span class="dock-i"><app-i m="more" [s]="24" /></span>{{ t('shell.more', 'More') }}</button>
       <app-pop #dmore role="menu">
-        <!-- One order whatever app is open: the places every app shares, then this app's other tabs, then another app's, which say where they open. -->
         @for (tab of [...shell.more().filter(x => !x.app), ...shell.tabs().filter(x => !dock().includes(x)), ...shell.more().filter(x => x.app)]; track tab.link.join('/')) {
           <a role="menuitem" [routerLink]="tab.link"><app-i [m]="glyph(tab)" [s]="18" />{{ tab.label }}@if (tab.app) {<span class="meta">{{ t('shell.in_app', 'In {app}', { app: shell.nameOf(tab.app) }) }}</span>}</a>
         }
@@ -116,7 +108,6 @@ import { ToastOutlet, Toasts } from '../../ui/toasts';
     </nav>
     <ui-toasts />
     @if (shell.adding(); as a) {
-      <!-- The form is fetched the first time New is pressed: the first screen loads without it. -->
       @defer (on immediate) {
         <app-record-form [object]="a.object" [preset]="a.preset ?? {}" [open]="true" (openChange)="shell.adding.set(undefined)" (saved)="made(a, $event)" />
       }
@@ -129,20 +120,15 @@ export class App {
   protected readonly t = t;
   protected readonly app = app;
   protected readonly lang = this.api.lang;
-  /** The bell was tapped before its code had come: it opens as soon as it has. */
   protected readonly belled = signal(false);
-  /** Sample data is being taken out. */
   protected readonly removing = signal(false);
-  /** The languages the company offers its people; the menu lists them when there is a choice. */
   protected readonly languages = computed(() => this.api.cat()?.company.languages ?? []);
   private readonly router = inject(Router);
   private readonly toasts = inject(Toasts);
   private readonly bar = viewChild.required<ElementRef<HTMLElement>>('bar');
   protected readonly searching = signal(false);
-  /** How many tabs fit the row; the rest are under More. */
   protected readonly fit = signal(99);
   private readonly url = signal('');
-  /** The page before this one, for going back. */
   private from = '';
 
   protected readonly creatable = computed(() => this.shell.tabs().flatMap(t => (t.object && this.api.object(t.object)?.may.create ? [this.api.object(t.object)!] : [])));
@@ -153,7 +139,6 @@ export class App {
   });
 
   constructor() {
-    // A new page opens at its top; going back keeps where the browser left it.
     let back = false;
     this.router.events.subscribe(e => {
       if (e instanceof NavigationStart) back = e.navigationTrigger === 'popstate';
@@ -162,8 +147,6 @@ export class App {
       this.from = this.url();
       this.url.set(e.urlAfterRedirects);
     });
-    // Setup's address is Setup's app, however it was reached; leaving it goes back to the person's home app.
-    // A record or list of an object the app has no tab for is shown in the app that has one.
     effect(() => {
       const url = this.url(), tabs = this.api.cat()?.tabs ?? [];
       const inSetup = url.startsWith('/setup') && this.api.admin() !== false, object = /^\/o\/([^/?]+)/.exec(url)?.[1];
@@ -173,7 +156,6 @@ export class App {
         if (!inSetup && app === 'setup') this.shell.app.set('');
         const home = tabs.find(t => t.object === object)?.app;
         if (object && home && !tabs.some(t => t.app === this.shell.app() && t.object === object)) {
-          // Moved into another app by a press, the person is told where they are and can go back.
           const from = this.from;
           this.shell.open(home);
           if (from) this.toasts.show(t('shell.switched_to', 'Switched to {app} to open {plural}', { plural: this.api.object(object)?.plural_label ?? '', app: this.shell.nameOf(home) }), { undo: () => { this.shell.open(app); this.router.navigateByUrl(from); } });
@@ -181,7 +163,6 @@ export class App {
       });
     });
     effect(() => {
-      // A person opens in their home app (by their role, Service for support), after that in the one they last used; one they have no tabs in falls to the first they have.
       const apps = this.shell.apps(), home = this.api.me()?.home_app;
       if (apps.length && this.shell.app() !== 'setup' && !apps.includes(this.shell.app())) this.shell.app.set(apps.find(a => a === home) ?? apps[0]);
     });
@@ -204,7 +185,6 @@ export class App {
     });
   }
 
-  /** Whether one of these tabs is the page open: where none is, the page lives under More, which is lit. */
   protected lit(tabs: Tab[]) {
     const at = this.url().split('?')[0];
     return tabs.some(t => (t.exact ? at === t.link.join('/') : at.startsWith(t.link.join('/'))));
@@ -226,7 +206,6 @@ export class App {
     this.toasts.show(t('shell.saved', 'Saved the {object, lower} “{name}”', { object: o.label, name: rec[o.name_field ?? 'name'] ?? '' }));
   }
 
-  /** Takes the sample data out, and goes Home, where the way in is again. */
   protected async removeSample() {
     this.removing.set(true);
     try {
@@ -239,13 +218,11 @@ export class App {
     this.removing.set(false);
   }
 
-  /** A language by its own name: "polski", "English". */
   protected native(l: string) {
     const name = new Intl.DisplayNames([l], { type: 'language' }).of(l) ?? l;
     return name.charAt(0).toLocaleUpperCase(l) + name.slice(1);
   }
 
-  /** The person's own choice, kept for them; the screen they are on stays. */
   protected async speak(l: string) {
     await this.api.setLanguage(l);
     await useLanguage(l);

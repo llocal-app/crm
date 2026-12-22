@@ -6,28 +6,19 @@ import { Delta, Glyph, Late } from '../marks/marks';
 import { againstPace } from './pace';
 import { t } from '../i18n';
 
-/** What was pressed on a chart: the group, or the cell of a group and a column, and its figures. */
 export interface Picked { at: At[]; label: string; cell: Cell }
 
 interface Part { label: string; value: number; color: string; cell: Cell; at: At[]; tone?: string }
-/** none: its figure has nothing to be worked from (an average of no records); partial: its stretch of days is not over. */
 interface Mark { label: string; value: number; color: string; cell: Cell; at: At[]; parts: Part[]; second?: string; none: boolean; partial: boolean; tone?: string }
 interface Series { label: string; color: string }
 interface Tip { x: number; y: number; title: string; lines: { color?: string; label: string; value: string }[] }
 
-/** What a group's meaning is drawn in: a stage's category or a picklist value's. Anything else is the data's one blue. */
 const tones: Record<string, string> = {
   won: 'var(--chart-good)', solved: 'var(--chart-good)', lost: 'var(--chart-mute)', closed: '#cdd1d9', pending: 'var(--chart-warn)',
   on_hold: 'var(--chart-mute)', new: 'var(--accent-fill)', open: 'var(--chart-new)', good: 'var(--chart-good)', bad: 'var(--chart-mute)',
 };
 const blue = 'var(--accent-fill)', mute = 'var(--chart-mute)';
-/** A status that is open is pale beside New; a path's open stages are the data itself. */
 const toneOf = (k: Key, statuses: boolean) => (k.tone === 'open' && !statuses ? '' : (k.tone ?? ''));
-/**
- * Several series with no meaning of their own: one blue from light to deep, in their order. The
- * lightest is 3:1 on white and, for up to four parts, each is 1.65:1 or more from its neighbour,
- * so Low, Normal, High and Urgent are told apart without counting off the legend.
- */
 const ramp = (n: number, i: number) => (n < 2 ? blue : `oklch(from var(--accent-fill) ${(0.67 - (0.4 * i) / (n - 1)).toFixed(3)} c h)`);
 
 function paint(keys: Key[], series: boolean, tone: string): string[] {
@@ -38,7 +29,6 @@ function paint(keys: Key[], series: boolean, tone: string): string[] {
   return keys.map(k => (k.value == null ? mute : tones[toneOf(k, statuses)] ?? (series ? ramp(plain, at++) : blue)));
 }
 
-/** Round ticks from nothing to just over the most: three or four of them. A length of time steps in minutes, hours and days. */
 function ticks(most: number, kind: string): number[] {
   if (most <= 0) return [0, 1];
   const want = most / 3.2;
@@ -51,7 +41,6 @@ function ticks(most: number, kind: string): number[] {
   return out;
 }
 
-/** The highest and lowest a run of segments stands between two xs, where it passes there at all. */
 function reach(line: number[][], from: number, to: number): [number, number] | undefined {
   let lo = Infinity, hi = -Infinity;
   for (let i = 1; i < line.length; i++) {
@@ -66,11 +55,6 @@ function reach(line: number[][], from: number, to: number): [number, number] | u
   return lo <= hi ? [lo, hi] : undefined;
 }
 
-/**
- * Where words about a point stand: after it, before it, above it, below it, then above or below
- * all the line passes there; the first place that keeps clear of every line and other words and
- * stays in the plot. Where the whole sentence fits nowhere near the point, its short form is tried.
- */
 function beside(p: number[], says: [string, number][], lines: number[][][], words: number[][], [x0, x1, y0, y1]: number[]) {
   const [px, py] = p;
   for (const [said, wide] of says) {
@@ -90,14 +74,6 @@ function beside(p: number[], says: [string, number][], lines: number[][][], word
 
 let pen: CanvasRenderingContext2D | undefined;
 
-/**
- * A report's answer, drawn: one number, bars, stacked bars (columns over days), a line, a
- * ring, a funnel. Labels stand on the marks where they fit; colour is a group's meaning or
- * the data's one blue. Hovering shows a figure, pressing a mark gives it to (picked), and
- * the same figures are a table for a screen reader.
- *
- *   <app-chart [answer]="a" kind="bars" (picked)="open($event)" />
- */
 @Component({
   selector: 'app-chart',
   imports: [Delta, Glyph, Late],
@@ -249,19 +225,14 @@ export class Chart {
 
   readonly answer = input.required<Answer>();
   readonly kind = input.required<ChartKind>();
-  /** Which of the report's figures is drawn: the first, unless said. */
   readonly figure = input(0);
-  /** A line adds each point to those before it. */
   readonly running = input(false);
-  /** "late": what it counts is overdue, the one red. */
   readonly tone = input('');
-  /** A dashboard's tile: fewer rows, a lower plot. */
   readonly compact = input(false);
   readonly picked = output<Picked>();
 
   protected readonly tip = signal<Tip | undefined>(undefined);
   protected readonly all = signal(false);
-  /** The point of a line the pointer is nearest, counted from one. */
   protected readonly at = signal(0);
   private readonly width = signal(0);
 
@@ -282,21 +253,17 @@ export class Chart {
   private readonly figureKind = computed(() => this.answer().values[this.figure()]?.kind ?? 'number');
   protected say(v: number, full = false) { return this.reports.figure(v, this.figureKind(), full); }
   protected noun(n: number) { return plural(n, this.answer().noun[0], this.answer().noun[1]); }
-  /** An average worked from fewer records than its group counts says how many, as the table does. */
   protected avg(c: Cell, said: string) { const n = c.of?.[this.figure()]; return n == null ? said : t('chart.avg_of', '{figure}, average of {n, number}', { figure: said, n }); }
   protected nouns() { const n = this.answer().noun[1]; return n.charAt(0).toUpperCase() + n.slice(1); }
   protected count(n: number) { return num(n); }
-  /** Money of open, won and lost stages side by side: no one figure adds them. */
   protected readonly apart = computed(() => unadded(this.answer(), this.figure()));
   protected paceSaid() { return t('chart.pace_line', 'quota pace'); }
-  /** The word at a line's last point, whose stretch is not over: what a running line has reached by today, or how far into its stretch the rest are. */
   private today() {
     const a = this.answer();
     if (this.running()) return t('chart.figure_today', '{figure, lower} by today', { figure: a.values[this.figure()]?.label ?? a.noun[1] });
     return t('chart.stretch_so_far', '{by, select, day {today so far} week {this week so far} month {this month so far} quarter {this quarter so far} year {this year so far} other {so far}}', { by: a.levels[0]?.by ?? '' });
   }
   protected sofar() { return t('chart.soFar', 'so far'); }
-  /** How wide words are drawn in a plot's own type (12px, medium). */
   private wide(said: string) {
     pen ??= document.createElement('canvas').getContext('2d')!;
     pen.font = `500 12px ${getComputedStyle(this.host.nativeElement).fontFamily}`;
@@ -304,21 +271,17 @@ export class Chart {
   }
   protected wonShort(won: number) { return t('chart.wonShort', '{won} so far', { won: this.say(won) }); }
   protected wonSoFar(won: number) { return t('chart.wonSoFar', '{won} won so far', { won: this.say(won) }); }
-  /** Each part's share of a ring, adding up to a hundred. */
   protected readonly shares = computed(() => hundred(this.model().marks.map(k => k.value)));
-  /** A ring of ratings says in its hole the share that were good. */
   protected readonly good = computed(() => { const i = this.model().marks.findIndex(k => k.tone === 'good'); return i < 0 ? undefined : this.shares()[i]; });
   protected readonly t = t;
   protected pct(v: number, of: number) { return `${of > 0 ? Math.max(0, Math.min(100, (v / of) * 100)) : 0}%`; }
   protected share(v: number, of: number) { return of > 0 ? `${Math.round((v / of) * 100)}%` : ''; }
   protected readonly target = computed(() => this.answer().target ?? undefined);
 
-  /** The answer as marks: a mark a group, with its parts where there is a field across, a second grouping, or several figures on a line. */
   protected readonly model = computed(() => {
     const a = this.answer(), level = a.levels[0];
     const name = (a.values[this.figure()]?.label ?? (a.noun[1].charAt(0).toUpperCase() + a.noun[1].slice(1))) + (this.running() ? ' so far' : '');
     const inner = a.columns ? undefined : [...new Map(a.rows.flatMap(r => r.children ?? []).map(c => [c.value, c as Key])).values()];
-    // What is certain stands at the base of a stack: won, then the rest in their order.
     const all = a.columns ?? inner ?? [], keys = [...all.filter(k => k.tone === 'won'), ...all.filter(k => k.tone !== 'won')], colors = paint(keys, true, this.tone());
     const series: Series[] = keys.map((k, i) => ({ label: this.reports.group(k, a.across ?? a.levels[1]), color: colors[i] }));
     const own = paint(a.rows, this.kind() === 'ring', this.tone());
@@ -332,37 +295,26 @@ export class Chart {
     });
     const stacked = this.drawn() === 'stacked' || this.drawn() === 'columns';
     const most = Math.max(0, ...marks.map(k => (stacked ? k.parts.reduce((s, p) => s + Math.max(0, p.value), 0) : k.value)));
-    // A share that is nothing in every group says nothing: it is left off.
-    // The legend reads in the table's order, whatever is stacked at the base.
     const legend = all.map(k => series[keys.indexOf(k)]);
     return { name, marks, series, legend, most, total: this.num(a.totals), seconds: marks.some(k => k.second) && a.rows.some(r => Number(r.values[1]) > 0) };
   });
 
-  /** How the kind asked for is drawn: stacked bars over days stand up as columns; a kind with nothing to group is the one number. */
   protected readonly drawn = computed(() => {
     const a = this.answer(), k = this.kind();
     if (!a.rows.length || k === 'number' || k === 'table') return 'number';
     if (k === 'ring' && !ringable(a, this.figure())) return 'bars';
-    // A funnel is drawn only from what reached each stage, never from where records are now.
     if (k === 'funnel' && a.levels[0]?.by !== 'reached') return 'bars';
     if (k === 'stacked') return a.levels[0]?.kind === 'date' && a.levels[0].by !== 'age' ? 'columns' : a.columns || a.rows.some(r => r.children?.length) ? 'stacked' : 'bars';
     return k;
   });
-  /** Statuses that are done: beside the open ones they are a quiet total, and the open work is drawn on its own scale. */
   protected done(k: Mark | undefined) { return !!k && (k.tone === 'solved' || k.tone === 'closed'); }
   protected readonly rested = computed(() => { const ms = this.model().marks; return ms.some(k => this.done(k)) && ms.some(k => !this.done(k) && !!k.tone); });
   protected readonly openMost = computed(() => Math.max(1, ...this.model().marks.filter(k => !this.done(k)).map(k => k.parts.reduce((s, p) => s + Math.max(0, p.value), 0))));
   protected readonly shown = computed(() => (this.all() ? this.model().marks : this.model().marks.slice(0, this.compact() ? 6 : 12)));
 
-  /**
-   * A stacked bar's parts, each from where the last ended, as shares of the longest bar: every
-   * row at its true length. A part too thin to see is widened to be seen, and what it gains is
-   * taken from the row's largest part, so the row stays as long as its figure.
-   */
   protected spread(k: Mark, most: number) {
     const parts = k.parts.filter(p => p.value > 0), sum = parts.reduce((s, p) => s + p.value, 0);
     if (!most || !sum) return [];
-    // Six pixels at the least, the bar being about half the chart's width.
     const row = (sum / most) * 100, seen = Math.min(Math.max(1.6, 1200 / Math.max(1, this.width())), row / parts.length);
     const ws = parts.map(p => Math.max(seen, (p.value / most) * 100)), big = ws.indexOf(Math.max(...ws));
     ws[big] -= ws.reduce((s, w) => s + w, 0) - row;
@@ -373,15 +325,12 @@ export class Chart {
       return { part, x: at, w: Math.max(0, ws[i] - 0.4) };
     });
   }
-  /** A group's figure as the chart means it: with those before it added, where it runs on. */
   protected upTo(i: number) { const m = this.model().marks; return this.running() ? m.slice(0, i + 1).reduce((s, k) => s + k.value, 0) : m[i].value; }
   protected padded(k: Mark, series: Series[]) { return series.map(s => k.parts.find(p => p.label === s.label)); }
   protected tipOf(k: Mark) { return [...k.parts.filter(p => p.value).map(p => ({ color: p.color, label: p.label, value: this.say(p.value, true) })), { label: 'Total', value: this.say(k.value, true) }]; }
 
-  /** A funnel's steps: each stage of the path by how many reached it, as the server counts them from each record's history. */
   protected readonly steps = computed(() => this.model().marks.filter(k => (k.cell as any).value != null).map(mark => ({ mark, reached: mark.value })));
 
-  /** A ring's arcs: each group's share of the whole, one after the other. */
   protected readonly arcs = computed(() => {
     const m = this.model(), round = 2 * Math.PI * 46, sum = m.marks.reduce((s, k) => s + Math.max(0, k.value), 0);
     let before = 0;
@@ -392,7 +341,6 @@ export class Chart {
     });
   });
 
-  /** A plot with axes: columns over days, or lines, drawn at the width it has, so its words stay their size. */
   protected readonly plot = computed(() => {
     const a = this.answer(), m = this.model(), kind = this.figureKind(), line = this.drawn() === 'line';
     const w = Math.max(240, this.width()), h = this.compact() ? 150 : 240, top = 18, bottom = 26;
@@ -408,16 +356,13 @@ export class Chart {
     const out = { w, h, top, bottom, left, right, ticks: tk.map((v, i) => ({ y: y(v), label: labels[i] })), columns: [] as any[], lines: [] as any[], xs: [] as any[], points: [] as any[], area: '', pace: undefined as undefined | { d: string; x: number; y: number }, after: undefined as undefined | { x: number; y: number; anchor: string; said: string } };
     const n = m.marks.length, room = w - left - right;
     if (!line) {
-      // Where months crowd, each keeps its place with its first letter.
       const slot = room / Math.max(1, n), cw = Math.min(56, slot * 0.68), initials = a.levels[0]?.by === 'month' && slot < 32, every = initials ? 1 : Math.ceil((a.levels[0]?.by === 'month' ? 32 : 52) / slot);
       out.columns = m.marks.map((mark, i) => {
         let from = 0;
         const parts = mark.parts.filter(p => p.value > 0).map(part => { const y1 = y(from + part.value), ph = y(from) - y1; from += part.value; return { part, y: y1, h: Math.max(0, ph - 1) }; });
-        // A stretch not over yet is so far only in what is won: the rest of its column is still to come.
         const won = mark.partial && mark.parts.some(p => p.tone === 'won') ? mark.parts.filter(p => p.tone === 'won').reduce((s, p) => s + p.value, 0) : undefined;
         return { mark, x: left + slot * i + (slot - cw) / 2, w: cw, y: y(from), parts, won, said: i % every === 0, top: slot > 46 && from > 0, narrow: slot < 90, text: initials ? monthName(+String((mark.cell as any).value).slice(5, 7)).charAt(0) : a.levels[0]?.by === 'month' && slot < 64 ? monthName(+String((mark.cell as any).value).slice(5, 7)) : mark.label };
       });
-      // A stretch not over says so over its column, whole, inside the plot, above every column its words pass over and off the grid's lines.
       for (const c of out.columns.filter(c => c.mark.partial)) {
         const said = c.won == null ? this.sofar() : c.narrow ? this.wonShort(c.won) : this.wonSoFar(c.won), half = this.wide(said) / 2 + 2;
         const x = Math.min(Math.max(c.x + c.w / 2, left + half), w - right - half), under = out.columns.filter(o => o.x < x + half && o.x + o.w > x - half);
@@ -426,13 +371,10 @@ export class Chart {
       }
       return out;
     }
-    // A line over a period stands where its days fall in it, so the stretch to come stays empty; otherwise its points are evenly apart.
     const from = a.from ? toDate(a.from).getTime() : 0, to = a.to ? toDate(a.to).getTime() : 0, level = a.levels[0];
     const timed = !!from && to > from && level?.kind === 'date' && ['day', 'week', 'month'].includes(level.by ?? '') && m.marks.every(k => k.cell && /^\d{4}-\d\d/.test(String((k.cell as any).value)));
     const day = (k: Mark) => { const v = String((k.cell as any).value); return toDate(v.length === 7 ? v + '-01' : v).getTime(); };
     const x = (i: number) => (timed ? left + Math.max(0, Math.min(1, (day(m.marks[i]) - from) / (to - from))) * room : n < 2 ? left + room / 2 : left + (room * i) / (n - 1));
-    // A point with nothing to work from is no point: the line breaks there. A stretch not over
-    // yet is drawn apart, dashed, as so far.
     const done = (i: number) => !m.marks[i].none && !m.marks[i].partial;
     const path = (vs: number[], keep = done) => { let pen = 'M'; return vs.map((v, i) => { if (!keep(i)) { pen = 'M'; return ''; } const at = `${pen}${x(i).toFixed(1)} ${y(v).toFixed(1)}`; pen = 'L'; return at; }).join(' '); };
     const last = n - 1, sofar = (vs: number[]) => (n > 1 && m.marks[last].partial && !m.marks[last].none && !m.marks[last - 1].none ? `M${x(last - 1).toFixed(1)} ${y(vs[last - 1]).toFixed(1)} L${x(last).toFixed(1)} ${y(vs[last]).toFixed(1)}` : '');
@@ -442,7 +384,6 @@ export class Chart {
         const vs = m.marks.map(k => k.parts.find(p => p.label === s.label)?.value ?? 0), lastAt = vs.length - 1;
         return { d: path(vs), sofar: sofar(vs), color: s.color, ink: j === m.series.length - 1 ? 'var(--ink-mute)' : 'var(--accent-ink)', label: s.label, end: n ? [x(lastAt), y(vs[lastAt])] : undefined, dy: 0 };
       });
-      // Each line's name stands at its end, the upper above its line and the lower below.
       const ends = out.lines.filter(l => l.end).sort((p, q) => p.end[1] - q.end[1]);
       ends.forEach((l, i) => (l.dy = i === 0 ? -9 : 18));
     } else if (n) {
@@ -472,7 +413,6 @@ export class Chart {
     return out;
   });
 
-  /** Where a line last went against where it was before: faster or slower for a time, more or less for anything else. */
   protected readonly delta = computed(() => {
     const a = this.answer(), m = this.model();
     if (this.drawn() === 'number' && this.target() == null) return undefined;
@@ -481,14 +421,12 @@ export class Chart {
       if (a.pace == null) return undefined;
       return againstPace(m.total, a.pace, v => this.say(v));
     }
-    // Only stretches that are over are compared, and only two side by side that both have a figure.
     const whole = m.marks.filter(k => !k.partial);
     if (this.drawn() !== 'line' || this.running() || whole.length < 2 || m.series.length > 1) return undefined;
     const last = whole[whole.length - 1], before = whole[whole.length - 2], gap = last.value - before.value, kind = this.figureKind();
     if (last.none || before.none || m.marks.indexOf(last) - m.marks.indexOf(before) !== 1) return undefined;
     if (!gap || a.levels[0]?.kind !== 'date') return undefined;
     const unit = { day: 'the day', week: 'the week', month: 'the month', quarter: 'the quarter', year: 'the year' }[a.levels[0].by ?? ''] ?? 'the one';
-    // Faster is better; more or fewer of anything else is neither by itself, so it is ink.
     if (kind === 'duration') return { tone: gap < 0 ? 'good' as const : 'bad' as const, text: `${this.say(Math.abs(gap))} ${gap < 0 ? 'faster' : 'slower'} than ${unit} before` };
     return { tone: 'plain' as const, text: `${gap > 0 ? '+' : '−'}${this.say(Math.abs(gap))} on ${unit} before` };
   });
@@ -498,14 +436,12 @@ export class Chart {
     if (cell.count) this.picked.emit({ at, label, cell });
   }
 
-  /** The figure under the pointer, beside it: never under the finger, never off the chart's edge. */
   protected hover(e: PointerEvent, title: string, lines: Tip['lines']) {
     if (e.pointerType === 'touch') return;
     const box = this.host.nativeElement.getBoundingClientRect();
     this.tip.set({ x: Math.max(8, Math.min(e.clientX - box.left + 14, box.width - 190)), y: Math.max(0, e.clientY - box.top - 12), title, lines });
   }
 
-  /** A line's nearest point to the pointer: its guide, its figure. */
   protected near(e: PointerEvent) {
     const g = this.plot(), box = (e.currentTarget as Element).getBoundingClientRect(), px = e.clientX - box.left;
     if (!g.points.length) return;

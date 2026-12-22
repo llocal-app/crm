@@ -3,11 +3,6 @@ import { dayIn, dayOf, today } from '../format';
 import { Glyph } from '../marks/marks';
 import { t } from '../i18n';
 
-/**
- * A day to fill in, written as the product writes one ("Dec 6"): typed ("dec 6", "12/6",
- * "tomorrow") or picked from the calendar behind its glyph. A typed day counts on Enter or
- * on leaving the field, a picked one at once; nothing is sent while typing.
- */
 @Component({
   selector: 'app-day',
   styleUrl: './day.css',
@@ -26,19 +21,15 @@ export class Day {
   readonly for = input('');
   readonly label = input('');
   readonly invalid = input(false);
-  /** The day, once it counts: as "2026-12-06", or null when emptied. */
   readonly changed = output<string | null>();
-  /** Chosen: Enter, or a pick from the calendar. */
   readonly done = output();
   protected readonly wrong = signal(false);
-  /** What a day typed looks like, said as a hint and never as a day: an empty field must not read as one filled in. */
   protected readonly hint = () => t('day.hint', 'A day, like {day}', { day: dayIn(today()) });
   protected readonly shown = computed(() => (this.value() ? dayIn(this.value()!) : ''));
   private readonly text = viewChild.required<ElementRef<HTMLInputElement>>('t');
   private readonly picker = viewChild.required<ElementRef<HTMLInputElement>>('p');
 
   constructor() {
-    // What is being typed is never written over: the day is shown again only in a field left alone.
     effect(() => {
       const shown = this.shown(), el = this.text().nativeElement;
       if (document.activeElement !== el) el.value = shown;

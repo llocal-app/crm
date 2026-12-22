@@ -7,7 +7,6 @@ import { Hours } from './api';
 type Part = 'from' | 'to' | 'both';
 const intl = Intl as unknown as { supportedValuesOf(k: string): string[] };
 
-/** Every time zone by its city and the name people call it, under its part of the world, UTC first. */
 export function zoneGroups(named: (zone: string) => string) {
   const by = new Map<string, { id: string; label: string }[]>([['UTC', [{ id: 'UTC', label: `UTC · ${named('UTC')}` }]]]);
   for (const id of intl.supportedValuesOf('timeZone')) {
@@ -17,13 +16,6 @@ export function zoneGroups(named: (zone: string) => string) {
   return [...by].map(([region, zones]) => ({ region, zones }));
 }
 
-/**
- * A week of business hours to paint: a day a row from Monday, its hours a bar on the day's
- * track, moved by dragging the bar or either end, or by the arrow keys on an end; a closed day
- * pressed to open it, a day's switch to close it, and a day's hours given to every open day.
- *
- *   <app-week [(hours)]="week" />
- */
 @Component({
   selector: 'app-week',
   imports: [Glyph],
@@ -64,12 +56,10 @@ export class Week {
     const rest = this.hours().filter(h => h.weekday !== i);
     this.hours.set(on ? [...rest, { weekday: i, from_minute: 540, to_minute: 1020 }].sort((a, b) => a.weekday - b.weekday) : rest);
   }
-  /** A day's hours given to every other working day, in one press. */
   protected copyDay(i: number) {
     const h = this.day(i)!;
     this.hours.set(this.hours().map(x => ({ weekday: x.weekday, from_minute: h.from_minute, to_minute: h.to_minute })));
   }
-  /** A day's hours, moved: an end by itself (never past the other, at least half an hour apart), or the whole bar. */
   private shift(i: number, part: Part, by: number, h = this.day(i)!) {
     const snap = (m: number) => Math.round(m / 15) * 15;
     let from = h.from_minute, to = h.to_minute;

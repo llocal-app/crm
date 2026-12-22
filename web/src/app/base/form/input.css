@@ -1,5 +1,3 @@
-/* A field's own inputs: a lookup, many picked, rich text. */
-
 .lk{position:relative}
 .lk>.i{position:absolute;top:11px;left:12px;color:var(--ink-mute);pointer-events:none}
 .newopt{margin-top:4px;border-top:1px solid var(--rule);border-radius:0 0 10px 10px;padding-top:10px}

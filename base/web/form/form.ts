@@ -14,10 +14,6 @@ import { SameWarn, typed, watchSame } from '../same/warn';
 
 let dialogs = 0;
 
-/**
- * Enter on the desk's forms picks in a list or goes on to the next field, and never saves: a
- * form is saved by its button. A box of many lines keeps its Enter.
- */
 export function onward(e: Event, form: HTMLElement) {
   const at = e.target as HTMLElement;
   if (e.defaultPrevented || at.tagName === 'TEXTAREA' || at.tagName === 'BUTTON' || at.isContentEditable) return;
@@ -27,11 +23,6 @@ export function onward(e: Event, form: HTMLElement) {
 }
 const needsOne = () => t('form.person_needs_one', 'Add a name or an email.');
 
-/**
- * The kit's dialog (centred on a computer, a sheet on a phone; the browser's own <dialog>, so
- * focus stays inside and comes back) with a head of the CRM's own: whatever is given as
- * [head], before the close button.
- */
 @Component({
   selector: 'app-dialog',
   styleUrl: './form.css',
@@ -50,17 +41,12 @@ const needsOne = () => t('form.person_needs_one', 'Add a name or an email.');
 export class Dialog {
   readonly open = input.required<boolean>();
   readonly wide = input(false);
-  /** It never gets shorter while it is held: a form being filled. What a form gave way to (its result) lets it go. */
   readonly held = input(true);
   readonly closed = output();
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
   protected readonly id = `app-dialog-${++dialogs}`;
   protected down: EventTarget | null = null;
 
-  /**
-   * Nothing a person can press moves as a field fills: open, the dialog keeps its top and never
-   * gets shorter, so a list that hung under a field and is gone leaves the rest where it was.
-   */
   private holding?: ResizeObserver;
 
   constructor() {
@@ -72,7 +58,6 @@ export class Dialog {
         this.holding = new ResizeObserver(() => {
           const h = d.offsetHeight, top = parseFloat(d.style.marginTop);
           d.style.minHeight = this.held() ? `${Math.max(parseFloat(d.style.minHeight) || 0, h)}px` : '';
-          // Grown past the window's foot, it moves up only as far as it must.
           if (top + h > innerHeight - 8) d.style.marginTop = `${Math.max(8, innerHeight - 8 - h)}px`;
         });
         this.holding.observe(d);
@@ -98,16 +83,6 @@ export class Dialog {
   }
 }
 
-/**
- * New and edit, for any object, from the catalog's sections: the first section's fields, the
- * rest folded under their names. A refusal is said under the field it is about and counted
- * in the head; a record the duplicate rules say this one is, is said in amber under the field
- * that revealed it, and one a rule blocks holds Save back, saying why.
- * "New" inside a lookup opens this form again for the record looked up to.
- *
- *   <app-record-form object="contact" [(open)]="adding" (saved)="list.reload()" />
- *   <app-record-form object="contact" [rec]="contact" [(open)]="editing" />
- */
 @Component({
   selector: 'app-record-form',
   styleUrl: './form.css',
@@ -118,7 +93,6 @@ export class Dialog {
       <app-dialog [open]="open()" [wide]="true" (closed)="open.set(false)">
         <ng-container head>
           @if (person()) {
-            <!-- Who is being made, as they will be drawn: the dashed circle until they have a name or an address to be known by, which is the one thing a person needs. -->
             <app-face [name]="called() || null" />
             <span class="dialog-who"><h2>{{ rec() ? 'Edit ' + lower(o.label) : 'New ' + lower(o.label) }}</h2>@if (called()) {<span class="meta">{{ called() }}</span>} @else {<span class="meta"><app-req />{{ t('form.person_needs', 'A name or an email') }}</span>}</span>
           } @else {
@@ -135,7 +109,6 @@ export class Dialog {
             }
             <div class="fgrid">
               @for (f of locked(); track f.name) {
-                <!-- A value its lines make is not typed while it has them: it stands here, saying why, where the person looks for it. -->
                 <div class="field locked"><span class="flabel">{{ f.label }}</span><p class="lockv"><b>{{ api.money(rec()![f.name]) }}</b><span class="meta"><app-i [m]="total()!.glyph" [s]="14" />{{ total()!.why() }}</span></p></div>
               }
               @for (f of main(); track f.name) {
@@ -159,7 +132,6 @@ export class Dialog {
             @if (!rec()) {
               <button type="button" class="btn" [disabled]="saving() || !!twins()?.blocked" [title]="twins()?.blocked ? 'One like it is already here' : ''" (click)="save(true)">Save and new</button>
             }
-            <!-- A new record's Save is the act that works once something is written: before that nothing is filled. -->
             <button class="btn" [class.primary]="!!rec() || touched()" [disabled]="saving() || !!twins()?.blocked" [title]="twins()?.blocked ? 'One like it is already here' : ''" [attr.aria-describedby]="twins()?.blocked ? 'blocked-' + o.name : null">{{ merges() ? t('form.save_merge', 'Save and merge') : 'Save' }}</button>
           </footer>
         </form>
@@ -192,11 +164,8 @@ export class Dialog {
 })
 export class RecordForm {
   readonly object = input.required<string>();
-  /** The record being edited; none for a new one. */
   readonly rec = input<Rec>();
-  /** What a new record starts with (the record it is added from, or the one it is a clone of), or what an edit saves besides what is typed (the stage a card was dropped on). */
   readonly preset = input<Rec>({});
-  /** The fields a refusal named: an edit then asks for them alone, with what it presets. */
   readonly need = input<string[]>([]);
   readonly open = model(false);
   readonly saved = output<Rec>();
@@ -212,22 +181,17 @@ export class RecordForm {
   protected readonly errors = signal<Record<string, string>>({});
   protected readonly more = signal(false);
   protected readonly saving = signal(false);
-  /** Something was written since the form opened. */
   protected readonly touched = signal(false);
   protected readonly making = signal<{ field: Field; name: string } | undefined>(undefined);
-  /** The records already here that the rules say this one is, as it is typed. */
   protected readonly t = t;
   protected readonly twins = signal<SameFound | undefined>(undefined);
-  /** A rule will merge what is typed into a record already here. */
   protected readonly merges = computed(() => !!this.twins()?.matches.some(m => m.action === 'merge' && m.object === this.object()));
   private readonly ask = watchSame(inject(Same), found => this.twins.set(found));
   protected readonly shownNames = computed(() => [...this.main(), ...(this.more() ? this.rest() : [])].map(f => f.name));
   protected readonly wrong = computed(() => Object.keys(this.errors()).filter(k => k).length);
-  /** A person is known by a name or, failing one, an address: the one thing they need, said once in the head and never as a row of asterisks. */
   protected readonly person = computed(() => ['first_name', 'last_name', 'email'].every(n => this.o()?.fields.some(f => f.name === n)));
   protected readonly called = computed(() => { const d = this.draft(); return [d['first_name'], d['last_name']].filter(Boolean).join(' ').trim() || String(d['email'] ?? '').trim(); });
 
-  /** The fields a person fills in, section by section: not what the CRM works out, and not the owner of a new record, who is them. */
   private readonly sections = computed(() => {
     const o = this.o()!;
     const fill = (name: string) => {
@@ -236,13 +200,9 @@ export class RecordForm {
     };
     return (o.sections ?? []).map(s => ({ label: s.label, fields: s.fields.flatMap(fill) })).filter(s => s.fields.length);
   });
-  /** An edit that supplies what a refusal named. */
   private readonly mending = computed(() => !!this.rec() && this.need().length > 0);
-  /** A new case says whom it goes to, a team and a person, as a desk's new ticket does: the person is whoever makes it until a team is picked. */
   private readonly handed = computed(() => !!this.taken() && !this.api.cat()?.alone);
-  /** A case made by hand is mostly a customer on the phone: it says how it came in among its first fields, by phone unless changed. */
   private readonly taken = computed(() => (this.rec() ? undefined : app.objects[this.object()]?.intake));
-  /** A new record asks first for what it must have and what its lists lead with; the rest is folded under its sections' names. Whom a case goes to, then ticks, go last. */
   protected readonly main = computed(() => {
     const o = this.o()!, all = this.sections().flatMap(s => s.fields);
     const lead = new Set([...(o.views?.find(v => v.scope === 'all')?.columns ?? []), 'first_name', 'last_name', ...this.need(), ...Object.keys(this.preset()), ...Object.keys(this.taken() ?? {}), ...(this.handed() ? ['owner_team_id', 'owner_id'] : [])]);
@@ -262,7 +222,6 @@ export class RecordForm {
   });
 
   constructor() {
-    // Opening starts the form afresh: from the record it edits, or from the defaults and what was preset.
     effect(() => {
       if (!this.open() || !this.o()) return;
       untracked(() => {
@@ -278,7 +237,6 @@ export class RecordForm {
           const held = o.fields.find(f => f.name === name)?.values?.find(v => v.is_active && v.value.toLowerCase() === value);
           if (held) start[name] = held.value;
         }
-        // A new case is the maker's and with their team, so it stands in that team's queue: both are shown, and changed here.
         const team = this.handed() ? this.api.me()!.teams?.find(x => o.teams?.includes(x)) : undefined;
         if (this.handed()) Object.assign(start, { owner_id: this.api.me()!.id, 'owner_id.name': this.api.me()!.name, ...(team != null ? { owner_team_id: team } : {}) });
         if (team != null) this.api.get('team', team, ['name']).then(x => this.draft()['owner_team_id'] === team && this.draft.update(d => ({ ...d, 'owner_team_id.name': x['name'] })), () => undefined);
@@ -296,15 +254,12 @@ export class RecordForm {
   }
 
   protected set(change: Rec) {
-    // A team picked for a new case gives it to the team, nobody on it yet: a person is picked after, if anyone.
     if (this.handed() && change['owner_team_id'] && !('owner_id' in change)) change = { ...change, owner_id: null, 'owner_id.name': null };
-    // A choice its controlling field no longer allows is let go with the change that ruled it out.
     for (const f of this.o()!.fields) {
       const held = this.draft()[f.name], by = f.controlling_field;
       const when = by && by in change && held != null ? f.values?.find(v => v.value === held)?.when : undefined;
       if (when?.length && !when.includes(change[by!])) change = { ...change, [f.name]: null };
     }
-    // Something that starts later ends later by as much: it keeps its length, an hour unless it had one.
     const d = this.draft();
     if (this.timed() && change['start_at'] && !('end_at' in change)) {
       const was = Date.parse(d['end_at']) - Date.parse(d['start_at']), length = was > 0 ? was : 3_600_000;
@@ -312,25 +267,20 @@ export class RecordForm {
     }
     this.draft.update(d => ({ ...d, ...change }));
     this.touched.set(true);
-    // A contact picked brings their account, where none is named yet.
     for (const [from, to] of Object.entries(app.brings)) {
       const picked = change[from], by = this.o()!.fields.find(f => f.name === from)?.lookup;
       if (!picked || !by || this.draft()[to] || !this.o()!.fields.some(f => f.name === to)) continue;
       this.api.get(by, picked, [to]).then(r => r[to] && !this.draft()[to] && this.draft()[from] === picked && this.set({ [to]: r[to], [to + '.name']: r[to + '.name'] }), () => undefined);
     }
     if (this.timed() && ('start_at' in change || 'end_at' in change)) this.clashes();
-    // A person named, or given an address, has the one thing that was asked for.
     const fixed = [...Object.keys(change), ...(this.called() && this.errors()['first_name'] === needsOne() ? ['first_name'] : [])].filter(k => this.errors()[k]);
     if (fixed.length) this.errors.update(e => Object.fromEntries(Object.entries(e).filter(([k]) => !fixed.includes(k))));
     this.ask(this.object(), typed([...this.main(), ...this.rest()], this.draft()), this.rec()?.['id']);
   }
 
   protected readonly total = computed(() => app.objects[this.object()]?.total);
-  /** An opportunity's amount while its products make it: shown, not typed. */
   protected readonly locked = computed(() => { const r = this.rec(), total = this.total()?.field; return r && total && !this.mending() ? (this.o()?.fields ?? []).filter(f => f.name === total && r['has_manual_' + total] === false && r[total] != null) : []; });
-  /** An object with a start and an end: an event. */
   protected readonly timed = computed(() => ['start_at', 'end_at'].every(n => this.o()?.fields.some(f => f.name === n && f.type === 'datetime')));
-  /** The person's own events at the same time, said under the end before it is saved. */
   protected readonly clash = signal<Rec[]>([]);
   private asks = 0;
   private async clashes() {
@@ -364,10 +314,6 @@ export class RecordForm {
     this.form()?.nativeElement.querySelector<HTMLElement>('[aria-invalid=true], .invalid')?.focus();
   }
 
-  /**
-   * A new case is often written while its customer is on the phone: there Enter goes on to the
-   * next field, or picks in the one that offers a list, and only Save saves.
-   */
   protected onward(e: Event) {
     if (this.taken()) onward(e, this.form()!.nativeElement);
   }
@@ -392,7 +338,6 @@ export class RecordForm {
     for (const [k, v] of Object.entries(this.preset())) {
       if (k.includes('.') || values[k] !== undefined) continue;
       if (!was) values[k] = v;
-      // An edit saves what it presets as a change, unless the form shows that field: then it saves as it was left there.
       else if (!shown.some(f => f.name === k) && JSON.stringify(v) !== JSON.stringify(was[k] ?? null)) [values[k], seen[k]] = [v, was[k] ?? null];
     }
     if (this.handed() && d['owner_id'] == null) values['owner_id'] = null;

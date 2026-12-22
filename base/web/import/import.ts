@@ -10,18 +10,11 @@ import { MoveTrack, pulledKinds, stateOf, titleOf, trackOf, vendors } from './tr
 import { AgentLine } from '../agent/line';
 import { SampleNote } from './sample-note';
 
-/** The systems the CRM pulls from, for the screens that list them. */
 export { vendors } from './track';
 
-/** What a run kept in this browser of the file it is taking, so a refreshed page can carry on. */
 interface Kept { id: number; name: string; size: number }
 const keptKey = () => `${app.id}.import`;
 
-/**
- * Import, where a move begins: the systems the CRM pulls from itself, each a step away; a card
- * to drop a file on, which says the three kinds it takes and sends one in pieces that carry on
- * after a refresh or a dropped connection; then every move so far, each with where it stands.
- */
 @Component({
   selector: 'app-setup-import',
   styleUrls: ['./import.css', './pull.css'],
@@ -30,9 +23,7 @@ const keptKey = () => `${app.id}.import`;
   template: `
     <header class="su-head mv-head"><h1>{{ t('setup.page.import', 'Import') }}</h1><a class="btn quiet" routerLink="/setup/export"><app-i m="export" [s]="18" />{{ t('setup.page.export', 'Export') }}</a></header>
     <div class="mv">
-      <!-- While sample data is in, the ways in wait where they are, and the note holds the one filled button. -->
       @if (api.cat()?.sample) {<app-sample-note />}
-      <!-- A new file’s progress is its card’s own, so nothing comes in above the card it was dropped on; an upload that stopped part-way stands on the move’s track. -->
       @if (paused()) {<app-move-track [steps]="steps()" />}
       <div class="mv-ways" [class.waits]="!!api.cat()?.sample" [attr.inert]="api.cat()?.sample ? '' : null">
         <section class="card" [attr.aria-label]="t('move.ways.pull', 'From another system')">
@@ -122,9 +113,7 @@ export class SetupImport {
   protected readonly sendFailed = signal('');
   protected readonly over = signal(false);
   protected readonly sending = signal<{ name: string; at: number; size: number } | undefined>(undefined);
-  /** The card's height as the file was dropped: while it sends it is no shorter, so the page under the person's hand doesn't move. */
   protected tall = 0;
-  /** The upload this browser began and did not finish: picking the same file carries it on. */
   protected readonly paused = computed(() => {
     const kept = this.kept();
     return this.runs()?.find(r => r.id === kept?.id && r.state === 'receiving' && !r.is_reading && !r.pulled && r.received_bytes < r.total_bytes);
@@ -137,14 +126,12 @@ export class SetupImport {
 
   constructor() {
     if (this.api.browser) this.load();
-    // Sample data in or out, from here or anywhere, changes the moves so far.
     let sampled: number | undefined;
     effect(() => {
       const now = this.api.cat()?.sample;
       if (sampled !== undefined && now !== sampled) untracked(() => this.load());
       sampled = now;
     });
-    // Sent here to drop a file: the place to drop it is brought to hand, its button ready.
     const route = inject(ActivatedRoute);
     afterNextRender(() => {
       if (route.snapshot.fragment !== 'drop') return;
@@ -153,7 +140,6 @@ export class SetupImport {
     });
   }
   protected pct(at: number, size: number) { return size ? Math.min(100, Math.round((at / size) * 100)) : 0; }
-  /** Where a move stands, in a line: its check's, or what it is doing, or what it waits for. */
   protected said(r: ImportRun) {
     const file = r.kind === 'spreadsheet' ? r.file_name : '';
     const line = r.state === 'failed' ? r.error ?? '' : r.stuck_job ? t('move.stuck', 'It stopped part-way')
@@ -184,7 +170,6 @@ export class SetupImport {
     input.value = '';
     if (file) this.take(file);
   }
-  /** Sends a file: on from where it was when it is the one this browser began, else as a new run. */
   private async take(file: File) {
     this.refused.set('');
     this.sendFailed.set('');
@@ -224,7 +209,6 @@ export class SetupImport {
       if (k) localStorage.setItem(keptKey(), JSON.stringify(k));
       else localStorage.removeItem(keptKey());
     } catch {
-      // Storage may be closed to this page; the upload still goes, it just can't carry on after a refresh.
     }
   }
 }

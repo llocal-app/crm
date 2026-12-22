@@ -15,7 +15,7 @@ import { AboutKind, List } from './kind';
 @Component({
   selector: 'app-about',
   encapsulation: ViewEncapsulation.None,
-  styles: `/* Someone else's change, waiting for the person's choice. */
+  styles: `
 .fe-c{display:grid;gap:10px;margin-top:8px;padding:10px 12px;border-radius:12px;background:var(--warn-wash)}
 .fe-v{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:baseline;gap:6px 12px;margin:0}
 .fe-v dt{color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-strong)}

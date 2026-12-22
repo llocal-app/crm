@@ -26,7 +26,6 @@ export interface MergeLine {
 export interface Unmerged { moved_back: number; not_moved_back: number; threads_moved_back: number; survivor_unchanged_since: boolean }
 export interface SameFigures { waiting: number; merged_by_people: number; merged_by_rules: number; kept_apart: number; month_started_at: string }
 
-/** Each way of comparing: the types of field it reads, and the words a rule's sentence says it in. */
 export const hows: Record<How, { types: string[]; says: string }> = {
   email: { types: ['email', 'text'], says: 'is the same address' },
   phone: { types: ['phone', 'text'], says: 'is the same number' },
@@ -36,7 +35,6 @@ export const hows: Record<How, { types: string[]; says: string }> = {
   exact: { types: ['text', 'email', 'phone', 'url', 'picklist', 'lookup', 'number', 'date', 'auto_number'], says: 'is the same' },
 };
 
-/** The four things a match can do, each drawn by what happens. */
 export const does: { value: Does; glyph: 'merge' | 'ask' | 'warns' | 'blocks'; says: string; tip: string }[] = [
   { value: 'merge', glyph: 'merge', says: 'Merges by itself', tip: 'The two become one at once, kept from the older. Only a lead’s or a contact’s address is sure enough. Undo stays for 30 days.' },
   { value: 'ask', glyph: 'ask', says: 'Asks a person', tip: 'The pair waits in Duplicates for someone who may read both to say merge or not the same.' },
@@ -44,14 +42,9 @@ export const does: { value: Does; glyph: 'merge' | 'ask' | 'warns' | 'blocks'; s
   { value: 'block', glyph: 'blocks', says: 'Blocks the save', tip: 'The second one can’t be saved: the form says which record is already here.' },
 ];
 
-/** Whether a field can be compared a way: a name worked out by a formula is compared as a name. */
 export const comparable = (o: Obj, f: Field, how: How) =>
   (f.name === o.name_field && (how === 'name' || how === 'company')) || (!f.is_read_only && f.type !== 'formula' && hows[how].types.includes(f.type));
 
-/**
- * Records that are the same: the rules, the check made as a person types, the queue, the
- * merge and its undo. Every read is the server's, as the person asking.
- */
 @Service()
 export class Same {
   private readonly http = inject(HttpClient);
@@ -64,7 +57,6 @@ export class Same {
   pair(id: number) { return firstValueFrom(this.http.get<PairDetail>(`/api/same/pairs/${id}`)); }
   apart(id: number) { return firstValueFrom(this.http.post(`/api/same/pairs/${id}/apart`, {})); }
   plan(object: string, a: number, b: number) { return firstValueFrom(this.http.get<MergePlan>(`/api/same/plan/${object}`, { params: { ids: `${a},${b}` } })); }
-  /** The values each differing field is to hold; the rule's default for what the person can't see. */
   merge(object: string, keep: number, lose: number, values: Rec) { return firstValueFrom(this.http.post<{ merge_id: number; keep_id: number }>('/api/same/merge', { object, keep_id: keep, lose_id: lose, values })); }
   merges(record: number) { return firstValueFrom(this.http.get<{ merges: MergeLine[] }>('/api/same/merges', { params: { record } })).then(m => m.merges); }
   undo(id: number) { return firstValueFrom(this.http.post<Unmerged>(`/api/same/merges/${id}/undo`, {})); }

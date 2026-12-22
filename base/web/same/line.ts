@@ -8,12 +8,6 @@ import { Glyph } from '../marks/marks';
 import { Pop } from '../marks/pop';
 import { undoSays } from './merge';
 
-/**
- * On a record that absorbed another: one quiet line, which one and when, and Undo while it is
- * allowed (30 days), which says first what an undo puts back and what it cannot.
- *
- *   <app-same-line object="account" [id]="rec.id" />
- */
 @Component({
   selector: 'app-same-line',
   imports: [Glyph, Pop],
@@ -71,13 +65,11 @@ export class SameLine {
 
   private load(id: number) { this.same.merges(id).then(l => id === this.id() && this.lines.set(l), () => undefined); }
 
-  /** The record absorbed: by its name, or, where it had the survivor's, as another of that name. */
   protected copy(m: MergeLine) { return called(m.lose_name) === called(m.keep_name); }
   protected absorbed(m: MergeLine) {
     if (!this.copy(m)) return t('same.merged_in', 'Merged in {name}', { name: called(m.lose_name) });
     return t('same.merged_another', 'Merged in another {name}', { name: called(m.lose_name) });
   }
-  /** Who merged it: the rule, by its name, or the colleague. */
   protected who(m: MergeLine) { return m.rule ? `Rule: ${m.rule}` : m['merged_by.name'] && !this.api.cat()?.alone ? first(m['merged_by.name']) : ''; }
   protected moreWords(n: number) { return n === 1 ? 'and one more' : `and ${n} more`; }
 

@@ -6,17 +6,10 @@ import { t } from '../i18n';
 import { FlowSpec, Step } from '../setup/api';
 import { symbols } from '../setup/formula';
 
-// A flow is read as sentences: When, If, Then. This turns what the server keeps (a trigger
-// and its detail, a formula, a step) into the words and chips of one sentence. A condition
-// too tangled to say plainly is shown as it was written.
-
-/** A piece of a sentence: plain words, a value in a chip, a formula as written, a person, a team, or what is still to be chosen. */
 export interface Word { k: 'text' | 'chip' | 'code' | 'person' | 'team' | 'need'; v: string }
-/** The names a sentence needs that the flow keeps only by number. */
 export interface Names { user(id: number): string; team(id: number): string; role(name: string): string; template(id: number): string; webhook(id: number): string; form(id: number): string; skill(id: number): string; sequence(id: number): string; teams(id: number): string; slack(id: string, named?: string): string }
 
 const txt = (v: string): Word => ({ k: 'text', v });
-/** A Slack channel by its name: as Slack lists it now, else as the step kept it when it was picked. */
 export const slackName = (channels: { id: string; name: string }[] | undefined, id: string, named?: string) => {
   const name = channels?.find(x => x.id === id)?.name ?? named;
   return name ? '#' + name : t('flow.a_slack_channel', 'a Slack channel');
@@ -29,15 +22,10 @@ export const triggers = (): [string, string][] => [
   ['response_time', t('flow.on_promise', 'has a promise warn or break')], ['by_hand', t('flow.on_hand', 'is run by hand')], ['time_of_day', 'Every day, at a time'],
   ['deleted', t('flow.on_deleted', 'is deleted')], ['restored', t('flow.on_restored', 'is restored')], ['any_change', t('flow.on_any', 'is made, changed, deleted or restored')],
 ];
-/** The activities a flow may start on, as its chips name them. */
 export const activities = (): [string, string][] => [['email_in', t('flow.mail_in', 'Mail in')], ['email_out', t('flow.mail_out', 'Mail out')], ['call', t('flow.call', 'Call')], ['meeting', t('flow.meeting', 'Meeting')], ['note', t('flow.note', 'Note')], ['chat_in', t('flow.chat_in', 'Slack in')], ['chat_out', t('flow.chat_out', 'Slack out')]];
-/** How often Slack is told of one record, at most. */
 export const oncePer = (): [string, string][] => [['', t('flow.once_each', 'Every time')], ['hour', t('flow.once_hour', 'An hour')], ['day', t('flow.once_day', 'A day')], ['week', t('flow.once_week', 'A week')]];
-/** How often a flow runs for one record. */
 export const runsFor = (): [string, string][] => [['each', t('flow.runs_each', 'Each time')], ['once', t('flow.runs_once', 'Once')], ['day', t('flow.runs_day', 'Once a day')], ['week', t('flow.runs_week', 'Once a week')]];
-/** The promises a case keeps. */
 export const metrics = (): [string, string][] => [['', t('flow.any_promise', 'Any promise')], ['first_reply', t('flow.first_reply', 'First reply')], ['next_reply', t('flow.next_reply', 'Next reply')], ['resolution', t('flow.resolution', 'Resolution')]];
-/** What a step can do: its verb, its glyph, and how the Add menu names it. */
 export const kinds = (): { do: string; verb: string; glyph: Meaning; add: string }[] => [
   { do: 'assign', verb: 'Assign', glyph: 'assign', add: 'Assign it' }, { do: 'tell', verb: 'Tell', glyph: 'tell', add: 'Tell someone' },
   { do: 'task', verb: 'Create', glyph: 'task', add: 'Create a task' },
@@ -52,7 +40,6 @@ export const kind = (name: string) => kinds().find(k => k.do === name) ?? { do: 
 export const article = (word: string) => (/^[aeiou]/i.test(word) ? 'an' : 'a');
 export const hour = (h: number, m = 0) => `${h % 12 || 12}${m ? ':' + String(m).padStart(2, '0') : ''} ${h < 12 ? 'AM' : 'PM'}`;
 
-/** A field as a formula names it: by its name, or the name Salesforce gives it; through a lookup, "Contact.Email". */
 function fieldOf(api: Api, o: Obj, path: string): { field: Field; label: string } | undefined {
   const parts = path.split('.'), flat = (s: string) => s.toLowerCase().replace(/[_\s]/g, '');
   let at: Obj | undefined = o, label = '';
@@ -68,7 +55,6 @@ function fieldOf(api: Api, o: Obj, path: string): { field: Field; label: string 
   return undefined;
 }
 
-/** Splits at the top level only: never inside brackets or quotes. */
 function split(text: string, by: string): string[] {
   const out: string[] = [];
   let depth = 0, quote = '', from = 0;
@@ -86,7 +72,6 @@ function split(text: string, by: string): string[] {
   }
   return [...out, text.slice(from)].map(s => s.trim());
 }
-/** Brackets that close what they open, never dipping below where they began. */
 function balanced(text: string) {
   let depth = 0;
   for (const c of text) if ((depth += c === '(' ? 1 : c === ')' ? -1 : 0) < 0) return false;
@@ -95,7 +80,6 @@ function balanced(text: string) {
 const inside = (text: string, fn: string) => (new RegExp(`^${fn}\\s*\\((.*)\\)$`, 'is').exec(text)?.[1] ?? undefined);
 const ops: [string, string][] = [['>=', 'is at least'], ['<=', 'is at most'], ['<>', 'is not'], ['!=', 'is not'], ['==', 'is'], ['=', 'is'], ['>', 'is over'], ['<', 'is under']];
 
-/** A condition in plain words, or undefined when it is not one of the shapes that read plainly. */
 function plain(api: Api, o: Obj, text: string): Word[] | undefined {
   text = symbols(text).trim();
   if (text.startsWith('(') && text.endsWith(')') && balanced(text.slice(1, -1))) return plain(api, o, text.slice(1, -1));
@@ -138,13 +122,11 @@ function plain(api: Api, o: Obj, text: string): Word[] | undefined {
   }
   return named(text) ? [chip(named(text)!.label)] : undefined;
 }
-/** A condition as a sentence's words; as it was written when it does not read plainly. */
 export function condition(api: Api, object: string | undefined, text: string): Word[] {
   const o = api.object(object ?? '');
   return (o && plain(api, o, text)) || [{ k: 'code', v: text }];
 }
 
-/** When the flow starts, after "A lead" (or by itself, for a time of day), and how often for a record when not each time. */
 export function when(api: Api, spec: FlowSpec, names: Names): Word[] {
   const often = runsFor().find(r => r[0] === spec.runs && r[0] !== 'each');
   return [...starts(api, spec, names), ...(often ? [chip(t('flow.runs_chip', '{runs, select, once {once per record} day {once a day per record} other {once a week per record}}', { runs: often[0] }))] : [])];
@@ -174,7 +156,6 @@ function starts(api: Api, spec: FlowSpec, names: Names): Word[] {
   return [txt(spec.trigger)];
 }
 
-/** Whom a step is for. */
 function whom(s: Step, names: Names): Word[] {
   if (s.owner) return [chip('the owner')];
   if (s.manager) return [chip('the owner’s manager')];
@@ -186,13 +167,11 @@ function whom(s: Step, names: Names): Word[] {
 }
 const short = (text: string, n = 56) => (text.length > n ? text.slice(0, n - 1) + '…' : text);
 
-/** How long, as people say it: "2 days", "1 day and 4 hours". */
 export function lasting(days = 0, hours = 0) {
   const d = days + Math.floor(hours / 24), h = hours % 24, say = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
   return [d ? say(d, 'day') : '', h ? say(h, 'hour') : ''].filter(Boolean).join(' and ');
 }
 
-/** Words between double braces are the record's fields: each said as its chip, the rest as written. */
 function merged(api: Api, o: Obj | undefined, text: string): Word[] {
   const out: Word[] = [];
   for (const [i, part] of text.split(/\{\{\s*([^}]+?)\s*\}\}/).entries()) {
@@ -201,7 +180,6 @@ function merged(api: Api, o: Obj | undefined, text: string): Word[] {
   }
   return out;
 }
-/** A message as a quote, its fields in chips: the marks join the words beside them. */
 function quoted(api: Api, o: Obj | undefined, text: string): Word[] {
   const w = merged(api, o, text);
   if (!w.length) return w;
@@ -212,14 +190,12 @@ function quoted(api: Api, o: Obj | undefined, text: string): Word[] {
   else w.push(txt('”'));
   return w;
 }
-/** A value as a record shows it: a stage by its name, a picklist value by its label, yes or no. */
 export function shownValue(api: Api, f: Field | undefined, v: unknown): string {
   if (f?.type === 'stage') return api.stage(Number(v))?.name ?? String(v);
   if (f?.values?.length) return String(v).split(';').map(x => f.values!.find(o => o.value === x)?.label ?? x).join(', ');
   if (f && api.kind(f) === 'checkbox') return v === true || v === 1 || v === 'true' ? 'yes' : 'no';
   return String(v);
 }
-/** A value a step gives a field: a formula said plainly where it reads so, else as written. */
 function given(api: Api, o: Obj | undefined, v: unknown, field?: Field): Word {
   if (v === '' || v == null) return { k: 'need', v: 'a value' };
   if (typeof v !== 'string' || !v.startsWith('=')) return chip(shownValue(api, field, v));
@@ -231,7 +207,6 @@ function given(api: Api, o: Obj | undefined, v: unknown, field?: Field): Word {
   return named ? chip(named.label) : { k: 'code', v: short(f, 40) };
 }
 
-/** What a step does, after its verb. Brief, for a card: the gist, without its message or every value. */
 export function does(api: Api, spec: FlowSpec, s: Step, names: Names, brief = false): Word[] {
   const own = api.object(spec.object ?? '');
   switch (s.do) {
@@ -247,7 +222,6 @@ export function does(api: Api, spec: FlowSpec, s: Step, names: Names, brief = fa
       return [s.template ? chip(names.template(s.template)) : { k: 'need', v: 'Choose an email' }, txt('to'), to ? chip(to.label) : s.to ? { k: 'code', v: s.to } : txt('its email')];
     }
     case 'tell': {
-      // People, and the channels it posts to: a Slack channel and a Teams channel by their names.
       const where = [...(s.slack ? [chip(names.slack(s.slack, s.slack_name))] : []), ...(s.teams ? [chip(names.teams(s.teams))] : [])];
       const who = where.length && !(s.user || s.owner || s.manager || s.team || s.role) ? [] : [...whom(s, names), ...(s.in_slack ? [txt(t('flow.in_slack_too', 'in Slack too'))] : [])];
       const once = s.once_per && (s.slack || s.in_slack) ? [chip(t('flow.at_most_once', '{per, select, hour {at most once an hour} day {at most once a day} other {at most once a week}}', { per: s.once_per }))] : [];
@@ -273,18 +247,15 @@ export function does(api: Api, spec: FlowSpec, s: Step, names: Names, brief = fa
   return [];
 }
 
-/** A whole flow as one sentence's words, for a list: "When a lead is made: assign it to Sales in turn." */
 export function sentence(api: Api, spec: FlowSpec, names: Names, brief = true, short = false): Word[] {
   const o = api.object(spec.object ?? '');
   const criteria = short ? about(spec.criteria) : spec.criteria;
   const head: Word[] = o ? [txt(`When ${article(o.label)} ${o.label.toLowerCase()}`), ...when(api, spec, names)] : when(api, spec, names);
   const steps = spec.steps.flatMap((s, i) => [txt(`${i ? 'then ' : ''}${kind(s.do).verb.toLowerCase()}`), ...does(api, spec, s, names, brief)]);
   const words = [...head, ...(criteria.trim() ? [txt('and'), ...condition(api, spec.object, criteria)] : []), txt(':'), ...steps];
-  // Words run together as one piece of text between chips, so they wrap as a sentence does.
   return words.map((w, i) => (w.k === 'text' && words[i + 1]?.v === ':' ? txt(w.v + ':') : w)).filter(w => w.v !== ':')
     .reduce<Word[]>((out, w) => (w.k === 'text' && out.at(-1)?.k === 'text' ? [...out.slice(0, -1), txt(`${out.at(-1)!.v} ${w.v}`)] : [...out, w]), []);
 }
-/** A condition without its parts that ask what the save changed, which only repeat when the flow starts. */
 function about(criteria: string): string {
   const parts: string[] = [];
   let depth = 0, from = 0;
@@ -296,12 +267,10 @@ function about(criteria: string): string {
   const kept = [...parts, criteria.slice(from)].filter(p => !/\b(ISNEW|ISCHANGED|PRIORVALUE)\s*\(/i.test(p));
   return kept.length ? kept.map(p => p.trim()).join(' && ') : criteria;
 }
-/** The same sentence as plain text. */
 export function line(api: Api, spec: FlowSpec, names: Names): string {
   return sentence(api, spec, names).map(x => x.v).join(' ') + '.';
 }
 
-/** A sentence's words, drawn: values in chips, people as faces, formulas as written, and what is still to be chosen in blue. */
 @Component({
   selector: 'app-words',
   imports: [Face],
@@ -317,7 +286,6 @@ export function line(api: Api, spec: FlowSpec, names: Names): string {
 })
 export class Words {
   readonly words = input.required<Word[]>();
-  /** What may fill the one thing still to be chosen, which is then the picker itself. */
   readonly choices = input<{ id: number; name: string }[]>();
   readonly chose = output<number>();
 }

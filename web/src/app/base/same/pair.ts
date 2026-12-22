@@ -7,22 +7,10 @@ import { called, when } from '../format';
 import { Count, Face, Glyph, glyphFor } from '../marks/marks';
 import { ValueOf } from '../list/value';
 
-/** Fields that say who or where a record is: shown, quiet, when the two agree on them. */
 const known = ['email', 'phone', 'mobile', 'account_id', 'company', 'title', 'website', 'billing_city', 'city', 'industry', 'type', 'status'];
 
 let pairs = 0;
 
-/**
- * Two records that may be one, as a merge would leave them. At the top the two records, a
- * choice of which stays (each numbered, with what hangs on it); then the record as it will be,
- * each value marked with the number of the record it comes from (a press takes the other's),
- * and under it, struck, the other's value the merge lets go;
- * then, behind Compare all fields, the two side by side, a row a field: what they matched on
- * washed amber, the value that wins ringed and the other struck (a press takes it instead), the
- * fields they agree on folded behind one more press. A phone keeps the two records in view at the top as it scrolls.
- *
- *   <app-same-pair object="contact" [recs]="[a, b]" [plan]="plan" [matched]="['email']" [(keep)]="keep" [(picks)]="picks" />
- */
 @Component({
   selector: 'app-same-pair',
   styleUrl: './same.css',
@@ -44,7 +32,6 @@ let pairs = 0;
               <a class="sp-name" [routerLink]="['/o', object(), r['id']]">{{ called(r[o.name_field ?? 'name'] ?? r['name']) }}</a>
               <span class="meta">@if (!api.cat()?.alone && r['owner_id.name']) {<app-face [name]="r['owner_id.name']" size="sm" class="hide-phone" />{{ r['owner_id.name'] }} · }{{ added(r) }}</span>
             </span>
-            <!-- On a phone the chips are marks and counts: a press on one names them all. -->
             <span class="sp-f" [class.moves]="r['id'] !== keep()" [class.named]="named()">
               @for (h of hangs(r['id']); track h.object + h.label) {
                 <button type="button" class="sp-hg" [title]="r['id'] !== keep() ? 'Moves to the one that stays' : h.label" [attr.aria-label]="t('same.hangs', '{what}: {n, number}', { what: h.label, n: h.count })" (click)="named.set(!named())">@if (r['id'] !== keep()) {<app-i m="then" [s]="12" [b]="true" />}<app-i [m]="glyph(h)" [s]="14" /><span class="sp-hl">{{ h.label }}</span><app-count [n]="h.count" /></button>
@@ -115,11 +102,8 @@ export class SamePair {
   readonly object = input.required<string>();
   readonly recs = input.required<Rec[]>();
   readonly plan = input.required<MergePlan>();
-  /** The fields the rule matched them on. */
   readonly matched = input<string[]>([]);
-  /** The record that stays. */
   readonly keep = model.required<number>();
-  /** For each field that differs, the record whose value the merge takes. */
   readonly picks = model.required<Record<string, number>>();
   protected readonly api = inject(Api);
   protected readonly called = called;
@@ -127,34 +111,27 @@ export class SamePair {
   protected readonly max = Math.max;
   protected readonly name = `sp-${++pairs}`;
   protected readonly unfolded = signal(false);
-  /** Whether a phone's chips say what they count. */
   protected readonly named = signal(false);
-  /** The two side by side, a row a field: behind one press, since the result above already is the whole picture. */
   protected readonly compare = signal(false);
-  /** The fields whose value a person picked: they keep it when the other record is made the one that stays. */
   private readonly touched = new Set<string>();
   constructor() {
-    // Each pair opens as the first did: folded, and nothing picked by hand.
     effect(() => {
       this.recs();
       untracked(() => (this.compare.set(false), this.unfolded.set(false), this.touched.clear()));
     });
   }
 
-  /** Matched first, then what differs, then the rest, each in the record's own order. */
   protected readonly rows = computed(() => {
     const o = this.api.object(this.object())!, [a, b] = this.recs(), differ = new Set(this.plan().fields.map(f => f.name));
     const shown = (f: Field) => !o.hidden.includes(f.name) && (differ.has(f.name) || this.matched().includes(f.name) || (known.includes(f.name) && (a[f.name] ?? b[f.name]) != null));
     const rank = (f: Field) => (this.matched().includes(f.name) ? 0 : differ.has(f.name) ? 1 : 2);
     return o.fields.filter(shown).sort((x, y) => rank(x) - rank(y)).map(f => ({ f, differs: differ.has(f.name), hit: this.matched().includes(f.name), agree: !differ.has(f.name) && this.said(a, f) === this.said(b, f) }));
   });
-  /** The fields they agree on and weren't matched on: folded. */
   protected readonly agree = computed(() => this.rows().filter(r => r.agree && !r.hit));
   protected readonly open = computed(() => this.rows().filter(r => this.unfolded() || !r.agree || r.hit));
   protected readonly label = computed(() => this.recs().map(r => called(r['name'])).join(' and '));
 
   protected readonly stayer = computed(() => called(this.recs().find(r => r['id'] === this.keep())?.['name']));
-  /** The name the record that stays will have once merged: its own, or the one taken from the other. */
   static nameAfter(recs: Rec[], keep: number, picks: Record<string, number>): string {
     const take = (f: string) => recs.find(r => r['id'] === (picks[f] ?? keep))![f];
     if ('name' in picks) return called(take('name'));
@@ -166,18 +143,15 @@ export class SamePair {
     this.touched.add(field);
     this.picks.update(p => ({ ...p, [field]: id }));
   }
-  /** Another record made the one that stays: it keeps its own values, except those picked by hand. */
   protected stay(id: number) {
     this.keep.set(id);
     this.picks.update(p => ({ ...planned(this.plan(), id), ...Object.fromEntries([...this.touched].map(f => [f, p[f]])) }));
   }
-  /** Why the other's value may be the one to take, said beside it: changed more lately, and in which record by its number, or at the account's own domain. */
   protected rather(field: string, id: number) {
     const f = this.plan().fields.find(x => x.name === field);
     if (!f || (f.why !== 'recent' && f.why !== 'work') || (f.from === 'keep' ? this.plan().keep_id : this.plan().lose_id) !== id) return '';
     return f.why === 'recent' ? t('same.rather_recent_in', 'changed last, in record {n}', { n: this.recs().findIndex(r => r['id'] === id) + 1 }) : t('same.rather_work', 'at the account’s own domain');
   }
-  /** Which of the two a value of the result comes from (-1: they agree): the pick where they differ, else the one that stays keeps its own. */
   protected source(row: { f: Field; differs: boolean; agree: boolean }) {
     return row.agree ? -1 : this.recs().findIndex(r => r['id'] === (row.differs ? this.picks()[row.f.name] : this.keep()));
   }
@@ -187,18 +161,12 @@ export class SamePair {
   protected empty(r: Rec, f: Field) { const v = r[f.name]; return v == null || v === '' || (Array.isArray(v) && !v.length); }
   protected said(r: Rec, f: Field) { return this.empty(r, f) ? 'empty' : String(r[f.name + '.name'] ?? r[f.name]); }
   protected added(r: Rec) { return `Added ${when(r['created_at'])}`; }
-  /** Why the merge takes a value by itself, said in the winner's tooltip. */
   protected why(field: string) {
     const w = this.plan().fields.find(f => f.name === field)?.why;
     return w === 'empty' ? 'The other is empty' : w === 'recent' ? 'Changed more lately' : w === 'source' ? 'From the system the rule trusts' : w === 'work' ? t('same.why_work', 'At the account’s own domain') : 'Kept';
   }
 }
 
-/**
- * For each field that differs, the record whose value the merge starts with: the one that stays
- * keeps its own, and takes the other's where it has none, or where the rule that paired them
- * trusts the system the other came from.
- */
 export function planned(plan: MergePlan, keep = plan.keep_id): Record<string, number> {
   const other = keep === plan.keep_id ? plan.lose_id : plan.keep_id, none = (v: unknown) => v == null || v === '' || (Array.isArray(v) && !v.length);
   return Object.fromEntries(plan.fields.map(f => {
@@ -207,7 +175,6 @@ export function planned(plan: MergePlan, keep = plan.keep_id): Record<string, nu
   }));
 }
 
-/** What the merge is told each field holds: the picked record's value. */
 export function chosen(plan: MergePlan, recs: Rec[], picks: Record<string, number>): Rec {
   return Object.fromEntries(plan.fields.map(f => [f.name, recs.find(r => r['id'] === picks[f.name])?.[f.name] ?? null]));
 }

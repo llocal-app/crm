@@ -21,11 +21,6 @@ declare module '../parts' {
 interface Found { o: Obj; count: number; records: Rec[]; of?: { field: string; id: number; name: string } }
 type Said = NonNullable<Hit['said']> & { on: { id: number; object: string; name: string }[] };
 
-/**
- * Everything a search finds, grouped by object, each group with how many there are and the
- * first few; a rail counts them. The first record of the first group leads as a card. A match
- * is marked once a row, in the name when it is there.
- */
 @Component({
   selector: 'app-search',
   styleUrl: './search.css',
@@ -45,7 +40,6 @@ type Said = NonNullable<Hit['said']> & { on: { id: number; object: string; name:
       </div>
     } @else if (!total()) {
       @if (places().length) {
-        <!-- Nothing holds the words, but a place answers to them: it is offered, with what it does here. -->
         <p class="s-q" role="status">{{ t('search.no_records', 'No record holds “{q}”. It is a place:', { q: q() }) }}</p>
         <div class="sheet s-go">@for (p of places(); track p.kind + p.name) {<button type="button" class="s-place" (click)="shell.go(p)"><span class="t">{{ p.label }}</span>@if (p.says) {<span class="m">{{ p.says }}</span>}<app-i m="go" [s]="14" [b]="true" /></button>}</div>
       } @else {
@@ -117,21 +111,17 @@ export class Search {
   protected readonly found = signal<Found[] | undefined>(undefined);
   protected readonly failed = signal('');
   protected readonly only = signal('');
-  /** Records found by what was said on them: a message the person may read, with its words. */
   protected readonly said = signal<Said[]>([]);
-  /** The places that answer to what was typed, offered when no record holds it. */
   protected readonly places = signal<Place[]>([]);
   protected readonly shell = inject(Shell);
   protected readonly total = computed(() => (this.found() ?? []).reduce((n, g) => n + g.count, 0) + this.said().length);
   protected readonly when = when;
   protected kindOf(kind: string): Meaning { return ({ email: 'mail', call: 'call', meeting: 'meeting', chat: 'chat', note: 'note' } as Record<string, Meaning>)[kind] ?? 'note'; }
   protected readonly shown = computed(() => (this.found() ?? []).filter(g => !this.only() || g.o.name === this.only()));
-  /** The groups under the top hit, which is not said again in its own. */
   protected readonly groups = computed(() => {
     const top = this.top();
     return this.shown().map(g => (top && g.o === top.o ? { ...g, records: g.records.slice(1) } : g)).filter(g => g.records.length);
   });
-  /** The best match leads: the first record of the first group, when everything is shown. */
   protected readonly top = computed(() => {
     const g = this.only() ? undefined : this.found()?.[0];
     if (!g) return undefined;
@@ -148,28 +138,21 @@ export class Search {
   }
 
   protected sumOf(o: Obj) { return summary(this.api, o); }
-  /** Open before closed, then the most pressing first, as the company's priorities rise; otherwise as they came. */
   private openFirst(o: Obj, records: Rec[]) {
     const ranks = this.api.field(o.name, 'priority')?.values?.map(v => v.value) ?? [], rank = (r: Rec) => ranks.indexOf(r['priority']);
     return [...records].sort((a, b) => +this.api.closed(o.name, a) - +this.api.closed(o.name, b) || rank(b) - rank(a));
   }
-  /** A record that is a person leads its row with a face. */
   protected person(o: Obj) { return app.objects[o.name]?.person; }
-  /** The largest amount among a group's rows: the length every other is drawn against. */
   protected most(g: Found, field: string) { return Math.max(1, ...g.records.map(r => +(r[field] ?? 0))); }
-  /** On a phone the words are changed where the results are: the field is on the page. */
   protected ask(q: string) { if (q.trim()) this.router.navigate(['/search'], { queryParams: { q: q.trim() } }); }
   protected allOf(g: Found) { return g.of ? { scope: 'all', f: JSON.stringify([{ field: g.of.field, op: '=', value: g.of.id, name: g.of.name }]) } : { q: this.q(), scope: 'all', f: '[]' }; }
-  /** A record named by a number (a case) is called by its subject; its number is said in its line. */
   private numbered(o: Obj) { const f = this.sumOf(o).name; return f?.type === 'auto_number' && o.fields.some(x => x.name === 'subject') ? f : undefined; }
   protected title(o: Obj, r: Rec) { return '' + ((this.numbered(o) ? r['subject'] : undefined) ?? r[this.sumOf(o).name?.name ?? 'id'] ?? ''); }
-  /** A result's quiet line: its number if it is named by one, where it belongs, then the first things its own list shows. */
   protected line(o: Obj, r: Rec) {
     const s = this.sumOf(o), n = this.numbered(o);
     return [n && r[n.name] != null ? '#' + Number(r[n.name]) : undefined, s.sub && r[s.sub.name + '.name'], ...s.rest.filter(f => f.name !== 'priority' && (!n || f.name !== 'subject') && !(s.date && ['date', 'datetime'].includes(this.api.kind(f)))).slice(0, 2).map(f => (f.type === 'lookup' ? r[f.name + '.name'] : ['date', 'datetime'].includes(this.api.kind(f)) && r[f.name] ? when(r[f.name]) : (f.values?.find(v => v.value === r[f.name])?.label ?? r[f.name])))].filter(v => v != null && v !== '' && typeof v !== 'object' && typeof v !== 'boolean').map(String);
   }
 
-  /** Every object the person may read is asked how many of its records the words are found in; those with any give their first few. */
   protected async run() {
     const mine = ++this.runs, q = this.q().trim();
     this.found.set(undefined);
@@ -182,20 +165,16 @@ export class Search {
     try {
       const counts = await Promise.all(objects.map(o => this.api.totals(o.name, { q })));
       const hit = objects.map((o, i) => ({ o, count: counts[i].count })).filter(g => g.count);
-      // Where work is ranked by how pressing it is (a case's priority), the open come first, as everywhere on the desk.
       const pressing = (o: Obj) => (this.sumOf(o).stage && this.api.field(o.name, 'priority') ? [this.sumOf(o).stage!.name] : undefined);
       const [pages, said] = await Promise.all([Promise.all(hit.map(g => this.api.list(g.o.name, { q, fields: [...this.sumOf(g.o).asked, ...(this.numbered(g.o) ? ['subject'] : [])], sort: pressing(g.o), limit: 6 }))), this.api.search(q)]);
       if (mine !== this.runs) return;
-      // One row for each thing said, with every record it sits on.
       const items = new Map<number, Said>();
       for (const h of said.records) if (h.said) (items.get(h.said.item) ?? items.set(h.said.item, { ...h.said, on: [] }).get(h.said.item)!).on.push({ id: h.id, object: h.object, name: h.title || h.name });
       this.said.set([...items.values()]);
       this.places.set(said.go ?? []);
-      // On the desk its cases come first; then the group whose first record's name starts with what was typed.
       const starts = (g: Found) => (app.apps[this.shell.app()]?.leads === g.o.name ? 0 : String(g.records[0]?.[this.sumOf(g.o).name?.name ?? ''] ?? '').toLowerCase().startsWith(q.toLowerCase()) ? 1 : 2);
       const found = hit.map((g, i) => ({ ...g, records: pressing(g.o) ? this.openFirst(g.o, pages[i].records) : pages[i].records })).filter(g => g.records.length).sort((a, b) => starts(a) - starts(b));
       this.found.set(found);
-      // What belongs to the best match is found with it: an account's opportunities and cases.
       const top = found[0];
       if (!top) return;
       const related = await this.records.related(top.o.name, top.records[0]['id']);
@@ -203,7 +182,6 @@ export class Search {
       const id = top.records[0]['id'] as number;
       const more = await Promise.all(related.filter(l => l.count && this.api.object(l.object)?.kind === 'record' && !found.some(g => g.o.name === l.object)).map(async l => {
         const o = this.api.object(l.object)!, stage = this.sumOf(o).stage;
-        // What is still open comes before what is closed, the most pressing first: a group's few never hide an open one behind All.
         const records = stage && this.api.field(o.name, 'priority') && l.count > l.records.length ? (await this.api.list(o.name, { scope: 'all', filters: [{ field: l.field, op: '=', value: id }], sort: [stage.name], fields: [...this.sumOf(o).asked, ...(this.numbered(o) ? ['subject'] : [])], limit: l.records.length })).records : l.records;
         return { o, count: l.count, records: this.api.field(o.name, 'priority') ? this.openFirst(o, records) : records, of: { field: l.field, id, name: String(top.records[0][this.sumOf(top.o).name?.name ?? 'id']) } };
       }));

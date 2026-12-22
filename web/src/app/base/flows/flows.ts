@@ -12,7 +12,6 @@ import { Toasts, quote } from '../../ui';
 import { t } from '../i18n';
 import { Support } from '../../crm/support';
 
-/** Automation's pages: the flows and the work that is due; the addresses flows call are API and webhooks' Calls out. */
 @Component({
   selector: 'app-flows-nav',
   imports: [Count, RouterLink, RouterLinkActive],
@@ -28,12 +27,6 @@ export class FlowsNav {
   readonly gaveUp = input(0);
 }
 
-/**
- * The flows: each a line that says what it does, a switch that says whether it runs (it is
- * the server's answer, never a hope), its last run as a row of dots with how it ended, and in
- * red only the runs that failed in the last day. Under them the ready-made flows, each a
- * thing to switch on, with what it will do in a sentence and what it still needs.
- */
 @Component({
   selector: 'app-setup-flows',
   imports: [FlowsNav, Glyph, Info, Late, RouterLink, RunMark, Tile, Words],
@@ -105,19 +98,15 @@ export class FlowsNav {
 export class SetupFlows {
   protected readonly api = inject(Api);
   private readonly setup = inject(SetupApi);
-  /** Each skill's name, for a step that says what a case needs. */
   private readonly skillNames = signal(new Map<number, string>());
   private readonly desk = inject(Support);
   private readonly mail = inject(MailApi);
-  /** Whether Slack is joined, and the channels a ready-made Slack alert may post to. */
   protected readonly slack = signal<{ on: boolean; channels?: SlackChannel[] } | undefined>(undefined);
-  /** The channels as a sentence's picker takes them: numbered from one, in their order. */
   protected readonly picks = computed(() => (this.slack()?.channels ?? []).map((c, i) => ({ id: i + 1, name: c.is_private ? t('flow.private_channel', '{name} (private)', { name: '#' + c.name }) : '#' + c.name })));
   private readonly toasts = inject(Toasts);
   protected readonly when = when;
   protected readonly runDots = runDots;
   protected readonly flows = signal<Flow[] | undefined>(undefined);
-  /** Each flow with its versions: what it does, and what stops it running. */
   protected readonly details = signal<Record<number, Flow>>({});
   protected readonly last = signal<Record<number, Run>>({});
   protected readonly access = signal<AccessSettings | undefined>(undefined);
@@ -126,10 +115,8 @@ export class SetupFlows {
   protected readonly failed = signal('');
   protected readonly busy = signal(0);
 
-  /** A ready-made flow nobody has switched on yet is offered under the others; once it has run a version it is a flow like any. */
   protected readonly ready = computed(() => (this.flows() ?? []).filter(f => f.template && f.live_version === null));
   protected readonly mine = computed(() => (this.flows() ?? []).filter(f => !this.ready().includes(f)).sort((a, b) => +b.is_active - +a.is_active));
-  /** The flows that ask someone to approve: every approval rule, in one list. */
   readonly only = input('');
   protected readonly asking = computed(() => this.mine().filter(f => this.spec(f)?.steps.some(st => st.do === 'ask')));
   protected readonly shown = computed(() => (this.only() === 'approvals' ? this.asking() : this.mine()));
@@ -182,33 +169,27 @@ export class SetupFlows {
   }
 
   protected spec(f: Flow): FlowSpec | undefined { return this.details()[f.id]?.versions?.[0]; }
-  /** Another flow switched on that assigns the same records when they are made or change: the one that runs last wins, which is rarely meant. */
   protected clash(f: Flow) {
     const assigns = (x: Flow) => x.is_active && !!this.spec(x)?.steps.some(st => st.do === 'assign');
     const when = (x: Flow) => ({ made: ['made'], changed: ['changed'], made_or_changed: ['made', 'changed'], field_becomes: ['changed'] } as Record<string, string[]>)[this.spec(x)?.trigger ?? ''] ?? [];
     if (!assigns(f)) return '';
     return (this.flows() ?? []).filter(x => x.id !== f.id && x.object === f.object && assigns(x) && when(x).some(t => when(f).includes(t))).map(x => x.name).join(', ');
   }
-  /** What the flow does, in one sentence. */
   protected says(f: Flow) { return this.spec(f) ? line(this.api, this.spec(f)!, this.names()) : ''; }
-  /** A ready-made flow in a sentence of two lines: what its condition asks of the change waits in the flow itself. A Slack alert still to be given its channel says that is what is to be chosen. */
   protected words(v: FlowSpec, f: Flow): Word[] {
     const words = sentence(this.api, v, this.names(), true, true), at = this.needsChannel(f) ? words.findIndex(w => w.k === 'need') : -1;
     return at < 0 ? words : words.map((w, i) => (i === at ? { k: 'need', v: t('flow.a_channel', 'a channel you choose') } : w));
   }
-  /** Its shape, as a rail of glyphs: when, if, then each step. */
   protected rail(f: Flow): Meaning[] {
     const v = this.spec(f);
     return v ? ['when', ...(v.criteria.trim() ? ['if' as Meaning] : []), ...v.steps.map(s => kind(s.do).glyph)] : [];
   }
   protected steps(f: Flow) { return (this.spec(f)?.steps ?? []).map(s => kind(s.do).verb).join(', '); }
   protected ended(f: Flow) { return ({ done: 'Done', failed: 'Failed', waiting: 'Waiting', running: 'Running' } as Record<string, string>)[f.last_run_state ?? ''] ?? ''; }
-  /** A ready-made flow that hands records round still needs its team. */
   protected needsTeam(f: Flow) {
     const st = this.spec(f)?.steps[0];
     return !!st && st.do === 'assign' && !st.user && !st.team && !st.round;
   }
-  /** A ready-made Slack alert still needs the channel it posts to. */
   protected needsChannel(f: Flow) {
     const st = this.spec(f)?.steps[0];
     return !!f.template?.startsWith('slack_') && !!st && st.do === 'tell' && !st.slack;
@@ -219,7 +200,6 @@ export class SetupFlows {
     this.flows.update(all => all!.map(x => (x.id === f.id ? { ...x, ...f, versions: undefined } : x)));
     this.details.update(all => ({ ...all, [f.id]: f }));
   }
-  /** The team a ready-made flow hands to, each member in turn: saved as its next version. */
   protected async giveTeam(f: Flow, team: number) {
     if (!team) return;
     const v = this.spec(f)!;
@@ -229,7 +209,6 @@ export class SetupFlows {
       this.toasts.show(refusal(e).lines[0].text);
     }
   }
-  /** The channel a ready-made Slack alert posts to: saved as its next version. */
   protected async giveChannel(f: Flow, n: number) {
     const v = this.spec(f)!, channel = this.slack()?.channels?.[n - 1];
     if (!channel) return;
@@ -250,7 +229,6 @@ export class SetupFlows {
       this.busy.set(0);
     }
   }
-  /** The switch shows what the server answered: a refusal puts it back and says why. */
   protected async turn(f: Flow, box: HTMLInputElement) {
     this.busy.set(f.id);
     try {
@@ -264,11 +242,6 @@ export class SetupFlows {
   }
 }
 
-/**
- * Work: whether the CRM runs by itself yet (llocal's schedule calls it once it is live),
- * when it last did, what is due, and what gave up, each with its error in plain words and
- * Retry. Run now does what is due at once.
- */
 @Component({
   selector: 'app-setup-work',
   imports: [FlowsNav, Glyph, Info, Late, LinkMark, RouterLink, Tile],
@@ -349,9 +322,7 @@ export class SetupWork {
     }
   }
   protected to(id: string) { document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
-  /** The schedule calls every 15 minutes: the next call, after the last. */
   protected next(at: string) { return new Date(new Date(at).getTime() + 15 * 60_000).toISOString(); }
-  /** When, as a sentence goes on: "next tomorrow", "next 9:00 AM", "next Dec 8". */
   protected soon(at: string) { return when(at).replace(/^(Today|Tomorrow)\b/, w => w.toLowerCase()); }
   protected due(at: string) { return at <= new Date().toISOString().slice(0, 19) + 'Z'; }
   protected async runNow() {

@@ -1,40 +1,29 @@
-/* Setup (docs/DESIGN-CRM.md, 6.16 to 6.19): each page a picture of its settings, few words, an (i)
-   for the rest. On the kit's tokens and the CRM's three sizes. */
-
-/* An agent did this: the dark tile with the spark. Beside a value an agent changed, the spark alone, quiet. */
 .agt{display:inline-grid;place-items:center;flex:none;width:26px;height:26px;border-radius:8px;background:var(--ink);color:#fff}
 .agt .i{width:60%;height:60%}
 .agt.lg{width:40px;height:40px;border-radius:13px}
 .agt.sm{width:18px;height:18px;border-radius:6px}
 .agtm{display:inline-grid;color:var(--ink-mute);margin-left:1px}
 
-/* Health: nothing when fine; an amber ring when going quiet; an amber dot when stalled. The age is always there. */
 .age{display:inline-flex;align-items:center;gap:6px;color:var(--ink-mute);white-space:nowrap}
 .age>i{flex:none;width:8px;height:8px;border-radius:50%;background:var(--chart-warn)}
 .age.stale{color:var(--warn);font-weight:var(--weight-medium)}
 
-/* How likely: a disc that fills. Nothing else is a filled disc. */
 .likely{display:inline-flex;align-items:center;gap:6px;font-weight:var(--weight-strong);white-space:nowrap}
 .likely>i{flex:none;width:18px;height:18px;border-radius:50%;background:conic-gradient(var(--ink-soft) calc(var(--p) * 1%),var(--rule-strong) 0)}
 
-/* A share of a whole: a short bar. */
 .share{display:inline-block;flex:none;width:56px;height:5px;border-radius:3px;background:var(--rule-strong);overflow:hidden;vertical-align:middle}
 .share>i{display:block;width:calc(var(--p) * 1%);height:100%;border-radius:3px;background:var(--ink-soft)}
 .share.wide{width:100%}
 
-/* Priority: solid shapes in ink. Normal has no mark. */
 .pr{display:inline-flex;align-items:center;gap:4px;flex:none;color:var(--ink-soft);font-weight:var(--weight-medium);white-space:nowrap}
 .pr.urgent{color:var(--ink);font-weight:var(--weight-strong)}
 
-/* Access: rising steps. See, create, change, delete; a field has two, see and change. A step a role has is solid ink; one it lacks is an outline. */
 .steps{display:inline-flex;align-items:flex-end;gap:2px;height:16px;vertical-align:middle}
 .steps i{width:6px;border-radius:1.5px;box-shadow:inset 0 0 0 1.25px var(--rule-strong)}
 .steps i:nth-child(1){height:4px}.steps i:nth-child(2){height:8px}.steps i:nth-child(3){height:12px}.steps i:nth-child(4){height:16px}
 .steps.two i:nth-child(1){height:8px}.steps.two i:nth-child(2){height:16px}
 .steps i.on{background:var(--ink);box-shadow:none}
 
-
-/* What a stage needs: done, blocks the move, only reminds. */
 .needs{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 .needs.done{color:var(--ink-mute)}.needs.done .i{color:var(--good)}
 .needs.blocks{font-weight:var(--weight-strong)}
@@ -53,8 +42,6 @@
 }
 .details .card-h{min-height:44px}
 
-/* ---- A record's head: one card that is the record. A value says what it is by its mark, not a label:
-   the label is its tooltip. The name and, for a deal, the amount are the display size. */
 .hd{position:relative;padding:var(--space-5) var(--space-6) var(--space-5);margin-bottom:var(--space-5)}
 .fx{position:relative;display:inline-flex;align-items:center;gap:6px;font-weight:var(--weight-strong);white-space:nowrap}
 .fx>.i{color:var(--ink-mute)}
@@ -82,7 +69,6 @@
 .pickc.day{display:inline-flex;flex:none;gap:0;padding-right:4px}
 .pickc.day>input[type=text]{flex:none;width:9ch;height:auto;min-height:0;padding:0;box-shadow:none}
 .pickc.day .day-b{position:static;width:22px;height:22px}
-/* A long address gives way in its name before the @, so where it goes is read whole */
 .lkv.mid{display:inline-flex;gap:0;min-width:0;max-width:100%;overflow:hidden;white-space:nowrap}
 .lkv.mid>span:first-child{flex:0 1 auto;min-width:2ch;overflow:hidden;text-overflow:ellipsis}
 .lkv.mid>span:last-child{flex:none}
@@ -91,7 +77,6 @@
 .su-head h1:not(:has(+ app-info)){margin-right:auto}
 .su-head app-info{margin-left:-8px;margin-right:auto}
 
-/* What needs an Admin now: red-washed, each with the button that goes to fix it; the first is the filled one. */
 .attn{display:grid;gap:2px;margin-bottom:var(--space-4);border-radius:var(--radius-l);overflow:hidden}
 .attn li{display:flex;align-items:center;gap:var(--space-3);min-height:58px;padding:10px 10px 10px var(--pad);background:var(--wash);color:var(--ink-mute)}
 .attn li.bad{background:var(--bad-wash);color:var(--bad)}
@@ -101,14 +86,11 @@
 .allok{display:flex;align-items:center;gap:8px;margin:-8px 0 var(--space-4);color:var(--ink-mute);font-weight:var(--weight-medium)}
 .allok app-i{color:var(--good)}
 
-/* The tiles: each section by its own shape. A tile's name is its link, and covers the tile. */
-/* Rows that always fill: a tile grows into what its row leaves, so the grid has no hole whatever tiles there are. */
 .su{display:flex;flex-wrap:wrap;gap:var(--space-4)}
 .su-t{position:relative;flex:1 1 300px;min-width:0;display:grid;grid-template-rows:auto 1fr;gap:var(--space-4);padding:var(--space-4) var(--pad) var(--pad);transition:box-shadow var(--fast) var(--ease)}
 .su-t.wide4{flex:2 1 616px}
 .su-t h2 a{display:flex;align-items:center;gap:8px}
 .su-t h2 a::after{content:"";position:absolute;inset:0;border-radius:var(--radius-l)}
-/* A button beside a tile's name is its own press, over the tile's. */
 .su-t h2:has(a.btn){display:flex;align-items:center;gap:8px}
 .su-t h2 a.btn{position:relative;z-index:1}
 .su-t h2 a.btn::after{content:none}
@@ -200,7 +182,6 @@
   .allok{margin-top:-4px}
 }
 
-/* ---- Object Manager: objects down the side, the chosen one's fields, the panel beside them. */
 .objm{display:grid;grid-template-columns:184px minmax(0,1fr);gap:var(--space-6);align-items:start}
 .objm.paneled{grid-template-columns:184px minmax(0,1fr) 380px}
 .om-rail{position:sticky;top:120px;display:grid;gap:2px}
@@ -218,7 +199,6 @@
 .om-tabs .count{margin-left:2px}
 .om-tabs .newf{margin-bottom:6px}
 .tg{display:inline-grid;place-items:center;flex:none;width:22px;color:var(--ink-mute);font-weight:var(--weight-heavy);line-height:1}
-/* A field is a sentence: its type as its tile, its name, what it is; then its marks, each under its column's name. */
 .fl{--cu:64px;--chi:64px;--ch:150px}
 .fl.no-u{--cu:0px}.fl.no-h{--ch:0px}
 .fl.no-u .c-u,.fl.no-h .c-hid{visibility:hidden}
@@ -239,7 +219,6 @@
 .fl li:hover .vgrip,.fl .vgrip:focus-visible{opacity:1}
 .fl .c-label{min-width:0;display:flex;align-items:baseline;gap:10px}
 .fl .c-label .meta{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-/* Each field's API name stands in its row, quiet, and a press copies it. */
 .fl .c-label .api{position:relative;z-index:1;flex:none;margin-inline-start:auto;padding:2px 6px;border-radius:6px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:var(--m);color:var(--ink-mute);cursor:copy}
 @media (hover:hover){.fl .c-label .api:hover{background:var(--wash-strong);color:var(--ink)}}
 .fl .c-label .api:focus-visible{outline:2px solid var(--focus)}
@@ -276,7 +255,6 @@
 .rm-q{display:grid;gap:10px}
 .rm-b{display:flex;flex-wrap:wrap;gap:6px 12px}.rm-b li{display:inline-flex;align-items:center;gap:6px}
 
-/* The panel: a new field, or one that is there. */
 .nf3{position:sticky;top:120px;display:grid;gap:var(--space-4);max-height:calc(100dvh - 140px);overflow:auto;padding:var(--space-4) var(--pad) var(--pad)}
 .nf3-h{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .nf3-form{display:grid;gap:var(--space-4)}
@@ -336,7 +314,6 @@
 .nf3-ask p{margin:0}
 .nf3-scrim{display:none}
 .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px !important}
-/* Where a formula is written: the character the server's sentence is about is underlined where it was typed, and the sentence points up at it. */
 .fx{display:grid;gap:6px}
 .fx-box{position:relative}
 .fx-box textarea{display:block;width:100%;field-sizing:content;min-height:44px;resize:none;line-height:1.5}
@@ -392,12 +369,10 @@
 .conv-ex li{display:flex;justify-content:space-between;gap:12px}
 .conv-ex s{color:var(--ink-soft);text-decoration-color:var(--warn)}
 
-/* Sections and columns: fields placed by drag, by the arrow keys on the grip, or by "Move to". */
 .secs{display:grid;gap:var(--space-3)}
 .sec-h{display:flex;align-items:center;gap:8px;min-height:48px;padding:0 8px 0 calc(var(--pad) - 6px);color:var(--ink-mute)}
 .sec-n{flex:1;min-width:0;height:32px;padding:0 6px;border:0;border-radius:7px;background:none;color:var(--ink);font-weight:var(--weight-strong)}
 .sec-n:focus{outline:none;background:var(--wash)}
-/* A section as the record will show it: two columns of fields, each its label over where its value will stand. */
 .sec-g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px var(--space-5);padding:0 var(--space-3) var(--space-3)}
 .sf{display:flex;align-items:center;gap:6px;min-height:52px;padding:4px 4px 4px 2px;border-radius:12px;cursor:grab;transition:background var(--fast) var(--ease)}
 @media (hover:hover){.sf:hover{background:var(--wash)}}
@@ -416,12 +391,10 @@
 .sec.tray{padding-bottom:var(--space-3);border-radius:var(--radius-l);border:1.5px dashed var(--rule-strong)}
 .sec.tray .sec-h{padding-left:var(--pad)}
 .sec.tray .chips{display:flex;flex-wrap:wrap;gap:6px;padding:0 var(--pad)}
-/* What takes something away (remove, undo, finish): ink, never the filled blue, beside a plain way out that a phone keeps too. */
 .btn.ink{background:var(--ink);color:var(--surface);box-shadow:0 1px 2px rgb(21 23 28 / .16)}
 @media (hover:hover){.btn.ink:hover:not(:disabled){background:var(--ink-soft)}}
 .savebar{position:sticky;bottom:16px;z-index:5;display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:var(--space-4);padding:8px 8px 8px var(--pad);border-radius:var(--radius-l);background:var(--surface);box-shadow:var(--shadow-pop)}
 .savebar>:first-child{min-width:0;margin-right:auto}
-/* What is brought into view while a change waits is brought above the bar, never under it. */
 html:has(.savebar){scroll-padding-bottom:110px}
 .savebar>.late{white-space:normal}
 .cols li{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 8px 0 10px;border-top:1px solid var(--rule)}
@@ -445,7 +418,6 @@ html:has(.savebar){scroll-padding-bottom:110px}
 .colr app-value{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .colr .stage{display:flex;align-items:center;gap:8px;min-width:0}.colr .stage .meta{overflow:hidden;text-overflow:ellipsis}
 
-/* Rules. */
 .rules-h{display:flex;margin-bottom:var(--space-3)}
 .rulef{display:grid;gap:var(--space-4);margin-bottom:var(--space-4);padding:var(--space-4) var(--pad)}
 .rulef label app-i{color:var(--ink-mute)}
@@ -463,7 +435,6 @@ html:has(.savebar){scroll-padding-bottom:110px}
 .nobj{display:grid;gap:var(--space-4)}
 .nobj .seg{display:flex}.nobj .seg>*{flex:1}
 .nobj .mono{margin-top:8px}
-/* A number's format keeps its room while a name is chosen, so Make it never moves. */
 .nobj .held{visibility:hidden}
 
 @media (max-width:1100px){.objm.paneled{grid-template-columns:minmax(0,1fr) 360px}.objm.paneled .om-rail{display:none}}
@@ -496,8 +467,6 @@ html:has(.savebar){scroll-padding-bottom:110px}
 .field .vals input.v,.secs input.sec-n{min-height:0;height:34px;border:0;box-shadow:none;background:none;padding:0 6px}
 .field .vals input.v:focus,.secs input.sec-n:focus{background:var(--wash)}
 
-/* ---- Access: a picture. The verbs are said once, in the corner; every cell is the same four steps,
-   then whose records (one person: their own; two: their teams'; none: every one), then the fields kept from the role. */
 .outbtn{color:var(--accent-ink)}
 .outbtn app-i:last-child{color:var(--ink-mute)}
 .seeas-c{display:flex;align-items:center;gap:10px}
@@ -522,7 +491,6 @@ html:has(.savebar){scroll-padding-bottom:110px}
 .acc .steps i:nth-child(2),.acc-p .steps i:nth-child(2),.cmenu .steps i:nth-child(2),.seen .steps i:nth-child(2){height:11px}
 .acc .steps i:nth-child(3),.acc-p .steps i:nth-child(3),.cmenu .steps i:nth-child(3),.seen .steps i:nth-child(3){height:17px}
 .acc .steps i:nth-child(4),.acc-p .steps i:nth-child(4),.cmenu .steps i:nth-child(4),.seen .steps i:nth-child(4){height:22px}
-/* The matrix keeps its shape when the level sheet narrows the page: names at one height, the key two by two. */
 .acc-t thead th{vertical-align:top}
 .acc-key .key:first-child{display:grid;grid-template-columns:repeat(2,max-content)}
 .acc-t td.editing .lvb,.lvb.editing{background:var(--accent-wash);box-shadow:inset 0 0 0 2px var(--accent-ink)}
@@ -539,7 +507,6 @@ html:has(.savebar){scroll-padding-bottom:110px}
 button.lvb{cursor:pointer}
 @media (hover:hover){button.lvb:hover{background:var(--wash-strong)}}
 .lvb:focus-visible{outline:2px solid var(--focus);outline-offset:0}
-/* See it as: the other roles step back, the one being read is framed, and the preview says it is one. */
 .acc.seeing td:not(.as-on){opacity:.3}
 .acc.seeing .as-on{background:var(--accent-wash)}
 .seen{margin-top:var(--space-4);border-radius:var(--radius-l);border:1.5px dashed var(--accent-line);background:var(--accent-wash)}
@@ -597,8 +564,6 @@ input.swi,input.swi:checked{border:0;background-image:none;box-shadow:none}
 input.swi:not(:checked){background-color:var(--rule-strong)}
 input.swi:checked{background-color:var(--accent-fill)}
 
-/* ---- Pipelines: the path itself. A stage is a shape on the track; what it counts as is its colour and place,
-   its forecast category the band over it; what it needs hangs under it. */
 .pp{margin-bottom:var(--space-4);padding:var(--space-4) var(--pad) var(--pad)}
 .pp-h{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-3);margin-bottom:var(--space-4)}
 .pp input.pp-n{field-sizing:content;width:auto;min-width:72px;max-width:100%;min-height:0;height:34px;padding:0 8px;margin-left:-8px;border:0;border-radius:8px;box-shadow:none;background:none;font-size:var(--b);font-weight:var(--weight-heavy);line-height:1.2}
@@ -613,24 +578,20 @@ button.chip:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
 .chip-x:focus-visible,.need:focus-visible,.pp-p:focus-visible,.pp-more:focus-visible,.pp-plus:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
 .pp-track{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:0 24px}
 .pp-s{position:relative;grid-row:span 5;display:grid;grid-template-rows:subgrid;row-gap:8px;align-content:start;min-width:0;margin-bottom:var(--space-3)}
-/* A new stage goes in before the ones that end a record: a plus on the line between them. */
 .pp-s.ends{margin-left:22px}
 .pp-plus{position:absolute;top:10px;left:-23px;z-index:2;display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--surface);box-shadow:var(--shadow-1);color:var(--ink-soft);cursor:pointer}
 .pp-plus::after{content:"";position:absolute;inset:-3px}
 .pp-track.path .pp-plus{top:38px}
 .pp-plus.last{position:static}
 @media (hover:hover){.pp-plus:hover{color:var(--accent-ink);box-shadow:0 0 0 1.5px var(--accent-ink)}}
-/* The band over the stages of one forecast category: its name once, at its start. */
 .pp-z{display:flex;align-items:flex-end;height:20px;margin-right:-24px;padding:0 6px 4px;border-bottom:2px solid var(--rule-strong);color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium);line-height:1;white-space:nowrap}
 .pp-z.first{margin-left:0}
 .pp-z.last{margin-right:8px}
 .pp-z span{overflow:hidden;text-overflow:ellipsis}
-/* The shape on the track. Open stages are the track's own grey; won is green with its tick; lost is hollow. */
 .pp-seg{position:relative;display:flex;align-items:center;gap:2px;min-height:40px;padding:0 2px 0 8px;border-radius:12px;background:var(--wash-strong);color:var(--ink)}
 .pp-seg>.i{flex:none}
 .pp-seg .vgrip{position:absolute;top:50%;left:-3px;z-index:1;width:16px;height:30px;margin-top:-15px;border-radius:6px;opacity:0}
 .pp-s:hover .vgrip,.pp-seg .vgrip:focus-visible{opacity:1}
-/* A stage's menu rests over the end of its shape, shown on hover, so its whole name keeps the room. */
 .pp-seg .btn.icon{position:absolute;top:50%;right:3px;width:24px;min-height:28px;margin-top:-14px;padding:0;border-radius:8px;background:inherit;opacity:0}
 .pp-s:hover .pp-seg .btn.icon,.pp-seg .btn.icon:focus-visible{opacity:1}
 @media (hover:none){.pp-seg .btn.icon{opacity:.7}}
@@ -691,7 +652,6 @@ button.chip:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
   .pp-s.ends>.pp-plus::after{content:none}
 }
 
-/* ---- Company: what it is beside the week it works. A day is a row, its hours a bar on the day's track. */
 .co2{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:var(--space-4);align-items:start}
 .co2>.savebar{grid-column:1 / -1}
 .co{display:grid;gap:var(--space-4);padding:var(--space-5) var(--pad)}
@@ -706,7 +666,6 @@ button.chip:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
 .co-logo label.btn{cursor:pointer}
 .co-pair{display:grid;grid-template-columns:1fr 1fr;gap:var(--space-3)}
 @media (max-width:639.98px){.co-pair{grid-template-columns:1fr}}
-/* The company's year: the twelve months, each tinted by its quarter, the start month ringed. */
 .fy{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px}
 .fy-m{position:relative;display:grid;justify-items:center;gap:2px;min-height:56px;padding:6px 0 8px;border-radius:10px;font:inherit;color:var(--ink-soft);cursor:pointer;transition:background var(--fast) var(--ease)}
 .fy-m.q1,.fy-m.q3{background:color-mix(in oklch,var(--accent) 14%,var(--surface))}
@@ -744,7 +703,6 @@ button.chip:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
 .wk-t{color:var(--ink-soft);font-variant-numeric:tabular-nums;white-space:nowrap}
 .wk-day.off .wk-t{color:var(--ink-mute)}
 
-/* ---- Storage: what is used against the room, then what the records are. */
 .stores{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:var(--space-4);align-items:start}
 .store{display:grid;gap:var(--space-4);padding:var(--space-5) var(--pad)}
 .store-n{display:flex;align-items:baseline;gap:8px}
@@ -776,7 +734,6 @@ button.chip:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
 .store-o li>app-tile{display:grid;place-items:center;flex:none;width:20px}
 .store-o span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
-/* ---- The audit trail: a sentence a change, what changed as a diff, a day at a time. Removed things, to restore. */
 .audit li,.rmlist li{display:flex;align-items:center;gap:12px;min-height:52px;padding:8px var(--pad);border-top:1px solid var(--rule)}
 .audit li:first-child,.rmlist li:first-child{border-top:0}
 .audit>li{align-items:flex-start}
@@ -814,7 +771,6 @@ select.au-part{width:auto;min-height:36px;padding:0 34px 0 12px;border-radius:10
 .rm-g{display:flex;align-items:center;gap:8px}.rm-g .meta{font-weight:var(--weight-regular)}
 .rmlist .rm-d{white-space:nowrap}
 
-/* ---- Lead scoring: the leads across the scores, the two lines where Warm and Hot begin, and each rule with how many it touches. */
 .sc-pic{display:grid;gap:var(--space-5);margin-bottom:var(--space-4);padding:var(--space-5) var(--pad) var(--space-4)}
 .sc-bands{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--space-3) var(--space-7)}
 .sc-bands p{display:flex;align-items:baseline;gap:8px;color:var(--ink-mute)}
@@ -833,7 +789,6 @@ select.au-part{width:auto;min-height:36px;padding:0 34px 0 12px;border-radius:10
 .sc-line{position:absolute;top:-28px;bottom:0;width:28px;margin-left:-14px;cursor:ew-resize;touch-action:none}
 .sc-line::after{content:"";position:absolute;top:24px;bottom:0;left:13px;width:2px;border-radius:1px;background:var(--ink)}
 .sc-line span{position:absolute;top:0;left:50%;translate:-50% 0;display:block;padding:3px 9px;border-radius:var(--radius-full);background:var(--ink);color:#fff;font-size:var(--m);font-weight:var(--weight-strong);line-height:1.3;white-space:nowrap}
-/* Warm's word leans left of its line and Hot's right, each kept inside the chart. */
 .sc-line.warm span{translate:max(-88%,calc(var(--at) * -1cqw)) 0}
 .sc-line.hot span{translate:min(-12%,calc(100cqw - var(--at) * 1cqw - 100%)) 0}
 .sc-line:focus-visible{outline:0}
@@ -869,7 +824,6 @@ select.au-part{width:auto;min-height:36px;padding:0 34px 0 12px;border-radius:10
 .score li>.btn{margin-top:2px}
 .sc-add{display:flex;gap:8px;margin-top:var(--space-3)}
 
-/* ---- Forms: a form edited beside itself as its visitor will see it. */
 .fm{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:var(--space-4);align-items:start}
 .formf{display:grid;gap:var(--space-4);padding:var(--space-5) var(--pad)}
 .formf .seg{display:flex}.formf .seg>*{flex:1}
@@ -885,7 +839,6 @@ select.au-part{width:auto;min-height:36px;padding:0 34px 0 12px;border-radius:10
 .fm-bar i{width:9px;height:9px;border-radius:50%;background:var(--rule-strong)}
 .fm-bar span{display:inline-flex;align-items:center;gap:6px;min-width:0;margin:0 auto;padding:2px 12px;border-radius:var(--radius-full);background:var(--surface);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fm-copy{display:flex;flex-wrap:wrap;gap:8px}
-/* The visitor's page, as the server sends it: its own plain look, not the CRM's. */
 .fv{display:grid;gap:14px;max-width:480px;margin:auto;padding:24px;font-size:16px;line-height:1.5;color:#1d1d1f;text-align:left}
 .fv label{display:grid;gap:4px;font-weight:600}
 .fv :is(input:not([type=checkbox]),select,textarea){width:100%;min-height:0;max-height:none;padding:10px 12px;border:1px solid #c9ccd1;border-radius:10px;box-shadow:none;background:#fff;font:inherit;font-weight:400}
@@ -897,7 +850,6 @@ select.au-part{width:auto;min-height:36px;padding:0 34px 0 12px;border-radius:10
 .formsl{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));align-items:start;gap:var(--space-4)}
 .formsl li{display:grid;overflow:hidden}
 .formsl li.off .fl-mini{opacity:.45}
-/* Every form's miniature is one height, its type large enough to read, its foot faded rather than cut. */
 .fl-mini{position:relative;display:block;height:220px;overflow:hidden;background:#fff;border-bottom:1px solid var(--rule);cursor:pointer}
 .fl-mini .fv{max-width:none;zoom:.7;gap:12px;padding:24px 32px}
 .fl-mini.long::after{content:"";position:absolute;inset:auto 0 0;height:56px;background:linear-gradient(#fff0,#fff)}
@@ -909,7 +861,6 @@ select.au-part{width:auto;min-height:36px;padding:0 34px 0 12px;border-radius:10
 .fm-tabs{display:flex;margin-bottom:var(--space-3)}.fm-tabs>*{flex:1}
 .fm-own{display:flex;align-items:center;gap:8px}.fm-own .chip{gap:6px}
 
-/* ---- About. */
 .about{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:var(--space-4);max-width:640px;padding:var(--space-5) var(--pad) var(--space-2)}
 .about .lgm{width:48px;height:48px;border-radius:14px}
 .about-l{grid-column:1 / -1;display:grid;border-top:1px solid var(--rule)}
@@ -927,13 +878,11 @@ select.au-part{width:auto;min-height:36px;padding:0 34px 0 12px;border-radius:10
   .nf3>.nf3-f{bottom:calc(-1 * var(--pad) - env(safe-area-inset-bottom))}
   .page:has(.savebar){padding-bottom:calc(var(--dock) + 150px)}
   .co{padding:var(--space-4)}
-  /* A day is one line (its switch, its name, its hours, copy) over its bar, the bar the row's width. */
   .wk-axis{display:none}
   .wk-day{grid-template-columns:36px 34px minmax(0,1fr) 44px;grid-template-rows:44px auto;gap:0 8px;padding-bottom:12px}
   .wk-t{grid-row:1;grid-column:3;text-align:right}
   .wk-copy{grid-row:1;grid-column:4;justify-self:end;opacity:1}
   .wk-track{grid-row:2;grid-column:1/-1;height:32px}
-  /* A row is the thing and its Restore on one line, the day it goes under its name. */
   .rmlist li{flex-wrap:wrap;row-gap:0}.rm-t{flex:1 1 0}
   .rmlist li>.btn{order:2}
   .rmlist .rm-d{order:3;flex-basis:100%;padding-left:calc(var(--rm-in, 0px));font-size:var(--m)}
@@ -948,7 +897,6 @@ select.au-part{width:auto;min-height:36px;padding:0 34px 0 12px;border-radius:10
   .sc-cols small{font-size:9px}
   .score li{grid-template-columns:64px minmax(0,1fr) auto auto;padding-right:4px}
   .sc-t{grid-column:2;grid-row:2;height:auto}
-  /* Open, the rule's name stays beside its points with its switch and remove, as closed; what it counts takes the width under them. */
   .score li.open .sc-b{display:contents}
   .score li.open .sc-n{grid-column:2;grid-row:1;align-self:center}
   .score li.open .sc-b>:not(.sc-n){grid-column:1 / -1;grid-row:2}
@@ -971,7 +919,6 @@ select.au-part{width:auto;min-height:36px;padding:0 34px 0 12px;border-radius:10
 .ru-mock i{display:block;width:min(240px,100%);height:28px;border-radius:8px;background:var(--surface);box-shadow:inset 0 0 0 1.5px var(--bad)}
 .ru-mock app-late{white-space:normal}
 
-/* People: everyone who may open the CRM, and one person's reach. */
 .pe-from{max-width:68ch;margin:calc(-1 * var(--space-3)) 0 var(--space-4);font-size:var(--s)}
 .pe-sign{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;max-width:68ch;margin:calc(-1 * var(--space-2)) 0 var(--space-4);font-size:var(--s)}
 .pe-sign>app-i{align-self:center;color:var(--ink-mute)}
@@ -1026,21 +973,16 @@ select.au-part{width:auto;min-height:36px;padding:0 34px 0 12px;border-radius:10
 .acc-who .who-l{display:flex;flex-wrap:wrap;gap:4px 8px;margin:0}
 .acc-who .who-l a{min-height:var(--tap)}
 .teams3 .avs a{display:inline-flex;border-radius:50%}
-/* What a lookup does when its record is deleted: three choices, each a whole line, whatever their length. */
 .seg.od{display:grid;grid-template-columns:minmax(0,1fr)}
 .seg.od>button{justify-content:flex-start;text-align:start;white-space:normal}
-/* What belongs to a record stands under it, set by it: indented, and never a button. */
 .acc-follow th .who{padding-inline-start:18px}
 .acc-p li.acc-follow{padding-inline-start:calc(var(--pad) + 18px)}
 .acc-follow .who .meta,.acc-p .acc-follow .acc-pn .meta{font-size:var(--m)}
-/* A role that cannot open the object is one quiet line, not three segments it could never use. */
 .nf3-acc li.nf3-shut{min-height:28px}
 .nf3-acc li.nf3-shut .meta{font-size:var(--m)}
 .nf3-why{display:block;margin:-2px 0 6px;font-size:var(--m)}
-/* A need says in words what its mark means: required stops the move, a reminder does not. */
 .need-t{display:grid;min-width:0}
 .need-w{color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-normal);white-space:normal}
-/* Setup home: the six core objects named beside their tiles; the rest bare, each named where the count stands under the pointer or in focus. */
 .su-six{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 8px}
 .su-om.named{display:flex;align-items:center;gap:6px;min-width:0;padding:2px 6px 2px 0;border-radius:10px}
 .su-om.named small{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink-soft);font-size:var(--m)}
@@ -1049,9 +991,6 @@ select.au-part{width:auto;min-height:36px;padding:0 34px 0 12px;border-radius:10
 .su-run .meta{display:flex;flex:1 1 auto;min-width:0;overflow:hidden;gap:0 6px}
 .su-run .su-rf{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .su-run .meta>span:last-child{flex:none}
-/* A cell that does less with a colleague's records than with its own says so under its mark; the
-   menu says both halves in words. See it as looks pressed while its preview is open, and the
-   preview is brought clear of the bar. The key stays in view while the picture is read. */
 .lv-oth{color:var(--ink-mute);font-size:var(--m);line-height:1.2}
 .acc-both{margin:-4px 0 var(--space-3);max-width:320px;color:var(--ink-soft);font-size:var(--m);line-height:1.35}
 .seeas-c .seg button.on,.seeas-b.on{background:var(--accent-wash);color:var(--accent-ink);box-shadow:inset 0 0 0 1.5px var(--accent-ink)}
@@ -1065,7 +1004,6 @@ select.au-part{width:auto;min-height:36px;padding:0 34px 0 12px;border-radius:10
 .seen-whose{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:0 var(--pad) var(--space-3)}
 .seen-owner{color:var(--ink-mute);font-size:var(--m)}
 .sheet.acc{overflow:clip}
-/* New field stands beside the box that finds a field, where it is whether a panel is open or not. */
 .fl-bar{display:flex;align-items:center;gap:var(--space-3);margin:0 0 var(--space-3)}
 .fl-bar .fl-find{flex:1;margin:0}
 .fl-bar .newf{flex:none}
@@ -1073,17 +1011,13 @@ select.au-part{width:auto;min-height:36px;padding:0 34px 0 12px;border-radius:10
 .fl-filtered{margin:-4px 0 var(--space-3)}
 .api-ok{display:inline-flex;align-items:center;gap:3px;margin-inline-start:6px;color:var(--good-ink, var(--accent-ink));font-family:var(--font, inherit);font-size:var(--m)}
 .api-ok.no{color:var(--bad)}
-/* The audit's By is a filter: Everyone is its first choice, and a person picked is said over the trail with the way back. */
 .au-only{display:flex;align-items:center;gap:8px;margin:0 0 var(--space-3)}
 .au-p:not(:has(app-face)){padding-inline:12px}
-/* A head that stays over the rows steps back by its words, not its ground, so no row shows through it. */
 .acc.seeing thead th:not(.as-on):not(.acc-key)>*{opacity:.3}
-/* Bring your agent's tile: first while there is a step to do, last once all are set up. */
 .su-ag.all{order:99}
 .su-agm{display:flex;flex-wrap:wrap;gap:6px}
 .su-agm span{display:grid;place-items:center;width:30px;height:30px;border-radius:10px;background:var(--wash-strong);color:var(--ink-mute)}
 .su-agm span.on{background:var(--good-wash);color:var(--good)}
-/* What routing weighs of a person: their skills, and their most open cases at once. */
 .pe-most{align-items:center}
 .pe-most input{width:10ch;height:36px}
 .pe-most .meta{display:inline-flex;align-items:center;gap:6px}

@@ -16,13 +16,6 @@ interface Waiting { pair: PairOf; object: string; recs: Rec[]; group: number }
 
 const keys: KeyRow[] = [['M', 'Merge'], ['N', 'Not the same'], ['J', 'Next pair'], ['K', 'Previous pair']];
 
-/**
- * Duplicates: the pairs the rules found, cleared like an inbox. A pair is the two records as a
- * merge would leave them (what they were matched on, what differs and whose value wins, what
- * hangs on each), and two answers, each one press: Merge and Not the same; then the next.
- * The waiting pairs stand down the left on a computer; a phone takes them one at a time with
- * the answers under the thumb.
- */
 @Component({
   selector: 'app-duplicates',
   styleUrl: './duplicates.css',
@@ -117,7 +110,6 @@ export class Duplicates {
   protected readonly picks = signal<Record<string, number>>({});
   protected readonly busy = signal(false);
   protected readonly wrong = signal('');
-  /** Merge pressed once: the last press says which record stays and which goes into it. */
   protected readonly asking = signal(false);
   protected readonly called = called;
   protected stays(d: PairDetail) { return d.records.find(r => r['id'] === this.keep()); }
@@ -139,7 +131,6 @@ export class Duplicates {
     const live = again(() => this.load());
     const stop = this.api.onChange(object => (object === 'same' || object === '*') && !this.busy() && live());
     effect(onCleanup => onCleanup(() => stop()));
-    // The pair in hand is always one shown; opening it reads it, and the next is read ahead.
     effect(() => {
       const shown = this.shown(), at = this.at();
       untracked(() => {
@@ -185,7 +176,6 @@ export class Duplicates {
   }
 
   protected readonly t = t;
-  /** The list: one row a decision, a group of three or more records being one. */
   protected readonly rows = computed(() => {
     const by = new Map<number, Waiting[]>();
     for (const w of this.shown()) by.set(w.group, [...(by.get(w.group) ?? []), w]);
@@ -194,7 +184,6 @@ export class Duplicates {
   private ids(d: Waiting[]) { return [...new Map(d.flatMap(w => w.recs).map(r => [r['id'], r])).values()]; }
   protected names(d: Waiting[]) { return this.ids(d).map(r => called(r['name'])).join(' · '); }
   protected records(d: Waiting[]) { return this.ids(d).length; }
-  /** How many decisions wait: the pairs of a group are one. */
   protected decisions(ws: Waiting[] | undefined) { return new Set((ws ?? []).map(w => w.group)).size; }
   protected matchedValues(d: PairDetail) {
     const r = d.records[0];
@@ -206,7 +195,6 @@ export class Duplicates {
     if (to) this.at.set(to.pair.id);
   }
 
-  /** The pair answered goes, and the next one comes up in its place. */
   private done(id: number) {
     const i = this.place(), left = this.shown().filter(w => w.pair.id !== id);
     this.all.update(all => all!.filter(w => w.pair.id !== id));

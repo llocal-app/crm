@@ -5,12 +5,6 @@ import { Add, Glyph, Key, Tile } from '../marks/marks';
 import { Match } from '../marks/match';
 import { Pop } from '../marks/pop';
 
-/**
- * A lookup: type and the records whose names start with it show under the field; the last
- * choice makes a new one from what was typed. Arrow keys move, Enter picks.
- *
- *   <app-lookup [object]="'account'" [id]="draft.account_id" [name]="draft['account_id.name']" (picked)="set($event)" (make)="newAccount($event)" />
- */
 @Component({
   selector: 'app-lookup',
   styleUrl: './input.css',
@@ -45,22 +39,16 @@ import { Pop } from '../marks/pop';
   `,
 })
 export class Lookup {
-  /** The object looked up to: one the catalog names, or "record" or "person" for any of several. */
   readonly object = input.required<string>();
   readonly id = input<number | null>(null);
   readonly name = input<string | null>(null);
   readonly for = input('');
   readonly invalid = input(false);
-  /** Whoever holds the field makes a record from what was typed: "New" is offered. */
   readonly makes = input(false);
-  /** For a person: only these are offered, instead of everyone who may open the CRM. */
   readonly people = input<{ id: number; name: string }[]>();
-  /** It takes the focus when its dialog opens. */
   readonly autofocus = input(false);
-  /** Before anything is typed, the records of its object opened lately on this device are offered, as Salesforce's recent items are. */
   readonly recents = input(false);
   readonly picked = output<Hit | null>();
-  /** "New" inside the lookup: what was typed, for the screen to make a record from. */
   readonly make = output<string>();
   protected readonly api = inject(Api);
   protected readonly text = signal('');
@@ -69,7 +57,6 @@ export class Lookup {
   protected readonly pop = viewChild.required(Pop);
   protected readonly target = computed(() => this.api.object(this.object()));
   protected readonly creatable = computed(() => this.makes() && !!this.target()?.may.create && this.target()!.kind === 'record');
-  /** The people who may open the CRM, visited or not: all of them are offered by name, before anything is typed. */
   protected readonly everyone = computed(() => (this.object() === 'user' ? (this.people() ?? [...this.api.people()].map(([id, name]) => ({ id, name }))).map((p): Hit => ({ id: p.id, object: 'user', name: p.name })) : undefined));
   protected readonly lately = computed(() => (this.recents() ? this.api.recent().filter(r => r.object === this.object()).slice(0, 6) : []));
   private asked = 0;
@@ -79,7 +66,6 @@ export class Lookup {
       const name = this.name() ?? '';
       untracked(() => this.text.set(name));
     });
-    // Who may be picked can arrive after something was typed: what is open is read against them again.
     effect(() => {
       const all = this.everyone();
       untracked(() => {
@@ -103,7 +89,6 @@ export class Lookup {
   protected focused(box: HTMLElement) {
     if (this.everyone()) return void this.typed('', box, false);
     if (this.text() || !this.lately().length) return;
-    // Focused as its dialog opens: the list waits for the dialog to come to rest (a phone's sheet rises), so it hangs under the field.
     requestAnimationFrame(async () => {
       await Promise.allSettled(box.closest('dialog')?.getAnimations().map(a => a.finished) ?? []);
       if (!this.text()) this.typed('', box, false);
@@ -131,14 +116,12 @@ export class Lookup {
     this.picked.emit(hit);
   }
 
-  /** Leaving with words that were not picked puts the field back to what it holds. */
   protected left() {
     this.pop().close(false);
     if (this.text() !== (this.name() ?? '')) this.text() ? this.text.set(this.name() ?? '') : this.picked.emit(null);
   }
 }
 
-/** Simple rich text: bold, a list, a link. What it holds is HTML, which the server cuts down to a safe few tags. */
 @Component({
   selector: 'app-rich',
   styleUrl: './input.css',
@@ -180,18 +163,9 @@ export class Rich {
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
-/** A moment as <input type="datetime-local"> holds it, in this browser's zone, and back to UTC. */
 const toLocal = (iso: string) => { const d = new Date(iso); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 const toUTC = (local: string) => new Date(local).toISOString().slice(0, 19) + 'Z';
 
-/**
- * The control a field is filled in with, by its type: a picklist offers its values (only
- * those its controlling field allows), a stage its pipeline's stages, a lookup searches,
- * money is typed in whole units. It holds nothing itself: what is typed goes out as
- * (changed), with a lookup's name beside its id.
- *
- *   <app-input [object]="'contact'" [field]="f" [rec]="draft()" (changed)="set($event)" />
- */
 @Component({
   selector: 'app-input',
   styleUrl: './input.css',
@@ -243,13 +217,9 @@ export class InputOf {
   readonly rec = input.required<Rec>();
   readonly for = input('');
   readonly invalid = input(false);
-  /** The caller answers (make) with a new record: a lookup offers "New". */
   readonly makes = input(false);
-  /** A person lookup offers only these. */
   readonly people = input<{ id: number; name: string }[]>();
-  /** Every change, as it is typed: the caller holds it. */
   readonly changed = output<Rec>();
-  /** The value is chosen: Enter in a one-line control, or a pick with the pointer (a day from the calendar, a value from a list, a lookup's match, a tick). Typing a day or walking a list with the arrows is not one. */
   readonly done = output();
   readonly make = output<string>();
   protected readonly api = inject(Api);
@@ -262,7 +232,6 @@ export class InputOf {
     return ({ lookup: 'lookup', picklist: 'select', stage: 'select', multi_picklist: 'many', checkbox: 'checkbox', long_text: 'long', rich_text: 'rich', date: 'date', datetime: 'datetime', number: 'number', percent: 'number', currency: 'number' } as Record<string, string>)[k] ?? 'text';
   });
 
-  /** A picklist's values still offered, less those its controlling field's value rules out; a stage's pipeline. */
   protected readonly options = computed(() => {
     const f = this.field();
     if (f.type === 'stage') return (this.api.pipeline(this.object())?.stages ?? []).filter(s => s.is_active || s.id === this.rec()[f.name]).map(s => ({ value: s.id as number | string, label: s.name }));
@@ -270,10 +239,8 @@ export class InputOf {
     return (f.values ?? []).filter(v => (v.is_active || v.value === this.rec()[f.name]) && (!f.controlling_field || !v.when?.length || v.when.includes(by))).map(v => ({ value: v.value as number | string, label: v.label }));
   });
 
-  /** Keys were used since the pointer last was: a change is typing, not a pick. */
   protected keyed = false;
 
-  /** The pointer is used: what changes next is a pick. Nothing is returned, so the press is the browser's own and the control takes focus. */
   protected pointed() { this.keyed = false; }
 
   protected key(e: KeyboardEvent) {

@@ -6,10 +6,6 @@ import { Toasts } from '../../ui';
 import { Glyph } from '../marks/marks';
 import { t } from '../i18n';
 
-/**
- * The bell's line for the duplicates that wait for the person, at the top of its panel: a
- * press opens the queue. Nothing is drawn while none wait.
- */
 @Component({
   selector: 'app-same-bell',
   imports: [Glyph, RouterLink],
@@ -25,14 +21,12 @@ export class SameBell {
   readonly went = output();
   protected readonly waiting = signal(0);
   private readonly api = inject(Api);
-  /** Only someone who makes records is asked to merge or keep them: a role that only reads is never asked. */
   protected readonly decides = computed(() => !!this.api.cat()?.objects.some(o => o.kind === 'record' && o.may.create));
   constructor() {
     inject(Same).figures().then(f => this.waiting.set(f.waiting), () => undefined);
   }
 }
 
-/** Undo on the bell's line of a merge a rule made by itself. */
 @Component({
   selector: 'app-same-undo',
   imports: [Glyph],

@@ -1,4 +1,3 @@
-/* Two records that may be one (same-pair.ts): the two, which stays, the record as it will be, then a row a field. */
 .sp{display:grid;grid-template-columns:minmax(6rem,9rem) minmax(0,1fr) minmax(0,1fr);background:var(--surface);border-radius:var(--radius-l);box-shadow:var(--shadow-1);overflow:clip}
 .sp>*{min-width:0}
 .sp-hs{display:contents}

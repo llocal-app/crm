@@ -3,12 +3,6 @@ import { Api, Field, Obj } from '../api';
 import { Glyph, Late } from '../marks/marks';
 import { FormulaBox, exampleOf, symbols } from '../setup/formula';
 
-// A condition said as a sentence of chips: a field, a test, a value, joined by "and" or
-// "or". Each line is written as the formula language for the server; a formula that is one
-// of these shapes reads back into the lines, and any other stays in the formula box, which
-// is the advanced road, one press away.
-
-/** One line: the field, what is asked of it, and the value it is compared with. */
 interface Line { field: string; test: string; value: string }
 interface Test { k: string; say: string; value?: boolean }
 
@@ -26,7 +20,6 @@ const ops: Record<string, string> = { is: '=', not: '<>', '>': '>', '<': '<', '>
 
 const quote = (v: string) => `"${v.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 const unquote = (v: string) => /^"((?:[^"\\]|\\.)*)"$/s.exec(v.trim())?.[1].replace(/\\(.)/g, '$1');
-/** Splits at the top level only: never inside brackets or quotes. */
 function split(text: string, by: string): string[] {
   const out: string[] = [];
   let depth = 0, inQuote = false, from = 0;
@@ -111,9 +104,7 @@ export class Condition {
   readonly value = input.required<string>();
   readonly valueChange = output<string>();
   readonly object = input.required<Obj>();
-  /** The fields it may ask about, in the order they are offered. */
   readonly fields = input<Field[]>([]);
-  /** Whether "changed" may be asked: only where a save's before and after are both known. */
   readonly changes = input(false);
   readonly error = input<string | undefined>('');
   readonly pos = input<number | undefined>(0);
@@ -122,7 +113,6 @@ export class Condition {
   readonly inputId = input('cd');
   readonly label = input('');
   readonly placeholder = input('');
-  /** Whether it opens on the formula box, with the lines a press away, rather than the reverse. */
   readonly formula = input(false);
 
   private readonly api = inject(Api);
@@ -130,7 +120,6 @@ export class Condition {
   protected readonly writing = linkedSignal(() => this.formula());
   protected readonly lines = signal<Line[]>([{ field: '', test: '', value: '' }]);
   protected readonly any = signal(false);
-  /** The formula these lines last wrote: a value that differs came from outside. */
   private wrote = '';
   private readonly byName = computed(() => new Map(this.object().fields.map(f => [f.name, f])));
 
@@ -186,7 +175,6 @@ export class Condition {
     this.emit();
   }
 
-  /** From the formula box back to words: only offered when the formula is one of the shapes they say. */
   protected toWords() {
     const read = this.read(this.value()) ?? { lines: [{ field: '', test: '', value: '' }], any: false };
     this.lines.set(read.lines);
@@ -195,7 +183,6 @@ export class Condition {
     this.writing.set(false);
   }
 
-  /** The lines as a formula; a line not finished yet is left out. */
   private emit() {
     const parts = this.lines().map(l => this.write(l)).filter(Boolean);
     this.wrote = parts.length > 1 ? parts.join(this.any() ? ' || ' : ' && ') : parts[0] ?? '';
@@ -220,7 +207,6 @@ export class Condition {
     return `${name} ${ops[l.test]} ${value}`;
   }
 
-  /** A formula as lines, or undefined when it is not one of the shapes they say. */
   protected read(text: string): { lines: Line[]; any: boolean } | undefined {
     text = symbols(text).trim();
     if (!text) return { lines: [{ field: '', test: '', value: '' }], any: false };

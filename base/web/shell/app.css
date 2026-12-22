@@ -1,7 +1,3 @@
-/* What the running app adds to the shell, the pieces and the screens: what opens over the
-   page, the four states of everything that loads, focus, and motion (docs/DESIGN-CRM.md, 9). */
-
-/* ---- A menu or a small form over the page (app-pop): under its opener on a computer, a sheet on a phone. */
 .cpop{position:fixed;inset:auto;margin:0;border:0;overflow:auto;max-height:min(70dvh,560px);max-width:calc(100vw - 16px);color:var(--ink);opacity:0;translate:0 4px;transition:opacity var(--fast) var(--ease),translate var(--fast) var(--ease),overlay 80ms allow-discrete,display 80ms allow-discrete}
 .cpop:not(:popover-open){display:none}
 .cpop:popover-open{display:block;opacity:1;translate:0}
@@ -13,32 +9,27 @@
 @media (hover:hover){.cmenu button:hover{background:var(--wash)}}
 .cmenu-head{display:flex;align-items:center;gap:12px;padding:8px 10px 10px}
 .cmenu-head>div{display:grid;min-width:0}
-/* Where no place by its opener keeps off what it acts on, a sheet at the window's right. */
 @media (min-width:640px){
   .cpop.side.side{inset:auto 0 0 auto;width:340px;max-width:calc(100vw - 48px);height:auto;max-height:none;padding:20px;border-radius:0;translate:0;box-shadow:-1px 0 0 var(--rule),var(--shadow-pop)}
   .cpop.side.side:popover-open{translate:0;align-content:start}
   .cpop.side[data-title]::before{content:attr(data-title);display:block;margin:0 0 16px;font-weight:var(--weight-heavy)}
   @starting-style{.cpop.side.side:popover-open{opacity:0;translate:24px 0}}
-  /* It stands beside the page, which narrows to make room, so what it acts on stays in view. */
   .shell:has(.cpop.side:popover-open) .page{margin-right:min(340px,calc(100vw - 48px))}
 }
 @media (max-width:639.98px){
   .cpop{inset:auto 0 0 0;width:100%;max-width:none;max-height:80dvh;border-radius:var(--radius-xl) var(--radius-xl) 0 0 !important;padding-bottom:calc(12px + env(safe-area-inset-bottom)) !important;translate:0 100%;transition-duration:240ms}
   .cpop::before{content:"";display:block;width:36px;height:4px;margin:2px auto 10px;border-radius:2px;background:var(--rule-strong)}
   .cpop:popover-open{translate:0}
-  /* Every sheet is the phone's whole width, whatever width its popover has on a computer. */
   .cpop.cpop:not(.under){width:100%;max-width:none}
   @starting-style{.cpop:popover-open{opacity:1;translate:0 100%}}
   .cpop::backdrop{background:var(--scrim)}
   .cmenu a,.cmenu button{min-height:var(--tap)}
-  /* A field's choices hang under it, at its width: never a sheet over the sheet it is in. */
   .cpop.under{inset:auto;max-height:min(50dvh,360px);border-radius:14px !important;padding-bottom:6px !important;translate:0 4px;transition-duration:var(--fast)}
   .cpop.under:popover-open{translate:0}
   .cpop.under::before{display:none}
   .cpop.under::backdrop{background:none}
 }
 
-/* ---- The kit's dialog with the CRM's head: a tile, the name, what is left to fix. */
 @media (min-width:640px){.dialog.wide{width:min(640px,calc(100vw - 2 * var(--space-4)))}}
 .dialog .fix{margin-left:auto}
 .field.wide{grid-column:1 / -1}
@@ -52,13 +43,9 @@
 .rich a{color:var(--accent-ink);text-decoration:underline}
 @media (hover:hover){a.lkv:hover,a.name:hover{color:var(--accent-ink)}}
 
-/* ---- The four states. Loading draws the shape of what is coming, stands still, and shows
-   only when the wait is long enough to see. */
 .skel{height:10px;background:#e6e9ef;animation:late-in 0s 120ms both}
 .skel.sq{width:18px;height:18px;flex:none}
 @keyframes late-in{from{opacity:0}}
-/* ---- Empty, failed and refused: one tinted tile, one line, at most one action (app-state). Setup's
-   older .state blocks wear the same look. */
 .cst,.state{display:grid;justify-items:center;align-content:center;gap:12px;padding:var(--space-8) var(--space-5);text-align:center;color:var(--ink-soft)}
 .cst.small,.state.small{gap:10px;padding:var(--space-6) var(--space-4)}
 .cst-t,.state .lg{display:grid;place-items:center;width:48px;height:48px;border-radius:15px;background:var(--wash-strong);color:var(--ink-soft)}
@@ -76,27 +63,22 @@
 @keyframes pulse{0%,80%,100%{opacity:.25}40%{opacity:1}}
 @keyframes lit{from{background:var(--accent-tint)}}
 
-/* ---- Focus is always visible; a focused row is ringed whole. */
 .skip{position:absolute;inset-inline-start:-9999px;z-index:60;padding:8px 14px;border-radius:10px;background:var(--surface);box-shadow:var(--shadow-pop);font-weight:var(--weight-strong)}
 .skip:focus{inset-inline-start:12px;top:12px}
-/* Right to left, what points onwards or back points the other way, and a key stays as it is typed. */
 [dir=rtl] .i-chevron-left,[dir=rtl] .i-chevron-right{transform:scaleX(-1)}
 app-key{unicode-bidi:isolate;direction:ltr}
 @media (max-width:639.98px){[dir=rtl] .viewbar .views{-webkit-mask:linear-gradient(270deg,#000 calc(100% - 32px),#0000);mask:linear-gradient(270deg,#000 calc(100% - 32px),#0000)}}
 main:focus{outline:0}
 
-/* ---- The shell, running. */
 .launchw{display:contents}
 .otab.over{position:absolute;visibility:hidden;pointer-events:none}
 .top-b{overflow:hidden}
 .gsearch{position:relative;z-index:46}
 .dock>button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-width:0;color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium)}
-/* More's sheet takes the height it needs, up to the bar at the top: every place in it whole, the Recycle Bin too. */
 @media (max-width:639.98px){.dock .cpop{max-height:calc(100dvh - 64px)}}
 .views>a{cursor:pointer}
 .savepop form{display:grid;gap:10px;width:280px;max-width:100%}
 
-/* ---- A record, running. */
 .cpop:is(.closepop,.savepop):popover-open{display:grid}
 .cpop:is(.closepop,.savepop){position:fixed;z-index:auto}
 @media (min-width:640px){.cpop:is(.closepop,.savepop){right:auto}}
@@ -113,15 +95,11 @@ app-value>.meta{margin-left:6px}
 @media (min-width:640px){.cpop.savepop{width:304px;max-width:calc(100vw - 16px)}}
 .savepop form{width:auto}
 
-/* A day to fill in: typed, or picked behind its glyph */
 .day{position:relative;display:flex;align-items:center;min-width:0}
 .day>input[type=text]{flex:1;min-width:0;padding-right:34px}
-/* A key is for a keyboard: a phone's buttons carry none */
 @media (max-width:599.98px){.btn app-key{display:none}}
 
-/* ---- Toasts: one at a time, the newest in the place of the last (the one before it still lets go when its time is up). */
 .toasts>.toast:not(:last-child){display:none}
 .toasts>.toast{pointer-events:none}.toasts>.toast .btn{pointer-events:auto}
-/* A new object's empty list: records stream into its tile, a small first run. */
 .cst-t:has(.mini){position:relative;width:220px;height:84px;background:none}
 .cst-t:has(.mini) app-tile{position:absolute;left:154px;top:20px}

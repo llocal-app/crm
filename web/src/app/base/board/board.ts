@@ -13,18 +13,8 @@ import { ValueOf } from '../list/value';
 import { State } from '../marks/state';
 
 interface Drag { rec: Rec; from: Group; x: number; y: number; dx: number; dy: number; w: number; over?: Group; live: boolean }
-/** A move the stage refused: the ghost dropped, the record as it stands, and whether the drop opened a strip. */
 interface Blocked { rec: Rec; was: Rec; from: Group; to: Group; lines: { field: string; text: string }[]; unfolded: boolean }
 
-/**
- * The board: a column for each stage or status, headed by its mark, name, count and total. A
- * card is dragged to move it; with keys or on a phone it moves by "Move to" in its menu. The
- * move shows at once. If the stage refuses it, the card rests ringed where it was dropped
- * with what is needed, and nothing is saved until that is supplied, with the move, or the card
- * is put back. Columns share the board's width, none narrower than a card reads at; Lost is a
- * strip, and Won one too where the board would otherwise scroll; past that it scrolls inside
- * itself, and a card held near either end scrolls it.
- */
 @Component({
   selector: 'app-board',
   imports: [State, Age, Count, Glyph, Hidden, NgTemplateOutlet, Pop, RecordForm, RouterLink, StageMark, ValueOf],
@@ -132,11 +122,8 @@ export class Board {
   readonly object = input.required<Obj>();
   protected readonly plural = plural;
   readonly query = input.required<Query>();
-  /** The field whose values are the columns: a stage or a status. */
   readonly group = input.required<string>();
-  /** The pipeline it shows: the object's default unless another is chosen. */
   readonly pipeline = input<Pipeline>();
-  /** Counted up by the screen when someone else changed these records. */
   readonly refresh = input(0);
   readonly totals = output<Totals>();
   protected readonly api = inject(Api);
@@ -155,12 +142,9 @@ export class Board {
   protected readonly opened = signal(new Set<any>());
   protected readonly showing = signal<Group | undefined>(undefined);
   protected readonly lit = signal(new Set<number>());
-  /** The card this person moved last. */
   private readonly lastMoved = signal<number | undefined>(undefined);
   private loads = 0;
-  /** The board's room, as its CSS gives it: the width inside it, the narrowest a column may be, a strip's width and the gap. */
   private readonly room = signal<{ width: number; col: number; strip: number; gap: number } | undefined>(undefined);
-  /** Won as a strip, as Lost is, where as a column it would push the board past its width. Never on a phone, which shows a column at a time. */
   private readonly wonFolds = computed(() => {
     const r = this.room(), all = this.groups();
     if (!r || innerWidth < 640) return false;
@@ -171,13 +155,11 @@ export class Board {
   protected readonly s = computed(() => summary(this.api, this.object()));
   protected readonly sumField = computed(() => this.s().amount);
   protected readonly path = computed(() => this.api.field(this.object().name, this.group())?.type === 'stage' && this.api.isPath(this.pipeline() ?? this.api.pipeline(this.object().name)));
-  /** The fields of a refusal that the form can supply. */
   protected readonly fixable = computed(() => (this.blocked()?.lines ?? []).map(l => l.field).filter(f => f && f !== this.group()));
   protected readonly fixWord = computed(() => {
     const f = this.api.field(this.object().name, this.fixable()[0]);
     return f ? `Add the ${f.label.toLowerCase()}` : 'Fill it in';
   });
-  /** What the form saves besides what is typed: the stage the card was dropped on. */
   protected readonly moving = computed((): Rec => { const b = this.blocked(); return b ? { [this.group()]: b.to.value } : {}; });
 
   constructor() {
@@ -185,7 +167,6 @@ export class Board {
       this.query(); this.group(); this.object();
       untracked(() => this.load());
     });
-    // What others change reads it again, one read at a time however fast the changes come.
     const live = again(() => this.load());
     let was = this.refresh();
     effect(() => {
@@ -213,24 +194,17 @@ export class Board {
   }
 
   protected kind(g: Group) { return this.api.field(this.object().name, this.group())?.type === 'stage' ? (this.api.stage(g.value)?.category ?? '') : ''; }
-  /** A board's last columns are Won and Lost, whatever the stages are called. */
   protected word(g: Group) { return this.kind(g) === 'won' ? 'Won' : this.kind(g) === 'lost' ? 'Lost' : g.label; }
-  /** A closed column drawn as a strip: its mark, its name and its count, until it is opened. */
   protected folded(g: Group) { return !this.opened().has(g.value) && (this.kind(g) === 'lost' || (this.kind(g) === 'won' && this.wonFolds())); }
-  /** What is won is done with: its first few show, the rest are a list away; a card just moved there is one of them, however the board is read again. */
   protected shownOf(g: Group) {
     const all = g.records ?? [], just = all.find(r => r['id'] === this.lastMoved());
     return this.kind(g) !== 'won' ? all : just ? [just, ...all.filter(r => r !== just).slice(0, 2)] : all.slice(0, 3);
   }
   protected allOf(g: Group) { return { scope: this.query().scope, as: 'list', f: JSON.stringify([...(this.query().filters ?? []), { field: this.group(), op: '=', value: g.value }]) }; }
-  /** The column under a dragged card, when it is not the one the card came from: the board may have been read again meanwhile. */
   protected dropsOn(g: Group) { const d = this.drag(); return !!d?.over && d.over.value === g.value && d.from.value !== g.value; }
-  /** The column a dragged card would leave, while it is held over another: its head counts what would stay. */
   protected leaves(g: Group) { const d = this.drag(); return !!d?.over && d.from.value === g.value && d.over.value !== g.value; }
-  /** A card's amount as a length: its share of the largest on the board, drawn as the block before its figure. */
   private readonly most = computed(() => Math.max(1, ...this.groups().flatMap(g => (g.records ?? []).map(r => +(r[this.s().amount?.name ?? ''] ?? 0)))));
   protected share(r: Rec) { return Math.round((100 * +(r[this.s().amount?.name ?? ''] ?? 0)) / this.most()); }
-  /** A card carries one mark of trouble: a close date gone by is the red one, and then quiet is not said beside it. */
   protected stale(r: Rec) { const d = this.s().date; return this.api.stalled(r) && !this.api.closed(this.object().name, r) && !(d && r[d.name] && daysTo(r[d.name]) < 0); }
   protected days(r: Rec) { return quietDays(r['last_activity_at']); }
 
@@ -241,10 +215,8 @@ export class Board {
       const sums = this.sumField() ? [this.sumField()!.name] : [];
       const board = await this.api.board(o.name, { ...this.query(), fields: this.s().asked }, sums, this.group(), 20);
       if (mine !== this.loads) return;
-      // The pipeline's own stages, and another pipeline's only where a record stands in it.
       const main = this.api.field(o.name, this.group())?.type === 'stage' ? ((this.pipeline() ?? this.api.pipeline(o.name))?.stages.map(st => st.id) ?? []) : [];
       const groups = (board.groups ?? []).filter(g => g.count || g.value != null && (!main.length || main.includes(g.value as number)));
-      // A card that has focus keeps it, though its place in the column moves as the board is read again.
       const held = this.host.nativeElement.contains(document.activeElement) ? (document.activeElement as HTMLElement).closest('a.n')?.getAttribute('href') : null;
       this.groups.set(groups);
       if (held) afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>(`a.n[href="${held}"]`)?.focus(), { injector: this.injector });
@@ -258,7 +230,6 @@ export class Board {
     }
   }
 
-  /** What stands at the board's right: how many are still open, and their sum. */
   private openTotals(groups: Group[], sum?: string): Totals {
     const open = groups.filter(g => !['won', 'lost', 'solved', 'closed'].includes(this.kind(g)));
     return { count: open.reduce((n, g) => n + g.count, 0), sums: sum ? { [sum]: open.reduce((n, g) => n + (g.sums?.[sum] ?? 0), 0) } : {} };
@@ -274,7 +245,6 @@ export class Board {
     if (!this.drag()?.live) this.unfold(g);
   }
 
-  /** A strip opened into its column, and brought into view: by a press, or by a card dropped on it. */
   private unfold(g: Group) {
     this.opened.update(s => new Set(s).add(g.value));
     afterNextRender(() => this.host.nativeElement.querySelector(`.bcol[data-g="${g.value}"]`)?.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' }), { injector: this.injector });
@@ -284,7 +254,6 @@ export class Board {
     this.opened.update(s => new Set([...s].filter(v => v !== g.value)));
   }
 
-  // ---- Dragging: the card lifts and follows the pointer; the column under it tints and a slot opens.
   protected down(e: PointerEvent, rec: Rec, from: Group) {
     if (e.pointerType !== 'mouse' || e.button !== 0 || !this.object().may.change || this.blocked() || (e.target as HTMLElement).closest('button, .cpop')) return;
     const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -305,7 +274,6 @@ export class Board {
     return col && this.groups().find(g => String(g.value) === col.dataset['g']);
   }
 
-  /** A card held near either end of a board wider than its room scrolls the board that way, a step a frame, while it is held there. */
   private rolling = 0;
   private roll(x: number) {
     cancelAnimationFrame(this.rolling);
@@ -341,12 +309,10 @@ export class Board {
     if (to && this.object().may.change) {
       e.preventDefault();
       this.move(r, g, to);
-      // Focus goes with the card, so the next key moves it on.
       afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>(`.bcol[data-g="${to.value}"] a.n[href$="/${r['id']}"]`)?.focus(), { injector: this.injector });
     }
   }
 
-  /** A card put in another column; with counted, the two heads' counts and sums go with it. */
   private place(rec: Rec, from: Group, to: Group, at: 'start' | number = 'start', counted = true) {
     const sum = this.sumField()?.name, amount = sum ? (rec[sum] ?? 0) : 0;
     const shift = (g: Group, by: number): Group => (counted ? { ...g, count: g.count + by, sums: sum ? { ...g.sums, [sum]: (g.sums?.[sum] ?? 0) + by * amount } : g.sums } : g);
@@ -358,10 +324,6 @@ export class Board {
     this.totals.emit(this.openTotals(this.groups(), sum));
   }
 
-  /**
-   * The card moves at once. A refusal about the stage's own needs puts it back and rests a ghost of it where it was
-   * dropped with what is missing: every head counts the cards under it, since nothing moved; any other puts it back with a toast.
-   */
   protected async move(rec: Rec, from: Group, to: Group) {
     const field = this.group(), at = (from.records ?? []).indexOf(rec), unfolded = this.folded(to);
     const moved = { ...rec, [field]: to.value };
@@ -369,7 +331,6 @@ export class Board {
     this.loads++;
     this.place(moved, from, to);
     this.lastMoved.set(rec['id']);
-    // A strip dropped on opens, so the card is seen where it went.
     if (unfolded) this.unfold(to);
     try {
       const saved = await this.api.change(this.object().name, rec['id'], { [field]: to.value }, { [field]: from.value });
@@ -377,7 +338,6 @@ export class Board {
     } catch (e) {
       const said = refusal(e);
       if (said.status === 400) {
-        // Nothing moved: the card is back where it was, and a ghost of it rests where it was dropped, in no head's count, with what the stage needs.
         this.place(rec, to, from, Math.max(0, at));
         this.groups.update(all => all.map(g => (g.value === to.value ? { ...g, records: [moved, ...(g.records ?? [])] } : g)));
         this.blocked.set({ rec: moved, was: { ...rec, [field]: from.value }, from: this.groups().find(g => g.value === from.value)!, to: this.groups().find(g => g.value === to.value)!, lines: said.lines, unfolded });
@@ -389,7 +349,6 @@ export class Board {
     }
   }
 
-  /** The ghost taken away, and the board read again. */
   private settle(b: Blocked) {
     this.blocked.set(undefined);
     this.groups.update(all => all.map(g => (g.value === b.to.value ? { ...g, records: (g.records ?? []).filter(r => r !== b.rec) } : g)));
@@ -403,7 +362,6 @@ export class Board {
     this.settle(b);
   }
 
-  /** What the stage needed, saved with the move in one go: the card stands where it was dropped. */
   protected fixed(saved: Rec) {
     const b = this.blocked()!;
     this.settle(b);
@@ -411,7 +369,6 @@ export class Board {
     else if (b.unfolded) this.fold(b.to);
   }
 
-  // ---- A phone: one column and the edge of the next, under a strip of stage chips.
   protected reveal(g: Group) {
     this.showing.set(g);
     if (this.kind(g) === 'lost') this.opened.update(s => new Set(s).add(g.value));

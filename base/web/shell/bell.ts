@@ -19,12 +19,6 @@ declare module '../parts' {
 
 type Load = { state: 'idle' | 'loading' } | { state: 'ready'; notices: Notice[]; more: boolean } | { state: 'failed'; said: string };
 
-
-/**
- * The bell: how many notices are unread, never in red, since nothing here is late; and the
- * panel, each notice one line (who, what, on which record, when), the unread ones marked.
- * Opening a notice's record reads it. New ones arrive over the live stream.
- */
 @Component({
   selector: 'app-bell',
   imports: [State, Approvals, Count, Face, Glyph, Late, Pop, SameBell, SameUndo, Tile],
@@ -37,7 +31,6 @@ type Load = { state: 'idle' | 'loading' } | { state: 'ready'; notices: Notice[];
     <app-pop #panel look="pop bellpop" [role]="'dialog'" [label]="t('bell.title', 'Notifications')" align="right" (closed)="shut()">
       <div class="bp-h">
         <h2>{{ t('bell.title', 'Notifications') }}</h2>
-        <!-- What the number on the bell counts, said once it is pressed. -->
         @if (unread()) {<span class="meta bp-n-said">{{ t('bell.unread', '{n, plural, one {# unread} other {# unread}}', { n: unread() }) }}</span>}
         @if (unread() && load().state === 'ready') {<button type="button" class="btn quiet sm" (click)="readAll()"><app-i m="done" [s]="16" />{{ t('bell.read_all', 'Mark all read') }}</button>}
       </div>
@@ -92,17 +85,13 @@ export class Bell {
   protected readonly open$ = signal(false);
   private readonly panel = viewChild.required<Pop>('panel');
   private readonly button = viewChild.required<ElementRef<HTMLElement>>('bb');
-  /** It was tapped while it was still on its way: it opens as it arrives. */
   readonly tapped = input(false);
-  /** The last read sent, and the newest whose answer (or a change made here) is on screen: an answer is shown unless a newer one already is. */
   private asked = 0;
   private shown = 0;
   private readonly live = again(() => this.fetch());
 
-  /** The records whose approvals stand as cards at the top: their "asks you to approve" notice would say it twice. */
   protected readonly asking = signal<number[]>([]);
   protected readonly notices = computed(() => (this.load().state === 'ready' ? (this.load() as { notices: Notice[] }).notices : []).filter(n => !(n.kind === 'approval' && this.asking().includes(n.record_id ?? 0) && !/ (approved|rejected) it\./.test(n.body ?? ''))));
-  /** A colleague doing the same on the same record again is one notice that says how many times; a task is told of once. */
   protected readonly grouped = computed(() => {
     const out: (Notice & { also: Notice[] })[] = [];
     for (const n of this.notices()) {
@@ -112,7 +101,6 @@ export class Bell {
         if (!n.read_at) g.read_at = null;
       } else out.push({ ...n, also: [] });
     }
-    // A task gone late and still unread is the most urgent line: it stands first, whatever day it came.
     return out.sort((a, b) => +this.urgent(b) - +this.urgent(a));
   });
   protected readonly more = computed(() => this.load().state === 'ready' && (this.load() as { more: boolean }).more);
@@ -125,7 +113,6 @@ export class Bell {
     afterNextRender(() => this.tapped() && this.toggle(this.button().nativeElement));
   }
 
-  /** The newest notices, or with older the page after those shown. */
   async fetch(older = false) {
     const mine = ++this.asked, sent = this.api.askUnread(), shown = this.notices();
     if (this.load().state !== 'ready') this.load.set({ state: 'loading' });
@@ -140,7 +127,6 @@ export class Bell {
     }
   }
 
-  /** Opening the panel is what fetches it; it is kept fresh while it is open. */
   protected toggle(at: HTMLElement) {
     this.panel().toggle(at);
     this.open$.set(this.panel().open());
@@ -149,11 +135,8 @@ export class Bell {
   protected shut() { this.open$.set(false); }
 
   protected firstName(name: string) { return first(name); }
-  /** What a notice is about, as people say it: a case by its subject, anything else by its name. */
   protected named(n: Notice) { return n.subject || called(n.name ?? ''); }
-  /** A task still open after its day: the notice that it came due now says it is late, with the late mark and its day. */
   protected late(n: Notice) { return n.kind === 'task_due' && !!n.due_date && daysTo(n.due_date) < 0; }
-  /** Where what is older begins, said once by a rule: the notices from before today with nothing unread after them, so nothing unread ever waits under it, at any hour. */
   protected readonly older = computed(() => {
     const all = this.grouped();
     let at = all.length;
@@ -161,11 +144,6 @@ export class Bell {
     return at > 0 && at < all.length ? all[at].id : undefined;
   });
   private urgent(n: Notice) { return !n.read_at && this.late(n); }
-  /**
-   * What a notice says: who, what they did, to which record, as one sentence in the person's
-   * language; a colleague doing it again says how many times. With elements, the name and the
-   * record go in their places in it (line); as words alone, for a screen reader (said).
-   */
   protected line(n: Notice & { also?: Notice[] }): Part[] {
     const kind = partOf('notice', n.kind), hook = this.hook(n);
     if (kind) return kind.line(n);
@@ -173,7 +151,6 @@ export class Bell {
     return parts('bell.line', '{kind, select, mentioned {{times, plural, =0 {{actor} mentioned you on {record}} other {{actor} mentioned you # times on {record}}}} assigned {{by, select, yes {{actor} gave you {record}} other {{record} is yours now}}} followed {{times, plural, =0 {{actor} updated {record}} other {{actor} made # changes to {record}}}} task_due {{late, select, yes {{record} is late} other {{record} is due}}} approval {{actor} asks you to approve {record}} flow {A flow: {record}} import {The move: {record}} failed_job {Didn’t finish: {record}} report {{by, select, yes {{actor} sent you {record}} other {Your report {record} is ready}}} merged {A rule merged a duplicate into {record}} other {{actor} {record}}}',
       { kind: n.kind, late: this.late(n) ? 'yes' : 'no', by: n['actor_id.name'] ? 'yes' : 'no', times: n.also?.length ? n.also.length + 1 : 0, actor: slot('actor'), record: slot('record') });
   }
-  /** An address outside paused after a day of failing calls: its name, and the page that starts it again. */
   protected hook(n: Notice) { return n.kind === 'failed_job' && n.body?.startsWith('{"hook"') ? (JSON.parse(n.body) as { hook: string; id: number }) : undefined; }
   protected aloud(n: Notice & { also?: Notice[] }) {
     const words = this.line(n).map(p => (p.slot === 'actor' ? first(n['actor_id.name'] ?? '') : p.slot === 'record' ? this.named(n) : p.text)).join('');

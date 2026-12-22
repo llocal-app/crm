@@ -1,18 +1,13 @@
-/* The record's side column and the close popover's point: the record's own, out of the first load. */
 .rc-side{display:grid;gap:var(--space-4);min-width:0}
 .rc-side>*{min-width:0}
 .closepop::before{content:"";position:absolute;right:calc(50% - 6px);bottom:100%;border:6px solid #0000;border-bottom-color:var(--surface)}
-/* A record (docs/DESIGN-CRM.md, 6.5 to 6.10): its head and path, the composer, the timeline, what
-   stands beside them, Convert and closing. On the kit's tokens; a phone is under 640px. */
 
-/* An agent did this: the dark tile with the spark. Beside a value an agent changed, the spark alone, quiet. */
 .agt{display:inline-grid;place-items:center;flex:none;width:26px;height:26px;border-radius:8px;background:var(--ink);color:#fff}
 .agt .i{width:60%;height:60%}
 .agt.lg{width:40px;height:40px;border-radius:13px}
 .agt.sm{width:18px;height:18px;border-radius:6px}
 .agtm{display:inline-grid;color:var(--ink-mute);margin-left:1px}
 
-/* Health: nothing when fine; an amber ring when going quiet; an amber dot when stalled. The age is always there. */
 .age{display:inline-flex;align-items:center;gap:6px;color:var(--ink-mute);white-space:nowrap}
 .age>i{flex:none;width:8px;height:8px;border-radius:50%;background:var(--chart-warn)}
 .age.stale{color:var(--warn);font-weight:var(--weight-medium)}
@@ -21,17 +16,13 @@
 .sla.met{color:var(--good)}
 .sla.held{color:var(--ink-mute);font-weight:var(--weight-medium)}
 
-/* How likely: a disc that fills. Nothing else is a filled disc. */
 .likely{display:inline-flex;align-items:center;gap:6px;font-weight:var(--weight-strong);white-space:nowrap}
 .likely>i{flex:none;width:18px;height:18px;border-radius:50%;background:conic-gradient(var(--ink-soft) calc(var(--p) * 1%),var(--rule-strong) 0)}
 
-/* Priority: solid shapes in ink. Normal has no mark. */
 .pr{display:inline-flex;align-items:center;gap:4px;flex:none;color:var(--ink-soft);font-weight:var(--weight-medium);white-space:nowrap}
 .pr.urgent{color:var(--ink);font-weight:var(--weight-strong)}
 .pr.low{color:var(--ink-mute)}
 
-
-/* What a stage needs: done, blocks the move, only reminds. */
 .needs{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 .needs.done{color:var(--ink-mute)}.needs.done .i{color:var(--good)}
 .needs.blocks{font-weight:var(--weight-strong)}
@@ -47,7 +38,6 @@
 .rated{display:inline-flex;align-items:center;gap:6px;font-weight:var(--weight-strong);white-space:nowrap}
 .rated .i{color:var(--ink-soft)}
 .hid{display:inline-flex;align-items:center;gap:6px;color:var(--ink-mute)}
-/* A lead's score: a half ring in ink on its grey track. */
 .lscore{display:inline-flex;align-items:flex-end}
 .lscore svg{width:24px;height:14px;overflow:visible}
 .lscore path{fill:none;stroke:var(--rule-strong);stroke-width:3;stroke-linecap:round}
@@ -59,7 +49,6 @@ input[type="checkbox"].mixed{border-color:var(--accent-fill);background:var(--ac
 .card-h .n{color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium)}
 .sheet{background:var(--surface);border-radius:var(--radius-l);box-shadow:var(--shadow-1);overflow:hidden}
 
-/* The table: dense, select-many, edit in place. */
 .dt{width:100%;border-collapse:collapse}
 .dt th{height:36px;padding:0 12px;border-bottom:1px solid var(--rule);color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium);text-align:left;white-space:nowrap}
 .dt td{position:relative;height:44px;padding:0 12px;border-bottom:1px solid var(--rule);white-space:nowrap}
@@ -74,7 +63,6 @@ input[type="checkbox"].mixed{border-color:var(--accent-fill);background:var(--ac
 .dt tfoot td{height:40px;border-top:1px solid var(--rule);border-bottom:0;color:var(--ink-soft);font-weight:var(--weight-strong)}
 .dt tfoot td.first{color:var(--ink-mute);font-weight:var(--weight-medium)}
 .dt .stage,.dt .age,.dt .sla{vertical-align:middle}
-/* The pencil lies over the cell's free edge; it never moves the value. */
 .pen{position:absolute;top:50%;left:8px;translate:0 -50%;display:grid;place-items:center;width:22px;height:22px;border-radius:7px;background:var(--wash-strong);color:var(--ink-soft)}
 .rel-row{display:flex;align-items:center;gap:10px;min-height:44px;padding:5px var(--pad);border-top:1px solid var(--rule)}
 .rel-row .t{display:block;font-weight:var(--weight-strong);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -82,7 +70,6 @@ input[type="checkbox"].mixed{border-color:var(--accent-fill);background:var(--ac
 .rel-row>div{flex:1;min-width:0}
 .rel-row .end{display:flex;align-items:center;gap:10px;flex:none;color:var(--ink-soft)}
 
-/* A record's tabs on a phone. */
 .rtabs{display:none}
 @media (max-width:639.98px){
   .rtabs{display:flex;gap:var(--space-5);margin:0 calc(-1 * var(--gutter)) var(--space-3);padding:0 var(--gutter);border-bottom:1px solid var(--rule)}
@@ -90,7 +77,6 @@ input[type="checkbox"].mixed{border-color:var(--accent-fill);background:var(--ac
   .rtabs a:first-child{border-bottom-color:var(--accent-ink);color:var(--ink);font-weight:var(--weight-strong)}
 }
 
-/* The timeline. */
 .tl-h{display:flex;align-items:center;gap:10px;margin:var(--space-4) 0 var(--space-3);color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium)}
 .tl-h::after{content:"";flex:1;height:1px;background:var(--rule)}
 .tl-i{position:relative;display:grid;grid-template-columns:26px minmax(0,1fr);column-gap:12px;padding-bottom:var(--space-4)}
@@ -113,8 +99,6 @@ input[type="checkbox"].mixed{border-color:var(--accent-fill);background:var(--ac
 .details .card-h{min-height:44px}
 .stagechange{display:inline-flex;align-items:center;gap:8px}
 
-/* ---- A record's head: one card that is the record. A value says what it is by its mark, not a label:
-   the label is its tooltip. The name and, for a deal, the amount are the display size. */
 .hd{position:relative;padding:var(--space-5) var(--space-6) var(--space-5);margin-bottom:var(--space-5)}
 .hd-top{display:flex;align-items:center;gap:var(--space-4)}
 .hd-t{flex:1;min-width:0}
@@ -127,49 +111,39 @@ input[type="checkbox"].mixed{border-color:var(--accent-fill);background:var(--ac
 .hd-amt{font-size:var(--d);font-weight:var(--weight-strong);letter-spacing:-.022em;line-height:1.15}
 .hd-a{display:flex;align-items:center;gap:6px;flex:none}
 
-/* Path: where it has been is a tick and quiet words, where it is now is the heaviest thing, what is to come is plain. */
 .hd{container-type:inline-size}
 .pth-row{display:flex;align-items:flex-start;gap:var(--space-4);margin-top:var(--space-5)}
 .pth-col{position:relative;flex:1;min-width:0}
 .pth{position:relative;display:grid;align-items:center;height:38px;padding:3px;border-radius:13px;background:var(--wash)}
-/* The tint is one thing: it stands under the step the record is at, and slides there when the stage moves. */
 .pth::before{content:"";position:absolute;inset-block:3px;inset-inline-start:calc(3px + (100% - 6px) * var(--at) / (var(--of) + .5));inline-size:calc((100% - 6px) * 1.5 / (var(--of) + .5));border-radius:10px;background:var(--accent-tint);box-shadow:inset 0 0 0 1.5px var(--accent-ink);transition:inset-inline-start var(--slow) var(--ease)}
 .pth.ended::before{background:var(--surface);box-shadow:var(--shadow-1)}
-/* Won is done, and done is green: the path's last step is drawn so, its words with it. */
 .pth.won::before{background:var(--good-wash);box-shadow:inset 0 0 0 1.5px var(--good)}
 .pth.won .ps.closing .ps-b{color:var(--good)}
 .ps{position:relative;display:flex;align-items:center;justify-content:center;gap:6px;height:32px;border-radius:10px;color:var(--ink-soft);font-weight:var(--weight-medium);white-space:nowrap}
 .ps small{color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium)}
 .ps.done{color:var(--ink-mute)}.ps.done .i{color:var(--good)}
 .ps.now{color:var(--accent-ink);font-weight:var(--weight-heavy)}
-/* The step it is at wears the stage's own mark, in the step's colour. */
 .ps .stg i.on{background:currentColor}
 .ps.now .stg i:not(.on){background:color-mix(in oklch,currentColor 22%,transparent)}
 .ps.now .stg.won i{background:var(--good)}
 .ps.now small{color:var(--accent-ink)}
-/* Under its step, from either side: the point as far along the tip as the step is along the path, so the tip never leaves the card. */
 .hng{--p:calc((var(--at) + .5) / var(--of));position:relative;display:flex;justify-content:center;gap:var(--space-4);width:max-content;max-width:100%;margin:10px 0 0;padding:8px 14px;border-radius:12px;background:var(--wash);inset-inline-start:calc(var(--p) * 100%);translate:calc(var(--p) * -100%) 0}
 [dir=rtl] .hng{translate:calc(var(--p) * 100%) 0}
 .hng::before{content:"";position:absolute;inset-inline-start:calc(var(--p) * 100%);bottom:100%;margin-inline-start:-6px;border:6px solid #0000;border-bottom-color:var(--wash)}
 .hng li{position:relative;display:flex;align-items:center}
-/* A stage's guidance: one line under the step, the rest behind its (i). */
 .hng .guide,.hng-m .guide{gap:6px;min-width:0;max-width:min(100%,52ch);color:var(--ink-soft);font-size:var(--m)}
 .guide>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .guide .i{flex:none;color:var(--ink-mute)}
 .hng-m .guide{flex-basis:100%;max-width:100%}
-/* Its (i) opens under the line, never over the path above it. */
 .guide .ipop{top:calc(100% + 10px);inset-inline-end:-12px}
 .pth-of{display:inline-flex;align-items:center;gap:4px;height:38px;padding:0 4px 0 0;flex:none;color:var(--ink-mute);font-weight:var(--weight-medium)}
 .pth-mini{display:none}
 
-/* The record's body: what happened and what is next in the wide column; the quiet rest beside it. */
 .rc{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:var(--space-6);align-items:start}
 
-/* The composer: one line until it is used. The four other kinds are glyphs at its end. */
 .cmp{display:flex;align-items:center;gap:4px;min-height:48px;margin-bottom:var(--space-2);padding:5px 6px 5px var(--space-4);border-radius:var(--radius-l);background:var(--surface);box-shadow:var(--shadow-1)}
 .cmp-in{flex:1;min-width:0;color:var(--placeholder)}
 
-/* A phone: the head reaches its tabs fast; the main action and a one-line composer are pinned in reach. */
 .actbar{display:none}
 @media (max-width:639.98px){
   .hd{margin:0 0 var(--space-3);padding:0;background:none;box-shadow:none}
@@ -191,7 +165,6 @@ input[type="checkbox"].mixed{border-color:var(--accent-fill);background:var(--ac
   .actbar{position:fixed;left:0;right:0;bottom:var(--dock);z-index:25;display:flex;align-items:center;gap:8px;padding:8px var(--gutter);background:color-mix(in oklch,var(--ground) 96%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--rule)}
   .actbar .btn{min-height:var(--tap);border-radius:var(--radius-full)}
   .page:has(.actbar){padding-bottom:calc(var(--dock) + 84px)}
-  /* A mail being written has its own Send: the bar stands back from it, and from being a second way to answer. */
   .page:has(form.ml) .actbar{display:none}
 }
 @media (max-width:639.98px){
@@ -207,7 +180,6 @@ input[type="checkbox"].mixed{border-color:var(--accent-fill);background:var(--ac
 .savepop .pop-f{display:flex;justify-content:flex-end;gap:6px}
 .nonext{color:var(--warn);font-weight:var(--weight-medium);white-space:nowrap}
 
-/* A record */
 .hng .msc{margin-inline-start:var(--space-2)}
 @media (max-width:639.98px){
   .hd-t h1{text-wrap:pretty}
@@ -218,7 +190,6 @@ input[type="checkbox"].mixed{border-color:var(--accent-fill);background:var(--ac
 .state h2{color:var(--ink);font-size:var(--b)}
 .state p{max-width:44ch}
 .state .btn{margin-top:var(--space-1)}
-/* A change by someone else: the row's ground tints, then fades. */
 .dt tr.live td,.plist li.live,.kc3.live{animation:lit 1.2s var(--ease)}
 .dt td:focus-visible{outline:2px solid var(--focus);outline-offset:-2px;border-radius:6px}
 .dt tr:has(a.name:focus-visible) td{background:var(--accent-wash)}
@@ -234,7 +205,6 @@ input[type="checkbox"].mixed{border-color:var(--accent-fill);background:var(--ac
 .ps-b:disabled{cursor:default}
 @media (hover:hover){.ps-b:not(:disabled):hover{background:var(--wash)}
 }
-/* A stage just completed: its tick draws, left to right. */
 .ps.just .i{animation:draw var(--slow) var(--ease-out)}
 span.hd-sub{color:var(--ink-mute)}
 .cmp.soon{background:none;box-shadow:inset 0 0 0 1px var(--rule-strong);color:var(--ink-mute);gap:12px;padding-right:var(--space-4)}
@@ -262,7 +232,6 @@ span.hd-sub{color:var(--ink-mute)}
   .rc.details .rc-side{display:grid;grid-template-columns:minmax(0,1fr)}
 }
 
-/* ---- Home, running. */
 .tkb{display:grid;place-items:center;cursor:pointer}
 .skel.block{height:96px;border-radius:10px}
 .kv .adds{display:flex;flex-wrap:wrap;gap:8px var(--space-5);padding-top:4px}
@@ -272,25 +241,20 @@ span.hd-sub{color:var(--ink-mute)}
 .pickc.day{display:inline-flex;flex:none;gap:0;padding-right:4px}
 .pickc.day>input[type=text]{flex:none;width:9ch;height:auto;min-height:0;padding:0;box-shadow:none}
 .pickc.day .day-b{position:static;width:22px;height:22px}
-/* A long address gives way in its name before the @, so where it goes is read whole */
 .lkv.mid{display:inline-flex;gap:0;min-width:0;max-width:100%;overflow:hidden;white-space:nowrap}
 .lkv.mid>span:first-child{flex:0 1 auto;min-width:2ch;overflow:hidden;text-overflow:ellipsis}
 .lkv.mid>span:last-child{flex:none}
-/* In a row an address keeps one line: the break a phone may take is no break here, so the middle gives way instead. */
 @media (min-width:640px){.lkv.mid wbr{display:none}}
-/* A field's address is read whole at every width: where its line is too short it breaks before its @. */
 .fl-r .lkv.mid{display:inline;white-space:normal;overflow-wrap:anywhere}
 .fl-r .lkv.mid>span:first-child{overflow:visible}
 .fl-r .lkv.mid wbr{display:inline}
 .fl-r dd>app-value:has(.mid){overflow:visible;white-space:normal}
 .cst.fresh .state-a{margin-top:4px}
 
-/* ---- The head: the name, whose it is and where it belongs in one quiet line; the few values that matter at its right. */
 .hd-sub{display:flex;flex-wrap:wrap;align-items:center;gap:4px var(--space-4);margin-top:5px;color:var(--ink-mute);font-weight:var(--weight-medium)}
 .hd-sub>*{display:inline-flex;align-items:center;gap:6px;min-width:0}
 .hd-sub a,.hd-own{color:var(--ink-soft)}
 button.hd-own{font:inherit;font-weight:var(--weight-medium);cursor:pointer;border-radius:var(--radius-full)}
-/* The owner hands the record over when pressed: it reads as a control, its chevron saying it opens. */
 button.hd-own{display:inline-flex;align-items:center;gap:6px;padding-inline:2px 8px;box-shadow:inset 0 0 0 1px var(--rule)}
 button.hd-own .i{color:var(--ink-mute)}
 .hd-strip .hd-amt{margin-left:var(--space-1)}
@@ -298,13 +262,11 @@ button.hd-own .i{color:var(--ink-mute)}
 .hd-reach{display:flex;gap:8px}
 .rbtn{display:inline-grid;place-items:center;flex:none;width:38px;height:38px;border-radius:50%;background:var(--surface);box-shadow:inset 0 0 0 1px var(--rule-strong);color:var(--ink);transition:background var(--fast) var(--ease)}
 .rel-row .rbtn{width:32px;height:32px}
-/* In a head on a computer each way to reach them says its act. */
 .hd-reach .rbtn{display:inline-flex;align-items:center;gap:6px;width:auto;padding-inline:11px 14px;border-radius:var(--radius-full);font-weight:var(--weight-medium)}
 .stbtn{display:inline-flex;align-items:center;gap:4px;border-radius:var(--radius-full);cursor:pointer;color:var(--ink-mute)}
 .fx b{font-weight:var(--weight-heavy)}
 @media (hover:hover){.rbtn:hover{background:var(--wash)}a.fx:hover,.hd-sub a:hover,button.hd-own:hover{color:var(--accent-ink)}}
 
-/* ---- The path. The step being acted on takes the ring; what a stage needs hangs under the step it is asked at, each a task done there. */
 .pth-acts{display:flex;align-items:center;gap:8px;flex:none}
 .pth-acts .btn{min-height:38px}
 .pth-acts .btn>span,.actbar .btn>span,.hd-a .btn>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:22ch}
@@ -312,7 +274,6 @@ button.hd-own .i{color:var(--ink-mute)}
 .pth.closing .ps.now small{color:var(--ink-mute)}
 .ps.picked{color:var(--accent-ink);font-weight:var(--weight-heavy)}
 .ps.closing.now{color:var(--ink)}
-/* Waiting on a need, Mark stage complete is at rest and still read: the blocks glyph says why it will not press. */
 .btn.msc:disabled{opacity:1;background:var(--wash);box-shadow:none;color:var(--ink-mute)}
 .fix-to{margin:0;color:var(--ink-soft)}
 .hng{flex-wrap:wrap;gap:6px var(--space-4)}
@@ -322,7 +283,6 @@ button.hd-own .i{color:var(--ink-mute)}
 
 .needb{border-radius:8px;margin:-3px -6px;padding:3px 6px;cursor:pointer;font:inherit;color:inherit}
 @media (hover:hover){.needb:hover{background:var(--wash-strong)}}
-/* A met need's value, said whole where it fits and cut where it does not; pressed, it is changed there. */
 .needb.said{min-width:0;max-width:44ch;text-align:start}
 .needb.said .needs{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .needb.said .needs>app-i{vertical-align:-2px;margin-inline-end:4px}
@@ -331,17 +291,13 @@ button.hd-own .i{color:var(--ink-mute)}
 .clf{display:grid;gap:12px}
 .clf .field{padding:0}
 .clf-t{font-weight:var(--weight-heavy)}
-/* Beside the page, the small form keeps the title its sheet has on a phone. */
 @media (min-width:640px){.cpop.side .clf-t.only-phone{display:block !important}}
 .closepop .pop-f,.fixpop .pop-f{margin-top:0}
 
-/* ---- The body: what is next and what happened in the wide column; what it is, and who and what belong to it, beside. */
 .rc{grid-template-columns:minmax(0,1fr) 392px}
 .about{display:contents}
-/* Beside a long timeline the column stays in reach: it sticks under the shell's bar, or by its own foot when it is taller than the window. */
 @media (min-width:640px){.rc-side{position:sticky;top:min(113px,calc(100dvh - var(--tall,0px) - var(--space-4)))}}
 
-/* ---- The composer: one line until it is used; the other kinds are glyphs at its end. Open, its button is the filled one. */
 .cmp{transition:box-shadow var(--fast) var(--ease)}
 .cmp:focus-within{box-shadow:var(--shadow-1),inset 0 0 0 1.5px var(--accent-ink)}
 input.cmp-in{height:38px;padding:0;border:0;outline:0;background:none;color:var(--ink);font:inherit}
@@ -381,7 +337,6 @@ input.chipin.grow{flex:1 1 140px;width:auto}
 .mins:focus-within{box-shadow:inset 0 0 0 1.5px var(--accent-ink)}
 .cmpf .field-error,.cmpf .form-error{margin:0}
 
-/* ---- The timeline: Next, then Earlier, one rail of round nodes. */
 .tl-h>span:first-child{flex:none}
 .tl-f{display:flex;align-items:center;gap:2px;order:2;margin:-4px 0;padding:0 2px 0 8px;border:1px solid var(--rule);border-radius:999px;background:var(--surface)}
 .tl-f .tl-fg{color:var(--ink-mute);margin-inline-end:2px}
@@ -396,7 +351,6 @@ input.chipin.grow{flex:1 1 140px;width:auto}
 .tl-n.plain{background:none;box-shadow:none}
 .tl-i.isdone .x{color:var(--ink-mute);text-decoration:line-through;text-decoration-color:var(--rule-strong)}
 .tl-m .who{gap:6px}
-/* Mail that goes later waits under Next: to whom, and when it goes in Pending's amber. */
 .tl-to{flex:none;white-space:nowrap}
 .tl-b.later .tl-x:not(.open){white-space:normal;-webkit-line-clamp:2;cursor:pointer}
 .tl-t time.tl-goes{display:inline-flex;align-items:center;gap:5px;block-size:24px;padding:0 9px;border-radius:var(--radius-full);background:var(--warn-wash);color:var(--warn)}
@@ -416,19 +370,16 @@ input.chipin.grow{flex:1 1 140px;width:auto}
 .tl-bone .tl-i{display:flex;align-items:center;gap:12px;padding:0}
 .tl-bone .tl-i::before{display:none}
 .skel.sq.round{width:26px;height:26px;border-radius:50%}
-/* What someone else just did slides in, its ground tinted for a moment. */
 .tl-i.fresh{animation:tl-in var(--slow) var(--ease-out)}
 .tl-i.fresh .tl-t{animation:lit 1.2s var(--ease);border-radius:8px}
 @keyframes tl-in{from{max-height:0;padding-bottom:0;opacity:0;overflow:hidden}to{max-height:240px;overflow:hidden}}
 
-/* ---- A case: what the customer wrote is where its conversation starts. */
 .tl-msg .msg-b{max-width:70%;justify-self:start}
 .msg-b{padding:10px 14px;border-radius:14px;background:var(--surface);box-shadow:var(--shadow-1)}
 .msg-h{display:flex;align-items:baseline;gap:var(--space-3);margin-bottom:2px}
 .msg-h time{color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium)}
 .msg-b p{white-space:pre-line;color:var(--ink-soft)}
 
-/* ---- Beside: what it is. A field is a row, its name quiet and then its value, the values on one edge; the same row folded or with every field open. */
 .ab{padding:var(--space-4) var(--pad) var(--space-3)}
 .fl{display:grid;grid-template-columns:fit-content(44%) minmax(0,1fr);column-gap:var(--space-4);margin:0}
 .fl-r{display:grid;grid-template-columns:subgrid;grid-column:1/-1;align-items:center;min-height:34px}
@@ -439,7 +390,6 @@ input.chipin.grow{flex:1 1 140px;width:auto}
 .fl-r.long dd{font-weight:var(--weight-normal);color:var(--ink-soft)}
 .fl-r.long dd>app-value{white-space:normal}
 .fl .pen{position:static;translate:none;flex:none;opacity:0}
-/* A row being changed: its name stays level with the box, however much stands under it. */
 .fl-r:has(.fe){align-items:start;padding-block:3px}
 .fl-r:has(.fe) dt{min-height:36px}
 .fl-r.long .pen{position:absolute;inset-inline-end:0;top:0}
@@ -465,7 +415,6 @@ input.chipin.grow{flex:1 1 140px;width:auto}
 .fl+.adds{margin-top:var(--space-2)}
 .adds+.fl-h{margin-top:var(--space-4)}
 
-/* Who and what belong to it. */
 .card-h h2 .count{margin-left:8px;vertical-align:1px}
 .rel-row>a:not(.rbtn){flex:1;min-width:0}
 .card-h h2 a:hover{color:var(--accent-ink)}
@@ -477,8 +426,6 @@ input.chipin.grow{flex:1 1 140px;width:auto}
 .rel-x{position:absolute;right:8px;top:50%;translate:0 -50%;display:grid;place-items:center;width:28px;height:28px;border-radius:8px;background:var(--surface);box-shadow:var(--shadow-1);color:var(--ink-soft);cursor:pointer;opacity:0}
 .rel-row:hover .rel-x,.rel-x:focus-visible{opacity:1}
 
-
-/* ---- Waiting, and gone. */
 .skel-hd{display:block}
 .skel-hd .hd-top{align-items:center}
 .skel.pathbone{height:38px;margin-top:var(--space-5);border-radius:13px}
@@ -488,7 +435,6 @@ input.chipin.grow{flex:1 1 140px;width:auto}
 .ghost i{height:10px;border-radius:5px;border:1.5px dashed var(--edge)}
 .ghost i:last-child{width:60%}
 
-/* ---- A phone, composed for a thumb: the head reaches its tabs fast; a note and the filled act are pinned in reach. */
 @media (max-width:639.98px){
   .hd-top{flex-wrap:wrap}
   .hd-top .hd-strip{display:flex;flex-wrap:wrap;flex:1 0 100%;order:5;gap:8px var(--space-4);margin-top:2px}
@@ -505,7 +451,6 @@ input.chipin.grow{flex:1 1 140px;width:auto}
   .notef{display:flex;flex:1;align-items:center;gap:8px;min-width:0;min-height:var(--tap);padding:0 14px;border-radius:var(--radius-full);background:var(--surface);box-shadow:inset 0 0 0 1px var(--edge);color:var(--placeholder);white-space:nowrap}
   .actbar .rbtn{width:var(--tap);height:var(--tap)}
   .actbar .rbtn.worded{display:inline-flex;align-items:center;width:auto;min-width:0;max-width:44%;gap:6px;padding-inline:10px 12px;border-radius:var(--radius-full);font-weight:var(--weight-medium)}
-  /* With another act beside them, the note field says only Note and an account's number Main line, so all three fit whole; alone, each says it in full. */
   .notef .nf-s,.rbtn.worded .rb-s,.actbar:has(>.btn) .rbtn.worded .rb-l,.actbar:has(.rbtn.worded):has(>.btn) .notef .nf-l{display:none}
   .actbar:has(>.btn) .rbtn.worded .rb-s,.actbar:has(.rbtn.worded):has(>.btn) .notef .nf-s{display:inline}
   .actbar:has(.rbtn.worded):has(>.btn) .notef{flex:none;padding-inline:12px 14px}
@@ -527,7 +472,6 @@ input.chipin.grow{flex:1 1 140px;width:auto}
   .fl+.adds,.ab-p+.adds{margin-top:0}
   .rel-none{padding-block:6px}
   .fl-r{min-height:var(--tap)}
-  /* A row is pressed whole to change it; only a number or an address, which a touch would call or write, keeps its pencil, at the row's end. */
   .fl .pen{display:none}
   .fl-r.reach.can .pen{display:inline-grid;position:relative;margin-inline-start:auto;opacity:1;width:32px;height:32px;background:none;color:var(--ink-mute)}
   .fl-r.reach .pen::after{content:"";position:absolute;inset:-6px}
@@ -535,7 +479,6 @@ input.chipin.grow{flex:1 1 140px;width:auto}
   .tl-f button{min-width:38px;height:40px}
   .tl-f{margin:-10px -8px -10px 0}
   .tl-i.chg .tl-t{flex-wrap:wrap}
-  /* A phone has room for two lines before it cuts a title to a fragment. */
   .tl-t{align-items:flex-start}
   .tl-t .x{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
   .tl-t time,.tl-t .late{padding-top:2px}
@@ -543,7 +486,6 @@ input.chipin.grow{flex:1 1 140px;width:auto}
 }
 .hng:not(:has(li:not(.msc))){padding:0;background:none}.hng:not(:has(li:not(.msc)))::before{display:none}
 @media (max-width:639.98px){
-  /* Loading draws the phone's head: flat on the ground, the name beside its tile, then the stage card. */
   .hd.skel-hd{padding:0}
   .skel-hd .hd-top{display:flex;gap:14px}
   .skel-hd .skel.tall{max-width:60vw}
@@ -551,28 +493,22 @@ input.chipin.grow{flex:1 1 140px;width:auto}
   .skel.pathbone::before{content:"";position:absolute;inset-inline-start:16px;top:26px;width:45%;height:12px;border-radius:6px;background:#e6e9ef}
 }
 @media (max-width:639.98px){
-  /* On a phone an address wraps whole rather than losing its middle. */
   .lkv.mid{display:inline;white-space:normal;overflow-wrap:break-word}
   .lkv.mid>span:first-child{overflow:visible}
 }
 
-/* Undo keeps its glyph on a phone too. */
 .toasts>.toast .btn:not(.icon) ui-icon{display:block}
 
-/* ---- Between a phone and a wide window. A head too narrow for the path and its buttons on one line gives the path the
-   line and the buttons the next; the days a past stage took step back first; the name takes a second line before it is cut. */
 @container (max-width:1120px){.ps.done small{display:none}}
 @container (max-width:1000px){.pth-row{flex-wrap:wrap;row-gap:var(--space-3)}.pth-col{flex:1 0 100%}.pth-acts{margin-inline-start:auto}}
 @container (max-width:800px){.hd-t h1{white-space:normal;text-wrap:pretty}}
 @media (min-width:640px) and (max-width:959.98px){.rc{grid-template-columns:minmax(0,1fr) 300px;gap:var(--space-4)}}
 @media (max-width:639.98px){
-  /* Mail that goes later: its subject keeps the line, to whom and when take the next. */
   .tl-i.goes .tl-t{flex-wrap:wrap}
   .tl-i.goes .tl-t .x{flex:1 1 100%}
   .tl-t time.tl-goes{margin-inline-start:0}
 }
 
-/* A stage that cannot be completed: the act stands at rest with its reason under it, and the need that unblocks it is the filled button where it hangs. */
 .msc-w{display:grid;justify-items:end;gap:4px;flex:none}
 .msc-why{color:var(--ink-mute);font-size:var(--m);white-space:nowrap}
 .hng .needf{min-height:30px;margin-block:-3px;gap:6px}
@@ -581,35 +517,27 @@ input.chipin.grow{flex:1 1 140px;width:auto}
 @media (prefers-reduced-motion:reduce){.hng li.just .needs.done .i,.hng-m li.just .needs.done .i{animation:none}}
 @media (max-width:639.98px){.pth-mini .msc-w{margin-inline-start:0}.pth-mini .msc-w .btn{margin:0}}
 
-/* Where Edit would stand, for someone who may only read the record. */
 .hd-ro{display:inline-flex;align-items:center;min-height:36px;padding:0 12px;border-radius:var(--radius-full);background:var(--wash);color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium);white-space:nowrap}
-/* An account's won and lost deals fold under its open ones. */
 .rel-fold{width:100%;gap:8px;color:var(--ink-soft);font-weight:var(--weight-medium);text-align:start}
 .rel-fold .t{color:var(--ink-soft)}
 @media (hover:hover){.rel-fold:hover{background:var(--wash)}}
 .rel-row.closed .t{color:var(--ink-soft)}
-/* On a phone the stage card's stage is pressed to move it: a menu of the steps, each by its mark. */
 .pm-st{display:inline-flex;align-items:center;gap:10px;min-height:var(--tap);margin-block:-8px;padding-inline:4px;border-radius:10px;font:inherit;font-weight:var(--weight-strong);color:var(--ink);cursor:pointer}
 .pm-st small{color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium)}
 .pm-st>app-i{color:var(--ink-mute)}
 .quietb{cursor:pointer;border-radius:8px}
-/* What quiet means hangs under it in a narrow card, clear of the name and whose it is. */
 .cpop.quietpop{min-width:220px;max-width:320px}
 @media (hover:hover){button.hd-amt.from:hover{background:var(--wash)}}
 @media (max-width:639.98px){.hd-top .hd-strip button.hd-amt.from{display:inline-flex}}
-/* A note or call of the person's own: its "…" stands at its line's end at every width, never only under the pointer. */
 .tl-more{display:inline-grid;place-items:center;width:28px;height:28px;margin:-4px -6px -4px 2px;border-radius:8px;color:var(--ink-mute);cursor:pointer;flex:none}
 @media (hover:hover){.tl-more:hover{background:var(--wash);color:var(--ink)}}
 @media (pointer:coarse){.tl-more{width:var(--tap);height:var(--tap);margin-block:-12px}}
 .tl-ed{grid-column:2;display:grid;gap:8px;margin-top:6px}
 .tl-ed textarea{width:100%;min-height:72px;resize:vertical}
-/* The stage pressed to move it reads as a control: a soft outline, as the owner's chip has. */
-/* Tighter inside its outline, so the stage's whole name fits beside Complete. */
 .pm-st{flex:0 1 auto;min-width:0;gap:6px;padding:6px 8px 6px 10px;border-radius:var(--radius-full);box-shadow:inset 0 0 0 1px var(--rule-strong)}
 .pm-st .stg{width:30px}
 .pm-st>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pm-st>app-stage,.pm-st>small,.pm-st>app-i{flex:none}
-/* A phone has no room for the kinds beside Earlier: they stand under it, a strip of their words that slides, fading at its edge. */
 .tl-h:has(.tl-f){flex-wrap:wrap;row-gap:8px}
 @media (max-width:639.98px){
   .tl-h .tl-f{order:3;flex:1 1 100%;min-width:0;margin:0;overflow-x:auto;scrollbar-width:none;-webkit-mask:linear-gradient(90deg,#000 calc(100% - 28px),#0000);mask:linear-gradient(90deg,#000 calc(100% - 28px),#0000)}
@@ -619,16 +547,13 @@ input.chipin.grow{flex:1 1 140px;width:auto}
 .hand-told{display:flex;align-items:center;gap:6px;margin:6px 0 0}
 .hand-tasks{display:flex;align-items:center;gap:10px;min-height:44px;margin-top:-4px;font-weight:var(--weight-medium)}
 
-/* A call logged closes the open call task with the same person: its line, ticked, said in the call's form. */
 .cl-done{display:flex;align-items:center;gap:8px;min-height:36px;margin-top:8px;padding:0 4px;border-radius:8px;color:var(--ink-soft);font:inherit;text-align:start;cursor:pointer}
 .cl-done[aria-pressed=true]{color:var(--ink)}
 @media (hover:hover){.cl-done:hover{background:var(--wash)}}
 
 .rtabs.bone{align-items:center;height:45px}
-/* A booked meeting moved or cancelled is said whole, its times on a second line if they need it. */
 .tl-t .x.whole{display:block;flex:1 1 0;overflow:visible;white-space:normal;-webkit-line-clamp:none}
 .tl-t .x.whole .wasw{flex-wrap:wrap}
-/* A message from Slack: each file and the message itself, links that leave the CRM. */
 .tl-out{display:inline-flex;align-items:center;gap:5px;min-width:0;color:var(--accent-ink);font-weight:var(--weight-medium);overflow-wrap:anywhere}
 span.tl-out{color:var(--ink-soft)}
 .tl-out .ftype{width:30px;height:20px;border-radius:6px;font-size:10px}

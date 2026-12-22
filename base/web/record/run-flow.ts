@@ -7,11 +7,6 @@ import { Toasts } from '../../ui';
 import { Glyph } from '../marks/marks';
 import { Pop } from '../marks/pop';
 
-/**
- * Run a flow, from a record's menu or a list's selection: the flows switched on that this
- * person may run by hand on these records, each a press, and what that did said in a toast:
- * started, or why not. Opened from the control that asked, as any menu is.
- */
 @Component({
   selector: 'app-run-flow',
   imports: [Glyph, Pop, RouterLink],
@@ -58,7 +53,6 @@ export class RunFlow {
       this.toasts.show(this.ids().length > 1
         ? t('flow.ran_many', '{flow} started on {n, plural, =0 {no record} one {# record} other {# records}}{left, plural, =0 {} other {; # left out, as it doesn’t fit them}}', { flow: f.name, n: r.started, left: r.skipped.length })
         : r.started ? t('flow.ran_one', '{flow} started on it', { flow: f.name }) : t('flow.ran_none', '{flow} didn’t start: {why, select, unmet {this record doesn’t meet its If} ran {it has run for this record as often as it may} waits {the record waits for an approval} other {this record isn’t yours to change}}', { flow: f.name, why }));
-      // Its runs are due now: the pages they change hear of it as they are worked.
       if (r.started) this.api.work();
     } catch (e) {
       this.toasts.show(refusal(e).lines[0].text);

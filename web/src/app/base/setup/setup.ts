@@ -20,21 +20,12 @@ import { stepGlyph } from '../agent/line';
 const six = ['lead', 'contact', 'account', 'opportunity', 'case', 'campaign'];
 const week = [1, 2, 3, 4, 5, 6, 0];
 
-/** What each tile reads; a tile draws its own shape until its part is here. */
 interface Got {
   flows: Flow[]; run: Run | null; work: Work; stuck: Stuck[]; storage: Storage; access: AccessSettings; pipes: SetupPipeline[]; scoring: Scoring; spread: Spread;
   forms: WebForm[]; company: Company; audit: AuditLine[]; removed: Waiting[]; bin: Rec[]; about: About; mail: Mailbox[]; same: SameFigures; agent: AgentSetup;
 }
-/** What needs an Admin, in the colour contract's tone: failed is red, waiting for a person amber, not joined yet grey. */
 interface Need { tone: 'bad' | 'ask' | 'off'; glyph: Meaning; what: string; detail: string; act: string; link: string[]; query?: Rec }
 
-/**
- * Setup's home, an Admin's cockpit: first what needs them now (a flow that failed, work that
- * gave up, a field whose index could not be made, storage nearly full), each with the button
- * that goes to fix it; then every section as a tile that shows where it stands in a shape:
- * the objects as their marks, the flows on and off, each pipeline's stages by what is in
- * them, who holds each role, the room used, how the leads score, the week the company works.
- */
 @Component({
   selector: 'app-setup',
   imports: [Add, Face, Glyph, Late, RouterLink, RunMark, SameTile, SupportTiles, Tile],
@@ -254,13 +245,11 @@ interface Need { tone: 'bad' | 'ask' | 'off'; glyph: Meaning; what: string; deta
 })
 export class Setup {
   protected readonly api = inject(Api);
-  /** Duplicates is a page of an app's, which leaving Setup opens: its button names that app. */
   private readonly shell = inject(Shell);
   private readonly setup = inject(SetupApi);
   private readonly desk = inject(Support);
   private readonly same = inject(Same);
   protected readonly six = six;
-  /** The object under the pointer or in focus: its name stands where the count was, so no mark waits on a tooltip. */
   protected readonly pointed = signal('');
   protected readonly week = week;
   protected readonly glyphFor = glyphFor;
@@ -290,7 +279,6 @@ export class Setup {
   protected readonly core = computed(() => this.objects().filter(o => six.includes(o.name)));
   protected readonly others = computed(() => this.objects().filter(o => !six.includes(o.name)));
   protected readonly t = t;
-  /** How a run ended, in a word. */
   protected ended(state: string) {
     return ({ done: t('setup.run.done', 'Done'), failed: t('setup.run.failed', 'Failed'), waiting: t('setup.run.waiting', 'Waiting') } as Record<string, string>)[state] ?? t('setup.run.running', 'Running');
   }
@@ -299,35 +287,29 @@ export class Setup {
   protected readonly rulesOn = computed(() => (this.got().scoring?.rules ?? []).filter(r => r.is_active).length);
   protected readonly formsOn = computed(() => (this.got().forms ?? []).filter(f => f.is_active).length);
   protected readonly bands = computed(() => banded(this.got().spread!, this.got().scoring!.warm, this.got().scoring!.hot));
-  /** The leads by score, ten points a column, each in its band's colour. */
   protected readonly hist = computed(() => {
     const { warm, hot } = this.got().scoring!, cols = columns(this.got().spread!, 10, Math.max(100, hot + 20)), most = Math.max(1, ...cols);
     return cols.map((n, i) => ({ h: n ? Math.max(6, (n / most) * 100) : 2, band: i * 10 >= hot ? 'hot' : i * 10 >= warm ? 'warm' : 'cold' }));
   });
-  /** The flows the tile names: the one its last-run line names first, then those on, three at most. */
   protected readonly shownFlows = computed(() => {
     const last = this.got().run?.flow;
     return [...(this.got().flows ?? [])].sort((a, b) => +(b.name === last) - +(a.name === last) || +b.is_active - +a.is_active).slice(0, 3);
   });
   protected dot(state: string): RunDot { return state === 'done' ? 'ok' : state === 'failed' ? 'bad' : 'now'; }
-  /** Where Warm and Hot begin, under the columns. */
   protected readonly marks = computed(() => {
     const { warm, hot } = this.got().scoring!, n = this.hist().length * 10;
     return [[warm, (warm / n) * 100], [hot, (hot / n) * 100]] as [number, number][];
   });
-  /** Each pipeline as its own shape: a column an open stage, as tall as what is in it now, every column on one scale since they stand on one line. */
   protected readonly shapes = computed(() => {
     const pipes = this.got().pipes?.filter(p => p.is_active).map(p => ({ p, open: p.stages.filter(s => s.is_active && !['won', 'lost', 'closed', 'solved'].includes(s.category)) }));
     const most = Math.max(1, ...(pipes ?? []).flatMap(x => x.open.map(s => s.open ?? 0)));
     return pipes?.map(({ p, open }) => ({ name: p.name, object: p.object, cols: open.map(s => ({ name: s.name, n: s.open ?? 0, h: Math.max(3, ((s.open ?? 0) / most) * 100) })), open: open.reduce((n, s) => n + (s.open ?? 0), 0) }));
   });
 
-  /** What needs an Admin now, the worst first; the first has the filled button. */
   protected readonly needs = computed<Need[]>(() => {
     const g = this.got(), out: Need[] = [];
     for (const f of g.flows ?? []) {
       if (!f.failed_last_day) continue;
-      // The server says "Step 2 needs …" when the flow, not the record, is what must change.
       const step = /^Step (\d+) needs /.exec(f.last_run_error ?? '')?.[1];
       out.push({ tone: 'bad', glyph: 'failed', what: `${f.name} failed ${f.failed_last_day === 1 ? 'a run' : f.failed_last_day + ' runs'} in the last day`, detail: f.last_run_error ?? '',
         act: step ? `Fix step ${step}` : 'See why', link: ['/setup', 'flows', String(f.id)], query: step ? { step: +step - 1 } : { tab: 'runs' } });
@@ -340,7 +322,6 @@ export class Setup {
       const rule = (o as { rules?: { name: string; broken?: string }[] }).rules?.find(r => r.broken);
       if (rule) out.push({ tone: 'bad', glyph: 'failed', what: `The rule ${rule.name} stopped working`, detail: rule.broken!, act: 'Open the rule', link: ['/setup', 'objects', o.name], query: { tab: 'rules' } });
     }
-    // Cases come in and no real mailbox answers them: replies stay inside the CRM.
     const cases = g.pipes?.filter(p => p.object === 'case').flatMap(p => p.stages).filter(s => !['closed', 'solved'].includes(s.category)).reduce((n, s) => n + (s.open ?? 0), 0);
     if (cases && g.mail && !g.mail.some(m => m.system !== 'standin' && m.is_active)) out.push({ tone: 'off', glyph: 'mail', what: 'Support has no real mailbox', detail: 'Replies stay inside this CRM: customers read them on their page.', act: 'Connect a mailbox', link: ['/connections'] });
     if (g.same?.waiting) out.push({ tone: 'ask', glyph: 'ask', what: t('setup.same_waits', '{n, plural, one {A possible duplicate waits} other {# possible duplicates wait}}', { n: g.same.waiting }), detail: '', act: t('setup.same_open_in', 'Open Duplicates in {app}', { app: this.shell.nameOf(this.shell.apps().find(a => a === this.api.me()?.home_app) ?? this.shell.apps()[0] ?? '') }), link: ['/duplicates'] });
@@ -358,7 +339,6 @@ export class Setup {
     return asked.then(v => (this.got.update(g => ({ ...g, [key]: v })), v), () => (this.failed.update(f => [...f, key]), undefined));
   }
 
-  /** Reads each section's state; what failed says so on its tile, with Try again. */
   protected load() {
     const s = this.setup;
     this.failed.set([]);
@@ -382,12 +362,10 @@ export class Setup {
     if (this.api.object('case')) this.read('mail', this.desk.mailboxes());
   }
 
-  /** Who holds a role, each under the first of theirs: an Admin who also holds Sales is an Admin. */
   protected holders(a: AccessSettings, role: string) { return a.people.filter(p => !p.gone_at && a.roles.find(r => p.roles.includes(r.name))?.name === role); }
   protected day(c: Company, weekday: number) { return c.hours.find(h => h.weekday === weekday); }
 }
 
-/** An address that leads nowhere says so, with the way back. */
 @Component({
   selector: 'app-lost',
   imports: [RouterLink],

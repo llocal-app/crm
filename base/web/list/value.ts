@@ -6,16 +6,8 @@ import { t } from '../i18n';
 import { app } from '../manifest';
 import { Age, Face, Glyph, Hidden, Late, Likely, Priority, StageMark, Status, Swatch } from '../marks/marks';
 
-/** A field that is a promise of a day: late once it is past while its record is still open. */
 export const deadline = /^(close|due|expiration|end)_date$|_due_at$/;
 
-/**
- * One field's value, written the one way the design has for its kind: a stage is its mark and
- * its name, money is whole, a late day is the late mark, a person is a face. Every list,
- * board, record and search result draws its values with this, for any object.
- *
- *   <app-value [object]="'opportunity'" [field]="f" [rec]="row" />
- */
 @Component({
   selector: 'app-value',
   imports: [Age, Face, Glyph, Hidden, Late, Likely, Priority, RouterLink, StageMark, Status, Swatch],
@@ -54,10 +46,8 @@ export class ValueOf {
   readonly object = input.required<string>();
   readonly field = input.required<Field>();
   readonly rec = input.required<Rec>();
-  /** In a table a face stands alone and a day is short; on a record a value has room for its words. */
   readonly long = input(false);
   readonly bare = input(false);
-  /** Inside a row that is itself a link, a value is words, never a link of its own. */
   readonly plain = input(false);
   protected readonly api = inject(Api);
   protected readonly when = when;
@@ -79,7 +69,6 @@ export class ValueOf {
     return f.values?.find(o => o.value === v)?.label ?? v;
   });
 
-  /** The colour an Admin gave a picklist value: it stands beside the value wherever it is drawn. */
   protected readonly color = computed(() => this.field().values?.find(o => o.value === this.rec()[this.field().name])?.color);
 
   protected readonly shape = computed(() => {

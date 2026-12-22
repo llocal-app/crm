@@ -6,7 +6,6 @@ import { t } from '../i18n';
 import { called } from '../format';
 import { Glyph, Tile } from '../marks/marks';
 
-/** What a form asks the rules about as a person types: every short value they have typed. */
 export function typed(fields: Field[], draft: Rec): Record<string, string> {
   const out: Record<string, string> = {};
   for (const f of fields) {
@@ -16,7 +15,6 @@ export function typed(fields: Field[], draft: Rec): Record<string, string> {
   return out;
 }
 
-/** The records already here that what is typed looks like, asked of the rules a moment after typing stops. */
 export function watchSame(same: Same, said: (found: SameFound | undefined) => void) {
   let asked = 0;
   return (object: string, values: Record<string, string>, except?: number) => {
@@ -29,14 +27,6 @@ export function watchSame(same: Same, said: (found: SameFound | undefined) => vo
   };
 }
 
-/**
- * Under a field of a form: each record already here that the rules say this one is, by the
- * field that revealed it, in amber with Open; a rule that blocks says so with its own glyph,
- * since the save will be refused. Under the address of a new contact, the account whose
- * domain it is, offered in one press.
- *
- *   <app-same-warn [object]="o.name" [field]="f.name" [shown]="names" [found]="found()" [draft]="draft()" (opened)="go($event)" (account)="set($event)" />
- */
 @Component({
   selector: 'app-same-warn',
   imports: [Glyph, RouterLink, Tile],
@@ -72,7 +62,6 @@ export function watchSame(same: Same, said: (found: SameFound | undefined) => vo
 export class SameWarn {
   readonly object = input.required<string>();
   readonly field = input.required<string>();
-  /** The fields the form shows now: a match is said under the first of its fields among them. */
   readonly shown = input.required<string[]>();
   readonly found = input<SameFound | undefined>();
   readonly draft = input.required<Rec>();
@@ -80,7 +69,6 @@ export class SameWarn {
   readonly use = output<Rec>();
   protected readonly api = inject(Api);
 
-  /** Where a match is said: a name worked out from parts is said under its last part. */
   private slot(m: SameMatch) {
     const o = this.api.object(this.object())!;
     const named = (f: string) => (f === o.name_field && !this.shown().includes(f) ? 'last_name' : f);
@@ -99,10 +87,8 @@ export class SameWarn {
     return m.object === this.object() ? `${name} is already here.` : `${name} is already a ${kind}.`;
   }
   protected atWords(name: string) { return `Works at ${name}?`; }
-  /** Which rule stops the save, so it can be found where the rules are. */
   protected byRule(m: SameMatch) { return t('same.by_rule', 'By the rule “{rule}”', { rule: m.rule }); }
   protected readonly called = called;
-  /** The value the match was found by, when that is not its name. */
   protected value(m: SameMatch) {
     const f = this.field(), d = this.draft();
     return [this.api.object(this.object())!.name_field, 'first_name', 'last_name'].includes(f) ? '' : String(d[f + '.name'] ?? d[f] ?? '');

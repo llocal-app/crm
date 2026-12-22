@@ -7,11 +7,6 @@ import { SetupApi, Waiting } from './api';
 import { TypeMark, kindOf } from './types';
 import { Toasts, quote } from '../../ui';
 
-/**
- * Everything removed, in one place: the records in the Recycle Bin, and the fields and
- * objects taken out of Setup, which wait 30 days with their values and the day they go.
- * Restore brings any of them back in one press.
- */
 @Component({
   selector: 'app-setup-removed',
   imports: [Count, Glyph, RouterLink, Tile, TypeMark],
@@ -73,7 +68,6 @@ export class SetupRemoved {
   protected readonly failed = signal('');
   protected readonly fields = computed(() => this.tab() === 'fields');
   protected readonly shown = computed(() => (this.fields() ? this.rows() : this.bin()));
-  /** What is removed, by kind: fields, then objects; the bin's records by their object. */
   protected readonly fieldGroups = computed(() => [['field', 'Fields'], ['object', 'Objects']].map(([kind, label]) => ({ kind, label, rows: (this.rows() ?? []).filter(r => r.kind === kind) })).filter(g => g.rows.length));
   protected readonly binGroups = computed(() => {
     const by = new Map<string, Rec[]>();
@@ -84,7 +78,6 @@ export class SetupRemoved {
   constructor() {
     if (this.api.browser) this.load();
   }
-  /** The day a record in the bin goes for good: thirty days after it was deleted. */
   protected goes(deleted: string) { return new Date(new Date(deleted).getTime() + 30 * 86_400_000).toISOString(); }
   protected where(object: string) { return object === 'person' ? 'leads and contacts' : (this.api.object(object)?.plural_label ?? object).toLowerCase(); }
   protected async load() {
@@ -106,7 +99,6 @@ export class SetupRemoved {
       this.toasts.show(refusal(e).lines[0].text);
     }
   }
-  /** A record comes back with what went with it; the row goes at once, and returns if the server refuses. */
   protected async back(r: Rec) {
     const before = this.bin();
     this.bin.update(rows => rows?.filter(x => x !== r));

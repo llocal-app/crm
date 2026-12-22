@@ -1,10 +1,5 @@
-/* What the shell's screens share beyond crm.css: the launcher, the record form's fields, the contract's
-   overrides. What one screen alone draws is in that screen's own sheet, loaded with its route. */
-
-/* ---- 02 A list view */
 .views .meta{font-weight:var(--weight-medium)}
 
-/* ---- 04 A record: an Opportunity */
 .closepop{display:none;position:absolute;z-index:20;top:42px;right:0;width:300px;padding:12px;gap:12px}
 @media (max-width:639.98px){
   .key dd .meta{display:none}
@@ -16,7 +11,6 @@
   .fix{flex-basis:100%}
 }
 
-/* ---- 07 Search across everything (the launcher under the field is launcher.css) */
 .hit{display:flex;align-items:center;gap:var(--space-3);min-height:52px;padding:6px var(--pad);border-top:1px solid var(--rule)}
 .hit:first-child{border-top:0}
 @media (max-width:639.98px){
@@ -24,26 +18,19 @@
 }
 @media (min-width:640px){.fix{margin-right:var(--space-2)}}
 
-/* ---- The contract, where older rules said otherwise. */
 .cmenu .danger,.cmenu .danger .i{color:var(--ink)}
 .tool.on{background:var(--accent-tint);box-shadow:none;color:var(--accent-ink)}
 .gclear{display:grid;place-items:center;width:24px;height:24px;color:var(--ink-mute)}
 .btn kbd{margin-left:2px}
 
-/* Closing: Won or Lost; Lost asks why, to whom, and takes a note. */
-
-
-/* ---- The list */
 .views a.changed::after{content:"";display:inline-block;width:6px;height:6px;margin:0 0 6px 4px;border-radius:50%;background:var(--accent-fill)}
 .savepop{display:none;position:absolute;z-index:30;top:42px;left:0;width:280px;gap:8px;padding:12px}
 .watch{display:inline-flex}
 
-/* ---- New contact */
 .morefields{display:inline-flex;align-items:center;gap:6px;justify-self:start;color:var(--ink-mute);font-weight:var(--weight-medium)}
 a.fix{margin-right:var(--space-2)}
 @media (max-width:639.98px){a.fix{flex-basis:100%}}
 
-/* =================== Corrections =================== */
 mark{box-shadow:none;background:var(--accent-tint);border-radius:3px;padding:0 2px;margin:0 -2px}
 code{font:inherit;font-size:var(--m);color:var(--ink-soft);background:var(--wash);padding:2px 6px;border-radius:6px}
 .savepop{left:300px}

@@ -1,29 +1,17 @@
 import { computed, signal } from '@angular/core';
 import { app } from './manifest';
 
-// The words of every screen, in the person's language. A message is written once, where it is
-// used, as its key and its English: t('bell.title', 'Notifications'). The English stays in the
-// code, so English costs the first load nothing; another language's catalog (i18n/<lang>.json
-// at the repository's root, which the server reads too) is fetched only when it is chosen, once.
-// Patterns are ICU's MessageFormat: {name}, {n, number}, {n, number, percent}, {s, lower},
-// {n, plural, =0 {…} one {# …} other {# …}}, {s, select, a {…} other {…}}. Dates, times and
-// money are formatted with format.ts first and passed in as text.
-
 export type Args = Record<string, unknown>;
-/** A piece of a sentence: its words, or the place an element goes (parts). */
 export interface Part { text?: string; slot?: string }
 
-/** The pseudo-locales: English accented and a third longer, and English right to left. */
 export const pseudo = 'en-XA', mirror = 'ar-XB';
 
-/** The language every screen is in; it changes only once its catalog is here. */
 export const lang = signal('en');
 const words = signal<Record<string, string>>({});
 export const rtl = (l: string) => ['ar', 'he', 'fa', 'ur', 'ps', 'yi'].includes(l.split('-')[0]);
 export const dir = computed(() => (rtl(lang()) ? 'rtl' : 'ltr'));
 
 const fetched = new Map<string, Promise<Record<string, string>>>();
-/** Shows the CRM in a language: what is on the screen stays as it is until the catalog arrives. */
 export async function useLanguage(l: string) {
   if (l === lang()) return;
   const source = app.words[l];
@@ -38,19 +26,13 @@ export async function useLanguage(l: string) {
   try { localStorage.setItem(`${app.id}.lang`, l); } catch {}
 }
 
-/** A message in the person's language. */
 export const t = (key: string, english: string, args: Args = {}) => say(words()[key] ?? english, args);
 
-/** A pattern the server sent in the person's language (X-Said), with its values formatted here. */
 export function say(pattern: string, args: Args): string {
   const l = lang(), out = render(l, pattern, args, undefined);
   return l === pseudo ? `[${out}${'~'.repeat(Math.ceil([...out].length / 3))}]` : out;
 }
 
-/**
- * A message whose arguments include elements: each argument passed as slot('name') comes back
- * as { slot: 'name' } at its place in the sentence, the words around it as { text }.
- */
 export function parts(key: string, english: string, args: Args = {}): Part[] {
   return t(key, english, args).split('\u0000').map((s, i) => (i % 2 ? { slot: s } : { text: s })).filter(p => p.slot || p.text);
 }

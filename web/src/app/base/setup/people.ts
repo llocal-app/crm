@@ -9,13 +9,10 @@ import { AccessSettings, Member, ObjectAccess, Others, Rights, Routing, SetupApi
 import { Toasts } from '../../ui';
 import { can, level } from './access';
 
-/** Where people, their roles and their teams are changed: llocal, on the app's own host. */
 export const llocalPeople = '/_llocal/app?tab=people';
 
-/** What one person may do with one object: what any of their roles may, the role that gives the most, and whose records. */
 export interface Reach { o: ObjectAccess; rights: Rights; others: Others; from: string; whose: 'all' | 'team' | 'own' | ''; kept: { field: string; access: string }[] }
 
-/** A person's reach over every object, as the engine works it out: what any of their roles may. */
 export function reach(a: AccessSettings, p: Member): Reach[] {
   const roles = p.roles.length ? p.roles : [a.roles.find(r => r.default)?.name ?? 'viewer'];
   const admin = p.is_owner || roles.includes('admin');
@@ -28,18 +25,11 @@ export function reach(a: AccessSettings, p: Member): Reach[] {
     const others = roles.reduce<Others>((all, r) => ({ read: all.read || !!o.others?.[r]?.read, edit: all.edit || !!o.others?.[r]?.edit, delete: all.delete || !!o.others?.[r]?.delete }), { read: false, edit: false, delete: false });
     const less = rights.read && (!others.read || rights.edit !== others.edit || rights.delete !== others.delete);
     const whose = !rights.read ? '' : !less ? 'all' : roles.includes('manager') ? 'team' : 'own';
-    // A field is kept from them only where it is kept from every role of theirs.
     const kept = Object.entries(o.fields).filter(([, by]) => roles.every(r => by[r])).map(([field, by]) => ({ field, access: roles.some(r => by[r] === 'read_only') ? 'read_only' : 'hidden' }));
     return { o, rights, others, from, whose, kept };
   });
 }
 
-/**
- * Setup's People: everyone who may open the CRM, with their roles, their teams and whether
- * they have visited, each opening what they may do. People, roles and teams come from llocal
- * (or, run by oneself, from the people file the CRM starts with) and are changed there; the
- * page says so where it is looked at.
- */
 @Component({
   selector: 'app-setup-people',
   imports: [Face, Glyph, RouterLink],
@@ -116,11 +106,6 @@ function seenWords(p: Member) {
   return p.seen_at ? t('people.seen', 'Last here {when}', { when: when(p.seen_at) }) : t('people.not_seen', 'Not here yet');
 }
 
-/**
- * One person: who they are, their roles and teams, whether they have visited, and what they may
- * do with every object, with the role that gives each. More for one person than their role
- * gives is a second role at llocal; what a role may do is changed under Access.
- */
 @Component({
   selector: 'app-setup-person',
   imports: [Face, Glyph, Hidden, Info, Pop, RouterLink, SkillMark, Steps, Tile],
@@ -145,7 +130,6 @@ function seenWords(p: Member) {
         <p class="meta pe-how">{{ more() }}</p>
         <div class="pe-acts">@if (a()!.people_at === 'llocal') {<a class="btn sm" [href]="llocalPeople" target="_blank">{{ t('people.open_llocal_people', 'Open People at llocal') }}<app-i m="out" [s]="14" [b]="true" /></a>}<a class="btn sm" routerLink="/setup/access">{{ t('people.change_role_rights', 'Change what a role may do') }}</a></div>
       </section>
-      <!-- What routing weighs when it gives out cases: the skills they hold, and how many open cases at once. -->
       @if (weighed(); as l) {
         <section class="card pe-card pe-route" [attr.aria-label]="t('people.routing', 'Cases given to {name}', { name: first(pe.name) })">
           <dl class="pe-facts">
@@ -202,7 +186,6 @@ export class SetupPerson {
   protected readonly failed = signal('');
   protected readonly p = computed(() => this.a()?.people.find(x => String(x.id) === this.id()));
   private readonly toasts = inject(Toasts);
-  /** What routing weighs of them: their skills, most open cases at once, how many are open and whether they are away. */
   protected readonly routing = signal<Routing | undefined>(undefined);
   protected readonly weighed = computed(() => this.routing()?.people.find(x => String(x.id) === this.id()));
   protected readonly kinds = computed(() => (this.routing()?.skills ?? []).filter(k => k.skills.length));
@@ -211,7 +194,6 @@ export class SetupPerson {
   protected readonly titles = computed(() => titles(this.a()!, this.p()!));
   protected readonly teams = computed(() => this.p()!.teams.map(id => this.a()!.teams.find(x => x.id === id)?.name ?? '').filter(Boolean));
   protected readonly seen = computed(() => seenWords(this.p()!));
-  /** How this person comes to have more, said where the Admin is looking. */
   protected readonly more = computed(() => {
     const p = this.p()!, name = first(p.name);
     if (p.is_owner || p.roles.includes('admin')) return t('people.more_admin', '{name} is an Admin: everything, always.', { name });
@@ -233,7 +215,6 @@ export class SetupPerson {
       this.failed.set(refusal(e).lines[0].text);
     }
   }
-  /** Saved as it is changed: their skills, and the most open cases they are given at once. */
   private async route(skills: number[], most: number | null) {
     try {
       await this.setup.setPersonRouting(+this.id(), { skills, most_open: most });
@@ -250,7 +231,6 @@ export class SetupPerson {
 
   protected label(object: string, field: string) { return this.api.field(object, field)?.label ?? field; }
   protected title(role: string) { return this.a()!.roles.find(r => r.name === role)?.title ?? role; }
-  /** The object's line in words: what they may do, whose records, and the role that gives it. */
   protected said(x: Reach) {
     if (!x.rights.read) return t('people.nothing', 'Nothing');
     const whose = { all: t('people.whose_all', 'every record'), team: t('people.whose_team', 'their teams’ records'), own: t('people.whose_own', 'their own records'), '': '' }[x.whose];

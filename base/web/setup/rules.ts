@@ -10,7 +10,6 @@ import { t } from '../i18n';
 import { token } from './formula';
 
 const registry = ['created_by', 'created_at', 'updated_by', 'updated_at', 'last_activity_at', 'last_viewed_at', 'owner_team_id'];
-/** The fields a formula may take, in the order of the record's page: the ones people set first. */
 export function insertable(o: Obj, but = '') {
   const order = (o.sections ?? []).flatMap(s => s.fields), at = (n: string) => (order.includes(n) ? order.indexOf(n) : 999);
   return o.fields.filter(f => !registry.includes(f.name) && f.name !== but).sort((a, b) => at(a.name) - at(b.name));
@@ -18,11 +17,6 @@ export function insertable(o: Obj, but = '') {
 
 interface Rule { id?: number; name: string; criteria: string; message: string; field?: string; is_active: boolean; broken?: string }
 
-/**
- * An object's validation rules: each a condition that stops a save and the sentence shown
- * beside a field when it does. The condition is read as it is typed, and tried against a real
- * record before it is saved.
- */
 @Component({
   selector: 'app-rules',
   imports: [Condition, Glyph, Info, Late, Lookup, Words],
@@ -92,18 +86,15 @@ export class Rules {
   private n = 0;
 
   protected readonly rules = computed(() => ((this.object() as { rules?: Rule[] }).rules ?? []));
-  /** The fields a rule's sentence may stand beside: every one a person fills on the form, Amount too while it is typed rather than added up. */
   protected readonly fields = computed(() => insertable(this.object()).filter(f => this.api.editable(this.object(), f)));
 
   protected readonly insertable = computed(() => insertable(this.object()));
-  /** A rule's condition in words; one too tangled for words is named a formula, which its tooltip shows. */
   protected said(text: string): Word[] {
     const w = condition(this.api, this.object().name, text);
     return w.length === 1 && w[0].k === 'code' ? [{ k: 'chip', v: 'Its own formula' }] : w;
   }
   protected label(name: string) { return this.object().fields.find(f => f.name === name)?.label ?? name; }
   protected readonly t = t;
-  /** The fields the condition being written asks about, by their names or their labels as a formula writes them: where its sentence most likely belongs. */
   protected readonly named = computed(() => {
     const text = this.editing()?.criteria ?? '', words = new Set((text.replace(/"(?:[^"\\]|\\.)*"/g, '').match(/[A-Za-z_]\w*/g) ?? []).map(w => w.toLowerCase()));
     return this.fields().filter(f => [f.name, token(f), (f as { alias?: string }).alias ?? ''].some(n => words.has(n.toLowerCase()))).slice(0, 4);

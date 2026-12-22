@@ -4,7 +4,6 @@ import { fullDay } from '../format';
 import { Glyph } from '../marks/marks';
 import { About, SetupApi } from './api';
 
-/** About: what this CRM is, the version that is running and the kit it stands on, its licence, and where the company's data lives. */
 @Component({
   selector: 'app-setup-about',
   imports: [Glyph],

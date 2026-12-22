@@ -9,15 +9,8 @@ import { heldOf, sourceIn, sourceOf } from './track';
 interface Line { om: ObjectMap; fm: FieldMap }
 const key = (l: Line) => l.om.source + '\u0000' + l.fm.source;
 
-/** What a source object may become besides one of the objects. */
 const specials = ['activity', 'file'];
 
-/**
- * What goes where, where an Admin decides. Every line is one grid, so every choice shares one
- * left edge: what is there, an arrow, a slot for our mark, and the choice. What is new is
- * marked New and said before it is made; what is left out says why; red is only what must be
- * fixed. Once the move has run it is a record of what was done, no longer a form.
- */
 @Component({
   selector: 'app-move-map',
   styleUrls: ['./import.css'],
@@ -108,7 +101,6 @@ const specials = ['activity', 'file'];
                   <input type="text" [value]="om.defaults?.[n.field] ?? ''" [attr.aria-label]="t('move.map.need_give', 'The {field} those that lack one are given', { field: n.label })" [placeholder]="t('move.map.need_type', 'One for those that lack it')" (change)="give(om, n, '=' + $any($event.target).value)" />
                 }
               </span>
-              <!-- Put right, its line stays and says so, so nothing under the picker moves as its red goes. -->
               @if (edit) {<span class="mv-notes">@if (!om.defaults?.[n.field]) {<app-late>{{ t('move.map.need_why', 'This CRM won’t keep one without it: give a value, or the column it is in.') }}</app-late>} @else {<span class="mv-quiet"><app-i m="done" [s]="14" [b]="true" />{{ t('move.map.need_given_now', 'This CRM won’t keep one without it: those that lack one are given this.') }}</span>}</span>}
             </li>
           }
@@ -174,7 +166,6 @@ const specials = ['activity', 'file'];
                         @if (!stageOf(l.om.to, v)) {<option value="+" [selected]="made">{{ t('move.map.new_stage', 'New stage: {name}', { name: said(v) }) }}</option>}
                       </select>
                     </span>
-                    <!-- A stage with none of its name here has two lines, set or not, so nothing under it moves as its red goes: what is wrong or done, then the nearest to use or what it became. -->
                     @if (!stageOf(l.om.to, v)) {
                       <span class="mv-notes">
                         @if (made) {<span class="mv-quiet"><span class="mv-flag new">{{ t('move.new', 'New') }}</span>{{ t('move.map.stage_new', 'No stage of that name here: one is made') }}</span>}
@@ -260,7 +251,6 @@ export class MoveMap {
   readonly plan = input.required<ImportPlan>();
   readonly run = input.required<ImportRun>();
   readonly editable = input.required<boolean>();
-  /** Whether the people there are shown here: once moved, the check says whose records are whose. */
   readonly withPeople = input(true);
   readonly changed = output<Mapping>();
   protected readonly api = inject(Api);
@@ -282,19 +272,14 @@ export class MoveMap {
     const names = this.matched().map(u => (u.matched_by === 'name' ? t('move.people.by_name', '{name}, by name', { name: u.name || '' }) : u.name || u.email || ''));
     return names.length > 6 ? [...names.slice(0, 5), t('move.people.more', '{n} more', { n: names.length - 5 })] : names;
   });
-  /** The objects that hold something to bring, and the names of those that hold nothing. */
   protected readonly held = computed(() => heldOf(this.mapping()));
   protected readonly empty = computed(() => this.mapping().objects.filter(om => !this.held().includes(om) && !om.not_read).map(om => om.plural || this.nameOf(om)));
   protected readonly notRead = computed(() => this.mapping().objects.filter(om => om.not_read));
-  /** Whether a record moved has nothing that says its owner there: it is then the mover's. */
   protected readonly ownerless = computed(() => this.held().some(om => om.to && this.api.object(om.to)?.kind === 'record' && !om.fields.some(f => f.to === 'owner_id')) && !this.mapping().users.length);
-  /** Every field line of what is moved, by object. */
   protected readonly allLines = computed<Line[]>(() => this.held().filter(om => om.to || om.make).flatMap(om => om.fields.map(fm => ({ om, fm }))));
   protected readonly leftOut = computed(() => this.allLines().filter(l => !l.fm.to && l.fm.no_match).length);
-  /** The lines worth a look: red, to be made, adding choices, or left out. */
   protected readonly toLook = computed(() => this.allLines().filter(l => l.fm.problem || l.fm.make || l.fm.adds?.length || (!l.fm.to && l.fm.note !== 'id' && l.fm.note !== 'created' && l.fm.note !== 'second')
     || this.stagesOf(l)?.some(v => !this.stageOf(l.om.to, l.fm.values?.[v] || v) || (l.fm.values?.[v] ?? v).toLowerCase() !== v.toLowerCase())));
-  /** Lines once shown to look at stay where they are while the person works down the list, set or not, until they leave it. */
   protected readonly pinned = signal(new Set<string>());
   protected readonly lines = computed(() => {
     if (this.all() || !this.toLook().length && !this.pinned().size) return this.allLines();
@@ -306,7 +291,6 @@ export class MoveMap {
   private readonly setup = inject(SetupApi);
 
   constructor() {
-    // What is to look at when the list is first shown, or shown again, is held there.
     effect(() => {
       const shown = !this.all() && this.editable();
       const look = this.toLook();
@@ -314,15 +298,11 @@ export class MoveMap {
     });
   }
 
-  /** The objects' card by what it is: a form while it can be changed, what is going where while it moves, then a record of what went. */
   protected readonly title = computed(() => (this.editable() ? t('move.map.objects', 'Objects') : ['loading', 'checking'].includes(this.run().state) ? t('move.rec.going', 'What goes where') : t('move.rec.title', 'What went where')));
   protected nameOf(x: { label?: string; source: string }) { return x.label || plainName(x.source); }
-  /** A value another system keeps in small letters ("hold"), as a person reads one. */
   protected said(v: string) { return /^[a-z][a-z _-]*$/.test(v) ? plainName(v) : v; }
-  /** What the other system itself calls a thing: a press away, for whoever knows it by that. */
   protected there(name: string) { return t('move.map.there_name', '{source} calls it {name}', { source: sourceOf(this.run()), name }); }
   protected listed(values: string[]) { return list(values.length > 4 ? [...values.slice(0, 3), t('move.people.more', '{n} more', { n: values.length - 3 })] : values); }
-  /** What a field there becomes here, in words: behind its (i), with what the other system calls it. */
   protected becomesOf(l: Line) {
     const fm = l.fm, there = fm.label && fm.label !== fm.source ? this.there(fm.source) + ' ' : '';
     const what = fm.to === 'owner_id' ? t('move.map.becomes.owner_name', 'Each record’s owner there is matched to a person here by email, then by name, as People shows; someone not here keeps their records under their name until they join, or is handed to someone here.')
@@ -336,7 +316,6 @@ export class MoveMap {
     return there + what;
   }
   protected one(object: string) { return (this.api.object(object)?.label ?? object).toLowerCase(); }
-  /** What a stage or every record needs that nothing fills, and what the person gave for it. */
   protected asked(om: ObjectMap): Needed[] {
     const given = Object.keys(om.defaults ?? {}).filter(f => om.defaults![f] && !om.needs?.some(n => n.field === f)).map(f => ({ field: f, label: this.api.field(om.to, f)?.label ?? f, rows: 0 }));
     return [...(om.needs ?? []), ...given];
@@ -355,9 +334,7 @@ export class MoveMap {
   protected fieldLabel(l: Line) { return this.targets(l.om).find(f => f.name === l.fm.to)?.label ?? this.api.field(l.om.to, l.fm.to)?.label ?? l.fm.to; }
   protected stages(object: string) { return (this.api.cat()?.pipelines ?? []).filter(p => p.object === object).flatMap(p => p.stages.filter(s => s.is_active)); }
   protected stageOf(object: string, name: string) { return this.stages(object).find(s => s.name.toLowerCase() === name.toLowerCase()); }
-  /** The values a stage field has there, each to be given one of ours. */
   protected stagesOf(l: Line) { return l.fm.to && this.api.field(l.om.to, l.fm.to)?.type === 'stage' && l.fm.seen?.length ? l.fm.seen : undefined; }
-  /** The fields a source field may fill: those a person may set, and the owner. */
   protected targets(om: ObjectMap): Pick<Field, 'name' | 'label'>[] {
     if (om.to === 'activity') return [{ name: 'kind', label: t('move.act.kind', 'Type') }, { name: 'direction', label: t('move.act.direction', 'Direction') }, { name: 'occurred_at', label: t('move.act.date', 'Date') },
       { name: 'ends_at', label: t('move.act.end', 'End') }, { name: 'from', label: t('move.act.from', 'From') }, { name: 'to', label: t('move.act.to', 'To') }, { name: 'cc', label: t('move.act.cc', 'Cc') },
@@ -388,7 +365,6 @@ export class MoveMap {
     });
   }
   protected fill(source: string, how: string) { this.edit(m => (m.objects.find(o => o.source === source)!.fill = how as '' | 'replace')); }
-  /** A need answered: a value for every record that lacks one ("=Price"), or the column it is in ("@Reason"). */
   protected give(om: ObjectMap, n: Needed, choice: string) {
     this.edit(m => {
       const o = m.objects.find(x => x.source === om.source)!;
@@ -399,7 +375,6 @@ export class MoveMap {
       } else o.defaults[n.field] = choice.slice(1);
     });
   }
-  /** One press lists whose records a person there had, by name; a second closes it. */
   protected async theirs(u: UserMap) {
     if (this.open() === u.source) return this.open.set('');
     this.owned.set([]);

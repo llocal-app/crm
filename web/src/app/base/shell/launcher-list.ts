@@ -7,7 +7,6 @@ import { Glyph, Key, StageMark, Tile } from '../marks/marks';
 import { Match } from '../marks/match';
 import { Shell } from './shell';
 
-/** What "Search or go to" lists under its field: the places, then the records. Fetched once the first screen is drawn. */
 @Component({
   selector: 'app-launcher-list',
   imports: [Glyph, Key, Match, StageMark, Tile],

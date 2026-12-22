@@ -18,12 +18,10 @@ const names: Record<string, string> = {
   warm: 'Warm from', hot: 'Hot from', rules: 'Rule', is_tracked: 'History', is_searchable: 'Searched', formula: 'Formula', values: 'Values', controlling_field: 'Shown by',
   name: 'Name', default_access: 'Sees', currency: 'Currency', time_zone: 'Time zone', hours: 'Hours', is_active: 'Running', version: 'Version',
 };
-/** The parts of Setup the trail's filter offers beside those above. */
 const otherParts: Record<string, () => string> = {
   connection: () => t('audit.part_connection', 'Connections'), holiday: () => t('audit.part_holiday', 'Holidays'), sla: () => t('audit.part_sla', 'Response times'),
   duplicate_rule: () => t('audit.part_duplicates', 'Duplicate rules'), capture: () => t('audit.part_capture', 'Activity capture'),
 };
-/** What more of Setup's settings are called in the trail. */
 const called: Record<string, () => string> = {
   fiscal_year_month: () => t('audit.fiscal_year_month', 'Fiscal year starts'), week_start: () => t('audit.week_start', 'Week starts'), tax_rate: () => t('audit.tax_rate', 'Tax rate'),
   quote_terms: () => t('audit.quote_terms', 'Quote terms'), is_indexed: () => t('audit.is_indexed', 'Filtered often'), languages: () => t('audit.languages', 'Languages'),
@@ -31,14 +29,12 @@ const called: Record<string, () => string> = {
   resolution_minutes: () => t('audit.resolution', 'Solved within'), warning_minutes: () => t('audit.warning', 'Warned before'), business_hours: () => t('audit.business_hours', 'In business hours'),
 };
 const verbs: Record<string, string> = { made: 'made', changed: 'changed', removed: 'removed', restored: 'restored', erased: 'erased' };
-/** A field gone from the catalog, by the words its name was made from: "region__c" is "Region". */
 const human = (name: string) => title(name.replace(/__c$/, '').replace(/_/g, ' '));
 const title = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const steps = (r: Rights | undefined) => [!!r?.read, !!r?.read && r.create, !!r?.read && r.edit, !!r?.read && r.delete];
 
 interface Hours { weekday: number; from_minute: number; to_minute: number }
 const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-/** A week's hours as the Company page says them: "Mon to Fri, 9 AM to 5 PM". */
 function week(hours: Hours[]): string {
   if (!hours.length) return 'Closed every day';
   const span = (h: Hours) => `${hour(Math.floor(h.from_minute / 60), h.from_minute % 60)} to ${hour(Math.floor(h.to_minute / 60) % 24, h.to_minute % 60)}`;
@@ -52,7 +48,6 @@ function week(hours: Hours[]): string {
 }
 const right = (v: unknown) => (v === 'hidden' ? 'Hidden' : v === 'read_only' ? 'See' : 'Change');
 
-/** A value as a diff says it: few words, never a structure; a month, a day, a length of time and a rate as people read them. */
 function word(v: unknown, key = ''): string {
   if (key === 'week_start' && v === 0) return t('audit.week_lang', 'as each person’s language has it');
   if (v === null || v === undefined || v === '') return 'nothing';
@@ -70,12 +65,7 @@ function word(v: unknown, key = ''): string {
   return text.length > 36 ? text.slice(0, 34) + '…' : text;
 }
 
-/** What changed, from what to what: in words, or as the Access picture's own steps. */
 export interface Change { what: string; was?: string; now?: string; steps?: [boolean[], boolean[]] }
-/**
- * The trail with each run of changes one person made to one thing within a minute folded into
- * one line, from where it was before the first to where it was after the last.
- */
 function fold(lines: AuditLine[]): AuditLine[] {
   const out: AuditLine[] = [];
   for (const l of lines) {
@@ -90,7 +80,6 @@ function fold(lines: AuditLine[]): AuditLine[] {
   return out;
 }
 
-/** A line of the trail, taken apart: the verb, the thing (with its object's tile and where it is), the way there, and each change. */
 export interface Told { verb: string; object?: string; glyph?: Meaning; thing: string; where?: string; link?: string[]; query?: Rec; changes: Change[] }
 
 export function tell(l: AuditLine, api: Api): Told {
@@ -98,12 +87,10 @@ export function tell(l: AuditLine, api: Api): Told {
   const d = (l.detail ?? {}) as { was?: Rec | string | null; now?: Rec | string | null } & Rec;
   const was = (typeof d.was === 'object' && d.was) || {}, now = (typeof d.now === 'object' && d.now) || {};
   const lines = (k: string, a: unknown, b: unknown) => {
-    // A scoring rule is kept as "its name · its points": said as "its name, +25".
     const say = (v: string) => (k === 'rules' ? v.replace(/ · (-?\d+)$/, (_, n: string) => `, ${+n < 0 ? n : '+' + n}`) : v);
     const [x, y] = [((a ?? []) as string[]).map(say), ((b ?? []) as string[]).map(say)], gone = x.filter(v => !y.includes(v)), come = y.filter(v => !x.includes(v));
     return Array.from({ length: Math.max(gone.length, come.length) }, (_, i) => ({ what: names[k] ?? title(k), was: gone[i] ?? 'nothing', now: come[i] ?? 'gone' }));
   };
-  // A picklist's values are said by their words: the ones added, and the ones gone or renamed.
   const words = (v: unknown) => (Array.isArray(v) && v.length && v.every(x => x && typeof x === 'object' && 'value' in x) ? (v as { label?: string; value: string }[]).map(x => x.label || x.value) : v);
   const changed = (keys = Object.keys(now), say = word) => (l.operation !== 'changed' ? [] : keys.filter(k => JSON.stringify(was[k] ?? null) !== JSON.stringify(now[k] ?? null))
     .flatMap(k => {
@@ -111,7 +98,6 @@ export function tell(l: AuditLine, api: Api): Told {
       return Array.isArray(b) && typeof b[0] === 'string' ? lines(k, a, b)
         : [{ what: called[k]?.() ?? names[k] ?? title(k.replace(/_/g, ' ')), was: say(a ?? (typeof b === 'boolean' ? false : null), k), now: say(b, k) }];
     }));
-  /** A field's own values in its words: a default by its picklist's word, money as money; the field it is shown by, and a formula's fields, by their labels. */
   const of = (f: Field | undefined) => (v: unknown, k = ''): string => {
     if (v != null && v !== '' && k === 'default_value' && f) {
       if (f.values?.length) return f.values.find(x => x.value === v)?.label ?? String(v);
@@ -132,11 +118,9 @@ export function tell(l: AuditLine, api: Api): Told {
     case 'sections': {
       type Sec = { label: string; fields: string[] };
       const named = (f: string) => o?.fields.find(x => x.name === f)?.label ?? human(f);
-      // Where a field stands, in words: first in its section, or after the field before it.
       const place = (secs: unknown) => new Map(((secs ?? []) as Sec[]).flatMap(sec => sec.fields.map((f, i) => [f, i ? `${sec.label}, after ${named(sec.fields[i - 1])}` : `First in ${sec.label}`] as const)));
       const labels = (secs: unknown) => ((secs ?? []) as Sec[]).map(sec => sec.label);
       const [before, after] = [place(d.was), place(d.now)];
-      // A reorder is said as the one field that moved, by its new neighbour: "Moved Next step below Forecast category".
       const order = (secs: unknown) => ((secs ?? []) as Sec[]).flatMap(sec => sec.fields.map(f => ({ f, sec: sec.label })));
       const [was, now] = [order(d.was), order(d.now)], same = (a: typeof was, b: typeof was) => a.length === b.length && a.every((x, i) => x.f === b[i].f && x.sec === b[i].sec);
       const one = now.find(x => was.some(y => y.f === x.f) && same(was.filter(y => y.f !== x.f), now.filter(y => y.f !== x.f)) && !same(was, now));
@@ -200,11 +184,6 @@ export function tell(l: AuditLine, api: Api): Told {
   return out;
 }
 
-/**
- * The audit trail: each change to Setup as a sentence (who, what they did, to what) with
- * what changed drawn as a diff, the old value struck and the new beside it; grouped by day,
- * filtered by who and by which part of Setup.
- */
 @Component({
   selector: 'app-setup-audit',
   imports: [Agent, Face, Glyph, RouterLink, Steps, Tile, Was],
@@ -269,9 +248,7 @@ export class SetupAudit {
   protected readonly more = signal(false);
   protected readonly who = signal('');
   protected readonly part = signal('');
-  /** How many days back the trail reaches; 0 is any time. */
   protected readonly within = signal(0);
-  /** The line whose before and after are shown. */
   protected readonly open = signal(0);
   protected readonly withins: [number, string][] = [[0, 'Any time'], [1, 'Today'], [7, 'Last 7 days'], [30, 'Last 30 days']];
 

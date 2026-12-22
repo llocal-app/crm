@@ -4,11 +4,6 @@ import { Api } from '../api';
 import { t } from '../i18n';
 import { Toasts } from '../../ui';
 
-/**
- * Setup's pages, each behind this frame, which brings Setup's styles once for all of them.
- * While the catalog loads the page draws its own shape; Setup is an Admin's, so anyone else
- * is then taken home and told why.
- */
 @Component({ selector: 'app-setup-frame', styleUrls: ['./setup.css', '../flows/flows.css'], encapsulation: ViewEncapsulation.None, imports: [RouterOutlet], template: `@if (api.admin() !== false) {<router-outlet />}` })
 export class SetupFrame {
   protected readonly api = inject(Api);

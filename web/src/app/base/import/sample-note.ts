@@ -4,10 +4,6 @@ import { t } from '../i18n';
 import { Toasts } from '../../ui';
 import { Glyph } from '../marks/marks';
 
-/**
- * Where a move begins, while sample data is in: why the ways in wait, and the act the page now
- * leads to, its one filled button. Removed, the note goes with it and the page is as it was.
- */
 @Component({
   selector: 'app-sample-note',
   imports: [Glyph],

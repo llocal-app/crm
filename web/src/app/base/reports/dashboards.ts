@@ -14,16 +14,9 @@ import { spanSaid } from '../list/filters';
 import { Dialog, Toasts } from '../../ui';
 
 type Load = { state: 'loading' } | { state: 'ready'; value: Answer } | { state: 'failed'; said: string; status: number; field?: string };
-/** A tile on the page: k tells it from the others while it is moved, before it is saved. */
 type Placed = Tile & { k: number };
 const widths = ['', 'A third', 'Half', 'Two thirds', 'Full width'];
 
-/**
- * A dashboard: tiles, each a report's figure and its picture, read over one period and for
- * one "whose" chosen at the top. Every tile is asked for by itself, as the person looking,
- * so each loads, fails or is hidden alone. Edit arranges them: dragged on a computer, moved
- * up and down on a phone.
- */
 @Component({
   selector: 'app-dashboards',
   imports: [Chart, Dialog, Face, Glyph, Hidden, Info, Pop, ReportRows, RouterLink],
@@ -194,7 +187,6 @@ export class Dashboards {
   private readonly shell = inject(Shell);
   private readonly router = inject(Router);
   private readonly toasts = inject(Toasts);
-  /** The periods a dashboard can be read over: the company's quarters and year, and the calendar's beside them where the two differ. */
   protected readonly tr = t;
   protected readonly periods = computed(() => {
     const also = (...tokens: string[]) => (this.api.cat()?.company.fiscal_year_month !== 1 ? tokens : []);
@@ -203,7 +195,6 @@ export class Dashboards {
   });
   protected readonly widths = widths;
 
-  /** The address: /dashboards/<id>?p=<period>&w=<whose>. */
   readonly id = input<string>();
   readonly p = input<string>();
   readonly w = input<string>();
@@ -254,7 +245,6 @@ export class Dashboards {
     });
   }
 
-  /** The dashboard the address names; with none, the one opened last, or the open app's own. */
   protected async open() {
     this.state.set('loading');
     this.editing.set(false);
@@ -285,7 +275,6 @@ export class Dashboards {
 
   protected go(q: Rec) { this.router.navigate([], { queryParams: q, queryParamsHandling: 'merge' }); }
 
-  /** Each tile's report is asked by itself, over the period and for whose records the top says. */
   protected ask() {
     const mine = ++this.asked;
     for (const t of this.placed()) this.askOne(t, mine);
@@ -300,7 +289,6 @@ export class Dashboards {
     }
   }
 
-  /** Names in a sentence: "Amount and Expected Revenue". */
   protected listed(names: string[]) { return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : (names[0] ?? ''); }
   protected value(l: Load | undefined) { return l?.state === 'ready' ? l.value : undefined; }
   protected status(l: Load | undefined) { return l?.state === 'failed' ? l.status : 0; }
@@ -313,31 +301,24 @@ export class Dashboards {
     if (!a && !d.chart && first && ['date', 'datetime'].includes(this.api.kind(first.field))) return 'line';
     return chosen(d, a, this.api);
   }
-  /** The first tile of a row to itself, drawn as a line: its figure stands large beside its picture. */
   protected hero(t: Tile, k: ChartKind) { return t.width === 4 && k === 'line' && (t.report?.definition.values?.length ?? 0) < 2; }
   protected headline(a: Answer) { return this.reports.headline(a); }
-  /** What the hero is against, in words: the share of a quota, whose quotas behind its (i). */
   protected ofQuota(a: Answer) {
     return t('dash.of_quota', '{share} of a {target} quota', { share: pct(Number(a.totals?.values[0] ?? 0) / a.target!), target: this.reports.figure(a.target, 'currency', true) });
   }
   protected quotasOf(a: Answer) {
     return t('dash.quotas', 'Quotas for {period, lower}: {people}, added up.', { period: this.periodName(), people: list((a.quotas ?? []).map(q => t('dash.quota_of', '{name} {amount}', { name: q.name, amount: this.reports.figure(q.amount, 'currency', true) }))) });
   }
-  /** The tiles with nothing in the period, by name: what the line over the grid stands for. */
   protected emptyNames() { return list(this.placed().filter(t => this.empties().has(t.k)).map(t => this.title(t))); }
-  /** Several figures over time are each a plot of its own, each with its own scale. */
   protected multi(k: ChartKind, a: Answer | undefined) { return k === 'line' && !!a && a.values.length > 1 && !a.columns; }
   protected noun(n: number, t: Placed) { const a = this.value(this.answers().get(t.k)); return plural(n, a?.noun[0] ?? 'record', a?.noun[1] ?? 'records'); }
   protected at(p: Picked) { return JSON.stringify(p.at); }
-  /** A tile's last line: its second figure, or how many records its first is of. */
   protected foot(t: Tile, a: Answer, k: ChartKind): [string, string] | undefined {
     if (k === 'number' || (k === 'line' && !a.columns)) return undefined;
     if (a.values.length > 1 && a.totals?.values[1] != null && !unadded(a, 1)) return [a.values[1].label, this.reports.figure(a.totals.values[1], a.values[1].kind)];
     return a.values.length && a.values[0].fn !== 'count' ? [a.noun[1].charAt(0).toUpperCase() + a.noun[1].slice(1), num(a.count)] : undefined;
   }
-  /** Money over open, won and lost stages is no one figure. */
   protected readonly unadded = unadded;
-  /** The tiles with nothing in the period: more than one is said once, above the grid, not tile by tile. */
   protected readonly empties = computed(() => {
     const out = new Set<number>();
     for (const t of this.placed()) {
@@ -346,18 +327,12 @@ export class Dashboards {
     }
     return out;
   });
-  /** Said once over the grid, naming the tiles it stands for unless it is every one. */
   protected nothing() {
     const period = this.periodName().toLowerCase(), every = this.empties().size === this.placed().length;
     if (every) return this.whose() === 'mine' ? said('dash.nothingMine', 'Nothing of yours {period}', { period }) : said('dash.nothing', 'Nothing {period}', { period });
     return t('dash.nothing_in', '{mine, select, yes {Nothing of yours {period} in {tiles}} other {Nothing {period} in {tiles}}}', { mine: this.whose() === 'mine' ? 'yes' : 'no', period, tiles: this.emptyNames() });
   }
   protected gone(l: Load | undefined) { return l?.state === 'failed' ? l.field : undefined; }
-  /**
-   * What a tile counts against the dashboard's period, in a word: now, or the day the period is
-   * put on, as the server chooses it: the report's own, else the first day it is filtered by,
-   * else the day its records were made.
-   */
   protected when(t: Tile) {
     const d = t.report?.definition;
     if (!d) return '';
@@ -368,14 +343,11 @@ export class Dashboards {
   }
   protected quotable(t: Tile) { const d = t.report?.definition; return d?.object === 'opportunity' && (d.values ?? []).some(v => v.field === 'amount' && v.fn === 'sum'); }
   protected retitle(i: number, title: string) { this.draft.update(all => all.map((t, at) => (at === i ? { ...t, title: title.trim() } : t))); }
-  /** Quota on or off, and the tile asked again: its picture has the pace line, or loses it, at once. */
   protected aim(i: number) {
     this.draft.update(all => all.map((t, at) => (at === i ? { ...t, chart: { ...t.chart, target: t.chart.target === 'quota' ? undefined : 'quota' } } : t)));
     this.askOne(this.draft()[i]);
   }
-  /** What the period is called inside a sentence; nothing for a report that takes none. */
   protected quiet(t: Tile) { return t.report?.definition.date === '-' ? 'to show' : this.periodName().toLowerCase(); }
-  // ---- Arranging.
 
   protected async edit() {
     const b = this.board()!;
@@ -399,7 +371,6 @@ export class Dashboards {
     e.preventDefault();
     this.moving.set(t);
   }
-  /** A tile being dragged takes the place of the tile it is over. */
   protected dragged(e: PointerEvent) {
     const t = this.moving();
     if (!t) return;
