@@ -66,6 +66,10 @@ CREATE TABLE import_setup (
   content  TEXT NOT NULL,
   UNIQUE (tbl, key)
 ) STRICT;
+CREATE TABLE import_answer (
+  asked   TEXT PRIMARY KEY,
+  answer  BLOB NOT NULL
+) STRICT;
 CREATE TABLE setup_id (
   tbl  TEXT NOT NULL,
   old  INTEGER NOT NULL,

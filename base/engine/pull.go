@@ -2,6 +2,7 @@ package engine
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -138,6 +139,7 @@ type Pulling struct {
 	Keys        map[string]string
 	extra       []extraLine
 	setup       []setupRow
+	answers     map[string][]byte
 	// Own is the puller's, kept as long as this slice of the pull.
 	Own any
 }
@@ -442,18 +444,24 @@ func (p *Pulling) work(ctx context.Context, j *Job) error {
 	if err := e.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM import_pull WHERE import_run_id = ?)`, id).Scan(&described); err != nil {
 		return err
 	}
+	var err error
+	if p.Staged, err = e.Staging(id, !described && j.Progress["begun"] == 0); err != nil {
+		return err
+	}
+	j.Progress["begun"] = 1
+	if err := p.answered(ctx); err != nil {
+		return err
+	}
 	if !described {
 		p.Manifest = &bundle.Manifest{Version: bundle.Version, Source: p.r.Source, Name: p.Label + " (" + p.r.Name + ")", At: e.Stamp()}
 		if err := p.v.Describe(ctx, p); err != nil {
-			return err
+			return cmp.Or(p.keepAnswers(ctx), err)
 		}
 		raw, _ := json.Marshal(p.Manifest)
-		db, err := e.Staging(id, true)
-		if err != nil {
+		if err := p.keepSetup(ctx); err != nil {
 			return err
 		}
-		p.Staged = db
-		if err := p.keepSetup(ctx); err != nil {
+		if err := p.forgetAnswers(ctx); err != nil {
 			return err
 		}
 		tx, err := e.db.BeginTx(ctx, nil)
@@ -471,10 +479,6 @@ func (p *Pulling) work(ctx context.Context, j *Job) error {
 		}
 		return tx.Commit()
 	}
-	var err error
-	if p.Staged, err = e.Staging(id, false); err != nil {
-		return err
-	}
 	for until := time.Now().Add(stageSlice); time.Now().Before(until); {
 		var step int64
 		var object, at string
@@ -491,12 +495,15 @@ func (p *Pulling) work(ctx context.Context, j *Job) error {
 		}
 		lines, next, done, err := p.v.Page(ctx, p, object, at)
 		if err != nil {
-			return err
+			return cmp.Or(p.keepAnswers(ctx), err)
 		}
 		if err := p.keep(ctx, object, lines); err != nil {
 			return err
 		}
 		if err := p.keepSetup(ctx); err != nil {
+			return err
+		}
+		if err := p.forgetAnswers(ctx); err != nil {
 			return err
 		}
 		var fetched int64
@@ -667,9 +674,33 @@ func (p *Pulling) Automation(a bundle.Automation) {
 }
 
 func (p *Pulling) Get(ctx context.Context, address string, into any) error {
-	_, body, err := p.Call(ctx, http.MethodGet, address, nil, "", 32<<20)
+	return p.ask(ctx, http.MethodGet, address, nil, into)
+}
+
+// Ask is a read whose question is too long for an address.
+func (p *Pulling) Ask(ctx context.Context, address string, question, into any) error {
+	raw, err := json.Marshal(question)
 	if err != nil {
 		return err
+	}
+	return p.ask(ctx, http.MethodPost, address, raw, into)
+}
+
+func (p *Pulling) ask(ctx context.Context, method, address string, question []byte, into any) error {
+	asked := address + " " + string(question)
+	body, had := p.answers[asked]
+	if !had {
+		kind := ""
+		if question != nil {
+			kind = "application/json"
+		}
+		var err error
+		if _, body, err = p.Call(ctx, method, address, question, kind, 32<<20); err != nil {
+			return err
+		}
+		if p.answers != nil {
+			p.answers[asked] = body
+		}
 	}
 	return p.Decode(body, into)
 }

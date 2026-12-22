@@ -68,6 +68,39 @@ func (e *Engine) dropPulled(id int64) {
 	e.Data.Remove(dir)
 }
 
+// A page is many calls, and one of them told to wait cuts it off. What the others were answered is kept, so that the page
+// goes on from there instead of asking it all again.
+func (p *Pulling) answered(ctx context.Context) error {
+	p.answers = map[string][]byte{}
+	return Each(ctx, p.Staged, `SELECT asked, answer FROM import_answer`, nil, func(rows *sql.Rows) error {
+		var asked string
+		var answer []byte
+		err := rows.Scan(&asked, &answer)
+		p.answers[asked] = answer
+		return err
+	})
+}
+
+func (p *Pulling) keepAnswers(ctx context.Context) error {
+	tx, err := p.Staged.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for asked, answer := range p.answers {
+		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO import_answer (asked, answer) VALUES (?, ?)`, asked, answer); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+func (p *Pulling) forgetAnswers(ctx context.Context) error {
+	clear(p.answers)
+	_, err := p.Staged.ExecContext(ctx, `DELETE FROM import_answer`)
+	return err
+}
+
 // Setup brings a row of Setup, as setup/ of a bundle has it. One with an id it brought before takes that one's place. A
 // later pull brings none: how the app is set up was settled with the first, and may have been changed here since.
 func (p *Pulling) Setup(table string, row map[string]any) {
