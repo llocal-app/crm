@@ -21,6 +21,7 @@ type Engine struct {
 	Title     string
 	db        *sql.DB
 	catalog   atomic.Pointer[Catalog]
+	loads     sync.Mutex
 	SettingUp sync.Mutex
 	Access    Access
 	ToAll     func(v *Viewer, kind string) bool
