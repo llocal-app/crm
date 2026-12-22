@@ -518,7 +518,7 @@ func (s *Select) keys(q *Query) ([]key, error) {
 		case q.Scope == "recent":
 			keys = append(keys, key{"rv.viewed_at", true, false})
 		case q.Scope == "worked":
-			keys = append(keys, key{"rv.worked_at", true, false})
+			keys = append(keys, key{"rw.worked_at", true, false})
 		case q.Scope == "waiting":
 			keys = append(keys, key{fmt.Sprintf("(r.owner_id IS NOT %d)", s.me()), false, false}, key{"wt.since", false, false})
 		case q.Bin:
@@ -636,7 +636,7 @@ func (e *Engine) Prepare(c *Catalog, v *Viewer, q *Query) (*Select, error) {
 	case "watched":
 		s.joins = append(s.joins, fmt.Sprintf("JOIN follower fw ON fw.record_id = r.id AND fw.user_id = %d", me))
 	case "worked":
-		s.joins = append(s.joins, fmt.Sprintf("JOIN recent_view rv ON rv.record_id = r.id AND rv.worked_at IS NOT NULL AND rv.user_id = %d", me))
+		s.joins = append(s.joins, fmt.Sprintf("JOIN recent_work rw ON rw.record_id = r.id AND rw.user_id = %d", me))
 	case "starred":
 		s.joins = append(s.joins, fmt.Sprintf("JOIN star ON star.thing = r.id AND star.kind = '%s' AND star.user_id = %d", starredRecord, me))
 	case "waiting":

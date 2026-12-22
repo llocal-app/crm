@@ -1005,7 +1005,11 @@ func (w *Work) workedOn(o *Object, id int64, values map[string]any) error {
 	if o.Kind != "record" || id == 0 || w.Me() == nil || w.merging || w.V.Through == "import" {
 		return nil
 	}
-	return w.Exec(`INSERT INTO recent_view (record_id, user_id, viewed_at, worked_at) VALUES (?1, ?2, ?3, ?3) ON CONFLICT (record_id, user_id) DO UPDATE SET worked_at = excluded.worked_at`, id, w.Me(), w.Now)
+	if err := w.Exec(`INSERT INTO recent_work (record_id, user_id, worked_at) VALUES (?, ?, ?)
+		ON CONFLICT (record_id, user_id) DO UPDATE SET worked_at = excluded.worked_at`, id, w.Me(), w.Now); err != nil {
+		return err
+	}
+	return w.Exec(`DELETE FROM recent_work WHERE user_id = ?1 AND worked_at < (SELECT worked_at FROM recent_work WHERE user_id = ?1 ORDER BY worked_at DESC LIMIT 1 OFFSET 200)`, w.Me())
 }
 
 type Past struct {

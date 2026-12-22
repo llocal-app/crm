@@ -320,7 +320,7 @@ func (e *Engine) Readers(ctx context.Context, v *Viewer, object string, id int64
 			return nil, err
 		}
 		if r.Reads && audience != "" {
-			kept, err := e.among(ctx, e.db, them, id)
+			kept, err := e.among(ctx, e.db, them, id, func(a Audience, _ *Viewer) string { return a.Named })
 			if err != nil {
 				return nil, err
 			}
