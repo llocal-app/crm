@@ -3423,6 +3423,7 @@
   "timeline.show_only": "Pokaż tylko",
   "timeline.someone": "Ktoś",
   "timeline.through": "{name}, przez {agent}",
+  "timeline.through_it": "przez {agent}",
   "timeline.tick": "Zrobione: {title}",
   "timeline.unmerged": "Cofnięto scalenie",
   "timeline.unseen": "coś, czego nie widzisz",
