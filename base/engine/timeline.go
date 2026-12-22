@@ -152,7 +152,7 @@ func (e *Engine) PastSQL(c *Catalog, v *Viewer, o *Object, id int64, wants func(
 		}
 		s := e.Select(c, v, c.ByName[x.Object], false)
 		s.prefix = x.Object
-		s.restrict(&Query{})
+		s.restrict(&Query{total: true})
 		at := s.Col(x.At)
 		s.Where = append(s.Where, x.Over(s.Col), "r.id IN ("+x.About(":rec", own)+")"+before(at, x.Object, "r.id"))
 		query, more := s.SQL(fmt.Sprintf("'%s' AS source, %s AS at, r.id AS id", x.Object, at), tail)
@@ -390,7 +390,7 @@ func (e *Engine) next(ctx context.Context, c *Catalog, v *Viewer, rec int64, wan
 func (e *Engine) NextSQL(c *Catalog, v *Viewer, object string, rec int64, own bool) (string, []any) {
 	x := e.comings[slices.IndexFunc(e.comings, func(x Coming) bool { return x.Object == object })]
 	s := e.Select(c, v, c.ByName[x.Object], false)
-	s.restrict(&Query{})
+	s.restrict(&Query{total: true})
 	order := x.Order(s.Col)
 	s.Where = append(s.Where, x.Ahead(s.Col), "r.id IN ("+x.About(":rec", own)+")")
 	query, args := s.SQL("r.id", " ORDER BY "+order+", r.id LIMIT 50")
