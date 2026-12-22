@@ -886,9 +886,18 @@ func (c *Catalog) nearest(object, name string, there []bundle.Stage) string {
 	if pl == nil {
 		return ""
 	}
+	ours := func(st *Stage) string {
+		switch {
+		case st.kind.Lost:
+			return "lost"
+		case st.Over:
+			return "done"
+		}
+		return "open"
+	}
 	var here []*Stage
 	for _, st := range pl.Stages {
-		if st.Active && kind(st.Category) == kind(src.Category) {
+		if st.Active && ours(st) == kind(src.Category) {
 			here = append(here, st)
 		}
 	}
@@ -1195,10 +1204,9 @@ func (e *Engine) addStage(ctx context.Context, v *Viewer, object, name string, p
 	if pl == nil {
 		return Refusing(400, i18n.T("import.no_pipeline", "{plural} have no pipeline to add the stage {stage} to.", "plural", label(e.Catalog(), object), "stage", name))
 	}
-	done := func(st *Stage) bool { return slices.Contains([]string{"won", "lost", "solved", "closed"}, st.Category) }
 	at := len(pl.Stages)
 	for i, st := range pl.Stages {
-		if done(st) || prob != nil && st.Probability != nil && *st.Probability > *prob {
+		if st.Over || prob != nil && st.Probability != nil && *st.Probability > *prob {
 			at = i
 			break
 		}
@@ -1212,7 +1220,11 @@ func (e *Engine) addStage(ctx context.Context, v *Viewer, object, name string, p
 		}
 		spec.Stages = append(spec.Stages, ss)
 	}
-	spec.Stages = slices.Insert(spec.Stages, at, StageSpec{Name: name, Category: "open", Probability: prob})
+	category := "open"
+	if at > 0 && !slices.ContainsFunc(pl.Stages, func(st *Stage) bool { return st.Category == category }) {
+		category = pl.Stages[at-1].Category
+	}
+	spec.Stages = slices.Insert(spec.Stages, at, StageSpec{Name: name, Category: category, Probability: prob})
 	_, err := e.SavePipeline(ctx, v, spec)
 	return err
 }

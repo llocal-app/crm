@@ -12,8 +12,11 @@ import (
 	"strings"
 
 	"github.com/llocal-app/crm/base/i18n"
+	tables "github.com/llocal-app/crm/base/sql"
 	"github.com/llocal-app/crm/base/web"
 )
+
+const migrations = "db/migrations"
 
 type source struct {
 	name  string
@@ -72,7 +75,7 @@ func Write(app string) error {
 			}
 		}
 	}
-	return nil
+	return tables.Write(filepath.Join(app, migrations))
 }
 
 func Differences(app string) ([]string, error) {
@@ -80,7 +83,10 @@ func Differences(app string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	var out []string
+	out, err := tables.Differences(filepath.Join(app, migrations))
+	if err != nil {
+		return nil, err
+	}
 	for _, s := range all {
 		want, err := read(s.files)
 		if err != nil {

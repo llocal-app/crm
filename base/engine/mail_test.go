@@ -10,7 +10,7 @@ import (
 )
 
 func TestAnAppsMail(t *testing.T) {
-	e, ctx := newApp(t, func(e *Engine) {
+	e, ctx := newApp(t)(harbor, func(e *Engine) {
 		e.ByMail("mentioned")
 		e.Answers(func(w *Work, a Reply) (int64, error) {
 			return w.Note(Note{Records: []int64{a.Record}, Body: a.Text}, Manner{Kind: "note"}, nil)
@@ -34,9 +34,7 @@ func TestAnAppsMail(t *testing.T) {
 		}
 	}
 	ada, _ := e.People(ctx, 1)
-	_, err := e.MakeObject(ctx, ada, ObjectSpec{Label: "Boat"})
-	must(err)
-	boat, err := e.Create(ctx, ada, "boat__c", map[string]any{"name": "Tern"})
+	boat, err := e.Create(ctx, ada, "boat", map[string]any{"name": "Tern", "length": 8})
 	must(err)
 	const yard = "yard@harbor.example"
 	_, err = e.Practice(ctx, ada, "support", yard)
@@ -56,7 +54,7 @@ func TestAnAppsMail(t *testing.T) {
 
 	said := func() string {
 		t.Helper()
-		line, err := e.Timeline(ctx, ada, "boat__c", boat, []string{"note"}, "", 20)
+		line, err := e.Timeline(ctx, ada, "boat", boat, []string{"note"}, "", 20)
 		must(err)
 		var out []string
 		for _, n := range line.Past {
@@ -64,7 +62,7 @@ func TestAnAppsMail(t *testing.T) {
 				out = append(out, fmt.Sprint(by, " ", n["body"]))
 			}
 		}
-		files, err := e.Files(ctx, ada, "boat__c", boat)
+		files, err := e.Files(ctx, ada, "boat", boat)
 		must(err)
 		for _, f := range files {
 			out = append(out, f.Name)
@@ -96,7 +94,9 @@ func TestAnAppsMail(t *testing.T) {
 	if tick(); said() != "2 Sound.; keel.txt" {
 		t.Errorf("Bo's answer, sent twice, was taken as %q", said())
 	}
-	e.People = func(_ context.Context, id int64) (*Viewer, error) { return &Viewer{ID: id}, nil }
+	e.People = func(_ context.Context, id int64) (*Viewer, error) {
+		return &Viewer{ID: id, Roles: []string{"hand"}}, nil
+	}
 	answer.ID = "<a2@mail.example>"
 	e.StandIn.Deliver(yard, answer)
 	if tick(); said() != "2 Sound.; keel.txt" {

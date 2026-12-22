@@ -17,7 +17,7 @@ run() {
   "$@" >"$log" 2>&1 && return
   touch "$work/failed"
   echo "FAILED: $name"
-  grep -vE '^[0-9]{4}/[0-9]{2}/[0-9]{2} ' "$log" | grep -E -A12 '^ *--- FAIL|^panic:|^  [0-9]+\) |\.go:[0-9]+:[0-9]+: |ERROR|^Error' | cut -c1-400 | head -150
+  grep -avE '^[0-9]{4}/[0-9]{2}/[0-9]{2} ' "$log" | grep -aE -A12 '^ *--- FAIL|^panic:|^  [0-9]+\) |\.go:[0-9]+:[0-9]+: |ERROR|^Error' | cut -c1-400 | head -150
 }
 
 shard() { cd "$1" && run "$(basename "$1")-$3" "$2" -test.timeout 10m -test.run "^($4)\$"; }

@@ -108,7 +108,8 @@ Read before you change anything:
   kept out of the first screen's load; `crm/mail.ts` is mail in the record's composer,
   `crm/thread.ts` a thread on a timeline, and `templates.ts`, `sequences.ts`, `booking.ts` and
   `connections.ts` their pages.
-- `db/migrations/`: the tables. The first migration is held to `docs/SCHEMA.md` by a test.
+- `db/migrations/`: the tables, held to `docs/SCHEMA.md` by a test. Those any app shares are
+  `base/sql/`'s, and a change to one is a file there first (`base/AGENTS.md`).
 - `web/src/app/`: the screens, each a standalone component in its own file, state in
   signals. Screens call `Api`, never `HttpClient`; what only a record's or a sales screen's
   parts ask (a path and its moves, Convert, tags, an entry changed, the forecast) is

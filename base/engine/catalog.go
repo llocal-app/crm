@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/llocal-app/crm/base/define"
 	"github.com/llocal-app/crm/base/i18n"
 )
 
@@ -43,10 +44,10 @@ type Company struct {
 	Language    string   `json:"language"`
 	Languages   []string `json:"languages"`
 	WeekStart   int      `json:"week_start,omitempty"`
-	TaxRate     float64  `json:"tax_rate,omitempty"`
 	DayFrom     int      `json:"day_from,omitempty"`
 	DayTo       int      `json:"day_to,omitempty"`
 	ZoneUnset   bool     `json:"zone_unset,omitempty"`
+	Own         any      `json:"-"`
 }
 
 type Object struct {
@@ -76,6 +77,7 @@ type Object struct {
 	rollups []*Field
 	access  map[string]Rights
 	over    *Field
+	defined string
 }
 
 type Related struct {
@@ -191,7 +193,9 @@ type Stage struct {
 	Active      bool      `json:"is_active"`
 	StallDays   int64     `json:"stall_days,omitempty"`
 	Needs       []Need    `json:"needs,omitempty"`
+	Over        bool      `json:"is_over,omitempty"`
 	Pipeline    *Pipeline `json:"-"`
+	kind        define.Kind
 }
 
 type Tab struct {
@@ -272,7 +276,7 @@ func (e *Engine) Load(ctx context.Context) error {
 	c := &Catalog{ByName: map[string]*Object{}, ByID: map[int64]*Object{}, FieldByID: map[int64]*Field{}, StageByID: map[int64]*Stage{}, words: &e.words}
 	db := e.db
 
-	rows, err := Table(ctx, db, `SELECT name, currency, currency_digits, time_zone, fiscal_year_month, language, languages, coalesce(week_start, 0) AS week_start, tax_rate,
+	rows, err := Table(ctx, db, `SELECT name, currency, currency_digits, time_zone, fiscal_year_month, language, languages, coalesce(week_start, 0) AS week_start,
 		(SELECT min(from_minute) FROM business_hours_interval WHERE business_hours_id = company.business_hours_id) AS day_from,
 		(SELECT max(to_minute) FROM business_hours_interval WHERE business_hours_id = company.business_hours_id) AS day_to,
 		NOT EXISTS (SELECT 1 FROM setup_audit WHERE area = 'company') AS zone_unset FROM company`)
@@ -280,10 +284,15 @@ func (e *Engine) Load(ctx context.Context) error {
 		return err
 	}
 	c.Company = Company{Name: Str(rows[0]["name"]), Currency: Str(rows[0]["currency"]), Digits: int(Num(rows[0]["currency_digits"])), Zone: Str(rows[0]["time_zone"]),
-		FiscalMonth: int(Num(rows[0]["fiscal_year_month"])), Language: Str(rows[0]["language"]), WeekStart: int(Num(rows[0]["week_start"])), TaxRate: float64(Num(rows[0]["tax_rate"])) / 100,
+		FiscalMonth: int(Num(rows[0]["fiscal_year_month"])), Language: Str(rows[0]["language"]), WeekStart: int(Num(rows[0]["week_start"])),
 		DayFrom: int(Num(rows[0]["day_from"])), DayTo: int(Num(rows[0]["day_to"])), ZoneUnset: Num(rows[0]["zone_unset"]) == 1}
 	if err := json.Unmarshal([]byte(Str(rows[0]["languages"])), &c.Company.Languages); err != nil {
 		return err
+	}
+	if e.company.Shown != nil {
+		if c.Company.Own, err = e.company.Shown(ctx, db); err != nil {
+			return err
+		}
 	}
 	if c.zone, err = time.LoadLocation(c.Company.Zone); err != nil {
 		return err
@@ -295,7 +304,7 @@ func (e *Engine) Load(ctx context.Context) error {
 	parents := map[*Object]int64{}
 	for _, r := range rows {
 		o := &Object{ID: Num(r["id"]), Name: Str(r["name"]), Table: Str(r["table_name"]), Kind: Str(r["kind"]), DefaultAccess: Str(r["default_access"]),
-			Label: Str(r["label"]), Plural: Str(r["plural_label"]), Icon: Str(r["icon"]), Custom: Num(r["is_custom"]) == 1, RemovedAt: Str(r["removed_at"]),
+			Label: Str(r["label"]), Plural: Str(r["plural_label"]), Icon: Str(r["icon"]), Custom: Num(r["is_custom"]) == 1, RemovedAt: Str(r["removed_at"]), defined: Str(r["defined"]),
 			byName: map[string]*Field{}, Fields: []*Field{}}
 		o.base, parents[o] = c.ByID[Num(r["base_id"])], Num(r["parent_field_id"])
 		c.Objects, c.ByName[o.Name], c.ByID[o.ID] = append(c.Objects, o), o, o
@@ -479,6 +488,8 @@ func (e *Engine) Load(ctx context.Context) error {
 		p := c.Pipelines[len(c.Pipelines)-1]
 		s := &Stage{ID: Num(r["stage_id"]), Name: Str(r["stage"]), Category: Str(r["category"]), Forecast: Str(r["forecast_category"]),
 			Guidance: Str(r["guidance"]), Color: Str(r["color"]), Active: Num(r["stage_active"]) == 1, StallDays: Num(r["stall_days"]), Pipeline: p}
+		s.kind = e.stageKinds[s.Category]
+		s.Over = s.kind.Over
 		if prob, ok := r["probability"].(int64); ok {
 			s.Probability = &prob
 		}
@@ -553,6 +564,9 @@ func (e *Engine) Load(ctx context.Context) error {
 		o.Rules = append(o.Rules, ru)
 	}
 
+	for _, role := range e.roles {
+		c.roles = append(c.roles, role.Name)
+	}
 	if err := c.loadAccess(ctx, db); err != nil {
 		return err
 	}

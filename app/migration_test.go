@@ -2,12 +2,18 @@ package app
 
 import (
 	"database/sql"
+	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
+
+	"llocal.app/kit"
+
+	shared "github.com/llocal-app/crm/base/sql"
 )
 
 // The migrations and docs/SCHEMA.md cannot drift. Applied in order to an empty file, as the kit
@@ -84,6 +90,14 @@ func TestMigrationsAreTheDocument(t *testing.T) {
 		}
 		return out
 	}
+	missing, err := shared.Missing(made)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, what := range missing {
+		t.Errorf("the shared tables: %s", what)
+	}
+
 	want, got := schema(said), schema(made)
 	for name, ddl := range want {
 		if got[name] != ddl {
@@ -117,5 +131,56 @@ func TestMigrationsAreTheDocument(t *testing.T) {
 	for _, o := range column(t, made, `SELECT name FROM _object o WHERE kind = 'record'
 		AND (SELECT count(*) FROM _field f WHERE f.is_name = 1 AND f.object_id IN (o.id, o.base_id)) <> 1`) {
 		t.Errorf("%s has no one name field", o)
+	}
+}
+
+func counts(t *testing.T, db *sql.DB) map[string]int {
+	out := map[string]int{}
+	for _, table := range column(t, db, `SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE '%search%' AND name <> '_migrations'`) {
+		out[table] = count(t, db, fmt.Sprintf(`SELECT count(*) FROM %q`, table))
+	}
+	return out
+}
+
+func TestTheSharedTablesOpenInPlace(t *testing.T) {
+	root, _ := os.Getwd()
+	before := t.TempDir()
+	entries, _ := os.ReadDir(root)
+	for _, entry := range entries {
+		if entry.Name() != "db" {
+			os.Symlink(filepath.Join(root, entry.Name()), filepath.Join(before, entry.Name()))
+		}
+	}
+	os.MkdirAll(filepath.Join(before, "db/migrations"), 0o755)
+	files, _ := filepath.Glob("db/migrations/*.sql")
+	for _, file := range files {
+		if filepath.Base(file) < "082" {
+			os.Symlink(filepath.Join(root, file), filepath.Join(before, file))
+		}
+	}
+	newest := migrated
+	migrated = nil
+	t.Chdir(before)
+	c := start(t)
+	migrated = newest
+	c.roster(ana, ben)
+	c.get(ana, "POST", "/api/setup/sample", nil)
+	c.drain()
+	had := counts(t, c.DB)
+
+	t.Chdir(root)
+	app := kit.New()
+	defer app.DB.Close()
+	if had["record"] < 73 || !maps.Equal(had, counts(t, app.DB)) {
+		t.Errorf("rows before %v\nand after %v", had, counts(t, app.DB))
+	}
+	if sound := column(t, app.DB, `PRAGMA integrity_check`); sound[0] != "ok" {
+		t.Error(sound)
+	}
+	if broken := column(t, app.DB, `SELECT "table" FROM pragma_foreign_key_check`); len(broken) > 0 {
+		t.Error(broken)
+	}
+	if missing, err := shared.Missing(app.DB); err != nil || len(missing) > 0 {
+		t.Error(missing, err)
 	}
 }

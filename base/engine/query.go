@@ -668,12 +668,16 @@ func (e *Engine) Prepare(c *Catalog, v *Viewer, q *Query) (*Select, error) {
 	return s, nil
 }
 
-func (e *Engine) noScope() error {
+func (e *Engine) scopes() []string {
 	scopes := []string{"all", "mine", "my_teams", "recent"}
 	if e.talk.Waiting != nil {
 		scopes = append(scopes, "waiting")
 	}
-	return Refusing(400, i18n.T("query.scopes", "A list is of {scopes}.", "scopes", either(scopes)))
+	return scopes
+}
+
+func (e *Engine) noScope() error {
+	return Refusing(400, i18n.T("query.scopes", "A list is of {scopes}.", "scopes", either(e.scopes())))
 }
 
 const unindexed = "r.object_id NOT IN (SELECT CAST(about AS INTEGER) FROM job WHERE kind = 'reindex')"
@@ -1316,7 +1320,7 @@ func overLast(c *Catalog) string {
 	over := map[string][]int64{}
 	for _, p := range c.Pipelines {
 		for _, st := range p.Stages {
-			if slices.Contains([]string{"won", "lost", "solved", "closed"}, st.Category) {
+			if st.Over {
 				over[p.Object] = append(over[p.Object], st.ID)
 			}
 		}
@@ -1324,7 +1328,7 @@ func overLast(c *Catalog) string {
 	var whens []string
 	for name, ids := range over {
 		o := c.ByName[name]
-		if f := o.byName["stage_id"]; f != nil && !o.unregistered() {
+		if f := StageOf(o); f != nil && !o.unregistered() {
 			whens = append(whens, fmt.Sprintf("WHEN %d THEN (SELECT %s FROM %s WHERE id = r.id) IN (%s)", o.ID, Ident(f.Column), Ident(o.Table), Ints(ids)))
 		}
 	}

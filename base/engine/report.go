@@ -132,8 +132,6 @@ const (
 	sampleOf     = 2000
 )
 
-const ratingField = 1719
-
 var ages = []string{"Today", "1 to 3 days", "4 to 7 days", "8 to 30 days", "Over 30 days"}
 
 type plan struct {
@@ -402,7 +400,7 @@ func (p *plan) narrow(s *Select) error {
 			ends := []int64{0}
 			for _, pl := range p.c.Pipelines {
 				for _, st := range pl.Stages {
-					if st.Category == "won" || st.Category == "lost" || st.Category == "closed" {
+					if st.kind.Ended {
 						ends = append(ends, st.ID)
 					}
 				}
@@ -518,7 +516,7 @@ func (p *plan) passed() [][]*Stage {
 		}
 		var on []*Stage
 		for _, st := range pl.Stages {
-			if st.Active && st.Category != "lost" && st.Category != "closed" {
+			if st.Active && !st.kind.Aside {
 				on = append(on, st)
 			}
 		}
@@ -1028,12 +1026,6 @@ func (p *plan) key(g *grouping, value any, said string) Key {
 			if pv.Value == value {
 				k.Label, k.Tone, k.Color = pv.Label, pv.Meaning, pv.Color
 			}
-		}
-		if g.f.Name == "forecast_category" && value == "closed" {
-			k.Tone = "won"
-		}
-		if g.f.ID == ratingField {
-			k.Tone = strings.ToLower(fmt.Sprint(value))
 		}
 	case g.kind == "checkbox":
 		k.Label = map[bool]string{true: "Yes", false: "No"}[value == true]

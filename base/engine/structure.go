@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/llocal-app/crm/base/define"
 	"github.com/llocal-app/crm/base/i18n"
 )
 
@@ -68,6 +69,7 @@ var (
 
 	CustomName = regexp.MustCompile(`^[a-z][a-z0-9]*(_[a-z0-9]+)*__c$`)
 	notName    = regexp.MustCompile(`[^a-z0-9]+`)
+	layouts    = []string{"table", "board"}
 	columnType = map[string]string{"text": "TEXT", "long_text": "TEXT", "rich_text": "TEXT", "number": "REAL", "currency": "INTEGER", "percent": "REAL",
 		"date": "TEXT", "datetime": "TEXT", "checkbox": "INTEGER NOT NULL DEFAULT 0", "picklist": "TEXT", "multi_picklist": "TEXT", "email": "TEXT",
 		"phone": "TEXT", "url": "TEXT", "lookup": "INTEGER", "stage": "INTEGER", "auto_number": "TEXT", "rollup": "REAL"}
@@ -193,6 +195,14 @@ func run(ctx context.Context, tx *sql.Tx, statements ...string) error {
 	return nil
 }
 
+func (e *Engine) tabGroups() []string {
+	var groups []string
+	for _, tabs := range e.tabs {
+		groups = append(groups, tabs.Group)
+	}
+	return groups
+}
+
 func (e *Engine) MakeObject(ctx context.Context, v *Viewer, spec ObjectSpec) (*Object, error) {
 	name, err := named(spec.Name, spec.Label)
 	if err != nil {
@@ -207,8 +217,8 @@ func (e *Engine) MakeObject(ctx context.Context, v *Viewer, spec ObjectSpec) (*O
 			return "", Refusing(400, i18n.T("object.taken", "There is already an object called {name}.", "name", name))
 		case !slices.Contains([]string{"edit", "read", "private"}, access):
 			return "", Refusing(400, i18n.T("object.access", "An object's records are open to edit, to read, or private."))
-		case spec.Tab != "" && spec.Tab != "sales" && spec.Tab != "service":
-			return "", Refusing(400, i18n.T("object.tab", "A tab is in sales or in service."))
+		case spec.Tab != "" && !slices.Contains(e.tabGroups(), spec.Tab):
+			return "", Refusing(400, i18n.T("object.tab", "A tab is in {groups}.", "groups", either(e.tabGroups())))
 		}
 		if err := c.objectLabelFree(spec.Label, cmp.Or(spec.Plural, spec.Label+"s"), nil); err != nil {
 			return "", err
@@ -237,7 +247,7 @@ func (e *Engine) MakeObject(ctx context.Context, v *Viewer, spec ObjectSpec) (*O
 		if spec.Tab != "" {
 			tab = fmt.Sprintf(`INSERT INTO _tab (app, object_id, position) SELECT '%s', %d, coalesce(max(position), 0) + 1 FROM _tab WHERE app = '%[1]s'`, spec.Tab, id)
 		}
-		return name, run(ctx, tx,
+		if err := run(ctx, tx,
 			fmt.Sprintf(`CREATE TABLE %s (id INTEGER PRIMARY KEY REFERENCES record(id) ON DELETE CASCADE, name TEXT) STRICT`, Ident(name)),
 			fmt.Sprintf(`CREATE TRIGGER %s AFTER DELETE ON %s BEGIN DELETE FROM record WHERE id = OLD.id; END`, Ident(name+"_gone"), Ident(name)),
 			strings.Join(indexes(name, "name", false, required == 0), ""),
@@ -245,8 +255,14 @@ func (e *Engine) MakeObject(ctx context.Context, v *Viewer, spec ObjectSpec) (*O
 			fmt.Sprintf(`INSERT INTO _section_field (section_id, field_id, position) SELECT last_insert_rowid(), column1, column2 FROM (VALUES (%d, 1), (%d, 2))`, field, owner),
 			fmt.Sprintf(`INSERT INTO _list_view (object_id, name, scope, columns, position, is_standard) VALUES
 				(%[1]d, 'All', 'all', '%[2]s', 1, 1), (%[1]d, 'Mine', 'mine', '%[2]s', 2, 1), (%[1]d, 'Recently viewed', 'recent', '%[2]s', 3, 1)`, id, columns),
-			fmt.Sprintf(`INSERT INTO object_access (role, object_id, can_create, can_read, can_edit, can_delete) VALUES
-				('manager', %[1]d, 1, 1, 1, 1), ('sales', %[1]d, 1, 1, 1, 0), ('support', %[1]d, 1, 1, 1, 0), ('viewer', %[1]d, 0, 1, 0, 0)`, id), tab)
+			tab); err != nil {
+			return "", err
+		}
+		may := settled{Object: define.Object{Name: name, May: map[string]string{}}}
+		for _, role := range e.roles {
+			may.May[role.Name] = role.May
+		}
+		return name, carry(ctx, tx, nil, accessFacts(may))
 	})
 	return e.Catalog().ByName[name], err
 }
@@ -915,52 +931,25 @@ func (e *Engine) SaveView(ctx context.Context, v *Viewer, object string, view Vi
 	if _, err := e.ListSQL(c, v, Query{Object: object, Fields: view.Columns, Filters: view.Filters, Sort: view.Sort, Scope: view.Scope}); err != nil {
 		return 0, err
 	}
-	type filter struct {
-		Field any    `json:"field"`
-		Op    string `json:"op"`
-		Value any    `json:"value"`
+	row, err := c.viewRow(o, view)
+	if err != nil {
+		return 0, err
 	}
-	type sorted struct {
-		Field any  `json:"field"`
-		Desc  bool `json:"desc"`
-	}
-	filters, columns, sorts := []filter{}, []any{}, []sorted{}
-	for _, f := range view.Filters {
-		ids, _ := c.idsOf(o, f.Field)
-		filters = append(filters, filter{ids, f.Op, f.Value})
-	}
-	for _, col := range view.Columns {
-		ids, _ := c.idsOf(o, col)
-		columns = append(columns, ids)
-	}
-	for _, s := range view.Sort {
-		path, desc := strings.CutPrefix(s, "-")
-		ids, _ := c.idsOf(o, path)
-		sorts = append(sorts, sorted{ids, desc})
-	}
-	var board, user any
-	if f := o.byName[view.Board]; view.Layout == "board" && (f == nil || f.Type != "stage" && f.As() != "picklist") {
-		return 0, Refusing(400, i18n.T("view.board", "A board's columns are a stage or a picklist: say which in board_field."))
-	} else if view.Layout == "board" {
-		board = f.ID
-	}
+	var user any
 	if view.Mine {
 		user = v.ID
 	}
-	fj, _ := json.Marshal(filters)
-	cj, _ := json.Marshal(columns)
-	sj, _ := json.Marshal(sorts)
 	e.SettingUp.Lock()
 	defer e.SettingUp.Unlock()
 	id := view.ID
 	if id == 0 {
-		err = e.db.QueryRowContext(ctx, `INSERT INTO _list_view (object_id, name, user_id, scope, filters, columns, sort, layout, board_field_id, position, created_at, updated_at)
-			SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, coalesce(max(position), 0) + 1, ?10, ?10 FROM _list_view WHERE object_id = ?1 RETURNING id`,
-			o.ID, view.Name, user, cmp.Or(view.Scope, "all"), string(fj), string(cj), string(sj), cmp.Or(view.Layout, "table"), board, e.Stamp()).Scan(&id)
+		err = e.db.QueryRowContext(ctx, `INSERT INTO _list_view (name, scope, filters, columns, sort, layout, board_field_id, object_id, user_id, position, created_at, updated_at)
+			SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, coalesce(max(position), 0) + 1, ?10, ?10 FROM _list_view WHERE object_id = ?8 RETURNING id`,
+			append(row, o.ID, user, e.Stamp())...).Scan(&id)
 	} else {
 		err = e.db.QueryRowContext(ctx, `UPDATE _list_view SET name = ?, scope = ?, filters = ?, columns = ?, sort = ?, layout = ?, board_field_id = ?, updated_at = ?
 			WHERE id = ? AND object_id = ? AND (user_id = ? OR user_id IS NULL AND ?) RETURNING id`,
-			view.Name, cmp.Or(view.Scope, "all"), string(fj), string(cj), string(sj), cmp.Or(view.Layout, "table"), board, e.Stamp(), id, o.ID, v.ID, v.Admin).Scan(&id)
+			append(row, e.Stamp(), id, o.ID, v.ID, v.Admin)...).Scan(&id)
 	}
 	if err == sql.ErrNoRows {
 		return 0, Refusing(404, i18n.T("view.none", "There's no such view of yours."))
@@ -973,6 +962,56 @@ func (e *Engine) SaveView(ctx context.Context, v *Viewer, object string, view Vi
 	}
 	e.Changed(Event{Object: "catalog"})
 	return id, nil
+}
+
+func (c *Catalog) viewRow(o *Object, view View) ([]any, error) {
+	type filter struct {
+		Field any    `json:"field"`
+		Op    string `json:"op"`
+		Value any    `json:"value"`
+	}
+	type sorted struct {
+		Field any  `json:"field"`
+		Desc  bool `json:"desc"`
+	}
+	filters, columns, sorts := []filter{}, []any{}, []sorted{}
+	for _, f := range view.Filters {
+		ids, err := c.idsOf(o, f.Field)
+		if err != nil {
+			return nil, err
+		}
+		filters = append(filters, filter{ids, f.Op, f.Value})
+	}
+	for _, col := range view.Columns {
+		ids, err := c.idsOf(o, col)
+		if err != nil {
+			return nil, err
+		}
+		columns = append(columns, ids)
+	}
+	for _, s := range view.Sort {
+		path, desc := strings.CutPrefix(s, "-")
+		ids, err := c.idsOf(o, path)
+		if err != nil {
+			return nil, err
+		}
+		sorts = append(sorts, sorted{ids, desc})
+	}
+	var board any
+	switch layout := cmp.Or(view.Layout, "table"); {
+	case !slices.Contains(layouts, layout):
+		return nil, Refusing(400, i18n.T("view.layout", "A list is drawn as {layouts}.", "layouts", either(layouts)))
+	case layout == "board":
+		f := o.byName[view.Board]
+		if f == nil || f.Type != "stage" && f.As() != "picklist" {
+			return nil, Refusing(400, i18n.T("view.board", "A board's columns are a stage or a picklist: say which in board_field."))
+		}
+		board = f.ID
+	}
+	fj, _ := json.Marshal(filters)
+	cj, _ := json.Marshal(columns)
+	sj, _ := json.Marshal(sorts)
+	return []any{view.Name, cmp.Or(view.Scope, "all"), string(fj), string(cj), string(sj), cmp.Or(view.Layout, "table"), board}, nil
 }
 
 func (e *Engine) DeleteView(ctx context.Context, v *Viewer, id int64) error {
@@ -995,6 +1034,17 @@ func (e *Engine) DeleteView(ctx context.Context, v *Viewer, id int64) error {
 	return nil
 }
 
+func (f *Field) columnType() string {
+	as := f.As()
+	switch {
+	case f.Rollup != nil && (f.Rollup.Fn == "count" || f.Rollup.Fn == "sum" && as == "currency"):
+		return "INTEGER"
+	case f.Rollup != nil && strings.HasPrefix(as, "date"):
+		return "TEXT"
+	}
+	return columnType[f.Type]
+}
+
 func (e *Engine) Reconcile(ctx context.Context) (int, error) {
 	c := e.Catalog()
 	have := map[string]bool{}
@@ -1007,37 +1057,42 @@ func (e *Engine) Reconcile(ctx context.Context) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	var ddl []string
+	ours := func(o *Object) bool {
+		return o.Custom || slices.ContainsFunc(e.objects, func(d define.Object) bool { return d.Name == o.Name })
+	}
+	made := map[*Object][]string{}
+	var tables, triggers, columns, indexed []string
 	var index []int64
+	for _, id := range slices.Sorted(maps.Keys(c.FieldByID)) {
+		f, o := c.FieldByID[id], c.FieldByID[id].Object
+		if f.Column == "" || f.RemovedAt != "" || o.RemovedAt != "" || !f.Custom && !ours(o) || !o.Stored() && o.Kind != "base" {
+			continue
+		}
+		column := Ident(f.Column) + " " + f.columnType()
+		if !have[o.Table] {
+			made[o] = append(made[o], column)
+			indexed = append(indexed, indexes(o.Table, f.Column, f.Type == "lookup" || f.Indexed || f.IsName, f.Unique)...)
+			continue
+		}
+		if !have[o.Table+"."+f.Column] {
+			columns = append(columns, fmt.Sprintf(`ALTER TABLE %s ADD COLUMN %s`, Ident(o.Table), column))
+		}
+		if (f.Type == "lookup" || f.Indexed) && !have[o.Table+"__"+f.Column] || (f.Unique && !have[o.Table+"__"+f.Column+"__u"]) {
+			index = append(index, id)
+		}
+	}
 	for _, o := range c.Objects {
 		if !o.Stored() || o.base != nil || o.RemovedAt != "" {
 			continue
 		}
-		if o.Custom && !have[o.Table] {
-			ddl = append(ddl, fmt.Sprintf(`CREATE TABLE %s (id INTEGER PRIMARY KEY REFERENCES record(id) ON DELETE CASCADE) STRICT`, Ident(o.Table)))
+		if ours(o) && !have[o.Table] {
+			tables = append(tables, fmt.Sprintf(`CREATE TABLE %s (%s) STRICT`, Ident(o.Table), strings.Join(append([]string{"id INTEGER PRIMARY KEY REFERENCES record(id) ON DELETE CASCADE"}, made[o]...), ", ")))
 		}
 		if !have[o.Table+"_gone"] {
-			ddl = append(ddl, fmt.Sprintf(`CREATE TRIGGER %s AFTER DELETE ON %s BEGIN DELETE FROM record WHERE id = OLD.id; END`, Ident(o.Table+"_gone"), Ident(o.Table)))
+			triggers = append(triggers, fmt.Sprintf(`CREATE TRIGGER %s AFTER DELETE ON %s BEGIN DELETE FROM record WHERE id = OLD.id; END`, Ident(o.Table+"_gone"), Ident(o.Table)))
 		}
 	}
-	for _, id := range slices.Sorted(maps.Keys(c.FieldByID)) {
-		f := c.FieldByID[id]
-		if f.Column == "" || f.RemovedAt != "" || f.Object.RemovedAt != "" || !f.Custom && !f.Object.Custom {
-			continue
-		}
-		if !have[f.Object.Table+"."+f.Column] {
-			kind := columnType[f.Type]
-			if as := f.As(); f.Rollup != nil && (f.Rollup.Fn == "count" || f.Rollup.Fn == "sum" && as == "currency") {
-				kind = "INTEGER"
-			} else if f.Rollup != nil && strings.HasPrefix(as, "date") {
-				kind = "TEXT"
-			}
-			ddl = append(ddl, fmt.Sprintf(`ALTER TABLE %s ADD COLUMN %s %s`, Ident(f.Object.Table), Ident(f.Column), kind))
-		}
-		if (f.Type == "lookup" || f.Indexed) && !have[f.Object.Table+"__"+f.Column] || (f.Unique && !have[f.Object.Table+"__"+f.Column+"__u"]) {
-			index = append(index, id)
-		}
-	}
+	ddl := slices.Concat(tables, triggers, columns, indexed)
 	var purge int
 	e.db.QueryRowContext(ctx, `SELECT 1 FROM job WHERE kind = 'purge_bin'`).Scan(&purge)
 	if len(ddl) == 0 && len(index) == 0 && purge == 1 {

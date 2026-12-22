@@ -22,7 +22,8 @@ type Engine struct {
 
 func (e *Engine) Register(b *base.Engine) {
 	e.Engine = b
-	for _, part := range []func(){e.activities, e.talks, e.people, e.services, e.mails, e.chats, e.quotes, e.agents, e.systems, e.alderwood} {
+	e.Define(shape)
+	for _, part := range []func(){e.activities, e.talks, e.people, e.services, e.mails, e.chats, e.quotes, e.papers, e.agents, e.systems, e.alderwood} {
 		part()
 	}
 }
