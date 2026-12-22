@@ -64,7 +64,7 @@ Google, Slack and Zoom have run on real accounts. Microsoft 365 is built and has
 - [docs/MOVING.md](docs/MOVING.md) and [docs/IMPORT.md](docs/IMPORT.md): moving in, and the bundle format
 - [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md): webhooks, addresses in and the API
 - [docs/integrations/](docs/integrations): Google, Microsoft, Slack and Zoom
-- [docs/SCHEMA.md](docs/SCHEMA.md), [docs/FORMULAS.md](docs/FORMULAS.md), [docs/DESIGN-CRM.md](docs/DESIGN-CRM.md), [docs/LANGUAGES.md](docs/LANGUAGES.md): the data, the formula language, the screens, the words
+- [docs/SCHEMA.md](docs/SCHEMA.md), [base/formula/FORMULAS.md](base/formula/FORMULAS.md), [docs/DESIGN-CRM.md](docs/DESIGN-CRM.md), [docs/LANGUAGES.md](docs/LANGUAGES.md): the data, the formula language, the screens, the words
 - [AGENTS.md](AGENTS.md): how the code is laid out and built. [CONTRIBUTING.md](CONTRIBUTING.md). [SECURITY.md](SECURITY.md)
 
 ## License

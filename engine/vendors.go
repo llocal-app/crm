@@ -10,7 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/llocal-app/crm/bundle"
+	"github.com/llocal-app/crm/base/bundle"
+	"github.com/llocal-app/crm/dataexport"
 )
 
 var zendeskHost = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}\.zendesk\.com$`)
@@ -49,7 +50,7 @@ func (e *Engine) systems() {
 			return 0
 		},
 		Export: "Salesforce’s Data Export",
-		Read:   func(r io.ReaderAt, size int64) (bundle.Source, error) { return bundle.SalesforceExport(r, size) },
+		Read:   func(r io.ReaderAt, size int64) (bundle.Source, error) { return dataexport.Read(r, size) },
 		Org: func(file string) string {
 			if org := exportOrg.FindStringSubmatch(file); org != nil {
 				return org[1]

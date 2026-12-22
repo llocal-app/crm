@@ -289,7 +289,7 @@ One row per field. `type` is one of:
 | `lookup` | `INTEGER` | `lookup_object_id` says at what: an object, `person` (a lead or a contact), `record` (any record at all), `user` or `team`. `on_delete` says what happens to this record when that one is deleted |
 | `stage` | `INTEGER` | a [stage](#pipeline-and-stage) of one of the object's pipelines. Shown as Path and as a board's columns; in a formula it reads as the stage's name |
 | `auto_number` | `TEXT` | `format` (`Q-{00000}`) and `next_number`. Unique |
-| `formula` | none | worked out when read, from `formula` (see `FORMULAS.md`); `formula_type` is what it returns |
+| `formula` | none | worked out when read, from `formula` (see `base/formula/FORMULAS.md`); `formula_type` is what it returns |
 | `rollup` | `REAL`, or `INTEGER` for a count or a sum of currency | kept current when a child is written, goes to the bin or comes back, and when a roll-up it sums changes: `rollup_fn` over `rollup_field_id` of the `rollup_object_id` records whose `rollup_lookup_id` points here and that pass `rollup_filter`. Beside a checkbox named `has_manual_<its name>` it may be typed over: typed, the checkbox is set and it no longer follows its records; blanked, it does again |
 
 ```sql
@@ -376,7 +376,7 @@ CREATE UNIQUE INDEX _field_is_name ON _field (object_id) WHERE is_name = 1;
   holds the ones that do not, and is looked up among the fields the object has, so a lead's
   alias and a contact's never meet. Import uses the same names to suggest a mapping, and
   gives the alias to a custom field it makes for a source's standard one (`Fax`,
-  `OtherStreet`). `FORMULAS.md` lists the standard aliases.
+  `OtherStreet`). `base/formula/FORMULAS.md` lists the standard aliases.
 - **`converts_to_id`.** What Convert carries from a lead: its Industry to the new account's,
   a custom "Product interest" to the opportunity's field of that name. Import sets it from
   the source's own lead mapping.
@@ -4774,7 +4774,7 @@ connection's settings in its connection string; migrations run with foreign keys
 they say `-- kit: foreign_keys=on`, and after one that rebuilds tables only the tables named
 by `-- kit: foreign_key_check=..` are checked, not the whole file; `SQLITE_TMPDIR` set to the
 data folder's emptied `tmp` before the file opens; connections opened with the SQLite driver
-an app registers functions on, so the formula language's functions (`FORMULAS.md`) reach every
+an app registers functions on, so the formula language's functions (`base/formula/FORMULAS.md`) reach every
 one, a roll-up's filter worked out inside a write included; a statement whose request is cut
 off stopped and its connection left as it was found; and the people and groups kept as
 [kept by the kit](#kept-by-the-kit) says. A later migration of the CRM's that adds or

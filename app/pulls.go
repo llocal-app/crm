@@ -14,7 +14,7 @@ import (
 
 	"llocal.app/kit"
 
-	"github.com/llocal-app/crm/bundle"
+	"github.com/llocal-app/crm/base/bundle"
 	"github.com/llocal-app/crm/engine"
 )
 

@@ -23,7 +23,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/llocal-app/crm/i18n"
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 // Addresses outside that a flow calls with JSON, each signed with a secret shown once to the

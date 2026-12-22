@@ -12,7 +12,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/llocal-app/crm/bundle"
+	"github.com/llocal-app/crm/base/bundle"
 )
 
 // Mapping is how a source's objects, fields, values, stages and people become the CRM's,

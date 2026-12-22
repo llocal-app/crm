@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/llocal-app/crm/i18n"
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 // Keys for machines: an Admin makes one for a named machine (Zapier, a warehouse system, a

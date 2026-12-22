@@ -19,7 +19,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/llocal-app/crm/bundle"
+	"github.com/llocal-app/crm/base/bundle"
 )
 
 // The move. Every way in (a bundle, a spreadsheet, and later a pull from another system) is

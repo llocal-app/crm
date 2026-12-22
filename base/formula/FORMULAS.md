@@ -1,7 +1,7 @@
 # Formulas
 
 One small language, used wherever the CRM needs something worked out or decided from a
-record. This document is its whole specification: the package `formula/` is built from it
+record. This document is its whole specification: this package is built from it
 and from nothing else.
 
 | Where | The formula gives | Stored in | "Before" | `$User` |
@@ -391,7 +391,7 @@ field; a formula field is hidden from a role like any other.
 
 ### The package
 
-`formula/` in this repository, package `formula`. It imports only the standard library (its
+`base/formula/` in this repository, package `formula`. It imports only the standard library (its
 tests also use the kit's SQLite driver). It knows nothing of the database: the engine tells
 it what fields there are, hands it stored values, and says what SQL stands for each.
 

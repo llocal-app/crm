@@ -76,7 +76,7 @@ func (r *flowRun) blame(c *Catalog, refusal *Error) string {
 
 func (e *Engine) automation() {
 	e.jobs["flow_run"], e.jobs["flow_clock"], e.jobs["delivery"] = e.runJob, e.clock, e.redeliver
-	e.steps()
+	e.baseSteps()
 	e.Repeat("trim_runs", e.TrimRuns, e.Tonight)
 }
 

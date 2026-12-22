@@ -10,7 +10,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/llocal-app/crm/bundle"
+	"github.com/llocal-app/crm/base/bundle"
 )
 
 // How the CRM is set up moves with its records: each table of setup is a part of the bundle,

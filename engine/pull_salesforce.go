@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/llocal-app/crm/bundle"
+	"github.com/llocal-app/crm/base/bundle"
 )
 
 // salesforce pulls an org by its REST and Bulk 2.0 APIs, as the run-as user of the org's own

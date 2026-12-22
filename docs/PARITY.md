@@ -311,10 +311,10 @@ file in `web/e2e/`.
 | Record locked while it waits | S | Done | `TestApprovals`: edit, delete, bulk, merge and other flows refused |
 | Approver by role or by the asker's manager | S | Partly | a person, the owner, the owner's manager (a Manager who shares a team with them; with none, the run says so) or a team; not by role (`TestAnAskGoesToTheOwnersManager`) |
 | Validation rules by formula | S H | Done | `TestRulesAndDefaults`. Tried on a real record before saving |
-| Conditions written with AND, OR and NOT as words, as in Salesforce's condition logic | S | Done | `formula/`; `TestSpelledOperators`. A refusal says what may come where it stopped; the box offers the functions and joins a press each |
+| Conditions written with AND, OR and NOT as words, as in Salesforce's condition logic | S | Done | `base/formula/`; `TestSpelledOperators`. A refusal says what may come where it stopped; the box offers the functions and joins a press each |
 | Conditions built by pressing: a field, a test, a value, joined by and or or | S H | Done | a flow's If and a rule's condition (`setup-condition.ts`); the formula box stays a press away and either way saves the same formula (`firstday2-setup.spec`) |
 | Where a rule's message shows, said before saving | S | Done | the fields it asks about offered as chips; `firstday.spec` |
-| Formula fields | S H | Done | `formula/`; `TestFormulaFields` |
+| Formula fields | S H | Done | `base/formula/`; `TestFormulaFields` |
 | Roll-up fields | S H | Done | `TestRollUpsFollowWhatGoesWithARecord`. Over any lookup; no average |
 | Versions of a flow | S | Done | `TestAFlowIsCheckedWhenSaved` |
 | A run's steps, and retry | S Z H | Done | `engine/flowruns.go`; `setup-b-flows.spec`. Kept 30 days |
@@ -424,7 +424,7 @@ file in `web/e2e/`.
 
 | Line | From | Mark | Where, and how it differs |
 |---|---|---|---|
-| CSV import with mapping | S Z H | Done | `bundle/sheet.go`; `TestACSVIsASheet`, `import.spec` |
+| CSV import with mapping | S Z H | Done | `base/bundle/sheet.go`; `TestACSVIsASheet`, `import.spec` |
 | Excel import | S H | Done | `TestAnXLSXIsSheets` |
 | Update what exists instead of adding | S Z H | Partly | by email, exact name or the source's id; no chosen match field. A row that is one earlier in the same file again is counted and named as that, never as an update of what was here (`TestARowTwiceInAFileIsSaidSo`). A file's id column is said to be kept as each record's id there, not left out (`TestAnIdColumnIsSaidToBeKept`) |
 | What was here is safe: fill only what is empty, or replace, chosen on the map | S | Done | `engine/load.go` `change`; `TestASheetLeavesWhatIsHereAsItWas`, `TestReplacingIsChosen`, `import.spec`. Asked on Map for each object with records here already (Data Loader's update has no such choice: it overwrites); the trial and the check list each record already here that would change, or changed, with what it had and what it has |

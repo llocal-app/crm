@@ -3,7 +3,7 @@ package engine
 import (
 	"context"
 
-	"github.com/llocal-app/crm/bundle"
+	"github.com/llocal-app/crm/base/bundle"
 )
 
 // Landing is what the app says of an object whose rows a move brings, beside its fields.

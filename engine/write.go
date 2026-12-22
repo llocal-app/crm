@@ -10,7 +10,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/llocal-app/crm/i18n"
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 // Change is one record being made or changed, as a step registered with Before sees it.

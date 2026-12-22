@@ -16,7 +16,7 @@ import (
 )
 
 // catalog is the CRM's catalog as far as the tests need it: the objects of the document's
-// examples, with the standard formula fields read from docs/FORMULAS.md itself.
+// examples, with the standard formula fields read from FORMULAS.md itself.
 type catalog map[string][]Field
 
 func (c catalog) Fields(object string) []Field { return c[object] }
@@ -89,7 +89,7 @@ var testCatalog = func() catalog {
 }()
 
 var docOnce = sync.OnceValue(func() string {
-	b, err := os.ReadFile("../docs/FORMULAS.md")
+	b, err := os.ReadFile("FORMULAS.md")
 	if err != nil {
 		panic(err)
 	}

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/llocal-app/crm/bundle"
+	"github.com/llocal-app/crm/base/bundle"
 )
 
 // Vendor is a system people move here from: pulled from, or by the file it exports itself.

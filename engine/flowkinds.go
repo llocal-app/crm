@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/llocal-app/crm/formula"
+	"github.com/llocal-app/crm/base/formula"
 )
 
 // StepKind is one thing a step of a flow does.

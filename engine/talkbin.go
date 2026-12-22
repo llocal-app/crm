@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/llocal-app/crm/i18n"
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 // What is written on a timeline and deleted waits in the Recycle Bin for 30 days, as a

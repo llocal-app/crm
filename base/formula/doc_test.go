@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// Every example in docs/FORMULAS.md's "The examples" is worked out both ways on the sample records
+// Every example in FORMULAS.md's "The examples" is worked out both ways on the sample records
 // and must come to what the document says, so the document and the code cannot drift.
 func TestDocumentExamples(t *testing.T) {
 	doc := readDoc()

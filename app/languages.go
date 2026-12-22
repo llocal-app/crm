@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"net/url"
 
+	"github.com/llocal-app/crm/base/i18n"
 	"github.com/llocal-app/crm/engine"
-	"github.com/llocal-app/crm/i18n"
 )
 
 // lang is the language a person reads the CRM in: their own choice, else their browser's

@@ -10,11 +10,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/llocal-app/crm/formula"
-	"github.com/llocal-app/crm/i18n"
+	"github.com/llocal-app/crm/base/formula"
+	"github.com/llocal-app/crm/base/i18n"
 )
 
-func (e *Engine) steps() {
+func (e *Engine) baseSteps() {
 	e.Step("set", StepKind{Check: checkSet, Do: doSet})
 	e.Step("create", StepKind{Check: checkCreate, Do: doCreate})
 	e.Step("tell", StepKind{Check: checkTell, Do: doTell})

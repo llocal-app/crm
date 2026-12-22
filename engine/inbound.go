@@ -20,7 +20,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/llocal-app/crm/i18n"
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 // Addresses that take data in: an Admin makes one for an object, and anything outside (a

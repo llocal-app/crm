@@ -21,7 +21,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/llocal-app/crm/i18n"
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 // Mail, at a seam. A mailbox is a row with its address, whose it is (a person's, or a support

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/llocal-app/crm/i18n"
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 // Approvals: a flow's Ask. While a record has one pending, every write that changes it is

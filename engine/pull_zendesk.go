@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/llocal-app/crm/bundle"
+	"github.com/llocal-app/crm/base/bundle"
 )
 
 // zendesk pulls an account by its incremental exports, as an OAuth client's admin by the

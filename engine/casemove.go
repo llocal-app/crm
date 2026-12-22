@@ -4,7 +4,7 @@ import (
 	"cmp"
 	"strings"
 
-	"github.com/llocal-app/crm/bundle"
+	"github.com/llocal-app/crm/base/bundle"
 )
 
 // landed is what a move says of a case beside its fields: when it was solved there, and the

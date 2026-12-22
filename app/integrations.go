@@ -17,8 +17,8 @@ import (
 	"llocal.app/kit"
 	"llocal.app/kit/identity"
 
+	"github.com/llocal-app/crm/base/i18n"
 	"github.com/llocal-app/crm/engine"
-	"github.com/llocal-app/crm/i18n"
 )
 
 // Outside systems, both ways, for whatever a company wires the CRM to: the addresses its

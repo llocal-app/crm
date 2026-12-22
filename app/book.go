@@ -15,8 +15,8 @@ import (
 
 	"llocal.app/kit"
 
+	"github.com/llocal-app/crm/base/i18n"
 	"github.com/llocal-app/crm/engine"
-	"github.com/llocal-app/crm/i18n"
 )
 
 // The open paths of mail and meetings, which llocal.json names: a booking page at

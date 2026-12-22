@@ -15,6 +15,9 @@ var integrations []byte
 //go:embed web/src/styles/fonts/figtree-latin.woff2
 var figtree []byte
 
+//go:embed i18n/*.json
+var words embed.FS
+
 func main() {
-	app.Run(app.Assets{Skills: skills, Integrations: integrations, Figtree: figtree})
+	app.Run(app.Assets{Skills: skills, Integrations: integrations, Figtree: figtree, Words: words})
 }

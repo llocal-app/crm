@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/llocal-app/crm/i18n"
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 // Slack in: the conversations with people outside the company, read by the tick as mail is,

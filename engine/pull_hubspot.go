@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/llocal-app/crm/bundle"
+	"github.com/llocal-app/crm/base/bundle"
 )
 
 // hubspot pulls an account by its CRM API, with a service key or a legacy private app's token

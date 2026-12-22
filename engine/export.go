@@ -12,7 +12,7 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/llocal-app/crm/bundle"
+	"github.com/llocal-app/crm/base/bundle"
 )
 
 // Export writes everything the company has, streamed, for an Admin: as the bundle an import

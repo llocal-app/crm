@@ -15,8 +15,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/llocal-app/crm/bundle"
-	"github.com/llocal-app/crm/i18n"
+	"github.com/llocal-app/crm/base/bundle"
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 // Rebuilding what a move left behind: the company's own agent reads a system's automations,
@@ -129,7 +129,10 @@ func (e *Engine) KeepRebuilt(ctx context.Context, v *Viewer, id int64, a bundle.
 		made = "none:by_hand"
 	} else if table := rebuildable[kind]; table != "" {
 		since := `created_at >= ?1`
-		if table == "sla_policy" || table == "_validation_rule" {
+		switch table {
+		case "flow", "report", "dashboard":
+			since += ` AND template IS NULL`
+		case "sla_policy", "_validation_rule":
 			since = `?1 IS NOT NULL`
 		}
 		var ok bool

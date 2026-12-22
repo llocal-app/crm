@@ -1,4 +1,4 @@
-// Package formula is the CRM's formula language, as docs/FORMULAS.md specifies it.
+// Package formula is the formula language, as FORMULAS.md specifies it.
 package formula
 
 import (

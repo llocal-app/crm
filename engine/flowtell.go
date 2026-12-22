@@ -3,7 +3,7 @@ package engine
 import (
 	"strings"
 
-	"github.com/llocal-app/crm/i18n"
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 // TellStep is where else a tell step says its message.

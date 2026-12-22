@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/llocal-app/crm/i18n"
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 // Demo is an app's sample data, for someone who wants to see it working before they move in: a

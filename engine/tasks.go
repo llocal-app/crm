@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/llocal-app/crm/i18n"
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 // activities are the CRM's tasks and events: what each does on a write, what a line of the bell

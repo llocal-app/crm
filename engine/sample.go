@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/llocal-app/crm/bundle"
+	"github.com/llocal-app/crm/base/bundle"
 )
 
 // The sample company, for someone who wants to see the CRM working before they move in: a

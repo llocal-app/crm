@@ -166,6 +166,9 @@ const (
 
 var objectFile = regexp.MustCompile(objectFileName)
 
+// IsObjectName says a file's name can be an object's.
+func IsObjectName(name string) bool { return objectFile.MatchString(name) }
+
 // Refusal is what is wrong with a whole bundle, in a sentence for the person who sent it.
 type Refusal struct{ Text string }
 

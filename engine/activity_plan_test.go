@@ -58,7 +58,7 @@ func seedTalk(t testing.TB, e *Engine) {
 }
 
 // What activities ask of a file the size above, pinned to the index that answers each, and
-// held under a time: a timeline's page, on a busy record and an ordinary one, as a Manager
+// held to a number of steps: a timeline's page, on a busy record and an ordinary one, as a Manager
 // and as a rep; what is next; the views of tasks; a month's calendar; the bell; and the rest.
 func TestActivityPlansOnALargeFile(t *testing.T) {
 	if testing.Short() {
@@ -108,14 +108,14 @@ func TestActivityPlansOnALargeFile(t *testing.T) {
 		page = append(page, 3*i+1)
 	}
 	_, _, items := erasing(110001)
-	const fast, busy = 10 * time.Millisecond, 60 * time.Millisecond
+	const fast, busy = 50_000, 1_000_000
 	// Each person has 2,000 tasks here, most people far fewer.
-	const views = 25 * time.Millisecond
+	const views = 100_000
 	for _, shape := range []struct {
 		name  string
 		build func() (string, []any)
 		index string
-		most  time.Duration
+		most  int // steps of SQLite
 	}{
 		{"a busy deal's timeline, as an Admin", past(ana, "opportunity", 140001, false), "conversation_link_record, item_conversation, task_what, task_who, task_account, record_link_related, event_what, field_history_record", busy},
 		{"a busy deal's timeline, as a Manager", past(manager, "opportunity", 140001, false), "conversation_link_record, item_conversation, field_history_record", busy},
@@ -153,20 +153,6 @@ func TestActivityPlansOnALargeFile(t *testing.T) {
 	} {
 		query, args := shape.build()
 		plan := e.plan(t, query, args)
-		var times []time.Duration
-		for range 15 {
-			began := time.Now()
-			rows, err := e.DB().Query(query, args...)
-			if err != nil {
-				t.Fatalf("%s: %v", shape.name, err)
-			}
-			for rows.Next() {
-			}
-			rows.Close()
-			times = append(times, time.Since(began))
-		}
-		took := median(times)
-		t.Logf("%-40s %8s  %s", shape.name, took.Round(10*time.Microsecond), strings.ReplaceAll(plan, "\n", " | "))
 		for _, index := range strings.Split(shape.index, ", ") {
 			if !strings.Contains(plan, index) {
 				t.Errorf("%s is no longer answered by %s:\n%s", shape.name, index, plan)
@@ -181,35 +167,15 @@ func TestActivityPlansOnALargeFile(t *testing.T) {
 				t.Errorf("%s reads a whole table:\n%s", shape.name, plan)
 			}
 		}
-		if took > shape.most {
-			t.Errorf("%s took %s; it is to stay under %s", shape.name, took, shape.most)
+		if steps := e.steps(t, query, args); steps > shape.most {
+			t.Errorf("%s takes %d steps of SQLite; it is to stay under %d:\n%s", shape.name, steps, shape.most, plan)
 		}
 	}
 
-	// Timelines as a person asks for them, a page and its hydration together.
-	for _, ask := range []struct {
-		object string
-		id     int64
-		v      *Viewer
-	}{{"opportunity", 140001, manager}, {"account", 1005, manager}, {"opportunity", 145002, rep}} {
-		var times []time.Duration
-		var line *Timeline
-		for range 15 {
-			began := time.Now()
-			line = must(e.Timeline(ctx, ask.v, ask.object, ask.id, nil, "", 50))(t)
-			times = append(times, time.Since(began))
-		}
-		t.Logf("a whole timeline page of %s %d: %s, %d next and %d past", ask.object, ask.id, median(times).Round(10*time.Microsecond), len(line.Next), len(line.Past))
-	}
-	// Writing a note on the busy deal: its thread, its links, the account's, its followers told.
-	var writes []time.Duration
-	for i := range 50 {
-		began := time.Now()
-		must(e.LogActivity(ctx, ana, Activity{Kind: "note", Records: []int64{140001}, Body: fmt.Sprint("A note ", i)}))(t)
-		writes = append(writes, time.Since(began))
-	}
-	t.Logf("a note written: %s", median(writes).Round(10*time.Microsecond))
-	if median(writes) > 20*time.Millisecond {
-		t.Errorf("a note took %s to write", median(writes))
+	note := within(20*time.Millisecond, func() {
+		must(e.LogActivity(ctx, ana, Activity{Kind: "note", Records: []int64{140001}, Body: "A note"}))(t)
+	})
+	if note > 20*time.Millisecond {
+		t.Errorf("a note took %s to write", note)
 	}
 }

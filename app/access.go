@@ -14,8 +14,8 @@ import (
 
 	"llocal.app/kit"
 
+	"github.com/llocal-app/crm/base/i18n"
 	"github.com/llocal-app/crm/engine"
-	"github.com/llocal-app/crm/i18n"
 )
 
 // What Setup's Access screen reads and changes, the audit of Setup, and a person's own

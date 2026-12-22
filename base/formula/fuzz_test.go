@@ -3,11 +3,11 @@ package formula
 import (
 	"strings"
 	"testing"
-	"time"
 )
 
-// Whatever is typed, Parse and Eval never panic and finish quickly. The seeds run in the
-// normal suite; go test -fuzz FuzzFormula ./formula/ searches further.
+// Whatever is typed, Parse and Eval never panic, and the work they do stays in proportion to the
+// tokens Parse allows. The seeds run in the normal suite; go test -fuzz FuzzFormula ./formula/
+// searches further.
 func FuzzFormula(f *testing.F) {
 	doc := readDoc()
 	for _, h := range []string{"| # | For | Formula | Comes to |", "The next eight", "The last fourteen"} {
@@ -25,7 +25,6 @@ func FuzzFormula(f *testing.F) {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, src string) {
-		start := time.Now()
 		formula, err := Parse(src, fuzzCatalog, anywhere)
 		if err != nil {
 			if _, ok := err.(*Error); !ok {
@@ -33,9 +32,13 @@ func FuzzFormula(f *testing.F) {
 			}
 			return
 		}
-		on := record("opportunity", nil)
+		if nodes := size(formula.root); nodes > maxTokens {
+			t.Fatalf("%q became %d nodes", src, nodes)
+		}
+		on, reads := record("opportunity", nil), 0
 		value := on.Value
 		on.Value = func(r Ref) (any, error) {
+			reads++
 			v, err := value(r)
 			if err != nil {
 				return nil, nil
@@ -45,11 +48,21 @@ func FuzzFormula(f *testing.F) {
 		if _, err := formula.Eval(on); err != nil {
 			t.Fatalf("%q: %v", src, err)
 		}
-		formula.SQL(func(r Ref) string { return r.String() })
-		if d := time.Since(start); d > 250*time.Millisecond {
-			t.Fatalf("%q took %v", src, d)
+		if reads > maxTokens {
+			t.Fatalf("%q read %d values", src, reads)
+		}
+		if sql, _ := formula.SQL(func(r Ref) string { return r.String() }); len(sql) > 100*maxTokens {
+			t.Fatalf("%q became %d bytes of SQL", src, len(sql))
 		}
 	})
+}
+
+func size(n *node) int {
+	total := 1
+	for _, a := range n.args {
+		total += size(a)
+	}
+	return total
 }
 
 var fuzzCatalog = formulaCatalog(
@@ -76,18 +89,5 @@ func monsters() []string {
 		strings.Repeat("/*", 2500),
 		strings.Repeat(" ", 5001),
 		strings.Repeat("é", 5000),
-	}
-}
-
-func TestMonsters(t *testing.T) {
-	for _, src := range monsters() {
-		start := time.Now()
-		f, err := Parse(src, fuzzCatalog, anywhere)
-		if err == nil {
-			_, err = f.Eval(record("opportunity", nil))
-		}
-		if d := time.Since(start); d > 50*time.Millisecond {
-			t.Errorf("%.40q... took %v (%v)", src, d, err)
-		}
 	}
 }

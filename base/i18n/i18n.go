@@ -1,13 +1,16 @@
-// Package i18n renders the CRM's sentences in a reader's language, from the same catalogs the
-// screens read: one JSON file a language, each key a message in ICU's MessageFormat (its
-// arguments, plural, select and number). The English is written in the code beside each key;
-// en.json is extracted from the code, and every other file translates it.
+// Package i18n renders sentences in a reader's language, from the same catalogs the screens read:
+// one JSON file a language, each key a message in ICU's MessageFormat (its arguments, plural,
+// select and number). The English is written in the code beside each key; en.json is extracted from
+// the code, and every other file translates it. Catalogs stands under an app's own (Lay).
 package i18n
 
 import (
 	"embed"
 	"encoding/json"
+	"io/fs"
+	"maps"
 	"math"
+	"path"
 	"sort"
 	"strconv"
 	"strings"
@@ -16,7 +19,7 @@ import (
 )
 
 //go:embed *.json
-var files embed.FS
+var Catalogs embed.FS
 
 // Msg is one sentence: its key, its English, and the values it carries, so it can be said in
 // any language at the edge where the reader is known.
@@ -61,16 +64,25 @@ const (
 
 var loaded = map[string]map[string]string{}
 
-func init() {
-	names, _ := files.ReadDir(".")
-	for _, f := range names {
-		b, _ := files.ReadFile(f.Name())
+func init() { lay(Catalogs, "*.json") }
+
+// Lay puts an app's catalogs, i18n/<lang>.json in its files, over the ones here.
+func Lay(files fs.FS) { lay(files, "i18n/*.json") }
+
+func lay(files fs.FS, at string) {
+	names, _ := fs.Glob(files, at)
+	for _, name := range names {
+		b, _ := fs.ReadFile(files, name)
 		m := map[string]string{}
 		if err := json.Unmarshal(b, &m); err != nil {
-			panic(f.Name() + ": " + err.Error())
+			panic(name + ": " + err.Error())
 		}
 		delete(m, "@")
-		loaded[strings.TrimSuffix(f.Name(), ".json")] = m
+		lang := strings.TrimSuffix(path.Base(name), ".json")
+		if loaded[lang] == nil {
+			loaded[lang] = map[string]string{}
+		}
+		maps.Copy(loaded[lang], m)
 	}
 }
 
@@ -86,11 +98,8 @@ func Has(lang string) bool {
 	return lang == "en" || lang == Pseudo || lang == Mirror || loaded[lang] != nil
 }
 
-// Base is the English catalog extracted from the code.
-func Base() map[string]string { return loaded["en"] }
-
-// Catalog is a language's translations, for a test.
-func Catalog(lang string) map[string]string { return loaded[lang] }
+// English is every message, in English.
+func English() map[string]string { return loaded["en"] }
 
 // RTL says a language is written right to left.
 func RTL(lang string) bool {
