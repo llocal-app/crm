@@ -118,7 +118,7 @@ export class Beside {
   selector: 'app-line-unsold',
   imports: [Glyph, NotSales],
   host: { style: 'display:contents' },
-  template: `<button type="button" class="tl-more" #b aria-haspopup="menu" [attr.aria-label]="t('capture.not_sales', 'Not sales')" [title]="t('capture.not_sales', 'Not sales')" (click)="menu.open(b)"><app-i m="more" [s]="16" /></button><app-not-sales #menu [address]="outside()?.address ?? ''" [free]="!!outside()?.free" (chose)="chose($event)" />`,
+  template: `<button type="button" class="tl-more" #b aria-haspopup="menu" [attr.aria-label]="t('capture.not_sales', 'Not sales')" [title]="t('capture.not_sales', 'Not sales')" (click)="menu.open(b)"><app-i m="more" [s]="16" /></button><app-not-sales #menu style="position:absolute" [address]="outside()?.address ?? ''" [free]="!!outside()?.free" (chose)="chose($event)" />`,
 })
 export class Unsold {
   readonly item = input.required<Item>();

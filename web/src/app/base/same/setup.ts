@@ -311,6 +311,7 @@ export class SetupSame {
 
 @Component({
   selector: 'app-setup-same-tile',
+  encapsulation: ViewEncapsulation.None,
   imports: [Glyph, Phrase, RouterLink],
   host: { class: 'card su-t' },
   styles: `.sst-r{display:flex;flex-wrap:wrap;gap:6px}
@@ -319,7 +320,7 @@ export class SetupSame {
 .sst-r span.merge,.sst-k .sst-sq.merge{background:var(--good-wash);color:var(--good)}
 .sst-r span.ask,.sst-r span.warn,.sst-k .sst-sq.ask,.sst-k .sst-sq.warn{background:var(--warn-wash);color:var(--warn)}
 .sst-r span.off{opacity:.4}
-.sst-r .sst-g{display:inline-flex;align-items:center;gap:4px;width:auto;height:auto;margin-inline-end:6px;background:none;border-radius:0}
+.sst-r .sst-g{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px;width:auto;height:auto;margin-inline-end:6px;background:none;border-radius:0}
 .sst-r .sst-g>small{color:var(--ink-soft);font-size:11px}
 a.sst-w{position:relative;z-index:1;color:var(--ink-mute)}
 .sst-k{display:flex;flex-wrap:wrap;gap:2px 12px;margin:0}

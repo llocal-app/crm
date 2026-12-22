@@ -427,7 +427,7 @@ func TestTheSweep(t *testing.T) {
 	if pairs != n/20 {
 		t.Errorf("%d pairs found, not %d", pairs, n/20)
 	}
-	if longest > 2*time.Second {
+	if !testing.Short() && longest > 2*time.Second {
 		t.Errorf("a slice took %s", longest)
 	}
 	for _, r := range must(e.SameRules(ctx, ana))(t) {

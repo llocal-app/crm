@@ -1,12 +1,10 @@
 import { expect, test } from '@playwright/test';
-import { phone } from './kit';
 
 // Create, edit, list and board at a phone's width, then the launcher and the bin.
 test.describe.configure({ mode: 'serial' });
-test.skip(() => !phone(), 'drawn for a phone');
 const last = `Quill${Date.now() % 100000}`;
 
-test('create: what is missing is said under its field, then a contact with a lookup', async ({ page }) => {
+test('create: what is missing is said under its field, then a contact with a lookup', { tag: '@phone' }, async ({ page }) => {
   await page.goto('/o/opportunity');
   await page.getByRole('main').getByRole('button', { name: 'New', exact: true }).click();
   const form = page.getByRole('dialog');
@@ -27,7 +25,7 @@ test('create: what is missing is said under its field, then a contact with a loo
   await expect(page.getByRole('link', { name: new RegExp(`Ada ${last}`) })).toBeVisible();
 });
 
-test('edit it, in the form and where a field stands', async ({ page }) => {
+test('edit it, in the form and where a field stands', { tag: '@phone' }, async ({ page }) => {
   await page.goto(`/o/contact?scope=all&f=[]&q=${last}`);
   await page.getByRole('link', { name: new RegExp(`Ada ${last}`) }).click();
   await expect(page.getByRole('heading', { name: `Ada ${last}` })).toBeVisible();
@@ -48,7 +46,7 @@ test('edit it, in the form and where a field stands', async ({ page }) => {
   await expect(page.getByText('(303) 555-0100')).toBeVisible();
 });
 
-test('a list: views, ticking rows, and more rows as it scrolls', async ({ page }) => {
+test('a list: views, ticking rows, and more rows as it scrolls', { tag: '@phone' }, async ({ page }) => {
   await page.goto('/o/opportunity');
   await page.getByRole('link', { name: 'All', exact: true }).click();
   const rows = page.locator('.plist li');
@@ -67,7 +65,7 @@ test('a list: views, ticking rows, and more rows as it scrolls', async ({ page }
   expect(horizontal).toBe(false);
 });
 
-test('the board: a move a rule refuses is put back', async ({ page }) => {
+test('the board: a move a rule refuses is put back', { tag: '@phone' }, async ({ page }) => {
   await page.goto('/o/opportunity');
   await page.getByRole('link', { name: 'Mine', exact: true }).click();
   await page.getByRole('button', { name: 'As a board' }).click();
@@ -81,7 +79,7 @@ test('the board: a move a rule refuses is put back', async ({ page }) => {
   await expect(page.getByRole('region', { name: from }).getByText(name)).toBeVisible();
 });
 
-test('search goes anywhere, by the names other systems use too', async ({ page }) => {
+test('search goes anywhere, by the names other systems use too', { tag: '@phone' }, async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Search', exact: true }).click();
   const field = page.getByRole('combobox', { name: /Search everything/ });
@@ -98,7 +96,7 @@ test('search goes anywhere, by the names other systems use too', async ({ page }
   await expect(page.getByRole('heading', { name: 'Brightwater Hotel Group' })).toBeVisible();
 });
 
-test('the Recycle Bin: what is deleted waits there, and comes back', async ({ page }) => {
+test('the Recycle Bin: what is deleted waits there, and comes back', { tag: '@phone' }, async ({ page }) => {
   await page.goto(`/o/contact?scope=all&f=[]&q=${last}`);
   await page.getByRole('link', { name: new RegExp(`Ada ${last}`) }).click();
   await page.getByRole('button', { name: /^More:/ }).click();

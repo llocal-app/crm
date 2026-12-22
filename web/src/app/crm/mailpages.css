@@ -363,6 +363,7 @@ textarea.cx-sig:focus-visible{outline:0;box-shadow:inset 0 0 0 1.5px var(--accen
 .cx-one{display:grid;gap:8px;padding-block:var(--space-3);border-block-start:1px solid var(--rule)}
 .cx-one .cx-acts{border:0;padding:0}
 .cx-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;min-height:44px;border-block-start:1px solid var(--rule);padding-block:6px}
+.cx-row>.pickc{max-inline-size:100%}
 .cx-l{display:inline-flex;align-items:center;gap:6px;color:var(--ink-soft)}
 .cx-num{inline-size:88px;block-size:32px;padding:0 12px;border-radius:var(--radius-full);box-shadow:inset 0 0 0 1px var(--rule-strong);text-align:end}
 @media (max-width:639.98px){
@@ -381,7 +382,7 @@ textarea.cx-sig:focus-visible{outline:0;box-shadow:inset 0 0 0 1.5px var(--accen
   app-mailbox .cx-box>.cx-who{flex:1 1 calc(100% - 56px)}
   app-mailbox .cx-box>:last-child{margin-inline-start:50px}
   .cx-nokey{grid-template-columns:minmax(0,1fr)}
-  .cx-row .seg>*{block-size:44px}
+  .cx-row .seg{flex:0 1 auto}.cx-row .seg>*{block-size:auto;min-block-size:44px;white-space:normal}
   .cx-num{block-size:44px}
   textarea.cx-sig{font-size:16px}
 }

@@ -19,10 +19,10 @@ empty=$(mktemp -d)
 free=$((port + 1))
 while lsof -nP -iTCP:$free -sTCP:LISTEN >/dev/null 2>&1; do free=$((free + 1)); done
 (cd .. && go build -o "$empty/llocal-dev" llocal.app/kit/cmd/llocal-dev)
-(cd .. && exec "$empty/llocal-dev" -addr 127.0.0.1:$free -data "$empty/data" -people web/e2e/people.json) &
+(cd .. && exec "$empty/llocal-dev" -addr 127.0.0.1:$free -data "$empty/data") &
 crm=$!
 trap 'kill $crm 2>/dev/null; rm -rf "$empty"' EXIT
 until curl -sf -o /dev/null 127.0.0.1:$free/api/catalog; do sleep 1; done
-if CRM_EMPTY=http://127.0.0.1:$free SHOTS=$out npx playwright test empty.spec.ts; then said="$said\nempty: passed"; else said="$said\nempty: FAILED"; fi
+if CRM_EMPTY=http://127.0.0.1:$free SHOTS=$out npx playwright test alone.spec.ts; then said="$said\nempty: passed"; else said="$said\nempty: FAILED"; fi
 printf "photographed at $CRM_CLOCK:$said\n"
 case "$said" in *FAILED*) exit 1 ;; esac

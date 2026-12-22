@@ -21,6 +21,7 @@ import { Person } from './person';
 button.heat,button.pm-heat{font:inherit;color:inherit;cursor:pointer;border-radius:10px;padding-inline:4px;margin-inline:-4px}
 @media (hover:hover){button.heat:hover,button.pm-heat:hover{background:var(--wash)}}
 @media (pointer:coarse){button.pm-heat{min-height:var(--tap)}}
+app-lead-heat>app-pop{display:contents}
 .heatpop{min-width:220px}
 .heat-t{display:flex;align-items:center;gap:8px;margin:0 0 8px}
 .heat-r{display:grid;gap:4px;margin:0;padding:0;list-style:none;font-size:var(--m)}

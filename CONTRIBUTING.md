@@ -8,10 +8,13 @@ catalog as [docs/LANGUAGES.md](docs/LANGUAGES.md) says.
 ## Before you send it
 
 ```bash
-GATE=go scripts/gate.sh
-GATE=web scripts/gate.sh                       # and the first load stays under its budget
-GATE=e2e scripts/gate.sh e2e/<the spec you touched>   # at both widths; with none named, all of them
+scripts/gate.sh                                  # vet, both modules' tests, the web build and the specs: a few minutes
+GATE=go scripts/gate.sh                          # or web, or e2e: one part
+GATE=e2e scripts/gate.sh e2e/<the spec you touched>
 ```
+
+A change to `base/` is a change to every app built on it. It passes the whole gate, and is made so
+that an app which does nothing stays as it was. Code only a CRM needs goes outside `base/`.
 
 ## What every change keeps to
 
@@ -29,8 +32,11 @@ GATE=e2e scripts/gate.sh e2e/<the spec you touched>   # at both widths; with non
   number and amount goes through `base/web/format.ts`, and layout uses logical
   properties. A new message has its English extracted (`I18N_WRITE=1 go test -run
   TestTheCatalog ./app`) and its Polish in the `pl.json` beside it.
-- **Screens work at 390 and 1280 pixels wide,** with a Playwright spec at both, and every
-  waiting, empty, failed and refused state designed.
+- **Screens work at 390 and 1280 pixels wide,** with every waiting, empty, failed and refused state
+  designed.
+- **Few tests, each for what would hurt:** who may see what, a lost record, money, mail, a move, an
+  update. A rule is a row in the table that holds its kind; a screen is a step in the journey that
+  walks it, tagged `@both` or `@phone` only where a phone differs. Nothing in the gate is held to a clock.
 - **[docs/PARITY.md](docs/PARITY.md) stays true.** A change that removes, narrows or hides anything it
   claims is a fault; a change that adds a capability adds its line, with where it is and the
   test that proves it.

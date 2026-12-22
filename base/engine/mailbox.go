@@ -34,6 +34,7 @@ type Message struct {
 	Key, Thread, URL string
 	Vouched          bool
 	Filed            bool
+	Sent             bool
 }
 
 func (m Message) Header(name string) string {
@@ -86,6 +87,7 @@ type Box struct {
 	Address, System, Kind string
 	Team, User            sql.NullInt64
 	Position              string
+	Passed                bool // to Joined: until now the address was someone else's, or another kind of mailbox
 }
 
 func (e *Engine) BoxOf(ctx context.Context, id int64, kind string) (*Box, error) {

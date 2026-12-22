@@ -306,14 +306,26 @@ func (e *Engine) Connected(ctx context.Context, v *Viewer, state, code, refused 
 	}
 	var connection, box int64
 	err = e.Write(ctx, v, func(w *Work) error {
+		var user any = v.ID
+		var teamID any
+		if mailbox == "support" {
+			user, teamID = nil, team
+		}
 		var owner sql.NullInt64
-		var kindHad string
-		err := w.Tx.QueryRowContext(w.Ctx, `SELECT m.user_id, m.kind FROM mailbox m JOIN connection n ON n.id = m.connection_id WHERE m.address = ? AND n.state <> 'disconnected'`, account).Scan(&owner, &kindHad)
+		var kindHad, stateHad string
+		err := w.Tx.QueryRowContext(w.Ctx, `SELECT m.user_id, m.kind, n.state FROM mailbox m JOIN connection n ON n.id = m.connection_id WHERE m.address = ?`, account).Scan(&owner, &kindHad, &stateHad)
+		passed := err == nil && (kindHad != mailbox || mailbox == "personal" && owner.Int64 != v.ID)
 		switch {
-		case err == nil && (kindHad != mailbox || mailbox == "personal" && owner.Int64 != v.ID):
-			return taken(account)
-		case err != nil && err != sql.ErrNoRows:
+		case Ignore(err, sql.ErrNoRows) != nil:
 			return err
+		case passed && stateHad != "disconnected":
+			return taken(account)
+		case passed:
+			// It starts as a new address does, so mail that came to who had it is never read as this one's.
+			if err := w.Exec(`UPDATE mailbox SET kind = ?, user_id = ?, team_id = NULL, mail_position = '', calendar_position = '', synced_at = NULL, filled_back_to_at = NULL, fill_back_to_at = NULL
+				WHERE address = ?`, mailbox, user, account); err != nil {
+				return err
+			}
 		}
 		if err := w.Tx.QueryRowContext(w.Ctx, `INSERT INTO connection (integration_id, user_id, account, granted, token, expires_at, state, connected_at)
 			VALUES ((SELECT id FROM integration WHERE kind = ?1), ?2, ?3, ?4, ?5, ?6, 'connected', ?7)
@@ -322,17 +334,12 @@ func (e *Engine) Connected(ctx context.Context, v *Viewer, state, code, refused 
 			kind, v.ID, account, Cut(tok.Scope, 2000), sealed, expires, w.Now).Scan(&connection); err != nil {
 			return err
 		}
-		var user any = v.ID
-		var teamID any
-		if mailbox == "support" {
-			user, teamID = nil, team
-		}
 		if err := w.Tx.QueryRowContext(w.Ctx, `INSERT INTO mailbox (connection_id, address, kind, user_id, team_id) VALUES (?, ?, ?, ?, ?)
-			ON CONFLICT (address) DO UPDATE SET connection_id = excluded.connection_id, is_active = 1, failures = 0, error = '' RETURNING id`,
+			ON CONFLICT (address) DO UPDATE SET connection_id = excluded.connection_id, team_id = coalesce(excluded.team_id, team_id), is_active = 1, failures = 0, error = '' RETURNING id`,
 			connection, account, mailbox, user, teamID).Scan(&box); err != nil {
 			return err
 		}
-		b := &Box{ID: box, Connection: connection, Address: account, System: kind, Kind: mailbox, User: sql.NullInt64{Int64: v.ID, Valid: mailbox != "support"}, Team: team}
+		b := &Box{ID: box, Connection: connection, Address: account, System: kind, Kind: mailbox, User: sql.NullInt64{Int64: v.ID, Valid: mailbox != "support"}, Team: team, Passed: passed}
 		if err := w.boxJoined(b); err != nil {
 			return err
 		}

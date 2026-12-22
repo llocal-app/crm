@@ -146,7 +146,7 @@ and its form (`web/flows/kinds.ts`). `{{…}}` is read by `values/`, dates by `d
 
 - A mailbox is connected with `Connect` and `Connected` through the company's own app (`SaveApp`), or
   with `Practice` at the stand-in, `e.StandIn`, which tests deliver to and read from. It is a person's
-  own (`personal`) or the company's (`support`). `Joined` is told of each; `Scopes` asks for more there, and
+  own (`personal`) or the company's (`support`). `Joined` is told of each, and by `Passed` when the address was someone else's; `Scopes` asks for more there, and
   `Systems` adds another outside system whose calls go through `Provider`, to its own hosts alone.
 - What goes out is a row of `outbox` (`e.Post`), sent on the tick. `sender` picks its road, a mailbox
   by the order `Roads` gives its purpose; `Sending` may refuse it or add headers.
@@ -263,10 +263,13 @@ What a page of an app's own is made of:
 `configure(manifest, routes)` (`web/config.ts`) is an app's whole `appConfig`; a route of its own comes
 before the shared one at the same path. The manifest (`web/manifest.ts`) says the app's name, glyphs,
 words, docks, menus and Setup pages, and what the catalog can't about each of its objects (`bare`: a
-notice names it without its tile). `wordless` leaves the app's mark alone at the top left; an app of
+notice names it without its tile, and a list draws it with its tick). `wordless` leaves the app's mark alone at the top left; an app of
 `apps` with `tabs` has those pages for its row; `makes` is the one thing New makes, and `beside` a
 component drawn on every page; `tones` says how a stage's category is coloured. A glyph of
 an app's own is a row of the manifest's `glyphs`, drawn in the app's sheet and named in `OwnMeanings`.
+
+Where a record can hold a phone number, one pressed on a computer opens in the app the person calls
+with (`shell/dial.ts`), and `Dial.called` says which was, for a part that writes the call down.
 
 What one object or one app does its own way is a part, registered by place and object, `'*'` being
 every object with none of its own: `add('record', 'visit', Visit)`. Each place's type is in the file that

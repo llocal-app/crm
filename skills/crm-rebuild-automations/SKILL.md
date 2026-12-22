@@ -3,13 +3,13 @@ name: crm-rebuild-automations
 description: After a move from HubSpot, Salesforce or Zendesk into llocal CRM, rebuild what didn't come across as records, as faithfully as the CRM allows. HubSpot's workflows, sequences with their email templates, forms, reports and dashboards; Salesforce's flows, Process Builder, workflow rules, approval processes, validation rules, email templates, reports, dashboards, cadences and Web-to-Lead; Zendesk's triggers, automations, macros, SLA policies, views, ticket forms and schedules. Each is read with the move's own key through the CRM, or from the old system's screens where no API gives it. A plan marks each exact, close or can't, and nothing is made before the person's yes. Everything is made switched off and noted against the move, so a rerun changes rather than duplicates and one call removes it all. Use after a move, when asked to rebuild, recreate, migrate or bring over workflows, automations, sequences, templates, forms, reports or dashboards.
 license: MIT
 metadata:
-  crm-version: "0.9.5"
+  crm-version: "0.10.0"
   checked: "2026-12-14"
 ---
 
 # Rebuild what a move left behind
 
-Written for llocal CRM 0.9.5. First follow `crm-agent-setup` (at `<crm>/skills/crm-agent-setup`,
+Written for llocal CRM 0.10.0. First follow `crm-agent-setup` (at `<crm>/skills/crm-agent-setup`,
 or `../crm-agent-setup/SKILL.md` beside this file): find your tools, check the CRM's version, and
 keep its rules. `references/reading.md` has where each thing is read in each system, by API and on
 its screens, with the vendors' pages it was taken from.

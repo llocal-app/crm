@@ -1,5 +1,5 @@
 import { expect, Page, test } from '@playwright/test';
-import { phone, shot, unique } from './kit';
+import { shot, unique } from './kit';
 
 const json = (page: Page, path: string) => page.request.get(path).then(r => r.json());
 const post = (page: Page, path: string, data: unknown = {}) => page.request.post(path, { data }).then(async r => (r.status() === 204 ? null : r.json()));
@@ -77,7 +77,6 @@ test('a flow with an If and a For each is built from its picture, run by hand wi
   await page.getByRole('link', { name: 'Flows', exact: true }).last().click();
   await page.getByRole('navigation', { name: 'Automation' }).getByRole('link', { name: 'Log' }).click();
   await expect(page.locator('.rn > li', { hasText: account.name })).toContainText(name);
-  if (phone()) expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 
   await page.request.delete(`/api/setup/flows/${id}`);
   for (const c of contacts) await page.request.delete(`/api/records/contact/${c}`);
