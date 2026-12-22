@@ -405,7 +405,7 @@ input.chipin.grow{flex:1 1 140px;width:auto}
 .ab-f{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;min-height:28px}
 .ab>*+.ab-f{margin-top:var(--space-3);padding-top:var(--space-3);border-top:1px solid var(--rule)}
 .tagc{gap:4px;padding-right:6px}
-.tagc button{position:relative;z-index:1;display:grid;place-items:center;width:16px;height:16px;border-radius:50%;color:var(--ink-mute);cursor:pointer}
+.tagc button{display:grid;place-items:center;width:16px;height:16px;border-radius:50%;color:var(--ink-mute);cursor:pointer}
 .flw{display:inline-flex;align-items:center;gap:6px;color:var(--ink-mute)}
 .fl-h{margin:var(--space-3) 0 2px;color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium)}
 .fl-h:first-child{display:none}

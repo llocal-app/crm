@@ -372,7 +372,7 @@ app-mini .hole{fill:oklch(from var(--soft) 0.97 c h);stroke:var(--ink);stroke-wi
 .fchip-b{display:inline-flex;align-items:center;gap:6px;block-size:100%;padding-inline:11px 5px;border-start-start-radius:inherit;border-end-start-radius:inherit;color:inherit;cursor:pointer}
 .fchip-x{display:inline-grid;place-items:center;block-size:100%;padding-inline:3px 9px;border-start-end-radius:inherit;border-end-end-radius:inherit;color:var(--ink-mute);cursor:pointer}
 @media (hover:hover){button.fchip-b:hover,.fchip-x:hover{background:var(--wash);color:var(--ink)}}
-@media (pointer:coarse){.chip.fchip::after{content:none}.fchip>button{position:relative}.fchip>button::after{content:"";position:absolute;inset:-8px 0}.fchip-x{padding-inline:6px 12px}}
+@media (pointer:coarse){.fchip-x{padding-inline:6px 12px}}
 .rp-added{display:grid;gap:10px;width:264px;max-width:100%;padding:4px}
 .rp-added p{display:flex;align-items:flex-start;gap:8px;margin:0;font-weight:var(--weight-medium)}
 .rp-added p app-i{flex:none;margin-block-start:2px;color:var(--good)}

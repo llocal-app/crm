@@ -119,8 +119,8 @@ input[type="checkbox"]:checked{background-size:16px}
 :root{--chart-new:oklch(0.82 0.07 262);--chart-warn:oklch(0.8 0.13 80);--chart-good:oklch(0.66 0.12 155);--chart-mute:#a9aeb9}
 
 @media (pointer:coarse){
-  .chip,.seg>*,.addone,.back{position:relative}
-  .chip::after,.seg>*::after{content:"";position:absolute;inset:-8px 0}
+  .chip,.chip>button,.seg>*,.addone,.back{position:relative}
+  .chip:not(:has(>button))::after,.chip>button::after,.seg>*::after{content:"";position:absolute;inset:-8px 0}
   .addone::after{content:"";position:absolute;inset:-11px}
   .back::after{content:"";position:absolute;inset:-12px -8px}
 }
