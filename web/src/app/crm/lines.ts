@@ -1,4 +1,4 @@
-import { Component, ViewEncapsulation, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
+import { Component, ViewEncapsulation, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Api, Rec, refusal } from '../base/api';
 import { SalesApi } from '../sales-api';
@@ -7,6 +7,7 @@ import { Toasts, quote } from '../ui';
 import { num } from '../base/format';
 import { Add, Count, Glyph, Hidden } from '../base/marks/marks';
 import { Pop } from '../base/marks/pop';
+import type { RecordKind } from '../base/record/kind';
 import { Shell } from '../base/shell/shell';
 
 /** A line as it is being typed: what the person has in its boxes, before it is saved. */
@@ -17,8 +18,6 @@ interface Typed { quantity?: string; discount?: string }
  * it stands, its total and the sum kept right with every key, saved when the box is left.
  * Add products picks from the price book the deal is priced from (the standard one until it
  * has one), each at the book's price; a line typed by hand is the last choice.
- *
- *   <app-lines object="opportunity" [id]="rec['id']" [book]="rec['price_book_id']" [may]="true" (changed)="reload()" />
  */
 @Component({
   selector: 'app-lines',
@@ -146,13 +145,10 @@ interface Typed { quantity?: string; discount?: string }
   `,
 })
 export class Lines {
-  readonly object = input.required<'opportunity' | 'quote'>();
-  readonly id = input.required<number>();
-  readonly may = input(false);
-  /** Counts up when the record was read again: the lines are read again too. */
-  readonly tick = input(0);
-  /** A line was added, changed or removed: what follows them (an amount, a total) is read again. */
-  readonly changed = output();
+  readonly kind = input.required<RecordKind>();
+  private readonly page = computed(() => this.kind().page);
+  protected readonly object = computed(() => this.page().object() as 'opportunity' | 'quote');
+  private readonly id = computed(() => this.page().rec()!['id'] as number);
   protected readonly api = inject(Api);
   private readonly sales = inject(SalesApi);
   private readonly shell = inject(Shell);
@@ -162,7 +158,7 @@ export class Lines {
   /** A quote's tax, shipping and terms, read beside its lines: what its total adds and what it says. */
   protected readonly extra = signal<Rec>({});
   /** An accepted quote's lines are what was agreed: they are read, not changed. */
-  protected readonly can = computed(() => this.may() && this.extra()['status'] !== 'Accepted');
+  protected readonly can = computed(() => this.page().may() && this.extra()['status'] !== 'Accepted');
   /** The company's sales tax on a quote, and whether its customer is exempt from it. */
   protected readonly rate = computed(() => (this.object() === 'quote' ? (this.api.cat()?.company.tax_rate ?? 0) : 0));
   protected readonly exempt = computed(() => !!this.rate() && !!this.extra()['opportunity_id.account_id.is_tax_exempt']);
@@ -185,7 +181,7 @@ export class Lines {
 
   constructor() {
     effect(() => {
-      this.object(); this.id(); this.tick();
+      this.object(); this.id(); this.page().tick();
       untracked(() => this.load());
     });
   }
@@ -210,9 +206,8 @@ export class Lines {
   protected total(l: Rec) { return Math.round((this.subtotal(l) * (100 - this.value(l, 'discount'))) / 100); }
   protected cut(l: Rec) { return this.value(l, 'discount') > 0; }
   protected readonly sum = computed(() => (this.typed(), this.lines().reduce((n, l) => n + this.total(l), 0)));
-  /** What the lines add up to with every key, once there are any: a deal's head shows the same figure as its Products card, always. */
-  readonly total$ = output<number | undefined>({ alias: 'total' });
-  private readonly told = effect(() => { const n = this.state() === 'ready' && this.lines().length ? this.sum() : undefined; untracked(() => this.total$.emit(n)); });
+  /** A deal's head shows the same figure as its Products card with every key, always. */
+  private readonly told = effect(() => { const n = this.state() === 'ready' && this.lines().length ? this.sum() : undefined; if (this.object() === 'opportunity') untracked(() => this.page().sum.set(n)); });
 
   /** A discount is offered as a press until there is one: its box opens there, ready to type. */
   protected offer(l: Rec, e: Event) {
@@ -236,7 +231,7 @@ export class Lines {
       const saved = await this.api.change(this.lineObject(), l['id'], values, was);
       this.lines.update(all => all.map(x => (x['id'] === l['id'] ? { ...x, ...saved } : x)));
       this.forget(l, t);
-      this.changed.emit();
+      this.page().load();
     } catch (e) {
       this.forget(l, t);
       this.toasts.show(refusal(e).lines.map(x => x.text).join(' '));
@@ -256,7 +251,7 @@ export class Lines {
     try {
       await this.api.change(this.lineObject(), l['id'], { is_tax_exempt: !l['is_tax_exempt'] }, { is_tax_exempt: l['is_tax_exempt'] });
       await this.load();
-      this.changed.emit();
+      this.page().load();
     } catch (e) {
       this.toasts.show(refusal(e).lines.map(x => x.text).join(' '));
     }
@@ -267,7 +262,7 @@ export class Lines {
     this.toasts.show(`Removed ${quote(l['name'])}`, {
       undo: () => this.load(),
       commit: async () => {
-        try { await this.api.remove(this.lineObject(), l['id']); this.changed.emit(); } catch (e) { this.toasts.show(refusal(e).lines[0].text); this.load(); }
+        try { await this.api.remove(this.lineObject(), l['id']); this.page().load(); } catch (e) { this.toasts.show(refusal(e).lines[0].text); this.load(); }
       },
     });
   }
@@ -302,7 +297,7 @@ export class Lines {
       const had = new Set(this.lines().map(l => l['id']));
       await this.sales.addLines(this.object(), this.id(), [{ entry_id: e['id'] }]);
       await this.load();
-      this.changed.emit();
+      this.page().load();
       if (typed != null && typed !== this.sum()) {
         const added = this.lines().filter(l => !had.has(l['id'])).map(l => l['id'] as number);
         this.toasts.show(t('lines.amount_now', 'The amount is now {now}, the total of its products. It was {was}.', { now: this.money(this.sum()), was: this.money(typed) }), {
@@ -314,7 +309,7 @@ export class Lines {
               this.toasts.show(refusal(e).lines.map(x => x.text).join(' '));
             }
             await this.load();
-            this.changed.emit();
+            this.page().load();
           },
         });
       }

@@ -1,14 +1,21 @@
 import { Component, ElementRef, ViewEncapsulation, afterNextRender, computed, effect, inject, input, signal, viewChild } from '@angular/core';
-import { Router } from '@angular/router';
+import { Params, Router } from '@angular/router';
 import { Api, Notice, refusal } from '../api';
 import { again } from '../again';
 import { Approvals } from '../record/approvals';
-import { called, dayTime, daysTo, first, when } from '../format';
+import { called, daysTo, first, when } from '../format';
 import { Part, parts, slot, t } from '../i18n';
-import { Count, Face, Glyph, Late, Tile } from '../marks/marks';
+import { app } from '../manifest';
+import { Count, Face, Glyph, Late, Meaning, Tile } from '../marks/marks';
 import { Pop } from '../marks/pop';
+import { partOf } from '../parts';
 import { SameBell, SameUndo } from '../same/bell';
 import { State } from '../marks/state';
+
+export interface NoticeKind { glyph?: Meaning; line: (n: Notice) => Part[]; under?: (n: Notice) => { text: string; gone?: boolean } | undefined; opens?: { link: string[]; query?: Params } }
+declare module '../parts' {
+  interface Places { notice: NoticeKind }
+}
 
 type Load = { state: 'idle' | 'loading' } | { state: 'ready'; notices: Notice[]; more: boolean } | { state: 'failed'; said: string };
 
@@ -51,13 +58,12 @@ type Load = { state: 'idle' | 'loading' } | { state: 'ready'; notices: Notice[];
                 @if (older() === n.id) {<li class="bp-rule" role="separator"><span class="meta">{{ t('bell.older', 'Older') }}</span></li>}
                 <li>
                   <button type="button" class="bp-n" [class.unread]="!n.read_at" (click)="open(n)" [attr.aria-label]="t('bell.notice', '{line}, {when}{unread, select, yes {, unread} other {}}', { line: aloud(n), when: when(n.created_at), unread: n.read_at ? 'no' : 'yes' })">
-                    @if (n['actor_id.name']) {<app-face [name]="n['actor_id.name']" />} @else {<span class="bp-k"><app-i [m]="n.kind === 'task_due' ? 'date' : n.kind === 'report' ? 'report' : n.kind === 'merged' ? 'merge' : n.kind === 'quote' ? 'doc' : n.kind === 'booking' ? 'event' : hook(n) ? 'out' : 'bell'" [s]="16" /></span>}
+                    @if (n['actor_id.name']) {<app-face [name]="n['actor_id.name']" />} @else {<span class="bp-k"><app-i [m]="glyph(n)" [s]="16" /></span>}
                     <span class="bp-t">
                       @for (p of line(n); track $index) {@if (p.slot === 'actor') {<b>{{ firstName(n['actor_id.name'] ?? '') }}</b>} @else if (p.slot === 'record') {<span class="bp-r">@if (n.object && n.object !== 'task') {<app-tile [object]="n.object" size="xs" />}<span>{{ named(n) }}</span></span>} @else {{{ p.text }}}}
                       @if (late(n)) {<app-late class="bp-late">{{ when(n.due_date!) }}</app-late>}
                       @if (n.about) {<span class="bp-b">{{ called(n.about) }}</span>}
-                      @if (meeting(n); as m) {@if (m.did === 'cancelled') {<s class="bp-b">{{ m.when }}</s>} @else {<span class="bp-b">{{ m.when }}</span>}}
-                      @else if (n.body && n.kind !== 'quote' && !hook(n)) {<span class="bp-b">{{ n.body }}</span>}
+                      @if (under(n); as u) {@if (u.gone) {<s class="bp-b">{{ u.text }}</s>} @else {<span class="bp-b">{{ u.text }}</span>}}
                     </span>
                     <time [attr.datetime]="n.created_at">{{ when(n.created_at) }}</time>
                   </button>
@@ -124,7 +130,7 @@ export class Bell {
     const mine = ++this.asked, sent = this.api.askUnread(), shown = this.notices();
     if (this.load().state !== 'ready') this.load.set({ state: 'loading' });
     try {
-      const page = await this.api.bell(older ? shown.at(-1)?.id : undefined);
+      const [page] = await Promise.all([this.api.bell(older ? shown.at(-1)?.id : undefined), app.parts['bell']?.()]);
       this.api.tookUnread(sent, page.unread);
       if (mine < this.shown) return;
       this.shown = mine;
@@ -161,26 +167,22 @@ export class Bell {
    * record go in their places in it (line); as words alone, for a screen reader (said).
    */
   protected line(n: Notice & { also?: Notice[] }): Part[] {
-    if (n.kind === 'mail_asked' && n.body === 'chat') return parts('bell.chat_asked', '{actor} asks for Slack, Teams or Zoom', { actor: slot('actor') });
-    const hook = this.hook(n);
+    const kind = partOf('notice', n.kind), hook = this.hook(n);
+    if (kind) return kind.line(n);
     if (hook) return parts('bell.hook_paused', '{name} is paused: its calls failed for a day', { name: hook.hook });
-    const m = this.meeting(n);
-    if (m) return parts('bell.booking', '{did, select, moved {{by, select, yes {{actor} moved {page} with {record}} other {{record} moved {page}}}} cancelled {{by, select, yes {{actor} cancelled {page} with {record}} other {{record} cancelled {page}}}} other {{by, select, yes {{actor} booked {page} with {record}} other {{record} booked {page}}}}}',
-      { did: m.did, page: m.page, by: n['actor_id.name'] ? 'yes' : 'no', actor: slot('actor'), record: slot('record') });
-    return parts('bell.line', '{kind, select, mentioned {{times, plural, =0 {{actor} mentioned you on {record}} other {{actor} mentioned you # times on {record}}}} assigned {{by, select, yes {{actor} gave you {record}} other {{record} is yours now}}} followed {{times, plural, =0 {{actor} updated {record}} other {{actor} made # changes to {record}}}} task_due {{late, select, yes {{record} is late} other {{record} is due}}} approval {{actor} asks you to approve {record}} sla_warning {Close to its promise: {record}} sla_breach {Missed its promise: {record}} flow {A flow: {record}} import {The move: {record}} failed_job {Didn’t finish: {record}} report {{by, select, yes {{actor} sent you {record}} other {Your report {record} is ready}}} merged {A rule merged a duplicate into {record}} mail_asked {{actor} asks for mail to be set up} quote {{answer, select, accepted {The customer accepted {record}} declined {The customer declined {record}} other {The customer asked about {record}}}} other {{actor} {record}}}',
-      { kind: n.kind, answer: n.body ?? '', late: this.late(n) ? 'yes' : 'no', by: n['actor_id.name'] ? 'yes' : 'no', times: n.also?.length ? n.also.length + 1 : 0, actor: slot('actor'), record: slot('record') });
+    return parts('bell.line', '{kind, select, mentioned {{times, plural, =0 {{actor} mentioned you on {record}} other {{actor} mentioned you # times on {record}}}} assigned {{by, select, yes {{actor} gave you {record}} other {{record} is yours now}}} followed {{times, plural, =0 {{actor} updated {record}} other {{actor} made # changes to {record}}}} task_due {{late, select, yes {{record} is late} other {{record} is due}}} approval {{actor} asks you to approve {record}} flow {A flow: {record}} import {The move: {record}} failed_job {Didn’t finish: {record}} report {{by, select, yes {{actor} sent you {record}} other {Your report {record} is ready}}} merged {A rule merged a duplicate into {record}} other {{actor} {record}}}',
+      { kind: n.kind, late: this.late(n) ? 'yes' : 'no', by: n['actor_id.name'] ? 'yes' : 'no', times: n.also?.length ? n.also.length + 1 : 0, actor: slot('actor'), record: slot('record') });
   }
   /** An address outside paused after a day of failing calls: its name, and the page that starts it again. */
   protected hook(n: Notice) { return n.kind === 'failed_job' && n.body?.startsWith('{"hook"') ? (JSON.parse(n.body) as { hook: string; id: number }) : undefined; }
   protected aloud(n: Notice & { also?: Notice[] }) {
     const words = this.line(n).map(p => (p.slot === 'actor' ? first(n['actor_id.name'] ?? '') : p.slot === 'record' ? this.named(n) : p.text)).join('');
-    return [words, n.about ? called(n.about) : '', this.meeting(n)?.when ?? (n.kind === 'quote' || n.kind === 'mail_asked' || this.hook(n) ? '' : (n.body ?? ''))].filter(Boolean).join(' ');
+    return [words, n.about ? called(n.about) : '', this.under(n)?.text].filter(Boolean).join(' ');
   }
-  /** A meeting booked on a page, moved or cancelled: what happened, on which page, and when it is (from when, for a move). */
-  protected meeting(n: Notice) {
-    if (n.kind !== 'booking') return undefined;
-    const m = JSON.parse(n.body ?? '{}') as { did: string; page: string; at: string; was?: string };
-    return { ...m, when: m.was ? t('bell.booking_moved', 'From {was} to {at}', { was: dayTime(m.was), at: dayTime(m.at) }) : dayTime(m.at) };
+  protected glyph(n: Notice) { return partOf('notice', n.kind)?.glyph ?? (this.hook(n) ? 'out' : ({ task_due: 'date', report: 'report', merged: 'merge' } as Record<string, Meaning>)[n.kind] ?? 'bell'); }
+  protected under(n: Notice) {
+    const kind = partOf('notice', n.kind);
+    return kind ? kind.under?.(n) : n.body && !this.hook(n) ? { text: n.body } : undefined;
   }
 
   protected async open(n: Notice & { also: Notice[] }) {
@@ -193,8 +195,10 @@ export class Bell {
     this.panel().close(false);
     if (n.object && n.record_id != null) this.router.navigate(['/o', n.object, n.record_id]);
     else if (n.report_id != null) this.router.navigate(['/reports', n.report_id]);
-    else if (n.kind === 'mail_asked') this.router.navigate(['/setup/connections']);
-    else if (this.hook(n)) this.router.navigate(['/setup/api'], { queryParams: { hook: this.hook(n)!.id } });
+    else {
+      const hook = this.hook(n), opens = hook ? { link: ['/setup/api'], query: { hook: hook.id } } : partOf('notice', n.kind)?.opens;
+      if (opens) this.router.navigate(opens.link, { queryParams: opens.query });
+    }
   }
 
   protected async readAll() {

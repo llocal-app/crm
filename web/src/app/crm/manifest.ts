@@ -17,8 +17,8 @@ export const crm: Manifest = {
     service: { label: () => t('app.service', 'Service'), dock: ['case', 'article', 'contact'], leads: 'case' },
   },
   objects: {
-    lead: { glyph: 'lead', hue: 50, path: { field: 'status', at: 'converted_at', won: () => t('lead.converted', 'Converted'), lost: { value: 'unqualified', reason: 'unqualified_reason', word: () => t('lead.unqualified', 'Unqualified'), act: () => t('record.unqualified', 'Mark unqualified') } } },
-    contact: { glyph: 'person', hue: 322 },
+    lead: { glyph: 'lead', hue: 50, person: true, path: { field: 'status', at: 'converted_at', won: () => t('lead.converted', 'Converted'), lost: { value: 'unqualified', reason: 'unqualified_reason', word: () => t('lead.unqualified', 'Unqualified'), act: () => t('record.unqualified', 'Mark unqualified'), form: () => t('lead.unqualify', 'Mark this lead unqualified'), ask: name => t('lead.unqualify_name', 'Mark {name} unqualified', { name }) } } },
+    contact: { glyph: 'person', hue: 322, person: true },
     account: { glyph: 'company', hue: 222 },
     opportunity: { glyph: 'opp', hue: 285, total: { field: 'amount', glyph: 'product', why: () => t('form.from_products', 'The total of its products. Change them to change it.') } },
     case: { glyph: 'case', hue: 355, intake: { origin: 'phone' } },
@@ -53,5 +53,8 @@ export const crm: Manifest = {
   setupRoutes: () => import('./setup-routes').then(m => m.routes),
   parts: {
     list: () => import('./list'),
+    record: () => import('./record/kinds'),
+    search: () => import('./hit'),
+    bell: () => import('./notices'),
   },
 };

@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, model, signal, untracked, ViewEncapsulation } from '@angular/core';
+import { Component, computed, effect, inject, input, signal, untracked, ViewEncapsulation } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { Api, Hit, Rec, refusal } from '../base/api';
 import { Day } from '../base/form/day';
@@ -7,6 +7,7 @@ import { ConvertOffer, Match, SalesApi } from '../sales-api';
 import { Lookup } from '../base/form/input';
 import { t } from '../base/i18n';
 import { Glyph, Info, Tile } from '../base/marks/marks';
+import type { Lead } from './record/lead';
 
 const why: Record<string, string> = { domain: 'same domain', name: 'same name', email: 'same email', contact: 'named on the lead' };
 type Made = Record<'account' | 'contact' | 'opportunity', { id: number; name: string } | null>;
@@ -22,7 +23,24 @@ type Made = Record<'account' | 'contact' | 'opportunity', { id: number; name: st
 @Component({
   selector: 'app-convert',
   encapsulation: ViewEncapsulation.None,
-  styles: `/* Converted: the three records land, each ticked green, one after another. */
+  styles: `
+.cv-one{display:flex;align-items:center;gap:10px;min-height:42px;padding:6px 12px}
+.cv-one>app-i{color:var(--accent-ink)}
+.cv{display:grid;gap:var(--space-5)}
+.cv-row{position:relative;display:grid;grid-template-columns:28px minmax(0,1fr);gap:var(--space-4)}
+.cv-row::before{content:"";position:absolute;left:13.5px;top:34px;bottom:calc(-1 * var(--space-5) + 2px);width:1.5px;background:var(--rule-strong)}
+.cv-row:last-child::before{display:none}
+.cv-b{display:grid;gap:var(--space-2);min-width:0}
+.cv-b h3{display:flex;align-items:center;gap:6px;min-height:28px}
+.cv-b h3 .sw{margin-left:auto}
+.cv-t{display:grid;flex:1;min-width:0}
+.cv-find{padding:0;box-shadow:none}
+.cv-find app-lookup{flex:1}
+.cv-find .lk input{width:100%;min-height:42px;padding:8px 12px 8px 38px;border:1px solid var(--rule-strong);border-radius:var(--radius);background:var(--surface);font:inherit}
+.cv-deal{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.cv-deal .field:first-child{grid-column:1/-1}
+.cv-made .rel-row:first-child{border-top:0}
+.cv-made .rel-row{padding-inline:0}
 .cv-ok{display:grid;place-items:center;width:28px;height:28px;border-radius:9px;background:var(--good);color:#fff}
 .cv-made .rel-row{animation:cv-land 360ms var(--ease-out) both;animation-delay:calc(var(--i) * 120ms)}
 .cv-made .rel-row>div{display:grid}
@@ -99,7 +117,7 @@ type Made = Record<'account' | 'contact' | 'opportunity', { id: number; name: st
               </section>
             }
           </div>
-          <footer class="dialog-foot"><button type="button" class="btn quiet" (click)="open.set(false)">Cancel</button><button class="btn primary" [disabled]="busy()">Convert</button></footer>
+          <footer class="dialog-foot"><button type="button" class="btn quiet" (click)="kind().converting.set(false)">Cancel</button><button class="btn primary" [disabled]="busy()">Convert</button></footer>
         </form>
       } @else {
         <div class="dialog-body cv" role="status" aria-label="Loading">
@@ -110,8 +128,9 @@ type Made = Record<'account' | 'contact' | 'opportunity', { id: number; name: st
   `,
 })
 export class Convert {
-  readonly lead = input.required<Rec>();
-  readonly open = model(false);
+  readonly kind = input.required<Lead>();
+  protected readonly lead = computed(() => this.kind().page.rec()!);
+  protected readonly open = computed(() => this.kind().converting());
   protected readonly api = inject(Api);
   private readonly sales = inject(SalesApi);
   private readonly router = inject(Router);
@@ -168,13 +187,13 @@ export class Convert {
 
   protected leave() {
     this.left = true;
-    this.open.set(false);
+    this.kind().converting.set(false);
   }
 
   /** Put away once converted, it leaves for the contact the lead became: the lead's own page is no more. */
   protected close() {
     const contact = this.made()?.contact;
-    this.open.set(false);
+    this.kind().converting.set(false);
     if (contact && !this.left) this.router.navigate(['/o', 'contact', contact.id], { replaceUrl: true });
   }
 

@@ -81,12 +81,9 @@ web/src/app/booking.ts                   63
 web/src/app/calendar.ts                  41
 web/src/app/case.ts                      135
 web/src/app/connections.ts               205
-base/web/record/about.ts                 49
 base/web/record/approvals.ts             25
 base/web/board/board.ts                 15
 base/web/reports/charts.ts                18
-web/src/app/crm/closing.ts               14
-base/web/talk/composer.ts              69
 web/src/app/crm/convert.ts               19
 base/web/form/day.ts                   2
 base/web/list/filters.ts               29
@@ -109,7 +106,6 @@ base/web/same/warn.ts             8
 web/src/app/crm/saved.ts                 35
 web/src/app/crm/support.ts               6
 web/src/app/crm/thread.ts                50
-base/web/talk/timeline.ts              38
 base/web/list/value.ts                 2
 base/web/reports/dashboards.ts                63
 web/src/app/desk.ts                      92
@@ -118,7 +114,6 @@ web/src/app/forecast.ts                  55
 web/src/app/home.ts                      44
 web/src/app/knowledge.ts                 26
 web/src/app/mail-api.ts                  6
-base/web/record/record.ts                    64
 base/web/reports/report.ts                    150
 base/web/reports/api.ts               25
 base/web/reports/reports.ts                   9

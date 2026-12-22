@@ -56,6 +56,8 @@ export function when(v: string | null | undefined, now = wall()): string {
 export const timeOf = (v: string) => clock().format(toDate(v));
 /** A moment by its day and its time: today by the time alone, then "Tue · 8:00 AM", then "Dec 14 · 8:00 AM"; inside a sentence its day is not capitalised ("Goes tomorrow · 8:00 AM"). */
 export const dayTime = (v: string, inside = false) => (daysTo(v) === 0 ? timeOf(v) : `${(inside ? since : when)(v.slice(0, 10) === v ? v : isoDay(toDate(v)))} · ${timeOf(v)}`);
+/** A moment on a timeline: today by its time, yesterday and the week to come by the day and its time, then the date. */
+export const moment = (v: string) => { const n = daysTo(v); return n >= -1 && n < 7 ? dayTime(v) : when(v); };
 /** A day of the week by its short name, or its whole one: 0 is Sunday. */
 export const weekdayName = (n: number, long = false) => (long ? weekdayLong() : weekday()).format(new Date(2026, 1, 1 + n));
 /** Minutes after midnight as a time of day: 540 is "9:00 AM". */

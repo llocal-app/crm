@@ -40,10 +40,11 @@ export class SameBell {
   styles: `app-same-undo{position:absolute;inset-inline-end:10px;bottom:8px}
 li:has(>app-same-undo){position:relative}
 li:has(>app-same-undo) .bp-n{padding-bottom:46px}`,
-  template: `<button type="button" class="btn quiet sm" [disabled]="busy()" (click)="undo()"><app-i m="undo" [s]="14" />Undo</button>`,
+  template: `<button type="button" class="btn quiet sm" [disabled]="busy()" (click)="undo()"><app-i m="undo" [s]="14" />{{ t('common.undo', 'Undo') }}</button>`,
 })
 export class SameUndo {
   readonly merge = input.required<number>();
+  protected readonly t = t;
   readonly undone = output();
   private readonly same = inject(Same);
   private readonly toasts = inject(Toasts);
@@ -53,7 +54,7 @@ export class SameUndo {
     this.busy.set(true);
     try {
       await this.same.undo(this.merge());
-      this.toasts.show('Merge undone: both are back');
+      this.toasts.show(t('same.undone', 'Merge undone: both are back'));
       this.undone.emit();
     } catch (e) {
       this.toasts.show(refusal(e).lines.map(l => l.text).join(' '));

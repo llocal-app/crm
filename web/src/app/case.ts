@@ -16,6 +16,7 @@ import { Lookup } from './base/form/input';
 import { CasePick, Merge } from './crm/merge';
 import { Pop } from './base/marks/pop';
 import { RunFlow } from './base/record/run-flow';
+import { CaseAbout } from './crm/record/case';
 import { ReplyDock } from './crm/reply';
 import { Split } from './crm/split';
 import { Answer, CaseRef, CaseSkill, Clock as Promised, Handing, Links, Place, Present, Routed, Said, SkillType, Support, Waits, counted, dated, drawn, failed, practice, pressing, soon, waited } from './crm/support';
@@ -318,7 +319,7 @@ function fold(body: string): [string, string] {
               @if (otherCount() - twins().length > rest().length && r['contact_id']) {<a class="rel-row cs-all" [routerLink]="['/o', 'contact', r['contact_id']]">{{ t('case.all_their_cases', 'All {n} on {name}’s page', { n: otherCount() + 1, name: first(r['contact_id.name'] ?? '') }) }}</a>}
             </section>
           }
-          <app-about object="case" [rec]="r" [related]="related()" [account]="account()" [head]="inHead" [tick]="tick()" [calm]="true" (saved)="rec.set($event)" (reload)="load()" />
+          <app-about [kind]="about" [head]="inHead" [tick]="tick()" [calm]="true" (saved)="rec.set($event)" />
         </aside>
       </div>
 
@@ -615,6 +616,7 @@ export class CasePage {
   private away = false;
 
   protected readonly may = computed(() => !!this.api.object('case')?.may.change && this.rec()?.['_may']?.change !== false);
+  protected readonly about = new CaseAbout({ object: signal('case'), rec: this.rec, related: this.related, may: this.may, load: () => this.load() }, this.account);
   protected readonly viewName = computed(() => views[this.view() ?? ''] ?? 'Cases');
   /** Whose it is, as one mark: the person's face, else the team's square, else nobody yet; its name and team are the mark's own words. */
   protected readonly owner = computed(() => {

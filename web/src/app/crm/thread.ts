@@ -4,6 +4,7 @@ import { Attendee, SalesApi } from '../sales-api';
 import { Mail, MailApi, Never, Who, size } from '../mail-api';
 import { NotSales, goneSaid } from './capture';
 import { t } from '../base/i18n';
+import { linked, unlinked } from '../base/talk/linked';
 import { Toasts, quote } from '../ui';
 import { first as firstOf, span } from '../base/format';
 import { MailComposer, ReplyTo } from './mail';
@@ -17,23 +18,6 @@ export interface Msg { id: number; out: boolean; who: string; face: string; at: 
 export interface ThreadView { conversation: number; subject: string; items: Msg[]; reason: string; via?: { id: number; object: string; name: string }; time: string; /** An answer of ours is written and goes later. */ going?: boolean }
 
 /** They wrote last, not long ago, in a conversation the person is part of, and no answer of ours waits to go: answering them is what is owed. */
-/**
- * A message's words with each web address in them a link that opens. A line that names its address, as a sequence's
- * "Unsubscribe: https://…" or an article put in a reply, shows the name, which is the link.
- */
-export function linked(body: string) {
-  const parts: { text: string; href?: string }[] = [];
-  let at = 0;
-  for (const m of body.matchAll(/^([^\n:.,!?]{1,40}): (https?:\/\/\S+)$|https?:\/\/[^\s<>"]+[^\s<>".,;:!?)]/gm)) {
-    if (m.index > at) parts.push({ text: body.slice(at, m.index) });
-    parts.push(m[1] ? { text: m[1], href: m[2] } : { text: m[0], href: m[0] });
-    at = m.index + m[0].length;
-  }
-  if (at < body.length) parts.push({ text: body.slice(at) });
-  return parts;
-}
-/** A message's words in one line's preview: a named address by its name. */
-export const unlinked = (body: string) => linked(body).map(p => p.text).join('');
 export const owed = (t: ThreadView) => { const last = t.items.at(-1); return !!last && !last.out && !t.going && t.items.some(m => m.mail.is_mine) && Date.now() - Date.parse(last.at) < 14 * 86_400_000; };
 
 /**

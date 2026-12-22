@@ -1,16 +1,15 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, ViewEncapsulation, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
+import { Component, ViewEncapsulation, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { Api, Rec, refusal } from '../base/api';
 import { QuoteLife as Life, SalesApi } from '../sales-api';
 import { t } from '../base/i18n';
 import { Toasts } from '../ui';
 import { daysTo, today, when } from '../base/format';
 import { MailComposer } from './mail';
-import { Glyph, Info, Meaning } from '../base/marks/marks';
+import { Glyph, Info } from '../base/marks/marks';
 import { Pop } from '../base/marks/pop';
-
-/** The one act a quote offers now, for the record's head and a phone's pinned bar. */
-export interface QuoteAct { key: string; word: string; glyph?: Meaning; run: (from: HTMLElement) => void; filled: boolean }
+import type { Act } from '../base/record/kind';
+import type { Quote } from './record/quote';
 
 interface Step { key: string; name: string; at?: string; state: 'done' | 'now' | 'next'; end?: 'good' | 'bad' | 'ran' }
 
@@ -20,8 +19,6 @@ interface Step { key: string; name: string; at?: string; state: 'done' | 'now' |
  * that moves it on, which the head draws: Send while a draft (or changed since it was sent),
  * the link once sent, Mark won once accepted. Send opens the mail that carries it, with the link
  * to copy beside it; the link's own panel copies it, withdraws it, or mails it again.
- *
- *   <app-quote-life [rec]="r" [may]="mayChange()" [tick]="tick()" (act)="quoteAct.set($event)" (lines)="tab.set('details')" />
  */
 @Component({
   selector: 'app-quote-life',
@@ -66,7 +63,7 @@ interface Step { key: string; name: string; at?: string; state: 'done' | 'now' |
       }
       @if (sent() && !sent()!.withdrawn_at && !life()?.changed) {<p class="ql-see"><button type="button" class="btn quiet sm" (click)="see()"><app-i m="out" [s]="16" />{{ t('quote_life.see_as_customer', 'See it as the customer') }}</button></p>}
       @if (inline()) {<div class="ql-inline"><ng-container *ngTemplateOutlet="sendT" /></div>}
-      <button type="button" class="ql-sum" (click)="lines.emit()"><span>{{ t('quote_life.lines_count', '{n, plural, one {# line} other {# lines}}', { n: count() }) }}</span><span class="grow"></span>@if (total() != null) {<b>{{ api.money(total()!, true) }}</b>}<app-i m="go" [s]="14" [b]="true" /></button>
+      <button type="button" class="ql-sum" (click)="kind().page.details()"><span>{{ t('quote_life.lines_count', '{n, plural, one {# line} other {# lines}}', { n: count() }) }}</span><span class="grow"></span>@if (total() != null) {<b>{{ api.money(total()!, true) }}</b>}<app-i m="go" [s]="14" [b]="true" /></button>
     </div>
     <app-pop #sender look="pop" align="right" [label]="t('quote_life.send', 'Send')">
       @if (sender.open()) {<ng-container *ngTemplateOutlet="sendT" />}
@@ -93,15 +90,9 @@ interface Step { key: string; name: string; at?: string; state: 'done' | 'now' |
   `,
 })
 export class QuoteLifeOf {
-  readonly rec = input.required<Rec>();
-  readonly may = input(false);
-  readonly tick = input(0);
-  /** The act the quote offers now; undefined when it waits on nothing the person can do. */
-  readonly act = output<QuoteAct | undefined>();
-  /** The phone's line of lines and total was pressed: its lines are in Details. */
-  readonly lines = output();
-  /** The quote itself changed here (a new Good until): the record is read again. */
-  readonly changed = output();
+  readonly kind = input.required<Quote>();
+  private readonly page = computed(() => this.kind().page);
+  protected readonly rec = computed(() => this.page().rec()!);
   protected readonly api = inject(Api);
   private readonly sales = inject(SalesApi);
   private readonly toasts = inject(Toasts);
@@ -175,10 +166,10 @@ export class QuoteLifeOf {
   constructor() {
     effect(() => {
       const id = this.rec()['id'] as number;
-      this.tick();
+      this.page().tick();
       untracked(() => this.load(id));
     });
-    effect(() => this.act.emit(this.next()));
+    effect(() => this.kind().act.set(this.next()));
   }
 
   private async load(id: number) {
@@ -194,9 +185,9 @@ export class QuoteLifeOf {
   }
 
   /** Send while a draft or changed; the link while it waits; Mark won once accepted and the deal is open. */
-  private readonly next = computed<QuoteAct | undefined>(() => {
+  private readonly next = computed<Act | undefined>(() => {
     const life = this.life(), v = this.sent(), a = this.answer();
-    if (!this.may() || !life) return undefined;
+    if (!this.page().may() || !life) return undefined;
     if (a?.answer === 'accepted') {
       const deal = this.deal();
       return deal && !deal['is_closed'] ? { key: 'won', word: t('quote_life.mark_won', 'Mark the deal won'), glyph: 'done', filled: true, run: () => this.won() } : undefined;
@@ -249,7 +240,7 @@ export class QuoteLifeOf {
     try {
       await this.api.change('quote', r['id'] as number, { expiration_date: day }, { expiration_date: r['expiration_date'] });
       this.toasts.show(t('quote_life.extended', 'Good until {day}. Send it again so it can be accepted.', { day: when(day) }));
-      this.changed.emit();
+      this.page().load();
     } catch (e) {
       this.toasts.show(refusal(e).lines.map(l => l.text).join(' '));
     }

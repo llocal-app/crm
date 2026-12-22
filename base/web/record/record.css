@@ -109,9 +109,6 @@ input[type="checkbox"].mixed{border-color:var(--accent-fill);background:var(--ac
 .cv-opts{display:grid;gap:6px}
 .cv-opt{display:flex;align-items:center;gap:10px;min-height:42px;padding:6px 12px;border-radius:var(--radius);box-shadow:inset 0 0 0 1px var(--rule-strong)}
 .cv-opt.on{background:var(--accent-wash);box-shadow:inset 0 0 0 1.5px var(--accent-ink)}
-/* With no contact to choose among, the new one is a plain row with its tick. */
-.cv-one{display:flex;align-items:center;gap:10px;min-height:42px;padding:6px 12px}
-.cv-one>app-i{color:var(--accent-ink)}
 .pop-f{display:flex;justify-content:flex-end;gap:6px}
 .details .card-h{min-height:44px}
 .stagechange{display:inline-flex;align-items:center;gap:8px}
@@ -162,7 +159,6 @@ input[type="checkbox"].mixed{border-color:var(--accent-fill);background:var(--ac
 .hng-m .guide{flex-basis:100%;max-width:100%}
 /* Its (i) opens under the line, never over the path above it. */
 .guide .ipop{top:calc(100% + 10px);inset-inline-end:-12px}
-.ab-dm .tagc button{width:28px;height:28px;margin-block:-6px;margin-inline-end:-6px}
 .pth-of{display:inline-flex;align-items:center;gap:4px;height:38px;padding:0 4px 0 0;flex:none;color:var(--ink-mute);font-weight:var(--weight-medium)}
 .pth-mini{display:none}
 
@@ -188,9 +184,6 @@ input[type="checkbox"].mixed{border-color:var(--accent-fill);background:var(--ac
   .pth-row{display:none}
   .pth-mini{display:flex;align-items:center;gap:10px;margin-top:var(--space-3);padding:10px 12px;border-radius:var(--radius-l);background:var(--surface);box-shadow:var(--shadow-1);font-weight:var(--weight-strong)}
   .pth-mini small{color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium)}
-  /* A lead whose card holds no act carries its score there, not on a line of its own. */
-  .hd:has(.pm-heat) .hd-strip .heat{display:none}
-  .pm-heat{display:inline-flex;align-items:center;gap:6px}
   .pth-mini .needs{margin-left:auto;font-weight:var(--weight-medium)}
   .pth-mini .btn{margin-left:auto}
   .rc{grid-template-columns:minmax(0,1fr);gap:var(--space-3)}
@@ -434,7 +427,6 @@ input.chipin.grow{flex:1 1 140px;width:auto}
 .msg-h{display:flex;align-items:baseline;gap:var(--space-3);margin-bottom:2px}
 .msg-h time{color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium)}
 .msg-b p{white-space:pre-line;color:var(--ink-soft)}
-.cust .rel-row{border-top:0;padding-block:14px}
 
 /* ---- Beside: what it is. A field is a row, its name quiet and then its value, the values on one edge; the same row folded or with every field open. */
 .ab{padding:var(--space-4) var(--pad) var(--space-3)}
@@ -480,38 +472,11 @@ input.chipin.grow{flex:1 1 140px;width:auto}
 .rel-row .role{flex:none;color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium)}
 .rel-row .m.stage{display:flex;gap:8px}
 .rel-sum{font-weight:var(--weight-strong)}
-/* Someone its mail is with and its people do not name yet: offered in the dashed circle, one press to add. */
-.rel-row.offer{flex-wrap:wrap}
-/* What they do in the deal is picked in their own row: the parts as chips, a press each, nothing opened over the page. */
-.rel-row>.rel-roles{display:flex;flex:1 0 100%;flex-wrap:wrap;gap:6px;padding:2px 0 6px}
-.rel-roles .chip{cursor:pointer}
-@media (hover:hover){.rel-roles .chip:hover{box-shadow:inset 0 0 0 1.5px var(--accent-ink);color:var(--accent-ink)}}
-@media (pointer:coarse){.rel-roles .chip{block-size:36px;padding-inline:14px}}
 .rel-row.landed{animation:lit 1.2s var(--ease)}
 .rel-row{position:relative}
 .rel-x{position:absolute;right:8px;top:50%;translate:0 -50%;display:grid;place-items:center;width:28px;height:28px;border-radius:8px;background:var(--surface);box-shadow:var(--shadow-1);color:var(--ink-soft);cursor:pointer;opacity:0}
 .rel-row:hover .rel-x,.rel-x:focus-visible{opacity:1}
-.match{display:flex;align-items:center;gap:var(--space-3);padding:12px var(--pad)}
-.match>.i{color:var(--ink-mute)}
-.m-t{display:grid;flex:1;min-width:0}
-.match .meta{color:var(--warn);font-weight:var(--weight-medium)}
 
-/* ---- Convert: three parts down a rail. */
-.cv{display:grid;gap:var(--space-5)}
-.cv-row{position:relative;display:grid;grid-template-columns:28px minmax(0,1fr);gap:var(--space-4)}
-.cv-row::before{content:"";position:absolute;left:13.5px;top:34px;bottom:calc(-1 * var(--space-5) + 2px);width:1.5px;background:var(--rule-strong)}
-.cv-row:last-child::before{display:none}
-.cv-b{display:grid;gap:var(--space-2);min-width:0}
-.cv-b h3{display:flex;align-items:center;gap:6px;min-height:28px}
-.cv-b h3 .sw{margin-left:auto}
-.cv-t{display:grid;flex:1;min-width:0}
-.cv-find{padding:0;box-shadow:none}
-.cv-find app-lookup{flex:1}
-.cv-find .lk input{width:100%;min-height:42px;padding:8px 12px 8px 38px;border:1px solid var(--rule-strong);border-radius:var(--radius);background:var(--surface);font:inherit}
-.cv-deal{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
-.cv-deal .field:first-child{grid-column:1/-1}
-.cv-made .rel-row:first-child{border-top:0}
-.cv-made .rel-row{padding-inline:0}
 
 /* ---- Waiting, and gone. */
 .skel-hd{display:block}
@@ -590,21 +555,6 @@ input.chipin.grow{flex:1 1 140px;width:auto}
   .lkv.mid{display:inline;white-space:normal;overflow-wrap:break-word}
   .lkv.mid>span:first-child{overflow:visible}
 }
-/* An account's domains, under what it is: each a chip, one more a plus. */
-.ab-dm{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:var(--space-3)}
-.ab-dm .chip .i{color:var(--ink-mute)}
-/* The plus and the (i) that says what reads a domain keep one line: the (i) never drops alone to the next. */
-.ab-dma{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
-/* An account's family: the tree it is in, drawn as one, each account a press away, this one marked. */
-.fam-t{margin:0;padding:0 0 10px;list-style:none}
-.fam-t li{position:relative;padding-inline-start:calc(var(--pad) + var(--d) * 22px)}
-.fam-t li.sub::before{content:"";position:absolute;inset-inline-start:calc(var(--pad) + var(--d) * 22px - 13px);top:0;height:22px;width:9px;border-inline-start:1.5px solid var(--rule-strong,#c9ced6);border-bottom:1.5px solid var(--rule-strong,#c9ced6);border-end-start-radius:6px}
-.fam-n{display:flex;align-items:center;gap:8px;min-height:44px;min-width:0;padding-inline-end:var(--pad);color:var(--ink);font-weight:var(--weight-medium)}
-.fam-n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.fam-t .here .fam-n{font-weight:var(--weight-heavy);color:var(--accent-ink)}
-a.rel-sum{display:inline-flex;align-items:baseline;gap:6px;color:var(--ink)}
-a.rel-sum .meta{font-weight:var(--weight-medium)}
-.fam .card-h{padding-inline-end:var(--pad)}
 
 /* Undo keeps its glyph on a phone too. */
 .toasts>.toast .btn:not(.icon) ui-icon{display:block}
@@ -642,22 +592,9 @@ a.rel-sum .meta{font-weight:var(--weight-medium)}
 .pm-st{display:inline-flex;align-items:center;gap:10px;min-height:var(--tap);margin-block:-8px;padding-inline:4px;border-radius:10px;font:inherit;font-weight:var(--weight-strong);color:var(--ink);cursor:pointer}
 .pm-st small{color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium)}
 .pm-st>app-i{color:var(--ink-mute)}
-/* A lead's score is pressed for what earned it. */
-button.heat,button.pm-heat{font:inherit;color:inherit;cursor:pointer;border-radius:10px;padding-inline:4px;margin-inline:-4px}
-@media (hover:hover){button.heat:hover,button.pm-heat:hover{background:var(--wash)}}
-@media (pointer:coarse){button.pm-heat{min-height:var(--tap)}}
-.heatpop{min-width:220px}
-.heat-t{display:flex;align-items:center;gap:8px;margin:0 0 8px}
-.heat-r{display:grid;gap:4px;margin:0;padding:0;list-style:none;font-size:var(--m)}
-.heat-r li{display:flex;justify-content:space-between;gap:16px;color:var(--ink-soft)}
-.heat-r b{font-variant-numeric:tabular-nums;color:var(--ink)}
-/* An amount its products make: their glyph before it, and a press that says so and leads to them. */
-button.hd-amt.from{display:inline-flex;align-items:center;gap:6px;border-radius:10px;padding-inline:4px;color:var(--ink);font-family:inherit;cursor:pointer}
-button.hd-amt.from>app-i{color:var(--ink-mute)}
-button.hd-amt.from>.meta{align-self:flex-end;margin-block-end:4px;font-weight:var(--weight-medium);letter-spacing:0}
 .quietb{cursor:pointer;border-radius:8px}
 /* What quiet means hangs under it in a narrow card, clear of the name and whose it is. */
-.cpop.quietpop{max-width:320px}
+.cpop.quietpop{min-width:220px;max-width:320px}
 @media (hover:hover){button.hd-amt.from:hover{background:var(--wash)}}
 @media (max-width:639.98px){.hd-top .hd-strip button.hd-amt.from{display:inline-flex}}
 /* A note or call of the person's own: its "…" stands at its line's end at every width, never only under the pointer. */

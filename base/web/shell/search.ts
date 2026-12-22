@@ -1,16 +1,22 @@
-import { Component, ViewEncapsulation, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { NgComponentOutlet } from '@angular/common';
+import { Component, Type, ViewEncapsulation, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { Api, Hit, Obj, Place, Rec, refusal } from '../api';
 import { RecordApi } from '../record/api';
-import { SalesApi } from '../../sales-api';
 import { Shell } from './shell';
-import { plural, when } from '../format';
+import { when } from '../format';
 import { Match } from '../marks/match';
 import { t } from '../i18n';
 import { Count, Face, Glyph, Meaning, Priority, Tile } from '../marks/marks';
 import { summary } from '../list/table';
 import { ValueOf } from '../list/value';
 import { State } from '../marks/state';
+import { app } from '../manifest';
+import { partOf } from '../parts';
+
+declare module '../parts' {
+  interface Places { hit: Type<unknown> }
+}
 
 interface Found { o: Obj; count: number; records: Rec[]; of?: { field: string; id: number; name: string } }
 type Said = NonNullable<Hit['said']> & { on: { id: number; object: string; name: string }[] };
@@ -24,16 +30,16 @@ type Said = NonNullable<Hit['said']> & { on: { id: number; object: string; name:
   selector: 'app-search',
   styleUrl: './search.css',
   encapsulation: ViewEncapsulation.None,
-  imports: [State, Count, Face, Glyph, Match, Priority, RouterLink, Tile, ValueOf],
+  imports: [State, Count, Face, Glyph, Match, NgComponentOutlet, Priority, RouterLink, Tile, ValueOf],
   template: `
     <form class="s-field only-phone" role="search" (submit)="$event.preventDefault(); ask(sf.value)">
       <app-i m="search" [s]="18" /><input #sf type="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" [value]="q()" [attr.aria-label]="t('search.field', 'Search')" [placeholder]="t('search.field', 'Search')" />
       <button type="button" class="s-clear" [attr.aria-label]="t('search.clear', 'Clear the search')" (click)="sf.value = ''; sf.focus()"><app-i m="close" [s]="16" [b]="true" /></button>
     </form>
     @if (failed()) {
-      <app-state m="failed" tone="bad" [line]="failed()!"><button type="button" class="btn" (click)="run()"><app-i m="refresh" [s]="18" />Try again</button></app-state>
+      <app-state m="failed" tone="bad" [line]="failed()!"><button type="button" class="btn" (click)="run()"><app-i m="refresh" [s]="18" />{{ t('common.try_again', 'Try again') }}</button></app-state>
     } @else if (!found()) {
-      <div class="search" role="status" aria-label="Searching">
+      <div class="search" role="status" [attr.aria-label]="t('search.searching', 'Searching')">
         <div class="s-rail">@for (r of [0, 1, 2]; track r) {<span class="skel" [style.width.px]="90"></span>}</div>
         <div class="s-main"><div class="sheet skel-t">@for (r of [0, 1, 2, 3, 4]; track r) {<div class="skel-r"><span class="skel sq"></span><span class="skel" [style.width.%]="26 + r * 4"></span><span class="skel" [style.width.%]="14"></span></div>}</div></div>
       </div>
@@ -46,10 +52,10 @@ type Said = NonNullable<Hit['said']> & { on: { id: number; object: string; name:
         <app-state m="search" [line]="q().trim().includes(' ') ? t('search.none_words', 'Nothing found for “{q}”. Try fewer words.', { q: q() }) : t('search.none', 'Nothing found for “{q}”.', { q: q() })" />
       }
     } @else {
-      <p class="s-q" role="status">{{ plural(total(), 'result') }} for “{{ q() }}”</p>
+      <p class="s-q" role="status">{{ t('search.results', '{n, plural, one {# result} other {# results}} for “{q}”', { n: total(), q: q() }) }}</p>
       <div class="search">
-        <nav class="s-rail" aria-label="Results by object" [class.alone]="!found()!.length">
-          <a href="" [class.on]="!only()" (click)="$event.preventDefault(); only.set('')"><span class="l">All</span><app-count [n]="total()" /></a>
+        <nav class="s-rail" [attr.aria-label]="t('search.by_object', 'Results by object')" [class.alone]="!found()!.length">
+          <a href="" [class.on]="!only()" (click)="$event.preventDefault(); only.set('')"><span class="l">{{ t('search.all', 'All') }}</span><app-count [n]="total()" /></a>
           @for (g of found(); track g.o.name) {
             <a href="" [class.on]="only() === g.o.name" (click)="$event.preventDefault(); only.set(g.o.name)"><app-tile [object]="g.o.name" size="sm" /><span class="l">{{ g.o.plural_label }}</span><app-count [n]="g.count" /></a>
           }
@@ -59,7 +65,7 @@ type Said = NonNullable<Hit['said']> & { on: { id: number; object: string; name:
             <a class="card tophit" [routerLink]="['/o', hit.o.name, hit.rec['id']]">
               <app-tile [object]="hit.o.name" size="lg" />
               <div class="th-t"><h1><app-match [text]="hit.name" [q]="q()" /></h1><p class="meta"><span class="pt">{{ hit.o.label }}</span>@for (p of hit.line; track $index) {{{ ' ' }}<span class="pt">{{ p }}</span>}@if (hit.rec['owner_id.name'] && !api.cat()?.alone) {{{ ' ' }}<span class="pt who"><app-face [name]="hit.rec['owner_id.name']" size="sm" />{{ hit.rec['owner_id.name'] }}</span>}</p>
-                @if (sums(); as m) {<p class="th-s">@if (m.open != null) {<span><app-tile object="opportunity" size="xs" />{{ api.money(m.open) }} open</span>}@if (m.cases) {<span><app-tile object="case" size="xs" />{{ plural(m.cases, 'open case') }}</span>}</p>}
+                @if (hit.part; as part) {<ng-container *ngComponentOutlet="part; inputs: { rec: hit.rec }" />}
               </div>
               <app-i m="go" class="th-go" />
             </a>
@@ -67,7 +73,7 @@ type Said = NonNullable<Hit['said']> & { on: { id: number; object: string; name:
           @for (g of groups(); track g.o.name) {
             @let sum = sumOf(g.o);
             <section [attr.aria-labelledby]="'s-' + g.o.name">
-              <div class="s-h"><app-tile [object]="g.o.name" size="sm" /><h2 [id]="'s-' + g.o.name">{{ g.o.plural_label }}</h2>@if (g.count) {<a class="s-all" [routerLink]="['/o', g.o.name]" [queryParams]="allOf(g)">All {{ g.count }}<app-i m="go" [s]="14" [b]="true" /></a>}</div>
+              <div class="s-h"><app-tile [object]="g.o.name" size="sm" /><h2 [id]="'s-' + g.o.name">{{ g.o.plural_label }}</h2>@if (g.count) {<a class="s-all" [routerLink]="['/o', g.o.name]" [queryParams]="allOf(g)">{{ t('search.all_n', 'All {n, number}', { n: g.count }) }}<app-i m="go" [s]="14" [b]="true" /></a>}</div>
               <div class="sheet">
                 @for (r of g.records; track r['id']) {
                   @let name = title(g.o, r);
@@ -84,7 +90,7 @@ type Said = NonNullable<Hit['said']> & { on: { id: number; object: string; name:
           }
           @if (!only() && said().length) {
             <section aria-labelledby="s-said">
-              <div class="s-h"><app-i m="chat" [s]="18" /><h2 id="s-said">In what was said</h2></div>
+              <div class="s-h"><app-i m="chat" [s]="18" /><h2 id="s-said">{{ t('search.said', 'In what was said') }}</h2></div>
               <div class="sheet">
                 @for (s of said(); track s.item) {
                   <div class="said">
@@ -106,10 +112,8 @@ export class Search {
   readonly q = input('');
   protected readonly api = inject(Api);
   private readonly records = inject(RecordApi);
-  private readonly sales = inject(SalesApi);
   private readonly router = inject(Router);
   protected readonly t = t;
-  protected readonly plural = plural;
   protected readonly found = signal<Found[] | undefined>(undefined);
   protected readonly failed = signal('');
   protected readonly only = signal('');
@@ -132,10 +136,8 @@ export class Search {
     const g = this.only() ? undefined : this.found()?.[0];
     if (!g) return undefined;
     const rec = g.records[0];
-    return { o: g.o, rec, name: this.title(g.o, rec), line: this.line(g.o, rec) };
+    return { o: g.o, rec, name: this.title(g.o, rec), line: this.line(g.o, rec), part: partOf('hit', g.o.name) };
   });
-  /** An account leading as the top hit carries its sums: what is open of its deals, and its open cases. */
-  protected readonly sums = signal<{ open?: number; cases: number } | undefined>(undefined);
   private runs = 0;
 
   constructor() {
@@ -152,7 +154,7 @@ export class Search {
     return [...records].sort((a, b) => +this.api.closed(o.name, a) - +this.api.closed(o.name, b) || rank(b) - rank(a));
   }
   /** A record that is a person leads its row with a face. */
-  protected person(o: Obj) { return o.name === 'contact' || o.name === 'lead'; }
+  protected person(o: Obj) { return app.objects[o.name]?.person; }
   /** The largest amount among a group's rows: the length every other is drawn against. */
   protected most(g: Found, field: string) { return Math.max(1, ...g.records.map(r => +(r[field] ?? 0))); }
   /** On a phone the words are changed where the results are: the field is on the page. */
@@ -173,7 +175,6 @@ export class Search {
     this.found.set(undefined);
     this.said.set([]);
     this.places.set([]);
-    this.sums.set(undefined);
     this.failed.set('');
     this.only.set('');
     if (!q) return this.found.set([]);
@@ -191,15 +192,14 @@ export class Search {
       this.said.set([...items.values()]);
       this.places.set(said.go ?? []);
       // On the desk its cases come first; then the group whose first record's name starts with what was typed.
-      const starts = (g: Found) => (this.shell.app() === 'service' && g.o.name === 'case' ? 0 : String(g.records[0]?.[this.sumOf(g.o).name?.name ?? ''] ?? '').toLowerCase().startsWith(q.toLowerCase()) ? 1 : 2);
+      const starts = (g: Found) => (app.apps[this.shell.app()]?.leads === g.o.name ? 0 : String(g.records[0]?.[this.sumOf(g.o).name?.name ?? ''] ?? '').toLowerCase().startsWith(q.toLowerCase()) ? 1 : 2);
       const found = hit.map((g, i) => ({ ...g, records: pressing(g.o) ? this.openFirst(g.o, pages[i].records) : pages[i].records })).filter(g => g.records.length).sort((a, b) => starts(a) - starts(b));
       this.found.set(found);
       // What belongs to the best match is found with it: an account's opportunities and cases.
       const top = found[0];
       if (!top) return;
-      const [related, account] = await Promise.all([this.records.related(top.o.name, top.records[0]['id']), top.o.name === 'account' ? this.sales.account(top.records[0]['id']) : undefined]);
+      const related = await this.records.related(top.o.name, top.records[0]['id']);
       if (mine !== this.runs) return;
-      if (account) this.sums.set({ open: account.hidden.includes('amount') || !account.opportunities?.count ? undefined : (account.opportunities.sums?.['amount'] ?? undefined), cases: account.cases?.count ?? 0 });
       const id = top.records[0]['id'] as number;
       const more = await Promise.all(related.filter(l => l.count && this.api.object(l.object)?.kind === 'record' && !found.some(g => g.o.name === l.object)).map(async l => {
         const o = this.api.object(l.object)!, stage = this.sumOf(o).stage;
