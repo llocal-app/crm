@@ -33,7 +33,7 @@ export const crm: Manifest = {
     price_book: { glyph: 'doc' },
     business_hours: { glyph: 'date' },
   },
-  brings: { contact_id: 'account_id' },
+  brings: { contact_id: 'account_id', email: 'account_id' },
   more: [
     { label: () => t('shell.forecast', 'Forecast'), link: ['/forecast'], glyph: 'forecast', when: api => !!api.object('opportunity') },
     'duplicates', 'event', 'campaign', 'product', 'price_book',

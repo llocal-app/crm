@@ -17,12 +17,12 @@ export interface Stages {
   ends: string[];
   done: string;
   fresh: () => { first: Partial<SetupStage>; middle: Partial<SetupStage>; last: Partial<SetupStage>[] };
-  odds?: { bands: [string, Said][]; no: Said; press: (stage: string, p: number) => string; stalls: Said; drops: (stage: string, p: number) => string };
+  odds?: { title: Said; bands: [string, Said][]; no: Said; press: (stage: string, p: number) => string; stalls: Said; drops: (stage: string, p: number) => string };
 }
 
 export interface SetupKind {
   core: string[];
-  starts: Record<string, string>;
+  starts: { objects: string; role: string; [page: string]: string };
   queues: { on: string[]; info: Said };
   shared?: { name: string; on: string[]; label: Said };
   hours?: { info: Said; all: Said; link: string };

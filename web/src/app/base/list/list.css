@@ -153,26 +153,6 @@ input[type="checkbox"].mixed{border-color:var(--accent-fill);background:var(--ac
 .filterbar .saveview{margin-inline-start:var(--space-2)}
 @media (max-width:639.98px){.filterbar .saveview{margin-inline-start:0}.fchips .chip .count{margin-inline-end:-5px}
 }
-.pic{max-width:100%;height:auto;overflow:visible}
-.pic text{font:500 12px var(--font);fill:var(--ink-mute)}
-.pic text.cap{font-size:14px;font-weight:650;fill:var(--ink)}
-.pic text.sub{fill:var(--ink-mute)}
-.pic .pc rect{fill:#fff;stroke:#cfd4dd;stroke-width:1.5}
-.pic .pc.old rect{fill:#f7f8fa}
-.pic .pc.old{filter:drop-shadow(0 1px 1.5px rgb(21 23 28 / .08))}
-.pic .pc.gone rect{fill:none;stroke-dasharray:3 4;stroke:#c3c8d2}
-.pic .pc.gone .l,.pic .pc.gone .t0{opacity:.35}
-.pic .pc .t{stroke:none}
-.pic .pc .l{fill:none;stroke:#d9dde4;stroke-width:3;stroke-linecap:round}
-.pic .pc:not(.old):not(.gone){filter:drop-shadow(0 2px 4px rgb(47 91 211 / .18))}
-.pic .tr{fill:none;stroke:var(--accent-fill);stroke-width:2;stroke-linecap:round;opacity:.35}
-.pic .stream{fill:none;stroke-width:30;stroke-linecap:round}
-.pic .stream.thin{stroke-width:16}
-.pic .crm{fill:var(--accent-fill);filter:drop-shadow(0 8px 16px rgb(47 91 211 / .35))}
-.pic text.ok{fill:var(--ink-soft)}.pic text.you{fill:var(--accent-ink);font-weight:650}
-.pic .badge{fill:var(--accent-fill);stroke:#fff;stroke-width:2.5}
-.pic .landed rect{fill:#fff;stroke:var(--good);stroke-width:1.5}
-.pic .landed text{fill:var(--good);font-weight:650}
 .nonext{color:var(--warn);font-weight:var(--weight-medium);white-space:nowrap}
 
 .saveview.changed{color:var(--accent-ink)}

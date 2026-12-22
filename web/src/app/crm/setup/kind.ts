@@ -64,6 +64,7 @@ add('stages', 'opportunity', {
     last: [{ name: t('pipelines.won', 'Won'), category: 'won', probability: 100, forecast_category: 'closed' }, { name: t('pipelines.lost', 'Lost'), category: 'lost', probability: 0, forecast_category: 'omitted' }],
   }),
   odds: {
+    title: () => t('route.forecast', 'Forecast'),
     bands: [['pipeline', () => t('pipelines.band_pipeline', 'Pipeline')], ['best_case', () => t('pipelines.band_best', 'Best case')], ['commit', () => t('pipelines.band_commit', 'Commit')], ['closed', () => t('pipelines.closed', 'Closed')], ['omitted', () => t('pipelines.band_omitted', 'Not forecast')]],
     no: () => t('pipelines.no_forecast', 'No forecast'),
     press: (stage, n) => t('pipelines.press_odds', 'How likely a deal in {stage} is won: {n}%. Press to change', { stage, n }),

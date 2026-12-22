@@ -8,7 +8,7 @@ import { State } from '../marks/state';
 import { t } from '../i18n';
 import type { Said } from '../manifest';
 import { vendor } from '../import/vendors';
-import { AgentStep } from '../setup/api';
+import { AgentSetup, AgentStep } from '../setup/api';
 import { llocalPeople } from '../setup/people';
 import { Toasts } from '../../ui';
 
@@ -39,7 +39,7 @@ const doneBy = (by = '') => (by === 'spreadsheet' ? t('move.from.sheet', 'The sp
         <div class="ag-acts">
           <button type="button" class="btn primary" (click)="copy()"><app-i m="copy" [s]="18" />{{ t('agent.copy_line', 'Copy') }}</button>
           <a class="btn quiet" href="/skills" target="_blank" rel="noopener"><app-i m="out" [s]="16" />{{ t('agent.skills', 'The skills') }}</a>
-          <a class="btn quiet" [href]="ag.zip" download><app-i m="export" [s]="16" />{{ t('agent.zip', 'As a zip') }}</a>
+          <a class="btn quiet" [href]="zip(ag)" download><app-i m="export" [s]="16" />{{ t('agent.zip', 'As a zip') }}</a>
         </div>
       </section>
       @if (!ag.sealing) {
@@ -84,6 +84,7 @@ export class SetupAgent {
   private readonly toasts = inject(Toasts);
   protected readonly t = t;
   protected readonly byHand = own().steps;
+  protected zip(ag: AgentSetup) { return new URL(ag.zip).pathname; }
   protected readonly jobs = own().jobs;
   protected stepGlyph(key: string) { return steps()[key].glyph; }
   protected stepName(key: string) { return steps()[key].name(); }

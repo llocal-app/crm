@@ -27,7 +27,7 @@ import { FlowsNav } from './nav';
         <div class="wo-by">
           <span class="wo-e"><span class="wo-end"><app-i m="date" [s]="18" /></span><small>{{ t('work.schedule', 'llocal’s schedule') }}</small></span>
           <app-link [state]="w.runs_by_itself ? 'ok' : 'off'" [long]="true" />
-          <span class="wo-e"><span class="mark"><app-i m="crm" /></span><small>{{ t('work.this', 'This {app}') }}</small></span>
+          <span class="wo-e"><span class="mark"><app-i [m]="mark" /></span><small>{{ t('work.this', 'This {app}') }}</small></span>
           <span class="wo-t"><b>{{ t('work.itself', '{state, select, runs {Runs by itself} stopped {Stopped running by itself} other {Doesn’t run by itself yet}}', { state: w.runs_by_itself ? 'runs' : w.ticked_at ? 'stopped' : 'not' }) }}</b>
             <span class="meta">@if (w.ticked_at) {{{ t('work.ran', 'Last ran {when}{more, select, yes {, next about {next}} other {}}', { when: when(w.ticked_at), more: w.runs_by_itself ? 'yes' : 'no', next: when(next(w.ticked_at)) }) }}} @else {{{ t('work.while_open', 'Due work is done while the {app} is open, or by Run now') }}}</span></span>
         </div>
@@ -70,6 +70,7 @@ export class SetupWork {
   private readonly toasts = inject(Toasts);
   protected readonly when = when;
   protected readonly t = t;
+  protected readonly mark = app.mark;
   protected readonly work = signal<Work | undefined>(undefined);
   protected readonly stuck = signal<Stuck[] | undefined>(undefined);
   protected readonly failed = signal('');

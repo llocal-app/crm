@@ -615,8 +615,8 @@ export class FieldPanel {
     if (v === undefined || v === null || !c) return '';
     switch (this.form().gives) {
       case 'currency': return this.api.money(Math.round(+v * 10 ** c.company.currency_digits));
-      case 'percent': return `${+(+v * 100).toFixed(2)}%`;
-      case 'number': return new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(+v);
+      case 'percent': return `${num(+v * 100)}%`;
+      case 'number': return num(+v);
       case 'checkbox': return v ? '✓' : '—';
       case 'date': return dayIn(String(v));
     }

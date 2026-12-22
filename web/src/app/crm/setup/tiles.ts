@@ -9,7 +9,7 @@ import { Policy, Support } from '../support';
 import { CrmSetup, banded, columns } from './api';
 
 @Component({
-  selector: 'app-sales-tiles',
+  selector: 'app-setup-sales-tiles',
   imports: [Add, Glyph, RouterLink, Tile],
   host: { style: 'display:contents' },
   template: `
@@ -65,7 +65,7 @@ export class SalesTiles {
 }
 
 @Component({
-  selector: 'app-support-tiles',
+  selector: 'app-setup-support-tiles',
   styles: `
 .st-p{display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);align-items:center;gap:2px 10px;width:100%}
 .st-p .meta{grid-column:1 / -1}

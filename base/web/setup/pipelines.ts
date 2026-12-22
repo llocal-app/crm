@@ -105,7 +105,7 @@ type At = { pi: number; si: number; kind: 'show' | 'need' | 'stage' | 'likely' |
         <p class="cmenu-h">{{ t('pipelines.counts_as', 'Counts as') }}</p>
         @for (c of cats(); track c.key) {<button type="button" role="menuitem" [class.on]="s.category === c.key" (click)="edit(at()!.pi, x => (x.stages[at()!.si].category = c.key))"><span class="pp-dot" [class]="'c-' + c.key"></span>{{ c.said }}</button>}
         @if (odds(); as o) {
-          <hr /><p class="cmenu-h">{{ t('route.forecast', 'Forecast') }}</p>
+          <hr /><p class="cmenu-h">{{ o.title() }}</p>
           @for (c of o.bands; track c[0]) {<button type="button" role="menuitem" [class.on]="s.forecast_category === c[0]" (click)="edit(at()!.pi, x => (x.stages[at()!.si].forecast_category = c[0]))">{{ c[1]() }}</button>}
         }
         <hr />
