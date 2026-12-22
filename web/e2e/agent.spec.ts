@@ -79,6 +79,20 @@ test('Bring your agent: one line to paste, and a checklist that ticks itself', a
   await expect(page.getByRole('region', { name: 'Set up Zoom' })).toBeVisible();
 });
 
+test('answering cases has its card, and its line starts an agent that isn’t connected yet', async ({ page }) => {
+  await checklist(page);
+  await page.goto('/setup/agent');
+  const card = page.getByRole('region', { name: 'Answering cases' });
+  await expect(card).toContainText('Your agent reads your open cases and drafts replies you approve');
+  await expect(page.locator('.btn.primary:visible')).toHaveCount(1);
+  expect(await sideways(page)).toBeLessThanOrEqual(0);
+  await card.evaluate(e => { e.scrollIntoView({ block: 'center' }); });
+  await photo(page, 'ag-cases');
+  await card.getByRole('button', { name: 'Copy for your agent' }).click();
+  await expect(page.getByText('Copied. Paste it into your AI agent.')).toBeVisible();
+  expect(await copied(page)).toBe(`Go through my open cases in the CRM at ${site}, most urgent first: read each one, draft a reply from our saved replies and articles, and show me before anything goes to a customer. Start with the skill at ${site}/skills/crm-agent-setup.`);
+});
+
 test('the same line on Setup, Connections and Import, where each is done by hand', async ({ page }) => {
   await checklist(page);
   await page.goto('/setup');

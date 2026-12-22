@@ -1736,6 +1736,10 @@ company). What the agent fills arrives as any change does: each value a line of 
 history through the agent, with Undo, and one note, Company data, listing the values and the
 pages they came from, its last line `See the run`, a link to the run's page.
 
+**Answering cases** (on Bring your agent, after company data and prospecting). One card: the
+case mark, one line (`Your agent reads your open cases and drafts replies you approve`) and Copy for
+your agent, whose line starts at `crm-agent-setup`, for an agent that isn't connected yet.
+
 **Company data, the page** (`/company-data`, found by search as Company data and by every other
 product's name for enrichment; any address in a note is a link, a page of the CRM opening in
 place). Every run the agent made that the person may see, newest first, a row each: the agent's

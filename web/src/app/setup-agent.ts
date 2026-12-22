@@ -88,6 +88,12 @@ const byHand: Record<AgentStep['key'], { link: string[]; query?: Record<string, 
           <a class="meta" routerLink="/setup/prospecting">{{ t('agent.prospect_playbook', 'The playbook it writes from') }}</a></span>
         <span class="ag-do"><crm-agent-line for="prospect" /></span>
       </section>
+      <section class="card ag-more" [attr.aria-label]="t('agent.cases', 'Answering cases')">
+        <span class="ag-g" aria-hidden="true"><crm-i m="case" [s]="20" /></span>
+        <span class="ag-t"><b>{{ t('agent.cases', 'Answering cases') }}</b>
+          <span class="meta">{{ t('agent.cases_line', 'Your agent reads your open cases and drafts replies you approve') }}</span></span>
+        <span class="ag-do"><crm-agent-line for="cases" /></span>
+      </section>
     }
   `,
 })
