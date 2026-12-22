@@ -108,6 +108,9 @@ func Start(s Spec, k *kit.App) (*App, error) {
 		a.accessRoutes, a.myRoutes, a.setupRoutes, a.importRoutes, a.integrationRoutes, a.connectionRoutes, a.hoursRoutes, a.skillRoutes, a.workRoutes, a.linkedRoutes, a.foundRoutes} {
 		routes(on)
 	}
+	if err := e.AskLinked(ctx); err != nil {
+		log.Printf("asking which apps are linked: %v", err)
+	}
 	return a, a.readyMade(ctx)
 }
 

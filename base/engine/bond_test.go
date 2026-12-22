@@ -302,8 +302,11 @@ func TestWhatCrossesToALinkedApp(t *testing.T) {
 	_, err := p.quay.Bind(ctx, ada, "boat", tern, "yard", "chore", refit)
 	p.ok(err)
 	p.heardOf("binding is known on both sides", "chore bound:  to progress", "boat bound:  to progress")
+	p.back.down = true
 	change(p.yard, "chore", refit, map[string]any{"state": "Ashore"})
-	p.heardOf("a change", "boat changed: progress to done")
+	p.heardOf("a change nobody could be told of")
+	p.back.down, p.at = false, p.at.Add(2*time.Hour)
+	p.heardOf("a change, once the other answers", "boat changed: progress to done")
 	p.out.down = true
 	_, err = p.quay.WriteNote(ctx, ada, Note{Records: []int64{gull}, Body: "Dry", Passes: true})
 	if err == nil {

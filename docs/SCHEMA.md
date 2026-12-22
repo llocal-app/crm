@@ -3151,8 +3151,8 @@ CREATE UNIQUE INDEX bond_news_changed ON bond_news (app, about, kind, ref) WHERE
 - **What crosses goes in order.** A write that touches a bound record leaves a row in `bond_news`,
   and a job tells the other app, as this app with nobody there: how the record stands (`changed`), that
   it is parted or deleted (`gone`), merged into another (`became`), or words written for that side
-  (`said`), which arrive as a note. Several changes not told yet are one. An app that doesn't answer
-  is told later; one linked again is told all.
+  (`said`), which arrive as a note. Several changes not told yet are one. An app that doesn't answer,
+  or isn't linked just then, is told later: for 30 days.
 - Only a person's own press makes a bond, and both apps must let them. News of one that isn't known
   is answered so, and the teller marks its half `gone_at`. A bond that is gone counts nowhere, and is
   deleted after 30 days; those who could read the record there are told that it is gone.

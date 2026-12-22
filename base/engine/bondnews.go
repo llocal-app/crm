@@ -94,12 +94,13 @@ func (e *Engine) bonding() {
 	e.Repeat("bond_trim", func(ctx context.Context, j *Job) error {
 		j.Next = e.Tonight()
 		return e.Write(ctx, nil, func(w *Work) error {
-			return w.Exec(`DELETE FROM bond WHERE gone_at < ?`, e.Now().AddDate(0, 0, -30).UTC().Format(Stamp))
+			old := e.Now().AddDate(0, 0, -30).UTC().Format(Stamp)
+			return CmpErr(w.Exec(`DELETE FROM bond WHERE gone_at < ?`, old), w.Exec(`DELETE FROM bond_news WHERE created_at < ?`, old))
 		})
 	}, e.Tonight)
 }
 
-// tellLinked tells one linked app its news, the oldest first. One that doesn't answer is tried again for as long as it is linked.
+// tellLinked tells one app its news, the oldest first. One that doesn't answer, or isn't linked now, is tried again each hour.
 func (e *Engine) tellLinked(ctx context.Context, j *Job) error {
 	for until := time.Now().Add(Slice); time.Now().Before(until); {
 		var id int64
@@ -116,10 +117,6 @@ func (e *Engine) tellLinked(ctx context.Context, j *Job) error {
 		err = e.tell(kit.WithCause(ctx, cause), j.About, n)
 		var no *Error
 		switch {
-		case errors.As(err, &no) && no.Status == http.StatusNotFound:
-			j.Done = true
-			_, err := e.db.ExecContext(ctx, `DELETE FROM bond_news WHERE app = ?`, j.About)
-			return err
 		case errors.As(err, &no) && (no.Status == http.StatusLoopDetected || no.Status == AnsweredNo):
 			// Told again, it would be answered the same.
 		case err != nil:
@@ -136,9 +133,6 @@ func (e *Engine) tellLinked(ctx context.Context, j *Job) error {
 }
 
 func (e *Engine) tell(ctx context.Context, app string, n News) error {
-	if e.sibling(app) == nil {
-		return notLinked()
-	}
 	of := cmp.Or(n.Now, n.From)
 	if n.Did != newsGone {
 		stands, err := e.introduced(ctx, nil, n.Kind, []int64{of}, e.Catalog().Company.Language)
@@ -199,7 +193,7 @@ func (e *Engine) HearBond(ctx context.Context, v *Viewer, app string, n News) (k
 // saidThere writes what was said in the linked app on the record here, in the name it was said in there, which makes it nobody's here.
 func (w *Work) saidThere(b *Bond, n News) error {
 	was, as := w.V, *w.V
-	as.Through, as.Admin = strings.Trim(Cut(n.By, 120)+" · "+w.e.sibling(b.App).Name, " ·"), true
+	as.Through, as.Admin = strings.Trim(Cut(n.By, 120)+" · "+w.V.Name, " ·"), true
 	w.V = &as
 	defer func() { w.V = was }()
 	words := Prose(rich.FromMarkdown(n.Words).Loose(func(a rich.Attrs) string { return a.Name }).Markdown(unnamed))

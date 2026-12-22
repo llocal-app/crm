@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"slices"
@@ -69,33 +70,27 @@ func (e *Engine) AskLinked(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	was := e.linked.Swap(&all)
-	slugs := func(all []Sibling) (out []string) {
-		for _, s := range all {
-			out = append(out, s.Slug)
-		}
-		return out
-	}
-	if was == nil && len(all) == 0 || was != nil && slices.Equal(slugs(*was), slugs(all)) {
+	was := slugs(e.LinkedApps())
+	if e.linked.Store(&all); slices.Equal(was, slugs(all)) {
 		return nil
 	}
 	if err := e.Load(ctx); err != nil {
 		return err
 	}
 	e.Changed(Event{Object: "catalog"})
-	if was == nil {
-		return nil
-	}
+	// One that is back is told now what it was still to be told.
 	return e.Write(ctx, nil, func(w *Work) error {
-		for _, s := range all {
-			if !slices.Contains(slugs(*was), s.Slug) {
-				if err := w.relay("changed", `b.app = ?`, s.Slug); err != nil {
-					return err
-				}
-			}
-		}
-		return nil
+		apps, _ := json.Marshal(slugs(all))
+		return w.Exec(`UPDATE job SET run_at = ? WHERE kind = 'bond_news' AND run_at > ?1 AND about IN (SELECT value FROM json_each(?))`, w.Now, string(apps))
 	})
+}
+
+func slugs(all []Sibling) []string {
+	out := make([]string, len(all))
+	for i, s := range all {
+		out[i] = s.Slug
+	}
+	return out
 }
 
 func notLinked() error {

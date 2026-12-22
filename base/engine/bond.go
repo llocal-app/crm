@@ -93,7 +93,7 @@ func (e *Engine) mayChange(object string) func(context.Context, *Viewer, int64) 
 
 func (e *Engine) bond(object, app, kind string) (*Bond, error) {
 	i := slices.IndexFunc(e.bonds, func(b *Bond) bool { return b.Object == object && b.App == app && b.Kind == kind })
-	if i < 0 || e.sibling(app) == nil {
+	if i < 0 {
 		return nil, notLinked()
 	}
 	return e.bonds[i], nil
@@ -294,6 +294,9 @@ func (s *Select) waits(b *Bond, rec string) string {
 
 // Bind binds a record to one of a linked app's, in both, as the person: each app holds them to its own rules.
 func (e *Engine) Bind(ctx context.Context, v *Viewer, object string, record int64, app, kind string, there int64) (*There, error) {
+	if err := e.LinkedTo(app); err != nil {
+		return nil, err
+	}
 	b, mine, err := e.binds(ctx, v, app, object, record, kind)
 	if err != nil {
 		return nil, err
@@ -380,7 +383,7 @@ func (w *Work) heard(b *Bond, h Heard) error {
 // With no record there, it clears away what is lost.
 func (e *Engine) Part(ctx context.Context, v *Viewer, object string, record int64, app, kind string, there int64) error {
 	b, err := e.bond(object, app, kind)
-	if err == nil {
+	if err = CmpErr(err, e.LinkedTo(app)); err == nil {
 		err = b.May(ctx, v, record)
 	}
 	if err != nil {
