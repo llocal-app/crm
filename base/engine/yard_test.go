@@ -43,6 +43,7 @@ var harborYard = define.App{
 			define.Text("remark", "Remark").Searched(),
 			define.Date("shelved", "Shelved"),
 			define.Pick("work", "Work", "Hull", "Rig").Under("Hull", "Paint", "Other").Under("Rig", "Other"),
+			define.Picks("gear", "Gear", "Rope", "Paint"),
 		}},
 	},
 }
@@ -488,6 +489,35 @@ func TestThePastNamesWhatItsReaderMaySee(t *testing.T) {
 	}
 	if err := y.Follow(y.ctx, y.readers[0], "boat", y.ids["Gull"], 3, true); !TurnedDown(err) {
 		t.Errorf("someone follows what they can't see: %v", err)
+	}
+}
+
+func TestWhatSomeoneKeepsNear(t *testing.T) {
+	y := newYard(t)
+	bo, rig, gull := y.readers[1], y.ids["Rig"], y.ids["Gull"]
+	near := func(object, scope string) string {
+		t.Helper()
+		page, err := y.List(y.ctx, bo, Query{Object: object, Scope: scope, Fields: []string{"name"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		names := []string{}
+		for _, r := range page.Records {
+			names = append(names, Str(r["name"]))
+		}
+		return strings.Join(names, " ")
+	}
+	if err := y.Star(y.ctx, bo, "chore", rig, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := y.Star(y.ctx, bo, "boat", gull, true); !TurnedDown(err) {
+		t.Errorf("a boat Bo can't see is starred: %v", err)
+	}
+	if got := near("chore", "starred") + ", " + near("chore", "worked"); got != "Rig, Rig" {
+		t.Errorf("starred and written about: %s", got)
+	}
+	if err := y.Star(y.ctx, bo, "chore", rig, false); err != nil || near("chore", "starred") != "" {
+		t.Errorf("a star taken off stays: %v", err)
 	}
 }
 

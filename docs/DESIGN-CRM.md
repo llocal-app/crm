@@ -298,8 +298,14 @@ won by week, the quota, and the gap to pace.
   pinned ones, then "6 more". When the filters differ from the saved view, **Save** and **Save
   as new** appear beside the chips, as Salesforce names them: Save keeps the change in a view of
   the person's own (a standard view has only Save as new); Save as new opens a small form that
-  hangs from it: the name, Only me or Everyone, Save (filled there). After either, the list is
-  the view saved, its tab lit.
+  hangs from it: the name, whom it is shared with, Save (filled there). After either, the list is
+  the view saved, its tab lit. Columns changed alone may be kept for oneself instead, the view left as it is.
+- **Shared with** is one control for a view, a report and a dashboard: a chip for each person, team or everyone,
+  its pencil lit where they may change it too, and a plus that finds more. Alone it is a button wearing who that is: a
+  lock, a face, everyone. A star keeps a thing first in one's own lists.
+- **Groups**: rows under a stage, a choice, a person or another lookup, each a head with its mark, its count, its
+  sum and a plus that adds to it; or under their parent, a parent opened in place to its children. A line at a
+  list's end makes a record by its name, or opens the form where more is asked for.
 - **Filters** are chips of one style; `+ Filter` adds one, its word saying it adds a filter, never a record. A chip's body opens its filter filled in,
   to be changed (`Change filter`); its cross takes it off. Open or closed opens as the stage's
   picklist, and `Open only`, drawn as a switch that is off, is not offered while the stages chosen are all open: one thing is said
@@ -1102,8 +1108,10 @@ the client); results grouped by object with counts and the matched field; recent
 
 ### 6.14 A dashboard
 
-Its name is a picker at body size; then the period, whose, refresh, Edit. Under them a grid of
-tiles, each a report drawn: a third of the row, a half, two thirds or all of it. A tile is a
+Its name is a picker at body size, with its star and whom it is shared with; then the period, whose, refresh, a menu
+(full screen, a copy, "Start everyone here" for an Admin) and Edit. Under them a grid of
+tiles, each a gadget: a report drawn, a list, one's own records, what one watches, the activity, starred views or a
+note; a third of the row, a half, two thirds or all of it, and one to four high. A tile is a
 title, one figure, one picture and one line at its foot (a second figure with its words:
 `Weighted $3,458,665`, `Converted 8%`, or how many records the first is of). A figure never
 stands bare: money says itself, a count says of what (`425 leads`, `3 late`, `241 cases`).
@@ -1136,12 +1144,15 @@ stands bare: money says itself, a count says of what (`425 leads`, `3 late`, `24
   compared; a stretch with nothing to work from (no case solved yet) has no point and reads
   `–`, never `0m`.
 - **On a phone** each tile is shown once, in its order; the hero keeps its pace.
-- **Edit**: the name is typed in place beside Only me or Everyone; each tile shows a grip, its
+- **Edit**: the name is typed in place beside the period it opens with; each tile shows a grip, its
   title typed in place (empty: its report's name), Quota where its report sums deals' amounts
   (drawn against the quota of whose it is), its width as a word that a press changes, and a
-  cross; a dashed tile adds a report. A tile is
-  dragged by its grip onto the place it is to have. Done is the filled button; Cancel leaves
+  cross; a dashed tile opens the gallery, a picture of each gadget, chart and saved report. What a gadget asks for is
+  asked on it. A tile is dragged by its grip onto the place it is to have, or moved there with the arrow keys, and
+  sized by its corner the same two ways. Done is the filled button; Cancel leaves
   it as it was. A ready-made dashboard is an Admin's to arrange.
+- **It keeps itself fresh**: a change made anywhere asks its tiles again, a few seconds later. **Full screen** is for a
+  wall: dark, the shell gone, the arrow keys going from one dashboard to the next, or each shown in turn.
 
 States: **loading** keeps every title and draws the shape of what is coming (stub bars, a
 faint line, a grey block where the number will be), never real text under a block; **a tile
@@ -1151,7 +1162,7 @@ where it decides which records or how they group, the tile shows only the mark; 
 and one **too slow** (the gauge) says so and leads; one that **reads a removed field** says
 "A field it reads is gone" and leads to its report to narrow it, each alone; **nothing in
 the period** is the words `Nothing this quarter` (`None late`, with the green tick, where the
-tile counts what is overdue); empty ("No tiles yet. Add one from a report", with the filled
+tile counts what is overdue); empty ("Nothing on it yet", with the filled
 Add a tile for someone who may change it).
 
 On a phone: every tile in one column, each once, in its order (no row of figures over them: it
@@ -1180,7 +1191,8 @@ A report reads top to bottom as a sentence, a picture and a table.
   counted by stage: each stage is drawn by how many got at least that far, with the share that
   went on from the stage before. The kinds stand under it as glyphs, the one drawn lit, the
   one its shape chose named so in its tooltip: another is one press away and is kept with the
-  report. The name of the kind under the pointer or in focus, else of the one drawn, stands
+  report. Offered where the shape has them: pairs for two like figures side by side, bands for days with a field across,
+  a heat map for a table of counts, a calendar for a count by day, a road map for a date each. The name of the kind under the pointer or in focus, else of the one drawn, stands
   beside the glyphs. A running total says `so far` on the chart and in the table; no total is drawn over
   open stages beside won and lost ones. With several figures a switch above the chart says which is drawn.
 - **The table**: a row a group, its count as the Count mark and each figure under its name;
@@ -1204,15 +1216,19 @@ A report reads top to bottom as a sentence, a picture and a table.
   all".
 - **Its head**: the name, where it is kept (`Sales`, `Only you`, `Not saved`) and how many
   records. Save is plain until something changed, then filled; a report that is someone
-  else's, or ready-made, is saved as a copy. Save asks its name and who sees it: Only me or a
-  shared folder. Beside it "Add to dashboard" and a menu: Export the figures, Export the
+  else's, or ready-made, is saved as a copy. Save asks its name, whom it is shared with and its folder. Beside it "Add to dashboard" and a menu: Export the figures, Export the
   records (CSV, the same rows), Send on a schedule, Save a copy, Delete.
 - **Send on a schedule**: every day, week or month, at an hour, to people shown as faces. It
   says where it lands: "in each person's bell, with a link to the report. Mail follows once a
   mailbox is connected."
 
 A new report starts with "What is it about?" and the objects as tiles; a press makes the
-table of that object's records, ready to be grouped.
+table of that object's records, ready to be grouped. Under them, **Ready drawn**: the reports the CRM works out itself
+(pipeline over time as bands, left to close as a burndown against a dotted line with its steps, time to solve as dots
+with their usual band and the unusual in amber). Each asks for what it needs in place of the wells, and is filtered,
+saved, shared, sent and put on a dashboard as any other.
+
+Where a record has several values of the field it is grouped by, it counts under each, the total once, and a line says so.
 
 States: loading (the chart's bones and grey rows); failed (Try again, plain); too slow ("Too
 much to draw quickly", with the filled Add a filter); nothing matches (said in the chart's

@@ -122,11 +122,14 @@ func (a *App) recordTools(on shared) {
 		Description: "Brings a record back from the Recycle Bin, with what went with it.", Input: Args("id integer: the record's id, from list_bin")})
 	on.Tool("POST /api/views/{object}", kit.Tool{Name: "save_view", Title: "Save a list view",
 		Description: "Saves a list of an object's records as a view the person finds again: its name, filters, columns and sort. With id it changes that view. It is the " +
-			"person's own (is_mine true) unless they are an Admin saving one for everyone. Answers the view's id.",
+			"person's own (is_mine true) unless they are an Admin saving one for everyone; share says whom else it is for. Answers the view's id.",
 		Input: Args(Object, "name string: what the view is called", "is_mine? boolean: true for the person's own view",
-			"id? integer: an existing view to change, from describe_{name}", "scope? string: all, mine, my_teams, recent or worked", "columns? strings: field names, in order",
+			"id? integer: an existing view to change, from describe_{name}", "scope? string: all, mine, my_teams, recent, watched, worked or starred", "columns? strings: field names, in order",
 			`filters? objects: each {"field": "amount", "op": ">", "value": 100000}`, "sort? strings: field names, a leading - downwards",
-			"layout? string: table or board", "board_field? string: a board's columns: a stage or picklist field")})
+			"layout? string: table or board", "board_field? string: a board's columns: a stage or picklist field",
+			"group_field? string: the field its rows are grouped by; a lookup to the object itself puts each record under its parent", sharedWith)})
+	on.Tool("PUT /api/views/{id}/columns", kit.Tool{Name: "choose_columns", Title: "Choose a view's columns for yourself",
+		Description: "Sets the columns the person sees in a saved view, for them alone. An empty list goes back to the view's own.", Input: Args("id integer: the view's id", "columns strings: field names, in order")})
 	on.Tool("DELETE /api/views/{id}", kit.Tool{Name: "delete_view", Title: "Delete a list view",
 		Description: "Removes a saved view: one of the person's own, or for an Admin one everyone sees. All, Mine and Recently viewed stay.", Input: Args("id integer: the view's id")})
 

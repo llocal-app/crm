@@ -17,7 +17,7 @@ const setupLabels: Record<string, () => string> = {
   duplicates: () => t('setup.page.duplicates', 'Duplicate rules'), forms: () => t('setup.page.forms', 'Forms'), export: () => t('setup.page.export', 'Export'), about: () => t('setup.page.about', 'About'),
 };
 const setupGlyphs: Record<string, Meaning> = { flows: 'flow', pipelines: 'adjust' };
-const setupPages = () => app.setup.map((p): Tab => { const [name, label] = typeof p === 'string' ? [p, setupLabels[p]] : p; return { label: label(), link: ['/setup', name], glyph: setupGlyphs[name] }; });
+const setupPages = () => app.setup.map((p): Tab => { const [name, label, glyph] = typeof p === 'string' ? [p, setupLabels[p]] : p; return { label: label(), link: ['/setup', name], glyph: glyph ?? setupGlyphs[name] }; });
 
 @Service()
 export class Shell {

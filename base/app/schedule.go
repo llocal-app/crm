@@ -155,7 +155,7 @@ func (a *App) setSchedule(v *engine.Viewer, r *http.Request) (any, error) {
 		return nil, engine.Refusing(400, i18n.T("schedule.when", "A report is sent every day, week or month, at an hour from 0 to 23, a week's on a weekday from 0 (Sunday) to 6."))
 	case len(in.Recipients) == 0 || len(in.Recipients) > 50:
 		return nil, engine.Refusing(400, i18n.T("schedule.many", "Send it to between 1 and 50 people."))
-	case rep.Folder == "" && !slices.Equal(in.Recipients, []int64{v.ID}):
+	case rep.Alone && !slices.Equal(in.Recipients, []int64{v.ID}):
 		return nil, engine.Refusing(400, i18n.T("schedule.own", "This report is yours alone, so only you could open it. Save it to a shared folder to send it to others."))
 	}
 	for _, u := range in.Recipients {
@@ -236,9 +236,12 @@ func (a *App) sendReport(ctx context.Context, j *engine.Job) error {
 		}
 		body := name + "\n"
 		if answer, err := a.E.Report(ctx, who, def); err == nil && len(answer.Hidden) == 0 {
+			for _, said := range answer.Says {
+				body += "\n" + said.Text
+			}
 			body += fmt.Sprintf("\n%d %s", answer.Count, answer.Noun[map[bool]int{true: 0, false: 1}[answer.Count == 1]])
 			for i, m := range answer.Values {
-				if len(answer.Apart) == 0 {
+				if len(answer.Apart) == 0 && answer.Kind == "" {
 					body += fmt.Sprintf("\n%s: %s", m.Label, a.figure(m.Kind, answer.Totals.Values[i]))
 				}
 				for _, part := range answer.Apart {

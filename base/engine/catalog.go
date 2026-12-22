@@ -175,8 +175,12 @@ type View struct {
 	Sort     []string `json:"sort"`
 	Layout   string   `json:"layout"`
 	Board    string   `json:"board_field,omitempty"`
+	Group    string   `json:"group_field,omitempty"`
 	Standard bool     `json:"is_standard,omitempty"`
-	user     int64
+	Owner    int64    `json:"owner_id,omitempty"`
+	Shared   []Share  `json:"shared,omitempty"`
+	Change   bool     `json:"may_change,omitempty"`
+	kept     keptThing
 }
 
 type Pipeline struct {
@@ -442,13 +446,17 @@ func (e *Engine) Load(ctx context.Context) error {
 		}
 	}
 
+	views, err := e.keptThings(ctx, db, e.things["view"], 0, 0)
+	if err != nil {
+		return err
+	}
 	if rows, err = Table(ctx, db, `SELECT * FROM _list_view ORDER BY object_id, position, id`); err != nil {
 		return err
 	}
 	for _, r := range rows {
 		o := c.ByID[Num(r["object_id"])]
 		v := &View{ID: Num(r["id"]), Name: Str(r["name"]), Scope: Str(r["scope"]), Layout: Str(r["layout"]), Standard: Num(r["is_standard"]) == 1,
-			user: Num(r["user_id"]), Mine: r["user_id"] != nil, Columns: []string{}, Sort: []string{}}
+			kept: views[Num(r["id"])], Columns: []string{}, Sort: []string{}}
 		var columns []json.RawMessage
 		var sorts []struct {
 			Field json.RawMessage `json:"field"`
@@ -470,6 +478,9 @@ func (e *Engine) Load(ctx context.Context) error {
 		}
 		if f := c.FieldByID[Num(r["board_field_id"])]; f != nil {
 			v.Board = f.Name
+		}
+		if f := c.FieldByID[Num(r["group_field_id"])]; f != nil {
+			v.Group = f.Name
 		}
 		o.Views = append(o.Views, v)
 	}
@@ -672,11 +683,13 @@ func (e *Engine) For(v *Viewer) *Catalog {
 			return e.Select(c, v, o, false).sees(Filter{Field: strings.TrimPrefix(path, "-")})
 		}
 		for _, view := range o.Views {
-			if view.user != 0 && (v == nil || view.user != v.ID) || slices.ContainsFunc(view.Filters, func(f Filter) bool { return !e.Select(c, v, o, false).sees(f) }) ||
-				slices.ContainsFunc(view.Sort, func(p string) bool { return !sees(p) }) || view.Board != "" && !sees(view.Board) {
+			standing, open := e.things["view"].stands(v, view.kept)
+			if !open || slices.ContainsFunc(view.Filters, func(f Filter) bool { return !e.Select(c, v, o, false).sees(f) }) ||
+				slices.ContainsFunc(view.Sort, func(p string) bool { return !sees(p) }) || view.Board != "" && !sees(view.Board) || view.Group != "" && !sees(view.Group) {
 				continue
 			}
 			shown := *view
+			shown.Owner, shown.Mine, shown.Shared, shown.Change = standing.Owner, standing.Mine, slices.Clone(standing.Shared), standing.Change
 			shown.Columns = slices.DeleteFunc(slices.Clone(view.Columns), func(p string) bool { return !sees(p) })
 			mine.Views = append(mine.Views, &shown)
 		}

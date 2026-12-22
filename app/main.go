@@ -43,7 +43,7 @@ func crmOf(assets Assets) (app.Spec, *api) {
 }
 
 func (a *api) register() {
-	for _, part := range []func(){a.home, a.places, a.pages, a.tools, a.setup, a.ready, a.checklist, a.activities, a.sales, a.quotes, a.service, a.pulls,
+	for _, part := range []func(){a.home, a.places, a.pages, a.tools, a.setup, a.ready, a.drawn, a.checklist, a.activities, a.sales, a.quotes, a.service, a.pulls,
 		a.mailRoutes, a.chatRoutes, a.enrichRoutes, a.routingRoutes, a.prospectingRoutes} {
 		part()
 	}

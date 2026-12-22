@@ -87,6 +87,7 @@ own, by name:
 - what counts in working hours, `HoursUse`; for mail, what the next section names;
 - `Loading` for what it keeps in memory beside the catalog, `Renaming` for what keeps a field by its name;
 - `CompanyPart` for what its company's settings hold beside the shared ones;
+- `Reports`, `Gadgets`, `Saves` and `SharedWith`, under "What is saved and shared";
 - a `Vendor` a move comes from, a `Signal` pages listen for, `SetupParts` an export carries, a `Demo`.
 
 `engine/registry.go` holds them all.
@@ -153,6 +154,58 @@ and its form (`web/flows/kinds.ts`). `{{…}}` is read by `values/`, dates by `d
   writes it as that person and gives back the item; its files are kept on it. An app that takes answers has
   each person's mail about one record in one thread, kept in `external_ref` as `mail:<person>:<message id>`.
 
+## What is saved and shared
+
+A report, a dashboard and a list view are saved things: each has an owner, whom it is shared with
+(`share`) and who starred it (`star`). `engine/share.go` is asked by every road. `e.Saves(Thing{Kind,
+Table, Page, …})` makes one of an app's own table, which has an `id`, a `name` and a `user_id`: then
+`e.Thing`, `e.Changing` and `e.Giving` say who may open, change and give it away, `/api/shared/{kind}/{id}`
+shares it, and `<app-share>`, `<app-shares>`, `<app-shared>` and `<app-star>` (`web/share/`) are its marks.
+`e.ToAll` says who may share a kind with everyone.
+
+```go
+e.SharedWith(engine.Audience{Kind: "crew", Label: i18n.T("crew.word", "Crew"),
+	Named: `SELECT id, name FROM crew_row`,
+	Among: func(v *engine.Viewer, _ string) string { return fmt.Sprint("SELECT crew_id FROM crew_member WHERE user_id = ", v.Self()) }})
+```
+
+`Named` is each there is, `Among` the viewer's own, `Offered` those a person may share with, where that is
+not all. Everyone, a person and a team are there already.
+
+A report an app computes is asked, saved, filtered, shared, exported, sent and put on a dashboard as any
+other. `Run` reads as the viewer does and gives rows; the records behind a point are what it handed to `Behind`:
+
+```go
+e.Reports(engine.ReportKind{Name: "laying_up", Title: i18n.T("laying_up.title", "Laying up"), About: i18n.T("laying_up.about", "Boats still afloat, day by day"),
+	Object: "boat", Chart: "burn", During: "this_quarter", Reads: "stage_id",
+	Inputs: []engine.Question{{Name: "berth", Label: i18n.T("laying_up.berth", "Berth"), Type: "lookup", Lookup: "berth"}},
+	Run: func(ctx context.Context, a *engine.Asking) error {
+		a.Levels = []engine.Level{{Label: "Day", Kind: "date", By: "day"}}
+		a.Values = []engine.Figure{{Label: "Afloat", Kind: "number"}, {Label: "Guide", Kind: "number"}, {Label: "New", Kind: "number"}}
+		a.Row(engine.Key{Value: "2027-05-01"}, engine.Behind([]int64{4, 9}, 2, 2.0, 0))
+		return nil
+	}})
+```
+
+`a.Query` is the saved filters as a query, `a.Inputs`, `a.From` and `a.To` what was asked. `e.List`, `e.Turns` and
+`e.Spans` answer it. What each chart reads of a row's values:
+
+| `Chart` | Values |
+|---|---|
+| `burn` | left, the guide, what the scope changed by |
+| `bands` | rows by day, a column for each band |
+| `dots` | the figure, its rolling average, the band's low and high; `Key.On` is the day, `Key.Tone` `late` an outlier (`UsualOf` works all three out) |
+| `pairs` | two figures, or two columns |
+| `heat` | rows and columns |
+| `calendar` | rows by day |
+| `road` | `Key.On` or a date, `Key.Tone` `done` or `late`, and a percent if there is one |
+
+The older ones (`bars`, `line`, `ring`, `number`, `table` and the rest) take any report. `a.Tell` says a line on it.
+
+A tile of a dashboard is a gadget: a saved report, a list, my records, what I watch, the activity, starred views, a
+note, and what an app registers with `e.Gadgets(engine.Gadget{Kind, Title, About, Inputs, Run})`, whose answer the
+part `add('gadget', kind, { body })` draws in the browser. The body takes `data`, and `width` where the part says `sized`.
+
 ## Rich text
 
 A document is `rich.Doc`'s JSON (`rich/`): what a field of `define.RichText("plan", "Plan")` holds, and a
@@ -165,9 +218,8 @@ In an app's engine:
 - `e.Keyed(engine.Keys{Pattern: "[A-Z]{2,10}-[0-9]+", Find: …, Link: …})` makes a record's key a link wherever
   it is written, struck once the record is over;
 - `e.KeptTo(engine.Teams, engine.Roles(titles))` lets a note be kept to a team or a role the writer is
-  in. An `Audience` of an app's own is `Named`, a query of the id and name of each there is, and `Among`, a
-  query of the ids of those the viewer is in, for the record a note is on. Every road reads the one rule in
-  `engine/kept.go`; whoever wrote it reads it, an admin doesn't;
+  in, or to an `Audience` of the app's own, the same as things are shared with; `Among` is told the record the note
+  is on. Every road reads the one rule in `engine/kept.go`; whoever wrote it reads it, an admin doesn't;
 - a write that takes words takes a `Prose`, and `w.Reads(prose)` gives its plain words and its document.
   `w.Note` does all of it; a kind of item an app writes itself calls `w.Takes(item, reading, …)` after.
 
@@ -224,7 +276,7 @@ that needs it, so the first load carries none.
 | `record` | `record`, `row` | a `RecordKind`: the head's acts, the lists and their lines |
 | `search` | `hit` | a search result's own line |
 | `bell` | `notice` | a kind of notice's glyph, line and link |
-| `report` | `report` | the field a quota is set on, what its hours count |
+| `report` | `report`, `gadget` | the field a quota is set on, what its hours count; how a gadget of its own is drawn |
 | `same` | `same` | what a merge shows, and which rules may merge alone |
 | `setup` | `setup`, `stages`, `flows`, `agent`, `move` | Setup's order, tiles and words, an object's stages, a flow's own steps and triggers, the agent's lines, the systems a move comes from |
 
@@ -246,6 +298,7 @@ A part takes the `App` before the shared routes are made, and gives it what is t
 - a route, `a.Get(path, a.As(func(v, r) (any, error)))` or `a.Stream` for a download, and `a.Tool(route, …)`
   beside it. An app's own route, or its own tool on a route, stands in for the shared one; `a.Adds(tool, …)`
   adds words and arguments to a shared tool, and `a.Alias` gives one an old name;
+- `a.Without(route, …)`, the shared routes an app has no use for, and their tools;
 - `a.Places` and `a.Elsewhere` for "Search or go to", `a.Seen` for where a person sees what a tool did;
 - `a.Machines(routes…)`, which of its routes a machine's key may call under `/api/v1`;
 - `a.Setting`, one of a person's own settings; `a.Staged(objects…)`, whose stages ask for what they need;

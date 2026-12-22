@@ -1,45 +1,23 @@
 import { Component, ElementRef, ViewEncapsulation, afterRenderEffect, computed, inject, input, output, signal } from '@angular/core';
 import { Api } from '../api';
-import { Answer, At, Cell, ChartKind, Key, ReportsApi, counted, hundred, none, nouns, ringable, unadded, unfinished } from './api';
+import { Answer, At, Cell, ChartKind, Key, ReportsApi, counted, hundred, none, nouns, plotted, ringable, unadded, unfinished } from './api';
 import { monthName, num, pct, toDate } from '../format';
 import { Delta, Glyph, Late } from '../marks/marks';
+import { Bands } from '../plots/bands';
+import { Burn } from '../plots/burn';
+import { Days } from '../plots/days';
+import { Dots } from '../plots/dots';
+import { Heat } from '../plots/heat';
+import { blue, paint, ticks } from '../plots/paint';
+import { Pairs } from '../plots/pairs';
+import { Picked, Tip, TipBox } from '../plots/plot';
+import { Road } from '../plots/road';
 import { againstPace } from './pace';
 import { t } from '../i18n';
-
-export interface Picked { at: At[]; label: string; cell: Cell }
 
 interface Part { label: string; value: number; color: string; cell: Cell; at: At[]; tone?: string }
 interface Mark { label: string; value: number; color: string; cell: Cell; at: At[]; parts: Part[]; second?: string; none: boolean; partial: boolean; tone?: string }
 interface Series { label: string; color: string }
-interface Tip { x: number; y: number; title: string; lines: { color?: string; label: string; value: string }[] }
-
-const tones: Record<string, string> = {
-  won: 'var(--chart-good)', solved: 'var(--chart-good)', lost: 'var(--chart-mute)', closed: '#cdd1d9', pending: 'var(--chart-warn)',
-  on_hold: 'var(--chart-mute)', new: 'var(--accent-fill)', open: 'var(--chart-new)', good: 'var(--chart-good)', bad: 'var(--chart-mute)',
-};
-const blue = 'var(--accent-fill)', mute = 'var(--chart-mute)';
-const toneOf = (k: Key, statuses: boolean) => (k.tone === 'open' && !statuses ? '' : (k.tone ?? ''));
-const ramp = (n: number, i: number) => (n < 2 ? blue : `oklch(from var(--accent-fill) ${(0.67 - (0.4 * i) / (n - 1)).toFixed(3)} c h)`);
-
-function paint(keys: Key[], series: boolean, tone: string): string[] {
-  if (tone === 'late') return keys.map(() => 'var(--bad)');
-  const statuses = keys.some(k => k.tone === 'new' || k.tone === 'pending' || k.tone === 'solved');
-  const plain = keys.filter(k => k.value != null && !tones[toneOf(k, statuses)]).length;
-  let at = 0;
-  return keys.map(k => (k.value == null ? mute : tones[toneOf(k, statuses)] ?? (series ? ramp(plain, at++) : blue)));
-}
-
-function ticks(most: number, kind: string): number[] {
-  if (most <= 0) return [0, 1];
-  const want = most / 3.2;
-  let step = 10 ** Math.floor(Math.log10(want));
-  step = [1, 2, 2.5, 5, 10].map(m => m * step).find(s => s >= want) ?? step * 10;
-  if (kind === 'duration') step = [1, 5, 10, 15, 30, 60, 120, 240, 480, 720, 1440, 2880, 4320, 10080, 20160, 43200].find(s => s >= want) ?? step;
-  if (kind === 'number' && step < 1) step = 1;
-  const out = [];
-  for (let v = 0; v < most + step * 0.999; v += step) out.push(v);
-  return out;
-}
 
 function reach(line: number[][], from: number, to: number): [number, number] | undefined {
   let lo = Infinity, hi = -Infinity;
@@ -76,7 +54,8 @@ let pen: CanvasRenderingContext2D | undefined;
 
 @Component({
   selector: 'app-chart',
-  imports: [Delta, Glyph, Late],
+  imports: [Bands, Burn, Days, Delta, Dots, Glyph, Heat, Late, Pairs, Road, TipBox],
+  styleUrl: '../plots/plots.css',
   encapsulation: ViewEncapsulation.None,
   host: { class: 'ch', '[class.sm]': 'compact()', '(pointerleave)': 'tip.set(undefined); at.set(0)' },
   template: `
@@ -86,7 +65,7 @@ let pen: CanvasRenderingContext2D | undefined;
       @case ('number') {
         <div class="ch-num" [class.bad]="tone() === 'late' && m.total > 0">
           <button type="button" class="ch-fig" [disabled]="!a.count" [attr.aria-label]="m.name + ': ' + say(m.total)" (click)="pick([], m.name, a.totals!)">
-            @if (tone() === 'late' && m.total > 0) {<app-late>{{ reports.headline(a, figure()) }}</app-late>} @else {{{ reports.headline(a, figure()) }}}
+            @if (a.says?.[0]; as said) {{{ said.text }}} @else if (tone() === 'late' && m.total > 0) {<app-late>{{ reports.headline(a, figure()) }}</app-late>} @else {{{ reports.headline(a, figure()) }}}
           </button>
           @if (target(); as aim) {
             <span class="meta">{{ t('chart.of', 'of {target}', { target: say(aim, true) }) }}</span>
@@ -186,6 +165,13 @@ let pen: CanvasRenderingContext2D | undefined;
           @for (p of g.points; track $index) {<circle class="hit" tabindex="0" role="button" [attr.aria-label]="p.mark.label + ': ' + say(p.mark.value)" [attr.cx]="p.x" [attr.cy]="p.y" r="3" (keydown.enter)="pick(p.mark.at, p.mark.label, p.mark.cell)" />}
         </svg>
       }
+      @case ('burn') {<app-burn [answer]="a" [compact]="compact()" [tall]="tall()" (picked)="picked.emit($event)" />}
+      @case ('bands') {<app-bands [answer]="a" [compact]="compact()" [tall]="tall()" (picked)="picked.emit($event)" />}
+      @case ('dots') {<app-dots [answer]="a" [compact]="compact()" [tall]="tall()" (picked)="picked.emit($event)" />}
+      @case ('pairs') {<app-pairs [answer]="a" [compact]="compact()" [tall]="tall()" (picked)="picked.emit($event)" />}
+      @case ('heat') {<app-heat [answer]="a" [compact]="compact()" [tall]="tall()" (picked)="picked.emit($event)" />}
+      @case ('calendar') {<app-days [answer]="a" [compact]="compact()" [tall]="tall()" (picked)="picked.emit($event)" />}
+      @case ('road') {<app-road [answer]="a" [compact]="compact()" [tall]="tall()" (picked)="picked.emit($event)" />}
       @case ('ring') {
         <div class="ch-ring">
           <svg viewBox="0 0 120 120" role="group" [attr.aria-label]="m.name">
@@ -205,16 +191,19 @@ let pen: CanvasRenderingContext2D | undefined;
       }
     }
     @if (delta(); as d) {<p class="ch-delta"><app-delta [tone]="d.tone">{{ d.text }}</app-delta></p>}
-    @if (tip(); as p) {
-      <div class="ch-tip" role="tooltip" [style.left.px]="p.x" [style.top.px]="p.y"><b>{{ p.title }}</b>@for (l of p.lines; track $index) {<span>@if (l.color) {<i [style.background]="l.color"></i>}{{ l.label }}<em>{{ l.value }}</em></span>}</div>
-    }
+    @if (tip(); as p) {<app-tip [of]="p" />}
     <div class="sr-only"><table>
       <caption>{{ m.name }}</caption>
+      @if (several()) {
+        <thead><tr><th scope="col">{{ a.levels[0].label }}</th>@for (v of a.values; track $index) {<th scope="col">{{ v.label }}</th>}</tr></thead>
+        <tbody>@for (r of a.rows; track $index) {<tr><th scope="row">{{ reports.group(r, a.levels[0], true) }}</th>@for (v of a.values; track $index) {<td>{{ reports.figure(r.values[$index], v.kind, true) }}</td>}</tr>}</tbody>
+      } @else {
       <thead><tr><th scope="col">{{ a.levels[0]?.label ?? '' }}</th>@for (s of m.series; track $index) {<th scope="col">{{ s.label }}</th>}<th scope="col">{{ m.series.length ? t('chart.total', 'Total') : m.name }}</th></tr></thead>
       <tbody>
         @for (k of m.marks; track $index) {<tr><th scope="row">{{ k.label }}</th>@for (p of padded(k, m.series); track $index) {<td>{{ p ? say(p.value, true) : '' }}</td>}<td>{{ k.none ? '–' : say(upTo($index), true) }}</td></tr>}
         @if (!m.marks.length) {<tr><th scope="row">{{ t('chart.all', 'All') }}</th><td>{{ say(m.total, true) }}</td></tr>}
       </tbody>
+      }
     </table></div>
   `,
 })
@@ -229,6 +218,7 @@ export class Chart {
   readonly running = input(false);
   readonly tone = input('');
   readonly compact = input(false);
+  readonly tall = input(1);
   readonly picked = output<Picked>();
 
   protected readonly tip = signal<Tip | undefined>(undefined);
@@ -302,6 +292,8 @@ export class Chart {
     return { name, marks, series, legend, most, total: this.num(a.totals), seconds: marks.some(k => k.second) && a.rows.some(r => Number(r.values[1]) > 0) };
   });
 
+  private readonly plots = computed(() => plotted.some(p => p === this.kind()) && !!this.answer().rows.length);
+  protected readonly several = computed(() => this.plots() && !this.answer().columns && this.answer().values.length > 1);
   protected readonly drawn = computed(() => {
     const a = this.answer(), k = this.kind();
     if (!a.rows.length || k === 'number' || k === 'table') return 'number';
@@ -346,7 +338,7 @@ export class Chart {
 
   protected readonly plot = computed(() => {
     const a = this.answer(), m = this.model(), kind = this.figureKind(), line = this.drawn() === 'line';
-    const w = Math.max(240, this.width()), h = this.compact() ? 150 : 240, top = 18, bottom = 26;
+    const w = Math.max(240, this.width()), h = (this.compact() ? 150 : 240) + (this.tall() - 1) * 120, top = 18, bottom = 26;
     let values = m.marks.map(k => k.value);
     if (line && this.running()) values = values.map((_, i) => values.slice(0, i + 1).reduce((s, v) => s + v, 0));
     const several = line && m.series.length > 0;

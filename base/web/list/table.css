@@ -30,3 +30,26 @@
 .plist .nx app-value,.plist .nxp{display:inline}
 .plist .nxq{display:inline;margin-inline-end:8px}.plist .nxq app-value{display:inline-flex;vertical-align:-2px}
 .plist b>app-task{display:inline-grid;vertical-align:-3px;margin-inline-end:8px}
+.dt tr.grp>td{height:44px;background:var(--wash)}
+.grp-l,.plist .grp{display:flex;align-items:center;gap:10px}
+.grp-b{display:inline-flex;align-items:center;gap:8px;min-height:32px;border-radius:8px;font-weight:var(--weight-strong);cursor:pointer}
+.grp-b:focus-visible,.deep>button:focus-visible,.mk>button:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+.grp-b>.i{color:var(--ink-mute)}
+.dt tr.grp-m>td{height:40px}
+.plist .grp{background:var(--wash);min-height:44px;padding-block:4px}
+.deep{display:inline-flex;align-items:center;justify-content:flex-end;width:calc(24px + var(--deep,0) * 22px);margin-inline-end:4px;vertical-align:middle}
+.deep>button{display:grid;place-items:center;width:24px;height:24px;border-radius:7px;color:var(--ink-mute);cursor:pointer}
+@media (hover:hover){.deep>button:hover{background:var(--wash-strong);color:var(--ink)}}
+.plist li[style*='--deep']{padding-inline-start:calc(var(--pad) + var(--deep) * 18px)}
+.deep-b{display:inline-flex;align-items:center;gap:4px;min-width:44px;min-height:44px;justify-content:flex-end;color:var(--ink-mute);font-variant-numeric:tabular-nums}
+.mk{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 var(--pad);color:var(--ink-mute)}
+.sheet>.mk{position:sticky;left:0;border-top:1px solid var(--rule)}
+.grp-l>.mk{min-height:32px;padding:0}
+.mk>button{display:inline-flex;align-items:center;gap:8px;min-height:32px;padding:0 8px;margin-inline-start:-8px;border-radius:8px;color:var(--ink-mute);font-weight:var(--weight-medium);cursor:pointer}
+.mk>button.sm{width:28px;min-height:28px;justify-content:center;padding:0;margin:0}
+@media (hover:hover){.mk>button:hover{background:var(--wash-strong);color:var(--ink)}}
+.mk-in{flex:0 1 320px;height:34px;min-height:0;padding:0 10px}
+.mk-under{padding-inline-start:calc(36px + var(--deep) * 22px)}
+.dt th.lift{background:var(--accent-tint)}
+.dt.arr th[data-f]:not(:first-child,.c-check+*){cursor:grab;touch-action:none}
+.dt.arr .th-b{cursor:inherit}

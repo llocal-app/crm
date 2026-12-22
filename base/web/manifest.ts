@@ -36,7 +36,7 @@ export interface Manifest {
   brings: Record<string, string>;
   more: (string | Page)[];
   mine: Page[];
-  setup: (string | [string, Said])[];
+  setup: (string | [string, Said, Meaning?])[];
   setupRoutes: () => Promise<Routes>;
   parts: Record<string, () => Promise<unknown>>;
 }

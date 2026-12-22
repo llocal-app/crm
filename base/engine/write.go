@@ -92,7 +92,9 @@ func (e *Engine) Write(ctx context.Context, v *Viewer, do func(*Work) error) err
 	if held, ok := ctx.Value(heldKey{}).(*[]string); ok {
 		*held = append(*held, w.held...)
 	}
-	e.Changed(w.Events...)
+	if len(w.Events) > 0 {
+		e.Changed(w.Events...)
+	}
 	return nil
 }
 
@@ -358,7 +360,7 @@ func (w *Work) Update(object string, id int64, input, was map[string]any) error 
 			if err != nil {
 				return err
 			}
-			now = excerptOf(doc.Plain(called))
+			now = excerpt(doc.Plain(called), nil)
 		}
 		if !same && !Same(ch.Values[name], old[name]) {
 			clashes = append(clashes, Wrong(name, i18n.T("record.changed", "{field} was changed while you were editing: it is now {value}. Check it, then save again.", "field", f.Label, "value", fmt.Sprint(cmpAny(now, "blank")))))

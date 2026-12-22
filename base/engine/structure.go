@@ -958,8 +958,8 @@ func (e *Engine) SaveView(ctx context.Context, v *Viewer, object string, view Vi
 	if err != nil {
 		return 0, err
 	}
-	if v == nil || v.ID == 0 && view.Mine || !v.Admin && !view.Mine {
-		return 0, Refusing(403, i18n.T("view.admin", "A view everyone sees is an Admin's to save. Save it as your own."))
+	if v == nil || v.ID == 0 && view.Mine {
+		return 0, Refusing(403, i18n.T("view.signed_in", "Sign in to save a view."))
 	}
 	if _, err := e.ListSQL(c, v, Query{Object: object, Fields: view.Columns, Filters: view.Filters, Sort: view.Sort, Scope: view.Scope}); err != nil {
 		return 0, err
@@ -968,33 +968,37 @@ func (e *Engine) SaveView(ctx context.Context, v *Viewer, object string, view Vi
 	if err != nil {
 		return 0, err
 	}
-	var user any
-	if view.Mine {
-		user = v.ID
+	shares := view.Shared
+	if shares == nil && !view.Mine && view.ID == 0 {
+		shares = []Share{{With: Everyone}}
 	}
-	e.SettingUp.Lock()
-	defer e.SettingUp.Unlock()
 	id := view.ID
-	if id == 0 {
-		err = e.db.QueryRowContext(ctx, `INSERT INTO _list_view (name, scope, filters, columns, sort, layout, board_field_id, object_id, user_id, position, created_at, updated_at)
-			SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, coalesce(max(position), 0) + 1, ?10, ?10 FROM _list_view WHERE object_id = ?8 RETURNING id`,
-			append(row, o.ID, user, e.Stamp())...).Scan(&id)
-	} else {
-		err = e.db.QueryRowContext(ctx, `UPDATE _list_view SET name = ?, scope = ?, filters = ?, columns = ?, sort = ?, layout = ?, board_field_id = ?, updated_at = ?
-			WHERE id = ? AND object_id = ? AND (user_id = ? OR user_id IS NULL AND ?) RETURNING id`,
-			append(row, e.Stamp(), id, o.ID, v.ID, v.Admin)...).Scan(&id)
-	}
-	if err == sql.ErrNoRows {
-		return 0, Refusing(404, i18n.T("view.none", "There's no such view of yours."))
-	} else if err != nil {
-		return 0, mended(err, o)
-	}
+	err = e.Write(ctx, v, func(w *Work) error {
+		if id == 0 {
+			if err := w.Tx.QueryRowContext(ctx, `INSERT INTO _list_view (name, scope, filters, columns, sort, layout, board_field_id, group_field_id, object_id, user_id, position, created_at, updated_at)
+				SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, coalesce(max(position), 0) + 1, ?11, ?11 FROM _list_view WHERE object_id = ?9 RETURNING id`,
+				append(row, o.ID, w.Me(), w.Now)...).Scan(&id); err != nil {
+				return mended(err, o)
+			}
+		} else {
+			if _, err := e.changing(ctx, w.Tx, v, "view", id, func(s *Standing) bool { return s.Change }); err != nil {
+				return err
+			}
+			if err := w.Exec(`UPDATE _list_view SET name = ?, scope = ?, filters = ?, columns = ?, sort = ?, layout = ?, board_field_id = ?, group_field_id = ?, updated_at = ?
+				WHERE id = ? AND object_id = ?`, append(row, w.Now, id, o.ID)...); err != nil {
+				return mended(err, o)
+			}
+			if err := w.Exec(`DELETE FROM view_columns WHERE user_id = ? AND list_view_id = ?`, v.ID, id); err != nil {
+				return err
+			}
+		}
+		if shares == nil {
+			return nil
+		}
+		return w.Share("view", id, shares)
+	})
 	// Read again before pages are told: one that asks at once finds the view.
-	if err := e.Load(ctx); err != nil {
-		return 0, err
-	}
-	e.Changed(Event{Object: "catalog"})
-	return id, nil
+	return id, e.reshared(ctx, "view", err)
 }
 
 func (c *Catalog) viewRow(o *Object, view View) ([]any, error) {
@@ -1033,30 +1037,77 @@ func (c *Catalog) viewRow(o *Object, view View) ([]any, error) {
 		}
 		board = f.ID
 	}
+	var group any
+	if view.Group != "" {
+		f := o.byName[view.Group]
+		if f == nil || !f.groups() {
+			return nil, ungrouped(view.Group)
+		}
+		group = f.ID
+	}
 	fj, _ := json.Marshal(filters)
 	cj, _ := json.Marshal(columns)
 	sj, _ := json.Marshal(sorts)
-	return []any{view.Name, cmp.Or(view.Scope, "all"), string(fj), string(cj), string(sj), cmp.Or(view.Layout, "table"), board}, nil
+	return []any{view.Name, cmp.Or(view.Scope, "all"), string(fj), string(cj), string(sj), cmp.Or(view.Layout, "table"), board, group}, nil
 }
 
 func (e *Engine) DeleteView(ctx context.Context, v *Viewer, id int64) error {
-	if v == nil {
-		return Refusing(403, i18n.T("view.signed_in", "Sign in to remove a view."))
-	}
-	e.SettingUp.Lock()
-	defer e.SettingUp.Unlock()
-	res, err := e.db.ExecContext(ctx, `DELETE FROM _list_view WHERE id = ? AND is_standard = 0 AND (user_id = ? OR user_id IS NULL AND ?)`, id, v.ID, v.Admin)
-	if err != nil {
+	err := e.Write(ctx, v, func(w *Work) error {
+		if s, err := e.thingIn(ctx, w.Tx, v, "view", id); err != nil || !s.Give {
+			return cmp.Or[error](err, Refusing(404, i18n.T("view.none_to_remove", "There's no such view of yours to remove. All, Mine and Recently viewed stay.")))
+		}
+		return w.Exec(`DELETE FROM _list_view WHERE id = ?`, id)
+	})
+	return e.reshared(ctx, "view", err)
+}
+
+func (e *Engine) ViewColumns(ctx context.Context, v *Viewer) (map[int64][]string, error) {
+	out, c := map[int64][]string{}, e.Catalog()
+	return out, Each(ctx, e.db, `SELECT list_view_id, columns FROM view_columns WHERE user_id = ?`, []any{v.Self()}, func(rows *sql.Rows) error {
+		var id int64
+		var kept string
+		var columns []json.RawMessage
+		if err := cmp.Or(rows.Scan(&id, &kept), json.Unmarshal([]byte(kept), &columns)); err != nil {
+			return err
+		}
+		out[id] = []string{}
+		for _, one := range columns {
+			if path := c.pathOf(one); path != "" {
+				out[id] = append(out[id], path)
+			}
+		}
+		return nil
+	})
+}
+
+func (e *Engine) KeepColumns(ctx context.Context, v *Viewer, id int64, columns []string) error {
+	if _, err := e.Thing(ctx, v, "view", id); err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return Refusing(404, i18n.T("view.none_to_remove", "There's no such view of yours to remove. All, Mine and Recently viewed stay."))
-	}
-	if err := e.Load(ctx); err != nil {
+	if len(columns) == 0 {
+		_, err := e.db.ExecContext(ctx, `DELETE FROM view_columns WHERE user_id = ? AND list_view_id = ?`, v.ID, id)
 		return err
 	}
-	e.Changed(Event{Object: "catalog"})
-	return nil
+	c := e.Catalog()
+	kept := []any{}
+	for _, o := range c.Objects {
+		if !slices.ContainsFunc(o.Views, func(x *View) bool { return x.ID == id }) {
+			continue
+		}
+		if _, err := e.ListSQL(c, v, Query{Object: o.Name, Fields: columns}); err != nil {
+			return err
+		}
+		for _, one := range columns {
+			ids, err := c.idsOf(o, one)
+			if err != nil {
+				return err
+			}
+			kept = append(kept, ids)
+		}
+	}
+	raw, _ := json.Marshal(kept)
+	_, err := e.db.ExecContext(ctx, `INSERT INTO view_columns (user_id, list_view_id, columns) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET columns = excluded.columns`, v.ID, id, string(raw))
+	return err
 }
 
 func (f *Field) columnType() string {
