@@ -63,9 +63,9 @@ func (e *Engine) AskLinked(ctx context.Context) error {
 		return nil
 	}
 	e.linkedAt = time.Now()
-	ctx, done := context.WithTimeout(ctx, 5*time.Second)
+	soon, done := context.WithTimeout(ctx, 5*time.Second)
 	defer done()
-	all, err := e.Siblings.Linked(ctx)
+	all, err := e.Siblings.Linked(soon)
 	if err != nil {
 		return err
 	}

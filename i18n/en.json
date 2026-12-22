@@ -630,6 +630,7 @@
   "erase.emails": "{n, plural, one {# email} other {# emails}}",
   "erase.meetings": "{n, plural, one {# meeting} other {# meetings}}",
   "erase.other_messages": "{n, plural, one {# other message} other {# other messages}}",
+  "escalate.another": "Link another issue",
   "escalate.asking": "Asking {name}",
   "escalate.cant": "You can’t change this case, so you can’t escalate it.",
   "escalate.description": "Description",
