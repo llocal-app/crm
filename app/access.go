@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -202,9 +203,10 @@ func (a *api) mySettings(v *base.Viewer, r *http.Request) (any, error) {
 	if slices.Contains(v.Roles, "support") && !slices.Contains(v.Roles, "sales") {
 		s.HomeApp = "service"
 	}
-	var notify string
+	var notify, home string
 	err := a.people.db.QueryRowContext(r.Context(), `SELECT is_away, time_zone, signature, notify, home_app, language, queue_team_id FROM user_setting WHERE user_id = ?`, v.ID).
-		Scan(&s.Away, &s.TimeZone, &s.Signature, &notify, &s.HomeApp, &s.Language, &s.QueueTeam)
+		Scan(&s.Away, &s.TimeZone, &s.Signature, &notify, &home, &s.Language, &s.QueueTeam)
+	s.HomeApp = cmp.Or(home, s.HomeApp)
 	if err == nil {
 		err = json.Unmarshal([]byte(notify), &s.Notify)
 	}

@@ -80,9 +80,10 @@ func (e *Engine) settle(o define.Object) settled {
 	for i := range s.Views {
 		v := &s.Views[i]
 		v.Scope, v.Columns = cmp.Or(v.Scope, "all"), cmp.Or(v.Columns, s.Columns)
-		if v.Layout == "" {
-			v.Layout = map[bool]string{true: "table", false: "board"}[v.Board == ""]
+		if v.Layout == "" && v.Board != "" {
+			v.Layout = "board"
 		}
+		v.Layout = cmp.Or(v.Layout, "table")
 	}
 	s.May = map[string]string{}
 	for _, role := range e.roles {
