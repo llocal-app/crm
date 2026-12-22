@@ -55,8 +55,6 @@ func (e *Engine) Trigger(name string, t Trigger) {
 
 var triggers = []string{"made", "changed", "made_or_changed", "field_becomes", "date_near", "time_of_day", "form", "activity", "by_hand", "deleted", "restored", "any_change"}
 
-var activities = []string{"email_in", "email_out", "call", "meeting", "note", "chat_in", "chat_out"}
-
 func (e *Engine) triggers() []string { return append(slices.Clone(triggers), e.triggerNames...) }
 
 // owned reads each step's own fields, and the trigger's, as their kinds hold them.

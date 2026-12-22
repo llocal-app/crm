@@ -11,7 +11,7 @@ import (
 	"github.com/llocal-app/crm/i18n"
 )
 
-// A note, call or meeting deleted from a timeline waits in the Recycle Bin for 30 days, as a
+// What is written on a timeline and deleted waits in the Recycle Bin for 30 days, as a
 // record does: item_bin keeps its rows whole (the item, whom it mentions and was with, and its
 // thread and links when they went with it), and RestoreActivity puts them back under the
 // same ids. Talk is no record, so it waits beside the records, not among them.
@@ -70,33 +70,24 @@ func (w *work) putBack(table string, rows []map[string]any) error {
 	return nil
 }
 
-type binned struct {
-	Item         []map[string]any `json:"item"`
-	Mentions     []map[string]any `json:"item_mention"`
-	Participants []map[string]any `json:"participant"`
-	Conversation []map[string]any `json:"conversation"`
-	Links        []map[string]any `json:"conversation_link"`
-}
-
-// binItem keeps an item and what goes with it, before it is deleted; whole is whether its
-// thread goes too, being nothing else's.
+// binItem keeps an item and what goes with it, each table's rows by its name, before it is
+// deleted; whole is whether its thread goes too, being nothing else's.
 func (w *work) binItem(id, conversation int64, whole bool) error {
-	var b binned
+	b := map[string][]map[string]any{}
 	var err error
-	if b.Item, err = w.keep("item", "id = ?", id); err != nil {
+	if b["item"], err = w.keep("item", "id = ?", id); err != nil {
 		return err
 	}
-	if b.Mentions, err = w.keep("item_mention", "item_id = ?", id); err != nil {
-		return err
-	}
-	if b.Participants, err = w.keep("participant", "item_id = ?", id); err != nil {
-		return err
-	}
-	if whole {
-		if b.Conversation, err = w.keep("conversation", "id = ?", conversation); err != nil {
+	for _, table := range append([]string{"item_mention"}, w.e.talk.Kept...) {
+		if b[table], err = w.keep(table, "item_id = ?", id); err != nil {
 			return err
 		}
-		if b.Links, err = w.keep("conversation_link", "conversation_id = ?", conversation); err != nil {
+	}
+	if whole {
+		if b["conversation"], err = w.keep("conversation", "id = ?", conversation); err != nil {
+			return err
+		}
+		if b["conversation_link"], err = w.keep("conversation_link", "conversation_id = ?", conversation); err != nil {
 			return err
 		}
 	}
@@ -104,14 +95,39 @@ func (w *work) binItem(id, conversation int64, whole bool) error {
 	if err != nil {
 		return err
 	}
-	return w.exec(`INSERT INTO item_bin (id, kind, record_id, said, created_by, deleted_by, deleted_at, endpoints, kept)
+	if err := w.exec(`INSERT INTO item_bin (id, kind, record_id, said, created_by, deleted_by, deleted_at, kept)
 		SELECT i.id, i.kind, (SELECT l.record_id FROM conversation_link l WHERE l.conversation_id = i.conversation_id ORDER BY l.reason <> 'put', l.created_at LIMIT 1),
-			substr(trim(coalesce(nullif(c.subject, ''), i.body)), 1, 120), i.created_by, ?, ?,
-			(SELECT json_group_array(endpoint_id) FROM participant WHERE item_id = i.id), ?
-		FROM item i JOIN conversation c ON c.id = i.conversation_id WHERE i.id = ?`, w.me(), w.now, string(kept), id)
+			substr(trim(coalesce(nullif(c.subject, ''), i.body)), 1, 120), i.created_by, ?, ?, ?
+		FROM item i JOIN conversation c ON c.id = i.conversation_id WHERE i.id = ?`, w.me(), w.now, string(kept), id); err != nil || w.e.talk.Binned == nil {
+		return err
+	}
+	return w.e.talk.Binned(w, id)
 }
 
-// BinnedActivities are the notes, calls and meetings in the Recycle Bin that are the viewer's
+// standing are the kept rows of a table whose every column points at something still here.
+func (w *work) standing(table string, rows []map[string]any) ([]map[string]any, error) {
+	keys, err := foreignKeys(w.ctx, w.tx, table)
+	if err != nil {
+		return nil, err
+	}
+	out := []map[string]any{}
+	for _, row := range rows {
+		here := 1
+		for _, k := range keys {
+			if here == 1 && row[k.from] != nil {
+				if err := w.tx.QueryRowContext(w.ctx, fmt.Sprintf(`SELECT count(*) FROM %s WHERE id = ?`, ident(k.table)), row[k.from]).Scan(&here); err != nil {
+					return nil, err
+				}
+			}
+		}
+		if here == 1 {
+			out = append(out, row)
+		}
+	}
+	return out, nil
+}
+
+// BinnedActivities are what was written on timelines and is in the Recycle Bin that are the viewer's
 // to restore: those they wrote or deleted, and for an Admin every one. Each says what it was on.
 func (e *Engine) BinnedActivities(ctx context.Context, v *Viewer) ([]map[string]any, error) {
 	out := []map[string]any{}
@@ -146,7 +162,7 @@ func (e *Engine) BinnedActivities(ctx context.Context, v *Viewer) ([]map[string]
 	return out, err
 }
 
-// RestoreActivity puts a binned note, call or meeting back where it was, for whoever wrote or
+// RestoreActivity puts what was binned back where it was, for whoever wrote or
 // deleted it, or an Admin.
 func (e *Engine) RestoreActivity(ctx context.Context, v *Viewer, id int64) error {
 	return e.write(ctx, v, func(w *work) error {
@@ -160,57 +176,50 @@ func (e *Engine) RestoreActivity(ctx context.Context, v *Viewer, id int64) error
 		case err != nil:
 			return err
 		}
-		var b binned
+		var b map[string][]map[string]any
 		d := json.NewDecoder(bytes.NewReader([]byte(kept)))
 		d.UseNumber()
 		if err := d.Decode(&b); err != nil {
 			return err
 		}
-		conversation := b.Item[0]["conversation_id"]
+		conversation := b["item"][0]["conversation_id"]
 		var here int
 		if err := w.tx.QueryRowContext(w.ctx, `SELECT count(*) FROM conversation WHERE id = ?`, conversation).Scan(&here); err != nil {
 			return err
 		}
 		if here == 0 {
-			if len(b.Conversation) == 0 {
+			if len(b["conversation"]) == 0 {
 				return refusing(400, i18n.T("bin.thread_gone", "The thread it was in is gone, so it can't come back."))
 			}
 			// Links to records deleted for good meanwhile are left out: what it was on is what is still here.
-			links := []map[string]any{}
-			for _, l := range b.Links {
-				var there int
-				if err := w.tx.QueryRowContext(w.ctx, `SELECT count(*) FROM record WHERE id = ? AND (? IS NULL OR EXISTS (SELECT 1 FROM record WHERE id = ?))`, l["record_id"], l["via_record_id"], l["via_record_id"]).Scan(&there); err != nil {
-					return err
-				}
-				if there == 1 {
-					links = append(links, l)
-				}
+			if err := w.putBack("conversation", b["conversation"]); err != nil {
+				return err
+			}
+			links, err := w.standing("conversation_link", b["conversation_link"])
+			if err != nil {
+				return err
 			}
 			if len(links) == 0 {
 				return refusing(400, i18n.T("bin.record_gone", "What it was on is gone, so it can't come back."))
-			}
-			if err := w.putBack("conversation", b.Conversation); err != nil {
-				return err
 			}
 			if err := w.putBack("conversation_link", links); err != nil {
 				return err
 			}
 		}
+		if err := w.putBack("item", b["item"]); err != nil {
+			return err
+		}
 		// Whom it was with and mentioned are put back only while they are still here.
-		people := []map[string]any{}
-		for _, p := range b.Participants {
-			var there int
-			if err := w.tx.QueryRowContext(w.ctx, `SELECT count(*) FROM endpoint WHERE id = ?`, p["endpoint_id"]).Scan(&there); err != nil {
+		for _, table := range append([]string{"item_mention"}, w.e.talk.Kept...) {
+			rows, err := w.standing(table, b[table])
+			if err != nil {
 				return err
 			}
-			if there == 1 {
-				people = append(people, p)
+			if err := w.putBack(table, rows); err != nil {
+				return err
 			}
 		}
 		for _, step := range []func() error{
-			func() error { return w.putBack("item", b.Item) },
-			func() error { return w.putBack("item_mention", b.Mentions) },
-			func() error { return w.putBack("participant", people) },
 			func() error {
 				return w.exec(`INSERT OR REPLACE INTO item_search (rowid, body) SELECT i.id, trim(c.subject || ' ' || i.body) FROM item i JOIN conversation c ON c.id = i.conversation_id WHERE i.id = ?`, id)
 			},

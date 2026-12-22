@@ -26,6 +26,11 @@ func (e *Engine) people() {
 	}
 	e.Landing("lead", landing)
 	e.Beginning(e.takeMatches)
+	// Someone who has written back by mail, and someone with a meeting held: ended, and not in the bin.
+	e.Earning("replied", `EXISTS (SELECT 1 FROM endpoint ep JOIN participant p ON p.endpoint_id = ep.id AND p.role = 'from' JOIN item i ON i.id = p.item_id
+		WHERE ep.person_id = r.id AND i.kind = 'email' AND i.direction = 'in')`)
+	e.Earning("met", `EXISTS (SELECT 1 FROM event x JOIN record xr ON xr.id = x.id WHERE x.who_id = r.id AND xr.deleted_at IS NULL
+		AND x.end_at <= :now AND (x.type = 'Meeting' OR x.booking_page_id IS NOT NULL))`)
 }
 
 // personHere is the person a row is: by email, or a sheet's row without one by name and company.

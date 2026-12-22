@@ -17,7 +17,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/llocal-app/crm/bundle"
@@ -1359,7 +1358,7 @@ func (l *loader) item(w *work, om *ObjectMap, s *staged, key string) error {
 		text := textOf(raw)
 		switch f.Name {
 		case "kind":
-			text = kindOf(cmp.Or(fm.Values[text], text))
+			text = cmp.Or(fm.Values[text], text)
 		case "direction":
 			text = map[string]string{"in": "in", "inbound": "in", "incoming": "in", "received": "in", "out": "out", "outbound": "out", "outgoing": "out", "sent": "out"}[strings.ToLower(text)]
 		case "occurred_at", "ends_at":
@@ -1407,7 +1406,6 @@ func (l *loader) item(w *work, om *ObjectMap, s *staged, key string) error {
 		s.state = "made"
 		return nil
 	}
-	kind := cmp.Or(str(values["kind"]), "note")
 	at := cmp.Or(str(values["occurred_at"]), str(moment(s.line.CreatedAt)), w.now)
 	// An end says how long it lasted, where nothing else does.
 	if end, err := time.Parse(stamp, str(values["ends_at"])); err == nil && values["duration_seconds"] == nil {
@@ -1423,45 +1421,30 @@ func (l *loader) item(w *work, om *ObjectMap, s *staged, key string) error {
 		}
 		body, s.note = body[:cut], "Its words were cut to 32 KB."
 	}
-	direction := values["direction"]
-	if kind != "call" && kind != "email" {
-		direction = nil
-	}
 	author, _ := l.who(w, cmp.Or(s.line.CreatedBy, s.line.Owner))
 	err := w.within(w.ctx, w.v, func(w *work) error {
-		// On a case, it joins the case's own conversation: mail both ways as replies, the rest
-		// as notes for colleagues. Anywhere else it is a conversation of its own on timelines.
-		var conversation, onCase int64
-		public := 0
-		for _, id := range on {
-			if o, err := w.kind(id); err != nil {
+		a := &Brought{Kind: str(values["kind"]), At: at, Values: values, On: on}
+		if t := w.e.talk; t.Joining != nil {
+			if err := t.Joining(w, a); err != nil {
 				return err
-			} else if o.Table == "support_case" {
-				if err := w.tx.QueryRowContext(w.ctx, `SELECT conversation_id FROM support_case WHERE id = ?`, id).Scan(&conversation); err != nil {
-					return err
-				}
-				if (kind == "email" || kind == "chat" || kind == "sms") && values["is_public"] != false {
-					public, onCase = 1, id
-				}
-				break
 			}
 		}
-		if conversation != 0 {
-			if err := w.exec(`UPDATE conversation SET item_count = item_count + 1, last_item_at = max(coalesce(last_item_at, ''), ?) WHERE id = ?`, at, conversation); err != nil {
-				return err
-			}
-			if err := l.replied(w, onCase, direction, at); err != nil {
+		if !slices.Contains(w.e.talk.Kinds, a.Kind) {
+			a.Kind = "note"
+		}
+		if a.Conversation != 0 {
+			if err := w.exec(`UPDATE conversation SET item_count = item_count + 1, last_item_at = max(coalesce(last_item_at, ''), ?) WHERE id = ?`, at, a.Conversation); err != nil {
 				return err
 			}
 		} else {
-			res, err := w.tx.ExecContext(w.ctx, `INSERT INTO conversation (kind, subject, item_count, last_item_at, created_at) VALUES (?, ?, 1, ?, ?)`, kind, str(values["subject"]), at, w.now)
+			res, err := w.tx.ExecContext(w.ctx, `INSERT INTO conversation (kind, subject, item_count, last_item_at, created_at) VALUES (?, ?, 1, ?, ?)`, a.Kind, str(values["subject"]), at, w.now)
 			if err != nil {
 				return err
 			}
-			conversation, _ = res.LastInsertId()
+			a.Conversation, _ = res.LastInsertId()
 		}
 		columns, marks, args := []string{"conversation_id", "kind", "direction", "is_public", "occurred_at", "duration_seconds", "outcome", "ref", "ref_key", "created_by", "created_through", "created_at", "body"},
-			"?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'import', ?, ?", []any{conversation, kind, direction, public, at, values["duration_seconds"], nullable(str(values["outcome"])), key, refKey(key), nullID(author), w.now, body}
+			"?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'import', ?, ?", []any{a.Conversation, a.Kind, a.Direction, a.Public, at, values["duration_seconds"], nullable(str(values["outcome"])), key, refKey(key), nullID(author), w.now, body}
 		for _, f := range l.c.objects["activity"].Fields {
 			if v, ok := values[f.Name]; ok && f.Custom {
 				columns, marks, args = append(columns, ident(f.Column)), marks+", ?", append(args, v)
@@ -1471,29 +1454,14 @@ func (l *loader) item(w *work, om *ObjectMap, s *staged, key string) error {
 		if err != nil {
 			return err
 		}
-		item, _ := res.LastInsertId()
-		s.record = item
-		if err := w.exec(`INSERT INTO item_search (rowid, body) VALUES (?, ?)`, item, strings.TrimSpace(str(values["subject"])+" "+body)); err != nil {
+		a.Item, _ = res.LastInsertId()
+		s.record = a.Item
+		if err := w.exec(`INSERT INTO item_search (rowid, body) VALUES (?, ?)`, a.Item, strings.TrimSpace(str(values["subject"])+" "+body)); err != nil {
 			return err
-		}
-		// Who a mail was from and to, by their addresses there.
-		for _, role := range []string{"from", "to", "cc"} {
-			for _, a := range strings.FieldsFunc(str(values[role]), func(r rune) bool { return r == ';' || r == ',' || unicode.IsSpace(r) }) {
-				if !strings.Contains(a, "@") {
-					continue
-				}
-				endpoint, _, _, err := w.address(strings.Trim(a, "<>\""), "")
-				if err != nil {
-					return err
-				}
-				if err := w.exec(`INSERT INTO participant (item_id, endpoint_id, role) VALUES (?, ?, ?) ON CONFLICT DO NOTHING`, item, endpoint, role); err != nil {
-					return err
-				}
-			}
 		}
 		link := func(record int64, reason string, via any) error {
 			return w.exec(`INSERT INTO conversation_link (conversation_id, record_id, reason, via_record_id, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
-				conversation, record, reason, via, w.now)
+				a.Conversation, record, reason, via, w.now)
 		}
 		for _, id := range on {
 			o, err := w.kind(id)
@@ -1504,84 +1472,29 @@ func (l *loader) item(w *work, om *ObjectMap, s *staged, key string) error {
 			if err != nil {
 				return err
 			}
-			reason := "source"
-			if o.Table == "person" {
-				if endpoint, err := w.endpoint(id, row); err != nil {
-					return err
-				} else if endpoint != 0 {
-					role := map[string]string{"call": "to", "meeting": "attendee", "email": "to"}[kind]
-					if direction == "in" {
-						role = "from"
-					}
-					if role != "" {
-						if err := w.exec(`INSERT INTO participant (item_id, endpoint_id, role) VALUES (?, ?, ?) ON CONFLICT DO NOTHING`, item, endpoint, role); err != nil {
-							return err
-						}
-					}
-				}
-			}
-			if err := link(id, reason, nil); err != nil {
+			if err := link(id, "source", nil); err != nil {
 				return err
 			}
-			if f := o.byName["account_id"]; f != nil && f.lookup != nil && f.lookup.Name == "account" {
-				if account, ok := row["account_id"].(int64); ok {
-					if err := link(account, "account", id); err != nil {
-						return err
-					}
-				}
+			if err := w.above(o, id, row, link); err != nil {
+				return err
+			}
+		}
+		if t := w.e.talk; t.Joined != nil {
+			if err := t.Joined(w, a); err != nil {
+				return err
 			}
 		}
 		if err := w.exec(`UPDATE record SET last_activity_at = ? WHERE id IN (SELECT record_id FROM conversation_link WHERE conversation_id = ?) AND (last_activity_at IS NULL OR last_activity_at < ?)`,
-			at, conversation, at); err != nil {
+			at, a.Conversation, at); err != nil {
 			return err
 		}
-		return w.exec(`INSERT INTO import_made (import_run_id, item_id) VALUES (?, ?)`, l.r.ID, item)
+		return w.exec(`INSERT INTO import_made (import_run_id, item_id) VALUES (?, ?)`, l.r.ID, a.Item)
 	})
 	if err != nil {
 		return err
 	}
 	s.state = "made"
 	return nil
-}
-
-// replied keeps a case's replies as its desk would have: the customer's last, the desk's
-// last, and the desk's first with how long it took from when the case came in.
-func (l *loader) replied(w *work, id int64, direction any, at string) error {
-	switch {
-	case id == 0:
-		return nil
-	case direction == "in":
-		return w.exec(`UPDATE support_case SET customer_replied_at = max(coalesce(customer_replied_at, ''), ?) WHERE id = ?`, at, id)
-	case direction != "out":
-		return nil
-	}
-	var first, policy any
-	if err := w.tx.QueryRowContext(w.ctx, `SELECT first_replied_at, sla_policy_id FROM support_case WHERE id = ?`, id).Scan(&first, &policy); err != nil {
-		return err
-	}
-	if err := w.exec(`UPDATE support_case SET agent_replied_at = max(coalesce(agent_replied_at, ''), ?) WHERE id = ?`, at, id); err != nil || first != nil && str(first) <= at {
-		return err
-	}
-	took, err := l.e.workMinutes(w.ctx, w.tx, id, policy, nil, at)
-	if err != nil {
-		return err
-	}
-	return w.exec(`UPDATE support_case SET first_replied_at = ?, first_reply_minutes = ? WHERE id = ?`, at, took, id)
-}
-
-func kindOf(text string) string {
-	l := strings.ToLower(strings.TrimSpace(text))
-	switch {
-	case slices.Contains([]string{"email", "note", "call", "meeting", "chat", "sms", "form"}, l):
-		return l
-	case strings.Contains(l, "call") || strings.Contains(l, "phone"):
-		return "call"
-	case strings.Contains(l, "mail"):
-		return "email"
-	case strings.Contains(l, "meet") || strings.Contains(l, "event"):
-		return "meeting"
-	}
-	return "note"
 }
 
 // file takes a file the bundle carries onto the record its line names, once.

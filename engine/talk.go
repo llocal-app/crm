@@ -43,9 +43,9 @@ func (s *sel) thread(c string) string {
 		return "1"
 	}
 	links := fmt.Sprintf("SELECT 1 FROM conversation_link l JOIN record lr ON lr.id = l.record_id WHERE l.conversation_id = %s.id AND ", c)
-	return fmt.Sprintf(`CASE WHEN EXISTS (SELECT 1 FROM conversation_link l WHERE l.conversation_id = %[1]s.id AND l.reason IN ('put', 'case', 'source'))
-		THEN NOT EXISTS (%[2]s l.reason IN ('put', 'case', 'source') AND (%[3]s) IS NOT 1)
-		ELSE EXISTS (%[2]s l.reason IN ('participant', 'account', 'opportunity') AND lr.deleted_at IS NULL AND (%[3]s) IS 1) END`, c, links, may)
+	return fmt.Sprintf(`CASE WHEN EXISTS (SELECT 1 FROM conversation_link l WHERE l.conversation_id = %[1]s.id AND l.reason IN (%[4]s))
+		THEN NOT EXISTS (%[2]s l.reason IN (%[4]s) AND (%[3]s) IS NOT 1)
+		ELSE EXISTS (%[2]s l.reason IN (%[5]s) AND lr.deleted_at IS NULL AND (%[3]s) IS 1) END`, c, links, may, s.e.talk.placed(), inList(s.e.talk.Matched))
 }
 
 // own is the part of heard that is the item's: the viewer wrote it, or was on it.
@@ -53,7 +53,11 @@ func (s *sel) own(i string) string {
 	if s.me() == 0 {
 		return "0"
 	}
-	return fmt.Sprintf(`(%[1]s.created_by = %[2]d OR EXISTS (SELECT 1 FROM participant p JOIN endpoint pe ON pe.id = p.endpoint_id WHERE p.item_id = %[1]s.id AND pe.user_id = %[2]d))`, i, s.me())
+	wrote := fmt.Sprintf(`%s.created_by = %d`, i, s.me())
+	if s.e.talk.Present == nil {
+		return wrote
+	}
+	return "(" + wrote + " OR " + s.e.talk.Present(i, s.me()) + ")"
 }
 
 // whichever is the condition that the viewer may read the record whose registry row is
@@ -92,130 +96,104 @@ func (e *Engine) hearsSQL(c *Catalog, v *Viewer) string {
 	return fmt.Sprintf(`SELECT 1 FROM item i JOIN conversation c ON c.id = i.conversation_id WHERE i.id = ? AND (%s) IS 1`, s.heard("c", "i"))
 }
 
-// Activity is something said or done, written here: a note, a logged call or a meeting.
-// Mail, a case's replies and chat arrive through their channels, not this way.
-type Activity struct {
-	Kind       string  `json:"kind"`    // note, call or meeting
+// Note is something said here on records the writer may read, for colleagues.
+type Note struct {
 	Records    []int64 `json:"records"` // the records it is put on, the one it was written on first
-	Who        []int64 `json:"who"`     // the leads and contacts it was with
 	Subject    string  `json:"subject"`
 	Body       string  `json:"body"`
-	OccurredAt string  `json:"occurred_at"` // when it happened; now unless said
-	Direction  string  `json:"direction"`   // a call: out (the default) or in
-	Duration   *int64  `json:"duration_seconds"`
-	Outcome    string  `json:"outcome"`  // a call: Reached, No answer, Left a message, or any words
-	Mentions   []int64 `json:"mentions"` // colleagues named with @, by their number
-	// Task is a follow-up task made in the same act, as create_record takes its values; it is
-	// about the first record and the first person unless it says otherwise.
-	Task map[string]any `json:"task"`
+	OccurredAt string  `json:"occurred_at"` // when it was; now unless said
+	Mentions   []int64 `json:"mentions"`    // colleagues named with @, by their number
 }
 
-// Logged is what LogActivity made.
-type Logged struct {
-	Item int64 `json:"id"`
-	Task int64 `json:"task_id,omitempty"`
+// manner is how something written here was said, where it was more than a note. with ties it to
+// whoever else it was with, by link.
+type manner struct {
+	kind      string
+	direction any
+	duration  *int64
+	outcome   string
+	with      func(item int64, link func(record int64, reason string, via any) error) error
 }
 
-// LogActivity writes a note, a logged call or a meeting on records the viewer may read, with
-// the people it was with, the colleagues it mentions and a follow-up task, in one act.
-func (e *Engine) LogActivity(ctx context.Context, v *Viewer, a Activity) (got Logged, err error) {
-	// Who a mention names is read before the writer's turn is taken: a read on the kit's
-	// connections while a transaction holds one waits behind every write queued for the turn.
-	mentioned := map[int64]*Viewer{}
-	for _, id := range a.Mentions {
-		if mentioned[id], err = e.People(ctx, id); err != nil && err != sql.ErrNoRows {
-			return got, err
-		}
+// WriteNote writes a note, with the colleagues it mentions, and answers its id.
+func (e *Engine) WriteNote(ctx context.Context, v *Viewer, n Note) (item int64, err error) {
+	mentioned, err := e.mentioned(ctx, n.Mentions)
+	if err != nil {
+		return 0, err
 	}
 	err = e.write(ctx, v, func(w *work) error {
-		got, err = w.logActivity(a, mentioned)
+		item, err = w.note(n, manner{kind: "note"}, mentioned)
 		return err
 	})
-	return got, err
+	return item, err
 }
 
-func (w *work) logActivity(a Activity, mentioned map[int64]*Viewer) (Logged, error) {
-	var got Logged
-	a.Subject, a.Body, a.Outcome = strings.TrimSpace(a.Subject), strings.TrimSpace(a.Body), strings.TrimSpace(a.Outcome)
+// mentioned are the people a note names. They are read before the writer's turn is taken: a read
+// on the kit's connections while a transaction holds one waits behind every write queued for it.
+func (e *Engine) mentioned(ctx context.Context, ids []int64) (map[int64]*Viewer, error) {
+	out := map[int64]*Viewer{}
+	for _, id := range ids {
+		var err error
+		if out[id], err = e.People(ctx, id); err != nil && err != sql.ErrNoRows {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+func (w *work) note(n Note, how manner, mentioned map[int64]*Viewer) (int64, error) {
+	n.Subject, n.Body = strings.TrimSpace(n.Subject), strings.TrimSpace(n.Body)
 	switch {
 	case w.v == nil || w.v.ID == 0:
-		return got, refuse(403, "Only someone signed in writes on a record.")
-	case !slices.Contains([]string{"note", "call", "meeting"}, a.Kind):
-		return got, refuse(400, "Log a note, a call or a meeting. Mail, case replies and chat arrive through their own channels.")
-	case len(a.Records) == 0 || len(a.Records) > 20:
-		return got, refuse(400, "Put it on 1 to 20 records.")
-	case a.Kind == "note" && a.Body == "":
-		return got, &Error{Status: 400, Fields: []FieldError{{"body", "Write the note."}}}
-	case len(a.Body) > 32<<10:
-		return got, &Error{Status: 400, Fields: []FieldError{{"body", "Keep it under 32 KB."}}}
-	case len(a.Subject) > 255:
-		return got, &Error{Status: 400, Fields: []FieldError{{"subject", "Keep the subject under 255 characters."}}}
-	case a.Kind != "call" && (a.Direction != "" || a.Outcome != ""):
-		return got, refuse(400, "Only a call has a direction and an outcome.")
-	case a.Kind == "note" && (a.Duration != nil || len(a.Who) > 0):
-		return got, refuse(400, "A note has no length and no people on it: mention colleagues, or log a call or a meeting.")
-	case a.Duration != nil && (*a.Duration < 0 || *a.Duration > 86400):
-		return got, &Error{Status: 400, Fields: []FieldError{{"duration_seconds", "A length is 0 to 86,400 seconds."}}}
-	case len(a.Who) > 20 || len(a.Mentions) > 20:
-		return got, refuse(400, "Name 20 people at most.")
+		return 0, refuse(403, "Only someone signed in writes on a record.")
+	case len(n.Records) == 0 || len(n.Records) > 20:
+		return 0, refuse(400, "Put it on 1 to 20 records.")
+	case how.kind == "note" && n.Body == "":
+		return 0, &Error{Status: 400, Fields: []FieldError{{"body", "Write the note."}}}
+	case len(n.Body) > 32<<10:
+		return 0, &Error{Status: 400, Fields: []FieldError{{"body", "Keep it under 32 KB."}}}
+	case len(n.Subject) > 255:
+		return 0, &Error{Status: 400, Fields: []FieldError{{"subject", "Keep the subject under 255 characters."}}}
+	case len(n.Mentions) > 20:
+		return 0, refuse(400, "Name 20 people at most.")
 	}
 	at := w.now
-	if a.OccurredAt != "" {
-		t, err := time.Parse(time.RFC3339, a.OccurredAt)
+	if n.OccurredAt != "" {
+		t, err := time.Parse(time.RFC3339, n.OccurredAt)
 		if err != nil {
-			return got, &Error{Status: 400, Fields: []FieldError{{"occurred_at", "When it happened is a time like 2026-12-05T15:04:05Z."}}}
+			return 0, &Error{Status: 400, Fields: []FieldError{{"occurred_at", "When it happened is a time like 2026-12-05T15:04:05Z."}}}
 		}
 		at = t.UTC().Format(stamp)
 	}
-	var direction any
-	if a.Kind == "call" {
-		direction = cmp.Or(a.Direction, "out")
-		if direction != "out" && direction != "in" {
-			return got, &Error{Status: 400, Fields: []FieldError{{"direction", "A call is in or out."}}}
-		}
-	}
 	placed := map[int64]*Object{}
-	for _, id := range a.Records {
+	for _, id := range n.Records {
 		o, err := w.readable(id)
 		if err != nil {
-			return got, err
+			return 0, err
 		}
 		placed[id] = o
 	}
-	people := map[int64]map[string]any{}
-	for _, id := range a.Who {
-		o, err := w.readable(id)
-		if err != nil {
-			return got, err
-		}
-		if o.Table != "person" {
-			return got, &Error{Status: 400, Fields: []FieldError{{"who", "Who it was with are leads and contacts."}}}
-		}
-		if people[id], err = w.row(o, id, ""); err != nil {
-			return got, err
-		}
-	}
-	for _, id := range a.Mentions {
-		if err := w.mentionable(id, mentioned[id], a.Records, placed); err != nil {
-			return got, err
+	for _, id := range n.Mentions {
+		if err := w.mentionable(id, mentioned[id], n.Records, placed); err != nil {
+			return 0, err
 		}
 	}
 
-	res, err := w.tx.ExecContext(w.ctx, `INSERT INTO conversation (kind, subject, item_count, last_item_at, created_at) VALUES (?, ?, 1, ?, ?)`, a.Kind, a.Subject, at, w.now)
+	res, err := w.tx.ExecContext(w.ctx, `INSERT INTO conversation (kind, subject, item_count, last_item_at, created_at) VALUES (?, ?, 1, ?, ?)`, how.kind, n.Subject, at, w.now)
 	if err != nil {
-		return got, err
+		return 0, err
 	}
 	conversation, _ := res.LastInsertId()
-	// What is logged here is for colleagues: only a reply sent as mail is the customer's.
+	// What is written here is for colleagues: only what is sent is the customer's.
 	res, err = w.tx.ExecContext(w.ctx, `INSERT INTO item (conversation_id, kind, direction, is_public, occurred_at, duration_seconds, outcome, created_by, created_through, created_at, body)
-		VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)`, conversation, a.Kind, direction, at, a.Duration, nullable(a.Outcome), w.me(), w.through(), w.now, a.Body)
+		VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)`, conversation, how.kind, how.direction, at, how.duration, nullable(how.outcome), w.me(), w.through(), w.now, n.Body)
 	if err != nil {
-		return got, err
+		return 0, err
 	}
-	got.Item, _ = res.LastInsertId()
-	w.heard = append(w.heard, got.Item)
-	if err := w.exec(`INSERT INTO item_search (rowid, body) VALUES (?, ?)`, got.Item, strings.TrimSpace(a.Subject+" "+a.Body)); err != nil {
-		return got, err
+	item, _ := res.LastInsertId()
+	w.heard = append(w.heard, item)
+	if err := w.exec(`INSERT INTO item_search (rowid, body) VALUES (?, ?)`, item, strings.TrimSpace(n.Subject+" "+n.Body)); err != nil {
+		return 0, err
 	}
 	linked := []int64{}
 	link := func(record int64, reason string, via any) error {
@@ -226,84 +204,55 @@ func (w *work) logActivity(a Activity, mentioned map[int64]*Viewer) (Logged, err
 		}
 		return err
 	}
-	// The account of what it is on, or of whom it was with, has it too: an account's page is
-	// the timeline of its people and its deals.
-	accountOf := func(o *Object, id int64, row map[string]any) error {
-		f := o.byName["account_id"]
-		if f == nil || f.lookup == nil || f.lookup.Name != "account" {
-			return nil
-		}
-		if row == nil {
-			var err error
-			if row, err = w.row(o, id, ""); err != nil {
-				return err
-			}
-		}
-		if account, ok := row["account_id"].(int64); ok {
-			return link(account, "account", id)
-		}
-		return nil
-	}
-	for _, id := range a.Records {
+	for _, id := range n.Records {
 		if err := link(id, "put", nil); err != nil {
-			return got, err
+			return 0, err
 		}
 	}
-	for _, id := range a.Records {
-		if err := accountOf(placed[id], id, nil); err != nil {
-			return got, err
+	for _, id := range n.Records {
+		row, err := w.row(placed[id], id, "")
+		if err != nil {
+			return 0, err
+		}
+		if err := w.above(placed[id], id, row, link); err != nil {
+			return 0, err
 		}
 	}
-	role := map[string]string{"call": "to", "meeting": "attendee"}[a.Kind]
-	if direction == "in" {
-		role = "from"
-	}
-	for _, id := range a.Who {
-		if endpoint, err := w.endpoint(id, people[id]); err != nil {
-			return got, err
-		} else if endpoint != 0 {
-			if err := w.exec(`INSERT INTO participant (item_id, endpoint_id, role) VALUES (?, ?, ?) ON CONFLICT DO NOTHING`, got.Item, endpoint, role); err != nil {
-				return got, err
-			}
-		}
-		if err := link(id, "participant", nil); err != nil {
-			return got, err
-		}
-		o, _ := w.kind(id)
-		if err := accountOf(o, id, people[id]); err != nil {
-			return got, err
+	if how.with != nil {
+		if err := how.with(item, link); err != nil {
+			return 0, err
 		}
 	}
 	if err := w.exec(fmt.Sprintf(`UPDATE record SET last_activity_at = ? WHERE id IN (%s) AND (last_activity_at IS NULL OR last_activity_at < ?)`, ints(linked)), at, at); err != nil {
-		return got, err
+		return 0, err
 	}
-	once := fmt.Sprint("item:", got.Item)
-	for _, id := range a.Mentions {
-		if err := w.exec(`INSERT INTO item_mention (item_id, user_id) VALUES (?, ?) ON CONFLICT DO NOTHING`, got.Item, id); err != nil {
-			return got, err
+	once := fmt.Sprint("item:", item)
+	for _, id := range n.Mentions {
+		if err := w.exec(`INSERT INTO item_mention (item_id, user_id) VALUES (?, ?) ON CONFLICT DO NOTHING`, item, id); err != nil {
+			return 0, err
 		}
-		if err := w.notify(id, "mentioned", a.Records[0], once); err != nil {
-			return got, err
+		if err := w.notify(id, "mentioned", n.Records[0], once); err != nil {
+			return 0, err
 		}
 	}
 	// Who follows a record it is put on is told of it, once, unless a mention told them.
-	if err := w.toFollowers(a.Records, "followed", once); err != nil {
-		return got, err
+	if err := w.toFollowers(n.Records, "followed", once); err != nil {
+		return 0, err
 	}
-	if a.Task != nil {
-		values := map[string]any{"what_id": a.Records[0]}
-		if len(a.Who) > 0 {
-			values["who_id"] = a.Who[0]
-		}
-		for k, v := range a.Task {
-			values[k] = v
-		}
-		if got.Task, err = w.create("task", values); err != nil {
-			return got, err
-		}
+	w.events = append(w.events, Event{"activity", item})
+	return item, nil
+}
+
+// above links to the record above one what is said on it.
+func (w *work) above(o *Object, id int64, row map[string]any, link func(record int64, reason string, via any) error) error {
+	t := &w.e.talk
+	if t.Above == nil {
+		return nil
 	}
-	w.events = append(w.events, Event{"activity", got.Item})
-	return got, nil
+	if over := t.Above(o, row); over != 0 {
+		return link(over, t.Through, id)
+	}
+	return nil
 }
 
 // readable is the object of a record the viewer may read, and not in the bin; a sentence
@@ -338,44 +287,19 @@ func (w *work) mentionable(id int64, them *Viewer, records []int64, placed map[i
 	return nil
 }
 
-// endpoint is the address a person is reached at, made if it is new: their email, or their
-// phone. 0 when they have neither.
-func (w *work) endpoint(person int64, row map[string]any) (int64, error) {
-	kind, address := "email", strings.ToLower(str(row["email"]))
-	if address == "" {
-		kind, address = "phone", dialable(cmp.Or(str(row["phone"]), str(row["mobile"])))
-	}
-	if strings.Trim(address, "+") == "" {
-		return 0, nil
-	}
-	var id int64
-	err := w.tx.QueryRowContext(w.ctx, `INSERT INTO endpoint (kind, address, name, person_id, created_at) VALUES (?, ?, ?, ?, ?)
-		ON CONFLICT (kind, address) DO UPDATE SET person_id = CASE WHEN endpoint.user_id IS NULL THEN coalesce(endpoint.person_id, excluded.person_id) END RETURNING id`,
-		kind, address, str(row["_name"]), person, w.now).Scan(&id)
-	return id, err
-}
-
-// dialable is a number as an endpoint keeps it: its digits, after a leading +.
-func dialable(s string) string {
-	out := ""
-	for _, r := range s {
-		if r >= '0' && r <= '9' || r == '+' && out == "" {
-			out += string(r)
-		}
-	}
-	return out
-}
-
-// ChangeActivity changes the words of a note, call or meeting its writer wrote here, or for an
-// Admin anyone's.
+// ChangeActivity changes the words of what its writer wrote here, or for an Admin anyone's.
 func (e *Engine) ChangeActivity(ctx context.Context, v *Viewer, id int64, subject, body *string) error {
 	return e.write(ctx, v, func(w *work) error {
 		kind, conversation, err := w.authored(id, true)
 		if err != nil {
 			return err
 		}
-		if !slices.Contains([]string{"note", "call", "meeting"}, kind) {
-			return refuse(400, "Only a note's, a call's or a meeting's words are changed after they are written.")
+		if written := w.e.talk.Written; !slices.Contains(written, kind) {
+			theirs := make([]string, len(written))
+			for i, k := range written {
+				theirs[i] = "a " + k + "'s"
+			}
+			return refuse(400, "Only %s words are changed after they are written.", either(theirs))
 		}
 		if body != nil {
 			if kind == "note" && strings.TrimSpace(*body) == "" || len(*body) > 32<<10 {
@@ -398,7 +322,7 @@ func (e *Engine) ChangeActivity(ctx context.Context, v *Viewer, id int64, subjec
 	})
 }
 
-// DeleteActivity moves a note, call or meeting written here to the Recycle Bin, for its writer
+// DeleteActivity moves what was written here to the Recycle Bin, for its writer
 // or an Admin, and its thread with it once nothing else is in it.
 func (e *Engine) DeleteActivity(ctx context.Context, v *Viewer, id int64) error {
 	return e.write(ctx, v, func(w *work) error {
@@ -433,7 +357,7 @@ func (e *Engine) DeleteActivity(ctx context.Context, v *Viewer, id int64) error 
 		if err := w.exec(`DELETE FROM item WHERE id = ?`, id); err != nil {
 			return err
 		}
-		return w.exec(`DELETE FROM conversation WHERE id = ? AND kind <> 'case' AND NOT EXISTS (SELECT 1 FROM item WHERE conversation_id = ?1)`, conversation)
+		return w.exec(`DELETE FROM conversation WHERE id = ? AND NOT EXISTS (SELECT 1 FROM item WHERE conversation_id = ?1) AND `+w.e.talk.loose(), conversation)
 	})
 }
 

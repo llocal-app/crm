@@ -300,7 +300,7 @@ func (e *Engine) exportItems(ctx context.Context, c *Catalog, out writer) (bundl
 			convs[i] = x.conv
 		}
 		err = each(ctx, e.db, fmt.Sprintf(`SELECT l.conversation_id, l.record_id, r.object_id FROM conversation_link l JOIN record r ON r.id = l.record_id
-			WHERE l.conversation_id IN (%s) AND l.reason IN ('put', 'case', 'source', 'participant') AND r.deleted_at IS NULL ORDER BY l.conversation_id, l.record_id`, ints(slices.Compact(slices.Sorted(slices.Values(convs))))),
+			WHERE l.conversation_id IN (%s) AND l.reason IN (%s) AND r.deleted_at IS NULL ORDER BY l.conversation_id, l.record_id`, ints(slices.Compact(slices.Sorted(slices.Values(convs)))), e.talk.placed(e.talk.Moved...)),
 			nil, func(rows *sql.Rows) error {
 				var conv, record, kind int64
 				if err := rows.Scan(&conv, &record, &kind); err != nil {

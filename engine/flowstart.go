@@ -45,25 +45,6 @@ func (f *flow) may(v *Viewer) bool {
 	return v != nil && (v.Admin || slices.ContainsFunc(f.spec.RunBy, func(r string) bool { return slices.Contains(v.Roles, r) }))
 }
 
-// activityKind is what kind of activity an item is, as a flow names it: "" for none a flow starts on.
-func activityKind(kind, direction string) string {
-	switch kind {
-	case "email":
-		if direction == "in" {
-			return "email_in"
-		}
-		return "email_out"
-	case "call", "meeting", "note":
-		return kind
-	case "chat":
-		if direction == "in" {
-			return "chat_in"
-		}
-		return "chat_out"
-	}
-	return ""
-}
-
 // hears says an activity of a kind saying text is one the flow starts on, with the words it says.
 func (f *flow) hears(kind, text string) ([]string, bool) {
 	if kind == "" || len(f.detail.Kinds) > 0 && !slices.Contains(f.detail.Kinds, kind) {
@@ -104,7 +85,7 @@ func (w *work) hear() error {
 		} else if err != nil {
 			return err
 		}
-		k := activityKind(kind, direction.String)
+		k := w.e.talk.startsOn(kind, direction.String)
 		at, _ := time.Parse(stamp, occurred)
 		written, _ := time.Parse(stamp, created)
 		if k == "" || private || at.Before(written.Add(-24*time.Hour)) {
@@ -180,12 +161,12 @@ func (w *work) hear() error {
 	return nil
 }
 
-// tally counts the activities a flow starts on, in its last days, on a record's account: the
-// record's own when it has none.
+// tally counts the activities a flow starts on, in its last days, on the record above
+// one: the record's own when it has none.
 func (w *work) tally(f *flow, o *Object, id int64, row map[string]any) (int, error) {
 	on := id
-	if fl := o.byName["account_id"]; fl != nil && fl.lookup != nil && fl.lookup.Name == "account" && row["account_id"] != nil {
-		on = num(row["account_id"])
+	if above := w.e.talk.Above; above != nil {
+		on = cmp.Or(above(o, row), id)
 	}
 	n := 0
 	err := each(w.ctx, w.tx, `SELECT i.kind, i.direction, coalesce(i.subject, c.subject, '') || ' ' || i.body FROM conversation_link l
@@ -197,7 +178,7 @@ func (w *work) tally(f *flow, o *Object, id int64, row map[string]any) (int, err
 			if err := rows.Scan(&kind, &direction, &text); err != nil {
 				return err
 			}
-			if _, ok := f.hears(activityKind(kind, direction.String), text); ok {
+			if _, ok := f.hears(w.e.talk.startsOn(kind, direction.String), text); ok {
 				n++
 			}
 			return nil

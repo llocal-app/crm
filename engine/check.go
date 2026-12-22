@@ -1040,7 +1040,7 @@ func (e *Engine) undoJob(ctx context.Context, j *Job) error {
 		}
 		n, _ := res.RowsAffected()
 		j.Progress["items"] += n
-		if _, err := e.db.ExecContext(ctx, fmt.Sprintf(`DELETE FROM conversation WHERE id IN (%s) AND kind <> 'case' AND NOT EXISTS (SELECT 1 FROM item WHERE conversation_id = conversation.id)`, ints(conversations))); err != nil {
+		if _, err := e.db.ExecContext(ctx, fmt.Sprintf(`DELETE FROM conversation WHERE id IN (%s) AND %s AND NOT EXISTS (SELECT 1 FROM item WHERE conversation_id = conversation.id)`, ints(conversations), e.talk.loose())); err != nil {
 			return err
 		}
 	}
@@ -1112,8 +1112,8 @@ func (e *Engine) undoJob(ctx context.Context, j *Job) error {
 				}
 				// What was said on it alone goes with it, and so does a thread of its own left with
 				// nothing said, though it lay on a record that stays.
-				if err := w.exec(fmt.Sprintf(`DELETE FROM conversation WHERE id IN (%s) AND NOT EXISTS (SELECT 1 FROM support_case WHERE conversation_id = conversation.id)
-					AND (NOT EXISTS (SELECT 1 FROM conversation_link WHERE conversation_id = conversation.id) OR NOT EXISTS (SELECT 1 FROM item WHERE conversation_id = conversation.id))`, ints(talk))); err != nil {
+				if err := w.exec(fmt.Sprintf(`DELETE FROM conversation WHERE id IN (%s) AND %s
+					AND (NOT EXISTS (SELECT 1 FROM conversation_link WHERE conversation_id = conversation.id) OR NOT EXISTS (SELECT 1 FROM item WHERE conversation_id = conversation.id))`, ints(talk), e.talk.loose())); err != nil {
 					return err
 				}
 				w.events = append(w.events, Event{Object: o.Name})

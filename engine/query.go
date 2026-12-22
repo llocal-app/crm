@@ -683,7 +683,7 @@ func (e *Engine) prepare(c *Catalog, v *Viewer, q *Query) (*sel, error) {
 		s.where = append(s.where, fmt.Sprintf("r.owner_team_id IS NOT NULL AND r.owner_team_id IN (%s)", ints(append([]int64{0}, teams...))))
 	case "team":
 		if q.crew == nil {
-			return nil, refuse(400, "A list is of all, mine, my_teams, recent or waiting.")
+			return nil, e.noScope()
 		}
 		// The crew's records and their teams' own, as two whole arms, as restrict writes them.
 		head := fmt.Sprintf("(r.object_id = %d AND r.deleted_at IS NULL AND ", o.ID)
@@ -692,9 +692,12 @@ func (e *Engine) prepare(c *Catalog, v *Viewer, q *Query) (*sel, error) {
 	case "recent":
 		s.joins = append(s.joins, fmt.Sprintf("JOIN recent_view rv ON rv.record_id = r.id AND rv.user_id = %d", me))
 	case "waiting":
-		s.joins = append(s.joins, awaited(s.v.self(), s.e.now()))
+		if e.talk.Waiting == nil {
+			return nil, e.noScope()
+		}
+		s.joins = append(s.joins, fmt.Sprintf("JOIN (%s) wt ON wt.record_id = r.id", e.talk.Waiting(s.v.self(), s.e.now())))
 	default:
-		return nil, refuse(400, "A list is of all, mine, my_teams, recent or waiting.")
+		return nil, e.noScope()
 	}
 	if len(q.Filters) > 50 {
 		return nil, refuse(400, "A list takes 50 filters at most.")
@@ -722,6 +725,14 @@ func (e *Engine) prepare(c *Catalog, v *Viewer, q *Query) (*sel, error) {
 		}
 	}
 	return s, nil
+}
+
+func (e *Engine) noScope() error {
+	scopes := []string{"all", "mine", "my_teams", "recent"}
+	if e.talk.Waiting != nil {
+		scopes = append(scopes, "waiting")
+	}
+	return refuse(400, "A list is of %s.", either(scopes))
 }
 
 // unindexed keeps out of a search the records whose object is being written into search
@@ -1326,10 +1337,14 @@ func (e *Engine) findSaid(ctx context.Context, c *Catalog, v *Viewer, o *Object,
 	for _, x := range c.family(o) {
 		kinds = append(kinds, x.ID)
 	}
+	author := "NULL"
+	if e.talk.Author != nil {
+		author = e.talk.Author("i")
+	}
 	query := fmt.Sprintf(`SELECT lr.id, lr.object_id, lr.name, i.id, i.kind, i.body, i.occurred_at,
-		coalesce((SELECT name FROM _user WHERE id = i.created_by), (SELECT x.name FROM participant p JOIN endpoint x ON x.id = p.endpoint_id WHERE p.item_id = i.id AND p.role = 'from' LIMIT 1), '') FROM item_search JOIN item i ON i.id = item_search.rowid JOIN conversation c ON c.id = i.conversation_id
+		coalesce((SELECT name FROM _user WHERE id = i.created_by), %s, '') FROM item_search JOIN item i ON i.id = item_search.rowid JOIN conversation c ON c.id = i.conversation_id
 		JOIN conversation_link l ON l.conversation_id = c.id JOIN record lr ON lr.id = l.record_id AND lr.deleted_at IS NULL
-		WHERE item_search MATCH ? AND lr.object_id IN (%s) AND (%s) IS 1 AND (%s) IS 1 ORDER BY item_search.rank, i.id DESC LIMIT 200`, ints(kinds), s.heard("c", "i"), s.whichever("lr"))
+		WHERE item_search MATCH ? AND lr.object_id IN (%s) AND (%s) IS 1 AND (%s) IS 1 ORDER BY item_search.rank, i.id DESC LIMIT 200`, author, ints(kinds), s.heard("c", "i"), s.whichever("lr"))
 	seen := map[int64]bool{}
 	for _, h := range hits {
 		seen[h.ID] = true
@@ -1456,16 +1471,4 @@ func bounded(ctx context.Context, err *error) (context.Context, func()) {
 		}
 		cancel()
 	}
-}
-
-// awaited is the join that keeps a list to the records a customer's mail waits on an answer
-// at: a mail thread linked to the record, which the reader may read, whose last message came
-// in within the last 14 days, with nothing of ours after it, not even waiting to go; since is
-// when the oldest of those came.
-func awaited(me int64, now string) string {
-	from, _ := time.Parse(time.RFC3339, now)
-	return fmt.Sprintf(`JOIN (SELECT l.record_id, min(c.last_item_at) AS since FROM conversation_link l
-		JOIN conversation c ON c.id = l.conversation_id AND c.kind = 'email' AND (c.private_user_id IS NULL OR c.private_user_id = %d) AND c.last_item_at >= '%s'
-		WHERE (SELECT i.direction FROM item i WHERE i.conversation_id = c.id ORDER BY i.occurred_at DESC, i.id DESC LIMIT 1) = 'in'
-		GROUP BY l.record_id) wt ON wt.record_id = r.id`, me, from.AddDate(0, 0, -14).UTC().Format(time.RFC3339))
 }

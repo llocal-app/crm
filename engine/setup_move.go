@@ -52,9 +52,9 @@ var connectAgain = []string{
 
 type fkey struct{ from, table string }
 
-func (e *Engine) foreignKeys(ctx context.Context, table string) ([]fkey, error) {
+func foreignKeys(ctx context.Context, q queryer, table string) ([]fkey, error) {
 	var out []fkey
-	err := each(ctx, e.db, `SELECT "from", "table" FROM pragma_foreign_key_list(?)`, []any{table}, func(rows *sql.Rows) error {
+	err := each(ctx, q, `SELECT "from", "table" FROM pragma_foreign_key_list(?)`, []any{table}, func(rows *sql.Rows) error {
 		var k fkey
 		err := rows.Scan(&k.from, &k.table)
 		out = append(out, k)
@@ -71,7 +71,7 @@ func (e *Engine) exportSetup(ctx context.Context, w *bundle.Writer, m *bundle.Ma
 		return err
 	}
 	for _, part := range e.setupParts {
-		keys, err := e.foreignKeys(ctx, part)
+		keys, err := foreignKeys(ctx, e.db, part)
 		if err != nil {
 			return err
 		}
@@ -192,7 +192,7 @@ func (l *loader) setup(ctx context.Context, j *Job, b *bundle.Bundle, until func
 	e := l.e
 	for p := j.Progress["part"]; p < int64(len(e.setupParts)); p++ {
 		table := e.setupParts[p]
-		keys, err := e.foreignKeys(ctx, table)
+		keys, err := foreignKeys(ctx, e.db, table)
 		if err != nil {
 			return false, err
 		}
@@ -225,7 +225,7 @@ func (l *loader) setup(ctx context.Context, j *Job, b *bundle.Bundle, until func
 		if err := rows.Scan(&tbl, &row, &col, &ref); err != nil {
 			return err
 		}
-		keys, kerr := e.foreignKeys(ctx, tbl)
+		keys, kerr := foreignKeys(ctx, e.db, tbl)
 		if kerr != nil {
 			return kerr
 		}

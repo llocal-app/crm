@@ -13,8 +13,8 @@ import (
 )
 
 // PointRule is a number of points a record earns: while a formula over it holds, or for each
-// row of a table that points at it by a foreign key ("campaign_member.person_id"); or once,
-// for a person who replied by mail ("replied") or had a meeting that has ended ("met").
+// row of a table that points at it by a foreign key ("campaign_member.person_id"); or once, for
+// a condition of the app's, by its name.
 type PointRule struct {
 	ID       int64  `json:"id"`
 	Name     string `json:"name"`
@@ -22,6 +22,9 @@ type PointRule struct {
 	Each     string `json:"each,omitempty"`
 	Points   int64  `json:"points"`
 }
+
+// Earning names a condition over a record, whose id is r.id, that earns its points once.
+func (e *Engine) Earning(name, cond string) { e.earned[name] = cond }
 
 // tallySQL is a statement that reads, for each record of the object that where lets
 // through, its id and what each rule earns it. It is the engine's own read, for nobody.
@@ -50,14 +53,8 @@ func (e *Engine) tallySQL(c *Catalog, o *Object, rules []PointRule, where string
 				return "", nil, refuse(400, "%s: %s", ru.Name, err)
 			}
 			cols = append(cols, fmt.Sprintf("CASE WHEN coalesce(%s, 0) THEN %d ELSE 0 END", x, ru.Points))
-		case ru.Each == "replied":
-			// Once, for a person who has written back by mail.
-			cols = append(cols, fmt.Sprintf(`CASE WHEN EXISTS (SELECT 1 FROM endpoint ep JOIN participant p ON p.endpoint_id = ep.id AND p.role = 'from' JOIN item i ON i.id = p.item_id
-				WHERE ep.person_id = r.id AND i.kind = 'email' AND i.direction = 'in') THEN %d ELSE 0 END`, ru.Points))
-		case ru.Each == "met":
-			// Once, for a person with a meeting held: one that has ended and is not in the bin.
-			cols = append(cols, fmt.Sprintf(`CASE WHEN EXISTS (SELECT 1 FROM event x JOIN record xr ON xr.id = x.id WHERE x.who_id = r.id AND xr.deleted_at IS NULL
-				AND x.end_at <= :now AND (x.type = 'Meeting' OR x.booking_page_id IS NOT NULL)) THEN %d ELSE 0 END`, ru.Points))
+		case e.earned[ru.Each] != "":
+			cols = append(cols, fmt.Sprintf("CASE WHEN %s THEN %d ELSE 0 END", e.earned[ru.Each], ru.Points))
 		case ru.Each != "":
 			table, column, _ := strings.Cut(ru.Each, ".")
 			found := false

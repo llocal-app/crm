@@ -18,5 +18,5 @@ type crm struct {
 
 // Open opens the engine with the CRM's parts, each registered in its own file.
 func Open(ctx context.Context, db *sql.DB, now func() time.Time) (*Engine, error) {
-	return open(ctx, db, now, (*Engine).activities, (*Engine).people, (*Engine).services, (*Engine).mails, (*Engine).chats, (*Engine).quotes, (*Engine).agents, (*Engine).systems, (*Engine).alderwood)
+	return open(ctx, db, now, (*Engine).activities, (*Engine).talks, (*Engine).people, (*Engine).services, (*Engine).mails, (*Engine).chats, (*Engine).quotes, (*Engine).agents, (*Engine).systems, (*Engine).alderwood)
 }

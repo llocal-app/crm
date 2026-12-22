@@ -202,8 +202,8 @@ func (e *Engine) compile(ctx context.Context, q queryer, c *Catalog, spec FlowSp
 		}
 	case "activity":
 		for _, kind := range d.Kinds {
-			if !slices.Contains(activities, kind) {
-				bad("trigger_detail.kinds", refusing(400, i18n.T("flow.kinds", "An activity is mail in or out, a call, a meeting, a note, or a message in Slack from outside or from here.")))
+			if !slices.Contains(e.talk.Starts, kind) {
+				bad("trigger_detail.kinds", refusing(400, i18n.T("flow.kinds", "An activity is one of: {kinds}.", "kinds", strings.Join(e.talk.Starts, ", "))))
 				break
 			}
 		}
