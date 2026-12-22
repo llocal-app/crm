@@ -223,8 +223,9 @@ type Move = Omit<Act, 'key' | 'filled'> & { quiet?: boolean };
 
         <div class="rc" [class.details]="tab() === 'details'">
           <div class="rc-main">
-            @if (mayChange() && !phone()) {<app-composer [kind]="kind()" />}
+            @if (mayChange() && !phone() && !kind().talk.oldest()) {<app-composer [kind]="kind()" />}
             <app-timeline [kind]="kind()" [asked]="pathAsks().includes('next_step')" />
+            @if (mayChange() && !phone() && kind().talk.oldest()) {<app-composer [kind]="kind()" />}
           </div>
           <aside class="rc-side" #side>
             @if (kind().above; as part) {<ng-container *ngComponentOutlet="part; inputs: { kind: kind(), at: 'hide-phone' }" />}

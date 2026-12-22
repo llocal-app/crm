@@ -49,12 +49,13 @@ type Activity struct {
 	Records    []int64        `json:"records"`
 	Who        []int64        `json:"who"`
 	Subject    string         `json:"subject"`
-	Body       string         `json:"body"`
+	Body       base.Prose     `json:"body"`
 	OccurredAt string         `json:"occurred_at"`
 	Direction  string         `json:"direction"`
 	Duration   *int64         `json:"duration_seconds"`
 	Outcome    string         `json:"outcome"`
 	Mentions   []int64        `json:"mentions"`
+	Audience   string         `json:"audience"`
 	Task       map[string]any `json:"task"`
 }
 
@@ -64,18 +65,14 @@ type Logged struct {
 }
 
 func (e *Engine) LogActivity(ctx context.Context, v *base.Viewer, a Activity) (got Logged, err error) {
-	mentioned, err := e.Mentioned(ctx, a.Mentions)
-	if err != nil {
-		return got, err
-	}
 	err = e.write(ctx, v, func(w *work) error {
-		got, err = w.logActivity(a, mentioned)
+		got, err = w.logActivity(a)
 		return err
 	})
 	return got, err
 }
 
-func (w *work) logActivity(a Activity, mentioned map[int64]*base.Viewer) (got Logged, err error) {
+func (w *work) logActivity(a Activity) (got Logged, err error) {
 	a.Outcome = strings.TrimSpace(a.Outcome)
 	switch {
 	case !slices.Contains(written, a.Kind):
@@ -123,7 +120,7 @@ func (w *work) logActivity(a Activity, mentioned map[int64]*base.Viewer) (got Lo
 		}
 		return nil
 	}
-	if got.Item, err = w.Note(base.Note{Records: a.Records, Subject: a.Subject, Body: a.Body, OccurredAt: a.OccurredAt, Mentions: a.Mentions}, how, mentioned); err != nil || a.Task == nil {
+	if got.Item, err = w.Note(base.Note{Records: a.Records, Subject: a.Subject, Body: a.Body, OccurredAt: a.OccurredAt, Mentions: a.Mentions, Audience: a.Audience}, how); err != nil || a.Task == nil {
 		return got, err
 	}
 	values := map[string]any{"what_id": a.Records[0]}

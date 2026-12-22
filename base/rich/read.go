@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/url"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -22,7 +23,7 @@ type shape struct {
 var (
 	blocks = []string{"paragraph", "heading", "bulletList", "orderedList", "taskList", "codeBlock", "blockquote", "panel", "expand", "rule", "table", "media"}
 	inline = []string{"text", "hardBreak", "mention", "date", "status", "file"}
-	kinds  = []string{"info", "note", "success", "warning", "error"}
+	kinds  = []string{"info", "note", "success", "warning", "error", "decision"}
 	colors = []string{"neutral", "purple", "blue", "red", "yellow", "green"}
 )
 
@@ -32,7 +33,7 @@ var shapes = map[string]shape{
 	"heading":    {inline, func(a Attrs) (Attrs, bool) { return Attrs{Level: a.Level}, 1 <= a.Level && a.Level <= 6 }},
 	"bulletList": {holds: []string{"listItem"}},
 	"orderedList": {[]string{"listItem"}, func(a Attrs) (Attrs, bool) {
-		return Attrs{Start: a.Start}, 0 <= a.Start && a.Start < 1e9
+		return Attrs{Start: unsaid(a.Start)}, 0 <= a.Start && a.Start < 1e9
 	}},
 	"listItem":    {holds: blocks},
 	"taskList":    {holds: []string{"taskItem"}},
@@ -61,17 +62,27 @@ var shapes = map[string]shape{
 		return Attrs{Text: a.Text, Color: a.Color}, a.Text != "" && slices.Contains(colors, a.Color)
 	}},
 	"mention": {nil, func(a Attrs) (Attrs, bool) {
-		if a.Person != 0 {
+		switch {
+		case a.Person != 0:
 			return Attrs{Person: a.Person}, a.Person > 0
+		case a.Team != 0:
+			return Attrs{Team: a.Team}, a.Team > 0
 		}
 		return Attrs{Name: a.Name}, a.Name != ""
 	}},
 }
 
-var marks = []string{"link", "strong", "em", "underline", "strike", "sub", "sup", "code"}
+var marks = []string{"link", "strong", "em", "underline", "strike", "sub", "sup", "color", "code"}
 
 func spans(a Attrs) (Attrs, bool) {
-	return Attrs{Colspan: a.Colspan, Rowspan: a.Rowspan}, 0 <= a.Colspan && a.Colspan <= 100 && 0 <= a.Rowspan && a.Rowspan <= 1000
+	return Attrs{Colspan: unsaid(a.Colspan), Rowspan: unsaid(a.Rowspan)}, 0 <= a.Colspan && a.Colspan <= 100 && 0 <= a.Rowspan && a.Rowspan <= 1000
+}
+
+func unsaid(n int) int {
+	if n == 1 {
+		return 0
+	}
+	return n
 }
 
 func Read(raw []byte) (Node, error) {
@@ -102,6 +113,12 @@ func (n *Node) check(depth int) error {
 	if depth > MaxDepth {
 		return errors.New("this text has too many parts, one inside another")
 	}
+	if len(n.Content) == 0 && slices.Contains(s.holds, "paragraph") {
+		n.Content = []Node{{Type: "paragraph"}}
+	}
+	if len(n.Content) == 0 && (strings.HasSuffix(n.Type, "List") || n.Type == "table") {
+		return fmt.Errorf("a %s has something in it", n.Type)
+	}
 	for i := range n.Content {
 		c := &n.Content[i]
 		if !slices.Contains(s.holds, c.Type) {
@@ -120,7 +137,7 @@ func (n *Node) check(depth int) error {
 func (n *Node) checkMarks() error {
 	for i := range n.Marks {
 		m := &n.Marks[i]
-		href := m.Attrs.Href
+		href, color := m.Attrs.Href, m.Attrs.Color
 		m.Attrs = Attrs{}
 		switch {
 		case !slices.Contains(marks, m.Type):
@@ -129,6 +146,10 @@ func (n *Node) checkMarks() error {
 			return fmt.Errorf("%q is not an address a link can go to", href)
 		case m.Type == "link":
 			m.Attrs.Href = href
+		case m.Type == "color" && !slices.Contains(colors, color):
+			return fmt.Errorf("%q is not a colour words can have", color)
+		case m.Type == "color":
+			m.Attrs.Color = color
 		}
 	}
 	slices.SortStableFunc(n.Marks, outward)

@@ -36,15 +36,9 @@ input.ar-title:focus-visible{box-shadow:0 2px 0 var(--accent-ink)}
 .ar{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--space-5);align-items:start}
 .ar.alone{grid-template-columns:minmax(0,760px)}
 .ar-write{display:grid;gap:0;padding:8px var(--pad) var(--pad)}
-.ar-tools{display:flex;gap:2px;margin:0 -8px 4px;padding-bottom:6px;border-bottom:1px solid var(--rule)}
-.ar-body{min-height:340px;outline:0;color:var(--ink);line-height:1.65;overflow-wrap:anywhere;cursor:text;padding-top:8px}
-.ar-body:empty::before{content:attr(data-hint);color:var(--placeholder)}
-.ar-body p,.ar-body ul,.ar-body ol,.hc-body p,.hc-body ul,.hc-body ol{margin:0 0 .9em}
-.ar-body ul,.hc-body ul{padding-left:1.3em;list-style:disc}
-.ar-body ol,.hc-body ol{padding-left:1.3em;list-style:decimal}
-.ar-body h2,.ar-body h3,.hc-body h2,.hc-body h3{font-size:16px;font-weight:var(--weight-strong);margin:1.2em 0 .5em}
-.ar-body a,.hc-body a{color:var(--accent-ink);text-decoration:underline;text-underline-offset:.2em}
-.ar-body code,.hc-body code{padding:1px 5px;border-radius:6px;background:var(--wash-strong)}
+.ar-ed .ed-box,.ar-ed .ed-box:focus-within{box-shadow:none}
+.ar-ed :is(.ed-box>.rt-host,.ProseMirror,p.ed-ph){min-height:300px;padding:8px 0}
+.ar-ed .ed-foot{padding:0 0 4px;margin-inline-start:-6px}
 .ar-side{display:grid;gap:var(--space-3);position:sticky;top:120px}
 .ar-side .seg{justify-self:start}
 .ar-side .seg>button{font:inherit;font-weight:var(--weight-medium);cursor:pointer;gap:8px}
@@ -100,7 +94,6 @@ input.ar-title:focus-visible{box-shadow:0 2px 0 var(--accent-ink)}
   .ar-side>.seg{display:none}
   .ar:not(.t-write) .ar-write,.ar.t-write .ar-side{display:none}
   .ar.t-preview .vs-w,.ar.t-versions .hc{display:none}
-  .ar-body{min-height:240px;font-size:16px}
   .hc-page{padding:16px}
   .ar-act{position:fixed;z-index:20;left:0;right:0;bottom:var(--dock);display:flex;gap:8px;padding:8px var(--gutter);background:var(--surface);border-top:1px solid var(--rule)}
   .ar-act{justify-content:flex-end}

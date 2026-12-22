@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/llocal-app/crm/base/i18n"
+	"github.com/llocal-app/crm/base/rich"
 )
 
 func (w *Work) keep(table, where string, args ...any) ([]map[string]any, error) {
@@ -69,7 +70,7 @@ func (w *Work) binItem(id, conversation int64, whole bool) error {
 	if b["item"], err = w.keep("item", "id = ?", id); err != nil {
 		return err
 	}
-	for _, table := range append([]string{"item_mention"}, w.e.talk.Kept...) {
+	for _, table := range append([]string{"item_mention", "item_reaction"}, w.e.talk.Kept...) {
 		if b[table], err = w.keep(table, "item_id = ?", id); err != nil {
 			return err
 		}
@@ -84,6 +85,9 @@ func (w *Work) binItem(id, conversation int64, whole bool) error {
 	}
 	kept, err := json.Marshal(b)
 	if err != nil {
+		return err
+	}
+	if err := w.Exec(`UPDATE file SET is_draft = 1 WHERE item_id = ? AND EXISTS (SELECT 1 FROM conversation WHERE id = ? AND audience IS NOT NULL)`, id, conversation); err != nil {
 		return err
 	}
 	if err := w.Exec(`INSERT INTO item_bin (id, kind, record_id, said, created_by, deleted_by, deleted_at, kept)
@@ -126,7 +130,7 @@ func (e *Engine) BinnedActivities(ctx context.Context, v *Viewer) ([]map[string]
 	s := e.Select(c, v, c.ByName["record"], false)
 	err := Each(ctx, e.db, fmt.Sprintf(`SELECT b.id, b.kind, b.said, b.deleted_at, b.deleted_by, u.name, r.id, r.object_id, r.name, (%s) IS 1
 		FROM item_bin b LEFT JOIN "_user" u ON u.id = b.deleted_by LEFT JOIN record r ON r.id = b.record_id
-		WHERE b.created_by = ?1 OR b.deleted_by = ?1 OR ?2 ORDER BY b.deleted_at DESC, b.id DESC LIMIT 200`, s.Whichever("r")), []any{v.ID, v.Admin}, func(rows *sql.Rows) error {
+		WHERE b.created_by = ?1 OR b.deleted_by = ?1 OR ?2 AND b.kept->>'$.conversation[0].audience' IS NULL ORDER BY b.deleted_at DESC, b.id DESC LIMIT 200`, s.Whichever("r")), []any{v.ID, v.Admin}, func(rows *sql.Rows) error {
 		var id int64
 		var kind, said, at string
 		var by, record, object sql.NullInt64
@@ -153,8 +157,9 @@ func (e *Engine) RestoreActivity(ctx context.Context, v *Viewer, id int64) error
 	return e.Write(ctx, v, func(w *Work) error {
 		var kept string
 		var by, deleter sql.NullInt64
-		err := w.Tx.QueryRowContext(w.Ctx, `SELECT kept, created_by, deleted_by FROM item_bin WHERE id = ?`, id).Scan(&kept, &by, &deleter)
-		mine := w.V != nil && w.V.ID != 0 && (by.Int64 == w.V.ID || deleter.Int64 == w.V.ID || w.V.Admin)
+		var open bool
+		err := w.Tx.QueryRowContext(w.Ctx, `SELECT kept, created_by, deleted_by, kept->>'$.conversation[0].audience' IS NULL FROM item_bin WHERE id = ?`, id).Scan(&kept, &by, &deleter, &open)
+		mine := w.V != nil && w.V.ID != 0 && (by.Int64 == w.V.ID || deleter.Int64 == w.V.ID || w.V.Admin && open)
 		switch {
 		case err == sql.ErrNoRows || err == nil && !mine:
 			return Refusing(404, i18n.T("bin.not_there", "That isn't in the Recycle Bin."))
@@ -193,7 +198,7 @@ func (e *Engine) RestoreActivity(ctx context.Context, v *Viewer, id int64) error
 		if err := w.putBack("item", b["item"]); err != nil {
 			return err
 		}
-		for _, table := range append([]string{"item_mention"}, w.e.talk.Kept...) {
+		for _, table := range append([]string{"item_mention", "item_reaction"}, w.e.talk.Kept...) {
 			rows, err := w.standing(table, b[table])
 			if err != nil {
 				return err
@@ -217,6 +222,17 @@ func (e *Engine) RestoreActivity(ctx context.Context, v *Viewer, id int64) error
 				return w.Exec(`UPDATE conversation SET item_count = (SELECT count(*) FROM item WHERE conversation_id = ?1) WHERE id = ?1`, conversation)
 			},
 			func() error { return w.Exec(`DELETE FROM item_bin WHERE id = ?`, id) },
+			func() error {
+				doc, ok := b["item"][0]["doc"].(string)
+				if !ok {
+					return nil
+				}
+				records, err := w.IDs(`SELECT record_id FROM conversation_link WHERE conversation_id = ?`, conversation)
+				if err != nil {
+					return err
+				}
+				return w.keptFiles(rich.Stored(doc), records, id, b["item"][0]["created_by"])
+			},
 		} {
 			if err := step(); err != nil {
 				return err

@@ -1,7 +1,10 @@
-import { Component, ElementRef, ViewEncapsulation, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
+import { Component, ViewEncapsulation, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { Router, RouterLink } from '@angular/router';
 import { Api, Rec, refusal } from './base/api';
+import { Doc, blank, plain } from './base/editor/doc';
+import { Editor } from './base/editor/editor';
+import { Read } from './base/editor/read';
 import { app } from './base/manifest';
 import { Dialog } from './base/form/form';
 import { when } from './base/format';
@@ -12,8 +15,8 @@ import { standing } from './knowledge';
 import { Toasts, quote } from './ui';
 
 interface Part { t: string; k: '' | 'new' | 'old' }
-/** Formatted text as its words: a blank line between blocks. */
-const plain = (html: string) => (new DOMParser().parseFromString(html.replace(/<\/(p|li|h[1-6]|div|blockquote)>|<br\s*\/?>/gi, '$&\n'), 'text/html').body.textContent ?? '').split('\n').map(l => l.trim()).filter(Boolean).join('\n\n');
+/** Its words: a blank line between blocks. */
+const words = (doc: Doc | null) => (doc?.content ?? []).map(n => plain(n)).filter(Boolean).join('\n\n');
 /** What changed between two texts, word by word: what stayed, what is new, what went. */
 export function diff(a: string, b: string): Part[] {
   const x = a.split(/(\s+)/).filter(Boolean), y = b.split(/(\s+)/).filter(Boolean), n = x.length, m = y.length;
@@ -42,7 +45,7 @@ export function diff(a: string, b: string): Part[] {
   selector: 'app-article',
   styleUrls: ['./knowledge.css', './crm/knowledge.css'],
   encapsulation: ViewEncapsulation.None,
-  imports: [Count, Dialog, Glyph, Pop, RouterLink, Share, Status],
+  imports: [Count, Dialog, Editor, Glyph, Pop, Read, RouterLink, Share, Status],
   template: `
     <div class="ar-bar">
       <a class="back" [routerLink]="['/o', 'article']"><app-i m="back" [s]="14" [b]="true" />Knowledge</a>
@@ -94,14 +97,7 @@ export function diff(a: string, b: string): Part[] {
       <div [class]="'ar t-' + pane()" [class.alone]="!may()">
         @if (may()) {
           <section class="card ar-write" aria-label="The article">
-            <div class="ar-tools" role="toolbar" aria-label="Formatting">
-              <button type="button" class="btn quiet sm icon" aria-label="Bold" title="Bold" (pointerdown)="$event.preventDefault()" (click)="run('bold')"><b>B</b></button>
-              <button type="button" class="btn quiet sm icon" aria-label="Heading" title="Heading" (pointerdown)="$event.preventDefault()" (click)="heading()"><b>H</b></button>
-              <button type="button" class="btn quiet sm icon" aria-label="Bulleted list" title="Bulleted list" (pointerdown)="$event.preventDefault()" (click)="run('insertUnorderedList')"><app-i m="bullets" [s]="18" /></button>
-              <button type="button" class="btn quiet sm icon" aria-label="Numbered list" title="Numbered list" (pointerdown)="$event.preventDefault()" (click)="run('insertOrderedList')"><b>1.</b></button>
-              <button type="button" class="btn quiet sm icon" aria-label="Link" title="Select an address, then press Link" (pointerdown)="$event.preventDefault()" (click)="link()"><app-i m="link" [s]="18" /></button>
-            </div>
-            <div class="ar-body" #ed contenteditable="true" role="textbox" aria-multiline="true" aria-label="The article’s words" data-hint="Write the answer" (input)="typed()" (focus)="paragraphs()"></div>
+            <app-editor class="ar-ed" [value]="body()" label="The article’s words" hint="Write the answer, or type / to insert" (changed)="body.set(blank($event) ? null : $event); changed()" />
           </section>
         }
         <aside class="ar-side">
@@ -122,7 +118,7 @@ export function diff(a: string, b: string): Part[] {
               <span class="hc-brand"><i aria-hidden="true">{{ initial() }}</i>{{ api.cat()?.company?.name }}</span>
               <span class="hc-crumbs"><span>Help</span>@if (category()) {<span aria-hidden="true">›</span><span>{{ category() }}</span>}</span>
               @if (title().trim() || words()) {
-                <article class="hc-card"><div class="hc-title" role="heading" aria-level="2">{{ title() || 'Untitled' }}</div><span class="meta">Updated {{ when(r['updated_at']) }}</span><div class="hc-body" [innerHTML]="body()"></div></article>
+                <article class="hc-card"><div class="hc-title" role="heading" aria-level="2">{{ title() || 'Untitled' }}</div><span class="meta">Updated {{ when(r['updated_at']) }}</span>@if (body(); as doc) {<app-read class="hc-body" [doc]="doc" />}</article>
                 @if (visibility() === 'public') {<div class="hc-card hc-ask" aria-hidden="true">Was this helpful?<span><i><app-i m="rating" [s]="18" />Yes</i><i><app-i m="unhappy" [s]="18" />No</i></span></div>}
               } @else {
                 <div class="hc-card hc-none"><app-i m="knowledge" [s]="24" />Nothing written yet</div>
@@ -172,7 +168,6 @@ export class ArticlePage {
   private readonly router = inject(Router);
   private readonly toasts = inject(Toasts);
   private readonly tabTitle = inject(Title);
-  private readonly ed = viewChild<ElementRef<HTMLElement>>('ed');
   protected readonly when = when;
   protected readonly quote = quote;
 
@@ -180,7 +175,8 @@ export class ArticlePage {
   protected readonly problem = signal<{ gone: boolean; text: string } | undefined>(undefined);
   protected readonly versions = signal<Version[]>([]);
   protected readonly title = signal('');
-  protected readonly body = signal('');
+  protected readonly body = signal<Doc | null>(null);
+  protected readonly blank = blank;
   protected readonly category = signal('');
   protected readonly visibility = signal<'public' | 'internal'>('internal');
   protected readonly pane = signal<'write' | 'preview' | 'versions'>('write');
@@ -191,12 +187,11 @@ export class ArticlePage {
   protected readonly deleting = signal(false);
   private readonly dirty = signal(false);
   private timer?: ReturnType<typeof setTimeout>;
-  private drawn = 0;
 
   protected readonly may = computed(() => !!this.api.object('article')?.may.change && this.rec()?.['_may']?.change !== false);
   protected readonly side = computed(() => (this.pane() === 'versions' ? 'versions' : 'preview'));
   protected readonly categories = computed(() => (this.api.field('article', 'category')?.values ?? []).filter(v => v.is_active || v.value === this.category()));
-  protected readonly words = computed(() => plain(this.body()));
+  protected readonly words = computed(() => words(this.body()));
   protected readonly initial = computed(() => (this.api.cat()?.company.name ?? '?').charAt(0).toUpperCase());
   /** Where it stands, counting what is typed and not yet kept. */
   protected readonly stands = computed(() => (this.dirty() && this.rec()?.['published_at'] ? 'edited' : standing(this.rec()!)));
@@ -220,20 +215,12 @@ export class ArticlePage {
       if (!this.api.cat()) return;
       untracked(() => {
         this.flush();
-        this.rec.set(undefined); this.versions.set([]); this.saved.set(''); this.drawn = 0;
+        this.rec.set(undefined); this.versions.set([]); this.saved.set('');
         this.load();
       });
     });
     effect(() => {
       if (this.rec()) this.tabTitle.setTitle(`${this.title() || 'Article'} · ${app.name}`);
-    });
-    // The draft is put in the editor once it is there; after that the editor is the draft.
-    effect(() => {
-      const el = this.ed()?.nativeElement, r = this.rec();
-      if (el && r && this.drawn !== r['id']) {
-        el.innerHTML = r['body'] ?? '';
-        this.drawn = r['id'];
-      }
     });
     effect(onCleanup => onCleanup(() => this.flush()));
   }
@@ -243,7 +230,7 @@ export class ArticlePage {
     this.problem.set(undefined);
     try {
       const [rec, versions] = await Promise.all([this.api.get('article', id), this.desk.versions(id)]);
-      this.title.set(rec['title'] ?? ''); this.body.set(rec['body'] ?? ''); this.category.set(rec['category'] ?? ''); this.visibility.set(rec['visibility'] ?? 'internal');
+      this.title.set(rec['title'] ?? ''); this.body.set(rec['body'] ?? null); this.category.set(rec['category'] ?? ''); this.visibility.set(rec['visibility'] ?? 'internal');
       this.rec.set(rec); this.versions.set(versions);
       this.api.seen('article', id, rec['title']);
       if (!(this.api.object('article')?.may.change && rec['_may']?.change !== false) && this.pane() === 'write') this.pane.set('preview');
@@ -256,29 +243,13 @@ export class ArticlePage {
 
   /** What an entry changed: the draft against what readers see, a version against the one before it. */
   protected changes(key: string) {
-    const all = this.versions(), text = (v?: { title: string; body: string }) => (v ? `${v.title}\n\n${plain(v.body)}` : '');
+    const all = this.versions(), text = (v?: { title: string; body: Doc | null }) => (v ? `${v.title}\n\n${words(v.body)}` : '');
     if (key === 'draft') return diff(text(all.find(v => v.is_published) ?? all[0]), text({ title: this.title(), body: this.body() }));
     const at = all.findIndex(v => String(v.id) === key);
     return diff(text(all[at + 1]), text(all[at]));
   }
 
   // ---- Writing: what is typed is kept a moment after the typing stops.
-  protected run(command: string, value?: string) {
-    document.execCommand(command, false, value);
-    this.typed();
-  }
-  protected paragraphs() { document.execCommand('defaultParagraphSeparator', false, 'p'); }
-  protected heading() { this.run('formatBlock', document.queryCommandValue('formatBlock').toLowerCase() === 'h2' ? 'p' : 'h2'); }
-  protected link() {
-    const picked = getSelection()?.toString().trim() ?? '';
-    if (/^(https?:\/\/|mailto:)\S+$/.test(picked)) this.run('createLink', picked);
-    else if (/^[\w-]+(\.[\w-]+)+\S*$/.test(picked)) this.run('createLink', 'https://' + picked);
-    else this.toasts.show('Select an address in the text, then press Link.');
-  }
-  protected typed() {
-    this.body.set(this.ed()!.nativeElement.innerHTML);
-    this.changed();
-  }
   protected changed() {
     this.dirty.set(true);
     this.saved.set('');

@@ -2,14 +2,12 @@ package engine
 
 import (
 	"fmt"
-	"html"
 	"regexp"
 	"slices"
 	"strings"
 	"unicode"
 
 	"github.com/llocal-app/crm/base/i18n"
-	"github.com/llocal-app/crm/base/rich"
 )
 
 const (
@@ -18,15 +16,6 @@ const (
 )
 
 var typed = regexp.MustCompile(`"([^"]*)"|\S+`)
-
-func readable(text string) string {
-	if strings.HasPrefix(text, "{") {
-		if doc, err := rich.Read([]byte(text)); err == nil {
-			return doc.Plain(func(int64) string { return "" })
-		}
-	}
-	return text
-}
 
 func (e *Engine) worded(o *Object) bool { return e.traits[o.Name].Words }
 
@@ -38,11 +27,7 @@ func (w *Work) words(o *Object, id int64, fields []*Field, values map[string]any
 		if !f.Searchable {
 			continue
 		}
-		text := Str(values[f.Name])
-		if f.Type == "rich_text" && !strings.HasPrefix(text, "{") {
-			text = html.UnescapeString(AnyTag.ReplaceAllString(text, " "))
-		}
-		if err := w.word(id*places+f.ID, readable(text)); err != nil {
+		if err := w.word(id*places+f.ID, f.words(Str(values[f.Name]))); err != nil {
 			return err
 		}
 	}
@@ -52,7 +37,7 @@ func (w *Work) words(o *Object, id int64, fields []*Field, values map[string]any
 func (w *Work) spoke(item int64, text string) error {
 	for _, t := range w.e.traits {
 		if t.Words {
-			return w.word(item*places+spoken, readable(text))
+			return w.word(item*places+spoken, text)
 		}
 	}
 	return nil

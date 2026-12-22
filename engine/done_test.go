@@ -11,6 +11,7 @@ import (
 	"time"
 
 	base "github.com/llocal-app/crm/base/engine"
+	"github.com/llocal-app/crm/base/rich"
 )
 
 func whole() *int64 { return new(int64) }
@@ -534,13 +535,15 @@ func TestFieldTypes(t *testing.T) {
 	got := must(e.Get(ctx, ben, "account", acme, nil))(t)
 	raw, _ := json.Marshal(got)
 	for field, want := range map[string]any{"note__c": "hello", "story__c": "Once\nupon", "score__c": float64(7), "ratio__c": 1.25, "fee__c": int64(1250), "share__c": 12.5,
-		"pitch__c": `<p>Hi <b>there</b> bad <a href="https://acme.example/?a=1&amp;b=2" rel="noopener noreferrer" target="_blank">good</a> 1 &lt; 2</p>`,
-		"seen__c":  "2026-12-05T15:04:05Z", "vip__c": true, "tier__c": "gold", "billing_email__c": "ap@acme.example", "fax__c": "+1 (307) 555-0100",
+		"seen__c": "2026-12-05T15:04:05Z", "vip__c": true, "tier__c": "gold", "billing_email__c": "ap@acme.example", "fax__c": "+1 (307) 555-0100",
 		"blog__c": "https://acme.example/blog", "partner__c.name": "Partner", "csm__c.name": "Cy Marsh", "ref__c": "A-0002", "deals__c": int64(4),
 		"biggest__c": float64(900000), "open_value__c": int64(700000), "named_won__c": int64(1), "per_head__c": int64(2500000), "renews_soon__c": true} {
 		if got[field] != want {
 			t.Errorf("%s is %#v, want %#v", field, got[field], want)
 		}
+	}
+	if pitch := rich.Stored(string(got["pitch__c"].(json.RawMessage))).HTML(rich.View{}); pitch != `<p>Hi <strong>there</strong> bad <a href="https://acme.example/?a=1&amp;b=2" rel="noopener noreferrer" target="_blank">good</a> 1 &lt; 2</p>` {
+		t.Errorf("a rich text is %s", pitch)
 	}
 	if !strings.Contains(string(raw), `"likes__c":["Tea","Water"]`) {
 		t.Errorf("a multi-select is its values in the list's order: %s", raw)

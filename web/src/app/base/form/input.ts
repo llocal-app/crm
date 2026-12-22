@@ -1,5 +1,7 @@
-import { Component, ElementRef, ViewEncapsulation, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
+import { Component, ViewEncapsulation, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { Api, Field, Hit, Rec } from '../api';
+import { blank } from '../editor/doc';
+import { Editor } from '../editor/editor';
 import { Day } from './day';
 import { Add, Glyph, Key, Tile } from '../marks/marks';
 import { Match } from '../marks/match';
@@ -124,47 +126,6 @@ export class Lookup {
   }
 }
 
-@Component({
-  selector: 'app-rich',
-  styleUrl: './input.css',
-  encapsulation: ViewEncapsulation.None,
-  imports: [Glyph],
-  host: { class: 'richbox' },
-  template: `
-    <div class="rich-tools">
-      <button type="button" class="btn quiet sm icon" [attr.aria-label]="t('input.bold', 'Bold')" (pointerdown)="$event.preventDefault()" (click)="run('bold')"><b>B</b></button>
-      <button type="button" class="btn quiet sm icon" [attr.aria-label]="t('input.bullets', 'Bulleted list')" (pointerdown)="$event.preventDefault()" (click)="run('insertUnorderedList')"><app-i m="bullets" [s]="18" /></button>
-      <button type="button" class="btn quiet sm icon" [attr.aria-label]="t('input.link', 'Link')" (pointerdown)="$event.preventDefault()" (click)="link()"><app-i m="link" [s]="18" /></button>
-    </div>
-    <div #box class="rich in" contenteditable="true" role="textbox" aria-multiline="true" [attr.aria-label]="label()" (input)="changed.emit(box.innerHTML)"></div>
-  `,
-})
-export class Rich {
-  protected readonly t = t;
-  readonly value = input<string | null>('');
-  readonly label = input('');
-  readonly changed = output<string>();
-  private readonly box = viewChild.required<ElementRef<HTMLElement>>('box');
-
-  constructor() {
-    effect(() => {
-      const el = this.box().nativeElement, v = this.value() ?? '';
-      if (el.innerHTML !== v && document.activeElement !== el) el.innerHTML = v;
-    });
-  }
-
-  protected run(command: string, value?: string) {
-    document.execCommand(command, false, value);
-    this.changed.emit(this.box().nativeElement.innerHTML);
-  }
-
-  protected link() {
-    const picked = getSelection()?.toString().trim() ?? '';
-    if (/^(https?:\/\/|mailto:)\S+$/.test(picked)) this.run('createLink', picked);
-    else if (/^[\w-]+(\.[\w-]+)+\S*$/.test(picked)) this.run('createLink', 'https://' + picked);
-  }
-}
-
 const pad = (n: number) => String(n).padStart(2, '0');
 const toLocal = (iso: string) => { const d = new Date(iso); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 const toUTC = (local: string) => new Date(local).toISOString().slice(0, 19) + 'Z';
@@ -173,7 +134,7 @@ const toUTC = (local: string) => new Date(local).toISOString().slice(0, 19) + 'Z
   selector: 'app-input',
   styleUrl: './input.css',
   encapsulation: ViewEncapsulation.None,
-  imports: [Day, Lookup, Rich],
+  imports: [Day, Editor, Lookup],
   template: `
     @let f = field();
     @let v = rec()[f.name];
@@ -200,7 +161,7 @@ const toUTC = (local: string) => new Date(local).toISOString().slice(0, 19) + 'Z
       }
       @case ('checkbox') { <input type="checkbox" [id]="for()" [checked]="!!v" #c (change)="emit(c.checked); done.emit()" /> }
       @case ('long') { <textarea #t [id]="for()" rows="3" [value]="v ?? ''" [class.invalid]="invalid()" (input)="emit(t.value || null)"></textarea> }
-      @case ('rich') { <app-rich [value]="v" [label]="f.label" (changed)="emit($event || null)" /> }
+      @case ('rich') { <app-editor [value]="v" [label]="f.label" [hint]="t('editor.hint', 'Write, or type / to insert')" [invalid]="invalid()" (changed)="emit(blank($event) ? null : $event)" /> }
       @case ('date') { <app-day [for]="for()" [value]="v" [invalid]="invalid()" (changed)="emit($event)" (done)="done.emit()" /> }
       @case ('datetime') { <input #dt type="datetime-local" [id]="for()" [value]="v ? local(v) : ''" [class.invalid]="invalid()" (input)="emit(dt.value ? utc(dt.value) : null)" (change)="picked()" (keydown)="key($event)" (pointerdown)="pointed()" /> }
       @case ('number') {
@@ -226,6 +187,8 @@ export class InputOf {
   readonly done = output();
   readonly make = output<string>();
   protected readonly api = inject(Api);
+  protected readonly t = t;
+  protected readonly blank = blank;
   protected readonly local = toLocal;
   protected readonly utc = toUTC;
   protected readonly kind = computed(() => this.api.kind(this.field()));

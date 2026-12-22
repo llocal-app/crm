@@ -140,10 +140,10 @@ func (e *Engine) PastSQL(c *Catalog, v *Viewer, o *Object, id int64, wants func(
 	if len(talk) > 0 {
 		s := e.Select(c, v, c.ByName["record"], false)
 		arms = append(arms, fmt.Sprintf(`WITH lc AS MATERIALIZED (SELECT l.conversation_id AS id, c.private_user_id AS private, (%s) AS ok
-			FROM conversation_link l JOIN conversation c ON c.id = l.conversation_id WHERE l.record_id = :rec%s)
+			FROM conversation_link l JOIN conversation c ON c.id = l.conversation_id WHERE l.record_id = :rec%s AND %s)
 			SELECT 'item' AS source, i.occurred_at AS at, i.id AS id FROM lc JOIN item i ON i.conversation_id = lc.id
 			WHERE i.kind IN (%s) AND CASE WHEN lc.private IS NOT NULL THEN lc.private = %d WHEN lc.ok IS 1 THEN 1 ELSE %s END`,
-			s.thread("c"), e.talk.theirs(own), strings.Join(talk, ", "), s.v.Self(), s.own("i"))+before("i.occurred_at", "item", "i.id")+tail)
+			s.thread("c"), e.talk.theirs(own), s.audience("c"), strings.Join(talk, ", "), s.v.Self(), s.own("i"))+before("i.occurred_at", "item", "i.id")+tail)
 	}
 	var along []string
 	for _, x := range e.comings {
@@ -189,23 +189,43 @@ func (e *Engine) items(ctx context.Context, c *Catalog, v *Viewer, rec int64, id
 	query, args := e.ItemsSQL(c, v, rec, ids)
 	err := Each(ctx, e.db, query, args, func(rows *sql.Rows) error {
 		var id, public int64
-		var kind, at, body, mentions string
-		var direction, subject, duration, outcome, by, byName, through, updated, conversation, url, reason, via, viaKind, viaName any
+		var kind, at, body, mentions, reactions string
+		var direction, subject, duration, outcome, by, byName, through, updated, conversation, url, reason, via, viaKind, viaName, doc, audience, keptTo any
 		if err := rows.Scan(&id, &kind, &direction, &public, &at, &subject, &body, &duration, &outcome, &by, &byName, &through, &updated, &conversation, &url, &reason,
-			&via, &viaKind, &viaName, &mentions); err != nil {
+			&via, &viaKind, &viaName, &mentions, &reactions, &doc, &audience, &keptTo); err != nil {
 			return err
 		}
 		one := map[string]any{"id": id, "kind": kind, "direction": direction, "is_public": public == 1, "occurred_at": at, "subject": subject, "body": body,
 			"duration_seconds": duration, "outcome": outcome, "created_by": by, "created_by.name": byName, "through": through, "updated_at": updated,
 			"conversation_id": conversation, "url": url, "reason": reason, "mentions": json.RawMessage(mentions)}
+		if slices.Contains(e.talk.Written, kind) {
+			one["reactions"] = json.RawMessage(reactions)
+		}
+		if doc != nil {
+			one["doc"] = doc
+		}
+		if audience != nil {
+			one["audience"] = Kept{Str(audience), Str(keptTo)}
+		}
 		if o := c.ByID[Num(viaKind)]; via != nil && o != nil {
 			one["via"] = map[string]any{"id": via, "object": o.Name, "name": e.Called(v, o, Str(viaName))}
 		}
 		out[id] = one
 		return nil
 	})
+	if err == nil {
+		err = e.shownRich(ctx, e.db, v, slices.Collect(maps.Values(out)), "doc")
+	}
 	if err != nil {
 		return nil, err
+	}
+	if v.readsMarkdown() {
+		for _, one := range out {
+			if doc, ok := one["doc"]; ok {
+				one["body"] = doc
+				delete(one, "doc")
+			}
+		}
 	}
 	if e.talk.Dress != nil {
 		err = e.talk.Dress(ctx, v, out)
@@ -219,7 +239,10 @@ func (e *Engine) ItemsSQL(c *Catalog, v *Viewer, rec int64, ids []int64) (string
 	called := e.calledBy(c, v, "vr")
 	return fmt.Sprintf(`SELECT i.id, i.kind, i.direction, i.is_public, i.occurred_at, nullif(coalesce(i.subject, c.subject), ''), i.body, i.duration_seconds, i.outcome,
 		i.created_by, u.name, i.created_through, i.updated_at, i.conversation_id, i.url, l.reason, vr.id, vr.object_id, `+called+`,
-		(SELECT json_group_array(json_object('id', m.user_id, 'name', mu.name)) FROM item_mention m JOIN _user mu ON mu.id = m.user_id WHERE m.item_id = i.id)
+		(SELECT json_group_array(json_object('id', m.user_id, 'name', mu.name)) FROM item_mention m JOIN _user mu ON mu.id = m.user_id WHERE m.item_id = i.id),
+		(SELECT json_group_array(json_object('emoji', x.emoji, 'people', json(x.people))) FROM (SELECT ir.emoji, json_group_array(json_object('id', ir.user_id, 'name', iu.name)) AS people
+			FROM item_reaction ir JOIN _user iu ON iu.id = ir.user_id WHERE ir.item_id = i.id GROUP BY ir.emoji ORDER BY min(ir.created_at), ir.emoji) x),
+		i.doc, c.audience, `+e.audienceName("c")+`
 		FROM item i JOIN conversation c ON c.id = i.conversation_id LEFT JOIN _user u ON u.id = i.created_by
 		LEFT JOIN conversation_link l ON l.conversation_id = i.conversation_id AND l.record_id = ?
 		LEFT JOIN record vr ON vr.id = l.via_record_id AND vr.deleted_at IS NULL AND (%s) IS 1
@@ -288,6 +311,7 @@ func (e *Engine) changes(ctx context.Context, c *Catalog, v *Viewer, o *Object, 
 		one := map[string]any{"id": id, "kind": "change", "event": event, "old_value": old, "new_value": now, "changed_at": at, "changed_by": by, "changed_by.name": byName, "through": through}
 		if f := c.FieldByID[field.Int64]; f != nil {
 			one["field"], one["label"] = f.Name, f.Label
+			one["old_value"], one["new_value"] = f.asWords(old), f.asWords(now)
 			if f.Of != nil || e.traits[o.Name].History {
 				one["added"], one["removed"] = f.moves(old, now)
 			}

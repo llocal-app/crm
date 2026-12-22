@@ -1,6 +1,6 @@
 import { computed, effect, inject, signal, untracked } from '@angular/core';
 import { Router } from '@angular/router';
-import { Api, Rec } from '../../base/api';
+import { Rec } from '../../base/api';
 import { called, dayTime, moment, span, when } from '../../base/format';
 import { t } from '../../base/i18n';
 import type { Meaning } from '../../base/marks/marks';
@@ -24,7 +24,6 @@ export class SalesTalk extends TalkKind {
   override readonly hears = ['*', 'activity', 'task', 'event', 'sequence'];
   readonly drafts: Drafts;
   readonly threads = signal<Thread[]>([]);
-  protected readonly api = inject(Api);
   protected readonly mail = inject(MailApi);
   private readonly sales = inject(SalesApi);
   private readonly router = inject(Router);

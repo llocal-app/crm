@@ -17,6 +17,7 @@ import { CasePick, Merge } from './crm/merge';
 import { Pop } from './base/marks/pop';
 import { RunFlow } from './base/record/run-flow';
 import { CaseAbout } from './crm/record/case';
+import { Read } from './base/editor/read';
 import { ReplyDock } from './crm/reply';
 import { Split } from './crm/split';
 import { Answer, CaseRef, CaseSkill, Clock as Promised, Handing, Links, Place, Present, Routed, Said, SkillType, Support, Waits, counted, dated, drawn, failed, practice, pressing, soon, waited } from './crm/support';
@@ -76,7 +77,7 @@ function fold(body: string): [string, string] {
   selector: 'app-case',
   styleUrls: ['./base/record/record.css', './crm/case.css'],
   encapsulation: ViewEncapsulation.None,
-  imports: [About, BytesPipe, CasePick, Clock, Count, Dialog, Face, FileMark, Glyph, HeldClock, Info, Keys, Late, Lookup, Merge, Met, NgTemplateOutlet, Pop, Priority, Rated, RecordForm, ReplyDock, RouterLink, RunFlow, SkillMark, Split, Status, Tile, Was],
+  imports: [About, BytesPipe, CasePick, Clock, Count, Dialog, Face, FileMark, Glyph, HeldClock, Info, Keys, Late, Lookup, Merge, Met, NgTemplateOutlet, Pop, Priority, Rated, Read, RecordForm, ReplyDock, RouterLink, RunFlow, SkillMark, Split, Status, Tile, Was],
   host: { class: 'cs', '[class.side]': 'tab() === "customer"', '(document:keydown)': 'keyed($event)' },
   template: `
     <div class="cs-bar">
@@ -210,9 +211,9 @@ function fold(body: string): [string, string] {
                     </div>
                     <div class="cs-say">
                       @if (e.kind === 'note') {<app-i m="internal" [s]="16" />}
-                      <div><p>@for (s of e.lead; track $index) {@if (s.href) {<a [href]="s.href" target="_blank" rel="noopener">{{ s.t }}</a>} @else if (s.at) {<span class="at">{{ s.t }}</span>} @else {{{ s.t }}}}</p>@if (e.quoted) {@if (unfolded().has(e.key)) {<p class="cs-q">{{ e.quoted }}</p>} @else {<button type="button" class="cs-quoted" aria-label="Show what it quotes" title="Show what it quotes" (click)="unfold(e.key)"><app-i m="more" [s]="14" /></button>}}
+                      <div>@if (e.item?.doc; as doc) {<app-read [doc]="doc" />} @else {<p>@for (s of e.lead; track $index) {@if (s.href) {<a [href]="s.href" target="_blank" rel="noopener">{{ s.t }}</a>} @else if (s.at) {<span class="at">{{ s.t }}</span>} @else {{{ s.t }}}}</p>}@if (e.quoted) {@if (unfolded().has(e.key)) {<p class="cs-q">{{ e.quoted }}</p>} @else {<button type="button" class="cs-quoted" aria-label="Show what it quotes" title="Show what it quotes" (click)="unfold(e.key)"><app-i m="more" [s]="14" /></button>}}
                         <!-- A picture is shown where it arrived, in the words it came with. -->
-                        @for (f of e.item?.files ?? []; track f.id) {@if (shown(f)) {<a class="cs-pic" [href]="'/api/files/' + f.id" target="_blank" rel="noopener" [title]="f.name"><img class="cs-img" [src]="'/api/files/' + f.id" [alt]="f.name" (error)="unshown(f.id)" (load)="drew()" /></a>}}
+                        @for (f of filed(e); track f.id) {@if (shown(f)) {<a class="cs-pic" [href]="'/api/files/' + f.id" target="_blank" rel="noopener" [title]="f.name"><img class="cs-img" [src]="'/api/files/' + f.id" [alt]="f.name" (error)="unshown(f.id)" (load)="drew()" /></a>}}
                       </div>
                     </div>
                     @if (attached(e).length) {
@@ -258,7 +259,7 @@ function fold(body: string): [string, string] {
           </div>
           @if (may()) {
             @for (k of [r['id']]; track k) {
-              <app-reply [kase]="r" [links]="links()" [customer]="reach()" [people]="colleagues()" [onward]="place()?.id ? called(place()!.number ?? '') : ''" [quiet]="hand.open() || merging() || editing() || deleting()" (sent)="sent($event)" (typing)="saying($event)" (followUp)="followingUp.set(true)">
+              <app-reply [kase]="r" [links]="links()" [customer]="reach()" [onward]="place()?.id ? called(place()!.number ?? '') : ''" [quiet]="hand.open() || merging() || editing() || deleting()" (sent)="sent($event)" (typing)="saying($event)" (followUp)="followingUp.set(true)">
                 @if (r['merged_into_id']) {<a merged class="lkv" [routerLink]="['/o', 'case', r['merged_into_id']]"><b>{{ called(r['merged_into_id.name']) }}</b></a>}
               </app-reply>
             }
@@ -673,7 +674,6 @@ export class CasePage {
     return name ? { id: 0, name: name as string, title: null, email: (r['supplied_email'] || from?.from || null) as string | null, phone: null } : undefined;
   });
   protected readonly reach = computed(() => (this.who()?.email ? { name: this.who()!.name, email: this.who()!.email! } : undefined));
-  protected readonly colleagues = computed(() => this.readers().filter(p => p.reads));
   protected readonly answer = computed(() => this.answers().at(-1));
   /** How the customer's last ratings went, when there is more to say than this case's own. */
   protected readonly rated = computed(() => {
@@ -900,7 +900,8 @@ export class CasePage {
   private readonly lastReply = computed(() => this.items().filter(i => i.kind === 'reply').at(-1)?.id);
   /** A file that is shown as its picture, where it arrived. */
   protected shown(f: FileInfo) { return f.is_inline && !this.broken().has(f.id); }
-  protected attached(e: Entry) { return (e.item?.files ?? []).filter(f => !this.shown(f)); }
+  protected attached(e: Entry) { return this.filed(e).filter(f => !this.shown(f)); }
+  protected filed(e: Entry) { const doc = JSON.stringify(e.item?.doc ?? ''); return (e.item?.files ?? []).filter(f => !doc.includes(`"file":${f.id}`)); }
   protected teamName(id: number | null) { return this.teams().find(x => x['id'] === id)?.['name'] as string | undefined; }
   /** Hand over opens under the head's menu whichever asked for it, the owner's mark or the menu: over the customer beside, never over the conversation. */
   protected handOpen(from: ElementRef<HTMLElement> | HTMLElement) {
@@ -1058,9 +1059,6 @@ export class CasePage {
 
   // ---- The dock.
   protected saying(kind: '' | 'reply' | 'note') {
-    // A note names a colleague with @: who may read the case is asked for as soon as one is being written.
-    const id = this.id();
-    if (kind === 'note' && !this.readers().length && !this.api.cat()?.alone) this.records.readers('case', +id).then(p => id === this.id() && this.readers.set(p), () => undefined);
     if (kind === this.saidTyping) return;
     this.saidTyping = kind;
     this.desk.here(+this.id(), kind).catch(() => undefined);

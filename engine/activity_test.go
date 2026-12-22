@@ -66,7 +66,7 @@ func sweepActivity(t *testing.T, e *Engine, v *base.Viewer, seen map[int64]bool)
 			}
 		}
 		all = append(all, must(e.TimelineOf(ctx, v, object, id, nil, "", 100, true))(t))
-		all = append(all, must(e.Files(ctx, v, object, id))(t), must(e.Tags(ctx, v, object, id))(t), must(e.Followers(ctx, v, object, id))(t), must(e.Readers(ctx, v, object, id))(t))
+		all = append(all, must(e.Files(ctx, v, object, id))(t), must(e.Tags(ctx, v, object, id))(t), must(e.Followers(ctx, v, object, id))(t), must(e.Readers(ctx, v, object, id, ""))(t), must(e.Audiences(ctx, v, object, id))(t))
 		if object == "event" {
 			all = append(all, must(e.Attendees(ctx, v, id))(t))
 		}
@@ -205,11 +205,11 @@ func TestATimelineShowsEachKindInOrder(t *testing.T) {
 
 	// A note or a call is changed and removed by whoever wrote it, or an Admin; removed, it waits in the Recycle Bin and comes back whole.
 	body := "Wants it before the closure in January."
-	if err, is := e.ChangeActivity(ctx, cy, note.Item, nil, &body).(*base.Error); !is || err.Status != 403 && err.Status != 404 {
+	if err, is := e.ChangeActivity(ctx, cy, note.Item, base.Edit{Body: ptr(base.Prose(body))}).(*base.Error); !is || err.Status != 403 && err.Status != 404 {
 		t.Errorf("Cy changes Ben's note: %v", err)
 	}
-	ok(t, e.ChangeActivity(ctx, ben, note.Item, nil, &body))
-	ok(t, e.ChangeActivity(ctx, ben, call.Item, nil, &body))
+	ok(t, e.ChangeActivity(ctx, ben, note.Item, base.Edit{Body: ptr(base.Prose(body))}))
+	ok(t, e.ChangeActivity(ctx, ben, call.Item, base.Edit{Body: ptr(base.Prose(body))}))
 	ok(t, e.DeleteActivity(ctx, ana, note.Item))
 	if e.count(t, `SELECT count(*) FROM conversation c JOIN item i ON i.conversation_id = c.id WHERE i.id = ?`, note.Item) != 0 {
 		t.Error("a removed note's thread stayed")
@@ -789,20 +789,23 @@ func TestTalkIsNeverOverheard(t *testing.T) {
 			}
 		}
 		for what, err := range map[string]error{
-			"the deal's timeline": second(e.Timeline(ctx, v, "opportunity", deal, nil, "", 0)),
-			"its followers":       second(e.Followers(ctx, v, "opportunity", deal)),
-			"who may read it":     second(e.Readers(ctx, v, "opportunity", deal)),
-			"its files":           second(e.Files(ctx, v, "opportunity", deal)),
-			"its file by id":      second3(e.File(ctx, v, file.ID)),
-			"its tags":            second(e.Tags(ctx, v, "opportunity", deal)),
-			"a note on it":        second(e.LogActivity(ctx, v, Activity{Kind: "note", Records: []int64{deal}, Body: "x"})),
-			"a note through it":   second(e.LogActivity(ctx, v, Activity{Kind: "note", Records: []int64{acme, deal}, Body: "x"})),
-			"changing its note":   e.ChangeActivity(ctx, v, note.Item, nil, ptr("x")),
-			"removing its note":   e.DeleteActivity(ctx, v, note.Item),
-			"restoring its note":  e.RestoreActivity(ctx, v, note.Item),
-			"undoing its changes": e.Undo(ctx, v, "opportunity", deal, 1),
-			"tagging it":          e.Tag(ctx, v, "opportunity", deal, "x"),
-			"a file added to it":  second(e.AddFile(ctx, v, "opportunity", deal, "x", strings.NewReader("x"))),
+			"the deal's timeline":   second(e.Timeline(ctx, v, "opportunity", deal, nil, "", 0)),
+			"its followers":         second(e.Followers(ctx, v, "opportunity", deal)),
+			"who may read it":       second(e.Readers(ctx, v, "opportunity", deal, "")),
+			"its files":             second(e.Files(ctx, v, "opportunity", deal)),
+			"its file by id":        second3(e.File(ctx, v, file.ID)),
+			"its tags":              second(e.Tags(ctx, v, "opportunity", deal)),
+			"a note on it":          second(e.LogActivity(ctx, v, Activity{Kind: "note", Records: []int64{deal}, Body: "x"})),
+			"a note through it":     second(e.LogActivity(ctx, v, Activity{Kind: "note", Records: []int64{acme, deal}, Body: "x"})),
+			"changing its note":     e.ChangeActivity(ctx, v, note.Item, base.Edit{Body: ptr(base.Prose("x"))}),
+			"removing its note":     e.DeleteActivity(ctx, v, note.Item),
+			"restoring its note":    e.RestoreActivity(ctx, v, note.Item),
+			"undoing its changes":   e.Undo(ctx, v, "opportunity", deal, 1),
+			"tagging it":            e.Tag(ctx, v, "opportunity", deal, "x"),
+			"a file added to it":    second(e.AddFile(ctx, v, "opportunity", deal, "x", strings.NewReader("x"))),
+			"a file for a draft":    second(e.DraftFile(ctx, v, "opportunity", deal, "x", strings.NewReader("x"))),
+			"who a note is kept to": second(e.Audiences(ctx, v, "opportunity", deal)),
+			"a mark on its note":    e.React(ctx, v, note.Item, "👍", true),
 		} {
 			if refusal, is := err.(*base.Error); !is || refusal.Status != 404 || strings.Contains(refusal.Error(), "privmark") || strings.Contains(refusal.Error(), "cooler") {
 				t.Errorf("%s, for %s: %v", what, v.Name, err)
@@ -887,7 +890,7 @@ func TestATimelineShowsOnlyTasksTheReaderMayRead(t *testing.T) {
 func TestWhoMayReadARecord(t *testing.T) {
 	e := talking(t)
 	_, _, deal := scene(t, e)
-	readers := must(e.Readers(ctx, ben, "opportunity", deal))(t)
+	readers := must(e.Readers(ctx, ben, "opportunity", deal, ""))(t)
 	seen := map[int64]bool{}
 	for _, r := range readers {
 		seen[r.ID] = true
@@ -900,12 +903,12 @@ func TestWhoMayReadARecord(t *testing.T) {
 		t.Errorf("who may read Ben's deal, or hold it: %+v", readers)
 	}
 	ok(t, e.SetObjectAccess(ctx, ana, "opportunity", base.ObjectAccess{Rights: map[string]base.Rights{"viewer": {}}}))
-	for _, r := range must(e.Readers(ctx, ben, "opportunity", deal))(t) {
+	for _, r := range must(e.Readers(ctx, ben, "opportunity", deal, ""))(t) {
 		if r.ID == vic.ID {
 			t.Errorf("a Viewer who may not read opportunities is offered: %+v", r)
 		}
 	}
-	refused(t, second(e.Readers(ctx, cy, "opportunity", deal)), 404, "isn't yours to see")
+	refused(t, second(e.Readers(ctx, cy, "opportunity", deal, "")), 404, "isn't yours to see")
 }
 
 // What came to an account through a case is named by the case's subject, not its number.

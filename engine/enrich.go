@@ -447,7 +447,7 @@ func (w *work) fill(o *base.Object, id int64, old map[string]any, found map[stri
 	lines = append(lines, "", i18n.T("enrich.note_sources", "Sources:").In(lang))
 	lines = append(lines, sources...)
 	lines = append(lines, "", i18n.T("enrich.note_run", "See the run: {url}", "url", w.e.Address(fmt.Sprint("/company-data/", out.Run))).In(lang))
-	note, err := w.logActivity(Activity{Kind: "note", Records: []int64{id}, Subject: i18n.T("enrich.note_subject", "Company data").In(lang), Body: strings.Join(lines, "\n")}, nil)
+	note, err := w.logActivity(Activity{Kind: "note", Records: []int64{id}, Subject: i18n.T("enrich.note_subject", "Company data").In(lang), Body: base.Prose(strings.Join(lines, "\n"))})
 	out.Note = note.Item
 	return err
 }

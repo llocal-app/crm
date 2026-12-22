@@ -284,7 +284,7 @@ One row per field. `type` is one of:
 |---|---|---|
 | `text` | `TEXT` | one line; `length` is the most characters (255 unless set) |
 | `long_text` | `TEXT` | many lines, 131,072 characters at most. History records that it changed, not the text |
-| `rich_text` | `TEXT` | the same, formatted: stored as HTML cut down to a safe few tags when it is written; an image in it is saved as a `file` |
+| `rich_text` | `TEXT` | a document, as JSON (`base/rich/README.md`), 1 MB at most: checked against its few kinds of block and mark when it is written, given to a screen whole and to everything else as Markdown, and searched, sorted and compared by its words. A column may still hold the HTML of before, read as the document it makes. A picture or file in it is a [`file`](#file) of the record |
 | `number` | `REAL` | `scale` is the decimal places kept |
 | `currency` | `INTEGER` | minor units |
 | `percent` | `REAL` | |
@@ -1573,9 +1573,10 @@ CREATE TABLE conversation (
   item_count       INTEGER NOT NULL DEFAULT 0,
   last_item_at     TEXT CHECK (last_item_at IS strftime('%Y-%m-%dT%H:%M:%SZ', last_item_at)),
   created_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')) CHECK (created_at IS strftime('%Y-%m-%dT%H:%M:%SZ', created_at))
-, thread_ref       TEXT, held_until TEXT CHECK (held_until IS strftime('%Y-%m-%dT%H:%M:%SZ', held_until))) STRICT;
+, thread_ref       TEXT, held_until TEXT CHECK (held_until IS strftime('%Y-%m-%dT%H:%M:%SZ', held_until)), audience TEXT) STRICT;
 -- thread_ref: its thread at the mailbox it was read from: 'gmail:<thread id>', 'graph:<conversation id>'.
 -- held_until: a stranger who wrote first is held, its person's alone and on no record, until then; then it goes for good.
+-- audience: who alone reads it, of the audiences the app has: 'team:12'. NULL: whoever reads its record.
 CREATE INDEX conversation_thread ON conversation (thread_ref) WHERE thread_ref IS NOT NULL;
 CREATE INDEX conversation_held ON conversation (held_until) WHERE held_until IS NOT NULL;
 CREATE INDEX conversation_private ON conversation (private_user_id) WHERE private_user_id IS NOT NULL;
@@ -1612,6 +1613,7 @@ CREATE TABLE item (
   updated_at        TEXT CHECK (updated_at IS strftime('%Y-%m-%dT%H:%M:%SZ', updated_at)),
   body              TEXT NOT NULL DEFAULT '',   -- text only, and only what this message added: 32 KB at most. Last but for what a migration could only add after it
   attached          TEXT NOT NULL DEFAULT '[]',   -- JSON: [{"name": "Contract redlines.pdf", "size": 24585}], the files it arrived with, left at the provider
+  doc               TEXT,                    -- a note's words as a document, where they are more than body's plain ones
   CHECK ((ref IS NULL) = (ref_key IS NULL))
 ) STRICT;
 CREATE INDEX item_conversation ON item (conversation_id, occurred_at);
@@ -1628,8 +1630,19 @@ CREATE TABLE item_mention (              -- a colleague named in a note with @
   user_id  INTEGER NOT NULL REFERENCES _user(id),
   PRIMARY KEY (item_id, user_id)
 ) STRICT, WITHOUT ROWID;
+
+CREATE TABLE item_reaction (             -- an emoji a colleague put on a note
+  item_id     INTEGER NOT NULL REFERENCES item(id) ON DELETE CASCADE,
+  emoji       TEXT NOT NULL,
+  user_id     INTEGER NOT NULL REFERENCES _user(id),
+  created_at  TEXT NOT NULL CHECK (created_at IS strftime('%Y-%m-%dT%H:%M:%SZ', created_at)),
+  PRIMARY KEY (item_id, emoji, user_id)
+) STRICT, WITHOUT ROWID;
 ```
 
+- **A note's words** are in `body`, plain, for whatever searches or counts them; `doc` is there only
+  when they are more than that: a heading, a list, a mention, a picture. Naming a team in a note writes
+  an `item_mention` for each of its members who may read it.
 - **One deterministic key.** `ref` is made from what the thing is, never from where it was
   seen: a message's own Message-ID, not a mailbox's number for it. The same mail read from
   two colleagues' mailboxes, or loaded by an import and then seen by a sync, is one item,
@@ -1735,7 +1748,8 @@ CREATE TABLE external_ref (
   url            TEXT,                     -- the record's page there
   content_hash   TEXT,                     -- of the record as last loaded: a rerun skips what has not changed
   seen_at        TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')) CHECK (seen_at IS strftime('%Y-%m-%dT%H:%M:%SZ', seen_at))
-, loaded         TEXT) STRICT, WITHOUT ROWID;   -- JSON: each field a load from there wrote, as it left it. NULL: a record matched to one here, or loaded before it was kept
+, loaded         TEXT, audience TEXT) STRICT, WITHOUT ROWID;   -- JSON: each field a load from there wrote, as it left it. NULL: a record matched to one here, or loaded before it was kept
+-- audience: on mail about what is kept to an audience; an answer to it is kept to it too.
 CREATE INDEX external_ref_record ON external_ref (record_id);
 CREATE INDEX external_ref_run    ON external_ref (import_run_id) WHERE import_run_id IS NOT NULL;
 ```
@@ -1840,14 +1854,16 @@ CREATE TABLE file (
   created_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')) CHECK (created_at IS strftime('%Y-%m-%dT%H:%M:%SZ', created_at)),
   created_by       INTEGER REFERENCES _user(id),
   created_through  TEXT
-) STRICT;
+, is_draft         INTEGER NOT NULL DEFAULT 0 CHECK (is_draft IN (0, 1))) STRICT;   -- put in something not saved yet: only whoever added it sees it
 CREATE INDEX file_record ON file (record_id);
 CREATE INDEX file_sha256 ON file (sha256);
 CREATE INDEX file_item   ON file (item_id) WHERE item_id IS NOT NULL;
+CREATE INDEX file_draft  ON file (created_at) WHERE is_draft = 1;
 ```
 
-Any type is taken, 25 MB at most, checked by content. Only an image is ever shown in the
-page; everything else downloads. Why not the kit's `SaveFile`: it takes nine types of file,
+Any type is taken, 25 MB at most, checked by content. Only an image or a short video is ever shown in
+the page; everything else downloads. A picture put in a note or a document is a draft until that is
+saved, and a draft nobody saved goes after 30 days. A file of a note kept to an audience is read by it alone. Why not the kit's `SaveFile`: it takes nine types of file,
 and once one of its files exists its sweep reads every text column of every table
 to see what still names it, which took 66 seconds on the proof's 430 MB file
 (`docs/PROOF.md`). The CRM's folder is one the sweep does not look in.
@@ -4159,7 +4175,9 @@ follows from the records its conversation is linked to, and from how:
 
 1. If the conversation has a `private_user_id`, only that person. They set it by marking a
    thread private; or the sync set it, because the company keeps mail from a person's own
-   mailbox to that person (`company.personal_mail`).
+   mailbox to that person (`company.personal_mail`). If it has an `audience`, only whoever
+   wrote in it and those the app says are in that audience, an Admin no more than anyone, and
+   of them only those the rules below let in. The CRM has no audiences.
 2. A person always reads what they wrote, sent or were sent: an item they made, or one with
    an endpoint of theirs among its participants.
 3. If the conversation was **placed** on records (`reason` is `put`, `case` or `source`):

@@ -739,6 +739,12 @@ func (e *Engine) ListIn(ctx context.Context, db Queryer, c *Catalog, v *Viewer, 
 	defer done()
 	cols, limit := l.cols, l.limit
 	page = &Page{Records: []map[string]any{}}
+	var richly []string
+	for _, col := range cols {
+		if col.f != nil && col.f.Type == "rich_text" && !q.Free {
+			richly = append(richly, col.key)
+		}
+	}
 	var last []any
 	o := c.ByName[q.Object]
 	deletes := o.Kind == "detail" || e.Access.May(v, o, "delete")
@@ -773,6 +779,9 @@ func (e *Engine) ListIn(ctx context.Context, db Queryer, c *Catalog, v *Viewer, 
 		page.Records, last = append(page.Records, record), values[len(cols):]
 		return nil
 	})
+	if err == nil && len(richly) > 0 {
+		err = e.shownRich(ctx, db, v, page.Records, richly...)
+	}
 	return page, err
 }
 
@@ -1137,7 +1146,8 @@ func (e *Engine) titled(ctx context.Context, v *Viewer, hits []Hit) error {
 	return nil
 }
 
-func numberedAs(c *Catalog, o *Object, words string) []string {
+// Numbered is each name a record of the object may have by its number, as 529 or #529.
+func (c *Catalog) Numbered(o *Object, words string) []string {
 	n, err := strconv.Atoi(strings.TrimPrefix(strings.TrimSpace(words), "#"))
 	if err != nil || n <= 0 {
 		return nil
@@ -1152,7 +1162,7 @@ func numberedAs(c *Catalog, o *Object, words string) []string {
 }
 
 func orNumbered(c *Catalog, o *Object, words, match string) string {
-	for _, n := range numberedAs(c, o, words) {
+	for _, n := range c.Numbered(o, words) {
 		match = fmt.Sprintf(`(%s) OR name : "%s"`, match, strings.ReplaceAll(n, `"`, ""))
 	}
 	return match

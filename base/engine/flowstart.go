@@ -66,7 +66,7 @@ func (w *Work) hear() error {
 		var kind, text, occurred, created string
 		var direction sql.NullString
 		var private bool
-		err := w.Tx.QueryRowContext(w.Ctx, `SELECT i.kind, i.direction, coalesce(i.subject, c.subject, '') || ' ' || i.body, i.occurred_at, i.created_at, c.private_user_id IS NOT NULL
+		err := w.Tx.QueryRowContext(w.Ctx, `SELECT i.kind, i.direction, coalesce(i.subject, c.subject, '') || ' ' || i.body, i.occurred_at, i.created_at, c.private_user_id IS NOT NULL OR c.audience IS NOT NULL
 			FROM item i JOIN conversation c ON c.id = i.conversation_id WHERE i.id = ?`, item).Scan(&kind, &direction, &text, &occurred, &created, &private)
 		if err == sql.ErrNoRows {
 			continue
@@ -157,7 +157,7 @@ func (w *Work) tally(f *flow, o *Object, id int64, row map[string]any) (int, err
 	n := 0
 	err := Each(w.Ctx, w.Tx, `SELECT i.kind, i.direction, coalesce(i.subject, c.subject, '') || ' ' || i.body FROM conversation_link l
 		JOIN item i ON i.conversation_id = l.conversation_id JOIN conversation c ON c.id = i.conversation_id
-		WHERE l.record_id = ? AND i.occurred_at > ? AND c.private_user_id IS NULL ORDER BY i.occurred_at DESC LIMIT 2000`,
+		WHERE l.record_id = ? AND i.occurred_at > ? AND c.private_user_id IS NULL AND c.audience IS NULL ORDER BY i.occurred_at DESC LIMIT 2000`,
 		[]any{on, w.e.Now().AddDate(0, 0, -f.detail.Days).UTC().Format(Stamp)}, func(rows *sql.Rows) error {
 			var kind, text string
 			var direction sql.NullString

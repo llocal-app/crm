@@ -40,6 +40,12 @@ func Register() {
 				return f.Call(values)
 			})
 		}
+		sqlite.MustRegisterDeterministicScalarFunction("rich_words", 1, func(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
+			if text, ok := args[0].(string); ok {
+				return plainly(text), nil
+			}
+			return nil, nil
+		})
 	})
 }
 

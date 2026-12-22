@@ -8,5 +8,3 @@
 .lk-none{padding:8px 10px}
 .manypick{display:flex;flex-wrap:wrap;gap:6px}
 .manypick .chip{cursor:pointer}
-.richbox{display:grid;gap:4px}
-.rich-tools{display:flex;gap:2px}

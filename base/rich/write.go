@@ -9,16 +9,24 @@ import (
 )
 
 type writer struct {
-	person func(int64) string
-	plain  bool
+	name  func(Attrs) string
+	plain bool
 }
 
-func (n Node) Plain(person func(int64) string) string {
-	return writer{person, true}.blocks(n.Content, false)
+// Plain and Markdown are given what a mention's person or team is called now.
+func (n Node) Plain(name func(Attrs) string) string {
+	return writer{name, true}.blocks(n.Content, false)
 }
 
-func (n Node) Markdown(person func(int64) string) string {
-	return writer{person, false}.blocks(n.Content, false)
+func (n Node) Markdown(name func(Attrs) string) string {
+	return writer{name, false}.blocks(n.Content, false)
+}
+
+func (a Attrs) called(name func(Attrs) string) string {
+	if a.Person == 0 && a.Team == 0 {
+		return a.Name
+	}
+	return name(a)
 }
 
 func (w writer) blocks(nodes []Node, tight bool) string {
@@ -90,7 +98,7 @@ func (w writer) block(n Node) string {
 	panic("rich: no way to write a " + n.Type)
 }
 
-var alerts = map[string]string{"info": "NOTE", "note": "IMPORTANT", "success": "TIP", "warning": "WARNING", "error": "CAUTION"}
+var alerts = map[string]string{"info": "NOTE", "note": "IMPORTANT", "success": "TIP", "warning": "WARNING", "error": "CAUTION", "decision": "DECISION"}
 
 func (w writer) only(markdown string) string {
 	if w.plain {
@@ -224,8 +232,12 @@ func (w writer) wrap(m Mark, text string, nodes []Node) string {
 	if inner == "" {
 		return text
 	}
+	open, shut := signs[m.Type][0], signs[m.Type][1]
+	if m.Type == "color" {
+		open, shut = `<font color="`+m.Attrs.Color+`">`, "</font>"
+	}
 	before, after, _ := strings.Cut(text, inner)
-	return before + signs[m.Type][0] + inner + signs[m.Type][1] + after
+	return before + open + inner + shut + after
 }
 
 func (w writer) leaf(n Node) string {
@@ -238,9 +250,11 @@ func (w writer) leaf(n Node) string {
 		}
 		return "\\\n"
 	case "mention":
-		label, to = "@"+a.Name, "mention:"
+		label, to = "@"+a.called(w.name), "mention:"
 		if a.Person != 0 {
-			label, to = "@"+w.person(a.Person), fmt.Sprintf("mention:%d", a.Person)
+			to = fmt.Sprintf("mention:%d", a.Person)
+		} else if a.Team != 0 {
+			to = fmt.Sprintf("mention:team-%d", a.Team)
 		}
 	case "date":
 		label, to = a.Day, "date:"+a.Day

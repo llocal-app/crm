@@ -1,6 +1,9 @@
 import { Component, ElementRef, afterRenderEffect, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Api, Rec, refusal } from '../base/api';
+import { Doc, blank, fromText, plain } from '../base/editor/doc';
+import { Editor } from '../base/editor/editor';
+import { Names } from '../base/editor/names';
 import { FileInfo, RecordApi } from '../base/record/api';
 import { Toasts } from '../ui';
 import { t } from '../base/i18n';
@@ -11,7 +14,7 @@ import { SavedReply, sets, shared } from './saved';
 import { Applied, Links, Macro, Support, practice } from './support';
 
 type Kind = 'reply' | 'note';
-interface Draft { kind: Kind; body: string; cc: string[]; status: string; macro?: { id: number; name: string; applied: Applied }; files: { id: number; name: string }[]; linked?: Linked[]; named?: [number, string][] }
+interface Draft { kind: Kind; body: string; note?: Doc; cc: string[]; status: string; macro?: { id: number; name: string; applied: Applied }; files: { id: number; name: string }[]; linked?: Linked[] }
 /** An article put in as its link: its title, which the reply shows linked; its path goes with it only when sent. */
 interface Linked { title: string; url: string }
 const address = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/;
@@ -29,7 +32,7 @@ const address = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/;
  */
 @Component({
   selector: 'app-reply',
-  imports: [Add, Face, FileMark, Glyph, Info, Key, Pop, RouterLink, SavedReply, Status, Was],
+  imports: [Add, Editor, Face, FileMark, Glyph, Info, Key, Pop, RouterLink, SavedReply, Status, Was],
   host: { '[class.dk-note]': 'kind() === "note"' },
   template: `
     @if (over(); as o) {
@@ -66,13 +69,10 @@ const address = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/;
         </div>
         @if (ccWrong()) {<p class="field-error" role="alert"><app-i m="late" [s]="14" [b]="true" />{{ ccWrong() }}</p>}
         <div class="dk-w">
-          <textarea class="dk-box" #box rows="1" [attr.aria-label]="kind() === 'note' ? 'Internal note' : 'Reply'" [placeholder]="hint()" [value]="body()" (input)="typed(box)" (keydown)="key($event, box)" (focus)="focused.set(true)" (blur)="blurred()"></textarea>
-          @if (matches().length) {
-            <div class="pop atpop up" role="listbox" aria-label="Colleagues">
-              @for (p of matches(); track p.id; let i = $index) {
-                <button type="button" class="opt" role="option" [class.on]="i === at()" [attr.aria-selected]="i === at()" (pointerdown)="$event.preventDefault()" (click)="mention(p, box)"><app-face [name]="p.name" size="sm" /><span><span class="t">{{ p.name }}</span></span>@if (i === at()) {<app-key>↵</app-key>}</button>
-              }
-            </div>
+          @if (kind() === 'note') {
+            <app-editor class="dk-ed" [value]="note()" label="Internal note" [hint]="hint()" [around]="around()" [first]="caret()" (changed)="noted($event)" (focusin)="focused.set(true)" (focusout)="blurred()" (keydown)="key($event)" />
+          } @else {
+            <textarea class="dk-box" #box rows="1" aria-label="Reply" [placeholder]="hint()" [value]="body()" (input)="typed(box.value)" (keydown)="key($event)" (focus)="focused.set(true)" (blur)="blurred()"></textarea>
           }
         </div>
         @if (macro(); as m) {
@@ -153,7 +153,7 @@ const address = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/;
             }
           </div>
           <hr />
-          <button type="button" class="dk-new" role="menuitem" (click)="editing.set({ text: body() })"><app-add>{{ body().trim() ? 'Save what is written as a reply' : 'New saved reply' }}</app-add></button>
+          <button type="button" class="dk-new" role="menuitem" (click)="editing.set({ text: text() })"><app-add>{{ written() ? 'Save what is written as a reply' : 'New saved reply' }}</app-add></button>
           <a class="dk-new" role="menuitem" routerLink="/saved-replies" (click)="savedPop.close(false)"><span class="grow">{{ t('case.all_saved', 'All saved replies') }}</span><app-i m="go" [s]="14" [b]="true" /></a>
           <a class="dk-new" role="menuitem" routerLink="/templates" (click)="savedPop.close(false)"><span class="grow">Email templates</span><app-i m="go" [s]="14" [b]="true" /></a>
         }
@@ -188,8 +188,6 @@ export class ReplyDock {
   readonly links = input<Links>();
   /** Who a reply is to: the case's contact, or the name and address its mail came from. */
   readonly customer = input<{ name: string; email: string }>();
-  /** The colleagues a note may name: those who may read the case. */
-  readonly people = input<{ id: number; name: string }[]>([]);
   /** The next case of the view the agent came from, by its number: Send goes on to it, and says so before it is pressed. */
   readonly onward = input('');
   /** Something with a confirm of its own is open over the page: Send stands back, plain. */
@@ -203,7 +201,9 @@ export class ReplyDock {
   private readonly records = inject(RecordApi);
   private readonly desk = inject(Support);
   private readonly toasts = inject(Toasts);
+  private readonly names = inject(Names);
   private readonly box = viewChild<ElementRef<HTMLTextAreaElement>>('box');
+  private readonly editor = viewChild(Editor);
   private readonly dk = viewChild<ElementRef<HTMLElement>>('dk');
   private readonly savedPop = viewChild<Pop>('savedPop');
   private readonly articlePop = viewChild<Pop>('articlePop');
@@ -214,6 +214,9 @@ export class ReplyDock {
 
   protected readonly kind = signal<Kind>('reply');
   protected readonly body = signal('');
+  protected readonly note = signal<Doc | undefined>(undefined);
+  protected readonly caret = signal(false);
+  protected readonly around = computed(() => this.records.around('case', this.kase()['id']));
   protected readonly cc = signal<string[]>([]);
   protected readonly status = signal('open');
   protected readonly macro = signal<Draft['macro']>(undefined);
@@ -232,11 +235,6 @@ export class ReplyDock {
   protected readonly aq = signal('');
   protected readonly articles = signal<Rec[]>([]);
   protected readonly sought = signal(false);
-  /** What is typed after an @, while a colleague is being named in a note. */
-  private readonly asking = signal<string | undefined>(undefined);
-  protected readonly at = signal(0);
-  /** Who was picked while typing, kept with the draft: a note that comes back after a reload still names its people, and tells them. */
-  private readonly named = new Map<number, string>();
   private idle?: ReturnType<typeof setTimeout>;
   private pressed = false;
   private seeks = 0;
@@ -281,18 +279,25 @@ export class ReplyDock {
   });
   /** Send is the view's filled button, unless something with a confirm of its own is open over it. */
   protected readonly filled = computed(() => !this.quiet() && !this.editing());
-  protected readonly open = computed(() => this.focused() || !!this.body() || !!this.macro() || !!this.files().length || !!this.linked().length || this.copying());
+  protected readonly open = computed(() => this.focused() || this.written() || !!this.macro() || !!this.files().length || !!this.linked().length || this.copying());
   protected readonly hint = computed(() => (this.kind() === 'note' ? 'Write an internal note. @ names a colleague' : `Reply to ${first(this.customer()?.name ?? '') || 'the customer'}`));
   /** What is sent: the words, then each article put in as its title and path on a line of its own, which every reader shows as the title, linked. */
   private readonly words = computed(() => [this.body().trim(), this.linked().map(l => `${l.title}: ${l.url}`).join('\n')].filter(Boolean).join('\n\n'));
+  private readonly noting = computed<Doc>(() => ({ type: 'doc', content: [
+    ...(blank(this.note()) ? [] : this.note()!.content!),
+    ...this.linked().map(l => ({ type: 'paragraph', content: [{ type: 'text', text: l.title, marks: [{ type: 'link', attrs: { href: new URL(l.url, location.href).href } }] }] })),
+  ] }));
+  protected readonly written = computed(() => (this.kind() === 'note' ? !blank(this.note()) : !!this.body().trim()));
+  protected readonly text = computed(() => (this.kind() === 'note' ? (this.note()?.content ?? []).map(n => plain(n, a => this.names.called(a))).join('\n\n').trim() : this.body()));
+  private readonly some = computed(() => this.written() || !!this.linked().length);
   /** Something to send: words, a saved reply's changes, or another status. A new case read is Open by itself: that alone is nothing to send. */
-  protected readonly can = computed(() => !!this.words() || !!this.macro() || (this.status() !== this.category() && !(this.category() === 'new' && this.status() === 'open')));
+  protected readonly can = computed(() => this.some() || !!this.macro() || (this.status() !== this.category() && !(this.category() === 'new' && this.status() === 'open')));
   /** Send, or Add note; with nothing written and a status picked, Submit; and where it goes on to, which case. */
   protected readonly label = computed(() => {
     const act = this.act(), next = this.onward();
     return this.onwards() ? t('case.act_next', '{act, select, submit {Submit} note {Add note} other {Send}} and go to {next}', { act, next }) : t('case.act', '{act, select, submit {Submit} note {Add note} other {Send}}', { act });
   });
-  private readonly act = computed(() => (!this.words() && this.can() ? 'submit' : this.kind() === 'note' ? 'note' : 'send'));
+  private readonly act = computed(() => (!this.some() && this.can() ? 'submit' : this.kind() === 'note' ? 'note' : 'send'));
   /** Sent, it goes on to the view's next case: a reply does, where there is one; a note stays on the case it was written on. */
   readonly onwards = computed(() => !!this.onward() && this.act() !== 'note');
   /** The other way, a press away: staying where Send goes on, going on where a note stays. */
@@ -315,10 +320,6 @@ export class ReplyDock {
     const q = this.q().trim().toLowerCase();
     return (this.macros() ?? []).filter(m => !q || m.name.toLowerCase().includes(q) || m.actions.some(a => a.text?.toLowerCase().includes(q)));
   });
-  protected readonly matches = computed(() => {
-    const q = this.asking(), me = this.api.me()?.id;
-    return q === undefined || this.kind() !== 'note' ? [] : this.people().filter(p => p.id !== me && p.name.toLowerCase().split(/\s+/).some(w => w.startsWith(q))).slice(0, 5);
-  });
 
   constructor() {
     // What was being written on this case, on this device, comes back with the case.
@@ -326,17 +327,15 @@ export class ReplyDock {
       const key = this.key_(), category = this.category();
       untracked(() => {
         const d: Partial<Draft> = JSON.parse(localStorage.getItem(key) ?? '{}');
-        this.kind.set(d.kind ?? 'reply'); this.body.set(d.body ?? ''); this.cc.set(d.cc ?? []); this.macro.set(d.macro); this.files.set(d.files ?? []); this.linked.set(d.linked ?? []);
-        this.named.clear();
-        for (const [id, name] of d.named ?? []) this.named.set(id, name);
+        this.kind.set(d.kind ?? 'reply'); this.body.set(d.body ?? ''); this.note.set(d.note); this.caret.set(false); this.cc.set(d.cc ?? []); this.macro.set(d.macro); this.files.set(d.files ?? []); this.linked.set(d.linked ?? []);
         this.status.set(d.status ?? (category === 'new' ? 'open' : category));
         this.copying.set(!!d.cc?.length);
       });
     });
     effect(() => {
-      const d: Draft = { kind: this.kind(), body: this.body(), cc: this.cc(), status: this.status(), macro: this.macro(), files: this.files(), linked: this.linked(), named: [...this.named] }, key = untracked(this.key_);
+      const d: Draft = { kind: this.kind(), body: this.body(), note: this.note(), cc: this.cc(), status: this.status(), macro: this.macro(), files: this.files(), linked: this.linked() }, key = untracked(this.key_);
       if (untracked(this.busy)) return;
-      if (d.body || d.cc.length || d.macro || d.files.length || d.linked!.length || d.kind === 'note') localStorage.setItem(key, JSON.stringify(d));
+      if (this.written() || d.cc.length || d.macro || d.files.length || d.linked!.length || d.kind === 'note') localStorage.setItem(key, JSON.stringify(d));
       else localStorage.removeItem(key);
     });
     afterRenderEffect(() => {
@@ -352,26 +351,32 @@ export class ReplyDock {
   focus(kind: Kind) { this.write(kind); }
 
   protected write(kind: Kind) {
+    if (kind !== this.kind()) {
+      const words = this.text();
+      this.body.set(kind === 'reply' ? words : '');
+      this.note.set(kind === 'note' && words ? fromText(words) : undefined);
+    }
     this.kind.set(kind);
     this.wrong.set('');
-    if (this.body()) this.typing.emit(kind);
-    this.box()?.nativeElement.focus();
+    if (this.written()) this.typing.emit(kind);
+    this.start();
+  }
+  private start() {
+    this.caret.set(true);
+    if (this.kind() === 'note') this.editor()?.focus(); else setTimeout(() => this.box()?.nativeElement.focus());
   }
 
-  protected typed(box: HTMLTextAreaElement) {
-    this.body.set(box.value);
+  protected typed(words: string) { this.body.set(words); this.told(); }
+  protected noted(doc: Doc) { this.note.set(doc); this.told(); }
+  private told() {
     this.wrong.set('');
-    const m = /(?:^|\s)@([\p{L}'-]*)$/u.exec(box.value.slice(0, box.selectionStart));
-    this.asking.set(m ? m[1].toLowerCase() : undefined);
-    this.at.set(0);
-    this.typing.emit(box.value ? this.kind() : '');
+    this.typing.emit(this.written() ? this.kind() : '');
     clearTimeout(this.idle);
     this.idle = setTimeout(() => this.typing.emit(''), 6000);
   }
 
   /** Leaving the box for one of the dock's own controls keeps the dock open: only leaving the dock folds it. */
   protected blurred() {
-    this.asking.set(undefined);
     setTimeout(() => !this.pressed && !this.dk()?.nativeElement.contains(document.activeElement) && this.focused.set(false), 150);
   }
   protected touched() {
@@ -379,37 +384,20 @@ export class ReplyDock {
     setTimeout(() => (this.pressed = false), 500);
   }
 
-  protected key(e: KeyboardEvent, box: HTMLTextAreaElement) {
-    const found = this.matches();
-    if (found.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
-      e.preventDefault();
-      return this.at.set((this.at() + (e.key === 'ArrowDown' ? 1 : found.length - 1)) % found.length);
-    }
-    if (found.length && (e.key === 'Enter' || e.key === 'Tab') && !e.metaKey && !e.ctrlKey) {
-      e.preventDefault();
-      return this.mention(found[this.at()], box);
-    }
+  protected key(e: KeyboardEvent) {
     if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
       e.preventDefault();
       return void this.send(e.shiftKey === this.onwards());
     }
     if (e.key === 'Escape') {
       e.stopPropagation();
-      if (this.asking() !== undefined) return this.asking.set(undefined);
-      box.blur();
+      (document.activeElement as HTMLElement).blur();
     }
-  }
-
-  protected mention(p: { id: number; name: string }, box: HTMLTextAreaElement) {
-    const at = box.selectionStart, before = box.value.slice(0, at).replace(/@[\p{L}'-]*$/u, `@${p.name} `);
-    this.named.set(p.id, p.name);
-    this.body.set(before + box.value.slice(at));
-    this.asking.set(undefined);
-    queueMicrotask(() => box.setSelectionRange(before.length, before.length));
   }
 
   /** Words put where the caret is, a blank line from what is already written. */
   private put(text: string) {
+    if (this.kind() === 'note') return this.editor()!.add(fromText(text));
     const box = this.box()!.nativeElement, at = this.focused() ? box.selectionStart : this.body().length;
     const before = this.body().slice(0, at), after = this.body().slice(this.focused() ? box.selectionEnd : at), gap = before.trim() && !before.endsWith('\n\n') ? (before.endsWith('\n') ? '\n' : '\n\n') : '';
     this.body.set(before + gap + text + after);
@@ -450,7 +438,7 @@ export class ReplyDock {
   }
   /** A saved reply just made here goes into the reply being written: what it sets as its chip, and its words where they are not written already. */
   protected async made(id: number | undefined) {
-    const written = this.body().trim();
+    const written = this.text().trim();
     this.editing.set(undefined);
     this.macros.set(undefined);
     if (id == null) return;
@@ -534,9 +522,9 @@ export class ReplyDock {
     // With nothing to send it says so where the words go, and puts the caret there.
     if (!this.can()) {
       this.wrong.set(this.kind() === 'note' ? t('case.write_note', 'Write the note, or pick another status.') : t('case.write_reply', 'Write the reply, or pick another status.'));
-      return void this.box()?.nativeElement.focus();
+      return this.start();
     }
-    const body = this.words(), kind = body ? this.kind() : '', id = this.kase()['id'] as number, reply = kind === 'reply';
+    const kind = this.some() ? this.kind() : '', body = kind === 'note' ? this.noting() : this.words(), id = this.kase()['id'] as number, reply = kind === 'reply';
     this.busy.set(true);
     this.wrong.set('');
     try {
@@ -544,12 +532,12 @@ export class ReplyDock {
         kind, body, status: this.moves() ? this.status() : '', macro_id: this.macro()?.id,
         // Answering a case nobody has takes it.
         values: reply && this.kase()['owner_id'] == null && !this.api.cat()?.alone ? { owner_id: this.api.me()!.id } : undefined,
-        cc: reply ? this.cc() : [], file_ids: reply ? this.files().map(f => f.id) : [], mentions: kind === 'note' ? [...new Map([...this.people().map(p => [p.id, p.name] as const), ...this.named])].filter(([, name]) => body.includes('@' + name)).map(([n]) => n) : [],
+        cc: reply ? this.cc() : [], file_ids: reply ? this.files().map(f => f.id) : [],
       });
       localStorage.removeItem(this.key_());
-      this.body.set(''); this.cc.set([]); this.macro.set(undefined); this.files.set([]); this.linked.set([]); this.kind.set('reply'); this.copying.set(false);
+      this.body.set(''); this.note.set(undefined); this.cc.set([]); this.macro.set(undefined); this.files.set([]); this.linked.set([]); this.kind.set('reply'); this.copying.set(false);
       this.typing.emit('');
-      this.box()?.nativeElement.blur();
+      (document.activeElement as HTMLElement).blur();
       this.focused.set(false);
       this.sent.emit({ kase: got.case, stay, said: kind });
     } catch (e) {
