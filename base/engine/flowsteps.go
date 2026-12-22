@@ -533,6 +533,9 @@ func doAsk(d *Doing) error {
 		return nil
 	}
 	w := d.W
+	if err := w.counts(); err != nil {
+		return err
+	}
 	res, err := w.Tx.ExecContext(w.Ctx, `INSERT INTO approval (record_id, flow_run_id, requested_by, approver_id, approver_team_id, request, requested_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
 		d.id, d.r.id, NullID(d.r.starter), approver, approverTeam, request, w.Now)
 	if err != nil && strings.Contains(err.Error(), "UNIQUE") {
