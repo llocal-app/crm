@@ -18,6 +18,7 @@ type Condition struct {
 	Holds func(d *Doing, f Filter) (bool, error)
 	Means func(d *Doing, f Filter) (Filter, error)
 	Here  bool
+	Of    string // the table its value is an id of
 }
 
 func (e *Engine) Condition(name string, c Condition) { e.flowConditions[name] = c }

@@ -92,6 +92,7 @@ export class ValueOf {
     const f = this.field(), r = this.rec(), v = r[f.name], kind = this.api.kind(f);
     if (this.api.object(this.object())?.hidden.includes(f.name)) return 'hidden';
     if (this.own() && !this.plain()) return 'drawn';
+    if (v == null && f.lookup === 'user' && r[f.name + '.name']) return 'face';
     if (v == null || v === '' || (Array.isArray(v) && !v.length)) return f.name === 'next_step' && !this.api.closed(this.object(), r) ? 'nonext' : 'empty';
     if (f.is_name) return this.plain() ? 'text' : 'name';
     if (kind === 'lookup') return f.lookup === 'user' || f.lookup === 'team' ? 'face' : this.api.object(this.target()) && !this.plain() ? 'lookup' : 'text';
