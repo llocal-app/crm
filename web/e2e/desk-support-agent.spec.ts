@@ -261,8 +261,8 @@ test('the queue says which promise each time is, what the ring means, and how pr
   const [late, soon, later] = [await counted('Late'), await counted('Next 4 hours'), await counted('Later')];
   await expect(page.getByRole('navigation', { name: 'Views' }).getByRole('link', { name: /^At risk/ }).locator('.count')).toHaveText(String(late + soon));
   const list = page.locator(phone() ? '.dq-rows' : '.dq');
-  await expect(list.locator('crm-clock.low')).toHaveCount(soon);
-  await expect(list.locator('crm-clock:not(.low)')).toHaveCount(later);
+  await expect(list.locator('app-clock.low')).toHaveCount(soon);
+  await expect(list.locator('app-clock:not(.low)')).toHaveCount(later);
   // High is a grey tile, Low an outlined one: told apart at a glance.
   const tile = (level: string) => page.locator(`${phone() ? '.dq-rows' : '.dq'} .pr.${level}`).first();
   const [high, low] = await Promise.all([tile('high').evaluate(el => getComputedStyle(el).backgroundColor), tile('low').evaluate(el => getComputedStyle(el).boxShadow)]);

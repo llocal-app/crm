@@ -1,9 +1,10 @@
 import { Component, computed, inject, input, output, signal } from '@angular/core';
-import { Api, Reader, Rec, refusal } from '../api';
-import { t } from '../i18n';
-import { Dialog } from './form';
-import { dayTime } from './format';
-import { Glyph, Info, Priority } from './marks';
+import { Api, Rec, refusal } from '../base/api';
+import { Reader } from '../base/record/api';
+import { t } from '../base/i18n';
+import { Dialog } from '../base/form/form';
+import { dayTime } from '../base/format';
+import { Glyph, Info, Priority } from '../base/marks/marks';
 import { CaseRef, Said, Support } from './support';
 
 let sheets = 0;
@@ -22,26 +23,26 @@ function subjectOf(m: Said) {
  * is and how pressing, as the new case form gives them: the case's team, nobody on it unless
  * picked, its priority. The case's first message, if taken, is copied and stays.
  *
- *   <crm-split [kase]="rec" [messages]="later" [opening]="first" [teams]="teams" [people]="readers" (made)="split($event)" (closed)="splitting.set(undefined)" />
+ *   <app-split [kase]="rec" [messages]="later" [opening]="first" [teams]="teams" [people]="readers" (made)="split($event)" (closed)="splitting.set(undefined)" />
  */
 @Component({
-  selector: 'crm-split',
+  selector: 'app-split',
   imports: [Dialog, Glyph, Info, Priority],
   template: `
-    <crm-dialog [open]="true" [wide]="true" (closed)="closed.emit()">
-      <span head class="sv-head"><crm-i m="split-off" /><h2>{{ t('split.title', 'Split into a new case') }}</h2></span>
+    <app-dialog [open]="true" [wide]="true" (closed)="closed.emit()">
+      <span head class="sv-head"><app-i m="split-off" /><h2>{{ t('split.title', 'Split into a new case') }}</h2></span>
       <div class="dialog-body sp">
         <div class="field">
           <label [for]="uid + 's'">{{ t('split.subject', 'Subject') }}</label>
           <input [id]="uid + 's'" type="text" maxlength="255" [value]="subject()" (input)="subject.set($any($event.target).value)" />
         </div>
         <fieldset class="sp-take">
-          <legend class="field-label">{{ t('split.takes', 'Messages it takes') }}<crm-info [text]="t('split.takes_about', 'Each moves to the new case with its files, and this case keeps a line where it stood. A later mail answering one goes to the new case. Nobody is mailed.')" /></legend>
+          <legend class="field-label">{{ t('split.takes', 'Messages it takes') }}<app-info [text]="t('split.takes_about', 'Each moves to the new case with its files, and this case keeps a line where it stood. A later mail answering one goes to the new case. Nobody is mailed.')" /></legend>
           @for (m of messages(); track m.id) {
             <label class="sp-m" [class.on]="picked().has(m.id)">
               <input type="checkbox" [checked]="picked().has(m.id)" (change)="tick(m.id)" />
               <span class="sp-w"><span class="sp-t">{{ lead(m.body) }}</span>
-                <span class="meta">{{ dayTime(m.occurred_at) }}@if (m.files.length) {<crm-i m="attach" [s]="12" />}@if (m.id === opening()) {<span class="sp-copy">{{ t('split.copied', 'Copied: it opened this case, so it stays here too') }}</span>}</span>
+                <span class="meta">{{ dayTime(m.occurred_at) }}@if (m.files.length) {<app-i m="attach" [s]="12" />}@if (m.id === opening()) {<span class="sp-copy">{{ t('split.copied', 'Copied: it opened this case, so it stays here too') }}</span>}</span>
               </span>
             </label>
           }
@@ -67,16 +68,16 @@ function subjectOf(m: Said) {
         <div class="field">
           <span class="field-label" [id]="uid + 'r'">{{ t('split.priority', 'Priority') }}</span>
           <div class="choices sp-pr" role="radiogroup" [attr.aria-labelledby]="uid + 'r'">
-            @for (v of levels(); track v.value) {<label class="chip"><input type="radio" [name]="uid + 'r'" [checked]="priority() === v.value" (change)="priority.set(v.value)" /><crm-priority [level]="v.value" />{{ v.label }}</label>}
+            @for (v of levels(); track v.value) {<label class="chip"><input type="radio" [name]="uid + 'r'" [checked]="priority() === v.value" (change)="priority.set(v.value)" /><app-priority [level]="v.value" />{{ v.label }}</label>}
           </div>
         </div>
-        @if (wrong()) {<p class="form-error" role="alert"><crm-i m="late" [s]="18" />{{ wrong() }}</p>}
+        @if (wrong()) {<p class="form-error" role="alert"><app-i m="late" [s]="18" />{{ wrong() }}</p>}
       </div>
       <footer class="dialog-foot">
         <button type="button" class="btn quiet" (click)="closed.emit()">{{ t('split.cancel', 'Cancel') }}</button>
-        <button type="button" class="btn primary" [disabled]="busy()" (click)="go()"><crm-i m="split-off" [s]="18" />{{ t('split.go', 'Split') }}</button>
+        <button type="button" class="btn primary" [disabled]="busy()" (click)="go()"><app-i m="split-off" [s]="18" />{{ t('split.go', 'Split') }}</button>
       </footer>
-    </crm-dialog>
+    </app-dialog>
   `,
 })
 export class Split {

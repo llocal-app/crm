@@ -1,16 +1,17 @@
 import { Component, Injector, ViewEncapsulation, afterEveryRender, afterNextRender, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { Api, Rec, refusal } from './api';
-import { dayIn, dayTime, plural, since, when } from './crm/format';
-import { Dialog } from './crm/form';
-import { Face, Glyph, Info, Late, Meaning, Share } from './crm/marks';
-import { LinkMark } from './crm/marks-setup';
-import { State } from './crm/state';
-import { App, Box, Channel, Conn, Connections as Data, Failure, MailApi, MailSettings, MyCapture, ZoomPeople, backKey, pieces, systemName } from './mail-api';
+import { Api, Rec, refusal } from './base/api';
+import { dayIn, dayTime, since, when } from './base/format';
+import { plural } from './plural';
+import { Dialog } from './base/form/form';
+import { Face, Glyph, Info, Late, Meaning, Share } from './base/marks/marks';
+import { LinkMark } from './base/marks/marks-setup';
+import { State } from './base/marks/state';
+import { App, Box, Channel, Conn, Connections as Data, Failure, MailApi, MailSettings, MyCapture, ZoomPeople, backKey, systemName } from './mail-api';
 import { Chips } from './crm/capture';
 import { Toasts } from './ui';
-import { t } from './i18n';
-import { AgentLine } from './agent-line';
+import { t } from './base/i18n';
+import { AgentLine, pieces } from './base/agent/line';
 import { SlackRooms } from './slack';
 
 /** What was granted, in words: what each system calls it is behind the word. */
@@ -76,14 +77,14 @@ const unread = (f: Failure, from: string, to: string) =>
  * way why is said under it, in the provider's own words.
  */
 @Component({
-  selector: 'crm-stretch',
+  selector: 'app-stretch',
   imports: [Glyph, Late],
   host: { class: 'cx-fail' },
   template: `
     @let f = failure();
-    @if (waiting()) {<span class="cx-wait"><crm-i m="wait" [s]="14" [b]="true" />{{ unread(f, dayIn(f.slice_from), dayIn(f.slice_to)) }} · again {{ when(f.retry_at!) }}</span>}
-    @else {<crm-late>{{ unread(f, dayIn(f.slice_from), dayIn(f.slice_to)) }}</crm-late><span class="grow"></span>
-      <button type="button" class="btn sm" (click)="retry.emit(f)"><crm-i m="refresh" [s]="16" />Try again</button>}
+    @if (waiting()) {<span class="cx-wait"><app-i m="wait" [s]="14" [b]="true" />{{ unread(f, dayIn(f.slice_from), dayIn(f.slice_to)) }} · again {{ when(f.retry_at!) }}</span>}
+    @else {<app-late>{{ unread(f, dayIn(f.slice_from), dayIn(f.slice_to)) }}</app-late><span class="grow"></span>
+      <button type="button" class="btn sm" (click)="retry.emit(f)"><app-i m="refresh" [s]="16" />Try again</button>}
     @if (f.error) {<span class="cx-reason">{{ f.error }}</span>}
   `,
 })
@@ -102,34 +103,34 @@ export class Stretch {
  * a sync that failed with Try again.
  */
 @Component({
-  selector: 'crm-mailbox',
+  selector: 'app-mailbox',
   imports: [Face, Glyph, Late, LinkMark, Share, Stretch],
   template: `
     @let c = conn();
     <div class="cx-box" [class.gone]="c.state === 'disconnected'">
-      <crm-link [state]="link()" />
+      <app-link [state]="link()" />
       <div class="cx-who"><b>@for (p of pieces(c.account); track $index) {{{ p }}<wbr />}</b>
         <span class="meta">{{ systemName(c.system) }}@if (who() && c['user_id.name']) { · {{ c['user_id.name'] }}}@for (m of c.mailboxes; track m.id) {@if (m.kind === 'support') { · Support}}</span></div>
       <span class="grow"></span>
       @switch (c.state) {
         @case ('connected') {
-          @if (link() !== 'ok') {<crm-late>Failing</crm-late>} @else if (waiting()) {<span class="cx-waits"><crm-i m="wait" [s]="14" [b]="true" />Waiting</span>} @else if (c.system === 'standin') {<span class="cx-prac"><span class="chip ml-prac">{{ t('mail.practice', 'Practice') }}</span>{{ t('mail.goes_nobody', 'goes to nobody') }}</span>} @else {<span class="cx-ok"><crm-i m="done" [s]="14" [b]="true" />Working</span>}
+          @if (link() !== 'ok') {<app-late>Failing</app-late>} @else if (waiting()) {<span class="cx-waits"><app-i m="wait" [s]="14" [b]="true" />Waiting</span>} @else if (c.system === 'standin') {<span class="cx-prac"><span class="chip ml-prac">{{ t('mail.practice', 'Practice') }}</span>{{ t('mail.goes_nobody', 'goes to nobody') }}</span>} @else {<span class="cx-ok"><app-i m="done" [s]="14" [b]="true" />Working</span>}
         }
-        @case ('reconnect') {<span class="cx-you"><crm-face [name]="api.me()?.name" [yours]="true" />Needs you</span>}
-        @case ('failing') {<crm-late>Failing</crm-late>}
+        @case ('reconnect') {<span class="cx-you"><app-face [name]="api.me()?.name" [yours]="true" />Needs you</span>}
+        @case ('failing') {<app-late>Failing</app-late>}
         @default {<span class="meta">Disconnected {{ when(c.disconnected_at ?? c.connected_at) }}</span>}
       }
     </div>
     @if (c.state !== 'disconnected') {
-      @if (c.system === 'standin') {<p class="cx-note"><crm-i m="info" [s]="14" />{{ t('connections.practice_said', 'What you send from it is kept on the record and goes to nobody. Connect Google or Microsoft 365 to send for real.') }}</p>}
-      @if (c.error) {<p class="cx-why"><crm-i m="late" [s]="14" [b]="true" />{{ c.error }}</p>}
+      @if (c.system === 'standin') {<p class="cx-note"><app-i m="info" [s]="14" />{{ t('connections.practice_said', 'What you send from it is kept on the record and goes to nobody. Connect Google or Microsoft 365 to send for real.') }}</p>}
+      @if (c.error) {<p class="cx-why"><app-i m="late" [s]="14" [b]="true" />{{ c.error }}</p>}
       @for (m of c.mailboxes; track m.id) {
-        @if (m.error) {<p class="cx-why"><crm-i m="late" [s]="14" [b]="true" />{{ m.error }}</p>}
+        @if (m.error) {<p class="cx-why"><app-i m="late" [s]="14" [b]="true" />{{ m.error }}</p>}
         <p class="cx-facts"><span>{{ plural(m.kept_threads, 'thread') }} kept</span><span>{{ m.synced_at ? 'Checked ' + dayTime(m.synced_at) : 'Not checked yet' }}</span>
-          @if (filling(m); as p) {<span class="cx-fill"><crm-share [p]="p" />First sync {{ p }}%</span>}</p>
+          @if (filling(m); as p) {<span class="cx-fill"><app-share [p]="p" />First sync {{ p }}%</span>}</p>
       }
-      @if (c.expires_at) {<p class="cx-note"><crm-i m="repeats" [s]="14" />Connect again by {{ when(c.expires_at) }}: a gmail.com address lasts 7 days</p>}
-      @for (f of c.failures; track f.id) {<crm-stretch [failure]="f" [waiting]="waits(c, f)" (retry)="retry.emit(f)" />}
+      @if (c.expires_at) {<p class="cx-note"><app-i m="repeats" [s]="14" />Connect again by {{ when(c.expires_at) }}: a gmail.com address lasts 7 days</p>}
+      @for (f of c.failures; track f.id) {<app-stretch [failure]="f" [waiting]="waits(c, f)" (retry)="retry.emit(f)" />}
       <div class="cx-acts">
         <span class="cx-tags" aria-label="Granted">@for (g of granted(c.granted); track g) {<span>{{ g }}</span>}</span>
         <span class="cx-do">
@@ -252,30 +253,30 @@ abstract class Page {
   host: { '(click)': 'press($event)', '(change)': 'press($event)' },
   imports: [Chips, Face, Glyph, Info, LinkMark, Mailbox, RouterLink, State],
   template: `
-    <header class="mp-head"><h1>My mailbox</h1><crm-info text="Connect the mailbox you write to customers from. Mail and meetings with people in the CRM then land on their records, and what you write here goes from your own address." /></header>
+    <header class="mp-head"><h1>My mailbox</h1><app-info text="Connect the mailbox you write to customers from. Mail and meetings with people in the CRM then land on their records, and what you write here goes from your own address." /></header>
     @if (failed(); as text) {
-      <div class="card"><crm-state m="failed" tone="bad" [line]="text"><button type="button" class="btn" (click)="load()"><crm-i m="refresh" [s]="18" />Try again</button></crm-state></div>
+      <div class="card"><app-state m="failed" tone="bad" [line]="text"><button type="button" class="btn" (click)="load()"><app-i m="refresh" [s]="18" />Try again</button></app-state></div>
     } @else if (!data()) {
       <div class="card mp-bone" role="status" aria-label="Loading">@for (w of [40, 64]; track w) {<span class="skel" [style.width.%]="w"></span>}</div>
     } @else {
-      @if (said()) {<p class="card cx-said" role="alert"><crm-i m="late" [s]="18" />{{ said() }}</p>}
+      @if (said()) {<p class="card cx-said" role="alert"><app-i m="late" [s]="18" />{{ said() }}</p>}
       <div class="cx-mine">
         @for (c of mine(); track c.id) {
-          <section class="card cx-card" [attr.aria-label]="c.account"><crm-mailbox [conn]="c" (disconnect)="disconnect($event)" (retry)="retry($event)" (again)="go($event.system, 'personal')" /></section>
+          <section class="card cx-card" [attr.aria-label]="c.account"><app-mailbox [conn]="c" (disconnect)="disconnect($event)" (retry)="retry($event)" (again)="go($event.system, 'personal')" /></section>
         }
         @if (!live()) {
           <section class="card cx-card cx-start" aria-label="Connect my mailbox">
-            <div class="cx-pic" aria-hidden="true"><crm-face [name]="api.me()?.name" size="lg" /><crm-link state="off" [long]="true" /><span class="cx-dest"><crm-i m="mail" [s]="20" /></span></div>
+            <div class="cx-pic" aria-hidden="true"><app-face [name]="api.me()?.name" size="lg" /><app-link state="off" [long]="true" /><span class="cx-dest"><app-i m="mail" [s]="20" /></span></div>
             @if (data()!.systems.length) {
               <p class="cx-line">Mail and meetings with customers land on their records</p>
-              @if (gmail()) {<p class="cx-note"><crm-i m="repeats" [s]="14" />A gmail.com address connects for 7 days at a time</p>}
+              @if (gmail()) {<p class="cx-note"><app-i m="repeats" [s]="14" />A gmail.com address connects for 7 days at a time</p>}
               <div class="cx-go">@for (k of data()!.systems; track k) {<button type="button" class="btn" [class.primary]="$first" (click)="go(k, 'personal')">{{ data()!.systems.length > 1 ? connectTo(k) : 'Connect my mailbox' }}</button>}</div>
             } @else if (api.admin()) {
               <p class="cx-line">First, connect the CRM to your company’s Google or Microsoft&nbsp;365</p>
               <div class="cx-go"><a class="btn primary" routerLink="/setup/connections">Set up mail</a>@if (data()!.sealing) {<button type="button" class="btn quiet" (click)="practice()">Try a practice mailbox</button>}</div>
             } @else {
               <p class="cx-line">The CRM isn’t connected to Google or Microsoft&nbsp;365 yet</p>
-              <div class="cx-go">@if (data()!.mail_asked_at; as at) {<span class="cx-ok" role="status"><crm-i m="done" [s]="14" [b]="true" />Your Admins were asked · {{ since(at) }}</span>} @else {<button type="button" class="btn primary" (click)="ask()">Ask an Admin</button>}</div>
+              <div class="cx-go">@if (data()!.mail_asked_at; as at) {<span class="cx-ok" role="status"><app-i m="done" [s]="14" [b]="true" />Your Admins were asked · {{ since(at) }}</span>} @else {<button type="button" class="btn primary" (click)="ask()">Ask an Admin</button>}</div>
             }
           </section>
         }
@@ -285,26 +286,26 @@ abstract class Page {
         </section>
         @if (myCapture(); as m) {
           <section class="card cx-card" [attr.aria-label]="t('capture.mine', 'Never captured for you')">
-            <h2 class="cx-h">{{ t('capture.mine', 'Never captured for you') }}<crm-info [text]="t('capture.mine_about', 'Your own rules, beside the company’s. They keep out what comes next; what is kept already stays until you take it out as not sales.')" /></h2>
+            <h2 class="cx-h">{{ t('capture.mine', 'Never captured for you') }}<app-info [text]="t('capture.mine_about', 'Your own rules, beside the company’s. They keep out what comes next; what is kept already stays until you take it out as not sales.')" /></h2>
             <div class="cp-mine">
-              <h3>{{ t('capture.my_addresses', 'Your other addresses') }}<crm-info [text]="t('capture.my_addresses_about', 'Mail between these and the company is internal, so it is never kept: a personal address you forward from, say.')" /></h3>
-              <crm-chips [items]="m.addresses" m="mail" [add]="t('capture.add_address', 'Address')" example="you@home.example" [label]="t('capture.my_addresses', 'Your other addresses')" [none]="t('capture.none_yet', 'None yet')" (changed)="saveMine({ addresses: $event })" />
+              <h3>{{ t('capture.my_addresses', 'Your other addresses') }}<app-info [text]="t('capture.my_addresses_about', 'Mail between these and the company is internal, so it is never kept: a personal address you forward from, say.')" /></h3>
+              <app-chips [items]="m.addresses" m="mail" [add]="t('capture.add_address', 'Address')" example="you@home.example" [label]="t('capture.my_addresses', 'Your other addresses')" [none]="t('capture.none_yet', 'None yet')" (changed)="saveMine({ addresses: $event })" />
               <h3>{{ t('capture.my_never', 'Never capture') }}</h3>
-              <crm-chips [items]="m.never" m="blocks" [add]="t('capture.add_never', 'Address or domain')" example="*@vendor.com" [label]="t('capture.my_never', 'Never capture')" [none]="t('capture.none_yet', 'None yet')" (changed)="saveMine({ never: $event })" />
+              <app-chips [items]="m.never" m="blocks" [add]="t('capture.add_never', 'Address or domain')" example="*@vendor.com" [label]="t('capture.my_never', 'Never capture')" [none]="t('capture.none_yet', 'None yet')" (changed)="saveMine({ never: $event })" />
               @if (m.company_never.length) {
-                <h3>{{ t('capture.company_never', 'Never, for everyone') }}<crm-info [text]="t('capture.company_never_about', 'Set by an Admin in Setup’s Activity capture.')" /></h3>
-                <crm-chips [items]="m.company_never" m="blocks" [may]="false" [add]="t('capture.add_never', 'Address or domain')" [label]="t('capture.company_never', 'Never, for everyone')" />
+                <h3>{{ t('capture.company_never', 'Never, for everyone') }}<app-info [text]="t('capture.company_never_about', 'Set by an Admin in Setup’s Activity capture.')" /></h3>
+                <app-chips [items]="m.company_never" m="blocks" [may]="false" [add]="t('capture.add_never', 'Address or domain')" [label]="t('capture.company_never', 'Never, for everyone')" />
               }
             </div>
           </section>
         }
         <ul class="card cx-keeps" aria-label="What is kept">
-          <li><crm-i m="promise" [s]="18" /><span>{{ t('capture.keeps_outside', 'Mail and meetings with people outside the company are kept') }}<span class="cx-sub">{{ t('capture.keeps_not', 'Mail among colleagues, automatic mail and what is never captured are not.') }}</span></span></li>
-          <li><crm-i m="promise" [s]="18" /><span>{{ t('capture.keeps_held', 'A stranger’s first mail waits 14 days for you to file it') }}<a class="cx-sub" routerLink="/unfiled">{{ t('unfiled.title', 'From outside') }}</a></span></li>
-          <li><crm-i m="promise" [s]="18" />A thread from your mailbox is yours to keep to yourself</li>
-          <li><crm-i m="promise" [s]="18" /><span>{{ t('connections.nothing_added', 'Nothing is added to mail you write, and nothing is tracked') }}<span class="cx-sub">{{ t('connections.unsubscribe_line', 'A sequence’s mail ends with one line: a link to unsubscribe.') }}</span></span></li>
+          <li><app-i m="promise" [s]="18" /><span>{{ t('capture.keeps_outside', 'Mail and meetings with people outside the company are kept') }}<span class="cx-sub">{{ t('capture.keeps_not', 'Mail among colleagues, automatic mail and what is never captured are not.') }}</span></span></li>
+          <li><app-i m="promise" [s]="18" /><span>{{ t('capture.keeps_held', 'A stranger’s first mail waits 14 days for you to file it') }}<a class="cx-sub" routerLink="/unfiled">{{ t('unfiled.title', 'From outside') }}</a></span></li>
+          <li><app-i m="promise" [s]="18" />A thread from your mailbox is yours to keep to yourself</li>
+          <li><app-i m="promise" [s]="18" /><span>{{ t('connections.nothing_added', 'Nothing is added to mail you write, and nothing is tracked') }}<span class="cx-sub">{{ t('connections.unsubscribe_line', 'A sequence’s mail ends with one line: a link to unsubscribe.') }}</span></span></li>
         </ul>
-        <a class="card cx-joined-link" routerLink="/joined"><crm-i m="chat" [s]="18" /><span class="grow">{{ t('connections.joined_link', 'Slack, Teams and Zoom') }}</span><crm-i m="go" [s]="14" [b]="true" /></a>
+        <a class="card cx-joined-link" routerLink="/joined"><app-i m="chat" [s]="18" /><span class="grow">{{ t('connections.joined_link', 'Slack, Teams and Zoom') }}</span><app-i m="go" [s]="14" [b]="true" /></a>
       </div>
     }
   `,
@@ -378,16 +379,16 @@ const joinedDoes: Record<string, () => string> = {
   template: `
     <header class="mp-head"><h1>{{ t('joined.title', 'Connections') }}</h1></header>
     @if (failed(); as text) {
-      <div class="card"><crm-state m="failed" tone="bad" [line]="text"><button type="button" class="btn" (click)="load()"><crm-i m="refresh" [s]="18" />{{ t('common.try_again', 'Try again') }}</button></crm-state></div>
+      <div class="card"><app-state m="failed" tone="bad" [line]="text"><button type="button" class="btn" (click)="load()"><app-i m="refresh" [s]="18" />{{ t('common.try_again', 'Try again') }}</button></app-state></div>
     } @else if (!data()) {
       <div class="card mp-bone" role="status" aria-label="Loading">@for (w of [40, 64]; track w) {<span class="skel" [style.width.%]="w"></span>}</div>
     } @else {
       <ul class="card cx-joined" [attr.aria-label]="t('joined.title', 'Connections')">
         @for (j of data()!.joined; track j.kind) {
           <li>
-            <crm-link [state]="j.state === 'working' ? 'ok' : j.state === 'failing' ? 'broken' : 'off'" />
+            <app-link [state]="j.state === 'working' ? 'ok' : j.state === 'failing' ? 'broken' : 'off'" />
             <span class="cx-who"><b>{{ systemName(j.kind) }}</b><span class="meta">{{ does(j.kind) }}</span></span>
-            @if (j.state === 'working') {<span class="cx-ok"><crm-i m="done" [s]="14" [b]="true" />{{ t('joined.working', 'Working') }}</span>}
+            @if (j.state === 'working') {<span class="cx-ok"><app-i m="done" [s]="14" [b]="true" />{{ t('joined.working', 'Working') }}</span>}
             @else if (j.state === 'failing') {<span class="cx-bad">{{ t('joined.failing', 'Failing') }}</span>}
             @else {<span class="meta">{{ t('joined.off', 'Not set up') }}</span>}
           </li>
@@ -398,9 +399,9 @@ const joinedDoes: Record<string, () => string> = {
           <p>{{ t('joined.yours', 'You are an Admin: these are yours to set up.') }}</p>
           <a class="btn primary" routerLink="/setup/connections">{{ t('joined.setup', 'Set up in Connections') }}</a>
         } @else {
-          <p class="cx-admins"><span class="avs">@for (a of data()!.admins.slice(0, 4); track a) {<crm-face [name]="a" size="sm" />}</span>
+          <p class="cx-admins"><span class="avs">@for (a of data()!.admins.slice(0, 4); track a) {<app-face [name]="a" size="sm" />}</span>
             <span>{{ t('joined.admins', '{n, plural, one {Your Admin, {names}, sets these up in Setup.} other {Your Admins, {names}, set these up in Setup.}}', { n: data()!.admins.length, names: data()!.admins.join(', ') }) }}</span></p>
-          @if (data()!.chat_asked_at; as at) {<span class="cx-ok" role="status"><crm-i m="done" [s]="14" [b]="true" />{{ t('joined.asked', 'Your Admins were asked · {when}', { when: since(at) }) }}</span>}
+          @if (data()!.chat_asked_at; as at) {<span class="cx-ok" role="status"><app-i m="done" [s]="14" [b]="true" />{{ t('joined.asked', 'Your Admins were asked · {when}', { when: since(at) }) }}</span>}
           @else {<button type="button" class="btn primary" (click)="ask()">{{ t('mail.ask', 'Ask an Admin') }}</button>}
         }
       </section>
@@ -442,18 +443,18 @@ type Step = { key: string; title: string; done: boolean };
  * advises: while Zoom doesn't answer, the card's own state says why, and nothing is shown here.
  */
 @Component({
-  selector: 'crm-zoom-hosts',
+  selector: 'app-zoom-hosts',
   imports: [Face, Glyph, Info],
   host: { class: 'zh', '[hidden]': '!shown().length' },
   template: `
     @if (data(); as d) {@if (shown().length) {
-      <h3 class="zh-h">{{ t('zoom.hosts', 'Who hosts') }}<crm-info [text]="t('zoom.hosts_about', 'Zoom hosts a person’s meetings as the user in the company’s account with their address. Anyone else is linked here to one of its users: their meeting links are made for that user.')" />
+      <h3 class="zh-h">{{ t('zoom.hosts', 'Who hosts') }}<app-info [text]="t('zoom.hosts_about', 'Zoom hosts a person’s meetings as the user in the company’s account with their address. Anyone else is linked here to one of its users: their meeting links are made for that user.')" />
         <span class="meta">{{ t('zoom.hosted', '{n} of {all} hosted', { n: d.people.length - unhosted(), all: d.people.length }) }}</span></h3>
       <ul class="zh-l" [attr.aria-label]="t('zoom.hosts', 'Who hosts')">
         @for (p of shown(); track p.id) {
-          <li [attr.aria-label]="p.name"><crm-face [name]="p.name" size="sm" /><span class="cx-who"><b>{{ p.name }}</b><span class="meta">{{ p.host ? t('zoom.hosted_as', 'Hosted as {email}', { email: p.host }) : t('zoom.no_host', 'Zoom can’t host their meetings') }}</span></span>
+          <li [attr.aria-label]="p.name"><app-face [name]="p.name" size="sm" /><span class="cx-who"><b>{{ p.name }}</b><span class="meta">{{ p.host ? t('zoom.hosted_as', 'Hosted as {email}', { email: p.host }) : t('zoom.no_host', 'Zoom can’t host their meetings') }}</span></span>
             @if (!p.host && d.users.length === 1) {<button type="button" class="btn sm" [class.primary]="!calm()" (click)="link(p.id, d.users[0].email)">{{ t('zoom.host_as', 'Host as {email}', { email: d.users[0].email }) }}</button>}
-            @else {<label class="chip pickc"><select [attr.aria-label]="t('zoom.user_for', 'Zoom user for {name}', { name: p.name })" (change)="link(p.id, $any($event.target).value)"><option value="">{{ t('zoom.none', 'No Zoom user') }}</option>@for (u of d.users; track u.email) {<option [value]="u.email" [selected]="u.email === p.host">{{ u.email }}</option>}</select><crm-i m="opens" [s]="12" [b]="true" /></label>}
+            @else {<label class="chip pickc"><select [attr.aria-label]="t('zoom.user_for', 'Zoom user for {name}', { name: p.name })" (change)="link(p.id, $any($event.target).value)"><option value="">{{ t('zoom.none', 'No Zoom user') }}</option>@for (u of d.users; track u.email) {<option [value]="u.email" [selected]="u.email === p.host">{{ u.email }}</option>}</select><app-i m="opens" [s]="12" [b]="true" /></label>}
           </li>
         }
       </ul>
@@ -500,30 +501,30 @@ export class ZoomHosts {
   host: { '(click)': 'press($event)', '(drop)': 'press($event)', '(change)': 'press($event)' },
   imports: [AgentLine, Dialog, Face, Glyph, Info, Late, LinkMark, Mailbox, RouterLink, SlackRooms, State, Stretch, ZoomHosts],
   template: `
-    <header class="su-head"><h1>Connections</h1><crm-info text="Mail, calendars, chat and meetings come through apps your company makes at Google or Microsoft, Slack and Zoom, so nothing passes through anyone else. An Admin sets each up once; then each person connects their own mailbox." /></header>
+    <header class="su-head"><h1>Connections</h1><app-info text="Mail, calendars, chat and meetings come through apps your company makes at Google or Microsoft, Slack and Zoom, so nothing passes through anyone else. An Admin sets each up once; then each person connects their own mailbox." /></header>
     @if (failed(); as text) {
-      <div class="card"><crm-state m="failed" tone="bad" [line]="text"><button type="button" class="btn" (click)="load()"><crm-i m="refresh" [s]="18" />Try again</button></crm-state></div>
+      <div class="card"><app-state m="failed" tone="bad" [line]="text"><button type="button" class="btn" (click)="load()"><app-i m="refresh" [s]="18" />Try again</button></app-state></div>
     } @else if (!data()) {
       <div class="cx-cards" role="status" aria-label="Loading">@for (b of [1, 2, 3]; track b) {<div class="card cx-card mp-bone"><span class="skel" style="width:46%"></span><span class="skel" style="width:70%"></span></div>}</div>
     } @else {
       @let d = data()!;
-      @if (said() && !guide() && !saidIn()) {<p class="card cx-said" role="alert"><crm-i m="late" [s]="18" />{{ said() }}</p>}
+      @if (said() && !guide() && !saidIn()) {<p class="card cx-said" role="alert"><app-i m="late" [s]="18" />{{ said() }}</p>}
       @if (!d.sealing) {
         <section class="card cx-nokey" aria-label="No key yet">
-          <span class="cx-keypic" aria-hidden="true"><crm-i m="internal" [s]="24" /></span>
-          <div><h2>Nothing can be connected until this CRM has its key<crm-info text="Every token and secret is sealed before it is stored, with a key that is never in the data folder, so a backup holds no secret." /></h2>
+          <span class="cx-keypic" aria-hidden="true"><app-i m="internal" [s]="24" /></span>
+          <div><h2>Nothing can be connected until this CRM has its key<app-info text="Every token and secret is sealed before it is stored, with a key that is never in the data folder, so a backup holds no secret." /></h2>
             <p class="meta">Set CRM_SEAL_KEY where the CRM starts, and keep a copy. Without it, every connection must be made again.</p>
-            <div class="cx-copy"><code>export CRM_SEAL_KEY="$(openssl rand -hex 32)"</code><button type="button" class="btn sm" (click)="copy(keyLine)"><crm-i m="copy" [s]="16" />Copy</button></div></div>
+            <div class="cx-copy"><code>export CRM_SEAL_KEY="$(openssl rand -hex 32)"</code><button type="button" class="btn sm" (click)="copy(keyLine)"><app-i m="copy" [s]="16" />Copy</button></div></div>
         </section>
       }
       <div class="cx-cards">
         @for (a of mailApps(); track a.kind) {
           <section class="card cx-card cx-sys" [id]="'cx-' + a.kind" [class.on]="guide() === a.kind" [attr.aria-label]="systemName(a.kind)">
-            <div class="cx-box"><span class="cx-pair" aria-hidden="true"><crm-i [m]="kindOf[a.kind]" [s]="18" /><crm-link [state]="appLink(a)" /></span><div class="cx-who"><b>{{ systemName(a.kind) }}<crm-info [text]="'Mail and calendar, through your company’s own app at ' + systemName(a.kind) + ', made once.'" /></b><span class="meta">Mail and calendar</span></div><span class="grow"></span>
+            <div class="cx-box"><span class="cx-pair" aria-hidden="true"><app-i [m]="kindOf[a.kind]" [s]="18" /><app-link [state]="appLink(a)" /></span><div class="cx-who"><b>{{ systemName(a.kind) }}<app-info [text]="'Mail and calendar, through your company’s own app at ' + systemName(a.kind) + ', made once.'" /></b><span class="meta">Mail and calendar</span></div><span class="grow"></span>
               @switch (appLink(a)) {
-                @case ('ok') {<span class="cx-ok"><crm-i m="done" [s]="14" [b]="true" />Working</span>}
-                @case ('you') {<span class="cx-you"><crm-face [name]="api.me()?.name" [yours]="true" />Test it</span>}
-                @case ('broken') {<crm-late>Failing</crm-late>}
+                @case ('ok') {<span class="cx-ok"><app-i m="done" [s]="14" [b]="true" />Working</span>}
+                @case ('you') {<span class="cx-you"><app-face [name]="api.me()?.name" [yours]="true" />Test it</span>}
+                @case ('broken') {<app-late>Failing</app-late>}
                 @default {<span class="meta">{{ d.sealing ? 'Not set up' : 'Waits for the key' }}</span>}
               }
             </div>
@@ -531,74 +532,74 @@ export class ZoomHosts {
               @if (a.state !== 'failing' && a.tested_as) {<span>Tested as <b>{{ a.tested_as }}</b> {{ when(a.tested_at!) }}</span>}
               @if (boxes(a.kind); as n) {<span>{{ plural(n, 'mailbox', 'mailboxes') }}</span>}
             </p>
-            @if (said() && saidIn() === 'cx-' + a.kind) {<p class="cx-said" role="alert"><crm-i m="late" [s]="18" />{{ said() }}</p>}
+            @if (said() && saidIn() === 'cx-' + a.kind) {<p class="cx-said" role="alert"><app-i m="late" [s]="18" />{{ said() }}</p>}
             <div class="cx-acts">
               @if (a.client_id && guide() !== a.kind) {<button type="button" class="btn sm" [class.primary]="nextTest() === a && !guide() && d.sealing" [disabled]="!d.sealing" (click)="go(a.kind, 'test')">Test</button>}
-              @if (appLink(a) === 'ok' && clientPage(a); as href) {<a class="btn quiet sm" [href]="href" target="_blank" rel="noopener noreferrer" [title]="t('google.undo_about', 'Its client at Google Cloud: delete it there and every mailbox stops. Each one disconnects under Mailboxes too.')"><crm-i m="out" [s]="16" />{{ t('google.undo', 'Undo at Google') }}</a>}
+              @if (appLink(a) === 'ok' && clientPage(a); as href) {<a class="btn quiet sm" [href]="href" target="_blank" rel="noopener noreferrer" [title]="t('google.undo_about', 'Its client at Google Cloud: delete it there and every mailbox stops. Each one disconnects under Mailboxes too.')"><app-i m="out" [s]="16" />{{ t('google.undo', 'Undo at Google') }}</a>}
               <span class="grow"></span>
-              @if (appLink(a) !== 'ok') {<crm-agent-line [for]="a.kind" [disabled]="!d.sealing" />}
+              @if (appLink(a) !== 'ok') {<app-agent-line [for]="a.kind" [disabled]="!d.sealing" />}
               <button type="button" class="btn sm" [class.primary]="first(a) && !guide()" [disabled]="!d.sealing" [title]="d.sealing ? '' : 'Waits for the key'" [attr.aria-expanded]="guide() === a.kind" (click)="guide.set(guide() === a.kind ? '' : a.kind)">{{ a.client_id ? 'How it is set up' : 'Set up' }}</button>
             </div>
           </section>
         }
         <section class="card cx-card cx-sys" id="cx-support" aria-label="Support inbox">
-          <div class="cx-box"><span class="cx-pair" aria-hidden="true"><crm-i m="case" [s]="18" /><crm-link [state]="support().length ? (supportBroken() ? 'broken' : 'ok') : 'off'" /></span><div class="cx-who"><b>Support inbox<crm-info text="An address your customers write to: each new mail opens a case, and replies stay in its thread." /></b><span class="meta">Mail that becomes cases</span></div><span class="grow"></span>
-            @if (support().length) {@if (supportBroken()) {<crm-late>Failing</crm-late>} @else {<span class="cx-ok"><crm-i m="done" [s]="14" [b]="true" />Working</span>}} @else {<span class="meta">{{ d.sealing ? 'Not connected yet' : 'Waits for the key' }}</span>}</div>
+          <div class="cx-box"><span class="cx-pair" aria-hidden="true"><app-i m="case" [s]="18" /><app-link [state]="support().length ? (supportBroken() ? 'broken' : 'ok') : 'off'" /></span><div class="cx-who"><b>Support inbox<app-info text="An address your customers write to: each new mail opens a case, and replies stay in its thread." /></b><span class="meta">Mail that becomes cases</span></div><span class="grow"></span>
+            @if (support().length) {@if (supportBroken()) {<app-late>Failing</app-late>} @else {<span class="cx-ok"><app-i m="done" [s]="14" [b]="true" />Working</span>}} @else {<span class="meta">{{ d.sealing ? 'Not connected yet' : 'Waits for the key' }}</span>}</div>
           @if (supportBoxes().length) {
-            <ul class="cx-sup" aria-label="Support mailboxes">@for (m of supportBoxes(); track m.id) {<li><a routerLink="/setup/mail" [attr.aria-label]="m.address + ', its settings'"><span class="cx-who"><b>{{ m.address }}</b><span class="meta">{{ m.team_id ? 'Cases go to ' + teamName(m.team_id) : 'Cases go to no team' }}</span></span><crm-i m="go" [s]="14" [b]="true" /></a></li>}</ul>
+            <ul class="cx-sup" aria-label="Support mailboxes">@for (m of supportBoxes(); track m.id) {<li><a routerLink="/setup/mail" [attr.aria-label]="m.address + ', its settings'"><span class="cx-who"><b>{{ m.address }}</b><span class="meta">{{ m.team_id ? 'Cases go to ' + teamName(m.team_id) : 'Cases go to no team' }}</span></span><app-i m="go" [s]="14" [b]="true" /></a></li>}</ul>
           }
           <div class="cx-acts"><span class="grow"></span>
-            @if (d.systems.length) {<button type="button" class="btn sm" (click)="adding.set(true)"><crm-i m="add" [s]="16" />{{ support().length ? 'Connect another support mailbox' : 'Connect a support mailbox' }}</button>}
+            @if (d.systems.length) {<button type="button" class="btn sm" (click)="adding.set(true)"><app-i m="add" [s]="16" />{{ support().length ? 'Connect another support mailbox' : 'Connect a support mailbox' }}</button>}
             @else {<a class="btn quiet sm" routerLink="/setup/mail">Support mail settings</a>}
           </div>
         </section>
         @for (a of chatApps(); track a.kind) {
           @let c = joined(a.kind);
           <section class="card cx-card cx-sys" [id]="'cx-' + a.kind" [class.on]="guide() === a.kind" [class.wide]="reads(a) || updating(a)" [attr.aria-label]="systemName(a.kind)">
-            <div class="cx-box"><span class="cx-pair" aria-hidden="true"><crm-i [m]="kindOf[a.kind]" [s]="18" /><crm-link [state]="appLink(a)" /></span><div class="cx-who"><b>{{ systemName(a.kind) }}<crm-info [text]="(a.kind === 'slack' ? 'Messages and /crm in Slack' : 'Meeting links, and who came') + ', through your company’s own app at ' + systemName(a.kind) + ', made once.'" /></b><span class="meta">{{ a.kind === 'slack' ? 'Messages and /crm' : 'Meetings' }}</span></div><span class="grow"></span>
+            <div class="cx-box"><span class="cx-pair" aria-hidden="true"><app-i [m]="kindOf[a.kind]" [s]="18" /><app-link [state]="appLink(a)" /></span><div class="cx-who"><b>{{ systemName(a.kind) }}<app-info [text]="(a.kind === 'slack' ? 'Messages and /crm in Slack' : 'Meeting links, and who came') + ', through your company’s own app at ' + systemName(a.kind) + ', made once.'" /></b><span class="meta">{{ a.kind === 'slack' ? 'Messages and /crm' : 'Meetings' }}</span></div><span class="grow"></span>
               @switch (appLink(a)) {
-                @case ('ok') {<span class="cx-ok"><crm-i m="done" [s]="14" [b]="true" />Working</span>}
-                @case ('you') {<span class="cx-you"><crm-face [name]="api.me()?.name" [yours]="true" />Test it</span>}
-                @case ('broken') {<crm-late>Failing</crm-late>}
+                @case ('ok') {<span class="cx-ok"><app-i m="done" [s]="14" [b]="true" />Working</span>}
+                @case ('you') {<span class="cx-you"><app-face [name]="api.me()?.name" [yours]="true" />Test it</span>}
+                @case ('broken') {<app-late>Failing</app-late>}
                 @default {<span class="meta">{{ d.sealing ? 'Not set up' : 'Waits for the key' }}</span>}
               }
             </div>
             @if (a.state !== 'failing' && a.tested_as) {<p class="cx-facts"><span>Tested as <b>{{ a.tested_as }}</b> {{ when(a.tested_at!) }}</span></p>}
-            @if (c?.error; as why) {@if (c!.state === 'connected') {<p class="cx-note"><crm-i m="info" [s]="14" />{{ why }}</p>} @else {<p class="cx-why"><crm-i m="late" [s]="14" [b]="true" />{{ why }}</p>}}
-            @for (f of c?.failures ?? []; track f.id) {<crm-stretch [failure]="f" [waiting]="waits(c!, f)" (retry)="retry($event)" />}
+            @if (c?.error; as why) {@if (c!.state === 'connected') {<p class="cx-note"><app-i m="info" [s]="14" />{{ why }}</p>} @else {<p class="cx-why"><app-i m="late" [s]="14" [b]="true" />{{ why }}</p>}}
+            @for (f of c?.failures ?? []; track f.id) {<app-stretch [failure]="f" [waiting]="waits(c!, f)" (retry)="retry($event)" />}
             @if (c && chips(a, c).length) {<p class="cx-tags" aria-label="Granted">@for (g of chips(a, c); track g) {<span>{{ g }}</span>}</p>}
             @if (updating(a)) {
               <!-- An app made before the CRM read conversations: the three steps that bring it up to date, then Test. -->
-              <p class="cx-note"><crm-i m="info" [s]="14" />{{ t('slack.update_app', 'Update the app to read conversations') }}</p>
+              <p class="cx-note"><app-i m="info" [s]="14" />{{ t('slack.update_app', 'Update the app to read conversations') }}</p>
               <ol class="cx-upd" [attr.aria-label]="t('slack.update_app', 'Update the app to read conversations')">
-                <li><span>{{ t('slack.update_copy', 'Copy the manifest') }}</span><button type="button" class="btn sm" [class.primary]="!guide() && !nextTest()" [attr.aria-label]="t('slack.copy_manifest', 'Copy manifest')" (click)="copy(a.manifest!)"><crm-i m="copy" [s]="16" />{{ t('common.copy', 'Copy') }}</button></li>
-                <li><span>{{ t('slack.update_paste', 'At Slack, on the app’s App Manifest page, paste it over what is there and press Save Changes') }}</span><a class="btn sm" [href]="slackPage(a, 'app-manifest') || 'https://api.slack.com/apps'" target="_blank" rel="noopener noreferrer"><crm-i m="out" [s]="16" />{{ t('slack.open', 'Open Slack') }}</a></li>
+                <li><span>{{ t('slack.update_copy', 'Copy the manifest') }}</span><button type="button" class="btn sm" [class.primary]="!guide() && !nextTest()" [attr.aria-label]="t('slack.copy_manifest', 'Copy manifest')" (click)="copy(a.manifest!)"><app-i m="copy" [s]="16" />{{ t('common.copy', 'Copy') }}</button></li>
+                <li><span>{{ t('slack.update_paste', 'At Slack, on the app’s App Manifest page, paste it over what is there and press Save Changes') }}</span><a class="btn sm" [href]="slackPage(a, 'app-manifest') || 'https://api.slack.com/apps'" target="_blank" rel="noopener noreferrer"><app-i m="out" [s]="16" />{{ t('slack.open', 'Open Slack') }}</a></li>
                 <li><span>{{ t('slack.update_reinstall', 'Press Reinstall to Workspace, then Allow') }}</span></li>
                 <li><span>{{ t('slack.update_test', 'Then test it here') }}</span><button type="button" class="btn sm" [disabled]="!d.sealing" (click)="test(a.kind)">{{ t('connections.test', 'Test') }}</button></li>
               </ol>
             }
-            @if (reads(a)) {<crm-slack-rooms [appName]="a.app_name" [calm]="!!guide() || !!nextTest()" />}
-            @if (a.kind === 'zoom' && appLink(a) === 'ok') {<crm-zoom-hosts [calm]="!!guide() || !!nextTest()" />}
-            @if (said() && saidIn() === 'cx-' + a.kind) {<p class="cx-said" role="alert"><crm-i m="late" [s]="18" />{{ said() }}</p>}
+            @if (reads(a)) {<app-slack-rooms [appName]="a.app_name" [calm]="!!guide() || !!nextTest()" />}
+            @if (a.kind === 'zoom' && appLink(a) === 'ok') {<app-zoom-hosts [calm]="!!guide() || !!nextTest()" />}
+            @if (said() && saidIn() === 'cx-' + a.kind) {<p class="cx-said" role="alert"><app-i m="late" [s]="18" />{{ said() }}</p>}
             <div class="cx-acts">
               @if (c?.state === 'reconnect') {<button type="button" class="btn sm" [class.primary]="!guide()" [disabled]="!d.sealing" (click)="guide.set(a.kind); change(a.kind)">Paste them again</button>}
               @else if (a.has_secret && guide() !== a.kind && !updating(a)) {<button type="button" class="btn sm" [class.primary]="nextTest() === a && !guide() && d.sealing" [disabled]="!d.sealing" (click)="test(a.kind)">Test</button>}
-              @if (a.kind === 'slack' && a.has_secret) {<a class="btn quiet sm" routerLink="/setup/alerts"><crm-i m="history" [s]="16" />{{ t('alerts.title', 'Alert log') }}</a>}
+              @if (a.kind === 'slack' && a.has_secret) {<a class="btn quiet sm" routerLink="/setup/alerts"><app-i m="history" [s]="16" />{{ t('alerts.title', 'Alert log') }}</a>}
               <span class="grow"></span>
               @if (c) {<button type="button" class="btn quiet sm" (click)="disconnect(c)">{{ t('connections.disconnect', 'Disconnect') }}</button>}
-              @if (appLink(a) !== 'ok') {<crm-agent-line [for]="a.kind" [disabled]="!d.sealing" />}
+              @if (appLink(a) !== 'ok') {<app-agent-line [for]="a.kind" [disabled]="!d.sealing" />}
               <button type="button" class="btn sm" [disabled]="!d.sealing" [title]="d.sealing ? '' : 'Waits for the key'" [attr.aria-expanded]="guide() === a.kind" (click)="guide.set(guide() === a.kind ? '' : a.kind)">{{ a.has_secret ? 'How it is set up' : 'Set up' }}</button>
             </div>
           </section>
         }
         @if (d.teams; as tm) {
           <section class="card cx-card cx-sys" id="cx-teams" [class.on]="guide() === 'teams'" aria-label="Microsoft Teams">
-            <div class="cx-box"><span class="cx-pair" aria-hidden="true"><crm-i m="chat" [s]="18" /><crm-link [state]="tm.channels.length ? 'ok' : 'off'" /></span><div class="cx-who"><b>Microsoft Teams<crm-info text="Flows post cards to a channel, through a workflow made in that channel." /></b><span class="meta">Cards in channels</span></div><span class="grow"></span>
-              @if (tm.channels.length) {<span class="cx-ok"><crm-i m="done" [s]="14" [b]="true" />Working</span>} @else {<span class="meta">{{ d.sealing ? 'Not set up' : 'Waits for the key' }}</span>}</div>
+            <div class="cx-box"><span class="cx-pair" aria-hidden="true"><app-i m="chat" [s]="18" /><app-link [state]="tm.channels.length ? 'ok' : 'off'" /></span><div class="cx-who"><b>Microsoft Teams<app-info text="Flows post cards to a channel, through a workflow made in that channel." /></b><span class="meta">Cards in channels</span></div><span class="grow"></span>
+              @if (tm.channels.length) {<span class="cx-ok"><app-i m="done" [s]="14" [b]="true" />Working</span>} @else {<span class="meta">{{ d.sealing ? 'Not set up' : 'Waits for the key' }}</span>}</div>
             @if (tm.channels.length) {<p class="cx-tags" aria-label="Channels">@for (ch of tm.channels.slice(0, 3); track ch.id) {<span>#{{ ch.name }}</span>}@if (tm.channels.length > 3) {<span>{{ plural(tm.channels.length - 3, 'more channel', 'more channels') }}</span>}</p>}
             <div class="cx-acts">
               <span class="grow"></span>
-              <crm-agent-line for="teams" [disabled]="!d.sealing" />
+              <app-agent-line for="teams" [disabled]="!d.sealing" />
               <button type="button" class="btn sm" [disabled]="!d.sealing" [title]="d.sealing ? '' : 'Waits for the key'" [attr.aria-expanded]="guide() === 'teams'" (click)="guide.set(guide() === 'teams' ? '' : 'teams')">{{ tm.channels.length ? 'Channels' : 'Set up' }}</button>
             </div>
           </section>
@@ -607,18 +608,18 @@ export class ZoomHosts {
 
       @if (guided(); as a) {
         <section class="card cx-guide" [attr.aria-label]="'Set up ' + systemName(a.kind)">
-          <header class="cx-gh"><h2>{{ systemName(a.kind) }}, step by step</h2><span class="grow"></span><button type="button" class="btn quiet sm icon" aria-label="Close" (click)="guide.set('')"><crm-i m="close" [s]="16" [b]="true" /></button></header>
+          <header class="cx-gh"><h2>{{ systemName(a.kind) }}, step by step</h2><span class="grow"></span><button type="button" class="btn quiet sm icon" aria-label="Close" (click)="guide.set('')"><app-i m="close" [s]="16" [b]="true" /></button></header>
           @switch (a.kind) {
-            @case ('google') {<p class="cx-note"><crm-i m="repeats" [s]="14" />Google Workspace addresses connect once. A personal gmail.com address must connect again every 7 days.</p>}
-            @case ('microsoft') {<p class="cx-note"><crm-i m="info" [s]="14" />Work accounts in your Microsoft 365 connect. Personal outlook.com accounts can’t.</p>}
-            @case ('zoom') {@if (a.state !== 'failing') {<p class="cx-note"><crm-i m="info" [s]="14" />Who came, recordings and transcripts need Zoom Pro or higher. Meeting links work on every plan.</p>}}
+            @case ('google') {<p class="cx-note"><app-i m="repeats" [s]="14" />Google Workspace addresses connect once. A personal gmail.com address must connect again every 7 days.</p>}
+            @case ('microsoft') {<p class="cx-note"><app-i m="info" [s]="14" />Work accounts in your Microsoft 365 connect. Personal outlook.com accounts can’t.</p>}
+            @case ('zoom') {@if (a.state !== 'failing') {<p class="cx-note"><app-i m="info" [s]="14" />Who came, recordings and transcripts need Zoom Pro or higher. Meeting links work on every plan.</p>}}
           }
           <ol class="cx-steps">
             @for (s of steps(a); track s.key; let i = $index) {
               <li [class.done]="s.done" [class.now]="i === at(a)" [class.bad]="s.key === 'test' && a.state === 'failing'">
-                <span class="cx-n">@if (s.key === 'test' && a.state === 'failing') {<crm-i m="late" [s]="16" [b]="true" />} @else if (s.done) {<crm-i m="done" [s]="14" [b]="true" />} @else if (i === at(a)) {<crm-face [name]="api.me()?.name" [yours]="true" />} @else {<i></i>}</span>
+                <span class="cx-n">@if (s.key === 'test' && a.state === 'failing') {<app-i m="late" [s]="16" [b]="true" />} @else if (s.done) {<app-i m="done" [s]="14" [b]="true" />} @else if (i === at(a)) {<app-face [name]="api.me()?.name" [yours]="true" />} @else {<i></i>}</span>
                 <div class="cx-step">
-                  @if (folded(s, i, a)) {<h3><button type="button" class="cx-unfold" [attr.aria-expanded]="false" (click)="unfold(s.key)">{{ s.title }}<crm-i m="opens" [s]="12" [b]="true" /></button></h3>}
+                  @if (folded(s, i, a)) {<h3><button type="button" class="cx-unfold" [attr.aria-expanded]="false" (click)="unfold(s.key)">{{ s.title }}<app-i m="opens" [s]="12" [b]="true" /></button></h3>}
                   @else {<h3>{{ s.title }}</h3>
                   @switch (s.key) {
                     @case ('make') {
@@ -626,15 +627,15 @@ export class ZoomHosts {
                         @for (h of how[a.kind]; track $index) {
                           <li><p>{{ h.say }}</p>
                             @if (h.fields) {<dl class="cx-fields">@for (f of h.fields; track f[0]) {<dt>{{ f[0] }}</dt><dd>{{ f[1] }}</dd>}</dl>}
-                            @if (h.open) {<div class="cx-go">@for (o of h.open; track o[1]) {<a class="btn sm" [href]="o[1]" target="_blank" rel="noopener noreferrer"><crm-i m="out" [s]="16" />{{ o[0] }}</a>}</div>}
+                            @if (h.open) {<div class="cx-go">@for (o of h.open; track o[1]) {<a class="btn sm" [href]="o[1]" target="_blank" rel="noopener noreferrer"><app-i m="out" [s]="16" />{{ o[0] }}</a>}</div>}
                             @switch (h.paste) {
-                              @case ('name') {<div class="cx-copy"><span class="meta">Name</span><code>{{ a.app_name }}</code><button type="button" class="btn sm" [attr.aria-label]="'Copy the name'" (click)="copy(a.app_name)"><crm-i m="copy" [s]="16" />Copy</button></div>}
-                              @case ('return') {<div class="cx-copy"><span class="meta">Return address</span><code>@for (p of pieces(a.return_address); track $index) {{{ p }}<wbr />}</code><button type="button" class="btn sm" [attr.aria-label]="'Copy the return address'" (click)="copy(a.return_address)"><crm-i m="copy" [s]="16" />Copy</button></div>}
-                              @case ('scopes') {<div class="cx-copy tall"><span class="meta">Permissions@if (a.kind === 'microsoft') {<crm-info [text]="'As ' + systemName(a.kind) + ' names them: ' + a.scopes.join(', ')" />}</span>
+                              @case ('name') {<div class="cx-copy"><span class="meta">Name</span><code>{{ a.app_name }}</code><button type="button" class="btn sm" [attr.aria-label]="'Copy the name'" (click)="copy(a.app_name)"><app-i m="copy" [s]="16" />Copy</button></div>}
+                              @case ('return') {<div class="cx-copy"><span class="meta">Return address</span><code>@for (p of pieces(a.return_address); track $index) {{{ p }}<wbr />}</code><button type="button" class="btn sm" [attr.aria-label]="'Copy the return address'" (click)="copy(a.return_address)"><app-i m="copy" [s]="16" />Copy</button></div>}
+                              @case ('scopes') {<div class="cx-copy tall"><span class="meta">Permissions@if (a.kind === 'microsoft') {<app-info [text]="'As ' + systemName(a.kind) + ' names them: ' + a.scopes.join(', ')" />}</span>
                                 @if (a.kind !== 'microsoft') {<span class="cx-scopes named" aria-label="Permissions">@for (x of scoped(a.scopes); track x[1]) {<span class="chip">{{ x[0] }}<code>{{ x[1] }}</code></span>}</span>}
-                                @else {<span class="cx-scopes" aria-label="Permissions">@for (g of granted(a.scopes); track g) {<span class="chip">{{ g }}</span>}</span>}<button type="button" class="btn sm" (click)="copy(a.scopes.join(a.kind === 'google' ? ', ' : ' '))"><crm-i m="copy" [s]="16" />Copy all</button></div>}
+                                @else {<span class="cx-scopes" aria-label="Permissions">@for (g of granted(a.scopes); track g) {<span class="chip">{{ g }}</span>}</span>}<button type="button" class="btn sm" (click)="copy(a.scopes.join(a.kind === 'google' ? ', ' : ' '))"><app-i m="copy" [s]="16" />Copy all</button></div>}
                               @case ('manifest') {
-                                <div class="cx-copy"><span class="meta">Manifest<crm-info [text]="'The app’s name, its permissions, /crm and where Slack sends events: ' + returnOf(a.manifest!)" /></span><code><crm-i m="doc" [s]="14" /> manifest.json</code><button type="button" class="btn sm" [class.primary]="i === at(a)" aria-label="Copy manifest" (click)="copy(a.manifest!)"><crm-i m="copy" [s]="16" />Copy</button></div>
+                                <div class="cx-copy"><span class="meta">Manifest<app-info [text]="'The app’s name, its permissions, /crm and where Slack sends events: ' + returnOf(a.manifest!)" /></span><code><app-i m="doc" [s]="14" /> manifest.json</code><button type="button" class="btn sm" [class.primary]="i === at(a)" aria-label="Copy manifest" (click)="copy(a.manifest!)"><app-i m="copy" [s]="16" />Copy</button></div>
                               }
                             }
                           </li>
@@ -644,15 +645,15 @@ export class ZoomHosts {
                     @case ('secrets') {
                       <p class="meta">{{ t('slack.secrets_how', 'Each is on a page of its own at Slack, beside its Copy. Open it in a tab beside this one, press Copy there, and paste it here.') }}</p>
                       @if (a.has_secret && changing() !== a.kind) {
-                        <div class="cx-kept"><span class="cx-seal"><crm-i m="internal" [s]="14" />Bot User OAuth Token</span><span class="cx-seal"><crm-i m="internal" [s]="14" />Signing Secret</span><span class="meta">Kept, sealed</span><span class="grow"></span><button type="button" class="btn sm" [class.quiet]="i !== at(a)" [class.primary]="i === at(a)" (click)="change(a.kind)">Change</button></div>
+                        <div class="cx-kept"><span class="cx-seal"><app-i m="internal" [s]="14" />Bot User OAuth Token</span><span class="cx-seal"><app-i m="internal" [s]="14" />Signing Secret</span><span class="meta">Kept, sealed</span><span class="grow"></span><button type="button" class="btn sm" [class.quiet]="i !== at(a)" [class.primary]="i === at(a)" (click)="change(a.kind)">Change</button></div>
                       } @else {
                       <form class="cx-ids" (submit)="$event.preventDefault(); saveSecrets('slack', { client_id: ai.value, bot_token: bt.value, signing_secret: ss.value }, bt, ss)">
-                        <div class="field"><div class="cx-lh"><label for="cx-ai">{{ t('slack.app_id', 'App ID') }}</label><crm-info [text]="t('slack.app_id_about', 'On the app’s Basic Information page at Slack. The address of any of the app’s pages has it too: paste that, and the links below open the pages with each secret.')" /></div>
-                          <input id="cx-ai" #ai [value]="a.client_id" autocomplete="off" spellcheck="false" [placeholder]="t('slack.app_id_hint', 'A0… or the app’s address at Slack')" [attr.aria-invalid]="!!errors()['client_id']" (input)="appTyped.set(ai.value)" />@if (errors()['client_id']; as e) {<p class="field-error" role="alert"><crm-i m="late" [s]="14" [b]="true" />{{ e }}</p>}</div>
-                        <div class="field"><div class="cx-lh"><label for="cx-bt">Bot User OAuth Token</label>@if (slackPage(a, 'install-on-team'); as href) {<a class="cx-open" [href]="href" target="_blank" rel="noopener noreferrer"><crm-i m="out" [s]="14" />{{ t('slack.open_install', 'Open Install App') }}</a>}</div>
-                          <input id="cx-bt" #bt type="password" autocomplete="off" spellcheck="false" [attr.aria-invalid]="!!errors()['bot_token']" [placeholder]="a.has_secret ? 'Kept, sealed' : 'xoxb-…'" (paste)="forget()" />@if (errors()['bot_token']; as e) {<p class="field-error" role="alert"><crm-i m="late" [s]="14" [b]="true" />{{ e }}</p>}</div>
-                        <div class="field"><div class="cx-lh"><label for="cx-ss">Signing Secret</label>@if (slackPage(a, 'general'); as href) {<a class="cx-open" [href]="href" target="_blank" rel="noopener noreferrer"><crm-i m="out" [s]="14" />{{ t('slack.open_basic', 'Open Basic Information') }}</a>}</div>
-                          <input id="cx-ss" #ss type="password" autocomplete="off" spellcheck="false" [attr.aria-invalid]="!!errors()['signing_secret']" [placeholder]="a.has_secret ? 'Kept, sealed' : ''" (paste)="forget()" />@if (errors()['signing_secret']; as e) {<p class="field-error" role="alert"><crm-i m="late" [s]="14" [b]="true" />{{ e }}</p>}</div>
+                        <div class="field"><div class="cx-lh"><label for="cx-ai">{{ t('slack.app_id', 'App ID') }}</label><app-info [text]="t('slack.app_id_about', 'On the app’s Basic Information page at Slack. The address of any of the app’s pages has it too: paste that, and the links below open the pages with each secret.')" /></div>
+                          <input id="cx-ai" #ai [value]="a.client_id" autocomplete="off" spellcheck="false" [placeholder]="t('slack.app_id_hint', 'A0… or the app’s address at Slack')" [attr.aria-invalid]="!!errors()['client_id']" (input)="appTyped.set(ai.value)" />@if (errors()['client_id']; as e) {<p class="field-error" role="alert"><app-i m="late" [s]="14" [b]="true" />{{ e }}</p>}</div>
+                        <div class="field"><div class="cx-lh"><label for="cx-bt">Bot User OAuth Token</label>@if (slackPage(a, 'install-on-team'); as href) {<a class="cx-open" [href]="href" target="_blank" rel="noopener noreferrer"><app-i m="out" [s]="14" />{{ t('slack.open_install', 'Open Install App') }}</a>}</div>
+                          <input id="cx-bt" #bt type="password" autocomplete="off" spellcheck="false" [attr.aria-invalid]="!!errors()['bot_token']" [placeholder]="a.has_secret ? 'Kept, sealed' : 'xoxb-…'" (paste)="forget()" />@if (errors()['bot_token']; as e) {<p class="field-error" role="alert"><app-i m="late" [s]="14" [b]="true" />{{ e }}</p>}</div>
+                        <div class="field"><div class="cx-lh"><label for="cx-ss">Signing Secret</label>@if (slackPage(a, 'general'); as href) {<a class="cx-open" [href]="href" target="_blank" rel="noopener noreferrer"><app-i m="out" [s]="14" />{{ t('slack.open_basic', 'Open Basic Information') }}</a>}</div>
+                          <input id="cx-ss" #ss type="password" autocomplete="off" spellcheck="false" [attr.aria-invalid]="!!errors()['signing_secret']" [placeholder]="a.has_secret ? 'Kept, sealed' : ''" (paste)="forget()" />@if (errors()['signing_secret']; as e) {<p class="field-error" role="alert"><app-i m="late" [s]="14" [b]="true" />{{ e }}</p>}</div>
                         <button class="btn" [class.primary]="i === at(a)">Save and test</button>
                       </form>
                       }
@@ -660,51 +661,51 @@ export class ZoomHosts {
                     @case ('zoomids') {
                       <p class="meta">{{ a.notes[1] }}</p>
                       @if (a.has_secret && changing() !== a.kind) {
-                        <div class="cx-kept"><span class="cx-seal">Account ID <b>{{ tail(a.tenant) }}</b></span><span class="cx-seal">Client ID <b>{{ tail(a.client_id) }}</b></span><span class="cx-seal"><crm-i m="internal" [s]="14" />Client Secret</span><span class="meta">Kept, sealed</span><span class="grow"></span><button type="button" class="btn sm" [class.quiet]="i !== at(a)" [class.primary]="i === at(a)" (click)="change(a.kind)">Change</button></div>
+                        <div class="cx-kept"><span class="cx-seal">Account ID <b>{{ tail(a.tenant) }}</b></span><span class="cx-seal">Client ID <b>{{ tail(a.client_id) }}</b></span><span class="cx-seal"><app-i m="internal" [s]="14" />Client Secret</span><span class="meta">Kept, sealed</span><span class="grow"></span><button type="button" class="btn sm" [class.quiet]="i !== at(a)" [class.primary]="i === at(a)" (click)="change(a.kind)">Change</button></div>
                       } @else {
                       <form class="cx-ids" (submit)="$event.preventDefault(); saveSecrets('zoom', { account_id: za.value, client_id: zc.value, client_secret: zs.value }, zs)">
-                        <div class="field"><label for="cx-za">Account ID</label><input id="cx-za" #za [value]="a.tenant ?? ''" autocomplete="off" spellcheck="false" [attr.aria-invalid]="!!errors()['account_id']" />@if (errors()['account_id']; as e) {<p class="field-error" role="alert"><crm-i m="late" [s]="14" [b]="true" />{{ e }}</p>}</div>
-                        <div class="field"><label for="cx-zc">Client ID</label><input id="cx-zc" #zc [value]="a.client_id" autocomplete="off" spellcheck="false" [attr.aria-invalid]="!!errors()['client_id']" />@if (errors()['client_id']; as e) {<p class="field-error" role="alert"><crm-i m="late" [s]="14" [b]="true" />{{ e }}</p>}</div>
-                        <div class="field"><label for="cx-zs">Client Secret</label><input id="cx-zs" #zs type="password" autocomplete="off" spellcheck="false" [attr.aria-invalid]="!!errors()['client_secret']" [placeholder]="a.has_secret ? 'Kept, sealed' : ''" (paste)="forget()" />@if (errors()['client_secret']; as e) {<p class="field-error" role="alert"><crm-i m="late" [s]="14" [b]="true" />{{ e }}</p>}</div>
+                        <div class="field"><label for="cx-za">Account ID</label><input id="cx-za" #za [value]="a.tenant ?? ''" autocomplete="off" spellcheck="false" [attr.aria-invalid]="!!errors()['account_id']" />@if (errors()['account_id']; as e) {<p class="field-error" role="alert"><app-i m="late" [s]="14" [b]="true" />{{ e }}</p>}</div>
+                        <div class="field"><label for="cx-zc">Client ID</label><input id="cx-zc" #zc [value]="a.client_id" autocomplete="off" spellcheck="false" [attr.aria-invalid]="!!errors()['client_id']" />@if (errors()['client_id']; as e) {<p class="field-error" role="alert"><app-i m="late" [s]="14" [b]="true" />{{ e }}</p>}</div>
+                        <div class="field"><label for="cx-zs">Client Secret</label><input id="cx-zs" #zs type="password" autocomplete="off" spellcheck="false" [attr.aria-invalid]="!!errors()['client_secret']" [placeholder]="a.has_secret ? 'Kept, sealed' : ''" (paste)="forget()" />@if (errors()['client_secret']; as e) {<p class="field-error" role="alert"><app-i m="late" [s]="14" [b]="true" />{{ e }}</p>}</div>
                         <button class="btn" [class.primary]="i === at(a)">Save and test</button>
                       </form>
                       }
                     }
                     @case ('file') {
                       <label class="cx-drop" [class.over]="over()" (dragover)="$event.preventDefault(); over.set(true)" (dragleave)="over.set(false)" (drop)="$event.preventDefault(); over.set(false); file($event.dataTransfer?.files?.[0])">
-                        <crm-i m="doc" [s]="20" /><span>@if (a.client_id) {<b>{{ a.client_id }}</b>} @else {<b>Drop the client file Google gave you</b>}<span class="meta">{{ a.client_id ? 'Drop another to change it' : 'or choose it in Downloads: client_secret_….json' }}</span></span>
+                        <app-i m="doc" [s]="20" /><span>@if (a.client_id) {<b>{{ a.client_id }}</b>} @else {<b>Drop the client file Google gave you</b>}<span class="meta">{{ a.client_id ? 'Drop another to change it' : 'or choose it in Downloads: client_secret_….json' }}</span></span>
                         <input type="file" accept="application/json,.json" aria-label="The client file" [attr.aria-invalid]="!!errors()['client_file']" (change)="file($any($event.target).files[0]); $any($event.target).value = ''" /></label>
-                      @if (errors()['client_file']; as e) {<p class="field-error" role="alert"><crm-i m="late" [s]="14" [b]="true" />{{ e }}</p>}
-                      @if (clientPage(a); as href) {<div class="cx-go"><a class="btn sm" [href]="href" target="_blank" rel="noopener noreferrer"><crm-i m="out" [s]="16" />{{ t('google.open_client', 'Open its client at Google') }}</a></div>}
+                      @if (errors()['client_file']; as e) {<p class="field-error" role="alert"><app-i m="late" [s]="14" [b]="true" />{{ e }}</p>}
+                      @if (clientPage(a); as href) {<div class="cx-go"><a class="btn sm" [href]="href" target="_blank" rel="noopener noreferrer"><app-i m="out" [s]="16" />{{ t('google.open_client', 'Open its client at Google') }}</a></div>}
                     }
                     @case ('ids') {
                       <form class="cx-ids" (submit)="$event.preventDefault(); saveApp('microsoft', { tenant: tn.value, client_id: ci.value })">
-                        <div class="field"><label for="cx-tn">Directory (tenant) ID</label><input id="cx-tn" #tn [value]="a.tenant ?? ''" placeholder="72f988bf-86f1-41af-91ab-2d7cd011db47" spellcheck="false" [attr.aria-invalid]="!!errors()['tenant']" />@if (errors()['tenant']; as e) {<p class="field-error" role="alert"><crm-i m="late" [s]="14" [b]="true" />{{ e }}</p>}</div>
-                        <div class="field"><label for="cx-ci">Application (client) ID</label><input id="cx-ci" #ci [value]="a.client_id" placeholder="8e1f2c3a-4b5d-4e6f-8a9b-0c1d2e3f4a5b" spellcheck="false" [attr.aria-invalid]="!!errors()['client_id']" />@if (errors()['client_id']; as e) {<p class="field-error" role="alert"><crm-i m="late" [s]="14" [b]="true" />{{ e }}</p>}</div>
+                        <div class="field"><label for="cx-tn">Directory (tenant) ID</label><input id="cx-tn" #tn [value]="a.tenant ?? ''" placeholder="72f988bf-86f1-41af-91ab-2d7cd011db47" spellcheck="false" [attr.aria-invalid]="!!errors()['tenant']" />@if (errors()['tenant']; as e) {<p class="field-error" role="alert"><app-i m="late" [s]="14" [b]="true" />{{ e }}</p>}</div>
+                        <div class="field"><label for="cx-ci">Application (client) ID</label><input id="cx-ci" #ci [value]="a.client_id" placeholder="8e1f2c3a-4b5d-4e6f-8a9b-0c1d2e3f4a5b" spellcheck="false" [attr.aria-invalid]="!!errors()['client_id']" />@if (errors()['client_id']; as e) {<p class="field-error" role="alert"><app-i m="late" [s]="14" [b]="true" />{{ e }}</p>}</div>
                         <button class="btn" [class.primary]="i === at(a)">Save</button>
                       </form>
                     }
                     @case ('cert') {
                       <p class="meta">{{ a.notes[1] }}</p>
-                      @if (a.certificate) {<div class="cx-copy"><crm-i m="doc" [s]="18" /><code>crm-certificate.pem</code><a class="btn sm" [class.primary]="i === at(a)" [href]="pem(a.certificate)" download="crm-certificate.pem"><crm-i m="export" [s]="16" />Download</a></div>}
+                      @if (a.certificate) {<div class="cx-copy"><app-i m="doc" [s]="18" /><code>crm-certificate.pem</code><a class="btn sm" [class.primary]="i === at(a)" [href]="pem(a.certificate)" download="crm-certificate.pem"><app-i m="export" [s]="16" />Download</a></div>}
                     }
                     @case ('test') {
                       @if (chatty(a)) {
-                        <p class="meta">The CRM asks {{ systemName(a.kind) }} who the app is there.@if (a.kind === 'slack' && a.cold_start?.may_miss) {<crm-info [text]="'If Slack ever says the CRM didn’t answer in time, the CRM was asleep: its answer still comes a moment later. ' + a.cold_start!.awake + ' never starts cold.'" />}</p>
-                        <div class="cx-go"><button type="button" class="btn" [class.primary]="i === at(a)" [disabled]="!a.has_secret" (click)="test(a.kind)">{{ a.tested_as ? 'Test again' : 'Test' }}</button>@if (a.state === 'ready' && a.tested_as) {<span class="cx-ok"><crm-i m="done" [s]="14" [b]="true" />{{ a.tested_as }}</span>}</div>
-                        @if (a.state === 'failing' && joined(a.kind)?.error; as why) {<p class="cx-why"><crm-i m="late" [s]="14" [b]="true" />{{ why }}</p>}
-                        @else if (a.state === 'failing') {<p class="cx-why"><crm-i m="late" [s]="14" [b]="true" />The last test failed. Test again once it is fixed there.</p>}
+                        <p class="meta">The CRM asks {{ systemName(a.kind) }} who the app is there.@if (a.kind === 'slack' && a.cold_start?.may_miss) {<app-info [text]="'If Slack ever says the CRM didn’t answer in time, the CRM was asleep: its answer still comes a moment later. ' + a.cold_start!.awake + ' never starts cold.'" />}</p>
+                        <div class="cx-go"><button type="button" class="btn" [class.primary]="i === at(a)" [disabled]="!a.has_secret" (click)="test(a.kind)">{{ a.tested_as ? 'Test again' : 'Test' }}</button>@if (a.state === 'ready' && a.tested_as) {<span class="cx-ok"><app-i m="done" [s]="14" [b]="true" />{{ a.tested_as }}</span>}</div>
+                        @if (a.state === 'failing' && joined(a.kind)?.error; as why) {<p class="cx-why"><app-i m="late" [s]="14" [b]="true" />{{ why }}</p>}
+                        @else if (a.state === 'failing') {<p class="cx-why"><app-i m="late" [s]="14" [b]="true" />The last test failed. Test again once it is fixed there.</p>}
                         @if (a.kind === 'slack' && a.state === 'ready') {
                           @if (reachable(a)) {<p class="meta">Last, at Slack: under Event Subscriptions, press Verify beside the Request URL.</p>
-                            <div class="cx-go"><a class="btn sm" [href]="slackPage(a, 'event-subscriptions') || 'https://api.slack.com/apps'" target="_blank" rel="noopener noreferrer"><crm-i m="out" [s]="16" />{{ slackPage(a, 'event-subscriptions') ? t('slack.open_events', 'Open Event Subscriptions') : t('slack.open', 'Open Slack') }}</a></div>}
-                          @else {<p class="cx-note"><crm-i m="info" [s]="14" />{{ t('slack.local', 'Slack can’t reach this CRM at its address: /crm, link previews and Verify wait for it at a public https address. Alerts work, and the conversations its app is in are read on Test and every few minutes.') }}</p>}
+                            <div class="cx-go"><a class="btn sm" [href]="slackPage(a, 'event-subscriptions') || 'https://api.slack.com/apps'" target="_blank" rel="noopener noreferrer"><app-i m="out" [s]="16" />{{ slackPage(a, 'event-subscriptions') ? t('slack.open_events', 'Open Event Subscriptions') : t('slack.open', 'Open Slack') }}</a></div>}
+                          @else {<p class="cx-note"><app-i m="info" [s]="14" />{{ t('slack.local', 'Slack can’t reach this CRM at its address: /crm, link previews and Verify wait for it at a public https address. Alerts work, and the conversations its app is in are read on Test and every few minutes.') }}</p>}
                         }
                       } @else {
                         <p class="meta">Sign in as yourself there once. Nothing is kept from it but that it worked.</p>
-                        @if (a.kind === 'google') {<p class="cx-note"><crm-i m="info" [s]="14" />{{ t('google.consent', 'At Google, tick Select all. If Google says it hasn’t verified the app, the app is your own: press Continue.') }}</p>}
-                        <div class="cx-go"><button type="button" class="btn" [class.primary]="i === at(a)" [disabled]="!a.client_id" (click)="go(a.kind, 'test')">{{ a.tested_as ? 'Test again' : 'Test' }}</button>@if (a.state === 'ready' && a.tested_as) {<span class="cx-ok"><crm-i m="done" [s]="14" [b]="true" />{{ a.tested_as }}</span>}</div>
+                        @if (a.kind === 'google') {<p class="cx-note"><app-i m="info" [s]="14" />{{ t('google.consent', 'At Google, tick Select all. If Google says it hasn’t verified the app, the app is your own: press Continue.') }}</p>}
+                        <div class="cx-go"><button type="button" class="btn" [class.primary]="i === at(a)" [disabled]="!a.client_id" (click)="go(a.kind, 'test')">{{ a.tested_as ? 'Test again' : 'Test' }}</button>@if (a.state === 'ready' && a.tested_as) {<span class="cx-ok"><app-i m="done" [s]="14" [b]="true" />{{ a.tested_as }}</span>}</div>
                       }
-                      @if (said() && !saidIn()) {<p class="cx-said" role="alert"><crm-i m="late" [s]="18" />{{ said() }}</p>}
+                      @if (said() && !saidIn()) {<p class="cx-said" role="alert"><app-i m="late" [s]="18" />{{ said() }}</p>}
                     }
                     @case ('people') {
                       <p class="meta">Each person finds My mailbox in their own menu, and in the composer the first time they write.</p>
@@ -718,30 +719,30 @@ export class ZoomHosts {
         </section>
       } @else if (guide() === 'teams' && d.teams; as tm) {
         <section class="card cx-guide" aria-label="Set up Microsoft Teams">
-          <header class="cx-gh"><h2>Microsoft Teams, step by step</h2><span class="grow"></span><button type="button" class="btn quiet sm icon" aria-label="Close" (click)="guide.set('')"><crm-i m="close" [s]="16" [b]="true" /></button></header>
+          <header class="cx-gh"><h2>Microsoft Teams, step by step</h2><span class="grow"></span><button type="button" class="btn quiet sm icon" aria-label="Close" (click)="guide.set('')"><app-i m="close" [s]="16" [b]="true" /></button></header>
           <ol class="cx-steps">
             @let refused = !!errors()['url'] || !!errors()['name'];
             <li [class.done]="tm.channels.length" [class.now]="!tm.channels.length && !refused">
-              <span class="cx-n">@if (tm.channels.length) {<crm-i m="done" [s]="14" [b]="true" />} @else if (!refused) {<crm-face [name]="api.me()?.name" [yours]="true" />} @else {<i></i>}</span>
+              <span class="cx-n">@if (tm.channels.length) {<app-i m="done" [s]="14" [b]="true" />} @else if (!refused) {<app-face [name]="api.me()?.name" [yours]="true" />} @else {<i></i>}</span>
               <div class="cx-step"><h3>In the channel, make a workflow</h3><p class="meta">{{ tm.notes[0] }}</p><p class="meta">{{ tm.notes[2] }}</p>
-                <div class="cx-go"><a class="btn sm" href="https://teams.microsoft.com/" target="_blank" rel="noopener noreferrer"><crm-i m="out" [s]="16" />Open Teams</a></div></div>
+                <div class="cx-go"><a class="btn sm" href="https://teams.microsoft.com/" target="_blank" rel="noopener noreferrer"><app-i m="out" [s]="16" />Open Teams</a></div></div>
             </li>
             <li [class.done]="tm.channels.length" [class.now]="refused">
-              <span class="cx-n">@if (tm.channels.length) {<crm-i m="done" [s]="14" [b]="true" />} @else if (refused) {<crm-face [name]="api.me()?.name" [yours]="true" />} @else {<i></i>}</span>
+              <span class="cx-n">@if (tm.channels.length) {<app-i m="done" [s]="14" [b]="true" />} @else if (refused) {<app-face [name]="api.me()?.name" [yours]="true" />} @else {<i></i>}</span>
               <div class="cx-step"><h3>@if (tm.channels.length) {Add another channel} @else {Paste its link here}</h3>
                 <form class="cx-ids" (submit)="$event.preventDefault(); addChannel(cn.value, cu.value, $any($event.target))">
-                  <div class="field"><label for="cx-cn">Channel name</label><input id="cx-cn" #cn autocomplete="off" placeholder="Sales wins" [attr.aria-invalid]="!!errors()['name']" />@if (errors()['name']; as e) {<p class="field-error" role="alert"><crm-i m="late" [s]="14" [b]="true" />{{ e }}</p>}</div>
-                  <div class="field"><label for="cx-cu">Webhook link from the channel’s workflow</label><input id="cx-cu" #cu type="password" autocomplete="off" spellcheck="false" placeholder="https://….environment.api.powerplatform.com/…" [attr.aria-invalid]="!!errors()['url']" (paste)="forget()" />@if (errors()['url']; as e) {<p class="field-error" role="alert"><crm-i m="late" [s]="14" [b]="true" />{{ e }}</p>}</div>
+                  <div class="field"><label for="cx-cn">Channel name</label><input id="cx-cn" #cn autocomplete="off" placeholder="Sales wins" [attr.aria-invalid]="!!errors()['name']" />@if (errors()['name']; as e) {<p class="field-error" role="alert"><app-i m="late" [s]="14" [b]="true" />{{ e }}</p>}</div>
+                  <div class="field"><label for="cx-cu">Webhook link from the channel’s workflow</label><input id="cx-cu" #cu type="password" autocomplete="off" spellcheck="false" placeholder="https://….environment.api.powerplatform.com/…" [attr.aria-invalid]="!!errors()['url']" (paste)="forget()" />@if (errors()['url']; as e) {<p class="field-error" role="alert"><app-i m="late" [s]="14" [b]="true" />{{ e }}</p>}</div>
                   <button class="btn" [class.primary]="!tm.channels.length">Add</button>
                 </form>
-                @if (said() && !saidIn()) {<p class="cx-said" role="alert"><crm-i m="late" [s]="18" />{{ said() }}</p>}
+                @if (said() && !saidIn()) {<p class="cx-said" role="alert"><app-i m="late" [s]="18" />{{ said() }}</p>}
               </div>
             </li>
           </ol>
           @if (tm.channels.length) {
             <ul class="cx-chans" aria-label="Teams channels">
               @for (ch of tm.channels; track ch.id) {
-                <li><crm-link state="ok" /><div class="cx-who"><b>#{{ ch.name }}<crm-info [text]="'Posted through ' + ch.host" /></b><span class="meta">{{ ch.used_by ? plural(ch.used_by, 'flow posts here', 'flows post here') : 'No flow posts here yet' }}</span></div><span class="grow"></span>
+                <li><app-link state="ok" /><div class="cx-who"><b>#{{ ch.name }}<app-info [text]="'Posted through ' + ch.host" /></b><span class="meta">{{ ch.used_by ? plural(ch.used_by, 'flow posts here', 'flows post here') : 'No flow posts here yet' }}</span></div><span class="grow"></span>
                   <button type="button" class="btn sm" [attr.aria-label]="'Test ' + ch.name" (click)="testChannel(ch)">Test</button><button type="button" class="btn quiet sm" [attr.aria-label]="'Remove ' + ch.name" (click)="removeChannel(ch)">Remove</button></li>
               }
             </ul>
@@ -752,9 +753,9 @@ export class ZoomHosts {
       <section class="card cx-all" aria-label="Mailboxes">
         <header class="cx-gh"><h2>Mailboxes</h2><span class="meta">{{ plural(live().length, 'connected', 'connected') }}</span></header>
         @for (c of live(); track c.id) {
-          <div class="cx-one"><crm-mailbox [conn]="c" [who]="true" (disconnect)="disconnect($event)" (retry)="retry($event)" (again)="go($event.system, 'personal')" /></div>
+          <div class="cx-one"><app-mailbox [conn]="c" [who]="true" (disconnect)="disconnect($event)" (retry)="retry($event)" (again)="go($event.system, 'personal')" /></div>
         } @empty {
-          <crm-state m="mail" line="Nobody has connected a mailbox yet" [small]="true" [flat]="true">@if (d.sealing && !d.systems.length) {<button type="button" class="btn quiet sm" (click)="practice()">Try a practice mailbox</button>}</crm-state>
+          <app-state m="mail" line="Nobody has connected a mailbox yet" [small]="true" [flat]="true">@if (d.sealing && !d.systems.length) {<button type="button" class="btn quiet sm" (click)="practice()">Try a practice mailbox</button>}</app-state>
         }
       </section>
 
@@ -762,15 +763,15 @@ export class ZoomHosts {
         <section class="card cx-set" aria-label="Mail settings">
           <header class="cx-gh"><h2>How mail is kept</h2></header>
           <div class="cx-row"><span class="cx-l">First sync reads back</span><span class="seg" role="radiogroup" aria-label="A first sync reads back">@for (n of [30, 90, 365]; track n) {<button type="button" role="radio" [attr.aria-checked]="s.mail_days === n" [class.on]="s.mail_days === n" (click)="setting({ mail_days: n })">{{ n }} days</button>}</span></div>
-          <div class="cx-row"><span class="cx-l">Who sees a person’s mail<crm-info text="Its owner alone: a thread is its owner’s until they share it. Everyone: it is read by whoever may read the record it is on. Either way a person can make a thread private." /></span><span class="seg" role="radiogroup" aria-label="Mail from a person’s own mailbox">
+          <div class="cx-row"><span class="cx-l">Who sees a person’s mail<app-info text="Its owner alone: a thread is its owner’s until they share it. Everyone: it is read by whoever may read the record it is on. Either way a person can make a thread private." /></span><span class="seg" role="radiogroup" aria-label="Mail from a person’s own mailbox">
             <button type="button" role="radio" [attr.aria-checked]="s.personal_mail !== 'shared'" [class.on]="s.personal_mail !== 'shared'" (click)="setting({ personal_mail: 'owner' })">Its owner alone</button>
             <button type="button" role="radio" [attr.aria-checked]="s.personal_mail === 'shared'" [class.on]="s.personal_mail === 'shared'" (click)="setting({ personal_mail: 'shared' })">Everyone on the record</button></span></div>
-          <div class="cx-row"><span class="cx-l">{{ t('capture.title', 'Activity capture') }}<crm-info [text]="t('capture.row_about', 'What is kept of mail, calendars and Zoom: the company’s domains, what is never captured, role addresses that aren’t sales.')" /></span><a class="btn sm" routerLink="/setup/capture">{{ t('capture.rules', 'Capture rules') }}</a></div>
-          <div class="cx-row"><span class="cx-l">Sequence mail a day<crm-info text="How many sequence mails each mailbox sends in a day, unless it has a number of its own." /></span><input class="chip chipin cx-num" type="number" inputmode="numeric" min="1" max="2000" aria-label="Sequence mail a day, each mailbox" [value]="s.sequence_daily_limit" #lim (change)="setting({ sequence_daily_limit: +lim.value })" /></div>
-          <div class="cx-row"><span class="cx-l">Notices sent from<crm-info text="The mailbox the CRM’s own notices and scheduled reports go out from." /></span><label class="chip pickc"><select aria-label="Notices and reports go from" #nb (change)="setting({ notice_mailbox_id: +nb.value || null })"><option value="">The first support mailbox</option>@for (m of mailboxes(); track m.id) {<option [value]="m.id" [selected]="m.id === s.notice_mailbox_id">{{ m.address }}</option>}</select><crm-i m="opens" [s]="12" [b]="true" /></label></div>
+          <div class="cx-row"><span class="cx-l">{{ t('capture.title', 'Activity capture') }}<app-info [text]="t('capture.row_about', 'What is kept of mail, calendars and Zoom: the company’s domains, what is never captured, role addresses that aren’t sales.')" /></span><a class="btn sm" routerLink="/setup/capture">{{ t('capture.rules', 'Capture rules') }}</a></div>
+          <div class="cx-row"><span class="cx-l">Sequence mail a day<app-info text="How many sequence mails each mailbox sends in a day, unless it has a number of its own." /></span><input class="chip chipin cx-num" type="number" inputmode="numeric" min="1" max="2000" aria-label="Sequence mail a day, each mailbox" [value]="s.sequence_daily_limit" #lim (change)="setting({ sequence_daily_limit: +lim.value })" /></div>
+          <div class="cx-row"><span class="cx-l">Notices sent from<app-info text="The mailbox the CRM’s own notices and scheduled reports go out from." /></span><label class="chip pickc"><select aria-label="Notices and reports go from" #nb (change)="setting({ notice_mailbox_id: +nb.value || null })"><option value="">The first support mailbox</option>@for (m of mailboxes(); track m.id) {<option [value]="m.id" [selected]="m.id === s.notice_mailbox_id">{{ m.address }}</option>}</select><app-i m="opens" [s]="12" [b]="true" /></label></div>
         </section>
       }
-      <crm-dialog [open]="adding()" (closed)="adding.set(false)">
+      <app-dialog [open]="adding()" (closed)="adding.set(false)">
         <h2 head>{{ support().length ? 'Connect another support mailbox' : 'Connect a support mailbox' }}</h2>
         <div class="dialog-body cx-addbox">
           @if (teams().length) {
@@ -780,7 +781,7 @@ export class ZoomHosts {
         </div>
         <footer class="dialog-foot"><button type="button" class="btn quiet" (click)="adding.set(false)">Cancel</button>
           @for (k of data()?.systems ?? []; track k) {<button type="button" class="btn" [class.primary]="$first" (click)="go(k, 'support', supportTeam())">{{ (data()?.systems?.length ?? 0) > 1 ? 'Connect at ' + systemName(k) : 'Connect' }}</button>}</footer>
-      </crm-dialog>
+      </app-dialog>
     }
   `,
 })

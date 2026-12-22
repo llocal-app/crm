@@ -1,10 +1,11 @@
 import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
-import { Api, Rec, refusal } from '../api';
-import { Dialog } from './form';
-import { called, plural } from './format';
-import { Glyph, Priority, Status, Was } from './marks';
+import { Api, Rec, refusal } from '../base/api';
+import { Dialog } from '../base/form/form';
+import { called } from '../base/format';
+import { plural } from '../plural';
+import { Glyph, Priority, Status, Was } from '../base/marks/marks';
 import { Toasts } from '../ui';
-import { t } from '../i18n';
+import { t } from '../base/i18n';
 import { Said, Support, dated } from './support';
 
 const listed = ['number', 'subject', 'stage_id', 'priority', 'contact_id', 'account_id', 'updated_at', 'created_at', 'solved_at', 'merged_into_id', 'description'];
@@ -13,10 +14,10 @@ const listed = ['number', 'subject', 'stage_id', 'priority', 'contact_id', 'acco
  * Another case, found by its number or by words of its subject; the customer's other cases
  * are offered before anything is typed.
  *
- *   <crm-case-pick [not]="[id]" [offer]="others" (picked)="into.set($event)" />
+ *   <app-case-pick [not]="[id]" [offer]="others" (picked)="into.set($event)" />
  */
 @Component({
-  selector: 'crm-case-pick',
+  selector: 'app-case-pick',
   imports: [Status],
   template: `
     <input class="in" type="search" autofocus aria-label="Find a case" placeholder="A number, or words of the subject" [value]="q()" #box (input)="seek(box.value)" />
@@ -24,7 +25,7 @@ const listed = ['number', 'subject', 'stage_id', 'priority', 'contact_id', 'acco
       @for (c of shown(); track c['id']) {
         <button type="button" class="cp-opt" role="option" aria-selected="false" (click)="picked.emit(c)">
           <span><span class="t">{{ c['subject'] }}</span><span class="meta">{{ called(c['number']) }} · {{ c['contact_id.name'] ?? c['account_id.name'] ?? '' }} · {{ dated(c) }}</span></span>
-          <crm-status [tone]="api.tone(c['stage_id'])">{{ c['stage_id.name'] }}</crm-status>
+          <app-status [tone]="api.tone(c['stage_id'])">{{ c['stage_id.name'] }}</app-status>
         </button>
       } @empty {
         @if (sought()) {<p class="dk-none">{{ q() ? 'No case has these words' : 'Type to find a case' }}</p>}
@@ -62,27 +63,27 @@ export class CasePick {
  * Merging two cases, with the picture of what will happen before it does: which one stays,
  * which is folded in and closed, whose messages move, and that it cannot be undone.
  *
- *   <crm-merge [from]="rec" [offer]="others" (merged)="open($event)" (closed)="merging.set(false)" />
+ *   <app-merge [from]="rec" [offer]="others" (merged)="open($event)" (closed)="merging.set(false)" />
  */
 @Component({
-  selector: 'crm-merge',
+  selector: 'app-merge',
   imports: [CasePick, Dialog, Glyph, Priority, Status, Was],
   template: `
-    <crm-dialog [open]="true" [wide]="true" (closed)="closed.emit()">
-      <span head class="sv-head"><crm-i m="merge" /><h2>Merge cases</h2></span>
+    <app-dialog [open]="true" [wide]="true" (closed)="closed.emit()">
+      <span head class="sv-head"><app-i m="merge" /><h2>Merge cases</h2></span>
       <div class="dialog-body mg">
         @if (!other()) {
-          <crm-case-pick [not]="[from()['id']]" [offer]="offer()" (picked)="other.set($event)" />
+          <app-case-pick [not]="[from()['id']]" [offer]="offer()" (picked)="other.set($event)" />
         } @else {
           <div class="mg-pic" role="img" [attr.aria-label]="called(goes()['number']) + ' is folded into ' + called(stays()['number']) + ', which stays'">
             <div class="mg-c goes">
-              <span class="meta">{{ called(goes()['number']) }}<crm-was [old]="goes()['stage_id.name']">Closed</crm-was></span>
+              <span class="meta">{{ called(goes()['number']) }}<app-was [old]="goes()['stage_id.name']">Closed</app-was></span>
               <b>{{ goes()['subject'] }}</b>
               <span class="mg-bubbles">@for (m of said(goes()['id']); track m.id) {<i [class.theirs]="m.kind === 'customer'"></i>}<small>{{ plural(said(goes()['id']).length, 'message') }}</small></span>
             </div>
-            <div class="mg-mid"><crm-i m="then" [b]="true" /></div>
+            <div class="mg-mid"><app-i m="then" [b]="true" /></div>
             <div class="mg-c stays">
-              <span class="meta">{{ called(stays()['number']) }}<crm-status [tone]="api.tone(stays()['stage_id'])">{{ stays()['stage_id.name'] }}</crm-status></span>
+              <span class="meta">{{ called(stays()['number']) }}<app-status [tone]="api.tone(stays()['stage_id'])">{{ stays()['stage_id.name'] }}</app-status></span>
               <b>{{ stays()['subject'] }}</b>
               <span class="mg-bubbles">@for (m of said(stays()['id']); track m.id) {<i [class.theirs]="m.kind === 'customer'"></i>}@for (m of said(goes()['id']); track m.id) {<i class="moved" [class.theirs]="m.kind === 'customer'"></i>}<small>{{ plural(said(stays()['id']).length + said(goes()['id']).length, 'message') }}</small></span>
             </div>
@@ -90,18 +91,18 @@ export class CasePick {
           <!-- What the picture's shapes mean, under it: nothing in it is told only by its look. -->
           <p class="mg-key mg-bubbles" [attr.aria-label]="t('merge.key', 'What the shapes mean')"><span><i></i>{{ t('merge.key_ours', 'Ours') }}</span><span><i class="theirs"></i>{{ t('merge.key_theirs', 'The customer’s') }}</span><span><i class="moved"></i>{{ t('merge.key_moved', 'Moves over') }}</span></p>
           <div class="mg-keep">
-            <button type="button" class="btn sm quiet" (click)="swapped.set(!swapped())"><crm-i m="merge" [s]="16" />Keep {{ called(goes()['number']) }} instead</button>
+            <button type="button" class="btn sm quiet" (click)="swapped.set(!swapped())"><app-i m="merge" [s]="16" />Keep {{ called(goes()['number']) }} instead</button>
             @if (!into()) {<button type="button" class="btn sm quiet" (click)="other.set(undefined); swapped.set(false)">Pick another case</button>}
           </div>
           <ul class="mg-says">
-            <li><crm-i m="chat" [s]="18" />{{ plural(said(goes()['id']).length, 'message') }} of {{ called(goes()['number']) }} {{ said(goes()['id']).length === 1 ? 'shows' : 'show' }} on {{ called(stays()['number']) }}, in order</li>
-            <li><crm-i m="reply" [s]="18" />What the customer writes to either lands on {{ called(stays()['number']) }}</li>
-            @if (raised(); as p) {<li><crm-priority [level]="p" />{{ t('merge.keeps_priority', '{number} becomes {priority}, the higher of the two', { number: called(stays()['number']), priority: p }) }}</li>}
-            <li><crm-i m="blocks" [s]="18" />It can’t be undone</li>
+            <li><app-i m="chat" [s]="18" />{{ plural(said(goes()['id']).length, 'message') }} of {{ called(goes()['number']) }} {{ said(goes()['id']).length === 1 ? 'shows' : 'show' }} on {{ called(stays()['number']) }}, in order</li>
+            <li><app-i m="reply" [s]="18" />What the customer writes to either lands on {{ called(stays()['number']) }}</li>
+            @if (raised(); as p) {<li><app-priority [level]="p" />{{ t('merge.keeps_priority', '{number} becomes {priority}, the higher of the two', { number: called(stays()['number']), priority: p }) }}</li>}
+            <li><app-i m="blocks" [s]="18" />It can’t be undone</li>
           </ul>
           <!-- Two customers' cases: said where the agent is looking, before the press that does it. -->
-          @if (apart(); as names) {<p class="mg-apart" role="alert"><crm-i m="people" [s]="18" />{{ t('merge.two_customers', 'These are two customers’ cases: {one} and {other}. Each still reads only their own messages.', { one: names[0], other: names[1] }) }}</p>}
-          @if (wrong()) {<p class="form-error" role="alert"><crm-i m="late" [s]="18" />{{ wrong() }}</p>}
+          @if (apart(); as names) {<p class="mg-apart" role="alert"><app-i m="people" [s]="18" />{{ t('merge.two_customers', 'These are two customers’ cases: {one} and {other}. Each still reads only their own messages.', { one: names[0], other: names[1] }) }}</p>}
+          @if (wrong()) {<p class="form-error" role="alert"><app-i m="late" [s]="18" />{{ wrong() }}</p>}
         }
       </div>
       <footer class="dialog-foot">
@@ -109,7 +110,7 @@ export class CasePick {
         <button type="button" class="btn quiet" (click)="closed.emit()">Cancel</button>
         <button type="button" class="btn primary" [disabled]="!other() || busy()" (click)="merge()">{{ apart() ? t('merge.anyway', 'Merge anyway') : 'Merge' }}</button>
       </footer>
-    </crm-dialog>
+    </app-dialog>
   `,
 })
 export class Merge {

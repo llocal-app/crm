@@ -314,7 +314,7 @@ test('a sequence names the people in hand, and keys its dots right over them', a
   const people = page.getByRole('region', { name: 'People' });
   await expect(people.locator('.sq-keyrow .sq-key')).toContainText('Still to come');
   if (!phone()) {
-    const key = (await people.locator('.sq-keyrow .sq-key').boundingBox())!, dots = (await people.locator('.sq-rows li:not(.sq-keyrow) crm-run').first().boundingBox())!;
+    const key = (await people.locator('.sq-keyrow .sq-key').boundingBox())!, dots = (await people.locator('.sq-rows li:not(.sq-keyrow) app-run').first().boundingBox())!;
     expect(Math.abs(key.x - dots.x)).toBeLessThan(2);
   }
   await people.scrollIntoViewIfNeeded();

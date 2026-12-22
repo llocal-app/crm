@@ -72,8 +72,8 @@ test('a filter chip opens to be changed, and its cross takes it off', async ({ p
   await expect(negotiation).toBeChecked();
   await expect(page.getByRole('checkbox', { name: 'Closed Won' })).not.toBeChecked();
   await shot(page, 'fd2-filter-edit');
-  const ticked = page.locator('crm-filter-add input[type=checkbox]:checked');
-  const others = page.locator('crm-filter-add label', { has: page.locator('input:checked') }).filter({ hasNotText: 'Negotiation' });
+  const ticked = page.locator('app-filter-add input[type=checkbox]:checked');
+  const others = page.locator('app-filter-add label', { has: page.locator('input:checked') }).filter({ hasNotText: 'Negotiation' });
   while (await others.count()) await others.first().locator('input').uncheck();
   await expect(ticked).toHaveCount(1);
   await page.getByRole('button', { name: 'Change filter' }).click();
@@ -143,7 +143,7 @@ test('Home and Tasks count today’s tasks and the overdue alike', async ({ page
   const tasks = Number(/\d+ of (\d+) done/.exec(await page.locator('main').innerText())![1]);
   expect(home).toBe(tasks);
   // What is overdue is counted once on Tasks, in the late pill on its tab.
-  const overdue = Number(await page.getByRole('navigation', { name: 'Which tasks' }).getByRole('link', { name: /^Overdue/ }).locator('crm-count').innerText());
+  const overdue = Number(await page.getByRole('navigation', { name: 'Which tasks' }).getByRole('link', { name: /^Overdue/ }).locator('app-count').innerText());
   expect(Number(more![1]) + 1, 'the overdue on Home, beside the one it leads with').toBe(overdue);
 });
 

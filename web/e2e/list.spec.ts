@@ -267,7 +267,7 @@ test('a slow read: the first rows without a total, or the server’s own sentenc
   await page.unroute(/\/api\/records\/opportunity\?/);
   await page.route(/\/api\/records\/opportunity\?/, r => r.fulfill({ status: 400, contentType: 'text/plain', body: said }));
   await page.goto('/o/opportunity?scope=all&q=cooler&f=[]');
-  const state = page.locator('crm-state');
+  const state = page.locator('app-state');
   await expect(state).toContainText(said);
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(state.getByRole('button', { name: 'Add a filter' })).toHaveClass(/primary/);
@@ -279,7 +279,7 @@ test('a slow read: the first rows without a total, or the server’s own sentenc
 test('an empty list: no match says so and clears; a new object offers New', async ({ page }) => {
   await page.goto('/o/opportunity?scope=all&q=zamboni');
   // What was searched for is said as words, not as a filter's chip.
-  await expect(page.locator('crm-state')).toContainText('No opportunities with “zamboni”');
+  await expect(page.locator('app-state')).toContainText('No opportunities with “zamboni”');
   // New keeps its place over a search that found nothing, plain as ever: making the record is the likely next step.
   await expect(page.getByRole('main').getByRole('button', { name: 'New', exact: true })).toHaveCount(1);
   await expect(page.getByRole('main').getByRole('button', { name: 'New', exact: true })).not.toHaveClass(/primary/);
@@ -323,7 +323,7 @@ test('a phone row says where it belongs, a done task is ticked, and nothing empt
   const first = page.locator('.plist li').first();
   await expect(first.locator('.nxp').first()).not.toBeEmpty();
   await page.goto('/o/task?scope=all&f=' + encodeURIComponent(JSON.stringify([{ field: 'status', op: '=', value: 'Completed' }])));
-  await expect(page.locator('.plist li').first().locator('crm-task.done')).toBeVisible();
+  await expect(page.locator('.plist li').first().locator('app-task.done')).toBeVisible();
   await page.goto('/o/opportunity?scope=all&f=' + encodeURIComponent(JSON.stringify([{ field: 'is_won', op: '=', value: true }])));
   await expect(page.locator('.plist li').first()).toBeVisible();
   for (const part of await page.locator('.plist .nxp').all()) await expect(part).not.toBeEmpty();

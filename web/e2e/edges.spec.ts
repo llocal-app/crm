@@ -14,7 +14,7 @@ test('every page starts at the same left edge and runs the width it has', async 
     ['/tasks', '.tk-add'],
     ['/calendar', '.cal-time:not(.bone)'],
     ['/search?q=Brightwater', '.search:has(.tophit)'],
-    ['/bin', 'crm-state, .sheet:not([role=status])'],
+    ['/bin', 'app-state, .sheet:not([role=status])'],
   ]) {
     await page.goto(path);
     await expect(page.locator(ready).first()).toBeVisible();
@@ -76,7 +76,7 @@ test('the everyday screens keep their shape from a small phone to a wide window'
       ['/forecast', '.fc-deals:not([role=status])'],
       ['/tasks', '.tk-add'],
       ['/calendar', '.cal-head'],
-      ['/bin', 'crm-state, .sheet:not([role=status])'],
+      ['/bin', 'app-state, .sheet:not([role=status])'],
     ]) {
       await page.goto(path);
       await expect(page.locator(ready).first()).toBeVisible();

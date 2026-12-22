@@ -96,7 +96,8 @@ Read before you change anything:
   `launcher.go` its places and the names other systems have for them, `pages.go` where a person sees
   what an agent did, `readymade.go` its reports and dashboards, `agent.go` Setup's checklist.
 - `i18n/`: the CRM's catalogs (`en.json` extracted from the code, one file a language), laid over
-  the foundation's in `base/i18n/`, whose Go says a message in a language; `web/src/app/i18n.ts` is the screens' side of it.
+  the foundation's in `base/i18n/`, whose Go says a message in a language;
+  `base/web/i18n.ts` is the screens' side of it.
 - Outside systems, both ways (`docs/INTEGRATIONS.md`), are `base/app/integrations.go`. `/in` and `/api/v1`
   are public paths in `llocal.json`: the CRM's own token or key is the only way in.
 - `skills/`: the skills a company's own agent follows to set the CRM up, served open at `/skills`; a
@@ -112,15 +113,20 @@ Read before you change anything:
   signals. Screens call `Api`, never `HttpClient`; what only a record's or a sales screen's
   parts ask (a path and its moves, Convert, tags, an entry changed, the forecast) is
   `SalesApi` in `sales-api.ts`, kept out of the first screen's load as `MailApi` is.
-- `web/src/styles/` and `web/src/app/ui/` are the kit's design system: use them, never
-  change them. A component the kit lacks (a table with many rows selected, a board, a
-  month grid, a chart) is the CRM's own, in `web/src/app/crm/`, made of the same variables.
+- `base/web/`: the screens any app over the catalog would have (`base/AGENTS.md`). Change them there,
+  then `go run github.com/llocal-app/crm/base/cmd/copy` writes them into `web/src/app/base/`, which
+  the CRM compiles: a test holds the copy to its source. What the CRM's own objects do their own way
+  is in `web/src/app/crm/`: `manifest.ts`, and the parts it registers.
+- `web/src/styles/` and `web/src/app/ui/` are the kit's design system, copied by the same
+  command and held by the same test: use them, never change them. A component the kit lacks (a
+  table with many rows selected, a board, a chart) is in `base/web/`; one only a CRM has is in
+  `web/src/app/crm/`. Both are made of the same variables.
 
 ## Every language and place
 
 The CRM is written in English and built for every language (`docs/LANGUAGES.md` has the design and
 the sweep). A word a person reads goes through the catalog; a date, a number or an amount
-goes through `web/src/app/crm/format.ts`; a layout reads the same from either side.
+goes through `base/web/format.ts`; a layout reads the same from either side.
 
 - A sentence is one message, keyed where it is used, its English beside the key:
   `{{ t('list.none_yet', 'No {plural, lower} yet', { plural: o.plural_label }) }}`. In Go,

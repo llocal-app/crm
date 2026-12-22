@@ -1,7 +1,7 @@
 /* Prospecting: the people the rep's agent works, and the one opened: why now, the draft, what it found. */
 .pr-head{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-block-end:var(--space-4)}
 .pr-head .grow{flex:1}
-.pr-head crm-info{margin-inline-start:-6px}
+.pr-head app-info{margin-inline-start:-6px}
 .pr-whose{min-height:38px;max-width:14rem}
 .pr-book{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:0 0 var(--space-4);padding:12px var(--pad);border-radius:var(--radius-l);background:var(--warn-wash);color:var(--ink)}
 .pr-book>span:not(.meta){flex:1 1 240px}
@@ -41,7 +41,7 @@
 .pr-warn,.pr-skip{display:flex;align-items:flex-start;gap:8px;margin:0;padding:10px 12px;border-radius:12px;line-height:1.45}
 .pr-warn{background:var(--warn-wash)}
 .pr-skip{background:var(--ground);color:var(--ink-soft)}
-.pr-warn crm-i,.pr-skip crm-i{flex:none;margin-block-start:2px}
+.pr-warn app-i,.pr-skip app-i{flex:none;margin-block-start:2px}
 .pr-mail{display:grid;gap:10px}
 .pr-to{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:0;min-width:0}
 .pr-to>span:nth-child(2){overflow-wrap:anywhere}
@@ -56,12 +56,12 @@
 .pr-busy{display:flex;align-items:center;gap:10px;margin:0;color:var(--ink-soft)}
 .pr-found{display:grid;gap:8px;padding-block-start:var(--space-4);border-top:1px solid var(--rule)}
 .pr-found h2{display:flex;align-items:center;gap:6px;margin:0;font-size:var(--b);font-weight:650}
-.pr-found h2 crm-i{color:var(--ink-mute)}
+.pr-found h2 app-i{color:var(--ink-mute)}
 .pr-found p{margin:0;color:var(--ink-soft);line-height:1.5;white-space:pre-wrap}
 .pr-pages{display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;list-style:none;min-width:0}
 .pr-pages li{max-width:100%;min-width:0}
 .pr-pages a{display:flex;align-items:center;gap:6px;max-width:100%;min-height:32px;padding:0 12px;border-radius:var(--radius-full);background:var(--ground);color:var(--ink);font-size:var(--m);text-decoration:none}
-.pr-pages a crm-i{flex:none;color:var(--ink-mute)}
+.pr-pages a app-i{flex:none;color:var(--ink-mute)}
 .pr-pages a span,.pr-pages a{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (hover:hover){.pr-pages a:hover{background:var(--accent-wash)}}
 .pr-note{display:inline-flex;align-items:center;gap:4px;justify-self:start;text-decoration:none}

@@ -51,7 +51,7 @@ test('a day in a form reads Dec 6, and is typed or picked', async ({ page }) => 
 test('too many matches is a filter to add, not a failure', async ({ page }) => {
   await page.route(/\/api\/records\/opportunity\?/, r => r.fulfill({ status: 400, contentType: 'text/plain', body: 'Too many matches to read at once. Add a filter to narrow them.' }));
   await page.goto('/o/opportunity?as=list');
-  await expect(page.locator('crm-state', { hasText: /Too many matches/ }).getByRole('button', { name: 'Add a filter' })).toBeVisible();
+  await expect(page.locator('app-state', { hasText: /Too many matches/ }).getByRole('button', { name: 'Add a filter' })).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(page.locator('main')).not.toContainText('didn’t load');
 });

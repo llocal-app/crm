@@ -38,7 +38,7 @@ test('a day typed into a cell, a key at a time, is sent once, as typed', async (
   const sent = patches(page);
   try {
     await cell.dblclick();
-    const day = cell.locator('crm-day input[type=text]');
+    const day = cell.locator('app-day input[type=text]');
     await expect(day).toBeFocused();
     await page.keyboard.type('12/28/2026', { delay: 40 });
     await page.waitForTimeout(400);

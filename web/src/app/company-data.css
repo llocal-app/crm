@@ -9,7 +9,7 @@
 @media (hover:hover){a.cd-run:hover{background:var(--wash)}}
 .cd-run:focus-visible{outline:0;box-shadow:inset 0 0 0 2px var(--accent-ink)}
 .cd-run.bone{grid-template-columns:38px minmax(0,1fr)}
-.cd-run>crm-i{color:var(--ink-mute)}
+.cd-run>app-i{color:var(--ink-mute)}
 .cd-g{position:relative;display:grid;place-items:center;width:38px;height:38px;border-radius:12px;background:var(--ink);color:#fff}
 .cd-t{display:grid;gap:2px;min-width:0}
 .cd-t b{overflow:hidden;font-weight:var(--weight-strong);text-overflow:ellipsis;white-space:nowrap}
@@ -34,7 +34,7 @@
 .cd-g.live::after,.cd-pic.live::after{content:'';position:absolute;inset:-4px;border-radius:inherit;box-shadow:0 0 0 2px var(--accent);opacity:.5;animation:pulse 1.6s infinite}
 
 .cd-back{display:inline-flex;align-items:center;gap:6px;min-height:var(--tap);margin-block-end:var(--space-2);color:var(--ink-mute);font-weight:var(--weight-medium);text-decoration:none}
-[dir=rtl] .cd-back crm-i{scale:-1 1}
+[dir=rtl] .cd-back app-i{scale:-1 1}
 .cd-hero{display:grid;grid-template-columns:56px minmax(0,1fr) auto;grid-template-areas:'pic say now' 'pic prog prog';gap:var(--space-3) var(--space-5);align-items:center;padding:var(--space-5)}
 .cd-pic{position:relative;grid-area:pic;align-self:start;display:grid;place-items:center;width:56px;height:56px;border-radius:18px;background:var(--ink);color:#fff}
 .cd-say{grid-area:say;display:grid;gap:6px;min-width:0}
@@ -53,7 +53,7 @@
 @media (hover:hover){.cd-name:hover{color:var(--accent-ink);text-decoration:underline}}
 .cd-lh time{margin-inline-start:auto;white-space:nowrap}
 .cd-why{display:flex;align-items:flex-start;gap:8px;margin:0;padding:10px 12px;border-radius:var(--radius);background:var(--warn-wash);color:var(--ink)}
-.cd-why crm-i{margin-block-start:2px;color:var(--warn)}
+.cd-why app-i{margin-block-start:2px;color:var(--warn)}
 .cd-who{margin:0}
 .cd-vals{display:grid;margin:0}
 .cd-vals>div{display:grid;grid-template-columns:minmax(7rem,11rem) minmax(0,1fr) auto;gap:4px var(--space-3);align-items:center;min-height:40px;border-block-start:1px solid var(--rule)}
@@ -65,7 +65,7 @@
 .chip.gone{color:var(--ink-mute);text-decoration:line-through}
 .cd-src{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0}
 .cd-src .chip{max-inline-size:100%;overflow:hidden;color:var(--ink);text-decoration:none;text-overflow:ellipsis}
-.cd-src .chip crm-i{flex:none;color:var(--ink-mute)}
+.cd-src .chip app-i{flex:none;color:var(--ink-mute)}
 @media (hover:hover){.cd-src a.chip:hover{box-shadow:inset 0 0 0 1px var(--accent-ink);color:var(--accent-ink)}}
 .cd-kept{margin:0}
 .cd-matches{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:var(--space-3)}
@@ -84,7 +84,7 @@
   .cd-run{grid-template-columns:38px minmax(0,1fr) 14px;row-gap:8px}
   .cd-n{grid-column:2/3;grid-row:2;justify-items:start}
   .cd-n .cd-chips{justify-content:flex-start}
-  .cd-run>crm-i{grid-column:3;grid-row:1}
+  .cd-run>app-i{grid-column:3;grid-row:1}
   .cd-bar{inline-size:100%}
   .cd-hero{grid-template-columns:44px minmax(0,1fr);grid-template-areas:'pic say' 'now now' 'prog prog';padding:var(--space-4)}
   .cd-pic{width:44px;height:44px;border-radius:14px}

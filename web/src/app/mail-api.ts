@@ -1,8 +1,9 @@
 import { HttpClient } from '@angular/common/http';
 import { Service, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { Api, FileInfo } from './api';
-import { num } from './crm/format';
+import { Api } from './base/api';
+import { FileInfo } from './base/record/api';
+import { num } from './base/format';
 
 /** A message as the composer sends it, and as the server fills it in. */
 export interface Draft { record_id: number; person_id?: number; to?: string[]; cc?: string[]; bcc?: string[]; subject?: string; body?: string; template_id?: number; file_ids?: number[]; reply_to?: number; send_at?: string; key?: string; quote_id?: number }
@@ -77,8 +78,6 @@ export interface ZoomUser { email: string; name: string; basic: boolean }
 export interface ZoomPeople { users: ZoomUser[]; people: { id: number; name: string; email: string; host: string; linked: boolean }[] }
 
 /** What each system is called on a screen. */
-/** An address, a link or a permission in the pieces a line may break between: after @, a dot, a slash or a colon, never inside a word. */
-export const pieces = (text: string) => text.match(/[^@/.:]*[@/.:]?/g)!.filter(Boolean);
 export const systemName = (kind: string) => ({ google: 'Google', microsoft: 'Microsoft 365', standin: 'Practice mailbox', slack: 'Slack', teams: 'Microsoft Teams', zoom: 'Zoom' } as Record<string, string>)[kind] ?? kind;
 /** A file's size as people say it. */
 export const size = (bytes: number) => (bytes >= 1_048_576 ? `${num(Math.round(bytes / 104_857.6) / 10)} MB` : `${num(Math.max(1, Math.round(bytes / 1024)))} KB`);

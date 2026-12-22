@@ -1,19 +1,19 @@
 import { Component, ElementRef, ViewEncapsulation, afterRenderEffect, computed, effect, inject, input, output, resource, signal, untracked } from '@angular/core';
 import { MailApi } from '../mail-api';
-import { Api } from '../api';
-import { t } from '../i18n';
-import { first, isoDay, list, num, timeOf, toDate, weekdayName, when } from './format';
-import { Face } from './marks';
+import { Api } from '../base/api';
+import { t } from '../base/i18n';
+import { first, isoDay, list, num, timeOf, toDate, weekdayName, when } from '../base/format';
+import { Face } from '../base/marks/marks';
 
 /**
  * When everyone asked is free, as a strip to pick from: the days that have a free time, and
  * under the chosen day its times. The soonest is picked to begin with. The times are read
  * from the calendars of the person and the colleagues named, and their events here.
  *
- *   <crm-free [minutes]="30" [colleagues]="[4]" [value]="start()" (picked)="start.set($event)" />
+ *   <app-free [minutes]="30" [colleagues]="[4]" [value]="start()" (picked)="start.set($event)" />
  */
 @Component({
-  selector: 'crm-free',
+  selector: 'app-free',
   styleUrl: './mail.css',
   encapsulation: ViewEncapsulation.None,
   imports: [Face],
@@ -24,7 +24,7 @@ import { Face } from './marks';
       <p class="fr-no">No free time in the next two weeks</p>
     } @else {
       <!-- Whose free time it is: the person's own and the colleagues asked, whose calendars are read. -->
-      <p class="fr-who"><span class="avs">@for (n of whose(); track $index) {<crm-face [name]="n" size="sm" />}</span><span class="meta">{{ whoseSaid() }}</span></p>
+      <p class="fr-who"><span class="avs">@for (n of whose(); track $index) {<app-face [name]="n" size="sm" />}</span><span class="meta">{{ whoseSaid() }}</span></p>
       <div class="fr-days" role="tablist" aria-label="Day">
         @for (d of days(); track d.day) {<button type="button" role="tab" [class.on]="d.day === day()" [attr.aria-selected]="d.day === day()" [attr.aria-label]="d.label" (click)="pickDay(d)"><span class="meta">{{ d.weekday }}</span><b>{{ d.date }}</b></button>}
       </div>

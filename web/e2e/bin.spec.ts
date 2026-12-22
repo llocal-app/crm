@@ -8,7 +8,7 @@ frozen();
 test('the Recycle Bin, empty', async ({ page }) => {
   await page.context().addCookies([{ name: 'llocal_dev_as', value: '2', url: test.info().project.use.baseURL! }]);
   await page.goto('/bin');
-  await expect(page.locator('crm-state', { hasText: 'Nothing in the bin' })).toBeVisible();
+  await expect(page.locator('app-state', { hasText: 'Nothing in the bin' })).toBeVisible();
   await shot(page, '14-bin');
 });
 

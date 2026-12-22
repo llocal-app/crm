@@ -1,12 +1,12 @@
 import { Component, ElementRef, ViewEncapsulation, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { Router, RouterLink } from '@angular/router';
-import { Api, Rec, refusal } from './api';
-import { appName } from './app';
-import { Dialog } from './crm/form';
-import { when } from './crm/format';
-import { Count, Glyph, Share, Status } from './crm/marks';
-import { Pop } from './crm/pop';
+import { Api, Rec, refusal } from './base/api';
+import { app } from './base/manifest';
+import { Dialog } from './base/form/form';
+import { when } from './base/format';
+import { Count, Glyph, Share, Status } from './base/marks/marks';
+import { Pop } from './base/marks/pop';
 import { Support, Version } from './crm/support';
 import { standing } from './knowledge';
 import { Toasts, quote } from './ui';
@@ -45,44 +45,44 @@ export function diff(a: string, b: string): Part[] {
   imports: [Count, Dialog, Glyph, Pop, RouterLink, Share, Status],
   template: `
     <div class="ar-bar">
-      <a class="back" [routerLink]="['/o', 'article']"><crm-i m="back" [s]="14" [b]="true" />Knowledge</a>
+      <a class="back" [routerLink]="['/o', 'article']"><app-i m="back" [s]="14" [b]="true" />Knowledge</a>
       <span class="grow"></span>
       <span class="ar-saved" aria-live="polite">{{ saved() }}</span>
     </div>
     @if (rec(); as r) {
       <header class="ar-h">
-        <span class="ar-g"><crm-i m="knowledge" [s]="24" /></span>
+        <span class="ar-g"><app-i m="knowledge" [s]="24" /></span>
         <div>
           @if (may()) {<h1 class="sr-only">{{ title() }}</h1><input class="ar-title" aria-label="Title" placeholder="Title" [value]="title()" #ti (input)="title.set(ti.value); changed()" />} @else {<h1>{{ r['title'] }}</h1>}
           <div class="ar-sub">
             @switch (stands()) {
-              @case ('draft') {<crm-status tone="hold">Draft</crm-status>}
-              @case ('edited') {<crm-status tone="pending">Edited since</crm-status>}
-              @default {<crm-status tone="solved">Published</crm-status>}
+              @case ('draft') {<app-status tone="hold">Draft</app-status>}
+              @case ('edited') {<app-status tone="pending">Edited since</app-status>}
+              @default {<app-status tone="solved">Published</app-status>}
             }
             @if (may()) {
-              <label class="chip pickc"><select aria-label="Category" #cs (change)="category.set(cs.value); changed()"><option value="" [selected]="!category()">No category</option>@for (c of categories(); track c.value) {<option [value]="c.value" [selected]="category() === c.value">{{ c.label }}</option>}</select><crm-i m="opens" [s]="12" [b]="true" /></label>
+              <label class="chip pickc"><select aria-label="Category" #cs (change)="category.set(cs.value); changed()"><option value="" [selected]="!category()">No category</option>@for (c of categories(); track c.value) {<option [value]="c.value" [selected]="category() === c.value">{{ c.label }}</option>}</select><app-i m="opens" [s]="12" [b]="true" /></label>
               <div class="seg" role="radiogroup" aria-label="Who reads it">
-                <button type="button" role="radio" [class.on]="visibility() === 'public'" [attr.aria-checked]="visibility() === 'public'" title="In the help center, for anyone" (click)="visibility.set('public'); changed()"><crm-i m="web" [s]="16" />Public</button>
-                <button type="button" role="radio" [class.on]="visibility() === 'internal'" [attr.aria-checked]="visibility() === 'internal'" title="For colleagues only" (click)="visibility.set('internal'); changed()"><crm-i m="internal" [s]="16" />Internal</button>
+                <button type="button" role="radio" [class.on]="visibility() === 'public'" [attr.aria-checked]="visibility() === 'public'" title="In the help center, for anyone" (click)="visibility.set('public'); changed()"><app-i m="web" [s]="16" />Public</button>
+                <button type="button" role="radio" [class.on]="visibility() === 'internal'" [attr.aria-checked]="visibility() === 'internal'" title="For colleagues only" (click)="visibility.set('internal'); changed()"><app-i m="internal" [s]="16" />Internal</button>
               </div>
             } @else {
               @if (r['category']) {<span>{{ r['category'] }}</span>}
-              @if (r['visibility'] !== 'public') {<span><crm-i m="internal" [s]="14" /> Internal</span>}
+              @if (r['visibility'] !== 'public') {<span><app-i m="internal" [s]="14" /> Internal</span>}
             }
-            @if (votes(); as v) {<span class="kn-v" [title]="v.yes + ' of ' + v.of + ' readers found it helpful'"><crm-share [p]="v.p" />{{ v.yes }} of {{ v.of }} helpful</span>}
+            @if (votes(); as v) {<span class="kn-v" [title]="v.yes + ' of ' + v.of + ' readers found it helpful'"><app-share [p]="v.p" />{{ v.yes }} of {{ v.of }} helpful</span>}
           </div>
         </div>
         @if (may()) {
           <div class="ar-act">
-            <button type="button" class="btn icon" #mb aria-label="More: the help center, Unpublish, Delete" aria-haspopup="menu" (click)="menu.toggle(mb)"><crm-i m="more" /></button>
+            <button type="button" class="btn icon" #mb aria-label="More: the help center, Unpublish, Delete" aria-haspopup="menu" (click)="menu.toggle(mb)"><app-i m="more" /></button>
             @if (stands() !== 'published') {<button type="button" class="btn primary" [disabled]="busy() || !title().trim() || !words()" (click)="publish()">{{ r['published_at'] ? 'Publish changes' : 'Publish' }}</button>}
           </div>
-          <crm-pop #menu role="menu" align="right">
-            @if (r['published_at'] && r['visibility'] === 'public') {<a role="menuitem" [href]="'/help/articles/' + r['slug']" target="_blank" rel="noopener"><crm-i m="out" [s]="18" />Read it in the help center</a>}
-            @if (r['published_at']) {<button type="button" role="menuitem" (click)="unpublish()"><crm-i m="hidden" [s]="18" />Unpublish</button>}
-            @if (r['_may']?.delete) {<hr /><button type="button" role="menuitem" (click)="deleting.set(true)"><crm-i m="delete" [s]="18" />Delete</button>}
-          </crm-pop>
+          <app-pop #menu role="menu" align="right">
+            @if (r['published_at'] && r['visibility'] === 'public') {<a role="menuitem" [href]="'/help/articles/' + r['slug']" target="_blank" rel="noopener"><app-i m="out" [s]="18" />Read it in the help center</a>}
+            @if (r['published_at']) {<button type="button" role="menuitem" (click)="unpublish()"><app-i m="hidden" [s]="18" />Unpublish</button>}
+            @if (r['_may']?.delete) {<hr /><button type="button" role="menuitem" (click)="deleting.set(true)"><app-i m="delete" [s]="18" />Delete</button>}
+          </app-pop>
         }
       </header>
       <nav class="rtabs ar-tabs" aria-label="Sections">
@@ -97,9 +97,9 @@ export function diff(a: string, b: string): Part[] {
             <div class="ar-tools" role="toolbar" aria-label="Formatting">
               <button type="button" class="btn quiet sm icon" aria-label="Bold" title="Bold" (pointerdown)="$event.preventDefault()" (click)="run('bold')"><b>B</b></button>
               <button type="button" class="btn quiet sm icon" aria-label="Heading" title="Heading" (pointerdown)="$event.preventDefault()" (click)="heading()"><b>H</b></button>
-              <button type="button" class="btn quiet sm icon" aria-label="Bulleted list" title="Bulleted list" (pointerdown)="$event.preventDefault()" (click)="run('insertUnorderedList')"><crm-i m="bullets" [s]="18" /></button>
+              <button type="button" class="btn quiet sm icon" aria-label="Bulleted list" title="Bulleted list" (pointerdown)="$event.preventDefault()" (click)="run('insertUnorderedList')"><app-i m="bullets" [s]="18" /></button>
               <button type="button" class="btn quiet sm icon" aria-label="Numbered list" title="Numbered list" (pointerdown)="$event.preventDefault()" (click)="run('insertOrderedList')"><b>1.</b></button>
-              <button type="button" class="btn quiet sm icon" aria-label="Link" title="Select an address, then press Link" (pointerdown)="$event.preventDefault()" (click)="link()"><crm-i m="link" [s]="18" /></button>
+              <button type="button" class="btn quiet sm icon" aria-label="Link" title="Select an address, then press Link" (pointerdown)="$event.preventDefault()" (click)="link()"><app-i m="link" [s]="18" /></button>
             </div>
             <div class="ar-body" #ed contenteditable="true" role="textbox" aria-multiline="true" aria-label="The article’s words" data-hint="Write the answer" (input)="typed()" (focus)="paragraphs()"></div>
           </section>
@@ -107,15 +107,15 @@ export function diff(a: string, b: string): Part[] {
         <aside class="ar-side">
           <div class="seg" role="radiogroup" aria-label="Beside it">
             <button type="button" role="radio" [class.on]="side() === 'preview'" [attr.aria-checked]="side() === 'preview'" (click)="pane.set('preview')">As readers see it</button>
-            <button type="button" role="radio" [class.on]="side() === 'versions'" [attr.aria-checked]="side() === 'versions'" (click)="pane.set('versions')">Versions<crm-count [n]="versions().length" /></button>
+            <button type="button" role="radio" [class.on]="side() === 'versions'" [attr.aria-checked]="side() === 'versions'" (click)="pane.set('versions')">Versions<app-count [n]="versions().length" /></button>
           </div>
           <div class="hc" [class.off]="side() !== 'preview'" aria-label="As readers see it">
             <div class="hc-bar">
               @if (visibility() === 'public') {
-                <crm-i m="web" [s]="14" /><span>help › articles › {{ r['slug'] }}</span>
-                @if (r['published_at'] && r['visibility'] === 'public') {<a [href]="'/help/articles/' + r['slug']" target="_blank" rel="noopener" aria-label="Open it in the help center" title="Open it in the help center"><crm-i m="out" [s]="16" /></a>}
+                <app-i m="web" [s]="14" /><span>help › articles › {{ r['slug'] }}</span>
+                @if (r['published_at'] && r['visibility'] === 'public') {<a [href]="'/help/articles/' + r['slug']" target="_blank" rel="noopener" aria-label="Open it in the help center" title="Open it in the help center"><app-i m="out" [s]="16" /></a>}
               } @else {
-                <crm-i m="internal" [s]="14" /><span>Internal: colleagues find it from a reply, never the help center</span>
+                <app-i m="internal" [s]="14" /><span>Internal: colleagues find it from a reply, never the help center</span>
               }
             </div>
             <div class="hc-page">
@@ -123,9 +123,9 @@ export function diff(a: string, b: string): Part[] {
               <span class="hc-crumbs"><span>Help</span>@if (category()) {<span aria-hidden="true">›</span><span>{{ category() }}</span>}</span>
               @if (title().trim() || words()) {
                 <article class="hc-card"><div class="hc-title" role="heading" aria-level="2">{{ title() || 'Untitled' }}</div><span class="meta">Updated {{ when(r['updated_at']) }}</span><div class="hc-body" [innerHTML]="body()"></div></article>
-                @if (visibility() === 'public') {<div class="hc-card hc-ask" aria-hidden="true">Was this helpful?<span><i><crm-i m="rating" [s]="18" />Yes</i><i><crm-i m="unhappy" [s]="18" />No</i></span></div>}
+                @if (visibility() === 'public') {<div class="hc-card hc-ask" aria-hidden="true">Was this helpful?<span><i><app-i m="rating" [s]="18" />Yes</i><i><app-i m="unhappy" [s]="18" />No</i></span></div>}
               } @else {
-                <div class="hc-card hc-none"><crm-i m="knowledge" [s]="24" />Nothing written yet</div>
+                <div class="hc-card hc-none"><app-i m="knowledge" [s]="24" />Nothing written yet</div>
               }
             </div>
           </div>
@@ -135,29 +135,29 @@ export function diff(a: string, b: string): Part[] {
                 @for (e of entries(); track e.key) {
                   <li>
                     <button type="button" class="vs-h" [attr.aria-expanded]="shown() === e.key" (click)="opened.set(shown() === e.key ? '' : e.key)">
-                      @if (e.n) {<span class="vs-n">v{{ e.n }}</span>} @else {<crm-i m="edit" [s]="16" />}
+                      @if (e.n) {<span class="vs-n">v{{ e.n }}</span>} @else {<app-i m="edit" [s]="16" />}
                       <b>{{ e.label }}</b><span class="meta">{{ e.meta }}</span>
-                      @if (e.live) {<crm-status tone="solved">Readers see this</crm-status>}
-                      <crm-i [m]="shown() === e.key ? 'folds' : 'opens'" [s]="14" [b]="true" />
+                      @if (e.live) {<app-status tone="solved">Readers see this</app-status>}
+                      <app-i [m]="shown() === e.key ? 'folds' : 'opens'" [s]="14" [b]="true" />
                     </button>
                     @if (shown() === e.key) {<p class="vs-d">@for (p of changes(e.key); track $index) {<span [class.new]="p.k === 'new'" [class.old]="p.k === 'old'">{{ p.t }}</span>}</p>}
                   </li>
                 }
               </ul>
             } @else {
-              <div class="hc-none"><crm-i m="history" [s]="24" />No version yet. Publish makes the first.</div>
+              <div class="hc-none"><app-i m="history" [s]="24" />No version yet. Publish makes the first.</div>
             }
           </section>
         </aside>
       </div>
-      <crm-dialog [open]="deleting()" (closed)="deleting.set(false)">
+      <app-dialog [open]="deleting()" (closed)="deleting.set(false)">
         <h2 head>Delete {{ quote(r['title']) }}?</h2>
         <div class="dialog-body"><p>It leaves the help center at once, and waits in the Recycle Bin.</p></div>
         <footer class="dialog-foot"><button type="button" class="btn quiet" (click)="deleting.set(false)">Cancel</button><button type="button" class="btn primary" (click)="remove()">Delete</button></footer>
-      </crm-dialog>
+      </app-dialog>
     } @else if (problem(); as p) {
-      <div class="state" [attr.role]="p.gone ? null : 'alert'"><span class="lg"><crm-i m="knowledge" [s]="24" /></span><h2>{{ p.gone ? 'There’s no such article' : 'The article didn’t load' }}</h2><p>{{ p.gone ? 'It may have been deleted, or it isn’t yours to see.' : p.text }}</p>
-        @if (p.gone) {<a class="btn" [routerLink]="['/o', 'article']">All articles</a>} @else {<button type="button" class="btn" (click)="load()"><crm-i m="refresh" [s]="18" />Try again</button>}
+      <div class="state" [attr.role]="p.gone ? null : 'alert'"><span class="lg"><app-i m="knowledge" [s]="24" /></span><h2>{{ p.gone ? 'There’s no such article' : 'The article didn’t load' }}</h2><p>{{ p.gone ? 'It may have been deleted, or it isn’t yours to see.' : p.text }}</p>
+        @if (p.gone) {<a class="btn" [routerLink]="['/o', 'article']">All articles</a>} @else {<button type="button" class="btn" (click)="load()"><app-i m="refresh" [s]="18" />Try again</button>}
       </div>
     } @else {
       <header class="ar-h" role="status" aria-label="Loading"><span class="skel sq lg"></span><span class="skel-col"><span class="skel tall" [style.width.px]="300"></span><span class="skel" [style.width.px]="180"></span></span></header>
@@ -225,7 +225,7 @@ export class ArticlePage {
       });
     });
     effect(() => {
-      if (this.rec()) this.tabTitle.setTitle(`${this.title() || 'Article'} · ${appName}`);
+      if (this.rec()) this.tabTitle.setTitle(`${this.title() || 'Article'} · ${app.name}`);
     });
     // The draft is put in the editor once it is there; after that the editor is the draft.
     effect(() => {

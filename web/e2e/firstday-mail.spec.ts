@@ -121,7 +121,7 @@ test('the composer: the header’s Email writes here, a kept draft says so and g
   expect((await words.innerText()).trim()).toBe(once);
   if (!phone()) {
     // A bubble shows over Send while the pointer is on its (i), and lets the press through.
-    await form.locator('.ml-from crm-info button').hover();
+    await form.locator('.ml-from app-info button').hover();
     await expect(form.locator('.ipop')).toBeVisible();
     expect(await form.locator('.ipop').evaluate(e => getComputedStyle(e).pointerEvents)).toBe('none');
     // The pointer leaves: the bubble goes, and the composer stays as it was.
@@ -203,7 +203,7 @@ test('booking hours: a drag paints the block it covers, and weekdays’ hours ar
     await expect(week.getByRole('gridcell', { name: 'Tue 2:30 PM' })).toHaveAttribute('aria-selected', 'true');
     await expect(week.getByRole('gridcell', { name: 'Tue 3:00 PM' })).toHaveAttribute('aria-selected', 'false');
     // Practice on a link says what it means in one press.
-    await form.getByRole('radiogroup', { name: 'Meeting link' }).locator('crm-info button').click();
+    await form.getByRole('radiogroup', { name: 'Meeting link' }).locator('app-info button').click();
     const tip = form.getByRole('radiogroup', { name: 'Meeting link' }).locator('.ipop');
     await expect(tip).toContainText('leads nowhere');
     // Inside the window, whatever the width, and still when the pointer leaves it: never off its edge.

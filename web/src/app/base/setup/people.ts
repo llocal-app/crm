@@ -1,0 +1,200 @@
+import { Component, computed, inject, input, signal } from '@angular/core';
+import { NgComponentOutlet } from '@angular/common';
+import { RouterLink } from '@angular/router';
+import { Api, refusal } from '../api';
+import { first, fold, list, when } from '../format';
+import { Face, Glyph, Hidden, Steps, Tile, mayDo } from '../marks/marks';
+import { t } from '../i18n';
+import { AccessSettings, Member, ObjectAccess, Others, Rights, SetupApi, stepsSaid } from './api';
+import { can, level } from './access';
+import { own } from './kind';
+
+export const llocalPeople = '/_llocal/app?tab=people';
+
+export interface Reach { o: ObjectAccess; rights: Rights; others: Others; from: string; whose: 'all' | 'team' | 'own' | ''; kept: { field: string; access: string }[] }
+
+export function reach(a: AccessSettings, p: Member): Reach[] {
+  const roles = p.roles.length ? p.roles : [a.roles.find(r => r.default)?.name ?? 'viewer'];
+  const admin = p.is_owner || roles.includes('admin');
+  return a.objects.map(o => {
+    if (admin) return { o, rights: { read: true, create: true, edit: true, delete: true, view_all: true, modify_all: true }, others: { read: true, edit: true, delete: true }, from: 'admin', whose: 'all', kept: [] };
+    const held = roles.map(r => ({ role: r, rights: o.rights[r] })).filter(x => x.rights);
+    const rights = held.reduce<Rights>((all, x) => ({ read: all.read || x.rights.read, create: all.create || x.rights.create, edit: all.edit || x.rights.edit, delete: all.delete || x.rights.delete, view_all: all.view_all || x.rights.view_all, modify_all: all.modify_all || x.rights.modify_all }),
+      { read: false, create: false, edit: false, delete: false, view_all: false, modify_all: false });
+    const from = [...held].sort((x, y) => level(y.rights) - level(x.rights))[0]?.role ?? roles[0];
+    const others = roles.reduce<Others>((all, r) => ({ read: all.read || !!o.others?.[r]?.read, edit: all.edit || !!o.others?.[r]?.edit, delete: all.delete || !!o.others?.[r]?.delete }), { read: false, edit: false, delete: false });
+    const less = rights.read && (!others.read || rights.edit !== others.edit || rights.delete !== others.delete);
+    const whose = !rights.read ? '' : !less ? 'all' : roles.includes('manager') ? 'team' : 'own';
+    const kept = Object.entries(o.fields).filter(([, by]) => roles.every(r => by[r])).map(([field, by]) => ({ field, access: roles.some(r => by[r] === 'read_only') ? 'read_only' : 'hidden' }));
+    return { o, rights, others, from, whose, kept };
+  });
+}
+
+@Component({
+  selector: 'app-setup-people',
+  imports: [Face, Glyph, RouterLink],
+  template: `
+    <header class="su-head"><h1>{{ t('people.title', 'People') }}</h1>
+      @if (a()?.people_at === 'llocal') {<a class="btn outbtn" [href]="llocalPeople" target="_blank"><app-i m="people" [s]="18" />{{ t('people.change_at_llocal', 'Add or change at llocal') }}<app-i m="out" [s]="14" [b]="true" /></a>}
+    </header>
+    <p class="meta pe-from">{{ t('people.from', 'People, their roles and their teams come from llocal, or from the people file when the {app} runs by itself. They are added and changed there; what each role may do is set here, under Access.') }}</p>
+    <p class="meta pe-sign" id="sign-in"><app-i m="internal" [s]="14" /><span>{{ t('people.sign_in', 'Signing in is not the {app}’s: passwords, sessions, single sign-on, IP limits, login history and logging in as someone are kept at llocal. Run by itself, the {app} has one person and one password, set where it runs.') }}</span><a [href]="llocalApp" target="_blank">{{ t('people.sign_in_at', 'Sign-in at llocal') }}<app-i m="out" [s]="12" [b]="true" /></a></p>
+    @if (failed()) {
+      <div class="state" role="alert"><span class="lg"><app-i m="failed" [s]="24" /></span><h2>{{ t('people.failed', 'People didn’t load') }}</h2><p>{{ failed() }}</p><button type="button" class="btn" (click)="load()"><app-i m="refresh" [s]="18" />{{ t('common.try_again', 'Try again') }}</button></div>
+    } @else if (!a()) {
+      <div class="sheet pe" role="status" [attr.aria-label]="t('common.loading', 'Loading')">@for (r of [0, 1, 2, 3, 4]; track r) {<div class="skel-r"><span class="skel sq24"></span><span class="skel" [style.width.%]="20 + r * 8"></span></div>}</div>
+    } @else {
+      <div class="pe-find"><app-i m="search" [s]="16" /><input type="search" [attr.aria-label]="t('people.find', 'Find a person')" [placeholder]="t('people.find', 'Find a person')" [value]="q()" (input)="q.set($any($event.target).value)" /></div>
+      <ul class="sheet pe" [attr.aria-label]="t('people.title', 'People')">
+        @for (p of shown(); track p.id) {
+          <li [class.gone]="!!p.gone_at">
+            <a [routerLink]="['/setup', 'people', p.id]">
+              <app-face [name]="p.name" size="lg" />
+              <span class="pe-n"><b>{{ p.name }}</b><span class="meta">{{ p.email }}</span></span>
+              <span class="pe-r">@for (r of titles(p); track r) {<span class="chip sm">{{ r }}</span>}</span>
+              <span class="pe-t meta">@for (tm of teams(p); track tm) {<span><app-face [name]="tm" size="sm" [team]="true" />{{ tm }}</span>}</span>
+              <span class="pe-s meta">{{ seen(p) }}</span>
+              <app-i m="go" [s]="16" [b]="true" />
+            </a>
+          </li>
+        } @empty {
+          <li class="pe-none meta">{{ t('people.none_found', 'Nobody by that name') }}</li>
+        }
+      </ul>
+    }
+  `,
+})
+export class SetupPeople {
+  private readonly setup = inject(SetupApi);
+  protected readonly api = inject(Api);
+  protected readonly t = t;
+  protected readonly llocalPeople = llocalPeople;
+  protected readonly llocalApp = '/_llocal/app';
+  protected readonly a = signal<AccessSettings | undefined>(undefined);
+  protected readonly failed = signal('');
+  protected readonly q = signal('');
+  protected readonly shown = computed(() => {
+    const q = fold(this.q().trim());
+    return (this.a()?.people ?? []).filter(p => !q || fold(p.name).split(/\s+/).some(w => w.startsWith(q)) || fold(p.name).startsWith(q) || fold(p.email).startsWith(q));
+  });
+
+  constructor() {
+    if (this.api.browser) this.load();
+  }
+
+  protected async load() {
+    this.failed.set('');
+    try {
+      this.a.set(await this.setup.access());
+    } catch (e) {
+      this.failed.set(refusal(e).lines[0].text);
+    }
+  }
+
+  protected titles(p: Member) { return titles(this.a()!, p); }
+  protected teams(p: Member) { return p.teams.map(id => this.a()!.teams.find(x => x.id === id)?.name ?? '').filter(Boolean); }
+  protected seen(p: Member) { return seenWords(p); }
+}
+
+function titles(a: AccessSettings, p: Member) {
+  const held = p.is_owner && !p.roles.includes('admin') ? ['admin', ...p.roles] : p.roles.length ? p.roles : [a.roles.find(r => r.default)?.name ?? ''];
+  return held.map(r => a.roles.find(x => x.name === r)?.title ?? r).filter(Boolean);
+}
+
+function seenWords(p: Member) {
+  if (p.gone_at) return t('people.gone', 'No longer here');
+  return p.seen_at ? t('people.seen', 'Last here {when}', { when: when(p.seen_at) }) : t('people.not_seen', 'Not here yet');
+}
+
+@Component({
+  selector: 'app-setup-person',
+  imports: [Face, Glyph, Hidden, NgComponentOutlet, RouterLink, Steps, Tile],
+  template: `
+    <header class="su-head"><a class="btn quiet icon" routerLink="/setup/people" [attr.aria-label]="t('people.back', 'Back to People')"><app-i m="back" [s]="18" /></a>
+      @if (p(); as p) {<app-face [name]="p.name" size="lg" /><div class="pe-who"><h1>{{ p.name }}</h1><span class="meta">{{ p.email }}</span></div>} @else {<h1>{{ t('people.title', 'People') }}</h1>}
+    </header>
+    @if (failed()) {
+      <div class="state" role="alert"><span class="lg"><app-i m="failed" [s]="24" /></span><h2>{{ t('people.failed', 'People didn’t load') }}</h2><p>{{ failed() }}</p><button type="button" class="btn" (click)="load()"><app-i m="refresh" [s]="18" />{{ t('common.try_again', 'Try again') }}</button></div>
+    } @else if (!a()) {
+      <div class="card" role="status" [attr.aria-label]="t('common.loading', 'Loading')">@for (r of [0, 1, 2]; track r) {<span class="skel" [style.width.%]="30 + r * 15"></span>}</div>
+    } @else if (!p()) {
+      <div class="state"><span class="lg"><app-i m="person" [s]="24" /></span><h2>{{ t('people.not_here', 'That person isn’t here') }}</h2><a class="btn primary" routerLink="/setup/people">{{ t('people.all', 'Everyone') }}</a></div>
+    } @else {
+      @let pe = p()!;
+      <section class="card pe-card" [attr.aria-label]="t('people.about', 'About {name}', { name: pe.name })">
+        <dl class="pe-facts">
+          <dt>{{ t('people.roles', 'Roles') }}</dt><dd>@for (r of titles(); track r) {<span class="chip sm">{{ r }}</span>}</dd>
+          <dt>{{ t('people.teams', 'Teams') }}</dt><dd>@for (tm of teams(); track tm) {<span class="pe-tm"><app-face [name]="tm" size="sm" [team]="true" />{{ tm }}</span>} @empty {<span class="meta">{{ t('people.no_teams', 'None') }}</span>}</dd>
+          <dt>{{ t('people.visited', 'Visited') }}</dt><dd>{{ seen() }}</dd>
+        </dl>
+        <p class="meta pe-how">{{ more() }}</p>
+        <div class="pe-acts">@if (a()!.people_at === 'llocal') {<a class="btn sm" [href]="llocalPeople" target="_blank">{{ t('people.open_llocal_people', 'Open People at llocal') }}<app-i m="out" [s]="14" [b]="true" /></a>}<a class="btn sm" routerLink="/setup/access">{{ t('people.change_role_rights', 'Change what a role may do') }}</a></div>
+      </section>
+      <ng-container *ngComponentOutlet="own.person ?? null; inputs: { person: pe }" />
+      <section class="sheet pe-may" [attr.aria-label]="t('people.may', 'What {name} may do', { name: first(pe.name) })">
+        <p class="pe-may-h"><b>{{ t('people.may', 'What {name} may do', { name: first(pe.name) }) }}</b><span class="meta">{{ t('people.steps_say', 'The steps: see, create, change, delete. A person: their own records. Two: their teams’. None: every record.') }}</span></p>
+        <ul>
+          @for (x of reach(); track x.o.object) {
+            <li [class.none]="!x.rights.read">
+              <app-tile [object]="x.o.object" size="sm" />
+              <span class="pe-o"><b>{{ x.o.label }}</b>
+                @for (k of x.kept; track k.field) {@if (k.access === 'hidden') {<app-hidden>{{ label(x.o.object, k.field) }}</app-hidden>} @else {<span class="ro">{{ t('people.read_only', '{field} read-only', { field: label(x.o.object, k.field) }) }}</span>}}
+              </span>
+              <span class="pe-l"><app-steps [can]="can(x.rights)" />@switch (x.whose) {@case ('own') {<app-i m="person" [s]="14" />} @case ('team') {<app-i m="people" [s]="14" />}}</span>
+              <span class="pe-w">{{ said(x) }}</span>
+            </li>
+          }
+        </ul>
+      </section>
+    }
+  `,
+})
+export class SetupPerson {
+  readonly id = input.required<string>();
+  private readonly setup = inject(SetupApi);
+  protected readonly api = inject(Api);
+  protected readonly t = t;
+  protected readonly first = first;
+  protected readonly can = can;
+  protected readonly llocalPeople = llocalPeople;
+  protected readonly own = own();
+  protected readonly a = signal<AccessSettings | undefined>(undefined);
+  protected readonly failed = signal('');
+  protected readonly p = computed(() => this.a()?.people.find(x => String(x.id) === this.id()));
+  protected readonly reach = computed(() => reach(this.a()!, this.p()!));
+  protected readonly titles = computed(() => titles(this.a()!, this.p()!));
+  protected readonly teams = computed(() => this.p()!.teams.map(id => this.a()!.teams.find(x => x.id === id)?.name ?? '').filter(Boolean));
+  protected readonly seen = computed(() => seenWords(this.p()!));
+  protected readonly more = computed(() => {
+    const p = this.p()!, name = first(p.name);
+    if (p.is_owner || p.roles.includes('admin')) return t('people.more_admin', '{name} is an Admin: everything, always.', { name });
+    if (this.a()!.people_at === 'llocal') return t('people.more', 'There are no permission sets here: to let {name} do more than {roles} allows, give {name} a second role on llocal’s People page for this {app}. Roles add up: a person may do whatever any of their roles may. To change what a role may do for everyone who holds it, use Access.', { name, roles: list(this.titles()) });
+    return t('people.more_here', 'There are no permission sets here: to let {name} do more than {roles} allows, give {name} a second role where this {app} gets its people. Run with llocal-dev, that is its people file: add the role to {name}’s roles there and start it again. Roles add up: a person may do whatever any of their roles may. To change what a role may do for everyone who holds it, use Access.', { name, roles: list(this.titles()) });
+  });
+
+  constructor() {
+    if (this.api.browser) this.load();
+  }
+
+  protected async load() {
+    this.failed.set('');
+    try {
+      this.a.set(await this.setup.access());
+    } catch (e) {
+      this.failed.set(refusal(e).lines[0].text);
+    }
+  }
+
+  protected label(object: string, field: string) { return this.api.field(object, field)?.label ?? field; }
+  protected title(role: string) { return this.a()!.roles.find(r => r.name === role)?.title ?? role; }
+  protected said(x: Reach) {
+    if (!x.rights.read) return t('people.nothing', 'Nothing');
+    const whose = { all: t('people.whose_all', 'every record'), team: t('people.whose_team', 'their teams’ records'), own: t('people.whose_own', 'their own records'), '': '' }[x.whose];
+    const own = can(x.rights), others = [x.others.read, false, x.others.edit, x.others.delete];
+    if (x.whose === 'team')
+      return t('people.from_role_team', 'their teams’: {own}; outside their teams: {others} · from {role}', { own: stepsSaid(own), others: stepsSaid(others), role: this.title(x.from) });
+    if (x.whose !== 'all')
+      return t('people.from_role_both', 'their own: {own}; a colleague’s: {others} · from {role}', { own: stepsSaid(own), others: stepsSaid(others), role: this.title(x.from) });
+    return t('people.from_role', '{may}, {whose} · from {role}', { may: mayDo(can(x.rights)), whose, role: this.title(x.from) });
+  }
+}

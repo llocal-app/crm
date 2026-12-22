@@ -167,7 +167,7 @@ test('a Manager reads one expected figure, and sets each person’s quota month 
 test('someone with nothing to forecast, waiting, and failed', async ({ page, context }) => {
   await as(context, 'Priya Shah');
   await page.goto('/forecast');
-  await expect(page.locator('.fc-deals crm-state')).toBeVisible();
+  await expect(page.locator('.fc-deals app-state')).toBeVisible();
   await expect(page.locator('.fc-cat')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Set|Change the quota/ })).toHaveCount(0);
   await shot(page, '02c-forecast-empty');
@@ -187,7 +187,7 @@ test('someone with nothing to forecast, waiting, and failed', async ({ page, con
   await as(context, 'Hannah Cole');
   const sam = people.indexOf('Sam Idowu') + 1;
   await page.goto(`/forecast?u=${sam}`);
-  await expect(page.locator('crm-state')).toContainText('isn’t yours to see');
+  await expect(page.locator('app-state')).toContainText('isn’t yours to see');
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Show mine' })).toHaveClass(/primary/);
   // The picker names whose was asked for, struck behind the Hidden eye, never "Me"; Show mine switches it.

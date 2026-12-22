@@ -157,7 +157,7 @@ test('a quote is built from the price book, sent, viewed, asked about and accept
   await page.reload();
   await expect(path.locator('[aria-current=step]')).toContainText('Accepted');
   await expect(page.getByText(/Accepted by Dana Reyes/)).toBeVisible();
-  await expect(page.locator('crm-timeline')).toContainText('week of January 11');
+  await expect(page.locator('app-timeline')).toContainText('week of January 11');
   const won = phone() ? page.locator('.actbar').getByRole('button', { name: 'Mark the deal won' }) : page.locator('.hd-a').getByRole('button', { name: 'Mark the deal won' });
   await expect(won).toHaveClass(/primary/);
   await shot(page, '33-quote-record-accepted');
@@ -440,13 +440,13 @@ test('a stage’s guidance hangs under the step it belongs to, more of it behind
   await expect(guide).toContainText('Send the quote, then call within two days.');
   await expect(guide).not.toContainText('manager');
   // The rest of it unfolds under its line inside the head, pushing what is below down: never a layer over the page.
-  const below = await page.locator(phone() ? 'nav.rtabs' : 'crm-composer').first().boundingBox();
+  const below = await page.locator(phone() ? 'nav.rtabs' : 'app-composer').first().boundingBox();
   await guide.getByRole('button', { name: /A discount over 10%/ }).click();
   const more = page.locator(phone() ? '.hng-m .guide-more' : '.hng .guide-more');
   await expect(more).toContainText('needs a manager');
   await expect(more).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole('tooltip')).toHaveCount(0);
-  const [line, unfolded, after] = [await guide.boundingBox(), await more.boundingBox(), await page.locator(phone() ? 'nav.rtabs' : 'crm-composer').first().boundingBox()];
+  const [line, unfolded, after] = [await guide.boundingBox(), await more.boundingBox(), await page.locator(phone() ? 'nav.rtabs' : 'app-composer').first().boundingBox()];
   expect(unfolded!.y).toBeGreaterThanOrEqual(line!.y + line!.height - 1);
   expect(after!.y).toBeGreaterThan(below!.y);
   await shot(page, '04-opportunity-guidance', false, true);
