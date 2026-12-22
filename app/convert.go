@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/llocal-app/crm/base/app"
 	base "github.com/llocal-app/crm/base/engine"
 )
 
@@ -66,11 +67,11 @@ func (a *api) found(ctx context.Context, v *base.Viewer, object, why string, exc
 		return nil, err
 	}
 	for _, f := range filters {
-		if f.Op == "=" && (f.Value == nil || f.Value == "") || !a.sees(v, o, f.Field) && f.Field != "id" {
+		if f.Op == "=" && (f.Value == nil || f.Value == "") || !a.Sees(v, o, f.Field) && f.Field != "id" {
 			return nil, nil
 		}
 	}
-	page, err := a.e.List(ctx, v, base.Query{Object: object, Fields: a.shown(v, o, "name", "account_id", "company"), Filters: filters, Limit: 5})
+	page, err := a.e.List(ctx, v, base.Query{Object: object, Fields: a.Shown(v, o, "name", "account_id", "company"), Filters: filters, Limit: 5})
 	if err != nil {
 		return nil, err
 	}
@@ -132,11 +133,11 @@ func (a *api) duplicatesOf(ctx context.Context, v *base.Viewer, object string, v
 
 // byDomain is the account a domain belongs to, if the viewer may read it and its website.
 func (a *api) byDomain(ctx context.Context, v *base.Viewer, domain string, except int64) ([]match, error) {
-	if !a.sees(v, mustObject(a.e.Catalog(), "account"), "website") {
+	if !a.Sees(v, a.e.Catalog().ByName["account"], "website") {
 		return nil, nil
 	}
 	var account int64
-	if err := a.people.db.QueryRowContext(ctx, `SELECT account_id FROM account_domain WHERE domain = ?`, domain).Scan(&account); err == sql.ErrNoRows || domain == "" {
+	if err := a.DB.QueryRowContext(ctx, `SELECT account_id FROM account_domain WHERE domain = ?`, domain).Scan(&account); err == sql.ErrNoRows || domain == "" {
 		return nil, nil
 	} else if err != nil {
 		return nil, err
@@ -167,7 +168,7 @@ func (a *api) duplicates(v *base.Viewer, r *http.Request) (any, error) {
 // what a new account and opportunity would start with.
 func (a *api) matches(v *base.Viewer, r *http.Request) (any, error) {
 	ctx := r.Context()
-	lead, err := a.e.Get(ctx, v, "lead", id(r), nil)
+	lead, err := a.e.Get(ctx, v, "lead", app.ID(r), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -238,10 +239,10 @@ func (a *api) convert(v *base.Viewer, r *http.Request) (any, error) {
 		Opportunity map[string]any `json:"opportunity"`
 		Owner       int64          `json:"owner_id"`
 	}
-	if err := sent(r, &in); err != nil {
+	if err := app.Sent(r, &in); err != nil {
 		return nil, err
 	}
-	ctx, lead := r.Context(), id(r)
+	ctx, lead := r.Context(), app.ID(r)
 	got, err := a.e.Get(ctx, v, "lead", lead, nil)
 	if err != nil {
 		return nil, err

@@ -9,6 +9,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/llocal-app/crm/base/app"
 	base "github.com/llocal-app/crm/base/engine"
 
 	"github.com/llocal-app/crm/engine"
@@ -94,18 +95,18 @@ func (a *api) score(v *base.Viewer, r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !a.sees(v, o, "score") {
+	if !a.Sees(v, o, "score") {
 		return nil, &base.Error{Status: http.StatusNotFound, Text: o.Plural + " have no score you may see."}
 	}
-	got, err := a.e.Get(r.Context(), v, object, id(r), []string{"score"})
+	got, err := a.e.Get(r.Context(), v, object, app.ID(r), []string{"score"})
 	if err != nil {
 		return nil, err
 	}
-	rules, err := scoreRules(r.Context(), a.people.db)
+	rules, err := scoreRules(r.Context(), a.DB)
 	if err != nil {
 		return nil, err
 	}
-	earned, err := a.e.Earned(r.Context(), v, object, id(r), active(rules))
+	earned, err := a.e.Earned(r.Context(), v, object, app.ID(r), active(rules))
 	if err != nil {
 		return nil, err
 	}
@@ -128,7 +129,7 @@ func (a *api) score(v *base.Viewer, r *http.Request) (any, error) {
 
 // bands are where a score turns Warm and Hot.
 func (a *api) bands(ctx context.Context) (warm, hot int64, err error) {
-	err = a.people.db.QueryRowContext(ctx, `SELECT score_warm, score_hot FROM company`).Scan(&warm, &hot)
+	err = a.DB.QueryRowContext(ctx, `SELECT score_warm, score_hot FROM company`).Scan(&warm, &hot)
 	return
 }
 
@@ -136,7 +137,7 @@ func (a *api) scoring(v *base.Viewer, r *http.Request) (any, error) {
 	if !v.Admin {
 		return nil, &base.Error{Status: http.StatusForbidden, Text: "Only an Admin changes Setup."}
 	}
-	rules, err := scoreRules(r.Context(), a.people.db)
+	rules, err := scoreRules(r.Context(), a.DB)
 	if err != nil {
 		return nil, err
 	}
@@ -169,7 +170,7 @@ func (a *api) spread(v *base.Viewer, r *http.Request) (any, error) {
 	var in struct {
 		Rules []sentRule `json:"rules"`
 	}
-	if err := sent(r, &in); err != nil {
+	if err := app.Sent(r, &in); err != nil {
 		return nil, err
 	}
 	rules, err := checked(in.Rules)
@@ -192,7 +193,7 @@ func (a *api) saveScoring(v *base.Viewer, r *http.Request) (any, error) {
 		Warm  *int64     `json:"warm"`
 		Hot   *int64     `json:"hot"`
 	}
-	if err := sent(r, &in); err != nil {
+	if err := app.Sent(r, &in); err != nil {
 		return nil, err
 	}
 	if !v.Admin {

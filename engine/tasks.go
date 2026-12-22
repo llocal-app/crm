@@ -33,7 +33,7 @@ func (e *Engine) activities() {
 	})
 	e.BellLine(e.taskLine)
 	e.Trait("event", base.Trait{Private: "is_private"})
-	e.Coming(base.Coming{Object: "task", Fields: TaskFields, At: "completed_at",
+	e.Coming(base.Coming{Object: "task", Fields: TaskFields, At: "completed_at", ToDo: true,
 		Over:  func(col func(string) string) string { return col("completed_at") + " IS NOT NULL" },
 		Ahead: func(col func(string) string) string { return col("completed_at") + " IS NULL" },
 		Order: func(col func(string) string) string { return col("due_date") + " IS NULL, " + col("due_date") },

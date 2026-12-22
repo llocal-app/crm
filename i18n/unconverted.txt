@@ -1,25 +1,17 @@
 # The files whose words the sweep has yet to put through the catalog (docs/LANGUAGES.md), each with how
 # many words TestNoWordsOutsideTheCatalog finds in it today. Take a file off when it is done; never add one.
-app/access.go                                1
 app/accounts.go                              9
 app/activity.go                              3
-app/api.go                                   9
 app/book.go                                  34
 app/convert.go                               3
 app/forecast.go                              10
 app/forms.go                                 19
 app/help.go                                  67
 app/mail.go                                  1
-app/moving.go                                3
-app/people.go                                4
 app/products.go                              8
-app/pulls.go                                 1
-app/reports.go                               25
 app/sales.go                                 6
-app/same.go                                  1
 app/scoring.go                               5
 app/service.go                               1
-app/setup.go                                 3
 engine/booking.go                        33
 engine/chat.go                           10
 engine/compose.go                        45
