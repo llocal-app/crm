@@ -105,6 +105,40 @@ field; several wrong fields at once are an `Error` of `Wrong(field, …)`.
   writes it as that person and gives back the item; its files are kept on it. An app that takes answers has
   each person's mail about one record in one thread, kept in `external_ref` as `mail:<person>:<message id>`.
 
+## Rich text
+
+A document is `rich.Doc`'s JSON (`rich/`): what a field of `define.RichText("plan", "Plan")` holds, and a
+note that says more than plain words. A person's screen is given the document. An agent, a key, a flow and
+an export are given Markdown and give it; `?rich_text=document` on their request asks for the document.
+Lists, searches and filters read its words. A mention in it reaches the bell of whoever may read it.
+
+In an app's engine:
+
+- `e.Keyed(engine.Keys{Pattern: "[A-Z]{2,10}-[0-9]+", Find: …, Link: …})` makes a record's key a link wherever
+  it is written, struck once the record is over;
+- `e.KeptTo(engine.Teams, engine.Roles(titles))` lets a note be kept to a team or a role the writer is
+  in. An `Audience` of an app's own is two queries: the ones there are, and those the viewer is in for a
+  record. Every road reads the one rule in `engine/audience.go`; whoever wrote it reads it, an admin doesn't;
+- a write that takes words takes a `Prose`, and `w.Reads(prose)` gives its plain words and its document.
+  `w.Note` does all of it; a kind of item an app writes itself calls `w.Takes(item, reading, …)` after.
+
+On an app's page:
+
+```html
+<app-read [doc]="r['plan']" [may]="may()" (ticked)="save($event)" />
+<app-rich-field object="visit" [rec]="r" [field]="f" [may]="may()" (saved)="show($event)" />
+<app-editor label="Plan" [value]="plan()" [around]="records.around('visit', id)" (changed)="plan.set($event)" />
+```
+
+- `editor/read.ts` draws a document, in a list too, and has none of the editor's code;
+- `editor/field.ts` is a record's field whole: read, ticked, written in place, its draft kept, saved, and
+  a change made meanwhile shown;
+- `editor/editor.ts` is the box alone, for a form of an app's own. The code behind it comes with the first
+  one shown. `around` is where its files go and whom `@` finds; without it there are neither. `editor/draft.ts` keeps a draft;
+- a record's page has the notes' box and timeline already. A `TalkKind` whose `oldestFirst` is true starts
+  with the oldest, its box at the end;
+- `web/package.json` of an app needs the `prosemirror-` packages and `gemoji` at the CRM's versions.
+
 ## An app's screens
 
 Angular compiles an app's own folder, so an app holds copies, which `go run

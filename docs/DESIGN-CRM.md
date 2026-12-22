@@ -162,7 +162,7 @@ pipeline with no Won (a case's) is not a path: its stage is a Status.
 | Hidden | struck eye | a field your role may not see | `Amounts are hidden from Support` on a tile; alone in a row |
 | Skill | a rosette in a pill | what a case needs of whoever takes it, and what a person holds | the skill's name |
 
-Glyphs each carry one meaning. The ones easy to confuse: the bolt is a flow and its first
+Glyphs each carry one meaning. The ones easy to confuse: the triangle is a warning somebody wrote and the ticked diamond a decision, both only in a document; the bolt is a flow and its first
 step; the fork is a flow's If and only that; the hourglass is a flow waiting, a gauge a report too large to draw quickly; the speech mark
 with a question is a flow asking for approval; the bookmark is a saved reply or email
 template; the paper plane is Send (and a flow telling someone); a chevron only opens or folds;
@@ -454,7 +454,7 @@ step being acted on (the last, while closing) takes the ring, and the current on
   a file, email, call, task, event, each but the clip with its word beside it on a computer
   (`Email`, `Call`, `Task`, `Event`), and in a phone's sheet each kind's word under its glyph. It opens in place, and while it is open its button is the
   filled one. `@` names a colleague from a list under the caret; a file is dropped on it or
-  picked; ⌘↵ saves and Escape puts it away.
+  picked; ⌘↵ saves and Escape puts it away, the draft kept. It is written as 6.5a says.
   - Log a call: who, how it went (Reached, No answer, Left a message), how long, what was
     said, and the follow-up task with its date behind a switch labelled "Add this task". An open
     call task with the person called stands ticked under it (`Done: Call Dana Reyes about the
@@ -523,6 +523,10 @@ step being acted on (the last, while closing) takes the ring, and the current on
   account only`, which leaves out what came through its people and its deals. A task's line says
   its kind in words (`Call`, `Email`, `Meeting`) beside the glyph its node draws.
   More of the past arrives as its end is reached; what someone else does slides in, tinted.
+  The arrow after the strip turns the order: oldest first, the composer stands at the end, and it stays so.
+  A note carries its reactions under it, each an emoji and how many, yours on the accent's wash; the face
+  at its head adds one. One changed since says `edited`. One kept to a group is on the internal paper with
+  the lock and `Only Sales`. A long one is cut with `Show all`.
   - **A mail thread** is one line of the timeline, at its newest message: the envelope, the
     subject, how many messages, on an account the person or deal it came through (its tile and name),
     `Only you read it` with the lock when it is its owner's alone, an (i)
@@ -575,6 +579,27 @@ Needs: the record with only the fields the viewer may see and the names of those
 pipeline, the stages with days spent, and the next stage's needs with which are met; the
 timeline in pages, newest first, with "next" items apart; related lists with counts; what the
 viewer may do.
+
+### 6.5a Writing
+
+A note, an article and any field of rich text are written and read the same way (`base/web/editor`).
+
+- **At rest it is only text**, in the place it will be read, at the size it will be read. The one thing
+  under it is a `+`. A selection brings a small bar over it: bold, italic, underline, strike, code, link,
+  colour, and Turn into. Nothing else shows until it is asked for.
+- **The hands know it.** `/` lists what can be put in, `@` people, `:` emoji; `#`, `-`, `1.`, `[]`, `>`,
+  three backticks and `---` start what they do in Markdown, and Markdown pasted becomes what it says. A
+  picture is pasted, dropped or picked. ⌘K links, ⌘↵ saves, Escape leaves and keeps the draft.
+- **A table, a code block, a panel and a picture** have one small button at their corner while the caret
+  is in them, with what changes them. A date and a status mark open under themselves.
+- **Not saved yet** is said in place, once: `A draft is not saved yet`, Go on, Throw it away.
+- **Headings** in a document are 20, 17 and 15px, its own scale: they are the writer's, not the screen's.
+- **The writer's colours** (a status mark, a coloured word, a panel) are not the contract's. They are washes
+  behind words or words themselves, never a mark of the app's.
+- **A record's key** in the words is a link, struck when the record is over. A mention is a name on a wash,
+  and yours is solid.
+- **A field at rest** is its words with a pencil on a hover; double-pressed, it is written where it stands.
+  Whoever may change it ticks its checklist without opening it.
 
 ### 6.6 An opportunity
 
@@ -2451,7 +2476,7 @@ What is not built yet, or not yet good enough, most important first.
    message arrived with stay at the provider until the message is saved to a record. A message
    that was not sent is written again by hand. An opportunity's Send the quote does not open
    the composer yet, and the head's envelope still opens the device's own mail program.
-2. **The desk's last steps.** A note takes no file (only a reply does), nor does a case form.
+2. **The desk's last steps.** A case form takes no file.
    A hand-over offers every team, and the server refuses one that Setup does not let hold
    cases. An account has no plan to show beside a case. A case made by a form whose team
    holds cases stays with the team, given to one of it in turn by routing, and waits there when
