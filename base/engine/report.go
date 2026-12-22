@@ -228,8 +228,13 @@ func (e *Engine) Ready(c *Catalog, v *Viewer, def *Report) (*plan, error) {
 		return out, nil
 	}
 	var names []string
-	for _, f := range def.Filters {
-		names = append(names, f.Field)
+	if _, err := leaves(def.Filters, func(f Filter) (Filter, error) {
+		if _, related := nested(f.Op); !related {
+			names = append(names, f.Field)
+		}
+		return f, nil
+	}); err != nil {
+		return nil, err
 	}
 	for _, by := range def.Rows {
 		names = append(names, by.Field)
@@ -372,17 +377,15 @@ func (p *plan) path(s *Select, name string) (string, *Field, error) {
 
 func (p *plan) query() (Query, error) {
 	q := Query{Object: p.root.Name, report: p}
-	for _, f := range p.def.Filters {
+	var err error
+	q.Filters, err = leaves(p.def.Filters, func(f Filter) (Filter, error) {
 		path, history, err := p.written(f.Field)
-		if err != nil {
-			return q, err
+		if err == nil && history {
+			err = Refusing(400, i18n.T("report.filter", "A report is filtered by its records' fields, not by {name}.", "name", f.Field))
 		}
-		if history {
-			return q, Refusing(400, i18n.T("report.filter", "A report is filtered by its records' fields, not by {name}.", "name", f.Field))
-		}
-		q.Filters = append(q.Filters, Filter{path, f.Op, f.Value})
-	}
-	return q, nil
+		return Filter{path, f.Op, f.Value}, err
+	})
+	return q, err
 }
 
 func (p *plan) narrow(s *Select) error {

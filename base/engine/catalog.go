@@ -427,25 +427,15 @@ func (e *Engine) Load(ctx context.Context) error {
 	for _, r := range rows {
 		o := c.ByID[Num(r["object_id"])]
 		v := &View{ID: Num(r["id"]), Name: Str(r["name"]), Scope: Str(r["scope"]), Layout: Str(r["layout"]), Standard: Num(r["is_standard"]) == 1,
-			user: Num(r["user_id"]), Mine: r["user_id"] != nil, Filters: []Filter{}, Columns: []string{}, Sort: []string{}}
-		var filters []struct {
-			Field json.RawMessage `json:"field"`
-			Op    string          `json:"op"`
-			Value any             `json:"value"`
-		}
+			user: Num(r["user_id"]), Mine: r["user_id"] != nil, Columns: []string{}, Sort: []string{}}
 		var columns []json.RawMessage
 		var sorts []struct {
 			Field json.RawMessage `json:"field"`
 			Desc  bool            `json:"desc"`
 		}
-		if err := cmp.Or(json.Unmarshal([]byte(Str(r["filters"])), &filters), json.Unmarshal([]byte(Str(r["columns"])), &columns),
-			json.Unmarshal([]byte(Str(r["sort"])), &sorts)); err != nil {
+		v.Filters, err = c.loaded([]byte(Str(r["filters"])))
+		if err := cmp.Or(err, json.Unmarshal([]byte(Str(r["columns"])), &columns), json.Unmarshal([]byte(Str(r["sort"])), &sorts)); err != nil {
 			return fmt.Errorf("list view %d: %w", v.ID, err)
-		}
-		for _, f := range filters {
-			if p := c.pathOf(f.Field); p != "" {
-				v.Filters = append(v.Filters, Filter{p, f.Op, f.Value})
-			}
 		}
 		for _, col := range columns {
 			if p := c.pathOf(col); p != "" {
@@ -588,7 +578,10 @@ func (e *Engine) Load(ctx context.Context) error {
 func (c *Catalog) pathOf(raw json.RawMessage) string {
 	var ids []int64
 	var one int64
-	if json.Unmarshal(raw, &one) == nil {
+	var relation string
+	if json.Unmarshal(raw, &relation) == nil {
+		return relation
+	} else if json.Unmarshal(raw, &one) == nil {
 		ids = []int64{one}
 	} else if json.Unmarshal(raw, &ids) != nil {
 		return ""
@@ -642,11 +635,10 @@ func (e *Engine) For(v *Viewer) *Catalog {
 		}
 		// A view that filters, sorts or groups by a hidden field would give it away.
 		sees := func(path string) bool {
-			_, _, err := e.Select(c, v, o, false).path(strings.TrimPrefix(path, "-"))
-			return err == nil
+			return e.Select(c, v, o, false).sees(Filter{Field: strings.TrimPrefix(path, "-")})
 		}
 		for _, view := range o.Views {
-			if view.user != 0 && (v == nil || view.user != v.ID) || slices.ContainsFunc(view.Filters, func(f Filter) bool { return !sees(f.Field) }) ||
+			if view.user != 0 && (v == nil || view.user != v.ID) || slices.ContainsFunc(view.Filters, func(f Filter) bool { return !e.Select(c, v, o, false).sees(f) }) ||
 				slices.ContainsFunc(view.Sort, func(p string) bool { return !sees(p) }) || view.Board != "" && !sees(view.Board) {
 				continue
 			}

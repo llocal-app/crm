@@ -40,12 +40,6 @@ type Query struct {
 	report *plan
 }
 
-type Filter struct {
-	Field string `json:"field"`
-	Op    string `json:"op"`
-	Value any    `json:"value"`
-}
-
 type Page struct {
 	Records []map[string]any `json:"records"`
 	Next    string           `json:"next,omitempty"`
@@ -62,6 +56,7 @@ type Select struct {
 	Where  []string
 	args   []any
 	subs   int
+	conds  int
 	search bool
 	page   string
 	prefix string
@@ -89,6 +84,8 @@ var (
 	sinceField = &Field{Name: "waiting_since", Label: "Waiting since", Type: "datetime"}
 	idField    = &Field{Name: "id", Label: "Id", Type: "number"}
 	nameField  = &Field{Name: "name", Label: "Name", Type: "text"}
+
+	positionField = &Field{Name: "position", Label: "Position", Type: "number"}
 )
 
 func (e *Engine) Select(c *Catalog, v *Viewer, o *Object, free bool) *Select {
@@ -198,6 +195,11 @@ func (s *Select) follow(n *node, f *Field) *node {
 }
 
 func (s *Select) path(p string) (string, *Field, error) {
+	_, f, x, err := s.find(p)
+	return x, f, err
+}
+
+func (s *Select) find(p string) (*node, *Field, string, error) {
 	n := s.root
 	parts := strings.Split(p, ".")
 	for i, name := range parts {
@@ -205,24 +207,26 @@ func (s *Select) path(p string) (string, *Field, error) {
 		last := i == len(parts)-1
 		switch {
 		case last && name == "id":
-			return n.rec + ".id", idField, nil
+			return n, idField, n.rec + ".id", nil
 		case last && name == "name" && f == nil && !n.o.unregistered():
 			if n.o.name != nil && !s.free && s.e.Access.Field(s.v, n.o.name) == "hidden" {
-				return "NULL", nameField, nil
+				return n, nameField, "NULL", nil
 			}
-			return n.rec + ".name", nameField, nil
+			return n, nameField, n.rec + ".name", nil
 		case f == nil || !s.free && s.e.Access.Field(s.v, f) == "hidden":
-			return "", nil, Refusing(400, i18n.T("field.none", "{plural} have no field called {name}.", "plural", n.o.Plural, "name", name))
+			return nil, nil, "", Refusing(400, i18n.T("field.none", "{plural} have no field called {name}.", "plural", n.o.Plural, "name", name))
 		case last:
-			return s.value(n, f), f, nil
+			return n, f, s.value(n, f), nil
+		case f.As() == "picklist" && i == len(parts)-2 && parts[i+1] == "position":
+			return n, positionField, s.position(n, f), nil
 		case f.Target == nil:
-			return "", nil, Refusing(400, i18n.T("query.not_lookup", "{field} is not a lookup, so nothing follows it in {path}.", "field", f.Label, "path", p))
+			return nil, nil, "", Refusing(400, i18n.T("query.not_lookup", "{field} is not a lookup, so nothing follows it in {path}.", "field", f.Label, "path", p))
 		case i == 2:
-			return "", nil, Refusing(400, i18n.T("query.too_deep", "{path} goes through more than two lookups.", "path", p))
+			return nil, nil, "", Refusing(400, i18n.T("query.too_deep", "{path} goes through more than two lookups.", "path", p))
 		}
 		n = s.follow(n, f)
 	}
-	return "", nil, Refusing(400, i18n.T("query.name_field", "Name a field."))
+	return nil, nil, "", Refusing(400, i18n.T("query.name_field", "Name a field."))
 }
 
 func owned(rec string, r Reach) string {
@@ -394,103 +398,6 @@ func (s *Select) restrict(q *Query) {
 			s.Where = append(s.Where, t)
 		}
 	}
-}
-
-func (s *Select) filter(f Filter) error {
-	if arms, ok := f.Value.([][]Filter); ok && f.Op == "any" {
-		before, ors := len(s.Where), []string{}
-		for _, arm := range arms {
-			for _, g := range arm {
-				if err := s.filter(g); err != nil {
-					return err
-				}
-			}
-			ors = append(ors, "("+strings.Join(s.Where[before:], " AND ")+")")
-			s.Where = s.Where[:before]
-		}
-		s.Where = append(s.Where, "("+strings.Join(ors, " OR ")+")")
-		return nil
-	}
-	x, field, err := s.path(f.Field)
-	if err != nil {
-		return err
-	}
-	as := field.As()
-	blank := false
-	bind := func(raw any) (string, error) {
-		if raw == "me" && field.Target != nil && field.Target.Name == "user" && s.v != nil {
-			raw = s.v.ID
-		}
-		v, err := s.c.Value(field, raw, true)
-		if err != nil {
-			return "", err
-		}
-		blank = v == nil
-		return s.Arg(v), nil
-	}
-	if token, ok := f.Value.(string); ok && (as == "date" || as == "datetime") {
-		if strings.Contains("< <= > >=", f.Op) && f.Op != "" && token == "now" && as == "datetime" {
-			s.Where = append(s.Where, x+" "+f.Op+" :now")
-			return nil
-		}
-		if from, to, ok := s.c.days(token, s.e.Now()); ok {
-			if as == "datetime" {
-				from, to = from.UTC(), to.UTC()
-			}
-			layout := map[string]string{"date": "2006-01-02", "datetime": Stamp}[as]
-			a, b := s.Arg(from.Format(layout)), s.Arg(to.Format(layout))
-			cond, ok := map[string]string{"=": x + " >= " + a + " AND " + x + " < " + b, "!=": "(" + x + " IS NULL OR " + x + " < " + a + " OR " + x + " >= " + b + ")",
-				"<": x + " < " + a, "<=": x + " < " + b, ">": x + " >= " + b, ">=": x + " >= " + a}[f.Op]
-			if !ok {
-				return Refusing(400, i18n.T("query.cant_filter", `{field} can't be filtered with "{op}" and {value}.`, "field", field.Label, "op", f.Op, "value", token))
-			}
-			s.Where = append(s.Where, cond)
-			return nil
-		}
-	}
-	var cond string
-	switch f.Op {
-	case "blank":
-		cond = x + " IS NULL"
-	case "not_blank":
-		cond = x + " IS NOT NULL"
-	case "=", "!=", "<", "<=", ">", ">=":
-		p, err := bind(f.Value)
-		if err != nil {
-			return err
-		}
-		// = and not IS, which lets a partial index on the column answer it.
-		if cond = x + " " + map[string]string{"!=": "IS NOT"}[f.Op] + strings.Trim(f.Op, "!") + " " + p; f.Op == "!=" {
-			cond = x + " IS NOT " + p
-		} else if blank {
-			cond = x + " IS NULL"
-		}
-	case "contains", "starts":
-		text, _ := f.Value.(string)
-		pattern := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(text) + "%"
-		if f.Op == "contains" {
-			pattern = "%" + pattern
-		}
-		cond = x + " LIKE " + s.Arg(pattern) + ` ESCAPE '\'`
-	case "includes":
-		cond = "instr(';' || " + x + " || ';', ';' || " + s.Arg(fmt.Sprint(f.Value)) + " || ';') > 0"
-	case "in":
-		list, _ := f.Value.([]any)
-		if len(list) == 0 || len(list) > 1000 {
-			return Refusing(400, i18n.T("query.one_of", "Give {field} a list of 1 to 1,000 values to be one of.", "field", field.Label))
-		}
-		params := make([]string, len(list))
-		for i, raw := range list {
-			if params[i], err = bind(raw); err != nil {
-				return err
-			}
-		}
-		cond = x + " IN (" + strings.Join(params, ", ") + ")"
-	default:
-		return Refusing(400, i18n.T("query.ops", `"{op}" is not a way to filter: use =, !=, <, <=, >, >=, contains, starts, in, includes, blank or not_blank.`, "op", f.Op))
-	}
-	s.Where, s.narrow = append(s.Where, cond), s.narrow || strings.HasPrefix(x, "r.")
-	return nil
 }
 
 type key struct {

@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-func newApp(t *testing.T) *Engine {
+func newApp(t *testing.T, parts ...func(*Engine)) *Engine {
 	t.Helper()
 	Register()
 	at := filepath.Join(t.TempDir(), "app.db")
@@ -42,7 +42,7 @@ func newApp(t *testing.T) *Engine {
 			t.Fatal(err)
 		}
 	}
-	e, err := Open(context.Background(), open("&_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)"), "harbor", time.Now)
+	e, err := Open(context.Background(), open("&_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)"), "harbor", time.Now, parts...)
 	if err != nil {
 		t.Fatal(err)
 	}

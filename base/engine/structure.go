@@ -915,19 +915,14 @@ func (e *Engine) SaveView(ctx context.Context, v *Viewer, object string, view Vi
 	if _, err := e.ListSQL(c, v, Query{Object: object, Fields: view.Columns, Filters: view.Filters, Sort: view.Sort, Scope: view.Scope}); err != nil {
 		return 0, err
 	}
-	type filter struct {
-		Field any    `json:"field"`
-		Op    string `json:"op"`
-		Value any    `json:"value"`
-	}
 	type sorted struct {
 		Field any  `json:"field"`
 		Desc  bool `json:"desc"`
 	}
-	filters, columns, sorts := []filter{}, []any{}, []sorted{}
-	for _, f := range view.Filters {
-		ids, _ := c.idsOf(o, f.Field)
-		filters = append(filters, filter{ids, f.Op, f.Value})
+	columns, sorts := []any{}, []sorted{}
+	filters, err := c.saved(o, view.Filters)
+	if err != nil {
+		return 0, err
 	}
 	for _, col := range view.Columns {
 		ids, _ := c.idsOf(o, col)
