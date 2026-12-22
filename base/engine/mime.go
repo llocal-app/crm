@@ -5,11 +5,13 @@ import (
 	"fmt"
 	"html"
 	"io"
+	"maps"
 	"mime"
 	"mime/multipart"
 	"net/mail"
 	"net/textproto"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -73,28 +75,26 @@ func rfc5322(w io.Writer, m Message) error {
 	for k, v := range m.Headers {
 		h = append(h, textproto.CanonicalMIMEHeaderKey(k)+": "+strings.Join(strings.Fields(v), " "))
 	}
-	text := base64.StdEncoding.EncodeToString([]byte(m.Text))
-	lines := func(s string) string {
-		var b strings.Builder
-		for len(s) > 76 {
-			b.WriteString(s[:76] + "\r\n")
-			s = s[76:]
-		}
-		return b.String() + s
+	said, under, err := m.said()
+	if err != nil {
+		return err
 	}
 	if len(m.Files) == 0 {
-		_, err := fmt.Fprintf(w, "%s\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n%s\r\n", strings.Join(h, "\r\n"), lines(text))
+		for _, name := range slices.Sorted(maps.Keys(under)) {
+			h = append(h, name+": "+under.Get(name))
+		}
+		_, err := fmt.Fprintf(w, "%s\r\n\r\n%s\r\n", strings.Join(h, "\r\n"), said)
 		return err
 	}
 	parts := multipart.NewWriter(w)
 	if _, err := fmt.Fprintf(w, "%s\r\nContent-Type: multipart/mixed; boundary=%s\r\n\r\n", strings.Join(h, "\r\n"), parts.Boundary()); err != nil {
 		return err
 	}
-	body, err := parts.CreatePart(textproto.MIMEHeader{"Content-Type": {"text/plain; charset=utf-8"}, "Content-Transfer-Encoding": {"base64"}})
+	body, err := parts.CreatePart(under)
 	if err != nil {
 		return err
 	}
-	io.WriteString(body, lines(text))
+	io.WriteString(body, said)
 	for _, f := range m.Files {
 		part, err := parts.CreatePart(textproto.MIMEHeader{"Content-Type": {"application/octet-stream"}, "Content-Transfer-Encoding": {"base64"},
 			"Content-Disposition": {mime.FormatMediaType("attachment", map[string]string{"filename": f.Name})}})
@@ -116,6 +116,31 @@ func rfc5322(w io.Writer, m Message) error {
 		}
 	}
 	return parts.Close()
+}
+
+// said is what a letter says, with the headers it goes under: its words, and as a page too where it has one.
+func (m Message) said() (string, textproto.MIMEHeader, error) {
+	lines := func(s string) string {
+		var b strings.Builder
+		for s = base64.StdEncoding.EncodeToString([]byte(s)); len(s) > 76; s = s[76:] {
+			b.WriteString(s[:76] + "\r\n")
+		}
+		return b.String() + s
+	}
+	if m.HTML == "" {
+		return lines(m.Text), textproto.MIMEHeader{"Content-Type": {"text/plain; charset=utf-8"}, "Content-Transfer-Encoding": {"base64"}}, nil
+	}
+	var b strings.Builder
+	both := multipart.NewWriter(&b)
+	for _, one := range [][2]string{{"plain", m.Text}, {"html", m.HTML}} {
+		part, err := both.CreatePart(textproto.MIMEHeader{"Content-Type": {"text/" + one[0] + "; charset=utf-8"}, "Content-Transfer-Encoding": {"base64"}})
+		if err != nil {
+			return "", nil, err
+		}
+		io.WriteString(part, lines(one[1]))
+	}
+	err := both.Close()
+	return b.String(), textproto.MIMEHeader{"Content-Type": {"multipart/alternative; boundary=" + both.Boundary()}}, err
 }
 
 type wrapped struct {

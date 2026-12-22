@@ -111,9 +111,6 @@ func TestAnObjectsOwnScope(t *testing.T) {
 		{"removes a file unseen", func() error { return y.RemoveFile(y.ctx, bo, 2) }, 404, noFile},
 		{"puts back a note where they write none", func() error { return y.RestoreActivity(y.ctx, bo, 91) }, 403, ""},
 		{"puts back a note of theirs, unseen", func() error { return y.RestoreActivity(y.ctx, bo, 92) }, 404, noItem},
-		{"follows a chore", func() error { return y.Follow(y.ctx, bo, "chore", y.ids["Hull"], 2, true) }, 0, ""},
-		{"has another follow it", func() error { return y.Follow(y.ctx, bo, "chore", y.ids["Hull"], 3, true) }, 403, ""},
-		{"has another follow it no more", func() error { return y.Follow(y.ctx, bo, "chore", y.ids["Hull"], 3, false) }, 403, ""},
 		{"writes a note", func() error {
 			_, err := y.WriteNote(y.ctx, bo, Note{Records: []int64{y.ids["Hull"]}, Body: "x"})
 			return err

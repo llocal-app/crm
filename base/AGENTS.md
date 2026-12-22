@@ -141,17 +141,27 @@ e.Scope("berth", func(s *engine.Select, rec string, act engine.Act) string {
 A flow is `When`, then a tree of steps, in `engine/flow*.go`; `base/web/flows` is its builder and its
 log. An app adds to it by name, in the part that owns the thing:
 
-- a trigger: `e.Trigger("due", Trigger{Own, Check})`, set off in the write it happens in by
-  `w.StartFlows("due", object, record, key, cause, fits)`: `key` starts it once for that key, `fits` reads its `Own`;
-- a step: `e.Step("mail", StepKind{Own, Names, Check, Do})`. `Own` makes the struct its fields are read into,
+- a trigger: `e.Trigger("due", Trigger{Own, Check, Changes})`, set off in the write it happens in by
+  `w.StartFlows("due", object, record, key, cause, changed, fits)`: `key` starts it once for that key, `changed` is what
+  `{{change}}` reads (with `Changes`), `fits` reads its `Own`;
+- a step: `e.Step("mail", StepKind{Own, Names, Check, Do, Makes})`. `Own` makes the struct its fields are read into,
   `Names` which of them are ids of which table, `Check` says what is wrong when it is saved, and `Do` does it for
   `d.Record()` and says so with `d.Tells(i18n.T(…))`; when `d.Dry` it only says. `Outside` is for what
   happens before the transaction;
-- a condition: `e.Condition("@open", Condition{Check, Holds})`, used as a filter's field;
-- a value: `e.Fact("plan", Fact{Sample, Read})`, read as `{{plan.name}}`; `Sample` has its shape, so a
-  wrong name is refused when the flow is saved;
+- a condition: `e.Condition("@open", Condition{Check, Holds, Means})`, used as a filter's field: `Holds` asks it of one
+  record, `Means` says it as filters, so it finds records too, and `Here` has it only where there is a record;
+- a value: `e.Fact("plan", Fact{Sample, Read, On})`, read as `{{plan.name}}`; `Sample` has its shape, so a
+  wrong name is refused when the flow is saved. `e.Spelled` gives values other names, `e.Naming` lets a step's values
+  name records, and `e.Payload` adds to what a call out sends;
 - a ready-made flow: `e.ReadyFlow("welcome", FlowSpec{…})`. It is laid at the start switched off, and
-  follows the app's words until someone saves it or switches it on.
+  follows the app's words until someone saves it or switches it on. Where flows are kept to places it is offered there
+  instead, until `TakeReady` makes it one of the place's.
+
+**A place of its own.** `e.FlowsKeptTo(FlowPlaces{Object, Of, Keeps, Acts})` lets whoever `Keeps` a record of `Object` make
+flows `Within` it, that start on what is `Of` it alone. `Acts` gives the viewer such a flow reads and acts as, never the
+app's own: an app bounds it with `Viewer.Bound`, which its own `Scope`s read. `People` are who works there, whom `assign` with
+`here` hands work round. Only an Admin adds a call out to one. The
+screens take a `FlowPlace` (`web/flows/place.ts`), which says where they stand.
 
 In the screens `add('flows', '*', {steps, triggers, conditions, values, words})` says the same names, each with its words
 and its form (`web/flows/kinds.ts`). `{{…}}` is read by `values/`, dates by `days/`.
@@ -165,7 +175,13 @@ and its form (`web/flows/kinds.ts`). `{{…}}` is read by `values/`, dates by `d
 - What goes out is a row of `outbox` (`e.Post`), sent on the tick. `sender` picks its road, a mailbox
   by the order `Roads` gives its purpose; `Sending` may refuse it or add headers.
 - A notice goes by mail to whoever chose that, or unless they said no for the kinds in `ByMail`;
-  `Wording` writes a kind's letter.
+  `Wording` writes a kind's letter. With `e.Gathers` what someone is told of one record within a while leaves as one
+  letter, written as it leaves for what they may still see and still want, and at once for the kinds `AtOnce`.
+- `e.Tells(object)` leaves telling people of an object's changes to the app, which calls `w.Ring`; `e.Apart` keeps
+  kinds in the bell's second tab, `e.NoticeSays` fills in what each says, and `e.Watching` says who may have someone
+  else follow a record.
+- `ByHost` is the road through the host's own mail, `e.Host`, once an app sets one. It writes to this app's people only.
+  `MailState` says how letters leave and what came of them; with no road nothing is written and nothing fails.
 - `e.Answers(func(w, reply) (item, error))` takes a person's answer to a notice: the one it was sent to,
   vouched for by the system it arrived at, in their own thread, once, and never an automatic reply. The part
   writes it as that person and gives back the item; its files are kept on it. An app that takes answers has
@@ -178,7 +194,7 @@ A report, a dashboard and a list view are saved things: each has an owner, whom 
 Table, Page, …})` makes one of an app's own table, which has an `id`, a `name` and a `user_id`: then
 `e.Thing`, `e.Changing` and `e.Giving` say who may open, change and give it away, `/api/shared/{kind}/{id}`
 shares it, and `<app-share>`, `<app-shares>`, `<app-shared>` and `<app-star>` (`web/share/`) are its marks.
-`e.ToAll` says who may share a kind with everyone.
+`e.ToAll` says who may share a kind with everyone. With `Called`, what one of the kind is, "Search or go to" finds each by its name.
 
 ```go
 e.SharedWith(engine.Audience{Kind: "crew", Label: i18n.T("crew.word", "Crew"),
@@ -296,6 +312,7 @@ that needs it, so the first load carries none.
 | `list` | `value` | the app's own drawing of an object's fields, by name, wherever a value shows: a component that takes the record as `rec`; `edits` where it changes the field itself |
 | `record` | `record`, `row` | a `RecordKind`: the head's acts, the lists and their lines |
 | `search` | `hit` | a search result's own line |
+| `launch` | `launch` | a record in "Search or go to" drawn the app's own way: the component `is` takes it as `rec`, with what was typed as `q`, and `reads` names its fields |
 | `bell` | `notice` | a kind of notice's glyph, line and link |
 | `report` | `report`, `gadget` | the field a quota is set on, what its hours count; how a gadget of its own is drawn |
 | `same` | `same` | what a merge shows, and which rules may merge alone |
@@ -321,7 +338,7 @@ A part takes the `App` before the shared routes are made, and gives it what is t
   beside it. An app's own route, or its own tool on a route, stands in for the shared one; `a.Adds(tool, …)`
   adds words and arguments to a shared tool, and `a.Alias` gives one an old name;
 - `a.Without(route, …)`, the shared routes an app has no use for, or all that start with a path, and their tools;
-- `a.Places` and `a.Elsewhere` for "Search or go to", `a.Seen` for where a person sees what a tool did;
+- `a.Places` and `a.Elsewhere` for "Search or go to" (its All results go where the manifest's `results` says), `a.Seen` for where a person sees what a tool did;
 - `a.Machines(routes…)`, which of its routes a machine's key may call under `/api/v1`;
 - `a.Setting`, one of a person's own settings; `a.Staged(objects…)`, whose stages ask for what they need;
   `a.Act`, an object's one next act; `a.Draft`, a kind of thing a move drafts;

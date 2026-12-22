@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"maps"
 
 	"github.com/llocal-app/crm/base/i18n"
@@ -13,6 +14,11 @@ type notices struct {
 	untold  map[string]bool
 	mailed  []string
 	wording map[string]func(*Work, *Letter) error
+	own     map[string]bool
+	apart   []string
+	says    []func(ctx context.Context, v *Viewer, notices []Notice) error
+
+	gathering *Gathering
 }
 
 var noticeWords = map[string]i18n.Msg{
@@ -36,6 +42,17 @@ func (e *Engine) Noticed(step func(w *Work, id, user int64, kind string, record 
 
 func (e *Engine) BellLine(line func(*Catalog, *Viewer) (due, about string)) {
 	e.notices.lines = append(e.notices.lines, line)
+}
+
+// Tells leaves telling people of an object's changes, and of what is said on its records, to the app. A mention still rings.
+func (e *Engine) Tells(object string) { e.notices.own[object] = true }
+
+// Apart are the kinds of notice the bell keeps apart from what is for the person themselves, as of what they only follow.
+func (e *Engine) Apart(kinds ...string) { e.notices.apart = append(e.notices.apart, kinds...) }
+
+// NoticeSays fills in what an app has to say of each notice, as its reader may see it, in Notice.Says.
+func (e *Engine) NoticeSays(fill func(ctx context.Context, v *Viewer, notices []Notice) error) {
+	e.notices.says = append(e.notices.says, fill)
 }
 
 func (e *Engine) Untold(doing string) { e.notices.untold[doing] = true }

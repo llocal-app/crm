@@ -90,7 +90,7 @@ export class FlowDraft {
     }
     this.said.set(out);
     const first = Object.keys(out)[0] ?? '', step = /^steps\.(\d+)(?:\.ways\.(\d+))?/.exec(first);
-    const when = first.startsWith('trigger') || ['object', 'runs', 'run_by', 'run_by_teams'].includes(first), terms = first === 'as_person' || first.startsWith('roles');
+    const when = first.startsWith('trigger') || ['object', 'runs', 'run_by', 'run_by_teams'].includes(first), terms = ['as_person', 'about', 'within', 'holds'].includes(first) || first.startsWith('roles');
     this.way.set(+(step?.[2] ?? 0));
     this.open.set(step ? +step[1] : first === 'criteria' || first.startsWith('match') ? 'if' : first === 'stop_when' ? 'stop' : when ? 'when' : terms ? 'terms' : this.open());
     return !first || (!step && !when && !terms && !/^(criteria|match|stop_when|name|steps)/.test(first)) ? lines.map(l => l.text).join(' ') : '';
@@ -118,5 +118,6 @@ export function clean(s: FlowSpec): FlowSpec {
     id: s.id, name: s.name.trim(), object: s.object || undefined, trigger: s.trigger, trigger_detail: Object.fromEntries(Object.entries(s.trigger_detail ?? {}).filter(([, v]) => kept(v))), criteria: s.criteria ?? '', steps: (s.steps ?? []).map(tidy),
     runs: s.runs && s.runs !== 'each' ? s.runs : undefined, stop_when: s.stop_when?.trim() ? s.stop_when : undefined, run_by: s.run_by?.length ? s.run_by : undefined,
     match: s.match?.length ? s.match : undefined, as_person: s.as_person || undefined, roles: s.roles?.length ? s.roles : undefined, alone: s.alone || undefined, run_by_teams: s.run_by_teams?.length ? s.run_by_teams : undefined,
+    within: s.within?.length ? s.within : undefined, holds: s.holds?.length ? s.holds : undefined, about: s.about?.trim() || undefined,
   };
 }

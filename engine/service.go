@@ -1731,7 +1731,7 @@ func (e *Engine) slaTick(ctx context.Context, j *base.Job) error {
 					return err
 				}
 			}
-			if err := w.StartFlows("response_time", w.C.ByName["case"], d.record, fmt.Sprintf("%d:%s", d.timer, at), map[string]any{"metric": d.metric, "warning": !d.breach}, func(own any) bool {
+			if err := w.StartFlows("response_time", w.C.ByName["case"], d.record, fmt.Sprintf("%d:%s", d.timer, at), map[string]any{"metric": d.metric, "warning": !d.breach}, nil, func(own any) bool {
 				on := own.(*ResponseTime)
 				return on.Warning != d.breach && (on.Metric == "" || on.Metric == d.metric)
 			}); err != nil {

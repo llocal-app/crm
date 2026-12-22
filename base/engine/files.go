@@ -92,14 +92,24 @@ func (e *Engine) addFile(ctx context.Context, v *Viewer, object string, id int64
 		}
 		got.By, got.ByName = w.Me(), v.Name
 		w.Events = append(w.Events, Event{object, id})
-		return nil
+		if draft {
+			return nil
+		}
+		return w.filedAs(got, true)
 	})
 	return got, err
 }
 
 // addsFiles says whether they may put a file on the record, before there is one to ask about.
-func (e *Engine) addsFiles(ctx context.Context, v *Viewer, record int64) (bool, error) {
-	return e.would(ctx, e.db, e.Catalog(), v, "file", ToMake, `? AS record_id`, record)
+func (e *Engine) addsFiles(ctx context.Context, v *Viewer, record int64) (yes bool, err error) {
+	scope := e.scoped["file"]
+	if scope == nil {
+		return true, nil
+	}
+	c := e.Catalog()
+	cond := orEvery(scope(e.Select(c, v, c.ByName["record"], false), "x", ToMake))
+	err = e.db.QueryRowContext(ctx, `SELECT coalesce(`+cond+`, 0) FROM (SELECT ? AS record_id) x`, record).Scan(&yes)
+	return yes, err
 }
 
 func (e *Engine) StageFile(name string, body io.Reader) (*FileInfo, string, error) {
@@ -155,6 +165,20 @@ func (e *Engine) KeepFile(got *FileInfo, part string) error {
 	} else {
 		return err
 	}
+}
+
+// Filed is told of a file put on a record, and of one taken off it.
+func (e *Engine) Filed(step func(w *Work, f *FileInfo, added bool) error) {
+	e.filed = append(e.filed, step)
+}
+
+func (w *Work) filedAs(f *FileInfo, added bool) error {
+	for _, step := range w.e.filed {
+		if err := step(w, f, added); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (w *Work) File(got *FileInfo, item int64) error {
@@ -258,37 +282,46 @@ func (e *Engine) FileRow(ctx context.Context, q Queryer, id int64) (*FileInfo, s
 
 func (e *Engine) RemoveFile(ctx context.Context, v *Viewer, id int64) error {
 	var sha string
-	err := e.Write(ctx, v, func(w *Work) error {
-		f, object, err := e.FileRow(w.Ctx, w.Tx, id)
-		if err != nil {
-			return err
-		}
-		if err := e.heardFile(w.Ctx, w.Tx, v, id); err != nil {
-			return err
-		}
-		if e.scoped["file"] != nil {
-			if _, err = w.Readable(f.Record); err == nil {
-				err = w.scoped("file", id, ToDelete, i18n.T("file.cant_remove", "You can't remove this file."))
-			}
-		} else if f.By != nil && f.By == w.Me() {
-			_, err = w.Readable(f.Record)
-		} else {
-			_, _, err = w.Mine(object, f.Record)
-		}
-		var refusal *Error
-		if errors.As(err, &refusal) && refusal.Status == 404 {
-			return Refusing(404, i18n.T("file.none", "There's no such file, or it isn't yours to see."))
-		} else if err != nil {
-			return err
-		}
-		sha = f.sha
-		w.Events = append(w.Events, Event{object, f.Record})
-		return w.Exec(`DELETE FROM file WHERE id = ?`, id)
+	err := e.Write(ctx, v, func(w *Work) (err error) {
+		sha, err = w.RemoveFile(id)
+		return err
 	})
 	if err != nil {
 		return err
 	}
 	return e.DropFiles(ctx, sha)
+}
+
+// RemoveFile takes a file off its record. Its bytes, whose name it gives, go once the write is done, or with the next sweep.
+func (w *Work) RemoveFile(id int64) (sha string, err error) {
+	f, object, err := w.e.FileRow(w.Ctx, w.Tx, id)
+	if err != nil {
+		return "", err
+	}
+	if err := w.e.heardFile(w.Ctx, w.Tx, w.V, id); err != nil {
+		return "", err
+	}
+	if w.e.scoped["file"] != nil {
+		if _, err = w.Readable(f.Record); err == nil {
+			err = w.scoped("file", id, ToDelete, i18n.T("file.cant_remove", "You can't remove this file."))
+		}
+	} else if f.By != nil && f.By == w.Me() {
+		_, err = w.Readable(f.Record)
+	} else {
+		_, _, err = w.Mine(object, f.Record)
+	}
+	var refusal *Error
+	if errors.As(err, &refusal) && refusal.Status == 404 {
+		return "", Refusing(404, i18n.T("file.none", "There's no such file, or it isn't yours to see."))
+	} else if err != nil {
+		return "", err
+	}
+	w.Events = append(w.Events, Event{object, f.Record})
+	var draft bool
+	if err := w.Tx.QueryRowContext(w.Ctx, `DELETE FROM file WHERE id = ? RETURNING is_draft`, id).Scan(&draft); err != nil || draft {
+		return f.sha, err
+	}
+	return f.sha, w.filedAs(f, false)
 }
 
 func (e *Engine) DropFiles(ctx context.Context, shas ...string) error {

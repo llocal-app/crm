@@ -178,6 +178,7 @@ func TestWhatAFilterFinds(t *testing.T) {
 		{`[{"field": "followers.count", "op": ">=", "value": 2}]`, "", "Sand", "Sand", "Sand"},
 		{`[{"field": "followers", "op": "blank"}, {"field": "files.count", "op": "=", "value": 0}]`, "-lead.blank", "Rig Mast Refit", "Rig Mast Refit", "Rig Mast Refit"},
 		{`[{"field": "viewed_at", "op": "not_blank"}]`, "-viewed_at", "", "Rig", ""},
+		{`[{"field": "viewed_at.blank", "op": "=", "value": 0}]`, "viewed_at.blank,-viewed_at", "", "Rig", ""},
 		{`[{"op": "touched", "value": {"by": 2}}]`, "", "Rig", "Rig", "Rig"},
 		{`[{"op": "touched", "value": {"by": 1, "before": "2026-03-01"}}]`, "", "", "", ""},
 		{`[{"field": "state.position", "op": ">=", "value": 1}]`, "-state.position,lead.name,-name", "Mast Sand Refit Hull", "Mast Sand Refit Hull", "Mast Sand Refit Hull"},

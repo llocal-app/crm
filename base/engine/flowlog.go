@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/llocal-app/crm/base/i18n"
@@ -47,7 +48,7 @@ const RunsSQL = `SELECT r.id, v.flow_id, f.name, v.number, r.record_id, o.name, 
 	LEFT JOIN _user u ON u.id = r.started_by`
 
 func (e *Engine) Runs(ctx context.Context, v *Viewer, flow, before int64, limit int) ([]Run, error) {
-	if err := OnlyAdmin(v); err != nil {
+	if _, err := e.flowKept(ctx, e.db, v, flow); err != nil {
 		return nil, err
 	}
 	if limit <= 0 || limit > 100 {
@@ -56,14 +57,11 @@ func (e *Engine) Runs(ctx context.Context, v *Viewer, flow, before int64, limit 
 	if before <= 0 {
 		before = 1 << 62
 	}
-	if e.Exists(ctx, e.db, `SELECT 1 FROM flow WHERE id = ?`, flow) != nil {
-		return nil, Refusing(404, i18n.T("flow.not_there", "There's no such flow."))
-	}
 	return e.RunsOf(ctx, v, RunsSQL+fmt.Sprintf(` WHERE v.flow_id = ? AND r.id < ? ORDER BY r.id DESC LIMIT %d`, limit), flow, before)
 }
 
 func (e *Engine) Run(ctx context.Context, v *Viewer, id int64) (*Run, error) {
-	if err := OnlyAdmin(v); err != nil {
+	if err := e.underWay(ctx, v, id); err != nil {
 		return nil, err
 	}
 	runs, err := e.RunsOf(ctx, v, RunsSQL+` WHERE r.id = ?`, id)
@@ -160,7 +158,7 @@ func (e *Engine) naming(ctx context.Context, v *Viewer) func(id int64) (object, 
 }
 
 func (e *Engine) RunLines(ctx context.Context, v *Viewer, run, after int64, only bool) ([]Line, error) {
-	if err := OnlyAdmin(v); err != nil {
+	if err := e.underWay(ctx, v, run); err != nil {
 		return nil, err
 	}
 	out := []Line{}
@@ -214,8 +212,13 @@ type LogPage struct {
 	Next    string   `json:"next,omitempty"`
 }
 
-func (e *Engine) FlowLog(ctx context.Context, v *Viewer, flow int64, outcome, before string, limit int) (*LogPage, error) {
-	if err := OnlyAdmin(v); err != nil {
+// FlowLog is one flow's, every one's, or that of the flows kept to one place and to no other.
+func (e *Engine) FlowLog(ctx context.Context, v *Viewer, flow, place int64, outcome, before string, limit int) (*LogPage, error) {
+	if flow != 0 {
+		if _, err := e.flowKept(ctx, e.db, v, flow); err != nil {
+			return nil, err
+		}
+	} else if err := e.keepsFlows(ctx, e.db, v, slices.DeleteFunc([]int64{place}, func(id int64) bool { return id == 0 })); err != nil {
 		return nil, err
 	}
 	if limit <= 0 || limit > 100 {
@@ -225,14 +228,17 @@ func (e *Engine) FlowLog(ctx context.Context, v *Viewer, flow int64, outcome, be
 		before = "~"
 	}
 	since := e.Now().AddDate(0, 0, -runsKept).UTC().Format(Stamp)
-	page := &LogPage{Entries: []Logged{}}
+	page, kept := &LogPage{Entries: []Logged{}}, ""
+	if place != 0 {
+		kept = placed([]int64{place})
+	}
 	var runs, changes []int64
 	err := Each(ctx, e.db, `SELECT * FROM (
 		SELECT r.started_at AS at, 'run' AS kind, r.id AS id FROM flow_run r JOIN flow_version v ON v.id = r.flow_version_id
-			WHERE (?1 = 0 OR v.flow_id = ?1) AND r.started_at > ?2 AND (?3 = '' OR r.outcome = ?3 OR r.state = ?3)
+			WHERE (?1 = 0 OR v.flow_id = ?1) AND (?6 = '' OR v.flow_id IN (SELECT id FROM flow WHERE within = ?6)) AND r.started_at > ?2 AND (?3 = '' OR r.outcome = ?3 OR r.state = ?3)
 		UNION ALL SELECT a.changed_at, 'change', a.id FROM setup_audit a WHERE a.area = 'flow' AND ?3 IN ('', 'change') AND a.changed_at > ?2
-			AND (?1 = 0 OR EXISTS (SELECT 1 FROM flow f WHERE f.id = ?1 AND a.changed_at >= f.created_at AND (a.detail->>'id' = f.id OR a.detail->>'id' IS NULL AND a.target = f.name))))
-		WHERE at || '/' || kind || '/' || printf('%012d', id) < ?4 ORDER BY at DESC, kind DESC, id DESC LIMIT ?5`, []any{flow, since, outcome, before, limit + 1}, func(rows *sql.Rows) error {
+			AND (?6 = '' OR a.detail->>'id' IN (SELECT id FROM flow WHERE within = ?6)) AND (?1 = 0 OR EXISTS (SELECT 1 FROM flow f WHERE f.id = ?1 AND a.changed_at >= f.created_at AND (a.detail->>'id' = f.id OR a.detail->>'id' IS NULL AND a.target = f.name))))
+		WHERE at || '/' || kind || '/' || printf('%012d', id) < ?4 ORDER BY at DESC, kind DESC, id DESC LIMIT ?5`, []any{flow, since, outcome, before, limit + 1, kept}, func(rows *sql.Rows) error {
 		var at, kind string
 		var id int64
 		if err := rows.Scan(&at, &kind, &id); err != nil {

@@ -219,7 +219,11 @@ func (o outlook) Send(ctx context.Context, m Message) (string, error) {
 		}
 		return out
 	}
-	draft := map[string]any{"subject": strings.Join(strings.Fields(m.Subject), " "), "body": map[string]string{"contentType": "text", "content": m.Text},
+	body := map[string]string{"contentType": "text", "content": m.Text}
+	if m.HTML != "" {
+		body = map[string]string{"contentType": "html", "content": m.HTML}
+	}
+	draft := map[string]any{"subject": strings.Join(strings.Fields(m.Subject), " "), "body": body,
 		"toRecipients": recipients(m.To), "ccRecipients": recipients(m.Cc), "bccRecipients": recipients(m.Bcc)}
 	var headers []map[string]string
 	for k, v := range m.Headers {

@@ -13,16 +13,25 @@ declare module '../parts' {
 
 export interface Choice { id: number; name: string; group?: string; object?: string; is_active?: boolean }
 export interface Telling { name(id: number): string; names: Names; api: Api; object?: Obj; brief?: boolean }
-interface Own<S> { on?: string[]; before?: string; part: Type<unknown>; one: Said; load?: () => Promise<Choice[]>; says(spec: S, at: Telling): Word[] }
+interface Own<S> { on?: string[]; before?: string; part?: Type<unknown>; one: Said; load?: () => Promise<Choice[]>; says(spec: S, at: Telling): Word[] }
 export interface OwnStep extends Own<Step> { verb: Said; glyph: Meaning; add: Said; group?: Group; fresh?: Partial<Step> }
 export interface OwnTrigger extends Own<Detail> { label: Said; why(run: Run): string }
-export interface OwnCondition { add: Said; on?: string[]; fresh: Partial<Filter>; part: Type<unknown>; says(f: Filter, api: Api, names: Names): Word[] }
+/** `many` is one that says which records a step finds, as well as whether the one at hand holds. */
+export interface OwnCondition { add: Said; on?: string[]; many?: 'only' | 'too'; one?: Said; load?: () => Promise<Choice[]>; fresh: Partial<Filter>; part: Type<unknown>; says(f: Filter, api: Api, names: Names): Word[] }
+/** A way of an app's own to say which records: what a step is given when it is chosen. */
+export interface OwnSource { on: string[]; label: Said; step: Partial<Step> }
+/** Where flows may be kept, the names for it, and what one kept there may hold. */
+export interface Kept { word: Said; all: Said; as: Said; holds: Said; people?: Said; places: () => Promise<Choice[]>; held: () => Promise<Choice[]> }
 export interface Channels { slack: boolean; slackChannels?: SlackChannel[]; teamsChannels?: { id: number; name: string }[] }
 
 export interface FlowKind {
   steps: Record<string, OwnStep>;
   triggers: Record<string, OwnTrigger>;
   conditions?: Record<string, OwnCondition>;
+  sources?: OwnSource[];
+  kept?: Kept;
+  /** Steps by name, starts as 'on changed' and conditions as 'if related' that this app has no use for. */
+  without?: string[];
   values?: Record<string, Said>;
   fewest?: { on: string[]; about: Said };
   activities?: () => [string, string][];
@@ -34,6 +43,14 @@ export const own = () => partOf('flows', '*')!;
 export const ownStep = (name: string): OwnStep | undefined => own().steps[name];
 export const ownTrigger = (name: string): OwnTrigger | undefined => own().triggers[name];
 export const ownCondition = (name: string): OwnCondition | undefined => own().conditions?.[name];
+
+/** The way of an app's own a step says its records by. The last there is of a kind stands for any other of it. */
+export function wayOf(s: Step, on = ''): OwnSource | undefined {
+  const first = s.where?.[0];
+  if (s.over || !first) return undefined;
+  const ways = (own().sources ?? []).filter(w => w.on.includes(on) && w.step.object === s.object && w.step.where?.[0]?.field === first.field);
+  return ways.find(w => w.step.where![0].value === first.value) ?? ways.at(-1);
+}
 
 export type Group = 'records' | 'people' | 'ways' | 'values';
 export interface StepKind { do: string; verb: string; glyph: Meaning; add: string; group: Group; on?: string[]; old?: boolean }
@@ -60,7 +77,7 @@ export const kinds = (): StepKind[] => {
     const at = all.findIndex(x => x.do === k.before);
     all.splice(at, 0, { do: name, verb: k.verb(), glyph: k.glyph, add: k.add(), on: k.on, group: k.group ?? all.at(at)!.group });
   }
-  return all;
+  return all.filter(x => !own().without?.includes(x.do));
 };
 export const kind = (name: string): StepKind => kinds().find(k => k.do === name) ?? { do: name, verb: name, glyph: 'flow', add: name, group: 'values' };
 
@@ -74,7 +91,7 @@ export const triggers = (object: string | undefined): [string, string][] => {
     ['deleted', t('flow.on_deleted', 'is deleted')], ['restored', t('flow.on_restored', 'is restored')], ['any_change', t('flow.on_any', 'is made, changed, deleted or restored')],
   ];
   for (const [name, k] of Object.entries(own().triggers)) if (!k.on || k.on.includes(object)) all.splice(all.findIndex(x => x[0] === k.before), 0, [name, k.label()]);
-  return all;
+  return all.filter(([name]) => !own().without?.includes('on ' + name));
 };
 export const asItIs = (trigger: string) => !['made', 'changed', 'made_or_changed', 'field_becomes', 'assigned', 'deleted', 'restored', 'any_change'].includes(trigger);
 export const activities = (): [string, string][] => own().activities?.() ?? [['email_in', t('flow.mail_in', 'Mail in')], ['email_out', t('flow.mail_out', 'Mail out')], ['call', t('flow.call', 'Call')], ['meeting', t('flow.meeting', 'Meeting')], ['note', t('flow.note', 'Note')], ['chat_in', t('flow.chat_in', 'Slack in')], ['chat_out', t('flow.chat_out', 'Slack out')]];

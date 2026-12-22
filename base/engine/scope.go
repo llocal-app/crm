@@ -76,17 +76,6 @@ func (w *Work) Allowed(table string, id int64, act Act) (bool, error) {
 	return yes, Ignore(err, sql.ErrNoRows)
 }
 
-// would asks a scope of a row that isn't there yet.
-func (e *Engine) would(ctx context.Context, q Queryer, c *Catalog, v *Viewer, table string, act Act, row string, args ...any) (yes bool, err error) {
-	scope := e.scoped[table]
-	if scope == nil {
-		return true, nil
-	}
-	cond := orEvery(scope(e.Select(c, v, c.ByName["record"], false), "x", act))
-	err = q.QueryRowContext(ctx, `SELECT coalesce(`+cond+`, 0) FROM (SELECT `+row+`) x`, args...).Scan(&yes)
-	return yes, err
-}
-
 func (w *Work) scoped(table string, id int64, act Act, no i18n.Msg) error {
 	if w.e.scoped[table] == nil {
 		return nil

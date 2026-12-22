@@ -114,13 +114,6 @@ func (w *Work) hear() error {
 				if err != nil {
 					return err
 				}
-				if f.criteria != nil {
-					if yes, err := f.criteria.Eval(w.e.OnRow(w.Ctx, w.Tx, w.C, nil, o, row, nil)); err != nil {
-						return err
-					} else if yes != true {
-						continue
-					}
-				}
 				cause := map[string]any{"item": item, "kind": k}
 				if len(said) > 0 {
 					cause["words"] = said
@@ -166,7 +159,8 @@ func (w *Work) tally(f *flow, o *Object, id int64, row map[string]any) (int, err
 	return n, err
 }
 
-func (w *Work) StartFlows(trigger string, o *Object, record int64, key string, cause map[string]any, fits func(own any) bool) error {
+// StartFlows sets off the flows of an app's own trigger. changed is the write it comes with, where the trigger Changes the record.
+func (w *Work) StartFlows(trigger string, o *Object, record int64, key string, cause map[string]any, changed *Change, fits func(own any) bool) error {
 	set, err := w.e.live(w.Ctx)
 	if err != nil || len(set.called[trigger]) == 0 {
 		return err
@@ -175,22 +169,22 @@ func (w *Work) StartFlows(trigger string, o *Object, record int64, key string, c
 	if err != nil || row == nil {
 		return err
 	}
+	b := begun{by: NullID(w.V.Self()), values: row, cause: cause}
+	if changed != nil {
+		if b.changed, err = w.changed(changed); err != nil {
+			return err
+		}
+	}
 	for _, f := range set.called[trigger] {
 		if f.object != o || fits != nil && !fits(f.detail.Own) || f.detail.Value != nil && f.detail.Value != cause["as"] {
 			continue
-		}
-		if f.criteria != nil {
-			if yes, err := f.criteria.Eval(w.e.OnRow(w.Ctx, w.Tx, w.C, nil, o, row, nil)); err != nil {
-				return err
-			} else if yes != true {
-				continue
-			}
 		}
 		once := f.once(record, w.e.Now(), w.C.zone)
 		if once == nil && key != "" {
 			once = fmt.Sprintf("%s:%d:%s", trigger, f.id, key)
 		}
-		if _, err := w.setOff(f, record, begun{by: NullID(w.V.Self()), values: row, once: once, cause: cause}); err != nil {
+		b.once = once
+		if _, err := w.setOff(f, record, b); err != nil {
 			return err
 		}
 	}
@@ -342,15 +336,8 @@ func (e *Engine) RunFlow(ctx context.Context, v *Viewer, id int64, records []int
 				why = "gone"
 			case w.pending(f.object, record) != nil:
 				why = "waits"
-			case f.criteria != nil:
-				if yes, err := f.criteria.Eval(w.e.OnRow(w.Ctx, w.Tx, w.C, v, f.object, row, row)); err != nil {
-					return err
-				} else if yes != true {
-					why = "unmet"
-				}
-			}
-			if b := (begun{by: NullID(v.Self()), values: row, changed: "{}", cause: cause}); why == "" && len(f.spec.Match) > 0 {
-				if held, err := w.matches(f, record, b); err != nil {
+			default:
+				if held, err := w.wants(f, record, begun{by: NullID(v.Self()), who: v, values: row, old: row, cause: cause}); err != nil {
 					return err
 				} else if !held {
 					why = "unmet"
@@ -446,16 +433,15 @@ func (e *Engine) callFlow(ctx context.Context, token, kind string, body []byte) 
 	return took, e.Write(ctx, nil, func(w *Work) error {
 		records := []int64{0}
 		if f.object != nil {
-			raw, _ := json.Marshal(cause)
-			r := newRun(f, 0)
-			r.cause = raw
-			x := &exec{e: e, C: w.C, r: r, V: FlowViewer(f.name)}
-			d := &Doing{exec: x, Ctx: w.Ctx, W: w, Q: w.Tx}
+			d, err := w.before(f, 0, begun{cause: cause})
+			if err != nil {
+				return err
+			}
 			where, err := d.queried()
 			if err != nil {
 				return err
 			}
-			if records, _, err = e.idsOf(w.Ctx, w.Tx, w.C, nil, Query{Object: f.object.Name, Filters: where}, eachMost); err != nil {
+			if records, _, err = e.idsOf(w.Ctx, w.Tx, w.C, d.who(), Query{Object: f.object.Name, Filters: where}, eachMost); err != nil {
 				return err
 			}
 		}
@@ -465,13 +451,6 @@ func (e *Engine) callFlow(ctx context.Context, token, kind string, body []byte) 
 				var err error
 				if b.values, err = w.Row(f.object, record, ""); err != nil {
 					return err
-				}
-				if f.criteria != nil {
-					if yes, err := f.criteria.Eval(w.e.OnRow(w.Ctx, w.Tx, w.C, nil, f.object, b.values, nil)); err != nil {
-						return err
-					} else if yes != true {
-						continue
-					}
 				}
 			}
 			run, err := w.setOff(f, record, b)
@@ -489,14 +468,14 @@ func (e *Engine) callFlow(ctx context.Context, token, kind string, body []byte) 
 }
 
 func (e *Engine) FlowAddress(ctx context.Context, v *Viewer, id int64) (string, error) {
-	if err := OnlyAdmin(v); err != nil {
+	if _, err := e.flowKept(ctx, e.db, v, id); err != nil {
 		return "", err
 	}
 	token := newToken()
 	err := e.Write(ctx, v, func(w *Work) error {
 		var name string
 		if err := w.Tx.QueryRowContext(w.Ctx, `UPDATE flow SET token_hash = ? WHERE id = ? RETURNING name`, hashed(token), id).Scan(&name); err != nil {
-			return CmpErr(Ignore(err, sql.ErrNoRows), Refusing(404, i18n.T("flow.not_there", "There's no such flow.")))
+			return CmpErr(Ignore(err, sql.ErrNoRows), notThere())
 		}
 		return w.Audit("flow", "changed", name, map[string]any{"id": id, "address": "new"})
 	})
@@ -508,24 +487,33 @@ type FlowToRun struct {
 	Inputs []Input `json:"inputs,omitempty"`
 }
 
-func (e *Engine) FlowsToRun(ctx context.Context, v *Viewer, object string) ([]FlowToRun, error) {
+// FlowsToRun are those someone may run by hand on an object's records. One kept to a place is among them for a record that is there.
+func (e *Engine) FlowsToRun(ctx context.Context, v *Viewer, object string, record int64) ([]FlowToRun, error) {
 	c := e.Catalog()
 	o, err := c.Object(object)
 	if err != nil {
 		return nil, err
+	}
+	place := int64(0)
+	if record != 0 && e.flowPlaces != nil {
+		if row, err := e.StoredRow(ctx, c, v, o, record); err == nil {
+			place = e.flowPlaces.Of(o, row)
+		} else if err != sql.ErrNoRows {
+			return nil, err
+		}
 	}
 	type live struct {
 		id     int64
 		number int
 	}
 	var found []live
-	if err := Each(ctx, e.db, `SELECT f.id, v.number FROM flow f JOIN flow_version v ON v.id = f.version_id WHERE f.is_active = 1 AND f.object_id = ? ORDER BY f.name COLLATE NOCASE`,
-		[]any{o.ID}, func(rows *sql.Rows) error {
-			var l live
-			err := rows.Scan(&l.id, &l.number)
-			found = append(found, l)
-			return err
-		}); err != nil {
+	if err := Each(ctx, e.db, `SELECT f.id, v.number FROM flow f JOIN flow_version v ON v.id = f.version_id WHERE f.is_active = 1 AND f.object_id = ?
+		AND (f.within = '[]' OR EXISTS (SELECT 1 FROM json_each(f.within) WHERE value = ?)) ORDER BY f.name COLLATE NOCASE`, []any{o.ID, place}, func(rows *sql.Rows) error {
+		var l live
+		err := rows.Scan(&l.id, &l.number)
+		found = append(found, l)
+		return err
+	}); err != nil {
 		return nil, err
 	}
 	out := []FlowToRun{}
