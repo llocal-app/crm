@@ -203,6 +203,9 @@ func (e *Engine) Decide(ctx context.Context, v *Viewer, id int64, approve bool, 
 			w.Events = append(w.Events, Event{o.Name, record})
 		}
 		if kind.Valid {
+			if err := w.Exec(`DELETE FROM notification WHERE kind = 'approval' AND once = ?`, fmt.Sprint("approval:", id)); err != nil {
+				return err
+			}
 			return w.e.approved[kind.String](w, Decision{Record: record, Round: round.Int64, Approves: approve, Comment: strings.TrimSpace(comment)})
 		}
 		if by.Valid && by.Int64 != v.ID {
