@@ -400,6 +400,30 @@ func (s *Select) restrict(q *Query) {
 			s.Where = append(s.Where, t)
 		}
 	}
+	if !q.Bin && !q.any && q.ID == 0 {
+		s.leaveAside(o, q.Filters)
+	}
+}
+
+func (s *Select) leaveAside(o *Object, filters []Filter) {
+	named := map[string]bool{}
+	eachLeaf(filters, func(f Filter) (Filter, error) { named[f.Field] = true; return f, nil })
+	for _, x := range s.c.family(o) {
+		var set []string
+		for _, path := range s.e.traits[x.Name].Aside {
+			field, over, through := strings.Cut(path, ".")
+			switch f := x.byName[field]; {
+			case named[path]:
+			case through:
+				set = append(set, fmt.Sprintf("a.%s IN (SELECT id FROM %s WHERE %s IS NOT NULL)", Ident(f.Column), Ident(f.Target.Table), Ident(f.Target.byName[over].Column)))
+			default:
+				set = append(set, "a."+Ident(f.Column)+" IS NOT NULL")
+			}
+		}
+		if len(set) > 0 {
+			s.Where = append(s.Where, fmt.Sprintf("NOT EXISTS (SELECT 1 FROM %s a WHERE a.id = r.id AND (%s))", Ident(x.Table), strings.Join(set, " OR ")))
+		}
+	}
 }
 
 type key struct {

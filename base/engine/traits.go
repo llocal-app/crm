@@ -12,6 +12,7 @@ type Trait struct {
 	History      bool
 	Spans        []string
 	Near         []string
+	Aside        []string
 	Words        bool
 }
 
