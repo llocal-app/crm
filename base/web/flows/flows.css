@@ -244,6 +244,7 @@ input.fs-n,.fs .field>input.fs-n{width:96px;flex:none}
   .fw-pin .meta{flex:none;margin-left:auto}
   .fw-tabs{margin:0 calc(-1 * var(--gutter)) var(--space-4);padding-inline:var(--gutter);border-bottom:1px solid var(--rule)}
   .fw-tabs .count{margin-left:2px}
+  .fw-as{margin-left:-8px}
   .fw:not(.runs) .fw-runs,.fw.runs .fw-main{display:none}
   .fw-rail::before{left:17px}
   .fw-step,.fw-fork,.fw-gap{grid-template-columns:36px minmax(0,1fr);gap:8px}
