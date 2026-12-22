@@ -99,12 +99,12 @@ func (e *Engine) acting(ctx context.Context, r *flowRun) (*Viewer, error) {
 		return nil, Refusing(400, i18n.T("flow.nobody", "It acts as whoever set it off, and nobody here did."))
 	}
 	as := *v
-	as.Through = own.Through
+	as.Through, as.Doing = own.Through, own.Doing
 	return &as, nil
 }
 
 func FlowViewer(name string) *Viewer {
-	return &Viewer{Name: name, Roles: []string{"admin"}, Admin: true, Through: "flow: " + name}
+	return &Viewer{Name: name, Roles: []string{"admin"}, Admin: true, Through: "flow: " + name, Doing: "flow"}
 }
 
 func (w *Work) started(ch *Change) error {

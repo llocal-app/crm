@@ -1420,6 +1420,7 @@
   "flows.team_first": "Najpierw wybierz zespół",
   "flows.turned_on": "„{name}”: włączony",
   "flows.which": "Które przepływy",
+  "follow.others": "Nie możesz decydować, kto jeszcze to obserwuje.",
   "follow.signed_in": "Rekord obserwuje tylko ktoś zalogowany.",
   "follow.unseen": "Ta osoba nie widzi tego rekordu, więc nie może go obserwować.",
   "form.add_the": "Uzupełnij pole: {field, lower}.",

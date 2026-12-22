@@ -98,15 +98,8 @@ func (e *Engine) addFile(ctx context.Context, v *Viewer, object string, id int64
 }
 
 // addsFiles says whether they may put a file on the record, before there is one to ask about.
-func (e *Engine) addsFiles(ctx context.Context, v *Viewer, record int64) (yes bool, err error) {
-	scope := e.scoped["file"]
-	if scope == nil {
-		return true, nil
-	}
-	c := e.Catalog()
-	cond := orEvery(scope(e.Select(c, v, c.ByName["record"], false), "x", ToMake))
-	err = e.db.QueryRowContext(ctx, `SELECT coalesce(`+cond+`, 0) FROM (SELECT ? AS record_id) x`, record).Scan(&yes)
-	return yes, err
+func (e *Engine) addsFiles(ctx context.Context, v *Viewer, record int64) (bool, error) {
+	return e.would(ctx, e.db, e.Catalog(), v, "file", ToMake, `? AS record_id`, record)
 }
 
 func (e *Engine) StageFile(name string, body io.Reader) (*FileInfo, string, error) {

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/netip"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -52,7 +53,8 @@ type Viewer struct {
 	Key     int64
 	Machine string // the key or address it came by. It writes under its maker's id, and is not its maker
 	Admin   bool
-	Through string
+	Through string // what history shows it came by. An agent calls itself what it likes, so nothing is decided from this
+	Doing   string // the work the app does by itself, an import, a flow. Only code says so
 	AsRole  bool
 	In      map[string][]string
 	// Documents has rich text given as it is stored to a viewer who would read Markdown.
@@ -65,6 +67,8 @@ func (v *Viewer) Self() int64 {
 	}
 	return v.ID
 }
+
+func (v *Viewer) Does(work ...string) bool { return v != nil && slices.Contains(work, v.Doing) }
 
 type Reach struct {
 	All   bool

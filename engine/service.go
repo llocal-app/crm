@@ -82,7 +82,7 @@ func (e *Engine) services() {
 // withTeam gives a case someone makes for themselves to their team too, so it stands in that
 // team's queue, unless they named another team or none.
 func withTeam(w *base.Work, ch *base.Change) error {
-	if ch.Given("owner_team_id") || w.V.Through == "import" || ch.Values["owner_id"] != w.Me() {
+	if ch.Given("owner_team_id") || w.V.Does("import") || ch.Values["owner_id"] != w.Me() {
 		return nil
 	}
 	for _, team := range w.V.Teams {
@@ -183,7 +183,7 @@ func (e *Engine) caseSteps(ctx context.Context, tx *sql.Tx, ch *base.Change) err
 	}
 	// A case is New only while nobody has it: taken or given, it is Open. What a move brings
 	// across keeps the status its own system gave it, until someone here touches it.
-	if st := stageFor(c, ch.Values["stage_id"]); category(st) == "new" && ch.Values["owner_id"] != nil && (ch.Viewer == nil || ch.Viewer.Through != "import") {
+	if st := stageFor(c, ch.Values["stage_id"]); category(st) == "new" && ch.Values["owner_id"] != nil && !ch.Viewer.Does("import") {
 		for _, x := range st.Pipeline.Stages {
 			if x.Active && x.Category == "open" {
 				ch.Values["stage_id"] = x.ID

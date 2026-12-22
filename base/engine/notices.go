@@ -38,4 +38,4 @@ func (e *Engine) BellLine(line func(*Catalog, *Viewer) (due, about string)) {
 	e.notices.lines = append(e.notices.lines, line)
 }
 
-func (e *Engine) Untold(through string) { e.notices.untold[through] = true }
+func (e *Engine) Untold(doing string) { e.notices.untold[doing] = true }

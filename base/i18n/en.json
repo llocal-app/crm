@@ -1420,6 +1420,7 @@
   "flows.team_first": "Choose its team first",
   "flows.turned_on": "“{name}” is on",
   "flows.which": "Which flows",
+  "follow.others": "You can't say who else follows this.",
   "follow.signed_in": "Only someone signed in follows a record.",
   "follow.unseen": "They can't see this record, so they can't follow it.",
   "form.add_the": "Add the {field, lower}.",

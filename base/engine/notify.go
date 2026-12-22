@@ -93,7 +93,7 @@ func (w *Work) told(ch *Change, changed []*Field) error {
 	for _, f := range changed {
 		switch {
 		case f.Name == "owner_id" && f.Object.Name == "record":
-			if owner, ok := ch.Values["owner_id"].(int64); ok && (w.V == nil || !w.e.notices.untold[w.V.Through]) {
+			if owner, ok := ch.Values["owner_id"].(int64); ok && (w.V == nil || !w.e.notices.untold[w.V.Doing]) {
 				if err := w.Notify(owner, "assigned", ch.ID, fmt.Sprintf("assigned:%d:%s", ch.ID, w.Now)); err != nil {
 					return err
 				}
@@ -257,7 +257,11 @@ func (e *Engine) Follow(ctx context.Context, v *Viewer, object string, id, perso
 		if _, err := w.Readable(id); err != nil {
 			return err
 		}
-		if person != v.ID {
+		if w.e.scoped["follower"] != nil {
+			if may, err := e.would(w.Ctx, w.Tx, w.C, v, "follower", map[bool]Act{true: ToMake, false: ToDelete}[on], `? AS record_id, ? AS user_id`, id, person); err != nil || !may {
+				return CmpErr(err, Refusing(403, i18n.T("follow.others", "You can't say who else follows this.")))
+			}
+		} else if person != v.ID {
 			if _, _, err := w.Mine(object, id); err != nil {
 				return err
 			}

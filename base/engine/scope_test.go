@@ -111,6 +111,9 @@ func TestAnObjectsOwnScope(t *testing.T) {
 		{"removes a file unseen", func() error { return y.RemoveFile(y.ctx, bo, 2) }, 404, noFile},
 		{"puts back a note where they write none", func() error { return y.RestoreActivity(y.ctx, bo, 91) }, 403, ""},
 		{"puts back a note of theirs, unseen", func() error { return y.RestoreActivity(y.ctx, bo, 92) }, 404, noItem},
+		{"follows a chore", func() error { return y.Follow(y.ctx, bo, "chore", y.ids["Hull"], 2, true) }, 0, ""},
+		{"has another follow it", func() error { return y.Follow(y.ctx, bo, "chore", y.ids["Hull"], 3, true) }, 403, ""},
+		{"has another follow it no more", func() error { return y.Follow(y.ctx, bo, "chore", y.ids["Hull"], 3, false) }, 403, ""},
 		{"writes a note", func() error {
 			_, err := y.WriteNote(y.ctx, bo, Note{Records: []int64{y.ids["Hull"]}, Body: "x"})
 			return err
@@ -144,5 +147,14 @@ func TestAnObjectsOwnScope(t *testing.T) {
 	}
 	if n, err := y.Totals(y.ctx, bo, Query{Object: "chore"}, nil, ""); err != nil || n.Count != 3 {
 		t.Errorf("Bo counts %v, %v", n, err)
+	}
+	// What an agent calls itself doesn't make it the app's own work.
+	y.Untold("import")
+	for rings, by := range []*Viewer{{ID: 1, Admin: true, Through: "import", Doing: "import"}, {ID: 1, Admin: true, Through: "import"}} {
+		var told int
+		id, err := y.Create(y.ctx, by, "chore", map[string]any{"name": "Oil", "lead": 2, "owner_id": 2})
+		if y.db.QueryRow(`SELECT count(*) FROM notification WHERE kind = 'assigned' AND record_id = ?`, id).Scan(&told); told != rings || err != nil {
+			t.Errorf("%d notices from %+v, %v; want %d", told, by, err, rings)
+		}
 	}
 }
