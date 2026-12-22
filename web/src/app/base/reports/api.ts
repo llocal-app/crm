@@ -3,7 +3,7 @@ import { Service, Type, inject, signal } from '@angular/core';
 import type { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { Api, Field, Filter, Obj, Page, Rec, Share, Standing, sentence } from '../api';
-import { dayCount, dayIn, figureNum, hourSpan, list, moment, monthIn, pct, span, toDate, today } from '../format';
+import { dayIn, figureNum, hourSpan, inLang, list, moment, monthIn, pct, span, toDate, today } from '../format';
 import { t } from '../i18n';
 import type { Said } from '../manifest';
 import { partOf } from '../parts';
@@ -11,6 +11,8 @@ import { partOf } from '../parts';
 declare module '../parts' {
   interface Places { report: ReportKind }
 }
+
+const dayCount = (n: number, long = false) => inLang('days' + long, l => new Intl.NumberFormat(l, { style: 'unit', unit: 'day', unitDisplay: long ? 'long' : 'narrow', maximumFractionDigits: 1 })).format(n);
 
 export interface Point { of: number | Definition; def: Definition; answer: Answer; at: At[]; count: number; period?: string; whose?: string }
 // `query` is the bar an app's own query language is written in, and `opens` its own way to the records behind a point, which may say something of them.

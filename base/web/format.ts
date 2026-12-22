@@ -74,8 +74,6 @@ export function until(v: string, now = wall()): string {
 const unit = (u: 'minute' | 'hour' | 'day', n: number) => inLang(u, l => new Intl.NumberFormat(l, { style: 'unit', unit: u, unitDisplay: 'narrow' })).format(n);
 const both = (a: string, b: string) => inLang('units', l => new Intl.ListFormat(l, { type: 'unit', style: 'narrow' })).format([a, b]);
 
-export const dayCount = (n: number, long = false) => inLang('days' + long, l => new Intl.NumberFormat(l, { style: 'unit', unit: 'day', unitDisplay: long ? 'long' : 'narrow', maximumFractionDigits: 1 })).format(n);
-
 export function hourSpan(minutes: number): string {
   const m = Math.max(0, Math.round(minutes));
   if (m < 60) return unit('minute', m);
