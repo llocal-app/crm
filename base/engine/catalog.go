@@ -101,6 +101,7 @@ type Field struct {
 	OnDelete    string  `json:"on_delete,omitempty"`
 	Controlling string  `json:"controlling_field,omitempty"`
 	Format      string  `json:"format,omitempty"`
+	Kind        string  `json:"kind,omitempty"`
 	Formula     string  `json:"formula,omitempty"`
 	FormulaType string  `json:"formula_type,omitempty"`
 	Rollup      *Rollup `json:"rollup,omitempty"`
@@ -333,7 +334,7 @@ func (e *Engine) Load(ctx context.Context) error {
 	var later []func()
 	for _, r := range rows {
 		f := &Field{ID: Num(r["id"]), Name: Str(r["name"]), Label: Str(r["label"]), Help: Str(r["help"]), Type: Str(r["type"]), Alias: Str(r["alias"]),
-			Length: Num(r["length"]), OnDelete: Str(r["on_delete"]), Format: Str(r["format"]), Formula: Str(r["formula"]), FormulaType: Str(r["formula_type"]),
+			Length: Num(r["length"]), OnDelete: Str(r["on_delete"]), Format: Str(r["format"]), Kind: Str(r["kind"]), Formula: Str(r["formula"]), FormulaType: Str(r["formula_type"]),
 			Default: Str(r["default_value"]), Required: Num(r["is_required"]) == 1, Unique: Num(r["is_unique"]) == 1, Indexed: Num(r["is_indexed"]) == 1,
 			Tracked: Num(r["is_tracked"]) == 1, Searchable: Num(r["is_searchable"]) == 1, IsName: Num(r["is_name"]) == 1, ReadOnly: Num(r["is_read_only"]) == 1,
 			Custom: Num(r["is_custom"]) == 1, RemovedAt: Str(r["removed_at"]), Column: Str(r["column_name"]),
