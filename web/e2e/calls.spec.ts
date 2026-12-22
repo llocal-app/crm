@@ -32,9 +32,10 @@ test('A number pressed on a computer asks once which app calls, then opens it th
   await expect(page.locator('.cmpf-h select')).toHaveValue(String(id));
 
   // Asked once: what is being written stays as it was.
-  await page.getByPlaceholder('What was said').fill('Left off at the quote');
+  const words = page.getByRole('textbox', { name: 'What was said' });
+  await words.fill('Left off at the quote');
   await rings(page, () => number.click());
-  await expect(page.getByPlaceholder('What was said')).toHaveValue('Left off at the quote');
+  await expect(words).toHaveText('Left off at the quote');
 
   // Changed from the person's own menu, which calls nobody.
   await page.locator('.tool.you').click();

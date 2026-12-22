@@ -121,8 +121,8 @@ test('a dashboard of every chart: made from the gallery, arranged, saved, shared
   // Moved by its grip onto the place it is to have, or by the arrow keys; made wider by either.
   const first = () => page.locator('.db-tile').evaluateAll(els => els.slice(0, 3).map(e => e.getAttribute('aria-label')));
   expect(await first()).toEqual(['Won by week', 'Left to close', 'Time to solve']);
-  const grip = (await tile(page, 'Left to close').getByRole('button', { name: 'Drag to move' }).boundingBox())!, to = (await tile(page, 'Won by week').boundingBox())!;
-  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  await tile(page, 'Left to close').getByRole('button', { name: 'Drag to move' }).hover();
+  const to = (await tile(page, 'Won by week').boundingBox())!;
   await page.mouse.down();
   await page.mouse.move(to.x + to.width / 2, to.y + 40, { steps: 10 });
   await page.mouse.up();
