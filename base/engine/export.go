@@ -67,11 +67,11 @@ func (e *Engine) Export(ctx context.Context, v *Viewer, w io.Writer, sheets bool
 		so.Count = n
 		m.Objects = append(m.Objects, so)
 	}
-	acts, err := e.exportItems(ctx, c, out)
+	acts, err := e.exportItems(ctx, v, c, out)
 	if err != nil {
 		return err
 	}
-	files, err := e.exportFiles(ctx, out, sheets)
+	files, err := e.exportFiles(ctx, v, out, sheets)
 	if err != nil {
 		return err
 	}
@@ -94,8 +94,6 @@ func ExportObject(c *Catalog, o *Object) (bundle.Object, []*Field) {
 		}
 		bf := bundle.Field{Name: f.Name, Label: f.Label, Type: f.As(), Required: f.Required, Custom: f.Custom}
 		switch f.Type {
-		case "rich_text":
-			bf.Type = "long_text"
 		case "auto_number":
 			bf.Type = "text"
 		case "lookup":
@@ -166,7 +164,7 @@ func (e *Engine) exportRecords(ctx context.Context, v *Viewer, c *Catalog, o *Ob
 	}
 	var n int64
 	for after := ""; ; {
-		page, err := e.List(ctx, v, Query{Object: o.Name, Fields: names, Sort: []string{"id"}, Limit: 200, After: after})
+		page, err := e.List(ctx, written(v), Query{Object: o.Name, Fields: names, Sort: []string{"id"}, Limit: 200, After: after})
 		if err != nil {
 			return n, err
 		}
@@ -209,6 +207,13 @@ func (e *Engine) exportRecords(ctx context.Context, v *Viewer, c *Catalog, o *Ob
 	}
 }
 
+// What is exported is written out as an agent reads it: rich text as Markdown.
+func written(v *Viewer) *Viewer {
+	as := *v
+	as.Through = "export"
+	return &as
+}
+
 func idText(v any) string {
 	if v == nil {
 		return ""
@@ -239,7 +244,7 @@ func (e *Engine) kinds(ctx context.Context, records []map[string]any, fields []*
 	return out, err
 }
 
-func (e *Engine) exportItems(ctx context.Context, c *Catalog, out writer) (bundle.Object, error) {
+func (e *Engine) exportItems(ctx context.Context, v *Viewer, c *Catalog, out writer) (bundle.Object, error) {
 	so := ActivityObject()
 	if err := out.object(so); err != nil {
 		return so, err
@@ -250,15 +255,16 @@ func (e *Engine) exportItems(ctx context.Context, c *Catalog, out writer) (bundl
 			conv int64
 		}
 		var page []it
-		err := Each(ctx, e.db, `SELECT i.id, i.conversation_id, i.kind, i.direction, i.occurred_at, coalesce(i.subject, c.subject), i.body, i.duration_seconds, i.outcome, i.created_by, i.created_at
-			FROM item i JOIN conversation c ON c.id = i.conversation_id WHERE i.id > ? ORDER BY i.id LIMIT 500`, []any{after}, func(rows *sql.Rows) error {
+		docs := []map[string]any{}
+		err := Each(ctx, e.db, `SELECT i.id, i.conversation_id, i.kind, i.direction, i.occurred_at, coalesce(i.subject, c.subject), i.body, i.duration_seconds, i.outcome, i.created_by, i.created_at, i.doc
+			FROM item i JOIN conversation c ON c.id = i.conversation_id WHERE i.id > ? AND `+e.Select(c, v, c.ByName["record"], false).audience("c")+` ORDER BY i.id LIMIT 500`, []any{after}, func(rows *sql.Rows) error {
 			var x it
 			var id int64
 			var kind, at, body string
 			var direction, subject, outcome sql.NullString
 			var duration, by sql.NullInt64
-			var created sql.NullString
-			if err := rows.Scan(&id, &x.conv, &kind, &direction, &at, &subject, &body, &duration, &outcome, &by, &created); err != nil {
+			var created, doc sql.NullString
+			if err := rows.Scan(&id, &x.conv, &kind, &direction, &at, &subject, &body, &duration, &outcome, &by, &created, &doc); err != nil {
 				return err
 			}
 			x.l = bundle.Line{ID: fmt.Sprint(id), Fields: map[string]any{"kind": kind, "occurred_at": at}, Refs: map[string]string{}, CreatedAt: created.String}
@@ -270,6 +276,9 @@ func (e *Engine) exportItems(ctx context.Context, c *Catalog, out writer) (bundl
 			if body != "" {
 				x.l.Fields["body"] = body
 			}
+			if doc.Valid {
+				x.l.Fields["body"], docs = doc.String, append(docs, x.l.Fields)
+			}
 			if duration.Valid {
 				x.l.Fields["duration_seconds"] = duration.Int64
 			}
@@ -280,6 +289,9 @@ func (e *Engine) exportItems(ctx context.Context, c *Catalog, out writer) (bundl
 			page = append(page, x)
 			return nil
 		})
+		if err == nil {
+			err = e.shownRich(ctx, e.db, written(v), docs, "body")
+		}
 		if err != nil || len(page) == 0 {
 			return so, err
 		}
@@ -320,7 +332,7 @@ const mostOn = 5
 func ActivityObject() bundle.Object {
 	so := bundle.Object{Name: "activity", Label: "Activity", Plural: "Activities", Becomes: "activity", Fields: []bundle.Field{
 		{Name: "kind", Type: "picklist", Values: []string{"email", "note", "call", "meeting", "chat", "sms", "form"}}, {Name: "direction", Type: "picklist", Values: []string{"in", "out"}},
-		{Name: "occurred_at", Type: "datetime"}, {Name: "subject", Type: "text"}, {Name: "body", Type: "long_text"}, {Name: "duration_seconds", Type: "number"}, {Name: "outcome", Type: "text"}}}
+		{Name: "occurred_at", Type: "datetime"}, {Name: "subject", Type: "text"}, {Name: "body", Type: "rich_text"}, {Name: "duration_seconds", Type: "number"}, {Name: "outcome", Type: "text"}}}
 	for i := 1; i <= mostOn; i++ {
 		so.Fields = append(so.Fields, bundle.Field{Name: OnName(i), Type: "lookup", Lookup: "*"})
 	}
@@ -334,7 +346,7 @@ func OnName(i int) string {
 	return fmt.Sprint("on_", i)
 }
 
-func (e *Engine) exportFiles(ctx context.Context, out writer, sheets bool) (bundle.Object, error) {
+func (e *Engine) exportFiles(ctx context.Context, v *Viewer, out writer, sheets bool) (bundle.Object, error) {
 	so := bundle.Object{Name: "file", Label: "File", Plural: "Files", Becomes: "file", Fields: []bundle.Field{{Name: "name", Type: "text"}, {Name: "on", Type: "lookup", Lookup: "*"}}}
 	c := e.Catalog()
 	pass := func(each func(l bundle.Line, sha string) error) error {
@@ -344,7 +356,7 @@ func (e *Engine) exportFiles(ctx context.Context, out writer, sheets bool) (bund
 				sha string
 			}
 			var page []f
-			err := eachRow(ctx, e, after, func(id int64, name, sha string, record, kind int64, by sql.NullInt64, at string) {
+			err := eachRow(ctx, e, v, after, func(id int64, name, sha string, record, kind int64, by sql.NullInt64, at string) {
 				after = id
 				x := f{sha: sha, l: bundle.Line{ID: fmt.Sprint(id), Fields: map[string]any{"name": name}, Refs: map[string]string{"on": c.ByID[kind].Name + ":" + fmt.Sprint(record)},
 					File: path.Join("files", fmt.Sprint(id), name), CreatedAt: at}}
@@ -386,9 +398,9 @@ func (e *Engine) exportFiles(ctx context.Context, out writer, sheets bool) (bund
 	return so, err
 }
 
-func eachRow(ctx context.Context, e *Engine, after int64, row func(id int64, name, sha string, record, kind int64, by sql.NullInt64, at string)) error {
+func eachRow(ctx context.Context, e *Engine, v *Viewer, after int64, row func(id int64, name, sha string, record, kind int64, by sql.NullInt64, at string)) error {
 	return Each(ctx, e.db, `SELECT f.id, f.name, f.sha256, f.record_id, r.object_id, f.created_by, f.created_at FROM file f JOIN record r ON r.id = f.record_id AND r.deleted_at IS NULL
-		WHERE f.id > ? ORDER BY f.id LIMIT 200`, []any{after}, func(rows *sql.Rows) error {
+		WHERE f.id > ? AND f.is_draft = 0 AND `+e.ofFile(v)+` ORDER BY f.id LIMIT 200`, []any{after}, func(rows *sql.Rows) error {
 		var id, record, kind int64
 		var name, sha, at string
 		var by sql.NullInt64

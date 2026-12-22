@@ -51,6 +51,8 @@ type Viewer struct {
 	Admin   bool
 	Through string
 	AsRole  bool
+	// Documents has rich text given as it is stored to a viewer who would read Markdown.
+	Documents bool
 }
 
 func (v *Viewer) Self() int64 {

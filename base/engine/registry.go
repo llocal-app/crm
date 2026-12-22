@@ -28,6 +28,7 @@ type registry struct {
 	beginning    []func(context.Context, *Viewer, int64) error
 	talk         Talk
 	comings      []Coming
+	audiences    []Audience
 	undone       []func(*Work, int64) error
 	signals      map[string]bool
 	setupParts   []string

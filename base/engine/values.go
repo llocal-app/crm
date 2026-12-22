@@ -3,7 +3,6 @@ package engine
 import (
 	"encoding/json"
 	"fmt"
-	"html"
 	"math"
 	"net/url"
 	"regexp"
@@ -43,6 +42,9 @@ func (c *Catalog) parse(f *Field, raw any, loose bool) (any, error) {
 			return int64(0), nil
 		}
 		return nil, nil
+	}
+	if f.Type == "rich_text" {
+		return parseRich(f, raw)
 	}
 	bad := func(m i18n.Msg) (any, error) { return nil, Refusing(400, m) }
 	text, isText := raw.(string)
@@ -162,9 +164,6 @@ func (c *Catalog) parse(f *Field, raw any, loose bool) (any, error) {
 		if u, err := url.Parse(text); err != nil || u.Scheme != "http" && u.Scheme != "https" || !strings.Contains(u.Host, ".") {
 			return bad(i18n.T("value.url", "{field} must be a web address, like https://acme.example.", "field", f.Label))
 		}
-	case "rich_text":
-		text = Sanitize(text)
-		fallthrough
 	case "long_text":
 		if utf8.RuneCountInString(text) > 131072 {
 			return bad(i18n.T("value.long", "{field} can be 131,072 characters at most.", "field", f.Label))
@@ -311,70 +310,6 @@ func fmtScan(s, format string, n *int) bool {
 	return err == nil && fmt.Sprintf(format, *n) == s
 }
 
-var (
-	unsafe  = regexp.MustCompile(`(?is)<script\b.*?(</script\s*>|$)|<style\b.*?(</style\s*>|$)|<!--.*?(-->|$)`)
-	tag     = regexp.MustCompile(`^<(/?)([a-zA-Z][a-zA-Z0-9]*)([^<>]*)>`)
-	href    = regexp.MustCompile(`(?i)\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))`)
-	AnyTag  = regexp.MustCompile(`<[^>]*>`)
-	allowed = map[string]bool{"b": true, "strong": true, "i": true, "em": true, "u": true, "s": true, "p": true, "br": true, "ul": true, "ol": true, "li": true,
-		"a": true, "blockquote": true, "h1": true, "h2": true, "h3": true, "code": true, "pre": true}
-)
-
-func Sanitize(in string) string {
-	in = unsafe.ReplaceAllString(in, "")
-	var out strings.Builder
-	var open []string
-	for in != "" {
-		i := strings.IndexByte(in, '<')
-		if i < 0 {
-			i = len(in)
-		}
-		out.WriteString(strings.ReplaceAll(in[:i], ">", "&gt;"))
-		if in = in[i:]; in == "" {
-			break
-		}
-		m := tag.FindStringSubmatch(in)
-		if m == nil {
-			out.WriteString("&lt;")
-			in = in[1:]
-			continue
-		}
-		in = in[len(m[0]):]
-		name := strings.ToLower(m[2])
-		switch {
-		case !allowed[name]:
-		case m[1] == "/":
-			if at := slices.Index(open, name); at >= 0 {
-				for len(open) > at {
-					out.WriteString("</" + open[len(open)-1] + ">")
-					open = open[:len(open)-1]
-				}
-			}
-		case name == "br":
-			out.WriteString("<br>")
-		case name == "a":
-			h := href.FindStringSubmatch(m[3])
-			if h == nil {
-				continue
-			}
-			link := strings.TrimSpace(html.UnescapeString(h[1] + h[2] + h[3]))
-			if l := strings.ToLower(link); !strings.HasPrefix(l, "https://") && !strings.HasPrefix(l, "http://") && !strings.HasPrefix(l, "mailto:") {
-				continue
-			}
-			out.WriteString(`<a href="` + html.EscapeString(link) + `" rel="noopener noreferrer" target="_blank">`)
-			open = append(open, name)
-		default:
-			out.WriteString("<" + name + ">")
-			open = append(open, name)
-		}
-	}
-	for len(open) > 0 {
-		out.WriteString("</" + open[len(open)-1] + ">")
-		open = open[:len(open)-1]
-	}
-	return out.String()
-}
-
 func searchText(o *Object, values map[string]any) string {
 	var words []string
 	for _, f := range o.Fields {
@@ -383,7 +318,7 @@ func searchText(o *Object, values map[string]any) string {
 			continue
 		}
 		if f.Type == "rich_text" {
-			text = html.UnescapeString(AnyTag.ReplaceAllString(text, " "))
+			text = plainly(text)
 		}
 		words = append(words, text)
 	}

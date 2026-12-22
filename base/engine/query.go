@@ -804,6 +804,12 @@ func (e *Engine) ListIn(ctx context.Context, db Queryer, c *Catalog, v *Viewer, 
 	defer done()
 	cols, limit := l.cols, l.limit
 	page = &Page{Records: []map[string]any{}}
+	var richly []string
+	for _, col := range cols {
+		if col.f != nil && col.f.Type == "rich_text" && !q.Free {
+			richly = append(richly, col.key)
+		}
+	}
 	var last []any
 	o := c.ByName[q.Object]
 	deletes := o.Kind == "detail" || e.Access.May(v, o, "delete")
@@ -838,6 +844,9 @@ func (e *Engine) ListIn(ctx context.Context, db Queryer, c *Catalog, v *Viewer, 
 		page.Records, last = append(page.Records, record), values[len(cols):]
 		return nil
 	})
+	if err == nil && len(richly) > 0 {
+		err = e.shownRich(ctx, db, v, page.Records, richly...)
+	}
 	return page, err
 }
 

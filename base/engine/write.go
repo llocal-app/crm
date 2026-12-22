@@ -301,6 +301,13 @@ func (w *Work) Update(object string, id int64, input, was map[string]any) error 
 	ch := &Change{Object: o, ID: id, Old: old, Values: maps.Clone(old), Columns: map[string]any{}, Viewer: w.V, input: input}
 	w.take(ch, input)
 	for _, f := range o.Fields {
+		if f.Type == "rich_text" && ch.Changed(f.Name) {
+			if same, err := w.sameRich(ch.Values[f.Name], old[f.Name]); err != nil {
+				return err
+			} else if same {
+				ch.Values[f.Name] = old[f.Name]
+			}
+		}
 		if f.manual != nil && old[f.manual.Name] == int64(0) && ch.Changed(f.Name) {
 			of := w.C.ByName[f.Rollup.Object]
 			return RefusingOn(f.Name, i18n.T("record.rolled_up", "This {object, lower}’s {field, lower} is its {parts, lower}’ total. Change a {part, lower} to change it.",
@@ -317,8 +324,15 @@ func (w *Work) Update(object string, id int64, input, was map[string]any) error 
 		if err != nil {
 			return Refusing(400, i18n.T("record.bad_was", "What was says {field} was is not a value it can hold. Read the record again, then save.", "field", f.Label))
 		}
-		if !Same(seen, old[name]) && !Same(ch.Values[name], old[name]) {
-			clashes = append(clashes, Wrong(name, i18n.T("record.changed", "{field} was changed while you were editing: it is now {value}. Check it, then save again.", "field", f.Label, "value", fmt.Sprint(cmpAny(Shown(f, old[name]), "blank")))))
+		same, now := Same(seen, old[name]), Shown(f, old[name])
+		if f.Type == "rich_text" && now != nil {
+			if same, err = w.sameRich(seen, old[name]); err != nil {
+				return err
+			}
+			now = excerptOf(plainly(Str(old[name])))
+		}
+		if !same && !Same(ch.Values[name], old[name]) {
+			clashes = append(clashes, Wrong(name, i18n.T("record.changed", "{field} was changed while you were editing: it is now {value}. Check it, then save again.", "field", f.Label, "value", fmt.Sprint(cmpAny(now, "blank")))))
 		}
 	}
 	if len(clashes) > 0 {
@@ -504,6 +518,13 @@ func (w *Work) settle(ch *Change) error {
 	}
 	if err := w.told(ch, changed); err != nil {
 		return err
+	}
+	for _, f := range changed {
+		if f.Type == "rich_text" {
+			if err := w.namedIn(ch, f); err != nil {
+				return err
+			}
+		}
 	}
 	if err := w.started(ch); err != nil {
 		return err

@@ -40,6 +40,10 @@ func (w *Work) NotifyWith(user int64, kind string, record any, once, body string
 }
 
 func (w *Work) TellFollowers(records []int64, kind, once string) error {
+	return w.tellFollowers(records, kind, once, func(int64) (bool, error) { return true, nil })
+}
+
+func (w *Work) tellFollowers(records []int64, kind, once string, may func(user int64) (bool, error)) error {
 	var users []int64
 	err := Each(w.Ctx, w.Tx, fmt.Sprintf(`SELECT DISTINCT user_id FROM follower WHERE record_id IN (%s)`, Ints(records)), nil, func(rows *sql.Rows) error {
 		var u int64
@@ -48,7 +52,11 @@ func (w *Work) TellFollowers(records []int64, kind, once string) error {
 		return err
 	})
 	for _, u := range users {
+		told := false
 		if err == nil {
+			told, err = may(u)
+		}
+		if err == nil && told {
 			err = w.Notify(u, kind, records[0], once)
 		}
 	}
@@ -219,9 +227,11 @@ type Colleague struct {
 	ID    int64  `json:"id"`
 	Name  string `json:"name"`
 	Reads bool   `json:"reads"`
+	Team  bool   `json:"team,omitempty"`
 }
 
-func (e *Engine) Readers(ctx context.Context, v *Viewer, object string, id int64) ([]Colleague, error) {
+// Readers are the colleagues who may be told of what is written on a record, and the teams they are in.
+func (e *Engine) Readers(ctx context.Context, v *Viewer, object string, id int64, audience string) ([]Colleague, error) {
 	if _, err := e.Get(ctx, v, object, id, []string{"id"}); err != nil {
 		return nil, err
 	}
@@ -235,7 +245,7 @@ func (e *Engine) Readers(ctx context.Context, v *Viewer, object string, id int64
 		return nil, err
 	}
 	o := e.Catalog().ByName[object]
-	out := []Colleague{}
+	out, teams := []Colleague{}, []int64{0}
 	for _, r := range all {
 		them, err := e.People(ctx, r.ID)
 		if err != nil {
@@ -246,12 +256,27 @@ func (e *Engine) Readers(ctx context.Context, v *Viewer, object string, id int64
 		if r.Reads = err == nil; err != nil && !errors.As(err, &refused) {
 			return nil, err
 		}
+		if r.Reads && audience != "" {
+			kept, err := e.among(ctx, e.db, them, id)
+			if err != nil {
+				return nil, err
+			}
+			r.Reads = slices.ContainsFunc(kept, func(k Kept) bool { return k.Key == audience })
+		}
+		if r.Reads {
+			teams = append(teams, them.Teams...)
+		}
 		reach := e.Access.Reach(them, o, false)
 		if r.Reads || o.Kind == "record" && (reach.All || slices.Contains(reach.Users, them.ID)) {
 			out = append(out, r)
 		}
 	}
-	return out, nil
+	return out, Each(ctx, e.db, fmt.Sprintf(`SELECT id, name FROM _group WHERE gone_at IS NULL AND id IN (%s) ORDER BY name`, Ints(teams)), nil, func(rows *sql.Rows) error {
+		r := Colleague{Reads: true, Team: true}
+		err := rows.Scan(&r.ID, &r.Name)
+		out = append(out, r)
+		return err
+	})
 }
 
 func (e *Engine) TrimBell(ctx context.Context, j *Job) error {
