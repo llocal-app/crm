@@ -1,22 +1,21 @@
 import { Component, ViewEncapsulation, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { Api, Hit, Rec, refusal } from '../api';
-import { MergePlan, Same } from './api';
-import { Toasts, quote } from '../../ui';
+import { MergePlan, Same, ready } from './api';
+import { Toasts } from '../../ui';
 import { t } from '../i18n';
-import { called } from '../format';
+import { brief, called } from '../format';
 import { Dialog } from '../form/form';
 import { Glyph, Info, Tile } from '../marks/marks';
 import { SamePair, chosen, planned } from './pair';
+import { typed } from './warn';
 
-export const undoSays = 'Both come back as they were. Anything added since stays on the one that stayed.';
+export const undoSays = () => t('same.undo_says', 'Both come back as they were. Anything added since stays on the one that stayed.');
 
 export function mergedToast(toasts: Toasts, same: Same, merge: number, kept: string) {
-  toasts.show(`Merged into ${quote(kept)}`, {
-    undo: () => same.undo(merge).then(() => toasts.show('Merge undone: both are back'), e => toasts.show(refusal(e).lines.map(l => l.text).join(' '))),
+  toasts.show(t('same.merged_into', 'Merged into “{name}”', { name: brief(kept) }), {
+    undo: () => same.undo(merge).then(() => toasts.show(t('same.undone', 'Merge undone: both are back')), e => toasts.show(refusal(e).lines.map(l => l.text).join(' '))),
   });
 }
-
-const asked = ['email', 'phone', 'mobile', 'first_name', 'last_name', 'name', 'company', 'account_id', 'website'];
 
 @Component({
   selector: 'app-same-merge',
@@ -40,13 +39,13 @@ const asked = ['email', 'phone', 'mobile', 'first_name', 'last_name', 'name', 'c
       <div class="dialog-body smg-body">
         @if (!otherId()) {
           <div class="smg-find">
-            <input class="in" type="search" autofocus [attr.aria-label]="'Find the other ' + label()" [placeholder]="'The other ' + label() + '’s name'" [value]="q()" #box (input)="seek(box.value)" />
+            <input class="in" type="search" autofocus [attr.aria-label]="t('same.find_other', 'Find the other {object}', { object: label() })" [placeholder]="t('same.other_name', 'The other {object}’s name', { object: label() })" [value]="q()" #box (input)="seek(box.value)" />
             <div class="smg-list" role="listbox" [attr.aria-label]="plural()">
-              @if (!q().trim() && likely().length) {<p class="smg-k">Looks the same</p>}
+              @if (!q().trim() && likely().length) {<p class="smg-k">{{ t('same.looks', 'Looks the same') }}</p>}
               @for (h of shown(); track h.id) {
                 <button type="button" class="smg-opt" role="option" aria-selected="false" (click)="otherId.set(h.id)"><app-tile [object]="object()" size="sm" /><span><b>{{ called(h.name) }}</b></span></button>
               } @empty {
-                <p class="smg-none">{{ q().trim() ? 'Nothing by that name' : 'Type a name to find it' }}</p>
+                <p class="smg-none">{{ q().trim() ? t('same.none_named', 'Nothing by that name') : t('same.type_name', 'Type a name to find it') }}</p>
               }
             </div>
           </div>
@@ -54,21 +53,21 @@ const asked = ['email', 'phone', 'mobile', 'first_name', 'last_name', 'name', 'c
           @if (wrong()) {<p class="form-error" role="alert"><app-i m="late" [s]="18" />{{ wrong() }}</p>}
           @if (plan(); as p) {
             <app-same-pair [object]="object()" [recs]="recs()" [plan]="p" [(keep)]="keep" [(picks)]="picks" />
-            <p class="smg-undo"><app-i m="undo" [s]="14" />Undo for 30 days<app-info [text]="undoSays" /></p>
+            <p class="smg-undo"><app-i m="undo" [s]="14" />{{ t('same.undo_for', 'Undo for 30 days') }}<app-info [text]="undoSays()" /></p>
           } @else if (!wrong()) {
-            <div class="smg-bone" role="status" aria-label="Loading">@for (w of [70, 90, 60, 80]; track $index) {<span class="skel" [style.width.%]="w"></span>}</div>
+            <div class="smg-bone" role="status" [attr.aria-label]="t('common.loading', 'Loading')">@for (w of [70, 90, 60, 80]; track $index) {<span class="skel" [style.width.%]="w"></span>}</div>
           }
         }
       </div>
       <footer class="dialog-foot">
-        @if (otherId() && !other()) {<button type="button" class="btn quiet smg-again" (click)="again()">Pick another</button>}
+        @if (otherId() && !other()) {<button type="button" class="btn quiet smg-again" (click)="again()">{{ t('same.pick_another', 'Pick another') }}</button>}
         <span class="grow"></span>
         @if (asking()) {
           <button type="button" class="btn quiet" (click)="asking.set(false)">{{ t('same.back', 'Back') }}</button>
           <button type="button" class="btn primary" [disabled]="busy()" (click)="merge()"><app-i m="merge" [s]="18" />{{ t('same.confirm', 'Keep {kept}, merge {gone} into it', { kept: called(stays()?.['name']), gone: called(goes()?.['name']) }) }}</button>
         } @else {
-          <button type="button" class="btn quiet" (click)="closed.emit()">Cancel</button>
-          <button type="button" class="btn primary" [disabled]="!plan() || busy()" (click)="asking.set(true)"><app-i m="merge" [s]="18" />Merge</button>
+          <button type="button" class="btn quiet" (click)="closed.emit()">{{ t('common.cancel', 'Cancel') }}</button>
+          <button type="button" class="btn primary" [disabled]="!plan() || busy()" (click)="asking.set(true)"><app-i m="merge" [s]="18" />{{ t('same.merge', 'Merge') }}</button>
         }
       </footer>
     </app-dialog>
@@ -104,7 +103,7 @@ export class SameMerge {
 
   protected readonly label = computed(() => (this.api.object(this.object())?.label ?? '').toLowerCase());
   protected readonly plural = computed(() => this.api.object(this.object())?.plural_label ?? '');
-  protected readonly title = computed(() => `Merge ${this.plural().toLowerCase()}`);
+  protected readonly title = computed(() => t('same.merge_them', 'Merge {objects, lower}', { objects: this.plural() }));
   protected readonly shown = computed(() => (this.q().trim() ? this.found() : this.likely()).filter(h => h.id !== this.from()['id']));
 
   constructor() {
@@ -119,9 +118,7 @@ export class SameMerge {
   }
 
   private async offer() {
-    const r = this.from(), values: Record<string, string> = {};
-    for (const k of asked) if (r[k] != null && r[k] !== '' && this.api.field(this.object(), k)) values[k] = String(r[k]);
-    const found = await this.same.check(this.object(), values, r['id']).catch(() => undefined);
+    const r = this.from(), found = await this.same.check(this.object(), typed(this.api.object(this.object())!.fields, r), r['id']).catch(() => undefined);
     this.likely.set((found?.matches ?? []).filter(m => m.object === this.object()).map(m => ({ id: m.id, object: m.object, name: m.name })));
   }
 
@@ -145,7 +142,7 @@ export class SameMerge {
     this.plan.set(undefined);
     this.wrong.set('');
     try {
-      const [plan, a, b] = await Promise.all([this.same.plan(this.object(), this.from()['id'], other), this.api.get(this.object(), this.from()['id']), this.api.get(this.object(), other)]);
+      const [plan, a, b] = await Promise.all([this.same.plan(this.object(), this.from()['id'], other), this.api.get(this.object(), this.from()['id']), this.api.get(this.object(), other), ready()]);
       this.recs.set(plan.keep_id === a['id'] ? [a, b] : [b, a]);
       this.keep.set(plan.keep_id);
       this.picks.set(planned(plan));

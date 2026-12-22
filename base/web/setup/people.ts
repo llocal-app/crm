@@ -1,13 +1,13 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
+import { NgComponentOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { Api, refusal } from '../api';
 import { first, fold, list, when } from '../format';
-import { Face, Glyph, Hidden, Info, SkillMark, Steps, Tile, mayDo } from '../marks/marks';
-import { Pop } from '../marks/pop';
+import { Face, Glyph, Hidden, Steps, Tile, mayDo } from '../marks/marks';
 import { t } from '../i18n';
-import { AccessSettings, Member, ObjectAccess, Others, Rights, Routing, SetupApi, stepsSaid } from './api';
-import { Toasts } from '../../ui';
+import { AccessSettings, Member, ObjectAccess, Others, Rights, SetupApi, stepsSaid } from './api';
 import { can, level } from './access';
+import { own } from './kind';
 
 export const llocalPeople = '/_llocal/app?tab=people';
 
@@ -37,8 +37,8 @@ export function reach(a: AccessSettings, p: Member): Reach[] {
     <header class="su-head"><h1>{{ t('people.title', 'People') }}</h1>
       @if (a()?.people_at === 'llocal') {<a class="btn outbtn" [href]="llocalPeople" target="_blank"><app-i m="people" [s]="18" />{{ t('people.change_at_llocal', 'Add or change at llocal') }}<app-i m="out" [s]="14" [b]="true" /></a>}
     </header>
-    <p class="meta pe-from">{{ t('people.from', 'People, their roles and their teams come from llocal, or from the people file when the CRM runs by itself. They are added and changed there; what each role may do is set here, under Access.') }}</p>
-    <p class="meta pe-sign" id="sign-in"><app-i m="internal" [s]="14" /><span>{{ t('people.sign_in', 'Signing in is not the CRM’s: passwords, sessions, single sign-on, IP limits, login history and logging in as someone are kept at llocal. Run by itself, the CRM has one person and one password, set where it runs.') }}</span><a [href]="llocalApp" target="_blank">{{ t('people.sign_in_at', 'Sign-in at llocal') }}<app-i m="out" [s]="12" [b]="true" /></a></p>
+    <p class="meta pe-from">{{ t('people.from', 'People, their roles and their teams come from llocal, or from the people file when the {app} runs by itself. They are added and changed there; what each role may do is set here, under Access.') }}</p>
+    <p class="meta pe-sign" id="sign-in"><app-i m="internal" [s]="14" /><span>{{ t('people.sign_in', 'Signing in is not the {app}’s: passwords, sessions, single sign-on, IP limits, login history and logging in as someone are kept at llocal. Run by itself, the {app} has one person and one password, set where it runs.') }}</span><a [href]="llocalApp" target="_blank">{{ t('people.sign_in_at', 'Sign-in at llocal') }}<app-i m="out" [s]="12" [b]="true" /></a></p>
     @if (failed()) {
       <div class="state" role="alert"><span class="lg"><app-i m="failed" [s]="24" /></span><h2>{{ t('people.failed', 'People didn’t load') }}</h2><p>{{ failed() }}</p><button type="button" class="btn" (click)="load()"><app-i m="refresh" [s]="18" />{{ t('common.try_again', 'Try again') }}</button></div>
     } @else if (!a()) {
@@ -108,7 +108,7 @@ function seenWords(p: Member) {
 
 @Component({
   selector: 'app-setup-person',
-  imports: [Face, Glyph, Hidden, Info, Pop, RouterLink, SkillMark, Steps, Tile],
+  imports: [Face, Glyph, Hidden, NgComponentOutlet, RouterLink, Steps, Tile],
   template: `
     <header class="su-head"><a class="btn quiet icon" routerLink="/setup/people" [attr.aria-label]="t('people.back', 'Back to People')"><app-i m="back" [s]="18" /></a>
       @if (p(); as p) {<app-face [name]="p.name" size="lg" /><div class="pe-who"><h1>{{ p.name }}</h1><span class="meta">{{ p.email }}</span></div>} @else {<h1>{{ t('people.title', 'People') }}</h1>}
@@ -130,32 +130,7 @@ function seenWords(p: Member) {
         <p class="meta pe-how">{{ more() }}</p>
         <div class="pe-acts">@if (a()!.people_at === 'llocal') {<a class="btn sm" [href]="llocalPeople" target="_blank">{{ t('people.open_llocal_people', 'Open People at llocal') }}<app-i m="out" [s]="14" [b]="true" /></a>}<a class="btn sm" routerLink="/setup/access">{{ t('people.change_role_rights', 'Change what a role may do') }}</a></div>
       </section>
-      @if (weighed(); as l) {
-        <section class="card pe-card pe-route" [attr.aria-label]="t('people.routing', 'Cases given to {name}', { name: first(pe.name) })">
-          <dl class="pe-facts">
-            <dt>{{ t('people.skills', 'Skills') }}</dt>
-            <dd>
-              @for (k of held(); track k) {<app-skill>{{ k }}</app-skill>}
-              @if (kinds().length) {<button type="button" class="btn quiet sm" #sb aria-haspopup="menu" (click)="skillPop.toggle(sb)"><app-i m="edit" [s]="14" />{{ held().length ? t('people.skills_change', 'Change') : t('people.skills_add', 'Give skills') }}</button>}
-              @else {<a class="btn quiet sm" routerLink="/setup/skills">{{ t('people.skills_make', 'Make skills') }}</a>}
-            </dd>
-            <dt><label for="pe-most">{{ t('people.most_open', 'Most open cases at once') }}</label></dt>
-            <dd class="pe-most"><input id="pe-most" type="number" min="1" max="999" [placeholder]="t('people.no_limit', 'No limit')" [value]="l.most_open ?? ''" (change)="setMost($any($event.target).value)" />
-              <span class="meta">{{ t('people.open_now', '{n, plural, one {# open now} other {# open now}}', { n: l.open }) }}</span>
-              <app-info [text]="t('people.most_open_about', 'Past this many open cases, Pending and On hold among them, routing passes them over until one is solved. Blank is no limit.')" />
-              @if (l.is_away) {<span class="meta"><app-i m="away" [s]="14" />{{ t('people.away', 'Away: passed over until they are back') }}</span>}
-            </dd>
-          </dl>
-        </section>
-        <app-pop #skillPop role="menu" look="cmenu pe-skp" [label]="t('people.skills', 'Skills')">
-          @for (k of kinds(); track k.id) {
-            <p class="pe-skt">{{ k.name }}</p>
-            @for (x of k.skills; track x.id) {
-              @if (x.is_active || l.skills.includes(x.id)) {<button type="button" role="menuitemcheckbox" [attr.aria-checked]="l.skills.includes(x.id)" (click)="toggle(x.id)"><app-i m="skill" [s]="16" /><span class="grow">{{ x.name }}</span>@if (l.skills.includes(x.id)) {<app-i m="done" [s]="16" [b]="true" />}</button>}
-            }
-          }
-        </app-pop>
-      }
+      <ng-container *ngComponentOutlet="own.person ?? null; inputs: { person: pe }" />
       <section class="sheet pe-may" [attr.aria-label]="t('people.may', 'What {name} may do', { name: first(pe.name) })">
         <p class="pe-may-h"><b>{{ t('people.may', 'What {name} may do', { name: first(pe.name) }) }}</b><span class="meta">{{ t('people.steps_say', 'The steps: see, create, change, delete. A person: their own records. Two: their teams’. None: every record.') }}</span></p>
         <ul>
@@ -182,14 +157,10 @@ export class SetupPerson {
   protected readonly first = first;
   protected readonly can = can;
   protected readonly llocalPeople = llocalPeople;
+  protected readonly own = own();
   protected readonly a = signal<AccessSettings | undefined>(undefined);
   protected readonly failed = signal('');
   protected readonly p = computed(() => this.a()?.people.find(x => String(x.id) === this.id()));
-  private readonly toasts = inject(Toasts);
-  protected readonly routing = signal<Routing | undefined>(undefined);
-  protected readonly weighed = computed(() => this.routing()?.people.find(x => String(x.id) === this.id()));
-  protected readonly kinds = computed(() => (this.routing()?.skills ?? []).filter(k => k.skills.length));
-  protected readonly held = computed(() => this.kinds().flatMap(k => k.skills).filter(x => this.weighed()?.skills.includes(x.id)).map(x => x.name));
   protected readonly reach = computed(() => reach(this.a()!, this.p()!));
   protected readonly titles = computed(() => titles(this.a()!, this.p()!));
   protected readonly teams = computed(() => this.p()!.teams.map(id => this.a()!.teams.find(x => x.id === id)?.name ?? '').filter(Boolean));
@@ -197,8 +168,8 @@ export class SetupPerson {
   protected readonly more = computed(() => {
     const p = this.p()!, name = first(p.name);
     if (p.is_owner || p.roles.includes('admin')) return t('people.more_admin', '{name} is an Admin: everything, always.', { name });
-    if (this.a()!.people_at === 'llocal') return t('people.more', 'There are no permission sets here: to let {name} do more than {roles} allows, give {name} a second role on llocal’s People page for this CRM. Roles add up: a person may do whatever any of their roles may. To change what a role may do for everyone who holds it, use Access.', { name, roles: list(this.titles()) });
-    return t('people.more_here', 'There are no permission sets here: to let {name} do more than {roles} allows, give {name} a second role where this CRM gets its people. Run with llocal-dev, that is its people file: add the role to {name}’s roles there and start it again. Roles add up: a person may do whatever any of their roles may. To change what a role may do for everyone who holds it, use Access.', { name, roles: list(this.titles()) });
+    if (this.a()!.people_at === 'llocal') return t('people.more', 'There are no permission sets here: to let {name} do more than {roles} allows, give {name} a second role on llocal’s People page for this {app}. Roles add up: a person may do whatever any of their roles may. To change what a role may do for everyone who holds it, use Access.', { name, roles: list(this.titles()) });
+    return t('people.more_here', 'There are no permission sets here: to let {name} do more than {roles} allows, give {name} a second role where this {app} gets its people. Run with llocal-dev, that is its people file: add the role to {name}’s roles there and start it again. Roles add up: a person may do whatever any of their roles may. To change what a role may do for everyone who holds it, use Access.', { name, roles: list(this.titles()) });
   });
 
   constructor() {
@@ -208,26 +179,11 @@ export class SetupPerson {
   protected async load() {
     this.failed.set('');
     try {
-      const [a, routing] = await Promise.all([this.setup.access(), this.api.cat()?.alone ? undefined : this.setup.routing()]);
-      this.a.set(a);
-      this.routing.set(routing);
+      this.a.set(await this.setup.access());
     } catch (e) {
       this.failed.set(refusal(e).lines[0].text);
     }
   }
-  private async route(skills: number[], most: number | null) {
-    try {
-      await this.setup.setPersonRouting(+this.id(), { skills, most_open: most });
-      this.routing.set(await this.setup.routing());
-    } catch (e) {
-      this.toasts.show(refusal(e).lines.map(l => l.text).join(' '));
-    }
-  }
-  protected toggle(skill: number) {
-    const l = this.weighed()!;
-    this.route(l.skills.includes(skill) ? l.skills.filter(x => x !== skill) : [...l.skills, skill], l.most_open);
-  }
-  protected setMost(typed: string) { this.route(this.weighed()!.skills, typed.trim() ? +typed : null); }
 
   protected label(object: string, field: string) { return this.api.field(object, field)?.label ?? field; }
   protected title(role: string) { return this.a()!.roles.find(r => r.name === role)?.title ?? role; }

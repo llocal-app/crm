@@ -2,8 +2,17 @@ import { HttpClient } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { Api, Field, Filter, Obj, Page, sentence } from '../api';
-import { dayIn, figureNum, monthIn, pct, plural, span, toDate, today } from '../format';
+import { dayIn, figureNum, list, monthIn, pct, span, toDate, today } from '../format';
 import { t } from '../i18n';
+import type { Said } from '../manifest';
+import { partOf } from '../parts';
+
+declare module '../parts' {
+  interface Places { report: ReportKind }
+}
+
+export interface ReportKind { quota?: string; hours?: Said; boards?: Record<string, string> }
+export const own = (object: string) => partOf('report', object);
 
 export interface By { field: string; by?: string }
 export interface Measure { fn: string; field?: string; since?: string; label?: string }
@@ -26,13 +35,21 @@ export interface Answer {
   apart?: (Cell & { tone: 'open' | 'won' | 'lost' })[];
 }
 export type At = { value: any } | null;
+export const bare = (v: Figure) => v.fn === 'count' && !v.field && /^Count$/.test(v.label);
 
 export interface Tile { id?: number; report_id: number; title: string; chart: { chart?: ChartKind; target?: string; tone?: string }; width: number; height: number; report?: Saved }
 export interface Dashboard { id: number; name: string; folder: string; is_mine: boolean; template?: string; may_change: boolean; tiles: Tile[] | null; left_out?: number }
 export interface Sending { every: 'day' | 'week' | 'month'; hour: number; weekday: number; recipients: number[]; next_at?: string; mail: boolean }
 
-export const cuts: [string, string][] = [['day', 'Day'], ['week', 'Week'], ['month', 'Month'], ['quarter', 'Quarter'], ['year', 'Year'], ['age', 'How long ago']];
-export const fns: [string, string][] = [['sum', 'Sum'], ['avg', 'Average'], ['min', 'Least'], ['max', 'Most'], ['share', 'Share']];
+export const cuts = (): [string, string][] => [['day', t('report.cut_day', 'Day')], ['week', t('report.cut_week', 'Week')], ['month', t('report.cut_month', 'Month')], ['quarter', t('report.cut_quarter', 'Quarter')], ['year', t('report.cut_year', 'Year')], ['age', t('report.cut_age', 'How long ago')]];
+export const fns = (): [string, string][] => [['sum', t('report.sum', 'Sum')], ['avg', t('report.avg', 'Average')], ['min', t('report.min', 'Least')], ['max', t('report.max', 'Most')], ['share', t('report.share', 'Share')]];
+export const stages = () => t('report.in_stage', 'Time in each stage');
+export const nouns = (a: Answer) => a.noun[1].charAt(0).toUpperCase() + a.noun[1].slice(1);
+export const allOf = (api: Api) => (api.me()?.is_admin ? t('list.everyone', 'Everyone') : t('report.all_seen', 'All I can see'));
+export const hiddenSaid = (a: Answer) => t('report.hidden_from', '{names} {n, plural, one {is} other {are}} hidden from your role', { names: list(a.hidden!), n: a.hidden!.length });
+export const none = () => t('report.none', 'None');
+export const count = () => t('report.count', 'Count');
+export const counted = (n: number, noun?: [string, string]) => (noun ? t('table.count', '{n, plural, one {# {one, lower}} other {# {many, lower}}}', { n, one: noun[0], many: noun[1] }) : t('report.records', '{n, plural, one {# record} other {# records}}', { n }));
 
 @Service()
 export class ReportsApi {
@@ -57,7 +74,7 @@ export class ReportsApi {
   async run(of: number | Definition, more: { period?: string; whose?: string; sample?: string; target?: string } = {}) {
     const a = await firstValueFrom(this.http.get<Answer>('/api/reports/run', { params: this.asked(of, more) }));
     const said = <T extends { label: string }>(x: T) => ({ ...x, label: sentence(x.label) });
-    return { ...a, levels: a.levels.map(said), across: a.across && said(a.across), values: a.values.map(said), hidden: a.hidden?.map(sentence), unseen: a.unseen?.map(sentence) };
+    return { ...a, levels: a.levels.map(said), across: a.across && said(a.across), values: a.values.map(v => ({ ...said(v), ...(bare(v) ? { label: count() } : {}) })), hidden: a.hidden?.map(sentence), unseen: a.unseen?.map(sentence) };
   }
   rows(of: number | Definition, at: At[] | undefined, more: { period?: string; whose?: string; after?: string; sort?: string; limit?: string } = {}) {
     return firstValueFrom(this.http.get<Page>('/api/reports/rows', { params: this.asked(of, { ...more, at: at ? JSON.stringify(at) : undefined }) }));
@@ -93,25 +110,18 @@ export class ReportsApi {
     if (!o) return undefined;
     if (name.startsWith('history.')) {
       const stay: Record<string, Field> = {
-        'history.stage': { id: 0, name: 'stage', label: 'Stage in', type: 'stage' }, 'history.days': { id: 0, name: 'days', label: 'Days in stage', type: 'number' },
-        'history.entered_at': { id: 0, name: 'entered_at', label: 'Entered', type: 'datetime' },
+        'history.stage': { id: 0, name: 'stage', label: t('report.stage_in', 'Stage in'), type: 'stage' }, 'history.days': { id: 0, name: 'days', label: t('report.days_in', 'Days in stage'), type: 'number' },
+        'history.entered_at': { id: 0, name: 'entered_at', label: t('report.entered', 'Entered'), type: 'datetime' },
       };
       return stay[name] ? { field: stay[name], label: stay[name].label, object: def.object } : undefined;
     }
     const b = this.beside(def);
     if (b && name.startsWith(b.prefix)) {
       const f = b.object.fields.find(x => x.name === name.slice(b.prefix.length));
-      return f ? { field: f, label: `${b.object.label} ${f.label.toLowerCase()}`, object: b.object.name } : undefined;
+      return f ? { field: f, label: t('report.beside', '{object} {field, lower}', { object: b.object.label, field: f.label }), object: b.object.name } : undefined;
     }
     const f = o.fields.find(x => x.name === name);
     return f ? { field: f, label: f.label, object: o.name } : undefined;
-  }
-
-  measured(def: Definition, m: Measure): string {
-    if (m.label) return m.label;
-    if (m.fn === 'count' && !m.field) return 'Count';
-    const f = this.field(def, m.field ?? '')?.label ?? m.field ?? '';
-    return `${fns.find(x => x[0] === m.fn)?.[1] ?? m.fn} of ${f.charAt(0).toLowerCase() + f.slice(1)}`;
   }
 
   figure(value: number | string | null | undefined, kind: string, full = false): string {
@@ -127,24 +137,24 @@ export class ReportsApi {
 
   headline(a: Answer, i = 0): string {
     const v = a.values[i], n = a.totals?.values[i];
-    if (!v || (v.fn === 'count' && v.label === 'Count')) return plural(a.count, a.noun[0], a.noun[1]);
+    if (!v || (v.fn === 'count' && v.label === count())) return counted(a.count, a.noun);
     const text = this.figure(n, v.kind, true);
     if (v.fn === 'avg') return t('report.on_average', '{figure} on average', { figure: text });
     if (v.fn !== 'count') return text;
     const words = v.label.toLowerCase();
-    return `${text} ${n === 1 ? words.replace(/s$/, '') : words}`;
+    return t('report.n_of', '{figure} {what}', { figure: text, what: n === 1 ? words.replace(/s$/, '') : words });
   }
 
   group(key: Key, level: Level | undefined, long = false): string {
-    if (key.value == null) return 'None';
+    if (key.value == null) return none();
     const v = String(key.value);
     if (level?.kind === 'date' && level.by !== 'age') {
       const thisYear = v.slice(0, 4) === today().slice(0, 4);
       switch (level.by) {
         case 'year': return v;
-        case 'quarter': return thisYear && !long ? v.slice(5) : `${v.slice(5)} ${v.slice(0, 4)}`;
+        case 'quarter': return thisYear && !long ? t('report.quarter', 'Q{n}', { n: v.slice(6) }) : t('report.quarter_of', 'Q{n} {year}', { n: v.slice(6), year: v.slice(0, 4) });
         case 'month': return monthIn(v, !thisYear || long);
-        default: return (long && level.by === 'week' ? 'Week of ' : '') + dayIn(v);
+        default: return long && level.by === 'week' ? t('report.week_of', 'Week of {day}', { day: dayIn(v) }) : dayIn(v);
       }
     }
     return key.label || v;

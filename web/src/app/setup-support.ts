@@ -3,12 +3,11 @@ import { Component, ViewEncapsulation, computed, inject, signal } from '@angular
 import { RouterLink } from '@angular/router';
 import { Api, Rec, refusal } from './base/api';
 import { Dialog } from './base/form/form';
-import { hourSpan, span, zoneLabel } from './base/format';
-import { Add, Face, Glyph, Info, Late, Was } from './base/marks/marks';
+import { hourOf, hourSpan, span } from './base/format';
+import { Face, Glyph, Info, Late, Was } from './base/marks/marks';
 import { LinkMark } from './base/marks/marks-setup';
 import { Held, Mailbox, Policy, Schedule, Support, practice } from './crm/support';
 import { Hours } from './base/setup/api';
-import { clock } from './base/setup/company';
 import { Toasts, quote } from './ui';
 
 const names = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -248,8 +247,8 @@ export class SetupPromises {
     // A day that starts before the picture is named at its left edge.
     return out.filter(d => d.x + d.w > 4 && d.x < 96).map(d => (d.x < 0 ? { ...d, w: d.w + d.x, x: 0 } : d));
   }
-  protected hour(m: number) { return clock(m % 1440); }
-  protected moment(m: number) { return `${names[(1 + Math.floor(m / 1440)) % 7]} ${clock(Math.round(m) % 1440)}`; }
+  protected hour(m: number) { return hourOf(m % 1440); }
+  protected moment(m: number) { return `${names[(1 + Math.floor(m / 1440)) % 7]} ${hourOf(Math.round(m) % 1440)}`; }
   protected grab(e: PointerEvent, p: Policy, rows: HTMLElement) {
     const [lo, hi] = this.view(p);
     this.held.set([lo, hi]);
@@ -435,72 +434,4 @@ export class SetupMail {
     }
     await this.load();
   }
-}
-
-/**
- * Setup home's three tiles for support: the promises as lengths, the business hours each by its
- * name and time zone, and where mail stands.
- *
- *   <app-setup-support-tiles />
- */
-@Component({
-  selector: 'app-setup-support-tiles',
-  styleUrl: './crm/support-setup.css',
-  encapsulation: ViewEncapsulation.None,
-  imports: [Add, Glyph, LinkMark, RouterLink],
-  host: { style: 'display:contents' },
-  template: `
-    <section class="card su-t">
-      <h2><a routerLink="/setup/promises"><app-i m="promise" [s]="18" />Response times</a></h2>
-      <div class="su-p">
-        @if (promises(); as all) {
-          @for (p of all.slice(0, 3); track p.id) {
-            <span class="st-p" [class.calm]="!p.is_active"><b>{{ p.name }}</b><span class="st-b" role="img" [attr.aria-label]="said(p)"><i [style.width.%]="len(p.first_reply_minutes)"></i><i class="solve" [style.width.%]="len(p.resolution_minutes)"></i></span><span class="meta">{{ said(p) }}</span></span>
-          } @empty {
-            <app-add>Promise</app-add>
-          }
-        } @else {
-          <span class="skel" style="width:70%"></span><span class="skel" style="width:50%"></span>
-        }
-      </div>
-    </section>
-    <section class="card su-t">
-      <h2><a routerLink="/setup/hours"><app-i m="date" [s]="18" />{{ t('setup.page.hours', 'Business hours') }}</a></h2>
-      <div class="su-p">
-        @if (schedules(); as all) {
-          @for (s of all.slice(0, 3); track s.id) {
-            <span class="st-h"><b>{{ s.name }}</b><span class="meta">{{ s.is_default ? t('setup.hours_default_in', 'Default · {zone}', { zone: zone(s.time_zone) }) : zone(s.time_zone) }}</span></span>
-          } @empty {
-            <app-add>{{ t('setup.hours_add', 'Hours') }}</app-add>
-          }
-        } @else {
-          <span class="skel" style="width:60%"></span><span class="skel" style="width:40%"></span>
-        }
-      </div>
-    </section>
-    <section class="card su-t wide-p">
-      <h2><a routerLink="/setup/mail"><app-i m="mail" [s]="18" />Support mail</a></h2>
-      <div class="su-p">
-        <app-link state="off" [long]="true" />
-        <p class="su-n"><span>{{ t('setup.mail_none', 'No mailbox connected yet') }}</span>@if (held(); as n) {<span>{{ t('setup.mail_held', '{n, plural, one {# message held for you to look at} other {# messages held for you to look at}}', { n }) }}</span>}</p>
-      </div>
-    </section>
-  `,
-})
-export class SupportTiles {
-  private readonly desk = inject(Support);
-  protected readonly t = t;
-  protected readonly promises = signal<Policy[] | undefined>(undefined);
-  protected readonly schedules = signal<Schedule[] | undefined>(undefined);
-  protected readonly held = signal(0);
-  protected readonly zone = zoneLabel;
-  private readonly longest = computed(() => Math.max(1, ...(this.promises() ?? []).map(p => p.resolution_minutes ?? p.first_reply_minutes ?? 0)));
-
-  constructor() {
-    this.desk.promises().then(p => this.promises.set(p), () => this.promises.set([]));
-    this.desk.hours().then(h => this.schedules.set(h), () => this.schedules.set([]));
-    this.desk.held().then(h => this.held.set(h.length), () => undefined);
-  }
-  protected len(m: number | null) { return m ? Math.max(4, (m / this.longest()) * 100) : 0; }
-  protected said(p: Policy) { const len = p.business_hours ? hourSpan : span; return [p.first_reply_minutes ? `reply in ${len(p.first_reply_minutes)}` : '', p.resolution_minutes ? `solved in ${len(p.resolution_minutes)}` : ''].filter(Boolean).join(' · '); }
 }

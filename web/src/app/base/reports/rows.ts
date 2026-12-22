@@ -3,17 +3,18 @@ import { Api, Field, Rec, refusal } from '../api';
 import { At, Definition, ReportsApi } from './api';
 import { Glyph } from '../marks/marks';
 import { ValueOf } from '../list/value';
+import { t } from '../i18n';
 
 @Component({
   selector: 'app-report-rows',
   imports: [Glyph, ValueOf],
   template: `
     @if (state() === 'loading' && !records().length) {
-      <div role="status" aria-label="Loading">@for (r of [0, 1, 2]; track r) {<div class="skel-r"><span class="skel" [style.width.%]="22 + r * 7"></span><span class="grow"></span><span class="skel" [style.width.px]="60"></span></div>}</div>
+      <div role="status" [attr.aria-label]="t('common.loading', 'Loading')">@for (r of [0, 1, 2]; track r) {<div class="skel-r"><span class="skel" [style.width.%]="22 + r * 7"></span><span class="grow"></span><span class="skel" [style.width.px]="60"></span></div>}</div>
     } @else if (state() === 'failed') {
-      <div class="state small" role="alert"><p>{{ said() }}</p><div class="state-a"><button type="button" class="btn sm" (click)="read()"><app-i m="refresh" [s]="16" />Try again</button></div></div>
+      <div class="state small" role="alert"><p>{{ said() }}</p><div class="state-a"><button type="button" class="btn sm" (click)="read()"><app-i m="refresh" [s]="16" />{{ t('common.try_again', 'Try again') }}</button></div></div>
     } @else if (!records().length) {
-      <div class="state small"><p>No records.</p></div>
+      <div class="state small"><p>{{ t('report.no_records', 'No records.') }}</p></div>
     } @else {
       <table class="rp-recs" [class.fit]="fit()">
         <thead><tr>@for (c of columns(); track c.name) {<th scope="col" [class.num]="c.num" [class.hide-phone]="!onPhone($index)">{{ c.label }}</th>}</tr></thead>
@@ -27,11 +28,12 @@ import { ValueOf } from '../list/value';
           }
         </tbody>
       </table>
-      @if (next()) {<button type="button" class="ch-more" [disabled]="state() === 'loading'" (click)="read(next())">Show more<app-i m="opens" [s]="14" [b]="true" /></button>}
+      @if (next()) {<button type="button" class="ch-more" [disabled]="state() === 'loading'" (click)="read(next())">{{ t('report.show_more', 'Show more') }}<app-i m="opens" [s]="14" [b]="true" /></button>}
     }
   `,
 })
 export class ReportRows {
+  protected readonly t = t;
   protected readonly api = inject(Api);
   private readonly reports = inject(ReportsApi);
   readonly def = input.required<Definition>();

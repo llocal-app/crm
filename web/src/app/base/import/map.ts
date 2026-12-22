@@ -23,7 +23,7 @@ const specials = ['activity', 'file'];
     <section class="card mv-map" [attr.aria-label]="title()">
       <h2>{{ title() }}<span class="meta">{{ held().length }}</span>
         @if (edit) {<app-info [text]="t('move.map.objects.info', 'Each object there, and what its records become here. An object of your own there can be made here as it is.')" />}</h2>
-      <p class="mv-cols" aria-hidden="true"><span>{{ sourceOf(r) }}</span><span></span><span>{{ t('move.here', 'This CRM') }}</span></p>
+      <p class="mv-cols" aria-hidden="true"><span>{{ sourceOf(r) }}</span><span></span><span>{{ t('move.here', 'This {app}') }}</span></p>
       <ul class="mv-rows">
         @for (om of held(); track om.source) {
           <li [class.red]="!!om.problem && !om.needs?.length" [class.out]="!om.to && !om.make">
@@ -101,7 +101,7 @@ const specials = ['activity', 'file'];
                   <input type="text" [value]="om.defaults?.[n.field] ?? ''" [attr.aria-label]="t('move.map.need_give', 'The {field} those that lack one are given', { field: n.label })" [placeholder]="t('move.map.need_type', 'One for those that lack it')" (change)="give(om, n, '=' + $any($event.target).value)" />
                 }
               </span>
-              @if (edit) {<span class="mv-notes">@if (!om.defaults?.[n.field]) {<app-late>{{ t('move.map.need_why', 'This CRM won’t keep one without it: give a value, or the column it is in.') }}</app-late>} @else {<span class="mv-quiet"><app-i m="done" [s]="14" [b]="true" />{{ t('move.map.need_given_now', 'This CRM won’t keep one without it: those that lack one are given this.') }}</span>}</span>}
+              @if (edit) {<span class="mv-notes">@if (!om.defaults?.[n.field]) {<app-late>{{ t('move.map.need_why', 'This {app} won’t keep one without it: give a value, or the column it is in.') }}</app-late>} @else {<span class="mv-quiet"><app-i m="done" [s]="14" [b]="true" />{{ t('move.map.need_given_now', 'This {app} won’t keep one without it: those that lack one are given this.') }}</span>}</span>}
             </li>
           }
         }
@@ -126,7 +126,7 @@ const specials = ['activity', 'file'];
             <button type="button" class="btn quiet small" (click)="all.set(true)">{{ t('move.map.show_them', 'Show them') }}</button></p>
         } @else {
           @if (leftOut()) {<p class="meta">{{ t('move.map.left_how', '{n, plural, one {# is left out, having nothing like it here} other {# are left out, having nothing like them here}}: pick a field for one, or New field, to bring it.', { n: leftOut() }) }}</p>}
-          <p class="mv-cols" aria-hidden="true"><span>{{ sourceOf(r) }}</span><span></span><span>{{ t('move.here', 'This CRM') }}</span></p>
+          <p class="mv-cols" aria-hidden="true"><span>{{ sourceOf(r) }}</span><span></span><span>{{ t('move.here', 'This {app}') }}</span></p>
           <ul class="mv-rows">
             @for (l of lines(); track l.om.source + l.fm.source; let first = $first) {
               @if (first || l.om !== lines()[$index - 1].om) {<li class="mv-obj"><app-i m="objects" [s]="14" />{{ nameOf(l.om) }}</li>}
@@ -237,7 +237,7 @@ const specials = ['activity', 'file'];
                 <app-i m="then" [s]="16" />
                 <span class="mv-to"><span class="mv-slot">@if (g.is_matched) {<app-face [name]="g.name" [team]="true" size="sm" />}</span>
                   <span class="mv-fixed"><b>{{ g.is_matched ? t('move.people.team_here', 'The team {name} here', { name: g.name }) : t('move.people.no_team', 'No team of that name here') }}</b></span></span>
-                @if (!g.is_matched) {<span class="mv-notes"><span class="mv-quiet">{{ api.cat()?.alone ? t('move.people.team_alone', 'Its records come with no team: a CRM run by itself has none. It stays on To rebuild with its people.') : t('move.people.team_note', 'Its records come with no team. Teams are made at llocal: make one named {name} first to keep them together.', { name: g.name }) }}</span></span>}
+                @if (!g.is_matched) {<span class="mv-notes"><span class="mv-quiet">{{ api.cat()?.alone ? t('move.people.team_alone', 'Its records come with no team: a {app} run by itself has none. It stays on To rebuild with its people.') : t('move.people.team_note', 'Its records come with no team. Teams are made at llocal: make one named {name} first to keep them together.', { name: g.name }) }}</span></span>}
               </li>
             }
           </ul>

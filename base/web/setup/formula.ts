@@ -46,7 +46,7 @@ export function symbols(text: string): string {
       @if (error(); as e) {<app-late [class.at]="!!pos()">{{ e }}</app-late>} @else if (ok() && value().trim()) {<span class="fok"><app-i m="done" [s]="14" [b]="true" />{{ ok() }}</span>}
     </div>
     @if (focused() && offers().length) {
-      <div class="fx-offer" role="group" aria-label="Put a field in">@if (help()) {<span class="meta">{{ t('formula.fields', 'Fields') }}</span>}@for (f of offers(); track f.name) {<button type="button" class="chip" tabindex="-1" [title]="f.name" (pointerdown)="$event.preventDefault()" (click)="insert(box, token(f))">{{ f.label }}</button>}</div>
+      <div class="fx-offer" role="group" [attr.aria-label]="t('formula.put', 'Put a field in')">@if (help()) {<span class="meta">{{ t('formula.fields', 'Fields') }}</span>}@for (f of offers(); track f.name) {<button type="button" class="chip" tabindex="-1" [title]="f.name" (pointerdown)="$event.preventDefault()" (click)="insert(box, token(f))">{{ f.label }}</button>}</div>
     }
     @if (help() && (focused() || !value().trim() || error())) {
       <div class="fx-help" role="group" [attr.aria-label]="t('formula.put_in', 'Put in')">

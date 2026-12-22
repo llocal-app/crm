@@ -2,7 +2,8 @@ import { Component, ElementRef, HostListener, ViewEncapsulation, computed, effec
 import { Router, RouterLink } from '@angular/router';
 import { Api, Rec, refusal } from './base/api';
 import { SalesApi } from './sales-api';
-import { daysTo, isoDay, plural, toDate, today, when } from './base/format';
+import { daysTo, isoDay, toDate, today, when } from './base/format';
+import { plural } from './plural';
 import { t } from './base/i18n';
 import { NgTemplateOutlet } from '@angular/common';
 import { Count, Face, Glyph, Late, Meaning, Share, TaskMark, Tile } from './base/marks/marks';

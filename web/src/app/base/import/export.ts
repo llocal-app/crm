@@ -21,7 +21,7 @@ import { t } from '../i18n';
             <li><app-i m="done" [s]="14" [b]="true" />{{ t('export.has.setup', 'Setup: your own objects and fields, flows, rules, reports and dashboards, list views, templates, hours and response times, who may see what, the audit trail and field history') }}</li>
           </ul>
           <a class="btn primary" href="/api/setup/export" download><app-i m="export" [s]="18" />{{ t('export.bundle.get', 'Download the bundle') }}</a>
-          <p class="meta">{{ t('export.bundle.back', 'To load one back, here or into another CRM of this kind, drop it on Import: it is tried, moved and checked like any move.') }} <a routerLink="/setup/import">{{ t('export.bundle.import', 'Go to Import') }}</a></p>
+          <p class="meta">{{ t('export.bundle.back', 'To load one back, here or into another {app} of this kind, drop it on Import: it is tried, moved and checked like any move.') }} <a routerLink="/setup/import">{{ t('export.bundle.import', 'Go to Import') }}</a></p>
         </section>
         <section class="card mv-ex" [attr.aria-label]="t('export.csv', 'Spreadsheets')">
           <h2><span class="mv-ico csv"><app-i m="doc" [s]="20" /></span>{{ t('export.csv', 'Spreadsheets') }}</h2>

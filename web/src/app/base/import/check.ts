@@ -7,6 +7,7 @@ import { Face, Glyph, Info, Late, Meaning, Tile } from '../marks/marks';
 import { t } from '../i18n';
 import { CheckObject, EmptyLink, ImportCheck, ImportPlan, ImportRun, Landed, Noted, Pair, SetupApi, plainName } from '../setup/api';
 import { sourceIn, sourceOf } from './track';
+import { own, vendor } from './vendors';
 
 const off = (f: Pair) => !f.is_same && !f.is_kept && !f.is_filled;
 
@@ -18,9 +19,9 @@ const setupParts: Record<string, [Meaning, () => string]> = {
   folder: ['report', () => t('move.setup.folder', 'Report folders')], report: ['report', () => t('move.setup.report', 'Reports')], dashboard: ['dashboard', () => t('move.setup.dashboard', 'Dashboards')],
   dashboard_tile: ['dashboard', () => t('move.setup.dashboard_tile', 'Dashboard tiles')], report_schedule: ['report', () => t('move.setup.report_schedule', 'Report schedules')],
   email_template: ['mail', () => t('move.setup.email_template', 'Templates')], flow: ['flow', () => t('move.setup.flow', 'Flows')], flow_version: ['flow', () => t('move.setup.flow_version', 'Flow versions')],
-  _validation_rule: ['rules', () => t('move.setup.rule', 'Validation rules')], score_rule: ['rules', () => t('move.setup.score_rule', 'Scoring rules')], _list_view: ['records', () => t('move.setup.list_view', 'List views')],
+  _validation_rule: ['rules', () => t('move.setup.rule', 'Validation rules')], _list_view: ['records', () => t('move.setup.list_view', 'List views')],
   business_hours: ['calendar', () => t('move.setup.business_hours', 'Business hours')], business_hours_interval: ['calendar', () => t('move.setup.hours', 'Working hours')], holiday: ['calendar', () => t('move.setup.holiday', 'Holidays')],
-  sla_policy: ['promise', () => t('move.setup.sla', 'Response times')], macro: ['reply', () => t('move.setup.macro', 'Saved replies')], object_access: ['internal', () => t('move.setup.object_access', 'Object access')],
+  object_access: ['internal', () => t('move.setup.object_access', 'Object access')],
   field_access: ['internal', () => t('move.setup.field_access', 'Field access')], team_object: ['people', () => t('move.setup.team_object', 'Teams’ objects')], setup_audit: ['setup', () => t('move.setup.audit', 'Audit trail')],
   field_history: ['history', () => t('move.setup.history', 'Field history')],
 };
@@ -36,7 +37,7 @@ const setupParts: Record<string, [Meaning, () => string]> = {
     <section class="card mv-ledger" id="counted" [attr.aria-label]="t('move.counted', 'Counted')">
       <h2>{{ ch.is_trial ? t('move.counted.trial', 'What would come across') : t('move.counted', 'Counted') }}</h2>
       <ul class="mv-tw">
-        <li class="mv-hd"><span></span><b>{{ sourceOf(r) }}</b><b>{{ t('move.here', 'This CRM') }}</b><span></span></li>
+        <li class="mv-hd"><span></span><b>{{ sourceOf(r) }}</b><b>{{ t('move.here', 'This {app}') }}</b><span></span></li>
         @for (x of records(); track x.o.source) {<ng-container [ngTemplateOutlet]="row" [ngTemplateOutletContext]="{ $implicit: x }" />}
         @if (records().length > 1) {
           <li class="mv-sumrow"><span>{{ t('move.counted.records', 'Records') }}</span><b class="n">{{ num(ch.total) }}</b><b class="n">{{ num(ch.records) }}</b>@if (!recordsLook()) {<app-i m="done" [s]="14" [b]="true" />} @else {<app-i m="failed" [s]="14" />}</li>
@@ -86,15 +87,15 @@ const setupParts: Record<string, [Meaning, () => string]> = {
       <div class="mv-sides">
         @if (ch.pipeline?.length) {
           <section class="card" [attr.aria-label]="t('move.pipeline', 'Open pipeline')"><h2>{{ t('move.pipeline', 'Open pipeline') }}<app-info [text]="t('move.pipeline.info', 'Each open stage’s amount there and here, over what came across, to the cent.')" /></h2>
-            <ul class="mv-tw"><li class="mv-hd"><span></span><b>{{ sourceOf(r) }}</b><b>{{ t('move.here', 'This CRM') }}</b><span></span></li>
-              @for (s of ch.pipeline; track s.object + s.stage) {<li [class.off]="s.there !== s.here"><span>{{ s.stage }}<span class="meta mv-n">{{ t('move.pipeline.deals', '{n, plural, one {# deal} other {# deals}}', { n: s.count }) }}</span></span><b class="n">{{ cash(s.there) }}</b><b class="n">{{ cash(s.here) }}</b>@if (s.there === s.here) {<app-i m="done" [s]="14" [b]="true" />} @else {<app-i m="failed" [s]="14" />}</li>}
+            <ul class="mv-tw"><li class="mv-hd"><span></span><b>{{ sourceOf(r) }}</b><b>{{ t('move.here', 'This {app}') }}</b><span></span></li>
+              @for (s of ch.pipeline; track s.object + s.stage) {<li [class.off]="s.there !== s.here"><span>{{ s.stage }}<span class="meta mv-n">{{ own.open(s.count) }}</span></span><b class="n">{{ cash(s.there) }}</b><b class="n">{{ cash(s.here) }}</b>@if (s.there === s.here) {<app-i m="done" [s]="14" [b]="true" />} @else {<app-i m="failed" [s]="14" />}</li>}
               @if (ch.pipeline!.length > 1) {<li class="mv-sumrow"><span>{{ t('move.pipeline.open', 'All open') }}</span><b class="n">{{ cash(sum(ch.pipeline!, 'there')) }}</b><b class="n">{{ cash(sum(ch.pipeline!, 'here')) }}</b>@if (sum(ch.pipeline!, 'there') === sum(ch.pipeline!, 'here')) {<app-i m="done" [s]="14" [b]="true" />} @else {<app-i m="failed" [s]="14" />}</li>}
             </ul>
           </section>
         }
         @if (ch.sums?.length) {
           <section class="card" [attr.aria-label]="t('move.totals', 'Money, in total')"><h2>{{ t('move.totals', 'Money, in total') }}<app-info [text]="t('move.totals.info', 'Every money field added up over the records that came across, on both sides.')" /></h2>
-            <ul class="mv-tw"><li class="mv-hd"><span></span><b>{{ sourceOf(r) }}</b><b>{{ t('move.here', 'This CRM') }}</b><span></span></li>
+            <ul class="mv-tw"><li class="mv-hd"><span></span><b>{{ sourceOf(r) }}</b><b>{{ t('move.here', 'This {app}') }}</b><span></span></li>
               @for (s of ch.sums; track s.object + s.field) {<li [class.off]="s.there !== s.here"><span>{{ s.label }}<span class="meta mv-n">{{ label(s.object) }}</span></span><b class="n">{{ cash(s.there) }}</b><b class="n">{{ cash(s.here) }}</b>@if (s.there === s.here) {<app-i m="done" [s]="14" [b]="true" />} @else {<app-i m="failed" [s]="14" />}</li>}
             </ul>
           </section>
@@ -104,12 +105,12 @@ const setupParts: Record<string, [Meaning, () => string]> = {
 
     @if (sample(); as s) {
       <section class="card" [attr.aria-label]="t('move.sample', 'A record, side by side')">
-        <h2>{{ t('move.sample', 'A record, side by side') }}<app-info [text]="t('move.sample.info', 'A record read back from this CRM and held, field by field, to the line it came from.')" /></h2>
+        <h2>{{ t('move.sample', 'A record, side by side') }}<app-info [text]="t('move.sample.info', 'A record read back from this {app} and held, field by field, to the line it came from.')" /></h2>
         <p class="mv-who"><app-tile [object]="s.object" size="xs" /><b>{{ called(s.name) || label(s.object) }}</b><span class="meta">{{ one(s.object) }}</span>
           <span class="mv-acts"><a class="btn quiet small" [routerLink]="['/o', s.object, s.record_id]">{{ t('move.sample.open', 'Open it') }}<app-i m="go" [s]="14" /></a>
             @if (ch.samples!.length > 1) {<button type="button" class="btn quiet small" (click)="at.set(at() + 1)"><app-i m="refresh" [s]="16" />{{ t('move.sample.another', 'Another of {n} samples', { n: num(ch.samples!.length) }) }}</button>}</span></p>
         <ul class="mv-pair">
-          <li class="mv-hd"><span class="lb"></span><span>{{ sourceOf(r) }}</span><span>{{ t('move.here', 'This CRM') }}</span><span></span></li>
+          <li class="mv-hd"><span class="lb"></span><span>{{ sourceOf(r) }}</span><span>{{ t('move.here', 'This {app}') }}</span><span></span></li>
           @for (f of s.fields; track f.field) {
             <li [class.off]="off(f)"><span class="lb">{{ f.label }}</span><span>{{ shown(f.there, s.object, f.field) }}@if (f.there_id) {<app-info [text]="thereId(f.there_id)" />}</span><span>{{ shown(f.here, s.object, f.field) }}@if (f.is_kept) {<span class="meta mv-keptnote">{{ t('move.sample.kept', 'kept, as it was here') }}</span>} @else if (f.is_filled) {<span class="meta mv-keptnote">{{ t('move.sample.filled', 'filled here, as there was none') }}</span>}</span>@if (!off(f)) {<app-i m="done" [s]="14" [b]="true" />} @else {<app-i m="failed" [s]="14" />}</li>
           }
@@ -180,7 +181,7 @@ const setupParts: Record<string, [Meaning, () => string]> = {
     }
     @if (ch.merged?.length) {
       <section class="card" [attr.aria-label]="t('move.joined', 'Joined to another record')">
-          <h2>{{ ch.is_trial ? t('move.joined.trial', 'Would join another record') : t('move.joined', 'Joined to another record') }}<span class="meta">{{ num(joined()) }}</span><app-info [text]="t('move.joined.info', 'Two rows with one email are one person here, a lead converted there joins the contact it became, and an account you said is the same takes what it lacks. Nothing is lost: the row’s id there stays on the record it joined.')" /></h2>
+          <h2>{{ ch.is_trial ? t('move.joined.trial', 'Would join another record') : t('move.joined', 'Joined to another record') }}<span class="meta">{{ num(joined()) }}</span><app-info [text]="own.joined()" /></h2>
           <ul class="mv-look">@for (n of ch.merged; track n.object + n.source_id) {<li><span class="mv-src"><span class="mv-nm"><b>{{ n.name || sourceLabel(n.object) }}</b><app-info [text]="thereId(n.source_id)" /></span><span>{{ sourceLabel(n.object) }}</span></span><span>{{ n.note }}</span></li>}</ul>
           @if (joined() > ch.merged!.length) {<p class="meta">{{ t('move.look.first_joined', 'The first {n} are here; each object’s own list, above, has every one.', { n: num(ch.merged!.length) }) }}</p>}
       </section>
@@ -203,6 +204,7 @@ export class MoveCheck {
   protected readonly fixFailed = signal('');
   protected readonly trying = signal(false);
   protected readonly t = t;
+  protected readonly own = own();
   protected readonly num = num;
   protected readonly called = called;
   protected readonly sourceOf = sourceOf;
@@ -227,7 +229,7 @@ export class MoveCheck {
   protected readonly handing = signal(false);
   protected readonly off = off;
   protected readonly rows = computed<Row[]>(() => {
-    const trial = !!this.check().is_trial, order = { record: 0, activity: 1, file: 2, setup: 3 };
+    const kept = vendor(this.run().kind)?.archived, trial = !!this.check().is_trial, order = { record: 0, activity: 1, file: 2, setup: 3 };
     return this.check().objects.filter(o => o.object && (o.said || o.rows || o.came)).map(o => {
       const kind: Row['kind'] = o.object === 'activity' || o.object === 'file' || o.object === 'setup' ? o.object : 'record';
       const there = Math.max(o.said, o.rows), part = (n: number, said: string) => (n ? [said] : []);
@@ -236,7 +238,7 @@ export class MoveCheck {
         ...part(o.updated - twiceUpdated(o), trial ? t('move.part.changed_trial', '{n} here would change', { n: o.updated - twiceUpdated(o) }) : t('move.part.changed', '{n} here changed', { n: o.updated - twiceUpdated(o) })), ...part(o.unchanged, t('move.part.unchanged', '{n} as they were', { n: o.unchanged })),
         ...part(o.merged - (o.twice_joined ?? 0), trial ? t('move.part.merged_trial', '{n} would be joined', { n: o.merged - (o.twice_joined ?? 0) }) : t('move.part.merged', '{n} joined', { n: o.merged - (o.twice_joined ?? 0) })), ...part(o.twice ?? 0, t('move.part.twice', '{n} in the file twice', { n: o.twice ?? 0 })), ...part(o.skipped, t('move.part.skipped', '{n} left as here', { n: o.skipped })),
         ...part(o.refused, trial ? t('move.part.refused_trial', '{n} would be refused', { n: o.refused }) : t('move.part.refused', '{n} refused', { n: o.refused })),
-        ...part(this.run().kind === 'zendesk' && o.source === 'tickets' && o.said && o.rows > o.said ? o.rows - o.said : 0, t('move.part.archived', '{n} archived there, which Zendesk’s count leaves out', { n: o.rows - o.said }))];
+        ...part(kept?.of === o.source && o.said && o.rows > o.said ? o.rows - o.said : 0, kept?.counted(o.rows - o.said) ?? '')];
       return { o, kind, name: kind === 'setup' ? this.setupLabel(o.source) : this.label(o.object), from: kind === 'setup' ? t('move.in_setup', 'in Setup') : t('move.from_what', 'from {what}', { what: this.sourceLabel(o.source) }), there, parts, why: this.why(o) };
     }).sort((a, b) => order[a.kind] - order[b.kind]);
   });
@@ -300,8 +302,9 @@ export class MoveCheck {
     return t('move.why.gone', '{n, plural, one {# is no longer here} other {# are no longer here}}: removed since the move.', { n: o.look });
   }
   protected sum(rows: { there: number; here: number }[], side: 'there' | 'here') { return rows.reduce((n, s) => n + s[side], 0); }
-  protected setupGlyph(source: string): Meaning { return setupParts[source.replace('setup/', '')]?.[0] ?? 'setup'; }
-  protected setupLabel(source: string) { const part = source.replace('setup/', ''); return setupParts[part]?.[1]() ?? plainName(part); }
+  private part(source: string) { const part = source.replace('setup/', ''); return setupParts[part] ?? own().parts[part]; }
+  protected setupGlyph(source: string): Meaning { return this.part(source)?.[0] ?? 'setup'; }
+  protected setupLabel(source: string) { return this.part(source)?.[1]() ?? plainName(source.replace('setup/', '')); }
   protected thereId(id: string) {
     const line = this.run().kind === 'spreadsheet' && /^row (\d+)/.exec(id);
     return line ? t('move.there_line', 'Line {n} of the spreadsheet: a second file finds it by its email or its name, not by this line', { n: line[1] }) : t('move.there_id', 'Its id in {source}: {id}', { source: sourceIn(this.run()), id });

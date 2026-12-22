@@ -7,6 +7,7 @@ import { Count, Face, Glyph, Info, Tile } from './base/marks/marks';
 import { State } from './base/marks/state';
 import { ValueOf } from './base/list/value';
 import { CompanyMatch, EnrichApi, LineState, Run, RunLine, pageName } from './enrich-api';
+import { enrichLine } from './crm/agent';
 import { t } from './base/i18n';
 import { Toasts } from './ui';
 
@@ -312,8 +313,7 @@ export class CompanyData {
 
   /** The line that asks the person's own AI agent to fill the company data of every account and lead. */
   protected copy() {
-    const crm = location.origin;
-    const line = t('agent.line.enrich', 'Use the skill at {skill} to fill in the empty company fields of our accounts and leads in the CRM at {crm}, from public pages.', { skill: `${crm}/skills/crm-enrich-companies`, crm });
+    const crm = location.origin, line = enrichLine({ crm, skills: `${crm}/skills`, skill: name => `${crm}/skills/${name}` });
     navigator.clipboard.writeText(line).then(() => this.toasts.show(t('agent.copied', 'Copied. Paste it into your AI agent.')));
   }
 }

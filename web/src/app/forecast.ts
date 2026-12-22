@@ -1,7 +1,8 @@
 import { Component, ViewEncapsulation, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { Api, Rec, refusal } from './base/api';
-import { daysTo, first, isoDay, monthName, pct, plural, when } from './base/format';
+import { daysTo, first, isoDay, monthName, pct, when } from './base/format';
+import { plural } from './plural';
 import { t } from './base/i18n';
 import { Delta, Face, Glyph, Hidden, Late, StageMark } from './base/marks/marks';
 import { Pop } from './base/marks/pop';

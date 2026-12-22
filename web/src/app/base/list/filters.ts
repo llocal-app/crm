@@ -31,7 +31,7 @@ const daysBack = (v: unknown) => /^last_(\d+)_days$/.exec(String(v))?.[1];
 export function words(api: Api, o: Obj, f: Filter): [string, string] {
   const field = o.fields.find(x => x.name === f.field);
   if (!field) return [f.field, String(f.value ?? '')];
-  if (f.field === 'is_closed') return [o.fields.find(x => x.type === 'stage')?.label ?? t('filters.stage', 'Stage'), truthy(f.value) === (f.op === '=') ? t('filters.closed', 'Closed') : api.pipeline(o.name)?.stages.some(s => s.name === 'Open') ? t('filters.not_closed', 'Not closed') : t('filters.open', 'Open')];
+  if (f.field === 'is_closed') return [o.fields.find(x => x.type === 'stage')?.label ?? t('filters.stage', 'Stage'), truthy(f.value) === (f.op === '=') ? t('filters.closed', 'Closed') : api.pipeline(o.name)?.stages.some(s => s.name === t('filters.open', 'Open')) ? t('filters.not_closed', 'Not closed') : t('filters.open', 'Open')];
   const kind = api.kind(field);
   const one = (v: any): string => {
     if (kind === 'stage') return api.stage(+v)?.name ?? String(v);

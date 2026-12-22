@@ -2,20 +2,20 @@ import { Component, computed, effect, inject, input, linkedSignal, output, signa
 import { Api, Field, Obj } from '../api';
 import { Glyph, Late } from '../marks/marks';
 import { FormulaBox, exampleOf, symbols } from '../setup/formula';
+import { t } from '../i18n';
 
 interface Line { field: string; test: string; value: string }
-interface Test { k: string; say: string; value?: boolean }
 
 const tests = {
-  text: [{ k: 'is', say: 'is', value: true }, { k: 'not', say: 'is not', value: true }, { k: 'has', say: 'contains', value: true }, { k: 'empty', say: 'is empty' }, { k: 'filled', say: 'is filled in' }],
-  number: [{ k: 'is', say: 'is', value: true }, { k: 'not', say: 'is not', value: true }, { k: '>', say: 'is over', value: true }, { k: '<', say: 'is under', value: true }, { k: '>=', say: 'is at least', value: true }, { k: '<=', say: 'is at most', value: true }, { k: 'empty', say: 'is empty' }, { k: 'filled', say: 'is filled in' }],
-  date: [{ k: 'is', say: 'is', value: true }, { k: '<', say: 'is before', value: true }, { k: '>', say: 'is after', value: true }, { k: 'empty', say: 'is empty' }, { k: 'filled', say: 'is filled in' }],
-  picklist: [{ k: 'is', say: 'is', value: true }, { k: 'not', say: 'is not', value: true }, { k: 'empty', say: 'is empty' }, { k: 'filled', say: 'is filled in' }],
-  multi: [{ k: 'has', say: 'includes', value: true }, { k: 'empty', say: 'is empty' }, { k: 'filled', say: 'is filled in' }],
-  checkbox: [{ k: 'yes', say: 'is ticked' }, { k: 'no', say: 'is not ticked' }],
-  lookup: [{ k: 'empty', say: 'is empty' }, { k: 'filled', say: 'is filled in' }],
-} satisfies Record<string, Test[]>;
-const changed: Test = { k: 'changed', say: 'changed' };
+  text: ['is', 'not', 'has', 'empty', 'filled'], number: ['is', 'not', '>', '<', '>=', '<=', 'empty', 'filled'], date: ['is', '<', '>', 'empty', 'filled'],
+  picklist: ['is', 'not', 'empty', 'filled'], multi: ['has', 'empty', 'filled'], checkbox: ['yes', 'no'], lookup: ['empty', 'filled'],
+};
+type Kind = keyof typeof tests;
+const says = (kind: Kind, test: string): string => ({
+  is: t('flow.op.is', 'is'), not: t('flow.op.not', 'is not'), has: kind === 'multi' ? t('flow.op.includes', 'includes') : t('flow.op.contains', 'contains'), empty: t('flow.op.empty', 'is empty'), filled: t('flow.op.filled', 'is filled in'),
+  '>': kind === 'date' ? t('flow.op.after', 'is after') : t('flow.op.over', 'is over'), '<': kind === 'date' ? t('flow.op.before', 'is before') : t('flow.op.under', 'is under'), '>=': t('flow.op.least', 'is at least'), '<=': t('flow.op.most', 'is at most'),
+  yes: t('flow.op.ticked', 'is ticked'), no: t('flow.op.not_ticked', 'is not ticked'), changed: t('flow.op.changed', 'changed'),
+}[test]!);
 const ops: Record<string, string> = { is: '=', not: '<>', '>': '>', '<': '<', '>=': '>=', '<=': '<=' };
 
 const quote = (v: string) => `"${v.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
@@ -61,46 +61,47 @@ function split(text: string, by: string): string[] {
   template: `
     @if (writing()) {
       <app-formula [inputId]="inputId()" [rows]="rows()" [label]="label()" [help]="changes() ? 'change' : 'condition'" [example]="example()" [placeholder]="placeholder()" [value]="value()" (valueChange)="valueChange.emit($event)" [fields]="fields()" [error]="error()" [pos]="pos()" [ok]="ok()" />
-      <div class="cd-a"><button type="button" class="btn quiet sm" [disabled]="!!value().trim() && !read(value())" [title]="value().trim() && !read(value()) ? 'This one is too tangled to say in words' : ''" (click)="toWords()"><app-i m="bullets" [s]="16" />In words</button></div>
+      <div class="cd-a"><button type="button" class="btn quiet sm" [disabled]="!!value().trim() && !read(value())" [title]="value().trim() && !read(value()) ? t('flow.cond.tangled', 'This one is too tangled to say in words') : ''" (click)="toWords()"><app-i m="bullets" [s]="16" />{{ t('flow.cond.words', 'In words') }}</button></div>
     } @else {
       <div role="group" [attr.aria-label]="label()">
         @for (l of lines(); track $index; let i = $index) {
           <div class="cd-l">
             @if (i === 1) {
-              <select class="chip ts cd-j" [attr.aria-label]="'Every line, or any'" [value]="any() ? 'or' : 'and'" (change)="setAny($any($event.target).value === 'or')"><option value="and">and</option><option value="or">or</option></select>
-            } @else if (i > 1) {<span class="cd-j">{{ any() ? 'or' : 'and' }}</span>}
-            <select class="chip fd" [class.need]="!l.field" [attr.aria-label]="'Field ' + (i + 1)" [title]="l.field ? l.field : ''" (change)="setField(i, $any($event.target).value)">
-              <option value="" [selected]="!l.field" disabled>a field</option>
+              <select class="chip ts cd-j" [attr.aria-label]="t('flow.cond.every', 'Every line, or any')" [value]="any() ? 'or' : 'and'" (change)="setAny($any($event.target).value === 'or')"><option value="and">{{ t('flow.and', 'and') }}</option><option value="or">{{ t('flow.or', 'or') }}</option></select>
+            } @else if (i > 1) {<span class="cd-j">{{ any() ? t('flow.or', 'or') : t('flow.and', 'and') }}</span>}
+            <select class="chip fd" [class.need]="!l.field" [attr.aria-label]="t('flow.step.field_n', 'Field {n}', { n: i + 1 })" [title]="l.field ? l.field : ''" (change)="setField(i, $any($event.target).value)">
+              <option value="" [selected]="!l.field" disabled>{{ t('flow.need.field', 'a field') }}</option>
               @for (f of fields(); track f.name) {<option [value]="f.name" [selected]="f.name === l.field">{{ f.label }}</option>}
             </select>
             @if (l.field) {
-              <select class="chip ts" [attr.aria-label]="'What ' + labelOf(l.field) + ' is asked'" (change)="setTest(i, $any($event.target).value)">
-                @for (t of testsOf(l.field); track t.k) {<option [value]="t.k" [selected]="t.k === l.test">{{ t.say }}</option>}
+              <select class="chip ts" [attr.aria-label]="t('flow.cond.asked', 'What {field} is asked', { field: labelOf(l.field) })" (change)="setTest(i, $any($event.target).value)">
+                @for (k of testsOf(l.field); track k) {<option [value]="k" [selected]="k === l.test">{{ sayOf(l.field, k) }}</option>}
               </select>
               @if (needsValue(l)) {
                 @if (choices(l.field); as cs) {
-                  <select class="chip" [class.need]="!l.value" [attr.aria-label]="'The value ' + labelOf(l.field) + ' is compared with'" (change)="setValue(i, $any($event.target).value)">
-                    <option value="" [selected]="!l.value" disabled>a value</option>
+                  <select class="chip" [class.need]="!l.value" [attr.aria-label]="t('flow.cond.compared', 'The value {field} is compared with', { field: labelOf(l.field) })" (change)="setValue(i, $any($event.target).value)">
+                    <option value="" [selected]="!l.value" disabled>{{ t('flow.need.value', 'a value') }}</option>
                     @for (c of cs; track c) {<option [value]="c" [selected]="c === l.value">{{ c }}</option>}
                   </select>
                 } @else {
-                  <input class="chip" [class.need]="!l.value" [type]="inputType(l.field)" [attr.inputmode]="inputType(l.field) === 'number' ? 'decimal' : null" [value]="l.value" placeholder="a value" [attr.aria-label]="'The value ' + labelOf(l.field) + ' is compared with'" (input)="setValue(i, $any($event.target).value)" />
+                  <input class="chip" [class.need]="!l.value" [type]="inputType(l.field)" [attr.inputmode]="inputType(l.field) === 'number' ? 'decimal' : null" [value]="l.value" [placeholder]="t('flow.need.value', 'a value')" [attr.aria-label]="t('flow.cond.compared', 'The value {field} is compared with', { field: labelOf(l.field) })" (input)="setValue(i, $any($event.target).value)" />
                 }
               }
             }
-            @if (lines().length > 1) {<button type="button" class="cd-x" [attr.aria-label]="'Take line ' + (i + 1) + ' away'" (click)="drop(i)"><app-i m="close" [s]="14" [b]="true" /></button>}
+            @if (lines().length > 1) {<button type="button" class="cd-x" [attr.aria-label]="t('flow.cond.take', 'Take line {n} away', { n: i + 1 })" (click)="drop(i)"><app-i m="close" [s]="14" [b]="true" /></button>}
           </div>
         }
       </div>
       @if (error()) {<app-late>{{ error() }}</app-late>}
       <div class="cd-a">
-        <button type="button" class="btn quiet sm" (click)="add()"><app-i m="add" [s]="16" />{{ any() ? 'Or' : 'And' }}</button>
-        <button type="button" class="btn quiet sm" (click)="writing.set(true)"><app-i m="edit" [s]="16" />Write a formula</button>
+        <button type="button" class="btn quiet sm" (click)="add()"><app-i m="add" [s]="16" />{{ t('flow.cond.more', '{any, select, yes {Or} other {And}}', { any: any() ? 'yes' : 'no' }) }}</button>
+        <button type="button" class="btn quiet sm" (click)="writing.set(true)"><app-i m="edit" [s]="16" />{{ t('flow.cond.formula', 'Write a formula') }}</button>
       </div>
     }
   `,
 })
 export class Condition {
+  protected readonly t = t;
   readonly value = input.required<string>();
   readonly valueChange = output<string>();
   readonly object = input.required<Obj>();
@@ -139,7 +140,7 @@ export class Condition {
   }
 
   protected labelOf(name: string) { return this.byName().get(name)?.label ?? name; }
-  private kindOf(f: Field): keyof typeof tests {
+  private kindOf(f: Field): Kind {
     const k = this.api.kind(f);
     if (['number', 'currency', 'percent', 'auto_number'].includes(k)) return 'number';
     if (k === 'date' || k === 'datetime') return 'date';
@@ -149,11 +150,12 @@ export class Condition {
     if (k === 'lookup') return 'lookup';
     return 'text';
   }
-  protected testsOf(name: string): Test[] {
+  protected testsOf(name: string): string[] {
     const f = this.byName().get(name);
-    return f ? [...tests[this.kindOf(f)], ...(this.changes() ? [changed] : [])] : [];
+    return f ? [...tests[this.kindOf(f)], ...(this.changes() ? ['changed'] : [])] : [];
   }
-  protected needsValue(l: Line) { return !!this.testsOf(l.field).find(t => t.k === l.test)?.value; }
+  protected sayOf(name: string, test: string) { return says(this.kindOf(this.byName().get(name)!), test); }
+  protected needsValue(l: Line) { return l.test in ops || l.test === 'has'; }
   protected choices(name: string): string[] | undefined {
     const f = this.byName().get(name)!;
     if (this.api.kind(f) === 'stage') return (this.api.pipeline(this.object().name)?.stages ?? []).map(s => s.name);
@@ -164,7 +166,7 @@ export class Condition {
     return k === 'number' ? 'number' : k === 'date' ? 'date' : 'text';
   }
 
-  protected setField(i: number, field: string) { this.edit(i, { field, test: this.testsOf(field)[0]?.k ?? '', value: '' }); }
+  protected setField(i: number, field: string) { this.edit(i, { field, test: this.testsOf(field)[0] ?? '', value: '' }); }
   protected setTest(i: number, test: string) { this.edit(i, { test }); }
   protected setValue(i: number, value: string) { this.edit(i, { value }); }
   protected setAny(any: boolean) { this.any.set(any); this.emit(); }
@@ -227,7 +229,7 @@ export class Condition {
   }
   private line(text: string): Line | undefined {
     const call = (fn: string, s: string) => new RegExp(`^${fn}\\s*\\(\\s*(.*?)\\s*\\)$`, 'is').exec(s)?.[1];
-    const has = (f: Field | undefined, test: string, value = '') => (f && this.testsOf(f.name).some(t => t.k === test) ? { field: f.name, test, value } : undefined);
+    const has = (f: Field | undefined, test: string, value = '') => (f && this.testsOf(f.name).includes(test) ? { field: f.name, test, value } : undefined);
     let m: string | undefined;
     const not = call('NOT', text);
     if (not !== undefined) {

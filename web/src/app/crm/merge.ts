@@ -1,7 +1,8 @@
 import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { Api, Rec, refusal } from '../base/api';
 import { Dialog } from '../base/form/form';
-import { called, plural } from '../base/format';
+import { called } from '../base/format';
+import { plural } from '../plural';
 import { Glyph, Priority, Status, Was } from '../base/marks/marks';
 import { Toasts } from '../ui';
 import { t } from '../base/i18n';

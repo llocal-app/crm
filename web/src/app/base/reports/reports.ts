@@ -2,7 +2,8 @@ import { Component, ViewEncapsulation, computed, inject, input, signal } from '@
 import { RouterLink } from '@angular/router';
 import { Api, refusal } from '../api';
 import { Glyph, Tile, hueOf } from '../marks/marks';
-import { ChartKind, ReportsApi, Saved, chosen } from './api';
+import { ChartKind, ReportsApi, Saved, chosen, stages } from './api';
+import { t } from '../i18n';
 
 @Component({
   selector: 'app-mini',
@@ -36,16 +37,16 @@ type Load = { state: 'loading' } | { state: 'ready'; reports: Saved[] } | { stat
   encapsulation: ViewEncapsulation.None,
   template: `
     <div class="rs-head">
-      <h1>Reports</h1>
-      <label class="rs-q"><app-i m="search" [s]="18" /><input type="search" placeholder="Find a report" aria-label="Find a report" #q (input)="typed.set(q.value)" /></label>
-      <a class="btn" routerLink="/reports/new"><app-i m="new" [s]="18" />New report</a>
+      <h1>{{ t('route.reports', 'Reports') }}</h1>
+      <label class="rs-q"><app-i m="search" [s]="18" /><input type="search" [placeholder]="t('report.find', 'Find a report')" [attr.aria-label]="t('report.find', 'Find a report')" #q (input)="typed.set(q.value)" /></label>
+      <a class="btn" routerLink="/reports/new"><app-i m="new" [s]="18" />{{ t('report.new', 'New report') }}</a>
     </div>
     @switch (load().state) {
       @case ('loading') {
-        <div class="rs-grid" role="status" aria-label="Loading">@for (r of [0, 1, 2, 3, 4, 5, 6, 7]; track r) {<div class="card rs-card"><span class="mini bone"></span><span class="skel" [style.width.%]="50 + (r % 3) * 12"></span><span class="skel" [style.width.%]="34"></span></div>}</div>
+        <div class="rs-grid" role="status" [attr.aria-label]="t('common.loading', 'Loading')">@for (r of [0, 1, 2, 3, 4, 5, 6, 7]; track r) {<div class="card rs-card"><span class="mini bone"></span><span class="skel" [style.width.%]="50 + (r % 3) * 12"></span><span class="skel" [style.width.%]="34"></span></div>}</div>
       }
       @case ('failed') {
-        <div class="card state" role="alert"><app-i m="failed" [s]="24" /><h2>The reports didn’t load</h2><p>{{ said() }}</p><div class="state-a"><button type="button" class="btn" (click)="read()"><app-i m="refresh" [s]="18" />Try again</button></div></div>
+        <div class="card state" role="alert"><app-i m="failed" [s]="24" /><h2>{{ t('report.not_loaded', 'The reports didn’t load') }}</h2><p>{{ said() }}</p><div class="state-a"><button type="button" class="btn" (click)="read()"><app-i m="refresh" [s]="18" />{{ t('common.try_again', 'Try again') }}</button></div></div>
       }
       @case ('ready') {
         @for (g of groups(); track g.name) {
@@ -63,13 +64,14 @@ type Load = { state: 'loading' } | { state: 'ready'; reports: Saved[] } | { stat
           </section>
         }
         @if (typed() && !groups().length) {
-          <div class="card state"><app-i m="report" [s]="24" /><p>No report is called “{{ typed() }}”.</p><div class="state-a"><a class="btn primary" routerLink="/reports/new">New report</a></div></div>
+          <div class="card state"><app-i m="report" [s]="24" /><p>{{ t('report.none_called', 'No report is called “{name}”.', { name: typed() }) }}</p><div class="state-a"><a class="btn primary" routerLink="/reports/new">{{ t('report.new', 'New report') }}</a></div></div>
         }
       }
     }
   `,
 })
 export class Reports {
+  protected readonly t = t;
   private readonly api = inject(Api);
   private readonly reports = inject(ReportsApi);
   protected readonly load = signal<Load>({ state: 'loading' });
@@ -82,7 +84,7 @@ export class Reports {
     const found = l.reports.filter(r => r.name.toLowerCase().includes(q));
     const names = [...new Set(found.filter(r => r.folder).map(r => r.folder))];
     const own = found.filter(r => !r.folder);
-    return [...(own.length ? [{ name: 'Yours', reports: own }] : []), ...names.map(name => ({ name, reports: found.filter(r => r.folder === name) }))];
+    return [...(own.length ? [{ name: t('setup.group_yours', 'Yours'), reports: own }] : []), ...names.map(name => ({ name, reports: found.filter(r => r.folder === name) }))];
   });
 
   constructor() {
@@ -105,8 +107,7 @@ export class Reports {
   }
 
   protected about(r: Saved) {
-    const d = r.definition, o = this.api.object(d.object)?.plural_label ?? (d.object.charAt(0).toUpperCase() + d.object.slice(1) + 's').replace('ys', 'ies');
-    const beside = d.with === 'history' ? 'time in each stage' : this.reports.beside(d)?.label.toLowerCase();
-    return beside ? `${o} with ${beside}` : o;
+    const d = r.definition, object = this.api.object(d.object)?.plural_label ?? d.object, beside = d.with === 'history' ? stages() : this.reports.beside(d)?.label;
+    return beside ? t('report.with', '{object} with {beside, lower}', { object, beside }) : object;
   }
 }

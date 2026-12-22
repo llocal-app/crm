@@ -1,10 +1,10 @@
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { Api, Rec, refusal } from './base/api';
-import { plural } from './base/format';
+import { plural } from './plural';
 import { Face, Glyph, Info, Meaning, Tile } from './base/marks/marks';
 import { State } from './base/marks/state';
-import { SetupApi } from './base/setup/api';
+import { CrmSetup } from './crm/setup/api';
 import { t } from './base/i18n';
 
 /** What an erase takes or leaves, one kind a line: its glyph, its count in words, and why, behind an (i). */
@@ -116,7 +116,7 @@ export class SetupErase {
   readonly object = input<string>();
   readonly id = input<string>();
   private readonly api = inject(Api);
-  private readonly setup = inject(SetupApi);
+  private readonly setup = inject(CrmSetup);
   private readonly router = inject(Router);
   protected readonly goes = goes;
   protected readonly stays = stays;

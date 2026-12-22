@@ -5,6 +5,8 @@ import { dayTime, since, when } from '../format';
 import { Glyph, Info, Late, Meaning, Tile } from '../marks/marks';
 import { LinkMark } from '../marks/marks-setup';
 import { parts, slot, t } from '../i18n';
+import { app } from '../manifest';
+import { own, startOn } from './kind';
 import { Arrival, Delivery, Inbound, InboundSpec, MachineKey, Mapped, Role, SetupApi, Trial, Webhook } from './api';
 import { Toasts, quote } from '../../ui';
 
@@ -12,7 +14,7 @@ import { Toasts, quote } from '../../ui';
   selector: 'app-outside-nav',
   imports: [Glyph, Info, RouterLink, RouterLinkActive],
   template: `
-    <header class="su-head"><h1>{{ t('outside.title', 'API and webhooks') }}</h1><app-info [text]="t('outside.about', 'Wire the CRM to anything outside, both ways: flows call addresses of yours, addresses here take data in, and a key lets a machine use the API.')" /><span class="grow"></span>
+    <header class="su-head"><h1>{{ t('outside.title', 'API and webhooks') }}</h1><app-info [text]="t('outside.about', 'Wire the {app} to anything outside, both ways: flows call addresses of yours, addresses here take data in, and a key lets a machine use the API.')" /><span class="grow"></span>
       <a class="btn quiet" href="/skills/integrations.md" target="_blank" rel="noopener"><app-i m="knowledge" [s]="18" />{{ t('outside.guide', 'Guide') }}</a><ng-content /></header>
     <nav class="views om-tabs ox-tabs" [attr.aria-label]="t('outside.title', 'API and webhooks')">
       <a routerLink="/setup/api" routerLinkActive="on" ariaCurrentWhenActive="page" [routerLinkActiveOptions]="{ paths: 'exact', queryParams: 'ignored', matrixParams: 'ignored', fragment: 'ignored' }"><app-i m="out" [s]="16" />{{ t('outside.out', 'Calls out') }}</a>
@@ -29,10 +31,11 @@ export class OutsideNav {
   selector: 'app-outside-pic',
   imports: [Glyph],
   host: { class: 'ox-pic', 'aria-hidden': 'true' },
-  template: `@if (way() === 'out') {<span class="ox-node crm"><app-i m="crm" [s]="18" /></span><i class="ox-wire"></i><app-i m="go" [s]="14" [b]="true" /><span class="ox-node"><app-i m="web" [s]="18" /></span>}
-    @else {<span class="ox-node"><app-i [m]="way() === 'in' ? 'web' : 'access'" [s]="18" /></span><i class="ox-wire"></i><app-i m="go" [s]="14" [b]="true" /><span class="ox-node crm"><app-i m="crm" [s]="18" /></span>}`,
+  template: `@if (way() === 'out') {<span class="ox-node us"><app-i [m]="mark" [s]="18" /></span><i class="ox-wire"></i><app-i m="go" [s]="14" [b]="true" /><span class="ox-node"><app-i m="web" [s]="18" /></span>}
+    @else {<span class="ox-node"><app-i [m]="way() === 'in' ? 'web' : 'access'" [s]="18" /></span><i class="ox-wire"></i><app-i m="go" [s]="14" [b]="true" /><span class="ox-node us"><app-i [m]="mark" [s]="18" /></span>}`,
 })
 export class OutsidePic {
+  protected readonly mark = app.mark;
   readonly way = input.required<'out' | 'in' | 'key'>();
 }
 
@@ -85,14 +88,14 @@ const roleName = (roles: Role[], name: string) => roles.find(r => r.name === nam
     <app-outside-nav>@if (!adding() && !made() && hooks()?.length) {<button type="button" class="btn" [class.primary]="!paused().length" (click)="start()"><app-i m="add" [s]="18" />{{ t('out.new', 'New address') }}</button>}</app-outside-nav>
     @if (made(); as m) {
       <app-shown-once [name]="m.name" [label]="t('out.secret', 'Its secret, shown this once')" [secret]="m.secret" (done)="made.set(undefined)">
-        <p class="meta ox-how">{{ t('out.signed', 'Each call is signed with it: X-CRM-Signature is sha256= and the HMAC-SHA256, keyed with this secret, of X-CRM-Timestamp, a dot and the body.') }}</p>
+        <p class="meta ox-how">{{ t('out.signed', 'Each call is signed with it: X-{ID}-Signature is sha256= and the HMAC-SHA256, keyed with this secret, of X-{ID}-Timestamp, a dot and the body.', { ID: id.toUpperCase() }) }}</p>
       </app-shown-once>
     } @else if (gone()) {
       <p class="card ox-gone" role="alert"><app-late>{{ gone() }}</app-late></p>
     } @else if (adding()) {
       <form class="card wh-form" (submit)="$event.preventDefault(); save(n.value, u.value)" [attr.aria-label]="t('out.new', 'New address')">
         <div class="field"><label for="wh-n">{{ t('out.name', 'Name') }}</label><input id="wh-n" #n [placeholder]="t('out.name_eg', 'Warehouse system')" autofocus [class.invalid]="said() === 'name'" [attr.aria-invalid]="said() === 'name'" (input)="said() === 'name' && clear()" />@if (said() === 'name') {<app-late>{{ problem() }}</app-late>}</div>
-        <div class="field"><label for="wh-u">{{ t('out.address', 'Address') }}<app-info [text]="t('out.address_about', 'A web address outside this CRM, like https://hooks.example.com/crm. A flow’s Call step sends it the record as JSON.')" /></label><input id="wh-u" #u type="url" class="mono" [placeholder]="'https://'" [class.invalid]="said() === 'url'" [attr.aria-invalid]="said() === 'url'" (input)="said() === 'url' && clear()" />@if (said() === 'url') {<app-late>{{ problem() }}</app-late>}</div>
+        <div class="field"><label for="wh-u">{{ t('out.address', 'Address') }}<app-info [text]="t('out.address_about', 'A web address outside this {app}, like https://hooks.example.com/{id}. A flow’s Call step sends it the record as JSON.', { id })" /></label><input id="wh-u" #u type="url" class="mono" [placeholder]="'https://'" [class.invalid]="said() === 'url'" [attr.aria-invalid]="said() === 'url'" (input)="said() === 'url' && clear()" />@if (said() === 'url') {<app-late>{{ problem() }}</app-late>}</div>
         @if (problem() && said() !== 'name' && said() !== 'url') {<app-late>{{ problem() }}</app-late>}
         <div class="nf3-f"><button type="button" class="btn quiet" (click)="adding.set(false)">{{ t('out.cancel', 'Cancel') }}</button><button class="btn" [class.primary]="!problem()" [disabled]="busy()" [title]="problem()">{{ t('out.save', 'Save address') }}</button></div>
       </form>
@@ -168,6 +171,7 @@ export class SetupOut {
   private readonly setup = inject(SetupApi);
   private readonly toasts = inject(Toasts);
   protected readonly t = t;
+  protected readonly id = app.id;
   protected readonly since = since;
   protected readonly when = when;
   protected readonly mark: Record<Delivery['state'], Meaning> = { sent: 'done', waiting: 'wait', held: 'held', failed: 'late' };
@@ -321,7 +325,7 @@ const flat = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
           <div class="seg" role="radiogroup" aria-labelledby="in-m">@for (m of modes(); track m[0]) {<button type="button" role="radio" [attr.aria-checked]="s.mode === m[0]" [class.on]="s.mode === m[0]" (click)="patch({ mode: m[0] })">{{ m[1] }}</button>}</div></div>
         <div class="ox-two">
           @if (s.mode !== 'create') {
-            <div class="field"><label for="in-k">{{ t('in.key', 'Finds the record by') }}<app-info [text]="t('in.key_about', 'What arrives says which record to change by this: an email, a field no two records share, the CRM’s own id, or the id the sending system gives it, which the address remembers.')" /></label>
+            <div class="field"><label for="in-k">{{ t('in.key', 'Finds the record by') }}<app-info [text]="t('in.key_about', 'What arrives says which record to change by this: an email, a field no two records share, the {app}’s own id, or the id the sending system gives it, which the address remembers.')" /></label>
               <select id="in-k" [class.invalid]="!!bad('key_field')" (change)="keyed($any($event.target).value)"><option value="">{{ t('in.choose', 'Choose') }}</option>@for (k of keys(); track k[0]) {<option [value]="k[0]" [selected]="s.key_field === k[0]">{{ k[1] }}</option>}</select>@if (bad('key_field'); as b) {<app-late>{{ b }}</app-late>}</div>
           }
           <div class="field"><label for="in-r">{{ t('in.role', 'Writes as') }}<app-info [text]="t('in.role_about', 'The role whose access it has. What it makes is yours unless it says another owner, and its history says it came in by this address.')" /></label>
@@ -332,7 +336,7 @@ const flat = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
         <div class="ox-map" role="group" [attr.aria-label]="t('in.mapping', 'Fields')">
           @for (m of s.mapping; track $index; let i = $index) {
             <div class="ox-m">
-              <select [attr.aria-label]="t('in.field', 'Field')" [class.invalid]="!!bad('mapping.' + i + '.field')" (change)="setRow(i, { field: $any($event.target).value })"><option value="">{{ t('in.choose_field', 'Field') }}</option>@if (m.field === 'id' || m.field === 'outside_id') {<option [value]="m.field" selected>{{ m.field === 'id' ? t('in.key_id', 'The CRM’s id') : t('in.key_outside', 'Its id in the sending system') }}</option>}
+              <select [attr.aria-label]="t('in.field', 'Field')" [class.invalid]="!!bad('mapping.' + i + '.field')" (change)="setRow(i, { field: $any($event.target).value })"><option value="">{{ t('in.choose_field', 'Field') }}</option>@if (m.field === 'id' || m.field === 'outside_id') {<option [value]="m.field" selected>{{ m.field === 'id' ? t('in.key_id', 'The {app}’s id') : t('in.key_outside', 'Its id in the sending system') }}</option>}
                   @for (f of writable(); track f.name) {<option [value]="f.name" [selected]="m.field === f.name">{{ f.label }}</option>}</select>
               <app-i m="back" [s]="16" />
               @if (m.from !== undefined) {
@@ -459,7 +463,7 @@ export class SetupIn {
   protected readonly writable = computed(() => (this.object()?.fields ?? []).filter(f => !f.is_read_only && !['formula', 'rollup', 'auto_number'].includes(f.type)));
   protected readonly keys = computed<[string, string][]>(() => [
     ...(this.object()?.fields ?? []).filter(f => f.type === 'email' || f.is_unique).map(f => [f.name, f.label] as [string, string]),
-    ['id', t('in.key_id', 'The CRM’s id')], ['outside_id', t('in.key_outside', 'Its id in the sending system')],
+    ['id', t('in.key_id', 'The {app}’s id')], ['outside_id', t('in.key_outside', 'Its id in the sending system')],
   ]);
   protected readonly paths = computed(() => {
     try {
@@ -490,7 +494,7 @@ export class SetupIn {
   protected label(object: string) { return this.api.object(object)?.label ?? object; }
   protected roleName(name: string) { return roleName(this.roles(), name); }
   protected keyName(a: Inbound) {
-    return a.key_field === 'id' ? t('in.key_id', 'The CRM’s id') : a.key_field === 'outside_id' ? t('in.key_outside', 'Its id in the sending system') : this.api.field(a.object, a.key_field ?? '')?.label ?? a.key_field ?? '';
+    return a.key_field === 'id' ? t('in.key_id', 'The {app}’s id') : a.key_field === 'outside_id' ? t('in.key_outside', 'Its id in the sending system') : this.api.field(a.object, a.key_field ?? '')?.label ?? a.key_field ?? '';
   }
   protected hasPath(p: string) { return this.paths().some(x => x[0] === p); }
   protected bad(field: string) { return this.problems().find(p => p.field === field)?.text; }
@@ -501,9 +505,9 @@ export class SetupIn {
     this.problem.set('');
     this.trial.set(undefined);
     this.editingId.set(a?.id ?? 0);
-    const first = this.objects().find(o => o.name === 'lead') ?? this.objects()[0];
+    const first = startOn('in', this.objects());
     this.editing.set(a ? { name: a.name, object: a.object, mode: a.mode, key_field: a.key_field ?? '', mapping: a.mapping.map(m => ({ ...m })), role: a.role, signature_header: a.signature_header ?? '' }
-      : { name: '', object: first?.name ?? 'lead', mode: 'upsert', key_field: 'email', mapping: [], role: 'sales', signature_header: '' });
+      : { name: '', object: first.name, mode: 'upsert', key_field: 'email', mapping: [], role: own().starts['role'], signature_header: '' });
     this.sample.set('');
   }
   protected patch(p: Partial<InboundSpec>) { this.editing.update(s => s && { ...s, ...p }); this.trial.set(undefined); }
@@ -626,7 +630,7 @@ export class SetupIn {
       <app-shown-once [name]="m.name" [label]="t('apikeys.key', 'Its key, shown this once')" [secret]="m.secret" (done)="made.set(undefined)">
         <dl class="ox-use">
           <div><dt>{{ t('apikeys.call', 'Call') }}</dt><dd><code>{{ m.api }}</code><button type="button" class="btn sm quiet icon" [attr.aria-label]="t('apikeys.copy_address', 'Copy the address')" [title]="t('apikeys.copy_address', 'Copy the address')" (click)="copy(m.api!)"><app-i m="copy" [s]="14" /></button></dd></div>
-          <div><dt>{{ t('apikeys.send', 'Send') }}</dt><dd><code>{{ t('apikeys.header', 'Authorization: Bearer crm_…') }}</code></dd></div>
+          <div><dt>{{ t('apikeys.send', 'Send') }}</dt><dd><code>{{ t('apikeys.header', 'Authorization: Bearer {id}_…', { id }) }}</code></dd></div>
           <div><dt>{{ t('apikeys.routes', 'Routes') }}</dt><dd><a href="/api/openapi" target="_blank" rel="noopener">{{ t('apikeys.openapi', 'OpenAPI') }}<app-i m="out" [s]="12" [b]="true" /></a></dd></div>
         </dl>
       </app-shown-once>
@@ -635,8 +639,8 @@ export class SetupIn {
     } @else if (adding()) {
       <form class="card wh-form" (submit)="$event.preventDefault(); save(n.value, r.value)" [attr.aria-label]="t('apikeys.new', 'New key')">
         <div class="field"><label for="k-n">{{ t('apikeys.name', 'The machine that uses it') }}</label><input id="k-n" #n [placeholder]="t('apikeys.name_eg', 'Zapier')" autofocus [class.invalid]="said() === 'name'" (input)="said() === 'name' && problem.set('')" />@if (said() === 'name') {<app-late>{{ problem() }}</app-late>}</div>
-        <div class="field"><label for="k-r">{{ t('apikeys.role', 'Its access') }}<app-info [text]="t('apikeys.role_about', 'One of the CRM’s roles: the machine may do what it may, no more. Its records are yours unless it names another owner, and history says they came through its key.')" /></label>
-          <select id="k-r" #r>@for (x of roles(); track x.name) {<option [value]="x.name" [selected]="x.name === 'sales'">{{ x.title }}</option>}</select></div>
+        <div class="field"><label for="k-r">{{ t('apikeys.role', 'Its access') }}<app-info [text]="t('apikeys.role_about', 'One of the {app}’s roles: the machine may do what it may, no more. Its records are yours unless it names another owner, and history says they came through its key.')" /></label>
+          <select id="k-r" #r>@for (x of roles(); track x.name) {<option [value]="x.name" [selected]="x.name === usual">{{ x.title }}</option>}</select></div>
         @if (problem() && said() !== 'name') {<app-late>{{ problem() }}</app-late>}
         <div class="nf3-f"><button type="button" class="btn quiet" (click)="adding.set(false)">{{ t('out.cancel', 'Cancel') }}</button><button class="btn primary" [disabled]="busy()">{{ t('apikeys.save', 'Make the key') }}</button></div>
       </form>
@@ -646,7 +650,7 @@ export class SetupIn {
     } @else if (!keys()) {
       <div class="sheet" role="status" [attr.aria-label]="t('outside.loading', 'Loading')">@for (r of [0, 1]; track r) {<div class="skel-r"><span class="skel sq"></span><span class="skel" style="width:22%"></span><span class="skel" style="width:34%"></span></div>}</div>
     } @else if (!keys()!.length && !adding() && !made()) {
-      <div class="state"><app-outside-pic way="key" /><h2>{{ t('apikeys.none', 'No keys yet') }}</h2><p>{{ t('apikeys.none_about', 'A key lets a machine use the CRM’s API with one role’s access: Zapier, a warehouse system, your own code.') }}</p><button type="button" class="btn primary" (click)="start()">{{ t('apikeys.new', 'New key') }}</button></div>
+      <div class="state"><app-outside-pic way="key" /><h2>{{ t('apikeys.none', 'No keys yet') }}</h2><p>{{ t('apikeys.none_about', 'A key lets a machine use the {app}’s API with one role’s access: Zapier, a warehouse system, your own code.') }}</p><button type="button" class="btn primary" (click)="start()">{{ t('apikeys.new', 'New key') }}</button></div>
     } @else if (keys()!.length && !made()) {
       <ul class="sheet wh-l ox-l">
         @for (k of keys(); track k.id) {
@@ -672,6 +676,8 @@ export class SetupKeys {
   private readonly setup = inject(SetupApi);
   private readonly toasts = inject(Toasts);
   protected readonly t = t;
+  protected readonly id = app.id;
+  protected readonly usual = own().starts['role'];
   protected readonly since = since;
   protected readonly when = when;
   protected readonly keys = signal<MachineKey[] | undefined>(undefined);

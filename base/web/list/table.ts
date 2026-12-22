@@ -3,7 +3,7 @@ import { Component, DestroyRef, ElementRef, afterNextRender, computed, effect, i
 import { Router, RouterLink } from '@angular/router';
 import { Api, Field, Obj, Rec, Totals, refusal } from '../api';
 import { Toasts } from '../../ui';
-import { called, daysTo, plural, span, stalled } from '../format';
+import { called, daysTo, span, stalled } from '../format';
 import { t } from '../i18n';
 import { app } from '../manifest';
 import { InputOf } from '../form/input';

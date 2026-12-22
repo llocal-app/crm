@@ -2,12 +2,10 @@ import { Component, ViewEncapsulation, computed, effect, inject, input, model, s
 import { RouterLink } from '@angular/router';
 import { Api, Field, Rec } from '../api';
 import { t } from '../i18n';
-import { Hanging, MergePlan } from './api';
-import { called, when } from '../format';
+import { Hanging, MergePlan, own } from './api';
+import { called, list, when } from '../format';
 import { Count, Face, Glyph, glyphFor } from '../marks/marks';
 import { ValueOf } from '../list/value';
-
-const known = ['email', 'phone', 'mobile', 'account_id', 'company', 'title', 'website', 'billing_city', 'city', 'industry', 'type', 'status'];
 
 let pairs = 0;
 
@@ -34,7 +32,7 @@ let pairs = 0;
             </span>
             <span class="sp-f" [class.moves]="r['id'] !== keep()" [class.named]="named()">
               @for (h of hangs(r['id']); track h.object + h.label) {
-                <button type="button" class="sp-hg" [title]="r['id'] !== keep() ? 'Moves to the one that stays' : h.label" [attr.aria-label]="t('same.hangs', '{what}: {n, number}', { what: h.label, n: h.count })" (click)="named.set(!named())">@if (r['id'] !== keep()) {<app-i m="then" [s]="12" [b]="true" />}<app-i [m]="glyph(h)" [s]="14" /><span class="sp-hl">{{ h.label }}</span><app-count [n]="h.count" /></button>
+                <button type="button" class="sp-hg" [title]="r['id'] !== keep() ? t('same.moves', 'Moves to the one that stays') : h.label" [attr.aria-label]="t('same.hangs', '{what}: {n, number}', { what: h.label, n: h.count })" (click)="named.set(!named())">@if (r['id'] !== keep()) {<app-i m="then" [s]="12" [b]="true" />}<app-i [m]="glyph(h)" [s]="14" /><span class="sp-hl">{{ h.label }}</span><app-count [n]="h.count" /></button>
               } @empty {
                 <span class="meta">{{ t('same.nothing_related', 'No related records') }}</span>
               }
@@ -54,7 +52,7 @@ let pairs = 0;
               <dd>
                 @if (row.differs) {
                   <button type="button" class="sp-a" [title]="t('same.take_other', 'Take the other one')" [attr.aria-label]="t('same.after_value', '{field}: {value}, from {n}. Take the other one', { field: row.f.label, value: said(recs()[from], row.f), n: from + 1 })" (click)="pick(row.f.name, recs()[1 - from]['id'])">
-                    <span class="sp-mark" [class.b]="from">{{ from + 1 }}</span><span class="sp-x">@if (empty(recs()[from], row.f)) {<span class="meta">Empty</span>} @else {<app-value [object]="object()" [field]="row.f" [rec]="recs()[from]" [plain]="true" [long]="true" />}</span><app-i m="in-turn" [s]="14" class="sp-flip" />
+                    <span class="sp-mark" [class.b]="from">{{ from + 1 }}</span><span class="sp-x">@if (empty(recs()[from], row.f)) {<span class="meta">{{ t('same.empty', 'Empty') }}</span>} @else {<app-value [object]="object()" [field]="row.f" [rec]="recs()[from]" [plain]="true" [long]="true" />}</span><app-i m="in-turn" [s]="14" class="sp-flip" />
                   </button>
                   @if (both(row.f.name) && !empty(recs()[1 - from], row.f)) {
                     <span class="sp-too"><span class="chip">{{ t('same.kept_too', '{kind, select, email {Kept as another address} other {Kept as another number}}', { kind: row.f.type === 'email' ? 'email' : 'phone' }) }}</span><span class="sp-mark" [class.b]="1 - from">{{ 2 - from }}</span><span class="sp-x">{{ said(recs()[1 - from], row.f) }}</span></span>
@@ -62,7 +60,7 @@ let pairs = 0;
                     <button type="button" class="sp-lost" [title]="t('same.take_this', 'Take this one')" [attr.aria-label]="t('same.lost', 'Not kept: {value}', { value: said(recs()[1 - from], row.f) })" (click)="pick(row.f.name, recs()[1 - from]['id'])"><span class="sp-mark" [class.b]="1 - from">{{ 2 - from }}</span><s class="sp-x">{{ empty(recs()[1 - from], row.f) ? t('same.empty', 'Empty') : said(recs()[1 - from], row.f) }}</s><span class="sp-take">{{ t('same.take_this', 'Take this one') }}</span>@if (rather(row.f.name, recs()[1 - from]['id']); as w) {<span class="sp-rather">{{ w }}</span>}</button>
                   }
                 } @else {
-                  <span class="sp-a still">@if (from >= 0) {<span class="sp-mark" [class.b]="from">{{ from + 1 }}</span>}<span class="sp-x">@if (empty(recs()[max(from, 0)], row.f)) {<span class="meta">Empty</span>} @else {<app-value [object]="object()" [field]="row.f" [rec]="recs()[max(from, 0)]" [plain]="true" [long]="true" />}</span></span>
+                  <span class="sp-a still">@if (from >= 0) {<span class="sp-mark" [class.b]="from">{{ from + 1 }}</span>}<span class="sp-x">@if (empty(recs()[max(from, 0)], row.f)) {<span class="meta">{{ t('same.empty', 'Empty') }}</span>} @else {<app-value [object]="object()" [field]="row.f" [rec]="recs()[max(from, 0)]" [plain]="true" [long]="true" />}</span></span>
                 }
               </dd>
             </div>
@@ -77,14 +75,14 @@ let pairs = 0;
         @for (r of recs(); track r['id']; let s = $index) {
           @if (row.differs) {
             <button type="button" class="sp-v" [class.sb]="s" [class.hit]="row.hit" [class.win]="picks()[row.f.name] === r['id']" [class.lose]="picks()[row.f.name] !== r['id']"
-              [attr.aria-pressed]="picks()[row.f.name] === r['id']" [attr.aria-label]="row.f.label + ': ' + said(r, row.f) + (picks()[row.f.name] === r['id'] ? ', kept' : ', take this one')"
+              [attr.aria-pressed]="picks()[row.f.name] === r['id']" [attr.aria-label]="t('same.cell', '{field}: {value}, {kept, select, yes {kept} other {take this one}}', { field: row.f.label, value: said(r, row.f), kept: picks()[row.f.name] === r['id'] ? 'yes' : 'no' })"
               [title]="picks()[row.f.name] === r['id'] ? why(row.f.name) + ': ' + said(r, row.f) : said(r, row.f)" (click)="pick(row.f.name, r['id'])">
-              <span class="sp-x">@if (empty(r, row.f)) {<span class="meta">Empty</span>} @else {<app-value [object]="object()" [field]="row.f" [rec]="r" [plain]="true" [long]="true" />}</span>
+              <span class="sp-x">@if (empty(r, row.f)) {<span class="meta">{{ t('same.empty', 'Empty') }}</span>} @else {<app-value [object]="object()" [field]="row.f" [rec]="r" [plain]="true" [long]="true" />}</span>
               @if (picks()[row.f.name] === r['id']) {<app-i m="done" [s]="14" [b]="true" />}
             </button>
           } @else {
             <span class="sp-v same" [class.sb]="s" [class.hit]="row.hit" [class.win]="source(row) === s" [title]="said(r, row.f)">
-              <span class="sp-x">@if (empty(r, row.f)) {<span class="meta">Empty</span>} @else {<app-value [object]="object()" [field]="row.f" [rec]="r" [plain]="true" [long]="true" />}</span>
+              <span class="sp-x">@if (empty(r, row.f)) {<span class="meta">{{ t('same.empty', 'Empty') }}</span>} @else {<app-value [object]="object()" [field]="row.f" [rec]="r" [plain]="true" [long]="true" />}</span>
             </span>
           }
         }
@@ -123,13 +121,13 @@ export class SamePair {
 
   protected readonly rows = computed(() => {
     const o = this.api.object(this.object())!, [a, b] = this.recs(), differ = new Set(this.plan().fields.map(f => f.name));
-    const shown = (f: Field) => !o.hidden.includes(f.name) && (differ.has(f.name) || this.matched().includes(f.name) || (known.includes(f.name) && (a[f.name] ?? b[f.name]) != null));
+    const shown = (f: Field) => !o.hidden.includes(f.name) && (differ.has(f.name) || this.matched().includes(f.name) || (own().shown.includes(f.name) && (a[f.name] ?? b[f.name]) != null));
     const rank = (f: Field) => (this.matched().includes(f.name) ? 0 : differ.has(f.name) ? 1 : 2);
     return o.fields.filter(shown).sort((x, y) => rank(x) - rank(y)).map(f => ({ f, differs: differ.has(f.name), hit: this.matched().includes(f.name), agree: !differ.has(f.name) && this.said(a, f) === this.said(b, f) }));
   });
   protected readonly agree = computed(() => this.rows().filter(r => r.agree && !r.hit));
   protected readonly open = computed(() => this.rows().filter(r => this.unfolded() || !r.agree || r.hit));
-  protected readonly label = computed(() => this.recs().map(r => called(r['name'])).join(' and '));
+  protected readonly label = computed(() => list(this.recs().map(r => called(r['name']))));
 
   protected readonly stayer = computed(() => called(this.recs().find(r => r['id'] === this.keep())?.['name']));
   static nameAfter(recs: Rec[], keep: number, picks: Record<string, number>): string {
@@ -150,7 +148,7 @@ export class SamePair {
   protected rather(field: string, id: number) {
     const f = this.plan().fields.find(x => x.name === field);
     if (!f || (f.why !== 'recent' && f.why !== 'work') || (f.from === 'keep' ? this.plan().keep_id : this.plan().lose_id) !== id) return '';
-    return f.why === 'recent' ? t('same.rather_recent_in', 'changed last, in record {n}', { n: this.recs().findIndex(r => r['id'] === id) + 1 }) : t('same.rather_work', 'at the account’s own domain');
+    return f.why === 'recent' ? t('same.rather_recent_in', 'changed last, in record {n}', { n: this.recs().findIndex(r => r['id'] === id) + 1 }) : own().workIn();
   }
   protected source(row: { f: Field; differs: boolean; agree: boolean }) {
     return row.agree ? -1 : this.recs().findIndex(r => r['id'] === (row.differs ? this.picks()[row.f.name] : this.keep()));
@@ -159,11 +157,11 @@ export class SamePair {
   protected hangs(id: number): Hanging[] { return this.plan().hangs[id === this.plan().keep_id ? 0 : 1] ?? []; }
   protected glyph(h: Hanging) { return h.object === 'file' ? 'attach' : h.object === 'tag' ? 'link' : glyphFor(h.object); }
   protected empty(r: Rec, f: Field) { const v = r[f.name]; return v == null || v === '' || (Array.isArray(v) && !v.length); }
-  protected said(r: Rec, f: Field) { return this.empty(r, f) ? 'empty' : String(r[f.name + '.name'] ?? r[f.name]); }
-  protected added(r: Rec) { return `Added ${when(r['created_at'])}`; }
+  protected said(r: Rec, f: Field) { return this.empty(r, f) ? t('same.empty_word', 'empty') : String(r[f.name + '.name'] ?? r[f.name]); }
+  protected added(r: Rec) { return t('same.added', 'Added {when}', { when: when(r['created_at']) }); }
   protected why(field: string) {
     const w = this.plan().fields.find(f => f.name === field)?.why;
-    return w === 'empty' ? 'The other is empty' : w === 'recent' ? 'Changed more lately' : w === 'source' ? 'From the system the rule trusts' : w === 'work' ? t('same.why_work', 'At the account’s own domain') : 'Kept';
+    return w === 'empty' ? t('same.why_empty', 'The other is empty') : w === 'recent' ? t('same.why_recent', 'Changed more lately') : w === 'source' ? t('same.why_source', 'From the system the rule trusts') : w === 'work' ? own().work() : t('same.kept', 'Kept');
   }
 }
 

@@ -2,21 +2,18 @@ import { Component, ViewEncapsulation, computed, input } from '@angular/core';
 import { dayIn, num } from '../format';
 import { Glyph, Meaning } from '../marks/marks';
 import { t } from '../i18n';
-import { ImportCheck, ImportPlan, ImportRun, Kinds, Mapping, Vendor, bytes } from '../setup/api';
+import { ImportCheck, ImportPlan, ImportRun, Kinds, Mapping, bytes } from '../setup/api';
+import { vendor } from './vendors';
 
-export const vendorName = (id: string) =>
-  ({ salesforce: t('move.from.salesforce', 'Salesforce'), hubspot: t('move.from.hubspot', 'HubSpot'), zendesk: t('move.from.zendesk', 'Zendesk') })[id];
-export const vendors = (['salesforce', 'hubspot', 'zendesk'] as const).map(id => ({ id, get name() { return vendorName(id)!; } }));
-
-export const sourceOf = (r: ImportRun) => vendorName(r.kind) ?? (r.kind === 'spreadsheet' ? t('move.from.sheet', 'The spreadsheet') : r.from || t('move.from.file', 'The file'));
-export const sourceIn = (r: ImportRun) => vendorName(r.kind) ?? (r.kind === 'spreadsheet' ? t('move.from.sheet.in', 'the spreadsheet') : r.from || t('move.from.file.in', 'the file'));
+export const sourceOf = (r: ImportRun) => vendor(r.kind)?.name() ?? (r.kind === 'spreadsheet' ? t('move.from.sheet', 'The spreadsheet') : r.from || t('move.from.file', 'The file'));
+export const sourceIn = (r: ImportRun) => vendor(r.kind)?.name() ?? (r.kind === 'spreadsheet' ? t('move.from.sheet.in', 'the spreadsheet') : r.from || t('move.from.file.in', 'the file'));
 
 export const heldOf = (m: Mapping) => m.objects.filter(om => om.count || om.said || om.unread || om.problem);
 export const fieldsOf = (m: Mapping) => heldOf(m).reduce((n, om) => n + (om.to || om.make ? om.fields.length : 0), 0);
 
 export function titleOf(r: ImportRun) {
   if (r.kind === 'sample') return t('move.title.sample', 'Sample data, {day}', { day: dayIn(r.started_at) });
-  const source = vendorName(r.kind) ?? r.from ?? '';
+  const source = vendor(r.kind)?.name() ?? r.from ?? '';
   return t('move.title', '{kind, select, sheet {From a spreadsheet, {day}} file {From a file, {day}} other {From {source}, {day}}}',
     { kind: r.kind === 'spreadsheet' ? 'sheet' : source ? 'named' : 'file', source, day: dayIn(r.started_at) });
 }
@@ -55,15 +52,8 @@ export const rebuildKinds: Record<string, [Meaning, () => string]> = {
   macro: ['reply', () => t('move.kind.macro', 'Saved replies')], sla: ['promise', () => t('move.kind.sla', 'Response times')], form: ['web', () => t('move.kind.form', 'Forms')], team: ['people', () => t('move.kind.team', 'Teams')],
 };
 
-export const agentReads = (r: ImportRun) =>
-  t('rebuild.agent_reads', 'Your agent can still read the {kind, select, hubspot {workflows, sequences, forms, reports and dashboards} salesforce {flows, rules, approvals, email templates, reports and dashboards} zendesk {triggers, automations, macros, SLA policies, views and ticket forms} other {automations, forms and reports}} in {source} and rebuild them here, switched off.',
-    { kind: r.kind, source: sourceIn(r) });
+export const agentReads = (r: ImportRun) => t('rebuild.agent_reads', 'Your agent can still read the {what} in {source} and rebuild them here, switched off.', { what: vendor(r.kind)?.reads() ?? t('rebuild.reads_any', 'automations, forms and reports'), source: sourceIn(r) });
 
-export const rebuilt: Record<Vendor, () => string> = {
-  salesforce: () => t('pull.sf.rebuild', 'Validation rules, flows and Process Builder, approval processes, list views, reports and dashboards.'),
-  hubspot: () => t('pull.hs.rebuild', 'Lists, as views.'),
-  zendesk: () => t('pull.zd.rebuild', 'Macros, SLA policies, views, triggers, automations and ticket forms; and each group, to make as a team.'),
-};
 export type Tone = 'ok' | 'now' | 'waits' | 'bad' | 'passed' | '';
 export interface Step { id: 'in' | 'read' | 'map' | 'trial' | 'move' | 'check' | 'finish'; name: string; tone: Tone; note: string }
 

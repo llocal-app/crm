@@ -50,11 +50,14 @@ export const crm: Manifest = {
     ['hours', () => t('setup.page.hours', 'Business hours')], ['mail', () => t('setup.page.mail', 'Support mail')], ['skills', () => t('setup.page.skills', 'Skills')],
     'export', 'about',
   ],
-  setupRoutes: () => import('./setup-routes').then(m => m.routes),
+  setupRoutes: () => import('./setup/routes').then(m => m.routes),
   parts: {
     list: () => import('./list'),
     record: () => import('./record/kinds'),
     search: () => import('./hit'),
     bell: () => import('./notices'),
+    same: () => import('./same'),
+    report: () => import('./reports'),
+    setup: () => import('./setup/kind'),
   },
 };

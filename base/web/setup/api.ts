@@ -1,10 +1,9 @@
 import { HttpClient } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { Api, Catalog, Field, Rec, Section, Value, refusal } from '../api';
+import { Api, Catalog, Field, Section, Value, refusal } from '../api';
 import { RunDot } from '../marks/marks-setup';
 import { list } from '../format';
-import { SkillType } from '../../crm/support';
 import { t } from '../i18n';
 
 export interface Rights { create: boolean; read: boolean; edit: boolean; delete: boolean; view_all: boolean; modify_all: boolean }
@@ -18,12 +17,8 @@ export interface ObjectAccess {
 export interface Others { read: boolean; edit: boolean; delete: boolean }
 export interface Member { id: number; name: string; email: string; is_owner: boolean; gone_at: string | null; roles: string[]; teams: number[]; records?: number; seen_at?: string | null }
 export interface Team { id: number; name: string; members: number[]; objects: string[] }
-export interface RuleSkill { skill: number; minutes?: number }
-export interface RoutingRule { id?: number; name: string; criteria: string; skills: RuleSkill[]; is_active: boolean }
-export interface Load { id: number; skills: number[]; most_open: number | null; open: number; is_away: boolean }
-export interface Routing { skills: SkillType[]; rules: RoutingRule[]; people: Load[] }
 export interface Role { name: string; title: string; about: string; default?: boolean }
-export interface AgentStep { key: 'data' | 'mail' | 'chat' | 'zoom' | 'team'; done: boolean; by?: string; at?: string | null; people?: number; skills: string[] }
+export interface AgentStep { key: string; done: boolean; by?: string; at?: string | null; people?: number; skills: string[] }
 export interface AgentSetup { version: string; address: string; skills: string; zip: string; sealing: boolean; steps: AgentStep[] }
 export interface AccessSettings { alone: boolean; people_at: 'llocal' | 'here'; roles: Role[]; people: Member[]; teams: Team[]; objects: ObjectAccess[] }
 export interface Need { field: string; is_blocking: boolean }
@@ -35,10 +30,7 @@ export interface Waiting { id: number; kind: 'field' | 'object'; object: string;
 export interface Checked { gives?: string; pos?: number; error?: string; sample?: string | number | boolean; sample_of?: string }
 export interface Conversion { in_place: boolean; values: number; lost: number; examples: { value: unknown; count: number }[]; picklist_values?: string[] }
 export interface Hours { weekday: number; from_minute: number; to_minute: number }
-export interface Company { name: string; currency: string; currency_digits: number; time_zone: string; fiscal_year_month: number; quote_terms: string; hours: Hours[]; document_address: string; document_phone: string; document_email: string; document_tax_number: string; tax_rate: number; has_logo: boolean }
-export interface ScoreRule { id?: number; name: string; criteria: string | null; activity: string | null; points: number; is_active: boolean }
-export interface FormField { field: string; label: string; required: boolean }
-export interface WebForm { id?: number; name: string; slug: string; object: string; fields: FormField[]; consent_text: string; thanks_text: string; campaign_id: number | null; owner_id?: number | null; owner_team_id?: number | null; is_active: boolean; link?: string; snippet?: string }
+export interface Company { name: string; currency: string; currency_digits: number; time_zone: string; fiscal_year_month: number; hours: Hours[] }
 export interface FieldSpec {
   object: string; label: string; type: string; name?: string; help?: string; lookup?: string; on_delete?: string; values?: Partial<Value>[]; formula?: string; formula_type?: string;
   rollup?: { fn: string; object: string; lookup: string; field?: string; filter?: string }; default_value?: string; format?: string;
@@ -46,19 +38,19 @@ export interface FieldSpec {
 }
 export interface ObjectSpec { label: string; plural_label: string; name_label?: string; name_format?: string; tab?: string }
 
-export interface Spread { records: number; scores: [number, number][]; touches: number[]; sampled: boolean }
-export interface Scoring { rules: ScoreRule[]; activities: string[]; warm: number; hot: number }
 export interface About { version?: string; revision?: string; built_at?: string; kit?: string }
 
 export interface Detail {
-  field?: string; value?: unknown; days?: number; hour?: number; minute?: number; form?: number;
-  kinds?: string[]; words?: string[]; at_least?: number; metric?: string; warning?: boolean;
+  [own: string]: any;
+  field?: string; value?: unknown; days?: number; hour?: number; minute?: number;
+  kinds?: string[]; words?: string[]; at_least?: number;
 }
 export interface Step {
-  do: string; if?: string; on?: string; object?: string; values?: Record<string, unknown>; template?: number; to?: string;
+  [own: string]: any;
+  do: string; if?: string; on?: string; object?: string; values?: Record<string, unknown>;
   user?: number; owner?: boolean; manager?: boolean; team?: number; role?: string; round?: number; message?: string; days?: number; hours?: number; until?: string; webhook?: number;
-  how?: 'turn' | 'fewest'; skills?: number[];
-  holds?: string; open_hours?: boolean; slack?: string; slack_name?: string; slack_private?: boolean; teams?: number; in_slack?: boolean; sequence?: number;
+  how?: 'turn' | 'fewest';
+  holds?: string; open_hours?: boolean; slack?: string; slack_name?: string; slack_private?: boolean; teams?: number; in_slack?: boolean;
   once_per?: 'hour' | 'day' | 'week';
 }
 export interface FlowSpec {
@@ -77,7 +69,7 @@ export interface Done {
 export interface Run {
   id: number; flow_id: number; flow: string; version: number; record_id: number | null; object?: string; name?: string; state: 'running' | 'waiting' | 'done' | 'failed' | 'stopped';
   next_step: number; step_count: number; wake_at: string | null; approval_id: number | null; error?: string; fix?: string; can_retry: boolean; retry_blocked?: string; started_at: string; ended_at: string | null; steps: Done[];
-  trigger: string; cause: { hand?: boolean; item?: number; kind?: string; words?: string[]; count?: number; metric?: string; warning?: boolean; form?: number; event?: string }; changed: string[]; 'started_by.name': string | null;
+  trigger: string; cause: { hand?: boolean; item?: number; kind?: string; words?: string[]; count?: number; event?: string; [own: string]: any }; changed: string[]; 'started_by.name': string | null;
 }
 export interface Work { runs_by_itself: boolean; ticked_at: string | null; due: number; later: number; gave_up: number; kinds: { what: string; count: number; due: number; next_at: string; ran_at: string | null }[] }
 export interface Stuck { id: number; kind: string; what: string; about: string; error: string; tries: number; failed_at: string; clash?: { field: string; plural: string; value: string; records: { id: number; object: string; name: string }[] } }
@@ -120,12 +112,11 @@ export interface ImportRun {
   is_dry_run: boolean; has_flows_on: boolean; received_bytes: number; total_bytes: number; error?: string; started_at: string; finished_at: string | null;
   is_reading?: boolean; is_undoing?: boolean; undo_until?: string; progress?: ImportTally; line?: string;
   phase?: 'records' | 'links' | 'files' | 'setup'; is_tried?: boolean; stuck_job?: number; failed_in?: 'receiving' | 'loading' | 'checking';
-  undo?: { removed: number; items: number; files: number; kept: number; line: string; kept_line?: string; stayed?: { object: string; record_id: number; name: string; why: 'changed' | 'pointed at' }[];
+  undo?: { removed: number; items: number; files: number; kept: number; line: string; kept_line?: string; stayed?: { object: string; record_id: number; name: string; why: string }[];
     undone_at?: string; restored?: number; touched?: number; made?: Made[]; setup?: number };
   pulled?: { object: string; label?: string; to?: string; fetched: number; total: number | null; is_done: boolean }[]; waiting?: string; since_at?: string; has_token?: boolean; is_key_refused?: boolean;
   is_pull?: boolean; from?: string;
 }
-export type Vendor = 'salesforce' | 'hubspot' | 'zendesk';
 export interface Credentials { address?: string; client_id?: string; secret?: string; email?: string; token?: string }
 export interface Match { source_object: string; source_id: string; name: string; record_id: number; record_name: string; from: string; why: 'id' | 'domain' | 'name'; field?: string; is_same: boolean | null }
 export interface FieldMap { source: string; to: string; make?: boolean; values?: Record<string, string>; type?: string; label?: string; seen?: string[]; problem?: string; note?: string; adds?: string[]; no_match?: boolean; missing?: string[];
@@ -186,13 +177,6 @@ export class SetupApi {
   saveSections(object: string, sections: Section[]) { return this.changed(firstValueFrom(this.http.put(`/api/setup/sections/${object}`, { sections }))); }
   removed() { return firstValueFrom(this.http.get<Waiting[]>('/api/setup/removed')); }
 
-  routing() { return firstValueFrom(this.http.get<Routing>('/api/setup/routing')); }
-  saveSkillType(k: { id?: number; name: string; is_active?: boolean }) { return firstValueFrom(k.id ? this.http.patch<{ id: number }>(`/api/setup/skills/types/${k.id}`, k) : this.http.post<{ id: number }>('/api/setup/skills/types', k)); }
-  saveSkill(k: { id?: number; skill_type_id?: number; name: string; is_active?: boolean; people?: number[] }) { return firstValueFrom(k.id ? this.http.patch<{ id: number }>(`/api/setup/skills/${k.id}`, k) : this.http.post<{ id: number }>('/api/setup/skills', k)); }
-  setPersonRouting(person: number, r: { skills: number[]; most_open: number | null }) { return firstValueFrom(this.http.put(`/api/setup/people/${person}/routing`, r)); }
-  saveRoutingRule(r: RoutingRule) { return firstValueFrom(r.id ? this.http.patch<{ id: number }>(`/api/setup/routing/rules/${r.id}`, r) : this.http.post<{ id: number }>('/api/setup/routing/rules', r)); }
-  removeRoutingRule(id: number) { return firstValueFrom(this.http.delete(`/api/setup/routing/rules/${id}`)); }
-
   check(object: string, formula: string, gives = '', rule = false) { return firstValueFrom(this.http.post<Checked>('/api/setup/formula', { object, formula, gives, rule })); }
   saveRule(object: string, rule: { id?: number; name: string; criteria: string; message: string; field?: string; is_active?: boolean }) { return this.changed(firstValueFrom(this.http.post<{ id: number }>(`/api/setup/rules/${object}`, rule))); }
   removeRule(id: number) { return this.changed(firstValueFrom(this.http.delete(`/api/setup/rules/${id}`))); }
@@ -201,16 +185,10 @@ export class SetupApi {
   pipelines(object: string) { return firstValueFrom(this.http.get<SetupPipeline[]>(`/api/setup/pipelines/${object}`)); }
   savePipeline(p: Partial<SetupPipeline>) { return this.changed(firstValueFrom(this.http.put<{ id: number }>('/api/setup/pipelines', p))); }
 
-  erasing(object: string, id: number) { return firstValueFrom(this.http.get<{ person: Rec; goes: Record<string, number>; stays: Record<string, number>; kinds: Record<string, number> }>(`/api/records/${object}/${id}/erase`)); }
-  erase(object: string, id: number) { return this.changed(firstValueFrom(this.http.post<{ done: boolean }>(`/api/records/${object}/${id}/erase`, {}))); }
   company() { return firstValueFrom(this.http.get<Company>('/api/setup/company')); }
-  setLogo(image: Blob | null) { return firstValueFrom(image ? this.http.put<void>('/api/setup/company/logo', image) : this.http.delete<void>('/api/setup/company/logo')); }
   setCompany(c: Company) { return this.changed(firstValueFrom(this.http.put<Company>('/api/setup/company', c))); }
   storage() { return firstValueFrom(this.http.get<Storage>('/api/setup/storage')); }
   audit(before = 0) { return firstValueFrom(this.http.get<AuditLine[]>('/api/setup/audit', { params: before ? { before } : {} })); }
-  scoring() { return firstValueFrom(this.http.get<Scoring>('/api/setup/scoring')); }
-  saveScoring(rules: ScoreRule[], warm?: number, hot?: number) { return firstValueFrom(this.http.put('/api/setup/scoring', { rules, warm, hot })); }
-  spread(rules: ScoreRule[]) { return firstValueFrom(this.http.post<Spread>('/api/setup/scoring/spread', { rules })); }
   about() { return firstValueFrom(this.http.get<About>('/api/setup/about')); }
 
   flows() { return firstValueFrom(this.http.get<Flow[]>('/api/setup/flows')); }
@@ -242,13 +220,10 @@ export class SetupApi {
   makeKey(name: string, role: string) { return firstValueFrom(this.http.post<{ id: number; key: string; api: string }>('/api/setup/keys', { name, role })); }
   revokeKey(id: number) { return firstValueFrom(this.http.delete(`/api/setup/keys/${id}`)); }
   shown(code: string) { return firstValueFrom(this.http.post<{ secret: string; api: string }>(`/api/setup/shown/${code}`, {})); }
-  forms() { return firstValueFrom(this.http.get<WebForm[]>('/api/setup/forms')); }
   slackChannels() { return firstValueFrom(this.http.get<SlackChannel[]>('/api/setup/slack/channels')); }
   slackReading() { return firstValueFrom(this.http.get<SlackReading>('/api/setup/slack/reading')); }
   tieSlack(id: string, tie: { account_id: number } | { off: true } | { auto: true }) { return firstValueFrom(this.http.put<SlackRoom>(`/api/setup/slack/reading/${encodeURIComponent(id)}`, tie)); }
   slackAlerts(state: string, before = 0) { return firstValueFrom(this.http.get<AlertLog>('/api/setup/slack/alerts', { params: { ...(state ? { state } : {}), ...(before ? { before } : {}) } })); }
-  saveForm(f: WebForm) { return firstValueFrom(f.id ? this.http.patch<WebForm>(`/api/setup/forms/${f.id}`, f) : this.http.post<WebForm>('/api/setup/forms', f)); }
-  removeForm(id: number) { return firstValueFrom(this.http.delete(`/api/setup/forms/${id}`)); }
 
   imports() { return firstValueFrom(this.http.get<ImportRun[]>('/api/setup/imports')); }
   startImport(file_name: string, total_bytes: number) { return firstValueFrom(this.http.post<ImportRun>('/api/setup/imports', { file_name, total_bytes })); }
@@ -268,7 +243,7 @@ export class SetupApi {
   undoImport(id: number) { return firstValueFrom(this.http.post<ImportRun>(`/api/setup/imports/${id}/undo`, {})); }
   forgetImport(id: number) { return firstValueFrom(this.http.delete(`/api/setup/imports/${id}`)); }
   canPull() { return firstValueFrom(this.http.get<{ can_keep_keys: boolean }>('/api/setup/pulls')); }
-  startPull(from: Vendor, c: Credentials) { return firstValueFrom(this.http.post<ImportRun>('/api/setup/pulls', { from, ...c })); }
+  startPull(from: string, c: Credentials) { return firstValueFrom(this.http.post<ImportRun>('/api/setup/pulls', { from, ...c })); }
   pullAgain(id: number) { return firstValueFrom(this.http.post<ImportRun>(`/api/setup/imports/${id}/again`, {})); }
   finishImport(id: number) { return firstValueFrom(this.http.post<ImportRun>(`/api/setup/imports/${id}/finish`, {})); }
   matches(id: number) { return firstValueFrom(this.http.get<Match[]>(`/api/setup/imports/${id}/matches`)); }
@@ -313,31 +288,18 @@ export function bytes(n: number): string {
   return `${i ? (n < 10 ? n.toFixed(1) : Math.round(n)) : n} ${units[i]}`;
 }
 
+export const skipped = (d: { did?: string }) => /^Skipped/.test(d.did ?? '');
+
 export function runDots(r: Run): RunDot[] {
   const dots: RunDot[] = Array(r.step_count).fill('');
-  for (const d of r.steps) if (d.step >= 0 && d.step < dots.length) dots[d.step] = d.error ? 'bad' : d.did?.startsWith('Skipped') || d.held !== undefined ? 'skip' : 'ok';
+  for (const d of r.steps) if (d.step >= 0 && d.step < dots.length) dots[d.step] = d.error ? 'bad' : skipped(d) || d.held !== undefined ? 'skip' : 'ok';
   const at = r.steps.at(-1)?.step === r.next_step && !!r.steps.at(-1)?.waiting ? r.next_step : r.next_step - 1;
   if (r.state === 'waiting' && at >= 0) dots[at] = 'now';
   if (r.state === 'running' && r.next_step < dots.length) dots[r.next_step] = 'now';
   return dots;
 }
 
-export function banded(s: Spread, warm: number, hot: number) {
-  const sum = (from: number, to: number) => s.scores.reduce((n, [score, count]) => n + (score >= from && score < to ? count : 0), 0);
-  return { cold: sum(-Infinity, warm), warm: sum(warm, hot), hot: sum(hot, Infinity) };
-}
-
-export function columns(s: Spread, by: number, top: number): number[] {
-  const out: number[] = Array(Math.floor(top / by) + 1).fill(0);
-  for (const [score, count] of s.scores) out[Math.max(0, Math.min(out.length - 1, Math.floor(score / by)))] += count;
-  return out;
-}
-
 export function stepsSaid(can: boolean[]) {
   const verbs = [t('access.verb_see', 'see'), t('access.verb_create', 'create'), t('access.verb_change', 'change'), t('access.verb_delete', 'delete')];
   return can.every(Boolean) ? t('access.cell_all', 'everything') : can.some(Boolean) ? list(verbs.filter((_, i) => can[i])) : t('access.cell_none', 'nothing');
-}
-
-export function zoneName(zone: string): string {
-  return new Intl.DateTimeFormat('en-US', { timeZone: zone, timeZoneName: 'longGeneric' }).formatToParts().find(p => p.type === 'timeZoneName')!.value;
 }

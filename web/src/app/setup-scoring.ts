@@ -1,8 +1,9 @@
 import { Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
 import { Api, refusal } from './base/api';
-import { plural } from './base/format';
+import { plural } from './plural';
 import { Glyph, Info, Late, Share, Was } from './base/marks/marks';
-import { Checked, ScoreRule, SetupApi, Spread, banded, columns } from './base/setup/api';
+import { Checked, SetupApi } from './base/setup/api';
+import { CrmSetup, ScoreRule, Spread, banded, columns } from './crm/setup/api';
 import { Condition } from './base/flows/condition';
 import { Word, Words, condition } from './base/flows/words';
 import { insertable } from './base/setup/rules';
@@ -85,6 +86,7 @@ const by = 5;
 export class SetupScoring {
   private readonly api = inject(Api);
   private readonly setup = inject(SetupApi);
+  private readonly own = inject(CrmSetup);
   private readonly toasts = inject(Toasts);
   private readonly chart = viewChild<ElementRef<HTMLElement>>('chart');
   protected readonly did = did;
@@ -136,7 +138,7 @@ export class SetupScoring {
   protected async load() {
     this.failed.set('');
     try {
-      const s = await this.setup.scoring();
+      const s = await this.own.scoring();
       this.activities.set(s.activities);
       this.saved.set(s.rules);
       this.rules.set(structuredClone(s.rules));
@@ -145,7 +147,7 @@ export class SetupScoring {
       this.savedBands.set([s.warm, s.hot]);
       this.checks.set({});
       this.editing.set(-1);
-      const spread = await this.setup.spread(s.rules);
+      const spread = await this.own.spread(s.rules);
       this.before.set(spread);
       this.spread.set(spread);
     } catch (e) {
@@ -196,7 +198,7 @@ export class SetupScoring {
     setTimeout(async () => {
       if (n !== this.asked) return;
       const rules = this.named().map(r => (r.name && (r.activity !== null || r.criteria?.trim()) ? r : { ...r, name: r.name || '-', criteria: r.activity === null ? '1 = 2' : null }));
-      const got = await this.setup.spread(rules).catch(() => undefined);
+      const got = await this.own.spread(rules).catch(() => undefined);
       if (n !== this.asked) return;
       if (got) this.spread.set(got);
       this.reading.set(false);
@@ -240,7 +242,7 @@ export class SetupScoring {
 
   protected async save() {
     try {
-      await this.setup.saveScoring(this.named(), this.warm(), this.hot());
+      await this.own.saveScoring(this.named(), this.warm(), this.hot());
       await this.load();
       this.toasts.show('Saved. Every score is being worked out again');
     } catch (e) {

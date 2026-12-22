@@ -1,9 +1,10 @@
 import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { Api, Catalog, Field, Obj, Rec } from '../api';
-import { Face, Glyph, Hidden, Status, Tile } from '../marks/marks';
+import { Face, Glyph, Hidden, Phrase, Status, Tile } from '../marks/marks';
 import { ValueOf } from '../list/value';
 import { AccessSettings, FieldRef, SetupApi } from './api';
-import { parts, slot, t } from '../i18n';
+import { bold, parts, slot, t } from '../i18n';
+import { startOn } from './kind';
 
 export function refWords(refs: FieldRef[], here: string): string {
   const and = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
@@ -18,20 +19,20 @@ interface Line { key: string; label: string; of?: string; object: string; field:
   selector: 'app-see-as',
   imports: [Hidden, Tile, ValueOf],
   template: `
-    <div class="sa3" role="radiogroup" aria-label="See it as">
-      <span class="meta">See it as</span>
+    <div class="sa3" role="radiogroup" [attr.aria-label]="t('access.see_it', 'See it as')">
+      <span class="meta">{{ t('access.see_it', 'See it as') }}</span>
       @for (r of roles(); track r) {<button type="button" class="chip" role="radio" [attr.aria-checked]="role() === r" [class.on]="role() === r" (click)="role.set(role() === r ? '' : r)">{{ title(r) }}</button>}
     </div>
     @if (role()) {
-      <div class="sa3-p" role="region" aria-label="Preview">
+      <div class="sa3-p" role="region" [attr.aria-label]="t('access.preview', 'Preview')">
         @if (!shown()) {
-          <div role="status" aria-label="Loading"><span class="skel" style="width:50%"></span><span class="skel" style="width:80%"></span><span class="skel" style="width:70%"></span></div>
+          <div role="status" [attr.aria-label]="t('common.loading', 'Loading')"><span class="skel" style="width:50%"></span><span class="skel" style="width:80%"></span><span class="skel" style="width:70%"></span></div>
         } @else if (shown()!.closed) {
           <p class="meta">{{ t('access.cant_open', '{role} can’t open {plural, lower}', { role: title(role()), plural: object().plural_label }) }}</p>
         } @else if (!shown()!.name) {
           <p class="meta">{{ t('access.reaches_none_with', '{role} reaches no {plural, lower} with {field} yet', { role: title(role()), plural: object().plural_label, field: label() }) }}</p>
         } @else {
-          <p class="sa3-h"><app-tile [object]="object().name" size="xs" /><b>{{ shown()!.name }}</b><span class="meta">as {{ title(role()) }} is given it</span></p>
+          <p class="sa3-h"><app-tile [object]="object().name" size="xs" /><b>{{ shown()!.name }}</b><span class="meta">{{ t('access.given', 'as {role} is given it', { role: title(role()) }) }}</span></p>
           <ul class="sa3-l">
             @for (l of shown()!.lines; track l.key) {
               <li [class.soon]="l.soon"><span class="meta">@if (l.of) {{{ l.of }} · }{{ l.label }}</span>
@@ -104,14 +105,14 @@ export class SeeAs {
 
 @Component({
   selector: 'app-see-page',
-  imports: [Face, Glyph, Hidden, Status, Tile, ValueOf],
+  imports: [Face, Glyph, Hidden, Phrase, Status, Tile, ValueOf],
   template: `
-    <section class="seen" aria-label="Preview">
-      <p class="seen-h"><app-status tone="new">Preview</app-status>
-        @if (seen().me.name; as who) {<span class="seen-who" [title]="t('access.read_as', 'Read as {person}, with {role} alone', { person: who, role: title() })">@for (p of parts('access.seen_through', 'A record as {role} is given it, read by {person}', { role: slot('role'), person: slot('person') }); track $index) {@if (p.slot === 'role') {<b>{{ title() }}</b>} @else if (p.slot) {<span class="seen-p"><app-face [name]="who" size="sm" />{{ who }}</span>} @else {<span>{{ p.text }}</span>}}</span>}
-        @else {<span>A record as <b>{{ title() }}</b> is given it</span><span class="seen-who meta">{{ t('access.held_by_nobody', 'Nobody holds it yet') }}</span>}
-        <span class="grow"></span><button type="button" class="btn sm" (click)="left.emit()">Leave</button></p>
-      <div class="seen-o" role="tablist" aria-label="Which object">
+    <section class="seen" [attr.aria-label]="t('access.preview', 'Preview')">
+      <p class="seen-h"><app-status tone="new">{{ t('access.preview', 'Preview') }}</app-status>
+        @if (seen().me.name; as who) {<span class="seen-who" [title]="t('access.read_as', 'Read as {person}, with {role} alone', { person: who, role: title() })">@for (p of seenThrough(); track $index) {@if (p.slot === 'role') {<b>{{ title() }}</b>} @else if (p.slot) {<span class="seen-p"><app-face [name]="who" size="sm" />{{ who }}</span>} @else {<span>{{ p.text }}</span>}}</span>}
+        @else {<span><app-phrase [of]="parts('access.see_through', 'A record as {role} is given it', { role: bold(title()) })" /></span><span class="seen-who meta">{{ t('access.held_by_nobody', 'Nobody holds it yet') }}</span>}
+        <span class="grow"></span><button type="button" class="btn sm" (click)="left.emit()">{{ t('common.leave', 'Leave') }}</button></p>
+      <div class="seen-o" role="tablist" [attr.aria-label]="t('access.which', 'Which object')">
         @for (o of objects(); track o.name) {<button type="button" role="tab" class="chip" [class.on]="picked() === o.name" [attr.aria-selected]="picked() === o.name" (click)="pick(o.name)"><app-tile [object]="o.name" size="xs" />{{ o.plural_label }}</button>}
       </div>
       <div class="seen-whose" role="radiogroup" [attr.aria-label]="t('access.whose_record', 'Whose record')">
@@ -122,23 +123,23 @@ export class SeeAs {
         @if (!p.rec) {
           <p class="seen-none meta">@if (whose() !== 'other') {{{ t('access.reaches_none', '{role} reaches no {plural, lower} yet', { role: title(), plural: p.o.plural_label }) }}} @else if (p.exists) {{{ t('access.cant_open_others', '{role} can’t open a colleague’s {plural, lower}: they don’t see them at all, so they can’t change or delete them either.', { role: title(), plural: p.o.plural_label }) }}} @else {{{ t('access.no_others', 'No colleague has {plural, lower} yet.', { plural: p.o.plural_label }) }}}</p>
         } @else {
-          <article class="seen-pg" [attr.aria-label]="p.o.label + ' ' + p.rec['name'] + ' as ' + title() + ' sees it'">
+          <article class="seen-pg" [attr.aria-label]="t('access.seen_page', '{object} {name} as {role} sees it', { object: p.o.label, name: p.rec['name'], role: title() })">
             <header class="seen-hd"><app-tile [object]="p.o.name" /><h3>{{ p.rec['name'] }}</h3>@if (p.rec['owner_id.name']; as owner) {<span class="seen-owner">{{ t('access.owned_by', 'Owned by {person}', { person: owner }) }}</span>}<span class="grow"></span>
-              <span class="seen-acts">@if (p.rec['_may']?.change) {<span class="btn sm" aria-disabled="true"><app-i m="edit" [s]="16" />Edit</span>} @else {<span class="meta">Can’t change it</span>}
-              @if (p.rec['_may']?.delete) {<span class="btn sm quiet" aria-disabled="true">Delete</span>} @else {<span class="meta">{{ t('access.cant_delete', 'Can’t delete it') }}</span>}</span>
+              <span class="seen-acts">@if (p.rec['_may']?.change) {<span class="btn sm" aria-disabled="true"><app-i m="edit" [s]="16" />{{ t('common.edit', 'Edit') }}</span>} @else {<span class="meta">{{ t('access.cant_change', 'Can’t change it') }}</span>}
+              @if (p.rec['_may']?.delete) {<span class="btn sm quiet" aria-disabled="true">{{ t('common.delete', 'Delete') }}</span>} @else {<span class="meta">{{ t('access.cant_delete', 'Can’t delete it') }}</span>}</span>
             </header>
             @for (s of p.sections; track s.label) {
               <h4>{{ s.label }}</h4>
               <dl class="seen-f">
                 @for (f of s.fields; track f.name) {
-                  <div [class.gone]="p.as.hidden.includes(f.name)"><dt>{{ f.label }}</dt><dd>@if (p.as.hidden.includes(f.name)) {<span class="seen-hid"><app-hidden />{{ t('access.hidden_none', '{role} sees nothing of it, not even its name', { role: title() }) }}</span>} @else {<app-value [object]="p.o.name" [field]="f" [rec]="p.rec" [long]="true" [plain]="true" />@if (p.as.read_only.includes(f.name) && p.rec['_may']?.change) {<span class="meta"> read-only</span>}}</dd></div>
+                  <div [class.gone]="p.as.hidden.includes(f.name)"><dt>{{ f.label }}</dt><dd>@if (p.as.hidden.includes(f.name)) {<span class="seen-hid"><app-hidden />{{ t('access.hidden_none', '{role} sees nothing of it, not even its name', { role: title() }) }}</span>} @else {<app-value [object]="p.o.name" [field]="f" [rec]="p.rec" [long]="true" [plain]="true" />@if (p.as.read_only.includes(f.name) && p.rec['_may']?.change) {<span class="meta"> {{ t('access.read_only', 'read-only') }}</span>}}</dd></div>
                 }
               </dl>
             }
           </article>
         }
       } @else {
-        <div class="seen-pg" role="status" aria-label="Reading a record as this role"><span class="skel" style="width:40%;height:24px"></span>@for (r of [0, 1, 2, 3]; track r) {<span class="skel" [style.width.%]="30 + r * 12"></span>}</div>
+        <div class="seen-pg" role="status" [attr.aria-label]="t('access.reading', 'Reading a record as this role')"><span class="skel" style="width:40%;height:24px"></span>@for (r of [0, 1, 2, 3]; track r) {<span class="skel" [style.width.%]="30 + r * 12"></span>}</div>
       }
     </section>
   `,
@@ -153,7 +154,8 @@ export class SeePage {
   protected readonly picked = signal('');
   protected readonly t = t;
   protected readonly parts = parts;
-  protected readonly slot = slot;
+  protected seenThrough() { return parts('access.seen_through', 'A record as {role} is given it, read by {person}', { role: slot('role'), person: slot('person') }); }
+  protected readonly bold = bold;
   protected readonly page = signal<{ o: Obj; as: Obj; sections: { label: string; fields: Field[] }[]; rec?: Rec; exists?: boolean } | undefined>(undefined);
   protected readonly whose = signal<'' | 'own' | 'other'>('');
   protected readonly objects = computed(() => this.seen().objects.filter(o => o.kind === 'record' && this.api.object(o.name)?.sections?.length));
@@ -164,7 +166,7 @@ export class SeePage {
     effect(() => {
       const objects = this.objects();
       this.auto = true;
-      untracked(() => this.picked.set((objects.find(o => o.name === 'opportunity') ?? objects[0])?.name ?? ''));
+      untracked(() => this.picked.set(startOn('see', objects)?.name ?? ''));
     });
     effect(() => {
       const name = this.picked(), role = this.role(), whose = this.whose();
@@ -186,7 +188,7 @@ export class SeePage {
     const exists = !rec && whose === 'other' && (await this.setup.recordsAs('', name, { limit: '1', fields: 'name', filter: owner })).records.length > 0;
     const shown = rec ? sections.map(s => ({ ...s, fields: s.fields.filter(f => as.hidden.includes(f.name) || (rec[f.name] != null && rec[f.name] !== '' && rec[f.name] !== false)) })).filter(s => s.fields.length) : sections;
     if (this.picked() !== name || this.role() !== role || this.whose() !== whose) return;
-    const next = this.objects().filter(x => x.name !== 'opportunity').find((_, i, all) => i > all.findIndex(y => y.name === name));
+    const next = this.objects().filter(x => x !== startOn('see', this.objects())).find((_, i, all) => i > all.findIndex(y => y.name === name));
     if (!rec && this.auto && !whose && next) return this.picked.set(next.name);
     this.auto = false;
     this.page.set({ o, as, sections: shown, rec, exists });

@@ -17,7 +17,7 @@ export const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1
 export const today = (on = 0) => { const d = wall(); return isoDay(new Date(d.getFullYear(), d.getMonth(), d.getDate() + on)); };
 
 const made = new Map<string, any>();
-function inLang<T>(name: string, make: (l: string) => T): T {
+export function inLang<T>(name: string, make: (l: string) => T): T {
   const l = lang(), k = l + name;
   if (!made.has(k)) made.set(k, make(l));
   return made.get(k);
@@ -28,7 +28,7 @@ const weekdayLong = () => inLang('weekdayLong', l => new Intl.DateTimeFormat(l, 
 const hourOnly = () => inLang('hourOnly', l => new Intl.DateTimeFormat(l, { hour: 'numeric' }));
 const monthDay = () => inLang('monthDay', l => new Intl.DateTimeFormat(l, { month: 'short', day: 'numeric' }));
 const full = () => inLang('full', l => new Intl.DateTimeFormat(l, { month: 'short', day: 'numeric', year: 'numeric' }));
-const relative = () => inLang('relative', l => new Intl.RelativeTimeFormat(l, { numeric: 'auto' }));
+export const relative = () => inLang('relative', l => new Intl.RelativeTimeFormat(l, { numeric: 'auto' }));
 const capital = (s: string) => s.charAt(0).toLocaleUpperCase(lang()) + s.slice(1);
 
 export function when(v: string | null | undefined, now = wall()): string {
@@ -58,33 +58,6 @@ export function instant(at: Date): string {
 export const called = (name: unknown) => (/^\d+$/.test(String(name)) ? '#' + String(name).replace(/^0+(?=\d)/, '') : String(name ?? ''));
 
 export const dayIn = (v: string, now = wall()) => (toDate(v).getFullYear() === now.getFullYear() ? monthDay() : full()).format(toDate(v));
-
-const monthWords = () => inLang('months', l => {
-  const out = new Map<string, number>();
-  for (const loc of new Set(['en', l])) for (const month of ['short', 'long'] as const) {
-    const f = new Intl.DateTimeFormat(loc, { month });
-    for (let m = 0; m < 12; m++) out.set(f.format(new Date(2026, m, 1)).toLocaleLowerCase(loc).replace(/\.$/, ''), m + 1);
-  }
-  return out;
-});
-const dayFirst = () => inLang('dayFirst', l => new Intl.DateTimeFormat(l).formatToParts(new Date(2026, 11, 6)).find(p => p.type === 'day' || p.type === 'month')!.type === 'day');
-
-export function dayOf(text: string, now = wall()): string | null | undefined {
-  const t = text.trim().toLocaleLowerCase(lang()).replace(/,/g, ' ').replace(/\s+/g, ' ');
-  if (!t) return null;
-  const shift = [-1, 0, 1].find(n => t === relative().format(n, 'day').toLocaleLowerCase(lang()) || t === ['yesterday', 'today', 'tomorrow'][n + 1]);
-  if (shift !== undefined) return isoDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() + shift));
-  const month = (w: string) => monthWords().get(w) ?? [...monthWords()].find(([k]) => k.length >= 3 && k.startsWith(w.slice(0, 3)))?.[1] ?? 0;
-  let x: RegExpExecArray | null, y = now.getFullYear(), m = 0, d = 0;
-  if ((x = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(t))) [y, m, d] = [+x[1], +x[2], +x[3]];
-  else if ((x = /^(\d{1,2})[/.](\d{1,2})(?:[/.](\d{2}|\d{4}))?$/.exec(t))) [m, d, y] = dayFirst() ? [+x[2], +x[1], x[3] ? +x[3] : y] : [+x[1], +x[2], x[3] ? +x[3] : y];
-  else if ((x = /^(\p{L}{3,})\.? (\d{1,2})(?: (\d{4}))?$/u.exec(t))) [m, d, y] = [month(x[1]), +x[2], x[3] ? +x[3] : y];
-  else if ((x = /^(\d{1,2})\.? (\p{L}{3,})\.?(?: (\d{4}))?$/u.exec(t))) [d, m, y] = [+x[1], month(x[2]), x[3] ? +x[3] : y];
-  else return undefined;
-  if (y < 100) y += 2000;
-  const at = new Date(y, m - 1, d);
-  return m >= 1 && at.getMonth() === m - 1 && at.getDate() === d ? isoDay(at) : undefined;
-}
 
 export function since(v: string, now = wall()) {
   const n = daysTo(v, now);
@@ -119,9 +92,8 @@ export const age = (v: string, now = wall()) => (daysTo(v, now) < 0 ? unit('day'
 export const quietDays = (v: string, now = wall()) => Math.max(0, -daysTo(v, now));
 export const stalled = (v: string | null | undefined, days = 14) => !!v && quietDays(v) > days;
 
-const monthShort = new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' });
-const monthLong = new Intl.DateTimeFormat('en-US', { month: 'long', timeZone: 'UTC' });
-export const monthName = (m: number, long = false) => (long ? monthLong : monthShort).format(new Date(Date.UTC(2000, m - 1, 1)));
+export const weekdayLetter = (d: number) => inLang('weekdayLetter', l => new Intl.DateTimeFormat(l, { weekday: 'narrow' })).format(new Date(2023, 0, 1 + d)) as string;
+export const monthName = (m: number, long = false) => inLang('monthName' + long, l => new Intl.DateTimeFormat(l, { month: long ? 'long' : 'short' })).format(new Date(2000, m - 1, 1)) as string;
 export const quarterStart = (d: Date, fiscal: number) => new Date(d.getFullYear(), d.getMonth() - ((d.getMonth() + 13 - fiscal) % 3), 1);
 
 export function money(minor: number, currency = 'USD', digits = 2, exact = false): string {
@@ -146,7 +118,6 @@ export const list = (items: string[]) => inLang('list', l => new Intl.ListFormat
 export const collate = (a: string, b: string) => inLang('collate', l => new Intl.Collator(l, { numeric: true, sensitivity: 'base' })).compare(a, b);
 export const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').replace(/ł/g, 'l').replace(/Ł/g, 'L').toLocaleLowerCase(lang());
 export const weekStarts = (company?: number) => company ?? inLang('week', l => ((new Intl.Locale(l) as any).getWeekInfo?.() ?? (new Intl.Locale(l) as any).weekInfo)?.firstDay ?? 1);
-export const plural = (n: number, one: string, many = one + 's') => `${num(n)} ${n === 1 ? one : many}`;
 export const brief = (name: unknown) => { const n = String(name ?? ''); return n.length > 28 ? n.slice(0, 27).trimEnd() + '…' : n; };
 export const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 export const first = (name: string) => (/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(name) ? name.trim() : name.trim().split(/\s+/)[0] ?? '');

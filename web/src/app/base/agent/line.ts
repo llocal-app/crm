@@ -1,41 +1,32 @@
 import { Component, Service, inject, input, signal } from '@angular/core';
 import { refusal } from '../api';
-import { Glyph, Meaning } from '../marks/marks';
+import { Glyph } from '../marks/marks';
 import { t } from '../i18n';
-import { systemName } from '../../mail-api';
-import { AgentSetup, AgentStep, SetupApi } from '../setup/api';
-import { vendorName } from '../import/track';
+import type { Said } from '../manifest';
+import type { Meaning } from '../marks/marks-shell';
+import { partOf } from '../parts';
+import { AgentSetup, SetupApi } from '../setup/api';
 import { Toasts } from '../../ui';
-import { prospectLine } from '../../prospecting-api';
 
-export type Line = 'all' | AgentStep['key'] | 'google' | 'microsoft' | 'slack' | 'teams' | 'salesforce' | 'hubspot' | 'zendesk' | 'sheet' | 'enrich' | 'prospect' | 'rebuild';
-
-const connects: Partial<Record<Line, string>> = { google: 'crm-connect-google', microsoft: 'crm-connect-microsoft', slack: 'crm-connect-slack', zoom: 'crm-connect-zoom', teams: 'crm-connect-microsoft' };
-const moves: Partial<Record<Line, string>> = { salesforce: 'crm-migrate-salesforce', hubspot: 'crm-migrate-hubspot', zendesk: 'crm-migrate-zendesk' };
-
-export function line(of: Line, a: AgentSetup): string {
-  const crm = a.address, skills = a.skills, skill = (name: string) => `${skills}/${name}`;
-  if (connects[of]) return t('agent.line.connect', 'Use the skill at {skill} to connect {system} to the CRM at {crm}.', { skill: skill(connects[of]!), system: systemName(of), crm });
-  if (moves[of]) return t('agent.line.move', 'Use the skill at {skill} to move us from {system} into the CRM at {crm}.', { skill: skill(moves[of]!), system: vendorName(of)!, crm });
-  switch (of) {
-    case 'data': return t('agent.line.data', 'Use the skills at {skills} to move our records into the CRM at {crm}. Ask me where they are now.', { skills, crm });
-    case 'mail': return t('agent.line.mail', 'Use the skill crm-connect-google or crm-connect-microsoft at {skills} to connect our email and calendar to the CRM at {crm}. Ask me which we use.', { skills, crm });
-    case 'chat': return t('agent.line.chat', 'Use the skill crm-connect-slack, or crm-connect-microsoft for Teams, at {skills} to connect our team chat to the CRM at {crm}. Ask me which we use.', { skills, crm });
-    case 'team': return t('agent.line.team', 'Use the skill at {skill} to invite our team to the CRM at {crm}, each with their role.', { skill: skill('crm-agent-setup'), crm });
-    case 'sheet': return t('agent.line.sheet', 'Use the skill at {skill} to bring a spreadsheet into the CRM at {crm}.', { skill: skill('crm-import-spreadsheet'), crm });
-    case 'prospect': return prospectLine(crm, skills);
-    case 'rebuild': return t('agent.line.rebuild', 'Use the skill at {skill} to rebuild in the CRM at {crm} what our old system did that didn’t move as records: its workflows, sequences, templates, forms, reports and dashboards.', { skill: skill('crm-rebuild-automations'), crm });
-    case 'enrich': return t('agent.line.enrich', 'Use the skill at {skill} to fill in the empty company fields of our accounts and leads in the CRM at {crm}, from public pages.', { skill: skill('crm-enrich-companies'), crm });
-    default: return t('agent.line.all', 'Use the skills at {skills} to set up the CRM at {crm}. Start with crm-agent-setup.', { skills, crm });
-  }
+declare module '../parts' {
+  interface Places { agent: AgentKind }
 }
 
-export const stepGlyph: Record<AgentStep['key'], Meaning> = { data: 'records', mail: 'mail', chat: 'chat', zoom: 'meeting', team: 'people' };
-export const stepName = (key: AgentStep['key']) =>
-  ({ data: t('agent.step.data', 'Bring your data'), mail: t('agent.step.mail', 'Email and calendar'), chat: t('agent.step.chat', 'Slack or Teams'),
-    zoom: t('agent.step.zoom', 'Zoom'), team: t('agent.step.team', 'Invite your team') })[key];
-export const doneBy = (by = '') =>
-  by === 'spreadsheet' ? t('move.from.sheet', 'The spreadsheet') : (vendorName(by) ?? (connects[by as Line] ? systemName(by) : t('move.from.file', 'The file')));
+export interface At { crm: string; skills: string; skill: (name: string) => string }
+export interface AgentKind {
+  first: string;
+  steps: Record<string, { glyph: Meaning; name: Said; link: string; query?: Record<string, string>; keyless?: boolean }>;
+  lines: Record<string, (at: At) => string>;
+  by: (source: string) => string | undefined;
+  jobs: { line: string; glyph: Meaning; title: Said; info: Said; what: Said; page: { link: string; glyph?: Meaning; name: Said } }[];
+}
+export const own = () => partOf('agent', '*')!;
+
+export function line(of: string, a: AgentSetup): string {
+  const at: At = { crm: a.address, skills: a.skills, skill: name => `${a.skills}/${name}` };
+  return own().lines[of]?.(at) ?? t('agent.line.all', 'Use the skills at {skills} to set up the {app} at {crm}. Start with {skill}.', { skills: at.skills, crm: at.crm, skill: own().first });
+}
+export const pieces = (text: string) => text.match(/[^@/.:]*[@/.:]?/g)!.filter(Boolean);
 
 @Service()
 export class Agent {
@@ -55,7 +46,7 @@ export class Agent {
   template: `<button type="button" class="btn sm" [class.quiet]="quiet()" [disabled]="disabled() || !agent.got()" (click)="copy()"><app-i m="agent" [s]="16" />{{ t('agent.copy', 'Copy for your agent') }}</button>`,
 })
 export class AgentLine {
-  readonly for = input.required<Line>();
+  readonly for = input.required<string>();
   readonly disabled = input(false);
   readonly quiet = input(true);
   protected readonly agent = inject(Agent);

@@ -1,7 +1,8 @@
 import { Component, ViewEncapsulation, computed, effect, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { Api, Rec, refusal } from './base/api';
-import { plural, when } from './base/format';
+import { when } from './base/format';
+import { plural } from './plural';
 import { Count, Glyph, Share, Status } from './base/marks/marks';
 import { Shell } from './base/shell/shell';
 import { State } from './base/marks/state';

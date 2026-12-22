@@ -1,0 +1,38 @@
+import { Injector, Service, computed, inject, runInInjectionContext, signal } from '@angular/core';
+import { Api } from '../api';
+import { t } from '../i18n';
+import { AccessSettings, SetupApi, Webhook } from '../setup/api';
+import { Channels, Choice, own, ownStep, ownTrigger } from './kinds';
+import { Names, slackName } from './words';
+
+export interface Picks extends Partial<Channels> { access?: AccessSettings; webhooks: Webhook[]; own: Record<string, Choice[]> }
+
+@Service()
+export class FlowPicks {
+  private readonly api = inject(Api);
+  private readonly setup = inject(SetupApi);
+  private readonly injector = inject(Injector);
+  readonly picks = signal<Picks>({ webhooks: [], own: {} });
+  readonly names = computed<Names>(() => {
+    const p = this.picks(), a = p.access;
+    return {
+      user: id => a?.people.find(x => x.id === id)?.name ?? this.api.people().get(id) ?? (a ? t('audit.someone', 'Someone gone') : t('flow.someone', 'someone')),
+      team: id => a?.teams.find(x => x.id === id)?.name ?? (a ? t('flow.gone_team', 'A team that is gone') : t('flow.a_team', 'a team')),
+      role: name => a?.roles.find(x => x.name === name)?.title ?? name,
+      webhook: id => p.webhooks.find(x => x.id === id)?.name ?? t('flow.an_address', 'an address'),
+      own: kind => id => p.own[kind]?.find(x => x.id === id)?.name ?? (ownStep(kind) ?? ownTrigger(kind))!.one(),
+      teams: id => p.teamsChannels?.find(x => x.id === id)?.name ?? t('flow.a_teams_channel', 'a Teams channel'),
+      slack: (id, named) => slackName(p.slackChannels, id, named),
+    };
+  });
+
+  load() {
+    const got = (more: Partial<Picks>) => this.picks.update(p => ({ ...p, ...more })), none = () => {};
+    this.setup.access().then(access => got({ access }), none);
+    this.setup.webhooks().then(webhooks => got({ webhooks }), none);
+    runInInjectionContext(this.injector, () => {
+      for (const [name, its] of [...Object.entries(own().steps), ...Object.entries(own().triggers)]) its.load?.().then(all => got({ own: { ...this.picks().own, [name]: all } }), none);
+      own().channels?.().then(got, none);
+    });
+  }
+}

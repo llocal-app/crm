@@ -2,6 +2,13 @@ import { HttpClient } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { Field, Obj, Rec } from '../api';
+import { t } from '../i18n';
+import { Said, app } from '../manifest';
+import { partOf } from '../parts';
+
+declare module '../parts' {
+  interface Places { same: SameKind }
+}
 
 export type How = 'email' | 'phone' | 'domain' | 'name' | 'company' | 'exact';
 export type Does = 'merge' | 'ask' | 'warn' | 'block';
@@ -26,20 +33,30 @@ export interface MergeLine {
 export interface Unmerged { moved_back: number; not_moved_back: number; threads_moved_back: number; survivor_unchanged_since: boolean }
 export interface SameFigures { waiting: number; merged_by_people: number; merged_by_rules: number; kept_apart: number; month_started_at: string }
 
-export const hows: Record<How, { types: string[]; says: string }> = {
-  email: { types: ['email', 'text'], says: 'is the same address' },
-  phone: { types: ['phone', 'text'], says: 'is the same number' },
-  domain: { types: ['url', 'email', 'text'], says: 'is at the same domain' },
-  name: { types: ['text', 'formula'], says: 'is the same name' },
-  company: { types: ['text', 'formula'], says: 'is the same company name' },
-  exact: { types: ['text', 'email', 'phone', 'url', 'picklist', 'lookup', 'number', 'date', 'auto_number'], says: 'is the same' },
+export interface SameKind {
+  shown: string[];
+  company: Record<string, string>;
+  work: Said;
+  workIn: Said;
+  merges: { on: string[]; tip: Said; only: Said; why: Said };
+}
+export const own = () => partOf('same', '*')!;
+export const ready = () => app.parts['same']?.();
+
+export const hows: Record<How, { types: string[]; says: Said }> = {
+  email: { types: ['email', 'text'], says: () => t('same.how_email', 'is the same address') },
+  phone: { types: ['phone', 'text'], says: () => t('same.how_phone', 'is the same number') },
+  domain: { types: ['url', 'email', 'text'], says: () => t('same.how_domain', 'is at the same domain') },
+  name: { types: ['text', 'formula'], says: () => t('same.how_name', 'is the same name') },
+  company: { types: ['text', 'formula'], says: () => t('same.how_company', 'is the same company name') },
+  exact: { types: ['text', 'email', 'phone', 'url', 'picklist', 'lookup', 'number', 'date', 'auto_number'], says: () => t('same.how_exact', 'is the same') },
 };
 
-export const does: { value: Does; glyph: 'merge' | 'ask' | 'warns' | 'blocks'; says: string; tip: string }[] = [
-  { value: 'merge', glyph: 'merge', says: 'Merges by itself', tip: 'The two become one at once, kept from the older. Only a lead’s or a contact’s address is sure enough. Undo stays for 30 days.' },
-  { value: 'ask', glyph: 'ask', says: 'Asks a person', tip: 'The pair waits in Duplicates for someone who may read both to say merge or not the same.' },
-  { value: 'warn', glyph: 'warns', says: 'Warns as they type', tip: 'Whoever types the second one is shown the first under the field, and may save anyway.' },
-  { value: 'block', glyph: 'blocks', says: 'Blocks the save', tip: 'The second one can’t be saved: the form says which record is already here.' },
+export const does: { value: Does; glyph: 'merge' | 'ask' | 'warns' | 'blocks'; says: Said; tip: Said }[] = [
+  { value: 'merge', glyph: 'merge', says: () => t('same.does_merge', 'Merges by itself'), tip: () => own().merges.tip() },
+  { value: 'ask', glyph: 'ask', says: () => t('same.does_ask', 'Asks a person'), tip: () => t('same.does_ask_tip', 'The pair waits in Duplicates for someone who may read both to say merge or not the same.') },
+  { value: 'warn', glyph: 'warns', says: () => t('same.does_warn', 'Warns as they type'), tip: () => t('same.does_warn_tip', 'Whoever types the second one is shown the first under the field, and may save anyway.') },
+  { value: 'block', glyph: 'blocks', says: () => t('same.does_block', 'Blocks the save'), tip: () => t('same.does_block_tip', 'The second one can’t be saved: the form says which record is already here.') },
 ];
 
 export const comparable = (o: Obj, f: Field, how: How) =>

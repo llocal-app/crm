@@ -4,7 +4,7 @@ import { Router, RouterLink } from '@angular/router';
 import { Api, Group, Obj, Pipeline, Query, Rec, Totals, refusal } from '../api';
 import { again } from '../again';
 import { Toasts } from '../../ui';
-import { daysTo, plural, quietDays } from '../format';
+import { daysTo, quietDays } from '../format';
 import { RecordForm } from '../form/form';
 import { Age, Count, Glyph, Hidden, StageMark } from '../marks/marks';
 import { Pop } from '../marks/pop';
@@ -51,7 +51,7 @@ interface Blocked { rec: Rec; was: Rec; from: Group; to: Group; lines: { field: 
                 <h2>{{ word(g) }}</h2>
                 <span class="bcol-n">
                   @let by = dropsOn(g) ? 1 : leaves(g) ? -1 : 0;
-                  <span class="meta" [class.pv]="by">{{ plural(g.count + by, object().label.toLowerCase(), object().plural_label.toLowerCase()) }}</span>@if (sumField(); as f) {@if (by || g.sums?.[f.name]) {<b [class.pv]="by">{{ api.short((g.sums?.[f.name] ?? 0) + by * (drag()?.rec?.[f.name] ?? 0)) }}</b>}}
+                  <span class="meta" [class.pv]="by">{{ t('table.count', '{n, plural, one {# {one, lower}} other {# {many, lower}}}', { n: g.count + by, one: object().label, many: object().plural_label }) }}</span>@if (sumField(); as f) {@if (by || g.sums?.[f.name]) {<b [class.pv]="by">{{ api.short((g.sums?.[f.name] ?? 0) + by * (drag()?.rec?.[f.name] ?? 0)) }}</b>}}
                 </span>
               </div>
               @if (dropsOn(g)) {<div class="slot" aria-hidden="true"></div>}
@@ -122,7 +122,6 @@ interface Blocked { rec: Rec; was: Rec; from: Group; to: Group; lines: { field: 
 export class Board {
   protected readonly t = t;
   readonly object = input.required<Obj>();
-  protected readonly plural = plural;
   readonly query = input.required<Query>();
   readonly group = input.required<string>();
   readonly pipeline = input<Pipeline>();

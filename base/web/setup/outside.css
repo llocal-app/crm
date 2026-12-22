@@ -5,7 +5,7 @@
 .ox-pic{display:inline-flex;align-items:center;gap:6px;color:var(--ink-mute);margin-bottom:var(--space-2)}
 .ox-pic>.i{color:var(--accent-ink)}
 .ox-node{display:inline-grid;place-items:center;width:40px;height:40px;border-radius:12px;background:var(--wash);color:var(--ink-soft)}
-.ox-node.crm{background:var(--accent-wash);color:var(--accent-ink)}
+.ox-node.us{background:var(--accent-wash);color:var(--accent-ink)}
 .ox-node.sm{width:32px;height:32px;border-radius:10px;flex:none}
 .ox-wire{display:block;width:28px;border-top:2px dashed var(--rule-strong)}
 

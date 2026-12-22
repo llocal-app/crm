@@ -1,5 +1,6 @@
 import { Component, ElementRef, ViewEncapsulation, computed, effect, input, output, signal, viewChild } from '@angular/core';
-import { dayIn, dayOf, today } from '../format';
+import { dayIn, today } from '../format';
+import { dayOf } from './typed-day';
 import { Glyph } from '../marks/marks';
 import { t } from '../i18n';
 

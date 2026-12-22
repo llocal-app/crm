@@ -6,11 +6,10 @@ import { Glyph, Late, Status } from '../marks/marks';
 import { t } from '../i18n';
 import { app } from '../manifest';
 import { ImportRun, SetupApi, bytes, send } from '../setup/api';
-import { MoveTrack, pulledKinds, stateOf, titleOf, trackOf, vendors } from './track';
+import { MoveTrack, pulledKinds, stateOf, titleOf, trackOf } from './track';
+import { own } from './vendors';
 import { AgentLine } from '../agent/line';
 import { SampleNote } from './sample-note';
-
-export { vendors } from './track';
 
 interface Kept { id: number; name: string; size: number }
 const keptKey = () => `${app.id}.import`;
@@ -28,10 +27,10 @@ const keptKey = () => `${app.id}.import`;
       <div class="mv-ways" [class.waits]="!!api.cat()?.sample" [attr.inert]="api.cat()?.sample ? '' : null">
         <section class="card" [attr.aria-label]="t('move.ways.pull', 'From another system')">
           <h2>{{ t('move.ways.pull', 'From another system') }}</h2>
-          <p class="meta">{{ t('move.ways.pull.what', 'The CRM pulls everything itself, with a key you make there. Each page says what comes across before it asks for one.') }}</p>
+          <p class="meta">{{ t('move.ways.pull.what', 'The {app} pulls everything itself, with a key you make there. Each page says what comes across before it asks for one.') }}</p>
           <ul class="pl-from" [attr.aria-label]="t('move.ways.where', 'Where from')">
-            @for (v of vendors; track v.id) {
-              <li><a [routerLink]="['/setup/import/from', v.id]" [attr.aria-label]="t('pull.title', 'From {name}', { name: v.name })"><b>{{ v.name }}</b><app-i m="go" [s]="16" /></a></li>
+            @for (v of vendors; track v[0]) {
+              <li><a [routerLink]="['/setup/import/from', v[0]]" [attr.aria-label]="t('pull.title', 'From {name}', { name: v[1].name() })"><b>{{ v[1].name() }}</b><app-i m="go" [s]="16" /></a></li>
             }
           </ul>
           <div class="mv-act"><app-agent-line for="data" /></div>
@@ -58,9 +57,9 @@ const keptKey = () => `${app.id}.import`;
             </div>
           } @else {
             <ul class="mv-takes">
-              <li><b>{{ t('move.takes.export', 'Salesforce’s Data Export') }}</b><span class="meta">{{ t('move.takes.export.what', 'the .zip of CSV files, as Salesforce makes it') }}</span></li>
+              @for (v of vendors; track v[0]) {@if (v[1].file; as f) {<li><b>{{ f.name() }}</b><span class="meta">{{ f.what() }}</span></li>}}
               <li><b>{{ t('move.takes.sheet', 'A spreadsheet') }}</b><span class="meta">{{ t('move.takes.sheet.what', 'CSV, or Excel with an object a sheet') }}</span></li>
-              <li><b>{{ t('move.takes.bundle', 'A bundle') }}</b><span class="meta">{{ t('move.takes.bundle.what', 'the .zip this CRM’s Export makes') }}</span></li>
+              <li><b>{{ t('move.takes.bundle', 'A bundle') }}</b><span class="meta">{{ t('move.takes.bundle.what', 'the .zip this {app}’s Export makes') }}</span></li>
             </ul>
             @if (refused()) {<app-late>{{ refused() }}</app-late>}
             <div class="mv-act">
@@ -105,7 +104,7 @@ export class SetupImport {
   protected readonly bytes = bytes;
   protected readonly when = when;
   protected readonly stateOf = stateOf;
-  protected readonly vendors = vendors;
+  protected readonly vendors = Object.entries(own().vendors);
   protected readonly titleOf = titleOf;
   protected readonly runs = signal<ImportRun[] | undefined>(undefined);
   protected readonly failed = signal('');

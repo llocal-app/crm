@@ -1,7 +1,7 @@
 import { Component, ElementRef, ViewEncapsulation, afterRenderEffect, computed, inject, input, output, signal } from '@angular/core';
 import { Api } from '../api';
-import { Answer, At, Cell, ChartKind, Key, ReportsApi, hundred, ringable, unadded, unfinished } from './api';
-import { monthName, num, plural, toDate } from '../format';
+import { Answer, At, Cell, ChartKind, Key, ReportsApi, counted, hundred, none, nouns, ringable, unadded, unfinished } from './api';
+import { monthName, num, pct, toDate } from '../format';
 import { Delta, Glyph, Late } from '../marks/marks';
 import { againstPace } from './pace';
 import { t } from '../i18n';
@@ -88,8 +88,8 @@ let pen: CanvasRenderingContext2D | undefined;
           <button type="button" class="ch-fig" [disabled]="!a.count" [attr.aria-label]="m.name + ': ' + say(m.total)" (click)="pick([], m.name, a.totals!)">
             @if (tone() === 'late' && m.total > 0) {<app-late>{{ reports.headline(a, figure()) }}</app-late>} @else {{{ reports.headline(a, figure()) }}}
           </button>
-          @if (target(); as t) {
-            <span class="meta">of {{ say(t, true) }}</span>
+          @if (target(); as aim) {
+            <span class="meta">{{ t('chart.of', 'of {target}', { target: say(aim, true) }) }}</span>
           } @else if (m.marks.length && m.marks.length <= 4) {
             <span class="ch-split">@for (k of m.marks; track $index) {<button type="button" (click)="pick(k.at, k.label, k.cell)"><b>{{ say(k.value) }}</b> {{ k.label }}</button>}</span>
           }
@@ -101,26 +101,26 @@ let pen: CanvasRenderingContext2D | undefined;
           @for (k of shown(); track $index) {
             <li>
               <button type="button" class="ch-row" [attr.aria-label]="k.label + ': ' + say(k.value) + ', ' + noun(k.cell.count)" (click)="pick(k.at, k.label, k.cell)" (pointermove)="hover($event, k.label, [{ label: m.name, value: avg(k.cell, say(k.value, true)) }, { label: nouns(), value: count(k.cell.count) }])">
-                <span class="ch-l" [class.nil]="k.label === 'None'">{{ k.label }}</span>
-                <svg class="ch-b" aria-hidden="true"><rect [attr.width]="pct(k.value, m.most)" height="100%" rx="4" [attr.fill]="k.color" /></svg>
+                <span class="ch-l" [class.nil]="k.label === none()">{{ k.label }}</span>
+                <svg class="ch-b" aria-hidden="true"><rect [attr.width]="part(k.value, m.most)" height="100%" rx="4" [attr.fill]="k.color" /></svg>
                 <b class="ch-v">{{ k.none ? '–' : say(k.value) }}</b>
                 @if (m.seconds) {<span class="ch-s">{{ k.second }}</span>}
               </button>
             </li>
           }
         </ul>
-        @if (m.marks.length > shown().length) {<button type="button" class="ch-more" (click)="all.set(true)">{{ m.marks.length - shown().length }} more<app-i m="opens" [s]="14" [b]="true" /></button>}
+        @if (m.marks.length > shown().length) {<button type="button" class="ch-more" (click)="all.set(true)">{{ t('chart.more', '{n, number} more', { n: m.marks.length - shown().length }) }}<app-i m="opens" [s]="14" [b]="true" /></button>}
       }
       @case ('funnel') {
         <ol class="ch-rows ch-funnel two">
           @for (f of steps(); track $index) {
             <li>
-              <button type="button" class="ch-row" [attr.aria-label]="f.mark.label + ': ' + say(f.reached) + ' reached it'" (click)="pick(f.mark.at, f.mark.label, f.mark.cell)"
-                (pointermove)="hover($event, f.mark.label, [{ label: 'Reached', value: say(f.reached, true) }])">
+              <button type="button" class="ch-row" [attr.aria-label]="t('chart.reached_it', '{stage}: {n} reached it', { stage: f.mark.label, n: say(f.reached) })" (click)="pick(f.mark.at, f.mark.label, f.mark.cell)"
+                (pointermove)="hover($event, f.mark.label, [{ label: t('chart.reached', 'Reached'), value: say(f.reached, true) }])">
                 <span class="ch-l">{{ f.mark.label }}</span>
-                <svg class="ch-b" aria-hidden="true"><rect [attr.x]="pct(steps()[0].reached - f.reached, steps()[0].reached * 2)" [attr.width]="pct(f.reached, steps()[0].reached)" height="100%" rx="4" [attr.fill]="f.mark.color" /></svg>
+                <svg class="ch-b" aria-hidden="true"><rect [attr.x]="part(steps()[0].reached - f.reached, steps()[0].reached * 2)" [attr.width]="part(f.reached, steps()[0].reached)" height="100%" rx="4" [attr.fill]="f.mark.color" /></svg>
                 <b class="ch-v">{{ say(f.reached) }}</b>
-                <span class="ch-s ch-conv" title="Of those that reached the stage before">@if (!$first) {<app-i m="then" [s]="12" [b]="true" />{{ share(f.reached, steps()[$index - 1].reached) }}}</span>
+                <span class="ch-s ch-conv" [title]="t('chart.of_before', 'Of those that reached the stage before')">@if (!$first) {<app-i m="then" [s]="12" [b]="true" />{{ share(f.reached, steps()[$index - 1].reached) }}}</span>
               </button>
             </li>
           }
@@ -136,7 +136,7 @@ let pen: CanvasRenderingContext2D | undefined;
               </li>
             } @else {
             <li class="ch-row">
-              <span class="ch-l" [class.nil]="k.label === 'None'">{{ k.label }}</span>
+              <span class="ch-l" [class.nil]="k.label === none()">{{ k.label }}</span>
               <svg class="ch-b" role="group" [attr.aria-label]="k.label">
                 @for (p of spread(k, rested() ? openMost() : m.most); track $index) {
                   <rect class="ch-p" tabindex="0" role="button" [attr.aria-label]="k.label + ', ' + p.part.label + ': ' + say(p.part.value)" [attr.x]="p.x + '%'" [attr.width]="p.w + '%'" height="100%" [attr.fill]="p.part.color"
@@ -149,13 +149,13 @@ let pen: CanvasRenderingContext2D | undefined;
             }
           }
         </ul>
-        @if (m.marks.length > shown().length) {<button type="button" class="ch-more" (click)="all.set(true)">{{ m.marks.length - shown().length }} more<app-i m="opens" [s]="14" [b]="true" /></button>}
+        @if (m.marks.length > shown().length) {<button type="button" class="ch-more" (click)="all.set(true)">{{ t('chart.more', '{n, number} more', { n: m.marks.length - shown().length }) }}<app-i m="opens" [s]="14" [b]="true" /></button>}
         <p class="ch-keys" aria-hidden="true">@for (s of m.legend; track $index) {<span><i [style.background]="s.color"></i>{{ s.label }}</span>}</p>
       }
       @case ('columns') {
         @let g = plot();
         <svg class="ch-plot" [attr.width]="g.w" [attr.height]="g.h" role="group" [attr.aria-label]="m.name">
-          @for (t of g.ticks; track t.y) {<line [attr.class]="$first ? 'ax' : 'gl'" [attr.x1]="g.left" [attr.x2]="g.w - g.right" [attr.y1]="t.y" [attr.y2]="t.y" /><text class="yt" [attr.x]="g.left - 8" [attr.y]="t.y + 4" text-anchor="end">{{ t.label }}</text>}
+          @for (k of g.ticks; track k.y) {<line [attr.class]="$first ? 'ax' : 'gl'" [attr.x1]="g.left" [attr.x2]="g.w - g.right" [attr.y1]="k.y" [attr.y2]="k.y" /><text class="yt" [attr.x]="g.left - 8" [attr.y]="k.y + 4" text-anchor="end">{{ k.label }}</text>}
           @for (c of g.columns; track $index) {
             @for (p of c.parts; track $index) {
               <rect class="ch-p" [class.ch-sofar]="c.mark.partial" [attr.stroke]="c.mark.partial ? p.part.color : null" tabindex="0" role="button" [attr.aria-label]="c.mark.label + ', ' + p.part.label + ': ' + say(p.part.value)" [attr.x]="c.x" [attr.y]="p.y" [attr.width]="c.w" [attr.height]="p.h" [attr.fill]="p.part.color"
@@ -171,7 +171,7 @@ let pen: CanvasRenderingContext2D | undefined;
       @case ('line') {
         @let g = plot();
         <svg class="ch-plot" [attr.width]="g.w" [attr.height]="g.h" role="group" [attr.aria-label]="m.name" (pointermove)="near($event)" (click)="pickNear($event)">
-          @for (t of g.ticks; track t.y) {<line [attr.class]="$first ? 'ax' : 'gl'" [attr.x1]="g.left" [attr.x2]="g.w - g.right" [attr.y1]="t.y" [attr.y2]="t.y" /><text class="yt" [attr.x]="g.left - 8" [attr.y]="t.y + 4" text-anchor="end">{{ t.label }}</text>}
+          @for (k of g.ticks; track k.y) {<line [attr.class]="$first ? 'ax' : 'gl'" [attr.x1]="g.left" [attr.x2]="g.w - g.right" [attr.y1]="k.y" [attr.y2]="k.y" /><text class="yt" [attr.x]="g.left - 8" [attr.y]="k.y + 4" text-anchor="end">{{ k.label }}</text>}
           @for (x of g.xs; track $index) {<text class="xt" [attr.x]="x.x" [attr.y]="g.h - 4" [attr.text-anchor]="x.anchor">{{ x.label }}</text>}
           @if (g.area) {<path class="ar" [attr.d]="g.area" />}
           @if (g.pace; as p) {<path class="pj" [attr.d]="p.d" /><text class="pjt" [attr.x]="p.x" [attr.y]="p.y" text-anchor="end">{{ paceSaid() }}</text>}
@@ -193,27 +193,27 @@ let pen: CanvasRenderingContext2D | undefined;
               <circle class="ch-p" tabindex="0" role="button" [attr.aria-label]="s.mark.label + ': ' + say(s.mark.value)" cx="60" cy="60" r="46" fill="none" stroke-width="16" [attr.stroke]="s.mark.color" [attr.stroke-dasharray]="s.dash" [attr.stroke-dashoffset]="s.offset"
                 transform="rotate(-90 60 60)" (click)="pick(s.mark.at, s.mark.label, s.mark.cell)" (keydown.enter)="pick(s.mark.at, s.mark.label, s.mark.cell)" (pointermove)="hover($event, s.mark.label, [{ label: m.name, value: say(s.mark.value, true) }, { label: nouns(), value: count(s.mark.cell.count) }])" />
             }
-            @if (good(); as g) {<text x="60" y="62" text-anchor="middle" class="ct">{{ g }}%</text><text x="60" y="76" text-anchor="middle" class="cn">{{ t('chart.good', 'good') }}</text>}
+            @if (good(); as g) {<text x="60" y="62" text-anchor="middle" class="ct">{{ portion(g) }}</text><text x="60" y="76" text-anchor="middle" class="cn">{{ t('chart.good', 'good') }}</text>}
             @else {<text x="60" y="64" text-anchor="middle" class="cn">{{ m.name }}</text>}
           </svg>
           <ul>
             @for (k of m.marks; track $index) {
-              <li><button type="button" class="ch-arc" (click)="pick(k.at, k.label, k.cell)">@if (k.tone === 'bad') {<app-i m="unhappy" [s]="14" />} @else {<i [style.background]="k.color"></i>}<span class="ch-l" [class.nil]="k.label === 'None'">{{ k.label }}</span><b>{{ say(k.value) }}</b><span class="meta">{{ shares()[$index] }}%</span></button></li>
+              <li><button type="button" class="ch-arc" (click)="pick(k.at, k.label, k.cell)">@if (k.tone === 'bad') {<app-i m="unhappy" [s]="14" />} @else {<i [style.background]="k.color"></i>}<span class="ch-l" [class.nil]="k.label === none()">{{ k.label }}</span><b>{{ say(k.value) }}</b><span class="meta">{{ portion(shares()[$index]) }}</span></button></li>
             }
           </ul>
         </div>
       }
     }
     @if (delta(); as d) {<p class="ch-delta"><app-delta [tone]="d.tone">{{ d.text }}</app-delta></p>}
-    @if (tip(); as t) {
-      <div class="ch-tip" role="tooltip" [style.left.px]="t.x" [style.top.px]="t.y"><b>{{ t.title }}</b>@for (l of t.lines; track $index) {<span>@if (l.color) {<i [style.background]="l.color"></i>}{{ l.label }}<em>{{ l.value }}</em></span>}</div>
+    @if (tip(); as p) {
+      <div class="ch-tip" role="tooltip" [style.left.px]="p.x" [style.top.px]="p.y"><b>{{ p.title }}</b>@for (l of p.lines; track $index) {<span>@if (l.color) {<i [style.background]="l.color"></i>}{{ l.label }}<em>{{ l.value }}</em></span>}</div>
     }
     <div class="sr-only"><table>
       <caption>{{ m.name }}</caption>
-      <thead><tr><th scope="col">{{ a.levels[0]?.label ?? '' }}</th>@for (s of m.series; track $index) {<th scope="col">{{ s.label }}</th>}<th scope="col">{{ m.series.length ? 'Total' : m.name }}</th></tr></thead>
+      <thead><tr><th scope="col">{{ a.levels[0]?.label ?? '' }}</th>@for (s of m.series; track $index) {<th scope="col">{{ s.label }}</th>}<th scope="col">{{ m.series.length ? t('chart.total', 'Total') : m.name }}</th></tr></thead>
       <tbody>
         @for (k of m.marks; track $index) {<tr><th scope="row">{{ k.label }}</th>@for (p of padded(k, m.series); track $index) {<td>{{ p ? say(p.value, true) : '' }}</td>}<td>{{ k.none ? '–' : say(upTo($index), true) }}</td></tr>}
-        @if (!m.marks.length) {<tr><th scope="row">All</th><td>{{ say(m.total, true) }}</td></tr>}
+        @if (!m.marks.length) {<tr><th scope="row">{{ t('chart.all', 'All') }}</th><td>{{ say(m.total, true) }}</td></tr>}
       </tbody>
     </table></div>
   `,
@@ -249,12 +249,12 @@ export class Chart {
     const v = cell.values[this.figure()];
     return this.answer().values.length ? (typeof v === 'number' ? v : 0) : cell.count;
   }
-  private none(cell: Cell): boolean { return !!this.answer().values.length && typeof cell.values[this.figure()] !== 'number'; }
+  private missing(cell: Cell): boolean { return !!this.answer().values.length && typeof cell.values[this.figure()] !== 'number'; }
   private readonly figureKind = computed(() => this.answer().values[this.figure()]?.kind ?? 'number');
   protected say(v: number, full = false) { return this.reports.figure(v, this.figureKind(), full); }
-  protected noun(n: number) { return plural(n, this.answer().noun[0], this.answer().noun[1]); }
+  protected noun(n: number) { return counted(n, this.answer().noun); }
   protected avg(c: Cell, said: string) { const n = c.of?.[this.figure()]; return n == null ? said : t('chart.avg_of', '{figure}, average of {n, number}', { figure: said, n }); }
-  protected nouns() { const n = this.answer().noun[1]; return n.charAt(0).toUpperCase() + n.slice(1); }
+  protected nouns() { return nouns(this.answer()); }
   protected count(n: number) { return num(n); }
   protected readonly apart = computed(() => unadded(this.answer(), this.figure()));
   protected paceSaid() { return t('chart.pace_line', 'quota pace'); }
@@ -263,24 +263,27 @@ export class Chart {
     if (this.running()) return t('chart.figure_today', '{figure, lower} by today', { figure: a.values[this.figure()]?.label ?? a.noun[1] });
     return t('chart.stretch_so_far', '{by, select, day {today so far} week {this week so far} month {this month so far} quarter {this quarter so far} year {this year so far} other {so far}}', { by: a.levels[0]?.by ?? '' });
   }
-  protected sofar() { return t('chart.soFar', 'so far'); }
+  protected sofar() { return t('chart.so_far', 'so far'); }
   private wide(said: string) {
     pen ??= document.createElement('canvas').getContext('2d')!;
     pen.font = `500 12px ${getComputedStyle(this.host.nativeElement).fontFamily}`;
     return pen.measureText(said).width;
   }
-  protected wonShort(won: number) { return t('chart.wonShort', '{won} so far', { won: this.say(won) }); }
-  protected wonSoFar(won: number) { return t('chart.wonSoFar', '{won} won so far', { won: this.say(won) }); }
+  protected wonShort(won: number) { return t('chart.won_short', '{won} so far', { won: this.say(won) }); }
+  protected wonSoFar(won: number) { return t('chart.won_so_far', '{won} won so far', { won: this.say(won) }); }
   protected readonly shares = computed(() => hundred(this.model().marks.map(k => k.value)));
   protected readonly good = computed(() => { const i = this.model().marks.findIndex(k => k.tone === 'good'); return i < 0 ? undefined : this.shares()[i]; });
   protected readonly t = t;
-  protected pct(v: number, of: number) { return `${of > 0 ? Math.max(0, Math.min(100, (v / of) * 100)) : 0}%`; }
-  protected share(v: number, of: number) { return of > 0 ? `${Math.round((v / of) * 100)}%` : ''; }
+  protected part(v: number, of: number) { return `${of > 0 ? Math.max(0, Math.min(100, (v / of) * 100)) : 0}%`; }
+  protected readonly none = none;
+  protected portion(n: number) { return pct(n / 100); }
+  protected share(v: number, of: number) { return of > 0 ? pct(v / of) : ''; }
   protected readonly target = computed(() => this.answer().target ?? undefined);
 
   protected readonly model = computed(() => {
     const a = this.answer(), level = a.levels[0];
-    const name = (a.values[this.figure()]?.label ?? (a.noun[1].charAt(0).toUpperCase() + a.noun[1].slice(1))) + (this.running() ? ' so far' : '');
+    const figure = a.values[this.figure()]?.label ?? this.nouns();
+    const name = this.running() ? t('chart.running', '{figure} so far', { figure }) : figure;
     const inner = a.columns ? undefined : [...new Map(a.rows.flatMap(r => r.children ?? []).map(c => [c.value, c as Key])).values()];
     const all = a.columns ?? inner ?? [], keys = [...all.filter(k => k.tone === 'won'), ...all.filter(k => k.tone !== 'won')], colors = paint(keys, true, this.tone());
     const series: Series[] = keys.map((k, i) => ({ label: this.reports.group(k, a.across ?? a.levels[1]), color: colors[i] }));
@@ -291,7 +294,7 @@ export class Chart {
       let parts: Part[] = [];
       if (a.columns) parts = keys.flatMap((c, j) => { const i = a.columns!.indexOf(c), cell = r.cells?.[i]; return cell ? [{ label: series[j].label, value: this.num(cell), color: series[j].color, cell, at: [{ value: r.value }, null, { value: c.value }], tone: c.tone }] : []; });
       else if (inner?.length) parts = (r.children ?? []).map(c => { const j = inner.findIndex(k => k.value === c.value); return { label: series[j].label, value: this.num(c), color: series[j].color, cell: c, at: [{ value: r.value }, { value: c.value }] }; });
-      return { label, value: this.num(r), color: own[i], cell: r, at, parts, second: second?.kind === 'percent' && r.values[1] != null ? this.reports.figure(r.values[1], 'percent') : undefined, none: this.none(r), partial: unfinished(r, level), tone: r.tone };
+      return { label, value: this.num(r), color: own[i], cell: r, at, parts, second: second?.kind === 'percent' && r.values[1] != null ? this.reports.figure(r.values[1], 'percent') : undefined, none: this.missing(r), partial: unfinished(r, level), tone: r.tone };
     });
     const stacked = this.drawn() === 'stacked' || this.drawn() === 'columns';
     const most = Math.max(0, ...marks.map(k => (stacked ? k.parts.reduce((s, p) => s + Math.max(0, p.value), 0) : k.value)));
@@ -327,7 +330,7 @@ export class Chart {
   }
   protected upTo(i: number) { const m = this.model().marks; return this.running() ? m.slice(0, i + 1).reduce((s, k) => s + k.value, 0) : m[i].value; }
   protected padded(k: Mark, series: Series[]) { return series.map(s => k.parts.find(p => p.label === s.label)); }
-  protected tipOf(k: Mark) { return [...k.parts.filter(p => p.value).map(p => ({ color: p.color, label: p.label, value: this.say(p.value, true) })), { label: 'Total', value: this.say(k.value, true) }]; }
+  protected tipOf(k: Mark) { return [...k.parts.filter(p => p.value).map(p => ({ color: p.color, label: p.label, value: this.say(p.value, true) })), { label: t('chart.total', 'Total'), value: this.say(k.value, true) }]; }
 
   protected readonly steps = computed(() => this.model().marks.filter(k => (k.cell as any).value != null).map(mark => ({ mark, reached: mark.value })));
 
@@ -366,7 +369,7 @@ export class Chart {
       for (const c of out.columns.filter(c => c.mark.partial)) {
         const said = c.won == null ? this.sofar() : c.narrow ? this.wonShort(c.won) : this.wonSoFar(c.won), half = this.wide(said) / 2 + 2;
         const x = Math.min(Math.max(c.x + c.w / 2, left + half), w - right - half), under = out.columns.filter(o => o.x < x + half && o.x + o.w > x - half);
-        const y0 = Math.max(12, Math.min(...under.map(o => o.y)) - (c.top ? 20 : 6)), grid = out.ticks.find(t => t.y > y0 - 12 && t.y < y0 + 4);
+        const y0 = Math.max(12, Math.min(...under.map(o => o.y)) - (c.top ? 20 : 6)), grid = out.ticks.find(k => k.y > y0 - 12 && k.y < y0 + 4);
         c.note = { x, said, y: grid ? grid.y - 4 : y0 };
       }
       return out;
@@ -393,11 +396,11 @@ export class Chart {
       if (whole.length && whole.length === ends.filter(i => !m.marks[i].partial).length && whole[whole.length - 1] - whole[0] === whole.length - 1)
         out.area = `${path(values)} L${x(whole[whole.length - 1]).toFixed(1)} ${y(0)} L${x(whole[0]).toFixed(1)} ${y(0)} Z`;
     }
-    const t = this.target();
-    if (t && timed) out.pace = { d: `M${left} ${y(0)} L${left + room} ${y(t)}`, x: left + room, y: y(t) - 8 };
+    const aim = this.target();
+    if (aim && timed) out.pace = { d: `M${left} ${y(0)} L${left + room} ${y(aim)}`, x: left + room, y: y(aim) - 8 };
     if (!several && n && m.marks[last].partial && !m.marks[last].none) {
       const says = [this.today(), this.sofar()].map(s => [s, this.wide(s) + 2] as [string, number]);
-      out.after = beside([x(last), y(values[last])], says, [out.points.map(p => [p.x, p.y]), ...(out.pace ? [[[left, y(0)], [left + room, y(t!)]]] : [])],
+      out.after = beside([x(last), y(values[last])], says, [out.points.map(p => [p.x, p.y]), ...(out.pace ? [[[left, y(0)], [left + room, y(aim!)]]] : [])],
         out.pace ? [[out.pace.x - this.wide(this.paceSaid()), out.pace.x, out.pace.y - 11, out.pace.y + 3]] : [], [left, w - 2, 0, h - bottom]);
     }
     if (timed) {
@@ -416,8 +419,7 @@ export class Chart {
   protected readonly delta = computed(() => {
     const a = this.answer(), m = this.model();
     if (this.drawn() === 'number' && this.target() == null) return undefined;
-    const t = this.target();
-    if (t != null && a.from && a.to && ['line', 'number'].includes(this.drawn())) {
+    if (this.target() != null && a.from && a.to && ['line', 'number'].includes(this.drawn())) {
       if (a.pace == null) return undefined;
       return againstPace(m.total, a.pace, v => this.say(v));
     }
@@ -426,9 +428,10 @@ export class Chart {
     const last = whole[whole.length - 1], before = whole[whole.length - 2], gap = last.value - before.value, kind = this.figureKind();
     if (last.none || before.none || m.marks.indexOf(last) - m.marks.indexOf(before) !== 1) return undefined;
     if (!gap || a.levels[0]?.kind !== 'date') return undefined;
-    const unit = { day: 'the day', week: 'the week', month: 'the month', quarter: 'the quarter', year: 'the year' }[a.levels[0].by ?? ''] ?? 'the one';
-    if (kind === 'duration') return { tone: gap < 0 ? 'good' as const : 'bad' as const, text: `${this.say(Math.abs(gap))} ${gap < 0 ? 'faster' : 'slower'} than ${unit} before` };
-    return { tone: 'plain' as const, text: `${gap > 0 ? '+' : '−'}${this.say(Math.abs(gap))} on ${unit} before` };
+    const by = a.levels[0].by ?? '', on = { by, gap: this.say(Math.abs(gap)) };
+    if (kind === 'duration') return gap < 0 ? { tone: 'good' as const, text: t('chart.faster', '{gap} faster than {by, select, day {the day} week {the week} month {the month} quarter {the quarter} year {the year} other {the one}} before', on) }
+      : { tone: 'bad' as const, text: t('chart.slower', '{gap} slower than {by, select, day {the day} week {the week} month {the month} quarter {the quarter} year {the year} other {the one}} before', on) };
+    return { tone: 'plain' as const, text: t('chart.gap', '{gap} on {by, select, day {the day} week {the week} month {the month} quarter {the quarter} year {the year} other {the one}} before', { by, gap: (gap > 0 ? '+' : '−') + on.gap }) };
   });
 
   protected pick(at: At[], label: string, cell: Cell) {

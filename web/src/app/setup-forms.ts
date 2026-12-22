@@ -1,10 +1,11 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
-import { Api, Field, refusal } from '../api';
-import { plural } from '../format';
-import { Face, Glyph, Info, Tile } from '../marks/marks';
-import { Pop } from '../marks/pop';
-import { AccessSettings, SetupApi, WebForm } from './api';
-import { Toasts, quote } from '../../ui';
+import { Api, Field, refusal } from './base/api';
+import { plural } from './plural';
+import { Face, Glyph, Info, Tile } from './base/marks/marks';
+import { Pop } from './base/marks/pop';
+import { WebForm, CrmSetup } from './crm/setup/api';
+import { AccessSettings, SetupApi } from './base/setup/api';
+import { Toasts, quote } from './ui';
 
 const asks = ['text', 'long_text', 'email', 'phone', 'url', 'number', 'currency', 'percent', 'date', 'checkbox', 'picklist', 'multi_picklist'];
 const inputs: Record<string, string> = { email: 'email', phone: 'tel', url: 'url', number: 'number', currency: 'number', percent: 'number', date: 'date' };
@@ -112,6 +113,7 @@ export class FormView {
 export class SetupForms {
   protected readonly api = inject(Api);
   private readonly setup = inject(SetupApi);
+  private readonly own = inject(CrmSetup);
   private readonly toasts = inject(Toasts);
   protected readonly plural = plural;
   protected readonly forms = signal<WebForm[] | undefined>(undefined);
@@ -133,7 +135,7 @@ export class SetupForms {
     this.failed.set('');
     this.setup.access().then(a => this.access.set(a), () => {});
     try {
-      this.forms.set(await this.setup.forms());
+      this.forms.set(await this.own.forms());
     } catch (e) {
       this.failed.set(refusal(e).lines[0].text);
     }
@@ -168,7 +170,7 @@ export class SetupForms {
   protected async save() {
     try {
       const f = this.editing()!;
-      await this.setup.saveForm({ ...f, slug: f.id ? f.slug : '' });
+      await this.own.saveForm({ ...f, slug: f.id ? f.slug : '' });
       this.editing.set(undefined);
       this.toasts.show(`Saved ${quote(f.name)}`);
       await this.load();
@@ -178,7 +180,7 @@ export class SetupForms {
   }
   protected async onOff(f: WebForm, on: boolean) {
     try {
-      await this.setup.saveForm({ ...f, is_active: on });
+      await this.own.saveForm({ ...f, is_active: on });
       await this.load();
     } catch (e) {
       this.toasts.show(refusal(e).lines[0].text);

@@ -5,7 +5,8 @@ import { Face, Glyph, Info, Late, SkillMark } from './base/marks/marks';
 import { Pop } from './base/marks/pop';
 import { Skill, SkillType, Support } from './crm/support';
 import { t } from './base/i18n';
-import { Checked, Member, RoutingRule, Routing, SetupApi } from './base/setup/api';
+import { Checked, Member, SetupApi } from './base/setup/api';
+import { CrmSetup, Routing, RoutingRule } from './crm/setup/api';
 import { Condition } from './base/flows/condition';
 import { Words, condition } from './base/flows/words';
 import { insertable } from './base/setup/rules';
@@ -182,6 +183,7 @@ import { Toasts } from './ui';
 export class SetupSkills {
   protected readonly api = inject(Api);
   private readonly setup = inject(SetupApi);
+  private readonly own = inject(CrmSetup);
   private readonly desk = inject(Support);
   private readonly toasts = inject(Toasts);
   private readonly skillPop = viewChild.required<Pop>('skillPop');
@@ -209,7 +211,7 @@ export class SetupSkills {
   protected async load() {
     this.failed.set('');
     try {
-      const [r, access] = await Promise.all([this.setup.routing(), this.setup.access()]);
+      const [r, access] = await Promise.all([this.own.routing(), this.setup.access()]);
       this.r.set(r);
       this.team.set(access.people);
       this.desk.skills(true);
@@ -230,7 +232,7 @@ export class SetupSkills {
     try {
       await what();
       if (done) this.toasts.show(done);
-      this.r.set(await this.setup.routing());
+      this.r.set(await this.own.routing());
       this.desk.skills(true);
       return true;
     } catch (e) {
@@ -244,15 +246,15 @@ export class SetupSkills {
   // ---- Kinds and their skills.
   protected async newKind() {
     const n = this.kinds().length + 1;
-    await this.act(() => this.setup.saveSkillType({ name: n === 1 ? t('skillset.first_kind', 'Language') : t('skillset.nth_kind', 'Kind {n}', { n }) }));
+    await this.act(() => this.own.saveSkillType({ name: n === 1 ? t('skillset.first_kind', 'Language') : t('skillset.nth_kind', 'Kind {n}', { n }) }));
     setTimeout(() => [...document.querySelectorAll<HTMLInputElement>('input.sk-kn')].at(-1)?.select());
   }
-  protected renameKind(k: SkillType, name: string) { if (name.trim() && name !== k.name) this.act(() => this.setup.saveSkillType({ id: k.id, name: name.trim() })); }
-  protected saveKind(k: SkillType, on: boolean) { this.act(() => this.setup.saveSkillType({ id: k.id, name: k.name, is_active: on })); }
+  protected renameKind(k: SkillType, name: string) { if (name.trim() && name !== k.name) this.act(() => this.own.saveSkillType({ id: k.id, name: name.trim() })); }
+  protected saveKind(k: SkillType, on: boolean) { this.act(() => this.own.saveSkillType({ id: k.id, name: k.name, is_active: on })); }
   protected async addSkill(k: SkillType, input: HTMLInputElement) {
     const name = input.value.trim();
     if (!name) return input.focus();
-    if (await this.act(() => this.setup.saveSkill({ skill_type_id: k.id, name }))) input.value = '';
+    if (await this.act(() => this.own.saveSkill({ skill_type_id: k.id, name }))) input.value = '';
     input.focus();
   }
   protected openSkill(s: Skill, from: HTMLElement) {
@@ -265,7 +267,7 @@ export class SetupSkills {
   }
   protected async saveSkill(on: boolean) {
     const o = this.open()!;
-    if (await this.act(() => this.setup.saveSkill({ id: o.id, name: o.name, is_active: on, people: o.people }), on === o.is_active ? undefined : on ? t('skillset.brought_back', '{skill} is in use again', { skill: o.name }) : t('skillset.retired_one', '{skill} is retired: given no more, kept where it stands', { skill: o.name }))) this.skillPop().close(false);
+    if (await this.act(() => this.own.saveSkill({ id: o.id, name: o.name, is_active: on, people: o.people }), on === o.is_active ? undefined : on ? t('skillset.brought_back', '{skill} is in use again', { skill: o.name }) : t('skillset.retired_one', '{skill} is retired: given no more, kept where it stands', { skill: o.name }))) this.skillPop().close(false);
   }
 
   // ---- Routing rules.
@@ -295,9 +297,9 @@ export class SetupSkills {
     const e = this.editing()!;
     this.busy.set(true);
     try {
-      await this.setup.saveRoutingRule(e);
+      await this.own.saveRoutingRule(e);
       this.editing.set(undefined);
-      this.r.set(await this.setup.routing());
+      this.r.set(await this.own.routing());
     } catch (err) {
       const r = refusal(err);
       this.said.set(Object.fromEntries(r.lines.map(l => [l.field.split('.')[0], l.text])));
@@ -306,9 +308,9 @@ export class SetupSkills {
       this.busy.set(false);
     }
   }
-  protected switchRule(x: RoutingRule, on: boolean) { this.act(() => this.setup.saveRoutingRule({ ...x, is_active: on })); }
+  protected switchRule(x: RoutingRule, on: boolean) { this.act(() => this.own.saveRoutingRule({ ...x, is_active: on })); }
   protected async removeRule(x: RoutingRule) {
-    if (await this.act(() => this.setup.removeRoutingRule(x.id!), t('skillset.rule_removed', '{rule} is removed. The skills it gave stay on their cases.', { rule: x.name }))) this.editing.set(undefined);
+    if (await this.act(() => this.own.removeRoutingRule(x.id!), t('skillset.rule_removed', '{rule} is removed. The skills it gave stay on their cases.', { rule: x.name }))) this.editing.set(undefined);
   }
 }
 

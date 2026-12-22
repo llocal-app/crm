@@ -1,9 +1,9 @@
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Api, refusal } from '../api';
 import { MergeLine, Same } from './api';
-import { Toasts, quote } from '../../ui';
+import { Toasts } from '../../ui';
 import { t } from '../i18n';
-import { called, first, when } from '../format';
+import { brief, called, first, when } from '../format';
 import { Glyph } from '../marks/marks';
 import { Pop } from '../marks/pop';
 import { undoSays } from './merge';
@@ -28,11 +28,11 @@ import { undoSays } from './merge';
         @if (!copy(m)) {<span>· {{ when(m.merged_at) }}</span>}
         @if ((!copy(m) || m.rule) && who(m); as w) {<span>· {{ w }}</span>}
         @if (m.can_undo) {
-          <button type="button" class="btn quiet sm" #ub aria-haspopup="dialog" (click)="ask.toggle(ub)"><app-i m="undo" [s]="14" />Undo</button>
-          <app-pop #ask look="pop" label="Undo the merge" align="right">
+          <button type="button" class="btn quiet sm" #ub aria-haspopup="dialog" (click)="ask.toggle(ub)"><app-i m="undo" [s]="14" />{{ t('common.undo', 'Undo') }}</button>
+          <app-pop #ask look="pop" [label]="t('same.undo_merge', 'Undo the merge')" align="right">
             <div class="sml-u">
-              <p>{{ undoSays }}</p>
-              <div><button type="button" class="btn quiet sm" (click)="ask.close()">Cancel</button><button type="button" class="btn primary sm" [disabled]="busy()" (click)="ask.close(); undo(m)">Undo the merge</button></div>
+              <p>{{ undoSays() }}</p>
+              <div><button type="button" class="btn quiet sm" (click)="ask.close()">{{ t('common.cancel', 'Cancel') }}</button><button type="button" class="btn primary sm" [disabled]="busy()" (click)="ask.close(); undo(m)">{{ t('same.undo_merge', 'Undo the merge') }}</button></div>
             </div>
           </app-pop>
         }
@@ -47,6 +47,7 @@ export class SameLine {
   private readonly same = inject(Same);
   private readonly toasts = inject(Toasts);
   protected readonly undoSays = undoSays;
+  protected readonly t = t;
   protected readonly when = when;
   private readonly lines = signal<MergeLine[]>([]);
   protected readonly busy = signal(false);
@@ -70,14 +71,14 @@ export class SameLine {
     if (!this.copy(m)) return t('same.merged_in', 'Merged in {name}', { name: called(m.lose_name) });
     return t('same.merged_another', 'Merged in another {name}', { name: called(m.lose_name) });
   }
-  protected who(m: MergeLine) { return m.rule ? `Rule: ${m.rule}` : m['merged_by.name'] && !this.api.cat()?.alone ? first(m['merged_by.name']) : ''; }
-  protected moreWords(n: number) { return n === 1 ? 'and one more' : `and ${n} more`; }
+  protected who(m: MergeLine) { return m.rule ? t('same.rule_named', 'Rule: {rule}', { rule: m.rule }) : m['merged_by.name'] && !this.api.cat()?.alone ? first(m['merged_by.name']) : ''; }
+  protected moreWords(n: number) { return t('same.and_more', '{n, plural, one {and one more} other {and # more}}', { n }); }
 
   protected async undo(m: MergeLine) {
     this.busy.set(true);
     try {
       await this.same.undo(m.id);
-      this.toasts.show(`${quote(called(m.lose_name))} is back`);
+      this.toasts.show(t('same.is_back', '“{name}” is back', { name: brief(called(m.lose_name)) }));
       this.load(this.id());
     } catch (e) {
       this.toasts.show(refusal(e).lines.map(l => l.text).join(' '));

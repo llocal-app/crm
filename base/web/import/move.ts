@@ -9,7 +9,9 @@ import { t } from '../i18n';
 import { ImportCheck, ImportPlan, ImportRun, Made, Mapping, Match, SetupApi, bytes, plainName } from '../setup/api';
 import { MoveCheck } from './check';
 import { MoveMap } from './map';
-import { MoveTrack, agentReads, rebuildKinds, rebuilt, sourceIn, sourceOf, titleOf, toMove, trackOf } from './track';
+import { MoveTrack, agentReads, rebuildKinds, sourceIn, sourceOf, titleOf, toMove, trackOf } from './track';
+import { own as moves, vendor } from './vendors';
+import { own } from '../setup/kind';
 import { Dialog, Toasts } from '../../ui';
 
 @Component({
@@ -114,7 +116,7 @@ import { Dialog, Toasts } from '../../ui';
             @if (short(); as n) {<p class="mv-watch">{{ t('move.ready.short', '{n, plural, one {What was read holds # record fewer than {source} counted} other {What was read holds # records fewer than {source} counted}}: the lines below say where.', { n, source: sourceIn(r) }) }}</p>}
             <p>{{ t('move.ready.what', 'Look over what goes where below, then try it. A trial does every step of the move and keeps no record, so you see what would come across, and what would not, before anything is here.') }}</p>
             @if (willMake(); as w) {<p class="mv-made"><span class="mv-flag new">{{ t('move.new', 'New') }}</span>{{ t('move.ready.makes_stay', 'Starting the trial or the move makes these in Setup, and they stay, even if you undo it: {what}.', { what: w }) }}</p>}
-            <ng-container [ngTemplateOutlet]="same" />
+            <ng-container [ngTemplateOutlet]="joins" />
             <ng-container [ngTemplateOutlet]="whose" />
             @if (touches()) {<p class="mv-made mv-undoes"><app-i m="undo" [s]="16" />{{ t('move.ready.undo', 'Records already here keep what they have unless you chose to replace it, and Undo puts back what the move changes in them, unless someone changes them again here first.') }}</p>}
             <div class="mv-act">
@@ -132,7 +134,7 @@ import { Dialog, Toasts } from '../../ui';
             <p>{{ t('move.trial.what', 'No record was kept: this is what a move would do, counted below. Move when it reads right.') }}</p>
             <ng-container [ngTemplateOutlet]="whose" />
             @if (madeNames(p); as w) {<p class="mv-made"><span class="mv-flag">{{ t('move.made_flag', 'Made for this move') }}</span>{{ t('move.trial.made', 'Made in Setup when the trial began, where they stay: {what}.', { what: w }) }}</p>}
-            <ng-container [ngTemplateOutlet]="same" />
+            <ng-container [ngTemplateOutlet]="joins" />
             @if (problems(); as n) {<p class="mv-fix"><app-late>{{ t('move.fix_first', '{n, plural, one {Fix the 1 in red first} other {Fix the # in red first}}', { n }) }}</app-late></p>}
             @else if (wasRed()) {<p class="mv-fix"><span class="mv-quiet"><app-i m="done" [s]="14" [b]="true" />{{ t('move.fix_done', 'Nothing left in red') }}</span></p>}
             <div class="mv-act">
@@ -156,7 +158,7 @@ import { Dialog, Toasts } from '../../ui';
             <div class="mv-sides2">
               <div><span class="meta">{{ sourceOf(r) }}</span><b class="mv-big">{{ num(ch.total) }}</b><span class="meta">{{ t('move.sides.there', '{n, plural, one {record there} other {records there}}', { n: ch.total }) }}</span></div>
               <span class="mv-join" [class.look]="open > 0"><app-link [state]="open > 0 ? 'you' : 'ok'" [long]="true" /></span>
-              <div><span class="meta">{{ t('move.here', 'This CRM') }}</span><b class="mv-big">{{ num(ch.records) }}</b><span class="meta mv-parts">@for (k of landed(ch); track k) {<span>{{ k }}</span>}</span></div>
+              <div><span class="meta">{{ t('move.here', 'This {app}') }}</span><b class="mv-big">{{ num(ch.records) }}</b><span class="meta mv-parts">@for (k of landed(ch); track k) {<span>{{ k }}</span>}</span></div>
             </div>
             @if (withThem(ch); as w) {<p class="mv-with">@for (o of w; track o) {<span class="mv-chip">{{ o }}</span>}</p>}
             <div class="mv-act">
@@ -172,7 +174,7 @@ import { Dialog, Toasts } from '../../ui';
             <p class="mv-line">{{ r.undo.line }}</p>
             @if (r.undo.kept_line) {
               <p>{{ r.undo.kept_line }}</p>
-              <p class="mv-stayed">@for (k of r.undo.stayed ?? []; track k.record_id) {<a class="rchip" [routerLink]="['/o', k.object, k.record_id]">@if (six.includes(k.object)) {<app-tile [object]="k.object" size="xs" />}<span>{{ k.name }}</span><span class="meta">{{ k.why === 'changed' ? t('move.undone.changed', 'changed here since') : t('move.undone.pointed', 'something here points at it') }}</span></a>}@if (r.undo.kept > (r.undo.stayed?.length ?? 0)) {<span class="meta">{{ t('move.undone.more', 'and {n} more', { n: num(r.undo.kept - r.undo.stayed!.length) }) }}</span>}</p>
+              <p class="mv-stayed">@for (k of r.undo.stayed ?? []; track k.record_id) {<a class="rchip" [routerLink]="['/o', k.object, k.record_id]">@if (core.includes(k.object)) {<app-tile [object]="k.object" size="xs" />}<span>{{ k.name }}</span><span class="meta">{{ k.why === 'changed' ? t('move.undone.changed', 'changed here since') : t('move.undone.pointed', 'something here points at it') }}</span></a>}@if (r.undo.kept > (r.undo.stayed?.length ?? 0)) {<span class="meta">{{ t('move.undone.more', 'and {n} more', { n: num(r.undo.kept - r.undo.stayed!.length) }) }}</span>}</p>
             }
             @if (r.undo.restored) {<p>{{ t('move.undone.restored', '{n, plural, one {# record that was here before the move is back as it was} other {# records that were here before the move are back as they were}}.', { n: r.undo.restored }) }}</p>}
             @if (r.undo.touched) {<p>{{ t('move.undone.touched_since', '{n, plural, one {# record that was here before keeps what the move changed in it, as it was changed here again since} other {# records that were here before keep what the move changed in them, as they were changed here again since}}.', { n: r.undo.touched }) }}</p>}
@@ -186,32 +188,32 @@ import { Dialog, Toasts } from '../../ui';
           <section class="card mv-switch" [attr.aria-label]="t('move.switch', 'Until the day you switch')">
             @if (r.has_token) {
               <h2><app-i m="repeats" [s]="18" />{{ t('move.switch', 'Until the day you switch') }}</h2>
-              <p>{{ t('move.switch.how', 'People may still be working in {source}. Pull what changed whenever you like, and once more on the day you switch; then make it read-only there. Finish removes the key this CRM pulls with, for good.', { source: sourceIn(r) }) }}</p>
+              <p>{{ t('move.switch.how', 'People may still be working in {source}. Pull what changed whenever you like, and once more on the day you switch; then make it read-only there. Finish removes the key this {app} pulls with, for good.', { source: sourceIn(r) }) }}</p>
               <div class="mv-act">
                 <button type="button" class="btn" [disabled]="saving()" (click)="again()"><app-i m="refresh" [s]="18" />{{ t('move.switch.pull', 'Pull what changed') }}</button>
                 <button type="button" class="btn" [class.primary]="finishNext()" [disabled]="saving()" (click)="finishing.set(true)"><app-i m="internal" [s]="18" />{{ t('move.switch.finish', 'Finish') }}</button>
               </div>
             } @else {
               <h2><app-i m="done" [s]="18" [b]="true" />{{ t('move.finished', 'Finished') }}</h2>
-              <p>{{ t('move.finished.what', 'The key this CRM pulled with is removed, and nothing more is pulled from {source}. What came across is here to stay.', { source: sourceIn(r) }) }}</p>
+              <p>{{ t('move.finished.what', 'The key this {app} pulled with is removed, and nothing more is pulled from {source}. What came across is here to stay.', { source: sourceIn(r) }) }}</p>
             }
           </section>
         }
 
         @if (matches().length && (r.state === 'mapping' || r.state === 'ready')) {
-          <section class="card" id="same" [attr.aria-label]="t('move.same', 'Same accounts')">
-            <h2>{{ t('move.same', 'Same accounts') }}<span class="meta">{{ matches().length }}</span>
-              <app-info [text]="t('move.same.info', 'Found by an id one system holds of the other, then by web domain, then by name. People are one by their email.')" /></h2>
-            <p>{{ t('move.same.what_default', 'These are accounts another system brought already, each taken as the same: this system’s cases and people go on the account here, which keeps what it has and fills what it lacks. Press Another for one that isn’t.') }}</p>
+          <section class="card" id="same" [attr.aria-label]="same.title()">
+            <h2>{{ same.title() }}<span class="meta">{{ matches().length }}</span>
+              <app-info [text]="same.info()" /></h2>
+            <p>{{ same.what() }}</p>
             <ul class="pl-match">
               @for (m of matches(); track m.source_object + m.source_id) {
                 <li>
                   <span class="mv-src"><b>{{ m.name }}</b><span class="meta">{{ sourceOf(r) }}</span></span>
                   <app-i m="then" [s]="16" />
                   <span class="mv-src pl-here"><b>{{ m.record_name }}</b><span class="meta">{{ whyOf(m) }}</span></span>
-                  <span class="pl-yes" role="group" [attr.aria-label]="t('move.same.is', 'Is {name} the same account as {here}?', { name: m.name || m.source_id, here: m.record_name })">
+                  <span class="pl-yes" role="group" [attr.aria-label]="same.is(m.name || m.source_id, m.record_name)">
                     <button type="button" class="btn small" [attr.aria-pressed]="m.is_same !== false" [attr.aria-label]="t('move.same.yes_is', 'Yes, {name} is {here}', { name: m.name || m.source_id, here: m.record_name })" (click)="decide(m, true)">{{ t('move.same.yes', 'Same') }}</button>
-                    <button type="button" class="btn small" [attr.aria-pressed]="m.is_same === false" [attr.aria-label]="t('move.same.no_is', 'No, {name} is another account', { name: m.name || m.source_id })" (click)="decide(m, false)">{{ t('move.same.no', 'Another') }}</button>
+                    <button type="button" class="btn small" [attr.aria-pressed]="m.is_same === false" [attr.aria-label]="same.isnt(m.name || m.source_id)" (click)="decide(m, false)">{{ t('move.same.no', 'Another') }}</button>
                   </span>
                 </li>
               }
@@ -233,24 +235,24 @@ import { Dialog, Toasts } from '../../ui';
               <span class="pl-kinds">@for (k of kinds(p); track k[0]) {<span><app-i [m]="k[1]" [s]="14" />{{ k[0] }}<b>{{ k[2] }}</b></span>}</span>
             } @else {<p>{{ agentReads(r) }}</p>}
           </a>
-        } @else if (r.kind === 'salesforce' && !r.is_pull && r.state !== 'receiving' && r.state !== 'failed') {
+        } @else if (!r.is_pull && r.state !== 'receiving' && r.state !== 'failed' && vendor(r.kind); as v) {
           <section class="card pl-rebuild" [attr.aria-label]="t('move.rebuild', 'To rebuild')">
             <h2>{{ t('move.rebuild', 'To rebuild') }}</h2>
-            <p>{{ t('move.rebuild.file', 'A file carries records only, no rules or flows: so none of them came, and none is listed from it. What to rebuild here is what its Setup held: {what}', { what: rebuilt.salesforce() }) }}</p>
+            <p>{{ t('move.rebuild.file', 'A file carries records only, no rules or flows: so none of them came, and none is listed from it. What to rebuild here is what its Setup held: {what}', { what: v.rebuild() }) }}</p>
             <a class="btn small" routerLink="/setup/flows">{{ t('move.rebuild.flows', 'Open Flows') }}<app-i m="go" [s]="14" /></a>
           </section>
         }
       </div>
     }
-    <ng-template #same>
-      @if (matches().length) {<p class="mv-made"><app-i m="merge" [s]="16" />{{ t('move.same.line', '{n, plural, one {# account is one already here from {from}: it is joined, not made again.} other {# accounts are ones already here from {from}: each is joined, not made again.}}', { n: sameCount(), from: matches()[0].from }) }}
-        <a class="btn quiet small" href="#same" (click)="scroll($event, 'same')">{{ t('move.same.see', 'Same accounts') }}<app-i m="go" [s]="14" /></a></p>}
+    <ng-template #joins>
+      @if (matches().length) {<p class="mv-made"><app-i m="merge" [s]="16" />{{ same.line(sameCount(), matches()[0].from) }}
+        <a class="btn quiet small" href="#same" (click)="scroll($event, 'same')">{{ same.title() }}<app-i m="go" [s]="14" /></a></p>}
     </ng-template>
     <ng-template #whose>
-      @if (plan()?.earlier?.length && editable()) {
-        <label class="mv-whose"><span>{{ t('move.whose', 'This file doesn’t say which Salesforce it is from') }}</span>
-          <select [attr.aria-label]="t('move.whose.ask', 'Which Salesforce this file is from')" [disabled]="saving()" (change)="fromWhom($any($event.target).value)">
-            <option value="" [selected]="!isEarlier()">{{ t('move.whose.own', 'Another Salesforce: its ids match nothing here') }}</option>
+      @if (plan()?.earlier?.length && editable() && vendor(run()!.kind)?.file; as f) {
+        <label class="mv-whose"><span>{{ f.whose() }}</span>
+          <select [attr.aria-label]="f.which()" [disabled]="saving()" (change)="fromWhom($any($event.target).value)">
+            <option value="" [selected]="!isEarlier()">{{ f.another() }}</option>
             @for (x of plan()!.earlier!; track x.source) {<option [value]="x.source" [selected]="run()?.source === x.source">{{ t('move.whose.same', 'The same as the move of {day}: its ids find those records', { day: dayIn(x.started_at) }) }}</option>}
           </select>
         </label>
@@ -266,7 +268,7 @@ import { Dialog, Toasts } from '../../ui';
     </ng-template>
     <ui-dialog [heading]="t('move.finish.ask', 'Finish the move?')" [open]="finishing()" (closed)="finishing.set(false)">
       <form class="dialog-form" (submit)="$event.preventDefault(); finish()">
-        <div class="dialog-body"><p>{{ t('move.finish.what', 'The key this CRM pulls with is removed for good, and nothing more is pulled. What came across stays, and Undo stays until its last day.') }}</p></div>
+        <div class="dialog-body"><p>{{ t('move.finish.what', 'The key this {app} pulls with is removed for good, and nothing more is pulled. What came across stays, and Undo stays until its last day.') }}</p></div>
         <footer class="dialog-foot"><button type="button" class="btn" (click)="finishing.set(false)">{{ t('move.finish.not_yet', 'Not yet') }}</button><button type="submit" class="btn ink"><app-i m="internal" [s]="18" />{{ t('move.switch.finish', 'Finish') }}</button></footer>
       </form>
     </ui-dialog>
@@ -303,8 +305,9 @@ export class SetupMove {
   protected readonly agentReads = agentReads;
   protected readonly plainName = plainName;
   protected readonly toMove = toMove;
-  protected readonly rebuilt = rebuilt;
-  protected readonly six = ['lead', 'contact', 'account', 'opportunity', 'case', 'campaign'];
+  protected readonly vendor = vendor;
+  protected readonly same = moves().same;
+  protected readonly core = own().core;
   protected readonly plan = signal<ImportPlan | undefined>(undefined);
   protected readonly map = signal<Mapping | undefined>(undefined);
   protected readonly check = signal<ImportCheck | undefined>(undefined);
@@ -369,7 +372,7 @@ export class SetupMove {
   protected label(object: string) { return this.api.object(object)?.plural_label ?? (object === 'activity' ? t('move.activities', 'Activities') : object === 'file' ? t('move.files', 'Files') : object); }
   protected leave(p: ImportPlan) {
     return p.runs_by_itself ? t('move.leave.yes', 'It works without stopping while this page is open. You can leave: it carries on by itself, a few minutes in every fifteen, and will be here when you come back.')
-      : t('move.leave.no', 'Keep this page open: it carries on only while this CRM is open in a browser.');
+      : t('move.leave.no', 'Keep this page open: it carries on only while this {app} is open in a browser.');
   }
   protected phase(r: ImportRun) { return r.state === 'checking' ? 'checking' : (r.phase ?? 'records'); }
   protected doing(r: ImportRun) {
@@ -406,7 +409,8 @@ export class SetupMove {
   protected toRebuild(p: ImportPlan) { return p.not_moved.filter((_, i) => !p.drafted?.[i] || p.drafted[i].startsWith('none')).length; }
   protected first(ch: ImportCheck) { return [...ch.objects].filter(o => o.came && this.api.object(o.object)?.kind === 'record').sort((a, b) => b.came - a.came)[0]?.object; }
   protected beyond(r: ImportRun, object: string, fetched: number, total: number) {
-    return r.kind === 'zendesk' && object === 'tickets' ? t('move.pull.archived', '{n} ({active} active, {archived} archived)', { n: num(fetched), active: num(total), archived: num(fetched - total) })
+    const kept = vendor(r.kind)?.archived;
+    return kept?.of === object ? kept.there(num(fetched), num(total), num(fetched - total))
       : t('move.pull.beyond', '{n}, of {total} counted there', { n: num(fetched), total: num(total) });
   }
   protected async discard() {
@@ -428,7 +432,7 @@ export class SetupMove {
   }
   protected madeNames(p: ImportPlan) { return p.made?.length ? this.names(p.made) : ''; }
   protected whyOf(m: Match) {
-    const from = m.from || t('move.here', 'This CRM');
+    const from = m.from || t('move.here', 'This {app}');
     return m.why === 'id' ? t('move.same.id', 'From {from}: its {field} holds this one’s id', { from, field: m.field || t('move.same.a_field', 'own field') })
       : m.why === 'domain' ? t('move.same.domain', 'From {from}: the same web domain', { from }) : t('move.same.name', 'From {from}: the same name', { from });
   }
