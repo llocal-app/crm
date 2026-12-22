@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"strconv"
@@ -622,6 +623,8 @@ func (e *Engine) Prepare(c *Catalog, v *Viewer, q *Query) (*Select, error) {
 			head+fmt.Sprintf("r.owner_team_id IS NOT NULL AND r.owner_team_id IN (%s)))", Ints(append([]int64{0}, teams...))))
 	case "recent":
 		s.joins = append(s.joins, fmt.Sprintf("JOIN recent_view rv ON rv.record_id = r.id AND rv.user_id = %d", me))
+	case "watched":
+		s.joins = append(s.joins, fmt.Sprintf("JOIN follower fw ON fw.record_id = r.id AND fw.user_id = %d", me))
 	case "waiting":
 		if e.talk.Waiting == nil {
 			return nil, e.noScope()
@@ -659,7 +662,7 @@ func (e *Engine) Prepare(c *Catalog, v *Viewer, q *Query) (*Select, error) {
 }
 
 func (e *Engine) scopes() []string {
-	scopes := []string{"all", "mine", "my_teams", "recent"}
+	scopes := []string{"all", "mine", "my_teams", "recent", "watched"}
 	if e.talk.Waiting != nil {
 		scopes = append(scopes, "waiting")
 	}
@@ -958,7 +961,13 @@ func (e *Engine) TotalsSQL(c *Catalog, v *Viewer, q Query, sums []string, group 
 		if err != nil {
 			return "", nil, nil, err
 		}
-		selects, tail, by = append([]string{x}, selects...), " GROUP BY 1", f
+		label := "NULL"
+		if f.Target != nil && f.Type != "stage" {
+			if label, _, err = s.path(group + ".name"); err != nil {
+				label = "NULL"
+			}
+		}
+		selects, tail, by = append([]string{x, "max(" + label + ")"}, selects...), " GROUP BY 1", f
 	}
 	if !s.narrow && !s.root.joined && len(s.joins) == 0 && len(s.Where) == 2 && s.root.o.Stored() {
 		// By an index, which SQLite takes for dearer than reading the whole table and is twice as quick.
@@ -982,8 +991,9 @@ func (e *Engine) Totals(ctx context.Context, v *Viewer, q Query, sums []string, 
 		g := &Group{Sums: map[string]any{}}
 		values := make([]any, len(sums))
 		into := []any{&g.Count}
+		var label sql.NullString
 		if by != nil {
-			into = []any{&g.Value, &g.Count}
+			into = []any{&g.Value, &label, &g.Count}
 		}
 		for i := range values {
 			into = append(into, &values[i])
@@ -991,6 +1001,7 @@ func (e *Engine) Totals(ctx context.Context, v *Viewer, q Query, sums []string, 
 		if err := rows.Scan(into...); err != nil {
 			return err
 		}
+		g.Label = label.String
 		total.Count += g.Count
 		for i, name := range sums {
 			g.Sums[name] = values[i]
@@ -1045,11 +1056,25 @@ func (e *Engine) Totals(ctx context.Context, v *Viewer, q Query, sums []string, 
 			}
 		}
 	}
-	for value := range found {
-		take(value, fmt.Sprint(Shown(by, value)))
+	rest := slices.SortedFunc(maps.Keys(found), func(a, b any) int {
+		switch {
+		case a == nil:
+			return 1
+		case b == nil:
+			return -1
+		}
+		return cmp.Or(cmp.Compare(strings.ToLower(found[a].Label), strings.ToLower(found[b].Label)), cmp.Compare(fmt.Sprint(a), fmt.Sprint(b)))
+	})
+	for _, value := range rest {
+		take(value, cmp.Or(found[value].Label, fmt.Sprint(Shown(by, value))))
 	}
 	return total, nil
 }
+
+const (
+	groupsMost = 500
+	groupsRead = 25
+)
 
 func (e *Engine) Board(ctx context.Context, v *Viewer, q Query, sums []string, group string, each int) (*Totals, error) {
 	if o := e.Catalog().ByName[q.Object]; o != nil {
@@ -1057,12 +1082,24 @@ func (e *Engine) Board(ctx context.Context, v *Viewer, q Query, sums []string, g
 			return nil, Refusing(400, i18n.T("query.board", "A board's columns are a stage or a picklist of {plural}.", "plural", strings.ToLower(o.Plural)))
 		}
 	}
+	return e.Groups(ctx, v, q, sums, group, each)
+}
+
+func (e *Engine) Groups(ctx context.Context, v *Viewer, q Query, sums []string, group string, each int) (*Totals, error) {
+	if o := e.Catalog().ByName[q.Object]; o != nil {
+		if f := o.byName[group]; f == nil || !f.groups() {
+			return nil, ungrouped(group)
+		}
+	}
 	total, err := e.Totals(ctx, v, q, sums, group)
 	if err != nil {
 		return nil, err
 	}
-	for _, g := range total.Groups {
-		if g.Count == 0 {
+	if len(total.Groups) > groupsMost {
+		return nil, Refusing(400, i18n.T("query.groups_most", "That makes over {n} groups. Group by something with fewer values, or add a filter.", "n", groupsMost))
+	}
+	for i, g := range total.Groups {
+		if g.Count == 0 || i >= groupsRead || each < 0 {
 			continue
 		}
 		of := q

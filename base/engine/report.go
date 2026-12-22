@@ -28,8 +28,14 @@ type Report struct {
 	Chart   string    `json:"chart,omitempty"`
 	Running bool      `json:"running,omitempty"`
 
+	Kind   string         `json:"kind,omitempty"`
+	Inputs map[string]any `json:"inputs,omitempty"`
+	During string         `json:"during,omitempty"`
+
 	Whose  *Whose `json:"-"`
 	Sample bool   `json:"-"`
+	Lang   string `json:"-"`
+	only   []int64
 }
 
 type By struct {
@@ -65,6 +71,13 @@ type Answer struct {
 	Apart   []*Part   `json:"apart,omitempty"`
 	Unseen  []string  `json:"unseen,omitempty"`
 	Sampled bool      `json:"sampled,omitempty"`
+
+	Kind   string         `json:"kind,omitempty"`
+	Chart  string         `json:"chart,omitempty"`
+	Inputs map[string]any `json:"inputs,omitempty"`
+	During string         `json:"during,omitempty"`
+	Says   []Saying       `json:"says,omitempty"`
+	Off    [][2]string    `json:"off,omitempty"`
 }
 
 type Level struct {
@@ -72,6 +85,8 @@ type Level struct {
 	Label string `json:"label"`
 	Kind  string `json:"kind"`
 	By    string `json:"by,omitempty"`
+
+	Several bool `json:"several,omitempty"`
 }
 
 type Figure struct {
@@ -80,6 +95,7 @@ type Figure struct {
 	Fn    string `json:"fn"`
 	Field string `json:"field,omitempty"`
 	Hours string `json:"hours,omitempty"`
+	Tone  string `json:"tone,omitempty"`
 }
 
 type Key struct {
@@ -87,6 +103,7 @@ type Key struct {
 	Label string `json:"label"`
 	Tone  string `json:"tone,omitempty"`
 	Color string `json:"color,omitempty"`
+	On    string `json:"on,omitempty"`
 }
 
 type Part struct {
@@ -99,6 +116,8 @@ type Cell struct {
 	Values []any `json:"values"`
 	Of     []any `json:"of,omitempty"`
 	figs   []fig
+
+	records []int64
 }
 
 func (c *Cell) work(values []Figure) {
@@ -159,6 +178,7 @@ type grouping struct {
 	f           *Field
 	by          string
 	kind        string
+	several     bool
 }
 
 func (e *Engine) Ready(c *Catalog, v *Viewer, def *Report) (*plan, error) {
@@ -420,6 +440,9 @@ func (p *plan) narrow(s *Select) error {
 			s.narrow = s.narrow || owner == s.root
 		}
 	}
+	if p.def.only != nil {
+		s.Where = append(s.Where, "r.id IN ("+Ints(p.def.only)+")")
+	}
 	if p.def.Sample && p.root.Stored() {
 		s.Where = append(s.Where, fmt.Sprintf(`r.created_at >= coalesce((SELECT created_at FROM record INDEXED BY record_created WHERE object_id = %d AND deleted_at IS NULL
 			ORDER BY created_at DESC LIMIT 1 OFFSET %d), '')`, p.root.ID, sampleOf-1))
@@ -495,8 +518,11 @@ func (p *plan) group(s *Select, by By) (*grouping, error) {
 		g.expr, g.kind, g.by = expr, "date", cmp.Or(by.By, "month")
 	case as == "long_text" || as == "rich_text":
 		return nil, Refusing(400, i18n.T("report.long_text", "{field} is too long a text to group by.", "field", f.Label))
-	case f.Of != nil:
-		return nil, Refusing(400, i18n.T("report.several", "{field} holds several at once, so nothing is grouped by it.", "field", f.Label))
+	case f.several():
+		path, _, _ := p.written(by.Field)
+		n, _, _, _ := s.find(path)
+		g.by, g.several = "", true
+		s.each(n, f, x, g)
 	case f.Target != nil:
 		path, _, _ := p.written(by.Field)
 		n := s.root
@@ -511,6 +537,28 @@ func (p *plan) group(s *Select, by By) (*grouping, error) {
 		g.by = ""
 	}
 	return g, nil
+}
+
+func (s *Select) each(n *node, f *Field, x string, g *grouping) {
+	s.subs++
+	one := fmt.Sprintf("e%d", s.subs)
+	if f.Of == nil {
+		s.joins = append(s.joins, fmt.Sprintf(`LEFT JOIN json_each('[' || replace(json_quote(%s), ';', '","') || ']') %s`, x, one))
+		g.expr, g.kind = one+".value", "picklist"
+		return
+	}
+	to := &node{o: f.Of, rec: one + "r", tbl: one + "t"}
+	on := fmt.Sprintf("record %s ON %[1]s.id = %s.target AND %[1]s.deleted_at IS NULL", to.rec, one)
+	if f.Of.Kind == "kit" {
+		on = fmt.Sprintf("%s %s ON %[2]s.id = %s.target", Ident(f.Of.Table), to.rec, one)
+	} else if t := s.Test(f.Of, to.rec, false); t != "" {
+		on += " AND " + t
+	}
+	s.joins = append(s.joins, fmt.Sprintf("LEFT JOIN (field_link %s JOIN %s) ON %[1]s.field_id = %[3]d AND %[1]s.record_id = %[4]s.id", one, on, f.ID, n.rec))
+	g.expr, g.kind, g.label = to.rec+".id", "lookup", to.rec+".name"
+	if f.Of.name != nil && s.e.Access.Field(s.v, f.Of.name) == "hidden" {
+		g.label = "NULL"
+	}
 }
 
 func (p *plan) passed() [][]*Stage {
@@ -688,6 +736,9 @@ func (p *plan) measure(s *Select, m Measure) (string, string, Figure, error) {
 }
 
 func (e *Engine) Report(ctx context.Context, v *Viewer, def Report) (_ *Answer, err error) {
+	if def.Kind != "" {
+		return e.compute(ctx, v, &def)
+	}
 	c := e.Catalog()
 	p, err := e.Ready(c, v, &def)
 	if err != nil {
@@ -817,8 +868,20 @@ func (e *Engine) Report(ctx context.Context, v *Viewer, def Report) (_ *Answer, 
 	if groups[0] != nil && groups[0].by == "reached" {
 		total.Children = p.reach(groups[0], out.Values, total.Children)
 	}
+	out.Count, out.Totals, out.Down = total.Count, &Cell{Count: total.Count, Values: total.Values, Of: total.Of}, total.Cells
+	if groups[0] != nil && groups[0].kind == "stage" && groups[0].by != "reached" {
+		out.Apart = byKind(out.Values, total.Children)
+	}
+	if out.Rows = total.Children; out.Rows == nil {
+		out.Rows = []*Bucket{}
+	}
+	if slices.ContainsFunc(groups, func(g *grouping) bool { return g != nil && g.several }) {
+		if err := e.once(ctx, v, def, out); err != nil {
+			return nil, err
+		}
+	}
 	if def.Sort == "-group" {
-		slices.Reverse(total.Children)
+		slices.Reverse(out.Rows)
 	}
 	if by := def.Sort; (by == "value" || by == "-value") && groups[0] != nil {
 		figure := func(b *Bucket) float64 {
@@ -828,19 +891,12 @@ func (e *Engine) Report(ctx context.Context, v *Viewer, def Report) (_ *Answer, 
 			f, _ := number(b.Values[0])
 			return f
 		}
-		slices.SortStableFunc(total.Children, func(a, b *Bucket) int {
+		slices.SortStableFunc(out.Rows, func(a, b *Bucket) int {
 			if by == "value" {
 				return cmp.Compare(figure(a), figure(b))
 			}
 			return cmp.Compare(figure(b), figure(a))
 		})
-	}
-	out.Count, out.Totals, out.Down = total.Count, &Cell{Count: total.Count, Values: total.Values, Of: total.Of}, total.Cells
-	if groups[0] != nil && groups[0].kind == "stage" && groups[0].by != "reached" {
-		out.Apart = byKind(out.Values, total.Children)
-	}
-	if out.Rows = total.Children; out.Rows == nil {
-		out.Rows = []*Bucket{}
 	}
 	if def.Sample && p.root.Stored() {
 		var more int
@@ -915,7 +971,7 @@ func (e *Engine) ReportSQL(c *Catalog, v *Viewer, p *plan, out *Answer) (string,
 			return err
 		}
 		groups[i] = g
-		l := Level{Field: b.Field, Label: g.f.Label, Kind: g.kind, By: g.by}
+		l := Level{Field: b.Field, Label: g.f.Label, Kind: g.kind, By: g.by, Several: g.several}
 		if i == 2 {
 			out.Across = &l
 		} else {
@@ -1086,13 +1142,16 @@ func (p *plan) sort(g *grouping, keys []Key) {
 }
 
 func (e *Engine) ReportRows(ctx context.Context, v *Viewer, def Report, at []*At, sort []string, after string, limit int) (*Page, error) {
+	if def.Kind != "" {
+		return e.computedRows(ctx, v, def, at, sort, after, limit)
+	}
 	c := e.Catalog()
 	p, err := e.Ready(c, v, &def)
 	if err != nil {
 		return nil, err
 	}
 	if len(p.hidden) > 0 {
-		return nil, Refusing(403, i18n.T("report.hidden", "{fields} is hidden from you, and this report reads it.", "fields", strings.Join(p.hidden, ", ")))
+		return nil, hiddenFrom(p.hidden)
 	}
 	p.at, p.listing = at, true
 	q, err := p.query()

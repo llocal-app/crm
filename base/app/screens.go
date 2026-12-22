@@ -62,6 +62,12 @@ func (a *App) catalog(v *engine.Viewer, r *http.Request) (any, error) {
 	for _, name := range append(names(a.settings), "home_app") {
 		me[name] = mine[name]
 	}
+	if me["starred_views"], err = a.E.Starred(r.Context(), v, "view"); err != nil {
+		return nil, err
+	}
+	if me["view_columns"], err = a.E.ViewColumns(r.Context(), v); err != nil {
+		return nil, err
+	}
 	return map[string]any{
 		"objects": objects, "pipelines": c.Pipelines, "tabs": c.Tabs, "company": c.Company,
 		"me": me, "alone": alone, "sample": sample, "keys": a.E.KeyPattern(),

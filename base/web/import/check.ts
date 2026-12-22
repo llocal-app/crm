@@ -18,6 +18,7 @@ interface Row { o: CheckObject; kind: 'record' | 'activity' | 'file' | 'setup'; 
 const setupParts: Record<string, [Meaning, () => string]> = {
   folder: ['report', () => t('move.setup.folder', 'Report folders')], report: ['report', () => t('move.setup.report', 'Reports')], dashboard: ['dashboard', () => t('move.setup.dashboard', 'Dashboards')],
   dashboard_tile: ['dashboard', () => t('move.setup.dashboard_tile', 'Dashboard tiles')], report_schedule: ['report', () => t('move.setup.report_schedule', 'Report schedules')],
+  share: ['people', () => t('move.setup.share', 'Who reports, dashboards and views are shared with')], star: ['starred', () => t('move.setup.star', 'Stars')], view_columns: ['columns', () => t('move.setup.view_columns', 'Columns kept for oneself')],
   email_template: ['mail', () => t('move.setup.email_template', 'Templates')], flow: ['flow', () => t('move.setup.flow', 'Flows')], flow_version: ['flow', () => t('move.setup.flow_version', 'Flow versions')],
   _validation_rule: ['rules', () => t('move.setup.rule', 'Validation rules')], _list_view: ['records', () => t('move.setup.list_view', 'List views')],
   business_hours: ['calendar', () => t('move.setup.business_hours', 'Business hours')], business_hours_interval: ['calendar', () => t('move.setup.hours', 'Working hours')], holiday: ['calendar', () => t('move.setup.holiday', 'Holidays')],

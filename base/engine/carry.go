@@ -271,7 +271,7 @@ func (e *Engine) carrySections(ctx context.Context, tx *sql.Tx, o *Object, r red
 
 func (e *Engine) carryViews(ctx context.Context, tx *sql.Tx, c *Catalog, o *Object, r redefined) error {
 	view := func(v define.View) View {
-		out := View{Name: v.Name, Scope: v.Scope, Layout: v.Layout, Board: v.Board, Filters: []Filter{}, Columns: strings.Fields(v.Columns), Sort: strings.Fields(v.Sort)}
+		out := View{Name: v.Name, Scope: v.Scope, Layout: v.Layout, Board: v.Board, Group: v.Group, Filters: []Filter{}, Columns: strings.Fields(v.Columns), Sort: strings.Fields(v.Sort)}
 		for _, f := range v.Filters {
 			out.Filters = append(out.Filters, Filter{Field: f.Field, Op: f.Op, Value: f.Value})
 		}
@@ -286,9 +286,9 @@ func (e *Engine) carryViews(ctx context.Context, tx *sql.Tx, c *Catalog, o *Obje
 	}
 	here := func(name string) (View, bool) {
 		for _, v := range o.Views {
-			if v.Name == name && !v.Mine {
+			if v.Name == name && v.kept.owner == 0 {
 				bare := *v
-				bare.ID, bare.Standard, bare.user = 0, false, 0
+				bare.ID, bare.Standard, bare.kept = 0, false, keptThing{}
 				return bare, true
 			}
 		}
@@ -303,8 +303,11 @@ func (e *Engine) carryViews(ctx context.Context, tx *sql.Tx, c *Catalog, o *Obje
 			if err != nil {
 				return err
 			}
-			if _, err := tx.ExecContext(ctx, `INSERT INTO _list_view (object_id, name, scope, filters, columns, sort, layout, board_field_id, position, is_standard, created_at, updated_at)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?11, ?11)`, append(append([]any{o.ID}, row...), i+1, i < r.now.Standard, e.Stamp())...); err != nil {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO _list_view (object_id, name, scope, filters, columns, sort, layout, board_field_id, group_field_id, position, is_standard, created_at, updated_at)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?12, ?12)`, append(append([]any{o.ID}, row...), i+1, i < r.now.Standard, e.Stamp())...); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, `INSERT INTO share (kind, thing, audience) SELECT 'view', id, 'everyone' FROM _list_view WHERE id = last_insert_rowid() AND is_standard = 0`); err != nil {
 				return err
 			}
 		case had && found && same(kept, view(was)) && !same(was, now):
@@ -312,7 +315,7 @@ func (e *Engine) carryViews(ctx context.Context, tx *sql.Tx, c *Catalog, o *Obje
 			if err != nil {
 				return err
 			}
-			if _, err := tx.ExecContext(ctx, `UPDATE _list_view SET name = ?, scope = ?, filters = ?, columns = ?, sort = ?, layout = ?, board_field_id = ?, updated_at = ?
+			if _, err := tx.ExecContext(ctx, `UPDATE _list_view SET name = ?, scope = ?, filters = ?, columns = ?, sort = ?, layout = ?, board_field_id = ?, group_field_id = ?, updated_at = ?
 				WHERE object_id = ? AND user_id IS NULL AND name = ?1`, append(row, e.Stamp(), o.ID)...); err != nil {
 				return err
 			}

@@ -159,10 +159,12 @@ test('a report is built from nothing by pointing, its chart changed, saved, reop
   // A report kept as one's own is offered to oneself alone: nobody is offered who could not open it.
   await expect(sending.locator('.rp-to .chip')).toHaveCount(1);
   await expect(sending.locator('.rp-to .chip')).toContainText('Me');
-  // Why, and the way on: one press shares it, and then the people who can open it are offered.
-  await expect(sending.locator('.rp-shareto')).toContainText('Only you can open this report. Share it in a folder to send it to others.');
+  // Why, and the way on: it is shared here, and then the people who can open it are offered.
+  await expect(sending.locator('.rp-shareto')).toContainText('Only you can open this report. Share it to send it to others.');
   await shot(page, '19-report-send', false);
-  await sending.getByRole('button', { name: /^Share in / }).first().click();
+  await sending.locator('.rp-shareto').getByRole('button', { name: 'Share', exact: true }).click();
+  await page.getByRole('button', { name: 'Share with someone' }).last().click();
+  await page.getByRole('button', { name: 'Everyone', exact: true }).last().click();
   await expect(sending.locator('.rp-shareto')).toHaveCount(0);
   await expect.poll(() => sending.locator('.rp-to .chip').count()).toBeGreaterThan(1);
   await sending.getByRole('button', { name: 'Start sending' }).click();

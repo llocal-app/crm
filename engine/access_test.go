@@ -142,6 +142,23 @@ func sweep(t *testing.T, e *Engine, v *base.Viewer) (map[int64]bool, string) {
 			report.Values = append(report.Values, base.Measure{Fn: "sum", Field: n}, base.Measure{Fn: "max", Field: n})
 		}
 		reports := []base.Report{report}
+		for _, name := range lookups[:min(len(lookups), 2)] {
+			groups := must(e.Groups(ctx, v, base.Query{Object: o.Name, Fields: own[:min(len(own), 40)]}, nil, name, 50))(t)
+			for _, g := range groups.Groups {
+				take(o.Name+" in groups", g.Records)
+			}
+			all = append(all, groups)
+		}
+		if o.Kind == "record" && len(o.Views) > 0 {
+			for kind, told := range map[string]map[string]any{"list": {"view": o.Views[0].ID, "rows": 50}, "mine": {"object": o.Name}, "watched": {"object": o.Name}, "stream": {"view": o.Views[0].ID}} {
+				shown, err := e.RunGadget(ctx, v, kind, told, "en")
+				if _, is := err.(*base.Error); is {
+					continue // an object he may not read
+				}
+				ok(t, err)
+				all = append(all, shown)
+			}
+		}
 		for _, name := range lookups {
 			reports = append(reports, base.Report{Object: o.Name, With: name, Rows: []base.By{{Field: name}}, Columns: []string{name, name + ".id"}})
 		}
@@ -215,7 +232,7 @@ func sweep(t *testing.T, e *Engine, v *base.Viewer) (map[int64]bool, string) {
 	all = append(all, must(e.Report(ctx, v, said))(t), must(e.ReportRows(ctx, v, said, nil, nil, "", 0))(t))
 	all = append(all, sweepActivity(t, e, v, seen)...)
 	all = append(all, sweepService(t, e, v, seen)...)
-	all = append(all, must(e.Approvals(ctx, v))(t))
+	all = append(all, must(e.Approvals(ctx, v))(t), must(e.RunGadget(ctx, v, "stream", nil, "en"))(t), must(e.RunGadget(ctx, v, "starred", nil, "en"))(t))
 	raw, _ := json.Marshal(all)
 	return seen, string(raw)
 }
@@ -490,7 +507,7 @@ func TestAUniqueValueInTheBinIsNamedOnlyToItsReaders(t *testing.T) {
 // later, on Engine or on anything else the package exports, fails here until it is put in a
 // list, and so in the sweep or the refusals.
 func TestEveryWayInIsSwept(t *testing.T) {
-	swept := []string{"For", "List", "Get", "Sees", "Totals", "Board", "Columns", "Spans", "Turns", "Report", "ReportRows", "Related", "Find", "Binned", "BinnedActivities", "History", "Path", "Owing", "Earned", "Readers", "Audiences", "Names",
+	swept := []string{"For", "List", "Get", "Sees", "Totals", "Board", "Groups", "Columns", "RunGadget", "Spans", "Turns", "Report", "ReportRows", "Related", "Find", "Binned", "BinnedActivities", "History", "Path", "Owing", "Earned", "Readers", "Audiences", "Names",
 		"Timeline", "TimelineOf", "Tasks", "Calendar", "Attendees", "Bell", "Unread", "Followers", "Files", "File", "Tags", "Approvals", "Pending",
 		"CaseConversation", "Clocks", "ClocksAt", "CaseViews", "CaseQueue", "NextCase", "Macros", "ApplyMacro", "ArticleVersions", "SearchArticles", "InsertArticle", "Suspended", "CustomerLinks", "Ratings",
 		"ConnectionsOf", "ContactOffers", "Draft", "EmailTemplates", "Sequences", "SequencePeople", "Enrolments", "FreeTimes", "BookingPages", "BookingOf",
@@ -511,10 +528,13 @@ func TestEveryWayInIsSwept(t *testing.T) {
 	// SampleIn says which run brought the sample data, if it is in; Skills names the kinds of
 	// skill and their skills, no record, and who holds each only to an Admin (TestRouting);
 	// FlowsToRun names flows the viewer may start by hand, and no record; Address only makes a path whole;
-	// ZoomHost says what Zoom does for the person asking, no record.
-	neither := []string{"ZoomHost", "Address", "Sends", "VisitorZone", "SampleIn", "Skills", "FlowsToRun", "Catalog", "Before", "Handle", "Queue", "Work", "Reconcile", "Atomic", "Tally", "Tallied", "CheckRules", "TagNames", "Today", "DB", "Submitted", "Tick", "WorkFor", "Addressed", "AnswersByMail", "SetKey", "Sealing", "WorkOn", "Seller", "TaxRate", "Hides"}
+	// ZoomHost says what Zoom does for the person asking, no record; whom a saved thing is shared with, which
+	// is whose and who changes it, is no record either (TestWhoOpensChangesAndStarsWhatIsShared), nor is what
+	// a report or a gadget asks for: a record it is told is read as the person.
+	neither := []string{"Offers", "Joins", "ThingPage", "Things", "Thing", "Changing", "Giving", "Share", "Give", "Star", "Starred", "NameShares", "ViewColumns", "KeepColumns",
+		"ReportKind", "ReportKinds", "GadgetKinds", "Gadget", "Asks", "Told", "ZoomHost", "Address", "Sends", "VisitorZone", "SampleIn", "Skills", "FlowsToRun", "Catalog", "Before", "Handle", "Queue", "Work", "Reconcile", "Atomic", "Tally", "Tallied", "CheckRules", "TagNames", "Today", "DB", "Submitted", "Tick", "WorkFor", "Addressed", "AnswersByMail", "SetKey", "Sealing", "WorkOn", "Seller", "TaxRate", "Hides"}
 	// What an app and its parts register before the engine takes a request, and what they registered.
-	registers := []string{"After", "Alike", "Answers", "Beginning", "ByMail", "BellLine", "Coming", "Condition", "ConnectAgain", "Deleting", "Demo", "Earning", "Fact", "HoursUse", "ReadyFlow", "Renaming", "Joined", "JobWords", "Landing", "Loading", "Making", "Noticed", "Notices", "Repeat", "Many", "Roads", "Scope", "Scopes", "Sending", "SetupParts", "Signal", "Start", "Step", "Systems", "OwnDomain", "Talk", "Telling", "Trait", "Trigger", "Undone", "Unit", "Untold", "Vendor", "VendorHost", "VendorName", "Wording", "Words", "Register", "CompanyPart", "Define", "Keyed", "KeptTo"}
+	registers := []string{"After", "Alike", "Answers", "Beginning", "ByMail", "BellLine", "Coming", "Condition", "ConnectAgain", "Deleting", "Demo", "Earning", "Fact", "HoursUse", "ReadyFlow", "Renaming", "Joined", "JobWords", "Landing", "Loading", "Making", "Noticed", "Notices", "Repeat", "Many", "Roads", "Scope", "Scopes", "Sending", "SetupParts", "Signal", "Start", "Step", "Systems", "OwnDomain", "Talk", "Telling", "Trait", "Trigger", "Undone", "Unit", "Untold", "Vendor", "VendorHost", "VendorName", "Wording", "Words", "Register", "CompanyPart", "Define", "Saves", "SharedWith", "Reports", "Gadgets", "Keyed", "KeptTo"}
 	// What the engine gives the parts built on it, never a request: each takes the viewer its caller has already read
 	// the record for, answers within a write, or says what a statement is.
 	parts := []string{"Arriving", "BellLines", "BellPageSQL", "BellSQL", "BoxFailed", "BoxOf", "Call", "Called", "ChangeAs", "Compile", "Conn", "Connections", "DoStep", "DropFiles", "DropStaging", "Exists", "FileRow", "FindSQL", "HasMailbox", "Hears", "HearsSQL", "HoldingsSQL", "In", "ItemsSQL", "JobBox", "JobKinds", "KeepArrived", "KeepFile", "KeyFor", "ListIn", "ListSQL", "Load", "LoadRun", "LoadSame", "MayChange", "Mentioned", "MergeParts", "Might", "NextSQL", "NoticeWords", "OnRecord", "OpenBox", "OpenFile", "OnRow", "OwnHost", "Params", "PastSQL", "Post", "Prepare", "Provider", "PullJob", "Puller", "Quiet", "ReadNew", "Ready", "ReadySystems", "ReportSQL", "RollupSQL", "RowSQL", "RunOf", "RunsOf", "SameBy", "Scoped", "Seal", "Select", "Sliced", "StageFile", "Staging", "Stamp", "StoredRow", "TallySQL", "Tonight", "TotalsSQL", "TrimBell", "TrimRuns", "Unseal", "Unstage", "ValueAt", "WaitOr", "Write", "ZoneOf", "ToDos", "Vendors", "FilesSQL", "KeyPattern", "Reader", "RichFor"}
@@ -547,7 +567,7 @@ func TestEveryWayInIsSwept(t *testing.T) {
 		"gmail.Start", "gmail.Fetch", "gmail.Window", "gmail.Send", "gmail.Raw", "outlook.Start", "outlook.Fetch", "outlook.Window", "outlook.Send", "outlook.Raw",
 		"googleCalendar.Changes", "googleCalendar.Busy", "googleCalendar.Put", "googleCalendar.Cancel", "outlookCalendar.Changes", "outlookCalendar.Busy", "outlookCalendar.Put", "outlookCalendar.Cancel",
 		"standInCalendar.Changes", "standInCalendar.Busy", "standInCalendar.Put", "standInCalendar.Cancel", "untilQuote.Read", "wrapped.Write", "SentenceCase", "Pipeline.Needs", "FreeMail",
-		"Step.MarshalJSON", "Step.UnmarshalJSON", "Detail.MarshalJSON", "Detail.UnmarshalJSON",
+		"Step.MarshalJSON", "Step.UnmarshalJSON", "Standing.ToAll", "Asking.Say", "Asking.Tell", "Answer.Row", "Behind", "UsualOf", "Detail.MarshalJSON", "Detail.UnmarshalJSON",
 		"Error.Error", "FieldError.String", "Message.Header", "Message.Automatic", "RateLimited.Error", "Wait.Error", "Answered.Error", "FieldError.In", "Company.MarshalJSON", "CompanySettings.MarshalJSON", "CompanySettings.UnmarshalJSON", "term.String", "fact.String"}
 	for _, name := range strings.Fields(`Str Num Table Handle Refusing RefusingOn Wrong WrongAs Each Ident Ints ExportObject ActivityObject OnName Inline FlowViewer NullID PlainWords CheckTold Listed ManagerOf
 		Norm Singular PlainName SourceObject Ignore Count FirstProblem TextOf Moment Clip Unstage PublicAddress StageOf PathSQL Optional WholeNum Counted Bounded LocalDay Normal NormalPhone NormalDomain NormalName

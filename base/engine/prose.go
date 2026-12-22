@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/llocal-app/crm/base/i18n"
 	"github.com/llocal-app/crm/base/rich"
@@ -173,14 +172,6 @@ func (w *Work) sameRich(sent, stored any) (bool, error) {
 	}
 	called, err := names(w.Ctx, w.Tx, doc)
 	return sent == document(rich.FromLines(doc.Markdown(called))), err
-}
-
-func excerptOf(text string) string {
-	text = strings.Join(strings.Fields(text), " ")
-	if utf8.RuneCountInString(text) > 80 {
-		text = string([]rune(text)[:79]) + "…"
-	}
-	return text
 }
 
 // Takes gives an item what its words hold beside them: the document, the files put in it and whom it names.

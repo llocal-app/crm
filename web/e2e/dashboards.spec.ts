@@ -231,14 +231,14 @@ test('a dashboard is made, its tiles added and arranged, saved, and deleted', as
   await settled(page);
   await page.getByRole('button', { name: /^Dashboard:/ }).click();
   await page.getByRole('menuitem', { name: 'New dashboard' }).last().click();
-  await expect(page.getByText('No tiles yet. Add one from a report.')).toBeVisible();
+  await expect(page.getByText('Nothing on it yet')).toBeVisible();
   await shot(page, '20-dashboard-empty');
-  await page.getByRole('button', { name: 'Add a tile' }).click();
-  await page.getByLabel('The dashboard’s name').fill(name);
   for (const report of ['Pipeline by stage', 'Won by week', 'Leads by source']) {
     await page.getByRole('button', { name: 'Add a tile' }).click();
-    await page.getByRole('menuitem', { name: report, exact: true }).click();
+    await page.getByRole('dialog', { name: 'Add a tile' }).getByRole('button', { name: report, exact: true }).click();
+    await expect(page.getByRole('dialog', { name: 'Add a tile' })).toBeHidden();
   }
+  await page.getByLabel('The dashboard’s name').fill(name);
   await expect(page.locator('.db-tile')).toHaveCount(3);
   const order = () => page.locator('.db-tile').evaluateAll(els => els.map(e => e.getAttribute('aria-label')));
   expect(await order()).toEqual(['Pipeline by stage', 'Won by week', 'Leads by source']);

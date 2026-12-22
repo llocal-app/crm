@@ -17,9 +17,11 @@ export interface Field {
 }
 export interface Section { label: string; fields: string[] }
 export interface Filter { field: string; op: string; value?: any }
+export interface Share { with: string; whom?: string; edit?: boolean; name?: string }
+export interface Standing { owner_id?: number; 'owner_id.name'?: string; is_mine: boolean; is_starred?: boolean; shared: Share[]; may_change: boolean; may_give?: boolean }
 export interface View {
   id: number; name: string; is_mine?: boolean; scope: string; filters: Filter[]; columns: string[]; sort: string[];
-  layout: string; board_field?: string; is_standard?: boolean;
+  layout: string; board_field?: string; group_field?: string; is_standard?: boolean; owner_id?: number; shared?: Share[]; may_change?: boolean;
 }
 export interface Obj {
   id: number; name: string; kind: string; label: string; plural_label: string; name_field?: string; parent_field?: string; is_custom?: boolean; default_access?: string;
@@ -32,7 +34,7 @@ export interface Pipeline { id: number; object: string; name: string; is_default
 export interface Catalog {
   objects: Obj[]; pipelines: Pipeline[]; tabs: { app: string; object: string }[];
   company: { name: string; currency: string; currency_digits: number; time_zone: string; zone_unset?: boolean; fiscal_year_month: number; language: string; languages: string[]; week_start?: number; tax_rate?: number; day_from?: number; day_to?: number };
-  me: { id: number; name: string; roles: string[]; teams: number[] | null; is_admin: boolean; language: string; language_chosen: boolean; home_app: string; queue_team_id: number | null };
+  me: { id: number; name: string; roles: string[]; teams: number[] | null; is_admin: boolean; language: string; language_chosen: boolean; home_app: string; queue_team_id: number | null; starred_views: number[]; view_columns: Record<number, string[]> };
   alone: boolean;
   sample: number;
   keys?: string;
@@ -57,6 +59,7 @@ export interface Notice { id: number; kind: string; record_id: number | null; re
 const untyped = ['duration', 'multi_lookup', 'rank'];
 
 export const sentence = (label: string) => label.split(' ').map((w, i) => (i && /^[A-Z][a-z]+$/.test(w) ? w.toLowerCase() : w)).join(' ');
+const worded = (all: Obj[]): Obj[] => all.map(o => ({ ...o, fields: o.fields.map(f => ({ ...f, label: sentence(f.label) })) }));
 
 export function held<T>(answer: T): T {
   const said = (answer as { held?: string } | null)?.held;
@@ -98,7 +101,7 @@ export class Api {
   readonly cat = computed<Catalog | undefined>(() => {
     if (!this.catalog.hasValue()) return undefined;
     const c = this.catalog.value();
-    return { ...c, objects: c.objects.map(o => ({ ...o, fields: o.fields.map(f => ({ ...f, label: sentence(f.label) })) })) };
+    return { ...c, objects: worded(c.objects) };
   });
   private readonly users = httpResource<Page>(() => (this.browser ? '/api/records/user?limit=200&fields=name,email' : undefined));
   readonly people = computed(() => new Map((this.users.hasValue() ? this.users.value().records : []).map(u => [u['id'] as number, u['name'] as string])));
@@ -106,7 +109,7 @@ export class Api {
   readonly me = computed(() => this.cat()?.me);
   readonly admin = computed(() => (this.catalog.hasValue() ? !!this.catalog.value().me.is_admin : this.catalog.status() === 'error' ? false : undefined));
   private readonly beside = signal<Obj[]>([]);
-  adopt(objects: Obj[]) { this.beside.set(objects.map(o => ({ ...o, fields: o.fields.map(f => ({ ...f, label: sentence(f.label) })) }))); }
+  adopt(objects: Obj[]) { this.beside.set(worded(objects)); }
   private readonly byName = computed(() => new Map([...this.beside(), ...(this.cat()?.objects ?? [])].map(o => [o.name, o])));
   private readonly stages = computed(() => new Map((this.cat()?.pipelines ?? []).flatMap(p => p.stages.map(s => [s.id, { stage: s, pipeline: p }] as const))));
   readonly recent = signal<Recent[]>(this.stored());
@@ -167,7 +170,7 @@ export class Api {
   toMinor(units: number) { return Math.round(units * 10 ** this.cat()!.company.currency_digits); }
   fromMinor(minor: number) { return minor / 10 ** this.cat()!.company.currency_digits; }
 
-  private params(object: string, q: Query, more: Record<string, string> = {}) {
+  params(object: string, q: Query, more: Record<string, string> = {}) {
     const hidden = new Set(this.object(object)?.hidden ?? []), seen = (f: string) => !hidden.has(f.replace(/^-/, '').split('.')[0]);
     const p: Record<string, string> = { ...more };
     if (more['totals'] !== undefined) p['totals'] = more['totals'].split(',').filter(f => f && seen(f)).join(',');
@@ -199,7 +202,6 @@ export class Api {
     this.catalog.reload();
     return saved.id;
   }
-  async deleteView(id: number) { await firstValueFrom(this.http.delete(`/api/views/${id}`)); this.catalog.reload(); }
   search(q: string) { return firstValueFrom(this.http.get<{ go: Place[]; records: Hit[] }>('/api/search', { params: { q } })); }
   async names(object: string, q: string) { return (await firstValueFrom(this.http.get<{ records: Hit[] }>('/api/search', { params: { q, object, names: '1' } }))).records; }
 

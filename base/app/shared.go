@@ -47,6 +47,15 @@ func (a *App) Tool(route string, t kit.Tool) {
 	a.App.Tool(route, a.worded(t))
 }
 
+// Without takes out shared routes that an app has no use for, and the tools on them.
+func (a *App) Without(routes ...string) {
+	for _, route := range routes {
+		method, pattern, _ := strings.Cut(route, " ")
+		a.tooled[route] = true
+		a.MethodFunc(method, pattern, http.NotFound)
+	}
+}
+
 func (a *App) Alias(tool, old string) { a.aliases[tool] = old }
 
 func (a *App) worded(t kit.Tool) kit.Tool {
