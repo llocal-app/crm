@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"testing"
@@ -78,6 +79,19 @@ func TestAnObjectsOwnScope(t *testing.T) {
 		var refused *Error
 		if err := x.do(); err == nil && x.status != 0 || err != nil && (!errors.As(err, &refused) || refused.Status != x.status) {
 			t.Errorf("Bo %s: %v; want %d", x.does, err, x.status)
+		}
+	}
+	y.ByMail("followed")
+	y.People = func(context.Context, int64) (*Viewer, error) { return bo, nil }
+	for name, letters := range map[string]int{"Hull": 1, "Refit": 0} {
+		sent := 0
+		if err := y.Write(y.ctx, y.readers[0], func(w *Work) error {
+			if err := w.Notify(2, "followed", y.ids[name], ""); err != nil {
+				return err
+			}
+			return w.Tx.QueryRow(`SELECT count(*) FROM outbox WHERE subject LIKE '%' || ?`, name).Scan(&sent)
+		}); err != nil || sent != letters {
+			t.Errorf("%d letters to Bo about %s, %v; want %d", sent, name, err, letters)
 		}
 	}
 	if n, err := y.Totals(y.ctx, bo, Query{Object: "chore"}, nil, ""); err != nil || n.Count != 3 {
