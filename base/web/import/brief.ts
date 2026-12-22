@@ -92,10 +92,11 @@ interface Kind { object: string; came: number; short: number; name: string }
             }
           </section>
 
-          @if (refused()) {
+          @if (refused() || ch.kept_back) {
             <section class="card mb-stays" [attr.aria-label]="t('brief.stays', 'What stays behind')">
-              <h2>{{ t('brief.stays', 'What stays behind') }}<span class="meta">{{ num(refused()) }}</span><span class="grow"></span>
-                <a class="btn quiet small" [href]="'/api/setup/imports/' + r.id + '/refused.csv'" download><app-i m="export" [s]="16" />{{ t('move.look.csv', 'All {n} as CSV', { n: num(refused()) }) }}</a></h2>
+              <h2>{{ t('brief.stays', 'What stays behind') }}<span class="meta">{{ num(refused() + (ch.kept_back ?? 0)) }}</span><span class="grow"></span>
+                @if (refused()) {<a class="btn quiet small" [href]="'/api/setup/imports/' + r.id + '/refused.csv'" download><app-i m="export" [s]="16" />{{ t('move.look.csv', 'All {n} as CSV', { n: num(refused()) }) }}</a>}</h2>
+              @if (ch.kept_back; as n) {<p>{{ t('brief.kept_back', '{n, plural, one {# was kept from whoever made this file, so it isn’t in it.} other {# were kept from whoever made this file, so they aren’t in it.}}', { n }) }}</p>}
               <ul class="mb-rows">@for (n of ch.refused; track n.object + n.source_id) {<li><span class="mv-src"><b>{{ n.name || n.source_id }}</b><span class="meta">{{ kindOf(n) }}</span></span><span>{{ n.note }}</span></li>}</ul>
               @if (refused() > (ch.refused?.length ?? 0)) {<p class="meta">{{ t('move.look.first', 'The first {n} are here; the CSV has every one.', { n: ch.refused!.length }) }}</p>}
             </section>

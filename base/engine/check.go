@@ -27,6 +27,7 @@ type Check struct {
 	Came     int64         `json:"came"`
 	Records  int64         `json:"records"`
 	Look     int64         `json:"look"`
+	KeptBack int64         `json:"kept_back,omitempty"`
 	Differ   int64         `json:"differ"`
 	Objects  []CheckObject `json:"objects"`
 	Pipeline []StageSum    `json:"pipeline,omitempty"`
@@ -134,7 +135,7 @@ func thousands(n int64) string {
 }
 
 func (e *Engine) check(ctx context.Context, r *ImportRun, l *loader) (*Check, error) {
-	ch := &Check{Trial: l.dry, At: e.Stamp()}
+	ch := &Check{Trial: l.dry, KeptBack: r.Manifest.KeptBack, At: e.Stamp()}
 	states := map[string]map[string]int64{}
 	err := Each(ctx, l.stage, `SELECT source_object, state, count(*), sum(empty_lookups) FROM import_row GROUP BY 1, 2`, nil, func(rows *sql.Rows) error {
 		var object, state string

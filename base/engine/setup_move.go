@@ -22,7 +22,7 @@ type SetupTable struct {
 	After string
 	// Only is, in SQL, the rows a bundle takes, where every install begins with some of its own.
 	Only string
-	// Of is the column of the record a row is part of: it leaves with it, and comes with one the move made and no other.
+	// Of is the column of the record a row is part of, if of any: it leaves with it, and comes with one the move made and no other.
 	Of string
 	// Lacks are the columns that stay behind.
 	Lacks []string
@@ -233,7 +233,7 @@ func (x *exporter) setup(w *bundle.Writer) error {
 			return id
 		}
 		n := WholeNum(id)
-		if n == 0 || table == "webhook" {
+		if n == 0 || table == "webhook" || table == "_user" && x.part != nil && x.part.Blank {
 			return nil
 		}
 		to, err := e.portable(ctx, x.c, table, n)
@@ -244,20 +244,17 @@ func (x *exporter) setup(w *bundle.Writer) error {
 		return to
 	}
 	for _, part := range slices.Backward(e.setupTables) {
-		if x.part != nil && part.Of == "" && len(x.wanted[part.Table]) == 0 {
-			continue
-		}
 		keys, err := foreignKeys(ctx, e.db, part.Table)
 		if err != nil {
 			return err
 		}
 		where := cmp.Or(part.Only, "1")
 		if x.part != nil {
-			ids := x.chosen
-			if part.Of == "" {
-				ids = slices.Sorted(maps.Keys(x.wanted[part.Table]))
+			some := x.portion(part)
+			if some == "" {
+				continue
 			}
-			where = fmt.Sprintf("(%s) AND %s IN (%s)", where, Ident(cmp.Or(part.Of, "id")), Ints(ids))
+			where = fmt.Sprintf("(%s) AND %s", where, some)
 		}
 		rows, err := Table(ctx, e.db, fmt.Sprintf(`SELECT * FROM %s WHERE %s`, Ident(part.Table), where))
 		if err != nil {
@@ -294,6 +291,33 @@ func (x *exporter) setup(w *bundle.Writer) error {
 		x.m.ConnectAgain = append(slices.Clone(e.connectAgain), connectAgain...)
 	}
 	return nil
+}
+
+func (x *exporter) portion(part SetupTable) string {
+	switch {
+	case slices.Contains(x.part.Without, part.Table):
+		return ""
+	case part.Of != "":
+		return fmt.Sprintf("%s IN (%s)", Ident(part.Of), Ints(x.chosen))
+	case part.Table == "share":
+		var arms []string
+		for kind, t := range x.e.things {
+			if of := x.c.setupTable(t.Table); of != nil && x.portion(*of) != "" {
+				arms = append(arms, fmt.Sprintf("kind = %s AND thing IN (SELECT id FROM %s WHERE %s)", quoted(kind), Ident(t.Table), x.portion(*of)))
+			}
+		}
+		if len(arms) == 0 {
+			return ""
+		}
+		some := "(" + strings.Join(arms, " OR ") + ")"
+		if x.part.Blank {
+			some += " AND audience NOT IN ('everyone', 'user', 'team')"
+		}
+		return some
+	case len(x.wanted[part.Table]) == 0:
+		return ""
+	}
+	return fmt.Sprintf("id IN (%s)", Ints(slices.Sorted(maps.Keys(x.wanted[part.Table]))))
 }
 
 func (x *exporter) points(to any) {
@@ -564,7 +588,7 @@ func (l *loader) putBack(ctx context.Context, part *SetupTable, keys []fkey, pk 
 	if part.IDs != nil {
 		part.IDs(e, row, name)
 	}
-	if part.Of != "" {
+	if part.Of != "" && row[part.Of] != nil {
 		of, here := name("record", row[part.Of]).(int64)
 		if mine, err := l.made(ctx, e.db, of); err != nil || !here {
 			return err

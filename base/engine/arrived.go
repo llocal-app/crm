@@ -251,19 +251,32 @@ func (e *Engine) saidTo(ctx context.Context, audience string) (string, error) {
 	return audience, nil
 }
 
-func (l *loader) keptTo(w *Work, said string) (any, bool, error) {
-	kind, name, _ := strings.Cut(said, ":")
+func (l *loader) keptTo(w *Work, said string) (audience any, refused string, err error) {
 	if said == "" {
-		return nil, true, nil
+		return nil, "", nil
 	}
+	kind, name, _ := strings.Cut(said, ":")
+	what := i18n.T("audience.unknown", "Kept to some")
 	for _, a := range l.e.audiences {
-		if a.Kind == kind {
-			var id string
-			err := w.Tx.QueryRowContext(w.Ctx, `SELECT id FROM (`+a.Named+`) WHERE name = ? COLLATE NOCASE`, name).Scan(&id)
-			return kind + ":" + id, err == nil, Ignore(err, sql.ErrNoRows)
+		if a.Kind != kind {
+			continue
+		}
+		var id string
+		err := w.Tx.QueryRowContext(w.Ctx, `SELECT id FROM (`+a.Named+`) WHERE name = ? COLLATE NOCASE`, name).Scan(&id)
+		if err == nil {
+			return kind + ":" + id, "", nil
+		} else if err != sql.ErrNoRows {
+			return nil, "", err
+		}
+		if what = a.Label; l.dry && a.Object != "" {
+			for _, om := range l.order {
+				if om.To == a.Object && l.stage.QueryRowContext(w.Ctx, `SELECT 1 FROM import_row WHERE source_object = ? AND state = 'made' AND json_extract(nullif(content, ''), '$.fields.name') = ? COLLATE NOCASE`, om.Source, name).Scan(new(int)) == nil {
+					return nil, "", nil
+				}
+			}
 		}
 	}
-	return nil, false, nil
+	return nil, i18n.T("import.kept_to", "Kept to {name} ({kind, lower}), which isn't here, and without it everyone would read it.", "name", name, "kind", what.String()).String(), nil
 }
 
 // fetched is a file from the address a line gives, which is nobody's inside.

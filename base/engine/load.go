@@ -1193,7 +1193,7 @@ func (l *loader) values(ctx context.Context, q Queryer, om *ObjectMap, s *staged
 			case coming:
 				s.waiting, s.waitingFor = true, append(s.waitingFor, f.Name)
 			case slices.Contains(l.e.landings[om.To].Must, f.Name):
-				problems = append(problems, fmt.Sprint(i18n.T("import.must", "Its {field, lower}, {name}, isn't here, and without it more people would see it.", "field", f.Label, "name", text)))
+				problems = append(problems, fmt.Sprint(i18n.T("import.must", "{field}: {name} isn't here, and without it more people would see it.", "field", f.Label, "name", text)))
 			default:
 				s.empty++
 			}
@@ -1706,6 +1706,13 @@ func (l *loader) item(w *Work, om *ObjectMap, s *staged, key string) error {
 		s.state, s.note = "refused", "It was on nothing that came across."
 		return nil
 	}
+	audience, refused, err := l.keptTo(w, TextOf(s.line.Fields["_audience"]))
+	if err != nil {
+		return err
+	} else if refused != "" {
+		s.state, s.note = "refused", refused
+		return nil
+	}
 	if l.dry {
 		s.state = "made"
 		return nil
@@ -1735,13 +1742,6 @@ func (l *loader) item(w *Work, om *ObjectMap, s *staged, key string) error {
 	author, waits, err := l.who(w.Ctx, w.Tx, cmp.Or(s.line.CreatedBy, s.line.Owner))
 	if err != nil {
 		return err
-	}
-	audience, ok, err := l.keptTo(w, TextOf(s.line.Fields["_audience"]))
-	if err != nil {
-		return err
-	} else if !ok {
-		s.state, s.note = "refused", fmt.Sprintf("It was kept to %s, and nobody here is that.", TextOf(s.line.Fields["_audience"]))
-		return nil
 	}
 	err = w.within(w.Ctx, w.V, func(w *Work) error {
 		a := &Brought{Kind: Str(values["kind"]), At: at, Values: values, On: on}

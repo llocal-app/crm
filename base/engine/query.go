@@ -38,6 +38,7 @@ type Query struct {
 	Every  bool
 	any    bool
 	total  bool
+	whole  bool
 	Busy   bool
 	Crew   []int64
 	report *plan
@@ -479,7 +480,7 @@ func (s *Select) restrict(q *Query) {
 			s.Where = append(s.Where, p)
 		}
 	default:
-		if t := s.Allows(o, "r", q.act()); t != "" {
+		if t := s.Allows(o, "r", q.act()); t != "" && !(q.whole && s.e.scoped[o.Name] != nil) {
 			s.Where = append(s.Where, t)
 		}
 	}

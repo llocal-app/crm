@@ -143,13 +143,19 @@ func (a *App) importRoutes(on shared) {
 	on.Delete("/api/setup/sample", a.As(func(v *engine.Viewer, r *http.Request) (any, error) { return a.E.RemoveSample(r.Context(), v) }))
 	on.Get("/api/setup/export", a.Stream(func(v *engine.Viewer, w http.ResponseWriter, r *http.Request) error {
 		sheets := r.URL.Query().Get("as") == "csv"
-		name := a.Name + "-" + time.Now().UTC().Format("2006-01-02")
-		if sheets {
-			name += "-csv"
-		}
-		w.Header().Set("Content-Type", "application/zip")
-		w.Header().Set("Content-Disposition", `attachment; filename="`+name+`.zip"`)
+		Download(w, a.Name+"-"+time.Now().UTC().Format("2006-01-02")+map[bool]string{true: "-csv"}[sheets]+".zip", "application/zip")
 		return a.E.Export(r.Context(), v, w, sheets)
+	}))
+	on.Post("/api/setup/export", a.Stream(func(v *engine.Viewer, w http.ResponseWriter, r *http.Request) error {
+		if err := engine.OnlyAdmin(v); err != nil {
+			return err
+		}
+		Download(w, a.Name+"-"+time.Now().UTC().Format("2006-01-02")+".zip", "application/zip")
+		return a.E.ExportWhole(r.Context(), v, w)
+	}))
+	on.Get("/api/setup/export/kept", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
+		n, err := a.E.KeptFrom(r.Context(), v)
+		return map[string]int64{"kept": n}, err
 	}))
 	a.pullRoutes(on)
 	a.importTools(on)

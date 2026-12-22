@@ -148,7 +148,7 @@ export interface Changed { object: string; source: string; source_id: string; re
 export interface Landed { source_id: string; name: string; state: string; record_id?: number; note?: string; row: number }
 export interface EmptyLink { source_object: string; source_id: string; name: string; record_id?: number; field: string; to: string }
 export interface ImportCheck {
-  line: string; is_trial?: boolean; total: number; came: number; records: number; look: number; differ: number; objects: CheckObject[];
+  line: string; is_trial?: boolean; total: number; came: number; records: number; look: number; kept_back?: number; differ: number; objects: CheckObject[];
   pipeline?: { object: string; stage: string; there: number; here: number; count: number }[]; sums?: { object: string; field: string; label: string; there: number; here: number }[];
   samples?: Sampled[]; owners: { matched: number; of: number }; empty_lookups: number; touched?: number; merged?: Noted[]; refused?: Noted[]; changes?: Changed[]; changed?: number; checked_at: string;
 }
@@ -237,6 +237,7 @@ export class SetupApi {
   tieSlack(id: string, tie: { account_id: number } | { off: true } | { auto: true }) { return firstValueFrom(this.http.put<SlackRoom>(`/api/setup/slack/reading/${encodeURIComponent(id)}`, tie)); }
   slackAlerts(state: string, before = 0) { return firstValueFrom(this.http.get<AlertLog>('/api/setup/slack/alerts', { params: { ...(state ? { state } : {}), ...(before ? { before } : {}) } })); }
 
+  keptFrom() { return firstValueFrom(this.http.get<{ kept: number }>('/api/setup/export/kept')).then(r => r.kept); }
   imports() { return firstValueFrom(this.http.get<ImportRun[]>('/api/setup/imports')); }
   startImport(file_name: string, total_bytes: number) { return firstValueFrom(this.http.post<ImportRun>('/api/setup/imports', { file_name, total_bytes })); }
   piece(id: number, offset: number, body: Blob) { return firstValueFrom(this.http.put<ImportRun>(`/api/setup/imports/${id}/upload`, body, { params: { offset } })); }
