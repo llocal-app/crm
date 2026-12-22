@@ -238,7 +238,7 @@ func swap(ctx context.Context, q Queryer, f *Field, from int64, to any, only str
 }
 
 func (s *Select) linked(n *node, f *Field, targets string) string {
-	return fmt.Sprintf("%s.id IN (SELECT record_id FROM field_link WHERE field_id = %d AND target IN (%s))", n.rec, f.ID, targets)
+	return s.found(n, f, "IN", fmt.Sprintf("SELECT record_id FROM field_link WHERE field_id = %d AND target IN (%s)", f.ID, targets))
 }
 
 func (f *Field) above(value string) string {

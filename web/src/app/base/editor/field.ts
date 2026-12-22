@@ -21,7 +21,7 @@ import { Read } from './read';
       <form [attr.aria-label]="field().label" (submit)="$event.preventDefault(); save()" (keydown.meta.enter)="save()" (keydown.control.enter)="save()" (keydown.escape)="$event.stopPropagation(); leave()">
         @if (theirs(); as r) {
           <div class="rf-theirs" role="alert">
-            <p>{{ error() }}</p>
+            <p>{{ t('editor.theirs', 'Someone changed this while you were writing. It says now:') }}</p>
             <div class="rf-v">@if (r[field().name]; as doc) {<app-read [doc]="doc" [fold]="160" />} @else {<span class="meta">{{ t('timeline.empty', 'empty') }}</span>}</div>
             @if (r['updated_by.name']; as who) {<span class="meta rf-by"><app-face [name]="who" size="sm" />{{ who }} · {{ when(r['updated_at']) }}</span>}
             <button type="button" class="btn sm" (click)="useTheirs()">{{ t('about.use_theirs', 'Use theirs') }}</button>

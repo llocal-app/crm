@@ -28,6 +28,9 @@ func (a *App) catalog(v *engine.Viewer, r *http.Request) (any, error) {
 			Create: a.E.Access.May(v, o, "create"), Delete: a.E.Access.May(v, o, "delete"),
 			Change: reach.All || len(reach.Users) > 0 || len(reach.Teams) > 0,
 		}}
+		if a.E.Scoped(o.Name) {
+			one.May = may{Create: a.E.Might(v, o, engine.ToMake), Change: a.E.Might(v, o, engine.ToChange), Delete: a.E.Might(v, o, engine.ToDelete)}
+		}
 		whole, err := a.E.Catalog().Object(o.Name)
 		if err != nil {
 			return nil, err

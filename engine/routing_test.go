@@ -162,7 +162,7 @@ func TestFewestOpenAndOptionalSkills(t *testing.T) {
 			must(e.Create(ctx, cy, "case", map[string]any{"subject": "Already theirs", "owner_id": owner, "owner_team_id": 2}))(t)
 		}
 	}
-	least := base.FlowSpec{Name: "Least busy", Object: "case", Trigger: "made", Steps: []base.Step{{Do: "assign", Round: 2, Own: &AssignStep{How: "fewest"}}}}
+	least := base.FlowSpec{Name: "Least busy", Object: "case", Trigger: "made", Steps: []base.Step{{Do: "assign", Round: 2, How: "fewest"}}}
 	e.switched(t, least)
 	first := must(e.Create(ctx, form, "case", map[string]any{"subject": "First"}))(t)
 	e.drain(t)

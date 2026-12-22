@@ -48,6 +48,7 @@ type Viewer struct {
 	Roles   []string
 	Teams   []int64
 	Mates   []int64
+	Key     int64
 	Admin   bool
 	Through string
 	AsRole  bool

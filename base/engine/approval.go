@@ -208,7 +208,7 @@ func (e *Engine) Decide(ctx context.Context, v *Viewer, id int64, approve bool, 
 			said += map[string]string{"approved": ", and the change was made", "rejected": ": the record stays as it was"}[answer]
 		}
 		line, _ := json.Marshal(Done{At: w.Now, Did: said, Answer: answer})
-		res, err := w.Tx.ExecContext(w.Ctx, `UPDATE flow_run SET state = 'running', steps_done = json_insert(steps_done, '$[#]', json_set(json(?), '$.step', step - 1))
+		res, err := w.Tx.ExecContext(w.Ctx, `UPDATE flow_run SET state = 'running', steps_done = json_insert(steps_done, '$[#]', json_set(json(?), '$.step', json_extract(steps_done, '$[#-1].step')))
 			WHERE id = ? AND state = 'waiting' AND wake_at IS NULL`, string(line), run.Int64)
 		if err != nil {
 			return err

@@ -42,7 +42,7 @@ func (w *Work) holds(ch *Change, input map[string]any) (bool, error) {
 	}
 	for _, f := range set.on[ch.Object.Name] {
 		if !changes(f.trigger) || len(f.steps) == 0 || f.steps[0].Do != "ask" ||
-			f.trigger == "field_becomes" && !(ch.Changed(f.detail.Field) && Same(ch.Values[f.detail.Field], f.becomes)) {
+			f.trigger == "changed" && !f.starts(ch, "changed") || f.trigger == "field_becomes" && !f.became(ch) {
 			continue
 		}
 		if key := f.once(ch.ID, w.e.Now(), w.C.zone); key != nil && w.e.Exists(w.Ctx, w.Tx, `SELECT 1 FROM flow_run WHERE once = ?`, key) == nil {
@@ -87,8 +87,8 @@ func (w *Work) hold(ch *Change, input map[string]any, f *flow) (bool, error) {
 	} else {
 		w.Tx.QueryRowContext(w.Ctx, `SELECT name FROM _user WHERE id = ?`, approver).Scan(&whom)
 	}
-	x := &exec{e: w.e, C: w.C, r: &flowRun{record: ch.ID, f: f}}
-	request, err := x.render(w.Ctx, w.Tx, st.message, ch.Values)
+	x := &exec{e: w.e, C: w.C, r: newRun(f, ch.ID)}
+	request, err := x.fill(x.facts(w.Ctx, w.Tx, ch.Object, ch.ID, ch.Values), st.message)
 	if err != nil {
 		return false, err
 	}

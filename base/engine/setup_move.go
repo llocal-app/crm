@@ -79,7 +79,10 @@ func (e *Engine) exportSetup(ctx context.Context, w *bundle.Writer, m *bundle.Ma
 				}
 			}
 			if part == "flow_version" {
-				row["steps"] = e.portableSteps(ctx, Str(row["steps"]))
+				row["steps"], row["terms"] = e.portableSteps(ctx, Str(row["steps"])), e.portableSteps(ctx, Str(row["terms"]))
+			}
+			if part == "flow" {
+				delete(row, "token_hash")
 			}
 			for _, col := range fieldLists[part] {
 				row[col] = e.portableFields(ctx, c, Str(row[col]))
@@ -139,29 +142,73 @@ func (e *Engine) portable(ctx context.Context, c *Catalog, table string, v any) 
 }
 
 func (e *Engine) stepNames(kind string) map[string]string {
-	names := map[string]string{"user": "_user", "team": "_group"}
+	names := map[string]string{"user": "_user", "users": "_user", "team": "_group", "round": "_group", "run_by_teams": "_group"}
 	if k := e.stepKinds.of[kind]; k != nil {
 		maps.Copy(names, k.Names)
 	}
 	return names
 }
 
-func (e *Engine) portableSteps(ctx context.Context, steps string) string {
-	var list []map[string]any
-	if json.Unmarshal([]byte(steps), &list) != nil {
-		return steps
+func (e *Engine) renamed(held string, name func(table string, id any) (any, bool)) string {
+	var all any
+	if json.Unmarshal([]byte(held), &all) != nil {
+		return held
 	}
-	c := e.Catalog()
-	for _, s := range list {
-		for key, table := range e.stepNames(Str(s["kind"])) {
-			if n, ok := s[key].(float64); ok && n != 0 {
-				s[key], _ = e.portable(ctx, c, table, int64(n))
+	var within func(v any)
+	within = func(v any) {
+		switch v := v.(type) {
+		case []any:
+			for _, one := range v {
+				within(one)
+			}
+		case map[string]any:
+			names := e.stepNames(Str(v["do"]))
+			if v["field"] == "@person" && v["op"] == "in_team" {
+				names["value"] = "_group"
+			}
+			for key, table := range names {
+				ids, several := v[key].([]any)
+				if !several && v[key] != nil {
+					ids = []any{v[key]}
+				}
+				kept := []any{}
+				for _, id := range ids {
+					if to, found := name(table, id); found {
+						kept = append(kept, to)
+					}
+				}
+				switch {
+				case v[key] == nil:
+				case len(kept) == 0:
+					delete(v, key)
+				case several:
+					v[key] = kept
+				default:
+					v[key] = kept[0]
+				}
+			}
+			for key, one := range v {
+				if names[key] == "" && key != "values" {
+					within(one)
+				}
 			}
 		}
-		delete(s, "webhook")
 	}
-	raw, _ := json.Marshal(list)
+	within(all)
+	raw, _ := json.Marshal(all)
 	return string(raw)
+}
+
+func (e *Engine) portableSteps(ctx context.Context, held string) string {
+	c := e.Catalog()
+	return e.renamed(held, func(table string, id any) (any, bool) {
+		n, _ := id.(float64)
+		if n == 0 || table == "webhook" {
+			return nil, false
+		}
+		to, err := e.portable(ctx, c, table, int64(n))
+		return to, err == nil && to != nil
+	})
 }
 
 func (l *loader) setup(ctx context.Context, j *Job, b *bundle.Bundle, until func() bool) (bool, error) {
@@ -285,7 +332,7 @@ func (l *loader) putBack(ctx context.Context, table string, keys []fkey, pk stri
 				v, _ = n.Float64()
 			}
 		}
-		if table == "flow_version" && col == "steps" {
+		if table == "flow_version" && (col == "steps" || col == "terms") {
 			v = l.restoreSteps(ctx, Str(v))
 		}
 		if slices.Contains(fieldLists[table], col) {
@@ -470,31 +517,15 @@ func (l *loader) objectHere(name string) string {
 	return name
 }
 
-func (l *loader) restoreSteps(ctx context.Context, steps string) string {
-	var list []map[string]any
-	if json.Unmarshal([]byte(steps), &list) != nil {
-		return steps
-	}
-	for _, s := range list {
-		for key, table := range l.e.stepNames(Str(s["kind"])) {
-			ref, ok := s[key].(map[string]any)
-			if !ok {
-				continue
-			}
-			delete(s, key)
-			if slices.Contains(l.e.setupParts, table) {
-				if id, ok := l.mapped(ctx, table, WholeNum(ref["row"])); ok {
-					s[key] = id
-				}
-				continue
-			}
-			if to, found, _ := l.resolve(ctx, l.c, ref); found {
-				s[key] = to
-			}
+func (l *loader) restoreSteps(ctx context.Context, held string) string {
+	return l.e.renamed(held, func(table string, id any) (any, bool) {
+		ref, _ := id.(map[string]any)
+		if slices.Contains(l.e.setupParts, table) {
+			return l.mapped(ctx, table, WholeNum(ref["row"]))
 		}
-	}
-	raw, _ := json.Marshal(list)
-	return string(raw)
+		to, found, _ := l.resolve(ctx, l.c, ref)
+		return to, found
+	})
 }
 
 func (e *Engine) columns(ctx context.Context, table string) (map[string]bool, error) {

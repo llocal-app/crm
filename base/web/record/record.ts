@@ -101,12 +101,12 @@ type Move = Omit<Act, 'key' | 'filled'> & { quiet?: boolean };
                 @if (r['_may']?.delete && !waits() && owned()) {<button type="button" role="menuitem" (click)="merging.set(true)"><app-i m="merge" [s]="18" />{{ t('record.merge', 'Merge') }}</button>}
                 @if (r['_may']?.delete && !waits()) {<hr /><button type="button" role="menuitem" (click)="deleting.set(true)"><app-i m="delete" [s]="18" />{{ t('common.delete', 'Delete') }}</button>}
               </app-pop>
-              <app-run-flow #runner [object]="o.name" [ids]="[r['id']]" />
               <app-pop #statuses role="menu" align="right">
                 @for (st of statusList(); track st.id) {<button type="button" role="menuitem" [class.on]="st.id === status()?.id" (click)="move(st)"><app-status [tone]="api.tone(st.id)">{{ st.name }}</app-status></button>}
               </app-pop>
             </div>
           </div>
+          <app-run-flow #runner [object]="o.name" [ids]="[r['id']]" />
           @if (kind().under; as part) {<ng-container *ngComponentOutlet="part; inputs: { kind: kind() }" />}
           @if (steps().length) {
             <div class="pth-row">

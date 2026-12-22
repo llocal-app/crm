@@ -319,14 +319,14 @@ file in `web/e2e/`.
 | Formula fields | S H | Done | `base/formula/`; `TestFormulaFields` |
 | Roll-up fields | S H | Done | `TestRollUpsFollowWhatGoesWithARecord`. Over any lookup; no average |
 | Versions of a flow | S | Done | `TestAFlowIsCheckedWhenSaved` |
-| A run's steps, and retry | S Z H | Done | `base/engine/flowruns.go`; `setup-b-flows.spec`. Kept 30 days |
+| A run's steps, and retry | S Z H | Done | `base/engine/flowlog.go`; `setup-b-flows.spec`. Kept 90 days, beside every change to a flow |
 | Try a flow on a record before switching it on | S H | Done | `TryFlow`; `TestTryRunsAndTrim` |
-| If and else inside a flow | S H | Partly | an If step with its Otherwise, one level, and a condition on each step, and approved or rejected paths; no nesting (`TestAnIfWithAnOtherwise`, `setup-b-flows.spec`) |
-| Loops over related records | S | Missing | |
+| If, else if and else inside a flow, one inside another | S H | Done | an If step with its ways, each a list of steps, and a condition on each step (`TestWhatAFlowDoes`, `flows.spec`) |
+| Loops over related records | S | Done | For each, over related records, what a filter finds or what was just made, 1,000 at most, worked in slices; not one inside another (`TestAForEachIsWorkedInSlices`, `flows.spec`) |
 | Time-based rules on cases (hours since pending) | Z | Partly | by whole days from a date; no "hours since status" |
 | Code | S | On purpose | no code language; formulas, flows, calls out and agents instead |
 | AI step in a flow | S H | Missing | an agent can write and save flows |
-| Flows that start flows are stopped | S | Done | `TestFlowsStartingFlowsStop` |
+| Flows that start flows are stopped | S | Done | `TestFlowsStartingFlowsStop`, `TestAFlowThatWouldLoop`; one made in Setup starts no others until its Admin lets it |
 
 ## Reports and dashboards
 

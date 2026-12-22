@@ -15,6 +15,7 @@ export interface Reader extends Person { reads: boolean }
 export interface Audience { key: string; name: string }
 export interface Reaction { emoji: string; people: { id: number; name: string }[] }
 export interface RelatedList { object: string; field: string; label: string; count: number; records: Rec[] }
+export interface FlowToRun { id: number; name: string; inputs?: { name: string; label: string; kind: 'text' | 'number' | 'date' | 'yes' | 'choice'; choices?: string[]; needed?: boolean }[] }
 export interface Ran { started: number; run_ids: number[]; skipped: { record_id: number; why: 'gone' | 'waits' | 'unmet' | 'ran' }[]; url: string }
 
 @Service()
@@ -54,6 +55,6 @@ export class RecordApi {
   follow(object: string, id: number, on: boolean) { return firstValueFrom(on ? this.http.post(`/api/records/${object}/${id}/follow`, {}) : this.http.delete(`/api/records/${object}/${id}/follow`)); }
   activityBin() { return firstValueFrom(this.http.get<Rec[]>('/api/activities/bin')); }
   restoreActivity(id: number) { return firstValueFrom(this.http.post(`/api/activities/${id}/restore`, {})); }
-  flowsToRun(object: string) { return firstValueFrom(this.http.get<{ flows: { id: number; name: string }[] }>(`/api/records/${object}/flows`)).then(r => r.flows); }
-  runFlow(flow: number, ids: number[]) { return firstValueFrom(this.http.post<Ran>(`/api/setup/flows/${flow}/run`, { record_ids: ids })); }
+  flowsToRun(object: string) { return firstValueFrom(this.http.get<{ flows: FlowToRun[] }>(`/api/records/${object}/flows`)).then(r => r.flows); }
+  runFlow(flow: number, ids: number[], inputs?: Record<string, unknown>) { return firstValueFrom(this.http.post<Ran>(`/api/setup/flows/${flow}/run`, { record_ids: ids, inputs })); }
 }
