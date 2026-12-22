@@ -371,7 +371,7 @@ func (w *work) compose(to, cc []string, subject, body string, files []int64, con
 		return 0, err
 	}
 	if conversation == 0 {
-		if err := w.Tx.QueryRowContext(w.Ctx, `INSERT INTO conversation (kind, subject, created_at) VALUES ('email', ?, ?) RETURNING id`, cut(strings.Join(strings.Fields(subject), " "), 255), w.Now).Scan(&conversation); err != nil {
+		if err := w.Tx.QueryRowContext(w.Ctx, `INSERT INTO conversation (kind, subject, created_at) VALUES ('email', ?, ?) RETURNING id`, base.Cut(strings.Join(strings.Fields(subject), " "), 255), w.Now).Scan(&conversation); err != nil {
 			return 0, err
 		}
 	}
@@ -411,7 +411,7 @@ func (w *work) compose(to, cc []string, subject, body string, files []int64, con
 	if err != nil {
 		return 0, err
 	}
-	item, err := w.say(conversation, said{kind: "email", direction: "out", public: true, at: w.Now, ref: "rfc822:" + messageID(from), replyTo: replyRef, mailbox: box, delivery: "waiting",
+	item, err := w.say(conversation, said{kind: "email", direction: "out", public: true, at: w.Now, ref: "rfc822:" + base.MessageID(from), replyTo: replyRef, mailbox: box, delivery: "waiting",
 		files: len(files) > 0, body: body, from: sender, to: toEnds, cc: ccEnds})
 	if err != nil {
 		return 0, err
@@ -668,14 +668,14 @@ func (e *Engine) SaveToRecord(ctx context.Context, v *base.Viewer, item, record 
 		WHERE i.id = ? AND i.ref LIKE 'rfc822:%' AND m.kind = 'personal' AND m.user_id = ?`, item, v.ID).Scan(&ref, &subject, &box); err != nil {
 		return nil, base.CmpErr(base.Ignore(err, sql.ErrNoRows), refuse(404, "Only mail from your own mailbox is saved from it."))
 	}
-	b, err := e.boxOf(ctx, box, "personal")
+	b, err := e.BoxOf(ctx, box, "personal")
 	if err != nil {
 		return nil, err
 	}
 	if b == nil {
 		return nil, refuse(409, "Your mailbox isn't connected: connect it again to save its mail.")
 	}
-	mb, err := e.open(ctx, b)
+	mb, err := e.OpenBox(ctx, b)
 	if err != nil {
 		return nil, err
 	}
@@ -689,7 +689,7 @@ func (e *Engine) SaveToRecord(ctx context.Context, v *base.Viewer, item, record 
 			return '-'
 		}
 		return r
-	}, cut(cmp.Or(strings.TrimSpace(subject), "Message"), 100)) + ".eml"
+	}, base.Cut(cmp.Or(strings.TrimSpace(subject), "Message"), 100)) + ".eml"
 	return e.AddFile(ctx, v, e.objectOf(ctx, record), record, name, io.LimitReader(raw, base.FileMost+1))
 }
 
@@ -745,7 +745,7 @@ func (e *Engine) AnswerOffer(ctx context.Context, v *base.Viewer, endpoint int64
 		if last == "" {
 			first, last = "", cmp.Or(first, strings.SplitN(o.Address, "@", 2)[0])
 		}
-		if id, err = e.Create(ctx, v, "contact", map[string]any{"first_name": base.Nullable(first), "last_name": cut(last, 80), "email": o.Address, "account_id": o.Account}); err != nil {
+		if id, err = e.Create(ctx, v, "contact", map[string]any{"first_name": base.Nullable(first), "last_name": base.Cut(last, 80), "email": o.Address, "account_id": o.Account}); err != nil {
 			return 0, err
 		}
 	}
@@ -805,49 +805,17 @@ func (e *Engine) SetMailSettings(ctx context.Context, v *base.Viewer, s MailSett
 
 // Connection is one authorisation, with its mailboxes and its failed slices.
 type Connection struct {
-	ID           int64           `json:"id"`
-	System       string          `json:"system"`
-	Account      string          `json:"account"`
-	User         *int64          `json:"user_id"`
-	UserName     *string         `json:"user_id.name"`
-	Granted      []string        `json:"granted"`
-	State        string          `json:"state"` // connected, failing, reconnect, disconnected
-	Error        string          `json:"error"`
-	ConnectedAt  string          `json:"connected_at"`
-	ExpiresAt    *string         `json:"expires_at"` // Google's Testing mode: connect again by then
-	Disconnected *string         `json:"disconnected_at"`
-	Mailboxes    []MailboxStatus `json:"mailboxes"`
-	Failures     []SliceFailure  `json:"failures"`
+	base.Connection
+	Mailboxes []MailboxStatus     `json:"mailboxes"`
+	Failures  []base.SliceFailure `json:"failures"`
 }
 
-// MailboxStatus is where a mailbox's sync got to.
+// MailboxStatus is where a mailbox's sync got to, and what it sent and kept.
 type MailboxStatus struct {
-	ID          int64   `json:"id"`
-	Address     string  `json:"address"`
-	Kind        string  `json:"kind"` // personal, support
-	Team        *int64  `json:"team_id"`
-	Active      bool    `json:"is_active"`
-	SyncedAt    *string `json:"synced_at"`
-	FilledBack  *string `json:"filled_back_to_at"` // the first sync has read back to here
-	FillBackTo  *string `json:"fill_back_to_at"`   // and stops here
-	Error       string  `json:"error"`
-	DailyLimit  *int64  `json:"daily_limit"`
-	SentToday   int     `json:"sequence_sent_today"`
-	KeptThreads int     `json:"kept_threads"`
-}
-
-// SliceFailure is a slice of a sync that failed, and when it is tried again (never: it waits
-// for Retry).
-type SliceFailure struct {
-	ID       int64   `json:"id"`
-	Mailbox  *int64  `json:"mailbox_id"`
-	Stream   string  `json:"stream"`
-	From     string  `json:"slice_from"`
-	To       string  `json:"slice_to"`
-	Error    string  `json:"error"`
-	Tries    int     `json:"tries"`
-	FailedAt string  `json:"failed_at"`
-	RetryAt  *string `json:"retry_at"`
+	base.MailboxStatus
+	DailyLimit  *int64 `json:"daily_limit"`
+	SentToday   int    `json:"sequence_sent_today"`
+	KeptThreads int    `json:"kept_threads"`
 }
 
 // Connections is what Connections shows a person: whether secrets can be kept, the company's
@@ -876,14 +844,14 @@ type Connections struct {
 }
 
 func (e *Engine) ConnectionsOf(ctx context.Context, v *base.Viewer) (*Connections, error) {
-	if v == nil || v.ID == 0 {
-		return nil, refuse(403, "Sign in to see your connections.")
+	connections, err := e.Engine.Connections(ctx, v)
+	if err != nil {
+		return nil, err
 	}
-	out := &Connections{Sealing: e.Sealing(), Systems: []string{}, Connections: []Connection{}}
+	out := &Connections{Sealing: e.Sealing(), Connections: []Connection{}}
 	if err := e.DB().QueryRowContext(ctx, `SELECT sequence_daily_limit FROM company`).Scan(&out.DailyLimit); err != nil {
 		return nil, err
 	}
-	var err error
 	if out.Sends, err = e.Sends(ctx); err != nil {
 		return nil, err
 	}
@@ -904,12 +872,7 @@ func (e *Engine) ConnectionsOf(ctx context.Context, v *base.Viewer) (*Connection
 	}); err != nil {
 		return nil, err
 	}
-	if err := base.Each(ctx, e.DB(), `SELECT kind FROM integration WHERE kind IN ('google', 'microsoft') AND state = 'ready' ORDER BY kind`, nil, func(rows *sql.Rows) error {
-		var kind string
-		err := rows.Scan(&kind)
-		out.Systems = append(out.Systems, kind)
-		return err
-	}); err != nil {
+	if out.Systems, err = e.ReadySystems(ctx); err != nil {
 		return nil, err
 	}
 	if v.Admin {
@@ -926,46 +889,21 @@ func (e *Engine) ConnectionsOf(ctx context.Context, v *base.Viewer) (*Connection
 			return nil, err
 		}
 	}
-	if err := base.Each(ctx, e.DB(), `SELECT n.id, g.kind, n.account, n.user_id, u.name, n.granted, n.state, n.error, n.connected_at, n.expires_at, n.disconnected_at FROM connection n
-		JOIN integration g ON g.id = n.integration_id LEFT JOIN _user u ON u.id = n.user_id WHERE g.kind IN ('google', 'microsoft', 'standin', 'slack', 'zoom') AND (n.user_id = ? OR ?)
-		ORDER BY n.state = 'disconnected', n.connected_at DESC, n.id DESC LIMIT 500`, []any{v.ID, v.Admin}, func(rows *sql.Rows) error {
-		var c Connection
-		var granted string
-		err := rows.Scan(&c.ID, &c.System, &c.Account, &c.User, &c.UserName, &granted, &c.State, &c.Error, &c.ConnectedAt, &c.ExpiresAt, &c.Disconnected)
-		c.Granted, c.Mailboxes, c.Failures = strings.Fields(granted), []MailboxStatus{}, []SliceFailure{}
-		if c.Granted == nil {
-			c.Granted = []string{}
-		}
-		out.Connections = append(out.Connections, c)
-		return err
-	}); err != nil {
-		return nil, err
-	}
-	for i := range out.Connections {
-		c := &out.Connections[i]
+	for _, c := range connections {
 		day, err := e.sequenceDay(ctx, c.User)
 		if err != nil {
 			return nil, err
 		}
-		if err := base.Each(ctx, e.DB(), `SELECT m.id, m.address, m.kind, m.team_id, m.is_active, m.synced_at, m.filled_back_to_at, m.fill_back_to_at, m.error, m.daily_limit,
-			(SELECT count(*) FROM outbox WHERE purpose = 'sequence' AND mailbox_id = m.id AND created_at >= ?2 AND state = 'sent'), (SELECT count(DISTINCT conversation_id) FROM item WHERE mailbox_id = m.id)
-			FROM mailbox m WHERE m.connection_id = ?1 ORDER BY m.address`, []any{c.ID, day}, func(rows *sql.Rows) error {
-			var m MailboxStatus
-			err := rows.Scan(&m.ID, &m.Address, &m.Kind, &m.Team, &m.Active, &m.SyncedAt, &m.FilledBack, &m.FillBackTo, &m.Error, &m.DailyLimit, &m.SentToday, &m.KeptThreads)
-			c.Mailboxes = append(c.Mailboxes, m)
-			return err
-		}); err != nil {
-			return nil, err
+		own := Connection{Connection: c, Mailboxes: []MailboxStatus{}, Failures: c.Failures}
+		for _, box := range c.Mailboxes {
+			m := MailboxStatus{MailboxStatus: box}
+			if err := e.DB().QueryRowContext(ctx, `SELECT m.daily_limit, (SELECT count(*) FROM outbox WHERE purpose = 'sequence' AND mailbox_id = m.id AND created_at >= ?2 AND state = 'sent'),
+				(SELECT count(DISTINCT conversation_id) FROM item WHERE mailbox_id = m.id) FROM mailbox m WHERE m.id = ?1`, m.ID, day).Scan(&m.DailyLimit, &m.SentToday, &m.KeptThreads); err != nil {
+				return nil, err
+			}
+			own.Mailboxes = append(own.Mailboxes, m)
 		}
-		if err := base.Each(ctx, e.DB(), `SELECT id, mailbox_id, stream, slice_from, slice_to, error, tries, failed_at, retry_at FROM sync_failure WHERE connection_id = ? ORDER BY failed_at DESC LIMIT 50`,
-			[]any{c.ID}, func(rows *sql.Rows) error {
-				var f SliceFailure
-				err := rows.Scan(&f.ID, &f.Mailbox, &f.Stream, &f.From, &f.To, &f.Error, &f.Tries, &f.FailedAt, &f.RetryAt)
-				c.Failures = append(c.Failures, f)
-				return err
-			}); err != nil {
-			return nil, err
-		}
+		out.Connections = append(out.Connections, own)
 	}
 	offers, err := e.ContactOffers(ctx, v)
 	out.Offers = len(offers)

@@ -12,6 +12,19 @@ import (
 	"github.com/llocal-app/crm/base/i18n"
 )
 
+type flowRegistry struct {
+	stepKinds      stepKinds
+	flowTriggers   map[string]Trigger
+	triggerNames   []string
+	flowConditions map[string]Condition
+	flowFacts      map[string]Fact
+	flowsReady     []readyFlow
+}
+
+func newFlowRegistry() flowRegistry {
+	return flowRegistry{stepKinds: stepKinds{of: map[string]*StepKind{}}, flowTriggers: map[string]Trigger{}, flowConditions: map[string]Condition{}, flowFacts: map[string]Fact{}}
+}
+
 type StepKind struct {
 	Own     func() any
 	Names   map[string]string
@@ -210,7 +223,7 @@ func (k *Checking) People() {
 	if s.Field != "" {
 		if _, f, err := k.e.Select(k.c, k.facts.who, k.on, k.facts.who == nil).path(s.Field); err != nil {
 			k.Bad("field", err)
-		} else if f.Target == nil || f.Target.Name != "user" {
+		} else if !f.holdsPeople() {
 			k.Bad("field", Refusing(400, i18n.T("flow.not_person", "{field} holds nobody it could be given to.", "field", f.Label)))
 		}
 	}

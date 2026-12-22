@@ -245,17 +245,15 @@ func (e *Engine) Rate(ctx context.Context, token string, good bool, remark strin
 // the web, its sender becomes or matches a contact, and what they wrote, with the files they
 // sent, is their first message. Their files are kept as mail's are, within the same limits.
 func (e *Engine) CameFromTheWeb(ctx context.Context, v *base.Viewer, id int64, files ...Attachment) error {
-	kept, dropped, err := e.arriving(ctx, files)
-	defer e.unstage(kept)
+	kept, dropped, err := e.Arriving(ctx, files)
+	defer e.Unstage(kept)
 	if err != nil {
 		return err
 	}
 	base.Filing.Lock()
 	defer base.Filing.Unlock()
-	for _, f := range kept {
-		if err := e.KeepFile(f.info, f.part); err != nil {
-			return err
-		}
+	if err := e.KeepArrived(kept); err != nil {
+		return err
 	}
 	return e.write(ctx, v, func(w *work) error {
 		_, row, err := w.Mine("case", id)
@@ -290,8 +288,8 @@ func (e *Engine) CameFromTheWeb(ctx context.Context, v *base.Viewer, id int64, f
 				return err
 			}
 			for _, f := range kept {
-				f.info.Record = id
-				if err := w.File(f.info, item); err != nil {
+				f.Record = id
+				if err := w.File(f.FileInfo, item); err != nil {
 					return err
 				}
 			}

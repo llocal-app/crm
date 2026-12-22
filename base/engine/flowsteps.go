@@ -33,6 +33,8 @@ func (e *Engine) baseSteps() {
 	e.Step("link", StepKind{Check: checkLink, Do: doLink})
 	e.Step("unlink", StepKind{Check: checkLink, Do: doLink})
 	e.Step("comment", StepKind{Check: checkComment, Do: doComment})
+	e.Step("mail", StepKind{Check: checkMail, Do: doMail})
+	e.Roads("flow", BySharedBox, ByNoticeBox)
 	e.Step("watch", StepKind{Check: checkWatch, Do: doWatch})
 	e.Step("unwatch", StepKind{Check: checkWatch, Do: doWatch})
 	e.Step("log", StepKind{Check: checkComment, Do: doLog})
@@ -185,6 +187,8 @@ func (d *Doing) Whom() ([]int64, error) {
 		var err error
 		if arg, err = d.e.ValueAt(d.Ctx, d.Q, d.C, d.who(), d.on, d.id, d.st.Field); err != nil {
 			return nil, err
+		} else if many := several(arg); len(many) > 0 {
+			return idsIn(d.Ctx, d.Q, `SELECT id FROM _user WHERE id IN (`+Ints(many)+`) AND gone_at IS NULL ORDER BY name`)
 		}
 	case d.st.Owner:
 		arg = d.Row["owner_id"]

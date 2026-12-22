@@ -134,7 +134,7 @@ func (w *Work) hear() error {
 					}
 					cause["count"] = n
 				}
-				if _, err := w.begin(f, r.id, begun{by: starter, values: row, cause: cause}); err != nil {
+				if _, err := w.setOff(f, r.id, begun{by: starter, values: row, cause: cause}); err != nil {
 					return err
 				}
 			}
@@ -191,7 +191,7 @@ func (w *Work) StartFlows(trigger string, o *Object, record int64, key string, c
 		if once == nil && key != "" {
 			once = fmt.Sprintf("%s:%d:%s", trigger, f.id, key)
 		}
-		if _, err := w.begin(f, record, begun{by: w.Me(), values: row, once: once, cause: cause}); err != nil {
+		if _, err := w.setOff(f, record, begun{by: w.Me(), values: row, once: once, cause: cause}); err != nil {
 			return err
 		}
 	}
@@ -477,7 +477,7 @@ func (e *Engine) callFlow(ctx context.Context, token, kind string, body []byte) 
 					}
 				}
 			}
-			run, err := w.begin(f, record, b)
+			run, err := w.setOff(f, record, b)
 			if err != nil {
 				return err
 			} else if run != 0 {

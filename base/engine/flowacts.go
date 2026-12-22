@@ -94,9 +94,15 @@ func doDelete(d *Doing) error {
 }
 
 func checkLink(k *Checking) {
-	if k.About() {
-		k.source()
-		checkMost(k, eachMost)
+	if !k.About() {
+		return
+	}
+	o := k.source()
+	checkMost(k, eachMost)
+	if name := k.st.Field; name != "" {
+		if f := k.on.byName[name]; f == nil || f.Of == nil || o != nil && !slices.Contains(k.c.family(f.Of), o) {
+			k.Bad("field", Refusing(400, i18n.T("flow.link_field", "{plural} have no field called {name} that holds several of those.", "plural", k.on.Plural, "name", name)))
+		}
 	}
 }
 
@@ -113,8 +119,17 @@ func doLink(d *Doing) error {
 		do = func(w *Work, from, to int64, _ string) error { return w.Unlink(from, to) }
 	}
 	d.out.idle = len(ids) == 0
-	if d.Tells(said); d.Dry {
+	if d.Tells(said); d.Dry || d.out.idle {
 		return nil
+	}
+	if name := d.st.Field; name != "" {
+		held := several(d.Row[name])
+		if d.st.Do == "unlink" {
+			held = slices.DeleteFunc(held, func(id int64) bool { return slices.Contains(ids, id) })
+		} else {
+			held = append(held, ids...)
+		}
+		return d.Change(map[string]any{name: held})
 	}
 	return d.e.Write(d.Ctx, d.V, func(w *Work) error {
 		for _, id := range ids {
@@ -149,6 +164,64 @@ func doComment(d *Doing) error {
 		_, err := w.Note(Note{Records: []int64{d.id}, Body: body}, Manner{Kind: "note"}, nil)
 		return err
 	})
+}
+
+func checkMail(k *Checking) {
+	s := k.st
+	if s.Step.Address == "" {
+		k.Whom()
+	}
+	if s.Round != 0 {
+		k.Bad("round", Refusing(400, i18n.T("flow.tell_whom", "A message goes to a person, the owner, a team or a role.")))
+	}
+	if strings.TrimSpace(s.Step.Subject) == "" || strings.TrimSpace(s.Step.Message) == "" {
+		k.Bad("message", Refusing(400, i18n.T("flow.mail_what", "A mail has a subject and something to say.")))
+	}
+	s.address, s.subject = k.Message("address", s.Step.Address), k.Message("subject", s.Step.Subject)
+	k.Worded()
+}
+
+func doMail(d *Doing) error {
+	var to []string
+	if written, err := d.Render(d.st.address); err != nil {
+		return err
+	} else if d.st.Step.Address != "" {
+		for _, one := range strings.FieldsFunc(written, func(r rune) bool { return r == ',' || r == ';' }) {
+			if one = strings.ToLower(strings.TrimSpace(one)); !EmailForm.MatchString(one) {
+				return Refusing(400, i18n.T("flow.mail_address", "“{address}” is no address to write to.", "address", one))
+			}
+			to = append(to, one)
+		}
+	} else {
+		people, err := d.Whom()
+		if err != nil {
+			return err
+		}
+		for _, p := range people {
+			if email := d.Name(`SELECT email FROM _user WHERE id = ?`, p); EmailForm.MatchString(email) {
+				to = append(to, email)
+			}
+		}
+	}
+	subject, err := d.Render(d.st.subject)
+	if err != nil {
+		return err
+	}
+	body, err := d.Message()
+	if err != nil {
+		return err
+	}
+	d.out.idle = len(to) == 0
+	d.Tells(i18n.T("flow.did.mail", "{dry, select, yes {Would write to} other {Wrote to}} {who}", "who", Listed(to)))
+	for _, address := range to {
+		if d.Dry {
+			break
+		}
+		if err := d.e.Post(d.Ctx, d.Q, "flow", Letter{From: d.r.starter, To: address, Subject: Cut(subject, 255), Body: body}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func doLog(d *Doing) (err error) {

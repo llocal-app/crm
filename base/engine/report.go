@@ -226,8 +226,13 @@ func (e *Engine) Ready(c *Catalog, v *Viewer, def *Report) (*plan, error) {
 		return out, nil
 	}
 	var names []string
-	for _, f := range def.Filters {
-		names = append(names, f.Field)
+	if _, err := eachLeaf(def.Filters, func(f Filter) (Filter, error) {
+		if _, related := nested(f.Op); !related && f.Op != "matches" {
+			names = append(names, f.Field)
+		}
+		return f, nil
+	}); err != nil {
+		return nil, err
 	}
 	for _, by := range def.Rows {
 		names = append(names, by.Field)
@@ -370,17 +375,15 @@ func (p *plan) path(s *Select, name string) (string, *Field, error) {
 
 func (p *plan) query() (Query, error) {
 	q := Query{Object: p.root.Name, report: p}
-	for _, f := range p.def.Filters {
+	var err error
+	q.Filters, err = eachLeaf(p.def.Filters, func(f Filter) (Filter, error) {
 		path, history, err := p.written(f.Field)
-		if err != nil {
-			return q, err
+		if err == nil && history {
+			err = Refusing(400, i18n.T("report.filter", "A report is filtered by its records' fields, not by {name}.", "name", f.Field))
 		}
-		if history {
-			return q, Refusing(400, i18n.T("report.filter", "A report is filtered by its records' fields, not by {name}.", "name", f.Field))
-		}
-		q.Filters = append(q.Filters, Filter{path, f.Op, f.Value})
-	}
-	return q, nil
+		return Filter{path, f.Op, f.Value}, err
+	})
+	return q, err
 }
 
 func (p *plan) narrow(s *Select) error {
@@ -468,7 +471,7 @@ func (p *plan) group(s *Select, by By) (*grouping, error) {
 	if err != nil {
 		return nil, err
 	}
-	g := &grouping{expr: x, f: f, by: by.By, kind: f.As()}
+	g := &grouping{expr: f.plain(x), f: f, by: by.By, kind: f.As()}
 	switch as := f.As(); {
 	case f.Type == "stage" && by.By == "reached":
 		g.expr, g.kind = p.furthest(s, x, f), "stage"
@@ -492,6 +495,8 @@ func (p *plan) group(s *Select, by By) (*grouping, error) {
 		g.expr, g.kind, g.by = expr, "date", cmp.Or(by.By, "month")
 	case as == "long_text" || as == "rich_text":
 		return nil, Refusing(400, i18n.T("report.long_text", "{field} is too long a text to group by.", "field", f.Label))
+	case f.Of != nil:
+		return nil, Refusing(400, i18n.T("report.several", "{field} holds several at once, so nothing is grouped by it.", "field", f.Label))
 	case f.Target != nil:
 		path, _, _ := p.written(by.Field)
 		n := s.root
@@ -624,7 +629,7 @@ func (p *plan) measure(s *Select, m Measure) (string, string, Figure, error) {
 		return "", "", fig, err
 	}
 	as := f.As()
-	numeric, day := as == "number" || as == "currency" || as == "percent", as == "date" || as == "datetime"
+	numeric, day := f.countable(), as == "date" || as == "datetime"
 	lowered := func(label string) string {
 		if len(label) > 1 && strings.ToLower(label[1:2]) == label[1:2] {
 			return strings.ToLower(label[:1]) + label[1:]
@@ -648,6 +653,10 @@ func (p *plan) measure(s *Select, m Measure) (string, string, Figure, error) {
 		label = words + "time to " + lowered(f.Label)
 	} else if f.Unit == "business_minutes" {
 		fig.Kind, fig.Hours = "duration", "business"
+	} else if as == "decimal" {
+		x, fig.Kind = f.plain(x), "number"
+	} else if as == "duration" {
+		x = x + " / 60.0"
 	} else if f == stay["days"] {
 		x, fig.Kind = "("+x+") * 1440.0", "duration"
 	}

@@ -380,7 +380,7 @@ func (w *work) notifyNow(user int64, kind string, record int64, body, once strin
 	if n, _ := res.RowsAffected(); n == 1 {
 		w.Events = append(w.Events, base.Event{Object: "notification", ID: user})
 		id, _ := res.LastInsertId()
-		return w.mailNotice(id, user, kind, record)
+		return w.MailNotice(id, user, kind, record)
 	}
 	return nil
 }

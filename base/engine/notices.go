@@ -11,6 +11,8 @@ type notices struct {
 	noticed []func(w *Work, id, user int64, kind string, record any) error
 	lines   []func(*Catalog, *Viewer) (due, about string)
 	untold  map[string]bool
+	mailed  []string
+	wording map[string]func(*Work, *Letter) error
 }
 
 var noticeWords = map[string]i18n.Msg{

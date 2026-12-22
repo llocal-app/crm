@@ -22,6 +22,7 @@ type Traits struct {
 
 type Value struct {
 	Value, Label, Color, Meaning string
+	Parent                       string
 	Default                      bool
 	When                         []string
 }
@@ -62,6 +63,21 @@ func Picks(name, label string, values ...string) Field {
 
 func Lookup(name, label, object string) Field {
 	return Field{Name: name, Label: label, Type: "lookup", Is: Traits{Lookup: object, OnDelete: "clear"}}
+}
+
+func Lookups(name, label, object string) Field {
+	return Field{Name: name, Label: label, Type: "multi_lookup", Is: Traits{Lookup: object}}
+}
+
+func Person(name, label string) Field   { return Lookup(name, label, "user") }
+func People(name, label string) Field   { return Lookups(name, label, "user") }
+func Group(name, label string) Field    { return Lookup(name, label, "team") }
+func Groups(name, label string) Field   { return Lookups(name, label, "team") }
+func Duration(name, label string) Field { return Field{Name: name, Label: label, Type: "duration"} }
+func Decimal(name, label string) Field  { return Field{Name: name, Label: label, Type: "decimal"} }
+
+func Rank(name, label string) Field {
+	return Field{Name: name, Label: label, Type: "rank", Is: Traits{ReadOnly: true, Unplaced: true}}
 }
 
 func Numbered(name, label, format string) Field {
@@ -107,6 +123,14 @@ func (f Field) Only(filter string) Field {
 	only := *f.Is.Rollup
 	only.Filter = filter
 	f.Is.Rollup = &only
+	return f
+}
+
+func (f Field) Under(first string, seconds ...string) Field {
+	f = f.value(first, func(*Value) {})
+	for _, v := range seconds {
+		f.Values = append(f.Values, Value{Value: first + "/" + v, Label: v, Parent: first})
+	}
 	return f
 }
 

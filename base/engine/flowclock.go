@@ -72,7 +72,7 @@ func (e *Engine) clockAt(ctx context.Context, f *flow, d, last time.Time, j *Job
 	}
 	if f.object == nil {
 		return true, e.Write(ctx, nil, func(w *Work) error {
-			_, err := w.begin(f, 0, begun{once: fmt.Sprintf("day:%d:0:%s", f.id, key)})
+			_, err := w.setOff(f, 0, begun{once: fmt.Sprintf("day:%d:0:%s", f.id, key)})
 			return err
 		})
 	}
@@ -134,7 +134,7 @@ func (e *Engine) clockAt(ctx context.Context, f *flow, d, last time.Time, j *Job
 						continue
 					}
 				}
-				if _, err := w.begin(f, id, begun{values: row, once: cmp.Or(f.once(id, w.e.Now(), w.C.zone), any(fmt.Sprintf("%s:%d:%d:%s", kind, f.id, id, key)))}); err != nil {
+				if _, err := w.setOff(f, id, begun{values: row, once: cmp.Or(f.once(id, w.e.Now(), w.C.zone), any(fmt.Sprintf("%s:%d:%d:%s", kind, f.id, id, key)))}); err != nil {
 					return err
 				}
 			}

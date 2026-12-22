@@ -43,7 +43,7 @@ func (e *Engine) TallySQL(c *Catalog, o *Object, rules []PointRule, where string
 				if ref.Field == "id" {
 					return n.rec + ".id"
 				}
-				return s.column(n, n.o.byName[ref.Field])
+				return n.o.byName[ref.Field].plain(s.column(n, n.o.byName[ref.Field]))
 			})
 			if err != nil {
 				return "", nil, Refusing(400, i18n.T("tally.rule", "{rule}: {problem}", "rule", ru.Name, "problem", err.Error()))

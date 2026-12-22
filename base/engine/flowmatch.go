@@ -234,7 +234,8 @@ func isPerson(d *Doing, f Filter) (bool, error) {
 		return err == nil && v != nil && (v.Admin && f.Value == "admin" || slices.Contains(v.Roles, Str(f.Value))), err
 	}
 	named, err := d.e.ValueAt(d.Ctx, d.Q, d.C, d.who(), d.on, d.id, Str(f.Value))
-	return (Num(named) == d.r.starter) == (f.Op == "is"), err
+	among := Num(named) == d.r.starter || slices.Contains(several(named), d.r.starter)
+	return among == (f.Op == "is"), err
 }
 
 func checkFiles(k *Checking, at string, f Filter) {

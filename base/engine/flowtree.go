@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -237,10 +238,10 @@ func (e *Engine) relation(c *Catalog, from *Object, over string) (*Object, func(
 		return o, func(id int64) Filter { return Filter{lookup, "=", id} }, nil
 	}
 	f := from.byName[over]
-	if f == nil || f.Target == nil || !f.Target.Stored() {
+	if f == nil || cmp.Or(f.Target, f.Of) == nil || !cmp.Or(f.Target, f.Of).Stored() {
 		return nil, nil, none
 	}
-	return f.Target, nil, nil
+	return cmp.Or(f.Target, f.Of), nil, nil
 }
 
 // gather is the records a step's source comes to now.
@@ -279,7 +280,9 @@ func (d *Doing) gather(most int) (o *Object, ids []int64, more bool, err error) 
 		if err != nil {
 			return nil, nil, false, err
 		}
-		given = append(given, Num(one))
+		if given = several(one); d.on.byName[s.Over].Of == nil {
+			given = []int64{Num(one)}
+		}
 	default:
 		if o, err = d.C.Object(s.Object); err != nil {
 			return nil, nil, false, err

@@ -20,6 +20,15 @@ func (e *Engine) Define(app define.App) {
 	maps.Copy(e.stageKinds, app.Stages)
 }
 
+func (e *Engine) ask() {
+	for _, o := range e.objects {
+		t := e.traits[o.Name]
+		t.History, t.Words = t.History || o.History, t.Words || o.Words
+		t.Spans, t.Near = append(strings.Fields(o.Spans), t.Spans...), append(strings.Fields(o.Near), t.Near...)
+		e.traits[o.Name] = t
+	}
+}
+
 type settled struct {
 	define.Object
 	Sections []Section
@@ -100,6 +109,14 @@ func (e *Engine) settle(o define.Object) settled {
 	return s
 }
 
+func (e *Engine) unclaimed(ctx context.Context, name string) error {
+	var taken bool
+	if err := e.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE name = ?)`, name).Scan(&taken); err != nil || !taken {
+		return err
+	}
+	return fmt.Errorf("%s is a table every app shares: give the object another name", name)
+}
+
 type redefined struct {
 	was, now settled
 	raw      string
@@ -119,6 +136,10 @@ func (e *Engine) carryIn(ctx context.Context) error {
 				continue
 			}
 			if err := json.Unmarshal([]byte(here.defined), &r.was); err != nil {
+				return err
+			}
+		} else if here == nil {
+			if err := e.unclaimed(ctx, o.Name); err != nil {
 				return err
 			}
 		}

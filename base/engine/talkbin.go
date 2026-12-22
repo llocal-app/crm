@@ -204,6 +204,13 @@ func (e *Engine) RestoreActivity(ctx context.Context, v *Viewer, id int64) error
 		}
 		for _, step := range []func() error{
 			func() error {
+				var body string
+				if err := w.Tx.QueryRowContext(w.Ctx, `SELECT body FROM item WHERE id = ?`, id).Scan(&body); err != nil {
+					return err
+				}
+				return w.spoke(id, body)
+			},
+			func() error {
 				return w.Exec(`INSERT OR REPLACE INTO item_search (rowid, body) SELECT i.id, trim(c.subject || ' ' || i.body) FROM item i JOIN conversation c ON c.id = i.conversation_id WHERE i.id = ?`, id)
 			},
 			func() error {

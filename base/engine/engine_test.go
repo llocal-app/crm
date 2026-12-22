@@ -76,11 +76,11 @@ var harbor = define.App{
 	},
 }
 
-func newApp(t *testing.T) (open func(define.App) *Engine) {
+func newApp(t *testing.T) (open func(define.App, ...func(*Engine)) *Engine) {
 	t.Helper()
 	Register()
 	at, files := filepath.Join(t.TempDir(), "app.db"), t.TempDir()
-	open = func(app define.App) *Engine {
+	open = func(app define.App, parts ...func(*Engine)) *Engine {
 		db, err := sql.Open("sqlite", at+"?_pragma=journal_mode(WAL)&_pragma=synchronous(OFF)&_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_txlock=immediate")
 		if err != nil {
 			t.Fatal(err)
@@ -91,7 +91,7 @@ func newApp(t *testing.T) (open func(define.App) *Engine) {
 				t.Fatal(err)
 			}
 		}
-		e, err := Open(context.Background(), db, "harbor", time.Now, func(e *Engine) { e.Define(app) })
+		e, err := Open(context.Background(), db, "harbor", time.Now, append(parts, func(e *Engine) { e.Define(app) })...)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -219,6 +219,21 @@ func TestAnAppOfBoats(t *testing.T) {
 			line, err := e.Timeline(ctx, ada, "boat", boat, []string{"note"}, "", 10)
 			return len(line.Past) == 1 && line.Past[0]["id"] == note, err
 		}, "true"},
+		{"working hours are kept", func() (any, error) {
+			week := []Hours{}
+			for day := 1; day < 6; day++ {
+				week = append(week, Hours{Weekday: day, From: 9 * 60, To: 17 * 60})
+			}
+			id, err := e.SaveSchedule(ctx, ada, Schedule{Name: "Yard", Zone: "UTC", Week: week})
+			if err != nil {
+				return nil, err
+			}
+			if _, err := e.SaveHoliday(ctx, ada, Holiday{Name: "Launch day", Start: "2026-12-14"}); err != nil {
+				return nil, err
+			}
+			hours, err := OpenHoursOf(ctx, e.db, sql.NullInt64{Int64: id, Valid: true})
+			return hours.later(time.Date(2026, 12, 11, 16, 0, 0, 0, time.UTC), 0, 2).Format("Mon 15:04"), err
+		}, "Tue 10:00"},
 		{"it is exported", func() (any, error) {
 			var out bytes.Buffer
 			if err := e.Export(ctx, ada, &out, false); err != nil {

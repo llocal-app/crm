@@ -154,7 +154,7 @@ func TestTheSharedTablesOpenInPlace(t *testing.T) {
 	os.MkdirAll(filepath.Join(before, "db/migrations"), 0o755)
 	files, _ := filepath.Glob("db/migrations/*.sql")
 	for _, file := range files {
-		if filepath.Base(file) < "082" {
+		if filepath.Base(file) != "082_base.sql" {
 			os.Symlink(filepath.Join(root, file), filepath.Join(before, file))
 		}
 	}

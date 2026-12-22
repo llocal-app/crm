@@ -737,7 +737,7 @@ func (e *Engine) sequenceStep(ctx context.Context, enrolment, person, user, step
 				return err
 			}
 		} else {
-			made := map[string]any{"subject": cut(task.String, 255), "who_id": person, "owner_id": user, "due_date": e.Now().In(zone).Format(time.DateOnly)}
+			made := map[string]any{"subject": base.Cut(task.String, 255), "who_id": person, "owner_id": user, "due_date": e.Now().In(zone).Format(time.DateOnly)}
 			if taskType.Valid {
 				made["type"] = taskType.String
 			}

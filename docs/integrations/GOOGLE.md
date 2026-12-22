@@ -1,7 +1,7 @@
 # Google Workspace: what the CRM calls, as Google's documents say
 
-Read from Google's own documents on 2026-12-06. `engine/connect.go` and `engine/google.go`
-make these calls and no others, to these hosts only: `accounts.google.com`,
+Read from Google's own documents on 2026-12-06. `base/engine/connect.go`,
+`base/engine/gmail.go` and `engine/google.go` make these calls and no others, to these hosts only: `accounts.google.com`,
 `oauth2.googleapis.com`, `openidconnect.googleapis.com`, `gmail.googleapis.com`,
 `www.googleapis.com`. Where a document did not say something, it is marked *not confirmed*.
 

@@ -587,7 +587,7 @@ func (s salesforce) lines(ctx context.Context, p *base.Pulling, object string, r
 			l.Fields["Kind"], l.Fields["Public"], l.Fields["Direction"] = "email", "true", map[bool]string{true: "in", false: "out"}[l.Fields["Incoming"] == "true"]
 			// A mail sent as HTML alone has its words as plain text.
 			if base.TextOf(l.Fields["TextBody"]) == "" && base.TextOf(l.Fields["HtmlBody"]) != "" {
-				l.Fields["TextBody"] = htmlText(base.TextOf(l.Fields["HtmlBody"]))
+				l.Fields["TextBody"] = base.HTMLText(base.TextOf(l.Fields["HtmlBody"]))
 			}
 		default:
 			if k := sfKinds[object]; k != "" {

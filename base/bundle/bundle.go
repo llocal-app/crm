@@ -72,13 +72,14 @@ type Object struct {
 }
 
 type Field struct {
-	Name     string   `json:"name"`
-	Label    string   `json:"label,omitempty"`
-	Type     string   `json:"type"`             // text, long_text, number, currency, percent, date, datetime, checkbox, picklist, multi_picklist, email, phone, url, lookup, stage
-	Lookup   string   `json:"lookup,omitempty"` // the object a lookup points at, or "*": its value names it, "Account:001"
-	Values   []string `json:"values,omitempty"`
-	Required bool     `json:"is_required,omitempty"`
-	Custom   bool     `json:"is_custom,omitempty"`
+	Name     string            `json:"name"`
+	Label    string            `json:"label,omitempty"`
+	Type     string            `json:"type"`             // text, long_text, number, currency, percent, date, datetime, checkbox, picklist, multi_picklist, email, phone, url, lookup, stage, multi_lookup, duration, decimal
+	Lookup   string            `json:"lookup,omitempty"` // the object a lookup points at, or "*": its value names it, "Account:001"
+	Values   []string          `json:"values,omitempty"`
+	Under    map[string]string `json:"under,omitempty"`
+	Required bool              `json:"is_required,omitempty"`
+	Custom   bool              `json:"is_custom,omitempty"`
 	// ID: a sheet's column that holds each row's own id there. It is kept as the row's id
 	// whether or not it fills a field.
 	ID bool `json:"is_id,omitempty"`
@@ -302,7 +303,8 @@ func (b *Bundle) check() error {
 
 // Types are the types a bundle's field may have.
 var Types = map[string]bool{"text": true, "long_text": true, "number": true, "currency": true, "percent": true, "date": true, "datetime": true,
-	"checkbox": true, "picklist": true, "multi_picklist": true, "email": true, "phone": true, "url": true, "lookup": true, "stage": true}
+	"checkbox": true, "picklist": true, "multi_picklist": true, "email": true, "phone": true, "url": true, "lookup": true, "stage": true,
+	"multi_lookup": true, "duration": true, "decimal": true}
 
 // Has says the bundle has a file of records for the object.
 func (b *Bundle) Has(object string) bool { return b.objects[object] != nil }

@@ -303,6 +303,9 @@ func (e *Engine) handOn(ctx context.Context, j *Job) error {
 				SELECT id, ?, owner_id, ?, ?, ?, ? FROM record WHERE id IN (%s)`, Ints(bite)), owner, fmt.Sprint(to), w.Now, by, w.Through()); err != nil {
 				return err
 			}
+			if err := w.handed(bite, from, to); err != nil {
+				return err
+			}
 			return w.Exec(fmt.Sprintf(`UPDATE record SET owner_id = ?, updated_at = ?, updated_by = ? WHERE id IN (%s)`, Ints(bite)), to, w.Now, by)
 		})
 		if err != nil {

@@ -237,13 +237,8 @@ func (e *Engine) UndoSplit(ctx context.Context, v *base.Viewer, id int64) (int64
 		if err := w.Exec(`DELETE FROM field_history WHERE record_id = ? AND event = 'split' AND new_value = ?`, from, fmt.Sprint(id, " ", made.number)); err != nil {
 			return err
 		}
-		// A custom lookup is no foreign key: the engine empties it, as the key would have.
-		for _, p := range w.C.Pointing(o) {
-			if p.Field.Custom {
-				if err := w.Exec(fmt.Sprintf(`UPDATE %s SET %s = NULL WHERE %[2]s = ?`, base.Ident(p.Field.Object.Table), base.Ident(p.Field.Column)), id); err != nil {
-					return err
-				}
-			}
+		if err := w.C.Forget(w.Ctx, w.Tx, o, id); err != nil {
+			return err
 		}
 		if err := w.Exec(`DELETE FROM record WHERE id = ?`, id); err != nil {
 			return err
@@ -304,7 +299,7 @@ func (e *Engine) movedLines(ctx context.Context, v *base.Viewer, id, from, befor
 // where it has one other than its case's, else its first words.
 func subjectOf(subject, body, kase string) string {
 	if s := strings.TrimSpace(marker.ReplaceAllString(replied.ReplaceAllString(subject, ""), "")); s != "" && !strings.EqualFold(s, kase) {
-		return cut(s, 255)
+		return base.Cut(s, 255)
 	}
 	return cmp.Or(wholeWords(firstWords(body), 80), kase)
 }

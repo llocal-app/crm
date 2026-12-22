@@ -429,7 +429,7 @@ func (e *Engine) SetCompany(ctx context.Context, v *Viewer, s CompanySettings) e
 				return "", nil, RefusingOn("hours", i18n.T("company.hours_twice", "Two of a day's hours start at the same minute."))
 			}
 		}
-		if err := e.Queue(ctx, tx, "sla_again", strconv.FormatInt(hours.Int64, 10), e.Now()); err != nil {
+		if err := e.hoursChanged(ctx, tx, hours.Int64); err != nil {
 			return "", nil, err
 		}
 		return "company", map[string]any{"was": was, "now": s}, nil
@@ -627,7 +627,7 @@ func (e *Engine) ChangeType(ctx context.Context, v *Viewer, object, name string,
 			}
 		}
 		steps := []string{fmt.Sprintf(`ALTER TABLE %s ADD COLUMN %s %s`, Ident(f.Object.Table), Ident(col), columnType[spec.Type])}
-		for _, t := range []string{"_section_field", "field_access", "stage_field", "pipeline_field", "field_history"} {
+		for _, t := range []string{"_section_field", "field_access", "stage_field", "pipeline_field", "field_history", "field_span"} {
 			steps = append(steps, fmt.Sprintf(`UPDATE %s SET field_id = %d WHERE field_id = %d`, t, id, f.ID))
 		}
 		if err := run(ctx, tx, append(steps, indexes(f.Object.Table, col, f.Indexed, unique)...)...); err != nil {

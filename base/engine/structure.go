@@ -72,7 +72,8 @@ var (
 	layouts    = []string{"table", "board"}
 	columnType = map[string]string{"text": "TEXT", "long_text": "TEXT", "rich_text": "TEXT", "number": "REAL", "currency": "INTEGER", "percent": "REAL",
 		"date": "TEXT", "datetime": "TEXT", "checkbox": "INTEGER NOT NULL DEFAULT 0", "picklist": "TEXT", "multi_picklist": "TEXT", "email": "TEXT",
-		"phone": "TEXT", "url": "TEXT", "lookup": "INTEGER", "stage": "INTEGER", "auto_number": "TEXT", "rollup": "REAL"}
+		"phone": "TEXT", "url": "TEXT", "lookup": "INTEGER", "stage": "INTEGER", "auto_number": "TEXT", "rollup": "REAL",
+		"multi_lookup": "TEXT", "rank": "TEXT", "duration": "INTEGER", "decimal": "INTEGER"}
 )
 
 func named(name, label string) (string, error) {
@@ -306,13 +307,19 @@ func (e *Engine) MakeField(ctx context.Context, v *Viewer, spec FieldSpec) (*Fie
 			return "", err
 		}
 		var lookup, onDelete, formulaType, format, next, fn, over, by, of, filter any
+		if spec.Values, err = stepped(spec.Values); err != nil {
+			return "", err
+		}
 		switch spec.Type {
-		case "lookup":
+		case "lookup", "multi_lookup":
 			target := c.ByName[spec.Lookup]
 			if target == nil || target.RemovedAt != "" || target.Kind == "talk" {
 				return "", Refusing(400, i18n.T("field.lookup_to", "Say what the lookup points at: an object's name, like {example}.", "example", o.Name))
 			}
-			if lookup, onDelete = target.ID, cmp.Or(spec.OnDelete, "clear"); !slices.Contains([]string{"clear", "cascade", "restrict"}, spec.OnDelete) && spec.OnDelete != "" {
+			if lookup = target.ID; spec.Type == "lookup" {
+				onDelete = cmp.Or(spec.OnDelete, "clear")
+			}
+			if !slices.Contains([]string{"clear", "cascade", "restrict"}, spec.OnDelete) && spec.OnDelete != "" {
 				return "", Refusing(400, i18n.T("field.lookup_end", "When what it points at is deleted, a lookup is cleared (clear), goes with it (cascade), or stops it (restrict)."))
 			}
 		case "formula":
@@ -338,13 +345,13 @@ func (e *Engine) MakeField(ctx context.Context, v *Viewer, spec FieldSpec) (*Fie
 			switch {
 			case link == nil || link.Type != "lookup" || !slices.Contains(c.family(link.Target), o):
 				return "", Refusing(400, i18n.T("field.rollup_by", "Say which lookup of {plural} points here.", "plural", child.Plural))
-			case r.Fn != "count" && (field == nil || field.Column == "" || !slices.Contains([]string{"number", "currency", "percent", "date", "datetime"}, field.As())):
+			case r.Fn != "count" && (field == nil || field.Column == "" || !field.countable() && field.As() != "date" && field.As() != "datetime"):
 				return "", Refusing(400, i18n.T("field.rollup_of", "Say which number, money or date field of {plural} to take.", "plural", child.Plural))
 			}
 			if fn, over, by = r.Fn, child.ID, link.ID; r.Fn != "count" {
 				of = field.ID
 			}
-			if r.Fn == "count" || r.Fn == "sum" && field.As() == "currency" {
+			if r.Fn == "count" || r.Fn == "sum" && strings.HasPrefix(columnType[field.As()], "INTEGER") {
 				kind = "INTEGER"
 			} else if strings.HasPrefix(field.As(), "date") {
 				kind = "TEXT"
@@ -383,7 +390,7 @@ func (e *Engine) MakeField(ctx context.Context, v *Viewer, spec FieldSpec) (*Fie
 			VALUES (?, ?, ?, nullif(?, ''), ?, ?, ?, ?, nullif(?, 0), ?, ?, ?, ?, ?, nullif(?, ''), ?, ?, ?, ?, ?, ?, nullif(?, ''), ?, ?, ?, ?, ?, ?, 1, ?, nullif(?, 0))`,
 			home.ID, name, column, spec.Alias, only, spec.Label, spec.Help, spec.Type, spec.Length, spec.Scale, lookup, onDelete,
 			format, next, spec.Formula, formulaType, fn, over, by, of, filter, spec.Default,
-			spec.Required, spec.Unique, spec.Indexed, spec.Tracked, spec.Searchable, spec.Type == "formula" || spec.Type == "auto_number" || spec.Type == "rollup", e.Stamp(), v.ID)
+			spec.Required, spec.Unique, spec.Indexed, spec.Tracked, spec.Searchable, spec.Type == "formula" || spec.Type == "auto_number" || spec.Type == "rollup" || spec.Type == "rank", e.Stamp(), v.ID)
 		if err != nil {
 			return "", err
 		}
@@ -394,10 +401,21 @@ func (e *Engine) MakeField(ctx context.Context, v *Viewer, spec FieldSpec) (*Fie
 				return "", Refusing(400, i18n.T("field.picklist", "A picklist's values are each there once, with no ; in them, and one default at most."))
 			}
 		}
+		if err := nest(ctx, tx, id, spec.Values); err != nil {
+			return "", err
+		}
 		if spec.Controlling != "" || slices.ContainsFunc(spec.Values, func(v Value) bool { return len(v.When) > 0 }) {
 			if err := depend(ctx, tx, o, &Field{ID: id, Type: spec.Type}, spec.Controlling, spec.Values); err != nil {
 				return "", err
 			}
+		}
+		if spec.Type == "rank" {
+			ddl := append([]string{fmt.Sprintf(`ALTER TABLE %s ADD COLUMN %s %s`, Ident(home.Table), Ident(column.(string)), kind), ranking(home.Table, column.(string))},
+				indexes(home.Table, column.(string), true, false)...)
+			for _, index := range e.near(o, column.(string)) {
+				ddl = append(ddl, index.ddl)
+			}
+			return o.Name + "." + name, run(ctx, tx, ddl...)
 		}
 		var has []int64
 		for _, x := range c.Objects {
@@ -421,6 +439,9 @@ func (e *Engine) MakeField(ctx context.Context, v *Viewer, spec FieldSpec) (*Fie
 		}
 		if err := run(ctx, tx, fmt.Sprintf(`ALTER TABLE %s ADD COLUMN %s %s`, Ident(home.Table), Ident(column.(string)), kind)); err != nil {
 			return "", err
+		}
+		if spec.Type == "multi_lookup" {
+			return o.Name + "." + name, run(ctx, tx, linking(home.Table, column.(string), id)...)
 		}
 		ddl := indexes(home.Table, column.(string), spec.Type == "lookup" || spec.Indexed, spec.Unique)
 		if n, err := e.rows(ctx, tx, home.Table, IndexRows); err != nil {
@@ -648,6 +669,9 @@ func (e *Engine) changeField(ctx context.Context, tx *sql.Tx, c *Catalog, object
 				if json.Unmarshal(raw, &values) != nil || f.Type != "picklist" && f.Type != "multi_picklist" || f.valuesOf != 0 {
 					return "", Refusing(400, i18n.T("field.own_picklist", "Give a picklist of its own its values, in order."))
 				}
+				if values, err = stepped(values); err != nil {
+					return "", err
+				}
 				if _, err := tx.ExecContext(ctx, `UPDATE _picklist_value SET is_active = 0, is_default = 0 WHERE field_id = ?`, f.ID); err != nil {
 					return "", err
 				}
@@ -657,6 +681,9 @@ func (e *Engine) changeField(ctx context.Context, tx *sql.Tx, c *Catalog, object
 						is_default = excluded.is_default, is_active = excluded.is_active`, f.ID, pv.Value, cmp.Or(pv.Label, pv.Value), n+1, pv.Color, pv.Default, pv.Active); err != nil {
 						return "", Refusing(400, i18n.T("field.picklist", "A picklist's values are each there once, with no ; in them, and one default at most."))
 					}
+				}
+				if err := nest(ctx, tx, f.ID, values); err != nil {
+					return "", err
 				}
 				controlling := f.Controlling
 				if name, ok := patch["controlling_field"]; ok {
@@ -965,22 +992,14 @@ func (e *Engine) SaveView(ctx context.Context, v *Viewer, object string, view Vi
 }
 
 func (c *Catalog) viewRow(o *Object, view View) ([]any, error) {
-	type filter struct {
-		Field any    `json:"field"`
-		Op    string `json:"op"`
-		Value any    `json:"value"`
-	}
 	type sorted struct {
 		Field any  `json:"field"`
 		Desc  bool `json:"desc"`
 	}
-	filters, columns, sorts := []filter{}, []any{}, []sorted{}
-	for _, f := range view.Filters {
-		ids, err := c.idsOf(o, f.Field)
-		if err != nil {
-			return nil, err
-		}
-		filters = append(filters, filter{ids, f.Op, f.Value})
+	columns, sorts := []any{}, []sorted{}
+	filters, err := c.saved(o, view.Filters)
+	if err != nil {
+		return nil, err
 	}
 	for _, col := range view.Columns {
 		ids, err := c.idsOf(o, col)
@@ -1037,7 +1056,7 @@ func (e *Engine) DeleteView(ctx context.Context, v *Viewer, id int64) error {
 func (f *Field) columnType() string {
 	as := f.As()
 	switch {
-	case f.Rollup != nil && (f.Rollup.Fn == "count" || f.Rollup.Fn == "sum" && as == "currency"):
+	case f.Rollup != nil && (f.Rollup.Fn == "count" || f.Rollup.Fn == "sum" && strings.HasPrefix(columnType[as], "INTEGER")):
 		return "INTEGER"
 	case f.Rollup != nil && strings.HasPrefix(as, "date"):
 		return "TEXT"
@@ -1069,15 +1088,21 @@ func (e *Engine) Reconcile(ctx context.Context) (int, error) {
 			continue
 		}
 		column := Ident(f.Column) + " " + f.columnType()
+		if f.Of != nil && !have[o.Table+"__"+f.Column+"__made"] {
+			indexed = append(indexed, linking(o.Table, f.Column, id)...)
+		}
 		if !have[o.Table] {
 			made[o] = append(made[o], column)
-			indexed = append(indexed, indexes(o.Table, f.Column, f.Type == "lookup" || f.Indexed || f.IsName, f.Unique)...)
+			indexed = append(indexed, indexes(o.Table, f.Column, f.indexed() || f.IsName, f.Unique)...)
 			continue
 		}
 		if !have[o.Table+"."+f.Column] {
 			columns = append(columns, fmt.Sprintf(`ALTER TABLE %s ADD COLUMN %s`, Ident(o.Table), column))
+			if f.Type == "rank" {
+				columns = append(columns, ranking(o.Table, f.Column))
+			}
 		}
-		if (f.Type == "lookup" || f.Indexed) && !have[o.Table+"__"+f.Column] || (f.Unique && !have[o.Table+"__"+f.Column+"__u"]) {
+		if f.indexed() && !have[o.Table+"__"+f.Column] || (f.Unique && !have[o.Table+"__"+f.Column+"__u"]) {
 			index = append(index, id)
 		}
 	}
@@ -1090,6 +1115,15 @@ func (e *Engine) Reconcile(ctx context.Context) (int, error) {
 		}
 		if !have[o.Table+"_gone"] {
 			triggers = append(triggers, fmt.Sprintf(`CREATE TRIGGER %s AFTER DELETE ON %s BEGIN DELETE FROM record WHERE id = OLD.id; END`, Ident(o.Table+"_gone"), Ident(o.Table)))
+		}
+	}
+	for _, o := range c.Objects {
+		if f := o.ranked(); f != nil && o.RemovedAt == "" {
+			for _, index := range e.near(o, f.Column) {
+				if !have[index.name] {
+					indexed = append(indexed, index.ddl)
+				}
+			}
 		}
 	}
 	ddl := slices.Concat(tables, triggers, columns, indexed)

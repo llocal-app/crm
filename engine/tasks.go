@@ -368,8 +368,9 @@ func (e *Engine) tasksQuery(ctx context.Context, v *base.Viewer, view, whose str
 	}
 	switch view {
 	case "today":
-		q.Filters, q.Sort = append(q.Filters, base.Filter{Op: "any", Value: [][]base.Filter{{{Field: "due_date", Op: "=", Value: today}, {Field: "completed_at", Op: "blank", Value: nil}},
-			{{Field: "completed_at", Op: ">=", Value: start.UTC().Format(base.Stamp)}, {Field: "completed_at", Op: "<", Value: start.AddDate(0, 0, 1).UTC().Format(base.Stamp)}}}}), []string{"subject"}
+		q.Filters, q.Sort = append(q.Filters, base.Filter{Op: "or", Value: []base.Filter{
+			{Op: "and", Value: []base.Filter{{Field: "due_date", Op: "=", Value: today}, {Field: "completed_at", Op: "blank"}}},
+			{Op: "and", Value: []base.Filter{{Field: "completed_at", Op: ">=", Value: start.UTC().Format(base.Stamp)}, {Field: "completed_at", Op: "<", Value: start.AddDate(0, 0, 1).UTC().Format(base.Stamp)}}}}}), []string{"subject"}
 	case "overdue":
 		q.Filters, q.Sort = append(q.Filters, base.Filter{Field: "due_date", Op: "<", Value: today}, base.Filter{Field: "completed_at", Op: "blank", Value: nil}), []string{"due_date"}
 	case "upcoming":

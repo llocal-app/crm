@@ -10,16 +10,16 @@ import (
 	"time"
 )
 
-type yard struct {
+type quay struct {
 	*Engine
 	t                *testing.T
 	ada, cal         *Viewer
 	berth, tern, old int64
 }
 
-func newYard(t *testing.T) *yard {
+func newQuay(t *testing.T) *quay {
 	t.Parallel()
-	y := &yard{Engine: newApp(t)(harbor), t: t}
+	y := &quay{Engine: newApp(t)(harbor), t: t}
 	y.at("2026-03-06T09:00:00Z")
 	y.ada, _ = y.People(t.Context(), 1)
 	y.cal, _ = y.People(t.Context(), 3)
@@ -35,12 +35,12 @@ func newYard(t *testing.T) *yard {
 	return y
 }
 
-func (y *yard) at(when string) {
+func (y *quay) at(when string) {
 	now, _ := time.Parse(Stamp, when)
 	y.Now = func() time.Time { return now }
 }
 
-func (y *yard) make(object string, values map[string]any) int64 {
+func (y *quay) make(object string, values map[string]any) int64 {
 	y.t.Helper()
 	id, err := y.Create(y.t.Context(), y.ada, object, values)
 	if err != nil {
@@ -49,7 +49,7 @@ func (y *yard) make(object string, values map[string]any) int64 {
 	return id
 }
 
-func (y *yard) on(spec FlowSpec) int64 {
+func (y *quay) on(spec FlowSpec) int64 {
 	y.t.Helper()
 	id, err := y.SaveFlow(y.t.Context(), y.ada, spec)
 	if err == nil {
@@ -61,7 +61,7 @@ func (y *yard) on(spec FlowSpec) int64 {
 	return id
 }
 
-func (y *yard) drain() {
+func (y *quay) drain() {
 	y.t.Helper()
 	for range 5000 {
 		if did, err := y.Work(y.t.Context()); err != nil {
@@ -73,7 +73,7 @@ func (y *yard) drain() {
 	y.t.Fatal("the jobs never finished")
 }
 
-func (y *yard) one(query string, args ...any) string {
+func (y *quay) one(query string, args ...any) string {
 	var got sql.NullString
 	if err := y.db.QueryRow(query, args...).Scan(&got); err != nil && err != sql.ErrNoRows {
 		y.t.Fatal(err)
@@ -82,7 +82,7 @@ func (y *yard) one(query string, args ...any) string {
 }
 
 // said is how each of a flow's runs ended and what it wrote down, those of each record after a dash.
-func (y *yard) said(flow int64) string {
+func (y *quay) said(flow int64) string {
 	runs, err := y.RunsOf(y.t.Context(), y.ada, RunsSQL+` WHERE v.flow_id = ? ORDER BY r.id`, flow)
 	if err != nil {
 		y.t.Fatal(err)
@@ -131,6 +131,8 @@ func TestWhatAFlowDoes(t *testing.T) {
 			"done:\nKept 16 as double\nSet Length", `SELECT length FROM boat WHERE id = $boat`, "17"},
 		{"a link", []Step{{Do: "link", Object: "boat", Where: long, Name: "sisters"}}, "done:\nLinked it to one boat", `SELECT label FROM record_link WHERE record_id = $boat`, "sisters"},
 		{"a comment", []Step{{Do: "comment", Message: "{{person.name}} looked on {{now.jiraDate}}"}}, "done:\nWrote “Ada looked on 2026-03-06”", `SELECT body FROM item`, "Ada looked on 2026-03-06"},
+		{"a mail", []Step{{Do: "mail", Address: "yard@harbor.example", Subject: "{{Name}}", Message: "{{#record.repair:boat_id}}{{hours}} {{/}}"}, {Do: "mail", Team: 1, Subject: "x", Message: "y"}},
+			"done:\nWrote to yard@harbor.example\nWrote to ada@harbor.example and bo@harbor.example", `SELECT subject || ' ' || body FROM outbox ORDER BY id`, "Tern 2 5 9 "},
 		{"watchers", []Step{{Do: "watch", Team: 1}, {Do: "unwatch", Person: true}}, "done:\nAda and Bo watch it now\nAda watch it no more", `SELECT user_id FROM follower`, "2"},
 		{"whoever has fewest", []Step{{Do: "clone"}, {Do: "assign", Round: 1, How: "fewest"}}, "done:\nMade a copy of the boat\nGave it to Bo, who had fewest open", `SELECT owner_id FROM record WHERE id = $boat`, "2"},
 		{"as a related record is", []Step{{Do: "each", Object: "boat", Where: long, Steps: []Step{{Do: "assign", Users: []int64{3}}}}, {Do: "assign", Field: "owner_id"}},
@@ -140,7 +142,7 @@ func TestWhatAFlowDoes(t *testing.T) {
 			"done:\ncrew\nSkipped: its condition wasn’t met.", "", ""},
 	} {
 		t.Run(c.does, func(t *testing.T) {
-			y := newYard(t)
+			y := newQuay(t)
 			flow := y.on(FlowSpec{Name: "Flow", Object: "boat", Trigger: "by_hand", Steps: c.steps})
 			if _, err := y.TryFlow(t.Context(), y.ada, FlowSpec{Name: "Flow", Object: "boat", Trigger: "by_hand", Steps: c.steps}, y.tern); err != nil {
 				t.Fatal(err)
@@ -160,7 +162,7 @@ func TestWhatAFlowDoes(t *testing.T) {
 }
 
 func TestAForEachIsWorkedInSlices(t *testing.T) {
-	y := newYard(t)
+	y := newQuay(t)
 	err := y.Write(t.Context(), y.ada, func(w *Work) error {
 		for i := range 500 {
 			if _, err := w.Create("repair", map[string]any{"boat_id": y.old, "hours": i}); err != nil {
@@ -198,7 +200,7 @@ func TestAForEachIsWorkedInSlices(t *testing.T) {
 }
 
 func TestWhatStartsAFlow(t *testing.T) {
-	y := newYard(t)
+	y := newQuay(t)
 	flows, address := map[string]int64{}, ""
 	for _, f := range []struct {
 		name string
@@ -301,7 +303,7 @@ func TestWhatStartsAFlow(t *testing.T) {
 }
 
 func TestWhomAFlowActsAs(t *testing.T) {
-	y := newYard(t)
+	y := newQuay(t)
 	for _, c := range []struct {
 		does, object string
 		record       int64
@@ -329,7 +331,7 @@ func TestWhomAFlowActsAs(t *testing.T) {
 }
 
 func TestAFlowThatWouldLoop(t *testing.T) {
-	y := newYard(t)
+	y := newQuay(t)
 	longer := []Step{{Do: "set", Values: map[string]any{"length": "=length + 1"}}}
 	itself := y.on(FlowSpec{Name: "Itself", Object: "boat", Trigger: "changed", Criteria: "length < 100", Steps: longer})
 	alone := y.on(FlowSpec{Name: "Alone", Object: "berth", Trigger: "changed", Terms: Terms{Alone: true}, Steps: []Step{{Do: "each", Over: "boat:berth_id", Steps: longer}}})
@@ -353,7 +355,7 @@ func TestAFlowThatWouldLoop(t *testing.T) {
 }
 
 func TestWhatAFlowIsRefused(t *testing.T) {
-	y := newYard(t)
+	y := newQuay(t)
 	log := func(message string) Step { return Step{Do: "log", Message: message} }
 	for want, step := range map[string]Step{
 		"steps.0.message The merge field {{Nmae}}: Boat has no field Nmae.":                                      log("{{Nmae}}"),

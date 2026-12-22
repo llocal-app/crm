@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"regexp"
@@ -83,6 +84,8 @@ type Step struct {
 	Role    string         `json:"role,omitempty"`
 	Round   int64          `json:"round,omitempty"`
 	How     string         `json:"how,omitempty"`
+	Address string         `json:"address,omitempty"`
+	Subject string         `json:"subject,omitempty"`
 	Message string         `json:"message,omitempty"`
 	Days    float64        `json:"days,omitempty"`
 	Hours   float64        `json:"hours,omitempty"`
@@ -130,6 +133,8 @@ type step struct {
 	until     *Formula
 	holds     *Formula
 	message   []MergePart
+	subject   []MergePart
+	address   []MergePart
 	path      []MergePart
 }
 
@@ -238,7 +243,7 @@ func (k *Checking) trigger() {
 			}
 		}
 	case "assigned":
-		if fl := k.field("trigger_detail.field", ownerOr(d.Field)); fl != nil && (fl.Target == nil || fl.Target.Name != "user") {
+		if fl := k.field("trigger_detail.field", ownerOr(d.Field)); fl != nil && !fl.holdsPeople() {
 			bad("trigger_detail.field", Refusing(400, i18n.T("flow.not_person", "{field} holds nobody it could be given to.", "field", fl.Label)))
 		}
 	case "date_near":
@@ -283,6 +288,11 @@ func (k *Checking) trigger() {
 			own.Check(k)
 		}
 	}
+}
+
+func (f *Field) holdsPeople() bool {
+	to := cmp.Or(f.Target, f.Of)
+	return to != nil && to.Name == "user"
 }
 
 func ownerOr(field string) string {

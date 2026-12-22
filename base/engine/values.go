@@ -23,7 +23,9 @@ var (
 
 func (c *Catalog) parse(f *Field, raw any, loose bool) (any, error) {
 	if n, ok := raw.(json.Number); ok {
-		if i, err := n.Int64(); err == nil {
+		if f.As() == "decimal" {
+			raw = n.String()
+		} else if i, err := n.Int64(); err == nil {
 			raw = i
 		} else if x, err := n.Float64(); err == nil {
 			raw = x
@@ -85,6 +87,8 @@ func (c *Catalog) parse(f *Field, raw any, loose bool) (any, error) {
 			}
 		}
 		return x, nil
+	case "multi_lookup", "duration", "decimal":
+		return c.parseKind(f, raw, loose)
 	case "currency":
 		if i, ok := whole(); ok {
 			return i, nil
@@ -241,6 +245,18 @@ func Shown(f *Field, v any) any {
 	case "multi_picklist":
 		if s, ok := v.(string); ok {
 			return strings.Split(s, ";")
+		}
+	case "multi_lookup":
+		if v != nil {
+			return several(v)
+		}
+	case "decimal":
+		if v != nil {
+			return f.decimal(v)
+		}
+	case "names":
+		if s, ok := v.(string); ok {
+			return json.RawMessage(s)
 		}
 	}
 	return v

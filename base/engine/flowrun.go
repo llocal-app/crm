@@ -136,7 +136,7 @@ func (w *Work) started(ch *Change) error {
 				continue
 			}
 		}
-		run, err := w.begin(f, ch.ID, begun{by: w.Me(), values: ch.Values, changed: changed, cause: map[string]any{"event": event}})
+		run, err := w.setOff(f, ch.ID, begun{by: w.Me(), values: ch.Values, changed: changed, cause: map[string]any{"event": event}})
 		if err != nil {
 			return err
 		}
@@ -188,8 +188,8 @@ type begun struct {
 	cause   map[string]any
 }
 
-// begin starts a run, unless its record does not match or what it would answer is a run of flows already.
-func (w *Work) begin(f *flow, record int64, b begun) (int64, error) {
+// setOff starts a run, unless its record does not match or what it would answer is a run of flows already.
+func (w *Work) setOff(f *flow, record int64, b begun) (int64, error) {
 	in, _ := w.Ctx.Value(running{}).(*inRun)
 	if in != nil && in.alone {
 		return 0, nil
