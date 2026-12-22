@@ -24,8 +24,8 @@ type yard struct {
 var harborYard = define.App{
 	Roles: []define.Role{{Name: "hand", May: "create read edit delete"}, {Name: "guest", May: "read"}},
 	Objects: []define.Object{
-		{Name: "boat", Label: "Boat", Access: "private"},
-		{Name: "chore", Label: "Chore", History: true, Words: true, Spans: "state lead crew cost", Near: "boat", Fields: []define.Field{
+		{Name: "boat", Label: "Boat", Access: "private", Fields: []define.Field{define.Text("name", "Boat"), define.Date("sold", "Sold")}},
+		{Name: "chore", Label: "Chore", History: true, Words: true, AnyTeam: true, Spans: "state lead crew cost", Near: "boat", Aside: "shelved boat.sold", Fields: []define.Field{
 			define.Text("name", "Chore").Searched(),
 			define.Lookup("boat", "Boat", "boat"),
 			define.Lookup("under", "Under", "chore"),
@@ -40,6 +40,7 @@ var harborYard = define.App{
 			define.Rank("place", "Place"),
 			define.LongText("notes", "Notes").Searched(),
 			define.Text("remark", "Remark").Searched(),
+			define.Date("shelved", "Shelved"),
 			define.Pick("work", "Work", "Hull", "Rig").Under("Hull", "Paint", "Other").Under("Rig", "Other"),
 			define.Picks("gear", "Gear", "Rope", "Paint"),
 		}},
@@ -185,6 +186,26 @@ func TestWhatAFilterFinds(t *testing.T) {
 		if got != want {
 			t.Errorf("the saved view for %s: %s", y.readers[i].Name, got)
 		}
+	}
+}
+
+func TestWhatIsSetAside(t *testing.T) {
+	y := newYard(t)
+	ada := y.readers[0]
+	if err := y.Update(y.ctx, ada, "chore", y.ids["Sand"], map[string]any{"shelved": "2026-02-01", "owner_team_id": 2}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := y.Update(y.ctx, ada, "boat", y.ids["Gull"], map[string]any{"sold": "2026-02-01"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	y.finds(t, `[]`, "", "Hull Refit")
+	y.finds(t, `[{"field": "shelved", "op": "not_blank"}]`, "", "Sand")
+	y.finds(t, `[{"op": "or", "value": [{"field": "boat.sold", "op": "not_blank"}, {"field": "state", "op": "=", "value": "Doing"}]}]`, "", "Hull Mast Refit Rig")
+	if hits, err := y.Find(y.ctx, ada, "sand", "", false, 10); err != nil || len(hits) != 0 {
+		t.Errorf("a search finds what was set aside: %v, %v", hits, err)
+	}
+	if _, err := y.Get(y.ctx, ada, "chore", y.ids["Sand"], []string{"name"}); err != nil {
+		t.Errorf("what was set aside still opens: %v", err)
 	}
 }
 

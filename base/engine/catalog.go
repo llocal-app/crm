@@ -79,6 +79,7 @@ type Object struct {
 	rollups []*Field
 	access  map[string]Rights
 	over    *Field
+	title   *Field
 	defined string
 }
 
@@ -553,7 +554,7 @@ func (e *Engine) Load(ctx context.Context) error {
 		}
 	}
 	for _, o := range c.Objects {
-		o.over = o.byName[e.traits[o.Name].Over]
+		o.over, o.title = o.byName[e.traits[o.Name].Over], o.byName[e.traits[o.Name].Title]
 		slices.SortStableFunc(o.Related, func(a, b Related) int {
 			return cmp.Compare(cmp.Or(place[c.ByName[a.Object]], 1000), cmp.Or(place[c.ByName[b.Object]], 1000))
 		})

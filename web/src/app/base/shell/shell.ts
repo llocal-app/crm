@@ -25,14 +25,18 @@ export class Shell {
   private readonly router = inject(Router);
   readonly app = signal<string>((this.api.browser && localStorage.getItem(`${app.id}.app`)) || '');
   readonly adding = signal<{ object: string; preset?: Rec; stay?: boolean } | undefined>(undefined);
+  search = () => {};
 
   readonly bin = computed(() => (this.app() === 'setup' ? '/setup/bin' : '/bin'));
   readonly apps = computed(() => [...new Set((this.api.cat()?.tabs ?? []).map(t => t.app))]);
   readonly appName = computed(() => this.nameOf(this.app()));
   nameOf(name: string) { return name === 'setup' ? t('shell.setup', 'Setup') : (app.apps[name]?.label() ?? name); }
+  private readonly own = computed(() => app.apps[this.app()]?.tabs?.(this.api));
   readonly tabs = computed<Tab[]>(() => {
     const home = (link: string): Tab => ({ label: t('shell.home', 'Home'), link: [link], exact: true });
     if (this.app() === 'setup') return [home('/setup'), ...setupPages().slice(0, 6).filter(p => !(p.link[1] === 'access' && this.api.cat()?.alone))];
+    const given = this.own();
+    if (given) return given.map(p => ({ ...pageOf(p), exact: p.link[0] === '/' }));
     const os = (this.api.cat()?.tabs ?? []).map(x => this.api.object(x.app === this.app() ? x.object : '')!).filter(Boolean), own = (mine: boolean) => os.filter(o => !!o.is_custom === mine).map(tabOf);
     return [home('/'), ...own(false),
       { label: t('shell.reports', 'Reports'), link: ['/reports'], glyph: 'report' }, { label: t('shell.dashboards', 'Dashboards'), link: ['/dashboards'], glyph: 'dashboard' }, ...own(true)];
@@ -41,7 +45,7 @@ export class Shell {
   readonly more = computed<Tab[]>(() => {
     if (this.app() === 'setup') return setupPages().slice(6);
     const cat = this.api.cat(), tabs = new Set(this.tabs().map(t => t.object)), me = this.api.me();
-    const os = (cat?.objects ?? []).filter(o => o.kind === 'record' && o.views?.length && !tabs.has(o.name));
+    const os = (cat?.objects ?? []).filter(o => o.kind === 'record' && o.views?.length && !tabs.has(o.name) && (!this.own() || o.is_custom));
     const of = (o: Obj): Tab => { const tab = tabOf(o); return { ...tab, app: tab.link[0] === '/o' ? cat!.tabs.find(x => x.object === o.name)?.app : undefined }; };
     return [...app.more.flatMap(x => {
       if (typeof x !== 'string') return !x.when || x.when(this.api) ? [pageOf(x)] : [];

@@ -24,7 +24,9 @@ func (e *Engine) ask() {
 	for _, o := range e.objects {
 		t := e.traits[o.Name]
 		t.History, t.Words = t.History || o.History, t.Words || o.Words
+		t.Title, t.AnyTeam = cmp.Or(t.Title, o.Title), t.AnyTeam || o.AnyTeam
 		t.Spans, t.Near = append(strings.Fields(o.Spans), t.Spans...), append(strings.Fields(o.Near), t.Near...)
+		t.Aside = append(strings.Fields(o.Aside), t.Aside...)
 		e.traits[o.Name] = t
 	}
 }
