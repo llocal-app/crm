@@ -1,4 +1,4 @@
-import { BrowserContext, expect, Page, test } from '@playwright/test';
+import { BrowserContext, expect, Locator, Page, test } from '@playwright/test';
 import { phone, shot, unique } from './kit';
 
 // What a salesperson from HubSpot ran into on her first day with mail, each kept from happening
@@ -267,6 +267,26 @@ test('a person’s record: Email opt out ticks in one press, and their sequences
     if (phone()) await page.getByRole('link', { name: 'Details' }).click();
     await page.getByRole('region', { name: 'Sequences' }).getByRole('button', { name: `Stop ${name} for Bram ${last}` }).click();
     await expect(page.getByRole('region', { name: 'Sequences' })).toContainText('Stopped by hand');
+
+    // Stopped because the address it sent from became a support mailbox, it says that, here and on the sequence's page.
+    for (const path of [`**/api/records/lead/${lead.id}/enrolments`, `**/api/sequences/${seq.id}/people`])
+      await page.route(path, async r => { const got = await r.fetch(); await r.fulfill({ response: got, body: (await got.text()).replace('"by_hand"', '"support_mailbox"') }); });
+    await page.goto(`/o/lead/${lead.id}`);
+    if (phone()) await page.getByRole('link', { name: 'Details' }).click();
+    const said = page.getByRole('region', { name: 'Sequences' });
+    const why = said.getByText(/^Its address became a support mailbox at step 1 of 2$/), where = people.getByRole('listitem').filter({ hasText: `Bram ${last}` }).locator('.sq-where');
+    const whole = async (l: Locator) => expect(await l.evaluate(e => e.scrollWidth - e.clientWidth), 'cut short').toBeLessThanOrEqual(0);
+    await expect(why).toBeVisible();
+    await whole(why);
+    await said.evaluate(e => e.scrollIntoView({ block: 'center' }));
+    await fits(page);
+    await shot(page, 'mail6-record-support');
+    await page.goto(`/sequences?id=${seq.id}`);
+    await expect(where).toHaveText('The sender’s address became a support mailbox');
+    await whole(where);
+    await where.evaluate(e => e.scrollIntoView({ block: 'center' }));
+    await fits(page);
+    await shot(page, 'mail6-sequence-support');
   } finally {
     await page.request.patch(`/api/sequences/${seq.id}`, { data: { name, is_active: false, steps: [{ kind: 'mail', wait_days: 0, email_template_id: template.id }] } });
   }

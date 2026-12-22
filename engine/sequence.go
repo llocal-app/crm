@@ -51,7 +51,7 @@ type Sequence struct {
 	Active     bool           `json:"is_active"`
 	Steps      []SequenceStep `json:"steps"`
 	Enrolled   int            `json:"active_enrolments"`
-	Stopped    map[string]int `json:"stopped"` // by why: replied, bounced, booked, unsubscribed, by_hand
+	Stopped    map[string]int `json:"stopped"` // by why: replied, bounced, booked, unsubscribed, by_hand, support_mailbox
 	// Among are the people asked about who are in it now.
 	Among []Among `json:"among,omitempty"`
 }
@@ -344,7 +344,7 @@ func (e *Engine) StopEnrolment(ctx context.Context, v *Viewer, id int64) error {
 		return refuse(404, "There's no such enrolment of yours running.")
 	}
 	e.Changed(Event{"sequence", 0})
-	return e.unqueue(ctx, id)
+	return unqueue(ctx, e.db, id)
 }
 
 // Enrolment is one person in a sequence, as their record shows it.
@@ -478,7 +478,7 @@ func (e *Engine) stopFor(ctx context.Context, person int64, why string, item int
 		if _, err := e.db.ExecContext(ctx, `UPDATE enrolment SET state = 'stopped', stop_reason = ?, ended_at = ?, next_at = NULL WHERE id = ?`, why, e.now(), id); err != nil {
 			return err
 		}
-		if err := e.unqueue(ctx, id); err != nil {
+		if err := unqueue(ctx, e.db, id); err != nil {
 			return err
 		}
 		if why == "replied" || why == "booked" {
@@ -489,6 +489,31 @@ func (e *Engine) stopFor(ctx context.Context, person int64, why string, item int
 		}
 	}
 	e.Changed(Event{"sequence", 0})
+	return nil
+}
+
+// stopFrom stops every sequence still sending from an address, now a support mailbox: the ones
+// under way, and the ones at their end whose last mail has not gone.
+func (w *work) stopFrom(address string) error {
+	var ids []int64
+	if err := each(w.ctx, w.tx, `SELECT n.id FROM enrolment n JOIN mailbox m ON m.id = n.mailbox_id WHERE m.address = ?
+		AND (n.state = 'active' OR EXISTS (SELECT 1 FROM outbox WHERE enrolment_id = n.id AND state = 'waiting'))`, []any{address}, func(rows *sql.Rows) error {
+		var id int64
+		err := rows.Scan(&id)
+		ids = append(ids, id)
+		return err
+	}); err != nil {
+		return err
+	}
+	for _, id := range ids {
+		if err := w.exec(`UPDATE enrolment SET state = 'stopped', stop_reason = 'support_mailbox', ended_at = ?, next_at = NULL WHERE id = ? AND state <> 'stopped'`, w.now, id); err != nil {
+			return err
+		}
+		if err := unqueue(w.ctx, w.tx, id); err != nil {
+			return err
+		}
+	}
+	w.events = append(w.events, Event{"sequence", 0})
 	return nil
 }
 
@@ -511,8 +536,8 @@ func taskTypes(c *Catalog) []string {
 
 // unqueue takes back a stopped enrolment's mail that has not gone: out of the outbox, off the
 // timeline, and out of its step's report, so nothing says it was sent.
-func (e *Engine) unqueue(ctx context.Context, enrolment int64) error {
-	_, err := e.db.ExecContext(ctx, `DELETE FROM enrolment_step WHERE enrolment_id = ?1 AND item_id IN (SELECT item_id FROM outbox WHERE enrolment_id = ?1 AND state = 'waiting');
+func unqueue(ctx context.Context, q queryer, enrolment int64) error {
+	_, err := q.ExecContext(ctx, `DELETE FROM enrolment_step WHERE enrolment_id = ?1 AND item_id IN (SELECT item_id FROM outbox WHERE enrolment_id = ?1 AND state = 'waiting');
 		UPDATE conversation SET item_count = item_count - (SELECT count(*) FROM outbox o JOIN item i ON i.id = o.item_id WHERE o.enrolment_id = ?1 AND o.state = 'waiting' AND i.conversation_id = conversation.id)
 			WHERE id IN (SELECT i.conversation_id FROM outbox o JOIN item i ON i.id = o.item_id WHERE o.enrolment_id = ?1 AND o.state = 'waiting');
 		DELETE FROM item WHERE id IN (SELECT item_id FROM outbox WHERE enrolment_id = ?1 AND state = 'waiting');

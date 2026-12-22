@@ -64,7 +64,7 @@ func mailTools(app *kit.App) {
 		Input: args("id integer: the sequence, from list_sequences", "people integers: the leads' and contacts' ids")})
 	app.Tool("GET /api/sequences/{id}/people", kit.Tool{Name: "sequence_people", Title: "See who is in a sequence",
 		Description: "Who is and was in a sequence, the newest first: each lead or contact the person may read, how many of its steps are done for them, when the next is due, " +
-			"and why they stopped (replied, bounced, booked, unsubscribed, by_hand).",
+			"and why they stopped (replied, bounced, booked, unsubscribed, by_hand, or support_mailbox: the address it sent from became a support mailbox).",
 		Input: args("id integer: the sequence, from list_sequences")})
 	app.Tool("GET /api/calendar/free", kit.Tool{Name: "free_times", Title: "Find free times",
 		Description: "When the person is free for a meeting of a length over the next days, inside the company's business hours, from their connected calendar and their events here, as UTC times. " +

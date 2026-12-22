@@ -762,6 +762,11 @@ func (e *Engine) Connected(ctx context.Context, v *Viewer, state, code, refused 
 		case other && stateHad != "disconnected":
 			return refuse(409, "%s is connected already, by someone else or as another kind of mailbox.", account)
 		case other:
+			if mailbox == "support" {
+				if err := w.stopFrom(account); err != nil {
+					return err
+				}
+			}
 			// It starts as a new address does, so mail that came to who had it is never read as this
 			// one's, and mail to it is no longer mail to them.
 			if err := w.exec(`UPDATE mailbox SET kind = ?, user_id = ?, team_id = NULL, give_out = NULL, turn_id = NULL, mail_position = '', calendar_position = '',

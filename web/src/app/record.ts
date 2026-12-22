@@ -843,7 +843,7 @@ export class RecordPage {
     if (n.state === 'finished') return t('record.sequence_finished', 'Finished, {n, plural, one {# step} other {# steps}}', { n: n.steps });
     if (n.stop_reason === 'booked' && n.meeting) return n.meeting.cancelled ? t('record.sequence_booked_cancelled', 'Booked a meeting at step {at} of {of}, since cancelled', { at: Math.max(1, n.steps_done), of: n.steps })
       : t('record.sequence_booked', 'Booked a meeting for {when} at step {at} of {of}', { when: dayTime(n.meeting.start_at), at: Math.max(1, n.steps_done), of: n.steps });
-    if (n.state === 'stopped') return t('record.sequence_stopped', '{why, select, replied {Replied} bounced {Bounced} booked {Booked a meeting} unsubscribed {Unsubscribed} other {Stopped by hand}} at step {at} of {of}', { why: n.stop_reason ?? '', at: Math.max(1, n.steps_done), of: n.steps });
+    if (n.state === 'stopped') return t('record.sequence_stopped', '{why, select, replied {Replied} bounced {Bounced} booked {Booked a meeting} unsubscribed {Unsubscribed} support_mailbox {Its address became a support mailbox} other {Stopped by hand}} at step {at} of {of}', { why: n.stop_reason ?? '', at: Math.max(1, n.steps_done), of: n.steps });
     if (n.held) return t('sequences.held', 'Held: its first mail waits on Prospecting');
     return n.next_at ? t('record.sequence_next', 'Step {at} of {of} · {when}', { at: Math.min(n.steps_done + 1, n.steps), of: n.steps, when: dayTime(n.next_at) }) : t('record.sequence_at', 'Step {at} of {of}', { at: Math.min(n.steps_done + 1, n.steps), of: n.steps });
   }

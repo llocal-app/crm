@@ -375,6 +375,7 @@ export class Sequences {
   protected where(p: Enrolee) {
     if (p.state === 'finished') return 'Finished';
     if (p.stop_reason === 'booked' && p.meeting) return p.meeting.cancelled ? t('sequences.booked_cancelled', 'Booked a meeting, since cancelled') : t('sequences.booked_for', 'Booked a meeting for {when}', { when: dayTime(p.meeting.start_at) });
+    if (p.stop_reason === 'support_mailbox') return t('sequences.stopped_support', 'The sender’s address became a support mailbox');
     if (p.state === 'stopped') return stops.find(x => x[0] === p.stop_reason)?.[3] ?? 'Stopped by hand';
     if (p.held) return t('sequences.held', 'Held: its first mail waits on Prospecting');
     const steps = this.open()?.steps.length ?? 0, at = Math.min(p.steps_done + 1, steps);

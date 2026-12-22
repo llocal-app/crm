@@ -3602,7 +3602,7 @@ CREATE TABLE enrolment (
   mailbox_id       INTEGER REFERENCES mailbox(id),
   conversation_id  INTEGER REFERENCES conversation(id) ON DELETE SET NULL,   -- the thread its mail is in
   state            TEXT NOT NULL DEFAULT 'active' CHECK (state IN ('active', 'finished', 'stopped')),
-  stop_reason      TEXT CHECK (stop_reason IN ('replied', 'bounced', 'booked', 'unsubscribed', 'by_hand')),
+  stop_reason      TEXT CHECK (stop_reason IN ('replied', 'bounced', 'booked', 'unsubscribed', 'by_hand', 'support_mailbox')),
   next_step_id     INTEGER REFERENCES sequence_step(id) ON DELETE SET NULL,
   next_at          TEXT CHECK (next_at IS strftime('%Y-%m-%dT%H:%M:%SZ', next_at)),   -- when the next step is due
   enrolled_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')) CHECK (enrolled_at IS strftime('%Y-%m-%dT%H:%M:%SZ', enrolled_at)),
@@ -3639,6 +3639,10 @@ which takes back only what waits, never lowers it.
 - A reply on `conversation_id`, a bounce, a meeting booked or an unsubscribe stops it, with
   the reason; the step whose mail was answered gets `outcome`, which is the report per step
   (sent, replied, booked) with no tracking pixel and no rewritten link.
+- An address a person's sequences send from that becomes a support mailbox stops them
+  (`support_mailbox`, which arrived in `082_sequence_stopped.sql`), those whose last mail still
+  waits among them, and what they had waiting in `outbox` is taken back. A support mailbox never
+  sends a sequence's mail, so one that becomes a person's own has none to stop.
 - The daily number a mailbox may send is counted from its `outbox` rows of purpose
   `sequence` made since the enroller's midnight, against `mailbox.daily_limit` or the
   company's; a mailbox's sequence mail goes two minutes apart at least.

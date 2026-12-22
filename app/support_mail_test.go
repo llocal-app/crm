@@ -215,14 +215,84 @@ func TestAPersonsAddressBecomesASupportMailbox(t *testing.T) {
 	}
 }
 
+// A person's sequences stop when the address they send from becomes a support mailbox, and say
+// why: one under way, and one at its end whose last mail waits. That mail is taken back; a mail
+// the person wrote still goes, and so does another person's sequence.
+func TestSequencesStopWhenTheirAddressIsTheDesks(t *testing.T) {
+	c, f := google(t)
+	c.roster(ana, ben, sue, bea)
+	people := map[string]any{}
+	for _, name := range []string{"dana", "kim", "lee"} {
+		people[name] = c.get(ana, "POST", "/api/records/contact", map[string]any{"values": map[string]any{"last_name": name, "email": name + "@acme.example"}})["id"]
+	}
+	enrol := func(who signed, name string, waits ...int) {
+		tpl := c.get(who, "POST", "/api/templates", map[string]any{"name": "For " + name, "subject": "Hello", "body": "Hello."})
+		steps := []map[string]any{}
+		for _, days := range waits {
+			steps = append(steps, map[string]any{"kind": "mail", "email_template_id": tpl["id"], "wait_days": days})
+		}
+		seq := c.get(who, "POST", "/api/sequences", map[string]any{"name": "For " + name, "send_days": "0123456", "from_minute": 0, "to_minute": 1440, "steps": steps})
+		if got := c.get(who, "POST", fmt.Sprintf("/api/sequences/%.0f/enrol", seq["id"]), map[string]any{"people": []any{people[name]}}); got["enrolled"] != float64(1) {
+			t.Fatalf("enrolling %s: %v", name, got)
+		}
+	}
+	enrol(ana, "dana", 0, 2, 2)
+	enrol(ana, "kim", 1)
+	c.sync()
+	c.get(ana, "POST", "/api/mail/send", map[string]any{"record_id": people["kim"], "subject": "Lunch", "body": "On Monday?"})
+	c.disconnect()
+	f.account = "ben@northwind.example"
+	c.connect(ben, "google", "personal", nil)
+	enrol(ben, "lee", 1)
+	c.disconnect()
+	c.DB.Exec(`UPDATE enrolment SET next_at = ?`, time.Now().Add(-time.Minute).UTC().Format(time.RFC3339))
+	c.sync()
+	waiting := func(purpose string) int {
+		return c.count(`SELECT count(*) FROM outbox WHERE state = 'waiting' AND purpose = ?`, purpose)
+	}
+	if len(f.sent()) != 1 || waiting("sequence") != 3 || waiting("message") != 1 {
+		t.Fatalf("%d sent, %d of sequences and %d of Ana's waiting: the test proves nothing", len(f.sent()), waiting("sequence"), waiting("message"))
+	}
+
+	f.account = "ana@northwind.example"
+	if to := c.connect(ana, "google", "support", c.team("Support")); strings.Contains(to, "refused") {
+		t.Fatalf("connecting it as a support mailbox: %s", to)
+	}
+	for name, done := range map[string]float64{"dana": 1, "kim": 0} {
+		got := c.get(ana, "GET", fmt.Sprintf("/api/records/contact/%.0f/enrolments", people[name]), nil)["list"].([]any)[0].(map[string]any)
+		if got["state"] != "stopped" || got["stop_reason"] != "support_mailbox" || got["steps_done"] != done {
+			t.Errorf("%s's sequence, on the record: %v", name, got)
+		}
+	}
+	if n := c.count(`SELECT count(*) FROM enrolment WHERE state = 'stopped'`); n != 2 || waiting("sequence") != 1 || waiting("message") != 1 {
+		t.Errorf("%d stopped, %d of sequences and %d of Ana's waiting", n, waiting("sequence"), waiting("message"))
+	}
+	past := time.Now().Add(-time.Minute).UTC().Format(time.RFC3339)
+	c.DB.Exec(`UPDATE enrolment SET next_at = ? WHERE next_at IS NOT NULL`, past)
+	c.DB.Exec(`UPDATE outbox SET send_at = ? WHERE state = 'waiting'`, past)
+	c.sync()
+	sent := []string{}
+	for _, m := range f.sent() {
+		sent = append(sent, m.Headers["Subject"]+" to "+m.Headers["To"])
+	}
+	if len(sent) != 2 || !strings.Contains(sent[1], "Lunch") {
+		t.Errorf("sent from the address: %v", sent)
+	}
+}
+
 // A support address that becomes a person's own makes no more cases of their mail, and what
-// was held for its team is not shown to the others.
+// was held for its team is not shown to the others. No sequence sends from one, so none stops.
 func TestASupportAddressBecomesAPersons(t *testing.T) {
 	c, f := supportAt(t, "google")
 	c.roster(ana, ben, sue, bea)
 	f.mail("INBOX", "<s1@acme.example>", "dana@acme.example", f.account, "Out of office", "Heldmark", map[string]string{"Auto-Submitted": "auto-replied"})
 	f.mail("INBOX", "<s2@acme.example>", "dana@acme.example", f.account, "Oven won't light", "It clicks.", nil)
 	c.work()
+	tpl := c.get(ana, "POST", "/api/templates", map[string]any{"name": "Hello", "subject": "Hello", "body": "Hello."})
+	seq := c.get(ana, "POST", "/api/sequences", map[string]any{"name": "Intro", "steps": []map[string]any{{"kind": "mail", "email_template_id": tpl["id"]}}})
+	if status, said, _ := c.ask(ana, "POST", fmt.Sprintf("/api/sequences/%.0f/enrol", seq["id"]), map[string]any{"people": []any{c.count(`SELECT max(id) FROM person`)}}); status != 409 {
+		t.Errorf("a sequence from the support mailbox: %d %s", status, said)
+	}
 	c.disconnect()
 	if to := c.connect(ben, "google", "personal", nil); strings.Contains(to, "refused") {
 		t.Fatalf("Ben connecting: %s", to)

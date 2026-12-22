@@ -2272,7 +2272,7 @@ many it has stopped.
 
 **People**: each a row with the face, the name, the Run mark (a dot a step: done, here now,
 stopped here, its key said once right over the dots), where they are in words (`Next step Tue`, `Replied` in green, `Stopped by hand`,
-`Finished`) and Stop. Add people (filled once the sequence is saved) finds leads and contacts
+`The sender’s address became a support mailbox`, `Finished`) and Stop. Add people (filled once the sequence is saved) finds leads and contacts
 by name, or takes everyone in one of the person's lists; from a list's ticked rows (Sequence
 in the bulk bar) or a person's menu (Add to a sequence) the people arrive already in hand and
 each sequence offers Enrol here, except one they are all in already, which says so and where
