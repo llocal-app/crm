@@ -1,6 +1,6 @@
 import { NgComponentOutlet } from '@angular/common';
 import { Component, ElementRef, Injector, Type, afterRenderEffect, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
-import { NavigationEnd, NavigationStart, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { NavigationEnd, NavigationStart, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { Api, Rec, refusal } from '../api';
 import { t, useLanguage } from '../i18n';
 import { app } from '../manifest';
@@ -16,7 +16,7 @@ import { ToastOutlet } from '../../ui/toasts';
 
 @Component({
   selector: 'app-root',
-  imports: [Bell, CallWith, Count, Dialers, Face, Glyph, Launcher, NgComponentOutlet, Pop, RecordForm, RouterLink, RouterLinkActive, RouterOutlet, Tile, ToastOutlet],
+  imports: [Bell, CallWith, Count, Dialers, Face, Glyph, Launcher, NgComponentOutlet, Pop, RecordForm, RouterLink, RouterOutlet, Tile, ToastOutlet],
   host: { class: 'shell', '[class.searching]': 'searching()', '[attr.inert]': 'api.browser ? null : ""', '(click)': 'press($event)' },
   template: `
     <a class="skip" href="#main">{{ t('shell.skip', 'Skip to the page') }}</a>
@@ -73,7 +73,7 @@ import { ToastOutlet } from '../../ui/toasts';
       </div>
       <nav class="top-b" #bar [attr.aria-label]="shell.appName()">
         @for (tab of shell.tabs(); track tab.link.join('/'); let i = $index) {
-          <a class="otab" [class.over]="i >= fit()" [attr.tabindex]="i >= fit() ? -1 : null" [routerLink]="tab.link" routerLinkActive="on" ariaCurrentWhenActive="page" [routerLinkActiveOptions]="{ exact: !!tab.exact }">{{ tab.label }}</a>
+          <a class="otab" [class.over]="i >= fit()" [attr.tabindex]="i >= fit() ? -1 : null" [routerLink]="tab.link" [class.on]="lit([tab])" [attr.aria-current]="lit([tab]) ? 'page' : null">{{ tab.label }}</a>
         }
         <span class="more-w">
           <button type="button" class="otab om" #mo aria-haspopup="menu" [class.on]="!lit(shell.tabs().slice(0, fit()))" (click)="more.toggle(mo)">{{ t('shell.more', 'More') }}<app-i m="opens" [s]="14" [b]="true" /></button>
@@ -100,7 +100,7 @@ import { ToastOutlet } from '../../ui/toasts';
     <main class="page" id="main" tabindex="-1"><router-outlet /></main>
     <nav class="dock" [attr.aria-label]="shell.appName()">
       @for (tab of dock(); track tab.link.join('/')) {
-        <a [routerLink]="tab.link" routerLinkActive="on" ariaCurrentWhenActive="page" [routerLinkActiveOptions]="{ exact: !!tab.exact }"><span class="dock-i"><app-i [m]="glyph(tab)" [s]="24" /></span>{{ tab.label }}</a>
+        <a [routerLink]="tab.link" [class.on]="lit([tab])" [attr.aria-current]="lit([tab]) ? 'page' : null"><span class="dock-i"><app-i [m]="glyph(tab)" [s]="24" /></span>{{ tab.label }}</a>
       }
       <button type="button" #dm aria-haspopup="menu" [class.on]="!lit(dock())" (click)="dmore.toggle(dm)"><span class="dock-i"><app-i m="more" [s]="24" /></span>{{ t('shell.more', 'More') }}</button>
       <app-pop #dmore role="menu">
@@ -206,7 +206,7 @@ export class App {
   }
   protected lit(tabs: Tab[]) {
     const at = this.url().split('?')[0];
-    return tabs.some(t => (t.exact ? at === t.link.join('/') : at.startsWith(t.link.join('/'))));
+    return tabs.some(t => (t.exact ? at === t.link.join('/') : [t.link.join('/'), ...(t.covers ?? [])].some(under => `${at}/`.startsWith(`${under}/`))));
   }
 
   protected glyph(tab: Tab): Meaning {

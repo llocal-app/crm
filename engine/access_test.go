@@ -225,6 +225,12 @@ func sweep(t *testing.T, e *Engine, v *base.Viewer) (map[int64]bool, string) {
 		seen[id] = true
 	}
 	all = append(all, named)
+	must(e.DB().ExecContext(ctx, `INSERT OR IGNORE INTO star (user_id, kind, thing) SELECT u.id, 'record', r.id FROM _user u, record r WHERE u.id = ?`, v.ID))(t)
+	starred := must(e.StarredRecords(ctx, v))(t)
+	for _, one := range starred {
+		seen[one.ID] = true
+	}
+	all = append(all, starred)
 	take("bin", must(e.List(ctx, v, base.Query{Object: "record", Bin: true, Fields: []string{"name"}}))(t).Records)
 	take("the bin's page", must(e.Binned(ctx, v, 0))(t))
 	all = append(all, must(e.BinnedActivities(ctx, v))(t))
@@ -507,14 +513,14 @@ func TestAUniqueValueInTheBinIsNamedOnlyToItsReaders(t *testing.T) {
 // later, on Engine or on anything else the package exports, fails here until it is put in a
 // list, and so in the sweep or the refusals.
 func TestEveryWayInIsSwept(t *testing.T) {
-	swept := []string{"For", "List", "Get", "Sees", "Totals", "Board", "Groups", "Columns", "RunGadget", "Spans", "Turns", "Report", "ReportRows", "Related", "Find", "Binned", "BinnedActivities", "History", "Path", "Owing", "Earned", "Readers", "Audiences", "Names",
+	swept := []string{"For", "List", "Get", "Sees", "Totals", "Board", "Groups", "Columns", "RunGadget", "Spans", "Turns", "Report", "ReportRows", "Related", "Find", "Binned", "BinnedActivities", "History", "Path", "Owing", "Earned", "Readers", "Audiences", "Names", "StarredRecords",
 		"Timeline", "TimelineOf", "Tasks", "Calendar", "Attendees", "Bell", "Unread", "Followers", "Files", "File", "Tags", "Approvals", "Pending",
 		"CaseConversation", "Clocks", "ClocksAt", "CaseViews", "CaseQueue", "NextCase", "Macros", "ApplyMacro", "ArticleVersions", "SearchArticles", "InsertArticle", "Suspended", "CustomerLinks", "Ratings",
 		"ConnectionsOf", "ContactOffers", "Draft", "EmailTemplates", "Sequences", "SequencePeople", "Enrolments", "FreeTimes", "BookingPages", "BookingOf",
 		"SameAs", "SameCheck", "SameQueue", "SamePair", "SamePlan", "SameMerges", "SameFigures", "QuoteLife", "Gaps", "CaseRouting", "CaseTeams", "EnrichRuns", "EnrichRun", "FilledOn", "PageOf", "ItemPage", "WorkQueue", "Prospecting", "Playbook", "MyRules", "Unfiled"}
 	refused := []string{"Create", "Update", "Delete", "Restore", "Merge", "Bulk", "Rank", "Viewed", "Recast", "Repoint", "MakeObject", "MakeField", "ChangeField", "RemoveField",
 		"RestoreField", "ChangeObject", "RemoveObject", "RestoreObject", "SaveView", "DeleteView", "SaveRule", "RemoveRule",
-		"LogActivity", "WriteNote", "ChangeActivity", "DeleteActivity", "RestoreActivity", "CompleteTask", "Undo", "Invite", "Read", "AddFile", "DraftFile", "React", "RemoveFile", "Tag", "Untag", "Decide",
+		"LogActivity", "WriteNote", "ChangeActivity", "DeleteActivity", "RestoreActivity", "CompleteTask", "Undo", "Invite", "Read", "AddFile", "DraftFile", "React", "Follow", "RemoveFile", "Tag", "Untag", "Decide",
 		"Submit", "MergeCase", "SplitCase", "UndoSplit", "SaveMacro", "RemoveMacro", "Publish", "Unpublish", "Release", "Discard", "CameFromTheWeb", "Resend",
 		"Connect", "Connected", "Disconnect", "RetrySlice", "AnswerOffer", "SendEmail", "CancelSend", "MarkPrivate", "StopLogging", "SaveToRecord", "SaveTemplate", "RemoveTemplate",
 		"SaveSequence", "Enrol", "StopEnrolment", "SaveBookingPage", "RemoveBookingPage", "MoveBookingAs", "CancelBookingAs", "ZoomLink", "Notify", "AskForMail", "SameMerge", "SameUndo", "SameApart", "ShareQuote", "WithdrawQuote", "Enrich",

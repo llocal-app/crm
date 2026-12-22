@@ -1,0 +1,10 @@
+.fe{display:grid;gap:4px;flex:1;min-width:0;text-align:start}
+.fe :is(input:not([type=checkbox]),select,textarea){width:100%;min-height:36px;padding:6px 10px;border:1px solid var(--accent-ink);border-radius:9px;box-shadow:0 0 0 3px var(--accent-tint);outline:0;background:var(--surface);font:inherit}
+.fe .lk input{padding-left:38px}
+.fe-c{display:grid;gap:10px;margin-top:8px;padding:10px 12px;border-radius:12px;background:var(--warn-wash)}
+.fe-v{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:baseline;gap:6px 12px;margin:0}
+.fe-v dt{color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-strong)}
+.fe-v dd{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;min-width:0;margin:0;overflow-wrap:anywhere}
+.fe-v dd b{font-weight:var(--weight-strong)}
+.fe-v .meta{display:inline-flex;align-items:center;gap:6px}
+.fe-b{display:flex;gap:6px}

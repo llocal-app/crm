@@ -2,7 +2,7 @@ import { isPlatformBrowser } from '@angular/common';
 import { HttpClient, HttpErrorResponse, HttpHeaders, httpResource } from '@angular/common/http';
 import { PLATFORM_ID, Service, computed, effect, inject, signal, untracked } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { browserZone, money, short, stalled, useZone } from './format';
+import { browserZone, money, seconds, short, spelled, stalled, useZone } from './format';
 import { lang, say, t, useLanguage } from './i18n';
 import { app } from './manifest';
 import type { Meaning } from './marks/marks-shell';
@@ -10,7 +10,7 @@ import type { Meaning } from './marks/marks-shell';
 export type Rec = Record<string, any>;
 export interface Value { value: string; label: string; color?: string; meaning?: string; is_default?: boolean; is_active: boolean; when?: string[] }
 export interface Field {
-  id: number; name: string; label: string; help?: string; type: string; lookup?: string; on_delete?: string; converts_to?: string; controlling_field?: string;
+  id: number; name: string; label: string; help?: string; type: string; lookup?: string; on_delete?: string; converts_to?: string; controlling_field?: string; kind?: string;
   formula_type?: string; rollup?: { fn: string; object: string; field?: string }; default_value?: string; scale?: number;
   problem?: string;
   is_required?: boolean; is_unique?: boolean; is_name?: boolean; is_read_only?: boolean; is_custom?: boolean; is_tracked?: boolean; is_indexed?: boolean; values?: Value[];
@@ -33,7 +33,7 @@ export interface Stage { id: number; name: string; category: string; probability
 export interface Pipeline { id: number; object: string; name: string; is_default?: boolean; is_active: boolean; stages: Stage[] }
 export interface Catalog {
   objects: Obj[]; pipelines: Pipeline[]; tabs: { app: string; object: string }[];
-  company: { name: string; currency: string; currency_digits: number; time_zone: string; zone_unset?: boolean; fiscal_year_month: number; language: string; languages: string[]; week_start?: number; tax_rate?: number; day_from?: number; day_to?: number };
+  company: { name: string; currency: string; currency_digits: number; time_zone: string; zone_unset?: boolean; fiscal_year_month: number; language: string; languages: string[]; week_start?: number; tax_rate?: number; day_from?: number; day_to?: number; workday: number; workdays: number };
   me: { id: number; name: string; roles: string[]; teams: number[] | null; is_admin: boolean; language: string; language_chosen: boolean; home_app: string; queue_team_id: number | null; starred_views: number[]; view_columns: Record<number, string[]> };
   alone: boolean;
   sample: number;
@@ -56,7 +56,6 @@ export interface Approval {
 }
 export interface Notice { id: number; kind: string; record_id: number | null; report_id?: number | null; object?: string; name?: string; subject?: string; due_date?: string; about?: string; actor_id: number | null; 'actor_id.name': string | null; body?: string; created_at: string; read_at: string | null; merge_id?: number }
 
-const untyped = ['duration', 'multi_lookup', 'rank'];
 
 export const sentence = (label: string) => label.split(' ').map((w, i) => (i && /^[A-Z][a-z]+$/.test(w) ? w.toLowerCase() : w)).join(' ');
 const worded = (all: Obj[]): Obj[] => all.map(o => ({ ...o, fields: o.fields.map(f => ({ ...f, label: sentence(f.label) })) }));
@@ -162,11 +161,14 @@ export class Api {
     return this.field(object, 'status')?.values?.find(v => v.value === r['status'])?.meaning === 'closed';
   }
   editable(o: Obj, f: Field, r?: Rec): boolean {
-    return !untyped.includes(f.type) && o.may.change && r?.['_may']?.change !== false && !o.read_only.includes(f.name) && f.type !== 'formula' && f.type !== 'auto_number' && (!f.is_read_only || (f.type === 'rollup' && !!this.field(o.name, 'has_manual_' + f.name) && r?.['has_manual_' + f.name] !== false));
+    return f.type !== 'rank' && o.may.change && r?.['_may']?.change !== false && !o.read_only.includes(f.name) && f.type !== 'formula' && f.type !== 'auto_number' && (!f.is_read_only || (f.type === 'rollup' && !!this.field(o.name, 'has_manual_' + f.name) && r?.['has_manual_' + f.name] !== false));
   }
   async setLanguage(language: string) { await firstValueFrom(this.http.patch('/api/me/settings', { language })); }
   money(minor: number, exact = false) { const c = this.cat()!.company; return money(minor, c.currency, c.currency_digits, exact); }
   short(minor: number) { const c = this.cat()!.company; return short(minor, c.currency, c.currency_digits); }
+  private readonly lengths = () => { const c = this.cat()!.company; return { w: c.workday * c.workdays, d: c.workday, h: 3600, m: 60, s: 1 } as Record<string, number>; };
+  spelled(seconds: number) { return spelled(seconds, this.lengths()); }
+  seconds(text: string) { return seconds(text, this.lengths()); }
   toMinor(units: number) { return Math.round(units * 10 ** this.cat()!.company.currency_digits); }
   fromMinor(minor: number) { return minor / 10 ** this.cat()!.company.currency_digits; }
 
@@ -202,6 +204,7 @@ export class Api {
     this.catalog.reload();
     return saved.id;
   }
+  starred() { return firstValueFrom(this.http.get<Hit[]>('/api/starred')); }
   search(q: string) { return firstValueFrom(this.http.get<{ go: Place[]; records: Hit[] }>('/api/search', { params: { q } })); }
   async names(object: string, q: string) { return (await firstValueFrom(this.http.get<{ records: Hit[] }>('/api/search', { params: { q, object, names: '1' } }))).records; }
 

@@ -80,6 +80,22 @@ export function hourSpan(minutes: number): string {
   return m % 60 ? both(unit('hour', Math.floor(m / 60)), unit('minute', m % 60)) : unit('hour', m / 60);
 }
 
+export function spelled(seconds: number, lengths: Record<string, number>): string {
+  const said: string[] = [];
+  for (const [unit, length] of Object.entries(lengths)) {
+    const n = Math.floor(seconds / length);
+    if (n) said.push(n + unit);
+    seconds -= n * length;
+  }
+  return said.join(' ') || '0m';
+}
+
+export function seconds(text: string, lengths: Record<string, number>): number | undefined {
+  const parts = [...text.toLowerCase().matchAll(/(\d+(?:[.,]\d+)?)\s*([wdhms])/g)];
+  if (!parts.length || text.toLowerCase().replace(/(\d+(?:[.,]\d+)?)\s*([wdhms])/g, '').trim()) return undefined;
+  return Math.round(parts.reduce((sum, [, n, unit]) => sum + +n.replace(',', '.') * lengths[unit], 0));
+}
+
 export function span(minutes: number): string {
   const m = Math.max(0, Math.round(minutes));
   if (m < 60) return unit('minute', m);

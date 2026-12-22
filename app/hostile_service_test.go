@@ -78,7 +78,8 @@ func TestAStrangerGetsOnlyTheirOwnRequest(t *testing.T) {
 	}
 	// A rep with no read on cases: every road of the reply box is closed to him.
 	at := func(rest string) string { return fmt.Sprintf("/api/cases/%.0f%s", mine["id"], rest) }
-	for _, w := range []struct{ method, path string }{{"GET", at("/conversation")}, {"GET", at("/clocks")}, {"GET", at("/presence")}, {"POST", at("/presence")},
+	here := fmt.Sprintf("/api/records/case/%.0f/presence", mine["id"])
+	for _, w := range []struct{ method, path string }{{"GET", at("/conversation")}, {"GET", at("/clocks")}, {"GET", here}, {"POST", here},
 		{"GET", at("/customer-links")}, {"GET", at("/ratings")}, {"POST", at("/reply")}, {"POST", at("/note")}, {"POST", at("/solve")}, {"POST", at("/submit")}, {"POST", at("/merge")}, {"POST", at("/split")}, {"POST", at("/split/undo")}, {"GET", at("/macros/1")}} {
 		status, said, _ := c.ask(rep, w.method, w.path, map[string]any{"body": "x", "kind": "note", "into": theirs["id"], "item_ids": []int64{1, 2, 3}})
 		if status < 400 || strings.Contains(said, "Privmark") || strings.Contains(said, "Notemark") {

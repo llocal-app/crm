@@ -322,11 +322,18 @@ func (e *Engine) Give(ctx context.Context, v *Viewer, kind string, id, to int64)
 	return e.reshared(ctx, kind, err)
 }
 
+const starredRecord = "record"
+
 func (e *Engine) Star(ctx context.Context, v *Viewer, kind string, id int64, on bool) error {
 	if v.Self() == 0 {
 		return Refusing(403, i18n.T("me.first", "Open {app} once yourself before you set your own settings."))
 	}
-	if _, err := e.Thing(ctx, v, kind, id); err != nil {
+	if o := e.Catalog().ByName[kind]; o != nil && o.Kind == "record" {
+		if _, err := e.Get(ctx, v, kind, id, []string{"name"}); err != nil {
+			return err
+		}
+		kind = starredRecord
+	} else if _, err := e.Thing(ctx, v, kind, id); err != nil {
 		return err
 	}
 	statement := `DELETE FROM star WHERE user_id = ? AND kind = ? AND thing = ?`
@@ -345,6 +352,32 @@ func (e *Engine) Starred(ctx context.Context, v *Viewer, kind string) ([]int64, 
 		out = append(out, id)
 		return err
 	})
+}
+
+func (e *Engine) StarredRecords(ctx context.Context, v *Viewer) ([]Hit, error) {
+	c, out := e.Catalog(), []Hit{}
+	starred := []Hit{}
+	if err := Each(ctx, e.db, `SELECT r.id, r.object_id FROM star s JOIN record r ON r.id = s.thing WHERE s.user_id = ? AND s.kind = ? AND r.deleted_at IS NULL ORDER BY s.thing`, []any{v.Self(), starredRecord}, func(rows *sql.Rows) error {
+		var h Hit
+		var kind int64
+		err := rows.Scan(&h.ID, &kind)
+		h.Object = c.ByID[kind].Name
+		starred = append(starred, h)
+		return err
+	}); err != nil {
+		return nil, err
+	}
+	for _, h := range starred {
+		r, err := e.Get(ctx, v, h.Object, h.ID, []string{"name"})
+		if TurnedDown(err) {
+			continue
+		} else if err != nil {
+			return nil, err
+		}
+		h.Name = Str(r["name"])
+		out = append(out, h)
+	}
+	return out, nil
 }
 
 func (e *Engine) NameShares(ctx context.Context, v *Viewer, s *Standing) error {
@@ -367,7 +400,7 @@ func (e *Engine) NameShares(ctx context.Context, v *Viewer, s *Standing) error {
 
 // A row's number is given out again once it is gone, so what is said of it goes with it.
 func (e *Engine) forgets(ctx context.Context) error {
-	for _, t := range e.things {
+	for _, t := range append(slices.Collect(maps.Values(e.things)), Thing{Kind: starredRecord, Table: "record"}) {
 		if _, err := e.db.ExecContext(ctx, fmt.Sprintf(`CREATE TRIGGER IF NOT EXISTS %s AFTER DELETE ON %s BEGIN
 			DELETE FROM share WHERE kind = '%s' AND thing = OLD.id; DELETE FROM star WHERE kind = '%[3]s' AND thing = OLD.id; END`,
 			Ident(t.Table+"_unshared"), Ident(t.Table), t.Kind)); err != nil {

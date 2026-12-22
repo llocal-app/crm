@@ -11,7 +11,7 @@ import { Audience, Reaction, RecordApi } from '../record/api';
 import type { RecordView } from '../record/kind';
 
 export interface Item {
-  key: string; id: number; kind: string; glyph: Meaning; title: string; time: string; agent?: boolean; tail?: string; quiet?: string; overdue?: boolean; subject?: string;
+  face?: string; key: string; id: number; kind: string; glyph: Meaning; title: string; time: string; agent?: boolean; tail?: string; quiet?: string; overdue?: boolean; subject?: string;
   body?: { text: string; at?: boolean; href?: string; path?: string }[]; by?: string; who?: string; meta?: string[]; via?: { id: number; object: string; name: string }; again?: boolean;
   link?: (string | number)[]; label?: string; old?: string; now?: string; stages?: [number, number]; undo?: boolean; fresh?: boolean; own?: boolean; words?: string; sort?: string; whole?: boolean; internal?: boolean; doc?: Doc; audience?: Audience; edited?: boolean; reactions?: Reaction[];
   files?: { name: string; url?: string }[]; tick?: () => Promise<unknown>; done?: boolean; part?: Type<unknown>; more?: Type<unknown>; beside?: Type<unknown>; of?: unknown;
@@ -32,6 +32,8 @@ export class TalkKind {
   readonly audience = signal<Audience | undefined>(undefined);
   readonly oldest = signal(this.stored() ?? this.oldestFirst);
   readonly fold: number = 220;
+  readonly faces: boolean = false;
+  readonly tabs: boolean = false;
   putting?: (files: File[]) => void;
   protected readonly api = inject(Api);
   private readonly records = inject(RecordApi);
@@ -49,6 +51,7 @@ export class TalkKind {
   lines(as: Reading): { next: Item[]; past: Item[] } { return { next: this.next().map(r => as.view(r, true)), past: (this.past() ?? []).map(r => as.view(r)) }; }
   offers(): Type<unknown> | undefined { return undefined; }
   async reads(past: Rec[]): Promise<void> {}
+  words() { return { one: t('composer.k_note', 'Note'), write: t('composer.note', 'Write a note'), add: t('composer.add_note', 'Add note'), hint: t('composer.note_hint', 'Write a note. @ names a colleague') }; }
   deleted(i: Item) { return t('timeline.deleted_note', 'Deleted the note. It’s in the Recycle Bin.'); }
 
   protected get oldestFirst() { return false; }

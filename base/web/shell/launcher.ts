@@ -1,4 +1,4 @@
-import { Component, ElementRef, HostListener, Injector, afterNextRender, computed, inject, output, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, HostListener, Injector, afterNextRender, computed, effect, inject, output, signal, viewChild } from '@angular/core';
 import { NavigationEnd, Router } from '@angular/router';
 import { Api, Hit, Place } from '../api';
 import { t } from '../i18n';
@@ -41,9 +41,10 @@ export class Launcher {
   readonly at = signal(0);
   readonly waiting = signal(false);
   private readonly found = signal<{ go: Place[]; records: Hit[] }>({ go: [], records: [] });
+  readonly starred = signal<Hit[]>([]);
   readonly places = computed(() => (this.q() ? this.found().go.filter(p => !(this.api.cat()?.alone && (p.kind === 'people' || p.name === 'access'))).slice(0, 5) : []));
   readonly hits = computed<Hit[]>(() => {
-    if (!this.q()) return this.api.recent().slice(0, 6);
+    if (!this.q()) return [...this.starred(), ...this.api.recent().filter(r => !this.starred().some(s => s.id === r.id)).slice(0, 6)];
     const all = this.found().records, leads = app.apps[this.shell.app()]?.leads, lead = all.filter(h => h.object === leads);
     return [...lead, ...all.filter(h => !lead.includes(h))].slice(0, 6);
   });
@@ -54,6 +55,7 @@ export class Launcher {
 
   constructor() {
     this.shell.search = () => this.focus();
+    effect(() => { if (this.open() && this.api.me()) this.api.starred().then(all => this.starred.set(all.slice(0, 6))); });
     this.router.events.subscribe(e => {
       if (!(e instanceof NavigationEnd)) return;
       this.close();

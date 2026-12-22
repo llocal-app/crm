@@ -29,9 +29,6 @@ import (
 //	POST   /api/cases/{id}/split/undo              the case a split made taken back, while nothing but what it brought is on it; answers the case it came from
 //	GET    /api/cases/{id}/ratings                 what the customer answered to "How did we do?", with their words
 //	GET    /api/cases/{id}/customer-links          the customer's page and rating, and the address a reply is mailed from, for someone who may change the case
-//	GET    /api/cases/{id}/presence                who else has the case open, and who is writing a reply or a note
-//	POST   /api/cases/{id}/presence                {typing: "", "reply" or "note"}: I am here; sent again every 20 seconds
-//	DELETE /api/cases/{id}/presence                I have left
 //	GET    /api/cases/{id}/macros/{macro}          what a saved reply would insert and set on this case, writing nothing
 //	GET    /api/macros                             the saved replies the person may use
 //	POST   /api/macros, PATCH /api/macros/{id}     a saved reply: name, whose (mine, team, everyone), team_id, actions
@@ -119,32 +116,6 @@ func (a *api) service() {
 	a.Get("/api/cases/{id}/ratings", a.As(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.Ratings(r.Context(), v, app.ID(r)) }))
 	a.Get("/api/cases/{id}/customer-links", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
 		return a.e.CustomerLinks(r.Context(), v, app.ID(r))
-	}))
-	a.Get("/api/cases/{id}/presence", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
-		if _, err := a.e.Get(r.Context(), v, "case", app.ID(r), []string{"id"}); err != nil {
-			return nil, err
-		}
-		return a.Live.Present(base.Event{Object: "case", ID: app.ID(r)}, v.ID), nil
-	}))
-	a.Post("/api/cases/{id}/presence", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
-		var in struct {
-			Typing string `json:"typing"`
-		}
-		if err := app.Sent(r, &in); err != nil {
-			return nil, err
-		}
-		if in.Typing != "" && in.Typing != "reply" && in.Typing != "note" {
-			return nil, &base.Error{Status: 400, Text: `Typing is "", "reply" or "note".`}
-		}
-		if _, err := a.e.Get(r.Context(), v, "case", app.ID(r), []string{"id"}); err != nil {
-			return nil, err
-		}
-		a.Live.Arrive(base.Event{Object: "case", ID: app.ID(r)}, v, in.Typing)
-		return nil, nil
-	}))
-	a.Delete("/api/cases/{id}/presence", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
-		a.Live.Leave(base.Event{Object: "case", ID: app.ID(r)}, v.ID)
-		return nil, nil
 	}))
 	a.Get("/api/cases/{id}/macros/{macro}", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
 		macro, _ := strconv.ParseInt(r.PathValue("macro"), 10, 64)

@@ -806,6 +806,7 @@ func TestTalkIsNeverOverheard(t *testing.T) {
 			"a file for a draft":    second(e.DraftFile(ctx, v, "opportunity", deal, "x", strings.NewReader("x"))),
 			"who a note is kept to": second(e.Audiences(ctx, v, "opportunity", deal)),
 			"a mark on its note":    e.React(ctx, v, note.Item, "👍", true),
+			"following it":          e.Follow(ctx, v, "opportunity", deal, v.ID, true),
 		} {
 			if refusal, is := err.(*base.Error); !is || refusal.Status != 404 || strings.Contains(refusal.Error(), "privmark") || strings.Contains(refusal.Error(), "cooler") {
 				t.Errorf("%s, for %s: %v", what, v.Name, err)

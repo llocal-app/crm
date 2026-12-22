@@ -166,6 +166,21 @@ func (w *Work) File(got *FileInfo, item int64) error {
 	return nil
 }
 
+func (w *Work) CopyFiles(from, to int64) (map[int64]int64, error) {
+	copied := map[int64]int64{}
+	files, err := w.IDs(`SELECT id FROM file WHERE record_id = ? AND item_id IS NULL AND is_draft = 0 ORDER BY id`, from)
+	for _, id := range files {
+		if err != nil {
+			break
+		}
+		var made int64
+		err = w.Tx.QueryRowContext(w.Ctx, `INSERT INTO file (record_id, name, sha256, size, media_type, created_at, created_by, created_through)
+			SELECT ?, name, sha256, size, media_type, ?, ?, ? FROM file WHERE id = ? RETURNING id`, to, w.Now, w.Me(), w.Through(), id).Scan(&made)
+		copied[id] = made
+	}
+	return copied, err
+}
+
 func (e *Engine) FilesSQL(v *Viewer) string {
 	return `SELECT f.id, f.record_id, f.name, f.size, f.media_type, f.created_at, f.created_by, u.name FROM file f LEFT JOIN _user u ON u.id = f.created_by
 		WHERE f.record_id = ? AND f.is_draft = 0 AND ` + e.ofFile(v) + ` ORDER BY f.id DESC LIMIT 200`

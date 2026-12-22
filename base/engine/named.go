@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -60,6 +61,28 @@ func (e *Engine) Names(ctx context.Context, v *Viewer, of []string) (map[string]
 		return nil, err
 	}
 	return out, e.keyed(ctx, v, found, out)
+}
+
+func (e *Engine) byKey(ctx context.Context, c *Catalog, v *Viewer, o *Object, words string) ([]Hit, error) {
+	key := strings.ToUpper(strings.TrimSpace(words))
+	if e.keys.Find == nil || !regexp.MustCompile(`^(?:`+e.keys.Pattern+`)$`).MatchString(key) {
+		return []Hit{}, nil
+	}
+	found, err := e.keys.Find(ctx, e.db, []string{key})
+	if err != nil || found[key] == 0 {
+		return []Hit{}, err
+	}
+	var kind int64
+	if err := e.db.QueryRowContext(ctx, `SELECT object_id FROM record WHERE id = ?`, found[key]).Scan(&kind); err != nil || !slices.Contains(c.family(o), c.ByID[kind]) {
+		return []Hit{}, Ignore(err, sql.ErrNoRows)
+	}
+	row, err := e.Get(ctx, v, c.ByID[kind].Name, found[key], []string{"name"})
+	if TurnedDown(err) {
+		return []Hit{}, nil
+	} else if err != nil {
+		return nil, err
+	}
+	return []Hit{{ID: found[key], Object: c.ByID[kind].Name, Name: Str(row["name"])}}, nil
 }
 
 func (e *Engine) keyed(ctx context.Context, v *Viewer, found map[string]int64, out map[string]Known) error {
