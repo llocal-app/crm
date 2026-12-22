@@ -3,11 +3,11 @@
 # screens' specs, at a computer's width and the few that differ at a phone's. It prints what failed,
 # and one last line. GATE=go, web or e2e runs one part; a spec's name after it runs that spec. JOBS (4)
 # is how many share the work; CRM_PORT (8046) is the first port of the specs' CRMs; CRM_DATA is a data
-# folder for them in place of a fresh demo company. What is held to a clock is in scripts/timed.sh.
+# folder made the same day, in place of a fresh demo company. What is held to a clock is in scripts/timed.sh.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 root=$PWD part=${GATE:-all} jobs=${JOBS:-4} port=${CRM_PORT:-8046}
-# The demo company is in Denver, and the specs read its day off the browser's clock.
+# The demo company is in Denver, dated around the day it is made: a run across midnight there fails.
 export TZ=America/Denver work CRM_SEAL_KEY='demo-only-seal-key-never-for-real-data-5f3a9c'
 work=$(mktemp -d "${TMPDIR:-/tmp}/gate.XXXX")
 trap 'kill $(cat "$work"/*.pid 2>/dev/null) 2>/dev/null; wait; [ -f "$work/failed" ] && rm -rf "$work"/{app,seed,data-*,*.test,llocal-dev,go-build*} || rm -rf "$work"' EXIT
