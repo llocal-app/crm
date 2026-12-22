@@ -3,6 +3,7 @@ import { Component, ElementRef, Injector, Type, afterRenderEffect, computed, eff
 import { NavigationEnd, NavigationStart, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { Api, Rec } from '../api';
 import { t, useLanguage } from '../i18n';
+import { Leaving } from '../leaving';
 import { app } from '../manifest';
 import { Bell } from './bell';
 import { CallWith, Dialers } from './dial';
@@ -12,13 +13,14 @@ import { SampleIn } from './sample-in';
 import { Count, Face, Glyph, Meaning, Tile, drawing, glyphFor } from '../marks/marks-shell';
 import { Pop } from '../marks/pop';
 import { Shell, Tab } from './shell';
+import { Dialog } from '../../ui/dialog';
 import type { Toasts } from '../../ui/toasts';
 import { ToastOutlet } from '../../ui/toasts';
 
 @Component({
   selector: 'app-root',
-  imports: [Bell, CallWith, Count, Dialers, Face, Glyph, Launcher, NgComponentOutlet, Pop, RecordForm, RouterLink, RouterOutlet, SampleIn, Tile, ToastOutlet],
-  host: { class: 'shell', '[class.searching]': 'searching()', '[attr.inert]': 'api.browser ? null : ""', '(click)': 'press($event)' },
+  imports: [Bell, CallWith, Count, Dialers, Dialog, Face, Glyph, Launcher, NgComponentOutlet, Pop, RecordForm, RouterLink, RouterOutlet, SampleIn, Tile, ToastOutlet],
+  host: { class: 'shell', '[class.searching]': 'searching()', '[attr.inert]': 'api.browser ? null : ""', '(click)': 'press($event)', '(window:beforeunload)': 'leaving.unload($event)' },
   template: `
     <a class="skip" href="#main">{{ t('shell.skip', 'Skip to the page') }}</a>
     <header class="top">
@@ -109,6 +111,12 @@ import { ToastOutlet } from '../../ui/toasts';
     </nav>
     @if (phones()) {@defer (on idle; when pressed()) {<app-dialers [pressed]="pressed()" />}}
     @defer (on idle) {<ui-toasts />}
+    @if (leaving.asking(); as answer) {@defer (on immediate) {
+      <ui-dialog [heading]="t('leave.title', 'Leave without saving?')" [open]="true" (closed)="answer(false)">
+        <div class="dialog-body"><p>{{ t('leave.line', 'What you changed here is not saved.') }}</p></div>
+        <footer class="dialog-foot"><button type="button" class="btn quiet" (click)="answer(false)">{{ t('leave.stay', 'Stay') }}</button><button type="button" class="btn danger" (click)="answer(true)">{{ t('leave.go', 'Leave') }}</button></footer>
+      </ui-dialog>
+    }}
     <ng-container [ngComponentOutlet]="beside() ?? null" />
     @if (shell.adding(); as a) {
       @defer (on immediate) {
@@ -120,6 +128,7 @@ import { ToastOutlet } from '../../ui/toasts';
 export class App {
   protected readonly api = inject(Api);
   protected readonly shell = inject(Shell);
+  protected readonly leaving = inject(Leaving);
   protected readonly t = t;
   protected readonly app = app;
   protected readonly lang = this.api.lang;

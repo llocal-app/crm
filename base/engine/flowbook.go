@@ -426,7 +426,22 @@ func (e *Engine) version(ctx context.Context, q Queryer, c *Catalog, id int64, n
 	}
 	f, problems := e.Compile(ctx, q, c, spec)
 	f.id, f.version, f.number, f.maker = id, vid, number, maker
-	return f, problems, nil
+	return f, c.saysGone(problems), nil
+}
+
+// saysGone says a deleted field by its label, which is how whoever made the flow knows it.
+func (c *Catalog) saysGone(problems []FieldError) []FieldError {
+	for i, p := range problems {
+		if p.Msg == nil || p.Msg.Key != "field.none" {
+			continue
+		}
+		for _, f := range c.FieldByID {
+			if f.RemovedAt != "" && f.Name == p.Msg.Args["name"] {
+				problems[i] = Wrong(p.Field, i18n.T("field.gone", "The field “{name}” was deleted.", "name", f.Label))
+			}
+		}
+	}
+	return problems
 }
 
 type flowSet struct {

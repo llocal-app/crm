@@ -1,8 +1,9 @@
 import { Component, computed, effect, inject, input, linkedSignal, output, signal, untracked } from '@angular/core';
 import { Api, Field, Obj } from '../api';
 import { Glyph, Late } from '../marks/marks';
-import { FormulaBox, exampleOf, symbols } from '../setup/formula';
+import { FormulaBox, exampleOf } from '../setup/formula';
 import { t } from '../i18n';
+import { linesIn, typed } from './lines';
 
 interface Line { field: string; test: string; value: string }
 
@@ -19,45 +20,12 @@ const says = (kind: Kind, test: string): string => ({
 const ops: Record<string, string> = { is: '=', not: '<>', '>': '>', '<': '<', '>=': '>=', '<=': '<=' };
 
 const quote = (v: string) => `"${v.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
-const unquote = (v: string) => /^"((?:[^"\\]|\\.)*)"$/s.exec(v.trim())?.[1].replace(/\\(.)/g, '$1');
-function split(text: string, by: string): string[] {
-  const out: string[] = [];
-  let depth = 0, inQuote = false, from = 0;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (inQuote) inQuote = c === '\\' ? (i++, true) : c !== '"';
-    else if (c === '"') inQuote = true;
-    else if (c === '(') depth++;
-    else if (c === ')') depth--;
-    else if (!depth && text.startsWith(by, i)) {
-      out.push(text.slice(from, i));
-      from = i + by.length;
-      i = from - 1;
-    }
-  }
-  return [...out, text.slice(from)].map(s => s.trim());
-}
 
+/** A condition kept as a formula, said in words where they can say it. */
 @Component({
   selector: 'app-condition',
   imports: [FormulaBox, Glyph, Late],
-  styles: `
-    :host{display:grid;gap:8px;min-width:0}
-    .cd-l{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0}
-    .cd-j{color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium);min-width:24px}
-    select.chip,input.chip{width:auto;min-height:0;height:32px;border:0;font:inherit;max-width:100%;cursor:pointer;background-color:var(--surface)}
-    select.chip{field-sizing:content;padding:0 28px 0 12px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1.5 1.75 6 6.25l4.5-4.5' fill='none' stroke='%235d6370' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 11px center;background-size:10px 7px}
-    select.chip.fd{color:var(--ink);font-weight:var(--weight-strong)}
-    select.chip.ts{box-shadow:none;background-color:transparent;padding-left:4px;color:var(--ink-soft)}
-    input.chip{cursor:text;width:9em;padding:0 12px;color:var(--ink)}
-    input.chip:focus-visible,select.chip:focus-visible{box-shadow:inset 0 0 0 1.5px var(--accent-ink)}
-    .chip.need{background-color:var(--accent-wash);box-shadow:inset 0 0 0 1px var(--accent-line);color:var(--accent-ink)}
-    .cd-x{display:grid;place-items:center;width:28px;height:28px;border:0;border-radius:50%;background:none;color:var(--ink-mute);cursor:pointer}
-    .cd-x:hover{background:var(--ground)}
-    .cd-a{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px}
-    .cd-a .btn{gap:6px}
-    @media (max-width:640px){select.chip,input.chip{height:44px;font-size:16px}.cd-x{width:44px;height:44px}}
-  `,
+  styleUrl: './condition.css',
   template: `
     @if (writing()) {
       <app-formula [inputId]="inputId()" [rows]="rows()" [label]="label()" [help]="changes() ? 'change' : 'condition'" [example]="example()" [placeholder]="placeholder()" [value]="value()" (valueChange)="valueChange.emit($event)" [fields]="fields()" [error]="error()" [pos]="pos()" [ok]="ok()" />
@@ -210,56 +178,8 @@ export class Condition {
   }
 
   protected read(text: string): { lines: Line[]; any: boolean } | undefined {
-    text = symbols(text).trim();
-    if (!text) return { lines: [{ field: '', test: '', value: '' }], any: false };
-    for (const [by, any] of [['||', true], ['&&', false]] as const) {
-      const within = new RegExp(`^${any ? 'OR' : 'AND'}\\s*\\((.*)\\)$`, 'is').exec(text)?.[1];
-      const parts = within !== undefined && split(within, ')').length === 1 ? split(within, ',') : split(text, by);
-      if (parts.length > 1) {
-        const lines = parts.map(p => this.line(p));
-        return lines.every(l => l) ? { lines: lines as Line[], any } : undefined;
-      }
-    }
-    const one = this.line(text);
-    return one ? { lines: [one], any: false } : undefined;
-  }
-  private field(word: string): Field | undefined {
-    const flat = (s: string) => s.toLowerCase().replace(/[_\s]/g, ''), w = word.trim().toLowerCase();
-    return this.object().fields.find(f => f.name.toLowerCase() === w) ?? this.object().fields.find(f => flat((f as { alias?: string }).alias ?? '') === flat(w) || flat(f.label) === flat(w) || (!f.is_custom && flat(f.name) === flat(w)));
-  }
-  private line(text: string): Line | undefined {
-    const call = (fn: string, s: string) => new RegExp(`^${fn}\\s*\\(\\s*(.*?)\\s*\\)$`, 'is').exec(s)?.[1];
-    const has = (f: Field | undefined, test: string, value = '') => (f && this.testsOf(f.name).includes(test) ? { field: f.name, test, value } : undefined);
-    let m: string | undefined;
-    const not = call('NOT', text);
-    if (not !== undefined) {
-      if ((m = call('ISBLANK', not)) !== undefined) return has(this.field(m), 'filled');
-      if ((m = call('ISPICKVAL', not)) !== undefined) {
-        const [f, v] = split(m, ',');
-        return unquote(v ?? '') !== undefined ? has(this.field(f), 'not', unquote(v)!) : undefined;
-      }
-      return has(this.field(not), 'no');
-    }
-    if ((m = call('ISBLANK', text)) !== undefined) return has(this.field(m), 'empty');
-    if ((m = call('ISCHANGED', text)) !== undefined) return has(this.field(m), 'changed');
-    for (const fn of ['ISPICKVAL', 'INCLUDES', 'CONTAINS']) {
-      if ((m = call(fn, text)) !== undefined) {
-        const [f, v] = split(m, ',');
-        return unquote(v ?? '') !== undefined ? has(this.field(f), fn === 'ISPICKVAL' ? 'is' : 'has', unquote(v)!) : undefined;
-      }
-    }
-    for (const [op, test] of [['>=', '>='], ['<=', '<='], ['<>', 'not'], ['!=', 'not'], ['==', 'is'], ['=', 'is'], ['>', '>'], ['<', '<']]) {
-      const sides = split(text, op);
-      if (sides.length !== 2) continue;
-      const f = this.field(sides[0]);
-      if (!f) return undefined;
-      const raw = sides[1], kind = this.kindOf(f);
-      const date = /^DATE\s*\(\s*(\d{4})\s*,\s*(\d{1,2})\s*,\s*(\d{1,2})\s*\)$/i.exec(raw);
-      const value = kind === 'number' && /^-?[\d.]+$/.test(raw) ? String(this.api.kind(f) === 'percent' ? +(+raw * 100).toFixed(4) : +raw)
-        : kind === 'date' && date ? `${date[1]}-${date[2].padStart(2, '0')}-${date[3].padStart(2, '0')}` : kind === 'text' ? unquote(raw) : undefined;
-      return value === undefined ? undefined : has(f, test, value);
-    }
-    const bare = this.field(text);
-    return bare && this.kindOf(bare) === 'checkbox' ? has(bare, 'yes') : undefined;
+    if (!text.trim()) return { lines: [{ field: '', test: '', value: '' }], any: false };
+    const read = linesIn(this.api, this.object(), text), lines = read?.lines.map(l => ({ field: l.field, test: l.test as string, value: typed(this.api, this.byName().get(l.field)!, l.value[0]) }));
+    return lines?.every(l => this.testsOf(l.field).includes(l.test)) ? { lines, any: read!.any } : undefined;
   }
 }

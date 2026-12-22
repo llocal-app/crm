@@ -269,8 +269,11 @@ func (w *Work) wants(f *flow, record int64, b begun) (bool, error) {
 
 const unmet = "unmet"
 
-// unmet leaves a line in the log for the last time a flow's If turned a record away.
+// unmet leaves a line in the log for the last time a flow's If turned a record away: a change of many leaves the first ones'.
 func (w *Work) unmet(f *flow, record int64, b begun) error {
+	if w.unmets++; w.unmets > 200 {
+		return nil
+	}
 	return w.Exec(`INSERT INTO flow_run (flow_version_id, record_id, state, outcome, started_by, once, started_at, ended_at, cause, changed) VALUES (?1, ?2, 'done', '`+unmet+`', ?3, ?4, ?5, ?5, ?6, ?7)
 		ON CONFLICT (once) WHERE once IS NOT NULL DO UPDATE SET started_by = excluded.started_by, started_at = excluded.started_at, ended_at = excluded.ended_at, cause = excluded.cause, changed = excluded.changed`,
 		f.version, record, b.by, fmt.Sprintf("unmet:%d:%d", f.version, record), w.Now, w.cause(b.cause), b.changed)

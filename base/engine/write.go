@@ -58,6 +58,7 @@ type Work struct {
 	merging bool
 	Filling int64
 	Heard   []int64
+	unmets  int
 }
 
 type stale struct {

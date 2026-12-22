@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"maps"
 	"net/http"
 	"slices"
@@ -37,6 +38,11 @@ func (a *App) Places(given ...Place) {
 	}
 }
 
+// PlacesOf are places that hang on who looks, as the settings of what they look after.
+func (a *App) PlacesOf(theirs func(context.Context, *engine.Viewer) ([]Place, error)) {
+	a.theirs = append(a.theirs, theirs)
+}
+
 func (a *App) Elsewhere(words map[string]i18n.Msg) { maps.Copy(a.elsewhere, words) }
 
 var places = []Place{
@@ -54,7 +60,7 @@ var places = []Place{
 	{Kind: "setup", Name: "columns", Label: "Columns", Within: "Object Manager", Glyph: "columns", Line: i18n.T("launcher.about.columns", "Object Manager · what a list shows")},
 	{Kind: "setup", Name: "rules", Label: "Rules", Within: "Object Manager", Glyph: "rules", Line: i18n.T("launcher.about.rules", "Object Manager · stop a save that breaks a rule"), Also: []string{"Validation Rules"}},
 	{Kind: "setup", Name: "access", Label: "Access", Within: "Setup", Glyph: "access", Line: i18n.T("launcher.about.access", "What each role may do"), Also: []string{"Permissions", "Security"}},
-	{Kind: "setup", Name: "flows", Label: "Flows", Within: "Setup", Glyph: "flow", Line: i18n.T("launcher.about.flows", "What {app} does by itself"), Also: []string{"Automation", "Triggers", "Workflows"}},
+	{Kind: "setup", Name: "flows", Label: "Flows", Within: "Setup", Glyph: "flow", Line: i18n.T("launcher.about.flows", "What {app} does by itself"), Also: []string{"Automation", "Automation rules", "Triggers", "Workflows"}},
 	{Kind: "setup", Name: "approvals", Label: "Approvals", Within: "Flows"},
 	{Kind: "setup", Name: "work", Label: "Work", Within: "Flows", Also: []string{"Background Jobs"}},
 	{Kind: "setup", Name: "api", Label: "Addresses to call", Within: "API and webhooks", Also: []string{"Webhooks"}},
@@ -64,7 +70,7 @@ var places = []Place{
 	{Kind: "setup", Name: "agent", Label: "Bring your agent", Within: "Setup", Also: []string{"AI agent", "Skills", "Getting started"}},
 	{Kind: "setup", Name: "company", Label: "Company", Within: "Setup", Glyph: "company", Line: i18n.T("launcher.about.company", "Name, currency, time zone and hours"), Also: []string{"Currency", "Time Zone", "Fiscal Year"}},
 	{Kind: "setup", Name: "storage", Label: "Storage", Within: "Setup", Glyph: "doc", Line: i18n.T("launcher.about.storage", "How much room is used")},
-	{Kind: "setup", Name: "audit", Label: "Audit trail", Within: "Setup", Glyph: "history", Line: i18n.T("launcher.about.audit", "Who changed which setting, and when")},
+	{Kind: "setup", Name: "audit", Label: "Audit trail", Within: "Setup", Glyph: "history", Line: i18n.T("launcher.about.audit", "Who changed which setting, and when"), Also: []string{"Audit log"}},
 	{Kind: "setup", Name: "duplicates", Label: "Duplicate rules", Within: "Setup"},
 	{Kind: "setup", Name: "import", Label: "Import", Within: "Setup", Glyph: "records", Line: i18n.T("launcher.about.import", "Bring records in from another system or a sheet"), Also: []string{"Migrate"}},
 	{Kind: "setup", Name: "export", Label: "Export", Within: "Setup", Glyph: "export", Line: i18n.T("launcher.about.export", "Everything, as a bundle or CSV files"), Also: []string{"Backup"}},
@@ -130,7 +136,7 @@ func begins(name, typed string) bool {
 	return false
 }
 
-func (a *App) find(c *engine.Catalog, typed string, admin bool, lang string) []Place {
+func (a *App) find(c *engine.Catalog, typed string, admin bool, lang string, theirs ...Place) []Place {
 	found := []Place{}
 	starts := func(name string) bool { return begins(name, typed) }
 	reads, all := map[string]bool{}, []Place{}
@@ -147,7 +153,7 @@ func (a *App) find(c *engine.Catalog, typed string, admin bool, lang string) []P
 		all = append(all, p)
 	}
 	var later []Place
-	for _, p := range append(all, a.places...) {
+	for _, p := range slices.Concat(all, a.places, theirs) {
 		setup := p.Kind == "setup" || p.Kind == "app" && p.Name == "setup"
 		if setup && !admin || p.NotAdmin && admin || p.Reads != "" && !reads[p.Reads] {
 			continue
@@ -156,7 +162,7 @@ func (a *App) find(c *engine.Catalog, typed string, admin bool, lang string) []P
 		if !admin {
 			names = append(slices.Clone(names), p.Others...)
 		}
-		p.Also, p.Says = nil, ""
+		p.Also = nil
 		for _, other := range names {
 			if !starts(other) {
 				continue
@@ -189,7 +195,15 @@ func (a *App) search(v *engine.Viewer, r *http.Request) (any, error) {
 		return map[string]any{"records": records}, err
 	}
 	lang := a.Lang(r, v)
-	to := a.find(a.E.For(v), in.Get("q"), v.Admin, lang)
+	var theirs []Place
+	for _, of := range a.theirs {
+		more, err := of(r.Context(), v)
+		if err != nil {
+			return nil, err
+		}
+		theirs = append(theirs, more...)
+	}
+	to := a.find(a.E.For(v), in.Get("q"), v.Admin, lang, theirs...)
 	if v.Admin {
 		who, err := a.colleagues(r.Context(), in.Get("q"))
 		if err != nil {

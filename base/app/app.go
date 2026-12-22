@@ -48,6 +48,7 @@ type registry struct {
 	acts      map[string]Act
 	settings  []Setting
 	places    []Place
+	theirs    []func(context.Context, *engine.Viewer) ([]Place, error)
 	called    map[string]Place
 	elsewhere map[string]i18n.Msg
 	seen      []Seen

@@ -7,7 +7,7 @@ app-move-map,app-move-check{display:contents}
 .mv-sample p{display:flex;align-items:center;gap:8px;margin:0;color:var(--accent-ink);font-weight:var(--weight-medium)}
 .mv-sample p .i{flex:none}
 .mv-sample .btn .dots{margin-inline-end:4px}
-.mv .waits{opacity:.5}
+.mv>.waits{opacity:.5}
 @media (max-width:639.98px){.mv-sample .btn{flex:1}}
 .mv h2{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-size:var(--b);font-weight:var(--weight-heavy)}
 .mv h2 .meta{font-weight:var(--weight-medium)}

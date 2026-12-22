@@ -34,8 +34,8 @@ import { Words, condition } from './words';
             @if (e.run; as r) {
               <li [class.failed]="r.state === 'failed'">
                 <button type="button" class="rn-h" [attr.aria-expanded]="seen() === r.id" (click)="see(r)">
-                  <span class="rn-t"><b>{{ r.name || (r.record_id ? t('flow.page.hidden', 'A record you may not see') : t('flow.page.no_record', 'No record')) }}</b><span class="meta">@if (!flow()) {{{ r.flow }} · }{{ when(r.started_at) }}</span></span>
-                  @if (r.step_count <= 24) {<app-run [dots]="runDots(r)" [label]="r.state" />}
+                  <span class="rn-t"><b>{{ r.name || (r.record_id ? t('flow.page.hidden', 'A record you may not see') : t('flow.page.no_record', 'No record')) }}</b><span class="meta">@if (!flow()) {{{ r.flow }} · }{{ when(r.started_at) }}@if (r['started_by.name']; as who) { · {{ who }}}</span></span>
+                  @if (r.step_count <= 24 && r.outcome !== 'unmet') {<app-run [dots]="runDots(r)" [label]="r.state" />}
                   <span class="rn-e">
                     @switch (r.state) {
                       @case ('waiting') {<span class="rn-w"><app-i [m]="r.wake_at ? 'wait' : 'ask'" [s]="14" />{{ r.wake_at ? left(r.wake_at) : t('flow.page.answer', 'An answer') }}</span>}
@@ -59,6 +59,7 @@ import { Words, condition } from './words';
                       } @else {
                         @if (r.record_id && r.object) {<a class="btn sm" [class.primary]="act() && r === first()" [routerLink]="['/o', r.object, r.record_id]">{{ t('flow.page.open', 'Open the {object, lower}', { object: api.object(r.object)?.label }) }}</a>}
                         <button type="button" class="btn sm" [class.primary]="act() && r === first() && !(r.record_id && r.object)" (click)="retry(r)">{{ t('common.try_again', 'Try again') }}</button>
+                        @if (!flow()) {<a class="btn quiet sm" [routerLink]="place.to(r.flow_id)" [queryParams]="{ step: r.next_step }">{{ t('flow.log.open', 'Open the flow') }}</a>}
                       }
                     </div>
                     @if (!r.can_retry && r.retry_blocked) {<p class="meta">{{ r.retry_blocked }}</p>}
@@ -68,23 +69,23 @@ import { Words, condition } from './words';
                 }
                 @if (seen() === r.id) {
                   <p class="rn-why"><app-i m="when" [s]="14" /><span>{{ startedWhy(r) }}</span></p>
-                  <ol class="rn-steps">
+                  @if (r.outcome !== 'unmet') {<ol class="rn-steps">
                     @for (line of trace(r); track line.i) {
                       <li [class.bad]="line.bad" [class.skip]="line.skip"><span class="rn-n">{{ line.i + 1 }}</span><span class="rn-d">@for (d of line.done; track $index) {@if (d.error) {<app-late>{{ d.fix || d.error }}</app-late>} @else {<span>{{ did(d) }}</span>}
                         @if (d.record_id && d.object && d.name) {<a class="rchip" [routerLink]="['/o', d.object, d.record_id]"><app-tile [object]="d.object" size="xs" /><span>{{ d.name }}</span></a>}
                         @if (d.unread?.length) {<app-late>{{ t('flow.unread', 'Nothing to write for {what}', { what: list(d.unread!) }) }}</app-late>}
                         @if (d.looped) {<app-late>{{ t('flow.looped', 'It would have set itself off: stopped') }}</app-late>}
-                        @if (d.sent; as c) {<a [class]="'rn-sent ' + c.state" routerLink="/setup/api"><app-i [m]="c.state === 'sent' ? 'done' : c.state === 'failed' ? 'late' : c.state === 'held' ? 'held' : 'wait'" [s]="14" [b]="true" />{{ sentNow(c) }}</a>}} @empty {<span class="meta">{{ t('flow.page.not_reached', 'Not reached') }}</span>}</span>
+                        @if (d.sent; as c) {<a [class]="'rn-sent ' + c.state" routerLink="/setup/api"><app-i [m]="c.state === 'sent' ? 'done' : c.state === 'failed' ? 'late' : c.state === 'held' ? 'held' : 'wait'" [s]="14" [b]="true" />{{ sentNow(c) }}</a>}} @empty {<span class="meta">{{ line.inner ? t('flow.log.did_each', 'Done for each') : t('flow.page.not_reached', 'Not reached') }}</span>}</span>
                         @if (line.each && linesOf(r, line.i); as each) {@if (each.length) {<ul class="rn-each" [attr.aria-label]="t('flow.log.each', 'For each')">@for (l of each; track l.id) {<li [class.bad]="!!l.error">@if (l.about_name) {<a class="rchip" [routerLink]="['/o', l.about_object, l.about_id]"><app-tile [object]="l.about_object!" size="xs" /><span>{{ l.about_name }}</span></a>}<span>@if (l.error) {<app-late>{{ l.fix || l.error }}</app-late>} @else {{{ did(l) }}}</span></li>}
                           @if (lines().length % 100 === 0) {<li><button type="button" class="btn quiet sm" (click)="moreLines(r)">{{ t('common.more', 'More') }}</button></li>}</ul>}}</li>
                     }
-                  </ol>
+                  </ol>}
                   @if (r.state === 'stopped' && r.steps.at(-1)?.held; as held) {
                     <p class="rn-why"><app-i m="blocks" [s]="14" /><span>@for (p of whyStopped; track $index) {@if (p.slot) {<app-words [words]="condition(api, r.object, held)" />} @else {{{ p.text }}}}</span></p>
                   } @else if (r.state === 'done') {
                     <p class="rn-why"><app-i m="done" [s]="14" /><span>{{ whyDone(r) }}</span></p>
                   }
-                  <p class="rn-foot meta">@if (version() && r.version !== version()) {<span>{{ t('flow.page.ran_version', 'Ran version {n}', { n: r.version }) }}</span>}<span>{{ t('flow.log.took', '{n, plural, one {# second} other {# seconds}} of work', { n: seconds(r) }) }}</span><span class="grow"></span>@if (r.record_id && r.object && r.name) {<a [routerLink]="['/o', r.object, r.record_id]">{{ t('flow.page.open', 'Open the {object, lower}', { object: api.object(r.object)?.label }) }}</a>}</p>
+                  <p class="rn-foot meta">@if (version() && r.version !== version()) {<span>{{ t('flow.page.ran_version', 'Ran version {n}', { n: r.version }) }}</span>}<span>@if (r.outcome !== 'unmet') {{{ t('flow.log.took', '{n, plural, one {# second} other {# seconds}} of work', { n: seconds(r) }) }}}</span><span class="grow"></span>@if (!flow()) {<a [routerLink]="place.to(r.flow_id)">{{ t('flow.log.open', 'Open the flow') }}</a>}@if (r.record_id && r.object && r.name) {<a [routerLink]="['/o', r.object, r.record_id]">{{ t('flow.page.open', 'Open the {object, lower}', { object: api.object(r.object)?.label }) }}</a>}</p>
                 }
               </li>
             }
@@ -118,7 +119,7 @@ export class FlowLog {
   protected readonly seen = signal(0);
   protected readonly lines = signal<RunLine[]>([]);
   protected readonly whyStopped = parts('flow.why_stopped', 'Stopped: its record met {condition}', { condition: slot('condition') });
-  protected readonly outcomes: [string, string][] = [['', t('flow.log.all', 'Everything')], ['failed', t('alerts.failed', 'Failed')], ['errors', t('flow.end.errors', 'Some errors')], ['loop', t('flow.end.loop', 'A loop')], ['held', t('flow.end.held', 'Held back')], ['nothing', t('flow.end.nothing', 'Nothing to do')], ['change', t('flow.log.changes', 'Changes to it')]];
+  protected readonly outcomes: [string, string][] = [['', t('flow.log.all', 'Everything')], ['failed', t('alerts.failed', 'Failed')], ['errors', t('flow.end.errors', 'Some errors')], ['loop', t('flow.end.loop', 'A loop')], ['held', t('flow.end.held', 'Held back')], ['nothing', t('flow.end.nothing', 'Nothing to do')], ['unmet', t('flow.end.unmet', 'Its If wasn’t met')], ['change', t('flow.log.changes', 'Changes to it')]];
   protected readonly key = computed(() => {
     const words: [RunDot, string][] = [['ok', t('flow.dot_done', 'done')], ['now', t('flow.dot_now', 'here now')], ['bad', t('flow.dot_failed', 'failed here')], ['skip', t('flow.dot_skipped', 'passed over')], ['', t('flow.dot_not_reached', 'not reached')]];
     const used = new Set((this.entries() ?? []).flatMap(e => (e.run ? runDots(e.run) : [])));
@@ -162,10 +163,10 @@ export class FlowLog {
     });
   }
   protected ended(r: Run): [string, boolean] {
-    return ({ failed: [t('alerts.failed', 'Failed'), true], stopped: [t('flow.stopped', 'Stopped'), false], errors: [t('flow.end.errors', 'Some errors'), true], loop: [t('flow.end.loop', 'A loop'), true], held: [t('flow.end.held', 'Held back'), true], nothing: [t('flow.end.nothing', 'Nothing to do'), false] } as Record<string, [string, boolean]>)[r.outcome || r.state] ?? [t('common.done', 'Done'), false];
+    return ({ failed: [t('alerts.failed', 'Failed'), true], stopped: [t('flow.stopped', 'Stopped'), false], errors: [t('flow.end.errors', 'Some errors'), true], loop: [t('flow.end.loop', 'A loop'), true], held: [t('flow.end.held', 'Held back'), true], nothing: [t('flow.end.nothing', 'Nothing to do'), false], unmet: [t('flow.end.unmet', 'Its If wasn’t met'), false] } as Record<string, [string, boolean]>)[r.outcome || r.state] ?? [t('common.done', 'Done'), false];
   }
   protected whyDone(r: Run) {
-    return ({ loop: t('flow.why_loop', 'It would have set flows off in a ring, and was stopped there.'), held: t('flow.why_held', 'It did as much as one run may.'), nothing: t('flow.why_nothing', 'None of its steps had anything to do.'), errors: t('flow.why_errors', 'It went on past what was refused.') } as Record<string, string>)[r.outcome ?? ''] ?? t('flow.why_done', 'It ran to its last step.');
+    return ({ loop: t('flow.why_loop', 'It would have set flows off in a ring, and was stopped there.'), held: t('flow.why_held', 'It did as much as one run may.'), nothing: t('flow.why_nothing', 'None of its steps had anything to do.'), unmet: t('flow.why_unmet', 'What its If asks didn’t hold, so it did nothing.'), errors: t('flow.why_errors', 'It went on past what was refused.') } as Record<string, string>)[r.outcome ?? ''] ?? t('flow.why_done', 'It ran to its last step.');
   }
   protected seconds(r: Run) { return Math.max(1, Math.round((r.worked_ms ?? 0) / 1000)); }
   protected left(until: string) { return span((new Date(until).getTime() - Date.now()) / 60_000); }
@@ -198,7 +199,7 @@ export class FlowLog {
   protected trace(r: Run) {
     return Array.from({ length: r.step_count }, (_, i) => {
       const done = r.steps.filter(d => d.step === i);
-      return { i, done, each: done.some(d => d.said?.key.startsWith('flow.did.each')), bad: done.some(d => !!d.error), skip: done.some(d => !!skipped(d)) };
+      return { i, done, inner: !!r.inner_steps?.includes(i), each: done.some(d => d.said?.key.startsWith('flow.did.each')), bad: done.some(d => !!d.error), skip: done.some(d => !!skipped(d)) };
     }).filter(l => l.done.length || r.state !== 'done');
   }
   protected linesOf(r: Run, i: number) {

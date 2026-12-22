@@ -1,4 +1,4 @@
-import { lang } from './i18n';
+import { lang, t } from './i18n';
 
 const day = 86_400_000;
 const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
@@ -131,6 +131,11 @@ export const figureNum = (v: number, full = false) =>
 export const num = (v: number) => inLang('num', l => new Intl.NumberFormat(l, { maximumFractionDigits: 2 })).format(v);
 export const pct = (v: number) => inLang('pct', l => new Intl.NumberFormat(l, { style: 'percent', maximumFractionDigits: 0 })).format(v);
 export const list = (items: string[]) => inLang('list', l => new Intl.ListFormat(l, { type: 'conjunction' })).format(items);
+const byItself = 'flow: ';
+/** What did it, where that wasn't a person's own hand: a flow by its name, as everywhere. */
+export const doer = (through?: string | null) => (through?.startsWith(byItself) ? flowNamed(through.slice(byItself.length)) : through ?? '');
+export const flowNamed = (flow: string) => t('flow.named', '“{flow}”', { flow });
+export const either = (items: string[]) => inLang('either', l => new Intl.ListFormat(l, { type: 'disjunction' })).format(items);
 export const collate = (a: string, b: string) => inLang('collate', l => new Intl.Collator(l, { numeric: true, sensitivity: 'base' })).compare(a, b);
 export const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').replace(/ł/g, 'l').replace(/Ł/g, 'L').toLocaleLowerCase(lang());
 export const weekStarts = (company?: number) => company ?? inLang('week', l => ((new Intl.Locale(l) as any).getWeekInfo?.() ?? (new Intl.Locale(l) as any).weekInfo)?.firstDay ?? 1);

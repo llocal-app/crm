@@ -175,7 +175,7 @@ func (e *Engine) ChangeAs(ctx context.Context, v *Viewer, area, operation string
 			return err
 		}
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE job SET run_at = ? WHERE kind = 'flow_check'`, e.Stamp()); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE job SET run_at = ? WHERE kind = 'flow_check' AND EXISTS (SELECT 1 FROM flow WHERE is_active = 1)`, e.Stamp()); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {

@@ -24,7 +24,7 @@ export interface View {
   layout: string; board_field?: string; group_field?: string; is_standard?: boolean; owner_id?: number; shared?: Share[]; may_change?: boolean;
 }
 export interface Obj {
-  id: number; name: string; kind: string; label: string; plural_label: string; name_field?: string; parent_field?: string; is_custom?: boolean; default_access?: string;
+  id: number; name: string; kind: string; label: string; plural_label: string; name_field?: string; title_field?: string; parent_field?: string; is_custom?: boolean; default_access?: string;
   fields: Field[]; sections?: Section[]; views?: View[]; related?: { object: string; field: string }[];
   may: { create: boolean; change: boolean; delete: boolean }; read_only: string[]; hidden: string[];
   teams?: number[];
@@ -55,7 +55,10 @@ export interface Approval {
   changed?: Record<string, [any, any]>;
   figure_field?: string; figure?: number | null;
 }
-export interface Notice { id: number; kind: string; record_id: number | null; report_id?: number | null; object?: string; name?: string; subject?: string; due_date?: string; about?: string; actor_id: number | null; 'actor_id.name': string | null; body?: string; created_at: string; read_at: string | null; merge_id?: number; page?: string; says?: any }
+export interface Notice { id: number; kind: string; record_id: number | null; report_id?: number | null; object?: string; name?: string; subject?: string; due_date?: string; about?: string; actor_id: number | null; 'actor_id.name': string | null; body?: string; created_at: string; read_at: string | null; merge_id?: number; page?: string; says?: any; teller?: string; flow?: FlowNews; ask?: Wish }
+/** What became of a flow, for whoever looks after it, and what an Admin is asked for or has allowed. */
+export interface FlowNews { id: number; name: string; page: string; did: 'failed' | 'broken' | 'held' | 'stopped'; step?: number; why: string; said?: { key: string; args?: Record<string, any> } }
+export interface Wish { what: 'flow' | 'places' | 'letters'; address?: string; flow_id?: number; flow?: string; place?: string }
 
 
 export const sentence = (label: string) => label.split(' ').map((w, i) => (i && /^[A-Z][a-z]+$/.test(w) ? w.toLowerCase() : w)).join(' ');
@@ -208,6 +211,27 @@ export class Api {
   }
   starred() { return firstValueFrom(this.http.get<Hit[]>('/api/starred')); }
   search(q: string) { return firstValueFrom(this.http.get<{ go: Place[]; records: Hit[] }>('/api/search', { params: { q } })); }
+  private readonly calls = signal<Record<string, string>>({});
+  private readonly wanted = new Map<string, Set<number>>();
+  /** What a record is called. One not known yet is asked for with whatever else is wanted at that moment, and blank until then. */
+  called(object: string, id: number): string {
+    if (object === 'user') return this.people().get(id) ?? '';
+    const known = this.calls()[`${object}:${id}`];
+    if (known === undefined && this.browser) {
+      if (!this.wanted.size) setTimeout(() => this.callAll());
+      this.wanted.set(object, (this.wanted.get(object) ?? new Set()).add(id));
+    }
+    return known ?? '';
+  }
+  knows(object: string, id: number, name: string) { this.calls.update(all => ({ ...all, [`${object}:${id}`]: name })); }
+  private async callAll() {
+    const all = [...this.wanted];
+    this.wanted.clear();
+    for (const [object, ids] of all) {
+      const page = await this.list(object, { fields: ['name'], filters: [{ field: 'id', op: 'in', value: [...ids] }], limit: 200 }).catch(() => undefined);
+      this.calls.update(known => ({ ...known, ...Object.fromEntries([...ids].map(id => [`${object}:${id}`, String(page?.records.find(r => r['id'] === id)?.['name'] ?? t('input.unseen', 'One you can’t see'))])) }));
+    }
+  }
   async names(object: string, q: string) { return (await firstValueFrom(this.http.get<{ records: Hit[] }>('/api/search', { params: { q, object, names: '1' } }))).records; }
 
   bell(before = 0, part = '', unread = false) { return firstValueFrom(this.http.get<{ notifications: Notice[]; unread: number; apart: number }>('/api/notifications', { params: { ...(before ? { before } : {}), ...(part ? { part } : {}), ...(unread ? { unread: 'yes' } : {}) } })); }

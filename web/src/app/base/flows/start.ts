@@ -1,56 +1,69 @@
 import { NgComponentOutlet, NgTemplateOutlet } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { Toasts } from '../../ui';
-import { Api, refusal } from '../api';
+import { Api, Field, refusal } from '../api';
 import { hourOf } from '../format';
 import { parts, slot, t } from '../i18n';
 import { Face, Glyph, Info, Late } from '../marks/marks';
 import { FlowInput, FlowSpec, SetupApi } from '../setup/api';
 import { ShownOnce } from '../setup/outside';
+import { Choose } from './choose';
 import { FlowDraft } from './draft';
 import { activities, own, ownTrigger, runsFor, triggers } from './kinds';
+import { kindOf, picks, statuses } from './lines';
 import { Every, Times, dayName, detailed, simple } from './times';
 
 @Component({
   selector: 'app-flow-start',
-  imports: [Face, Glyph, Info, Late, NgComponentOutlet, NgTemplateOutlet, ShownOnce],
+  imports: [Choose, Face, Glyph, Info, Late, NgComponentOutlet, NgTemplateOutlet, ShownOnce],
   host: { class: 'fs' },
   template: `
     <ng-content />
     @let s = draft.spec()!;
         <div class="fs-two">
-          <div class="field"><label for="fw-o">{{ t('flow.page.about', 'About') }}</label><select id="fw-o" [disabled]="!!s.id" [title]="s.id ? t('flow.page.object_kept', 'A flow’s object can’t change: make a new flow') : ''" (change)="draft.edit({ object: $any($event.target).value || undefined, trigger: $any($event.target).value ? (s.trigger === 'time_of_day' ? 'made' : s.trigger) : 'time_of_day', trigger_detail: {}, steps: [] })"><option value="">{{ t('flow.page.no_record', 'No record') }}</option>@for (o of objects(); track o.name) {<option [value]="o.name" [selected]="s.object === o.name">{{ o.plural_label }}</option>}</select></div>
+          <div class="field"><label for="fw-o">{{ t('flow.page.about', 'About') }}</label><select id="fw-o" [disabled]="!!s.id" [title]="s.id ? t('flow.page.object_kept', 'A flow’s object can’t change: make a new flow') : ''" (change)="draft.edit({ object: $any($event.target).value || undefined, trigger: $any($event.target).value ? (s.trigger === 'time_of_day' ? 'made' : s.trigger) : 'time_of_day', trigger_detail: {}, steps: [] })"><option value="">{{ t('flow.page.no_record', 'No record') }}</option>@for (o of objects(); track o.name) {<option [value]="o.name" [selected]="s.object === o.name">{{ o.plural_label }}</option>}</select><ng-container *ngTemplateOutlet="bad; context: { $implicit: 'object' }" /></div>
         </div>
         @if (s.object) {
           <div class="field"><span class="field-label" id="fw-t">{{ t('flow.page.starts', 'Starts when it') }}</span>
-            <div class="fs-starts" role="radiogroup" aria-labelledby="fw-t" [class.invalid]="draft.badAt('trigger')">
-              @for (x of triggerList(); track x[0]) {<button type="button" role="radio" class="chip" [class.on]="s.trigger === x[0]" [attr.aria-checked]="s.trigger === x[0]" (click)="s.trigger !== x[0] && draft.edit({ trigger: x[0], trigger_detail: starts(x[0]) })">{{ x[1] }}</button>}
-            </div>
+            @if (choosing()) {
+              <div class="fs-starts" role="radiogroup" aria-labelledby="fw-t" [class.invalid]="draft.badAt('trigger')">
+                @for (x of triggerList(); track x[0]) {<button type="button" role="radio" class="chip" [class.on]="s.trigger === x[0]" [attr.aria-checked]="s.trigger === x[0]" (click)="start(x[0])">{{ x[1] }}</button>}
+              </div>
+            } @else {
+              <div class="fs-starts"><span class="chip on">{{ startSaid() }}</span><button type="button" id="fw-other" class="btn quiet sm" (click)="choosing.set(true)">{{ t('flow.page.other_start', 'Change') }}</button></div>
+            }
+            <ng-container *ngTemplateOutlet="bad; context: { $implicit: 'trigger' }" />
           </div>
         }
         @switch (s.trigger) {
           @case ('field_becomes') {
+            @let bf = becoming();
             <div class="fs-two">
-              <div class="field"><label for="fw-f">{{ t('flow.page.field', 'Field') }}</label><select id="fw-f" [class.invalid]="draft.badAt('trigger_detail.field')" (change)="draft.detail({ field: $any($event.target).value, value: undefined })"><option value="">{{ t('in.choose', 'Choose') }}</option>@for (x of draft.object()?.fields ?? []; track x.name) {@if (!x.is_read_only || x.type === 'stage') {<option [value]="x.name" [selected]="s.trigger_detail.field === x.name">{{ x.label }}</option>}}</select></div>
-              @if (becomes(); as c) {<div class="field"><label for="fw-from">{{ t('flow.page.from', 'From') }}</label><select id="fw-from" [class.invalid]="draft.badAt('trigger_detail.from')" (change)="draft.detail({ from: $any($event.target).value || undefined })"><option value="">{{ t('flow.page.any', 'Anything') }}</option>@for (x of c; track x[0]) {<option [value]="x[0]" [selected]="s.trigger_detail.from + '' === x[0]">{{ x[1] }}</option>}</select></div>}
-              <div class="field"><label for="fw-v">{{ t('flow.page.becomes', 'Becomes') }}</label>
-                @if (becomes(); as c) {<select id="fw-v" [class.invalid]="draft.badAt('trigger_detail.value')" (change)="draft.detail({ value: $any($event.target).value })"><option value="">{{ t('in.choose', 'Choose') }}</option>@for (x of c; track x[0]) {<option [value]="x[0]" [selected]="s.trigger_detail.value + '' === x[0]">{{ x[1] }}</option>}</select>}
-                @else {<input id="fw-v" [value]="s.trigger_detail.value ?? ''" [class.invalid]="draft.badAt('trigger_detail.value')" (input)="draft.detail({ value: $any($event.target).value })" />}
-              </div>
+              <div class="field"><label for="fw-f">{{ t('flow.page.field', 'Field') }}</label><select id="fw-f" [class.invalid]="draft.badAt('trigger_detail.field')" (change)="draft.detail({ field: $any($event.target).value, value: undefined, from: undefined })"><option value="">{{ t('in.choose', 'Choose') }}</option>@for (x of changeable(); track x.name) {<option [value]="x.name" [selected]="s.trigger_detail.field === x.name">{{ x.label }}</option>}</select><ng-container *ngTemplateOutlet="bad; context: { $implicit: 'trigger_detail.field' }" /></div>
+              @if (bf && picked(api, bf)) {
+                <div class="field"><span class="field-label">{{ several(bf) ? t('flow.page.loses', 'Loses') : t('flow.page.from', 'From') }}</span><app-choose [object]="draft.object()!" [field]="bf" [values]="held(s.trigger_detail.from)" [none]="t('flow.page.any', 'Anything')" [label]="t('flow.page.from', 'From')" [invalid]="draft.badAt('trigger_detail.from')" (changed)="draft.detail({ from: $event.length ? $event : undefined })" /><ng-container *ngTemplateOutlet="bad; context: { $implicit: 'trigger_detail.from' }" /></div>
+                <div class="field"><span class="field-label">{{ several(bf) ? t('flow.page.gets', 'Gets') : t('flow.page.becomes', 'Becomes') }}</span><app-choose [object]="draft.object()!" [field]="bf" [values]="held(s.trigger_detail.value)" [label]="t('flow.page.becomes', 'Becomes')" [invalid]="draft.badAt('trigger_detail.value')" (changed)="draft.detail({ value: $event.length ? $event : undefined })" /><ng-container *ngTemplateOutlet="bad; context: { $implicit: 'trigger_detail.value' }" /></div>
+              } @else {
+                <div class="field"><label for="fw-v">{{ t('flow.page.becomes', 'Becomes') }}</label>
+                  @if (bf?.type === 'checkbox') {<select id="fw-v" [class.invalid]="draft.badAt('trigger_detail.value')" (change)="draft.detail({ value: $any($event.target).value })"><option value="">{{ t('in.choose', 'Choose') }}</option>@for (x of yesNo; track x[0]) {<option [value]="x[0]" [selected]="s.trigger_detail.value + '' === x[0]">{{ x[1] }}</option>}</select>}
+                  @else {<input id="fw-v" [type]="bf && kindOf(api, bf) === 'date' ? 'date' : 'text'" [value]="s.trigger_detail.value ?? ''" [class.invalid]="draft.badAt('trigger_detail.value')" (input)="draft.detail({ value: $any($event.target).value })" />}
+                  <ng-container *ngTemplateOutlet="bad; context: { $implicit: 'trigger_detail.value' }" />
+                </div>
+              }
             </div>
           }
           @case ('date_near') {
             <div class="fs-two">
-              <div class="field"><label for="fw-d">{{ t('flow.page.date', 'Date') }}</label><select id="fw-d" [class.invalid]="draft.badAt('trigger_detail.field')" (change)="draft.detail({ field: $any($event.target).value })"><option value="">{{ t('in.choose', 'Choose') }}</option>@for (x of dates(); track x.name) {<option [value]="x.name" [selected]="s.trigger_detail.field === x.name">{{ x.label }}</option>}</select></div>
+              <div class="field"><label for="fw-d">{{ t('flow.page.date', 'Date') }}</label><select id="fw-d" [class.invalid]="draft.badAt('trigger_detail.field')" (change)="draft.detail({ field: $any($event.target).value })"><option value="">{{ t('in.choose', 'Choose') }}</option>@for (x of dates(); track x.name) {<option [value]="x.name" [selected]="s.trigger_detail.field === x.name">{{ x.label }}</option>}</select><ng-container *ngTemplateOutlet="bad; context: { $implicit: 'trigger_detail.field' }" /></div>
               <div class="field"><span class="field-label">{{ t('access.how_far', 'How far') }}</span><div class="fs-row"><input type="number" min="0" max="365" class="fs-n" [attr.aria-label]="t('flow.page.days', 'Days')" [value]="abs(s.trigger_detail.days ?? 0)" (input)="draft.detail({ days: +$any($event.target).value * ((s.trigger_detail.days ?? 0) < 0 ? -1 : 1) })" />
-                <div class="seg" role="radiogroup" [attr.aria-label]="t('flow.page.side', 'Before or after')">@for (b of sides(); track b[0]) {<button type="button" role="radio" [attr.aria-checked]="((s.trigger_detail.days ?? 0) < 0 ? -1 : 1) === b[0]" [class.on]="((s.trigger_detail.days ?? 0) < 0 ? -1 : 1) === b[0]" (click)="draft.detail({ days: abs(s.trigger_detail.days ?? 0) * +b[0] || +b[0] })">{{ b[1] }}</button>}</div></div></div>
+                <div class="seg" role="radiogroup" [attr.aria-label]="t('flow.page.side', 'Before or after')">@for (b of sides(); track b[0]) {<button type="button" role="radio" [attr.aria-checked]="((s.trigger_detail.days ?? 0) < 0 ? -1 : 1) === b[0]" [class.on]="((s.trigger_detail.days ?? 0) < 0 ? -1 : 1) === b[0]" (click)="draft.detail({ days: abs(s.trigger_detail.days ?? 0) * +b[0] || +b[0] })">{{ b[1] }}</button>}</div></div><ng-container *ngTemplateOutlet="bad; context: { $implicit: 'trigger_detail.days' }" /></div>
             </div>
             <div class="field"><label for="fw-h">{{ t('flow.page.at', 'At') }}</label><select id="fw-h" class="fs-h" (change)="draft.detail({ hour: +$any($event.target).value })">@for (h of hours; track h) {<option [value]="h" [selected]="(s.trigger_detail.hour ?? 0) === h">{{ hour(h) }}</option>}</select></div>
           }
           @case ('changed') {
             <div class="field"><span class="field-label" id="fw-cf">{{ t('flow.page.which_fields', 'Which fields') }}<app-info [text]="t('flow.page.which_about', 'None chosen is any of them.')" /></span>
               <div class="fs-starts" role="group" aria-labelledby="fw-cf" [class.invalid]="draft.badAt('trigger_detail.fields')">@for (f of s.trigger_detail.fields ?? []; track f) {<span class="chip on">{{ labelOf(f) }}<button type="button" class="x" [attr.aria-label]="t('flow.page.drop_field', 'Drop {field}', { field: labelOf(f) })" (click)="pick(f)"><app-i m="close" [s]="12" [b]="true" /></button></span>}
-                <select class="chip" [attr.aria-label]="t('flow.page.add_field', 'Add a field')" (change)="pick($any($event.target).value); $any($event.target).value = ''"><option value="">{{ t('flow.page.add_field', 'Add a field') }}</option>@for (x of draft.object()?.fields ?? []; track x.name) {@if ((!x.is_read_only || x.type === 'stage') && !s.trigger_detail.fields?.includes(x.name)) {<option [value]="x.name">{{ x.label }}</option>}}</select></div></div>
+                <select class="chip" [attr.aria-label]="t('flow.page.add_field', 'Add a field')" (change)="pick($any($event.target).value); $any($event.target).value = ''"><option value="">{{ t('flow.page.add_field', 'Add a field') }}</option>@for (x of draft.object()?.fields ?? []; track x.name) {@if ((!x.is_read_only || x.type === 'stage') && !s.trigger_detail.fields?.includes(x.name)) {<option [value]="x.name">{{ x.label }}</option>}}</select></div><ng-container *ngTemplateOutlet="bad; context: { $implicit: 'trigger_detail.fields' }" /></div>
           }
           @case ('assigned') {
             @if (who().length > 1) {<div class="field"><label for="fw-as">{{ t('flow.page.field', 'Field') }}</label><select id="fw-as" (change)="draft.detail({ field: $any($event.target).value === 'owner_id' ? undefined : $any($event.target).value })">@for (x of who(); track x.name) {<option [value]="x.name" [selected]="(s.trigger_detail.field ?? 'owner_id') === x.name">{{ x.label }}</option>}</select></div>}
@@ -65,7 +78,7 @@ import { Every, Times, dayName, detailed, simple } from './times';
             <div class="fs-row">
               @if (x.every === 'month') {<div class="field"><label for="fw-dm">{{ t('flow.times.on_day', 'On day') }}</label><input id="fw-dm" type="number" min="1" max="31" class="fs-n" [value]="x.day" (change)="time({ day: +$any($event.target).value || 1 })" /></div>}
               @if (x.every === 'hour') {<div class="field"><label for="fw-mi">{{ t('flow.times.past', 'Minutes past') }}</label><input id="fw-mi" type="number" min="0" max="59" class="fs-n" [value]="x.minute" (change)="time({ minute: +$any($event.target).value })" /></div>}
-              @else if (x.every === 'cron') {<div class="field"><label for="fw-cr">{{ t('flow.times.cron', 'Cron line') }}<app-info [text]="t('flow.times.cron_about', 'Minute, hour, day, month, weekday, in the company’s time zone: 30 9 * * 1-5 is half past nine on weekdays.')" /></label><input id="fw-cr" class="mono" [value]="x.line" [class.invalid]="draft.badAt('trigger_detail.cron')" (input)="draft.detail({ cron: $any($event.target).value })" /></div>}
+              @else if (x.every === 'cron') {<div class="field"><label for="fw-cr">{{ t('flow.times.cron', 'Cron line') }}<app-info [text]="t('flow.times.cron_about', 'Minute, hour, day, month, weekday, in the company’s time zone: 30 9 * * 1-5 is half past nine on weekdays.')" /></label><input id="fw-cr" class="mono" [value]="x.line" [class.invalid]="draft.badAt('trigger_detail.cron')" (input)="draft.detail({ cron: $any($event.target).value })" /><ng-container *ngTemplateOutlet="bad; context: { $implicit: 'trigger_detail.cron' }" /></div>}
               @else {<div class="field"><label for="fw-h">{{ t('flow.page.at', 'At') }}</label><input id="fw-h" type="time" class="fs-h" [value]="pad(x.hour) + ':' + pad(x.minute)" (change)="time({ hour: +$any($event.target).value.slice(0, 2), minute: +$any($event.target).value.slice(3, 5) })" /></div>}
             </div>
             @if (s.object) {<label class="fs-chk"><input type="checkbox" [checked]="!!s.trigger_detail.since" (change)="draft.detail({ since: $any($event.target).checked || undefined })" />{{ t('flow.times.since', 'Only what changed since the last time') }}</label>}
@@ -108,13 +121,14 @@ import { Every, Times, dayName, detailed, simple } from './times';
           <div class="field"><span class="field-label" id="fw-rb">{{ t('flow.run_by_label', 'Run by hand by') }}<app-info [text]="t('flow.run_by_about', 'Admins always may. Whoever else holds a role ticked here may run it on records they may change.')" /></span>
             <div class="fs-starts" role="group" aria-labelledby="fw-rb" [class.invalid]="draft.badAt('run_by')"><span class="chip on" aria-disabled="true">{{ t('flow.admins', 'Admins') }}</span>@for (r of runRoles(); track r.name) {<button type="button" role="checkbox" class="chip" [class.on]="!!s.run_by?.includes(r.name)" [attr.aria-checked]="!!s.run_by?.includes(r.name)" (click)="toggleRole(r.name)">{{ r.title }}</button>}@for (g of picks().access?.teams ?? []; track g.id) {<button type="button" role="checkbox" class="chip" [class.on]="!!s.run_by_teams?.includes(g.id)" [attr.aria-checked]="!!s.run_by_teams?.includes(g.id)" (click)="toggleTeam(g.id)"><app-face [name]="g.name" size="sm" [team]="true" />{{ g.name }}</button>}</div></div>
         }
-    @for (e of draft.under(['object', 'trigger', 'trigger_detail', 'runs', 'run_by', 'run_by_teams']); track e) {<app-late>{{ e }}</app-late>}
+    @for (e of rest(); track e) {<app-late>{{ e }}</app-late>}
+    <ng-template #bad let-at>@if (draft.said()[at]; as e) {<app-late>{{ e.text }}</app-late>}</ng-template>
     <ng-template #ties><div class="field"><label for="fw-tie">{{ t('flow.step.link_as', 'As') }}</label><input id="fw-tie" list="fw-ties" [placeholder]="t('flow.page.any', 'Anything')" [value]="s.trigger_detail.value ?? ''" (input)="draft.detail({ value: $any($event.target).value || undefined })" /><datalist id="fw-ties">@for (x of tied; track x) {<option [value]="x"></option>}</datalist></div></ng-template>
   `,
 })
 export class FlowStart {
   protected readonly draft = inject(FlowDraft);
-  private readonly api = inject(Api);
+  protected readonly api = inject(Api);
   private readonly setup = inject(SetupApi);
   private readonly toasts = inject(Toasts);
   protected readonly t = t;
@@ -142,12 +156,23 @@ export class FlowStart {
   protected readonly ownStart = computed(() => ownTrigger(this.draft.spec()?.trigger ?? ''));
   protected readonly runRoles = computed(() => (this.picks().access?.roles ?? []).filter(r => r.name !== 'admin'));
   protected readonly times = computed(() => simple(this.draft.spec()!.trigger_detail));
-  protected readonly becomes = computed<[string, string][] | undefined>(() => {
-    const f = this.draft.object()?.fields.find(x => x.name === this.draft.spec()!.trigger_detail.field);
-    if (f?.type === 'stage') return (this.api.cat()?.pipelines ?? []).filter(p => p.object === this.draft.object()!.name).flatMap(p => p.stages.map(st => [String(st.id), st.name] as [string, string]));
-    if (f?.type === 'checkbox') return [['true', t('common.yes', 'Yes')], ['false', t('common.no', 'No')]];
-    return f?.values?.length ? f.values.filter(v => v.is_active).map(v => [v.value, v.label]) : undefined;
-  });
+  protected readonly kindOf = kindOf;
+  protected readonly picked = picks;
+  protected readonly yesNo: [string, string][] = [['true', t('common.yes', 'Yes')], ['false', t('common.no', 'No')]];
+  protected readonly choosing = signal(!this.draft.spec()!.id && this.draft.spec()!.trigger === 'made' && !this.draft.spec()!.steps.length);
+  protected readonly startSaid = computed(() => this.triggerList().find(x => x[0] === this.draft.spec()!.trigger)?.[1] ?? this.draft.spec()!.trigger);
+  protected readonly changeable = computed(() => (this.draft.object()?.fields ?? []).filter(x => (!x.is_read_only || x.type === 'stage') && x.type !== 'rank' && kindOf(this.api, x) !== 'words'));
+  protected readonly becoming = computed(() => this.draft.object()?.fields.find(x => x.name === this.draft.spec()!.trigger_detail.field));
+  protected several(f: Field) { return kindOf(this.api, f) === 'many'; }
+  /** A status said by its name is the one of that name. */
+  protected held(v: unknown): unknown[] { return (Array.isArray(v) ? v : v == null || v === '' ? [] : [v]).map(one => (this.becoming()?.type === 'stage' ? statuses(this.api, this.draft.object()!).find(s => s.name === one || String(s.id) === String(one))?.id ?? one : one)); }
+  private readonly shown = ['object', 'trigger', ...['field', 'from', 'value', 'days', 'fields', 'cron'].map(x => 'trigger_detail.' + x)];
+  protected readonly rest = computed(() => Object.entries(this.draft.said()).filter(([k]) => ['trigger_detail', 'runs', 'run_by', 'run_by_teams'].some(p => k === p || k.startsWith(p + '.')) && !this.shown.includes(k)).map(([, v]) => v.text));
+  protected start(trigger: string) {
+    if (this.draft.spec()!.trigger !== trigger) this.draft.edit({ trigger, trigger_detail: this.starts(trigger) });
+    this.choosing.set(false);
+    setTimeout(() => document.getElementById('fw-other')?.focus());
+  }
 
   protected starts(trigger: string): FlowSpec['trigger_detail'] { return trigger === 'date_near' ? { days: 1, hour: 9 } : trigger === 'time_of_day' ? { hour: 9, minute: 0 } : {}; }
   protected labelOf(field: string) { return this.draft.object()?.fields.find(f => f.name === field)?.label ?? field; }

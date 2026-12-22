@@ -67,6 +67,7 @@ type Object struct {
 	Custom        bool       `json:"is_custom,omitempty"`
 	RemovedAt     string     `json:"removed_at,omitempty"`
 	NameField     string     `json:"name_field,omitempty"`
+	TitleField    string     `json:"title_field,omitempty"` // what tells one from another where its name is a number or a key
 	Parent        string     `json:"parent_field,omitempty"`
 	Fields        []*Field   `json:"fields"`
 	Sections      []*Section `json:"sections,omitempty"`
@@ -575,6 +576,9 @@ func (e *Engine) fill(ctx context.Context, db Queryer, c *Catalog) error {
 	}
 	for _, o := range c.Objects {
 		o.over, o.title = o.byName[e.traits[o.Name].Over], o.byName[e.traits[o.Name].Title]
+		if o.title != nil {
+			o.TitleField = o.title.Name
+		}
 		slices.SortStableFunc(o.Related, func(a, b Related) int {
 			return cmp.Compare(cmp.Or(place[c.ByName[a.Object]], 1000), cmp.Or(place[c.ByName[b.Object]], 1000))
 		})

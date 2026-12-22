@@ -2,9 +2,10 @@ import { Component, inject, input } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { Api } from '../api';
 import { t } from '../i18n';
-import { Info, Late } from '../marks/marks';
+import { Glyph, Info, Late } from '../marks/marks';
 import { Refused } from '../marks/refused';
 import { own } from './kinds';
+import { FlowPicks } from './picks';
 import { FlowSource } from './source';
 import type { FlowStep } from './step';
 import { FlowValues } from './values';
@@ -12,7 +13,7 @@ import { FlowWhom } from './whom';
 
 @Component({
   selector: 'app-flow-act',
-  imports: [FlowSource, FlowValues, FlowWhom, Info, Late, NgTemplateOutlet, Refused],
+  imports: [FlowSource, FlowValues, FlowWhom, Glyph, Info, Late, NgTemplateOutlet, Refused],
   host: { style: 'display:contents' },
   template: `
     @let f = at();
@@ -20,11 +21,13 @@ import { FlowWhom } from './whom';
     @switch (s.do) {
       @case ('mail') {
         <div class="seg fs-seg" role="radiogroup" [attr.aria-label]="t('flow.step.to', 'To')">@for (m of tos; track m[0]) {<button type="button" role="radio" [attr.aria-checked]="(s.address !== undefined) === m[0]" [class.on]="(s.address !== undefined) === m[0]" (click)="f.toWhom(''); f.patch({ address: m[0] ? '' : undefined })">{{ m[1] }}</button>}</div>
+        @if (f.picks().mails; as m) {@if (s.address === undefined ? !m.people : !m.outside) {<p class="fw-hint" role="status"><app-i m="mail" [s]="14" /><span>{{ t('flow.step.no_mailbox', 'Nothing is mailed yet: no mailbox is connected') }}</span>@if (api.admin()) {<a class="btn sm" href="/setup/mail" target="_blank" (click)="picking.loadOnReturn()">{{ t('flow.step.connect', 'Connect one') }}</a>}</p>}}
         @if (s.address === undefined) {<app-flow-whom [at]="f" [label]="t('flow.step.to', 'To')" />} @else {
-          <div class="field"><label [for]="f.id + 'to'">{{ t('flow.step.address_to', 'Address') }}</label><span class="fs-inp"><input #a [id]="f.id + 'to'" [value]="s.address" (input)="f.patch({ address: a.value })" [class.invalid]="!!f.bad('address')" /><app-flow-values [into]="a" [row]="f.row()" /></span>@if (f.bad('address'); as e) {@if (e.asks; as a) {<app-refused [of]="a.of" [flow]="a.flow" (allowed)="a.again()" />} @else {<app-late>{{ e.text }}</app-late>}}</div>
+          <div class="field"><label [for]="f.id + 'to'">{{ t('flow.step.address_to', 'Address') }}</label><span class="fs-inp"><input #a [id]="f.id + 'to'" [value]="s.address" (input)="f.patch({ address: a.value })" [class.invalid]="!!f.bad('address')" /><app-flow-values [into]="a" [row]="f.row()" /></span>@if (f.bad('address'); as e) {@if (e.asks; as a) {<app-refused [of]="a.of" [flow]="a.flow" [hold]="a.hold" (allowed)="a.again()" />} @else {<app-late>{{ e.text }}</app-late>}}</div>
         }
         <div class="field"><label [for]="f.id + 'sb'">{{ t('move.act.subject', 'Subject') }}</label><span class="fs-inp"><input #b [id]="f.id + 'sb'" [value]="s.subject ?? ''" (input)="f.patch({ subject: b.value })" [class.invalid]="!!f.bad('subject')" /><app-flow-values [into]="b" [row]="f.row()" /></span>@if (f.bad('subject'); as e) {<app-late>{{ e.text }}</app-late>}</div>
         <ng-container *ngTemplateOutlet="words; context: { $implicit: t('flow.step.words', 'Message') }" />
+        @if (f.row()?.found) {<label class="fs-chk"><input type="checkbox" [checked]="!!s.list" (change)="f.patch({ list: $any($event.target).checked || undefined })" />{{ t('flow.step.list', 'List what was looked up under it') }}</label>}
       }
       @case ('comment') {<ng-container *ngTemplateOutlet="words; context: { $implicit: t('flow.verb.comment', 'Comment') }" />}
       @case ('log') {<ng-container *ngTemplateOutlet="words; context: { $implicit: t('flow.step.line', 'Line') }" />}
@@ -55,6 +58,7 @@ import { FlowWhom } from './whom';
 export class FlowAct {
   readonly at = input.required<FlowStep>();
   protected readonly api = inject(Api);
+  protected readonly picking = inject(FlowPicks);
   protected readonly t = t;
   protected readonly found = '{{found}}';
   protected readonly ties = own().ties ?? [];
