@@ -160,6 +160,7 @@ func (m *Mapping) brings() (more []string) {
 		if om.Make {
 			more = append(more, labelOf(om.Label, om.Source))
 		}
+		more = append(more, om.Formulas...)
 		for _, fm := range om.Fields {
 			if fm.To == "" {
 				continue
