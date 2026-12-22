@@ -86,7 +86,9 @@ own, by name:
 - `Notices` and `Noticed`, `BellLine`, a `Coming` thing on a timeline, `Talk` for the kinds of note;
 - what counts in working hours, `HoursUse`; for mail, what the next section names;
 - `Loading` for what it keeps in memory beside the catalog, `Renaming` for what keeps a field by its name;
-- `CompanyPart` for what its company's settings hold beside the shared ones;
+- a step that waits for people: `w.Ask("kind", record, round, request, people...)` puts it in each one's bell and mail, and
+  `e.Approved("kind", func(w, decision))` says what comes of each answer. `w.Unask` takes back what is still asked;
+- `CompanyPart` for what its company's settings hold beside the shared ones; `LargestFile` for one that keeps smaller files;
 - `Reports`, `Gadgets`, `Saves` and `SharedWith`, under "What is saved and shared";
 - a `Vendor` a move comes from, a `Signal` pages listen for, `SetupParts` an export carries, a `Demo`.
 
