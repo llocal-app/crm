@@ -63,7 +63,7 @@ file in `web/e2e/`.
 | A list too large to read at once still shows its first rows | S | Done | `list.ts`, `crm/table.ts`; `list.spec`. Counting it may run out of time: the first rows show with what is open among them; reading it in the order asked may too, and it is read in the order kept |
 | Open records only, in one press | S H | Done | `list.ts` `onlyOpen`; `firstday.spec`. Any object that closes offers "Open only" beside its filters; it adds the filter, which stays editable. Not offered while the stages chosen are all open (`firstday3.spec`) |
 | An account's won and lost deals on its page | S H | Done | `accounts.go` `closed`, `crm/about.ts`; `firstday.spec`. Open ones first, the closed folded under "Won and lost", all one press away |
-| Hand a record to someone the giver can't read for | S | Done | `api.go` `change` (`out_of_sight`); `firstday.spec`. Said as done, with who has it now, and the list opens |
+| Hand a record to someone the giver can't read for | S | Done | `base/app/records.go` `change` (`out_of_sight`); `firstday.spec`. Said as done, with who has it now, and the list opens |
 | Change owner tells the new owner and moves the record's open tasks | S H | Done | `record.ts` `changeOwner`; `firstday2.spec`. The dialog says the new owner is told in their notifications (the bell's "assigned"); its open tasks of the old owner's go too unless unticked. No mail is sent: the bell is the notice |
 | Undo a hand-over | S | Done | `record.ts` `changeOwner`; `firstday3.spec`. Held for the toast's moment, so Undo works even when the new owner's records are not the giver's to read |
 | Save and Save as new on a changed list view | S | Done | `list.ts`; `firstday2.spec`, `list.spec`. Save keeps the change in a view of one's own; Save as new names another; a standard view offers only Save as new |
@@ -72,7 +72,7 @@ file in `web/e2e/`.
 | Records where a customer waits on a reply | S H | Done | the `waiting` scope of the query builder (`base/engine/query.go`), the standard view "Waiting for reply" of open deals, leads and contacts, a mark on its rows and a line on Home; `TestWaitingForReplyListsWhereACustomerWroteLast`, `firstday2.spec`. The customer wrote last on a linked mail thread the reader may read, in the last 14 days; the reader's own first, the longest wait next |
 | Kanban board by stage | S H | Done | `engine` board; `TestABoardIsByAStageOrAPicklist`, `board.spec`. Deals and cases; other objects only by a view saved through the API |
 | Tags | Z H | Done | `base/engine/tags.go`; `TestTags` |
-| Follow a record | S Z H | Done | `screens.go`; `TestTheBell`, `record.spec` |
+| Follow a record | S Z H | Done | `base/app/screens.go`; `TestTheBell`, `record.spec` |
 | Files on a record | S Z H | Done | `base/engine/files.go`; `TestFiles`, `record.spec`. 25 MB a file |
 | Recently viewed | S H | Done | `base/engine/write.go` `Viewed`; `TestTheAPI` |
 | Global search | S Z H | Partly | `base/engine/query.go`; `TestSearch`, `screens.spec`. Every object's fields; notes, calls and replies are indexed but never searched. Cases come open first, the most pressing first (`states.spec`) |
@@ -194,7 +194,7 @@ file in `web/e2e/`.
 | Escalation rules | S Z | Done | ready-made flow "Escalate a case left waiting"; `TestTheReadyMadeFlows`. A flow, by whole days |
 | Public reply and internal note | S Z H | Done | `TestTheSupportDesk`, `desk.spec` |
 | Files on a reply | S Z H | Partly | on a reply, up to 10; not on a note |
-| Copies (CC) and followers | Z H | Done | `crm/reply.ts`, `screens.go`. CC is per reply |
+| Copies (CC) and followers | Z H | Done | `crm/reply.ts`, `base/app/screens.go`. CC is per reply |
 | Saved replies with placeholders, own or shared | S Z H | Done | `engine/macro.go`; `TestTheReplyBox`, `desk.spec`. Each says in words whom it is shared with; a page of their own (`saved-replies.ts`) lists, makes and changes them outside a case (`deskday.spec`); one made from a reply goes into that reply, and the menu opens by the reply box every time (`deskday3.spec`) |
 | Saved replies that also set the status, fields, tags, a person and a team | Z H | Done | applied in the reply's own save; `TestADeskAnAgentFromAnotherFinds`, `deskday.spec` |
 | A saved reply on many cases at once | Z | Done | the queue's bulk bar, Saved reply: each case's own words filled in, after saying what it will set (`deskday2.spec`) |
@@ -203,7 +203,7 @@ file in `web/e2e/`.
 | Possible duplicates on the case | Z | Done | `case.ts`: the customer's other open cases with a word of the subject in common, on the case, the merge one press away (`deskday2.spec`). No closeness of meaning beyond a shared word |
 | Merge cases | S Z H | Done | `MergeCase`; `TestAMergedCustomerNeverWritesOnAnothersPage`, `desk.spec`. The one that stays keeps the higher priority, and says so; two customers' cases are merged only after the dialog says so (`TestADeskAnAgentFromAnotherFinds`, `deskday.spec`). Cannot be undone |
 | Split a case | Z | Done | `crm/split.ts`, `engine/split.go`; `TestASecondProblemIsSplitIntoACaseOfItsOwn`, `TestASplitIsUndone`, `split.spec`. A customer's message's "…" (any but the case's only one) offers Split into a new case: its subject from the message, the customer's later messages to tick, the case's team with nobody on it unless picked, and its priority. The messages move with their files, for the same customer and account; the case's first message is copied, never taken. The case keeps `Moved to #532` where each stood, the new one begins `Split from #529`, both in their history; it points back by Split From, a lookup apart from Parent Case. Its clocks count from the first message it took, and the case left waits only on what is left; later mail threads to the part it answers; each customer page shows its own; nobody is mailed, and the ready-made reply to a new case leaves a split out. Undo in the toast while nobody has written on it; agents have `split_case` and `undo_split`; "split", "split ticket" and "split case" in search lead to it |
-| Who else has the case open, and is writing | S Z H | Done | presence in `service.go`, `live.go`; `desk.spec` |
+| Who else has the case open, and is writing | S Z H | Done | presence in `service.go`, `base/app/live.go`; `desk.spec` |
 | Held mail: loops, floods, blocked senders | Z | Done | `engine/mail.go`; `TestABackdatedFloodIsHeld`, `TestAStormOfSendersIsHeld`. No scoring of content for spam |
 | Tags on cases | Z H | Done | `TestTags` |
 | Priority | S Z H | Done | changed from the case's head, where it is shown, a Normal case's too, or its menu (`deskday.spec`); each level says what it would do to the promises before it is picked (`ClocksAt`, `TestCaseClocks`, `deskday2.spec`), and one that promises what the level before it does says `Same as Normal` (`deskday.spec`, `deskday2.spec`) |
@@ -511,12 +511,12 @@ file in `web/e2e/`.
 
 | Line | From | Mark | Where, and how it differs |
 |---|---|---|---|
-| A REST API over every object | S Z H | Done | `api.go`; `TestTheAPI`, `TestAccessThroughTheAPI`. One set of routes for every object, custom ones too |
+| A REST API over every object | S Z H | Done | `base/app/records.go`; `TestTheAPI`, `TestAccessThroughTheAPI`. One set of routes for every object, custom ones too |
 | API reference documents | S Z H | Done | `INTEGRATIONS.md` (served at `/skills/integrations.md`) and OpenAPI 3.1 at `/api/v1/openapi`, made from the catalog as the key's role sees it, custom objects and fields included (`TestTheAPIForMachines`) |
 | API keys for a machine | S Z H | Done | Setup's API and webhooks, Keys; `make_key`. A named machine with one of the CRM's roles, shown once and kept as a hash, revoked at once, its last use shown; it calls `/api/v1` (the record routes the screens use, upsert, describe, search, the Recycle Bin) as `API: <name>` in history (`TestAKeyForAMachine`, `TestTheAPIForMachines`, `TestOutsideSystemsGetOnlyWhatTheyAreGiven`) |
 | Webhooks out | S Z H | Done | a flow's Call step, and Send changes; `TestCallingOut`, `TestCallsOutAreTriedAgain` |
-| A stream of live changes | S | Done | `live.go`; `TestAPageHearsOnlyWhatItsPersonMayRead` |
-| Tools for AI agents | S Z H | Done | 265 tools (`tools.go` and the `*_tools.go` files); `TestTheTools`. As the person, with their access; reads are not logged |
+| A stream of live changes | S | Done | `base/app/live.go`; `TestAPageHearsOnlyWhatItsPersonMayRead` |
+| Tools for AI agents | S Z H | Done | 265 tools (beside their routes in `base/app/` and `app/`); `TestTheTools`. As the person, with their access; reads are not logged |
 | Setup done by the company's own AI agent | - | Done | `skills/`: thirteen skills in the open SKILL.md format (the rules, installing, Google, Microsoft 365 and Teams, Slack, Zoom, Salesforce, HubSpot, Zendesk, a spreadsheet, company data, prospecting, any other system by webhooks and keys), each naming the version it was written for (`TestEachSkillIsWrittenForThisVersion`). Served open at `/skills`, as a zip and as a Claude plugin (`TestTheSkillsAreServedOpen`, `TestTheSkillsGiveNothingElse`), and to an agent by `read_skill`. The agent stops at sign-ins, codes, consent and prices; opens the vendor's page that shows each secret beside the CRM's form (Connections' guides link straight to it by the app's id), where the person, or the agent by the vendor's Copy and a paste, moves it unread, and the CRM's secret boxes empty the clipboard. Not yet run against real accounts: `evals/skills/README.md` says how a run is judged |
 | A setup checklist | S H | Done | Setup's Bring your agent (`setup-agent.ts`): the line to paste into any agent; Bring your data, Email and calendar, Slack or Teams, Zoom, and on llocal Invite your team, each ticking itself from what the CRM knows, whoever did it (`TestTheChecklistTicksItself`, `agent.spec`); each with its own line and Do it yourself, the same step on the CRM's screens. The same line on each Connections and Import card; first on Setup's home until all are set up; `setup_checklist` for an agent |
 | Bulk API | S Z H | Partly | 200 records at a time, one change or delete; bulk making only through import |
