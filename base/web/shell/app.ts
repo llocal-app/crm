@@ -15,7 +15,7 @@ import { ToastOutlet, Toasts } from '../../ui/toasts';
 @Component({
   selector: 'app-root',
   imports: [Bell, CallWith, Count, Dialers, Face, Glyph, Launcher, Pop, RecordForm, RouterLink, RouterLinkActive, RouterOutlet, Tile, ToastOutlet],
-  host: { class: 'shell', '[class.searching]': 'searching()', '[attr.inert]': 'api.browser ? null : ""' },
+  host: { class: 'shell', '[class.searching]': 'searching()', '[attr.inert]': 'api.browser ? null : ""', '(click)': 'press($event)' },
   template: `
     <a class="skip" href="#main">{{ t('shell.skip', 'Skip to the page') }}</a>
     <header class="top">
@@ -108,7 +108,7 @@ import { ToastOutlet, Toasts } from '../../ui/toasts';
         @if (api.me()?.is_admin && shell.app() !== 'setup') {<a role="menuitem" routerLink="/setup" (click)="shell.open('setup')"><app-i m="setup" [s]="18" />{{ t('shell.setup', 'Setup') }}</a>}
       </app-pop>
     </nav>
-    @if (phones()) {@defer (on idle) {<app-dialers />}}
+    @if (phones()) {@defer (on idle; when pressed()) {<app-dialers [pressed]="pressed()" />}}
     <ui-toasts />
     @if (shell.adding(); as a) {
       @defer (on immediate) {
@@ -124,6 +124,7 @@ export class App {
   protected readonly app = app;
   protected readonly lang = this.api.lang;
   protected readonly belled = signal(false);
+  protected readonly pressed = signal<{ link: HTMLElement } | undefined>(undefined);
   protected readonly removing = signal(false);
   protected readonly languages = computed(() => this.api.cat()?.company.languages ?? []);
   protected readonly phones = computed(() => !!this.api.cat()?.objects.some(o => o.fields.some(f => f.type === 'phone')));
@@ -189,6 +190,13 @@ export class App {
     });
   }
 
+  // A number pressed before the dialers have loaded is kept for them.
+  protected press(e: MouseEvent) {
+    const link = (e.target as Element).closest<HTMLElement>('a[href^="tel:"]');
+    if (!link) return;
+    if (!matchMedia('(pointer: coarse)').matches) e.preventDefault();
+    this.pressed.set({ link });
+  }
   protected lit(tabs: Tab[]) {
     const at = this.url().split('?')[0];
     return tabs.some(t => (t.exact ? at === t.link.join('/') : at.startsWith(t.link.join('/'))));

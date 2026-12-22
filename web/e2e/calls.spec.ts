@@ -45,8 +45,10 @@ test('A number pressed on a computer asks once which app calls, then opens it th
   expect(await rings(page, () => number.click())).toBe(`https://teams.microsoft.com/l/call/0/0?users=4:%2B1${digits}`);
 });
 
+// Pressed before the page is idle, which is when the dialers load.
 test('A phone dials itself, and the log waits for when the call ends', { tag: '@phone' }, async ({ page }) => {
   const id = await kamala(page);
+  await page.addInitScript(() => { window.requestIdleCallback = () => 0; });
   await page.goto(`/o/contact/${id}`);
   await page.locator('.actbar a[href^="tel:"]').click();
   await expect(page.getByRole('dialog').getByRole('button', { name: 'Log call' })).toBeVisible();

@@ -1,4 +1,4 @@
-import { Component, Service, effect, inject, input, signal, viewChild } from '@angular/core';
+import { Component, Service, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { Subject } from 'rxjs';
 import { Api } from '../api';
 import { t } from '../i18n';
@@ -20,13 +20,10 @@ export class Dial {
   readonly called = new Subject<string>();
   readonly asking = signal<{ from: HTMLElement; number?: string } | undefined>(undefined);
 
-  press(e: MouseEvent) {
-    const link = (e.target as Element).closest<HTMLAnchorElement>('a[href^="tel:"]');
-    if (!link) return;
+  press(link: HTMLElement) {
     const number = link.getAttribute('href')!.slice(4);
-    if (matchMedia('(pointer: coarse)').matches) return this.called.next(number);
-    e.preventDefault();
-    if (this.app()) this.open(number);
+    if (matchMedia('(pointer: coarse)').matches) this.called.next(number);
+    else if (this.app()) this.open(number);
     else this.asking.set({ from: link, number });
   }
 
@@ -57,7 +54,6 @@ export class Dial {
 @Component({
   selector: 'app-dialers',
   imports: [Pop],
-  host: { '(document:click)': 'dial.press($event)' },
   template: `
     <app-pop #menu role="menu" [label]="t('dial.with', 'Call with')" align="right" (closed)="dial.asking.set(undefined)">
       @for (d of dialers; track d.key) {<button type="button" role="menuitemradio" [attr.aria-checked]="d === dial.app()" [class.on]="d === dial.app()" (click)="dial.pick(d); menu.close()">{{ d.name() }}</button>}
@@ -65,11 +61,13 @@ export class Dial {
   `,
 })
 export class Dialers {
+  readonly pressed = input<{ link: HTMLElement }>();
   protected readonly dial = inject(Dial);
   protected readonly dialers = dialers;
   protected readonly t = t;
   private readonly menu = viewChild.required<Pop>('menu');
   constructor() {
+    effect(() => { const p = this.pressed(); if (p) untracked(() => this.dial.press(p.link)); });
     effect(() => { const a = this.dial.asking(); if (a) this.menu().show(a.from); });
   }
 }
