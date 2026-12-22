@@ -16,6 +16,7 @@ import { SalesTalk } from './talk';
 @Component({
   selector: 'app-in-sequences',
   imports: [Glyph, RouterLink],
+  host: { style: 'display:contents' },
   template: `
     @if (kind().enrolments().length) {
       <section class="card seqs" [attr.aria-label]="t('record.sequences', 'Sequences')">

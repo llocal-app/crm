@@ -311,6 +311,7 @@ export class SetupSame {
 
 @Component({
   selector: 'app-setup-same-tile',
+  encapsulation: ViewEncapsulation.None,
   imports: [Glyph, Phrase, RouterLink],
   host: { class: 'card su-t' },
   styles: `.sst-r{display:flex;flex-wrap:wrap;gap:6px}

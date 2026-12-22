@@ -112,7 +112,7 @@ source's copy, and the source to change.
 `configure(manifest, routes)` (`web/config.ts`) is an app's whole `appConfig`; a route of its own comes
 before the shared one at the same path. The manifest (`web/manifest.ts`) says the app's name, glyphs,
 words, docks, menus and Setup pages, and what the catalog can't about each of its objects (`bare`: a
-notice names it without its tile). `wordless` leaves the app's mark alone at the top left. A glyph of
+notice names it without its tile, and a list draws it with its tick). `wordless` leaves the app's mark alone at the top left. A glyph of
 an app's own is a row of the manifest's `glyphs`, drawn in the app's sheet and named in `OwnMeanings`.
 
 Where a record can hold a phone number, one pressed on a computer opens in the app the person calls

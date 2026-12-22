@@ -26,7 +26,7 @@ const needs: SetupKind['needs'] = pipes => {
 };
 
 add('setup', '*', {
-  core: ['lead', 'contact', 'account', 'opportunity', 'case', 'campaign'],
+  core: ['lead', 'account', 'contact', 'opportunity', 'case', 'campaign'],
   starts: { objects: 'opportunity', pipelines: 'opportunity', see: 'opportunity', in: 'lead', flow: 'lead', rules: 'contact', role: 'sales' },
   queues: { on: ['lead', 'case', 'task'], info: () => t('access.queues_about', 'A lead, a case or a task can wait with a team until someone takes it: each team that holds cases is a queue. Teams are made at llocal.') },
   shared: { name: 'person', on: ['lead', 'contact'], label: () => t('setup.people_shared', 'Leads and contacts') },
