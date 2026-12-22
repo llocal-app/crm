@@ -41,6 +41,7 @@ func start(t *testing.T) *crm {
 	t.Setenv("LLOCAL_DATA", data)
 	t.Setenv("CRM_SEAL_KEY", testKey)
 	engine.Register()
+	installed(t, filepath.Join(data, "app.db"))
 	app := kit.New()
 	t.Cleanup(func() { app.DB.Close() })
 	e, err := setup(app)
@@ -53,6 +54,22 @@ func start(t *testing.T) *crm {
 		}
 	})
 	return &crm{app, e, t, key, data}
+}
+
+var migrated []byte
+
+func installed(t *testing.T, db string) {
+	if migrated != nil {
+		if err := os.WriteFile(db, migrated, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	kit.New().DB.Close()
+	var err error
+	if migrated, err = os.ReadFile(db); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // ask sends a request as a person and answers the status, the body and the fields a
