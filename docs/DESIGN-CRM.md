@@ -1510,9 +1510,6 @@ and how long it worked; between them, each change someone made to a flow. One pi
   there and says so. **Enrol** picks a sequence switched on, on leads and contacts.
 - **Wait** is For, Until (a date) or Until it holds (a condition, `at most` the time beside
   it), with `Count only open hours`: the case's business hours, or the company's.
-- **If, Otherwise** is a step whose own condition is its sentence; the steps after it say,
-  in their form, Either way, If it holds or Otherwise, and stand under the fork of that name.
-  One level: an If is never under another.
 - **Create a task** asks its subject (merge fields allowed), for whom (the record's owner,
   the owner's manager, which is a Manager sharing a team with them, a person, or a team's
   members in turn) and how many days on it is due, and says on the step that the task is tied
@@ -1529,7 +1526,8 @@ and how long it worked; between them, each change someone made to a flow. One pi
   activity logged (its kinds as chips, Mail in, Mail out, Call, Meeting, Note, none being any;
   the words it says as chips typed in, whole words in any case; and `At least` so many `in
   days` on the account), on a case has a promise warn or break (which promise, and It breaks or
-  It warns), and is run by hand. Under them, `Runs for a record` (Each time, Once, Once a day,
+  It warns), is assigned, linked or unlinked, comes on a timetable (each hour, day, week or month, or a
+  cron line), has its address called, and is run by hand, asking for what the flow needs first. Under them, `Runs for a record` (Each time, Once, Once a day,
   Once a week) and `Run by hand by` (Admins, always, then a chip for each other role); the When
   sentence ends `once a week per record` when it is not each time. A condition
   that only asks whether a picklist or a stage holds a value, on a flow that starts at every
@@ -1547,7 +1545,7 @@ and how long it worked; between them, each change someone made to a flow. One pi
 - **Try it on** a record of the Admin's choice: under each step, what it would do (`Would give
   it to Sam Idowu, whose turn it was`), a step passed over in grey, one that would fail in
   red; under If, that nothing would run. Nothing is written, sent or asked.
-- **Runs** stand beside the steps: the record, when, the run's dots, and how it ended in words
+- **Runs** are in the log: the record, when, the run's dots, and how it ended in words
   (Done; Failed; Stopped; the hourglass and the time left; the Ask glyph and `An answer`).
   Opened, a run says first why it started (`Mail came in, saying “cancel”.`, `Run by hand by Sam
   Idowu`, `The first reply’s promise broke.`, `Amount changed, by Ana Ortiz.`) and after its

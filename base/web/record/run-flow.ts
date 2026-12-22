@@ -28,8 +28,8 @@ import { Pop } from '../marks/pop';
     @if (asking(); as f) {
       <app-dialog [open]="true" (closed)="asking.set(undefined)">
         <h2 head>{{ f.name }}</h2>
-        <form (submit)="$event.preventDefault(); run(f)">
-          <div class="dialog-body rf-ask">
+        <form class="dialog-form" novalidate (submit)="$event.preventDefault(); run(f)">
+          <div class="dialog-body">
           @for (q of f.inputs; track q.name) {
             @if (q.kind === 'yes') {<label class="rf-yes"><input type="checkbox" [checked]="!!given()[q.name]" (change)="give(q.name, $any($event.target).checked)" />{{ q.label }}</label>}
             @else {
@@ -46,7 +46,7 @@ import { Pop } from '../marks/pop';
       </app-dialog>
     }
   `,
-  styles: `.rf-h{margin:0}.rf-say{margin:0;padding:6px 10px 10px;max-width:300px}.rf-ask{display:grid;gap:var(--space-4)}.rf-yes{display:flex;align-items:center;gap:8px;min-height:36px}`,
+  styles: `.rf-h{margin:0}.rf-say{margin:0;padding:6px 10px 10px;max-width:300px}.rf-yes{display:flex;align-items:center;gap:8px;min-height:36px}`,
 })
 export class RunFlow {
   readonly object = input.required<string>();

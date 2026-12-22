@@ -71,8 +71,8 @@ import { Words, condition } from './words';
                     @for (line of trace(r); track line.i) {
                       <li [class.bad]="line.bad" [class.skip]="line.skip"><span class="rn-n">{{ line.i + 1 }}</span><span class="rn-d">@for (d of line.done; track $index) {@if (d.error) {<app-late>{{ d.fix || d.error }}</app-late>} @else {<span>{{ did(d) }}</span>}
                         @if (d.record_id && d.object && d.name) {<a class="rchip" [routerLink]="['/o', d.object, d.record_id]"><app-tile [object]="d.object" size="xs" /><span>{{ d.name }}</span></a>}
-                        @if (d.unread?.length) {<span class="late">{{ t('flow.unread', 'Nothing to write for {what}', { what: list(d.unread!) }) }}</span>}
-                        @if (d.looped) {<span class="late">{{ t('flow.looped', 'It would have set itself off: stopped') }}</span>}
+                        @if (d.unread?.length) {<app-late>{{ t('flow.unread', 'Nothing to write for {what}', { what: list(d.unread!) }) }}</app-late>}
+                        @if (d.looped) {<app-late>{{ t('flow.looped', 'It would have set itself off: stopped') }}</app-late>}
                         @if (d.sent; as c) {<a [class]="'rn-sent ' + c.state" routerLink="/setup/api"><app-i [m]="c.state === 'sent' ? 'done' : c.state === 'failed' ? 'late' : c.state === 'held' ? 'held' : 'wait'" [s]="14" [b]="true" />{{ sentNow(c) }}</a>}} @empty {<span class="meta">{{ t('flow.page.not_reached', 'Not reached') }}</span>}</span>
                         @if (line.each && linesOf(r, line.i); as each) {@if (each.length) {<ul class="rn-each" [attr.aria-label]="t('flow.log.each', 'For each')">@for (l of each; track l.id) {<li [class.bad]="!!l.error">@if (l.about_name) {<a class="rchip" [routerLink]="['/o', l.about_object, l.about_id]"><app-tile [object]="l.about_object!" size="xs" /><span>{{ l.about_name }}</span></a>}<span>@if (l.error) {<app-late>{{ l.fix || l.error }}</app-late>} @else {{{ did(l) }}}</span></li>}
                           @if (lines().length % 100 === 0) {<li><button type="button" class="btn quiet sm" (click)="moreLines(r)">{{ t('common.more', 'More') }}</button></li>}</ul>}}</li>
