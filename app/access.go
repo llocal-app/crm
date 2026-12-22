@@ -12,10 +12,11 @@ import (
 	"strings"
 	"time"
 
+	base "github.com/llocal-app/crm/base/engine"
+
 	"llocal.app/kit"
 
 	"github.com/llocal-app/crm/base/i18n"
-	"github.com/llocal-app/crm/engine"
 )
 
 // What Setup's Access screen reads and changes, the audit of Setup, and a person's own
@@ -63,7 +64,7 @@ type team struct {
 // accessSettings is the Access screen: the roles, who holds each and who is in each team, as
 // llocal gives them; what each role may do with each object and field; and the teams'
 // objects. For an Admin.
-func (a *api) accessSettings(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) accessSettings(v *base.Viewer, r *http.Request) (any, error) {
 	settings, err := a.e.Settings(v)
 	if err != nil {
 		return nil, err
@@ -140,15 +141,15 @@ func cmpErr(errs ...error) error {
 	return nil
 }
 
-func (a *api) setObjectAccess(v *engine.Viewer, r *http.Request) (any, error) {
-	var in engine.ObjectAccess
+func (a *api) setObjectAccess(v *base.Viewer, r *http.Request) (any, error) {
+	var in base.ObjectAccess
 	if err := sent(r, &in); err != nil {
 		return nil, err
 	}
 	return nil, a.e.SetObjectAccess(r.Context(), v, r.PathValue("object"), in)
 }
 
-func (a *api) setFieldAccess(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) setFieldAccess(v *base.Viewer, r *http.Request) (any, error) {
 	var in struct {
 		Roles map[string]string `json:"roles"`
 	}
@@ -158,7 +159,7 @@ func (a *api) setFieldAccess(v *engine.Viewer, r *http.Request) (any, error) {
 	return nil, a.e.SetFieldAccess(r.Context(), v, r.PathValue("object"), r.PathValue("field"), in.Roles)
 }
 
-func (a *api) setTeamObjects(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) setTeamObjects(v *base.Viewer, r *http.Request) (any, error) {
 	var in struct {
 		Objects []string `json:"objects"`
 	}
@@ -168,7 +169,7 @@ func (a *api) setTeamObjects(v *engine.Viewer, r *http.Request) (any, error) {
 	return nil, a.e.SetTeamObjects(r.Context(), v, id(r), in.Objects)
 }
 
-func (a *api) handOn(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) handOn(v *base.Viewer, r *http.Request) (any, error) {
 	var in struct {
 		To int64 `json:"to"`
 	}
@@ -178,7 +179,7 @@ func (a *api) handOn(v *engine.Viewer, r *http.Request) (any, error) {
 	return nil, a.e.HandOn(r.Context(), v, id(r), in.To)
 }
 
-func (a *api) audit(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) audit(v *base.Viewer, r *http.Request) (any, error) {
 	before, _ := strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
 	return a.e.Audit(r.Context(), v, before, limit)
@@ -195,7 +196,7 @@ type settings struct {
 	QueueTeam *int64            `json:"queue_team_id"` // the team the case queue shows; nil: every team
 }
 
-func (a *api) mySettings(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) mySettings(v *base.Viewer, r *http.Request) (any, error) {
 	s := settings{Notify: map[string]string{}, HomeApp: "sales"}
 	// Until they choose, a person's home is the app their role works in: Service for support.
 	if slices.Contains(v.Roles, "support") && !slices.Contains(v.Roles, "sales") {
@@ -211,9 +212,9 @@ func (a *api) mySettings(v *engine.Viewer, r *http.Request) (any, error) {
 }
 
 // changeMySettings changes the settings given, of the person asking and nobody else.
-func (a *api) changeMySettings(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) changeMySettings(v *base.Viewer, r *http.Request) (any, error) {
 	if v.ID == 0 {
-		return nil, &engine.Error{Status: http.StatusForbidden, Text: "Open the CRM once yourself before you set your own settings."}
+		return nil, &base.Error{Status: http.StatusForbidden, Text: "Open the CRM once yourself before you set your own settings."}
 	}
 	now, err := a.mySettings(v, r)
 	if err != nil {
@@ -224,7 +225,7 @@ func (a *api) changeMySettings(v *engine.Viewer, r *http.Request) (any, error) {
 	if err := sent(r, &raw); err != nil {
 		return nil, err
 	}
-	var problems []engine.FieldError
+	var problems []base.FieldError
 	for key, value := range raw {
 		var bad string
 		switch key {
@@ -268,12 +269,12 @@ func (a *api) changeMySettings(v *engine.Viewer, r *http.Request) (any, error) {
 			bad = key + " is not a setting of yours. They are is_away, time_zone, signature, notify, home_app, language and queue_team_id."
 		}
 		if bad != "" {
-			problems = append(problems, engine.FieldError{Field: key, Text: bad})
+			problems = append(problems, base.FieldError{Field: key, Text: bad})
 		}
 	}
 	if len(problems) > 0 {
-		slices.SortFunc(problems, func(x, y engine.FieldError) int { return strings.Compare(x.Field, y.Field) })
-		return nil, &engine.Error{Status: http.StatusBadRequest, Fields: problems}
+		slices.SortFunc(problems, func(x, y base.FieldError) int { return strings.Compare(x.Field, y.Field) })
+		return nil, &base.Error{Status: http.StatusBadRequest, Fields: problems}
 	}
 	notify, _ := json.Marshal(s.Notify)
 	_, err = a.people.db.ExecContext(r.Context(), `INSERT INTO user_setting (user_id, is_away, time_zone, signature, notify, home_app, language, queue_team_id, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)

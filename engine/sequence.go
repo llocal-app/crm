@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	base "github.com/llocal-app/crm/base/engine"
 )
 
 // Sequences: steps of mail and tasks with waits, run for each person enrolled from their
@@ -57,10 +59,10 @@ type Sequence struct {
 }
 
 // mayEnrol says the viewer makes and runs sequences: whoever makes leads or contacts.
-func (e *Engine) mayEnrol(v *Viewer) error {
+func (e *Engine) mayEnrol(v *base.Viewer) error {
 	c := e.Catalog()
 	if v == nil || v.ID == 0 || !e.Access.May(v, c.ByName["lead"], "create") && !e.Access.May(v, c.ByName["contact"], "create") {
-		return Refuse(403, "Only someone who makes leads or contacts uses sequences.")
+		return base.Refuse(403, "Only someone who makes leads or contacts uses sequences.")
 	}
 	return nil
 }
@@ -74,7 +76,7 @@ type Among struct {
 
 // Sequences are every sequence, with its steps and their reports; and, of the leads and
 // contacts named in people that the viewer may read, who is in each now.
-func (e *Engine) Sequences(ctx context.Context, v *Viewer, people ...int64) ([]Sequence, error) {
+func (e *Engine) Sequences(ctx context.Context, v *base.Viewer, people ...int64) ([]Sequence, error) {
 	if err := e.mayEnrol(v); err != nil {
 		return nil, err
 	}
@@ -88,7 +90,7 @@ func (e *Engine) Sequences(ctx context.Context, v *Viewer, people ...int64) ([]S
 		}
 	}
 	among := map[int64][]Among{}
-	if err := Each(ctx, e.DB(), `SELECT n.sequence_id, n.person_id, (SELECT count(*) FROM enrolment_step x WHERE x.enrolment_id = n.id) FROM enrolment n
+	if err := base.Each(ctx, e.DB(), `SELECT n.sequence_id, n.person_id, (SELECT count(*) FROM enrolment_step x WHERE x.enrolment_id = n.id) FROM enrolment n
 		WHERE n.state = 'active' AND n.person_id IN (SELECT value FROM json_each(?)) ORDER BY n.id`, []any{jsonInts(readable)}, func(rows *sql.Rows) error {
 		var sequence int64
 		var a Among
@@ -99,7 +101,7 @@ func (e *Engine) Sequences(ctx context.Context, v *Viewer, people ...int64) ([]S
 		return nil, err
 	}
 	out := []Sequence{}
-	if err := Each(ctx, e.DB(), `SELECT s.id, s.name, s.user_id, s.send_days, s.from_minute, s.to_minute, s.is_active, (SELECT count(*) FROM enrolment n WHERE n.sequence_id = s.id AND n.state = 'active')
+	if err := base.Each(ctx, e.DB(), `SELECT s.id, s.name, s.user_id, s.send_days, s.from_minute, s.to_minute, s.is_active, (SELECT count(*) FROM enrolment n WHERE n.sequence_id = s.id AND n.state = 'active')
 		FROM sequence s ORDER BY s.name COLLATE NOCASE`, nil, func(rows *sql.Rows) error {
 		var s Sequence
 		err := rows.Scan(&s.ID, &s.Name, &s.User, &s.SendDays, &s.FromMinute, &s.ToMinute, &s.Active, &s.Enrolled)
@@ -112,7 +114,7 @@ func (e *Engine) Sequences(ctx context.Context, v *Viewer, people ...int64) ([]S
 	for i := range out {
 		s := &out[i]
 		// Mail counts as sent once it went, never while it waits: a stop takes back only what waits.
-		if err := Each(ctx, e.DB(), `SELECT t.id, t.kind, t.wait_days, t.email_template_id, t.is_reply, t.task_subject, t.task_type,
+		if err := base.Each(ctx, e.DB(), `SELECT t.id, t.kind, t.wait_days, t.email_template_id, t.is_reply, t.task_subject, t.task_type,
 			(SELECT count(*) FROM enrolment_step x WHERE x.sequence_step_id = t.id AND (x.item_id IS NULL AND x.task_id IS NOT NULL OR x.item_id IS NOT NULL
 				AND NOT EXISTS (SELECT 1 FROM outbox o WHERE o.item_id = x.item_id AND o.state <> 'sent'))),
 			(SELECT count(*) FROM enrolment_step x JOIN outbox o ON o.item_id = x.item_id JOIN mailbox m ON m.id = o.mailbox_id JOIN connection n ON n.id = m.connection_id
@@ -128,7 +130,7 @@ func (e *Engine) Sequences(ctx context.Context, v *Viewer, people ...int64) ([]S
 		}); err != nil {
 			return nil, err
 		}
-		if err := Each(ctx, e.DB(), `SELECT stop_reason, count(*) FROM enrolment WHERE sequence_id = ? AND state = 'stopped' GROUP BY stop_reason`, []any{s.ID}, func(rows *sql.Rows) error {
+		if err := base.Each(ctx, e.DB(), `SELECT stop_reason, count(*) FROM enrolment WHERE sequence_id = ? AND state = 'stopped' GROUP BY stop_reason`, []any{s.ID}, func(rows *sql.Rows) error {
 			var why string
 			var n int
 			err := rows.Scan(&why, &n)
@@ -153,7 +155,7 @@ type Sending struct {
 // weekend; Monday to Friday, 8 to 5, for a company that keeps no hours.
 func (e *Engine) Sends(ctx context.Context) (Sending, error) {
 	out := Sending{From: 1440}
-	err := Each(ctx, e.DB(), `SELECT weekday, min(from_minute), max(to_minute) FROM business_hours_interval WHERE business_hours_id = (SELECT business_hours_id FROM company)
+	err := base.Each(ctx, e.DB(), `SELECT weekday, min(from_minute), max(to_minute) FROM business_hours_interval WHERE business_hours_id = (SELECT business_hours_id FROM company)
 		GROUP BY weekday ORDER BY weekday`, nil, func(rows *sql.Rows) error {
 		var day, from, to int
 		err := rows.Scan(&day, &from, &to)
@@ -168,43 +170,43 @@ func (e *Engine) Sends(ctx context.Context) (Sending, error) {
 
 // SaveSequence makes a sequence, or changes one: its name, sending days and hours, and its
 // steps in order, each kept where it stands so its report stays with it.
-func (e *Engine) SaveSequence(ctx context.Context, v *Viewer, s Sequence) (int64, error) {
+func (e *Engine) SaveSequence(ctx context.Context, v *base.Viewer, s Sequence) (int64, error) {
 	if err := e.mayEnrol(v); err != nil {
 		return 0, err
 	}
-	var bad []FieldError
+	var bad []base.FieldError
 	if s.Name = strings.TrimSpace(s.Name); s.Name == "" || len(s.Name) > 120 {
-		bad = append(bad, FieldError{"name", "A sequence needs a name, of 120 characters at most."})
+		bad = append(bad, base.FieldError{Field: "name", Text: "A sequence needs a name, of 120 characters at most."})
 	}
 	s.SendDays = cmp.Or(s.SendDays, "12345")
 	if strings.Trim(s.SendDays, "0123456") != "" || len(s.SendDays) > 7 || s.FromMinute < 0 || s.ToMinute > 1440 || s.FromMinute >= s.ToMinute {
-		bad = append(bad, FieldError{"send_days", "Sending days are digits 0 (Sunday) to 6, and sending hours start before they end."})
+		bad = append(bad, base.FieldError{Field: "send_days", Text: "Sending days are digits 0 (Sunday) to 6, and sending hours start before they end."})
 	}
 	if len(s.Steps) == 0 || len(s.Steps) > 20 {
-		bad = append(bad, FieldError{"steps", "A sequence has one to twenty steps."})
+		bad = append(bad, base.FieldError{Field: "steps", Text: "A sequence has one to twenty steps."})
 	}
 	for i, t := range s.Steps {
 		switch {
 		case t.Kind == "mail" && t.Template == nil, t.Kind == "task" && (t.Task == nil || strings.TrimSpace(*t.Task) == ""), t.Kind != "mail" && t.Kind != "task":
-			bad = append(bad, FieldError{fmt.Sprintf("steps.%d", i), "Each step is mail from a template, or a task with a subject."})
+			bad = append(bad, base.FieldError{Field: fmt.Sprintf("steps.%d", i), Text: "Each step is mail from a template, or a task with a subject."})
 		case t.WaitDays < 0 || t.WaitDays > 90:
-			bad = append(bad, FieldError{fmt.Sprintf("steps.%d", i), "A step waits 0 to 90 days."})
+			bad = append(bad, base.FieldError{Field: fmt.Sprintf("steps.%d", i), Text: "A step waits 0 to 90 days."})
 		case t.Kind == "task" && t.TaskType != nil && !slices.ContainsFunc(taskTypes(e.Catalog()), func(v string) bool { return v == *t.TaskType }):
-			bad = append(bad, FieldError{fmt.Sprintf("steps.%d", i), "A task's kind is one of the task's Types."})
+			bad = append(bad, base.FieldError{Field: fmt.Sprintf("steps.%d", i), Text: "A task's kind is one of the task's Types."})
 		}
 		if t.Kind != "task" {
 			s.Steps[i].TaskType = nil
 		}
 	}
 	if len(bad) > 0 {
-		return 0, &Error{Status: 400, Fields: bad}
+		return 0, &base.Error{Status: 400, Fields: bad}
 	}
 	id := s.ID
 	err := e.write(ctx, v, func(w *work) error {
 		for i, t := range s.Steps {
 			if t.Template != nil {
 				if err := w.e.Exists(w.Ctx, w.Tx, `SELECT 1 FROM email_template WHERE id = ? AND (user_id = ? OR user_id IS NULL OR folder_id IS NOT NULL)`, *t.Template, v.ID); err != nil {
-					return &Error{Status: 400, Fields: []FieldError{{fmt.Sprintf("steps.%d", i), "Pick one of your templates or a shared one."}}}
+					return &base.Error{Status: 400, Fields: []base.FieldError{{Field: fmt.Sprintf("steps.%d", i), Text: "Pick one of your templates or a shared one."}}}
 				}
 			}
 		}
@@ -217,12 +219,12 @@ func (e *Engine) SaveSequence(ctx context.Context, v *Viewer, s Sequence) (int64
 			if res, err = w.Tx.ExecContext(w.Ctx, `UPDATE sequence SET name = ?, send_days = ?, from_minute = ?, to_minute = ?, is_active = ? WHERE id = ? AND (user_id = ? OR ?)`,
 				s.Name, s.SendDays, s.FromMinute, s.ToMinute, s.Active, id, v.ID, v.Admin); err == nil {
 				if n, _ := res.RowsAffected(); n == 0 {
-					return Refuse(404, "There's no such sequence of yours.")
+					return base.Refuse(404, "There's no such sequence of yours.")
 				}
 			}
 		}
 		if err != nil && strings.Contains(err.Error(), "UNIQUE") {
-			return &Error{Status: 400, Fields: []FieldError{{"name", "Another sequence has this name."}}}
+			return &base.Error{Status: 400, Fields: []base.FieldError{{Field: "name", Text: "Another sequence has this name."}}}
 		} else if err != nil {
 			return err
 		}
@@ -262,17 +264,17 @@ type Skipped struct {
 
 // Enrol puts leads and contacts the viewer may read into a sequence, its mail to go from the
 // viewer's own mailbox.
-func (e *Engine) Enrol(ctx context.Context, v *Viewer, sequence int64, people []int64) (*Enrolled, error) {
+func (e *Engine) Enrol(ctx context.Context, v *base.Viewer, sequence int64, people []int64) (*Enrolled, error) {
 	if err := e.mayEnrol(v); err != nil {
 		return nil, err
 	}
 	if len(people) > enrolMost {
-		return nil, Refuse(400, "A sequence is for people you write to yourself, %d at a time at most: it isn't a newsletter tool, and mail to thousands from your own mailbox would harm its name with every mail system.", enrolMost)
+		return nil, base.Refuse(400, "A sequence is for people you write to yourself, %d at a time at most: it isn't a newsletter tool, and mail to thousands from your own mailbox would harm its name with every mail system.", enrolMost)
 	}
 	var box int64
 	if err := e.DB().QueryRowContext(ctx, `SELECT m.id FROM mailbox m JOIN connection n ON n.id = m.connection_id WHERE m.kind = 'personal' AND m.user_id = ? AND m.is_active = 1 AND n.state = 'connected'
 		ORDER BY m.id LIMIT 1`, v.ID).Scan(&box); err == sql.ErrNoRows {
-		return nil, Refuse(409, "Connect your mailbox in Connections first: a sequence's mail goes from it.")
+		return nil, base.Refuse(409, "Connect your mailbox in Connections first: a sequence's mail goes from it.")
 	} else if err != nil {
 		return nil, err
 	}
@@ -281,10 +283,10 @@ func (e *Engine) Enrol(ctx context.Context, v *Viewer, sequence int64, people []
 	var active bool
 	if err := e.DB().QueryRowContext(ctx, `SELECT s.is_active, (SELECT id FROM sequence_step WHERE sequence_id = s.id ORDER BY position LIMIT 1), coalesce((SELECT wait_days FROM sequence_step WHERE sequence_id = s.id ORDER BY position LIMIT 1), 0)
 		FROM sequence s WHERE s.id = ?`, sequence).Scan(&active, &first, &wait); err != nil {
-		return nil, CmpErr(Ignore(err, sql.ErrNoRows), Refuse(404, "There's no such sequence."))
+		return nil, base.CmpErr(base.Ignore(err, sql.ErrNoRows), base.Refuse(404, "There's no such sequence."))
 	}
 	if !active || !first.Valid {
-		return nil, Refuse(409, "This sequence is switched off or has no steps.")
+		return nil, base.Refuse(409, "This sequence is switched off or has no steps.")
 	}
 	out := &Enrolled{Skipped: []Skipped{}}
 	for _, id := range people {
@@ -321,18 +323,18 @@ func (e *Engine) Enrol(ctx context.Context, v *Viewer, sequence int64, people []
 			continue
 		}
 		if _, err := e.DB().ExecContext(ctx, `INSERT INTO enrolment (sequence_id, person_id, user_id, mailbox_id, next_step_id, next_at, enrolled_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			sequence, id, v.ID, box, first.Int64, e.Now().AddDate(0, 0, wait).UTC().Format(Stamp), e.Stamp()); err != nil {
+			sequence, id, v.ID, box, first.Int64, e.Now().AddDate(0, 0, wait).UTC().Format(base.Stamp), e.Stamp()); err != nil {
 			return nil, err
 		}
 		out.Enrolled++
 	}
-	e.Changed(Event{"sequence", 0})
+	e.Changed(base.Event{Object: "sequence", ID: 0})
 	// A first step with no wait is due at once: the page's next request for due work takes it.
 	return out, e.soon(ctx, "sequence", "")
 }
 
 // StopEnrolment takes a person out of a sequence by hand: the enroller's, or an Admin's.
-func (e *Engine) StopEnrolment(ctx context.Context, v *Viewer, id int64) error {
+func (e *Engine) StopEnrolment(ctx context.Context, v *base.Viewer, id int64) error {
 	if err := e.mayEnrol(v); err != nil {
 		return err
 	}
@@ -341,9 +343,9 @@ func (e *Engine) StopEnrolment(ctx context.Context, v *Viewer, id int64) error {
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		return Refuse(404, "There's no such enrolment of yours running.")
+		return base.Refuse(404, "There's no such enrolment of yours running.")
 	}
-	e.Changed(Event{"sequence", 0})
+	e.Changed(base.Event{Object: "sequence", ID: 0})
 	return e.unqueue(ctx, id)
 }
 
@@ -374,7 +376,7 @@ const bookedSQL = `CASE WHEN n.stop_reason = 'booked' THEN (SELECT json_object('
 	WHERE x.who_id = n.person_id AND x.booking_page_id IS NOT NULL AND r.created_at <= n.ended_at ORDER BY r.created_at DESC, x.id DESC LIMIT 1) END`
 
 // Enrolments are the sequences a lead or contact the viewer may read is or was in.
-func (e *Engine) Enrolments(ctx context.Context, v *Viewer, person int64) ([]Enrolment, error) {
+func (e *Engine) Enrolments(ctx context.Context, v *base.Viewer, person int64) ([]Enrolment, error) {
 	readable := false
 	for _, o := range []string{"lead", "contact"} {
 		if _, err := e.Get(ctx, v, o, person, []string{"id"}); err == nil {
@@ -382,10 +384,10 @@ func (e *Engine) Enrolments(ctx context.Context, v *Viewer, person int64) ([]Enr
 		}
 	}
 	if !readable {
-		return nil, Refuse(404, "There's no such lead or contact.")
+		return nil, base.Refuse(404, "There's no such lead or contact.")
 	}
 	out := []Enrolment{}
-	err := Each(ctx, e.DB(), `SELECT n.id, s.name, n.state, n.stop_reason, n.next_at, n.user_id, s.id, (SELECT count(*) FROM enrolment_step x WHERE x.enrolment_id = n.id),
+	err := base.Each(ctx, e.DB(), `SELECT n.id, s.name, n.state, n.stop_reason, n.next_at, n.user_id, s.id, (SELECT count(*) FROM enrolment_step x WHERE x.enrolment_id = n.id),
 		(SELECT count(*) FROM sequence_step t WHERE t.sequence_id = s.id), `+bookedSQL+`, `+heldSQL+` FROM enrolment n JOIN sequence s ON s.id = n.sequence_id WHERE n.person_id = ? ORDER BY n.state <> 'active', n.id DESC`,
 		[]any{person}, func(rows *sql.Rows) error {
 			var n Enrolment
@@ -420,13 +422,13 @@ type Enrolee struct {
 
 // SequencePeople are who is and was in a sequence, the newest first: the leads and contacts
 // the viewer may read, and how many more they may not.
-func (e *Engine) SequencePeople(ctx context.Context, v *Viewer, sequence int64) (map[string]any, error) {
+func (e *Engine) SequencePeople(ctx context.Context, v *base.Viewer, sequence int64) (map[string]any, error) {
 	if err := e.mayEnrol(v); err != nil {
 		return nil, err
 	}
 	var all []Enrolee
 	by := map[string][]any{}
-	if err := Each(ctx, e.DB(), `SELECT n.id, n.person_id, o.name, n.state, n.stop_reason, (SELECT count(*) FROM enrolment_step x WHERE x.enrolment_id = n.id), n.next_at, n.enrolled_at, n.user_id, `+bookedSQL+`, `+heldSQL+`
+	if err := base.Each(ctx, e.DB(), `SELECT n.id, n.person_id, o.name, n.state, n.stop_reason, (SELECT count(*) FROM enrolment_step x WHERE x.enrolment_id = n.id), n.next_at, n.enrolled_at, n.user_id, `+bookedSQL+`, `+heldSQL+`
 		FROM enrolment n JOIN record pr ON pr.id = n.person_id JOIN _object o ON o.id = pr.object_id WHERE n.sequence_id = ? AND pr.deleted_at IS NULL ORDER BY n.id DESC LIMIT 500`, []any{sequence}, func(rows *sql.Rows) error {
 		var n Enrolee
 		var meeting sql.NullString
@@ -443,12 +445,12 @@ func (e *Engine) SequencePeople(ctx context.Context, v *Viewer, sequence int64) 
 	names := map[int64]string{}
 	for object, ids := range by {
 		for at := 0; at < len(ids); at += 200 {
-			page, err := e.List(ctx, v, Query{Object: object, Fields: []string{"name"}, Filters: []Filter{{"id", "in", ids[at:min(at+200, len(ids))]}}, Limit: 200})
+			page, err := e.List(ctx, v, base.Query{Object: object, Fields: []string{"name"}, Filters: []base.Filter{{Field: "id", Op: "in", Value: ids[at:min(at+200, len(ids))]}}, Limit: 200})
 			if err != nil {
 				return nil, err
 			}
 			for _, r := range page.Records {
-				names[r["id"].(int64)] = Str(r["name"])
+				names[r["id"].(int64)] = base.Str(r["name"])
 			}
 		}
 	}
@@ -466,7 +468,7 @@ func (e *Engine) SequencePeople(ctx context.Context, v *Viewer, sequence int64) 
 // towards the step whose mail went last.
 func (e *Engine) stopFor(ctx context.Context, person int64, why string, item int64) error {
 	var ids []int64
-	if err := Each(ctx, e.DB(), `SELECT id FROM enrolment WHERE person_id = ? AND state = 'active'`, []any{person}, func(rows *sql.Rows) error {
+	if err := base.Each(ctx, e.DB(), `SELECT id FROM enrolment WHERE person_id = ? AND state = 'active'`, []any{person}, func(rows *sql.Rows) error {
 		var id int64
 		err := rows.Scan(&id)
 		ids = append(ids, id)
@@ -488,12 +490,12 @@ func (e *Engine) stopFor(ctx context.Context, person int64, why string, item int
 			}
 		}
 	}
-	e.Changed(Event{"sequence", 0})
+	e.Changed(base.Event{Object: "sequence", ID: 0})
 	return nil
 }
 
 // taskTypes are the values a task's Type may hold, as the catalog has them now.
-func taskTypes(c *Catalog) []string {
+func taskTypes(c *base.Catalog) []string {
 	o, err := c.Object("task")
 	if err != nil {
 		return nil
@@ -532,7 +534,7 @@ func (e *Engine) sequenceDay(ctx context.Context, user *int64) (string, error) {
 		return "", err
 	}
 	now := e.Now().In(zone)
-	return time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, zone).UTC().Format(Stamp), nil
+	return time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, zone).UTC().Format(base.Stamp), nil
 }
 
 // unsubscribeLink is the link a sequence's mail carries, naming its person, signed.
@@ -558,7 +560,7 @@ func (e *Engine) Unsubscribe(ctx context.Context, token string) (bool, error) {
 	} else if err != nil {
 		return false, err
 	}
-	if err := e.write(ctx, &Viewer{Admin: true, Through: "unsubscribe"}, func(w *work) error {
+	if err := e.write(ctx, &base.Viewer{Admin: true, Through: "unsubscribe"}, func(w *work) error {
 		return w.Update(object, person, map[string]any{"has_opted_out_of_email": true}, nil)
 	}); err != nil {
 		return false, err
@@ -574,7 +576,7 @@ func (e *Engine) Unsubscriber(ctx context.Context, token string) (string, error)
 		return "", nil
 	}
 	var email string
-	if err := Ignore(e.DB().QueryRowContext(ctx, `SELECT coalesce(email, '') FROM person WHERE id = ?`, person).Scan(&email), sql.ErrNoRows); err != nil {
+	if err := base.Ignore(e.DB().QueryRowContext(ctx, `SELECT coalesce(email, '') FROM person WHERE id = ?`, person).Scan(&email), sql.ErrNoRows); err != nil {
 		return "", err
 	}
 	name, domain, ok := strings.Cut(email, "@")
@@ -587,14 +589,14 @@ func (e *Engine) Unsubscriber(ctx context.Context, token string) (string, error)
 
 // runSequences does each enrolment's due step: mail inside its sending hours and its
 // mailbox's day's number, spaced two minutes apart; a task at once. It comes back in a minute.
-func (e *Engine) runSequences(ctx context.Context, j *Job) error {
+func (e *Engine) runSequences(ctx context.Context, j *base.Job) error {
 	j.Next = e.Now().Add(time.Minute)
 	type due struct {
 		id, person, user, step, sequence int64
 		box                              sql.NullInt64
 	}
 	var all []due
-	if err := Each(ctx, e.DB(), `SELECT n.id, n.person_id, n.user_id, n.next_step_id, n.sequence_id, n.mailbox_id FROM enrolment n JOIN sequence s ON s.id = n.sequence_id
+	if err := base.Each(ctx, e.DB(), `SELECT n.id, n.person_id, n.user_id, n.next_step_id, n.sequence_id, n.mailbox_id FROM enrolment n JOIN sequence s ON s.id = n.sequence_id
 		WHERE n.state = 'active' AND n.next_at <= ? AND s.is_active = 1 ORDER BY n.next_at, n.id LIMIT 50`, []any{e.Stamp()}, func(rows *sql.Rows) error {
 		var d due
 		err := rows.Scan(&d.id, &d.person, &d.user, &d.step, &d.sequence, &d.box)
@@ -603,7 +605,7 @@ func (e *Engine) runSequences(ctx context.Context, j *Job) error {
 	}); err != nil {
 		return err
 	}
-	until := time.Now().Add(Slice)
+	until := time.Now().Add(base.Slice)
 	for _, d := range all {
 		if !time.Now().Before(until) {
 			j.Next = e.Now()
@@ -661,7 +663,7 @@ func (e *Engine) sequenceStep(ctx context.Context, enrolment, person, user, step
 			return t.AddDate(0, 0, 7)
 		}
 		if at := window(now); at.After(now) {
-			_, err := e.DB().ExecContext(ctx, `UPDATE enrolment SET next_at = ? WHERE id = ?`, at.UTC().Format(Stamp), enrolment)
+			_, err := e.DB().ExecContext(ctx, `UPDATE enrolment SET next_at = ? WHERE id = ?`, at.UTC().Format(base.Stamp), enrolment)
 			return err
 		}
 		var sent, limit int
@@ -676,7 +678,7 @@ func (e *Engine) sequenceStep(ctx context.Context, enrolment, person, user, step
 			return err
 		}
 		if sent >= limit {
-			_, err := e.DB().ExecContext(ctx, `UPDATE enrolment SET next_at = ? WHERE id = ?`, window(time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, zone)).UTC().Format(Stamp), enrolment)
+			_, err := e.DB().ExecContext(ctx, `UPDATE enrolment SET next_at = ? WHERE id = ?`, window(time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, zone)).UTC().Format(base.Stamp), enrolment)
 			return err
 		}
 		sendAt = e.Now()
@@ -686,7 +688,7 @@ func (e *Engine) sequenceStep(ctx context.Context, enrolment, person, user, step
 	}
 	var next sql.NullInt64
 	var wait int
-	if err := Ignore(e.DB().QueryRowContext(ctx, `SELECT id, wait_days FROM sequence_step WHERE sequence_id = ? AND position > ? ORDER BY position LIMIT 1`, sequence, position).Scan(&next, &wait), sql.ErrNoRows); err != nil {
+	if err := base.Ignore(e.DB().QueryRowContext(ctx, `SELECT id, wait_days FROM sequence_step WHERE sequence_id = ? AND position > ? ORDER BY position LIMIT 1`, sequence, position).Scan(&next, &wait), sql.ErrNoRows); err != nil {
 		return err
 	}
 	var draft *Drafted
@@ -704,7 +706,7 @@ func (e *Engine) sequenceStep(ctx context.Context, enrolment, person, user, step
 			return uerr
 		}
 	}
-	err = e.write(ctx, &Viewer{ID: user, Admin: true, Through: "sequence"}, func(w *work) error {
+	err = e.write(ctx, &base.Viewer{ID: user, Admin: true, Through: "sequence"}, func(w *work) error {
 		var item, taskID any
 		if kind == "mail" {
 			link, err := e.unsubscribeLink(w.Ctx, enrolment)
@@ -751,8 +753,8 @@ func (e *Engine) sequenceStep(ctx context.Context, enrolment, person, user, step
 		if !next.Valid {
 			return w.Exec(`UPDATE enrolment SET state = 'finished', ended_at = ?, next_step_id = NULL, next_at = NULL WHERE id = ?`, w.Now, enrolment)
 		}
-		w.Events = append(w.Events, Event{"sequence", 0})
-		return w.Exec(`UPDATE enrolment SET next_step_id = ?, next_at = ? WHERE id = ?`, next.Int64, later(sendAt, e.Now()).AddDate(0, 0, wait).UTC().Format(Stamp), enrolment)
+		w.Events = append(w.Events, base.Event{Object: "sequence", ID: 0})
+		return w.Exec(`UPDATE enrolment SET next_step_id = ?, next_at = ? WHERE id = ?`, next.Int64, later(sendAt, e.Now()).AddDate(0, 0, wait).UTC().Format(base.Stamp), enrolment)
 	})
 	// Mail due now goes at once, as mail a person writes does.
 	if err == nil && kind == "mail" && !sendAt.After(e.Now()) {
@@ -777,7 +779,7 @@ func later(a, b time.Time) time.Time {
 
 // optedOut says an address is a lead's or a contact's who asked for no automatic mail. Mail a
 // person writes themselves still goes to them; a flow's, a sequence's, a rating asked does not.
-func (e *Engine) optedOut(ctx context.Context, q Queryer, address string) (bool, error) {
+func (e *Engine) optedOut(ctx context.Context, q base.Queryer, address string) (bool, error) {
 	var n int
 	err := q.QueryRowContext(ctx, `SELECT count(*) FROM person p JOIN record r ON r.id = p.id WHERE p.email = ? AND p.has_opted_out_of_email = 1 AND r.deleted_at IS NULL`,
 		strings.ToLower(strings.TrimSpace(address))).Scan(&n)

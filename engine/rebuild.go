@@ -15,6 +15,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	base "github.com/llocal-app/crm/base/engine"
+
 	"github.com/llocal-app/crm/base/bundle"
 	"github.com/llocal-app/crm/base/i18n"
 )
@@ -50,8 +52,8 @@ type There struct {
 // ReadThere answers what the system a run was pulled from says at one of rebuildReads, as it
 // said it, asked with the move's own key while the move keeps it. An answer longer than
 // therePart comes as text, a part at a time. For an Admin.
-func (e *Engine) ReadThere(ctx context.Context, v *Viewer, id int64, address string, part int) (*There, error) {
-	if err := OnlyAdmin(v); err != nil {
+func (e *Engine) ReadThere(ctx context.Context, v *base.Viewer, id int64, address string, part int) (*There, error) {
+	if err := base.OnlyAdmin(v); err != nil {
 		return nil, err
 	}
 	r, err := e.RunOf(ctx, id)
@@ -59,12 +61,12 @@ func (e *Engine) ReadThere(ctx context.Context, v *Viewer, id int64, address str
 		return nil, err
 	}
 	if r.Conn == 0 {
-		return nil, Refusing(400, i18n.T("rebuild.read_pull", "Only a move pulled from Salesforce, HubSpot or Zendesk can be read there: this one came from a file."))
+		return nil, base.Refusing(400, i18n.T("rebuild.read_pull", "Only a move pulled from Salesforce, HubSpot or Zendesk can be read there: this one came from a file."))
 	}
 	u, err := url.Parse(address)
 	if err != nil || u.Scheme != "" || u.Host != "" || u.RawPath != "" || u.Fragment != "" || path.Clean(u.Path) != u.Path ||
 		!slices.ContainsFunc(rebuildReads[r.Kind], func(p string) bool { return strings.HasPrefix(u.Path, p) }) {
-		return nil, Refusing(400, i18n.T("rebuild.read_where", "{system} is read here only where its automations, templates, forms and reports are: {where}.",
+		return nil, base.Refusing(400, i18n.T("rebuild.read_where", "{system} is read here only where its automations, templates, forms and reports are: {where}.",
 			"system", e.VendorName(r.Kind), "where", strings.Join(rebuildReads[r.Kind], ", ")))
 	}
 	p, err := e.Puller(ctx, r)
@@ -72,13 +74,13 @@ func (e *Engine) ReadThere(ctx context.Context, v *Viewer, id int64, address str
 		return nil, err
 	}
 	_, body, err := p.Call(ctx, http.MethodGet, u.RequestURI(), nil, "", 8<<20)
-	var wait *Wait
-	var st *Answered
+	var wait *base.Wait
+	var st *base.Answered
 	switch {
 	case errors.As(err, &wait):
-		return nil, Refusing(http.StatusTooManyRequests, i18n.T("rebuild.read_wait", "{system} asked to slow down: ask again in {seconds} seconds.", "system", p.Label, "seconds", int(wait.For.Seconds())))
+		return nil, base.Refusing(http.StatusTooManyRequests, i18n.T("rebuild.read_wait", "{system} asked to slow down: ask again in {seconds} seconds.", "system", p.Label, "seconds", int(wait.For.Seconds())))
 	case errors.As(err, &st):
-		return nil, Refusing(400, i18n.T("rebuild.read_refused", "{system} answered {code} at {path}: its plan may not have it, or the key lacks the scope it needs.",
+		return nil, base.Refusing(400, i18n.T("rebuild.read_refused", "{system} answered {code} at {path}: its plan may not have it, or the key lacks the scope it needs.",
 			"system", p.Label, "code", st.Code, "path", u.Path))
 	case err != nil:
 		return nil, err
@@ -110,8 +112,8 @@ var rebuildable = map[string]string{"flow": "flow", "sequence": "sequence", "tem
 // them. made is what was made ("flow:12"), made since the run began, or none, for a thing to make
 // by hand, its note saying why. Noted again, it takes the new; a rebuild done again finds what it
 // made, and Undo removes it. It answers the thing's place among them. For an Admin.
-func (e *Engine) KeepRebuilt(ctx context.Context, v *Viewer, id int64, a bundle.Automation, made string) (int, error) {
-	if err := OnlyAdmin(v); err != nil {
+func (e *Engine) KeepRebuilt(ctx context.Context, v *base.Viewer, id int64, a bundle.Automation, made string) (int, error) {
+	if err := base.OnlyAdmin(v); err != nil {
 		return 0, err
 	}
 	r, err := e.RunOf(ctx, id)
@@ -119,10 +121,10 @@ func (e *Engine) KeepRebuilt(ctx context.Context, v *Viewer, id int64, a bundle.
 		return 0, err
 	}
 	if r.State == "receiving" {
-		return 0, Refusing(409, i18n.T("rebuild.not_yet", "This move is still being read: rebuild once it is."))
+		return 0, base.Refusing(409, i18n.T("rebuild.not_yet", "This move is still being read: rebuild once it is."))
 	}
 	if a.Name, a.Kind = strings.TrimSpace(a.Name), strings.TrimSpace(a.Kind); a.Name == "" || a.Kind == "" {
-		return 0, Refusing(400, i18n.T("rebuild.name_kind", "Say what it was there: its name and its kind."))
+		return 0, base.Refusing(400, i18n.T("rebuild.name_kind", "Say what it was there: its name and its kind."))
 	}
 	kind, n, _ := strings.Cut(made, ":")
 	if made == "none" {
@@ -141,10 +143,10 @@ func (e *Engine) KeepRebuilt(ctx context.Context, v *Viewer, id int64, a bundle.
 			return 0, err
 		}
 		if !ok {
-			return 0, Refusing(400, i18n.T("rebuild.not_made", "There’s no {made} made here since the move began: note only what the rebuild made.", "made", made))
+			return 0, base.Refusing(400, i18n.T("rebuild.not_made", "There’s no {made} made here since the move began: note only what the rebuild made.", "made", made))
 		}
 	} else {
-		return 0, Refusing(400, i18n.T("rebuild.made_what", "Say what was made as its kind and id, like flow:12, or none for one to make by hand."))
+		return 0, base.Refusing(400, i18n.T("rebuild.made_what", "Say what was made as its kind and id, like flow:12, or none for one to make by hand."))
 	}
 	i := slices.IndexFunc(r.Manifest.Automations, func(x bundle.Automation) bool {
 		if x.ID != "" && a.ID != "" {
@@ -188,8 +190,8 @@ var unbuildOrder = []string{"flow", "sequence", "form", "rule", "sla", "macro", 
 // UndoRebuild removes what was made here for a run's automations, by an agent's rebuild or the
 // drafts, and forgets what it removed: what was switched on or used since stays, with why. A
 // saved reply is switched off, as removing one does. For an Admin.
-func (e *Engine) UndoRebuild(ctx context.Context, v *Viewer, id int64) (*Unbuilt, error) {
-	if err := OnlyAdmin(v); err != nil {
+func (e *Engine) UndoRebuild(ctx context.Context, v *base.Viewer, id int64) (*Unbuilt, error) {
+	if err := base.OnlyAdmin(v); err != nil {
 		return nil, err
 	}
 	r, err := e.RunOf(ctx, id)
@@ -227,7 +229,7 @@ func (e *Engine) UndoRebuild(ctx context.Context, v *Viewer, id int64) (*Unbuilt
 
 // unbuild removes one thing a rebuild made, unless it was switched on or used since: then it
 // answers why it stays. One already gone is done.
-func (e *Engine) unbuild(ctx context.Context, v *Viewer, kind string, id int64) (string, error) {
+func (e *Engine) unbuild(ctx context.Context, v *base.Viewer, kind string, id int64) (string, error) {
 	if still, ok := map[string]string{
 		"flow":     `SELECT CASE WHEN is_active THEN 'on' END FROM flow WHERE id = ?`,
 		"sequence": `SELECT CASE WHEN is_active THEN 'on' WHEN EXISTS (SELECT 1 FROM enrolment WHERE sequence_id = sequence.id) THEN 'used' END FROM sequence WHERE id = ?`,
@@ -266,7 +268,7 @@ func (e *Engine) unbuild(ctx context.Context, v *Viewer, kind string, id int64) 
 			return w.Exec(`DELETE FROM `+rebuildable[kind]+` WHERE id = ?`, id)
 		})
 	}
-	var said *Error
+	var said *base.Error
 	switch {
 	case errors.As(err, &said) && said.Status == 404:
 		return "", nil

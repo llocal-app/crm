@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"time"
 
+	base "github.com/llocal-app/crm/base/engine"
+
 	"llocal.app/kit"
 
 	"github.com/llocal-app/crm/engine"
@@ -60,7 +62,7 @@ type logged struct {
 	AlsoOn []int64 `json:"also_on"`
 }
 
-func (a *api) logActivity(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) logActivity(v *base.Viewer, r *http.Request) (any, error) {
 	var in logged
 	if err := sent(r, &in); err != nil {
 		return nil, err
@@ -72,7 +74,7 @@ func (a *api) logActivity(v *engine.Viewer, r *http.Request) (any, error) {
 	return a.e.LogActivity(r.Context(), v, in.Activity)
 }
 
-func (a *api) changeActivity(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) changeActivity(v *base.Viewer, r *http.Request) (any, error) {
 	var in struct {
 		Subject *string `json:"subject"`
 		Body    *string `json:"body"`
@@ -83,15 +85,15 @@ func (a *api) changeActivity(v *engine.Viewer, r *http.Request) (any, error) {
 	return nil, a.e.ChangeActivity(r.Context(), v, id(r), in.Subject, in.Body)
 }
 
-func (a *api) deleteActivity(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) deleteActivity(v *base.Viewer, r *http.Request) (any, error) {
 	return nil, a.e.DeleteActivity(r.Context(), v, id(r))
 }
 
-func (a *api) binnedActivities(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) binnedActivities(v *base.Viewer, r *http.Request) (any, error) {
 	return a.e.BinnedActivities(r.Context(), v)
 }
 
-func (a *api) restoreActivity(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) restoreActivity(v *base.Viewer, r *http.Request) (any, error) {
 	return nil, a.e.RestoreActivity(r.Context(), v, id(r))
 }
 
@@ -104,13 +106,13 @@ func several(r *http.Request, name string) []string {
 	return out
 }
 
-func (a *api) timeline(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) timeline(v *base.Viewer, r *http.Request) (any, error) {
 	in := r.URL.Query()
 	limit, _ := strconv.Atoi(in.Get("limit"))
 	return a.e.TimelineOf(r.Context(), v, r.PathValue("object"), id(r), several(r, "kind"), in.Get("after"), limit, in.Get("own") == "true")
 }
 
-func (a *api) undo(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) undo(v *base.Viewer, r *http.Request) (any, error) {
 	change, _ := strconv.ParseInt(r.PathValue("change"), 10, 64)
 	if err := a.e.Undo(r.Context(), v, r.PathValue("object"), id(r), change); err != nil {
 		return nil, err
@@ -118,7 +120,7 @@ func (a *api) undo(v *engine.Viewer, r *http.Request) (any, error) {
 	return a.e.Get(r.Context(), v, r.PathValue("object"), id(r), nil)
 }
 
-func (a *api) addTask(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) addTask(v *base.Viewer, r *http.Request) (any, error) {
 	var in map[string]any
 	if err := sent(r, &in); err != nil {
 		return nil, err
@@ -130,29 +132,29 @@ func (a *api) addTask(v *engine.Viewer, r *http.Request) (any, error) {
 	return a.e.Get(r.Context(), v, "task", made, nil)
 }
 
-func (a *api) tasks(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) tasks(v *base.Viewer, r *http.Request) (any, error) {
 	in := r.URL.Query()
 	limit, _ := strconv.Atoi(in.Get("limit"))
 	return a.e.Tasks(r.Context(), v, in.Get("view"), in.Get("whose"), in.Get("after"), limit)
 }
 
-func (a *api) completeTask(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) completeTask(v *base.Viewer, r *http.Request) (any, error) {
 	if err := a.e.CompleteTask(r.Context(), v, id(r)); err != nil {
 		return nil, err
 	}
 	return a.e.Get(r.Context(), v, "task", id(r), nil)
 }
 
-func (a *api) calendar(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) calendar(v *base.Viewer, r *http.Request) (any, error) {
 	in := r.URL.Query()
 	return a.e.Calendar(r.Context(), v, in.Get("view"), in.Get("date"), in.Get("whose"), in.Get("after"))
 }
 
-func (a *api) attendees(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) attendees(v *base.Viewer, r *http.Request) (any, error) {
 	return a.e.Attendees(r.Context(), v, id(r))
 }
 
-func (a *api) invite(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) invite(v *base.Viewer, r *http.Request) (any, error) {
 	var in struct {
 		Users  []int64 `json:"users"`
 		People []int64 `json:"people"`
@@ -166,7 +168,7 @@ func (a *api) invite(v *engine.Viewer, r *http.Request) (any, error) {
 	return a.e.Attendees(r.Context(), v, id(r))
 }
 
-func (a *api) bell(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) bell(v *base.Viewer, r *http.Request) (any, error) {
 	in := r.URL.Query()
 	before, _ := strconv.ParseInt(in.Get("before"), 10, 64)
 	limit, _ := strconv.Atoi(in.Get("limit"))
@@ -174,31 +176,31 @@ func (a *api) bell(v *engine.Viewer, r *http.Request) (any, error) {
 	return map[string]any{"notifications": notices, "unread": unread}, err
 }
 
-func (a *api) unread(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) unread(v *base.Viewer, r *http.Request) (any, error) {
 	n, err := a.e.Unread(r.Context(), v)
 	return map[string]int64{"unread": n}, err
 }
 
-func (a *api) read(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) read(v *base.Viewer, r *http.Request) (any, error) {
 	return nil, a.e.Read(r.Context(), v, id(r))
 }
 
-func (a *api) followers(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) followers(v *base.Viewer, r *http.Request) (any, error) {
 	return a.e.Followers(r.Context(), v, r.PathValue("object"), id(r))
 }
 
 // readers are the colleagues who may read a record, and to whom it may be handed: whom @
 // offers, and Change owner.
-func (a *api) readers(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) readers(v *base.Viewer, r *http.Request) (any, error) {
 	return a.e.Readers(r.Context(), v, r.PathValue("object"), id(r))
 }
 
-func (a *api) files(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) files(v *base.Viewer, r *http.Request) (any, error) {
 	return a.e.Files(r.Context(), v, r.PathValue("object"), id(r))
 }
 
 // addFile takes a file's bytes as the request's body, and what it was called as ?name=.
-func (a *api) addFile(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) addFile(v *base.Viewer, r *http.Request) (any, error) {
 	return a.e.AddFile(r.Context(), v, r.PathValue("object"), id(r), r.URL.Query().Get("name"), r.Body)
 }
 
@@ -207,14 +209,14 @@ func (a *api) addFile(v *engine.Viewer, r *http.Request) (any, error) {
 func (a *api) download(w http.ResponseWriter, r *http.Request) {
 	v, err := a.people.viewer(r)
 	if err == nil && v == nil {
-		err = &engine.Error{Status: http.StatusUnauthorized, Text: "Sign in to use the CRM."}
+		err = &base.Error{Status: http.StatusUnauthorized, Text: "Sign in to use the CRM."}
 	}
-	var f *engine.FileInfo
+	var f *base.FileInfo
 	var file *os.File
 	if err == nil {
 		f, file, err = a.e.File(r.Context(), v, id(r))
 	}
-	var refusal *engine.Error
+	var refusal *base.Error
 	switch {
 	case errors.As(err, &refusal):
 		http.Error(w, refusal.Error(), refusal.Status)
@@ -238,15 +240,15 @@ func (a *api) download(w http.ResponseWriter, r *http.Request) {
 	http.ServeContent(w, r, "", at, file)
 }
 
-func (a *api) removeFile(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) removeFile(v *base.Viewer, r *http.Request) (any, error) {
 	return nil, a.e.RemoveFile(r.Context(), v, id(r))
 }
 
-func (a *api) tags(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) tags(v *base.Viewer, r *http.Request) (any, error) {
 	return a.e.Tags(r.Context(), v, r.PathValue("object"), id(r))
 }
 
-func (a *api) tag(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) tag(v *base.Viewer, r *http.Request) (any, error) {
 	var in struct {
 		Name string `json:"name"`
 	}
@@ -259,14 +261,14 @@ func (a *api) tag(v *engine.Viewer, r *http.Request) (any, error) {
 	return a.e.Tags(r.Context(), v, r.PathValue("object"), id(r))
 }
 
-func (a *api) untag(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) untag(v *base.Viewer, r *http.Request) (any, error) {
 	if err := a.e.Untag(r.Context(), v, r.PathValue("object"), id(r), r.PathValue("name")); err != nil {
 		return nil, err
 	}
 	return a.e.Tags(r.Context(), v, r.PathValue("object"), id(r))
 }
 
-func (a *api) tagNames(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) tagNames(v *base.Viewer, r *http.Request) (any, error) {
 	return a.e.TagNames(r.Context(), v, r.URL.Query().Get("q"))
 }
 
@@ -276,9 +278,9 @@ const erased = "This removes the person, their addresses, the mail and calls the
 
 // erasing is what an Admin confirms before erasing a lead or contact they may read: who, the
 // sentence, and what would go and what would stay, counted.
-func (a *api) erasing(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) erasing(v *base.Viewer, r *http.Request) (any, error) {
 	if !v.Admin {
-		return nil, &engine.Error{Status: http.StatusForbidden, Text: "Only an Admin erases a person."}
+		return nil, &base.Error{Status: http.StatusForbidden, Text: "Only an Admin erases a person."}
 	}
 	if err := erasable(a, r); err != nil {
 		return nil, err
@@ -297,12 +299,12 @@ func (a *api) erasing(v *engine.Viewer, r *http.Request) (any, error) {
 
 func erasable(a *api, r *http.Request) error {
 	if o, err := a.e.Catalog().Object(r.PathValue("object")); err != nil || o.Name != "lead" && o.Name != "contact" {
-		return cmpErr(err, &engine.Error{Status: 400, Text: "Only a lead or a contact is erased: a person."})
+		return cmpErr(err, &base.Error{Status: 400, Text: "Only a lead or a contact is erased: a person."})
 	}
 	return nil
 }
 
-func (a *api) erase(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) erase(v *base.Viewer, r *http.Request) (any, error) {
 	if err := erasable(a, r); err != nil {
 		return nil, err
 	}
@@ -310,13 +312,13 @@ func (a *api) erase(v *engine.Viewer, r *http.Request) (any, error) {
 	return map[string]any{"done": done, "confirm": erased}, err
 }
 
-func (a *api) storage(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) storage(v *base.Viewer, r *http.Request) (any, error) {
 	return a.e.Storage(r.Context(), v)
 }
 
 // number is a colleague as the engine knows them, by their number: their roles and teams as
 // llocal last said. A mention asks whether they may read what it is on.
-func (p *people) number(ctx context.Context, id int64) (*engine.Viewer, error) {
+func (p *people) number(ctx context.Context, id int64) (*base.Viewer, error) {
 	var name, email, held string
 	var owner bool
 	if err := p.db.QueryRowContext(ctx, `SELECT name, email, is_owner, (SELECT json_group_array(role) FROM _user_role WHERE user_id = _user.id) FROM _user WHERE id = ?`, id).

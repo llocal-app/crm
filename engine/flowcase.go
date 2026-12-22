@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"slices"
 
+	base "github.com/llocal-app/crm/base/engine"
+
 	"github.com/llocal-app/crm/base/i18n"
 )
 
@@ -23,54 +25,54 @@ type ResponseTime struct {
 }
 
 func (e *Engine) caseFlows() {
-	e.Step("skills", StepKind{Own: func() any { return new(SkillsStep) }, Check: checkSkills, Do: doSkills})
-	var was *StepKind
-	was = e.Step("assign", StepKind{Own: func() any { return new(AssignStep) },
-		Check: func(k *Checking) {
+	e.Step("skills", base.StepKind{Own: func() any { return new(SkillsStep) }, Check: checkSkills, Do: e.doSkills})
+	var was *base.StepKind
+	was = e.Step("assign", base.StepKind{Own: func() any { return new(AssignStep) },
+		Check: func(k *base.Checking) {
 			was.Check(k)
 			if how := k.Step().Own.(*AssignStep).How; how != "" && how != "turn" && k.Object() != nil && (how != "fewest" || k.Step().Round == 0 || k.Object().Name != "case") {
-				k.Bad("how", Refusing(400, i18n.T("routing.fewest_cases", "Fewest open gives out cases among a team’s members: pick a team, in turn.")))
+				k.Bad("how", base.Refusing(400, i18n.T("routing.fewest_cases", "Fewest open gives out cases among a team’s members: pick a team, in turn.")))
 			}
 		},
-		Do: func(d *Doing) error {
+		Do: func(d *base.Doing) error {
 			if d.Step().Round != 0 && d.Object().Name == "case" {
 				return e.route(d, d.Step().Own.(*AssignStep).How)
 			}
 			return was.Do(d)
 		}})
-	e.Trigger("mail_on_case", Trigger{Check: func(k *Checking) {
-		k.Bad("trigger", Refuse(400, "Mail arriving on a case starts flows once a support mailbox is connected."))
+	e.Trigger("mail_on_case", base.Trigger{Check: func(k *base.Checking) {
+		k.Bad("trigger", base.Refuse(400, "Mail arriving on a case starts flows once a support mailbox is connected."))
 	}})
-	e.Trigger("response_time", Trigger{Own: func() any { return new(ResponseTime) }, Check: func(k *Checking) {
+	e.Trigger("response_time", base.Trigger{Own: func() any { return new(ResponseTime) }, Check: func(k *base.Checking) {
 		if k.Object().Name != "case" {
-			k.Bad("object", Refusing(400, i18n.T("flow.promise_cases", "A promise is a case’s: start the flow on cases.")))
+			k.Bad("object", base.Refusing(400, i18n.T("flow.promise_cases", "A promise is a case’s: start the flow on cases.")))
 		}
 		if d := k.Start().(*ResponseTime); d.Metric != "" && !slices.Contains([]string{"first_reply", "next_reply", "resolution"}, d.Metric) {
-			k.Bad("trigger_detail.metric", Refusing(400, i18n.T("flow.metric", "A promise is the first reply, the next reply or the resolution.")))
+			k.Bad("trigger_detail.metric", base.Refusing(400, i18n.T("flow.metric", "A promise is the first reply, the next reply or the resolution.")))
 		}
 	}})
 }
 
-func checkSkills(k *Checking) {
+func checkSkills(k *base.Checking) {
 	if !k.About() {
 		return
 	}
 	if k.Object().Name != "case" {
-		k.Bad("", Refusing(400, i18n.T("routing.skills_cases", "Skills are what a case needs: start the flow on cases.")))
+		k.Bad("", base.Refusing(400, i18n.T("routing.skills_cases", "Skills are what a case needs: start the flow on cases.")))
 	}
 	skills := k.Step().Own.(*SkillsStep).Skills
 	if len(skills) == 0 || len(skills) > 20 {
-		k.Bad("skills", Refusing(400, i18n.T("routing.step_skills", "Pick from 1 to 20 skills.")))
+		k.Bad("skills", base.Refusing(400, i18n.T("routing.step_skills", "Pick from 1 to 20 skills.")))
 	}
 	for _, s := range skills {
 		if !k.Exists(`SELECT 1 FROM skill WHERE id = ? AND is_active = 1`, s) {
-			k.Bad("skills", Refusing(400, i18n.T("routing.skill_gone", "One of those skills isn’t in use any more. Pick again.")))
+			k.Bad("skills", base.Refusing(400, i18n.T("routing.skill_gone", "One of those skills isn’t in use any more. Pick again.")))
 			break
 		}
 	}
 }
 
-func doSkills(d *Doing) error {
+func (e *Engine) doSkills(d *base.Doing) error {
 	skills := d.Step().Own.(*SkillsStep).Skills
 	names, err := skillNames(d, skills)
 	if err != nil {
@@ -80,12 +82,12 @@ func doSkills(d *Doing) error {
 	if d.Dry {
 		return nil
 	}
-	return d.W.setSkills(d.Record(), skills, false)
+	return e.with(d.W).setSkills(d.Record(), skills, false)
 }
 
 // route gives a case out among a team's members as routing does, in turn or to whoever has
 // fewest open, of those who can take it now; or leaves it waiting with the team, saying for what.
-func (e *Engine) route(d *Doing, how string) error {
+func (e *Engine) route(d *base.Doing, how string) error {
 	t := turn{flow: d.Flow()}
 	var who int64
 	var why *lack
@@ -96,7 +98,7 @@ func (e *Engine) route(d *Doing, how string) error {
 			who, why, err = e.pick(d.Ctx, d.Q, d.C, d.Record(), d.Step().Round, how, last)
 		}
 	} else {
-		who, why, err = d.W.give(d.Record(), d.Step().Round, how, t)
+		who, why, err = e.with(d.W).give(d.Record(), d.Step().Round, how, t)
 	}
 	if err != nil {
 		return err
@@ -120,25 +122,25 @@ func (e *Engine) route(d *Doing, how string) error {
 }
 
 // skillNames are skills by name, as a sentence lists them.
-func skillNames(d *Doing, skills []int64) (string, error) {
+func skillNames(d *base.Doing, skills []int64) (string, error) {
 	var names []string
-	err := Each(d.Ctx, d.Q, `SELECT name FROM skill WHERE id IN (`+Ints(append([]int64{0}, skills...))+`) ORDER BY position, id`, nil, func(rows *sql.Rows) error {
+	err := base.Each(d.Ctx, d.Q, `SELECT name FROM skill WHERE id IN (`+base.Ints(append([]int64{0}, skills...))+`) ORDER BY position, id`, nil, func(rows *sql.Rows) error {
 		var n string
 		err := rows.Scan(&n)
 		names = append(names, n)
 		return err
 	})
-	return Listed(names), err
+	return base.Listed(names), err
 }
 
 // Submitted does what a form's submission calls for, in the transaction that keeps it: a case the
 // form left with its team is given out there, as a flow's Assign in turn does, then its flows start.
 func (e *Engine) Submitted(ctx context.Context, form, record int64) error {
-	if err := e.write(ctx, &Viewer{Admin: true, Through: "form"}, func(w *work) error {
+	if err := e.write(ctx, &base.Viewer{Admin: true, Through: "form"}, func(w *work) error {
 		var team int64
 		if err := w.Tx.QueryRowContext(w.Ctx, `SELECT f.owner_team_id FROM form f JOIN record r ON r.id = ?1 WHERE f.id = ?2 AND f.object_id = ?3 AND r.owner_id IS NULL AND r.owner_team_id = f.owner_team_id`,
 			record, form, w.C.ByName["case"].ID).Scan(&team); err != nil {
-			return Ignore(err, sql.ErrNoRows)
+			return base.Ignore(err, sql.ErrNoRows)
 		}
 		_, _, err := w.give(record, team, "turn", turn{form: form})
 		return err

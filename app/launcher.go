@@ -4,8 +4,9 @@ import (
 	"slices"
 	"strings"
 
+	base "github.com/llocal-app/crm/base/engine"
+
 	"github.com/llocal-app/crm/base/i18n"
-	"github.com/llocal-app/crm/engine"
 )
 
 // place is somewhere "Search or go to" can take a person: an object's list, an app, a page
@@ -207,7 +208,7 @@ var pageOf = map[string]string{"prospecting": "lead", "forecast": "opportunity",
 // places are the places a person may go whose name, or one of whose other names, has a word
 // that starts with what they typed: the objects they may read first, then the fixed ones.
 // Setup's pages are an Admin's.
-func places(c *engine.Catalog, typed string, admin bool, lang string) []place {
+func places(c *base.Catalog, typed string, admin bool, lang string) []place {
 	typed = strings.ToLower(strings.TrimSpace(typed))
 	found := []place{}
 	if typed == "" {

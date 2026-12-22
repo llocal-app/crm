@@ -20,6 +20,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	base "github.com/llocal-app/crm/base/engine"
 )
 
 // Slack, through the company's own app, made from the manifest the CRM writes with its own
@@ -60,7 +62,7 @@ var (
 )
 
 // errSlackGone is a token Slack no longer honours: the app was removed or the token revoked.
-var errSlackGone = Refuse(409, "Slack no longer accepts the app's token: make or reinstall the app, and paste its new token in Connections.")
+var errSlackGone = base.Refuse(409, "Slack no longer accepts the app's token: make or reinstall the app, and paste its new token in Connections.")
 
 // slackManifest is the app to make in Slack, with this CRM's own addresses.
 func (e *Engine) slackManifest() string {
@@ -102,25 +104,25 @@ func (e *Engine) slackManifest() string {
 
 // saveSlack keeps the bot token and signing secret pasted back, sealed, and the app's id if it
 // was given, for the guide's links to its pages. Test checks them.
-func (e *Engine) saveSlack(ctx context.Context, v *Viewer, a AppSpec) error {
+func (e *Engine) saveSlack(ctx context.Context, v *base.Viewer, a AppSpec) error {
 	token, secret := strings.TrimSpace(a.BotToken), strings.TrimSpace(a.SigningSecret)
-	var bad []FieldError
+	var bad []base.FieldError
 	app := ""
 	if id := strings.TrimSpace(a.ClientID); id != "" {
 		if m := slackApp.FindStringSubmatch(id); m != nil {
 			app = m[1]
 		} else {
-			bad = append(bad, FieldError{"client_id", "The App ID is on the app's Basic Information page at Slack, and starts with A; the address of any of the app's pages has it too."})
+			bad = append(bad, base.FieldError{Field: "client_id", Text: "The App ID is on the app's Basic Information page at Slack, and starts with A; the address of any of the app's pages has it too."})
 		}
 	}
 	if !slackToken.MatchString(token) {
-		bad = append(bad, FieldError{"bot_token", "The Bot User OAuth Token is on the app's Install App page, and starts xoxb-."})
+		bad = append(bad, base.FieldError{Field: "bot_token", Text: "The Bot User OAuth Token is on the app's Install App page, and starts xoxb-."})
 	}
 	if !slackSigning.MatchString(secret) {
-		bad = append(bad, FieldError{"signing_secret", "The Signing Secret is on the app's Basic Information page: 32 letters and digits."})
+		bad = append(bad, base.FieldError{Field: "signing_secret", Text: "The Signing Secret is on the app's Basic Information page: 32 letters and digits."})
 	}
 	if len(bad) > 0 {
-		return &Error{Status: 400, Fields: bad}
+		return &base.Error{Status: 400, Fields: bad}
 	}
 	raw, _ := json.Marshal(slackSecrets{secret, token})
 	sealed, err := e.Seal(raw, "integration slack")
@@ -133,7 +135,7 @@ func (e *Engine) saveSlack(ctx context.Context, v *Viewer, a AppSpec) error {
 			updated_at = excluded.updated_at`, app, sealed, w.Me(), w.Now); err != nil {
 			return err
 		}
-		w.Events = append(w.Events, Event{"connection", 0})
+		w.Events = append(w.Events, base.Event{Object: "connection", ID: 0})
 		return w.Audit("connection", "changed", "slack app", map[string]any{})
 	})
 }
@@ -144,7 +146,7 @@ func (e *Engine) slackKeys(ctx context.Context) (*slackSecrets, string, error) {
 	var team string
 	err := e.DB().QueryRowContext(ctx, `SELECT secret, tenant FROM integration WHERE kind = 'slack' AND secret IS NOT NULL`).Scan(&sealed, &team)
 	if err == sql.ErrNoRows {
-		return nil, "", Refuse(409, "Slack isn't connected: an Admin connects it in Connections.")
+		return nil, "", base.Refuse(409, "Slack isn't connected: an Admin connects it in Connections.")
 	} else if err != nil {
 		return nil, "", err
 	}
@@ -172,12 +174,12 @@ func (e *Engine) slackCall(ctx context.Context, method string, form url.Values, 
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	resp, err := e.provider("slack").Do(req)
 	if err != nil {
-		return Refuse(400, "Slack could not be reached.")
+		return base.Refuse(400, "Slack could not be reached.")
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == 429 {
 		wait, _ := strconv.Atoi(resp.Header.Get("Retry-After"))
-		return &RateLimited{time.Duration(max(wait, 1)) * time.Second}
+		return &base.RateLimited{After: time.Duration(max(wait, 1)) * time.Second}
 	}
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
@@ -188,14 +190,14 @@ func (e *Engine) slackCall(ctx context.Context, method string, form url.Values, 
 		Error string `json:"error"`
 	}
 	if json.Unmarshal(raw, &said) != nil {
-		return Refuse(400, "Slack answered %d with something that isn't its JSON.", resp.StatusCode)
+		return base.Refuse(400, "Slack answered %d with something that isn't its JSON.", resp.StatusCode)
 	}
 	if !said.OK {
 		if slices.Contains([]string{"token_revoked", "invalid_auth", "account_inactive", "not_authed", "token_expired", "no_permission", "team_access_not_granted", "missing_scope"}, said.Error) {
 			e.slackFailed(ctx, said.Error)
 			return errSlackGone
 		}
-		return Refuse(400, "Slack refused it: %s.", slackWords(said.Error))
+		return base.Refuse(400, "Slack refused it: %s.", slackWords(said.Error))
 	}
 	if out != nil {
 		if err := json.Unmarshal(raw, out); err != nil {
@@ -223,12 +225,12 @@ func (e *Engine) slackFailed(ctx context.Context, code string) {
 	e.DB().ExecContext(ctx, `UPDATE connection SET state = 'reconnect', error = ? WHERE state <> 'disconnected' AND integration_id = (SELECT id FROM integration WHERE kind = 'slack')`,
 		"Slack no longer accepts the app: "+slackWords(code)+". Reinstall it at Slack, and paste its new token in Connections.")
 	e.DB().ExecContext(ctx, `UPDATE integration SET state = 'failing' WHERE kind = 'slack'`)
-	e.Changed(Event{"connection", 0})
+	e.Changed(base.Event{Object: "connection", ID: 0})
 }
 
 // testSlack asks Slack who the token is: the workspace, kept as the connection, with the scopes
 // it was granted.
-func (e *Engine) testSlack(ctx context.Context, v *Viewer) error {
+func (e *Engine) testSlack(ctx context.Context, v *base.Viewer) error {
 	keys, _, err := e.slackKeys(ctx)
 	if err != nil {
 		return err
@@ -240,7 +242,7 @@ func (e *Engine) testSlack(ctx context.Context, v *Viewer) error {
 	req.Header.Set("Authorization", "Bearer "+keys.Bot)
 	resp, err := e.provider("slack").Do(req)
 	if err != nil {
-		return Refuse(400, "Slack could not be reached.")
+		return base.Refuse(400, "Slack could not be reached.")
 	}
 	defer resp.Body.Close()
 	var got struct {
@@ -253,7 +255,7 @@ func (e *Engine) testSlack(ctx context.Context, v *Viewer) error {
 		BotID  string `json:"bot_id"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&got); err != nil || !got.OK || got.TeamID == "" {
-		return Refuse(400, "Slack didn't take the token: %s. Paste the Bot User OAuth Token from the app's Install App page.", slackWords(cmp.Or(got.Error, "no answer")))
+		return base.Refuse(400, "Slack didn't take the token: %s. Paste the Bot User OAuth Token from the app's Install App page.", slackWords(cmp.Or(got.Error, "no answer")))
 	}
 	account := strings.TrimSuffix(strings.TrimPrefix(got.URL, "https://"), "/")
 	granted := strings.Join(strings.FieldsFunc(resp.Header.Get("X-OAuth-Scopes"), func(r rune) bool { return r == ',' || r == ' ' }), " ")
@@ -295,7 +297,7 @@ func (e *Engine) slackAppOf(ctx context.Context, token, bot string) string {
 }
 
 // connected keeps a system whose Test passed as a connection: the workspace or account it is.
-func (e *Engine) connected(ctx context.Context, v *Viewer, kind, account, tenant, as, granted string, token []byte) error {
+func (e *Engine) connected(ctx context.Context, v *base.Viewer, kind, account, tenant, as, granted string, token []byte) error {
 	return e.write(ctx, v, func(w *work) error {
 		if err := w.Exec(`UPDATE integration SET state = 'ready', tenant = ?, tested_at = ?, tested_as = ?, updated_at = ?2 WHERE kind = ?`, tenant, w.Now, as, kind); err != nil {
 			return err
@@ -320,7 +322,7 @@ func (e *Engine) connected(ctx context.Context, v *Viewer, kind, account, tenant
 				return err
 			}
 		}
-		w.Events = append(w.Events, Event{"connection", 0})
+		w.Events = append(w.Events, base.Event{Object: "connection", ID: 0})
 		return w.Audit("connection", "made", kind+" "+account, map[string]any{"granted": granted})
 	})
 }
@@ -353,14 +355,14 @@ const slackMost = 256 << 10
 func (e *Engine) Heard(ctx context.Context, header http.Header, body []byte) ([]byte, int64, error) {
 	keys, team, err := e.slackKeys(ctx)
 	if err != nil {
-		return nil, 0, Refuse(401, "This request isn't signed by the company's Slack app.")
+		return nil, 0, base.Refuse(401, "This request isn't signed by the company's Slack app.")
 	}
 	sent, err := strconv.ParseInt(header.Get("X-Slack-Request-Timestamp"), 10, 64)
 	if err != nil || len(body) > slackMost {
-		return nil, 0, Refuse(401, "This request isn't signed by the company's Slack app.")
+		return nil, 0, base.Refuse(401, "This request isn't signed by the company's Slack app.")
 	}
 	if age := e.Now().Sub(time.Unix(sent, 0)); age > 5*time.Minute || age < -5*time.Minute {
-		return nil, 0, Refuse(401, "This request is more than five minutes old.")
+		return nil, 0, base.Refuse(401, "This request is more than five minutes old.")
 	}
 	mac := hmac.New(sha256.New, []byte(keys.Signing))
 	fmt.Fprintf(mac, "v0:%d:", sent)
@@ -368,17 +370,17 @@ func (e *Engine) Heard(ctx context.Context, header http.Header, body []byte) ([]
 	want := "v0=" + hex.EncodeToString(mac.Sum(nil))
 	signature := header.Get("X-Slack-Signature")
 	if !hmac.Equal([]byte(signature), []byte(want)) {
-		return nil, 0, Refuse(401, "This request isn't signed by the company's Slack app.")
+		return nil, 0, base.Refuse(401, "This request isn't signed by the company's Slack app.")
 	}
 	in, answer, err := readSlack(header.Get("Content-Type"), body)
 	if err != nil || answer != nil {
 		return answer, 0, err
 	}
 	if team != "" && in.Team != team {
-		return nil, 0, Refuse(403, "This request is from another Slack workspace.")
+		return nil, 0, base.Refuse(403, "This request is from another Slack workspace.")
 	}
 	if in.Reply != "" && !strings.HasPrefix(in.Reply, "https://hooks.slack.com/") {
-		return nil, 0, Refuse(400, "That isn't a reply address of Slack's.")
+		return nil, 0, base.Refuse(400, "That isn't a reply address of Slack's.")
 	}
 	switch in.Kind {
 	case "heard":
@@ -395,7 +397,7 @@ func (e *Engine) Heard(ctx context.Context, header http.Header, body []byte) ([]
 	var job int64
 	now := e.Now()
 	err = e.write(ctx, nil, func(w *work) error {
-		if err := w.Exec(`DELETE FROM chat_seen WHERE seen_at < ?`, now.Add(-10*time.Minute).UTC().Format(Stamp)); err != nil {
+		if err := w.Exec(`DELETE FROM chat_seen WHERE seen_at < ?`, now.Add(-10*time.Minute).UTC().Format(base.Stamp)); err != nil {
 			return err
 		}
 		res, err := w.Tx.ExecContext(w.Ctx, `INSERT INTO chat_seen (signature, seen_at) VALUES (?, ?) ON CONFLICT DO NOTHING`, signature, w.Now)
@@ -403,7 +405,7 @@ func (e *Engine) Heard(ctx context.Context, header http.Header, body []byte) ([]
 			return err
 		}
 		if n, _ := res.RowsAffected(); n == 0 {
-			return Refuse(409, "This request came before.")
+			return base.Refuse(409, "This request came before.")
 		}
 		about := "slack:" + signature[3:19]
 		if in.Kind == "unfurl" {
@@ -419,7 +421,7 @@ func (e *Engine) Heard(ctx context.Context, header http.Header, body []byte) ([]
 // readSlack reads what a signed request asks: a slash command and an interaction are forms, an
 // event is JSON. answer is what to say back at once, for Slack's check of the address.
 func readSlack(kind string, body []byte) (*slackIn, []byte, error) {
-	bad := Refuse(400, "That isn't a request Slack sends.")
+	bad := base.Refuse(400, "That isn't a request Slack sends.")
 	if strings.HasPrefix(kind, "application/json") {
 		var ev struct {
 			Type      string `json:"type"`
@@ -514,7 +516,7 @@ func readSlack(kind string, body []byte) (*slackIn, []byte, error) {
 
 // slackJob does what a request from Slack asked, as the CRM person with the Slack person's
 // email, and answers through Slack's delayed reply.
-func (e *Engine) slackJob(ctx context.Context, j *Job) error {
+func (e *Engine) slackJob(ctx context.Context, j *base.Job) error {
 	j.Done = true
 	var payload string
 	if err := e.DB().QueryRowContext(ctx, `SELECT payload FROM job WHERE id = ?`, j.ID).Scan(&payload); err != nil {
@@ -533,7 +535,7 @@ func (e *Engine) slackJob(ctx context.Context, j *Job) error {
 		return err
 	}
 	err = e.slackDo(ctx, &in)
-	var wait *RateLimited
+	var wait *base.RateLimited
 	switch {
 	case errors.As(err, &wait):
 		j.Done, j.Next = false, e.Now().Add(wait.After)
@@ -548,7 +550,7 @@ func (e *Engine) slackJob(ctx context.Context, j *Job) error {
 
 // slackAs is the CRM person a Slack person is, by the email Slack has for them: nil when the
 // CRM has nobody here with it.
-func (e *Engine) slackAs(ctx context.Context, user string) (*Viewer, error) {
+func (e *Engine) slackAs(ctx context.Context, user string) (*base.Viewer, error) {
 	var got struct {
 		User struct {
 			Deleted bool `json:"deleted"`
@@ -627,7 +629,7 @@ func (e *Engine) slackReply(ctx context.Context, address, text string, blocks []
 	switch {
 	case resp.StatusCode == 429:
 		wait, _ := strconv.Atoi(resp.Header.Get("Retry-After"))
-		return &RateLimited{time.Duration(max(wait, 1)) * time.Second}
+		return &base.RateLimited{After: time.Duration(max(wait, 1)) * time.Second}
 	case resp.StatusCode == 404 || resp.StatusCode == 410:
 		// Its half hour, or its five answers, are over: nobody is waiting any more.
 		return nil
@@ -648,7 +650,7 @@ func mrkdwn(s string) string {
 }
 
 // slackFind is /crm find: the records the person may read that match, each a link.
-func (e *Engine) slackFind(ctx context.Context, v *Viewer, in *slackIn) error {
+func (e *Engine) slackFind(ctx context.Context, v *base.Viewer, in *slackIn) error {
 	words := strings.TrimSpace(in.Text)
 	if verb, rest, _ := strings.Cut(words, " "); strings.EqualFold(verb, "find") {
 		words = strings.TrimSpace(rest)
@@ -692,7 +694,7 @@ func (e *Engine) linked(text string) [][2]string {
 
 // unfurl previews the links to records a person pasted, those they may read and no others: a
 // link to a record they may not read, or to none, is left as it is, alike.
-func (e *Engine) unfurl(ctx context.Context, v *Viewer, in *slackIn) error {
+func (e *Engine) unfurl(ctx context.Context, v *base.Viewer, in *slackIn) error {
 	unfurls := map[string]any{}
 	for _, link := range in.Links {
 		found := e.linked(link)
@@ -720,7 +722,7 @@ func must64(s string) int64 {
 
 // card is a record as a viewer may read it, in Slack's blocks: its name linking back, what it
 // is, and words given; with buttons, Take it, and Done for a task or a case.
-func (e *Engine) card(ctx context.Context, v *Viewer, object string, id int64, words string, buttons bool) ([]any, error) {
+func (e *Engine) card(ctx context.Context, v *base.Viewer, object string, id int64, words string, buttons bool) ([]any, error) {
 	o, err := e.Catalog().Object(object)
 	if err != nil {
 		return nil, err
@@ -741,7 +743,7 @@ func (e *Engine) card(ctx context.Context, v *Viewer, object string, id int64, w
 	}
 	name = cmp.Or(e.Called(v, o, name), o.Label)
 	text := fmt.Sprintf("*<%s|%s>*\n%s", e.recordLink(object, id), mrkdwn(cut(name, 200)), mrkdwn(o.Label))
-	if owner := Str(row["owner_id.name"]); owner != "" {
+	if owner := base.Str(row["owner_id.name"]); owner != "" {
 		text += " · " + mrkdwn(owner)
 	}
 	if words != "" {
@@ -761,7 +763,7 @@ func (e *Engine) card(ctx context.Context, v *Viewer, object string, id int64, w
 }
 
 // slackShortcut is Create case or Log to record, from a message.
-func (e *Engine) slackShortcut(ctx context.Context, v *Viewer, in *slackIn) error {
+func (e *Engine) slackShortcut(ctx context.Context, v *base.Viewer, in *slackIn) error {
 	text := strings.TrimSpace(in.Text)
 	if text == "" {
 		return e.slackReply(ctx, in.Reply, "That message has no words to use.", nil)
@@ -769,7 +771,7 @@ func (e *Engine) slackShortcut(ctx context.Context, v *Viewer, in *slackIn) erro
 	if in.Action == "create_case" {
 		first, _, _ := strings.Cut(text, "\n")
 		id, err := e.Create(ctx, v, "case", map[string]any{"subject": cut(first, 255), "description": cut(text, 32<<10), "origin": "Chat"})
-		var refusal *Error
+		var refusal *base.Error
 		if errors.As(err, &refusal) {
 			return e.slackReply(ctx, in.Reply, "No case was made: "+refusal.Error(), nil)
 		} else if err != nil {
@@ -796,7 +798,7 @@ func (e *Engine) slackShortcut(ctx context.Context, v *Viewer, in *slackIn) erro
 		return e.slackReply(ctx, in.Reply, "There's no such record, or it isn't yours to see.", nil)
 	}
 	_, err := e.LogActivity(ctx, v, Activity{Kind: "note", Records: records, Body: cut(text, 32<<10)})
-	var refusal *Error
+	var refusal *base.Error
 	if errors.As(err, &refusal) {
 		return e.slackReply(ctx, in.Reply, "Nothing was logged: "+refusal.Error(), nil)
 	} else if err != nil {
@@ -807,7 +809,7 @@ func (e *Engine) slackShortcut(ctx context.Context, v *Viewer, in *slackIn) erro
 
 // slackAct is a card's button: Take it makes the record the person's, Done completes a task or
 // solves a case. Each is the person's own change, refused as the CRM refuses it.
-func (e *Engine) slackAct(ctx context.Context, v *Viewer, in *slackIn) error {
+func (e *Engine) slackAct(ctx context.Context, v *base.Viewer, in *slackIn) error {
 	object, raw, _ := strings.Cut(in.Value, ":")
 	id := must64(raw)
 	const unseen = "There's no such record, or it isn't yours to see."
@@ -829,7 +831,7 @@ func (e *Engine) slackAct(ctx context.Context, v *Viewer, in *slackIn) error {
 	default:
 		return e.slackReply(ctx, in.Reply, "Only a task or a case is done from Slack.", nil)
 	}
-	var refusal *Error
+	var refusal *base.Error
 	if errors.As(err, &refusal) {
 		return e.slackReply(ctx, in.Reply, refusal.Error(), nil)
 	} else if err != nil {
@@ -848,7 +850,7 @@ func (e *Engine) slackPerson(ctx context.Context, email string) (string, error) 
 		} `json:"user"`
 	}
 	err := e.slackCall(ctx, "users.lookupByEmail", url.Values{"email": {email}}, &got)
-	var refusal *Error
+	var refusal *base.Error
 	if errors.As(err, &refusal) && strings.Contains(refusal.Text, slackWords("users_not_found")) {
 		return "", nil
 	}
@@ -857,8 +859,8 @@ func (e *Engine) slackPerson(ctx context.Context, email string) (string, error) 
 
 // SlackChannels are the channels a flow's message may go to, for an Admin picking one: the
 // public ones, and the private ones the app was invited to.
-func (e *Engine) SlackChannels(ctx context.Context, v *Viewer) ([]SlackPlace, error) {
-	if err := OnlyAdmin(v); err != nil {
+func (e *Engine) SlackChannels(ctx context.Context, v *base.Viewer) ([]SlackPlace, error) {
+	if err := base.OnlyAdmin(v); err != nil {
 		return nil, err
 	}
 	return e.slackPlaces(ctx)

@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	base "github.com/llocal-app/crm/base/engine"
+
 	"github.com/llocal-app/crm/base/bundle"
 )
 
@@ -43,19 +45,19 @@ var hsLinkNames = map[string]string{"companies": "Account", "contacts": "Contact
 
 var hsTypes = map[string]string{"string": "text", "number": "number", "date": "date", "datetime": "datetime", "bool": "checkbox", "enumeration": "picklist", "phone_number": "phone"}
 
-func (hubspot) Base(c Credentials) (string, error) {
+func (hubspot) Base(c base.Credentials) (string, error) {
 	if c.Token == "" {
-		return "", Refuse(400, "Paste the service key, or the legacy app’s access token.")
+		return "", base.Refuse(400, "Paste the service key, or the legacy app’s access token.")
 	}
 	return hubspotAPI, nil
 }
 
-func (hubspot) Authorise(_ context.Context, p *Pulling, req *http.Request) error {
+func (hubspot) Authorise(_ context.Context, p *base.Pulling, req *http.Request) error {
 	req.Header.Set("Authorization", "Bearer "+p.Credentials.Token)
 	return nil
 }
 
-func (hubspot) Who(ctx context.Context, p *Pulling) (string, string, error) {
+func (hubspot) Who(ctx context.Context, p *base.Pulling) (string, string, error) {
 	var a struct {
 		Portal json.Number `json:"portalId"`
 		Domain string      `json:"uiDomain"`
@@ -64,7 +66,7 @@ func (hubspot) Who(ctx context.Context, p *Pulling) (string, string, error) {
 		return "", "", err
 	}
 	if a.Portal == "" {
-		return "", "", Refuse(400, "HubSpot didn’t say which account this is.")
+		return "", "", base.Refuse(400, "HubSpot didn’t say which account this is.")
 	}
 	return a.Portal.String(), "portal " + a.Portal.String(), nil
 }
@@ -81,7 +83,7 @@ type hsProperty struct {
 	} `json:"options"`
 }
 
-func (h hubspot) properties(ctx context.Context, p *Pulling, object string) ([]hsProperty, error) {
+func (h hubspot) properties(ctx context.Context, p *base.Pulling, object string) ([]hsProperty, error) {
 	var props struct {
 		Results []hsProperty `json:"results"`
 	}
@@ -89,7 +91,7 @@ func (h hubspot) properties(ctx context.Context, p *Pulling, object string) ([]h
 	return props.Results, err
 }
 
-func (h hubspot) Describe(ctx context.Context, p *Pulling) error {
+func (h hubspot) Describe(ctx context.Context, p *base.Pulling) error {
 	for after := ""; ; {
 		var owners struct {
 			Results []struct {
@@ -137,7 +139,7 @@ func (h hubspot) Describe(ctx context.Context, p *Pulling) error {
 			} `json:"labels"`
 		} `json:"results"`
 	}
-	if err := Optional(p.Get(ctx, "/crm-object-schemas/"+hsVersion+"/schemas", &schemas)); err != nil {
+	if err := base.Optional(p.Get(ctx, "/crm-object-schemas/"+hsVersion+"/schemas", &schemas)); err != nil {
 		return err
 	}
 	labels, primary := map[string][2]string{}, map[string]string{}
@@ -150,8 +152,8 @@ func (h hubspot) Describe(ctx context.Context, p *Pulling) error {
 	}
 	for _, ob := range objects {
 		props, err := h.properties(ctx, p, ob.name)
-		o := bundle.Object{Name: ob.name, Label: cmp.Or(labels[ob.name][0], PlainName(Singular(ob.name))), Plural: cmp.Or(labels[ob.name][1], PlainName(ob.name)), Becomes: ob.becomes, Custom: labels[ob.name][0] != ""}
-		if Optional(err) != nil {
+		o := bundle.Object{Name: ob.name, Label: cmp.Or(labels[ob.name][0], base.PlainName(base.Singular(ob.name))), Plural: cmp.Or(labels[ob.name][1], base.PlainName(ob.name)), Becomes: ob.becomes, Custom: labels[ob.name][0] != ""}
+		if base.Optional(err) != nil {
 			return err
 		} else if err != nil {
 			// Named all the same, so what didn't come is said, and why.
@@ -213,7 +215,7 @@ func (h hubspot) Describe(ctx context.Context, p *Pulling) error {
 			if err != nil {
 				return err
 			}
-			total = Counted(n)
+			total = base.Counted(n)
 		}
 		p.Object(o)
 		p.Step(ob.name, total)
@@ -247,7 +249,7 @@ func (h hubspot) Describe(ctx context.Context, p *Pulling) error {
 				} `json:"stages"`
 			} `json:"results"`
 		}
-		if err := Optional(p.Get(ctx, "/crm/pipelines/"+hsVersion+"/"+kind, &pipes)); err != nil {
+		if err := base.Optional(p.Get(ctx, "/crm/pipelines/"+hsVersion+"/"+kind, &pipes)); err != nil {
 			return err
 		}
 		for _, pl := range pipes.Results {
@@ -262,7 +264,7 @@ func (h hubspot) Describe(ctx context.Context, p *Pulling) error {
 					case st.Meta.Closed == "true":
 						s.Category = "lost"
 					}
-					s.Probability = Counted(int64(pr*100 + 0.5))
+					s.Probability = base.Counted(int64(pr*100 + 0.5))
 				} else if st.Meta.State == "CLOSED" {
 					s.Category = "won"
 				}
@@ -277,7 +279,7 @@ func (h hubspot) Describe(ctx context.Context, p *Pulling) error {
 			Type string `json:"processingType"`
 		} `json:"lists"`
 	}
-	if _, body, err := p.Call(ctx, http.MethodPost, "/crm/lists/"+hsVersion+"/search", []byte(`{"count":500}`), "application/json", 8<<20); Optional(err) != nil {
+	if _, body, err := p.Call(ctx, http.MethodPost, "/crm/lists/"+hsVersion+"/search", []byte(`{"count":500}`), "application/json", 8<<20); base.Optional(err) != nil {
 		return err
 	} else if err == nil && p.Decode(body, &lists) == nil {
 		for _, l := range lists.Lists {
@@ -288,9 +290,9 @@ func (h hubspot) Describe(ctx context.Context, p *Pulling) error {
 }
 
 // total is how many of an object there are, or changed since, by a search of one.
-func (h hubspot) total(ctx context.Context, p *Pulling, object string) (int64, error) {
+func (h hubspot) total(ctx context.Context, p *base.Pulling, object string) (int64, error) {
 	_, body, err := p.Call(ctx, http.MethodPost, "/crm/objects/"+hsVersion+"/"+object+"/search", h.search(p, object, sinceMilli(p), "", 1), "application/json", 1<<20)
-	if Optional(err) != nil {
+	if base.Optional(err) != nil {
 		return 0, err
 	} else if err != nil {
 		return 0, nil
@@ -313,7 +315,7 @@ func hsChanged(object string) string {
 }
 
 // search asks for an object's records changed from a time (milliseconds), oldest change first.
-func (hubspot) search(p *Pulling, object string, from int64, after string, limit int) []byte {
+func (hubspot) search(p *base.Pulling, object string, from int64, after string, limit int) []byte {
 	q := map[string]any{"limit": limit, "sorts": []map[string]string{{"propertyName": hsChanged(object), "direction": "ASCENDING"}}}
 	if after != "" {
 		q["after"] = after
@@ -325,8 +327,8 @@ func (hubspot) search(p *Pulling, object string, from int64, after string, limit
 	return raw
 }
 
-func sinceMilli(p *Pulling) int64 {
-	at, _ := time.Parse(Stamp, p.Since)
+func sinceMilli(p *base.Pulling) int64 {
+	at, _ := time.Parse(base.Stamp, p.Since)
 	return at.UnixMilli()
 }
 
@@ -351,11 +353,11 @@ type hsPage struct {
 	} `json:"paging"`
 }
 
-func (h hubspot) Page(ctx context.Context, p *Pulling, object, at string) ([]bundle.Line, string, bool, error) {
+func (h hubspot) Page(ctx context.Context, p *base.Pulling, object, at string) ([]bundle.Line, string, bool, error) {
 	if object == "leads" || object == "files" || object == "deal_contacts" {
 		return nil, "", true, nil
 	}
-	so := SourceObject(p.Manifest, object)
+	so := base.SourceObject(p.Manifest, object)
 	var props []string
 	for _, f := range so.Fields {
 		if f.Type != "lookup" && !slices.Contains(hsMade, f.Name) {
@@ -401,7 +403,7 @@ func (h hubspot) Page(ctx context.Context, p *Pulling, object, at string) ([]bun
 	}
 	var last string
 	if n := len(pg.Results); n > 0 {
-		last = TextOf(pg.Results[n-1].Properties[hsChanged(object)])
+		last = base.TextOf(pg.Results[n-1].Properties[hsChanged(object)])
 	}
 	if err := h.read(ctx, p, object, props, &pg); err != nil {
 		return nil, at, false, err
@@ -427,16 +429,16 @@ func (h hubspot) Page(ctx context.Context, p *Pulling, object, at string) ([]bun
 			}
 			switch k {
 			case "hubspot_owner_id":
-				l.Owner = TextOf(v)
+				l.Owner = base.TextOf(v)
 			case "hs_object_id", "createdate", "hs_createdate", "lastmodifieddate", "hs_lastmodifieddate":
 			case "dealstage", "hs_pipeline_stage":
-				l.Fields[k] = cmp.Or(p.Keys["stage:"+TextOf(v)], TextOf(v))
+				l.Fields[k] = cmp.Or(p.Keys["stage:"+base.TextOf(v)], base.TextOf(v))
 			default:
 				l.Fields[k] = v
 				if types[k] == "picklist" || types[k] == "multi_picklist" {
-					l.Fields[k] = h.label(p, object, k, TextOf(v))
+					l.Fields[k] = h.label(p, object, k, base.TextOf(v))
 				} else if p.Keys["html:"+object+"."+k] != "" {
-					l.Fields[k] = htmlText(TextOf(v))
+					l.Fields[k] = htmlText(base.TextOf(v))
 				}
 			}
 		}
@@ -471,30 +473,30 @@ func (h hubspot) Page(ctx context.Context, p *Pulling, object, at string) ([]bun
 			}
 		}
 		if ob := hsKind(object); ob != "" {
-			raw := func(name string) string { return TextOf(r.Properties[name]) }
+			raw := func(name string) string { return base.TextOf(r.Properties[name]) }
 			l.Fields["Kind"], l.Fields["Public"] = ob, map[bool]string{true: "true", false: "false"}[ob == "email"]
 			l.Fields["Date"] = l.Fields["hs_timestamp"]
 			l.Fields["Subject"] = cmp.Or(raw("hs_email_subject"), raw("hs_call_title"), raw("hs_meeting_title"))
 			// Notes, calls and meetings are written formatted there, and a mail may be only so.
 			l.Fields["Body"] = htmlText(cmp.Or(raw("hs_note_body"), raw("hs_call_body"), raw("hs_email_text"), raw("hs_email_html"), raw("hs_meeting_body")))
-			l.Fields["Outcome"] = cmp.Or(TextOf(l.Fields["hs_call_disposition"]), TextOf(l.Fields["hs_meeting_outcome"]))
+			l.Fields["Outcome"] = cmp.Or(base.TextOf(l.Fields["hs_call_disposition"]), base.TextOf(l.Fields["hs_meeting_outcome"]))
 			dir := strings.ToUpper(cmp.Or(raw("hs_call_direction"), raw("hs_email_direction")))
 			if strings.Contains(dir, "INBOUND") || strings.HasPrefix(dir, "INCOMING") {
 				l.Fields["Direction"] = "in"
 			} else if dir != "" {
 				l.Fields["Direction"] = "out"
 			}
-			if ms := WholeNum(r.Properties["hs_call_duration"]); ms > 0 {
+			if ms := base.WholeNum(r.Properties["hs_call_duration"]); ms > 0 {
 				l.Fields["Duration"] = ms / 1000
 			}
 		}
-		if ids := TextOf(l.Fields["hs_attachment_ids"]); ids != "" {
+		if ids := base.TextOf(l.Fields["hs_attachment_ids"]); ids != "" {
 			delete(l.Fields, "hs_attachment_ids")
 			if err := h.files(ctx, p, l, ids); err != nil {
 				return nil, at, false, err
 			}
 		}
-		if object == "contacts" && h.lead(p, TextOf(r.Properties["lifecyclestage"])) {
+		if object == "contacts" && h.lead(p, base.TextOf(r.Properties["lifecyclestage"])) {
 			p.Beside("leads", l)
 			continue
 		}
@@ -518,7 +520,7 @@ func (h hubspot) Page(ctx context.Context, p *Pulling, object, at string) ([]bun
 	}
 	t, err := time.Parse(time.RFC3339, last)
 	if err != nil || t.UnixMilli() <= from {
-		return nil, at, false, Refuse(400, "HubSpot changed more than %d %s at one moment, more than its search can reach.", hsSearchMost, object)
+		return nil, at, false, base.Refuse(400, "HubSpot changed more than %d %s at one moment, more than its search can reach.", hsSearchMost, object)
 	}
 	return out, fmt.Sprintf("%d|", t.UnixMilli()), false, nil
 }
@@ -533,7 +535,7 @@ func hsKind(object string) string {
 }
 
 // lookups reads, once a slice, the names of the stages and the order of the lifecycle stages.
-func (h hubspot) lookups(ctx context.Context, p *Pulling) error {
+func (h hubspot) lookups(ctx context.Context, p *base.Pulling) error {
 	if p.Keys != nil {
 		return nil
 	}
@@ -547,7 +549,7 @@ func (h hubspot) lookups(ctx context.Context, p *Pulling) error {
 				} `json:"stages"`
 			} `json:"results"`
 		}
-		if err := Optional(p.Get(ctx, "/crm/pipelines/"+hsVersion+"/"+kind, &pipes)); err != nil {
+		if err := base.Optional(p.Get(ctx, "/crm/pipelines/"+hsVersion+"/"+kind, &pipes)); err != nil {
 			return err
 		}
 		for _, pl := range pipes.Results {
@@ -562,7 +564,7 @@ func (h hubspot) lookups(ctx context.Context, p *Pulling) error {
 			Primary string `json:"primaryDisplayProperty"`
 		} `json:"results"`
 	}
-	if err := Optional(p.Get(ctx, "/crm-object-schemas/"+hsVersion+"/schemas", &schemas)); err != nil {
+	if err := base.Optional(p.Get(ctx, "/crm-object-schemas/"+hsVersion+"/schemas", &schemas)); err != nil {
 		return err
 	}
 	for _, s := range schemas.Results {
@@ -590,11 +592,13 @@ func (h hubspot) lookups(ctx context.Context, p *Pulling) error {
 	return nil
 }
 
-func (hubspot) lead(p *Pulling, stage string) bool { return stage != "" && p.Keys["lead:"+stage] != "" }
+func (hubspot) lead(p *base.Pulling, stage string) bool {
+	return stage != "" && p.Keys["lead:"+stage] != ""
+}
 
 // person names a contact there by what it became here: "leads:<id>" for one that is a lead,
 // staged so by this pull (contacts come before what points at them) or moved so before.
-func (hubspot) person(ctx context.Context, p *Pulling, id string) (string, error) {
+func (hubspot) person(ctx context.Context, p *base.Pulling, id string) (string, error) {
 	var lead bool
 	err := p.Staged.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM import_row WHERE source_object = 'leads' AND source_id = ?)`, id).Scan(&lead)
 	if err == nil && !lead && p.Since != "" {
@@ -617,7 +621,7 @@ func prefixed(object, id string) string {
 // labels reads, once a slice, what each of an object's choices is called (a record there holds a
 // choice's own value, "COMPUTER_SOFTWARE", and people see its label, "Computer Software"), and
 // which of its properties are formatted text, which comes here as plain.
-func (h hubspot) labels(ctx context.Context, p *Pulling, object string) error {
+func (h hubspot) labels(ctx context.Context, p *base.Pulling, object string) error {
 	if p.Keys["labels:"+object] != "" {
 		return nil
 	}
@@ -638,7 +642,7 @@ func (h hubspot) labels(ctx context.Context, p *Pulling, object string) error {
 }
 
 // label is a choice's label, or each of several choices', as people see them there.
-func (hubspot) label(p *Pulling, object, property, value string) string {
+func (hubspot) label(p *base.Pulling, object, property, value string) string {
 	var out []string
 	for _, v := range strings.Split(value, ";") {
 		out = append(out, cmp.Or(p.Keys["label:"+object+"."+property+"."+v], v))
@@ -649,7 +653,7 @@ func (hubspot) label(p *Pulling, object, property, value string) string {
 // read fills a page's records with every property, asked for in a batch read's body: a list's
 // address holds only so many names (HubSpot refused 25 KB of them with 414; a large account's
 // contacts have more). A record the batch no longer finds was removed meanwhile, and is left out.
-func (hubspot) read(ctx context.Context, p *Pulling, object string, props []string, pg *hsPage) error {
+func (hubspot) read(ctx context.Context, p *base.Pulling, object string, props []string, pg *hsPage) error {
 	if len(pg.Results) == 0 {
 		return nil
 	}
@@ -678,7 +682,7 @@ func (hubspot) read(ctx context.Context, p *Pulling, object string, props []stri
 }
 
 // links fills a page's associations from the associations API, a batch for each kind linked.
-func (hubspot) links(ctx context.Context, p *Pulling, object string, pg *hsPage) error {
+func (hubspot) links(ctx context.Context, p *base.Pulling, object string, pg *hsPage) error {
 	var ids []map[string]string
 	at := map[string]int{}
 	for i, r := range pg.Results {
@@ -688,7 +692,7 @@ func (hubspot) links(ctx context.Context, p *Pulling, object string, pg *hsPage)
 	body, _ := json.Marshal(map[string]any{"inputs": ids})
 	for _, to := range hsLinks[object] {
 		_, raw, err := p.Call(ctx, http.MethodPost, "/crm/associations/"+hsVersion+"/"+object+"/"+to+"/batch/read", body, "application/json", 8<<20)
-		if err := Optional(err); err != nil {
+		if err := base.Optional(err); err != nil {
 			return err
 		} else if raw == nil {
 			continue
@@ -732,7 +736,7 @@ func (hubspot) links(ctx context.Context, p *Pulling, object string, pg *hsPage)
 }
 
 // files fetches what is attached to a note or a mail, each a file on the records it was on.
-func (hubspot) files(ctx context.Context, p *Pulling, l bundle.Line, ids string) error {
+func (hubspot) files(ctx context.Context, p *base.Pulling, l bundle.Line, ids string) error {
 	for _, id := range strings.Split(ids, ";") {
 		if id = strings.TrimSpace(id); id == "" || strings.ContainsAny(id, "/?#.") {
 			continue
@@ -742,7 +746,7 @@ func (hubspot) files(ctx context.Context, p *Pulling, l bundle.Line, ids string)
 			Extension string      `json:"extension"`
 			Size      json.Number `json:"size"`
 		}
-		if err := p.Get(ctx, "/files/v3/files/"+id, &f); Optional(err) != nil {
+		if err := p.Get(ctx, "/files/v3/files/"+id, &f); base.Optional(err) != nil {
 			return err
 		} else if err != nil {
 			continue

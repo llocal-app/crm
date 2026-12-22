@@ -3,6 +3,8 @@ package engine
 import (
 	"strings"
 
+	base "github.com/llocal-app/crm/base/engine"
+
 	"github.com/llocal-app/crm/base/i18n"
 )
 
@@ -17,7 +19,7 @@ type TellStep struct {
 }
 
 func (e *Engine) tellFlows() {
-	e.Step("tell", StepKind{Own: func() any { return new(TellStep) }, Check: checkPost, Do: doPost, Outside: func(s Step) func(*Doing) (string, error) {
+	e.Step("tell", base.StepKind{Own: func() any { return new(TellStep) }, Check: checkPost, Do: doPost, Outside: func(s base.Step) func(*base.Doing) (string, error) {
 		if s.Own.(*TellStep).where() == "" {
 			return nil
 		}
@@ -25,33 +27,35 @@ func (e *Engine) tellFlows() {
 	}})
 }
 
-func toPeople(s Step) bool { return s.User != 0 || s.Owner || s.Manager || s.Team != 0 || s.Role != "" }
+func toPeople(s base.Step) bool {
+	return s.User != 0 || s.Owner || s.Manager || s.Team != 0 || s.Role != ""
+}
 
-func checkPost(k *Checking) {
+func checkPost(k *base.Checking) {
 	s := k.Step().Own.(*TellStep)
 	switch {
 	case toPeople(*k.Step()) || k.Step().Round != 0:
 		k.Whom()
 	case s.Slack == "" && s.Teams == 0:
-		k.Bad("", Refuse(400, "Say whom, or pick a Slack or Teams channel to post to."))
+		k.Bad("", base.Refuse(400, "Say whom, or pick a Slack or Teams channel to post to."))
 	}
-	CheckTold(k)
+	base.CheckTold(k)
 	connected := k.Exists(`SELECT 1 FROM integration WHERE kind = 'slack' AND secret IS NOT NULL`)
 	if s.Slack != "" && (!slackChannel.MatchString(s.Slack) || len(s.SlackName) > 80 || !connected) {
-		k.Bad("slack", Refuse(400, "Pick a Slack channel, once Slack is connected in Connections."))
+		k.Bad("slack", base.Refuse(400, "Pick a Slack channel, once Slack is connected in Connections."))
 	}
 	if s.InSlack && (!toPeople(*k.Step()) || !connected) {
-		k.Bad("in_slack", Refuse(400, "Telling people in Slack needs Slack connected in Connections, and someone named to tell."))
+		k.Bad("in_slack", base.Refuse(400, "Telling people in Slack needs Slack connected in Connections, and someone named to tell."))
 	}
 	if _, ok := oncePer[s.OncePer]; s.OncePer != "" && (!ok || s.Slack == "" && !s.InSlack) {
-		k.Bad("once_per", Refusing(400, i18n.T("flow.once_per", "Slack is told at most once an hour, a day or a week for a record, when the step posts to Slack.")))
+		k.Bad("once_per", base.Refusing(400, i18n.T("flow.once_per", "Slack is told at most once an hour, a day or a week for a record, when the step posts to Slack.")))
 	}
 	if s.Teams != 0 && !k.Exists(`SELECT 1 FROM webhook WHERE id = ? AND kind = 'teams' AND is_active = 1`, s.Teams) {
-		k.Bad("teams", Refuse(400, "Pick a Teams channel from Connections."))
+		k.Bad("teams", base.Refuse(400, "Pick a Teams channel from Connections."))
 	}
 }
 
-func doPost(d *Doing) error {
+func doPost(d *base.Doing) error {
 	where := d.Step().Own.(*TellStep).where()
 	did, err := d.Ahead()
 	if err != nil {
@@ -72,14 +76,14 @@ func doPost(d *Doing) error {
 
 // post does what a flow's tell step sends outside, before the step's transaction: the
 // card to a Slack channel, to the people named in Slack, and to a Teams channel.
-func (e *Engine) postStep(d *Doing) (string, error) {
+func (e *Engine) postStep(d *base.Doing) (string, error) {
 	message, err := d.Message()
 	if err != nil {
 		return "", err
 	}
 	object, record, name := "", int64(0), ""
 	if o := d.Object(); o != nil && d.Row != nil {
-		object, record, name = o.Name, d.Record(), Str(d.Row["_name"])
+		object, record, name = o.Name, d.Record(), base.Str(d.Row["_name"])
 	}
 	s := d.Step().Own.(*TellStep)
 	var did []string
@@ -118,7 +122,7 @@ func (e *Engine) postStep(d *Doing) (string, error) {
 			emails = append(emails, d.Name(`SELECT email FROM _user WHERE id = ?`, p))
 		}
 		if record == 0 {
-			return "", Refuse(400, "A message in Slack to people is about a record: start the flow on one.")
+			return "", base.Refuse(400, "A message in Slack to people is about a record: start the flow on one.")
 		}
 		said, err := e.slackTell(d.Ctx, d.V, d.Flow(), s.OncePer, emails, message, object, record, name)
 		if err != nil {

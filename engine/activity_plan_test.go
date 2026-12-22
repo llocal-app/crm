@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	base "github.com/llocal-app/crm/base/engine"
 )
 
 var builders = regexp.MustCompile(`^[cp][0-9]+( |$)`)
@@ -71,10 +73,10 @@ func TestActivityPlansOnALargeFile(t *testing.T) {
 	t.Logf("seeded in %s", time.Since(began).Round(time.Millisecond))
 	c := e.Catalog()
 	at(e, "2026-12-05T12:00:00Z")
-	manager := &Viewer{ID: 2, Roles: []string{"manager"}, Teams: []int64{1, 3}, Mates: []int64{7, 12, 17, 22, 27}}
-	rep := &Viewer{ID: 3, Roles: []string{"sales"}, Teams: []int64{2}}
+	manager := &base.Viewer{ID: 2, Roles: []string{"manager"}, Teams: []int64{1, 3}, Mates: []int64{7, 12, 17, 22, 27}}
+	rep := &base.Viewer{ID: 3, Roles: []string{"sales"}, Teams: []int64{2}}
 	everyKind := func(string) bool { return true }
-	past := func(v *Viewer, object string, id int64, later bool, own ...bool) func() (string, []any) {
+	past := func(v *base.Viewer, object string, id int64, later bool, own ...bool) func() (string, []any) {
 		return func() (string, []any) {
 			var cursor []any
 			if later {
@@ -86,19 +88,19 @@ func TestActivityPlansOnALargeFile(t *testing.T) {
 			return e.PastSQL(c, v, c.ByName[object], id, everyKind, cursor, 50, len(own) > 0)
 		}
 	}
-	list := func(v *Viewer, q Query) func() (string, []any) {
+	list := func(v *base.Viewer, q base.Query) func() (string, []any) {
 		return func() (string, []any) {
 			l, err := e.ListSQL(c, v, q)
 			ok(t, err)
 			return l.SQL, l.Args
 		}
 	}
-	tasks := func(v *Viewer, view, whose string) func() (string, []any) {
+	tasks := func(v *base.Viewer, view, whose string) func() (string, []any) {
 		q, err := e.tasksQuery(ctx, v, view, whose)
 		ok(t, err)
 		return list(v, q)
 	}
-	calendar := func(v *Viewer, view, whose string) func() (string, []any) {
+	calendar := func(v *base.Viewer, view, whose string) func() (string, []any) {
 		q, _, err := e.calendarQuery(ctx, v, view, "2026-02-14", whose)
 		ok(t, err)
 		return list(v, q)
@@ -138,14 +140,14 @@ func TestActivityPlansOnALargeFile(t *testing.T) {
 		{"my week", calendar(rep, "week", "mine"), "record_owner", fast},
 		{"my team's month", calendar(manager, "month", "team"), "record_owner", fast},
 		{"the bell", func() (string, []any) {
-			return e.BellPageSQL(&Viewer{ID: 7}, e.BellLines(c, &Viewer{ID: 7}), 1<<62, 50)
+			return e.BellPageSQL(&base.Viewer{ID: 7}, e.BellLines(c, &base.Viewer{ID: 7}), 1<<62, 50)
 		}, "notification_user", fast},
 		{"the bell's count", func() (string, []any) {
-			return e.BellSQL(&Viewer{ID: 7}, "count(*)", "notification", " AND n.read_at IS NULL")
+			return e.BellSQL(&base.Viewer{ID: 7}, "count(*)", "notification", " AND n.read_at IS NULL")
 		}, "notification_unread", fast},
-		{"a record's followers", func() (string, []any) { return FollowersSQL, []any{140001} }, "", fast},
-		{"a record's files", func() (string, []any) { return FilesSQL, []any{1005} }, "file_record", fast},
-		{"a list by a tag", list(manager, Query{Object: "account", Tag: "tag 7"}), "record_tag_tag", fast},
+		{"a record's followers", func() (string, []any) { return base.FollowersSQL, []any{140001} }, "", fast},
+		{"a record's files", func() (string, []any) { return base.FilesSQL, []any{1005} }, "file_record", fast},
+		{"a list by a tag", list(manager, base.Query{Object: "account", Tag: "tag 7"}), "record_tag_tag", fast},
 		{"what came due", func() (string, []any) {
 			return dueSQL, []any{"2026-12-05T11:55:00Z", "2026-12-05T12:00:00Z", "2026-12-04", "2026-12-06"}
 		}, "task_reminder, task_due", fast},

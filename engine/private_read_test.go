@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	base "github.com/llocal-app/crm/base/engine"
 )
 
 // A meeting marked private is its owner's: anyone else learns only that the time is taken, on
@@ -32,15 +34,15 @@ func TestWhatIsPrivateStaysItsOwners(t *testing.T) {
 		t.Fatalf("Ben's own timeline lacks his private thread or meeting: the test proves nothing: %s", text)
 	}
 
-	asRole := &Viewer{ID: ben.ID, Name: ben.Name, Roles: []string{"sales"}, Teams: ben.Teams, AsRole: true}
-	for _, v := range []*Viewer{cy, asRole} {
+	asRole := &base.Viewer{ID: ben.ID, Name: ben.Name, Roles: []string{"sales"}, Teams: ben.Teams, AsRole: true}
+	for _, v := range []*base.Viewer{cy, asRole} {
 		if _, err := e.Get(ctx, v, "event", dentist, nil); err == nil {
 			t.Errorf("%s reads Ben's private meeting by its id", v.Name)
 		}
 		if err := e.Update(ctx, v, "event", dentist, map[string]any{"subject": "Mine now"}, nil); err == nil {
 			t.Errorf("%s changed Ben's private meeting", v.Name)
 		}
-		found := must(e.List(ctx, v, Query{Object: "event", Fields: []string{"subject", "location"}}))(t)
+		found := must(e.List(ctx, v, base.Query{Object: "event", Fields: []string{"subject", "location"}}))(t)
 		hits := must(e.Find(ctx, v, "Dentistmark", "", false, 20))(t)
 		raw, _ := json.Marshal([]any{found, hits, timeline(t, e, v, acme), timeline(t, e, v, dana)})
 		if text := string(raw); strings.Contains(text, "Dentistmark") || strings.Contains(text, "Main St") || strings.Contains(text, "Privatemark") || !strings.Contains(text, "Open meeting") {
@@ -48,7 +50,7 @@ func TestWhatIsPrivateStaysItsOwners(t *testing.T) {
 		}
 	}
 	// On the calendar the time is taken, and nothing more.
-	for _, v := range []*Viewer{ben, asRole} {
+	for _, v := range []*base.Viewer{ben, asRole} {
 		cal := must(e.Calendar(ctx, v, "week", day, "mine", ""))(t)
 		raw, _ := json.Marshal(cal.Records)
 		if text := string(raw); strings.Contains(text, "Dentistmark") != (v == ben) || !strings.Contains(text, "Busy") && v != ben {
@@ -57,7 +59,7 @@ func TestWhatIsPrivateStaysItsOwners(t *testing.T) {
 	}
 }
 
-func timeline(t *testing.T, e *Engine, v *Viewer, id int64) string {
+func timeline(t *testing.T, e *Engine, v *base.Viewer, id int64) string {
 	t.Helper()
 	got, err := e.Timeline(ctx, v, e.objectOf(ctx, id), id, nil, "", 50)
 	if err != nil {

@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	base "github.com/llocal-app/crm/base/engine"
 )
 
 // Ways a person might be given what is not theirs, each closed.
@@ -22,7 +24,7 @@ func TestAPagesCursorCarriesNoHiddenName(t *testing.T) {
 		must(e.Create(ctx, ana, "account", map[string]any{"name": name}))(t)
 	}
 	ok(t, e.SetFieldAccess(ctx, ana, "account", "name", map[string]string{"viewer": "hidden"}))
-	page := must(e.List(ctx, viewerVic, Query{Object: "account", Fields: []string{"id"}, Limit: 1}))(t)
+	page := must(e.List(ctx, viewerVic, base.Query{Object: "account", Fields: []string{"id"}, Limit: 1}))(t)
 	raw, _ := base64.RawURLEncoding.DecodeString(page.Next)
 	if strings.Contains(string(raw), "Zebra") {
 		t.Errorf("the cursor gives Vic a name hidden from him: %s", raw)
@@ -37,7 +39,7 @@ func TestALookupsHiddenNameIsBlank(t *testing.T) {
 	acme := must(e.Create(ctx, ana, "account", map[string]any{"name": "Zebra Holdings"}))(t)
 	must(e.Create(ctx, ana, "contact", map[string]any{"last_name": "Reyes", "account_id": acme}))(t)
 	ok(t, e.SetFieldAccess(ctx, ana, "account", "name", map[string]string{"viewer": "hidden"}))
-	page, err := e.List(ctx, viewerVic, Query{Object: "contact", Fields: []string{"last_name", "account_id"}})
+	page, err := e.List(ctx, viewerVic, base.Query{Object: "contact", Fields: []string{"last_name", "account_id"}})
 	if err != nil {
 		t.Fatalf("contacts, to someone who may not see an account's name: %v", err)
 	}
@@ -51,9 +53,9 @@ func TestALookupsHiddenNameIsBlank(t *testing.T) {
 func TestARuleIsNotWorkedOutOverARecordTheyMayNotRead(t *testing.T) {
 	e := start(t)
 	cast(t, e)
-	must(e.MakeObject(ctx, ana, ObjectSpec{Label: "Plan"}))(t)
-	must(e.MakeField(ctx, ana, FieldSpec{Object: "plan__c", Label: "Deal", Type: "lookup", Lookup: "opportunity"}))(t)
-	must(e.SaveRule(ctx, ana, "plan__c", Rule{Name: "Small deals", Criteria: "Deal__r.Amount > 1000000", Message: "Plans are for small deals.", Active: true}))(t)
+	must(e.MakeObject(ctx, ana, base.ObjectSpec{Label: "Plan"}))(t)
+	must(e.MakeField(ctx, ana, base.FieldSpec{Object: "plan__c", Label: "Deal", Type: "lookup", Lookup: "opportunity"}))(t)
+	must(e.SaveRule(ctx, ana, "plan__c", base.Rule{Name: "Small deals", Criteria: "Deal__r.Amount > 1000000", Message: "Plans are for small deals.", Active: true}))(t)
 	big := must(e.Create(ctx, ana, "opportunity", map[string]any{"name": "Big", "close_date": "2027-01-31", "amount": 500000000, "owner_id": 3}))(t)
 	_, err := e.Create(ctx, salesBen, "plan__c", map[string]any{"name": "Probe", "deal__c": big})
 	if err == nil || strings.Contains(err.Error(), "small deals") {
@@ -65,7 +67,7 @@ func TestARuleIsNotWorkedOutOverARecordTheyMayNotRead(t *testing.T) {
 func TestAFieldNewlyHiddenIsOutOfSearchAtOnce(t *testing.T) {
 	e := start(t)
 	cast(t, e)
-	must(e.MakeField(ctx, ana, FieldSpec{Object: "account", Label: "Notes", Type: "text", Searchable: true}))(t)
+	must(e.MakeField(ctx, ana, base.FieldSpec{Object: "account", Label: "Notes", Type: "text", Searchable: true}))(t)
 	must(e.Create(ctx, ana, "account", map[string]any{"name": "Acme", "notes__c": "quagmire"}))(t)
 	if hits := must(e.Find(ctx, viewerVic, "quagmire", "", false, 20))(t); len(hits) != 1 {
 		t.Fatalf("a searchable field is not found: %v", hits)
@@ -74,7 +76,7 @@ func TestAFieldNewlyHiddenIsOutOfSearchAtOnce(t *testing.T) {
 	if hits := must(e.Find(ctx, viewerVic, "quagmire", "", false, 20))(t); len(hits) != 0 {
 		t.Errorf("a field hidden from Vic is still searched for him: %v", hits)
 	}
-	if page := must(e.List(ctx, viewerVic, Query{Object: "account", Words: "quagmire"}))(t); len(page.Records) != 0 {
+	if page := must(e.List(ctx, viewerVic, base.Query{Object: "account", Words: "quagmire"}))(t); len(page.Records) != 0 {
 		t.Errorf("a list by words finds Vic a hidden field's value: %v", page.Records)
 	}
 	for more := true; more; {
@@ -86,7 +88,7 @@ func TestAFieldNewlyHiddenIsOutOfSearchAtOnce(t *testing.T) {
 
 	// A second field hidden while the first is still being written again: the records already
 	// written lose it too.
-	must(e.MakeField(ctx, ana, FieldSpec{Object: "account", Label: "Memo", Type: "text", Searchable: true}))(t)
+	must(e.MakeField(ctx, ana, base.FieldSpec{Object: "account", Label: "Memo", Type: "text", Searchable: true}))(t)
 	ok(t, e.Update(ctx, ana, "account", must(e.Find(ctx, ana, "acme", "", false, 20))(t)[0].ID, map[string]any{"memo__c": "kerfuffle"}, nil))
 	ok(t, e.SetFieldAccess(ctx, ana, "account", "phone", map[string]string{"viewer": "read_only"}))
 	if _, err := e.DB().Exec(`UPDATE job SET progress = json_object('after', (SELECT max(id) FROM record)) WHERE kind = 'reindex'`); err != nil {
@@ -121,7 +123,7 @@ func TestAnAgentsHandOnIsMarkedInHistory(t *testing.T) {
 	e := start(t)
 	cast(t, e)
 	acme := must(e.Create(ctx, ana, "account", map[string]any{"name": "Acme", "owner_id": 3}))(t)
-	ok(t, e.HandOn(ctx, &Viewer{ID: 1, Admin: true, Through: "Claude"}, 3, 2))
+	ok(t, e.HandOn(ctx, &base.Viewer{ID: 1, Admin: true, Through: "Claude"}, 3, 2))
 	for more := true; more; {
 		more = must(e.Work(ctx))(t)
 	}
@@ -137,7 +139,7 @@ func TestAMadeUpCursorIsRefused(t *testing.T) {
 	e := start(t)
 	must(e.Create(ctx, ana, "account", map[string]any{"name": "Acme"}))(t)
 	for _, made := range []string{`[["Acme"],1]`, `[{"a":1},1]`} {
-		refused(t, second(e.List(ctx, ben, Query{Object: "account", After: base64.RawURLEncoding.EncodeToString([]byte(made))})), 400, "no longer there")
+		refused(t, second(e.List(ctx, ben, base.Query{Object: "account", After: base64.RawURLEncoding.EncodeToString([]byte(made))})), 400, "no longer there")
 	}
 }
 
@@ -146,9 +148,9 @@ func TestAMadeUpCursorIsRefused(t *testing.T) {
 func TestADependentPicklistGivesNothingHiddenAway(t *testing.T) {
 	e := start(t)
 	cast(t, e)
-	must(e.MakeField(ctx, ana, FieldSpec{Object: "account", Label: "Sector", Type: "picklist", Values: []Value{{Value: "Food", Active: true}, {Value: "Metal", Active: true}}}))(t)
-	must(e.MakeField(ctx, ana, FieldSpec{Object: "account", Label: "Niche", Type: "picklist", Controlling: "sector__c",
-		Values: []Value{{Value: "Bakery", Active: true, When: []string{"Food"}}, {Value: "Forge", Active: true, When: []string{"Metal"}}}}))(t)
+	must(e.MakeField(ctx, ana, base.FieldSpec{Object: "account", Label: "Sector", Type: "picklist", Values: []base.Value{{Value: "Food", Active: true}, {Value: "Metal", Active: true}}}))(t)
+	must(e.MakeField(ctx, ana, base.FieldSpec{Object: "account", Label: "Niche", Type: "picklist", Controlling: "sector__c",
+		Values: []base.Value{{Value: "Bakery", Active: true, When: []string{"Food"}}, {Value: "Forge", Active: true, When: []string{"Metal"}}}}))(t)
 	acme := must(e.Create(ctx, ana, "account", map[string]any{"name": "Acme", "sector__c": "Food", "niche__c": "Bakery"}))(t)
 	ok(t, e.SetFieldAccess(ctx, ana, "account", "niche__c", map[string]string{"sales": "hidden"}))
 	if err := e.Update(ctx, salesBen, "account", acme, map[string]any{"sector__c": "Metal"}, nil); err != nil {
@@ -167,7 +169,7 @@ func TestADependentPicklistGivesNothingHiddenAway(t *testing.T) {
 func TestARequiredHiddenFieldIsNoOracle(t *testing.T) {
 	e := start(t)
 	cast(t, e)
-	must(e.MakeField(ctx, ana, FieldSpec{Object: "account", Label: "Tax Id", Type: "text"}))(t)
+	must(e.MakeField(ctx, ana, base.FieldSpec{Object: "account", Label: "Tax Id", Type: "text"}))(t)
 	blank := must(e.Create(ctx, ana, "account", map[string]any{"name": "Acme"}))(t)
 	ok(t, e.ChangeField(ctx, ana, "account", "tax_id__c", map[string]any{"is_required": true}))
 	ok(t, e.SetFieldAccess(ctx, ana, "account", "tax_id__c", map[string]string{"sales": "hidden"}))
@@ -247,7 +249,7 @@ func TestNothingInternalIsWritten(t *testing.T) {
 	e.StandIn.Schedule(ana.Email, CalEvent{Subject: "Stand-up", Start: at, End: at.Add(15 * time.Minute), Organizer: ana.Email, Attendees: []string{ben.Email, "cy.marsh@gmail.com"}, Busy: true})
 	e.StandIn.Schedule(ana.Email, CalEvent{Subject: "Focus", Start: at, End: at.Add(time.Hour), Organizer: ana.Email, Busy: true})
 	work()
-	made := must(e.Create(ctx, ana, "event", map[string]any{"subject": "Review", "type": "Meeting", "start_at": at.UTC().Format(Stamp), "end_at": at.Add(time.Hour).UTC().Format(Stamp)}))(t)
+	made := must(e.Create(ctx, ana, "event", map[string]any{"subject": "Review", "type": "Meeting", "start_at": at.UTC().Format(base.Stamp), "end_at": at.Add(time.Hour).UTC().Format(base.Stamp)}))(t)
 	if _, err := e.DB().Exec(`INSERT INTO external_ref (ref, record_id, seen_at) VALUES ('zoom:meeting:85000000001', ?, ?)`, made, e.Stamp()); err != nil {
 		t.Fatal(err)
 	}

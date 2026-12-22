@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"testing"
 	"time"
+
+	base "github.com/llocal-app/crm/base/engine"
 )
 
 var denver, _ = time.LoadLocation("America/Denver")
@@ -21,7 +23,7 @@ func local(s string) time.Time {
 // Business time across nights, weekends, a holiday and a change of clocks: nine to five,
 // Monday to Friday, in Denver, with Thanksgiving off.
 func TestBusinessTime(t *testing.T) {
-	k := &OpenHours{Zone: denver, Off: [][2]string{{"2026-11-26", "2026-11-27"}}}
+	k := &base.OpenHours{Zone: denver, Off: [][2]string{{"2026-11-26", "2026-11-27"}}}
 	for d := 1; d <= 5; d++ {
 		k.Week[d] = [][2]int{{540, 1020}}
 	}
@@ -48,7 +50,7 @@ func TestBusinessTime(t *testing.T) {
 			t.Errorf("%s: %s to %s counts %s, want %d minutes", c.name, c.from, c.want, back, c.minutes)
 		}
 	}
-	var always *OpenHours
+	var always *base.OpenHours
 	if got := always.Add(local("2026-12-05 10:00"), time.Hour); !got.Equal(local("2026-12-05 11:00")) {
 		t.Errorf("a clock that counts every minute: %s", got)
 	}
@@ -94,11 +96,11 @@ func TestCaseClocks(t *testing.T) {
 			e := start(t)
 			now := local("2026-12-01 09:00")
 			e.Now = func() time.Time { return now }
-			var week []Hours
+			var week []base.Hours
 			for d := 1; d <= 5; d++ {
-				week = append(week, Hours{Weekday: d, From: 540, To: 1020})
+				week = append(week, base.Hours{Weekday: d, From: 540, To: 1020})
 			}
-			ok(t, e.SetCompany(ctx, ana, CompanySettings{Name: "Northwind", Currency: "USD", Zone: "America/Denver", Hours: week}))
+			ok(t, e.SetCompany(ctx, ana, base.CompanySettings{Name: "Northwind", Currency: "USD", Zone: "America/Denver", Hours: week}))
 			for _, p := range []SLAPolicy{
 				{Name: "Urgent", Position: 1, Criteria: `ISPICKVAL(priority, "Urgent")`, First: mins(15), Resolution: mins(120), Hours: true},
 				{Name: "Standard", Position: 2, First: mins(60), Next: mins(120), Resolution: mins(480), Hours: true},
@@ -117,7 +119,7 @@ func TestCaseClocks(t *testing.T) {
 				case "reply":
 					must(e.Submit(ctx, cy, id, Submission{Kind: "reply", Body: "Which browser are you using?"}))(t)
 				case "customer":
-					ok(t, e.write(ctx, &Viewer{Admin: true, Through: "mail"}, func(w *work) error {
+					ok(t, e.write(ctx, &base.Viewer{Admin: true, Through: "mail"}, func(w *work) error {
 						k := must(e.kase(w.Ctx, w.Tx, id))(t)
 						return w.customerWrote(k)
 					}))
@@ -179,7 +181,7 @@ func TestCaseClocks(t *testing.T) {
 				t.Errorf("the case says its first clock runs out at %q; its clocks say %q", due.String, soonest)
 			}
 			// A list draws the same clock as the case: its counted time left, against the promise's length.
-			row := must(e.List(ctx, cy, Query{Object: "case", Fields: []string{"sla_due_at"}, Filters: []Filter{{"id", "=", id}}}))(t).Records[0]
+			row := must(e.List(ctx, cy, base.Query{Object: "case", Fields: []string{"sla_due_at"}, Filters: []base.Filter{{Field: "id", Op: "=", Value: id}}}))(t).Records[0]
 			for _, k := range clocks {
 				if d, _ := k.Due.(string); d != "" && d == soonest && (row["clock_left"] != k.Left || row["clock_minutes"] != k.Target) {
 					t.Errorf("a list draws %v of %v left; the case %d of %d", row["clock_left"], row["clock_minutes"], k.Left, k.Target)
@@ -204,7 +206,7 @@ func TestABreachIsToldOnce(t *testing.T) {
 	id := must(e.Create(ctx, cy, "case", map[string]any{"subject": "Oven not heating"}))(t)
 	tick := func(at string) {
 		now = local(at)
-		ok(t, e.slaTick(ctx, &Job{Progress: map[string]int64{}}))
+		ok(t, e.slaTick(ctx, &base.Job{Progress: map[string]int64{}}))
 	}
 	told := func() map[string]int {
 		out := map[string]int{}
@@ -249,7 +251,7 @@ func TestABreachIsToldOnce(t *testing.T) {
 
 // sweepService is everything the reply box, the queue and knowledge give a viewer, for the
 // sweep: every case and article it has seen, every view of the queue.
-func sweepService(t *testing.T, e *Engine, v *Viewer, seen map[int64]bool) []any {
+func sweepService(t *testing.T, e *Engine, v *base.Viewer, seen map[int64]bool) []any {
 	t.Helper()
 	var all []any
 	c := e.Catalog()

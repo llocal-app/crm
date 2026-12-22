@@ -15,6 +15,8 @@ import (
 	"strings"
 	"time"
 
+	base "github.com/llocal-app/crm/base/engine"
+
 	"llocal.app/kit"
 	"llocal.app/kit/recipe"
 
@@ -37,7 +39,7 @@ func Run(a Assets) {
 	i18n.Lay(a.Words)
 	// A formula's SQL reading calls functions of the formula package: SQLite is given them
 	// before the kit opens the database.
-	engine.Register()
+	base.Register()
 	app := kit.New()
 	if _, err := setup(app); err != nil {
 		log.Fatal(err)

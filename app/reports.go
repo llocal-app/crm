@@ -15,9 +15,9 @@ import (
 	"strings"
 	"time"
 
-	"llocal.app/kit"
+	base "github.com/llocal-app/crm/base/engine"
 
-	"github.com/llocal-app/crm/engine"
+	"llocal.app/kit"
 )
 
 // Reports and dashboards. A report is a question kept as data (engine.Report); this file
@@ -48,22 +48,22 @@ func reportRoutes(app *kit.App, a *api) {
 
 // saved is a report as it is kept.
 type saved struct {
-	ID         int64         `json:"id"`
-	Name       string        `json:"name"`
-	Folder     string        `json:"folder"` // "": its maker's alone
-	Mine       bool          `json:"is_mine"`
-	Template   string        `json:"template,omitempty"`
-	Object     string        `json:"object"`
-	Definition engine.Report `json:"definition"`
-	MayChange  bool          `json:"may_change"`
-	UpdatedAt  string        `json:"updated_at"`
+	ID         int64       `json:"id"`
+	Name       string      `json:"name"`
+	Folder     string      `json:"folder"` // "": its maker's alone
+	Mine       bool        `json:"is_mine"`
+	Template   string      `json:"template,omitempty"`
+	Object     string      `json:"object"`
+	Definition base.Report `json:"definition"`
+	MayChange  bool        `json:"may_change"`
+	UpdatedAt  string      `json:"updated_at"`
 	user       int64
 }
 
 const reportColumns = `r.id, r.name, coalesce(f.name, ''), coalesce(r.user_id, 0), coalesce(r.template, ''), o.name, r.definition, r.updated_at
 	FROM report r JOIN _object o ON o.id = r.object_id LEFT JOIN folder f ON f.id = r.folder_id`
 
-func scanReport(v *engine.Viewer, row interface{ Scan(...any) error }) (*saved, error) {
+func scanReport(v *base.Viewer, row interface{ Scan(...any) error }) (*saved, error) {
 	var s saved
 	var definition string
 	if err := row.Scan(&s.ID, &s.Name, &s.Folder, &s.user, &s.Template, &s.Object, &definition, &s.UpdatedAt); err != nil {
@@ -75,7 +75,7 @@ func scanReport(v *engine.Viewer, row interface{ Scan(...any) error }) (*saved, 
 
 // reads answers whether the viewer may read some record of an object a report is of: a
 // report of one they may not is not offered to them.
-func (a *api) reads(v *engine.Viewer) func(object string) bool {
+func (a *api) reads(v *base.Viewer) func(object string) bool {
 	may := map[string]bool{"activity": true}
 	for _, o := range a.e.For(v).Objects {
 		may[o.Name] = true
@@ -85,7 +85,7 @@ func (a *api) reads(v *engine.Viewer) func(object string) bool {
 
 // reports are the reports the person may open: their own and those in a shared folder, of
 // objects they may read; and the folders there are.
-func (a *api) reports(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) reports(v *base.Viewer, r *http.Request) (any, error) {
 	rows, err := a.people.db.QueryContext(r.Context(), `SELECT `+reportColumns+` WHERE r.folder_id IS NOT NULL OR r.user_id = ? ORDER BY f.name IS NULL, f.name, r.name`, v.ID)
 	if err != nil {
 		return nil, err
@@ -124,7 +124,7 @@ func (a *api) folders(ctx context.Context, kind string) ([]string, error) {
 
 // reportObjects are what a report can be of beside the catalog's objects: what was said, the
 // activities, which have no list of their own and are read by the rule for talk.
-func (a *api) reportObjects(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) reportObjects(v *base.Viewer, r *http.Request) (any, error) {
 	o, err := a.e.Catalog().Object("activity")
 	if err != nil {
 		return []seen{}, nil
@@ -133,23 +133,23 @@ func (a *api) reportObjects(v *engine.Viewer, r *http.Request) (any, error) {
 }
 
 // kept is one saved report, for someone who may open it.
-func (a *api) kept(ctx context.Context, v *engine.Viewer, id int64) (*saved, error) {
+func (a *api) kept(ctx context.Context, v *base.Viewer, id int64) (*saved, error) {
 	s, err := scanReport(v, a.people.db.QueryRowContext(ctx, `SELECT `+reportColumns+` WHERE r.id = ? AND (r.folder_id IS NOT NULL OR r.user_id = ?)`, id, v.ID))
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, &engine.Error{Status: http.StatusNotFound, Text: "There's no such report, or it is someone's own."}
+		return nil, &base.Error{Status: http.StatusNotFound, Text: "There's no such report, or it is someone's own."}
 	}
 	return s, err
 }
 
-func (a *api) report(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) report(v *base.Viewer, r *http.Request) (any, error) {
 	return a.kept(r.Context(), v, id(r))
 }
 
 // asking is the report a request names: a saved one by id, or a definition sent whole; with
 // the period and whose a dashboard puts on it.
-func (a *api) asking(v *engine.Viewer, r *http.Request) (engine.Report, *saved, error) {
+func (a *api) asking(v *base.Viewer, r *http.Request) (base.Report, *saved, error) {
 	in := r.URL.Query()
-	var def engine.Report
+	var def base.Report
 	var from *saved
 	if in.Has("id") {
 		n, _ := strconv.ParseInt(in.Get("id"), 10, 64)
@@ -159,14 +159,14 @@ func (a *api) asking(v *engine.Viewer, r *http.Request) (engine.Report, *saved, 
 		}
 		def, from = s.Definition, s
 	} else if json.Unmarshal([]byte(in.Get("definition")), &def) != nil {
-		return def, nil, &engine.Error{Status: 400, Text: `Name a saved report with id, or send a definition like {"object": "opportunity", "rows": [{"field": "stage_id"}], "values": [{"fn": "sum", "field": "amount"}]}.`}
+		return def, nil, &base.Error{Status: 400, Text: `Name a saved report with id, or send a definition like {"object": "opportunity", "rows": [{"field": "stage_id"}], "values": [{"fn": "sum", "field": "amount"}]}.`}
 	}
 	if period := in.Get("period"); period != "" {
 		if _, _, ok := a.e.Catalog().Span(period, a.e.Now()); !ok {
-			return def, nil, &engine.Error{Status: 400, Text: period + " is not a period: use this_quarter, last_quarter, this_month, last_month, this_year, last_30_days or the like."}
+			return def, nil, &base.Error{Status: 400, Text: period + " is not a period: use this_quarter, last_quarter, this_month, last_month, this_year, last_30_days or the like."}
 		}
 		if on := a.dated(&def); on != "" {
-			def.Filters = append(slices.DeleteFunc(slices.Clone(def.Filters), func(f engine.Filter) bool { return f.Field == on }), engine.Filter{Field: on, Op: "=", Value: period})
+			def.Filters = append(slices.DeleteFunc(slices.Clone(def.Filters), func(f base.Filter) bool { return f.Field == on }), base.Filter{Field: on, Op: "=", Value: period})
 		}
 	}
 	var err error
@@ -177,7 +177,7 @@ func (a *api) asking(v *engine.Viewer, r *http.Request) (engine.Report, *saved, 
 
 // dated is the field a period is put on: the report's own choice, else the first day it is
 // already filtered by, else when its records were made; none where it says "-".
-func (a *api) dated(def *engine.Report) string {
+func (a *api) dated(def *base.Report) string {
 	o, err := a.e.Catalog().Object(def.Object)
 	switch {
 	case def.Date == "-" || err != nil:
@@ -198,7 +198,7 @@ func (a *api) dated(def *engine.Report) string {
 
 // whoseRecords turns all, mine, my_teams, team:<id> and user:<id> into the people and teams
 // meant. It narrows what the viewer may read and never widens it, so anyone may ask for anyone.
-func (a *api) whoseRecords(ctx context.Context, v *engine.Viewer, scope string) (*engine.Whose, error) {
+func (a *api) whoseRecords(ctx context.Context, v *base.Viewer, scope string) (*base.Whose, error) {
 	kind, of, _ := strings.Cut(scope, ":")
 	n, _ := strconv.ParseInt(of, 10, 64)
 	var teams []int64
@@ -206,17 +206,17 @@ func (a *api) whoseRecords(ctx context.Context, v *engine.Viewer, scope string) 
 	case "", "all":
 		return nil, nil
 	case "mine":
-		return &engine.Whose{Users: []int64{v.ID}}, nil
+		return &base.Whose{Users: []int64{v.ID}}, nil
 	case "user":
-		return &engine.Whose{Users: []int64{n}}, nil
+		return &base.Whose{Users: []int64{n}}, nil
 	case "my_teams":
 		teams = v.Teams
 	case "team":
 		teams = []int64{n}
 	default:
-		return nil, &engine.Error{Status: 400, Text: "Whose is all, mine, my_teams, team:<id> or user:<id>."}
+		return nil, &base.Error{Status: 400, Text: "Whose is all, mine, my_teams, team:<id> or user:<id>."}
 	}
-	w := &engine.Whose{Teams: teams}
+	w := &base.Whose{Teams: teams}
 	for _, team := range teams {
 		rows, err := a.people.db.QueryContext(ctx, `SELECT user_id FROM _user_group WHERE group_id = ?`, team)
 		if err != nil {
@@ -240,7 +240,7 @@ func (a *api) whoseRecords(ctx context.Context, v *engine.Viewer, scope string) 
 // run is a report's answer, with the report it is of when that is a saved one, the days the
 // period covers, and the target a tile is drawn against.
 type run struct {
-	*engine.Answer
+	*base.Answer
 	Report *saved `json:"report,omitempty"`
 	From   string `json:"from,omitempty"`
 	To     string `json:"to,omitempty"`
@@ -260,7 +260,7 @@ type quotaOf struct {
 // runReport answers a report for the person asking: its figures by group, as they may see
 // them. With period and whose, as a dashboard's tile; with target=quota, against what the
 // people it is of are to close in the period; with sample, of the newest records only.
-func (a *api) runReport(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) runReport(v *base.Viewer, r *http.Request) (any, error) {
 	def, from, err := a.asking(v, r)
 	if err != nil {
 		return nil, err
@@ -320,15 +320,15 @@ func (a *api) runReport(v *engine.Viewer, r *http.Request) (any, error) {
 }
 
 // reportRows is a page of the records behind a report, or with at behind one of its groups.
-func (a *api) reportRows(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) reportRows(v *base.Viewer, r *http.Request) (any, error) {
 	def, _, err := a.asking(v, r)
 	if err != nil {
 		return nil, err
 	}
 	in := r.URL.Query()
-	var at []*engine.At
+	var at []*base.At
 	if in.Has("at") && json.Unmarshal([]byte(in.Get("at")), &at) != nil {
-		return nil, &engine.Error{Status: 400, Text: `at is a value for each grouping in turn, like [{"value": "Web"}, null].`}
+		return nil, &base.Error{Status: 400, Text: `at is a value for each grouping in turn, like [{"value": "Web"}, null].`}
 	}
 	limit, _ := strconv.Atoi(in.Get("limit"))
 	return a.e.ReportRows(r.Context(), v, def, at, list(in.Get("sort")), in.Get("after"), limit)
@@ -336,17 +336,17 @@ func (a *api) reportRows(v *engine.Viewer, r *http.Request) (any, error) {
 
 // saveReport keeps a report: a new one, or with an id the maker's (or an Admin's) changes to
 // one. Its folder is a shared one by name, made if there is none, or empty for the maker alone.
-func (a *api) saveReport(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) saveReport(v *base.Viewer, r *http.Request) (any, error) {
 	var in struct {
-		Name       string        `json:"name"`
-		Folder     string        `json:"folder"`
-		Definition engine.Report `json:"definition"`
+		Name       string      `json:"name"`
+		Folder     string      `json:"folder"`
+		Definition base.Report `json:"definition"`
 	}
 	if err := sent(r, &in); err != nil {
 		return nil, err
 	}
 	if in.Name = strings.TrimSpace(in.Name); in.Name == "" || len(in.Name) > 120 {
-		return nil, &engine.Error{Status: 400, Text: "Give the report a name, of 120 letters at most.", Fields: []engine.FieldError{{Field: "name", Text: "Give the report a name, of 120 letters at most."}}}
+		return nil, &base.Error{Status: 400, Text: "Give the report a name, of 120 letters at most.", Fields: []base.FieldError{{Field: "name", Text: "Give the report a name, of 120 letters at most."}}}
 	}
 	ctx := r.Context()
 	// A report that cannot be answered is not kept: asked of the newest records, it says why.
@@ -372,7 +372,7 @@ func (a *api) saveReport(v *engine.Viewer, r *http.Request) (any, error) {
 			return nil, err
 		}
 		if !was.MayChange {
-			return nil, &engine.Error{Status: http.StatusForbidden, Text: map[bool]string{true: "A ready-made report stays as it is: save a copy of it.", false: "This report is " + a.name(ctx, was.user) + "’s to change: save a copy of it."}[was.Template != ""]}
+			return nil, &base.Error{Status: http.StatusForbidden, Text: map[bool]string{true: "A ready-made report stays as it is: save a copy of it.", false: "This report is " + a.name(ctx, was.user) + "’s to change: save a copy of it."}[was.Template != ""]}
 		}
 	}
 	err := a.e.Atomic(ctx, v, func(ctx context.Context, tx *sql.Tx) error {
@@ -412,13 +412,13 @@ func (a *api) name(ctx context.Context, user int64) string {
 	return name
 }
 
-func (a *api) deleteReport(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) deleteReport(v *base.Viewer, r *http.Request) (any, error) {
 	was, err := a.kept(r.Context(), v, id(r))
 	if err != nil {
 		return nil, err
 	}
 	if !was.MayChange {
-		return nil, &engine.Error{Status: http.StatusForbidden, Text: map[bool]string{true: "A ready-made report can't be deleted.", false: "This report is " + a.name(r.Context(), was.user) + "’s to delete."}[was.Template != ""]}
+		return nil, &base.Error{Status: http.StatusForbidden, Text: map[bool]string{true: "A ready-made report can't be deleted.", false: "This report is " + a.name(r.Context(), was.user) + "’s to delete."}[was.Template != ""]}
 	}
 	return nil, a.e.Atomic(r.Context(), v, func(ctx context.Context, tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM job WHERE kind = 'report_send' AND about IN (SELECT CAST(id AS TEXT) FROM report_schedule WHERE report_id = ?)`, was.ID); err != nil {
@@ -441,7 +441,7 @@ func formula(cell string) string {
 }
 
 // column is a column of a report as a person reads it: its label and its field.
-func (a *api) column(def *engine.Report, name string) (string, *engine.Field) {
+func (a *api) column(def *base.Report, name string) (string, *base.Field) {
 	c := a.e.Catalog()
 	o, err := c.Object(def.Object)
 	if err != nil {
@@ -472,7 +472,7 @@ func (a *api) column(def *engine.Report, name string) (string, *engine.Field) {
 
 // written is a value as a spreadsheet takes it: money in the currency's own units, a
 // picklist by its label, a record by its name, yes or no as TRUE or FALSE.
-func (a *api) written(f *engine.Field, row map[string]any, key string) string {
+func (a *api) written(f *base.Field, row map[string]any, key string) string {
 	value := row[key]
 	if name, ok := row[key+".name"].(string); ok {
 		return formula(name)
@@ -501,7 +501,7 @@ func (a *api) written(f *engine.Field, row map[string]any, key string) string {
 	return formula(fmt.Sprint(value))
 }
 
-func kindOf(f *engine.Field) string {
+func kindOf(f *base.Field) string {
 	switch {
 	case f == nil:
 		return "number"
@@ -532,9 +532,9 @@ func (a *api) figure(kind string, value any) string {
 // exportReport streams a report as CSV: its records a page at a time, or with what=figures
 // its groups and their figures. The same rows the person sees on the screen, and no others.
 func (a *api) exportReport(w http.ResponseWriter, r *http.Request) {
-	var v *engine.Viewer
+	var v *base.Viewer
 	refused := func(err error) {
-		var refusal *engine.Error
+		var refusal *base.Error
 		if errors.As(err, &refusal) {
 			http.Error(w, refusal.Error(), refusal.Status)
 		} else {
@@ -543,7 +543,7 @@ func (a *api) exportReport(w http.ResponseWriter, r *http.Request) {
 	}
 	v, err := a.people.viewer(r)
 	if err == nil && v == nil {
-		err = &engine.Error{Status: http.StatusUnauthorized, Text: "Sign in to use the CRM."}
+		err = &base.Error{Status: http.StatusUnauthorized, Text: "Sign in to use the CRM."}
 	}
 	if err != nil {
 		refused(err)
@@ -571,7 +571,7 @@ func (a *api) exportReport(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("what") == "figures" {
 		answer, err := a.e.Report(r.Context(), v, def)
 		if err == nil && len(answer.Hidden) > 0 {
-			err = &engine.Error{Status: http.StatusForbidden, Text: strings.Join(answer.Hidden, ", ") + " is hidden from you, and this report reads it."}
+			err = &base.Error{Status: http.StatusForbidden, Text: strings.Join(answer.Hidden, ", ") + " is hidden from you, and this report reads it."}
 		}
 		if err != nil {
 			refused(err)
@@ -590,15 +590,15 @@ func (a *api) exportReport(w http.ResponseWriter, r *http.Request) {
 			head = append(head, m.Label)
 		}
 		out.Write(head)
-		line := func(keys []string, cell *engine.Cell) {
+		line := func(keys []string, cell *base.Cell) {
 			row := append(slices.Clone(keys), strconv.FormatInt(cell.Count, 10))
 			for i, value := range cell.Values {
 				row = append(row, a.figure(answer.Values[i].Kind, value))
 			}
 			out.Write(row)
 		}
-		var walk func(rows []*engine.Bucket, keys []string)
-		walk = func(rows []*engine.Bucket, keys []string) {
+		var walk func(rows []*base.Bucket, keys []string)
+		walk = func(rows []*base.Bucket, keys []string) {
 			for _, b := range rows {
 				at := append(slices.Clone(keys), formula(b.Label))
 				switch {
@@ -642,7 +642,7 @@ func (a *api) exportReport(w http.ResponseWriter, r *http.Request) {
 		slices.Sort(columns)
 	}
 	out := begin()
-	fields, head := make([]*engine.Field, len(columns)), make([]string, len(columns))
+	fields, head := make([]*base.Field, len(columns)), make([]string, len(columns))
 	for i, name := range columns {
 		head[i], fields[i] = a.column(&def, name)
 	}
@@ -727,14 +727,14 @@ func (a *api) opens(ctx context.Context, user, report int64) (bool, error) {
 		return false, err
 	}
 	rep, err := a.kept(ctx, who, report)
-	if refusal := (*engine.Error)(nil); errors.As(err, &refusal) {
+	if refusal := (*base.Error)(nil); errors.As(err, &refusal) {
 		return false, nil
 	}
 	return err == nil && a.reads(who)(rep.Object), err
 }
 
 // schedule is the person's own schedule for a report, or nothing; and who it may go to.
-func (a *api) schedule(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) schedule(v *base.Viewer, r *http.Request) (any, error) {
 	if _, err := a.kept(r.Context(), v, id(r)); err != nil {
 		return nil, err
 	}
@@ -796,7 +796,7 @@ func (a *api) schedule(v *engine.Viewer, r *http.Request) (any, error) {
 
 // setSchedule sets when the person has a report sent and to whom, or with no body's "every"
 // stops it. A report that is its maker's alone goes only to its maker.
-func (a *api) setSchedule(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) setSchedule(v *base.Viewer, r *http.Request) (any, error) {
 	var in sending
 	if err := sent(r, &in); err != nil {
 		return nil, err
@@ -817,11 +817,11 @@ func (a *api) setSchedule(v *engine.Viewer, r *http.Request) (any, error) {
 	}
 	switch {
 	case !slices.Contains([]string{"day", "week", "month"}, in.Every) || in.Hour < 0 || in.Hour > 23 || in.Weekday < 0 || in.Weekday > 6:
-		return nil, &engine.Error{Status: 400, Text: "A report is sent every day, week or month, at an hour from 0 to 23, a week's on a weekday from 0 (Sunday) to 6."}
+		return nil, &base.Error{Status: 400, Text: "A report is sent every day, week or month, at an hour from 0 to 23, a week's on a weekday from 0 (Sunday) to 6."}
 	case len(in.Recipients) == 0 || len(in.Recipients) > 50:
-		return nil, &engine.Error{Status: 400, Text: "Send it to between 1 and 50 people."}
+		return nil, &base.Error{Status: 400, Text: "Send it to between 1 and 50 people."}
 	case rep.Folder == "" && !slices.Equal(in.Recipients, []int64{v.ID}):
-		return nil, &engine.Error{Status: 400, Text: "This report is yours alone, so only you could open it. Save it to a shared folder to send it to others."}
+		return nil, &base.Error{Status: 400, Text: "This report is yours alone, so only you could open it. Save it to a shared folder to send it to others."}
 	}
 	for _, u := range in.Recipients {
 		ok, err := a.opens(ctx, u, rep.ID)
@@ -829,7 +829,7 @@ func (a *api) setSchedule(v *engine.Viewer, r *http.Request) (any, error) {
 			return nil, err
 		}
 		if !ok {
-			return nil, &engine.Error{Status: 400, Text: a.name(ctx, u) + " can't open this report, so it isn't sent to them."}
+			return nil, &base.Error{Status: 400, Text: a.name(ctx, u) + " can't open this report, so it isn't sent to them."}
 		}
 	}
 	recipients, _ := json.Marshal(in.Recipients)
@@ -837,7 +837,7 @@ func (a *api) setSchedule(v *engine.Viewer, r *http.Request) (any, error) {
 		for _, u := range in.Recipients {
 			var here bool
 			if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM _user WHERE id = ? AND gone_at IS NULL)`, u).Scan(&here); err != nil || !here {
-				return cmp.Or[error](err, &engine.Error{Status: 400, Text: "One of those people is not here any more."})
+				return cmp.Or[error](err, &base.Error{Status: 400, Text: "One of those people is not here any more."})
 			}
 		}
 		var sid int64
@@ -870,7 +870,7 @@ func (a *api) setSchedule(v *engine.Viewer, r *http.Request) (any, error) {
 // sendReport is a schedule come due: each person it goes to is told in their bell, with the
 // report to open, and a mail to them waits in the outbox for a mailbox to send it. What the
 // mail says of the figures is what that person may see; each is told of one sending once.
-func (a *api) sendReport(ctx context.Context, j *engine.Job) error {
+func (a *api) sendReport(ctx context.Context, j *base.Job) error {
 	sid, _ := strconv.ParseInt(j.About, 10, 64)
 	var report, asker int64
 	var cron, recipients, name, definition string
@@ -884,7 +884,7 @@ func (a *api) sendReport(ctx context.Context, j *engine.Job) error {
 		return err
 	}
 	var to []int64
-	var def engine.Report
+	var def base.Report
 	if err := cmp.Or(json.Unmarshal([]byte(recipients), &to), json.Unmarshal([]byte(definition), &def)); err != nil {
 		j.Stop = true
 		return err
@@ -936,7 +936,7 @@ func (a *api) sendReport(ctx context.Context, j *engine.Job) error {
 		if err != nil {
 			return err
 		}
-		a.e.Changed(engine.Event{Object: "notification", ID: user})
+		a.e.Changed(base.Event{Object: "notification", ID: user})
 	}
 	j.Next = due(cron, now, a.zone())
 	return nil
@@ -969,7 +969,7 @@ type board struct {
 
 const boardColumns = `d.id, d.name, coalesce(f.name, ''), coalesce(d.user_id, 0), coalesce(d.template, '') FROM dashboard d LEFT JOIN folder f ON f.id = d.folder_id`
 
-func scanBoard(v *engine.Viewer, row interface{ Scan(...any) error }) (*board, error) {
+func scanBoard(v *base.Viewer, row interface{ Scan(...any) error }) (*board, error) {
 	var b board
 	if err := row.Scan(&b.ID, &b.Name, &b.Folder, &b.user, &b.Template); err != nil {
 		return nil, err
@@ -979,7 +979,7 @@ func scanBoard(v *engine.Viewer, row interface{ Scan(...any) error }) (*board, e
 }
 
 // dashboards are the dashboards the person may open: their own and the shared ones.
-func (a *api) dashboards(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) dashboards(v *base.Viewer, r *http.Request) (any, error) {
 	rows, err := a.people.db.QueryContext(r.Context(), `SELECT `+boardColumns+` WHERE d.folder_id IS NOT NULL OR d.user_id = ? ORDER BY d.template IS NULL, d.id`, v.ID)
 	if err != nil {
 		return nil, err
@@ -999,11 +999,11 @@ func (a *api) dashboards(v *engine.Viewer, r *http.Request) (any, error) {
 // dashboard is one dashboard with its tiles in order, each with the report it draws. A tile
 // whose report the person may not open, or is of an object they may not read, is left out:
 // its figures are asked for a tile at a time, as that person.
-func (a *api) dashboard(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) dashboard(v *base.Viewer, r *http.Request) (any, error) {
 	ctx := r.Context()
 	b, err := scanBoard(v, a.people.db.QueryRowContext(ctx, `SELECT `+boardColumns+` WHERE d.id = ? AND (d.folder_id IS NOT NULL OR d.user_id = ?)`, id(r), v.ID))
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, &engine.Error{Status: http.StatusNotFound, Text: "There's no such dashboard, or it is someone's own."}
+		return nil, &base.Error{Status: http.StatusNotFound, Text: "There's no such dashboard, or it is someone's own."}
 	}
 	if err != nil {
 		return nil, err
@@ -1031,7 +1031,7 @@ func (a *api) dashboard(v *engine.Viewer, r *http.Request) (any, error) {
 	for _, t := range tiles {
 		if t.Report, err = a.kept(ctx, v, t.ReportID); err == nil && reads(t.Report.Object) {
 			b.Tiles = append(b.Tiles, t)
-		} else if refusal := (*engine.Error)(nil); err != nil && !errors.As(err, &refusal) {
+		} else if refusal := (*base.Error)(nil); err != nil && !errors.As(err, &refusal) {
 			return nil, err
 		} else {
 			b.LeftOut++
@@ -1042,7 +1042,7 @@ func (a *api) dashboard(v *engine.Viewer, r *http.Request) (any, error) {
 
 // saveDashboard makes a dashboard, or with an id changes one that is the person's to change:
 // its name, its folder, and its tiles, the whole list in order.
-func (a *api) saveDashboard(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) saveDashboard(v *base.Viewer, r *http.Request) (any, error) {
 	var in struct {
 		Name   string  `json:"name"`
 		Folder string  `json:"folder"`
@@ -1052,10 +1052,10 @@ func (a *api) saveDashboard(v *engine.Viewer, r *http.Request) (any, error) {
 		return nil, err
 	}
 	if in.Name = strings.TrimSpace(in.Name); in.Name == "" || len(in.Name) > 120 {
-		return nil, &engine.Error{Status: 400, Text: "Give the dashboard a name, of 120 letters at most."}
+		return nil, &base.Error{Status: 400, Text: "Give the dashboard a name, of 120 letters at most."}
 	}
 	if len(in.Tiles) > 24 {
-		return nil, &engine.Error{Status: 400, Text: "A dashboard has 24 tiles at most."}
+		return nil, &base.Error{Status: 400, Text: "A dashboard has 24 tiles at most."}
 	}
 	ctx := r.Context()
 	for _, t := range in.Tiles {
@@ -1110,22 +1110,22 @@ func (a *api) saveDashboard(v *engine.Viewer, r *http.Request) (any, error) {
 	return a.dashboard(v, r)
 }
 
-func (a *api) mayChangeBoard(ctx context.Context, tx *sql.Tx, v *engine.Viewer, board int64) error {
+func (a *api) mayChangeBoard(ctx context.Context, tx *sql.Tx, v *base.Viewer, board int64) error {
 	var user sql.NullInt64
 	var shared bool
 	err := tx.QueryRowContext(ctx, `SELECT user_id, folder_id IS NOT NULL FROM dashboard WHERE id = ?`, board).Scan(&user, &shared)
 	switch {
 	case errors.Is(err, sql.ErrNoRows) || err == nil && !shared && user.Int64 != v.ID:
-		return &engine.Error{Status: http.StatusNotFound, Text: "There's no such dashboard, or it is someone's own."}
+		return &base.Error{Status: http.StatusNotFound, Text: "There's no such dashboard, or it is someone's own."}
 	case err != nil:
 		return err
 	case user.Int64 != v.ID && !v.Admin:
-		return &engine.Error{Status: http.StatusForbidden, Text: "This dashboard is its maker's or an Admin's to change: make your own from its reports."}
+		return &base.Error{Status: http.StatusForbidden, Text: "This dashboard is its maker's or an Admin's to change: make your own from its reports."}
 	}
 	return nil
 }
 
-func (a *api) deleteDashboard(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) deleteDashboard(v *base.Viewer, r *http.Request) (any, error) {
 	return nil, a.e.Atomic(r.Context(), v, func(ctx context.Context, tx *sql.Tx) error {
 		if err := a.mayChangeBoard(ctx, tx, v, id(r)); err != nil {
 			return err
@@ -1136,7 +1136,7 @@ func (a *api) deleteDashboard(v *engine.Viewer, r *http.Request) (any, error) {
 }
 
 // addTile puts a report on a dashboard, after the tiles it has.
-func (a *api) addTile(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) addTile(v *base.Viewer, r *http.Request) (any, error) {
 	var in struct {
 		Report int64 `json:"report_id"`
 	}
@@ -1152,7 +1152,7 @@ func (a *api) addTile(v *engine.Viewer, r *http.Request) (any, error) {
 		return nil, err
 	}
 	if shared && rep.Folder == "" {
-		return nil, &engine.Error{Status: 400, Text: "This report is yours alone, and the dashboard is shared: save the report to a shared folder first."}
+		return nil, &base.Error{Status: 400, Text: "This report is yours alone, and the dashboard is shared: save the report to a shared folder first."}
 	}
 	return nil, a.e.Atomic(r.Context(), v, func(ctx context.Context, tx *sql.Tx) error {
 		if err := a.mayChangeBoard(ctx, tx, v, id(r)); err != nil {

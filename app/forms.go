@@ -18,6 +18,8 @@ import (
 	"sync"
 	"time"
 
+	base "github.com/llocal-app/crm/base/engine"
+
 	"github.com/llocal-app/crm/engine"
 )
 
@@ -83,7 +85,7 @@ func (a *api) loadForms(ctx context.Context, where string, args ...any) ([]webFo
 		for _, k := range kept {
 			for _, x := range o.Fields {
 				if x.ID == k.Field {
-					f.Fields = append(f.Fields, formField{x.Name, cmpString(k.Label, engine.SentenceCase(x.Label)), k.Required})
+					f.Fields = append(f.Fields, formField{x.Name, cmpString(k.Label, base.SentenceCase(x.Label)), k.Required})
 				}
 			}
 		}
@@ -124,9 +126,9 @@ func deref64(n *int64) int64 {
 	return *n
 }
 
-func (a *api) forms(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) forms(v *base.Viewer, r *http.Request) (any, error) {
 	if !v.Admin {
-		return nil, &engine.Error{Status: http.StatusForbidden, Text: "Only an Admin changes Setup."}
+		return nil, &base.Error{Status: http.StatusForbidden, Text: "Only an Admin changes Setup."}
 	}
 	return a.loadForms(r.Context(), "1")
 }
@@ -135,23 +137,23 @@ var slugForm = regexp.MustCompile(`[^a-z0-9]+`)
 
 // saveForm makes a form, or with an id changes it: its object, the fields it asks for in
 // order, its consent line, its thanks, the campaign whoever sends it joins, and whether it is on.
-func (a *api) saveForm(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) saveForm(v *base.Viewer, r *http.Request) (any, error) {
 	var in webForm
 	if err := sent(r, &in); err != nil {
 		return nil, err
 	}
 	if !v.Admin {
-		return nil, &engine.Error{Status: http.StatusForbidden, Text: "Only an Admin changes Setup."}
+		return nil, &base.Error{Status: http.StatusForbidden, Text: "Only an Admin changes Setup."}
 	}
 	o, err := a.e.Catalog().Object(in.Object)
 	if err != nil {
 		return nil, err
 	}
 	if o.Kind != "record" {
-		return nil, &engine.Error{Status: http.StatusBadRequest, Text: o.Plural + " are not made by a form: a form makes a lead, a case, or another record of its own."}
+		return nil, &base.Error{Status: http.StatusBadRequest, Text: o.Plural + " are not made by a form: a form makes a lead, a case, or another record of its own."}
 	}
 	if strings.TrimSpace(in.Name) == "" || len(in.Fields) == 0 {
-		return nil, &engine.Error{Status: http.StatusBadRequest, Text: "A form has a name and asks for at least one field."}
+		return nil, &base.Error{Status: http.StatusBadRequest, Text: "A form has a name and asks for at least one field."}
 	}
 	type kept struct {
 		Field    int64  `json:"field"`
@@ -162,13 +164,13 @@ func (a *api) saveForm(v *engine.Viewer, r *http.Request) (any, error) {
 	for _, ff := range in.Fields {
 		f := o.Field(ff.Field)
 		if f == nil || f.Column == "" || f.ReadOnly || !slices.Contains(formFields, f.Type) || f.Name == "owner_id" {
-			return nil, &engine.Error{Status: http.StatusBadRequest, Text: fmt.Sprintf("A form can't ask for %s: it asks for fields people type or pick.", ff.Field)}
+			return nil, &base.Error{Status: http.StatusBadRequest, Text: fmt.Sprintf("A form can't ask for %s: it asks for fields people type or pick.", ff.Field)}
 		}
 		fields = append(fields, kept{f.ID, ff.Label, ff.Required || f.Required})
 	}
 	for _, f := range o.Fields {
 		if f.Required && f.Default == "" && f.Type != "checkbox" && !slices.ContainsFunc(fields, func(k kept) bool { return k.Field == f.ID }) && f.Type != "stage" {
-			return nil, &engine.Error{Status: http.StatusBadRequest, Text: fmt.Sprintf("%s need %s, so the form asks for it.", o.Plural, f.Label)}
+			return nil, &base.Error{Status: http.StatusBadRequest, Text: fmt.Sprintf("%s need %s, so the form asks for it.", o.Plural, f.Label)}
 		}
 	}
 	if in.Campaign != nil {
@@ -178,10 +180,10 @@ func (a *api) saveForm(v *engine.Viewer, r *http.Request) (any, error) {
 	}
 	switch {
 	case in.Owner != nil && in.Team != nil:
-		return nil, &engine.Error{Status: http.StatusBadRequest, Text: "What a form makes goes to a person or to a team in turn, not both."}
+		return nil, &base.Error{Status: http.StatusBadRequest, Text: "What a form makes goes to a person or to a team in turn, not both."}
 	case in.Team != nil:
 		if err := a.people.db.QueryRowContext(r.Context(), `SELECT id FROM _group WHERE id = ?`, *in.Team).Scan(new(int64)); err == sql.ErrNoRows {
-			return nil, &engine.Error{Status: http.StatusBadRequest, Text: "There's no such team to hand its records to."}
+			return nil, &base.Error{Status: http.StatusBadRequest, Text: "There's no such team to hand its records to."}
 		} else if err != nil {
 			return nil, err
 		}
@@ -190,7 +192,7 @@ func (a *api) saveForm(v *engine.Viewer, r *http.Request) (any, error) {
 		fallthrough
 	default:
 		if err := a.people.db.QueryRowContext(r.Context(), `SELECT id FROM _user WHERE id = ? AND gone_at IS NULL`, *in.Owner).Scan(new(int64)); err == sql.ErrNoRows {
-			return nil, &engine.Error{Status: http.StatusBadRequest, Text: "There's nobody here by that number to give its records to."}
+			return nil, &base.Error{Status: http.StatusBadRequest, Text: "There's nobody here by that number to give its records to."}
 		} else if err != nil {
 			return nil, err
 		}
@@ -205,9 +207,9 @@ func (a *api) saveForm(v *engine.Viewer, r *http.Request) (any, error) {
 	}
 	var saved int64
 	if err := a.people.db.QueryRowContext(r.Context(), query, args...).Scan(&saved); err == sql.ErrNoRows {
-		return nil, &engine.Error{Status: http.StatusNotFound, Text: "There's no such form."}
+		return nil, &base.Error{Status: http.StatusNotFound, Text: "There's no such form."}
 	} else if err != nil && strings.Contains(err.Error(), "UNIQUE") {
-		return nil, &engine.Error{Status: http.StatusBadRequest, Text: "Another form has the address " + slug + ": give this one another."}
+		return nil, &base.Error{Status: http.StatusBadRequest, Text: "Another form has the address " + slug + ": give this one another."}
 	} else if err != nil {
 		return nil, err
 	}
@@ -220,9 +222,9 @@ func (a *api) saveForm(v *engine.Viewer, r *http.Request) (any, error) {
 
 // removeForm switches a form off: its page is gone, and what was sent through it, the proof
 // of what each sender agreed to, is kept.
-func (a *api) removeForm(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) removeForm(v *base.Viewer, r *http.Request) (any, error) {
 	if !v.Admin {
-		return nil, &engine.Error{Status: http.StatusForbidden, Text: "Only an Admin changes Setup."}
+		return nil, &base.Error{Status: http.StatusForbidden, Text: "Only an Admin changes Setup."}
 	}
 	_, err := a.people.db.ExecContext(r.Context(), `UPDATE form SET is_active = 0 WHERE id = ?`, id(r))
 	return nil, err
@@ -344,13 +346,13 @@ func (a *api) submit(w http.ResponseWriter, r *http.Request) {
 		address, _, _ = net.SplitHostPort(r.RemoteAddr)
 	}
 	if !submissions.allow(address, time.Now()) {
-		a.refused(w, r, &engine.Error{Status: http.StatusTooManyRequests}, shown{Title: f.Name})
+		a.refused(w, r, &base.Error{Status: http.StatusTooManyRequests}, shown{Title: f.Name})
 		return
 	}
 	// A case's form takes one file with it: what fits the largest file the CRM keeps, and the words.
 	most := int64(64 << 10)
 	if f.Object == "case" {
-		most += engine.FileMost + 1<<20
+		most += base.FileMost + 1<<20
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, most)
 	if f.Object == "case" && strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
@@ -399,18 +401,18 @@ func (a *api) submit(w http.ResponseWriter, r *http.Request) {
 	if f.Consent != "" && r.PostForm.Get("consent") == "true" {
 		consent = f.Consent
 	}
-	if src := o.Field("source"); src != nil && values["source"] == nil && slices.ContainsFunc(src.Values, func(v engine.Value) bool { return v.Value == "Web" && v.Active }) {
+	if src := o.Field("source"); src != nil && values["source"] == nil && slices.ContainsFunc(src.Values, func(v base.Value) bool { return v.Value == "Web" && v.Active }) {
 		values["source"] = "Web"
 	}
-	ctx, form := r.Context(), &engine.Viewer{Admin: true, Through: "form"}
+	ctx, form := r.Context(), &base.Viewer{Admin: true, Through: "form"}
 	var matched, contact, opened int64
 	if o.Field("email") != nil && values["email"] != nil {
 		email := strings.ToLower(values["email"].(string))
-		filters := []engine.Filter{{Field: "email", Op: "=", Value: email}}
+		filters := []base.Filter{{Field: "email", Op: "=", Value: email}}
 		if o.Field("converted_at") != nil {
-			filters = append(filters, engine.Filter{Field: "converted_at", Op: "blank"})
+			filters = append(filters, base.Filter{Field: "converted_at", Op: "blank"})
 		}
-		found, err := a.e.List(ctx, form, engine.Query{Object: o.Name, Fields: []string{"id"}, Filters: filters, Sort: []string{"id"}, Limit: 1})
+		found, err := a.e.List(ctx, form, base.Query{Object: o.Name, Fields: []string{"id"}, Filters: filters, Sort: []string{"id"}, Limit: 1})
 		if err != nil {
 			failed(w, r, err, false)
 			return
@@ -419,7 +421,7 @@ func (a *api) submit(w http.ResponseWriter, r *http.Request) {
 			matched = found.Records[0]["id"].(int64)
 		}
 		if o.Field("contact_id") != nil {
-			known, err := a.e.List(ctx, form, engine.Query{Object: "contact", Fields: []string{"id"}, Filters: filters[:1], Sort: []string{"id"}, Limit: 1})
+			known, err := a.e.List(ctx, form, base.Query{Object: "contact", Fields: []string{"id"}, Filters: filters[:1], Sort: []string{"id"}, Limit: 1})
 			if err != nil {
 				failed(w, r, err, false)
 				return
@@ -460,7 +462,7 @@ func (a *api) submit(w http.ResponseWriter, r *http.Request) {
 			opened = record
 		}
 		if f.Campaign != nil {
-			var refusal *engine.Error
+			var refusal *base.Error
 			if _, err := a.e.Create(ctx, form, "campaign_member", map[string]any{"campaign_id": *f.Campaign, "person_id": record}); err != nil && !errors.As(err, &refusal) {
 				return err
 			}
@@ -472,7 +474,7 @@ func (a *api) submit(w http.ResponseWriter, r *http.Request) {
 		}
 		return a.e.Submitted(ctx, f.ID, record)
 	})
-	var refusal *engine.Error
+	var refusal *base.Error
 	switch {
 	case errors.As(err, &refusal):
 		a.render(w, r, f, answers, strings.Split(refusal.Error(), "\n"), false, http.StatusBadRequest)

@@ -17,6 +17,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	base "github.com/llocal-app/crm/base/engine"
 )
 
 // Zoom, through the company's own Server-to-Server OAuth app: an account id, a client id and a
@@ -37,25 +39,25 @@ const zoomAPI = "https://api.zoom.us/v2"
 const zoomEvery = 15 * time.Minute
 
 // errZoomGone is an app Zoom no longer accepts.
-var errZoomGone = Refuse(409, "Zoom no longer accepts the app's credentials: the app was deactivated or its secret changed. Paste them again in Connections.")
+var errZoomGone = base.Refuse(409, "Zoom no longer accepts the app's credentials: the app was deactivated or its secret changed. Paste them again in Connections.")
 
 var zoomID = regexp.MustCompile(`^[A-Za-z0-9_-]{6,64}$`)
 
 // saveZoom keeps the app's account id, client id and secret, the secret sealed.
-func (e *Engine) saveZoom(ctx context.Context, v *Viewer, a AppSpec) error {
+func (e *Engine) saveZoom(ctx context.Context, v *base.Viewer, a AppSpec) error {
 	account, client, secret := strings.TrimSpace(a.Account), strings.TrimSpace(a.ClientID), strings.TrimSpace(a.Secret)
-	var bad []FieldError
+	var bad []base.FieldError
 	if !zoomID.MatchString(account) {
-		bad = append(bad, FieldError{"account_id", "The Account ID is on the app's App Credentials page in Zoom's Marketplace."})
+		bad = append(bad, base.FieldError{Field: "account_id", Text: "The Account ID is on the app's App Credentials page in Zoom's Marketplace."})
 	}
 	if !zoomID.MatchString(client) {
-		bad = append(bad, FieldError{"client_id", "The Client ID is on the app's App Credentials page."})
+		bad = append(bad, base.FieldError{Field: "client_id", Text: "The Client ID is on the app's App Credentials page."})
 	}
 	if len(secret) < 16 || len(secret) > 128 || strings.ContainsAny(secret, " \t\r\n") {
-		bad = append(bad, FieldError{"client_secret", "The Client Secret is on the app's App Credentials page, beside the Client ID."})
+		bad = append(bad, base.FieldError{Field: "client_secret", Text: "The Client Secret is on the app's App Credentials page, beside the Client ID."})
 	}
 	if len(bad) > 0 {
-		return &Error{Status: 400, Fields: bad}
+		return &base.Error{Status: 400, Fields: bad}
 	}
 	sealed, err := e.Seal([]byte(secret), "integration zoom")
 	if err != nil {
@@ -70,7 +72,7 @@ func (e *Engine) saveZoom(ctx context.Context, v *Viewer, a AppSpec) error {
 		if err := w.Exec(`UPDATE connection SET token = NULL WHERE integration_id = (SELECT id FROM integration WHERE kind = 'zoom')`); err != nil {
 			return err
 		}
-		w.Events = append(w.Events, Event{"connection", 0})
+		w.Events = append(w.Events, base.Event{Object: "connection", ID: 0})
 		return w.Audit("connection", "changed", "zoom app", map[string]string{"account_id": account, "client_id": client})
 	})
 }
@@ -84,7 +86,7 @@ func (e *Engine) zoomToken(ctx context.Context, fresh bool) (string, string, err
 	err := e.DB().QueryRowContext(ctx, `SELECT g.client_id, g.tenant, g.secret, (SELECT token FROM connection WHERE integration_id = g.id AND state <> 'disconnected')
 		FROM integration g WHERE g.kind = 'zoom' AND g.secret IS NOT NULL`).Scan(&client, &account, &sealed, &kept)
 	if err == sql.ErrNoRows {
-		return "", "", Refuse(409, "Zoom isn't connected: an Admin connects it in Connections.")
+		return "", "", base.Refuse(409, "Zoom isn't connected: an Admin connects it in Connections.")
 	} else if err != nil {
 		return "", "", err
 	}
@@ -106,11 +108,11 @@ func (e *Engine) zoomToken(ctx context.Context, fresh bool) (string, string, err
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	resp, err := e.provider("zoom").Do(req)
 	if err != nil {
-		return "", "", Refuse(400, "Zoom could not be reached.")
+		return "", "", base.Refuse(400, "Zoom could not be reached.")
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == 429 {
-		return "", "", &RateLimited{zoomWait(resp.Header, e.Now())}
+		return "", "", &base.RateLimited{After: zoomWait(resp.Header, e.Now())}
 	}
 	var got struct {
 		Access    string `json:"access_token"`
@@ -123,7 +125,7 @@ func (e *Engine) zoomToken(ctx context.Context, fresh bool) (string, string, err
 			e.zoomFailed(ctx, errZoomGone.Text)
 			return "", "", errZoomGone
 		}
-		return "", "", Refuse(400, "Zoom answered %d with no token.", resp.StatusCode)
+		return "", "", base.Refuse(400, "Zoom answered %d with no token.", resp.StatusCode)
 	}
 	raw, _ := json.Marshal(grant{Access: got.Access, Expiry: e.Now().Add(time.Duration(got.ExpiresIn) * time.Second).Unix(), Scope: got.Scope})
 	if again, err := e.Seal(raw, "connection zoom"); err == nil {
@@ -150,7 +152,7 @@ func (e *Engine) zoomFailed(ctx context.Context, why string) {
 	e.DB().ExecContext(ctx, `UPDATE connection SET state = CASE WHEN ? THEN 'reconnect' ELSE 'failing' END, error = ? WHERE state <> 'disconnected'
 		AND integration_id = (SELECT id FROM integration WHERE kind = 'zoom')`, why == errZoomGone.Text, why)
 	e.DB().ExecContext(ctx, `UPDATE integration SET state = 'failing' WHERE kind = 'zoom'`)
-	e.Changed(Event{"connection", 0})
+	e.Changed(base.Event{Object: "connection", ID: 0})
 }
 
 // zoomCall is one call to Zoom's API: JSON in, JSON out. A token Zoom refuses is asked for
@@ -176,7 +178,7 @@ func (e *Engine) zoomCall(ctx context.Context, method, address string, in, out a
 		}
 		resp, err := e.provider("zoom").Do(req)
 		if err != nil {
-			return Refuse(400, "Zoom could not be reached.")
+			return base.Refuse(400, "Zoom could not be reached.")
 		}
 		raw, err := io.ReadAll(io.LimitReader(resp.Body, answerMost))
 		resp.Body.Close()
@@ -196,7 +198,7 @@ func (e *Engine) zoomCall(ctx context.Context, method, address string, in, out a
 			e.zoomFailed(ctx, errZoomGone.Text)
 			return errZoomGone
 		case resp.StatusCode == 429:
-			return &RateLimited{zoomWait(resp.Header, e.Now())}
+			return &base.RateLimited{After: zoomWait(resp.Header, e.Now())}
 		case said.Code == 200 && strings.Contains(strings.ToLower(said.Message), "paid"):
 			return errZoomPlan
 		case said.Code == 4711:
@@ -209,7 +211,7 @@ func (e *Engine) zoomCall(ctx context.Context, method, address string, in, out a
 			return providerSaid("Zoom", resp.StatusCode, cmp.Or(said.Message, http.StatusText(resp.StatusCode)))
 		case resp.StatusCode > 299:
 			// Zoom refusing what was asked is said to whoever asked, in Zoom's words.
-			return Refuse(400, "%s", providerSaid("Zoom", resp.StatusCode, cmp.Or(said.Message, http.StatusText(resp.StatusCode))))
+			return base.Refuse(400, "%s", providerSaid("Zoom", resp.StatusCode, cmp.Or(said.Message, http.StatusText(resp.StatusCode))))
 		}
 		if out == nil || len(raw) == 0 {
 			return nil
@@ -226,16 +228,16 @@ var zoomScopeList = regexp.MustCompile(`\[[^\]]*\]`)
 
 // zoomLacks says which scopes the company's app in Zoom lacks, and where they are added.
 func zoomLacks(scopes []string) error {
-	return Refuse(400, "The app in Zoom lacks these scopes: %s. Add them on its Scopes page in Zoom's Marketplace, then Test again.", strings.Join(scopes, ", "))
+	return base.Refuse(400, "The app in Zoom lacks these scopes: %s. Add them on its Scopes page in Zoom's Marketplace, then Test again.", strings.Join(scopes, ", "))
 }
 
 // errZoomPlan is Zoom saying what was asked is for paid accounts.
-var errZoomPlan = Refuse(400, "Zoom gives who came, recordings and transcripts only on a Pro plan or higher. Meeting links work on every plan.")
+var errZoomPlan = base.Refuse(400, "Zoom gives who came, recordings and transcripts only on a Pro plan or higher. Meeting links work on every plan.")
 
 // testZoom gets a token and lists the account's users: the account, kept as the connection,
 // tested as its owner's address, which says which account it is. An account whose every user is
 // on Basic has no reports, so who came is said to need Pro at once.
-func (e *Engine) testZoom(ctx context.Context, v *Viewer) error {
+func (e *Engine) testZoom(ctx context.Context, v *base.Viewer) error {
 	_, scope, err := e.zoomToken(ctx, true)
 	if err != nil {
 		return err
@@ -284,16 +286,16 @@ func zoomBasicOnly(users map[string]zoomUser) bool {
 
 // ZoomLink makes a Zoom meeting for an event, hosted by its owner (who must be a Zoom user in
 // the account, by their email), and puts its link on the event. For whoever may change it.
-func (e *Engine) ZoomLink(ctx context.Context, v *Viewer, id int64) (string, error) {
+func (e *Engine) ZoomLink(ctx context.Context, v *base.Viewer, id int64) (string, error) {
 	row, err := e.Get(ctx, v, "event", id, []string{"subject", "start_at", "end_at", "owner_id", "meeting_url"})
 	if err != nil {
 		return "", err
 	}
 	if !e.MayChange(ctx, v, "event", id) {
-		return "", Refuse(403, "You can't change this event, so you can't give it a link.")
+		return "", base.Refuse(403, "You can't change this event, so you can't give it a link.")
 	}
-	if link := Str(row["meeting_url"]); link != "" {
-		return "", Refuse(409, "This event has a meeting link already: empty it first to make a Zoom one.")
+	if link := base.Str(row["meeting_url"]); link != "" {
+		return "", base.Refuse(409, "This event has a meeting link already: empty it first to make a Zoom one.")
 	}
 	link, err := e.zoomMeeting(ctx, id)
 	if err != nil {
@@ -312,7 +314,7 @@ func (e *Engine) zoomMeeting(ctx context.Context, id int64) (string, error) {
 		return "", err
 	}
 	if !email.Valid || email.String == "" {
-		return "", Refuse(400, "The event has no owner with an email address to host it in Zoom.")
+		return "", base.Refuse(400, "The event has no owner with an email address to host it in Zoom.")
 	}
 	var got struct {
 		ID      int64  `json:"id"`
@@ -323,13 +325,13 @@ func (e *Engine) zoomMeeting(ctx context.Context, id int64) (string, error) {
 	err := e.zoomCall(ctx, "POST", zoomAPI+"/users/"+url.PathEscape(email.String)+"/meetings", in, &got)
 	if err == errGone {
 		// Said by name: an address is one long word, which a toast on a phone can't wrap.
-		return "", Refuse(400, "%s isn't a Zoom user in the company's account, so Zoom can't host it for them. An Admin links them to one of its users in Connections.", cmp.Or(name.String, email.String))
+		return "", base.Refuse(400, "%s isn't a Zoom user in the company's account, so Zoom can't host it for them. An Admin links them to one of its users in Connections.", cmp.Or(name.String, email.String))
 	} else if err != nil {
 		return "", err
 	}
 	link, err := url.Parse(got.JoinURL)
 	if err != nil || link.Scheme != "https" || !ownHost("zoom", link.Hostname()) || got.ID == 0 {
-		return "", Refuse(400, "Zoom's answer had no link to its meeting.")
+		return "", base.Refuse(400, "Zoom's answer had no link to its meeting.")
 	}
 	_, err = e.DB().ExecContext(ctx, `INSERT INTO external_ref (ref, record_id, url, seen_at) VALUES (?, ?, ?, ?) ON CONFLICT (ref) DO UPDATE SET record_id = excluded.record_id, url = excluded.url`,
 		fmt.Sprintf("zoom:meeting:%d", got.ID), id, cut(got.JoinURL, 2000), e.Stamp())
@@ -408,7 +410,7 @@ func (e *Engine) zoomHosts(ctx context.Context, p *BookingPage) error {
 			return err
 		}
 		if _, ok := users[email]; !ok {
-			return &Error{Status: 400, Fields: []FieldError{{"meeting", notHost(name)}}}
+			return &base.Error{Status: 400, Fields: []base.FieldError{{Field: "meeting", Text: notHost(name)}}}
 		}
 	}
 	return nil
@@ -464,9 +466,9 @@ type ZoomHosting struct {
 
 // ZoomHost says whether the company's Zoom hosts the person's meetings, and for how long; it is
 // refused while Zoom isn't connected.
-func (e *Engine) ZoomHost(ctx context.Context, v *Viewer) (*ZoomHosting, error) {
+func (e *Engine) ZoomHost(ctx context.Context, v *base.Viewer) (*ZoomHosting, error) {
 	if v == nil || v.ID == 0 {
-		return nil, Refuse(403, "Sign in to make Zoom links.")
+		return nil, base.Refuse(403, "Sign in to make Zoom links.")
 	}
 	users, err := e.zoomUsers(ctx)
 	if err != nil {
@@ -510,8 +512,8 @@ type ZoomPerson struct {
 }
 
 // ZoomHosts lists the account's users and who each person here is at Zoom. For an Admin.
-func (e *Engine) ZoomHosts(ctx context.Context, v *Viewer) (*ZoomPeople, error) {
-	if err := OnlyAdmin(v); err != nil {
+func (e *Engine) ZoomHosts(ctx context.Context, v *base.Viewer) (*ZoomPeople, error) {
+	if err := base.OnlyAdmin(v); err != nil {
 		return nil, err
 	}
 	users, err := e.zoomUsers(ctx)
@@ -519,7 +521,7 @@ func (e *Engine) ZoomHosts(ctx context.Context, v *Viewer) (*ZoomPeople, error) 
 		return nil, err
 	}
 	out := &ZoomPeople{Users: slices.SortedFunc(maps.Values(users), func(a, b zoomUser) int { return cmp.Compare(a.Email, b.Email) }), People: []ZoomPerson{}}
-	err = Each(ctx, e.DB(), `SELECT u.id, u.name, lower(u.email), coalesce(z.zoom_email, '') FROM _user u LEFT JOIN zoom_host z ON z.user_id = u.id WHERE u.gone_at IS NULL ORDER BY u.name, u.id`, nil, func(rows *sql.Rows) error {
+	err = base.Each(ctx, e.DB(), `SELECT u.id, u.name, lower(u.email), coalesce(z.zoom_email, '') FROM _user u LEFT JOIN zoom_host z ON z.user_id = u.id WHERE u.gone_at IS NULL ORDER BY u.name, u.id`, nil, func(rows *sql.Rows) error {
 		var p ZoomPerson
 		var linked string
 		if err := rows.Scan(&p.ID, &p.Name, &p.Email, &linked); err != nil {
@@ -538,12 +540,12 @@ func (e *Engine) ZoomHosts(ctx context.Context, v *Viewer) (*ZoomPeople, error) 
 // LinkZoomHost has a person's Zoom meetings hosted by one of the account's users, whatever
 // their own address; an empty address takes the link off, and Zoom knows them by their own
 // again. For an Admin.
-func (e *Engine) LinkZoomHost(ctx context.Context, v *Viewer, user int64, zoomEmail string) error {
-	if err := OnlyAdmin(v); err != nil {
+func (e *Engine) LinkZoomHost(ctx context.Context, v *base.Viewer, user int64, zoomEmail string) error {
+	if err := base.OnlyAdmin(v); err != nil {
 		return err
 	}
 	if err := e.Exists(ctx, e.DB(), `SELECT 1 FROM _user WHERE id = ? AND gone_at IS NULL`, user); err != nil {
-		return Refuse(404, "There's no such person here.")
+		return base.Refuse(404, "There's no such person here.")
 	}
 	zoomEmail = strings.ToLower(strings.TrimSpace(zoomEmail))
 	if zoomEmail != "" {
@@ -552,7 +554,7 @@ func (e *Engine) LinkZoomHost(ctx context.Context, v *Viewer, user int64, zoomEm
 			return err
 		}
 		if _, ok := users[zoomEmail]; !ok {
-			return &Error{Status: 400, Fields: []FieldError{{"zoom_email", "No active user in the company's Zoom account has that address."}}}
+			return &base.Error{Status: 400, Fields: []base.FieldError{{Field: "zoom_email", Text: "No active user in the company's Zoom account has that address."}}}
 		}
 	}
 	return e.write(ctx, v, func(w *work) error {
@@ -564,7 +566,7 @@ func (e *Engine) LinkZoomHost(ctx context.Context, v *Viewer, user int64, zoomEm
 			ON CONFLICT (user_id) DO UPDATE SET zoom_email = excluded.zoom_email, linked_by = excluded.linked_by, linked_at = excluded.linked_at`, user, zoomEmail, w.Me(), w.Now); err != nil {
 			return err
 		}
-		w.Events = append(w.Events, Event{"connection", 0})
+		w.Events = append(w.Events, base.Event{Object: "connection", ID: 0})
 		return w.Audit("connection", "changed", "zoom host", map[string]any{"user_id": user, "zoom_email": zoomEmail})
 	})
 }
@@ -577,7 +579,7 @@ func zoomTimes(subject, start, end string) map[string]any {
 
 // zoomSteps has an event's Zoom meeting follow it when its time or subject changes, whoever
 // changed it: here, a booker, or the owner's calendar.
-func (e *Engine) zoomSteps(ctx context.Context, tx *sql.Tx, ch *Change) error {
+func (e *Engine) zoomSteps(ctx context.Context, tx *sql.Tx, ch *base.Change) error {
 	if ch.New || !ch.Changed("start_at") && !ch.Changed("end_at") && !ch.Changed("subject") {
 		return nil
 	}
@@ -586,9 +588,9 @@ func (e *Engine) zoomSteps(ctx context.Context, tx *sql.Tx, ch *Change) error {
 
 // followZoom asks for each Zoom meeting the CRM made for an event to follow it, at the next
 // tick: moved and renamed, or deleted when the event is.
-func (e *Engine) followZoom(ctx context.Context, q Queryer, id int64) error {
+func (e *Engine) followZoom(ctx context.Context, q base.Queryer, id int64) error {
 	var meetings []string
-	if err := Each(ctx, q, `SELECT substr(ref, 14) FROM external_ref WHERE record_id = ? AND ref LIKE 'zoom:meeting:%'`, []any{id}, func(rows *sql.Rows) error {
+	if err := base.Each(ctx, q, `SELECT substr(ref, 14) FROM external_ref WHERE record_id = ? AND ref LIKE 'zoom:meeting:%'`, []any{id}, func(rows *sql.Rows) error {
 		var m string
 		err := rows.Scan(&m)
 		meetings = append(meetings, m)
@@ -607,7 +609,7 @@ func (e *Engine) followZoom(ctx context.Context, q Queryer, id int64) error {
 // zoomFollow brings a Zoom meeting the CRM made in line with its event: the event's subject and
 // time, or, once the event is in the Recycle Bin or gone, the meeting deleted at Zoom and its
 // link taken off the event, so one brought back from the bin has no link that leads nowhere.
-func (e *Engine) zoomFollow(ctx context.Context, j *Job) error {
+func (e *Engine) zoomFollow(ctx context.Context, j *base.Job) error {
 	ref := "zoom:meeting:" + j.About
 	var id int64
 	var subject, start, end string
@@ -624,7 +626,7 @@ func (e *Engine) zoomFollow(ctx context.Context, j *Job) error {
 	} else {
 		err = e.zoomCall(ctx, "PATCH", meeting, zoomTimes(subject, start, end), nil)
 	}
-	var wait *RateLimited
+	var wait *base.RateLimited
 	switch {
 	case errors.As(err, &wait):
 		j.Next = e.Now().Add(wait.After)
@@ -648,7 +650,7 @@ func (e *Engine) zoomFollow(ctx context.Context, j *Job) error {
 // zoomMeetings reads the finished meetings of the people here who are Zoom users in the
 // account, a person at a time, from the day the last whole pass reached. A pass that read
 // everyone moves that day on; one that failed for someone keeps it, and the failure is shown.
-func (e *Engine) zoomMeetings(ctx context.Context, j *Job) error {
+func (e *Engine) zoomMeetings(ctx context.Context, j *base.Job) error {
 	var position string
 	var connection int64
 	err := e.DB().QueryRowContext(ctx, `SELECT n.id, n.sync_position FROM connection n JOIN integration g ON g.id = n.integration_id WHERE g.kind = 'zoom' AND n.state <> 'disconnected'
@@ -666,7 +668,7 @@ func (e *Engine) zoomMeetings(ctx context.Context, j *Job) error {
 	}
 	window := [2]string{from.Format(time.DateOnly), now.Format(time.DateOnly)}
 	people, basic, err := e.zoomPeople(ctx)
-	var wait *RateLimited
+	var wait *base.RateLimited
 	switch {
 	case errors.As(err, &wait):
 		j.Next = e.Now().Add(wait.After)
@@ -707,10 +709,10 @@ func (e *Engine) zoomMeetings(ctx context.Context, j *Job) error {
 			// Every read takes the days again, so a stretch that failed is tried again at the next.
 			if _, err := e.DB().ExecContext(ctx, `INSERT INTO sync_failure (connection_id, stream, slice_from, slice_to, error, failed_at, retry_at) VALUES (?, 'meetings', ?, ?, ?, ?, ?)
 				ON CONFLICT DO UPDATE SET tries = tries + 1, error = excluded.error, failed_at = excluded.failed_at, retry_at = excluded.retry_at`, connection, window[0], window[1], cut(p.email+": "+err.Error(), 500), e.Stamp(),
-				e.Now().Add(zoomEvery).UTC().Format(Stamp)); err != nil {
+				e.Now().Add(zoomEvery).UTC().Format(base.Stamp)); err != nil {
 				return err
 			}
-			e.Changed(Event{"connection", 0})
+			e.Changed(base.Event{Object: "connection", ID: 0})
 		}
 		j.Progress["after"] = p.id
 	}
@@ -729,7 +731,7 @@ func (e *Engine) zoomMeetings(ctx context.Context, j *Job) error {
 		if _, err := e.DB().ExecContext(ctx, `DELETE FROM sync_failure WHERE connection_id = ? AND stream = 'meetings'`, connection); err != nil {
 			return err
 		}
-		e.Changed(Event{"connection", 0})
+		e.Changed(base.Event{Object: "connection", ID: 0})
 	}
 	j.Progress = map[string]int64{}
 	j.Next = e.Now().Add(zoomEvery)
@@ -750,7 +752,7 @@ func (e *Engine) zoomPeople(ctx context.Context) ([]zoomPerson, bool, error) {
 		return nil, false, err
 	}
 	var out []zoomPerson
-	err = Each(ctx, e.DB(), `SELECT u.id, coalesce(z.zoom_email, lower(u.email)) FROM _user u LEFT JOIN zoom_host z ON z.user_id = u.id WHERE u.gone_at IS NULL ORDER BY u.id`, nil, func(rows *sql.Rows) error {
+	err = base.Each(ctx, e.DB(), `SELECT u.id, coalesce(z.zoom_email, lower(u.email)) FROM _user u LEFT JOIN zoom_host z ON z.user_id = u.id WHERE u.gone_at IS NULL ORDER BY u.id`, nil, func(rows *sql.Rows) error {
 		var p zoomPerson
 		if err := rows.Scan(&p.id, &p.email); err != nil {
 			return err
@@ -832,7 +834,7 @@ func (e *Engine) keepMeeting(ctx context.Context, host zoomPerson, m finished) e
 		return nil
 	}
 	ref := "zoom:" + m.UUID
-	if e.Exists(ctx, e.DB(), `SELECT 1 FROM item WHERE ref_key = ? AND ref = ? UNION ALL SELECT 1 FROM zoom_ask WHERE uuid = ?`, RefKey(ref), ref, m.UUID) == nil {
+	if e.Exists(ctx, e.DB(), `SELECT 1 FROM item WHERE ref_key = ? AND ref = ? UNION ALL SELECT 1 FROM zoom_ask WHERE uuid = ?`, base.RefKey(ref), ref, m.UUID) == nil {
 		return nil
 	}
 	if gone, err := e.gone(ctx, ref, zoomRef(m.ID)); err != nil || gone {
@@ -862,17 +864,17 @@ func (e *Engine) keepMeeting(ctx context.Context, host zoomPerson, m finished) e
 	var on met
 	var account sql.NullInt64
 	var private bool
-	if err := Ignore(e.DB().QueryRowContext(ctx, `SELECT x.id, coalesce(x.who_id, 0), coalesce(x.what_id, 0), x.account_id, x.is_private FROM external_ref f JOIN event x ON x.id = f.record_id JOIN record r ON r.id = x.id
+	if err := base.Ignore(e.DB().QueryRowContext(ctx, `SELECT x.id, coalesce(x.who_id, 0), coalesce(x.what_id, 0), x.account_id, x.is_private FROM external_ref f JOIN event x ON x.id = f.record_id JOIN record r ON r.id = x.id
 		WHERE f.ref = ? AND r.deleted_at IS NULL`, zoomRef(m.ID)).Scan(&on.event, &on.who, &on.what, &account, &private), sql.ErrNoRows); err != nil {
 		return err
 	}
 	// A guest with no address is who the invite names by the same name, or a lead or contact by their number.
 	invited := map[string]string{}
 	if on.event != 0 {
-		if err := Each(ctx, e.DB(), `SELECT ep.address, ep.name FROM event_attendee a JOIN endpoint ep ON ep.id = a.endpoint_id WHERE a.event_id = ? AND ep.kind = 'email' AND ep.name <> ''`, []any{on.event}, func(rows *sql.Rows) error {
+		if err := base.Each(ctx, e.DB(), `SELECT ep.address, ep.name FROM event_attendee a JOIN endpoint ep ON ep.id = a.endpoint_id WHERE a.event_id = ? AND ep.kind = 'email' AND ep.name <> ''`, []any{on.event}, func(rows *sql.Rows) error {
 			var address, name string
 			err := rows.Scan(&address, &name)
-			invited[NormalName(name, false)] = address
+			invited[base.NormalName(name, false)] = address
 			return err
 		}); err != nil {
 			return err
@@ -881,7 +883,7 @@ func (e *Engine) keepMeeting(ctx context.Context, host zoomPerson, m finished) e
 	var guests []came
 	for _, c := range all {
 		if c.Email == "" {
-			if address := invited[NormalName(c.Name, false)]; address != "" && c.Name != "" {
+			if address := invited[base.NormalName(c.Name, false)]; address != "" && c.Name != "" {
 				c.Email = address
 			} else if p, ok, err := e.byPhone(ctx, c.Name); err != nil {
 				return err
@@ -951,7 +953,7 @@ func (e *Engine) keepMeeting(ctx context.Context, host zoomPerson, m finished) e
 		names, _ := json.Marshal(guests)
 		at := m.Start
 		if t, err := time.Parse(time.RFC3339, m.Start); err == nil {
-			at = t.UTC().Format(Stamp)
+			at = t.UTC().Format(base.Stamp)
 		} else {
 			at = e.Stamp()
 		}
@@ -959,7 +961,7 @@ func (e *Engine) keepMeeting(ctx context.Context, host zoomPerson, m finished) e
 			m.UUID, m.ID, host.id, cut(strings.TrimSpace(m.Topic), 255), at, max(m.Duration, 0), string(names), e.Stamp()); err != nil {
 			return err
 		}
-		e.Changed(Event{"unfiled", host.id})
+		e.Changed(base.Event{Object: "unfiled", ID: host.id})
 		return nil
 	}
 	on.people, on.private = people, !knows && (on.event == 0 || private)
@@ -974,15 +976,15 @@ func (e *Engine) keepMeeting(ctx context.Context, host zoomPerson, m finished) e
 		}
 	}
 	for i, c := range guests {
-		if c.Email != "" || c.person != 0 || !account.Valid || NormalName(c.Name, false) == "" {
+		if c.Email != "" || c.person != 0 || !account.Valid || base.NormalName(c.Name, false) == "" {
 			continue
 		}
 		var ids []int64
-		if err := Each(ctx, e.DB(), `SELECT p.id, coalesce(r.name, '') FROM person p JOIN record r ON r.id = p.id WHERE p.account_id = ? AND r.deleted_at IS NULL LIMIT 500`, []any{account.Int64}, func(rows *sql.Rows) error {
+		if err := base.Each(ctx, e.DB(), `SELECT p.id, coalesce(r.name, '') FROM person p JOIN record r ON r.id = p.id WHERE p.account_id = ? AND r.deleted_at IS NULL LIMIT 500`, []any{account.Int64}, func(rows *sql.Rows) error {
 			var id int64
 			var name string
 			err := rows.Scan(&id, &name)
-			if NormalName(name, false) == NormalName(c.Name, false) {
+			if base.NormalName(name, false) == base.NormalName(c.Name, false) {
 				ids = append(ids, id)
 			}
 			return err
@@ -1017,17 +1019,17 @@ func cameAgain(all []came, c came) []came {
 // byPhone is the lead or contact whose phone or mobile is the number a guest dialled in from,
 // which Zoom gives as their name; ok false when none, or the name is no number.
 func (e *Engine) byPhone(ctx context.Context, typed string) (known, bool, error) {
-	number := NormalPhone(typed)
+	number := base.NormalPhone(typed)
 	if number == "" || strings.Trim(dialable(typed), "+") == "" || len(dialable(typed)) < len(typed)/2 {
 		return known{}, false, nil
 	}
 	var found []known
-	err := Each(ctx, e.DB(), `SELECT p.id, p.account_id, coalesce(a.can_capture, 1) = 0, coalesce(p.phone, ''), coalesce(p.mobile, '') FROM person p JOIN record r ON r.id = p.id LEFT JOIN account a ON a.id = p.account_id
+	err := base.Each(ctx, e.DB(), `SELECT p.id, p.account_id, coalesce(a.can_capture, 1) = 0, coalesce(p.phone, ''), coalesce(p.mobile, '') FROM person p JOIN record r ON r.id = p.id LEFT JOIN account a ON a.id = p.account_id
 		WHERE r.deleted_at IS NULL AND (p.phone LIKE '%' || ?1 OR p.mobile LIKE '%' || ?1) LIMIT 50`, []any{number[len(number)-4:]}, func(rows *sql.Rows) error {
 		var p known
 		var phone, mobile string
 		err := rows.Scan(&p.id, &p.account, &p.off, &phone, &mobile)
-		if NormalPhone(phone) == number || NormalPhone(mobile) == number {
+		if base.NormalPhone(phone) == number || base.NormalPhone(mobile) == number {
 			found = append(found, p)
 		}
 		return err
@@ -1051,11 +1053,11 @@ func (e *Engine) writeMeeting(ctx context.Context, host zoomPerson, m finished, 
 	}
 	at := m.Start
 	if t, err := time.Parse(time.RFC3339, m.Start); err == nil {
-		at = t.UTC().Format(Stamp)
+		at = t.UTC().Format(base.Stamp)
 	} else {
 		at = e.Stamp()
 	}
-	return e.write(ctx, &Viewer{Admin: true, Through: "zoom"}, func(w *work) error {
+	return e.write(ctx, &base.Viewer{Admin: true, Through: "zoom"}, func(w *work) error {
 		var private any
 		if on.private {
 			private = host.id
@@ -1076,7 +1078,7 @@ func (e *Engine) writeMeeting(ctx context.Context, host zoomPerson, m finished, 
 			var end int64
 			var err error
 			switch {
-			case EmailForm.MatchString(c.Email):
+			case base.EmailForm.MatchString(c.Email):
 				end, _, _, err = w.address(c.Email, c.Name)
 				if err == nil && c.Email == host.email {
 					err = w.Exec(`UPDATE endpoint SET user_id = ? WHERE id = ? AND person_id IS NULL AND user_id IS NULL`, host.id, end)
@@ -1134,12 +1136,12 @@ func (e *Engine) writeMeeting(ctx context.Context, host zoomPerson, m finished, 
 				}
 			}
 		}
-		w.Events = append(w.Events, Event{"activity", item})
+		w.Events = append(w.Events, base.Event{Object: "activity", ID: item})
 		if len(linked) == 0 {
-			w.Events = append(w.Events, Event{"unfiled", host.id})
+			w.Events = append(w.Events, base.Event{Object: "unfiled", ID: host.id})
 			return nil
 		}
-		return w.Exec(fmt.Sprintf(`UPDATE record SET last_activity_at = ? WHERE id IN (%s) AND (last_activity_at IS NULL OR last_activity_at < ?)`, Ints(linked)), at, at)
+		return w.Exec(fmt.Sprintf(`UPDATE record SET last_activity_at = ? WHERE id IN (%s) AND (last_activity_at IS NULL OR last_activity_at < ?)`, base.Ints(linked)), at, at)
 	})
 }
 
@@ -1155,7 +1157,7 @@ func (e *Engine) recordingOf(ctx context.Context, uuid string) (string, string, 
 		} `json:"recording_files"`
 	}
 	err := e.zoomCall(ctx, "GET", zoomAPI+"/meetings/"+zoomUUID(uuid)+"/recordings", nil, &got)
-	var refusal *Error
+	var refusal *base.Error
 	if err == errGone || err == errZoomPlan || errors.As(err, &refusal) && refusal != errZoomGone {
 		return "", "", nil
 	} else if err != nil {

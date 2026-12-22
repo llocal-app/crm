@@ -11,6 +11,8 @@ import (
 	"net/mail"
 	"net/textproto"
 	"strings"
+
+	base "github.com/llocal-app/crm/base/engine"
 )
 
 // Delivery reports: the notice a mail system sends back when mail could not be delivered
@@ -96,15 +98,15 @@ func (e *Engine) undelivered(ctx context.Context, b *supportBox, m Message) erro
 	if f.original != "" {
 		r := ref(f.original)
 		var item int64
-		if err := e.DB().QueryRowContext(ctx, `UPDATE item SET delivery = 'bounced' WHERE ref_key = ? AND ref = ? AND direction = 'out' RETURNING id`, RefKey(r), r).Scan(&item); err == nil {
-			e.Changed(Event{"activity", item})
+		if err := e.DB().QueryRowContext(ctx, `UPDATE item SET delivery = 'bounced' WHERE ref_key = ? AND ref = ? AND direction = 'out' RETURNING id`, base.RefKey(r), r).Scan(&item); err == nil {
+			e.Changed(base.Event{Object: "activity", ID: item})
 		} else if err != sql.ErrNoRows {
 			return err
 		}
 	}
 	for _, a := range f.failed {
 		var people []int64
-		if err := Each(ctx, e.DB(), `SELECT p.id FROM person p JOIN record r ON r.id = p.id WHERE p.email = ? AND r.deleted_at IS NULL`, []any{a}, func(rows *sql.Rows) error {
+		if err := base.Each(ctx, e.DB(), `SELECT p.id FROM person p JOIN record r ON r.id = p.id WHERE p.email = ? AND r.deleted_at IS NULL`, []any{a}, func(rows *sql.Rows) error {
 			var id int64
 			err := rows.Scan(&id)
 			people = append(people, id)

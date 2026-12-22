@@ -9,6 +9,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	base "github.com/llocal-app/crm/base/engine"
 )
 
 func whole() *int64 { return new(int64) }
@@ -36,17 +38,17 @@ func (e *Engine) has(t testing.TB, name string) bool {
 
 func TestACustomFieldIsAddedRenamedAndRemoved(t *testing.T) {
 	e := start(t)
-	_, err := e.MakeField(ctx, ben, FieldSpec{Object: "account", Label: "Seats", Type: "number"})
+	_, err := e.MakeField(ctx, ben, base.FieldSpec{Object: "account", Label: "Seats", Type: "number"})
 	refused(t, err, 403, "Only an Admin")
 
-	seats := must(e.MakeField(ctx, ana, FieldSpec{Object: "account", Label: "Seats", Type: "number", Scale: whole(), Indexed: true, Tracked: true}))(t)
+	seats := must(e.MakeField(ctx, ana, base.FieldSpec{Object: "account", Label: "Seats", Type: "number", Scale: whole(), Indexed: true, Tracked: true}))(t)
 	if seats.Name != "seats__c" || seats.Column != "seats__c" || !e.has(t, "account.seats__c") || !e.has(t, "account__seats__c") {
 		t.Fatalf("the field is %s in column %s", seats.Name, seats.Column)
 	}
-	must(e.MakeField(ctx, ana, FieldSpec{Object: "account", Name: "double", Label: "Double", Type: "formula", Formula: "Seats__c * 2", FormulaType: "number"}))(t)
-	_, err = e.MakeField(ctx, ana, FieldSpec{Object: "account", Label: "Seats", Type: "text"})
+	must(e.MakeField(ctx, ana, base.FieldSpec{Object: "account", Name: "double", Label: "Double", Type: "formula", Formula: "Seats__c * 2", FormulaType: "number"}))(t)
+	_, err = e.MakeField(ctx, ana, base.FieldSpec{Object: "account", Label: "Seats", Type: "text"})
 	refused(t, err, 400, "Accounts already have a field called seats__c.")
-	_, err = e.MakeField(ctx, ana, FieldSpec{Object: "account", Label: "Loop", Type: "formula", Formula: "loop__c + 1", FormulaType: "number"})
+	_, err = e.MakeField(ctx, ana, base.FieldSpec{Object: "account", Label: "Loop", Type: "formula", Formula: "loop__c + 1", FormulaType: "number"})
 	refused(t, err, 400, "")
 	acme := must(e.Create(ctx, ben, "account", map[string]any{"name": "Acme", "seats__c": 20}))(t)
 	ok(t, e.Update(ctx, ben, "account", acme, map[string]any{"seats__c": 21}, nil))
@@ -64,7 +66,7 @@ func TestACustomFieldIsAddedRenamedAndRemoved(t *testing.T) {
 		t.Errorf("after the rename: %v", got)
 	}
 	// Its old name is free, and a field that takes it gets a column of its own.
-	if again := must(e.MakeField(ctx, ana, FieldSpec{Object: "account", Label: "Seats", Type: "text"}))(t); again.Column != "seats_2__c" {
+	if again := must(e.MakeField(ctx, ana, base.FieldSpec{Object: "account", Label: "Seats", Type: "text"}))(t); again.Column != "seats_2__c" {
 		t.Errorf("the second seats__c is in column %s", again.Column)
 	}
 
@@ -101,13 +103,13 @@ func TestACustomFieldIsAddedRenamedAndRemoved(t *testing.T) {
 
 func TestACustomObject(t *testing.T) {
 	e := start(t)
-	project := must(e.MakeObject(ctx, ana, ObjectSpec{Label: "Project", Tab: "sales"}))(t)
+	project := must(e.MakeObject(ctx, ana, base.ObjectSpec{Label: "Project", Tab: "sales"}))(t)
 	if project.Name != "project__c" || !e.has(t, "project__c") || !e.has(t, "project__c_gone") || len(project.Views) != 3 || len(project.Sections) != 1 {
 		t.Fatalf("the object: %+v", project)
 	}
-	must(e.MakeField(ctx, ana, FieldSpec{Object: "project__c", Label: "Account", Type: "lookup", Lookup: "account"}))(t)
-	must(e.MakeField(ctx, ana, FieldSpec{Object: "project__c", Label: "Budget", Type: "currency"}))(t)
-	must(e.MakeField(ctx, ana, FieldSpec{Object: "project__c", Label: "Phase", Type: "picklist", Values: []Value{{Value: "Plan", Default: true}, {Value: "Build"}}}))(t)
+	must(e.MakeField(ctx, ana, base.FieldSpec{Object: "project__c", Label: "Account", Type: "lookup", Lookup: "account"}))(t)
+	must(e.MakeField(ctx, ana, base.FieldSpec{Object: "project__c", Label: "Budget", Type: "currency"}))(t)
+	must(e.MakeField(ctx, ana, base.FieldSpec{Object: "project__c", Label: "Phase", Type: "picklist", Values: []base.Value{{Value: "Plan", Default: true}, {Value: "Build"}}}))(t)
 	if !e.has(t, "project__c__account__c") {
 		t.Error("a custom lookup has no index")
 	}
@@ -117,7 +119,7 @@ func TestACustomObject(t *testing.T) {
 	if got := must(e.Get(ctx, ben, "project__c", rollout, nil))(t); got["account__c.name"] != "Acme" || got["phase__c"] != "Plan" || got["owner_id"] != int64(2) {
 		t.Errorf("a project: %v", got)
 	}
-	var projects RelatedList
+	var projects base.RelatedList
 	for _, list := range must(e.Related(ctx, ben, "account", acme, 5))(t) {
 		if list.Object == "project__c" {
 			projects = list
@@ -142,7 +144,7 @@ func TestACustomObject(t *testing.T) {
 	}
 
 	// Numbered records, each number given once however many are made at once.
-	must(e.MakeObject(ctx, ana, ObjectSpec{Label: "Ticket", NameFormat: "T-{000}"}))(t)
+	must(e.MakeObject(ctx, ana, base.ObjectSpec{Label: "Ticket", NameFormat: "T-{000}"}))(t)
 	var wg sync.WaitGroup
 	for range 20 {
 		wg.Add(1)
@@ -160,11 +162,11 @@ func TestACustomObject(t *testing.T) {
 
 	// Removed: gone from the catalog at once; 30 days on its records, table and rows go.
 	ok(t, e.RemoveObject(ctx, ana, "project__c"))
-	if _, err := e.List(ctx, ben, Query{Object: "project__c"}); err == nil {
+	if _, err := e.List(ctx, ben, base.Query{Object: "project__c"}); err == nil {
 		t.Error("a removed object is still listed")
 	}
 	ok(t, e.RestoreObject(ctx, ana, "project__c"))
-	if page := must(e.List(ctx, ben, Query{Object: "project__c"}))(t); len(page.Records) != 1 {
+	if page := must(e.List(ctx, ben, base.Query{Object: "project__c"}))(t); len(page.Records) != 1 {
 		t.Error("a restored object lost its records")
 	}
 	ok(t, e.RemoveObject(ctx, ana, "project__c"))
@@ -178,8 +180,8 @@ func TestACustomObject(t *testing.T) {
 // deleted with it, and back with it.
 func TestAMasterDetailGoesWithItsParent(t *testing.T) {
 	e := start(t)
-	must(e.MakeObject(ctx, ana, ObjectSpec{Label: "Site visit", NameFormat: "SV-{0000}"}))(t)
-	field := must(e.MakeField(ctx, ana, FieldSpec{Object: "site_visit__c", Label: "Account", Type: "lookup", Lookup: "account", OnDelete: "cascade", Required: true}))(t)
+	must(e.MakeObject(ctx, ana, base.ObjectSpec{Label: "Site visit", NameFormat: "SV-{0000}"}))(t)
+	field := must(e.MakeField(ctx, ana, base.FieldSpec{Object: "site_visit__c", Label: "Account", Type: "lookup", Lookup: "account", OnDelete: "cascade", Required: true}))(t)
 	if field.OnDelete != "cascade" || !field.Required {
 		t.Fatalf("the field: %+v", field)
 	}
@@ -219,13 +221,13 @@ func TestHistory(t *testing.T) {
 func TestTheBinRestoreAndPurge(t *testing.T) {
 	e := start(t)
 	// What a line comes to is worked out by a step of the sales objects' own, not yet here: one of the test's stands in.
-	e.Before("opportunity_line_item", func(_ context.Context, _ *sql.Tx, ch *Change) error {
+	e.Before("opportunity_line_item", func(_ context.Context, _ *sql.Tx, ch *base.Change) error {
 		quantity, _ := ch.Values["quantity"].(float64)
 		price, _ := ch.Values["unit_price"].(int64)
 		ch.Values["total"] = int64(max(quantity, 1)) * price
 		return nil
 	})
-	must(e.MakeField(ctx, ana, FieldSpec{Object: "account", Label: "Tax Id", Type: "text", Unique: true}))(t)
+	must(e.MakeField(ctx, ana, base.FieldSpec{Object: "account", Label: "Tax Id", Type: "text", Unique: true}))(t)
 	acme := must(e.Create(ctx, ben, "account", map[string]any{"name": "Acme", "tax_id__c": "84-123"}))(t)
 	globex := must(e.Create(ctx, ben, "account", map[string]any{"name": "Globex"}))(t)
 	dana := must(e.Create(ctx, ben, "contact", map[string]any{"last_name": "Reyes", "account_id": acme}))(t)
@@ -264,7 +266,7 @@ func TestTheBinRestoreAndPurge(t *testing.T) {
 	if got := must(e.Get(ctx, ben, "task", task, []string{"who_id", "what_id"}))(t); got["who_id.name"] != nil || got["what_id.name"] != nil {
 		t.Errorf("a task still names what is in the bin: %v", got)
 	}
-	bin := must(e.List(ctx, ben, Query{Object: "record", Bin: true, Fields: []string{"name"}}))(t)
+	bin := must(e.List(ctx, ben, base.Query{Object: "record", Bin: true, Fields: []string{"name"}}))(t)
 	if len(bin.Records) != 1 || bin.Records[0]["name"] != "Acme" {
 		t.Errorf("the bin lists what was deleted, without what went with it: %v", bin.Records)
 	}
@@ -341,7 +343,7 @@ func TestSearch(t *testing.T) {
 	if found("acme laramie", "account", false) != "" || found("initech cheyenne", "", false) != fmt.Sprintf("account %d", acme) {
 		t.Error("search did not follow a change")
 	}
-	page := must(e.List(ctx, ben, Query{Object: "lead", Words: "reyes", Fields: []string{"name", "company"}}))(t)
+	page := must(e.List(ctx, ben, base.Query{Object: "lead", Words: "reyes", Fields: []string{"name", "company"}}))(t)
 	if len(page.Records) != 1 || page.Records[0]["company"] != "Acme Supply" {
 		t.Errorf("a list narrowed by words: %v", page.Records)
 	}
@@ -357,8 +359,8 @@ func TestSearch(t *testing.T) {
 
 func TestMerge(t *testing.T) {
 	e := start(t)
-	must(e.MakeObject(ctx, ana, ObjectSpec{Label: "Project"}))(t)
-	must(e.MakeField(ctx, ana, FieldSpec{Object: "project__c", Label: "Account", Type: "lookup", Lookup: "account"}))(t)
+	must(e.MakeObject(ctx, ana, base.ObjectSpec{Label: "Project"}))(t)
+	must(e.MakeField(ctx, ana, base.FieldSpec{Object: "project__c", Label: "Account", Type: "lookup", Lookup: "account"}))(t)
 	keep := must(e.Create(ctx, ben, "account", map[string]any{"name": "Acme", "phone": "1"}))(t)
 	lose := must(e.Create(ctx, ben, "account", map[string]any{"name": "ACME Supply Inc", "website": "acme.example", "parent_id": keep}))(t)
 	dana := must(e.Create(ctx, ben, "contact", map[string]any{"last_name": "Reyes", "account_id": lose}))(t)
@@ -408,7 +410,7 @@ func TestTwoPeopleEditingOneRecord(t *testing.T) {
 	ok(t, e.Update(ctx, ana, "opportunity", opp, map[string]any{"amount": 200000}, map[string]any{"amount": 100000}))
 	err := e.Update(ctx, ben, "opportunity", opp, map[string]any{"amount": 300000, "next_step": "Call"}, map[string]any{"amount": 100000, "next_step": nil})
 	refused(t, err, 409, "Amount was changed while you were editing: it is now 200000.")
-	if f := err.(*Error).Fields; len(f) != 1 || f[0].Field != "amount" {
+	if f := err.(*base.Error).Fields; len(f) != 1 || f[0].Field != "amount" {
 		t.Errorf("the clash is tied to %v", f)
 	}
 	got := must(e.Get(ctx, ben, "opportunity", opp, []string{"amount", "next_step"}))(t)
@@ -422,12 +424,12 @@ func TestTwoPeopleEditingOneRecord(t *testing.T) {
 	ok(t, e.Update(ctx, ana, "opportunity", opp, map[string]any{"stage_id": "Qualification"}, map[string]any{"stage_id": "Prospecting"}))
 	refused(t, e.Update(ctx, ben, "opportunity", opp, map[string]any{"stage_id": "Closed Won"}, map[string]any{"stage_id": "Prospecting"}), 409, "Stage was changed")
 	refused(t, e.Update(ctx, ben, "opportunity", opp, map[string]any{"stage_id": "Closed Won"}, map[string]any{"stage_id": "Nowhere"}), 400, "Read the record again")
-	if page := must(e.List(ctx, ben, Query{Object: "opportunity", Filters: []Filter{{"stage_id", "=", "qualification"}}}))(t); len(page.Records) != 1 {
+	if page := must(e.List(ctx, ben, base.Query{Object: "opportunity", Filters: []base.Filter{{Field: "stage_id", Op: "=", Value: "qualification"}}}))(t); len(page.Records) != 1 {
 		t.Errorf("a filter on a stage by its name found %d", len(page.Records))
 	}
 
 	// Many at once: every save lands, and none is lost.
-	must(e.MakeField(ctx, ana, FieldSpec{Object: "opportunity", Label: "Touches", Type: "number", Scale: whole()}))(t)
+	must(e.MakeField(ctx, ana, base.FieldSpec{Object: "opportunity", Label: "Touches", Type: "number", Scale: whole()}))(t)
 	var wg sync.WaitGroup
 	made := make([]int64, 30)
 	for i := range made {
@@ -452,12 +454,12 @@ func TestTwoPeopleEditingOneRecord(t *testing.T) {
 
 func TestReconcileRunsTwice(t *testing.T) {
 	e := start(t)
-	must(e.MakeObject(ctx, ana, ObjectSpec{Label: "Project"}))(t)
-	must(e.MakeField(ctx, ana, FieldSpec{Object: "project__c", Label: "Account", Type: "lookup", Lookup: "account"}))(t)
-	must(e.MakeField(ctx, ana, FieldSpec{Object: "project__c", Label: "Done", Type: "checkbox"}))(t)
-	must(e.MakeField(ctx, ana, FieldSpec{Object: "lead", Label: "Region", Type: "picklist", Indexed: true}))(t)
-	must(e.MakeField(ctx, ana, FieldSpec{Object: "contact", Label: "Region", Type: "text", Unique: true}))(t)
-	must(e.MakeField(ctx, ana, FieldSpec{Object: "account", Label: "Gone", Type: "text"}))(t)
+	must(e.MakeObject(ctx, ana, base.ObjectSpec{Label: "Project"}))(t)
+	must(e.MakeField(ctx, ana, base.FieldSpec{Object: "project__c", Label: "Account", Type: "lookup", Lookup: "account"}))(t)
+	must(e.MakeField(ctx, ana, base.FieldSpec{Object: "project__c", Label: "Done", Type: "checkbox"}))(t)
+	must(e.MakeField(ctx, ana, base.FieldSpec{Object: "lead", Label: "Region", Type: "picklist", Indexed: true}))(t)
+	must(e.MakeField(ctx, ana, base.FieldSpec{Object: "contact", Label: "Region", Type: "text", Unique: true}))(t)
+	must(e.MakeField(ctx, ana, base.FieldSpec{Object: "account", Label: "Gone", Type: "text"}))(t)
 	ok(t, e.RemoveField(ctx, ana, "account", "gone__c"))
 	if n := must(e.Reconcile(ctx))(t); n != 0 {
 		t.Fatalf("with everything in place reconcile made %d things", n)
@@ -500,17 +502,17 @@ func TestReconcileRunsTwice(t *testing.T) {
 
 func TestFieldTypes(t *testing.T) {
 	e := start(t)
-	for _, f := range []FieldSpec{
+	for _, f := range []base.FieldSpec{
 		{Label: "Note", Type: "text", Length: 10}, {Label: "Story", Type: "long_text"}, {Label: "Pitch", Type: "rich_text"}, {Label: "Score", Type: "number", Scale: whole()},
 		{Label: "Ratio", Type: "number"}, {Label: "Fee", Type: "currency"}, {Label: "Share", Type: "percent"}, {Label: "Renewal", Type: "date"}, {Label: "Seen", Type: "datetime"},
-		{Label: "Vip", Type: "checkbox"}, {Label: "Tier", Type: "picklist", Values: []Value{{Value: "gold", Label: "Gold"}, {Value: "silver", Label: "Silver"}}},
-		{Label: "Likes", Type: "multi_picklist", Values: []Value{{Value: "Tea"}, {Value: "Coffee"}, {Value: "Water"}}}, {Label: "Billing Email", Type: "email"},
+		{Label: "Vip", Type: "checkbox"}, {Label: "Tier", Type: "picklist", Values: []base.Value{{Value: "gold", Label: "Gold"}, {Value: "silver", Label: "Silver"}}},
+		{Label: "Likes", Type: "multi_picklist", Values: []base.Value{{Value: "Tea"}, {Value: "Coffee"}, {Value: "Water"}}}, {Label: "Billing Email", Type: "email"},
 		{Label: "Fax", Type: "phone"}, {Label: "Blog", Type: "url"}, {Label: "Partner", Type: "lookup", Lookup: "account"}, {Label: "Csm", Type: "lookup", Lookup: "user"},
 		{Label: "Ref", Type: "auto_number", Format: "A-{0000}"},
-		{Label: "Deals", Type: "rollup", Rollup: &Rollup{Fn: "count", Object: "opportunity", Lookup: "account_id"}},
-		{Label: "Biggest", Type: "rollup", Rollup: &Rollup{Fn: "max", Object: "opportunity", Lookup: "account_id", Field: "amount"}},
-		{Label: "Open Value", Type: "rollup", Rollup: &Rollup{Fn: "sum", Object: "opportunity", Lookup: "account_id", Field: "amount", Filter: `NOT(IsClosed)`}},
-		{Label: "Named Won", Type: "rollup", Rollup: &Rollup{Fn: "count", Object: "opportunity", Lookup: "account_id", Filter: `CONTAINS(LOWER(Name), "won")`}},
+		{Label: "Deals", Type: "rollup", Rollup: &base.Rollup{Fn: "count", Object: "opportunity", Lookup: "account_id"}},
+		{Label: "Biggest", Type: "rollup", Rollup: &base.Rollup{Fn: "max", Object: "opportunity", Lookup: "account_id", Field: "amount"}},
+		{Label: "Open Value", Type: "rollup", Rollup: &base.Rollup{Fn: "sum", Object: "opportunity", Lookup: "account_id", Field: "amount", Filter: `NOT(IsClosed)`}},
+		{Label: "Named Won", Type: "rollup", Rollup: &base.Rollup{Fn: "count", Object: "opportunity", Lookup: "account_id", Filter: `CONTAINS(LOWER(Name), "won")`}},
 		{Label: "Per Head", Type: "formula", FormulaType: "currency", Formula: "AnnualRevenue / NumberOfEmployees"},
 		{Label: "Renews Soon", Type: "formula", FormulaType: "checkbox", Formula: "Renewal__c - TODAY() < 30"},
 	} {
@@ -547,14 +549,14 @@ func TestFieldTypes(t *testing.T) {
 		"tier__c": "bronze", "likes__c": []any{"Tea", "Gin"}, "billing_email__c": "nobody", "fax__c": "call me", "blog__c": "not a site", "partner__c": "Partner",
 		"csm__c": 99, "ref__c": "A-9", "deals__c": 3, "per_head__c": 1} {
 		err := e.Update(ctx, ben, "account", acme, map[string]any{field: bad}, nil)
-		if refusal, is := err.(*Error); !is || refusal.Status != 400 || len(refusal.Fields) != 1 || refusal.Fields[0].Field != field {
+		if refusal, is := err.(*base.Error); !is || refusal.Status != 400 || len(refusal.Fields) != 1 || refusal.Fields[0].Field != field {
 			t.Errorf("%s set to %v: %v", field, bad, err)
 		}
 	}
 	// Each can be a filter, a sort and a column.
-	page := must(e.List(ctx, ben, Query{Object: "account", Fields: []string{"name", "per_head__c", "deals__c"}, Sort: []string{"-open_value__c", "renewal__c"},
-		Filters: []Filter{{"likes__c", "includes", "Tea"}, {"vip__c", "=", true}, {"renews_soon__c", "=", true}, {"share__c", ">", 12}, {"tier__c", "in", []any{"gold"}},
-			{"seen__c", "=", "2026-12-05T15:04:05Z"}, {"note__c", "starts", "he"}, {"story__c", "contains", "UPON"}, {"csm__c", "=", 3}, {"fax__c", "not_blank", nil}}}))(t)
+	page := must(e.List(ctx, ben, base.Query{Object: "account", Fields: []string{"name", "per_head__c", "deals__c"}, Sort: []string{"-open_value__c", "renewal__c"},
+		Filters: []base.Filter{{Field: "likes__c", Op: "includes", Value: "Tea"}, {Field: "vip__c", Op: "=", Value: true}, {Field: "renews_soon__c", Op: "=", Value: true}, {Field: "share__c", Op: ">", Value: 12}, {Field: "tier__c", Op: "in", Value: []any{"gold"}},
+			{Field: "seen__c", Op: "=", Value: "2026-12-05T15:04:05Z"}, {Field: "note__c", Op: "starts", Value: "he"}, {Field: "story__c", Op: "contains", Value: "UPON"}, {Field: "csm__c", Op: "=", Value: 3}, {Field: "fax__c", Op: "not_blank", Value: nil}}}))(t)
 	if len(page.Records) != 1 || page.Records[0]["id"] != acme {
 		t.Errorf("filters on every type found %v", page.Records)
 	}
@@ -572,7 +574,7 @@ func TestPagesByKey(t *testing.T) {
 	}
 	for _, sort := range [][]string{nil, {"-name"}, {"employees"}, {"-employees"}, {"-employees", "name"}, {"-updated_at"}, {"owner_id", "-employees"}} {
 		seen, order := map[int64]bool{}, []string{}
-		q := Query{Object: "account", Fields: []string{"name", "employees"}, Sort: sort, Limit: 17}
+		q := base.Query{Object: "account", Fields: []string{"name", "employees"}, Sort: sort, Limit: 17}
 		for pages := 0; ; pages++ {
 			page := must(e.List(ctx, ben, q))(t)
 			for _, r := range page.Records {
@@ -586,7 +588,7 @@ func TestPagesByKey(t *testing.T) {
 				break
 			}
 		}
-		whole := must(e.List(ctx, ben, Query{Object: "account", Fields: []string{"name", "employees"}, Sort: sort, Limit: 200}))(t)
+		whole := must(e.List(ctx, ben, base.Query{Object: "account", Fields: []string{"name", "employees"}, Sort: sort, Limit: 200}))(t)
 		var all []string
 		for _, r := range whole.Records {
 			all = append(all, fmt.Sprintf("%v/%v", r["employees"], r["name"]))
@@ -601,8 +603,8 @@ func TestPagesByKey(t *testing.T) {
 // field; a default fills what a new record was not given, as a value or as a formula.
 func TestRulesAndDefaults(t *testing.T) {
 	e := start(t)
-	must(e.MakeField(ctx, ana, FieldSpec{Object: "opportunity", Label: "Terms", Type: "text", Default: "Net 30"}))(t)
-	must(e.MakeField(ctx, ana, FieldSpec{Object: "opportunity", Label: "Review On", Type: "date", Default: "=TODAY() + 30"}))(t)
+	must(e.MakeField(ctx, ana, base.FieldSpec{Object: "opportunity", Label: "Terms", Type: "text", Default: "Net 30"}))(t)
+	must(e.MakeField(ctx, ana, base.FieldSpec{Object: "opportunity", Label: "Review On", Type: "date", Default: "=TODAY() + 30"}))(t)
 	if _, err := e.DB().Exec(`INSERT INTO _validation_rule (object_id, name, criteria, message, field_id) SELECT o.id, 'Up only',
 		'AND(NOT(ISNEW()), ISCHANGED(Amount), Amount < PRIORVALUE(Amount))', 'An amount only goes up.', f.id
 		FROM _object o JOIN _field f ON f.object_id = o.id AND f.name = 'amount' WHERE o.name = 'opportunity'`); err != nil {
@@ -610,9 +612,9 @@ func TestRulesAndDefaults(t *testing.T) {
 	}
 	ok(t, e.Load(ctx))
 	// A default is read when it is saved, as a new record will read it.
-	refused(t, second(e.MakeField(ctx, ana, FieldSpec{Object: "opportunity", Label: "Seats", Type: "number", Default: "lots"})), 400, "Seats must be a number.")
-	refused(t, second(e.MakeField(ctx, ana, FieldSpec{Object: "opportunity", Label: "Due", Type: "date", Default: "=Nope__c + 1"})), 400, "The default of Due")
-	refused(t, second(e.MakeField(ctx, ana, FieldSpec{Object: "opportunity", Label: "Tier", Type: "picklist", Values: []Value{{Value: "Gold", Active: true}}, Default: "Lead"})), 400, "Tier must be one of: Gold.")
+	refused(t, second(e.MakeField(ctx, ana, base.FieldSpec{Object: "opportunity", Label: "Seats", Type: "number", Default: "lots"})), 400, "Seats must be a number.")
+	refused(t, second(e.MakeField(ctx, ana, base.FieldSpec{Object: "opportunity", Label: "Due", Type: "date", Default: "=Nope__c + 1"})), 400, "The default of Due")
+	refused(t, second(e.MakeField(ctx, ana, base.FieldSpec{Object: "opportunity", Label: "Tier", Type: "picklist", Values: []base.Value{{Value: "Gold", Active: true}}, Default: "Lead"})), 400, "Tier must be one of: Gold.")
 	refused(t, e.ChangeField(ctx, ana, "opportunity", "review_on__c", map[string]any{"default_value": "soon"}), 400, "Review On must be a day")
 	opp := must(e.Create(ctx, ben, "opportunity", map[string]any{"name": "Seats", "close_date": "2027-01-31", "amount": 100000}))(t)
 	got := must(e.Get(ctx, ben, "opportunity", opp, []string{"terms__c", "review_on__c"}))(t)
@@ -621,25 +623,25 @@ func TestRulesAndDefaults(t *testing.T) {
 	}
 	err := e.Update(ctx, ben, "opportunity", opp, map[string]any{"amount": 90000, "next_step": "Call"}, nil)
 	refused(t, err, 400, "An amount only goes up.")
-	if f := err.(*Error).Fields; len(f) != 1 || f[0].Field != "amount" {
+	if f := err.(*base.Error).Fields; len(f) != 1 || f[0].Field != "amount" {
 		t.Errorf("the rule's sentence is beside %v", f)
 	}
 	ok(t, e.Update(ctx, ben, "opportunity", opp, map[string]any{"amount": 110000, "next_step": "Call"}, nil))
 
 	// Saved through Setup: by an Admin, read before it is kept, and in the catalog for Admins only.
-	rule := Rule{Name: "A reason to lose", Criteria: `AND(ISPICKVAL(StageName, "Closed Lost"), ISBLANK(Next_Step))`, Message: "Say why it was lost.", Field: "next_step", Active: true}
+	rule := base.Rule{Name: "A reason to lose", Criteria: `AND(ISPICKVAL(StageName, "Closed Lost"), ISBLANK(Next_Step))`, Message: "Say why it was lost.", Field: "next_step", Active: true}
 	refused(t, second(e.SaveRule(ctx, ben, "opportunity", rule)), 403, "Only an Admin")
 	for bad, says := range map[string]string{"Amount +": "", "Amount": "", "Nope__c > 1": "Nope__c"} {
-		refused(t, second(e.SaveRule(ctx, ana, "opportunity", Rule{Name: "Bad", Criteria: bad, Message: "x"})), 400, says)
+		refused(t, second(e.SaveRule(ctx, ana, "opportunity", base.Rule{Name: "Bad", Criteria: bad, Message: "x"})), 400, says)
 	}
-	must(e.MakeField(ctx, ana, FieldSpec{Object: "account", Label: "Deals", Type: "rollup", Rollup: &Rollup{Fn: "count", Object: "opportunity", Lookup: "account_id"}}))(t)
-	refused(t, second(e.SaveRule(ctx, ana, "account", Rule{Name: "Bad", Criteria: "PRIORVALUE( Deals__c ) > 3", Message: "x"})), 400, "Deals is worked out after the rules")
-	refused(t, second(e.SaveRule(ctx, ana, "opportunity", Rule{Name: "Bad", Criteria: "true", Message: "x", Field: "nope"})), 400, "no field called nope")
+	must(e.MakeField(ctx, ana, base.FieldSpec{Object: "account", Label: "Deals", Type: "rollup", Rollup: &base.Rollup{Fn: "count", Object: "opportunity", Lookup: "account_id"}}))(t)
+	refused(t, second(e.SaveRule(ctx, ana, "account", base.Rule{Name: "Bad", Criteria: "PRIORVALUE( Deals__c ) > 3", Message: "x"})), 400, "Deals is worked out after the rules")
+	refused(t, second(e.SaveRule(ctx, ana, "opportunity", base.Rule{Name: "Bad", Criteria: "true", Message: "x", Field: "nope"})), 400, "no field called nope")
 	id := must(e.SaveRule(ctx, ana, "opportunity", rule))(t)
 	refused(t, second(e.SaveRule(ctx, ana, "opportunity", rule)), 400, "already have a rule called A reason to lose")
 	err = e.Update(ctx, ben, "opportunity", opp, map[string]any{"stage_id": "Closed Lost", "next_step": nil}, nil)
 	refused(t, err, 400, "Say why it was lost.")
-	if f := err.(*Error).Fields; f[0].Field != "next_step" {
+	if f := err.(*base.Error).Fields; f[0].Field != "next_step" {
 		t.Errorf("the saved rule's sentence is beside %v", f)
 	}
 	for _, o := range e.For(ben).Objects {
@@ -669,14 +671,14 @@ func TestRulesAndDefaults(t *testing.T) {
 func TestOnALargeTable(t *testing.T) {
 	e := start(t)
 	e.Now = func() time.Time { return time.Date(2026, 12, 5, 15, 0, 0, 0, time.UTC) }
-	IndexRows, DropRows = 3, 3
-	t.Cleanup(func() { IndexRows, DropRows = 200000, 50000 })
+	base.IndexRows, base.DropRows = 3, 3
+	t.Cleanup(func() { base.IndexRows, base.DropRows = 200000, 50000 })
 	for i := range 5 {
 		must(e.Create(ctx, ben, "account", map[string]any{"name": fmt.Sprint("Account ", i)}))(t)
 	}
 
-	region := must(e.MakeField(ctx, ana, FieldSpec{Object: "account", Label: "Region", Type: "text", Indexed: true, Tracked: true}))(t)
-	code := must(e.MakeField(ctx, ana, FieldSpec{Object: "account", Label: "Code", Type: "text", Unique: true}))(t)
+	region := must(e.MakeField(ctx, ana, base.FieldSpec{Object: "account", Label: "Region", Type: "text", Indexed: true, Tracked: true}))(t)
+	code := must(e.MakeField(ctx, ana, base.FieldSpec{Object: "account", Label: "Code", Type: "text", Unique: true}))(t)
 	if !e.has(t, "account.region__c") || e.has(t, "account__region__c") || e.has(t, "account__code__c__u") {
 		t.Fatal("on a large table the columns are made at once and the indexes are not")
 	}
@@ -739,7 +741,7 @@ func TestOnALargeTable(t *testing.T) {
 		e.count(t, `SELECT count(*) FROM _field WHERE id = ?`, region.ID); n != 0 {
 		t.Errorf("%d values, lines of history or catalog rows of the removed field are left", n)
 	}
-	again := must(e.MakeField(ctx, ana, FieldSpec{Object: "account", Label: "Region", Type: "picklist"}))(t)
+	again := must(e.MakeField(ctx, ana, base.FieldSpec{Object: "account", Label: "Region", Type: "picklist"}))(t)
 	if again.Column != "region__c" {
 		t.Errorf("a new field of the old name is in column %s", again.Column)
 	}
@@ -752,12 +754,12 @@ func TestOnALargeTable(t *testing.T) {
 // while that one holds a value in its when; one with no when always.
 func TestDependentPicklists(t *testing.T) {
 	e := start(t)
-	must(e.MakeField(ctx, ana, FieldSpec{Object: "account", Label: "Sector", Type: "picklist", Values: []Value{{Value: "Food", Active: true}, {Value: "Metal", Active: true}}}))(t)
-	refused(t, second(e.MakeField(ctx, ana, FieldSpec{Object: "account", Label: "Niche", Type: "picklist", Controlling: "sector__c",
-		Values: []Value{{Value: "Bakery", When: []string{"Wood"}}}})), 400, "Bakery's when names Wood")
-	refused(t, second(e.MakeField(ctx, ana, FieldSpec{Object: "account", Label: "Niche", Type: "picklist", Controlling: "name"})), 400, "depend on another picklist")
-	must(e.MakeField(ctx, ana, FieldSpec{Object: "account", Label: "Niche", Type: "multi_picklist", Controlling: "sector__c",
-		Values: []Value{{Value: "Bakery", Active: true, When: []string{"Food"}}, {Value: "Forge", Active: true, When: []string{"Metal"}}, {Value: "Other", Active: true}}}))(t)
+	must(e.MakeField(ctx, ana, base.FieldSpec{Object: "account", Label: "Sector", Type: "picklist", Values: []base.Value{{Value: "Food", Active: true}, {Value: "Metal", Active: true}}}))(t)
+	refused(t, second(e.MakeField(ctx, ana, base.FieldSpec{Object: "account", Label: "Niche", Type: "picklist", Controlling: "sector__c",
+		Values: []base.Value{{Value: "Bakery", When: []string{"Wood"}}}})), 400, "Bakery's when names Wood")
+	refused(t, second(e.MakeField(ctx, ana, base.FieldSpec{Object: "account", Label: "Niche", Type: "picklist", Controlling: "name"})), 400, "depend on another picklist")
+	must(e.MakeField(ctx, ana, base.FieldSpec{Object: "account", Label: "Niche", Type: "multi_picklist", Controlling: "sector__c",
+		Values: []base.Value{{Value: "Bakery", Active: true, When: []string{"Food"}}, {Value: "Forge", Active: true, When: []string{"Metal"}}, {Value: "Other", Active: true}}}))(t)
 	niche := e.Catalog().ByName["account"].Field("niche__c")
 	if niche.Controlling != "sector__c" || fmt.Sprint(niche.Values[0].When) != "[Food]" || niche.Values[2].When != nil {
 		t.Fatalf("the catalog's dependent picklist: %s %+v", niche.Controlling, niche.Values)
@@ -766,8 +768,8 @@ func TestDependentPicklists(t *testing.T) {
 	acme := must(e.Create(ctx, ben, "account", map[string]any{"name": "Acme", "sector__c": "Food", "niche__c": []any{"Bakery", "Other"}}))(t)
 	_, err := e.Create(ctx, ben, "account", map[string]any{"name": "Bolt", "sector__c": "Food", "niche__c": "Forge"})
 	refused(t, err, 400, "Niche can't be Forge when Sector is Food.")
-	if err.(*Error).Fields[0].Field != "niche__c" {
-		t.Errorf("the refusal is beside %v", err.(*Error).Fields)
+	if err.(*base.Error).Fields[0].Field != "niche__c" {
+		t.Errorf("the refusal is beside %v", err.(*base.Error).Fields)
 	}
 	refused(t, second(e.Create(ctx, ben, "account", map[string]any{"name": "Bolt", "niche__c": "Forge"})), 400, "when Sector is blank")
 	must(e.Create(ctx, ben, "account", map[string]any{"name": "Bolt", "niche__c": "Other"}))(t)
@@ -790,9 +792,9 @@ func TestDependentPicklists(t *testing.T) {
 // it stale: not its parent's, nor any other record's it looks up to.
 func TestRollUpsFollowWhatGoesWithARecord(t *testing.T) {
 	e := start(t)
-	must(e.MakeObject(ctx, ana, ObjectSpec{Label: "Region"}))(t)
-	must(e.MakeField(ctx, ana, FieldSpec{Object: "opportunity", Label: "Region", Type: "lookup", Lookup: "region__c"}))(t)
-	must(e.MakeField(ctx, ana, FieldSpec{Object: "region__c", Label: "Deals", Type: "rollup", Rollup: &Rollup{Fn: "count", Object: "opportunity", Lookup: "region__c"}}))(t)
+	must(e.MakeObject(ctx, ana, base.ObjectSpec{Label: "Region"}))(t)
+	must(e.MakeField(ctx, ana, base.FieldSpec{Object: "opportunity", Label: "Region", Type: "lookup", Lookup: "region__c"}))(t)
+	must(e.MakeField(ctx, ana, base.FieldSpec{Object: "region__c", Label: "Deals", Type: "rollup", Rollup: &base.Rollup{Fn: "count", Object: "opportunity", Lookup: "region__c"}}))(t)
 	west := must(e.Create(ctx, ana, "region__c", map[string]any{"name": "West"}))(t)
 	acme := must(e.Create(ctx, ben, "account", map[string]any{"name": "Acme"}))(t)
 	for i := range 2 {
@@ -815,9 +817,9 @@ func TestRollUpsFollowWhatGoesWithARecord(t *testing.T) {
 // A roll-up over a roll-up follows the records under the one it sums.
 func TestARollUpOfRollUps(t *testing.T) {
 	e := start(t)
-	must(e.MakeField(ctx, ana, FieldSpec{Object: "opportunity_line_item", Label: "Value", Type: "currency"}))(t)
-	must(e.MakeField(ctx, ana, FieldSpec{Object: "opportunity", Label: "Lines", Type: "rollup", Rollup: &Rollup{Fn: "sum", Object: "opportunity_line_item", Lookup: "opportunity_id", Field: "value__c"}}))(t)
-	must(e.MakeField(ctx, ana, FieldSpec{Object: "account", Label: "Pipeline", Type: "rollup", Rollup: &Rollup{Fn: "sum", Object: "opportunity", Lookup: "account_id", Field: "lines__c"}}))(t)
+	must(e.MakeField(ctx, ana, base.FieldSpec{Object: "opportunity_line_item", Label: "Value", Type: "currency"}))(t)
+	must(e.MakeField(ctx, ana, base.FieldSpec{Object: "opportunity", Label: "Lines", Type: "rollup", Rollup: &base.Rollup{Fn: "sum", Object: "opportunity_line_item", Lookup: "opportunity_id", Field: "value__c"}}))(t)
+	must(e.MakeField(ctx, ana, base.FieldSpec{Object: "account", Label: "Pipeline", Type: "rollup", Rollup: &base.Rollup{Fn: "sum", Object: "opportunity", Lookup: "account_id", Field: "lines__c"}}))(t)
 	acme := must(e.Create(ctx, ben, "account", map[string]any{"name": "Acme"}))(t)
 	deal := must(e.Create(ctx, ben, "opportunity", map[string]any{"name": "Seats", "account_id": acme, "close_date": "2027-01-31"}))(t)
 	line := must(e.Create(ctx, ben, "opportunity_line_item", map[string]any{"name": "Seat", "opportunity_id": deal, "value__c": 5000}))(t)
@@ -834,9 +836,9 @@ func TestARollUpOfRollUps(t *testing.T) {
 // A formula may name a field by its label, as people see it; a label changed later rewrites it.
 func TestAFormulaNamesAFieldByItsLabel(t *testing.T) {
 	e := start(t)
-	must(e.MakeField(ctx, ana, FieldSpec{Object: "account", Label: "Head count", Type: "number", Scale: whole()}))(t)
-	must(e.MakeField(ctx, ana, FieldSpec{Object: "account", Label: "Desks", Type: "formula", Formula: "HeadCount * 2", FormulaType: "number"}))(t)
-	_, err := e.MakeField(ctx, ana, FieldSpec{Object: "account", Label: "Spare", Type: "formula", Formula: "HeadCount * 2 +", FormulaType: "number"})
+	must(e.MakeField(ctx, ana, base.FieldSpec{Object: "account", Label: "Head count", Type: "number", Scale: whole()}))(t)
+	must(e.MakeField(ctx, ana, base.FieldSpec{Object: "account", Label: "Desks", Type: "formula", Formula: "HeadCount * 2", FormulaType: "number"}))(t)
+	_, err := e.MakeField(ctx, ana, base.FieldSpec{Object: "account", Label: "Spare", Type: "formula", Formula: "HeadCount * 2 +", FormulaType: "number"})
 	refused(t, err, 400, "Nothing follows +: put a value or a field after it, or take it away.")
 	acme := must(e.Create(ctx, ben, "account", map[string]any{"name": "Acme", "head_count__c": 20}))(t)
 	ok(t, e.ChangeField(ctx, ana, "account", "head_count__c", map[string]any{"label": "Staff"}))

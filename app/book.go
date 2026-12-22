@@ -13,6 +13,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	base "github.com/llocal-app/crm/base/engine"
+
 	"llocal.app/kit"
 
 	"github.com/llocal-app/crm/base/i18n"
@@ -135,7 +137,7 @@ func (b *booking) Pick() picker {
 }
 
 func (a *api) bookRefused(w http.ResponseWriter, r *http.Request, err error) {
-	if refusal, ok := err.(*engine.Error); ok && refusal.Status == http.StatusNotFound {
+	if refusal, ok := err.(*base.Error); ok && refusal.Status == http.StatusNotFound {
 		a.bookState(w, r, http.StatusNotFound, "gone", "This page isn’t here", "The link may be old, or the page was turned off.", "", "")
 		return
 	}
@@ -162,7 +164,7 @@ func (a *api) book(w http.ResponseWriter, r *http.Request) {
 		in.By = v.ID
 	}
 	token, err := a.e.Book(r.Context(), r.PathValue("slug"), in)
-	refusal, refused := err.(*engine.Error)
+	refusal, refused := err.(*base.Error)
 	switch {
 	case err == nil:
 		private(w)
@@ -374,7 +376,7 @@ func (a *api) manage(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	refusal, refused := err.(*engine.Error)
+	refusal, refused := err.(*base.Error)
 	switch {
 	case err == nil:
 		http.Redirect(w, r, "/book/manage/"+token+"?tz="+url.QueryEscape(a.visitor(r).String())+moved, http.StatusSeeOther)

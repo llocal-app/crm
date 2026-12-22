@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	base "github.com/llocal-app/crm/base/engine"
 )
 
 // ---- HubSpot ----
@@ -297,7 +299,7 @@ func TestHubSpotComesAcrossByItsKey(t *testing.T) {
 	hubspotAPI = f.URL
 	t.Cleanup(func() { hubspotAPI = was })
 	acct.limited = 1
-	r := must(e.StartPull(ctx, ana, "hubspot", Credentials{Token: "pat-na1-secret"}))(t)
+	r := must(e.StartPull(ctx, ana, "hubspot", base.Credentials{Token: "pat-na1-secret"}))(t)
 	if r.Source != "hubspot:4242" {
 		t.Fatalf("the run: %+v", r)
 	}
@@ -394,7 +396,7 @@ func TestAPullThatStoppedSaysSo(t *testing.T) {
 	was := hubspotAPI
 	hubspotAPI = f.URL
 	t.Cleanup(func() { hubspotAPI = was })
-	r := must(e.StartPull(ctx, ana, "hubspot", Credentials{Token: "pat-na1-secret"}))(t)
+	r := must(e.StartPull(ctx, ana, "hubspot", base.Credentials{Token: "pat-na1-secret"}))(t)
 	acct.revoked = true
 	pullAll(t, e, now, r.ID)
 	plan := must(e.ImportMapping(ctx, ana, r.ID))(t)
@@ -585,7 +587,7 @@ func TestSalesforceAndZendeskBecomeOne(t *testing.T) {
 	e, now := pulling(t)
 	org := sfFake()
 	sf := newFake(t, e, org.serve)
-	r := pullAll(t, e, now, must(e.StartPull(ctx, ana, "salesforce", Credentials{Address: sf.URL, ClientID: "cid", Secret: "csecret"}))(t).ID)
+	r := pullAll(t, e, now, must(e.StartPull(ctx, ana, "salesforce", base.Credentials{Address: sf.URL, ClientID: "cid", Secret: "csecret"}))(t).ID)
 	moveAll(t, e, now, r.ID, nil)
 	accounts := e.countOf(t, `SELECT count(*) FROM account`)
 
@@ -593,7 +595,7 @@ func TestSalesforceAndZendeskBecomeOne(t *testing.T) {
 	zd.limited = 1
 	zf := newFake(t, e, zd.serve)
 	zd.cdn = cdn(t, e).URL
-	zr := must(e.StartPull(ctx, ana, "zendesk", Credentials{Address: zf.URL, ClientID: "crm", Secret: "zd-secret"}))(t)
+	zr := must(e.StartPull(ctx, ana, "zendesk", base.Credentials{Address: zf.URL, ClientID: "crm", Secret: "zd-secret"}))(t)
 	zr = pullAll(t, e, now, zr.ID)
 	if zr.State != "mapping" {
 		t.Fatalf("the Zendesk pull ended %s: %s", zr.State, zr.Error)
@@ -731,12 +733,12 @@ func TestASalesforceDataExportComesAcrossByFile(t *testing.T) {
 func TestAPullIsNeverLedAstray(t *testing.T) {
 	e, now := pulling(t)
 	for _, address := range []string{"https://evil.example.com", "https://acme.my.salesforce.com.evil.example", "https://127.0.0.1:1", "http://acme.my.salesforce.com", "https://user@acme.my.salesforce.com"} {
-		_, err := e.StartPull(ctx, ana, "salesforce", Credentials{Address: address, ClientID: "cid", Secret: "csecret"})
+		_, err := e.StartPull(ctx, ana, "salesforce", base.Credentials{Address: address, ClientID: "cid", Secret: "csecret"})
 		if err == nil || !strings.Contains(err.Error(), "isn’t Salesforce’s own address") && !strings.Contains(err.Error(), "Salesforce") {
 			t.Errorf("%s was called: %v", address, err)
 		}
 	}
-	_, err := e.StartPull(ctx, ana, "zendesk", Credentials{Address: "acme.zendesk.com.evil.example", ClientID: "x", Secret: "y"})
+	_, err := e.StartPull(ctx, ana, "zendesk", base.Credentials{Address: "acme.zendesk.com.evil.example", ClientID: "x", Secret: "y"})
 	refused(t, err, 400, "That isn’t Zendesk’s own address.")
 
 	mode := ""
@@ -763,7 +765,7 @@ func TestAPullIsNeverLedAstray(t *testing.T) {
 	})
 	for _, m := range []struct{ mode, says string }{{"redirect", "redirect"}, {"huge", "larger than any page"}, {"malformed", "can’t read"}, {"elsewhere", "isn’t its own"}, {"error", "answered 500"}} {
 		mode = ""
-		r := must(e.StartPull(ctx, ana, "zendesk", Credentials{Address: f.URL, ClientID: "crm", Secret: "zd-secret"}))(t)
+		r := must(e.StartPull(ctx, ana, "zendesk", base.Credentials{Address: f.URL, ClientID: "crm", Secret: "zd-secret"}))(t)
 		mode = m.mode
 		r = pullAll(t, e, now, r.ID)
 		if r.State != "failed" || !strings.Contains(r.Error, m.says) {
@@ -782,7 +784,7 @@ func TestAPullIsNeverLedAstray(t *testing.T) {
 
 	// A pull forgotten mid-way stops, and takes its key with it.
 	mode = ""
-	r := must(e.StartPull(ctx, ana, "zendesk", Credentials{Address: f.URL, ClientID: "crm", Secret: "zd-secret"}))(t)
+	r := must(e.StartPull(ctx, ana, "zendesk", base.Credentials{Address: f.URL, ClientID: "crm", Secret: "zd-secret"}))(t)
 	drain(t, e)
 	ok(t, e.ForgetImport(ctx, ana, r.ID))
 	if n := e.countOf(t, `SELECT count(*) FROM job WHERE kind = 'import_pull'`); n != 0 {
@@ -797,9 +799,9 @@ func TestAPullIsNeverLedAstray(t *testing.T) {
 	noKeyLeft(t, e, "zd-secret", "zd-access-")
 
 	// Nobody but an Admin starts one, and no answer gives the key back.
-	_, err = e.StartPull(ctx, ben, "zendesk", Credentials{Address: f.URL, ClientID: "crm", Secret: "zd-secret"})
+	_, err = e.StartPull(ctx, ben, "zendesk", base.Credentials{Address: f.URL, ClientID: "crm", Secret: "zd-secret"})
 	refused(t, err, 403, "Only an Admin")
-	r = must(e.StartPull(ctx, ana, "zendesk", Credentials{Address: f.URL, ClientID: "crm", Secret: "zd-secret"}))(t)
+	r = must(e.StartPull(ctx, ana, "zendesk", base.Credentials{Address: f.URL, ClientID: "crm", Secret: "zd-secret"}))(t)
 	r = pullAll(t, e, now, r.ID)
 	for _, answer := range []any{r, must(e.Imports(ctx, ana))(t), must(e.ImportMapping(ctx, ana, r.ID))(t)} {
 		raw, _ := json.Marshal(answer)
@@ -814,9 +816,9 @@ func TestAPullIsNeverLedAstray(t *testing.T) {
 func TestALargeHubSpotChangeIsSplitByDate(t *testing.T) {
 	e, now := pulling(t)
 	acct := &hsAccount{wide: true, records: map[string][]map[string]any{}}
-	base := now.Add(-48 * time.Hour)
+	began := now.Add(-48 * time.Hour)
 	for i := range 10050 {
-		at := base.Add(time.Duration(i) * time.Second).Format(time.RFC3339)
+		at := began.Add(time.Duration(i) * time.Second).Format(time.RFC3339)
 		acct.records["companies"] = append(acct.records["companies"], map[string]any{"id": strconv.Itoa(100000 + i), "createdAt": at, "updatedAt": at, "links": map[string][]string{},
 			"properties": map[string]any{"name": fmt.Sprint("Company ", i), "hs_lastmodifieddate": at, "lastmodifieddate": at}})
 	}
@@ -824,11 +826,11 @@ func TestALargeHubSpotChangeIsSplitByDate(t *testing.T) {
 	was := hubspotAPI
 	hubspotAPI = f.URL
 	t.Cleanup(func() { hubspotAPI = was })
-	r := pullAll(t, e, now, must(e.StartPull(ctx, ana, "hubspot", Credentials{Token: "pat-na1-secret"}))(t).ID)
+	r := pullAll(t, e, now, must(e.StartPull(ctx, ana, "hubspot", base.Credentials{Token: "pat-na1-secret"}))(t).ID)
 	if r.State != "mapping" {
 		t.Fatalf("the first pull ended %s: %s", r.State, r.Error)
 	}
-	e.DB().Exec(`UPDATE import_run SET state = 'done', started_at = ? WHERE id = ?`, base.Add(-time.Hour).UTC().Format(Stamp), r.ID)
+	e.DB().Exec(`UPDATE import_run SET state = 'done', started_at = ? WHERE id = ?`, began.Add(-time.Hour).UTC().Format(base.Stamp), r.ID)
 	again := pullAll(t, e, now, must(e.PullAgain(ctx, ana, r.ID))(t).ID)
 	if again.State != "mapping" {
 		t.Fatalf("the pull of what changed ended %s: %s", again.State, again.Error)
@@ -868,7 +870,7 @@ func TestAFieldChangedThereComesAndOneChangedHereStays(t *testing.T) {
 				was := hubspotAPI
 				hubspotAPI = f.URL
 				t.Cleanup(func() { hubspotAPI = was })
-				id = must(e.StartPull(ctx, ana, "hubspot", Credentials{Token: "pat-na1-secret"}))(t).ID
+				id = must(e.StartPull(ctx, ana, "hubspot", base.Credentials{Token: "pat-na1-secret"}))(t).ID
 				from.change = func(later time.Time) {
 					p := acct.records["deals"][0]["properties"].(map[string]any)
 					p["amount"], p["dealname"], p["hs_lastmodifieddate"] = "12500.75", "Guided hunts II", later.Format(time.RFC3339)
@@ -876,7 +878,7 @@ func TestAFieldChangedThereComesAndOneChangedHereStays(t *testing.T) {
 			case "salesforce":
 				org := sfFake()
 				f := newFake(t, e, org.serve)
-				id = must(e.StartPull(ctx, ana, "salesforce", Credentials{Address: f.URL, ClientID: "cid", Secret: "csecret"}))(t).ID
+				id = must(e.StartPull(ctx, ana, "salesforce", base.Credentials{Address: f.URL, ClientID: "cid", Secret: "csecret"}))(t).ID
 				from.change = func(later time.Time) {
 					o := org.records["Opportunity"][0]
 					o["Amount"], o["Name"], o["SystemModstamp"] = "50000", "Granite crusher II", later.Format("2006-01-02T15:04:05.000Z")
@@ -885,7 +887,7 @@ func TestAFieldChangedThereComesAndOneChangedHereStays(t *testing.T) {
 				zd := zdFake()
 				zf := newFake(t, e, zd.serve)
 				zd.cdn = cdn(t, e).URL
-				id = must(e.StartPull(ctx, ana, "zendesk", Credentials{Address: zf.URL, ClientID: "crm", Secret: "zd-secret"}))(t).ID
+				id = must(e.StartPull(ctx, ana, "zendesk", base.Credentials{Address: zf.URL, ClientID: "crm", Secret: "zd-secret"}))(t).ID
 				from.change = func(later time.Time) {
 					zd.tickets[0]["priority"], zd.tickets[0]["subject"], zd.tickets[0]["updated_at"] = "low", "Belt slipping again", later.Format(time.RFC3339)
 				}
@@ -943,7 +945,7 @@ func TestARecordMovedBeforeSumsWereKept(t *testing.T) {
 	was := hubspotAPI
 	hubspotAPI = f.URL
 	t.Cleanup(func() { hubspotAPI = was })
-	r := pullAll(t, e, now, must(e.StartPull(ctx, ana, "hubspot", Credentials{Token: "pat-na1-secret"}))(t).ID)
+	r := pullAll(t, e, now, must(e.StartPull(ctx, ana, "hubspot", base.Credentials{Token: "pat-na1-secret"}))(t).ID)
 	moveAll(t, e, now, r.ID, nil)
 	var deal int64
 	if err := e.DB().QueryRow(`SELECT record_id FROM external_ref WHERE ref = 'hubspot:4242:deals:31'`).Scan(&deal); err != nil {
@@ -964,7 +966,7 @@ func TestARecordMovedBeforeSumsWereKept(t *testing.T) {
 	if a := amount(); a != int64(1200025) {
 		t.Errorf("a record moved before sums were kept, changed here, took %v from a pull of what changed", a)
 	}
-	whole := pullAll(t, e, now, must(e.StartPull(ctx, ana, "hubspot", Credentials{Token: "pat-na1-secret"}))(t).ID)
+	whole := pullAll(t, e, now, must(e.StartPull(ctx, ana, "hubspot", base.Credentials{Token: "pat-na1-secret"}))(t).ID)
 	moveAll(t, e, now, whole.ID, nil)
 	change("13000")
 	moveAll(t, e, now, pullAll(t, e, now, must(e.PullAgain(ctx, ana, whole.ID))(t).ID).ID, nil)
@@ -983,7 +985,7 @@ func TestUndoLeavesNoEmptyThread(t *testing.T) {
 	was := hubspotAPI
 	hubspotAPI = f.URL
 	t.Cleanup(func() { hubspotAPI = was })
-	r := pullAll(t, e, now, must(e.StartPull(ctx, ana, "hubspot", Credentials{Token: "pat-na1-secret"}))(t).ID)
+	r := pullAll(t, e, now, must(e.StartPull(ctx, ana, "hubspot", base.Credentials{Token: "pat-na1-secret"}))(t).ID)
 	moveAll(t, e, now, r.ID, nil)
 	var deal int64
 	if err := e.DB().QueryRow(`SELECT record_id FROM external_ref WHERE ref = 'hubspot:4242:deals:31'`).Scan(&deal); err != nil {

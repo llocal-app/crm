@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	base "github.com/llocal-app/crm/base/engine"
+
 	"github.com/llocal-app/crm/engine"
 )
 
@@ -18,33 +20,33 @@ import (
 // website is the viewer's to see: they are its website's), the accounts under it, its people (its own and those related to it in a role), its open
 // opportunities with their count and total, its closed ones, and its open cases with their count. Each list
 // and figure is the viewer's own read: what they may not read is neither listed nor counted.
-func (a *api) account(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) account(v *base.Viewer, r *http.Request) (any, error) {
 	ctx, account := r.Context(), id(r)
 	got, err := a.e.Get(ctx, v, "account", account, nil)
 	if err != nil {
 		return nil, err
 	}
 	c := a.e.Catalog()
-	is := func(field string, value any) engine.Filter { return engine.Filter{Field: field, Op: "=", Value: value} }
+	is := func(field string, value any) base.Filter { return base.Filter{Field: field, Op: "=", Value: value} }
 	out := map[string]any{"account": got, "hidden": []string{}}
 	lists := []struct {
 		key, object string
 		fields      []string
-		filters     []engine.Filter
+		filters     []base.Filter
 	}{
-		{"children", "account", []string{"name", "industry", "owner_id"}, []engine.Filter{is("parent_id", account)}},
-		{"people", "contact", []string{"name", "title", "email", "phone", "mobile"}, []engine.Filter{is("account_id", account)}},
-		{"related_people", "account_person", []string{"person_id", "roles", "is_active"}, []engine.Filter{is("account_id", account)}},
-		{"opportunities", "opportunity", []string{"name", "stage_id", "amount", "close_date", "probability", "owner_id"}, []engine.Filter{is("account_id", account), is("is_closed", false)}},
-		{"closed", "opportunity", []string{"name", "stage_id", "amount", "close_date", "is_won", "owner_id"}, []engine.Filter{is("account_id", account), is("is_closed", true)}},
-		{"cases", "case", []string{"number", "subject", "stage_id", "priority", "owner_id"}, []engine.Filter{is("account_id", account), is("is_closed", false)}},
+		{"children", "account", []string{"name", "industry", "owner_id"}, []base.Filter{is("parent_id", account)}},
+		{"people", "contact", []string{"name", "title", "email", "phone", "mobile"}, []base.Filter{is("account_id", account)}},
+		{"related_people", "account_person", []string{"person_id", "roles", "is_active"}, []base.Filter{is("account_id", account)}},
+		{"opportunities", "opportunity", []string{"name", "stage_id", "amount", "close_date", "probability", "owner_id"}, []base.Filter{is("account_id", account), is("is_closed", false)}},
+		{"closed", "opportunity", []string{"name", "stage_id", "amount", "close_date", "is_won", "owner_id"}, []base.Filter{is("account_id", account), is("is_closed", true)}},
+		{"cases", "case", []string{"number", "subject", "stage_id", "priority", "owner_id"}, []base.Filter{is("account_id", account), is("is_closed", false)}},
 	}
 	for _, l := range lists {
 		o, err := c.Object(l.object)
 		if err != nil {
 			return nil, err
 		}
-		if !slices.ContainsFunc(a.e.For(v).Objects, func(x *engine.Object) bool { return x.Name == l.object }) {
+		if !slices.ContainsFunc(a.e.For(v).Objects, func(x *base.Object) bool { return x.Name == l.object }) {
 			continue
 		}
 		// Its people stand in the order of their names, so a visit finds each where it was; the rest, the newest first.
@@ -52,7 +54,7 @@ func (a *api) account(v *engine.Viewer, r *http.Request) (any, error) {
 		if l.key == "people" {
 			sort = []string{"name"}
 		}
-		q := engine.Query{Object: l.object, Fields: a.shown(v, o, l.fields...), Filters: l.filters, Sort: sort, Limit: 50}
+		q := base.Query{Object: l.object, Fields: a.shown(v, o, l.fields...), Filters: l.filters, Sort: sort, Limit: 50}
 		page, err := a.e.List(ctx, v, q)
 		if err != nil {
 			return nil, err
@@ -96,11 +98,11 @@ func (a *api) account(v *engine.Viewer, r *http.Request) (any, error) {
 // highest one they may read, then down from there, a level at a time, to 200 accounts; each
 // with its parent, and the open pipeline of all of them, summed where amounts are theirs to
 // see. An account in no family has none.
-func (a *api) family(ctx context.Context, v *engine.Viewer, account map[string]any) (any, error) {
+func (a *api) family(ctx context.Context, v *base.Viewer, account map[string]any) (any, error) {
 	top, climbed := account, map[any]bool{account["id"]: true}
 	for top["parent_id"] != nil && !climbed[top["parent_id"]] {
 		up, err := a.e.Get(ctx, v, "account", top["parent_id"].(int64), []string{"name", "parent_id"})
-		var refusal *engine.Error
+		var refusal *base.Error
 		if errors.As(err, &refusal) && refusal.Status == http.StatusNotFound {
 			break
 		} else if err != nil {
@@ -112,8 +114,8 @@ func (a *api) family(ctx context.Context, v *engine.Viewer, account map[string]a
 	tree := []map[string]any{{"id": top["id"], "name": top["name"], "parent_id": nil}}
 	level := []any{top["id"]}
 	for len(level) > 0 && len(tree) < 200 {
-		page, err := a.e.List(ctx, v, engine.Query{Object: "account", Fields: []string{"name", "parent_id"}, Sort: []string{"name"}, Limit: 200 - len(tree),
-			Filters: []engine.Filter{{Field: "parent_id", Op: "in", Value: level}}})
+		page, err := a.e.List(ctx, v, base.Query{Object: "account", Fields: []string{"name", "parent_id"}, Sort: []string{"name"}, Limit: 200 - len(tree),
+			Filters: []base.Filter{{Field: "parent_id", Op: "in", Value: level}}})
 		if err != nil {
 			return nil, err
 		}
@@ -133,11 +135,11 @@ func (a *api) family(ctx context.Context, v *engine.Viewer, account map[string]a
 		ids[i] = x["id"]
 	}
 	out := map[string]any{"accounts": tree}
-	if !slices.ContainsFunc(a.e.For(v).Objects, func(x *engine.Object) bool { return x.Name == "opportunity" }) {
+	if !slices.ContainsFunc(a.e.For(v).Objects, func(x *base.Object) bool { return x.Name == "opportunity" }) {
 		return out, nil
 	}
 	opportunity, _ := a.e.Catalog().Object("opportunity")
-	totals, err := a.e.Totals(ctx, v, engine.Query{Object: "opportunity", Filters: []engine.Filter{{Field: "account_id", Op: "in", Value: ids}, {Field: "is_closed", Op: "=", Value: false}}},
+	totals, err := a.e.Totals(ctx, v, base.Query{Object: "opportunity", Filters: []base.Filter{{Field: "account_id", Op: "in", Value: ids}, {Field: "is_closed", Op: "=", Value: false}}},
 		a.shown(v, opportunity, "amount"), "")
 	out["open"] = map[string]any{"count": totals.Count, "sums": totals.Sums}
 	return out, err
@@ -146,7 +148,7 @@ func (a *api) family(ctx context.Context, v *engine.Viewer, account map[string]a
 // domains sets the domains that are an account's: mail from them is matched to it, and a
 // lead at one is offered it on Convert. A domain is one account's; the company's own are
 // nobody's.
-func (a *api) domains(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) domains(v *base.Viewer, r *http.Request) (any, error) {
 	var in struct {
 		Domains []string `json:"domains"`
 	}
@@ -158,7 +160,7 @@ func (a *api) domains(v *engine.Viewer, r *http.Request) (any, error) {
 		return nil, err
 	}
 	if may, _ := got["_may"].(map[string]bool); !may["change"] || !a.sees(v, mustObject(a.e.Catalog(), "account"), "website") {
-		return nil, &engine.Error{Status: http.StatusForbidden, Text: "You can't change this account's domains."}
+		return nil, &base.Error{Status: http.StatusForbidden, Text: "You can't change this account's domains."}
 	}
 	err = a.e.Atomic(r.Context(), v, func(ctx context.Context, tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM account_domain WHERE account_id = ?`, id(r)); err != nil {
@@ -167,7 +169,7 @@ func (a *api) domains(v *engine.Viewer, r *http.Request) (any, error) {
 		for _, d := range in.Domains {
 			d = strings.ToLower(strings.TrimSpace(d))
 			if domainOf("x@"+d) != d {
-				return &engine.Error{Status: http.StatusBadRequest, Text: d + " is not a domain an account can have, like acme.example."}
+				return &base.Error{Status: http.StatusBadRequest, Text: d + " is not a domain an account can have, like acme.example."}
 			}
 			res, err := tx.ExecContext(ctx, `INSERT INTO account_domain (domain, account_id) SELECT ?1, ?2 WHERE NOT EXISTS (SELECT 1 FROM company_domain WHERE domain = ?1)
 				ON CONFLICT DO NOTHING`, d, id(r))
@@ -175,7 +177,7 @@ func (a *api) domains(v *engine.Viewer, r *http.Request) (any, error) {
 				return err
 			}
 			if n, _ := res.RowsAffected(); n == 0 {
-				return &engine.Error{Status: http.StatusBadRequest, Text: d + " is another account's, or the company's own."}
+				return &base.Error{Status: http.StatusBadRequest, Text: d + " is another account's, or the company's own."}
 			}
 		}
 		return nil
@@ -186,22 +188,22 @@ func (a *api) domains(v *engine.Viewer, r *http.Request) (any, error) {
 // campaign is what a campaign's page counts, in one read: its members by status, those who
 // responded, the leads among them and how many converted, and its opportunities with the
 // amount of those won. Every count is of what the viewer may read.
-func (a *api) campaign(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) campaign(v *base.Viewer, r *http.Request) (any, error) {
 	ctx, campaign := r.Context(), id(r)
 	got, err := a.e.Get(ctx, v, "campaign", campaign, nil)
 	if err != nil {
 		return nil, err
 	}
-	in := engine.Filter{Field: "campaign_id", Op: "=", Value: campaign}
-	count := func(object string, sums []string, group string, filters ...engine.Filter) (*engine.Totals, error) {
-		return a.e.Totals(ctx, v, engine.Query{Object: object, Filters: append([]engine.Filter{in}, filters...)}, sums, group)
+	in := base.Filter{Field: "campaign_id", Op: "=", Value: campaign}
+	count := func(object string, sums []string, group string, filters ...base.Filter) (*base.Totals, error) {
+		return a.e.Totals(ctx, v, base.Query{Object: object, Filters: append([]base.Filter{in}, filters...)}, sums, group)
 	}
 	members, err := count("campaign_member", nil, "status")
 	if err != nil {
 		return nil, err
 	}
 	out := map[string]any{"campaign": got, "members": members, "hidden": []string{}}
-	for key, filter := range map[string]engine.Filter{"responded": {Field: "responded_at", Op: "not_blank"}, "leads": {Field: "person_id.status", Op: "not_blank"},
+	for key, filter := range map[string]base.Filter{"responded": {Field: "responded_at", Op: "not_blank"}, "leads": {Field: "person_id.status", Op: "not_blank"},
 		"converted": {Field: "person_id.converted_at", Op: "not_blank"}} {
 		n, err := count("campaign_member", nil, "", filter)
 		if err != nil {
@@ -214,10 +216,10 @@ func (a *api) campaign(v *engine.Viewer, r *http.Request) (any, error) {
 	if len(sums) == 0 {
 		out["hidden"] = []string{"amount"}
 	}
-	if !slices.ContainsFunc(a.e.For(v).Objects, func(x *engine.Object) bool { return x.Name == "opportunity" }) {
+	if !slices.ContainsFunc(a.e.For(v).Objects, func(x *base.Object) bool { return x.Name == "opportunity" }) {
 		return out, nil
 	}
-	for key, filters := range map[string][]engine.Filter{"opportunities": nil, "won": {{Field: "is_won", Op: "=", Value: true}}} {
+	for key, filters := range map[string][]base.Filter{"opportunities": nil, "won": {{Field: "is_won", Op: "=", Value: true}}} {
 		n, err := count("opportunity", sums, "", filters...)
 		if err != nil {
 			return nil, err
@@ -229,8 +231,8 @@ func (a *api) campaign(v *engine.Viewer, r *http.Request) (any, error) {
 
 // memberStatus gives a member its campaign's default status when none is given, and notes
 // when its status first counted as a response.
-func memberStatus(e *engine.Engine) func(context.Context, *sql.Tx, *engine.Change) error {
-	return func(ctx context.Context, tx *sql.Tx, ch *engine.Change) error {
+func memberStatus(e *engine.Engine) func(context.Context, *sql.Tx, *base.Change) error {
+	return func(ctx context.Context, tx *sql.Tx, ch *base.Change) error {
 		if ch.Values["status"] == nil {
 			var status sql.NullString
 			if err := tx.QueryRowContext(ctx, `SELECT value FROM campaign_member_status WHERE campaign_id = ? AND is_default = 1`, ch.Values["campaign_id"]).Scan(&status); err != nil && err != sql.ErrNoRows {
@@ -249,7 +251,7 @@ func memberStatus(e *engine.Engine) func(context.Context, *sql.Tx, *engine.Chang
 			ch.Values["responded_at"] = e.Now().UTC().Format(time.RFC3339)
 		}
 		if err == sql.ErrNoRows {
-			return &engine.Error{Status: http.StatusBadRequest, Fields: []engine.FieldError{{Field: "status", Text: "Status must be one of the campaign's own statuses."}}}
+			return &base.Error{Status: http.StatusBadRequest, Fields: []base.FieldError{{Field: "status", Text: "Status must be one of the campaign's own statuses."}}}
 		}
 		return err
 	}
@@ -257,7 +259,7 @@ func memberStatus(e *engine.Engine) func(context.Context, *sql.Tx, *engine.Chang
 
 // addMembers puts people on a campaign, one or a list's selection, with a status or the
 // campaign's default. Someone already a member stays as they are.
-func (a *api) addMembers(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) addMembers(v *base.Viewer, r *http.Request) (any, error) {
 	var in struct {
 		People []int64 `json:"person_ids"`
 		Status string  `json:"status"`
@@ -266,7 +268,7 @@ func (a *api) addMembers(v *engine.Viewer, r *http.Request) (any, error) {
 		return nil, err
 	}
 	if len(in.People) == 0 || len(in.People) > 200 {
-		return nil, &engine.Error{Status: http.StatusBadRequest, Text: "Add from 1 to 200 people at a time."}
+		return nil, &base.Error{Status: http.StatusBadRequest, Text: "Add from 1 to 200 people at a time."}
 	}
 	if _, err := a.e.Get(r.Context(), v, "campaign", id(r), []string{"id"}); err != nil {
 		return nil, err
@@ -279,7 +281,7 @@ func (a *api) addMembers(v *engine.Viewer, r *http.Request) (any, error) {
 				values["status"] = in.Status
 			}
 			_, err := a.e.Create(ctx, v, "campaign_member", values)
-			var refusal *engine.Error
+			var refusal *base.Error
 			switch {
 			case err == nil:
 				added++
@@ -296,7 +298,7 @@ func (a *api) addMembers(v *engine.Viewer, r *http.Request) (any, error) {
 
 // setStatuses sets a campaign's member statuses, in order: which count as a response, and
 // which one a new member is given. A status members have cannot be left out.
-func (a *api) setStatuses(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) setStatuses(v *base.Viewer, r *http.Request) (any, error) {
 	var in struct {
 		Statuses []struct {
 			Value     string `json:"value"`
@@ -312,7 +314,7 @@ func (a *api) setStatuses(v *engine.Viewer, r *http.Request) (any, error) {
 		return nil, err
 	}
 	if may, _ := got["_may"].(map[string]bool); !may["change"] {
-		return nil, &engine.Error{Status: http.StatusForbidden, Text: "You can't change this campaign."}
+		return nil, &base.Error{Status: http.StatusForbidden, Text: "You can't change this campaign."}
 	}
 	defaults := 0
 	for _, s := range in.Statuses {
@@ -321,7 +323,7 @@ func (a *api) setStatuses(v *engine.Viewer, r *http.Request) (any, error) {
 		}
 	}
 	if len(in.Statuses) == 0 || defaults != 1 {
-		return nil, &engine.Error{Status: http.StatusBadRequest, Text: "A campaign has statuses, one of which a new member is given."}
+		return nil, &base.Error{Status: http.StatusBadRequest, Text: "A campaign has statuses, one of which a new member is given."}
 	}
 	err = a.e.Atomic(r.Context(), v, func(ctx context.Context, tx *sql.Tx) error {
 		kept := []any{id(r)}
@@ -331,7 +333,7 @@ func (a *api) setStatuses(v *engine.Viewer, r *http.Request) (any, error) {
 		}
 		for i, s := range in.Statuses {
 			if strings.TrimSpace(s.Value) == "" {
-				return &engine.Error{Status: http.StatusBadRequest, Text: "A status needs a name."}
+				return &base.Error{Status: http.StatusBadRequest, Text: "A status needs a name."}
 			}
 			if _, err := tx.ExecContext(ctx, `INSERT INTO campaign_member_status (campaign_id, value, position, is_responded, is_default) VALUES (?, ?, ?, ?, ?)
 				ON CONFLICT (campaign_id, value) DO UPDATE SET position = excluded.position, is_responded = excluded.is_responded, is_default = excluded.is_default`,
@@ -341,7 +343,7 @@ func (a *api) setStatuses(v *engine.Viewer, r *http.Request) (any, error) {
 			kept, marks = append(kept, s.Value), append(marks, "?")
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM campaign_member_status WHERE campaign_id = ? AND value NOT IN (`+strings.Join(marks, ", ")+`)`, kept...); err != nil {
-			return &engine.Error{Status: http.StatusBadRequest, Text: "Members have a status that was left out: give them another first."}
+			return &base.Error{Status: http.StatusBadRequest, Text: "Members have a status that was left out: give them another first."}
 		}
 		return nil
 	})

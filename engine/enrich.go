@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	base "github.com/llocal-app/crm/base/engine"
+
 	"github.com/llocal-app/crm/base/i18n"
 )
 
@@ -53,12 +55,12 @@ type Gap struct {
 
 // companyFields are the object's company fields the viewer may see and change, and the custom
 // ones they name; a name that is no such field is refused.
-func (e *Engine) companyFields(v *Viewer, o *Object, named []string) ([]*Field, error) {
+func (e *Engine) companyFields(v *base.Viewer, o *base.Object, named []string) ([]*base.Field, error) {
 	standard := CompanyFields[o.Name]
 	if standard == nil {
-		return nil, Refusing(400, i18n.T("enrich.objects", "Company data is filled on accounts and leads."))
+		return nil, base.Refusing(400, i18n.T("enrich.objects", "Company data is filled on accounts and leads."))
 	}
-	var out []*Field
+	var out []*base.Field
 	for _, name := range standard {
 		if f := o.Field(name); f != nil && e.Access.Field(v, f) == "" {
 			out = append(out, f)
@@ -68,12 +70,12 @@ func (e *Engine) companyFields(v *Viewer, o *Object, named []string) ([]*Field, 
 		f := o.Field(name)
 		switch {
 		case f == nil || e.Access.Field(v, f) == "hidden":
-			return nil, RefusingOn(name, i18n.T("enrich.no_field", "{plural} have no field called {name}.", "plural", o.Plural, "name", name))
+			return nil, base.RefusingOn(name, i18n.T("enrich.no_field", "{plural} have no field called {name}.", "plural", o.Plural, "name", name))
 		case slices.Contains(standard, name) || slices.Contains(out, f):
 		case !f.Custom || !slices.Contains(fillable, f.Type):
-			return nil, RefusingOn(name, i18n.T("enrich.not_company", "{field} isn’t company data. Name a field of your own that holds text, a number, money, a percent, a picklist, a link, a phone or a date.", "field", f.Label))
+			return nil, base.RefusingOn(name, i18n.T("enrich.not_company", "{field} isn’t company data. Name a field of your own that holds text, a number, money, a percent, a picklist, a link, a phone or a date.", "field", f.Label))
 		case e.Access.Field(v, f) != "" || f.ReadOnly:
-			return nil, RefusingOn(name, i18n.T("enrich.read_only", "You can’t change {field}.", "field", f.Label))
+			return nil, base.RefusingOn(name, i18n.T("enrich.read_only", "You can’t change {field}.", "field", f.Label))
 		default:
 			out = append(out, f)
 		}
@@ -85,7 +87,7 @@ func (e *Engine) companyFields(v *Viewer, o *Object, named []string) ([]*Field, 
 // unqualified) that the viewer may change, with a company field blank, not looked for in the
 // last 30 days: accounts by their open pipeline, the largest first, then the newest; leads the
 // newest first. With one, that record alone, however it stands. A limit of 0 counts them.
-func (e *Engine) Gaps(ctx context.Context, v *Viewer, q Query, named []string, one int64, limit int) (_ *Gaps, err error) {
+func (e *Engine) Gaps(ctx context.Context, v *base.Viewer, q base.Query, named []string, one int64, limit int) (_ *Gaps, err error) {
 	c := e.Catalog()
 	o, err := c.Object(q.Object)
 	if err != nil {
@@ -109,14 +111,14 @@ func (e *Engine) Gaps(ctx context.Context, v *Viewer, q Query, named []string, o
 	if err != nil {
 		return nil, err
 	}
-	ctx, done := Bounded(ctx, &err)
+	ctx, done := base.Bounded(ctx, &err)
 	defer done()
 	if err := e.DB().QueryRowContext(ctx, count, args...).Scan(&out.Count); err != nil {
 		return nil, err
 	}
 	var ids []int64
 	var in []any
-	if err := Each(ctx, e.DB(), page, args, func(rows *sql.Rows) error {
+	if err := base.Each(ctx, e.DB(), page, args, func(rows *sql.Rows) error {
 		var id int64
 		err := rows.Scan(&id)
 		ids, in = append(ids, id), append(in, id)
@@ -135,13 +137,13 @@ func (e *Engine) Gaps(ctx context.Context, v *Viewer, q Query, named []string, o
 	if email := o.Field("email"); o.Name == "lead" && e.Access.Field(v, email) != "hidden" {
 		asked = append(asked, "email")
 	}
-	got, err := e.ListIn(ctx, e.DB(), c, v, Query{Object: o.Name, Fields: asked, Filters: []Filter{{"id", "in", in}}, Limit: 50})
+	got, err := e.ListIn(ctx, e.DB(), c, v, base.Query{Object: o.Name, Fields: asked, Filters: []base.Filter{{Field: "id", Op: "in", Value: in}}, Limit: 50})
 	if err != nil {
 		return nil, err
 	}
 	domains := map[int64][]string{}
 	if o.Name == "account" && e.Access.Field(v, o.Field("website")) != "hidden" {
-		err := Each(ctx, e.DB(), `SELECT account_id, domain FROM account_domain WHERE account_id IN (`+Ints(ids)+`) ORDER BY domain`, nil, func(rows *sql.Rows) error {
+		err := base.Each(ctx, e.DB(), `SELECT account_id, domain FROM account_domain WHERE account_id IN (`+base.Ints(ids)+`) ORDER BY domain`, nil, func(rows *sql.Rows) error {
 			var id int64
 			var d string
 			err := rows.Scan(&id, &d)
@@ -173,7 +175,7 @@ func (e *Engine) Gaps(ctx context.Context, v *Viewer, q Query, named []string, o
 		}
 		if address, ok := r["email"].(string); ok {
 			// Where a lead works, from their address: never the address itself, which is theirs.
-			if _, d, _ := strings.Cut(address, "@"); !slices.Contains(FreeMailDomains, d) {
+			if _, d, _ := strings.Cut(address, "@"); !slices.Contains(base.FreeMailDomains, d) {
 				r["email_domain"] = d
 			}
 		}
@@ -186,18 +188,18 @@ func (e *Engine) Gaps(ctx context.Context, v *Viewer, q Query, named []string, o
 }
 
 // gapsSQL is the statements for Gaps: the page's ids, in order, and how many there are.
-func (e *Engine) gapsSQL(c *Catalog, v *Viewer, q Query, fields []*Field, one int64, limit int) (page, count string, args []any, err error) {
+func (e *Engine) gapsSQL(c *base.Catalog, v *base.Viewer, q base.Query, fields []*base.Field, one int64, limit int) (page, count string, args []any, err error) {
 	o := c.ByName[q.Object]
 	q.Change, q.ID = true, one
 	if one == 0 {
-		arms := [][]Filter{}
+		arms := [][]base.Filter{}
 		for _, f := range fields {
-			arms = append(arms, []Filter{{f.Name, "blank", nil}})
+			arms = append(arms, []base.Filter{{Field: f.Name, Op: "blank", Value: nil}})
 		}
 		if len(arms) == 0 {
-			arms = append(arms, []Filter{{"id", "blank", nil}})
+			arms = append(arms, []base.Filter{{Field: "id", Op: "blank", Value: nil}})
 		}
-		q.Filters = append(q.Filters, Filter{Op: "any", Value: arms})
+		q.Filters = append(q.Filters, base.Filter{Op: "any", Value: arms})
 	}
 	s, err := e.Prepare(c, v, &q)
 	if err != nil {
@@ -207,7 +209,7 @@ func (e *Engine) gapsSQL(c *Catalog, v *Viewer, q Query, fields []*Field, one in
 		s.Where = append(s.Where, s.Col("converted_at")+" IS NULL", s.Col("status")+" IS NOT 'Unqualified'")
 	}
 	if one == 0 {
-		s.Where = append(s.Where, "r.id NOT IN (SELECT record_id FROM enrichment WHERE tried_at > "+s.Arg(e.Now().Add(-tried).UTC().Format(Stamp))+")")
+		s.Where = append(s.Where, "r.id NOT IN (SELECT record_id FROM enrichment WHERE tried_at > "+s.Arg(e.Now().Add(-tried).UTC().Format(base.Stamp))+")")
 	}
 	order := "r.created_at DESC, r.id DESC"
 	if o.Name == "account" {
@@ -220,7 +222,7 @@ func (e *Engine) gapsSQL(c *Catalog, v *Viewer, q Query, fields []*Field, one in
 
 // openDeals is an account's open deals' amount, of the deals the viewer may read, or how many
 // there are where amounts are hidden from them.
-func openDeals(e *Engine, c *Catalog, v *Viewer, s *Select) string {
+func openDeals(e *Engine, c *base.Catalog, v *base.Viewer, s *base.Select) string {
 	opp := c.ByName["opportunity"]
 	sum := "sum(o.amount)"
 	if e.Access.Field(v, opp.Field("amount")) == "hidden" {
@@ -279,7 +281,7 @@ type Filled struct {
 // found holds what an agent found for one company to the rules: only fields it may fill, never
 // an empty one, a short description, an account's domains only for who may change its
 // website, and the pages it came from.
-func (e *Engine) found(v *Viewer, o *Object, values map[string]any, domains, sources []string) error {
+func (e *Engine) found(v *base.Viewer, o *base.Object, values map[string]any, domains, sources []string) error {
 	var named []string
 	for name := range values {
 		if !slices.Contains(CompanyFields[o.Name], name) {
@@ -294,22 +296,22 @@ func (e *Engine) found(v *Viewer, o *Object, values map[string]any, domains, sou
 		f := o.Field(name)
 		switch {
 		case !slices.Contains(fields, f):
-			return RefusingOn(name, i18n.T("enrich.not_yours", "You can’t fill {name}.", "name", name))
+			return base.RefusingOn(name, i18n.T("enrich.not_yours", "You can’t fill {name}.", "name", name))
 		case value == nil:
-			return RefusingOn(name, i18n.T("enrich.empty", "Leave out what wasn’t found: a fill never empties a field."))
+			return base.RefusingOn(name, i18n.T("enrich.empty", "Leave out what wasn’t found: a fill never empties a field."))
 		}
 		if text, _ := value.(string); f.Type == "long_text" && len([]rune(text)) > 500 {
-			return RefusingOn(name, i18n.T("enrich.too_long", "Keep {field} to a sentence or two: 500 characters at most.", "field", f.Label))
+			return base.RefusingOn(name, i18n.T("enrich.too_long", "Keep {field} to a sentence or two: 500 characters at most.", "field", f.Label))
 		}
 	}
 	if len(domains) > 0 && (o.Name != "account" || e.Access.Field(v, o.Field("website")) != "") {
-		return RefusingOn("domains", i18n.T("enrich.domains", "Only an account’s email domains are filled, by someone who may change its website."))
+		return base.RefusingOn("domains", i18n.T("enrich.domains", "Only an account’s email domains are filled, by someone who may change its website."))
 	}
 	if err := pagesRead("sources", sources); err != nil {
 		return err
 	}
 	if len(values)+len(domains) > 0 && len(sources) == 0 {
-		return RefusingOn("sources", i18n.T("enrich.sources", "Name the pages the values came from, in sources."))
+		return base.RefusingOn("sources", i18n.T("enrich.sources", "Name the pages the values came from, in sources."))
 	}
 	return nil
 }
@@ -321,7 +323,7 @@ func (e *Engine) found(v *Viewer, o *Object, values map[string]any, domains, sou
 // the ones it could be, for the person. With nothing found it only notes that the record was
 // looked for, and why not, so it is not offered again for 30 days. Every fill is a line of a
 // run: the one named, or the person's last through this agent within the hour, or a new one.
-func (e *Engine) Enrich(ctx context.Context, v *Viewer, object string, id int64, found CompanyData) (*Filled, error) {
+func (e *Engine) Enrich(ctx context.Context, v *base.Viewer, object string, id int64, found CompanyData) (*Filled, error) {
 	c := e.Catalog()
 	o, err := c.Object(object)
 	if err != nil {
@@ -332,22 +334,22 @@ func (e *Engine) Enrich(ctx context.Context, v *Viewer, object string, id int64,
 	}
 	switch {
 	case len(found.Matches) > 0 && len(found.Values)+len(found.Domains) > 0:
-		return nil, RefusingOn("matches", i18n.T("enrich.matches_or_values", "Fill values when you are sure of the company, or name the ones it could be in matches when you are not: never both."))
+		return nil, base.RefusingOn("matches", i18n.T("enrich.matches_or_values", "Fill values when you are sure of the company, or name the ones it could be in matches when you are not: never both."))
 	case len(found.Matches) > 3:
-		return nil, RefusingOn("matches", i18n.T("enrich.matches_many", "Name 3 companies at most: those most like it."))
+		return nil, base.RefusingOn("matches", i18n.T("enrich.matches_many", "Name 3 companies at most: those most like it."))
 	case len([]rune(found.Skipped)) > 300:
-		return nil, RefusingOn("skipped", i18n.T("enrich.skipped_long", "Say why in a sentence: 300 characters at most."))
+		return nil, base.RefusingOn("skipped", i18n.T("enrich.skipped_long", "Say why in a sentence: 300 characters at most."))
 	case len([]rune(found.Asked)) > 500:
-		return nil, RefusingOn("asked", i18n.T("enrich.asked_long", "Say what the person asked for in a sentence: 500 characters at most."))
+		return nil, base.RefusingOn("asked", i18n.T("enrich.asked_long", "Say what the person asked for in a sentence: 500 characters at most."))
 	case found.Planned < 0:
-		return nil, RefusingOn("planned", i18n.T("enrich.planned", "Planned is how many records the person agreed to, or left out."))
+		return nil, base.RefusingOn("planned", i18n.T("enrich.planned", "Planned is how many records the person agreed to, or left out."))
 	}
 	for _, m := range found.Matches {
 		if name := strings.TrimSpace(m.Name); name == "" || len([]rune(name)) > 200 {
-			return nil, RefusingOn("matches", i18n.T("enrich.match_name", "Name each match as its own pages name the company."))
+			return nil, base.RefusingOn("matches", i18n.T("enrich.match_name", "Name each match as its own pages name the company."))
 		}
 		if len(m.Values)+len(m.Domains) == 0 {
-			return nil, RefusingOn("matches", i18n.T("enrich.match_values", "Give each match the values it would fill, and the pages they came from."))
+			return nil, base.RefusingOn("matches", i18n.T("enrich.match_values", "Give each match the values it would fill, and the pages they came from."))
 		}
 		if err := e.found(v, o, m.Values, m.Domains, m.Sources); err != nil {
 			return nil, err
@@ -360,7 +362,7 @@ func (e *Engine) Enrich(ctx context.Context, v *Viewer, object string, id int64,
 			return err
 		}
 		if o.Name == "lead" && old["converted_at"] != nil {
-			return Refusing(400, i18n.T("enrich.converted", "This lead was converted: fill its account instead."))
+			return base.Refusing(400, i18n.T("enrich.converted", "This lead was converted: fill its account instead."))
 		}
 		if out.Run, err = w.run(found); err != nil {
 			return err
@@ -389,7 +391,7 @@ func (e *Engine) Enrich(ctx context.Context, v *Viewer, object string, id int64,
 // fill puts in what was found for a record: the blank fields (every one with replace), the
 // domains, and the note that names each value and its pages. It notes in out what it did,
 // and in out.changes each value's line of history.
-func (w *work) fill(o *Object, id int64, old map[string]any, found map[string]any, domains, sources []string, replace bool, out *Filled) error {
+func (w *work) fill(o *base.Object, id int64, old map[string]any, found map[string]any, domains, sources []string, replace bool, out *Filled) error {
 	values := map[string]any{}
 	for _, name := range slices.Sorted(maps.Keys(found)) {
 		if old[name] != nil && !replace {
@@ -420,14 +422,14 @@ func (w *work) fill(o *Object, id int64, old map[string]any, found map[string]an
 	lang := c.Company.Language
 	lines := []string{i18n.T("enrich.note_head", "Filled in from public pages read on {day}:", "day", w.e.Now().In(c.Zone()).Format(time.DateOnly)).In(lang)}
 	for _, f := range o.Fields {
-		if _, asked := values[f.Name]; asked && !Same(old[f.Name], now[f.Name]) {
+		if _, asked := values[f.Name]; asked && !base.Same(old[f.Name], now[f.Name]) {
 			out.Filled = append(out.Filled, f.Name)
 			lines = append(lines, i18n.T("enrich.note_value", "{field}: {value}", "field", f.Label, "value", c.Said(w.Ctx, w.Tx, f, now[f.Name])).In(lang))
 		}
 	}
 	if len(out.Filled) > 0 {
 		var ids []int64
-		err := Each(w.Ctx, w.Tx, `SELECT id FROM field_history WHERE record_id = ? AND id > ? AND event = 'changed' AND field_id IN (`+Ints(fieldIDs(o, out.Filled))+`) ORDER BY id`,
+		err := base.Each(w.Ctx, w.Tx, `SELECT id FROM field_history WHERE record_id = ? AND id > ? AND event = 'changed' AND field_id IN (`+base.Ints(fieldIDs(o, out.Filled))+`) ORDER BY id`,
 			[]any{id, before}, func(rows *sql.Rows) error {
 				var change int64
 				err := rows.Scan(&change)
@@ -453,7 +455,7 @@ func (w *work) fill(o *Object, id int64, old map[string]any, found map[string]an
 	return err
 }
 
-func fieldIDs(o *Object, names []string) []int64 {
+func fieldIDs(o *base.Object, names []string) []int64 {
 	var out []int64
 	for _, name := range names {
 		out = append(out, o.Field(name).ID)
@@ -464,11 +466,11 @@ func fieldIDs(o *Object, names []string) []int64 {
 // pagesRead refuses more than ten pages, or one that is no page's address.
 func pagesRead(field string, pages []string) error {
 	if len(pages) > 10 {
-		return RefusingOn(field, i18n.T("enrich.sources_many", "Name 10 pages at most."))
+		return base.RefusingOn(field, i18n.T("enrich.sources_many", "Name 10 pages at most."))
 	}
 	for _, page := range pages {
 		if u, err := url.Parse(page); err != nil || u.Scheme != "https" && u.Scheme != "http" || u.Host == "" || len(page) > 500 {
-			return RefusingOn(field, i18n.T("enrich.source", "{page} isn’t a page’s address: give each as https://… where it was read.", "page", page))
+			return base.RefusingOn(field, i18n.T("enrich.source", "{page} isn’t a page’s address: give each as https://… where it was read.", "page", page))
 		}
 	}
 	return nil
@@ -490,8 +492,8 @@ func (w *work) domains(account int64, found []string, replace bool, out *Filled)
 	}
 	for _, d := range found {
 		d = strings.ToLower(strings.TrimSpace(d))
-		if domainOf(d) != d || !strings.Contains(d, ".") || slices.Contains(FreeMailDomains, d) {
-			return RefusingOn("domains", i18n.T("enrich.domain", "{domain} isn’t a company’s email domain, like acme.example.", "domain", d))
+		if domainOf(d) != d || !strings.Contains(d, ".") || slices.Contains(base.FreeMailDomains, d) {
+			return base.RefusingOn("domains", i18n.T("enrich.domain", "{domain} isn’t a company’s email domain, like acme.example.", "domain", d))
 		}
 		res, err := w.Tx.ExecContext(w.Ctx, `INSERT INTO account_domain (domain, account_id) SELECT ?1, ?2 WHERE NOT EXISTS (SELECT 1 FROM company_domain WHERE domain = ?1)
 			ON CONFLICT DO NOTHING`, d, account)
@@ -503,7 +505,7 @@ func (w *work) domains(account int64, found []string, replace bool, out *Filled)
 		}
 	}
 	if len(out.Domains) > 0 {
-		w.Events = append(w.Events, Event{"account", account})
+		w.Events = append(w.Events, base.Event{Object: "account", ID: account})
 	}
 	return nil
 }

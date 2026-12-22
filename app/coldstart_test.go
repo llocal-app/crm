@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/llocal-app/crm/engine"
+	base "github.com/llocal-app/crm/base/engine"
 )
 
 // A data folder for measuring a cold start: a generated move of 200,000 records loaded as a
@@ -39,9 +39,9 @@ func TestAColdStartFile(t *testing.T) {
 	raw := bundle.Bytes()
 	run := c.get(ana, "POST", "/api/setup/imports", map[string]any{"file_name": "big.zip", "total_bytes": len(raw)})
 	id := run["id"].(float64)
-	for at := 0; at < len(raw); at += engine.ImportPieceMost {
+	for at := 0; at < len(raw); at += base.ImportPieceMost {
 		w := httptest.NewRecorder()
-		r := httptest.NewRequest("PUT", fmt.Sprintf("/api/setup/imports/%.0f/upload?offset=%d", id, at), bytes.NewReader(raw[at:min(at+engine.ImportPieceMost, len(raw))]))
+		r := httptest.NewRequest("PUT", fmt.Sprintf("/api/setup/imports/%.0f/upload?offset=%d", id, at), bytes.NewReader(raw[at:min(at+base.ImportPieceMost, len(raw))]))
 		c.sign(r, ana)
 		c.ServeHTTP(w, r)
 		if w.Code != 200 {

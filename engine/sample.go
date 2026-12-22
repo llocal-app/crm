@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	base "github.com/llocal-app/crm/base/engine"
+
 	"github.com/llocal-app/crm/base/bundle"
 )
 
@@ -18,19 +20,19 @@ import (
 // While it is in, no move begins: what a company moves in is never mixed with it.
 
 func (e *Engine) alderwood() {
-	e.Demo(Demo{Held: []string{"account", "contact", "lead", "opportunity", "case"}, Write: writeSample})
+	e.Demo(base.Demo{Held: []string{"account", "contact", "lead", "opportunity", "case"}, Write: writeSample})
 }
 
 // writeSample writes the sample company as a bundle, dated around now in the company's time.
 // Every record is the person's who loads it, and carries the Sample tag.
-func writeSample(out *bytes.Buffer, c *Catalog, v *Viewer, now time.Time) error {
+func writeSample(out *bytes.Buffer, c *base.Catalog, v *base.Viewer, now time.Time) error {
 	now = now.In(c.Zone())
 	day := func(n int) string { return now.AddDate(0, 0, n).Format(time.DateOnly) }
 	at := func(n, hour, minute int) time.Time {
 		d := now.AddDate(0, 0, n)
 		return time.Date(d.Year(), d.Month(), d.Day(), hour, minute, 0, 0, c.Zone())
 	}
-	utc := func(t time.Time) string { return t.UTC().Format(Stamp) }
+	utc := func(t time.Time) string { return t.UTC().Format(base.Stamp) }
 	ago := func(days int, hours float64) string {
 		return utc(now.AddDate(0, 0, -days).Add(-time.Duration(hours * float64(time.Hour))))
 	}
@@ -41,14 +43,14 @@ func writeSample(out *bytes.Buffer, c *Catalog, v *Viewer, now time.Time) error 
 
 	// Stages are the company's, by what they mean: an open deal's step of five lands on the
 	// open stage as far along, however many there are.
-	pipeline := map[string]*Pipeline{}
+	pipeline := map[string]*base.Pipeline{}
 	for _, p := range c.Pipelines {
 		if pipeline[p.Object] == nil || p.Default {
 			pipeline[p.Object] = p
 		}
 	}
-	stage := func(object, category string, step int) (*Stage, error) {
-		var of []*Stage
+	stage := func(object, category string, step int) (*base.Stage, error) {
+		var of []*base.Stage
 		for _, st := range pipeline[object].Stages {
 			if st.Active && st.Category == category {
 				of = append(of, st)
@@ -74,7 +76,7 @@ func writeSample(out *bytes.Buffer, c *Catalog, v *Viewer, now time.Time) error 
 	lines := map[string][]bundle.Line{}
 	add := func(object, id, created string, fields map[string]any, refs map[string]string) {
 		if object != "activity" {
-			fields["_tags"] = SampleTag
+			fields["_tags"] = base.SampleTag
 		}
 		l := bundle.Line{ID: id, Fields: fields, Refs: refs, Owner: "you", CreatedBy: "you", CreatedAt: created, UpdatedAt: created}
 		if object == "activity" && fields["direction"] == "in" {
@@ -238,7 +240,7 @@ func writeSample(out *bytes.Buffer, c *Catalog, v *Viewer, now time.Time) error 
 		}
 		refs := map[string]string{}
 		for i, r := range on {
-			refs[OnName(i+1)] = r
+			refs[base.OnName(i+1)] = r
 		}
 		add("activity", id, utc(when), fields, refs)
 	}
@@ -338,9 +340,9 @@ func writeSample(out *bytes.Buffer, c *Catalog, v *Viewer, now time.Time) error 
 	for _, name := range []string{"account", "contact", "lead", "opportunity", "case", "task", "event", "activity"} {
 		var so bundle.Object
 		if name == "activity" {
-			so = ActivityObject()
+			so = base.ActivityObject()
 		} else {
-			so, _ = ExportObject(c, c.ByName[name])
+			so, _ = base.ExportObject(c, c.ByName[name])
 		}
 		so.Count = int64(len(lines[name]))
 		m.Objects = append(m.Objects, so)

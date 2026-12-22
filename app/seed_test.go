@@ -23,6 +23,8 @@ import (
 	"testing"
 	"time"
 
+	base "github.com/llocal-app/crm/base/engine"
+
 	"llocal.app/kit"
 	"llocal.app/kit/identity"
 
@@ -65,7 +67,7 @@ func TestSeed(t *testing.T) {
 		t.Fatal(err)
 	}
 	now = now.In(zone)
-	engine.Register()
+	base.Register()
 	began := stamp(time.Now().Add(-time.Second))
 	app := kit.New()
 	defer app.DB.Close()
@@ -141,24 +143,24 @@ func TestSeed(t *testing.T) {
 	e.Data = app.Files
 	e.SetKey(testKey)
 	// Two rules of its own: Negotiation cannot start without a next step, and a lost deal says why.
-	for _, rule := range []engine.Rule{
+	for _, rule := range []base.Rule{
 		{Name: "Negotiation needs a next step", Criteria: `AND(ISPICKVAL(stage_id, "Negotiation"), ISBLANK(next_step))`, Message: "Negotiation can’t start without a next step.", Field: "next_step", Active: true},
 		{Name: "A lost deal says why", Criteria: `AND(ISPICKVAL(stage_id, "Closed Lost"), ISBLANK(closed_reason))`, Message: "Say why it was lost.", Field: "closed_reason", Active: true},
 	} {
-		if _, err := e.SaveRule(ctx, &engine.Viewer{ID: 1, Name: people[0], Roles: roles, Admin: true}, "opportunity", rule); err != nil {
+		if _, err := e.SaveRule(ctx, &base.Viewer{ID: 1, Name: people[0], Roles: roles, Admin: true}, "opportunity", rule); err != nil {
 			t.Fatal(err)
 		}
 	}
 	// The company works Monday to Friday, nine to five.
-	var week []engine.Hours
+	var week []base.Hours
 	for day := 1; day <= 5; day++ {
-		week = append(week, engine.Hours{Weekday: day, From: 9 * 60, To: 17 * 60})
+		week = append(week, base.Hours{Weekday: day, From: 9 * 60, To: 17 * 60})
 	}
-	if err := e.SetCompany(ctx, &engine.Viewer{ID: 1, Name: people[0], Roles: roles, Admin: true}, engine.CompanySettings{Name: "Alderwood Kitchen Co.", Currency: "USD", Zone: "America/Denver", Hours: week}); err != nil {
+	if err := e.SetCompany(ctx, &base.Viewer{ID: 1, Name: people[0], Roles: roles, Admin: true}, base.CompanySettings{Name: "Alderwood Kitchen Co.", Currency: "USD", Zone: "America/Denver", Hours: week}); err != nil {
 		t.Fatal(err)
 	}
 	// An account's phone is hidden from Support: what a hidden field looks like to a role.
-	if err := e.SetFieldAccess(ctx, &engine.Viewer{ID: 1, Name: people[0], Roles: roles, Admin: true}, "account", "phone", map[string]string{"support": "hidden"}); err != nil {
+	if err := e.SetFieldAccess(ctx, &base.Viewer{ID: 1, Name: people[0], Roles: roles, Admin: true}, "account", "phone", map[string]string{"support": "hidden"}); err != nil {
 		t.Fatal(err)
 	}
 	// Three promises: urgent cases are answered within half an hour and fixed within four, round
@@ -170,7 +172,7 @@ func TestSeed(t *testing.T) {
 		{Name: "No rush", Position: 2, Criteria: `ISPICKVAL(priority, "Low")`, First: ptr(int64(240)), Next: ptr(int64(480)), Resolution: ptr(int64(2400)), Hours: true},
 		{Name: "Standard", Position: 3, First: ptr(int64(120)), Next: ptr(int64(240)), Resolution: ptr(int64(480)), Hours: true},
 	} {
-		if _, err := e.SaveSLAPolicy(ctx, &engine.Viewer{ID: 1, Name: people[0], Roles: roles, Admin: true}, p); err != nil {
+		if _, err := e.SaveSLAPolicy(ctx, &base.Viewer{ID: 1, Name: people[0], Roles: roles, Admin: true}, p); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -183,7 +185,7 @@ func TestSeed(t *testing.T) {
 
 	// The holidays are the year's the CRM's clock is in, not the machine's.
 	for _, h := range []engine.Holiday{{Name: "Christmas Day", Start: fmt.Sprintf("%d-12-25", now.Year())}, {Name: "New Year's Day", Start: fmt.Sprintf("%d-01-01", now.Year()+1)}} {
-		if _, err := e.SaveHoliday(ctx, &engine.Viewer{ID: 1, Name: people[0], Roles: roles, Admin: true}, h); err != nil {
+		if _, err := e.SaveHoliday(ctx, &base.Viewer{ID: 1, Name: people[0], Roles: roles, Admin: true}, h); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -193,8 +195,8 @@ func TestSeed(t *testing.T) {
 		d := now.AddDate(0, 0, n)
 		return time.Date(d.Year(), d.Month(), d.Day(), hour, minute, 0, 0, now.Location()).UTC().Format("2006-01-02T15:04:05Z")
 	}
-	as := func(user int) *engine.Viewer {
-		return &engine.Viewer{ID: int64(user), Name: people[user-1], Roles: roles, Admin: true}
+	as := func(user int) *base.Viewer {
+		return &base.Viewer{ID: int64(user), Name: people[user-1], Roles: roles, Admin: true}
 	}
 	// made makes a record as one of the people, some days ago.
 	made := func(user, daysAgo int, object string, values map[string]any) int64 {
@@ -742,15 +744,15 @@ func TestSeed(t *testing.T) {
 	// ---- Saved views, as a team that has used it for a while would have.
 	e.Now = func() time.Time { return now }
 	columns := []string{"name", "account_id", "stage_id", "amount", "close_date", "next_step", "last_activity_at"}
-	open2 := engine.Filter{Field: "is_closed", Op: "=", Value: false}
-	for _, v := range []engine.View{
-		{Name: "Closing this month", Scope: "all", Filters: []engine.Filter{open2, {Field: "close_date", Op: "=", Value: "this_month"}}, Sort: []string{"close_date"}},
-		{Name: "My pipeline", Scope: "mine", Filters: []engine.Filter{open2}, Sort: []string{"close_date"}},
-		{Name: "Big deals", Scope: "all", Filters: []engine.Filter{open2, {Field: "amount", Op: ">=", Value: 5_000_000}}, Sort: []string{"-amount"}},
-		{Name: "No next step", Scope: "all", Filters: []engine.Filter{open2, {Field: "next_step", Op: "blank"}}},
-		{Name: "Won this quarter", Scope: "all", Filters: []engine.Filter{{Field: "is_won", Op: "=", Value: true}, {Field: "close_date", Op: "=", Value: "this_quarter"}}, Sort: []string{"-close_date"}},
-		{Name: "Lost this year", Scope: "all", Filters: []engine.Filter{{Field: "stage_id", Op: "=", Value: stages["Closed Lost"]}, {Field: "close_date", Op: "=", Value: "this_year"}}},
-		{Name: "New this week", Scope: "all", Filters: []engine.Filter{{Field: "created_at", Op: "=", Value: "this_week"}}},
+	open2 := base.Filter{Field: "is_closed", Op: "=", Value: false}
+	for _, v := range []base.View{
+		{Name: "Closing this month", Scope: "all", Filters: []base.Filter{open2, {Field: "close_date", Op: "=", Value: "this_month"}}, Sort: []string{"close_date"}},
+		{Name: "My pipeline", Scope: "mine", Filters: []base.Filter{open2}, Sort: []string{"close_date"}},
+		{Name: "Big deals", Scope: "all", Filters: []base.Filter{open2, {Field: "amount", Op: ">=", Value: 5_000_000}}, Sort: []string{"-amount"}},
+		{Name: "No next step", Scope: "all", Filters: []base.Filter{open2, {Field: "next_step", Op: "blank"}}},
+		{Name: "Won this quarter", Scope: "all", Filters: []base.Filter{{Field: "is_won", Op: "=", Value: true}, {Field: "close_date", Op: "=", Value: "this_quarter"}}, Sort: []string{"-close_date"}},
+		{Name: "Lost this year", Scope: "all", Filters: []base.Filter{{Field: "stage_id", Op: "=", Value: stages["Closed Lost"]}, {Field: "close_date", Op: "=", Value: "this_year"}}},
+		{Name: "New this week", Scope: "all", Filters: []base.Filter{{Field: "created_at", Op: "=", Value: "this_week"}}},
 	} {
 		v.Columns, v.Layout = columns, "table"
 		if _, err := e.SaveView(ctx, as(1), "opportunity", v); err != nil {
@@ -879,7 +881,7 @@ func TestSeed(t *testing.T) {
 	ask(maya, "POST", fmt.Sprint("/api/records/opportunity/", walk, "/tags"), map[string]any{"name": "Harbor Street"})
 	ask(maya, "POST", fmt.Sprint("/api/records/opportunity/", walk, "/follow"), map[string]any{})
 	// Her agent moved the close date from Dana's mail: the one change here that offers Undo.
-	if err := e.Update(ctx, &engine.Viewer{ID: maya, Name: people[0], Roles: roles, Admin: true, Through: "Claude"}, "opportunity", walk, map[string]any{"close_date": day(17)}, nil); err != nil {
+	if err := e.Update(ctx, &base.Viewer{ID: maya, Name: people[0], Roles: roles, Admin: true, Through: "Claude"}, "opportunity", walk, map[string]any{"close_date": day(17)}, nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -1362,14 +1364,14 @@ func letters(t *testing.T, app *kit.App, svc *engine.Engine, ask func(int, strin
 	ask(maya, "PATCH", "/api/me/settings", map[string]any{"signature": "Maya Okafor\nAlderwood Kitchen Co. · (303) 555-0298"})
 	ask(maya, "POST", "/api/connections/practice", map[string]any{})
 	// With her calendar connected, her booking page's bookings get a Meet link.
-	pages, err := svc.BookingPages(context.Background(), &engine.Viewer{ID: maya})
+	pages, err := svc.BookingPages(context.Background(), &base.Viewer{ID: maya})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, p := range pages {
 		if p.Slug == "maya" {
 			p.Meeting, p.Week = "meet", nil
-			if _, err := svc.SaveBookingPage(context.Background(), &engine.Viewer{ID: maya}, p); err != nil {
+			if _, err := svc.SaveBookingPage(context.Background(), &base.Viewer{ID: maya}, p); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -1381,7 +1383,7 @@ func letters(t *testing.T, app *kit.App, svc *engine.Engine, ask func(int, strin
 		id   int64
 		name string
 	}{{2, "tom"}, {3, "sam"}, {7, "hannah"}} {
-		if _, err := svc.Practice(context.Background(), &engine.Viewer{ID: p.id, Email: p.name + "@alderwoodkitchen.example", Admin: true}); err != nil {
+		if _, err := svc.Practice(context.Background(), &base.Viewer{ID: p.id, Email: p.name + "@alderwoodkitchen.example", Admin: true}); err != nil {
 			t.Fatal(err)
 		}
 	}

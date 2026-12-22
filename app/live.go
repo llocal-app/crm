@@ -12,7 +12,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/llocal-app/crm/engine"
+	base "github.com/llocal-app/crm/base/engine"
 )
 
 // hub tells every open page what changed, over GET /api/events, so a change one person
@@ -24,8 +24,8 @@ type hub struct {
 	// pages are the open streams, each with its request: who it is for is asked again at each
 	// change, so a stream opened before their access changed follows it.
 	pages map[chan string]*http.Request
-	who   func(*http.Request) (*engine.Viewer, error)
-	sees  func(context.Context, *engine.Viewer, engine.Event) bool
+	who   func(*http.Request) (*base.Viewer, error)
+	sees  func(context.Context, *base.Viewer, base.Event) bool
 	// stop ends every stream when the app is told to stop, which otherwise waits for them.
 	stop context.Context
 	// here is who has each case open, kept only in memory: a person is gone from it when they
@@ -41,7 +41,7 @@ type present struct {
 	at     time.Time
 }
 
-func newHub(who func(*http.Request) (*engine.Viewer, error), sees func(context.Context, *engine.Viewer, engine.Event) bool) *hub {
+func newHub(who func(*http.Request) (*base.Viewer, error), sees func(context.Context, *base.Viewer, base.Event) bool) *hub {
 	stop, _ := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	return &hub{pages: map[chan string]*http.Request{}, who: who, sees: sees, stop: stop, here: map[int64]map[int64]*present{}}
 }
@@ -50,7 +50,7 @@ func newHub(who func(*http.Request) (*engine.Viewer, error), sees func(context.C
 // changed many records says so once for each object; a notice still goes only to whose it is,
 // so one person's bell does not wake everyone's. A page too far behind to take it has its
 // stream ended: it opens it again and reads everything. So has the page of someone gone.
-func (h *hub) publish(events ...engine.Event) {
+func (h *hub) publish(events ...base.Event) {
 	if len(events) > 8 {
 		for i := range events {
 			if events[i].Object != "notification" {
@@ -58,7 +58,7 @@ func (h *hub) publish(events ...engine.Event) {
 			}
 		}
 	}
-	slices.SortFunc(events, func(a, b engine.Event) int { return strings.Compare(fmt.Sprint(a), fmt.Sprint(b)) })
+	slices.SortFunc(events, func(a, b base.Event) int { return strings.Compare(fmt.Sprint(a), fmt.Sprint(b)) })
 	events = slices.Compact(events)
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -67,7 +67,7 @@ func (h *hub) publish(events ...engine.Event) {
 
 // send puts each event on the streams of those who may read it, as what changed, or with a
 // word as that word and the record's id: "presence 1042".
-func (h *hub) send(events []engine.Event, word string) {
+func (h *hub) send(events []base.Event, word string) {
 pages:
 	for page, r := range h.pages {
 		viewer, err := h.who(r)
@@ -154,7 +154,7 @@ func (h *hub) serve(w http.ResponseWriter, r *http.Request) {
 
 // arrive says someone has a case open, and what they are writing; those who may read the
 // case are told "presence <case>", and ask who is there.
-func (h *hub) arrive(kase int64, v *engine.Viewer, typing string) {
+func (h *hub) arrive(kase int64, v *base.Viewer, typing string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.here[kase] == nil {
@@ -163,7 +163,7 @@ func (h *hub) arrive(kase int64, v *engine.Viewer, typing string) {
 	was := h.here[kase][v.ID]
 	h.here[kase][v.ID] = &present{ID: v.ID, Name: v.Name, Typing: typing, at: time.Now()}
 	if was == nil || was.Typing != typing {
-		h.send([]engine.Event{{Object: "case", ID: kase}}, "presence")
+		h.send([]base.Event{{Object: "case", ID: kase}}, "presence")
 	}
 	// A tab shut as it said it was here would be believed for 45 seconds: its stream is closed, so
 	// nothing takes it off the case again. Whoever says so with no stream open is looked for once more.
@@ -207,7 +207,7 @@ func (h *hub) gone(kase, user int64) {
 	if len(h.here[kase]) == 0 {
 		delete(h.here, kase)
 	}
-	h.send([]engine.Event{{Object: "case", ID: kase}}, "presence")
+	h.send([]base.Event{{Object: "case", ID: kase}}, "presence")
 }
 
 // present is who else has a case open: anyone who has not said so for 45 seconds is gone.

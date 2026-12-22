@@ -7,19 +7,21 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	base "github.com/llocal-app/crm/base/engine"
 )
 
 // Erase forgets a lead or contact for a privacy request, for an Admin, for good and past the
 // Recycle Bin: as docs/SCHEMA.md's "Erasing a person" says, by the job erase, in slices where
 // there is much of it. It works at it for up to two seconds and says whether it is done; the
 // tick finishes what is left. What remains is a line in Setup's audit that names nobody.
-func (e *Engine) Erase(ctx context.Context, v *Viewer, id int64) (bool, error) {
+func (e *Engine) Erase(ctx context.Context, v *base.Viewer, id int64) (bool, error) {
 	if v == nil || !v.Admin || v.ID == 0 {
-		return false, Refuse(403, "Only an Admin erases a person.")
+		return false, base.Refuse(403, "Only an Admin erases a person.")
 	}
 	var object int64
 	if err := e.DB().QueryRowContext(ctx, `SELECT object_id FROM record WHERE id = ?`, id).Scan(&object); err == sql.ErrNoRows || err == nil && e.Catalog().ByID[object].Table != "person" {
-		return false, Refuse(404, "There's no such lead or contact.")
+		return false, base.Refuse(404, "There's no such lead or contact.")
 	} else if err != nil {
 		return false, err
 	}
@@ -53,14 +55,14 @@ func erasing(person int64) (her, addresses, items string) {
 // erase is one slice of forgetting a person: the items they are on with nobody else from
 // outside the company, a bite at a time; then what hangs on their records in number; then,
 // in one transaction, their addresses, their words kept elsewhere and their records.
-func (e *Engine) erase(ctx context.Context, j *Job) error {
+func (e *Engine) erase(ctx context.Context, j *base.Job) error {
 	person, _ := strconv.ParseInt(j.About, 10, 64)
-	until := time.Now().Add(Slice)
+	until := time.Now().Add(base.Slice)
 	her, _, bite := erasing(person)
 	for time.Now().Before(until) {
 		var items, conversations []int64
 		var shas []string
-		err := Each(ctx, e.DB(), bite, nil, func(rows *sql.Rows) error {
+		err := base.Each(ctx, e.DB(), bite, nil, func(rows *sql.Rows) error {
 			var item, conversation int64
 			err := rows.Scan(&item, &conversation)
 			items, conversations = append(items, item), append(conversations, conversation)
@@ -72,7 +74,7 @@ func (e *Engine) erase(ctx context.Context, j *Job) error {
 			break
 		}
 		err = e.write(ctx, nil, func(w *work) error {
-			if err := Each(ctx, w.Tx, fmt.Sprintf(`DELETE FROM file WHERE item_id IN (%s) RETURNING sha256`, Ints(items)), nil, func(rows *sql.Rows) error {
+			if err := base.Each(ctx, w.Tx, fmt.Sprintf(`DELETE FROM file WHERE item_id IN (%s) RETURNING sha256`, base.Ints(items)), nil, func(rows *sql.Rows) error {
 				var sha string
 				err := rows.Scan(&sha)
 				shas = append(shas, sha)
@@ -86,7 +88,7 @@ func (e *Engine) erase(ctx context.Context, j *Job) error {
 				`DELETE FROM conversation WHERE id IN (%[2]s) AND NOT EXISTS (SELECT 1 FROM item WHERE conversation_id = conversation.id)
 					AND NOT EXISTS (SELECT 1 FROM support_case WHERE conversation_id = conversation.id)`,
 				`UPDATE conversation SET item_count = (SELECT count(*) FROM item WHERE conversation_id = conversation.id) WHERE id IN (%[2]s)`} {
-				if err := w.Exec(fmt.Sprintf(step, Ints(items), Ints(conversations))); err != nil {
+				if err := w.Exec(fmt.Sprintf(step, base.Ints(items), base.Ints(conversations))); err != nil {
 					return err
 				}
 			}
@@ -114,9 +116,9 @@ func (e *Engine) erase(ctx context.Context, j *Job) error {
 	err := e.write(ctx, nil, func(w *work) error {
 		var what string
 		if err := w.Tx.QueryRowContext(ctx, `SELECT o.label FROM record r JOIN _object o ON o.id = r.object_id WHERE r.id = ?`, person).Scan(&what); err != nil {
-			return Ignore(err, sql.ErrNoRows)
+			return base.Ignore(err, sql.ErrNoRows)
 		}
-		if err := Each(ctx, w.Tx, `SELECT sha256 FROM file WHERE record_id IN (`+her+`)`, nil, func(rows *sql.Rows) error {
+		if err := base.Each(ctx, w.Tx, `SELECT sha256 FROM file WHERE record_id IN (`+her+`)`, nil, func(rows *sql.Rows) error {
 			var sha string
 			err := rows.Scan(&sha)
 			shas = append(shas, sha)
@@ -140,7 +142,7 @@ func (e *Engine) erase(ctx context.Context, j *Job) error {
 				return err
 			}
 		}
-		w.Events = append(w.Events, Event{Object: "contact"}, Event{Object: "lead"}, Event{Object: "activity"})
+		w.Events = append(w.Events, base.Event{Object: "contact"}, base.Event{Object: "lead"}, base.Event{Object: "activity"})
 		return w.Exec(`INSERT INTO setup_audit (changed_at, user_id, area, operation, target) VALUES (?, ?, 'person', 'erased', ?)`,
 			w.Now, j.Progress["by"], "a "+strings.ToLower(what))
 	})
@@ -162,9 +164,9 @@ type Erasure struct {
 
 // Erasing counts what Erase would take of a lead or contact and what it would leave, for an
 // Admin, before they confirm it.
-func (e *Engine) Erasing(ctx context.Context, v *Viewer, id int64) (*Erasure, error) {
+func (e *Engine) Erasing(ctx context.Context, v *base.Viewer, id int64) (*Erasure, error) {
 	if v == nil || !v.Admin || v.ID == 0 {
-		return nil, Refuse(403, "Only an Admin erases a person.")
+		return nil, base.Refuse(403, "Only an Admin erases a person.")
 	}
 	her, addresses, _ := erasing(id)
 	alone := `SELECT 1 FROM participant o JOIN endpoint x ON x.id = o.endpoint_id WHERE o.item_id = p.item_id AND x.id NOT IN (` + addresses + `)
@@ -194,7 +196,7 @@ func (e *Engine) Erasing(ctx context.Context, v *Viewer, id int64) (*Erasure, er
 		}
 		count.into[count.name] = n
 	}
-	err := Each(ctx, e.DB(), `SELECT kind, count(*) FROM item WHERE id IN (`+goes+`) GROUP BY kind`, nil, func(rows *sql.Rows) error {
+	err := base.Each(ctx, e.DB(), `SELECT kind, count(*) FROM item WHERE id IN (`+goes+`) GROUP BY kind`, nil, func(rows *sql.Rows) error {
 		var kind string
 		var n int64
 		err := rows.Scan(&kind, &n)

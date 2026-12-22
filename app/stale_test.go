@@ -9,7 +9,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/llocal-app/crm/engine"
+	base "github.com/llocal-app/crm/base/engine"
 )
 
 type cutting struct {
@@ -50,7 +50,7 @@ func TestARequestCutOffLeavesNoConnectionBehind(t *testing.T) {
 			c.ServeHTTP(httptest.NewRecorder(), r)
 			whole = ctx.Err() == nil
 			end()
-			if err := engine.Pinned(context.Background(), db); err != nil {
+			if err := base.Pinned(context.Background(), db); err != nil {
 				t.Fatalf("%s %s cut off at step %d:\n%v", method, path, step, err)
 			}
 		}

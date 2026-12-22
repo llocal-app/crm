@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"time"
 
+	base "github.com/llocal-app/crm/base/engine"
+
 	"llocal.app/kit"
 
 	"github.com/llocal-app/crm/engine"
@@ -72,7 +74,7 @@ func steps(e *engine.Engine, db *sql.DB) {
 	e.Handle("score", scoreJob(e, db))
 	e.JobWords(map[string]string{"score": "Scoring leads"})
 	e.SetupParts("_validation_rule", "score_rule")
-	e.Tallied("person", "score", func(ctx context.Context, tx *sql.Tx) ([]engine.PointRule, error) {
+	e.Tallied("person", "score", func(ctx context.Context, tx *sql.Tx) ([]base.PointRule, error) {
 		rules, err := scoreRules(ctx, tx)
 		return active(rules), err
 	})
@@ -86,7 +88,7 @@ func setting(ctx context.Context, values map[string]any) context.Context {
 	return context.WithValue(ctx, setsKey{}, values)
 }
 
-func preset(ctx context.Context, _ *sql.Tx, ch *engine.Change) error {
+func preset(ctx context.Context, _ *sql.Tx, ch *base.Change) error {
 	values, _ := ctx.Value(setsKey{}).(map[string]any)
 	for name, v := range values {
 		if ch.Object.Field(name) != nil {
@@ -108,7 +110,7 @@ func number(v any) float64 {
 
 // lineTotals works out a line's subtotal (quantity times the sales price) and total (less its
 // discount), each rounded to a whole minor unit.
-func lineTotals(_ context.Context, _ *sql.Tx, ch *engine.Change) error {
+func lineTotals(_ context.Context, _ *sql.Tx, ch *base.Change) error {
 	quantity := 1.0
 	if ch.Values["quantity"] != nil {
 		quantity = number(ch.Values["quantity"])
@@ -119,7 +121,7 @@ func lineTotals(_ context.Context, _ *sql.Tx, ch *engine.Change) error {
 }
 
 // stageField is an object's stage field, or nil.
-func stageField(o *engine.Object) *engine.Field {
+func stageField(o *base.Object) *base.Field {
 	for _, f := range o.Fields {
 		if f.Type == "stage" {
 			return f
@@ -129,7 +131,7 @@ func stageField(o *engine.Object) *engine.Field {
 }
 
 // stageOf finds a stage, and its pipeline, by its id.
-func stageOf(c *engine.Catalog, id any) (*engine.Stage, *engine.Pipeline) {
+func stageOf(c *base.Catalog, id any) (*base.Stage, *base.Pipeline) {
 	n, _ := id.(int64)
 	for _, p := range c.Pipelines {
 		for _, st := range p.Stages {
@@ -141,34 +143,34 @@ func stageOf(c *engine.Catalog, id any) (*engine.Stage, *engine.Pipeline) {
 	return nil, nil
 }
 
-func closing(st *engine.Stage) bool { return st.Category == "won" || st.Category == "lost" }
+func closing(st *base.Stage) bool { return st.Category == "won" || st.Category == "lost" }
 
 // needs are what a move to a stage asks for: its own, and the blocking ones of the stages
 // before it in its pipeline, unless it is lost, which asks only its own.
-func needs(p *engine.Pipeline, st *engine.Stage) []engine.Need { return p.Needs(st) }
+func needs(p *base.Pipeline, st *base.Stage) []base.Need { return p.Needs(st) }
 
-func blank(f *engine.Field, v any) bool {
+func blank(f *base.Field, v any) bool {
 	return v == nil || f.Type == "checkbox" && (v == int64(0) || v == false)
 }
 
 // unmet are the blocking needs of a move a record's values leave blank, each with its
 // sentence. A field hidden from the viewer is not asked for: the answer would say it is blank.
-func unmet(e *engine.Engine, v *engine.Viewer, o *engine.Object, p *engine.Pipeline, st *engine.Stage, values map[string]any) []engine.FieldError {
-	var out []engine.FieldError
+func unmet(e *engine.Engine, v *base.Viewer, o *base.Object, p *base.Pipeline, st *base.Stage, values map[string]any) []base.FieldError {
+	var out []base.FieldError
 	for _, n := range needs(p, st) {
 		f := o.Field(n.Field)
 		if f == nil || !n.Blocking || e.Access.Field(v, f) == "hidden" || !blank(f, values[f.Name]) {
 			continue
 		}
-		out = append(out, engine.FieldError{Field: f.Name, Text: fmt.Sprintf("Fill in %s to move it to %s.", engine.SentenceCase(f.Label), st.Name)})
+		out = append(out, base.FieldError{Field: f.Name, Text: fmt.Sprintf("Fill in %s to move it to %s.", base.SentenceCase(f.Label), st.Name)})
 	}
 	return out
 }
 
 // staged keeps what follows a record's stage: its probability and forecast category unless
 // set by hand in the same save, when it closed, and what the stage asks for.
-func staged(e *engine.Engine) func(context.Context, *sql.Tx, *engine.Change) error {
-	return func(_ context.Context, _ *sql.Tx, ch *engine.Change) error {
+func staged(e *engine.Engine) func(context.Context, *sql.Tx, *base.Change) error {
+	return func(_ context.Context, _ *sql.Tx, ch *base.Change) error {
 		f := stageField(ch.Object)
 		if f == nil || !ch.New && !ch.Changed(f.Name) {
 			return nil
@@ -197,7 +199,7 @@ func staged(e *engine.Engine) func(context.Context, *sql.Tx, *engine.Change) err
 			}
 		}
 		if missing := unmet(e, ch.Viewer, ch.Object, p, st, ch.Values); len(missing) > 0 {
-			return &engine.Error{Status: http.StatusBadRequest, Fields: missing}
+			return &base.Error{Status: http.StatusBadRequest, Fields: missing}
 		}
 		return nil
 	}
@@ -214,17 +216,17 @@ type need struct {
 }
 
 // doable says the viewer can fill a field in now.
-func (a *api) doable(v *engine.Viewer, f *engine.Field) bool {
+func (a *api) doable(v *base.Viewer, f *base.Field) bool {
 	return f != nil && f.Column != "" && (!f.ReadOnly || f.Type == "rollup") && a.e.Access.Field(v, f) == ""
 }
 
 // asNeeds turns a refused save into what a screen draws: each line, the field it is about,
 // and whether the viewer can see to it now.
-func (a *api) asNeeds(v *engine.Viewer, o *engine.Object, refusal *engine.Error) []need {
+func (a *api) asNeeds(v *base.Viewer, o *base.Object, refusal *base.Error) []need {
 	var out []need
 	lines := refusal.Fields
 	if len(lines) == 0 {
-		lines = []engine.FieldError{{Text: refusal.Text}}
+		lines = []base.FieldError{{Text: refusal.Text}}
 	}
 	for _, l := range lines {
 		n := need{Field: l.Field, Text: l.Text, Blocking: true}
@@ -239,7 +241,7 @@ func (a *api) asNeeds(v *engine.Viewer, o *engine.Object, refusal *engine.Error)
 // ahead are what a move to a stage asks: the stage's own needs and those of each rule the move
 // answers to, one line a field, a rule's blocking sentence over the stage's. A field hidden from
 // the viewer is not drawn; held says a rule about one blocks the move all the same.
-func (a *api) ahead(v *engine.Viewer, o *engine.Object, p *engine.Pipeline, st *engine.Stage, record map[string]any, owed []engine.Owed) (out []need, held bool) {
+func (a *api) ahead(v *base.Viewer, o *base.Object, p *base.Pipeline, st *base.Stage, record map[string]any, owed []base.Owed) (out []need, held bool) {
 	out, at := []need{}, map[string]int{}
 	for _, n := range needs(p, st) {
 		f := o.Field(n.Field)
@@ -277,7 +279,7 @@ func (a *api) ahead(v *engine.Viewer, o *engine.Object, p *engine.Pipeline, st *
 
 // move moves a record to a stage, with whatever else is filled in on the way: moved, with the
 // record, or not, with the needs that block it.
-func (a *api) move(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) move(v *base.Viewer, r *http.Request) (any, error) {
 	var in struct {
 		Stage  any            `json:"stage"`
 		Values map[string]any `json:"values"`
@@ -292,21 +294,21 @@ func (a *api) move(v *engine.Viewer, r *http.Request) (any, error) {
 	}
 	f := stageField(o)
 	if f == nil {
-		return nil, &engine.Error{Status: http.StatusBadRequest, Text: o.Plural + " have no stages."}
+		return nil, &base.Error{Status: http.StatusBadRequest, Text: o.Plural + " have no stages."}
 	}
 	values := map[string]any{}
 	for k, x := range in.Values {
 		values[k] = x
 	}
 	values[f.Name] = in.Stage
-	ctx, held := engine.Holding(r.Context())
+	ctx, held := base.Holding(r.Context())
 	return a.moved(r.Context(), v, o, id(r), a.e.Update(ctx, v, o.Name, id(r), values, in.Was), held)
 }
 
 // moved answers a move: made, with the record as it now is; held for an approval; or not,
 // with what it needs.
-func (a *api) moved(ctx context.Context, v *engine.Viewer, o *engine.Object, id int64, err error, held *[]string) (any, error) {
-	var refusal *engine.Error
+func (a *api) moved(ctx context.Context, v *base.Viewer, o *base.Object, id int64, err error, held *[]string) (any, error) {
+	var refusal *base.Error
 	if errors.As(err, &refusal) && refusal.Status == http.StatusBadRequest {
 		return map[string]any{"moved": false, "needs": a.asNeeds(v, o, refusal)}, nil
 	} else if err != nil {
@@ -321,7 +323,7 @@ func (a *api) moved(ctx context.Context, v *engine.Viewer, o *engine.Object, id 
 
 // path is a record's place on its pipeline: each stage with the days spent there, what it
 // asks for and whether that is met, and the stretches of time it went through.
-func (a *api) path(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) path(v *base.Viewer, r *http.Request) (any, error) {
 	object := r.PathValue("object")
 	o, err := a.e.Catalog().Object(object)
 	if err != nil {
@@ -349,7 +351,7 @@ func (a *api) path(v *engine.Viewer, r *http.Request) (any, error) {
 		days[s.Stage] += s.Days
 	}
 	type step struct {
-		*engine.Stage
+		*base.Stage
 		Days    float64 `json:"days"`
 		Current bool    `json:"is_current"`
 		Needs   []need  `json:"needs"`
@@ -373,7 +375,7 @@ func (a *api) path(v *engine.Viewer, r *http.Request) (any, error) {
 // next is what a screen needs to pick its one filled button, in the design's order: an
 // overdue next step, then a stage act that can run now, then the next step; and why an act
 // cannot run yet.
-func (a *api) next(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) next(v *base.Viewer, r *http.Request) (any, error) {
 	object := r.PathValue("object")
 	c := a.e.Catalog()
 	o, err := c.Object(object)
@@ -409,7 +411,7 @@ func (a *api) next(v *engine.Viewer, r *http.Request) (any, error) {
 		if st == nil || closing(st) {
 			break
 		}
-		var to *engine.Stage
+		var to *base.Stage
 		for i, one := range p.Stages {
 			if one == st {
 				for _, later := range p.Stages[i+1:] {
@@ -456,7 +458,7 @@ func (a *api) next(v *engine.Viewer, r *http.Request) (any, error) {
 	return out, nil
 }
 
-func mustObject(c *engine.Catalog, name string) *engine.Object {
+func mustObject(c *base.Catalog, name string) *base.Object {
 	o, err := c.Object(name)
 	if err != nil {
 		panic(err)
@@ -465,19 +467,19 @@ func mustObject(c *engine.Catalog, name string) *engine.Object {
 }
 
 // sees says a field is one of the object's that the viewer may see.
-func (a *api) sees(v *engine.Viewer, o *engine.Object, name string) bool {
+func (a *api) sees(v *base.Viewer, o *base.Object, name string) bool {
 	f := o.Field(name)
 	return f != nil && a.e.Access.Field(v, f) != "hidden"
 }
 
 // shown are the names given that are fields of the object the viewer may see.
-func (a *api) shown(v *engine.Viewer, o *engine.Object, names ...string) []string {
+func (a *api) shown(v *base.Viewer, o *base.Object, names ...string) []string {
 	return slices.DeleteFunc(names, func(n string) bool { return !a.sees(v, o, n) })
 }
 
 // board is a pipeline's columns: each stage with its count and the total of what the viewer
 // may read in it, and its first cards; won as a column; lost folded to its count.
-func (a *api) board(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) board(v *base.Viewer, r *http.Request) (any, error) {
 	q, err := a.asked(v, r)
 	if err != nil {
 		return nil, err
@@ -486,9 +488,9 @@ func (a *api) board(v *engine.Viewer, r *http.Request) (any, error) {
 	o, _ := c.Object(q.Object)
 	f := stageField(o)
 	if f == nil || a.e.Access.Field(v, f) == "hidden" {
-		return nil, &engine.Error{Status: http.StatusBadRequest, Text: o.Plural + " have no stages to draw as a board."}
+		return nil, &base.Error{Status: http.StatusBadRequest, Text: o.Plural + " have no stages to draw as a board."}
 	}
-	var p *engine.Pipeline
+	var p *base.Pipeline
 	asked, _ := strconv.ParseInt(r.URL.Query().Get("pipeline"), 10, 64)
 	for _, x := range c.Pipelines {
 		if x.Object == o.Name && (x.ID == asked || asked == 0 && x.Default) {
@@ -496,13 +498,13 @@ func (a *api) board(v *engine.Viewer, r *http.Request) (any, error) {
 		}
 	}
 	if p == nil {
-		return nil, &engine.Error{Status: http.StatusNotFound, Text: fmt.Sprintf("%s have no pipeline %d.", o.Plural, asked)}
+		return nil, &base.Error{Status: http.StatusNotFound, Text: fmt.Sprintf("%s have no pipeline %d.", o.Plural, asked)}
 	}
 	ids := []any{}
 	for _, st := range p.Stages {
 		ids = append(ids, st.ID)
 	}
-	q.Filters = append(q.Filters, engine.Filter{Field: f.Name, Op: "in", Value: ids})
+	q.Filters = append(q.Filters, base.Filter{Field: f.Name, Op: "in", Value: ids})
 	q.Fields = a.shown(v, o, "name", "account_id", "next_step", "amount", "close_date", "probability", "owner_id", "last_activity_at", "updated_at", "forecast_category", f.Name)
 	sums := a.shown(v, o, "amount")
 	each, _ := strconv.Atoi(r.URL.Query().Get("each"))
@@ -511,11 +513,11 @@ func (a *api) board(v *engine.Viewer, r *http.Request) (any, error) {
 		return nil, err
 	}
 	type column struct {
-		*engine.Group
+		*base.Group
 		Stage    int64  `json:"stage_id"`
 		Category string `json:"category"`
 	}
-	columns, open := []column{}, &engine.Group{Sums: map[string]any{}}
+	columns, open := []column{}, &base.Group{Sums: map[string]any{}}
 	var won, lost []column
 	for _, g := range totals.Groups {
 		st, in := stageOf(c, g.Value)
@@ -555,9 +557,9 @@ func cmpInt(n, or int) int {
 
 // pipelines are an object's pipelines as Setup shows them, each stage with how many records
 // are open in it.
-func (a *api) pipelines(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) pipelines(v *base.Viewer, r *http.Request) (any, error) {
 	if !v.Admin {
-		return nil, &engine.Error{Status: http.StatusForbidden, Text: "Only an Admin changes Setup."}
+		return nil, &base.Error{Status: http.StatusForbidden, Text: "Only an Admin changes Setup."}
 	}
 	o, err := a.e.Catalog().Object(r.PathValue("object"))
 	if err != nil {
@@ -565,9 +567,9 @@ func (a *api) pipelines(v *engine.Viewer, r *http.Request) (any, error) {
 	}
 	f := stageField(o)
 	if f == nil {
-		return nil, &engine.Error{Status: http.StatusBadRequest, Text: o.Plural + " have no stages."}
+		return nil, &base.Error{Status: http.StatusBadRequest, Text: o.Plural + " have no stages."}
 	}
-	counted, err := a.e.Totals(r.Context(), v, engine.Query{Object: o.Name}, nil, f.Name)
+	counted, err := a.e.Totals(r.Context(), v, base.Query{Object: o.Name}, nil, f.Name)
 	if err != nil {
 		return nil, err
 	}
@@ -576,11 +578,11 @@ func (a *api) pipelines(v *engine.Viewer, r *http.Request) (any, error) {
 		open[g.Value] = g.Count
 	}
 	type stage struct {
-		*engine.Stage
+		*base.Stage
 		Open int64 `json:"open"`
 	}
 	type pipeline struct {
-		*engine.Pipeline
+		*base.Pipeline
 		Stages []stage `json:"stages"`
 	}
 	out := []pipeline{}
@@ -597,8 +599,8 @@ func (a *api) pipelines(v *engine.Viewer, r *http.Request) (any, error) {
 	return out, nil
 }
 
-func (a *api) savePipeline(v *engine.Viewer, r *http.Request) (any, error) {
-	var in engine.PipelineSpec
+func (a *api) savePipeline(v *base.Viewer, r *http.Request) (any, error) {
+	var in base.PipelineSpec
 	if err := sent(r, &in); err != nil {
 		return nil, err
 	}

@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 
+	base "github.com/llocal-app/crm/base/engine"
+
 	"llocal.app/kit"
 
 	"github.com/llocal-app/crm/base/i18n"
@@ -91,7 +93,7 @@ type shown struct {
 	// Stranger is a page of meetings or mail a stranger opens: it leads nowhere in the CRM,
 	// only to the company's public address (Reach).
 	Stranger bool
-	Reach    engine.Documents
+	Reach    base.Documents
 }
 
 // state is a page that says one thing and offers one next step: not found, expired, sent.
@@ -145,7 +147,7 @@ func (a *api) draw(w http.ResponseWriter, r *http.Request, status int, page stri
 // refused draws what a stranger is told when the engine refuses: one page for each kind of
 // refusal, saying nothing about why a link is no good beyond that it is not.
 func (a *api) refused(w http.ResponseWriter, r *http.Request, err error, s shown) {
-	var refusal *engine.Error
+	var refusal *base.Error
 	if !errors.As(err, &refusal) {
 		failed(w, r, err, false)
 		return
@@ -221,7 +223,7 @@ func (a *api) helpCategory(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	a.refused(w, r, &engine.Error{Status: 404}, shown{Title: "Not found"})
+	a.refused(w, r, &base.Error{Status: 404}, shown{Title: "Not found"})
 }
 
 func (a *api) helpArticle(w http.ResponseWriter, r *http.Request) {
@@ -235,7 +237,7 @@ func (a *api) helpArticle(w http.ResponseWriter, r *http.Request) {
 
 func (a *api) helpful(w http.ResponseWriter, r *http.Request) {
 	if !votes.allow(sender(r), time.Now()) {
-		a.refused(w, r, &engine.Error{Status: http.StatusTooManyRequests}, shown{Title: "Later"})
+		a.refused(w, r, &base.Error{Status: http.StatusTooManyRequests}, shown{Title: "Later"})
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<10)
@@ -274,16 +276,16 @@ func (a *api) requestPage(w http.ResponseWriter, r *http.Request) {
 func (a *api) requestReply(w http.ResponseWriter, r *http.Request) {
 	token := r.PathValue("token")
 	if !replies.allow(sender(r), time.Now()) {
-		a.refused(w, r, &engine.Error{Status: http.StatusTooManyRequests}, shown{Title: "Later"})
+		a.refused(w, r, &base.Error{Status: http.StatusTooManyRequests}, shown{Title: "Later"})
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 40<<10)
 	if err := r.ParseForm(); err != nil {
-		a.refused(w, r, &engine.Error{Status: http.StatusBadRequest}, shown{Title: "Your request"})
+		a.refused(w, r, &base.Error{Status: http.StatusBadRequest}, shown{Title: "Your request"})
 		return
 	}
 	err := a.e.RequestReply(r.Context(), token, r.PostForm.Get("body"))
-	var refusal *engine.Error
+	var refusal *base.Error
 	if errors.As(err, &refusal) && refusal.Status == http.StatusBadRequest {
 		req, err := a.e.RequestPage(r.Context(), token)
 		if err != nil {
@@ -315,7 +317,7 @@ func (a *api) ratePage(w http.ResponseWriter, r *http.Request) {
 func (a *api) rate(w http.ResponseWriter, r *http.Request) {
 	token := r.PathValue("token")
 	if !ratings.allow(sender(r), time.Now()) {
-		a.refused(w, r, &engine.Error{Status: http.StatusTooManyRequests}, shown{Title: "Later"})
+		a.refused(w, r, &base.Error{Status: http.StatusTooManyRequests}, shown{Title: "Later"})
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 8<<10)
@@ -331,7 +333,7 @@ func (a *api) rate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := a.e.Rate(r.Context(), token, score == "good", r.PostForm.Get("remark")); err != nil {
-		var refusal *engine.Error
+		var refusal *base.Error
 		if errors.As(err, &refusal) && refusal.Status == http.StatusBadRequest {
 			rating, _ := a.e.RatingPage(r.Context(), token)
 			a.draw(w, r, http.StatusBadRequest, "rate", shown{Title: "How did we do?", Rating: rating, Token: token, Good: score, Said: refusal.Error()})

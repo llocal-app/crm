@@ -10,6 +10,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	base "github.com/llocal-app/crm/base/engine"
 )
 
 // far is an address outside, stood up for a test: it answers each call as answer says, and
@@ -37,7 +39,7 @@ func (e *Engine) far(t *testing.T, answer func(n int) (int, string)) *far {
 	}))
 	t.Cleanup(f.Close)
 	port := netip.MustParseAddrPort(strings.TrimPrefix(f.URL, "http://")).Port()
-	e.Outside = func(ap netip.AddrPort) bool { return PublicAddress(ap) || ap.Port() == port }
+	e.Outside = func(ap netip.AddrPort) bool { return base.PublicAddress(ap) || ap.Port() == port }
 	return f
 }
 
@@ -64,7 +66,7 @@ func TestCallsOutAreTriedAgain(t *testing.T) {
 		return map[int]int{1: 503, 2: 429, 3: 200}[n], map[int]string{2: "600"}[n]
 	})
 	hook, _ := must2(e.SaveWebhook(ctx, ana, "Billing", f.URL+"/crm"))(t)
-	flow := e.switched(t, FlowSpec{Name: "Tell billing", Object: "account", Trigger: "made", Steps: []Step{{Do: "call", Webhook: hook}, {Do: "set", Values: map[string]any{"description": "Sent"}}}})
+	flow := e.switched(t, base.FlowSpec{Name: "Tell billing", Object: "account", Trigger: "made", Steps: []base.Step{{Do: "call", Webhook: hook}, {Do: "set", Values: map[string]any{"description": "Sent"}}}})
 	acme := must(e.Create(ctx, ana, "account", map[string]any{"name": "Acme"}))(t)
 	e.drain(t)
 	run := must(e.Runs(ctx, ana, flow, 0, 1))(t)[0]
@@ -142,7 +144,7 @@ func TestAnAddressFailingForADayIsPaused(t *testing.T) {
 	e.at("2026-12-05T15:00:00Z")
 	f := e.far(t, func(int) (int, string) { return 500, "" })
 	hook, _ := must2(e.SaveWebhook(ctx, ana, "Warehouse", f.URL))(t)
-	e.switched(t, FlowSpec{Name: "Stock", Object: "account", Trigger: "made", Steps: []Step{{Do: "call", Webhook: hook}}})
+	e.switched(t, base.FlowSpec{Name: "Stock", Object: "account", Trigger: "made", Steps: []base.Step{{Do: "call", Webhook: hook}}})
 	must(e.Create(ctx, ana, "account", map[string]any{"name": "Acme"}))(t)
 	e.drain(t)
 	for range 30 {
@@ -199,8 +201,8 @@ func TestEveryChangeIsSentOut(t *testing.T) {
 	if h := must(e.Webhooks(ctx, ana))(t)[0]; strings.Join(h.Sends, ",") != "account,contact" || h.UsedBy != 2 {
 		t.Errorf("the address does not say what it is sent: %+v", h)
 	}
-	gone := e.switched(t, FlowSpec{Name: "Gone", Object: "account", Trigger: "deleted", Steps: []Step{{Do: "tell", Owner: true, Message: "{{Name}} was deleted"}}})
-	back := e.switched(t, FlowSpec{Name: "Back", Object: "account", Trigger: "restored", Steps: []Step{{Do: "tell", Owner: true, Message: "{{Name}} is back"}}})
+	gone := e.switched(t, base.FlowSpec{Name: "Gone", Object: "account", Trigger: "deleted", Steps: []base.Step{{Do: "tell", Owner: true, Message: "{{Name}} was deleted"}}})
+	back := e.switched(t, base.FlowSpec{Name: "Back", Object: "account", Trigger: "restored", Steps: []base.Step{{Do: "tell", Owner: true, Message: "{{Name}} is back"}}})
 	acme := must(e.Create(ctx, ben, "account", map[string]any{"name": "Acme"}))(t)
 	ok(t, e.Update(ctx, ben, "account", acme, map[string]any{"phone": "555"}, nil))
 	ok(t, e.Delete(ctx, ben, "account", acme))

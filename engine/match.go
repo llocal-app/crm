@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 
+	base "github.com/llocal-app/crm/base/engine"
+
 	"github.com/llocal-app/crm/base/bundle"
 )
 
@@ -36,7 +38,7 @@ var companyWords = regexp.MustCompile(`\b(inc|llc|ltd|limited|corp|corporation|c
 
 func companyName(s string) string {
 	s = companyWords.ReplaceAllString(strings.ToLower(s), "")
-	return Norm(s)
+	return base.Norm(s)
 }
 
 // domainOf is a web address or a domain as its bare host.
@@ -56,8 +58,8 @@ func domainOf(s string) string {
 }
 
 // Matches are a run's accounts that seem to be ones another source made here. For an Admin.
-func (e *Engine) Matches(ctx context.Context, v *Viewer, id int64) ([]Match, error) {
-	if err := OnlyAdmin(v); err != nil {
+func (e *Engine) Matches(ctx context.Context, v *base.Viewer, id int64) ([]Match, error) {
+	if err := base.OnlyAdmin(v); err != nil {
 		return nil, err
 	}
 	r, err := e.RunOf(ctx, id)
@@ -77,7 +79,7 @@ func (e *Engine) Matches(ctx context.Context, v *Viewer, id int64) ([]Match, err
 		name, from, field string
 	}
 	byID, byDomain, byName, came := map[string]here{}, map[string]here{}, map[string]here{}, map[int64]string{}
-	err = Each(ctx, e.DB(), `SELECT r.id, coalesce(r.name, ''), coalesce(a.website, ''), x.ref FROM external_ref x JOIN record r ON r.id = x.record_id AND r.deleted_at IS NULL
+	err = base.Each(ctx, e.DB(), `SELECT r.id, coalesce(r.name, ''), coalesce(a.website, ''), x.ref FROM external_ref x JOIN record r ON r.id = x.record_id AND r.deleted_at IS NULL
 		JOIN account a ON a.id = r.id WHERE x.ref NOT LIKE ? ESCAPE '\'`, []any{strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(r.Source) + ":%"}, func(rows *sql.Rows) error {
 		var h here
 		var site, ref string
@@ -109,7 +111,7 @@ func (e *Engine) Matches(ctx context.Context, v *Viewer, id int64) ([]Match, err
 		if !f.Custom || f.Column == "" || !strings.Contains(strings.ToLower(f.Name), r.Kind) {
 			continue
 		}
-		err := Each(ctx, e.DB(), fmt.Sprintf(`SELECT r.id, coalesce(r.name, ''), CAST(a.%s AS TEXT) FROM account a JOIN record r ON r.id = a.id AND r.deleted_at IS NULL WHERE a.%s IS NOT NULL`, Ident(f.Column), Ident(f.Column)),
+		err := base.Each(ctx, e.DB(), fmt.Sprintf(`SELECT r.id, coalesce(r.name, ''), CAST(a.%s AS TEXT) FROM account a JOIN record r ON r.id = a.id AND r.deleted_at IS NULL WHERE a.%s IS NOT NULL`, base.Ident(f.Column), base.Ident(f.Column)),
 			nil, func(rows *sql.Rows) error {
 				var h here
 				var held string
@@ -124,7 +126,7 @@ func (e *Engine) Matches(ctx context.Context, v *Viewer, id int64) ([]Match, err
 		}
 	}
 	decided := map[string]bool{}
-	err = Each(ctx, e.DB(), `SELECT source_object, source_ref, is_same FROM import_match WHERE import_run_id = ?`, []any{id}, func(rows *sql.Rows) error {
+	err = base.Each(ctx, e.DB(), `SELECT source_object, source_ref, is_same FROM import_match WHERE import_run_id = ?`, []any{id}, func(rows *sql.Rows) error {
 		var object, sid string
 		var same bool
 		err := rows.Scan(&object, &sid, &same)
@@ -143,27 +145,27 @@ func (e *Engine) Matches(ctx context.Context, v *Viewer, id int64) ([]Match, err
 		if om.To != "account" {
 			continue
 		}
-		so := SourceObject(&r.Manifest, om.Source)
+		so := base.SourceObject(&r.Manifest, om.Source)
 		name := ""
 		for _, fm := range om.Fields {
 			if fm.To == "name" {
 				name = fm.Source
 			}
 		}
-		err := Each(ctx, db, `SELECT source_id, content FROM import_row WHERE source_object = ? AND content <> '' ORDER BY id`, []any{om.Source}, func(rows *sql.Rows) error {
+		err := base.Each(ctx, db, `SELECT source_id, content FROM import_row WHERE source_object = ? AND content <> '' ORDER BY id`, []any{om.Source}, func(rows *sql.Rows) error {
 			var sid, content string
 			if err := rows.Scan(&sid, &content); err != nil {
 				return err
 			}
 			var l bundle.Line
-			if err := Unstage(content, &l); err != nil {
+			if err := base.Unstage(content, &l); err != nil {
 				return err
 			}
 			var ref int64
 			if e.DB().QueryRowContext(ctx, `SELECT 1 FROM external_ref WHERE ref = ? AND content_hash NOT LIKE 'same:%'`, r.Source+":"+om.Source+":"+sid).Scan(&ref) == nil {
 				return nil
 			}
-			m := Match{Object: om.Source, ID: sid, Name: TextOf(l.Fields[name])}
+			m := Match{Object: om.Source, ID: sid, Name: base.TextOf(l.Fields[name])}
 			var h here
 			found := false
 			if h, found = byID[sid]; found {
@@ -173,7 +175,7 @@ func (e *Engine) Matches(ctx context.Context, v *Viewer, id int64) ([]Match, err
 				if found {
 					break
 				}
-				if h, found = byID[TextOf(l.Fields[f.Name])]; found && TextOf(l.Fields[f.Name]) != "" {
+				if h, found = byID[base.TextOf(l.Fields[f.Name])]; found && base.TextOf(l.Fields[f.Name]) != "" {
 					m.Why = "id"
 				}
 			}
@@ -181,7 +183,7 @@ func (e *Engine) Matches(ctx context.Context, v *Viewer, id int64) ([]Match, err
 				if found || !slices.Contains([]string{"domain_names", "domain", "website", "Website", "Domain"}, f.Name) {
 					continue
 				}
-				for _, d := range strings.FieldsFunc(TextOf(l.Fields[f.Name]), func(r rune) bool { return r == ' ' || r == ';' || r == ',' }) {
+				for _, d := range strings.FieldsFunc(base.TextOf(l.Fields[f.Name]), func(r rune) bool { return r == ' ' || r == ';' || r == ',' }) {
 					if h, found = byDomain[domainOf(d)]; found {
 						m.Why = "domain"
 						break
@@ -216,7 +218,7 @@ func (e *Engine) Matches(ctx context.Context, v *Viewer, id int64) ([]Match, err
 // takeMatches keeps, of each match of a pull nobody has said of, that it is the same account:
 // what the page shows as Same until someone says Another. So a move never makes again an
 // account that is here.
-func (e *Engine) takeMatches(ctx context.Context, v *Viewer, id int64) error {
+func (e *Engine) takeMatches(ctx context.Context, v *base.Viewer, id int64) error {
 	matches, err := e.Matches(ctx, v, id)
 	for _, m := range matches {
 		if err == nil && m.Same == nil {
@@ -228,8 +230,8 @@ func (e *Engine) takeMatches(ctx context.Context, v *Viewer, id int64) error {
 
 // DecideMatch keeps a person's word on a match: the same account, so the run fills it, or not,
 // so the run makes its own. For an Admin.
-func (e *Engine) DecideMatch(ctx context.Context, v *Viewer, id int64, object, sourceID string, record int64, same bool) error {
-	if err := OnlyAdmin(v); err != nil {
+func (e *Engine) DecideMatch(ctx context.Context, v *base.Viewer, id int64, object, sourceID string, record int64, same bool) error {
+	if err := base.OnlyAdmin(v); err != nil {
 		return err
 	}
 	r, err := e.RunOf(ctx, id)
@@ -237,14 +239,14 @@ func (e *Engine) DecideMatch(ctx context.Context, v *Viewer, id int64, object, s
 		return err
 	}
 	if r.State != "mapping" && r.State != "ready" {
-		return Refuse(409, "This import can't be changed now: it is %s.", r.State)
+		return base.Refuse(409, "This import can't be changed now: it is %s.", r.State)
 	}
 	var account int
 	if err := e.DB().QueryRowContext(ctx, `SELECT count(*) FROM account a JOIN record r ON r.id = a.id AND r.deleted_at IS NULL WHERE a.id = ?`, record).Scan(&account); err != nil {
 		return err
 	}
-	if account == 0 || SourceObject(&r.Manifest, object) == nil {
-		return Refuse(404, "There's no such account to match.")
+	if account == 0 || base.SourceObject(&r.Manifest, object) == nil {
+		return base.Refuse(404, "There's no such account to match.")
 	}
 	key := fmt.Sprintf("%s:%s:%s", r.Source, object, sourceID)
 	return e.write(ctx, v, func(w *work) error {

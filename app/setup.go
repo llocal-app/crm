@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"llocal.app/kit"
+	base "github.com/llocal-app/crm/base/engine"
 
-	"github.com/llocal-app/crm/engine"
+	"llocal.app/kit"
 )
 
 // What Setup's screens ask beyond what api.go, access.go and sales.go answer: what waits in
@@ -19,7 +19,7 @@ import (
 // and the company's settings.
 
 func setupRoutes(app *kit.App, a *api) {
-	app.Get("/api/setup/removed", a.as(func(v *engine.Viewer, r *http.Request) (any, error) { return a.e.Removed(r.Context(), v) }))
+	app.Get("/api/setup/removed", a.as(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.Removed(r.Context(), v) }))
 	app.Post("/api/setup/formula", a.as(a.checkFormula))
 	app.Post("/api/setup/rules/{object}/try", a.as(a.tryRule))
 	app.Get("/api/setup/fields/{object}/{field}/type", a.as(a.conversion))
@@ -27,10 +27,10 @@ func setupRoutes(app *kit.App, a *api) {
 	app.Post("/api/setup/fields/{object}/{field}/values", a.as(a.addValues))
 	app.Put("/api/setup/sections/{object}", a.as(a.saveSections))
 	app.Get("/api/setup/about", a.as(about))
-	app.Get("/api/setup/company", a.as(func(v *engine.Viewer, r *http.Request) (any, error) { return a.e.Company(r.Context(), v) }))
+	app.Get("/api/setup/company", a.as(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.Company(r.Context(), v) }))
 	app.Put("/api/setup/company", a.as(a.setCompany))
 	// A company never given a time zone takes its first Admin's browser's: {time_zone}.
-	app.Post("/api/setup/zone", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Post("/api/setup/zone", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in struct {
 			Zone string `json:"time_zone"`
 		}
@@ -39,7 +39,7 @@ func setupRoutes(app *kit.App, a *api) {
 		}
 		return nil, a.e.LearnZone(r.Context(), v, in.Zone)
 	}))
-	app.Put("/api/setup/company/logo", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Put("/api/setup/company/logo", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		image, err := io.ReadAll(io.LimitReader(r.Body, 200<<10))
 		if err != nil {
 			return nil, err
@@ -60,13 +60,13 @@ func setupRoutes(app *kit.App, a *api) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Write(seller.Logo)
 	})
-	app.Delete("/api/setup/company/logo", a.as(func(v *engine.Viewer, r *http.Request) (any, error) { return nil, a.e.SetLogo(r.Context(), v, nil) }))
+	app.Delete("/api/setup/company/logo", a.as(func(v *base.Viewer, r *http.Request) (any, error) { return nil, a.e.SetLogo(r.Context(), v, nil) }))
 	setupTools(app)
 }
 
 // checkFormula reads a formula as it is typed (a read: nothing is saved). Formula is the
 // text; gives what a formula field must come to, or rule for a validation rule's criteria.
-func (a *api) checkFormula(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) checkFormula(v *base.Viewer, r *http.Request) (any, error) {
 	var in struct {
 		Object  string `json:"object"`
 		Formula string `json:"formula"`
@@ -84,7 +84,7 @@ func (a *api) checkFormula(v *engine.Viewer, r *http.Request) (any, error) {
 }
 
 // tryRule says whether criteria would refuse a save of the record id as it is now.
-func (a *api) tryRule(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) tryRule(v *base.Viewer, r *http.Request) (any, error) {
 	var in struct {
 		Criteria string `json:"criteria"`
 		ID       int64  `json:"id"`
@@ -97,12 +97,12 @@ func (a *api) tryRule(v *engine.Viewer, r *http.Request) (any, error) {
 }
 
 // conversion is what changing a field's type to ?to= would do.
-func (a *api) conversion(v *engine.Viewer, r *http.Request) (any, error) {
-	return a.e.Conversion(r.Context(), v, r.PathValue("object"), r.PathValue("field"), engine.FieldSpec{Type: r.URL.Query().Get("to")})
+func (a *api) conversion(v *base.Viewer, r *http.Request) (any, error) {
+	return a.e.Conversion(r.Context(), v, r.PathValue("object"), r.PathValue("field"), base.FieldSpec{Type: r.URL.Query().Get("to")})
 }
 
-func (a *api) changeType(v *engine.Viewer, r *http.Request) (any, error) {
-	var in engine.FieldSpec
+func (a *api) changeType(v *base.Viewer, r *http.Request) (any, error) {
+	var in base.FieldSpec
 	if err := sent(r, &in); err != nil {
 		return nil, err
 	}
@@ -118,9 +118,9 @@ func (a *api) changeType(v *engine.Viewer, r *http.Request) (any, error) {
 
 // addValues adds values to the end of a picklist's own list; a value it has already, active
 // or retired, is left as it is.
-func (a *api) addValues(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) addValues(v *base.Viewer, r *http.Request) (any, error) {
 	var in struct {
-		Values []engine.Value `json:"values"`
+		Values []base.Value `json:"values"`
 	}
 	if err := sent(r, &in); err != nil {
 		return nil, err
@@ -131,9 +131,9 @@ func (a *api) addValues(v *engine.Viewer, r *http.Request) (any, error) {
 	}
 	f := o.Field(r.PathValue("field"))
 	if f == nil {
-		return nil, &engine.Error{Status: http.StatusNotFound, Text: o.Plural + " have no field called " + r.PathValue("field") + "."}
+		return nil, &base.Error{Status: http.StatusNotFound, Text: o.Plural + " have no field called " + r.PathValue("field") + "."}
 	}
-	all := append([]engine.Value{}, f.Values...)
+	all := append([]base.Value{}, f.Values...)
 	for _, value := range in.Values {
 		value.Value = strings.TrimSpace(value.Value)
 		known := false
@@ -154,9 +154,9 @@ func (a *api) addValues(v *engine.Viewer, r *http.Request) (any, error) {
 	return o.Field(f.Name), nil
 }
 
-func (a *api) saveSections(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) saveSections(v *base.Viewer, r *http.Request) (any, error) {
 	var in struct {
-		Sections []engine.Section `json:"sections"`
+		Sections []base.Section `json:"sections"`
 	}
 	if err := sent(r, &in); err != nil {
 		return nil, err
@@ -164,8 +164,8 @@ func (a *api) saveSections(v *engine.Viewer, r *http.Request) (any, error) {
 	return nil, a.e.SaveSections(r.Context(), v, r.PathValue("object"), in.Sections)
 }
 
-func (a *api) setCompany(v *engine.Viewer, r *http.Request) (any, error) {
-	var in engine.CompanySettings
+func (a *api) setCompany(v *base.Viewer, r *http.Request) (any, error) {
+	var in base.CompanySettings
 	if err := sent(r, &in); err != nil {
 		return nil, err
 	}
@@ -218,9 +218,9 @@ func setupTools(app *kit.App) {
 // about is what this CRM is and was built from: its own version, and as the build stamped
 // it, its commit and when that was made, and the kit's version. A build that carries no stamp says when its binary
 // was made. For an Admin.
-func about(v *engine.Viewer, _ *http.Request) (any, error) {
+func about(v *base.Viewer, _ *http.Request) (any, error) {
 	if !v.Admin {
-		return nil, &engine.Error{Status: http.StatusForbidden, Text: "Only an Admin reads Setup."}
+		return nil, &base.Error{Status: http.StatusForbidden, Text: "Only an Admin reads Setup."}
 	}
 	out := map[string]string{"version": Version}
 	info, _ := debug.ReadBuildInfo()

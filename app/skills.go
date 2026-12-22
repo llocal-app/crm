@@ -12,11 +12,12 @@ import (
 	"strings"
 	"sync"
 
+	base "github.com/llocal-app/crm/base/engine"
+
 	"github.com/go-chi/chi/v5"
 	"llocal.app/kit"
 
 	"github.com/llocal-app/crm/base/i18n"
-	"github.com/llocal-app/crm/engine"
 )
 
 // The skills a company's own AI agent follows to set the CRM up (skills/, in the open SKILL.md
@@ -167,7 +168,7 @@ func serveSkill(w http.ResponseWriter, name string, raw []byte) {
 }
 
 // readSkill is the skills for an agent that has the CRM's tools and no way to fetch a page.
-func (a *api) readSkill(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) readSkill(v *base.Viewer, r *http.Request) (any, error) {
 	name := r.URL.Query().Get("name")
 	if name == "" {
 		return map[string]any{"version": Version, "skills": skillList()}, nil
@@ -198,7 +199,7 @@ type step struct {
 
 // checklist is Bring your agent's: each step ticks itself from what is already here, so it
 // ticks as an agent works whatever way it took (a screen, a tool, a person by hand).
-func (a *api) checklist(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) checklist(v *base.Viewer, r *http.Request) (any, error) {
 	ctx := r.Context()
 	apps, err := a.e.Apps(ctx, v)
 	if err != nil {
@@ -216,7 +217,7 @@ func (a *api) checklist(v *engine.Viewer, r *http.Request) (any, error) {
 	mail := step{Key: "mail", Skills: []string{"crm-connect-google", "crm-connect-microsoft"}}
 	chat := step{Key: "chat", Skills: []string{"crm-connect-slack", "crm-connect-microsoft"}}
 	zoom := step{Key: "zoom", Skills: []string{"crm-connect-zoom"}}
-	if i := slices.IndexFunc(runs, func(run *engine.ImportRun) bool { return run.State == "done" && !run.DryRun }); i >= 0 {
+	if i := slices.IndexFunc(runs, func(run *base.ImportRun) bool { return run.State == "done" && !run.DryRun }); i >= 0 {
 		data.Done, data.By, data.At = true, runs[i].Kind, runs[i].FinishedAt
 	}
 	for _, app := range apps {

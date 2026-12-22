@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	base "github.com/llocal-app/crm/base/engine"
 )
 
 // moving is an engine with a data folder, which imports keep their uploads and staging in.
@@ -109,7 +111,7 @@ func sfBundle(t *testing.T, accounts int, revenue string, drop bool) []byte {
 }
 
 // upload sends a file in pieces, as a page does, and works the jobs it starts.
-func upload(t *testing.T, e *Engine, name string, raw []byte, piece int) *ImportRun {
+func upload(t *testing.T, e *Engine, name string, raw []byte, piece int) *base.ImportRun {
 	t.Helper()
 	r := must(e.StartImport(ctx, ana, name, int64(len(raw))))(t)
 	for at := 0; at < len(raw); at += piece {
@@ -189,7 +191,7 @@ func TestAMoveComesAcrossExactly(t *testing.T) {
 	}
 	plan = must(e.SaveImportMapping(ctx, ana, r.ID, plan.Mapping))(t)
 	if plan.Problems != 0 || !plan.Kept || e.Catalog().ByName["project__c"] == nil || e.Catalog().ByName["account"].Field("tier__c") == nil {
-		t.Fatalf("after saving the mapping: %d problems (%s), kept %v", plan.Problems, FirstProblem(&plan.Mapping), plan.Kept)
+		t.Fatalf("after saving the mapping: %d problems (%s), kept %v", plan.Problems, base.FirstProblem(&plan.Mapping), plan.Kept)
 	}
 	if _, ok := e.Catalog().ByName["account"].Field("industry").PickValue("Quarrying", false); !ok {
 		t.Error("Quarrying was not added to Industry")
@@ -210,7 +212,7 @@ func TestAMoveComesAcrossExactly(t *testing.T) {
 		t.Errorf("the trial says %q, with %d lookups left empty; refused %+v", trial.Line, trial.Empty, trial.Refused)
 	}
 	// Which links those are, each by its row, its field here and what it pointed at there.
-	if links := must(e.ImportEmptyLinks(ctx, ana, r.ID))(t); len(links) != int(trial.Empty) || slices.ContainsFunc(links, func(x EmptyLink) bool { return x.Name == "" || x.Field == "" || x.To == "" }) {
+	if links := must(e.ImportEmptyLinks(ctx, ana, r.ID))(t); len(links) != int(trial.Empty) || slices.ContainsFunc(links, func(x base.EmptyLink) bool { return x.Name == "" || x.Field == "" || x.To == "" }) {
 		t.Errorf("the links left empty, named: %+v", links)
 	}
 
@@ -265,7 +267,7 @@ func TestAMoveComesAcrossExactly(t *testing.T) {
 		t.Error("Dana's lead does not point at Dana")
 	}
 	deal := must(e.Get(ctx, ana, "opportunity", id("Opportunity:006B"), []string{"amount", "stage_id"}))(t)
-	if deal["amount"] != int64(450050) || e.Catalog().StageByID[Num(deal["stage_id"])].Name != "Qualification" {
+	if deal["amount"] != int64(450050) || e.Catalog().StageByID[base.Num(deal["stage_id"])].Name != "Qualification" {
 		t.Errorf("Quarry belts: %v", deal)
 	}
 	if p := must(e.Get(ctx, ana, "project__c", id("Project__c:a01A"), []string{"name", "budget__c", "account__c"}))(t); p["budget__c"] != int64(5000000) || p["account__c"] != id("Account:001A") {
@@ -382,7 +384,7 @@ func TestAHostileUploadIsRefused(t *testing.T) {
 	}
 	_, err := e.StartImport(ctx, ana, "notes.pdf", 10)
 	refused(t, err, 400, "Save it as one of those")
-	_, err = e.StartImport(ctx, ana, "big.zip", ImportMost+1)
+	_, err = e.StartImport(ctx, ana, "big.zip", base.ImportMost+1)
 	refused(t, err, 400, "over 4 GB")
 	r = must(e.StartImport(ctx, ana, "x.csv", 10))(t)
 	_, err = e.AddImportPiece(ctx, ana, r.ID, 4, strings.NewReader("abc"))
@@ -416,8 +418,8 @@ func TestStagingIsTheDocument(t *testing.T) {
 		}
 		return strings.Join(out, " ")
 	}
-	if plain(block) != plain(StagingSQL) {
-		t.Errorf("staging is made as\n%s\nand docs/SCHEMA.md says\n%s", plain(StagingSQL), plain(block))
+	if plain(block) != plain(base.StagingSQL) {
+		t.Errorf("staging is made as\n%s\nand docs/SCHEMA.md says\n%s", plain(base.StagingSQL), plain(block))
 	}
 }
 

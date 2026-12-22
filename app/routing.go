@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"strconv"
 
+	base "github.com/llocal-app/crm/base/engine"
+
 	"llocal.app/kit"
 
 	"github.com/llocal-app/crm/engine"
@@ -25,10 +27,10 @@ import (
 //	POST   /api/setup/routing/rules, PATCH /{id}    a routing rule: name, criteria, skills, is_active
 //	DELETE /api/setup/routing/rules/{id}            a routing rule taken away
 func routingRoutes(app *kit.App, a *api) {
-	app.Get("/api/routing/skills", a.as(func(v *engine.Viewer, r *http.Request) (any, error) { return a.e.Skills(r.Context(), v) }))
-	app.Get("/api/cases/teams", a.as(func(v *engine.Viewer, r *http.Request) (any, error) { return a.e.CaseTeams(r.Context(), v) }))
-	app.Get("/api/cases/{id}/routing", a.as(func(v *engine.Viewer, r *http.Request) (any, error) { return a.e.CaseRouting(r.Context(), v, id(r)) }))
-	app.Put("/api/cases/{id}/skills", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Get("/api/routing/skills", a.as(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.Skills(r.Context(), v) }))
+	app.Get("/api/cases/teams", a.as(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.CaseTeams(r.Context(), v) }))
+	app.Get("/api/cases/{id}/routing", a.as(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.CaseRouting(r.Context(), v, id(r)) }))
+	app.Put("/api/cases/{id}/skills", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in struct {
 			Skills []int64 `json:"skills"`
 		}
@@ -40,14 +42,14 @@ func routingRoutes(app *kit.App, a *api) {
 		}
 		return a.e.CaseRouting(r.Context(), v, id(r))
 	}))
-	app.Post("/api/records/{object}/{id}/take", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Post("/api/records/{object}/{id}/take", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		if err := a.e.Take(r.Context(), v, r.PathValue("object"), id(r)); err != nil {
 			return nil, err
 		}
 		return a.e.Get(r.Context(), v, r.PathValue("object"), id(r), nil)
 	}))
-	app.Get("/api/setup/routing", a.as(func(v *engine.Viewer, r *http.Request) (any, error) { return a.e.Routing(r.Context(), v) }))
-	saveType := a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Get("/api/setup/routing", a.as(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.Routing(r.Context(), v) }))
+	saveType := a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in engine.SkillTypeSpec
 		if err := sent(r, &in); err != nil {
 			return nil, err
@@ -58,7 +60,7 @@ func routingRoutes(app *kit.App, a *api) {
 	})
 	app.Post("/api/setup/skills/types", saveType)
 	app.Patch("/api/setup/skills/types/{id}", saveType)
-	saveSkill := a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	saveSkill := a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in engine.SkillSpec
 		if err := sent(r, &in); err != nil {
 			return nil, err
@@ -69,14 +71,14 @@ func routingRoutes(app *kit.App, a *api) {
 	})
 	app.Post("/api/setup/skills", saveSkill)
 	app.Patch("/api/setup/skills/{id}", saveSkill)
-	app.Put("/api/setup/people/{id}/routing", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Put("/api/setup/people/{id}/routing", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in engine.PersonRouting
 		if err := sent(r, &in); err != nil {
 			return nil, err
 		}
 		return nil, a.e.SetPersonRouting(r.Context(), v, id(r), in)
 	}))
-	saveRule := a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	saveRule := a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		in := engine.RoutingRule{Active: true}
 		if err := sent(r, &in); err != nil {
 			return nil, err
@@ -87,7 +89,7 @@ func routingRoutes(app *kit.App, a *api) {
 	})
 	app.Post("/api/setup/routing/rules", saveRule)
 	app.Patch("/api/setup/routing/rules/{id}", saveRule)
-	app.Delete("/api/setup/routing/rules/{id}", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Delete("/api/setup/routing/rules/{id}", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		return nil, a.e.RemoveRoutingRule(r.Context(), v, id(r))
 	}))
 	routingTools(app)

@@ -3,6 +3,8 @@ package engine
 import (
 	"fmt"
 	"testing"
+
+	base "github.com/llocal-app/crm/base/engine"
 )
 
 // Every row of a list says what the viewer may do with it, worked out in the read itself, as
@@ -16,7 +18,7 @@ func TestEveryRowSaysWhatMayBeDone(t *testing.T) {
 	line := must(e.Create(ctx, cy, "opportunity_line_item", map[string]any{"name": "Seat", "opportunity_id": deal}))(t)
 	for object, want := range map[string]string{"product": "map[change:false delete:false]", "account": "map[change:true delete:false]",
 		"opportunity": "map[change:true delete:true]", "opportunity_line_item": "map[change:true delete:true]"} {
-		page := must(e.List(ctx, cy, Query{Object: object, Fields: []string{"name"}}))(t)
+		page := must(e.List(ctx, cy, base.Query{Object: object, Fields: []string{"name"}}))(t)
 		if len(page.Records) != 1 || fmt.Sprint(page.Records[0]["_may"]) != want {
 			t.Errorf("Cy's %s rows: %v, want %s", object, page.Records, want)
 		}
@@ -25,14 +27,14 @@ func TestEveryRowSaysWhatMayBeDone(t *testing.T) {
 			t.Errorf("Cy's %s read alone: %v", object, got["_may"])
 		}
 	}
-	e.Access = fence{reach: func(v *Viewer, o *Object, change bool) Reach {
+	e.Access = fence{reach: func(v *base.Viewer, o *base.Object, change bool) base.Reach {
 		if change {
-			return Reach{Users: []int64{v.ID}}
+			return base.Reach{Users: []int64{v.ID}}
 		}
-		return Reach{All: true}
+		return base.Reach{All: true}
 	}}
 	mine := must(e.Create(ctx, ana, "account", map[string]any{"name": "Ana's"}))(t)
-	for _, r := range must(e.List(ctx, cy, Query{Object: "account", Fields: []string{"name"}}))(t).Records {
+	for _, r := range must(e.List(ctx, cy, base.Query{Object: "account", Fields: []string{"name"}}))(t).Records {
 		if want := r["id"] != mine; r["_may"].(map[string]bool)["change"] != want {
 			t.Errorf("an account %s is to change %v: %v", r["name"], want, r["_may"])
 		}

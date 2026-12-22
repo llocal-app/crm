@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	base "github.com/llocal-app/crm/base/engine"
 )
 
 // Service: what a case does that no other record does. A case owns one conversation from the
@@ -32,15 +34,15 @@ func (e *Engine) services() {
 	e.mailFlows()
 	e.tellFlows()
 	e.Before("article", e.articleSteps)
-	e.Trait("article", Trait{Dress: func(ctx context.Context, page *Page, _ Query) error { return e.edited(ctx, page) }})
-	e.Trait("case", Trait{Dress: func(ctx context.Context, page *Page, q Query) error {
+	e.Trait("article", base.Trait{Dress: func(ctx context.Context, page *base.Page, _ base.Query) error { return e.edited(ctx, page) }})
+	e.Trait("case", base.Trait{Dress: func(ctx context.Context, page *base.Page, q base.Query) error {
 		if q.ID != 0 {
 			return nil
 		}
 		return e.clocks(ctx, page, q.Fields)
 	}})
-	e.Trait("business_hours", Trait{Pick: "r.is_booking = 0"})
-	e.Landing("case", Landing{Landed: e.landed})
+	e.Trait("business_hours", base.Trait{Pick: "r.is_booking = 0"})
+	e.Landing("case", base.Landing{Landed: e.landed})
 	e.SetupParts("report_schedule", "email_template")
 	e.SetupParts("team_hours", "sla_policy", "macro")
 	e.ConnectAgain("Mail and calendar: each mailbox's connection to Google or Microsoft 365.")
@@ -56,14 +58,14 @@ func (e *Engine) services() {
 		"sla_again": "Working out the response times' clocks again", "service_upkeep": "Closing solved cases", "route": "Giving out cases that wait for someone"})
 	e.Start(func(ctx context.Context) error {
 		_, err := e.DB().ExecContext(ctx, `INSERT INTO job (kind, about, run_at) SELECT 'fetch_mail', m.id, ? FROM mailbox m JOIN connection n ON n.id = m.connection_id
-			WHERE m.kind = 'support' AND m.is_active = 1 AND n.state = 'connected' ON CONFLICT (kind, about) DO NOTHING`, e.Now().Add(time.Minute).UTC().Format(Stamp))
+			WHERE m.kind = 'support' AND m.is_active = 1 AND n.state = 'connected' ON CONFLICT (kind, about) DO NOTHING`, e.Now().Add(time.Minute).UTC().Format(base.Stamp))
 		return err
 	})
 }
 
 // withTeam gives a case someone makes for themselves to their team too, so it stands in that
 // team's queue, unless they named another team or none.
-func withTeam(w *work, ch *Change) error {
+func withTeam(w *base.Work, ch *base.Change) error {
 	if ch.Given("owner_team_id") || w.V.Through == "import" || ch.Values["owner_id"] != w.Me() {
 		return nil
 	}
@@ -77,7 +79,7 @@ func withTeam(w *work, ch *Change) error {
 }
 
 // stageFor is a stage of the catalog by its id, with its pipeline.
-func stageFor(c *Catalog, id any) *Stage {
+func stageFor(c *base.Catalog, id any) *base.Stage {
 	n, _ := id.(int64)
 	for _, p := range c.Pipelines {
 		for _, st := range p.Stages {
@@ -89,7 +91,7 @@ func stageFor(c *Catalog, id any) *Stage {
 	return nil
 }
 
-func category(st *Stage) string {
+func category(st *base.Stage) string {
 	if st == nil {
 		return ""
 	}
@@ -98,10 +100,10 @@ func category(st *Stage) string {
 
 // statusFor is the stage of a case's pipeline that a status names: a category (open, pending,
 // on_hold, solved, closed: its first stage), a stage's name, or its id.
-func statusFor(c *Catalog, current any, said string) (*Stage, error) {
+func statusFor(c *base.Catalog, current any, said string) (*base.Stage, error) {
 	st := stageFor(c, current)
 	if st == nil {
-		return nil, Refuse(400, "This case has no status to move from.")
+		return nil, base.Refuse(400, "This case has no status to move from.")
 	}
 	said = strings.TrimSpace(said)
 	for _, x := range st.Pipeline.Stages {
@@ -109,13 +111,13 @@ func statusFor(c *Catalog, current any, said string) (*Stage, error) {
 			return x, nil
 		}
 	}
-	return nil, &Error{Status: 400, Fields: []FieldError{{"status", fmt.Sprintf("%q is no status of this case: Open, Pending, On hold or Solved.", said)}}}
+	return nil, &base.Error{Status: 400, Fields: []base.FieldError{{Field: "status", Text: fmt.Sprintf("%q is no status of this case: Open, Pending, On hold or Solved.", said)}}}
 }
 
 // caseSteps are a case's own: its conversation when it is made, its customer going with it
 // while they belong to nobody, when it was solved and closed, the promise that fits it and
 // its clocks, and a rating asked of the customer when it is solved.
-func (e *Engine) caseSteps(ctx context.Context, tx *sql.Tx, ch *Change) error {
+func (e *Engine) caseSteps(ctx context.Context, tx *sql.Tx, ch *base.Change) error {
 	// The case a split makes is for the same customer as the case it came from, and begins with what they wrote.
 	if s, ok := ctx.Value(splitting{}).(*splitFrom); ok && ch.New && !s.made {
 		s.made = true
@@ -135,7 +137,7 @@ func (e *Engine) caseSteps(ctx context.Context, tx *sql.Tx, ch *Change) error {
 			return err
 		}
 	} else if ch.Changed("subject") {
-		if _, err := tx.ExecContext(ctx, `UPDATE conversation SET subject = ? WHERE id = (SELECT conversation_id FROM support_case WHERE id = ?)`, Str(ch.Values["subject"]), ch.ID); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE conversation SET subject = ? WHERE id = (SELECT conversation_id FROM support_case WHERE id = ?)`, base.Str(ch.Values["subject"]), ch.ID); err != nil {
 			return err
 		}
 	}
@@ -214,7 +216,7 @@ func (e *Engine) caseSteps(ctx context.Context, tx *sql.Tx, ch *Change) error {
 			return err
 		}
 	}
-	if ch.New || !Same(stored, policy) {
+	if ch.New || !base.Same(stored, policy) {
 		ch.Columns["sla_policy_id"] = policy
 	}
 	if err := e.ruleSkills(ctx, tx, c, ch); err != nil {
@@ -228,7 +230,7 @@ func (e *Engine) caseSteps(ctx context.Context, tx *sql.Tx, ch *Change) error {
 
 // caseHours are the hours a case counts in: its team's schedule, else the company's, when it is
 // made or handed to another team, unless someone chose some; choosing none gives it its team's.
-func (e *Engine) caseHours(ctx context.Context, tx *sql.Tx, ch *Change) error {
+func (e *Engine) caseHours(ctx context.Context, tx *sql.Tx, ch *base.Change) error {
 	given := ch.Given("business_hours_id")
 	switch {
 	case given && ch.Values["business_hours_id"] != nil:
@@ -259,7 +261,7 @@ func (e *Engine) caseHours(ctx context.Context, tx *sql.Tx, ch *Change) error {
 type policy struct {
 	id                      int64
 	name                    string
-	criteria                *Formula
+	criteria                *base.Formula
 	first, next, resolution sql.NullInt64
 	warning                 int64
 	allDay                  bool
@@ -271,7 +273,7 @@ type policy struct {
 const countsIn = `CASE WHEN p.is_all_day THEN NULL ELSE coalesce(p.business_hours_id, k.business_hours_id, (SELECT business_hours_id FROM company)) END`
 
 // hoursOf is countsIn for a policy, and a case's own hours as a change holds them.
-func hoursOf(ctx context.Context, q Queryer, p *policy, own any) (sql.NullInt64, error) {
+func hoursOf(ctx context.Context, q base.Queryer, p *policy, own any) (sql.NullInt64, error) {
 	var h sql.NullInt64
 	switch {
 	case p != nil && p.allDay:
@@ -291,9 +293,9 @@ func (p *policy) target(metric string) (int64, bool) {
 	return n.Int64, n.Valid
 }
 
-func (e *Engine) policies(ctx context.Context, q Queryer, c *Catalog) ([]*policy, error) {
+func (e *Engine) policies(ctx context.Context, q base.Queryer, c *base.Catalog) ([]*policy, error) {
 	var out []*policy
-	err := Each(ctx, q, `SELECT id, name, criteria, first_reply_minutes, next_reply_minutes, resolution_minutes, warning_minutes, is_all_day, business_hours_id FROM sla_policy WHERE is_active = 1 ORDER BY position, id`, nil,
+	err := base.Each(ctx, q, `SELECT id, name, criteria, first_reply_minutes, next_reply_minutes, resolution_minutes, warning_minutes, is_all_day, business_hours_id FROM sla_policy WHERE is_active = 1 ORDER BY position, id`, nil,
 		func(rows *sql.Rows) error {
 			p := &policy{}
 			var criteria string
@@ -302,7 +304,7 @@ func (e *Engine) policies(ctx context.Context, q Queryer, c *Catalog) ([]*policy
 			}
 			if strings.TrimSpace(criteria) != "" {
 				var err error
-				if p.criteria, err = c.Formula(criteria, Place{Object: "case", Gives: Checkbox}); err != nil {
+				if p.criteria, err = c.Formula(criteria, base.Place{Object: "case", Gives: base.Checkbox}); err != nil {
 					return nil // a policy the catalog no longer fits is passed over until it is fixed
 				}
 			}
@@ -313,7 +315,7 @@ func (e *Engine) policies(ctx context.Context, q Queryer, c *Catalog) ([]*policy
 }
 
 // fit is the first policy whose criteria the case meets, or nil.
-func (e *Engine) fit(ctx context.Context, q Queryer, c *Catalog, values, old map[string]any) (*policy, error) {
+func (e *Engine) fit(ctx context.Context, q base.Queryer, c *base.Catalog, values, old map[string]any) (*policy, error) {
 	all, err := e.policies(ctx, q, c)
 	if err != nil {
 		return nil, err
@@ -333,7 +335,7 @@ func (e *Engine) fit(ctx context.Context, q Queryer, c *Catalog, values, old map
 	return nil, nil
 }
 
-func (e *Engine) policyByID(ctx context.Context, q Queryer, c *Catalog, id sql.NullInt64) (*policy, error) {
+func (e *Engine) policyByID(ctx context.Context, q base.Queryer, c *base.Catalog, id sql.NullInt64) (*policy, error) {
 	all, err := e.policies(ctx, q, c)
 	for _, p := range all {
 		if id.Valid && p.id == id.Int64 {
@@ -347,7 +349,7 @@ func (e *Engine) policyByID(ctx context.Context, q Queryer, c *Catalog, id sql.N
 // promise counts (all day for a promise that runs all day), or with no promise its own: own
 // where a change gives them, else those it keeps. A case came in when it was made, or for one
 // a split made, when the first message it took did, which its clocks count from.
-func (e *Engine) workMinutes(ctx context.Context, q Queryer, id int64, policy, own any, at string) (int64, error) {
+func (e *Engine) workMinutes(ctx context.Context, q base.Queryer, id int64, policy, own any, at string) (int64, error) {
 	var made string
 	var hours sql.NullInt64
 	err := q.QueryRowContext(ctx, `SELECT coalesce((SELECT min(r.created_at, coalesce((SELECT min(t.started_at) FROM sla_timer t WHERE t.case_id = r.id), r.created_at)) FROM record r WHERE r.id = ?1), ?2),
@@ -356,7 +358,7 @@ func (e *Engine) workMinutes(ctx context.Context, q Queryer, id int64, policy, o
 	if err != nil {
 		return 0, err
 	}
-	k, err := OpenHoursOf(ctx, q, hours)
+	k, err := base.OpenHoursOf(ctx, q, hours)
 	return minutes(k.Between(instant(made), instant(at))), err
 }
 
@@ -368,7 +370,7 @@ type timer struct {
 }
 
 func instant(text string) time.Time {
-	t, _ := time.Parse(Stamp, text)
+	t, _ := time.Parse(base.Stamp, text)
 	return t
 }
 
@@ -377,7 +379,7 @@ func minutes(d time.Duration) int64 { return int64(d / time.Minute) }
 // clockCase brings a case's clocks to what has just happened to it (made, moved, given
 // another promise by a change to what its policy reads), and answers its policy and the
 // soonest time one of its clocks runs out.
-func (e *Engine) clockCase(ctx context.Context, q Queryer, c *Catalog, id int64, values, old map[string]any, isNew bool) (any, any, error) {
+func (e *Engine) clockCase(ctx context.Context, q base.Queryer, c *base.Catalog, id int64, values, old map[string]any, isNew bool) (any, any, error) {
 	now := e.Now().UTC()
 	is := category(stageFor(c, values["stage_id"]))
 	done, paused := is == "solved" || is == "closed", is == "pending" || is == "on_hold"
@@ -389,7 +391,7 @@ func (e *Engine) clockCase(ctx context.Context, q Queryer, c *Catalog, id int64,
 	if err != nil {
 		return nil, nil, err
 	}
-	k, err := OpenHoursOf(ctx, q, hours)
+	k, err := base.OpenHoursOf(ctx, q, hours)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -398,7 +400,7 @@ func (e *Engine) clockCase(ctx context.Context, q Queryer, c *Catalog, id int64,
 	// A solved case opened again owes its solution again: the solve clock runs on from the time it had counted.
 	was := category(stageFor(c, old["stage_id"]))
 	reopened := !isNew && !done && (was == "solved" || was == "closed")
-	if err := Each(ctx, q, `SELECT id, metric, target_minutes, used_minutes, running_since_at, met_at IS NULL FROM sla_timer WHERE case_id = ?`, []any{id}, func(rows *sql.Rows) error {
+	if err := base.Each(ctx, q, `SELECT id, metric, target_minutes, used_minutes, running_since_at, met_at IS NULL FROM sla_timer WHERE case_id = ?`, []any{id}, func(rows *sql.Rows) error {
 		var t timer
 		var open bool
 		err := rows.Scan(&t.id, &t.metric, &t.target, &t.used, &t.running, &open)
@@ -427,17 +429,17 @@ func (e *Engine) clockCase(ctx context.Context, q Queryer, c *Catalog, id int64,
 		case t.running.Valid && (done || paused):
 			t.used += minutes(k.Between(instant(t.running.String), now))
 		case t.running.Valid:
-			running, due = t.running.String, k.Add(instant(t.running.String), time.Duration(t.target-t.used)*time.Minute).Format(Stamp)
+			running, due = t.running.String, k.Add(instant(t.running.String), time.Duration(t.target-t.used)*time.Minute).Format(base.Stamp)
 		case !done && !paused:
-			running, due = now.Format(Stamp), k.Add(now, time.Duration(t.target-t.used)*time.Minute).Format(Stamp)
+			running, due = now.Format(base.Stamp), k.Add(now, time.Duration(t.target-t.used)*time.Minute).Format(base.Stamp)
 		}
 		if done {
-			met = now.Format(Stamp)
+			met = now.Format(base.Stamp)
 		}
 		// A clock that stops keeps when it ran out, where it ran out before the tick said so.
 		if _, err := q.ExecContext(ctx, `UPDATE sla_timer SET breached_at = coalesce(breached_at, CASE WHEN ? AND due_at <= ? THEN due_at END),
 			sla_policy_id = ?, target_minutes = ?, used_minutes = ?, running_since_at = ?, due_at = ?, met_at = ? WHERE id = ?`,
-			t.running.Valid && (done || paused), now.Format(Stamp), policyID, t.target, t.used, running, due, met, t.id); err != nil {
+			t.running.Valid && (done || paused), now.Format(base.Stamp), policyID, t.target, t.used, running, due, met, t.id); err != nil {
 			return nil, nil, err
 		}
 	}
@@ -457,22 +459,22 @@ func (e *Engine) clockCase(ctx context.Context, q Queryer, c *Catalog, id int64,
 	return policyID, due, err
 }
 
-func (e *Engine) startTimer(ctx context.Context, q Queryer, k *OpenHours, id, policy int64, metric string, target int64, now time.Time, paused bool) error {
+func (e *Engine) startTimer(ctx context.Context, q base.Queryer, k *base.OpenHours, id, policy int64, metric string, target int64, now time.Time, paused bool) error {
 	var running, due any
 	if !paused {
-		running, due = now.Format(Stamp), k.Add(now, time.Duration(target)*time.Minute).Format(Stamp)
+		running, due = now.Format(base.Stamp), k.Add(now, time.Duration(target)*time.Minute).Format(base.Stamp)
 	}
 	_, err := q.ExecContext(ctx, `INSERT INTO sla_timer (case_id, metric, sla_policy_id, target_minutes, started_at, running_since_at, due_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		id, metric, policy, target, now.Format(Stamp), running, due)
+		id, metric, policy, target, now.Format(base.Stamp), running, due)
 	return err
 }
 
 // finish meets a case's unfinished clocks of the kinds named: a reply went.
-func (e *Engine) finish(ctx context.Context, q Queryer, id int64, metrics ...string) error {
+func (e *Engine) finish(ctx context.Context, q base.Queryer, id int64, metrics ...string) error {
 	now := e.Now().UTC()
 	var timers []timer
 	var hours []sql.NullInt64
-	err := Each(ctx, q, fmt.Sprintf(`SELECT t.id, t.used_minutes, t.running_since_at, %s FROM sla_timer t LEFT JOIN sla_policy p ON p.id = t.sla_policy_id
+	err := base.Each(ctx, q, fmt.Sprintf(`SELECT t.id, t.used_minutes, t.running_since_at, %s FROM sla_timer t LEFT JOIN sla_policy p ON p.id = t.sla_policy_id
 		JOIN support_case k ON k.id = t.case_id WHERE t.case_id = ? AND t.met_at IS NULL AND t.metric IN ('%s')`, countsIn, strings.Join(metrics, "', '")), []any{id}, func(rows *sql.Rows) error {
 		var t timer
 		var h sql.NullInt64
@@ -485,14 +487,14 @@ func (e *Engine) finish(ctx context.Context, q Queryer, id int64, metrics ...str
 			break
 		}
 		if t.running.Valid {
-			var k *OpenHours
-			if k, err = OpenHoursOf(ctx, q, hours[i]); err != nil {
+			var k *base.OpenHours
+			if k, err = base.OpenHoursOf(ctx, q, hours[i]); err != nil {
 				break
 			}
 			t.used += minutes(k.Between(instant(t.running.String), now))
 		}
 		_, err = q.ExecContext(ctx, `UPDATE sla_timer SET breached_at = coalesce(breached_at, CASE WHEN due_at <= ?2 THEN due_at END), used_minutes = ?1, running_since_at = NULL, due_at = NULL, met_at = ?2
-			WHERE id = ?3`, t.used, now.Format(Stamp), t.id)
+			WHERE id = ?3`, t.used, now.Format(base.Stamp), t.id)
 	}
 	if err != nil {
 		return err
@@ -502,7 +504,7 @@ func (e *Engine) finish(ctx context.Context, q Queryer, id int64, metrics ...str
 
 // soonest keeps a case's own copies of its clocks: when the first one runs out, which lists
 // sort by, and when one first ran out, which reports count.
-func (e *Engine) soonest(ctx context.Context, q Queryer, id int64) error {
+func (e *Engine) soonest(ctx context.Context, q base.Queryer, id int64) error {
 	_, err := q.ExecContext(ctx, `UPDATE support_case SET sla_due_at = (SELECT min(due_at) FROM sla_timer WHERE case_id = ?1 AND met_at IS NULL),
 		breached_at = coalesce(breached_at, (SELECT min(breached_at) FROM sla_timer WHERE case_id = ?1)) WHERE id = ?1`, id)
 	return err
@@ -529,7 +531,7 @@ type Clock struct {
 }
 
 // counted says on a clock which hours it counts, and whether they are the case's own.
-func (x *Clock) counted(k *OpenHours, own bool) {
+func (x *Clock) counted(k *base.OpenHours, own bool) {
 	if x.InHours, x.Own = k != nil, k != nil && own; k != nil {
 		x.Hours, x.Zone = k.Name, k.Zone.String()
 	}
@@ -537,7 +539,7 @@ func (x *Clock) counted(k *OpenHours, own bool) {
 
 // Clocks are a case's promises, worked out from its business hours as they are now, so what
 // is shown never waits for the tick.
-func (e *Engine) Clocks(ctx context.Context, v *Viewer, id int64) ([]Clock, error) {
+func (e *Engine) Clocks(ctx context.Context, v *base.Viewer, id int64) ([]Clock, error) {
 	if _, err := e.Get(ctx, v, "case", id, []string{"id"}); err != nil {
 		return nil, err
 	}
@@ -549,7 +551,7 @@ func (e *Engine) Clocks(ctx context.Context, v *Viewer, id int64) ([]Clock, erro
 		own     bool
 	}
 	var rows []row
-	if err := Each(ctx, e.DB(), `SELECT t.metric, t.target_minutes, t.started_at, t.used_minutes, t.running_since_at, t.met_at, t.breached_at IS NOT NULL, `+countsIn+`, coalesce(p.business_hours_id IS NULL, 1), coalesce(p.name, '')
+	if err := base.Each(ctx, e.DB(), `SELECT t.metric, t.target_minutes, t.started_at, t.used_minutes, t.running_since_at, t.met_at, t.breached_at IS NOT NULL, `+countsIn+`, coalesce(p.business_hours_id IS NULL, 1), coalesce(p.name, '')
 		FROM sla_timer t LEFT JOIN sla_policy p ON p.id = t.sla_policy_id JOIN support_case k ON k.id = t.case_id WHERE t.case_id = ? ORDER BY t.id`, []any{id}, func(r *sql.Rows) error {
 		var x row
 		err := r.Scan(&x.Metric, &x.Target, &x.Started, &x.used, &x.running, &x.Met, &x.Breached, &x.hours, &x.own, &x.Rule)
@@ -561,7 +563,7 @@ func (e *Engine) Clocks(ctx context.Context, v *Viewer, id int64) ([]Clock, erro
 	now := e.Now().UTC()
 	out := []Clock{}
 	for _, x := range rows {
-		k, err := OpenHoursOf(ctx, e.DB(), x.hours)
+		k, err := base.OpenHoursOf(ctx, e.DB(), x.hours)
 		if err != nil {
 			return nil, err
 		}
@@ -573,7 +575,7 @@ func (e *Engine) Clocks(ctx context.Context, v *Viewer, id int64) ([]Clock, erro
 		case x.running.Valid:
 			due := k.Add(instant(x.running.String), time.Duration(x.Target-x.used)*time.Minute)
 			x.Used += minutes(k.Between(instant(x.running.String), now))
-			x.Due, x.Left = due.Format(Stamp), x.Target-x.Used
+			x.Due, x.Left = due.Format(base.Stamp), x.Target-x.Used
 			x.Breached = x.Breached || due.Before(now)
 		default:
 			x.Stopped = true
@@ -586,13 +588,13 @@ func (e *Engine) Clocks(ctx context.Context, v *Viewer, id int64) ([]Clock, erro
 // ClocksAt are the promises a case would run under other values (another priority), worked out
 // as the change would work them and written nowhere: what a change does to the promises, said
 // before it is made. Only those that would still run are given.
-func (e *Engine) ClocksAt(ctx context.Context, v *Viewer, id int64, values map[string]any) ([]Clock, error) {
+func (e *Engine) ClocksAt(ctx context.Context, v *base.Viewer, id int64, values map[string]any) ([]Clock, error) {
 	c := e.Catalog()
 	o := c.ByName["case"]
 	for name, value := range values {
 		f := o.Field(name)
-		if f == nil || f.Type == "picklist" && !slices.ContainsFunc(f.Values, func(x Value) bool { return x.Active && x.Value == value }) {
-			return nil, Refuse(400, "%v is not a value of the case's %s.", value, name)
+		if f == nil || f.Type == "picklist" && !slices.ContainsFunc(f.Values, func(x base.Value) bool { return x.Active && x.Value == value }) {
+			return nil, base.Refuse(400, "%v is not a value of the case's %s.", value, name)
 		}
 	}
 	if _, err := e.Get(ctx, v, "case", id, []string{"id"}); err != nil {
@@ -622,12 +624,12 @@ func (e *Engine) ClocksAt(ctx context.Context, v *Viewer, id int64, values map[s
 	if err != nil {
 		return nil, err
 	}
-	k, err := OpenHoursOf(ctx, e.DB(), hours)
+	k, err := base.OpenHoursOf(ctx, e.DB(), hours)
 	if err != nil {
 		return nil, err
 	}
 	at, had := e.Now().UTC(), map[string]bool{}
-	err = Each(ctx, e.DB(), `SELECT metric, started_at, used_minutes, running_since_at, met_at IS NOT NULL FROM sla_timer WHERE case_id = ? ORDER BY id`, []any{id}, func(r *sql.Rows) error {
+	err = base.Each(ctx, e.DB(), `SELECT metric, started_at, used_minutes, running_since_at, met_at IS NOT NULL FROM sla_timer WHERE case_id = ? ORDER BY id`, []any{id}, func(r *sql.Rows) error {
 		var x Clock
 		var running sql.NullString
 		var met bool
@@ -644,7 +646,7 @@ func (e *Engine) ClocksAt(ctx context.Context, v *Viewer, id int64, values map[s
 		if running.Valid {
 			due := k.Add(instant(running.String), time.Duration(target-x.Used)*time.Minute)
 			x.Used += minutes(k.Between(instant(running.String), at))
-			x.Due, x.Breached = due.Format(Stamp), due.Before(at)
+			x.Due, x.Breached = due.Format(base.Stamp), due.Before(at)
 		} else {
 			x.Stopped = true
 		}
@@ -657,10 +659,10 @@ func (e *Engine) ClocksAt(ctx context.Context, v *Viewer, id int64, values map[s
 		if !ok || had[metric] || metric == "first_reply" && now["first_replied_at"] != nil {
 			continue
 		}
-		x := Clock{Metric: metric, Target: target, Started: at.Format(Stamp), Left: target, Stopped: paused, Rule: p.name}
+		x := Clock{Metric: metric, Target: target, Started: at.Format(base.Stamp), Left: target, Stopped: paused, Rule: p.name}
 		x.counted(k, !p.hours.Valid)
 		if !paused {
-			x.Due = k.Add(at, time.Duration(target)*time.Minute).Format(Stamp)
+			x.Due = k.Add(at, time.Duration(target)*time.Minute).Format(base.Stamp)
 		}
 		out = append(out, x)
 	}
@@ -675,12 +677,12 @@ type Rated struct {
 }
 
 // Ratings are the answers a case's customer gave, and those on the cases merged into it, oldest first, for someone who may read the case.
-func (e *Engine) Ratings(ctx context.Context, v *Viewer, id int64) ([]Rated, error) {
+func (e *Engine) Ratings(ctx context.Context, v *base.Viewer, id int64) ([]Rated, error) {
 	if _, err := e.Get(ctx, v, "case", id, []string{"id"}); err != nil {
 		return nil, err
 	}
 	out := []Rated{}
-	err := Each(ctx, e.DB(), `SELECT score >= 4, remark, answered_at FROM csat WHERE case_id IN (SELECT ?1 UNION ALL SELECT id FROM support_case WHERE merged_into_id = ?1) AND answered_at IS NOT NULL ORDER BY id`, []any{id}, func(rows *sql.Rows) error {
+	err := base.Each(ctx, e.DB(), `SELECT score >= 4, remark, answered_at FROM csat WHERE case_id IN (SELECT ?1 UNION ALL SELECT id FROM support_case WHERE merged_into_id = ?1) AND answered_at IS NOT NULL ORDER BY id`, []any{id}, func(rows *sql.Rows) error {
 		var a Rated
 		err := rows.Scan(&a.Good, &a.Remark, &a.At)
 		out = append(out, a)
@@ -706,7 +708,7 @@ type said struct {
 func (w *work) say(conversation int64, s said) (int64, error) {
 	var ref, key any
 	if s.ref != "" {
-		ref, key = s.ref, RefKey(s.ref)
+		ref, key = s.ref, base.RefKey(s.ref)
 		var seen int64
 		err := w.Tx.QueryRowContext(w.Ctx, `SELECT id FROM item WHERE ref_key = ? AND ref = ?`, key, ref).Scan(&seen)
 		if err == nil {
@@ -754,7 +756,7 @@ func (w *work) say(conversation int64, s said) (int64, error) {
 			}
 		}
 	}
-	w.Events, w.Heard = append(w.Events, Event{"activity", id}), append(w.Heard, id)
+	w.Events, w.Heard = append(w.Events, base.Event{Object: "activity", ID: id}), append(w.Heard, id)
 	return id, nil
 }
 
@@ -779,7 +781,7 @@ type kase struct {
 	deleted          bool
 }
 
-func (e *Engine) kase(ctx context.Context, q Queryer, id int64) (*kase, error) {
+func (e *Engine) kase(ctx context.Context, q base.Queryer, id int64) (*kase, error) {
 	k := &kase{}
 	err := q.QueryRowContext(ctx, `SELECT s.id, s.conversation_id, s.number, coalesce(s.subject, ''), s.stage_id, s.contact_id, s.mailbox_id, s.merged_into_id, r.owner_id, r.owner_team_id,
 		coalesce(nullif(p.email, ''), s.supplied_email, ''), s.closed_at, r.deleted_at IS NOT NULL
@@ -793,7 +795,7 @@ func (e *Engine) kase(ctx context.Context, q Queryer, id int64) (*kase, error) {
 
 // survivor is the case a merged one was merged into, followed to the one that stays, but
 // never into the bin.
-func (e *Engine) survivor(ctx context.Context, q Queryer, k *kase) (*kase, error) {
+func (e *Engine) survivor(ctx context.Context, q base.Queryer, k *kase) (*kase, error) {
 	for n := 0; k != nil && k.merged.Valid && n < 10; n++ {
 		next, err := e.kase(ctx, q, k.merged.Int64)
 		if err != nil || next == nil || next.deleted {
@@ -828,7 +830,7 @@ type Said struct {
 	Cc       []string        `json:"cc"`
 	Mail     string          `json:"mail,omitempty"`   // a reply: sent, waiting, failed, bounced, or none (kept on the case and the customer's page, not mailed)
 	System   string          `json:"system,omitempty"` // the mail system a reply went through: google, microsoft, or standin, which mails nobody
-	Files    []FileInfo      `json:"files"`
+	Files    []base.FileInfo `json:"files"`
 	Case     int64           `json:"case_id"` // the case whose conversation it is in: another, for a case merged into this one
 	Mentions json.RawMessage `json:"mentions"`
 	Moved    *CaseRef        `json:"moved_to,omitempty"` // moved: the case it went to, its number only to someone who may read it
@@ -844,7 +846,7 @@ type Conversation struct {
 // CaseConversation is a case's conversation and those of cases merged into it, for someone
 // who may read the case: replies, the customer's messages and internal notes, each saying
 // which it is.
-func (e *Engine) CaseConversation(ctx context.Context, v *Viewer, id, before int64, limit int) (*Conversation, error) {
+func (e *Engine) CaseConversation(ctx context.Context, v *base.Viewer, id, before int64, limit int) (*Conversation, error) {
 	if _, err := e.Get(ctx, v, "case", id, []string{"id"}); err != nil {
 		return nil, err
 	}
@@ -857,7 +859,7 @@ func (e *Engine) CaseConversation(ctx context.Context, v *Viewer, id, before int
 	out := &Conversation{Items: []Said{}}
 	byID := map[int64]*Said{}
 	var order []int64
-	err := Each(ctx, e.DB(), `SELECT i.id, i.kind, i.direction, i.is_public, i.body, nullif(coalesce(i.subject, ''), ''), i.occurred_at, i.created_by, u.name, i.created_through, i.delivery,
+	err := base.Each(ctx, e.DB(), `SELECT i.id, i.kind, i.direction, i.is_public, i.body, nullif(coalesce(i.subject, ''), ''), i.occurred_at, i.created_by, u.name, i.created_through, i.delivery,
 		s.id, (SELECT json_group_array(json_object('id', m.user_id, 'name', mu.name)) FROM item_mention m JOIN _user mu ON mu.id = m.user_id WHERE m.item_id = i.id),
 		(SELECT g.kind FROM mailbox b JOIN connection n ON n.id = b.connection_id JOIN integration g ON g.id = n.integration_id WHERE b.id = i.mailbox_id)
 		FROM conversation_link l JOIN support_case s ON s.conversation_id = l.conversation_id JOIN item i ON i.conversation_id = l.conversation_id LEFT JOIN _user u ON u.id = i.created_by
@@ -870,7 +872,7 @@ func (e *Engine) CaseConversation(ctx context.Context, v *Viewer, id, before int
 		if err := rows.Scan(&s.ID, &kind, &direction, &public, &s.Body, &s.Subject, &s.At, &s.By, &s.ByName, &s.Through, &delivery, &s.Case, &mentions, &system); err != nil {
 			return err
 		}
-		s.Mentions, s.To, s.Cc, s.Files = json.RawMessage(mentions), []string{}, []string{}, []FileInfo{}
+		s.Mentions, s.To, s.Cc, s.Files = json.RawMessage(mentions), []string{}, []string{}, []base.FileInfo{}
 		switch {
 		case kind == "note" || !public:
 			s.Kind, s.Via = "note", "note"
@@ -881,7 +883,7 @@ func (e *Engine) CaseConversation(ctx context.Context, v *Viewer, id, before int
 			if s.Mail != "none" {
 				s.System = system.String
 			}
-			if s.Through != nil && strings.HasPrefix(Str(s.Through), "flow") {
+			if s.Through != nil && strings.HasPrefix(base.Str(s.Through), "flow") {
 				s.Via = "flow"
 			}
 		}
@@ -904,8 +906,8 @@ func (e *Engine) CaseConversation(ctx context.Context, v *Viewer, id, before int
 		out.Items = lines
 		return out, err
 	}
-	ids := Ints(order)
-	if err := Each(ctx, e.DB(), fmt.Sprintf(`SELECT p.item_id, p.role, ep.address, ep.name FROM participant p JOIN endpoint ep ON ep.id = p.endpoint_id WHERE p.item_id IN (%s)`, ids), nil, func(rows *sql.Rows) error {
+	ids := base.Ints(order)
+	if err := base.Each(ctx, e.DB(), fmt.Sprintf(`SELECT p.item_id, p.role, ep.address, ep.name FROM participant p JOIN endpoint ep ON ep.id = p.endpoint_id WHERE p.item_id IN (%s)`, ids), nil, func(rows *sql.Rows) error {
 		var item int64
 		var role, address, name string
 		if err := rows.Scan(&item, &role, &address, &name); err != nil {
@@ -924,13 +926,13 @@ func (e *Engine) CaseConversation(ctx context.Context, v *Viewer, id, before int
 	}); err != nil {
 		return nil, err
 	}
-	if err := Each(ctx, e.DB(), fmt.Sprintf(`SELECT f.item_id, f.id, f.record_id, f.name, f.size, f.media_type, f.created_at FROM file f WHERE f.item_id IN (%s) ORDER BY f.id`, ids), nil, func(rows *sql.Rows) error {
+	if err := base.Each(ctx, e.DB(), fmt.Sprintf(`SELECT f.item_id, f.id, f.record_id, f.name, f.size, f.media_type, f.created_at FROM file f WHERE f.item_id IN (%s) ORDER BY f.id`, ids), nil, func(rows *sql.Rows) error {
 		var item int64
-		var f FileInfo
+		var f base.FileInfo
 		if err := rows.Scan(&item, &f.ID, &f.Record, &f.Name, &f.Size, &f.Type, &f.At); err != nil {
 			return err
 		}
-		f.Inline = Inline(f.Type)
+		f.Inline = base.Inline(f.Type)
 		byID[item].Files = append(byID[item].Files, f)
 		return nil
 	}); err != nil {
@@ -969,32 +971,32 @@ type Submitted struct {
 
 // Submit answers a case: the reply or note, the status, the saved reply's fields, tags and
 // assignment, and any other fields, in one transaction, or none of it.
-func (e *Engine) Submit(ctx context.Context, v *Viewer, id int64, s Submission) (*Submitted, error) {
+func (e *Engine) Submit(ctx context.Context, v *base.Viewer, id int64, s Submission) (*Submitted, error) {
 	s.Body, s.Kind = strings.TrimSpace(s.Body), strings.TrimSpace(s.Kind)
 	switch {
 	case v == nil || v.ID == 0:
-		return nil, Refuse(403, "Only someone signed in answers a case.")
+		return nil, base.Refuse(403, "Only someone signed in answers a case.")
 	case s.Kind != "" && s.Kind != "reply" && s.Kind != "note":
-		return nil, &Error{Status: 400, Fields: []FieldError{{"kind", "Send a reply or a note."}}}
+		return nil, &base.Error{Status: 400, Fields: []base.FieldError{{Field: "kind", Text: "Send a reply or a note."}}}
 	case s.Kind != "" && s.Body == "":
-		return nil, &Error{Status: 400, Fields: []FieldError{{"body", "Write the " + s.Kind + "."}}}
+		return nil, &base.Error{Status: 400, Fields: []base.FieldError{{Field: "body", Text: "Write the " + s.Kind + "."}}}
 	case len(s.Body) > 32<<10:
-		return nil, &Error{Status: 400, Fields: []FieldError{{"body", "Keep it under 32 KB."}}}
+		return nil, &base.Error{Status: 400, Fields: []base.FieldError{{Field: "body", Text: "Keep it under 32 KB."}}}
 	case s.Kind == "" && s.Status == "" && len(s.Values) == 0 && s.Macro == 0:
-		return nil, Refuse(400, "Write a reply or a note, or pick a status.")
+		return nil, base.Refuse(400, "Write a reply or a note, or pick a status.")
 	case s.Kind != "reply" && (len(s.Cc) > 0 || len(s.Files) > 0):
-		return nil, Refuse(400, "Only a reply has copies and files.")
+		return nil, base.Refuse(400, "Only a reply has copies and files.")
 	case s.Kind != "note" && len(s.Mentions) > 0:
-		return nil, Refuse(400, "Only a note mentions colleagues.")
+		return nil, base.Refuse(400, "Only a note mentions colleagues.")
 	case len(s.Cc) > 10 || len(s.Files) > 10 || len(s.Mentions) > 20:
-		return nil, Refuse(400, "Copy 10 people, send 10 files and mention 20 colleagues at most.")
+		return nil, base.Refuse(400, "Copy 10 people, send 10 files and mention 20 colleagues at most.")
 	}
 	for i, address := range s.Cc {
-		if s.Cc[i] = strings.ToLower(strings.TrimSpace(address)); !EmailForm.MatchString(s.Cc[i]) {
-			return nil, &Error{Status: 400, Fields: []FieldError{{"cc", address + " is not an email address."}}}
+		if s.Cc[i] = strings.ToLower(strings.TrimSpace(address)); !base.EmailForm.MatchString(s.Cc[i]) {
+			return nil, &base.Error{Status: 400, Fields: []base.FieldError{{Field: "cc", Text: address + " is not an email address."}}}
 		}
 	}
-	mentioned := map[int64]*Viewer{}
+	mentioned := map[int64]*base.Viewer{}
 	for _, m := range s.Mentions {
 		var err error
 		if mentioned[m], err = e.People(ctx, m); err != nil && err != sql.ErrNoRows {
@@ -1013,7 +1015,7 @@ func (e *Engine) Submit(ctx context.Context, v *Viewer, id int64, s Submission) 
 			return err
 		}
 		if k.merged.Valid {
-			return Refuse(409, "This case was merged into another: answer it there.")
+			return base.Refuse(409, "This case was merged into another: answer it there.")
 		}
 		values := map[string]any{}
 		var tags []string
@@ -1060,7 +1062,7 @@ func (e *Engine) Submit(ctx context.Context, v *Viewer, id int64, s Submission) 
 		switch s.Kind {
 		case "note":
 			for _, m := range s.Mentions {
-				if err := w.Mentionable(m, mentioned[m], []int64{id}, map[int64]*Object{id: o}); err != nil {
+				if err := w.Mentionable(m, mentioned[m], []int64{id}, map[int64]*base.Object{id: o}); err != nil {
 					return err
 				}
 			}
@@ -1117,7 +1119,7 @@ func (e *Engine) Submit(ctx context.Context, v *Viewer, id int64, s Submission) 
 				return err
 			}
 		}
-		w.Events = append(w.Events, Event{"case", id})
+		w.Events = append(w.Events, base.Event{Object: "case", ID: id})
 		return nil
 	})
 	return got, err
@@ -1134,7 +1136,7 @@ func (w *work) reply(k *kase, subject, body string, cc []string, files []int64, 
 	for _, f := range files {
 		var on int64
 		if err := w.Tx.QueryRowContext(w.Ctx, `SELECT record_id FROM file WHERE id = ?`, f).Scan(&on); err != nil || on != k.id {
-			return 0, "", "", CmpErr(Ignore(err, sql.ErrNoRows), &Error{Status: 400, Fields: []FieldError{{"file_ids", "Send files that are on this case."}}})
+			return 0, "", "", base.CmpErr(base.Ignore(err, sql.ErrNoRows), &base.Error{Status: 400, Fields: []base.FieldError{{Field: "file_ids", Text: "Send files that are on this case."}}})
 		}
 	}
 	var to, copies []int64
@@ -1225,13 +1227,13 @@ func (e *Engine) Addressed(body string) string {
 // on, else a connected support mailbox of its team, else any connected support mailbox; 0
 // when none is connected. A stand-in mails nobody, so it answers only the cases that came in
 // through it: a customer is never told mail will come that no real mailbox would send.
-func (e *Engine) mailboxFor(ctx context.Context, q Queryer, k *kase) (int64, string, error) {
+func (e *Engine) mailboxFor(ctx context.Context, q base.Queryer, k *kase) (int64, string, error) {
 	var id int64
 	var address string
 	err := q.QueryRowContext(ctx, `SELECT m.id, m.address FROM mailbox m JOIN connection n ON n.id = m.connection_id JOIN integration g ON g.id = n.integration_id
 		WHERE m.kind = 'support' AND m.is_active = 1 AND n.state = 'connected' AND (g.kind != 'standin' OR ? OR m.id IS ?)
 		ORDER BY m.id = ? DESC, m.team_id IS ? DESC, m.id LIMIT 1`, e.StandIn != nil && e.StandIn.Real, k.mailbox, k.mailbox.Int64, k.team).Scan(&id, &address)
-	return id, address, Ignore(err, sql.ErrNoRows)
+	return id, address, base.Ignore(err, sql.ErrNoRows)
 }
 
 // customerWrote is what a customer's message does to their case: when they last wrote, a
@@ -1256,7 +1258,7 @@ func (w *work) customerWrote(k *kase) error {
 		if err != nil {
 			return err
 		}
-		cal, err := OpenHoursOf(w.Ctx, w.Tx, hours)
+		cal, err := base.OpenHoursOf(w.Ctx, w.Tx, hours)
 		if err != nil {
 			return err
 		}
@@ -1274,16 +1276,16 @@ func (w *work) customerWrote(k *kase) error {
 			return err
 		}
 	}
-	w.Events = append(w.Events, Event{"case", k.id})
+	w.Events = append(w.Events, base.Event{Object: "case", ID: k.id})
 	return w.e.soonest(w.Ctx, w.Tx, k.id)
 }
 
 // MergeCase folds one case into another the viewer may change: both conversations are kept,
 // the one merged is closed and points at the one that stays, whose conversation now shows
 // both, and each says so in a note.
-func (e *Engine) MergeCase(ctx context.Context, v *Viewer, lose, keep int64) error {
+func (e *Engine) MergeCase(ctx context.Context, v *base.Viewer, lose, keep int64) error {
 	if lose == keep {
-		return Refuse(400, "A case can't be merged into itself.")
+		return base.Refuse(400, "A case can't be merged into itself.")
 	}
 	return e.write(ctx, v, func(w *work) error {
 		w.Join()
@@ -1304,7 +1306,7 @@ func (e *Engine) MergeCase(ctx context.Context, v *Viewer, lose, keep int64) err
 			return err
 		}
 		if a.merged.Valid || b.merged.Valid {
-			return Refuse(409, "One of these was already merged into another case.")
+			return base.Refuse(409, "One of these was already merged into another case.")
 		}
 		closed, err := statusFor(w.C, row["stage_id"], "closed")
 		if err != nil {
@@ -1338,7 +1340,7 @@ func (e *Engine) MergeCase(ctx context.Context, v *Viewer, lose, keep int64) err
 			keep, fmt.Sprint(lose, " ", a.number), w.Now, w.Me(), w.Through()); err != nil {
 			return err
 		}
-		w.Events = append(w.Events, Event{"case", lose}, Event{"case", keep})
+		w.Events = append(w.Events, base.Event{Object: "case", ID: lose}, base.Event{Object: "case", ID: keep})
 		return nil
 	})
 }
@@ -1359,50 +1361,50 @@ const atRisk = 4 * time.Hour
 // a team, only that team's cases. Its cases come in two runs: those with a clock running, late
 // first and then soonest to run out, then the rest, those waiting longest first. My skills are
 // the cases nobody has yet that need skills, all of which the viewer holds.
-func (e *Engine) queue(ctx context.Context, v *Viewer, view string, team int64) ([2]Query, error) {
-	open := Filter{"is_closed", "=", false}
-	q := Query{Object: "case", Filters: []Filter{open}}
+func (e *Engine) queue(ctx context.Context, v *base.Viewer, view string, team int64) ([2]base.Query, error) {
+	open := base.Filter{Field: "is_closed", Op: "=", Value: false}
+	q := base.Query{Object: "case", Filters: []base.Filter{open}}
 	switch view {
 	case "mine":
 		q.Scope = "mine"
 	case "unassigned":
-		if q.Filters = append(q.Filters, Filter{"owner_id", "blank", nil}); team == 0 {
+		if q.Filters = append(q.Filters, base.Filter{Field: "owner_id", Op: "blank", Value: nil}); team == 0 {
 			q.Scope = "my_teams"
 		}
 	case "skills":
 		ids, err := e.skilled(ctx, v)
 		if err != nil {
-			return [2]Query{}, err
+			return [2]base.Query{}, err
 		}
-		q.Filters = append(q.Filters, Filter{"owner_id", "blank", nil}, Filter{"id", "in", ids})
+		q.Filters = append(q.Filters, base.Filter{Field: "owner_id", Op: "blank", Value: nil}, base.Filter{Field: "id", Op: "in", Value: ids})
 	case "open":
 	case "breaching":
 	case "solved":
-		q.Filters = []Filter{{"solved_at", "=", "last_7_days"}, {"merged_into_id", "blank", nil}}
+		q.Filters = []base.Filter{{Field: "solved_at", Op: "=", Value: "last_7_days"}, {Field: "merged_into_id", Op: "blank", Value: nil}}
 	default:
-		return [2]Query{}, Refuse(400, "A view of cases is mine, unassigned, skills, open, breaching or solved.")
+		return [2]base.Query{}, base.Refuse(400, "A view of cases is mine, unassigned, skills, open, breaching or solved.")
 	}
 	if team != 0 {
-		q.Filters = append(q.Filters, Filter{"owner_team_id", "=", team})
+		q.Filters = append(q.Filters, base.Filter{Field: "owner_team_id", Op: "=", Value: team})
 	}
 	if view == "solved" {
-		return [2]Query{{}, {Object: "case", Filters: q.Filters, Sort: []string{"-solved_at"}}}, nil
+		return [2]base.Query{{}, {Object: "case", Filters: q.Filters, Sort: []string{"-solved_at"}}}, nil
 	}
 	timed, untimed := q, q
-	timed.Filters = append(slices.Clone(q.Filters), Filter{"sla_due_at", "not_blank", nil})
+	timed.Filters = append(slices.Clone(q.Filters), base.Filter{Field: "sla_due_at", Op: "not_blank", Value: nil})
 	timed.Sort = []string{"sla_due_at"}
-	untimed.Filters = append(slices.Clone(q.Filters), Filter{"sla_due_at", "blank", nil})
+	untimed.Filters = append(slices.Clone(q.Filters), base.Filter{Field: "sla_due_at", Op: "blank", Value: nil})
 	untimed.Sort = []string{"updated_at"}
 	if view == "breaching" {
-		timed.Filters = append(timed.Filters, Filter{"sla_due_at", "<", e.Now().Add(atRisk).UTC().Format(Stamp)})
-		return [2]Query{timed, {}}, nil
+		timed.Filters = append(timed.Filters, base.Filter{Field: "sla_due_at", Op: "<", Value: e.Now().Add(atRisk).UTC().Format(base.Stamp)})
+		return [2]base.Query{timed, {}}, nil
 	}
-	return [2]Query{timed, untimed}, nil
+	return [2]base.Query{timed, untimed}, nil
 }
 
 // CaseViews are the queue's views with their counts, of one team's cases when team is given.
 // My skills is there for someone who holds a skill.
-func (e *Engine) CaseViews(ctx context.Context, v *Viewer, team int64) ([]CaseView, error) {
+func (e *Engine) CaseViews(ctx context.Context, v *base.Viewer, team int64) ([]CaseView, error) {
 	out := []CaseView{}
 	for _, view := range caseViews {
 		if view[0] == "skills" && (v == nil || e.Exists(ctx, e.DB(), `SELECT 1 FROM user_skill WHERE user_id = ?`, v.ID) != nil) {
@@ -1434,7 +1436,7 @@ var CaseFields = []string{"number", "subject", "priority", "stage_id", "contact_
 // CaseQueue is a page of a view's cases, of one team's when team is given, with the fields asked
 // (CaseFields unless said), and with them what was last said, the skills each needs and what it
 // waits for. Next carries which run it is in.
-func (e *Engine) CaseQueue(ctx context.Context, v *Viewer, view string, team int64, fields []string, after string, limit int) (*Page, error) {
+func (e *Engine) CaseQueue(ctx context.Context, v *base.Viewer, view string, team int64, fields []string, after string, limit int) (*base.Page, error) {
 	runs, err := e.queue(ctx, v, view, team)
 	if err != nil {
 		return nil, err
@@ -1447,12 +1449,12 @@ func (e *Engine) CaseQueue(ctx context.Context, v *Viewer, view string, team int
 	run, rest, _ := strings.Cut(after, ":")
 	start, _ := strconv.Atoi(run)
 	if start < 0 || start > 1 || after != "" && run == "" {
-		return nil, Refuse(400, "That page is no longer there: start the list again.")
+		return nil, base.Refuse(400, "That page is no longer there: start the list again.")
 	}
 	if limit <= 0 || limit > 200 {
 		limit = 50
 	}
-	out := &Page{Records: []map[string]any{}}
+	out := &base.Page{Records: []map[string]any{}}
 	for i := start; i < 2 && len(out.Records) < limit; i, rest = i+1, "" {
 		q := runs[i]
 		if q.Object == "" {
@@ -1486,7 +1488,7 @@ func (e *Engine) CaseQueue(ctx context.Context, v *Viewer, view string, team int
 // is open hours only, and, while that one runs, clock_minutes, the promise's
 // length, so its ring empties against it. A case with only clock_left waits on the customer,
 // and the queue draws it held.
-func (e *Engine) clocks(ctx context.Context, page *Page, fields []string) error {
+func (e *Engine) clocks(ctx context.Context, page *base.Page, fields []string) error {
 	if !slices.Contains(fields, "sla_due_at") {
 		return nil
 	}
@@ -1506,7 +1508,7 @@ func (e *Engine) clocks(ctx context.Context, page *Page, fields []string) error 
 		hours            sql.NullInt64
 	}
 	var all []clock
-	if err := Each(ctx, e.DB(), `SELECT t.case_id, t.target_minutes - t.used_minutes, t.target_minutes, t.metric, t.running_since_at, `+countsIn+` FROM sla_timer t JOIN support_case k ON k.id = t.case_id
+	if err := base.Each(ctx, e.DB(), `SELECT t.case_id, t.target_minutes - t.used_minutes, t.target_minutes, t.metric, t.running_since_at, `+countsIn+` FROM sla_timer t JOIN support_case k ON k.id = t.case_id
 		LEFT JOIN sla_policy p ON p.id = t.sla_policy_id
 		WHERE t.met_at IS NULL AND t.case_id IN (`+strings.Join(ids, ",")+`) AND (t.due_at = k.sla_due_at OR (k.sla_due_at IS NULL AND t.running_since_at IS NULL))
 		ORDER BY t.case_id, t.target_minutes - t.used_minutes DESC`, nil,
@@ -1521,7 +1523,7 @@ func (e *Engine) clocks(ctx context.Context, page *Page, fields []string) error 
 	now := e.Now().UTC()
 	for _, c := range all {
 		if c.running.Valid {
-			k, err := OpenHoursOf(ctx, e.DB(), c.hours)
+			k, err := base.OpenHoursOf(ctx, e.DB(), c.hours)
 			if err != nil {
 				return err
 			}
@@ -1571,7 +1573,7 @@ func wholeWords(words string, most int) string {
 // us who wrote it (nothing when the customer did); said_at, when. A note is the team's own and
 // never part of it. A case nobody has answered says what its customer told us as it was made,
 // unless that is hidden from the viewer.
-func (e *Engine) said(ctx context.Context, v *Viewer, page *Page) error {
+func (e *Engine) said(ctx context.Context, v *base.Viewer, page *base.Page) error {
 	at := map[int64]map[string]any{}
 	var ids []string
 	for _, r := range page.Records {
@@ -1582,7 +1584,7 @@ func (e *Engine) said(ctx context.Context, v *Viewer, page *Page) error {
 		return nil
 	}
 	told := e.Access.Field(v, e.Catalog().ByName["case"].Field("description")) != "hidden"
-	return Each(ctx, e.DB(), `SELECT k.id, i.id IS NOT NULL, coalesce(i.body, k.description, ''), u.name, coalesce(i.occurred_at, r.created_at)
+	return base.Each(ctx, e.DB(), `SELECT k.id, i.id IS NOT NULL, coalesce(i.body, k.description, ''), u.name, coalesce(i.occurred_at, r.created_at)
 		FROM support_case k JOIN record r ON r.id = k.id
 		LEFT JOIN item i ON i.id = (SELECT x.id FROM item x WHERE x.conversation_id = k.conversation_id AND x.is_public = 1 ORDER BY x.occurred_at DESC, x.id DESC LIMIT 1)
 		LEFT JOIN _user u ON u.id = i.created_by AND i.direction IS NOT 'in' WHERE k.id IN (`+strings.Join(ids, ",")+`)`, nil, func(rows *sql.Rows) error {
@@ -1614,7 +1616,7 @@ type NextCase struct {
 
 // NextCase passes over the cases in seen: those already worked on in this run through the
 // view, which a status that keeps them in it would otherwise bring round again.
-func (e *Engine) NextCase(ctx context.Context, v *Viewer, view string, team, after int64, seen []int64) (*NextCase, error) {
+func (e *Engine) NextCase(ctx context.Context, v *base.Viewer, view string, team, after int64, seen []int64) (*NextCase, error) {
 	var ids []int64
 	for page, cursor := 0, ""; page < 10; page++ {
 		got, err := e.CaseQueue(ctx, v, view, team, []string{"id"}, cursor, 200)
@@ -1644,7 +1646,7 @@ func (e *Engine) NextCase(ctx context.Context, v *Viewer, view string, team, aft
 		if err != nil {
 			return nil, err
 		}
-		out.Number = Str(next["number"])
+		out.Number = base.Str(next["number"])
 	}
 	return out, nil
 }
@@ -1654,7 +1656,7 @@ func (e *Engine) NextCase(ctx context.Context, v *Viewer, view string, team, aft
 // breach when the promise ran out, a warning when it came that close, so the bell's time is
 // the time the case itself says. It never works out a due time: that was written when the
 // case last changed.
-func (e *Engine) slaTick(ctx context.Context, j *Job) error {
+func (e *Engine) slaTick(ctx context.Context, j *base.Job) error {
 	j.Next = e.Now().Add(time.Minute)
 	now := e.Stamp()
 	type due struct {
@@ -1664,7 +1666,7 @@ func (e *Engine) slaTick(ctx context.Context, j *Job) error {
 		at, metric    string
 	}
 	var all []due
-	if err := Each(ctx, e.DB(), `SELECT t.id, t.case_id, t.due_at <= ?1, r.owner_id, r.owner_team_id, t.metric,
+	if err := base.Each(ctx, e.DB(), `SELECT t.id, t.case_id, t.due_at <= ?1, r.owner_id, r.owner_team_id, t.metric,
 		  CASE WHEN t.due_at <= ?1 THEN t.due_at ELSE max(strftime('%Y-%m-%dT%H:%M:%SZ', t.due_at, '-' || coalesce(p.warning_minutes, 30) || ' minutes'), t.running_since_at) END
 		FROM sla_timer t JOIN record r ON r.id = t.case_id
 		LEFT JOIN sla_policy p ON p.id = t.sla_policy_id
@@ -1718,7 +1720,7 @@ func (e *Engine) slaTick(ctx context.Context, j *Job) error {
 			if err := e.soonest(w.Ctx, w.Tx, d.record); err != nil {
 				return err
 			}
-			w.Events = append(w.Events, Event{"case", d.record})
+			w.Events = append(w.Events, base.Event{Object: "case", ID: d.record})
 		}
 		return nil
 	})
@@ -1727,8 +1729,8 @@ func (e *Engine) slaTick(ctx context.Context, j *Job) error {
 // slaAgain works every unfinished clock out again, a slice at a time, after the promises or
 // the hours changed: each case is fitted to its policy again and its clocks follow. A job
 // about a schedule works out only the clocks that count in it.
-func (e *Engine) slaAgain(ctx context.Context, j *Job) error {
-	until := time.Now().Add(Slice)
+func (e *Engine) slaAgain(ctx context.Context, j *base.Job) error {
+	until := time.Now().Add(base.Slice)
 	c := e.Catalog()
 	o := c.ByName["case"]
 	return e.write(ctx, nil, func(w *work) error {
@@ -1737,7 +1739,7 @@ func (e *Engine) slaAgain(ctx context.Context, j *Job) error {
 			if err := w.Tx.QueryRowContext(ctx, `SELECT t.case_id FROM sla_timer t JOIN support_case k ON k.id = t.case_id LEFT JOIN sla_policy p ON p.id = t.sla_policy_id
 				WHERE t.met_at IS NULL AND t.case_id > ?1 AND (?2 = '' OR `+countsIn+` = CAST(?2 AS INTEGER)) ORDER BY t.case_id LIMIT 1`, j.Progress["after"], j.About).Scan(&next); err != nil {
 				j.Done = err == sql.ErrNoRows
-				return Ignore(err, sql.ErrNoRows)
+				return base.Ignore(err, sql.ErrNoRows)
 			}
 			row, err := w.Row(o, next, "")
 			if err != nil {
@@ -1750,7 +1752,7 @@ func (e *Engine) slaAgain(ctx context.Context, j *Job) error {
 			if err := w.Exec(`UPDATE support_case SET sla_policy_id = ?, sla_due_at = ? WHERE id = ?`, policy, due, next); err != nil {
 				return err
 			}
-			w.Events = append(w.Events, Event{"case", next})
+			w.Events = append(w.Events, base.Event{Object: "case", ID: next})
 			j.Progress["after"] = next
 		}
 		return nil
@@ -1759,7 +1761,7 @@ func (e *Engine) slaAgain(ctx context.Context, j *Job) error {
 
 // upkeep is the service's daily work at a quiet hour: a case solved some days ago is closed;
 // held mail older than 14 days and sent mail older than 30 go.
-func (e *Engine) upkeep(ctx context.Context, j *Job) error {
+func (e *Engine) upkeep(ctx context.Context, j *base.Job) error {
 	c := e.Catalog()
 	var days int
 	if err := e.DB().QueryRowContext(ctx, `SELECT case_close_days FROM company`).Scan(&days); err != nil {
@@ -1773,10 +1775,10 @@ func (e *Engine) upkeep(ctx context.Context, j *Job) error {
 			}
 		}
 	}
-	system := &Viewer{Admin: true, Through: "upkeep"}
+	system := &base.Viewer{Admin: true, Through: "upkeep"}
 	if len(solved) > 0 {
-		page, err := e.List(ctx, system, Query{Object: "case", Fields: []string{"id", "stage_id"}, Filters: []Filter{{"stage_id", "in", solved},
-			{"solved_at", "<", e.Now().AddDate(0, 0, -days).UTC().Format(Stamp)}}, Sort: []string{"solved_at"}, Limit: 100})
+		page, err := e.List(ctx, system, base.Query{Object: "case", Fields: []string{"id", "stage_id"}, Filters: []base.Filter{{Field: "stage_id", Op: "in", Value: solved},
+			{Field: "solved_at", Op: "<", Value: e.Now().AddDate(0, 0, -days).UTC().Format(base.Stamp)}}, Sort: []string{"solved_at"}, Limit: 100})
 		if err != nil {
 			return err
 		}
@@ -1794,7 +1796,7 @@ func (e *Engine) upkeep(ctx context.Context, j *Job) error {
 		}
 	}
 	if _, err := e.DB().ExecContext(ctx, `DELETE FROM suspended_mail WHERE received_at < ?; DELETE FROM outbox WHERE state = 'sent' AND sent_at < ?`,
-		e.Now().AddDate(0, 0, -14).UTC().Format(Stamp), e.Now().AddDate(0, 0, -30).UTC().Format(Stamp)); err != nil {
+		e.Now().AddDate(0, 0, -14).UTC().Format(base.Stamp), e.Now().AddDate(0, 0, -30).UTC().Format(base.Stamp)); err != nil {
 		return err
 	}
 	j.Next = e.Quiet(c, e.Now().Add(time.Hour))

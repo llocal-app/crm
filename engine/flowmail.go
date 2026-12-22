@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 
+	base "github.com/llocal-app/crm/base/engine"
+
 	"github.com/llocal-app/crm/base/formula"
 )
 
@@ -16,8 +18,8 @@ type MailStep struct {
 	To       string   `json:"to,omitempty"`     // a formula giving the address; the record's Email when left out
 
 	name          string
-	to            *Formula
-	subject, body []MergePart
+	to            *base.Formula
+	subject, body []base.MergePart
 }
 
 type EnrolStep struct {
@@ -27,11 +29,11 @@ type EnrolStep struct {
 }
 
 func (e *Engine) mailFlows() {
-	e.Step("mail", StepKind{Own: func() any { return new(MailStep) }, Names: map[string]string{"template": "email_template"}, Check: e.checkMail, Vouch: vouchMail, Do: e.doMail})
-	e.Step("enrol", StepKind{Own: func() any { return new(EnrolStep) }, Check: checkEnrol, Do: e.doEnrol})
+	e.Step("mail", base.StepKind{Own: func() any { return new(MailStep) }, Names: map[string]string{"template": "email_template"}, Check: e.checkMail, Vouch: vouchMail, Do: e.doMail})
+	e.Step("enrol", base.StepKind{Own: func() any { return new(EnrolStep) }, Check: checkEnrol, Do: e.doEnrol})
 }
 
-func (e *Engine) checkMail(k *Checking) {
+func (e *Engine) checkMail(k *base.Checking) {
 	if !k.About() {
 		return
 	}
@@ -39,7 +41,7 @@ func (e *Engine) checkMail(k *Checking) {
 	var subject, body string
 	var maker sql.NullInt64
 	if err := k.Q.QueryRowContext(k.Ctx, `SELECT name, subject, body, user_id FROM email_template WHERE id = ?`, s.Template).Scan(&s.name, &subject, &body, &maker); err != nil {
-		k.Bad("template", Refuse(400, "Pick an email template."))
+		k.Bad("template", base.Refuse(400, "Pick an email template."))
 		return
 	}
 	s.subject, s.body = k.Message("template", subject), k.Message("template", body)
@@ -52,10 +54,10 @@ func (e *Engine) checkMail(k *Checking) {
 }
 
 // vouched leaves out of a message each merge field not among those an Admin saw.
-func vouched(parts []MergePart, merges []string) []MergePart {
+func vouched(parts []base.MergePart, merges []string) []base.MergePart {
 	for i, p := range parts {
 		if p.Formula != nil && !slices.Contains(merges, p.Raw) {
-			parts[i] = MergePart{}
+			parts[i] = base.MergePart{}
 		}
 	}
 	return parts
@@ -63,25 +65,25 @@ func vouched(parts []MergePart, merges []string) []MergePart {
 
 // vouchMail sets the step's merge fields to its template's as they are now: what an Admin saving
 // or trying the flow takes on.
-func vouchMail(ctx context.Context, q Queryer, own any) error {
+func vouchMail(ctx context.Context, q base.Queryer, own any) error {
 	s := own.(*MailStep)
 	var subject, body string
-	if err := Ignore(q.QueryRowContext(ctx, `SELECT subject, body FROM email_template WHERE id = ?`, s.Template).Scan(&subject, &body), sql.ErrNoRows); err != nil {
+	if err := base.Ignore(q.QueryRowContext(ctx, `SELECT subject, body FROM email_template WHERE id = ?`, s.Template).Scan(&subject, &body), sql.ErrNoRows); err != nil {
 		return err
 	}
-	s.Merges = append(MergeMark.FindAllString(subject, -1), MergeMark.FindAllString(body, -1)...)
+	s.Merges = append(base.MergeMark.FindAllString(subject, -1), base.MergeMark.FindAllString(body, -1)...)
 	return nil
 }
 
-func (e *Engine) doMail(d *Doing) error {
+func (e *Engine) doMail(d *base.Doing) error {
 	s := d.Step().Own.(*MailStep)
 	to, err := d.Eval(s.to)
 	if err != nil {
 		return err
 	}
 	address, _ := to.(string)
-	if address = strings.ToLower(strings.TrimSpace(address)); !EmailForm.MatchString(address) {
-		return Refuse(400, "The %s has no email address to send %s to.", d.Label(), s.name)
+	if address = strings.ToLower(strings.TrimSpace(address)); !base.EmailForm.MatchString(address) {
+		return base.Refuse(400, "The %s has no email address to send %s to.", d.Label(), s.name)
 	}
 	if opted, err := e.optedOut(d.Ctx, d.Q, address); err != nil {
 		return err
@@ -119,27 +121,27 @@ func (e *Engine) doMail(d *Doing) error {
 		if err != nil {
 			return err
 		}
-		_, _, _, err = d.W.reply(k, subject, body, nil, nil, "flow")
+		_, _, _, err = e.with(d.W).reply(k, subject, body, nil, nil, "flow")
 		return err
 	}
 	return d.W.Exec(`INSERT INTO outbox (purpose, user_id, to_addresses, subject, body, created_at, send_at) VALUES ('flow', ?, json_array(?), ?, ?, ?, ?)`,
 		d.Row["owner_id"], address, subject, body, d.W.Now, d.W.Now)
 }
 
-func checkEnrol(k *Checking) {
+func checkEnrol(k *base.Checking) {
 	if !k.About() {
 		return
 	}
 	if k.Object().Name != "lead" && k.Object().Name != "contact" {
-		k.Bad("", Refuse(400, "A flow enrols the lead or contact it is about: start it on leads or contacts."))
+		k.Bad("", base.Refuse(400, "A flow enrols the lead or contact it is about: start it on leads or contacts."))
 	}
 	s := k.Step().Own.(*EnrolStep)
 	if err := k.Q.QueryRowContext(k.Ctx, `SELECT name FROM sequence WHERE id = ? AND is_active = 1`, s.Sequence).Scan(&s.name); err != nil {
-		k.Bad("sequence", Refuse(400, "Pick a sequence that is switched on."))
+		k.Bad("sequence", base.Refuse(400, "Pick a sequence that is switched on."))
 	}
 }
 
-func (e *Engine) doEnrol(d *Doing) error {
+func (e *Engine) doEnrol(d *base.Doing) error {
 	s := d.Step().Own.(*EnrolStep)
 	d.Say("Would enrol them in "+s.name, "Enrolled them in "+s.name)
 	if d.Dry {
@@ -155,13 +157,13 @@ func (e *Engine) doEnrol(d *Doing) error {
 	}
 	switch {
 	case !box.Valid:
-		return Refuse(400, "The %s's owner has no mailbox connected, so %s can't send from it.", d.Label(), s.name)
+		return base.Refuse(400, "The %s's owner has no mailbox connected, so %s can't send from it.", d.Label(), s.name)
 	case !email.Valid || opted > 0 || !first.Valid:
 		d.Say("", "Did not enrol them in "+s.name+": no address to send to, or they unsubscribed")
 		return nil
 	}
 	return d.W.Exec(`INSERT INTO enrolment (sequence_id, person_id, user_id, mailbox_id, next_step_id, next_at, enrolled_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
-		s.Sequence, d.Record(), d.Row["owner_id"], box.Int64, first.Int64, e.Now().AddDate(0, 0, wait).UTC().Format(Stamp), d.W.Now)
+		s.Sequence, d.Record(), d.Row["owner_id"], box.Int64, first.Int64, e.Now().AddDate(0, 0, wait).UTC().Format(base.Stamp), d.W.Now)
 }
 
 // Template is an email template a flow's mail step may send.
@@ -172,12 +174,12 @@ type Template struct {
 }
 
 // Templates are the email templates, for an Admin choosing what a flow sends.
-func (e *Engine) Templates(ctx context.Context, v *Viewer) ([]Template, error) {
-	if err := OnlyAdmin(v); err != nil {
+func (e *Engine) Templates(ctx context.Context, v *base.Viewer) ([]Template, error) {
+	if err := base.OnlyAdmin(v); err != nil {
 		return nil, err
 	}
 	out := []Template{}
-	err := Each(ctx, e.DB(), `SELECT t.id, t.name, coalesce(o.name, '') FROM email_template t LEFT JOIN _object o ON o.id = t.object_id ORDER BY t.name COLLATE NOCASE`, nil, func(rows *sql.Rows) error {
+	err := base.Each(ctx, e.DB(), `SELECT t.id, t.name, coalesce(o.name, '') FROM email_template t LEFT JOIN _object o ON o.id = t.object_id ORDER BY t.name COLLATE NOCASE`, nil, func(rows *sql.Rows) error {
 		var t Template
 		err := rows.Scan(&t.ID, &t.Name, &t.Object)
 		out = append(out, t)

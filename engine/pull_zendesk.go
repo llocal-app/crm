@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 
+	base "github.com/llocal-app/crm/base/engine"
+
 	"github.com/llocal-app/crm/base/bundle"
 )
 
@@ -25,7 +27,7 @@ type zendesk struct{}
 // zdSpacing is how far apart incremental calls are kept: Zendesk allows ten a minute.
 const zdSpacing = 6 * time.Second
 
-func (zendesk) Base(c Credentials) (string, error) {
+func (zendesk) Base(c base.Credentials) (string, error) {
 	sub := strings.ToLower(strings.TrimSpace(c.Address))
 	sub = strings.TrimPrefix(strings.TrimPrefix(sub, "https://"), "http://")
 	sub, _, _ = strings.Cut(sub, "/")
@@ -34,14 +36,14 @@ func (zendesk) Base(c Credentials) (string, error) {
 	}
 	switch {
 	case sub == "":
-		return "", &Error{Status: 400, Fields: []FieldError{{"address", "Paste the Zendesk address, like acme.zendesk.com."}}}
+		return "", &base.Error{Status: 400, Fields: []base.FieldError{{Field: "address", Text: "Paste the Zendesk address, like acme.zendesk.com."}}}
 	case c.Token != "" && c.Email == "", c.Token == "" && (c.ClientID == "" || c.Secret == ""):
-		return "", Refuse(400, "Paste the OAuth client’s identifier and secret, or an API token with its admin’s email.")
+		return "", base.Refuse(400, "Paste the OAuth client’s identifier and secret, or an API token with its admin’s email.")
 	}
 	return "https://" + sub, nil
 }
 
-func (zendesk) Authorise(ctx context.Context, p *Pulling, req *http.Request) error {
+func (zendesk) Authorise(ctx context.Context, p *base.Pulling, req *http.Request) error {
 	if p.Credentials.Token != "" {
 		req.Header.Set("Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte(p.Credentials.Email+"/token:"+p.Credentials.Token)))
 		return nil
@@ -54,7 +56,7 @@ func (zendesk) Authorise(ctx context.Context, p *Pulling, req *http.Request) err
 			return err
 		}
 		if t.Token == "" {
-			return Refuse(400, "Zendesk gave no token. Check the OAuth client may use the client credentials grant.")
+			return base.Refuse(400, "Zendesk gave no token. Check the OAuth client may use the client credentials grant.")
 		}
 		p.Token = t.Token
 	}
@@ -62,7 +64,7 @@ func (zendesk) Authorise(ctx context.Context, p *Pulling, req *http.Request) err
 	return nil
 }
 
-func (zendesk) Who(ctx context.Context, p *Pulling) (string, string, error) {
+func (zendesk) Who(ctx context.Context, p *base.Pulling) (string, string, error) {
 	var me struct {
 		User struct {
 			ID   json.Number `json:"id"`
@@ -73,17 +75,17 @@ func (zendesk) Who(ctx context.Context, p *Pulling) (string, string, error) {
 		return "", "", err
 	}
 	if me.User.ID == "" || me.User.ID == "0" {
-		return "", "", Refuse(400, "Zendesk didn’t say who the key is. Check the address and the key.")
+		return "", "", base.Refuse(400, "Zendesk didn’t say who the key is. Check the address and the key.")
 	}
 	if me.User.Role != "admin" {
-		return "", "", Refuse(400, "The key is an agent’s: an admin’s reads everything to move. Make it as an admin.")
+		return "", "", base.Refuse(400, "The key is an agent’s: an admin’s reads everything to move. Make it as an admin.")
 	}
 	sub, _, _ := strings.Cut(p.Host, ".")
 	return sub, sub + ".zendesk.com", nil
 }
 
 // list reads every page of a Zendesk list by its cursor, following links.next on its own host.
-func (zendesk) list(ctx context.Context, p *Pulling, address, key string, each func(row map[string]any) error) error {
+func (zendesk) list(ctx context.Context, p *base.Pulling, address, key string, each func(row map[string]any) error) error {
 	for pages := 0; address != "" && pages < 500; pages++ {
 		var raw map[string]json.RawMessage
 		if err := p.Get(ctx, address, &raw); err != nil {
@@ -117,25 +119,25 @@ func (zendesk) list(ctx context.Context, p *Pulling, address, key string, each f
 	return nil
 }
 
-func (z zendesk) count(ctx context.Context, p *Pulling, address string) (*int64, error) {
+func (z zendesk) count(ctx context.Context, p *base.Pulling, address string) (*int64, error) {
 	var c struct {
 		Count struct {
 			Value int64 `json:"value"`
 		} `json:"count"`
 	}
-	if err := p.Get(ctx, address, &c); Optional(err) != nil {
+	if err := p.Get(ctx, address, &c); base.Optional(err) != nil {
 		return nil, err
 	} else if err != nil {
 		return nil, nil
 	}
-	return Counted(c.Count.Value), nil
+	return base.Counted(c.Count.Value), nil
 }
 
-func (z zendesk) Describe(ctx context.Context, p *Pulling) error {
+func (z zendesk) Describe(ctx context.Context, p *base.Pulling) error {
 	for _, q := range []string{"/api/v2/users?role[]=agent&role[]=admin&page[size]=100", "/api/v2/groups?page[size]=100"} {
 		key := map[bool]string{true: "groups", false: "users"}[strings.Contains(q, "groups")]
 		if err := z.list(ctx, p, q, key, func(row map[string]any) error {
-			p.Manifest.Users = append(p.Manifest.Users, bundle.User{ID: key[:1] + TextOf(row["id"]), Name: TextOf(row["name"]), Email: TextOf(row["email"]), Team: key == "groups"})
+			p.Manifest.Users = append(p.Manifest.Users, bundle.User{ID: key[:1] + base.TextOf(row["id"]), Name: base.TextOf(row["name"]), Email: base.TextOf(row["email"]), Team: key == "groups"})
 			return nil
 		}); err != nil {
 			return err
@@ -144,8 +146,8 @@ func (z zendesk) Describe(ctx context.Context, p *Pulling) error {
 	// Who is in which group there: people and teams are set at llocal, so each group is listed
 	// with its people, and a ticket's group becomes its team here where one has its name.
 	members := map[string][]string{}
-	if err := Optional(z.list(ctx, p, "/api/v2/group_memberships?page[size]=100", "group_memberships", func(row map[string]any) error {
-		members["g"+TextOf(row["group_id"])] = append(members["g"+TextOf(row["group_id"])], "u"+TextOf(row["user_id"]))
+	if err := base.Optional(z.list(ctx, p, "/api/v2/group_memberships?page[size]=100", "group_memberships", func(row map[string]any) error {
+		members["g"+base.TextOf(row["group_id"])] = append(members["g"+base.TextOf(row["group_id"])], "u"+base.TextOf(row["user_id"]))
 		return nil
 	})); err != nil {
 		return err
@@ -171,15 +173,15 @@ func (z zendesk) Describe(ctx context.Context, p *Pulling) error {
 	}
 	custom := func(address, key string) ([]bundle.Field, error) {
 		var out []bundle.Field
-		err := Optional(z.list(ctx, p, address, key, func(row map[string]any) error {
+		err := base.Optional(z.list(ctx, p, address, key, func(row map[string]any) error {
 			if row["active"] == false || row["removable"] == false {
 				return nil
 			}
-			name := TextOf(row["key"])
+			name := base.TextOf(row["key"])
 			if name == "" {
-				name = "field_" + TextOf(row["id"])
+				name = "field_" + base.TextOf(row["id"])
 			}
-			f := bundle.Field{Name: name, Label: TextOf(row["title"]), Type: zdType(TextOf(row["type"])), Custom: true}
+			f := bundle.Field{Name: name, Label: base.TextOf(row["title"]), Type: zdType(base.TextOf(row["type"])), Custom: true}
 			for _, o := range zdOptions(row) {
 				f.Values = append(f.Values, o)
 			}
@@ -270,7 +272,7 @@ func zdOptions(row map[string]any) []string {
 		list, _ := row[key].([]any)
 		for _, o := range list {
 			if m, ok := o.(map[string]any); ok {
-				out = append(out, TextOf(m["value"]))
+				out = append(out, base.TextOf(m["value"]))
 			}
 		}
 	}
@@ -279,47 +281,47 @@ func zdOptions(row map[string]any) []string {
 
 // automations are what does not move, said in words: macros (saved replies here), SLA
 // policies (response-time policies here), views, triggers, automations and forms.
-func (z zendesk) automations(ctx context.Context, p *Pulling) error {
+func (z zendesk) automations(ctx context.Context, p *base.Pulling) error {
 	add := func(a bundle.Automation) { p.Automation(a) }
-	return Optional(z.each(ctx, p, []zdRule{
+	return base.Optional(z.each(ctx, p, []zdRule{
 		{"/api/v2/macros?page[size]=100", "macros", func(row map[string]any) bundle.Automation {
-			a := bundle.Automation{Name: TextOf(row["title"]), Kind: "macro", Object: "tickets", Active: row["active"] == true, Does: TextOf(row["description"])}
+			a := bundle.Automation{Name: base.TextOf(row["title"]), Kind: "macro", Object: "tickets", Active: row["active"] == true, Does: base.TextOf(row["description"])}
 			for _, act := range zdList(row["actions"]) {
-				if f := TextOf(act["field"]); f == "comment_value" || f == "comment_value_html" {
+				if f := base.TextOf(act["field"]); f == "comment_value" || f == "comment_value_html" {
 					a.Draft = &bundle.Draft{Kind: "macro", Object: "tickets", Body: zdValue(act["value"])}
-					a.Does = strings.TrimSpace("Replies “" + Clip(strings.TrimRight(a.Draft.Body, ". ")) + "”. " + a.Does)
+					a.Does = strings.TrimSpace("Replies “" + base.Clip(strings.TrimRight(a.Draft.Body, ". ")) + "”. " + a.Does)
 				}
 			}
 			return a
 		}},
 		{"/api/v2/slas/policies", "sla_policies", func(row map[string]any) bundle.Automation {
-			a := bundle.Automation{Name: TextOf(row["title"]), Kind: "sla", Object: "tickets", Active: true, Draft: &bundle.Draft{Kind: "sla", Object: "tickets", Minutes: map[string]int64{}}}
+			a := bundle.Automation{Name: base.TextOf(row["title"]), Kind: "sla", Object: "tickets", Active: true, Draft: &bundle.Draft{Kind: "sla", Object: "tickets", Minutes: map[string]int64{}}}
 			var words []string
 			for _, m := range zdList(row["policy_metrics"]) {
-				if TextOf(m["metric"]) == "first_reply_time" {
-					a.Draft.Minutes[TextOf(m["priority"])] = WholeNum(m["target"])
-					words = append(words, fmt.Sprintf("%s within %d minutes", TextOf(m["priority"]), WholeNum(m["target"])))
+				if base.TextOf(m["metric"]) == "first_reply_time" {
+					a.Draft.Minutes[base.TextOf(m["priority"])] = base.WholeNum(m["target"])
+					words = append(words, fmt.Sprintf("%s within %d minutes", base.TextOf(m["priority"]), base.WholeNum(m["target"])))
 				}
 			}
-			a.Does = strings.TrimSpace("First replies: " + strings.Join(words, ", ") + ". " + TextOf(row["description"]))
+			a.Does = strings.TrimSpace("First replies: " + strings.Join(words, ", ") + ". " + base.TextOf(row["description"]))
 			return a
 		}},
 		{"/api/v2/views?page[size]=100", "views", func(row map[string]any) bundle.Automation {
-			return bundle.Automation{Name: TextOf(row["title"]), Kind: "view", Object: "tickets", Active: row["active"] == true, Does: "A view of tickets: " + zdConditions(row["conditions"]) + "."}
+			return bundle.Automation{Name: base.TextOf(row["title"]), Kind: "view", Object: "tickets", Active: row["active"] == true, Does: "A view of tickets: " + zdConditions(row["conditions"]) + "."}
 		}},
 		{"/api/v2/triggers?page[size]=100", "triggers", func(row map[string]any) bundle.Automation {
-			return bundle.Automation{Name: TextOf(row["title"]), Kind: "flow", Object: "tickets", Active: row["active"] == true,
+			return bundle.Automation{Name: base.TextOf(row["title"]), Kind: "flow", Object: "tickets", Active: row["active"] == true,
 				Does:  "When a ticket is made or changed and " + zdConditions(row["conditions"]) + ": " + zdActions(row["actions"]) + ".",
 				Draft: &bundle.Draft{Kind: "flow", Object: "tickets", Trigger: "made_or_changed"}}
 		}},
 		{"/api/v2/automations?page[size]=100", "automations", func(row map[string]any) bundle.Automation {
-			return bundle.Automation{Name: TextOf(row["title"]), Kind: "flow", Object: "tickets", Active: row["active"] == true,
+			return bundle.Automation{Name: base.TextOf(row["title"]), Kind: "flow", Object: "tickets", Active: row["active"] == true,
 				Does: "Every hour, for tickets where " + zdConditions(row["conditions"]) + ": " + zdActions(row["actions"]) + "."}
 		}},
 		{"/api/v2/ticket_forms", "ticket_forms", func(row map[string]any) bundle.Automation {
-			a := bundle.Automation{Name: TextOf(row["name"]), Kind: "form", Object: "tickets", Active: row["active"] == true, Does: "A ticket form."}
+			a := bundle.Automation{Name: base.TextOf(row["name"]), Kind: "form", Object: "tickets", Active: row["active"] == true, Does: "A ticket form."}
 			if fields, _ := row["ticket_field_ids"].([]any); len(fields) > 0 {
-				a.Does = fmt.Sprintf("A ticket form that asks for %s.", Count(len(fields), "field"))
+				a.Does = fmt.Sprintf("A ticket form that asks for %s.", base.Count(len(fields), "field"))
 			}
 			return a
 		}},
@@ -331,9 +333,9 @@ type zdRule struct {
 	each         func(row map[string]any) bundle.Automation
 }
 
-func (z zendesk) each(ctx context.Context, p *Pulling, rules []zdRule, add func(bundle.Automation)) error {
+func (z zendesk) each(ctx context.Context, p *base.Pulling, rules []zdRule, add func(bundle.Automation)) error {
 	for _, r := range rules {
-		if err := Optional(z.list(ctx, p, r.address, r.key, func(row map[string]any) error { add(r.each(row)); return nil })); err != nil {
+		if err := base.Optional(z.list(ctx, p, r.address, r.key, func(row map[string]any) error { add(r.each(row)); return nil })); err != nil {
 			return err
 		}
 	}
@@ -361,17 +363,17 @@ func zdValue(v any) string {
 	if list, ok := v.([]any); ok {
 		parts := make([]string, len(list))
 		for i, x := range list {
-			parts[i] = TextOf(x)
+			parts[i] = base.TextOf(x)
 		}
 		return strings.Join(parts, " ")
 	}
-	return TextOf(v)
+	return base.TextOf(v)
 }
 
 func zdConditions(v any) string {
 	var out []string
 	for _, c := range zdList(v) {
-		out = append(out, strings.TrimSpace(strings.ReplaceAll(TextOf(c["field"]), "_", " ")+" "+strings.ReplaceAll(TextOf(c["operator"]), "_", " ")+" "+zdValue(c["value"])))
+		out = append(out, strings.TrimSpace(strings.ReplaceAll(base.TextOf(c["field"]), "_", " ")+" "+strings.ReplaceAll(base.TextOf(c["operator"]), "_", " ")+" "+zdValue(c["value"])))
 	}
 	if len(out) == 0 {
 		return "always"
@@ -383,13 +385,13 @@ func zdActions(v any) string {
 	var out []string
 	for _, a := range zdList(v) {
 		// A notification is whom it mails and what it says: its value is who, a subject, the words.
-		if said, ok := a["value"].([]any); ok && strings.HasPrefix(TextOf(a["field"]), "notification_") && len(said) > 0 {
+		if said, ok := a["value"].([]any); ok && strings.HasPrefix(base.TextOf(a["field"]), "notification_") && len(said) > 0 {
 			whom := cmp.Or(map[string]string{"requester_id": "the requester", "assignee_id": "the assignee", "all_agents": "every agent", "current_user": "whoever changed it",
-				"requester_and_ccs": "the requester and everyone copied"}[TextOf(said[0])], "someone there")
-			out = append(out, "mail "+whom+" “"+Clip(strings.TrimRight(TextOf(said[len(said)-1]), ". "))+"”")
+				"requester_and_ccs": "the requester and everyone copied"}[base.TextOf(said[0])], "someone there")
+			out = append(out, "mail "+whom+" “"+base.Clip(strings.TrimRight(base.TextOf(said[len(said)-1]), ". "))+"”")
 			continue
 		}
-		out = append(out, "set "+strings.ReplaceAll(TextOf(a["field"]), "_", " ")+" to "+Clip(zdValue(a["value"])))
+		out = append(out, "set "+strings.ReplaceAll(base.TextOf(a["field"]), "_", " ")+" to "+base.Clip(zdValue(a["value"])))
 	}
 	if len(out) == 0 {
 		return "nothing"
@@ -397,10 +399,10 @@ func zdActions(v any) string {
 	return strings.Join(out, ", ")
 }
 
-func (z zendesk) Page(ctx context.Context, p *Pulling, object, at string) ([]bundle.Line, string, bool, error) {
+func (z zendesk) Page(ctx context.Context, p *base.Pulling, object, at string) ([]bundle.Line, string, bool, error) {
 	start := int64(1)
 	if p.Since != "" {
-		t, _ := time.Parse(Stamp, p.Since)
+		t, _ := time.Parse(base.Stamp, p.Since)
 		start = t.Unix()
 	}
 	switch object {
@@ -449,7 +451,7 @@ func (z zendesk) Page(ctx context.Context, p *Pulling, object, at string) ([]bun
 			id, owner string
 		}
 		var tickets []ticket
-		err := Each(ctx, p.Staged, `SELECT id, source_id FROM import_row WHERE source_object = 'tickets' AND id > ? ORDER BY id LIMIT 10`, []any{after}, func(rows *sql.Rows) error {
+		err := base.Each(ctx, p.Staged, `SELECT id, source_id FROM import_row WHERE source_object = 'tickets' AND id > ? ORDER BY id LIMIT 10`, []any{after}, func(rows *sql.Rows) error {
 			var t ticket
 			err := rows.Scan(&t.row, &t.id)
 			tickets = append(tickets, t)
@@ -467,12 +469,12 @@ func (z zendesk) Page(ctx context.Context, p *Pulling, object, at string) ([]bun
 				continue
 			}
 			err := z.list(ctx, p, "/api/v2/tickets/"+t.id+"/comments?page[size]=100", "comments", func(row map[string]any) error {
-				author := TextOf(row["author_id"])
+				author := base.TextOf(row["author_id"])
 				var customer int
 				p.Staged.QueryRowContext(ctx, `SELECT count(*) FROM import_row WHERE source_object = 'users' AND source_id = ?`, author).Scan(&customer)
 				public := row["public"] == true
-				l := bundle.Line{ID: TextOf(row["id"]), CreatedAt: TextOf(row["created_at"]), Fields: map[string]any{
-					"body": cmp.Or(TextOf(row["plain_body"]), TextOf(row["body"])), "Public": fmt.Sprint(public), "created_at": TextOf(row["created_at"]),
+				l := bundle.Line{ID: base.TextOf(row["id"]), CreatedAt: base.TextOf(row["created_at"]), Fields: map[string]any{
+					"body": cmp.Or(base.TextOf(row["plain_body"]), base.TextOf(row["body"])), "Public": fmt.Sprint(public), "created_at": base.TextOf(row["created_at"]),
 					"Kind": map[bool]string{true: "email", false: "note"}[public], "Direction": map[bool]string{true: "in", false: "out"}[customer > 0]},
 					Refs: map[string]string{"ticket_id": t.id}}
 				if customer > 0 {
@@ -481,8 +483,8 @@ func (z zendesk) Page(ctx context.Context, p *Pulling, object, at string) ([]bun
 					l.CreatedBy = "u" + author
 				}
 				for _, a := range zdList(row["attachments"]) {
-					fl := bundle.Line{ID: TextOf(a["id"]), Fields: map[string]any{"file_name": TextOf(a["file_name"])}, Refs: map[string]string{"ticket_id": t.id}}
-					if err := p.Attach(ctx, &fl, TextOf(a["content_url"]), WholeNum(a["size"])); err != nil {
+					fl := bundle.Line{ID: base.TextOf(a["id"]), Fields: map[string]any{"file_name": base.TextOf(a["file_name"])}, Refs: map[string]string{"ticket_id": t.id}}
+					if err := p.Attach(ctx, &fl, base.TextOf(a["content_url"]), base.WholeNum(a["size"])); err != nil {
 						return err
 					}
 					p.Beside("attachments", fl)
@@ -500,7 +502,7 @@ func (z zendesk) Page(ctx context.Context, p *Pulling, object, at string) ([]bun
 	default:
 		address := cmp.Or(at, "/api/v2/help_center/"+object+"?page[size]=100")
 		var raw map[string]json.RawMessage
-		if err := p.Get(ctx, address, &raw); Optional(err) != nil {
+		if err := p.Get(ctx, address, &raw); base.Optional(err) != nil {
 			return nil, at, false, err
 		} else if err != nil {
 			return nil, "", true, nil
@@ -511,7 +513,7 @@ func (z zendesk) Page(ctx context.Context, p *Pulling, object, at string) ([]bun
 		for _, row := range rows {
 			l, _ := z.line(object, row)
 			if object == "articles" {
-				l.Fields["slug"] = strings.Trim(slugWords.ReplaceAllString(strings.ToLower(TextOf(row["title"])), "-"), "-") + "-" + l.ID
+				l.Fields["slug"] = strings.Trim(slugWords.ReplaceAllString(strings.ToLower(base.TextOf(row["title"])), "-"), "-") + "-" + l.ID
 			}
 			out = append(out, l)
 		}
@@ -530,23 +532,23 @@ func (z zendesk) Page(ctx context.Context, p *Pulling, object, at string) ([]bun
 
 // line is a Zendesk record as a line: an agent among the users is a person there, not a contact.
 func (zendesk) line(object string, row map[string]any) (bundle.Line, bool) {
-	l := bundle.Line{ID: TextOf(row["id"]), Fields: map[string]any{}, CreatedAt: TextOf(row["created_at"]), UpdatedAt: TextOf(row["updated_at"])}
-	if object == "users" && TextOf(row["role"]) != "end-user" {
+	l := bundle.Line{ID: base.TextOf(row["id"]), Fields: map[string]any{}, CreatedAt: base.TextOf(row["created_at"]), UpdatedAt: base.TextOf(row["updated_at"])}
+	if object == "users" && base.TextOf(row["role"]) != "end-user" {
 		return l, false
 	}
-	if row["deleted_at"] != nil && TextOf(row["deleted_at"]) != "" || TextOf(row["status"]) == "deleted" {
+	if row["deleted_at"] != nil && base.TextOf(row["deleted_at"]) != "" || base.TextOf(row["status"]) == "deleted" {
 		return l, false
 	}
 	for k, v := range row {
 		switch k {
 		case "id", "url", "created_at", "updated_at", "html_url":
 		case "organization_id", "requester_id", "section_id", "category_id":
-			if TextOf(v) != "" {
-				l.Refs = refs(l.Refs, k, TextOf(v))
+			if base.TextOf(v) != "" {
+				l.Refs = refs(l.Refs, k, base.TextOf(v))
 			}
 		case "assignee_id":
-			if TextOf(v) != "" {
-				l.Owner = "u" + TextOf(v)
+			if base.TextOf(v) != "" {
+				l.Owner = "u" + base.TextOf(v)
 			}
 		case "domain_names":
 			l.Fields[k] = zdValue(v)
@@ -555,8 +557,8 @@ func (zendesk) line(object string, row map[string]any) (bundle.Line, bool) {
 				l.Fields["_tags"] = strings.ReplaceAll(tags, " ", ";")
 			}
 		case "group_id":
-			if TextOf(v) != "" {
-				l.Fields["_team"] = "g" + TextOf(v)
+			if base.TextOf(v) != "" {
+				l.Fields["_team"] = "g" + base.TextOf(v)
 			}
 		case "organization_fields", "user_fields":
 			if m, ok := v.(map[string]any); ok {
@@ -569,15 +571,15 @@ func (zendesk) line(object string, row map[string]any) (bundle.Line, bool) {
 		case "custom_fields":
 			for _, f := range zdList(v) {
 				if f["value"] != nil {
-					l.Fields["field_"+TextOf(f["id"])] = zdValue(f["value"])
+					l.Fields["field_"+base.TextOf(f["id"])] = zdValue(f["value"])
 				}
 			}
 		case "satisfaction_rating":
 			if m, ok := v.(map[string]any); ok && (m["score"] == "good" || m["score"] == "bad") {
-				l.Fields["_rating"] = map[string]any{"score": m["score"], "comment": TextOf(m["comment"])}
+				l.Fields["_rating"] = map[string]any{"score": m["score"], "comment": base.TextOf(m["comment"])}
 			}
 		case "ticket_form_id":
-			l.Fields["form"] = TextOf(v)
+			l.Fields["form"] = base.TextOf(v)
 		default:
 			if _, nested := v.(map[string]any); !nested && v != nil {
 				l.Fields[k] = v
@@ -587,7 +589,7 @@ func (zendesk) line(object string, row map[string]any) (bundle.Line, bool) {
 	// Zendesk keeps a person's name whole: here it is a first name and a last, parted at the
 	// first space, a single word being the last name.
 	if object == "users" {
-		first, last, _ := strings.Cut(strings.TrimSpace(TextOf(l.Fields["name"])), " ")
+		first, last, _ := strings.Cut(strings.TrimSpace(base.TextOf(l.Fields["name"])), " ")
 		if last == "" {
 			first, last = "", first
 		}
@@ -611,13 +613,13 @@ func orRaw(r json.RawMessage, or string) json.RawMessage {
 
 // ratings are what customers said when asked how the desk did: each good or bad rating, with
 // its comment, onto its ticket, staged already or in the page about to be.
-func (z zendesk) ratings(ctx context.Context, p *Pulling, start int64, page []bundle.Line) error {
-	return Optional(z.list(ctx, p, fmt.Sprintf("/api/v2/satisfaction_ratings?page[size]=100&start_time=%d", start), "satisfaction_ratings", func(row map[string]any) error {
-		score, ticket := TextOf(row["score"]), TextOf(row["ticket_id"])
+func (z zendesk) ratings(ctx context.Context, p *base.Pulling, start int64, page []bundle.Line) error {
+	return base.Optional(z.list(ctx, p, fmt.Sprintf("/api/v2/satisfaction_ratings?page[size]=100&start_time=%d", start), "satisfaction_ratings", func(row map[string]any) error {
+		score, ticket := base.TextOf(row["score"]), base.TextOf(row["ticket_id"])
 		if score != "good" && score != "bad" {
 			return nil
 		}
-		rating := map[string]any{"score": score, "comment": TextOf(row["comment"]), "at": TextOf(row["updated_at"])}
+		rating := map[string]any{"score": score, "comment": base.TextOf(row["comment"]), "at": base.TextOf(row["updated_at"])}
 		for i := range page {
 			if page[i].ID == ticket {
 				page[i].Fields["_rating"] = rating
@@ -626,10 +628,10 @@ func (z zendesk) ratings(ctx context.Context, p *Pulling, start int64, page []bu
 		}
 		var content string
 		if err := p.Staged.QueryRowContext(ctx, `SELECT content FROM import_row WHERE source_object = 'tickets' AND source_id = ?`, ticket).Scan(&content); err != nil {
-			return Ignore(err, sql.ErrNoRows)
+			return base.Ignore(err, sql.ErrNoRows)
 		}
 		var l bundle.Line
-		if err := Unstage(content, &l); err != nil {
+		if err := base.Unstage(content, &l); err != nil {
 			return err
 		}
 		l.Fields["_rating"] = rating

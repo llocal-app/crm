@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	base "github.com/llocal-app/crm/base/engine"
+
 	"github.com/llocal-app/crm/base/bundle"
 	"github.com/llocal-app/crm/dataexport"
 )
@@ -24,7 +26,7 @@ func under(host string, of ...string) bool {
 }
 
 func (e *Engine) systems() {
-	e.Words(Words{
+	e.Words(base.Words{
 		Objects: map[string]string{
 			"organization": "account", "organisation": "account", "company": "account", "customer": "account", "deal": "opportunity", "ticket": "case",
 			"incident": "case", "person": "contact", "people": "contact", "enduser": "contact", "ticketcomment": "activity", "casecomment": "activity",
@@ -40,7 +42,7 @@ func (e *Engine) systems() {
 		},
 		Own: map[string]map[string]string{"account": {"company": "name", "organization": "name", "employer": "name"}, "case": {"content": "description"}},
 	})
-	e.Vendor(Vendor{Kind: "salesforce", Name: "Salesforce", Pull: salesforce{},
+	e.Vendor(base.Vendor{Kind: "salesforce", Name: "Salesforce", Pull: salesforce{},
 		Host: func(host string) bool { return under(host, "my.salesforce.com") },
 		Limits: func(h http.Header) time.Duration {
 			var used, of float64
@@ -58,7 +60,7 @@ func (e *Engine) systems() {
 			return ""
 		},
 		Second: map[string]bool{"Opportunity.ForecastCategory": true, "Case.Comments": true, "Case.SuppliedCompany": true, "EmailMessage.Incoming": true, "EmailMessage.HtmlBody": true}})
-	e.Vendor(Vendor{Kind: "hubspot", Name: "HubSpot", Pull: hubspot{},
+	e.Vendor(base.Vendor{Kind: "hubspot", Name: "HubSpot", Pull: hubspot{},
 		Host: func(host string) bool { return host == "api.hubapi.com" },
 		Files: func(host string) bool {
 			return under(host, "hubspotusercontent-na1.net", "hubspotusercontent-eu1.net", "hubspotusercontent.com", "hubspotusercontent00.net")
@@ -72,7 +74,7 @@ func (e *Engine) systems() {
 		},
 		Second: map[string]bool{"companies.domain": true, "contacts.company": true, "leads.hs_content_membership_status": true, "quotes.hs_deal_name": true,
 			"notes.hs_timestamp": true, "calls.hs_timestamp": true, "emails.hs_timestamp": true, "meetings.hs_timestamp": true, "emails.hs_email_text": true}})
-	e.Vendor(Vendor{Kind: "zendesk", Name: "Zendesk", Pull: zendesk{},
+	e.Vendor(base.Vendor{Kind: "zendesk", Name: "Zendesk", Pull: zendesk{},
 		Host:  zendeskHost.MatchString,
 		Files: func(host string) bool { return zendeskHost.MatchString(host) || under(host, "zdusercontent.com") },
 		Limits: func(h http.Header) time.Duration {

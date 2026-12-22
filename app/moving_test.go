@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/llocal-app/crm/engine"
+	base "github.com/llocal-app/crm/base/engine"
 )
 
 // move sends a file as Setup's Import page does, in pieces, and does the work it starts.
@@ -652,9 +652,9 @@ func TestALargeMove(t *testing.T) {
 	t0 := time.Now()
 	run := c.get(ana, "POST", "/api/setup/imports", map[string]any{"file_name": "big.zip", "total_bytes": len(raw)})
 	id := run["id"].(float64)
-	for at := 0; at < len(raw); at += engine.ImportPieceMost {
+	for at := 0; at < len(raw); at += base.ImportPieceMost {
 		w := httptest.NewRecorder()
-		r := httptest.NewRequest("PUT", fmt.Sprintf("/api/setup/imports/%.0f/upload?offset=%d", id, at), bytes.NewReader(raw[at:min(at+engine.ImportPieceMost, len(raw))]))
+		r := httptest.NewRequest("PUT", fmt.Sprintf("/api/setup/imports/%.0f/upload?offset=%d", id, at), bytes.NewReader(raw[at:min(at+base.ImportPieceMost, len(raw))]))
 		c.sign(r, ana)
 		c.ServeHTTP(w, r)
 		if w.Code != 200 {

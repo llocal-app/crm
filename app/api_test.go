@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	base "github.com/llocal-app/crm/base/engine"
+
 	"llocal.app/kit"
 	"llocal.app/kit/identity"
 
@@ -40,7 +42,7 @@ func start(t *testing.T) *crm {
 	t.Setenv("LLOCAL_JWKS", string(identity.Keys{"k": pub}.JWKS()))
 	t.Setenv("LLOCAL_DATA", data)
 	t.Setenv("CRM_SEAL_KEY", testKey)
-	engine.Register()
+	base.Register()
 	installed(t, filepath.Join(data, "app.db"))
 	app := kit.New()
 	t.Cleanup(func() { app.DB.Close() })
@@ -49,7 +51,7 @@ func start(t *testing.T) *crm {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		if err := engine.Pinned(context.Background(), e.DB()); err != nil {
+		if err := base.Pinned(context.Background(), e.DB()); err != nil {
 			t.Errorf("a connection was left held to an old snapshot:\n%v", err)
 		}
 	})
@@ -562,7 +564,7 @@ func TestOnlyTheEngineNamesARecordTable(t *testing.T) {
 		switch {
 		case err != nil:
 			return err
-		case d.IsDir() && (path == "engine" || path == "web" || path == "scripts/seed" || strings.HasPrefix(d.Name(), ".")) && path != ".":
+		case d.IsDir() && (path == "engine" || path == "base/engine" || path == "web" || path == "scripts/seed" || strings.HasPrefix(d.Name(), ".")) && path != ".":
 			return filepath.SkipDir
 		case d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go"):
 			return nil

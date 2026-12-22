@@ -24,6 +24,8 @@ import (
 	"testing"
 	"time"
 
+	base "github.com/llocal-app/crm/base/engine"
+
 	"github.com/llocal-app/crm/base/bundle"
 )
 
@@ -86,7 +88,7 @@ func onClock(e *Engine) *time.Time {
 }
 
 // pullAll works a pull until it ends, moving the clock past each wait it is asked for.
-func pullAll(t *testing.T, e *Engine, now *time.Time, id int64) *ImportRun {
+func pullAll(t *testing.T, e *Engine, now *time.Time, id int64) *base.ImportRun {
 	t.Helper()
 	for range 500 {
 		drain(t, e)
@@ -101,7 +103,7 @@ func pullAll(t *testing.T, e *Engine, now *time.Time, id int64) *ImportRun {
 }
 
 // moveAll maps a run as suggested (with the stage values given), loads it and answers its check.
-func moveAll(t *testing.T, e *Engine, now *time.Time, id int64, values map[string]map[string]string) *Check {
+func moveAll(t *testing.T, e *Engine, now *time.Time, id int64, values map[string]map[string]string) *base.Check {
 	t.Helper()
 	plan := must(e.ImportMapping(ctx, ana, id))(t)
 	for i := range plan.Mapping.Objects {
@@ -114,7 +116,7 @@ func moveAll(t *testing.T, e *Engine, now *time.Time, id int64, values map[strin
 	}
 	plan = must(e.SaveImportMapping(ctx, ana, id, plan.Mapping))(t)
 	if plan.Problems > 0 {
-		t.Fatalf("the mapping has %d problems: %s", plan.Problems, FirstProblem(&plan.Mapping))
+		t.Fatalf("the mapping has %d problems: %s", plan.Problems, base.FirstProblem(&plan.Mapping))
 	}
 	must(e.LoadImport(ctx, ana, id, false, false))(t)
 	for range 100 {
@@ -128,7 +130,7 @@ func moveAll(t *testing.T, e *Engine, now *time.Time, id int64, values map[strin
 	return nil
 }
 
-func even(t *testing.T, ch *Check, what string) {
+func even(t *testing.T, ch *base.Check, what string) {
 	t.Helper()
 	if ch.Look != 0 || ch.Differ != 0 {
 		var off []string
@@ -233,7 +235,7 @@ func (o *sfOrg) rows(object, where string) []map[string]string {
 		keep := true
 		for _, c := range strings.Split(where, " AND ") {
 			if after, ok := strings.CutPrefix(c, "SystemModstamp > "); ok {
-				t, _ := time.Parse(Stamp, after)
+				t, _ := time.Parse(base.Stamp, after)
 				at, _ := time.Parse("2006-01-02T15:04:05.000Z", r["SystemModstamp"])
 				keep = keep && at.After(t)
 			}
@@ -427,7 +429,7 @@ func TestSalesforceComesAcrossByItsAPI(t *testing.T) {
 	org := sfFake()
 	f := newFake(t, e, org.serve)
 	org.limited = 1
-	r := must(e.StartPull(ctx, ana, "salesforce", Credentials{Address: f.URL, ClientID: "cid", Secret: "csecret"}))(t)
+	r := must(e.StartPull(ctx, ana, "salesforce", base.Credentials{Address: f.URL, ClientID: "cid", Secret: "csecret"}))(t)
 	if r.Source != "salesforce:00Dfake000000001" || r.Name != "Granite Group" || !r.HasToken {
 		t.Fatalf("the run: %+v", r)
 	}
@@ -530,7 +532,7 @@ func TestSalesforceComesAcrossByItsAPI(t *testing.T) {
 func TestATickCarriesAPullThrough(t *testing.T) {
 	e, _ := pulling(t)
 	f := newFake(t, e, sfFake().serve)
-	r := must(e.StartPull(ctx, ana, "salesforce", Credentials{Address: f.URL, ClientID: "cid", Secret: "csecret"}))(t)
+	r := must(e.StartPull(ctx, ana, "salesforce", base.Credentials{Address: f.URL, ClientID: "cid", Secret: "csecret"}))(t)
 	if _, _, err := e.Tick(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -544,10 +546,10 @@ func TestATickCarriesAPullThrough(t *testing.T) {
 func TestAPullNeverStopsSilently(t *testing.T) {
 	e, _ := pulling(t)
 	f := newFake(t, e, sfFake().serve)
-	r := must(e.StartPull(ctx, ana, "salesforce", Credentials{Address: f.URL, ClientID: "cid", Secret: "csecret"}))(t)
+	r := must(e.StartPull(ctx, ana, "salesforce", base.Credentials{Address: f.URL, ClientID: "cid", Secret: "csecret"}))(t)
 	gone, cancel := context.WithCancel(ctx)
 	cancel()
-	j := &Job{Kind: "import_pull", About: fmt.Sprint(r.ID), Progress: map[string]int64{}}
+	j := &base.Job{Kind: "import_pull", About: fmt.Sprint(r.ID), Progress: map[string]int64{}}
 	if err := e.PullJob(gone, j); err == nil || j.Done {
 		t.Fatalf("a slice that couldn't read its run ended its job: %v", err)
 	}
@@ -640,16 +642,16 @@ func customCame(t *testing.T, e *Engine, run int64, object, field, sum string, r
 	if o == nil || o.Custom != customObject || o.Field(by) == nil || !o.Field(by).Custom {
 		t.Fatalf("%s.%s didn't become a custom object and field here: %q.%q", object, field, to, by)
 	}
-	def := Report{Object: to, Rows: []By{{Field: by}}, Values: []Measure{{Fn: "count"}}}
+	def := base.Report{Object: to, Rows: []base.By{{Field: by}}, Values: []base.Measure{{Fn: "count"}}}
 	if money != "" {
-		def.Values = append(def.Values, Measure{Fn: "sum", Field: money})
+		def.Values = append(def.Values, base.Measure{Fn: "sum", Field: money})
 	}
 	a, err := e.Report(ctx, ana, def)
 	if err != nil || a.Count != records {
 		t.Errorf("a report of %s by %s: %v, %d of %d records", to, by, err, a.Count, records)
 	}
-	_, err = e.SaveFlow(ctx, ana, FlowSpec{Name: "When " + object + " changes", Object: to, Trigger: "changed", Criteria: fmt.Sprintf("NOT(ISBLANK(%s))", o.Field(by).Name),
-		Steps: []Step{{Do: "tell", Owner: true, Message: "It changed."}}})
+	_, err = e.SaveFlow(ctx, ana, base.FlowSpec{Name: "When " + object + " changes", Object: to, Trigger: "changed", Criteria: fmt.Sprintf("NOT(ISBLANK(%s))", o.Field(by).Name),
+		Steps: []base.Step{{Do: "tell", Owner: true, Message: "It changed."}}})
 	if err != nil {
 		t.Errorf("a flow on %s.%s: %v", to, by, err)
 	}

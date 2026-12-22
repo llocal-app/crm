@@ -9,9 +9,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/go-chi/chi/v5"
+	base "github.com/llocal-app/crm/base/engine"
 
-	"github.com/llocal-app/crm/engine"
+	"github.com/go-chi/chi/v5"
 )
 
 // Every answer to a person's AI agent says, as url, the whole address of the page where the
@@ -151,7 +151,7 @@ var hole = regexp.MustCompile(`\{([a-z_.:]+)\}`)
 
 // pageFor is where the person sees what a request to route did, worked out from what it was
 // sent and what it answered: "" when nowhere fits with every value it needs.
-func (a *api) pageFor(r *http.Request, v *engine.Viewer, route string, sent []byte, answer map[string]any) (string, error) {
+func (a *api) pageFor(r *http.Request, v *base.Viewer, route string, sent []byte, answer map[string]any) (string, error) {
 	var in map[string]any
 	json.Unmarshal(sent, &in)
 	for _, p := range seenAt {
@@ -208,7 +208,7 @@ func plain(v any) string {
 
 // told is an answer to an agent with the address of where the person sees it: added as url to
 // an answer that is an object and has none, or the whole answer when there was none.
-func (a *api) told(r *http.Request, v *engine.Viewer, sent []byte, out any) (any, error) {
+func (a *api) told(r *http.Request, v *base.Viewer, sent []byte, out any) (any, error) {
 	raw, err := json.Marshal(out)
 	if err != nil {
 		return nil, err

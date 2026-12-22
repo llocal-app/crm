@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	base "github.com/llocal-app/crm/base/engine"
 )
 
 // Knowledge: articles are records, edited as a draft and published as numbered versions.
@@ -18,10 +20,10 @@ import (
 var slugWords = regexp.MustCompile(`[^a-z0-9]+`)
 
 // articleSteps give a new article an address under /help from its title, unused by another.
-func (e *Engine) articleSteps(ctx context.Context, tx *sql.Tx, ch *Change) error {
-	slug := strings.Trim(slugWords.ReplaceAllString(strings.ToLower(Str(ch.Values["slug"])), "-"), "-")
+func (e *Engine) articleSteps(ctx context.Context, tx *sql.Tx, ch *base.Change) error {
+	slug := strings.Trim(slugWords.ReplaceAllString(strings.ToLower(base.Str(ch.Values["slug"])), "-"), "-")
 	if slug == "" && ch.New {
-		slug = strings.Trim(slugWords.ReplaceAllString(strings.ToLower(Str(ch.Values["title"])), "-"), "-")
+		slug = strings.Trim(slugWords.ReplaceAllString(strings.ToLower(base.Str(ch.Values["title"])), "-"), "-")
 	}
 	if slug == "" {
 		return nil
@@ -42,7 +44,7 @@ func (e *Engine) articleSteps(ctx context.Context, tx *sql.Tx, ch *Change) error
 // edited says of each published article of a page whether its draft differs from what readers
 // see (is_edited), by its words: its title and body against its published version's. Never by
 // when each was written: two moments can be one second.
-func (e *Engine) edited(ctx context.Context, page *Page) error {
+func (e *Engine) edited(ctx context.Context, page *base.Page) error {
 	at := map[int64]map[string]any{}
 	var ids []string
 	for _, r := range page.Records {
@@ -52,48 +54,48 @@ func (e *Engine) edited(ctx context.Context, page *Page) error {
 	if len(ids) == 0 {
 		return nil
 	}
-	return Each(ctx, e.DB(), `SELECT a.id, a.title, coalesce(a.body, ''), av.title, av.body FROM article a JOIN article_version av ON av.id = a.published_version_id
+	return base.Each(ctx, e.DB(), `SELECT a.id, a.title, coalesce(a.body, ''), av.title, av.body FROM article a JOIN article_version av ON av.id = a.published_version_id
 		WHERE a.id IN (`+strings.Join(ids, ",")+`)`, nil, func(rows *sql.Rows) error {
 		var id int64
 		var title, body, seenTitle, seenBody string
 		err := rows.Scan(&id, &title, &body, &seenTitle, &seenBody)
-		at[id]["is_edited"] = title != seenTitle || Sanitize(body) != seenBody
+		at[id]["is_edited"] = title != seenTitle || base.Sanitize(body) != seenBody
 		return err
 	})
 }
 
 // Publish makes an article's draft what readers see: a new numbered version of its title and
 // body, for someone who may change the article.
-func (e *Engine) Publish(ctx context.Context, v *Viewer, id int64) error {
+func (e *Engine) Publish(ctx context.Context, v *base.Viewer, id int64) error {
 	return e.write(ctx, v, func(w *work) error {
 		_, row, err := w.Mine("article", id)
 		if err != nil {
 			return err
 		}
-		if strings.TrimSpace(AnyTag.ReplaceAllString(Str(row["body"]), "")) == "" {
-			return &Error{Status: 400, Fields: []FieldError{{"body", "Write the article before publishing it."}}}
+		if strings.TrimSpace(base.AnyTag.ReplaceAllString(base.Str(row["body"]), "")) == "" {
+			return &base.Error{Status: 400, Fields: []base.FieldError{{Field: "body", Text: "Write the article before publishing it."}}}
 		}
 		var version int64
 		if err := w.Tx.QueryRowContext(w.Ctx, `INSERT INTO article_version (article_id, number, title, body, created_at, created_by)
 			VALUES (?1, (SELECT coalesce(max(number), 0) + 1 FROM article_version WHERE article_id = ?1), ?, ?, ?, ?) RETURNING id`,
-			id, Str(row["title"]), Sanitize(Str(row["body"])), w.Now, w.Me()).Scan(&version); err != nil {
+			id, base.Str(row["title"]), base.Sanitize(base.Str(row["body"])), w.Now, w.Me()).Scan(&version); err != nil {
 			return err
 		}
 		if err := w.Exec(`UPDATE article SET published_version_id = ?, published_at = ? WHERE id = ?`, version, w.Now, id); err != nil {
 			return err
 		}
-		w.Events = append(w.Events, Event{"article", id})
+		w.Events = append(w.Events, base.Event{Object: "article", ID: id})
 		return w.Exec(`UPDATE record SET updated_at = ?, updated_by = ? WHERE id = ?`, w.Now, w.Me(), id)
 	})
 }
 
 // Unpublish takes an article out of readers' sight; its versions are kept.
-func (e *Engine) Unpublish(ctx context.Context, v *Viewer, id int64) error {
+func (e *Engine) Unpublish(ctx context.Context, v *base.Viewer, id int64) error {
 	return e.write(ctx, v, func(w *work) error {
 		if _, _, err := w.Mine("article", id); err != nil {
 			return err
 		}
-		w.Events = append(w.Events, Event{"article", id})
+		w.Events = append(w.Events, base.Event{Object: "article", ID: id})
 		return w.Exec(`UPDATE article SET published_version_id = NULL, published_at = NULL WHERE id = ?`, id)
 	})
 }
@@ -112,13 +114,13 @@ type Version struct {
 
 // ArticleVersions are an article's versions, newest first, for someone who may read it: its
 // title and words blank where those fields are hidden from them.
-func (e *Engine) ArticleVersions(ctx context.Context, v *Viewer, id int64) ([]Version, error) {
+func (e *Engine) ArticleVersions(ctx context.Context, v *base.Viewer, id int64) ([]Version, error) {
 	if _, err := e.Get(ctx, v, "article", id, []string{"id"}); err != nil {
 		return nil, err
 	}
 	seen := e.articleSeen(v)
 	out := []Version{}
-	err := Each(ctx, e.DB(), `SELECT av.id, av.number, av.title, av.body, av.created_at, av.created_by, u.name, a.published_version_id IS av.id FROM article_version av
+	err := base.Each(ctx, e.DB(), `SELECT av.id, av.number, av.title, av.body, av.created_at, av.created_by, u.name, a.published_version_id IS av.id FROM article_version av
 		JOIN article a ON a.id = av.article_id LEFT JOIN _user u ON u.id = av.created_by WHERE av.article_id = ? ORDER BY av.number DESC LIMIT 100`, []any{id}, func(rows *sql.Rows) error {
 		var x Version
 		err := rows.Scan(&x.ID, &x.Number, &x.Title, &x.Body, &x.At, &x.By, &x.ByName, &x.Published)
@@ -130,7 +132,7 @@ func (e *Engine) ArticleVersions(ctx context.Context, v *Viewer, id int64) ([]Ve
 }
 
 // articleSeen blanks what a version says in a field of the article hidden from the viewer.
-func (e *Engine) articleSeen(v *Viewer) func(field, said string) string {
+func (e *Engine) articleSeen(v *base.Viewer) func(field, said string) string {
 	o := e.Catalog().ByName["article"]
 	return func(field, said string) string {
 		if e.Access.Field(v, o.Field(field)) == "hidden" {
@@ -142,9 +144,9 @@ func (e *Engine) articleSeen(v *Viewer) func(field, said string) string {
 
 // SearchArticles are the published articles the viewer may read whose words are found, best
 // first, to insert into a reply.
-func (e *Engine) SearchArticles(ctx context.Context, v *Viewer, words string, limit int) (*Page, error) {
-	return e.List(ctx, v, Query{Object: "article", Words: words, Fields: []string{"title", "slug", "category", "visibility", "published_at"},
-		Filters: []Filter{{"published_at", "not_blank", nil}}, Limit: limit})
+func (e *Engine) SearchArticles(ctx context.Context, v *base.Viewer, words string, limit int) (*base.Page, error) {
+	return e.List(ctx, v, base.Query{Object: "article", Words: words, Fields: []string{"title", "slug", "category", "visibility", "published_at"},
+		Filters: []base.Filter{{Field: "published_at", Op: "not_blank", Value: nil}}, Limit: limit})
 }
 
 // Inserted is an article's published words, as a reply takes them: plain text, and its
@@ -157,7 +159,7 @@ type Inserted struct {
 
 // InsertArticle is a published article the viewer may read, ready to put in a reply: what of
 // it is hidden from them is left out.
-func (e *Engine) InsertArticle(ctx context.Context, v *Viewer, id int64) (*Inserted, error) {
+func (e *Engine) InsertArticle(ctx context.Context, v *base.Viewer, id int64) (*Inserted, error) {
 	if _, err := e.Get(ctx, v, "article", id, []string{"id"}); err != nil {
 		return nil, err
 	}
@@ -166,7 +168,7 @@ func (e *Engine) InsertArticle(ctx context.Context, v *Viewer, id int64) (*Inser
 	err := e.DB().QueryRowContext(ctx, `SELECT av.title, av.body, a.slug, a.visibility FROM article a JOIN article_version av ON av.id = a.published_version_id WHERE a.id = ?`, id).Scan(
 		&out.Title, &body, &slug, &visibility)
 	if err == sql.ErrNoRows {
-		return nil, Refuse(409, "This article isn't published yet.")
+		return nil, base.Refuse(409, "This article isn't published yet.")
 	} else if err != nil {
 		return nil, err
 	}
@@ -182,7 +184,7 @@ var blockEnd = regexp.MustCompile(`(?i)</(p|li|h[1-6]|div|blockquote)>|<br\s*/?>
 
 // plain is rich text as plain text: a line for each block.
 func plain(rich string) string {
-	text := html.UnescapeString(AnyTag.ReplaceAllString(blockEnd.ReplaceAllString(rich, "\n"), ""))
+	text := html.UnescapeString(base.AnyTag.ReplaceAllString(blockEnd.ReplaceAllString(rich, "\n"), ""))
 	var lines []string
 	for _, l := range strings.Split(text, "\n") {
 		if l = strings.TrimSpace(l); l != "" {
@@ -222,7 +224,7 @@ type HelpCategory struct {
 func (e *Engine) published(ctx context.Context, where string, args ...any) ([]HelpArticle, error) {
 	var out []HelpArticle
 	var versions, unread []int64
-	err := Each(ctx, e.DB(), `SELECT av.id, av.title, a.slug, coalesce(a.category, ''), a.published_at FROM article a JOIN record r ON r.id = a.id
+	err := base.Each(ctx, e.DB(), `SELECT av.id, av.title, a.slug, coalesce(a.category, ''), a.published_at FROM article a JOIN record r ON r.id = a.id
 		JOIN article_version av ON av.id = a.published_version_id
 		WHERE a.visibility = 'public' AND r.deleted_at IS NULL`+where+` ORDER BY av.title COLLATE NOCASE LIMIT 2000`, args, func(rows *sql.Rows) error {
 		var x HelpArticle
@@ -237,13 +239,13 @@ func (e *Engine) published(ctx context.Context, where string, args ...any) ([]He
 		return nil
 	})
 	if err == nil && len(unread) > 0 {
-		err = Each(ctx, e.DB(), fmt.Sprintf(`SELECT id, title, body FROM article_version WHERE id IN (%s)`, Ints(unread)), nil, func(rows *sql.Rows) error {
+		err = base.Each(ctx, e.DB(), fmt.Sprintf(`SELECT id, title, body FROM article_version WHERE id IN (%s)`, base.Ints(unread)), nil, func(rows *sql.Rows) error {
 			var version int64
 			var title, body string
 			if err := rows.Scan(&version, &title, &body); err != nil {
 				return err
 			}
-			body = Sanitize(body)
+			body = base.Sanitize(body)
 			words := plain(body)
 			e.read.Store(version, [3]string{body, strings.ToLower(title + " " + words), wholeWords(words, 160)})
 			return nil
@@ -329,7 +331,7 @@ func (e *Engine) HelpSearch(ctx context.Context, words string, limit int) ([]Hel
 func (e *Engine) HelpArticleBySlug(ctx context.Context, slug string) (*HelpArticle, []HelpArticle, error) {
 	found, err := e.published(ctx, " AND a.slug = ?", slug)
 	if err != nil || len(found) == 0 {
-		return nil, nil, CmpErr(err, Refuse(404, "There's no such article."))
+		return nil, nil, base.CmpErr(err, base.Refuse(404, "There's no such article."))
 	}
 	a := found[0]
 	var near []HelpArticle
@@ -351,7 +353,7 @@ func (e *Engine) Helpful(ctx context.Context, slug string, yes bool) error {
 		err := w.Tx.QueryRowContext(w.Ctx, `UPDATE article SET `+column+` = `+column+` + 1 WHERE slug = ? AND visibility = 'public' AND published_version_id IS NOT NULL
 			AND id IN (SELECT id FROM record WHERE deleted_at IS NULL) RETURNING id`, slug).Scan(&id)
 		if err == sql.ErrNoRows {
-			return Refuse(404, "There's no such article.")
+			return base.Refuse(404, "There's no such article.")
 		}
 		return err
 	})

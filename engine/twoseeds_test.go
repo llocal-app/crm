@@ -6,6 +6,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	base "github.com/llocal-app/crm/base/engine"
 )
 
 // The seeds' world in two systems, as a company holds it: Salesforce moved first, then Zendesk,
@@ -15,7 +17,7 @@ import (
 func TestTheSeedsBecomeOne(t *testing.T) {
 	e, now := pulling(t)
 	// What a line comes to is worked out by a step of the sales objects' own, not here: one of the test's stands in.
-	e.Before("opportunity_line_item", func(_ context.Context, _ *sql.Tx, ch *Change) error {
+	e.Before("opportunity_line_item", func(_ context.Context, _ *sql.Tx, ch *base.Change) error {
 		quantity, _ := ch.Values["quantity"].(float64)
 		price, _ := ch.Values["unit_price"].(int64)
 		ch.Values["total"] = int64(max(quantity, 1)) * price
@@ -25,7 +27,7 @@ func TestTheSeedsBecomeOne(t *testing.T) {
 	sf := newFake(t, e, org.serve)
 	seeding(t, seeder(t, "salesforce"), []string{"SF_ADDRESS=" + onPlain(t, sf), "SF_CLIENT_ID=cid", "SF_SECRET=csecret"})
 	org.learn()
-	r := pullAll(t, e, now, must(e.StartPull(ctx, ana, "salesforce", Credentials{Address: sf.URL, ClientID: "cid", Secret: "csecret"}))(t).ID)
+	r := pullAll(t, e, now, must(e.StartPull(ctx, ana, "salesforce", base.Credentials{Address: sf.URL, ClientID: "cid", Secret: "csecret"}))(t).ID)
 	// A mail comes with its words, its date, who it was from and to and which way; an event with
 	// its start and end; and each stage with none here has the nearest one here offered.
 	to, near := map[string]string{}, map[string]string{}
@@ -62,7 +64,7 @@ func TestTheSeedsBecomeOne(t *testing.T) {
 		t.Fatal("nothing waits for Salesforce's other user")
 	}
 	plan := must(e.HandWaiting(ctx, ana, r.ID, "005000000000002", ana.ID))(t)
-	if e.countOf(t, waits) != 0 || !slices.ContainsFunc(plan.Mapping.Users, func(u UserMap) bool { return u.Source == "005000000000002" && u.To == ana.ID }) {
+	if e.countOf(t, waits) != 0 || !slices.ContainsFunc(plan.Mapping.Users, func(u base.UserMap) bool { return u.Source == "005000000000002" && u.To == ana.ID }) {
 		t.Error("the other user's records weren't handed to Ana")
 	}
 	live := func(table string) int64 {
@@ -74,7 +76,7 @@ func TestTheSeedsBecomeOne(t *testing.T) {
 	zf := newFake(t, e, desk.serve)
 	desk.cdn = cdn(t, e).URL
 	seeding(t, seeder(t, "zendesk"), []string{"ZENDESK_ADDRESS=" + onPlain(t, zf), "ZENDESK_CLIENT_ID=crm", "ZENDESK_SECRET=zd-secret"})
-	zr := pullAll(t, e, now, must(e.StartPull(ctx, ana, "zendesk", Credentials{Address: zf.URL, ClientID: "crm", Secret: "zd-secret"}))(t).ID)
+	zr := pullAll(t, e, now, must(e.StartPull(ctx, ana, "zendesk", base.Credentials{Address: zf.URL, ClientID: "crm", Secret: "zd-secret"}))(t).ID)
 	if zr.State != "mapping" {
 		t.Fatalf("the Zendesk pull ended %s: %s", zr.State, zr.Error)
 	}

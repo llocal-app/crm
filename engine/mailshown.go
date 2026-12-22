@@ -8,13 +8,15 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	base "github.com/llocal-app/crm/base/engine"
 )
 
 // mailOf adds to each mail what a thread shows of it: who wrote it and to whom, whether it
 // went, when one waiting goes, its files, whether its thread is its owner's alone, and whether
 // it came through the viewer's own mailbox, which is what lets them make it private or save
 // the whole of it. A meeting gets who came and for how long. Bcc is its writer's to see.
-func (e *Engine) mailOf(ctx context.Context, v *Viewer, items map[int64]map[string]any) error {
+func (e *Engine) mailOf(ctx context.Context, v *base.Viewer, items map[int64]map[string]any) error {
 	var ids []int64
 	for id, one := range items {
 		if one["kind"] == "email" || one["kind"] == "meeting" || one["kind"] == "chat" {
@@ -25,7 +27,7 @@ func (e *Engine) mailOf(ctx context.Context, v *Viewer, items map[int64]map[stri
 		return nil
 	}
 	// A message from Slack: its files, each a name and a link there.
-	if err := Each(ctx, e.DB(), fmt.Sprintf(`SELECT id, attached FROM item WHERE kind = 'chat' AND id IN (%s)`, Ints(ids)), nil, func(rows *sql.Rows) error {
+	if err := base.Each(ctx, e.DB(), fmt.Sprintf(`SELECT id, attached FROM item WHERE kind = 'chat' AND id IN (%s)`, base.Ints(ids)), nil, func(rows *sql.Rows) error {
 		var id int64
 		var attached string
 		err := rows.Scan(&id, &attached)
@@ -39,9 +41,9 @@ func (e *Engine) mailOf(ctx context.Context, v *Viewer, items map[int64]map[stri
 		me = v.ID
 	}
 	mail := map[int64]map[string]any{}
-	if err := Each(ctx, e.DB(), fmt.Sprintf(`SELECT i.id, coalesce(i.delivery, ''), i.has_attachments, c.private_user_id IS NOT NULL, coalesce(m.kind = 'personal' AND m.user_id = ?, 0), coalesce(g.kind, ''),
+	if err := base.Each(ctx, e.DB(), fmt.Sprintf(`SELECT i.id, coalesce(i.delivery, ''), i.has_attachments, c.private_user_id IS NOT NULL, coalesce(m.kind = 'personal' AND m.user_id = ?, 0), coalesce(g.kind, ''),
 		coalesce(o.send_at, ''), coalesce(o.error, ''), coalesce(o.file_ids, '[]'), i.attached FROM item i JOIN conversation c ON c.id = i.conversation_id LEFT JOIN mailbox m ON m.id = i.mailbox_id
-		LEFT JOIN connection n ON n.id = m.connection_id LEFT JOIN integration g ON g.id = n.integration_id LEFT JOIN outbox o ON o.item_id = i.id WHERE i.kind = 'email' AND i.id IN (%s)`, Ints(ids)),
+		LEFT JOIN connection n ON n.id = m.connection_id LEFT JOIN integration g ON g.id = n.integration_id LEFT JOIN outbox o ON o.item_id = i.id WHERE i.kind = 'email' AND i.id IN (%s)`, base.Ints(ids)),
 		[]any{me}, func(rows *sql.Rows) error {
 			var id int64
 			var delivery, system, sendAt, problem, files, arrived string
@@ -73,7 +75,7 @@ func (e *Engine) mailOf(ctx context.Context, v *Viewer, items map[int64]map[stri
 	}
 	if len(files) > 0 {
 		named := map[int64]map[string]any{}
-		if err := Each(ctx, e.DB(), fmt.Sprintf(`SELECT id, name, size FROM file WHERE id IN (%s)`, Ints(files)), nil, func(rows *sql.Rows) error {
+		if err := base.Each(ctx, e.DB(), fmt.Sprintf(`SELECT id, name, size FROM file WHERE id IN (%s)`, base.Ints(files)), nil, func(rows *sql.Rows) error {
 			var id, size int64
 			var name string
 			err := rows.Scan(&id, &name, &size)
@@ -102,9 +104,9 @@ func (e *Engine) mailOf(ctx context.Context, v *Viewer, items map[int64]map[stri
 		may = "1"
 	}
 	known, lead := map[int64]string{}, map[int64]bool{}
-	if err := Each(ctx, e.DB(), fmt.Sprintf(`SELECT pr.id, coalesce(pr.name, ''), pr.object_id = (SELECT id FROM _object WHERE name = 'lead') FROM record pr
+	if err := base.Each(ctx, e.DB(), fmt.Sprintf(`SELECT pr.id, coalesce(pr.name, ''), pr.object_id = (SELECT id FROM _object WHERE name = 'lead') FROM record pr
 		WHERE pr.id IN (SELECT ep.person_id FROM participant p JOIN endpoint ep ON ep.id = p.endpoint_id WHERE p.item_id IN (%s) AND ep.user_id IS NULL)
-		AND pr.deleted_at IS NULL AND (%s) IS 1`, Ints(ids), may), e.Params(c, v), func(rows *sql.Rows) error {
+		AND pr.deleted_at IS NULL AND (%s) IS 1`, base.Ints(ids), may), e.Params(c, v), func(rows *sql.Rows) error {
 		var id int64
 		var name string
 		var isLead bool
@@ -115,8 +117,8 @@ func (e *Engine) mailOf(ctx context.Context, v *Viewer, items map[int64]map[stri
 		return err
 	}
 	guessed := map[int64][]map[string]any{}
-	if err := Each(ctx, e.DB(), fmt.Sprintf(`SELECT p.item_id, p.role, ep.address, coalesce(u.name, ''), coalesce(ep.name, ''), ep.person_id, ep.user_id, p.seconds, i.created_by, p.endpoint_id, coalesce(p.guess_person_id, 0)
-		FROM participant p JOIN item i ON i.id = p.item_id JOIN endpoint ep ON ep.id = p.endpoint_id LEFT JOIN _user u ON u.id = ep.user_id WHERE p.item_id IN (%s) ORDER BY p.item_id, p.endpoint_id`, Ints(ids)), nil, func(rows *sql.Rows) error {
+	if err := base.Each(ctx, e.DB(), fmt.Sprintf(`SELECT p.item_id, p.role, ep.address, coalesce(u.name, ''), coalesce(ep.name, ''), ep.person_id, ep.user_id, p.seconds, i.created_by, p.endpoint_id, coalesce(p.guess_person_id, 0)
+		FROM participant p JOIN item i ON i.id = p.item_id JOIN endpoint ep ON ep.id = p.endpoint_id LEFT JOIN _user u ON u.id = ep.user_id WHERE p.item_id IN (%s) ORDER BY p.item_id, p.endpoint_id`, base.Ints(ids)), nil, func(rows *sql.Rows) error {
 		var id, endpoint, guess int64
 		var role, address, name, given string
 		var person, user, seconds, by sql.NullInt64
@@ -128,7 +130,7 @@ func (e *Engine) mailOf(ctx context.Context, v *Viewer, items map[int64]map[stri
 		}
 		who := map[string]any{"address": address, "name": name}
 		// Anyone may have an address there: Not sales offers no rule for its domain.
-		if _, d, _ := strings.Cut(address, "@"); slices.Contains(FreeMailDomains, d) {
+		if _, d, _ := strings.Cut(address, "@"); slices.Contains(base.FreeMailDomains, d) {
 			who["free"] = true
 		}
 		if user.Valid {
@@ -165,7 +167,7 @@ func (e *Engine) mailOf(ctx context.Context, v *Viewer, items map[int64]map[stri
 	for id := range guessed {
 		ofGuess = append(ofGuess, id)
 	}
-	return Each(ctx, e.DB(), fmt.Sprintf(`SELECT pr.id, coalesce(pr.name, '') FROM record pr WHERE pr.id IN (%s) AND pr.deleted_at IS NULL AND (%s) IS 1`, Ints(ofGuess), may), e.Params(c, v), func(rows *sql.Rows) error {
+	return base.Each(ctx, e.DB(), fmt.Sprintf(`SELECT pr.id, coalesce(pr.name, '') FROM record pr WHERE pr.id IN (%s) AND pr.deleted_at IS NULL AND (%s) IS 1`, base.Ints(ofGuess), may), e.Params(c, v), func(rows *sql.Rows) error {
 		var id int64
 		var name string
 		err := rows.Scan(&id, &name)

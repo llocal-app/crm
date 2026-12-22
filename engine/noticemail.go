@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+
+	base "github.com/llocal-app/crm/base/engine"
 )
 
 var bookingWords = map[string]string{"booked": "A meeting was booked with you", "moved": "A meeting with you was moved", "cancelled": "A meeting with you was cancelled"}
@@ -14,15 +16,17 @@ func (e *Engine) noticeMail() {
 	e.Notices(map[string]string{"task_due": "A task is due", "sla_warning": "A promise runs out soon", "sla_breach": "A promise was broken",
 		"mail_asked": "Someone asks for the CRM's mail to be set up", "booking": "A meeting was booked with you"})
 	e.Untold("booking")
-	e.Noticed((*work).mailNotice)
+	e.Noticed(func(w *base.Work, id, user int64, kind string, record any) error {
+		return e.with(w).mailNotice(id, user, kind, record)
+	})
 }
 
 // mailNotice puts a notice in the outbox for a colleague who chose mail (or both) for its kind.
 func (w *work) mailNotice(id, user int64, kind string, record any) error {
 	var email, choice string
 	if err := w.Tx.QueryRowContext(w.Ctx, `SELECT u.email, coalesce((SELECT s.notify->>? FROM user_setting s WHERE s.user_id = u.id), '') FROM _user u WHERE u.id = ? AND u.gone_at IS NULL`,
-		kind, user).Scan(&email, &choice); err != nil || choice != "mail" && choice != "both" && !(kind == "mail_asked" && choice == "") || !EmailForm.MatchString(email) {
-		return Ignore(err, sql.ErrNoRows)
+		kind, user).Scan(&email, &choice); err != nil || choice != "mail" && choice != "both" && !(kind == "mail_asked" && choice == "") || !base.EmailForm.MatchString(email) {
+		return base.Ignore(err, sql.ErrNoRows)
 	}
 	words := w.e.NoticeWords(kind)
 	if kind == "booking" {
@@ -40,7 +44,7 @@ func (w *work) mailNotice(id, user int64, kind string, record any) error {
 	if record != nil {
 		var name, object string
 		if err := w.Tx.QueryRowContext(w.Ctx, `SELECT r.name, o.name FROM record r JOIN _object o ON o.id = r.object_id WHERE r.id = ?`, record).Scan(&name, &object); err != nil {
-			return Ignore(err, sql.ErrNoRows)
+			return base.Ignore(err, sql.ErrNoRows)
 		}
 		subject += ": " + name
 		body = fmt.Sprintf("%s: %s\n\nOpen it: %s/o/%s/%v", words, name, strings.TrimSuffix(w.e.URL, "/"), object, record)

@@ -13,12 +13,13 @@ import (
 	"sync"
 	"time"
 
+	base "github.com/llocal-app/crm/base/engine"
+
 	"github.com/go-chi/chi/v5"
 	"llocal.app/kit"
 	"llocal.app/kit/identity"
 
 	"github.com/llocal-app/crm/base/i18n"
-	"github.com/llocal-app/crm/engine"
 )
 
 // Outside systems, both ways, for whatever a company wires the CRM to: the addresses its
@@ -120,15 +121,15 @@ func (o *outside) secret(r *http.Request, id int64, field, secret, page string) 
 func integrationRoutes(app *kit.App, a *api) {
 	o := &outside{a: a, count: map[string]*window{}, shown: map[string]stashed{}}
 	a.outside = o
-	setup := func(do func(*engine.Viewer, *http.Request) (any, error)) http.HandlerFunc { return a.as(do) }
+	setup := func(do func(*base.Viewer, *http.Request) (any, error)) http.HandlerFunc { return a.as(do) }
 
-	app.Get("/api/setup/webhooks/{id}/deliveries", setup(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Get("/api/setup/webhooks/{id}/deliveries", setup(func(v *base.Viewer, r *http.Request) (any, error) {
 		return a.e.Deliveries(r.Context(), v, id(r), query(r, "before"), int(query(r, "limit")))
 	}))
-	app.Post("/api/setup/webhooks/{id}/start", setup(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Post("/api/setup/webhooks/{id}/start", setup(func(v *base.Viewer, r *http.Request) (any, error) {
 		return nil, a.e.StartWebhook(r.Context(), v, id(r))
 	}))
-	app.Post("/api/setup/webhooks/{id}/changes", setup(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Post("/api/setup/webhooks/{id}/changes", setup(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in struct {
 			Objects []string `json:"objects"`
 		}
@@ -138,13 +139,13 @@ func integrationRoutes(app *kit.App, a *api) {
 		flows, err := a.e.SendChanges(r.Context(), v, id(r), in.Objects)
 		return map[string]any{"flows": flows}, err
 	}))
-	app.Post("/api/setup/deliveries/{id}/resend", setup(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Post("/api/setup/deliveries/{id}/resend", setup(func(v *base.Viewer, r *http.Request) (any, error) {
 		return nil, a.e.ResendDelivery(r.Context(), v, id(r))
 	}))
 
-	app.Get("/api/setup/inbound", setup(func(v *engine.Viewer, r *http.Request) (any, error) { return a.e.Inbounds(r.Context(), v) }))
-	app.Post("/api/setup/inbound", setup(func(v *engine.Viewer, r *http.Request) (any, error) {
-		var in engine.InboundSpec
+	app.Get("/api/setup/inbound", setup(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.Inbounds(r.Context(), v) }))
+	app.Post("/api/setup/inbound", setup(func(v *base.Viewer, r *http.Request) (any, error) {
+		var in base.InboundSpec
 		if err := sent(r, &in); err != nil {
 			return nil, err
 		}
@@ -155,8 +156,8 @@ func integrationRoutes(app *kit.App, a *api) {
 		}
 		return o.secret(r, made, "address", address, "/setup/api/in"), nil
 	}))
-	app.Put("/api/setup/inbound/{id}", setup(func(v *engine.Viewer, r *http.Request) (any, error) {
-		var in engine.InboundSpec
+	app.Put("/api/setup/inbound/{id}", setup(func(v *base.Viewer, r *http.Request) (any, error) {
+		var in base.InboundSpec
 		if err := sent(r, &in); err != nil {
 			return nil, err
 		}
@@ -164,22 +165,22 @@ func integrationRoutes(app *kit.App, a *api) {
 		_, _, err := a.e.SaveInbound(r.Context(), v, in)
 		return map[string]int64{"id": in.ID}, err
 	}))
-	app.Delete("/api/setup/inbound/{id}", setup(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Delete("/api/setup/inbound/{id}", setup(func(v *base.Viewer, r *http.Request) (any, error) {
 		return nil, a.e.RemoveInbound(r.Context(), v, id(r))
 	}))
-	app.Post("/api/setup/inbound/{id}/address", setup(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Post("/api/setup/inbound/{id}/address", setup(func(v *base.Viewer, r *http.Request) (any, error) {
 		address, err := a.e.NewInboundAddress(r.Context(), v, id(r))
 		if err != nil {
 			return nil, err
 		}
 		return o.secret(r, id(r), "address", address, "/setup/api/in"), nil
 	}))
-	app.Get("/api/setup/inbound/{id}/log", setup(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Get("/api/setup/inbound/{id}/log", setup(func(v *base.Viewer, r *http.Request) (any, error) {
 		return a.e.InboundLog(r.Context(), v, id(r), query(r, "before"), int(query(r, "limit")))
 	}))
-	app.Post("/api/setup/inbound/try", setup(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Post("/api/setup/inbound/try", setup(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in struct {
-			engine.InboundSpec
+			base.InboundSpec
 			Sample json.RawMessage `json:"sample"`
 		}
 		if err := sent(r, &in); err != nil {
@@ -188,8 +189,8 @@ func integrationRoutes(app *kit.App, a *api) {
 		return a.e.TryInbound(r.Context(), v, in.InboundSpec, in.Sample)
 	}))
 
-	app.Get("/api/setup/keys", setup(func(v *engine.Viewer, r *http.Request) (any, error) { return a.e.Keys(r.Context(), v) }))
-	app.Post("/api/setup/keys", setup(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Get("/api/setup/keys", setup(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.Keys(r.Context(), v) }))
+	app.Post("/api/setup/keys", setup(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in struct {
 			Name string `json:"name"`
 			Role string `json:"role"`
@@ -205,11 +206,11 @@ func integrationRoutes(app *kit.App, a *api) {
 		out["api"] = a.e.Address("/api/v1")
 		return out, nil
 	}))
-	app.Delete("/api/setup/keys/{id}", setup(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Delete("/api/setup/keys/{id}", setup(func(v *base.Viewer, r *http.Request) (any, error) {
 		return nil, a.e.RevokeKey(r.Context(), v, id(r))
 	}))
 	// A secret an agent made, shown once to its person at the screen its answer's url opened.
-	app.Post("/api/setup/shown/{code}", setup(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Post("/api/setup/shown/{code}", setup(func(v *base.Viewer, r *http.Request) (any, error) {
 		if err := engineAdmin(v); err != nil || fromAgent(r) {
 			return nil, cmpErr(err, refusing(http.StatusForbidden, i18n.T("shown.screen", "A secret is shown at a screen, never to an agent.")))
 		}
@@ -223,7 +224,7 @@ func integrationRoutes(app *kit.App, a *api) {
 		return map[string]string{"secret": s.secret, "api": a.e.Address("/api/v1")}, nil
 	}))
 
-	app.Post("/api/records/{object}/upsert", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Post("/api/records/{object}/upsert", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in struct {
 			Key    string         `json:"key"`
 			Values map[string]any `json:"values"`
@@ -256,7 +257,7 @@ func integrationRoutes(app *kit.App, a *api) {
 			return
 		}
 		took, err := a.e.Receive(r.Context(), token, r.Header.Get("Content-Type"), r.Header.Get, body)
-		var refusal *engine.Error
+		var refusal *base.Error
 		switch {
 		case errors.As(err, &refusal):
 			http.Error(w, refusal.Error(), refusal.Status)
@@ -279,7 +280,7 @@ func integrationRoutes(app *kit.App, a *api) {
 			return
 		}
 		v, keyID, err := a.e.Holder(r.Context(), strings.TrimSpace(key))
-		var refusal *engine.Error
+		var refusal *base.Error
 		switch {
 		case errors.As(err, &refusal):
 			w.Header().Set("WWW-Authenticate", `Bearer realm="crm", error="invalid_token"`)
@@ -342,7 +343,7 @@ func query(r *http.Request, name string) int64 {
 
 func seconds(d time.Duration) string { return strconv.Itoa(int(d.Seconds()) + 1) }
 
-func engineAdmin(v *engine.Viewer) error {
+func engineAdmin(v *base.Viewer) error {
 	if v == nil || !v.Admin {
 		return refusing(http.StatusForbidden, i18n.T("shown.admin", "Only an Admin sees a secret Setup made."))
 	}

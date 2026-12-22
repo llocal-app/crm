@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	base "github.com/llocal-app/crm/base/engine"
+
 	"github.com/llocal-app/crm/base/i18n"
 )
 
@@ -65,7 +67,7 @@ type capturer struct {
 // capturing is what a person's capture is judged by now.
 func (e *Engine) capturing(ctx context.Context, user int64) (*capturer, error) {
 	k := &capturer{own: map[string]bool{}, ours: map[string]bool{}, yours: map[string]bool{}, roles: map[string]bool{}, user: user}
-	if err := Each(ctx, e.DB(), `SELECT domain, 1, '', 0, 0 FROM company_domain UNION ALL SELECT lower(email), 0, name, id, 0 FROM _user WHERE email <> ''
+	if err := base.Each(ctx, e.DB(), `SELECT domain, 1, '', 0, 0 FROM company_domain UNION ALL SELECT lower(email), 0, name, id, 0 FROM _user WHERE email <> ''
 		UNION ALL SELECT address, 0, '', user_id, 1 FROM user_address`, nil, func(rows *sql.Rows) error {
 		var a, name string
 		var domain, other bool
@@ -76,18 +78,18 @@ func (e *Engine) capturing(ctx context.Context, user int64) (*capturer, error) {
 			k.own[a] = true
 		default:
 			k.ours[a], k.yours[a] = true, id == user
-			if _, d, _ := strings.Cut(a, "@"); !other && NormalDomain(d) != "" {
+			if _, d, _ := strings.Cut(a, "@"); !other && base.NormalDomain(d) != "" {
 				k.own[d] = true
 			}
 			if id == user && !other {
-				k.name = NormalName(name, false)
+				k.name = base.NormalName(name, false)
 			}
 		}
 		return err
 	}); err != nil {
 		return nil, err
 	}
-	if err := Each(ctx, e.DB(), `SELECT pattern FROM capture_rule WHERE user_id IS NULL OR user_id = ?`, []any{user}, func(rows *sql.Rows) error {
+	if err := base.Each(ctx, e.DB(), `SELECT pattern FROM capture_rule WHERE user_id IS NULL OR user_id = ?`, []any{user}, func(rows *sql.Rows) error {
 		var p string
 		err := rows.Scan(&p)
 		k.never = append(k.never, p)
@@ -125,11 +127,11 @@ func (k *capturer) shut(a string) bool {
 // self says an address anyone could have is the person's own, by its name or the name it came with.
 func (k *capturer) self(a, name string) bool {
 	local, d, _ := strings.Cut(a, "@")
-	if k.name == "" || !slices.Contains(FreeMailDomains, d) {
+	if k.name == "" || !slices.Contains(base.FreeMailDomains, d) {
 		return false
 	}
 	joined := strings.ReplaceAll(k.name, " ", "")
-	return name != "" && NormalName(name, false) == k.name || strings.ReplaceAll(NormalName(local, false), " ", "") == joined
+	return name != "" && base.NormalName(name, false) == k.name || strings.ReplaceAll(base.NormalName(local, false), " ", "") == joined
 }
 
 // noisy says an address is no person's, or a role of the company's that is not sales.
@@ -217,8 +219,8 @@ type CaptureRules struct {
 }
 
 // Rules is the company's capture rules. For an Admin.
-func (e *Engine) Rules(ctx context.Context, v *Viewer) (*CaptureRules, error) {
-	if err := OnlyAdmin(v); err != nil {
+func (e *Engine) Rules(ctx context.Context, v *base.Viewer) (*CaptureRules, error) {
+	if err := base.OnlyAdmin(v); err != nil {
 		return nil, err
 	}
 	out := &CaptureRules{Domains: []string{}, Never: []string{}, Roles: []string{}, Offered: offeredRoles}
@@ -227,7 +229,7 @@ func (e *Engine) Rules(ctx context.Context, v *Viewer) (*CaptureRules, error) {
 		return nil, err
 	}
 	json.Unmarshal([]byte(roles), &out.Roles)
-	if err := Each(ctx, e.DB(), `SELECT domain, 'd' FROM company_domain UNION ALL SELECT pattern, 'n' FROM capture_rule WHERE user_id IS NULL ORDER BY 2, 1`, nil, func(rows *sql.Rows) error {
+	if err := base.Each(ctx, e.DB(), `SELECT domain, 'd' FROM company_domain UNION ALL SELECT pattern, 'n' FROM capture_rule WHERE user_id IS NULL ORDER BY 2, 1`, nil, func(rows *sql.Rows) error {
 		var s, kind string
 		err := rows.Scan(&s, &kind)
 		if kind == "d" {
@@ -244,8 +246,8 @@ func (e *Engine) Rules(ctx context.Context, v *Viewer) (*CaptureRules, error) {
 
 // SetRules changes the company's capture rules, each list whole. What is kept already stays
 // until an Admin removes what the rules now leave out. For an Admin.
-func (e *Engine) SetRules(ctx context.Context, v *Viewer, r CaptureRules) (*CaptureRules, error) {
-	if err := OnlyAdmin(v); err != nil {
+func (e *Engine) SetRules(ctx context.Context, v *base.Viewer, r CaptureRules) (*CaptureRules, error) {
+	if err := base.OnlyAdmin(v); err != nil {
 		return nil, err
 	}
 	domains := []string{}
@@ -254,9 +256,9 @@ func (e *Engine) SetRules(ctx context.Context, v *Viewer, r CaptureRules) (*Capt
 		switch {
 		case d == "":
 		case !domainForm.MatchString(d):
-			return nil, RefusingOn("domains", i18n.T("capture.not_domain", "{domain} isn’t a domain, like northwind.com.", "domain", d))
-		case slices.Contains(FreeMailDomains, d):
-			return nil, RefusingOn("domains", i18n.T("capture.free_domain", "Anyone can have an address at {domain}, so it isn’t the company’s own.", "domain", d))
+			return nil, base.RefusingOn("domains", i18n.T("capture.not_domain", "{domain} isn’t a domain, like northwind.com.", "domain", d))
+		case slices.Contains(base.FreeMailDomains, d):
+			return nil, base.RefusingOn("domains", i18n.T("capture.free_domain", "Anyone can have an address at {domain}, so it isn’t the company’s own.", "domain", d))
 		case !slices.Contains(domains, d):
 			domains = append(domains, d)
 		}
@@ -269,7 +271,7 @@ func (e *Engine) SetRules(ctx context.Context, v *Viewer, r CaptureRules) (*Capt
 	for _, role := range r.Roles {
 		if role = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(role)), "@"); role != "" && !slices.Contains(roles, role) {
 			if strings.ContainsAny(role, "@ ") || len(role) > 64 {
-				return nil, RefusingOn("roles", i18n.T("capture.not_role", "{role} isn’t the part of an address before the @, like jobs.", "role", role))
+				return nil, base.RefusingOn("roles", i18n.T("capture.not_role", "{role} isn’t the part of an address before the @, like jobs.", "role", role))
 			}
 			roles = append(roles, role)
 		}
@@ -295,7 +297,7 @@ func (e *Engine) SetRules(ctx context.Context, v *Viewer, r CaptureRules) (*Capt
 		if err := w.Exec(`UPDATE company SET capture_roles = ?, updated_at = ?, updated_by = ?`, string(rolesJSON), w.Now, w.Me()); err != nil {
 			return err
 		}
-		w.Events = append(w.Events, Event{"connection", 0})
+		w.Events = append(w.Events, base.Event{Object: "connection", ID: 0})
 		return w.Audit("capture", "changed", "capture rules", map[string]any{"was": map[string]any{"domains": was.Domains, "never": was.Never, "roles": was.Roles},
 			"now": map[string]any{"domains": domains, "never": never, "roles": roles}})
 	}); err != nil {
@@ -306,7 +308,7 @@ func (e *Engine) SetRules(ctx context.Context, v *Viewer, r CaptureRules) (*Capt
 
 // patterns are never rules as typed, each an address or *@domain: "@acme.com" and "acme.com"
 // are taken as *@acme.com.
-func patterns(typed []string, field string) ([]string, *Error) {
+func patterns(typed []string, field string) ([]string, *base.Error) {
 	out := []string{}
 	for _, p := range typed {
 		p = strings.ToLower(strings.TrimSpace(p))
@@ -316,8 +318,8 @@ func patterns(typed []string, field string) ([]string, *Error) {
 		if !strings.Contains(p, "@") || strings.HasPrefix(p, "@") {
 			p = "*@" + strings.TrimPrefix(p, "@")
 		}
-		if d, ok := strings.CutPrefix(p, "*@"); ok && !domainForm.MatchString(d) || !ok && !EmailForm.MatchString(p) {
-			return nil, RefusingOn(field, i18n.T("capture.not_pattern", "{pattern} is neither an address nor a domain.", "pattern", p))
+		if d, ok := strings.CutPrefix(p, "*@"); ok && !domainForm.MatchString(d) || !ok && !base.EmailForm.MatchString(p) {
+			return nil, base.RefusingOn(field, i18n.T("capture.not_pattern", "{pattern} is neither an address nor a domain.", "pattern", p))
 		}
 		if !slices.Contains(out, p) {
 			out = append(out, p)
@@ -349,12 +351,12 @@ type MyCapture struct {
 }
 
 // MyRules is the person's own capture rules.
-func (e *Engine) MyRules(ctx context.Context, v *Viewer) (*MyCapture, error) {
+func (e *Engine) MyRules(ctx context.Context, v *base.Viewer) (*MyCapture, error) {
 	if v == nil || v.ID == 0 {
-		return nil, Refusing(403, i18n.T("capture.sign_in", "Sign in to see what is captured."))
+		return nil, base.Refusing(403, i18n.T("capture.sign_in", "Sign in to see what is captured."))
 	}
 	out := &MyCapture{Addresses: []string{}, Never: []string{}, Company: []string{}}
-	return out, Each(ctx, e.DB(), `SELECT address, 'a' FROM user_address WHERE user_id = ?1 UNION ALL SELECT pattern, CASE WHEN user_id IS NULL THEN 'c' ELSE 'n' END FROM capture_rule
+	return out, base.Each(ctx, e.DB(), `SELECT address, 'a' FROM user_address WHERE user_id = ?1 UNION ALL SELECT pattern, CASE WHEN user_id IS NULL THEN 'c' ELSE 'n' END FROM capture_rule
 		WHERE user_id IS NULL OR user_id = ?1 ORDER BY 2, 1`, []any{v.ID}, func(rows *sql.Rows) error {
 		var s, kind string
 		err := rows.Scan(&s, &kind)
@@ -371,9 +373,9 @@ func (e *Engine) MyRules(ctx context.Context, v *Viewer) (*MyCapture, error) {
 }
 
 // SetMyRules changes the person's own capture rules, each list whole.
-func (e *Engine) SetMyRules(ctx context.Context, v *Viewer, r MyCapture) (*MyCapture, error) {
+func (e *Engine) SetMyRules(ctx context.Context, v *base.Viewer, r MyCapture) (*MyCapture, error) {
 	if v == nil || v.ID == 0 {
-		return nil, Refusing(403, i18n.T("capture.sign_in_change", "Sign in to change what is captured."))
+		return nil, base.Refusing(403, i18n.T("capture.sign_in_change", "Sign in to change what is captured."))
 	}
 	never, bad := patterns(r.Never, "never")
 	if bad != nil {
@@ -384,12 +386,12 @@ func (e *Engine) SetMyRules(ctx context.Context, v *Viewer, r MyCapture) (*MyCap
 		a = strings.ToLower(strings.TrimSpace(a))
 		switch {
 		case a == "":
-		case !EmailForm.MatchString(a):
-			return nil, RefusingOn("addresses", i18n.T("capture.not_address", "{address} isn’t an email address.", "address", a))
+		case !base.EmailForm.MatchString(a):
+			return nil, base.RefusingOn("addresses", i18n.T("capture.not_address", "{address} isn’t an email address.", "address", a))
 		case e.Exists(ctx, e.DB(), `SELECT 1 FROM user_address WHERE address = ? AND user_id <> ? UNION ALL SELECT 1 FROM _user WHERE lower(email) = ?1 AND id <> ?2`, a, v.ID) == nil:
-			return nil, RefusingOn("addresses", i18n.T("capture.colleagues", "{address} is a colleague’s.", "address", a))
+			return nil, base.RefusingOn("addresses", i18n.T("capture.colleagues", "{address} is a colleague’s.", "address", a))
 		case e.Exists(ctx, e.DB(), `SELECT 1 FROM person p JOIN record r ON r.id = p.id WHERE p.email = ? AND r.deleted_at IS NULL`, a) == nil:
-			return nil, RefusingOn("addresses", i18n.T("capture.a_persons", "{address} is a lead’s or a contact’s, so it can’t be yours.", "address", a))
+			return nil, base.RefusingOn("addresses", i18n.T("capture.a_persons", "{address} is a lead’s or a contact’s, so it can’t be yours.", "address", a))
 		case !slices.Contains(addresses, a):
 			addresses = append(addresses, a)
 		}
@@ -404,7 +406,7 @@ func (e *Engine) SetMyRules(ctx context.Context, v *Viewer, r MyCapture) (*MyCap
 				return err
 			}
 		}
-		w.Events = append(w.Events, Event{"connection", 0})
+		w.Events = append(w.Events, base.Event{Object: "connection", ID: 0})
 		return w.rules(v.ID, never)
 	}); err != nil {
 		return nil, err
@@ -450,12 +452,12 @@ type Outside struct {
 
 // Unfiled is the person's From outside list: everything captured for them that is on no record,
 // newest first, and the Zoom meetings they are asked about.
-func (e *Engine) Unfiled(ctx context.Context, v *Viewer) (*Outside, error) {
+func (e *Engine) Unfiled(ctx context.Context, v *base.Viewer) (*Outside, error) {
 	if v == nil || v.ID == 0 {
-		return nil, Refusing(403, i18n.T("capture.sign_in_list", "Sign in to see what came from outside."))
+		return nil, base.Refusing(403, i18n.T("capture.sign_in_list", "Sign in to see what came from outside."))
 	}
 	out := &Outside{Items: []Unfiled{}, Asks: []ZoomAsk{}}
-	if err := Each(ctx, e.DB(), `SELECT 'thread', c.id, i.id, c.subject, coalesce(ep.address, ''), coalesce(ep.name, ''), substr(i.body, 1, 300), i.occurred_at, c.item_count, c.held_until, c.kind = 'meeting', c.kind = 'chat'
+	if err := base.Each(ctx, e.DB(), `SELECT 'thread', c.id, i.id, c.subject, coalesce(ep.address, ''), coalesce(ep.name, ''), substr(i.body, 1, 300), i.occurred_at, c.item_count, c.held_until, c.kind = 'meeting', c.kind = 'chat'
 		FROM conversation c JOIN item i ON i.id = (SELECT max(id) FROM item WHERE conversation_id = c.id)
 		LEFT JOIN endpoint ep ON ep.id = (SELECT p.endpoint_id FROM item x JOIN participant p ON p.item_id = x.id JOIN endpoint e ON e.id = p.endpoint_id WHERE x.conversation_id = c.id
 			AND e.user_id IS NULL AND e.address NOT IN (SELECT address FROM mailbox) AND e.address NOT IN (SELECT lower(email) FROM _user) AND NOT EXISTS (SELECT 1 FROM company_domain WHERE domain = e.domain)
@@ -470,13 +472,13 @@ func (e *Engine) Unfiled(ctx context.Context, v *Viewer) (*Outside, error) {
 		var u Unfiled
 		err := rows.Scan(&u.Kind, &u.ID, &u.Item, &u.Subject, &u.Address, &u.Name, &u.Said, &u.At, &u.Count, &u.Until, &u.Meeting, &u.Chat)
 		_, d, _ := strings.Cut(u.Address, "@")
-		u.Free = slices.Contains(FreeMailDomains, d)
+		u.Free = slices.Contains(base.FreeMailDomains, d)
 		out.Items = append(out.Items, u)
 		return err
 	}); err != nil {
 		return nil, err
 	}
-	return out, Each(ctx, e.DB(), `SELECT id, topic, start_at, minutes, guests, asked_at FROM zoom_ask WHERE user_id = ? ORDER BY start_at DESC`, []any{v.ID}, func(rows *sql.Rows) error {
+	return out, base.Each(ctx, e.DB(), `SELECT id, topic, start_at, minutes, guests, asked_at FROM zoom_ask WHERE user_id = ? ORDER BY start_at DESC`, []any{v.ID}, func(rows *sql.Rows) error {
 		var a ZoomAsk
 		var guests, asked string
 		err := rows.Scan(&a.ID, &a.Topic, &a.At, &a.Minutes, &guests, &asked)
@@ -488,7 +490,7 @@ func (e *Engine) Unfiled(ctx context.Context, v *Viewer) (*Outside, error) {
 		for _, c := range came {
 			a.Guests = append(a.Guests, c.Name)
 		}
-		a.Until = instant(asked).Add(heldFor).UTC().Format(Stamp)
+		a.Until = instant(asked).Add(heldFor).UTC().Format(base.Stamp)
 		out.Asks = append(out.Asks, a)
 		return err
 	})
@@ -512,9 +514,9 @@ type Decided struct {
 
 // DecideUnfiled files one thing on the person's From outside list to a record they may read, makes a
 // lead of who it is with, or deletes it for good as not sales, so no sync brings it back.
-func (e *Engine) DecideUnfiled(ctx context.Context, v *Viewer, d Decision) (*Decided, error) {
+func (e *Engine) DecideUnfiled(ctx context.Context, v *base.Viewer, d Decision) (*Decided, error) {
 	if v == nil || v.ID == 0 {
-		return nil, Refusing(403, i18n.T("capture.sign_in_file", "Sign in to file what came from outside."))
+		return nil, base.Refusing(403, i18n.T("capture.sign_in_file", "Sign in to file what came from outside."))
 	}
 	list, err := e.Unfiled(ctx, v)
 	if err != nil {
@@ -522,7 +524,7 @@ func (e *Engine) DecideUnfiled(ctx context.Context, v *Viewer, d Decision) (*Dec
 	}
 	at := slices.IndexFunc(list.Items, func(u Unfiled) bool { return u.Kind == d.Kind && u.ID == d.ID })
 	if at < 0 {
-		return nil, Refusing(404, i18n.T("capture.not_listed", "That isn’t on your From outside list: it was filed or removed already."))
+		return nil, base.Refusing(404, i18n.T("capture.not_listed", "That isn’t on your From outside list: it was filed or removed already."))
 	}
 	u := list.Items[at]
 	out := &Decided{}
@@ -531,18 +533,18 @@ func (e *Engine) DecideUnfiled(ctx context.Context, v *Viewer, d Decision) (*Dec
 	case "file":
 		object := e.objectOf(ctx, d.Record)
 		if _, err := e.Get(ctx, v, object, d.Record, []string{"id"}); err != nil {
-			return nil, RefusingOn("record_id", i18n.T("capture.file_where", "File it to a record you can open."))
+			return nil, base.RefusingOn("record_id", i18n.T("capture.file_where", "File it to a record you can open."))
 		}
 		out.Record, out.Object = d.Record, object
 	case "lead":
-		if !EmailForm.MatchString(u.Address) {
-			return nil, Refusing(400, i18n.T("capture.no_lead", "Nobody outside is on it with an address to make a lead of."))
+		if !base.EmailForm.MatchString(u.Address) {
+			return nil, base.Refusing(400, i18n.T("capture.no_lead", "Nobody outside is on it with an address to make a lead of."))
 		}
 		first, last, _ := strings.Cut(strings.TrimSpace(u.Name), " ")
 		if last == "" {
 			first, last = "", cmp.Or(first, strings.SplitN(u.Address, "@", 2)[0])
 		}
-		lead = map[string]any{"email": u.Address, "first_name": Nullable(cut(first, 80)), "last_name": cut(last, 80)}
+		lead = map[string]any{"email": u.Address, "first_name": base.Nullable(cut(first, 80)), "last_name": cut(last, 80)}
 		if _, domain, _ := strings.Cut(u.Address, "@"); !u.Free {
 			name, _, _ := strings.Cut(domain, ".")
 			lead["company"], lead["website"] = strings.ToUpper(name[:1])+name[1:], domain
@@ -550,17 +552,17 @@ func (e *Engine) DecideUnfiled(ctx context.Context, v *Viewer, d Decision) (*Dec
 		out.Object = "lead"
 	case "not_sales":
 		if d.Never != "" && d.Never != "address" && d.Never != "domain" || d.Never == "domain" && u.Free {
-			return nil, RefusingOn("never", i18n.T("capture.never_which", "Never capture its address, or its domain when it isn’t free mail."))
+			return nil, base.RefusingOn("never", i18n.T("capture.never_which", "Never capture its address, or its domain when it isn’t free mail."))
 		}
 	default:
-		return nil, RefusingOn("act", i18n.T("capture.act", "File it to a record, make a lead, or say it isn’t sales."))
+		return nil, base.RefusingOn("act", i18n.T("capture.act", "File it to a record, make a lead, or say it isn’t sales."))
 	}
 	var shared sql.NullString
 	if err := e.DB().QueryRowContext(ctx, `SELECT personal_mail FROM company`).Scan(&shared); err != nil {
 		return nil, err
 	}
 	err = e.write(ctx, v, func(w *work) error {
-		w.Events = append(w.Events, Event{"unfiled", v.ID}, Event{"activity", u.Item})
+		w.Events = append(w.Events, base.Event{Object: "unfiled", ID: v.ID}, base.Event{Object: "activity", ID: u.Item})
 		if lead != nil {
 			var err error
 			if out.Record, err = w.Create("lead", lead); err != nil {
@@ -655,7 +657,7 @@ func (w *work) unsales(kind string, id int64) error {
 // and the addresses that were on nothing else.
 func (w *work) forget(items string) error {
 	var ends []int64
-	if err := Each(w.Ctx, w.Tx, `SELECT DISTINCT endpoint_id FROM participant WHERE item_id IN (`+items+`)`, nil, func(rows *sql.Rows) error {
+	if err := base.Each(w.Ctx, w.Tx, `SELECT DISTINCT endpoint_id FROM participant WHERE item_id IN (`+items+`)`, nil, func(rows *sql.Rows) error {
 		var id int64
 		err := rows.Scan(&id)
 		ends = append(ends, id)
@@ -672,16 +674,16 @@ func (w *work) forget(items string) error {
 			return err
 		}
 	}
-	if err := w.Exec(fmt.Sprintf(`UPDATE conversation SET item_count = (SELECT count(*) FROM item WHERE conversation_id = conversation.id) WHERE id IN (%s)`, Ints(threads))); err != nil {
+	if err := w.Exec(fmt.Sprintf(`UPDATE conversation SET item_count = (SELECT count(*) FROM item WHERE conversation_id = conversation.id) WHERE id IN (%s)`, base.Ints(threads))); err != nil {
 		return err
 	}
 	if err := w.Exec(fmt.Sprintf(`DELETE FROM conversation WHERE id IN (%s) AND kind <> 'case' AND NOT EXISTS (SELECT 1 FROM item WHERE conversation_id = conversation.id)
-		AND NOT EXISTS (SELECT 1 FROM support_case WHERE conversation_id = conversation.id)`, Ints(threads))); err != nil {
+		AND NOT EXISTS (SELECT 1 FROM support_case WHERE conversation_id = conversation.id)`, base.Ints(threads))); err != nil {
 		return err
 	}
 	return w.Exec(fmt.Sprintf(`DELETE FROM endpoint WHERE id IN (%s) AND person_id IS NULL AND user_id IS NULL AND is_ignored = 0 AND is_blocked = 0
 		AND NOT EXISTS (SELECT 1 FROM participant WHERE endpoint_id = endpoint.id) AND NOT EXISTS (SELECT 1 FROM event_attendee WHERE endpoint_id = endpoint.id)
-		AND NOT EXISTS (SELECT 1 FROM contact_offer WHERE endpoint_id = endpoint.id)`, Ints(ends)))
+		AND NOT EXISTS (SELECT 1 FROM contact_offer WHERE endpoint_id = endpoint.id)`, base.Ints(ends)))
 }
 
 // neverFrom adds the person's own never rule for an address, or its domain.
@@ -701,12 +703,12 @@ func (w *work) neverFrom(address, which string) error {
 // remembers it so no sync brings it back; with never, the person never captures its sender
 // or the sender's domain again. For the person whose mailbox or meeting it came from, or an
 // Admin who may read it. What was written here stays: a note, a mail sent from the CRM.
-func (e *Engine) NotSales(ctx context.Context, v *Viewer, item int64, never string) (*Decided, error) {
+func (e *Engine) NotSales(ctx context.Context, v *base.Viewer, item int64, never string) (*Decided, error) {
 	if v == nil || v.ID == 0 {
-		return nil, Refusing(403, i18n.T("capture.sign_in_not_sales", "Sign in to say what isn’t sales."))
+		return nil, base.Refusing(403, i18n.T("capture.sign_in_not_sales", "Sign in to say what isn’t sales."))
 	}
 	if !e.Hears(ctx, v, item) {
-		return nil, Refusing(404, i18n.T("capture.no_such", "There’s no such mail or meeting, or it isn’t yours to see."))
+		return nil, base.Refusing(404, i18n.T("capture.no_such", "There’s no such mail or meeting, or it isn’t yours to see."))
 	}
 	var conversation int64
 	var address, kind string
@@ -717,16 +719,16 @@ func (e *Engine) NotSales(ctx context.Context, v *Viewer, item int64, never stri
 		FROM item i JOIN conversation c ON c.id = i.conversation_id WHERE i.id = ?1 AND c.kind IN ('email', 'meeting', 'chat')
 		AND (i.kind = 'email' AND i.delivery IS NULL AND i.created_by IS NULL AND i.mailbox_id IS NOT NULL OR i.kind = 'meeting' AND i.ref LIKE 'zoom:%' OR i.kind = 'chat' AND i.ref LIKE 'slack:%')`, item, v.ID).Scan(&conversation, &kind, &address, &mine)
 	if err == sql.ErrNoRows {
-		return nil, Refusing(400, i18n.T("capture.only_captured", "Only mail and meetings captured by themselves are taken out as not sales; delete what was written here instead."))
+		return nil, base.Refusing(400, i18n.T("capture.only_captured", "Only mail and meetings captured by themselves are taken out as not sales; delete what was written here instead."))
 	} else if err != nil {
 		return nil, err
 	}
 	if !mine && !v.Admin {
-		return nil, Refusing(403, i18n.T("capture.only_whose", "Only whoever it was captured for, or an Admin, says it isn’t sales."))
+		return nil, base.Refusing(403, i18n.T("capture.only_whose", "Only whoever it was captured for, or an Admin, says it isn’t sales."))
 	}
 	_, d, _ := strings.Cut(address, "@")
-	if never != "" && never != "address" && never != "domain" || never == "domain" && slices.Contains(FreeMailDomains, d) {
-		return nil, RefusingOn("never", i18n.T("capture.never_which", "Never capture its address, or its domain when it isn’t free mail."))
+	if never != "" && never != "address" && never != "domain" || never == "domain" && slices.Contains(base.FreeMailDomains, d) {
+		return nil, base.RefusingOn("never", i18n.T("capture.never_which", "Never capture its address, or its domain when it isn’t free mail."))
 	}
 	var records []int64
 	err = e.write(ctx, v, func(w *work) error {
@@ -734,7 +736,7 @@ func (e *Engine) NotSales(ctx context.Context, v *Viewer, item int64, never stri
 		if records, err = w.IDs(`SELECT record_id FROM conversation_link WHERE conversation_id = ?`, conversation); err != nil {
 			return err
 		}
-		w.Events = append(w.Events, Event{"activity", 0}, Event{"unfiled", v.ID})
+		w.Events = append(w.Events, base.Event{Object: "activity", ID: 0}, base.Event{Object: "unfiled", ID: v.ID})
 		if err := w.Audit("capture", "removed", cmp.Or(address, kind), map[string]any{"act": "not_sales", "item": item}); err != nil {
 			return err
 		}
@@ -752,9 +754,9 @@ func (e *Engine) NotSales(ctx context.Context, v *Viewer, item int64, never stri
 
 // AnswerZoom keeps a finished Zoom meeting the host was asked about, with its transcript, on
 // their From outside list to file; or forgets it, and it is never asked about again.
-func (e *Engine) AnswerZoom(ctx context.Context, v *Viewer, id int64, keep bool) (*Decided, error) {
+func (e *Engine) AnswerZoom(ctx context.Context, v *base.Viewer, id int64, keep bool) (*Decided, error) {
 	if v == nil || v.ID == 0 {
-		return nil, Refusing(403, i18n.T("capture.sign_in_meeting", "Sign in to answer about a meeting."))
+		return nil, base.Refusing(403, i18n.T("capture.sign_in_meeting", "Sign in to answer about a meeting."))
 	}
 	var a struct {
 		uuid, topic, start, guests string
@@ -764,7 +766,7 @@ func (e *Engine) AnswerZoom(ctx context.Context, v *Viewer, id int64, keep bool)
 	var email string
 	if err := e.DB().QueryRowContext(ctx, `SELECT z.uuid, z.meeting, z.topic, z.start_at, z.minutes, z.guests, coalesce(lower(u.email), '') FROM zoom_ask z JOIN _user u ON u.id = z.user_id WHERE z.id = ? AND z.user_id = ?`,
 		id, v.ID).Scan(&a.uuid, &a.meeting, &a.topic, &a.start, &a.minutes, &a.guests, &email); err != nil {
-		return nil, CmpErr(Ignore(err, sql.ErrNoRows), Refusing(404, i18n.T("capture.no_ask", "There’s no such meeting to answer about.")))
+		return nil, base.CmpErr(base.Ignore(err, sql.ErrNoRows), base.Refusing(404, i18n.T("capture.no_ask", "There’s no such meeting to answer about.")))
 	}
 	if keep {
 		var came []came
@@ -779,7 +781,7 @@ func (e *Engine) AnswerZoom(ctx context.Context, v *Viewer, id int64, keep bool)
 		}
 	}
 	return &Decided{}, e.write(ctx, v, func(w *work) error {
-		w.Events = append(w.Events, Event{"unfiled", v.ID})
+		w.Events = append(w.Events, base.Event{Object: "unfiled", ID: v.ID})
 		if !keep {
 			if err := w.Exec(`INSERT INTO capture_gone (ref, gone_at) VALUES (?, ?) ON CONFLICT DO NOTHING`, "zoom:"+a.uuid, w.Now); err != nil {
 				return err
@@ -791,26 +793,26 @@ func (e *Engine) AnswerZoom(ctx context.Context, v *Viewer, id int64, keep bool)
 
 // ConfirmGuest says whether a Zoom guest known only by name, guessed to be a contact, is them:
 // yes puts the meeting on them and their account; no leaves the guest a name.
-func (e *Engine) ConfirmGuest(ctx context.Context, v *Viewer, item, endpoint int64, yes bool) (*Decided, error) {
+func (e *Engine) ConfirmGuest(ctx context.Context, v *base.Viewer, item, endpoint int64, yes bool) (*Decided, error) {
 	if v == nil || v.ID == 0 {
-		return nil, Refusing(403, i18n.T("capture.sign_in_guest", "Sign in to say who came."))
+		return nil, base.Refusing(403, i18n.T("capture.sign_in_guest", "Sign in to say who came."))
 	}
 	if !e.Hears(ctx, v, item) {
-		return nil, Refusing(404, i18n.T("capture.no_meeting", "There’s no such meeting, or it isn’t yours to see."))
+		return nil, base.Refusing(404, i18n.T("capture.no_meeting", "There’s no such meeting, or it isn’t yours to see."))
 	}
 	var guess, conversation int64
 	if err := e.DB().QueryRowContext(ctx, `SELECT p.guess_person_id, i.conversation_id FROM participant p JOIN item i ON i.id = p.item_id WHERE p.item_id = ? AND p.endpoint_id = ? AND p.guess_person_id IS NOT NULL`,
 		item, endpoint).Scan(&guess, &conversation); err != nil {
-		return nil, CmpErr(Ignore(err, sql.ErrNoRows), Refusing(404, i18n.T("capture.no_guess", "There’s no guess about that guest.")))
+		return nil, base.CmpErr(base.Ignore(err, sql.ErrNoRows), base.Refusing(404, i18n.T("capture.no_guess", "There’s no guess about that guest.")))
 	}
 	object := e.objectOf(ctx, guess)
 	row, err := e.Get(ctx, v, object, guess, []string{"account_id"})
 	if err != nil {
-		return nil, Refusing(404, i18n.T("capture.no_guess", "There’s no guess about that guest."))
+		return nil, base.Refusing(404, i18n.T("capture.no_guess", "There’s no guess about that guest."))
 	}
 	out := &Decided{Record: guess, Object: object}
 	return out, e.write(ctx, v, func(w *work) error {
-		w.Events = append(w.Events, Event{"activity", item})
+		w.Events = append(w.Events, base.Event{Object: "activity", ID: item})
 		if err := w.Exec(`UPDATE participant SET guess_person_id = NULL WHERE item_id = ? AND endpoint_id = ?`, item, endpoint); err != nil || !yes {
 			return err
 		}
@@ -830,8 +832,8 @@ func (e *Engine) ConfirmGuest(ctx context.Context, v *Viewer, item, endpoint int
 // LeaveOut starts taking out, for good, what the rules would now leave out: each message and
 // meeting captured by itself that is internal or never captured, in slices. What a person
 // filed by hand stays. For an Admin, and in the audit trail.
-func (e *Engine) LeaveOut(ctx context.Context, v *Viewer) (*Decided, error) {
-	if err := OnlyAdmin(v); err != nil {
+func (e *Engine) LeaveOut(ctx context.Context, v *base.Viewer) (*Decided, error) {
+	if err := base.OnlyAdmin(v); err != nil {
 		return nil, err
 	}
 	return &Decided{}, e.write(ctx, v, func(w *work) error {
@@ -845,8 +847,8 @@ func (e *Engine) LeaveOut(ctx context.Context, v *Viewer) (*Decided, error) {
 // captureSweep takes out what the rules now leave out, a hundred threads a slice, from the
 // newest: the messages and meetings that came by themselves with nobody outside the company
 // on them, or someone never captured, and their threads once empty.
-func (e *Engine) captureSweep(ctx context.Context, j *Job) error {
-	for until := time.Now().Add(Slice); time.Now().Before(until); {
+func (e *Engine) captureSweep(ctx context.Context, j *base.Job) error {
+	for until := time.Now().Add(base.Slice); time.Now().Before(until); {
 		after := j.Progress["below"]
 		if after == 0 {
 			after = 1 << 62
@@ -858,7 +860,7 @@ func (e *Engine) captureSweep(ctx context.Context, j *Job) error {
 			others             int
 		}
 		var batch []one
-		if err := Each(ctx, e.DB(), `SELECT i.id, i.conversation_id, coalesce(m.user_id, (SELECT ep.user_id FROM participant p JOIN endpoint ep ON ep.id = p.endpoint_id WHERE p.item_id = i.id AND ep.user_id IS NOT NULL LIMIT 1)),
+		if err := base.Each(ctx, e.DB(), `SELECT i.id, i.conversation_id, coalesce(m.user_id, (SELECT ep.user_id FROM participant p JOIN endpoint ep ON ep.id = p.endpoint_id WHERE p.item_id = i.id AND ep.user_id IS NOT NULL LIMIT 1)),
 			(SELECT json_group_array(ep.address) FROM participant p JOIN endpoint ep ON ep.id = p.endpoint_id WHERE p.item_id = i.id AND ep.kind = 'email'),
 			(SELECT count(*) FROM participant p JOIN endpoint ep ON ep.id = p.endpoint_id WHERE p.item_id = i.id AND ep.kind <> 'email')
 			FROM item i LEFT JOIN mailbox m ON m.id = i.mailbox_id WHERE i.conversation_id IN (SELECT id FROM conversation WHERE id < ? AND kind IN ('email', 'meeting') ORDER BY id DESC LIMIT 100)
@@ -898,9 +900,9 @@ func (e *Engine) captureSweep(ctx context.Context, j *Job) error {
 			}
 		}
 		if len(out) > 0 {
-			if err := e.write(ctx, &Viewer{Admin: true, Through: "capture"}, func(w *work) error {
-				w.Events = append(w.Events, Event{"activity", 0})
-				return w.forget(Ints(out))
+			if err := e.write(ctx, &base.Viewer{Admin: true, Through: "capture"}, func(w *work) error {
+				w.Events = append(w.Events, base.Event{Object: "activity", ID: 0})
+				return w.forget(base.Ints(out))
 			}); err != nil {
 				return err
 			}
@@ -913,26 +915,26 @@ func (e *Engine) captureSweep(ctx context.Context, j *Job) error {
 
 // captureUpkeep deletes, for good, what waited its fortnight on a From outside list unfiled,
 // and the Zoom meetings nobody answered about, which are then never asked about again.
-func (e *Engine) captureUpkeep(ctx context.Context, j *Job) error {
+func (e *Engine) captureUpkeep(ctx context.Context, j *base.Job) error {
 	j.Next = e.Now().Add(time.Hour)
 	var users []int64
-	err := e.write(ctx, &Viewer{Admin: true, Through: "capture"}, func(w *work) error {
+	err := e.write(ctx, &base.Viewer{Admin: true, Through: "capture"}, func(w *work) error {
 		var err error
 		if users, err = w.IDs(`SELECT DISTINCT private_user_id FROM conversation WHERE held_until <= ? AND private_user_id IS NOT NULL UNION SELECT user_id FROM zoom_ask WHERE asked_at <= ?`,
-			w.Now, e.Now().Add(-heldFor).UTC().Format(Stamp)); err != nil {
+			w.Now, e.Now().Add(-heldFor).UTC().Format(base.Stamp)); err != nil {
 			return err
 		}
 		if err := w.forget(fmt.Sprintf(`SELECT id FROM item WHERE conversation_id IN (SELECT id FROM conversation WHERE held_until <= '%s' LIMIT 200)`, w.Now)); err != nil {
 			return err
 		}
-		cutoff := e.Now().Add(-heldFor).UTC().Format(Stamp)
+		cutoff := e.Now().Add(-heldFor).UTC().Format(base.Stamp)
 		if err := w.Exec(`INSERT INTO capture_gone (ref, gone_at) SELECT 'zoom:' || uuid, ? FROM zoom_ask WHERE asked_at <= ? ON CONFLICT DO NOTHING`, w.Now, cutoff); err != nil {
 			return err
 		}
 		return w.Exec(`DELETE FROM zoom_ask WHERE asked_at <= ?`, cutoff)
 	})
 	for _, u := range users {
-		e.Changed(Event{"unfiled", u})
+		e.Changed(base.Event{Object: "unfiled", ID: u})
 	}
 	return err
 }
@@ -942,7 +944,7 @@ func (e *Engine) captures() {
 	e.Handle("capture_sweep", e.captureSweep)
 	e.Repeat("capture_upkeep", e.captureUpkeep, e.In(time.Hour))
 	e.JobWords(map[string]string{"capture_upkeep": "Deleting mail from outside left unfiled for two weeks", "capture_sweep": "Removing what the capture rules now leave out"})
-	e.Before("account", func(_ context.Context, _ *sql.Tx, ch *Change) error {
+	e.Before("account", func(_ context.Context, _ *sql.Tx, ch *base.Change) error {
 		// A vendor's mail is no sale's: an account made a vendor is switched off, unless whoever made it said otherwise.
 		if !ch.Given("can_capture") && ch.Values["type"] == "Vendor" && (ch.New || ch.Changed("type")) {
 			ch.Values["can_capture"] = false

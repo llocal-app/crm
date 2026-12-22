@@ -7,15 +7,17 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	base "github.com/llocal-app/crm/base/engine"
 )
 
 // The Support team for routing: Cy and three more who work cases.
 var (
-	eva  = &Viewer{ID: 6, Name: "Eva Ruiz", Roles: []string{"support"}, Teams: []int64{2}}
-	finn = &Viewer{ID: 7, Name: "Finn Ode", Roles: []string{"support"}, Teams: []int64{2}}
-	gus  = &Viewer{ID: 8, Name: "Gus Park", Roles: []string{"support"}, Teams: []int64{2}}
+	eva  = &base.Viewer{ID: 6, Name: "Eva Ruiz", Roles: []string{"support"}, Teams: []int64{2}}
+	finn = &base.Viewer{ID: 7, Name: "Finn Ode", Roles: []string{"support"}, Teams: []int64{2}}
+	gus  = &base.Viewer{ID: 8, Name: "Gus Park", Roles: []string{"support"}, Teams: []int64{2}}
 	// Vic reads Support's cases and may not change one.
-	vicHere = &Viewer{ID: 5, Name: "Vic Lund", Roles: []string{"viewer"}, Teams: []int64{2}}
+	vicHere = &base.Viewer{ID: 5, Name: "Vic Lund", Roles: []string{"viewer"}, Teams: []int64{2}}
 )
 
 // desk is an engine whose Support team is Cy, Eva, Finn and Gus, with Language (Spanish,
@@ -28,8 +30,10 @@ func desk(t *testing.T) (e *Engine, spanish, french, ovens int64) {
 		INSERT INTO _user_group (user_id, group_id) VALUES (6, 2), (7, 2), (8, 2), (5, 2)`); err != nil {
 		t.Fatal(err)
 	}
-	people := map[int64]*Viewer{1: ana, 2: ben, 3: cy, 5: vicHere, 6: eva, 7: finn, 8: gus}
-	e.People = func(_ context.Context, id int64) (*Viewer, error) { return cmp.Or(people[id], &Viewer{ID: id}), nil }
+	people := map[int64]*base.Viewer{1: ana, 2: ben, 3: cy, 5: vicHere, 6: eva, 7: finn, 8: gus}
+	e.People = func(_ context.Context, id int64) (*base.Viewer, error) {
+		return cmp.Or(people[id], &base.Viewer{ID: id}), nil
+	}
 	language := must(e.SaveSkillType(ctx, ana, SkillTypeSpec{Name: "Language"}))(t)
 	product := must(e.SaveSkillType(ctx, ana, SkillTypeSpec{Name: "Product"}))(t)
 	spanish = must(e.SaveSkill(ctx, ana, SkillSpec{Type: language, Name: "Spanish", People: &[]int64{6}}))(t)
@@ -59,7 +63,7 @@ func (e *Engine) waits(t *testing.T, id int64) string {
 func TestTheTurnRespectsSkillsAwayAndLimits(t *testing.T) {
 	e, spanish, _, ovens := desk(t)
 	must(e.SaveRoutingRule(ctx, ana, RoutingRule{Name: "Spanish speakers", Criteria: `CONTAINS(Subject, "Hola")`, Skills: []RuleSkill{{Skill: spanish}}, Active: true}))(t)
-	e.switched(t, FlowSpec{Name: "Give out cases", Object: "case", Trigger: "made", Steps: []Step{{Do: "assign", Round: 2}}})
+	e.switched(t, base.FlowSpec{Name: "Give out cases", Object: "case", Trigger: "made", Steps: []base.Step{{Do: "assign", Round: 2}}})
 	ok(t, e.SetPersonRouting(ctx, ana, 6, PersonRouting{Skills: []int64{spanish}, MostOpen: ptr(int64(2))}))
 	if _, err := e.DB().Exec(`INSERT INTO user_setting (user_id, is_away) VALUES (3, 1)`); err != nil {
 		t.Fatal(err)
@@ -116,7 +120,7 @@ func TestTheTurnRespectsSkillsAwayAndLimits(t *testing.T) {
 	// tick gave it out.
 	said := ""
 	for _, p := range must(e.History(ctx, ana, "case", both))(t) {
-		said += p.Event + ":" + Str(p.New) + ":" + Str(p.Via) + "\n"
+		said += p.Event + ":" + base.Str(p.New) + ":" + base.Str(p.Via) + "\n"
 	}
 	for _, want := range []string{`routing:{"given":[` + itoa(spanish) + `,` + itoa(ovens) + `]}:`, `routing:{"lacking":[` + itoa(spanish) + `,` + itoa(ovens) + `],"team":2,"waits":"skills"}:flow: Give out cases`, "changed:6:routing"} {
 		if !strings.Contains(said, want) {
@@ -158,7 +162,7 @@ func TestFewestOpenAndOptionalSkills(t *testing.T) {
 			must(e.Create(ctx, cy, "case", map[string]any{"subject": "Already theirs", "owner_id": owner, "owner_team_id": 2}))(t)
 		}
 	}
-	least := FlowSpec{Name: "Least busy", Object: "case", Trigger: "made", Steps: []Step{{Do: "assign", Round: 2, Own: &AssignStep{How: "fewest"}}}}
+	least := base.FlowSpec{Name: "Least busy", Object: "case", Trigger: "made", Steps: []base.Step{{Do: "assign", Round: 2, Own: &AssignStep{How: "fewest"}}}}
 	e.switched(t, least)
 	first := must(e.Create(ctx, form, "case", map[string]any{"subject": "First"}))(t)
 	e.drain(t)
@@ -220,7 +224,7 @@ func TestTakeAndWhoMaySetSkills(t *testing.T) {
 	refused(t, e.Take(ctx, finn, "task", task), 409, "Eva Ruiz took it a moment ago.")
 	refused(t, e.SetCaseSkills(ctx, vicHere, kase, []int64{spanish}), 403, "")
 	ok(t, e.SetCaseSkills(ctx, eva, kase, []int64{spanish}))
-	for _, v := range []*Viewer{cy, vicHere} {
+	for _, v := range []*base.Viewer{cy, vicHere} {
 		if got := must(e.Skills(ctx, v))(t); got[0].Skills[0].People != nil {
 			t.Errorf("%s learns who holds Spanish", v.Name)
 		}

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/llocal-app/crm/engine"
+	base "github.com/llocal-app/crm/base/engine"
 )
 
 // Converting a lead, and finding who a person or an account already is.
@@ -36,7 +36,7 @@ func domainOf(text any) string {
 		s, _, _ = strings.Cut(s, "/")
 		s = strings.TrimPrefix(s, "www.")
 	}
-	if !strings.Contains(s, ".") || engine.FreeMail(s) {
+	if !strings.Contains(s, ".") || base.FreeMail(s) {
 		return ""
 	}
 	return s
@@ -60,7 +60,7 @@ func personName(values map[string]any) string {
 
 // found lists records of an object that pass filters, as the viewer may read them. A filter on
 // a field hidden from them finds nothing, rather than telling them anything.
-func (a *api) found(ctx context.Context, v *engine.Viewer, object, why string, except int64, filters ...engine.Filter) ([]match, error) {
+func (a *api) found(ctx context.Context, v *base.Viewer, object, why string, except int64, filters ...base.Filter) ([]match, error) {
 	o, err := a.e.Catalog().Object(object)
 	if err != nil {
 		return nil, err
@@ -70,7 +70,7 @@ func (a *api) found(ctx context.Context, v *engine.Viewer, object, why string, e
 			return nil, nil
 		}
 	}
-	page, err := a.e.List(ctx, v, engine.Query{Object: object, Fields: a.shown(v, o, "name", "account_id", "company"), Filters: filters, Limit: 5})
+	page, err := a.e.List(ctx, v, base.Query{Object: object, Fields: a.shown(v, o, "name", "account_id", "company"), Filters: filters, Limit: 5})
 	if err != nil {
 		return nil, err
 	}
@@ -93,7 +93,7 @@ func cmpAny(v, or any) any {
 // duplicatesOf are the records the viewer may read that look like the one described: for a
 // person, the same email, or the same name at the same account (a lead's company); for an
 // account, the same name or its web address's domain. Import asks the same.
-func (a *api) duplicatesOf(ctx context.Context, v *engine.Viewer, object string, values map[string]any, except int64) ([]match, error) {
+func (a *api) duplicatesOf(ctx context.Context, v *base.Viewer, object string, values map[string]any, except int64) ([]match, error) {
 	var all []match
 	add := func(found []match, err error) error {
 		for _, m := range found {
@@ -103,15 +103,15 @@ func (a *api) duplicatesOf(ctx context.Context, v *engine.Viewer, object string,
 		}
 		return err
 	}
-	eq := func(field string, value any) engine.Filter { return engine.Filter{Field: field, Op: "=", Value: value} }
+	eq := func(field string, value any) base.Filter { return base.Filter{Field: field, Op: "=", Value: value} }
 	switch object {
 	case "lead", "contact":
 		name := personName(values)
 		for _, err := range []error{
 			add(a.found(ctx, v, "contact", "email", except, eq("email", values["email"]))),
-			add(a.found(ctx, v, "lead", "email", except, eq("email", values["email"]), engine.Filter{Field: "converted_at", Op: "blank"})),
+			add(a.found(ctx, v, "lead", "email", except, eq("email", values["email"]), base.Filter{Field: "converted_at", Op: "blank"})),
 			add(a.found(ctx, v, "contact", "name", except, eq("name", name), eq("account_id", values["account_id"]))),
-			add(a.found(ctx, v, "lead", "name", except, eq("name", name), eq("company", values["company"]), engine.Filter{Field: "converted_at", Op: "blank"})),
+			add(a.found(ctx, v, "lead", "name", except, eq("name", name), eq("company", values["company"]), base.Filter{Field: "converted_at", Op: "blank"})),
 		} {
 			if err != nil {
 				return nil, err
@@ -125,13 +125,13 @@ func (a *api) duplicatesOf(ctx context.Context, v *engine.Viewer, object string,
 			return nil, err
 		}
 	default:
-		return nil, &engine.Error{Status: http.StatusBadRequest, Text: "Duplicates are looked for among leads, contacts and accounts."}
+		return nil, &base.Error{Status: http.StatusBadRequest, Text: "Duplicates are looked for among leads, contacts and accounts."}
 	}
 	return all, nil
 }
 
 // byDomain is the account a domain belongs to, if the viewer may read it and its website.
-func (a *api) byDomain(ctx context.Context, v *engine.Viewer, domain string, except int64) ([]match, error) {
+func (a *api) byDomain(ctx context.Context, v *base.Viewer, domain string, except int64) ([]match, error) {
 	if !a.sees(v, mustObject(a.e.Catalog(), "account"), "website") {
 		return nil, nil
 	}
@@ -141,12 +141,12 @@ func (a *api) byDomain(ctx context.Context, v *engine.Viewer, domain string, exc
 	} else if err != nil {
 		return nil, err
 	}
-	return a.found(ctx, v, "account", "domain", except, engine.Filter{Field: "id", Op: "=", Value: account})
+	return a.found(ctx, v, "account", "domain", except, base.Filter{Field: "id", Op: "=", Value: account})
 }
 
 // duplicates answers "this looks like Dana Reyes at Acme": the records that look like the one
 // described by the query string's fields, which the person may open or make theirs anyway.
-func (a *api) duplicates(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) duplicates(v *base.Viewer, r *http.Request) (any, error) {
 	values := map[string]any{}
 	for k := range r.URL.Query() {
 		values[k] = r.URL.Query().Get(k)
@@ -165,7 +165,7 @@ func (a *api) duplicates(v *engine.Viewer, r *http.Request) (any, error) {
 // matches is what Convert offers for a lead: the accounts it may belong to (by its domain and
 // by its company's name), the contacts it may already be (by email, or as the lead says), and
 // what a new account and opportunity would start with.
-func (a *api) matches(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) matches(v *base.Viewer, r *http.Request) (any, error) {
 	ctx := r.Context()
 	lead, err := a.e.Get(ctx, v, "lead", id(r), nil)
 	if err != nil {
@@ -184,9 +184,9 @@ func (a *api) matches(v *engine.Viewer, r *http.Request) (any, error) {
 	}
 	for _, err := range []error{
 		add(&accounts)(a.byDomain(ctx, v, cmpString(domainOf(lead["website"]), domainOf(lead["email"])), 0)),
-		add(&accounts)(a.found(ctx, v, "account", "name", 0, engine.Filter{Field: "name", Op: "=", Value: lead["company"]})),
-		add(&contacts)(a.found(ctx, v, "contact", "contact", 0, engine.Filter{Field: "id", Op: "=", Value: lead["contact_id"]})),
-		add(&contacts)(a.found(ctx, v, "contact", "email", 0, engine.Filter{Field: "email", Op: "=", Value: lead["email"]})),
+		add(&accounts)(a.found(ctx, v, "account", "name", 0, base.Filter{Field: "name", Op: "=", Value: lead["company"]})),
+		add(&contacts)(a.found(ctx, v, "contact", "contact", 0, base.Filter{Field: "id", Op: "=", Value: lead["contact_id"]})),
+		add(&contacts)(a.found(ctx, v, "contact", "email", 0, base.Filter{Field: "email", Op: "=", Value: lead["email"]})),
 	} {
 		if err != nil {
 			return nil, err
@@ -209,7 +209,7 @@ func cmpString(s, or string) string {
 
 // mapped are the values a lead carries to a new account and opportunity, by the catalog's
 // mapping, of the fields the viewer may see.
-func (a *api) mapped(v *engine.Viewer, lead map[string]any) (account, opportunity map[string]any) {
+func (a *api) mapped(v *base.Viewer, lead map[string]any) (account, opportunity map[string]any) {
 	account, opportunity = map[string]any{}, map[string]any{}
 	o, _ := a.e.Catalog().Object("lead")
 	for _, f := range o.Fields {
@@ -230,7 +230,7 @@ func (a *api) mapped(v *engine.Viewer, lead map[string]any) (account, opportunit
 // convert turns a lead into a contact with an account, and an opportunity or none, in one
 // transaction: into a new contact the lead's own row becomes the contact; into a contact who
 // is already here it stays a lead, converted, and hands that contact what hung on it.
-func (a *api) convert(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) convert(v *base.Viewer, r *http.Request) (any, error) {
 	var in struct {
 		AccountID   int64          `json:"account_id"`
 		Account     map[string]any `json:"account"`
@@ -247,10 +247,10 @@ func (a *api) convert(v *engine.Viewer, r *http.Request) (any, error) {
 		return nil, err
 	}
 	if may, _ := got["_may"].(map[string]bool); !may["change"] {
-		return nil, &engine.Error{Status: http.StatusForbidden, Text: "You can't convert this lead."}
+		return nil, &base.Error{Status: http.StatusForbidden, Text: "You can't convert this lead."}
 	}
 	if got["converted_at"] != nil {
-		return nil, &engine.Error{Status: http.StatusBadRequest, Text: "This lead is converted already."}
+		return nil, &base.Error{Status: http.StatusBadRequest, Text: "This lead is converted already."}
 	}
 	var contactAccount any
 	// A contact already here takes what the lead knows that it does not: where they came from.

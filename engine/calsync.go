@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	base "github.com/llocal-app/crm/base/engine"
 )
 
 // A person's calendar, both ways: an event at the calendar that capture's decision keeps
@@ -19,7 +21,7 @@ import (
 // time busy, and is never written here.
 
 // syncCalendar reads what changed at a person's calendar, a page at a time.
-func (e *Engine) syncCalendar(ctx context.Context, j *Job) error {
+func (e *Engine) syncCalendar(ctx context.Context, j *base.Job) error {
 	id, _ := strconv.ParseInt(j.About, 10, 64)
 	b, err := e.boxOf(ctx, id, "personal")
 	if err != nil || b == nil {
@@ -39,7 +41,7 @@ func (e *Engine) syncCalendar(ctx context.Context, j *Job) error {
 	}
 	for until := time.Now().Add(fetchFor); time.Now().Before(until); {
 		got, next, err := cal.Changes(ctx, position)
-		var wait *RateLimited
+		var wait *base.RateLimited
 		switch {
 		case errors.As(err, &wait):
 			j.Next = e.Now().Add(wait.After)
@@ -81,11 +83,11 @@ func (e *Engine) keepEvent(ctx context.Context, b *supportBox, ev CalEvent) erro
 	}
 	ref := eventRef(b, ev.ID)
 	var record int64
-	if err := Ignore(e.DB().QueryRowContext(ctx, `SELECT x.record_id FROM external_ref x JOIN record r ON r.id = x.record_id WHERE x.ref = ? AND r.deleted_at IS NULL`,
+	if err := base.Ignore(e.DB().QueryRowContext(ctx, `SELECT x.record_id FROM external_ref x JOIN record r ON r.id = x.record_id WHERE x.ref = ? AND r.deleted_at IS NULL`,
 		ref).Scan(&record), sql.ErrNoRows); err != nil {
 		return err
 	}
-	v := &Viewer{ID: b.user.Int64, Admin: true, Through: "calendar"}
+	v := &base.Viewer{ID: b.user.Int64, Admin: true, Through: "calendar"}
 	if ev.Cancelled {
 		if record == 0 {
 			return nil
@@ -109,7 +111,7 @@ func (e *Engine) keepEvent(ctx context.Context, b *supportBox, ev CalEvent) erro
 	k := b.capture
 	var guests, outside []string
 	for _, a := range append([]string{ev.Organizer}, ev.Attendees...) {
-		if a = strings.ToLower(strings.TrimSpace(a)); EmailForm.MatchString(a) && !slices.Contains(guests, a) {
+		if a = strings.ToLower(strings.TrimSpace(a)); base.EmailForm.MatchString(a) && !slices.Contains(guests, a) {
 			guests = append(guests, a)
 			if !k.inside(a) && a != b.address && !k.self(a, ev.Names[a]) {
 				outside = append(outside, a)
@@ -159,8 +161,8 @@ func (e *Engine) keepEvent(ctx context.Context, b *supportBox, ev CalEvent) erro
 		}
 		private = true
 	}
-	values := map[string]any{"subject": cut(cmp.Or(strings.TrimSpace(ev.Subject), "(no title)"), 255), "start_at": ev.Start.UTC().Format(Stamp), "end_at": later(ev.End, ev.Start).UTC().Format(Stamp),
-		"is_all_day": ev.AllDay, "location": Nullable(cut(ev.Location, 255)), "meeting_url": Nullable(cut(ev.MeetingURL, 2000)), "description": Nullable(cut(ev.Description, 32<<10)),
+	values := map[string]any{"subject": cut(cmp.Or(strings.TrimSpace(ev.Subject), "(no title)"), 255), "start_at": ev.Start.UTC().Format(base.Stamp), "end_at": later(ev.End, ev.Start).UTC().Format(base.Stamp),
+		"is_all_day": ev.AllDay, "location": base.Nullable(cut(ev.Location, 255)), "meeting_url": base.Nullable(cut(ev.MeetingURL, 2000)), "description": base.Nullable(cut(ev.Description, 32<<10)),
 		"show_as": map[bool]string{true: "busy", false: "free"}[ev.Busy]}
 	if who.Valid {
 		values["who_id"] = who.Int64
@@ -214,7 +216,7 @@ func (e *Engine) keepEvent(ctx context.Context, b *supportBox, ev CalEvent) erro
 func (w *work) endpointOf(person int64) (int64, error) {
 	var email sql.NullString
 	if err := w.Tx.QueryRowContext(w.Ctx, `SELECT email FROM person WHERE id = ?`, person).Scan(&email); err != nil || !email.Valid {
-		return 0, Ignore(err, sql.ErrNoRows)
+		return 0, base.Ignore(err, sql.ErrNoRows)
 	}
 	id, _, _, err := w.address(email.String, "")
 	if err == nil {
@@ -225,7 +227,7 @@ func (w *work) endpointOf(person int64) (int64, error) {
 
 // eventSteps sends an event made or changed here to its owner's calendar, when they have one
 // connected: one the calendar itself brought in, or a booking that sends its own, is not sent back.
-func (e *Engine) eventSteps(ctx context.Context, tx *sql.Tx, ch *Change) error {
+func (e *Engine) eventSteps(ctx context.Context, tx *sql.Tx, ch *base.Change) error {
 	if ch.Viewer != nil && (ch.Viewer.Through == "calendar" || ch.Viewer.Through == "booking") {
 		return nil
 	}
@@ -239,11 +241,11 @@ func (e *Engine) eventSteps(ctx context.Context, tx *sql.Tx, ch *Change) error {
 
 // pushEvent puts an event on its owner's calendar, or changes it there, asking for a link to
 // the meeting when it is a meeting without one.
-func (e *Engine) pushEvent(ctx context.Context, j *Job) error {
+func (e *Engine) pushEvent(ctx context.Context, j *base.Job) error {
 	id, _ := strconv.ParseInt(j.About, 10, 64)
 	j.Done = true
 	_, err := e.push(ctx, id, "")
-	var wait *RateLimited
+	var wait *base.RateLimited
 	if errors.As(err, &wait) {
 		j.Done, j.Next = false, e.Now().Add(wait.After)
 		return nil
@@ -286,7 +288,7 @@ func (e *Engine) push(ctx context.Context, id int64, meeting string) (string, er
 	if who.Valid {
 		ev.Attendees = append(ev.Attendees, who.String)
 	}
-	if err := Each(ctx, e.DB(), `SELECT ep.address FROM event_attendee a JOIN endpoint ep ON ep.id = a.endpoint_id WHERE a.event_id = ? AND ep.kind = 'email'`, []any{id}, func(rows *sql.Rows) error {
+	if err := base.Each(ctx, e.DB(), `SELECT ep.address FROM event_attendee a JOIN endpoint ep ON ep.id = a.endpoint_id WHERE a.event_id = ? AND ep.kind = 'email'`, []any{id}, func(rows *sql.Rows) error {
 		var a string
 		err := rows.Scan(&a)
 		if !contains(ev.Attendees, a) {
@@ -306,7 +308,7 @@ func (e *Engine) push(ctx context.Context, id int64, meeting string) (string, er
 	ev.Meeting = meeting
 	prefix := eventRef(b, "")
 	var had string
-	if err := Ignore(e.DB().QueryRowContext(ctx, `SELECT substr(ref, ?) FROM external_ref WHERE record_id = ? AND ref LIKE ? || '%'`, len(prefix)+1, id, prefix).Scan(&had), sql.ErrNoRows); err != nil {
+	if err := base.Ignore(e.DB().QueryRowContext(ctx, `SELECT substr(ref, ?) FROM external_ref WHERE record_id = ? AND ref LIKE ? || '%'`, len(prefix)+1, id, prefix).Scan(&had), sql.ErrNoRows); err != nil {
 		return "", err
 	}
 	ev.ID = had
@@ -318,7 +320,7 @@ func (e *Engine) push(ctx context.Context, id int64, meeting string) (string, er
 	if err != nil {
 		return "", err
 	}
-	return got.MeetingURL, e.write(ctx, &Viewer{ID: owner.Int64, Admin: true, Through: "calendar"}, func(w *work) error {
+	return got.MeetingURL, e.write(ctx, &base.Viewer{ID: owner.Int64, Admin: true, Through: "calendar"}, func(w *work) error {
 		if had == "" {
 			if err := w.Exec(`INSERT INTO external_ref (ref, record_id, url, seen_at) VALUES (?, ?, nullif(?, ''), ?) ON CONFLICT DO NOTHING`, eventRef(b, got.ID), id, cut(got.URL, 2000), w.Now); err != nil {
 				return err
@@ -333,7 +335,7 @@ func (e *Engine) push(ctx context.Context, id int64, meeting string) (string, er
 
 // cancelled takes an event put in the bin off its owner's calendar; one restored meanwhile
 // stays.
-func (e *Engine) cancelled(ctx context.Context, j *Job) error {
+func (e *Engine) cancelled(ctx context.Context, j *base.Job) error {
 	id, _ := strconv.ParseInt(j.About, 10, 64)
 	var gone sql.NullString
 	if err := e.DB().QueryRowContext(ctx, `SELECT deleted_at FROM record WHERE id = ?`, id).Scan(&gone); err != nil && err != sql.ErrNoRows {
@@ -344,7 +346,7 @@ func (e *Engine) cancelled(ctx context.Context, j *Job) error {
 		return nil
 	}
 	err := e.cancelEvent(ctx, id)
-	var wait *RateLimited
+	var wait *base.RateLimited
 	if errors.As(err, &wait) {
 		j.Done, j.Next = false, e.Now().Add(wait.After)
 		return nil
@@ -378,8 +380,8 @@ func (e *Engine) cancelEvent(ctx context.Context, id int64) error {
 // events they have here that are busy.
 func (e *Engine) busy(ctx context.Context, user int64, from, to time.Time) ([][2]time.Time, error) {
 	var out [][2]time.Time
-	if err := Each(ctx, e.DB(), `SELECT x.start_at, x.end_at FROM event x JOIN record r ON r.id = x.id WHERE r.owner_id = ? AND r.deleted_at IS NULL AND x.show_as = 'busy'
-		AND x.start_at < ? AND x.end_at > ?`, []any{user, to.UTC().Format(Stamp), from.UTC().Format(Stamp)}, func(rows *sql.Rows) error {
+	if err := base.Each(ctx, e.DB(), `SELECT x.start_at, x.end_at FROM event x JOIN record r ON r.id = x.id WHERE r.owner_id = ? AND r.deleted_at IS NULL AND x.show_as = 'busy'
+		AND x.start_at < ? AND x.end_at > ?`, []any{user, to.UTC().Format(base.Stamp), from.UTC().Format(base.Stamp)}, func(rows *sql.Rows) error {
 		var s, t string
 		err := rows.Scan(&s, &t)
 		out = append(out, [2]time.Time{instant(s), instant(t)})

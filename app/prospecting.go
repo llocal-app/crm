@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"strconv"
 
+	base "github.com/llocal-app/crm/base/engine"
+
 	"llocal.app/kit"
 
 	"github.com/llocal-app/crm/engine"
@@ -25,22 +27,22 @@ import (
 //	POST /api/prospecting/{id}/discard      throw one away
 
 func prospectingRoutes(app *kit.App, a *api) {
-	app.Get("/api/prospecting/playbook", a.as(func(v *engine.Viewer, r *http.Request) (any, error) { return a.e.Playbook(r.Context(), v) }))
-	app.Put("/api/prospecting/playbook", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Get("/api/prospecting/playbook", a.as(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.Playbook(r.Context(), v) }))
+	app.Put("/api/prospecting/playbook", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in engine.Playbook
 		if err := sent(r, &in); err != nil {
 			return nil, err
 		}
 		return a.e.SavePlaybook(r.Context(), v, in)
 	}))
-	app.Post("/api/prospecting/playbook/decide", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Post("/api/prospecting/playbook/decide", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in struct{ Approve bool }
 		if err := sent(r, &in); err != nil {
 			return nil, err
 		}
 		return a.e.DecidePlaybook(r.Context(), v, in.Approve)
 	}))
-	app.Get("/api/prospecting/queue", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Get("/api/prospecting/queue", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		in := r.URL.Query()
 		limit := 20
 		if in.Has("limit") {
@@ -48,38 +50,38 @@ func prospectingRoutes(app *kit.App, a *api) {
 		}
 		return a.e.WorkQueue(r.Context(), v, whole(in.Get("owner")), limit)
 	}))
-	app.Post("/api/prospecting/start", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Post("/api/prospecting/start", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in engine.Outreach
 		if err := sent(r, &in); err != nil {
 			return nil, err
 		}
 		return a.e.StartProspect(r.Context(), v, in.Person, in.Cue)
 	}))
-	app.Post("/api/prospecting/draft", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Post("/api/prospecting/draft", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in engine.Outreach
 		if err := sent(r, &in); err != nil {
 			return nil, err
 		}
 		return a.e.DraftOutreach(r.Context(), v, in)
 	}))
-	app.Get("/api/prospecting", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Get("/api/prospecting", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		return a.e.Prospecting(r.Context(), v, whole(r.URL.Query().Get("owner")), whole(r.URL.Query().Get("id")))
 	}))
-	app.Put("/api/prospecting/{id}", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Put("/api/prospecting/{id}", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in struct{ Subject, Body string }
 		if err := sent(r, &in); err != nil {
 			return nil, err
 		}
 		return a.e.ChangeOutreach(r.Context(), v, id(r), in.Subject, in.Body)
 	}))
-	app.Post("/api/prospecting/send", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Post("/api/prospecting/send", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in struct{ IDs []int64 }
 		if err := sent(r, &in); err != nil {
 			return nil, err
 		}
 		return a.e.SendOutreach(r.Context(), v, in.IDs, a.lang(r, v))
 	}))
-	app.Post("/api/prospecting/{id}/discard", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Post("/api/prospecting/{id}/discard", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		return a.e.DiscardOutreach(r.Context(), v, id(r))
 	}))
 

@@ -12,6 +12,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	base "github.com/llocal-app/crm/base/engine"
 )
 
 // Microsoft 365: mail and calendar through Graph's delta, as docs/integrations/MICROSOFT.md has the calls.
@@ -316,7 +318,7 @@ func (o outlook) Raw(ctx context.Context, key string) (io.ReadCloser, error) {
 			return nil, err
 		}
 		if len(found.Value) == 0 {
-			return nil, Refuse(404, "The mailbox no longer has that message.")
+			return nil, base.Refuse(404, "The mailbox no longer has that message.")
 		}
 		key = found.Value[0].ID
 	}

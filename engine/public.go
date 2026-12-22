@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"strings"
+
+	base "github.com/llocal-app/crm/base/engine"
 )
 
 // What a customer reaches without an account, by a link they were sent: their request, with
@@ -32,7 +34,7 @@ type PublicItem struct {
 }
 
 // errNoLink is what any link that is not a good one gets, whatever is wrong with it.
-var errNoLink = Refuse(404, "This link isn't one we sent, or what it named is gone.")
+var errNoLink = base.Refuse(404, "This link isn't one we sent, or what it named is gone.")
 
 // expired is a link to a case closed over 30 days ago.
 func (e *Engine) expired(k *kase) bool {
@@ -52,14 +54,14 @@ func (e *Engine) request(ctx context.Context, token string) (k *kase, typed bool
 		return nil, false, errNoLink
 	}
 	if k, err = e.kase(ctx, e.DB(), id); err != nil || k == nil || k.deleted {
-		return nil, false, CmpErr(err, errNoLink)
+		return nil, false, base.CmpErr(err, errNoLink)
 	}
 	stays, err := e.survivor(ctx, e.DB(), k)
 	if err != nil {
 		return nil, false, err
 	}
 	if e.expired(stays) {
-		return nil, false, Refuse(410, "This link has expired.")
+		return nil, false, base.Refuse(410, "This link has expired.")
 	}
 	return k, typed, nil
 }
@@ -91,7 +93,7 @@ func (e *Engine) RequestPage(ctx context.Context, token string) (*Request, error
 		return nil, err
 	}
 	r.CanReply = r.Status != "closed"
-	if err := Each(ctx, e.DB(), `SELECT i.direction = 'out', coalesce(u.name, ''), i.body, i.occurred_at FROM conversation_link l JOIN support_case s ON s.conversation_id = l.conversation_id
+	if err := base.Each(ctx, e.DB(), `SELECT i.direction = 'out', coalesce(u.name, ''), i.body, i.occurred_at FROM conversation_link l JOIN support_case s ON s.conversation_id = l.conversation_id
 		JOIN item i ON i.conversation_id = l.conversation_id LEFT JOIN _user u ON u.id = i.created_by
 		WHERE l.record_id = ?1 AND l.reason = 'case' AND (s.id = ?1 OR s.contact_id IS ?2 AND s.contact_id IS NOT NULL AND NOT ?3)
 		  AND i.is_public = 1 AND i.kind <> 'note' AND i.direction IN ('in', 'out') ORDER BY i.occurred_at, i.id LIMIT 500`, []any{shown.id, shown.contact, typed}, func(rows *sql.Rows) error {
@@ -114,7 +116,7 @@ func (e *Engine) RequestPage(ctx context.Context, token string) (*Request, error
 	}
 	var rating int64
 	if err := e.DB().QueryRowContext(ctx, `SELECT id FROM csat WHERE case_id = ? AND answered_at IS NULL AND asked_at > ? ORDER BY id DESC LIMIT 1`,
-		shown.id, e.Now().AddDate(0, 0, -30).UTC().Format(Stamp)).Scan(&rating); err == nil {
+		shown.id, e.Now().AddDate(0, 0, -30).UTC().Format(base.Stamp)).Scan(&rating); err == nil {
 		if r.Rating, err = e.sign(rated[typed], rating); err != nil {
 			return nil, err
 		}
@@ -128,20 +130,20 @@ func (e *Engine) RequestPage(ctx context.Context, token string) (*Request, error
 // was merged into, as a message from them.
 func (e *Engine) RequestReply(ctx context.Context, token, body string) error {
 	if body = strings.TrimSpace(body); body == "" || len(body) > 32<<10 {
-		return &Error{Status: 400, Fields: []FieldError{{"body", "Write your message, under 32 KB."}}}
+		return &base.Error{Status: 400, Fields: []base.FieldError{{Field: "body", Text: "Write your message, under 32 KB."}}}
 	}
 	k, typed, err := e.request(ctx, token)
 	if err != nil {
 		return err
 	}
-	return e.write(ctx, &Viewer{Admin: true, Through: "customer"}, func(w *work) error {
+	return e.write(ctx, &base.Viewer{Admin: true, Through: "customer"}, func(w *work) error {
 		w.Join()
 		target, err := e.survivor(w.Ctx, w.Tx, k)
 		if err != nil {
 			return err
 		}
 		if category(stageFor(w.C, target.stage)) == "closed" {
-			return Refuse(409, "This request is closed.")
+			return base.Refuse(409, "This request is closed.")
 		}
 		var from int64
 		if k.email != "" {
@@ -201,7 +203,7 @@ func (e *Engine) rating(ctx context.Context, token string) (int64, *Rating, erro
 	}
 	r.Request = "/help/requests/" + token
 	if r.Score == nil && instant(asked).Before(e.Now().AddDate(0, 0, -30)) {
-		return 0, nil, Refuse(410, "This link has expired.")
+		return 0, nil, base.Refuse(410, "This link has expired.")
 	}
 	return id, r, nil
 }
@@ -219,10 +221,10 @@ func (e *Engine) Rate(ctx context.Context, token string, good bool, remark strin
 		return err
 	}
 	if r.Score != nil {
-		return Refuse(409, "This request was rated already.")
+		return base.Refuse(409, "This request was rated already.")
 	}
 	if remark = strings.TrimSpace(remark); len(remark) > 2000 {
-		return &Error{Status: 400, Fields: []FieldError{{"remark", "Keep it under 2,000 characters."}}}
+		return &base.Error{Status: 400, Fields: []base.FieldError{{Field: "remark", Text: "Keep it under 2,000 characters."}}}
 	}
 	score := map[bool]int64{true: 5, false: 1}[good]
 	return e.write(ctx, nil, func(w *work) error {
@@ -230,11 +232,11 @@ func (e *Engine) Rate(ctx context.Context, token string, good bool, remark strin
 		err := w.Tx.QueryRowContext(w.Ctx, `UPDATE csat SET score = ?, remark = ?, answered_at = ? WHERE id = ? AND answered_at IS NULL RETURNING case_id`,
 			score, remark, w.Now, id).Scan(&kase)
 		if err == sql.ErrNoRows {
-			return Refuse(409, "This request was rated already.")
+			return base.Refuse(409, "This request was rated already.")
 		} else if err != nil {
 			return err
 		}
-		w.Events = append(w.Events, Event{"case", kase})
+		w.Events = append(w.Events, base.Event{Object: "case", ID: kase})
 		return w.Exec(`UPDATE support_case SET satisfaction = ? WHERE id = ?`, map[bool]string{true: "Good", false: "Bad"}[good], kase)
 	})
 }
@@ -242,14 +244,14 @@ func (e *Engine) Rate(ctx context.Context, token string, good bool, remark strin
 // CameFromTheWeb finishes a case a web form made, for someone who may change it: it is from
 // the web, its sender becomes or matches a contact, and what they wrote, with the files they
 // sent, is their first message. Their files are kept as mail's are, within the same limits.
-func (e *Engine) CameFromTheWeb(ctx context.Context, v *Viewer, id int64, files ...Attachment) error {
+func (e *Engine) CameFromTheWeb(ctx context.Context, v *base.Viewer, id int64, files ...Attachment) error {
 	kept, dropped, err := e.arriving(ctx, files)
 	defer e.unstage(kept)
 	if err != nil {
 		return err
 	}
-	Filing.Lock()
-	defer Filing.Unlock()
+	base.Filing.Lock()
+	defer base.Filing.Unlock()
 	for _, f := range kept {
 		if err := e.KeepFile(f.info, f.part); err != nil {
 			return err
@@ -266,13 +268,13 @@ func (e *Engine) CameFromTheWeb(ctx context.Context, v *Viewer, id int64, files 
 		}
 		values := map[string]any{"origin": "Web"}
 		var from int64
-		if address := strings.ToLower(Str(row["supplied_email"])); address != "" {
+		if address := strings.ToLower(base.Str(row["supplied_email"])); address != "" {
 			var person sql.NullInt64
-			if from, person, _, err = w.address(address, Str(row["supplied_name"])); err != nil {
+			if from, person, _, err = w.address(address, base.Str(row["supplied_name"])); err != nil {
 				return err
 			}
 			if row["contact_id"] == nil {
-				if values["contact_id"], err = w.customer(address, Str(row["supplied_name"]), person); err != nil {
+				if values["contact_id"], err = w.customer(address, base.Str(row["supplied_name"]), person); err != nil {
 					return err
 				}
 				if row["account_id"] == nil {
@@ -282,7 +284,7 @@ func (e *Engine) CameFromTheWeb(ctx context.Context, v *Viewer, id int64, files 
 				}
 			}
 		}
-		if text := strings.TrimSpace(strings.Join(append([]string{Str(row["description"])}, dropped...), "\n\n")); text != "" || len(kept) > 0 {
+		if text := strings.TrimSpace(strings.Join(append([]string{base.Str(row["description"])}, dropped...), "\n\n")); text != "" || len(kept) > 0 {
 			item, err := w.say(k.conversation, said{kind: "form", direction: "in", public: true, at: w.Now, body: text, from: from, files: len(kept) > 0})
 			if err != nil {
 				return err

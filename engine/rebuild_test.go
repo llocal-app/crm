@@ -3,6 +3,8 @@ package engine
 import (
 	"strings"
 	"testing"
+
+	base "github.com/llocal-app/crm/base/engine"
 )
 
 // A rebuild reads the system a move came from with the move's own key, at the addresses of its
@@ -14,7 +16,7 @@ func TestARebuildReadsTheSystemWithTheMovesKey(t *testing.T) {
 	was := hubspotAPI
 	hubspotAPI = f.URL
 	t.Cleanup(func() { hubspotAPI = was })
-	r := must(e.StartPull(ctx, ana, "hubspot", Credentials{Token: "pat-na1-secret"}))(t)
+	r := must(e.StartPull(ctx, ana, "hubspot", base.Credentials{Token: "pat-na1-secret"}))(t)
 	read := must(e.ReadThere(ctx, ana, r.ID, "/crm/pipelines/2026-09/deals", 0))(t)
 	if read.System != "HubSpot" || read.Part != 0 || !strings.Contains(string(read.Answer), `"Sales Pipeline"`) {
 		t.Errorf("a pipeline, as HubSpot said it: %+v", read)

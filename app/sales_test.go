@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/llocal-app/crm/engine"
+	base "github.com/llocal-app/crm/base/engine"
 )
 
 // send posts a form from the open web: nobody signed in, from an address.
@@ -554,8 +554,8 @@ func TestAPersonNeedsANameOrAnEmail(t *testing.T) {
 func TestARefusalNamesNoHiddenField(t *testing.T) {
 	c := start(t)
 	c.roster(ana, ben)
-	admin := &engine.Viewer{ID: 1, Name: ana.Name, Roles: ana.Roles, Admin: true}
-	for _, r := range []engine.Rule{
+	admin := &base.Viewer{ID: 1, Name: ana.Name, Roles: ana.Roles, Admin: true}
+	for _, r := range []base.Rule{
 		{Name: "Negotiation needs a next step", Criteria: `AND(ISPICKVAL(stage_id, "Negotiation/Review"), ISBLANK(next_step))`, Message: "Negotiation can’t start without a next step.", Field: "next_step", Active: true},
 		{Name: "Big deals close with a reason", Criteria: `AND(ISPICKVAL(stage_id, "Negotiation/Review"), amount > 1000, ISBLANK(description))`, Message: "A deal over $10 in Amount says why in its description.", Field: "description", Active: true},
 	} {

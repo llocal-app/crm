@@ -4,12 +4,14 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+
+	base "github.com/llocal-app/crm/base/engine"
 )
 
 // joiningThread places an item a move brings: on a case, it joins the case's own conversation, mail both
 // ways as replies and the rest as notes for colleagues; anywhere else it is a conversation of its
 // own on timelines.
-func joiningThread(w *work, a *Brought) error {
+func (w *work) joiningThread(a *base.Brought) error {
 	a.Kind = kindOf(a.Kind)
 	if a.Kind == "call" || a.Kind == "email" {
 		a.Direction = a.Values["direction"]
@@ -34,9 +36,9 @@ func joiningThread(w *work, a *Brought) error {
 
 // withPeople keeps who an item a move brought was with: a mail's from and to by their addresses there,
 // and the people it was on.
-func withPeople(w *work, a *Brought) error {
+func (w *work) withPeople(a *base.Brought) error {
 	for _, role := range []string{"from", "to", "cc"} {
-		for _, at := range strings.FieldsFunc(Str(a.Values[role]), func(r rune) bool { return r == ';' || r == ',' || unicode.IsSpace(r) }) {
+		for _, at := range strings.FieldsFunc(base.Str(a.Values[role]), func(r rune) bool { return r == ';' || r == ',' || unicode.IsSpace(r) }) {
 			if !strings.Contains(at, "@") {
 				continue
 			}
@@ -88,7 +90,7 @@ func (w *work) replied(id int64, direction any, at string) error {
 	if err := w.Tx.QueryRowContext(w.Ctx, `SELECT first_replied_at, sla_policy_id FROM support_case WHERE id = ?`, id).Scan(&first, &policy); err != nil {
 		return err
 	}
-	if err := w.Exec(`UPDATE support_case SET agent_replied_at = max(coalesce(agent_replied_at, ''), ?) WHERE id = ?`, at, id); err != nil || first != nil && Str(first) <= at {
+	if err := w.Exec(`UPDATE support_case SET agent_replied_at = max(coalesce(agent_replied_at, ''), ?) WHERE id = ?`, at, id); err != nil || first != nil && base.Str(first) <= at {
 		return err
 	}
 	took, err := w.e.workMinutes(w.Ctx, w.Tx, id, policy, nil, at)

@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	base "github.com/llocal-app/crm/base/engine"
 )
 
 // What the move says, held to what it does: one count on every step, a state word that is the
@@ -13,7 +15,7 @@ import (
 // what Undo leaves, and sizes and sentences in the words the screens use.
 
 // mapped saves a run's mapping as suggested, with Old Stage given a stage of ours.
-func mapped(t *testing.T, e *Engine, id int64) *ImportPlan {
+func mapped(t *testing.T, e *Engine, id int64) *base.ImportPlan {
 	t.Helper()
 	plan := must(e.ImportMapping(ctx, ana, id))(t)
 	for i := range plan.Mapping.Objects {
@@ -32,16 +34,16 @@ func TestOneCountOnEveryStep(t *testing.T) {
 	e := moving(t)
 	r := upload(t, e, "salesforce.zip", sfBundle(t, 3, "2500000", false), 1<<20)
 	// Before anything is saved, with the projects' object still to be made, the count is already the move's.
-	if first := must(e.ImportMapping(ctx, ana, r.ID))(t); first.Of != (Kinds{Records: 14, Activities: 2, Files: 1}) {
+	if first := must(e.ImportMapping(ctx, ana, r.ID))(t); first.Of != (base.Kinds{Records: 14, Activities: 2, Files: 1}) {
 		t.Fatalf("as first suggested the mapping moves %+v, want 14 records, 2 activities and a file", first.Of)
 	}
 	plan := mapped(t, e, r.ID)
-	if plan.Of != (Kinds{Records: 14, Activities: 2, Files: 1}) || plan.Rows != 17 {
+	if plan.Of != (base.Kinds{Records: 14, Activities: 2, Files: 1}) || plan.Rows != 17 {
 		t.Fatalf("the mapping moves %+v of %d rows, want 14 records, 2 activities and a file", plan.Of, plan.Rows)
 	}
 	for _, dry := range []bool{true, false} {
 		// Begun and not yet worked, nothing is done: not even what the trial before it did.
-		if p := must(e.LoadImport(ctx, ana, r.ID, dry, false))(t).Progress; p == nil || p.Done != (Kinds{}) || p.Of != plan.Of || p.Made+p.Merged+p.Refused != 0 {
+		if p := must(e.LoadImport(ctx, ana, r.ID, dry, false))(t).Progress; p == nil || p.Done != (base.Kinds{}) || p.Of != plan.Of || p.Made+p.Merged+p.Refused != 0 {
 			t.Fatalf("dry %v: a load just begun says %+v is done", dry, p)
 		}
 		var phases []string
@@ -225,7 +227,7 @@ func TestWhatAMappingMakesIsSaidAndWhatUndoLeaves(t *testing.T) {
 	drain(t, e)
 	first = must(e.RunOf(ctx, r.ID))(t)
 	u := first.Undone
-	if u == nil || u.Removed == 0 || len(u.Made) != 3 || slices.ContainsFunc(u.Made, func(m Made) bool { return m.Field == "tier__c" }) {
+	if u == nil || u.Removed == 0 || len(u.Made) != 3 || slices.ContainsFunc(u.Made, func(m base.Made) bool { return m.Field == "tier__c" }) {
 		t.Fatalf("Undo of the first: %+v", u)
 	}
 	if e.Catalog().ByName["project__c"] == nil {
@@ -236,7 +238,7 @@ func TestWhatAMappingMakesIsSaidAndWhatUndoLeaves(t *testing.T) {
 // A size is written here as the screens write one, so a sentence and a figure agree.
 func TestSizesReadAsTheScreenWritesThem(t *testing.T) {
 	for n, want := range map[int64]string{0: "0 bytes", 999: "999 bytes", 1000: "1.0 KB", 1536: "1.5 KB", 64 << 20: "67 MB", 9_400_000_000: "9.4 GB", 20_000_000_000: "20 GB", 312_000_000: "312 MB"} {
-		if got := Bytes(n); got != want {
+		if got := base.Bytes(n); got != want {
 			t.Errorf("%d bytes reads %q, want %q", n, got, want)
 		}
 	}
@@ -248,7 +250,7 @@ func TestTheEstimateIsOfTheMove(t *testing.T) {
 	small := upload(t, e, "accounts.csv", []byte("Account Name\nGranite Works\nLakeside Diner\nHarbor Grill\n"), 1<<20)
 	plan := must(e.ImportMapping(ctx, ana, small.ID))(t)
 	if plan.Need <= 0 || plan.Need > 16<<10 {
-		t.Errorf("three accounts are said to take %s", Bytes(plan.Need))
+		t.Errorf("three accounts are said to take %s", base.Bytes(plan.Need))
 	}
 	var csv strings.Builder
 	csv.WriteString("Account Name,Website\n")
@@ -257,7 +259,7 @@ func TestTheEstimateIsOfTheMove(t *testing.T) {
 	}
 	large := upload(t, e, "accounts.csv", []byte(csv.String()), 1<<20)
 	if more := must(e.ImportMapping(ctx, ana, large.ID))(t); more.Need < 100*plan.Need {
-		t.Errorf("two thousand accounts take %s, three %s", Bytes(more.Need), Bytes(plan.Need))
+		t.Errorf("two thousand accounts take %s, three %s", base.Bytes(more.Need), base.Bytes(plan.Need))
 	}
 }
 
@@ -320,7 +322,7 @@ func TestAnIdColumnIsSaidToBeKept(t *testing.T) {
 	if id := fields[0]; id.To != "" || id.Note != "id" || id.NoMatch {
 		t.Errorf("the export's Id maps as %+v, want no field, and said to be kept as the id", id)
 	}
-	if slices.ContainsFunc(fields[1:], func(fm FieldMap) bool { return fm.Note == "id" }) {
+	if slices.ContainsFunc(fields[1:], func(fm base.FieldMap) bool { return fm.Note == "id" }) {
 		t.Errorf("a column that is not the id is said to be it: %+v", fields)
 	}
 	// A sheet's id column an Admin takes out of the fields is still each row's id.

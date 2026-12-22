@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	base "github.com/llocal-app/crm/base/engine"
 )
 
 // Booking pages: a person's link, or a team's taken in turn, at the open path /book/<slug>.
@@ -30,16 +32,16 @@ type BookingPage struct {
 	Hours   *int64 `json:"business_hours_id"`
 	// Week is when it offers times, a row for each stretch of a weekday: read, the page's own
 	// hours or else the company's; saved, hours of the page's own, or with none the company's.
-	Week      []Hours    `json:"week"`
-	Gap       int        `json:"gap_minutes"`
-	Notice    int        `json:"notice_minutes"`
-	DaysAhead int        `json:"days_ahead"`
-	Questions []Question `json:"questions"`
-	About     string     `json:"about"`   // what to expect, as the stranger reads it
-	Place     string     `json:"place"`   // where it happens, when in person
-	Meeting   string     `json:"meeting"` // none, meet, teams, zoom
-	Active    bool       `json:"is_active"`
-	URL       string     `json:"url,omitempty"`
+	Week      []base.Hours `json:"week"`
+	Gap       int          `json:"gap_minutes"`
+	Notice    int          `json:"notice_minutes"`
+	DaysAhead int          `json:"days_ahead"`
+	Questions []Question   `json:"questions"`
+	About     string       `json:"about"`   // what to expect, as the stranger reads it
+	Place     string       `json:"place"`   // where it happens, when in person
+	Meeting   string       `json:"meeting"` // none, meet, teams, zoom
+	Active    bool         `json:"is_active"`
+	URL       string       `json:"url,omitempty"`
 	// Links are what each kind of link to join would be for its bookings, as they stand now.
 	Links []MeetingLink `json:"links,omitempty"`
 }
@@ -65,7 +67,7 @@ func (e *Engine) meetingLinks(ctx context.Context, p *BookingPage) ([]MeetingLin
 		return nil, err
 	}
 	ready := map[string]bool{}
-	if err := Each(ctx, e.DB(), `SELECT kind FROM integration WHERE state = 'ready'`, nil, func(rows *sql.Rows) error {
+	if err := base.Each(ctx, e.DB(), `SELECT kind FROM integration WHERE state = 'ready'`, nil, func(rows *sql.Rows) error {
 		var kind string
 		err := rows.Scan(&kind)
 		ready[kind] = true
@@ -76,7 +78,7 @@ func (e *Engine) meetingLinks(ctx context.Context, p *BookingPage) ([]MeetingLin
 	calendars := map[int64]string{}
 	for _, h := range hosts {
 		var kind string
-		if err := Ignore(e.DB().QueryRowContext(ctx, `SELECT g.kind FROM mailbox m JOIN connection n ON n.id = m.connection_id JOIN integration g ON g.id = n.integration_id
+		if err := base.Ignore(e.DB().QueryRowContext(ctx, `SELECT g.kind FROM mailbox m JOIN connection n ON n.id = m.connection_id JOIN integration g ON g.id = n.integration_id
 			WHERE m.kind = 'personal' AND m.user_id = ? AND m.is_active = 1 AND n.state = 'connected' ORDER BY m.id LIMIT 1`, h).Scan(&kind), sql.ErrNoRows); err != nil {
 			return nil, err
 		}
@@ -150,12 +152,12 @@ func scanPage(rows interface{ Scan(...any) error }) (*BookingPage, error) {
 const pageSQL = `SELECT id, slug, name, user_id, team_id, minutes, business_hours_id, gap_minutes, notice_minutes, days_ahead, questions, about, place, meeting, is_active FROM booking_page`
 
 // BookingPages are the person's own pages and their teams', or for an Admin every one.
-func (e *Engine) BookingPages(ctx context.Context, v *Viewer) ([]BookingPage, error) {
+func (e *Engine) BookingPages(ctx context.Context, v *base.Viewer) ([]BookingPage, error) {
 	if v == nil || v.ID == 0 {
-		return nil, Refuse(403, "Sign in to see booking pages.")
+		return nil, base.Refuse(403, "Sign in to see booking pages.")
 	}
 	out := []BookingPage{}
-	err := Each(ctx, e.DB(), pageSQL+` WHERE ? OR user_id = ? OR team_id IN (SELECT value FROM json_each(?)) ORDER BY name`, []any{v.Admin, v.ID, jsonInts(v.Teams)}, func(rows *sql.Rows) error {
+	err := base.Each(ctx, e.DB(), pageSQL+` WHERE ? OR user_id = ? OR team_id IN (SELECT value FROM json_each(?)) ORDER BY name`, []any{v.Admin, v.ID, jsonInts(v.Teams)}, func(rows *sql.Rows) error {
 		p, err := scanPage(rows)
 		if err == nil {
 			p.URL = strings.TrimSuffix(e.URL, "/") + "/book/" + p.Slug
@@ -168,11 +170,11 @@ func (e *Engine) BookingPages(ctx context.Context, v *Viewer) ([]BookingPage, er
 		if err == nil {
 			p.Links, err = e.meetingLinks(ctx, p)
 		}
-		p.Week = []Hours{}
+		p.Week = []base.Hours{}
 		if err == nil {
-			err = Each(ctx, e.DB(), `SELECT i.weekday, i.from_minute, i.to_minute FROM business_hours_interval i WHERE i.business_hours_id = coalesce(?, (SELECT business_hours_id FROM company))
+			err = base.Each(ctx, e.DB(), `SELECT i.weekday, i.from_minute, i.to_minute FROM business_hours_interval i WHERE i.business_hours_id = coalesce(?, (SELECT business_hours_id FROM company))
 				ORDER BY i.weekday, i.from_minute`, []any{p.Hours}, func(rows *sql.Rows) error {
-				var h Hours
+				var h base.Hours
 				err := rows.Scan(&h.Weekday, &h.From, &h.To)
 				p.Week = append(p.Week, h)
 				return err
@@ -180,7 +182,7 @@ func (e *Engine) BookingPages(ctx context.Context, v *Viewer) ([]BookingPage, er
 		}
 		if len(p.Week) == 0 {
 			for d := 1; d <= 5; d++ {
-				p.Week = append(p.Week, Hours{d, 9 * 60, 17 * 60})
+				p.Week = append(p.Week, base.Hours{Weekday: d, From: 9 * 60, To: 17 * 60})
 			}
 		}
 	}
@@ -200,50 +202,50 @@ func jsonInts(ids []int64) string {
 
 // SaveBookingPage makes or changes a booking page: a person's own, or a team's, which only an
 // Admin makes or changes.
-func (e *Engine) SaveBookingPage(ctx context.Context, v *Viewer, p BookingPage) (int64, error) {
+func (e *Engine) SaveBookingPage(ctx context.Context, v *base.Viewer, p BookingPage) (int64, error) {
 	if v == nil || v.ID == 0 {
-		return 0, Refuse(403, "Sign in to make a booking page.")
+		return 0, base.Refuse(403, "Sign in to make a booking page.")
 	}
-	var bad []FieldError
+	var bad []base.FieldError
 	p.Slug, p.Name, p.About, p.Place = strings.ToLower(strings.TrimSpace(p.Slug)), strings.TrimSpace(p.Name), strings.TrimSpace(p.About), strings.Join(strings.Fields(p.Place), " ")
 	if !slugForm.MatchString(p.Slug) {
-		bad = append(bad, FieldError{"slug", "The page's address is 2 to 61 small letters, digits and dashes, like dana or demo-call."})
+		bad = append(bad, base.FieldError{Field: "slug", Text: "The page's address is 2 to 61 small letters, digits and dashes, like dana or demo-call."})
 	}
 	if p.Name == "" || len(p.Name) > 120 {
-		bad = append(bad, FieldError{"name", "A booking page needs a name, of 120 characters at most."})
+		bad = append(bad, base.FieldError{Field: "name", Text: "A booking page needs a name, of 120 characters at most."})
 	}
 	if len(p.Minutes) == 0 || len(p.Minutes) > 6 || slices.ContainsFunc(p.Minutes, func(m int) bool { return m < 5 || m > 480 }) {
-		bad = append(bad, FieldError{"minutes", "Offer one to six lengths, each from 5 minutes to 8 hours."})
+		bad = append(bad, base.FieldError{Field: "minutes", Text: "Offer one to six lengths, each from 5 minutes to 8 hours."})
 	}
 	if p.Gap < 0 || p.Gap > 240 || p.Notice < 0 || p.Notice > 14*24*60 || p.DaysAhead < 1 || p.DaysAhead > 90 {
-		bad = append(bad, FieldError{"days_ahead", "A gap is up to 4 hours, the notice up to 14 days, and a page offers 1 to 90 days ahead."})
+		bad = append(bad, base.FieldError{Field: "days_ahead", Text: "A gap is up to 4 hours, the notice up to 14 days, and a page offers 1 to 90 days ahead."})
 	}
 	if len(p.About) > 500 {
-		bad = append(bad, FieldError{"about", "What to expect is 500 characters at most."})
+		bad = append(bad, base.FieldError{Field: "about", Text: "What to expect is 500 characters at most."})
 	}
 	if len(p.Place) > 200 {
-		bad = append(bad, FieldError{"place", "Where it happens is 200 characters at most."})
+		bad = append(bad, base.FieldError{Field: "place", Text: "Where it happens is 200 characters at most."})
 	}
 	if len(p.Questions) > 10 || slices.ContainsFunc(p.Questions, func(q Question) bool { return strings.TrimSpace(q.Label) == "" || len(q.Label) > 200 }) {
-		bad = append(bad, FieldError{"questions", "Ask up to ten questions, each of 200 characters at most."})
+		bad = append(bad, base.FieldError{Field: "questions", Text: "Ask up to ten questions, each of 200 characters at most."})
 	}
 	if !slices.Contains([]string{"none", "meet", "teams", "zoom"}, p.Meeting) {
-		bad = append(bad, FieldError{"meeting", "A meeting link is none, meet, teams or zoom."})
+		bad = append(bad, base.FieldError{Field: "meeting", Text: "A meeting link is none, meet, teams or zoom."})
 	}
 	if p.Team != nil && !v.Admin {
-		bad = append(bad, FieldError{"team_id", "Only an Admin makes a team's booking page."})
+		bad = append(bad, base.FieldError{Field: "team_id", Text: "Only an Admin makes a team's booking page."})
 	}
-	if len(p.Week) > 28 || slices.ContainsFunc(p.Week, func(h Hours) bool {
+	if len(p.Week) > 28 || slices.ContainsFunc(p.Week, func(h base.Hours) bool {
 		return h.Weekday < 0 || h.Weekday > 6 || h.From < 0 || h.To > 1440 || h.From >= h.To
 	}) {
-		bad = append(bad, FieldError{"week", "A page's hours are up to four stretches a day, each ending after it starts."})
+		bad = append(bad, base.FieldError{Field: "week", Text: "A page's hours are up to four stretches a day, each ending after it starts."})
 	}
 	if len(bad) > 0 {
-		return 0, &Error{Status: 400, Fields: bad}
+		return 0, &base.Error{Status: 400, Fields: bad}
 	}
 	// A kind of link that can't be made never becomes a page's way to meet; one it has already is kept, and said where it is chosen.
 	var had string
-	if err := Ignore(e.DB().QueryRowContext(ctx, `SELECT meeting FROM booking_page WHERE id = ?`, p.ID).Scan(&had), sql.ErrNoRows); err != nil {
+	if err := base.Ignore(e.DB().QueryRowContext(ctx, `SELECT meeting FROM booking_page WHERE id = ?`, p.ID).Scan(&had), sql.ErrNoRows); err != nil {
 		return 0, err
 	}
 	if p.Meeting != "none" && p.Meeting != had {
@@ -256,7 +258,7 @@ func (e *Engine) SaveBookingPage(ctx context.Context, v *Viewer, p BookingPage) 
 			return 0, err
 		}
 		if l := linkOf(links, p.Meeting); l.State == "off" {
-			return 0, &Error{Status: 400, Fields: []FieldError{{"meeting", l.Why}}}
+			return 0, &base.Error{Status: 400, Fields: []base.FieldError{{Field: "meeting", Text: l.Why}}}
 		}
 		if p.Meeting == "zoom" {
 			if err := e.zoomHosts(ctx, &whose); err != nil {
@@ -281,11 +283,11 @@ func (e *Engine) SaveBookingPage(ctx context.Context, v *Viewer, p BookingPage) 
 			res, err = w.Tx.ExecContext(w.Ctx, `UPDATE booking_page SET slug = ?, name = ?, minutes = ?, business_hours_id = ?, gap_minutes = ?, notice_minutes = ?, days_ahead = ?, questions = ?, about = ?, place = ?,
 				meeting = ?, is_active = ? WHERE id = ? AND (user_id = ? OR ? AND team_id IS NOT NULL)`, p.Slug, p.Name, string(minutes), p.Hours, p.Gap, p.Notice, p.DaysAhead, string(questions), p.About, p.Place, p.Meeting, p.Active, id, v.ID, v.Admin)
 			if n, _ := res.RowsAffected(); err == nil && n == 0 {
-				return Refuse(404, "There's no such booking page of yours.")
+				return base.Refuse(404, "There's no such booking page of yours.")
 			}
 		}
 		if err != nil && strings.Contains(err.Error(), "UNIQUE") {
-			return &Error{Status: 400, Fields: []FieldError{{"slug", "Another booking page has this address."}}}
+			return &base.Error{Status: 400, Fields: []base.FieldError{{Field: "slug", Text: "Another booking page has this address."}}}
 		}
 		if err != nil || p.Week == nil {
 			return err
@@ -303,7 +305,7 @@ func (e *Engine) SaveBookingPage(ctx context.Context, v *Viewer, p BookingPage) 
 		}
 		for _, h := range p.Week {
 			if _, err := w.Tx.ExecContext(w.Ctx, `INSERT INTO business_hours_interval (business_hours_id, weekday, from_minute, to_minute) VALUES (?, ?, ?, ?)`, hours, h.Weekday, h.From, h.To); err != nil {
-				return &Error{Status: 400, Fields: []FieldError{{"week", "Two of a day's hours start at the same minute."}}}
+				return &base.Error{Status: 400, Fields: []base.FieldError{{Field: "week", Text: "Two of a day's hours start at the same minute."}}}
 			}
 		}
 		return nil
@@ -313,14 +315,14 @@ func (e *Engine) SaveBookingPage(ctx context.Context, v *Viewer, p BookingPage) 
 
 // RemoveBookingPage removes a booking page of the person's own, or for an Admin a team's;
 // meetings booked through it stay.
-func (e *Engine) RemoveBookingPage(ctx context.Context, v *Viewer, id int64) error {
+func (e *Engine) RemoveBookingPage(ctx context.Context, v *base.Viewer, id int64) error {
 	if v == nil || v.ID == 0 {
-		return Refuse(403, "Sign in to change booking pages.")
+		return base.Refuse(403, "Sign in to change booking pages.")
 	}
 	return e.write(ctx, v, func(w *work) error {
 		res, err := w.Tx.ExecContext(w.Ctx, `DELETE FROM booking_page WHERE id = ? AND (user_id = ? OR ? AND team_id IS NOT NULL)`, id, v.ID, v.Admin)
 		if n, _ := res.RowsAffected(); err == nil && n == 0 {
-			return Refuse(404, "There's no such booking page of yours.")
+			return base.Refuse(404, "There's no such booking page of yours.")
 		}
 		if err != nil {
 			return err
@@ -335,11 +337,11 @@ func (e *Engine) pageHosts(ctx context.Context, p *BookingPage) ([]int64, error)
 		return []int64{*p.User}, nil
 	}
 	var last sql.NullInt64
-	if err := Ignore(e.DB().QueryRowContext(ctx, `SELECT last_user_id FROM booking_page WHERE id = ?`, p.ID).Scan(&last), sql.ErrNoRows); err != nil {
+	if err := base.Ignore(e.DB().QueryRowContext(ctx, `SELECT last_user_id FROM booking_page WHERE id = ?`, p.ID).Scan(&last), sql.ErrNoRows); err != nil {
 		return nil, err
 	}
 	var out []int64
-	err := Each(ctx, e.DB(), `SELECT g.user_id FROM _user_group g JOIN _user u ON u.id = g.user_id WHERE g.group_id = ? AND u.gone_at IS NULL ORDER BY g.user_id`, []any{*p.Team}, func(rows *sql.Rows) error {
+	err := base.Each(ctx, e.DB(), `SELECT g.user_id FROM _user_group g JOIN _user u ON u.id = g.user_id WHERE g.group_id = ? AND u.gone_at IS NULL ORDER BY g.user_id`, []any{*p.Team}, func(rows *sql.Rows) error {
 		var id int64
 		err := rows.Scan(&id)
 		out = append(out, id)
@@ -361,12 +363,12 @@ func (e *Engine) freeTimes(ctx context.Context, user int64, hours *int64, from, 
 	} else if err := e.DB().QueryRowContext(ctx, `SELECT business_hours_id FROM company`).Scan(&h); err != nil {
 		return nil, err
 	}
-	k, err := OpenHoursOf(ctx, e.DB(), h)
+	k, err := base.OpenHoursOf(ctx, e.DB(), h)
 	if err != nil {
 		return nil, err
 	}
 	if k == nil {
-		k = &OpenHours{Zone: c.Zone()}
+		k = &base.OpenHours{Zone: c.Zone()}
 		for d := time.Monday; d <= time.Friday; d++ {
 			k.Week[d] = [][2]int{{9 * 60, 17 * 60}}
 		}
@@ -401,12 +403,12 @@ func (e *Engine) freeTimes(ctx context.Context, user int64, hours *int64, from, 
 
 // FreeTimes are when the person asking is free over the next days, for a meeting of a length;
 // with colleagues named, when all of them are.
-func (e *Engine) FreeTimes(ctx context.Context, v *Viewer, days, minutes int, with []int64) ([]string, error) {
+func (e *Engine) FreeTimes(ctx context.Context, v *base.Viewer, days, minutes int, with []int64) ([]string, error) {
 	if v == nil || v.ID == 0 {
-		return nil, Refuse(403, "Sign in to see your free time.")
+		return nil, base.Refuse(403, "Sign in to see your free time.")
 	}
 	if len(with) > 20 {
-		return nil, Refuse(400, "Find a time with 20 colleagues at most.")
+		return nil, base.Refuse(400, "Find a time with 20 colleagues at most.")
 	}
 	days, minutes = min(max(cmp.Or(days, 7), 1), 14), min(max(cmp.Or(minutes, 30), 5), 480)
 	got, err := e.freeTimes(ctx, v.ID, nil, e.Now(), e.Now().AddDate(0, 0, days), minutes, 0)
@@ -415,7 +417,7 @@ func (e *Engine) FreeTimes(ctx context.Context, v *Viewer, days, minutes int, wi
 			break
 		}
 		if e.Exists(ctx, e.DB(), `SELECT 1 FROM _user WHERE id = ? AND gone_at IS NULL`, user) != nil {
-			return nil, &Error{Status: 400, Fields: []FieldError{{"with", "Find a time with colleagues who may open the CRM."}}}
+			return nil, &base.Error{Status: 400, Fields: []base.FieldError{{Field: "with", Text: "Find a time with colleagues who may open the CRM."}}}
 		}
 		var theirs []time.Time
 		if theirs, err = e.freeTimes(ctx, user, nil, e.Now(), e.Now().AddDate(0, 0, days), minutes, 0); err == nil {
@@ -424,7 +426,7 @@ func (e *Engine) FreeTimes(ctx context.Context, v *Viewer, days, minutes int, wi
 	}
 	out := make([]string, len(got))
 	for i, t := range got {
-		out[i] = t.Format(Stamp)
+		out[i] = t.Format(base.Stamp)
 	}
 	return out, err
 }
@@ -451,7 +453,7 @@ type Bookable struct {
 func (e *Engine) pageBySlug(ctx context.Context, slug string) (*BookingPage, error) {
 	p, err := scanPage(e.DB().QueryRowContext(ctx, pageSQL+` WHERE slug = ? AND is_active = 1`, strings.ToLower(slug)))
 	if err == sql.ErrNoRows {
-		return nil, Refuse(404, "There's no such booking page.")
+		return nil, base.Refuse(404, "There's no such booking page.")
 	}
 	return p, err
 }
@@ -466,7 +468,7 @@ func (e *Engine) offered(ctx context.Context, p *BookingPage, minutes int) (map[
 	from := e.Now().Add(time.Duration(p.Notice) * time.Minute)
 	to := e.Now().AddDate(0, 0, p.DaysAhead)
 	var closed [][2]string
-	if err := Each(ctx, e.DB(), `SELECT h.start_date, h.end_date FROM holiday h JOIN holiday_hours x ON x.holiday_id = h.id JOIN company c ON c.business_hours_id = x.business_hours_id WHERE h.end_date >= ?`, []any{e.Now().AddDate(0, 0, -1).Format(time.DateOnly)}, func(rows *sql.Rows) error {
+	if err := base.Each(ctx, e.DB(), `SELECT h.start_date, h.end_date FROM holiday h JOIN holiday_hours x ON x.holiday_id = h.id JOIN company c ON c.business_hours_id = x.business_hours_id WHERE h.end_date >= ?`, []any{e.Now().AddDate(0, 0, -1).Format(time.DateOnly)}, func(rows *sql.Rows) error {
 		var d [2]string
 		err := rows.Scan(&d[0], &d[1])
 		closed = append(closed, d)
@@ -495,7 +497,7 @@ func (e *Engine) offered(ctx context.Context, p *BookingPage, minutes int) (map[
 }
 
 // ErrTaken is a time somebody else booked first.
-var ErrTaken = Refuse(409, "That time was just taken. Pick another.")
+var ErrTaken = base.Refuse(409, "That time was just taken. Pick another.")
 
 var zoneForm = regexp.MustCompile(`^(?:UTC|[A-Z][A-Za-z]+(?:/[A-Za-z0-9_+-]+){1,2})$`)
 
@@ -590,31 +592,31 @@ func (e *Engine) Book(ctx context.Context, slug string, in Booking) (string, err
 	if err != nil {
 		return "", err
 	}
-	var bad []FieldError
+	var bad []base.FieldError
 	in.Name, in.Email = strings.Join(strings.Fields(in.Name), " "), strings.ToLower(strings.TrimSpace(in.Email))
 	if in.Name == "" || len(in.Name) > 120 {
-		bad = append(bad, FieldError{"name", "Your name, please."})
+		bad = append(bad, base.FieldError{Field: "name", Text: "Your name, please."})
 	}
-	if !EmailForm.MatchString(in.Email) || len(in.Email) > 254 {
-		bad = append(bad, FieldError{"email", "An email address we can send the confirmation to."})
+	if !base.EmailForm.MatchString(in.Email) || len(in.Email) > 254 {
+		bad = append(bad, base.FieldError{Field: "email", Text: "An email address we can send the confirmation to."})
 	}
 	for i, q := range p.Questions {
 		if answer := ""; i < len(in.Answers) {
 			answer = strings.TrimSpace(in.Answers[i])
 			in.Answers[i] = cut(answer, 2000)
 			if q.Required && answer == "" {
-				bad = append(bad, FieldError{fmt.Sprintf("q%d", i), q.Label + ": an answer, please."})
+				bad = append(bad, base.FieldError{Field: fmt.Sprintf("q%d", i), Text: q.Label + ": an answer, please."})
 			}
 		} else if q.Required {
-			bad = append(bad, FieldError{fmt.Sprintf("q%d", i), q.Label + ": an answer, please."})
+			bad = append(bad, base.FieldError{Field: fmt.Sprintf("q%d", i), Text: q.Label + ": an answer, please."})
 		}
 	}
 	start, err := time.Parse(time.RFC3339, in.Start)
 	if err != nil || !slices.Contains(p.Minutes, in.Minutes) {
-		bad = append(bad, FieldError{"start", "Pick one of the times shown."})
+		bad = append(bad, base.FieldError{Field: "start", Text: "Pick one of the times shown."})
 	}
 	if len(bad) > 0 {
-		return "", &Error{Status: 400, Fields: bad}
+		return "", &base.Error{Status: 400, Fields: bad}
 	}
 	free, err := e.offered(ctx, p, in.Minutes)
 	if err != nil {
@@ -632,13 +634,13 @@ func (e *Engine) Book(ctx context.Context, slug string, in Booking) (string, err
 		}
 	}
 	// A colleague signed in on the page books as themselves: theirs to know of, never to be told.
-	err = e.write(ctx, &Viewer{Admin: true, Through: "booking", ID: in.By}, func(w *work) error {
+	err = e.write(ctx, &base.Viewer{Admin: true, Through: "booking", ID: in.By}, func(w *work) error {
 		person, err := w.lead(in.Email, in.Name, host)
 		if err != nil {
 			return err
 		}
-		if id, err = w.Create("event", map[string]any{"subject": cut(p.Name+" with "+in.Name, 255), "type": "Meeting", "start_at": start.UTC().Format(Stamp),
-			"end_at": start.Add(time.Duration(in.Minutes) * time.Minute).UTC().Format(Stamp), "who_id": person, "owner_id": host, "description": Nullable(strings.Join(lines, "\n\n")), "location": Nullable(p.Place), "show_as": "busy"}); err != nil {
+		if id, err = w.Create("event", map[string]any{"subject": cut(p.Name+" with "+in.Name, 255), "type": "Meeting", "start_at": start.UTC().Format(base.Stamp),
+			"end_at": start.Add(time.Duration(in.Minutes) * time.Minute).UTC().Format(base.Stamp), "who_id": person, "owner_id": host, "description": base.Nullable(strings.Join(lines, "\n\n")), "location": base.Nullable(p.Place), "show_as": "busy"}); err != nil {
 			return err
 		}
 		end, err := w.endpointOf(person)
@@ -683,7 +685,7 @@ func (e *Engine) Book(ctx context.Context, slug string, in Booking) (string, err
 	case "zoom":
 		// Without Zoom the booking stands with no link, never another system's.
 		if link, err = e.zoomMeeting(ctx, id); err == nil {
-			err = e.write(ctx, &Viewer{Admin: true, Through: "booking"}, func(w *work) error { return w.Update("event", id, map[string]any{"meeting_url": link}, nil) })
+			err = e.write(ctx, &base.Viewer{Admin: true, Through: "booking"}, func(w *work) error { return w.Update("event", id, map[string]any{"meeting_url": link}, nil) })
 		}
 		if err != nil {
 			link = ""
@@ -718,10 +720,10 @@ func (w *work) lead(email, name string, owner int64) (int64, error) {
 	}
 	_, domain, _ := strings.Cut(email, "@")
 	company := domain
-	if slices.Contains(FreeMailDomains, domain) {
+	if slices.Contains(base.FreeMailDomains, domain) {
 		company = name
 	}
-	return w.Create("lead", map[string]any{"first_name": Nullable(first), "last_name": cut(last, 80), "email": email, "company": cut(company, 255), "owner_id": owner})
+	return w.Create("lead", map[string]any{"first_name": base.Nullable(first), "last_name": cut(last, 80), "email": email, "company": cut(company, 255), "owner_id": owner})
 }
 
 // booked reads a booking behind a booker's token.
@@ -736,7 +738,7 @@ func (e *Engine) booked(ctx context.Context, token string) (*Booked, error) {
 		coalesce((SELECT email FROM person WHERE id = x.who_id), '') FROM event x JOIN record r ON r.id = x.id
 		JOIN booking_page p ON p.id = x.booking_page_id LEFT JOIN _user u ON u.id = r.owner_id WHERE x.id = ?`, id).Scan(&b.Page, &b.Slug, &b.Open, &b.Host, &host, &b.Subject, &url, &b.Place, &start, &end, &gone, &b.Email)
 	if err == sql.ErrNoRows || id == 0 {
-		return nil, Refuse(404, "This link isn't one we sent.")
+		return nil, base.Refuse(404, "This link isn't one we sent.")
 	} else if err != nil {
 		return nil, err
 	}
@@ -761,9 +763,9 @@ func (e *Engine) mailGoes(ctx context.Context, host int64) (bool, error) {
 // bookingSaid is a booking notice's body: what happened, on which page, when the meeting is,
 // and for a move when it was.
 func bookingSaid(did, page string, at, was time.Time) string {
-	said := map[string]string{"did": did, "page": page, "at": at.UTC().Format(Stamp)}
+	said := map[string]string{"did": did, "page": page, "at": at.UTC().Format(base.Stamp)}
 	if !was.IsZero() {
-		said["was"] = was.UTC().Format(Stamp)
+		said["was"] = was.UTC().Format(base.Stamp)
 	}
 	raw, _ := json.Marshal(said)
 	return string(raw)
@@ -777,12 +779,12 @@ func (w *work) toldOfMeeting(id int64, did string, to time.Time) error {
 	var page, at string
 	if err := w.Tx.QueryRowContext(w.Ctx, `SELECT x.who_id, r.owner_id, b.name, x.start_at FROM event x JOIN record r ON r.id = x.id JOIN booking_page b ON b.id = x.booking_page_id WHERE x.id = ?`,
 		id).Scan(&person, &host, &page, &at); err != nil || !person.Valid {
-		return Ignore(err, sql.ErrNoRows)
+		return base.Ignore(err, sql.ErrNoRows)
 	}
 	var after any
 	said := bookingSaid(did, page, instant(at), time.Time{})
 	if did == "moved" {
-		after, said = to.UTC().Format(Stamp), bookingSaid(did, page, to, instant(at))
+		after, said = to.UTC().Format(base.Stamp), bookingSaid(did, page, to, instant(at))
 	}
 	if err := w.Exec(`INSERT INTO field_history (record_id, event, old_value, new_value, changed_at, changed_by) VALUES (?, 'meeting', ?, ?, ?, ?)`, person.Int64, at+" "+page, after, w.Now, w.Me()); err != nil {
 		return err
@@ -803,7 +805,7 @@ func (e *Engine) MoveBooking(ctx context.Context, token, to string, by int64) er
 		return err
 	}
 	if b.Cancelled || b.Start.Before(e.Now()) {
-		return Refuse(409, "This meeting can't be moved now.")
+		return base.Refuse(409, "This meeting can't be moved now.")
 	}
 	p, err := e.pageBySlug(ctx, b.Slug)
 	if err != nil {
@@ -811,7 +813,7 @@ func (e *Engine) MoveBooking(ctx context.Context, token, to string, by int64) er
 	}
 	start, err := time.Parse(time.RFC3339, to)
 	if err != nil {
-		return &Error{Status: 400, Fields: []FieldError{{"start", "Pick one of the times shown."}}}
+		return &base.Error{Status: 400, Fields: []base.FieldError{{Field: "start", Text: "Pick one of the times shown."}}}
 	}
 	// Its own time is free to it.
 	free, err := e.offered(ctx, p, b.Minutes)
@@ -821,17 +823,17 @@ func (e *Engine) MoveBooking(ctx context.Context, token, to string, by int64) er
 	if _, ok := free[start.UTC()]; !ok && !start.Equal(b.Start) {
 		return ErrTaken
 	}
-	return e.moveBooked(ctx, &Viewer{Admin: true, Through: "booking", ID: by}, e.signed("booking", token), start, b.Minutes)
+	return e.moveBooked(ctx, &base.Viewer{Admin: true, Through: "booking", ID: by}, e.signed("booking", token), start, b.Minutes)
 }
 
 // moveBooked moves a booked meeting: the event, its reminder, the host's calendar, and the
 // booker told with their link.
-func (e *Engine) moveBooked(ctx context.Context, v *Viewer, id int64, start time.Time, minutes int) error {
+func (e *Engine) moveBooked(ctx context.Context, v *base.Viewer, id int64, start time.Time, minutes int) error {
 	if err := e.write(ctx, v, func(w *work) error {
 		if err := w.toldOfMeeting(id, "moved", start); err != nil {
 			return err
 		}
-		if err := w.Update("event", id, map[string]any{"start_at": start.UTC().Format(Stamp), "end_at": start.Add(time.Duration(minutes) * time.Minute).UTC().Format(Stamp)}, nil); err != nil {
+		if err := w.Update("event", id, map[string]any{"start_at": start.UTC().Format(base.Stamp), "end_at": start.Add(time.Duration(minutes) * time.Minute).UTC().Format(base.Stamp)}, nil); err != nil {
 			return err
 		}
 		reminder := start.Add(-24 * time.Hour)
@@ -858,12 +860,12 @@ func (e *Engine) CancelBooking(ctx context.Context, token string, by int64) erro
 	if b.Cancelled {
 		return nil
 	}
-	return e.cancelBooked(ctx, &Viewer{Admin: true, Through: "booking", ID: by}, e.signed("booking", token))
+	return e.cancelBooked(ctx, &base.Viewer{Admin: true, Through: "booking", ID: by}, e.signed("booking", token))
 }
 
 // cancelBooked cancels a booked meeting: off the host's calendar, the booker told, and the
 // event in the bin.
-func (e *Engine) cancelBooked(ctx context.Context, v *Viewer, id int64) error {
+func (e *Engine) cancelBooked(ctx context.Context, v *base.Viewer, id int64) error {
 	if err := e.cancelEvent(ctx, id); err != nil {
 		return err
 	}
@@ -892,7 +894,7 @@ type HostBooking struct {
 }
 
 // BookingOf is the booking behind an event the viewer may read; nil when nobody booked it.
-func (e *Engine) BookingOf(ctx context.Context, v *Viewer, id int64) (*HostBooking, error) {
+func (e *Engine) BookingOf(ctx context.Context, v *base.Viewer, id int64) (*HostBooking, error) {
 	if _, err := e.Get(ctx, v, "event", id, []string{"id"}); err != nil {
 		return nil, err
 	}
@@ -917,13 +919,13 @@ func (e *Engine) BookingOf(ctx context.Context, v *Viewer, id int64) (*HostBooki
 
 // MoveBookingAs moves a booked meeting from the CRM, to any time still to come: its host knows
 // their own day. The booker is mailed the new time with their link, as when they move it.
-func (e *Engine) MoveBookingAs(ctx context.Context, v *Viewer, id int64, to string) error {
+func (e *Engine) MoveBookingAs(ctx context.Context, v *base.Viewer, id int64, to string) error {
 	b, err := e.BookingOf(ctx, v, id)
 	if err != nil {
 		return err
 	}
 	if b == nil || !b.May {
-		return Refuse(403, "You may not move this meeting.")
+		return base.Refuse(403, "You may not move this meeting.")
 	}
 	var start, end string
 	if err := e.DB().QueryRowContext(ctx, `SELECT start_at, end_at FROM event WHERE id = ?`, id).Scan(&start, &end); err != nil {
@@ -931,19 +933,19 @@ func (e *Engine) MoveBookingAs(ctx context.Context, v *Viewer, id int64, to stri
 	}
 	at, err := time.Parse(time.RFC3339, to)
 	if err != nil || !at.After(e.Now()) {
-		return &Error{Status: 400, Fields: []FieldError{{"start", "Pick a time still to come."}}}
+		return &base.Error{Status: 400, Fields: []base.FieldError{{Field: "start", Text: "Pick a time still to come."}}}
 	}
 	return e.moveBooked(ctx, v, id, at, int(instant(end).Sub(instant(start))/time.Minute))
 }
 
 // CancelBookingAs cancels a booked meeting from the CRM; the booker is mailed, as when they cancel.
-func (e *Engine) CancelBookingAs(ctx context.Context, v *Viewer, id int64) error {
+func (e *Engine) CancelBookingAs(ctx context.Context, v *base.Viewer, id int64) error {
 	b, err := e.BookingOf(ctx, v, id)
 	if err != nil {
 		return err
 	}
 	if b == nil || !b.May {
-		return Refuse(403, "You may not cancel this meeting.")
+		return base.Refuse(403, "You may not cancel this meeting.")
 	}
 	return e.cancelBooked(ctx, v, id)
 }
@@ -992,12 +994,12 @@ func (e *Engine) slugOf(ctx context.Context, id int64) string {
 }
 
 // remindBooking mails a booking's reminder, unless it was cancelled.
-func (e *Engine) remindBooking(ctx context.Context, j *Job) error {
+func (e *Engine) remindBooking(ctx context.Context, j *base.Job) error {
 	id, _ := strconv.ParseInt(j.About, 10, 64)
 	j.Done = true
 	var gone sql.NullString
 	if err := e.DB().QueryRowContext(ctx, `SELECT deleted_at FROM record WHERE id = ?`, id).Scan(&gone); err != nil || gone.Valid {
-		return Ignore(err, sql.ErrNoRows)
+		return base.Ignore(err, sql.ErrNoRows)
 	}
 	return e.mailBooking(ctx, id, "remind", "")
 }

@@ -9,16 +9,16 @@ import (
 	"strconv"
 	"time"
 
-	"llocal.app/kit"
+	base "github.com/llocal-app/crm/base/engine"
 
-	"github.com/llocal-app/crm/engine"
+	"llocal.app/kit"
 )
 
 // The move, in and out, for an Admin: an upload sent in pieces that carries on where it was,
 // its mapping, a trial, the load, its check and Undo; and the export of everything.
 func importRoutes(app *kit.App, a *api) {
-	app.Get("/api/setup/imports", a.as(func(v *engine.Viewer, r *http.Request) (any, error) { return a.e.Imports(r.Context(), v) }))
-	app.Post("/api/setup/imports", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Get("/api/setup/imports", a.as(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.Imports(r.Context(), v) }))
+	app.Post("/api/setup/imports", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in struct {
 			Name string `json:"file_name"`
 			Size int64  `json:"total_bytes"`
@@ -29,37 +29,37 @@ func importRoutes(app *kit.App, a *api) {
 		return a.e.StartImport(r.Context(), v, in.Name, in.Size)
 	}))
 	// A piece is the request's body, at ?offset= from the start of the file.
-	app.Put("/api/setup/imports/{id}/upload", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Put("/api/setup/imports/{id}/upload", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		offset, err := strconv.ParseInt(r.URL.Query().Get("offset"), 10, 64)
 		if err != nil || offset < 0 {
-			return nil, &engine.Error{Status: http.StatusBadRequest, Text: "Say where the piece starts, as ?offset= in bytes."}
+			return nil, &base.Error{Status: http.StatusBadRequest, Text: "Say where the piece starts, as ?offset= in bytes."}
 		}
-		return a.e.AddImportPiece(r.Context(), v, id(r), offset, http.MaxBytesReader(nil, r.Body, engine.ImportPieceMost+1))
+		return a.e.AddImportPiece(r.Context(), v, id(r), offset, http.MaxBytesReader(nil, r.Body, base.ImportPieceMost+1))
 	}))
-	app.Get("/api/setup/imports/{id}", a.as(func(v *engine.Viewer, r *http.Request) (any, error) { return a.e.ImportMapping(r.Context(), v, id(r)) }))
-	app.Put("/api/setup/imports/{id}/mapping", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
-		var m engine.Mapping
+	app.Get("/api/setup/imports/{id}", a.as(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.ImportMapping(r.Context(), v, id(r)) }))
+	app.Put("/api/setup/imports/{id}/mapping", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
+		var m base.Mapping
 		dec := json.NewDecoder(http.MaxBytesReader(nil, r.Body, 8<<20))
 		if err := dec.Decode(&m); err != nil {
-			return nil, &engine.Error{Status: http.StatusBadRequest, Text: "Send the mapping as JSON, up to 8 MB."}
+			return nil, &base.Error{Status: http.StatusBadRequest, Text: "Send the mapping as JSON, up to 8 MB."}
 		}
 		return a.e.SaveImportMapping(r.Context(), v, id(r), m)
 	}))
 	// The mapping as the page holds it, worked out and kept nowhere: what it moves, what is red.
-	app.Post("/api/setup/imports/{id}/look", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
-		var m engine.Mapping
+	app.Post("/api/setup/imports/{id}/look", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
+		var m base.Mapping
 		if err := json.NewDecoder(http.MaxBytesReader(nil, r.Body, 8<<20)).Decode(&m); err != nil {
-			return nil, &engine.Error{Status: http.StatusBadRequest, Text: "Send the mapping as JSON, up to 8 MB."}
+			return nil, &base.Error{Status: http.StatusBadRequest, Text: "Send the mapping as JSON, up to 8 MB."}
 		}
 		return a.e.PreviewImportMapping(r.Context(), v, id(r), m)
 	}))
 	// Whose records a person there had, by name: ?person= their id there.
-	app.Get("/api/setup/imports/{id}/owned", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Get("/api/setup/imports/{id}/owned", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		return a.e.ImportOwned(r.Context(), v, id(r), r.URL.Query().Get("person"))
 	}))
 	// A person there who isn't here, handed to someone who is: in the mapping, and once moved,
 	// their records that waited.
-	app.Put("/api/setup/imports/{id}/owners", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Put("/api/setup/imports/{id}/owners", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in struct {
 			Person string `json:"person"`
 			To     int64  `json:"to"`
@@ -70,16 +70,16 @@ func importRoutes(app *kit.App, a *api) {
 		return a.e.HandWaiting(r.Context(), v, id(r), in.Person, in.To)
 	}))
 	// What came across of an object there, row by row: ?object=, and ?after= the last row seen.
-	app.Get("/api/setup/imports/{id}/rows", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Get("/api/setup/imports/{id}/rows", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
 		return a.e.ImportRows(r.Context(), v, id(r), r.URL.Query().Get("object"), after)
 	}))
 	// The links a move or its trial leaves empty, each by its row, its field and what it pointed at.
-	app.Get("/api/setup/imports/{id}/empty-links", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Get("/api/setup/imports/{id}/empty-links", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		return a.e.ImportEmptyLinks(r.Context(), v, id(r))
 	}))
 	// Whose an export that does not say its org is: an earlier move's source, or its own.
-	app.Put("/api/setup/imports/{id}/source", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Put("/api/setup/imports/{id}/source", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in struct {
 			Source string `json:"source"`
 		}
@@ -89,7 +89,7 @@ func importRoutes(app *kit.App, a *api) {
 		return a.e.SetImportSource(r.Context(), v, id(r), in.Source)
 	}))
 	// A refused row put right and tried again by itself.
-	app.Post("/api/setup/imports/{id}/retry", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Post("/api/setup/imports/{id}/retry", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in struct {
 			Object string         `json:"source_object"`
 			ID     string         `json:"source_id"`
@@ -100,7 +100,7 @@ func importRoutes(app *kit.App, a *api) {
 		}
 		return a.e.RetryImportRow(r.Context(), v, id(r), in.Object, in.ID, in.Values)
 	}))
-	app.Post("/api/setup/imports/{id}/load", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Post("/api/setup/imports/{id}/load", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in struct {
 			Dry     bool `json:"dry_run"`
 			FlowsOn bool `json:"flows_on"`
@@ -112,7 +112,7 @@ func importRoutes(app *kit.App, a *api) {
 	}))
 	// The check, with every sample when ?samples=all (the screen's), else with those that
 	// differ and one an object: what an agent can take in.
-	app.Get("/api/setup/imports/{id}/report", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Get("/api/setup/imports/{id}/report", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		ch, err := a.e.ImportReport(r.Context(), v, id(r))
 		if err != nil || r.URL.Query().Get("samples") == "all" {
 			return ch, err
@@ -121,29 +121,29 @@ func importRoutes(app *kit.App, a *api) {
 		short.Samples = nil
 		shown := map[string]bool{}
 		for _, s := range ch.Samples {
-			differ := slices.ContainsFunc(s.Fields, func(p engine.Pair) bool { return !p.Same })
+			differ := slices.ContainsFunc(s.Fields, func(p base.Pair) bool { return !p.Same })
 			if differ || !shown[s.Object] {
 				short.Samples, shown[s.Object] = append(short.Samples, s), true
 			}
 		}
 		return &short, nil
 	}))
-	app.Post("/api/setup/imports/{id}/check", a.as(func(v *engine.Viewer, r *http.Request) (any, error) { return a.e.CheckImport(r.Context(), v, id(r)) }))
-	app.Post("/api/setup/imports/{id}/undo", a.as(func(v *engine.Viewer, r *http.Request) (any, error) { return a.e.UndoImport(r.Context(), v, id(r)) }))
-	app.Delete("/api/setup/imports/{id}", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Post("/api/setup/imports/{id}/check", a.as(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.CheckImport(r.Context(), v, id(r)) }))
+	app.Post("/api/setup/imports/{id}/undo", a.as(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.UndoImport(r.Context(), v, id(r)) }))
+	app.Delete("/api/setup/imports/{id}", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		return nil, a.e.ForgetImport(r.Context(), v, id(r))
 	}))
-	app.Get("/api/setup/imports/{id}/refused.csv", a.stream(func(v *engine.Viewer, w http.ResponseWriter, r *http.Request) error {
+	app.Get("/api/setup/imports/{id}/refused.csv", a.stream(func(v *base.Viewer, w http.ResponseWriter, r *http.Request) error {
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="import-%d-to-look-at.csv"`, id(r)))
 		return a.e.ImportRefused(r.Context(), v, id(r), w)
 	}))
 	// The sample company, in with one press and out with one: a move of a bundle the CRM writes
 	// for the day, worked through before the answer.
-	app.Post("/api/setup/sample", a.as(func(v *engine.Viewer, r *http.Request) (any, error) { return a.e.LoadSample(r.Context(), v) }))
-	app.Delete("/api/setup/sample", a.as(func(v *engine.Viewer, r *http.Request) (any, error) { return a.e.RemoveSample(r.Context(), v) }))
+	app.Post("/api/setup/sample", a.as(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.LoadSample(r.Context(), v) }))
+	app.Delete("/api/setup/sample", a.as(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.RemoveSample(r.Context(), v) }))
 	// Everything the company has: ?as=csv for a zip of CSV files, else the bundle.
-	app.Get("/api/setup/export", a.stream(func(v *engine.Viewer, w http.ResponseWriter, r *http.Request) error {
+	app.Get("/api/setup/export", a.stream(func(v *base.Viewer, w http.ResponseWriter, r *http.Request) error {
 		sheets := r.URL.Query().Get("as") == "csv"
 		name := "crm-" + time.Now().UTC().Format("2006-01-02")
 		if sheets {
@@ -158,17 +158,17 @@ func importRoutes(app *kit.App, a *api) {
 // stream makes a route of a function that writes its own answer: a download. A refusal
 // before anything is written is said as any other; once bytes have gone, a failure can only
 // cut the download short, and is in the log.
-func (a *api) stream(do func(*engine.Viewer, http.ResponseWriter, *http.Request) error) http.HandlerFunc {
+func (a *api) stream(do func(*base.Viewer, http.ResponseWriter, *http.Request) error) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		v, err := a.people.viewer(r)
 		if err == nil && v == nil {
-			err = &engine.Error{Status: http.StatusUnauthorized, Text: "Sign in to use the CRM."}
+			err = &base.Error{Status: http.StatusUnauthorized, Text: "Sign in to use the CRM."}
 		}
 		out := &started{ResponseWriter: w}
 		if err == nil {
 			err = do(v, out, r)
 		}
-		var refusal *engine.Error
+		var refusal *base.Error
 		switch {
 		case err == nil:
 		case out.wrote:

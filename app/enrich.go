@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"strconv"
 
+	base "github.com/llocal-app/crm/base/engine"
+
 	"llocal.app/kit"
 
 	"github.com/llocal-app/crm/engine"
@@ -31,15 +33,15 @@ import (
 func enrichRoutes(app *kit.App, a *api) {
 	app.Get("/api/enrich/{object}", a.as(a.gaps))
 	app.Post("/api/records/{object}/{id}/enrich", a.as(a.enrich))
-	app.Get("/api/enrich/runs", a.as(func(v *engine.Viewer, r *http.Request) (any, error) { return a.e.EnrichRuns(r.Context(), v) }))
-	app.Get("/api/enrich/runs/{id}", a.as(func(v *engine.Viewer, r *http.Request) (any, error) { return a.e.EnrichRun(r.Context(), v, id(r)) }))
-	app.Post("/api/enrich/runs/{id}/undo", a.as(func(v *engine.Viewer, r *http.Request) (any, error) { return a.e.UndoRun(r.Context(), v, id(r)) }))
-	app.Post("/api/enrich/lines/{id}/undo", a.as(func(v *engine.Viewer, r *http.Request) (any, error) { return a.e.UndoLine(r.Context(), v, id(r)) }))
-	app.Post("/api/enrich/values/{id}/undo", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Get("/api/enrich/runs", a.as(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.EnrichRuns(r.Context(), v) }))
+	app.Get("/api/enrich/runs/{id}", a.as(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.EnrichRun(r.Context(), v, id(r)) }))
+	app.Post("/api/enrich/runs/{id}/undo", a.as(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.UndoRun(r.Context(), v, id(r)) }))
+	app.Post("/api/enrich/lines/{id}/undo", a.as(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.UndoLine(r.Context(), v, id(r)) }))
+	app.Post("/api/enrich/values/{id}/undo", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		run, err := a.e.UndoFilled(r.Context(), v, id(r))
 		return map[string]int64{"run": run}, err
 	}))
-	app.Post("/api/enrich/lines/{id}/take", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Post("/api/enrich/lines/{id}/take", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in struct {
 			Match int `json:"match"`
 		}
@@ -48,11 +50,11 @@ func enrichRoutes(app *kit.App, a *api) {
 		}
 		return a.e.TakeMatch(r.Context(), v, id(r), in.Match)
 	}))
-	app.Post("/api/enrich/lines/{id}/reject", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Post("/api/enrich/lines/{id}/reject", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		run, err := a.e.RejectMatch(r.Context(), v, id(r))
 		return map[string]int64{"run": run}, err
 	}))
-	app.Get("/api/records/{object}/{id}/filled", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Get("/api/records/{object}/{id}/filled", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		return a.e.FilledOn(r.Context(), v, r.PathValue("object"), id(r))
 	}))
 	app.Tool("GET /api/enrich/{object}", kit.Tool{Name: "find_company_gaps", Title: "Find records with company data missing",
@@ -112,7 +114,7 @@ func enrichRoutes(app *kit.App, a *api) {
 		Input:       args("id integer: the record's line in the run")})
 }
 
-func (a *api) gaps(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) gaps(v *base.Viewer, r *http.Request) (any, error) {
 	q, err := a.asked(v, r)
 	if err != nil {
 		return nil, err
@@ -130,7 +132,7 @@ func (a *api) gaps(v *engine.Viewer, r *http.Request) (any, error) {
 	return out, err
 }
 
-func (a *api) enrich(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) enrich(v *base.Viewer, r *http.Request) (any, error) {
 	var in engine.CompanyData
 	if err := sent(r, &in); err != nil {
 		return nil, err
