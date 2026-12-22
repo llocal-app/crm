@@ -55,7 +55,7 @@ test('the bulk bar: owner, a field, a campaign and delete, undone', async ({ pag
   await tick(page, 0);
   await tick(page, 1);
   await shot(page, '02-list-bulk', false);
-  const first = await rows(page).nth(0).innerText();
+  const top = rows(page).nth(0).locator('a.name'), first = await top.innerText();
   // Owner.
   await bar(page).getByRole('button', { name: 'Owner' }).click();
   await page.getByRole('combobox', { name: 'Owner' }).pressSequentially('Tom');
@@ -91,7 +91,7 @@ test('the bulk bar: owner, a field, a campaign and delete, undone', async ({ pag
   await bar(page).getByRole('button', { name: 'Delete' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Delete 1' }).click();
   await expect(page.getByText('Deleted 1 lead')).toBeVisible();
-  await expect(rows(page).nth(0)).not.toHaveText(first);
+  await expect(top).not.toHaveText(first);
   await page.getByRole('button', { name: 'Undo' }).click();
-  await expect(rows(page).nth(0)).toContainText(first.split('\n')[0]);
+  await expect(top).toHaveText(first);
 });
