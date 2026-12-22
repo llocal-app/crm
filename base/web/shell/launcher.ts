@@ -13,7 +13,7 @@ declare module '../parts' {
   interface Places { launch: { is: Type<unknown>; reads: string[] } }
 }
 
-interface Row { place?: Place; hit?: Hit }
+interface Row { place?: Place; hit?: Hit; away?: string }
 
 @Component({
   selector: 'app-launcher',
@@ -61,7 +61,9 @@ export class Launcher {
   });
   private readonly placeRows = computed(() => this.places().map(place => ({ place }) as Row));
   private readonly hitRows = computed(() => this.hits().map(hit => ({ hit }) as Row));
-  readonly rows = computed(() => [...this.placeRows(), ...this.hitRows()]);
+  /** What the person's other apps found, once they were asked. */
+  readonly elsewhere = signal<Row[] | undefined>([]);
+  readonly rows = computed(() => [...this.placeRows(), ...this.hitRows(), ...(this.elsewhere() ?? [])]);
   private asked = 0;
 
   constructor() {
@@ -150,6 +152,7 @@ export class Launcher {
   }
 
   go(e: Event, row: Row) {
+    if (row.away) return location.assign(row.away);
     if (row.place?.kind === 'people') return e.type === 'click' ? undefined : void window.open(this.shell.address(row.place)!, '_blank');
     e.preventDefault();
     this.typed('');

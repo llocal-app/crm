@@ -25,6 +25,9 @@ import (
 //	GET    /api/cases/{id}/clocks?priority=        the case's promises: due, stopped, left, met, breached; with priority, those it would run under it, written nowhere
 //	PUT    /api/cases/{id}/hours                   {business_hours_id}: the hours the case counts in; none for its team's; answers its promises
 //	POST   /api/cases/{id}/merge                   {into}: fold this case into another; both conversations are kept
+//	GET    /api/cases/{id}/escalate                an escalation filled in, and the projects of the linked app it may go to
+//	POST   /api/cases/{id}/escalate                {project, type, summary, description, priority}: the issue made there as the person, and linked
+//	POST   /api/cases/{id}/issues                  {key}: linked to an issue that exists there
 //	POST   /api/cases/{id}/split                   {item_ids, values}: some of the customer's messages made a new case of their own; answers its id and number
 //	POST   /api/cases/{id}/split/undo              the case a split made taken back, while nothing but what it brought is on it; answers the case it came from
 //	GET    /api/cases/{id}/ratings                 what the customer answered to "How did we do?", with their words
@@ -98,6 +101,25 @@ func (a *api) service() {
 			return nil, err
 		}
 		return a.e.Get(r.Context(), v, "case", in.Into, nil)
+	}))
+	a.Get("/api/cases/{id}/escalate", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
+		return a.e.Escalating(r.Context(), v, app.ID(r))
+	}))
+	a.Post("/api/cases/{id}/escalate", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
+		var in engine.Escalation
+		if err := app.Sent(r, &in); err != nil {
+			return nil, err
+		}
+		return a.e.Escalate(r.Context(), v, app.ID(r), in)
+	}))
+	a.Post("/api/cases/{id}/issues", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
+		var in struct {
+			Key string `json:"key"`
+		}
+		if err := app.Sent(r, &in); err != nil {
+			return nil, err
+		}
+		return a.e.LinkCase(r.Context(), v, app.ID(r), in.Key)
 	}))
 	a.Post("/api/cases/{id}/split", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in engine.Split

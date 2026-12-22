@@ -983,6 +983,7 @@ type Submission struct {
 	Cc       []string       `json:"cc"`
 	Files    []int64        `json:"file_ids"` // files already on the case, sent with a reply
 	Mentions []int64        `json:"mentions"` // colleagues named in a note
+	Passes   bool           `json:"passes"`   // a note said on its issues too, for those who mend it
 	Status   string         `json:"status"`   // open, pending, on_hold, solved, or a stage's name or id; empty: as it is
 	Values   map[string]any `json:"values"`
 	Was      map[string]any `json:"was"`
@@ -1024,6 +1025,14 @@ func (e *Engine) Submit(ctx context.Context, v *base.Viewer, id int64, s Submiss
 	for i, address := range s.Cc {
 		if s.Cc[i] = strings.ToLower(strings.TrimSpace(address)); !base.EmailForm.MatchString(s.Cc[i]) {
 			return nil, &base.Error{Status: 400, Fields: []base.FieldError{{Field: "cc", Text: address + " is not an email address."}}}
+		}
+	}
+	if s.Passes {
+		if s.Kind != "note" {
+			return nil, refuse(400, "Only a note goes to those who mend it.")
+		}
+		if err := e.MayPass(ctx, v, id); err != nil {
+			return nil, err
 		}
 	}
 	got := &Submitted{}
@@ -1084,21 +1093,13 @@ func (e *Engine) Submit(ctx context.Context, v *base.Viewer, id int64, s Submiss
 		}
 		switch s.Kind {
 		case "note":
-			body, err := w.Reads(s.Body)
-			if err != nil {
+			if got.Item, err = w.noted(k, s.Body, s.Mentions); err != nil {
 				return err
 			}
-			if len(body.Text) > 32<<10 {
-				return &base.Error{Status: 400, Fields: []base.FieldError{{Field: "body", Text: "Keep it under 32 KB."}}}
-			}
-			if got.Item, err = w.say(k.conversation, said{kind: "note", at: w.Now, body: body.Text}); err != nil {
-				return err
-			}
-			if err := w.Takes(got.Item, body, s.Mentions, []int64{id}); err != nil {
-				return err
-			}
-			if err := w.TellFollowers([]int64{id}, "followed", fmt.Sprint("item:", got.Item)); err != nil {
-				return err
+			if s.Passes {
+				if err := w.PassOn(s.Body, id); err != nil {
+					return err
+				}
 			}
 		case "reply":
 			if got.Item, got.Mail, got.Says, err = w.reply(k, "", string(s.Body), s.Cc, s.Files, "case_reply"); err != nil {
@@ -1127,6 +1128,25 @@ func (e *Engine) Submit(ctx context.Context, v *base.Viewer, id int64, s Submiss
 		return nil
 	})
 	return got, err
+}
+
+// noted puts a colleague's note on a case, and tells those who follow it.
+func (w *work) noted(k *kase, words base.Prose, mentions []int64) (int64, error) {
+	body, err := w.Reads(words)
+	if err != nil {
+		return 0, err
+	}
+	if len(body.Text) > 32<<10 {
+		return 0, &base.Error{Status: 400, Fields: []base.FieldError{{Field: "body", Text: "Keep it under 32 KB."}}}
+	}
+	item, err := w.say(k.conversation, said{kind: "note", at: w.Now, body: body.Text})
+	if err != nil {
+		return 0, err
+	}
+	if err := w.Takes(item, body, mentions, []int64{k.id}); err != nil {
+		return 0, err
+	}
+	return item, w.TellFollowers([]int64{k.id}, "followed", fmt.Sprint("item:", item))
 }
 
 // reply writes our reply into a case's conversation and, where a mailbox is connected and the
@@ -1372,6 +1392,9 @@ func (e *Engine) MergeCase(ctx context.Context, v *base.Viewer, lose, keep int64
 			if _, err := w.say(x.on.conversation, said{kind: "note", at: w.Now, body: x.text}); err != nil {
 				return err
 			}
+		}
+		if err := w.Rebind(lose, keep); err != nil {
+			return err
 		}
 		if err := w.Exec(`INSERT INTO field_history (record_id, event, old_value, changed_at, changed_by, through) VALUES (?, 'merged', ?, ?, ?, ?)`,
 			keep, fmt.Sprint(lose, " ", a.number), w.Now, w.Me(), w.Through()); err != nil {

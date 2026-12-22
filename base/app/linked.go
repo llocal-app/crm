@@ -93,7 +93,8 @@ func (a *App) linkedRoutes(on shared) {
 	on.Post("/api/bound/{object}/{id}", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
 		var in struct {
 			Kind  string       `json:"kind"`
-			There engine.There `json:"there"`
+			From  int64        `json:"from"`
+			Stand engine.Stand `json:"stand"`
 		}
 		via, err := via(r)
 		if err == nil {
@@ -102,7 +103,7 @@ func (a *App) linkedRoutes(on shared) {
 		if err != nil {
 			return nil, err
 		}
-		return a.E.TakeBond(r.Context(), v, via, r.PathValue("object"), ID(r), in.Kind, in.There, a.Lang(r, v))
+		return a.E.TakeBond(r.Context(), v, via, r.PathValue("object"), ID(r), in.Kind, in.From, in.Stand, a.Lang(r, v))
 	}))
 	on.Post("/api/bound", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
 		m := kit.CurrentMachine(r)
@@ -118,15 +119,20 @@ func (a *App) linkedRoutes(on shared) {
 	}))
 	on.Get("/api/bound/tools", a.As(a.toolsForLinked))
 
+	on.Tool("GET /api/linked/{object}/{id}", kit.Tool{Name: "read_linked", Title: "Read what is linked in other apps",
+		Description: "What a record is linked to in the apps linked to {app}, as each of them says it stands for the person: its id, key, title, status, address, whose it is, since when and a note. " +
+			"is_hidden: something is linked that the person may not read there; say no more of it than that. is_silent: that app didn't answer.", Input: Args(Object, Record)})
+	on.Tool("POST /api/linked/{object}/{id}/part", kit.Tool{Name: "unlink_record", Title: "Unlink a record from another app's",
+		Description: "Takes a link to a linked app's record away, on both sides. Ask the person first.", Input: Args(Object, Record, "app string: the linked app's slug, from read_linked", "kind string: the kind, from read_linked", "there integer: the id there, from read_linked")})
 	on.Tool("GET /api/bound", kit.Tool{Name: "read_bound", Title: "Read what is linked",
 		Description: "For a linked app, never an agent: some of an object's records, by their ids, as it shows them beside its own, those the person may read. With no ids, the ids of all that are linked to its records.",
 		Input:       Args("object? string", "ids? integers", "after? integer")})
 	on.Tool("POST /api/bound/{object}/{id}", kit.Tool{Name: "bind_record", Title: "Link a record of a linked app's",
 		Description: "For a linked app, never an agent: links one of its records to one here, as the person.",
-		Input:       Args("object string", "id integer", "kind string", "there object")})
+		Input:       Args("object string", "id integer", "kind string", "from integer", "stand object")})
 	on.Tool("POST /api/bound", kit.Tool{Name: "hear_bound", Title: "Hear of a linked record",
 		Description: "For a linked app, never an agent: how one of its records stands now, or what was said on it.",
-		Input:       Args("object string", "id integer", "kind string", "from integer", "did string", "there? object", "now? integer", "words? string", "by? string")})
+		Input:       Args("object string", "id integer", "kind string", "from integer", "did string", "stand object", "now? integer", "words? string", "by? string")})
 	on.Tool("GET /api/bound/tools", kit.Tool{Name: "list_link_tools", Title: "List what a linked app may do",
 		Description: "For a linked app, never an agent: the tools its flows may use here with nobody there; with tool, that one's arguments.", Input: Args("tool? string")})
 }

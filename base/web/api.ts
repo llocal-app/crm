@@ -13,7 +13,7 @@ export interface Field {
   id: number; name: string; label: string; help?: string; type: string; lookup?: string; on_delete?: string; converts_to?: string; controlling_field?: string; kind?: string;
   formula_type?: string; rollup?: { fn: string; object: string; field?: string }; default_value?: string; scale?: number;
   problem?: string;
-  is_required?: boolean; is_unique?: boolean; is_name?: boolean; is_read_only?: boolean; is_custom?: boolean; is_tracked?: boolean; is_indexed?: boolean; values?: Value[];
+  is_bound?: boolean; is_required?: boolean; is_unique?: boolean; is_name?: boolean; is_read_only?: boolean; is_custom?: boolean; is_tracked?: boolean; is_indexed?: boolean; values?: Value[];
 }
 export interface Section { label: string; fields: string[] }
 export interface Filter { field: string; op: string; value?: any }
@@ -39,7 +39,9 @@ export interface Catalog {
   sample: number;
   sample_state?: 'loading' | 'checking' | 'done' | 'failed' | 'undoing' | 'stuck';
   keys?: string;
+  linked?: Sibling[];
 }
+export interface Sibling { slug: string; name: string; address: string }
 export interface Query { scope?: string; filters?: Filter[]; sort?: string[]; fields?: string[]; q?: string; after?: string; limit?: number }
 export interface Page { records: Rec[]; next?: string }
 export interface Group { value: any; label: string; count: number; sums?: Record<string, number | null>; records?: Rec[]; next?: string }
@@ -57,6 +59,9 @@ export interface Approval {
 }
 export interface Notice { id: number; kind: string; record_id: number | null; report_id?: number | null; object?: string; name?: string; subject?: string; due_date?: string; about?: string; actor_id: number | null; 'actor_id.name': string | null; body?: string; created_at: string; read_at: string | null; merge_id?: number; says?: any }
 
+
+/** The apps linked to this one, as its host says: with none, nothing of them is drawn. */
+export const linkedApps = signal<Sibling[]>([]);
 
 export const sentence = (label: string) => label.split(' ').map((w, i) => (i && /^[A-Z][a-z]+$/.test(w) ? w.toLowerCase() : w)).join(' ');
 const worded = (all: Obj[]): Obj[] => all.map(o => ({ ...o, fields: o.fields.map(f => ({ ...f, label: sentence(f.label) })) }));
@@ -97,6 +102,7 @@ export class Api {
     const language = this.catalog.hasValue() && this.catalog.value().me.language;
     if (language) untracked(() => useLanguage(language));
   });
+  private readonly joined = effect(() => linkedApps.set(this.cat()?.linked ?? []));
   readonly who = httpResource<{ id: string; email: string; name: string }>(() => (this.browser ? '/_llocal/me' : undefined));
   readonly cat = computed<Catalog | undefined>(() => {
     if (!this.catalog.hasValue()) return undefined;
@@ -251,6 +257,9 @@ export class Api {
     return () => this.heard.delete(hear);
   }
 
+  /** Has every screen read again. */
+  stir() { this.heard.forEach(h => h('*')); }
+
   private listen() {
     let events: EventSource | undefined;
     let opened = false;
@@ -260,7 +269,7 @@ export class Api {
         this.offline.set(false);
         if (opened) {
           this.catalog.reload();
-          this.heard.forEach(h => h('*'));
+          this.stir();
         }
         opened = true;
       };

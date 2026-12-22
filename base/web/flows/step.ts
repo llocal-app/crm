@@ -8,6 +8,7 @@ import { FlowSpec, Step } from '../setup/api';
 import { FormulaBox } from '../setup/formula';
 import { insertable } from '../setup/rules';
 import { FlowAct } from './acts';
+import { FlowBeyond } from './beyond';
 import { oncePer, own, ownStep } from './kinds';
 import { FlowMatch } from './match';
 import type { Picks } from './picks';
@@ -20,7 +21,7 @@ export type Said = Record<string, { text: string; pos?: number }>;
 
 @Component({
   selector: 'app-flow-step',
-  imports: [FlowAct, FlowMatch, FlowSets, FlowValues, FlowWhom, FormulaBox, Glyph, Info, Late, NgComponentOutlet, RouterLink],
+  imports: [FlowAct, FlowBeyond, FlowMatch, FlowSets, FlowValues, FlowWhom, FormulaBox, Glyph, Info, Late, NgComponentOutlet, RouterLink],
   host: { class: 'fs' },
   template: `
     <ng-content />
@@ -112,6 +113,7 @@ export type Said = Record<string, { text: string; pos?: number }>;
         @if (s.method !== 'GET') {<div class="field"><label [for]="id + 'm'">{{ t('flow.step.body', 'What is sent') }}<app-info [text]="t('flow.step.body_about', 'JSON. Left empty, it is the record and what changed, signed with the address’s secret.')" /></label><span class="fs-inp"><textarea #cb [id]="id + 'm'" rows="2" [value]="s.message ?? ''" [class.invalid]="!!bad('message')" (input)="patch({ message: cb.value })"></textarea><app-flow-values [into]="cb" [row]="row()" /></span>@if (bad('message'); as e) {<app-late>{{ e.text }}</app-late>}</div>}
         <label class="fs-chk"><input type="checkbox" [checked]="!!s.answer" (change)="patch({ answer: $any($event.target).checked || undefined })" />{{ t('flow.step.answer', 'Wait for its answer') }}<app-info [text]="t('flow.step.answer_about', 'Later steps read it as {answer}. If the call fails, the run stops there; otherwise it goes on and the call is tried again by itself.', { answer })" /></label>
       }
+      @case ('elsewhere') {<app-flow-beyond [at]="this" />}
       @default {@if (own(); as o) {<ng-container *ngComponentOutlet="o.part ?? null; inputs: { at: this }" />} @else {<app-flow-act [at]="this" />}}
     }
     @if (s.if !== undefined && s.do !== 'branch') {

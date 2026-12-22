@@ -8,6 +8,8 @@ import { Bell } from './bell';
 import { CallWith, Dialers } from './dial';
 import { RecordForm } from '../form/form';
 import { Launcher } from './launcher';
+import { OtherApps } from '../linked/other-apps';
+import { Sight } from '../linked/sight';
 import { SampleIn } from './sample-in';
 import { Count, Face, Glyph, Meaning, Tile, drawing, glyphFor } from '../marks/marks-shell';
 import { Pop } from '../marks/pop';
@@ -17,7 +19,7 @@ import { ToastOutlet } from '../../ui/toasts';
 
 @Component({
   selector: 'app-root',
-  imports: [Bell, CallWith, Count, Dialers, Face, Glyph, Launcher, NgComponentOutlet, Pop, RecordForm, RouterLink, RouterOutlet, SampleIn, Tile, ToastOutlet],
+  imports: [Bell, CallWith, Count, Dialers, Face, Glyph, Launcher, NgComponentOutlet, OtherApps, Pop, RecordForm, RouterLink, RouterOutlet, SampleIn, Sight, Tile, ToastOutlet],
   host: { class: 'shell', '[class.searching]': 'searching()', '[attr.inert]': 'api.browser ? null : ""', '(click)': 'press($event)' },
   template: `
     <a class="skip" href="#main">{{ t('shell.skip', 'Skip to the page') }}</a>
@@ -35,6 +37,7 @@ import { ToastOutlet } from '../../ui/toasts';
               <hr />
               <button type="button" role="menuitem" [class.on]="shell.app() === 'setup'" (click)="switch('setup')"><app-i m="setup" [s]="18" />{{ shell.nameOf('setup') }}</button>
             }
+            @defer (when apps.open(); prefetch on idle) {<app-other-apps />}
           </app-pop>
         </div>
         <app-launcher #launch (opened)="searching.set($event)" />
@@ -108,6 +111,7 @@ import { ToastOutlet } from '../../ui/toasts';
       </app-pop>
     </nav>
     @if (phones()) {@defer (on idle; when pressed()) {<app-dialers [pressed]="pressed()" />}}
+    @if (counts()) {@defer (on idle) {<app-sight />}}
     @defer (on idle) {<ui-toasts />}
     <ng-container [ngComponentOutlet]="beside() ?? null" />
     @if (shell.adding(); as a) {
@@ -127,6 +131,7 @@ export class App {
   protected readonly pressed = signal<{ link: HTMLElement } | undefined>(undefined);
   protected readonly languages = computed(() => this.api.cat()?.company.languages ?? []);
   protected readonly phones = computed(() => !!this.api.cat()?.objects.some(o => o.fields.some(f => f.type === 'phone')));
+  protected readonly counts = computed(() => !!this.api.cat()?.objects.some(o => o.fields.some(f => f.is_bound)));
   private readonly router = inject(Router);
   private readonly injector = inject(Injector);
   private readonly bar = viewChild.required<ElementRef<HTMLElement>>('bar');

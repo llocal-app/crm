@@ -1,13 +1,13 @@
--- A bond is a record here and one of a linked app's. Each app keeps its own half: here, what the other last said of its record.
+-- A bond is a record here and one of a linked app's. Each app keeps its own half, and of the other's record only how it stands.
 CREATE TABLE bond (
   id          INTEGER PRIMARY KEY,
   record_id   INTEGER NOT NULL REFERENCES record(id) ON DELETE CASCADE,
   app         TEXT NOT NULL,      -- the linked app, what it calls the record, and its id there
   kind        TEXT NOT NULL,
   ref         INTEGER NOT NULL,
-  there       TEXT NOT NULL,      -- the record as that app last told of it: shown only to whom it has just said may read it
+  tone        TEXT NOT NULL,      -- how it last stood there: todo, progress or done
   is_over     INTEGER NOT NULL DEFAULT 0 CHECK (is_over IN (0, 1)),
-  gone_at     TEXT CHECK (gone_at IS strftime('%Y-%m-%dT%H:%M:%SZ', gone_at)),   -- parted there, or deleted: nothing more is kept of it then
+  gone_at     TEXT CHECK (gone_at IS strftime('%Y-%m-%dT%H:%M:%SZ', gone_at)),   -- parted there, or deleted
   created_at  TEXT NOT NULL CHECK (created_at IS strftime('%Y-%m-%dT%H:%M:%SZ', created_at)),
   created_by  INTEGER REFERENCES _user(id),
   UNIQUE (record_id, app, kind, ref)

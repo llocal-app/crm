@@ -44,6 +44,14 @@ func (e *Engine) sibling(app string) *Sibling {
 	return nil
 }
 
+// LinkedTo refuses what needs an app that isn't linked.
+func (e *Engine) LinkedTo(app string) error {
+	if e.sibling(app) == nil {
+		return notLinked()
+	}
+	return nil
+}
+
 // AskLinked learns which apps are linked now, once a minute at most. What rests on one that came or went comes and goes with it.
 func (e *Engine) AskLinked(ctx context.Context) error {
 	e.linking.Lock()

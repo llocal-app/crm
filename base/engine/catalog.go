@@ -117,6 +117,7 @@ type Field struct {
 	Searchable  bool    `json:"is_searchable,omitempty"`
 	IsName      bool    `json:"is_name,omitempty"`
 	ReadOnly    bool    `json:"is_read_only,omitempty"`
+	Bound       bool    `json:"is_bound,omitempty"`
 	Custom      bool    `json:"is_custom,omitempty"`
 	RemovedAt   string  `json:"removed_at,omitempty"`
 	Values      []Value `json:"values,omitempty"`
@@ -361,7 +362,7 @@ func (e *Engine) Load(ctx context.Context) error {
 		f.Unit = e.units[f.Object.Name+"."+f.Name]
 		for _, b := range e.bonds {
 			if f.Object.Name == b.Object && f.Name == b.Count {
-				f.bond, f.Formula = b, ""
+				f.bond, f.Bound, f.Formula = b, true, ""
 			}
 		}
 		if f.Type == "stage" {

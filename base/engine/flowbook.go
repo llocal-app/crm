@@ -78,15 +78,15 @@ func (e *Engine) Flows(ctx context.Context, v *Viewer, place int64) ([]Flow, err
 		out = append(out, f)
 		return err
 	})
-	if err != nil || e.flowPlaces == nil {
-		return out, err
-	}
-	return append(out, e.readyIn(out, of)...), nil
+	return append(out, e.readyIn(out, of)...), err
 }
 
 // readyIn are the ready-made flows a place doesn't have yet, each as it would start there.
 func (e *Engine) readyIn(has []Flow, within []int64) (out []Flow) {
 	for _, r := range e.flowsReady {
+		if app := e.flowTriggers[r.spec.Trigger].App; app != "" && (len(within) > 0 || e.sibling(app) == nil) {
+			continue
+		}
 		if slices.ContainsFunc(has, func(f Flow) bool { return f.Template != nil && *f.Template == r.key && slices.Equal(f.Within, within) }) {
 			continue
 		}
@@ -103,14 +103,17 @@ func (e *Engine) TakeReady(ctx context.Context, v *Viewer, key string, spec Flow
 		return 0, err
 	}
 	i := slices.IndexFunc(e.flowsReady, func(r readyFlow) bool { return r.key == key })
-	if i < 0 || e.flowPlaces == nil {
+	if i < 0 {
 		return 0, notThere()
 	}
 	if ready := e.flowsReady[i].spec; spec.Name == "" {
 		ready.Within = spec.Within
 		spec = ready
 	}
-	return id, e.Write(ctx, v, func(w *Work) error {
+	if err := e.follows(ctx, v, spec); err != nil {
+		return 0, err
+	}
+	return id, e.Write(context.WithValue(ctx, opened{}, true), v, func(w *Work) error {
 		w.Join()
 		if id, err = e.SaveFlow(w.Ctx, v, spec); err != nil {
 			return err

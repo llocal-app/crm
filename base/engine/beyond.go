@@ -26,8 +26,8 @@ func (e *Engine) ToolsThere(ctx context.Context, v *Viewer, app, tool string) ([
 	if err := OnlyAdmin(v); err != nil {
 		return nil, err
 	}
-	if e.sibling(app) == nil {
-		return nil, notLinked()
+	if err := e.LinkedTo(app); err != nil {
+		return nil, err
 	}
 	said, err := e.Siblings.AsThem(ctx, v, app, "list_link_tools", map[string]any{"tool": tool})
 	if err != nil {

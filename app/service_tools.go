@@ -50,7 +50,8 @@ func (a *api) serviceTools() {
 			"values? object: other fields of the case to set, by name", "was? object: the values you last read for those fields")})
 	a.Tool("POST /api/cases/{id}/note", kit.Tool{Name: "add_note", Title: "Add an internal note to a case",
 		Description: "Writes an internal note on a case, for colleagues: the customer never sees it, by mail or on their page. mentions tells those colleagues.",
-		Input:       app.Args(kase, "body string: the note", "mentions? integers: colleagues to tell, by their number, who may read the case", "values? object: fields of the case to set too, by name")})
+		Input: app.Args(kase, "body string: the note", "mentions? integers: colleagues to tell, by their number, who may read the case", "values? object: fields of the case to set too, by name",
+			"passes? boolean: said on the issues linked to the case too, as a comment there for those who mend it")})
 	a.Tool("POST /api/cases/{id}/solve", kit.Tool{Name: "solve_case", Title: "Solve a case",
 		Description: "Marks a case Solved, with a last reply to the customer when body is given. The customer is asked how it went; it closes by itself some days later, and their " +
 			"writing again opens it. Ask the person first.",
@@ -65,6 +66,17 @@ func (a *api) serviceTools() {
 			"later messages to it go there. The one that stays takes the higher priority of the two. Two customers' cases each keep only their own messages on their pages: say so to the person. " +
 			"It cannot be undone: ask the person first.",
 		Input: app.Args("id integer: the case to fold in and close", "into integer: the case that stays")})
+	a.Tool("GET /api/cases/{id}/escalate", kit.Tool{Name: "draft_escalation", Title: "See where a case may be escalated",
+		Description: "An escalation of a case filled in but not sent: where its team sent the last one (project, type), the case's subject as summary, what the customer wrote as a quotation in description, and the priority there that is nearest. " +
+			"projects are those the person may make issues in, each with its types; priorities are the names there. Only where an app that tracks issues is linked.",
+		Input: app.Args(kase)})
+	a.Tool("POST /api/cases/{id}/escalate", kit.Tool{Name: "escalate_case", Title: "Escalate a case",
+		Description: "Makes an issue of a case in the linked app that tracks issues, as the person, and links the two: the case then shows how the issue stands, and the issue that a customer waits. " +
+			"What is left out is as draft_escalation fills it in. The customer's name isn't sent: whoever may read the case sees it by the link. Ask the person first.",
+		Input: app.Args(kase, "project? string: a project's key", "type? string: a type of issue there, by name", "summary? string", "description? string: Markdown", "priority? string: a priority there, by name")})
+	a.Tool("POST /api/cases/{id}/issues", kit.Tool{Name: "link_case", Title: "Link a case to an issue",
+		Description: "Links a case to an issue that exists in the linked app, by its key. Many cases may point at one issue. read_linked says what a case is linked to, and unlink_record takes a link away.",
+		Input:       app.Args(kase, "key string: the issue's key, like PAY-12")})
 	a.Tool("POST /api/cases/{id}/split", kit.Tool{Name: "split_case", Title: "Split a case",
 		Description: "Makes a new case of some of the customer's messages on a case, for a second problem they raised there: the same customer and account, owned and timed on its own. " +
 			"item_ids are the customer's messages to take (kind customer in read_conversation, on this case itself); the case's first message, if taken, is copied and stays. " +

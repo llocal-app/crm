@@ -3,6 +3,7 @@ import { Component, ViewEncapsulation, inject } from '@angular/core';
 import { Api, Hit, Place } from '../api';
 import { called } from '../format';
 import { t } from '../i18n';
+import { FoundThere } from '../linked/found-there';
 import { Launcher } from './launcher';
 import { Glyph, Key, StageMark, Tile } from '../marks/marks';
 import { Match } from '../marks/match';
@@ -11,7 +12,7 @@ import { Shell } from './shell';
 
 @Component({
   selector: 'app-launcher-list',
-  imports: [Glyph, Key, Match, NgComponentOutlet, StageMark, Tile],
+  imports: [FoundThere, Glyph, Key, Match, NgComponentOutlet, StageMark, Tile],
   host: { class: 'launchw' },
   styleUrl: './launcher.css',
   encapsulation: ViewEncapsulation.None,
@@ -54,7 +55,8 @@ import { Shell } from './shell';
             </a>
           }
         }
-        @if (l.q() && !l.rows().length && !l.waiting()) {
+        @if (l.q()) {<app-found-there [q]="l.q()" />}
+        @if (l.q() && !l.rows().length && !l.waiting() && l.elsewhere()) {
           <p class="l-none">{{ t('launcher.none', 'Nothing called “{q}”.', { q: l.q() }) }}</p>
         } @else if (!l.q() && !l.rows().length) {
           <p class="l-none">{{ t('launcher.empty', 'Type a name, a place, or what it was called where you came from.') }}</p>

@@ -68,6 +68,7 @@ export const kinds = (): StepKind[] => {
     { do: 'unlink', group: 'records', verb: t('flow.verb.unlink', 'Unlink'), glyph: 'apart', add: t('flow.add.unlink', 'Unlink it') }, { do: 'delete', group: 'records', verb: t('flow.verb.delete', 'Delete'), glyph: 'delete', add: t('flow.add.delete', 'Delete it') },
     { do: 'wait', group: 'ways', verb: t('flow.verb.wait', 'Wait'), glyph: 'wait', add: t('flow.verb.wait', 'Wait') },
     { do: 'ask', group: 'ways', verb: t('flow.verb.ask', 'Ask'), glyph: 'ask', add: t('flow.add.ask', 'Ask for approval') }, { do: 'call', group: 'values', verb: t('flow.verb.call', 'Call'), glyph: 'out', add: t('flow.add.call', 'Call an address') },
+    { do: 'elsewhere', group: 'values', verb: t('flow.verb.elsewhere', 'Do'), glyph: 'out', add: t('flow.add.elsewhere', 'Do in another app') },
     { do: 'branch', group: 'ways', verb: t('flow.branch', 'If'), glyph: 'if', add: '', old: true }, { do: 'if', group: 'ways', verb: t('flow.branch', 'If'), glyph: 'if', add: t('flow.branch', 'If') },
     { do: 'each', group: 'ways', verb: t('flow.verb.each', 'For each'), glyph: 'repeats', add: t('flow.verb.each', 'For each') },
     { do: 'find', group: 'values', verb: t('flow.verb.find', 'Look up'), glyph: 'search', add: t('flow.add.find', 'Look records up') }, { do: 'keep', group: 'values', verb: t('flow.verb.keep', 'Keep'), glyph: 'chart-number', add: t('flow.add.keep', 'Keep a value') },

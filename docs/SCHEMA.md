@@ -3072,21 +3072,20 @@ Recycle Bin and the OpenAPI description, 600 requests a minute and 120 of them c
 ### bond, bond_reader, bond_asked, bond_news
 
 A record here may be bound to one of a linked app's: another app on the same host that its owner
-linked to this one. Each app keeps its own half and never the other's record. `there` is the
-last-known line (its title, status and address, as that app told it), kept so that a page can show
-something while the other app doesn't answer.
+linked to this one. Each app keeps its own half, and never the other's record: no title, no name,
+only its id there and how it stands.
 
 ```sql
--- A bond is a record here and one of a linked app's. Each app keeps its own half: here, what the other last said of its record.
+-- A bond is a record here and one of a linked app's. Each app keeps its own half, and of the other's record only how it stands.
 CREATE TABLE bond (
   id          INTEGER PRIMARY KEY,
   record_id   INTEGER NOT NULL REFERENCES record(id) ON DELETE CASCADE,
   app         TEXT NOT NULL,      -- the linked app, what it calls the record, and its id there
   kind        TEXT NOT NULL,
   ref         INTEGER NOT NULL,
-  there       TEXT NOT NULL,      -- the record as that app last told of it: shown only to whom it has just said may read it
+  tone        TEXT NOT NULL,      -- how it last stood there: todo, progress or done
   is_over     INTEGER NOT NULL DEFAULT 0 CHECK (is_over IN (0, 1)),
-  gone_at     TEXT CHECK (gone_at IS strftime('%Y-%m-%dT%H:%M:%SZ', gone_at)),   -- parted there, or deleted: nothing more is kept of it then
+  gone_at     TEXT CHECK (gone_at IS strftime('%Y-%m-%dT%H:%M:%SZ', gone_at)),   -- parted there, or deleted
   created_at  TEXT NOT NULL CHECK (created_at IS strftime('%Y-%m-%dT%H:%M:%SZ', created_at)),
   created_by  INTEGER REFERENCES _user(id),
   UNIQUE (record_id, app, kind, ref)
@@ -3128,21 +3127,19 @@ CREATE UNIQUE INDEX bond_news_changed ON bond_news (app, about, kind, ref) WHERE
 ```
 
 - **Who sees what is the other app's to say.** A record's page asks it live, as the person, for each
-  record bound; what isn't answered is shown as hidden, once, never how many. A field that counts
+  record bound; one that isn't answered is shown as hidden, once, never how many. A field that counts
   them (an object says one with `define.Bound`) counts, in the query builder's own SQL, only those in
   `bond_reader` for its reader, and nothing once `until_at` is past: five minutes after the app last
   answered as them. So a list, an order, a filter, a report, an export and an agent all count the
   same, and a flow, a key and a scheduled export, being nobody, count none.
-- `there` is shown only when the other app doesn't answer, and then only to someone in `bond_reader`
-  whose `until_at` hasn't passed.
 - **What crosses goes in order.** A write that touches a bound record leaves a row in `bond_news`,
   and a job tells the other app, as this app with nobody there: how the record stands (`changed`), that
   it is parted or deleted (`gone`), merged into another (`became`), or words written for that side
   (`said`), which arrive as a note. Several changes not told yet are one. An app that doesn't answer
   is told later; one linked again is told all.
 - Only a person's own press makes a bond, and both apps must let them. News of one that isn't known
-  is answered so, and the teller marks its half `gone_at`. A bond that is gone keeps no line, counts
-  nowhere, and is deleted after 30 days; those who could read it there are told that it is gone.
+  is answered so, and the teller marks its half `gone_at`. A bond that is gone counts nowhere, and is
+  deleted after 30 days; those who could read the record there are told that it is gone.
 - `cause` is what set the news off, where a linked app's own call did: it goes along on the call, so
   two apps that set each other off are stopped.
 
@@ -3619,6 +3616,27 @@ help center at `/help` serves only versions that are pointed at, of articles tha
 `public` and not in the bin, so a draft never shows, and editing a published article changes
 nothing readers see until it is published again. Its categories are the values of the
 `category` picklist, in their order.
+
+### escalated
+
+A case is escalated to the linked app that keeps issues (`projects`): the issue is made there as
+the person, with what they may do there, and a `bond` links the two. What goes along is the
+subject, what the customer wrote as a quotation, and the priority there that is nearest; the
+account's name doesn't, and whoever may read the case sees it by the link. A case merged into
+another hands its issues on.
+
+```sql
+-- Where a team's cases last went when they were escalated, for its next one to start with.
+CREATE TABLE escalated (
+  team_id  INTEGER PRIMARY KEY REFERENCES _group(id),
+  project  TEXT NOT NULL,   -- by its key in the app that keeps the issues
+  type     TEXT NOT NULL    -- and the type of issue, by its name there
+) STRICT;
+```
+
+An issue that moves on, or that a release brings out, sets off the flows that start on it
+(`issue_moved`, `issue_released`), which are told of no word of it. What is written there for
+support arrives as an internal note, by whoever wrote it and the app's name, and its owner is told.
 
 ## Reports
 

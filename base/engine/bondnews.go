@@ -23,7 +23,7 @@ type News struct {
 	Kind   string `json:"kind"`
 	From   int64  `json:"from"`
 	Did    string `json:"did"`
-	There  *There `json:"there,omitempty"`
+	Stand  Stand  `json:"stand"`
 	Now    int64  `json:"now,omitempty"`
 	Words  string `json:"words,omitempty"`
 	By     string `json:"by,omitempty"`
@@ -145,7 +145,7 @@ func (e *Engine) tell(ctx context.Context, app string, n News) error {
 		if err != nil || len(stands) == 0 {
 			return err
 		}
-		n.There = &stands[0]
+		n.Stand = stands[0].Stand
 	}
 	said, err := e.Siblings.AsUs(ctx, app, "hear_bound", n)
 	if err != nil {
@@ -159,7 +159,7 @@ func (e *Engine) tell(ctx context.Context, app string, n News) error {
 	}
 	return e.Write(ctx, nil, func(w *Work) error {
 		w.Events = append(w.Events, Event{n.Kind, of}, Event{Object: "bond"})
-		return w.Exec(`UPDATE bond SET gone_at = ?, there = '{}' WHERE record_id = ? AND app = ? AND kind = ? AND ref = ? AND gone_at IS NULL`, w.Now, of, app, n.Object, n.ID)
+		return w.Exec(`UPDATE bond SET gone_at = ? WHERE record_id = ? AND app = ? AND kind = ? AND ref = ? AND gone_at IS NULL`, w.Now, of, app, n.Object, n.ID)
 	})
 }
 
@@ -171,23 +171,18 @@ func (e *Engine) HearBond(ctx context.Context, v *Viewer, app string, n News) (k
 	}
 	return known, e.Write(ctx, v, func(w *Work) error {
 		var id int64
-		var last string
 		var binned bool
-		err := w.Tx.QueryRowContext(w.Ctx, `SELECT b.id, b.there, r.deleted_at IS NOT NULL FROM bond b JOIN record r ON r.id = b.record_id WHERE b.record_id = ? AND b.app = ? AND b.kind = ? AND b.ref = ?`, n.ID, app, n.Kind, n.From).
-			Scan(&id, &last, &binned)
+		h := Heard{Record: n.ID, Did: n.Did}
+		err := w.Tx.QueryRowContext(w.Ctx, `SELECT b.id, b.tone, b.is_over, r.deleted_at IS NOT NULL FROM bond b JOIN record r ON r.id = b.record_id WHERE b.record_id = ? AND b.app = ? AND b.kind = ? AND b.ref = ?`, n.ID, app, n.Kind, n.From).
+			Scan(&id, &h.Was.Tone, &h.Was.Over, &binned)
 		if known = err == nil; err != nil {
 			return Ignore(err, sql.ErrNoRows)
 		}
-		h := Heard{Record: n.ID, Did: n.Did}
-		if err := json.Unmarshal([]byte(last), &h.Was); err != nil {
-			return err
-		}
 		if h.Now = h.Was; n.Did == newsGone {
-			err = w.Exec(`UPDATE bond SET gone_at = coalesce(gone_at, ?), there = '{}' WHERE id = ?`, w.Now, id)
-		} else if n.There != nil {
-			h.Now, h.Now.ID = *n.There, cmp.Or(n.Now, n.From)
-			there, _ := json.Marshal(h.Now)
-			err = w.Exec(`UPDATE OR REPLACE bond SET ref = ?, there = ?, is_over = ?, gone_at = NULL WHERE id = ?`, h.Now.ID, string(there), h.Now.Over, id)
+			err = w.Exec(`UPDATE bond SET gone_at = coalesce(gone_at, ?) WHERE id = ?`, w.Now, id)
+		} else {
+			h.Now = n.Stand
+			err = w.Exec(`UPDATE OR REPLACE bond SET ref = ?, tone = ?, is_over = ?, gone_at = NULL WHERE id = ?`, cmp.Or(n.Now, n.From), h.Now.Tone, h.Now.Over, id)
 		}
 		if err != nil || binned {
 			return err

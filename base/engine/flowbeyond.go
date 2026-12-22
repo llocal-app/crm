@@ -179,9 +179,12 @@ func lastCall(cause string) bool {
 	return !more
 }
 
+// opened marks what follows has let through already, before the write it is a part of.
+type opened struct{}
+
 // follows refuses a flow that starts on what a linked app tells, or acts there, made or switched on by someone who may not open it.
 func (e *Engine) follows(ctx context.Context, v *Viewer, spec FlowSpec) error {
-	if err := e.owned(&spec); err != nil {
+	if err := e.owned(&spec); err != nil || ctx.Value(opened{}) != nil {
 		return nil
 	}
 	var apps []string

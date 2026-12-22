@@ -65,7 +65,7 @@ func (l *wire) call(ctx context.Context, v *Viewer, tool string, args any) (stri
 	var err error
 	switch {
 	case tool == "bind_record":
-		out, err = l.to.TakeBond(ctx, v, l.from, in.Object, in.ID, in.Kind, *in.There, "en")
+		out, err = l.to.TakeBond(ctx, v, l.from, in.Object, in.ID, in.Kind, in.From, in.Stand, "en")
 	case tool == "hear_bound":
 		var known bool
 		known, err = l.to.HearBond(ctx, v, l.from, in.News)
@@ -106,10 +106,13 @@ func newPair(t *testing.T) *pair {
 			Fields: []define.Field{define.Text("name", "Name"), define.Pick("state", "State", "Afloat", "Ashore").Default("Afloat"), define.Bound(kind+"s_open", "Open "+kind+"s")},
 		}}}, func(e *Engine) {
 			e.Introduces(object, Introduction{Reads: []string{"name", "state"}, Says: func(row map[string]any, _ string) There {
-				return There{Title: Str(row["name"]), Status: Str(row["state"]), Over: row["state"] == "Ashore"}
+				return There{Title: Str(row["name"]), Status: Str(row["state"]), Stand: map[any]Stand{"Afloat": {Tone: "progress"}, "Ashore": {Tone: "done", Over: true}}[row["state"]]}
 			}})
 			e.Bonds(Bond{Object: object, App: other, Kind: kind, Count: kind + "s_open", Heard: func(_ *Work, h Heard) error {
-				p.heard = append(p.heard, fmt.Sprintf("%s %s: %s %s, then %s %s", object, h.Did, h.Was.Title, h.Was.Status, h.Now.Title, h.Now.Status))
+				if h.Did == "changed" && h.Was == h.Now {
+					return nil
+				}
+				p.heard = append(p.heard, fmt.Sprintf("%s %s: %s to %s", object, h.Did, h.Was.Tone, h.Now.Tone))
 				return nil
 			}})
 		})
@@ -263,13 +266,19 @@ func TestWhoSeesWhatIsLinked(t *testing.T) {
 	refused("Cal passing words on from a boat Cal can't read", p.quay.MayPass(ctx, cal, tern), missing)
 
 	p.out.down = true
-	seen("while the yard is silent", 2, "Paint Afloat, +silent", missing, "Tern:1 | Tern | Tern:1 | Tern:1 | 1")
+	seen("while the yard is silent", 2, "+silent", missing, "Tern:1 | Tern | Tern:1 | Tern:1 | 1")
 	p.at = p.at.Add(sightFor + time.Second)
 	seen("its word gone stale", 2, "+silent", missing, "Tern |  | Tern | Tern | <nil>")
 	p.out.down, p.out.shut = false, []int64{2}
 	_, err := p.quay.Sight(ctx, bo)
 	p.ok(err)
 	seen("once Bo may not open the yard", 2, "+hidden", missing, "Tern |  | Tern | Tern | <nil>")
+	p.out.shut = nil
+	p.ok(p.yard.SetFieldAccess(ctx, ada, "chore", "state", map[string]string{"hand": "hidden"}))
+	if got := p.page(p.quay, 2, "boat", tern); got != "Paint, +hidden" {
+		t.Errorf("with a field hidden there, Bo's page of Tern: %s", got)
+	}
+	p.out.shut = []int64{2}
 	refused("Bo saving a flow that acts in the yard", errOf(p.quay.SaveFlow(ctx, &Viewer{ID: 2, Name: "Bo", Admin: true}, FlowSpec{Name: "Tell", Object: "boat", Trigger: "changed", Steps: []Step{{Do: "elsewhere", Own: &Beyond{App: "yard", Tool: "add", Title: "Add"}}}})), "may open")
 	refused("a flow asking what each reader counts", errOf(p.quay.SaveFlow(ctx, ada, FlowSpec{Name: "Many", Object: "boat", Trigger: "changed", Terms: Terms{Match: []Filter{{"chores_open", ">", 1}}}, Steps: []Step{{Do: "log", Message: "many"}}})), "each reader")
 
@@ -292,9 +301,9 @@ func TestWhatCrossesToALinkedApp(t *testing.T) {
 	}
 	_, err := p.quay.Bind(ctx, ada, "boat", tern, "yard", "chore", refit)
 	p.ok(err)
-	p.heardOf("binding is known on both sides", "chore bound:  , then Tern Afloat", "boat bound:  , then Refit Afloat")
+	p.heardOf("binding is known on both sides", "chore bound:  to progress", "boat bound:  to progress")
 	change(p.yard, "chore", refit, map[string]any{"state": "Ashore"})
-	p.heardOf("a change", "boat changed: Refit Afloat, then Refit Ashore")
+	p.heardOf("a change", "boat changed: progress to done")
 	p.out.down = true
 	_, err = p.quay.WriteNote(ctx, ada, Note{Records: []int64{gull}, Body: "Dry", Passes: true})
 	if err == nil {
@@ -303,7 +312,7 @@ func TestWhatCrossesToALinkedApp(t *testing.T) {
 	p.out.down = false
 	_, err = p.quay.WriteNote(ctx, ada, Note{Records: []int64{tern}, Body: "**Sails** to [@Bo](mention:2)", Passes: true})
 	p.ok(err)
-	p.heardOf("a note", "chore said: Tern Afloat, then Tern Afloat")
+	p.heardOf("a note", "chore said: progress to progress")
 	var said, by string
 	var tells int
 	p.ok(p.yard.db.QueryRow(`SELECT i.body, i.created_through, (SELECT count(*) FROM bond WHERE created_by = 3) FROM item i JOIN conversation_link l ON l.conversation_id = i.conversation_id WHERE l.record_id = ? AND i.created_by IS NULL`, refit).Scan(&said, &by, &tells))
@@ -311,16 +320,19 @@ func TestWhatCrossesToALinkedApp(t *testing.T) {
 		t.Errorf("the note there says %q, by %q", said, by)
 	}
 	p.ok(p.quay.Write(ctx, ada, func(w *Work) error { return w.Rebind(tern, gull) }))
-	p.heardOf("a merge", "chore became: Tern Afloat, then Gull Afloat")
+	p.heardOf("a merge", "chore became: progress to progress")
 	p.ok(p.quay.Delete(ctx, ada, "boat", gull))
-	p.heardOf("a boat binned", "chore gone: Gull Afloat, then Gull Afloat")
+	p.heardOf("a boat binned", "chore gone: progress to progress")
 	if got, others := p.page(p.yard, 1, "chore", refit), p.page(p.yard, 2, "chore", refit); got != "+lost" || others != "" {
 		t.Errorf("a chore whose boat is in the bin says %q, and to one who never read it %q", got, others)
 	}
 	p.ok(p.quay.Restore(ctx, ada, gull))
-	p.heardOf("and brought back", "chore changed:  , then Gull Afloat")
+	p.heardOf("and brought back")
+	if got := p.page(p.yard, 1, "chore", refit); got != "Gull Afloat" {
+		t.Errorf("a chore whose boat came back says %q", got)
+	}
 	p.ok(p.quay.Part(ctx, ada, "boat", gull, "yard", "chore", refit))
-	p.heardOf("parting", "chore gone: Gull Afloat, then Gull Afloat")
+	p.heardOf("parting", "chore gone: progress to progress")
 	if got := p.page(p.yard, 1, "chore", refit); got != "Gull Afloat, (parted)" {
 		t.Errorf("a chore parted from its boat says %q", got)
 	}

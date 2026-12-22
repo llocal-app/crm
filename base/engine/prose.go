@@ -52,6 +52,19 @@ func (w *Work) Reads(words Prose) (Reading, error) {
 	return s, nil
 }
 
+// Abroad is what someone wrote as another app may have it: Markdown with nobody and no file of this app's in it.
+func Abroad(ctx context.Context, q Queryer, words Prose) (string, error) {
+	doc, err := rich.From(strings.TrimSpace(string(words)))
+	if err != nil {
+		return "", RefusingOn("body", i18n.T("talk.not_a_document", "These words can't be read: {why}.", "why", err.Error()))
+	}
+	called, err := names(ctx, q, doc)
+	if err != nil {
+		return "", err
+	}
+	return doc.Loose(called).Markdown(unnamed), nil
+}
+
 func document(doc rich.Node) string {
 	raw, _ := json.Marshal(doc)
 	return string(raw)
