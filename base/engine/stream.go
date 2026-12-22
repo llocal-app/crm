@@ -129,7 +129,7 @@ func (e *Engine) changedLately(ctx context.Context, v *Viewer, on map[int64]Hit,
 	c := e.Catalog()
 	var out []Happening
 	people := []string{}
-	err := Each(ctx, e.db, fmt.Sprintf(`SELECT h.record_id, h.event, h.field_id, h.old_value, h.new_value, h.changed_at, coalesce(h.changed_by, 0), coalesce(u.name, ''), coalesce(h.through, '')
+	err := Each(ctx, e.db, fmt.Sprintf(`SELECT h.record_id, h.event, h.field_id, h.old_value, h.new_value, h.changed_at, coalesce(h.changed_by, 0), coalesce(`+wrote("h")+`, ''), coalesce(h.through, '')
 		FROM field_history h LEFT JOIN _user u ON u.id = h.changed_by WHERE h.event <> 'deleted' AND h.record_id IN (%s)%s ORDER BY h.changed_at DESC, h.id DESC LIMIT %d`, recordsOf(on), onlyBy("h.changed_by", by), 4*streamed), nil, func(rows *sql.Rows) error {
 		var h Happening
 		var field sql.NullInt64
@@ -184,7 +184,7 @@ func (e *Engine) saidLately(ctx context.Context, v *Viewer, on map[int64]Hit, by
 	c := e.Catalog()
 	s := e.Select(c, v, c.ByName["record"], false)
 	var out []Happening
-	query := fmt.Sprintf(`SELECT min(l.record_id), i.kind, i.occurred_at, coalesce(i.created_by, 0), coalesce(u.name, ''), i.body FROM conversation_link l JOIN conversation c ON c.id = l.conversation_id
+	query := fmt.Sprintf(`SELECT min(l.record_id), i.kind, i.occurred_at, coalesce(i.created_by, 0), coalesce(`+wrote("i")+`, ''), i.body FROM conversation_link l JOIN conversation c ON c.id = l.conversation_id
 		JOIN item i ON i.conversation_id = c.id LEFT JOIN _user u ON u.id = i.created_by
 		WHERE l.record_id IN (%s) AND (%s) IS 1%s GROUP BY i.id ORDER BY i.occurred_at DESC, i.id DESC LIMIT %d`, recordsOf(on), s.heard("c", "i"), onlyBy("i.created_by", by), streamed)
 	return out, Each(ctx, e.db, query, append(s.args, e.Params(c, v)...), func(rows *sql.Rows) error {

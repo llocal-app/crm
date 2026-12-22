@@ -1088,7 +1088,7 @@ func (e *Engine) History(ctx context.Context, v *Viewer, object string, id int64
 	}
 	c := e.Catalog()
 	past, to := []Past{}, newPointed()
-	err := Each(ctx, e.db, `SELECT h.event, h.field_id, h.old_value, h.new_value, h.changed_at, h.changed_by, u.name, h.through
+	err := Each(ctx, e.db, `SELECT h.event, h.field_id, h.old_value, h.new_value, h.changed_at, h.changed_by, `+wrote("h")+`, h.through
 		FROM field_history h LEFT JOIN _user u ON u.id = h.changed_by WHERE h.record_id = ?`+e.present(c, c.ByName[object], "h.record_id", "h.field_id")+` ORDER BY h.changed_at DESC, h.id DESC LIMIT 200`, []any{id}, func(rows *sql.Rows) error {
 		var p Past
 		var field sql.NullInt64

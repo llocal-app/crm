@@ -91,11 +91,15 @@ func (a *App) importRoutes(on shared) {
 	}))
 	on.Post("/api/setup/imports/{id}/load", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
 		var in struct {
-			Dry     bool `json:"dry_run"`
-			FlowsOn bool `json:"flows_on"`
+			Dry     bool            `json:"dry_run"`
+			FlowsOn bool            `json:"flows_on"`
+			Mapping *engine.Mapping `json:"mapping"`
 		}
-		if err := Sent(r, &in); err != nil {
-			return nil, err
+		if err := json.NewDecoder(http.MaxBytesReader(nil, r.Body, 8<<20)).Decode(&in); err != nil {
+			return nil, engine.Refusing(http.StatusBadRequest, i18n.T("import.mapping_json", "Send the mapping as JSON, up to 8 MB."))
+		}
+		if in.Dry && in.Mapping != nil {
+			return a.E.TryImport(r.Context(), v, ID(r), *in.Mapping)
 		}
 		return a.E.LoadImport(r.Context(), v, ID(r), in.Dry, in.FlowsOn)
 	}))
@@ -114,6 +118,16 @@ func (a *App) importRoutes(on shared) {
 			}
 		}
 		return &short, nil
+	}))
+	on.Post("/api/setup/imports/{id}/stop", a.As(func(v *engine.Viewer, r *http.Request) (any, error) { return a.E.StopImport(r.Context(), v, ID(r)) }))
+	on.Put("/api/setup/imports/{id}/days", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
+		var in struct {
+			DayFirst bool `json:"day_first"`
+		}
+		if err := Sent(r, &in); err != nil {
+			return nil, err
+		}
+		return a.E.ReadDays(r.Context(), v, ID(r), in.DayFirst)
 	}))
 	on.Post("/api/setup/imports/{id}/check", a.As(func(v *engine.Viewer, r *http.Request) (any, error) { return a.E.CheckImport(r.Context(), v, ID(r)) }))
 	on.Post("/api/setup/imports/{id}/undo", a.As(func(v *engine.Viewer, r *http.Request) (any, error) { return a.E.UndoImport(r.Context(), v, ID(r)) }))
@@ -199,7 +213,13 @@ func (a *App) importTools(on shared) {
 		Description: "For an Admin: loads an import whose mapping has no problem left, as work done a slice at a time: dry_run true for a trial that does everything but keep what " +
 			"it writes, and says what it would make, merge and skip, and why. Flows and notifications stay off while it loads unless flows_on. Refused, with what it needs, " +
 			"when it would not fit on the disk. Follow it with list_imports, then import_report. Ask the person first.",
-		Input: Args(run, "dry_run? boolean: a trial, keeping nothing", "flows_on? boolean: let flows and notifications run for what it loads")})
+		Input: Args(run, "dry_run? boolean: a trial, keeping nothing", "mapping? object: with dry_run, the mapping to try, as map_import takes it: it is kept, and nothing is made in Setup until the move", "flows_on? boolean: let flows and notifications run for what it loads")})
+	on.Tool("POST /api/setup/imports/{id}/stop", kit.Tool{Name: "stop_import", Title: "Stop an import",
+		Description: "For an Admin: stops an import, or its trial, after the slice of work it is in. What came stays, and it carries on from there when its stuck_job is retried in Setup's Work, or undo_import takes it all away.",
+		Input:       Args(run)})
+	on.Tool("PUT /api/setup/imports/{id}/days", kit.Tool{Name: "read_days", Title: "Say how a sheet's days are written",
+		Description: "For an Admin: of a spreadsheet whose days could be read either way (a field of its mapping says is_unsure), reads 5/12/2026 as the 5th of December (day_first true) or as May the 12th. It is read again, then mapped and tried as before.",
+		Input:       Args(run, "day_first boolean: the day stands before the month")})
 	on.Tool("GET /api/setup/imports/{id}/report", kit.Tool{Name: "import_report", Title: "Read an import's check",
 		Description: "For an Admin: an import's check, the trial's until the move has loaded. Its line says it at a glance (\"12,418 of 12,431 records came across. 13 need a look.\"; activities, files and setup are counted apart); then " +
 			"each object's count against what the source said (twice: of its updated rows, those the file holds more than once), money totals and what is open by stage on both sides, sampled records compared field by field, the people " +

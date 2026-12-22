@@ -94,7 +94,7 @@ test('a bundle comes across: mapping, a trial, the move, the check, Undo', async
   const made = { visit: ours('Visit'), visits: ours('Visits'), region: ours('Region') };
   await upload(page, 'salesforce.zip', bundle(`salesforce:00D${tag}`, who => `${who}${mark}@granite.example`, made));
   // The mapping, mostly decided: one stage there has none here, and it is red.
-  const stage = page.getByRole('combobox', { name: 'The stage Site Survey becomes' });
+  const stage = page.getByRole('combobox', { name: 'What Site Survey becomes' });
   await expect(stage).toBeVisible({ timeout: 20_000 });
   // Titled by where it came from and when, never by the file's name; no other system's ids or API names.
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^From Salesforce, [A-Z][a-z]{2} \d{1,2}$/);

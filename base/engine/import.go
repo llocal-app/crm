@@ -13,6 +13,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -44,11 +45,19 @@ CREATE TABLE import_row (
   empty_lookups  INTEGER NOT NULL DEFAULT 0,
   changed        TEXT NOT NULL DEFAULT '',
   wants          TEXT NOT NULL DEFAULT '',
+  turn           INTEGER NOT NULL DEFAULT 0,
+  seat           INTEGER,
   UNIQUE (source_object, source_id)
 ) STRICT;
 CREATE INDEX import_row_state  ON import_row (state);
-CREATE INDEX import_row_object ON import_row (source_object, id);
-CREATE INDEX import_row_wait   ON import_row (source_object, id) WHERE is_waiting = 1;
+CREATE INDEX import_row_object ON import_row (source_object, turn, id);
+CREATE INDEX import_row_wait   ON import_row (source_object, turn, id) WHERE is_waiting = 1;
+CREATE TABLE import_also (
+  source_object  TEXT NOT NULL,
+  also           TEXT NOT NULL,
+  source_id      TEXT NOT NULL,
+  PRIMARY KEY (source_object, also)
+) STRICT, WITHOUT ROWID;
 CREATE TABLE setup_id (
   tbl  TEXT NOT NULL,
   old  INTEGER NOT NULL,
@@ -62,6 +71,12 @@ CREATE TABLE setup_fix (
   ref  INTEGER NOT NULL,
   PRIMARY KEY (tbl, new, col)
 ) STRICT, WITHOUT ROWID;
+CREATE TABLE setup_left (
+  id    INTEGER PRIMARY KEY,
+  tbl   TEXT NOT NULL,
+  name  TEXT NOT NULL,
+  note  TEXT NOT NULL
+) STRICT;
 CREATE TABLE setup_count (
   tbl  TEXT PRIMARY KEY,
   n    INTEGER NOT NULL DEFAULT 0
@@ -92,6 +107,7 @@ type ImportRun struct {
 	FailedIn   string     `json:"failed_in,omitempty"`
 	KeyRefused bool       `json:"is_key_refused,omitempty"`
 	Line       string     `json:"line,omitempty"`
+	DayFirst   bool       `json:"is_day_first,omitempty"`
 	Undone     *Undid     `json:"undo,omitempty"`
 	Pulled     []PullStep `json:"pulled"`
 	Waiting    string     `json:"waiting,omitempty"`
@@ -144,14 +160,17 @@ type Made struct {
 }
 
 type Summary struct {
-	Trial      *Check         `json:"trial,omitempty"`
-	Check      *Check         `json:"check,omitempty"`
-	Undo       *Undid         `json:"undo,omitempty"`
-	Drafted    map[int]string `json:"drafted,omitempty"`
-	Made       []Made         `json:"made,omitempty"`
-	File       string         `json:"file,omitempty"`
-	FailedIn   string         `json:"failed_in,omitempty"`
-	KeyRefused bool           `json:"key_refused,omitempty"`
+	Trial      *Check          `json:"trial,omitempty"`
+	Check      *Check          `json:"check,omitempty"`
+	Undo       *Undid          `json:"undo,omitempty"`
+	Drafted    map[int]string  `json:"drafted,omitempty"`
+	Made       []Made          `json:"made,omitempty"`
+	File       string          `json:"file,omitempty"`
+	DayFirst   bool            `json:"day_first,omitempty"`
+	Spread     []bundle.Object `json:"spread,omitempty"`
+	IsSpread   bool            `json:"is_spread,omitempty"`
+	FailedIn   string          `json:"failed_in,omitempty"`
+	KeyRefused bool            `json:"key_refused,omitempty"`
 }
 
 func importer() *Viewer {
@@ -246,7 +265,11 @@ func (e *Engine) StartImport(ctx context.Context, v *Viewer, name string, size i
 	case ".csv", ".tsv", ".txt", ".xlsx", ".xlsm":
 		kind = "spreadsheet"
 	default:
-		return nil, Refusing(400, i18n.T("import.kinds", "{app, upper} takes a bundle (.zip), a CSV file or an Excel workbook (.xlsx). Save it as one of those."))
+		i := slices.IndexFunc(e.vendors, func(v *Vendor) bool { return v.Ext != "" && strings.EqualFold(v.Ext, path.Ext(name)) })
+		if i < 0 {
+			return nil, Refusing(400, i18n.T("import.kinds", "{app, upper} takes a bundle (.zip), a CSV file or an Excel workbook (.xlsx). Save it as one of those."))
+		}
+		kind = e.vendors[i].Kind
 	}
 	switch {
 	case size <= 0:
@@ -254,7 +277,7 @@ func (e *Engine) StartImport(ctx context.Context, v *Viewer, name string, size i
 	case size > ImportMost:
 		return nil, Refusing(400, i18n.T("import.too_big", "That file is over 4 GB, the most an upload may be. Leave the files out of the bundle, or split it by object."))
 	}
-	if err := e.roomFor(size+size*map[string]int64{"bundle": 6, "spreadsheet": 2}[kind]+64<<20, "take"); err != nil {
+	if err := e.roomFor(size+size*cmp.Or(map[string]int64{"bundle": 6}[kind], 2)+64<<20, "take"); err != nil {
 		return nil, err
 	}
 	if err := os.MkdirAll(filepath.Join(e.Data.Name(), "import"), 0o755); err != nil {
@@ -363,7 +386,7 @@ func (e *Engine) RunOf(ctx context.Context, id int64) (*ImportRun, error) {
 	if err := json.Unmarshal([]byte(summary), &r.Summary); err != nil {
 		return nil, err
 	}
-	r.IsPull, r.From = r.Conn != 0, r.Manifest.Name
+	r.IsPull, r.From, r.DayFirst = r.Conn != 0, r.Manifest.Name, r.Summary.DayFirst
 	for i, s := range r.Pulled {
 		if so := SourceObject(&r.Manifest, s.Object); so != nil {
 			r.Pulled[i].Label, r.Pulled[i].To = cmp.Or(so.Plural, so.Label), so.Becomes
@@ -409,8 +432,8 @@ func (e *Engine) RunOf(ctx context.Context, id int64) (*ImportRun, error) {
 				r.Share = at["share"]
 			}
 			if kind == "import_load" && r.State == "loading" {
-				r.Phase = map[int64]string{0: "records", 1: "records", 2: "links", 3: "files", 4: "setup"}[at["phase"]]
-				if at["phase"] == 0 && r.Progress != nil {
+				r.Phase = map[int64]string{0: "records", 1: "records", 2: "links", 3: "files", 4: "setup", linePhase: "records", textPhase: "files"}[at["phase"]]
+				if (at["phase"] == spreadPhase || at["phase"] == linePhase) && r.Progress != nil {
 					r.Progress = &Tally{Rows: r.Progress.Rows, Staged: r.Progress.Rows, Of: r.Progress.Of}
 				}
 			}
@@ -443,6 +466,46 @@ func (e *Engine) Imports(ctx context.Context, v *Viewer) ([]*ImportRun, error) {
 		out = append(out, r)
 	}
 	return out, err
+}
+
+// StopImport stops a load after the slice it is in. It carries on from there when its job is retried, or is undone.
+func (e *Engine) StopImport(ctx context.Context, v *Viewer, id int64) (*ImportRun, error) {
+	if err := OnlyAdmin(v); err != nil {
+		return nil, err
+	}
+	res, err := e.db.ExecContext(ctx, `UPDATE job SET failed_at = ? WHERE kind = 'import_load' AND about = ? AND failed_at IS NULL`, e.Stamp(), fmt.Sprint(id))
+	if err != nil {
+		return nil, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return nil, Refusing(409, i18n.T("import.not_loading", "This import isn't loading."))
+	}
+	return e.RunOf(ctx, id)
+}
+
+// ReadDays reads a sheet again with the days that could be either read day first, or month first.
+func (e *Engine) ReadDays(ctx context.Context, v *Viewer, id int64, dayFirst bool) (*ImportRun, error) {
+	if err := OnlyAdmin(v); err != nil {
+		return nil, err
+	}
+	r, err := e.RunOf(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if r.State != "mapping" && r.State != "ready" {
+		return nil, Refusing(409, i18n.T("import.cant_map", "This import can't be mapped now: it is {state}.", "state", r.State))
+	}
+	if _, err := e.db.ExecContext(ctx, `UPDATE import_run SET state = 'receiving', summary = json_remove(json_set(summary, '$.day_first', json(?)), '$.trial', '$.spread', '$.is_spread') WHERE id = ?`, fmt.Sprint(dayFirst), id); err != nil {
+		return nil, err
+	}
+	if err := e.Queue(ctx, e.db, "import_stage", fmt.Sprint(id), e.Now()); err != nil {
+		return nil, err
+	}
+	return e.RunOf(ctx, id)
+}
+
+func (r *ImportRun) bundled() bool {
+	return r.Kind == "bundle" || r.Kind == "sample" || r.Kind == asNew
 }
 
 func (e *Engine) ForgetImport(ctx context.Context, v *Viewer, id int64) error {
@@ -519,6 +582,11 @@ func (e *Engine) tally(ctx context.Context, r *ImportRun) (*Tally, error) {
 	defer db.Close()
 	t := &Tally{}
 	to := map[string]string{}
+	if r.Summary.IsSpread {
+		for _, so := range r.Summary.Spread {
+			to[so.Name] = so.Becomes
+		}
+	}
 	if r.Source != "" && r.State != "receiving" {
 		m, err := e.keptMapping(ctx, r.Source)
 		if err != nil {
@@ -526,7 +594,9 @@ func (e *Engine) tally(ctx context.Context, r *ImportRun) (*Tally, error) {
 		}
 		if m != nil {
 			for _, om := range m.Objects {
-				to[om.Source] = om.To
+				if to[om.Source+spreadAt+om.To] == "" {
+					to[om.Source] = om.To
+				}
 			}
 		}
 	}
@@ -566,12 +636,12 @@ func (e *Engine) source(r *ImportRun) (bundle.Source, *bundle.Bundle, func(), er
 		}
 		return x, nil, closer, nil
 	}
-	if r.Kind == "bundle" || r.Kind == "sample" {
+	if r.bundled() {
 		b, err := bundle.Read(f, info.Size())
 		if err != nil {
 			export := ""
 			for _, v := range e.vendors {
-				if v.Read == nil {
+				if v.Read == nil || v.Ext != "" {
 					continue
 				}
 				if x, err := v.Read(f, info.Size()); err == nil {
@@ -588,10 +658,20 @@ func (e *Engine) source(r *ImportRun) (bundle.Source, *bundle.Bundle, func(), er
 		}
 		return b, b, closer, nil
 	}
-	s, err := bundle.Sheets(r.Name, "spreadsheet:"+r.Name, f, info.Size())
+	s, err := e.how(r).Sheets(r.Name, "spreadsheet:"+r.Name, f, info.Size())
 	if err != nil {
 		closer()
 		return nil, nil, nil, err
+	}
+	if e.sheet != nil {
+		for _, so := range s.About().Objects {
+			for i := range so.Fields {
+				so.Fields[i].Label = e.sheet.Called(so.Fields[i].Name)
+			}
+		}
+		if all := s.About().Objects; len(all) == 1 && slices.ContainsFunc(all[0].Fields, func(f bundle.Field) bool { return f.ID && e.sheet.Keyed(f.Name) }) {
+			s.Call(e.sheet.Object, "spreadsheet:"+e.sheet.Object)
+		}
 	}
 	return s, nil, closer, nil
 }
@@ -625,6 +705,9 @@ func (e *Engine) stageJob(ctx context.Context, j *Job) error {
 	}
 	defer done()
 	m := src.About()
+	if r.Kind == asNew {
+		m.Source = fmt.Sprintf("%s:%d", asNew, id)
+	}
 	fresh := len(j.Progress) == 0
 	if fresh {
 		unpacked := int64(0)
@@ -640,7 +723,11 @@ func (e *Engine) stageJob(ctx context.Context, j *Job) error {
 			return err
 		}
 		if v := e.vendor(r.Kind); v != nil {
-			if org := v.Org(r.Name); org != "" {
+			org := ""
+			if v.Org != nil {
+				org = v.Org(r.Name)
+			}
+			if org != "" {
 				m.Source = r.Kind + ":" + org
 			} else if m.Source == r.Kind+":export" {
 				m.Source = ownExport(r.Kind, sum)
@@ -667,6 +754,11 @@ func (e *Engine) stageJob(ctx context.Context, j *Job) error {
 		return err
 	}
 	defer add.Close()
+	alias, err := tx.PrepareContext(ctx, `INSERT INTO import_also (source_object, also, source_id) VALUES (?, ?, ?) ON CONFLICT DO NOTHING`)
+	if err != nil {
+		return err
+	}
+	defer alias.Close()
 	full := errors.New("slice")
 	for o := j.Progress["object"]; o < int64(len(m.Objects)); o++ {
 		name := m.Objects[o].Name
@@ -684,6 +776,11 @@ func (e *Engine) stageJob(ctx context.Context, j *Job) error {
 			}
 			if again, _ := res.RowsAffected(); again == 0 {
 				if _, err := add.ExecContext(ctx, name, fmt.Sprintf("%s (line %d)", id, n), "", "refused", fmt.Sprintf("Line %d has the same id as a line before it.", n)); err != nil {
+					return err
+				}
+			}
+			for _, also := range l.Also {
+				if _, err := alias.ExecContext(ctx, name, also, l.ID); err != nil {
 					return err
 				}
 			}
@@ -713,6 +810,15 @@ func (e *Engine) stageJob(ctx context.Context, j *Job) error {
 	_, err = e.db.ExecContext(ctx, `UPDATE import_run SET state = 'mapping' WHERE id = ? AND state = 'receiving'`, id)
 	return err
 }
+
+func (e *Engine) how(r *ImportRun) bundle.How {
+	if e.sheet == nil {
+		return bundle.UsualHow
+	}
+	return bundle.How{Folds: true, Zone: e.Catalog().zone, DayFirst: r.Summary.DayFirst, IDs: e.sheet.IDs, Picks: true}
+}
+
+func (l *loader) how() bundle.How { return l.e.how(l.r) }
 
 func (e *Engine) fileSum(id int64) (string, error) {
 	f, err := e.Data.Open(e.importFile(id, "upload"))

@@ -1,0 +1,277 @@
+import { Component, ViewEncapsulation, computed, effect, untracked } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { Dialog } from '../../ui';
+import { refusal } from '../api';
+import { dayIn, num, today } from '../format';
+import { t } from '../i18n';
+import { Face, Glyph, Info, Late, Tile } from '../marks/marks';
+import { Mapping, Noted, UserMap, bytes, plainName } from '../setup/api';
+import { own as setup } from '../setup/kind';
+import { MoveMap } from './map';
+import { SetupMove } from './move';
+import { MoveTrack, Step, Tone } from './track';
+import { own } from './vendors';
+
+interface Kind { object: string; came: number; short: number; name: string }
+
+/** A move whose file says most of it: it is checked as it comes in, and one page says what comes, what stays behind and who is not here. */
+@Component({
+  selector: 'app-move-brief',
+  styleUrls: ['./import.css', './brief.css'],
+  encapsulation: ViewEncapsulation.None,
+  imports: [Dialog, Face, Glyph, Info, Late, MoveMap, MoveTrack, RouterLink, Tile],
+  template: `
+    @let p = plan();
+    @let r = run();
+    @let ch = check();
+    <header class="su-head mv-head">
+      <a class="btn quiet icon" routerLink="/setup/import" [attr.aria-label]="t('move.back', 'Back to Import')"><app-i m="back" [s]="18" /></a>
+      <h1>{{ r?.file_name || t('setup.page.import', 'Import') }}</h1>
+      @if (r && canUndo()) {<button type="button" class="btn quiet" (click)="undoing.set(true)"><app-i m="undo" [s]="18" />{{ t('common.undo', 'Undo') }}@if (r.undo_until) {<span class="meta">{{ t('move.undo.until', 'until {day}', { day: dayIn(r.undo_until) }) }}</span>}</button>}
+    </header>
+    @if (failedLoad()) {
+      <div class="state" role="alert"><span class="lg"><app-i m="failed" [s]="24" /></span><h2>{{ t('move.load_failed', 'This move didn’t load') }}</h2><p>{{ failedLoad() }}</p><button type="button" class="btn" (click)="load()"><app-i m="refresh" [s]="18" />{{ t('common.try_again', 'Try again') }}</button></div>
+    } @else if (!r || !p) {
+      <div class="mv" role="status" [attr.aria-label]="t('common.loading', 'Loading')"><div class="card"><span class="skel" style="width:70%"></span></div><div class="card">@for (b of [0, 1, 2]; track b) {<span class="skel" [style.width.%]="40 + b * 10"></span>}</div></div>
+    } @else {
+      <div class="mv mb">
+        <app-move-track [steps]="path()" />
+        @if (r.stuck_job) {
+          <section class="card mb-now" role="alert">
+            <h2><app-i m="wait" [s]="20" />{{ t('brief.stopped', 'Stopped') }}@if (r.progress; as pr) {<span class="meta">{{ t('move.part', '{done} of {total}', { done: num(pr.done.records), total: num(pr.of.records) }) }}</span>}</h2>
+            <div class="mv-act"><button type="button" class="btn primary" [disabled]="saving()" (click)="retry()">{{ t('move.stuck.again', 'Carry on') }}</button>
+              @if (r.is_dry_run) {<button type="button" class="btn" [disabled]="saving()" (click)="discard()">{{ t('move.discard', 'Discard this move') }}</button>}</div>
+          </section>
+        } @else if (r.state === 'failed') {
+          <section class="card mb-now" role="alert">
+            <h2><app-i m="failed" [s]="20" />{{ t('brief.unread', 'It can’t be read') }}</h2>
+            <p>{{ r.error }}</p>
+            <div class="mv-act"><a class="btn primary" routerLink="/setup/import">{{ t('move.failed.another', 'Send another file') }}</a></div>
+          </section>
+        } @else if (busy(); as doing) {
+          <section class="card mb-now" role="status" aria-live="polite">
+            <h2>{{ doing }}@if (done(); as d) {<span class="meta">{{ t('move.part', '{done} of {total}', { done: num(d[0]), total: num(d[1]) }) }}</span>}</h2>
+            <span class="mv-bar"><i [style.width.%]="done() ? pct(done()![0], done()![1]) : 100"></i></span>
+            <div class="mv-act">
+              @if (r.state === 'loading') {<button type="button" class="btn" [disabled]="saving()" (click)="stop()">{{ t('brief.stop', 'Stop') }}</button>}
+              @if (!p.runs_by_itself) {<span class="meta">{{ t('brief.stay', 'Keep this page open') }}</span>}
+            </div>
+          </section>
+        } @else if (r.state === 'undone' && r.undo) {
+          <section class="card mb-now">
+            <h2><app-i m="undo" [s]="20" />{{ t('move.state.undone', 'Undone') }}</h2>
+            <p>{{ t('brief.undone', '{n, plural, =0 {Nothing it brought is left.} one {# record it brought is gone.} other {# records it brought are gone.}}', { n: r.undo.removed }) }}</p>
+            @if (r.undo.kept) {<p>{{ t('brief.undone.kept', '{n, plural, one {# stays: changed here since, or something rests on it.} other {# stay: changed here since, or something rests on them.}}', { n: r.undo.kept }) }}</p>
+              <ul class="mb-chips">@for (k of r.undo.stayed; track k.record_id) {<li><a class="rchip" [routerLink]="['/o', k.object, k.record_id]">{{ k.name }}</a></li>}</ul>}
+            <div class="mv-act"><a class="btn" routerLink="/setup/import">{{ t('move.undone.again', 'Start another move') }}</a></div>
+          </section>
+        }
+
+        @if (ch && (r.state === 'ready' || r.state === 'done')) {
+          <section class="card mb-comes" [attr.aria-label]="r.state === 'done' ? t('brief.came', 'What came') : t('brief.comes', 'What comes')">
+            <h2>{{ r.state === 'done' ? t('brief.came', 'What came') : t('brief.comes', 'What comes') }}</h2>
+            <ul class="mb-kinds">
+              @for (k of tally(); track k.object) {
+                <li [class.lead]="k.object === lead()"><span class="mb-mark">@if (k.object === 'activity') {<app-i m="note" [s]="20" />} @else if (k.object === 'file' || k.object === 'link') {<app-i m="attach" [s]="20" />} @else {<app-tile [object]="k.object" size="xs" />}</span>
+                  <b>{{ num(k.came) }}</b><span class="meta">{{ k.name }}</span></li>
+              }
+            </ul>
+            @if (unsure()) {
+              <div class="mb-days" role="group" [attr.aria-label]="t('brief.days', '5/12/2026 is')"><span>{{ t('brief.days', '5/12/2026 is') }}</span>
+                <span class="mv-seg"><button type="button" [attr.aria-pressed]="!!r.is_day_first" [disabled]="saving() || r.state === 'done'" (click)="days(true)">{{ dayIn('2026-12-05') }}</button><button type="button" [attr.aria-pressed]="!r.is_day_first" [disabled]="saving() || r.state === 'done'" (click)="days(false)">{{ dayIn('2026-05-12') }}</button></span></div>
+            }
+            @if (r.state === 'ready') {
+              <div class="mv-act">
+                @if (stale()) {<button type="button" class="btn primary" [disabled]="!!problems() || saving()" (click)="start(true)">{{ t('brief.again', 'Check again') }}</button>}
+                @else {<button type="button" class="btn primary" [disabled]="saving() || !comes()" (click)="start(false)">{{ t('brief.import', 'Import {what}', { what: open(comes()) }) }}</button>}
+                <span class="mb-room" [class.over]="p.need_bytes > p.free_bytes"><i><i [style.width.%]="pct(p.need_bytes, p.free_bytes)"></i></i><span class="meta">{{ t('brief.room', '{need} of {free} free', { need: bytes(p.need_bytes), free: bytes(p.free_bytes) }) }}</span></span>
+              </div>
+              @if (startFailed()) {<p class="form-error" role="alert">{{ startFailed() }}</p>}
+            } @else if (seen(); as s) {
+              <div class="mv-act"><a class="btn primary" [routerLink]="s.link">{{ s.label }}<app-i m="go" [s]="16" /></a></div>
+            }
+          </section>
+
+          @if (refused()) {
+            <section class="card mb-stays" [attr.aria-label]="t('brief.stays', 'What stays behind')">
+              <h2>{{ t('brief.stays', 'What stays behind') }}<span class="meta">{{ num(refused()) }}</span><span class="grow"></span>
+                <a class="btn quiet small" [href]="'/api/setup/imports/' + r.id + '/refused.csv'" download><app-i m="export" [s]="16" />{{ t('move.look.csv', 'All {n} as CSV', { n: num(refused()) }) }}</a></h2>
+              <ul class="mb-rows">@for (n of ch.refused; track n.object + n.source_id) {<li><span class="mv-src"><b>{{ n.name || n.source_id }}</b><span class="meta">{{ kindOf(n) }}</span></span><span>{{ n.note }}</span></li>}</ul>
+              @if (refused() > (ch.refused?.length ?? 0)) {<p class="meta">{{ t('move.look.first', 'The first {n} are here; the CSV has every one.', { n: ch.refused!.length }) }}</p>}
+            </section>
+          }
+
+          @if (fresh().length) {
+            <section class="card mb-fresh" [attr.aria-label]="t('brief.fresh', 'New here')">
+              <h2>{{ t('brief.fresh', 'New here') }}<app-info [text]="r.state === 'done' ? t('brief.fresh.made', 'Made for this import. Undo takes them away again, unless something else uses them by then.') : t('brief.fresh.info', 'Not here yet, so the import makes them. Leave one out under Columns.')" /></h2>
+              <ul class="mb-chips">@for (f of fresh(); track f[0] + f[1]) {<li class="mv-chip"><span class="meta">{{ f[0] }}</span>{{ f[1] }}</li>}</ul>
+            </section>
+          }
+
+          @if (away().length) {
+            <section class="card mb-away" [attr.aria-label]="t('brief.away', 'Not here yet')">
+              <h2>{{ t('brief.away', 'Not here yet') }}<span class="meta">{{ away().length }}</span><app-info [text]="t('brief.away.info', 'What they wrote and had keeps their name, and is theirs the day they join.')" /></h2>
+              <ul class="mb-rows">@for (u of away(); track u.source) {
+                <li><span class="mb-who"><app-face [name]="u.name || u.email || u.source" size="sm" /><span class="mv-src"><b>{{ u.name || u.email || u.source }}</b>@if (u.name && u.email) {<span class="meta">{{ u.email }}</span>}</span></span>
+                  @if (r.state === 'ready' || r.state === 'done') {
+                    <select [attr.aria-label]="t('move.people.who', 'Who has {name}’s records', { name: u.name || u.source })" [disabled]="saving()" (change)="give(u, +$any($event.target).value)">
+                      <option value="0" [selected]="!u.to">{{ t('brief.keep', 'Keep the name') }}</option>
+                      @for (pp of here(); track pp[0]) {<option [value]="pp[0]" [selected]="u.to === pp[0]">{{ pp[1] }}</option>}
+                    </select>
+                  }</li>
+              }</ul>
+            </section>
+          }
+        }
+
+        @if (map(); as m) {
+          @if (editable()) {
+            <details class="mb-columns" [open]="!!problems()">
+              <summary class="btn quiet">{{ t('brief.columns', 'Columns') }}<app-i m="opens" [s]="16" /></summary>
+              <app-move-map [mapping]="m" [plan]="p" [run]="r" [editable]="true" [withPeople]="false" (changed)="edited($event)" />
+              @if (r.state === 'mapping' && !problems()) {<div class="mv-act"><button type="button" class="btn primary" [disabled]="saving()" (click)="start(true)">{{ t('brief.check', 'Check it') }}</button></div>}
+            </details>
+          }
+        }
+      </div>
+    }
+    <ui-dialog [heading]="t('brief.undo.ask', 'Undo this import?')" [open]="undoing()" (closed)="undoing.set(false)">
+      <form class="dialog-form" (submit)="$event.preventDefault(); undo()">
+        <div class="dialog-body"><p>{{ t('brief.undo.what', 'Everything it brought goes, and what it changed is put back. What someone has changed since stays.') }}</p></div>
+        <footer class="dialog-foot"><button type="button" class="btn" (click)="undoing.set(false)">{{ t('move.undo.keep', 'Keep it') }}</button><button type="submit" class="btn ink">{{ t('common.undo', 'Undo') }}</button></footer>
+      </form>
+    </ui-dialog>
+  `,
+})
+export class MoveBrief extends SetupMove {
+  protected readonly open = own().open;
+  protected readonly here = computed(() => [...this.api.people()]);
+  protected readonly canUndo = computed(() => {
+    const r = this.run();
+    return !!r && !r.is_undoing && (r.state === 'done' && (r.undo_until ?? '') >= today() || !!r.stuck_job && !r.is_dry_run);
+  });
+  protected readonly tally = computed<Kind[]>(() => {
+    const out = new Map<string, Kind>(), order = [...setup().core, 'activity', 'file', 'link'];
+    for (const o of this.check()?.objects ?? []) {
+      if (!o.object || o.object === 'setup') continue;
+      const k = out.get(o.object) ?? { object: o.object, came: 0, short: 0, name: '' };
+      k.came += o.made + o.updated + o.unchanged;
+      k.short += o.refused;
+      out.set(o.object, k);
+    }
+    const at = (k: Kind) => (order.includes(k.object) ? order.indexOf(k.object) : order.length);
+    const all = [...out.values()].filter(k => k.came).map(k => ({ ...k, name: this.said(k.object, k.came) })), linked = this.linked();
+    if (linked) all.push({ object: 'link', came: linked, short: 0, name: t('brief.linked', '{n, plural, one {file kept as its link} other {files kept as links}}', { n: linked }) });
+    return all.sort((a, b) => at(a) - at(b));
+  });
+  private readonly linked = computed(() => (this.check()?.objects ?? []).reduce((n, o) => n + (o.object === 'file' ? o.skipped : 0), 0));
+  protected readonly lead = computed(() => setup().core[0]);
+  protected readonly comes = computed(() => this.tally().find(k => k.object === this.lead())?.came ?? this.tally().reduce((n, k) => n + k.came, 0));
+  protected readonly refused = computed(() => (this.check()?.objects ?? []).reduce((n, o) => n + o.refused, 0) + (this.check()?.refused ?? []).filter(n => n.object.startsWith('setup/')).length);
+  protected readonly unsure = computed(() => (this.map()?.objects ?? []).some(om => om.fields.some(f => f.is_unsure && f.to)));
+  protected readonly away = computed<UserMap[]>(() => (this.plan()?.mapping?.users ?? []).filter(u => !u.is_team && !u.is_matched));
+  protected readonly seen = computed(() => { const ch = this.check(); return ch && own().seen?.(ch); });
+  protected readonly fresh = computed<[string, string][]>(() => {
+    const field = t('brief.fresh.field', 'field'), stage = t('brief.fresh.status', 'status');
+    if (this.run()?.state === 'done') return (this.plan()?.made ?? []).map(m => [m.field?.startsWith('stage:') ? stage : field, m.label]);
+    const out: [string, string][] = [];
+    for (const om of this.map()?.objects ?? []) for (const fm of om.fields) {
+      if (fm.make && fm.to) out.push([field, fm.label || fm.source]);
+      for (const [name, to] of Object.entries(fm.values ?? {})) if (to === '+') out.push([stage, name]);
+      for (const name of fm.adds ?? []) out.push([fm.label || fm.source, name]);
+    }
+    return out;
+  });
+  protected readonly busy = computed(() => {
+    const r = this.run();
+    if (!r) return '';
+    if (r.is_undoing) return t('move.state.undoing', 'Undoing');
+    if (r.state === 'receiving') return t('move.state.reading', 'Reading');
+    if (r.state === 'loading' || r.state === 'checking') return r.is_dry_run ? t('move.state.checking', 'Checking') : t('brief.importing', 'Importing');
+    return '';
+  });
+  protected readonly done = computed<[number, number] | undefined>(() => {
+    const p = this.run()?.progress;
+    return p?.of.records && this.run()?.state !== 'receiving' ? [p.done.records, p.of.records] : undefined;
+  });
+  protected readonly path = computed<Step[]>(() => {
+    const r = this.run()!, s = r.state, mine = (tone: Tone, note = '') => ({ tone, note });
+    const read = s === 'receiving' ? mine('now') : s === 'failed' && !this.map() ? mine('bad') : mine('ok');
+    const checked = read.tone !== 'ok' ? mine('') : s === 'mapping' ? mine(this.problems() ? 'waits' : 'now') : (s === 'loading' || s === 'checking') && r.is_dry_run ? mine(r.stuck_job ? 'waits' : 'now') : mine('ok');
+    const moved = checked.tone !== 'ok' ? mine('') : s === 'ready' ? mine('now') : s === 'done' ? mine('ok') : s === 'undone' ? mine('passed') : mine(r.stuck_job ? 'waits' : 'now');
+    return [{ id: 'in', name: t('brief.path.file', 'File'), ...read }, { id: 'trial', name: t('move.step.check', 'Check'), ...checked }, { id: 'move', name: t('setup.page.import', 'Import'), ...moved }];
+  });
+  private tried = false;
+
+  constructor() {
+    super();
+    effect(() => {
+      const p = this.plan();
+      if (p?.run.state !== 'mapping' || p.problems || this.tried || !this.map()) return;
+      this.tried = true;
+      untracked(() => this.start(true));
+    });
+  }
+
+  private said(object: string, n: number) {
+    if (object === 'activity') return t('brief.comments', '{n, plural, one {comment} other {comments}}', { n });
+    if (object === 'file') return t('brief.files', '{n, plural, one {file} other {files}}', { n });
+    const o = this.api.object(object);
+    return ((n === 1 ? o?.label : o?.plural_label) ?? object).toLowerCase();
+  }
+  protected kindOf(n: Noted) {
+    if (n.object.startsWith('setup/')) return plainName(n.object.slice(6)).toLowerCase();
+    const object = this.check()?.objects.find(o => o.source === n.object)?.object; return object ? this.said(object, 1) : '';
+  }
+
+  protected override async start(dry: boolean) {
+    this.saving.set(true);
+    this.startFailed.set('');
+    try {
+      const run = await this.setup.loadImport(this.run()!.id, dry, false, dry ? this.map() : undefined);
+      this.plan.update(p => ({ ...p!, run, mapping: dry ? this.map()! : p!.mapping }));
+      this.looked.set(undefined);
+      this.check.set(undefined);
+    } catch (e) {
+      this.startFailed.set(refusal(e).lines.map(l => l.text).join(' '));
+      this.toasts.show(this.startFailed());
+    } finally {
+      this.saving.set(false);
+    }
+  }
+  protected async stop() {
+    this.saving.set(true);
+    try {
+      const run = await this.setup.stopImport(this.run()!.id);
+      this.plan.update(p => ({ ...p!, run }));
+    } catch (e) {
+      this.toasts.show(refusal(e).lines[0].text);
+    } finally {
+      this.saving.set(false);
+    }
+  }
+  protected async days(first: boolean) {
+    this.saving.set(true);
+    try {
+      this.tried = false;
+      const run = await this.setup.readDays(this.run()!.id, first);
+      this.map.set(undefined);
+      this.check.set(undefined);
+      this.plan.update(p => ({ ...p!, run }));
+    } catch (e) {
+      this.toasts.show(refusal(e).lines[0].text);
+    } finally {
+      this.saving.set(false);
+    }
+  }
+  protected async give(u: UserMap, to: number) {
+    if (this.run()?.state === 'done') {
+      if (to) await this.setup.handWaiting(this.run()!.id, u.source, to).then(plan => this.plan.set(plan), e => this.toasts.show(refusal(e).lines[0].text));
+      return;
+    }
+    const next: Mapping = structuredClone(this.map()!);
+    next.users = this.plan()!.mapping.users.map(x => (x.source === u.source ? { ...x, to: to || undefined } : x));
+    this.map.set(next);
+    await this.start(true);
+  }
+}

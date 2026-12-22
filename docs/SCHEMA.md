@@ -1626,9 +1626,11 @@ CREATE TABLE item (
   body              TEXT NOT NULL DEFAULT '',   -- text only, and only what this message added: 32 KB at most. Last but for what a migration could only add after it
   attached          TEXT NOT NULL DEFAULT '[]',   -- JSON: [{"name": "Contract redlines.pdf", "size": 24585}], the files it arrived with, left at the provider
   doc               TEXT,                    -- a note's words as a document, where they are more than body's plain ones
+  source_owner_id   INTEGER REFERENCES source_owner(id),   -- who wrote what a move brought, while they are not here
   CHECK ((ref IS NULL) = (ref_key IS NULL))
 ) STRICT;
 CREATE INDEX item_conversation ON item (conversation_id, occurred_at);
+CREATE INDEX item_waits ON item (source_owner_id) WHERE source_owner_id IS NOT NULL;
 CREATE UNIQUE INDEX item_ref ON item (ref_key) WHERE ref_key IS NOT NULL;
 CREATE TRIGGER item_values BEFORE INSERT ON item
   WHEN NEW.direction NOT IN ('in', 'out') OR NEW.delivery NOT IN ('waiting', 'sent', 'failed', 'bounced')
@@ -1866,7 +1868,9 @@ CREATE TABLE file (
   created_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')) CHECK (created_at IS strftime('%Y-%m-%dT%H:%M:%SZ', created_at)),
   created_by       INTEGER REFERENCES _user(id),
   created_through  TEXT
-, is_draft         INTEGER NOT NULL DEFAULT 0 CHECK (is_draft IN (0, 1))) STRICT;   -- put in something not saved yet: only whoever added it sees it
+, is_draft         INTEGER NOT NULL DEFAULT 0 CHECK (is_draft IN (0, 1)),  -- put in something not saved yet: only whoever added it sees it
+  source_owner_id  INTEGER REFERENCES source_owner(id)) STRICT;   -- who added what a move brought, while they are not here
+CREATE INDEX file_waits  ON file (source_owner_id) WHERE source_owner_id IS NOT NULL;
 CREATE INDEX file_record ON file (record_id);
 CREATE INDEX file_sha256 ON file (sha256);
 CREATE INDEX file_item   ON file (item_id) WHERE item_id IS NOT NULL;
@@ -2018,8 +2022,10 @@ CREATE TABLE field_history (
   changed_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')) CHECK (changed_at IS strftime('%Y-%m-%dT%H:%M:%SZ', changed_at)),
   changed_by  INTEGER REFERENCES _user(id),
   through     TEXT,                      -- the AI connection, flow or import it came through: "by Dana, through Claude"
+  source_owner_id  INTEGER REFERENCES source_owner(id),   -- who made a change a move brought, while they are not here
   CHECK ((event = 'changed') = (field_id IS NOT NULL))
 ) STRICT;
+CREATE INDEX history_waits ON field_history (source_owner_id) WHERE source_owner_id IS NOT NULL;
 CREATE INDEX field_history_record ON field_history (record_id, changed_at);
 CREATE INDEX field_history_field  ON field_history (field_id, changed_at) WHERE field_id IS NOT NULL;
 CREATE INDEX field_history_by     ON field_history (changed_by, changed_at) WHERE field_id IS NOT NULL;
@@ -4004,6 +4010,13 @@ CREATE TABLE import_changed (            -- a record that was here before a move
   UNIQUE (import_run_id, ref)
 ) STRICT;
 CREATE INDEX import_changed_record ON import_changed (record_id);
+CREATE TABLE import_set (                -- a row of Setup a move made, as it was then: its undo takes it away while nobody has changed it
+  id             INTEGER PRIMARY KEY,
+  import_run_id  INTEGER NOT NULL REFERENCES import_run(id) ON DELETE CASCADE,
+  tbl            TEXT NOT NULL,
+  made           INTEGER NOT NULL,       -- the row's id
+  was            TEXT CHECK (json_valid(was))
+) STRICT;
 ```
 
 - **A pull** (Salesforce, HubSpot, Zendesk; `MOVING.md`) is a run whose `connection_id` names
@@ -4036,11 +4049,19 @@ CREATE TABLE import_row (                -- one row per record of the source, as
   empty_lookups  INTEGER NOT NULL DEFAULT 0,   -- lookups left empty: what they point at did not come across
   changed        TEXT NOT NULL DEFAULT '',   -- JSON: what it changed in a record that was here before, each field as it was and as it is
   wants          TEXT NOT NULL DEFAULT '',   -- JSON: of a refused row, each field its refusal names and the value the row has for it
+  turn           INTEGER NOT NULL DEFAULT 0,   -- how many of its own kind it is under: those above come in first
+  seat           INTEGER,                -- its place in its object's own order, where the source says it another way than the file's
   UNIQUE (source_object, source_id)
 ) STRICT;
 CREATE INDEX import_row_state  ON import_row (state);
-CREATE INDEX import_row_object ON import_row (source_object, id);
-CREATE INDEX import_row_wait   ON import_row (source_object, id) WHERE is_waiting = 1;
+CREATE INDEX import_row_object ON import_row (source_object, turn, id);
+CREATE INDEX import_row_wait   ON import_row (source_object, turn, id) WHERE is_waiting = 1;
+CREATE TABLE import_also (               -- the other ids a row is pointed at by there: a number beside a key
+  source_object  TEXT NOT NULL,
+  also           TEXT NOT NULL,
+  source_id      TEXT NOT NULL,
+  PRIMARY KEY (source_object, also)
+) STRICT, WITHOUT ROWID;
 CREATE TABLE setup_id (                  -- a bundle's setup row, and the row it became here: what later rows point at
   tbl  TEXT NOT NULL,
   old  INTEGER NOT NULL,
@@ -4054,6 +4075,12 @@ CREATE TABLE setup_fix (                 -- a row put back that points at a row 
   ref  INTEGER NOT NULL,
   PRIMARY KEY (tbl, new, col)
 ) STRICT, WITHOUT ROWID;
+CREATE TABLE setup_left (                -- a row of Setup an app would not have, and why
+  id    INTEGER PRIMARY KEY,
+  tbl   TEXT NOT NULL,
+  name  TEXT NOT NULL,
+  note  TEXT NOT NULL
+) STRICT;
 CREATE TABLE setup_count (               -- how many rows of each part were put back, for the check
   tbl  TEXT PRIMARY KEY,
   n    INTEGER NOT NULL DEFAULT 0
