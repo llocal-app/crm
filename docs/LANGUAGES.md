@@ -201,11 +201,11 @@ files no other group touches, so they can be converted in parallel:
 | 6. Setup, automation: `setup-flow.ts`, `setup-flows.ts`, `setup-flow-words.ts`, `setup-condition.ts`, `setup-pipelines.ts`, `setup-support.ts`, `setup-forms.ts`, `setup-scoring.ts` | 8 | 578 |
 | 7. Moving and connections: `setup-move.ts`, `setup-import.ts`, `setup-pull.ts`, `setup-export.ts`, `setup-rebuild.ts`, `connections.ts` | 6 | 320 |
 | 8. Customers' pages, mail and chat: `help.go`, `book.go`, `forms.go`, `engine/booking.go`, `public.go`, `compose.go`, `notify.go`, `mail.go`, `slack.go`, `teams.go`, `zoom.go`, `chat.go`, `sequence.go`, `talk.go`, `macro.go` | 15 | 278 |
-| 9. The server's refusals: every other `.go` file listed (`engine/structure.go` 61, `flow.go` 47, `pull.go` 22, `write.go` 21, `report.go` 20, `samemerge.go` 15, …) | 59 | 488 |
+| 9. The server's refusals: every other `.go` file listed (`base/engine/structure.go` 61, `flow.go` 47, `pull.go` 22, `write.go` 21, `report.go` 20, `samemerge.go` 15, …) | 59 | 488 |
 
 The counts are a floor: the scanner does not see sentences the server builds with
-`fmt.Sprintf` or `+` outside a refusal (the bell's notice bodies in `engine/notify.go`, a
-flow's "Asked Tom to approve" in `engine/hold.go` and `flowrun.go`, Slack's "Logged on" followed
+`fmt.Sprintf` or `+` outside a refusal (the bell's notice bodies in `base/engine/notify.go`, a
+flow's "Asked Tom to approve" in `base/engine/hold.go` and `flowrun.go`, Slack's "Logged on" followed
 by links and "told 3 in Slack" in `engine/slack.go`), nor lowercase fragments kept in a map.
 Group 8 and 9 read those by hand.
 
@@ -224,7 +224,7 @@ Group 8 and 9 read those by hand.
   "Recently viewed") are stored data; `launcher.go`'s places and their other names are matched
   in English on the server, so search must also match the reader's words.
 - *Server sentences with a date or an amount*: `engine/compose.go`'s quote and mail
-  sentences, `engine/flowrun.go`'s waits, `reports.go`'s scheduled mail, `engine/booking.go`'s
+  sentences, `base/engine/flowrun.go`'s waits, `reports.go`'s scheduled mail, `engine/booking.go`'s
   times. On a screen, they move to `X-Said` values; in mail, they need the catalog's month and
   day names (section 2).
 - *Tests*: the e2e specs find things by their English names; each group runs its specs in

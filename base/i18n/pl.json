@@ -372,7 +372,7 @@
   "same.survivor": "Scalenie zostawia starszy albo nowszy rekord.",
   "sample.first": "Przykładowe dane są w CRM: najpierw je usuń, żeby to, co przenosisz, nigdy się z nimi nie wymieszało.",
   "sample.none": "W CRM nie ma przykładowych danych.",
-  "sample.only_empty": "Przykładowe dane trafiają tylko do pustego CRM, a w tym są już rekordy.",
+  "sample.only_empty": "Przykładowe dane można dodać tylko wtedy, gdy {app} nie ma jeszcze żadnych rekordów.",
   "seal.no_key": "Sekretów nie da się przechowywać, dopóki nie ustawiono {key}. llocal ustawia ją, gdy instaluje {app}; uruchamiając samodzielnie, nadaj jej losową wartość z co najmniej 32 znaków, na przykład to, co wypisuje `openssl rand -hex 32`, i uruchom {app} ponownie.",
   "setup.admin": "Tylko administrator zmienia Ustawienia.",
   "setup.no_sections": "{plural}: nie mają strony z sekcjami.",

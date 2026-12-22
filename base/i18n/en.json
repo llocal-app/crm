@@ -372,7 +372,7 @@
   "same.survivor": "The record a merge keeps is the older or the newer.",
   "sample.first": "Sample data is in: remove it first, so what you move in is never mixed with it.",
   "sample.none": "There is no sample data in.",
-  "sample.only_empty": "Sample data goes only where there is nothing yet, and {app} has records.",
+  "sample.only_empty": "Sample data goes in only while {app} has nothing in it yet, and it has records.",
   "seal.no_key": "Secrets can't be kept until {key} is set. llocal sets it when it installs {app}; running it yourself, set it to a random value of 32 characters or more, such as what `openssl rand -hex 32` prints, and start {app} again.",
   "setup.admin": "Only an Admin changes Setup.",
   "setup.no_sections": "{plural} have no page of sections.",

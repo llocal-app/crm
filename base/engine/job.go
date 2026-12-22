@@ -197,7 +197,7 @@ func (e *Engine) WorkState(ctx context.Context, v *Viewer) (*WorkState, error) {
 		var k Kind
 		var kind string
 		err := rows.Scan(&kind, &k.Count, &k.Due, &k.Next, &k.Ran)
-		k.What = cmp.Or(jobWords[kind], kind)
+		k.What = cmp.Or(e.jobWords[kind], kind)
 		s.Kinds = append(s.Kinds, k)
 		return err
 	})

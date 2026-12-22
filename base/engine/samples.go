@@ -56,7 +56,7 @@ func (e *Engine) LoadSample(ctx context.Context, v *Viewer) (*ImportRun, error) 
 		return nil, err
 	}
 	if held {
-		return nil, Refusing(409, i18n.T("sample.only_empty", "Sample data goes only where there is nothing yet, and {app} has records."))
+		return nil, Refusing(409, i18n.T("sample.only_empty", "Sample data goes in only while {app} has nothing in it yet, and it has records."))
 	}
 	var raw bytes.Buffer
 	if err := e.demo.Write(&raw, e.Catalog(), v, e.Now()); err != nil {
