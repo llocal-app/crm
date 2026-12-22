@@ -318,7 +318,7 @@ export class List {
   protected readonly changeable = computed(() => this.o()!.fields.filter(f => this.api.editable(this.o()!, f) && !f.is_name && !['long_text', 'rich_text'].includes(f.type) && !f.name.startsWith('has_manual_')));
   protected readonly phone = signal(this.api.browser && matchMedia('(max-width: 639.98px)').matches);
   protected readonly openable = computed(() => !!this.o()?.fields.some(f => f.name === 'is_closed') && !this.filters().some(f => f.field === 'is_closed' ||
-    (this.o()!.fields.find(x => x.name === f.field)?.type === 'stage' && ['=', 'in'].includes(f.op) && [f.value].flat().every(id => !['won', 'lost', 'solved', 'closed'].includes(this.api.stage(+id)?.category ?? 'won')))));
+    (this.o()!.fields.find(x => x.name === f.field)?.type === 'stage' && ['=', 'in'].includes(f.op) && [f.value].flat().every(id => !(this.api.stage(+id) ?? { is_over: true }).is_over))));
   protected onlyOpen() { this.go({ f: [...this.filters(), { field: 'is_closed', op: '=', value: false }] }); }
   protected readonly sortField = computed(() => this.sort()[0]?.replace(/^-/, '') ?? '');
   protected readonly sortDown = computed(() => !!this.sort()[0]?.startsWith('-'));

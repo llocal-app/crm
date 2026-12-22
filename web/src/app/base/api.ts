@@ -27,7 +27,7 @@ export interface Obj {
   may: { create: boolean; change: boolean; delete: boolean }; read_only: string[]; hidden: string[];
   teams?: number[];
 }
-export interface Stage { id: number; name: string; category: string; probability?: number; guidance?: string; stall_days?: number; is_active: boolean }
+export interface Stage { id: number; name: string; category: string; probability?: number; guidance?: string; stall_days?: number; is_active: boolean; is_over?: boolean }
 export interface Pipeline { id: number; object: string; name: string; is_default?: boolean; is_active: boolean; stages: Stage[] }
 export interface Catalog {
   objects: Obj[]; pipelines: Pipeline[]; tabs: { app: string; object: string }[];
@@ -148,10 +148,11 @@ export class Api {
     return [value === lost ? 0 : open.findIndex(v => v.value === value) + 1, open.length];
   }
   lostValue(object: string) { const path = app.objects[object]!.path!; return this.field(object, path.field)?.values?.find(v => v.value.toLowerCase() === path.lost.value)?.value; }
-  tone(id: number): string { return ({ on_hold: 'hold' } as Record<string, string>)[this.stage(id)?.category ?? ''] ?? this.stage(id)?.category ?? ''; }
+  tone(id: number): string { const category = this.stage(id)?.category ?? ''; return app.tones?.[category] ?? category; }
   closed(object: string, r: Rec): boolean {
     if (r['is_closed'] != null) return !!r['is_closed'];
-    if (r['stage_id'] != null) return ['won', 'lost', 'solved', 'closed'].includes(this.stage(r['stage_id'])?.category ?? '');
+    const stage = this.object(object)?.fields.find(f => f.type === 'stage')?.name;
+    if (stage && r[stage] != null) return !!this.stage(r[stage])?.is_over;
     return this.field(object, 'status')?.values?.find(v => v.value === r['status'])?.meaning === 'closed';
   }
   editable(o: Obj, f: Field, r?: Rec): boolean {
