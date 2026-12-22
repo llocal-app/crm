@@ -36,10 +36,10 @@ export const deadline = /^(close|due|expiration|end)_date$|_due_at$/;
       @case ('stage') { <span class="stage"><app-stage [n]="api.dashes(v)" [label]="stageName()" /><span class="meta">{{ stageName() }}</span></span> }
       @case ('path') { <span class="stage"><app-stage [n]="api.valueDashes(object(), v)" [label]="label()" /><span class="meta">{{ label() }}</span></span> }
       @case ('status') { <app-status [tone]="api.tone(v)">{{ stageName() }}</app-status> }
-      @case ('currency') { {{ api.money(v, facts()?.exact) }} }
+      @case ('currency') {{{ api.money(v, facts()?.exact) }}}
       @case ('likely') { <app-likely [p]="v" /> }
-      @case ('percent') { {{ v }}% }
-      @case ('number') { {{ num(v) }} }
+      @case ('percent') {{{ v }}%}
+      @case ('number') {{{ num(v) }}}
       @case ('late') { <app-late>{{ when(v) }}</app-late> }
       @case ('date') { {{ when(v) }}@if (long() && until(v)) { <span class="meta">{{ until(v) }}</span>} }
       @case ('age') { <app-age [stale]="stale()" [title]="stale() ? t('value.quiet_title', 'No call, mail, meeting or note for {span}', { span: age(v) }) : ''">{{ age(v) }}{{ long() && stale() ? ' quiet' : '' }}</app-age> }
@@ -50,7 +50,7 @@ export const deadline = /^(close|due|expiration|end)_date$|_due_at$/;
       @case ('url') { <a class="lkv" [href]="v" target="_blank" rel="noopener">{{ v }}</a> }
       @case ('pick') { <span class="pick"><app-swatch [c]="color()" />{{ label() }}</span> }
       @case ('rich') { <span class="rich">{{ text(v) }}</span> }
-      @default { {{ label() }} }
+      @default {{{ label() }}}
     }
   `,
 })
