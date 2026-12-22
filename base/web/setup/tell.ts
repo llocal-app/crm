@@ -16,6 +16,7 @@ const pages: Record<string, Area> = {
   rule: { label: () => t('audit.part_rules', 'Rules') },
   sections: { label: () => t('audit.part_sections', 'Sections') },
   access: { label: () => t('setup.page.access', 'Access') },
+  export: { label: () => t('setup.page.export', 'Export') },
   pipeline: { label: () => t('setup.page.pipelines', 'Pipelines') },
   duplicate_rule: { label: () => t('audit.part_duplicates', 'Duplicate rules') },
   people: { label: () => t('setup.page.people', 'People') },

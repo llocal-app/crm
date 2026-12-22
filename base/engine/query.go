@@ -38,6 +38,7 @@ type Query struct {
 	Every  bool
 	any    bool
 	total  bool
+	whole  bool
 	Busy   bool
 	Crew   []int64
 	report *plan
@@ -479,7 +480,7 @@ func (s *Select) restrict(q *Query) {
 			s.Where = append(s.Where, p)
 		}
 	default:
-		if t := s.Allows(o, "r", q.act()); t != "" {
+		if t := s.Allows(o, "r", q.act()); t != "" && !(q.whole && s.e.scoped[o.Name] != nil) {
 			s.Where = append(s.Where, t)
 		}
 	}
@@ -898,7 +899,7 @@ func (e *Engine) Get(ctx context.Context, v *Viewer, object string, id int64, fi
 			}
 		}
 	}
-	page, err := e.List(ctx, v, Query{Object: object, Fields: fields, ID: id, Sort: []string{"id"}})
+	page, err := e.List(ctx, v, Query{Object: object, Fields: fields, ID: cmp.Or(id, -1), Sort: []string{"id"}})
 	if err != nil {
 		return nil, err
 	}

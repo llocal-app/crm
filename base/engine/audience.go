@@ -12,6 +12,8 @@ type Audience struct {
 	Among   func(v *Viewer, record string) string
 	Label   i18n.Msg
 	Offered func(v *Viewer) string
+	// Object is what its kinds are records of, where they are: a move may bring one with what is kept to it.
+	Object string
 }
 
 var Teams = Audience{

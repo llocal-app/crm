@@ -88,7 +88,7 @@ func TestWhatIsToldGathersIntoOneLetter(t *testing.T) {
 	ring(2, "followed")
 	ring(3, "followed")
 	ring(2, "mentioned")
-	after(time.Minute)
+	after(time.Second)
 	sent := e.StandIn.Sent(yard)
 	if len(sent) != 1 || sent[0].Text != "Bo followed mentioned true" || sent[0].HTML != "<p>Bo" || len(sent[0].References) != 1 {
 		t.Errorf("a mention takes along what waited: %+v", sent)

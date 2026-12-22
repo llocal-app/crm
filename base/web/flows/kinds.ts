@@ -30,6 +30,8 @@ export interface FlowKind {
   conditions?: Record<string, OwnCondition>;
   sources?: OwnSource[];
   kept?: Kept;
+  /** A ready-made flow's name says what it does: its steps wait until it is opened. */
+  brief?: boolean;
   /** Steps by name, starts as 'on changed' and conditions as 'if related' that this app has no use for. */
   without?: string[];
   values?: Record<string, Said>;

@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -66,7 +67,7 @@ func TestAFlowKeptToAPlace(t *testing.T) {
 	elsewhere := spec
 	elsewhere.Name, elsewhere.Within = "There", []int64{far}
 	_, err = y.SaveFlow(ctx, y.cal, elsewhere)
-	refuses("a flow for another berth", "no such flow", err)
+	refuses("a flow for another berth", "whoever looks after it", err)
 	elsewhere.Within = nil
 	_, err = y.SaveFlow(ctx, y.cal, elsewhere)
 	refuses("a flow of the company's", "Only an Admin", err)
@@ -107,5 +108,24 @@ func TestAFlowKeptToAPlace(t *testing.T) {
 	all, err := y.Flows(ctx, y.cal, y.berth)
 	if err != nil || len(all) != 2 || all[0].Change == all[1].Change {
 		t.Errorf("the berth's flows: %+v, %v", all, err)
+	}
+}
+
+// A bundle from before a flow had a place says nothing of one, and its flows are the company's.
+func TestAFlowFromABundleHasItsPlaceOrStays(t *testing.T) {
+	flow := setupTables[slices.IndexFunc(setupTables, func(s SetupTable) bool { return s.Table == "flow" })]
+	for name, x := range map[string]struct {
+		row   map[string]any
+		comes bool
+	}{
+		"from before":     {map[string]any{}, true},
+		"the company's":   {map[string]any{"within": []any{}}, true},
+		"of what is gone": {map[string]any{"within": []any{map[string]any{"record": "berth:1"}}}, false},
+		"a bare number":   {map[string]any{"within": "[1]"}, false},
+	} {
+		flow.IDs(nil, x.row, func(string, any) any { return nil })
+		if err := flow.Fits(t.Context(), nil, x.row); (err == nil) != x.comes {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }

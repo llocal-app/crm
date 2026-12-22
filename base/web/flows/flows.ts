@@ -55,13 +55,15 @@ import { Word, Words, line, sentence } from './words';
       }
       @if (ready().length && only() !== 'approvals') {
         <h2 class="fwl-h">{{ t('flows.ready', 'Ready-made') }}</h2>
-        <ul class="fwr">
+        <ul class="fwr" [class.brief]="own().brief">
           @for (f of ready(); track f.template) {
             <li class="card">
-              <span class="fwr-i">@if (f.object) {<app-tile [object]="f.object" />}</span>
+              <span class="fwr-i">@if (f.object) {<app-tile [object]="f.object" />} @else {<span class="su-o"><app-i m="flow" [s]="14" /></span>}</span>
               @if (f.id) {<a class="fwr-n" [routerLink]="place.to(f.id)"><b>{{ f.name }}</b></a>} @else {<a class="fwr-n" [routerLink]="place.to('new')" [queryParams]="{ ready: f.template }"><b>{{ f.name }}</b></a>}
-              <span class="fw-mini fwr-r" [attr.aria-label]="t('flows.its_steps', 'Its steps: {steps}', { steps: steps(f) })">@for (g of rail(f); track $index) {<i [class.dark]="!$index"><app-i [m]="g" [s]="14" /></i>}</span>
-              @if (spec(f); as v) {<app-words class="fwr-s" [words]="words(v, f)" [choices]="needsTeam(f) ? known().access?.teams ?? [] : needsChannel(f) && known().slackChannels?.length ? picks() : undefined" (chose)="needsTeam(f) ? giveTeam(f, $event) : giveChannel(f, $event)" />} @else {<p class="fwr-s"><span class="skel" style="width:80%"></span></p>}
+              @if (!own().brief) {
+                <span class="fw-mini fwr-r" [attr.aria-label]="t('flows.its_steps', 'Its steps: {steps}', { steps: steps(f) })">@for (g of rail(f); track $index) {<i [class.dark]="!$index"><app-i [m]="g" [s]="14" /></i>}</span>
+                @if (spec(f); as v) {<app-words class="fwr-s" [words]="words(v, f)" [choices]="needsTeam(f) ? known().access?.teams ?? [] : needsChannel(f) && known().slackChannels?.length ? picks() : undefined" (chose)="needsTeam(f) ? giveTeam(f, $event) : giveChannel(f, $event)" />} @else {<p class="fwr-s"><span class="skel" style="width:80%"></span></p>}
+              }
               <div class="fwr-f">
                 @if (needsTeam(f)) {
                   <span class="fwr-p"><app-i m="blocks" [s]="16" />{{ t('flows.team_first', 'Choose its team first') }}</span>
