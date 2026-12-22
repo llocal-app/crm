@@ -3,7 +3,7 @@
 .fwl li.off .tile{background:var(--wash-strong);color:var(--ink-mute)}
 .fwl-n{flex:1;min-width:0;display:grid;gap:1px}
 .fwl-n .meta{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.fwl-n .chip{margin-right:8px}
+.fwl-n .chip{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom;margin-right:8px}
 .fwl li.off .fwl-n b{color:var(--ink-soft)}
 .fwl-r{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex:none;min-width:150px;white-space:nowrap}
 .fwl-n:focus-visible,.fwl-r:focus-visible,.fwr-n:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:8px}
