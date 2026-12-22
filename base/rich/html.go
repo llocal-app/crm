@@ -3,14 +3,16 @@ package rich
 import (
 	"fmt"
 	"html"
+	"regexp"
 	"strings"
 )
 
 type View struct {
-	Person func(id int64) string
-	Day    func(day string) string
-	File   func(id int64) (href string, shown bool)
-	Key    func(key string) string
+	Name  func(Attrs) string
+	Day   func(day string) string
+	File  func(id int64) (href string, shown bool)
+	Keyed *regexp.Regexp
+	Key   func(key string) string
 }
 
 func (n Node) HTML(v View) string {
@@ -24,7 +26,7 @@ var plainTags = map[string]string{
 	"strong": "strong", "em": "em", "underline": "u", "strike": "s", "sub": "sub", "sup": "sup", "code": "code",
 }
 
-var tints = map[string]string{"info": "#1d7afc", "note": "#8270db", "success": "#22a06b", "warning": "#e2b203", "error": "#e34935"}
+var tints = map[string]string{"info": "#1d7afc", "note": "#8270db", "success": "#22a06b", "warning": "#e2b203", "error": "#e34935", "decision": "#22a06b"}
 
 var inks = map[string]string{"neutral": "#44546f", "purple": "#5e4db2", "blue": "#0055cc", "red": "#ae2e24", "yellow": "#7f5f01", "green": "#216e4e"}
 
@@ -83,8 +85,11 @@ func (v View) inline(b *strings.Builder, n Node) {
 	shut := ""
 	for _, m := range n.Marks {
 		tag, attrs := plainTags[m.Type], ""
-		if m.Type == "link" {
+		switch m.Type {
+		case "link":
 			tag, attrs = "a", ` href="`+html.EscapeString(m.Attrs.Href)+`" rel="noopener noreferrer" target="_blank"`
+		case "color":
+			tag, attrs = "span", ` style="color:`+inks[m.Attrs.Color]+`"`
 		}
 		b.WriteString("<" + tag + attrs + ">")
 		shut = "</" + tag + ">" + shut
@@ -94,11 +99,7 @@ func (v View) inline(b *strings.Builder, n Node) {
 	case "hardBreak":
 		b.WriteString("<br>")
 	case "mention":
-		name := a.Name
-		if a.Person != 0 {
-			name = v.Person(a.Person)
-		}
-		b.WriteString("<strong>@" + html.EscapeString(name) + "</strong>")
+		b.WriteString("<strong>@" + html.EscapeString(a.called(v.Name)) + "</strong>")
 	case "date":
 		b.WriteString(`<time datetime="` + a.Day + `">` + html.EscapeString(v.Day(a.Day)) + "</time>")
 	case "status":
@@ -118,7 +119,10 @@ func (v View) inline(b *strings.Builder, n Node) {
 func (v View) keyed(text string) string {
 	var b strings.Builder
 	at := 0
-	for _, m := range key.FindAllStringSubmatchIndex(text, -1) {
+	if v.Keyed == nil {
+		return html.EscapeString(text)
+	}
+	for _, m := range v.Keyed.FindAllStringSubmatchIndex(text, -1) {
 		from, to := m[4], m[5]
 		if href := v.Key(text[from:to]); href != "" {
 			b.WriteString(html.EscapeString(text[at:from]) + `<a href="` + html.EscapeString(href) + `">` + text[from:to] + "</a>")

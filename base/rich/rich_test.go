@@ -8,7 +8,9 @@ import (
 	"testing"
 )
 
-func person(id int64) string { return map[int64]string{12: "Ana Silva"}[id] }
+func called(a Attrs) string {
+	return map[Attrs]string{{Person: 12}: "Ana Silva", {Team: 3}: "Billing"}[a]
+}
 
 func golden(t *testing.T, name string) string {
 	t.Helper()
@@ -26,6 +28,8 @@ func same(t *testing.T, what, got, want string) {
 	}
 }
 
+var keys = Keyed(`[A-Z][A-Z0-9]{1,9}-[1-9][0-9]{0,8}`)
+
 func TestEverything(t *testing.T) {
 	t.Parallel()
 	text := golden(t, "everything.md")
@@ -37,15 +41,17 @@ func TestEverything(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	same(t, "as Markdown", doc.Markdown(person), text)
-	same(t, "as words", doc.Plain(person), golden(t, "everything.txt"))
+	same(t, "as Markdown", doc.Markdown(called), text)
+	same(t, "as words", doc.Plain(called), golden(t, "everything.txt"))
 	same(t, "as HTML", strings.ReplaceAll(doc.HTML(View{
-		Person: person,
-		Day:    func(string) string { return "31 December" },
-		File:   func(id int64) (string, bool) { return fmt.Sprintf("/files/%d", id), true },
-		Key:    func(key string) string { return "/browse/" + key },
+		Name:  called,
+		Day:   func(string) string { return "31 December" },
+		File:  func(id int64) (string, bool) { return fmt.Sprintf("/files/%d", id), true },
+		Keyed: keys,
+		Key:   func(key string) string { return "/browse/" + key },
 	}), "><", ">\n<"), golden(t, "everything.html"))
-	same(t, "what it names", fmt.Sprint(doc.Mentions(), doc.Files(), doc.Keys()), "[12] [7 9] [PAY-12]")
+	people, teams := doc.Mentions()
+	same(t, "what it names", fmt.Sprint(people, teams, doc.Files(), doc.Keys(keys)), "[12] [3] [7 9] [PAY-12]")
 }
 
 func TestMarkdownAsPeopleWriteIt(t *testing.T) {
@@ -79,7 +85,30 @@ func TestMarkdownAsPeopleWriteIt(t *testing.T) {
 		if _, err := Read(raw); err != nil {
 			t.Errorf("%q makes %s: %v", text, raw, err)
 		}
-		same(t, text, doc.Markdown(person), want)
+		same(t, text, doc.Markdown(called), want)
+	}
+}
+
+func TestAPageOfHTML(t *testing.T) {
+	t.Parallel()
+	for text, want := range map[string]string{
+		"plain &amp; <b>simple</b>":                                               "plain & **simple**",
+		"<h2>Refunds</h2><p>Go  to\n<i>Billing</i>.<br>Then ask.":                 "## Refunds\n\nGo to *Billing*.\\\nThen ask.",
+		"<div>one<div>two <a href='https://a.b'>it</a></div>three</div>":          "one\n\ntwo [it](https://a.b)\n\nthree",
+		"<ul><li>a<ul><li>b</li></ul></li><ol start=2><li>c</ol><li><p>d</ul>e":   "- a\n  - b\n\n  2. c\n- d\n\ne",
+		"<pre><code>a &lt; b\n  c</code></pre><hr><blockquote>x</blockquote>":     "```\na < b\n  c\n```\n\n---\n\n> x",
+		"<table><thead><tr><th>A<th>B<tbody><tr><td>1<td><b>2</b></table>":        "| A | B |\n| --- | --- |\n| 1 | **2** |",
+		"<p onclick=x>a<script>alert(1)</script><style>p{}</style><!-- c -->b":    "ab",
+		"<p><a href=\"javascript:alert(1)\">x</a><img src=https://a.b/c alt=cat>": "x[cat](https://a.b/c)",
+		"2 < 3 <unknown>and</unknown> </li></p></table>on":                        "2 < 3 and on",
+		strings.Repeat("<blockquote>", 400) + "deep":                              strings.Repeat("> ", deepest-1) + "deep",
+	} {
+		raw, _ := json.Marshal(FromHTML(text))
+		doc, err := Read(raw)
+		if err != nil {
+			t.Errorf("%q makes %s: %v", text, raw, err)
+		}
+		same(t, text, doc.Markdown(called), want)
 	}
 }
 
@@ -111,7 +140,7 @@ func TestWhatComesFromOutside(t *testing.T) {
 		in(`{"type":"rule","marks":[{"type":"em"}]}`):                     "no marks",
 		words(`{"type":"text","text":""}`):                                "words",
 		words(`{"type":"date","attrs":{"day":"31/12/2026"}}`):             "attributes",
-		words(`{"type":"mention","attrs":{}}`):                            "attributes",
+		words(`{"type":"mention","attrs":{"team":-1}}`):                   "attributes",
 		words(`{"type":"status","attrs":{"text":"x","color":"red;x"}}`):   "attributes",
 		words(`{"type":"text","text":"x","marks":[{"type":"onclick"}]}`):  "no mark called",
 		in(deep): "one inside another",

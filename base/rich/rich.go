@@ -3,6 +3,7 @@ package rich
 import (
 	"regexp"
 	"slices"
+	"strings"
 )
 
 type Node struct {
@@ -28,6 +29,7 @@ type Attrs struct {
 	Colspan  int    `json:"colspan,omitempty"`
 	Rowspan  int    `json:"rowspan,omitempty"`
 	Person   int64  `json:"person,omitempty"`
+	Team     int64  `json:"team,omitempty"`
 	File     int64  `json:"file,omitempty"`
 	Name     string `json:"name,omitempty"`
 	Width    int    `json:"width,omitempty"`
@@ -77,13 +79,33 @@ func (n Node) Walk(visit func(Node)) {
 	}
 }
 
-func (n Node) Mentions() []int64 {
-	return gather(n, func(n Node) []int64 {
-		if n.Type == "mention" && n.Attrs.Person != 0 {
-			return []int64{n.Attrs.Person}
-		}
-		return nil
+// Simple says that its plain words are all there is to it: paragraphs of text, and no more.
+func (n Node) Simple() bool {
+	simple := true
+	n.Walk(func(n Node) {
+		simple = simple && len(n.Marks) == 0 && slices.Contains([]string{"doc", "paragraph", "text", "hardBreak"}, n.Type)
 	})
+	return simple
+}
+
+func (n Node) Empty() bool {
+	empty := true
+	n.Walk(func(n Node) {
+		empty = empty && strings.TrimSpace(n.Text) == "" && !slices.Contains([]string{"mention", "date", "status", "file", "media", "rule", "table"}, n.Type)
+	})
+	return empty
+}
+
+func (n Node) Mentions() (people, teams []int64) {
+	of := func(id func(Attrs) int64) []int64 {
+		return gather(n, func(n Node) []int64 {
+			if n.Type == "mention" && id(n.Attrs) != 0 {
+				return []int64{id(n.Attrs)}
+			}
+			return nil
+		})
+	}
+	return of(func(a Attrs) int64 { return a.Person }), of(func(a Attrs) int64 { return a.Team })
 }
 
 func (n Node) Files() []int64 {
@@ -95,9 +117,12 @@ func (n Node) Files() []int64 {
 	})
 }
 
-var key = regexp.MustCompile(`(^|[^\pL\pN_/&=.-])([A-Z][A-Z0-9]{1,9}-[1-9][0-9]{0,8})\b`)
+// Keyed finds a record's key, as pattern writes one, where it stands as a word of its own.
+func Keyed(pattern string) *regexp.Regexp {
+	return regexp.MustCompile(`(^|[^\pL\pN_/&=.-])(` + pattern + `)\b`)
+}
 
-func (n Node) Keys() []string {
+func (n Node) Keys(key *regexp.Regexp) []string {
 	return gather(n, func(n Node) []string {
 		var keys []string
 		if n.Type == "text" && !n.Has("code") && !n.Has("link") {

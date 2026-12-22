@@ -33,13 +33,13 @@ type phrases struct {
 var (
 	address = regexp.MustCompile(`^https?://[^\s<>"\[\]]+`)
 	target  = regexp.MustCompile(`^\(\s*(?:<([^<>\n]*)>|((?:[^\s()]|\([^\s()]*\))*))(?:\s+"[^"\n]*")?\s*\)`)
-	tag     = regexp.MustCompile(`(?i)^<(/?)([a-z]+)\s*/?>`)
+	tag     = regexp.MustCompile(`(?i)^<(/?)([a-z]+)(?:\s+color="?(\w+)"?)?\s*/?>`)
 	angled  = regexp.MustCompile(`^<([^<>\s]+)>`)
 )
 
 var tags = map[string]string{
 	"u": "underline", "ins": "underline", "s": "strike", "del": "strike", "b": "strong", "strong": "strong",
-	"i": "em", "em": "em", "sub": "sub", "sup": "sup", "code": "code", "kbd": "code",
+	"i": "em", "em": "em", "sub": "sub", "sup": "sup", "code": "code", "kbd": "code", "font": "color",
 }
 
 func phrase(s string) []Node {
@@ -198,7 +198,7 @@ func (p *phrases) close(sign string, count int) int {
 		if n > count || n > opener.count {
 			break
 		}
-		p.mark(p.opened[i].at+1, Mark{Type: mark})
+		p.mark(p.opened[i].at+1, Mark{mark, Attrs{Color: opener.Attrs.Color}})
 		opener = &p.out[p.opened[i].at]
 		opener.count -= n
 		count -= n
@@ -258,8 +258,12 @@ func chip(label, to string, picture bool) (Node, bool) {
 	n := Node{Type: kind}
 	switch kind {
 	case "mention":
-		n.Attrs.Person, _ = strconv.ParseInt(value, 10, 64)
 		n.Attrs.Name = strings.TrimPrefix(label, "@")
+		if team, ok := strings.CutPrefix(value, "team-"); ok {
+			n.Attrs.Team, _ = strconv.ParseInt(team, 10, 64)
+		} else {
+			n.Attrs.Person, _ = strconv.ParseInt(value, 10, 64)
+		}
 	case "date":
 		n.Attrs.Day = value
 	case "status":
@@ -285,10 +289,13 @@ func (p *phrases) tag(rest string) int {
 		case name == "br":
 			p.node(Node{Type: "hardBreak"})
 			return len(m[0])
+		case mark == "color" && m[1] == "" && !slices.Contains(colors, m[3]):
+			return len(m[0])
 		case mark != "" && m[1] == "":
 			p.open(m[0], mark, 1, true)
+			p.out[len(p.out)-1].Attrs.Color = m[3]
 			return len(m[0])
-		case mark != "" && p.close(mark, 1) == 0:
+		case mark != "" && p.close(mark, 1) == 0 || mark == "color":
 			return len(m[0])
 		}
 	}

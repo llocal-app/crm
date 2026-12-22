@@ -22,7 +22,7 @@ type shape struct {
 var (
 	blocks = []string{"paragraph", "heading", "bulletList", "orderedList", "taskList", "codeBlock", "blockquote", "panel", "expand", "rule", "table", "media"}
 	inline = []string{"text", "hardBreak", "mention", "date", "status", "file"}
-	kinds  = []string{"info", "note", "success", "warning", "error"}
+	kinds  = []string{"info", "note", "success", "warning", "error", "decision"}
 	colors = []string{"neutral", "purple", "blue", "red", "yellow", "green"}
 )
 
@@ -61,14 +61,17 @@ var shapes = map[string]shape{
 		return Attrs{Text: a.Text, Color: a.Color}, a.Text != "" && slices.Contains(colors, a.Color)
 	}},
 	"mention": {nil, func(a Attrs) (Attrs, bool) {
-		if a.Person != 0 {
+		switch {
+		case a.Person != 0:
 			return Attrs{Person: a.Person}, a.Person > 0
+		case a.Team != 0:
+			return Attrs{Team: a.Team}, a.Team > 0
 		}
 		return Attrs{Name: a.Name}, a.Name != ""
 	}},
 }
 
-var marks = []string{"link", "strong", "em", "underline", "strike", "sub", "sup", "code"}
+var marks = []string{"link", "strong", "em", "underline", "strike", "sub", "sup", "color", "code"}
 
 func spans(a Attrs) (Attrs, bool) {
 	return Attrs{Colspan: a.Colspan, Rowspan: a.Rowspan}, 0 <= a.Colspan && a.Colspan <= 100 && 0 <= a.Rowspan && a.Rowspan <= 1000
@@ -120,7 +123,7 @@ func (n *Node) check(depth int) error {
 func (n *Node) checkMarks() error {
 	for i := range n.Marks {
 		m := &n.Marks[i]
-		href := m.Attrs.Href
+		href, color := m.Attrs.Href, m.Attrs.Color
 		m.Attrs = Attrs{}
 		switch {
 		case !slices.Contains(marks, m.Type):
@@ -129,6 +132,10 @@ func (n *Node) checkMarks() error {
 			return fmt.Errorf("%q is not an address a link can go to", href)
 		case m.Type == "link":
 			m.Attrs.Href = href
+		case m.Type == "color" && !slices.Contains(colors, color):
+			return fmt.Errorf("%q is not a colour words can have", color)
+		case m.Type == "color":
+			m.Attrs.Color = color
 		}
 	}
 	slices.SortStableFunc(n.Marks, outward)
