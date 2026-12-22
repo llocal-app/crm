@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 type Reply struct {
@@ -57,12 +59,23 @@ func (e *Engine) answered(ctx context.Context, b *Box, m Message) error {
 	}
 	as := *who
 	as.Through = "mail"
+	may, err := e.addsFiles(ctx, &as, record)
+	if err != nil {
+		return err
+	}
+	var kept []string
+	if !may {
+		for _, f := range m.Files {
+			kept = append(kept, i18n.T("mail.files_not_theirs", "{name} was not kept: whoever sent it can't add files here.", "name", f.Name).String())
+		}
+		m.Files = nil
+	}
 	files, dropped, err := e.Arriving(ctx, m.Files)
 	defer e.Unstage(files)
 	if err != nil {
 		return err
 	}
-	said := append([]string{Written(m.Text)}, dropped...)
+	said := slices.Concat([]string{Written(m.Text)}, kept, dropped)
 	if said[0] == "" {
 		if len(files) == 0 {
 			return nil

@@ -82,6 +82,18 @@ func (e *Engine) AddFile(ctx context.Context, v *Viewer, object string, id int64
 	return got, err
 }
 
+// addsFiles says whether they may put a file on the record, before there is one to ask about.
+func (e *Engine) addsFiles(ctx context.Context, v *Viewer, record int64) (yes bool, err error) {
+	scope := e.scoped["file"]
+	if scope == nil {
+		return true, nil
+	}
+	c := e.Catalog()
+	cond := orEvery(scope(e.Select(c, v, c.ByName["record"], false), "x", ToMake))
+	err = e.db.QueryRowContext(ctx, `SELECT coalesce(`+cond+`, 0) FROM (SELECT ? AS record_id) x`, record).Scan(&yes)
+	return yes, err
+}
+
 func (e *Engine) StageFile(name string, body io.Reader) (*FileInfo, string, error) {
 	name = strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) || r == '/' || r == '\\' {
@@ -211,13 +223,13 @@ func (e *Engine) RemoveFile(ctx context.Context, v *Viewer, id int64) error {
 			}
 		} else if f.By != nil && f.By == w.Me() {
 			_, err = w.Readable(f.Record)
-		} else if _, _, err = w.Mine(object, f.Record); err != nil {
-			var refusal *Error
-			if errors.As(err, &refusal) && refusal.Status == 404 {
-				err = Refusing(404, i18n.T("file.none", "There's no such file, or it isn't yours to see."))
-			}
+		} else {
+			_, _, err = w.Mine(object, f.Record)
 		}
-		if err != nil {
+		var refusal *Error
+		if errors.As(err, &refusal) && refusal.Status == 404 {
+			return Refusing(404, i18n.T("file.none", "There's no such file, or it isn't yours to see."))
+		} else if err != nil {
 			return err
 		}
 		sha = f.sha
