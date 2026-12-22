@@ -56,7 +56,7 @@ export class SampleIn {
     // It goes when the sample has gone, whoever did the last of the work.
     inject(DestroyRef).onDestroy(() => {
       alive = false;
-      if (this.removing()) queueMicrotask(() => this.gone());
+      queueMicrotask(() => this.gone());
     });
     effect(() => {
       if (!this.busy() || !this.admin()) return;
@@ -83,8 +83,9 @@ export class SampleIn {
     }
   }
   private gone() {
+    if (!this.removing()) return;
+    this.removing.set(false);
     this.toasts.show(t('sample.removed', 'Removed the sample data'));
     this.router.navigate(['/']);
-    this.removing.set(false);
   }
 }
