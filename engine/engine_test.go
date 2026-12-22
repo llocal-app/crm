@@ -92,7 +92,11 @@ func reopen(t testing.TB, path string) *Engine {
 		t.Fatal(err)
 	}
 	e.SetKey("demo-only-seal-key-never-for-real-data-5f3a9c")
-	t.Cleanup(func() { unpinned(t, db) })
+	t.Cleanup(func() {
+		if err := Pinned(ctx, db); err != nil {
+			t.Errorf("a connection was left held to an old snapshot:\n%v", err)
+		}
+	})
 	// A colleague as llocal says: the four the tests name, and anyone else with no role.
 	people := map[int64]*base.Viewer{1: ana, 2: ben, 3: cy, 5: vic}
 	e.People = func(_ context.Context, id int64) (*base.Viewer, error) {
