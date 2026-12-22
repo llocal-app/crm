@@ -385,6 +385,7 @@ func TestSetupIsAnAdmins(t *testing.T) {
 			"LoadImport":           second(e.LoadImport(ctx, v, 1, true, false)),
 			"TryImport":            second(e.TryImport(ctx, v, 1, base.Mapping{})),
 			"StopImport":           second(e.StopImport(ctx, v, 1)),
+			"KeepOn":               e.KeepOn(ctx, v, 1, nil),
 			"ReadDays":             second(e.ReadDays(ctx, v, 1, true)),
 			"ExportWhole":          e.ExportWhole(ctx, v, io.Discard),
 			"KeptFrom":             second(e.KeptFrom(ctx, v)),

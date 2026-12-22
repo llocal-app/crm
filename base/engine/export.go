@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/llocal-app/crm/base/bundle"
+	"github.com/llocal-app/crm/base/i18n"
 	"github.com/llocal-app/crm/base/rich"
 )
 
@@ -24,11 +25,13 @@ import (
 type Portion struct {
 	Source, Name string
 	Of           map[string][]Filter
-	// Blank leaves out what the records went through, who had them and what was said, to begin again from.
+	// Blank leaves out what the records went through, what was said, and whoever had them or is named in them, to begin again from.
 	Blank bool
-	// Lacks are the fields left out, by object, and Without the tables of Setup.
-	Lacks   map[string][]string
-	Without []string
+	// Lacks are the fields left out, by object. Setup are the only tables of Setup taken, where it names any, and Row settles
+	// each of their rows, as it is here, before it leaves.
+	Lacks map[string][]string
+	Setup []string
+	Row   func(table string, row map[string]any) error
 	// Whole takes what is kept from whoever takes it too, as ExportWhole does.
 	Whole bool
 }
@@ -307,7 +310,7 @@ func (x *exporter) records(o *Object) error {
 	if p := x.part; p != nil {
 		left := func(f *Field) bool {
 			to := cmp.Or(f.Target, f.Of)
-			return slices.Contains(p.Lacks[o.Name], f.Name) || p.Blank && to != nil && to.Name == "user"
+			return slices.Contains(p.Lacks[o.Name], f.Name) || p.Blank && to != nil && to.Kind == "kit"
 		}
 		so.Fields = slices.DeleteFunc(so.Fields, func(bf bundle.Field) bool { return left(o.byName[bf.Name]) })
 		fields = slices.DeleteFunc(fields, left)
@@ -375,7 +378,11 @@ func (x *exporter) records(o *Object) error {
 					l.Fields[f.Name] = v
 				}
 			}
-			x.mentions(l.Fields)
+			if x.part != nil && x.part.Blank {
+				nameless(l.Fields)
+			} else {
+				x.mentions(l.Fields)
+			}
 		}
 		if err := x.beside(o, at); err != nil {
 			return err
@@ -399,7 +406,7 @@ func (x *exporter) ref(o *Object, f *Field, val any, kinds map[int64]string) (st
 		if val == nil {
 			return "", true
 		}
-		x.wants(held, Num(val))
+		x.wants(held, WholeNum(val))
 		return fmt.Sprint(val), true
 	}
 	if to == nil || f.Type == "stage" {
@@ -448,6 +455,19 @@ func (x *exporter) value(f *Field, val any) any {
 }
 
 var mentioned = regexp.MustCompile(`\]\(mention:(team-)?(\d+)\)`)
+
+func nameless(fields map[string]any) {
+	for name, v := range fields {
+		if text, ok := v.(string); ok {
+			fields[name] = foreign.ReplaceAllStringFunc(text, func(m string) string {
+				if strings.HasPrefix(m, "[@") {
+					return i18n.T("mention.someone", "someone").String()
+				}
+				return m
+			})
+		}
+	}
+}
 
 func (x *exporter) mentions(fields map[string]any) {
 	for _, v := range fields {

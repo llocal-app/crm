@@ -15,6 +15,7 @@ import (
 	"io/fs"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -318,6 +319,11 @@ func (b *Bundle) check() error {
 	for name := range b.objects {
 		if !names[name] {
 			return refuse("objects/%s.ndjson is in the bundle, and manifest.json doesn't say what it is.", name)
+		}
+	}
+	for table := range b.setup {
+		if !slices.ContainsFunc(m.Setup, func(p SetupPart) bool { return p.Table == table }) {
+			return refuse("setup/%s.ndjson is in the bundle, and manifest.json doesn't say it is.", table)
 		}
 	}
 	return nil

@@ -385,6 +385,11 @@ func (c *Catalog) objectFor(so bundle.Object) string {
 	return ""
 }
 
+// Fills is the field here that a field of a bundle would fill, by its name or its label. Blank: none.
+func (e *Engine) Fills(object string, f bundle.Field, m *bundle.Manifest) string {
+	return e.Catalog().fieldFor(object, f, m)
+}
+
 func (c *Catalog) fieldFor(to string, sf bundle.Field, m *bundle.Manifest) string {
 	if to == "" {
 		return ""

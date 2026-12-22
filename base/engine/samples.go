@@ -8,8 +8,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -68,10 +71,11 @@ func (e *Engine) LoadSample(ctx context.Context, v *Viewer) (*ImportRun, error) 
 	if err := e.demo.Write(&raw, e.Catalog(), v, e.Now()); err != nil {
 		return nil, err
 	}
-	id, err := e.atOnce(ctx, v, "sample", raw.Bytes(), func(m *Mapping) {
+	id, err := e.atOnce(ctx, v, "sample", raw.Bytes(), func(m *Mapping) error {
 		for i := range m.Users {
 			m.Users[i].To = v.ID
 		}
+		return nil
 	})
 	if err != nil {
 		return nil, err
@@ -83,14 +87,19 @@ func (e *Engine) LoadSample(ctx context.Context, v *Viewer) (*ImportRun, error) 
 // asNew is the kind of a move that begins something of the app's own, which nothing here remembers as a move once it is in.
 const asNew = "template"
 
-// BeginFrom makes what a bundle holds as though v had made it now. given is what its records lack, by object and field; it
-// says what came of each object. One row refused is all of it refused.
+// BeginFrom makes what a bundle holds as though v had made it now, and nothing v couldn't make: what the company would have
+// more of (a field, a choice, a record of a kind v doesn't make) is an Admin's to begin. given is what its records lack, by
+// object and field; it says what came of each object. One row refused is all of it refused.
 func (e *Engine) BeginFrom(ctx context.Context, v *Viewer, raw []byte, given map[string]map[string]string) (map[string][]int64, error) {
 	admin := &Viewer{ID: v.ID, Name: v.Name, Admin: true, Through: v.Through}
-	id, err := e.atOnce(ctx, admin, asNew, raw, func(m *Mapping) {
+	id, err := e.atOnce(ctx, admin, asNew, raw, func(m *Mapping) error {
+		if more := m.brings(); len(more) > 0 && !v.Admin {
+			return onlyAnAdminBegins(more)
+		}
 		for i := range m.Objects {
 			m.Objects[i].Defaults = given[m.Objects[i].To]
 		}
+		return nil
 	})
 	if id == 0 {
 		return nil, err
@@ -99,9 +108,25 @@ func (e *Engine) BeginFrom(ctx context.Context, v *Viewer, raw []byte, given map
 	if failed != nil {
 		return nil, failed
 	}
+	came := map[string][]int64{}
+	if failed := Each(ctx, e.db, `SELECT o.name, r.id FROM external_ref x JOIN record r ON r.id = x.record_id JOIN _object o ON o.id = r.object_id WHERE x.import_run_id = ?`, []any{id}, func(rows *sql.Rows) error {
+		var object string
+		var record int64
+		err := rows.Scan(&object, &record)
+		came[object] = append(came[object], record)
+		return err
+	}); failed != nil {
+		return nil, errors.Join(err, failed)
+	}
 	if err == nil && len(r.Summary.Check.Refused) > 0 {
 		first := r.Summary.Check.Refused[0]
 		err = Refusing(409, i18n.T("begin.refused", "{name}: {why}", "name", cmp.Or(first.Name, first.ID), "why", first.Note))
+	}
+	for _, object := range slices.Sorted(maps.Keys(came)) {
+		// One with a scope is asked of the record it hangs on, which v has just begun.
+		if o := e.Catalog().ByName[object]; err == nil && o.Kind == "record" && e.scoped[object] == nil && !e.Access.May(v, o, "create") {
+			err = onlyAnAdminBegins([]string{o.Label})
+		}
 	}
 	if err != nil {
 		if _, failed := e.UndoImport(ctx, admin, id); failed != nil {
@@ -110,17 +135,7 @@ func (e *Engine) BeginFrom(ctx context.Context, v *Viewer, raw []byte, given map
 			return nil, errors.Join(err, failed)
 		}
 	}
-	came := map[string][]int64{}
 	if failed := e.Write(ctx, importer(), func(w *Work) error {
-		if err := Each(w.Ctx, w.Tx, `SELECT o.name, r.id FROM external_ref x JOIN record r ON r.id = x.record_id JOIN _object o ON o.id = r.object_id WHERE x.import_run_id = ?`, []any{id}, func(rows *sql.Rows) error {
-			var object string
-			var record int64
-			err := rows.Scan(&object, &record)
-			came[object] = append(came[object], record)
-			return err
-		}); err != nil {
-			return err
-		}
 		if err := w.Exec(`UPDATE record SET created_by = ? WHERE id IN (SELECT record_id FROM external_ref WHERE import_run_id = ?)`, NullID(v.ID), id); err != nil {
 			return err
 		}
@@ -135,7 +150,36 @@ func (e *Engine) BeginFrom(ctx context.Context, v *Viewer, raw []byte, given map
 	return came, CmpErr(err, e.ForgetImport(ctx, admin, id))
 }
 
-func (e *Engine) atOnce(ctx context.Context, v *Viewer, kind string, raw []byte, settle func(*Mapping)) (id int64, err error) {
+func onlyAnAdminBegins(what []string) error {
+	return Refusing(403, i18n.T("begin.brings", "It needs what the company doesn’t have yet: {what}. An Admin has to begin the first one from it.", "what", strings.Join(what, ", ")))
+}
+
+// brings is what a load would make in Setup, by its label.
+func (m *Mapping) brings() (more []string) {
+	for _, om := range m.Objects {
+		if om.Make {
+			more = append(more, labelOf(om.Label, om.Source))
+		}
+		for _, fm := range om.Fields {
+			if fm.To == "" {
+				continue
+			}
+			if fm.Make {
+				more = append(more, fm.Label)
+			}
+			more = append(more, fm.Adds...)
+			for there, to := range fm.Values {
+				if to == newStage {
+					more = append(more, there)
+				}
+			}
+		}
+	}
+	slices.Sort(more)
+	return slices.Compact(more)
+}
+
+func (e *Engine) atOnce(ctx context.Context, v *Viewer, kind string, raw []byte, settle func(*Mapping) error) (id int64, err error) {
 	if err := os.MkdirAll(filepath.Join(e.Data.Name(), "import"), 0o755); err != nil {
 		return 0, err
 	}
@@ -157,7 +201,9 @@ func (e *Engine) atOnce(ctx context.Context, v *Viewer, kind string, raw []byte,
 		if err != nil {
 			return err
 		}
-		settle(&plan.Mapping)
+		if err := settle(&plan.Mapping); err != nil {
+			return err
+		}
 		if _, err := e.SaveImportMapping(ctx, v, id, plan.Mapping); err != nil {
 			return err
 		}

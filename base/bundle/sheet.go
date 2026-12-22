@@ -381,12 +381,12 @@ func sniff(head []byte) rune {
 
 // judge works out a column's type from its values: the narrowest one every value fits.
 type judge struct {
-	how                                                How
-	seen, days, moments                                int
-	notNumber, notBool, notEmail, notURL, long         bool
-	notMonthFirst, notDayFirst, two                    bool
-	said                                               map[string]bool
-	several, wordy                                     bool
+	how                                        How
+	seen, days, moments                        int
+	notNumber, notBool, notEmail, notURL, long bool
+	notMonthFirst, notDayFirst, two            bool
+	said                                       map[string]bool
+	several, wordy                             bool
 }
 
 const (

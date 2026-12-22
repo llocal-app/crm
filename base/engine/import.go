@@ -172,6 +172,7 @@ type Summary struct {
 	IsSpread   bool            `json:"is_spread,omitempty"`
 	FailedIn   string          `json:"failed_in,omitempty"`
 	KeyRefused bool            `json:"key_refused,omitempty"`
+	KeepOn     []int64         `json:"keep_on,omitempty"`
 }
 
 func importer() *Viewer {

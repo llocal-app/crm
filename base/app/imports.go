@@ -93,6 +93,7 @@ func (a *App) importRoutes(on shared) {
 		var in struct {
 			Dry     bool            `json:"dry_run"`
 			FlowsOn bool            `json:"flows_on"`
+			KeepOn  []int64         `json:"keep_on"`
 			Mapping *engine.Mapping `json:"mapping"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(nil, r.Body, 8<<20)).Decode(&in); err != nil {
@@ -100,6 +101,9 @@ func (a *App) importRoutes(on shared) {
 		}
 		if in.Dry && in.Mapping != nil {
 			return a.E.TryImport(r.Context(), v, ID(r), *in.Mapping)
+		}
+		if err := a.E.KeepOn(r.Context(), v, ID(r), in.KeepOn); err != nil {
+			return nil, err
 		}
 		return a.E.LoadImport(r.Context(), v, ID(r), in.Dry, in.FlowsOn)
 	}))
@@ -218,8 +222,9 @@ func (a *App) importTools(on shared) {
 	on.Tool("POST /api/setup/imports/{id}/load", kit.Tool{Name: "start_import", Title: "Start an import",
 		Description: "For an Admin: loads an import whose mapping has no problem left, as work done a slice at a time: dry_run true for a trial that does everything but keep what " +
 			"it writes, and says what it would make, merge and skip, and why. Flows and notifications stay off while it loads unless flows_on. Refused, with what it needs, " +
-			"when it would not fit on the disk. Follow it with list_imports, then import_report. Ask the person first.",
-		Input: Args(run, "dry_run? boolean: a trial, keeping nothing", "mapping? object: with dry_run, the mapping to try, as map_import takes it: it is kept, and nothing is made in Setup until the move", "flows_on? boolean: let flows and notifications run for what it loads")})
+			"when it would not fit on the disk. Flows a bundle brings land switched off, but for those of the trial's report (flows) that keep_on names; its outside are the addresses they and " +
+			"others write to: show the person both. Follow it with list_imports, then import_report. Ask the person first.",
+		Input: Args(run, "dry_run? boolean: a trial, keeping nothing", "mapping? object: with dry_run, the mapping to try, as map_import takes it: it is kept, and nothing is made in Setup until the move", "flows_on? boolean: let flows and notifications run for what it loads", "keep_on? integers: ids of the flows it brings that stay switched on")})
 	on.Tool("POST /api/setup/imports/{id}/stop", kit.Tool{Name: "stop_import", Title: "Stop an import",
 		Description: "For an Admin: stops an import, or its trial, after the slice of work it is in. What came stays, and it carries on from there when its stuck_job is retried in Setup's Work, or undo_import takes it all away.",
 		Input:       Args(run)})
