@@ -34,7 +34,8 @@ import { Toasts } from '../../ui/toasts';
     .sample-b i{display:block;height:100%;border-radius:3px;background:var(--accent-ink);transition:width var(--base) var(--ease)}
     a{color:inherit;text-decoration:underline}
     .btn .dots{margin-inline-end:4px}
-    @media (max-width:639.98px){.sample-in{justify-content:space-between;text-align:start}.sample-w{order:3;flex-basis:100%}}
+    .num{min-width:4ch;text-align:end}
+    @media (max-width:639.98px){.sample-in{justify-content:space-between;text-align:start}.sample-b{flex:1 1 4rem}.sample-w{order:3;flex-basis:100%}}
   `,
 })
 export class SampleIn {
@@ -57,8 +58,8 @@ export class SampleIn {
         while (alive && this.state() === 'loading') {
           const worked = (await this.setup.workOnce().catch(() => ({ more: false }))).more;
           const run = (await this.setup.imports().catch(() => [])).find(r => r.id === this.api.cat()?.sample);
-          if (run) this.share.set(run.share ?? 0);
           if (run && run.state !== 'loading') return void this.api.catalog.reload();
+          if (run) this.share.set(run.share ?? 0);
           if (!worked) await new Promise(done => setTimeout(done, 2500));
         }
       });
