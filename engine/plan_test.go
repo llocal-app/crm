@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -22,7 +23,11 @@ import (
 func seed(t testing.TB, e *Engine) {
 	t.Helper()
 	kinds := []string{"text", "text", "text", "text", "text", "number", "date", "picklist", "checkbox", "currency"}
-	for i := 1; i <= 198; i++ {
+	fields := 198
+	if testing.Short() {
+		fields = 20
+	}
+	for i := 1; i <= fields; i++ {
 		spec := base.FieldSpec{Object: "account", Name: fmt.Sprintf("f%03d", i), Label: fmt.Sprintf("Field %d", i), Type: kinds[i%len(kinds)]}
 		if spec.Type == "picklist" {
 			spec.Values = []base.Value{{Value: "a"}, {Value: "b"}, {Value: "c"}}
@@ -36,43 +41,56 @@ func seed(t testing.TB, e *Engine) {
 		o := must(e.MakeObject(ctx, ana, base.ObjectSpec{Label: fmt.Sprintf("Thing %d", i)}))(t)
 		must(e.MakeField(ctx, ana, base.FieldSpec{Object: o.Name, Label: "Account", Type: "lookup", Lookup: "account"}))(t)
 		must(e.MakeField(ctx, ana, base.FieldSpec{Object: o.Name, Label: "Size", Type: "number"}))(t)
-		custom = append(custom, fmt.Sprintf(`INSERT INTO record (id, object_id, name, owner_id, created_at, updated_at) SELECT %[1]d + i, %[2]d, 'Thing ' || i, 1 + i %% 50, at, at FROM n WHERE i <= 2000;
-			INSERT INTO %[3]s (id, name, account__c, size__c) SELECT %[1]d + i, 'Thing ' || i, 1000 + (i * 37) %% 100000, i FROM n WHERE i <= 2000`, 200000+i*10000, o.ID, base.Ident(o.Table)))
+		custom = append(custom, fmt.Sprintf(`INSERT INTO record (id, object_id, name, owner_id, created_at, updated_at) SELECT %[1]d + i, %[2]d, 'Thing ' || i, 1 + i %% 50, at, at FROM n WHERE i <= {2000};
+			INSERT INTO %[3]s (id, name, account__c, size__c) SELECT %[1]d + i, 'Thing ' || i, 1000 + (i * 37) %% {100000}, i FROM n WHERE i <= {2000}`, 200000+i*10000, o.ID, base.Ident(o.Table)))
 	}
 	filled := ""
 	for i := 1; i <= 20; i++ {
 		filled += fmt.Sprintf(", f%03d__c", i)
 	}
 	stamped := `strftime('%Y-%m-%dT%H:%M:%SZ', 1750000000 + ((i * 7919) % 100000) * 60, 'unixepoch')`
-	for _, statement := range append([]string{
+	fill(t, e, append([]string{
 		`WITH RECURSIVE s(i) AS (SELECT 4 UNION ALL SELECT i + 1 FROM s WHERE i < 50) INSERT INTO _user (id, llocal_id, name) SELECT i, 'u' || i, 'Person ' || i FROM s`,
 		`INSERT INTO _group (id, llocal_id, name) VALUES (3, 'west', 'West'), (4, 'east', 'East')`,
-		`CREATE TABLE n AS WITH RECURSIVE s(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM s WHERE i < 100000) SELECT i, ` + stamped + ` AS at FROM s`,
+		`CREATE TABLE n AS WITH RECURSIVE s(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM s WHERE i < {100000}) SELECT i, ` + stamped + ` AS at FROM s`,
 		`INSERT INTO record (id, object_id, name, owner_id, owner_team_id, created_at, updated_at)
 			SELECT 1000 + i, 4, printf('Account %06d', (i * 7919) % 100000), CASE WHEN i % 20 > 0 THEN 1 + i % 50 END, CASE WHEN i % 10 = 0 THEN 1 + i % 4 END, at, at FROM n`,
 		`INSERT INTO account (id, name, industry, phone, billing_city, annual_revenue, employees, region__c, tier__c` + filled + `)
 			SELECT 1000 + i, printf('Account %06d', (i * 7919) % 100000), CASE i % 3 WHEN 0 THEN 'Retail' WHEN 1 THEN 'Banking' END, '307-555-' || (i % 10000), 'City ' || (i % 500),
 			i * 100, i % 900, 'r' || (i % 100), 't' || (i % 100), 'value ' || i, 'value ' || i, 'value ' || i, 'value ' || i, i, '2026-01-01', 'a', 0, i, 'value ' || i,
 			'value ' || i, 'value ' || i, 'value ' || i, 'value ' || i, i, '2026-01-01', 'b', 1, i, 'value ' || i FROM n`,
-		`INSERT INTO record (id, object_id, name, owner_id, created_at, updated_at) SELECT 110000 + i, 7, 'Dana ' || i, 1 + i % 50, at, at FROM n WHERE i <= 20000`,
-		`INSERT INTO person (id, first_name, last_name, email, account_id) SELECT 110000 + i, 'Dana', 'Reyes ' || i, 'dana' || i || '@acme.example', 1000 + i * 5 FROM n WHERE i <= 20000`,
+		`INSERT INTO record (id, object_id, name, owner_id, created_at, updated_at) SELECT 110000 + i, 7, 'Dana ' || i, 1 + i % 50, at, at FROM n WHERE i <= {20000}`,
+		`INSERT INTO person (id, first_name, last_name, email, account_id) SELECT 110000 + i, 'Dana', 'Reyes ' || i, 'dana' || i || '@acme.example', 1000 + i * 5 FROM n WHERE i <= {20000}`,
 		`INSERT INTO record (id, object_id, name, owner_id, owner_team_id, created_at, updated_at)
-			SELECT 140000 + i, 8, 'Deal ' || i, CASE WHEN i % 20 > 0 THEN 1 + i % 50 END, CASE WHEN i % 10 = 0 THEN 1 + i % 4 END, at, at FROM n WHERE i <= 20000`,
+			SELECT 140000 + i, 8, 'Deal ' || i, CASE WHEN i % 20 > 0 THEN 1 + i % 50 END, CASE WHEN i % 10 = 0 THEN 1 + i % 4 END, at, at FROM n WHERE i <= {20000}`,
 		`INSERT INTO opportunity (id, name, account_id, stage_id, amount, has_manual_amount, close_date)
-			SELECT 140000 + i, 'Deal ' || i, 1000 + i * 5, 1 + i % 7, i * 1000, 0, date('2026-01-01', (i % 700) || ' days') FROM n WHERE i <= 20000`,
+			SELECT 140000 + i, 'Deal ' || i, 1000 + i * 5, 1 + i % 7, i * 1000, 0, date('2026-01-01', (i % 700) || ' days') FROM n WHERE i <= {20000}`,
 	}, append(custom,
-		`INSERT INTO record (id, object_id, name, created_at, updated_at) SELECT 300000 + i, 15, 'Seat', at, at FROM n WHERE i <= 40000`,
-		`INSERT INTO line_item (id, opportunity_id, name, unit_price, total) SELECT 300000 + i, 140001 + i / 2, 'Seat', 1000, 1000 FROM n WHERE i <= 39990`,
-		`DELETE FROM record WHERE id > 339990`,
+		`INSERT INTO record (id, object_id, name, created_at, updated_at) SELECT 300000 + i, 15, 'Seat', at, at FROM n WHERE i <= {40000}`,
+		`INSERT INTO line_item (id, opportunity_id, name, unit_price, total) SELECT 300000 + i, 140001 + i / 2, 'Seat', 1000, 1000 FROM n WHERE i <= {39990}`,
+		`DELETE FROM record WHERE id > 300000 + {39990}`,
 		`INSERT INTO record (id, object_id, name) SELECT 350000 + i, 21, 'Webinar ' || i FROM n WHERE i <= 50`,
 		`INSERT INTO campaign (id, name) SELECT 350000 + i, 'Webinar ' || i FROM n WHERE i <= 50`,
 		`INSERT INTO campaign_member_status (campaign_id, value, is_default) SELECT 350000 + i, 'Sent', 1 FROM n WHERE i <= 50`,
-		`INSERT INTO record (id, object_id, created_at, updated_at) SELECT 360000 + i, 22, at, at FROM n WHERE i <= 20000`,
-		`INSERT INTO campaign_member (id, campaign_id, person_id, status) SELECT 360000 + i, 350001 + i % 50, 110000 + i, 'Sent' FROM n WHERE i <= 20000`,
-		`INSERT INTO record (id, object_id, name, owner_id, created_at, updated_at) SELECT 400000 + i, 18, 'Call ' || i, 1 + i % 50, at, at FROM n WHERE i <= 20000`,
-		`INSERT INTO task (id, subject, what_id, due_date) SELECT 400000 + i, 'Call ' || i, 140001 + i % 20000, date('2026-01-01', (i % 700) || ' days') FROM n WHERE i <= 20000`,
+		`INSERT INTO record (id, object_id, created_at, updated_at) SELECT 360000 + i, 22, at, at FROM n WHERE i <= {20000}`,
+		`INSERT INTO campaign_member (id, campaign_id, person_id, status) SELECT 360000 + i, 350001 + i % 50, 110000 + i, 'Sent' FROM n WHERE i <= {20000}`,
+		`INSERT INTO record (id, object_id, name, owner_id, created_at, updated_at) SELECT 400000 + i, 18, 'Call ' || i, 1 + i % 50, at, at FROM n WHERE i <= {20000}`,
+		`INSERT INTO task (id, subject, what_id, due_date) SELECT 400000 + i, 'Call ' || i, 140001 + i % {20000}, date('2026-01-01', (i % 700) || ' days') FROM n WHERE i <= {20000}`,
 		`INSERT INTO search (rowid, name, body) SELECT r.id, r.name, coalesce(a.billing_city, '') FROM record r LEFT JOIN account a ON a.id = r.id WHERE r.id >= 1000`,
-		`DROP TABLE n`)...) {
+		`DROP TABLE n`)...))
+}
+
+var many = regexp.MustCompile(`\{(\d+)\d\}`)
+
+// fill runs statements whose {numbers} are how many rows there are: a tenth of them in a short run.
+func fill(t testing.TB, e *Engine, statements []string) {
+	t.Helper()
+	rows := `${1}0`
+	if testing.Short() {
+		rows = `$1`
+	}
+	for _, statement := range statements {
+		statement = many.ReplaceAllString(statement, rows)
 		if _, err := e.DB().Exec(statement); err != nil {
 			t.Fatalf("%v: %.200s", err, statement)
 		}
@@ -109,29 +127,23 @@ func within(most time.Duration, run func()) (took time.Duration) {
 
 // Every statement the builder makes is asked of SQLite on a file the size the proof used:
 // which index answers it is pinned here, so a change that loses one fails this test and not
-// a customer. Then the proof's figures are held: a start, a page of a list, a write.
-func TestPlansAndSpeedOnALargeFile(t *testing.T) {
-	if testing.Short() {
-		t.Skip("it makes a file of 150,000 records")
-	}
+// a customer. On the whole file (scripts/timed.sh) the proof's figures are held too: a start, a
+// page of a list, a report, a write.
+func TestPlansOnALargeFile(t *testing.T) {
 	e := start(t)
-	began := time.Now()
 	seed(t, e)
 	var path string
 	e.DB().QueryRow(`SELECT file FROM pragma_database_list WHERE name = 'main'`).Scan(&path)
 	e.DB().Exec(`PRAGMA wal_checkpoint(TRUNCATE)`)
-	t.Logf("seeded in %s", time.Since(began).Round(time.Millisecond))
-
-	// A start: the catalog of 430 fields read, reconcile with nothing to do, statistics.
-	began = time.Now()
 	e = reopen(t, path)
-	first := time.Since(began)
-	const toStart, toReport, toWrite = 2 * time.Second, 2 * time.Second, 20 * time.Millisecond
-	again := within(toStart, func() { reopen(t, path) })
-	size, _ := os.Stat(path)
-	t.Logf("start: %s the first time (statistics gathered), then %s; the file is %d MB", first.Round(time.Millisecond), again.Round(100*time.Microsecond), size.Size()>>20)
-	if again > toStart {
-		t.Errorf("a start took %s", again)
+	if !testing.Short() {
+		const most = 2 * time.Second
+		size, _ := os.Stat(path)
+		again := within(most, func() { reopen(t, path) })
+		t.Logf("a start on %d MB: %s", size.Size()>>20, again.Round(100*time.Microsecond))
+		if again > most {
+			t.Errorf("a start took %s", again)
+		}
 	}
 
 	c := e.Catalog()
@@ -342,11 +354,25 @@ func TestPlansAndSpeedOnALargeFile(t *testing.T) {
 				t.Errorf("%s reads a whole table:\n%s", shape.name, plan)
 			}
 		}
-		if steps := e.steps(t, query, args); steps > shape.most {
-			t.Errorf("%s takes %d steps of SQLite; it is to stay under %d:\n%s", shape.name, steps, shape.most, plan)
-		}
+		e.within(t, shape.name, query, args, shape.most)
 	}
 
+	// A read no index answers is stopped at the server's limit, with a sentence.
+	was := base.ReadFor
+	base.ReadFor = time.Microsecond
+	_, err := e.List(ctx, ana, base.Query{Object: "account", Sort: []string{"-tier__c"}})
+	base.ReadFor = was
+	if err == nil || !strings.Contains(err.Error(), "Too many matches") {
+		t.Errorf("a read past the limit: %v", err)
+	}
+	if !testing.Short() {
+		speed(t, e, matrix)
+	}
+	talkPlans(t, e)
+}
+
+func speed(t *testing.T, e *Engine, matrix base.Report) {
+	const toReport, toWrite = 2 * time.Second, 20 * time.Millisecond
 	// A report over the 100,000 accounts, from the question to its figures and totals: the
 	// statement, and the adding up of its 900 cells here. It is to answer in 2 seconds on the
 	// smallest plan; here it is held to that, and what it took is said. Measured inside an
@@ -365,13 +391,7 @@ func TestPlansAndSpeedOnALargeFile(t *testing.T) {
 		t.Errorf("a report over 100,000 rows took %s", asked)
 	}
 
-	// A read no index answers is stopped at the server's limit, with a sentence.
-	base.ReadFor = time.Millisecond
-	_, err := e.List(ctx, ana, base.Query{Object: "account", Sort: []string{"-tier__c"}})
 	base.ReadFor = was
-	if err == nil || !strings.Contains(err.Error(), "Too many matches") {
-		t.Errorf("a read past the limit: %v", err)
-	}
 
 	// A write: a change to a tracked field and to the name, so with its line of history and
 	// its row in search written again; then a new record.
@@ -387,6 +407,17 @@ func TestPlansAndSpeedOnALargeFile(t *testing.T) {
 	t.Logf("a change with history and search: %s; a new record: %s", change.Round(10*time.Microsecond), create.Round(10*time.Microsecond))
 	if change > toWrite || create > toWrite {
 		t.Errorf("a write took %s and %s", change, create)
+	}
+}
+
+// within holds a statement to a number of SQLite's steps, on the whole file.
+func (e *Engine) within(t testing.TB, name, query string, args []any, most int) {
+	t.Helper()
+	if testing.Short() {
+		return
+	}
+	if steps := e.steps(t, query, args); steps > most {
+		t.Errorf("%s takes %d steps of SQLite; it is to stay under %d:\n%s", name, steps, most, e.plan(t, query, args))
 	}
 }
 

@@ -24,53 +24,42 @@ func seedTalk(t testing.TB, e *Engine) {
 	t.Helper()
 	stage := e.Catalog().ByName["opportunity"].Field("stage_id").ID
 	stamped := `strftime('%Y-%m-%dT%H:%M:%SZ', 1700000000 + i * 211, 'unixepoch')`
-	for _, statement := range []string{
-		`CREATE TABLE n AS WITH RECURSIVE s(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM s WHERE i < 300000) SELECT i, ` + stamped + ` AS at FROM s`,
-		`INSERT INTO endpoint (id, kind, address, person_id) SELECT i, 'email', 'dana' || i || '@acme.example', 110000 + i FROM n WHERE i <= 20000`,
-		`INSERT INTO conversation (id, kind, item_count, last_item_at, created_at) SELECT i, CASE i % 3 WHEN 0 THEN 'note' WHEN 1 THEN 'call' ELSE 'email' END, 3, at, at FROM n WHERE i <= 100000`,
-		`INSERT INTO conversation_link (conversation_id, record_id, reason, created_at) SELECT i, CASE WHEN i <= 3000 THEN 140001 ELSE 140001 + i % 20000 END, 'put', at FROM n WHERE i <= 100000`,
+	fill(t, e, []string{
+		`CREATE TABLE n AS WITH RECURSIVE s(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM s WHERE i < {300000}) SELECT i, ` + stamped + ` AS at FROM s`,
+		`INSERT INTO endpoint (id, kind, address, person_id) SELECT i, 'email', 'dana' || i || '@acme.example', 110000 + i FROM n WHERE i <= {20000}`,
+		`INSERT INTO conversation (id, kind, item_count, last_item_at, created_at) SELECT i, CASE i % 3 WHEN 0 THEN 'note' WHEN 1 THEN 'call' ELSE 'email' END, 3, at, at FROM n WHERE i <= {100000}`,
+		`INSERT INTO conversation_link (conversation_id, record_id, reason, created_at) SELECT i, CASE WHEN i <= {3000} THEN 140001 ELSE 140001 + i % {20000} END, 'put', at FROM n WHERE i <= {100000}`,
 		`INSERT INTO conversation_link (conversation_id, record_id, reason, via_record_id, created_at)
 			SELECT l.conversation_id, o.account_id, 'account', o.id, l.created_at FROM conversation_link l JOIN opportunity o ON o.id = l.record_id WHERE o.account_id IS NOT NULL`,
-		`INSERT INTO conversation_link (conversation_id, record_id, reason, created_at) SELECT i, 110001 + i % 20000, 'participant', at FROM n WHERE i <= 100000 AND i % 3 > 0`,
+		`INSERT INTO conversation_link (conversation_id, record_id, reason, created_at) SELECT i, 110001 + i % {20000}, 'participant', at FROM n WHERE i <= {100000} AND i % 3 > 0`,
 		`INSERT INTO item (id, conversation_id, kind, direction, occurred_at, created_by, created_at, body)
 			SELECT i, 1 + (i - 1) / 3, CASE ((i - 1) / 3 + 1) % 3 WHEN 0 THEN 'note' WHEN 1 THEN 'call' ELSE 'email' END, CASE WHEN ((i - 1) / 3 + 1) % 3 > 0 THEN 'in' END, at, 1 + i % 50, at, 'words ' || i FROM n`,
-		`INSERT INTO participant (item_id, endpoint_id, role) SELECT i, 1 + ((i - 1) / 3 + 1) % 20000, 'from' FROM n WHERE ((i - 1) / 3 + 1) % 3 > 0`,
-		`INSERT INTO record (id, object_id, name, owner_id, created_at, updated_at) SELECT 600000 + i, 18, 'Task ' || i, 1 + i % 50, at, at FROM n WHERE i <= 100000`,
+		`INSERT INTO participant (item_id, endpoint_id, role) SELECT i, 1 + ((i - 1) / 3 + 1) % {20000}, 'from' FROM n WHERE ((i - 1) / 3 + 1) % 3 > 0`,
+		`INSERT INTO record (id, object_id, name, owner_id, created_at, updated_at) SELECT 600000 + i, 18, 'Task ' || i, 1 + i % 50, at, at FROM n WHERE i <= {100000}`,
 		`INSERT INTO task (id, subject, what_id, who_id, account_id, due_date, status, completed_at, reminder_at)
-			SELECT 600000 + i, 'Task ' || i, CASE WHEN i <= 2000 THEN 140001 ELSE 140001 + i % 20000 END, 110001 + i % 20000, 1000 + (CASE WHEN i <= 2000 THEN 1 ELSE 1 + i % 20000 END) * 5,
+			SELECT 600000 + i, 'Task ' || i, CASE WHEN i <= {2000} THEN 140001 ELSE 140001 + i % {20000} END, 110001 + i % {20000}, 1000 + (CASE WHEN i <= {2000} THEN 1 ELSE 1 + i % {20000} END) * 5,
 			date('2025-06-01', (i % 700) || ' days'), CASE WHEN i % 3 = 0 THEN 'Completed' ELSE 'Not Started' END, CASE WHEN i % 3 = 0 THEN at END,
-			CASE WHEN i % 10 = 1 THEN strftime('%Y-%m-%dT09:00:00Z', date('2025-06-01', (i % 700) || ' days')) END FROM n WHERE i <= 100000`,
-		`INSERT INTO record_link (record_id, related_id) SELECT 600000 + i, 110001 + (i * 7) % 20000 FROM n WHERE i <= 10000`,
-		`INSERT INTO record (id, object_id, name, owner_id, created_at, updated_at) SELECT 800000 + i, 23, 'Meeting ' || i, 1 + i % 50, at, at FROM n WHERE i <= 20000`,
+			CASE WHEN i % 10 = 1 THEN strftime('%Y-%m-%dT09:00:00Z', date('2025-06-01', (i % 700) || ' days')) END FROM n WHERE i <= {100000}`,
+		`INSERT INTO record_link (record_id, related_id) SELECT 600000 + i, 110001 + (i * 7) % {20000} FROM n WHERE i <= {10000}`,
+		`INSERT INTO record (id, object_id, name, owner_id, created_at, updated_at) SELECT 800000 + i, 23, 'Meeting ' || i, 1 + i % 50, at, at FROM n WHERE i <= {20000}`,
 		`INSERT INTO event (id, subject, start_at, end_at, what_id, account_id) SELECT 800000 + i, 'Meeting ' || i, strftime('%Y-%m-%dT%H:00:00Z', 1750000000 + i * 3000, 'unixepoch'),
-			strftime('%Y-%m-%dT%H:00:00Z', 1750003600 + i * 3000, 'unixepoch'), 140001 + i % 20000, 1000 + (1 + i % 20000) * 5 FROM n WHERE i <= 20000`,
-		fmt.Sprintf(`INSERT INTO field_history (record_id, field_id, old_value, new_value, changed_at, changed_by) SELECT 140001 + i %% 20000, %d, '1', '2', at, 1 + i %% 50 FROM n WHERE i <= 100000`, stage),
-		`INSERT INTO notification (user_id, kind, record_id, actor_id, created_at, read_at) SELECT 1 + i % 50, 'followed', 140001 + i % 20000, 1, at, CASE WHEN i % 4 > 0 THEN at END FROM n WHERE i <= 100000`,
+			strftime('%Y-%m-%dT%H:00:00Z', 1750003600 + i * 3000, 'unixepoch'), 140001 + i % {20000}, 1000 + (1 + i % {20000}) * 5 FROM n WHERE i <= {20000}`,
+		fmt.Sprintf(`INSERT INTO field_history (record_id, field_id, old_value, new_value, changed_at, changed_by) SELECT 140001 + i %% {20000}, %d, '1', '2', at, 1 + i %% 50 FROM n WHERE i <= {100000}`, stage),
+		`INSERT INTO notification (user_id, kind, record_id, actor_id, created_at, read_at) SELECT 1 + i % 50, 'followed', 140001 + i % {20000}, 1, at, CASE WHEN i % 4 > 0 THEN at END FROM n WHERE i <= {100000}`,
 		`INSERT INTO tag (id, name) SELECT i, 'tag ' || i FROM n WHERE i <= 50`,
-		`INSERT INTO record_tag (record_id, tag_id) SELECT 1000 + i, 1 + i % 50 FROM n WHERE i <= 50000`,
-		`INSERT INTO follower (record_id, user_id) SELECT 140001 + i % 20000, 1 + i % 50 FROM n WHERE i <= 20000`,
-		`INSERT INTO file (record_id, name, sha256, size, media_type, created_at) SELECT 1000 + i, 'file ' || i, printf('%064x', i), 100, 'text/plain', at FROM n WHERE i <= 10000`,
+		`INSERT INTO record_tag (record_id, tag_id) SELECT 1000 + i, 1 + i % 50 FROM n WHERE i <= {50000}`,
+		`INSERT INTO follower (record_id, user_id) SELECT 140001 + i % {20000}, 1 + i % 50 FROM n WHERE i <= {20000}`,
+		`INSERT INTO file (record_id, name, sha256, size, media_type, created_at) SELECT 1000 + i, 'file ' || i, printf('%064x', i), 100, 'text/plain', at FROM n WHERE i <= {10000}`,
 		`DROP TABLE n`,
 		`PRAGMA optimize = 0x10002`,
-	} {
-		if _, err := e.DB().Exec(statement); err != nil {
-			t.Fatalf("%v: %.200s", err, statement)
-		}
-	}
+	})
 }
 
 // What activities ask of a file the size above, pinned to the index that answers each, and
-// held to a number of steps: a timeline's page, on a busy record and an ordinary one, as a Manager
+// held, on the whole file, to a number of steps: a timeline's page, on a busy record and an ordinary one, as a Manager
 // and as a rep; what is next; the views of tasks; a month's calendar; the bell; and the rest.
-func TestActivityPlansOnALargeFile(t *testing.T) {
-	if testing.Short() {
-		t.Skip("it makes a file of 150,000 records and 300,000 items")
-	}
-	e := start(t)
-	began := time.Now()
-	seed(t, e)
+func talkPlans(t *testing.T, e *Engine) {
 	seedTalk(t, e)
-	t.Logf("seeded in %s", time.Since(began).Round(time.Millisecond))
 	c := e.Catalog()
 	at(e, "2026-12-05T12:00:00Z")
 	manager := &base.Viewer{ID: 2, Roles: []string{"manager"}, Teams: []int64{1, 3}, Mates: []int64{7, 12, 17, 22, 27}}
@@ -169,11 +158,11 @@ func TestActivityPlansOnALargeFile(t *testing.T) {
 				t.Errorf("%s reads a whole table:\n%s", shape.name, plan)
 			}
 		}
-		if steps := e.steps(t, query, args); steps > shape.most {
-			t.Errorf("%s takes %d steps of SQLite; it is to stay under %d:\n%s", shape.name, steps, shape.most, plan)
-		}
+		e.within(t, shape.name, query, args, shape.most)
 	}
-
+	if testing.Short() {
+		return
+	}
 	note := within(20*time.Millisecond, func() {
 		must(e.LogActivity(ctx, ana, Activity{Kind: "note", Records: []int64{140001}, Body: "A note"}))(t)
 	})

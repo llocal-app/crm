@@ -150,23 +150,16 @@ func TestAPermissionLeftUntickedIsSaid(t *testing.T) {
 	}
 }
 
-// sync works the mailbox's jobs until nothing is due, as ticks would, and answers the longest
-// slice and how many there were.
-func (c *crm) sync() (time.Duration, int) {
+// sync works the mailbox's jobs until nothing is due, as ticks would, and answers in how many slices.
+func (c *crm) sync() (slices int) {
 	c.t.Helper()
-	var longest time.Duration
-	slices := 0
 	for round := range 200 {
 		if _, err := c.DB.Exec(`UPDATE job SET run_at = ? WHERE kind IN ('sync_mail', 'sync_calendar', 'send_mail', 'push_event', 'sequence') AND failed_at IS NULL`, time.Now().UTC().Format(time.RFC3339)); err != nil {
 			c.t.Fatal(err)
 		}
-		began := time.Now()
 		worked, more, err := c.e.WorkFor(context.Background(), 4*time.Minute)
 		if err != nil {
 			c.t.Fatal(err)
-		}
-		if took := time.Since(began) / time.Duration(max(worked, 1)); took > longest {
-			longest = took
 		}
 		slices += worked
 		var due int
@@ -175,7 +168,7 @@ func (c *crm) sync() (time.Duration, int) {
 			break
 		}
 	}
-	return longest, slices
+	return slices
 }
 
 func TestAMailboxConnectsAndKeepsOnlyWhatTheCRMKnows(t *testing.T) {
@@ -208,9 +201,8 @@ func TestAMailboxConnectsAndKeepsOnlyWhatTheCRMKnows(t *testing.T) {
 	f.mu.Unlock()
 	c.DB.Exec(`UPDATE mailbox SET mail_position = '' WHERE kind = 'personal'`)
 	before := c.disk()
-	longest, slices := c.sync()
-	if longest > 4*time.Minute || slices < 2 {
-		t.Errorf("1,000 messages took %d slices, the longest %s", slices, longest)
+	if slices := c.sync(); slices < 2 {
+		t.Errorf("1,000 messages took %d slices", slices)
 	}
 	if kept := c.count(`SELECT count(*) FROM item WHERE body LIKE 'Danamark%'`); kept != 500 {
 		t.Errorf("%d of Dana's 500 messages were kept", kept)

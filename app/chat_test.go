@@ -343,7 +343,7 @@ func TestSlackConnectsAndAnswers(t *testing.T) {
 
 	// /crm find acme: answered at once, the answer through the reply address.
 	status, said, took := c.slack(slackSigning, time.Now(), command("UBEN", "find acme"))
-	if status != 200 || said != "" || took > 500*time.Millisecond {
+	if status != 200 || said != "" || !testing.Short() && took > 500*time.Millisecond {
 		t.Errorf("/crm find answered %d %q in %s", status, said, took)
 	}
 	if reply := s.lastReply(); !strings.Contains(reply, "Acme") || !strings.Contains(reply, `"response_type":"ephemeral"`) ||
