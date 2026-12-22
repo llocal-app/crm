@@ -170,7 +170,7 @@ func (e *Engine) Decide(ctx context.Context, v *Viewer, id int64, approve bool, 
 		err := w.Tx.QueryRowContext(w.Ctx, `SELECT a.record_id, a.flow_run_id, a.requested_by, a.approver_id, a.approver_team_id, a.state, a.held, v.flow_id, coalesce(r.cause->>'by', ''), a.kind, a.round
 			FROM approval a LEFT JOIN flow_run r ON r.id = a.flow_run_id LEFT JOIN flow_version v ON v.id = r.flow_version_id WHERE a.id = ?`, id).
 			Scan(&record, &run, &by, &approver, &team, &state, &held, &flowID, &machine, &kind, &round)
-		if err == sql.ErrNoRows || err == nil && !v.Admin && approver.Int64 != v.ID && !(team.Valid && slices.Contains(v.Teams, team.Int64)) {
+		if err == sql.ErrNoRows || err == nil && (!v.Admin || kind.Valid) && approver.Int64 != v.ID && !(team.Valid && slices.Contains(v.Teams, team.Int64)) {
 			return Refusing(404, i18n.T("approval.none", "There's no such approval waiting for you."))
 		} else if err != nil {
 			return err
@@ -181,8 +181,12 @@ func (e *Engine) Decide(ctx context.Context, v *Viewer, id int64, approve bool, 
 		if err := w.Exec(`UPDATE approval SET state = ?, answer = ?, decided_at = ?, decided_by = ? WHERE id = ?`, answer, strings.TrimSpace(comment), w.Now, v.ID, id); err != nil {
 			return err
 		}
+		said := Nullable(strings.TrimSpace(comment))
+		if kind.Valid {
+			said = nil
+		}
 		if err := w.Exec(`INSERT INTO field_history (record_id, event, old_value, new_value, changed_at, changed_by, through) VALUES (?, 'approval', ?, ?, ?, ?, ?)`,
-			record, answer, Nullable(strings.TrimSpace(comment)), w.Now, v.ID, w.Through()); err != nil {
+			record, answer, said, w.Now, v.ID, w.Through()); err != nil {
 			return err
 		}
 		if o, err := w.Kind(record); err != nil {
@@ -206,11 +210,11 @@ func (e *Engine) Decide(ctx context.Context, v *Viewer, id int64, approve bool, 
 		if !run.Valid {
 			return nil
 		}
-		said := map[string]string{"approved": "Approved", "rejected": "Declined"}[answer] + " by " + v.Name
+		did := map[string]string{"approved": "Approved", "rejected": "Declined"}[answer] + " by " + v.Name
 		if held.Valid {
-			said += map[string]string{"approved": ", and the change was made", "rejected": ": the record stays as it was"}[answer]
+			did += map[string]string{"approved": ", and the change was made", "rejected": ": the record stays as it was"}[answer]
 		}
-		line, _ := json.Marshal(Done{At: w.Now, Did: said, Answer: answer})
+		line, _ := json.Marshal(Done{At: w.Now, Did: did, Answer: answer})
 		res, err := w.Tx.ExecContext(w.Ctx, `UPDATE flow_run SET state = 'running', steps_done = json_insert(steps_done, '$[#]', json_set(json(?), '$.step', json_extract(steps_done, '$[#-1].step')))
 			WHERE id = ? AND state = 'waiting' AND wake_at IS NULL`, string(line), run.Int64)
 		if err != nil {
