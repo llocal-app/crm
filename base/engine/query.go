@@ -898,7 +898,7 @@ func (e *Engine) Get(ctx context.Context, v *Viewer, object string, id int64, fi
 			}
 		}
 	}
-	page, err := e.List(ctx, v, Query{Object: object, Fields: fields, ID: id, Sort: []string{"id"}})
+	page, err := e.List(ctx, v, Query{Object: object, Fields: fields, ID: cmp.Or(id, -1), Sort: []string{"id"}})
 	if err != nil {
 		return nil, err
 	}

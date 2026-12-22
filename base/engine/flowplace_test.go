@@ -66,7 +66,7 @@ func TestAFlowKeptToAPlace(t *testing.T) {
 	elsewhere := spec
 	elsewhere.Name, elsewhere.Within = "There", []int64{far}
 	_, err = y.SaveFlow(ctx, y.cal, elsewhere)
-	refuses("a flow for another berth", "no such flow", err)
+	refuses("a flow for another berth", "whoever looks after it", err)
 	elsewhere.Within = nil
 	_, err = y.SaveFlow(ctx, y.cal, elsewhere)
 	refuses("a flow of the company's", "Only an Admin", err)

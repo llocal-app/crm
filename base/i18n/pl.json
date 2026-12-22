@@ -1041,6 +1041,7 @@
   "flow.not_of_many": "O to pyta się jednego rekordu, przy którym jest przepływ, a nie tych, które wyszukuje.",
   "flow.not_person": "{field} nie wskazuje osoby, której można coś dać.",
   "flow.not_there": "Nie ma takiego przepływu.",
+  "flow.not_yours": "Przepływy ma ten, kto się tym opiekuje.",
   "flow.note": "Notatka",
   "flow.object_fixed": "Obiektu przepływu nie można zmienić: utwórz nowy przepływ dla {object}.",
   "flow.on.assigned": "zostaje przydzielony",
