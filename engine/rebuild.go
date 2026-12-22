@@ -129,7 +129,10 @@ func (e *Engine) KeepRebuilt(ctx context.Context, v *Viewer, id int64, a bundle.
 		made = "none:by_hand"
 	} else if table := rebuildable[kind]; table != "" {
 		since := `created_at >= ?1`
-		if table == "sla_policy" || table == "_validation_rule" {
+		switch table {
+		case "flow", "report", "dashboard":
+			since += ` AND template IS NULL`
+		case "sla_policy", "_validation_rule":
 			since = `?1 IS NOT NULL`
 		}
 		var ok bool
