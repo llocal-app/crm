@@ -15,6 +15,7 @@ What an app over a catalog of objects is built on, whichever app it is: a Go mod
 - `app/`: the server over it: the routes under `/api/`, the tools for people's AI agents, live changes,
   Setup, reports, moves, "Search or go to". `app.Run(app.Spec{…})` is a whole app.
 - `formula/`: the formula language, as `formula/FORMULAS.md` specifies it.
+- `values/`: a value in a text, `{{Name.toUpperCase()}}`; `days/`: working days, weeks, and the times a cron line names.
 - `bundle/`: a bundle, a CSV file or a workbook, read as hostile into one shape. A reader of another
   system's own file fills a `NewSpreadsheet`, as `dataexport/` does.
 - `i18n/`: messages in the reader's language. `i18n/words` holds an app's words to its catalogs.
@@ -76,11 +77,15 @@ own, by name:
 
 - an object that behaves unlike any other: `Making`, `Before`, `After` and `Deleting` for its
   writes, `Trait` (what it asks for beyond that, which a `define.Object` may say too: `History` of every field, `Spans`,
-  `Near`, `Words`, `Title` beside its name, `AnyTeam`, `Aside`),
+  `Near`, `Words`, `Title` beside its name, `AnyTeam`, `Aside`), and `Absent`, when a record has no such field: it is
+  blank then in every list, filter, total, history and search, and keeps what it held; `ch.Refuse` adds what is wrong
+  with a write to what else is;
   `Alike` for its duplicates, `Landing` for how a move's rows come in;
-- a flow's `Trigger` and `Step`; a job with `Handle` or `Repeat`, and `JobWords`;
+- what flows gain, below; a job with `Handle` or `Repeat`, and `JobWords`;
+- who may see and do what, where that isn't an owner's, a team's or a role's to say: `Scope`, under "Whose records";
 - `Notices` and `Noticed`, `BellLine`, a `Coming` thing on a timeline, `Talk` for the kinds of note;
 - what counts in working hours, `HoursUse`; for mail, what the next section names;
+- `Loading` for what it keeps in memory beside the catalog, `Renaming` for what keeps a field by its name;
 - `CompanyPart` for what its company's settings hold beside the shared ones;
 - `Reports`, `Gadgets`, `Saves` and `SharedWith`, under "What is saved and shared";
 - a `Vendor` a move comes from, a `Signal` pages listen for, `SetupParts` an export carries, a `Demo`.
@@ -90,6 +95,49 @@ own, by name:
 A write is `e.Write(ctx, viewer, func(w *Work) error)`: one transaction, its history, flows and
 duplicates with it. A refusal is `Refusing(status, i18n.T(…))`, or `RefusingOn(field, …)` for one
 field; several wrong fields at once are an `Error` of `Wrong(field, …)`.
+
+## Whose records
+
+A role says what it may do with an object, and an owner and a team whose a record is (`engine/access.go`). An
+app that decides it another way gives the object a scope, which then takes the place of all three:
+
+```go
+e.Scope("berth", func(s *engine.Select, rec string, act engine.Act) string {
+	if s.Viewer().Admin {
+		return ""
+	}
+	return fmt.Sprintf("EXISTS (SELECT 1 FROM crew c WHERE c.berth_id = %s.id AND c.user_id = %d)", rec, s.Viewer().ID)
+})
+```
+
+- It is SQL over the record called `rec`, `""` for every one and `"0"` for none, asked for each act: `ToRead`, `ToMake`,
+  `ToChange`, `ToOrder`, `ToDelete`. Every list, count, search, report, link and tool has it in its query. What is made is
+  held to `ToMake` once it is written, so its own fields may decide. `s.DB()` reads what the write it is in has changed.
+- Only the statement's own list is `s.Lists("berth", rec)`: there `s.Col("name")` is a column of the record, and `s.Narrow()`
+  says few are found by the condition, so the list starts from them.
+- A lookup to a record of such an object the viewer can't read is blank, by whatever road.
+- `"file"`, `"item"` (a note) and `"follower"` take one too, over the row, for who adds, changes and removes them.
+- `e.Many` may refuse changing several records at once. A machine's key is `Viewer.Key`, beside whoever made it.
+
+## Flows
+
+A flow is `When`, then a tree of steps, in `engine/flow*.go`; `base/web/flows` is its builder and its
+log. An app adds to it by name, in the part that owns the thing:
+
+- a trigger: `e.Trigger("due", Trigger{Own, Check})`, set off in the write it happens in by
+  `w.StartFlows("due", object, record, key, cause, fits)`: `key` starts it once for that key, `fits` reads its `Own`;
+- a step: `e.Step("mail", StepKind{Own, Names, Check, Do})`. `Own` makes the struct its fields are read into,
+  `Names` which of them are ids of which table, `Check` says what is wrong when it is saved, and `Do` does it for
+  `d.Record()` and says so with `d.Tells(i18n.T(…))`; when `d.Dry` it only says. `Outside` is for what
+  happens before the transaction;
+- a condition: `e.Condition("@open", Condition{Check, Holds})`, used as a filter's field;
+- a value: `e.Fact("plan", Fact{Sample, Read})`, read as `{{plan.name}}`; `Sample` has its shape, so a
+  wrong name is refused when the flow is saved;
+- a ready-made flow: `e.ReadyFlow("welcome", FlowSpec{…})`. It is laid at the start switched off, and
+  follows the app's words until someone saves it or switches it on.
+
+In the screens `add('flows', '*', {steps, triggers, conditions, values, words})` says the same names, each with its words
+and its form (`web/flows/kinds.ts`). `{{…}}` is read by `values/`, dates by `days/`.
 
 ## Mail
 
@@ -130,7 +178,7 @@ other. `Run` reads as the viewer does and gives rows; the records behind a point
 ```go
 e.Reports(engine.ReportKind{Name: "laying_up", Title: i18n.T("laying_up.title", "Laying up"), About: i18n.T("laying_up.about", "Boats still afloat, day by day"),
 	Object: "boat", Chart: "burn", During: "this_quarter", Reads: "stage_id",
-	Inputs: []engine.Input{{Name: "berth", Label: i18n.T("laying_up.berth", "Berth"), Type: "lookup", Lookup: "berth"}},
+	Inputs: []engine.Question{{Name: "berth", Label: i18n.T("laying_up.berth", "Berth"), Type: "lookup", Lookup: "berth"}},
 	Run: func(ctx context.Context, a *engine.Asking) error {
 		a.Levels = []engine.Level{{Label: "Day", Kind: "date", By: "day"}}
 		a.Values = []engine.Figure{{Label: "Afloat", Kind: "number"}, {Label: "Guide", Kind: "number"}, {Label: "New", Kind: "number"}}
@@ -208,7 +256,9 @@ A part takes the `App` before the shared routes are made, and gives it what is t
 - a route, `a.Get(path, a.As(func(v, r) (any, error)))` or `a.Stream` for a download, and `a.Tool(route, …)`
   beside it. An app's own route, or its own tool on a route, stands in for the shared one; `a.Adds(tool, …)`
   adds words and arguments to a shared tool, and `a.Alias` gives one an old name;
+- `a.Without(route, …)`, the shared routes an app has no use for, and their tools;
 - `a.Places` and `a.Elsewhere` for "Search or go to", `a.Seen` for where a person sees what a tool did;
+- `a.Machines(routes…)`, which of its routes a machine's key may call under `/api/v1`;
 - `a.Setting`, one of a person's own settings; `a.Staged(objects…)`, whose stages ask for what they need;
   `a.Act`, an object's one next act; `a.Draft`, a kind of thing a move drafts;
 - `a.Home`, `a.Ready` (reports and dashboards), `a.Checklist`, `a.Beside` (what a report's

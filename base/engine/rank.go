@@ -84,7 +84,7 @@ func (w *Work) Rank(object string, ids []int64, beside Beside) error {
 		if id == by {
 			continue
 		}
-		_, row, err := w.Mine(object, id)
+		_, row, err := w.mine(object, id, ToOrder)
 		if err != nil {
 			return err
 		}

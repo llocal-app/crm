@@ -39,6 +39,14 @@ type Query struct {
 	Busy   bool
 	Crew   []int64
 	report *plan
+	to     Act
+}
+
+func (q *Query) act() Act {
+	if q.Change {
+		return ToChange
+	}
+	return cmp.Or(q.to, ToRead)
 }
 
 type Page struct {
@@ -135,7 +143,55 @@ func (s *Select) column(n *node, f *Field) string {
 			s.joins = append(s.joins, fmt.Sprintf("LEFT JOIN %s %s ON %[2]s.id = %[3]s.id", Ident(n.o.Table), n.tbl, n.rec))
 		}
 	}
-	return n.tbl + "." + Ident(f.Column)
+	x := n.tbl + "." + Ident(f.Column)
+	if gone := s.absent(n, f); gone != "" {
+		return "CASE WHEN " + gone + " THEN NULL ELSE " + x + " END"
+	}
+	return x
+}
+
+func (s *Select) absent(n *node, f *Field) string {
+	when := s.e.traits[n.o.Name].Absent
+	if when == nil || f.Object.Name == "record" {
+		return ""
+	}
+	return when(f, func(path string) string {
+		was, m, parts := s.free, n, strings.Split(path, ".")
+		s.free = true
+		defer func() { s.free = was }()
+		for _, p := range parts[:len(parts)-1] {
+			m = s.follow(m, m.o.byName[p])
+		}
+		return s.column(m, m.o.byName[parts[len(parts)-1]])
+	})
+}
+
+// found is whether a query of a field's own tables finds the record: never, where the record has no such field.
+func (s *Select) found(n *node, f *Field, in, query string) string {
+	x, gone := fmt.Sprintf("%s.id %s (%s)", n.rec, in, query), s.absent(n, f)
+	switch {
+	case gone == "":
+		return x
+	case in == "IN":
+		return "(" + x + " AND (" + gone + ") IS NOT TRUE)"
+	}
+	return "(" + x + " OR (" + gone + ") IS TRUE)"
+}
+
+// present leaves out the rows of a past whose record has no such field.
+func (e *Engine) present(c *Catalog, o *Object, record, field string) string {
+	s, arms := e.Select(c, nil, o, true), ""
+	for _, f := range o.Fields {
+		if gone := s.absent(s.root, f); gone != "" {
+			arms += fmt.Sprintf(" WHEN %d THEN %s", f.ID, gone)
+		}
+	}
+	if arms == "" {
+		return ""
+	}
+	s.Where = []string{"r.id = " + record, "CASE " + field + arms + " END"}
+	query, _ := s.SQL("1", "")
+	return " AND NOT EXISTS (" + query + ")"
 }
 
 func (s *Select) Col(field string) string { return s.column(s.root, s.root.o.byName[field]) }
@@ -197,7 +253,10 @@ func (s *Select) follow(n *node, f *Field) *node {
 }
 
 func (s *Select) path(p string) (string, *Field, error) {
-	_, f, x, err := s.find(p)
+	n, f, x, err := s.find(p)
+	if err == nil && s.guarded(f) {
+		x = s.follow(n, f).rec + ".id"
+	}
 	return x, f, err
 }
 
@@ -255,14 +314,10 @@ func owned(rec string, r Reach) string {
 }
 
 func (s *Select) Test(o *Object, rec string, change bool) string {
-	t, p := s.reached(o, rec, change), s.private(o, rec)
-	switch {
-	case p == "" || t == "0":
-		return t
-	case t == "":
-		return p
+	if change {
+		return s.Allows(o, rec, ToChange)
 	}
-	return "(" + t + " AND " + p + ")"
+	return s.Allows(o, rec, ToRead)
 }
 
 func (s *Select) private(o *Object, rec string) string {
@@ -273,7 +328,7 @@ func (s *Select) private(o *Object, rec string) string {
 	return fmt.Sprintf("(%s.owner_id IS %d OR NOT EXISTS (SELECT 1 FROM %s pe WHERE pe.id = %[1]s.id AND pe.%[4]s = 1))", rec, s.v.Self(), Ident(o.Table), Ident(flag))
 }
 
-func (s *Select) reached(o *Object, rec string, change bool) string {
+func (s *Select) reached(o *Object, rec string, act Act) string {
 	if s.free || o.Kind == "kit" {
 		return ""
 	}
@@ -282,7 +337,7 @@ func (s *Select) reached(o *Object, rec string, change bool) string {
 		var some []string
 		every := true
 		for _, x := range s.c.family(o) {
-			switch t := s.Test(x, rec, change); t {
+			switch t := s.Allows(x, rec, act); t {
 			case "":
 				open = append(open, x.ID)
 			case "0":
@@ -305,7 +360,7 @@ func (s *Select) reached(o *Object, rec string, change bool) string {
 	}
 	var reach Reach
 	if o.Kind == "record" {
-		if reach = s.e.Access.Reach(s.v, o, change); reach.All {
+		if reach = s.e.Access.Reach(s.v, o, act != ToRead); reach.All {
 			return ""
 		} else if reach.None() {
 			return "0"
@@ -316,7 +371,7 @@ func (s *Select) reached(o *Object, rec string, change bool) string {
 	}
 	s.subs++
 	child, parent := fmt.Sprintf("c%d", s.subs), fmt.Sprintf("p%d", s.subs)
-	theirs := s.Test(o.parent.Target, parent, change)
+	theirs := s.Test(o.parent.Target, parent, act != ToRead)
 	if o.Kind == "detail" && theirs == "" {
 		return ""
 	}
@@ -380,7 +435,7 @@ func (s *Select) restrict(q *Query) {
 		return
 	}
 	reach := Reach{All: true}
-	if o.Kind == "record" && o.parent == nil && !q.Bin && !q.any {
+	if o.Kind == "record" && o.parent == nil && !q.Bin && !q.any && s.e.scoped[o.Name] == nil {
 		reach = s.e.Access.Reach(s.v, o, q.Change)
 	}
 	switch {
@@ -405,7 +460,7 @@ func (s *Select) restrict(q *Query) {
 			s.Where = append(s.Where, p)
 		}
 	default:
-		if t := s.Test(o, "r", q.Change); t != "" {
+		if t := s.Allows(o, "r", q.act()); t != "" {
 			s.Where = append(s.Where, t)
 		}
 	}
@@ -711,9 +766,14 @@ func (e *Engine) ListSQL(c *Catalog, v *Viewer, q Query) (*listing, error) {
 		return nil, err
 	}
 	if o := out.root.o; o.Stored() && !q.Free && !q.Bin {
-		may := map[string]string{"": "1", "0": "0"}[out.Test(o, "r", true)]
-		if may == "" {
-			may = out.Test(o, "r", true)
+		may, remove := orEvery(out.Allows(o, "r", ToChange)), orEvery(out.Allows(o, "r", ToDelete))
+		if o.Kind == "detail" && e.scoped[o.Name] == nil {
+			remove = may
+		}
+		if remove != may {
+			may = "coalesce(" + may + ", 0) + 2 * coalesce(" + remove + ", 0)"
+		} else {
+			may = "3 * coalesce(" + may + ", 0)"
 		}
 		l.cols = append(l.cols, column{key: "_may", expr: may, may: true})
 	}
@@ -751,8 +811,6 @@ func (e *Engine) ListIn(ctx context.Context, db Queryer, c *Catalog, v *Viewer, 
 	cols, limit := l.cols, l.limit
 	page = &Page{Records: []map[string]any{}}
 	var last []any
-	o := c.ByName[q.Object]
-	deletes := o.Kind == "detail" || e.Access.May(v, o, "delete")
 	err = Each(ctx, db, l.SQL, l.Args, func(rows *sql.Rows) error {
 		values, into := make([]any, len(cols)+l.keys), make([]any, len(cols)+l.keys)
 		for i := range values {
@@ -771,8 +829,8 @@ func (e *Engine) ListIn(ctx context.Context, db Queryer, c *Catalog, v *Viewer, 
 		for i, col := range cols {
 			switch {
 			case col.may:
-				change := values[i] == int64(1)
-				record[col.key] = map[string]bool{"change": change, "delete": change && deletes}
+				may := Num(values[i])
+				record[col.key] = map[string]bool{"change": may&1 != 0, "delete": may&2 != 0}
 			case col.object && values[i] != nil:
 				record[col.key] = c.ByID[Num(values[i])].Name
 			case col.object || q.Free:

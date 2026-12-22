@@ -17,13 +17,13 @@ type ReportKind struct {
 	Title, About i18n.Msg
 	Object       string
 	Chart        string
-	Inputs       []Input
+	Inputs       []Question
 	During       string
 	Reads        string
 	Run          func(context.Context, *Asking) error
 }
 
-type Input struct {
+type Question struct {
 	Name     string
 	Label    i18n.Msg
 	Type     string
@@ -77,7 +77,7 @@ func (e *Engine) ReportKinds(v *Viewer) (out []ReportKind) {
 	return out
 }
 
-func (i Input) field(c *Catalog, lang string) *Field {
+func (i Question) field(c *Catalog, lang string) *Field {
 	f := &Field{Name: i.Name, Label: i.Label.In(lang), Type: i.Type, Lookup: i.Lookup, Required: i.Required, Target: c.ByName[i.Lookup]}
 	for _, one := range i.Choices {
 		f.Values = append(f.Values, Value{Value: one.Value, Label: one.Label.In(lang), Default: one.Value == i.Default, Active: true})
@@ -85,7 +85,7 @@ func (i Input) field(c *Catalog, lang string) *Field {
 	return f
 }
 
-func (e *Engine) Asks(v *Viewer, inputs []Input, lang string) []*Field {
+func (e *Engine) Asks(v *Viewer, inputs []Question, lang string) []*Field {
 	out := make([]*Field, len(inputs))
 	for i, one := range inputs {
 		out[i] = one.field(e.Catalog(), lang)
@@ -96,10 +96,10 @@ func (e *Engine) Asks(v *Viewer, inputs []Input, lang string) []*Field {
 	return out
 }
 
-func (e *Engine) Told(ctx context.Context, v *Viewer, inputs []Input, given map[string]any) (map[string]any, error) {
+func (e *Engine) Told(ctx context.Context, v *Viewer, inputs []Question, given map[string]any) (map[string]any, error) {
 	c, out := e.Catalog(), map[string]any{}
 	for name := range given {
-		if !slices.ContainsFunc(inputs, func(i Input) bool { return i.Name == name }) {
+		if !slices.ContainsFunc(inputs, func(i Question) bool { return i.Name == name }) {
 			return nil, RefusingOn(name, i18n.T("asks.none", "It asks for nothing called {name}.", "name", name))
 		}
 	}

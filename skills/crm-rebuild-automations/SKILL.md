@@ -100,7 +100,7 @@ again, never made twice.
 |---|---|---|
 | A workflow on contacts, companies, deals or tickets: enrolled when made, when a property changes or meets a value, or when a form is sent | A flow on leads or contacts, accounts, opportunities or cases: `made`, `changed`, `field_becomes`, `form` | exact |
 | Its filters, re-enrollment, unenrollment and goal | `criteria`, `runs`, `stop_when` | exact |
-| Set a property, create a task, send an internal notification, rotate owners, delay for a time or until a date, an if/then branch, enroll in a sequence, a webhook | `set`, `task`, `tell`, `assign` (`round` a team), `wait`, `branch`, `enrol`, `call` | exact; a branch inside a branch: close, as a second flow |
+| Set a property, create a task, send an internal notification, rotate owners, delay for a time or until a date, an if/then branch, enroll in a sequence, a webhook | `set`, `task`, `tell`, `assign` (`round` a team), `wait`, `if`, `enrol`, `call` | exact |
 | A contact workflow over both lifecycles (leads here and contacts here) | Two flows, one on leads and one on contacts | close |
 | Send a marketing email from a workflow | A `mail` step with a template, sent one to one from the CRM | close: no marketing design, list or tracking |
 | Custom code, ads, social, SMS, add to a static list | Nothing here does it | can't: a `call` to an address they run, or a view for a list |
@@ -118,7 +118,7 @@ again, never made twice.
 | There | Here | Mark |
 |---|---|---|
 | A record-triggered flow, a Process Builder process, a workflow rule: on create, on update | A flow: `made`, `changed`, `made_or_changed`; Entry Conditions or rule criteria as `criteria` | exact |
-| Update the record, create a record, an email alert, a custom notification or Chatter post, a decision, a scheduled path | `set`, `create`, `mail` with a template, `tell`, `branch`, `wait` (`until` a date formula) | exact; a decision of more than two outcomes: close, as branches in turn |
+| Update the record, create a record, an email alert, a custom notification or Chatter post, a decision, a scheduled path | `set`, `create`, `mail` with a template, `tell`, `if` with a way for each outcome, `each` for a loop, `find` for Get Records, `wait` (`until` a date formula) | exact |
 | Get Records, loops, subflows, Apex actions, screen flows | Nothing here does it | can't: a formula across a lookup does most Get Records; Apex as a `call` to their own address |
 | A schedule-triggered flow | `time_of_day` with `criteria` | exact |
 | An approval process | A flow with `ask` steps (`manager`, `owner`, a `user`), its approved and rejected actions as steps `on` them | close for more than one step |

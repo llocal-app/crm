@@ -238,7 +238,7 @@ func (s *Select) linked(n *node, f *Field, targets string) string {
 	if f.Name == "followers" && f.Object == nil {
 		return fmt.Sprintf("%s.id IN (SELECT record_id FROM follower WHERE user_id IN (%s))", n.rec, targets)
 	}
-	return fmt.Sprintf("%s.id IN (SELECT record_id FROM field_link WHERE field_id = %d AND target IN (%s))", n.rec, f.ID, targets)
+	return s.found(n, f, "IN", fmt.Sprintf("SELECT record_id FROM field_link WHERE field_id = %d AND target IN (%s)", f.ID, targets))
 }
 
 func (f *Field) above(value string) string {

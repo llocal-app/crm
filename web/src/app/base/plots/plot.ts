@@ -71,8 +71,8 @@ export function daysAlong(from: number, to: number, room: number, wide = 62) {
   return out;
 }
 
-export function apart<T>(all: T[], x: (one: T) => number, weight: (one: T) => number, most: number, taken?: number): T[] {
-  const kept: T[] = [], at = taken == null ? [] : [taken];
+export function apart<T>(all: T[], x: (one: T) => number, weight: (one: T) => number, most: number, taken: number[]): T[] {
+  const kept: T[] = [], at = [...taken];
   for (const one of [...all].sort((a, b) => weight(b) - weight(a))) if (kept.length < most && at.every(k => Math.abs(k - x(one)) > 52)) { kept.push(one); at.push(x(one)); }
   return kept;
 }

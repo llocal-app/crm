@@ -29,6 +29,7 @@ type FieldSpec struct {
 	Values      []Value `json:"values"`
 	Controlling string  `json:"controlling_field"`
 	Format      string  `json:"format"`
+	Kind        string  `json:"kind"`
 	Formula     string  `json:"formula"`
 	FormulaType string  `json:"formula_type"`
 	Rollup      *Rollup `json:"rollup"`
@@ -386,11 +387,11 @@ func (e *Engine) MakeField(ctx context.Context, v *Viewer, spec FieldSpec) (*Fie
 		}
 		res, err := tx.ExecContext(ctx, `INSERT INTO _field (object_id, name, column_name, alias, only_for_id, label, help, type, length, scale, lookup_object_id, on_delete,
 			format, next_number, formula, formula_type, rollup_fn, rollup_object_id, rollup_lookup_id, rollup_field_id, rollup_filter, default_value,
-			is_required, is_unique, is_indexed, is_tracked, is_searchable, is_read_only, is_custom, created_at, created_by)
-			VALUES (?, ?, ?, nullif(?, ''), ?, ?, ?, ?, nullif(?, 0), ?, ?, ?, ?, ?, nullif(?, ''), ?, ?, ?, ?, ?, ?, nullif(?, ''), ?, ?, ?, ?, ?, ?, 1, ?, nullif(?, 0))`,
+			is_required, is_unique, is_indexed, is_tracked, is_searchable, is_read_only, is_custom, kind, created_at, created_by)
+			VALUES (?, ?, ?, nullif(?, ''), ?, ?, ?, ?, nullif(?, 0), ?, ?, ?, ?, ?, nullif(?, ''), ?, ?, ?, ?, ?, ?, nullif(?, ''), ?, ?, ?, ?, ?, ?, 1, nullif(?, ''), ?, nullif(?, 0))`,
 			home.ID, name, column, spec.Alias, only, spec.Label, spec.Help, spec.Type, spec.Length, spec.Scale, lookup, onDelete,
 			format, next, spec.Formula, formulaType, fn, over, by, of, filter, spec.Default,
-			spec.Required, spec.Unique, spec.Indexed, spec.Tracked, spec.Searchable, spec.Type == "formula" || spec.Type == "auto_number" || spec.Type == "rollup" || spec.Type == "rank", e.Stamp(), v.ID)
+			spec.Required, spec.Unique, spec.Indexed, spec.Tracked, spec.Searchable, spec.Type == "formula" || spec.Type == "auto_number" || spec.Type == "rollup" || spec.Type == "rank", spec.Kind, e.Stamp(), v.ID)
 		if err != nil {
 			return "", err
 		}
@@ -721,6 +722,11 @@ func (e *Engine) changeField(ctx context.Context, tx *sql.Tx, c *Catalog, object
 				})
 				if err != nil {
 					return "", err
+				}
+				for _, tell := range e.renaming {
+					if err := tell(ctx, tx, f, renamed); err != nil {
+						return "", err
+					}
 				}
 				if _, err := tx.ExecContext(ctx, `UPDATE _field SET name = ? WHERE id = ?`, renamed, f.ID); err != nil {
 					return "", err

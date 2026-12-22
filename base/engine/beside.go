@@ -64,7 +64,7 @@ func (s *Select) touched(f Filter) (string, error) {
 			seen = append(seen, x.ID)
 		}
 	}
-	return fmt.Sprintf(`(%s OR r.id IN (SELECT h.record_id FROM field_history h WHERE h.field_id IN (%s) AND %s
+	return fmt.Sprintf(`(%s OR r.id IN (SELECT h.record_id FROM field_history h WHERE h.field_id IN (%s) AND %s%s
 		UNION SELECT cl.record_id FROM item i JOIN conversation c ON c.id = i.conversation_id JOIN conversation_link cl ON cl.conversation_id = c.id WHERE %s AND (%s) IS 1))`,
-		at("r.created_by", "r.created_at"), Ints(seen), at("h.changed_by", "h.changed_at"), at("i.created_by", "i.occurred_at"), s.heard("c", "i")), nil
+		at("r.created_by", "r.created_at"), Ints(seen), at("h.changed_by", "h.changed_at"), s.e.present(s.c, s.root.o, "h.record_id", "h.field_id"), at("i.created_by", "i.occurred_at"), s.heard("c", "i")), nil
 }

@@ -33,7 +33,7 @@ test('a dashboard of every chart: made from the gallery, arranged by keyboard, s
   } else {
     await page.goto('/dashboards');
     await page.getByRole('button', { name: /^Dashboard:/ }).click();
-    await page.getByRole('menuitem', { name: 'New dashboard' }).click();
+    await page.getByRole('menuitem', { name: 'New dashboard' }).last().click();
     await page.getByRole('button', { name: 'Add a tile' }).click();
     const gallery = page.getByRole('dialog', { name: 'Add a tile' });
     await expect(gallery.getByRole('button', { name: 'Note', exact: true })).toBeVisible();
@@ -41,6 +41,7 @@ test('a dashboard of every chart: made from the gallery, arranged by keyboard, s
     for (const [i, name] of [...computed, ...drawn].map(x => x.name).concat('Note', 'My records', 'Activity').entries()) {
       if (i) await page.getByRole('button', { name: 'Add a tile' }).click();
       await gallery.getByRole('button', { name, exact: true }).click();
+      await expect(gallery).toBeHidden();
     }
     await tile(page, 'Note').getByLabel('Text').fill('**Monday** at nine');
     await tile(page, 'Time to solve').getByRole('button', { name: 'Drag to move' }).press('ArrowLeft');

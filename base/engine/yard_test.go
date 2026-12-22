@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -121,7 +122,7 @@ func (y *yard) finds(t *testing.T, filters, sort string, wants ...string) {
 				got = append(got, Str(r["name"]))
 			}
 		}
-		if said := strings.Join(got, " "); said != want && (want != "no field" || !strings.Contains(said, "have no field called")) {
+		if said := strings.Join(got, " "); said != want && want != "*" && (want != "no field" || !strings.Contains(said, "have no field called")) {
 			t.Errorf("%s by %q for %s: %s; want %s", filters, sort, y.readers[i].Name, said, want)
 		}
 	}
@@ -222,6 +223,60 @@ func TestWhatIsSetAside(t *testing.T) {
 	if _, err := y.Get(y.ctx, ada, "chore", y.ids["Sand"], []string{"name"}); err != nil {
 		t.Errorf("what was set aside still opens: %v", err)
 	}
+}
+
+func TestAFieldARecordDoesNotHave(t *testing.T) {
+	y := newYard(t)
+	ada, hull := y.readers[0], y.ids["Hull"]
+	for _, values := range []map[string]any{{"cost": 700, "crew": []any{2, 3}, "beside": y.ids["Gull"], "notes": "Paint it twice"}, {"boat": y.ids["Gull"]}} {
+		if err := y.Update(y.ctx, ada, "chore", hull, values, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	trait := y.traits["chore"]
+	trait.Absent = func(f *Field, at func(string) string) string {
+		if slices.Contains([]string{"cost", "crew", "beside", "notes"}, f.Name) {
+			return at("boat.name") + " = 'Gull'"
+		}
+		return ""
+	}
+	y.Trait("chore", trait)
+	if err := y.Queue(y.ctx, y.db, "reindex", fmt.Sprint(y.Catalog().ByName["chore"].ID), y.Now()); err != nil {
+		t.Fatal(err)
+	}
+	for more := true; more; {
+		var err error
+		if more, err = y.Work(y.ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, x := range []struct{ filters, sort, ada string }{
+		{`[{"field": "cost", "op": ">", "value": 0}]`, "-cost", "Refit Sand"},
+		{`[{"field": "cost", "op": "blank"}]`, "", "Hull Mast Rig"},
+		{`[{"field": "crew", "op": "in", "value": [2, 3]}]`, "", "Refit Sand"},
+		{`[{"field": "crew", "op": "was", "value": 2}]`, "", "Refit"},
+		{`[{"field": "crew", "op": "was_not", "value": 2}]`, "", "Hull Mast Rig Sand"},
+		{`[{"field": "cost", "op": "changed", "value": {}}]`, "", ""},
+		{`[{"field": "beside", "op": "count = 0", "value": []}]`, "", "Hull Mast Rig"},
+		{`[{"field": "under.cost", "op": "=", "value": 700}]`, "", ""},
+		{`[{"field": "notes", "op": "matches", "value": "paint"}]`, "", "Refit Sand"},
+		{`[{"op": "matches", "value": "twice"}]`, "", ""},
+	} {
+		y.finds(t, x.filters, x.sort, x.ada)
+	}
+	row, err := y.Get(y.ctx, ada, "chore", hull, []string{"cost", "crew", "crew.name", "state"})
+	if err != nil || row["cost"] != nil || row["crew"] != nil || row["state"] != "Doing" {
+		t.Error(row, err)
+	}
+	past, err := y.History(y.ctx, ada, "chore", hull)
+	turns, second := y.Turns(y.ctx, ada, Query{Object: "chore"}, "cost", "boat")
+	if err != nil || second != nil || len(past) != 1 || past[0].Field != "boat" || len(turns) != 1 {
+		t.Error(past, turns, err, second)
+	}
+	if err := y.Update(y.ctx, ada, "chore", hull, map[string]any{"boat": y.ids["Tern"]}, nil); err != nil {
+		t.Fatal(err)
+	}
+	y.finds(t, `[{"field": "cost", "op": "=", "value": 700}, {"field": "crew", "op": "includes", "value": 3}]`, "", "Hull")
 }
 
 func TestEachKindOfField(t *testing.T) {

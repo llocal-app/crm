@@ -298,8 +298,14 @@ won by week, the quota, and the gap to pace.
   pinned ones, then "6 more". When the filters differ from the saved view, **Save** and **Save
   as new** appear beside the chips, as Salesforce names them: Save keeps the change in a view of
   the person's own (a standard view has only Save as new); Save as new opens a small form that
-  hangs from it: the name, Only me or Everyone, Save (filled there). After either, the list is
-  the view saved, its tab lit.
+  hangs from it: the name, whom it is shared with, Save (filled there). After either, the list is
+  the view saved, its tab lit. Columns changed alone may be kept for oneself instead, the view left as it is.
+- **Shared with** is one control for a view, a report and a dashboard: a chip for each person, team or everyone,
+  its pencil lit where they may change it too, and a plus that finds more. Alone it is a button wearing who that is: a
+  lock, a face, everyone. A star keeps a thing first in one's own lists.
+- **Groups**: rows under a stage, a choice, a person or another lookup, each a head with its mark, its count, its
+  sum and a plus that adds to it; or under their parent, a parent opened in place to its children. A line at a
+  list's end makes a record by its name, or opens the form where more is asked for.
 - **Filters** are chips of one style; `+ Filter` adds one, its word saying it adds a filter, never a record. A chip's body opens its filter filled in,
   to be changed (`Change filter`); its cross takes it off. Open or closed opens as the stage's
   picklist, and `Open only`, drawn as a switch that is off, is not offered while the stages chosen are all open: one thing is said
@@ -1077,8 +1083,10 @@ the client); results grouped by object with counts and the matched field; recent
 
 ### 6.14 A dashboard
 
-Its name is a picker at body size; then the period, whose, refresh, Edit. Under them a grid of
-tiles, each a report drawn: a third of the row, a half, two thirds or all of it. A tile is a
+Its name is a picker at body size, with its star and whom it is shared with; then the period, whose, refresh, a menu
+(full screen, a copy, "Start everyone here" for an Admin) and Edit. Under them a grid of
+tiles, each a gadget: a report drawn, a list, one's own records, what one watches, the activity, starred views or a
+note; a third of the row, a half, two thirds or all of it, and one to four high. A tile is a
 title, one figure, one picture and one line at its foot (a second figure with its words:
 `Weighted $3,458,665`, `Converted 8%`, or how many records the first is of). A figure never
 stands bare: money says itself, a count says of what (`425 leads`, `3 late`, `241 cases`).
@@ -1111,12 +1119,15 @@ stands bare: money says itself, a count says of what (`425 leads`, `3 late`, `24
   compared; a stretch with nothing to work from (no case solved yet) has no point and reads
   `–`, never `0m`.
 - **On a phone** each tile is shown once, in its order; the hero keeps its pace.
-- **Edit**: the name is typed in place beside Only me or Everyone; each tile shows a grip, its
+- **Edit**: the name is typed in place beside the period it opens with; each tile shows a grip, its
   title typed in place (empty: its report's name), Quota where its report sums deals' amounts
   (drawn against the quota of whose it is), its width as a word that a press changes, and a
-  cross; a dashed tile adds a report. A tile is
-  dragged by its grip onto the place it is to have. Done is the filled button; Cancel leaves
+  cross; a dashed tile opens the gallery, a picture of each gadget, chart and saved report. What a gadget asks for is
+  asked on it. A tile is dragged by its grip onto the place it is to have, or moved there with the arrow keys, and
+  sized by its corner the same two ways. Done is the filled button; Cancel leaves
   it as it was. A ready-made dashboard is an Admin's to arrange.
+- **It keeps itself fresh**: a change made anywhere asks its tiles again, a few seconds later. **Full screen** is for a
+  wall: dark, the shell gone, the arrow keys going from one dashboard to the next, or each shown in turn.
 
 States: **loading** keeps every title and draws the shape of what is coming (stub bars, a
 faint line, a grey block where the number will be), never real text under a block; **a tile
@@ -1126,7 +1137,7 @@ where it decides which records or how they group, the tile shows only the mark; 
 and one **too slow** (the gauge) says so and leads; one that **reads a removed field** says
 "A field it reads is gone" and leads to its report to narrow it, each alone; **nothing in
 the period** is the words `Nothing this quarter` (`None late`, with the green tick, where the
-tile counts what is overdue); empty ("No tiles yet. Add one from a report", with the filled
+tile counts what is overdue); empty ("Nothing on it yet", with the filled
 Add a tile for someone who may change it).
 
 On a phone: every tile in one column, each once, in its order (no row of figures over them: it
@@ -1155,7 +1166,8 @@ A report reads top to bottom as a sentence, a picture and a table.
   counted by stage: each stage is drawn by how many got at least that far, with the share that
   went on from the stage before. The kinds stand under it as glyphs, the one drawn lit, the
   one its shape chose named so in its tooltip: another is one press away and is kept with the
-  report. The name of the kind under the pointer or in focus, else of the one drawn, stands
+  report. Offered where the shape has them: pairs for two like figures side by side, bands for days with a field across,
+  a heat map for a table of counts, a calendar for a count by day, a road map for a date each. The name of the kind under the pointer or in focus, else of the one drawn, stands
   beside the glyphs. A running total says `so far` on the chart and in the table; no total is drawn over
   open stages beside won and lost ones. With several figures a switch above the chart says which is drawn.
 - **The table**: a row a group, its count as the Count mark and each figure under its name;
@@ -1179,15 +1191,19 @@ A report reads top to bottom as a sentence, a picture and a table.
   all".
 - **Its head**: the name, where it is kept (`Sales`, `Only you`, `Not saved`) and how many
   records. Save is plain until something changed, then filled; a report that is someone
-  else's, or ready-made, is saved as a copy. Save asks its name and who sees it: Only me or a
-  shared folder. Beside it "Add to dashboard" and a menu: Export the figures, Export the
+  else's, or ready-made, is saved as a copy. Save asks its name, whom it is shared with and its folder. Beside it "Add to dashboard" and a menu: Export the figures, Export the
   records (CSV, the same rows), Send on a schedule, Save a copy, Delete.
 - **Send on a schedule**: every day, week or month, at an hour, to people shown as faces. It
   says where it lands: "in each person's bell, with a link to the report. Mail follows once a
   mailbox is connected."
 
 A new report starts with "What is it about?" and the objects as tiles; a press makes the
-table of that object's records, ready to be grouped.
+table of that object's records, ready to be grouped. Under them, **Ready drawn**: the reports the CRM works out itself
+(pipeline over time as bands, left to close as a burndown against a dotted line with its steps, time to solve as dots
+with their usual band and the unusual in amber). Each asks for what it needs in place of the wells, and is filtered,
+saved, shared, sent and put on a dashboard as any other.
+
+Where a record has several values of the field it is grouped by, it counts under each, the total once, and a line says so.
 
 States: loading (the chart's bones and grey rows); failed (Try again, plain); too slow ("Too
 much to draw quickly", with the filled Add a filter); nothing matches (said in the chart's
@@ -1451,7 +1467,7 @@ pipeline shows.
 
 ### 6.20 A flow, its runs, and an approval
 
-**Flows, listed.** Under Flows are two pages, Flows and Work, and a third tab, Addresses, that
+**Flows, listed.** Under Flows are three pages, Flows, Log and Work, and a tab, Addresses, that
 opens API and webhooks' Calls out (6.21b). A flow is a line:
 its object's tile (grey while it is off), its name, what it does in one sentence, its last run
 as its row of dots with how it ended and when, and a switch with its word, which shows what
@@ -1465,22 +1481,31 @@ picker), and Switch on. A card's sentence keeps to two lines: what its condition
 change (`it is new or Amount changed`) only repeats when it starts, so it waits in the flow. A flow the company made can be
 removed; a ready-made one is only switched off.
 
-**A flow** is steps on a rail, each a sentence: When (the bolt, a dark node), If (the fork;
-at its right `else stop`), Stop when (the block: a run under way ends once its record meets it,
-with `Stop when` beside `Only if` to add it), Then (Assign, Tell, Create a task, Set, Make, Send, Wait, Ask, Call, Enrol, an If with
-its Otherwise, and on a case Needs, which
-gives it skills, each with its glyph in the node, and the node's number, 1 to n, in its corner and as `Step 1` under Then: the number a run's dots, its
-trace and a failure's `Step 2` use). Values stand in chips, a merge field (`{{Name}}`) as the
-chip of its field, a wait in words (`2 days`), people as faces, a team as its square; what is
-still to be chosen is a blue dashed chip. A condition is the formula language: a plain one is
-said in words (`Close date changed and Amount is at least $100,000`), any other is shown as
-written. A sentence opens into its small form, ringed: what its kind asks for, then Only if,
-and, after an Ask, whether it runs either way, if approved or if rejected. The steps that wait
-on an answer stand indented under a small fork, `If approved` and `If rejected`. Steps move by
-drag and by the arrow keys on a step's grip; Add a step opens the kinds. A step's node names
-it in its tooltip (`Step 1: Create a task`) and opens it on a press, as its sentence does. The head has the
-flow's name, typed in place, the On switch with its word, the version that runs, `1 run failed
-in the last day`, how many wait, when it last ran, and Try it and Save.
+**A flow** is a picture of its tree on a rail, each step a sentence: When (the bolt, a dark
+node), If (the fork; at its right `else stop`), Stop when (the block, added with `Stop when`
+beside `Only if`), then its steps, each with its kind's glyph in the node and its number in
+the corner: the number a run's dots, its trace and a failure's `Step 2` use. An **If** has
+its steps indented under it, then `Else if` and `Else` on smaller nodes, each with its own; a
+**For each** has the steps it does for every record. Each list ends in its own Add (`Add to If`,
+`Add for each`). Values stand in chips, a `{{…}}` as the chip of what it is (`Who set it off`,
+`What changed`, a field's label), people as faces, a team as its square; what is still to be
+chosen is a blue dashed chip. A plain condition is said in words, any other as written.
+
+One step is open at a time, ringed: its form stands in a panel beside the picture, which stays
+in sight as the page moves; at 390 it opens in place. The form asks for what its kind needs, then
+Only if. A condition is a field's by default; `Another kind of condition` adds Related records
+(some, all or none of them, with filters), Whoever set it off, Files, and Two values.
+`{ }` beside a text puts a value in. Steps move by drag and by the arrow keys on a grip.
+Add a step opens the kinds in four groups: Records, People, Values, Ways and waits.
+
+The head has the flow's name, typed in place, the On switch, the version that runs, when it
+last ran, **how it acts** (`As an Admin`, `As Sales`, `As whoever set it off`: a press opens it, with
+whether what it changes may start other flows), Try it and Save. A saved flow has two tabs, Flow and Log.
+
+**The log**, a flow's own and every flow's (a page under Flows): newest first, each run
+with its record, its row of dots and how it ended (Done, Nothing to do, Some errors, Failed, A loop,
+Held back), opened into why it started, each step's sentence, a For each's records under it,
+and how long it worked; between them, each change someone made to a flow. One picker narrows it.
 
 - **Assign** to a team's members, on a case, asks how: **In turn** or **Fewest open**, a
   two-part switch, with an (i) that says only those who are here, hold every skill the case
@@ -1501,9 +1526,6 @@ in the last day`, how many wait, when it last ran, and Try it and Save.
   there and says so. **Enrol** picks a sequence switched on, on leads and contacts.
 - **Wait** is For, Until (a date) or Until it holds (a condition, `at most` the time beside
   it), with `Count only open hours`: the case's business hours, or the company's.
-- **If, Otherwise** is a step whose own condition is its sentence; the steps after it say,
-  in their form, Either way, If it holds or Otherwise, and stand under the fork of that name.
-  One level: an If is never under another.
 - **Create a task** asks its subject (merge fields allowed), for whom (the record's owner,
   the owner's manager, which is a Manager sharing a team with them, a person, or a team's
   members in turn) and how many days on it is due, and says on the step that the task is tied
@@ -1520,7 +1542,8 @@ in the last day`, how many wait, when it last ran, and Try it and Save.
   activity logged (its kinds as chips, Mail in, Mail out, Call, Meeting, Note, none being any;
   the words it says as chips typed in, whole words in any case; and `At least` so many `in
   days` on the account), on a case has a promise warn or break (which promise, and It breaks or
-  It warns), and is run by hand. Under them, `Runs for a record` (Each time, Once, Once a day,
+  It warns), is assigned, linked or unlinked, comes on a timetable (each hour, day, week or month, or a
+  cron line), has its address called, and is run by hand, asking for what the flow needs first. Under them, `Runs for a record` (Each time, Once, Once a day,
   Once a week) and `Run by hand by` (Admins, always, then a chip for each other role); the When
   sentence ends `once a week per record` when it is not each time. A condition
   that only asks whether a picklist or a stage holds a value, on a flow that starts at every
@@ -1538,7 +1561,7 @@ in the last day`, how many wait, when it last ran, and Try it and Save.
 - **Try it on** a record of the Admin's choice: under each step, what it would do (`Would give
   it to Sam Idowu, whose turn it was`), a step passed over in grey, one that would fail in
   red; under If, that nothing would run. Nothing is written, sent or asked.
-- **Runs** stand beside the steps: the record, when, the run's dots, and how it ended in words
+- **Runs** are in the log: the record, when, the run's dots, and how it ended in words
   (Done; Failed; Stopped; the hourglass and the time left; the Ask glyph and `An answer`).
   Opened, a run says first why it started (`Mail came in, saying “cancel”.`, `Run by hand by Sam
   Idowu`, `The first reply’s promise broke.`, `Amount changed, by Ana Ortiz.`) and after its

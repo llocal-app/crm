@@ -2,7 +2,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { Component, ViewEncapsulation, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { Api, Field, Filter, Rec, Share, Standing, refusal } from '../api';
-import { Asks } from '../gadgets/asks';
+import { Asks, asked, starts } from '../gadgets/asks';
 import { Mini } from '../plots/mini';
 import { ShareButton, Star } from '../share/share';
 import { Shares } from '../share/shares';
@@ -31,13 +31,14 @@ const kinds = (): [ChartKind, string, Meaning][] => [
 
 const fits = (k: ChartKind, a: Answer | undefined): boolean => {
   if (a?.kind) return k === 'table' || k === a.chart;
-  const first = a?.levels[0], dated = first?.kind === 'date' && first.by !== 'age', two = (a?.values.length === 2 && a.values[0].kind === a.values[1].kind && !a.columns) || (a?.columns?.length === 2 && (a.values.length ?? 0) < 2);
+  const first = a?.levels[0], figures = a?.values ?? [], dated = first?.kind === 'date' && first.by !== 'age';
+  const two = a?.columns ? a.columns.length === 2 && figures.length < 2 : figures.length === 2 && figures[0].kind === figures[1].kind;
   switch (k) {
     case 'pairs': return !!first && two && a!.rows.length < 40;
     case 'bands': return dated && !!a?.columns && (a?.rows.length ?? 0) > 2;
     case 'heat': return !!a?.columns && !!first;
     case 'calendar': return dated && first?.by === 'day';
-    case 'road': return !!first && ['date', 'datetime'].includes(a?.values[0]?.kind ?? '');
+    case 'road': return !!first && ['date', 'datetime'].includes(figures[0]?.kind);
     case 'burn': case 'dots': return false;
   }
   return true;
@@ -495,19 +496,12 @@ export class ReportPage {
   protected readonly parts = parts;
   protected readonly bold = bold;
   protected readonly computed = computed(() => this.reports.kinds().find(k => k.name === this.def()?.kind));
-  private readonly starts = computed(() => Object.fromEntries((this.computed()?.inputs ?? []).flatMap(f => { const v = f.values?.find(x => x.is_default); return v ? [[f.name, v.value]] : []; })));
-  protected readonly told = computed<Rec>(() => ({ ...this.starts(), ...this.def()?.inputs, during: this.def()?.during ?? this.computed()?.during }));
-  protected readonly asks = computed<Field[]>(() => {
-    const k = this.computed();
-    if (!k?.during) return k?.inputs ?? [];
-    const spans = ['this_month', 'last_30_days', 'last_90_days', 'this_quarter', 'last_quarter', 'this_year', 'last_year'].map(x => ({ value: x, label: spanSaid(this.api, x), is_active: true }));
-    return [...k.inputs, { id: 0, name: 'during', label: t('report.during', 'Over'), type: 'picklist', is_required: true, values: spans }];
-  });
+  protected readonly told = computed<Rec>(() => ({ ...this.def()?.inputs, during: this.def()?.during ?? this.computed()?.during }));
+  protected readonly asks = computed(() => asked(this.api, this.computed()?.inputs ?? [], this.computed()?.during));
   protected tell({ during, ...inputs }: Rec) { this.change({ inputs, during }); }
   protected start(k: Kind) {
     this.editing.set(true);
-    this.def.set({ object: k.object, kind: k.name, inputs: {} });
-    this.def.update(d => ({ ...d!, inputs: this.starts() }));
+    this.def.set({ object: k.object, kind: k.name, inputs: starts(k.inputs) });
   }
   protected readonly drawnWhole = computed(() => plotted.some(p => p === this.kind()));
   protected severalOf(a: Answer) { return [...a.levels, a.across].find(l => l?.several)?.label; }

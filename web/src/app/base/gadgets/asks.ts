@@ -1,9 +1,17 @@
 import { Component, computed, effect, inject, input, model, signal, untracked } from '@angular/core';
 import { Api, Field, Rec } from '../api';
 import { InputOf } from '../form/input';
+import { t } from '../i18n';
+import { spanSaid } from '../list/filters';
 import { Req } from '../marks/marks';
 
 let many = 0;
+
+const spans = ['this_month', 'last_30_days', 'last_90_days', 'this_quarter', 'last_quarter', 'this_year', 'last_year'];
+
+export const starts = (inputs: Field[]): Rec => Object.fromEntries(inputs.flatMap(f => { const v = f.values?.find(x => x.is_default) ?? (f.is_required && f.values?.length === 1 ? f.values[0] : undefined); return v ? [[f.name, v.value]] : []; }));
+export const asked = (api: Api, inputs: Field[], during?: string): Field[] =>
+  during ? [...inputs, { id: 0, name: 'during', label: t('report.during', 'Over'), type: 'picklist', is_required: true, values: spans.map(x => ({ value: x, label: spanSaid(api, x), is_active: true })) }] : inputs;
 
 @Component({
   selector: 'app-asks',

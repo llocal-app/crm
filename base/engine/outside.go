@@ -2,6 +2,7 @@ package engine
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/aes"
 	"crypto/cipher"
@@ -125,8 +126,8 @@ func (e *Engine) Webhooks(ctx context.Context, v *Viewer) ([]Webhook, error) {
 	out := []Webhook{}
 	err := Each(ctx, e.db, `SELECT h.id, h.name, h.url, h.is_active, h.created_at, coalesce(h.failing_since, ''), coalesce(h.paused_at, ''),
 		(SELECT count(*) FROM delivery WHERE webhook_id = h.id AND state IN ('waiting', 'held')),
-		(SELECT json_group_array(o.name) FROM (SELECT DISTINCT o.name FROM flow f JOIN flow_version v ON v.id = f.version_id JOIN _object o ON o.id = f.object_id, json_each(v.steps) s
-			WHERE f.is_active = 1 AND v.trigger_kind = 'any_change' AND s.value->>'do' = 'call' AND s.value->>'webhook' = h.id ORDER BY o.name) o)
+		(SELECT json_group_array(o.name) FROM (SELECT DISTINCT o.name FROM flow f JOIN flow_version v ON v.id = f.version_id JOIN _object o ON o.id = f.object_id, json_tree(v.steps) s
+			WHERE f.is_active = 1 AND v.trigger_kind = 'any_change' AND s.key = 'webhook' AND s.atom = h.id ORDER BY o.name) o)
 		FROM webhook h WHERE h.kind = 'call' ORDER BY h.name COLLATE NOCASE`, nil, func(rows *sql.Rows) error {
 		var h Webhook
 		var sends string
@@ -142,14 +143,13 @@ func (e *Engine) Webhooks(ctx context.Context, v *Viewer) ([]Webhook, error) {
 		}
 		h := &out[i]
 		err = e.db.QueryRowContext(ctx, `SELECT count(DISTINCT f.id) FROM flow f JOIN flow_version v ON v.flow_id = f.id
-			AND (v.id = f.version_id OR v.number = (SELECT max(number) FROM flow_version WHERE flow_id = f.id)), json_each(v.steps) s
-			WHERE s.value->>'do' = 'call' AND s.value->>'webhook' = ?`, h.ID).Scan(&h.UsedBy)
+			AND (v.id = f.version_id OR v.number = (SELECT max(number) FROM flow_version WHERE flow_id = f.id)), json_tree(v.steps) s
+			WHERE s.key = 'webhook' AND s.atom = ?`, h.ID).Scan(&h.UsedBy)
 		if err != nil {
 			break
 		}
-		err = Ignore(e.db.QueryRowContext(ctx, `SELECT d.value->>'at', coalesce(d.value->>'error', '') FROM flow_run r JOIN flow_version v ON v.id = r.flow_version_id,
-			json_each(r.steps_done) d, json_each(v.steps) s WHERE s.key = d.value->>'step' AND s.value->>'do' = 'call' AND s.value->>'webhook' = ?
-			ORDER BY d.value->>'at' DESC LIMIT 1`, h.ID).Scan(&h.CalledAt, &h.CallError), sql.ErrNoRows)
+		err = Ignore(e.db.QueryRowContext(ctx, `SELECT coalesce(tried_at, created_at), error FROM delivery WHERE webhook_id = ? ORDER BY 1 DESC, id DESC LIMIT 1`, h.ID).
+			Scan(&h.CalledAt, &h.CallError), sql.ErrNoRows)
 	}
 	return out, err
 }
@@ -200,6 +200,7 @@ func (e *Engine) RemoveWebhook(ctx context.Context, v *Viewer, id int64) error {
 }
 
 type attempt struct {
+	answer *answered
 	name   string
 	said   string
 	status int
@@ -208,7 +209,7 @@ type attempt struct {
 	after  time.Duration
 }
 
-func (e *Engine) try(ctx context.Context, hook int64, body []byte, delivery string) (attempt, error) {
+func (e *Engine) try(ctx context.Context, hook int64, ask asking, delivery string) (attempt, error) {
 	var t attempt
 	var sealed []byte
 	var on bool
@@ -228,8 +229,13 @@ func (e *Engine) try(ctx context.Context, hook int64, body []byte, delivery stri
 	}
 	stamp := fmt.Sprint(e.Now().Unix())
 	mac := hmac.New(sha256.New, []byte(to.Key))
-	mac.Write([]byte(stamp + "." + string(body)))
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, to.URL, bytes.NewReader(body))
+	mac.Write([]byte(stamp + "." + string(ask.body)))
+	at, within := reaching(to.URL, ask.Path)
+	if !within {
+		t.said = i18n.T("call.beyond", "{path} leaves {name}’s own address.", "path", ask.Path, "name", t.name).String()
+		return t, nil
+	}
+	req, err := http.NewRequestWithContext(ctx, cmp.Or(ask.Method, http.MethodPost), at, bytes.NewReader(ask.body))
 	if err != nil {
 		return t, err
 	}
@@ -249,9 +255,14 @@ func (e *Engine) try(ctx context.Context, hook int64, body []byte, delivery stri
 		t.said, t.again = i18n.T("call.unreached", "{name} could not be reached, or did not answer within 10 seconds.", "name", t.name).String(), true
 		return t, nil
 	}
-	io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
+	answer, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
 	resp.Body.Close()
 	t.status = resp.StatusCode
+	t.answer = &answered{Status: t.status, Body: string(answer)}
+	var read any
+	if json.Unmarshal(answer, &read) == nil {
+		t.answer.Body = read
+	}
 	switch {
 	case resp.StatusCode >= 200 && resp.StatusCode <= 299:
 		t.ok, t.said = true, fmt.Sprintf("Called %s: it answered %d", t.name, resp.StatusCode)
@@ -261,6 +272,22 @@ func (e *Engine) try(ctx context.Context, hook int64, body []byte, delivery stri
 		t.after = retryAfter(resp.Header.Get("Retry-After"), e.Now())
 	}
 	return t, nil
+}
+
+func reaching(address, path string) (string, bool) {
+	if path == "" {
+		return address, true
+	}
+	base, err := url.Parse(address)
+	if err != nil || !strings.Contains("/?&", path[:1]) {
+		return "", false
+	}
+	at, err := url.Parse(address + path)
+	if err != nil {
+		return "", false
+	}
+	clean := func(u *url.URL) string { return strings.TrimSuffix(u.JoinPath().Path, "/") }
+	return at.String(), at.Scheme == base.Scheme && at.Host == base.Host && at.User.String() == base.User.String() && strings.HasPrefix(clean(at), clean(base))
 }
 
 func retryAfter(said string, now time.Time) time.Duration {

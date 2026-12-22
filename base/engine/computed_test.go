@@ -13,7 +13,7 @@ import (
 
 var stillOpen = ReportKind{
 	Name: "still_open", Title: i18n.T("yard.still_open", "Still open"), Object: "chore", Chart: "burn", During: "last_90_days", Reads: "state",
-	Inputs: []Input{
+	Inputs: []Question{
 		{Name: "boat", Label: i18n.T("yard.boat", "Boat"), Type: "lookup", Lookup: "boat"},
 		{Name: "from", Label: i18n.T("yard.from", "From"), Type: "date", Required: true},
 	},
@@ -150,5 +150,30 @@ func TestReportsAnAppComputesAndGroupsOfSeveral(t *testing.T) {
 		if got := strings.Join(said, ", "); got != want {
 			t.Errorf("the stream for %s:\n%s\nnot\n%s", y.readers[i].Name, got, want)
 		}
+	}
+
+	y.Scope("chore", func(s *Select, rec string, _ Act) string {
+		return fmt.Sprintf("EXISTS (SELECT 1 FROM chore x WHERE x.id = %s.id AND x.lead = %d)", rec, s.Viewer().ID)
+	})
+	y.Scope("boat", func(*Select, string, Act) string { return "0" })
+	for _, x := range []struct {
+		def  Report
+		want string
+	}{
+		{Report{Kind: "still_open", Inputs: from}, "01 1, 02 0, 03 1, 04 1, 05 1 all 2"},
+		{Report{Object: "chore", Rows: []By{{Field: "beside"}}}, " 2 all 2"},
+	} {
+		if got := asked(x.def, 1); got != x.want {
+			t.Errorf("in an app's own scope, %+v: %s; want %s", x.def, got, x.want)
+		}
+	}
+	got, err := y.RunGadget(y.ctx, y.readers[1], "stream", nil, "en")
+	for _, h := range got.([]Happening) {
+		if h.Name != "Hull" && h.Name != "Sand" {
+			t.Errorf("the stream in an app's own scope tells of %s", h.Name)
+		}
+	}
+	if err != nil || len(got.([]Happening)) == 0 {
+		t.Errorf("the stream in an app's own scope: %v, %v", got, err)
 	}
 }

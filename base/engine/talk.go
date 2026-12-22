@@ -127,7 +127,7 @@ func (e *Engine) Mentioned(ctx context.Context, ids []int64) (map[int64]*Viewer,
 func (w *Work) Note(n Note, how Manner, mentioned map[int64]*Viewer) (int64, error) {
 	n.Subject, n.Body = strings.TrimSpace(n.Subject), strings.TrimSpace(n.Body)
 	switch {
-	case w.V == nil || w.V.ID == 0:
+	case w.V == nil || w.V.ID == 0 && w.Ctx.Value(running{}) == nil:
 		return 0, Refusing(403, i18n.T("talk.signed_in", "Only someone signed in writes on a record."))
 	case len(n.Records) == 0 || len(n.Records) > 20:
 		return 0, Refusing(400, i18n.T("talk.records", "Put it on 1 to 20 records."))
@@ -211,6 +211,9 @@ func (w *Work) Note(n Note, how Manner, mentioned map[int64]*Viewer) (int64, err
 	if err := w.Exec(fmt.Sprintf(`UPDATE record SET last_activity_at = ? WHERE id IN (%s) AND (last_activity_at IS NULL OR last_activity_at < ?)`, Ints(linked)), at, at); err != nil {
 		return 0, err
 	}
+	if err := w.scoped("item", item, ToMake, i18n.T("talk.cant_write", "You can't comment here.")); err != nil {
+		return 0, err
+	}
 	once := fmt.Sprint("item:", item)
 	for _, id := range n.Mentions {
 		if err := w.Exec(`INSERT INTO item_mention (item_id, user_id) VALUES (?, ?) ON CONFLICT DO NOTHING`, item, id); err != nil {
@@ -269,7 +272,7 @@ func (w *Work) Mentionable(id int64, them *Viewer, records []int64, placed map[i
 
 func (e *Engine) ChangeActivity(ctx context.Context, v *Viewer, id int64, subject, body *string) error {
 	return e.Write(ctx, v, func(w *Work) error {
-		kind, conversation, err := w.authored(id, true)
+		kind, conversation, err := w.authored(id, ToChange)
 		if err != nil {
 			return err
 		}
@@ -306,7 +309,7 @@ func (e *Engine) ChangeActivity(ctx context.Context, v *Viewer, id int64, subjec
 
 func (e *Engine) DeleteActivity(ctx context.Context, v *Viewer, id int64) error {
 	return e.Write(ctx, v, func(w *Work) error {
-		_, conversation, err := w.authored(id, true)
+		_, conversation, err := w.authored(id, ToDelete)
 		if err != nil {
 			return err
 		}
@@ -340,7 +343,7 @@ func (e *Engine) DeleteActivity(ctx context.Context, v *Viewer, id int64) error 
 	})
 }
 
-func (w *Work) authored(id int64, admin bool) (string, int64, error) {
+func (w *Work) authored(id int64, act Act) (string, int64, error) {
 	var kind string
 	var conversation int64
 	var by any
@@ -353,7 +356,10 @@ func (w *Work) authored(id int64, admin bool) (string, int64, error) {
 		return "", 0, Refusing(404, i18n.T("talk.none", "There's no such activity, or it isn't yours to see."))
 	case err != nil:
 		return "", 0, err
-	case by == nil || by != w.Me() && !(admin && w.V.Admin):
+	case w.e.scoped["item"] != nil:
+		err := w.scoped("item", id, act, i18n.T("talk.cant_touch", "You can't change or remove this comment."))
+		return kind, conversation, err
+	case by == nil || by != w.Me() && !w.V.Admin:
 		return "", 0, Refusing(403, i18n.T("talk.not_yours", "Only whoever wrote it changes or removes it."))
 	}
 	return kind, conversation, nil

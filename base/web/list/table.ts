@@ -1,4 +1,4 @@
-import { NgComponentOutlet } from '@angular/common';
+import { NgComponentOutlet, NgTemplateOutlet } from '@angular/common';
 import { Component, DestroyRef, ElementRef, afterNextRender, computed, effect, inject, input, model, output, signal, ViewEncapsulation } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { Api, Field, Obj, Rec, Totals, refusal } from '../api';
@@ -60,8 +60,9 @@ const right = (kind: string) => kind === 'currency' || kind === 'number' || kind
 .sheet.wide .dt thead th:not(:first-child,.c-check+*){scroll-snap-align:start}
 .sheet.wide.rest{-webkit-mask:linear-gradient(90deg,#000 calc(100% - 48px),#0000);mask:linear-gradient(90deg,#000 calc(100% - 48px),#0000)}
 [dir=rtl] .sheet.wide.rest{-webkit-mask:linear-gradient(270deg,#000 calc(100% - 48px),#0000);mask:linear-gradient(270deg,#000 calc(100% - 48px),#0000)}`,
-  imports: [Count, Glyph, InputOf, Make, NgComponentOutlet, Pop, RouterLink, StageMark, Status, TaskMark, ValueOf],
+  imports: [Count, Glyph, InputOf, Make, NgComponentOutlet, NgTemplateOutlet, Pop, RouterLink, StageMark, Status, TaskMark, ValueOf],
   template: `
+    <ng-template #head let-b><button type="button" class="grp-b" [attr.aria-expanded]="b.open" (click)="fold.emit(b)"><app-i [m]="b.open ? 'opens' : 'go'" [s]="14" [b]="true" />@if (b.value != null) {<app-value [object]="o.name" [field]="by()!" [rec]="valued(b)" [plain]="true" [long]="true" />} @else {<span class="meta">{{ t('list.no_value', 'No {field, lower}', { field: by()!.label }) }}</span>}</button><app-count [n]="b.count" /></ng-template>
     @let o = object();
     <div class="sheet hide-phone" [class.wide]="wide()" [class.rest]="rest()" [class.along]="along()" (scroll)="fits($any($event.target))">
       <table class="dt" [class.arr]="arranging()" [attr.aria-label]="o.plural_label">
@@ -86,11 +87,10 @@ const right = (kind: string) => kind === 'currency' || kind === 'number' || kind
           </tr>
         </thead>
         <tbody (keydown)="walk($event)">
-          @for (x of laid(); track x.key) {
+          @for (x of lines(); track x.key) {
             @if (x.bunch; as b) {
               <tr class="grp"><td [attr.colspan]="wideAs()"><span class="grp-l">
-                <button type="button" class="grp-b" [attr.aria-expanded]="b.open" (click)="fold.emit(b)"><app-i [m]="b.open ? 'opens' : 'go'" [s]="14" [b]="true" />@if (b.value != null) {<app-value [object]="o.name" [field]="by()!" [rec]="valued(b)" [plain]="true" [long]="true" />} @else {<span class="meta">{{ t('list.no_value', 'No {field, lower}', { field: by()!.label }) }}</span>}</button>
-                <app-count [n]="b.count" />@if (sum().amount; as f) {@if (b.sums?.[f.name] != null) {<span class="meta">{{ api.money(b.sums![f.name]!) }}</span>}}
+                <ng-container *ngTemplateOutlet="head; context: { $implicit: b }" />@if (sum().amount; as f) {@if (b.sums?.[f.name] != null) {<span class="meta">{{ api.money(b.sums![f.name]!) }}</span>}}
                 @if (makes()) {<app-make [object]="o.name" [preset]="preset(b)" [small]="true" (made)="made.emit($event)" />}
               </span></td></tr>
             } @else if (x.more; as b) {
@@ -142,8 +142,8 @@ const right = (kind: string) => kind === 'currency' || kind === 'number' || kind
       @if (makes() && !by() && !going()) {<app-make [object]="o.name" (made)="made.emit($event)" />}
     </div>
     <ul class="plist only-phone" [attr.aria-label]="o.plural_label">
-      @for (x of laid(); track x.key) {
-        @if (x.bunch; as b) {<li class="grp"><button type="button" class="grp-b" [attr.aria-expanded]="b.open" (click)="fold.emit(b)"><app-i [m]="b.open ? 'opens' : 'go'" [s]="14" [b]="true" />@if (b.value != null) {<app-value [object]="o.name" [field]="by()!" [rec]="valued(b)" [plain]="true" [long]="true" />} @else {<span class="meta">{{ t('list.no_value', 'No {field, lower}', { field: by()!.label }) }}</span>}</button><app-count [n]="b.count" /></li>}
+      @for (x of lines(); track x.key) {
+        @if (x.bunch; as b) {<li class="grp"><ng-container *ngTemplateOutlet="head; context: { $implicit: b }" /></li>}
         @else if (x.more; as b) {<li class="grp-m"><button type="button" class="ch-more" (click)="further.emit(b)">{{ t('chart.more', '{n, number} more', { n: b.count - b.ids.length }) }}<app-i m="opens" [s]="14" [b]="true" /></button></li>}
         @else if (x.row; as r) {
         <li [style.--deep]="x.depth || null" [class.sel]="selected().has(r['id'])" [class.live]="live().has(r['id'])" [attr.data-row]="r['id']">
@@ -194,7 +194,7 @@ export class Table {
   readonly picks = input(true);
   readonly arranging = input(false);
   readonly more = input<Field[]>([]);
-  readonly lines = input<Line[]>();
+  readonly lines = input.required<Line[]>();
   readonly by = input<Field>();
   readonly nested = input<Field>();
   readonly opened = input(new Set<number>());
@@ -208,7 +208,6 @@ export class Table {
   readonly order = output<string[]>();
   readonly sortBy = output<string>();
   readonly patched = output<Rec>();
-  protected readonly laid = computed<Line[]>(() => this.lines() ?? this.rows().map(row => ({ key: String(row['id']), row })));
   protected wideAs() { return this.columns().length + (this.picks() ? 1 : 0) + (this.own() ? 1 : 0) + (this.arranging() ? 1 : 0); }
   protected valued(b: Bunch): Rec { const f = this.by()!.name; return { [f]: b.value, [f + '.name']: b.label }; }
   protected preset(b: Bunch): Rec { return b.value == null ? {} : this.valued(b); }
