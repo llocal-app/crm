@@ -451,7 +451,7 @@ func (e *Engine) ruleSkills(ctx context.Context, tx *sql.Tx, c *base.Catalog, ch
 			return err
 		}
 	}
-	if ch.Viewer != nil && ch.Viewer.Through == "import" {
+	if ch.Viewer.Does("import") {
 		return nil // a case a move brings across keeps what its own system said, and its history no line of ours
 	}
 	rules, err := e.routingRules(ctx, tx, c)

@@ -145,6 +145,6 @@ func (e *Engine) Submitted(ctx context.Context, form, record int64) error {
 		if err := w.Tx.QueryRowContext(w.Ctx, `SELECT object_id FROM record WHERE id = ?`, record).Scan(&object); err != nil {
 			return err
 		}
-		return w.StartFlows("form", w.C.ByID[object], record, "", map[string]any{"form": form}, func(own any) bool { return own.(*FormStart).Form == form })
+		return w.StartFlows("form", w.C.ByID[object], record, "", map[string]any{"form": form}, nil, func(own any) bool { return own.(*FormStart).Form == form })
 	})
 }

@@ -13,6 +13,7 @@ import (
 	"maps"
 	"math/big"
 	"path"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -135,6 +136,7 @@ type staged struct {
 	changed    string
 	mine       bool
 	wants      map[string]any
+	lacks      []string
 	waitingFor []string
 	people     map[*Field]int64
 }
@@ -355,7 +357,7 @@ func (e *Engine) loadJob(ctx context.Context, j *Job) error {
 	switch j.Progress["phase"] {
 	case spreadPhase:
 		if j.Progress["after"] == 0 {
-			if _, err := l.stage.ExecContext(ctx, `UPDATE import_row SET state = 'staged', note = '', record_id = NULL, is_waiting = 0, empty_lookups = 0, changed = '', wants = '', turn = 0 WHERE content <> ''`); err != nil {
+			if _, err := l.stage.ExecContext(ctx, `UPDATE import_row SET state = 'staged', note = '', record_id = NULL, is_waiting = 0, empty_lookups = 0, changed = '', wants = '', lacks = '[]', turn = 0 WHERE content <> ''`); err != nil {
 				return err
 			}
 		}
@@ -551,14 +553,16 @@ func (l *loader) rows(ctx context.Context, object string, after int64, waiting b
 }
 
 func (l *loader) rowsWhere(ctx context.Context, object string, after int64, where string, most int) ([]staged, error) {
-	query := `SELECT id, source_id, content, record_id, state, note, turn, coalesce(seat, id), is_waiting, empty_lookups, changed FROM import_row WHERE source_object = ? AND (turn, id) > (?, ?) AND ` + where + ` ORDER BY turn, id LIMIT ?`
+	query := `SELECT id, source_id, content, record_id, state, note, turn, coalesce(seat, id), is_waiting, empty_lookups, changed, lacks FROM import_row WHERE source_object = ? AND (turn, id) > (?, ?) AND ` + where + ` ORDER BY turn, id LIMIT ?`
 	var out []staged
 	err := Each(ctx, l.stage, query, []any{object, after >> 40, after & (1<<40 - 1), most}, func(rows *sql.Rows) error {
 		s := staged{object: object}
 		var record sql.NullInt64
-		if err := rows.Scan(&s.id, &s.source, &s.content, &record, &s.state, &s.note, &s.turn, &s.seat, &s.waiting, &s.empty, &s.changed); err != nil {
+		var lacks string
+		if err := rows.Scan(&s.id, &s.source, &s.content, &record, &s.state, &s.note, &s.turn, &s.seat, &s.waiting, &s.empty, &s.changed, &lacks); err != nil {
 			return err
 		}
+		json.Unmarshal([]byte(lacks), &s.lacks)
 		s.record = record.Int64
 		if err := Unstage(s.content, &s.line); err != nil {
 			return err
@@ -583,13 +587,14 @@ func (l *loader) keep(ctx context.Context, rows []staged) error {
 		if l.dry && (s.state == "made" || s.mine) {
 			record = nil
 		}
+		lacks, _ := json.Marshal(append([]string{}, s.lacks...))
 		wants := ""
 		if s.state == "refused" && len(s.wants) > 0 {
 			raw, _ := json.Marshal(s.wants)
 			wants = string(raw)
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE import_row SET state = ?, note = ?, record_id = ?, is_waiting = ?, empty_lookups = ?, changed = ?, wants = ? WHERE id = ?`,
-			s.state, s.note, record, s.waiting, s.empty, s.changed, wants, s.id); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE import_row SET state = ?, note = ?, record_id = ?, is_waiting = ?, empty_lookups = ?, changed = ?, wants = ?, lacks = ? WHERE id = ?`,
+			s.state, s.note, record, s.waiting, s.empty, s.changed, wants, string(lacks), s.id); err != nil {
 			return err
 		}
 	}
@@ -607,6 +612,12 @@ func (l *loader) first(ctx context.Context, om *ObjectMap, rows []staged, until 
 				return err
 			}
 			s.done = true
+			if l.dry && s.state == "refused" {
+				// What hangs on it, in this very slice, must not find it still to come.
+				if _, err := l.stage.ExecContext(ctx, `UPDATE import_row SET state = 'refused' WHERE id = ?`, s.id); err != nil {
+					return err
+				}
+			}
 		}
 		if l.dry {
 			return errDry
@@ -772,7 +783,7 @@ func (l *loader) row(w *Work, om *ObjectMap, s *staged) error {
 	var changed map[string][2]any
 	var loaded any
 	given := slices.Collect(maps.Keys(values))
-	err = w.within(w.Ctx, w.V, func(w *Work) error {
+	write := func(w *Work) error {
 		switch {
 		case record == 0:
 			if _, has := values["owner_id"]; !has && o.Kind == "record" {
@@ -880,9 +891,15 @@ func (l *loader) row(w *Work, om *ObjectMap, s *staged) error {
 		return w.Exec(`INSERT INTO external_ref (ref, record_id, import_run_id, content_hash, seen_at, loaded) VALUES (?, ?, ?, ?, ?, ?)
 			ON CONFLICT (ref) DO UPDATE SET record_id = excluded.record_id, content_hash = excluded.content_hash, seen_at = excluded.seen_at,
 			loaded = coalesce(excluded.loaded, loaded)`, key, record, run, sum, w.Now, loaded)
-	})
+	}
+	at, was := record, state
+	err = w.within(w.Ctx, w.V, write)
 	var refusal *Error
-	if errors.As(err, &refusal) {
+	if errors.As(err, &refusal) && landing.Loose && s.loosened(o, values, refusal) {
+		record, state, changed = at, was, nil
+		err = w.within(w.Ctx, w.V, write)
+	}
+	if refusal = nil; errors.As(err, &refusal) {
 		for _, f := range refusal.Fields {
 			if !l.dry || !slices.Contains(s.waitingFor, f.Field) {
 				s.want(f.Field, rawOf(om, s, f.Field))
@@ -894,11 +911,11 @@ func (l *loader) row(w *Work, om *ObjectMap, s *staged) error {
 				l.tried(w.Ctx, om, s)
 				return nil
 			} else {
-				s.state, s.note = "refused", kept
+				s.state, s.note = "refused", strings.Join(append(s.lacks, kept), " ")
 				return nil
 			}
 		}
-		s.state, s.note = "refused", strings.ReplaceAll(refusal.Error(), "\n", " ")
+		s.state, s.note = "refused", strings.Join(append(s.lacks, strings.ReplaceAll(refusal.Error(), "\n", " ")), " ")
 		return nil
 	} else if err != nil {
 		return err
@@ -1145,6 +1162,13 @@ func (l *loader) values(ctx context.Context, q Queryer, om *ObjectMap, s *staged
 	var problems []string
 	so := SourceObject(&l.r.Manifest, om.Source)
 	s.waitingFor, s.waiting, s.empty, s.wants, s.people = nil, false, 0, nil, map[*Field]int64{}
+	loose := l.e.landings[om.To].Loose
+	if !strict {
+		s.lacks = nil
+		for _, said := range texts(s.line.Fields[unreadCells]) {
+			s.lacks = append(s.lacks, said)
+		}
+	}
 	set, _ := s.line.Fields[putRight].(map[string]any)
 	for _, fm := range om.Fields {
 		f := target(l.c, om.To, fm.To)
@@ -1193,9 +1217,11 @@ func (l *loader) values(ctx context.Context, q Queryer, om *ObjectMap, s *staged
 			case coming:
 				s.waiting, s.waitingFor = true, append(s.waitingFor, f.Name)
 			case slices.Contains(l.e.landings[om.To].Must, f.Name):
-				problems = append(problems, fmt.Sprint(i18n.T("import.must", "Its {field, lower}, {name}, isn't here, and without it more people would see it.", "field", f.Label, "name", text)))
+				problems = append(problems, fmt.Sprint(i18n.T("import.must", "{field}: {name} isn't here, and without it more people would see it.", "field", f.Label, "name", text)))
 			default:
-				s.empty++
+				if s.empty++; loose {
+					s.lack(f.Label, l.called(ctx, sf.Lookup, text))
+				}
 			}
 			continue
 		}
@@ -1221,6 +1247,10 @@ func (l *loader) values(ctx context.Context, q Queryer, om *ObjectMap, s *staged
 			raw = l.prose(ctx, q, text, false)
 		}
 		v, err := l.c.shape(f, &fm, raw)
+		if err != nil && loose && !f.Required && f.Type != "stage" {
+			s.lacks = append(s.lacks, err.Error())
+			continue
+		}
 		if err != nil {
 			problems = append(problems, err.Error())
 			s.want(f.Name, TextOf(raw))
@@ -1277,6 +1307,27 @@ func (l *loader) here(f *Field, fm *FieldMap, text string) bool {
 	return true
 }
 
+// loosened takes out of a row's values those the write refused, where the record can be without them.
+func (s *staged) loosened(o *Object, values map[string]any, refusal *Error) bool {
+	for _, r := range refusal.Fields {
+		f := o.byName[r.Field]
+		if _, given := values[r.Field]; !given || f == nil || f.Required || f.ReadOnly || f.Type == "stage" || f.Target != nil || f.Of != nil {
+			return false
+		}
+	}
+	for _, r := range refusal.Fields {
+		delete(values, r.Field)
+		s.lacks = append(s.lacks, r.Text)
+	}
+	return len(refusal.Fields) > 0
+}
+
+const unreadCells = "_unread"
+
+func (s *staged) lack(field, value string) {
+	s.lacks = append(s.lacks, i18n.T("import.lack", "{field}: {name} isn't here.", "field", field, "name", value).String())
+}
+
 func (s *staged) want(field, value string) {
 	if s.wants == nil {
 		s.wants = map[string]any{}
@@ -1315,6 +1366,12 @@ func (l *loader) askedAt(o *Object, values map[string]any, field string) bool {
 	return false
 }
 
+// called is what a row goes by, where its file has several ids for it.
+func (l *loader) called(ctx context.Context, object, id string) string {
+	l.stage.QueryRowContext(ctx, `SELECT source_id FROM import_also WHERE source_object = ? AND also = ?`, object, id).Scan(&id)
+	return id
+}
+
 func (l *loader) point(ctx context.Context, q Queryer, sf bundle.Field, f *Field, text string, strict bool) (int64, bool, error) {
 	object, id := sf.Lookup, text
 	if before, after, ok := strings.Cut(text, ":"); ok && l.maps[before] != nil {
@@ -1333,8 +1390,7 @@ func (l *loader) point(ctx context.Context, q Queryer, sf bundle.Field, f *Field
 			record, err = l.written(ctx, q, f, om, id)
 			return record, false, err
 		}
-		var known string
-		if l.stage.QueryRowContext(ctx, `SELECT source_id FROM import_also WHERE source_object = ? AND also = ?`, object, id).Scan(&known) == nil && known != id {
+		if known := l.called(ctx, object, id); known != id {
 			return l.point(ctx, q, bundle.Field{Lookup: object}, f, known, strict)
 		}
 		var state string
@@ -1706,6 +1762,13 @@ func (l *loader) item(w *Work, om *ObjectMap, s *staged, key string) error {
 		s.state, s.note = "refused", "It was on nothing that came across."
 		return nil
 	}
+	audience, refused, err := l.keptTo(w, TextOf(s.line.Fields["_audience"]))
+	if err != nil {
+		return err
+	} else if refused != "" {
+		s.state, s.note = "refused", refused
+		return nil
+	}
 	if l.dry {
 		s.state = "made"
 		return nil
@@ -1735,13 +1798,6 @@ func (l *loader) item(w *Work, om *ObjectMap, s *staged, key string) error {
 	author, waits, err := l.who(w.Ctx, w.Tx, cmp.Or(s.line.CreatedBy, s.line.Owner))
 	if err != nil {
 		return err
-	}
-	audience, ok, err := l.keptTo(w, TextOf(s.line.Fields["_audience"]))
-	if err != nil {
-		return err
-	} else if !ok {
-		s.state, s.note = "refused", fmt.Sprintf("It was kept to %s, and nobody here is that.", TextOf(s.line.Fields["_audience"]))
-		return nil
 	}
 	err = w.within(w.Ctx, w.V, func(w *Work) error {
 		a := &Brought{Kind: Str(values["kind"]), At: at, Values: values, On: on}
@@ -2091,7 +2147,7 @@ func (c *Catalog) shape(f *Field, fm *FieldMap, raw any) (any, error) {
 		}
 		return n, nil
 	case "number", "percent":
-		x, err := strconv.ParseFloat(strings.NewReplacer(",", "", "%", "", " ", "").Replace(text), 64)
+		x, err := strconv.ParseFloat(strings.TrimSuffix(plainNumber(text), "%"), 64)
 		if err != nil {
 			return nil, bad("a number")
 		}
@@ -2111,7 +2167,11 @@ func (c *Catalog) shape(f *Field, fm *FieldMap, raw any) (any, error) {
 		}
 		return n, nil
 	case "decimal":
-		return strings.NewReplacer(",", "", " ", "").Replace(text), nil
+		n := plainNumber(text)
+		if _, err := strconv.ParseFloat(n, 64); err != nil {
+			return nil, bad("a number")
+		}
+		return n, nil
 	case "date":
 		if t := Moment(text); t != nil {
 			return t.(string)[:10], nil
@@ -2134,6 +2194,17 @@ func (c *Catalog) shape(f *Field, fm *FieldMap, raw any) (any, error) {
 		return strings.Join(out, ";"), nil
 	}
 	return text, nil
+}
+
+var commaPoint = regexp.MustCompile(`^([-+]?\d+),(\d{1,2})(%?)$`)
+
+// plainNumber is a number without what sets off its thousands. A comma with one or two digits after it is a decimal point.
+func plainNumber(text string) string {
+	text = strings.ReplaceAll(strings.TrimSpace(text), " ", "")
+	if commaPoint.MatchString(text) {
+		return commaPoint.ReplaceAllString(text, "$1.$2$3")
+	}
+	return strings.ReplaceAll(text, ",", "")
 }
 
 func Cut(s string, n int) string {

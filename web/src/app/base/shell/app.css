@@ -50,10 +50,6 @@
 .cst-t.bad,.state[role=alert] .lg{background:var(--bad-wash);color:var(--bad)}
 .cst-t.watch{background:var(--warn-wash);color:var(--warn)}
 .offline{display:flex;align-items:center;justify-content:center;gap:8px;padding:8px var(--gutter);background:var(--bad-wash);color:var(--bad);font-weight:var(--weight-medium)}
-.sample-in{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 12px;padding:6px var(--gutter);background:var(--accent-wash);color:var(--accent-ink);text-align:center}
-.sample-in .sample-n{display:inline-flex;align-items:center;gap:6px;font-weight:var(--weight-strong)}
-.sample-in .btn .dots{margin-inline-end:4px}
-@media (max-width:639.98px){.sample-in{justify-content:space-between;text-align:start}.sample-in .meta{order:3;flex-basis:100%}}
 .dots{display:inline-flex;gap:4px}
 .dots i{width:5px;height:5px;border-radius:50%;background:var(--ink-mute);animation:pulse 1s infinite both}
 .dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}

@@ -26,8 +26,11 @@ type Portion struct {
 	Of           map[string][]Filter
 	// Blank leaves out what the records went through, who had them and what was said, to begin again from.
 	Blank bool
-	// Lacks are the fields left out, by object.
-	Lacks map[string][]string
+	// Lacks are the fields left out, by object, and Without the tables of Setup.
+	Lacks   map[string][]string
+	Without []string
+	// Whole takes what is kept from whoever takes it too, as ExportWhole does.
+	Whole bool
 }
 
 type exporter struct {
@@ -37,6 +40,7 @@ type exporter struct {
 	c      *Catalog
 	out    writer
 	part   *Portion
+	whole  bool
 	m      bundle.Manifest
 	chosen []int64
 	wanted map[string]map[int64]bool
@@ -49,23 +53,54 @@ func (e *Engine) Export(ctx context.Context, v *Viewer, w io.Writer, sheets bool
 	if err := OnlyAdmin(v); err != nil {
 		return err
 	}
-	return e.export(ctx, v, w, sheets, nil)
+	return e.export(ctx, v, w, sheets, nil, false)
+}
+
+// ExportWhole is a bundle with what is kept from the Admin who takes it too. The audit trail says they did.
+func (e *Engine) ExportWhole(ctx context.Context, v *Viewer, w io.Writer) error {
+	if err := e.takes(ctx, v, e.Catalog().Company.Name); err != nil {
+		return err
+	}
+	return e.export(ctx, v, w, false, nil, true)
+}
+
+func (e *Engine) takes(ctx context.Context, v *Viewer, what string) error {
+	if err := OnlyAdmin(v); err != nil {
+		return err
+	}
+	return e.Write(ctx, v, func(w *Work) error {
+		return w.Audit("export", "made", what, map[string]any{"with": "what is kept from them"})
+	})
+}
+
+// KeptFrom is how many notes and records an export leaves out, being kept from the Admin who asks.
+func (e *Engine) KeptFrom(ctx context.Context, v *Viewer) (int64, error) {
+	if err := OnlyAdmin(v); err != nil {
+		return 0, err
+	}
+	x := &exporter{e: e, ctx: ctx, v: v, c: e.Catalog()}
+	return x.keptBack()
 }
 
 func (e *Engine) ExportPortion(ctx context.Context, v *Viewer, w io.Writer, p Portion) error {
 	if err := OnlyAdmin(v); err != nil {
 		return err
 	}
-	return e.export(ctx, v, w, false, &p)
+	if p.Whole {
+		if err := e.takes(ctx, v, p.Name); err != nil {
+			return err
+		}
+	}
+	return e.export(ctx, v, w, false, &p, p.Whole)
 }
 
-func (e *Engine) export(ctx context.Context, v *Viewer, w io.Writer, sheets bool, part *Portion) error {
+func (e *Engine) export(ctx context.Context, v *Viewer, w io.Writer, sheets bool, part *Portion, whole bool) error {
 	c := e.Catalog()
 	host := "local"
 	if u, err := url.Parse(e.URL); err == nil && u.Host != "" {
 		host = u.Host
 	}
-	x := &exporter{e: e, ctx: ctx, v: v, c: c, part: part, wanted: map[string]map[int64]bool{}, people: map[int64]bool{}, teams: map[int64]bool{},
+	x := &exporter{e: e, ctx: ctx, v: v, c: c, part: part, whole: whole, wanted: map[string]map[int64]bool{}, people: map[int64]bool{}, teams: map[int64]bool{},
 		m: bundle.Manifest{Source: e.App + ":" + host, Name: cmp.Or(c.Company.Name, strings.ToUpper(e.App)), At: e.Stamp(), Currency: c.Company.Currency}}
 	if part != nil {
 		x.m.Source, x.m.Name = part.Source, part.Name
@@ -130,10 +165,20 @@ func (e *Engine) export(ctx context.Context, v *Viewer, w io.Writer, sheets bool
 	if err := x.known(); err != nil {
 		return err
 	}
+	if !whole && (part == nil || !part.Blank) {
+		left, err := x.keptBack()
+		if err != nil {
+			return err
+		}
+		x.m.KeptBack = left
+	}
 	return x.out.close(x.m)
 }
 
 func (x *exporter) known() error {
+	if x.part != nil && x.part.Blank {
+		return nil
+	}
 	err := Each(x.ctx, x.e.db, `SELECT id, name, email FROM _user ORDER BY id`, nil, func(rows *sql.Rows) error {
 		var u bundle.User
 		var id int64
@@ -282,7 +327,7 @@ func (x *exporter) records(o *Object) error {
 	if f := o.ranked(); f != nil {
 		by = f.Name
 	}
-	q := Query{Object: o.Name, Fields: names, Sort: []string{by}, Limit: 200, Every: true}
+	q := Query{Object: o.Name, Fields: names, Sort: []string{by}, Limit: 200, Every: true, whole: x.whole}
 	var wanted []any
 	next := func() (more bool) {
 		some := wanted[:min(len(wanted), 1000)]
@@ -528,6 +573,41 @@ func (e *Engine) kinds(ctx context.Context, records []map[string]any, fields []*
 	return out, err
 }
 
+func (x *exporter) heard(c string) string {
+	return x.e.Select(x.c, x.v, x.c.ByName["record"], x.whole).audience(c)
+}
+
+func (x *exporter) keptBack() (left int64, err error) {
+	on, args, err := x.on("SELECT l.record_id FROM conversation_link l WHERE l.conversation_id = c.id")
+	if err != nil {
+		return 0, err
+	}
+	if err := x.e.db.QueryRowContext(x.ctx, `SELECT count(*) FROM item i JOIN conversation c ON c.id = i.conversation_id WHERE (`+x.heard("c")+`) IS NOT 1`+on, args...).Scan(&left); err != nil {
+		return 0, err
+	}
+	for name := range x.e.scoped {
+		o := x.c.ByName[name]
+		if o == nil || !o.Stored() || x.part != nil && x.part.Of[name] == nil || x.e.Select(x.c, x.v, o, false).Allows(o, "r", ToRead) == "" {
+			continue
+		}
+		q := Query{Object: name, Every: true}
+		if x.part != nil {
+			q.Filters = x.part.Of[name]
+		}
+		seen, err := x.e.Totals(x.ctx, x.v, q, nil, "")
+		if err != nil {
+			return 0, err
+		}
+		q.whole = true
+		all, err := x.e.Totals(x.ctx, x.v, q, nil, "")
+		if err != nil {
+			return 0, err
+		}
+		left += all.Count - seen.Count
+	}
+	return left, nil
+}
+
 func (x *exporter) on(list string) (string, []any, error) {
 	if x.part != nil {
 		ids, _ := json.Marshal(x.chosen)
@@ -553,7 +633,7 @@ func (x *exporter) items() error {
 		return err
 	}
 	query := `SELECT i.id, i.conversation_id, i.kind, i.direction, i.occurred_at, coalesce(i.subject, c.subject), i.body, i.duration_seconds, i.outcome, i.created_by, i.created_at, i.updated_at, i.doc, c.audience
-		FROM item i JOIN conversation c ON c.id = i.conversation_id WHERE i.id > :after AND ` + e.Select(c, x.v, c.ByName["record"], false).audience("c") + on + ` ORDER BY i.id LIMIT 500`
+		FROM item i JOIN conversation c ON c.id = i.conversation_id WHERE i.id > :after AND ` + x.heard("c") + on + ` ORDER BY i.id LIMIT 500`
 	for after := int64(0); ; {
 		var page []bundle.Line
 		var convs []int64
@@ -652,7 +732,7 @@ func (x *exporter) files(sheets bool) error {
 		return err
 	}
 	query := `SELECT f.id, f.name, f.sha256, f.record_id, r.object_id, f.item_id, f.created_by, f.created_at FROM file f JOIN record r ON r.id = f.record_id AND r.deleted_at IS NULL
-		WHERE f.id > :after AND f.is_draft = 0 AND ` + x.e.ofFile(x.v) + on + ` ORDER BY f.id LIMIT 200`
+		WHERE f.id > :after AND f.is_draft = 0 AND (f.item_id IS NULL OR (SELECT ` + x.heard("fc") + ` FROM item fi JOIN conversation fc ON fc.id = fi.conversation_id WHERE fi.id = f.item_id))` + on + ` ORDER BY f.id LIMIT 200`
 	pass := func(do func(l bundle.Line, sha string) error) error {
 		for after := int64(0); ; {
 			var page []bundle.Line

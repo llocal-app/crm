@@ -2719,18 +2719,22 @@ version it started on, so a flow changed while a run waits three days does not c
 that run.
 
 ```sql
-CREATE TABLE flow (
+CREATE TABLE "flow" (
   id           INTEGER PRIMARY KEY,
-  name         TEXT NOT NULL UNIQUE,
+  name         TEXT NOT NULL,
+  within       TEXT NOT NULL DEFAULT '[]',  -- JSON: the ids of the places an app keeps it to; none: the whole company's, as here
   object_id    INTEGER REFERENCES _object(id) ON DELETE CASCADE,   -- what kind of record it is about; NULL: a time of day only
   version_id   INTEGER REFERENCES flow_version(id),               -- the version that runs
   is_active    INTEGER NOT NULL DEFAULT 0 CHECK (is_active IN (0, 1)),
-  template     TEXT UNIQUE,                 -- a ready-made flow's own name: 'lead_assignment', 'case_escalation', ..
+  template     TEXT,                        -- a ready-made flow's own name: 'lead_assignment', 'case_escalation', ..
   last_run_at  TEXT CHECK (last_run_at IS strftime('%Y-%m-%dT%H:%M:%SZ', last_run_at)),
   turns        TEXT NOT NULL DEFAULT '{}',  -- JSON: for each team its steps hand records round, whom it gave the last one: {"1": 2}
+  token_hash   BLOB,                        -- a called flow's address: the SHA-256 of its token, shown once
   created_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')) CHECK (created_at IS strftime('%Y-%m-%dT%H:%M:%SZ', created_at)),
-  created_by   INTEGER REFERENCES _user(id)
-, token_hash   BLOB) STRICT;   -- a called flow's address: the SHA-256 of its token, shown once
+  created_by   INTEGER REFERENCES _user(id),
+  UNIQUE (within, name),
+  UNIQUE (within, template)
+) STRICT;
 CREATE UNIQUE INDEX flow_token ON flow (token_hash) WHERE token_hash IS NOT NULL;
 
 CREATE TABLE flow_version (
@@ -4049,6 +4053,7 @@ CREATE TABLE import_row (                -- one row per record of the source, as
   empty_lookups  INTEGER NOT NULL DEFAULT 0,   -- lookups left empty: what they point at did not come across
   changed        TEXT NOT NULL DEFAULT '',   -- JSON: what it changed in a record that was here before, each field as it was and as it is
   wants          TEXT NOT NULL DEFAULT '',   -- JSON: of a refused row, each field its refusal names and the value the row has for it
+  lacks          TEXT NOT NULL DEFAULT '[]', -- JSON: what of a row that comes stays empty, a sentence each
   turn           INTEGER NOT NULL DEFAULT 0,   -- how many of its own kind it is under: those above come in first
   seat           INTEGER,                -- its place in its object's own order, where the source says it another way than the file's
   UNIQUE (source_object, source_id)

@@ -138,36 +138,62 @@ func (w *Work) Replay(object string, id int64) error {
 	if err != nil {
 		return err
 	}
-	if len(w.e.traits[o.Name].Spans) == 0 {
+	names := w.e.traits[o.Name].Spans
+	if len(names) == 0 {
 		return nil
 	}
-	row, err := w.Row(o, id, "")
+	row, err := w.Row(o, id, "", append([]string{"created_at", "created_by"}, names...)...)
 	if err != nil || row == nil {
 		return err
+	}
+	var fields []int64
+	for _, name := range names {
+		fields = append(fields, o.byName[name].ID)
+	}
+	turns, err := Table(w.Ctx, w.Tx, fmt.Sprintf(`SELECT field_id, old_value, new_value, changed_at, changed_by FROM field_history WHERE record_id = ? AND field_id IN (%s) ORDER BY changed_at, id`, Ints(fields)), id)
+	if err != nil {
+		return err
+	}
+	type span struct {
+		value                       string
+		was, from, by, until, ended any
+	}
+	var args []any
+	for _, name := range names {
+		f := o.byName[name]
+		var spans []*span
+		hold := func(values []string, was, at, by any) {
+			for _, value := range values {
+				spans = append(spans, &span{value: value, was: was, from: at, by: by})
+			}
+		}
+		for _, t := range turns {
+			if Num(t["field_id"]) != f.ID {
+				continue
+			}
+			if spans == nil {
+				hold(f.parts(t["old_value"]), nil, row["created_at"], row["created_by"])
+			}
+			was, now := f.parts(t["old_value"]), f.parts(t["new_value"])
+			gone := without(was, now)
+			for _, s := range spans {
+				if s.until == nil && slices.Contains(gone, s.value) {
+					s.until, s.ended = t["changed_at"], t["changed_by"]
+				}
+			}
+			hold(without(now, was), strings.Join(gone, ";"), t["changed_at"], t["changed_by"])
+		}
+		if spans == nil {
+			hold(f.parts(f.kept(row[name])), nil, row["created_at"], row["created_by"])
+		}
+		for _, s := range spans {
+			args = append(args, id, f.ID, s.value, s.was, s.from, s.by, s.until, s.ended)
+		}
 	}
 	if err := w.Exec(`DELETE FROM field_span WHERE record_id = ?`, id); err != nil {
 		return err
 	}
-	for _, name := range w.e.traits[o.Name].Spans {
-		f := o.byName[name]
-		turns, err := Table(w.Ctx, w.Tx, `SELECT old_value, new_value, changed_at, changed_by FROM field_history WHERE record_id = ? AND field_id = ? ORDER BY changed_at, id`, id, f.ID)
-		if err != nil {
-			return err
-		}
-		first := f.kept(row[name])
-		if len(turns) > 0 {
-			first = turns[0]["old_value"]
-		}
-		if err := w.begin(id, f, first, Str(row["created_at"]), row["created_by"]); err != nil {
-			return err
-		}
-		for _, t := range turns {
-			if err := w.turn(id, f, t["old_value"], t["new_value"], Str(t["changed_at"]), t["changed_by"]); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
+	return w.Exec(`INSERT INTO field_span (record_id, field_id, value, was, from_at, from_by, until_at, until_by) VALUES `+strings.Repeat("(?, ?, ?, ?, ?, ?, ?, ?), ", len(args)/8-1)+`(?, ?, ?, ?, ?, ?, ?, ?)`, args...)
 }
 
 func (s *Select) texts(f *Field, value any) (string, error) {

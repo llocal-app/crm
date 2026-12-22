@@ -51,7 +51,7 @@ export interface Way { if?: string; match?: Filter[]; steps: Step[] }
 export interface Step {
   [own: string]: any;
   do: string; if?: string; on?: string; object?: string; values?: Record<string, unknown>;
-  user?: number; owner?: boolean; manager?: boolean; team?: number; role?: string; round?: number; message?: string; days?: number; hours?: number; until?: string; webhook?: number;
+  user?: number; owner?: boolean; manager?: boolean; team?: number; role?: string; round?: number; here?: boolean; message?: string; days?: number; hours?: number; until?: string; webhook?: number;
   how?: 'turn' | 'fewest' | 'random'; users?: number[]; person?: boolean; field?: string; address?: string; subject?: string;
   match?: Filter[]; ways?: Way[]; steps?: Step[]; over?: string; where?: Filter[]; sort?: string; most?: number; name?: string; method?: string; path?: string; answer?: boolean;
   holds?: string; open_hours?: boolean; slack?: string; slack_name?: string; slack_private?: boolean; teams?: number; in_slack?: boolean;
@@ -60,11 +60,11 @@ export interface Step {
 export interface FlowSpec {
   id?: number; name: string; object?: string; trigger: string; trigger_detail: Detail; criteria: string; steps: Step[];
   runs?: 'each' | 'once' | 'day' | 'week'; stop_when?: string; run_by?: string[];
-  match?: Filter[]; as_person?: boolean; roles?: string[]; alone?: boolean; run_by_teams?: number[];
+  match?: Filter[]; as_person?: boolean; roles?: string[]; alone?: boolean; run_by_teams?: number[]; within?: number[]; holds?: number[]; about?: string;
 }
 export interface FlowVersion extends FlowSpec { number: number; created_at: string; 'created_by.name': string | null; problems?: string[] }
 export interface Flow {
-  id: number; name: string; object?: string; template: string | null; is_active: boolean; live_version: number | null; latest_version: number; trigger: string;
+  id: number; name: string; object?: string; within?: number[]; may_change: boolean; template: string | null; is_active: boolean; live_version: number | null; latest_version: number; trigger: string;
   last_run_at: string | null; last_run_state: string | null; last_run_error: string | null; failed_last_day: number; waiting_runs: number; versions?: FlowVersion[];
 }
 export interface Done {
@@ -119,7 +119,7 @@ export const plainName = (name: string) => {
 export interface ImportRun {
   id: number; kind: string; source: string; file_name: string; state: 'receiving' | 'mapping' | 'ready' | 'loading' | 'checking' | 'done' | 'failed' | 'undone';
   is_dry_run: boolean; has_flows_on: boolean; received_bytes: number; total_bytes: number; error?: string; started_at: string; finished_at: string | null;
-  is_reading?: boolean; is_undoing?: boolean; undo_until?: string; progress?: ImportTally; line?: string;
+  is_reading?: boolean; is_undoing?: boolean; undo_until?: string; progress?: ImportTally; share?: number; line?: string;
   phase?: 'records' | 'links' | 'files' | 'setup'; is_tried?: boolean; stuck_job?: number; failed_in?: 'receiving' | 'loading' | 'checking';
   undo?: { removed: number; items: number; files: number; kept: number; line: string; kept_line?: string; stayed?: { object: string; record_id: number; name: string; why: string }[];
     undone_at?: string; restored?: number; touched?: number; made?: Made[]; setup?: number };
@@ -148,7 +148,7 @@ export interface Changed { object: string; source: string; source_id: string; re
 export interface Landed { source_id: string; name: string; state: string; record_id?: number; note?: string; row: number }
 export interface EmptyLink { source_object: string; source_id: string; name: string; record_id?: number; field: string; to: string }
 export interface ImportCheck {
-  line: string; is_trial?: boolean; total: number; came: number; records: number; look: number; differ: number; objects: CheckObject[];
+  line: string; is_trial?: boolean; total: number; came: number; records: number; look: number; kept_back?: number; left_out?: number; left?: Noted[]; remarks?: string[]; differ: number; objects: CheckObject[];
   pipeline?: { object: string; stage: string; there: number; here: number; count: number }[]; sums?: { object: string; field: string; label: string; there: number; here: number }[];
   samples?: Sampled[]; owners: { matched: number; of: number }; empty_lookups: number; touched?: number; merged?: Noted[]; refused?: Noted[]; changes?: Changed[]; changed?: number; checked_at: string;
 }
@@ -200,13 +200,15 @@ export class SetupApi {
   audit(before = 0) { return firstValueFrom(this.http.get<AuditLine[]>('/api/setup/audit', { params: before ? { before } : {} })); }
   about() { return firstValueFrom(this.http.get<About>('/api/setup/about')); }
 
-  flows() { return firstValueFrom(this.http.get<Flow[]>('/api/setup/flows')); }
+  flows(within = 0) { return firstValueFrom(this.http.get<Flow[]>('/api/setup/flows', { params: within ? { within } : {} })); }
+  takeFlow(key: string, spec: Partial<FlowSpec>) { return firstValueFrom(this.http.post<Flow>(`/api/setup/flows/ready/${key}`, spec)); }
+  removeFlow(id: number) { return firstValueFrom(this.http.delete(`/api/setup/flows/${id}`)); }
   flow(id: number) { return firstValueFrom(this.http.get<Flow>(`/api/setup/flows/${id}`)); }
   saveFlow(spec: FlowSpec) { return firstValueFrom(this.http.post<Flow>('/api/setup/flows', spec)); }
   switchFlow(id: number, on: boolean, version = 0) { return firstValueFrom(this.http.post<Flow>(`/api/setup/flows/${id}/switch`, { on, version })); }
   tryFlow(spec: FlowSpec, record_id: number) { return firstValueFrom(this.http.post<Done[]>('/api/setup/flows/try', { ...spec, record_id })); }
   runs(flow: number, limit = 20) { return firstValueFrom(this.http.get<Run[]>(`/api/setup/flows/${flow}/runs`, { params: { limit } })); }
-  flowLog(flow: number, outcome = '', before = '', limit = 30) { return firstValueFrom(this.http.get<{ entries: Logged[]; next?: string }>('/api/setup/flows/log', { params: { flow, outcome, before, limit } })); }
+  flowLog(flow: number, within = 0, outcome = '', before = '', limit = 30) { return firstValueFrom(this.http.get<{ entries: Logged[]; next?: string }>('/api/setup/flows/log', { params: { flow, within, outcome, before, limit } })); }
   runLines(run: number, after = 0) { return firstValueFrom(this.http.get<RunLine[]>(`/api/setup/runs/${run}/lines`, { params: { after } })); }
   flowAddress(id: number) { return firstValueFrom(this.http.post<{ address: string }>(`/api/setup/flows/${id}/address`, {})); }
   retryRun(id: number) { return firstValueFrom(this.http.post<Run>(`/api/setup/runs/${id}/retry`, {})); }
@@ -237,6 +239,7 @@ export class SetupApi {
   tieSlack(id: string, tie: { account_id: number } | { off: true } | { auto: true }) { return firstValueFrom(this.http.put<SlackRoom>(`/api/setup/slack/reading/${encodeURIComponent(id)}`, tie)); }
   slackAlerts(state: string, before = 0) { return firstValueFrom(this.http.get<AlertLog>('/api/setup/slack/alerts', { params: { ...(state ? { state } : {}), ...(before ? { before } : {}) } })); }
 
+  keptFrom() { return firstValueFrom(this.http.get<{ kept: number }>('/api/setup/export/kept')).then(r => r.kept); }
   imports() { return firstValueFrom(this.http.get<ImportRun[]>('/api/setup/imports')); }
   startImport(file_name: string, total_bytes: number) { return firstValueFrom(this.http.post<ImportRun>('/api/setup/imports', { file_name, total_bytes })); }
   piece(id: number, offset: number, body: Blob) { return firstValueFrom(this.http.put<ImportRun>(`/api/setup/imports/${id}/upload`, body, { params: { offset } })); }

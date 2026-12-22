@@ -19,6 +19,14 @@ type Thing struct {
 	None, Theirs i18n.Msg
 	Fixed        i18n.Msg
 	Page         string
+	// Called is what one of the kind is. "Search or go to" then finds each by its name, with this glyph.
+	Called i18n.Msg
+	Glyph  string
+}
+
+type CalledThing struct {
+	Thing
+	Name, At string
 }
 
 type Someone struct {
@@ -194,6 +202,33 @@ func (e *Engine) Things(ctx context.Context, v *Viewer, kind string) (map[int64]
 		}
 	}
 	return out, err
+}
+
+// ThingsCalled are the things found by their names that this reader may open.
+func (e *Engine) ThingsCalled(ctx context.Context, v *Viewer, is func(name string) bool) ([]CalledThing, error) {
+	var out []CalledThing
+	for _, kind := range slices.Sorted(maps.Keys(e.things)) {
+		t := e.things[kind]
+		if t.Called.Key == "" {
+			continue
+		}
+		open, err := e.Things(ctx, v, kind)
+		if err != nil {
+			return nil, err
+		}
+		if err := Each(ctx, e.db, `SELECT id, name FROM `+Ident(t.Table)+` ORDER BY name COLLATE NOCASE, id`, nil, func(rows *sql.Rows) error {
+			var id int64
+			var name string
+			err := rows.Scan(&id, &name)
+			if open[id] != nil && is(name) {
+				out = append(out, CalledThing{t, name, strings.ReplaceAll(t.Page, "{id}", strconv.FormatInt(id, 10))})
+			}
+			return err
+		}); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }
 
 func (e *Engine) Thing(ctx context.Context, v *Viewer, kind string, id int64) (*Standing, error) {

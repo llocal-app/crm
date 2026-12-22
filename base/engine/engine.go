@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/netip"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -21,6 +22,7 @@ type Engine struct {
 	Title     string
 	db        *sql.DB
 	catalog   atomic.Pointer[Catalog]
+	loads     sync.Mutex
 	SettingUp sync.Mutex
 	Access    Access
 	ToAll     func(v *Viewer, kind string) bool
@@ -40,6 +42,8 @@ type Engine struct {
 	PullTLS   *tls.Config
 	sameRows  atomic.Pointer[[]*sameRow]
 	StandIn   *StandIn
+	// Host sends for the app where it has a road of the host's: to the app's own people, with nowhere to answer to.
+	Host Sender
 }
 
 type Viewer struct {
@@ -52,11 +56,14 @@ type Viewer struct {
 	Key     int64
 	Machine string // the key or address it came by. It writes under its maker's id, and is not its maker
 	Admin   bool
-	Through string
+	Through string // what history shows it came by. An agent calls itself what it likes, so nothing is decided from this
+	Doing   string // the work the app does by itself, an import, a flow. Only code says so
 	AsRole  bool
 	In      map[string][]string
 	// Documents has rich text given as it is stored to a viewer who would read Markdown.
 	Documents bool
+	// Bound is what an app holds a viewer to beside all this, as a flow to one place. Its own Scope reads it.
+	Bound any
 }
 
 func (v *Viewer) Self() int64 {
@@ -65,6 +72,8 @@ func (v *Viewer) Self() int64 {
 	}
 	return v.ID
 }
+
+func (v *Viewer) Does(work ...string) bool { return v != nil && slices.Contains(work, v.Doing) }
 
 type Reach struct {
 	All   bool

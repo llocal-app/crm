@@ -32,9 +32,15 @@ type Load = { state: 'idle' | 'loading' } | { state: 'ready'; notices: Notice[];
       <div class="bp-h">
         <h2>{{ t('bell.title', 'Notifications') }}</h2>
         @if (unread()) {<span class="meta bp-n-said">{{ t('bell.unread', '{n, plural, one {# unread} other {# unread}}', { n: unread() }) }}</span>}
-        @if (unread() && load().state === 'ready') {<button type="button" class="btn quiet sm" (click)="readAll()"><app-i m="done" [s]="16" />{{ t('bell.read_all', 'Mark all read') }}</button>}
+        @if ((unread() || others()) && load().state === 'ready') {<button type="button" class="btn quiet sm" (click)="readAll()"><app-i m="done" [s]="16" />{{ t('bell.read_all', 'Mark all read') }}</button>}
       </div>
-      @if (open$()) {
+      @if (apart) {
+        <div class="bp-tabs">
+          <div class="seg" role="tablist">@for (p of ['', 'apart']; track p) {<button type="button" role="tab" [class.on]="part() === p" [attr.aria-selected]="part() === p" (click)="turn(p)">{{ p ? apart() : t('bell.direct', 'Direct') }}@if (p && others()) {<app-count [n]="others() > 99 ? '99+' : others()" tone="new" />}</button>}</div>
+          <button type="button" class="chip" [class.on]="only()" [attr.aria-pressed]="only()" (click)="only.set(!only()); again()">{{ t('bell.only_unread', 'Only unread') }}</button>
+        </div>
+      }
+      @if (open$() && !part()) {
         @defer {<app-approvals [small]="true" (records)="asking.set($event)" />}
         @defer {<app-same-bell (went)="panel.close(false)" />}
       }
@@ -90,6 +96,18 @@ export class Bell {
   private asked = 0;
   private shown = 0;
   private readonly live = again(() => this.fetch());
+  protected readonly apart = app.apart;
+  protected readonly part = signal('');
+  protected readonly only = signal(false);
+  protected readonly others = signal(0);
+  protected turn(part: string) {
+    this.part.set(part);
+    this.again();
+  }
+  protected again() {
+    this.load.set({ state: 'loading' });
+    this.fetch();
+  }
 
   protected readonly asking = signal<number[]>([]);
   protected readonly notices = computed(() => (this.load().state === 'ready' ? (this.load() as { notices: Notice[] }).notices : []).filter(n => !(n.kind === 'approval' && this.asking().includes(n.record_id ?? 0) && !/ (approved|rejected) it\./.test(n.body ?? ''))));
@@ -118,8 +136,9 @@ export class Bell {
     const mine = ++this.asked, sent = this.api.askUnread(), shown = this.notices();
     if (this.load().state !== 'ready') this.load.set({ state: 'loading' });
     try {
-      const [page] = await Promise.all([this.api.bell(older ? shown.at(-1)?.id : undefined), app.parts['bell']?.()]);
+      const [page] = await Promise.all([this.api.bell(older ? shown.at(-1)?.id : 0, this.apart ? this.part() || 'direct' : '', this.only()), app.parts['bell']?.()]);
       this.api.tookUnread(sent, page.unread);
+      this.others.set(page.apart);
       if (mine < this.shown) return;
       this.shown = mine;
       this.load.set({ state: 'ready', notices: older ? [...shown, ...page.notifications] : page.notifications, more: page.notifications.length >= 50 });
@@ -167,7 +186,8 @@ export class Bell {
     const ids = [n, ...n.also].filter(x => !x.read_at).map(x => x.id);
     if (ids.length) {
       this.load.update(l => (l.state === 'ready' ? { ...l, notices: l.notices.map(x => (ids.includes(x.id) ? { ...x, read_at: new Date().toISOString() } : x)) } : l));
-      this.api.tookUnread(this.api.askUnread(), Math.max(0, this.unread() - ids.length));
+      if (this.part()) this.others.update(n => Math.max(0, n - ids.length));
+      else this.api.tookUnread(this.api.askUnread(), Math.max(0, this.unread() - ids.length));
       for (const id of ids) this.api.read(id).catch(() => this.api.countUnread());
     }
     this.panel().close(false);
@@ -184,6 +204,7 @@ export class Bell {
     const now = new Date().toISOString();
     this.load.update(l => (l.state === 'ready' ? { ...l, notices: l.notices.map(x => ({ ...x, read_at: x.read_at ?? now })) } : l));
     this.api.tookUnread(this.api.askUnread(), 0);
+    this.others.set(0);
     this.shown = ++this.asked;
     try {
       await this.api.read();

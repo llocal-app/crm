@@ -72,6 +72,7 @@ export class Shell {
       case 'object': return this.router.navigate(['/o', p.name]);
       case 'bin': return this.router.navigate(['/bin']);
       case 'page': return this.router.navigate(['/' + p.name]);
+      case 'thing': return this.router.navigateByUrl(p.name);
       case 'app': this.open(p.name); return this.router.navigate([p.name === 'setup' ? '/setup' : '/']);
       case 'setup':
         this.open('setup');

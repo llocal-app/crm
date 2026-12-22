@@ -143,13 +143,19 @@ func (a *App) importRoutes(on shared) {
 	on.Delete("/api/setup/sample", a.As(func(v *engine.Viewer, r *http.Request) (any, error) { return a.E.RemoveSample(r.Context(), v) }))
 	on.Get("/api/setup/export", a.Stream(func(v *engine.Viewer, w http.ResponseWriter, r *http.Request) error {
 		sheets := r.URL.Query().Get("as") == "csv"
-		name := a.Name + "-" + time.Now().UTC().Format("2006-01-02")
-		if sheets {
-			name += "-csv"
-		}
-		w.Header().Set("Content-Type", "application/zip")
-		w.Header().Set("Content-Disposition", `attachment; filename="`+name+`.zip"`)
+		Download(w, a.Name+"-"+time.Now().UTC().Format("2006-01-02")+map[bool]string{true: "-csv"}[sheets]+".zip", "application/zip")
 		return a.E.Export(r.Context(), v, w, sheets)
+	}))
+	on.Post("/api/setup/export", a.Stream(func(v *engine.Viewer, w http.ResponseWriter, r *http.Request) error {
+		if err := engine.OnlyAdmin(v); err != nil {
+			return err
+		}
+		Download(w, a.Name+"-"+time.Now().UTC().Format("2006-01-02")+".zip", "application/zip")
+		return a.E.ExportWhole(r.Context(), v, w)
+	}))
+	on.Get("/api/setup/export/kept", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
+		n, err := a.E.KeptFrom(r.Context(), v)
+		return map[string]int64{"kept": n}, err
 	}))
 	a.pullRoutes(on)
 	a.importTools(on)
@@ -233,8 +239,9 @@ func (a *App) importTools(on shared) {
 			"the fields and objects its mapping made stay, and the import then says how many of each. It cannot itself be undone: ask the person first.", Input: Args(run)})
 	on.Tool("POST /api/setup/sample", kit.Tool{Name: "load_sample_data", Title: "Load the sample data",
 		Description: "For an Admin, while {app} has nothing in it yet: a small made-up company to try it with, " +
-			"dated around today, every record tagged Sample, all of it the person's, loaded and checked before it answers. While it is in, an import or a pull is refused until " +
-			"remove_sample_data has taken it out. Answers the run, as list_imports gives it (kind sample). Ask the person first."})
+			"dated around today, every record tagged Sample, all of it the person's. While it is in, an import or a pull is refused until " +
+			"remove_sample_data has taken it out. Answers the run, as list_imports gives it (kind sample): while its state is loading it is still being added, share out of 100, " +
+			"and do_due_work carries it on. Ask the person first."})
 	on.Tool("DELETE /api/setup/sample", kit.Tool{Name: "remove_sample_data", Title: "Remove the sample data",
 		Description: "For an Admin: removes every record the sample data brought, with what was said on them, whatever was changed in them since. Records people made themselves " +
 			"stay, and a link of theirs to a sample record is emptied. Ask the person first."})

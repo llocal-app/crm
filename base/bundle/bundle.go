@@ -36,6 +36,8 @@ type Manifest struct {
 	Pipelines   []Pipeline   `json:"pipelines,omitempty"`
 	Automations []Automation `json:"automations,omitempty"`
 	// Setup are the parts of setup/ the bundle carries, a table each, with how many rows; and
+	// KeptBack is how many notes and records whoever took it out may not read, which are not in it.
+	KeptBack int64 `json:"kept_back,omitempty"`
 	// ConnectAgain what no bundle carries, being secret, to connect again after a move.
 	Setup        []SetupPart `json:"setup,omitempty"`
 	ConnectAgain []string    `json:"connect_again,omitempty"`

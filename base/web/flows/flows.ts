@@ -8,9 +8,10 @@ import { Glyph, Info, Late, Meaning, Tile } from '../marks/marks';
 import { RunMark } from '../marks/marks-setup';
 import { Flow, FlowSpec, Run, SetupApi, Work, runDots } from '../setup/api';
 import { clean } from './draft';
-import { kind } from './kinds';
+import { kind, own } from './kinds';
 import { FlowsNav } from './nav';
 import { FlowPicks } from './picks';
+import { FlowPlace } from './place';
 import { every } from './tree';
 import { Word, Words, line, sentence } from './words';
 
@@ -18,8 +19,8 @@ import { Word, Words, line, sentence } from './words';
   selector: 'app-setup-flows',
   imports: [FlowsNav, Glyph, Info, Late, RouterLink, RunMark, Tile, Words],
   template: `
-    <header class="su-head"><h1>{{ t('move.setup.flow', 'Flows') }}</h1><app-info [text]="t('flows.about', 'A flow does things by itself: when something happens, if a condition holds, then its steps in order. It runs while it is on; a change to it is a new version, which waits until you switch to it.')" /><span class="grow"></span>
-      <a class="btn primary" routerLink="/setup/flows/new"><app-i m="add" [s]="18" />{{ t('flows.new', 'New flow') }}</a></header>
+    <header class="su-head"><h1>{{ own().kept ? t('flows.automation', 'Automation') : t('move.setup.flow', 'Flows') }}</h1><app-info [text]="t('flows.about', 'A flow does things by itself: when something happens, if a condition holds, then its steps in order. It runs while it is on; a change to it is a new version, which waits until you switch to it.')" /><span class="grow"></span>
+      <a class="btn primary" [routerLink]="place.to('new')"><app-i m="add" [s]="18" />{{ t('flows.new', 'New flow') }}</a></header>
     <app-flows-nav [gaveUp]="work()?.gave_up ?? 0" />
     @if (failed()) {
       <div class="state" role="alert"><span class="lg"><app-i m="failed" [s]="24" /></span><h2>{{ t('flows.failed', 'The flows didn’t load') }}</h2><p>{{ failed() }}</p><button type="button" class="btn" (click)="load()"><app-i m="refresh" [s]="18" />{{ t('common.try_again', 'Try again') }}</button></div>
@@ -34,33 +35,35 @@ import { Word, Words, line, sentence } from './words';
         </div>
       }
       @if (only() === 'approvals' && !asking().length && Object.keys(details()).length === flows()!.length) {
-        <div class="state small"><span class="lg"><app-i m="ask" [s]="24" /></span><p>{{ t('flows.no_approvals', 'No flow asks for approval yet. A flow’s Ask step makes it one.') }}</p><a class="btn" routerLink="/setup/flows/new"><app-i m="add" [s]="18" />{{ t('flows.new', 'New flow') }}</a></div>
+        <div class="state small"><span class="lg"><app-i m="ask" [s]="24" /></span><p>{{ t('flows.no_approvals', 'No flow asks for approval yet. A flow’s Ask step makes it one.') }}</p><a class="btn" [routerLink]="place.to('new')"><app-i m="add" [s]="18" />{{ t('flows.new', 'New flow') }}</a></div>
       }
       @if (shown().length) {
         <ul class="sheet fwl" [attr.aria-label]="t('move.setup.flow', 'Flows')">
           @for (f of shown(); track f.id) {
             <li [class.off]="!f.is_active">
               @if (f.object) {<app-tile [object]="f.object" />} @else {<span class="su-o"><app-i m="flow" [s]="14" /></span>}
-              <a class="fwl-n" [routerLink]="['/setup', 'flows', f.id]"><b>{{ f.name }}</b><span class="meta">{{ says(f) }}</span>@if (clash(f); as c) {<span class="fwl-clash" [title]="t('flows.clash', 'Both flows hand the same records to someone: the one that runs last decides')">{{ t('flows.also', 'Also assigned by {flow}', { flow: c }) }}</span>}</a>
+              <a class="fwl-n" [routerLink]="f.may_change ? place.to(f.id) : null"><b>{{ f.name }}</b><span class="meta">@if (kept(f); as k) {<span class="chip">{{ k }}</span> }{{ says(f) }}</span>@if (clash(f); as c) {<span class="fwl-clash" [title]="t('flows.clash', 'Both flows hand the same records to someone: the one that runs last decides')">{{ t('flows.also', 'Also assigned by {flow}', { flow: c }) }}</span>}</a>
               <span class="fw-mini hide-phone" aria-hidden="true">@for (g of rail(f); track $index) {<i [class.dark]="!$index"><app-i [m]="g" [s]="12" /></i>}</span>
-              <a class="fwl-r" [routerLink]="['/setup', 'flows', f.id]" [queryParams]="{ tab: 'runs' }" [attr.aria-label]="t('flows.runs_of', 'The runs of {name}', { name: f.name })">
+              @if (f.may_change) {<a class="fwl-r" [routerLink]="place.to(f.id)" [queryParams]="{ tab: 'runs' }" [attr.aria-label]="t('flows.runs_of', 'The runs of {name}', { name: f.name })">
                 @if (last()[f.id]; as r) {<app-run [dots]="runDots(r)" [label]="r.state" />}
                 @if (f.failed_last_day) {<app-late>{{ t('flows.failed_day', '{n, number} failed in the last day', { n: f.failed_last_day }) }}</app-late>} @else if (f.waiting_runs) {<span class="meta">{{ t('flow.page.waiting', '{n, number} waiting', { n: f.waiting_runs }) }}</span>} @else if (f.last_run_at) {<span class="meta">{{ ended(f) }} · {{ when(f.last_run_at) }}</span>} @else {<span class="meta">{{ t('flows.not_run', 'Hasn’t run yet') }}</span>}
-              </a>
-              <label class="pp-on"><input type="checkbox" role="switch" class="swi" [checked]="f.is_active" [disabled]="busy() === f.id" [attr.aria-label]="t('flows.is_on', '{name} is on', { name: f.name })" (change)="turn(f, $any($event.target))" /><span>{{ f.is_active ? t('pipelines.on', 'On') : t('pipelines.off', 'Off') }}</span></label>
+              </a>} @else {<span class="fwl-r meta">{{ t('flows.of_setup', 'Kept in Setup') }}</span>}
+              <label class="pp-on"><input type="checkbox" role="switch" class="swi" [checked]="f.is_active" [disabled]="busy() === f.id || !f.may_change" [attr.aria-label]="t('flows.is_on', '{name} is on', { name: f.name })" (change)="turn(f, $any($event.target))" /><span>{{ f.is_active ? t('pipelines.on', 'On') : t('pipelines.off', 'Off') }}</span></label>
             </li>
           }
         </ul>
       }
       @if (ready().length && only() !== 'approvals') {
         <h2 class="fwl-h">{{ t('flows.ready', 'Ready-made') }}</h2>
-        <ul class="fwr">
-          @for (f of ready(); track f.id) {
+        <ul class="fwr" [class.brief]="own().brief">
+          @for (f of ready(); track f.template) {
             <li class="card">
-              <span class="fwr-i">@if (f.object) {<app-tile [object]="f.object" />}</span>
-              <a class="fwr-n" [routerLink]="['/setup', 'flows', f.id]"><b>{{ f.name }}</b></a>
-              <span class="fw-mini fwr-r" [attr.aria-label]="t('flows.its_steps', 'Its steps: {steps}', { steps: steps(f) })">@for (g of rail(f); track $index) {<i [class.dark]="!$index"><app-i [m]="g" [s]="14" /></i>}</span>
-              @if (spec(f); as v) {<app-words class="fwr-s" [words]="words(v, f)" [choices]="needsTeam(f) ? known().access?.teams ?? [] : needsChannel(f) && known().slackChannels?.length ? picks() : undefined" (chose)="needsTeam(f) ? giveTeam(f, $event) : giveChannel(f, $event)" />} @else {<p class="fwr-s"><span class="skel" style="width:80%"></span></p>}
+              <span class="fwr-i">@if (f.object) {<app-tile [object]="f.object" />} @else {<span class="su-o"><app-i m="flow" [s]="14" /></span>}</span>
+              @if (f.id) {<a class="fwr-n" [routerLink]="place.to(f.id)"><b>{{ f.name }}</b></a>} @else {<a class="fwr-n" [routerLink]="place.to('new')" [queryParams]="{ ready: f.template }"><b>{{ f.name }}</b></a>}
+              @if (!own().brief) {
+                <span class="fw-mini fwr-r" [attr.aria-label]="t('flows.its_steps', 'Its steps: {steps}', { steps: steps(f) })">@for (g of rail(f); track $index) {<i [class.dark]="!$index"><app-i [m]="g" [s]="14" /></i>}</span>
+                @if (spec(f); as v) {<app-words class="fwr-s" [words]="words(v, f)" [choices]="needsTeam(f) ? known().access?.teams ?? [] : needsChannel(f) && known().slackChannels?.length ? picks() : undefined" (chose)="needsTeam(f) ? giveTeam(f, $event) : giveChannel(f, $event)" />} @else {<p class="fwr-s"><span class="skel" style="width:80%"></span></p>}
+              }
               <div class="fwr-f">
                 @if (needsTeam(f)) {
                   <span class="fwr-p"><app-i m="blocks" [s]="16" />{{ t('flows.team_first', 'Choose its team first') }}</span>
@@ -73,7 +76,7 @@ import { Word, Words, line, sentence } from './words';
                 } @else {
                   <span class="grow"></span>
                 }
-                <button type="button" class="btn sm" [disabled]="needsTeam(f) || needsChannel(f) || !!problem(f) || !details()[f.id] || busy() === f.id" [title]="needsTeam(f) ? t('flows.team_first', 'Choose its team first') : needsChannel(f) ? t('flow.channel_first', 'Choose its channel first') : ''" (click)="on(f)">{{ t('pipelines.switch_on', 'Switch on') }}</button>
+                <button type="button" class="btn sm" [disabled]="needsTeam(f) || needsChannel(f) || !!problem(f) || !spec(f) || !!busy()" [title]="needsTeam(f) ? t('flows.team_first', 'Choose its team first') : needsChannel(f) ? t('flow.channel_first', 'Choose its channel first') : ''" (click)="on(f)">{{ t('pipelines.switch_on', 'Switch on') }}</button>
               </div>
             </li>
           }
@@ -90,6 +93,8 @@ export class SetupFlows {
   protected readonly known = this.picking.picks;
   protected readonly picks = computed(() => (this.known().slackChannels ?? []).map((c, i) => ({ id: i + 1, name: c.is_private ? t('flow.private_channel', '{name} (private)', { name: '#' + c.name }) : '#' + c.name })));
   private readonly toasts = inject(Toasts);
+  protected readonly place = inject(FlowPlace);
+  protected readonly own = own;
   protected readonly when = when;
   protected readonly runDots = runDots;
   protected readonly flows = signal<Flow[] | undefined>(undefined);
@@ -99,7 +104,7 @@ export class SetupFlows {
   protected readonly failed = signal('');
   protected readonly busy = signal(0);
 
-  protected readonly ready = computed(() => (this.flows() ?? []).filter(f => f.template && f.live_version === null));
+  protected readonly ready = computed(() => (this.flows() ?? []).filter(f => f.template && f.may_change && (!f.id || !own().kept && f.live_version === null)));
   protected readonly mine = computed(() => (this.flows() ?? []).filter(f => !this.ready().includes(f)).sort((a, b) => +b.is_active - +a.is_active));
   readonly only = input('');
   protected readonly asking = computed(() => this.mine().filter(f => every(this.spec(f)?.steps ?? []).some(st => st.do === 'ask')));
@@ -118,9 +123,9 @@ export class SetupFlows {
     this.picking.load();
     s.work().then(w => this.work.set(w), () => {});
     try {
-      const flows = await s.flows();
+      const flows = await s.flows(this.place.within());
       this.flows.set(flows);
-      for (const f of flows) {
+      for (const f of flows.filter(f => f.id && f.may_change)) {
         s.flow(f.id).then(d => this.details.update(all => ({ ...all, [f.id]: d })), () => {});
         if (f.last_run_at || f.waiting_runs) s.runs(f.id, 1).then(r => r[0] && this.last.update(all => ({ ...all, [f.id]: r[0] })), () => {});
       }
@@ -129,7 +134,12 @@ export class SetupFlows {
     }
   }
 
-  protected spec(f: Flow): FlowSpec | undefined { return this.details()[f.id]?.versions?.[0]; }
+  protected spec(f: Flow): FlowSpec | undefined { return f.id ? this.details()[f.id]?.versions?.[0] : f.versions?.[0]; }
+  protected kept(f: Flow) {
+    const at = own().kept, within = f.within ?? [];
+    if (!at || this.place.here() && this.place.mine(f as unknown as FlowSpec)) return '';
+    return within.length ? within.map(id => this.known().places?.find(p => p.id === id)?.name).filter(Boolean).join(', ') : at.all();
+  }
   protected clash(f: Flow) {
     const assigns = (x: Flow) => x.is_active && every(this.spec(x)?.steps ?? []).some(st => st.do === 'assign');
     const when = (x: Flow) => ({ made: ['made'], changed: ['changed'], made_or_changed: ['made', 'changed'], field_becomes: ['changed'] } as Record<string, string[]>)[this.spec(x)?.trigger ?? ''] ?? [];
@@ -149,13 +159,14 @@ export class SetupFlows {
   protected ended(f: Flow) { return ({ done: t('common.done', 'Done'), failed: t('alerts.failed', 'Failed'), waiting: t('move.said.held', 'Waiting'), running: t('setup.run.running', 'Running') } as Record<string, string>)[f.last_run_state ?? ''] ?? ''; }
   protected needsTeam(f: Flow) {
     const st = this.spec(f)?.steps[0];
-    return !!st && st.do === 'assign' && !st.user && !st.team && !st.round && !st.users && !st.field && !st.person;
+    return !!st && st.do === 'assign' && !st.user && !st.team && !st.round && !st.here && !st.users && !st.field && !st.person;
   }
   protected needsChannel(f: Flow) {
     const st = this.spec(f)?.steps[0];
     return !!f.template?.startsWith('slack_') && !!st && st.do === 'tell' && !st.slack;
   }
   protected problem(f: Flow) { return this.details()[f.id]?.versions?.[0]?.problems?.[0] ?? ''; }
+  private put(f: Flow, spec: FlowSpec) { this.flows.update(all => all!.map(x => (x === f ? { ...f, versions: [{ ...f.versions![0], ...spec }] } : x))); }
 
   private took(f: Flow) {
     this.flows.update(all => all!.map(x => (x.id === f.id ? { ...x, ...f, versions: undefined } : x)));
@@ -164,6 +175,7 @@ export class SetupFlows {
   protected async giveTeam(f: Flow, team: number) {
     if (!team) return;
     const v = this.spec(f)!;
+    if (!f.id) return this.put(f, { ...v, steps: [{ ...v.steps[0], round: team }, ...v.steps.slice(1)] });
     try {
       this.took(await this.setup.saveFlow({ ...clean(v), id: f.id, steps: [{ ...v.steps[0], round: team }, ...v.steps.slice(1)] }));
     } catch (e) {
@@ -180,9 +192,14 @@ export class SetupFlows {
     }
   }
   protected async on(f: Flow) {
-    this.busy.set(f.id);
+    this.busy.set(f.id || -1);
     try {
-      this.took(await this.setup.switchFlow(f.id, true));
+      if (f.id) this.took(await this.setup.switchFlow(f.id, true));
+      else {
+        const made = await this.setup.takeFlow(f.template!, clean(this.spec(f)!));
+        this.flows.update(all => all!.map(x => (x === f ? { ...made, versions: undefined } : x)));
+        this.details.update(all => ({ ...all, [made.id]: made }));
+      }
       this.toasts.show(t('flows.turned_on', '“{name}” is on', { name: brief(f.name) }));
     } catch (e) {
       this.toasts.show(refusal(e).lines[0].text);

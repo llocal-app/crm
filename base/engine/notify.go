@@ -26,11 +26,30 @@ func (w *Work) Notify(user int64, kind string, record any, once string) error {
 }
 
 func (w *Work) NotifyWith(user int64, kind string, record any, once, body string) error {
-	if user == 0 || w.V != nil && w.V.ID == user || hushed(w.Ctx) || w.Ctx.Value(untelling{}) != nil {
+	if user == 0 || w.V != nil && w.V.ID == user || !w.Tells() {
 		return nil
 	}
-	res, err := w.Tx.ExecContext(w.Ctx, `INSERT INTO notification (user_id, kind, record_id, actor_id, once, body, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT (user_id, once) WHERE once IS NOT NULL DO NOTHING`, user, kind, record, w.Me(), Nullable(once), body, w.Now)
+	return w.Ring(user, kind, record, w.Me(), once, body)
+}
+
+// Tells is whether what this write does is told to anyone.
+func (w *Work) Tells() bool { return !hushed(w.Ctx) && w.Ctx.Value(untelling{}) == nil }
+
+// Hushed is whether a write sets nothing off, as what a move brings in.
+func (w *Work) Hushed() bool { return hushed(w.Ctx) }
+
+// Ring tells someone of what somebody did, as they chose to hear of that kind of thing.
+func (w *Work) Ring(user int64, kind string, record, by any, once, body string) error {
+	choices, err := w.e.NoticeChoices(w.Ctx, w.Tx, user)
+	if err != nil || choices[kind] == "off" {
+		return err
+	}
+	read := any(nil)
+	if choices[kind] == "mail" {
+		read = w.Now
+	}
+	res, err := w.Tx.ExecContext(w.Ctx, `INSERT INTO notification (user_id, kind, record_id, actor_id, once, body, created_at, read_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (user_id, once) WHERE once IS NOT NULL DO NOTHING`, user, kind, record, by, Nullable(once), body, w.Now, read)
 	if err != nil {
 		return err
 	}
@@ -93,12 +112,12 @@ func (w *Work) told(ch *Change, changed []*Field) error {
 	for _, f := range changed {
 		switch {
 		case f.Name == "owner_id" && f.Object.Name == "record":
-			if owner, ok := ch.Values["owner_id"].(int64); ok && (w.V == nil || !w.e.notices.untold[w.V.Through]) {
+			if owner, ok := ch.Values["owner_id"].(int64); ok && !w.e.notices.own[ch.Object.Name] && (w.V == nil || !w.e.notices.untold[w.V.Doing]) {
 				if err := w.Notify(owner, "assigned", ch.ID, fmt.Sprintf("assigned:%d:%s", ch.ID, w.Now)); err != nil {
 					return err
 				}
 			}
-		case f.Type == "stage" && !ch.New:
+		case f.Type == "stage" && !ch.New && !w.e.notices.own[ch.Object.Name]:
 			if err := w.TellFollowers([]int64{ch.ID}, "followed", fmt.Sprintf("stage:%d:%v:%s", ch.ID, ch.Values[f.Name], w.Now)); err != nil {
 				return err
 			}
@@ -128,19 +147,54 @@ type Notice struct {
 	Merge     any    `json:"merge_id,omitempty"`
 	At        string `json:"created_at"`
 	Read      any    `json:"read_at"`
+	Says      any    `json:"says,omitempty"`
+	Once      string `json:"-"`
 }
 
-func (e *Engine) Bell(ctx context.Context, v *Viewer, before int64, limit int) (_ []Notice, unread int64, err error) {
+// Rung is which of someone's notices are asked for: all, or those for them or those Apart, unread ones alone or not.
+type Rung struct {
+	Part   string
+	Unread bool
+	Before int64
+	Limit  int
+}
+
+func (e *Engine) rung(r Rung) string {
+	cond := ""
+	if len(e.notices.apart) > 0 && r.Part != "" {
+		cond = " AND kind " + map[bool]string{true: "IN", false: "NOT IN"}[r.Part == "apart"] + " (" + inList(e.notices.apart) + ")"
+	}
+	if r.Unread {
+		cond += " AND read_at IS NULL"
+	}
+	return cond
+}
+
+func (e *Engine) Bell(ctx context.Context, v *Viewer, before int64, limit int) ([]Notice, int64, error) {
+	all, err := e.Rang(ctx, v, Rung{Before: before, Limit: limit})
+	if err != nil {
+		return nil, 0, err
+	}
+	unread, err := e.Unread(ctx, v)
+	return all, unread, err
+}
+
+func (e *Engine) Rang(ctx context.Context, v *Viewer, r Rung) ([]Notice, error) {
+	before, limit := r.Before, r.Limit
 	if limit <= 0 || limit > 100 {
 		limit = 50
 	}
 	if before <= 0 {
 		before = 1 << 62
 	}
+	query, args := e.pageSQL(v, e.BellLines(e.Catalog(), v), e.rung(r), before, limit)
+	return e.noticesOf(ctx, v, query, args)
+}
+
+func (e *Engine) noticesOf(ctx context.Context, v *Viewer, query string, args []any) ([]Notice, error) {
 	c := e.Catalog()
-	query, args := e.BellPageSQL(v, e.BellLines(c, v), before, limit)
 	out := []Notice{}
-	err = Each(ctx, e.db, query, args, func(rows *sql.Rows) error {
+	err := Each(ctx, e.db, query, args, func(rows *sql.Rows) error {
 		var n Notice
 		var kind any
 		var name sql.NullString
@@ -148,6 +202,7 @@ func (e *Engine) Bell(ctx context.Context, v *Viewer, before int64, limit int) (
 		if err := rows.Scan(&n.ID, &n.Kind, &n.Record, &kind, &name, &n.Actor, &n.ActorName, &n.Body, &n.At, &n.Read, &n.Report, &once, &subject, &due, &about); err != nil {
 			return err
 		}
+		n.Once = once.String
 		if merge, ok := strings.CutPrefix(once.String, "merge:"); ok && n.Kind == "merged" {
 			n.Merge, _ = strconv.ParseInt(merge, 10, 64)
 		}
@@ -159,11 +214,12 @@ func (e *Engine) Bell(ctx context.Context, v *Viewer, before int64, limit int) (
 		out = append(out, n)
 		return nil
 	})
-	if err != nil {
-		return nil, 0, err
+	for _, fill := range e.notices.says {
+		if err == nil {
+			err = fill(ctx, v, out)
+		}
 	}
-	unread, err = e.Unread(ctx, v)
-	return out, unread, err
+	return out, err
 }
 
 func (e *Engine) BellLines(c *Catalog, v *Viewer) string {
@@ -174,19 +230,29 @@ func (e *Engine) BellLines(c *Catalog, v *Viewer) string {
 	return "n.id, n.kind, n.record_id, r.object_id, coalesce(r.name, rp.name), n.actor_id, u.name, n.body, n.created_at, n.read_at, n.report_id, n.once, " + cmp.Or(e.title(c, v, "r"), "NULL") + ", " + due + ", " + about
 }
 
-func (e *Engine) Unread(ctx context.Context, v *Viewer) (int64, error) {
-	query, args := e.BellSQL(v, "count(*)", "notification", " AND n.read_at IS NULL")
+func (e *Engine) Unread(ctx context.Context, v *Viewer) (int64, error) { return e.unread(ctx, v, "") }
+
+// UnreadApart is how many wait of the kinds the bell keeps Apart.
+func (e *Engine) UnreadApart(ctx context.Context, v *Viewer) (int64, error) {
+	return e.unread(ctx, v, " AND n.kind IN ("+inList(e.notices.apart)+")")
+}
+
+func (e *Engine) unread(ctx context.Context, v *Viewer, of string) (int64, error) {
+	query, args := e.BellSQL(v, "count(*)", "notification", " AND n.read_at IS NULL"+of)
 	var n int64
 	err := e.db.QueryRowContext(ctx, query, args...).Scan(&n)
 	return n, err
 }
 
 func (e *Engine) BellPageSQL(v *Viewer, selects string, before int64, limit int) (string, []any) {
-	after := ""
+	return e.pageSQL(v, selects, "", before, limit)
+}
+
+func (e *Engine) pageSQL(v *Viewer, selects, of string, before int64, limit int) (string, []any) {
 	if before < 1<<62 {
-		after = fmt.Sprintf(" AND (created_at, id) < (SELECT created_at, id FROM notification WHERE id = %d)", before)
+		of += fmt.Sprintf(" AND (created_at, id) < (SELECT created_at, id FROM notification WHERE id = %d)", before)
 	}
-	newest := fmt.Sprintf("(SELECT * FROM notification WHERE user_id = %d%s ORDER BY created_at DESC, id DESC LIMIT %d)", me(v), after, 4*limit)
+	newest := fmt.Sprintf("(SELECT * FROM notification WHERE user_id = %d%s ORDER BY created_at DESC, id DESC LIMIT %d)", me(v), of, 4*limit)
 	return e.BellSQL(v, selects, newest, fmt.Sprintf(" ORDER BY n.created_at DESC, n.id DESC LIMIT %d", limit))
 }
 
@@ -249,16 +315,19 @@ func (e *Engine) Followers(ctx context.Context, v *Viewer, object string, id int
 	return out, err
 }
 
+// Watching says who may have someone else follow a record, or stop: whoever may change it, unless an app says otherwise.
+func (e *Engine) Watching(may func(w *Work, object string, record int64) error) { e.watching = may }
+
 func (e *Engine) Follow(ctx context.Context, v *Viewer, object string, id, person int64, on bool) error {
 	return e.Write(ctx, v, func(w *Work) error {
-		if v == nil || v.ID == 0 {
+		if v == nil || v.ID == 0 && w.Ctx.Value(running{}) == nil {
 			return Refusing(403, i18n.T("follow.signed_in", "Only someone signed in follows a record."))
 		}
 		if _, err := w.Readable(id); err != nil {
 			return err
 		}
-		if person != v.ID {
-			if _, _, err := w.Mine(object, id); err != nil {
+		if person != v.Self() {
+			if err := w.e.watching(w, object, id); err != nil {
 				return err
 			}
 		}

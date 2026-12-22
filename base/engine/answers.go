@@ -138,7 +138,9 @@ func (e *Engine) thread(ctx context.Context, o *Outgoing) error {
 		return nil
 	}
 	m, all := &o.Mail, threadRef(o.reader.Int64, "")
-	m.Headers["X-Loop"], m.Headers["Auto-Submitted"] = m.From, "auto-generated"
+	if m.Headers["Auto-Submitted"] = "auto-generated"; m.From != "" {
+		m.Headers["X-Loop"] = m.From
+	}
 	if err := e.before(ctx, m, `SELECT substr(ref, ?) FROM external_ref WHERE record_id = ? AND ref LIKE ? || '%' ORDER BY seen_at DESC, ref DESC LIMIT 10`,
 		len(all)+1, o.record, all); err != nil || len(m.References) == 0 {
 		return err
@@ -151,8 +153,8 @@ func (e *Engine) threaded(ctx context.Context, o *Outgoing, message string) erro
 	if !e.threads(o) {
 		return nil
 	}
-	_, err := e.db.ExecContext(ctx, `INSERT INTO external_ref (ref, record_id, seen_at, audience) VALUES (?, ?, ?, (SELECT c.audience FROM outbox b JOIN notification n ON n.id = b.notification_id
-		JOIN item i ON i.id = CAST(substr(n.once, 6) AS INTEGER) AND n.once LIKE 'item:%' JOIN conversation c ON c.id = i.conversation_id WHERE b.id = ?)) ON CONFLICT DO NOTHING`, threadRef(o.reader.Int64, messageOf(message)), o.record, e.Stamp(), o.ID)
+	_, err := e.db.ExecContext(ctx, `INSERT INTO external_ref (ref, record_id, seen_at, audience) VALUES (?, ?, ?, coalesce(nullif(?, ''), (SELECT c.audience FROM outbox b JOIN notification n ON n.id = b.notification_id
+		JOIN item i ON i.id = CAST(substr(n.once, 6) AS INTEGER) AND n.once LIKE 'item:%' JOIN conversation c ON c.id = i.conversation_id WHERE b.id = ?))) ON CONFLICT DO NOTHING`, threadRef(o.reader.Int64, messageOf(message)), o.record, e.Stamp(), o.audience, o.ID)
 	return err
 }
 

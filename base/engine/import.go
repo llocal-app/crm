@@ -45,6 +45,7 @@ CREATE TABLE import_row (
   empty_lookups  INTEGER NOT NULL DEFAULT 0,
   changed        TEXT NOT NULL DEFAULT '',
   wants          TEXT NOT NULL DEFAULT '',
+  lacks          TEXT NOT NULL DEFAULT '[]',
   turn           INTEGER NOT NULL DEFAULT 0,
   seat           INTEGER,
   UNIQUE (source_object, source_id)
@@ -100,6 +101,7 @@ type ImportRun struct {
 	Undoing    bool       `json:"is_undoing,omitempty"`
 	UndoBy     string     `json:"undo_until,omitempty"`
 	Progress   *Tally     `json:"progress,omitempty"`
+	Share      int64      `json:"share,omitempty"`
 	Phase      string     `json:"phase,omitempty"`
 	Tried      bool       `json:"is_tried,omitempty"`
 	StuckJob   int64      `json:"stuck_job,omitempty"`
@@ -173,7 +175,7 @@ type Summary struct {
 }
 
 func importer() *Viewer {
-	return &Viewer{Name: "Import", Roles: []string{"admin"}, Admin: true, Through: "import"}
+	return &Viewer{Name: "Import", Roles: []string{"admin"}, Admin: true, Through: "import", Doing: "import"}
 }
 
 type quiet struct{}
@@ -408,12 +410,13 @@ func (e *Engine) RunOf(ctx context.Context, id int64) (*ImportRun, error) {
 	if r.State == "failed" {
 		r.FailedIn, r.KeyRefused = r.Summary.FailedIn, r.Summary.KeyRefused
 	}
-	if r.State == "loading" || r.State == "checking" || r.Reading || r.Pulled != nil {
+	made := r.Kind == "sample" && r.Name == ""
+	if !made && (r.State == "loading" || r.State == "checking" || r.Reading || r.Pulled != nil) {
 		if r.Progress, err = e.tally(ctx, r); err != nil {
 			return nil, err
 		}
 	}
-	err = Each(ctx, e.db, `SELECT id, kind, progress, failed_at IS NOT NULL FROM job WHERE kind IN ('import_load', 'import_stage', 'import_pull', 'import_undo') AND about = ?`,
+	err = Each(ctx, e.db, `SELECT id, kind, progress, failed_at IS NOT NULL FROM job WHERE kind IN ('import_load', 'import_stage', 'import_pull', 'import_undo', 'sample') AND about = ?`,
 		[]any{fmt.Sprint(id)}, func(rows *sql.Rows) error {
 			var job int64
 			var kind, progress string
@@ -424,9 +427,12 @@ func (e *Engine) RunOf(ctx context.Context, id int64) (*ImportRun, error) {
 			if failed {
 				r.StuckJob = job
 			}
+			var at map[string]int64
+			json.Unmarshal([]byte(progress), &at)
+			if kind == "sample" {
+				r.Share = at["share"]
+			}
 			if kind == "import_load" && r.State == "loading" {
-				var at map[string]int64
-				json.Unmarshal([]byte(progress), &at)
 				r.Phase = map[int64]string{0: "records", 1: "records", 2: "links", 3: "files", 4: "setup", linePhase: "records", textPhase: "files"}[at["phase"]]
 				if (at["phase"] == spreadPhase || at["phase"] == linePhase) && r.Progress != nil {
 					r.Progress = &Tally{Rows: r.Progress.Rows, Staged: r.Progress.Rows, Of: r.Progress.Of}
@@ -810,7 +816,7 @@ func (e *Engine) how(r *ImportRun) bundle.How {
 	if e.sheet == nil {
 		return bundle.UsualHow
 	}
-	return bundle.How{Folds: true, Zone: e.Catalog().zone, DayFirst: r.Summary.DayFirst, IDs: e.sheet.IDs, Picks: true}
+	return bundle.How{Folds: true, Zone: e.Catalog().zone, DayFirst: r.Summary.DayFirst, IDs: e.sheet.IDs, Picks: true, Mostly: true}
 }
 
 func (l *loader) how() bundle.How { return l.e.how(l.r) }
