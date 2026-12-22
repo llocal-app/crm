@@ -425,7 +425,7 @@ func isSheet(m *bundle.Manifest) bool { return strings.HasPrefix(m.Source, "spre
 
 func fits(sf bundle.Field, f *Field, c *Catalog, m *bundle.Manifest) string {
 	is := func(types ...string) bool { return slices.Contains(types, sf.Type) }
-	if strings.HasPrefix(f.Name, "@") || strings.HasPrefix(sf.Lookup, setupAt) || isSheet(m) && f.Object != nil && c.spreads(f.Object.Name) && (f.Type == "lookup" || f.several()) {
+	if strings.HasPrefix(f.Name, "@") || strings.HasPrefix(sf.Lookup, setupAt) || isSheet(m) && c.sheet != nil && f.Object != nil && (c.spreads(f.Object.Name) || f.Object.Name == "record") && (f.Type == "lookup" || f.several()) {
 		return ""
 	}
 	words := map[string]string{"text": "text", "long_text": "text", "number": "a number", "currency": "money", "percent": "a percent", "date": "a day",

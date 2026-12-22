@@ -47,6 +47,7 @@ type How struct {
 	DayFirst bool           // what 5/12/2026 is, in a column whose every value could be either
 	IDs      []string       // the headers of a row's own id, in small letters, the best first
 	Picks    bool           // a column of a few words again and again is a choice of them
+	Mostly   bool           // a column that is mostly days is one of days, what else is in it as it was
 }
 
 var UsualHow = How{IDs: []string{"id", "record id", "external id", "row id"}}
@@ -293,7 +294,7 @@ func (s *Spreadsheet) Lines(object string, from int64, each func(n int64, l Line
 			case "date":
 				c = how(h).Day(c)
 			case "datetime":
-				c = how(h).Moment(c)
+				c = how(h).Day(how(h).Moment(c))
 			}
 			switch had := l.Fields[h].(type) {
 			case nil:
@@ -381,9 +382,9 @@ func sniff(head []byte) rune {
 // judge works out a column's type from its values: the narrowest one every value fits.
 type judge struct {
 	how                                                How
-	seen                                               int
+	seen, days, moments                                int
 	notNumber, notBool, notEmail, notURL, long         bool
-	notDay, notMoment, notMonthFirst, notDayFirst, two bool
+	notMonthFirst, notDayFirst, two                    bool
 	said                                               map[string]bool
 	several, wordy                                     bool
 }
@@ -420,8 +421,12 @@ func (j *judge) see(c string) {
 		}
 		return monthFirst || dayFirst
 	}
-	j.notDay = j.notDay || !reads(How.day)
-	j.notMoment = j.notMoment || !reads(How.moment)
+	if reads(How.day) {
+		j.days++
+	}
+	if reads(How.moment) {
+		j.moments++
+	}
 	l := strings.ToLower(c)
 	j.notBool = j.notBool || !(l == "true" || l == "false" || l == "yes" || l == "no")
 	j.notEmail = j.notEmail || !emailLike.MatchString(c)
@@ -446,10 +451,12 @@ func (j *judge) kind() (kind string, dayFirst, unsure bool) {
 		return "checkbox", false, false
 	case !j.notNumber:
 		return "number", false, false
-	case !j.notDay && days:
+	case days && j.days == j.seen:
 		return "date", dayFirst, unsure
-	case !j.notMoment && days:
+	case days && j.moments == j.seen:
 		return "datetime", dayFirst, unsure
+	case days && j.how.Mostly && 2*(j.days+j.moments) > j.seen:
+		return map[bool]string{true: "datetime", false: "date"}[j.moments > 0], dayFirst, unsure
 	case !j.notEmail:
 		return "email", false, false
 	case !j.notURL:

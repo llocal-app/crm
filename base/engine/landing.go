@@ -21,6 +21,8 @@ type Landing struct {
 	Apart bool
 	// Must are the lookups a row doesn't come without: what they point at says who may see it.
 	Must []string
+	// Loose leaves out a value that can't be read and says so, where the whole row would be refused.
+	Loose bool
 	// Leaves are the fields that stay as they are here.
 	Leaves []string
 	// Sets are the fields nobody may give and a move brings, which Set hands to the write.
@@ -50,6 +52,11 @@ func (e *Engine) UndoneWhole() { e.undoneWhole = true }
 
 // Moved is told when everything a move brought is in.
 func (e *Engine) Moved(do func(w *Work, run *ImportRun) error) { e.moved = append(e.moved, do) }
+
+// Remarks says in the check what the person should know of a file like this one, by how many of each object come.
+func (e *Engine) Remarks(say func(r *ImportRun, come func(object string) int64) []string) {
+	e.remarks = append(e.remarks, say)
+}
 
 func (e *Engine) Beginning(do func(ctx context.Context, v *Viewer, run int64) error) {
 	e.beginning = append(e.beginning, do)
