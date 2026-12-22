@@ -55,6 +55,9 @@ What isn't said is as in Setup: a name field, a section Details, the views All, 
 records open to edit. `Of` names the lookup to the record an object is lines of, `Under` the one its
 access follows.
 
+`define.Rating` is a whole number from 1 to 5, given with one press in a list too, and `define.Slider` one from 0 to 100: numbers
+to a formula, a filter and a report, by their field's `kind`, which a field made in Setup may have as well.
+
 Change the words and the next start carries it in: a new field, choice, view, stage or tab is made, and
 a changed title, colour or right takes the place of the old one wherever an admin has left it alone. A
 choice no longer said is switched off; a field, an object or a stage stays with what it holds. A field's

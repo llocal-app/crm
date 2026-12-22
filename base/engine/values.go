@@ -20,6 +20,9 @@ var (
 	phoneForm = regexp.MustCompile(`^[0-9+()\-. /x#*]*[0-9][0-9+()\-. /x#*]*$`)
 )
 
+// scales are the least and the most of a number that is a kind of scale.
+var scales = map[string][2]float64{"rating": {1, 5}, "slider": {0, 100}}
+
 func (c *Catalog) parse(f *Field, raw any, loose bool) (any, error) {
 	if n, ok := raw.(json.Number); ok {
 		if f.As() == "decimal" {
@@ -81,6 +84,9 @@ func (c *Catalog) parse(f *Field, raw any, loose bool) (any, error) {
 			if x, err = strconv.ParseFloat(text, 64); err != nil || math.IsNaN(x) || math.IsInf(x, 0) {
 				return bad(i18n.T("value.number", "{field} must be a number.", "field", f.Label))
 			}
+		}
+		if of, ok := scales[f.Kind]; ok && (x != math.Trunc(x) || x < of[0] || x > of[1]) {
+			return bad(i18n.T("value.scale", "{field} is a whole number from {least} to {most}.", "field", f.Label, "least", int(of[0]), "most", int(of[1])))
 		}
 		if f.Scale != nil {
 			p := math.Pow10(int(*f.Scale))

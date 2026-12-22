@@ -3,6 +3,7 @@ import { Api, Field, Hit, Rec } from '../api';
 import { blank } from '../editor/doc';
 import { Editor } from '../editor/editor';
 import { Day } from './day';
+import { Rating, Slider, scale } from './scale';
 import { Add, Glyph, Key, Tile } from '../marks/marks';
 import { Match } from '../marks/match';
 import { Pop } from '../marks/pop';
@@ -185,7 +186,7 @@ const toUTC = (local: string) => new Date(local).toISOString().slice(0, 19) + 'Z
   selector: 'app-input',
   styleUrl: './input.css',
   encapsulation: ViewEncapsulation.None,
-  imports: [Day, Editor, Lookup, Several],
+  imports: [Day, Editor, Lookup, Rating, Several, Slider],
   template: `
     @let f = field();
     @let v = rec()[f.name];
@@ -227,6 +228,8 @@ const toUTC = (local: string) => new Date(local).toISOString().slice(0, 19) + 'Z
       @case ('rich') { <app-editor [value]="v" [label]="f.label" [hint]="t('editor.hint', 'Write, or type / to insert')" [invalid]="invalid()" (changed)="emit(blank($event) ? null : $event)" /> }
       @case ('date') { <app-day [for]="for()" [value]="v" [invalid]="invalid()" (changed)="emit($event)" (done)="done.emit()" /> }
       @case ('datetime') { <input #dt type="datetime-local" [id]="for()" [value]="v ? local(v) : ''" [class.invalid]="invalid()" (input)="emit(dt.value ? utc(dt.value) : null)" (change)="picked()" (keydown)="key($event)" (pointerdown)="pointed()" /> }
+      @case ('rating') { <app-rating [may]="true" [label]="f.label" [value]="v" (changed)="emit($event); done.emit()" /> }
+      @case ('slider') { <app-slider [may]="true" [for]="for()" [label]="f.label" [value]="v" (changed)="emit($event)" /> }
       @case ('number') {
         <input #n [id]="for()" inputmode="decimal" autocomplete="off" [value]="v == null ? '' : kind() === 'currency' ? api.fromMinor(v) : v" [class.invalid]="invalid()" [attr.aria-invalid]="invalid() || null"
           (input)="emit(number(n.value))" (keydown.enter)="done.emit()" />
@@ -258,7 +261,7 @@ export class InputOf {
 
   protected readonly control = computed(() => {
     const k = this.field().type === 'rollup' ? this.kind() : this.field().type;
-    return ({ lookup: 'lookup', multi_lookup: 'several', duration: 'duration', picklist: this.field().kind === 'radio' ? 'one' : 'select', stage: 'select', multi_picklist: 'many', checkbox: 'checkbox', long_text: 'long', rich_text: 'rich', date: 'date', datetime: 'datetime', number: 'number', percent: 'number', currency: 'number', decimal: 'number' } as Record<string, string>)[k] ?? 'text';
+    return scale(this.field()) ?? ({ lookup: 'lookup', multi_lookup: 'several', duration: 'duration', picklist: this.field().kind === 'radio' ? 'one' : 'select', stage: 'select', multi_picklist: 'many', checkbox: 'checkbox', long_text: 'long', rich_text: 'rich', date: 'date', datetime: 'datetime', number: 'number', percent: 'number', currency: 'number', decimal: 'number' } as Record<string, string>)[k] ?? 'text';
   });
 
   protected readonly options = computed(() => {

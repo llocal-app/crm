@@ -1180,7 +1180,7 @@ func (e *Engine) makeMapped(ctx context.Context, v *Viewer, r *ImportRun, m *Map
 					sf = f
 				}
 			}
-			spec := FieldSpec{Object: om.To, Label: labelOf(sf.Label, sf.Name), Type: madeType(sf.Type)}
+			spec := FieldSpec{Object: om.To, Label: labelOf(sf.Label, sf.Name), Type: madeType(sf.Type), Kind: sf.Kind, Help: sf.Help}
 			person := sf.Lookup == "user" || sf.Lookup == "team"
 			if sf.Type == "lookup" && (person || to[sf.Lookup] != "" && to[sf.Lookup] != "activity" && to[sf.Lookup] != "file") {
 				spec.Type, spec.Lookup, spec.OnDelete = "lookup", cmp.Or(to[sf.Lookup], sf.Lookup), "clear"
@@ -1198,7 +1198,8 @@ func (e *Engine) makeMapped(ctx context.Context, v *Viewer, r *ImportRun, m *Map
 					return err
 				}
 				for _, s := range splitAll(seen) {
-					spec.Values = append(spec.Values, Value{Value: s, Label: strings.TrimPrefix(s, sf.Under[s]+"/"), Parent: sf.Under[s], Active: true})
+					look := sf.Looks[s]
+					spec.Values = append(spec.Values, Value{Value: s, Label: cmp.Or(look.Label, strings.TrimPrefix(s, sf.Under[s]+"/")), Color: look.Color, Default: look.Default, Parent: sf.Under[s], Active: true})
 				}
 			}
 			if own := e.Catalog().fieldFor(om.To, sf, &r.Manifest); own != "" && !e.Catalog().ByName[om.To].byName[own].Custom {
@@ -1221,6 +1222,9 @@ func (e *Engine) makeMapped(ctx context.Context, v *Viewer, r *ImportRun, m *Map
 			fm.To, fm.Make = f.Name, false
 			r.Summary.Made = append(r.Summary.Made, Made{Object: om.To, Field: f.Name, Label: f.Label})
 		}
+	}
+	if err := e.makeFormulas(ctx, v, r, m); err != nil {
+		return err
 	}
 	plan := &ImportPlan{Run: r, Mapping: *m}
 	if err := e.review(ctx, e.Catalog(), r, plan); err != nil {
@@ -1248,6 +1252,29 @@ func (e *Engine) makeMapped(ctx context.Context, v *Viewer, r *ImportRun, m *Map
 					return err
 				}
 			}
+		}
+	}
+	return nil
+}
+
+// makeFormulas makes the fields that are worked out once those they read are here. One that reads a field left out stays out.
+func (e *Engine) makeFormulas(ctx context.Context, v *Viewer, r *ImportRun, m *Mapping) error {
+	for _, om := range m.Objects {
+		o := e.Catalog().ByName[om.To]
+		if o == nil || !o.Stored() {
+			continue
+		}
+		for _, f := range SourceObject(&r.Manifest, om.Source).Formulas {
+			if slices.ContainsFunc(o.Fields, func(x *Field) bool { return x.Name == f.Name || strings.EqualFold(x.Label, f.Label) }) {
+				continue
+			}
+			made, err := e.MakeField(ctx, v, FieldSpec{Object: o.Name, Name: f.Name, Label: f.Label, Help: f.Help, Type: "formula", Formula: f.Formula, FormulaType: f.Gives})
+			if TurnedDown(err) {
+				continue
+			} else if err != nil {
+				return err
+			}
+			r.Summary.Made = append(r.Summary.Made, Made{Object: o.Name, Field: made.Name, Label: made.Label})
 		}
 	}
 	return nil
