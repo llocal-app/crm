@@ -400,7 +400,7 @@ func (w *Work) settle(ch *Change) error {
 			}
 		}
 	}
-	if team, ok := ch.Values["owner_team_id"].(int64); ok && ch.Changed("owner_team_id") && !slices.Contains(o.Teams, team) {
+	if team, ok := ch.Values["owner_team_id"].(int64); ok && ch.Changed("owner_team_id") && !w.e.traits[o.Name].AnyTeam && !slices.Contains(o.Teams, team) {
 		problems = append(problems, Wrong("owner_team_id", i18n.T("record.team", "{plural} can't be with that team: Setup says which teams may hold them.", "plural", o.Plural)))
 	}
 	for _, f := range o.Fields {
