@@ -408,6 +408,8 @@ func TestSetupIsAnAdmins(t *testing.T) {
 			"Export":               e.Export(ctx, v, io.Discard, false),
 			"StartPull":            second(e.StartPull(ctx, v, "hubspot", base.Credentials{Token: "x"})),
 			"PullAgain":            second(e.PullAgain(ctx, v, 1)),
+			"GoOn":                 second(e.GoOn(ctx, v, 1, nil)),
+			"PeopleListed":         second(e.PeopleListed(ctx, v, 1, nil)),
 			"FinishImport":         second(e.FinishImport(ctx, v, 1)),
 			"Matches":              second(e.Matches(ctx, v, 1)),
 			"DecideMatch":          e.DecideMatch(ctx, v, 1, "organizations", "1", 1, true),

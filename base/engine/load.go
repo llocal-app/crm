@@ -118,6 +118,7 @@ type loader struct {
 	last    map[string]int64
 
 	unshared bool
+	missing  string
 }
 
 type staged struct {
@@ -482,7 +483,7 @@ func (e *Engine) loadJob(ctx context.Context, j *Job) error {
 		return nil
 	case 4:
 		if !l.dry && len(r.Manifest.Setup) > 0 && r.Kind != "sample" {
-			_, b, done, err := e.source(r)
+			b, done, err := e.setups(r)
 			if err != nil {
 				return err
 			}
@@ -1203,7 +1204,9 @@ func (l *loader) values(ctx context.Context, q Queryer, om *ObjectMap, s *staged
 				if err != nil {
 					return nil, nil, err
 				}
-				if values[f.Name] = NullID(user); waits != 0 {
+				if values[f.Name] = NullID(user); waits != 0 && f.Required {
+					problems = append(problems, i18n.T("import.lack", "{field}: {name} isn't here.", "field", f.Label, "name", l.person(text)).String())
+				} else if waits != 0 {
 					s.people[f] = waits
 				}
 				continue
@@ -1232,12 +1235,17 @@ func (l *loader) values(ctx context.Context, q Queryer, om *ObjectMap, s *staged
 			continue
 		}
 		if f.Of != nil {
-			ids, coming, err := l.pointMany(ctx, q, sf, f, cmp.Or(ref, TextOf(raw)), strict)
+			ids, gone, coming, err := l.pointMany(ctx, q, sf, f, cmp.Or(ref, TextOf(raw)), strict)
 			if err != nil {
 				return nil, nil, err
 			}
 			if values[f.Name] = ids; coming {
 				s.waiting, s.waitingFor = true, append(s.waitingFor, f.Name)
+			}
+			for _, name := range gone {
+				if s.empty++; loose {
+					s.lack(f.Label, name)
+				}
 			}
 			continue
 		}
@@ -1325,7 +1333,9 @@ func (s *staged) loosened(o *Object, values map[string]any, refusal *Error) bool
 const unreadCells = "_unread"
 
 func (s *staged) lack(field, value string) {
-	s.lacks = append(s.lacks, i18n.T("import.lack", "{field}: {name} isn't here.", "field", field, "name", value).String())
+	if said := i18n.T("import.lack", "{field}: {name} isn't here.", "field", field, "name", value).String(); !slices.Contains(s.lacks, said) {
+		s.lacks = append(s.lacks, said)
+	}
 }
 
 func (s *staged) want(field, value string) {
@@ -1368,6 +1378,9 @@ func (l *loader) askedAt(o *Object, values map[string]any, field string) bool {
 
 // called is what a row goes by, where its file has several ids for it.
 func (l *loader) called(ctx context.Context, object, id string) string {
+	if name, ok := l.teamThere(id); ok && object == "team" {
+		return name
+	}
 	l.stage.QueryRowContext(ctx, `SELECT source_id FROM import_also WHERE source_object = ? AND also = ?`, object, id).Scan(&id)
 	return id
 }
@@ -1440,39 +1453,41 @@ func (l *loader) written(ctx context.Context, q Queryer, f *Field, om *ObjectMap
 	return id, Ignore(err, sql.ErrNoRows)
 }
 
-func (l *loader) pointMany(ctx context.Context, q Queryer, sf bundle.Field, f *Field, text string, strict bool) (any, bool, error) {
+// pointMany finds what several ids stand for here, and names those that stand for nobody and nothing.
+func (l *loader) pointMany(ctx context.Context, q Queryer, sf bundle.Field, f *Field, text string, strict bool) (many any, gone []string, waits bool, err error) {
 	var ids []int64
-	waits := false
 	for _, one := range splitAll([]string{text}) {
 		var id int64
 		var coming bool
-		var err error
+		name := one
 		switch f.Of.Name {
 		case "user":
 			if id = l.users[one]; id != 0 {
 				break
 			}
-			if _, known := l.users[one]; known {
+			if name = l.person(one); name != one {
 				break
 			}
 			err = Ignore(q.QueryRowContext(ctx, `SELECT id FROM _user WHERE gone_at IS NULL AND (lower(email) = lower(?1) OR name = ?1 COLLATE NOCASE) ORDER BY id LIMIT 1`, one).Scan(&id), sql.ErrNoRows)
 		case "team":
-			if name, ok := l.teamThere(one); ok {
-				one = name
+			if there, ok := l.teamThere(one); ok {
+				name = there
 			}
-			err = Ignore(q.QueryRowContext(ctx, `SELECT id FROM _group WHERE gone_at IS NULL AND name = ? COLLATE NOCASE ORDER BY id LIMIT 1`, one).Scan(&id), sql.ErrNoRows)
+			err = Ignore(q.QueryRowContext(ctx, `SELECT id FROM _group WHERE gone_at IS NULL AND name = ? COLLATE NOCASE ORDER BY id LIMIT 1`, name).Scan(&id), sql.ErrNoRows)
 		default:
 			id, coming, err = l.point(ctx, q, sf, &Field{Target: f.Of}, one, strict)
 		}
 		if err != nil {
-			return nil, false, err
+			return nil, nil, false, err
 		}
 		if waits = waits || coming; id != 0 {
 			ids = append(ids, id)
+		} else if !coming {
+			gone = append(gone, name)
 		}
 	}
-	many, err := l.c.parseMany(f, ids, true)
-	return many, waits, err
+	many, err = l.c.parseMany(f, ids, true)
+	return many, gone, waits, err
 }
 
 func (l *loader) who(ctx context.Context, q Queryer, ref string) (user, waits int64, err error) {
@@ -1878,6 +1893,9 @@ func (l *loader) item(w *Work, om *ObjectMap, s *staged, key string) error {
 	return nil
 }
 
+// onlyLinked marks a file that stays where it is, by its address.
+const onlyLinked = "_link"
+
 func (l *loader) file(ctx context.Context, om *ObjectMap, b filer, s *staged) error {
 	so := SourceObject(&l.r.Manifest, om.Source)
 	var on, item int64
@@ -1912,6 +1930,13 @@ func (l *loader) file(ctx context.Context, om *ObjectMap, b filer, s *staged) er
 				}
 			}
 		}
+	}
+	if s.line.Fields[onlyLinked] == true && on != 0 {
+		there := cmp.Or(l.e.VendorName(l.r.Kind), "the system it came from")
+		if s.state = "skipped"; l.dry {
+			return nil
+		}
+		return l.lost(ctx, on, name, s, Refusing(400, i18n.T("import.file_link", "It stays in {system}, and here is a link to it.", "system", there)))
 	}
 	if s.line.File == "" && s.line.Address != "" {
 		b = nil
@@ -2066,6 +2091,16 @@ func (l *loader) team(w *Work, line bundle.Line) int64 {
 	var id int64
 	w.Tx.QueryRowContext(w.Ctx, `SELECT id FROM _group WHERE name = ? COLLATE NOCASE`, name).Scan(&id)
 	return id
+}
+
+// person is what someone there is called.
+func (l *loader) person(ref string) string {
+	for _, u := range l.r.Manifest.Users {
+		if u.ID == ref && !u.Team {
+			return cmp.Or(u.Name, u.Email, ref)
+		}
+	}
+	return ref
 }
 
 func (l *loader) teamThere(ref string) (string, bool) {

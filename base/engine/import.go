@@ -59,6 +59,17 @@ CREATE TABLE import_also (
   source_id      TEXT NOT NULL,
   PRIMARY KEY (source_object, also)
 ) STRICT, WITHOUT ROWID;
+CREATE TABLE import_setup (
+  id       INTEGER PRIMARY KEY,
+  tbl      TEXT NOT NULL,
+  key      TEXT NOT NULL,
+  content  TEXT NOT NULL,
+  UNIQUE (tbl, key)
+) STRICT;
+CREATE TABLE import_answer (
+  asked   TEXT PRIMARY KEY,
+  answer  BLOB NOT NULL
+) STRICT;
 CREATE TABLE setup_id (
   tbl  TEXT NOT NULL,
   old  INTEGER NOT NULL,
@@ -116,6 +127,9 @@ type ImportRun struct {
 	HasToken   bool       `json:"has_token,omitempty"`
 	IsPull     bool       `json:"is_pull,omitempty"`
 	From       string     `json:"from,omitempty"`
+	// Held is a pull that waits for whoever began it to read its Survey and go on.
+	Held   bool            `json:"is_held,omitempty"`
+	Survey json.RawMessage `json:"survey,omitempty"`
 
 	Conn     int64           `json:"-"`
 	Manifest bundle.Manifest `json:"-"`
@@ -161,18 +175,21 @@ type Made struct {
 }
 
 type Summary struct {
-	Trial      *Check          `json:"trial,omitempty"`
-	Check      *Check          `json:"check,omitempty"`
-	Undo       *Undid          `json:"undo,omitempty"`
-	Drafted    map[int]string  `json:"drafted,omitempty"`
-	Made       []Made          `json:"made,omitempty"`
-	File       string          `json:"file,omitempty"`
-	DayFirst   bool            `json:"day_first,omitempty"`
-	Spread     []bundle.Object `json:"spread,omitempty"`
-	IsSpread   bool            `json:"is_spread,omitempty"`
-	FailedIn   string          `json:"failed_in,omitempty"`
-	KeyRefused bool            `json:"key_refused,omitempty"`
-	KeepOn     []int64         `json:"keep_on,omitempty"`
+	Trial      *Check            `json:"trial,omitempty"`
+	Check      *Check            `json:"check,omitempty"`
+	Undo       *Undid            `json:"undo,omitempty"`
+	Drafted    map[int]string    `json:"drafted,omitempty"`
+	Made       []Made            `json:"made,omitempty"`
+	File       string            `json:"file,omitempty"`
+	DayFirst   bool              `json:"day_first,omitempty"`
+	Spread     []bundle.Object   `json:"spread,omitempty"`
+	IsSpread   bool              `json:"is_spread,omitempty"`
+	FailedIn   string            `json:"failed_in,omitempty"`
+	KeyRefused bool              `json:"key_refused,omitempty"`
+	KeepOn     []int64           `json:"keep_on,omitempty"`
+	Held       bool              `json:"held,omitempty"`
+	Survey     json.RawMessage   `json:"survey,omitempty"`
+	Chosen     map[string]string `json:"chosen,omitempty"`
 }
 
 func importer() *Viewer {
@@ -372,7 +389,7 @@ func (e *Engine) RunOf(ctx context.Context, id int64) (*ImportRun, error) {
 	r.DryRun, r.FlowsOn, r.Conn = dry == 1, flows == 1, conn.Int64
 	if r.Conn != 0 && r.State == "receiving" {
 		r.Pulled = []PullStep{}
-		err := Each(ctx, e.db, `SELECT object, fetched, total, is_done FROM import_pull WHERE import_run_id = ? ORDER BY step`, []any{id}, func(rows *sql.Rows) error {
+		err := Each(ctx, e.db, `SELECT object, fetched, total, is_done FROM import_pull WHERE import_run_id = ? AND object <> ? ORDER BY step`, []any{id, hold}, func(rows *sql.Rows) error {
 			var s PullStep
 			err := rows.Scan(&s.Object, &s.Fetched, &s.Total, &s.Done)
 			r.Pulled = append(r.Pulled, s)
@@ -389,6 +406,7 @@ func (e *Engine) RunOf(ctx context.Context, id int64) (*ImportRun, error) {
 		return nil, err
 	}
 	r.IsPull, r.From, r.DayFirst = r.Conn != 0, r.Manifest.Name, r.Summary.DayFirst
+	r.Held, r.Survey = r.Summary.Held && r.State == "receiving", r.Summary.Survey
 	for i, s := range r.Pulled {
 		if so := SourceObject(&r.Manifest, s.Object); so != nil {
 			r.Pulled[i].Label, r.Pulled[i].To = cmp.Or(so.Plural, so.Label), so.Becomes
