@@ -30,7 +30,7 @@ func readable(text string) string {
 
 func (e *Engine) worded(o *Object) bool { return e.traits[o.Name].Words }
 
-func (f *Field) worded() bool {
+func (f *Field) Worded() bool {
 	return f.Searchable || f.Type == "long_text" || f.Type == "rich_text" || f.Custom && slices.Contains([]string{"text", "url", "email", "phone"}, f.Type)
 }
 
@@ -39,7 +39,7 @@ func (w *Work) words(o *Object, id int64, fields []*Field, values map[string]any
 		return nil
 	}
 	for _, f := range fields {
-		if !f.worded() {
+		if !f.Worded() {
 			continue
 		}
 		text := Str(values[f.Name])
@@ -116,7 +116,7 @@ func (s *Select) matches(f Filter) (string, error) {
 	case "talk":
 	case "":
 		for _, x := range n.o.Fields {
-			if x.worded() && (s.free || s.e.Access.Field(s.v, x) != "hidden") {
+			if x.Worded() && (s.free || s.e.Access.Field(s.v, x) != "hidden") {
 				in = append(in, x.ID)
 			}
 		}
@@ -124,7 +124,7 @@ func (s *Select) matches(f Filter) (string, error) {
 		at, x, _, err := s.find(f.Field)
 		if err != nil {
 			return "", err
-		} else if !x.worded() {
+		} else if !x.Worded() {
 			return "", Refusing(400, i18n.T("query.not_searched", "{field} isn't searched by its words.", "field", x.Label))
 		}
 		n, in = at, append(in, x.ID)
