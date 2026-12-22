@@ -14,12 +14,19 @@ import (
 	"github.com/llocal-app/crm/base/i18n"
 )
 
+type untelling struct{}
+
+// Untelling is a context whose writes ring no bell. What else follows from a change still does.
+func Untelling(ctx context.Context) context.Context {
+	return context.WithValue(ctx, untelling{}, true)
+}
+
 func (w *Work) Notify(user int64, kind string, record any, once string) error {
 	return w.NotifyWith(user, kind, record, once, "")
 }
 
 func (w *Work) NotifyWith(user int64, kind string, record any, once, body string) error {
-	if user == 0 || w.V != nil && w.V.ID == user || hushed(w.Ctx) {
+	if user == 0 || w.V != nil && w.V.ID == user || hushed(w.Ctx) || w.Ctx.Value(untelling{}) != nil {
 		return nil
 	}
 	res, err := w.Tx.ExecContext(w.Ctx, `INSERT INTO notification (user_id, kind, record_id, actor_id, once, body, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)
