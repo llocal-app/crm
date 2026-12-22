@@ -47,9 +47,9 @@ type Company struct {
 	DayFrom     int      `json:"day_from,omitempty"`
 	DayTo       int      `json:"day_to,omitempty"`
 	ZoneUnset   bool     `json:"zone_unset,omitempty"`
+	Workday     int64    `json:"workday"`
+	Workdays    int64    `json:"workdays"`
 	Own         any      `json:"-"`
-
-	workday, workdays int64
 }
 
 type Object struct {
@@ -293,7 +293,7 @@ func (e *Engine) Load(ctx context.Context) error {
 	c.Company = Company{Name: Str(rows[0]["name"]), Currency: Str(rows[0]["currency"]), Digits: int(Num(rows[0]["currency_digits"])), Zone: Str(rows[0]["time_zone"]),
 		FiscalMonth: int(Num(rows[0]["fiscal_year_month"])), Language: Str(rows[0]["language"]), WeekStart: int(Num(rows[0]["week_start"])),
 		DayFrom: int(Num(rows[0]["day_from"])), DayTo: int(Num(rows[0]["day_to"])), ZoneUnset: Num(rows[0]["zone_unset"]) == 1,
-		workday: Num(rows[0]["workday"]), workdays: Num(rows[0]["workdays"])}
+		Workday: cmp.Or(Num(rows[0]["workday"]), 24*3600), Workdays: cmp.Or(Num(rows[0]["workdays"]), 7)}
 	if err := json.Unmarshal([]byte(Str(rows[0]["languages"])), &c.Company.Languages); err != nil {
 		return err
 	}

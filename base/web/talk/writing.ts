@@ -13,7 +13,7 @@ import type { RecordKind } from '../record/kind';
   host: { class: 'seg cmpf-k', role: 'radiogroup', '[attr.aria-label]': "t('composer.kinds', 'What to write')" },
   template: `
     @let on = kind().page.writing;
-    <button type="button" role="radio" [class.on]="on() === 'note'" [attr.aria-checked]="on() === 'note'" [attr.aria-label]="t('composer.note', 'Write a note')" (click)="on.set('note')"><app-i m="note" [s]="18" /><span>{{ t('composer.k_note', 'Note') }}</span></button>
+    <button type="button" role="radio" [class.on]="on() === 'note'" [attr.aria-checked]="on() === 'note'" [attr.aria-label]="kind().talk.words().write" (click)="on.set('note')"><app-i m="note" [s]="18" /><span>{{ kind().talk.words().one }}</span></button>
     @for (k of kind().talk.writes(); track k.key) {<button type="button" role="radio" [class.on]="on() === k.key" [attr.aria-checked]="on() === k.key" [attr.aria-label]="k.act" (click)="on.set(k.key)"><app-i [m]="k.glyph" [s]="18" /><span>{{ k.word }}</span></button>}
   `,
 })

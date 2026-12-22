@@ -12,6 +12,7 @@ export interface Past { event: string; field?: string; label?: string; old_value
 export interface Timeline { next: Rec[]; past: Rec[]; after?: string }
 export interface FileInfo { id: number; record_id: number; name: string; size: number; media_type: string; created_at: string; 'created_by.name': string | null; is_inline: boolean }
 export interface Reader extends Person { reads: boolean }
+export interface Present { id: number; name: string; typing: string }
 export interface Audience { key: string; name: string }
 export interface Reaction { emoji: string; people: { id: number; name: string }[] }
 export interface RelatedList { object: string; field: string; label: string; count: number; records: Rec[] }
@@ -47,10 +48,14 @@ export class RecordApi {
   }
   files(object: string, id: number) { return firstValueFrom(this.http.get<FileInfo[]>(`/api/records/${object}/${id}/files`)); }
   addFile(object: string, id: number, file: File, draft = false) { return firstValueFrom(this.http.post<FileInfo>(`/api/records/${object}/${id}/files`, file, { params: { name: file.name, ...(draft ? { draft: 'true' } : {}) } })); }
+  present(object: string, id: number) { return firstValueFrom(this.http.get<Present[]>(`/api/records/${object}/${id}/presence`)); }
+  here(object: string, id: number, typing = '') { return firstValueFrom(this.http.post(`/api/records/${object}/${id}/presence`, { typing })); }
+  left(object: string, id: number) { return firstValueFrom(this.http.delete(`/api/records/${object}/${id}/presence`)); }
   removeFile(id: number) { return firstValueFrom(this.http.delete(`/api/files/${id}`)); }
   history(object: string, id: number) { return firstValueFrom(this.http.get<Past[]>(`/api/records/${object}/${id}/history`)); }
   related(object: string, id: number) { return firstValueFrom(this.http.get<RelatedList[]>(`/api/records/${object}/${id}/related`)); }
   following(object: string, id: number) { return firstValueFrom(this.http.get<{ following: boolean }>(`/api/records/${object}/${id}/follow`)); }
+  followed(object: string, id: number, person: number, on: boolean) { const at = `/api/records/${object}/${id}/followers/${person}`; return firstValueFrom(on ? this.http.post(at, {}) : this.http.delete(at)); }
   follow(object: string, id: number, on: boolean) { return firstValueFrom(on ? this.http.post(`/api/records/${object}/${id}/follow`, {}) : this.http.delete(`/api/records/${object}/${id}/follow`)); }
   activityBin() { return firstValueFrom(this.http.get<Rec[]>('/api/activities/bin')); }
   restoreActivity(id: number) { return firstValueFrom(this.http.post(`/api/activities/${id}/restore`, {})); }

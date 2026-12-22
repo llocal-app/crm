@@ -253,7 +253,7 @@ type Move = Omit<Act, 'key' | 'filled'> & { quiet?: boolean };
         @if (merging()) {@defer {<app-same-merge [object]="o.name" [from]="r" (merged)="mergedInto($event.keep_id)" (closed)="merging.set(false)" />}}
         <app-dialog [open]="owning()" (closed)="owning.set(false)">
           <h2 head>{{ t('record.hand_over', 'Hand over') }}</h2>
-          <div class="dialog-body">@if (owning() && s().owner; as f) {<div class="field"><label for="newowner">{{ t('record.new_owner', 'New owner') }}</label><app-input [object]="o.name" [field]="f" [rec]="held()" [people]="owners.hasValue() ? owners.value() : []" for="newowner" (changed)="held.set($event)" />
+          <div class="dialog-body">@if (owning() && s().owner; as f) {<div class="field"><label for="newowner">{{ t('record.new_owner', 'New owner') }}</label><app-input [object]="o.name" [field]="f" [rec]="held()" [among]="owners.hasValue() ? owners.value() : []" for="newowner" (changed)="held.set($event)" />
             @if (held()['owner_id.name']; as who) {<p class="meta hand-told"><app-i m="bell" [s]="14" />{{ t('record.hand_told', '{name} is told in their notifications.', { name: who }) }}</p>}</div>
             @if (kind().along; as part) {<ng-container *ngComponentOutlet="part; inputs: { kind: kind() }" />}
           }</div>

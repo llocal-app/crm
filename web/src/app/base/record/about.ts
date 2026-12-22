@@ -5,8 +5,8 @@ import { BytesPipe, Toasts } from '../../ui';
 import { Api, Field, Rec, Tag, refusal } from '../api';
 import { draftOf, drafted } from '../editor/draft';
 import { RichField } from '../editor/field';
-import { InputOf } from '../form/input';
-import { brief, lower, when } from '../format';
+import { Change } from '../form/change';
+import { brief, lower } from '../format';
 import { t } from '../i18n';
 import { ValueOf } from '../list/value';
 import { Add, Count, Face, FileMark, Glyph, Hidden, Info, Late, Meaning, StageMark, Status, Tile } from '../marks/marks';
@@ -17,15 +17,7 @@ import { AboutKind, List } from './kind';
 @Component({
   selector: 'app-about',
   encapsulation: ViewEncapsulation.None,
-  styles: `
-.fe-c{display:grid;gap:10px;margin-top:8px;padding:10px 12px;border-radius:12px;background:var(--warn-wash)}
-.fe-v{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:baseline;gap:6px 12px;margin:0}
-.fe-v dt{color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-strong)}
-.fe-v dd{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;min-width:0;margin:0;overflow-wrap:anywhere}
-.fe-v dd b{font-weight:var(--weight-strong)}
-.fe-v .meta{display:inline-flex;align-items:center;gap:6px}
-.fe-b{display:flex;gap:6px}`,
-  imports: [Add, BytesPipe, Count, Face, FileMark, Glyph, Hidden, Info, InputOf, Late, NgComponentOutlet, NgTemplateOutlet, RichField, RouterLink, StageMark, Status, Tile, ValueOf],
+  imports: [Add, BytesPipe, Change, Count, Face, FileMark, Glyph, Hidden, Info, Late, NgComponentOutlet, NgTemplateOutlet, RichField, RouterLink, StageMark, Status, Tile, ValueOf],
   host: { class: 'about' },
   template: `
     @let r = rec();
@@ -175,21 +167,7 @@ import { AboutKind, List } from './kind';
         </a>
       }
     </ng-template>
-    <ng-template #ed let-f>
-      <div class="fe" (keydown.escape)="$event.stopPropagation(); cancel()" (focusout)="left($event)" >
-        <app-input [object]="ob.name" [field]="f" [rec]="draft()" [for]="'e-' + f.name" [invalid]="!!error()" (changed)="typed($event)" (done)="save()" />
-        @if (theirs()) {
-          <div class="fe-c" role="alert" [title]="error()">
-            <span class="sr-only">{{ error() }}</span>
-            <dl class="fe-v">
-              <dt>{{ t('about.yours', 'Yours') }}</dt><dd>{{ textOf(draft(), f.name) || t('timeline.empty', 'empty') }}</dd>
-              <dt>{{ t('about.theirs', 'Theirs') }}</dt><dd><b>{{ textOf(theirs()!, f.name) || t('timeline.empty', 'empty') }}</b>@if (theirs()!['updated_by.name']; as who) {<span class="meta"><app-face [name]="who" size="sm" />{{ who }} · {{ when(theirs()!['updated_at']) }}</span>}</dd>
-            </dl>
-            <span class="fe-b"><button type="button" class="btn sm primary" [attr.aria-label]="theirWord()" (click)="useTheirs()">{{ t('about.use_theirs', 'Use theirs') }}</button><button type="button" class="btn sm" (click)="save()">{{ t('about.keep_mine', 'Keep mine') }}</button></span>
-          </div>
-        } @else if (error()) {<p class="field-error" role="alert"><app-i m="late" [s]="14" [b]="true" />{{ error() }}</p>}
-      </div>
-    </ng-template>
+    <ng-template #ed let-f><app-change [object]="ob.name" [rec]="r" [field]="f" [for]="'e-' + f.name" (saved)="took($event)" (closed)="cancel()" (asking)="asking.emit($event)" /></ng-template>
   `,
 })
 export class About {
@@ -215,10 +193,6 @@ export class About {
   protected readonly may = computed(() => this.kind().page.may());
   protected readonly all = signal(false);
   protected readonly editing = signal('');
-  protected readonly draft = signal<Rec>({});
-  protected readonly error = signal('');
-  protected readonly theirs = signal<Rec | undefined>(undefined);
-  private base: Rec = {};
   protected readonly files = signal<FileInfo[]>([]);
   protected readonly tags = signal<Tag[]>([]);
   protected readonly known = signal<Tag[]>([]);
@@ -242,10 +216,6 @@ export class About {
   protected shown(fields: Field[]) { return fields.filter(f => this.has(this.rec(), f) || this.editing() === f.name); }
   protected lacking(fields: Field[]) { return fields.filter(f => !this.has(this.rec(), f) && this.editing() !== f.name && this.can(f) && !this.asked().includes(f.name) && (this.closed() || !/_reason$|^lost_to$/.test(f.name))); }
   private readonly closed = computed(() => this.api.closed(this.object(), this.rec()));
-  protected readonly theirWord = computed(() => {
-    const f = this.o().fields.find(x => x.name === this.editing()), v = this.theirs()?.[this.editing()];
-    return f && !f.values && f.type !== 'lookup' && (typeof v === 'string' || typeof v === 'number') && String(v).length <= 24 ? t('about.use', 'Use {value}', { value: String(v) }) : t('about.use_theirs', 'Use theirs');
-  });
 
   protected readonly lists = computed(() => { const related = this.kind().page.related(); return related && this.kind().lists(related); });
 
@@ -258,16 +228,12 @@ export class About {
         this.files.set(files); this.tags.set(tags); this.followers.set(followers);
       });
     });
-    effect(() => this.asking.emit(!!this.theirs()));
     effect(() => {
       this.object(); this.id();
       untracked(() => { this.editing.set(''); this.all.set(false); this.tagging.set(false); this.unfolded.set(new Set()); this.unfold.set(undefined); });
     });
   }
   private readonly id = computed(() => this.rec()['id'] as number);
-  protected readonly when = when;
-  protected textOf(r: Rec, name: string) { return this.valueOf(r, name); }
-  private valueOf(r: Rec, name: string) { const v = r[name + '.name'] ?? r[name]; return v == null ? '' : String(v); }
 
   protected has(r: Rec, f: Field) { const v = r[f.name]; return (this.api.kind(f) === 'rich_text' && !!drafted(draftOf(this.api, this.object(), r['id'], f.name))) || v != null && v !== '' && !(Array.isArray(v) && !v.length) && !(this.api.kind(f) === 'checkbox' && !v); }
   protected can(f: Field) { return this.api.editable(this.o(), f, this.rec()); }
@@ -282,64 +248,27 @@ export class About {
   }
 
   protected edit(f: Field) {
-    this.base = this.rec();
-    if (this.api.kind(f) === 'checkbox') {
-      this.draft.set({ ...this.rec(), [f.name]: !this.rec()[f.name] });
-      this.editing.set(f.name);
-      return void this.save();
-    }
-    this.draft.set({ ...this.rec() });
-    this.error.set('');
-    this.theirs.set(undefined);
+    if (this.api.kind(f) === 'checkbox') return void this.flip(f);
     this.editing.set(f.name);
-    if (this.api.kind(f) !== 'rich_text') this.focus();
   }
 
-  private focus() {
-    afterNextRender(() => {
-      const el = this.host.nativeElement.querySelector<HTMLInputElement>('.fe :is(input, select, textarea, [contenteditable])');
-      el?.focus();
-      if (el?.select && !['checkbox', 'date', 'datetime-local'].includes(el.type)) el.select();
-    }, { injector: this.injector });
+  private async flip(f: Field) {
+    const r = this.rec(), on = !r[f.name];
+    this.saved.emit({ ...r, [f.name]: on });
+    try { this.took(await this.api.change(this.object(), r['id'], { [f.name]: on }, { [f.name]: r[f.name] ?? null })); } catch (e) {
+      this.saved.emit(await this.api.get(this.object(), r['id']));
+      this.toasts.show(refusal(e).lines.map(l => l.text).join(' '));
+    }
+  }
+
+  protected took(rec: Rec) {
+    this.saved.emit(rec);
+    this.kind().page.load();
   }
 
   protected cancel() { this.editing.set(''); }
   protected dbl(f: Field) { if (this.can(f) && this.editing() !== f.name) this.edit(f); }
   protected tap(f: Field) { if (this.touch && this.can(f) && !this.glyphOf(f)) this.edit(f); }
-
-  protected typed(change: Rec) { this.draft.update(d => ({ ...d, ...change })); }
-
-  protected left(e: FocusEvent) {
-    const to = e.relatedTarget as HTMLElement | null;
-    if (!(e.currentTarget as HTMLElement).contains(to) && !to?.closest('.cpop')) this.save();
-  }
-
-  protected async save() {
-    const name = this.editing(), was = this.theirs() ?? this.base, now = this.draft();
-    if (!name) return;
-    this.editing.set('');
-    if (JSON.stringify(now[name] ?? null) === JSON.stringify(was[name] ?? null)) return;
-    this.saved.emit({ ...this.rec(), [name]: now[name], [name + '.name']: now[name + '.name'], [name + '.object']: now[name + '.object'] });
-    try {
-      this.saved.emit(await this.api.change(this.object(), was['id'], { [name]: now[name] ?? null }, { [name]: was[name] ?? null }));
-      this.theirs.set(undefined);
-      this.kind().page.load();
-    } catch (e) {
-      const told = refusal(e);
-      const fresh = told.status === 409 ? await this.api.get(this.object(), was['id']) : was;
-      this.saved.emit(fresh);
-      this.theirs.set(told.status === 409 ? fresh : undefined);
-      this.draft.set({ ...fresh, [name]: now[name], [name + '.name']: now[name + '.name'] });
-      this.editing.set(name);
-      this.error.set(told.lines.map(l => l.text).join(' '));
-      this.focus();
-    }
-  }
-
-  protected useTheirs() {
-    this.theirs.set(undefined);
-    this.editing.set('');
-  }
 
   protected addable(l: List) { return !l.of && !!this.api.object(l.object)?.may.create && this.may(); }
   protected empties(lists: List[]) { return lists.filter(l => !l.count && !l.foot && !l.part && !l.none && l.object !== this.object() && this.addable(l)); }

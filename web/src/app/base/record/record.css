@@ -394,9 +394,6 @@ input.chipin.grow{flex:1 1 140px;width:auto}
 .ab-p.can,.fl-r.can{cursor:default}
 .fact-e{flex-basis:100%;display:grid;gap:4px}
 .fact-e>label{color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium)}
-.fe{display:grid;gap:4px;flex:1;min-width:0;text-align:left}
-.fe :is(input:not([type=checkbox]),select,textarea){width:100%;min-height:36px;padding:6px 10px;border:1px solid var(--accent-ink);border-radius:9px;box-shadow:0 0 0 3px var(--accent-tint);outline:0;background:var(--surface);font:inherit}
-.fe .lk input{padding-left:38px}
 .ab-p{position:relative;margin-top:var(--space-3);color:var(--ink-soft);overflow-wrap:anywhere}
 .fl+.ab-p{margin-top:var(--space-2)}
 :is(.ab-p,.ab-rich)+.adds{margin-top:var(--space-3)}
@@ -584,3 +581,5 @@ span.tl-out{color:var(--ink-soft)}
 .cmpf .ed.invalid .ed-box{box-shadow:0 0 0 6px var(--bad-wash)}
 .fl-r dd>.rf{flex:1 1 100%}
 @media (max-width:639.98px){.tl-order{order:2;margin-block:-12px}.tl-edited{padding-top:2px}}
+.tl-tabs{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:var(--space-5)}
+.cmp>app-face{flex:none;margin-inline-end:4px}

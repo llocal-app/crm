@@ -161,11 +161,7 @@ func (f *Field) kept(v any) any {
 }
 
 func (c *Catalog) lengths() []int64 {
-	day := int64(24 * 3600)
-	if c.Company.workday > 0 {
-		day = c.Company.workday
-	}
-	return []int64{day * max(c.Company.workdays, 1), day, 3600, 60, 1}
+	return []int64{c.Company.Workday * c.Company.Workdays, c.Company.Workday, 3600, 60, 1}
 }
 
 func (c *Catalog) seconds(text string) (int64, bool) {

@@ -745,6 +745,14 @@ func (w *Work) Delete(object string, id int64) error {
 	if err != nil {
 		return err
 	}
+	if o.Kind != "detail" && !w.e.Access.May(w.V, o, "delete") {
+		return Refusing(403, i18n.T("record.cant_delete", "You can't delete {plural}.", "plural", strings.ToLower(o.Plural)))
+	}
+	for _, step := range w.e.hook(o.Name).deleting {
+		if err := step(w, id); err != nil {
+			return err
+		}
+	}
 	w.touch(o, old)
 	if o.Kind == "detail" {
 		if parent, ok := old[o.parent.Name].(int64); ok {
@@ -754,14 +762,6 @@ func (w *Work) Delete(object string, id int64) error {
 		}
 		w.Events = append(w.Events, Event{Object: o.Name})
 		return w.Exec(`DELETE FROM record WHERE id = ?`, id)
-	}
-	if !w.e.Access.May(w.V, o, "delete") {
-		return Refusing(403, i18n.T("record.cant_delete", "You can't delete {plural}.", "plural", strings.ToLower(o.Plural)))
-	}
-	for _, step := range w.e.hook(o.Name).deleting {
-		if err := step(w, id); err != nil {
-			return err
-		}
 	}
 	for _, p := range w.C.Pointing(o) {
 		if p.Field.OnDelete != "restrict" {

@@ -2,7 +2,7 @@ import { Component, computed, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Api, Field, Rec } from '../api';
 import { Doc, plain } from '../editor/doc';
-import { age, called, daysTo, hourSpan, list, num, stalled, until, when } from '../format';
+import { age, called, daysTo, list, num, stalled, until, when } from '../format';
 import { t } from '../i18n';
 import { app } from '../manifest';
 import { Age, Face, Glyph, Hidden, Late, Likely, Priority, StageMark, Status, Swatch } from '../marks/marks';
@@ -69,7 +69,7 @@ export class ValueOf {
     if (f.type === 'lookup') return this.named();
     const names = this.rec()[f.name + '.name'];
     if (Array.isArray(names)) return list(names.filter(Boolean));
-    if (this.api.kind(f) === 'duration') return hourSpan(v / 60);
+    if (this.api.kind(f) === 'duration') return this.api.spelled(v);
     if (Array.isArray(v)) return v.map(x => f.values?.find(o => o.value === x)?.label ?? x).join(', ');
     return f.values?.find(o => o.value === v)?.label ?? v;
   });

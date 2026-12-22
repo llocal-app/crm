@@ -1,4 +1,4 @@
-import { NgComponentOutlet } from '@angular/common';
+import { NgComponentOutlet, NgTemplateOutlet } from '@angular/common';
 import { Component, ElementRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -22,7 +22,7 @@ import { Reactions } from './reactions';
 
 @Component({
   selector: 'app-timeline',
-  imports: [Agent, Editor, Face, FileMark, Glyph, Late, NgComponentOutlet, Pop, Reactions, Read, RouterLink, StageMark, State, TaskMark, Tile, Was],
+  imports: [Agent, Editor, Face, FileMark, Glyph, Late, NgComponentOutlet, NgTemplateOutlet, Pop, Reactions, Read, RouterLink, StageMark, State, TaskMark, Tile, Was],
   template: `
     @if (failed(); as text) {
       <app-state m="failed" tone="bad" [line]="text" [small]="true"><button type="button" class="btn sm" (click)="load()"><app-i m="refresh" [s]="16" />{{ t('common.try_again', 'Try again') }}</button></app-state>
@@ -60,6 +60,9 @@ import { Reactions } from './reactions';
         </ol>
       }
       @if (talk().offers(); as part) {<ng-container *ngComponentOutlet="part; inputs: { kind: kind() }" />}
+      @if (talk().tabs) {
+        <div class="tl-tabs"><span class="seg" role="group" [attr.aria-label]="t('timeline.show_only', 'Show only')">@for (k of filters(); track k.key) {<button type="button" [class.on]="only() === k.key" [attr.aria-pressed]="only() === k.key" (click)="only.set(k.key); reread()">{{ k.word }}</button>}</span><ng-container *ngTemplateOutlet="orderT" /></div>
+      } @else {
       <div class="tl-h"><span>{{ t('timeline.earlier', 'Earlier') }}</span>
         <span class="tl-f" role="group" [attr.aria-label]="t('timeline.show_only', 'Show only')">
           <app-i m="filters" [s]="14" class="tl-fg" [title]="t('timeline.show_only', 'Show only')" />
@@ -68,14 +71,16 @@ import { Reactions } from './reactions';
             <button type="button" [class.on]="only() === k.key" [attr.aria-pressed]="only() === k.key" (click)="only.set(only() === k.key ? '' : k.key); reread()"><app-i [m]="k.glyph" [s]="16" /><span>{{ k.word }}</span>@if (only() === k.key) {<app-i m="remove" [s]="12" [b]="true" />}</button>
           }
         </span>
-        <button type="button" class="tl-order" [attr.aria-label]="orderWord()" [title]="orderWord()" (click)="talk().turn()"><app-i [m]="talk().oldest() ? 'sorted-down' : 'sorted-up'" [s]="16" /></button>
+        <ng-container *ngTemplateOutlet="orderT" />
       </div>
+      }
+      <ng-template #orderT><button type="button" class="tl-order" [attr.aria-label]="orderWord()" [title]="orderWord()" (click)="talk().turn()"><app-i [m]="talk().oldest() ? 'sorted-down' : 'sorted-up'" [s]="16" /></button></ng-template>
       @if (talk().oldest() && after()) {<button type="button" class="tl-older" [disabled]="more()" (click)="older()">{{ t('timeline.older', 'Show earlier ones') }}</button>}
       <ol class="tl" [attr.aria-label]="t('timeline.earlier', 'Earlier')">
         @for (i of past(); track i.key) {
           @if (i.part; as part) {<ng-container *ngComponentOutlet="part; inputs: { item: i, kind: kind(), last: $last }" />} @else {
           <li class="tl-i" [class.end]="$last" [class.fresh]="i.fresh" [class.chg]="i.kind === 'change'" [class.linked]="i.id === comment() && i.kind !== 'change'" [id]="'said-' + i.key">
-            @if (i.agent) {<span class="tl-n plain"><app-agent /></span>} @else {<span class="tl-n"><app-i [m]="i.glyph" /></span>}
+            @if (i.agent) {<span class="tl-n plain"><app-agent /></span>} @else if (i.face) {<span class="tl-n plain"><app-face [name]="i.face" /></span>} @else {<span class="tl-n"><app-i [m]="i.glyph" /></span>}
             <div class="tl-t">
               @if (i.tick) {<app-task [done]="true" />}
               <span class="x" [class.whole]="i.whole">
@@ -176,6 +181,7 @@ export class TimelineOf {
   private found?: number;
 
   protected readonly filters = computed(() => this.talk().filters());
+  private readonly kinds = computed(() => this.filters().find(k => k.key === this.only())?.kinds ?? []);
   private readonly lines = computed(() => {
     const had = this.had(), fresh = (key: string) => !!had && !had.has(key);
     return this.talk().lines({ view: (r, next = false) => ({ ...(r['kind'] === 'change' ? this.change(r) : this.said(r)), fresh: fresh(keyOf(r)), link: next ? ['/o', r['kind'], r['id']] : undefined }), fresh: r => fresh(keyOf(r)) });
@@ -184,15 +190,15 @@ export class TimelineOf {
   protected readonly past = computed(() => {
     const r = this.rec(), by = who(r['created_by.name'], r['created_by'], this.api.me()?.id), items = this.once(this.lines().past).filter(i => !this.gone().has(i.key));
     const turned = (all: Item[]) => (this.talk().oldest() ? all.reverse() : all);
-    if (this.after() || (this.only() && this.only() !== 'change') || !r['created_at']) return turned(items);
-    return turned([...items, { key: 'made', id: 0, kind: 'made', glyph: 'add', title: t('timeline.created', 'Created'), time: moment(r['created_at']), by: by && !this.api.cat()?.alone ? by : undefined } as Item]);
+    if (this.after() || (this.kinds().length && !this.kinds().includes('change')) || !r['created_at']) return turned(items);
+    return turned([...items, { key: 'made', id: 0, kind: 'made', face: this.talk().faces ? r['created_by.name'] : undefined, glyph: 'add', title: t('timeline.created', 'Created'), time: moment(r['created_at']), by: by && !this.api.cat()?.alone ? by : undefined } as Item]);
   });
   protected readonly empty = computed(() => !this.only() && this.may() && !this.asked() && this.rec()['next_step'] === null && !this.api.closed(this.object(), this.rec()));
 
   constructor() {
     effect(() => {
       this.kind();
-      untracked(() => { this.only.set(''); this.own.set(false); this.load(); });
+      untracked(() => { this.only.set(this.talk().tabs ? this.filters()[0].key : ''); this.own.set(false); this.load(); });
     });
     const live = again(() => this.load(true));
     const stop = this.api.onChange((object, id) => { if (this.talk().hears.includes(object) || (object === this.object() && (!id || id === this.id()))) live(); });
@@ -212,7 +218,7 @@ export class TimelineOf {
     });
   }
 
-  private read(after = '') { return this.records.timeline(this.object(), this.id(), this.filters().find(k => k.key === this.only())?.kinds, after, this.own()); }
+  private read(after = '') { return this.records.timeline(this.object(), this.id(), this.kinds(), after, this.own()); }
   protected reread() { this.talk().past.set(undefined); this.load(); }
 
   async load(live = false) {
@@ -258,15 +264,19 @@ export class TimelineOf {
 
   protected open(key: string) { this.opened.update(s => new Set(s).add(key)); }
 
-  private value(f: Field | undefined, v: any, name?: string): string {
+  private value(f: Field | undefined, v: any, name?: string | null | (string | null)[]): string {
+    const unseen = () => t('timeline.unseen', 'one you can’t see');
     if (v == null || v === '') return t('timeline.empty', 'empty');
+    if (Array.isArray(name)) return list(name.map(n => n ?? unseen()));
     if (name) return name;
+    if (f?.lookup) return unseen();
     if (!f) return String(v);
     const kind = this.api.kind(f);
     if (kind === 'currency') return this.api.money(+v);
     if (kind === 'date' || kind === 'datetime') return when(String(v));
     if (kind === 'checkbox') return v === '1' || v === 1 || v === true ? t('common.yes', 'Yes') : t('common.no', 'No');
     if (kind === 'percent') return `${v}%`;
+    if (kind === 'duration') return this.api.spelled(+v);
     return f.values?.find(x => x.value === v)?.label ?? String(v);
   }
 
@@ -276,7 +286,7 @@ export class TimelineOf {
     const said: Record<string, string> = { created: t('timeline.created', 'Created'), deleted: t('timeline.deleted', 'Deleted'), restored: t('timeline.restored', 'Restored'), merged: t('timeline.merged', 'Merged'), unmerged: t('timeline.unmerged', 'Unmerged'), converted: t('timeline.converted', 'Converted') };
     const word = changed ? (f?.label ?? r['label'] ?? t('timeline.changed', 'Changed')) : answer ? (r['old_value'] === 'approved' ? t('timeline.approved', 'Approved') : t('timeline.declined', 'Declined')) : (said[event] ?? event);
     return {
-      key: keyOf(r), id: r['id'], kind: 'change', agent: !!through, time: moment(r['at']), title: word, undo: !!r['can_undo'],
+      key: keyOf(r), id: r['id'], kind: 'change', face: this.talk().faces ? r['changed_by.name'] : undefined, agent: !!through, time: moment(r['at']), title: word, undo: !!r['can_undo'],
       glyph: stage ? glyphFor(this.object()) : r['field']?.startsWith('owner') ? 'owner' : f && this.api.kind(f).startsWith('date') ? 'date' : changed ? 'edit' : answer ? 'ask' : event === 'deleted' ? 'delete' : event === 'merged' ? 'merge' : 'undo',
       stages: path && r['old_value'] != null && r['new_value'] != null ? [+r['old_value'], +r['new_value']] : undefined,
       label: word, old: changed ? this.value(f, r['old_value'], r['old_value.name']) : undefined, now: changed ? this.value(f, r['new_value'], r['new_value.name']) : answer && r['new_value'] ? t('list.quoted', '“{q}”', { q: r['new_value'] }) : '',
@@ -294,7 +304,7 @@ export class TimelineOf {
       }))) : undefined;
     const length = r['duration_seconds'] ? span(r['duration_seconds'] / 60) : '', named = !note && r['subject'];
     return {
-      key: keyOf(r), id: r['id'], kind: r['kind'], glyph: 'note', words: String(r['body'] ?? ''), body, doc: isDoc(r['doc']) ? r['doc'] : undefined, audience: r['audience'] ?? undefined, reactions: r['reactions'], edited: !!r['updated_at'], via: r['via'] && { ...r['via'], name: called(r['via'].name) },
+      key: keyOf(r), id: r['id'], kind: r['kind'], face: this.talk().faces ? r['created_by.name'] : undefined, glyph: 'note', words: String(r['body'] ?? ''), body, doc: isDoc(r['doc']) ? r['doc'] : undefined, audience: r['audience'] ?? undefined, reactions: r['reactions'], edited: !!r['updated_at'], via: r['via'] && { ...r['via'], name: called(r['via'].name) },
       own: this.may() && r['created_by'] != null && (r['created_by'] === me?.id || !!me?.is_admin), title: named ? r['subject'] : author || t('timeline.someone', 'Someone'),
       subject: note ? r['subject'] : undefined, time: length ? `${when(r['at'])} · ${length}` : moment(r['at']),
       by: r['through'] && author ? t('timeline.through', '{name}, through {agent}', { name: author, agent: r['through'] }) : named && author && !this.api.cat()?.alone ? author : undefined,

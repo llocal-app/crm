@@ -51,7 +51,6 @@ export interface Said {
 export interface CaseRef { id: number; number: string }
 export interface Conversation { items: Said[]; earlier?: number }
 export interface Clock { metric: 'first_reply' | 'next_reply' | 'resolution'; target_minutes: number; started_at: string; due_at: string | null; is_stopped: boolean; left_minutes: number; used_minutes: number; met_at: string | null; is_breached: boolean; rule?: string; in_hours?: boolean; hours?: string; time_zone?: string; is_case_hours?: boolean }
-export interface Present { id: number; name: string; typing: '' | 'reply' | 'note' }
 /** A case being handed over: whose it was, and the owner and team it goes to. */
 export interface Handing { id: number; was: number | null; values: Rec }
 export interface Step { do: 'text' | 'set' | 'tag' | 'assign'; text?: string; values?: Rec; tag?: string; user?: number; team?: number }
@@ -158,9 +157,6 @@ export class Support {
   merge(id: number, into: number) { return firstValueFrom(this.http.post<Rec>(`/api/cases/${id}/merge`, { into })); }
   split(id: number, item_ids: number[], values: Rec) { return firstValueFrom(this.http.post<CaseRef>(`/api/cases/${id}/split`, { item_ids, values })); }
   unsplit(id: number) { return firstValueFrom(this.http.post<Rec>(`/api/cases/${id}/split/undo`, {})); }
-  present(id: number) { return firstValueFrom(this.http.get<Present[]>(`/api/records/case/${id}/presence`)); }
-  here(id: number, typing: '' | 'reply' | 'note') { return firstValueFrom(this.http.post(`/api/records/case/${id}/presence`, { typing })); }
-  left(id: number) { return firstValueFrom(this.http.delete(`/api/records/case/${id}/presence`)); }
 
   macros() { return firstValueFrom(this.http.get<Macro[]>('/api/macros')); }
   applied(id: number, macro: number) { return firstValueFrom(this.http.get<Applied>(`/api/cases/${id}/macros/${macro}`)); }
