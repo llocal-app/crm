@@ -3,13 +3,13 @@ name: crm-connect-zoom
 description: Connect llocal CRM to the company's Zoom through its own Server-to-Server OAuth app in Zoom's App Marketplace, its secret moved into the CRM by copy and paste unread, then tested. Meeting links appear on events and booking pages, and after each meeting who came, for how long, the recording and its transcript land on the timeline. Use when asked to connect Zoom to llocal CRM.
 license: MIT
 metadata:
-  crm-version: "0.9.5"
+  crm-version: "0.9.6"
   checked: "2026-12-11"
 ---
 
 # Connect Zoom
 
-Written for llocal CRM 0.9.5. First follow `crm-agent-setup` (at `<crm>/skills/crm-agent-setup`,
+Written for llocal CRM 0.9.6. First follow `crm-agent-setup` (at `<crm>/skills/crm-agent-setup`,
 or `../crm-agent-setup/SKILL.md` beside this file): find your tools, check the CRM's version, and
 keep its rules. `references/zoom-marketplace.md` has the click
 path as an agent last walked it.
