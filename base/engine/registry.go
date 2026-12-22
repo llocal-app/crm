@@ -28,6 +28,7 @@ type registry struct {
 	sheet        *Sheet
 	unowned      bool
 	undoneWhole  bool
+	remarks      []func(*ImportRun, func(string) int64) []string
 	moved        []func(*Work, *ImportRun) error
 	beginning    []func(context.Context, *Viewer, int64) error
 	talk         Talk

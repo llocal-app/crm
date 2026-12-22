@@ -265,7 +265,9 @@ what people made themselves stays, and a link of theirs to a sample record is em
 
 Setup's Export writes everything the company has, streamed, for an Admin: this bundle, or a
 zip of CSV files, one an object. A company can leave whenever it likes, with all of it: each
-record's stage by its name, and a deal's amount as it stands.
+record's stage by its name, and a deal's amount as it stands. Notes and records kept to people
+the Admin isn't among are left out, and `kept_back` in the manifest counts them. Export's second
+download takes them too, each with whom it is kept to, and the audit trail says who took it.
 
 The bundle carries how the CRM is set up as well as its records, under `setup/`, a table a
 file, a row a line: report folders, reports, dashboards and their tiles and schedules, email
