@@ -114,26 +114,25 @@ func (a *App) homes() []string {
 	return out
 }
 
-func (a *App) find(c *engine.Catalog, typed string, admin bool, lang string) []Place {
-	typed = strings.ToLower(strings.TrimSpace(typed))
-	found := []Place{}
-	if typed == "" {
-		return found
-	}
-	starts := func(name string) bool {
-		name = strings.ToLower(name)
-		for at := 0; at >= 0 && at < len(name); {
-			if strings.HasPrefix(name[at:], typed) {
-				return true
-			}
-			next := strings.IndexAny(name[at:], " -&")
-			if next < 0 {
-				break
-			}
-			at += next + 1
+// begins is whether a word of a name begins with what was typed.
+func begins(name, typed string) bool {
+	name, typed = strings.ToLower(name), strings.ToLower(strings.TrimSpace(typed))
+	for at := 0; typed != "" && at < len(name); {
+		if strings.HasPrefix(name[at:], typed) {
+			return true
 		}
-		return false
+		next := strings.IndexAny(name[at:], " -&")
+		if next < 0 {
+			break
+		}
+		at += next + 1
 	}
+	return false
+}
+
+func (a *App) find(c *engine.Catalog, typed string, admin bool, lang string) []Place {
+	found := []Place{}
+	starts := func(name string) bool { return begins(name, typed) }
 	reads, all := map[string]bool{}, []Place{}
 	for _, o := range c.Objects {
 		if reads[o.Name] = true; o.Kind != "record" {
@@ -197,6 +196,13 @@ func (a *App) search(v *engine.Viewer, r *http.Request) (any, error) {
 			return nil, err
 		}
 		to = append(to, who...)
+	}
+	things, err := a.E.ThingsCalled(r.Context(), v, func(name string) bool { return begins(name, in.Get("q")) })
+	if err != nil {
+		return nil, err
+	}
+	for _, x := range things {
+		to = append(to, Place{Kind: "thing", Name: x.At, Label: x.Name, Glyph: x.Glyph, Says: x.Called.In(lang)})
 	}
 	for i := range to {
 		to[i].About = to[i].Line.In(lang)

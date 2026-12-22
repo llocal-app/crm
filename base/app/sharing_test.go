@@ -22,7 +22,7 @@ var docks = engine.Audience{
 func TestWhoOpensChangesAndStarsWhatIsShared(t *testing.T) {
 	h := newHarbor(t, func(e *engine.Engine) {
 		e.SharedWith(docks)
-		e.Saves(engine.Thing{Kind: "plan", Table: "sail_plan", None: i18n.T("harbor.no_plan", "There’s no such plan."), Theirs: i18n.T("harbor.plan_theirs", "This plan is {person}’s.")})
+		e.Saves(engine.Thing{Kind: "plan", Table: "sail_plan", Page: "/plans/{id}", Called: i18n.T("harbor.plan", "Sail plan"), None: i18n.T("harbor.no_plan", "There’s no such plan."), Theirs: i18n.T("harbor.plan_theirs", "This plan is {person}’s.")})
 	}, func(*App) {})
 	h.ask(ada, "POST", "/api/records/boat", map[string]any{"values": map[string]any{"name": "Tern", "length": 8}})
 	definition := map[string]any{"object": "boat", "columns": []string{"name"}}
@@ -71,7 +71,7 @@ func TestWhoOpensChangesAndStarsWhatIsShared(t *testing.T) {
 			"in the catalog": has("/api/catalog", `"id":ID,"name":"Long"`),
 			"in a gadget":    got(`/api/gadgets/list?settings=%7B%22view%22%3AID%7D`),
 		},
-		"plan": {},
+		"plan": {"by its name": has("/api/search?q=sto", `"name":"/plans/ID","label":"Storm"`)},
 	}
 	change := map[string]func(person, string) int{
 		"report": func(who person, id string) int {
