@@ -1,6 +1,8 @@
 import { Component, ViewEncapsulation, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { Api, Hit, Obj, Place, Rec, refusal } from '../api';
+import { RecordApi } from '../record/api';
+import { SalesApi } from '../../sales-api';
 import { Shell } from './shell';
 import { plural, when } from '../format';
 import { Match } from '../marks/match';
@@ -103,6 +105,8 @@ type Said = NonNullable<Hit['said']> & { on: { id: number; object: string; name:
 export class Search {
   readonly q = input('');
   protected readonly api = inject(Api);
+  private readonly records = inject(RecordApi);
+  private readonly sales = inject(SalesApi);
   private readonly router = inject(Router);
   protected readonly t = t;
   protected readonly plural = plural;
@@ -193,7 +197,7 @@ export class Search {
       // What belongs to the best match is found with it: an account's opportunities and cases.
       const top = found[0];
       if (!top) return;
-      const [related, account] = await Promise.all([this.api.related(top.o.name, top.records[0]['id']), top.o.name === 'account' ? this.api.account(top.records[0]['id']) : undefined]);
+      const [related, account] = await Promise.all([this.records.related(top.o.name, top.records[0]['id']), top.o.name === 'account' ? this.sales.account(top.records[0]['id']) : undefined]);
       if (mine !== this.runs) return;
       if (account) this.sums.set({ open: account.hidden.includes('amount') || !account.opportunities?.count ? undefined : (account.opportunities.sums?.['amount'] ?? undefined), cases: account.cases?.count ?? 0 });
       const id = top.records[0]['id'] as number;

@@ -1,5 +1,6 @@
 import { Component, ViewEncapsulation, computed, inject, signal } from '@angular/core';
 import { Api, Rec, refusal } from '../api';
+import { RecordApi } from '../record/api';
 import { when } from '../format';
 import { Glyph, Share, Tile } from '../marks/marks';
 import { Toasts, quote } from '../../ui';
@@ -45,6 +46,7 @@ import { State } from '../marks/state';
 })
 export class Bin {
   protected readonly api = inject(Api);
+  private readonly records = inject(RecordApi);
   private readonly toasts = inject(Toasts);
   protected readonly when = when;
   protected readonly Math = Math;
@@ -65,7 +67,7 @@ export class Bin {
     this.failed.set('');
     try {
       // Records, and the notes, calls and meetings deleted from timelines, newest first.
-      const [records, talk] = await Promise.all([this.api.bin(), this.api.activityBin()]);
+      const [records, talk] = await Promise.all([this.api.bin(), this.records.activityBin()]);
       this.rows.set([...records, ...talk].sort((a, b) => String(b['deleted_at']).localeCompare(String(a['deleted_at']))));
     } catch (e) {
       this.failed.set(refusal(e).lines[0].text);
@@ -77,7 +79,7 @@ export class Bin {
     const before = this.rows();
     this.rows.update(rows => rows?.filter(x => x !== r));
     try {
-      await (r['kind'] ? this.api.restoreActivity(r['id']) : this.api.restore(r['id']));
+      await (r['kind'] ? this.records.restoreActivity(r['id']) : this.api.restore(r['id']));
       this.toasts.show(`Restored ${quote(r['name'] ?? r['said'])}`);
     } catch (e) {
       this.rows.set(before);

@@ -1,7 +1,8 @@
 import { HttpClient } from '@angular/common/http';
 import { Service, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { Api, FileInfo, Page, Rec, refusal } from '../base/api';
+import { Api, Page, Rec, refusal } from '../base/api';
+import { FileInfo } from '../base/record/api';
 import { hourSpan, list, since, span, when } from '../base/format';
 import { t } from '../base/i18n';
 

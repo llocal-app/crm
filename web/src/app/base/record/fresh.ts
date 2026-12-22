@@ -1,12 +1,14 @@
+import { app } from '../manifest';
+
 // The fields an Admin made in this browser in the last day. A record offers each at once, empty
 // or not, where its maker can see it landed; everyone else meets it as any other field.
 
-const key = 'crm.fresh-fields';
+const key = () => `${app.id}.fresh-fields`;
 const day = 86_400_000;
 
 function read(): Record<string, number> {
   try {
-    return JSON.parse(localStorage.getItem(key) ?? '{}');
+    return JSON.parse(localStorage.getItem(key()) ?? '{}');
   } catch {
     return {};
   }
@@ -21,7 +23,7 @@ export function freshFields(object: string): string[] {
 export function madeField(object: string, name: string) {
   const all = Object.fromEntries(Object.entries(read()).filter(([, made]) => Date.now() - made < day));
   try {
-    localStorage.setItem(key, JSON.stringify({ ...all, [`${object}.${name}`]: Date.now() }));
+    localStorage.setItem(key(), JSON.stringify({ ...all, [`${object}.${name}`]: Date.now() }));
   } catch {
     // A browser that keeps nothing shows the field under All fields, as before.
   }

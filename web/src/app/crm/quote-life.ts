@@ -1,6 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, ViewEncapsulation, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
-import { Api, QuoteLife as Life, Rec, refusal } from '../base/api';
+import { Api, Rec, refusal } from '../base/api';
+import { QuoteLife as Life, SalesApi } from '../sales-api';
 import { t } from '../base/i18n';
 import { Toasts } from '../ui';
 import { daysTo, today, when } from '../base/format';
@@ -59,7 +60,7 @@ interface Step { key: string; name: string; at?: string; state: 'done' | 'now' |
         }
       }
       @if (gap(); as g) {
-        <div class="ql-note" role="status"><app-i m="quote" [s]="18" /><span class="grow">{{ t('quote_life.deal_differs', 'The deal says {deal}; this quote comes to {quote} before tax and shipping, which is what a deal’s amount counts.', { deal: api.money(g.deal), quote: api.money(g.quote) }) }}</span>
+        <div class="ql-note" role="status"><app-i m="doc" [s]="18" /><span class="grow">{{ t('quote_life.deal_differs', 'The deal says {deal}; this quote comes to {quote} before tax and shipping, which is what a deal’s amount counts.', { deal: api.money(g.deal), quote: api.money(g.quote) }) }}</span>
           @if (g.may) {<button type="button" class="btn sm" (click)="match(g.quote)">{{ t('quote_life.deal_match', 'Make the deal {amount}', { amount: api.money(g.quote) }) }}</button>}
         </div>
       }
@@ -102,6 +103,7 @@ export class QuoteLifeOf {
   /** The quote itself changed here (a new Good until): the record is read again. */
   readonly changed = output();
   protected readonly api = inject(Api);
+  private readonly sales = inject(SalesApi);
   private readonly toasts = inject(Toasts);
   protected readonly t = t;
   protected readonly when = when;
@@ -181,7 +183,7 @@ export class QuoteLifeOf {
 
   private async load(id: number) {
     try {
-      const [life, lines] = await Promise.all([this.api.quoteLife(id), this.api.list('quote_line_item', { filters: [{ field: 'quote_id', op: '=', value: id }], fields: ['id'], limit: 200 })]);
+      const [life, lines] = await Promise.all([this.sales.quoteLife(id), this.api.list('quote_line_item', { filters: [{ field: 'quote_id', op: '=', value: id }], fields: ['id'], limit: 200 })]);
       this.life.set(life);
       this.count.set(lines.records.length);
       const a = life.versions.find(v => v.answer === 'accepted');
@@ -209,7 +211,7 @@ export class QuoteLifeOf {
     const id = this.rec()['id'] as number;
     this.shut();
     try {
-      const link = await this.api.quoteLink(id);
+      const link = await this.sales.quoteLink(id);
       await navigator.clipboard.writeText(link.url).catch(() => undefined);
       this.toasts.show(link.expiration_date ? t('quote_life.copied_until', 'Copied the link. It works until {day}.', { day: when(link.expiration_date) }) : t('quote_life.copied', 'Copied the link.'));
       await this.load(id);
@@ -232,7 +234,7 @@ export class QuoteLifeOf {
   protected async see() {
     const tab = window.open('', '_blank');
     try {
-      const link = await this.api.quoteLink(this.rec()['id'] as number);
+      const link = await this.sales.quoteLink(this.rec()['id'] as number);
       if (tab) tab.location.href = link.url;
       else location.href = link.url;
     } catch (e) {
@@ -257,7 +259,7 @@ export class QuoteLifeOf {
     const id = this.rec()['id'] as number;
     this.shut();
     try {
-      await this.api.withdrawQuote(id);
+      await this.sales.withdrawQuote(id);
       this.toasts.show(t('quote_life.withdrawn_toast', 'Withdrawn. Its link no longer takes an acceptance.'));
       await this.load(id);
     } catch (e) {
@@ -268,7 +270,7 @@ export class QuoteLifeOf {
   /** The deal takes the accepted quote's lines and moves to its won stage; what the move needs is said if it can't. */
   private async won() {
     try {
-      const got = await this.api.quoteWon(this.rec()['id'] as number);
+      const got = await this.sales.quoteWon(this.rec()['id'] as number);
       if (!got.moved) return this.toasts.show((got.needs ?? []).map(n => n.text).join(' '));
       this.deal.set(got.record);
       this.toasts.show(t('quote_life.won', 'The deal is won at {amount}.', { amount: got.record!['amount'] != null ? this.api.money(got.record!['amount'] as number) : '' }));

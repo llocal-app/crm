@@ -1,7 +1,8 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, ElementRef, Injector, afterNextRender, computed, effect, inject, input, output, signal, untracked, ViewEncapsulation } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { AccountSummary, Api, Field, FileInfo, Rec, RelatedList, Tag, refusal } from '../api';
+import { Api, Field, Rec, Tag, refusal } from '../api';
+import { FileInfo, RecordApi, RelatedList } from './api';
 import { BytesPipe, Toasts, quote } from '../../ui';
 import { t } from '../i18n';
 import { lower, when } from '../format';
@@ -13,7 +14,7 @@ import { Add, Agent, Count, Face, FileMark, Glyph, Hidden, Info, Late, Meaning, 
 import { Pop } from '../marks/pop';
 import { AgentValue, EnrichApi, pageName } from '../../enrich-api';
 import { Shell } from '../shell/shell';
-import { SalesApi } from '../../sales-api';
+import { AccountSummary, SalesApi } from '../../sales-api';
 import { summary } from '../list/table';
 import { ValueOf } from '../list/value';
 
@@ -313,6 +314,7 @@ export class About {
   /** Someone else's change waits for the person's choice: that choice is then the view's one filled button. */
   readonly asking = output<boolean>();
   protected readonly api = inject(Api);
+  private readonly records = inject(RecordApi);
   private readonly sales = inject(SalesApi);
   private readonly shell = inject(Shell);
   private readonly toasts = inject(Toasts);
@@ -457,7 +459,7 @@ export class About {
       const object = this.object(), id = this.rec()['id'] as number;
       this.tick();
       untracked(async () => {
-        const [files, tags, followers] = await Promise.all([this.api.files(object, id), this.sales.tags(object, id), this.sales.followers(object, id)]);
+        const [files, tags, followers] = await Promise.all([this.records.files(object, id), this.records.tags(object, id), this.records.followers(object, id)]);
         this.files.set(files); this.tags.set(tags); this.followers.set(followers);
         if (object === 'contact' && this.api.object('opportunity_contact_role')) this.parts.set((await this.api.list('opportunity_contact_role', { filters: [{ field: 'contact_id', op: '=', value: id }], fields: ['opportunity_id', 'role'], limit: 5 })).records);
       });
@@ -590,7 +592,7 @@ export class About {
   protected async add(l: List) {
     const r = this.rec(), name = r[this.o().name_field ?? 'name'];
     if (l.object === 'quote') {
-      try { await this.api.makeQuote(r['id']); this.reload.emit(); } catch (e) { this.toasts.show(refusal(e).lines.map(x => x.text).join(' ')); }
+      try { await this.sales.makeQuote(r['id']); this.reload.emit(); } catch (e) { this.toasts.show(refusal(e).lines.map(x => x.text).join(' ')); }
       return;
     }
     this.shell.new(l.object, { [l.field]: r['id'], [l.field + '.name']: name, [l.field + '.object']: this.object() }, true);
@@ -605,7 +607,7 @@ export class About {
   protected async addFiles(files: FileList | null) {
     for (const file of Array.from(files ?? [])) {
       try {
-        const got = await this.api.addFile(this.object(), this.id(), file);
+        const got = await this.records.addFile(this.object(), this.id(), file);
         this.files.update(all => [got, ...all]);
       } catch (e) {
         this.toasts.show(refusal(e).lines.map(l => l.text).join(' '));
@@ -615,7 +617,7 @@ export class About {
 
   protected removeFile(f: FileInfo) {
     this.files.update(all => all.filter(x => x.id !== f.id));
-    this.toasts.show(`Removed ${quote(f.name)}`, { undo: () => this.files.update(all => [f, ...all]), commit: () => this.api.removeFile(f.id) });
+    this.toasts.show(`Removed ${quote(f.name)}`, { undo: () => this.files.update(all => [f, ...all]), commit: () => this.records.removeFile(f.id) });
   }
 
   protected startDomain() {
@@ -646,15 +648,15 @@ export class About {
     afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>('.ab-f input')?.focus(), { injector: this.injector });
   }
 
-  protected async suggest(typed: string) { this.known.set((await this.sales.tagNames(typed)).filter(t => !this.tags().some(x => x.name === t.name))); }
+  protected async suggest(typed: string) { this.known.set((await this.records.tagNames(typed)).filter(t => !this.tags().some(x => x.name === t.name))); }
 
   protected async tag(name: string) {
     if (!name.trim() || this.tags().some(t => t.name === name.trim())) return;
-    try { this.tags.set(await this.sales.tag(this.object(), this.id(), name)); } catch (e) { this.toasts.show(refusal(e).lines.map(l => l.text).join(' ')); }
+    try { this.tags.set(await this.records.tag(this.object(), this.id(), name)); } catch (e) { this.toasts.show(refusal(e).lines.map(l => l.text).join(' ')); }
   }
 
   protected async untag(name: string) {
     this.tags.update(all => all.filter(t => t.name !== name));
-    try { this.tags.set(await this.sales.untag(this.object(), this.id(), name)); } catch (e) { this.toasts.show(refusal(e).lines.map(l => l.text).join(' ')); }
+    try { this.tags.set(await this.records.untag(this.object(), this.id(), name)); } catch (e) { this.toasts.show(refusal(e).lines.map(l => l.text).join(' ')); }
   }
 }

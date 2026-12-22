@@ -1,0 +1,46 @@
+import { HttpClient } from '@angular/common/http';
+import { Service, inject } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
+import { Need, Rec, Stage, Tag, held } from '../api';
+
+export interface Step extends Stage { days: number; is_current: boolean; needs: Need[] }
+export interface Path { pipeline?: { id: number; name: string }; stage_id?: number; stages?: Step[] }
+export interface Act { kind: 'move' | 'close' | 'convert'; label: string; stage_id?: number; stage?: string; needs?: Need[]; can_run: boolean }
+export interface Next { act: Act | null; overdue: Rec | null; next_task: Rec | null; next_step: string | null }
+export interface Past { event: string; field?: string; label?: string; old_value: any; new_value: any; changed_at: string; changed_by?: number | null; 'changed_by.name': string | null; through?: string }
+export interface Timeline { next: Rec[]; past: Rec[]; after?: string }
+export interface FileInfo { id: number; record_id: number; name: string; size: number; media_type: string; created_at: string; 'created_by.name': string | null; is_inline: boolean }
+export interface Reader { id: number; name: string; reads: boolean }
+export interface RelatedList { object: string; field: string; label: string; count: number; records: Rec[] }
+export interface Ran { started: number; run_ids: number[]; skipped: { record_id: number; why: 'gone' | 'waits' | 'unmet' | 'ran' }[]; url: string }
+
+@Service()
+export class RecordApi {
+  private readonly http = inject(HttpClient);
+
+  path(object: string, id: number) { return firstValueFrom(this.http.get<Path>(`/api/records/${object}/${id}/path`)); }
+  next(object: string, id: number) { return firstValueFrom(this.http.get<Next>(`/api/records/${object}/${id}/next`)); }
+  move(object: string, id: number, stage: number, values: Rec = {}, was: Rec = {}) { return firstValueFrom(this.http.post<{ moved: boolean; record?: Rec; needs?: Need[]; held?: string }>(`/api/records/${object}/${id}/move`, { stage, values, was })).then(held); }
+  changeActivity(id: number, values: { subject?: string; body?: string }) { return firstValueFrom(this.http.patch(`/api/activities/${id}`, values)); }
+  deleteActivity(id: number) { return firstValueFrom(this.http.delete(`/api/activities/${id}`)); }
+  undo(object: string, id: number, change: number) { return firstValueFrom(this.http.post<Rec>(`/api/records/${object}/${id}/history/${change}/undo`, {})); }
+  tags(object: string, id: number) { return firstValueFrom(this.http.get<Tag[]>(`/api/records/${object}/${id}/tags`)); }
+  tag(object: string, id: number, name: string) { return firstValueFrom(this.http.post<Tag[]>(`/api/records/${object}/${id}/tags`, { name })); }
+  untag(object: string, id: number, name: string) { return firstValueFrom(this.http.delete<Tag[]>(`/api/records/${object}/${id}/tags/${encodeURIComponent(name)}`)); }
+  tagNames(q: string) { return firstValueFrom(this.http.get<Tag[]>('/api/tags', { params: { q } })); }
+  followers(object: string, id: number) { return firstValueFrom(this.http.get<{ id: number; name: string }[]>(`/api/records/${object}/${id}/followers`)); }
+  timeline(object: string, id: number, kinds: string[] = [], after = '', own = false) { return firstValueFrom(this.http.get<Timeline>(`/api/records/${object}/${id}/timeline`, { params: { ...(kinds.length ? { kind: kinds.join(',') } : {}), ...(after ? { after } : {}), ...(own ? { own: 'true' } : {}), limit: '20' } })); }
+  log(object: string, id: number, activity: Rec) { return firstValueFrom(this.http.post<{ id: number; task_id?: number }>(`/api/records/${object}/${id}/activities`, activity)); }
+  readers(object: string, id: number) { return firstValueFrom(this.http.get<Reader[]>(`/api/records/${object}/${id}/readers`)); }
+  files(object: string, id: number) { return firstValueFrom(this.http.get<FileInfo[]>(`/api/records/${object}/${id}/files`)); }
+  addFile(object: string, id: number, file: File) { return firstValueFrom(this.http.post<FileInfo>(`/api/records/${object}/${id}/files`, file, { params: { name: file.name } })); }
+  removeFile(id: number) { return firstValueFrom(this.http.delete(`/api/files/${id}`)); }
+  history(object: string, id: number) { return firstValueFrom(this.http.get<Past[]>(`/api/records/${object}/${id}/history`)); }
+  related(object: string, id: number) { return firstValueFrom(this.http.get<RelatedList[]>(`/api/records/${object}/${id}/related`)); }
+  following(object: string, id: number) { return firstValueFrom(this.http.get<{ following: boolean }>(`/api/records/${object}/${id}/follow`)); }
+  follow(object: string, id: number, on: boolean) { return firstValueFrom(on ? this.http.post(`/api/records/${object}/${id}/follow`, {}) : this.http.delete(`/api/records/${object}/${id}/follow`)); }
+  activityBin() { return firstValueFrom(this.http.get<Rec[]>('/api/activities/bin')); }
+  restoreActivity(id: number) { return firstValueFrom(this.http.post(`/api/activities/${id}/restore`, {})); }
+  flowsToRun(object: string) { return firstValueFrom(this.http.get<{ flows: { id: number; name: string }[] }>(`/api/records/${object}/flows`)).then(r => r.flows); }
+  runFlow(flow: number, ids: number[]) { return firstValueFrom(this.http.post<Ran>(`/api/setup/flows/${flow}/run`, { record_ids: ids })); }
+}

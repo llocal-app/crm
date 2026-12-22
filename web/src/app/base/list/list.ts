@@ -1,21 +1,22 @@
 import { Component, ElementRef, ViewEncapsulation, afterRenderEffect, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
-import { NgTemplateOutlet } from '@angular/common';
+import { NgComponentOutlet, NgTemplateOutlet } from '@angular/common';
 import { Title } from '@angular/platform-browser';
 import { Router, RouterLink } from '@angular/router';
 import { Api, Field, Filter, Obj, Rec, Totals, View, refusal } from '../api';
 import { again } from '../again';
-import { appName } from '../shell/app';
 import { Board } from '../board/board';
 import { FilterAdd, filterable, words } from './filters';
-import { Dialog, RecordForm } from '../form/form';
+import { Dialog } from '../form/form';
 import { num } from '../format';
 import { t } from '../i18n';
+import { app } from '../manifest';
 import { InputOf } from '../form/input';
 import { Count, Glyph, Tile } from '../marks/marks';
 import { Pop } from '../marks/pop';
 import { RunFlow } from '../record/run-flow';
 import { SameMerge } from '../same/merge';
 import { Shell } from '../shell/shell';
+import { listKind } from './kind';
 import { Table, summary } from './table';
 import { Toasts } from '../../ui';
 import { State } from '../marks/state';
@@ -32,7 +33,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
   selector: 'app-list',
   styleUrl: './list.css',
   encapsulation: ViewEncapsulation.None,
-  imports: [State, Board, NgTemplateOutlet, RouterLink, Count, Dialog, FilterAdd, Glyph, InputOf, Pop, RecordForm, RunFlow, SameMerge, Table, Tile],
+  imports: [State, Board, NgComponentOutlet, NgTemplateOutlet, RouterLink, Count, Dialog, FilterAdd, Glyph, InputOf, Pop, RunFlow, SameMerge, Table, Tile],
   template: `
     @if (o(); as o) {
       <div class="viewbar">
@@ -202,12 +203,12 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
             </svg>
             <app-tile tile [object]="o.name" size="lg" />
             @if (o.may.create) {
-              <div class="state-a"><button type="button" class="btn primary" (click)="shell.new(o.name, {}, true)"><app-i m="new" [s]="18" />{{ t('list.new_one', 'New {object, lower}', { object: o.label }) }}</button>@if (o.name === 'lead' && api.cat()?.me?.is_admin) {<a class="btn quiet" routerLink="/setup/import">{{ t('list.import', 'Import') }}</a><a class="btn quiet" routerLink="/setup/forms">{{ t('list.web_forms', 'Web forms') }}</a>}</div>
+              <div class="state-a"><button type="button" class="btn primary" (click)="shell.new(o.name, {}, true)"><app-i m="new" [s]="18" />{{ t('list.new_one', 'New {object, lower}', { object: o.label }) }}</button>@for (p of kind().starts(); track p.link) {<a class="btn quiet" [routerLink]="p.link">{{ p.label() }}</a>}</div>
             }
           </app-state>
         }
       } @else {
-        <app-table [class.reading]="reading()" [object]="o" [columns]="columns()" [arranging]="arranging()" [more]="unshown()" (column)="toggleColumn($event)" [rows]="rows()" [sort]="sort()" [totals]="totals()" [live]="lit()" [picks]="o.may.change || o.may.delete || campaignable()" [(selected)]="selected" (sortBy)="sortBy($event)" (patched)="patch($event)" />
+        <app-table [class.reading]="reading()" [object]="o" [columns]="columns()" [arranging]="arranging()" [more]="unshown()" (column)="toggleColumn($event)" [rows]="rows()" [sort]="sort()" [totals]="totals()" [live]="lit()" [own]="kind().column()" [picks]="o.may.change || o.may.delete || !!acts().length" [(selected)]="selected" (sortBy)="sortBy($event)" (patched)="patch($event)" />
         <div #end class="pager" aria-hidden="true">@if (paging()) {<span class="dots"><i></i><i></i><i></i></span>}</div>
       }
 
@@ -230,14 +231,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
               }
             </app-pop>
           }
-          @if (campaignable()) {
-            <button type="button" class="wide" #cpb (click)="held.set({}); camp.toggle(cpb)"><app-i m="campaign" [s]="18" />{{ t('list.campaign', 'Campaign') }}</button>
-            <app-pop #camp look="pop bulkpop">
-              <div class="field"><label for="bulkc">{{ t('list.add_to_campaign', 'Add to campaign') }}</label><app-input object="campaign_member" [field]="campaignField()!" [rec]="held()" for="bulkc" [makes]="true" (changed)="held.set($event)" (make)="camp.close(); newCampaign.set($event)" /></div>
-              <div class="pop-f"><button type="button" class="btn quiet sm" (click)="camp.close()">{{ t('common.cancel', 'Cancel') }}</button><button type="button" class="btn primary sm" [disabled]="held()['campaign_id'] == null" (click)="camp.close(); addToCampaign()">{{ t('list.add_n', 'Add {n, number}', { n }) }}</button></div>
-            </app-pop>
-          }
-          @if (campaignable()) {<button type="button" class="wide" (click)="toSequence()"><app-i m="send" [s]="18" />{{ t('list.sequence', 'Sequence') }}</button>}
+          @for (a of acts(); track a.word) {<button type="button" class="wide" #ab (click)="a.run(ab)"><app-i [m]="a.glyph" [s]="18" />{{ a.word }}</button>}
           @if (o.may.change) {<button type="button" class="wide" #rfb [disabled]="n > 250" [title]="n > 250 ? t('flow.run_most', 'A flow runs on 250 at once at most') : ''" (click)="runner.show(rfb)"><app-i m="by-hand" [s]="18" />{{ t('flow.run_a_flow', 'Run a flow') }}</button>}
           @if (n === 2 && o.may.delete && o.fields.some(f => f.name === 'owner_id')) {
             <button type="button" class="wide" (click)="merging.set(true)"><app-i m="merge" [s]="18" />{{ t('list.merge', 'Merge') }}</button>
@@ -245,11 +239,11 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
           @if (o.may.delete) {
             <button type="button" class="wide" (click)="deleting.set(true)"><app-i m="delete" [s]="18" />{{ t('common.delete', 'Delete') }}</button>
           }
-          @if (o.may.delete || campaignable() || o.may.change) {
+          @if (o.may.delete || acts().length || o.may.change) {
             <button type="button" class="only-phone" #mb [attr.aria-label]="t('shell.more', 'More')" (click)="bmore.toggle(mb)"><app-i m="more" /></button>
             <app-pop #bmore role="menu">
               @if (o.may.change && n <= 250) {<button type="button" role="menuitem" (click)="runner.show(mb)"><app-i m="by-hand" [s]="18" />{{ t('flow.run_a_flow', 'Run a flow') }}</button>}
-              @if (campaignable()) {<button type="button" role="menuitem" #cpm (click)="held.set({}); camp()?.show(mb)"><app-i m="campaign" [s]="18" />{{ t('list.campaign', 'Campaign') }}</button>}
+              @for (a of acts(); track a.word) {@if (!a.wide) {<button type="button" role="menuitem" (click)="a.run(mb)"><app-i [m]="a.glyph" [s]="18" />{{ a.word }}</button>}}
               @if (n === 2 && o.may.delete && o.fields.some(f => f.name === 'owner_id')) {<button type="button" role="menuitem" (click)="merging.set(true)"><app-i m="merge" [s]="18" />{{ t('list.merge', 'Merge') }}</button>}
               @if (o.may.delete) {<button type="button" role="menuitem" (click)="deleting.set(true)"><app-i m="delete" [s]="18" />{{ t('common.delete', 'Delete') }}</button>}
             </app-pop>
@@ -261,9 +255,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
         @if (merging() && selected().size === 2) {
           @defer {<app-same-merge [object]="o.name" [from]="picked()[0]" [other]="picked()[1]['id']" (merged)="merging.set(false); selected.set(none)" (closed)="merging.set(false)" />}
         }
-        @if (newCampaign() != null) {
-          <app-record-form object="campaign" [preset]="{ name: newCampaign() }" [open]="true" (openChange)="newCampaign.set(undefined)" (saved)="held.set({ campaign_id: $event['id'], 'campaign_id.name': $event['name'] }); addToCampaign()" />
-        }
+        @if (kind().panel; as own) {<ng-container *ngComponentOutlet="own; inputs: { kind: kind() }" />}
         <app-dialog [open]="deleting()" (closed)="deleting.set(false)">
           <h2 head>{{ t('list.delete_title', '{n, plural, one {Delete # {one, lower}?} other {Delete # {many, lower}?}}', { n, one: o.label, many: o.plural_label }) }}</h2>
           <div class="dialog-body"><p>{{ t('list.delete_line', 'They go to the Recycle Bin, where they can be restored.') }}</p></div>
@@ -298,7 +290,6 @@ export class List {
   protected readonly bones = [0, 1, 2, 3, 4, 5, 6, 7];
   protected readonly none = new Set<number>();
   private readonly end = viewChild<ElementRef<HTMLElement>>('end');
-  protected readonly camp = viewChild<Pop>('camp');
   protected readonly fsheetPop = viewChild<Pop>('fsheet');
   /** The table's head is being arranged: each column can be taken off where it stands, and another added at its end. */
   protected readonly arranging = signal(false);
@@ -343,11 +334,6 @@ export class List {
   /** The fields that could be columns and are not. */
   protected readonly unshown = computed(() => filterable(this.api, this.o()!, this.columnNames()).filter(f => !this.columnNames().includes(f.name) && !f.name.startsWith(this.api.cat()?.alone ? 'owner_' : 'owner_team')));
   protected readonly changeable = computed(() => this.o()!.fields.filter(f => this.api.editable(this.o()!, f) && !f.is_name && !['long_text', 'rich_text'].includes(f.type) && !f.name.startsWith('has_manual_')));
-  protected readonly campaignField = computed(() => this.api.field('campaign_member', 'campaign_id'));
-  /** The ticked leads or contacts go to Sequences, to be enrolled in one. */
-  protected toSequence() { this.router.navigate(['/sequences'], { queryParams: { people: [...this.selected()].join(',') } }); }
-  protected readonly campaignable = computed(() => ['lead', 'contact'].includes(this.object()) && !!this.campaignField() && !!this.api.object('campaign_member')?.may.create);
-
   /** A phone's width: the filter glyph opens the sheet that holds the filters and the sort. */
   protected readonly phone = signal(this.api.browser && matchMedia('(max-width: 639.98px)').matches);
   /** Records that close (deals, cases) offer their open ones in one press, while no filter already says open or closed: neither open or closed itself, nor stages that are all open. One thing is said once. */
@@ -390,6 +376,8 @@ export class List {
   protected readonly asked400 = signal(false);
   protected readonly paging = signal(false);
   protected readonly selected = signal(new Set<number>());
+  protected readonly kind = listKind({ object: this.object, rows: this.rows, selected: this.selected });
+  protected readonly acts = computed(() => this.kind().acts());
   protected readonly merging = signal(false);
   protected readonly picked = computed(() => this.rows().filter(r => this.selected().has(r['id'])));
   protected readonly lit = signal(new Set<number>());
@@ -398,7 +386,6 @@ export class List {
   protected readonly exporting = signal(false);
   protected readonly bulkField = signal<Field | undefined>(undefined);
   protected readonly held = signal<Rec>({});
-  protected readonly newCampaign = signal<string | undefined>(undefined);
   protected readonly onlyMe = signal(true);
   protected readonly viewName = signal('');
   protected readonly saveError = signal('');
@@ -448,9 +435,9 @@ export class List {
     effect(() => {
       const object = this.object();
       untracked(() => {
-        this.remembered.set(localStorage.getItem(`crm.view.${object}`) ?? '');
-        this.layout.set(localStorage.getItem(`crm.as.${object}`) ?? '');
-        this.pipeId.set(localStorage.getItem(`crm.pipe.${object}`) ?? '');
+        this.remembered.set(localStorage.getItem(`${app.id}.view.${object}`) ?? '');
+        this.layout.set(localStorage.getItem(`${app.id}.as.${object}`) ?? '');
+        this.pipeId.set(localStorage.getItem(`${app.id}.pipe.${object}`) ?? '');
         this.selected.set(this.none);
       });
     });
@@ -460,7 +447,7 @@ export class List {
     });
     effect(() => {
       const o = this.o();
-      if (o) this.title.setTitle(`${o.plural_label} · ${appName}`);
+      if (o) this.title.setTitle(`${o.plural_label} · ${app.name}`);
     });
     effect(() => {
       if (!this.o() || this.board()) return;
@@ -564,7 +551,7 @@ export class List {
   /** Changes what the address says of this list; the list follows the address. */
   protected go(change: { view?: number; as?: string; f?: Filter[]; scope?: string; s?: string[]; cols?: string[]; q?: string }) {
     const v = this.current();
-    if (change.as) { localStorage.setItem(`crm.as.${this.object()}`, change.as); this.layout.set(change.as); }
+    if (change.as) { localStorage.setItem(`${app.id}.as.${this.object()}`, change.as); this.layout.set(change.as); }
     const queryParams: Rec = {};
     if (change.as) queryParams['as'] = change.as;
     if (change.f) queryParams['f'] = v && same(change.f, v.filters) ? null : JSON.stringify(change.f);
@@ -576,12 +563,12 @@ export class List {
   }
 
   protected choosePipe(id: number) {
-    localStorage.setItem(`crm.pipe.${this.object()}`, String(id));
+    localStorage.setItem(`${app.id}.pipe.${this.object()}`, String(id));
     this.pipeId.set(String(id));
   }
 
   protected pick(v: View) {
-    localStorage.setItem(`crm.view.${this.object()}`, String(v.id));
+    localStorage.setItem(`${app.id}.view.${this.object()}`, String(v.id));
     this.remembered.set(String(v.id));
     this.router.navigate([], { queryParams: { view: v.id, as: this.as() }, replaceUrl: true });
   }
@@ -699,14 +686,6 @@ export class List {
       this.rows.set(before);
       this.toasts.show(refusal(e).lines.map(l => l.text).join(' '));
     }
-  }
-
-  protected async addToCampaign() {
-    const ids = [...this.selected()], campaign = this.held()['campaign_id'];
-    const done = await Promise.allSettled(ids.map(id => this.api.create('campaign_member', { campaign_id: campaign, person_id: id })));
-    const failed = done.filter(d => d.status === 'rejected');
-    this.toasts.show(failed.length ? refusal((failed[0] as PromiseRejectedResult).reason).lines[0].text : t('list.added', 'Added {n, number} to {campaign}', { n: ids.length, campaign: this.held()['campaign_id.name'] }));
-    if (!failed.length) this.selected.set(this.none);
   }
 
   /** The whole view, not the page on screen, as a CSV file: the columns shown, written as a spreadsheet reads them. */

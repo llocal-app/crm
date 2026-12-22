@@ -1,4 +1,5 @@
 import { computed, signal } from '@angular/core';
+import { app } from './manifest';
 
 // The words of every screen, in the person's language. A message is written once, where it is
 // used, as its key and its English: t('bell.title', 'Notifications'). The English stays in the
@@ -15,10 +16,6 @@ export interface Part { text?: string; slot?: string }
 /** The pseudo-locales: English accented and a third longer, and English right to left. */
 export const pseudo = 'en-XA', mirror = 'ar-XB';
 
-const sources: Partial<Record<string, () => Promise<{ default: Record<string, string> }>>> = {
-  pl: () => import('../../../../i18n/pl.json'),
-};
-
 /** The language every screen is in; it changes only once its catalog is here. */
 export const lang = signal('en');
 const words = signal<Record<string, string>>({});
@@ -29,7 +26,7 @@ const fetched = new Map<string, Promise<Record<string, string>>>();
 /** Shows the CRM in a language: what is on the screen stays as it is until the catalog arrives. */
 export async function useLanguage(l: string) {
   if (l === lang()) return;
-  const source = sources[l];
+  const source = app.words[l];
   if (source && !fetched.has(l)) fetched.set(l, source().then(m => m.default));
   const got = source ? await fetched.get(l)! : {};
   words.set(got);
@@ -38,7 +35,7 @@ export async function useLanguage(l: string) {
     document.documentElement.lang = l;
     document.documentElement.dir = rtl(l) ? 'rtl' : 'ltr';
   }
-  try { localStorage.setItem('crm.lang', l); } catch {}
+  try { localStorage.setItem(`${app.id}.lang`, l); } catch {}
 }
 
 /** A message in the person's language. */
@@ -76,7 +73,7 @@ function render(l: string, p: string, args: Args, hash: number | undefined): str
     if (c !== '{') { out += l === pseudo ? (accents[c] ?? c) : c; i++; continue; }
     const end = closing(p, i), [name, kind, rest] = split(p.slice(i + 1, end));
     i = end + 1;
-    const v = args[name];
+    const v = args[name] ?? (name === 'app' ? app.noun() : undefined);
     if (!kind) out += typeof v === 'number' ? numberIn(l).format(v) : String(v ?? '');
     else if (kind === 'number') out += numberIn(l, rest === 'percent').format(v as number);
     else if (kind === 'lower') out += String(v).charAt(0).toLocaleLowerCase(l) + String(v).slice(1);

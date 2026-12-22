@@ -1,6 +1,7 @@
 import { Component, inject, input, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Api, refusal } from '../api';
+import { RecordApi } from './api';
 import { t } from '../i18n';
 import { Toasts } from '../../ui';
 import { Glyph } from '../marks/marks';
@@ -35,6 +36,7 @@ export class RunFlow {
   readonly object = input.required<string>();
   readonly ids = input.required<number[]>();
   protected readonly api = inject(Api);
+  private readonly records = inject(RecordApi);
   private readonly toasts = inject(Toasts);
   protected readonly t = t;
   protected readonly flows = signal<{ id: number; name: string }[] | undefined>(undefined);
@@ -45,13 +47,13 @@ export class RunFlow {
   show(opener: HTMLElement) {
     this.failed.set('');
     this.pop().show(opener);
-    this.api.flowsToRun(this.object()).then(f => this.flows.set(f), e => this.failed.set(refusal(e).lines[0].text));
+    this.records.flowsToRun(this.object()).then(f => this.flows.set(f), e => this.failed.set(refusal(e).lines[0].text));
   }
 
   protected async run(f: { id: number; name: string }) {
     this.busy.set(true);
     try {
-      const r = await this.api.runFlow(f.id, this.ids());
+      const r = await this.records.runFlow(f.id, this.ids());
       const why = r.skipped[0]?.why;
       this.toasts.show(this.ids().length > 1
         ? t('flow.ran_many', '{flow} started on {n, plural, =0 {no record} one {# record} other {# records}}{left, plural, =0 {} other {; # left out, as it doesn’t fit them}}', { flow: f.name, n: r.started, left: r.skipped.length })

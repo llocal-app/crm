@@ -51,7 +51,7 @@ type Load = { state: 'idle' | 'loading' } | { state: 'ready'; notices: Notice[];
                 @if (older() === n.id) {<li class="bp-rule" role="separator"><span class="meta">{{ t('bell.older', 'Older') }}</span></li>}
                 <li>
                   <button type="button" class="bp-n" [class.unread]="!n.read_at" (click)="open(n)" [attr.aria-label]="t('bell.notice', '{line}, {when}{unread, select, yes {, unread} other {}}', { line: aloud(n), when: when(n.created_at), unread: n.read_at ? 'no' : 'yes' })">
-                    @if (n['actor_id.name']) {<app-face [name]="n['actor_id.name']" />} @else {<span class="bp-k"><app-i [m]="n.kind === 'task_due' ? 'date' : n.kind === 'report' ? 'report' : n.kind === 'merged' ? 'merge' : n.kind === 'quote' ? 'quote' : n.kind === 'booking' ? 'event' : hook(n) ? 'out' : 'bell'" [s]="16" /></span>}
+                    @if (n['actor_id.name']) {<app-face [name]="n['actor_id.name']" />} @else {<span class="bp-k"><app-i [m]="n.kind === 'task_due' ? 'date' : n.kind === 'report' ? 'report' : n.kind === 'merged' ? 'merge' : n.kind === 'quote' ? 'doc' : n.kind === 'booking' ? 'event' : hook(n) ? 'out' : 'bell'" [s]="16" /></span>}
                     <span class="bp-t">
                       @for (p of line(n); track $index) {@if (p.slot === 'actor') {<b>{{ firstName(n['actor_id.name'] ?? '') }}</b>} @else if (p.slot === 'record') {<span class="bp-r">@if (n.object && n.object !== 'task') {<app-tile [object]="n.object" size="xs" />}<span>{{ named(n) }}</span></span>} @else {{{ p.text }}}}
                       @if (late(n)) {<app-late class="bp-late">{{ when(n.due_date!) }}</app-late>}

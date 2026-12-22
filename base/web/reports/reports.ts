@@ -1,13 +1,13 @@
 import { Component, ViewEncapsulation, computed, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Api, refusal } from '../api';
-import { Glyph, Tile, glyphFor } from '../marks/marks';
+import { Glyph, Tile, hueOf } from '../marks/marks';
 import { ChartKind, ReportsApi, Saved, chosen } from './api';
 
 /** A chart's kind as a small picture: what a report will look like, before it is opened. */
 @Component({
   selector: 'app-mini',
-  host: { '[class]': '"mini" + hue()', 'aria-hidden': 'true' },
+  host: { class: 'mini', '[class.hued]': 'hue() != null', '[style.--h]': 'hue()', 'aria-hidden': 'true' },
   template: `
     <svg viewBox="0 0 96 56">
       @switch (kind()) {
@@ -26,7 +26,7 @@ export class Mini {
   readonly kind = input.required<ChartKind>();
   /** The object it is of: one of the six with a hue of its own draws in it. */
   readonly object = input('');
-  protected readonly hue = computed(() => (['lead', 'contact', 'account', 'opp', 'case', 'campaign'].includes(glyphFor(this.object())) ? ' o-' + glyphFor(this.object()) : ''));
+  protected readonly hue = computed(() => hueOf(this.object()));
 }
 
 type Load = { state: 'loading' } | { state: 'ready'; reports: Saved[] } | { state: 'failed'; said: string };

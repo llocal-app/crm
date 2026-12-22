@@ -4,6 +4,7 @@ import { Api, Rec, refusal } from '../api';
 import { Chart, Picked } from './charts';
 import { list, num, pct, plural } from '../format';
 import { t, t as said } from '../i18n';
+import { app } from '../manifest';
 import { Face, Glyph, Hidden, Info } from '../marks/marks';
 import { Pop } from '../marks/pop';
 import { ReportRows } from './rows';
@@ -260,7 +261,7 @@ export class Dashboards {
     try {
       this.list.set(await this.reports.dashboards());
       if (!this.id()) {
-        const last = +(localStorage.getItem('crm.dashboard') ?? 0), want = this.shell.app() === 'service' ? 'support' : 'sales';
+        const last = +(localStorage.getItem(`${app.id}.dashboard`) ?? 0), want = this.shell.app() === 'service' ? 'support' : 'sales';
         const to = this.list().find(b => b.id === last) ?? this.list().find(b => b.template === want) ?? this.list()[0];
         if (to) return void this.router.navigate(['/dashboards', to.id], { replaceUrl: true, queryParamsHandling: 'preserve' });
         this.board.set(undefined);
@@ -268,7 +269,7 @@ export class Dashboards {
         return this.state.set('ready');
       }
       this.show(await this.reports.dashboard(+this.id()!));
-      localStorage.setItem('crm.dashboard', this.id()!);
+      localStorage.setItem(`${app.id}.dashboard`, this.id()!);
     } catch (e) {
       this.said.set(refusal(e).lines.map(l => l.text).join(' '));
       this.state.set(refusal(e).status === 404 ? 'lost' : 'failed');
@@ -432,7 +433,7 @@ export class Dashboards {
     this.asking.set(false);
     try {
       await this.reports.removeDashboard(this.board()!.id);
-      localStorage.removeItem('crm.dashboard');
+      localStorage.removeItem(`${app.id}.dashboard`);
       this.router.navigate(['/dashboards']);
     } catch (e) {
       this.toasts.show(refusal(e).lines.map(l => l.text).join(' '));

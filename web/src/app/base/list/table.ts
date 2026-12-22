@@ -1,10 +1,13 @@
+import { NgComponentOutlet } from '@angular/common';
 import { Component, DestroyRef, ElementRef, afterNextRender, computed, effect, inject, input, model, output, signal, untracked, ViewEncapsulation } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { Api, Field, Obj, Rec, Totals, refusal } from '../api';
 import { Toasts } from '../../ui';
 import { called, daysTo, plural, span, stalled } from '../format';
 import { t } from '../i18n';
+import { app } from '../manifest';
 import { InputOf } from '../form/input';
+import { Column } from './kind';
 import { Glyph, StageMark, Status, TaskMark } from '../marks/marks';
 import { Pop } from '../marks/pop';
 import { ValueOf, deadline } from './value';
@@ -42,14 +45,7 @@ const right = (kind: string) => kind === 'currency' || kind === 'number' || kind
   selector: 'app-table',
   styleUrl: './table.css',
   encapsulation: ViewEncapsulation.None,
-  styles: `/* An account's open pipeline in a list: its deals as blocks, as long as their amounts, then the sum. */
-.dt .c-open{white-space:nowrap}
-.dt td.c-open{display:table-cell}
-.c-open .mix{display:inline-flex;gap:2px;height:12px;margin-right:10px;vertical-align:-1px}
-.c-open .mix i{flex:1 1 0;min-width:3px;border-radius:3px;background:color-mix(in oklch,var(--accent-fill) 48%,var(--surface))}
-.c-open .mix i.stale{background:var(--chart-warn)}
-.c-open b{font-weight:var(--weight-medium);font-variant-numeric:tabular-nums}
-/* A deal's amount in a list, as Home and the board draw it: a block as long as the amount against the largest shown; blue in play, amber stalled, grey once it is closed. */
+  styles: `/* A deal's amount in a list, as Home and the board draw it: a block as long as the amount against the largest shown; blue in play, amber stalled, grey once it is closed. */
 .dt .amb{display:inline-block;block-size:10px;margin-inline-end:10px;border-radius:3px;vertical-align:-1px;background:color-mix(in oklch,var(--accent-fill) 48%,var(--surface))}
 .dt .amb.stale{background:var(--chart-warn)}
 /* A customer wrote last on a thread here: the answer is the person's to give, in the accent. */
@@ -77,7 +73,7 @@ const right = (kind: string) => kind === 'currency' || kind === 'number' || kind
 /* What is still to come that way fades at the edge, so nothing reads as cut. */
 .sheet.wide.rest{-webkit-mask:linear-gradient(90deg,#000 calc(100% - 48px),#0000);mask:linear-gradient(90deg,#000 calc(100% - 48px),#0000)}
 [dir=rtl] .sheet.wide.rest{-webkit-mask:linear-gradient(270deg,#000 calc(100% - 48px),#0000);mask:linear-gradient(270deg,#000 calc(100% - 48px),#0000)}`,
-  imports: [Glyph, InputOf, Pop, RouterLink, StageMark, Status, TaskMark, ValueOf],
+  imports: [Glyph, InputOf, NgComponentOutlet, Pop, RouterLink, StageMark, Status, TaskMark, ValueOf],
   template: `
     @let o = object();
     <div class="sheet hide-phone" [class.wide]="wide()" [class.rest]="rest()" [class.along]="along()" (scroll)="fits($any($event.target))">
@@ -86,7 +82,7 @@ const right = (kind: string) => kind === 'currency' || kind === 'number' || kind
           <tr>
             @if (picks()) {<th class="c-check"><input type="checkbox" [class.mixed]="some() && !every()" [checked]="every()" [attr.aria-label]="t('table.select_all', 'Select all {n, number}', { n: rows().length })" (change)="all()" /></th>}
             @for (f of columns(); track f.name) {
-              @if ($index === 1 && opens()) {<th class="r c-open">{{ t('table.open', 'Open') }}</th>}
+              @if ($index === 1 && own(); as c) {<th class="r c-open">{{ c.word }}</th>}
               <th [class.r]="isRight(f)" [class.sorted]="sorted(f)" [attr.data-f]="f.name" [attr.aria-sort]="sorted(f) === 'up' ? 'ascending' : sorted(f) === 'down' ? 'descending' : null">
                 @if (f === sum().amount && stalls()) {<span class="amb-key"><i class="amb stale" aria-hidden="true"></i>{{ t('table.stalled_over', 'stalled {span}+', { span: stallSpan() }) }}</span>}<button type="button" class="th-b" (click)="sortBy.emit(f.name)">{{ f.label }}@if (sorted(f); as way) {<app-i [m]="way === 'up' ? 'sorted-up' : 'sorted-down'" [s]="12" [b]="true" />}</button>
                 @if (arranging() && !f.is_name) {<button type="button" class="th-x" [attr.aria-label]="t('table.hide', 'Hide {field, lower}', { field: f.label })" [title]="t('table.hide', 'Hide {field, lower}', { field: f.label })" (click)="column.emit(f)"><app-i m="remove" [s]="12" [b]="true" /></button>}
@@ -107,9 +103,7 @@ const right = (kind: string) => kind === 'currency' || kind === 'number' || kind
             <tr [class.sel]="selected().has(r['id'])" [class.live]="live().has(r['id'])" [attr.data-row]="r['id']">
               @if (picks()) {<td class="c-check"><input type="checkbox" [checked]="selected().has(r['id'])" [attr.aria-label]="t('table.select', 'Select {name}', { name: r[nameOf()] })" (change)="tick(r['id'])" /></td>}
               @for (f of columns(); track f.name) {
-                @if ($index === 1 && opens(); as m) {
-                  <td class="r c-open">@if (m.get(r['id']); as a) {<span class="mix" [style.width.px]="8 + (a.sum / widestOpen()) * 112" [title]="t('table.open_deals', '{n, plural, one {# open deal} other {# open deals}}', { n: a.deals.length })">@for (d of a.deals; track $index) {<i [class.stale]="d.stale" [style.flex-grow]="d.size"></i>}</span><b>{{ moneyHidden() ? t('table.deals', '{n, plural, one {# deal} other {# deals}}', { n: a.deals.length }) : api.money(a.sum) }}</b>}</td>
-                }
+                @if ($index === 1 && own(); as c) {<td class="r c-open">@if (c.of.get(r['id']); as value) {<ng-container *ngComponentOutlet="c.cell; inputs: { value }" />}</td>}
                 <td [class.r]="isRight(f)" [class.c-name]="f.is_name" [class.soft]="soft(f)" tabindex="-1" [attr.data-f]="f.name" [attr.data-id]="r['id']" (dblclick)="!f.is_name && canEdit(f, r) && edit(r, f)">
                   @if (editing()?.id === r['id'] && editing()?.field === f.name) {
                     <span class="cell-edit" (keydown.escape)="$event.stopPropagation(); cancel()" (focusout)="left($event)">
@@ -130,13 +124,13 @@ const right = (kind: string) => kind === 'currency' || kind === 'number' || kind
           }
         </tbody>
         @if (totals()?.uncounted) {
-          <tfoot><tr><td class="first" [attr.colspan]="columns().length + (picks() ? 1 : 0) + (opens() ? 1 : 0) + (arranging() ? 1 : 0)">{{ firstSaid() }}</td></tr></tfoot>
+          <tfoot><tr><td class="first" [attr.colspan]="columns().length + (picks() ? 1 : 0) + (own() ? 1 : 0) + (arranging() ? 1 : 0)">{{ firstSaid() }}</td></tr></tfoot>
         } @else if (totals(); as tt) {
           <tfoot>
             <tr>
               @if (picks()) {<td class="c-check"></td>}
               @for (f of columns(); track f.name; let i = $index) {
-                @if (i === 1 && opens()) {<td></td>}
+                @if (i === 1 && own()) {<td></td>}
                 <td [class.r]="isRight(f)">@if (i === 0) {{{ t('table.count', '{n, plural, one {# {one, lower}} other {# {many, lower}}}', { n: tt.count, one: o.label, many: o.plural_label }) }}} @else if (tt.sums?.[f.name] != null) {{{ api.money(tt.sums![f.name]!) }}@if (tt.open) {<span class="meta">{{ ' ' + t('table.open_sum', 'open') }}</span>}}</td>
               }
               @if (arranging()) {<td></td>}
@@ -151,10 +145,10 @@ const right = (kind: string) => kind === 'currency' || kind === 'number' || kind
           @if (picks()) {<input type="checkbox" [checked]="selected().has(r['id'])" [attr.aria-label]="t('table.select', 'Select {name}', { name: r[nameOf()] })" (change)="tick(r['id'])" />}
           <a [routerLink]="['/o', o.name, r['id']]">
             <!-- A case is called by its subject and its number, as everywhere on the desk. Line two is the stage's mark and one thing, whole: where it belongs, or with nothing there, the stage's name. -->
-            <b>@if (o.name === 'task') {<app-task [done]="api.closed(o.name, r)" />}@if (o.name === 'case' && r['subject']) {{{ r['subject'] }} <span class="meta">{{ called(r['number']) }}</span>} @else {{{ o.name === 'case' ? called(r[nameOf()]) : r[nameOf()] }}}</b>
+            <b>@if (ticks()) {<app-task [done]="api.closed(o.name, r)" />}@if (numbered() && r['subject']) {{{ r['subject'] }} <span class="meta">{{ called(r[nameOf()]) }}</span>} @else {{{ called(r[nameOf()]) }}}</b>
             @if (sum().amount; as f) {<span class="amt">@if (r[f.name] != null) {{{ api.money(r[f.name]) }}}</span>}
             <span class="l2">
-              @if (sum().stage; as f) {@if (r[f.name] == null) {} @else if (o.name === 'case') {<app-status [tone]="api.tone(r[f.name])">{{ api.stage(r[f.name])?.name }}</app-status>} @else {<app-stage [n]="api.dashes(r[f.name])" [label]="api.stage(r[f.name])?.name ?? ''" />@if (!lineOf(r).length) {<span class="stn">{{ api.stage(r[f.name])?.name }}</span>}}} @else if (o.name === 'lead' && r['status']) {<app-stage [n]="api.leadDashes(r['status'])" [label]="r['status']" />@if (!lineOf(r).length) {<span class="stn">{{ r['status'] }}</span>}}
+              @if (sum().stage; as f) {@if (r[f.name] == null) {} @else if (!api.isPath(api.pipeline(o.name))) {<app-status [tone]="api.tone(r[f.name])">{{ api.stage(r[f.name])?.name }}</app-status>} @else {<app-stage [n]="api.dashes(r[f.name])" [label]="api.stage(r[f.name])?.name ?? ''" />@if (!lineOf(r).length) {<span class="stn">{{ api.stage(r[f.name])?.name }}</span>}}} @else if (r[path() ?? '']; as v) {<app-stage [n]="api.valueDashes(o.name, v)" [label]="v" />@if (!lineOf(r).length) {<span class="stn">{{ v }}</span>}}
               <span class="nx">
                 @for (f of lineOf(r); track f.name) {
                   <span class="nxp"><app-value [object]="o.name" [field]="f" [rec]="r" [bare]="true" [plain]="true" /></span>
@@ -189,6 +183,7 @@ export class Table {
   readonly rows = input.required<Rec[]>();
   readonly sort = input<string[]>([]);
   readonly totals = input<Totals>();
+  readonly own = input<Column>();
   /** Rows someone else just changed: their ground tints, then fades. */
   readonly live = input(new Set<number>());
   readonly selected = model(new Set<number>());
@@ -268,24 +263,6 @@ export class Table {
 
   /** The largest amount among the rows shown: the length every other is drawn against. */
   protected readonly widest = computed(() => Math.max(1, ...this.rows().map(r => +(r[this.sum().amount?.name ?? ''] ?? 0))));
-  /** An account's open opportunities, drawn as Home draws a pipeline: a block a deal as long as its amount, amber when it is stalled, and their sum. */
-  protected readonly opens = signal<Map<number, { sum: number; deals: { size: number; stale: boolean }[] }> | undefined>(undefined);
-  protected readonly moneyHidden = computed(() => !!this.api.object('opportunity')?.hidden.includes('amount'));
-  protected readonly widestOpen = computed(() => Math.max(1, ...[...(this.opens()?.values() ?? [])].map(a => a.sum)));
-  private readonly reading = effect(() => {
-    const ids = this.rows().map(r => r['id']);
-    if (this.object().name !== 'account' || !this.api.object('opportunity') || !ids.length) return this.opens.set(undefined);
-    untracked(() => this.api.list('opportunity', { scope: 'all', filters: [{ field: 'account_id', op: 'in', value: ids }, { field: 'is_closed', op: '=', value: false }], fields: ['account_id', 'amount', 'last_activity_at', 'stage_id'], sort: ['-amount'], limit: 500 }).then(page => {
-      const by = new Map<number, { sum: number; deals: { size: number; stale: boolean }[] }>();
-      for (const d of page.records) {
-        const a = by.get(d['account_id']) ?? { sum: 0, deals: [] }, size = this.moneyHidden() ? 1 : d['amount'] ?? 0;
-        a.sum += size;
-        a.deals.push({ size, stale: this.api.stalled(d) });
-        by.set(d['account_id'], a);
-      }
-      this.opens.set(page.records.length ? by : undefined);
-    }, () => this.opens.set(undefined)));
-  });
   protected readonly t = t;
   protected readonly called = called;
   /** How long a customer has waited on an answer, as every length is written: 3h, 2d. */
@@ -298,13 +275,16 @@ export class Table {
 
   protected readonly sum = computed(() => summary(this.api, this.object()));
   protected readonly nameOf = computed(() => this.sum().name?.name ?? 'id');
+  protected readonly path = computed(() => app.objects[this.object().name]?.path?.field);
+  protected readonly ticks = computed(() => !!this.api.field(this.object().name, 'status')?.values?.some(v => v.meaning === 'closed'));
+  protected readonly numbered = computed(() => this.nameOf() === 'number' && !!this.api.field(this.object().name, 'subject'));
   /** A phone row's second line: where it belongs (the first of its lookups it has), or else the next step while it is open; one thing, so nothing is cut to a fragment. */
   protected lineOf(r: Rec) {
     const s = this.sum(), has = (f?: Field) => !!f && r[f.name] != null && r[f.name] !== '';
     // With nothing it belongs to, a record's phone is where to find it.
     const where = s.subs.find(has) ?? (s.subs.length ? undefined : (s.rest.find(f => this.api.kind(f) === 'phone' && has(f)) ?? s.rest[0]));
     // A case's subject is its row's title already.
-    if (this.object().name === 'case') return [where].filter((f): f is Field => has(f));
+    if (this.numbered()) return [where].filter((f): f is Field => has(f));
     const then = s.next ? (this.api.closed(this.object().name, r) ? undefined : s.next) : s.rest.find(f => !s.subs.includes(f) && f !== where);
     return [has(where) ? where : then].filter((f): f is Field => has(f) || (!!f && f === s.next));
   }

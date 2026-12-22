@@ -2,6 +2,7 @@ import { Component, ElementRef, computed, effect, inject, input, output, signal,
 import { RouterLink } from '@angular/router';
 import { again } from '../again';
 import { Api, Field, Rec, refusal } from '../api';
+import { RecordApi } from '../record/api';
 import { Enrolment, Mail, MailApi, Never, Offer, Who } from '../../mail-api';
 import { Toasts } from '../../ui';
 import { t } from '../i18n';
@@ -151,7 +152,7 @@ const glyphOf: Record<string, Meaning> = { note: 'note', call: 'call', meeting: 
         <span class="tl-f" role="group" [attr.aria-label]="t('timeline.show_only', 'Show only')">
           <app-i m="filters" [s]="14" class="tl-fg" [title]="t('timeline.show_only', 'Show only')" />
           <!-- An account's timeline is its people's and its deals' too, each line naming where it came from; this shows the account's own. -->
-          @if (object() === 'account') {<button type="button" class="tl-own" [class.on]="own()" [attr.aria-pressed]="own()" (click)="ownOnly()"><app-i m="account" [s]="16" /><span>{{ t('timeline.own', 'This account only') }}</span>@if (own()) {<app-i m="remove" [s]="12" [b]="true" />}</button>}
+          @if (object() === 'account') {<button type="button" class="tl-own" [class.on]="own()" [attr.aria-pressed]="own()" (click)="ownOnly()"><app-i m="company" [s]="16" /><span>{{ t('timeline.own', 'This account only') }}</span>@if (own()) {<app-i m="remove" [s]="12" [b]="true" />}</button>}
           @for (k of kinds; track k[0]) {
             <button type="button" [class.on]="only() === k[0]" [attr.aria-pressed]="only() === k[0]" (click)="filter(k[0])"><app-i [m]="k[2]" [s]="16" /><span>{{ k[1] }}</span>@if (only() === k[0]) {<app-i m="remove" [s]="12" [b]="true" />}</button>
           }
@@ -252,6 +253,7 @@ export class TimelineOf {
   private readonly threads = viewChildren(Thread);
   protected readonly t = t;
   protected readonly api = inject(Api);
+  private readonly records = inject(RecordApi);
   private readonly mail = inject(MailApi);
   private readonly sales = inject(SalesApi);
   private readonly toasts = inject(Toasts);
@@ -320,7 +322,7 @@ export class TimelineOf {
     const mine = ++this.loads;
     this.failed.set('');
     try {
-      const t = await this.api.timeline(this.object(), this.id(), this.wanted(), '', this.own());
+      const t = await this.records.timeline(this.object(), this.id(), this.wanted(), '', this.own());
       if (mine !== this.loads) return;
       const was = new Set(this.coming().map(i => i.key)), had = new Set(this.recs.map(keyOf)), keys = new Set(t.past.map(keyOf)), again = live && !!this.past();
       if (again) {
@@ -351,7 +353,7 @@ export class TimelineOf {
     const mine = this.loads;
     this.more.set(true);
     try {
-      const t = await this.api.timeline(this.object(), this.id(), this.wanted(), this.after, this.own());
+      const t = await this.records.timeline(this.object(), this.id(), this.wanted(), this.after, this.own());
       if (mine !== this.loads) return;
       this.after = t.after ?? '';
       this.recs = [...this.recs, ...t.past];
@@ -560,7 +562,7 @@ export class TimelineOf {
   protected async complete(i: Item) {
     this.coming.update(all => all.map(x => (x.key === i.key ? { ...x, done: true } : x)));
     try {
-      await this.api.complete(i.id);
+      await this.sales.complete(i.id);
       setTimeout(() => { this.load(true); this.changed.emit(); }, 450);
     } catch (e) {
       this.coming.update(all => all.map(x => (x.key === i.key ? { ...x, done: false } : x)));
@@ -601,7 +603,7 @@ export class TimelineOf {
   protected async saveWords(i: Item, words: string) {
     if (i.kind === 'note' && !words.trim()) return;
     try {
-      await this.sales.changeActivity(i.id, { body: words });
+      await this.records.changeActivity(i.id, { body: words });
       this.stopEditing();
       this.load(true);
     } catch (e) {
@@ -612,11 +614,11 @@ export class TimelineOf {
     const was = this.past();
     this.past.update(all => all?.filter(x => x.key !== i.key));
     try {
-      await this.sales.deleteActivity(i.id);
+      await this.records.deleteActivity(i.id);
       const said = { note: t('timeline.deleted_note', 'Deleted the note. It’s in the Recycle Bin.'), call: t('timeline.deleted_call', 'Deleted the call. It’s in the Recycle Bin.') } as Record<string, string>;
       this.toasts.show(said[i.kind] ?? t('timeline.deleted_meeting', 'Deleted the meeting. It’s in the Recycle Bin.'), {
         undo: async () => {
-          try { await this.api.restoreActivity(i.id); } catch (e) { this.toasts.show(refusal(e).lines.map(l => l.text).join(' ')); }
+          try { await this.records.restoreActivity(i.id); } catch (e) { this.toasts.show(refusal(e).lines.map(l => l.text).join(' ')); }
           this.load(true);
         },
       });
@@ -644,7 +646,7 @@ export class TimelineOf {
 
   protected async undo(i: Item) {
     try {
-      this.changed.emit(await this.sales.undo(this.object(), this.id(), i.id));
+      this.changed.emit(await this.records.undo(this.object(), this.id(), i.id));
       this.load(true);
     } catch (e) {
       this.toasts.show(refusal(e).lines.map(l => l.text).join(' '));

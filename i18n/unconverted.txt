@@ -75,8 +75,6 @@ app/same.go                                  1
 app/scoring.go                               5
 app/service.go                               1
 app/setup.go                                 3
-base/web/api.ts                       2
-web/src/app/app.routes.ts                17
 web/src/app/article.ts                   74
 base/web/shell/bin.ts                       9
 web/src/app/booking.ts                   63
@@ -99,7 +97,6 @@ base/web/form/input.ts                 7
 base/web/marks/keys.ts                  3
 web/src/app/crm/lines.ts                 21
 web/src/app/crm/mail.ts                  79
-base/web/marks/marks-shell.ts           94
 base/web/marks/marks.ts                 50
 web/src/app/crm/merge.ts                 15
 web/src/app/crm/reply.ts                 69
@@ -144,7 +141,6 @@ base/web/setup/formula.ts             1
 base/web/setup/objects.ts             77
 base/web/setup/pipelines.ts           82
 base/web/setup/removed.ts             23
-base/web/setup/routes.ts              27
 base/web/setup/rules.ts               21
 base/web/same/setup.ts                51
 web/src/app/setup-scoring.ts             44

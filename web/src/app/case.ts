@@ -3,8 +3,10 @@ import { again } from './base/again';
 import { Component, ElementRef, ViewEncapsulation, afterRenderEffect, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { Router, RouterLink } from '@angular/router';
-import { AccountSummary, Api, FileInfo, Past, Reader, Rec, RelatedList, Stage, refusal } from './base/api';
-import { appName } from './base/shell/app';
+import { Api, Rec, Stage, refusal } from './base/api';
+import { FileInfo, Past, Reader, RecordApi, RelatedList } from './base/record/api';
+import { AccountSummary, SalesApi } from './sales-api';
+import { app } from './base/manifest';
 import { About } from './base/record/about';
 import { Dialog, RecordForm } from './base/form/form';
 import { called, dayTime, daysTo, first, isoDay, list, nowIn, since, span, timeOf, toDate, when, zoneLabel } from './base/format';
@@ -485,6 +487,8 @@ export class CasePage {
   /** What to start writing as the case opens: reply or note, from the queue's keys. */
   readonly write_ = input<string>(undefined, { alias: 'write' });
   protected readonly api = inject(Api);
+  private readonly records = inject(RecordApi);
+  private readonly sales = inject(SalesApi);
   private readonly desk = inject(Support);
   private readonly router = inject(Router);
   private readonly toasts = inject(Toasts);
@@ -825,7 +829,7 @@ export class CasePage {
     });
     effect(() => {
       const r = this.rec();
-      if (r) this.tabTitle.setTitle(`${r['subject'] ?? called(r['number'])} · ${appName}`);
+      if (r) this.tabTitle.setTitle(`${r['subject'] ?? called(r['number'])} · ${app.name}`);
     });
     // The agent is here, and says so again every 20 seconds; leaving a case says so too.
     effect(onCleanup => {
@@ -935,7 +939,7 @@ export class CasePage {
     this.away = false;
     this.problem.set(undefined);
     try {
-      const [rec, talk, clocks, past, answers, routed] = await Promise.all([this.api.get('case', id), this.desk.conversation(id), this.desk.clocks(id), this.api.history('case', id), this.desk.ratings(id),
+      const [rec, talk, clocks, past, answers, routed] = await Promise.all([this.api.get('case', id), this.desk.conversation(id), this.desk.clocks(id), this.records.history('case', id), this.desk.ratings(id),
         this.api.cat()?.alone ? undefined : this.desk.routing(id).catch(() => undefined)]);
       if (mine !== this.loads) return;
       const had = new Set(this.items().map(i => i.id)), me = this.api.me()?.id;
@@ -954,8 +958,8 @@ export class CasePage {
         if (this.write_() === 'reply' || this.write_() === 'note') setTimeout(() => this.dock()?.focus(this.write_() as 'reply' | 'note'));
       }
       const [place, links, related, following, present] = await Promise.all([
-        view ? this.desk.place(view, id, this.desk.seen(view)) : undefined, this.may() ? this.desk.links(id).catch(() => undefined) : undefined, this.api.related('case', id),
-        first ? this.api.following('case', id) : undefined, this.may() ? this.desk.present(id).catch(() => []) : [],
+        view ? this.desk.place(view, id, this.desk.seen(view)) : undefined, this.may() ? this.desk.links(id).catch(() => undefined) : undefined, this.records.related('case', id),
+        first ? this.records.following('case', id) : undefined, this.may() ? this.desk.present(id).catch(() => []) : [],
       ]);
       if (mine !== this.loads) return;
       this.place.set(place); this.links.set(links); this.related.set(related); this.present.set(present);
@@ -978,7 +982,7 @@ export class CasePage {
     const fields = ['number', 'subject', 'stage_id', 'updated_at', 'created_at', 'solved_at', 'contact_id', 'account_id', 'merged_into_id', 'split_from_id', 'description'];
     const [person, sum, others, rated, merged, count] = await Promise.all([
       contact != null && rec['contact_id.name'] ? this.api.get('contact', contact, ['name', 'title', 'email', 'phone', 'mobile']).catch(() => undefined) : undefined,
-      account != null && rec['account_id.name'] && this.api.object('account') ? this.api.account(account).catch(() => undefined) : undefined,
+      account != null && rec['account_id.name'] && this.api.object('account') ? this.sales.account(account).catch(() => undefined) : undefined,
       theirs ? this.api.list('case', { filters: theirs, fields, sort: ['-updated_at'], limit: 6 }) : undefined,
       theirs ? this.api.list('case', { filters: [...theirs, { field: 'satisfaction', op: 'not_blank' }], fields: ['satisfaction', 'subject', 'number', 'solved_at', 'created_at'], sort: ['-solved_at'], limit: 5 }) : undefined,
       this.items().some(i => i.case_id !== rec['id']) ? this.api.list('case', { filters: [{ field: 'merged_into_id', op: '=', value: rec['id'] }], fields: ['number', 'description', 'origin', 'created_at'], limit: 20 }) : undefined,
@@ -1054,7 +1058,7 @@ export class CasePage {
   protected saying(kind: '' | 'reply' | 'note') {
     // A note names a colleague with @: who may read the case is asked for as soon as one is being written.
     const id = this.id();
-    if (kind === 'note' && !this.readers().length && !this.api.cat()?.alone) this.api.readers('case', +id).then(p => id === this.id() && this.readers.set(p), () => undefined);
+    if (kind === 'note' && !this.readers().length && !this.api.cat()?.alone) this.records.readers('case', +id).then(p => id === this.id() && this.readers.set(p), () => undefined);
     if (kind === this.saidTyping) return;
     this.saidTyping = kind;
     this.desk.here(+this.id(), kind).catch(() => undefined);
@@ -1157,7 +1161,7 @@ export class CasePage {
     this.busySkills.set(true);
     try {
       this.routed.set(await this.desk.setSkills(+this.id(), want));
-      this.api.history('case', +this.id()).then(p => this.past.set(p), () => undefined);
+      this.records.history('case', +this.id()).then(p => this.past.set(p), () => undefined);
     } catch (e) {
       this.toasts.show(refusal(e).lines.map(l => l.text).join(' '));
     } finally {
@@ -1195,7 +1199,7 @@ export class CasePage {
   protected startHand() {
     const r = this.rec()!;
     this.toUser.set(r['owner_id'] ?? null); this.toTeam.set(r['owner_team_id'] ?? null); this.handNote.set('');
-    this.api.readers('case', r['id']).then(p => r['id'] === +this.id() && this.readers.set(p));
+    this.records.readers('case', r['id']).then(p => r['id'] === +this.id() && this.readers.set(p));
   }
   /** In the hand-over, Enter never hands it over: from the team or the person it goes on to the note, and only Hand over sends. */
   protected handKey(e: Event, note: HTMLTextAreaElement) {
@@ -1306,7 +1310,7 @@ export class CasePage {
   protected messageMenu(button: HTMLElement, m: Said) {
     this.pointed.set(m);
     this.messagePop().toggle(button, button.closest('article') ?? button);
-    if (!this.readers().length && !this.api.cat()?.alone) this.api.readers('case', +this.id()).then(p => m.case_id === +this.id() && this.readers.set(p), () => undefined);
+    if (!this.readers().length && !this.api.cat()?.alone) this.records.readers('case', +this.id()).then(p => m.case_id === +this.id() && this.readers.set(p), () => undefined);
   }
   /** Split: said with Undo, while the conversation already shows the lines where the messages stood. */
   protected split(made: CaseRef) {
@@ -1335,7 +1339,7 @@ export class CasePage {
     const on = !this.following();
     this.following.set(on);
     try {
-      await this.api.follow('case', +this.id(), on);
+      await this.records.follow('case', +this.id(), on);
       this.toasts.show(on ? 'Following' : 'No longer following');
       this.tick.update(n => n + 1);
     } catch (e) {

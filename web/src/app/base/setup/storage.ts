@@ -2,7 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Api, refusal } from '../api';
 import { num } from '../format';
-import { Glyph, Info, Tile, glyphFor } from '../marks/marks';
+import { Glyph, Info, Tile, hueOf } from '../marks/marks';
 import { SetupApi, Storage, bytes, near, share, used } from './api';
 
 /**
@@ -36,7 +36,7 @@ import { SetupApi, Storage, bytes, near, share, used } from './api';
       @if (mix().length) {
         <section class="card store" aria-label="The records, by object">
           <p class="store-n"><b>{{ num(records()) }}</b>&ngsp;<span class="meta">records</span></p>
-          <span class="store-mix" role="img" [attr.aria-label]="'Records by object'">@for (m of mix(); track m.name) {<i [class]="m.hue" [style.flex-grow]="m.n" [title]="m.label + ': ' + m.n"></i>}</span>
+          <span class="store-mix" role="img" [attr.aria-label]="'Records by object'">@for (m of mix(); track m.name) {<i [class.hued]="m.hue != null" [style.--h]="m.hue" [style.flex-grow]="m.n" [title]="m.label + ': ' + m.n"></i>}</span>
           <ul class="store-o">@for (m of mix(); track m.name) {<li><app-tile [object]="m.name" size="xs" /><span>{{ m.label }}</span><b>{{ num(m.n) }}</b></li>}</ul>
         </section>
       }
@@ -58,7 +58,7 @@ export class SetupStorage {
   protected readonly bounded = computed(() => !!this.s() && near(this.s()!));
   protected readonly records = computed(() => this.counts().reduce((n, c) => n + c.n, 0));
   /** The objects that hold records, the fullest first, each in its own hue; an object without one is grey. */
-  protected readonly mix = computed(() => this.counts().filter(c => c.n).sort((a, b) => b.n - a.n).map(c => ({ ...c, hue: 'o-' + glyphFor(c.name) })));
+  protected readonly mix = computed(() => this.counts().filter(c => c.n).sort((a, b) => b.n - a.n).map(c => ({ ...c, hue: hueOf(c.name) })));
 
   constructor() {
     if (this.api.browser) this.load();

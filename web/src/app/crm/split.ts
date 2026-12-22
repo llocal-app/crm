@@ -1,5 +1,6 @@
 import { Component, computed, inject, input, output, signal } from '@angular/core';
-import { Api, Reader, Rec, refusal } from '../base/api';
+import { Api, Rec, refusal } from '../base/api';
+import { Reader } from '../base/record/api';
 import { t } from '../base/i18n';
 import { Dialog } from '../base/form/form';
 import { dayTime } from '../base/format';

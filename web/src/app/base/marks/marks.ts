@@ -17,46 +17,6 @@ export * from './marks-shell';
 @Component({ selector: 'app-i', exportAs: 'glyph', template: '', styleUrl: './glyphs.css', encapsulation: ViewEncapsulation.None })
 export class Glyph extends ShellGlyph {}
 
-// [class, name, kind]: the marks that are drawn. No two share a kind.
-export const marks = [
-  ['stg', 'Stage', 'four dashes'],
-  ['age', 'Stalled', 'amber dot with words'],
-  ['ring', 'Clock, running', 'stopwatch'],
-  ['met', 'Clock, met', 'tick with words'],
-  ['held', 'Clock, stopped', 'two bars'],
-  ['late', 'Overdue or failed', 'alert with red words'],
-  ['likely', 'How likely', 'solid disc'],
-  ['share', 'Share of a whole', 'thin bar'],
-  ['lscore', 'Score', 'half ring'],
-  ['pr', 'Priority', 'solid triangle'],
-  ['st', 'Status', 'word in a pill'],
-  ['lnk', 'Connection', 'two dots and a line'],
-  ['run', 'Run', 'row of dots'],
-  ['delta', 'Against the pace', 'signed number'],
-  ['pacem', 'Pace', 'dashed line'],
-  ['steps', 'Access', 'rising steps'],
-  ['needs', 'A stage needs', 'checklist line'],
-  ['rated', 'Rating', 'face with a count'],
-  ['av', 'Person', 'grey circle'],
-  ['yours', 'Your turn', 'blue circle'],
-  ['team', 'Team', 'outlined square'],
-  ['none', 'Nobody yet', 'dashed circle'],
-  ['agt', 'Agent', 'dark tile'],
-  ['tile', 'Object tile', 'tinted tile'],
-  ['bare', 'Other object', 'bare glyph'],
-  ['tk', 'Task', 'hollow circle'],
-  ['addone', 'Empty', 'plus with a word'],
-  ['req', 'Required', 'asterisk'],
-  ['count', 'Count', 'number in a pill'],
-  ['tip', '(i)', 'i in a circle'],
-  ['was', 'Changed', 'struck value'],
-  ['kbd', 'Key', 'key cap'],
-  ['ftype', 'File', 'letters in a box'],
-  ['swatch', 'Swatch', 'small square'],
-  ['hid', 'Hidden', 'struck eye'],
-  ['skc', 'Skill', 'rosette in a pill'],
-] as const;
-
 /**
  * Stage: a dash for each open stage of the record's own pipeline, filled as far as it has come,
  * so no two stages look alike; one green bar is won; all hollow is lost. A bare number is of four.

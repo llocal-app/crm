@@ -1,6 +1,7 @@
 import { Component, ViewEncapsulation, effect, inject, untracked } from '@angular/core';
 import { Router, RouterOutlet, Routes } from '@angular/router';
 import { Api } from '../api';
+import { t } from '../i18n';
 import { Toasts } from '../../ui';
 
 /**
@@ -16,59 +17,49 @@ export class SetupFrame {
     effect(() => {
       if (this.api.admin() !== false) return;
       untracked(() => {
-        toasts.show('Setup is for an Admin. Ask yours to change what you need.');
+        toasts.show(t('setup.admins_only', 'Setup is for an Admin. Ask yours to change what you need.'));
         router.navigateByUrl('/');
       });
     });
   }
 }
 
-export const routes: Routes = [
+export const setupRoutes = (own: Routes): Routes => [
   {
     path: '',
     component: SetupFrame,
     children: [
-      { path: '', title: 'Setup', loadComponent: () => import('./setup').then(m => m.Setup) },
-      { path: 'objects', title: 'Object Manager', loadComponent: () => import('./objects').then(m => m.SetupObjects) },
-      { path: 'objects/:object', title: 'Object Manager', loadComponent: () => import('./objects').then(m => m.SetupObjects) },
-      { path: 'flows', title: 'Flows', loadComponent: () => import('../flows/flows').then(m => m.SetupFlows) },
-      { path: 'flows/work', title: 'Work', loadComponent: () => import('../flows/flows').then(m => m.SetupWork) },
+      ...own,
+      { path: '', title: () => t('shell.setup', 'Setup'), loadComponent: () => import('./setup').then(m => m.Setup) },
+      { path: 'objects', title: () => t('setup.page.objects', 'Object Manager'), loadComponent: () => import('./objects').then(m => m.SetupObjects) },
+      { path: 'objects/:object', title: () => t('setup.page.objects', 'Object Manager'), loadComponent: () => import('./objects').then(m => m.SetupObjects) },
+      { path: 'flows', title: () => t('setup.page.flows', 'Flows'), loadComponent: () => import('../flows/flows').then(m => m.SetupFlows) },
+      { path: 'flows/work', title: () => t('setup.page.work', 'Work'), loadComponent: () => import('../flows/flows').then(m => m.SetupWork) },
       { path: 'flows/webhooks', redirectTo: 'api' },
-      { path: 'flows/:id', title: 'Flow', loadComponent: () => import('../flows/flow').then(m => m.SetupFlow) },
+      { path: 'flows/:id', title: () => t('setup.page.flow', 'Flow'), loadComponent: () => import('../flows/flow').then(m => m.SetupFlow) },
       { path: 'work', redirectTo: 'flows/work' },
       { path: 'approvals', redirectTo: () => inject(Router).parseUrl('/setup/flows?only=approvals') },
       { path: 'webhooks', redirectTo: 'api' },
-      { path: 'api', title: 'API and webhooks', loadComponent: () => import('./outside').then(m => m.SetupOut) },
-      { path: 'api/in', title: 'API and webhooks', loadComponent: () => import('./outside').then(m => m.SetupIn) },
-      { path: 'api/keys', title: 'API and webhooks', loadComponent: () => import('./outside').then(m => m.SetupKeys) },
-      { path: 'pipelines', title: 'Pipelines', loadComponent: () => import('./pipelines').then(m => m.SetupPipelines) },
-      { path: 'people', title: 'People', loadComponent: () => import('./people').then(m => m.SetupPeople) },
-      { path: 'people/:id', title: 'People', loadComponent: () => import('./people').then(m => m.SetupPerson) },
-      { path: 'access', title: 'Access', loadComponent: () => import('./access').then(m => m.SetupAccess) },
-      { path: 'company', title: 'Company', loadComponent: () => import('./company').then(m => m.SetupCompany) },
-      { path: 'storage', title: 'Storage', loadComponent: () => import('./storage').then(m => m.SetupStorage) },
-      { path: 'erase', title: 'Erase a person', loadComponent: () => import('../../setup-erase').then(m => m.SetupErase) },
-      { path: 'audit', title: 'Audit trail', loadComponent: () => import('./audit').then(m => m.SetupAudit) },
-      { path: 'scoring', title: 'Lead scoring', loadComponent: () => import('../../setup-scoring').then(m => m.SetupScoring) },
-      { path: 'duplicates', title: 'Duplicate rules', loadComponent: () => import('../same/setup').then(m => m.SetupSame) },
-      { path: 'forms', title: 'Forms', loadComponent: () => import('./forms').then(m => m.SetupForms) },
-      { path: 'promises', title: 'Response times', loadComponent: () => import('../../setup-support').then(m => m.SetupPromises) },
-      { path: 'hours', title: 'Business hours', loadComponent: () => import('../../setup-hours').then(m => m.SetupHours) },
-      { path: 'mail', title: 'Support mail', loadComponent: () => import('../../setup-support').then(m => m.SetupMail) },
-      { path: 'skills', title: 'Skills', loadComponent: () => import('../../setup-skills').then(m => m.SetupSkills) },
-      { path: 'prospecting', title: 'Prospecting', loadComponent: () => import('../../setup-prospecting').then(m => m.SetupProspecting) },
-      { path: 'agent', title: 'Bring your agent', loadComponent: () => import('../agent/setup').then(m => m.SetupAgent) },
-      { path: 'connections', title: 'Connections', loadComponent: () => import('../../connections').then(m => m.SetupConnections) },
-      { path: 'alerts', title: 'Alert log', loadComponent: () => import('../../slack').then(m => m.SetupAlerts) },
-      { path: 'capture', title: 'Activity capture', loadComponent: () => import('../../setup-capture').then(m => m.SetupCapture) },
-      { path: 'import', title: 'Import', loadComponent: () => import('../import/import').then(m => m.SetupImport) },
-      { path: 'import/from/:from', title: 'Import', loadComponent: () => import('../import/pull').then(m => m.SetupPull) },
-      { path: 'import/:id/rebuild', title: 'To rebuild', loadComponent: () => import('../../setup-rebuild').then(m => m.SetupRebuild) },
-      { path: 'import/:id', title: 'Import', loadComponent: () => import('../import/move').then(m => m.SetupMove) },
-      { path: 'export', title: 'Export', loadComponent: () => import('../import/export').then(m => m.SetupExport) },
-      { path: 'bin', title: 'Recycle Bin', loadComponent: () => import('./removed').then(m => m.SetupRemoved) },
+      { path: 'api', title: () => t('setup.page.api', 'API and webhooks'), loadComponent: () => import('./outside').then(m => m.SetupOut) },
+      { path: 'api/in', title: () => t('setup.page.api', 'API and webhooks'), loadComponent: () => import('./outside').then(m => m.SetupIn) },
+      { path: 'api/keys', title: () => t('setup.page.api', 'API and webhooks'), loadComponent: () => import('./outside').then(m => m.SetupKeys) },
+      { path: 'pipelines', title: () => t('setup.page.pipelines', 'Pipelines'), loadComponent: () => import('./pipelines').then(m => m.SetupPipelines) },
+      { path: 'people', title: () => t('setup.page.people', 'People'), loadComponent: () => import('./people').then(m => m.SetupPeople) },
+      { path: 'people/:id', title: () => t('setup.page.people', 'People'), loadComponent: () => import('./people').then(m => m.SetupPerson) },
+      { path: 'access', title: () => t('setup.page.access', 'Access'), loadComponent: () => import('./access').then(m => m.SetupAccess) },
+      { path: 'company', title: () => t('setup.page.company', 'Company'), loadComponent: () => import('./company').then(m => m.SetupCompany) },
+      { path: 'storage', title: () => t('setup.page.storage', 'Storage'), loadComponent: () => import('./storage').then(m => m.SetupStorage) },
+      { path: 'audit', title: () => t('setup.page.audit', 'Audit trail'), loadComponent: () => import('./audit').then(m => m.SetupAudit) },
+      { path: 'duplicates', title: () => t('setup.page.duplicates', 'Duplicate rules'), loadComponent: () => import('../same/setup').then(m => m.SetupSame) },
+      { path: 'forms', title: () => t('setup.page.forms', 'Forms'), loadComponent: () => import('./forms').then(m => m.SetupForms) },
+      { path: 'agent', title: () => t('setup.page.agent', 'Bring your agent'), loadComponent: () => import('../agent/setup').then(m => m.SetupAgent) },
+      { path: 'import', title: () => t('setup.page.import', 'Import'), loadComponent: () => import('../import/import').then(m => m.SetupImport) },
+      { path: 'import/from/:from', title: () => t('setup.page.import', 'Import'), loadComponent: () => import('../import/pull').then(m => m.SetupPull) },
+      { path: 'import/:id', title: () => t('setup.page.import', 'Import'), loadComponent: () => import('../import/move').then(m => m.SetupMove) },
+      { path: 'export', title: () => t('setup.page.export', 'Export'), loadComponent: () => import('../import/export').then(m => m.SetupExport) },
+      { path: 'bin', title: () => t('route.bin', 'Recycle Bin'), loadComponent: () => import('./removed').then(m => m.SetupRemoved) },
       { path: 'removed', redirectTo: 'bin' },
-      { path: 'about', title: 'About', loadComponent: () => import('./about').then(m => m.SetupAbout) },
+      { path: 'about', title: () => t('setup.page.about', 'About'), loadComponent: () => import('./about').then(m => m.SetupAbout) },
     ],
   },
 ];

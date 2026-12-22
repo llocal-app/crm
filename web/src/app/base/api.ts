@@ -4,6 +4,8 @@ import { PLATFORM_ID, Service, computed, effect, inject, signal, untracked } fro
 import { firstValueFrom } from 'rxjs';
 import { browserZone, money, short, stalled, useZone } from './format';
 import { lang, say, t, useLanguage } from './i18n';
+import { app } from './manifest';
+import type { Meaning } from './marks/marks-shell';
 
 /** A record as the server gives it: a value for each field, and `<lookup>.name` beside each lookup. */
 export type Rec = Record<string, any>;
@@ -29,9 +31,6 @@ export interface Obj {
   /** The teams its records may be with. */
   teams?: number[];
 }
-/** A quote's versions as shared, newest first, and what its customer did with each. */
-export interface QuoteVersion { n: number; amount: number | null; expiration_date?: string; sent_at: string; viewed_at?: string; views: number; questions: number; answer?: 'accepted' | 'declined'; answered_at?: string; answered_by?: string; answered_from?: string; reason?: string; withdrawn_at?: string; newest: boolean; expired: boolean }
-export interface QuoteLife { versions: QuoteVersion[]; changed: boolean }
 export interface Stage { id: number; name: string; category: string; probability?: number; guidance?: string; stall_days?: number; is_active: boolean }
 export interface Pipeline { id: number; object: string; name: string; is_default?: boolean; is_active: boolean; stages: Stage[] }
 export interface Catalog {
@@ -49,44 +48,12 @@ export interface Query { scope?: string; filters?: Filter[]; sort?: string[]; fi
 export interface Page { records: Rec[]; next?: string }
 export interface Group { value: any; label: string; count: number; sums?: Record<string, number | null>; records?: Rec[]; next?: string }
 export interface Totals { count: number; sums?: Record<string, number | null>; groups?: Group[]; open?: boolean; uncounted?: boolean }
-export interface RelatedList { object: string; field: string; label: string; count: number; records: Rec[] }
-export interface Past { event: string; field?: string; label?: string; old_value: any; new_value: any; changed_at: string; changed_by?: number | null; 'changed_by.name': string | null; through?: string }
 /** What a move to a stage asks for, and whether the person can see to it now. */
 export interface Need { field?: string; label?: string; text: string; is_blocking: boolean; is_met: boolean; can_do_now: boolean }
-export interface Step extends Stage { days: number; is_current: boolean; needs: Need[] }
-export interface Path { pipeline?: { id: number; name: string }; stage_id?: number; stages?: Step[] }
-/** The stage act of a record (move on, close, convert) and the facts that pick its one filled button. */
-export interface Act { kind: 'move' | 'close' | 'convert'; label: string; stage_id?: number; stage?: string; needs?: Need[]; can_run: boolean }
-export interface Next { act: Act | null; overdue: Rec | null; next_task: Rec | null; next_step: string | null }
-/** A record's activity: what is coming (the first page only), then the past, newest first, a page at a time. */
-export interface Timeline { next: Rec[]; past: Rec[]; after?: string }
-export interface FileInfo { id: number; record_id: number; name: string; size: number; media_type: string; created_at: string; 'created_by.name': string | null; is_inline: boolean }
-export interface Reader { id: number; name: string; reads: boolean }
 export interface Tag { name: string; color: string }
-/** A record that may be the one being made or converted to, and why it looks so: email, name, domain or contact. */
-export interface Match { id: number; object: string; name: string; account?: string; why: string }
-export interface ConvertOffer { lead: Rec; accounts: Match[]; contacts: Match[]; account: Rec; opportunity: Rec }
-export interface Listed { records: Rec[]; count: number; sums?: Record<string, number | null> }
-export interface AccountSummary {
-  account: Rec; people?: Listed; related_people?: Listed; opportunities?: Listed; closed?: Listed; cases?: Listed; children?: Listed; hidden: string[]; domains?: string[];
-  /** The tree of accounts it is in, from the top, each with its parent; and their open pipeline. None when it is in no family. */
-  family?: { accounts: { id: number; name: string; parent_id: number | null }[]; open?: { count: number; sums: Record<string, number | null> } } | null;
-}
-export interface Place { kind: string; name: string; label: string; also?: string[]; within?: string; says?: string }
-/** What running a flow by hand did: the runs it started, and each record it started none for, and why. */
-export interface Ran { started: number; run_ids: number[]; skipped: { record_id: number; why: 'gone' | 'waits' | 'unmet' | 'ran' }[]; url: string }
+export interface Place { kind: string; name: string; label: string; also?: string[]; within?: string; glyph?: Meaning; about?: string; says?: string }
 export interface Hit { id: number; object: string; name: string; title?: string; said?: { item: number; kind: string; excerpt: string; at: string; by: string } }
 export interface Recent extends Hit { at: number }
-/** How many deals and how much: the amount is absent where it is hidden. */
-export interface Figure { count: number; amount?: number }
-export type Figures = Record<'closed' | 'commit' | 'best_case' | 'pipeline' | 'omitted', Figure>;
-export interface Forecast {
-  start: string; end: string; months: number; hidden: string[]; figures: Figures; quota: number | null; deals: Rec[];
-  /** What it expects to close: won and commit, with a manager's adjustment counted in place of a person's own. */
-  expected?: number; called: boolean;
-  people: { id: number; name: string; figures: Figures; quota: number | null; quotas: Record<string, number>; call: { amount: number; called_by: number; 'called_by.name': string; called_at: string } | null }[];
-}
-export interface Attendee { endpoint_id: number; address: string; name: string; person_id: number | null; user_id: number | null; response: string }
 /** An approval waiting for an answer: who asks, of whom, about which record, in what words. */
 export interface Approval {
   id: number; record_id: number; object: string; name?: string; request: string; requested_by: number | null; 'requested_by.name': string | null; requested_at: string;
@@ -207,7 +174,7 @@ export class Api {
   /** Nobody has touched it for longer than its stage allows. */
   stalled(r: Rec) { return stalled(r['last_activity_at'], this.stage(r['stage_id'])?.stall_days); }
   /** The fewest days quiet after which an open deal stalls, as its stages say: 14 unless one says less. */
-  stallDays(object = 'opportunity') { return Math.min(...(this.pipeline(object)?.stages ?? []).filter(s => s.category === 'open').map(s => s.stall_days ?? 14), 14); }
+  stallDays(object: string) { return Math.min(...(this.pipeline(object)?.stages ?? []).filter(s => s.category === 'open').map(s => s.stall_days ?? 14), 14); }
   /** A pipeline with a Won is a path of dashes; any other is a status, a word in a pill. */
   isPath(p: Pipeline | undefined) { return !!p?.stages.some(s => s.category === 'won'); }
   /** How far along its own pipeline a stage is, for the Stage mark: its place among the open stages and how many there are; or won or lost. */
@@ -218,14 +185,14 @@ export class Api {
     const open = at.pipeline.stages.filter(s => (s.is_active || s === at.stage) && s.category !== 'won' && s.category !== 'lost');
     return [open.indexOf(at.stage) + 1, open.length];
   }
-  /** A lead's status on its path, for the four dashes: converted is won, Unqualified (the path's end) four hollow. */
-  leadDashes(status: string): readonly [number, number] | 'won' | 'lost' {
-    const values = (this.field('lead', 'status')?.values ?? []).filter(v => v.is_active), at = values.find(v => v.value === status);
-    if (at?.meaning === 'converted') return 'won';
-    const open = values.filter(v => v.meaning !== 'converted' && v.value !== 'Unqualified');
-    // Unqualified is every dash hollow, as many as its own path has: the mark keeps its dashes whatever the status.
-    return [status === 'Unqualified' ? 0 : open.findIndex(v => v.value === status) + 1, open.length];
+  /** The same, for an object whose path is a picklist (Facts.path): the value it ends well in is won, the one it ends badly in all hollow. */
+  valueDashes(object: string, value: string): readonly [number, number] | 'won' | 'lost' {
+    const path = app.objects[object]!.path!, values = (this.field(object, path.field)?.values ?? []).filter(v => v.is_active);
+    if (values.find(v => v.value === value)?.meaning === 'converted') return 'won';
+    const lost = this.lostValue(object), open = values.filter(v => v.meaning !== 'converted' && v.value !== lost);
+    return [value === lost ? 0 : open.findIndex(v => v.value === value) + 1, open.length];
   }
+  lostValue(object: string) { const path = app.objects[object]!.path!; return this.field(object, path.field)?.values?.find(v => v.value.toLowerCase() === path.lost.value)?.value; }
   /** A status's tone, from its stage's category. */
   tone(id: number): string { return ({ on_hold: 'hold' } as Record<string, string>)[this.stage(id)?.category ?? ''] ?? this.stage(id)?.category ?? ''; }
   /** The record is over: won, lost, solved or closed, or a task that is done. */
@@ -281,39 +248,11 @@ export class Api {
   remove(object: string, id: number) { return firstValueFrom(this.http.delete(`/api/records/${object}/${id}`)); }
   /** A record nobody has, made the person's: refused with who took it, when someone was a moment sooner. */
   take(object: string, id: number) { return firstValueFrom(this.http.post<Rec>(`/api/records/${object}/${id}/take`, {})); }
-  /** The flows switched on that this person may run by hand on an object's records; and running one on up to 250 of them. */
-  flowsToRun(object: string) { return firstValueFrom(this.http.get<{ flows: { id: number; name: string }[] }>(`/api/records/${object}/flows`)).then(r => r.flows); }
-  runFlow(flow: number, ids: number[]) { return firstValueFrom(this.http.post<Ran>(`/api/setup/flows/${flow}/run`, { record_ids: ids })); }
   bulk(object: string, ids: number[], change: { values?: Rec; delete?: boolean }) { return firstValueFrom(this.http.post<{ held?: string[] } | null>(`/api/records/${object}/bulk`, { ids, ...change })).then(r => held(r && { held: r.held?.join(' ') })); }
-  related(object: string, id: number) { return firstValueFrom(this.http.get<RelatedList[]>(`/api/records/${object}/${id}/related`)); }
-  history(object: string, id: number) { return firstValueFrom(this.http.get<Past[]>(`/api/records/${object}/${id}/history`)); }
-  following(object: string, id: number) { return firstValueFrom(this.http.get<{ following: boolean }>(`/api/records/${object}/${id}/follow`)); }
-  follow(object: string, id: number, on: boolean) { return firstValueFrom(on ? this.http.post(`/api/records/${object}/${id}/follow`, {}) : this.http.delete(`/api/records/${object}/${id}/follow`)); }
 
   // ---- What was said and what is next, on a record.
-  timeline(object: string, id: number, kinds: string[] = [], after = '', own = false) { return firstValueFrom(this.http.get<Timeline>(`/api/records/${object}/${id}/timeline`, { params: { ...(kinds.length ? { kind: kinds.join(',') } : {}), ...(after ? { after } : {}), ...(own ? { own: 'true' } : {}), limit: '20' } })); }
-  /** A note, a logged call or a meeting, with whom it was with, whom it mentions and a follow-up task, in one act. */
-  log(object: string, id: number, activity: Rec) { return firstValueFrom(this.http.post<{ id: number; task_id?: number }>(`/api/records/${object}/${id}/activities`, activity)); }
-  /** A note, call or meeting deleted into the Recycle Bin, and restored from there (its words are changed, and it is deleted, through SalesApi). */
-  activityBin() { return firstValueFrom(this.http.get<Rec[]>('/api/activities/bin')); }
-  restoreActivity(id: number) { return firstValueFrom(this.http.post(`/api/activities/${id}/restore`, {})); }
-  /** The colleagues who may read a record (reads), and those it may be handed to: whom @ offers, and Change owner. */
-  readers(object: string, id: number) { return firstValueFrom(this.http.get<Reader[]>(`/api/records/${object}/${id}/readers`)); }
-  files(object: string, id: number) { return firstValueFrom(this.http.get<FileInfo[]>(`/api/records/${object}/${id}/files`)); }
-  addFile(object: string, id: number, file: File) { return firstValueFrom(this.http.post<FileInfo>(`/api/records/${object}/${id}/files`, file, { params: { name: file.name } })); }
-  removeFile(id: number) { return firstValueFrom(this.http.delete(`/api/files/${id}`)); }
 
   // ---- Stages, and what only one object does.
-  account(id: number) { return firstValueFrom(this.http.get<AccountSummary>(`/api/accounts/${id}/summary`)); }
-  /** Lines added to an opportunity or a quote: from a price book's entries, or typed by hand. */
-  addLines(object: 'opportunity' | 'quote', id: number, lines: Rec[]) { return firstValueFrom(this.http.post<Rec>(`/api/${object === 'quote' ? 'quotes' : 'opportunities'}/${id}/products`, { lines })).then(held); }
-  /** Shares a quote: a Draft becomes Sent, a changed one a new version with a new link. */
-  quoteLink(id: number) { return firstValueFrom(this.http.post<{ url: string; version: number; expiration_date: string | null }>(`/api/quotes/${id}/link`, {})); }
-  quoteLife(id: number) { return firstValueFrom(this.http.get<QuoteLife>(`/api/quotes/${id}/life`)); }
-  /** Marks a quote's deal won on the accepted quote: its products become the quote's lines, then it moves to its won stage; or not, with what the move needs. */
-  quoteWon(id: number) { return firstValueFrom(this.http.post<{ moved: boolean; record?: Rec; needs?: Need[]; held?: string }>(`/api/quotes/${id}/won`, {})).then(held); }
-  withdrawQuote(id: number) { return firstValueFrom(this.http.post<void>(`/api/quotes/${id}/withdraw`, {})); }
-  makeQuote(opportunity: number) { return firstValueFrom(this.http.post<{ quote: Rec }>(`/api/opportunities/${opportunity}/quote`, {})); }
   bin() { return firstValueFrom(this.http.get<Rec[]>('/api/bin')); }
   restore(id: number) { return firstValueFrom(this.http.post(`/api/bin/${id}/restore`, {})); }
   async saveView(object: string, view: Partial<View>) {
@@ -328,11 +267,6 @@ export class Api {
   async names(object: string, q: string) { return (await firstValueFrom(this.http.get<{ records: Hit[] }>('/api/search', { params: { q, object, names: '1' } }))).records; }
 
   // ---- The forecast, tasks, the calendar and the bell.
-  tasks(view: string, whose: string, after?: string) { return firstValueFrom(this.http.get<Page & { done?: number; total?: number }>('/api/tasks', { params: { view, whose, ...(after ? { after } : {}) } })); }
-  addTask(values: Rec) { return firstValueFrom(this.http.post<Rec>('/api/tasks', values)); }
-  complete(id: number) { return firstValueFrom(this.http.post<Rec>(`/api/tasks/${id}/complete`, {})); }
-  calendar(view: string, date: string, whose: string) { return firstValueFrom(this.http.get<Page>('/api/calendar', { params: { view, date, whose } })); }
-  attendees(event: number) { return firstValueFrom(this.http.get<Attendee[]>(`/api/events/${event}/attendees`)); }
   bell(before?: number) { return firstValueFrom(this.http.get<{ notifications: Notice[]; unread: number }>('/api/notifications', { params: before ? { before } : {} })); }
   countUnread() {
     const mine = this.askUnread();
@@ -352,13 +286,13 @@ export class Api {
   seen(object: string, id: number, name: string) {
     this.http.post(`/api/records/${object}/${id}/view`, {}).subscribe();
     this.recent.update(all => [{ object, id, name, at: Date.now() }, ...all.filter(r => r.id !== id)].slice(0, 12));
-    localStorage.setItem('crm.recent', JSON.stringify(this.recent()));
+    localStorage.setItem(`${app.id}.recent`, JSON.stringify(this.recent()));
   }
   forget(id: number) {
     this.recent.update(all => all.filter(r => r.id !== id));
-    localStorage.setItem('crm.recent', JSON.stringify(this.recent()));
+    localStorage.setItem(`${app.id}.recent`, JSON.stringify(this.recent()));
   }
-  private stored(): Recent[] { return this.browser ? JSON.parse(localStorage.getItem('crm.recent') ?? '[]') : []; }
+  private stored(): Recent[] { return this.browser ? JSON.parse(localStorage.getItem(`${app.id}.recent`) ?? '[]') : []; }
 
   /** Sample data in with one press, and out with one: each answers once it is done. What was opened of it goes from Recent with it. */
   async loadSample() {
@@ -368,7 +302,7 @@ export class Api {
   async removeSample() {
     await firstValueFrom(this.http.delete('/api/setup/sample'));
     this.recent.set([]);
-    localStorage.removeItem('crm.recent');
+    localStorage.removeItem(`${app.id}.recent`);
     this.catalog.reload();
   }
 

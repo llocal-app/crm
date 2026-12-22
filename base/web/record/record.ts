@@ -3,8 +3,8 @@ import { again } from '../again';
 import { Component, ElementRef, ViewEncapsulation, computed, effect, inject, input, resource, signal, untracked, viewChild } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { Router, RouterLink } from '@angular/router';
-import { AccountSummary, Api, Match, Need, Next, Past, Path, Rec, RelatedList, Stage, refusal } from '../api';
-import { appName } from '../shell/app';
+import { Api, Need, Rec, Stage, refusal } from '../api';
+import { Next, Past, Path, RecordApi, RelatedList } from './api';
 import { About, numbered, sentence } from './about';
 import { Approvals } from './approvals';
 import { Closed, Closing } from '../../crm/closing';
@@ -14,6 +14,7 @@ import { Dialog, RecordForm } from '../form/form';
 import { age, dayTime, daysTo, first, fullDay, instant, lower, num, pct, span, timeOf, until, when } from '../format';
 import { FreeTimes } from '../../crm/free';
 import { parts, slot, t } from '../i18n';
+import { app } from '../manifest';
 import { InputOf } from '../form/input';
 import { Age, Agent, Clock, Face, Glyph, Hidden, Info, Late, Likely, Meaning, Needs, Priority, Score, StageMark, Status, Tile } from '../marks/marks';
 import { Pop } from '../marks/pop';
@@ -26,7 +27,7 @@ import { summary } from '../list/table';
 import { Talking, TimelineOf } from '../talk/timeline';
 import { ValueOf } from '../list/value';
 import { Enrolment, HostBooking, MailApi } from '../../mail-api';
-import { SalesApi } from '../../sales-api';
+import { AccountSummary, Match, SalesApi } from '../../sales-api';
 import { Toasts, quote } from '../../ui';
 import { State } from '../marks/state';
 
@@ -163,7 +164,7 @@ interface Act { key: string; word: string; short?: string; name?: string; glyph?
                 <app-pop #stagesPop role="menu">
                   <p class="cmenu-h">{{ t('record.move_to', 'Move to') }}</p>
                   @for (st of steps(); track st.key) {
-                    <button type="button" role="menuitem" [class.on]="st.state === 'now' && !ended()" [attr.aria-current]="st.state === 'now' && !ended() ? 'true' : null" [disabled]="st.state === 'now' && !ended()" (click)="stagesPop.close(); go(st)">@if (st.stage) {<app-stage [n]="api.dashes(st.stage.id)" />} @else {<app-stage [n]="api.leadDashes(st.value!)" />}{{ st.name }}@if (st.state === 'now' && !ended()) {<app-i m="done" [s]="16" class="cur" />}</button>
+                    <button type="button" role="menuitem" [class.on]="st.state === 'now' && !ended()" [attr.aria-current]="st.state === 'now' && !ended() ? 'true' : null" [disabled]="st.state === 'now' && !ended()" (click)="stagesPop.close(); go(st)">@if (st.stage) {<app-stage [n]="api.dashes(st.stage.id)" />} @else {<app-stage [n]="api.valueDashes(object(), st.value!)" />}{{ st.name }}@if (st.state === 'now' && !ended()) {<app-i m="done" [s]="16" class="cur" />}</button>
                   }
                   @if (!ended()) {<button type="button" role="menuitem" (click)="stagesPop.close(false); startClose(); closer.show(pm)"><app-stage [n]="0" />{{ endWord() }}</button>}
                 </app-pop>
@@ -367,6 +368,7 @@ export class RecordPage {
   readonly object = input.required<string>();
   readonly id = input.required<string>();
   protected readonly api = inject(Api);
+  private readonly records = inject(RecordApi);
   private readonly shell = inject(Shell);
   private readonly router = inject(Router);
   private readonly toasts = inject(Toasts);
@@ -434,7 +436,7 @@ export class RecordPage {
   protected readonly quoteAct = signal<QuoteAct | undefined>(undefined);
   protected readonly held = signal<Rec>({});
   /** Whom it may be handed to: those who may read it, or would as its owner. */
-  protected readonly owners = resource({ params: () => (this.owning() ? { object: this.object(), id: +this.id() } : undefined), loader: ({ params }) => this.api.readers(params.object, params.id) });
+  protected readonly owners = resource({ params: () => (this.owning() ? { object: this.object(), id: +this.id() } : undefined), loader: ({ params }) => this.records.readers(params.object, params.id) });
   /** What a refused move said it needs, and the stage that was asked for. */
   private readonly refused = signal<Need[]>([]);
   protected readonly wanted = signal<Stage | undefined>(undefined);
@@ -532,7 +534,7 @@ export class RecordPage {
   protected readonly pipe = computed(() => this.api.cat()?.pipelines.find(p => p.object === this.object() && p.stages.some(st => st.id === this.rec()?.['stage_id'])) ?? this.api.pipeline(this.object()));
   protected readonly isPath = computed(() => this.api.isPath(this.pipe()));
   /** The stage's own mark: its dashes on a path, a lead's on its statuses. */
-  protected readonly mark = computed(() => (this.isPath() ? this.api.dashes(this.rec()?.[this.stageField()!.name]) : this.api.leadDashes(this.rec()?.['status'])));
+  protected readonly mark = computed(() => (this.isPath() ? this.api.dashes(this.rec()?.[this.stageField()!.name]) : this.api.valueDashes(this.object(), this.rec()?.['status'])));
   private readonly stageNow = computed(() => (this.stageField() && this.rec() ? this.api.stage(this.rec()![this.stageField()!.name]) : undefined));
   /** A pipeline with no Won is a status: a word in a pill, changed from the head. */
   protected readonly status = computed(() => (this.isPath() ? undefined : this.stageNow()));
@@ -739,7 +741,7 @@ export class RecordPage {
       });
     });
     effect(() => {
-      if (this.rec() && this.o()) this.tabTitle.setTitle(`${this.title()} · ${appName}`);
+      if (this.rec() && this.o()) this.tabTitle.setTitle(`${this.title()} · ${app.name}`);
     });
     // Mail taken back before it went opens again in the composer of the record it was written on, as it was written; put back to go, it closes.
     effect(() => {
@@ -784,16 +786,16 @@ export class RecordPage {
     this.problem.set(undefined);
     try {
       // An account is read with its people, its open deals and its open cases in one go.
-      const sum = object === 'account' ? await this.api.account(id) : undefined, rec = sum?.account ?? (await this.api.get(object, id));
+      const sum = object === 'account' ? await this.sales.account(id) : undefined, rec = sum?.account ?? (await this.api.get(object, id));
       if (mine !== this.loads) return;
       this.rec.set(rec);
       if (first) this.api.seen(object, id, this.title());
       const staged = !!this.stageField(), lead = object === 'lead', of = object === 'case' && rec['account_id'] != null && this.api.object('account') ? (rec['account_id'] as number) : 0;
       const [related, path, next, past, score, offer, account, customer, following] = await Promise.all([
-        this.api.related(object, id), staged ? this.sales.path(object, id) : undefined, this.sales.next(object, id), lead ? this.api.history(object, id) : undefined,
+        this.records.related(object, id), staged ? this.records.path(object, id) : undefined, this.records.next(object, id), lead ? this.records.history(object, id) : undefined,
         lead && this.api.field('lead', 'score') ? this.sales.score(id) : undefined, lead && !rec['converted_at'] ? this.sales.convertOffer(id) : undefined,
-        of ? this.api.account(of).catch(() => undefined) : sum, object === 'case' && rec['contact_id'] != null ? this.api.get('contact', rec['contact_id'], ['name', 'title', 'email', 'phone', 'mobile']).catch(() => undefined) : undefined,
-        first ? this.api.following(object, id) : undefined,
+        of ? this.sales.account(of).catch(() => undefined) : sum, object === 'case' && rec['contact_id'] != null ? this.api.get('contact', rec['contact_id'], ['name', 'title', 'email', 'phone', 'mobile']).catch(() => undefined) : undefined,
+        first ? this.records.following(object, id) : undefined,
       ]);
       if (mine !== this.loads) return;
       this.account.set(account); this.related.set(related); this.path.set(path); this.next.set(next); this.past.set(past ?? []); this.score.set(score);
@@ -900,7 +902,7 @@ export class RecordPage {
   protected async move(to: Stage, values: Rec = {}): Promise<boolean> {
     const f = this.stageField()!, was = this.rec()!;
     try {
-      const got = await this.sales.move(this.object(), was['id'], to.id, values, { [f.name]: was[f.name] });
+      const got = await this.records.move(this.object(), was['id'], to.id, values, { [f.name]: was[f.name] });
       if (!got.moved) {
         this.wanted.set(to);
         this.refused.set(got.needs ?? []);
@@ -949,7 +951,7 @@ export class RecordPage {
     }
     this.closerPop()!.close();
     if (as.note) {
-      await this.api.log(this.object(), id, { kind: 'note', body: as.note });
+      await this.records.log(this.object(), id, { kind: 'note', body: as.note });
       this.timeline()?.load(true);
     }
   }
@@ -1028,7 +1030,7 @@ export class RecordPage {
     const on = !this.following();
     this.following.set(on);
     try {
-      await this.api.follow(this.object(), +this.id(), on);
+      await this.records.follow(this.object(), +this.id(), on);
       this.toasts.show(on ? 'Following' : 'No longer following');
       this.tick.update(n => n + 1);
     } catch (e) {

@@ -1,5 +1,6 @@
 import { Component, ViewEncapsulation, input, viewChild } from '@angular/core';
 import { t } from '../i18n';
+import { app } from '../manifest';
 import { Toasts } from '../../ui';
 import { Key } from './marks';
 import { Pop } from './pop';
@@ -21,9 +22,9 @@ export const statusKey = (e: KeyboardEvent) => (e.ctrlKey && e.altKey ? ({ KeyO:
  * mystery.
  */
 export function told(toasts: Toasts, key: string, does: string) {
-  const known: string[] = JSON.parse(sessionStorage.getItem('crm.keys') ?? '[]');
+  const known: string[] = JSON.parse(sessionStorage.getItem(`${app.id}.keys`) ?? '[]');
   if (known.includes(key)) return;
-  sessionStorage.setItem('crm.keys', JSON.stringify([...known, key]));
+  sessionStorage.setItem(`${app.id}.keys`, JSON.stringify([...known, key]));
   toasts.show(t('keys.used', '{key} is a shortcut: {does}. Shortcuts lists them all', { key: key.toUpperCase(), does }));
 }
 

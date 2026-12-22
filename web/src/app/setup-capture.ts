@@ -56,9 +56,9 @@ const steps = () => [
           <app-chips [items]="others()" [add]="t('capture.add_role', 'Another')" example="press" [label]="t('capture.roles_more', 'More role addresses')" (changed)="save({ roles: [...picked(), ...$event] })" />
         </section>
         <section class="card cp-card" [attr.aria-label]="t('capture.accounts', 'Accounts switched off')">
-          <h2><app-i m="account" [s]="18" />{{ t('capture.accounts', 'Accounts switched off') }}<app-info [text]="t('capture.accounts_about', 'An account’s Capture Activity field: off, nothing with its people or its domain is kept. A Vendor is off unless someone switches it on.')" /></h2>
+          <h2><app-i m="company" [s]="18" />{{ t('capture.accounts', 'Accounts switched off') }}<app-info [text]="t('capture.accounts_about', 'An account’s Capture Activity field: off, nothing with its people or its domain is kept. A Vendor is off unless someone switches it on.')" /></h2>
           <p class="cp-big"><b>{{ rules.accounts_off }}</b><span class="meta">{{ t('capture.accounts_off', '{n, plural, one {account keeps nothing} other {accounts keep nothing}}', { n: rules.accounts_off }) }}</span></p>
-          <a class="btn sm" routerLink="/o/account"><app-i m="account" [s]="16" />{{ t('capture.see_accounts', 'Accounts') }}</a>
+          <a class="btn sm" routerLink="/o/account"><app-i m="company" [s]="16" />{{ t('capture.see_accounts', 'Accounts') }}</a>
         </section>
         <section class="card cp-card" [attr.aria-label]="t('capture.leave_out', 'Remove what the rules now leave out')">
           <h2><app-i m="delete" [s]="18" />{{ t('capture.leave_out', 'Remove what the rules now leave out') }}</h2>

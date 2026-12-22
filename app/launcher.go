@@ -17,7 +17,9 @@ type place struct {
 	Label  string   `json:"label"`
 	Also   []string `json:"also,omitempty"`
 	Within string   `json:"within,omitempty"` // "Setup", "Object Manager"
-	Says   string   `json:"says,omitempty"`   // what the word typed is called or done by here, when that is not plain from the place's name
+	Glyph  string   `json:"glyph,omitempty"`
+	About  string   `json:"about,omitempty"`
+	Says   string   `json:"says,omitempty"` // what the word typed is called or done by here, when that is not plain from the place's name
 }
 
 // elsewhere says, for a word from another desk or CRM, what does its job here, or that it is
@@ -198,6 +200,56 @@ var fixed = []place{
 	{Kind: "setup", Name: "export", Label: "Export", Within: "Setup", Also: []string{"Data Export", "Export Backup Data", "Weekly Export", "Backup", "Sandboxes", "Change Sets"}},
 	{Kind: "setup", Name: "bin", Label: "Recycle Bin", Within: "Setup", Also: []string{"Deleted Fields", "Deleted Objects", "Removed"}},
 	{Kind: "setup", Name: "about", Label: "About", Within: "Setup", Also: []string{"Version", "Release"}},
+}
+
+var abouts = map[string]struct {
+	glyph string
+	line  i18n.Msg
+}{
+	"home":         {"home", i18n.T("launcher.about.home", "Your day")},
+	"sales":        {"crm", i18n.T("launcher.about.sales", "Leads, accounts and opportunities")},
+	"service":      {"crm", i18n.T("launcher.about.service", "Cases and customers")},
+	"setup":        {"setup", i18n.T("launcher.about.setup", "Make the CRM yours")},
+	"bin":          {"bin", i18n.T("launcher.about.bin", "What was deleted, to restore")},
+	"at llocal":    {"people", i18n.T("launcher.about.people", "Add people and give them roles")},
+	"people":       {"people", i18n.T("launcher.about.people_setup", "Who may open the CRM, and what each may do")},
+	"person":       {"person", i18n.T("launcher.about.person", "What they may do, and why")},
+	"objects":      {"objects", i18n.T("launcher.about.objects", "Every object and its fields")},
+	"fields":       {"objects", i18n.T("launcher.about.fields", "Object Manager · what a record holds")},
+	"sections":     {"objects", i18n.T("launcher.about.sections", "Object Manager · how a record is laid out")},
+	"columns":      {"columns", i18n.T("launcher.about.columns", "Object Manager · what a list shows")},
+	"rules":        {"rules", i18n.T("launcher.about.rules", "Object Manager · stop a save that breaks a rule")},
+	"access":       {"access", i18n.T("launcher.about.access", "What each role may do")},
+	"flows":        {"flow", i18n.T("launcher.about.flows", "What the CRM does by itself")},
+	"pipelines":    {"adjust", i18n.T("launcher.about.pipelines", "What each stage needs")},
+	"forecast":     {"chart-bars", i18n.T("launcher.about.forecast", "Won and committed against the quota")},
+	"calendar":     {"calendar", i18n.T("launcher.about.calendar", "Your day, week and month")},
+	"joined":       {"chat", i18n.T("launcher.about.joined", "Mail, Slack, Teams and Zoom, and who sets them up")},
+	"company":      {"company", i18n.T("launcher.about.company", "Name, currency, time zone and hours")},
+	"hours":        {"date", i18n.T("launcher.about.hours", "Each team’s hours and holidays, in its own time zone")},
+	"storage":      {"doc", i18n.T("launcher.about.storage", "How much room is used")},
+	"audit":        {"history", i18n.T("launcher.about.audit", "Who changed which setting, and when")},
+	"scoring":      {"chart-bars", i18n.T("launcher.about.scoring", "Points that rank your leads")},
+	"forms":        {"web", i18n.T("launcher.about.forms", "A form on your site that makes leads")},
+	"import":       {"records", i18n.T("launcher.about.import", "Bring records in from another system or a sheet")},
+	"export":       {"export", i18n.T("launcher.about.export", "Everything, as a bundle or CSV files")},
+	"about":        {"info", i18n.T("launcher.about.about", "This CRM and its version")},
+	"company-data": {"agent", i18n.T("launcher.about.company_data", "What your agent filled in, run by run")},
+}
+
+func (p *place) describe(lang string) {
+	key := p.Name
+	switch p.Kind {
+	case "object":
+		return
+	case "people":
+		key = "at llocal"
+	case "person":
+		key = "person"
+	}
+	if known, ok := abouts[key]; ok {
+		p.Glyph, p.About = known.glyph, known.line.In(lang)
+	}
 }
 
 // pageOf is the object a page reads: who may not read it has no such page. Reports and

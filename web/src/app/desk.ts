@@ -2,7 +2,8 @@ import { NgTemplateOutlet } from '@angular/common';
 import { Component, ViewEncapsulation, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { again } from './base/again';
 import { Router, RouterLink } from '@angular/router';
-import { Api, Reader, Rec, refusal } from './base/api';
+import { Api, Rec, refusal } from './base/api';
+import { Reader, RecordApi } from './base/record/api';
 import { called, first, list, plural, since, span, when } from './base/format';
 import { KeyRow, Keys, statusKey, told, typing } from './base/marks/keys';
 import { Clock, Count, Face, Glyph, HeldClock, Key, Late, Priority, Rated, SkillMark, Status } from './base/marks/marks';
@@ -278,6 +279,7 @@ interface Band { key: 'late' | 'soon' | 'later' | 'open' | 'waiting' | 'all'; la
 export class Desk {
   readonly view = input<string>();
   protected readonly api = inject(Api);
+  private readonly records = inject(RecordApi);
   protected readonly shell = inject(Shell);
   private readonly desk = inject(Support);
   private readonly router = inject(Router);
@@ -509,7 +511,7 @@ export class Desk {
     this.readers.set([]);
     this.assignPop().toggle(from);
     const first = this.assigning()[0];
-    if (first) this.readers.set(await this.api.readers('case', first['id']));
+    if (first) this.readers.set(await this.records.readers('case', first['id']));
   }
   /** The case last taken from a view it then leaves: that view says where it went. */
   protected readonly took = signal<{ kase: Rec; view: string } | undefined>(undefined);

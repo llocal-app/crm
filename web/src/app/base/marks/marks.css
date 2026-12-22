@@ -3,7 +3,6 @@
    (overdue or failed, and nothing else), grey at rest, ink for the thing itself. */
 
 /* An object: one glyph on a tile of its own quiet hue. Six have a hue; every other object's glyph is bare. */
-.o-lead{--h:50}.o-contact{--h:322}.o-account{--h:222}.o-opp{--h:285}.o-case{--h:355}.o-campaign{--h:198}
 .tile{display:inline-grid;place-items:center;flex:none;width:28px;height:28px;border-radius:9px;background:oklch(0.95 0.04 var(--h));color:oklch(0.46 0.11 var(--h))}
 .tile .i{width:16px;height:16px}
 .tile.xs{width:20px;height:20px;border-radius:6px}.tile.xs .i{width:12px;height:12px}

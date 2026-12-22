@@ -1,7 +1,8 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, ElementRef, ViewEncapsulation, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Api, FileInfo, refusal } from '../base/api';
+import { Api, refusal } from '../base/api';
+import { FileInfo, RecordApi } from '../base/record/api';
 import { Draft, MailApi, Template, Who, bytesMost, filesMost, quoteLink, size } from '../mail-api';
 import { t } from '../base/i18n';
 import { Toasts } from '../ui';
@@ -165,6 +166,7 @@ export class MailComposer {
   /** A file from the computer went on the record. */
   readonly filed = output();
   protected readonly api = inject(Api);
+  private readonly records = inject(RecordApi);
   protected readonly mail = inject(MailApi);
   private readonly toasts = inject(Toasts);
   private readonly bodyEl = viewChild<ElementRef<HTMLElement>>('body');
@@ -323,7 +325,7 @@ export class MailComposer {
       // A quote goes with its PDF, made for it as it is now: what the words say is attached is.
       const pdf = this.quote() && !kept.files ? await this.mail.quotePdf(this.quote()!) : undefined;
       if (pdf) { this.attached.set([pdf.id]); this.filed.emit(); }
-      if (kept.files?.length || pdf) this.onRecord.set(await this.api.files(this.object(), this.id()));
+      if (kept.files?.length || pdf) this.onRecord.set(await this.records.files(this.object(), this.id()));
       if (!d.from) { const c = await this.mail.connections(); this.systems.set(c.systems); this.askedAt.set(c.mail_asked_at); }
       this.ready.set(true);
     } catch (e) {
@@ -454,7 +456,7 @@ export class MailComposer {
   // ---- Files: from the record, or from the computer onto the record and then here.
   protected async openFiles() {
     this.show('files');
-    this.onRecord.set(await this.api.files(this.object(), this.id()).catch(() => []));
+    this.onRecord.set(await this.records.files(this.object(), this.id()).catch(() => []));
   }
   protected toggle(f: FileInfo) {
     this.attached.update(all => (all.includes(f.id) ? all.filter(x => x !== f.id) : [...all, f.id]));
@@ -476,7 +478,7 @@ export class MailComposer {
       if (this.attached().length >= filesMost) { this.toasts.show(`A message carries ${filesMost} files at most`); break; }
       this.adding.set(true);
       try {
-        const got = await this.api.addFile(this.object(), this.id(), file);
+        const got = await this.records.addFile(this.object(), this.id(), file);
         this.onRecord.update(all => [...(all ?? []), got]);
         this.attached.update(all => [...all, got.id]);
         this.filed.emit();

@@ -2,6 +2,7 @@ import { Component, ElementRef, HostListener, Injector, afterNextRender, compute
 import { NavigationEnd, Router } from '@angular/router';
 import { Api, Hit, Place } from '../api';
 import { t } from '../i18n';
+import { app } from '../manifest';
 import { LauncherList } from './launcher-list';
 import { Glyph, Key } from '../marks/marks-shell';
 import { Shell } from './shell';
@@ -52,7 +53,7 @@ export class Launcher {
   /** What it found, the records first that the open app works on: on the desk, its cases lead, so Enter opens one. */
   readonly hits = computed<Hit[]>(() => {
     if (!this.q()) return this.api.recent().slice(0, 6);
-    const all = this.found().records, lead = this.shell.app() === 'service' ? all.filter(h => h.object === 'case') : [];
+    const all = this.found().records, leads = app.apps[this.shell.app()]?.leads, lead = all.filter(h => h.object === leads);
     return [...lead, ...all.filter(h => !lead.includes(h))].slice(0, 6);
   });
   private readonly placeRows = computed(() => this.places().map(place => ({ place }) as Row));

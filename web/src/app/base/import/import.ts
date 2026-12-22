@@ -4,6 +4,7 @@ import { Api, refusal } from '../api';
 import { num, when } from '../format';
 import { Glyph, Late, Status } from '../marks/marks';
 import { t } from '../i18n';
+import { app } from '../manifest';
 import { ImportRun, SetupApi, bytes, send } from '../setup/api';
 import { MoveTrack, pulledKinds, stateOf, titleOf, trackOf, vendors } from './track';
 import { AgentLine } from '../agent/line';
@@ -14,7 +15,7 @@ export { vendors } from './track';
 
 /** What a run kept in this browser of the file it is taking, so a refreshed page can carry on. */
 interface Kept { id: number; name: string; size: number }
-const keptKey = 'crm.import';
+const keptKey = () => `${app.id}.import`;
 
 /**
  * Import, where a move begins: the systems the CRM pulls from itself, each a step away; a card
@@ -212,7 +213,7 @@ export class SetupImport {
   }
   private read(): Kept | null {
     try {
-      return this.api.browser ? (JSON.parse(localStorage.getItem(keptKey) ?? 'null') as Kept | null) : null;
+      return this.api.browser ? (JSON.parse(localStorage.getItem(keptKey()) ?? 'null') as Kept | null) : null;
     } catch {
       return null;
     }
@@ -220,8 +221,8 @@ export class SetupImport {
   private keep(k: Kept | null) {
     this.kept.set(k);
     try {
-      if (k) localStorage.setItem(keptKey, JSON.stringify(k));
-      else localStorage.removeItem(keptKey);
+      if (k) localStorage.setItem(keptKey(), JSON.stringify(k));
+      else localStorage.removeItem(keptKey());
     } catch {
       // Storage may be closed to this page; the upload still goes, it just can't carry on after a refresh.
     }

@@ -1,6 +1,7 @@
 import { Component, ElementRef, afterRenderEffect, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Api, FileInfo, Rec, refusal } from '../base/api';
+import { Api, Rec, refusal } from '../base/api';
+import { FileInfo, RecordApi } from '../base/record/api';
 import { Toasts } from '../ui';
 import { t } from '../base/i18n';
 import { first, since } from '../base/format';
@@ -91,7 +92,7 @@ const address = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/;
         @if (linked().length) {
           <div class="dk-files" aria-label="Articles to send">
             <span class="meta">{{ t('case.goes_with', 'Sent with it, as links:') }}</span>
-            @for (l of linked(); track l.url) {<span class="chip"><app-i m="article" [s]="14" /><a [href]="l.url" target="_blank" rel="noopener">{{ l.title }}</a><button type="button" class="dk-x" [attr.aria-label]="'Don’t send ' + l.title" (click)="unlink(l.url)"><app-i m="remove" [s]="12" [b]="true" /></button></span>}
+            @for (l of linked(); track l.url) {<span class="chip"><app-i m="knowledge" [s]="14" /><a [href]="l.url" target="_blank" rel="noopener">{{ l.title }}</a><button type="button" class="dk-x" [attr.aria-label]="'Don’t send ' + l.title" (click)="unlink(l.url)"><app-i m="remove" [s]="12" [b]="true" /></button></span>}
           </div>
         }
         @if (wrong()) {<p class="field-error" role="alert"><app-i m="late" [s]="14" [b]="true" />{{ wrong() }}</p>}
@@ -165,7 +166,7 @@ const address = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/;
             @for (a of articles(); track a['id']) {
               <div class="dk-row">
                 <button type="button" role="menuitem" (click)="insert(a, a['visibility'] === 'public' ? 'link' : 'text')">
-                  <app-i [m]="a['visibility'] === 'public' ? 'article' : 'internal'" [s]="18" />
+                  <app-i [m]="a['visibility'] === 'public' ? 'knowledge' : 'internal'" [s]="18" />
                   <span><span class="t">{{ a['title'] }}</span><span class="m">{{ a['visibility'] === 'public' ? t('case.inserts_link', '{category} · inserts its link', { category: a['category'] ?? t('case.help_center', 'Help center') }) : t('case.inserts_text', 'Internal · inserts its text') }}</span></span>
                 </button>
                 @if (a['visibility'] === 'public') {
@@ -199,6 +200,7 @@ export class ReplyDock {
   readonly followUp = output();
   readonly typing = output<'' | Kind>();
   protected readonly api = inject(Api);
+  private readonly records = inject(RecordApi);
   private readonly desk = inject(Support);
   private readonly toasts = inject(Toasts);
   private readonly box = viewChild<ElementRef<HTMLTextAreaElement>>('box');
@@ -509,7 +511,7 @@ export class ReplyDock {
   protected async attach(list: FileList | null) {
     for (const file of [...(list ?? [])]) {
       try {
-        const f: FileInfo = await this.api.addFile('case', this.kase()['id'], file);
+        const f: FileInfo = await this.records.addFile('case', this.kase()['id'], file);
         this.files.update(all => [...all, { id: f.id, name: f.name }]);
       } catch (e) {
         this.toasts.show(`${file.name}: ${refusal(e).lines[0].text}`);

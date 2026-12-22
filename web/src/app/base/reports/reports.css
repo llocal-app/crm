@@ -173,7 +173,7 @@ a.rs-card:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .rs-card>.skel{margin:8px 4px 0}
 /* A report's small picture is drawn in its object's own hue; an object with none is ink on grey. */
 .mini{--ink:#5d6370;--soft:#c3c7d0;display:block;aspect-ratio:96/44;border-radius:10px;background:var(--wash-strong);overflow:hidden}
-.mini[class*=" o-"]{--ink:oklch(0.55 0.13 var(--h));--soft:oklch(0.84 0.07 var(--h));background:oklch(0.96 0.03 var(--h))}
+.mini.hued{--ink:oklch(0.55 0.13 var(--h));--soft:oklch(0.84 0.07 var(--h));background:oklch(0.96 0.03 var(--h))}
 .mini.bone{background:#eceef2}
 .mini svg{display:block;width:100%;height:100%;padding:6% 24%}
 .mini rect,.mini circle{fill:var(--ink)}

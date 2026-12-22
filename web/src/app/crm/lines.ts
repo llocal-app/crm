@@ -1,6 +1,7 @@
 import { Component, ViewEncapsulation, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Api, Rec, refusal } from '../base/api';
+import { SalesApi } from '../sales-api';
 import { t } from '../base/i18n';
 import { Toasts, quote } from '../ui';
 import { num } from '../base/format';
@@ -153,6 +154,7 @@ export class Lines {
   /** A line was added, changed or removed: what follows them (an amount, a total) is read again. */
   readonly changed = output();
   protected readonly api = inject(Api);
+  private readonly sales = inject(SalesApi);
   private readonly shell = inject(Shell);
   private readonly toasts = inject(Toasts);
   protected readonly num = num;
@@ -298,7 +300,7 @@ export class Lines {
       // A deal's first product makes its amount: what it was is said beside what it is now, and Undo puts it back.
       const typed = this.object() === 'opportunity' && !this.lines().length ? (await this.api.get('opportunity', this.id(), ['amount']))['amount'] as number | null : null;
       const had = new Set(this.lines().map(l => l['id']));
-      await this.api.addLines(this.object(), this.id(), [{ entry_id: e['id'] }]);
+      await this.sales.addLines(this.object(), this.id(), [{ entry_id: e['id'] }]);
       await this.load();
       this.changed.emit();
       if (typed != null && typed !== this.sum()) {

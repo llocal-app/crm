@@ -2,21 +2,14 @@ import { Component, ElementRef, afterRenderEffect, computed, effect, inject, sig
 import { NavigationEnd, NavigationStart, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { Api, Rec, refusal } from '../api';
 import { t, useLanguage } from '../i18n';
+import { app } from '../manifest';
 import { Bell } from './bell';
 import { RecordForm } from '../form/form';
 import { Launcher } from './launcher';
-import { Count, Face, Glyph, Meaning, Tile, drawing } from '../marks/marks-shell';
+import { Count, Face, Glyph, Meaning, Tile, drawing, glyphFor } from '../marks/marks-shell';
 import { Pop } from '../marks/pop';
 import { Shell, Tab } from './shell';
 import { ToastOutlet, Toasts } from '../../ui/toasts';
-
-/** The app's name: in the browser's tab. */
-export const appName = 'llocal CRM';
-
-/** A phone's bar: four places and More. Each app's own four, by what its people open most. */
-const docks: Record<string, string[]> = { sales: ['lead', 'opportunity', 'task'], service: ['case', 'article', 'contact'], setup: ['objects', 'flows', 'access'] };
-/** A place's glyph where its name is not a meaning of its own (a lead is drawn as "lead"). */
-const dockGlyphs: Record<string, Meaning> = { opportunity: 'opp', article: 'knowledge', flows: 'flow', pipelines: 'adjust', forecast: 'forecast', reports: 'report', dashboards: 'dashboard', event: 'calendar', price_book: 'doc', sequences: 'sequence', templates: 'saved', booking: 'booking' };
 
 /**
  * The shell around every screen. A computer: the app switch, "Search or go to", New, the
@@ -34,11 +27,11 @@ const dockGlyphs: Record<string, Meaning> = { opportunity: 'opp', article: 'know
       <div class="top-a">
         <div class="top-l">
           <button type="button" class="appsw" #sw aria-haspopup="menu" [attr.aria-label]="t('shell.app', 'App: {app}', { app: shell.appName() })" (click)="apps.toggle(sw)">
-            <span class="mark"><app-i m="crm" /></span><span class="appsw-n">{{ shell.appName() }}</span><app-i m="opens" [s]="14" [b]="true" />
+            <span class="mark"><app-i [m]="app.mark" /></span><span class="appsw-n">{{ shell.appName() }}</span><app-i m="opens" [s]="14" [b]="true" />
           </button>
           <app-pop #apps role="menu">
-            @for (app of shell.apps(); track app) {
-              <button type="button" role="menuitem" [class.on]="app === shell.app()" (click)="switch(app)">{{ shell.nameOf(app) }}</button>
+            @for (a of shell.apps(); track a) {
+              <button type="button" role="menuitem" [class.on]="a === shell.app()" (click)="switch(a)">{{ shell.nameOf(a) }}</button>
             }
             @if (api.me()?.is_admin) {
               <hr />
@@ -66,7 +59,7 @@ const dockGlyphs: Record<string, Meaning> = { opportunity: 'opp', article: 'know
             <app-pop #mine role="menu" align="right">
               <div class="cmenu-head"><app-face [name]="me.name" size="lg" /><div><b>{{ me.name }}</b>@if (api.who.hasValue()) {<span class="meta">{{ api.who.value().email }}</span>}</div></div>
               <hr />
-              <a role="menuitem" routerLink="/connections" [queryParams]="{ connect: 1 }">{{ t('shell.my_mailbox', 'My mailbox') }}</a>
+              @for (m of app.mine; track m.link) {<a role="menuitem" [routerLink]="m.link" [queryParams]="m.query">{{ m.label() }}</a>}
               @if (languages().length > 1) {
                 <div class="cmenu-langs" role="group" [attr.aria-label]="t('shell.language', 'Language')">
                   @for (l of languages(); track l) {<button type="button" role="menuitemradio" [attr.aria-checked]="l === lang()" [class.on]="l === lang()" [attr.lang]="l" (click)="speak(l); mine.close()">{{ native(l) }}</button>}
@@ -95,7 +88,7 @@ const dockGlyphs: Record<string, Meaning> = { opportunity: 'opp', article: 'know
       </nav>
     </header>
     @if (api.offline()) {
-      <p class="offline" role="status"><app-i m="failed" [s]="16" [b]="true" />{{ t('shell.offline', 'Can’t reach the CRM. It will pick up when the connection is back.') }}</p>
+      <p class="offline" role="status"><app-i m="failed" [s]="16" [b]="true" />{{ t('shell.offline', 'Can’t reach the {app}. It will pick up when the connection is back.') }}</p>
     }
     @if (api.cat()?.sample) {
       <!-- The one place that says sample data is in, on every screen while it is, with the one press that takes it out. -->
@@ -134,6 +127,7 @@ export class App {
   protected readonly api = inject(Api);
   protected readonly shell = inject(Shell);
   protected readonly t = t;
+  protected readonly app = app;
   protected readonly lang = this.api.lang;
   /** The bell was tapped before its code had come: it opens as soon as it has. */
   protected readonly belled = signal(false);
@@ -153,7 +147,7 @@ export class App {
 
   protected readonly creatable = computed(() => this.shell.tabs().flatMap(t => (t.object && this.api.object(t.object)?.may.create ? [this.api.object(t.object)!] : [])));
   protected readonly dock = computed(() => {
-    const tabs = this.shell.tabs(), want = docks[this.shell.app()] ?? [];
+    const tabs = this.shell.tabs(), want = this.shell.app() === 'setup' ? ['objects', 'flows', 'access'] : (app.apps[this.shell.app()]?.dock ?? []);
     const picked = want.flatMap(w => tabs.filter(t => (t.object ?? t.link[1]) === w));
     return [tabs[0], ...(picked.length === 3 ? picked : tabs.slice(1, 4))].map(x => (this.shell.app() !== 'setup' ? x : x === tabs[0] ? { ...x, label: t('shell.setup', 'Setup') } : x.link[1] === 'objects' ? { ...x, label: t('shell.objects', 'Objects') } : x));
   });
@@ -217,8 +211,8 @@ export class App {
   }
 
   protected glyph(tab: Tab): Meaning {
-    const k = tab.object ?? tab.link[1] ?? tab.link[0].slice(1);
-    return tab.exact ? (this.shell.app() === 'setup' ? 'setup' : 'home') : (dockGlyphs[k] ?? (k in drawing ? (k as Meaning) : 'custom'));
+    const named = tab.link[1] ?? '';
+    return tab.exact ? (this.shell.app() === 'setup' ? 'setup' : 'home') : (tab.glyph ?? (tab.object ? glyphFor(tab.object) : drawing(named) ? (named as Meaning) : 'custom'));
   }
 
   protected switch(app: string) {

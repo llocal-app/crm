@@ -1,6 +1,8 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, ElementRef, afterRenderEffect, computed, effect, inject, input, model, output, resource, signal, untracked, viewChild } from '@angular/core';
 import { Api, Rec, refusal } from '../api';
+import { RecordApi } from '../record/api';
+import { SalesApi } from '../../sales-api';
 import { t } from '../i18n';
 import { MailApi } from '../../mail-api';
 import { Toasts, quote } from '../../ui';
@@ -161,6 +163,8 @@ export class Composer {
   /** A file was added to the record, or taken off again. */
   readonly filed = output();
   protected readonly api = inject(Api);
+  private readonly records = inject(RecordApi);
+  private readonly sales = inject(SalesApi);
   private readonly mail = inject(MailApi);
   private readonly toasts = inject(Toasts);
   private readonly form = viewChild<ElementRef<HTMLFormElement>>('form');
@@ -228,7 +232,7 @@ export class Composer {
   /** Whom @ may name: the colleagues who may read the record. */
   private readonly readers = resource({
     params: () => (this.kind() === 'note' || this.kind() === 'call' ? { object: this.object(), id: this.id() } : undefined),
-    loader: ({ params }) => this.api.readers(params.object, params.id),
+    loader: ({ params }) => this.records.readers(params.object, params.id),
   });
   protected readonly matches = computed(() => {
     const q = this.asking(), me = this.api.me()?.id;
@@ -307,8 +311,8 @@ export class Composer {
   protected async add(files: FileList | null) {
     for (const file of Array.from(files ?? [])) {
       try {
-        const got = await this.api.addFile(this.object(), this.id(), file);
-        this.toasts.show(`Added ${quote(got.name)}`, { undo: async () => { await this.api.removeFile(got.id); this.filed.emit(); } });
+        const got = await this.records.addFile(this.object(), this.id(), file);
+        this.toasts.show(`Added ${quote(got.name)}`, { undo: async () => { await this.records.removeFile(got.id); this.filed.emit(); } });
         this.filed.emit();
       } catch (e) {
         this.toasts.show(refusal(e).lines.map(l => l.text).join(' '));
@@ -326,16 +330,16 @@ export class Composer {
     this.errors.set({});
     try {
       if (this.kind() === 'note') {
-        await this.api.log(object, id, { kind: 'note', body, mentions });
+        await this.records.log(object, id, { kind: 'note', body, mentions });
       } else if (this.kind() === 'call') {
         const who = this.people().find(p => p.id === this.who()), minutes = parseInt(this.minutes(), 10);
-        await this.api.log(object, id, {
+        await this.records.log(object, id, {
           kind: 'call', body, mentions, subject: who?.name ?? '', who: who ? [who.id] : [], outcome: this.outcome(), ...(minutes > 0 ? { duration_seconds: minutes * 60 } : {}),
           ...(this.follow() && this.then().trim() ? { task: { subject: this.then().trim(), due_date: this.due() || null } } : {}),
         });
-        if (this.closing()) await this.api.complete(this.dueCall()!['id']);
+        if (this.closing()) await this.sales.complete(this.dueCall()!['id']);
       } else if (this.kind() === 'task') {
-        await this.api.addTask({ subject, type: this.type(), due_date: this.due() || null, ...about, ...(this.owner() ? { owner_id: this.owner() } : {}) });
+        await this.sales.addTask({ subject, type: this.type(), due_date: this.due() || null, ...about, ...(this.owner() ? { owner_id: this.owner() } : {}) });
       } else {
         // The free time picked; typed by hand, or before the free times are read, the start in its field.
         const from = new Date(!this.byHand() && this.when() ? this.when() : this.start()), people = this.asked().filter(g => g.key.startsWith('p')).map(g => +g.key.slice(1));

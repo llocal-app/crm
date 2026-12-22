@@ -1,6 +1,7 @@
 import { Component, ElementRef, HostListener, ViewEncapsulation, computed, effect, inject, input, signal, viewChild, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { Api, Rec, refusal } from './base/api';
+import { SalesApi } from './sales-api';
 import { daysTo, isoDay, plural, toDate, today, when } from './base/format';
 import { t } from './base/i18n';
 import { NgTemplateOutlet } from '@angular/common';
@@ -126,6 +127,7 @@ type Load = { state: 'loading' } | { state: 'ready'; tasks: Rec[]; next?: string
 })
 export class Tasks {
   protected readonly api = inject(Api);
+  private readonly sales = inject(SalesApi);
   private readonly router = inject(Router);
   private readonly toasts = inject(Toasts);
   protected readonly views = views;
@@ -218,11 +220,11 @@ export class Tasks {
     const mine = ++this.asked, view = this.view(), whose = this.whose(), was = this.load();
     try {
       const [page, overdue] = await Promise.all([
-        this.api.tasks(view, whose, more ? this.more() : undefined),
-        view === 'overdue' ? undefined : this.api.tasks('overdue', whose),
+        this.sales.tasks(view, whose, more ? this.more() : undefined),
+        view === 'overdue' ? undefined : this.sales.tasks('overdue', whose),
       ]);
       // Nothing due today: the next step is the first task coming up.
-      const next = view === 'today' && !page.records.length && !overdue?.records.length ? (await this.api.tasks('upcoming', whose)).records.find(t => t['due_date']) : undefined;
+      const next = view === 'today' && !page.records.length && !overdue?.records.length ? (await this.sales.tasks('upcoming', whose)).records.find(t => t['due_date']) : undefined;
       if (mine !== this.asked) return;
       this.next.set(next);
       const tasks = [...(more && was.state === 'ready' ? was.tasks : []), ...page.records];
@@ -284,7 +286,7 @@ export class Tasks {
       commit: async () => {
         if (this.holding().get(id) !== true) return;
         try {
-          await this.api.complete(id);
+          await this.sales.complete(id);
         } finally {
           this.hold(id, undefined);
           this.read();
@@ -320,7 +322,7 @@ export class Tasks {
     if (days !== null) values['due_date'] = today(days);
     this.typed.set('');
     try {
-      const made = await this.api.addTask(values);
+      const made = await this.sales.addTask(values);
       this.lit.set(made['id']);
       setTimeout(() => this.lit.set(undefined), 1200);
       const lands = days === null ? null : days === 0 ? 'today' : 'upcoming';

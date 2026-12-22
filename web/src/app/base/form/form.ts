@@ -8,6 +8,7 @@ import { InputOf } from './input';
 import { Face, Glyph, Info, Late, Req, Tile } from '../marks/marks';
 import { followFinger } from '../marks/pop';
 import { t } from '../i18n';
+import { app } from '../manifest';
 import { Same, SameFound, SameMatch } from '../same/api';
 import { SameWarn, typed, watchSame } from '../same/warn';
 
@@ -135,7 +136,7 @@ export class Dialog {
             <div class="fgrid">
               @for (f of locked(); track f.name) {
                 <!-- A value its lines make is not typed while it has them: it stands here, saying why, where the person looks for it. -->
-                <div class="field locked"><span class="flabel">{{ f.label }}</span><p class="lockv"><b>{{ api.money(rec()![f.name]) }}</b><span class="meta"><app-i m="product" [s]="14" />{{ t('form.from_products', 'The total of its products. Change them to change it.') }}</span></p></div>
+                <div class="field locked"><span class="flabel">{{ f.label }}</span><p class="lockv"><b>{{ api.money(rec()![f.name]) }}</b><span class="meta"><app-i [m]="total()!.glyph" [s]="14" />{{ total()!.why() }}</span></p></div>
               }
               @for (f of main(); track f.name) {
                 <ng-container *ngTemplateOutlet="one; context: { $implicit: f }" />
@@ -238,13 +239,13 @@ export class RecordForm {
   /** An edit that supplies what a refusal named. */
   private readonly mending = computed(() => !!this.rec() && this.need().length > 0);
   /** A new case says whom it goes to, a team and a person, as a desk's new ticket does: the person is whoever makes it until a team is picked. */
-  private readonly handed = computed(() => this.object() === 'case' && !this.rec() && !this.api.cat()?.alone);
+  private readonly handed = computed(() => !!this.taken() && !this.api.cat()?.alone);
   /** A case made by hand is mostly a customer on the phone: it says how it came in among its first fields, by phone unless changed. */
-  private readonly taken = computed(() => this.object() === 'case' && !this.rec());
+  private readonly taken = computed(() => (this.rec() ? undefined : app.objects[this.object()]?.intake));
   /** A new record asks first for what it must have and what its lists lead with; the rest is folded under its sections' names. Whom a case goes to, then ticks, go last. */
   protected readonly main = computed(() => {
     const o = this.o()!, all = this.sections().flatMap(s => s.fields);
-    const lead = new Set([...(o.views?.find(v => v.scope === 'all')?.columns ?? []), 'first_name', 'last_name', ...this.need(), ...Object.keys(this.preset()), ...(this.taken() ? ['origin'] : []), ...(this.handed() ? ['owner_team_id', 'owner_id'] : [])]);
+    const lead = new Set([...(o.views?.find(v => v.scope === 'all')?.columns ?? []), 'first_name', 'last_name', ...this.need(), ...Object.keys(this.preset()), ...Object.keys(this.taken() ?? {}), ...(this.handed() ? ['owner_team_id', 'owner_id'] : [])]);
     const picked = this.mending() ? [...all.filter(f => this.need().includes(f.name)), ...all.filter(f => f.name in this.preset())] : this.rec() ? this.sections()[0]?.fields ?? [] : all.filter(f => f.is_required || f.is_name || lead.has(f.name));
     const fields = [...new Set(picked)], last = (f: Field) => (f.type === 'checkbox' ? 2 : this.handed() && f.name.startsWith('owner_') ? 1 : 0);
     return [0, 1, 2].flatMap(n => fields.filter(f => last(f) === n));
@@ -273,7 +274,10 @@ export class RecordForm {
             if (f.type === 'stage') start[f.name] = this.api.pipeline(o.name)?.stages.find(s => s.is_active)?.id;
           }
         }
-        if (this.taken() && o.fields.find(f => f.name === 'origin')?.values?.some(v => v.is_active && v.value === 'Phone')) start['origin'] = 'Phone';
+        for (const [name, value] of Object.entries(this.taken() ?? {})) {
+          const held = o.fields.find(f => f.name === name)?.values?.find(v => v.is_active && v.value.toLowerCase() === value);
+          if (held) start[name] = held.value;
+        }
         // A new case is the maker's and with their team, so it stands in that team's queue: both are shown, and changed here.
         const team = this.handed() ? this.api.me()!.teams?.find(x => o.teams?.includes(x)) : undefined;
         if (this.handed()) Object.assign(start, { owner_id: this.api.me()!.id, 'owner_id.name': this.api.me()!.name, ...(team != null ? { owner_team_id: team } : {}) });
@@ -309,9 +313,10 @@ export class RecordForm {
     this.draft.update(d => ({ ...d, ...change }));
     this.touched.set(true);
     // A contact picked brings their account, where none is named yet.
-    const contact = change['contact_id'];
-    if (contact && !this.draft()['account_id'] && this.o()!.fields.some(f => f.name === 'account_id' && f.lookup === 'account')) {
-      this.api.get('contact', contact, ['account_id']).then(c => c['account_id'] && !this.draft()['account_id'] && this.draft()['contact_id'] === contact && this.set({ account_id: c['account_id'], 'account_id.name': c['account_id.name'] }), () => undefined);
+    for (const [from, to] of Object.entries(app.brings)) {
+      const picked = change[from], by = this.o()!.fields.find(f => f.name === from)?.lookup;
+      if (!picked || !by || this.draft()[to] || !this.o()!.fields.some(f => f.name === to)) continue;
+      this.api.get(by, picked, [to]).then(r => r[to] && !this.draft()[to] && this.draft()[from] === picked && this.set({ [to]: r[to], [to + '.name']: r[to + '.name'] }), () => undefined);
     }
     if (this.timed() && ('start_at' in change || 'end_at' in change)) this.clashes();
     // A person named, or given an address, has the one thing that was asked for.
@@ -320,8 +325,9 @@ export class RecordForm {
     this.ask(this.object(), typed([...this.main(), ...this.rest()], this.draft()), this.rec()?.['id']);
   }
 
+  protected readonly total = computed(() => app.objects[this.object()]?.total);
   /** An opportunity's amount while its products make it: shown, not typed. */
-  protected readonly locked = computed(() => { const r = this.rec(); return r && this.object() === 'opportunity' && !this.mending() ? (this.o()?.fields ?? []).filter(f => f.name === 'amount' && r['has_manual_amount'] === false && r['amount'] != null) : []; });
+  protected readonly locked = computed(() => { const r = this.rec(), total = this.total()?.field; return r && total && !this.mending() ? (this.o()?.fields ?? []).filter(f => f.name === total && r['has_manual_' + total] === false && r[total] != null) : []; });
   /** An object with a start and an end: an event. */
   protected readonly timed = computed(() => ['start_at', 'end_at'].every(n => this.o()?.fields.some(f => f.name === n && f.type === 'datetime')));
   /** The person's own events at the same time, said under the end before it is saved. */
@@ -363,7 +369,7 @@ export class RecordForm {
    * next field, or picks in the one that offers a list, and only Save saves.
    */
   protected onward(e: Event) {
-    if (!this.rec() && this.object() === 'case') onward(e, this.form()!.nativeElement);
+    if (this.taken()) onward(e, this.form()!.nativeElement);
   }
 
   protected async save(again = false) {

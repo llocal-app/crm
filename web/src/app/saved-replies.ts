@@ -1,6 +1,6 @@
 import { Component, ViewEncapsulation, computed, inject, signal } from '@angular/core';
 import { Title } from '@angular/platform-browser';
-import { appName } from './base/shell/app';
+import { app } from './base/manifest';
 import { Api, refusal } from './base/api';
 import { Face, Glyph, Info } from './base/marks/marks';
 import { SavedReply, sets, shared, worded } from './crm/saved';
@@ -83,7 +83,7 @@ export class SavedReplies {
   constructor() {
     // Saved replies are the desk's: the Service app is open over them.
     inject(Shell).open('service');
-    inject(Title).setTitle(`${t('saved.title', 'Saved replies')} · ${appName}`);
+    inject(Title).setTitle(`${t('saved.title', 'Saved replies')} · ${app.name}`);
     this.load();
   }
 

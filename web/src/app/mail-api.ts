@@ -1,7 +1,8 @@
 import { HttpClient } from '@angular/common/http';
 import { Service, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { Api, FileInfo } from './base/api';
+import { Api } from './base/api';
+import { FileInfo } from './base/record/api';
 import { num } from './base/format';
 
 /** A message as the composer sends it, and as the server fills it in. */

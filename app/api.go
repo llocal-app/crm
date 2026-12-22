@@ -448,6 +448,9 @@ func (a *api) search(v *engine.Viewer, r *http.Request) (any, error) {
 		}
 		to = append(to, who...)
 	}
+	for i := range to {
+		to[i].describe(a.lang(r, v))
+	}
 	return map[string]any{"go": to, "records": records}, nil
 }
 

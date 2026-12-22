@@ -8,6 +8,7 @@
    its own sheet (home.css, list.css, record.css...), so the first load carries the shell alone. */
 @import "./app/base/marks/glyphs-shell.css";
 @import "./app/base/marks/marks.css";
+@import "./app/crm/glyphs.css";
 @import "./app/base/shell/base.css";
 @import "./app/base/shell/screens.css";
 @import "./app/base/shell/app.css";

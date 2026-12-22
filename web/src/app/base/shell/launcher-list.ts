@@ -3,42 +3,9 @@ import { Api, Hit, Place } from '../api';
 import { called } from '../format';
 import { t } from '../i18n';
 import { Launcher } from './launcher';
-import { Glyph, Key, Meaning, StageMark, Tile } from '../marks/marks';
+import { Glyph, Key, StageMark, Tile } from '../marks/marks';
 import { Match } from '../marks/match';
 import { Shell } from './shell';
-
-/** What each place is, in a line, and its glyph: said under the chosen row, in the person's language. */
-const about: Record<string, [Meaning, () => string]> = {
-  home: ['home', () => t('launcher.about.home', 'Your day')],
-  sales: ['crm', () => t('launcher.about.sales', 'Leads, accounts and opportunities')],
-  service: ['crm', () => t('launcher.about.service', 'Cases and customers')],
-  setup: ['setup', () => t('launcher.about.setup', 'Make the CRM yours')],
-  bin: ['bin', () => t('launcher.about.bin', 'What was deleted, to restore')],
-  llocal: ['people', () => t('launcher.about.people', 'Add people and give them roles')],
-  people: ['people', () => t('launcher.about.people_setup', 'Who may open the CRM, and what each may do')],
-  person: ['person', () => t('launcher.about.person', 'What they may do, and why')],
-  objects: ['objects', () => t('launcher.about.objects', 'Every object and its fields')],
-  fields: ['objects', () => t('launcher.about.fields', 'Object Manager · what a record holds')],
-  sections: ['objects', () => t('launcher.about.sections', 'Object Manager · how a record is laid out')],
-  columns: ['columns', () => t('launcher.about.columns', 'Object Manager · what a list shows')],
-  rules: ['rules', () => t('launcher.about.rules', 'Object Manager · stop a save that breaks a rule')],
-  access: ['access', () => t('launcher.about.access', 'What each role may do')],
-  flows: ['flow', () => t('launcher.about.flows', 'What the CRM does by itself')],
-  pipelines: ['adjust', () => t('launcher.about.pipelines', 'What each stage needs')],
-  forecast: ['chart-bars', () => t('launcher.about.forecast', 'Won and committed against the quota')],
-  calendar: ['calendar', () => t('launcher.about.calendar', 'Your day, week and month')],
-  joined: ['chat', () => t('launcher.about.joined', 'Mail, Slack, Teams and Zoom, and who sets them up')],
-  company: ['company', () => t('launcher.about.company', 'Name, currency, time zone and hours')],
-  hours: ['date', () => t('launcher.about.hours', 'Each team’s hours and holidays, in its own time zone')],
-  storage: ['doc', () => t('launcher.about.storage', 'How much room is used')],
-  audit: ['history', () => t('launcher.about.audit', 'Who changed which setting, and when')],
-  scoring: ['chart-bars', () => t('launcher.about.scoring', 'Points that rank your leads')],
-  forms: ['web', () => t('launcher.about.forms', 'A form on your site that makes leads')],
-  import: ['records', () => t('launcher.about.import', 'Bring records in from another system or a sheet')],
-  export: ['export', () => t('launcher.about.export', 'Everything, as a bundle or CSV files')],
-  about: ['info', () => t('launcher.about.about', 'This CRM and its version')],
-  'company-data': ['agent', () => t('launcher.about.company_data', 'What your agent filled in, run by run')],
-};
 
 /** What "Search or go to" lists under its field: the places, then the records. Fetched once the first screen is drawn. */
 @Component({
@@ -62,9 +29,9 @@ const about: Record<string, [Meaning, () => string]> = {
               } @else if (p.name === 'pipelines') {
                 <span class="lg"><app-stage [n]="4" /></span>
               } @else {
-                <span class="lg"><app-i [m]="glyph(p)" /></span>
+                <span class="lg"><app-i [m]="p.glyph ?? 'go'" /></span>
               }
-              <span><span class="t"><app-match [text]="p.label" [q]="l.q()" />@if (p.kind === 'people') {<app-i m="out" [s]="12" [b]="true" />}</span>@if ((i === l.at() || p.says) && line(p)) {<span class="m">{{ line(p) }}</span>}</span>
+              <span><span class="t"><app-match [text]="p.label" [q]="l.q()" />@if (p.kind === 'people') {<app-i m="out" [s]="12" [b]="true" />}</span>@if (p.says ?? (i === l.at() ? p.about : ''); as said) {<span class="m">{{ said }}</span>}</span>
               @if (p.also?.length) {
                 <span class="alias">@for (a of p.also!.slice(0, 2); track a) {{{ $first ? '' : ', ' }}<app-match [text]="a" [q]="l.q()" />}@if (p.also!.length > 2) { <b>+{{ p.also!.length - 2 }}</b>}</span>
               }
@@ -105,8 +72,5 @@ export class LauncherList {
   protected rowOf(x: Place | Hit) {
     return this.l.rows().find(r => r.place === x || r.hit === x)!;
   }
-  private about(p: Place) { return p.kind === 'person' ? 'person' : p.kind === 'people' ? 'llocal' : p.name; }
-  protected glyph(p: Place): Meaning { return about[this.about(p)]?.[0] ?? 'go'; }
-  protected line(p: Place) { return p.says ?? (p.kind === 'object' ? '' : (about[this.about(p)]?.[1]() ?? '')); }
   protected href(p: Place) { return this.shell.address(p); }
 }

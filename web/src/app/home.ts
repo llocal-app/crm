@@ -1,7 +1,7 @@
 import { Component, computed, effect, inject, signal, ViewEncapsulation } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { t } from './base/i18n';
-import { Api, Forecast, Group, Rec, refusal } from './base/api';
+import { Api, Group, Rec, refusal } from './base/api';
 import { Approvals } from './base/record/approvals';
 import { FirstRun } from './crm/first-run';
 import { called, daysTo, first, isoDay, monthName, pct, plural, quarterStart as fiscalQuarter, quietDays, span, today, wall, when } from './base/format';
@@ -9,7 +9,7 @@ import { Age, Clock, Delta, Glyph, Hidden, Late, Priority, Share, StageMark, Sta
 import { counted, promised, ranOut, ringOf, soon } from './crm/support';
 import { againstPace } from './base/reports/pace';
 import { ReportsApi } from './base/reports/api';
-import { SalesApi } from './sales-api';
+import { Forecast, SalesApi } from './sales-api';
 import { again } from './base/again';
 import { Shell } from './base/shell/shell';
 import { Toasts } from './ui';
@@ -153,7 +153,7 @@ type Load<T> = { state: 'loading' | 'ready' | 'failed'; value?: T };
           } @else if (api.object('opportunity')) {
             <section aria-labelledby="h-pipe">
               <div class="h3-h"><h2 id="h-pipe">My open opportunities</h2><span class="grow"></span>
-                @if (stalledCount(); as n) {<a class="watch blockkey" routerLink="/o/opportunity" [queryParams]="stalledLink()"><app-age [stale]="true">{{ t('home.stalled', '{n, number} stalled, quiet over {days, plural, one {# day} other {# days}}', { n, days: api.stallDays() }) }}</app-age></a>}
+                @if (stalledCount(); as n) {<a class="watch blockkey" routerLink="/o/opportunity" [queryParams]="stalledLink()"><app-age [stale]="true">{{ t('home.stalled', '{n, number} stalled, quiet over {days, plural, one {# day} other {# days}}', { n, days: api.stallDays('opportunity') }) }}</app-age></a>}
                 @if (pipe().state === 'ready' && pipeTotal()) {@if (moneyHidden()) {<app-hidden />} @else {<b>{{ api.money(pipeTotal()) }}</b>}}
               </div>
               @if (pipe().state === 'failed') {
@@ -208,7 +208,7 @@ type Load<T> = { state: 'loading' | 'ready' | 'failed'; value?: T };
       @if (api.object('opportunity') && pipe().state === 'ready' && !caseMix()) {
         @if (behind(); as b) {<a class="h3-behind only-phone" routerLink="/forecast" [queryParams]="{ t: myTeam() }"><span>{{ t('home.furthest_behind', 'Furthest behind their quota: {name}, {pct} of it', { name: b.name, pct: b.pct }) }}</span><app-i m="go" [s]="14" [b]="true" /></a>}
         <div class="h3-cards only-phone">
-          <a class="card h3-kpi" routerLink="/o/opportunity" [queryParams]="{ scope: 'mine', f: openOnly }"><span class="meta">Open</span><b>{{ cash(pipeTotal()) }}</b>@if (stalledCount(); as n) {<span class="watch blockkey"><app-age [stale]="true">{{ t('home.stalled', '{n, number} stalled, quiet over {days, plural, one {# day} other {# days}}', { n, days: api.stallDays() }) }}</app-age></span>}</a>
+          <a class="card h3-kpi" routerLink="/o/opportunity" [queryParams]="{ scope: 'mine', f: openOnly }"><span class="meta">Open</span><b>{{ cash(pipeTotal()) }}</b>@if (stalledCount(); as n) {<span class="watch blockkey"><app-age [stale]="true">{{ t('home.stalled', '{n, number} stalled, quiet over {days, plural, one {# day} other {# days}}', { n, days: api.stallDays('opportunity') }) }}</app-age></span>}</a>
           @if (won().state === 'ready') {
             <a class="card h3-kpi" routerLink="/o/opportunity" [queryParams]="{ scope: 'mine', f: wonOnly }"><span class="meta">Won this quarter</span><b>{{ cash(won().value!.total) }}</b>@if (target(); as tg) {<span class="meta">{{ t('home.of_your_target', 'of your {target} target', { target: tg }) }}</span>}@if (pace(); as p) {<app-delta [tone]="p.tone">{{ p.text }}</app-delta>}
               @if (team(); as tm) {<span class="meta">{{ t('home.team_won_short', 'Your team: {won} of {target}', { won: api.short(tm.won), target: api.short(tm.target) }) }}</span><app-delta [tone]="tm.pace.tone">{{ tm.pace.text }}</app-delta>}
@@ -388,8 +388,8 @@ export class Home {
       api.object('task') ? api.list('task', { scope: 'mine', filters: [{ field: 'due_date', op: '<=', value: tomorrow }, { field: 'due_date', op: '>=', value: today(-60) }], fields: ['subject', 'type', 'due_date', 'status', 'who_id', 'what_id'], sort: ['due_date'], limit: 100 }) : { records: [] },
       api.object('event') ? api.list('event', { scope: 'mine', filters: [{ field: 'start_at', op: '=', value: 'today' }], fields: ['subject', 'start_at', 'end_at', 'location', 'what_id'], sort: ['start_at'], limit: 20 }) : { records: [] },
       api.object('case') ? api.list('case', { scope: 'mine', filters: [{ field: 'stage_id', op: 'in', value: (api.pipeline('case')?.stages ?? []).filter(s => ['new', 'open', 'pending', 'on_hold'].includes(s.category)).map(s => s.id) }], fields: ['number', 'subject', 'priority', 'stage_id', 'account_id', 'sla_due_at', 'created_at'], sort: ['sla_due_at'], limit: 12 }) : { records: [] },
-      api.object('task') ? api.tasks('today', 'mine') : { records: [] },
-      api.object('task') ? api.tasks('overdue', 'mine') : { records: [], next: undefined },
+      api.object('task') ? this.sales.tasks('today', 'mine') : { records: [] },
+      api.object('task') ? this.sales.tasks('overdue', 'mine') : { records: [], next: undefined },
     ]).then(([tasks, events, cases, day, late]) => {
       // Today and the overdue are the Tasks tab's own views, so the two screens count alike: one ticked today that was due before is today's.
       const has = new Set(tasks.records.map(t => t['id'])), ids = new Set(day.records.map(t => t['id']));

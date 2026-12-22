@@ -770,7 +770,7 @@ button.chip:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
 @media (max-width:599.98px){.store-warn{display:grid;grid-template-columns:1fr 1fr;padding:12px}.store-warn p{grid-column:1 / -1}.store-warn .btn{justify-content:center}}
 .store-mix{display:flex;gap:2px;height:18px;border-radius:9px;overflow:hidden}
 .store-mix i{min-width:3px;background:oklch(0.74 0.09 var(--h))}
-.store-mix i:not(.o-lead,.o-contact,.o-account,.o-opp,.o-case,.o-campaign){background:var(--rule-strong)}
+.store-mix i:not(.hued){background:var(--rule-strong)}
 .store-o{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:2px var(--space-6)}
 .store-o li{display:flex;align-items:center;gap:8px;min-height:36px;color:var(--ink-soft)}
 .store-o li>app-tile{display:grid;place-items:center;flex:none;width:20px}

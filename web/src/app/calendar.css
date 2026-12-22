@@ -66,7 +66,7 @@
 .cal-col{position:relative;border-left:1px solid var(--rule);cursor:copy}
 .cal-col.today{background:color-mix(in oklch,var(--accent-wash) 45%,transparent)}
 .cal-ev{position:absolute;display:flex;flex-direction:column;align-items:flex-start;gap:1px;overflow:hidden;padding:4px 8px 4px 10px;border-radius:9px;background:color-mix(in oklch,var(--accent-tint) 75%,var(--surface));box-shadow:inset 3px 0 0 var(--edge,var(--accent-fill));color:var(--ink);text-align:left;cursor:pointer;z-index:1}
-.cal-ev[class*=" o-"]{--edge:oklch(0.66 0.12 var(--h))}
+.cal-ev.hued{--edge:oklch(0.66 0.12 var(--h))}
 .cal-ev b{display:flex;align-items:center;gap:6px;min-width:0;max-width:100%;font-size:var(--m);font-weight:var(--weight-strong);line-height:1.25}
 .cal-ev b span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink);font-weight:inherit}
 .cal-ev b .tile{width:16px;height:16px;border-radius:5px}.cal-ev b .tile .i{width:10px;height:10px}
@@ -74,7 +74,7 @@
 .cal-ev.tiny{flex-direction:row;align-items:center;gap:6px;padding-block:0}
 .cal-time:not(.one) .cal-ev.tiny>span{display:none}
 .cal-ev.past{background:var(--wash);--edge:var(--ink-mute)}
-.cal-ev.past[class*=" o-"]{--edge:oklch(0.8 0.05 var(--h))}
+.cal-ev.past.hued{--edge:oklch(0.8 0.05 var(--h))}
 .cal-ev.past b span{color:var(--ink-soft)}
 .cal-ev.theirs{background:var(--surface);box-shadow:inset 0 0 0 1px var(--rule-strong),inset 3px 0 0 var(--edge,var(--ink-mute))}
 @media (hover:hover){.cal-ev:hover{z-index:2;box-shadow:inset 3px 0 0 var(--edge,var(--accent-fill)),var(--shadow-2)}}

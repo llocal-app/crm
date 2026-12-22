@@ -52,7 +52,7 @@ export const cues: Record<Cue, { word: () => string; m?: Meaning }> = {
   waiting: { word: () => t('prospect.cue.waiting', 'Waits on your reply'), m: 'reply' },
   form: { word: () => t('prospect.cue.form', 'Sent a form'), m: 'web' },
   booked: { word: () => t('prospect.cue.booked', 'Booked a meeting'), m: 'booking' },
-  quote: { word: () => t('prospect.cue.quote', 'Looked at a quote'), m: 'quote' },
+  quote: { word: () => t('prospect.cue.quote', 'Looked at a quote'), m: 'doc' },
   replied: { word: () => t('prospect.cue.replied', 'Wrote lately'), m: 'mail' },
   stalled: { word: () => t('prospect.cue.stalled', 'Their deal stalled') },
   new_at_account: { word: () => t('prospect.cue.new', 'New at an account with an open deal'), m: 'people' },

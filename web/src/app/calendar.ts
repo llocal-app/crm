@@ -1,6 +1,7 @@
 import { Component, ElementRef, ViewEncapsulation, afterRenderEffect, computed, effect, inject, input, signal, viewChild, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { Api, Attendee, Rec, refusal } from './base/api';
+import { Api, Rec, refusal } from './base/api';
+import { Attendee, SalesApi } from './sales-api';
 import { isoDay, span, wall } from './base/format';
 import { NgTemplateOutlet } from '@angular/common';
 import { t } from './base/i18n';
@@ -123,7 +124,7 @@ const stamp = (d: Date) => d.toISOString().slice(0, 19) + 'Z';
                 @for (d of days(); track d.key) {
                   <div class="cal-col" [class.today]="d.today" (click)="pressSlot($event, d.date)">
                     @for (p of d.placed; track p.ev.rec['id']) {
-                      <button type="button" [class]="'cal-ev ' + hue(p.ev)" [class.past]="p.ev.past" [class.theirs]="p.ev.theirs" [class.tiny]="p.height < 34" [class.tall]="p.height >= 64" [class.on]="view() === 'day' && p.ev === shown()" [title]="p.height < 34 && view() === 'week' ? range(p.ev) : ''" #eb
+                      <button type="button" class="cal-ev" [class.hued]="hue(p.ev) != null" [style.--h]="hue(p.ev)" [class.past]="p.ev.past" [class.theirs]="p.ev.theirs" [class.tiny]="p.height < 34" [class.tall]="p.height >= 64" [class.on]="view() === 'day' && p.ev === shown()" [title]="p.height < 34 && view() === 'week' ? range(p.ev) : ''" #eb
                         [style.top.px]="p.top" [style.height.px]="p.height" [style.--lines]="lines(p.height)" [style.left]="'calc(' + (p.lane / p.lanes) * 100 + '% + 4px)'" [style.width]="'calc(' + 100 / p.lanes + '% - 8px)'"
                         [attr.aria-label]="p.ev.rec['subject'] + ', ' + range(p.ev) + (p.ev.rec['location'] ? ', ' + p.ev.rec['location'] : '')"
                         (click)="$event.stopPropagation(); open(p.ev, eb)">
@@ -214,6 +215,7 @@ const stamp = (d: Date) => d.toISOString().slice(0, 19) + 'Z';
 })
 export class Calendar {
   protected readonly api = inject(Api);
+  private readonly sales = inject(SalesApi);
   private readonly shell = inject(Shell);
   private readonly toasts = inject(Toasts);
   private readonly router = inject(Router);
@@ -336,7 +338,7 @@ export class Calendar {
     const mine = ++this.asked, key = this.key(), was = this.load();
     if (was.state === 'ready') this.load.set({ ...was, busy: was.key !== key });
     try {
-      const page = await this.api.calendar(this.view(), this.chosen(), this.whose());
+      const page = await this.sales.calendar(this.view(), this.chosen(), this.whose());
       if (mine !== this.asked) return;
       const now = this.now(), me = this.api.me()?.id;
       const events = page.records.map(r => {
@@ -414,7 +416,7 @@ export class Calendar {
 
   private who(e: Ev | undefined) {
     this.coming.set([]);
-    if (e && (e.rec['subject'] !== 'Busy' || !e.theirs)) this.api.attendees(e.rec['id']).then(a => (this.picked() ?? this.shown()) === e && this.coming.set(a), () => {});
+    if (e && (e.rec['subject'] !== 'Busy' || !e.theirs)) this.sales.attendees(e.rec['id']).then(a => (this.picked() ?? this.shown()) === e && this.coming.set(a), () => {});
   }
 
   /** The tasks of the days shown, read with them. */
@@ -429,7 +431,7 @@ export class Calendar {
   protected async tick(task: Rec) {
     this.tasks.update(all => all.filter(x => x !== task));
     try {
-      await this.api.complete(task['id']);
+      await this.sales.complete(task['id']);
     } catch (e) {
       this.tasks.update(all => [...all, task]);
       this.toasts.show(refusal(e).lines.map(l => l.text).join(' '));

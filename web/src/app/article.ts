@@ -2,7 +2,7 @@ import { Component, ElementRef, ViewEncapsulation, computed, effect, inject, inp
 import { Title } from '@angular/platform-browser';
 import { Router, RouterLink } from '@angular/router';
 import { Api, Rec, refusal } from './base/api';
-import { appName } from './base/shell/app';
+import { app } from './base/manifest';
 import { Dialog } from './base/form/form';
 import { when } from './base/format';
 import { Count, Glyph, Share, Status } from './base/marks/marks';
@@ -225,7 +225,7 @@ export class ArticlePage {
       });
     });
     effect(() => {
-      if (this.rec()) this.tabTitle.setTitle(`${this.title() || 'Article'} · ${appName}`);
+      if (this.rec()) this.tabTitle.setTitle(`${this.title() || 'Article'} · ${app.name}`);
     });
     // The draft is put in the editor once it is there; after that the editor is the draft.
     effect(() => {

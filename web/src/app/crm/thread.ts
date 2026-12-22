@@ -1,5 +1,6 @@
 import { Component, ElementRef, ViewEncapsulation, computed, effect, inject, input, output, resource, signal, viewChild } from '@angular/core';
-import { Api, Attendee, refusal } from '../base/api';
+import { Api, refusal } from '../base/api';
+import { Attendee, SalesApi } from '../sales-api';
 import { Mail, MailApi, Never, Who, size } from '../mail-api';
 import { NotSales, goneSaid } from './capture';
 import { t } from '../base/i18n';
@@ -276,7 +277,8 @@ export class Guests {
   readonly url = input<string | null>(null);
   readonly past = input(false);
   private readonly api = inject(Api);
-  private readonly asked = resource({ params: () => this.event(), loader: ({ params }) => this.api.attendees(params).catch(() => [] as Attendee[]) });
+  private readonly sales = inject(SalesApi);
+  private readonly asked = resource({ params: () => this.event(), loader: ({ params }) => this.sales.attendees(params).catch(() => [] as Attendee[]) });
   constructor() {
     // Who is asked changes after the event is made, and answers arrive from their calendars.
     const stop = this.api.onChange((object, id) => (object === '*' || (object === 'event' && (!id || id === this.event()))) && this.asked.reload());

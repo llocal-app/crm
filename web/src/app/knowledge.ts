@@ -59,7 +59,7 @@ export const standing = (a: Rec): 'draft' | 'published' | 'edited' => (!a['publi
             <div class="card-h"><h2>@if (g.name && !category()) {<button type="button" class="kn-cat" [attr.aria-label]="'Only ' + g.name" [title]="'Only ' + g.name" (click)="category.set(g.name)">{{ g.name }}</button>} @else {{{ g.name || 'No category' }}}</h2><span class="n">{{ plural(g.articles.length, 'article') }}</span></div>
             @for (a of g.articles; track a['id']) {
               <a class="kn-row" [routerLink]="['/o', 'article', a['id']]">
-                <app-i [m]="a['visibility'] === 'public' ? 'article' : 'internal'" [s]="18" [title]="a['visibility'] === 'public' ? 'In the help center' : 'Internal: only colleagues read it'" />
+                <app-i [m]="a['visibility'] === 'public' ? 'knowledge' : 'internal'" [s]="18" [title]="a['visibility'] === 'public' ? 'In the help center' : 'Internal: only colleagues read it'" />
                 <span class="kn-t"><b>{{ a['title'] }}</b>@if (a['visibility'] !== 'public') {<span class="meta">Internal</span>}</span>
                 @if (votes(a); as v) {<span class="kn-v" [title]="v.yes + ' of ' + v.of + ' readers found it helpful'"><app-share [p]="v.p" /><span class="meta">{{ v.yes }} of {{ v.of }} helpful</span></span>}
                 @switch (standing(a)) {

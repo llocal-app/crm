@@ -1,11 +1,11 @@
 import { Component, ViewEncapsulation, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { Api, Figures, Forecast, Rec, refusal } from './base/api';
+import { Api, Rec, refusal } from './base/api';
 import { daysTo, first, isoDay, monthName, pct, plural, when } from './base/format';
 import { t } from './base/i18n';
 import { Delta, Face, Glyph, Hidden, Late, StageMark } from './base/marks/marks';
 import { Pop } from './base/marks/pop';
-import { SalesApi } from './sales-api';
+import { Figures, Forecast, SalesApi } from './sales-api';
 import { Shell } from './base/shell/shell';
 import { Toasts } from './ui';
 import { State } from './base/marks/state';

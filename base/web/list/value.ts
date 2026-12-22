@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { Api, Field, Rec } from '../api';
 import { age, called, daysTo, num, stalled, until, when } from '../format';
 import { t } from '../i18n';
+import { app } from '../manifest';
 import { Age, Face, Glyph, Hidden, Late, Likely, Priority, StageMark, Status, Swatch } from '../marks/marks';
 
 /** A field that is a promise of a day: late once it is past while its record is still open. */
@@ -29,9 +30,9 @@ export const deadline = /^(close|due|expiration|end)_date$|_due_at$/;
       @case ('face') { <span class="who"><app-face [name]="named()" size="sm" [team]="f.lookup === 'team'" />@if (!bare()) {{{ named() }}}</span> }
       @case ('lookup') { <a class="lkv" [routerLink]="['/o', target(), v]">{{ named() }}</a> }
       @case ('stage') { <span class="stage"><app-stage [n]="api.dashes(v)" [label]="stageName()" /><span class="meta">{{ stageName() }}</span></span> }
-      @case ('leadpath') { <span class="stage"><app-stage [n]="api.leadDashes(v)" [label]="label()" /><span class="meta">{{ label() }}</span></span> }
+      @case ('path') { <span class="stage"><app-stage [n]="api.valueDashes(object(), v)" [label]="label()" /><span class="meta">{{ label() }}</span></span> }
       @case ('status') { <app-status [tone]="api.tone(v)">{{ stageName() }}</app-status> }
-      @case ('currency') { {{ api.money(v, object() === 'quote' || object() === 'quote_line_item') }} }
+      @case ('currency') { {{ api.money(v, facts()?.exact) }} }
       @case ('likely') { <app-likely [p]="v" /> }
       @case ('percent') { {{ v }}% }
       @case ('number') { {{ num(v) }} }
@@ -67,6 +68,7 @@ export class ValueOf {
   protected readonly num = num;
   protected readonly called = called;
 
+  protected readonly facts = computed(() => app.objects[this.object()]);
   protected readonly named = computed(() => called(this.rec()[this.field().name + '.name']));
   protected readonly target = computed(() => (this.rec()[this.field().name + '.object'] as string | undefined) ?? this.field().lookup!);
   protected readonly stageName = computed(() => this.api.stage(this.rec()[this.field().name])?.name ?? '');
@@ -93,7 +95,7 @@ export class ValueOf {
       return deadline.test(f.name) && daysTo(v) < 0 && !this.api.closed(this.object(), r) ? 'late' : 'date';
     }
     if (kind === 'picklist' && f.name === 'priority') return 'priority';
-    if (this.object() === 'lead' && f.name === 'status') return 'leadpath';
+    if (this.facts()?.path?.field === f.name) return 'path';
     if (kind === 'rich_text') return 'rich';
     if (kind === 'picklist' && this.color()) return 'pick';
     if (this.plain() && ['email', 'phone', 'url'].includes(kind)) return 'text';
