@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -24,6 +25,7 @@ type inRun struct {
 	starter int64
 	came    came
 	alone   bool
+	kept    bool
 	itself  bool
 	stopped []string
 }
@@ -79,17 +81,34 @@ func (e *Engine) automation() {
 	e.Repeat("trim_runs", e.TrimRuns, e.Tonight)
 }
 
-func (e *Engine) acting(ctx context.Context, r *flowRun) (*Viewer, error) {
-	if !r.f.spec.AsPerson {
-		return e.actor(ctx, e.db, r.f.spec, nil)
+// reading is a flow that does nothing yet: it reads as itself where it is kept to a place, and as the app elsewhere.
+func (e *Engine) reading(ctx context.Context, q Queryer, c *Catalog, r *flowRun) (x *exec, err error) {
+	x = &exec{e: e, C: c, r: r, V: FlowViewer(r.f.name)}
+	if r.f.kept() {
+		x.V, err = e.actor(ctx, q, r.f.spec, nil)
 	}
-	v, err := e.whoever(ctx, e.db, r.starter, r.came.By)
-	if err != nil && err != sql.ErrNoRows {
+	x.reads = x.V
+	return x, err
+}
+
+// acting is a flow at work. One kept to a place reads as itself still, whoever it acts as.
+func (e *Engine) acting(ctx context.Context, r *flowRun) (*exec, error) {
+	x, err := e.reading(ctx, e.db, e.Catalog(), r)
+	if err != nil {
 		return nil, err
-	} else if v == nil || err != nil || r.starter == 0 && r.came.By == "" {
-		return nil, Refusing(400, i18n.T("flow.nobody", "It acts as whoever set it off, and nobody here did."))
 	}
-	return e.actor(ctx, e.db, r.f.spec, v)
+	var starter *Viewer
+	if r.f.spec.AsPerson {
+		if starter, err = e.whoever(ctx, e.db, r.starter, r.came.By); err != nil && err != sql.ErrNoRows {
+			return nil, err
+		} else if starter == nil || err != nil || r.starter == 0 && r.came.By == "" {
+			return nil, Refusing(400, i18n.T("flow.nobody", "It acts as whoever set it off, and nobody here did."))
+		}
+	}
+	if x.V, err = e.actor(ctx, e.db, r.f.spec, starter); !r.f.kept() {
+		x.reads = x.V
+	}
+	return x, err
 }
 
 func FlowViewer(name string) *Viewer {
@@ -181,7 +200,9 @@ func (w *Work) setOff(f *flow, record int64, b begun) (int64, error) {
 	}
 	depth := 0
 	if in != nil {
-		depth, b.by = in.depth+1, NullID(in.starter)
+		if depth, b.by = in.depth+1, NullID(in.starter); in.kept {
+			b.who = nil
+		}
 	}
 	if held, err := w.wants(f, record, b); err != nil || !held {
 		return 0, err
@@ -225,7 +246,7 @@ func (w *Work) wants(f *flow, record int64, b begun) (bool, error) {
 	return d.meets(f.spec.Match)
 }
 
-// before is a flow about to start, reading as itself where it is kept to a place and as the app elsewhere.
+// before is a flow about to start.
 func (w *Work) before(f *flow, record int64, b begun) (*Doing, error) {
 	cause, err := json.Marshal(b.cause)
 	if err != nil {
@@ -234,28 +255,28 @@ func (w *Work) before(f *flow, record int64, b begun) (*Doing, error) {
 	r := newRun(f, record)
 	r.cause, r.changed = cause, json.RawMessage(cmp.Or(b.changed, "{}"))
 	r.starter, _ = b.by.(int64)
-	x := &exec{e: w.e, C: w.C, r: r, V: FlowViewer(f.name)}
-	if f.kept() {
-		if x.V, err = w.e.actor(w.Ctx, w.Tx, f.spec, nil); err != nil {
-			return nil, err
-		}
-	}
-	return &Doing{exec: x, Ctx: context.WithValue(w.Ctx, joined{}, w), W: w, Q: w.Tx, on: f.object, id: record, Row: b.values}, nil
+	x, err := w.e.reading(w.Ctx, w.Tx, w.C, r)
+	return &Doing{exec: x, Ctx: context.WithValue(w.Ctx, joined{}, w), W: w, Q: w.Tx, on: f.object, id: record, Row: x.shown(f.object, b.values)}, err
 }
 
 // when is the record as its write has it, for a formula that may ask what it was.
 func (d *Doing) when(b begun) formula.Record {
-	on := d.e.OnRow(d.Ctx, d.Q, d.C, b.who, d.on, b.values, b.old)
-	if who := d.who(); who != nil {
-		here := on.Value
-		on.Value = func(ref Ref) (any, error) {
-			if len(ref.Path) == 0 && (ref.Field == "id" || d.e.Access.Field(who, d.on.byName[ref.Field]) != "hidden") {
-				return here(ref)
-			}
-			return d.e.ValueAt(d.Ctx, d.Q, d.C, who, d.on, d.id, strings.Join(append(slices.Clone(ref.Path), ref.Field), "."))
+	return d.e.onRow(d.Ctx, d.Q, d.C, b.who, d.who(), d.on, d.shown(d.on, b.values), d.shown(d.on, b.old))
+}
+
+// shown is a row without what is hidden from whoever the flow reads as.
+func (x *exec) shown(o *Object, row map[string]any) map[string]any {
+	who := x.who()
+	if who == nil || row == nil {
+		return row
+	}
+	row = maps.Clone(row)
+	for _, f := range o.Fields {
+		if x.e.Access.Field(who, f) == "hidden" {
+			delete(row, f.Name)
 		}
 	}
-	return on
+	return row
 }
 
 func NullID(id int64) any {
@@ -388,6 +409,14 @@ func (e *Engine) runJob(ctx context.Context, j *Job) error {
 		j.Done = true
 		return e.fail(ctx, r, r.problems[0].Text, "")
 	}
+	if len(r.f.spec.Within) > 1 {
+		if on, err := e.vouched(ctx, e.db, r.f); err != nil {
+			return err
+		} else if !on {
+			j.Done = true
+			return e.letGo(ctx, r)
+		}
+	}
 	for until := time.Now().Add(Slice); ; {
 		if r.step >= len(r.f.steps) {
 			j.Done = true
@@ -395,7 +424,7 @@ func (e *Engine) runJob(ctx context.Context, j *Job) error {
 		}
 		if r.turn >= turnsMost || r.worked >= workMost {
 			j.Done = true
-			return e.holdBack(ctx, r)
+			return e.holdBack(ctx, r, i18n.T("flow.did.held", "Held back: a run takes {steps, number} steps or {minutes} minutes of work at most", "steps", turnsMost, "minutes", int(workMost/time.Minute)), "")
 		}
 		if time.Now().After(until) {
 			return nil
@@ -409,6 +438,9 @@ func (e *Engine) runJob(ctx context.Context, j *Job) error {
 		case errors.As(err, &wait):
 			j.Next = e.Now().Add(wait.After)
 			return nil
+		case errors.Is(err, errSpent):
+			j.Done = true
+			return e.holdBack(ctx, r, i18n.T("flow.did.spent", "Held back: it has made and sent {n, number} today, which is all a flow may. It goes on tomorrow", "n", dayMost), fmt.Sprint("flow_day:", r.f.id, ":", e.Now().In(e.Catalog().zone).Format(time.DateOnly)))
 		case errors.As(err, &refusal) && r.f.steps[r.step].each >= 0:
 			if r, err = e.passOver(ctx, r, refusal); err != nil {
 				return err
@@ -458,13 +490,25 @@ func (e *Engine) finish(ctx context.Context, r *flowRun) error {
 	})
 }
 
-func (e *Engine) holdBack(ctx context.Context, r *flowRun) error {
-	said := i18n.T("flow.did.held", "Held back: a run takes {steps, number} steps or {minutes} minutes of work at most", "steps", turnsMost, "minutes", int(workMost/time.Minute))
-	return e.Write(ctx, nil, func(w *Work) error {
-		line, _ := json.Marshal(Done{Step: r.step, At: w.Now, Did: said.String(), Said: &said})
-		return CmpErr(w.Exec(`UPDATE flow_run SET state = 'stopped', outcome = 'held', ended_at = ?, wake_at = NULL, steps_done = json_insert(steps_done, '$[#]', json(?)) WHERE id = ? AND state IN ('running', 'waiting')`, w.Now, string(line), r.id),
-			w.Exec(`UPDATE flow SET last_run_at = ? WHERE id = ?`, w.Now, r.f.id))
-	})
+func (e *Engine) holdBack(ctx context.Context, r *flowRun, said i18n.Msg, once string) error {
+	return e.Write(ctx, nil, func(w *Work) error { return w.halt(r, "held", said, once) })
+}
+
+// halt ends a run, saying why in its log, and where once is given to whoever looks after the flow.
+func (w *Work) halt(r *flowRun, outcome string, said i18n.Msg, once string) error {
+	line, _ := json.Marshal(Done{Step: r.step, At: w.Now, Did: said.String(), Said: &said})
+	err := CmpErr(w.Exec(`UPDATE flow_run SET state = 'stopped', outcome = ?, ended_at = ?, wake_at = NULL, steps_done = json_insert(steps_done, '$[#]', json(?)) WHERE id = ? AND state IN ('running', 'waiting')`, outcome, w.Now, string(line), r.id),
+		w.Exec(`UPDATE flow SET last_run_at = ? WHERE id = ?`, w.Now, r.f.id))
+	if err != nil || once == "" {
+		return err
+	}
+	people, err := w.lookAfter(r.f)
+	for _, p := range people {
+		if err == nil {
+			err = w.Tell(p, "flow", nil, r.f.name+": "+said.String(), once)
+		}
+	}
+	return err
 }
 
 func (e *Engine) passOver(ctx context.Context, r *flowRun, refusal *Error) (*flowRun, error) {
@@ -530,7 +574,8 @@ type exec struct {
 	e     *Engine
 	C     *Catalog
 	r     *flowRun
-	V     *Viewer
+	V     *Viewer // who it does things as
+	reads *Viewer
 	Dry   bool
 	ahead *ahead
 	Plain bool
@@ -538,10 +583,10 @@ type exec struct {
 }
 
 func (x *exec) who() *Viewer {
-	if x.V == nil || x.V.Admin {
+	if x.reads == nil || x.reads.Admin {
 		return nil
 	}
-	return x.V
+	return x.reads
 }
 
 type ahead struct {
@@ -565,9 +610,8 @@ func PlainWords(typed string) string {
 
 func (e *Engine) DoStep(ctx context.Context, r *flowRun) (outcome, error) {
 	began := time.Now()
-	x := &exec{e: e, C: e.Catalog(), r: r}
-	var err error
-	if x.V, err = e.acting(ctx, r); err != nil {
+	x, err := e.acting(ctx, r)
+	if err != nil {
 		return outcome{}, err
 	}
 	i := r.step
@@ -579,6 +623,9 @@ func (e *Engine) DoStep(ctx context.Context, r *flowRun) (outcome, error) {
 		}
 	}
 	in := &inRun{flow: r.f.id, run: r.id, depth: r.depth, starter: r.starter, came: r.came, alone: r.f.spec.Alone}
+	if r.f.kept() { // what it sets off has nobody to act as
+		in.kept, in.starter, in.came = true, 0, came{}
+	}
 	was := *r
 	if was.kept.Each != nil {
 		each := *was.kept.Each
@@ -766,7 +813,7 @@ func (x *exec) row(ctx context.Context, q Queryer, o *Object, id int64) (map[str
 	if row["_deleted_at"] != nil && !(binned && id == x.r.record) {
 		return nil, Refusing(400, i18n.T("flow.record_binned", "The {object} is in the Recycle Bin.", "object", strings.ToLower(o.Label)))
 	}
-	return row, nil
+	return x.shown(o, row), nil
 }
 
 func (x *exec) eval(s *facts, f *Formula) (any, error) {
@@ -828,7 +875,10 @@ func (e *Engine) heldNow(ctx context.Context, r *flowRun) (bool, error) {
 	if r.step >= len(r.f.steps) || r.f.steps[r.step].holds == nil || !slices.ContainsFunc(r.done, func(d Done) bool { return d.Step == r.step && d.Waiting != "" }) {
 		return false, nil
 	}
-	x := &exec{e: e, C: e.Catalog(), r: r}
+	x, err := e.reading(ctx, e.db, e.Catalog(), r)
+	if err != nil {
+		return false, err
+	}
 	held, there, err := x.evalOn(ctx, e.db, r.f.steps[r.step].holds)
 	return held || !there, err
 }
@@ -850,23 +900,26 @@ func newRun(f *flow, record int64) *flowRun {
 func (e *Engine) TryFlow(ctx context.Context, v *Viewer, spec FlowSpec, record int64) ([]Done, error) {
 	if len(spec.Within) == 0 && (v == nil || !v.Admin) {
 		return nil, Refusing(403, i18n.T("flow.admin_tries", "Only an Admin tries flows."))
-	} else if err := e.keepsFlows(ctx, e.db, v, spec.Within); err != nil {
+	} else if err := e.keepsFlows(ctx, e.db, v, spec.Within, false); err != nil {
 		return nil, err
 	}
 	c := e.Catalog()
 	if err := e.vouch(ctx, e.db, &spec); err != nil {
+		return nil, err
+	} else if err := e.letOut(ctx, e.db, v, spec.ID, &spec); err != nil {
 		return nil, err
 	}
 	f, problems := e.Compile(ctx, e.db, c, spec)
 	if len(problems) > 0 {
 		return nil, &Error{Status: 400, Fields: problems}
 	}
-	x := &exec{e: e, C: c, r: newRun(f, record), Dry: true}
-	x.r.starter = v.ID
-	var err error
-	if x.V, err = e.acting(ctx, x.r); err != nil {
+	r := newRun(f, record)
+	r.starter = v.ID
+	x, err := e.acting(ctx, r)
+	if err != nil {
 		return nil, err
 	}
+	x.Dry = true
 	row, err := x.row(ctx, e.db, f.object, record)
 	var refusal *Error
 	if errors.As(err, &refusal) {

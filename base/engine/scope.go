@@ -20,7 +20,34 @@ const (
 
 type Scope func(s *Select, rec string, act Act) string
 
-func (e *Engine) Scope(of string, scope Scope) { e.scoped[of] = scope }
+func (e *Engine) Scope(of string, scope Scope) {
+	e.scoped[of] = func(s *Select, rec string, act Act) string {
+		return s.ofBoth(func() string { return scope(s, rec, act) })
+	}
+}
+
+// ofBoth asks something of a viewer, or of both where one does only what two may.
+func (s *Select) ofBoth(ask func() string) (said string) {
+	v := s.v
+	if v == nil || v.Both == nil {
+		return ask()
+	}
+	defer func() { s.v = v }()
+	for _, s.v = range v.Both {
+		said = also(said, ask())
+	}
+	return said
+}
+
+func also(a, b string) string {
+	switch {
+	case b == "" || a == "0":
+		return a
+	case a == "":
+		return b
+	}
+	return "(" + a + " AND " + b + ")"
+}
 
 func (e *Engine) Many(may func(context.Context, *Viewer) error) { e.many = may }
 
@@ -42,6 +69,10 @@ func (s *Select) Lists(object, rec string) bool {
 func (s *Select) Narrow() { s.narrow = true }
 
 func (s *Select) Allows(o *Object, rec string, act Act) string {
+	return s.ofBoth(func() string { return s.allows(o, rec, act) })
+}
+
+func (s *Select) allows(o *Object, rec string, act Act) string {
 	if scope := s.e.scoped[o.Name]; scope != nil && !s.free {
 		if s.v == nil {
 			return "0"
@@ -51,14 +82,7 @@ func (s *Select) Allows(o *Object, rec string, act Act) string {
 	if act == ToDelete && o.Kind == "record" && !s.free && !s.e.Access.May(s.v, o, "delete") {
 		return "0"
 	}
-	t, p := s.reached(o, rec, act), s.private(o, rec)
-	switch {
-	case p == "" || t == "0":
-		return t
-	case t == "":
-		return p
-	}
-	return "(" + t + " AND " + p + ")"
+	return also(s.reached(o, rec, act), s.private(o, rec))
 }
 
 func (e *Engine) Might(v *Viewer, o *Object, act Act) bool {

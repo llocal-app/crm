@@ -218,7 +218,7 @@ func (e *Engine) FlowLog(ctx context.Context, v *Viewer, flow, place int64, outc
 		if _, err := e.flowKept(ctx, e.db, v, flow); err != nil {
 			return nil, err
 		}
-	} else if err := e.keepsFlows(ctx, e.db, v, slices.DeleteFunc([]int64{place}, func(id int64) bool { return id == 0 })); err != nil {
+	} else if err := e.keepsFlows(ctx, e.db, v, slices.DeleteFunc([]int64{place}, func(id int64) bool { return id == 0 }), false); err != nil {
 		return nil, err
 	}
 	if limit <= 0 || limit > 100 {

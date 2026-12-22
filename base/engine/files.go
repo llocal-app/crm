@@ -221,7 +221,9 @@ func (e *Engine) ofFile(v *Viewer) string {
 }
 
 func (s *Select) ofFile() string {
-	return fmt.Sprintf(`(f.item_id IS NULL OR (SELECT %s FROM item fi JOIN conversation fc ON fc.id = fi.conversation_id WHERE fi.id = f.item_id))`, s.audience("fc"))
+	return s.ofBoth(func() string {
+		return fmt.Sprintf(`(f.item_id IS NULL OR (SELECT %s FROM item fi JOIN conversation fc ON fc.id = fi.conversation_id WHERE fi.id = f.item_id))`, s.audience("fc"))
+	})
 }
 
 func (e *Engine) Files(ctx context.Context, v *Viewer, object string, id int64) ([]FileInfo, error) {

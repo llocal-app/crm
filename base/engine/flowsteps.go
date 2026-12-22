@@ -168,20 +168,34 @@ func (d *Doing) TellThem() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	message, err := d.Message()
-	if err != nil {
-		return "", err
-	}
 	named := make([]string, len(people))
 	for i, p := range people {
 		named[i] = d.User(p)
-		if !d.Dry {
-			if err := d.W.Tell(p, "flow", NullID(d.id), message, fmt.Sprintf("flow_run:%s:%d", d.once(), p)); err != nil {
-				return "", err
+		if err := d.readBy(p, func() error {
+			message, err := d.Message()
+			if err != nil || d.Dry {
+				return err
 			}
+			return CmpErr(d.W.counts(), d.W.Tell(p, "flow", NullID(d.id), message, fmt.Sprintf("flow_run:%s:%d", d.once(), p)))
+		}); err != nil {
+			return "", err
 		}
 	}
 	return Listed(named), nil
+}
+
+// readBy has a flow kept to a place say something to a person no further than they may read it too.
+func (d *Doing) readBy(person int64, say func() error) error {
+	if d.r.f.kept() && person != 0 {
+		them, err := d.e.People(d.Ctx, person)
+		if err != nil {
+			return err
+		}
+		was := d.reads
+		d.reads = together(was, them)
+		defer func() { d.reads = was }()
+	}
+	return say()
 }
 
 func (d *Doing) Whom() ([]int64, error) {
@@ -293,7 +307,7 @@ func (d *Doing) taking() (int64, error) {
 }
 
 func (d *Doing) fewest(members []int64) ([]int64, error) {
-	s := d.e.Select(d.C, nil, d.on, true)
+	s := d.e.Select(d.C, d.who(), d.on, d.who() == nil)
 	s.restrict(&Query{})
 	s.Where = append(s.Where, "r.owner_id IN ("+Ints(members)+")")
 	var closed []int64
@@ -556,6 +570,9 @@ func checkCall(k *Checking) {
 }
 
 func call(d *Doing) (did string, err error) {
+	if d.spent() {
+		return "", errSpent
+	}
 	path, err := d.Render(d.st.path)
 	if err != nil {
 		return "", err
@@ -587,7 +604,7 @@ func doCall(d *Doing) error {
 	if d.out.d.Did, d.out.d.Delivery = d.ahead.did, d.ahead.delivery; d.st.Answer {
 		d.r.kept.Answer = d.ahead.answer
 	}
-	return d.ahead.err
+	return CmpErr(d.W.counts(), d.ahead.err)
 }
 
 func (d *Doing) payload(row map[string]any) ([]byte, error) {
@@ -608,8 +625,10 @@ func (d *Doing) payload(row map[string]any) ([]byte, error) {
 	if cause.Event != "" {
 		sent["event"] = cause.Event
 	}
-	if len(d.r.changed) > 2 {
-		sent["changed"] = d.r.changed
+	if s := d.facts(); len(d.r.changed) > 2 {
+		if sent["changed"] = s.changed(); s.err != nil {
+			return nil, s.err
+		}
 	}
 	for _, add := range d.e.payloads {
 		if err := add(d, sent); err != nil {

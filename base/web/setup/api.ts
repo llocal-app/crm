@@ -64,7 +64,7 @@ export interface FlowSpec {
 }
 export interface FlowVersion extends FlowSpec { number: number; created_at: string; 'created_by.name': string | null; problems?: string[] }
 export interface Flow {
-  id: number; name: string; object?: string; within?: number[]; may_change: boolean; template: string | null; is_active: boolean; live_version: number | null; latest_version: number; trigger: string;
+  id: number; name: string; object?: string; within?: number[]; may_change: boolean; may_stop: boolean; template: string | null; is_active: boolean; live_version: number | null; latest_version: number; trigger: string;
   last_run_at: string | null; last_run_state: string | null; last_run_error: string | null; failed_last_day: number; waiting_runs: number; versions?: FlowVersion[];
 }
 export interface Done {

@@ -369,8 +369,7 @@ func (s *facts) changes() []any {
 	if s.sample {
 		return []any{s.also("change", group{"name": "field", "field": choice("field"), "from": choice("before"), "to": choice("after")})}
 	}
-	all, out := map[string][2]any{}, []any{}
-	s.fail(json.Unmarshal(s.run.changed, &all))
+	all, out := s.changed(), []any{}
 	for _, f := range s.f.object.Fields {
 		was, changed := all[f.Name]
 		if !changed {
@@ -409,15 +408,32 @@ func (c changedField) Get(name string) (any, bool) {
 	return nil, true
 }
 
+// changed is each field with what it was and is, as the flow may read them: a record is its name.
+func (s *facts) changed() map[string][2]any {
+	all := map[string][2]any{}
+	if s.fail(json.Unmarshal(s.run.changed, &all)); s.who == nil {
+		return all
+	}
+	for name, was := range all {
+		f := s.f.object.byName[name]
+		if f == nil || s.e.Access.Field(s.who, f) == "hidden" {
+			delete(all, name)
+		} else if s.e.scoped[f.Lookup] != nil {
+			for i, called := range was {
+				seen, _, err := s.e.idsOf(s.ctx, s.q, s.c, s.who, Query{Object: f.Lookup, Filters: []Filter{{"name", "=", called}}}, 1)
+				if s.fail(err); len(seen) == 0 {
+					was[i] = nil
+				}
+			}
+			all[name] = was
+		}
+	}
+	return all
+}
+
 func (s *facts) said(f *Field, v any) any {
 	if n, whole := v.(float64); whole && n == math.Trunc(n) {
 		v = int64(n)
-	}
-	if name, is := v.(string); is && f.Lookup != "" && s.who != nil && s.e.scoped[f.Lookup] != nil {
-		seen, _, err := s.e.idsOf(s.ctx, s.q, s.c, s.who, Query{Object: f.Lookup, Filters: []Filter{{"name", "=", name}}}, 1)
-		if s.fail(err); len(seen) == 0 {
-			return nil
-		}
 	}
 	if v == nil || f.Lookup != "" {
 		return v
@@ -676,7 +692,10 @@ func (x *exec) fill(s *facts, parts []MergePart) (string, error) {
 		said := ""
 		switch {
 		case p.Formula != nil && p.Field != nil:
-			said = x.C.Said(s.ctx, s.q, p.Field, s.row[p.Field.Name])
+			var err error
+			if said, err = x.e.SaidTo(s.ctx, s.q, x.C, s.who, p.Field, s.row[p.Field.Name]); err != nil {
+				return "", err
+			}
 		case p.Formula != nil:
 			v, err := x.eval(s, p.Formula)
 			if err != nil {

@@ -17,6 +17,7 @@ type notices struct {
 	own     map[string]bool
 	apart   []string
 	says    []func(ctx context.Context, v *Viewer, notices []Notice) error
+	listed  []string
 
 	gathering *Gathering
 }
@@ -26,6 +27,7 @@ var noticeWords = map[string]i18n.Msg{
 	"mentioned":  i18n.T("notice.mentioned", "You were mentioned"),
 	"followed":   i18n.T("notice.followed", "A record you follow changed"),
 	"approval":   i18n.T("notice.approval", "An approval waits for you"),
+	"ask":        i18n.T("notice.ask", "Someone asks an Admin"),
 	"flow":       i18n.T("notice.flow", "A flow tells you"),
 	"import":     i18n.T("notice.import", "An import finished"),
 	"failed_job": i18n.T("notice.failed_job", "Work in {app} failed"),

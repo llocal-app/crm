@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"math"
@@ -10,6 +11,30 @@ import (
 )
 
 var symbols = map[string]string{"USD": "$", "EUR": "€", "GBP": "£", "JPY": "¥", "CAD": "CA$", "AUD": "A$", "NZD": "NZ$", "INR": "₹", "CHF": "CHF "}
+
+// SaidTo are a value's words as someone may read it: a field hidden from them says nothing, nor does a record they can't see.
+func (e *Engine) SaidTo(ctx context.Context, q Queryer, c *Catalog, v *Viewer, f *Field, value any) (string, error) {
+	switch {
+	case v != nil && e.Access.Field(v, f) == "hidden":
+		return "", nil
+	case v == nil || value == nil || e.scoped[f.Lookup] == nil:
+		return c.Said(ctx, q, f, value), nil
+	}
+	of := []int64{Num(value)}
+	if f.Of != nil {
+		of = several(value)
+	}
+	names := []string{}
+	for _, id := range of {
+		name, err := e.ValueAt(ctx, q, c, v, cmp.Or(f.Target, f.Of), id, "name")
+		if err != nil {
+			return "", err
+		} else if name != nil {
+			names = append(names, Str(name))
+		}
+	}
+	return strings.Join(names, ", "), nil
+}
 
 func (c *Catalog) Said(ctx context.Context, q Queryer, f *Field, v any) string {
 	if v == nil || v == "" {
