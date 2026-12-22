@@ -19,6 +19,10 @@ import (
 func (a *App) As(do func(*engine.Viewer, *http.Request) (any, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		v, err := a.Viewer(r)
+		if v != nil && r.URL.Query().Get("rich_text") == "document" {
+			as := *v
+			as.Documents, v = true, &as
+		}
 		var out any
 		switch {
 		case err == nil && v == nil:

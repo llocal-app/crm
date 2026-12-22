@@ -627,7 +627,7 @@ func (e *Engine) ChangeType(ctx context.Context, v *Viewer, object, name string,
 			}
 		}
 		steps := []string{fmt.Sprintf(`ALTER TABLE %s ADD COLUMN %s %s`, Ident(f.Object.Table), Ident(col), columnType[spec.Type])}
-		for _, t := range []string{"_section_field", "field_access", "stage_field", "pipeline_field", "field_history"} {
+		for _, t := range []string{"_section_field", "field_access", "stage_field", "pipeline_field", "field_history", "field_span"} {
 			steps = append(steps, fmt.Sprintf(`UPDATE %s SET field_id = %d WHERE field_id = %d`, t, id, f.ID))
 		}
 		if err := run(ctx, tx, append(steps, indexes(f.Object.Table, col, f.Indexed, unique)...)...); err != nil {

@@ -88,7 +88,7 @@ func ExportObject(c *Catalog, o *Object) (bundle.Object, []*Field) {
 	so := bundle.Object{Name: o.Name, Label: o.Label, Plural: o.Plural, Becomes: o.Name, Custom: o.Custom}
 	var fields []*Field
 	for _, f := range o.Fields {
-		if f.Column == "" || f.Object.Name == "record" || f.Type == "formula" || f.Rollup != nil && f.manual == nil || f.Target != nil && f.Target.Kind == "kit" && f.Type != "stage" ||
+		if f.Column == "" || f.Object.Name == "record" || f.Type == "formula" || f.Type == "rank" || f.Rollup != nil && f.manual == nil || f.Target != nil && f.Target.Kind == "kit" && f.Type != "stage" ||
 			slices.ContainsFunc(o.Fields, func(x *Field) bool { return x.manual == f }) {
 			continue
 		}
@@ -96,14 +96,19 @@ func ExportObject(c *Catalog, o *Object) (bundle.Object, []*Field) {
 		switch f.Type {
 		case "auto_number":
 			bf.Type = "text"
-		case "lookup":
+		case "lookup", "multi_lookup":
 			bf.Lookup = f.Lookup
-			if f.Target.Kind == "base" {
+			if cmp.Or(f.Target, f.Of).Kind == "base" {
 				bf.Lookup = "*"
 			}
 		}
 		for _, v := range f.Values {
-			bf.Values = append(bf.Values, v.Value)
+			if bf.Values = append(bf.Values, v.Value); v.Parent != "" {
+				if bf.Under == nil {
+					bf.Under = map[string]string{}
+				}
+				bf.Under[v.Value] = v.Parent
+			}
 		}
 		so.Fields, fields = append(so.Fields, bf), append(fields, f)
 	}
@@ -162,9 +167,14 @@ func (e *Engine) exportRecords(ctx context.Context, v *Viewer, c *Catalog, o *Ob
 	} else {
 		names = append(names, "created_at", "updated_at")
 	}
+	// In its own order, which a load keeps: a record made goes last.
+	by := "id"
+	if f := o.ranked(); f != nil {
+		by = f.Name
+	}
 	var n int64
 	for after := ""; ; {
-		page, err := e.List(ctx, written(v), Query{Object: o.Name, Fields: names, Sort: []string{"id"}, Limit: 200, After: after})
+		page, err := e.List(ctx, written(v), Query{Object: o.Name, Fields: names, Sort: []string{by}, Limit: 200, After: after})
 		if err != nil {
 			return n, err
 		}
@@ -183,6 +193,16 @@ func (e *Engine) exportRecords(ctx context.Context, v *Viewer, c *Catalog, o *Ob
 					l.Refs[f.Name] = kinds[Num(val)] + ":" + fmt.Sprint(val)
 				case f.Type == "lookup":
 					l.Refs[f.Name] = fmt.Sprint(val)
+				case f.Of != nil && f.Of.Name == "team":
+					var names []string
+					json.Unmarshal(r[f.Name+".name"].(json.RawMessage), &names)
+					l.Refs[f.Name] = strings.Join(names, ";")
+				case f.Of != nil:
+					var refs []string
+					for _, id := range val.([]int64) {
+						refs = append(refs, map[bool]string{true: kinds[id] + ":"}[f.Of.Kind == "base"]+fmt.Sprint(id))
+					}
+					l.Refs[f.Name] = strings.Join(refs, ";")
 				case f.As() == "currency":
 					l.Fields[f.Name] = json.Number(money(val, c.Company.Digits).(string))
 				case f.Type == "stage":
@@ -227,6 +247,9 @@ func (e *Engine) kinds(ctx context.Context, records []map[string]any, fields []*
 		for _, f := range fields {
 			if f.Type == "lookup" && f.Target.Kind == "base" && r[f.Name] != nil {
 				ids = append(ids, Num(r[f.Name]))
+			}
+			if list, ok := r[f.Name].([]int64); ok && f.Of.Kind == "base" {
+				ids = append(ids, list...)
 			}
 		}
 	}

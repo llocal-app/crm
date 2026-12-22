@@ -311,12 +311,9 @@ func (e *Engine) changes(ctx context.Context, c *Catalog, v *Viewer, o *Object, 
 		one := map[string]any{"id": id, "kind": "change", "event": event, "old_value": old, "new_value": now, "changed_at": at, "changed_by": by, "changed_by.name": byName, "through": through}
 		if f := c.FieldByID[field.Int64]; f != nil {
 			one["field"], one["label"] = f.Name, f.Label
-			if f.Type == "rich_text" {
-				for _, side := range []string{"old_value", "new_value"} {
-					if text, ok := one[side].(string); ok {
-						one[side] = plainly(text)
-					}
-				}
+			one["old_value"], one["new_value"] = f.asWords(old), f.asWords(now)
+			if f.Of != nil || e.traits[o.Name].History {
+				one["added"], one["removed"] = f.moves(old, now)
 			}
 			one["can_undo"] = through != nil && len(mine.Records) == 1 && f.Column != "" && !f.ReadOnly && e.Access.Field(v, f) == ""
 			for _, side := range []string{"old_value", "new_value"} {

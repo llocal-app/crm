@@ -22,6 +22,8 @@ func (c *Catalog) Said(ctx context.Context, q Queryer, f *Field, v any) string {
 		return grouped(fmt.Sprint(v))
 	case "percent":
 		return fmt.Sprint(v) + "%"
+	case "rich_text":
+		return plainly(Str(v))
 	case "checkbox":
 		if v == int64(0) || v == false {
 			return "No"
@@ -34,13 +36,16 @@ func (c *Catalog) Said(ctx context.Context, q Queryer, f *Field, v any) string {
 	case "picklist", "multi_picklist":
 		var out []string
 		for _, chosen := range strings.Split(Str(v), ";") {
-			label := chosen
+			label, first := chosen, ""
 			for _, pv := range f.Values {
 				if pv.Value == chosen {
 					label = pv.Label
 				}
+				if pv.Value == f.above(chosen) {
+					first = pv.Label + " / "
+				}
 			}
-			out = append(out, label)
+			out = append(out, first+label)
 		}
 		return strings.Join(out, ", ")
 	case "date":
@@ -51,15 +56,22 @@ func (c *Catalog) Said(ctx context.Context, q Queryer, f *Field, v any) string {
 		if t, err := time.Parse(Stamp, Str(v)); err == nil {
 			return t.In(c.zone).Format("Jan 2, 2006, 3:04 PM")
 		}
-	case "lookup":
+	case "lookup", "multi_lookup":
 		table := "record"
 		if o := c.ByName[f.Lookup]; o != nil && o.Kind == "kit" {
 			table = Ident(o.Table)
 		}
-		var name string
-		if q.QueryRowContext(ctx, `SELECT name FROM `+table+` WHERE id = ?`, v).Scan(&name) == nil {
-			return name
+		var names []string
+		for _, id := range strings.Split(fmt.Sprint(v), ";") {
+			name := id
+			q.QueryRowContext(ctx, `SELECT name FROM `+table+` WHERE id = ?`, id).Scan(&name)
+			names = append(names, name)
 		}
+		return strings.Join(names, ", ")
+	case "duration":
+		return c.Duration(Num(v))
+	case "decimal":
+		return grouped(string(f.decimal(v)))
 	}
 	return fmt.Sprint(v)
 }

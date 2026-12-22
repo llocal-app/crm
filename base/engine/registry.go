@@ -29,6 +29,7 @@ type registry struct {
 	talk         Talk
 	comings      []Coming
 	audiences    []Audience
+	keys         Keys
 	undone       []func(*Work, int64) error
 	signals      map[string]bool
 	setupParts   []string

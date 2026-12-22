@@ -24,30 +24,31 @@ func (p *Prose) UnmarshalJSON(raw []byte) error {
 	return json.Unmarshal(raw, (*string)(p))
 }
 
-type reading struct {
+// Reading is prose as an item keeps it: its plain words, and the document where that says more.
+type Reading struct {
 	rich.Node
-	text string
-	doc  any
+	Text string
+	Doc  any
 }
 
-func (w *Work) read(words Prose) (reading, error) {
+func (w *Work) Reads(words Prose) (Reading, error) {
 	text := strings.TrimSpace(string(words))
 	doc, err := rich.From(text)
 	if err != nil {
-		return reading{}, RefusingOn("body", i18n.T("talk.not_a_document", "These words can't be read: {why}.", "why", err.Error()))
+		return Reading{}, RefusingOn("body", i18n.T("talk.not_a_document", "These words can't be read: {why}.", "why", err.Error()))
 	}
 	if doc.Empty() {
-		return reading{Node: doc}, nil
+		return Reading{Node: doc}, nil
 	}
 	called, err := names(w.Ctx, w.Tx, doc)
 	if err != nil {
-		return reading{}, err
+		return Reading{}, err
 	}
-	s := reading{Node: doc, text: strings.TrimSpace(doc.Plain(called))}
+	s := Reading{Node: doc, Text: strings.TrimSpace(doc.Plain(called))}
 	if !doc.Simple() {
-		s.doc = document(doc)
-	} else if strings.Join(strings.Fields(s.text), " ") == strings.Join(strings.Fields(text), " ") {
-		s.text = text
+		s.Doc = document(doc)
+	} else if strings.Join(strings.Fields(s.Text), " ") == strings.Join(strings.Fields(text), " ") {
+		s.Text = text
 	}
 	return s, nil
 }
@@ -117,6 +118,13 @@ func (e *Engine) shownRich(ctx context.Context, q Queryer, v *Viewer, records []
 	return err
 }
 
+// RichFor is one stored text as its reader gets it: a document, or Markdown.
+func (e *Engine) RichFor(ctx context.Context, v *Viewer, stored string) (any, error) {
+	one := map[string]any{"text": stored}
+	err := e.shownRich(ctx, e.db, v, []map[string]any{one}, "text")
+	return one["text"], err
+}
+
 func parseRich(f *Field, raw any) (any, error) {
 	text, ok := raw.(string)
 	if !ok {
@@ -140,6 +148,20 @@ func unnamed(rich.Attrs) string { return "" }
 
 func plainly(text string) string { return rich.Stored(text).Plain(unnamed) }
 
+func (f *Field) asWords(v any) any {
+	if text, ok := v.(string); ok {
+		return f.words(text)
+	}
+	return v
+}
+
+func (f *Field) words(text string) string {
+	if f.Type == "rich_text" && text != "" {
+		return plainly(text)
+	}
+	return text
+}
+
 // sameRich compares what someone sends with what is stored, as they read it: an agent reads Markdown.
 func (w *Work) sameRich(sent, stored any) (bool, error) {
 	if sent == nil || stored == nil {
@@ -150,7 +172,7 @@ func (w *Work) sameRich(sent, stored any) (bool, error) {
 		return sent == document(doc), nil
 	}
 	called, err := names(w.Ctx, w.Tx, doc)
-	return sent == document(rich.FromMarkdown(doc.Markdown(called))), err
+	return sent == document(rich.FromLines(doc.Markdown(called))), err
 }
 
 func excerptOf(text string) string {
@@ -159,6 +181,20 @@ func excerptOf(text string) string {
 		text = string([]rune(text)[:79]) + "…"
 	}
 	return text
+}
+
+// Takes gives an item what its words hold beside them: the document, the files put in it and whom it names.
+func (w *Work) Takes(item int64, body Reading, mentions, records []int64) error {
+	if body.Doc != nil {
+		if err := w.Exec(`UPDATE item SET doc = ? WHERE id = ?`, body.Doc, item); err != nil {
+			return err
+		}
+	}
+	if err := w.keptFiles(body.Node, records, item, w.Me()); err != nil {
+		return err
+	}
+	people, teams := body.Mentions()
+	return w.mention(item, append(mentions, people...), teams, records)
 }
 
 // keptFiles makes the files drafted for a document part of what holds it.

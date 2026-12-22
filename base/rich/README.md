@@ -4,7 +4,8 @@ A description, a comment or a long field is stored as one JSON document in Prose
 `type`, `attrs`, `content`, `text`, `marks`. `Read` checks every document that comes from outside: it
 refuses a node, a mark or a link it does not know, drops attributes that are not the node's own, and gives
 back what to store. A document is at most 1 MB and 50 parts deep. `From` takes what a person or an agent
-sends: a document, Markdown, or a web page's HTML. `Stored` reads a column, which may hold the HTML kept
+sends: a document, a web page's HTML, or Markdown, whose lines stay lines as in a note (`FromLines`);
+`FromMarkdown` runs them on, as in a file. `Stored` reads a column, which may hold the HTML kept
 before there were documents.
 
 | Node | Holds | Attributes | In Markdown |

@@ -48,6 +48,8 @@ type Company struct {
 	DayTo       int      `json:"day_to,omitempty"`
 	ZoneUnset   bool     `json:"zone_unset,omitempty"`
 	Own         any      `json:"-"`
+
+	workday, workdays int64
 }
 
 type Object struct {
@@ -121,6 +123,7 @@ type Field struct {
 	Object           *Object `json:"-"`
 	onlyFor          int64
 	Target           *Object `json:"-"`
+	Of               *Object `json:"-"`
 	parsed           *Formula
 	filter           *Formula
 	manual           *Field
@@ -150,6 +153,7 @@ type Value struct {
 	Default bool     `json:"is_default,omitempty"`
 	Active  bool     `json:"is_active"`
 	When    []string `json:"when,omitempty"`
+	Parent  string   `json:"parent,omitempty"`
 	id      int64
 }
 
@@ -279,13 +283,16 @@ func (e *Engine) Load(ctx context.Context) error {
 	rows, err := Table(ctx, db, `SELECT name, currency, currency_digits, time_zone, fiscal_year_month, language, languages, coalesce(week_start, 0) AS week_start,
 		(SELECT min(from_minute) FROM business_hours_interval WHERE business_hours_id = company.business_hours_id) AS day_from,
 		(SELECT max(to_minute) FROM business_hours_interval WHERE business_hours_id = company.business_hours_id) AS day_to,
+		(SELECT count(DISTINCT weekday) FROM business_hours_interval WHERE business_hours_id = company.business_hours_id) AS workdays,
+		(SELECT sum(to_minute - from_minute) * 60 / count(DISTINCT weekday) FROM business_hours_interval WHERE business_hours_id = company.business_hours_id) AS workday,
 		NOT EXISTS (SELECT 1 FROM setup_audit WHERE area = 'company') AS zone_unset FROM company`)
 	if err != nil {
 		return err
 	}
 	c.Company = Company{Name: Str(rows[0]["name"]), Currency: Str(rows[0]["currency"]), Digits: int(Num(rows[0]["currency_digits"])), Zone: Str(rows[0]["time_zone"]),
 		FiscalMonth: int(Num(rows[0]["fiscal_year_month"])), Language: Str(rows[0]["language"]), WeekStart: int(Num(rows[0]["week_start"])),
-		DayFrom: int(Num(rows[0]["day_from"])), DayTo: int(Num(rows[0]["day_to"])), ZoneUnset: Num(rows[0]["zone_unset"]) == 1}
+		DayFrom: int(Num(rows[0]["day_from"])), DayTo: int(Num(rows[0]["day_to"])), ZoneUnset: Num(rows[0]["zone_unset"]) == 1,
+		workday: Num(rows[0]["workday"]), workdays: Num(rows[0]["workdays"])}
 	if err := json.Unmarshal([]byte(Str(rows[0]["languages"])), &c.Company.Languages); err != nil {
 		return err
 	}
@@ -340,6 +347,8 @@ func (e *Engine) Load(ctx context.Context) error {
 		f.Unit = e.units[f.Object.Name+"."+f.Name]
 		if f.Type == "stage" {
 			f.Target = c.stage
+		} else if f.Type == "multi_lookup" {
+			f.Of, f.Target = f.Target, nil
 		}
 		if fn := Str(r["rollup_fn"]); fn != "" {
 			f.Rollup = &Rollup{Fn: fn, Object: c.ByID[Num(r["rollup_object_id"])].Name, Filter: Str(r["rollup_filter"])}
@@ -397,13 +406,13 @@ func (e *Engine) Load(ctx context.Context) error {
 	}
 
 	if rows, err = Table(ctx, db, `SELECT v.*, (SELECT group_concat(c.value, ';') FROM _picklist_dependency d JOIN _picklist_value c ON c.id = d.controlling_value_id
-		WHERE d.value_id = v.id) AS shown FROM _picklist_value v ORDER BY v.field_id, v.position, v.id`); err != nil {
+		WHERE d.value_id = v.id) AS shown, (SELECT p.value FROM _picklist_value p WHERE p.id = v.parent_id) AS parent FROM _picklist_value v ORDER BY v.field_id, v.position, v.id`); err != nil {
 		return err
 	}
 	for _, r := range rows {
 		f := c.FieldByID[Num(r["field_id"])]
 		v := Value{Value: Str(r["value"]), Label: Str(r["label"]), Color: Str(r["color"]), Meaning: Str(r["meaning"]),
-			Default: Num(r["is_default"]) == 1, Active: Num(r["is_active"]) == 1, id: Num(r["id"])}
+			Default: Num(r["is_default"]) == 1, Active: Num(r["is_active"]) == 1, Parent: Str(r["parent"]), id: Num(r["id"])}
 		if shown := Str(r["shown"]); shown != "" {
 			v.When = strings.Split(shown, ";")
 		}
@@ -436,25 +445,15 @@ func (e *Engine) Load(ctx context.Context) error {
 	for _, r := range rows {
 		o := c.ByID[Num(r["object_id"])]
 		v := &View{ID: Num(r["id"]), Name: Str(r["name"]), Scope: Str(r["scope"]), Layout: Str(r["layout"]), Standard: Num(r["is_standard"]) == 1,
-			user: Num(r["user_id"]), Mine: r["user_id"] != nil, Filters: []Filter{}, Columns: []string{}, Sort: []string{}}
-		var filters []struct {
-			Field json.RawMessage `json:"field"`
-			Op    string          `json:"op"`
-			Value any             `json:"value"`
-		}
+			user: Num(r["user_id"]), Mine: r["user_id"] != nil, Columns: []string{}, Sort: []string{}}
 		var columns []json.RawMessage
 		var sorts []struct {
 			Field json.RawMessage `json:"field"`
 			Desc  bool            `json:"desc"`
 		}
-		if err := cmp.Or(json.Unmarshal([]byte(Str(r["filters"])), &filters), json.Unmarshal([]byte(Str(r["columns"])), &columns),
-			json.Unmarshal([]byte(Str(r["sort"])), &sorts)); err != nil {
+		v.Filters, err = c.loaded([]byte(Str(r["filters"])))
+		if err := cmp.Or(err, json.Unmarshal([]byte(Str(r["columns"])), &columns), json.Unmarshal([]byte(Str(r["sort"])), &sorts)); err != nil {
 			return fmt.Errorf("list view %d: %w", v.ID, err)
-		}
-		for _, f := range filters {
-			if p := c.pathOf(f.Field); p != "" {
-				v.Filters = append(v.Filters, Filter{p, f.Op, f.Value})
-			}
 		}
 		for _, col := range columns {
 			if p := c.pathOf(col); p != "" {
@@ -574,7 +573,7 @@ func (e *Engine) Load(ctx context.Context) error {
 	for _, o := range c.Objects {
 		tables[o.Table] = o.Stored() || tables[o.Table]
 	}
-	err = Each(ctx, db, `SELECT m.name, f."from", f."table" FROM sqlite_schema m JOIN pragma_foreign_key_list(m.name) f WHERE m.type = 'table'`, nil, func(rows *sql.Rows) error {
+	err = Each(ctx, db, `SELECT m.name, f."from", f."table" FROM sqlite_schema m JOIN pragma_foreign_key_list(m.name) f WHERE m.type = 'table' AND m.name NOT IN ('field_link', 'field_span')`, nil, func(rows *sql.Rows) error {
 		var p pointer
 		if err := rows.Scan(&p.table, &p.column, &p.parent); err != nil {
 			return err
@@ -602,7 +601,10 @@ func (e *Engine) Load(ctx context.Context) error {
 func (c *Catalog) pathOf(raw json.RawMessage) string {
 	var ids []int64
 	var one int64
-	if json.Unmarshal(raw, &one) == nil {
+	var relation string
+	if json.Unmarshal(raw, &relation) == nil {
+		return relation
+	} else if json.Unmarshal(raw, &one) == nil {
 		ids = []int64{one}
 	} else if json.Unmarshal(raw, &ids) != nil {
 		return ""
@@ -656,11 +658,10 @@ func (e *Engine) For(v *Viewer) *Catalog {
 		}
 		// A view that filters, sorts or groups by a hidden field would give it away.
 		sees := func(path string) bool {
-			_, _, err := e.Select(c, v, o, false).path(strings.TrimPrefix(path, "-"))
-			return err == nil
+			return e.Select(c, v, o, false).sees(Filter{Field: strings.TrimPrefix(path, "-")})
 		}
 		for _, view := range o.Views {
-			if view.user != 0 && (v == nil || view.user != v.ID) || slices.ContainsFunc(view.Filters, func(f Filter) bool { return !sees(f.Field) }) ||
+			if view.user != 0 && (v == nil || view.user != v.ID) || slices.ContainsFunc(view.Filters, func(f Filter) bool { return !e.Select(c, v, o, false).sees(f) }) ||
 				slices.ContainsFunc(view.Sort, func(p string) bool { return !sees(p) }) || view.Board != "" && !sees(view.Board) {
 				continue
 			}

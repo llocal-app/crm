@@ -192,14 +192,11 @@ func (e *Engine) gapsSQL(c *base.Catalog, v *base.Viewer, q base.Query, fields [
 	o := c.ByName[q.Object]
 	q.Change, q.ID = true, one
 	if one == 0 {
-		arms := [][]base.Filter{}
+		blank := []base.Filter{}
 		for _, f := range fields {
-			arms = append(arms, []base.Filter{{Field: f.Name, Op: "blank", Value: nil}})
+			blank = append(blank, base.Filter{Field: f.Name, Op: "blank"})
 		}
-		if len(arms) == 0 {
-			arms = append(arms, []base.Filter{{Field: "id", Op: "blank", Value: nil}})
-		}
-		q.Filters = append(q.Filters, base.Filter{Op: "any", Value: arms})
+		q.Filters = append(q.Filters, base.Filter{Op: "or", Value: blank})
 	}
 	s, err := e.Prepare(c, v, &q)
 	if err != nil {
@@ -450,7 +447,7 @@ func (w *work) fill(o *base.Object, id int64, old map[string]any, found map[stri
 	lines = append(lines, "", i18n.T("enrich.note_sources", "Sources:").In(lang))
 	lines = append(lines, sources...)
 	lines = append(lines, "", i18n.T("enrich.note_run", "See the run: {url}", "url", w.e.Address(fmt.Sprint("/company-data/", out.Run))).In(lang))
-	note, err := w.logActivity(Activity{Kind: "note", Records: []int64{id}, Subject: i18n.T("enrich.note_subject", "Company data").In(lang), Body: strings.Join(lines, "\n")}, nil)
+	note, err := w.logActivity(Activity{Kind: "note", Records: []int64{id}, Subject: i18n.T("enrich.note_subject", "Company data").In(lang), Body: base.Prose(strings.Join(lines, "\n"))})
 	out.Note = note.Item
 	return err
 }

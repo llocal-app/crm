@@ -52,8 +52,16 @@ func (e *Engine) OpenFile(f *FileInfo) (io.ReadCloser, error) { return e.Data.Op
 
 func (e *Engine) stored(sha string) string { return path.Join(e.App, sha[:2], sha) }
 
-// AddFile puts a file on a record. A draft is in something being written, which makes it the record's when it is saved.
-func (e *Engine) AddFile(ctx context.Context, v *Viewer, object string, id int64, name string, draft bool, body io.Reader) (*FileInfo, error) {
+func (e *Engine) AddFile(ctx context.Context, v *Viewer, object string, id int64, name string, body io.Reader) (*FileInfo, error) {
+	return e.addFile(ctx, v, object, id, name, body, false)
+}
+
+// DraftFile adds a file to something being written: only whoever adds it sees it until that is saved.
+func (e *Engine) DraftFile(ctx context.Context, v *Viewer, object string, id int64, name string, body io.Reader) (*FileInfo, error) {
+	return e.addFile(ctx, v, object, id, name, body, true)
+}
+
+func (e *Engine) addFile(ctx context.Context, v *Viewer, object string, id int64, name string, body io.Reader, draft bool) (*FileInfo, error) {
 	if _, err := e.Get(ctx, v, object, id, []string{"id"}); err != nil {
 		return nil, err
 	}

@@ -89,6 +89,30 @@ func TestMarkdownAsPeopleWriteIt(t *testing.T) {
 	}
 }
 
+func TestWhatIsSent(t *testing.T) {
+	t.Parallel()
+	for text, want := range map[string]string{
+		"Called Dana\nshe agrees\\\nto **all**\n- one\n  two\n\n```\na\nb\n```": "Called Dana\\\nshe agrees\\\nto **all**\n\n- one\\\n  two\n\n```\na\nb\n```",
+		`<p>a</p>`: "a",
+		`{"content":[{"type":"heading","attrs":{"level":2},"content":[{"type":"text","text":"b"}]}],"type":"doc"}`: "## b",
+		`{"a": 1}`: `{"a": 1}`,
+	} {
+		doc, err := From(text)
+		if err != nil {
+			t.Error(err)
+		}
+		same(t, text, doc.Markdown(called), want)
+		if again, _ := From(want); again.Markdown(called) != want {
+			t.Errorf("%q read again is %q", want, again.Markdown(called))
+		}
+	}
+	for text, want := range map[string]bool{"a\n\nb\nhttps://a.b/c": true, "a *b*": false, "- a": false, "[a](https://a.b)": false} {
+		if doc, _ := From(text); doc.Simple() != want {
+			t.Errorf("%q is simple: %v", text, !want)
+		}
+	}
+}
+
 func TestAPageOfHTML(t *testing.T) {
 	t.Parallel()
 	for text, want := range map[string]string{

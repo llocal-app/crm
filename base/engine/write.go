@@ -244,6 +244,11 @@ func (w *Work) defaults(ch *Change) error {
 				return err
 			}
 			ch.Values[f.Name] = numbered.ReplaceAllStringFunc(f.Format, func(zeros string) string { return fmt.Sprintf("%0*d", len(zeros)-2, n) })
+		case f.Type == "rank":
+			var err error
+			if ch.Values[f.Name], err = w.lastRank(f); err != nil {
+				return err
+			}
 		case f.Name == "owner_id" && f.Object.Name == "record" && ch.Values["owner_team_id"] == nil:
 			ch.Values[f.Name] = w.Me()
 		}
@@ -379,12 +384,14 @@ func (w *Work) settle(ch *Change) error {
 		if v == nil {
 			continue
 		}
-		if id, _ := v.(int64); f.Target != nil {
-			if ok, err := w.points(o, f, id); err != nil {
-				return err
-			} else if !ok {
-				unread = true
-				problems = append(problems, Wrong(f.Name, i18n.T("field.no_target", "{field}: there's no such {object}, or it isn't yours to see.", "field", f.Label, "object", strings.ToLower(f.Target.Label))))
+		if to := cmp.Or(f.Target, f.Of); to != nil {
+			for _, id := range f.newly(ch.Old[f.Name], v) {
+				if ok, err := w.points(o, f, id); err != nil {
+					return err
+				} else if !ok {
+					unread = true
+					problems = append(problems, Wrong(f.Name, i18n.T("field.no_target", "{field}: there's no such {object}, or it isn't yours to see.", "field", f.Label, "object", strings.ToLower(to.Label))))
+				}
 			}
 		}
 		if f.Unique {
@@ -499,21 +506,13 @@ func (w *Work) settle(ch *Change) error {
 	if err := w.sameAfter(ch, name); err != nil {
 		return err
 	}
-	for _, f := range changed {
-		filling := w.Filling == ch.ID
-		if !f.Tracked && !filling || ch.New {
-			continue
-		}
-		before, after := kept(ch.Old[f.Name]), kept(ch.Values[f.Name])
-		if (f.Type == "long_text" || f.Type == "rich_text") && !filling {
-			before, after = nil, nil
-		}
-		if err := w.Exec(`INSERT INTO field_history (record_id, field_id, old_value, new_value, changed_at, changed_by, through) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			ch.ID, f.ID, before, after, w.Now, w.Me(), w.Through()); err != nil {
-			return err
-		}
+	if err := w.remember(ch, changed); err != nil {
+		return err
 	}
 	if err := w.index(o, ch.ID, name, ch.Values); err != nil {
+		return err
+	}
+	if err := w.words(o, ch.ID, changed, ch.Values); err != nil {
 		return err
 	}
 	if err := w.told(ch, changed); err != nil {
@@ -555,7 +554,7 @@ func (w *Work) points(o *Object, f *Field, id int64) (bool, error) {
 		st := w.C.StageByID[id]
 		return st != nil && st.Pipeline.Object == o.Name, nil
 	}
-	s := w.e.Select(w.C, w.V, f.Target, false)
+	s := w.e.Select(w.C, w.V, cmp.Or(f.Target, f.Of), false)
 	s.restrict(&Query{})
 	s.Where = append(s.Where, fmt.Sprintf("r.id = %d", id))
 	query, args := s.SQL("1", "")
@@ -648,7 +647,7 @@ func (e *Engine) RollupSQL(c *Catalog, r *Field, parent int64) (string, []any, e
 			for _, p := range ref.Path {
 				n = s.follow(n, n.o.byName[p])
 			}
-			return s.column(n, n.o.byName[ref.Field])
+			return n.o.byName[ref.Field].plain(s.column(n, n.o.byName[ref.Field]))
 		})
 		if err != nil {
 			return "", nil, err
@@ -690,6 +689,28 @@ func mended(err error, o *Object) error {
 type PointingField struct {
 	Field   *Field
 	objects []int64
+}
+
+func (c *Catalog) keyed(f *Field) bool {
+	return slices.ContainsFunc(c.pointers, func(p pointer) bool { return p.table == f.Object.Table && p.column == f.Column })
+}
+
+// A lookup made here is no foreign key: what points at a record is emptied as the key would have done.
+func (c *Catalog) Forget(ctx context.Context, q Queryer, o *Object, id int64) error {
+	for _, p := range c.Pointing(o) {
+		if c.keyed(p.Field) {
+			continue
+		}
+		if _, err := q.ExecContext(ctx, fmt.Sprintf(`UPDATE %s SET %s = NULL WHERE %[2]s = ?`, Ident(p.Field.Object.Table), Ident(p.Field.Column)), id); err != nil {
+			return err
+		}
+	}
+	for _, f := range c.holding(o) {
+		if err := swap(ctx, q, f, id, nil, ""); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (c *Catalog) Pointing(o *Object) []PointingField {
@@ -864,8 +885,13 @@ func (w *Work) repoint(o *Object, keep, lose int64, refs bool) error {
 		}
 	}
 	for _, p := range w.C.Pointing(o) {
-		if p.Field.Custom {
+		if !w.C.keyed(p.Field) {
 			moves = append(moves, pointer{p.Field.Object.Table, p.Field.Column, ""})
+		}
+	}
+	for _, f := range w.C.holding(o) {
+		if err := swap(w.Ctx, w.Tx, f, lose, keep, ""); err != nil {
+			return err
 		}
 	}
 	for _, p := range moves {
@@ -928,6 +954,8 @@ type Past struct {
 	Label  string `json:"label,omitempty"`
 	Old    any    `json:"old_value"`
 	New    any    `json:"new_value"`
+	Added  []any  `json:"added,omitempty"`
+	Gone   []any  `json:"removed,omitempty"`
 	At     string `json:"changed_at"`
 	By     any    `json:"changed_by"`
 	ByName any    `json:"changed_by.name"`
@@ -952,6 +980,10 @@ func (e *Engine) History(ctx context.Context, v *Viewer, object string, id int64
 				return nil
 			}
 			p.Field, p.Label = f.Name, f.Label
+			p.Old, p.New = f.asWords(p.Old), f.asWords(p.New)
+			if f.Of != nil || e.traits[object].History {
+				p.Added, p.Gone = f.moves(p.Old, p.New)
+			}
 		}
 		if (p.Event == "merged" || p.Event == "split") && e.Called(v, c.ByName[object], "x") == "" {
 			for _, at := range []*any{&p.Old, &p.New} {

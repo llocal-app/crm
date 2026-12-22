@@ -585,7 +585,7 @@ func TestSeed(t *testing.T) {
 		}
 		replied := in.Add(answered)
 		pick(rng, answers...) // kept, so the rest of the company is what it always was
-		submit(replied, engine.Submission{Kind: "reply", Body: problem[2]})
+		submit(replied, engine.Submission{Kind: "reply", Body: base.Prose(problem[2])})
 		solved := replied.Add(fixed)
 		// The last days' cases stand together in Recently solved: no two of them end on the same words.
 		closing := closings[(i*7)%len(closings)]
@@ -593,7 +593,7 @@ func TestSeed(t *testing.T) {
 			closing = closings[lately%len(closings)]
 			lately++
 		}
-		submit(solved, engine.Submission{Kind: "reply", Body: closing, Status: "solved"})
+		submit(solved, engine.Submission{Kind: "reply", Body: base.Prose(closing), Status: "solved"})
 		if rated := (i * 31) % 10; who != 0 && (rated < 4 || rated > 6) {
 			links, err := e.CustomerLinks(ctx, as(agent), id)
 			if err != nil {

@@ -13,7 +13,7 @@ func TestAnAppsMail(t *testing.T) {
 	e, ctx := newApp(t)(harbor, func(e *Engine) {
 		e.ByMail("mentioned")
 		e.Answers(func(w *Work, a Reply) (int64, error) {
-			return w.Note(Note{Records: []int64{a.Record}, Body: a.Text}, Manner{Kind: "note"}, nil)
+			return w.Note(Note{Records: []int64{a.Record}, Body: a.Text, Audience: a.Audience}, Manner{Kind: "note"})
 		})
 	}), context.Background()
 	must := func(err error) {
@@ -41,7 +41,7 @@ func TestAnAppsMail(t *testing.T) {
 	must(err)
 	mention := func(who int64, words string) {
 		t.Helper()
-		_, err := e.WriteNote(ctx, ada, Note{Records: []int64{boat}, Body: words, Mentions: []int64{who}})
+		_, err := e.WriteNote(ctx, ada, Note{Records: []int64{boat}, Body: Prose(words), Mentions: []int64{who}})
 		must(err)
 		tick()
 	}

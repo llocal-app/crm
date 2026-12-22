@@ -79,6 +79,27 @@ func seed(t testing.TB, e *Engine) {
 	}
 }
 
+func remembered(t testing.TB, e *Engine) {
+	t.Helper()
+	for _, f := range []base.FieldSpec{{Label: "Under", Type: "lookup", Lookup: "thing_1__c"}, {Label: "State", Type: "picklist", Values: []base.Value{{Value: "Open"}, {Value: "Shut"}}},
+		{Label: "Crew", Type: "multi_lookup", Lookup: "user"}, {Label: "Place", Type: "rank"}, {Label: "Notes", Type: "long_text", Searchable: true}} {
+		f.Object = "thing_1__c"
+		must(e.MakeField(ctx, ana, f))(t)
+	}
+	o := e.Catalog().ByName["thing_1__c"]
+	state, notes := o.Field("state__c").ID, o.Field("notes__c").ID
+	for _, statement := range []string{
+		`UPDATE thing_1__c SET under__c = iif(id % 10 > 0, id - id % 10, NULL), state__c = iif(id % 5 > 0, 'Shut', 'Open'), crew__c = (1 + id % 25) || ';' || (26 + id % 25)`,
+		fmt.Sprintf(`INSERT INTO field_history (record_id, field_id, old_value, new_value, changed_at) SELECT id, %d, 'Open', 'Shut', printf('2026-01-%%02dT09:00:00Z', 1 + id %% 28) FROM thing_1__c`, state),
+		fmt.Sprintf(`INSERT INTO field_span (record_id, field_id, value, was, from_at) SELECT id, %d, 'Shut', 'Open', printf('2026-01-%%02dT09:00:00Z', 1 + id %% 28) FROM thing_1__c`, state),
+		fmt.Sprintf(`INSERT INTO text_stem (rowid, text) SELECT id * 1048576 + %d, iif(id %% 50, 'left', 'mending') FROM thing_1__c`, notes),
+	} {
+		if _, err := e.DB().Exec(statement); err != nil {
+			t.Fatalf("%v: %.200s", err, statement)
+		}
+	}
+}
+
 func (e *Engine) plan(t testing.TB, query string, args []any) string {
 	t.Helper()
 	var steps []string
@@ -116,7 +137,10 @@ func TestPlansAndSpeedOnALargeFile(t *testing.T) {
 	}
 	e := start(t)
 	began := time.Now()
+	remembering := base.Trait{History: true, Spans: []string{"state__c"}, Near: []string{"account__c"}, Words: true}
+	e.Trait("thing_1__c", remembering)
 	seed(t, e)
+	remembered(t, e)
 	var path string
 	e.DB().QueryRow(`SELECT file FROM pragma_database_list WHERE name = 'main'`).Scan(&path)
 	e.DB().Exec(`PRAGMA wal_checkpoint(TRUNCATE)`)
@@ -125,6 +149,7 @@ func TestPlansAndSpeedOnALargeFile(t *testing.T) {
 	// A start: the catalog of 430 fields read, reconcile with nothing to do, statistics.
 	began = time.Now()
 	e = reopen(t, path)
+	e.Trait("thing_1__c", remembering)
 	first := time.Since(began)
 	const toStart, toReport, toWrite = 2 * time.Second, 2 * time.Second, 20 * time.Millisecond
 	again := within(toStart, func() { reopen(t, path) })
@@ -231,6 +256,12 @@ func TestPlansAndSpeedOnALargeFile(t *testing.T) {
 		{"a related list by a custom lookup", list(ana, base.Query{Object: "thing_1__c", Filters: []base.Filter{{Field: "account__c", Op: "=", Value: 1500}}}), "thing_1__c__account__c", false, page},
 		{"a board's column of cards", list(ana, base.Query{Object: "opportunity", Filters: []base.Filter{{Field: "stage_id", Op: "=", Value: 3}}, Limit: 10}), "opportunity_stage", false, page},
 		{"the bin", list(ana, base.Query{Object: "record", Bin: true}), "record_deleted", false, page},
+		{"a board's column in its own order", list(ana, base.Query{Object: "thing_1__c", Filters: []base.Filter{{Field: "account__c", Op: "=", Value: 1037}, {Field: "state__c", Op: "in", Value: []any{"Open"}}}}), "thing_1__c__account__c__place__c", false, page},
+		{"all that is under one", list(ana, base.Query{Object: "thing_1__c", Filters: []base.Filter{{Field: "under__c", Op: "under", Value: 210010}}}), "thing_1__c__under__c", false, page},
+		{"one of several people", list(ana, base.Query{Object: "thing_1__c", Filters: []base.Filter{{Field: "crew__c", Op: "includes", Value: "me"}}}), "field_link USING PRIMARY KEY (field_id=? AND target=?)", false, page},
+		{"what a field was", list(ana, base.Query{Object: "thing_1__c", Filters: []base.Filter{{Field: "state__c", Op: "was", Value: map[string]any{"is": "Shut", "before": "2026-01-02"}}}}), "field_span_held (field_id=? AND value=? AND from_at<?)", false, page},
+		{"what changed on a day", list(ana, base.Query{Object: "thing_1__c", Filters: []base.Filter{{Field: "state__c", Op: "changed", Value: map[string]any{"on": "2026-01-03"}}}}), "field_history_field (field_id=? AND changed_at>? AND changed_at<?)", false, page},
+		{"a word in a field or said", list(ana, base.Query{Object: "thing_1__c", Filters: []base.Filter{{Op: "matches", Value: "mended"}}}), "text_stem VIRTUAL TABLE, SEARCH i USING INTEGER PRIMARY KEY, SEARCH c USING INTEGER PRIMARY KEY", false, page},
 		{"a count of all", totals(ana, base.Query{Object: "account"}, nil, ""), "record_created", false, read},
 		{"a count of mine", totals(ana, base.Query{Object: "account", Scope: "mine"}, nil, ""), "record_owner", false, page},
 

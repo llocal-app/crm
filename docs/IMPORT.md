@@ -75,8 +75,12 @@ setup/flow.ndjson        how the CRM is set up, a table a file (version 2)
   and fields, which the CRM offers to make. `not_read`, from a pull, says why an object it moves
   could not be read (the key lacks its scope): the map names it, with none to bring.
 - **Field types**: `text`, `long_text`, `number`, `currency`, `percent`, `date`, `datetime`,
-  `checkbox`, `picklist`, `multi_picklist`, `email`, `phone`, `url`, `lookup`, `stage`.
+  `checkbox`, `picklist`, `multi_picklist`, `email`, `phone`, `url`, `lookup`, `stage`,
+  `multi_lookup`, `duration` (seconds, or `1d 4h`), `decimal`.
   A `lookup` names the object it points at, or `"*"` when its value names it (`Account:001...`).
+  A `multi_lookup` is the same with several ids joined by `;`, and its object may be `user` or
+  `team` (a team by its name). A `picklist` chosen in two steps has `under`: each second
+  choice, written `first/second`, and its first.
 - **`pipelines`** give each stage's category (`open`, `won`, `lost`), so stages are matched by
   name and the open pipeline is compared stage by stage.
 - **`automations`** (flows, rules, approvals, reports, dashboards, templates) do not move. They

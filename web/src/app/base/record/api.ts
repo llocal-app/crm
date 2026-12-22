@@ -36,11 +36,12 @@ export class RecordApi {
   log(object: string, id: number, activity: Rec) { return firstValueFrom(this.http.post<{ id: number; task_id?: number }>(`/api/records/${object}/${id}/activities`, activity)); }
   react(id: number, emoji: string, on: boolean) { return firstValueFrom(on ? this.http.post(`/api/activities/${id}/reactions`, { emoji }) : this.http.delete(`/api/activities/${id}/reactions/${encodeURIComponent(emoji)}`)); }
   audiences(object: string, id: number) { return firstValueFrom(this.http.get<Audience[]>(`/api/records/${object}/${id}/audiences`)); }
-  readers(object: string, id: number, audience = '') { return firstValueFrom(this.http.get<Reader[]>(`/api/records/${object}/${id}/readers`, { params: audience ? { audience } : {} })); }
+  readers(object: string, id: number) { return this.toName(object, id).then(all => all.filter(r => !r.team)); }
+  private toName(object: string, id: number, audience = '') { return firstValueFrom(this.http.get<Reader[]>(`/api/records/${object}/${id}/readers`, { params: audience ? { audience } : {} })); }
   around(object: string, id: number, audience = ''): Around {
     return {
       put: async file => { const got = await this.addFile(object, id, file, true); return { file: got.id, name: got.name, shown: /^(image|video)\//.test(got.media_type) && got.is_inline }; },
-      people: async () => (await this.readers(object, id, audience)).filter(p => p.reads),
+      people: async () => (await this.toName(object, id, audience)).filter(p => p.reads),
     };
   }
   files(object: string, id: number) { return firstValueFrom(this.http.get<FileInfo[]>(`/api/records/${object}/${id}/files`)); }

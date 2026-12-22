@@ -222,7 +222,7 @@ type Clash struct {
 }
 
 var jobWords = map[string]string{"index": "Getting a field ready", "drop_field": "Removing a field for good", "drop_object": "Removing an object for good",
-	"purge_bin": "Emptying the Recycle Bin", "reindex": "Writing records into search again", "hand_on": "Handing records on", "trim_bell": "Trimming old notifications",
+	"purge_bin": "Emptying the Recycle Bin", "reindex": "Writing records into search again", "hand_on": "Handing records on", "even_rank": "Evening out the order of records", "trim_bell": "Trimming old notifications",
 	"sweep_files": "Sweeping away files no record names", "report_send": "Sending a report", "flow_run": "A flow’s run", "flow_clock": "A flow’s clock",
 	"trim_runs": "Trimming old flow runs and calls outside", "delivery": "Calling an address outside again", "same_sweep": "Checking for duplicates", "same_merge": "Merging sure duplicates",
 	"import_stage": "Reading an import", "import_load": "Loading an import", "import_undo": "Undoing an import", "import_owners": "Giving imported records to people who joined",
@@ -324,7 +324,7 @@ func (e *Engine) makeIndex(ctx context.Context, j *Job) error {
 	if f == nil || f.RemovedAt != "" {
 		return nil
 	}
-	for _, ddl := range indexes(f.Object.Table, f.Column, f.Type == "lookup" || f.Indexed, f.Unique) {
+	for _, ddl := range indexes(f.Object.Table, f.Column, f.indexed(), f.Unique) {
 		if _, err := e.db.ExecContext(ctx, ddl); err != nil && strings.Contains(err.Error(), "UNIQUE") {
 			j.Done, j.Stop = false, true
 			return fmt.Errorf("Two %s have the same %s, so it can't be made unique yet. Change one of them, then try again.", strings.ToLower(f.Object.Plural), f.Label)
@@ -345,8 +345,17 @@ func (e *Engine) dropField(ctx context.Context, j *Job) error {
 	}
 	until := time.Now().Add(Slice)
 	t, col := Ident(f.Object.Table), Ident(f.Column)
-	if done, err := e.Sliced(ctx, until, `DELETE FROM field_history WHERE id IN (SELECT id FROM field_history WHERE field_id = ? LIMIT 500)`, id); err != nil || !done {
-		return err
+	for _, past := range []string{"field_history", "field_span"} {
+		if done, err := e.Sliced(ctx, until, `DELETE FROM `+past+` WHERE id IN (SELECT id FROM `+past+` WHERE field_id = ? LIMIT 500)`, id); err != nil || !done {
+			return err
+		}
+	}
+	if f.Searchable {
+		for _, table := range []string{"text_stem", "text_start"} {
+			if done, err := e.Sliced(ctx, until, fmt.Sprintf(`DELETE FROM %s WHERE rowid IN (SELECT s.rowid FROM %s t JOIN %[1]s s ON s.rowid = t.id * %[3]d + %[4]d LIMIT 500)`, table, t, places, id)); err != nil || !done {
+				return err
+			}
+		}
 	}
 	if f.Column != "" {
 		empty := fmt.Sprintf(`UPDATE %s SET %s = NULL WHERE id IN (SELECT id FROM %[1]s WHERE %[2]s IS NOT NULL LIMIT 500)`, t, col)
@@ -371,7 +380,16 @@ func (e *Engine) dropField(ctx context.Context, j *Job) error {
 	defer tx.Rollback()
 	steps := []string{fmt.Sprintf(`UPDATE _list_view SET board_field_id = NULL, layout = 'table' WHERE board_field_id = %d`, id)}
 	if f.Column != "" {
-		steps = append(steps, "DROP INDEX IF EXISTS "+Ident(f.Object.Table+"__"+f.Column), "DROP INDEX IF EXISTS "+Ident(f.Object.Table+"__"+f.Column+"__u"))
+		steps = append(steps, unlinking(f.Object.Table, f.Column)...)
+		if err := Each(ctx, tx, `SELECT m.name FROM sqlite_schema m JOIN pragma_index_info(m.name) i WHERE m.type = 'index' AND m.tbl_name = ? AND i.name = ? AND m.sql IS NOT NULL`,
+			[]any{f.Object.Table, f.Column}, func(rows *sql.Rows) error {
+				var name string
+				err := rows.Scan(&name)
+				steps = append(steps, "DROP INDEX "+Ident(name))
+				return err
+			}); err != nil {
+			return err
+		}
 		if n < DropRows {
 			steps = append(steps, fmt.Sprintf(`ALTER TABLE %s DROP COLUMN %s`, t, col))
 		} else {
@@ -433,13 +451,15 @@ func (e *Engine) purgeBin(ctx context.Context, j *Job) error {
 		if err == sql.ErrNoRows {
 			j.Next = e.Quiet(c, e.Now())
 			_, err = e.db.ExecContext(ctx, `PRAGMA analysis_limit = 400; PRAGMA optimize; PRAGMA incremental_vacuum(2000);
-				INSERT INTO search (search, rank) VALUES ('merge', 500)`)
+				INSERT INTO search (search, rank) VALUES ('merge', 500);
+				INSERT INTO text_stem (text_stem, rank) VALUES ('merge', 500); INSERT INTO text_start (text_start, rank) VALUES ('merge', 500)`)
 			return err
 		} else if err != nil {
 			return err
 		}
 		for _, bite := range []string{
 			`DELETE FROM field_history WHERE id IN (SELECT id FROM field_history WHERE record_id = ?1 LIMIT 500)`,
+			`DELETE FROM field_span WHERE id IN (SELECT id FROM field_span WHERE record_id = ?1 LIMIT 500)`,
 			`DELETE FROM conversation_link WHERE (conversation_id, record_id) IN (SELECT conversation_id, record_id FROM conversation_link WHERE record_id = ?1 LIMIT 500)`,
 			`DELETE FROM record_link WHERE (record_id, related_id) IN (SELECT record_id, related_id FROM record_link WHERE record_id = ?1 OR related_id = ?1 LIMIT 500)`,
 		} {
@@ -451,14 +471,9 @@ func (e *Engine) purgeBin(ctx context.Context, j *Job) error {
 		if err != nil {
 			return err
 		}
-		// A custom lookup is no foreign key: the engine empties it, as the key would have.
-		for _, p := range c.Pointing(c.ByID[kind]) {
-			if p.Field.Custom {
-				if _, err := tx.ExecContext(ctx, fmt.Sprintf(`UPDATE %s SET %s = NULL WHERE %[2]s = ?`, Ident(p.Field.Object.Table), Ident(p.Field.Column)), id); err != nil {
-					tx.Rollback()
-					return err
-				}
-			}
+		if err := c.Forget(ctx, tx, c.ByID[kind], id); err != nil {
+			tx.Rollback()
+			return err
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM record WHERE id = ?`, id); err != nil {
 			tx.Rollback()
@@ -494,6 +509,12 @@ func (e *Engine) reindex(ctx context.Context, j *Job) error {
 				return err
 			}
 			if err := w.index(o, next, Str(row["_name"]), row); err != nil {
+				return err
+			}
+			if err := w.words(o, next, o.Fields, row); err != nil {
+				return err
+			}
+			if err := w.Replay(o.Name, next); err != nil {
 				return err
 			}
 			j.Progress["after"] = next

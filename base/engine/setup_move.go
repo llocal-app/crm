@@ -513,6 +513,12 @@ func (e *Engine) portableFields(ctx context.Context, c *Catalog, raw string) str
 	if json.Unmarshal([]byte(raw), &list) != nil {
 		return raw
 	}
+	e.portableList(ctx, c, list)
+	out, _ := json.Marshal(list)
+	return string(out)
+}
+
+func (e *Engine) portableList(ctx context.Context, c *Catalog, list []any) {
 	for i, x := range list {
 		switch v := x.(type) {
 		case float64:
@@ -521,10 +527,11 @@ func (e *Engine) portableFields(ctx context.Context, c *Catalog, raw string) str
 			if n, ok := v["field"].(float64); ok {
 				v["field"], _ = e.portable(ctx, c, "_field", int64(n))
 			}
+			if holds, _ := nested(Str(v["op"])); holds {
+				e.portableList(ctx, c, v["value"].([]any))
+			}
 		}
 	}
-	out, _ := json.Marshal(list)
-	return string(out)
 }
 
 func (l *loader) restoreFields(ctx context.Context, raw string) string {
@@ -532,7 +539,12 @@ func (l *loader) restoreFields(ctx context.Context, raw string) string {
 	if json.Unmarshal([]byte(raw), &list) != nil {
 		return raw
 	}
-	var kept []any
+	out, _ := json.Marshal(l.restoreList(ctx, list))
+	return string(out)
+}
+
+func (l *loader) restoreList(ctx context.Context, list []any) []any {
+	kept := []any{}
 	for _, x := range list {
 		switch v := x.(type) {
 		case map[string]any:
@@ -542,19 +554,20 @@ func (l *loader) restoreFields(ctx context.Context, raw string) string {
 					continue
 				}
 				v["field"] = id
-			} else if _, ok := v["field"].(string); ok {
+			} else if _, ok := v["field"].(string); ok && v["op"] == nil {
 				id, found, _ := l.resolve(ctx, l.c, v)
 				if !found {
 					continue
 				}
 				x = id
 			}
+			if in, ok := v["value"].([]any); ok {
+				if holds, _ := nested(Str(v["op"])); holds {
+					v["value"] = l.restoreList(ctx, in)
+				}
+			}
 		}
 		kept = append(kept, x)
 	}
-	if kept == nil {
-		kept = []any{}
-	}
-	out, _ := json.Marshal(kept)
-	return string(out)
+	return kept
 }

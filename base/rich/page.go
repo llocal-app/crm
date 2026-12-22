@@ -17,7 +17,7 @@ var (
 	spaces    = regexp.MustCompile(`[ \t\r\n\f]+`)
 )
 
-// From reads what is sent: a document, a web page's HTML, or Markdown.
+// From reads what is sent: a document, a web page's HTML, or Markdown with its lines as they were typed.
 func From(text string) (Node, error) {
 	var head struct{ Type string }
 	switch {
@@ -27,7 +27,7 @@ func From(text string) (Node, error) {
 		doc := FromHTML(text)
 		return doc, doc.check(1)
 	}
-	return FromMarkdown(text), nil
+	return FromLines(text), nil
 }
 
 // Stored reads what a table holds: a document, or the HTML kept before there were any.

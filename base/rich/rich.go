@@ -79,11 +79,12 @@ func (n Node) Walk(visit func(Node)) {
 	}
 }
 
-// Simple says that its plain words are all there is to it: paragraphs of text, and no more.
+// Simple says that its plain words are all there is to it: paragraphs of text and bare addresses.
 func (n Node) Simple() bool {
 	simple := true
 	n.Walk(func(n Node) {
-		simple = simple && len(n.Marks) == 0 && slices.Contains([]string{"doc", "paragraph", "text", "hardBreak"}, n.Type)
+		bare := len(n.Marks) == 0 || len(n.Marks) == 1 && n.Marks[0].Attrs.Href == n.Text && n.Text != ""
+		simple = simple && bare && slices.Contains([]string{"doc", "paragraph", "text", "hardBreak"}, n.Type)
 	})
 	return simple
 }

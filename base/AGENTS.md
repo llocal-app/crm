@@ -8,6 +8,8 @@ What an app over a catalog of objects is built on, whichever app it is: a Go mod
   history, who may see what, custom fields and objects, jobs in slices, flows, duplicates, reports,
   notes and files, the bell, importing and exporting, calls out and in, keys for machines, working
   hours, and mail through a Google or Microsoft mailbox.
+  `engine/FILTERS.md` has what an object may ask for, and the shape of a filter, of a question about the
+  past, of a move and of a board.
 - `define/`: the words an app says its records in.
 - `sql/`: the tables every app shares, and a file for each change since.
 - `app/`: the server over it: the routes under `/api/`, the tools for people's AI agents, live changes,
@@ -73,7 +75,8 @@ An app embeds `*engine.Engine` in an engine of its own, and each of its parts re
 own, by name:
 
 - an object that behaves unlike any other: `Making`, `Before`, `After` and `Deleting` for its
-  writes, `Trait`, `Alike` for its duplicates, `Landing` for how a move's rows come in;
+  writes, `Trait` (what it asks for beyond that: `History` of every field, `Spans`, `Near`, `Words`),
+  `Alike` for its duplicates, `Landing` for how a move's rows come in;
 - a flow's `Trigger` and `Step`; a job with `Handle` or `Repeat`, and `JobWords`;
 - `Notices` and `Noticed`, `BellLine`, a `Coming` thing on a timeline, `Talk` for the kinds of note;
 - what counts in working hours, `HoursUse`; for mail, what the next section names;

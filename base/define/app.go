@@ -35,6 +35,9 @@ type Object struct {
 	Views                     []View
 	Pipelines                 []Pipeline
 	May                       map[string]string
+
+	History, Words bool
+	Spans, Near    string
 }
 
 type View struct {

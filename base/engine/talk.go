@@ -116,20 +116,18 @@ const noteMost = 32 << 10
 
 func (w *Work) Note(n Note, how Manner) (int64, error) {
 	n.Subject = strings.TrimSpace(n.Subject)
-	body, err := w.read(n.Body)
+	body, err := w.Reads(n.Body)
 	if err != nil {
 		return 0, err
 	}
-	people, teams := body.Mentions()
-	n.Mentions = append(n.Mentions, people...)
 	switch {
 	case w.V == nil || w.V.ID == 0:
 		return 0, Refusing(403, i18n.T("talk.signed_in", "Only someone signed in writes on a record."))
 	case len(n.Records) == 0 || len(n.Records) > 20:
 		return 0, Refusing(400, i18n.T("talk.records", "Put it on 1 to 20 records."))
-	case how.Kind == "note" && body.text == "":
+	case how.Kind == "note" && body.Text == "":
 		return 0, RefusingOn("body", i18n.T("talk.empty", "Write the note."))
-	case len(body.text) > noteMost:
+	case len(body.Text) > noteMost:
 		return 0, RefusingOn("body", i18n.T("talk.long", "Keep it under 32 KB."))
 	case len(n.Subject) > 255:
 		return 0, RefusingOn("subject", i18n.T("talk.subject", "Keep the subject under 255 characters."))
@@ -161,14 +159,17 @@ func (w *Work) Note(n Note, how Manner) (int64, error) {
 		return 0, err
 	}
 	conversation, _ := res.LastInsertId()
-	res, err = w.Tx.ExecContext(w.Ctx, `INSERT INTO item (conversation_id, kind, direction, is_public, occurred_at, duration_seconds, outcome, created_by, created_through, created_at, body, doc)
-		VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?)`, conversation, how.Kind, how.Direction, at, how.Duration, Nullable(how.Outcome), w.Me(), w.Through(), w.Now, body.text, body.doc)
+	res, err = w.Tx.ExecContext(w.Ctx, `INSERT INTO item (conversation_id, kind, direction, is_public, occurred_at, duration_seconds, outcome, created_by, created_through, created_at, body)
+		VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)`, conversation, how.Kind, how.Direction, at, how.Duration, Nullable(how.Outcome), w.Me(), w.Through(), w.Now, body.Text)
 	if err != nil {
 		return 0, err
 	}
 	item, _ := res.LastInsertId()
 	w.Heard = append(w.Heard, item)
-	if err := w.Exec(`INSERT INTO item_search (rowid, body) VALUES (?, ?)`, item, strings.TrimSpace(n.Subject+" "+body.text)); err != nil {
+	if err := w.Exec(`INSERT INTO item_search (rowid, body) VALUES (?, ?)`, item, strings.TrimSpace(n.Subject+" "+body.Text)); err != nil {
+		return 0, err
+	}
+	if err := w.spoke(item, body.Text); err != nil {
 		return 0, err
 	}
 	linked := []int64{}
@@ -202,10 +203,7 @@ func (w *Work) Note(n Note, how Manner) (int64, error) {
 	if err := w.Exec(fmt.Sprintf(`UPDATE record SET last_activity_at = ? WHERE id IN (%s) AND (last_activity_at IS NULL OR last_activity_at < ?)`, Ints(linked)), at, at); err != nil {
 		return 0, err
 	}
-	if err := w.keptFiles(body.Node, n.Records, item, w.Me()); err != nil {
-		return 0, err
-	}
-	if err := w.mention(item, n.Mentions, teams, n.Records, placed); err != nil {
+	if err := w.Takes(item, body, n.Mentions, n.Records); err != nil {
 		return 0, err
 	}
 	if err := w.tellFollowers(n.Records, "followed", itemOnce(item), func(user int64) (bool, error) {
@@ -245,13 +243,13 @@ func (w *Work) Readable(id int64) (*Object, error) {
 
 func itemOnce(item int64) string { return fmt.Sprint("item:", item) }
 
-func (w *Work) mention(item int64, people, teams, records []int64, placed map[int64]*Object) error {
+func (w *Work) mention(item int64, people, teams, records []int64) error {
 	members, err := w.members(nil, teams)
 	if err != nil {
 		return err
 	}
 	for _, id := range people {
-		if err := w.Mentionable(id, item, records, placed); err != nil {
+		if err := w.mentionable(id, item, records); err != nil {
 			return err
 		}
 	}
@@ -280,7 +278,7 @@ func (w *Work) mayHear(user, item int64) (bool, error) {
 	return w.hears(them, item)
 }
 
-func (w *Work) Mentionable(id, item int64, records []int64, placed map[int64]*Object) error {
+func (w *Work) mentionable(id, item int64, records []int64) error {
 	var name string
 	if err := w.Tx.QueryRowContext(w.Ctx, `SELECT name FROM _user WHERE id = ? AND gone_at IS NULL`, id).Scan(&name); err != nil {
 		return CmpErr(Ignore(err, sql.ErrNoRows), RefusingOn("mentions", i18n.T("talk.mention", "Mention someone who may open {app}.")))
@@ -292,7 +290,11 @@ func (w *Work) Mentionable(id, item int64, records []int64, placed map[int64]*Ob
 	as := *w
 	as.V = them
 	for _, record := range records {
-		if row, err := as.Row(placed[record], record, "read"); err != nil {
+		o, err := w.Kind(record)
+		if err != nil {
+			return err
+		}
+		if row, err := as.Row(o, record, "read"); err != nil {
 			return err
 		} else if row == nil {
 			return RefusingOn("mentions", i18n.T("talk.mention_unseen", "{name} can't see this record, so they can't be mentioned.", "name", name))
@@ -356,32 +358,25 @@ func (e *Engine) ChangeActivity(ctx context.Context, v *Viewer, id int64, change
 }
 
 func (w *Work) rewrite(item int64, kind string, records []int64, words Prose) error {
-	body, err := w.read(words)
+	body, err := w.Reads(words)
 	if err != nil {
 		return err
 	}
-	if kind == "note" && body.text == "" || len(body.text) > noteMost {
+	if kind == "note" && body.Text == "" || len(body.Text) > noteMost {
 		return RefusingOn("body", i18n.T("talk.words", "A note has words, under 32 KB."))
 	}
-	if err := w.Exec(`UPDATE item SET body = ?, doc = ?, updated_at = ? WHERE id = ?`, body.text, body.doc, w.Now, item); err != nil {
+	if err := w.Exec(`UPDATE item SET body = ?, doc = NULL, updated_at = ? WHERE id = ?`, body.Text, w.Now, item); err != nil {
 		return err
 	}
-	if err := w.keptFiles(body.Node, records, item, w.Me()); err != nil {
+	if err := w.spoke(item, body.Text); err != nil {
 		return err
 	}
-	placed := map[int64]*Object{}
-	for _, id := range records {
-		if placed[id], err = w.Kind(id); err != nil {
-			return err
-		}
-	}
-	people, teams := body.Mentions()
-	if len(people) > 0 {
+	if people, _ := body.Mentions(); len(people) > 0 {
 		if err := w.Exec(fmt.Sprintf(`DELETE FROM item_mention WHERE item_id = ? AND user_id NOT IN (%s)`, Ints(people)), item); err != nil {
 			return err
 		}
 	}
-	return w.mention(item, people, teams, records, placed)
+	return w.Takes(item, body, nil, records)
 }
 
 func (e *Engine) React(ctx context.Context, v *Viewer, id int64, emoji string, on bool) error {

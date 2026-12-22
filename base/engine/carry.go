@@ -12,7 +12,7 @@ import (
 	"github.com/llocal-app/crm/base/define"
 )
 
-var passes = []func(settled) []fact{objectFacts, fieldFacts, rollupFacts, choiceFacts, dependFacts, pipelineFacts, accessFacts}
+var passes = []func(settled) []fact{objectFacts, fieldFacts, rollupFacts, choiceFacts, stepFacts, dependFacts, pipelineFacts, accessFacts}
 
 func (e *Engine) carryRows(ctx context.Context, tx *sql.Tx, due []redefined) error {
 	for _, r := range due {
@@ -31,7 +31,7 @@ func (e *Engine) carryRows(ctx context.Context, tx *sql.Tx, due []redefined) err
 		if err := carryDefaults(ctx, tx, r); err != nil {
 			return err
 		}
-		if searched(r.was) != "" && searched(r.was) != searched(r.now) {
+		if r.was.Name != "" && indexed(r.was) != indexed(r.now) {
 			if err := e.Queue(ctx, tx, "reindex", fmt.Sprint(e.Catalog().ByName[r.now.Name].ID), e.Now()); err != nil {
 				return err
 			}
@@ -43,16 +43,23 @@ func (e *Engine) carryRows(ctx context.Context, tx *sql.Tx, due []redefined) err
 func retyped(r redefined) error {
 	for _, f := range r.now.Fields {
 		for _, old := range r.was.Fields {
-			if old.Name == f.Name && (old.Type != f.Type || old.Is.Lookup != f.Is.Lookup) {
-				return fmt.Errorf("%s.%s is a %s and stays one: give the new field a name of its own", r.now.Name, f.Name, strings.TrimSpace(old.Type+" "+old.Is.Lookup))
+			if old.Name == f.Name && stored(old) != stored(f) {
+				return fmt.Errorf("%s.%s is a %s and stays one: give the new field a name of its own", r.now.Name, f.Name, stored(old))
 			}
 		}
 	}
 	return nil
 }
 
-func searched(o settled) string {
-	var out []string
+func stored(f define.Field) string {
+	if f.Type == "decimal" {
+		return fmt.Sprintf("decimal of %d places", (&Field{Scale: f.Is.Scale}).places())
+	}
+	return strings.TrimSpace(f.Type + " " + f.Is.Lookup)
+}
+
+func indexed(o settled) string {
+	out := []string{fmt.Sprint(o.Words), o.Spans}
 	for _, f := range o.Fields {
 		if f.Is.Searchable {
 			out = append(out, f.Name)
@@ -118,6 +125,9 @@ func fieldFact(o settled, f define.Field) fact {
 	if f.Type == "lookup" {
 		set["on_delete"], first["lookup_object_id"] = is(f.Is.OnDelete), objectID(f.Is.Lookup)
 	}
+	if f.Type == "multi_lookup" {
+		first["lookup_object_id"] = objectID(f.Is.Lookup)
+	}
 	if f.Type == "auto_number" {
 		set["format"], first["next_number"] = is(f.Is.Format), is(1)
 	}
@@ -129,6 +139,18 @@ func choiceFacts(o settled) (out []fact) {
 		for i, v := range f.Values {
 			out = append(out, fact{table: "_picklist_value", key: columns{"field_id": fieldID(o.Name, f.Name), "value": is(v.Value)},
 				set: columns{"label": is(v.Label), "color": plain(v.Color), "meaning": is(v.Meaning), "position": is(i + 1)}})
+		}
+	}
+	return out
+}
+
+func stepFacts(o settled) (out []fact) {
+	for _, f := range o.Fields {
+		for _, v := range f.Values {
+			if v.Parent != "" {
+				out = append(out, fact{table: "_picklist_value", key: columns{"field_id": fieldID(o.Name, f.Name), "value": is(v.Value)},
+					set: columns{"parent_id": valueID(o.Name, f.Name, v.Parent)}, amends: true})
+			}
 		}
 	}
 	return out
