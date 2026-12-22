@@ -87,6 +87,7 @@ func TestAnObjectsOwnScope(t *testing.T) {
 		says   string
 	}{
 		{"reads another's", func() error { _, err := y.Get(y.ctx, bo, "chore", y.ids["Refit"], nil); return err }, 404, ""},
+		{"reads nothing named", func() error { _, err := y.Get(y.ctx, bo, "chore", 0, nil); return err }, 404, ""},
 		{"changes another's", func() error { return y.Update(y.ctx, bo, "chore", y.ids["Refit"], map[string]any{"notes": "x"}, nil) }, 404, ""},
 		{"changes their own", func() error { return y.Update(y.ctx, bo, "chore", y.ids["Hull"], map[string]any{"notes": "x"}, nil) }, 0, ""},
 		{"changes one that is over", func() error { return y.Update(y.ctx, bo, "chore", y.ids["Sand"], map[string]any{"notes": "x"}, nil) }, 403, ""},
