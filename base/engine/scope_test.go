@@ -28,19 +28,25 @@ func TestAnObjectsOwnScope(t *testing.T) {
 		return fmt.Sprintf("EXISTS (SELECT 1 FROM chore x WHERE x.id = %s.id AND x.lead = %d%s)", rec, s.Viewer().ID, doing)
 	}))
 	y.Scope("boat", admin(func(s *Select, rec string, act Act) string { return fmt.Sprint(rec, ".id = ", y.ids["Tern"]) }))
+	y.Scope("follower", admin(func(s *Select, rec string, act Act) string { return fmt.Sprintf("%s.user_id = %d", rec, s.Viewer().ID) }))
 	y.Scope("item", admin(func(s *Select, rec string, act Act) string { return "0" }))
 	bo := y.readers[1]
 	if err := y.Update(y.ctx, y.readers[0], "chore", y.ids["Sand"], map[string]any{"boat": y.ids["Gull"]}, nil); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := y.db.Exec(y.named(`INSERT INTO follower (record_id, user_id) VALUES (#Sand, 2), (#Sand, 3)`)); err != nil {
+		t.Fatal(err)
+	}
 	for filters, want := range map[string]string{
 		`[]`: "Hull Sand",
-		`[{"field": "boat", "op": "=", "value": #Tern}]`:        "Hull",
-		`[{"field": "boat", "op": "=", "value": #Gull}]`:        "",
-		`[{"field": "boat", "op": "!=", "value": #Tern}]`:       "Sand",
-		`[{"field": "boat", "op": "blank"}]`:                    "Sand",
-		`[{"field": "under", "op": "not_blank"}]`:               "Sand",
-		`[{"field": "chore:under", "op": "some", "value": []}]`: "Hull",
+		`[{"field": "boat", "op": "=", "value": #Tern}]`:         "Hull",
+		`[{"field": "boat", "op": "=", "value": #Gull}]`:         "",
+		`[{"field": "boat", "op": "!=", "value": #Tern}]`:        "Sand",
+		`[{"field": "boat", "op": "blank"}]`:                     "Sand",
+		`[{"field": "under", "op": "not_blank"}]`:                "Sand",
+		`[{"field": "chore:under", "op": "some", "value": []}]`:  "Hull",
+		`[{"field": "followers.count", "op": "=", "value": 1}]`:  "Sand",
+		`[{"field": "followers", "op": "includes", "value": 3}]`: "",
 	} {
 		y.finds(t, filters, "", "*", want)
 	}

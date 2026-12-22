@@ -15,19 +15,27 @@ func (s *Select) beside(rec, path string) (*Field, string) {
 	switch path {
 	case "followers", "followers.name":
 		f := &Field{Name: "followers", Label: "Followers", Type: "multi_lookup", Lookup: "user", Of: s.c.ByName["user"]}
-		x := fmt.Sprintf("(SELECT group_concat(user_id, ';') FROM (SELECT user_id FROM follower WHERE record_id = %s.id ORDER BY user_id))", rec)
+		x := fmt.Sprintf("(SELECT group_concat(user_id, ';') FROM (SELECT f.user_id FROM follower f WHERE f.record_id = %s.id%s ORDER BY 1))", rec, s.following())
 		if path != f.Name {
 			return namesField, s.names(x, f)
 		}
 		return f, x
 	case "followers.count":
-		return followersCount, fmt.Sprintf("(SELECT count(*) FROM follower WHERE record_id = %s.id)", rec)
+		return followersCount, fmt.Sprintf("(SELECT count(*) FROM follower f WHERE f.record_id = %s.id%s)", rec, s.following())
 	case "files.count":
 		return filesCount, fmt.Sprintf("(SELECT count(*) FROM file WHERE record_id = %s.id)", rec)
 	case "viewed_at":
 		return viewedField, fmt.Sprintf("(SELECT viewed_at FROM recent_view WHERE record_id = %s.id AND user_id = %d)", rec, s.v.Self())
 	}
 	return nil, ""
+}
+
+// following keeps the followers f read to those the reader may see follow it.
+func (s *Select) following() string {
+	if s.free {
+		return ""
+	}
+	return s.e.scopedRows("follower", "f", s.v)
 }
 
 // touched is what someone made, changed or spoke on, as far as the reader may see that they did.
