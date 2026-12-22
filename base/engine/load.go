@@ -113,6 +113,7 @@ type loader struct {
 	maps    map[string]*ObjectMap
 	users   map[string]int64
 	waiting map[string]int64
+	places  map[string]int64
 	owner   *Field
 	creator *Field
 	last    map[string]int64
@@ -138,6 +139,7 @@ type staged struct {
 	mine       bool
 	wants      map[string]any
 	lacks      []string
+	stays      map[string]any
 	waitingFor []string
 	people     map[*Field]int64
 }
@@ -154,7 +156,7 @@ func (e *Engine) loader(ctx context.Context, r *ImportRun) (*loader, error) {
 		return nil, err
 	}
 	c := e.Catalog()
-	l := &loader{e: e, r: r, c: c, stage: db, dry: r.DryRun, maps: map[string]*ObjectMap{}, last: map[string]int64{}, users: map[string]int64{}, waiting: map[string]int64{},
+	l := &loader{e: e, r: r, c: c, stage: db, dry: r.DryRun, maps: map[string]*ObjectMap{}, last: map[string]int64{}, users: map[string]int64{}, waiting: map[string]int64{}, places: map[string]int64{},
 		owner: c.ByName["record"].byName["owner_id"], creator: c.ByName["record"].byName["created_by"]}
 	for i := range m.Objects {
 		om := &m.Objects[i]
@@ -253,6 +255,7 @@ const (
 	spreadPhase = 0
 	linePhase   = 6
 	textPhase   = 7
+	listPhase   = 8
 )
 
 func (l *loader) line(ctx context.Context, j *Job) error {
@@ -461,7 +464,7 @@ func (e *Engine) loadJob(ctx context.Context, j *Job) error {
 		for o := j.Progress["object"]; o < int64(len(l.order)); o++ {
 			om := l.order[o]
 			for !l.dry && l.files() != "" && om.To != "file" && time.Now().Before(until) {
-				rows, err := l.rowsWhere(ctx, om.Source, j.Progress["after"], `state = 'made' AND content LIKE '%](file:%'`, 100)
+				rows, err := l.rowsWhere(ctx, om.Source, j.Progress["after"], `state IN ('made', 'updated') AND content LIKE '%](file:%'`, 100)
 				if err != nil {
 					return err
 				}
@@ -516,8 +519,14 @@ func (e *Engine) loadJob(ctx context.Context, j *Job) error {
 				return err
 			}
 		}
-		j.Progress["phase"] = 5
+		j.Progress["phase"] = map[bool]int64{true: 5, false: listPhase}[l.dry]
 		_, err := e.db.ExecContext(ctx, `UPDATE import_run SET state = 'checking' WHERE id = ?`, id)
+		return err
+	case listPhase:
+		done, err := e.listAgain(ctx, j, r)
+		if done && err == nil {
+			j.Progress["phase"] = 5
+		}
 		return err
 	}
 	check, err := e.check(ctx, r, l)
@@ -541,7 +550,7 @@ func (e *Engine) loadJob(ctx context.Context, j *Job) error {
 			return err
 		}
 		var waiting int
-		if err := e.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM source_owner WHERE user_id IS NULL AND team_id IS NULL)`).Scan(&waiting); err != nil || waiting == 0 {
+		if err := e.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM source_owner WHERE user_id IS NULL AND team_id IS NULL) OR (`+placesKept+`)`).Scan(&waiting); err != nil || waiting == 0 {
 			return err
 		}
 		return e.Queue(ctx, e.db, "import_owners", "", e.Now())
@@ -554,16 +563,17 @@ func (l *loader) rows(ctx context.Context, object string, after int64, waiting b
 }
 
 func (l *loader) rowsWhere(ctx context.Context, object string, after int64, where string, most int) ([]staged, error) {
-	query := `SELECT id, source_id, content, record_id, state, note, turn, coalesce(seat, id), is_waiting, empty_lookups, changed, lacks FROM import_row WHERE source_object = ? AND (turn, id) > (?, ?) AND ` + where + ` ORDER BY turn, id LIMIT ?`
+	query := `SELECT id, source_id, content, record_id, state, note, turn, coalesce(seat, id), is_waiting, empty_lookups, changed, lacks, stays FROM import_row WHERE source_object = ? AND (turn, id) > (?, ?) AND ` + where + ` ORDER BY turn, id LIMIT ?`
 	var out []staged
 	err := Each(ctx, l.stage, query, []any{object, after >> 40, after & (1<<40 - 1), most}, func(rows *sql.Rows) error {
 		s := staged{object: object}
 		var record sql.NullInt64
-		var lacks string
-		if err := rows.Scan(&s.id, &s.source, &s.content, &record, &s.state, &s.note, &s.turn, &s.seat, &s.waiting, &s.empty, &s.changed, &lacks); err != nil {
+		var lacks, stays string
+		if err := rows.Scan(&s.id, &s.source, &s.content, &record, &s.state, &s.note, &s.turn, &s.seat, &s.waiting, &s.empty, &s.changed, &lacks, &stays); err != nil {
 			return err
 		}
 		json.Unmarshal([]byte(lacks), &s.lacks)
+		json.Unmarshal([]byte(stays), &s.stays)
 		s.record = record.Int64
 		if err := Unstage(s.content, &s.line); err != nil {
 			return err
@@ -589,13 +599,17 @@ func (l *loader) keep(ctx context.Context, rows []staged) error {
 			record = nil
 		}
 		lacks, _ := json.Marshal(append([]string{}, s.lacks...))
-		wants := ""
+		wants, stays := "", ""
 		if s.state == "refused" && len(s.wants) > 0 {
 			raw, _ := json.Marshal(s.wants)
 			wants = string(raw)
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE import_row SET state = ?, note = ?, record_id = ?, is_waiting = ?, empty_lookups = ?, changed = ?, wants = ?, lacks = ? WHERE id = ?`,
-			s.state, s.note, record, s.waiting, s.empty, s.changed, wants, string(lacks), s.id); err != nil {
+		if len(s.stays) > 0 {
+			raw, _ := json.Marshal(s.stays)
+			stays = string(raw)
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE import_row SET state = ?, note = ?, record_id = ?, is_waiting = ?, empty_lookups = ?, changed = ?, wants = ?, lacks = ?, stays = ? WHERE id = ?`,
+			s.state, s.note, record, s.waiting, s.empty, s.changed, wants, string(lacks), stays, s.id); err != nil {
 			return err
 		}
 	}
@@ -629,7 +643,7 @@ func (l *loader) first(ctx context.Context, om *ObjectMap, rows []staged, until 
 		return err
 	}
 	if l.dry {
-		l.waiting = map[string]int64{}
+		l.waiting, l.places = map[string]int64{}, map[string]int64{}
 	}
 	return l.keep(ctx, rows)
 }
@@ -695,8 +709,10 @@ func (l *loader) row(w *Work, om *ObjectMap, s *staged) error {
 	if err != nil {
 		return err
 	}
-	if team := l.team(w, s.line); team != 0 && o.Kind == "record" {
-		values["owner_team_id"] = team
+	if team, said, err := l.team(w, s.line); err != nil {
+		return err
+	} else if o.Kind == "record" && (team != 0 || found && said) {
+		values["owner_team_id"] = NullID(team)
 	}
 	owner, pending, err := l.who(w.Ctx, w.Tx, cmp.Or(s.line.Owner, ownerValue(om, s)))
 	if err != nil {
@@ -706,8 +722,8 @@ func (l *loader) row(w *Work, om *ObjectMap, s *staged) error {
 	if err != nil {
 		return err
 	}
-	if owner != 0 && o.Kind == "record" {
-		values["owner_id"] = owner
+	if owner != 0 && o.Kind == "record" || found && s.line.Unowned {
+		values["owner_id"] = NullID(owner)
 	}
 	delete(values, "_owner")
 	set, wrong := l.sets(om, values)
@@ -808,19 +824,19 @@ func (l *loader) row(w *Work, om *ObjectMap, s *staged) error {
 			}
 			record, state = id, "made"
 		case mine:
-			if _, err := l.change(w, o, record, values, "join", nil); err != nil {
+			if _, err := l.change(w, o, s, record, values, "join", nil); err != nil {
 				return err
 			}
 		case found && (!here || own && base != nil && om.Fill != "replace"):
 			how := map[bool]string{true: "since", false: "all"}[base != nil]
-			if changed, err = setting(w, landing, set, func() (map[string][2]any, error) { return l.change(w, o, record, values, how, base) }); err != nil {
+			if changed, err = setting(w, landing, set, func() (map[string][2]any, error) { return l.change(w, o, s, record, values, how, base) }); err != nil {
 				return err
 			}
 			if state == "" {
 				state = map[bool]string{true: "updated", false: "unchanged"}[len(changed) > 0]
 			}
 		default:
-			if changed, err = l.change(w, o, record, values, cmp.Or(om.Fill, "fill"), nil); err != nil {
+			if changed, err = l.change(w, o, s, record, values, cmp.Or(om.Fill, "fill"), nil); err != nil {
 				return err
 			}
 			if state == "" || state == "updated" && len(changed) == 0 {
@@ -855,7 +871,7 @@ func (l *loader) row(w *Work, om *ObjectMap, s *staged) error {
 					return err
 				}
 			}
-		} else if len(changed) > 0 && s.line.UpdatedAt != "" {
+		} else if s.waiting = s.waiting || !l.dry && state == "updated" && len(s.line.History) > 0; len(changed) > 0 && s.line.UpdatedAt != "" {
 			if err := w.Exec(`UPDATE record SET updated_at = coalesce(?, updated_at) WHERE id = ?`, Moment(s.line.UpdatedAt), record); err != nil {
 				return err
 			}
@@ -976,7 +992,7 @@ func setting[T any](w *Work, landing Landing, set map[string]any, do func() (T, 
 	return do()
 }
 
-func (l *loader) change(w *Work, o *Object, record int64, values map[string]any, how string, base map[string]string) (map[string][2]any, error) {
+func (l *loader) change(w *Work, o *Object, s *staged, record int64, values map[string]any, how string, base map[string]string) (map[string][2]any, error) {
 	before, err := w.Row(o, record, "")
 	if err != nil {
 		return nil, err
@@ -991,9 +1007,18 @@ func (l *loader) change(w *Work, o *Object, record int64, values map[string]any,
 		}
 	}
 	for name, v := range values {
-		switch {
+		switch asGiven, known := base[textOf+name]; {
+		case how == "since" && known && asGiven == sumOf(v):
+			delete(values, name)
 		case how == "since":
-			if !blankValue(before[name]) && base[name] != sumOf(before[name]) {
+			// What was changed here since stays, blanked too. A field that never came is blank by itself.
+			if came, known := base[name]; known && came != sumOf(before[name]) || !known && !blankValue(before[name]) {
+				if !Same(v, before[name]) && fmt.Sprint(v) != fmt.Sprint(before[name]) {
+					if s.stays == nil {
+						s.stays = map[string]any{}
+					}
+					s.stays[name] = v
+				}
 				delete(values, name)
 			}
 		case how == "join" && !blankValue(before[name]):
@@ -1060,6 +1085,9 @@ func sums(loaded sql.NullString) map[string]string {
 	return out
 }
 
+// textOf is before a field's name for the text it was given, which isn't the one it holds: its pictures and people were found.
+const textOf = "~"
+
 func (l *loader) loaded(w *Work, o *Object, record int64, base map[string]string, written map[string]any, given []string) (any, error) {
 	if base == nil && l.r.Since != nil {
 		return nil, nil
@@ -1079,8 +1107,10 @@ func (l *loader) loaded(w *Work, o *Object, record int64, base map[string]string
 		if err != nil {
 			return nil, err
 		}
-		for name := range written {
-			out[name] = sumOf(row[name])
+		for name, v := range written {
+			if out[name] = sumOf(row[name]); o.byName[name] != nil && o.byName[name].Type == "rich_text" {
+				out[textOf+name] = sumOf(v)
+			}
 		}
 		for _, name := range fresh {
 			out[name] = sumOf(row[name])
@@ -1428,6 +1458,9 @@ func (l *loader) point(ctx context.Context, q Queryer, sf bundle.Field, f *Field
 		}
 		var team int64
 		err := q.QueryRowContext(ctx, `SELECT id FROM _group WHERE gone_at IS NULL AND name = ? COLLATE NOCASE ORDER BY id LIMIT 1`, name).Scan(&team)
+		if err == sql.ErrNoRows && ok && l.e.keepsPlaces {
+			team, err = l.placeFor(ctx, q, "_group", text)
+		}
 		return team, false, Ignore(err, sql.ErrNoRows)
 	}
 	var kinds []int64
@@ -1466,14 +1499,22 @@ func (l *loader) pointMany(ctx context.Context, q Queryer, sf bundle.Field, f *F
 				break
 			}
 			if name = l.person(one); name != one {
+				if l.e.keepsPlaces {
+					id, err = l.placeFor(ctx, q, "_user", one)
+				}
 				break
 			}
 			err = Ignore(q.QueryRowContext(ctx, `SELECT id FROM _user WHERE gone_at IS NULL AND (lower(email) = lower(?1) OR name = ?1 COLLATE NOCASE) ORDER BY id LIMIT 1`, one).Scan(&id), sql.ErrNoRows)
 		case "team":
-			if there, ok := l.teamThere(one); ok {
+			there, ok := l.teamThere(one)
+			if ok {
 				name = there
 			}
-			err = Ignore(q.QueryRowContext(ctx, `SELECT id FROM _group WHERE gone_at IS NULL AND name = ? COLLATE NOCASE ORDER BY id LIMIT 1`, name).Scan(&id), sql.ErrNoRows)
+			err = q.QueryRowContext(ctx, `SELECT id FROM _group WHERE gone_at IS NULL AND name = ? COLLATE NOCASE ORDER BY id LIMIT 1`, name).Scan(&id)
+			if err == sql.ErrNoRows && ok && l.e.keepsPlaces {
+				id, err = l.placeFor(ctx, q, "_group", one)
+			}
+			err = Ignore(err, sql.ErrNoRows)
 		default:
 			id, coming, err = l.point(ctx, q, sf, &Field{Target: f.Of}, one, strict)
 		}
@@ -1518,6 +1559,10 @@ func (l *loader) who(ctx context.Context, q Queryer, ref string) (user, waits in
 		}
 	}
 	var id int64
+	if l.e.keepsPlaces {
+		id, err = l.placeFor(ctx, q, "_user", ref)
+		return id, 0, err
+	}
 	if err = q.QueryRowContext(ctx, `INSERT INTO source_owner (source, source_id, name, email) VALUES (?, ?, ?, ?)
 		ON CONFLICT (source, source_id) DO UPDATE SET name = excluded.name, email = excluded.email RETURNING id`, l.r.Source, ref, name, email).Scan(&id); err != nil {
 		return 0, 0, err
@@ -1616,7 +1661,7 @@ func (l *loader) second(ctx context.Context, om *ObjectMap, rows []staged, until
 				}
 				o := l.c.ByName[om.To]
 				given := slices.Collect(maps.Keys(fill))
-				changed, err := l.change(w, o, s.record, fill, how, base)
+				changed, err := l.change(w, o, s, s.record, fill, how, base)
 				if err != nil {
 					return err
 				}
@@ -1647,7 +1692,10 @@ func (l *loader) second(ctx context.Context, om *ObjectMap, rows []staged, until
 					l.r.ID, key, l.r.ID, key).Scan(&had, &hash); err != nil {
 					return err
 				}
-				return l.keepChange(w, s.record, key, had, hash, changed)
+				if err := l.keepChange(w, s.record, key, had, hash, changed); err != nil {
+					return err
+				}
+				return l.lived(w, om, s, written)
 			})
 			var refusal *Error
 			if errors.As(err, &refusal) {
@@ -1672,16 +1720,22 @@ func (l *loader) dryLookups(ctx context.Context) error {
 			if err != nil || len(rows) == 0 {
 				return Ignore(err, nil)
 			}
-			for i := range rows {
-				s := &rows[i]
-				empty := s.empty
-				if _, _, err := l.values(ctx, l.e.db, om, s, true); err != nil {
-					return err
+			if err := l.e.Write(ctx, importer(), func(w *Work) error {
+				for i := range rows {
+					s := &rows[i]
+					empty := s.empty
+					if _, _, err := l.values(w.Ctx, w.Tx, om, s, true); err != nil {
+						return err
+					}
+					s.empty += empty
+					s.waiting, s.done = false, true
+					after = s.place()
 				}
-				s.empty += empty
-				s.waiting, s.done = false, true
-				after = s.place()
+				return errDry
+			}); err != errDry {
+				return err
 			}
+			l.waiting, l.places = map[string]int64{}, map[string]int64{}
 			if err := l.keep(ctx, rows); err != nil {
 				return err
 			}
@@ -1692,9 +1746,12 @@ func (l *loader) dryLookups(ctx context.Context) error {
 
 func (l *loader) item(w *Work, om *ObjectMap, s *staged, key string) error {
 	var seen int64
-	if err := w.Tx.QueryRowContext(w.Ctx, `SELECT id FROM item WHERE ref_key = ? AND ref = ?`, RefKey(key), key).Scan(&seen); err == nil {
-		s.state, s.record = "unchanged", seen
-		return nil
+	var edited sql.NullString
+	if err := w.Tx.QueryRowContext(w.Ctx, `SELECT id, updated_at FROM item WHERE ref_key = ? AND ref = ?`, RefKey(key), key).Scan(&seen, &edited); err == nil {
+		// Words edited on both sides are those edited last.
+		if s.state, s.record = "unchanged", seen; l.r.Since == nil || Str(Moment(s.line.UpdatedAt)) <= edited.String {
+			return nil
+		}
 	} else if err != sql.ErrNoRows {
 		return err
 	}
@@ -1777,6 +1834,14 @@ func (l *loader) item(w *Work, om *ObjectMap, s *staged, key string) error {
 		s.state, s.note = "refused", "It was on nothing that came across."
 		return nil
 	}
+	if at, _ := Moment(s.line.CreatedAt).(string); seen == 0 && l.r.Since != nil && at != "" && at < *l.r.Since {
+		if mine, err := l.made(w.Ctx, w.Tx, on[0]); err != nil {
+			return err
+		} else if !mine {
+			s.state, s.note = "skipped", i18n.T("import.unsaid", "It was deleted here.").String()
+			return nil
+		}
+	}
 	audience, refused, err := l.keptTo(w, TextOf(s.line.Fields["_audience"]))
 	if err != nil {
 		return err
@@ -1809,6 +1874,9 @@ func (l *loader) item(w *Work, om *ObjectMap, s *staged, key string) error {
 			cut--
 		}
 		body, whole.Doc, s.note = body[:cut], nil, "Its words were cut to 32 KB."
+	}
+	if seen != 0 {
+		return l.reworded(w, s, key, on[0], body, whole.Doc)
 	}
 	author, waits, err := l.who(w.Ctx, w.Tx, cmp.Or(s.line.CreatedBy, s.line.Owner))
 	if err != nil {
@@ -1893,6 +1961,26 @@ func (l *loader) item(w *Work, om *ObjectMap, s *staged, key string) error {
 	return nil
 }
 
+// reworded gives a note that came before the words it has there now, and keeps those it had for an undo.
+func (l *loader) reworded(w *Work, s *staged, key string, on int64, body string, doc any) error {
+	was, err := Table(w.Ctx, w.Tx, `SELECT id AS _item, body, doc, updated_at FROM item WHERE id = ?`, s.record)
+	if err != nil {
+		return err
+	}
+	at := Moment(s.line.UpdatedAt)
+	before, _ := json.Marshal(was[0])
+	after, _ := json.Marshal(map[string]any{"updated_at": at})
+	if err := w.Exec(`INSERT INTO import_changed (import_run_id, record_id, ref, had_ref, was, now) VALUES (?, ?, ?, 1, ?, ?) ON CONFLICT (import_run_id, ref) DO UPDATE SET now = excluded.now`,
+		l.r.ID, on, key, string(before), string(after)); err != nil {
+		return err
+	}
+	if err := w.Exec(`UPDATE item SET body = ?, doc = ?, updated_at = ? WHERE id = ?`, body, doc, at, s.record); err != nil {
+		return err
+	}
+	s.state = "updated"
+	return w.found(s.record)
+}
+
 // onlyLinked marks a file that stays where it is, by its address.
 const onlyLinked = "_link"
 
@@ -1931,22 +2019,38 @@ func (l *loader) file(ctx context.Context, om *ObjectMap, b filer, s *staged) er
 			}
 		}
 	}
+	there := cmp.Or(l.e.VendorName(l.r.Kind), "the system it came from")
 	if s.line.Fields[onlyLinked] == true && on != 0 {
-		there := cmp.Or(l.e.VendorName(l.r.Kind), "the system it came from")
 		if s.state = "skipped"; l.dry {
 			return nil
 		}
 		return l.lost(ctx, on, name, s, Refusing(400, i18n.T("import.file_link", "It stays in {system}, and here is a link to it.", "system", there)))
 	}
+	why := TextOf(s.line.Fields["_missing"])
+	if why != "" && on != 0 && l.e.landings["file"].Lost != nil {
+		said := i18n.T("import.file_kept", "{name}: {system} didn’t give it. It is a link to {system} here.", "name", name, "system", there)
+		switch why {
+		case "large":
+			said = i18n.T("import.file_linked", "{name} is over 25 MB, the most {app} keeps. It is a link to {system} here.", "name", name, "system", there)
+		case "gone":
+			said = i18n.T("import.file_gone", "{name}: {system} no longer has it, as it was removed there.", "name", name, "system", there)
+		}
+		s.state, s.note, s.lacks = "skipped", said.String(), []string{said.String()}
+		if l.dry || why == "gone" {
+			return nil
+		}
+		return l.lost(ctx, on, name, s, Refusing(400, said))
+	}
 	if s.line.File == "" && s.line.Address != "" {
 		b = nil
 	} else if b == nil || s.line.File == "" {
-		there := cmp.Or(l.e.VendorName(l.r.Kind), "the system it came from")
-		switch TextOf(s.line.Fields["_missing"]) {
+		switch why {
 		case "large":
 			s.note = i18n.T("import.file_large", "It is over 25 MB, the most {app} keeps, so it {dry, select, true {won’t come} other {didn’t come}}. It is still in {system}.", "dry", fmt.Sprint(l.dry), "system", there).String()
 		case "gone":
 			s.note = fmt.Sprintf("%s no longer has it: it was removed there.", there)
+		case "kept":
+			s.note = i18n.T("import.file_ungiven", "{system} didn’t give it.", "system", there).String()
 		default:
 			s.note = map[bool]string{true: "Its file won’t come: nothing was sent for it.", false: "Its file didn’t come: nothing was sent for it."}[l.dry]
 		}
@@ -2083,14 +2187,18 @@ func (e *Engine) files(r *ImportRun) (filer, func(), error) {
 	return nil, func() {}, nil
 }
 
-func (l *loader) team(w *Work, line bundle.Line) int64 {
-	name, ok := l.teamThere(TextOf(line.Fields["_team"]))
+// team is the team here that a line names, and whether it says anything of one.
+func (l *loader) team(w *Work, line bundle.Line) (id int64, said bool, err error) {
+	raw, said := line.Fields["_team"]
+	name, ok := l.teamThere(TextOf(raw))
 	if !ok {
-		return 0
+		return 0, said, nil
 	}
-	var id int64
-	w.Tx.QueryRowContext(w.Ctx, `SELECT id FROM _group WHERE name = ? COLLATE NOCASE`, name).Scan(&id)
-	return id
+	err = w.Tx.QueryRowContext(w.Ctx, `SELECT id FROM _group WHERE name = ? COLLATE NOCASE ORDER BY gone_at IS NOT NULL`, name).Scan(&id)
+	if err == sql.ErrNoRows && l.e.keepsPlaces {
+		id, err = l.placeFor(w.Ctx, w.Tx, "_group", TextOf(raw))
+	}
+	return id, said, Ignore(err, sql.ErrNoRows)
 }
 
 // person is what someone there is called.

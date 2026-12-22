@@ -278,7 +278,7 @@ func (e *Engine) peopleThere(ctx context.Context, r *ImportRun, kept *Mapping) (
 		return nil, err
 	}
 	teams := map[string]bool{}
-	err = Each(ctx, e.db, `SELECT lower(name) FROM _group`, nil, func(rows *sql.Rows) error {
+	err = Each(ctx, e.db, `SELECT lower(name) FROM _group WHERE gone_at IS NULL`, nil, func(rows *sql.Rows) error {
 		var name string
 		err := rows.Scan(&name)
 		teams[name] = true

@@ -68,7 +68,7 @@ func (p *Pulling) download(ctx context.Context, address string) ([]byte, error) 
 		}
 		resp, err := p.client.Do(req)
 		if err != nil {
-			return nil, &Wait{time.Minute, fmt.Sprintf("%s didn’t send a file. The pull carries on in a minute.", p.Label)}
+			return nil, &Answered{http.StatusGatewayTimeout, fmt.Sprintf("%s didn’t send a file.", p.Label)}
 		}
 		if resp.StatusCode >= 300 && resp.StatusCode < 400 {
 			next, err := u.Parse(resp.Header.Get("Location"))
@@ -91,7 +91,7 @@ func (p *Pulling) download(ctx context.Context, address string) ([]byte, error) 
 		}
 		body, err := io.ReadAll(io.LimitReader(resp.Body, PulledFileMost+1))
 		if err != nil {
-			return nil, &Wait{time.Minute, fmt.Sprintf("%s’s file was cut off. The pull carries on in a minute.", p.Label)}
+			return nil, &Answered{http.StatusGatewayTimeout, fmt.Sprintf("%s’s file was cut off.", p.Label)}
 		}
 		if len(body) > PulledFileMost {
 			return nil, errLarge
@@ -101,6 +101,8 @@ func (p *Pulling) download(ctx context.Context, address string) ([]byte, error) 
 	return nil, Refusing(400, i18n.T("pull.file_redirects", "{system} redirected a file more than once.", "system", p.Label))
 }
 
+// Attach fetches a file, or says why it stays where it is. One that never comes, from a system that answers all else, is not
+// waited for.
 func (p *Pulling) Attach(ctx context.Context, l *bundle.Line, address string, size int64) error {
 	if size > PulledFileMost {
 		l.Fields["_missing"] = "large"
@@ -114,6 +116,15 @@ func (p *Pulling) Attach(ctx context.Context, l *bundle.Line, address string, si
 		return nil
 	case errors.As(err, &st) && (st.Code == 404 || st.Code == 410):
 		l.Fields["_missing"] = "gone"
+		return nil
+	case errors.As(err, &st) && st.Code < 500:
+		l.Fields["_missing"] = "kept"
+		return nil
+	case errors.As(err, &st) && p.failures >= 2:
+		if _, _, elsewhere := p.v.Who(ctx, p); elsewhere != nil {
+			return err
+		}
+		l.Fields["_missing"] = "kept"
 		return nil
 	case err != nil:
 		return err
@@ -129,6 +140,7 @@ type Pulling struct {
 	Label       string
 	v           Puller
 	limits      func(http.Header) time.Duration
+	busy        func(int, []byte) bool
 	Credentials Credentials
 	Host        string
 	base        string
@@ -144,6 +156,7 @@ type Pulling struct {
 	extra       []extraLine
 	setup       []setupRow
 	answers     map[string][]byte
+	failures    int64
 	mu          sync.Mutex
 	// Seen is how much of its total a step has gone through, where it brings nothing to count.
 	Seen int64
@@ -218,7 +231,25 @@ func (e *Engine) newPull(name string, c Credentials) (*Pulling, error) {
 	if err != nil || u.Scheme != "https" || !e.PullHosts(name, u.Host) {
 		return nil, RefusingOn("address", i18n.T("pull.address", "That isn’t {system}’s own address.", "system", v.Name))
 	}
-	return &Pulling{e: e, name: name, Label: v.Name, v: v.Pull, limits: v.Limits, Credentials: c, Host: u.Host, base: base, client: e.pullClient(), answers: map[string][]byte{}}, nil
+	return &Pulling{e: e, name: name, Label: v.Name, v: v.Pull, limits: v.Limits, busy: v.Busy, Credentials: c, Host: u.Host, base: base, client: e.pullClient(), answers: map[string][]byte{}}, nil
+}
+
+// unmet says why a pull doesn't begin, by the field that is wrong.
+func (p *Pulling) unmet(err error) error {
+	var wait *Wait
+	var st *Answered
+	switch {
+	case errors.As(err, &wait):
+		return RefusingOn("address", i18n.T("pull.unreached", "{system} at {host} is busy or out of reach. See that the address is right, or try again in a minute.", "system", p.Label, "host", p.Host))
+	case errors.As(err, &st) && st.Code < 500:
+		return RefusingOn("address", i18n.T("pull.nothing_there", "There is no {system} at {host}.", "system", p.Label, "host", p.Host))
+	case errors.As(err, &st):
+		return RefusingOn("address", i18n.T("pull.troubled", "{host} has trouble of its own now. Try again in a few minutes.", "host", p.Host))
+	case errors.As(err, new(*keyRefused)) && p.Credentials.Email != "":
+		said := i18n.T("pull.not_together", "{system} doesn’t take this email with this token. The email is the one its owner signs in to {system} with.", "system", p.Label)
+		return &Error{Status: 400, Text: said.String(), Msg: &said, Fields: []FieldError{{"email", said.String(), &said}, {"token", "", nil}}}
+	}
+	return err
 }
 
 func (e *Engine) StartPull(ctx context.Context, v *Viewer, name string, c Credentials) (*ImportRun, error) {
@@ -241,11 +272,8 @@ func (e *Engine) StartPull(ctx context.Context, v *Viewer, name string, c Creden
 		return nil, err
 	}
 	account, label, err := p.v.Who(ctx, p)
-	var wait *Wait
-	if errors.As(err, &wait) {
-		return nil, &Error{Status: 400, Text: wait.why}
-	} else if err != nil {
-		return nil, err
+	if err != nil {
+		return nil, p.unmet(err)
 	}
 	raw, _ := json.Marshal(c)
 	sealed, err := e.Seal(raw, "pull")
@@ -277,6 +305,15 @@ func (e *Engine) StartPull(ctx context.Context, v *Viewer, name string, c Creden
 	if err != nil {
 		return nil, err
 	}
+	// A pull whose key stopped working goes on with the new one from where it was.
+	if err := tx.QueryRowContext(ctx, `SELECT id FROM import_run WHERE connection_id = ? AND state = 'failed' AND summary->>'$.key_refused' AND id = (SELECT max(id) FROM import_run WHERE connection_id = ?1)`, conn).Scan(&id); err == nil {
+		if err := tx.Commit(); err != nil {
+			return nil, err
+		}
+		return e.carryOn(ctx, id)
+	} else if err != sql.ErrNoRows {
+		return nil, err
+	}
 	if err := tx.QueryRowContext(ctx, `INSERT INTO import_run (kind, source, connection_id, file_name, started_at, started_by) VALUES (?, ?, ?, ?, ?, ?) RETURNING id`,
 		name, name+":"+account, conn, label, e.Stamp(), NullID(v.ID)).Scan(&id); err != nil {
 		return nil, err
@@ -285,6 +322,17 @@ func (e *Engine) StartPull(ctx context.Context, v *Viewer, name string, c Creden
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return e.RunOf(ctx, id)
+}
+
+// carryOn has a pull that failed go on from the page it was at.
+func (e *Engine) carryOn(ctx context.Context, id int64) (*ImportRun, error) {
+	if _, err := e.db.ExecContext(ctx, `UPDATE import_run SET state = 'receiving', error = '', waiting = '', finished_at = NULL, summary = json_remove(summary, '$.failed_in', '$.key_refused') WHERE id = ?`, id); err != nil {
+		return nil, err
+	}
+	if err := e.Queue(ctx, e.db, "import_pull", fmt.Sprint(id), e.Now()); err != nil {
 		return nil, err
 	}
 	return e.RunOf(ctx, id)
@@ -311,6 +359,9 @@ func (e *Engine) PullAgain(ctx context.Context, v *Viewer, id int64) (*ImportRun
 	e.db.QueryRowContext(ctx, `SELECT count(*) FROM import_run WHERE source = ? AND state IN ('receiving', 'loading', 'checking')`, r.Source).Scan(&busy)
 	if busy > 0 {
 		return nil, Refusing(409, i18n.T("pull.under_way", "A pull of {system} is under way already.", "system", e.VendorName(r.Kind)))
+	}
+	if _, gone := os.Stat(e.importAbs(id, "db")); r.State == "failed" && r.FailedIn == "receiving" && gone == nil {
+		return e.carryOn(ctx, id)
 	}
 	var since sql.NullString
 	if err := e.db.QueryRowContext(ctx, `SELECT min(coalesce(since_at, started_at)) FROM import_run WHERE source = ? AND state = 'done' AND id >= (SELECT max(id) FROM import_run WHERE source = ? AND state = 'done' AND since_at IS NULL)`,
@@ -404,6 +455,7 @@ func (e *Engine) PullJob(ctx context.Context, j *Job) error {
 		j.Done = true
 		return e.failImport(ctx, id, err)
 	}
+	p.failures = j.Progress["failures"]
 	err = p.work(ctx, j)
 	p.client.CloseIdleConnections()
 	if p.Staged != nil {
@@ -562,7 +614,8 @@ func (p *Pulling) keep(ctx context.Context, object string, lines []bundle.Line) 
 
 func (p *Pulling) finish(ctx context.Context) error {
 	counts := map[string]int64{}
-	Each(ctx, p.e.db, `SELECT object, coalesce(total, fetched) FROM import_pull WHERE import_run_id = ?`, []any{p.r.ID}, func(rows *sql.Rows) error {
+	// A later pull is told of all there is, and brings what changed.
+	Each(ctx, p.e.db, `SELECT object, iif(?, fetched, coalesce(total, fetched)) FROM import_pull WHERE import_run_id = ?`, []any{p.Since != "", p.r.ID}, func(rows *sql.Rows) error {
 		var object string
 		var n int64
 		err := rows.Scan(&object, &n)
@@ -794,6 +847,8 @@ func (p *Pulling) Call(ctx context.Context, method, address string, body []byte,
 			return resp.Header, raw, nil
 		case code >= 300 && code < 400:
 			return nil, nil, Refusing(400, i18n.T("pull.redirect", "{system} answered with a redirect elsewhere, which isn’t followed.", "system", p.Label))
+		case p.busy != nil && p.busy(code, raw):
+			return nil, nil, p.slowed(resp)
 		case code == 401 && again == 0 && p.Token != "":
 			p.Token = ""
 		case code == 401:
@@ -811,6 +866,8 @@ func (p *Pulling) slowed(resp *http.Response) *Wait {
 	wait := map[bool]time.Duration{true: time.Hour, false: 10 * time.Second}[resp.StatusCode == 403]
 	if s, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil && s > 0 {
 		wait = time.Duration(min(s, 86400)) * time.Second
+	} else if asked := p.limits(resp.Header); asked > 0 {
+		wait = asked
 	}
 	return &Wait{wait, i18n.T("pull.slow", "{system} asked {app} to slow down: the pull waits for its limit, then carries on.", "system", p.Label).String()}
 }

@@ -585,18 +585,21 @@
     {
      "object": "organizations",
      "source_id": "9001",
+     "record_id": 2,
      "name": "Granite Works",
      "note": "One with Granite Works Inc, as you said."
     },
     {
      "object": "organizations",
      "source_id": "9002",
+     "record_id": 3,
      "name": "Prairie Seed",
      "note": "One with Prairie Seed Co, as you said."
     },
     {
      "object": "organizations",
      "source_id": "9003",
+     "record_id": 4,
      "name": "LP Holdings",
      "note": "One with Laramie Plains Ltd, as you said."
     }
@@ -2696,18 +2699,21 @@
     {
      "object": "organizations",
      "source_id": "9001",
+     "record_id": 2,
      "name": "Granite Works",
      "note": "One with Granite Works Inc, as you said."
     },
     {
      "object": "organizations",
      "source_id": "9002",
+     "record_id": 3,
      "name": "Prairie Seed",
      "note": "One with Prairie Seed Co, as you said."
     },
     {
      "object": "organizations",
      "source_id": "9003",
+     "record_id": 4,
      "name": "LP Holdings",
      "note": "One with Laramie Plains Ltd, as you said."
     }
