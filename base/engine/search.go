@@ -30,12 +30,16 @@ func readable(text string) string {
 
 func (e *Engine) worded(o *Object) bool { return e.traits[o.Name].Words }
 
+func (f *Field) worded() bool {
+	return f.Searchable || f.Type == "long_text" || f.Type == "rich_text" || f.Custom && slices.Contains([]string{"text", "url", "email", "phone"}, f.Type)
+}
+
 func (w *Work) words(o *Object, id int64, fields []*Field, values map[string]any) error {
 	if !w.e.worded(o) {
 		return nil
 	}
 	for _, f := range fields {
-		if !f.Searchable {
+		if !f.worded() {
 			continue
 		}
 		text := Str(values[f.Name])
@@ -73,29 +77,46 @@ func (w *Work) word(row int64, text string) error {
 	return nil
 }
 
-func termed(text string) (stems, starts string) {
-	var stem, start []string
+func termed(text string) (stems, starts, globs []string) {
 	for _, m := range typed.FindAllStringSubmatch(text, -1) {
-		words := strings.FieldsFunc(m[0], func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
-		if len(words) > 0 && m[1] == "" && strings.HasSuffix(m[0], "*") {
-			start = append(start, `"`+words[len(words)-1]+`"*`)
-			words = words[:len(words)-1]
+		loose, whole := m[1] == "", []string{}
+		for _, word := range strings.FieldsFunc(m[0], func(r rune) bool {
+			return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !(loose && (r == '?' || r == '*'))
+		}) {
+			start, begins := strings.CutSuffix(word, "*")
+			switch {
+			case strings.Trim(word, "?*") == "":
+			case strings.ContainsAny(start, "?*"):
+				globs = append(globs, strings.ToLower(word))
+			case begins:
+				starts = append(starts, `"`+start+`"*`)
+			default:
+				whole = append(whole, word)
+			}
 		}
-		if len(words) > 0 {
-			stem = append(stem, `"`+strings.Join(words, " ")+`"`)
+		if len(whole) > 0 {
+			stems = append(stems, `"`+strings.Join(whole, " ")+`"`)
 		}
 	}
-	return strings.Join(stem, " AND "), strings.Join(start, " AND ")
+	return stems, starts, globs
+}
+
+const globMost = 500
+
+func (s *Select) globbed(glob string) string {
+	from := glob[:strings.IndexAny(glob, "?*")]
+	return fmt.Sprintf(`(SELECT coalesce(group_concat('"' || term || '"', ' OR '), '""') FROM (SELECT term FROM text_word WHERE term >= %s AND term < %s AND term GLOB %s LIMIT %d))`,
+		s.Arg(from), s.Arg(from+"\U0010FFFF"), s.Arg(glob), globMost)
 }
 
 func (s *Select) matches(f Filter) (string, error) {
-	stems, starts := termed(Str(f.Value))
+	stems, starts, globs := termed(Str(f.Value))
 	n, in := s.root, []int64{}
 	switch f.Field {
 	case "talk":
 	case "":
 		for _, x := range n.o.Fields {
-			if x.Searchable && (s.free || s.e.Access.Field(s.v, x) != "hidden") {
+			if x.worded() && (s.free || s.e.Access.Field(s.v, x) != "hidden") {
 				in = append(in, x.ID)
 			}
 		}
@@ -103,23 +124,30 @@ func (s *Select) matches(f Filter) (string, error) {
 		at, x, _, err := s.find(f.Field)
 		if err != nil {
 			return "", err
-		} else if !x.Searchable {
+		} else if !x.worded() {
 			return "", Refusing(400, i18n.T("query.not_searched", "{field} isn't searched by its words.", "field", x.Label))
 		}
 		n, in = at, append(in, x.ID)
 	}
 	if !s.e.worded(n.o) {
 		return "", Refusing(400, i18n.T("query.no_words", "{plural} aren't searched by their words.", "plural", n.o.Plural))
-	} else if stems == "" && starts == "" {
-		return "0", nil
 	}
 	var found []string
-	for table, words := range map[string]string{"text_stem": stems, "text_start": starts} {
-		if words != "" {
-			found = append(found, fmt.Sprintf("SELECT rowid AS at FROM %s WHERE %[1]s MATCH %s", table, s.Arg(words)))
-		}
+	finds := func(table, words string) {
+		found = append(found, fmt.Sprintf("SELECT rowid AS at FROM %s WHERE %[1]s MATCH %s", table, words))
 	}
-	slices.Sort(found)
+	if len(stems) > 0 {
+		finds("text_stem", s.Arg(strings.Join(stems, " AND ")))
+	}
+	if len(starts) > 0 {
+		finds("text_start", s.Arg(strings.Join(starts, " AND ")))
+	}
+	for _, glob := range globs {
+		finds("text_start", s.globbed(glob))
+	}
+	if len(found) == 0 {
+		return "0", nil
+	}
 	rows := strings.Join(found, " INTERSECT ")
 	arms := []string{fmt.Sprintf("SELECT at / %d FROM (%s) WHERE at %% %[1]d IN (%[3]s)", places, rows, Ints(in))}
 	if f.Field == "talk" || f.Field == "" {

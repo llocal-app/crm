@@ -663,7 +663,7 @@ func (e *Engine) ChangeType(ctx context.Context, v *Viewer, object, name string,
 			}
 		}
 		detail["copied"], detail["lost"] = copied, lost
-		if f.Searchable {
+		if f.worded() {
 			if err := e.Queue(ctx, tx, "reindex", fmt.Sprint(cmp.Or(f.onlyFor, f.Object.ID)), e.Now()); err != nil {
 				return "", nil, err
 			}
