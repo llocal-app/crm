@@ -287,8 +287,6 @@ func (s *Select) under(f *Field, x string, value any) (string, error) {
 		x, ids, s.seen(f.Target, "r"), Ident(up.Object.Table), Ident(up.Column)), err
 }
 
-// A relation is named by the object at its other end and the lookup there that points here, "task:project_id";
-// with a * it goes on down through the records under each of those.
 func (s *Select) related(f Filter) (string, error) {
 	want, err := f.within()
 	if err != nil {

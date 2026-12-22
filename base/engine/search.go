@@ -12,7 +12,6 @@ import (
 	"github.com/llocal-app/crm/base/rich"
 )
 
-// A row of text_stem and text_start is one field of one record, or, at the last place, one item.
 const (
 	places = 1 << 20
 	spoken = places - 1

@@ -79,7 +79,6 @@ func seed(t testing.TB, e *Engine) {
 	}
 }
 
-// remembered gives the 2,000 records of thing_1__c an order, a tree, people, words and a past.
 func remembered(t testing.TB, e *Engine) {
 	t.Helper()
 	for _, f := range []base.FieldSpec{{Label: "Under", Type: "lookup", Lookup: "thing_1__c"}, {Label: "State", Type: "picklist", Values: []base.Value{{Value: "Open"}, {Value: "Shut"}}},

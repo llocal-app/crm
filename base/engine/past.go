@@ -133,7 +133,6 @@ func (w *Work) turn(id int64, f *Field, was, now any, at string, by any) error {
 	return nil
 }
 
-// Replay writes a record's spans again from its plain history, for what writes that history itself.
 func (w *Work) Replay(object string, id int64) error {
 	o, err := w.C.Object(object)
 	if err != nil {

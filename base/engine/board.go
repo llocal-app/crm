@@ -24,7 +24,6 @@ func (c Column) of(field string) Filter {
 	return Filter{Op: "or", Value: []Filter{held, blank}}
 }
 
-// Columns is a board whose columns each hold some of a field's values; Rest counts what no column holds.
 func (e *Engine) Columns(ctx context.Context, v *Viewer, q Query, sums []string, field string, columns []Column, each int) (*Totals, error) {
 	total, err := e.Totals(ctx, v, q, sums, field)
 	if err != nil {

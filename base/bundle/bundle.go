@@ -72,12 +72,11 @@ type Object struct {
 }
 
 type Field struct {
-	Name   string   `json:"name"`
-	Label  string   `json:"label,omitempty"`
-	Type   string   `json:"type"`             // text, long_text, number, currency, percent, date, datetime, checkbox, picklist, multi_picklist, email, phone, url, lookup, stage, multi_lookup, duration, decimal
-	Lookup string   `json:"lookup,omitempty"` // the object a lookup points at, or "*": its value names it, "Account:001"
-	Values []string `json:"values,omitempty"`
-	// Under: a choice in two steps names each second choice's first.
+	Name     string            `json:"name"`
+	Label    string            `json:"label,omitempty"`
+	Type     string            `json:"type"`             // text, long_text, number, currency, percent, date, datetime, checkbox, picklist, multi_picklist, email, phone, url, lookup, stage, multi_lookup, duration, decimal
+	Lookup   string            `json:"lookup,omitempty"` // the object a lookup points at, or "*": its value names it, "Account:001"
+	Values   []string          `json:"values,omitempty"`
 	Under    map[string]string `json:"under,omitempty"`
 	Required bool              `json:"is_required,omitempty"`
 	Custom   bool              `json:"is_custom,omitempty"`

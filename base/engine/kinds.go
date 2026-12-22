@@ -227,7 +227,6 @@ func (c *Catalog) listAt(table, column string) *Field {
 	return nil
 }
 
-// To nil takes the id out of the lists that hold it.
 func swap(ctx context.Context, q Queryer, f *Field, from int64, to any, only string) error {
 	_, err := q.ExecContext(ctx, fmt.Sprintf(`UPDATE %s SET %s = (SELECT group_concat(value, ';') FROM (SELECT DISTINCT iif(value = ?1, ?2, value) AS value
 		FROM json_each('[' || replace(%[2]s, ';', ',') || ']') ORDER BY 1)) WHERE id IN (SELECT record_id FROM field_link WHERE field_id = %[3]d AND target = ?1)%[4]s`,
