@@ -641,6 +641,8 @@ func (w *Work) rollUp() error {
 func (e *Engine) RollupSQL(c *Catalog, r *Field, parent int64) (string, []any, error) {
 	s := e.Select(c, nil, c.ByName[r.Rollup.Object], true)
 	s.restrict(&Query{Free: true})
+	// The parent's own few: left to choose, SQLite may walk every record of the object instead.
+	s.hint = " NOT INDEXED"
 	s.Where = append(s.Where, s.column(s.root, r.Rollup.lookup)+" = "+s.Arg(parent))
 	if r.filter != nil {
 		x, err := r.filter.SQL(func(ref Ref) string {

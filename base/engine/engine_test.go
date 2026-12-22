@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -116,6 +117,18 @@ func later() define.App {
 	boat.Fields = append(boat.Fields, define.Date("launched", "Launched"))
 	boat.Views = []define.View{{Name: "Long", Filters: []define.Filter{define.Where("length", ">", 9)}}, boat.Views[1]}
 	return app
+}
+
+func TestARollUpReadsItsParentsOwn(t *testing.T) {
+	e := newApp(t)(harbor)
+	query, args, err := e.RollupSQL(e.Catalog(), e.Catalog().ByName["boat"].Field("mended"), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	steps, err := Table(t.Context(), e.db, "EXPLAIN QUERY PLAN "+query, args...)
+	if said := fmt.Sprint(steps); err != nil || !strings.Contains(said, "repair__boat_id") || strings.Contains(said, "record_") {
+		t.Errorf("a roll-up walks more than its parent's own: %s, %v", said, err)
+	}
 }
 
 func TestAnAppOfBoats(t *testing.T) {
