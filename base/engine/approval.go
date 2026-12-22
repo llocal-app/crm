@@ -110,7 +110,7 @@ func (e *Engine) Approvals(ctx context.Context, v *Viewer) ([]Approval, error) {
 	err := Each(ctx, e.db, `SELECT a.id, a.record_id, r.object_id, r.name, a.request, a.requested_by, coalesce(u.name, fr.cause->>'by_name'), a.requested_at, a.approver_id, a.approver_team_id, g.name, f.name, fr.changed
 		FROM approval a JOIN record r ON r.id = a.record_id LEFT JOIN _user u ON u.id = a.requested_by LEFT JOIN _group g ON g.id = a.approver_team_id
 		LEFT JOIN flow_run fr ON fr.id = a.flow_run_id LEFT JOIN flow_version fv ON fv.id = fr.flow_version_id LEFT JOIN flow f ON f.id = fv.flow_id
-		WHERE a.state = 'pending' AND r.deleted_at IS NULL AND (a.approver_id = ? OR a.approver_team_id IN (SELECT value FROM json_each(?))) ORDER BY a.id`, []any{v.ID, string(teams)}, func(rows *sql.Rows) error {
+		WHERE a.state = 'pending' AND r.deleted_at IS NULL AND (a.approver_id = ? OR a.approver_team_id IN (SELECT value FROM json_each(?))) ORDER BY a.requested_by IS NULL, a.id`, []any{v.ID, string(teams)}, func(rows *sql.Rows) error {
 		var a Approval
 		var kind int64
 		var changed sql.NullString

@@ -1,4 +1,4 @@
-import { inLang, isoDay, relative, wall } from '../format';
+import { dated, inLang, isoDay, relative, wall } from '../format';
 import { lang } from '../i18n';
 
 const monthWords = () => inLang('months', l => {
@@ -17,7 +17,7 @@ const weekdays = () => inLang('weekdays', l => {
   }
   return out;
 });
-const dayFirst = () => inLang('dayFirst', l => new Intl.DateTimeFormat(l).formatToParts(new Date(2026, 11, 6)).find(p => p.type === 'day' || p.type === 'month')!.type === 'day');
+const dayFirst = () => inLang('dayFirst' + dated(lang()), l => new Intl.DateTimeFormat(dated(l)).formatToParts(new Date(2026, 11, 6)).find(p => p.type === 'day' || p.type === 'month')!.type === 'day');
 
 export function dayOf(text: string, now = wall()): string | null | undefined {
   const t = text.trim().toLocaleLowerCase(lang()).replace(/,/g, ' ').replace(/\s+/g, ' ');
