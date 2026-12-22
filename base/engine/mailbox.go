@@ -23,7 +23,7 @@ type Message struct {
 	To, Cc           []string
 	Bcc              []string
 	Subject          string
-	Text             string
+	Text, HTML       string
 	InReplyTo        string
 	References       []string
 	Date             time.Time

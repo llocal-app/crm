@@ -32,6 +32,7 @@ var seen = []Seen{
 	{Route: "/api/shared/{kind}/{id}", Page: "{thing:id}"},
 	{Method: "POST", Route: "/api/views/{object}", Page: "/o/{object}?view={out.id}"},
 	{Route: "/api/views", Page: "/"},
+	{Route: "/api/notifications/{id}/read", Page: "/"},
 	{Method: "POST", Route: "/api/reports", Page: "/reports/{out.id}"},
 	{Route: "/api/reports/{id}", Page: "/reports/{id}"},
 	{Route: "/api/reports", Page: "/reports"},

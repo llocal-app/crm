@@ -4,14 +4,15 @@ import (
 	"cmp"
 	"database/sql"
 	"fmt"
-	"slices"
 
 	"github.com/llocal-app/crm/base/i18n"
 )
 
 type Letter struct {
-	Notice, From             int64
-	To, Words, Subject, Body string
+	Notice, From                   int64
+	To, Words, Subject, Body, HTML string
+	// Audience is who what a gathered letter says is kept to, which an answer to it is too.
+	Audience string
 }
 
 func (e *Engine) ByMail(kinds ...string) { e.notices.mailed = append(e.notices.mailed, kinds...) }
@@ -21,19 +22,20 @@ func (e *Engine) Wording(kind string, word func(*Work, *Letter) error) {
 }
 
 func (w *Work) MailNotice(id, user int64, kind string, record any) error {
-	var email, choice string
-	if err := w.Tx.QueryRowContext(w.Ctx, `SELECT u.email, coalesce((SELECT s.notify->>? FROM user_setting s WHERE s.user_id = u.id), '') FROM _user u WHERE u.id = ? AND u.gone_at IS NULL`,
-		kind, user).Scan(&email, &choice); err != nil {
+	var email string
+	if err := w.Tx.QueryRowContext(w.Ctx, `SELECT email FROM _user WHERE id = ? AND gone_at IS NULL`, user).Scan(&email); err != nil {
 		return Ignore(err, sql.ErrNoRows)
 	}
-	wanted := choice == "mail" || choice == "both" || choice == "" && slices.Contains(w.e.notices.mailed, kind)
-	if !wanted || !EmailForm.MatchString(email) {
-		return nil
+	if choices, err := w.e.NoticeChoices(w.Ctx, w.Tx, user); err != nil || !w.e.byMail(choices, kind) || !EmailForm.MatchString(email) {
+		return err
 	}
 	if record != nil {
 		if may, err := w.reads(user, Num(record)); err != nil || !may {
 			return err
 		}
+	}
+	if w.e.notices.gathering != nil {
+		return w.gather(id, user, email, kind, record)
 	}
 	l := &Letter{Notice: id, From: user, To: email, Words: w.e.NoticeWords(kind).String()}
 	if word := w.e.notices.wording[kind]; word != nil {

@@ -825,7 +825,7 @@ func (e *Engine) ListSQL(c *Catalog, v *Viewer, q Query) (*listing, error) {
 }
 
 func (e *Engine) List(ctx context.Context, v *Viewer, q Query) (*Page, error) {
-	page, err := e.ListIn(ctx, e.db, e.Catalog(), v, q)
+	page, err := e.ListIn(ctx, e.Reader(ctx), e.Catalog(), v, q)
 	if dress := e.traits[q.Object].Dress; err == nil && dress != nil {
 		err = dress(ctx, page, q)
 	}

@@ -198,7 +198,11 @@ func doMail(d *Doing) error {
 			return err
 		}
 		for _, p := range people {
-			if email := d.Name(`SELECT email FROM _user WHERE id = ?`, p); EmailForm.MatchString(email) {
+			them, err := d.e.People(d.Ctx, p)
+			if err != nil {
+				return err
+			}
+			if email := d.Name(`SELECT email FROM _user WHERE id = ?`, p); EmailForm.MatchString(email) && (d.id == 0 || d.e.Sees(d.Ctx, them, Event{d.on.Name, d.id})) {
 				to = append(to, email)
 			}
 		}
@@ -255,11 +259,7 @@ func doWatch(d *Doing) error {
 		if named = append(named, v.Name); d.Dry {
 			continue
 		}
-		do := `DELETE FROM follower WHERE record_id = ? AND user_id = ?`
-		if watching {
-			do = `INSERT INTO follower (record_id, user_id) VALUES (?, ?) ON CONFLICT DO NOTHING`
-		}
-		if err := d.W.Exec(do, d.id, p); err != nil {
+		if err := d.e.Follow(d.Ctx, d.V, d.on.Name, d.id, p, watching); err != nil {
 			return err
 		}
 	}
@@ -299,5 +299,5 @@ func (w *Work) tie(from, to int64, as, event string) error {
 		return nil
 	}
 	w.Events = append(w.Events, Event{o.Name, from})
-	return w.StartFlows(event, o, from, "", map[string]any{"event": event, "linked": to, "as": as}, nil)
+	return w.StartFlows(event, o, from, "", map[string]any{"event": event, "linked": to, "as": as}, nil, nil)
 }

@@ -34,7 +34,7 @@ func (s *Select) me() int64 {
 func (s *Select) thread(c string) string {
 	may := s.Whichever("lr")
 	switch {
-	case s.me() == 0 || may == "0":
+	case s.me() == 0 && (s.v == nil || !strings.HasPrefix(s.v.Through, flowing)) || may == "0":
 		return "0"
 	case may == "1":
 		return "1"
@@ -210,12 +210,17 @@ func (w *Work) Note(n Note, how Manner) (int64, error) {
 	if err := w.Takes(item, body, n.Mentions, n.Records); err != nil {
 		return 0, err
 	}
-	if err := w.tellFollowers(n.Records, "followed", itemOnce(item), func(user int64) (bool, error) {
-		if n.Audience == "" {
-			return true, nil
+	if !w.e.notices.own[placed[n.Records[0]].Name] {
+		if err := w.tellFollowers(n.Records, "followed", itemOnce(item), func(user int64) (bool, error) {
+			if n.Audience == "" {
+				return true, nil
+			}
+			return w.mayHear(user, item)
+		}); err != nil {
+			return 0, err
 		}
-		return w.mayHear(user, item)
-	}); err != nil {
+	}
+	if err := w.spokenOf(Spoken{item, how.Kind, "written", n.Records, n.Audience}); err != nil {
 		return 0, err
 	}
 	for _, id := range n.Records {
@@ -317,6 +322,26 @@ func (w *Work) mentionable(id, item int64, records []int64) error {
 	return nil
 }
 
+// Spoken is a note written, changed or about to go, for whoever follows from it.
+type Spoken struct {
+	Item     int64
+	Kind     string
+	Did      string // written, changed or removed
+	Records  []int64
+	Audience string
+}
+
+func (e *Engine) Spoken(step func(*Work, Spoken) error) { e.spoken = append(e.spoken, step) }
+
+func (w *Work) spokenOf(s Spoken) error {
+	for _, step := range w.e.spoken {
+		if err := step(w, s); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 type Edit struct {
 	Subject  *string `json:"subject"`
 	Body     *Prose  `json:"body"`
@@ -362,7 +387,11 @@ func (e *Engine) ChangeActivity(ctx context.Context, v *Viewer, id int64, change
 			return err
 		}
 		w.Events = append(w.Events, Event{"activity", id})
-		return nil
+		var kept string
+		if err := w.Tx.QueryRowContext(w.Ctx, `SELECT coalesce(audience, '') FROM conversation WHERE id = ?`, conversation).Scan(&kept); err != nil {
+			return err
+		}
+		return w.spokenOf(Spoken{id, kind, "changed", records, kept})
 	})
 }
 
@@ -413,8 +442,19 @@ func (e *Engine) React(ctx context.Context, v *Viewer, id int64, emoji string, o
 
 func (e *Engine) DeleteActivity(ctx context.Context, v *Viewer, id int64) error {
 	return e.Write(ctx, v, func(w *Work) error {
-		_, conversation, err := w.authored(id, ToDelete)
+		kind, conversation, err := w.authored(id, ToDelete)
 		if err != nil {
+			return err
+		}
+		records, err := w.IDs(`SELECT record_id FROM conversation_link WHERE conversation_id = ? AND reason IN ('put', 'source') ORDER BY created_at, record_id`, conversation)
+		if err != nil {
+			return err
+		}
+		var kept string
+		if err := w.Tx.QueryRowContext(w.Ctx, `SELECT coalesce(audience, '') FROM conversation WHERE id = ?`, conversation).Scan(&kept); err != nil {
+			return err
+		}
+		if err := w.spokenOf(Spoken{id, kind, "removed", records, kept}); err != nil {
 			return err
 		}
 		var others int

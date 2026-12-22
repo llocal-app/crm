@@ -136,7 +136,7 @@ import { Word, Words, asks, condition, need, vowel, when } from './words';
       </div>
     </ng-template>
 
-    <app-pop #adder role="menu" [label]="t('flow.page.add', 'Add a step')" look="cmenu fw-kinds">
+    <app-pop #adder role="menu" [label]="t('flow.page.add', 'Add a step')" look="cmenu fw-kinds" [fits]="true">
       @for (g of offered(); track g[0]) {<div class="fw-kg" role="group" [attr.aria-label]="g[0]"><p class="cmenu-head" aria-hidden="true">{{ g[0] }}</p>@for (k of g[1]; track k.do) {@if (!(['wait', 'ask', 'each'].includes(k.do) && inEach())) {<button type="button" role="menuitem" (click)="draft.add(k.do, into)"><app-i [m]="k.glyph" [s]="18" />{{ k.add }}</button>}}</div>}
     </app-pop>
   `,
