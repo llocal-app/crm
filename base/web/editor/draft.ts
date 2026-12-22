@@ -1,7 +1,11 @@
+import type { Api } from '../api';
 import { app } from '../manifest';
+import type { Audience } from '../record/api';
 import { Doc } from './doc';
 
-export interface Draft { doc: Doc; was?: Doc | null }
+export interface Draft { doc: Doc; was?: Doc | null; audience?: Audience }
+
+export const draftOf = (api: Api, object: string, id: unknown, what: string) => `${api.me()?.id}.${object}.${id}.${what}`;
 
 const at = (key: string) => `${app.id}.draft.${key}`;
 

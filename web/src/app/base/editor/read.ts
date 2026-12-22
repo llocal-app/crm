@@ -94,7 +94,7 @@ function link(href: string, cls: string, ...inside: (Node | string)[]) {
 export function chip(n: DocNode, called: (a: Attrs) => string, me?: number) {
   const a = n.attrs ?? {};
   switch (n.type) {
-    case 'mention': return make('span', `rt-at${me && a['person'] === me ? ' me' : ''}`, '@' + (a['name'] || called(a)));
+    case 'mention': return make('span', `rt-at${me && a['person'] === me ? ' rt-me' : ''}`, '@' + (a['name'] || called(a)));
     case 'date': return make('time', 'rt-date', dayIn(a['day']));
     case 'status': return make('span', `rt-status ${a['color']}`, a['text']);
   }

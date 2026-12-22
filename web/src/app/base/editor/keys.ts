@@ -76,15 +76,6 @@ const leavesCode: Command = (state, dispatch) => {
   return true;
 };
 
-const below: Command = (state, dispatch, view) => {
-  const { $head, empty } = state.selection, last = $head.after(1) === state.doc.content.size, holds = $head.node(1).type;
-  if (!empty || !last || holds === nodes['paragraph'] || holds === nodes['heading'] || !view?.endOfTextblock('down')) return false;
-  if ($head.index(0) !== state.doc.childCount - 1 || $head.pos < $head.end(1) - $head.depth) return false;
-  const tr = state.tr.insert($head.after(1), nodes['paragraph'].create());
-  dispatch?.(tr.setSelection(TextSelection.create(tr.doc, $head.after(1) + 1)).scrollIntoView());
-  return true;
-};
-
 const newLine: Command = (state, dispatch) => {
   if (state.selection.$from.parent.type.spec.code) return exitCode(state, dispatch);
   dispatch?.(state.tr.replaceSelectionWith(nodes['hardBreak'].create()).scrollIntoView());
@@ -116,7 +107,7 @@ export const written = (more: Record<string, Command>) => [
     ...Object.fromEntries([1, 2, 3, 4, 5, 6].map(level => [`Mod-Alt-${level}`, asText(nodes['heading'], { level })])),
     'Mod-Shift-7': asList(nodes['orderedList']), 'Mod-Shift-8': asList(nodes['bulletList']), 'Mod-Shift-9': within(nodes['blockquote']),
     'Enter': chainCommands(fenced, leavesCode, inItem(type => splitListItem(type, type === nodes['taskItem'] ? { done: false } : undefined))),
-    'Shift-Enter': newLine, 'Backspace': chainCommands(undoInputRule, backwards), 'ArrowDown': below,
+    'Shift-Enter': newLine, 'Backspace': chainCommands(undoInputRule, backwards),
     'Tab': chainCommands(goToNextCell(1), inItem(sinkListItem), indent), 'Shift-Tab': chainCommands(goToNextCell(-1), inItem(liftListItem)),
   }),
   keymap(base),
@@ -160,9 +151,10 @@ export const typedAs = inputRules({
     wrappingInputRule(/^\s*>\s$/, nodes['blockquote']),
     wrappingInputRule(/^<>\s$/, nodes['panel'], { kind: 'decision' }),
     textblockTypeInputRule(/^```([\w+#.-]*)\s$/, nodes['codeBlock'], m => ({ language: m[1] })),
-    new InputRule(/^(---|___|\*\*\*)$/, (state, _, start) => {
-      const { $from } = state.selection;
-      return $from.depth === 1 || $from.node(-1).type.spec.content === 'block+' ? state.tr.replaceWith($from.before(), $from.after(), [nodes['rule'].create(), nodes['paragraph'].create()]) : null;
+    new InputRule(/^(---|___|\*\*\*)$/, state => {
+      const { $from } = state.selection, at = $from.before() + 1, tr = state.tr.replaceWith(at - 1, $from.after(), nodes['rule'].create());
+      if (tr.doc.resolve(at).nodeAfter?.type !== nodes['paragraph']) tr.insert(at, nodes['paragraph'].create());
+      return tr.setSelection(TextSelection.create(tr.doc, at + 1));
     }),
     new InputRule(/(^|\s)\/\/$/, (state, m, start, end) => state.tr.replaceWith(start + m[1].length, end, nodes['date'].create({ day: today() }))),
     mark('**', marks['strong']), mark('__', marks['strong']), mark('*', marks['em']), mark('_', marks['em']), mark('~~', marks['strike']), mark('`', marks['code']),

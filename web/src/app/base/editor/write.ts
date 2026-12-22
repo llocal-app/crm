@@ -1,10 +1,10 @@
 import { HttpClient } from '@angular/common/http';
-import { Component, ElementRef, Injector, afterNextRender, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
+import { Component, ElementRef, Injector, afterNextRender, afterRenderEffect, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { toggleMark } from 'prosemirror-commands';
 import { dropCursor } from 'prosemirror-dropcursor';
 import { gapCursor } from 'prosemirror-gapcursor';
 import { history } from 'prosemirror-history';
-import { Mark, Node } from 'prosemirror-model';
+import { Mark, Node, Slice } from 'prosemirror-model';
 import { Command, EditorState, NodeSelection, Plugin, Selection, TextSelection } from 'prosemirror-state';
 import { tableEditing } from 'prosemirror-tables';
 import { Decoration, DecorationSet, EditorView } from 'prosemirror-view';
@@ -56,13 +56,14 @@ function askedIn(state: EditorState): Asking | undefined {
       }
       <div class="ed-foot" (pointerdown)="$event.preventDefault()">
         <button type="button" class="ed-plus" #plus [attr.aria-label]="t('editor.insert', 'Insert')" [title]="t('editor.insert_slash', 'Insert, or type /')" aria-haspopup="menu" (click)="insertPop.toggle(plus)"><app-i m="add" [s]="16" [b]="true" /></button>
+        <ng-content />
       </div>
       @if (around().put) {<input type="file" hidden multiple #pick [attr.aria-label]="t('composer.files', 'Files to attach')" (change)="put([...pick.files!]); pick.value = ''" />}
     </div>
-    <app-pop #cornerPop role="menu" align="right" [hold]="true">
+    <app-pop #cornerPop role="menu" align="right" [fits]="true" (closed)="resume()">
       @for (c of corner()?.choices ?? []; track c.key) {<button type="button" role="menuitem" [class.on]="c.on" (click)="run(c)">@if (c.glyph) {<app-i [m]="c.glyph" [s]="18" />}{{ c.label }}@if (c.on) {<app-i class="cur" m="done" [s]="16" />}</button>}
     </app-pop>
-    <app-pop #insertPop role="menu" [fits]="true">
+    <app-pop #insertPop role="menu" [fits]="true" (closed)="resume()">
       @if (insertPop.open()) {@for (c of all(); track c.key) {<button type="button" role="menuitem" (click)="run(c)"><app-i [m]="c.glyph!" [s]="18" /><span class="grow">{{ c.label }}</span>@if (c.typed) {<span class="ed-typed">{{ c.typed }}</span>}</button>}}
     </app-pop>
 
@@ -81,10 +82,10 @@ function askedIn(state: EditorState): Asking | undefined {
       <button type="button" #ink aria-haspopup="menu" [attr.aria-label]="t('editor.colour', 'Colour')" [title]="t('editor.colour', 'Colour')" (click)="inkPop.toggle(ink)"><app-i m="colour" [s]="16" /></button>
       <button type="button" #kind class="ed-kind" aria-haspopup="menu" [attr.aria-label]="t('editor.turn_into', 'Turn into')" [title]="t('editor.turn_into', 'Turn into')" (click)="kindPop.toggle(kind)"><app-i m="heading" [s]="16" /><app-i m="opens" [s]="12" [b]="true" /></button>
     </div>
-    <app-pop #kindPop role="menu" [hold]="true" [under]="true">@for (c of turns; track c.key) {<button type="button" role="menuitem" (pointerdown)="$event.preventDefault()" (click)="exec(c.run!)">@if (c.glyph) {<app-i [m]="c.glyph" [s]="18" />}<span class="grow">{{ c.label }}</span><span class="ed-typed">{{ c.typed }}</span></button>}</app-pop>
-    <app-pop #inkPop role="menu" look="cmenu ed-swatches" [hold]="true" [under]="true">@for (c of inks; track c) {<button type="button" role="menuitem" [class]="c" [attr.aria-label]="inkName(c)" [title]="inkName(c)" (pointerdown)="$event.preventDefault()" (click)="paint(c)"><i></i></button>}</app-pop>
+    <app-pop #kindPop role="menu" [under]="true" (closed)="resume()">@for (c of turns; track c.key) {<button type="button" role="menuitem" (pointerdown)="$event.preventDefault()" (click)="exec(c.run!)">@if (c.glyph) {<app-i [m]="c.glyph" [s]="18" />}<span class="grow">{{ c.label }}</span><span class="ed-typed">{{ c.typed }}</span></button>}</app-pop>
+    <app-pop #inkPop role="menu" look="cmenu ed-swatches" [under]="true" (closed)="resume()">@for (c of inks; track c) {<button type="button" role="menuitem" [class]="c" [attr.aria-label]="inkName(c)" [title]="inkName(c)" (pointerdown)="$event.preventDefault()" (click)="paint(c)"><i></i></button>}</app-pop>
 
-    <div #tip popover="manual" class="cpop pop under ed-tip" (keydown.escape)="$event.stopPropagation(); back()">
+    <div #tip popover="manual" class="cpop pop under ed-tip" (keydown.escape)="$event.stopPropagation(); $event.preventDefault(); back()">
       @if (linking()) {
         <form (submit)="$event.preventDefault(); $event.stopPropagation(); setLink(href.value)"><input #href class="in" type="text" inputmode="url" autocomplete="off" [attr.aria-label]="t('editor.address', 'Address')" placeholder="https://" [value]="link()?.attrs?.['href'] ?? ''" (keydown.enter)="$event.preventDefault(); setLink(href.value)" /><button type="button" class="btn sm" (click)="setLink(href.value)">{{ t('common.done', 'Done') }}</button></form>
       } @else if (chip(); as c) {
@@ -144,7 +145,7 @@ export class Write {
     const r = this.corner()!.at.getBoundingClientRect(), box = this.at().nativeElement.parentElement!.getBoundingClientRect();
     return { top: r.top - box.top - 12, end: Math.max(4, box.right - r.right + 6) };
   });
-  private readonly picked = computed(() => { const s = this.state()?.selection; return this.here() && s instanceof TextSelection && !s.empty && !s.$from.parent.type.spec.code; });
+  private readonly picked = computed(() => { const s = this.state()?.selection; return this.here() && !!s && !s.empty && !(s instanceof NodeSelection) && !s.$from.parent.type.spec.code; });
   protected readonly all = computed(() => toInsert('', !!this.around().put));
 
   protected readonly formats = [
@@ -167,7 +168,7 @@ export class Write {
       const a = this.asked();
       untracked(() => this.offer(a));
     });
-    effect(() => {
+    afterRenderEffect(() => {
       const list = this.asks().nativeElement, a = this.asked(), n = this.choices().length, dom = this.view?.dom;
       const shown = !!a && !!n;
       place(list, shown ? this.view!.coordsAtPos(a.from) : undefined);
@@ -176,7 +177,7 @@ export class Write {
       if (shown) dom.setAttribute('aria-activedescendant', this.id + this.on()); else dom.removeAttribute('aria-activedescendant');
       document.getElementById(this.id + this.on())?.scrollIntoView({ block: 'nearest' });
     });
-    effect(() => {
+    afterRenderEffect(() => {
       this.state();
       const tip = this.linking() || !!this.chip() || (this.here() && !!this.link() && !this.picked()), sel = this.view?.state.selection;
       const at = sel && spanOf(this.view!, sel.from, sel.to);
@@ -231,7 +232,8 @@ export class Write {
   private leaf(n: Node) { const a = n.attrs; return n.type.name === 'hardBreak' ? '\n' : n.type.name === 'mention' ? '@' + (a['name'] || this.names.called(a)) : (a['day'] ?? a['text'] ?? a['name'] ?? ''); }
   private read(doc: Doc | null | undefined) {
     const read = Node.fromJSON(schema, this.names.in(doc ?? fromText('')) && (doc ?? fromText('')));
-    return EditorState.create({ doc: ends(read) ? read : read.copy(read.content.addToEnd(nodes['paragraph'].create())), plugins: this.plugins });
+    const whole = ends(read) ? read : read.copy(read.content.addToEnd(nodes['paragraph'].create()));
+    return EditorState.create({ doc: whole, selection: Selection.atEnd(whole), plugins: this.plugins });
   }
   private show(doc: Doc | null | undefined) {
     this.last = doc;
@@ -282,12 +284,18 @@ export class Write {
     if (c.ask === 'link') return this.linking.set(true);
     if (c.ask) { const { $from } = view.state.selection, before = $from.parent.textBetween(0, $from.parentOffset, undefined, '\ufffc'); return view.dispatch(view.state.tr.insertText((/\S$/.test(before) ? ' ' : '') + c.ask)); }
     c.run!(view.state, view.dispatch, view);
-    setTimeout(() => view.focus());
+    setTimeout(() => this.tip().nativeElement.contains(document.activeElement) || view.focus());
   }
 
+  protected resume() { this.view?.focus(); }
   protected exec(command: Command) { this.view!.focus(); command(this.view!.state, this.view!.dispatch, this.view); }
   protected toggle(mark: string) { return toggleMark(marks[mark]); }
   protected has(mark: string) { const s = this.state(); return !!s && s.doc.rangeHasMark(s.selection.from, s.selection.to, marks[mark]); }
+  add(doc: Doc) {
+    const view = this.view!, { state } = view, open = state.selection.$from.parent.content.size ? 0 : 1;
+    view.dispatch(state.tr.replaceSelection(new Slice(Node.fromJSON(schema, doc).content, open, open)).scrollIntoView());
+    view.focus();
+  }
   put(files: File[]) { this.view!.focus(); send(this.view!, files, this.taking!, this.view!.state.selection.from); }
   protected back() { this.linking.set(false); const { view } = this; view!.dispatch(view!.state.tr.setSelection(Selection.near(view!.state.doc.resolve(view!.state.selection.to)))); view!.focus(); }
 

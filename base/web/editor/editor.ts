@@ -16,7 +16,7 @@ export interface Around { put?: (file: File) => Promise<Put>; people?: () => Pro
   host: { class: 'ed', '[class.invalid]': 'invalid()' },
   template: `
     @defer (on immediate) {
-      <app-write #w [value]="value()" [label]="label()" [hint]="hint()" [around]="around()" [first]="first()" [invalid]="invalid()" (changed)="changed.emit($event)" />
+      <app-write #w [value]="value()" [label]="label()" [hint]="hint()" [around]="around()" [first]="first()" [invalid]="invalid()" (changed)="changed.emit($event)"><ng-content /></app-write>
     } @placeholder {
       <div class="ed-box">@if (value(); as doc) {<app-read [doc]="doc" />} @else {<p class="ed-ph">{{ hint() }}</p>}</div>
     } @error {
@@ -33,6 +33,8 @@ export class Editor {
   readonly invalid = input(false);
   readonly changed = output<Doc>();
   protected readonly t = t;
-  private readonly w = viewChild<{ put(files: File[]): void }>('w');
+  private readonly w = viewChild<Write>('w');
   put(files: File[]) { this.w()?.put(files); }
+  add(doc: Doc) { this.w()?.add(doc); }
+  focus() { this.w()?.focus(); }
 }

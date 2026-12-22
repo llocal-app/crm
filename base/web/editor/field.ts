@@ -6,7 +6,7 @@ import { t } from '../i18n';
 import { Add, Face, Glyph } from '../marks/marks';
 import { RecordApi } from '../record/api';
 import { Doc, blank } from './doc';
-import { Draft, draft, drafted, undraft } from './draft';
+import { Draft, draft, draftOf, drafted, undraft } from './draft';
 import { Editor } from './editor';
 import { Read } from './read';
 
@@ -60,7 +60,7 @@ export class RichField {
   protected readonly when = when;
 
   private readonly id = computed(() => this.rec()['id'] as number);
-  private readonly key = computed(() => `${this.api.me()?.id}.${this.object()}.${this.id()}.${this.field().name}`);
+  private readonly key = computed(() => draftOf(this.api, this.object(), this.id(), this.field().name));
   protected readonly around = computed(() => this.records.around(this.object(), this.id()));
   protected readonly value = computed(() => this.rec()[this.field().name] as Doc | null);
   protected readonly editing = signal<Draft | undefined>(undefined);

@@ -63,7 +63,7 @@ export class Launcher {
 
   @HostListener('document:keydown', ['$event'])
   protected hotkey(e: KeyboardEvent) {
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+    if (!e.defaultPrevented && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
       this.focus();
     }

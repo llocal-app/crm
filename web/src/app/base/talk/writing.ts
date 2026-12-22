@@ -102,15 +102,16 @@ export class WritingForm {
   imports: [Editor, Glyph, Pop],
   host: { style: 'display:contents' },
   template: `
-    <app-editor [value]="talk().body()" [label]="label()" [hint]="hint()" [around]="around()" [first]="true" [invalid]="!!error()" (changed)="talk().typed($event)" />
-    @if (audiences.hasValue() && audiences.value().length) {
-      <button type="button" class="chip nb-who" #who [class.kept]="talk().audience()" aria-haspopup="menu" (click)="pop.toggle(who)"><app-i [m]="talk().audience() ? 'internal' : 'everyone'" [s]="14" />{{ talk().audience() ? t('composer.only', 'Only {name}', { name: talk().audience()!.name }) : t('composer.anyone', 'Everyone who sees this') }}<app-i m="opens" [s]="12" [b]="true" /></button>
-      <app-pop #pop role="menu" [label]="t('composer.who_reads', 'Who may read it')">
-        <button type="button" role="menuitem" [class.on]="!talk().audience()" (click)="talk().audience.set(undefined)"><app-i m="everyone" [s]="18" />{{ t('composer.anyone', 'Everyone who sees this') }}</button>
+    <app-editor [value]="talk().body()" [label]="label()" [hint]="hint()" [around]="around()" [first]="true" [invalid]="!!error()" (changed)="talk().typed($event)">
+      @if (audiences.hasValue() && audiences.value().length) {<button type="button" class="chip nb-who" #who [class.kept]="talk().audience()" aria-haspopup="menu" (click)="pop.toggle(who)"><app-i [m]="talk().audience() ? 'internal' : 'everyone'" [s]="14" />{{ talk().audience() ? t('composer.only', 'Only {name}', { name: talk().audience()!.name }) : t('composer.anyone', 'Everyone who sees this') }}<app-i m="opens" [s]="12" [b]="true" /></button>}
+    </app-editor>
+    <app-pop #pop role="menu" align="right" [label]="t('composer.who_reads', 'Who may read it')">
+      @if (audiences.hasValue()) {
+        <button type="button" role="menuitem" [class.on]="!talk().audience()" (click)="talk().keepTo()"><app-i m="everyone" [s]="18" />{{ t('composer.anyone', 'Everyone who sees this') }}</button>
         <hr />
-        @for (a of audiences.value(); track a.key) {<button type="button" role="menuitem" [class.on]="talk().audience()?.key === a.key" (click)="talk().audience.set(a)"><app-i m="internal" [s]="18" />{{ a.name }}</button>}
-      </app-pop>
-    }
+        @for (a of audiences.value(); track a.key) {<button type="button" role="menuitem" [class.on]="talk().audience()?.key === a.key" (click)="talk().keepTo(a)"><app-i m="internal" [s]="18" />{{ a.name }}</button>}
+      }
+    </app-pop>
     @if (error()) {<p class="field-error" role="alert"><app-i m="late" [s]="14" [b]="true" />{{ error() }}</p>}
   `,
 })

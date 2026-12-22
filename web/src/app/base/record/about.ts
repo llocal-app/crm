@@ -3,6 +3,7 @@ import { Component, ElementRef, Injector, afterNextRender, computed, effect, inj
 import { RouterLink } from '@angular/router';
 import { BytesPipe, Toasts } from '../../ui';
 import { Api, Field, Rec, Tag, refusal } from '../api';
+import { draftOf, drafted } from '../editor/draft';
 import { RichField } from '../editor/field';
 import { InputOf } from '../form/input';
 import { brief, lower, when } from '../format';
@@ -268,7 +269,7 @@ export class About {
   protected textOf(r: Rec, name: string) { return this.valueOf(r, name); }
   private valueOf(r: Rec, name: string) { const v = r[name + '.name'] ?? r[name]; return v == null ? '' : String(v); }
 
-  protected has(r: Rec, f: Field) { const v = r[f.name]; return v != null && v !== '' && !(Array.isArray(v) && !v.length) && !(this.api.kind(f) === 'checkbox' && !v); }
+  protected has(r: Rec, f: Field) { const v = r[f.name]; return (this.api.kind(f) === 'rich_text' && !!drafted(draftOf(this.api, this.object(), r['id'], f.name))) || v != null && v !== '' && !(Array.isArray(v) && !v.length) && !(this.api.kind(f) === 'checkbox' && !v); }
   protected can(f: Field) { return this.api.editable(this.o(), f, this.rec()); }
   protected whole(f: Field) { return ['checkbox', 'rich_text'].includes(this.api.kind(f)); }
   protected isLong(f: Field) { return ['long_text', 'rich_text'].includes(this.api.kind(f)); }

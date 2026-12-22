@@ -2,7 +2,7 @@ import { Type, computed, effect, inject, signal, untracked } from '@angular/core
 import { Toasts } from '../../ui';
 import { Api, Rec, refusal } from '../api';
 import { Doc, blank } from '../editor/doc';
-import { draft, drafted, undraft } from '../editor/draft';
+import { draft, draftOf, drafted, undraft } from '../editor/draft';
 import { brief } from '../format';
 import { t } from '../i18n';
 import { app } from '../manifest';
@@ -36,9 +36,9 @@ export class TalkKind {
   protected readonly api = inject(Api);
   private readonly records = inject(RecordApi);
   protected readonly toasts = inject(Toasts);
-  private readonly key = computed(() => `${this.api.me()?.id}.${this.page.object()}.${this.page.rec()?.['id']}.note`);
+  private readonly key = computed(() => draftOf(this.api, this.page.object(), this.page.rec()?.['id'], 'note'));
   constructor(readonly page: RecordView) {
-    effect(() => { const kept = drafted(this.key()); untracked(() => { this.body.set(kept?.doc); this.audience.set(undefined); }); });
+    effect(() => { const kept = drafted(this.key()); untracked(() => { this.body.set(kept?.doc); this.audience.set(kept?.audience); }); });
   }
 
   filters(): Filter[] {
@@ -55,7 +55,9 @@ export class TalkKind {
   private stored() { const kept = globalThis.localStorage?.getItem(`${app.id}.oldest`); return kept ? kept === 'true' : undefined; }
   turn() { this.oldest.set(!this.oldest()); localStorage.setItem(`${app.id}.oldest`, String(this.oldest())); }
 
-  typed(doc: Doc) { this.body.set(doc); if (blank(doc)) undraft(this.key()); else draft(this.key(), { doc }); }
+  typed(doc: Doc) { this.body.set(doc); this.keep(); }
+  keepTo(audience?: Audience) { this.audience.set(audience); this.keep(); }
+  private keep() { const doc = this.body(); if (blank(doc)) undraft(this.key()); else draft(this.key(), { doc: doc!, audience: this.audience() }); }
   said(): Rec { return { body: blank(this.body()) ? '' : this.body(), ...(this.audience() ? { audience: this.audience()!.key } : {}) }; }
   clear() { this.body.set(undefined); undraft(this.key()); this.audience.set(undefined); }
   async attach(files: FileList | null) {

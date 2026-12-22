@@ -33,7 +33,7 @@ export const nodeViews = (called: (a: Attrs) => string, watch: (draw: () => void
     return { dom, contentDOM, update: next => next.type === node.type };
   },
   expand: (node, view, pos): NodeView => {
-    const title = document.createElement('input'), contentDOM = make('div'), dom = make('div', 'rt-fold ed-fold', title, contentDOM);
+    const title = document.createElement('input'), contentDOM = make('div'), dom = make('div', 'rt-fold ed-fold', glyph('opens', 16), title, contentDOM);
     title.value = node.attrs['title'];
     title.placeholder = title.ariaLabel = t('editor.fold_title', 'Give it a title');
     title.oninput = () => change(view, pos, node, { title: title.value });
