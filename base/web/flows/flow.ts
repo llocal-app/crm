@@ -1,13 +1,12 @@
 import { Component, DestroyRef, ElementRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { Dialog, Toasts } from '../../ui';
-import { Api, Hit, Refusal, refusal } from '../api';
+import { Api, Hit, refusal } from '../api';
 import { brief, list, since } from '../format';
 import { Lookup } from '../form/input';
 import { bold, parts, t } from '../i18n';
 import { Glyph, Info, Late, Phrase } from '../marks/marks';
 import { Pop } from '../marks/pop';
-import { Refused } from '../marks/refused';
 import { Flow, FlowSpec, FlowVersion, Run, SetupApi } from '../setup/api';
 import { startOn } from '../setup/kind';
 import { FlowDraft, clean } from './draft';
@@ -20,7 +19,7 @@ import { vowel } from './words';
 
 @Component({
   selector: 'app-setup-flow',
-  imports: [Dialog, FlowLog, FlowRail, Glyph, Info, Late, Lookup, Phrase, Pop, Refused, RouterLink],
+  imports: [Dialog, FlowLog, FlowRail, Glyph, Info, Late, Lookup, Phrase, Pop, RouterLink],
   providers: [FlowDraft],
   template: `
     <a class="back" [routerLink]="place.root()"><app-i m="back" [s]="14" [b]="true" />{{ t('move.setup.flow', 'Flows') }}</a>
@@ -72,8 +71,7 @@ import { vowel } from './words';
           @else {<button type="button" class="btn" [class.primary]="!dirty()" [disabled]="dirty() || busy()" [title]="dirty() ? t('flow.page.save_first', 'Save first') : ''" (click)="turn(true)">{{ t('flow.page.run_version', '{on, select, yes {Run version {n}} other {Switch it on}}', { on: f.is_active ? 'yes' : 'no', n: v.number }) }}</button>}
         </section>
       }
-      @if (asks(); as a) {<app-refused class="form-error" [of]="a.of" [flow]="f?.id ?? 0" (allowed)="a.again()" />}
-      @else if (switchSaid()) {<p class="form-error" role="alert"><app-i m="late" [s]="18" />{{ switchSaid() }}</p>}
+      @if (switchSaid()) {<p class="form-error" role="alert"><app-i m="late" [s]="18" />{{ switchSaid() }}</p>}
 
       @if (f && !stops()) {
         <nav class="views fw-tabs" [attr.aria-label]="t('flow.page.flow', 'Flow')">@for (x of tabs; track x[0]) {<a [class.on]="tab() === x[0]" [attr.aria-current]="tab() === x[0] ? 'page' : null" (click)="tab.set(x[0])" tabindex="0" (keydown.enter)="tab.set(x[0])">{{ x[1] }}</a>}</nav>
@@ -128,7 +126,6 @@ export class SetupFlow {
   protected readonly flow = signal<Flow | undefined>(undefined);
   protected readonly failed = signal('');
   protected readonly switchSaid = signal('');
-  protected readonly asks = signal<{ of: Refusal; again: () => void } | undefined>(undefined);
   protected readonly stops = computed(() => !!this.flow() && !this.flow()!.may_change);
   protected readonly busy = signal(false);
   protected readonly tab = signal<'steps' | 'runs'>('steps');
@@ -254,15 +251,13 @@ export class SetupFlow {
     this.log()?.load();
   }
   private refused(e: unknown, again: () => void) {
-    const of = refusal(e);
-    this.asks.set(of.ask ? { of, again } : undefined);
-    this.switchSaid.set(this.draft.refused(e));
+    this.switchSaid.set(this.draft.refused(e, again));
     this.tab.set('steps');
   }
 
   protected async save() {
     this.busy.set(true);
-    this.forget();
+    this.switchSaid.set('');
     try {
       const f = await this.setup.saveFlow(clean({ ...this.draft.spec()!, id: this.flow()?.id }));
       const made = !this.flow();
@@ -278,10 +273,9 @@ export class SetupFlow {
       this.busy.set(false);
     }
   }
-  private forget() { this.switchSaid.set(''); this.asks.set(undefined); }
   protected async turn(on: boolean) {
     this.busy.set(true);
-    this.forget();
+    this.switchSaid.set('');
     try {
       const f = await this.setup.switchFlow(this.flow()!.id, on);
       this.flow.set(f);
@@ -300,7 +294,6 @@ export class SetupFlow {
     this.sample.set(hit ?? undefined);
     this.draft.tried.set(undefined);
     this.triedSaid.set('');
-    this.forget();
     this.quiet();
     if (!hit) return;
     try {

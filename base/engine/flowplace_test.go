@@ -134,7 +134,12 @@ func TestWhatAKeptFlowIsHeldTo(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	ok(y.SetFieldAccess(ctx, y.ada, "boat", "length", map[string]string{"captain": "hidden"}))
+	ok(y.SetFieldAccess(ctx, y.ada, "boat", "length", map[string]string{"captain": "hidden", "hand": "hidden"}))
+	y.Step("peek", StepKind{Check: func(*Checking) {}, Do: func(d *Doing) error {
+		body, err := d.payload(d.Row)
+		d.out.d.Did = fmt.Sprint(strings.Contains(string(body), "length"), strings.Contains(string(body), "Tern"))
+		return err
+	}})
 	kept := func(steps ...Step) FlowSpec {
 		n++
 		return FlowSpec{Name: fmt.Sprint("Kept ", n), Object: "boat", Trigger: "changed", Detail: Detail{Fields: []string{"length"}}, Within: []int64{y.berth}, Steps: steps}
@@ -162,6 +167,7 @@ func TestWhatAKeptFlowIsHeldTo(t *testing.T) {
 		want string
 	}{
 		"prints a field hidden from it": {mine(kept(log("{{length}}|{{boat.length}}|{{change.to}}|{{changed.length.from}}|{{rig}}"))), "done:\n||||Sloop"},
+		"sends one out in a call":       {mine(kept(Step{Do: "peek"})), "done:\nfalse true"},
 		"weighs one":                    {mine(kept(log("it is long", Filter{"{{length}}", ">", "1"}))), "nothing:\nSkipped: its condition wasn’t met."},
 		"weighs what it was":            {mine(with(kept(log("it was long")), func(f *FlowSpec) { f.Criteria = "PRIORVALUE(length) > 1" })), ""},
 		"stops as one says":             {mine(with(kept(Step{Do: "wait", Days: 1}), func(f *FlowSpec) { f.Stop = "length > 1" })), ":\nWaiting"},
@@ -177,6 +183,9 @@ func TestWhatAKeptFlowIsHeldTo(t *testing.T) {
 			t.Errorf("a flow that %s did\n%s\nwant\n%s", attack, got, f.want)
 		}
 		ok(y.SwitchFlow(ctx, y.cal, f.id, false, 0))
+	}
+	if runs, err := y.Runs(ctx, y.cal, flows["weighs one"].id, 0, 0); err != nil || len(runs) != 1 || len(runs[0].Changed) != 0 {
+		t.Errorf("the log tells Cal which hidden field changed: %+v, %v", runs, err)
 	}
 	if got := y.said(company); got != "failed:\nIt acts as whoever set it off, and nobody here did." {
 		t.Errorf("one of the company's, set off by a kept one, did %s", got)

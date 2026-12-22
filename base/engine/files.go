@@ -371,8 +371,9 @@ func (w *Work) RemoveFile(id int64) (sha string, err error) {
 		return "", err
 	}
 	w.Events = append(w.Events, Event{object, f.Record})
-	var draft bool
-	if err := w.Tx.QueryRowContext(w.Ctx, `DELETE FROM file WHERE id = ? RETURNING is_draft`, id).Scan(&draft); err != nil || draft {
+	// One that never was on the record, or came with words kept to some, goes unsaid.
+	var unsaid bool
+	if err := w.Tx.QueryRowContext(w.Ctx, `DELETE FROM file WHERE id = ? RETURNING is_draft OR EXISTS (SELECT 1 FROM item i JOIN conversation c ON c.id = i.conversation_id WHERE i.id = item_id AND (c.audience IS NOT NULL OR c.private_user_id IS NOT NULL))`, id).Scan(&unsaid); err != nil || unsaid {
 		return f.sha, err
 	}
 	return f.sha, w.filedAs(f, false)

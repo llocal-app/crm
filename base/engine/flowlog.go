@@ -93,6 +93,9 @@ func (e *Engine) RunsOf(ctx context.Context, v *Viewer, query string, args ...an
 	named := e.naming(ctx, v)
 	for i := range out {
 		r := &out[i]
+		if o := c.ByName[r.Object]; o != nil {
+			r.Changed = slices.DeleteFunc(r.Changed, func(name string) bool { f := o.byName[name]; return f != nil && e.Access.Field(v, f) == "hidden" })
+		}
 		if r.Record != nil {
 			_, r.Name = named(*r.Record)
 		}

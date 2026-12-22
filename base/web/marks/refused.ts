@@ -6,12 +6,14 @@ import { Api, Refusal, refusal } from '../api';
 import { t } from '../i18n';
 import { Late } from './marks';
 
+export interface Asks { of: Refusal; flow: number; again: () => void }
+
 // What was refused. Where an Admin alone allows it, an Admin does on the spot, and anyone else asks them to.
 @Component({
   selector: 'app-refused',
   imports: [Late],
   host: { role: 'alert', style: 'display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px' },
-  template: `<app-late>{{ text() }}</app-late>
+  template: `<app-late style="min-width:0;white-space:normal">{{ text() }}</app-late>
     @if (of().ask) {
       @if (asked()) {<span class="meta">{{ t('ask.asked', 'The Admins have been asked') }}</span>}
       @else if (theirs()) {<button type="button" class="btn sm" [disabled]="busy()" (click)="allow()">{{ t('ask.allow', 'Allow it') }}</button>}
