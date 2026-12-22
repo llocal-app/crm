@@ -634,7 +634,7 @@ func (e *Engine) Book(ctx context.Context, slug string, in Booking) (string, err
 		}
 	}
 	// A colleague signed in on the page books as themselves: theirs to know of, never to be told.
-	err = e.write(ctx, &base.Viewer{Admin: true, Through: "booking", ID: in.By}, func(w *work) error {
+	err = e.write(ctx, &base.Viewer{Admin: true, Through: "booking", Doing: "booking", ID: in.By}, func(w *work) error {
 		person, err := w.lead(in.Email, in.Name, host)
 		if err != nil {
 			return err
@@ -685,7 +685,7 @@ func (e *Engine) Book(ctx context.Context, slug string, in Booking) (string, err
 	case "zoom":
 		// Without Zoom the booking stands with no link, never another system's.
 		if link, err = e.zoomMeeting(ctx, id); err == nil {
-			err = e.write(ctx, &base.Viewer{Admin: true, Through: "booking"}, func(w *work) error { return w.Update("event", id, map[string]any{"meeting_url": link}, nil) })
+			err = e.write(ctx, &base.Viewer{Admin: true, Through: "booking", Doing: "booking"}, func(w *work) error { return w.Update("event", id, map[string]any{"meeting_url": link}, nil) })
 		}
 		if err != nil {
 			link = ""
@@ -823,7 +823,7 @@ func (e *Engine) MoveBooking(ctx context.Context, token, to string, by int64) er
 	if _, ok := free[start.UTC()]; !ok && !start.Equal(b.Start) {
 		return ErrTaken
 	}
-	return e.moveBooked(ctx, &base.Viewer{Admin: true, Through: "booking", ID: by}, e.signed("booking", token), start, b.Minutes)
+	return e.moveBooked(ctx, &base.Viewer{Admin: true, Through: "booking", Doing: "booking", ID: by}, e.signed("booking", token), start, b.Minutes)
 }
 
 // moveBooked moves a booked meeting: the event, its reminder, the host's calendar, and the
@@ -860,7 +860,7 @@ func (e *Engine) CancelBooking(ctx context.Context, token string, by int64) erro
 	if b.Cancelled {
 		return nil
 	}
-	return e.cancelBooked(ctx, &base.Viewer{Admin: true, Through: "booking", ID: by}, e.signed("booking", token))
+	return e.cancelBooked(ctx, &base.Viewer{Admin: true, Through: "booking", Doing: "booking", ID: by}, e.signed("booking", token))
 }
 
 // cancelBooked cancels a booked meeting: off the host's calendar, the booker told, and the

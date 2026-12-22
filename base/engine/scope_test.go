@@ -145,4 +145,13 @@ func TestAnObjectsOwnScope(t *testing.T) {
 	if n, err := y.Totals(y.ctx, bo, Query{Object: "chore"}, nil, ""); err != nil || n.Count != 3 {
 		t.Errorf("Bo counts %v, %v", n, err)
 	}
+	// What an agent calls itself doesn't make it the app's own work.
+	y.Untold("import")
+	for rings, by := range []*Viewer{{ID: 1, Admin: true, Through: "import", Doing: "import"}, {ID: 1, Admin: true, Through: "import"}} {
+		var told int
+		id, err := y.Create(y.ctx, by, "chore", map[string]any{"name": "Oil", "lead": 2, "owner_id": 2})
+		if y.db.QueryRow(`SELECT count(*) FROM notification WHERE kind = 'assigned' AND record_id = ?`, id).Scan(&told); told != rings || err != nil {
+			t.Errorf("%d notices from %+v, %v; want %d", told, by, err, rings)
+		}
+	}
 }

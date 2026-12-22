@@ -133,6 +133,8 @@ e.Scope("berth", func(s *engine.Select, rec string, act engine.Act) string {
 - `"file"`, `"item"` (a note) and `"follower"` take one too, over the row, for who adds, changes and removes them.
 - `e.Many` may refuse changing several records at once. A machine's key is `Viewer.Key`. A key or an
   inbound address (`Viewer.Machine`) writes under the id of whoever made it and is nobody: `v.Self()` is 0.
+- Work the app does by itself says so in `Viewer.Doing` (`v.Does("import")`), which only code sets. `Viewer.Through` is
+  what history shows: an agent calls itself what it likes, so nothing is ever decided from it. `e.Untold` takes a `Doing`.
 
 ## Flows
 
