@@ -100,7 +100,7 @@ func Start(s Spec, k *kit.App) (*App, error) {
 	a.places = placed(a.places)
 	a.seen = append(a.seen, seen...)
 	on := shared{a}
-	for _, routes := range []func(shared){a.recordRoutes, a.screenRoutes, a.stageRoutes, a.timelineRoutes, a.sameRoutes, a.flowRoutes, a.reportRoutes, a.dashboardRoutes,
+	for _, routes := range []func(shared){a.recordRoutes, a.screenRoutes, a.stageRoutes, a.timelineRoutes, a.presenceRoutes, a.sameRoutes, a.flowRoutes, a.reportRoutes, a.dashboardRoutes,
 		a.accessRoutes, a.myRoutes, a.setupRoutes, a.importRoutes, a.integrationRoutes, a.connectionRoutes, a.hoursRoutes, a.skillRoutes, a.workRoutes} {
 		routes(on)
 	}

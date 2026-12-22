@@ -957,6 +957,8 @@ type Past struct {
 	Label  string `json:"label,omitempty"`
 	Old    any    `json:"old_value"`
 	New    any    `json:"new_value"`
+	Was    any    `json:"old_value.name,omitempty"`
+	Is     any    `json:"new_value.name,omitempty"`
 	Added  []any  `json:"added,omitempty"`
 	Gone   []any  `json:"removed,omitempty"`
 	At     string `json:"changed_at"`
@@ -970,7 +972,7 @@ func (e *Engine) History(ctx context.Context, v *Viewer, object string, id int64
 		return nil, err
 	}
 	c := e.Catalog()
-	past := []Past{}
+	past, to := []Past{}, newPointed()
 	err := Each(ctx, e.db, `SELECT h.event, h.field_id, h.old_value, h.new_value, h.changed_at, h.changed_by, u.name, h.through
 		FROM field_history h LEFT JOIN _user u ON u.id = h.changed_by WHERE h.record_id = ? ORDER BY h.changed_at DESC, h.id DESC LIMIT 200`, []any{id}, func(rows *sql.Rows) error {
 		var p Past
@@ -984,6 +986,7 @@ func (e *Engine) History(ctx context.Context, v *Viewer, object string, id int64
 			}
 			p.Field, p.Label = f.Name, f.Label
 			p.Old, p.New = f.asWords(p.Old), f.asWords(p.New)
+			to.ask(f, p.Old, p.New)
 			if f.Of != nil || e.traits[object].History {
 				p.Added, p.Gone = f.moves(p.Old, p.New)
 			}
@@ -998,5 +1001,13 @@ func (e *Engine) History(ctx context.Context, v *Viewer, object string, id int64
 		past = append(past, p)
 		return nil
 	})
+	if err == nil {
+		err = to.find(ctx, e, v)
+	}
+	for i, p := range past {
+		if f := c.ByName[object].byName[p.Field]; f != nil && cmp.Or(f.Target, f.Of) != nil {
+			past[i].Was, past[i].Is = to.called(f, p.Old), to.called(f, p.New)
+		}
+	}
 	return past, err
 }

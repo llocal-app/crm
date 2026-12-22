@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/base64"
@@ -8,7 +9,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -298,7 +298,7 @@ func (e *Engine) changes(ctx context.Context, c *Catalog, v *Viewer, o *Object, 
 	if err != nil {
 		return nil, err
 	}
-	people := map[string]string{}
+	to := newPointed()
 	err = Each(ctx, e.db, fmt.Sprintf(`SELECT h.id, h.event, h.field_id, h.old_value, h.new_value, h.changed_at, h.changed_by, u.name, h.through
 		FROM field_history h LEFT JOIN _user u ON u.id = h.changed_by WHERE h.id IN (%s)`, Ints(ids)), nil, func(rows *sql.Rows) error {
 		var id int64
@@ -316,16 +316,7 @@ func (e *Engine) changes(ctx context.Context, c *Catalog, v *Viewer, o *Object, 
 				one["added"], one["removed"] = f.moves(old, now)
 			}
 			one["can_undo"] = through != nil && len(mine.Records) == 1 && f.Column != "" && !f.ReadOnly && e.Access.Field(v, f) == ""
-			for _, side := range []string{"old_value", "new_value"} {
-				n, _ := strconv.ParseInt(Str(one[side]), 10, 64)
-				switch {
-				case f.Type == "stage" && c.StageByID[n] != nil:
-					one[side+".name"] = c.StageByID[n].Name
-				case f.Target != nil && f.Target.Name == "user" && n != 0:
-					people[Str(one[side])] = ""
-					one[side+".name"] = Str(one[side])
-				}
-			}
+			to.ask(f, old, now)
 		}
 		if merged, ok := old.(string); ok && event == "merged" && e.Called(v, o, "x") == "" {
 			one["old_value"], _, _ = strings.Cut(merged, " ")
@@ -333,20 +324,12 @@ func (e *Engine) changes(ctx context.Context, c *Catalog, v *Viewer, o *Object, 
 		out[id] = one
 		return nil
 	})
-	if err != nil || len(people) == 0 {
-		return out, err
+	if err == nil {
+		err = to.find(ctx, e, v)
 	}
-	err = Each(ctx, e.db, `SELECT id, name FROM _user WHERE id IN (SELECT value FROM json_each(?))`, []any{"[" + strings.Join(slices.Collect(maps.Keys(people)), ",") + "]"}, func(rows *sql.Rows) error {
-		var id, name string
-		err := rows.Scan(&id, &name)
-		people[id] = name
-		return err
-	})
 	for _, one := range out {
-		for _, side := range []string{"old_value", "new_value"} {
-			if key, ok := one[side+".name"].(string); ok && one["field"] != nil && c.ByName[o.Name].byName[Str(one["field"])].Type != "stage" {
-				one[side+".name"] = people[key]
-			}
+		if f := o.byName[Str(one["field"])]; f != nil && cmp.Or(f.Target, f.Of) != nil {
+			one["old_value.name"], one["new_value.name"] = to.called(f, one["old_value"]), to.called(f, one["new_value"])
 		}
 	}
 	return out, err

@@ -158,9 +158,9 @@ export class Support {
   merge(id: number, into: number) { return firstValueFrom(this.http.post<Rec>(`/api/cases/${id}/merge`, { into })); }
   split(id: number, item_ids: number[], values: Rec) { return firstValueFrom(this.http.post<CaseRef>(`/api/cases/${id}/split`, { item_ids, values })); }
   unsplit(id: number) { return firstValueFrom(this.http.post<Rec>(`/api/cases/${id}/split/undo`, {})); }
-  present(id: number) { return firstValueFrom(this.http.get<Present[]>(`/api/cases/${id}/presence`)); }
-  here(id: number, typing: '' | 'reply' | 'note') { return firstValueFrom(this.http.post(`/api/cases/${id}/presence`, { typing })); }
-  left(id: number) { return firstValueFrom(this.http.delete(`/api/cases/${id}/presence`)); }
+  present(id: number) { return firstValueFrom(this.http.get<Present[]>(`/api/records/case/${id}/presence`)); }
+  here(id: number, typing: '' | 'reply' | 'note') { return firstValueFrom(this.http.post(`/api/records/case/${id}/presence`, { typing })); }
+  left(id: number) { return firstValueFrom(this.http.delete(`/api/records/case/${id}/presence`)); }
 
   macros() { return firstValueFrom(this.http.get<Macro[]>('/api/macros')); }
   applied(id: number, macro: number) { return firstValueFrom(this.http.get<Applied>(`/api/cases/${id}/macros/${macro}`)); }

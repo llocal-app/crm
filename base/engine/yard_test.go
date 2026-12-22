@@ -385,6 +385,57 @@ func TestWhatThePastSays(t *testing.T) {
 	}
 }
 
+func TestThePastNamesWhatItsReaderMaySee(t *testing.T) {
+	y := newYard(t)
+	rig := y.ids["Rig"]
+	for _, set := range []map[string]any{{"boat": y.ids["Tern"]}, {"lead": 3}, {"beside": []int64{y.ids["Gull"], y.ids["Tern"]}}, {"under": y.ids["Hull"]}} {
+		if err := y.Update(y.ctx, y.readers[0], "chore", rig, set, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := y.Delete(y.ctx, y.readers[0], "boat", y.ids["Tern"]); err != nil {
+		t.Fatal(err)
+	}
+	for who, want := range []string{
+		`lead: null to "Cal", beside: [] to ["Tern","Gull"], under: null to "Hull", boat: "Gull" to "Tern"`,
+		`lead: null to "Cal", beside: [] to ["Tern",null], under: null to "Hull", boat: null to "Tern"`,
+		`lead: null to "Cal", beside: [] to [null,null], under: null to "Hull", boat: null to null`,
+	} {
+		past, err := y.History(y.ctx, y.readers[who], "chore", rig)
+		if err != nil {
+			t.Fatal(err)
+		}
+		line, err := y.Timeline(y.ctx, y.readers[who], "chore", rig, []string{"change"}, "", 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		listed, drawn := map[string]string{}, map[string]string{}
+		for _, p := range past {
+			listed[p.Field] = fmt.Sprintf("%s: %s to %s", p.Field, asJSON(p.Was), asJSON(p.Is))
+		}
+		for _, one := range line.Past {
+			drawn[Str(one["field"])] = fmt.Sprintf("%s: %s to %s", one["field"], asJSON(one["old_value.name"]), asJSON(one["new_value.name"]))
+		}
+		for _, said := range strings.Split(want, ", ") {
+			if field, _, _ := strings.Cut(said, ":"); listed[field] != said || drawn[field] != said {
+				t.Errorf("%s reads %q and %q; want %q", y.readers[who].Name, listed[field], drawn[field], said)
+			}
+		}
+	}
+	for _, c := range []struct {
+		who     int
+		person  int64
+		refused bool
+	}{{0, 3, false}, {1, 3, false}, {2, 3, false}, {2, 2, true}} {
+		if err := y.Follow(y.ctx, y.readers[c.who], "chore", rig, c.person, true); TurnedDown(err) != c.refused {
+			t.Errorf("%s has %d follow: %v", y.readers[c.who].Name, c.person, err)
+		}
+	}
+	if err := y.Follow(y.ctx, y.readers[0], "boat", y.ids["Gull"], 3, true); !TurnedDown(err) {
+		t.Errorf("someone follows what they can't see: %v", err)
+	}
+}
+
 func TestTheOrderAndTheBoard(t *testing.T) {
 	y := newYard(t)
 	ada := y.readers[0]
