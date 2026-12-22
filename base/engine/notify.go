@@ -39,6 +39,25 @@ func (w *Work) NotifyWith(user int64, kind string, record any, once, body string
 	return nil
 }
 
+func (w *Work) reads(user, record int64) (bool, error) {
+	them, err := w.e.People(w.Ctx, user)
+	if err != nil {
+		return false, Ignore(err, sql.ErrNoRows)
+	}
+	was := w.V
+	w.V = them
+	defer func() { w.V = was }()
+	_, err = w.Readable(record)
+	return err == nil, turnedDown(err)
+}
+
+func turnedDown(err error) error {
+	if TurnedDown(err) {
+		return nil
+	}
+	return err
+}
+
 func (w *Work) TellFollowers(records []int64, kind, once string) error {
 	var users []int64
 	err := Each(w.Ctx, w.Tx, fmt.Sprintf(`SELECT DISTINCT user_id FROM follower WHERE record_id IN (%s)`, Ints(records)), nil, func(rows *sql.Rows) error {
