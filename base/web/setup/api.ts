@@ -25,6 +25,7 @@ export interface Need { field: string; is_blocking: boolean }
 export interface SetupStage { id: number; name: string; category: string; probability?: number; forecast_category?: string; guidance?: string; stall_days?: number; is_active: boolean; needs?: Need[]; open?: number }
 export interface SetupPipeline { id: number; object: string; name: string; is_default?: boolean; is_active: boolean; stages: SetupStage[]; fields?: string[] }
 export interface Storage { database_bytes: number; files_bytes: number; files: number; room_bytes: number; objects: { object: string; label: string; count: number }[] }
+export interface AuditParts { people: { id: number; name: string }[]; areas: string[] }
 export interface AuditLine { id: number; changed_at: string; user_id: number | null; 'user_id.name': string | null; through: string | null; area: string; operation: string; target: string; detail: unknown; folded?: boolean }
 export interface Waiting { id: number; kind: 'field' | 'object'; object: string; name: string; label: string; type?: string; removed_at: string; goes_at: string }
 export interface Checked { gives?: string; pos?: number; error?: string; sample?: string | number | boolean; sample_of?: string }
@@ -197,7 +198,8 @@ export class SetupApi {
   company() { return firstValueFrom(this.http.get<Company>('/api/setup/company')); }
   setCompany(c: Company) { return this.changed(firstValueFrom(this.http.put<Company>('/api/setup/company', c))); }
   storage() { return firstValueFrom(this.http.get<Storage>('/api/setup/storage')); }
-  audit(before = 0) { return firstValueFrom(this.http.get<AuditLine[]>('/api/setup/audit', { params: before ? { before } : {} })); }
+  audit(asked = '', before = 0) { return firstValueFrom(this.http.get<AuditLine[]>(`/api/setup/audit?${asked}`, { params: before ? { before } : {} })); }
+  auditParts() { return firstValueFrom(this.http.get<AuditParts>('/api/setup/audit/parts')); }
   about() { return firstValueFrom(this.http.get<About>('/api/setup/about')); }
 
   flows(within = 0) { return firstValueFrom(this.http.get<Flow[]>('/api/setup/flows', { params: within ? { within } : {} })); }

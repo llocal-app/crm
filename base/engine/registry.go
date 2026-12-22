@@ -63,6 +63,8 @@ type registry struct {
 	watching     func(w *Work, object string, record int64) error
 	spoken       []func(*Work, Spoken) error
 	filed        []func(w *Work, f *FileInfo, added bool) error
+	approved     map[string]func(*Work, Decision) error
+	largest      func() int64
 }
 
 func newRegistry() registry {
@@ -73,7 +75,7 @@ func newRegistry() registry {
 		talk: notes(), traits: map[string]Trait{}, alikes: map[string]Alike{}, ownDomain: func(context.Context, Queryer, string) bool { return false }, landings: map[string]Landing{},
 		signals:     map[string]bool{"notification": true, "connection": false, "same": false},
 		setupTables: slices.Clone(setupTables), roads: map[string][]Road{"notice": {ByNoticeBox, BySharedBox}, "report": {ByNoticeBox, BySharedBox}}, units: map[string]string{}, earned: map[string]string{},
-		stageKinds: map[string]define.Kind{"open": define.Open}, things: map[string]Thing{}, reports: map[string]ReportKind{}, gadgets: map[string]Gadget{}, scoped: map[string]Scope{}, many: func(context.Context, *Viewer) error { return nil },
+		stageKinds: map[string]define.Kind{"open": define.Open}, things: map[string]Thing{}, reports: map[string]ReportKind{}, approved: map[string]func(*Work, Decision) error{}, gadgets: map[string]Gadget{}, scoped: map[string]Scope{}, many: func(context.Context, *Viewer) error { return nil },
 		watching: func(w *Work, object string, record int64) error { _, _, err := w.Mine(object, record); return err },
 	}
 }

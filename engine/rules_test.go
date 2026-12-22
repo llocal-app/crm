@@ -305,7 +305,7 @@ func TestSetupIsAnAdmins(t *testing.T) {
 			"SetTeamObjects":  e.SetTeamObjects(ctx, v, 1, []string{"case"}),
 			"HandOn":          e.HandOn(ctx, v, 3, 2),
 			"Holdings":        second(e.Holdings(ctx, v, []int64{3})),
-			"Audit":           second(e.Audit(ctx, v, 0, 10)),
+			"Audit":           second(e.Audit(ctx, v, base.AuditAsked{Limit: 10})),
 			"SavePipeline":    second(e.SavePipeline(ctx, v, base.PipelineSpec{Object: "opportunity", Name: "Mine", Stages: []base.StageSpec{{Name: "Only", Category: "open"}}})),
 			"Erase":           second(e.Erase(ctx, v, 1)),
 			"Erasing":         second(e.Erasing(ctx, v, 1)),
@@ -451,7 +451,7 @@ func TestSetupIsAnAdmins(t *testing.T) {
 			t.Errorf("the phone's access: %v", o.Fields)
 		}
 	}
-	lines := must(e.Audit(ctx, &base.Viewer{ID: 1, Admin: true, Through: "Claude"}, 0, 10))(t)
+	lines := must(e.Audit(ctx, &base.Viewer{ID: 1, Admin: true, Through: "Claude"}, base.AuditAsked{Limit: 10}))(t)
 	if len(lines) != 2 || lines[0].Target != "account.phone" || lines[0].Area != "access" || lines[0].ByName != "Ana Ortiz" || !strings.Contains(string(lines[0].Detail), `"now":{"sales":""}`) {
 		t.Errorf("the audit: %+v", lines)
 	}
