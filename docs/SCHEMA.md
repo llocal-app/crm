@@ -2719,7 +2719,7 @@ version it started on, so a flow changed while a run waits three days does not c
 that run.
 
 ```sql
-CREATE TABLE flow (
+CREATE TABLE "flow" (
   id           INTEGER PRIMARY KEY,
   name         TEXT NOT NULL,
   within       TEXT NOT NULL DEFAULT '[]',  -- JSON: the ids of the places an app keeps it to; none: the whole company's, as here
@@ -2729,9 +2729,9 @@ CREATE TABLE flow (
   template     TEXT,                        -- a ready-made flow's own name: 'lead_assignment', 'case_escalation', ..
   last_run_at  TEXT CHECK (last_run_at IS strftime('%Y-%m-%dT%H:%M:%SZ', last_run_at)),
   turns        TEXT NOT NULL DEFAULT '{}',  -- JSON: for each team its steps hand records round, whom it gave the last one: {"1": 2}
+  token_hash   BLOB,                        -- a called flow's address: the SHA-256 of its token, shown once
   created_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')) CHECK (created_at IS strftime('%Y-%m-%dT%H:%M:%SZ', created_at)),
   created_by   INTEGER REFERENCES _user(id),
-  token_hash   BLOB,                        -- a called flow's address: the SHA-256 of its token, shown once
   UNIQUE (within, name),
   UNIQUE (within, template)
 ) STRICT;

@@ -139,7 +139,8 @@ func (e *Engine) TestMail(ctx context.Context, v *Viewer) error {
 	if err := OnlyAdmin(v); err != nil {
 		return err
 	}
-	o := &Outgoing{Purpose: "notice", Mail: Message{To: []string{v.Email}, Headers: map[string]string{}, Subject: i18n.T("mail.test", "{app} can send mail").String(), Text: i18n.T("mail.test_body", "This is the test you asked {app} for. Letters arrive as this one did.").String()}, files: "[]"}
+	body := i18n.T("mail.test_body", "This is the test you asked {app} for. Letters arrive as this one did.")
+	o := &Outgoing{Purpose: "notice", Mail: Message{To: []string{v.Email}, Headers: map[string]string{}, Subject: i18n.T("mail.test", "{app} can send mail").String(), Text: body.String()}, files: "[]"}
 	road, box, err := e.sender(ctx, o)
 	if err != nil {
 		return err
