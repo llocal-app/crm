@@ -69,7 +69,10 @@ export class RunFlow {
   protected readonly asking = signal<FlowToRun | undefined>(undefined);
   protected readonly given = signal<Record<string, unknown>>({});
   protected readonly wrong = signal<Record<string, string>>({});
-  protected give(name: string, value: unknown) { this.given.update(g => ({ ...g, [name]: value })); }
+  protected give(name: string, value: unknown) {
+    this.given.update(g => ({ ...g, [name]: value }));
+    this.wrong.update(w => ({ ...w, [name]: '' }));
+  }
   protected ask(f: FlowToRun) {
     this.given.set({});
     this.wrong.set({});

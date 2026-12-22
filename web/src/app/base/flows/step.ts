@@ -110,7 +110,7 @@ export type Said = Record<string, { text: string; pos?: number }>;
         <div class="field"><label [for]="id + 'h'">{{ t('flow.step.address', 'Address') }}</label><select [id]="id + 'h'" [class.invalid]="!!bad('webhook')" (change)="patch({ webhook: +$any($event.target).value })"><option value="0">{{ t('in.choose', 'Choose') }}</option>@for (h of picks().webhooks; track h.id) {@if (h.is_active) {<option [value]="h.id" [selected]="s.webhook === h.id">{{ h.name }}</option>}}</select>
           @if (!picks().webhooks.length) {<a class="meta" routerLink="/setup/flows/webhooks">{{ t('flow.step.add_address', 'Add an address first') }}</a>}@if (bad('webhook'); as e) {<app-late>{{ e.text }}</app-late>}</div>
         <div class="fs-row"><select [attr.aria-label]="t('flow.step.method', 'Method')" class="fs-meth" (change)="patch({ method: $any($event.target).value === 'POST' ? undefined : $any($event.target).value })">@for (m of ['POST', 'GET', 'PUT', 'PATCH', 'DELETE']; track m) {<option [value]="m" [selected]="(s.method ?? 'POST') === m">{{ m }}</option>}</select>
-          <span class="fs-inp"><input #pa [attr.aria-label]="t('flow.step.path', 'What follows the address')" placeholder="/orders?id=…" [value]="s.path ?? ''" [class.invalid]="!!bad('path')" (input)="patch({ path: pa.value || undefined })" /><app-flow-values [into]="pa" [row]="row()" /></span></div>
+          <span class="fs-inp"><input #pa [attr.aria-label]="t('flow.step.path', 'What follows the address')" [placeholder]="pathEg" [value]="s.path ?? ''" [class.invalid]="!!bad('path')" (input)="patch({ path: pa.value || undefined })" /><app-flow-values [into]="pa" [row]="row()" /></span></div>
         @if (s.method !== 'GET') {<div class="field"><label [for]="id + 'm'">{{ t('flow.step.body', 'What is sent') }}<app-info [text]="t('flow.step.body_about', 'JSON. Left empty, it is the record and what changed, signed with the address’s secret.')" /></label><span class="fs-inp"><textarea #cb [id]="id + 'm'" rows="2" [value]="s.message ?? ''" [class.invalid]="!!bad('message')" (input)="patch({ message: cb.value })"></textarea><app-flow-values [into]="cb" [row]="row()" /></span>@if (bad('message'); as e) {<app-late>{{ e.text }}</app-late>}</div>}
         <label class="fs-chk"><input type="checkbox" [checked]="!!s.answer" (change)="patch({ answer: $any($event.target).checked || undefined })" />{{ t('flow.step.answer', 'Wait for its answer') }}<app-info [text]="t('flow.step.answer_about', 'Later steps read it as {answer}. If the call fails, the run stops there; otherwise it goes on and the call is tried again by itself.', { answer })" /></label>
       }
@@ -179,6 +179,7 @@ export class FlowStep {
   readonly merge = t('flow.step.merge', 'A field of the record goes in between double braces: {fields}.', { fields: own().words.merge() });
 
   protected readonly answer = '{{answer.body}}';
+  protected readonly pathEg = '/orders?id={{id}}';
   protected readonly hows: ['turn' | 'fewest' | 'random', string][] = [['turn', t('flow.in_turn', 'In turn')], ['fewest', t('flow.fewest', 'Fewest open')], ['random', t('flow.at_random', 'At random')]];
   protected readonly named = computed(() => people(this.api, this.spec().object));
   protected readonly wrong = computed(() => Object.entries(this.said()).filter(([k]) => k.startsWith('match')).map(([, e]) => e.text));

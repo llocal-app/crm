@@ -6,7 +6,7 @@ import { words as filtered } from '../list/filters';
 import { Face } from '../marks/marks';
 import { FlowSpec, Step, Way } from '../setup/api';
 import { symbols } from '../setup/formula';
-import { activities, kind, ownStep, ownTrigger, runsFor } from './kinds';
+import { activities, kind, own, ownCondition, ownStep, ownTrigger, runsFor } from './kinds';
 import { simple, timesSaid } from './times';
 import { joins, sourceOf } from './tree';
 
@@ -120,6 +120,8 @@ export function matches(api: Api, object: string | undefined, all: Filter[] | un
   return (all ?? []).flatMap((f, i) => [...joiner(i), ...matchWords(api, o, f, names)]);
 }
 function matchWords(api: Api, o: Obj | undefined, f: Filter, names: Names): Word[] {
+  const its = ownCondition(f.field);
+  if (its) return its.says(f, api, names);
   if (f.field === '@files') return [txt(f.op === 'some' ? t('flow.match.files', 'it has files') : t('flow.match.no_files', 'it has no files'))];
   if (f.field === '@person') {
     const what = f.op === 'in_team' ? names.team(+f.value) : f.op === 'has_role' ? names.role(f.value) : o?.fields.find(x => x.name === f.value)?.label ?? String(f.value ?? '');
@@ -216,7 +218,7 @@ export const flowValues = (): Record<string, string> => ({
 function merged(api: Api, o: Obj | undefined, text: string): Word[] {
   const out: Word[] = [];
   for (const [i, part] of text.split(/\{\{\s*([^}]+?)\s*\}\}/).entries()) {
-    if (i % 2) out.push(chip(flowValues()[part] ?? (o && fieldOf(api, o, part)?.label) ?? part));
+    if (i % 2) out.push(chip(flowValues()[part] ?? own().values?.[part]?.() ?? (o && fieldOf(api, o, part)?.label) ?? part.replace(/^input\.(.)(.*)$/, (_, a: string, b: string) => a.toUpperCase() + b.replace(/_/g, ' '))));
     else if (part.trim()) out.push(txt(part.trim()));
   }
   return out;

@@ -235,7 +235,7 @@ func (e *Engine) FlowLog(ctx context.Context, v *Viewer, flow int64, outcome, be
 		SELECT r.started_at AS at, 'run' AS kind, r.id AS id FROM flow_run r JOIN flow_version v ON v.id = r.flow_version_id
 			WHERE (?1 = 0 OR v.flow_id = ?1) AND r.started_at > ?2 AND (?3 = '' OR r.outcome = ?3 OR r.state = ?3)
 		UNION ALL SELECT a.changed_at, 'change', a.id FROM setup_audit a WHERE a.area = 'flow' AND ?3 IN ('', 'change') AND a.changed_at > ?2
-			AND (?1 = 0 OR a.detail->>'id' = ?1 OR a.detail->>'id' IS NULL AND a.target = (SELECT name FROM flow WHERE id = ?1)))
+			AND (?1 = 0 OR EXISTS (SELECT 1 FROM flow f WHERE f.id = ?1 AND a.changed_at >= f.created_at AND (a.detail->>'id' = f.id OR a.detail->>'id' IS NULL AND a.target = f.name))))
 		WHERE at || '/' || kind || '/' || printf('%012d', id) < ?4 ORDER BY at DESC, kind DESC, id DESC LIMIT ?5`, []any{flow, since, outcome, before, limit + 1}, func(rows *sql.Rows) error {
 		var at, kind string
 		var id int64

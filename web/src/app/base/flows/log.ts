@@ -16,9 +16,10 @@ import { Words, condition } from './words';
   imports: [Glyph, Late, RouterLink, RunMark, Tile, Words],
   template: `
     <div class="card fw-runs" role="region" [attr.aria-label]="t('flow.page.log', 'Log')">
-      <div class="card-h"><h2>{{ t('flow.page.log', 'Log') }}</h2>
-        <select class="chip" [attr.aria-label]="t('flow.log.which', 'Which entries')" (change)="only.set($any($event.target).value); load()">@for (o of outcomes; track o[0]) {<option [value]="o[0]" [selected]="only() === o[0]">{{ o[1] }}</option>}</select></div>
-      @if (key().length) {<p class="rn-key" [attr.aria-label]="t('flow.key', 'What a run’s dots say')">@for (k of key(); track k[0]) {<span><app-run [dots]="[k[0]]" />{{ k[1] }}</span>}</p>}
+      <div class="card-h">
+        <p class="rn-key" [attr.aria-label]="t('flow.key', 'What a run’s dots say')">@for (k of key(); track k[0]) {<span><app-run [dots]="[k[0]]" />{{ k[1] }}</span>}</p>
+        <select class="chip" [attr.aria-label]="t('flow.log.which', 'Which entries')" (change)="only.set($any($event.target).value); load()">@for (o of outcomes; track o[0]) {<option [value]="o[0]" [selected]="only() === o[0]">{{ o[1] }}</option>}</select>
+      </div>
       @if (failed()) {
         <div class="state small" role="alert"><p>{{ failed() }}</p><button type="button" class="btn sm" (click)="load()"><app-i m="refresh" [s]="16" />{{ t('common.try_again', 'Try again') }}</button></div>
       } @else if (!entries()) {

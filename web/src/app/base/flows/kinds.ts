@@ -1,5 +1,5 @@
 import type { Type } from '@angular/core';
-import type { Api, Obj } from '../api';
+import type { Api, Filter, Obj } from '../api';
 import type { Said } from '../manifest';
 import type { Meaning } from '../marks/marks-shell';
 import { partOf } from '../parts';
@@ -16,11 +16,14 @@ export interface Telling { name(id: number): string; names: Names; api: Api; obj
 interface Own<S> { on?: string[]; before?: string; part: Type<unknown>; one: Said; load?: () => Promise<Choice[]>; says(spec: S, at: Telling): Word[] }
 export interface OwnStep extends Own<Step> { verb: Said; glyph: Meaning; add: Said; group?: Group; fresh?: Partial<Step> }
 export interface OwnTrigger extends Own<Detail> { label: Said; why(run: Run): string }
+export interface OwnCondition { add: Said; on?: string[]; fresh: Partial<Filter>; part: Type<unknown>; says(f: Filter, api: Api, names: Names): Word[] }
 export interface Channels { slack: boolean; slackChannels?: SlackChannel[]; teamsChannels?: { id: number; name: string }[] }
 
 export interface FlowKind {
   steps: Record<string, OwnStep>;
   triggers: Record<string, OwnTrigger>;
+  conditions?: Record<string, OwnCondition>;
+  values?: Record<string, Said>;
   fewest?: { on: string[]; about: Said };
   activities?: () => [string, string][];
   ties?: string[];
@@ -30,6 +33,7 @@ export interface FlowKind {
 export const own = () => partOf('flows', '*')!;
 export const ownStep = (name: string): OwnStep | undefined => own().steps[name];
 export const ownTrigger = (name: string): OwnTrigger | undefined => own().triggers[name];
+export const ownCondition = (name: string): OwnCondition | undefined => own().conditions?.[name];
 
 export type Group = 'records' | 'people' | 'ways' | 'values';
 export interface StepKind { do: string; verb: string; glyph: Meaning; add: string; group: Group; on?: string[]; old?: boolean }

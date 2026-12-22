@@ -837,7 +837,7 @@ func TestATemplateChangedUnderAFlow(t *testing.T) {
 	spec := base.FlowSpec{Name: "Welcome leads", Object: "lead", Trigger: "made", Steps: []base.Step{{Do: "mail", Own: &MailStep{Template: welcome.ID}}}}
 	spec.ID = e.switched(t, spec)
 	e.Access = fence{reach: func(*base.Viewer, *base.Object, bool) base.Reach { return base.Reach{All: true} }, fields: map[string]string{"person.industry": "hidden"}}
-	welcome.Body = "Hello {{FirstName}}, of {{Industry}}."
+	welcome.Body = `Hello {{FirstName}}, of {{Industry}}{{record.industry.replace("}", "")}}.`
 	must(e.SaveTemplate(ctx, ben, welcome))(t)
 	sent := func(name string) string {
 		must(e.Create(ctx, ana, "lead", map[string]any{"first_name": name, "last_name": "Ito", "email": strings.ToLower(name) + "@ito.example", "industry": "Energy"}))(t)
@@ -850,7 +850,7 @@ func TestATemplateChangedUnderAFlow(t *testing.T) {
 		t.Errorf("the mail after Ben's change: %q", body)
 	}
 	e.switched(t, spec)
-	if body := sent("Kai"); body != "Hello Kai, of Energy." {
+	if body := sent("Kai"); body != "Hello Kai, of EnergyEnergy." {
 		t.Errorf("the mail once Ana saved the flow again: %q", body)
 	}
 }

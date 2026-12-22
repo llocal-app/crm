@@ -4,6 +4,7 @@ import { t } from '../i18n';
 import { Pop } from '../marks/pop';
 import { insertable } from '../setup/rules';
 import { FlowDraft } from './draft';
+import { own } from './kinds';
 import type { Row } from './tree';
 import { flowValues } from './words';
 
@@ -34,6 +35,7 @@ export class FlowValues {
       ...(s.trigger_detail.inputs ?? []).map(i => [`input.${i.name}`, i.label] as [string, string]),
       ...before.filter(x => x.do === 'keep' && x.name).map(x => [x.name!, x.name!] as [string, string]),
       ...flowOnes(...(before.some(x => x.do === 'call' && x.answer) ? ['answer.body', 'answer.status'] : []), ...(row?.found ? ['found.size'] : []), ...(row?.made ? ['made.last.url'] : [])),
+      ...Object.entries(own().values ?? {}).map(([name, said]) => [name, said()] as [string, string]),
       ...(row?.found ? [['#found', t('flow.value.lines', 'What was looked up, one a line')] as [string, string]] : []),
     ];
     const about = row && row.object !== s.object ? of(s.object) : undefined;

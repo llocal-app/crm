@@ -112,7 +112,7 @@ import { Word, Words, asks, condition, need, vowel, when } from './words';
                 @if (open === i && draft.way() === w) {<ng-container *ngTemplateOutlet="way; context: { $implicit: r, w }" />}
               </div></div>
             }
-            <div class="fw-in"><ol class="fw-rail"><ng-container *ngTemplateOutlet="list; context: { $implicit: b.rows }" /><ng-container *ngTemplateOutlet="more; context: { $implicit: [...b.at, 'steps'], label: isElse(b.way) ? t('flow.add_else', 'Add to Else') : t('flow.add_if', 'Add to If') }" /></ol></div>
+            <div class="fw-in"><ol class="fw-rail"><ng-container *ngTemplateOutlet="list; context: { $implicit: b.rows }" /><ng-container *ngTemplateOutlet="more; context: { $implicit: [...b.at, 'steps'], label: isElse(b.way) ? t('flow.add_else', 'Add to Else') : w ? t('flow.add_else_if', 'Add to Else if') : t('flow.add_if', 'Add to If') }" /></ol></div>
           }
           @if (st.do === 'if') {<div class="fw-gap fw-ways"><button type="button" (click)="addWay(r, false)"><app-add>{{ t('flow.else_if', 'Else if') }}</app-add></button>@if (!hasElse(r)) {<button type="button" (click)="addWay(r, true)"><app-add>{{ t('flow.else', 'Else') }}</app-add></button>}</div>}
         </li>
