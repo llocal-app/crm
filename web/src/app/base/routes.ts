@@ -7,13 +7,15 @@ const screen = (place: string, load: () => Promise<Type<unknown>>) => () => Prom
 
 export const list = screen('list', () => import('./list/list').then(m => m.List));
 
+const dashboards = { title: () => t('route.dashboards', 'Dashboards'), loadComponent: screen('report', () => import('./reports/dashboards').then(m => m.Dashboards)) };
+
 export const shared: Routes = [
   { path: 'o/:object', loadComponent: list },
   { path: 'o/:object/:id', loadComponent: screen('record', () => import('./record/record').then(m => m.RecordPage)) },
   { path: 'reports', title: () => t('route.reports', 'Reports'), loadComponent: () => import('./reports/reports').then(m => m.Reports) },
   { path: 'reports/:id', title: () => t('route.report', 'Report'), loadComponent: screen('report', () => import('./reports/report').then(m => m.ReportPage)) },
-  { path: 'dashboards', title: () => t('route.dashboards', 'Dashboards'), loadComponent: screen('report', () => import('./reports/dashboards').then(m => m.Dashboards)) },
-  { path: 'dashboards/:id', title: () => t('route.dashboards', 'Dashboards'), loadComponent: screen('report', () => import('./reports/dashboards').then(m => m.Dashboards)) },
+  { path: 'dashboards', ...dashboards },
+  { path: 'dashboards/:id', ...dashboards },
   { path: 'search', title: () => t('route.search', 'Search'), loadComponent: screen('search', () => import('./shell/search').then(m => m.Search)) },
   { path: 'duplicates', title: () => t('route.duplicates', 'Duplicates'), loadComponent: screen('same', () => import('./same/duplicates').then(m => m.Duplicates)) },
   { path: 'bin', title: () => t('route.bin', 'Recycle Bin'), loadComponent: () => import('./shell/bin').then(m => m.Bin) },

@@ -28,6 +28,7 @@ func (a *App) recordRoutes(on shared) {
 	on.Post("/api/bin/{id}/restore", a.As(a.restore))
 	on.Post("/api/views/{object}", a.As(a.saveView))
 	on.Delete("/api/views/{id}", a.As(a.deleteView))
+	on.Put("/api/views/{id}/columns", a.As(a.keepColumns))
 	a.recordTools(on)
 }
 
@@ -92,6 +93,9 @@ func (a *App) list(v *engine.Viewer, r *http.Request) (any, error) {
 	}
 	in := r.URL.Query()
 	switch {
+	case in.Has("by"):
+		each, _ := strconv.Atoi(in.Get("each"))
+		return a.E.Groups(r.Context(), v, q, List(in.Get("totals")), in.Get("by"), each)
 	case in.Has("group"):
 		each, _ := strconv.Atoi(in.Get("each"))
 		return a.E.Board(r.Context(), v, q, List(in.Get("totals")), in.Get("group"), each)
@@ -206,6 +210,16 @@ func (a *App) saveView(v *engine.Viewer, r *http.Request) (any, error) {
 	}
 	saved, err := a.E.SaveView(r.Context(), v, r.PathValue("object"), view)
 	return map[string]int64{"id": saved}, err
+}
+
+func (a *App) keepColumns(v *engine.Viewer, r *http.Request) (any, error) {
+	var in struct {
+		Columns []string `json:"columns"`
+	}
+	if err := Sent(r, &in); err != nil {
+		return nil, err
+	}
+	return nil, a.E.KeepColumns(r.Context(), v, ID(r), in.Columns)
 }
 
 func (a *App) deleteView(v *engine.Viewer, r *http.Request) (any, error) {

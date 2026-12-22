@@ -1,38 +1,17 @@
 import { Component, ViewEncapsulation, computed, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Api, refusal } from '../api';
-import { Glyph, Tile, hueOf } from '../marks/marks';
+import { Glyph, Tile } from '../marks/marks';
+import { Mini } from '../plots/mini';
+import { SharedMark, Star } from '../share/share';
 import { ChartKind, ReportsApi, Saved, chosen, stages } from './api';
 import { t } from '../i18n';
-
-@Component({
-  selector: 'app-mini',
-  host: { class: 'mini', '[class.hued]': 'hue() != null', '[style.--h]': 'hue()', 'aria-hidden': 'true' },
-  template: `
-    <svg viewBox="0 0 96 56">
-      @switch (kind()) {
-        @case ('bars') {<rect x="8" y="9" width="62" height="8" rx="3" /><rect x="8" y="21" width="80" height="8" rx="3" /><rect x="8" y="33" width="46" height="8" rx="3" /><rect x="8" y="45" width="28" height="8" rx="3" class="soft" />}
-        @case ('stacked') {<rect x="10" y="26" width="13" height="24" rx="2" /><rect x="10" y="14" width="13" height="10" rx="2" class="soft" /><rect x="31" y="18" width="13" height="32" rx="2" /><rect x="31" y="8" width="13" height="8" rx="2" class="soft" /><rect x="52" y="30" width="13" height="20" rx="2" /><rect x="52" y="20" width="13" height="8" rx="2" class="soft" /><rect x="73" y="12" width="13" height="38" rx="2" /><rect x="73" y="4" width="13" height="6" rx="2" class="soft" />}
-        @case ('line') {<path class="area" d="M8 44 L28 36 L46 39 L64 22 L88 12 L88 52 L8 52 Z" /><path class="ln" d="M8 44 L28 36 L46 39 L64 22 L88 12" /><circle cx="88" cy="12" r="3.5" />}
-        @case ('ring') {<circle class="track" cx="48" cy="28" r="18" /><circle class="arc" cx="48" cy="28" r="18" stroke-dasharray="72 113" transform="rotate(-90 48 28)" />}
-        @case ('funnel') {<rect x="8" y="8" width="80" height="9" rx="3" /><rect x="18" y="21" width="60" height="9" rx="3" /><rect x="28" y="34" width="40" height="9" rx="3" /><rect x="38" y="47" width="20" height="7" rx="3" class="soft" />}
-        @case ('number') {<rect x="18" y="16" width="60" height="16" rx="5" /><rect x="30" y="38" width="36" height="6" rx="3" class="soft" />}
-        @default {<rect x="8" y="8" width="80" height="6" rx="3" /><rect x="8" y="20" width="80" height="6" rx="3" class="soft" /><rect x="8" y="32" width="80" height="6" rx="3" class="soft" /><rect x="8" y="44" width="52" height="6" rx="3" class="soft" />}
-      }
-    </svg>
-  `,
-})
-export class Mini {
-  readonly kind = input.required<ChartKind>();
-  readonly object = input('');
-  protected readonly hue = computed(() => hueOf(this.object()));
-}
 
 type Load = { state: 'loading' } | { state: 'ready'; reports: Saved[] } | { state: 'failed'; said: string };
 
 @Component({
   selector: 'app-reports',
-  imports: [Glyph, Mini, RouterLink, Tile],
+  imports: [Glyph, Mini, RouterLink, SharedMark, Star, Tile],
   styleUrl: './reports.css',
   encapsulation: ViewEncapsulation.None,
   template: `
@@ -57,7 +36,8 @@ type Load = { state: 'loading' } | { state: 'ready'; reports: Saved[] } | { stat
                 <a class="card rs-card" [routerLink]="['/reports', r.id]">
                   <app-mini [kind]="kindOf(r)" [object]="r.object" />
                   <b>{{ r.name }}</b>
-                  <span class="meta"><app-tile [object]="r.object" size="xs" />{{ about(r) }}</span>
+                  <span class="meta"><app-tile [object]="r.object" size="xs" />{{ about(r) }}<span class="grow"></span>@if (!r.template) {<app-shared [of]="r.shared" />}</span>
+                  <app-star kind="report" [id]="r.id" [name]="r.name" [starred]="!!r.is_starred" (changed)="starred(r, $event)" />
                 </a>
               }
             </div>
@@ -83,8 +63,8 @@ export class Reports {
     if (l.state !== 'ready') return [];
     const found = l.reports.filter(r => r.name.toLowerCase().includes(q));
     const names = [...new Set(found.filter(r => r.folder).map(r => r.folder))];
-    const own = found.filter(r => !r.folder);
-    return [...(own.length ? [{ name: t('setup.group_yours', 'Yours'), reports: own }] : []), ...names.map(name => ({ name, reports: found.filter(r => r.folder === name) }))];
+    const own = found.filter(r => !r.folder && r.is_mine), others = found.filter(r => !r.folder && !r.is_mine), starred = found.filter(r => r.is_starred);
+    return [...(starred.length ? [{ name: t('report.starred', 'Starred'), reports: starred }] : []), ...(own.length ? [{ name: t('setup.group_yours', 'Yours'), reports: own }] : []), ...(others.length ? [{ name: t('report.with_you', 'Shared with you'), reports: others }] : []), ...names.map(name => ({ name, reports: found.filter(r => r.folder === name) }))];
   });
 
   constructor() {
@@ -100,7 +80,11 @@ export class Reports {
     }
   }
 
+  protected starred(r: Saved, on: boolean) { this.load.update(l => (l.state === 'ready' ? { ...l, reports: l.reports.map(x => (x.id === r.id ? { ...x, is_starred: on } : x)) } : l)); }
+
   protected kindOf(r: Saved): ChartKind {
+    const own = this.reports.kinds().find(k => k.name === r.definition.kind);
+    if (own) return own.chart;
     const d = r.definition, first = d.rows?.[0] ? this.reports.field(d, d.rows[0].field) : undefined;
     if (!d.chart && first && ['date', 'datetime'].includes(this.api.kind(first.field)) && d.rows![0].by !== 'age') return 'line';
     return chosen(d, undefined, this.api);

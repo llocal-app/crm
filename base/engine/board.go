@@ -61,3 +61,11 @@ func (e *Engine) Columns(ctx context.Context, v *Viewer, q Query, sums []string,
 	total.Rest = slices.DeleteFunc(rest, func(g *Group) bool { return g.Count == 0 })
 	return total, nil
 }
+
+func (f *Field) groups() bool {
+	return f.Type == "stage" || f.As() == "picklist" || f.As() == "checkbox" || f.Target != nil
+}
+
+func ungrouped(field string) error {
+	return Refusing(400, i18n.T("view.group", "Rows are grouped by a choice, a stage, a lookup or a tick, not by {field}.", "field", field))
+}

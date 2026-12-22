@@ -90,7 +90,9 @@ func (e *Engine) Write(ctx context.Context, v *Viewer, do func(*Work) error) err
 	if held, ok := ctx.Value(heldKey{}).(*[]string); ok {
 		*held = append(*held, w.held...)
 	}
-	e.Changed(w.Events...)
+	if len(w.Events) > 0 {
+		e.Changed(w.Events...)
+	}
 	return nil
 }
 

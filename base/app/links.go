@@ -29,6 +29,7 @@ var seen = []Seen{
 	{Method: "DELETE", Route: "/api/activities/{id}", Page: "/bin"},
 	{Route: "/api/activities/bin", Page: "/bin"},
 	{Route: "/api/activities/{id}", Page: "{item:id}"},
+	{Route: "/api/shared/{kind}/{id}", Page: "{thing:id}"},
 	{Method: "POST", Route: "/api/views/{object}", Page: "/o/{object}?view={out.id}"},
 	{Route: "/api/views", Page: "/"},
 	{Method: "POST", Route: "/api/reports", Page: "/reports/{out.id}"},
@@ -117,7 +118,9 @@ func (a *App) pageFor(r *http.Request, v *engine.Viewer, route string, sent []by
 			}
 			if linked && value != "" {
 				n, _ := strconv.ParseInt(value, 10, 64)
-				if kind == "item" {
+				if kind == "thing" {
+					value = a.E.ThingPage(chi.URLParam(r, "kind"), value)
+				} else if kind == "item" {
 					value, failed = a.E.ItemPage(r.Context(), v, n)
 				} else {
 					value, failed = a.E.PageOf(r.Context(), v, n)

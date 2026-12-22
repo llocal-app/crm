@@ -96,6 +96,8 @@ type loader struct {
 	waiting map[string]int64
 	owner   *Field
 	creator *Field
+
+	unshared bool
 }
 
 type staged struct {
