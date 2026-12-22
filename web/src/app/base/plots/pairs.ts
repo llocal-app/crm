@@ -17,7 +17,7 @@ interface Bar { cell: Cell | null | undefined; v: number; column?: Key }
           <rect class="slot" [attr.x]="p.x" y="0" [attr.width]="g.slot" [attr.height]="g.floor" />
           @for (b of p.bars; track $index) {
             <path class="bar" tabindex="0" role="button" [attr.aria-label]="p.name + ', ' + g.names[$index] + ': ' + say(b.v, g.figs[$index], true)" [attr.d]="b.d" [attr.fill]="g.colors[$index]" (click)="open(p.row, b, p.name)" (keydown.enter)="open(p.row, b, p.name)" />
-            @if (g.wide || $index === 1) {<text class="fig" [class.first]="$index === 0" [attr.x]="b.x" [attr.y]="b.y - 6" text-anchor="middle">{{ say(b.v, g.figs[$index]) }}</text>}
+            @if (g.wide || $index === 1) {<text class="fig" [class.first]="$index === 0" [attr.x]="g.wide ? b.x + ($index ? -1 : 1) * g.half : b.x" [attr.y]="b.y - 6" [attr.text-anchor]="!g.wide ? 'middle' : $index ? 'start' : 'end'">{{ say(b.v, g.figs[$index]) }}</text>}
           }
           @if (p.said) {<text class="day" [attr.x]="p.x + g.slot / 2" [attr.y]="h() - 4" text-anchor="middle">{{ p.said }}</text>}
         </g>
@@ -40,7 +40,7 @@ export class Pairs extends Plot {
     const slot = w / Math.max(1, all.length), bw = Math.min(34, slot * 0.34), every = Math.ceil(54 / slot);
     const bar = (x: number, v: number) => { const top = y(v), r = Math.min(4, bw / 2, floor - top); return `M${x} ${floor}V${top + r}q0 ${-r} ${r} ${-r}h${bw - 2 * r}q${r} 0 ${r} ${r}V${floor}z`; };
     return {
-      floor, slot, names, colors, figs, wide: slot > 84,
+      floor, slot, names, colors, figs, wide: slot > 110, half: bw / 2,
       pairs: all.map(({ row, bars }, i) => {
         const x = slot * i, mid = x + slot / 2, name = this.named(row);
         return { row, x, name, said: i % every === 0 ? (name.length * 7 > slot * every ? name.slice(0, Math.max(3, Math.floor((slot * every) / 7) - 1)) + '…' : name) : '', bars: bars.map((b, j) => ({ ...b, x: mid + (j ? 1 : -1) * (bw / 2 + 1), y: y(b.v), d: bar(j ? mid + 1 : mid - 1 - bw, b.v) })) };

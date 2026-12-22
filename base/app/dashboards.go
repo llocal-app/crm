@@ -53,6 +53,7 @@ type tile struct {
 	Width    int             `json:"width"`
 	Height   int             `json:"height"`
 	Report   *saved          `json:"report,omitempty"`
+	Called   string          `json:"called"`
 }
 
 type board struct {
@@ -115,8 +116,25 @@ func (a *App) dashboard(v *engine.Viewer, r *http.Request) (any, error) {
 	if b.Tiles, tiles, err = a.readTiles(ctx, v, tiles); err != nil {
 		return nil, err
 	}
+	for _, t := range b.Tiles {
+		t.Called = a.calls(t).In(a.Lang(r, v))
+	}
 	b.LeftOut = len(tiles)
 	return b, nil
+}
+
+func (a *App) calls(t *tile) i18n.Msg {
+	if t.Kind != "report" {
+		g, _ := a.E.Gadget(t.Kind)
+		return g.Title
+	}
+	kind, _ := a.E.ReportKind(engine.Str(definition(t)["kind"]))
+	return kind.Title
+}
+
+func definition(t *tile) map[string]any {
+	def, _ := t.Settings["definition"].(map[string]any)
+	return def
 }
 
 func (a *App) readTiles(ctx context.Context, v *engine.Viewer, tiles []*tile) (shown, hidden []*tile, err error) {

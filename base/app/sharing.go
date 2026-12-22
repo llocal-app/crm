@@ -9,12 +9,12 @@ import (
 )
 
 func (a *App) sharingRoutes(on shared) {
-	on.Get("/api/audiences", a.As(a.audiences))
+	on.Get("/api/shared", a.As(a.offers))
 	on.Get("/api/shared/{kind}/{id}", a.As(a.sharing))
 	on.Put("/api/shared/{kind}/{id}", a.As(a.share))
 	on.Post("/api/shared/{kind}/{id}/star", a.As(a.star))
 	on.Delete("/api/shared/{kind}/{id}/star", a.As(a.star))
-	on.Tool("GET /api/audiences", kit.Tool{Name: "list_audiences", Title: "Who something may be shared with",
+	on.Tool("GET /api/shared", kit.Tool{Name: "list_who_to_share_with", Title: "Who something may be shared with",
 		Description: "Who a saved report, dashboard or list view may be shared with: people, teams and what else {app} has, each kind (with) with the ids and names in it (who). Everyone signed in is with: everyone, where to_all says the person may.",
 		Input:       Args(savedKind)})
 	on.Tool("GET /api/shared/{kind}/{id}", kit.Tool{Name: "read_sharing", Title: "Who a saved thing is shared with",
@@ -22,7 +22,7 @@ func (a *App) sharingRoutes(on shared) {
 	on.Tool("PUT /api/shared/{kind}/{id}", kit.Tool{Name: "share", Title: "Share a saved thing",
 		Description: "Sets whom a saved thing is shared with, in place of everyone it was shared with before; an empty list keeps it to its owner. What each reader sees in it stays what they " +
 			"may see. owner_id hands it to someone else: its owner's to do, or an Admin's. Ask the person first.",
-		Input: Args(savedKind, "id integer: its id", `shared? objects: each {"with": "everyone"}, or {"with": "user", "whom": "12"} as list_audiences names them, with "edit": true for who may change it`,
+		Input: Args(savedKind, "id integer: its id", `shared? objects: each {"with": "everyone"}, or {"with": "user", "whom": "12"} as list_who_to_share_with names them, with "edit": true for who may change it`,
 			"owner_id? integer: whose it is from now on")})
 	on.Tool("POST /api/shared/{kind}/{id}/star", kit.Tool{Name: "star", Title: "Star a saved thing",
 		Description: "Stars a saved thing for the person, which keeps it first in their lists.", Input: Args(savedKind, "id integer: its id")})
@@ -33,7 +33,7 @@ const (
 	sharedWith = `shared? objects: whom it is shared with, as share takes them; left out, everyone where it is in a shared folder`
 )
 
-func (a *App) audiences(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *App) offers(v *engine.Viewer, r *http.Request) (any, error) {
 	type offer struct {
 		engine.Offer
 		Label string `json:"label"`

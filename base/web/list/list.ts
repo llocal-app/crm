@@ -686,7 +686,7 @@ export class List {
   }
 
   protected async dropView(v: View) {
-    await this.api.deleteView(v.id);
+    await this.lists.deleteView(v.id);
     this.toasts.show(t('list.deleted_view', 'Deleted the view “{name}”', { name: v.name }));
     if (v.id === this.current()?.id) this.pick(this.views()[0]);
   }

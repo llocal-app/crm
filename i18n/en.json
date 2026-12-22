@@ -535,8 +535,6 @@
   "drawn.stage": "Stage",
   "drawn.time_to_solve": "Time to solve",
   "drawn.time_to_solve_about": "Days from asked to solved, a dot for each case, with the usual and what took far longer",
-  "drawn.time_to_win": "Time to win",
-  "drawn.time_to_win_about": "Days from made to won, a dot for each deal, with the usual and what took far longer",
   "drawn.to": "To",
   "drawn.took": "Took",
   "drawn.usually": "Usually",

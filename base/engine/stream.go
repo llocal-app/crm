@@ -28,6 +28,8 @@ type Turned struct {
 	New   any    `json:"new"`
 	Was   string `json:"was,omitempty"`
 	Now   string `json:"now,omitempty"`
+
+	person bool
 }
 
 const (
@@ -145,7 +147,7 @@ func (e *Engine) changedLately(ctx context.Context, v *Viewer, on map[int64]Hit,
 			} else {
 				t.Old, t.New = Shown(f, f.whole(t.Old)), Shown(f, f.whole(t.New))
 			}
-			if f.Target != nil && f.Target.Name == "user" {
+			if t.person = f.Target != nil && f.Target.Name == "user"; t.person {
 				people = append(people, fmt.Sprint(Num(t.Old)), fmt.Sprint(Num(t.New)))
 			}
 			h.Turned = []Turned{t}
@@ -170,7 +172,7 @@ func (e *Engine) changedLately(ctx context.Context, v *Viewer, on map[int64]Hit,
 	})
 	for _, h := range out {
 		for i, t := range h.Turned {
-			if f := c.ByName[on[h.Record].Object].byName[t.Field]; f.Target != nil && f.Target.Name == "user" {
+			if t.person {
 				h.Turned[i].Was, h.Turned[i].Now = called[Num(t.Old)], called[Num(t.New)]
 			}
 		}

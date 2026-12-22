@@ -56,7 +56,7 @@ export class Star {
   template: `
     @let s = standing();
     <button type="button" class="btn icon sh-btn" #b aria-haspopup="dialog" [attr.aria-label]="t('share.share', 'Share')" [title]="t('share.share', 'Share')" (click)="open(b)"><app-shared [of]="s.shared" [ready]="ready()" /></button>
-    <app-pop #pop look="pop sh-pop" role="dialog" [label]="t('share.share', 'Share')" align="right">
+    <app-pop #pop look="pop sh-pop" role="dialog" [label]="t('share.share', 'Share')">
       @if (pop.open()) {
         <h2 class="sheet-t">{{ t('share.with', 'Shared with') }}</h2>
         <app-shares [kind]="kind()" [shares]="held().shared" (sharesChange)="keep({ shared: $event })" />

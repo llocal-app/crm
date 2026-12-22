@@ -14,12 +14,10 @@ func (a *api) drawn() {
 	a.e.Reports(
 		base.ReportKind{Name: "pipeline_over_time", Title: i18n.T("drawn.pipeline", "Pipeline over time"), About: i18n.T("drawn.pipeline_about", "How many deals stood in each open stage, week by week"),
 			Object: "opportunity", Chart: "bands", During: "last_90_days", Reads: "stage_id", Run: pipelineOverTime},
-		base.ReportKind{Name: "time_to_win", Title: i18n.T("drawn.time_to_win", "Time to win"), About: i18n.T("drawn.time_to_win_about", "Days from made to won, a dot for each deal, with the usual and what took far longer"),
-			Object: "opportunity", Chart: "dots", During: "last_90_days", Reads: "stage_id closed_at", Run: tookToClose("closed_at", "won")},
-		base.ReportKind{Name: "backlog_burndown", Title: i18n.T("drawn.backlog", "Backlog burndown"), About: i18n.T("drawn.backlog_about", "Cases left to solve, day by day, against a straight line to none"),
-			Object: "case", Chart: "burn", During: "this_month", Reads: "stage_id", Run: backlogBurndown},
+		base.ReportKind{Name: "left_to_close", Title: i18n.T("drawn.left_to_close", "Left to close"), About: i18n.T("drawn.left_to_close_about", "Deals due in the period and still open, day by day, against a straight line to none"),
+			Object: "opportunity", Chart: "burn", During: "this_quarter", Reads: "stage_id close_date", Run: leftToClose},
 		base.ReportKind{Name: "time_to_solve", Title: i18n.T("drawn.time_to_solve", "Time to solve"), About: i18n.T("drawn.time_to_solve_about", "Days from asked to solved, a dot for each case, with the usual and what took far longer"),
-			Object: "case", Chart: "dots", During: "last_30_days", Reads: "stage_id solved_at", Run: tookToClose("solved_at", "solved", "closed")},
+			Object: "case", Chart: "dots", During: "last_30_days", Reads: "stage_id solved_at", Run: timeToSolve},
 	)
 }
 
@@ -40,9 +38,8 @@ func (s stood) at(moment string) int64 {
 	return stage
 }
 
-func stages(ctx context.Context, a *base.Asking, closed string) ([]*stood, error) {
-	a.Query.Filters = append(a.Query.Filters, base.Filter{Field: "created_at", Op: "<", Value: a.To.UTC().Format(base.Stamp)},
-		base.Filter{Op: "or", Value: []base.Filter{{Field: closed, Op: "blank"}, {Field: closed, Op: ">=", Value: a.From.UTC().Format(base.Stamp)}}})
+func stages(ctx context.Context, a *base.Asking, filters ...base.Filter) ([]*stood, error) {
+	a.Query.Filters = append(append(a.Query.Filters, base.Filter{Field: "created_at", Op: "<", Value: a.To.UTC().Format(base.Stamp)}), filters...)
 	rows, err := all(ctx, a, "created_at", "stage_id")
 	if err != nil {
 		return nil, err
@@ -78,7 +75,7 @@ func all(ctx context.Context, a *base.Asking, fields ...string) (rows []map[stri
 }
 
 func pipelineOverTime(ctx context.Context, a *base.Asking) error {
-	deals, err := stages(ctx, a, "closed_at")
+	deals, err := stages(ctx, a, base.Filter{Op: "or", Value: []base.Filter{{Field: "closed_at", Op: "blank"}, {Field: "closed_at", Op: ">=", Value: a.From.UTC().Format(base.Stamp)}}})
 	if err != nil {
 		return err
 	}
@@ -114,39 +111,38 @@ func pipelineOverTime(ctx context.Context, a *base.Asking) error {
 	return nil
 }
 
-func backlogBurndown(ctx context.Context, a *base.Asking) error {
-	cases, err := stages(ctx, a, "solved_at")
+func leftToClose(ctx context.Context, a *base.Asking) error {
+	deals, err := stages(ctx, a, base.Filter{Field: "close_date", Op: ">=", Value: a.From.Format(time.DateOnly)}, base.Filter{Field: "close_date", Op: "<", Value: a.To.Format(time.DateOnly)})
 	if err != nil {
 		return err
 	}
 	a.Levels = []base.Level{{Label: a.Say(i18n.T("drawn.day", "Day")), Kind: "date", By: "day"}}
 	a.Values = []base.Figure{{Label: a.Say(i18n.T("drawn.left", "Left")), Kind: "number"}, {Label: a.Say(i18n.T("drawn.guideline", "Guideline")), Kind: "number"}, {Label: a.Say(i18n.T("drawn.new", "New")), Kind: "number"}}
-	open := map[int64]bool{}
-	for id, st := range a.E.Catalog().StageByID {
-		open[id] = !st.Over
-	}
-	days, scope, left, guide := int(a.To.Sub(a.From).Hours()/24+0.5), 0, 0, 0.0
-	for n := 0; n <= days; n++ {
+	open := a.E.Catalog().StageByID
+	days, start, left, guide := int(a.To.Sub(a.From).Hours()/24+0.5), 0, 0, 0.0
+	for n := range days + 1 {
 		day := a.From.AddDate(0, 0, n)
-		moment := min(day.UTC().Format(base.Stamp), a.E.Stamp())
-		if day.After(a.E.Now().AddDate(0, 0, 1)) {
-			a.Row(base.Key{Value: day.Format(time.DateOnly)}, base.Behind(nil, nil, float64(scope)*(1-float64(n)/float64(days)), nil))
+		line := float64(start) * (1 - float64(n)/float64(days))
+		if day.After(a.E.Now()) {
+			a.Row(base.Key{Value: day.Format(time.DateOnly)}, base.Behind(nil, nil, line, nil))
 			continue
 		}
+		moment, before := min(day.AddDate(0, 0, 1).UTC().Format(base.Stamp), a.E.Stamp()), day.UTC().Format(base.Stamp)
 		var still []int64
 		came := 0
-		for _, c := range cases {
-			if c.from < moment && open[c.at(moment)] {
-				still = append(still, c.record)
-			}
-			if n > 0 && c.from >= a.From.AddDate(0, 0, n-1).UTC().Format(base.Stamp) && c.from < moment {
-				came++
+		for _, d := range deals {
+			if d.from < moment && !open[d.at(moment)].Over {
+				still = append(still, d.record)
+				if d.from >= before && n > 0 {
+					came++
+				}
 			}
 		}
-		if scope += came; n == 0 {
-			scope = len(still)
+		if n == 0 {
+			start = len(still)
+			line = float64(start)
 		}
-		left, guide = len(still), float64(scope)*(1-float64(n)/float64(days))
+		left, guide = len(still), line
 		a.Row(base.Key{Value: day.Format(time.DateOnly)}, base.Behind(still, left, guide, came))
 	}
 	a.Says = []base.Saying{{Text: a.Say(i18n.T("drawn.n_left", "{n, number} left", "n", left))}}
@@ -156,38 +152,29 @@ func backlogBurndown(ctx context.Context, a *base.Asking) error {
 	return nil
 }
 
-func tookToClose(closed string, over ...string) func(context.Context, *base.Asking) error {
-	return func(ctx context.Context, a *base.Asking) error {
-		var ends []any
-		for _, st := range a.E.Catalog().StageByID {
-			if slices.Contains(over, st.Category) {
-				ends = append(ends, st.ID)
-			}
-		}
-		a.Query.Filters = append(a.Query.Filters, base.Filter{Field: closed, Op: ">=", Value: a.From.UTC().Format(base.Stamp)}, base.Filter{Field: closed, Op: "<", Value: a.To.UTC().Format(base.Stamp)},
-			base.Filter{Field: "stage_id", Op: "in", Value: ends})
-		name := a.E.Catalog().ByName[a.Object].NameField
-		rows, err := all(ctx, a, name, "created_at", closed)
-		if err != nil {
-			return err
-		}
-		slices.SortStableFunc(rows, func(x, y map[string]any) int { return cmp.Compare(base.Str(x[closed]), base.Str(y[closed])) })
-		took := make([]float64, len(rows))
-		for i, r := range rows {
-			from, _ := time.Parse(base.Stamp, base.Str(r["created_at"]))
-			until, _ := time.Parse(base.Stamp, base.Str(r[closed]))
-			took[i] = until.Sub(from).Minutes()
-		}
-		a.Levels = []base.Level{{Label: a.E.Catalog().ByName[a.Object].Label, Kind: "lookup"}}
-		a.Values = []base.Figure{{Label: a.Say(i18n.T("drawn.took", "Took")), Kind: "duration"}, {Label: a.Say(i18n.T("drawn.usually", "Usually")), Kind: "duration"},
-			{Label: a.Say(i18n.T("drawn.from", "From")), Kind: "duration"}, {Label: a.Say(i18n.T("drawn.to", "To")), Kind: "duration"}}
-		for i, u := range base.UsualOf(took) {
-			key := base.Key{Value: rows[i]["id"], Label: base.Str(rows[i][name]), On: base.Str(rows[i][closed])}
-			if u.Far {
-				key.Tone = "late"
-			}
-			a.Row(key, base.Behind([]int64{base.Num(rows[i]["id"])}, took[i], u.Average, u.Low, u.High))
-		}
-		return nil
+func timeToSolve(ctx context.Context, a *base.Asking) error {
+	a.Query.Filters = append(a.Query.Filters, base.Filter{Field: "solved_at", Op: ">=", Value: a.From.UTC().Format(base.Stamp)}, base.Filter{Field: "solved_at", Op: "<", Value: a.To.UTC().Format(base.Stamp)},
+		base.Filter{Field: "is_closed", Op: "=", Value: true})
+	rows, err := all(ctx, a, "number", "created_at", "solved_at")
+	if err != nil {
+		return err
 	}
+	slices.SortStableFunc(rows, func(x, y map[string]any) int { return cmp.Compare(base.Str(x["solved_at"]), base.Str(y["solved_at"])) })
+	took := make([]float64, len(rows))
+	for i, r := range rows {
+		asked, _ := time.Parse(base.Stamp, base.Str(r["created_at"]))
+		solved, _ := time.Parse(base.Stamp, base.Str(r["solved_at"]))
+		took[i] = solved.Sub(asked).Minutes()
+	}
+	a.Levels = []base.Level{{Label: a.E.Catalog().ByName["case"].Label, Kind: "lookup"}}
+	a.Values = []base.Figure{{Label: a.Say(i18n.T("drawn.took", "Took")), Kind: "duration"}, {Label: a.Say(i18n.T("drawn.usually", "Usually")), Kind: "duration"},
+		{Label: a.Say(i18n.T("drawn.from", "From")), Kind: "duration"}, {Label: a.Say(i18n.T("drawn.to", "To")), Kind: "duration"}}
+	for i, u := range base.UsualOf(took) {
+		key := base.Key{Value: rows[i]["id"], Label: base.Str(rows[i]["number"]), On: base.Str(rows[i]["solved_at"])}
+		if u.Far {
+			key.Tone = "late"
+		}
+		a.Row(key, base.Behind([]int64{base.Num(rows[i]["id"])}, took[i], u.Average, u.Low, u.High))
+	}
+	return nil
 }

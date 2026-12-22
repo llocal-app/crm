@@ -55,16 +55,16 @@ const fits = (k: ChartKind, a: Answer | undefined): boolean => {
       <div class="card state" role="status"><app-i m="report" [s]="24" /><h2>{{ t('report.lost', 'No such report') }}</h2><p>{{ lost() }}</p><div class="state-a"><a class="btn primary" routerLink="/reports">{{ t('report.all', 'All reports') }}</a></div></div>
     } @else if (!def()) {
       @if (id() === 'new') {
-        @if (reports.kinds().length) {
-          <h1 class="rp-new-h">{{ t('report.ready_drawn', 'Ready drawn') }}</h1>
-          <div class="rp-objs rp-kindset">@for (k of reports.kinds(); track k.name) {<button type="button" class="card rp-obj" [title]="k.about" (click)="start(k)"><app-mini [kind]="k.chart" [object]="k.object" /><b>{{ k.title }}</b></button>}</div>
-        }
         <h1 class="rp-new-h">{{ t('report.what_about', 'What is it about?') }}</h1>
         <div class="rp-objs">
           @for (o of objects(); track o.name) {
             <button type="button" class="card rp-obj" (click)="begin(o.name)"><app-tile [object]="o.name" size="lg" /><b>{{ o.plural_label }}</b></button>
           }
         </div>
+        @if (reports.kinds().length) {
+          <h1 class="rp-new-h">{{ t('report.ready_drawn', 'Ready drawn') }}</h1>
+          <div class="rp-objs rp-kindset">@for (k of reports.kinds(); track k.name) {<button type="button" class="card rp-obj" [title]="k.about" (click)="start(k)"><app-mini [kind]="k.chart" [object]="k.object" /><b>{{ k.title }}</b></button>}</div>
+        }
       } @else {
         <div class="rp-head" role="status" [attr.aria-label]="t('common.loading', 'Loading')"><div class="rp-t"><span class="skel tall" [style.width.px]="260"></span></div></div>
         <section class="card rp-chart"><div class="ch-bone">@for (w of [70, 100, 84, 46]; track $index) {<span class="skel bar" [style.width.%]="w"></span>}</div></section>
@@ -290,7 +290,7 @@ const fits = (k: ChartKind, a: Answer | undefined): boolean => {
                       @if (a.values[fig()]?.hours) {<span class="meta rp-hours" [title]="own(a.lists)?.hours?.() ?? ''">{{ t('report.hours', 'business hours') }}</span>}
                       @if (a.unseen?.length) {<app-hidden>{{ list(a.unseen!) }}</app-hidden>}
                       <span class="grow"></span>
-                      @if (kind() !== 'number' && !unadded(a, fig())) {<b class="rp-total" [title]="t('report.all_of', 'All {objects}', { objects: a.noun[1] })">{{ total(a) }}</b>}
+                      @if (!a.kind && kind() !== 'number' && !unadded(a, fig())) {<b class="rp-total" [title]="t('report.all_of', 'All {objects}', { objects: a.noun[1] })">{{ total(a) }}</b>}
                     </div>
                     @if (severalOf(a); as many) {<p class="rp-several"><app-i m="info" [s]="14" />{{ t('report.counts_each', 'A record with several {field, lower} counts under each; the total counts it once.', { field: many }) }}</p>}
                     @if (!a.count && !(a.kind && a.rows.length)) {
@@ -402,7 +402,7 @@ const fits = (k: ChartKind, a: Answer | undefined): boolean => {
                     @if (may().includes(p.id)) {<button type="button" class="chip" role="checkbox" [class.on]="s.recipients.includes(p.id)" [attr.aria-checked]="s.recipients.includes(p.id)" (click)="toggleTo(p.id)"><app-face [name]="p.name" size="sm" />{{ p.id === api.me()?.id ? t('report.me', 'Me') : p.name }}</button>}
                   }
                 </div>
-                @if (may().length < 2 && !saved()?.shared?.length && !saved()?.template && saved()?.may_change) {<p class="rp-shareto meta">{{ t('report.share_to_send', 'Only you can open this report. Share it to send it to others.') }}</p>}
+                @if (may().length < 2 && !saved()?.shared?.length && !saved()?.template && saved()?.may_change) {<p class="rp-shareto meta">{{ t('report.share_to_send', 'Only you can open this report. Share it to send it to others.') }}<app-share kind="report" [id]="saved()!.id" [standing]="saved()!" (changed)="reshared($event)" /></p>}
               </div>
               <p class="rp-note"><app-i [m]="s.mail ? 'mail' : 'bell'" [s]="16" /><span>{{ s.mail ? t('report.lands_mail', 'In each person’s bell and their mail, with a link to the report.') : t('report.lands_bell', 'In each person’s bell, with a link to the report. No mail goes until a mailbox is connected.') }}</span></p>
               @if (wrong()) {<p class="field-error" role="alert">{{ wrong() }}</p>}
@@ -511,9 +511,10 @@ export class ReportPage {
   }
   protected readonly drawnWhole = computed(() => plotted.some(p => p === this.kind()));
   protected severalOf(a: Answer) { return [...a.levels, a.across].find(l => l?.several)?.label; }
-  protected reshared(s: Standing | undefined) {
-    if (s) this.saved.update(x => x && { ...x, ...s });
-    else this.router.navigate(['/reports']);
+  protected async reshared(s: Standing | undefined) {
+    if (!s) return void this.router.navigate(['/reports']);
+    this.saved.update(x => x && { ...x, ...s });
+    if (this.sending()) this.may.set((await this.reports.schedule(this.saved()!.id)).may);
   }
   protected ending(tone: 'open' | 'won' | 'lost') { return { open: t('pipelines.open', 'Open'), won: t('pipelines.won', 'Won'), lost: t('pipelines.lost', 'Lost') }[tone]; }
   protected soFar(figure: string) { return this.def()?.running ? t('chart.running', '{figure} so far', { figure }) : figure; }

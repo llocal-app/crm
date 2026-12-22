@@ -53,7 +53,8 @@ const spans = [0, 2, 3, 4, 6], step = 120, each = 5 * 60_000, showing = 30_000;
           @for (b of ordered(); track b.id) {<a role="menuitem" [class.on]="b.id === board()?.id" [routerLink]="['/dashboards', b.id]" queryParamsHandling="preserve"><app-i [m]="b.is_starred ? 'starred' : b.is_start ? 'home' : 'dashboard'" [s]="18" />{{ b.name }}</a>}
           <hr /><button type="button" role="menuitem" (click)="create()"><app-i m="add" [s]="18" />{{ t('dash.new', 'New dashboard') }}</button>
         </app-pop>
-        @if (board(); as b) {<app-star kind="dashboard" [id]="b.id" [name]="b.name" [starred]="!!b.is_starred" (changed)="starred(b, $event)" />}
+        @if (board(); as b) {<app-star kind="dashboard" [id]="b.id" [name]="b.name" [starred]="!!b.is_starred" (changed)="starred(b, $event)" />
+        @if (b.may_change && !api.cat()?.alone) {<app-share kind="dashboard" [id]="b.id" [standing]="b" [ready]="!!b.template" (changed)="reshared($event)" />}}
         <span class="grow"></span>
         @if (tiles().length || !board()?.left_out) {<button type="button" class="btn icon only-phone db-re" [attr.aria-label]="t('dash.refresh', 'Refresh')" [title]="t('dash.refresh', 'Refresh')" (click)="ask()"><app-i m="refresh" /></button>}
         <div class="db-pick">
@@ -72,7 +73,6 @@ const spans = [0, 2, 3, 4, 6], step = 120, each = 5 * 60_000, showing = 30_000;
           <button type="button" class="btn icon hide-phone" [attr.aria-label]="t('dash.refresh', 'Refresh')" [title]="t('dash.refresh', 'Refresh')" (click)="ask()"><app-i m="refresh" /></button>
           }
           @if (board(); as b) {
-            @if (b.may_change && !api.cat()?.alone) {<app-share kind="dashboard" [id]="b.id" [standing]="b" [ready]="!!b.template" (changed)="reshared($event)" />}
             <button type="button" class="btn icon" #mo aria-haspopup="menu" [attr.aria-label]="t('dash.more', 'Copy, full screen and more')" [title]="t('dash.more', 'Copy, full screen and more')" (click)="mom.toggle(mo)"><app-i m="more" /></button>
             <app-pop #mom role="menu" align="right">
               <button type="button" role="menuitem" class="hide-phone" (click)="walled()"><app-i m="full-screen" [s]="18" />{{ t('dash.wall', 'Full screen') }}</button>
@@ -305,8 +305,9 @@ export class Dashboards {
   protected readonly unadded = unadded;
   protected definition(it: Tile) { return (it.report?.definition ?? it.settings?.['definition']) as Definition | undefined; }
   protected value(l: Load | undefined, it: Tile) { return l?.state === 'ready' && it.kind === 'report' ? (l.value as Answer) : undefined; }
-  protected called(it: Tile) { return it.report?.name ?? this.kindOf(it)?.title ?? t('dash.title', 'Title'); }
-  protected title(it: Tile) { return it.title || (it.kind === 'report' ? it.report?.name : undefined) || this.kindOf(it)?.title || t('route.report', 'Report'); }
+  protected called(it: Tile) { return it.report?.name || it.called || t('route.report', 'Report'); }
+  private listed(it: Tile) { const l = this.answers().get((it as Placed).k); return it.kind !== 'report' && l?.state === 'ready' ? (l.value as Rec)['name'] : ''; }
+  protected title(it: Tile) { return it.title || (it.kind === 'list' && this.listed(it)) || this.called(it); }
   private kindOf(it: Tile) { const def = this.definition(it); return def ? this.reports.kinds().find(k => k.name === def.kind) : this.offered()?.gadgets.find(g => g.name === it.kind); }
   protected kind(it: Tile, a: Answer | undefined): ChartKind {
     if (it.chart.chart) return it.chart.chart;
@@ -341,6 +342,7 @@ export class Dashboards {
   }
   protected when(it: Tile) {
     const d = it.report?.definition, period = lower(this.periodName());
+    if (it.kind !== 'list' && this.listed(it)) return this.listed(it);
     if (!d || !this.period()) return '';
     if (d.kind) return this.reports.kinds().find(k => k.name === d.kind)?.during ? period : '';
     if (d.date === '-') return t('dash.now', 'now');
@@ -393,7 +395,7 @@ export class Dashboards {
   protected set(it: Placed) { this.setting.update(s => { const next = new Set(s); if (!next.delete(it.k)) next.add(it.k); return next; }); }
   protected put(what: { kind?: string; definition?: Kind; report?: Saved }) {
     const d = what.definition, k = ++this.next;
-    const it: Placed = { kind: what.kind ?? 'report', report_id: what.report?.id, report: what.report, settings: d ? { definition: { object: d.object, kind: d.name, inputs: {}, during: d.during } } : {}, title: '', chart: {}, width: d ? 2 : 1, height: 1, k };
+    const it: Placed = { kind: what.kind ?? 'report', report_id: what.report?.id, report: what.report, settings: d ? { definition: { object: d.object, kind: d.name, inputs: {}, during: d.during } } : {}, called: d?.title ?? this.offered()?.gadgets.find(g => g.name === what.kind)?.title, title: '', chart: {}, width: d ? 2 : 1, height: 1, k };
     this.adding.set(false);
     this.draft.update(all => [...all, it]);
     it.settings = d ? { definition: { ...this.definition(it)!, inputs: (({ during, ...inputs }) => inputs)(this.told(it)) } } : this.told(it);
@@ -446,7 +448,7 @@ export class Dashboards {
 
   protected async keep() {
     try {
-      const kept = await this.reports.saveDashboard({ id: this.board()!.id, name: this.draftName().trim(), folder: this.board()!.folder, period: this.draftPeriod(), tiles: this.draft().map(({ k, report, ...it }) => it) });
+      const kept = await this.reports.saveDashboard({ id: this.board()!.id, name: this.draftName().trim(), folder: this.board()!.folder, period: this.draftPeriod(), tiles: this.draft().map(({ k, report, called, ...it }) => it) });
       this.editing.set(false);
       this.show(kept);
       this.list.set(await this.reports.dashboards());
@@ -456,7 +458,7 @@ export class Dashboards {
   }
   private async make(name: string, tiles: Tile[], period?: string) {
     try {
-      const made = await this.reports.saveDashboard({ name, folder: '', tiles: tiles.map(({ id, report, ...it }) => it), period });
+      const made = await this.reports.saveDashboard({ name, folder: '', tiles: tiles.map(({ id, report, called, ...it }) => it), period });
       await this.router.navigate(['/dashboards', made.id], { queryParamsHandling: 'preserve' });
     } catch (e) {
       this.toasts.show(refusal(e).lines.map(l => l.text).join(' '));

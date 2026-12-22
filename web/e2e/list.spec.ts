@@ -84,7 +84,7 @@ test('saving a changed view: as a new one for only me, then updating it, then fo
   await page.getByRole('button', { name: 'Save as new' }).click();
   const form = page.getByRole('form', { name: 'Save this view' });
   await expect(form.getByLabel('Name')).toHaveValue(name);
-  await expect(form.getByRole('radio', { name: 'Only me' })).toBeChecked();
+  await expect(form.getByRole('group', { name: 'Shared with' })).toContainText('Only me');
   await clear(page, page.getByRole('button', { name: 'Save as new' }));
   // It hangs from its button over the table, which keeps its width and every column whole.
   if (!phone()) {
@@ -107,12 +107,13 @@ test('saving a changed view: as a new one for only me, then updating it, then fo
   await page.goto(page.url() + '&scope=mine');
   await page.getByRole('button', { name: 'Save as new' }).click();
   await form.getByLabel('Name').fill(name + ', everyone’s');
-  await form.getByRole('radio', { name: 'Everyone' }).click();
+  await form.getByRole('button', { name: 'Share with someone' }).click();
+  await form.getByRole('button', { name: 'Everyone', exact: true }).click();
   await form.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByText(`Saved the view “${name}, everyone’s”`)).toBeVisible();
   const views = await page.request.get('/api/catalog').then(r => r.json());
   const saved = views.objects.find((o: any) => o.name === 'opportunity').views.filter((v: any) => v.name.startsWith(name));
-  expect(saved.map((v: any) => [v.name, !!v.is_mine])).toEqual(expect.arrayContaining([[name, true], [name + ', everyone’s', false]]));
+  expect(saved.map((v: any) => [v.name, v.shared.map((s: any) => s.with)])).toEqual(expect.arrayContaining([[name, []], [name + ', everyone’s', ['everyone']]]));
   for (const v of saved) await page.request.delete(`/api/views/${v.id}`);
 });
 

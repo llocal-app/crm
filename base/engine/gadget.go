@@ -82,7 +82,7 @@ func (e *Engine) showing() {
 				if view == nil {
 					return nil, Refusing(404, e.things["view"].None)
 				}
-				return e.listed(ctx, a, Shortlist{Object: o.Name, View: view.ID, Name: view.Name, Scope: view.Scope, Columns: view.Columns}, view.Filters, view.Sort)
+				return e.listed(ctx, a, Shortlist{Object: o.Name, View: view.ID, Name: o.Plural + " · " + view.Name, Scope: view.Scope, Columns: view.Columns}, view.Filters, view.Sort)
 			}},
 		Gadget{Kind: "mine", Title: i18n.T("gadget.mine", "My records"), About: i18n.T("gadget.mine_about", "What is yours and still open"), Inputs: []Input{object, rows},
 			Run: func(ctx context.Context, a *Asking) (any, error) { return e.listedOf(ctx, a, "mine") }},
@@ -122,7 +122,7 @@ func (e *Engine) listedOf(ctx context.Context, a *Asking, scope string) (any, er
 	if o.byName["is_closed"] != nil {
 		filters = []Filter{{"is_closed", "=", false}}
 	}
-	return e.listed(ctx, a, Shortlist{Object: o.Name, Scope: scope, Columns: o.Views[0].Columns}, filters, nil)
+	return e.listed(ctx, a, Shortlist{Object: o.Name, Name: o.Plural, Scope: scope, Columns: o.Views[0].Columns}, filters, nil)
 }
 
 func (e *Engine) listed(ctx context.Context, a *Asking, l Shortlist, filters []Filter, sort []string) (any, error) {

@@ -3,11 +3,12 @@ import { Bucket } from '../reports/api';
 import { dayIn, daysTo, monthName, pct, until, wall } from '../format';
 import { t } from '../i18n';
 import { Glyph } from '../marks/marks';
+import { Pop } from '../marks/pop';
 import { Plot, has, figure, timeOf } from './plot';
 
 @Component({
   selector: 'app-road',
-  imports: [Glyph],
+  imports: [Glyph, Pop],
   template: `
     @let g = drawn();
     @if (narrow()) {
@@ -22,11 +23,18 @@ import { Plot, has, figure, timeOf } from './plot';
         <i class="line" aria-hidden="true"></i><i class="gone" [style.width.%]="g.now" aria-hidden="true"></i>
         @for (m of g.months; track $index) {<span class="mon" [style.left.%]="m.x">{{ m.said }}</span>}
         @if (g.now > 0 && g.now < 100) {<span class="today" [style.left.%]="g.now">{{ t('plot.today', 'Today') }}</span>}
-        @for (m of g.marks; track $index) {
-          <button type="button" class="mark" [class.up]="m.up" [style.left.%]="m.x" [style.--lift.px]="m.lift" [attr.aria-label]="m.row.label + ', ' + m.day" (click)="open(m.row)">
-            <span [style.text-align]="m.x > 80 ? 'end' : m.x < 12 ? 'start' : 'center'" [class.start]="m.x < 12" [class.end]="m.x > 80"><b>{{ m.row.label }}</b><small>{{ m.day }}@if (m.share != null) { · {{ m.share }}}</small></span>
-            <i class="flag" [class]="m.state">@if (m.state === 'done') {<app-i m="done" [s]="12" [b]="true" />}</i>
-          </button>
+        @for (s of g.spots; track $index) {
+          <div class="spot" [class.up]="s.up" [style.left.%]="s.x" [style.--lift.px]="s.lift">
+            <span [class.start]="s.x < 12" [class.end]="s.x > 80">
+              @for (m of s.marks.slice(0, s.marks.length > 2 ? 1 : 2); track $index) {<button type="button" [attr.aria-label]="m.row.label + ', ' + m.day" (click)="open(m.row)">{{ m.row.label }}</button>}
+              <small>{{ s.marks[0].day }}@if (s.marks.length === 1 && s.marks[0].share != null) { · {{ s.marks[0].share }}} @else if (s.marks.length > 2) { · {{ t('chart.more', '{n, number} more', { n: s.marks.length - 1 }) }}}</small>
+            </span>
+            @if (s.marks.length === 1) {<button type="button" class="flag" [class]="s.marks[0].state" tabindex="-1" aria-hidden="true" (click)="open(s.marks[0].row)">@if (s.marks[0].state === 'done') {<app-i m="done" [s]="12" [b]="true" />}</button>}
+            @else {
+              <button type="button" class="flag many" #f aria-haspopup="menu" [attr.aria-label]="s.marks[0].day" (click)="all.toggle(f)">{{ s.marks.length }}</button>
+              <app-pop #all role="menu">@for (m of s.marks; track $index) {<button type="button" role="menuitem" (click)="open(m.row)">{{ m.row.label }}<em class="k">{{ m.day }}</em></button>}</app-pop>
+            }
+          </div>
         }
       </div>
     }
@@ -41,16 +49,25 @@ export class Road extends Plot {
     const x = (at: number) => ((at - from) / (to - from)) * 100, ends = [[-1e9, -1e9], [-1e9, -1e9]], share = a.values.findIndex(v => v.kind === 'percent');
     let passed = false;
     const marks = rows.map((row, i) => {
-      const at = ats[i], px = (x(at) / 100) * w, half = Math.min(150, Math.max(row.label.length * 7.4, 70)) / 2 + 8, sides = [0, 1].flatMap(up => [0, 1].map(row => ({ up, row })));
-      const spot = sides.find(s => px - half > ends[s.up][s.row]) ?? sides[i % 4], first = !passed && at > now;
+      const at = ats[i], first = !passed && at > now, v = this.on(row)!, late = row.tone === 'late' || (!row.tone && daysTo(v) < 0 && a.kind);
       passed ||= first;
-      ends[spot.up][spot.row] = px + half;
-      const v = this.on(row)!, late = row.tone === 'late' || (!row.tone && daysTo(v) < 0 && a.kind), state = ['done', 'good', 'won', 'solved', 'closed'].includes(row.tone ?? '') ? 'done' : late ? 'due' : 'ahead';
-      return { row, x: x(at), up: !!spot.up, lift: spot.row * 44, first, state, day: dayIn(v) + (daysTo(v) > 1 && this.narrow() ? ` · ${until(v)}` : ''), share: share >= 0 && has(row, share) ? pct(figure(row, share) / 100) : null };
+      return {
+        row, x: x(at), first, state: ['done', 'good', 'won', 'solved', 'closed'].includes(row.tone ?? '') ? 'done' : late ? 'due' : 'ahead',
+        day: dayIn(v) + (daysTo(v) > 1 && this.narrow() ? ` · ${until(v)}` : ''), share: share >= 0 && has(row, share) ? pct(figure(row, share) / 100) : null,
+      };
     });
+    const spots: { x: number; up: boolean; lift: number; marks: typeof marks }[] = [];
+    for (const m of marks) {
+      const near = spots.at(-1);
+      if (near && ((m.x - near.x) / 100) * w < 26) { near.marks.push(m); continue; }
+      const px = (m.x / 100) * w, half = Math.min(150, Math.max(m.row.label.length * 7.4, 70)) / 2 + 8, sides = [0, 1].flatMap(up => [0, 1].map(row => ({ up, row })));
+      const spot = sides.find(s => px - half > ends[s.up][s.row]) ?? sides[spots.length % 4];
+      ends[spot.up][spot.row] = px + half;
+      spots.push({ x: m.x, up: !!spot.up, lift: spot.row * 52, marks: [m] });
+    }
     const months = [];
     for (let d = new Date(new Date(from).getFullYear(), new Date(from).getMonth() + 1, 1), step = Math.max(1, Math.ceil((to - from) / (30 * day) / (w / 90))); d.getTime() < to; d = new Date(d.getFullYear(), d.getMonth() + step, 1)) months.push({ x: x(d.getTime()), said: monthName(d.getMonth() + 1) });
-    return { marks, months, now: x(now), high: marks.some(m => m.lift) ? 244 : 156 };
+    return { marks, spots, months, now: x(now), high: spots.some(m => m.lift) ? 252 : 168 };
   });
   protected open(r: Bucket) { this.pick([{ value: r.value }], r.label || t('report.no_value', 'None'), r); }
 }

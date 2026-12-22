@@ -16,10 +16,9 @@ import { Plot, TipBox, daysAlong, figure, has, timeOf } from './plot';
         <circle class="dot" [class.far]="d.row.tone === 'late'" tabindex="0" role="button" [attr.aria-label]="d.row.label + ': ' + say(d.v, 0, true)" [attr.cx]="d.x" [attr.cy]="d.y" [attr.r]="d.row.tone === 'late' ? 5.5 : 4.5"
           (click)="open(d.row)" (keydown.enter)="open(d.row)" (pointermove)="over($event, d.row)" />
       }
-      @if (g.usual; as u) {<text class="name" [attr.x]="w()" [attr.y]="u.y" text-anchor="end">{{ u.said }}</text>}
       @for (d of g.days; track $index) {<text class="day" [attr.x]="d.x" [attr.y]="h() - 4" [attr.text-anchor]="d.anchor">{{ d.label }}</text>}
     </svg>
-    <p class="ch-keys" aria-hidden="true"><span><i class="dot"></i>{{ answer().noun[0] }}</span><span><i class="line"></i>{{ answer().values[1]?.label }}</span>@if (g.late) {<span><i class="dot far"></i>{{ t('plot.unusual', 'Unusually long') }}</span>}</p>
+    <p class="ch-keys" aria-hidden="true"><span><i class="dot"></i>{{ answer().noun[0] }}</span>@if (g.usual) {<span><i class="line"></i>{{ g.usual }}</span>}@if (g.late) {<span><i class="dot far"></i>{{ t('plot.unusual', 'Unusually long') }}</span>}</p>
     @if (tip(); as p) {<app-tip [of]="p" />}
   `,
 })
@@ -35,7 +34,7 @@ export class Dots extends Plot {
       left, late: rows.some(r => r.tone === 'late'), ticks: tk.map((v, i) => ({ y: y(v), label: said[i] })), line: end ? 'M' + path(1) : '',
       spread: end && has(end, 2) && has(end, 3) ? `M${path(3)}L${path(2, [...along].reverse())}z` : '',
       dots: [...rows].sort((p, q) => +(p.tone === 'late') - +(q.tone === 'late')).map(row => ({ row, v: figure(row, 0), x: x(row), y: y(figure(row, 0)) })),
-      usual: end && { y: y(figure(end, 1)) - 8, said: t('plot.usually', 'usually {figure}', { figure: this.say(figure(end, 1)) }) },
+      usual: end && t('plot.usually', 'usually {figure}', { figure: this.say(figure(end, 1)) }),
       days: daysAlong(from, to, w - left).map(d => ({ x: left + 6 + d.at * (w - left - 12), label: d.label, anchor: d.at === 0 ? 'start' : d.at > 0.94 ? 'end' : 'middle' })),
     };
   });

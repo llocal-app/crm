@@ -41,7 +41,7 @@ export interface Answer {
 export type At = { value: any } | null;
 export const bare = (v: Figure) => v.fn === 'count' && !v.field && /^Count$/.test(v.label);
 
-export interface Tile { id?: number; kind: string; report_id?: number; settings: Rec; title: string; chart: { chart?: ChartKind; target?: string; tone?: string }; width: number; height: number; report?: Saved }
+export interface Tile { id?: number; kind: string; report_id?: number; settings: Rec; title: string; called?: string; chart: { chart?: ChartKind; target?: string; tone?: string }; width: number; height: number; report?: Saved }
 export interface Dashboard extends Standing { id: number; name: string; folder: string; template?: string; is_start?: boolean; period: string; tiles: Tile[] | null; left_out?: number }
 export interface Gadget { name: string; title: string; about: string; inputs: Field[] }
 export interface Sending { every: 'day' | 'week' | 'month'; hour: number; weekday: number; recipients: number[]; next_at?: string; mail: boolean }
@@ -165,7 +165,7 @@ export class ReportsApi {
   group(key: Key, level: Level | undefined, long = false): string {
     if (key.value == null) return none();
     const v = String(key.on ?? key.value);
-    if (level?.kind === 'datetime') return key.label ? t('report.at', '{what} · {when}', { what: key.label, when: moment(v) }) : moment(v);
+    if (level?.kind === 'datetime') return key.label ? t('report.what_when', '{what} · {when}', { what: key.label, when: moment(v) }) : moment(v);
     if (level?.kind === 'date' && level.by !== 'age') {
       const thisYear = v.slice(0, 4) === today().slice(0, 4);
       switch (level.by) {

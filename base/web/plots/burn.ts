@@ -1,5 +1,5 @@
 import { Component, computed } from '@angular/core';
-import { Plot, TipBox, daysAlong, figure, has, timeOf } from './plot';
+import { Plot, TipBox, apart, daysAlong, figure, has, timeOf } from './plot';
 
 @Component({
   selector: 'app-burn',
@@ -16,7 +16,7 @@ import { Plot, TipBox, daysAlong, figure, has, timeOf } from './plot';
       @for (d of g.days; track $index) {<text class="day" [attr.x]="d.x" [attr.y]="h() - 4" [attr.text-anchor]="d.anchor">{{ d.label }}</text>}
       @for (p of g.points; track $index) {@if (p.row.count) {<circle class="hit" tabindex="0" role="button" [attr.aria-label]="named(p.row, true) + ': ' + say(p.left)" [attr.cx]="p.x" [attr.cy]="p.y" r="4" (keydown.enter)="pick([{ value: p.row.value }], named(p.row, true), p.row)" />}}
     </svg>
-    @if (g.last; as l) {<p class="pl-now" [class.before]="l.before" [style.left.px]="l.x" [style.top.px]="l.y">@for (s of l.says; track $index) {<span [class.behind]="s.tone === 'late'">{{ s.text }}</span>}</p>}
+    @if (g.last; as l) {<p class="pl-now" [class.before]="l.before" [style.left.px]="l.x" [style.top.px]="l.top">@for (s of l.says; track $index) {<span [class.behind]="s.tone === 'late'">{{ s.text }}</span>}</p>}
     @if (g.named; as n) {<span class="pl-named" [style.left.px]="n.x" [style.top.px]="n.y">{{ answer().values[1].label }}</span>}
     @if (tip(); as p) {<app-tip [of]="p" />}
   `,
@@ -31,12 +31,12 @@ export class Burn extends Plot {
     const guides = rows.filter(r => has(r.row, 1)).map(({ row, at }) => [x(at), y(figure(row, 1))]);
     const last = points.at(-1), mid = guides[Math.floor(guides.length * 0.72)];
     const says = a.says?.length ? a.says : last ? [{ text: `${this.say(last.left)} ${a.values[0].label.toLowerCase()}`, tone: '' }] : [];
-    const wide = Math.max(0, ...says.map(s => s.text.length)) * 7.4 + 20;
+    const wide = Math.max(0, ...says.map(s => s.text.length)) * 7.4 + 20, beside = !!last && last.x + wide > w;
     return {
       floor, points, line, under: last ? `${line}V${floor}H${points[0].x}z` : '', guide: guides.map(([gx, gy], i) => `${i ? 'L' : 'M'}${gx.toFixed(1)} ${gy.toFixed(1)}`).join(''),
       off: (a.off ?? []).map(([f, u]) => [Math.max(0, x(timeOf(f))), Math.min(w, x(timeOf(u)))]).filter(([f, u]) => u > f).map(([f, u]) => ({ x: f, w: u - f })),
-      changes: points.filter(p => has(p.row, 2) && figure(p.row, 2)).map(p => ({ x: p.x, y: p.y, said: (figure(p.row, 2) > 0 ? '+' : '−') + this.say(Math.abs(figure(p.row, 2))) })),
-      last: last && { x: last.x, y: last.y, says, before: last.x + wide > w },
+      changes: apart(points.filter(p => has(p.row, 2) && figure(p.row, 2)), p => p.x, p => Math.abs(figure(p.row, 2)), this.compact() ? 3 : 12, last?.x).map(p => ({ x: p.x, y: p.y, said: (figure(p.row, 2) > 0 ? '+' : '−') + this.say(Math.abs(figure(p.row, 2))) })),
+      last: last && { x: last.x, y: last.y, says, before: beside, top: beside ? Math.min(...points.filter(p => p.x > last.x - wide).map(p => p.y)) - 6 : last.y },
       named: mid && !this.compact() && last && mid[0] > last.x + wide ? { x: mid[0], y: mid[1] } : undefined,
       days: daysAlong(from, to, w).map(d => ({ x: d.at * w, label: d.label, anchor: d.at === 0 ? 'start' : d.at > 0.96 ? 'end' : 'middle' })),
     };

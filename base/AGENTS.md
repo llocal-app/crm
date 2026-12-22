@@ -82,6 +82,7 @@ own, by name:
 - `Notices` and `Noticed`, `BellLine`, a `Coming` thing on a timeline, `Talk` for the kinds of note;
 - what counts in working hours, `HoursUse`; for mail, what the next section names;
 - `CompanyPart` for what its company's settings hold beside the shared ones;
+- `Reports`, `Gadgets`, `Saves` and `SharedWith`, under "What is saved and shared";
 - a `Vendor` a move comes from, a `Signal` pages listen for, `SetupParts` an export carries, a `Demo`.
 
 `engine/registry.go` holds them all.
@@ -104,6 +105,58 @@ field; several wrong fields at once are an `Error` of `Wrong(field, …)`.
   vouched for by the system it arrived at, in their own thread, once, and never an automatic reply. The part
   writes it as that person and gives back the item; its files are kept on it. An app that takes answers has
   each person's mail about one record in one thread, kept in `external_ref` as `mail:<person>:<message id>`.
+
+## What is saved and shared
+
+A report, a dashboard and a list view are saved things: each has an owner, whom it is shared with
+(`share`) and who starred it (`star`). `engine/share.go` is asked by every road. `e.Saves(Thing{Kind,
+Table, …})` makes one of an app's own table, which has an `id`, a `name` and a `user_id`: then
+`e.Thing`, `e.Changing` and `e.Giving` say who may open, change and give it away, `/api/shared/{kind}/{id}`
+shares it, and `<app-share>`, `<app-shares>`, `<app-shared>` and `<app-star>` (`web/share/`) are its marks.
+`e.ToAll` says who may share a kind with everyone.
+
+```go
+e.SharedWith(engine.Audience{Kind: "crew", Label: i18n.T("crew.word", "Crew"),
+	Named: `SELECT id, name FROM crew_row`,
+	Among: func(v *engine.Viewer, _ string) string { return fmt.Sprint("SELECT crew_id FROM crew_member WHERE user_id = ", v.Self()) }})
+```
+
+`Named` is each there is, `Among` the viewer's own, `Offered` those a person may share with, where that is
+not all. Everyone, a person and a team are there already.
+
+A report an app computes is asked, saved, filtered, shared, exported, sent and put on a dashboard as any
+other. `Run` reads as the viewer does and gives rows; the records behind a point are what it handed to `Behind`:
+
+```go
+e.Reports(engine.ReportKind{Name: "laying_up", Title: i18n.T("laying_up.title", "Laying up"), About: i18n.T("laying_up.about", "Boats still afloat, day by day"),
+	Object: "boat", Chart: "burn", During: "this_quarter", Reads: "stage_id",
+	Inputs: []engine.Input{{Name: "berth", Label: i18n.T("laying_up.berth", "Berth"), Type: "lookup", Lookup: "berth"}},
+	Run: func(ctx context.Context, a *engine.Asking) error {
+		a.Levels = []engine.Level{{Label: "Day", Kind: "date", By: "day"}}
+		a.Values = []engine.Figure{{Label: "Afloat", Kind: "number"}, {Label: "Guide", Kind: "number"}, {Label: "New", Kind: "number"}}
+		a.Row(engine.Key{Value: "2027-05-01"}, engine.Behind([]int64{4, 9}, 2, 2.0, 0))
+		return nil
+	}})
+```
+
+`a.Query` is the saved filters as a query, `a.Inputs`, `a.From` and `a.To` what was asked. `e.List`, `e.Turns` and
+`e.Spans` answer it. What each chart reads of a row's values:
+
+| `Chart` | Values |
+|---|---|
+| `burn` | left, the guide, what the scope changed by |
+| `bands` | rows by day, a column for each band |
+| `dots` | the figure, its rolling average, the band's low and high; `Key.On` is the day, `Key.Tone` `late` an outlier (`UsualOf` works all three out) |
+| `pairs` | two figures, or two columns |
+| `heat` | rows and columns |
+| `calendar` | rows by day |
+| `road` | `Key.On` or a date, `Key.Tone` `done` or `late`, and a percent if there is one |
+
+The older ones (`bars`, `line`, `ring`, `number`, `table` and the rest) take any report. `a.Says` is the line over it.
+
+A tile of a dashboard is a gadget: a saved report, a list, my records, what I watch, the activity, starred views, a
+note, and what an app registers with `e.Gadgets(engine.Gadget{Kind, Title, About, Inputs, Run})`, whose answer the
+part `add('gadget', kind, { body })` draws in the browser. The body takes `data`, and `width` where the part says `sized`.
 
 ## An app's screens
 
@@ -132,7 +185,7 @@ that needs it, so the first load carries none.
 | `record` | `record`, `row` | a `RecordKind`: the head's acts, the lists and their lines |
 | `search` | `hit` | a search result's own line |
 | `bell` | `notice` | a kind of notice's glyph, line and link |
-| `report` | `report` | the field a quota is set on, what its hours count |
+| `report` | `report`, `gadget` | the field a quota is set on, what its hours count; how a gadget of its own is drawn |
 | `same` | `same` | what a merge shows, and which rules may merge alone |
 | `setup` | `setup`, `stages`, `flows`, `agent`, `move` | Setup's order, tiles and words, an object's stages, a flow's own steps and triggers, the agent's lines, the systems a move comes from |
 

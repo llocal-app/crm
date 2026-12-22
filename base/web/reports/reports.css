@@ -379,5 +379,6 @@ app-mini .hole{fill:oklch(from var(--soft) 0.97 c h);stroke:var(--ink);stroke-wi
 .rp-several{display:flex;align-items:center;gap:6px;margin:0 0 var(--space-3);color:var(--ink-mute);font-size:var(--m)}
 .rp-t h1{display:flex;align-items:center;gap:4px}
 .rp-kindset .rp-obj{display:grid;gap:10px;align-content:start;text-align:center}
-.rp-kindset{margin-bottom:var(--space-6)}
-.rs-card>.star{position:absolute;top:var(--space-4);right:var(--space-4)}
+.rp-objs+.rp-new-h{margin-top:var(--space-6)}
+.rs-card>app-star{position:absolute;top:18px;right:18px}
+@media (hover:hover){.rs-card:not(:hover,:focus-within)>app-star:not(:has(.on)){opacity:0}}

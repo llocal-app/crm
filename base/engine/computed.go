@@ -327,7 +327,10 @@ func UsualOf(took []float64) []Usual {
 	at := func(q float64) float64 { return sorted[int(q*float64(len(sorted)-1)+0.5)] }
 	far, around := at(0.75)+1.5*(at(0.75)-at(0.25)), max(2, len(took)/10)
 	for i := range took {
-		near := took[max(0, i-around):min(len(took), i+around+1)]
+		near := slices.DeleteFunc(slices.Clone(took[max(0, i-around):min(len(took), i+around+1)]), func(x float64) bool { return x > far })
+		if len(near) == 0 {
+			near = took[i : i+1]
+		}
 		var sum, square float64
 		for _, x := range near {
 			sum += x
