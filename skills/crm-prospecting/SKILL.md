@@ -3,13 +3,13 @@ name: crm-prospecting
 description: Work a sales rep's leads and contacts in llocal CRM as a prospecting agent (an AI SDR): take the queue of people worth writing to now with the buying signals the CRM knows (a reply waiting, a form, a booking, a quote looked at, a stalled deal, someone new at an account with an open deal), research each company from public pages and the person only by their work role, write a short email in the company's playbook voice that says why now, and leave it as a draft on the rep's Prospecting page, alone or held as the first step of a sequence, with one note per person. It never sends: the rep reads, changes and sends. Also drafts the playbook for an Admin to approve. Use when asked to prospect, work my leads, write outreach or cold emails, follow up on buying signals, or run the prospecting agent in llocal CRM.
 license: MIT
 metadata:
-  crm-version: "0.9.6"
+  crm-version: "0.10.0"
   checked: "2026-12-10"
 ---
 
 # Prospecting, as the rep's own agent
 
-Written for llocal CRM 0.9.6. First follow `crm-agent-setup` (at `<crm>/skills/crm-agent-setup`,
+Written for llocal CRM 0.10.0. First follow `crm-agent-setup` (at `<crm>/skills/crm-agent-setup`,
 or `../crm-agent-setup/SKILL.md` beside this file): find your tools, check the CRM's version, and
 keep its rules. Researching a company is done as `crm-enrich-companies` does it (beside this
 file, or at `<crm>/skills/crm-enrich-companies`); read it, and its `references/sources.md`.

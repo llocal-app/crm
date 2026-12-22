@@ -61,7 +61,7 @@ CRM's Connect would then be the web server flow with PKCE and no secret, as Sale
 Loader does it, and the admin presses Allow: two presses, both consent, and nothing to paste. Open:
 one unconfirmed report of "Cross-org OAuth flows are not supported" for a packaged External Client
 App in another org, which needs a second org to test; and one fixed callback on llocal's side to
-hand the code to the right CRM. It isn't part of CRM 0.9.6: an install link a page offers is never
+hand the code to the right CRM. It isn't part of CRM 0.10.0: an install link a page offers is never
 it, and a later version's skill will name it.
 
 ## Data a new org has
