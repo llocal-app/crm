@@ -52,44 +52,53 @@ func (a *App) column(def *engine.Report, name string) (string, *engine.Field) {
 	return f.Label, f
 }
 
-func (a *App) written(f *engine.Field, row map[string]any, key string) string {
+func (a *App) plain(f *engine.Field, row map[string]any, key string) any {
 	value := row[key]
 	switch name := row[key+".name"].(type) {
 	case string:
-		return cellText(name)
+		return name
 	case json.RawMessage:
 		var names []*string
 		json.Unmarshal(name, &names)
-		var said []string
+		said := []string{}
 		for _, one := range names {
 			if one != nil {
 				said = append(said, *one)
 			}
 		}
-		return cellText(strings.Join(said, "; "))
+		return said
 	}
 	switch v := value.(type) {
-	case nil:
-		return ""
-	case bool:
-		return map[bool]string{true: "TRUE", false: "FALSE"}[v]
-	case int64:
-		return a.figure(kindOf(f), v)
-	case float64:
-		return a.figure(kindOf(f), v)
-	case []string:
-		return cellText(strings.Join(v, "; "))
+	case nil, bool, []string:
+		return v
+	case int64, float64:
+		return json.Number(a.figure(kindOf(f), v))
 	case string:
 		if f != nil {
 			for _, pv := range f.Values {
 				if pv.Value == v {
-					return cellText(pv.Label)
+					return pv.Label
 				}
 			}
 		}
-		return cellText(v)
+		return v
 	}
-	return cellText(fmt.Sprint(value))
+	return fmt.Sprint(value)
+}
+
+func (a *App) written(f *engine.Field, row map[string]any, key string) string {
+	switch v := a.plain(f, row, key).(type) {
+	case nil:
+		return ""
+	case bool:
+		return map[bool]string{true: "TRUE", false: "FALSE"}[v]
+	case json.Number:
+		return v.String()
+	case []string:
+		return cellText(strings.Join(v, "; "))
+	default:
+		return cellText(fmt.Sprint(v))
+	}
 }
 
 func kindOf(f *engine.Field) string {
@@ -120,53 +129,87 @@ func (a *App) figure(kind string, value any) string {
 }
 
 func sheet(w http.ResponseWriter, name string) *csv.Writer {
+	Download(w, name+".csv", "text/csv; charset=utf-8")
+	return csv.NewWriter(w)
+}
+
+// Download says that what is answered is a file of this name.
+func Download(w http.ResponseWriter, name, kind string) {
 	name = strings.Map(func(c rune) rune {
 		if c == '"' || c == '/' || c == '\\' || c < ' ' {
 			return '-'
 		}
 		return c
 	}, name)
-	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s.csv"; filename*=UTF-8''%s.csv`, strings.Map(func(c rune) rune {
+	w.Header().Set("Content-Type", kind)
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"; filename*=UTF-8''%s`, strings.Map(func(c rune) rune {
 		if c > 126 {
 			return '_'
 		}
 		return c
 	}, name), url.PathEscape(name)))
-	return csv.NewWriter(w)
 }
 
-// Sheet answers every record a query finds as CSV, a column a field, as the reader sees them.
+// Sheet answers every record a query finds as CSV, or as JSON where ?as=json asks for it, a column a field, as the reader sees them.
 func (a *App) Sheet(v *engine.Viewer, w http.ResponseWriter, r *http.Request, name string, q engine.Query) error {
 	q.Limit, v = 200, v.InMarkdown()
 	page, err := a.E.List(r.Context(), v, q)
 	if err != nil {
 		return err
 	}
-	out, fields, head := sheet(w, name), make([]*engine.Field, len(q.Fields)), make([]string, len(q.Fields))
+	fields, head := make([]*engine.Field, len(q.Fields)), make([]string, len(q.Fields))
 	for i, path := range q.Fields {
 		head[i], fields[i] = a.column(&engine.Report{Object: q.Object}, path)
 	}
-	out.Write(head)
+	var out *csv.Writer
+	some := false
+	if r.URL.Query().Get("as") == "json" {
+		Download(w, name+".json", "application/json")
+	} else {
+		out = sheet(w, name)
+		out.Write(head)
+	}
 	for {
 		for _, row := range page.Records {
-			line := make([]string, len(fields))
+			line, held := make([]string, len(fields)), map[string]any{}
 			for i, path := range q.Fields {
-				line[i] = a.written(fields[i], row, path)
+				if out != nil {
+					line[i] = a.written(fields[i], row, path)
+				} else {
+					held[path] = a.plain(fields[i], row, path)
+				}
 			}
-			out.Write(line)
+			if out != nil {
+				out.Write(line)
+				continue
+			}
+			raw, err := json.Marshal(held)
+			if err != nil {
+				return err
+			}
+			fmt.Fprintf(w, "%s\n%s", map[bool]string{true: ",", false: "["}[some], raw)
+			some = true
 		}
-		out.Flush()
+		if out != nil {
+			out.Flush()
+		}
 		w.(http.Flusher).Flush()
 		if q.After = page.Next; q.After == "" {
-			return nil
+			break
 		}
 		if page, err = a.E.List(r.Context(), v, q); err != nil {
+			if out == nil {
+				panic(http.ErrAbortHandler)
+			}
 			out.Write([]string{i18n.T("report.stopped", "The export stopped here: {why}", "why", err.Error()).String()})
 			out.Flush()
 			return nil
 		}
 	}
+	if out == nil {
+		fmt.Fprintf(w, "%s\n]\n", map[bool]string{false: "["}[some])
+	}
+	return nil
 }
 
 func (a *App) exportReport(v *engine.Viewer, w http.ResponseWriter, r *http.Request) error {

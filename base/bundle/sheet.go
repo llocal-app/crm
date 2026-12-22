@@ -10,6 +10,7 @@ import (
 	"math"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -29,20 +30,40 @@ func (b *Bundle) About() *Manifest { return &b.Manifest }
 type Spreadsheet struct {
 	m      Manifest
 	sheets map[string]*sheet
+	how    How
 }
 
 type sheet struct {
-	headers []string
-	id      int // the id column, or -1
-	rows    func(each func(row int64, cells []string) error) error
+	headers  []string
+	ids      []int // the columns of a row's own id, the one it is kept by first
+	dayFirst map[string]bool
+	rows     func(each func(row int64, cells []string) error) error
 }
+
+// How a sheet is read, by an app that reads one its own way.
+type How struct {
+	Folds    bool           // a header given again is the same field, with several values
+	Zone     *time.Location // where a time is that doesn't say
+	DayFirst bool           // what 5/12/2026 is, in a column whose every value could be either
+	IDs      []string       // the headers of a row's own id, in small letters, the best first
+	Picks    bool           // a column of a few words again and again is a choice of them
+}
+
+var UsualHow = How{IDs: []string{"id", "record id", "external id", "row id"}}
 
 // NewSpreadsheet is one with no sheets yet, for a reader that adds them.
 func NewSpreadsheet(m Manifest) *Spreadsheet {
-	return &Spreadsheet{m: m, sheets: map[string]*sheet{}}
+	return &Spreadsheet{m: m, sheets: map[string]*sheet{}, how: UsualHow}
 }
 
 func (s *Spreadsheet) About() *Manifest { return &s.m }
+
+// Call names a file's one sheet, and where it is from, by what its rows are and not by the file.
+func (s *Spreadsheet) Call(name, source string) {
+	was := s.m.Objects[0].Name
+	s.sheets[name] = s.sheets[was]
+	s.m.Objects[0].Name, s.m.Source = name, source
+}
 
 // Rows hands on a sheet's rows as they are written, its headers first.
 func (s *Spreadsheet) Rows(sheet string, each func(row int64, cells []string) error) error {
@@ -50,7 +71,8 @@ func (s *Spreadsheet) Rows(sheet string, each func(row int64, cells []string) er
 }
 
 const (
-	mostColumns = 500
+	mostColumns = 5000
+	mostHeaders = 500
 	mostRows    = 2_000_000
 	mostRecord  = 16 << 20
 	judged      = 2000 // values of a column read to judge its type
@@ -59,7 +81,12 @@ const (
 // Sheets reads a spreadsheet: name says which kind (.csv, .tsv, .txt or .xlsx). source is what
 // its rows' keys start with, so a second run of the same file finds the first's records.
 func Sheets(name, source string, r io.ReaderAt, size int64) (*Spreadsheet, error) {
+	return UsualHow.Sheets(name, source, r, size)
+}
+
+func (how How) Sheets(name, source string, r io.ReaderAt, size int64) (*Spreadsheet, error) {
 	s := NewSpreadsheet(Manifest{Version: Version, Source: source, Name: name})
+	s.how = how
 	ext := strings.ToLower(path.Ext(name))
 	base := strings.TrimSuffix(path.Base(strings.ReplaceAll(name, `\`, "/")), path.Ext(name))
 	switch ext {
@@ -105,22 +132,28 @@ func (s *Spreadsheet) Add(name string, rows func(each func(int64, []string) erro
 	for s.sheets[name] != nil {
 		name += " 2"
 	}
-	sh := &sheet{id: -1, rows: rows}
-	var guess []*judge
+	sh := &sheet{rows: rows, dayFirst: map[string]bool{}}
+	guess := map[string]*judge{}
+	var fields []string
 	var count int64
 	err := rows(func(n int64, cells []string) error {
+		at := map[string]bool{}
 		if sh.headers == nil {
 			if blank(cells) {
 				return nil
 			}
-			sh.headers = Headers(cells)
-			guess = make([]*judge, len(sh.headers))
-			for i := range guess {
-				guess[i] = &judge{}
+			sh.headers = headers(cells, s.how.Folds)
+			for _, h := range sh.headers {
+				if guess[h] == nil {
+					guess[h], fields = &judge{how: s.how}, append(fields, h)
+				}
 			}
-			for i, h := range sh.headers {
-				if l := strings.ToLower(h); sh.id < 0 && (l == "id" || l == "record id" || l == "external id" || l == "row id") {
-					sh.id = i
+			if len(fields) > mostHeaders {
+				return refuse("%s has %d columns; the most is %d.", name, len(fields), mostHeaders)
+			}
+			for _, id := range s.how.IDs {
+				if i := slices.IndexFunc(sh.headers, func(h string) bool { return strings.EqualFold(h, id) }); i >= 0 {
+					sh.ids = append(sh.ids, i)
 				}
 			}
 			return nil
@@ -132,8 +165,10 @@ func (s *Spreadsheet) Add(name string, rows func(each func(int64, []string) erro
 			return refuse("%s has more than %d rows. Split it into sheets of fewer.", name, mostRows)
 		}
 		for i, c := range cells {
-			if i < len(guess) && guess[i].seen < judged {
-				guess[i].see(c)
+			if i < len(sh.headers) && guess[sh.headers[i]].seen < judged && strings.TrimSpace(c) != "" {
+				h := sh.headers[i]
+				guess[h].see(c)
+				guess[h].several, at[h] = guess[h].several || at[h], true
 			}
 		}
 		return nil
@@ -148,17 +183,27 @@ func (s *Spreadsheet) Add(name string, rows func(each func(int64, []string) erro
 		return refuse("%s has no rows under its headers.", name)
 	}
 	o := Object{Name: name, Label: name, Count: count}
-	for i, h := range sh.headers {
-		o.Fields = append(o.Fields, Field{Name: h, Label: h, Type: guess[i].kind(), ID: i == sh.id})
+	for _, h := range fields {
+		f := Field{Name: h, Label: h, ID: slices.ContainsFunc(sh.ids, func(i int) bool { return sh.headers[i] == h })}
+		f.Type, sh.dayFirst[h], f.Unsure = guess[h].kind()
+		if f.Empty = guess[h].seen == 0; s.how.Picks && f.Type == "text" && guess[h].again() {
+			f.Type = "picklist"
+			if guess[h].several {
+				f.Type = "multi_picklist"
+			}
+		}
+		o.Fields = append(o.Fields, f)
 	}
 	s.m.Objects, s.sheets[name] = append(s.m.Objects, o), sh
 	return nil
 }
 
 // Headers are a header row's names, each made one of its own.
-func Headers(cells []string) []string {
+func Headers(cells []string) []string { return headers(cells, false) }
+
+func headers(cells []string, fold bool) []string {
 	out := make([]string, len(cells))
-	seen := map[string]bool{}
+	seen := map[string]string{}
 	for i, c := range cells {
 		h := strings.Join(strings.Fields(strings.TrimPrefix(c, "\ufeff")), " ")
 		if len(h) > 200 {
@@ -167,10 +212,14 @@ func Headers(cells []string) []string {
 		if h == "" {
 			h = "Column " + column(i)
 		}
-		for base, n := h, 2; seen[strings.ToLower(h)]; n++ {
+		if was := seen[strings.ToLower(h)]; was != "" && fold {
+			out[i] = was
+			continue
+		}
+		for base, n := h, 2; seen[strings.ToLower(h)] != ""; n++ {
 			h = fmt.Sprintf("%s (%d)", base, n)
 		}
-		seen[strings.ToLower(h)], out[i] = true, h
+		seen[strings.ToLower(h)], out[i] = h, h
 	}
 	return out
 }
@@ -193,7 +242,7 @@ func blank(cells []string) bool {
 }
 
 // Lines hands each row of a sheet on as a record: its id, and its cells by their headers.
-// Dates are written as the CRM writes them, whatever the sheet's own form was.
+// Dates are written as they are kept, whatever the sheet's own form was.
 func (s *Spreadsheet) Lines(object string, from int64, each func(n int64, l Line, err error) error) error {
 	sh := s.sheets[object]
 	if sh == nil {
@@ -207,6 +256,11 @@ func (s *Spreadsheet) Lines(object string, from int64, each func(n int64, l Line
 			}
 		}
 	}
+	how := func(h string) How {
+		how := s.how
+		how.DayFirst = sh.dayFirst[h]
+		return how
+	}
 	first := true
 	return sh.rows(func(row int64, cells []string) error {
 		if first {
@@ -216,9 +270,19 @@ func (s *Spreadsheet) Lines(object string, from int64, each func(n int64, l Line
 		if row < from || blank(cells) {
 			return nil
 		}
-		l := Line{ID: fmt.Sprint("row ", row), Fields: map[string]any{}}
-		if sh.id >= 0 && sh.id < len(cells) && strings.TrimSpace(cells[sh.id]) != "" {
-			l.ID = strings.TrimSpace(cells[sh.id])
+		l := Line{Fields: map[string]any{}}
+		for _, i := range sh.ids {
+			if i >= len(cells) || strings.TrimSpace(cells[i]) == "" {
+				continue
+			}
+			if id := strings.TrimSpace(cells[i]); l.ID == "" {
+				l.ID = id
+			} else if id != l.ID {
+				l.Also = append(l.Also, id)
+			}
+		}
+		if l.ID == "" {
+			l.ID = fmt.Sprint("row ", row)
 		}
 		for i, c := range cells {
 			if c = strings.TrimSpace(c); c == "" || i >= len(sh.headers) {
@@ -227,11 +291,18 @@ func (s *Spreadsheet) Lines(object string, from int64, each func(n int64, l Line
 			h := sh.headers[i]
 			switch types[h] {
 			case "date":
-				c = day(c)
+				c = how(h).Day(c)
 			case "datetime":
-				c = moment(c)
+				c = how(h).Moment(c)
 			}
-			l.Fields[h] = c
+			switch had := l.Fields[h].(type) {
+			case nil:
+				l.Fields[h] = c
+			case []any:
+				l.Fields[h] = append(had, c)
+			default:
+				l.Fields[h] = []any{had, c}
+			}
 		}
 		if len(l.ID) > 255 {
 			return each(row, l, fmt.Errorf("row %d has an id over 255 characters", row))
@@ -309,9 +380,21 @@ func sniff(head []byte) rune {
 
 // judge works out a column's type from its values: the narrowest one every value fits.
 type judge struct {
-	seen                                                          int
-	notNumber, notDay, notMoment, notBool, notEmail, notURL, long bool
-	any                                                           bool
+	how                                                How
+	seen                                               int
+	notNumber, notBool, notEmail, notURL, long         bool
+	notDay, notMoment, notMonthFirst, notDayFirst, two bool
+	said                                               map[string]bool
+	several, wordy                                     bool
+}
+
+const (
+	fewWords  = 12
+	shortWord = 60
+)
+
+func (j *judge) again() bool {
+	return !j.wordy && len(j.said) > 0 && len(j.said) <= fewWords && j.seen >= 3*len(j.said)
 }
 
 var (
@@ -326,72 +409,102 @@ func (j *judge) see(c string) {
 		return
 	}
 	j.seen++
-	j.any = true
 	j.notNumber = j.notNumber || !numberLike.MatchString(c)
-	j.notDay = j.notDay || day(c) == c && !isDay(c)
-	j.notMoment = j.notMoment || moment(c) == c && !isMoment(c)
+	reads := func(as func(How, string) (string, bool)) bool {
+		month, day := j.how, j.how
+		month.DayFirst, day.DayFirst = false, true
+		one, monthFirst := as(month, c)
+		other, dayFirst := as(day, c)
+		if monthFirst || dayFirst {
+			j.notMonthFirst, j.notDayFirst, j.two = j.notMonthFirst || !monthFirst, j.notDayFirst || !dayFirst, j.two || one != other
+		}
+		return monthFirst || dayFirst
+	}
+	j.notDay = j.notDay || !reads(How.day)
+	j.notMoment = j.notMoment || !reads(How.moment)
 	l := strings.ToLower(c)
 	j.notBool = j.notBool || !(l == "true" || l == "false" || l == "yes" || l == "no")
 	j.notEmail = j.notEmail || !emailLike.MatchString(c)
 	j.notURL = j.notURL || !urlLike.MatchString(c)
 	j.long = j.long || utf8.RuneCountInString(c) > 255
+	if j.said == nil {
+		j.said = map[string]bool{}
+	}
+	if len(j.said) <= fewWords {
+		j.said[c] = true
+	}
+	j.wordy = j.wordy || len(c) > shortWord
 }
 
-func (j *judge) kind() string {
+func (j *judge) kind() (kind string, dayFirst, unsure bool) {
+	days := !(j.notMonthFirst && j.notDayFirst)
+	dayFirst = j.notMonthFirst || !j.notDayFirst && j.how.DayFirst
+	unsure = j.two && !j.notMonthFirst && !j.notDayFirst
 	switch {
-	case !j.any:
-		return "text"
+	case j.seen == 0:
 	case !j.notBool:
-		return "checkbox"
+		return "checkbox", false, false
 	case !j.notNumber:
-		return "number"
-	case !j.notDay:
-		return "date"
-	case !j.notMoment:
-		return "datetime"
+		return "number", false, false
+	case !j.notDay && days:
+		return "date", dayFirst, unsure
+	case !j.notMoment && days:
+		return "datetime", dayFirst, unsure
 	case !j.notEmail:
-		return "email"
+		return "email", false, false
 	case !j.notURL:
-		return "url"
+		return "url", false, false
 	case j.long:
-		return "long_text"
+		return "long_text", false, false
 	}
-	return "text"
+	return "text", false, false
 }
 
-func isDay(c string) bool {
-	_, err := time.Parse(time.DateOnly, c)
-	return err == nil
+var (
+	dayForms   = []string{time.DateOnly, "2006/01/02", "2-Jan-2006", "2/Jan/06", "2/Jan/2006", "Jan 2, 2006", "2 Jan 2006", "January 2, 2006", "2.1.2006"}
+	monthFirst = []string{"1/2/2006", "1/2/06"}
+	dayFirst   = []string{"2/1/2006", "2/1/06"}
+	clocks     = []string{" 15:04", " 15:04:05", " 3:04 PM", " 3:04:05 PM"}
+	stamps     = []string{time.RFC3339, "2006-01-02T15:04:05", "2006-01-02T15:04:05.000-0700", "2006-01-02T15:04:05-0700"}
+)
+
+func (h How) forms() []string {
+	return slices.Concat(dayForms, map[bool][]string{true: dayFirst, false: monthFirst}[h.DayFirst])
 }
 
-func isMoment(c string) bool {
-	_, err := time.Parse(time.RFC3339, c)
-	return err == nil
-}
-
-var dayForms = []string{time.DateOnly, "1/2/2006", "01/02/2006", "1/2/06", "2006/01/02", "2-Jan-2006", "Jan 2, 2006", "2 Jan 2006", "January 2, 2006"}
-
-// day is a day as the CRM writes one, 2026-12-05, from the forms sheets use; anything else as it was.
-func day(c string) string {
-	for _, f := range dayForms {
+func (h How) day(c string) (string, bool) {
+	for _, f := range h.forms() {
 		if t, err := time.Parse(f, c); err == nil {
-			return t.Format(time.DateOnly)
+			return t.Format(time.DateOnly), true
 		}
 	}
-	return c
+	return c, false
 }
 
-var momentForms = []string{time.RFC3339, "2006-01-02 15:04:05", "2006-01-02T15:04:05", "1/2/2006 15:04", "1/2/2006 3:04 PM", "2006-01-02 15:04"}
-
-// moment is a time as the CRM writes one, in UTC, from the forms sheets use; anything else as it was.
-func moment(c string) string {
-	for _, f := range momentForms {
-		if t, err := time.Parse(f, c); err == nil {
-			return t.UTC().Format("2006-01-02T15:04:05Z")
+func (h How) moment(c string) (string, bool) {
+	zone := h.Zone
+	if zone == nil {
+		zone = time.UTC
+	}
+	forms := slices.Clone(stamps)
+	for _, day := range h.forms() {
+		for _, clock := range clocks {
+			forms = append(forms, day+clock)
 		}
 	}
-	return c
+	for _, f := range forms {
+		if t, err := time.ParseInLocation(f, c, zone); err == nil {
+			return t.UTC().Format("2006-01-02T15:04:05Z"), true
+		}
+	}
+	return c, false
 }
+
+// Day is a day as it is kept, 2026-12-05, from the forms sheets use; anything else as it was.
+func (h How) Day(c string) string { c, _ = h.day(c); return c }
+
+// Moment is a time as it is kept, in UTC, from the forms sheets use; anything else as it was.
+func (h How) Moment(c string) string { c, _ = h.moment(c); return c }
 
 // serial is a spreadsheet's day number as a time: days since the last day of 1899 (or of
 // 1903, in a workbook that says so), with Lotus's leap day of 1900 kept.

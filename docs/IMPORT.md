@@ -5,7 +5,7 @@ staged as it was, mapped onto the CRM's objects and fields, tried, loaded and ch
 Export writes the same bundle, so what leaves one CRM loads into another, this one included.
 This page says what a bundle is, so anyone can make one, and what the CRM does with it.
 
-## The bundle, version 2
+## The bundle, version 3
 
 A zip file:
 
@@ -15,7 +15,7 @@ objects/Account.ndjson   an object's records, one JSON object a line
 objects/Contact.ndjson
 ...
 files/...                the files the records carry, anywhere under files/
-setup/flow.ndjson        how the CRM is set up, a table a file (version 2)
+setup/flow.ndjson        how the CRM is set up, a table a file (from version 2)
 ...
 ```
 
@@ -23,7 +23,7 @@ setup/flow.ndjson        how the CRM is set up, a table a file (version 2)
 
 ```json
 {
-  "version": 2,
+  "version": 3,
   "source": "salesforce:00D5g0000012345",
   "name": "Salesforce (Northwind)",
   "exported_at": "2026-12-05T18:00:00Z",
@@ -57,8 +57,9 @@ setup/flow.ndjson        how the CRM is set up, a table a file (version 2)
 }
 ```
 
-- **`version`** is 2. A bundle of a later version is refused with a sentence; one of version
-  1 is read as it always was, without setup.
+- **`version`** is 3. A bundle of a later version is refused with a sentence. One of version 1
+  is read as it always was, without setup, and one of version 2 with its records' history in
+  `setup/field_history.ndjson`, where version 3 has it on each record's line.
 - **`source`** names the system and which one of it: `salesforce:<org id>`, `hubspot:<portal>`,
   `zendesk:<subdomain>`. It is what every record's key starts with, so a second run of the same
   source finds the records the first made, and two orgs never collide. Keep it the same from
@@ -113,7 +114,16 @@ One record a line:
 - `same_as` (`"Contact:003..."`) says a record became another there: a converted lead joins
   its contact here.
 - `file`, on a line of an object that becomes `file`, is the path in the bundle under `files/`;
-  its `refs` say which record it is on.
+  its `refs` say which record it is on. `address` is where to fetch it instead: a public
+  address only, and one that asks for a sign-in is refused with that sentence.
+- `followers` are the user ids of who follows the record.
+- `history` is what the record went through, oldest first: `{"at": "…", "by": "<user id>",
+  "field": "StageName", "from": "Prospecting", "to": "Closed Won"}`, or an `event` (`created`,
+  `merged`) in place of a field. It is written as history, at its own times, and never as a
+  change made now: no flow runs and nobody is told.
+- `also` lists other ids the record is pointed at by, there.
+- `_audience` among an activity's `fields` keeps it to some of its readers, as `team:Legal`.
+  One kept to a team that isn't here is refused, never shown to everyone.
 
 ## Spreadsheets
 
@@ -121,7 +131,10 @@ A CSV file (comma, semicolon or tab), or an Excel workbook (`.xlsx`) with an obj
 is read into the same shape: the sheet is an object, its first row the fields, each row a
 record. A column named `Id`, `Record Id` or `External Id` is the row's id; without one, the
 row's number is. Each column's type is judged from its values, days in the common forms are
-read as days, and a workbook's day cells as days. A lookup column holds the name of what it
+read as days, and a workbook's day cells as days. `5/12/2026` is read day first or month first by
+what else its column holds; where all of it fits either way the mapping says so, and
+`PUT /api/setup/imports/{id}/days` reads it the other way. A header that stands more than once
+is one field with a value from each. A lookup column holds the name of what it
 points at (`Account: Brightwater Hotel Group`); an owner column holds a person's email or
 name. A row like a record already here (the same email for a person, the same name for
 anything else) updates it, is left, or is added anyway: the mapping says which. A row that
@@ -168,13 +181,15 @@ a case that comes solved was solved when it last changed there (its `updated_at`
    is saved, which starting a trial does too, and is named on the run from then on.
 4. **Try.** A trial does every write and keeps none, and says what would be made, merged,
    skipped and refused, and why. A trial is of the mapping it ran with: a mapping saved with
-   another choice in it puts the run back to be tried.
+   another choice in it puts the run back to be tried. A trial sent its mapping
+   (`mapping` with `dry_run` on the load) keeps it and makes nothing in Setup until the move.
 5. **Load**, as work in slices: records in the order of what points at what, each by its key
    (`<source>:<object>:<id>`, kept in `external_ref`), through the same writes a person's
    save makes, so access, validation rules, a record waiting for an approval, roll-ups,
    scores and search end as they would. While it loads the run says what it is doing
    (records, the links between them, files, setup, then the check) and how far, by kind; work
-   that gave up part-way is said on the run, with the job to try again. Two people with one email are one person; a lead
+   that gave up part-way, or that an Admin stopped, is said on the run, with the job to try
+   again: it carries on where it was. Two people with one email are one person; a lead
    whose email is a contact's stays a lead pointing at them; a converted lead joins its
    contact. Then the lookups the first pass could not fill, then activities as items, then
    files, then the setup a bundle carries. Flows and notifications are off while it loads unless the person turns them on.
@@ -256,8 +271,8 @@ The bundle carries how the CRM is set up as well as its records, under `setup/`,
 file, a row a line: report folders, reports, dashboards and their tiles and schedules, email
 templates, flows and their versions, validation rules, lead scoring rules, list views,
 business hours and holidays, response-time policies, saved replies, who may see what (each
-role's access to each object, fields hidden or read-only, teams' objects), the Setup audit
-trail and every field's history. A column that points at something names it, never by a
+role's access to each object, fields hidden or read-only, teams' objects) and the Setup audit
+trail. A column that points at something names it, never by a
 number that means nothing elsewhere: `{"object": "account"}`, `{"field": "account.tier__c"}`,
 `{"user": "ana@acme.example"}`, `{"team": "Support"}`, `{"record": "account:1204"}`,
 `{"stage": "opportunity/Prospecting"}`, or `{"row": 7}` for a row of another part. List

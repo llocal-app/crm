@@ -5,26 +5,204 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 
 	"github.com/llocal-app/crm/base/bundle"
 )
 
-var setupParts = []string{"folder", "_list_view", "report", "dashboard", "dashboard_tile", "report_schedule", "share", "star", "view_columns", "flow", "flow_version",
-	"_validation_rule", "business_hours", "business_hours_interval", "holiday", "holiday_hours", "team_hours",
-	"object_access", "field_access", "team_object", "setup_audit", "field_history"}
+// SetupTable is a table of how an app is set up, which a bundle brings along, a row a line.
+type SetupTable struct {
+	Table string
+	// After is the table it comes after, the last there is when it doesn't say: what a row points at comes before it.
+	After string
+	// Only is, in SQL, the rows a bundle takes, where every install begins with some of its own.
+	Only string
+	// Of is the column of the record a row is part of: it leaves with it, and comes with one the move made and no other.
+	Of string
+	// Lacks are the columns that stay behind.
+	Lacks []string
+	// Named is the column no two rows share: one that comes in beside another of its name takes a name of its own.
+	Named string
+	// Held are the records' fields that hold a row's id, as "berth.rules_id".
+	Held []string
+	// IDs puts a name for each id the row's own words hold, and an id for each name.
+	IDs func(e *Engine, row map[string]any, name Naming)
+	// Fits refuses a row that would not hold together here, once its ids are those here.
+	Fits func(ctx context.Context, e *Engine, row map[string]any) error
+	// Out and In are told of a row as it leaves and once it is in.
+	Out func(ctx context.Context, e *Engine, row map[string]any) error
+	In  func(ctx context.Context, e *Engine, id int64, row map[string]any) error
+}
 
-var setupStandard = map[string]string{"report": "template IS NULL", "dashboard": "template IS NULL", "flow": "template IS NULL", "_list_view": "is_standard = 0",
-	"flow_version": "flow_id IN (SELECT id FROM flow WHERE template IS NULL)", "dashboard_tile": "dashboard_id IN (SELECT id FROM dashboard WHERE template IS NULL)",
-	"share": "audience IN ('everyone', 'user', 'team')", "view_columns": "list_view_id IN (SELECT id FROM _list_view WHERE is_standard = 0)"}
+// Naming is what stands for an id of a table or an object in a bundle, or the id here of what stands there. Nil: nothing does.
+type Naming func(table string, id any) any
 
-var fieldLists = map[string][]string{"_list_view": {"columns", "filters", "sort"}, "view_columns": {"columns"}}
+func (e *Engine) SetupTables(tables ...SetupTable) {
+	for _, t := range tables {
+		at := len(e.setupTables)
+		if i := slices.IndexFunc(e.setupTables, func(c SetupTable) bool { return c.Table == t.After }); i >= 0 {
+			at = i + 1
+		}
+		e.setupTables = slices.Insert(e.setupTables, at, t)
+	}
+}
 
-func (e *Engine) SetupParts(after string, tables ...string) {
-	e.setupParts = slices.Insert(e.setupParts, slices.Index(e.setupParts, after)+1, tables...)
+var setupTables = []SetupTable{
+	{Table: "folder"},
+	{Table: "_list_view", Only: "is_standard = 0", IDs: fieldLists("columns", "filters", "sort")},
+	{Table: "report", Only: "template IS NULL", IDs: func(e *Engine, row map[string]any, name Naming) {
+		row["definition"], _ = e.eachInput(Str(row["definition"]), inputs(name))
+	}},
+	{Table: "dashboard", Only: "template IS NULL"},
+	{Table: "dashboard_tile", Only: "dashboard_id IN (SELECT id FROM dashboard WHERE template IS NULL)", IDs: func(e *Engine, row map[string]any, name Naming) {
+		row["settings"], _ = e.gadgetInputs(Str(row["kind"]), Str(row["settings"]), inputs(name))
+	}},
+	{Table: "report_schedule"},
+	{Table: "share", IDs: func(e *Engine, row map[string]any, name Naming) {
+		ofThing(e, row, name)
+		switch to := map[string]string{"user": "_user", "team": "_group"}[Str(row["audience"])]; {
+		case to != "":
+			if row["whom"] = name(to, row["whom"]); row["whom"] != nil {
+				row["whom"] = textual(row["whom"])
+			}
+		case row["audience"] != "everyone":
+			row["whom"] = recordsNamed(row["whom"], name)
+		}
+	}},
+	{Table: "star", IDs: ofThing},
+	{Table: "view_columns", Only: "list_view_id IN (SELECT id FROM _list_view WHERE is_standard = 0)", IDs: fieldLists("columns")},
+	{Table: "flow", Only: "template IS NULL", Lacks: []string{"token_hash"}},
+	{Table: "flow_version", Only: "flow_id IN (SELECT id FROM flow WHERE template IS NULL)", IDs: func(e *Engine, row map[string]any, name Naming) {
+		row["steps"], row["terms"] = e.renamed(Str(row["steps"]), name), e.renamed(Str(row["terms"]), name)
+	}},
+	{Table: "_validation_rule"},
+	{Table: "business_hours", Out: func(ctx context.Context, e *Engine, row map[string]any) error {
+		var usual int64
+		err := e.db.QueryRowContext(ctx, `SELECT coalesce(business_hours_id, 0) FROM company`).Scan(&usual)
+		if Num(row["id"]) == usual {
+			row["is_default"] = true
+		}
+		return err
+	}, In: func(ctx context.Context, e *Engine, id int64, row map[string]any) error {
+		if row["is_default"] != true {
+			return nil
+		}
+		_, err := e.db.ExecContext(ctx, `UPDATE company SET business_hours_id = coalesce(business_hours_id, ?)`, id)
+		return err
+	}},
+	{Table: "business_hours_interval"}, {Table: "holiday"}, {Table: "holiday_hours"}, {Table: "team_hours"},
+	{Table: "object_access"}, {Table: "field_access"}, {Table: "team_object"}, {Table: "setup_audit"},
+}
+
+const historyPart = "field_history"
+
+func (c *Catalog) setupTable(table string) *SetupTable {
+	for i := range c.setupTables {
+		if c.setupTables[i].Table == table {
+			return &c.setupTables[i]
+		}
+	}
+	return nil
+}
+
+func (c *Catalog) held(o *Object, f *Field) string {
+	for _, t := range c.setupTables {
+		if slices.Contains(t.Held, o.Name+"."+f.Name) {
+			return t.Table
+		}
+	}
+	return ""
+}
+
+func ofThing(e *Engine, row map[string]any, name Naming) {
+	row["thing"] = name(e.things[Str(row["kind"])].Table, row["thing"])
+}
+
+// recordsNamed is an app's own audience, records' numbers set off by colons ("12:3"), or in a bundle a list of their names.
+func recordsNamed(whom any, name Naming) any {
+	list, named := whom.([]any)
+	if !named {
+		for _, id := range strings.Split(Str(whom), ":") {
+			list = append(list, id)
+		}
+	}
+	var out []any
+	var ids []string
+	for _, one := range list {
+		to := name("record", one)
+		if to == nil {
+			return nil
+		}
+		out, ids = append(out, to), append(ids, fmt.Sprint(to))
+	}
+	if named {
+		return strings.Join(ids, ":")
+	}
+	return out
+}
+
+func textual(v any) any {
+	if _, ref := v.(map[string]any); ref {
+		return v
+	}
+	return fmt.Sprint(v)
+}
+
+func inputs(name Naming) func(Question, any) (any, error) {
+	return func(i Question, raw any) (any, error) {
+		if _, ref := raw.(map[string]any); !ref && WholeNum(raw) == 0 {
+			return raw, nil
+		}
+		if i.Type == "view" {
+			return name("_list_view", raw), nil
+		}
+		return name(cmp.Or(map[string]string{"user": "_user", "team": "_group"}[i.Lookup], "record"), raw), nil
+	}
+}
+
+func fieldLists(columns ...string) func(*Engine, map[string]any, Naming) {
+	return func(_ *Engine, row map[string]any, name Naming) {
+		for _, col := range columns {
+			var list []any
+			if json.Unmarshal([]byte(Str(row[col])), &list) == nil {
+				row[col] = encoded(namedFields(list, name))
+			}
+		}
+	}
+}
+
+func namedFields(list []any, name Naming) []any {
+	kept := []any{}
+	for _, x := range list {
+		switch v := x.(type) {
+		case float64:
+			x = name("_field", v)
+		case map[string]any:
+			_, said := v["field"].(string)
+			switch {
+			case said && v["op"] == nil && len(v) == 1:
+				x = name("_field", v)
+			case !said && v["field"] != nil:
+				if v["field"] = name("_field", v["field"]); v["field"] == nil {
+					continue
+				}
+			}
+			if in, ok := v["value"].([]any); ok {
+				if holds, _ := nested(Str(v["op"])); holds {
+					v["value"] = namedFields(in, name)
+				}
+			}
+		}
+		if x != nil {
+			kept = append(kept, x)
+		}
+	}
+	return kept
 }
 
 func (e *Engine) ConnectAgain(what ...string) { e.connectAgain = append(e.connectAgain, what...) }
@@ -48,58 +226,84 @@ func foreignKeys(ctx context.Context, q Queryer, table string) ([]fkey, error) {
 	return out, err
 }
 
-func (e *Engine) exportSetup(ctx context.Context, w *bundle.Writer, m *bundle.Manifest) error {
-	c := e.Catalog()
-	var defaultHours int64
-	if err := e.db.QueryRowContext(ctx, `SELECT coalesce(business_hours_id, 0) FROM company`).Scan(&defaultHours); err != nil {
-		return err
+func (x *exporter) setup(w *bundle.Writer) error {
+	e, ctx := x.e, x.ctx
+	name := func(table string, id any) any {
+		if _, ref := id.(map[string]any); ref {
+			return id
+		}
+		n := WholeNum(id)
+		if n == 0 || table == "webhook" {
+			return nil
+		}
+		to, err := e.portable(ctx, x.c, table, n)
+		if err != nil || to == nil {
+			return nil
+		}
+		x.points(to)
+		return to
 	}
-	for _, part := range e.setupParts {
-		keys, err := foreignKeys(ctx, e.db, part)
+	for _, part := range slices.Backward(e.setupTables) {
+		if x.part != nil && part.Of == "" && len(x.wanted[part.Table]) == 0 {
+			continue
+		}
+		keys, err := foreignKeys(ctx, e.db, part.Table)
 		if err != nil {
 			return err
 		}
-		if err := w.Setup(part); err != nil {
+		where := cmp.Or(part.Only, "1")
+		if x.part != nil {
+			ids := x.chosen
+			if part.Of == "" {
+				ids = slices.Sorted(maps.Keys(x.wanted[part.Table]))
+			}
+			where = fmt.Sprintf("(%s) AND %s IN (%s)", where, Ident(cmp.Or(part.Of, "id")), Ints(ids))
+		}
+		rows, err := Table(ctx, e.db, fmt.Sprintf(`SELECT * FROM %s WHERE %s`, Ident(part.Table), where))
+		if err != nil {
 			return err
 		}
-		var n int64
-		rows, err := Table(ctx, e.db, fmt.Sprintf(`SELECT * FROM %s WHERE %s`, Ident(part), cmp.Or(setupStandard[part], "1")))
-		if err != nil {
+		if err := w.Setup(part.Table); err != nil {
 			return err
 		}
 		for _, row := range rows {
-			if part == "business_hours" && Num(row["id"]) == defaultHours {
-				row["is_default"] = true
-			}
 			for _, k := range keys {
-				if row[k.from] == nil {
-					continue
+				if row[k.from] != nil {
+					row[k.from] = name(k.table, row[k.from])
 				}
-				if row[k.from], err = e.portable(ctx, c, k.table, row[k.from]); err != nil {
+			}
+			for _, col := range part.Lacks {
+				delete(row, col)
+			}
+			if part.IDs != nil {
+				part.IDs(e, row, name)
+			}
+			if part.Out != nil {
+				if err := part.Out(ctx, e, row); err != nil {
 					return err
 				}
-			}
-			if part == "flow_version" {
-				row["steps"], row["terms"] = e.portableSteps(ctx, Str(row["steps"])), e.portableSteps(ctx, Str(row["terms"]))
-			}
-			if part == "flow" {
-				delete(row, "token_hash")
-			}
-			if err := e.portableSaved(ctx, c, part, row); err != nil {
-				return err
-			}
-			for _, col := range fieldLists[part] {
-				row[col] = e.portableFields(ctx, c, Str(row[col]))
 			}
 			if err := w.Row(row); err != nil {
 				return err
 			}
-			n++
 		}
-		m.Setup = append(m.Setup, bundle.SetupPart{Table: part, Count: n})
+		x.m.Setup = append(x.m.Setup, bundle.SetupPart{Table: part.Table, Count: int64(len(rows))})
 	}
-	m.ConnectAgain = append(slices.Clone(e.connectAgain), connectAgain...)
+	slices.Reverse(x.m.Setup)
+	if x.part == nil {
+		x.m.ConnectAgain = append(slices.Clone(e.connectAgain), connectAgain...)
+	}
 	return nil
+}
+
+func (x *exporter) points(to any) {
+	ref, _ := to.(map[string]any)
+	if said := Str(ref["record"]); said != "" {
+		object, id, _ := strings.Cut(said, ":")
+		x.wants(object, WholeNum(id))
+	} else if table := Str(ref["table"]); table != "" {
+		x.wants(table, WholeNum(ref["row"]))
+	}
 }
 
 func (e *Engine) portable(ctx context.Context, c *Catalog, table string, v any) (any, error) {
@@ -134,8 +338,8 @@ func (e *Engine) portable(ctx context.Context, c *Catalog, table string, v any) 
 				}
 			}
 		}
-	case slices.Contains(e.setupParts, table):
-		return map[string]any{"row": id}, nil
+	case c.setupTable(table) != nil:
+		return map[string]any{"row": id, "table": table}, nil
 	default:
 		var kind int64
 		if err := e.db.QueryRowContext(ctx, `SELECT object_id FROM record WHERE id = ?`, id).Scan(&kind); err == nil && c.ByID[kind] != nil {
@@ -153,7 +357,7 @@ func (e *Engine) stepNames(kind string) map[string]string {
 	return names
 }
 
-func (e *Engine) renamed(held string, name func(table string, id any) (any, bool)) string {
+func (e *Engine) renamed(held string, name Naming) string {
 	var all any
 	if json.Unmarshal([]byte(held), &all) != nil {
 		return held
@@ -177,7 +381,7 @@ func (e *Engine) renamed(held string, name func(table string, id any) (any, bool
 				}
 				kept := []any{}
 				for _, id := range ids {
-					if to, found := name(table, id); found {
+					if to := name(table, id); to != nil {
 						kept = append(kept, to)
 					}
 				}
@@ -203,23 +407,15 @@ func (e *Engine) renamed(held string, name func(table string, id any) (any, bool
 	return string(raw)
 }
 
-func (e *Engine) portableSteps(ctx context.Context, held string) string {
-	c := e.Catalog()
-	return e.renamed(held, func(table string, id any) (any, bool) {
-		n, _ := id.(float64)
-		if n == 0 || table == "webhook" {
-			return nil, false
-		}
-		to, err := e.portable(ctx, c, table, int64(n))
-		return to, err == nil && to != nil
-	})
-}
-
 func (l *loader) setup(ctx context.Context, j *Job, b *bundle.Bundle, until func() bool) (bool, error) {
 	e := l.e
 	l.unshared = !slices.ContainsFunc(b.Manifest.Setup, func(p bundle.SetupPart) bool { return p.Table == "share" })
-	for p := j.Progress["part"]; p < int64(len(e.setupParts)); p++ {
-		table := e.setupParts[p]
+	for p := j.Progress["part"]; p <= int64(len(e.setupTables)); p++ {
+		part := &SetupTable{Table: historyPart}
+		if p < int64(len(e.setupTables)) {
+			part = &e.setupTables[p]
+		}
+		table := part.Table
 		keys, err := foreignKeys(ctx, e.db, table)
 		if err != nil {
 			return false, err
@@ -230,7 +426,7 @@ func (l *loader) setup(ctx context.Context, j *Job, b *bundle.Bundle, until func
 		}
 		full := fmt.Errorf("slice")
 		err = b.SetupRows(table, j.Progress["row"]+1, func(n int64, row map[string]any) error {
-			if err := l.putBack(ctx, table, keys, pk, row); err != nil {
+			if err := l.putBack(ctx, part, keys, pk, row); err != nil {
 				return err
 			}
 			j.Progress["row"] = n
@@ -274,8 +470,45 @@ func (l *loader) setup(ctx context.Context, j *Job, b *bundle.Bundle, until func
 	if _, err := l.stage.ExecContext(ctx, `DELETE FROM setup_fix`); err != nil {
 		return false, err
 	}
+	if err := l.holds(ctx); err != nil {
+		return false, err
+	}
 	e.flows.Store(nil)
 	return true, e.Load(ctx)
+}
+
+func (l *loader) holds(ctx context.Context) error {
+	for _, om := range l.order {
+		o := l.c.ByName[om.To]
+		if o == nil {
+			continue
+		}
+		for _, f := range o.Fields {
+			table := l.c.held(o, f)
+			if table == "" {
+				continue
+			}
+			rested := map[int64]int64{}
+			err := Each(ctx, l.stage, `SELECT record_id, json_extract(nullif(content, ''), '$.refs.' || json_quote(?)) AS ref FROM import_row WHERE source_object = ? AND state = 'made' AND ref IS NOT NULL`, []any{f.Name, om.Source}, func(rows *sql.Rows) error {
+				var record int64
+				var ref string
+				err := rows.Scan(&record, &ref)
+				rested[record] = WholeNum(ref)
+				return err
+			})
+			if err != nil {
+				return err
+			}
+			for record, old := range rested {
+				if row, ok := l.mapped(ctx, table, old); ok {
+					if _, err := l.e.db.ExecContext(ctx, fmt.Sprintf(`UPDATE %s SET %s = ? WHERE id = ?`, Ident(f.Object.Table), Ident(f.Column)), row, record); err != nil {
+						return err
+					}
+				}
+			}
+		}
+	}
+	return nil
 }
 
 func (e *Engine) primary(ctx context.Context, table string) (string, error) {
@@ -298,8 +531,28 @@ func (l *loader) mapped(ctx context.Context, table string, old int64) (int64, bo
 	return id, err == nil
 }
 
-func (l *loader) putBack(ctx context.Context, table string, keys []fkey, pk string, row map[string]any) error {
-	e, c := l.e, l.c
+func (l *loader) name(ctx context.Context) Naming {
+	return func(table string, id any) any {
+		ref, ok := id.(map[string]any)
+		if !ok {
+			return nil
+		}
+		if ref["row"] != nil {
+			if row, ok := l.mapped(ctx, cmp.Or(Str(ref["table"]), table), WholeNum(ref["row"])); ok {
+				return row
+			}
+			return nil
+		}
+		to, found := l.resolve(ctx, l.c, ref)
+		if !found {
+			return nil
+		}
+		return to
+	}
+}
+
+func (l *loader) putBack(ctx context.Context, part *SetupTable, keys []fkey, pk string, row map[string]any) error {
+	e, table, name := l.e, part.Table, l.name(ctx)
 	old := WholeNum(row[pk])
 	var cols []string
 	var args []any
@@ -308,31 +561,38 @@ func (l *loader) putBack(ctx context.Context, table string, keys []fkey, pk stri
 	if err != nil {
 		return err
 	}
+	if part.IDs != nil {
+		part.IDs(e, row, name)
+	}
+	if part.Of != "" {
+		of, here := name("record", row[part.Of]).(int64)
+		if mine, err := l.made(ctx, e.db, of); err != nil || !here {
+			return err
+		} else if !mine {
+			return l.kept(ctx, part, old, 0, nil, row)
+		}
+	}
+	now := map[string]any{}
 	for col, v := range row {
 		if col == pk && pk != "" || !known[col] {
 			continue
 		}
-		if ref, ok := v.(map[string]any); ok {
-			to, found, later := l.resolve(ctx, c, ref)
-			if ref["row"] != nil {
-				if table := Str(ref["table"]); table != "" {
-					to, found = l.mapped(ctx, table, WholeNum(ref["row"]))
-				}
-				for _, k := range keys {
-					if k.from == col {
-						to, found = l.mapped(ctx, k.table, WholeNum(ref["row"]))
-						later = !found && slices.Index(e.setupParts, k.table) > slices.Index(e.setupParts, table)
-					}
-				}
+		at := ""
+		for _, k := range keys {
+			if k.from == col {
+				at = k.table
 			}
-			if later {
+		}
+		if ref, ok := v.(map[string]any); ok {
+			place := func(table string) int {
+				return slices.IndexFunc(e.setupTables, func(c SetupTable) bool { return c.Table == table })
+			}
+			if v = name(at, ref); v == nil && ref["row"] != nil && place(at) > place(table) {
 				fix = append(fix, laterRef{col, WholeNum(ref["row"])})
 			}
-			if !found {
-				v = nil
-			} else {
-				v = to
-			}
+		} else if at != "" {
+			// A bare number would be whatever has it here.
+			v = nil
 		} else if n, ok := v.(json.Number); ok {
 			if i, err := n.Int64(); err == nil {
 				v = i
@@ -340,31 +600,27 @@ func (l *loader) putBack(ctx context.Context, table string, keys []fkey, pk stri
 				v, _ = n.Float64()
 			}
 		}
-		if table == "flow_version" && (col == "steps" || col == "terms") {
-			v = l.restoreSteps(ctx, Str(v))
-		}
-		if table == "dashboard_tile" && col == "settings" || table == "report" && col == "definition" {
-			v = l.restoreSaved(ctx, table, row)
-		}
-		if slices.Contains(fieldLists[table], col) {
-			v = l.restoreFields(ctx, Str(v))
-		}
 		if known := e.known(table + "." + col); known != nil && !slices.Contains(known, Str(v)) {
 			return nil
 		}
-		cols, args = append(cols, Ident(col)), append(args, v)
+		cols, args, now[col] = append(cols, Ident(col)), append(args, v), v
+	}
+	if part.Fits != nil {
+		var refusal *Error
+		if err := part.Fits(ctx, e, now); errors.As(err, &refusal) {
+			_, err = l.stage.ExecContext(ctx, `INSERT INTO setup_left (tbl, name, note) VALUES (?, ?, ?)`, table, Str(row[cmp.Or(part.Named, pk)]), refusal.Text)
+			return err
+		} else if err != nil {
+			return err
+		}
 	}
 	if pk != "" {
-		var where []string
-		var same []any
-		for i, col := range cols {
-			if col != `"created_at"` && col != `"updated_at"` {
-				where, same = append(where, col+" IS ?"), append(same, args[i])
-			}
+		id, err := l.alike(ctx, part, cols, args)
+		if err != nil || id != 0 {
+			return CmpErr(err, l.kept(ctx, part, old, id, nil, row))
 		}
-		var id int64
-		if len(where) > 0 && e.db.QueryRowContext(ctx, fmt.Sprintf(`SELECT id FROM %s WHERE %s LIMIT 1`, Ident(table), strings.Join(where, " AND ")), same...).Scan(&id) == nil {
-			return l.kept(ctx, table, old, id, nil, row)
+		if err := l.renamedApart(ctx, part, cols, args); err != nil {
+			return err
 		}
 	}
 	marks := strings.TrimSuffix(strings.Repeat("?, ", len(cols)), ", ")
@@ -381,8 +637,11 @@ func (l *loader) putBack(ctx context.Context, table string, keys []fkey, pk stri
 		_, err = e.db.ExecContext(ctx, query, args...)
 	} else {
 		err = e.db.QueryRowContext(ctx, query, args...).Scan(&id)
-		if err == sql.ErrNoRows {
+		switch {
+		case err == sql.ErrNoRows:
 			id, err = e.same(ctx, table, cols, args)
+		case err == nil:
+			_, err = e.db.ExecContext(ctx, `INSERT INTO import_set (import_run_id, tbl, made) VALUES (?, ?, ?)`, l.r.ID, table, id)
 		}
 	}
 	if err != nil {
@@ -394,7 +653,59 @@ func (l *loader) putBack(ctx context.Context, table string, keys []fkey, pk stri
 	if pk != "" && id == 0 {
 		return nil
 	}
-	return l.kept(ctx, table, old, id, fix, row)
+	return l.kept(ctx, part, old, id, fix, row)
+}
+
+func (l *loader) alike(ctx context.Context, part *SetupTable, cols []string, args []any) (int64, error) {
+	var where []string
+	var same []any
+	docs := map[string]any{}
+	for i, col := range cols {
+		switch plain := strings.Trim(col, `"`); {
+		case slices.Contains(untold, plain):
+		case part.Named != "" && isDocument(args[i]):
+			docs[plain] = args[i]
+		default:
+			where, same = append(where, col+" IS ?"), append(same, args[i])
+		}
+	}
+	if len(where) == 0 {
+		return 0, nil
+	}
+	rows, err := Table(ctx, l.e.db, fmt.Sprintf(`SELECT * FROM %s WHERE %s ORDER BY id`, Ident(part.Table), strings.Join(where, " AND ")), same...)
+	for _, row := range rows {
+		if !slices.ContainsFunc(slices.Collect(maps.Keys(docs)), func(col string) bool { return !sameDocument(row[col], docs[col]) }) {
+			return Num(row["id"]), err
+		}
+	}
+	return 0, err
+}
+
+var untold = []string{"created_at", "updated_at", "changed_at", "changed_by", "revision"}
+
+func isDocument(v any) bool {
+	text := Str(v)
+	return text != "" && (text[0] == '{' || text[0] == '[') && json.Valid([]byte(text))
+}
+
+func sameDocument(a, b any) bool {
+	var one, other any
+	return json.Unmarshal([]byte(Str(a)), &one) == nil && json.Unmarshal([]byte(Str(b)), &other) == nil && reflect.DeepEqual(one, other)
+}
+
+func (l *loader) renamedApart(ctx context.Context, part *SetupTable, cols []string, args []any) error {
+	at := slices.Index(cols, Ident(cmp.Or(part.Named, "-")))
+	if at < 0 {
+		return nil
+	}
+	name := Str(args[at])
+	for n := 2; ; n++ {
+		var taken bool
+		if err := l.e.db.QueryRowContext(ctx, fmt.Sprintf(`SELECT EXISTS (SELECT 1 FROM %s WHERE %s = ?)`, Ident(part.Table), cols[at]), args[at]).Scan(&taken); err != nil || !taken {
+			return err
+		}
+		args[at] = fmt.Sprintf("%s (%d)", name, n)
+	}
 }
 
 func (e *Engine) known(column string) []string {
@@ -414,17 +725,18 @@ type laterRef struct {
 	ref int64
 }
 
-func (l *loader) kept(ctx context.Context, table string, old, id int64, fix []laterRef, row map[string]any) error {
+func (l *loader) kept(ctx context.Context, part *SetupTable, old, id int64, fix []laterRef, row map[string]any) error {
+	table := part.Table
 	if _, err := l.stage.ExecContext(ctx, `INSERT INTO setup_count (tbl, n) VALUES (?, 1) ON CONFLICT DO UPDATE SET n = n + 1`, table); err != nil {
 		return err
 	}
-	if table == "business_hours" && row["is_default"] == true {
-		if _, err := l.e.db.ExecContext(ctx, `UPDATE company SET business_hours_id = coalesce(business_hours_id, ?)`, id); err != nil {
-			return err
-		}
-	}
 	if id == 0 {
 		return nil
+	}
+	if part.In != nil {
+		if err := part.In(ctx, l.e, id, row); err != nil {
+			return err
+		}
 	}
 	if _, err := l.stage.ExecContext(ctx, `INSERT OR REPLACE INTO setup_id (tbl, old, new) VALUES (?, ?, ?)`, table, old, id); err != nil {
 		return err
@@ -482,11 +794,11 @@ func (e *Engine) same(ctx context.Context, table string, cols []string, args []a
 	return 0, nil
 }
 
-func (l *loader) resolve(ctx context.Context, c *Catalog, ref map[string]any) (any, bool, bool) {
+func (l *loader) resolve(ctx context.Context, c *Catalog, ref map[string]any) (any, bool) {
 	switch {
 	case ref["object"] != nil:
 		if o := c.ByName[l.objectHere(Str(ref["object"]))]; o != nil {
-			return o.ID, true, false
+			return o.ID, true
 		}
 	case ref["field"] != nil:
 		object, field, _ := strings.Cut(Str(ref["field"]), ".")
@@ -499,31 +811,31 @@ func (l *loader) resolve(ctx context.Context, c *Catalog, ref map[string]any) (a
 			}
 		}
 		if o := c.ByName[to]; o != nil && o.byName[field] != nil {
-			return o.byName[field].ID, true, false
+			return o.byName[field].ID, true
 		}
 	case ref["user"] != nil:
 		var id int64
 		if l.e.db.QueryRowContext(ctx, `SELECT id FROM _user WHERE lower(email) = ? AND gone_at IS NULL`, Str(ref["user"])).Scan(&id) == nil {
-			return id, true, false
+			return id, true
 		}
 	case ref["team"] != nil:
 		var id int64
 		if l.e.db.QueryRowContext(ctx, `SELECT id FROM _group WHERE name = ? COLLATE NOCASE`, Str(ref["team"])).Scan(&id) == nil {
-			return id, true, false
+			return id, true
 		}
 	case ref["stage"] != nil:
 		object, name, _ := strings.Cut(Str(ref["stage"]), "/")
 		if st := c.stageNamed(l.objectHere(object), name); st != nil {
-			return st.ID, true, false
+			return st.ID, true
 		}
 	case ref["record"] != nil:
 		object, id, _ := strings.Cut(Str(ref["record"]), ":")
 		var record int64
 		if l.e.db.QueryRowContext(ctx, `SELECT record_id FROM external_ref WHERE ref = ?`, l.key(object, id)).Scan(&record) == nil {
-			return record, true, false
+			return record, true
 		}
 	}
-	return nil, false, false
+	return nil, false
 }
 
 func (l *loader) objectHere(name string) string {
@@ -531,17 +843,6 @@ func (l *loader) objectHere(name string) string {
 		return om.To
 	}
 	return name
-}
-
-func (l *loader) restoreSteps(ctx context.Context, held string) string {
-	return l.e.renamed(held, func(table string, id any) (any, bool) {
-		ref, _ := id.(map[string]any)
-		if slices.Contains(l.e.setupParts, table) {
-			return l.mapped(ctx, table, WholeNum(ref["row"]))
-		}
-		to, found, _ := l.resolve(ctx, l.c, ref)
-		return to, found
-	})
 }
 
 func (e *Engine) columns(ctx context.Context, table string) (map[string]bool, error) {
@@ -553,68 +854,4 @@ func (e *Engine) columns(ctx context.Context, table string) (map[string]bool, er
 		return err
 	})
 	return out, err
-}
-
-func (e *Engine) portableFields(ctx context.Context, c *Catalog, raw string) string {
-	var list []any
-	if json.Unmarshal([]byte(raw), &list) != nil {
-		return raw
-	}
-	e.portableList(ctx, c, list)
-	out, _ := json.Marshal(list)
-	return string(out)
-}
-
-func (e *Engine) portableList(ctx context.Context, c *Catalog, list []any) {
-	for i, x := range list {
-		switch v := x.(type) {
-		case float64:
-			list[i], _ = e.portable(ctx, c, "_field", int64(v))
-		case map[string]any:
-			if n, ok := v["field"].(float64); ok {
-				v["field"], _ = e.portable(ctx, c, "_field", int64(n))
-			}
-			if holds, _ := nested(Str(v["op"])); holds {
-				e.portableList(ctx, c, v["value"].([]any))
-			}
-		}
-	}
-}
-
-func (l *loader) restoreFields(ctx context.Context, raw string) string {
-	var list []any
-	if json.Unmarshal([]byte(raw), &list) != nil {
-		return raw
-	}
-	out, _ := json.Marshal(l.restoreList(ctx, list))
-	return string(out)
-}
-
-func (l *loader) restoreList(ctx context.Context, list []any) []any {
-	kept := []any{}
-	for _, x := range list {
-		switch v := x.(type) {
-		case map[string]any:
-			if ref, ok := v["field"].(map[string]any); ok {
-				id, found, _ := l.resolve(ctx, l.c, ref)
-				if !found {
-					continue
-				}
-				v["field"] = id
-			} else if _, ok := v["field"].(string); ok && v["op"] == nil {
-				id, found, _ := l.resolve(ctx, l.c, v)
-				if !found {
-					continue
-				}
-				x = id
-			}
-			if in, ok := v["value"].([]any); ok {
-				if holds, _ := nested(Str(v["op"])); holds {
-					v["value"] = l.restoreList(ctx, in)
-				}
-			}
-		}
-		kept = append(kept, x)
-	}
-	return kept
 }

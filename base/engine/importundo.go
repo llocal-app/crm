@@ -1,0 +1,542 @@
+package engine
+
+import (
+	"cmp"
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/llocal-app/crm/base/i18n"
+)
+
+type Undid struct {
+	Removed  int64    `json:"removed"`
+	Items    int64    `json:"items"`
+	Files    int64    `json:"files"`
+	Kept     int64    `json:"kept"`
+	Line     string   `json:"line"`
+	KeptLine string   `json:"kept_line,omitempty"`
+	Stayed   []Stayed `json:"stayed,omitempty"`
+	At       string   `json:"undone_at,omitempty"`
+	Restored int64    `json:"restored,omitempty"`
+	Touched  int64    `json:"touched,omitempty"`
+	Made     []Made   `json:"made,omitempty"`
+	Setup    int64    `json:"setup,omitempty"`
+}
+
+type Stayed struct {
+	Object string `json:"object"`
+	ID     int64  `json:"record_id"`
+	Name   string `json:"name"`
+	Why    string `json:"why"`
+}
+
+func (e *Engine) UndoImport(ctx context.Context, v *Viewer, id int64) (*ImportRun, error) {
+	if err := OnlyAdmin(v); err != nil {
+		return nil, err
+	}
+	r, err := e.RunOf(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	switch {
+	case r.Undoing:
+		return nil, Refusing(409, i18n.T("undo.under_way", "This import is being undone already."))
+	case r.State != "done" && r.State != "failed" && (r.StuckJob == 0 || r.DryRun):
+		return nil, Refusing(409, i18n.T("undo.not_loaded", "Only a move that has loaded can be undone."))
+	case r.UndoBy != "" && e.Now().Format(time.DateOnly) > r.UndoBy:
+		return nil, Refusing(400, i18n.T("undo.too_late", "This import can no longer be undone: Undo was there until {day}. Delete what it made from the lists instead.", "day", r.UndoBy))
+	}
+	if _, err := e.db.ExecContext(ctx, `DELETE FROM job WHERE kind = 'import_load' AND about = ?`, fmt.Sprint(id)); err != nil {
+		return nil, err
+	}
+	if err := e.Queue(ctx, e.db, "import_undo", fmt.Sprint(id), e.Now()); err != nil {
+		return nil, err
+	}
+	return e.RunOf(ctx, id)
+}
+
+func (e *Engine) undoJob(ctx context.Context, j *Job) error {
+	var id int64
+	fmt.Sscan(j.About, &id)
+	r, err := e.RunOf(ctx, id)
+	if err != nil {
+		j.Done = true
+		return nil
+	}
+	until := time.Now().Add(importSlice)
+	ctx = context.WithValue(ctx, quiet{}, true)
+	if done, err := e.putBack(ctx, j, id, until); err != nil || !done {
+		return err
+	}
+	for time.Now().Before(until) {
+		var conversations []int64
+		err := Each(ctx, e.db, `SELECT DISTINCT i.conversation_id FROM import_made m JOIN item i ON i.id = m.item_id WHERE m.import_run_id = ? LIMIT 200`, []any{id}, func(rows *sql.Rows) error {
+			var c int64
+			err := rows.Scan(&c)
+			conversations = append(conversations, c)
+			return err
+		})
+		if err != nil || len(conversations) == 0 {
+			if err != nil {
+				return err
+			}
+			break
+		}
+		res, err := e.db.ExecContext(ctx, fmt.Sprintf(`DELETE FROM item WHERE conversation_id IN (%s) AND id IN (SELECT item_id FROM import_made WHERE import_run_id = ?)`, Ints(conversations)), id)
+		if err != nil {
+			return err
+		}
+		n, _ := res.RowsAffected()
+		j.Progress["items"] += n
+		if _, err := e.db.ExecContext(ctx, fmt.Sprintf(`DELETE FROM conversation WHERE id IN (%s) AND %s AND NOT EXISTS (SELECT 1 FROM item WHERE conversation_id = conversation.id)`, Ints(conversations), e.talk.loose())); err != nil {
+			return err
+		}
+	}
+	if time.Now().After(until) {
+		return nil
+	}
+	res, err := e.db.ExecContext(ctx, `DELETE FROM file WHERE id IN (SELECT file_id FROM import_made WHERE import_run_id = ? AND file_id IS NOT NULL)`, id)
+	if err != nil {
+		return err
+	}
+	n, _ := res.RowsAffected()
+	j.Progress["files"] += n
+	c := e.Catalog()
+	for time.Now().Before(until) {
+		var ids []int64
+		err := Each(ctx, e.db, `SELECT x.record_id FROM external_ref x WHERE x.import_run_id = ? AND x.record_id < ? ORDER BY x.record_id DESC LIMIT 100`,
+			[]any{id, cmp.Or(j.Progress["below"], 1<<62)}, func(rows *sql.Rows) error {
+				var r int64
+				err := rows.Scan(&r)
+				ids = append(ids, r)
+				return err
+			})
+		if err != nil {
+			return err
+		}
+		if len(ids) == 0 {
+			break
+		}
+		ids = slices.Compact(ids)
+		err = e.Write(ctx, importer(), func(w *Work) error {
+			for _, rec := range ids {
+				j.Progress["below"] = rec
+				keep, err := w.stays(c, id, rec)
+				if err != nil {
+					return err
+				}
+				if keep && r.Kind != "sample" {
+					j.Progress["kept"]++
+					continue
+				}
+				o, err := w.Kind(rec)
+				if err != nil {
+					return err
+				}
+				row, err := w.Row(o, rec, "")
+				if err != nil {
+					return err
+				}
+				w.touch(o, row)
+				if leaving := e.landings[o.Name].Leaving; leaving != nil {
+					if err := leaving(w, rec); err != nil {
+						return err
+					}
+				}
+				if err := c.Forget(w.Ctx, w.Tx, o, rec); err != nil {
+					return err
+				}
+				var talk []int64
+				if err := Each(w.Ctx, w.Tx, `SELECT conversation_id FROM conversation_link WHERE record_id = ?`, []any{rec}, func(rows *sql.Rows) error {
+					var c int64
+					err := rows.Scan(&c)
+					talk = append(talk, c)
+					return err
+				}); err != nil {
+					return err
+				}
+				if err := w.Exec(`DELETE FROM record WHERE id = ?`, rec); err != nil {
+					return err
+				}
+				if err := w.Exec(fmt.Sprintf(`DELETE FROM conversation WHERE id IN (%s) AND %s
+					AND (NOT EXISTS (SELECT 1 FROM conversation_link WHERE conversation_id = conversation.id) OR NOT EXISTS (SELECT 1 FROM item WHERE conversation_id = conversation.id))`, Ints(talk), e.talk.loose())); err != nil {
+					return err
+				}
+				w.Events = append(w.Events, Event{Object: o.Name})
+				j.Progress["removed"]++
+			}
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+	}
+	if time.Now().After(until) {
+		return nil
+	}
+	undid := &Undid{Removed: j.Progress["removed"], Items: j.Progress["items"], Files: j.Progress["files"], Kept: j.Progress["kept"], Restored: j.Progress["restored"], Touched: j.Progress["touched"], At: e.Stamp()}
+	err = Each(ctx, e.db, `SELECT r.id, r.object_id, coalesce(r.name, ''), r.updated_by IS NOT NULL OR EXISTS (SELECT 1 FROM conversation_link WHERE record_id = r.id AND created_by IS NOT NULL)
+		OR EXISTS (SELECT 1 FROM file WHERE record_id = r.id AND created_by IS NOT NULL) FROM record r WHERE r.id IN (SELECT record_id FROM external_ref WHERE import_run_id = ?) ORDER BY r.id LIMIT 20`,
+		[]any{id}, func(rows *sql.Rows) error {
+			var s Stayed
+			var object int64
+			var changed bool
+			err := rows.Scan(&s.ID, &object, &s.Name, &changed)
+			s.Object, s.Why = c.ByID[object].Name, map[bool]string{true: "changed", false: "pointed at"}[changed]
+			undid.Stayed = append(undid.Stayed, s)
+			return err
+		})
+	if err != nil {
+		return err
+	}
+	if e.undoneWhole {
+		if undid.Setup, err = e.unset(ctx, id); err != nil {
+			return err
+		}
+		if err := e.unmake(ctx, r); err != nil {
+			return err
+		}
+		c = e.Catalog()
+	} else if ch := r.Summary.Check; ch != nil {
+		for _, o := range ch.Objects {
+			if o.Object == "setup" {
+				undid.Setup += o.Came
+			}
+		}
+	}
+	for _, m := range r.Summary.Made {
+		if o := c.ByName[m.Object]; o != nil && o.RemovedAt == "" && (m.Field == "" || o.byName[m.Field] != nil && o.byName[m.Field].RemovedAt == "") {
+			undid.Made = append(undid.Made, m)
+		}
+	}
+	undid.Line = undoLine(undid)
+	undid.KeptLine = keptLine(undid)
+	r.Summary.Undo = undid
+	if r.Kind == "sample" {
+		if _, err := e.db.ExecContext(ctx, `DELETE FROM tag WHERE name = ? AND NOT EXISTS (SELECT 1 FROM record_tag WHERE tag_id = tag.id)`, SampleTag); err != nil {
+			return err
+		}
+	}
+	raw, _ := json.Marshal(r.Summary)
+	if _, err := e.db.ExecContext(ctx, `UPDATE import_run SET state = 'undone', summary = ? WHERE id = ?`, string(raw), id); err != nil {
+		return err
+	}
+	j.Done = true
+	return e.Queue(ctx, e.db, "sweep_files", "", e.Now())
+}
+
+func (e *Engine) eachSet(ctx context.Context, run int64, told func(id int64, table string, row map[string]any, was string) error) error {
+	set, err := Table(ctx, e.db, `SELECT id, tbl, made, was FROM import_set WHERE import_run_id = ? ORDER BY id DESC`, run)
+	if err != nil {
+		return err
+	}
+	for _, s := range set {
+		rows, err := Table(ctx, e.db, fmt.Sprintf(`SELECT * FROM %s WHERE id = ?`, Ident(Str(s["tbl"]))), s["made"])
+		if err != nil {
+			return err
+		}
+		if len(rows) == 0 {
+			continue
+		}
+		if err := told(Num(s["id"]), Str(s["tbl"]), rows[0], Str(s["was"])); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (e *Engine) unset(ctx context.Context, run int64) (stay int64, err error) {
+	err = e.eachSet(ctx, run, func(_ int64, table string, row map[string]any, was string) error {
+		now, err := json.Marshal(row)
+		if err != nil {
+			return err
+		}
+		rested := was != "" && string(now) != was
+		if err := Each(ctx, e.db, `SELECT t.name, k."from" FROM sqlite_schema t, pragma_foreign_key_list(t.name) k WHERE t.type = 'table' AND k."table" = ?`, []any{table}, func(rows *sql.Rows) error {
+			var in, column string
+			if err := rows.Scan(&in, &column); err != nil || rested {
+				return err
+			}
+			return e.db.QueryRowContext(ctx, fmt.Sprintf(`SELECT EXISTS (SELECT 1 FROM %s WHERE %s = ?)`, Ident(in), Ident(column)), row["id"]).Scan(&rested)
+		}); err != nil {
+			return err
+		}
+		for _, held := range e.Catalog().setupTable(table).Held {
+			object, field, _ := strings.Cut(held, ".")
+			if err := e.db.QueryRowContext(ctx, fmt.Sprintf(`SELECT ?1 OR EXISTS (SELECT 1 FROM %s WHERE %s = ?2)`, Ident(e.Catalog().ByName[object].Table), Ident(field)), rested, row["id"]).Scan(&rested); err != nil {
+				return err
+			}
+		}
+		if rested {
+			stay++
+			return nil
+		}
+		_, err = e.db.ExecContext(ctx, fmt.Sprintf(`DELETE FROM %s WHERE id = ?`, Ident(table)), row["id"])
+		return err
+	})
+	if err != nil {
+		return 0, err
+	}
+	e.flows.Store(nil)
+	return stay, e.Load(ctx)
+}
+
+func (e *Engine) unmake(ctx context.Context, r *ImportRun) error {
+	by := importer()
+	for _, m := range slices.Backward(r.Summary.Made) {
+		c := e.Catalog()
+		o := c.ByName[m.Object]
+		if o == nil || o.RemovedAt != "" {
+			continue
+		}
+		var err error
+		stage, staged := strings.CutPrefix(m.Field, stageMade)
+		switch f := o.byName[m.Field]; {
+		case staged:
+			err = e.unstage(ctx, o, c.stageNamed(o.Name, stage))
+		case m.Field == "" && e.Exists(ctx, e.db, `SELECT 1 FROM record WHERE object_id = ?`, o.ID) == sql.ErrNoRows:
+			err = e.RemoveObject(ctx, by, o.Name)
+		case f != nil && f.RemovedAt == "" && e.Exists(ctx, e.db, fmt.Sprintf(`SELECT 1 FROM %s WHERE %s NOT IN ('', 0)`, Ident(f.Object.Table), Ident(f.Column))) == sql.ErrNoRows:
+			err = e.RemoveField(ctx, by, o.Name, f.Name)
+		}
+		var refusal *Error
+		if err != nil && !errors.As(err, &refusal) {
+			return err
+		}
+	}
+	return nil
+}
+
+func (e *Engine) saidInSetup(ctx context.Context, table string, id int64) (said bool, err error) {
+	for _, part := range e.setupTables {
+		if part.IDs == nil {
+			continue
+		}
+		rows, err := Table(ctx, e.db, fmt.Sprintf(`SELECT * FROM %s`, Ident(part.Table)))
+		if err != nil {
+			return false, err
+		}
+		for _, row := range rows {
+			part.IDs(e, row, func(in string, one any) any {
+				said = said || in == table && WholeNum(one) == id
+				return nil
+			})
+		}
+	}
+	return said, nil
+}
+
+func (e *Engine) unstage(ctx context.Context, o *Object, st *Stage) error {
+	if st == nil {
+		return nil
+	}
+	if said, err := e.saidInSetup(ctx, "stage", st.ID); err != nil || said {
+		return err
+	}
+	for _, f := range o.Fields {
+		if f.Type == "stage" && e.Exists(ctx, e.db, fmt.Sprintf(`SELECT 1 FROM %s WHERE %s = ?`, Ident(f.Object.Table), Ident(f.Column)), st.ID) == nil {
+			return nil
+		}
+	}
+	return e.ChangeAs(ctx, importer(), "pipeline", "changed", func(tx *sql.Tx, _ *Catalog) (string, any, error) {
+		_, err := tx.ExecContext(ctx, `DELETE FROM stage WHERE id = ?`, st.ID)
+		return st.Pipeline.Name, map[string]any{"was": st.Name}, err
+	})
+}
+
+func (w *Work) put(o *Object, record int64, values map[string]any) error {
+	landing, set, given := w.e.landings[o.Name], map[string]any{}, map[string]any{}
+	for name, v := range values {
+		if slices.Contains(landing.Sets, name) {
+			set[name] = v
+		} else {
+			given[name] = v
+		}
+	}
+	_, err := setting(w, landing, set, func() (any, error) { return nil, w.Update(o.Name, record, given, nil) })
+	return err
+}
+
+// Settle changes a record as part of a move that is coming in, so that the move's undo puts it back.
+func (w *Work) Settle(run *ImportRun, object string, record int64, values map[string]any) error {
+	o := w.C.ByName[object]
+	row, err := w.Row(o, record, "")
+	if err != nil {
+		return err
+	}
+	if err := w.put(o, record, values); err != nil {
+		return err
+	}
+	var made bool
+	if err := w.Tx.QueryRowContext(w.Ctx, `SELECT EXISTS (SELECT 1 FROM external_ref WHERE record_id = ? AND import_run_id = ?)`, record, run.ID).Scan(&made); err != nil || made {
+		return err
+	}
+	was := map[string]any{}
+	for name := range values {
+		was[name] = row[name]
+	}
+	before, _ := json.Marshal(was)
+	after, _ := json.Marshal(values)
+	return w.Exec(`INSERT INTO import_changed (import_run_id, record_id, ref, had_ref, was, now) VALUES (?, ?, ?, 0, ?, ?)`, run.ID, record, fmt.Sprintf("settled:%d", record), string(before), string(after))
+}
+
+// Settled says that a row of Setup was made for a move, whose undo takes it away while nobody has changed it.
+func (w *Work) Settled(run *ImportRun, table string, id int64) error {
+	return w.Exec(`INSERT INTO import_set (import_run_id, tbl, made) VALUES (?, ?, ?)`, run.ID, table, id)
+}
+
+func (e *Engine) putBack(ctx context.Context, j *Job, run int64, until time.Time) (bool, error) {
+	type change struct {
+		id, record int64
+		ref        string
+		had        bool
+		hash       sql.NullString
+		was, now   map[string]any
+	}
+	for time.Now().Before(until) {
+		var list []change
+		err := Each(ctx, e.db, `SELECT id, record_id, ref, had_ref, ref_hash, was, now FROM import_changed WHERE import_run_id = ? ORDER BY id DESC LIMIT 100`, []any{run}, func(rows *sql.Rows) error {
+			var c change
+			var was, now string
+			if err := rows.Scan(&c.id, &c.record, &c.ref, &c.had, &c.hash, &was, &now); err != nil {
+				return err
+			}
+			list = append(list, c)
+			return CmpErr(json.Unmarshal([]byte(was), &list[len(list)-1].was), json.Unmarshal([]byte(now), &list[len(list)-1].now))
+		})
+		if err != nil || len(list) == 0 {
+			return err == nil, err
+		}
+		err = e.Write(ctx, importer(), func(w *Work) error {
+			for _, c := range list {
+				o, err := w.Kind(c.record)
+				if err != nil {
+					return err
+				}
+				row, err := w.Row(o, c.record, "")
+				if err != nil {
+					return err
+				}
+				put, since := map[string]any{}, false
+				for name, now := range c.now {
+					if !Same(asStored(row[name]), asStored(now)) && fmt.Sprint(row[name]) != fmt.Sprint(asStored(now)) {
+						since = true
+						continue
+					}
+					put[name] = asStored(c.was[name])
+				}
+				var refusal *Error
+				if err := w.within(w.Ctx, w.V, func(w *Work) error { return w.put(o, c.record, put) }); errors.As(err, &refusal) {
+					since, put = true, nil
+				} else if err != nil {
+					return err
+				}
+				j.Progress[map[bool]string{true: "touched", false: "restored"}[since]]++
+				if c.had {
+					var loaded sql.NullString
+					if err := w.Tx.QueryRowContext(w.Ctx, `SELECT loaded FROM external_ref WHERE ref = ?`, c.ref).Scan(&loaded); err != nil {
+						return err
+					}
+					if base := sums(loaded); base != nil {
+						for name, v := range put {
+							base[name] = sumOf(v)
+						}
+						raw, _ := json.Marshal(base)
+						loaded.String = string(raw)
+					}
+					err = w.Exec(`UPDATE external_ref SET content_hash = ?, loaded = ? WHERE ref = ?`, c.hash, loaded, c.ref)
+				} else {
+					err = w.Exec(`DELETE FROM external_ref WHERE ref = ? AND import_run_id IS NULL`, c.ref)
+				}
+				if err != nil {
+					return err
+				}
+				if err := w.Exec(`DELETE FROM import_changed WHERE id = ?`, c.id); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			return false, err
+		}
+	}
+	return false, nil
+}
+
+func asStored(v any) any {
+	if n, ok := v.(float64); ok && n == float64(int64(n)) {
+		return int64(n)
+	}
+	return v
+}
+
+func undoLine(u *Undid) string {
+	with := []string{}
+	if u.Items > 0 {
+		with = append(with, map[bool]string{true: "the 1 activity", false: fmt.Sprintf("the %s activities", thousands(u.Items))}[u.Items == 1])
+	}
+	if u.Files > 0 {
+		with = append(with, map[bool]string{true: "the 1 file", false: fmt.Sprintf("the %s files", thousands(u.Files))}[u.Files == 1])
+	}
+	line := fmt.Sprintf("Removed %s", Count(int(u.Removed), "record"))
+	if len(with) > 0 {
+		line += ", and " + strings.Join(with, " and ") + " that came with them"
+	}
+	return line + "."
+}
+
+func keptLine(u *Undid) string {
+	changed, pointed := 0, 0
+	for _, s := range u.Stayed {
+		if s.Why == "changed" {
+			changed++
+		} else {
+			pointed++
+		}
+	}
+	switch {
+	case u.Kept == 0:
+		return ""
+	case pointed == 0:
+		return fmt.Sprintf("Kept %s changed here since.", Count(int(u.Kept), "record"))
+	case changed == 0:
+		return fmt.Sprintf("Kept %s that something here points at.", Count(int(u.Kept), "record"))
+	}
+	return fmt.Sprintf("Kept %s changed here since, or that something here points at.", Count(int(u.Kept), "record"))
+}
+
+func (w *Work) stays(c *Catalog, run, rec int64) (bool, error) {
+	var by sql.NullInt64
+	var written int
+	if err := w.Tx.QueryRowContext(w.Ctx, `SELECT updated_by, EXISTS (SELECT 1 FROM conversation_link WHERE record_id = ?1 AND created_by IS NOT NULL)
+		OR EXISTS (SELECT 1 FROM file WHERE record_id = ?1 AND created_by IS NOT NULL) FROM record WHERE id = ?1`, rec).Scan(&by, &written); err != nil {
+		return false, Ignore(err, sql.ErrNoRows)
+	}
+	if by.Valid || written == 1 {
+		return true, nil
+	}
+	o, err := w.Kind(rec)
+	if err != nil {
+		return false, err
+	}
+	for _, p := range c.Pointing(o) {
+		var n int
+		err := w.Tx.QueryRowContext(w.Ctx, fmt.Sprintf(`SELECT EXISTS (SELECT 1 FROM %s t WHERE t.%s = ? AND t.id <> ?
+			AND NOT EXISTS (SELECT 1 FROM external_ref x WHERE x.record_id = t.id AND x.import_run_id = ? AND (SELECT updated_by FROM record WHERE id = t.id) IS NULL))`,
+			Ident(p.Field.Object.Table), Ident(p.Field.Column)), rec, rec, run).Scan(&n)
+		if err != nil {
+			return false, err
+		}
+		if n == 1 {
+			return true, nil
+		}
+	}
+	return false, nil
+}

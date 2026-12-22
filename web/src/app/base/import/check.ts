@@ -38,7 +38,7 @@ const setupParts: Record<string, [Meaning, () => string]> = {
     <section class="card mv-ledger" id="counted" [attr.aria-label]="t('move.counted', 'Counted')">
       <h2>{{ ch.is_trial ? t('move.counted.trial', 'What would come across') : t('move.counted', 'Counted') }}</h2>
       <ul class="mv-tw">
-        <li class="mv-hd"><span></span><b>{{ sourceOf(r) }}</b><b>{{ t('move.here', 'This {app}') }}</b><span></span></li>
+        <li class="mv-hd"><span></span><b>{{ sourceOf(r) }}</b><b>{{ t('move.here', 'Here') }}</b><span></span></li>
         @for (x of records(); track x.o.source) {<ng-container [ngTemplateOutlet]="row" [ngTemplateOutletContext]="{ $implicit: x }" />}
         @if (records().length > 1) {
           <li class="mv-sumrow"><span>{{ t('move.counted.records', 'Records') }}</span><b class="n">{{ num(ch.total) }}</b><b class="n">{{ num(ch.records) }}</b>@if (!recordsLook()) {<app-i m="done" [s]="14" [b]="true" />} @else {<app-i m="failed" [s]="14" />}</li>
@@ -88,7 +88,7 @@ const setupParts: Record<string, [Meaning, () => string]> = {
       <div class="mv-sides">
         @if (ch.pipeline?.length) {
           <section class="card" [attr.aria-label]="t('move.pipeline', 'Open pipeline')"><h2>{{ t('move.pipeline', 'Open pipeline') }}<app-info [text]="t('move.pipeline.info', 'Each open stage’s amount there and here, over what came across, to the cent.')" /></h2>
-            <ul class="mv-tw"><li class="mv-hd"><span></span><b>{{ sourceOf(r) }}</b><b>{{ t('move.here', 'This {app}') }}</b><span></span></li>
+            <ul class="mv-tw"><li class="mv-hd"><span></span><b>{{ sourceOf(r) }}</b><b>{{ t('move.here', 'Here') }}</b><span></span></li>
               @for (s of ch.pipeline; track s.object + s.stage) {<li [class.off]="s.there !== s.here"><span>{{ s.stage }}<span class="meta mv-n">{{ own.open(s.count) }}</span></span><b class="n">{{ cash(s.there) }}</b><b class="n">{{ cash(s.here) }}</b>@if (s.there === s.here) {<app-i m="done" [s]="14" [b]="true" />} @else {<app-i m="failed" [s]="14" />}</li>}
               @if (ch.pipeline!.length > 1) {<li class="mv-sumrow"><span>{{ t('move.pipeline.open', 'All open') }}</span><b class="n">{{ cash(sum(ch.pipeline!, 'there')) }}</b><b class="n">{{ cash(sum(ch.pipeline!, 'here')) }}</b>@if (sum(ch.pipeline!, 'there') === sum(ch.pipeline!, 'here')) {<app-i m="done" [s]="14" [b]="true" />} @else {<app-i m="failed" [s]="14" />}</li>}
             </ul>
@@ -96,7 +96,7 @@ const setupParts: Record<string, [Meaning, () => string]> = {
         }
         @if (ch.sums?.length) {
           <section class="card" [attr.aria-label]="t('move.totals', 'Money, in total')"><h2>{{ t('move.totals', 'Money, in total') }}<app-info [text]="t('move.totals.info', 'Every money field added up over the records that came across, on both sides.')" /></h2>
-            <ul class="mv-tw"><li class="mv-hd"><span></span><b>{{ sourceOf(r) }}</b><b>{{ t('move.here', 'This {app}') }}</b><span></span></li>
+            <ul class="mv-tw"><li class="mv-hd"><span></span><b>{{ sourceOf(r) }}</b><b>{{ t('move.here', 'Here') }}</b><span></span></li>
               @for (s of ch.sums; track s.object + s.field) {<li [class.off]="s.there !== s.here"><span>{{ s.label }}<span class="meta mv-n">{{ label(s.object) }}</span></span><b class="n">{{ cash(s.there) }}</b><b class="n">{{ cash(s.here) }}</b>@if (s.there === s.here) {<app-i m="done" [s]="14" [b]="true" />} @else {<app-i m="failed" [s]="14" />}</li>}
             </ul>
           </section>
@@ -111,7 +111,7 @@ const setupParts: Record<string, [Meaning, () => string]> = {
           <span class="mv-acts"><a class="btn quiet small" [routerLink]="['/o', s.object, s.record_id]">{{ t('move.sample.open', 'Open it') }}<app-i m="go" [s]="14" /></a>
             @if (ch.samples!.length > 1) {<button type="button" class="btn quiet small" (click)="at.set(at() + 1)"><app-i m="refresh" [s]="16" />{{ t('move.sample.another', 'Another of {n} samples', { n: num(ch.samples!.length) }) }}</button>}</span></p>
         <ul class="mv-pair">
-          <li class="mv-hd"><span class="lb"></span><span>{{ sourceOf(r) }}</span><span>{{ t('move.here', 'This {app}') }}</span><span></span></li>
+          <li class="mv-hd"><span class="lb"></span><span>{{ sourceOf(r) }}</span><span>{{ t('move.here', 'Here') }}</span><span></span></li>
           @for (f of s.fields; track f.field) {
             <li [class.off]="off(f)"><span class="lb">{{ f.label }}</span><span>{{ shown(f.there, s.object, f.field) }}@if (f.there_id) {<app-info [text]="thereId(f.there_id)" />}</span><span>{{ shown(f.here, s.object, f.field) }}@if (f.is_kept) {<span class="meta mv-keptnote">{{ t('move.sample.kept', 'kept, as it was here') }}</span>} @else if (f.is_filled) {<span class="meta mv-keptnote">{{ t('move.sample.filled', 'filled here, as there was none') }}</span>}</span>@if (!off(f)) {<app-i m="done" [s]="14" [b]="true" />} @else {<app-i m="failed" [s]="14" />}</li>
           }

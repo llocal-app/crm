@@ -62,7 +62,7 @@ func (a *api) steps() {
 	e.Before("campaign_member", memberStatus(e))
 	e.Handle("score", scoreJob(e, a.DB))
 	e.JobWords(map[string]string{"score": "Scoring leads"})
-	e.SetupParts("_validation_rule", "score_rule")
+	e.SetupTables(base.SetupTable{Table: "score_rule", After: "_validation_rule"})
 	e.Tallied("person", "score", func(ctx context.Context, tx *sql.Tx) ([]base.PointRule, error) {
 		rules, err := scoreRules(ctx, tx)
 		return active(rules), err

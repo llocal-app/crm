@@ -121,6 +121,8 @@ type Noted struct {
 
 const samplesPer = 25
 
+const newObject = "+"
+
 const joinedMost = 500
 
 func thousands(n int64) string {
@@ -175,6 +177,9 @@ func (e *Engine) check(ctx context.Context, r *ImportRun, l *loader) (*Check, er
 		if om != nil {
 			co.Object = om.To
 		}
+		if l.dry && om != nil && om.Make {
+			co.Object, co.Made = newObject, st["staged"]
+		}
 		if co.Object == "" {
 			ch.Objects = append(ch.Objects, co)
 			continue
@@ -218,6 +223,12 @@ func (e *Engine) check(ctx context.Context, r *ImportRun, l *loader) (*Check, er
 			return nil, err
 		}
 	}
+	// What others rest on comes before them, so the first row refused is why.
+	var order []string
+	for _, om := range l.order {
+		order = append(order, om.Source)
+	}
+	first, _ := json.Marshal(order)
 	for _, list := range []struct {
 		where string
 		into  *[]Noted
@@ -225,7 +236,7 @@ func (e *Engine) check(ctx context.Context, r *ImportRun, l *loader) (*Check, er
 	}{{"state = 'refused'", &ch.Refused, 20}, {"(state = 'merged' OR state = 'updated' AND note LIKE '" + twice + "%')", &ch.Merged, joinedMost}} {
 		var records []sql.NullInt64
 		var lines []string
-		err := Each(ctx, l.stage, `SELECT source_object, source_id, note, record_id, content, wants FROM import_row WHERE `+list.where+` ORDER BY id LIMIT ?`, []any{list.most}, func(rows *sql.Rows) error {
+		err := Each(ctx, l.stage, `SELECT source_object, source_id, note, record_id, content, wants FROM import_row WHERE `+list.where+` ORDER BY coalesce((SELECT key FROM json_each(?) WHERE value = source_object), 1e9), id LIMIT ?`, []any{string(first), list.most}, func(rows *sql.Rows) error {
 			var n Noted
 			var rec sql.NullInt64
 			var content, wants string
@@ -251,6 +262,15 @@ func (e *Engine) check(ctx context.Context, r *ImportRun, l *loader) (*Check, er
 				return nil, err
 			}
 		}
+	}
+	if err := Each(ctx, l.stage, `SELECT tbl, name, note FROM setup_left ORDER BY id LIMIT 20`, nil, func(rows *sql.Rows) error {
+		n := Noted{}
+		err := rows.Scan(&n.Object, &n.Name, &n.Note)
+		n.Object, n.ID = "setup/"+n.Object, n.Name
+		ch.Refused = append(ch.Refused, n)
+		return err
+	}); err != nil {
+		return nil, err
 	}
 	if ch.Changes, err = e.changedRecords(ctx, l); err != nil {
 		return nil, err
@@ -679,9 +699,20 @@ func (e *Engine) sample(ctx context.Context, l *loader, om *ObjectMap, o *Object
 	so := SourceObject(&l.r.Manifest, om.Source)
 	for i, fm := range maps {
 		f := target(c, om.To, fm.To)
+		if c.held(o, f) != "" {
+			continue
+		}
 		raw, ref := given(line, fm), line.Refs[fm.Source]
 		p := Pair{Field: f.Name, Label: f.Label, Source: fm.Source, There: raw, Here: got[f.Name]}
 		var want any
+		if f.Target != nil && f.Target.Name == "user" {
+			if err := l.personPair(ctx, &p, f, record, cmp.Or(ref, TextOf(raw)), got); err != nil {
+				return nil, err
+			}
+			p.Kept = !p.Same && here && got[f.Name] != nil
+			s.Fields = append(s.Fields, p)
+			continue
+		}
 		if f.Type == "lookup" {
 			p.There = cmp.Or(ref, TextOf(raw))
 			if p.There != "" {
@@ -721,12 +752,21 @@ func (e *Engine) sample(ctx context.Context, l *loader, om *ObjectMap, o *Object
 			got[f.Name], _ = c.parse(f, got[f.Name], true)
 		} else if f.Name == "_name" {
 			want, p.Here = TextOf(raw), got[o.name.Name]
+		} else if f.Type == "rich_text" {
+			if text := l.prose(ctx, e.db, TextOf(raw), true); strings.TrimSpace(text) != "" {
+				doc, err := rich.From(strings.TrimSpace(text))
+				if err != nil {
+					return nil, err
+				}
+				called, err := names(ctx, e.db, doc)
+				if err != nil {
+					return nil, err
+				}
+				want = doc.Markdown(called)
+			}
 		} else if v, err := c.shape(f, &maps[i], raw); err == nil && v != nil {
-			switch want, _ = c.Value(f, v, false); {
-			case f.As() == "decimal":
+			if want, _ = c.Value(f, v, false); f.As() == "decimal" {
 				want = Shown(f, want)
-			case f.Type == "rich_text" && want != nil:
-				want = rich.Stored(Str(want)).Markdown(unnamed)
 			}
 		}
 		have := got[f.Name]
@@ -735,8 +775,10 @@ func (e *Engine) sample(ctx context.Context, l *loader, om *ObjectMap, o *Object
 		}
 		if f.As() == "checkbox" {
 			want, have = truth(want), truth(have)
+		} else if list, ok := have.([]string); ok {
+			have = strings.Join(list, ";")
 		}
-		p.Same = Same(want, have) || fmt.Sprint(want) == fmt.Sprint(have)
+		p.Same = Same(want, have) || fmt.Sprint(want) == fmt.Sprint(have) || f == o.name && e.landings[om.To].Apart && apartFrom(Str(have), Str(want))
 		if f.As() == "currency" {
 			p.Here = money(have, c.Company.Digits)
 		}
@@ -758,31 +800,41 @@ func (e *Engine) sample(ctx context.Context, l *loader, om *ObjectMap, o *Object
 		s.Fields = append(s.Fields, p)
 	}
 	if who := cmp.Or(line.Owner, ownerValue(om, &staged{line: line})); who != "" && o.Kind == "record" {
-		p := Pair{Field: "owner_id", Label: c.ByName["record"].byName["owner_id"].Label, Source: "owner", There: who}
-		for _, u := range l.r.Manifest.Users {
-			if u.ID == who {
-				p.There = cmp.Or(u.Name, u.Email)
-			}
+		p := Pair{Field: "owner_id", Label: c.ByName["record"].byName["owner_id"].Label, Source: "owner"}
+		if err := l.personPair(ctx, &p, l.owner, record, who, got); err != nil {
+			return nil, err
 		}
-		owner, _ := got["owner_id"].(int64)
-		p.Here = got["owner_id.name"]
-		if want := l.users[who]; want != 0 {
-			p.Same = owner == want
-		} else {
-			var waits string
-			e.db.QueryRowContext(ctx, `SELECT so.name FROM pending_user p JOIN source_owner so ON so.id = p.source_owner_id WHERE p.record_id = ? AND p.field_id = ?`, record, l.owner.ID).Scan(&waits)
-			var name, email string
-			e.db.QueryRowContext(ctx, `SELECT name, email FROM _user WHERE id = ?`, owner).Scan(&name, &email)
-			if waits != "" {
-				p.Here, p.Same = waits, true
-			} else {
-				p.Same = owner != 0 && (strings.EqualFold(email, who) || strings.EqualFold(name, who))
-			}
-		}
-		p.Kept = !p.Same && here && owner != 0
+		p.Kept = !p.Same && here && got["owner_id"] != nil
 		s.Fields = append(s.Fields, p)
 	}
 	return s, nil
+}
+
+func (l *loader) personPair(ctx context.Context, p *Pair, f *Field, record int64, who string, got map[string]any) error {
+	here, _ := got[f.Name].(int64)
+	if p.Here = got[f.Name+".name"]; who == "" {
+		p.There, p.Same = nil, here == 0
+		return nil
+	}
+	p.There = who
+	for _, u := range l.r.Manifest.Users {
+		if u.ID == who {
+			p.There = cmp.Or(u.Name, u.Email, who)
+		}
+	}
+	if want := l.users[who]; want != 0 {
+		p.Same = here == want
+		return nil
+	}
+	var waits, name, email sql.NullString
+	err := l.e.db.QueryRowContext(ctx, `SELECT (SELECT so.name FROM pending_user p JOIN source_owner so ON so.id = p.source_owner_id WHERE p.record_id = ? AND p.field_id = ?),
+		(SELECT name FROM _user WHERE id = ?3), (SELECT email FROM _user WHERE id = ?3)`, record, f.ID, here).Scan(&waits, &name, &email)
+	if waits.Valid {
+		p.Here, p.Same = waits.String, true
+	} else {
+		p.Same = here != 0 && (strings.EqualFold(email.String, who) || strings.EqualFold(name.String, who))
+	}
+	return err
 }
 
 func (e *Engine) thereName(ctx context.Context, l *loader, sf bundle.Field, text string) (string, error) {
@@ -902,484 +954,6 @@ func (e *Engine) ImportRefused(ctx context.Context, v *Viewer, id int64, w io.Wr
 	return CmpErr(err, out.Error())
 }
 
-type Undid struct {
-	Removed  int64    `json:"removed"`
-	Items    int64    `json:"items"`
-	Files    int64    `json:"files"`
-	Kept     int64    `json:"kept"`
-	Line     string   `json:"line"`
-	KeptLine string   `json:"kept_line,omitempty"`
-	Stayed   []Stayed `json:"stayed,omitempty"`
-	At       string   `json:"undone_at,omitempty"`
-	Restored int64    `json:"restored,omitempty"`
-	Touched  int64    `json:"touched,omitempty"`
-	Made     []Made   `json:"made,omitempty"`
-	Setup    int64    `json:"setup,omitempty"`
-}
-
-type Stayed struct {
-	Object string `json:"object"`
-	ID     int64  `json:"record_id"`
-	Name   string `json:"name"`
-	Why    string `json:"why"`
-}
-
-func (e *Engine) UndoImport(ctx context.Context, v *Viewer, id int64) (*ImportRun, error) {
-	if err := OnlyAdmin(v); err != nil {
-		return nil, err
-	}
-	r, err := e.RunOf(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	switch {
-	case r.Undoing:
-		return nil, Refusing(409, i18n.T("undo.under_way", "This import is being undone already."))
-	case r.State != "done" && r.State != "failed":
-		return nil, Refusing(409, i18n.T("undo.not_loaded", "Only a move that has loaded can be undone."))
-	case r.UndoBy != "" && e.Now().Format(time.DateOnly) > r.UndoBy:
-		return nil, Refusing(400, i18n.T("undo.too_late", "This import can no longer be undone: Undo was there until {day}. Delete what it made from the lists instead.", "day", r.UndoBy))
-	}
-	if err := e.Queue(ctx, e.db, "import_undo", fmt.Sprint(id), e.Now()); err != nil {
-		return nil, err
-	}
-	return e.RunOf(ctx, id)
-}
-
-func (e *Engine) undoJob(ctx context.Context, j *Job) error {
-	var id int64
-	fmt.Sscan(j.About, &id)
-	r, err := e.RunOf(ctx, id)
-	if err != nil {
-		j.Done = true
-		return nil
-	}
-	until := time.Now().Add(importSlice)
-	ctx = context.WithValue(ctx, quiet{}, true)
-	if done, err := e.putBack(ctx, j, id, until); err != nil || !done {
-		return err
-	}
-	for time.Now().Before(until) {
-		var conversations []int64
-		err := Each(ctx, e.db, `SELECT DISTINCT i.conversation_id FROM import_made m JOIN item i ON i.id = m.item_id WHERE m.import_run_id = ? LIMIT 200`, []any{id}, func(rows *sql.Rows) error {
-			var c int64
-			err := rows.Scan(&c)
-			conversations = append(conversations, c)
-			return err
-		})
-		if err != nil || len(conversations) == 0 {
-			if err != nil {
-				return err
-			}
-			break
-		}
-		res, err := e.db.ExecContext(ctx, fmt.Sprintf(`DELETE FROM item WHERE conversation_id IN (%s) AND id IN (SELECT item_id FROM import_made WHERE import_run_id = ?)`, Ints(conversations)), id)
-		if err != nil {
-			return err
-		}
-		n, _ := res.RowsAffected()
-		j.Progress["items"] += n
-		if _, err := e.db.ExecContext(ctx, fmt.Sprintf(`DELETE FROM conversation WHERE id IN (%s) AND %s AND NOT EXISTS (SELECT 1 FROM item WHERE conversation_id = conversation.id)`, Ints(conversations), e.talk.loose())); err != nil {
-			return err
-		}
-	}
-	if time.Now().After(until) {
-		return nil
-	}
-	res, err := e.db.ExecContext(ctx, `DELETE FROM file WHERE id IN (SELECT file_id FROM import_made WHERE import_run_id = ? AND file_id IS NOT NULL)`, id)
-	if err != nil {
-		return err
-	}
-	n, _ := res.RowsAffected()
-	j.Progress["files"] += n
-	c := e.Catalog()
-	for time.Now().Before(until) {
-		var ids []int64
-		err := Each(ctx, e.db, `SELECT x.record_id FROM external_ref x WHERE x.import_run_id = ? AND x.record_id < ? ORDER BY x.record_id DESC LIMIT 100`,
-			[]any{id, cmp.Or(j.Progress["below"], 1<<62)}, func(rows *sql.Rows) error {
-				var r int64
-				err := rows.Scan(&r)
-				ids = append(ids, r)
-				return err
-			})
-		if err != nil {
-			return err
-		}
-		if len(ids) == 0 {
-			break
-		}
-		ids = slices.Compact(ids)
-		err = e.Write(ctx, importer(), func(w *Work) error {
-			for _, rec := range ids {
-				j.Progress["below"] = rec
-				keep, err := w.stays(c, id, rec)
-				if err != nil {
-					return err
-				}
-				if keep && r.Kind != "sample" {
-					j.Progress["kept"]++
-					continue
-				}
-				o, err := w.Kind(rec)
-				if err != nil {
-					return err
-				}
-				row, err := w.Row(o, rec, "")
-				if err != nil {
-					return err
-				}
-				w.touch(o, row)
-				if err := c.Forget(w.Ctx, w.Tx, o, rec); err != nil {
-					return err
-				}
-				var talk []int64
-				if err := Each(w.Ctx, w.Tx, `SELECT conversation_id FROM conversation_link WHERE record_id = ?`, []any{rec}, func(rows *sql.Rows) error {
-					var c int64
-					err := rows.Scan(&c)
-					talk = append(talk, c)
-					return err
-				}); err != nil {
-					return err
-				}
-				if err := w.Exec(`DELETE FROM record WHERE id = ?`, rec); err != nil {
-					return err
-				}
-				if err := w.Exec(fmt.Sprintf(`DELETE FROM conversation WHERE id IN (%s) AND %s
-					AND (NOT EXISTS (SELECT 1 FROM conversation_link WHERE conversation_id = conversation.id) OR NOT EXISTS (SELECT 1 FROM item WHERE conversation_id = conversation.id))`, Ints(talk), e.talk.loose())); err != nil {
-					return err
-				}
-				w.Events = append(w.Events, Event{Object: o.Name})
-				j.Progress["removed"]++
-			}
-			return nil
-		})
-		if err != nil {
-			return err
-		}
-	}
-	if time.Now().After(until) {
-		return nil
-	}
-	undid := &Undid{Removed: j.Progress["removed"], Items: j.Progress["items"], Files: j.Progress["files"], Kept: j.Progress["kept"], Restored: j.Progress["restored"], Touched: j.Progress["touched"], At: e.Stamp()}
-	err = Each(ctx, e.db, `SELECT r.id, r.object_id, coalesce(r.name, ''), r.updated_by IS NOT NULL OR EXISTS (SELECT 1 FROM conversation_link WHERE record_id = r.id AND created_by IS NOT NULL)
-		OR EXISTS (SELECT 1 FROM file WHERE record_id = r.id AND created_by IS NOT NULL) FROM record r WHERE r.id IN (SELECT record_id FROM external_ref WHERE import_run_id = ?) ORDER BY r.id LIMIT 20`,
-		[]any{id}, func(rows *sql.Rows) error {
-			var s Stayed
-			var object int64
-			var changed bool
-			err := rows.Scan(&s.ID, &object, &s.Name, &changed)
-			s.Object, s.Why = c.ByID[object].Name, map[bool]string{true: "changed", false: "pointed at"}[changed]
-			undid.Stayed = append(undid.Stayed, s)
-			return err
-		})
-	if err != nil {
-		return err
-	}
-	if ch := r.Summary.Check; ch != nil {
-		for _, o := range ch.Objects {
-			if o.Object == "setup" {
-				undid.Setup += o.Came
-			}
-		}
-	}
-	for _, m := range r.Summary.Made {
-		if o := c.ByName[m.Object]; o != nil && o.RemovedAt == "" && (m.Field == "" || o.byName[m.Field] != nil && o.byName[m.Field].RemovedAt == "") {
-			undid.Made = append(undid.Made, m)
-		}
-	}
-	undid.Line = undoLine(undid)
-	undid.KeptLine = keptLine(undid)
-	r.Summary.Undo = undid
-	if r.Kind == "sample" {
-		if _, err := e.db.ExecContext(ctx, `DELETE FROM tag WHERE name = ? AND NOT EXISTS (SELECT 1 FROM record_tag WHERE tag_id = tag.id)`, SampleTag); err != nil {
-			return err
-		}
-	}
-	raw, _ := json.Marshal(r.Summary)
-	if _, err := e.db.ExecContext(ctx, `UPDATE import_run SET state = 'undone', summary = ? WHERE id = ?`, string(raw), id); err != nil {
-		return err
-	}
-	j.Done = true
-	return e.Queue(ctx, e.db, "sweep_files", "", e.Now())
-}
-
-func (e *Engine) putBack(ctx context.Context, j *Job, run int64, until time.Time) (bool, error) {
-	type change struct {
-		id, record int64
-		ref        string
-		had        bool
-		hash       sql.NullString
-		was, now   map[string]any
-	}
-	for time.Now().Before(until) {
-		var list []change
-		err := Each(ctx, e.db, `SELECT id, record_id, ref, had_ref, ref_hash, was, now FROM import_changed WHERE import_run_id = ? ORDER BY id DESC LIMIT 100`, []any{run}, func(rows *sql.Rows) error {
-			var c change
-			var was, now string
-			if err := rows.Scan(&c.id, &c.record, &c.ref, &c.had, &c.hash, &was, &now); err != nil {
-				return err
-			}
-			list = append(list, c)
-			return CmpErr(json.Unmarshal([]byte(was), &list[len(list)-1].was), json.Unmarshal([]byte(now), &list[len(list)-1].now))
-		})
-		if err != nil || len(list) == 0 {
-			return err == nil, err
-		}
-		err = e.Write(ctx, importer(), func(w *Work) error {
-			for _, c := range list {
-				o, err := w.Kind(c.record)
-				if err != nil {
-					return err
-				}
-				row, err := w.Row(o, c.record, "")
-				if err != nil {
-					return err
-				}
-				put, since := map[string]any{}, false
-				for name, now := range c.now {
-					if !Same(asStored(row[name]), asStored(now)) && fmt.Sprint(row[name]) != fmt.Sprint(asStored(now)) {
-						since = true
-						continue
-					}
-					put[name] = asStored(c.was[name])
-				}
-				var refusal *Error
-				if err := w.within(w.Ctx, w.V, func(w *Work) error { return w.Update(o.Name, c.record, put, nil) }); errors.As(err, &refusal) {
-					since, put = true, nil
-				} else if err != nil {
-					return err
-				}
-				j.Progress[map[bool]string{true: "touched", false: "restored"}[since]]++
-				if c.had {
-					var loaded sql.NullString
-					if err := w.Tx.QueryRowContext(w.Ctx, `SELECT loaded FROM external_ref WHERE ref = ?`, c.ref).Scan(&loaded); err != nil {
-						return err
-					}
-					if base := sums(loaded); base != nil {
-						for name, v := range put {
-							base[name] = sumOf(v)
-						}
-						raw, _ := json.Marshal(base)
-						loaded.String = string(raw)
-					}
-					err = w.Exec(`UPDATE external_ref SET content_hash = ?, loaded = ? WHERE ref = ?`, c.hash, loaded, c.ref)
-				} else {
-					err = w.Exec(`DELETE FROM external_ref WHERE ref = ? AND import_run_id IS NULL`, c.ref)
-				}
-				if err != nil {
-					return err
-				}
-				if err := w.Exec(`DELETE FROM import_changed WHERE id = ?`, c.id); err != nil {
-					return err
-				}
-			}
-			return nil
-		})
-		if err != nil {
-			return false, err
-		}
-	}
-	return false, nil
-}
-
-func asStored(v any) any {
-	if n, ok := v.(float64); ok && n == float64(int64(n)) {
-		return int64(n)
-	}
-	return v
-}
-
-func undoLine(u *Undid) string {
-	with := []string{}
-	if u.Items > 0 {
-		with = append(with, map[bool]string{true: "the 1 activity", false: fmt.Sprintf("the %s activities", thousands(u.Items))}[u.Items == 1])
-	}
-	if u.Files > 0 {
-		with = append(with, map[bool]string{true: "the 1 file", false: fmt.Sprintf("the %s files", thousands(u.Files))}[u.Files == 1])
-	}
-	line := fmt.Sprintf("Removed %s", Count(int(u.Removed), "record"))
-	if len(with) > 0 {
-		line += ", and " + strings.Join(with, " and ") + " that came with them"
-	}
-	return line + "."
-}
-
-func keptLine(u *Undid) string {
-	changed, pointed := 0, 0
-	for _, s := range u.Stayed {
-		if s.Why == "changed" {
-			changed++
-		} else {
-			pointed++
-		}
-	}
-	switch {
-	case u.Kept == 0:
-		return ""
-	case pointed == 0:
-		return fmt.Sprintf("Kept %s changed here since.", Count(int(u.Kept), "record"))
-	case changed == 0:
-		return fmt.Sprintf("Kept %s that something here points at.", Count(int(u.Kept), "record"))
-	}
-	return fmt.Sprintf("Kept %s changed here since, or that something here points at.", Count(int(u.Kept), "record"))
-}
-
-func (w *Work) stays(c *Catalog, run, rec int64) (bool, error) {
-	var by sql.NullInt64
-	var written int
-	if err := w.Tx.QueryRowContext(w.Ctx, `SELECT updated_by, EXISTS (SELECT 1 FROM conversation_link WHERE record_id = ?1 AND created_by IS NOT NULL)
-		OR EXISTS (SELECT 1 FROM file WHERE record_id = ?1 AND created_by IS NOT NULL) FROM record WHERE id = ?1`, rec).Scan(&by, &written); err != nil {
-		return false, Ignore(err, sql.ErrNoRows)
-	}
-	if by.Valid || written == 1 {
-		return true, nil
-	}
-	o, err := w.Kind(rec)
-	if err != nil {
-		return false, err
-	}
-	for _, p := range c.Pointing(o) {
-		var n int
-		err := w.Tx.QueryRowContext(w.Ctx, fmt.Sprintf(`SELECT EXISTS (SELECT 1 FROM %s t WHERE t.%s = ? AND t.id <> ?
-			AND NOT EXISTS (SELECT 1 FROM external_ref x WHERE x.record_id = t.id AND x.import_run_id = ? AND (SELECT updated_by FROM record WHERE id = t.id) IS NULL))`,
-			Ident(p.Field.Object.Table), Ident(p.Field.Column)), rec, rec, run).Scan(&n)
-		if err != nil {
-			return false, err
-		}
-		if n == 1 {
-			return true, nil
-		}
-	}
-	return false, nil
-}
-
-func (e *Engine) ownersJob(ctx context.Context, j *Job) error {
-	until := time.Now().Add(importSlice)
-	j.Next = e.Now().Add(time.Hour)
-	var pairs [][2]int64
-	err := Each(ctx, e.db, `SELECT so.id, u.id FROM source_owner so JOIN _user u ON lower(u.email) = lower(so.email) AND u.gone_at IS NULL
-		WHERE so.user_id IS NULL AND so.team_id IS NULL AND so.email <> '' LIMIT 50`, nil, func(rows *sql.Rows) error {
-		var p [2]int64
-		err := rows.Scan(&p[0], &p[1])
-		pairs = append(pairs, p)
-		return err
-	})
-	if err != nil {
-		return err
-	}
-	for _, p := range pairs {
-		if done, err := e.hand(ctx, p[0], p[1], until); err != nil || !done {
-			j.Next = time.Time{}
-			return err
-		}
-	}
-	var left int
-	if err := e.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM source_owner WHERE user_id IS NULL AND team_id IS NULL)`).Scan(&left); err != nil {
-		return err
-	}
-	j.Done = left == 0
-	return nil
-}
-
-func (e *Engine) hand(ctx context.Context, source, user int64, until time.Time) (bool, error) {
-	c := e.Catalog()
-	owner, creator := c.ByName["record"].byName["owner_id"], c.ByName["record"].byName["created_by"]
-	for time.Now().Before(until) {
-		var moved int64
-		err := e.Write(ctx, importer(), func(w *Work) error {
-			var ids []int64
-			err := Each(w.Ctx, w.Tx, `SELECT record_id FROM pending_user WHERE source_owner_id = ? AND field_id = ? LIMIT 500`, []any{source, owner.ID}, func(rows *sql.Rows) error {
-				var id int64
-				err := rows.Scan(&id)
-				ids = append(ids, id)
-				return err
-			})
-			if err != nil || len(ids) == 0 {
-				return err
-			}
-			moved = int64(len(ids))
-			if err := w.Exec(fmt.Sprintf(`UPDATE record SET owner_id = ? WHERE id IN (%s) AND owner_id IS NULL`, Ints(ids)), user); err != nil {
-				return err
-			}
-			return w.Exec(fmt.Sprintf(`DELETE FROM pending_user WHERE source_owner_id = ? AND field_id = ? AND record_id IN (%s)`, Ints(ids)), source, owner.ID)
-		})
-		if err != nil {
-			return false, err
-		}
-		if moved == 0 {
-			break
-		}
-	}
-	if time.Now().After(until) {
-		return false, nil
-	}
-	if creator != nil {
-		if _, err := e.db.ExecContext(ctx, `UPDATE record SET created_by = ? WHERE id IN (SELECT record_id FROM pending_user WHERE source_owner_id = ? AND field_id = ?)`, user, source, creator.ID); err != nil {
-			return false, err
-		}
-	}
-	if _, err := e.db.ExecContext(ctx, `DELETE FROM pending_user WHERE source_owner_id = ?`, source); err != nil {
-		return false, err
-	}
-	_, err := e.db.ExecContext(ctx, `UPDATE source_owner SET user_id = ?, matched_at = ? WHERE id = ?`, user, e.Stamp(), source)
-	return true, err
-}
-
-func (e *Engine) HandWaiting(ctx context.Context, v *Viewer, id int64, source string, to int64) (*ImportPlan, error) {
-	if err := OnlyAdmin(v); err != nil {
-		return nil, err
-	}
-	r, err := e.RunOf(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	m, err := e.keptMapping(ctx, r.Source)
-	if err != nil {
-		return nil, err
-	}
-	i := -1
-	if m != nil {
-		i = slices.IndexFunc(m.Users, func(u UserMap) bool { return u.Source == source })
-	}
-	if i < 0 {
-		return nil, Refusing(404, i18n.T("import.no_person", "There's no such person in this import's mapping."))
-	}
-	var here int
-	if err := e.db.QueryRowContext(ctx, `SELECT count(*) FROM _user WHERE id = ? AND gone_at IS NULL`, to).Scan(&here); err != nil {
-		return nil, err
-	}
-	if here == 0 {
-		return nil, Refusing(400, i18n.T("import.person_gone", "That person isn't here."))
-	}
-	m.Users[i].To = to
-	raw, _ := json.Marshal(m)
-	if _, err := e.db.ExecContext(ctx, `UPDATE import_mapping SET mapping = ?, updated_at = ?, updated_by = ? WHERE source = ?`, string(raw), e.Stamp(), NullID(v.ID), r.Source); err != nil {
-		return nil, err
-	}
-	var waiting int64
-	if err := Ignore(e.db.QueryRowContext(ctx, `SELECT id FROM source_owner WHERE source = ? AND source_id = ? AND user_id IS NULL`, r.Source, source).Scan(&waiting), sql.ErrNoRows); err != nil {
-		return nil, err
-	}
-	if waiting != 0 {
-		if _, err := e.hand(ctx, waiting, to, time.Now().Add(time.Minute)); err != nil {
-			return nil, err
-		}
-	}
-	if ch := r.Summary.Check; ch != nil {
-		ch.Owners.Matched = 0
-		for _, u := range r.Manifest.Users {
-			if !u.Team && !u.System && slices.ContainsFunc(m.Users, func(k UserMap) bool { return k.Source == u.ID && k.To != 0 }) {
-				ch.Owners.Matched++
-			}
-		}
-		raw, _ := json.Marshal(r.Summary)
-		if _, err := e.db.ExecContext(ctx, `UPDATE import_run SET summary = ? WHERE id = ?`, string(raw), id); err != nil {
-			return nil, err
-		}
-	}
-	return e.ImportMapping(ctx, v, id)
-}
-
 func truth(v any) bool { return v == true || v == int64(1) }
 
 func (e *Engine) RetryImportRow(ctx context.Context, v *Viewer, id int64, object, sourceID string, set map[string]any) (*Check, error) {
@@ -1481,7 +1055,7 @@ func (e *Engine) ImportOwned(ctx context.Context, v *Viewer, id int64, person st
 	defer l.stage.Close()
 	var out []Noted
 	var lines []string
-	err = Each(ctx, l.stage, `SELECT source_object, source_id, content FROM import_row WHERE json_extract(content, '$.owner') = ? ORDER BY id LIMIT 100`, []any{person}, func(rows *sql.Rows) error {
+	err = Each(ctx, l.stage, `SELECT source_object, source_id, content FROM import_row WHERE json_extract(nullif(content, ''), '$.owner') = ? ORDER BY id LIMIT 100`, []any{person}, func(rows *sql.Rows) error {
 		var n Noted
 		var content string
 		err := rows.Scan(&n.Object, &n.ID, &content)

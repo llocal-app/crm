@@ -58,7 +58,7 @@ import { SampleNote } from './sample-note';
         </form>
         <section class="card pl-what" aria-labelledby="pl-what">
           <h2 id="pl-what">{{ t('pull.sf.what', 'What comes across') }}</h2>
-          <p class="mv-cols" aria-hidden="true"><span>{{ v.name() }}</span><span></span><span>{{ t('move.here', 'This {app}') }}</span></p>
+          <p class="mv-cols" aria-hidden="true"><span>{{ v.name() }}</span><span></span><span>{{ t('move.here', 'Here') }}</span></p>
           <ul>@for (x of v.brings; track $index) {<li><span class="pl-theirs">{{ x[0]() }}</span><app-i m="then" [s]="14" [b]="true" /><span>{{ x[1]() }}</span></li>}</ul>
           <dl class="pl-not">
             <dt>{{ t('pull.rebuild', 'Listed to rebuild here, not moved') }}</dt><dd>{{ v.rebuild() }}</dd>

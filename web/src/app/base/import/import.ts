@@ -24,8 +24,8 @@ const keptKey = () => `${app.id}.import`;
     <div class="mv">
       @if (api.cat()?.sample) {<app-sample-note />}
       @if (paused()) {<app-move-track [steps]="steps()" />}
-      <div class="mv-ways" [class.waits]="!!api.cat()?.sample" [attr.inert]="api.cat()?.sample ? '' : null">
-        <section class="card" [attr.aria-label]="t('move.ways.pull', 'From another system')">
+      <div class="mv-ways" [class.one]="!vendors.length" [class.waits]="!!api.cat()?.sample" [attr.inert]="api.cat()?.sample ? '' : null">
+        @if (vendors.length) {<section class="card" [attr.aria-label]="t('move.ways.pull', 'From another system')">
           <h2>{{ t('move.ways.pull', 'From another system') }}</h2>
           <p class="meta">{{ t('move.ways.pull.what', 'The {app} pulls everything itself, with a key you make there. Each page says what comes across before it asks for one.') }}</p>
           <ul class="pl-from" [attr.aria-label]="t('move.ways.where', 'Where from')">
@@ -34,9 +34,9 @@ const keptKey = () => `${app.id}.import`;
             }
           </ul>
           <div class="mv-act"><app-agent-line for="data" /></div>
-        </section>
+        </section>}
         <section class="card mv-drop" id="drop" [style.min-height.px]="sending() ? tall : null" [class.over]="over()" (dragover)="$event.preventDefault(); over.set(true)" (dragleave)="over.set(false)" (drop)="dropped($event)" [attr.aria-label]="t('move.ways.file', 'From a file')">
-          <input #picker type="file" class="sr-only" tabindex="-1" aria-hidden="true" accept=".zip,.csv,.tsv,.txt,.xlsx,.xlsm" (change)="picked(picker)" />
+          <input #picker type="file" class="sr-only" tabindex="-1" aria-hidden="true" [accept]="accept" (change)="picked(picker)" />
           <h2>{{ t('move.ways.file', 'From a file') }}</h2>
           @if (sending(); as s) {
             <div class="mv-up" role="status" [attr.aria-label]="t('move.sending', 'Sending {name}', { name: s.name })">
@@ -58,8 +58,9 @@ const keptKey = () => `${app.id}.import`;
           } @else {
             <ul class="mv-takes">
               @for (v of vendors; track v[0]) {@if (v[1].file; as f) {<li><b>{{ f.name() }}</b><span class="meta">{{ f.what() }}</span></li>}}
+              @for (f of takes; track f.ends) {<li><b>{{ f.name() }}</b><span class="meta">{{ f.what() }}</span></li>}
               <li><b>{{ t('move.takes.sheet', 'A spreadsheet') }}</b><span class="meta">{{ t('move.takes.sheet.what', 'CSV, or Excel with an object a sheet') }}</span></li>
-              <li><b>{{ t('move.takes.bundle', 'A bundle') }}</b><span class="meta">{{ t('move.takes.bundle.what', 'the .zip this {app}’s Export makes') }}</span></li>
+              <li><b>{{ t('move.takes.bundle', 'A bundle') }}</b><span class="meta">{{ t('move.takes.bundle.what', 'the .zip Export makes') }}</span></li>
             </ul>
             @if (refused()) {<app-late>{{ refused() }}</app-late>}
             <div class="mv-act">
@@ -105,6 +106,8 @@ export class SetupImport {
   protected readonly when = when;
   protected readonly stateOf = stateOf;
   protected readonly vendors = Object.entries(own().vendors);
+  protected readonly takes = own().takes ?? [];
+  protected readonly accept = ['.zip', '.csv', '.tsv', '.txt', '.xlsx', '.xlsm', ...this.takes.map(f => f.ends)].join(',');
   protected readonly titleOf = titleOf;
   protected readonly runs = signal<ImportRun[] | undefined>(undefined);
   protected readonly failed = signal('');

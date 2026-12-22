@@ -7,37 +7,115 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/url"
 	"path"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/llocal-app/crm/base/bundle"
+	"github.com/llocal-app/crm/base/rich"
 )
 
+// Portion is the part of an app's records a bundle holds, where it isn't every one: what the filters find, with what was
+// said on it, and of everything else only what those point at.
+type Portion struct {
+	Source, Name string
+	Of           map[string][]Filter
+	// Blank leaves out what the records went through, who had them and what was said, to begin again from.
+	Blank bool
+	// Lacks are the fields left out, by object.
+	Lacks map[string][]string
+}
+
+type exporter struct {
+	e      *Engine
+	ctx    context.Context
+	v      *Viewer
+	c      *Catalog
+	out    writer
+	part   *Portion
+	m      bundle.Manifest
+	chosen []int64
+	wanted map[string]map[int64]bool
+	people map[int64]bool
+	teams  map[int64]bool
+}
+
+// Export writes every record the viewer reads, as a bundle or as a sheet an object.
 func (e *Engine) Export(ctx context.Context, v *Viewer, w io.Writer, sheets bool) error {
 	if err := OnlyAdmin(v); err != nil {
 		return err
 	}
+	return e.export(ctx, v, w, sheets, nil)
+}
+
+func (e *Engine) ExportPortion(ctx context.Context, v *Viewer, w io.Writer, p Portion) error {
+	if err := OnlyAdmin(v); err != nil {
+		return err
+	}
+	return e.export(ctx, v, w, false, &p)
+}
+
+func (e *Engine) export(ctx context.Context, v *Viewer, w io.Writer, sheets bool, part *Portion) error {
 	c := e.Catalog()
 	host := "local"
 	if u, err := url.Parse(e.URL); err == nil && u.Host != "" {
 		host = u.Host
 	}
-	m := bundle.Manifest{Source: e.App + ":" + host, Name: cmp.Or(c.Company.Name, strings.ToUpper(e.App)), At: e.Stamp(), Currency: c.Company.Currency}
-	err := Each(ctx, e.db, `SELECT id, name, email FROM _user ORDER BY id`, nil, func(rows *sql.Rows) error {
-		var u bundle.User
-		var id int64
-		err := rows.Scan(&id, &u.Name, &u.Email)
-		u.ID = fmt.Sprint(id)
-		m.Users = append(m.Users, u)
-		return err
-	})
-	if err != nil {
-		return err
+	x := &exporter{e: e, ctx: ctx, v: v, c: c, part: part, wanted: map[string]map[int64]bool{}, people: map[int64]bool{}, teams: map[int64]bool{},
+		m: bundle.Manifest{Source: e.App + ":" + host, Name: cmp.Or(c.Company.Name, strings.ToUpper(e.App)), At: e.Stamp(), Currency: c.Company.Currency}}
+	if part != nil {
+		x.m.Source, x.m.Name = part.Source, part.Name
+	}
+	if sheets {
+		x.out = &sheetWriter{s: bundle.NewCSVs(w, e.Now())}
+	} else {
+		x.out = &bundleWriter{b: bundle.NewWriter(w, e.Now())}
+	}
+	var after []*Object
+	for _, o := range c.Objects {
+		if !o.Stored() || o.RemovedAt != "" {
+			continue
+		}
+		if part != nil && part.Of[o.Name] == nil {
+			after = append(after, o)
+		} else if err := x.records(o); err != nil {
+			return err
+		}
+	}
+	if part == nil || !part.Blank {
+		if err := x.items(); err != nil {
+			return err
+		}
+		if err := x.files(sheets); err != nil {
+			return err
+		}
+	}
+	if b, ok := x.out.(*bundleWriter); ok {
+		if err := x.setup(b.b); err != nil {
+			return err
+		}
+	}
+	// What others point at comes once all of them have said what they do.
+	for len(after) > 0 {
+		at := max(0, slices.IndexFunc(after, func(o *Object) bool {
+			return !slices.ContainsFunc(c.Pointing(o), func(p PointingField) bool { return p.Field.Object != o && slices.Contains(after, p.Field.Object) })
+		}))
+		o := after[at]
+		if after = slices.Delete(after, at, at+1); len(x.wanted[o.Name]) == 0 {
+			continue
+		}
+		if err := x.records(o); err != nil {
+			return err
+		}
 	}
 	for _, p := range c.Pipelines {
+		if part != nil && part.Of[p.Object] == nil {
+			continue
+		}
 		pl := bundle.Pipeline{Object: p.Object, Name: p.Name}
 		for _, f := range c.ByName[p.Object].Fields {
 			if f.Type == "stage" {
@@ -47,48 +125,68 @@ func (e *Engine) Export(ctx context.Context, v *Viewer, w io.Writer, sheets bool
 		for _, st := range p.Stages {
 			pl.Stages = append(pl.Stages, bundle.Stage{Name: st.Name, Category: st.Category, Probability: st.Probability})
 		}
-		m.Pipelines = append(m.Pipelines, pl)
+		x.m.Pipelines = append(x.m.Pipelines, pl)
 	}
-	var out writer
-	if sheets {
-		out = &sheetWriter{s: bundle.NewCSVs(w, e.Now())}
-	} else {
-		out = &bundleWriter{b: bundle.NewWriter(w, e.Now())}
+	if err := x.known(); err != nil {
+		return err
 	}
-	for _, o := range c.Objects {
-		if !o.Stored() || o.RemovedAt != "" {
-			continue
+	return x.out.close(x.m)
+}
+
+func (x *exporter) known() error {
+	err := Each(x.ctx, x.e.db, `SELECT id, name, email FROM _user ORDER BY id`, nil, func(rows *sql.Rows) error {
+		var u bundle.User
+		var id int64
+		err := rows.Scan(&id, &u.Name, &u.Email)
+		if u.ID = fmt.Sprint(id); x.part == nil || x.people[id] {
+			x.m.Users = append(x.m.Users, u)
 		}
-		so, fields := ExportObject(c, o)
-		n, err := e.exportRecords(ctx, v, c, o, fields, &so, out)
-		if err != nil {
-			return err
-		}
-		so.Count = n
-		m.Objects = append(m.Objects, so)
-	}
-	acts, err := e.exportItems(ctx, v, c, out)
+		return err
+	})
 	if err != nil {
 		return err
 	}
-	files, err := e.exportFiles(ctx, v, out, sheets)
-	if err != nil {
-		return err
-	}
-	m.Objects = append(m.Objects, acts, files)
-	if b, ok := out.(*bundleWriter); ok {
-		if err := e.exportSetup(ctx, b.b, &m); err != nil {
-			return err
+	return Each(x.ctx, x.e.db, `SELECT id, name FROM _group WHERE gone_at IS NULL ORDER BY id`, nil, func(rows *sql.Rows) error {
+		u := bundle.User{Team: true}
+		var id int64
+		err := rows.Scan(&id, &u.Name)
+		if u.ID = teamID(id); x.teams[id] {
+			x.m.Users = append(x.m.Users, u)
 		}
+		return err
+	})
+}
+
+func teamID(id int64) string { return fmt.Sprint("team-", id) }
+
+func (x *exporter) person(v any) string {
+	if v == nil {
+		return ""
 	}
-	return out.close(m)
+	x.people[Num(v)] = true
+	return fmt.Sprint(v)
+}
+
+func (x *exporter) team(v any) string {
+	if v == nil {
+		return ""
+	}
+	x.teams[Num(v)] = true
+	return teamID(Num(v))
+}
+
+func (x *exporter) wants(table string, id int64) {
+	if x.wanted[table] == nil {
+		x.wanted[table] = map[int64]bool{}
+	}
+	x.wanted[table][id] = true
 }
 
 func ExportObject(c *Catalog, o *Object) (bundle.Object, []*Field) {
 	so := bundle.Object{Name: o.Name, Label: o.Label, Plural: o.Plural, Becomes: o.Name, Custom: o.Custom}
 	var fields []*Field
 	for _, f := range o.Fields {
-		if f.Column == "" || f.Object.Name == "record" || f.Type == "formula" || f.Type == "rank" || f.Rollup != nil && f.manual == nil || f.Target != nil && f.Target.Kind == "kit" && f.Type != "stage" ||
+		if f.Column == "" || f.Object.Name == "record" || f.Type == "formula" || f.Type == "rank" || f.Rollup != nil && f.manual == nil ||
 			slices.ContainsFunc(o.Fields, func(x *Field) bool { return x.manual == f }) {
 			continue
 		}
@@ -101,6 +199,9 @@ func ExportObject(c *Catalog, o *Object) (bundle.Object, []*Field) {
 			if cmp.Or(f.Target, f.Of).Kind == "base" {
 				bf.Lookup = "*"
 			}
+		}
+		if held := c.held(o, f); held != "" {
+			bf.Type, bf.Lookup = "lookup", setupAt+held
 		}
 		for _, v := range f.Values {
 			if bf.Values = append(bf.Values, v.Value); v.Parent != "" {
@@ -154,84 +255,251 @@ func (w *sheetWriter) line(o bundle.Object, l bundle.Line) error {
 func (w *sheetWriter) file(string, io.Reader) error { return nil }
 func (w *sheetWriter) close(bundle.Manifest) error  { return w.s.Close() }
 
-func (e *Engine) exportRecords(ctx context.Context, v *Viewer, c *Catalog, o *Object, fields []*Field, so *bundle.Object, out writer) (int64, error) {
-	if err := out.object(*so); err != nil {
-		return 0, err
+const setupAt = "setup/"
+
+func (x *exporter) records(o *Object) error {
+	so, fields := ExportObject(x.c, o)
+	if p := x.part; p != nil {
+		left := func(f *Field) bool {
+			to := cmp.Or(f.Target, f.Of)
+			return slices.Contains(p.Lacks[o.Name], f.Name) || p.Blank && to != nil && to.Name == "user"
+		}
+		so.Fields = slices.DeleteFunc(so.Fields, func(bf bundle.Field) bool { return left(o.byName[bf.Name]) })
+		fields = slices.DeleteFunc(fields, left)
 	}
-	names := []string{"id"}
+	if err := x.out.object(so); err != nil {
+		return err
+	}
+	names := []string{"id", "created_at", "updated_at"}
 	for _, f := range fields {
 		names = append(names, f.Name)
 	}
 	if o.Kind == "record" {
-		names = append(names, "owner_id", "created_by", "created_at", "updated_at")
-	} else {
-		names = append(names, "created_at", "updated_at")
+		names = append(names, "owner_id", "owner_team_id")
 	}
 	// In its own order, which a load keeps: a record made goes last.
 	by := "id"
 	if f := o.ranked(); f != nil {
 		by = f.Name
 	}
-	var n int64
-	for after := ""; ; {
-		page, err := e.List(ctx, v.InMarkdown(), Query{Object: o.Name, Fields: names, Sort: []string{by}, Limit: 200, After: after})
-		if err != nil {
-			return n, err
+	q := Query{Object: o.Name, Fields: names, Sort: []string{by}, Limit: 200, Every: true}
+	var wanted []any
+	next := func() (more bool) {
+		some := wanted[:min(len(wanted), 1000)]
+		wanted, q.After = wanted[len(some):], ""
+		q.Filters = []Filter{{Field: "id", Op: "in", Value: some}}
+		return len(some) > 0
+	}
+	if x.part != nil {
+		if q.Filters = x.part.Of[o.Name]; q.Filters == nil {
+			for _, id := range slices.Sorted(maps.Keys(x.wanted[o.Name])) {
+				wanted = append(wanted, id)
+			}
+			next()
 		}
-		kinds, err := e.kinds(ctx, page.Records, fields)
+	}
+	for {
+		page, err := x.e.List(x.ctx, x.v.InMarkdown(), q)
 		if err != nil {
-			return n, err
+			return err
 		}
-		for _, r := range page.Records {
-			l := bundle.Line{ID: fmt.Sprint(r["id"]), Fields: map[string]any{}, Refs: map[string]string{}, Owner: idText(r["owner_id"]), CreatedBy: idText(r["created_by"]),
-				CreatedAt: Str(r["created_at"]), UpdatedAt: Str(r["updated_at"])}
-			for _, f := range fields {
-				val := r[f.Name]
-				switch {
-				case val == nil:
-				case f.Type == "lookup" && f.Target.Kind == "base":
-					l.Refs[f.Name] = kinds[Num(val)] + ":" + fmt.Sprint(val)
-				case f.Type == "lookup":
-					l.Refs[f.Name] = fmt.Sprint(val)
-				case f.Of != nil && f.Of.Name == "team":
-					var names []string
-					json.Unmarshal(r[f.Name+".name"].(json.RawMessage), &names)
-					l.Refs[f.Name] = strings.Join(names, ";")
-				case f.Of != nil:
-					var refs []string
-					for _, id := range val.([]int64) {
-						refs = append(refs, map[bool]string{true: kinds[id] + ":"}[f.Of.Kind == "base"]+fmt.Sprint(id))
-					}
-					l.Refs[f.Name] = strings.Join(refs, ";")
-				case f.As() == "currency":
-					l.Fields[f.Name] = json.Number(money(val, c.Company.Digits).(string))
-				case f.Type == "stage":
-					if st := c.StageByID[Num(val)]; st != nil {
-						l.Fields[f.Name] = st.Name
-					}
-				case f.Type == "checkbox":
-					l.Fields[f.Name] = Num(val) == 1
-				default:
-					l.Fields[f.Name] = val
+		kinds, err := x.e.kinds(x.ctx, page.Records, fields)
+		if err != nil {
+			return err
+		}
+		lines, at := make([]bundle.Line, len(page.Records)), map[int64]*bundle.Line{}
+		for i, r := range page.Records {
+			l := &lines[i]
+			*l = bundle.Line{ID: fmt.Sprint(r["id"]), Fields: map[string]any{}, Refs: map[string]string{}}
+			at[Num(r["id"])] = l
+			if x.part == nil || !x.part.Blank {
+				l.Owner, l.CreatedAt, l.UpdatedAt = x.person(r["owner_id"]), Str(r["created_at"]), Str(r["updated_at"])
+				if r["owner_team_id"] != nil {
+					l.Fields["_team"] = x.team(r["owner_team_id"])
 				}
 			}
-			if err := out.line(*so, l); err != nil {
-				return n, err
+			if x.part != nil && x.part.Of[o.Name] != nil {
+				x.chosen = append(x.chosen, Num(r["id"]))
 			}
-			n++
+			for _, f := range fields {
+				if text, isRef := x.ref(o, f, r[f.Name], kinds); isRef {
+					if text != "" {
+						l.Refs[f.Name] = text
+					}
+				} else if v := x.value(f, r[f.Name]); v != nil {
+					l.Fields[f.Name] = v
+				}
+			}
+			x.mentions(l.Fields)
 		}
-		if page.Next == "" {
-			return n, nil
+		if err := x.beside(o, at); err != nil {
+			return err
 		}
-		after = page.Next
+		for _, l := range lines {
+			if err := x.out.line(so, l); err != nil {
+				return err
+			}
+			so.Count++
+		}
+		if q.After = page.Next; q.After == "" && !next() {
+			x.m.Objects = append(x.m.Objects, so)
+			return nil
+		}
 	}
 }
 
-func idText(v any) string {
-	if v == nil {
-		return ""
+func (x *exporter) ref(o *Object, f *Field, val any, kinds map[int64]string) (string, bool) {
+	to := cmp.Or(f.Target, f.Of)
+	if held := x.c.held(o, f); held != "" {
+		if val == nil {
+			return "", true
+		}
+		x.wants(held, Num(val))
+		return fmt.Sprint(val), true
 	}
-	return fmt.Sprint(v)
+	if to == nil || f.Type == "stage" {
+		return "", false
+	}
+	ids, _ := val.([]int64)
+	if f.Of == nil && val != nil {
+		ids = []int64{Num(val)}
+	}
+	var refs []string
+	for _, id := range ids {
+		switch to.Name {
+		case "user":
+			refs = append(refs, x.person(id))
+		case "team":
+			refs = append(refs, x.team(id))
+		default:
+			object := to.Name
+			if to.Kind == "base" {
+				object = kinds[id]
+				refs = append(refs, object+":"+fmt.Sprint(id))
+			} else {
+				refs = append(refs, fmt.Sprint(id))
+			}
+			x.wants(object, id)
+		}
+	}
+	return strings.Join(refs, ";"), true
+}
+
+func (x *exporter) value(f *Field, val any) any {
+	switch {
+	case val == nil:
+		return nil
+	case f.As() == "currency":
+		return json.Number(money(val, x.c.Company.Digits).(string))
+	case f.Type == "stage":
+		if st := x.c.StageByID[Num(val)]; st != nil {
+			return st.Name
+		}
+		return nil
+	case f.Type == "checkbox":
+		return Num(val) == 1
+	}
+	return val
+}
+
+var mentioned = regexp.MustCompile(`\]\(mention:(team-)?(\d+)\)`)
+
+func (x *exporter) mentions(fields map[string]any) {
+	for _, v := range fields {
+		text, _ := v.(string)
+		for _, m := range mentioned.FindAllStringSubmatch(text, -1) {
+			if id := WholeNum(m[2]); m[1] == "" {
+				x.people[id] = true
+			} else {
+				x.teams[id] = true
+			}
+		}
+	}
+}
+
+func (x *exporter) beside(o *Object, at map[int64]*bundle.Line) error {
+	if len(at) == 0 || x.part != nil && x.part.Blank {
+		return nil
+	}
+	ids := Ints(slices.Sorted(maps.Keys(at)))
+	err := Each(x.ctx, x.e.db, fmt.Sprintf(`SELECT id, created_by FROM record WHERE id IN (%s)`, ids), nil, func(rows *sql.Rows) error {
+		var record int64
+		var by any
+		err := rows.Scan(&record, &by)
+		at[record].CreatedBy = x.person(by)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	err = Each(x.ctx, x.e.db, fmt.Sprintf(`SELECT record_id, user_id FROM follower WHERE record_id IN (%s) ORDER BY record_id, user_id`, ids), nil, func(rows *sql.Rows) error {
+		var record, user int64
+		err := rows.Scan(&record, &user)
+		at[record].Followers = append(at[record].Followers, x.person(user))
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	if sends := x.e.landings[o.Name].Sends; sends != nil {
+		kept, err := sends(x.ctx, x.e.db, slices.Sorted(maps.Keys(at)))
+		if err != nil {
+			return err
+		}
+		for id, more := range kept {
+			maps.Copy(at[id].Fields, more)
+		}
+	}
+	return Each(x.ctx, x.e.db, fmt.Sprintf(`SELECT record_id, field_id, event, old_value, new_value, changed_at, changed_by, through FROM field_history WHERE record_id IN (%s) ORDER BY record_id, changed_at, id`, ids), nil, func(rows *sql.Rows) error {
+		var record int64
+		var field sql.NullInt64
+		var event string
+		var was, now, through sql.NullString
+		var by any
+		t := bundle.Turn{}
+		if err := rows.Scan(&record, &field, &event, &was, &now, &t.At, &by, &through); err != nil {
+			return err
+		}
+		t.By, t.Through = x.person(by), through.String
+		if f := x.c.FieldByID[field.Int64]; f != nil {
+			t.Field, t.From, t.To = f.Name, x.then(o, f, was.String), x.then(o, f, now.String)
+		} else if field.Valid {
+			return nil
+		} else {
+			t.Event, t.From, t.To = event, was.String, now.String
+		}
+		at[record].History = append(at[record].History, t)
+		return nil
+	})
+}
+
+func (x *exporter) then(o *Object, f *Field, held string) string {
+	switch {
+	case held == "":
+		return ""
+	case f.Type == "rich_text":
+		doc := rich.Stored(held)
+		called, err := names(x.ctx, x.e.db, doc)
+		if err != nil {
+			return ""
+		}
+		text := doc.Markdown(called)
+		x.mentions(map[string]any{"": text})
+		return text
+	case f.Of != nil:
+		var ids []int64
+		for _, one := range strings.Split(held, ";") {
+			ids = append(ids, WholeNum(one))
+		}
+		text, _ := x.ref(o, f, ids, nil)
+		return text
+	case f.Type == "lookup" && f.Lookup != "*":
+		text, _ := x.ref(o, f, WholeNum(held), nil)
+		return text
+	case f.Type == "stage" || f.As() == "currency":
+		return TextOf(x.value(f, WholeNum(held)))
+	}
+	return held
 }
 
 func (e *Engine) kinds(ctx context.Context, records []map[string]any, fields []*Field) (map[int64]string, error) {
@@ -260,83 +528,98 @@ func (e *Engine) kinds(ctx context.Context, records []map[string]any, fields []*
 	return out, err
 }
 
-func (e *Engine) exportItems(ctx context.Context, v *Viewer, c *Catalog, out writer) (bundle.Object, error) {
-	so := ActivityObject()
-	if err := out.object(so); err != nil {
-		return so, err
+func (x *exporter) on(list string) (string, []any, error) {
+	if x.part != nil {
+		ids, _ := json.Marshal(x.chosen)
+		return fmt.Sprintf(" AND EXISTS (SELECT 1 FROM record vr WHERE vr.id IN (%s) AND vr.id IN (SELECT value FROM json_each(:chosen)))", list), []any{sql.Named("chosen", string(ids))}, nil
 	}
+	s := x.e.Select(x.c, x.v, x.c.ByName["record"], false)
+	may := s.Whichever("vr")
+	if may == "1" {
+		return "", nil, nil
+	}
+	return fmt.Sprintf(" AND EXISTS (SELECT 1 FROM record vr WHERE vr.id IN (%s) AND (%s) IS 1)", list, may), x.e.Params(x.c, x.v), nil
+}
+
+func (x *exporter) items() error {
+	e, c := x.e, x.c
+	so := ActivityObject()
+	if err := x.out.object(so); err != nil {
+		return err
+	}
+	reasons := e.talk.placed(e.talk.Moved...)
+	on, args, err := x.on("SELECT l.record_id FROM conversation_link l WHERE l.conversation_id = c.id AND l.reason IN (" + reasons + ")")
+	if err != nil {
+		return err
+	}
+	query := `SELECT i.id, i.conversation_id, i.kind, i.direction, i.occurred_at, coalesce(i.subject, c.subject), i.body, i.duration_seconds, i.outcome, i.created_by, i.created_at, i.updated_at, i.doc, c.audience
+		FROM item i JOIN conversation c ON c.id = i.conversation_id WHERE i.id > :after AND ` + e.Select(c, x.v, c.ByName["record"], false).audience("c") + on + ` ORDER BY i.id LIMIT 500`
 	for after := int64(0); ; {
-		type it struct {
-			l    bundle.Line
-			conv int64
-		}
-		var page []it
+		var page []bundle.Line
+		var convs []int64
 		docs := []map[string]any{}
-		err := Each(ctx, e.db, `SELECT i.id, i.conversation_id, i.kind, i.direction, i.occurred_at, coalesce(i.subject, c.subject), i.body, i.duration_seconds, i.outcome, i.created_by, i.created_at, i.doc
-			FROM item i JOIN conversation c ON c.id = i.conversation_id WHERE i.id > ? AND `+e.Select(c, v, c.ByName["record"], false).audience("c")+` ORDER BY i.id LIMIT 500`, []any{after}, func(rows *sql.Rows) error {
-			var x it
-			var id int64
+		err := Each(x.ctx, e.db, query, append([]any{sql.Named("after", after)}, args...), func(rows *sql.Rows) error {
+			var id, conv int64
 			var kind, at, body string
-			var direction, subject, outcome sql.NullString
-			var duration, by sql.NullInt64
-			var created, doc sql.NullString
-			if err := rows.Scan(&id, &x.conv, &kind, &direction, &at, &subject, &body, &duration, &outcome, &by, &created, &doc); err != nil {
+			var direction, subject, outcome, created, updated, doc, audience sql.NullString
+			var duration sql.NullInt64
+			var by any
+			if err := rows.Scan(&id, &conv, &kind, &direction, &at, &subject, &body, &duration, &outcome, &by, &created, &updated, &doc, &audience); err != nil {
 				return err
 			}
-			x.l = bundle.Line{ID: fmt.Sprint(id), Fields: map[string]any{"kind": kind, "occurred_at": at}, Refs: map[string]string{}, CreatedAt: created.String}
-			for k, v := range map[string]sql.NullString{"direction": direction, "subject": subject, "outcome": outcome} {
-				if v.Valid && v.String != "" {
-					x.l.Fields[k] = v.String
+			l := bundle.Line{ID: fmt.Sprint(id), Fields: map[string]any{"kind": kind, "occurred_at": at}, Refs: map[string]string{}, CreatedBy: x.person(by), CreatedAt: created.String, UpdatedAt: updated.String}
+			for name, v := range map[string]string{"direction": direction.String, "subject": subject.String, "outcome": outcome.String, "body": body, "_audience": audience.String} {
+				if v != "" {
+					l.Fields[name] = v
 				}
 			}
-			if body != "" {
-				x.l.Fields["body"] = body
-			}
 			if doc.Valid {
-				x.l.Fields["body"], docs = doc.String, append(docs, x.l.Fields)
+				l.Fields["body"], docs = doc.String, append(docs, l.Fields)
 			}
 			if duration.Valid {
-				x.l.Fields["duration_seconds"] = duration.Int64
+				l.Fields["duration_seconds"] = duration.Int64
 			}
-			if by.Valid {
-				x.l.CreatedBy = fmt.Sprint(by.Int64)
-			}
-			after = id
-			page = append(page, x)
+			after, page, convs = id, append(page, l), append(convs, conv)
 			return nil
 		})
 		if err == nil {
-			err = e.shownRich(ctx, e.db, v.InMarkdown(), docs, "body")
+			err = e.shownRich(x.ctx, e.db, x.v.InMarkdown(), docs, "body")
 		}
-		if err != nil || len(page) == 0 {
-			return so, err
+		if err != nil {
+			return err
 		}
-		on := map[int64][]string{}
-		convs := make([]int64, len(page))
-		for i, x := range page {
-			convs[i] = x.conv
+		if len(page) == 0 {
+			x.m.Objects = append(x.m.Objects, so)
+			return nil
 		}
-		err = Each(ctx, e.db, fmt.Sprintf(`SELECT l.conversation_id, l.record_id, r.object_id FROM conversation_link l JOIN record r ON r.id = l.record_id
-			WHERE l.conversation_id IN (%s) AND l.reason IN (%s) AND r.deleted_at IS NULL ORDER BY l.conversation_id, l.record_id`, Ints(slices.Compact(slices.Sorted(slices.Values(convs)))), e.talk.placed(e.talk.Moved...)),
+		held := map[int64][]string{}
+		err = Each(x.ctx, e.db, fmt.Sprintf(`SELECT l.conversation_id, l.record_id, r.object_id FROM conversation_link l JOIN record r ON r.id = l.record_id
+			WHERE l.conversation_id IN (%s) AND l.reason IN (%s) AND r.deleted_at IS NULL ORDER BY l.conversation_id, l.record_id`, Ints(slices.Compact(slices.Sorted(slices.Values(convs)))), reasons),
 			nil, func(rows *sql.Rows) error {
 				var conv, record, kind int64
 				if err := rows.Scan(&conv, &record, &kind); err != nil {
 					return err
 				}
-				if len(on[conv]) < mostOn {
-					on[conv] = append(on[conv], c.ByID[kind].Name+":"+strconv.FormatInt(record, 10))
+				if len(held[conv]) < mostOn {
+					held[conv] = append(held[conv], c.ByID[kind].Name+":"+strconv.FormatInt(record, 10))
 				}
 				return nil
 			})
 		if err != nil {
-			return so, err
+			return err
 		}
-		for _, x := range page {
-			for i, ref := range on[x.conv] {
-				x.l.Refs[OnName(i+1)] = ref
+		for n, l := range page {
+			for i, ref := range held[convs[n]] {
+				l.Refs[OnName(i+1)] = ref
 			}
-			if err := out.line(so, x.l); err != nil {
-				return so, err
+			if said := TextOf(l.Fields["_audience"]); said != "" {
+				if l.Fields["_audience"], err = e.saidTo(x.ctx, said); err != nil {
+					return err
+				}
+			}
+			x.mentions(l.Fields)
+			if err := x.out.line(so, l); err != nil {
+				return err
 			}
 			so.Count++
 		}
@@ -362,30 +645,38 @@ func OnName(i int) string {
 	return fmt.Sprint("on_", i)
 }
 
-func (e *Engine) exportFiles(ctx context.Context, v *Viewer, out writer, sheets bool) (bundle.Object, error) {
+func (x *exporter) files(sheets bool) error {
 	so := bundle.Object{Name: "file", Label: "File", Plural: "Files", Becomes: "file", Fields: []bundle.Field{{Name: "name", Type: "text"}, {Name: "on", Type: "lookup", Lookup: "*"}}}
-	c := e.Catalog()
-	pass := func(each func(l bundle.Line, sha string) error) error {
+	on, args, err := x.on("SELECT f.record_id")
+	if err != nil {
+		return err
+	}
+	query := `SELECT f.id, f.name, f.sha256, f.record_id, r.object_id, f.item_id, f.created_by, f.created_at FROM file f JOIN record r ON r.id = f.record_id AND r.deleted_at IS NULL
+		WHERE f.id > :after AND f.is_draft = 0 AND ` + x.e.ofFile(x.v) + on + ` ORDER BY f.id LIMIT 200`
+	pass := func(do func(l bundle.Line, sha string) error) error {
 		for after := int64(0); ; {
-			type f struct {
-				l   bundle.Line
-				sha string
-			}
-			var page []f
-			err := eachRow(ctx, e, v, after, func(id int64, name, sha string, record, kind int64, by sql.NullInt64, at string) {
-				after = id
-				x := f{sha: sha, l: bundle.Line{ID: fmt.Sprint(id), Fields: map[string]any{"name": name}, Refs: map[string]string{"on": c.ByID[kind].Name + ":" + fmt.Sprint(record)},
-					File: path.Join("files", fmt.Sprint(id), name), CreatedAt: at}}
-				if by.Valid {
-					x.l.CreatedBy = fmt.Sprint(by.Int64)
+			var page []bundle.Line
+			var sums []string
+			err := Each(x.ctx, x.e.db, query, append([]any{sql.Named("after", after)}, args...), func(rows *sql.Rows) error {
+				var record, kind int64
+				var item sql.NullInt64
+				var name, sha, at string
+				var by any
+				if err := rows.Scan(&after, &name, &sha, &record, &kind, &item, &by, &at); err != nil {
+					return err
 				}
-				page = append(page, x)
+				ref := x.c.ByID[kind].Name + ":" + fmt.Sprint(record)
+				if item.Valid {
+					ref = "activity:" + fmt.Sprint(item.Int64)
+				}
+				page, sums = append(page, bundle.Line{ID: fmt.Sprint(after), Fields: map[string]any{"name": name}, Refs: map[string]string{"on": ref}, File: path.Join("files", fmt.Sprint(after), name), CreatedBy: x.person(by), CreatedAt: at}), append(sums, sha)
+				return nil
 			})
 			if err != nil || len(page) == 0 {
 				return err
 			}
-			for _, x := range page {
-				if err := each(x.l, x.sha); err != nil {
+			for i, l := range page {
+				if err := do(l, sums[i]); err != nil {
 					return err
 				}
 			}
@@ -393,37 +684,24 @@ func (e *Engine) exportFiles(ctx context.Context, v *Viewer, out writer, sheets 
 	}
 	if !sheets {
 		err := pass(func(l bundle.Line, sha string) error {
-			body, err := e.Data.Open(e.stored(sha))
+			body, err := x.e.Data.Open(x.e.stored(sha))
 			if err != nil {
 				return err
 			}
 			defer body.Close()
-			return out.file(l.File[len("files/"):], body)
+			return x.out.file(l.File[len("files/"):], body)
 		})
 		if err != nil {
-			return so, err
-		}
-	}
-	if err := out.object(so); err != nil {
-		return so, err
-	}
-	err := pass(func(l bundle.Line, _ string) error {
-		so.Count++
-		return out.line(so, l)
-	})
-	return so, err
-}
-
-func eachRow(ctx context.Context, e *Engine, v *Viewer, after int64, row func(id int64, name, sha string, record, kind int64, by sql.NullInt64, at string)) error {
-	return Each(ctx, e.db, `SELECT f.id, f.name, f.sha256, f.record_id, r.object_id, f.created_by, f.created_at FROM file f JOIN record r ON r.id = f.record_id AND r.deleted_at IS NULL
-		WHERE f.id > ? AND f.is_draft = 0 AND `+e.ofFile(v)+` ORDER BY f.id LIMIT 200`, []any{after}, func(rows *sql.Rows) error {
-		var id, record, kind int64
-		var name, sha, at string
-		var by sql.NullInt64
-		if err := rows.Scan(&id, &name, &sha, &record, &kind, &by, &at); err != nil {
 			return err
 		}
-		row(id, name, sha, record, kind, by, at)
-		return nil
+	}
+	if err := x.out.object(so); err != nil {
+		return err
+	}
+	err = pass(func(l bundle.Line, _ string) error {
+		so.Count++
+		return x.out.line(so, l)
 	})
+	x.m.Objects = append(x.m.Objects, so)
+	return err
 }

@@ -66,6 +66,16 @@ func (p *Pass) Slice(next string, n int) []string {
 	return keys
 }
 
+// Place is where a run of keys after this one begins, and At the nth of them, so many can be given a few at a time.
+func Place(after string) int64 {
+	if after == "" {
+		return room / 2
+	}
+	return int64(floor(after))
+}
+
+func At(place, n int64) string { return key(int(place + step*n)) }
+
 func march(from, by, n int) []string {
 	if last := from + by*n; last <= 0 || last >= room {
 		return nil

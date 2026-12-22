@@ -32,8 +32,10 @@ type Query struct {
 	Change  bool
 	Tag     string
 
-	ID     int64
-	Free   bool
+	ID   int64
+	Free bool
+	// Every lists what is set aside too.
+	Every  bool
 	any    bool
 	total  bool
 	Busy   bool
@@ -481,7 +483,7 @@ func (s *Select) restrict(q *Query) {
 			s.Where = append(s.Where, t)
 		}
 	}
-	if !q.Bin && !q.any && q.ID == 0 {
+	if !q.Bin && !q.any && !q.Every && q.ID == 0 {
 		s.leaveAside(o, q.Filters)
 	}
 }
@@ -603,6 +605,12 @@ func (s *Select) columns(paths []string) ([]column, error) {
 			name, called, err := s.path(p + ".name")
 			if err != nil {
 				name, called = "NULL", nameField
+			} else if f.Target != nil && f.Target.Name == "user" {
+				n, _, _, err := s.find(p)
+				if err != nil {
+					return nil, err
+				}
+				name = fmt.Sprintf(`coalesce(%s, (SELECT so.name FROM pending_user pu JOIN source_owner so ON so.id = pu.source_owner_id WHERE pu.record_id = %s.id AND pu.field_id = %d))`, name, n.rec, f.ID)
 			}
 			cols = append(cols, column{key: p + ".name", expr: name, f: called})
 			if f.Target != nil && f.Target.Kind == "base" {

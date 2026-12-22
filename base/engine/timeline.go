@@ -238,7 +238,7 @@ func (e *Engine) ItemsSQL(c *Catalog, v *Viewer, rec int64, ids []int64) (string
 	may := s.Whichever("vr")
 	called := e.calledBy(c, v, "vr")
 	return fmt.Sprintf(`SELECT i.id, i.kind, i.direction, i.is_public, i.occurred_at, nullif(coalesce(i.subject, c.subject), ''), i.body, i.duration_seconds, i.outcome,
-		i.created_by, u.name, i.created_through, i.updated_at, i.conversation_id, i.url, l.reason, vr.id, vr.object_id, `+called+`,
+		i.created_by, `+wrote("i")+`, i.created_through, i.updated_at, i.conversation_id, i.url, l.reason, vr.id, vr.object_id, `+called+`,
 		(SELECT json_group_array(json_object('id', m.user_id, 'name', mu.name)) FROM item_mention m JOIN _user mu ON mu.id = m.user_id WHERE m.item_id = i.id),
 		(SELECT json_group_array(json_object('emoji', x.emoji, 'people', json(x.people))) FROM (SELECT ir.emoji, json_group_array(json_object('id', ir.user_id, 'name', iu.name)) AS people
 			FROM item_reaction ir JOIN _user iu ON iu.id = ir.user_id WHERE ir.item_id = i.id GROUP BY ir.emoji ORDER BY min(ir.created_at), ir.emoji) x),
@@ -299,7 +299,7 @@ func (e *Engine) changes(ctx context.Context, c *Catalog, v *Viewer, o *Object, 
 		return nil, err
 	}
 	to := newPointed()
-	err = Each(ctx, e.db, fmt.Sprintf(`SELECT h.id, h.event, h.field_id, h.old_value, h.new_value, h.changed_at, h.changed_by, u.name, h.through
+	err = Each(ctx, e.db, fmt.Sprintf(`SELECT h.id, h.event, h.field_id, h.old_value, h.new_value, h.changed_at, h.changed_by, `+wrote("h")+`, h.through
 		FROM field_history h LEFT JOIN _user u ON u.id = h.changed_by WHERE h.id IN (%s)`, Ints(ids)), nil, func(rows *sql.Rows) error {
 		var id int64
 		var event, at string
