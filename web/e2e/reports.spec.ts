@@ -24,7 +24,7 @@ async function put(page: Page, well: string, field: string) {
   await page.getByRole('option', { name: field, exact: true }).click();
 }
 
-const drawn = (page: Page) => page.locator('.rp-chart crm-chart');
+const drawn = (page: Page) => page.locator('.rp-chart app-chart');
 
 test('the reports there are, in their folders, each a picture of itself, found by name', async ({ page }) => {
   const release = await hold(page, /\/api\/reports$/);
@@ -218,7 +218,7 @@ test('a ready-made report, a matrix, and each kind of chart', async ({ page }) =
   expect(shares.reduce((s, x) => s + parseInt(x), 0)).toBe(100);
   await expect(drawn(page).locator('.ch-ring text').first()).toHaveText(`${shares[0]}`);
   await expect(drawn(page).locator('.ch-ring text').nth(1)).toHaveText('good');
-  await expect(drawn(page).locator('.ch-arc').filter({ hasText: 'Bad' }).locator('crm-i')).toBeVisible();
+  await expect(drawn(page).locator('.ch-arc').filter({ hasText: 'Bad' }).locator('app-i')).toBeVisible();
   expect((await drawn(page).locator('.ch-p').evaluateAll(arcs => arcs.map(a => a.getAttribute('stroke')))).join()).not.toContain('--bad');
   await page.waitForTimeout(450);
   await shot(page, '19-chart-ring');

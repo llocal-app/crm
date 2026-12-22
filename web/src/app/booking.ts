@@ -1,14 +1,14 @@
 import { Component, ElementRef, ViewEncapsulation, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Api, Rec, refusal } from './api';
-import { Dialog } from './crm/form';
-import { first, minuteOf, span, weekdayName } from './crm/format';
-import { Face, Glyph, Info } from './crm/marks';
-import { LinkMark } from './crm/marks-setup';
-import { State } from './crm/state';
+import { Api, Rec, refusal } from './base/api';
+import { Dialog } from './base/form/form';
+import { first, minuteOf, span, weekdayName } from './base/format';
+import { Face, Glyph, Info } from './base/marks/marks';
+import { LinkMark } from './base/marks/marks-setup';
+import { State } from './base/marks/state';
 import { BookingPage, Hours, MailApi, MeetingLink } from './mail-api';
 import { Toasts, quote } from './ui';
-import { t } from './i18n';
+import { t } from './base/i18n';
 
 const week = [1, 2, 3, 4, 5, 6, 0];
 /** The hours the week shows unless a page keeps hours outside them. */
@@ -29,19 +29,19 @@ const meetings: [string, string][] = [['meet', 'Google Meet'], ['teams', 'Teams'
   imports: [Dialog, Face, Glyph, Info, LinkMark, RouterLink, State],
   template: `
     <header class="mp-head">
-      @if (open()) {<button type="button" class="btn quiet sm icon" aria-label="All booking pages" (click)="close()"><crm-i m="back" [s]="18" /></button>}
+      @if (open()) {<button type="button" class="btn quiet sm icon" aria-label="All booking pages" (click)="close()"><app-i m="back" [s]="18" /></button>}
       <h1>{{ open()?.name || 'Booking pages' }}</h1>
-      @if (!open()) {<crm-info text="A booking page shows a stranger only the times that are free, inside its hours. Booking makes the meeting with its link, makes or finds the lead, and mails a confirmation with links to move or cancel it." />}
-      @if (open() && state()) {<span class="bk-state" role="status">@if (state() === 'saved') {<crm-i m="done" [s]="14" [b]="true" />Saved} @else {<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>Saving}</span>}
+      @if (!open()) {<app-info text="A booking page shows a stranger only the times that are free, inside its hours. Booking makes the meeting with its link, makes or finds the lead, and mails a confirmation with links to move or cancel it." />}
+      @if (open() && state()) {<span class="bk-state" role="status">@if (state() === 'saved') {<app-i m="done" [s]="14" [b]="true" />Saved} @else {<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>Saving}</span>}
       <span class="grow"></span>
       @if (!open() && pages()?.length) {
-        @if (teams().length) {<label class="btn bk-new"><crm-i m="add" [s]="18" />New page<select aria-label="New page" #np (change)="start(np.value); np.value = ''"><option value="">New page</option><option value="me">Mine</option>@for (t of teams(); track t['id']) {<option [value]="t['id']">{{ t['name'] }}, taken in turn</option>}</select></label>}
-        @else {<button type="button" class="btn" (click)="start('me')"><crm-i m="add" [s]="18" />New page</button>}
+        @if (teams().length) {<label class="btn bk-new"><app-i m="add" [s]="18" />New page<select aria-label="New page" #np (change)="start(np.value); np.value = ''"><option value="">New page</option><option value="me">Mine</option>@for (t of teams(); track t['id']) {<option [value]="t['id']">{{ t['name'] }}, taken in turn</option>}</select></label>}
+        @else {<button type="button" class="btn" (click)="start('me')"><app-i m="add" [s]="18" />New page</button>}
       }
       @if (open(); as p) {<label class="swl">{{ p.is_active ? 'On' : 'Off' }}<input type="checkbox" role="switch" class="swi" aria-label="On" [checked]="p.is_active" (change)="set({ is_active: $any($event.target).checked })" /></label>}
     </header>
     @if (failed(); as text) {
-      <div class="card"><crm-state m="failed" tone="bad" [line]="text"><button type="button" class="btn" (click)="load()"><crm-i m="refresh" [s]="18" />Try again</button></crm-state></div>
+      <div class="card"><app-state m="failed" tone="bad" [line]="text"><button type="button" class="btn" (click)="load()"><app-i m="refresh" [s]="18" />Try again</button></app-state></div>
     } @else if (!pages()) {
       <div class="card mp-bone" role="status" aria-label="Loading">@for (w of [40, 64, 52]; track w) {<span class="skel" [style.width.%]="w"></span>}</div>
     } @else if (open(); as p) {
@@ -52,11 +52,11 @@ const meetings: [string, string][] = [['meet', 'Google Meet'], ['teams', 'Teams'
             <div class="field"><label for="bk-n">Name</label><input id="bk-n" maxlength="120" [value]="p.name" #n [class.invalid]="!!errors()['name']" (input)="set({ name: n.value })" /></div>
             <div class="field"><label for="bk-s">Address</label><span class="bk-slug" [class.invalid]="!!errors()['slug']"><span class="meta">/book/</span><input id="bk-s" maxlength="61" autocapitalize="off" spellcheck="false" [value]="p.slug" #sl (input)="set({ slug: sl.value.toLowerCase() })" /></span></div>
           </div>
-          @if (errors()['name'] || errors()['slug'] || errors()['']; as e) {<p class="field-error" role="alert"><crm-i m="late" [s]="14" [b]="true" />{{ e }}</p>}
+          @if (errors()['name'] || errors()['slug'] || errors()['']; as e) {<p class="field-error" role="alert"><app-i m="late" [s]="14" [b]="true" />{{ e }}</p>}
           <div class="field"><label for="bk-ab">What to expect</label><textarea id="bk-ab" class="bk-about" rows="2" maxlength="500" placeholder="A line or two the customer reads before picking a time" [value]="p.about" #ab (input)="set({ about: ab.value })"></textarea></div>
           <div class="bk-row"><span class="bk-l">With</span>
-            @if (p.team_id) {<span class="chip"><crm-face [name]="teamName(p.team_id)" [team]="true" size="sm" />{{ teamName(p.team_id) }}</span><span class="bk-turn"><crm-i m="in-turn" [s]="14" />taken in turn</span>}
-            @else {<span class="chip"><crm-face [name]="api.people().get(p.user_id!) ?? null" size="sm" />{{ api.people().get(p.user_id!) }}</span>}
+            @if (p.team_id) {<span class="chip"><app-face [name]="teamName(p.team_id)" [team]="true" size="sm" />{{ teamName(p.team_id) }}</span><span class="bk-turn"><app-i m="in-turn" [s]="14" />taken in turn</span>}
+            @else {<span class="chip"><app-face [name]="api.people().get(p.user_id!) ?? null" size="sm" />{{ api.people().get(p.user_id!) }}</span>}
           </div>
           <div class="bk-row" role="group" aria-label="Lengths"><span class="bk-l">Lengths</span>
             @for (m of lengthsOf(p); track m) {<button type="button" class="chip" [class.on]="p.minutes.includes(m)" [attr.aria-pressed]="p.minutes.includes(m)" (click)="length(m)">{{ span(m) }}</button>}
@@ -78,15 +78,15 @@ const meetings: [string, string][] = [['meet', 'Google Meet'], ['teams', 'Teams'
             </div>
             <!-- A day's hours typed, or every weekday's at once: what a drag would paint. -->
             <div class="bk-type" role="group" [attr.aria-label]="t('booking.type_hours', 'Type the hours')">
-              <label class="chip pickc"><select [attr.aria-label]="t('booking.which_days', 'Which days')" #td>@for (o of dayChoices(); track o[0]) {<option [value]="o[0]">{{ o[1] }}</option>}</select><crm-i m="opens" [s]="12" [b]="true" /></label>
-              <label class="chip pickc"><select [attr.aria-label]="t('booking.from', 'From')" #tf>@for (m of halves; track m) {<option [value]="m" [selected]="m === 540">{{ minuteOf(m) }}</option>}</select><crm-i m="opens" [s]="12" [b]="true" /></label>
-              <crm-i m="then" [s]="12" [b]="true" />
-              <label class="chip pickc"><select [attr.aria-label]="t('booking.to', 'To')" #tt>@for (m of halves.slice(1); track m) {<option [value]="m" [selected]="m === 1020">{{ m === 1440 ? t('booking.midnight', 'Midnight') : minuteOf(m) }}</option>}<option value="1440">{{ t('booking.midnight', 'Midnight') }}</option></select><crm-i m="opens" [s]="12" [b]="true" /></label>
+              <label class="chip pickc"><select [attr.aria-label]="t('booking.which_days', 'Which days')" #td>@for (o of dayChoices(); track o[0]) {<option [value]="o[0]">{{ o[1] }}</option>}</select><app-i m="opens" [s]="12" [b]="true" /></label>
+              <label class="chip pickc"><select [attr.aria-label]="t('booking.from', 'From')" #tf>@for (m of halves; track m) {<option [value]="m" [selected]="m === 540">{{ minuteOf(m) }}</option>}</select><app-i m="opens" [s]="12" [b]="true" /></label>
+              <app-i m="then" [s]="12" [b]="true" />
+              <label class="chip pickc"><select [attr.aria-label]="t('booking.to', 'To')" #tt>@for (m of halves.slice(1); track m) {<option [value]="m" [selected]="m === 1020">{{ m === 1440 ? t('booking.midnight', 'Midnight') : minuteOf(m) }}</option>}<option value="1440">{{ t('booking.midnight', 'Midnight') }}</option></select><app-i m="opens" [s]="12" [b]="true" /></label>
               <button type="button" class="btn sm" (click)="typeHours(td.value, +tf.value, +tt.value)">{{ t('booking.set_hours', 'Set') }}</button>
             </div>
           </div>
           <div class="bk-two">
-            <div class="field"><label for="bk-g">Gap between<crm-info text="Kept free before and after each meeting, so two never meet end to end." /></label><select id="bk-g" #g (change)="set({ gap_minutes: +g.value })">@for (m of gaps; track m) {<option [value]="m" [selected]="m === p.gap_minutes">{{ m ? span(m) : 'Nothing' }}</option>}</select></div>
+            <div class="field"><label for="bk-g">Gap between<app-info text="Kept free before and after each meeting, so two never meet end to end." /></label><select id="bk-g" #g (change)="set({ gap_minutes: +g.value })">@for (m of gaps; track m) {<option [value]="m" [selected]="m === p.gap_minutes">{{ m ? span(m) : 'Nothing' }}</option>}</select></div>
             <div class="field"><label for="bk-nt">Soonest</label><select id="bk-nt" #nt (change)="set({ notice_minutes: +nt.value })">@for (m of notices(); track m) {<option [value]="m" [selected]="m === p.notice_minutes">{{ m ? span(m) + ' ahead' : 'Right away' }}</option>}</select></div>
             <div class="field"><label for="bk-da">Farthest</label><select id="bk-da" #da (change)="set({ days_ahead: +da.value })">@for (d of aheads(); track d) {<option [value]="d" [selected]="d === p.days_ahead">{{ d }} days ahead</option>}</select></div>
           </div>
@@ -95,21 +95,21 @@ const meetings: [string, string][] = [['meet', 'Google Meet'], ['teams', 'Teams'
             @for (m of meetings; track m[0]) {
               @let l = linkOf(p, m[0]);
               @if (l.state !== 'off' || p.meeting === m[0]) {
-                <button type="button" role="radio" class="chip bk-link" [class.on]="p.meeting === m[0]" [attr.aria-checked]="p.meeting === m[0]" (click)="set({ meeting: m[0] })"><crm-link [state]="l.state === 'off' ? 'broken' : 'ok'" />{{ m[1] }}@if (l.state === 'practice') {<span class="bk-prac">practice</span>}</button>
+                <button type="button" role="radio" class="chip bk-link" [class.on]="p.meeting === m[0]" [attr.aria-checked]="p.meeting === m[0]" (click)="set({ meeting: m[0] })"><app-link [state]="l.state === 'off' ? 'broken' : 'ok'" />{{ m[1] }}@if (l.state === 'practice') {<span class="bk-prac">practice</span>}</button>
               } @else if (fixAt(p, l); as at) {
-                <a class="chip bk-link off" [routerLink]="at" [attr.aria-label]="m[1] + ': ' + l.why"><crm-link state="off" />{{ m[1] }}<span class="bk-prac">Set up first</span></a>
+                <a class="chip bk-link off" [routerLink]="at" [attr.aria-label]="m[1] + ': ' + l.why"><app-link state="off" />{{ m[1] }}<span class="bk-prac">Set up first</span></a>
               } @else {
-                <span class="chip bk-link off" role="radio" aria-checked="false" aria-disabled="true" [attr.aria-label]="m[1] + ': ' + l.why"><crm-link state="off" />{{ m[1] }}<span class="bk-prac">Not set up</span></span>
+                <span class="chip bk-link off" role="radio" aria-checked="false" aria-disabled="true" [attr.aria-label]="m[1] + ': ' + l.why"><app-link state="off" />{{ m[1] }}<span class="bk-prac">Not set up</span></span>
               }
             }
-          </span>@if (practiced(p)) {<crm-info [text]="t('booking.practice_why', 'Practice: your calendar is a practice one, so a booking gets a link that looks real and leads nowhere. Connect Google (for Meet) or Microsoft 365 (for Teams) in My mailbox, and bookings get real links.')" />}</div>
-          <div class="field"><label for="bk-pl">Where<crm-info text="For a meeting in person: the street or the site. It goes on the customer’s confirmation and on the meeting in the calendar." /></label><input id="bk-pl" maxlength="200" placeholder="A street or a site, when you meet in person" [value]="p.place" #pl (input)="set({ place: pl.value })" /></div>
-          @if (errors()['meeting']; as e) {<p class="field-error bk-why" role="alert"><crm-i m="late" [s]="14" [b]="true" />{{ e }}</p>}
+          </span>@if (practiced(p)) {<app-info [text]="t('booking.practice_why', 'Practice: your calendar is a practice one, so a booking gets a link that looks real and leads nowhere. Connect Google (for Meet) or Microsoft 365 (for Teams) in My mailbox, and bookings get real links.')" />}</div>
+          <div class="field"><label for="bk-pl">Where<app-info text="For a meeting in person: the street or the site. It goes on the customer’s confirmation and on the meeting in the calendar." /></label><input id="bk-pl" maxlength="200" placeholder="A street or a site, when you meet in person" [value]="p.place" #pl (input)="set({ place: pl.value })" /></div>
+          @if (errors()['meeting']; as e) {<p class="field-error bk-why" role="alert"><app-i m="late" [s]="14" [b]="true" />{{ e }}</p>}
           @if (p.meeting !== 'none' && linkOf(p, p.meeting).state === 'off') {
             @let l = linkOf(p, p.meeting);
-            <p class="cx-note bk-why" role="note"><crm-i m="late" [s]="14" [b]="true" /><span>{{ l.why }}@if (fixAt(p, l); as at) { <a [routerLink]="at">{{ l.fix === 'app' ? 'Set it up' : 'Connect it' }}</a>}</span></p>
+            <p class="cx-note bk-why" role="note"><app-i m="late" [s]="14" [b]="true" /><span>{{ l.why }}@if (fixAt(p, l); as at) { <a [routerLink]="at">{{ l.fix === 'app' ? 'Set it up' : 'Connect it' }}</a>}</span></p>
           } @else if (p.meeting === 'zoom' && cutOff(p); as n) {
-            <p class="cx-note bk-why" role="note"><crm-i m="late" [s]="14" [b]="true" /><span>{{ t('booking.zoom_longest', 'Zoom’s Basic plan ends a meeting after {n, plural, one {# minute} other {# minutes}}: a longer booking is cut off then.', { n }) }}</span></p>
+            <p class="cx-note bk-why" role="note"><app-i m="late" [s]="14" [b]="true" /><span>{{ t('booking.zoom_longest', 'Zoom’s Basic plan ends a meeting after {n, plural, one {# minute} other {# minutes}}: a longer booking is cut off then.', { n }) }}</span></p>
           }
           <div class="field"><span class="field-label bk-qh"><span class="grow">Asks</span></span>
             <ol class="bk-qs">
@@ -118,41 +118,41 @@ const meetings: [string, string][] = [['meet', 'Google Meet'], ['teams', 'Teams'
               @for (q of p.questions; track $index; let i = $index) {
                 <li><input class="grow" [attr.aria-label]="'Question ' + (i + 1)" placeholder="What to ask" maxlength="200" [value]="q.label" #ql (input)="question(i, { label: ql.value })" />
                   <label class="swl bk-req">{{ t('booking.required', 'Required') }}<input type="checkbox" role="switch" class="swi" [checked]="q.required" [attr.aria-label]="(q.label || 'Question ' + (i + 1)) + ' is required'" (change)="question(i, { required: $any($event.target).checked })" /></label>
-                  <button type="button" class="btn quiet sm icon" [attr.aria-label]="'Stop asking ' + (q.label || 'question ' + (i + 1))" (click)="set({ questions: without(p.questions, i) })"><crm-i m="close" [s]="14" [b]="true" /></button></li>
+                  <button type="button" class="btn quiet sm icon" [attr.aria-label]="'Stop asking ' + (q.label || 'question ' + (i + 1))" (click)="set({ questions: without(p.questions, i) })"><app-i m="close" [s]="14" [b]="true" /></button></li>
               }
-              @if (p.questions.length < 10) {<li class="bk-add"><button type="button" (click)="set({ questions: [...p.questions, { label: '', required: false }] })"><crm-i m="add" [s]="14" [b]="true" />Question</button></li>}
+              @if (p.questions.length < 10) {<li class="bk-add"><button type="button" (click)="set({ questions: [...p.questions, { label: '', required: false }] })"><app-i m="add" [s]="14" [b]="true" />Question</button></li>}
             </ol>
           </div>
-          <div class="tp-foot"><button type="button" class="btn quiet sm" (click)="removing.set(true)"><crm-i m="delete" [s]="16" />Delete</button></div>
+          <div class="tp-foot"><button type="button" class="btn quiet sm" (click)="removing.set(true)"><app-i m="delete" [s]="16" />Delete</button></div>
         </form>
         <section class="card bk-view" [class.away]="!viewing()" aria-label="The page, as a stranger sees it">
           @let at = framed() || p.url;
-          <div class="bk-bar">@if (framed()) {<span class="bk-booked">{{ t('booking.its_page', 'The booking’s own page') }}</span>}<span class="bk-url" [title]="at">{{ shown(at) }}</span><button type="button" class="btn sm" (click)="copy(at)"><crm-i m="copy" [s]="16" />Copy</button><a class="btn quiet sm icon" [href]="at" target="_blank" rel="noopener" [attr.aria-label]="t('booking.open', 'Open it in a new tab')" [title]="t('booking.open', 'Open it in a new tab')"><crm-i m="out" [s]="16" /></a></div>
+          <div class="bk-bar">@if (framed()) {<span class="bk-booked">{{ t('booking.its_page', 'The booking’s own page') }}</span>}<span class="bk-url" [title]="at">{{ shown(at) }}</span><button type="button" class="btn sm" (click)="copy(at)"><app-i m="copy" [s]="16" />Copy</button><a class="btn quiet sm icon" [href]="at" target="_blank" rel="noopener" [attr.aria-label]="t('booking.open', 'Open it in a new tab')" [title]="t('booking.open', 'Open it in a new tab')"><app-i m="out" [s]="16" /></a></div>
           @if (p.is_active) {<iframe class="bk-frame" #frame title="The page as a stranger sees it" (load)="followFrame()"></iframe>}
-          @else {<crm-state m="event" line="Switched off: the address shows nothing" [small]="true" [flat]="true" />}
+          @else {<app-state m="event" line="Switched off: the address shows nothing" [small]="true" [flat]="true" />}
         </section>
       </div>
     } @else if (!pages()!.length) {
-      <div class="card"><crm-state m="event" line="A link a stranger opens to pick a time with you"><button type="button" class="btn primary" (click)="start('me')"><crm-i m="add" [s]="18" />New page</button></crm-state></div>
+      <div class="card"><app-state m="event" line="A link a stranger opens to pick a time with you"><button type="button" class="btn primary" (click)="start('me')"><app-i m="add" [s]="18" />New page</button></app-state></div>
     } @else {
       <ul class="bk-list">
         @for (p of pages(); track p.id) {
           <li class="card bk-item" [class.calm]="!p.is_active">
             <button type="button" class="bk-open" (click)="show(p)">
-              @if (p.team_id) {<crm-face [name]="teamName(p.team_id)" [team]="true" />} @else {<crm-face [name]="api.people().get(p.user_id!) ?? null" />}
+              @if (p.team_id) {<app-face [name]="teamName(p.team_id)" [team]="true" />} @else {<app-face [name]="api.people().get(p.user_id!) ?? null" />}
               <span class="tp-n"><b>{{ p.name }}</b><span class="meta">{{ lengthWords(p) }}</span><span class="bk-url" [title]="p.url">{{ shownUrl(p) }}</span></span>
             </button>
             <label class="swl bk-on">{{ p.is_active ? 'On' : 'Off' }}<input type="checkbox" role="switch" class="swi" [attr.aria-label]="p.name + ' is on'" [checked]="p.is_active" (change)="turn(p, $any($event.target).checked)" /></label>
-            <button type="button" class="btn sm" [attr.aria-label]="'Copy the address of ' + p.name" (click)="copy(p.url)"><crm-i m="copy" [s]="16" />Copy</button>
+            <button type="button" class="btn sm" [attr.aria-label]="'Copy the address of ' + p.name" (click)="copy(p.url)"><app-i m="copy" [s]="16" />Copy</button>
           </li>
         }
       </ul>
     }
-    <crm-dialog [open]="removing()" (closed)="removing.set(false)">
+    <app-dialog [open]="removing()" (closed)="removing.set(false)">
       <h2 head>Delete {{ quote(open()?.name ?? '') }}?</h2>
       <div class="dialog-body"><p>Its address stops working. Meetings already booked through it stay.</p></div>
       <footer class="dialog-foot"><button type="button" class="btn quiet" (click)="removing.set(false)">Cancel</button><button type="button" class="btn primary" (click)="remove()">Delete</button></footer>
-    </crm-dialog>
+    </app-dialog>
   `,
 })
 export class Booking {

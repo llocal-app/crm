@@ -20,7 +20,7 @@ const sendOf = (form: Locator) => form.getByRole('button', { name: /^Send(?! lat
 const earlier = (page: Page) => page.getByRole('list', { name: 'Earlier' });
 const next = (page: Page) => page.getByRole('list', { name: 'Next', exact: true });
 /** A thread wherever it stands: under Next while it waits for an answer, under Earlier once it has one. */
-const threadOf = (page: Page, subject: string) => page.locator('crm-timeline li.th', { hasText: subject });
+const threadOf = (page: Page, subject: string) => page.locator('app-timeline li.th', { hasText: subject });
 /** The record's one act, where it stands: the path's end or the head on a computer, the pinned bar on a phone. */
 const act = (page: Page, name: string | RegExp) => page.locator(phone() ? '.actbar' : '.pth-acts, .hd-a').getByRole('button', { name });
 /** On a phone a photograph is of the window: what it is named for is brought under the shell's bar first. */
@@ -144,7 +144,7 @@ test('mail on a deal reads as threads, and a thread only its owner reads stays h
   await expect(thread.getByRole('article').first()).toContainText('Kept here, sent to nobody');
   await expect(thread.getByRole('article').nth(1)).not.toContainText('On Tuesday Maya Okafor wrote');
   // Why it is here is one press or hover away.
-  await thread.locator('crm-info button').click();
+  await thread.locator('app-info button').click();
   await expect(thread.getByRole('note')).toContainText('written from this record');
   await frame(page, thread);
   await expect(thread.getByRole('article').first()).toBeInViewport();
@@ -175,7 +175,7 @@ test('mail on a deal reads as threads, and a thread only its owner reads stays h
   await as(context, 'Tom Lindqvist');
   await visit(page, 'account', d.account.id);
   await expect(earlier(page)).toBeVisible();
-  await expect(page.locator('crm-timeline')).not.toContainText('A word before the tender');
+  await expect(page.locator('app-timeline')).not.toContainText('A word before the tender');
   await as(context, 'Maya Okafor');
   await visit(page, 'account', d.account.id);
   // They wrote last and it is hers to answer: the thread stands under Next, its node her own blue circle with the words
@@ -246,10 +246,10 @@ test('a seller writes from a deal with a template and a file, the answer arrives
     await expect(form.getByRole('textbox', { name: 'Message' })).toContainText('As the chef you will want page 2');
 
     // A file from the computer goes on the record and onto the mail, under the limit said beside it.
-    await page.locator('crm-mail input[type=file]').setInputFiles({ name: 'Dish room proposal.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n' + 'proposal '.repeat(40000)) });
+    await page.locator('app-mail input[type=file]').setInputFiles({ name: 'Dish room proposal.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n' + 'proposal '.repeat(40000)) });
     await expect(form.locator('.ml-file')).toContainText('Dish room proposal.pdf');
     // The limit is a share bar; its words come only near it.
-    await expect(form.locator('.ml-lim crm-share')).toBeVisible();
+    await expect(form.locator('.ml-lim app-share')).toBeVisible();
     await expect(form.locator('.ml-lim')).not.toContainText('1 of 10');
     await shot(page, '27-mail-files');
     // Later is two presses away: its times stand over the foot, and are put away again with the message as it was.
@@ -290,7 +290,7 @@ test('a seller writes from a deal with a template and a file, the answer arrives
     await expect(thread.locator('.th-turn')).toHaveText('Your turn');
     await expect(act(page, 'Reply to Nadia')).toHaveClass(/primary/);
     await expect(page.locator('.btn.primary:visible')).toHaveCount(1);
-    await expect(page.locator('crm-timeline .nonext')).toHaveCount(0);
+    await expect(page.locator('app-timeline .nonext')).toHaveCount(0);
     await frame(page, page.locator('.rtabs'));
     await expect(thread.getByRole('article').last()).toBeInViewport({ ratio: 1 });
     await shot(page, '27-mail-answer');
@@ -324,7 +324,7 @@ test('a seller writes from a deal with a template and a file, the answer arrives
     await shot(page, '27-mail-reply');
     await sendOf(reply).click();
     await expect(reply).toBeHidden();
-    await expect(thread.locator('crm-count')).toHaveText('3');
+    await expect(thread.locator('app-count')).toHaveText('3');
     // Answered, it is hers no longer: the thread is back in the past, and the stage's act leads again.
     await expect(earlier(page).locator('li.th', { hasText: 'The dish room proposal, Nadia' })).toBeVisible();
     await expect(thread.locator('.th-turn')).toHaveCount(0);
@@ -481,7 +481,7 @@ test('a meeting is made from the free times of who is asked', async ({ page }) =
   await form.getByRole('button', { name: /^Add event/ }).click();
   const next = page.getByRole('list', { name: 'Next', exact: true });
   await expect(next).toContainText('Walk the dish room');
-  await expect(next.locator('crm-guests')).toContainText('0 of 2 coming');
+  await expect(next.locator('app-guests')).toContainText('0 of 2 coming');
   // A meeting keeps its hour at any distance, and its toast takes it back.
   await expect(next.locator('li', { hasText: 'Walk the dish room' }).locator('time').first()).toHaveText(/ · \d{1,2}:\d\d [AP]M$/);
   await expect(page.locator('.toast', { hasText: 'Booked for' }).getByRole('button', { name: 'Undo' })).toBeVisible();

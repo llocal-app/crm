@@ -82,7 +82,7 @@ test('Setup’s capture rules: a domain, a never rule and a role address kept as
     await flat(page);
     await shot(page, 'capture-setup');
     // The rules are explained behind the (i), one press away on a phone too.
-    await page.locator('.su-head crm-info button').click();
+    await page.locator('.su-head app-info button').click();
     await expect(page.locator('.su-head')).toContainText('Held: a stranger who wrote first');
     await page.keyboard.press('Escape');
     // Removing what the rules now leave out is for good: said, and asked, with the way out beside it.
@@ -113,7 +113,7 @@ test('From outside: a stranger’s mail filed to a record, one made a lead, and 
     await page.goto('/');
     const home = page.locator('a.h3-out');
     await expect(home).toContainText('From outside');
-    await expect(home.locator('crm-count')).toHaveText('2');
+    await expect(home.locator('app-count')).toHaveText('2');
     await frame(page, home);
     await shot(page, 'capture-home', false);
     await home.click();
@@ -170,7 +170,7 @@ test('From outside: a stranger’s mail filed to a record, one made a lead, and 
     await shot(page, 'capture-unfiled-done');
     // With nothing left, the list says so, with the way to what is captured.
     await page.reload();
-    await expect(page.locator('crm-state')).toContainText('Nothing from outside waits to be filed.');
+    await expect(page.locator('app-state')).toContainText('Nothing from outside waits to be filed.');
     await expect(page.getByRole('link', { name: 'What is captured' })).toHaveAttribute('href', '/connections');
     await shot(page, 'capture-unfiled-empty');
     expect(failed).toEqual([]);
@@ -188,7 +188,7 @@ test('Not sales on a timeline: a captured thread leaves the record for good, ask
   expect((await page.request.post('/api/practice/mail', { data: { to: box, from: `theo@${domain}`, name: 'Theo Vance', subject: 'Our raffle prizes', text: 'Maya, would Alderwood donate a prize for our neighbourhood raffle?' } })).status()).toBe(204);
   await work(page, async () => (await page.request.get(`/api/records/account/${account.id}/timeline`).then(r => r.text())).includes('Our raffle prizes'));
   await page.goto(`/o/account/${account.id}`);
-  const thread = page.locator('crm-timeline li.th', { hasText: 'Our raffle prizes' });
+  const thread = page.locator('app-timeline li.th', { hasText: 'Our raffle prizes' });
   await expect(thread).toBeVisible();
   const more = thread.getByRole('button', { name: /^More for the message from/ });
   await more.click();
@@ -209,7 +209,7 @@ test('A Zoom guest known only by name, guessed to be a contact, is confirmed on 
   const failed = watch(page);
   const lakeshore = await found(page, 'account', 'Lakeshore Country Club');
   await page.goto(`/o/account/${lakeshore.id}`);
-  const meeting = page.locator('crm-timeline li.tl-i', { hasText: 'Range walkthrough' });
+  const meeting = page.locator('app-timeline li.tl-i', { hasText: 'Range walkthrough' });
   await expect(meeting).toBeVisible();
   const guess = meeting.getByRole('group', { name: 'Owen Pratt?' });
   await expect(guess.getByRole('button', { name: 'Confirm' })).toBeVisible();

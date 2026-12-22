@@ -65,7 +65,7 @@
 .h3-h b{margin-left:6px}
 .h3-mix{display:grid;padding:6px 0}
 .mx{display:grid;grid-template-columns:96px minmax(0,1fr) 40px;align-items:center;gap:12px;min-height:44px;padding:0 var(--pad)}
-.mx crm-status{justify-self:start}
+.mx app-status{justify-self:start}
 .mx .trk{height:8px;border-radius:4px;background:var(--wash-strong)}
 .mx .trk i{display:block;width:calc(var(--w) * 1%);height:100%;border-radius:4px;background:var(--accent-fill)}
 .mx b{text-align:right;font-variant-numeric:tabular-nums}
@@ -149,11 +149,11 @@
 /* The other road, a step below the way in: the sample company, and what it is. */
 .fr-try{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:var(--space-2) var(--space-3);padding-top:var(--space-4);border-top:1px solid var(--rule);max-width:560px;width:100%}
 .fr-try .btn .dots{margin-inline-end:4px}
-.fr-try crm-late{flex-basis:100%;min-width:0;justify-content:center;white-space:normal;text-align:center}
+.fr-try app-late{flex-basis:100%;min-width:0;justify-content:center;white-space:normal;text-align:center}
 
 /* Home */
 .h3-ag .e{display:grid;grid-template-columns:78px 162px;justify-items:start;gap:0}
-.h3-ag .e crm-clock,.h3-ag .e time{grid-column:2}
+.h3-ag .e app-clock,.h3-ag .e time{grid-column:2}
 .h3-today .card-h .share{margin-right:0}.h3-today .card-h .share+.meta{margin-right:auto}
 .pl .trk i.quiet{background:color-mix(in oklch,var(--accent-fill) 48%,var(--surface))}
 @media (max-width:639.98px){

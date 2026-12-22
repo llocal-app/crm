@@ -1,11 +1,12 @@
 import { Component, ElementRef, afterRenderEffect, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Api, FileInfo, Rec, refusal } from '../api';
+import { Api, Rec, refusal } from '../base/api';
+import { FileInfo, RecordApi } from '../base/record/api';
 import { Toasts } from '../ui';
-import { t } from '../i18n';
-import { first, since } from './format';
-import { Add, Face, FileMark, Glyph, Info, Key, Status, Was } from './marks';
-import { Pop } from './pop';
+import { t } from '../base/i18n';
+import { first, since } from '../base/format';
+import { Add, Face, FileMark, Glyph, Info, Key, Status, Was } from '../base/marks/marks';
+import { Pop } from '../base/marks/pop';
 import { SavedReply, sets, shared } from './saved';
 import { Applied, Links, Macro, Support, practice } from './support';
 
@@ -24,20 +25,20 @@ const address = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/;
  * it is sent. A note is another thing at a glance: the dock turns
  * to the dashed amber paper notes are on.
  *
- *   <crm-reply [kase]="rec" [links]="links" [onward]="!!next" (sent)="sent($event)" />
+ *   <app-reply [kase]="rec" [links]="links" [onward]="!!next" (sent)="sent($event)" />
  */
 @Component({
-  selector: 'crm-reply',
+  selector: 'app-reply',
   imports: [Add, Face, FileMark, Glyph, Info, Key, Pop, RouterLink, SavedReply, Status, Was],
   host: { '[class.dk-note]': 'kind() === "note"' },
   template: `
     @if (over(); as o) {
       <section class="dk done" aria-label="Reply">
-        @if (o.into) {<crm-i m="merge" [s]="18" /><span class="soft">{{ t('case.merged_into', 'Merged into') }}</span><ng-content select="[merged]" />} @else {<crm-i m="done" [s]="18" /><span class="soft">{{ o.closed ? t('case.closed_at', 'Closed {when}', { when: o.since }) : t('case.solved_at', 'Solved {when}', { when: o.since }) }}</span>}
+        @if (o.into) {<app-i m="merge" [s]="18" /><span class="soft">{{ t('case.merged_into', 'Merged into') }}</span><ng-content select="[merged]" />} @else {<app-i m="done" [s]="18" /><span class="soft">{{ o.closed ? t('case.closed_at', 'Closed {when}', { when: o.since }) : t('case.solved_at', 'Solved {when}', { when: o.since }) }}</span>}
         <span class="grow"></span>
         @if (!o.into) {
           <!-- A new matter from a solved case is a case of its own, linked to this one as its parent. -->
-          <button type="button" class="btn quiet" (click)="followUp.emit()"><crm-i m="new" [s]="18" />{{ t('case.follow_up', 'Follow-up case') }}</button>
+          <button type="button" class="btn quiet" (click)="followUp.emit()"><app-i m="new" [s]="18" />{{ t('case.follow_up', 'Follow-up case') }}</button>
           <button type="button" class="btn" [disabled]="busy()" (click)="reopen()">Reopen</button>
         }
       </section>
@@ -45,14 +46,14 @@ const address = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/;
       <section class="dk" #dk tabindex="-1" [class.open]="open()" [class.over]="dropping()" [class.hush]="quiet()" aria-label="Reply" (pointerdown)="touched()" (dragover)="drag($event)" (dragleave)="dropping.set(false)" (drop)="drop($event)">
         <div class="dk-top">
           <div class="seg dk-kind" role="radiogroup" aria-label="Reply or note">
-            <button type="button" role="radio" [class.on]="kind() === 'reply'" [attr.aria-checked]="kind() === 'reply'" (click)="write('reply')"><crm-i m="reply" [s]="16" />Reply</button>
-            <button type="button" role="radio" [class.on]="kind() === 'note'" [attr.aria-checked]="kind() === 'note'" (click)="write('note')"><crm-i m="internal" [s]="16" />Note</button>
+            <button type="button" role="radio" [class.on]="kind() === 'reply'" [attr.aria-checked]="kind() === 'reply'" (click)="write('reply')"><app-i m="reply" [s]="16" />Reply</button>
+            <button type="button" role="radio" [class.on]="kind() === 'note'" [attr.aria-checked]="kind() === 'note'" (click)="write('note')"><app-i m="internal" [s]="16" />Note</button>
           </div>
           @if (kind() === 'reply') {
             <div class="dk-to">
               <span class="meta">To</span>
-              @if (customer(); as c) {<span class="chip" [title]="c.email"><crm-face [name]="c.name" size="sm" />{{ c.name }}</span>} @else {<span class="soft">No address</span>}
-              @for (a of cc(); track a) {<span class="chip">{{ a }}<button type="button" class="dk-x" [attr.aria-label]="'Remove ' + a" (click)="uncopy(a)"><crm-i m="remove" [s]="12" [b]="true" /></button></span>}
+              @if (customer(); as c) {<span class="chip" [title]="c.email"><app-face [name]="c.name" size="sm" />{{ c.name }}</span>} @else {<span class="soft">No address</span>}
+              @for (a of cc(); track a) {<span class="chip">{{ a }}<button type="button" class="dk-x" [attr.aria-label]="'Remove ' + a" (click)="uncopy(a)"><app-i m="remove" [s]="12" [b]="true" /></button></span>}
               @if (copying()) {
                 <input class="chip chipin" #ccin type="email" aria-label="Cc" placeholder="name@company.com" [class.invalid]="!!ccWrong()" (keydown)="ccKey($event, ccin)" (blur)="copy(ccin)" />
               } @else {
@@ -60,60 +61,60 @@ const address = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/;
               }
             </div>
           } @else {
-            <span class="dk-to soft"><crm-i m="internal" [s]="14" />Only your team sees this</span>
+            <span class="dk-to soft"><app-i m="internal" [s]="14" />Only your team sees this</span>
           }
         </div>
-        @if (ccWrong()) {<p class="field-error" role="alert"><crm-i m="late" [s]="14" [b]="true" />{{ ccWrong() }}</p>}
+        @if (ccWrong()) {<p class="field-error" role="alert"><app-i m="late" [s]="14" [b]="true" />{{ ccWrong() }}</p>}
         <div class="dk-w">
           <textarea class="dk-box" #box rows="1" [attr.aria-label]="kind() === 'note' ? 'Internal note' : 'Reply'" [placeholder]="hint()" [value]="body()" (input)="typed(box)" (keydown)="key($event, box)" (focus)="focused.set(true)" (blur)="blurred()"></textarea>
           @if (matches().length) {
             <div class="pop atpop up" role="listbox" aria-label="Colleagues">
               @for (p of matches(); track p.id; let i = $index) {
-                <button type="button" class="opt" role="option" [class.on]="i === at()" [attr.aria-selected]="i === at()" (pointerdown)="$event.preventDefault()" (click)="mention(p, box)"><crm-face [name]="p.name" size="sm" /><span><span class="t">{{ p.name }}</span></span>@if (i === at()) {<crm-key>↵</crm-key>}</button>
+                <button type="button" class="opt" role="option" [class.on]="i === at()" [attr.aria-selected]="i === at()" (pointerdown)="$event.preventDefault()" (click)="mention(p, box)"><app-face [name]="p.name" size="sm" /><span><span class="t">{{ p.name }}</span></span>@if (i === at()) {<app-key>↵</app-key>}</button>
               }
             </div>
           }
         </div>
         @if (macro(); as m) {
           <div class="dk-macro" aria-label="Saved reply in use">
-            <crm-i m="saved" [s]="16" /><b>{{ m.name }}</b>
+            <app-i m="saved" [s]="16" /><b>{{ m.name }}</b>
             @for (c of changes(); track c.label) {
-              <span class="dk-ch"><span class="meta">{{ c.label }}</span>@if (c.old) {<crm-was [old]="c.old">{{ c.now }}</crm-was>} @else {<b>{{ c.now }}</b>}</span>
+              <span class="dk-ch"><span class="meta">{{ c.label }}</span>@if (c.old) {<app-was [old]="c.old">{{ c.now }}</app-was>} @else {<b>{{ c.now }}</b>}</span>
             }
-            <button type="button" class="dk-x" aria-label="Don’t apply the saved reply" title="Don’t apply" (click)="macro.set(undefined)"><crm-i m="remove" [s]="12" [b]="true" /></button>
+            <button type="button" class="dk-x" aria-label="Don’t apply the saved reply" title="Don’t apply" (click)="macro.set(undefined)"><app-i m="remove" [s]="12" [b]="true" /></button>
           </div>
         }
         @if (files().length) {
           <div class="dk-files" aria-label="Files to send">
-            @for (f of files(); track f.id) {<span class="chip"><crm-file [name]="f.name" />{{ f.name }}<button type="button" class="dk-x" [attr.aria-label]="'Don’t send ' + f.name" (click)="unfile(f.id)"><crm-i m="remove" [s]="12" [b]="true" /></button></span>}
+            @for (f of files(); track f.id) {<span class="chip"><app-file [name]="f.name" />{{ f.name }}<button type="button" class="dk-x" [attr.aria-label]="'Don’t send ' + f.name" (click)="unfile(f.id)"><app-i m="remove" [s]="12" [b]="true" /></button></span>}
           </div>
         }
         @if (linked().length) {
           <div class="dk-files" aria-label="Articles to send">
             <span class="meta">{{ t('case.goes_with', 'Sent with it, as links:') }}</span>
-            @for (l of linked(); track l.url) {<span class="chip"><crm-i m="article" [s]="14" /><a [href]="l.url" target="_blank" rel="noopener">{{ l.title }}</a><button type="button" class="dk-x" [attr.aria-label]="'Don’t send ' + l.title" (click)="unlink(l.url)"><crm-i m="remove" [s]="12" [b]="true" /></button></span>}
+            @for (l of linked(); track l.url) {<span class="chip"><app-i m="knowledge" [s]="14" /><a [href]="l.url" target="_blank" rel="noopener">{{ l.title }}</a><button type="button" class="dk-x" [attr.aria-label]="'Don’t send ' + l.title" (click)="unlink(l.url)"><app-i m="remove" [s]="12" [b]="true" /></button></span>}
           </div>
         }
-        @if (wrong()) {<p class="field-error" role="alert"><crm-i m="late" [s]="14" [b]="true" />{{ wrong() }}</p>}
+        @if (wrong()) {<p class="field-error" role="alert"><app-i m="late" [s]="14" [b]="true" />{{ wrong() }}</p>}
         <div class="dk-foot">
           <div class="dk-tools">
-            <button type="button" class="kd dk-tool" aria-label="Saved replies" title="Saved replies" aria-haspopup="menu" (click)="openSaved()"><crm-i m="saved" [s]="18" /><span>{{ t('case.saved_replies', 'Saved replies') }}</span></button>
-            <button type="button" class="kd dk-tool" aria-label="Insert an article" title="Insert an article" aria-haspopup="menu" (click)="openArticles()"><crm-i m="knowledge" [s]="18" /><span>{{ t('case.articles', 'Articles') }}</span></button>
-            @if (kind() === 'reply') {<button type="button" class="kd" aria-label="Attach a file" title="Attach a file" (click)="pick.click()"><crm-i m="attach" [s]="18" /></button>}
+            <button type="button" class="kd dk-tool" aria-label="Saved replies" title="Saved replies" aria-haspopup="menu" (click)="openSaved()"><app-i m="saved" [s]="18" /><span>{{ t('case.saved_replies', 'Saved replies') }}</span></button>
+            <button type="button" class="kd dk-tool" aria-label="Insert an article" title="Insert an article" aria-haspopup="menu" (click)="openArticles()"><app-i m="knowledge" [s]="18" /><span>{{ t('case.articles', 'Articles') }}</span></button>
+            @if (kind() === 'reply') {<button type="button" class="kd" aria-label="Attach a file" title="Attach a file" (click)="pick.click()"><app-i m="attach" [s]="18" /></button>}
           </div>
           <span class="grow"></span>
           <!-- The status it submits as: each a press away where there is room, and the chosen one on Send's second half where there is not. -->
           <div class="dk-st">
-            @if (moves()) {<crm-was class="dk-from" [old]="kase()['stage_id.name']" [title]="why()" />}
+            @if (moves()) {<app-was class="dk-from" [old]="kase()['stage_id.name']" [title]="why()" />}
             <div class="dk-as" role="radiogroup" [attr.aria-label]="t('case.submit_as_menu', 'Submit as')" [title]="why()">
               @for (st of statuses(); track st.id) {
-                <button type="button" role="radio" [attr.aria-checked]="picked() === st.category" [attr.aria-label]="t('case.submit_as_one', 'Submit as {status}', { status: st.name })" (click)="status.set(st.category)">@if (picked() === st.category) {<crm-status [tone]="api.tone(st.id)">{{ st.name }}</crm-status>} @else {{{ st.name }}}</button>
+                <button type="button" role="radio" [attr.aria-checked]="picked() === st.category" [attr.aria-label]="t('case.submit_as_one', 'Submit as {status}', { status: st.name })" (click)="status.set(st.category)">@if (picked() === st.category) {<app-status [tone]="api.tone(st.id)">{{ st.name }}</app-status>} @else {{{ st.name }}}</button>
               }
             </div>
           </div>
           <div class="dk-go" [class.on]="filled()">
-            <button type="button" class="btn dk-send" [class.primary]="filled()" [disabled]="busy()" [attr.aria-label]="label()" (click)="send()"><crm-i class="only-phone" m="send" [s]="18" /><span>{{ label() }}</span><crm-key>⌘↵</crm-key></button>
-            <button type="button" class="dk-asb" #asb aria-haspopup="menu" [attr.aria-label]="t('case.submit_as', 'Submit as {status}. Change', { status: chosen()?.name })" [title]="why()" (click)="asPop.toggle(asb)">@if (moves()) {<crm-was [old]="kase()['stage_id.name']"><crm-status [tone]="api.tone(chosen()?.id ?? 0)">{{ chosen()?.name }}</crm-status></crm-was>} @else {<crm-status [tone]="api.tone(chosen()?.id ?? 0)">{{ chosen()?.name }}</crm-status>}<crm-i m="opens" [s]="12" [b]="true" /></button>
+            <button type="button" class="btn dk-send" [class.primary]="filled()" [disabled]="busy()" [attr.aria-label]="label()" (click)="send()"><app-i class="only-phone" m="send" [s]="18" /><span>{{ label() }}</span><app-key>⌘↵</app-key></button>
+            <button type="button" class="dk-asb" #asb aria-haspopup="menu" [attr.aria-label]="t('case.submit_as', 'Submit as {status}. Change', { status: chosen()?.name })" [title]="why()" (click)="asPop.toggle(asb)">@if (moves()) {<app-was [old]="kase()['stage_id.name']"><app-status [tone]="api.tone(chosen()?.id ?? 0)">{{ chosen()?.name }}</app-status></app-was>} @else {<app-status [tone]="api.tone(chosen()?.id ?? 0)">{{ chosen()?.name }}</app-status>}<app-i m="opens" [s]="12" [b]="true" /></button>
           </div>
         </div>
         <!-- Where this reply goes, exactly, for this case: by mail to an address, or only to the page the customer reads. -->
@@ -122,8 +123,8 @@ const address = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/;
           <div class="dk-under">
             @if (kind() === 'reply' && way(); as w) {
               <p class="dk-road">
-                @if (w.page) {<a [href]="w.page" target="_blank" rel="noopener" [title]="t('case.their_page_open', 'Open the page the customer reads')"><crm-i m="web" [s]="14" /><span>{{ w.words }}</span></a>} @else {<crm-i m="mail" [s]="14" /><span [title]="w.words">{{ w.words }}</span>}
-                @if (w.about) {<crm-info [text]="w.about" />}
+                @if (w.page) {<a [href]="w.page" target="_blank" rel="noopener" [title]="t('case.their_page_open', 'Open the page the customer reads')"><app-i m="web" [s]="14" /><span>{{ w.words }}</span></a>} @else {<app-i m="mail" [s]="14" /><span [title]="w.words">{{ w.words }}</span>}
+                @if (w.about) {<app-info [text]="w.about" />}
               </p>
             }
             @if (alt(); as a) {<button type="button" class="btn quiet sm dk-alt" [disabled]="busy()" (click)="send(onwards())">{{ a }}</button>}
@@ -131,33 +132,33 @@ const address = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/;
         }
         <input type="file" hidden multiple #pick aria-label="Files to attach" (change)="attach(pick.files); pick.value = ''" />
       </section>
-      <crm-pop #asPop role="menu" look="cmenu dk-asp" [label]="t('case.submit_as_menu', 'Submit as')">
-        @for (st of statuses(); track st.id) {<button type="button" role="menuitem" [class.on]="picked() === st.category" (click)="status.set(st.category)"><crm-status [tone]="api.tone(st.id)">{{ st.name }}</crm-status></button>}
+      <app-pop #asPop role="menu" look="cmenu dk-asp" [label]="t('case.submit_as_menu', 'Submit as')">
+        @for (st of statuses(); track st.id) {<button type="button" role="menuitem" [class.on]="picked() === st.category" (click)="status.set(st.category)"><app-status [tone]="api.tone(st.id)">{{ st.name }}</app-status></button>}
         <p class="dk-why">{{ why() }}</p>
-      </crm-pop>
-      <crm-pop #savedPop look="pop dk-pop" label="Saved replies" [fits]="true">
+      </app-pop>
+      <app-pop #savedPop look="pop dk-pop" label="Saved replies" [fits]="true">
         @if (savedPop.open()) {
           <input class="in" type="search" autofocus aria-label="Find a saved reply" placeholder="Find a saved reply" [value]="q()" #sq (input)="q.set(sq.value)" (keydown.enter)="found()[0] && use(found()[0]); found()[0] && savedPop.close()" />
           <div class="dk-list">
             @for (m of found(); track m.id) {
               <div class="dk-row">
                 <button type="button" role="menuitem" (click)="use(m)">
-                  @if (m.whose === 'mine') {<crm-face [name]="api.me()?.name" size="sm" />} @else if (m.whose === 'team') {<crm-face [name]="teams().get(m.team_id!) ?? 'Team'" size="sm" [team]="true" />} @else {<crm-i m="everyone" [s]="18" [title]="t('case.everyones', 'Everyone’s')" />}
+                  @if (m.whose === 'mine') {<app-face [name]="api.me()?.name" size="sm" />} @else if (m.whose === 'team') {<app-face [name]="teams().get(m.team_id!) ?? 'Team'" size="sm" [team]="true" />} @else {<app-i m="everyone" [s]="18" [title]="t('case.everyones', 'Everyone’s')" />}
                   <span><span class="t">{{ m.name }}</span><span class="m">@if (sets(api, m, teams()); as s) {{{ t('saved.shared_sets', '{whose} · sets {what}', { whose: shared(api, m, teams()), what: s }) }}} @else {{{ shared(api, m, teams()) }}}</span></span>
                 </button>
-                @if (m.whose === 'mine' || api.me()?.is_admin) {<button type="button" class="btn quiet sm icon" [attr.aria-label]="'Edit the saved reply ' + m.name" title="Edit" (click)="savedPop.close(false); editing.set(m)"><crm-i m="edit" [s]="16" /></button>}
+                @if (m.whose === 'mine' || api.me()?.is_admin) {<button type="button" class="btn quiet sm icon" [attr.aria-label]="'Edit the saved reply ' + m.name" title="Edit" (click)="savedPop.close(false); editing.set(m)"><app-i m="edit" [s]="16" /></button>}
               </div>
             } @empty {
               <p class="dk-none">{{ macros() ? (q() ? 'No saved reply has these words' : 'No saved reply yet') : '' }}</p>
             }
           </div>
           <hr />
-          <button type="button" class="dk-new" role="menuitem" (click)="editing.set({ text: body() })"><crm-add>{{ body().trim() ? 'Save what is written as a reply' : 'New saved reply' }}</crm-add></button>
-          <a class="dk-new" role="menuitem" routerLink="/saved-replies" (click)="savedPop.close(false)"><span class="grow">{{ t('case.all_saved', 'All saved replies') }}</span><crm-i m="go" [s]="14" [b]="true" /></a>
-          <a class="dk-new" role="menuitem" routerLink="/templates" (click)="savedPop.close(false)"><span class="grow">Email templates</span><crm-i m="go" [s]="14" [b]="true" /></a>
+          <button type="button" class="dk-new" role="menuitem" (click)="editing.set({ text: body() })"><app-add>{{ body().trim() ? 'Save what is written as a reply' : 'New saved reply' }}</app-add></button>
+          <a class="dk-new" role="menuitem" routerLink="/saved-replies" (click)="savedPop.close(false)"><span class="grow">{{ t('case.all_saved', 'All saved replies') }}</span><app-i m="go" [s]="14" [b]="true" /></a>
+          <a class="dk-new" role="menuitem" routerLink="/templates" (click)="savedPop.close(false)"><span class="grow">Email templates</span><app-i m="go" [s]="14" [b]="true" /></a>
         }
-      </crm-pop>
-      <crm-pop #articlePop look="pop dk-pop" label="Articles">
+      </app-pop>
+      <app-pop #articlePop look="pop dk-pop" label="Articles">
         @if (articlePop.open()) {
           <input class="in" type="search" autofocus aria-label="Find an article" placeholder="Find an article" [value]="aq()" #iq (input)="seek(iq.value)" />
           <div class="dk-list">
@@ -165,7 +166,7 @@ const address = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/;
             @for (a of articles(); track a['id']) {
               <div class="dk-row">
                 <button type="button" role="menuitem" (click)="insert(a, a['visibility'] === 'public' ? 'link' : 'text')">
-                  <crm-i [m]="a['visibility'] === 'public' ? 'article' : 'internal'" [s]="18" />
+                  <app-i [m]="a['visibility'] === 'public' ? 'knowledge' : 'internal'" [s]="18" />
                   <span><span class="t">{{ a['title'] }}</span><span class="m">{{ a['visibility'] === 'public' ? t('case.inserts_link', '{category} · inserts its link', { category: a['category'] ?? t('case.help_center', 'Help center') }) : t('case.inserts_text', 'Internal · inserts its text') }}</span></span>
                 </button>
                 @if (a['visibility'] === 'public') {
@@ -177,8 +178,8 @@ const address = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/;
             }
           </div>
         }
-      </crm-pop>
-      @if (editing(); as e) {<crm-saved-reply [macro]="e" (closed)="editing.set(undefined)" (saved)="made($event)" />}
+      </app-pop>
+      @if (editing(); as e) {<app-saved-reply [macro]="e" (closed)="editing.set(undefined)" (saved)="made($event)" />}
     }
   `,
 })
@@ -199,6 +200,7 @@ export class ReplyDock {
   readonly followUp = output();
   readonly typing = output<'' | Kind>();
   protected readonly api = inject(Api);
+  private readonly records = inject(RecordApi);
   private readonly desk = inject(Support);
   private readonly toasts = inject(Toasts);
   private readonly box = viewChild<ElementRef<HTMLTextAreaElement>>('box');
@@ -509,7 +511,7 @@ export class ReplyDock {
   protected async attach(list: FileList | null) {
     for (const file of [...(list ?? [])]) {
       try {
-        const f: FileInfo = await this.api.addFile('case', this.kase()['id'], file);
+        const f: FileInfo = await this.records.addFile('case', this.kase()['id'], file);
         this.files.update(all => [...all, { id: f.id, name: f.name }]);
       } catch (e) {
         this.toasts.show(`${file.name}: ${refusal(e).lines[0].text}`);

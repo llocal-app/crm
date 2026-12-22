@@ -1,17 +1,19 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, ViewEncapsulation, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
-import { again } from './crm/again';
+import { again } from './base/again';
 import { Router, RouterLink } from '@angular/router';
-import { Api, Reader, Rec, refusal } from './api';
-import { called, first, list, plural, since, span, when } from './crm/format';
-import { KeyRow, Keys, statusKey, told, typing } from './crm/keys';
-import { Clock, Count, Face, Glyph, HeldClock, Key, Late, Priority, Rated, SkillMark, Status } from './crm/marks';
+import { Api, Rec, refusal } from './base/api';
+import { Reader, RecordApi } from './base/record/api';
+import { called, first, list, since, span, when } from './base/format';
+import { plural } from './plural';
+import { KeyRow, Keys, statusKey, told, typing } from './base/marks/keys';
+import { Clock, Count, Face, Glyph, HeldClock, Key, Late, Priority, Rated, SkillMark, Status } from './base/marks/marks';
 import { Merge } from './crm/merge';
-import { Pop } from './crm/pop';
-import { Shell } from './crm/shell';
-import { State } from './crm/state';
+import { Pop } from './base/marks/pop';
+import { Shell } from './base/shell/shell';
+import { State } from './base/marks/state';
 import { CaseTeam, CaseView, Held, Macro, Support, Waits, counted, failed, promised, ranOut, ringOf, soon, waited } from './crm/support';
-import { t } from './i18n';
+import { t } from './base/i18n';
 import { Toasts, quote } from './ui';
 import { sets, shared } from './crm/saved';
 
@@ -42,49 +44,49 @@ interface Band { key: 'late' | 'soon' | 'later' | 'open' | 'waiting' | 'all'; la
   host: { '(document:keydown)': 'keyed($event)' },
   template: `
     @if (api.cat() && !o()) {
-      <crm-state m="bullets" line="There’s no such list, or it isn’t yours to see."><a class="btn" href="/">Go home</a></crm-state>
+      <app-state m="bullets" line="There’s no such list, or it isn’t yours to see."><a class="btn" href="/">Go home</a></app-state>
     } @else {
     <div class="viewbar dq-bar">
       <!-- Whose queue: every team's, or one team's; the person's own teams first, each with its open cases. -->
       @if (switches()) {
         <button type="button" class="dq-team" #tb aria-haspopup="menu" [attr.aria-label]="t('desk.team_pick', 'Queue: {team}. Show another team’s', { team: teamLabel() })" (click)="openTeams(tb)">
-          @if (team()) {<crm-face [name]="teamLabel()" size="sm" [team]="true" />} @else {<crm-i m="people" [s]="16" />}<span>{{ teamLabel() }}</span><crm-i m="opens" [s]="12" [b]="true" />
+          @if (team()) {<app-face [name]="teamLabel()" size="sm" [team]="true" />} @else {<app-i m="people" [s]="16" />}<span>{{ teamLabel() }}</span><app-i m="opens" [s]="12" [b]="true" />
         </button>
       }
       <nav class="views" aria-label="Views">
         @for (v of shown(); track v.name) {
-          <a [class.on]="v.name === current()" [attr.aria-current]="v.name === current() ? 'true' : null" [routerLink]="[]" [queryParams]="{ view: v.name }">{{ v.label }}@if (v.count >= 0) {<crm-count [n]="v.count" [tone]="v.name === 'breaching' && v.count ? 'soon' : ''" />} @else if (state() !== 'failed') {<span class="skel dq-n"></span>}</a>
+          <a [class.on]="v.name === current()" [attr.aria-current]="v.name === current() ? 'true' : null" [routerLink]="[]" [queryParams]="{ view: v.name }">{{ v.label }}@if (v.count >= 0) {<app-count [n]="v.count" [tone]="v.name === 'breaching' && v.count ? 'soon' : ''" />} @else if (state() !== 'failed') {<span class="skel dq-n"></span>}</a>
         }
         <!-- Views of the person's own, and every list view, built with filters, columns and sort as any list's. -->
         @for (v of ownViews(); track v.id) {<a class="dq-ownv" [routerLink]="['/o', 'case', 'views']" [queryParams]="{ view: v.id }">{{ v.name }}</a>}
         @if (heldTab()) {
-          <a class="dq-heldt" [class.on]="current() === 'held'" [attr.aria-current]="current() === 'held' ? 'true' : null" [routerLink]="[]" [queryParams]="{ view: 'held' }">{{ t('desk.held', 'Held mail') }}@if (views().length) {<crm-count [n]="held().length" />} @else {<span class="skel dq-n"></span>}</a>
+          <a class="dq-heldt" [class.on]="current() === 'held'" [attr.aria-current]="current() === 'held' ? 'true' : null" [routerLink]="[]" [queryParams]="{ view: 'held' }">{{ t('desk.held', 'Held mail') }}@if (views().length) {<app-count [n]="held().length" />} @else {<span class="skel dq-n"></span>}</a>
         }
-        <a class="dq-lvt" routerLink="/o/case/views" [title]="t('desk.list_views_about', 'Filter, choose columns and sort, and save it as a view of your own')"><crm-i m="filters" [s]="16" />{{ t('desk.list_views', 'List views') }}</a>
+        <a class="dq-lvt" routerLink="/o/case/views" [title]="t('desk.list_views_about', 'Filter, choose columns and sort, and save it as a view of your own')"><app-i m="filters" [s]="16" />{{ t('desk.list_views', 'List views') }}</a>
       </nav>
       <div class="viewbar-a">
-        <crm-keys [keys]="keys()" />
-        @if (o()?.may?.create) {<button type="button" class="btn hide-phone" (click)="shell.new('case')"><crm-i m="new" [s]="18" />{{ t('desk.new', 'New') }}</button>}
-        @if (workable() && ordered().length) {<a class="btn primary dq-next" [routerLink]="['/o', 'case', ordered()[0]['id']]" [queryParams]="{ view: current() }" aria-label="Next case"><span>{{ t('desk.next', 'Next case') }}</span><crm-key>⇧↵</crm-key><crm-i class="only-phone" m="then" [b]="true" /></a>}
-        @else if (workable() && state() === 'loading') {<span class="btn dq-next dq-nexts" aria-hidden="true"><span>{{ t('desk.next', 'Next case') }}</span><crm-key>⇧↵</crm-key></span>}
+        <app-keys [keys]="keys()" />
+        @if (o()?.may?.create) {<button type="button" class="btn hide-phone" (click)="shell.new('case')"><app-i m="new" [s]="18" />{{ t('desk.new', 'New') }}</button>}
+        @if (workable() && ordered().length) {<a class="btn primary dq-next" [routerLink]="['/o', 'case', ordered()[0]['id']]" [queryParams]="{ view: current() }" aria-label="Next case"><span>{{ t('desk.next', 'Next case') }}</span><app-key>⇧↵</app-key><app-i class="only-phone" m="then" [b]="true" /></a>}
+        @else if (workable() && state() === 'loading') {<span class="btn dq-next dq-nexts" aria-hidden="true"><span>{{ t('desk.next', 'Next case') }}</span><app-key>⇧↵</app-key></span>}
       </div>
     </div>
 
     <!-- A case taken leaves a view that is not Mine: where it went, a press away. -->
-    @if (took(); as k) {@if (k.view === current()) {<p class="dq-took" role="status"><crm-i m="owner" [s]="16" /><span>{{ t('desk.took', '{number} is yours now, in Mine', { number: called(k.kase['number']) }) }}</span><a class="lk" [routerLink]="['/o', 'case', k.kase['id']]" [queryParams]="{ view: 'mine' }">{{ t('desk.took_open', 'Open it') }}</a></p>}}
+    @if (took(); as k) {@if (k.view === current()) {<p class="dq-took" role="status"><app-i m="owner" [s]="16" /><span>{{ t('desk.took', '{number} is yours now, in Mine', { number: called(k.kase['number']) }) }}</span><a class="lk" [routerLink]="['/o', 'case', k.kase['id']]" [queryParams]="{ view: 'mine' }">{{ t('desk.took_open', 'Open it') }}</a></p>}}
     @if (current() === 'held') {
       @if (held().length) {
         <ul class="dq-held" aria-label="Held mail">
           @for (h of held(); track h.id) {
             <li class="card">
-              <div class="dq-hh"><crm-face [name]="h.from_name || h.from_address" /><div><b>{{ h.from_name || h.from_address }}</b><span class="meta">{{ h.from_address }} · to {{ h.mailbox }} · {{ when(h.received_at) }}</span></div></div>
+              <div class="dq-hh"><app-face [name]="h.from_name || h.from_address" /><div><b>{{ h.from_name || h.from_address }}</b><span class="meta">{{ h.from_address }} · to {{ h.mailbox }} · {{ when(h.received_at) }}</span></div></div>
               <p class="dq-hs">{{ h.subject || 'No subject' }}<span class="dq-hw">{{ cause(h) }}</span></p>
               <p class="dq-hb">{{ h.body }}</p>
               <div class="dq-ha">
-                <button type="button" class="btn sm" [disabled]="busy()" (click)="release(h)"><crm-i m="case" [s]="16" />Make it a case</button>
-                <button type="button" class="btn quiet sm" [disabled]="busy()" (click)="discard(h, false)"><crm-i m="delete" [s]="16" />Delete</button>
+                <button type="button" class="btn sm" [disabled]="busy()" (click)="release(h)"><app-i m="case" [s]="16" />Make it a case</button>
+                <button type="button" class="btn quiet sm" [disabled]="busy()" (click)="discard(h, false)"><app-i m="delete" [s]="16" />Delete</button>
                 <span class="grow"></span>
-                <button type="button" class="btn quiet sm dq-block" [disabled]="busy()" aria-label="Block the sender" (click)="discard(h, true)"><crm-i m="blocks" [s]="16" /><span class="hide-phone">Block the sender</span><span class="only-phone">{{ t('desk.block', 'Block') }}</span></button>
+                <button type="button" class="btn quiet sm dq-block" [disabled]="busy()" aria-label="Block the sender" (click)="discard(h, true)"><app-i m="blocks" [s]="16" /><span class="hide-phone">Block the sender</span><span class="only-phone">{{ t('desk.block', 'Block') }}</span></button>
               </div>
             </li>
           }
@@ -92,10 +94,10 @@ interface Band { key: 'late' | 'soon' | 'later' | 'open' | 'waiting' | 'all'; la
       } @else if (!views().length && state() === 'loading') {
         <ul class="dq-held" role="status" aria-label="Loading"><li class="card"><div class="dq-hh"><span class="skel sq"></span><div class="skel-col"><span class="skel" [style.width.%]="30"></span><span class="skel" [style.width.%]="55"></span></div></div><span class="skel" [style.width.%]="45"></span><span class="skel" [style.width.%]="70"></span></li></ul>
       } @else {
-        <div class="state"><span class="lg"><crm-i m="mail" [s]="24" /></span><h2>No mail is held</h2><p>Automatic replies, blocked senders and loops wait here for 14 days.</p></div>
+        <div class="state"><span class="lg"><app-i m="mail" [s]="24" /></span><h2>No mail is held</h2><p>Automatic replies, blocked senders and loops wait here for 14 days.</p></div>
       }
     } @else if (state() === 'failed') {
-      <div class="state" role="alert"><span class="lg"><crm-i m="failed" [s]="24" /></span><h2>The cases didn’t load</h2><p>{{ problem() }}</p><button type="button" class="btn" (click)="load()"><crm-i m="refresh" [s]="18" />Try again</button></div>
+      <div class="state" role="alert"><span class="lg"><app-i m="failed" [s]="24" /></span><h2>The cases didn’t load</h2><p>{{ problem() }}</p><button type="button" class="btn" (click)="load()"><app-i m="refresh" [s]="18" />Try again</button></div>
     } @else if (state() === 'loading') {
       <!-- What is coming, at its size: a band's line, then rows of two lines. -->
       <div class="sheet dq-skel" role="status" aria-label="Loading">
@@ -104,7 +106,7 @@ interface Band { key: 'late' | 'soon' | 'later' | 'open' | 'waiting' | 'all'; la
       </div>
     } @else if (!rows().length) {
       <div class="state">
-        <span class="lg"><crm-i m="case" [s]="24" /></span><h2>{{ empties[current()][0] }}</h2><p>{{ empties[current()][1] }}</p>
+        <span class="lg"><app-i m="case" [s]="24" /></span><h2>{{ empties[current()][0] }}</h2><p>{{ empties[current()][1] }}</p>
         <!-- Nothing unowned of the agent's teams: where the rest of the unowned work is, and who takes it. -->
         @if (current() === 'unassigned') {<p>{{ t('desk.unassigned_elsewhere', 'A case with another team, nobody on it yet, waits for that team to take it: All open lists it with its team.') }}</p><a class="btn" [routerLink]="[]" [queryParams]="{ view: 'open' }">{{ t('desk.all_open', 'All open') }}</a>}
         @if (current() === 'mine' && count('unassigned')) {<a class="btn primary" [routerLink]="[]" [queryParams]="{ view: 'unassigned' }">{{ plural(count('unassigned'), 'case') }} with nobody yet</a>}
@@ -116,7 +118,7 @@ interface Band { key: 'late' | 'soon' | 'later' | 'open' | 'waiting' | 'all'; la
           <thead>
             <tr>
               @if (mayChange()) {<th class="c-check"><input type="checkbox" aria-label="Select every case shown" [checked]="selected().size === rows().length" [class.mixed]="selected().size > 0 && selected().size < rows().length" (change)="tickAll()" /></th>}
-              <th class="dq-p" [title]="t('desk.priority', 'Priority')"><crm-i m="high" [s]="16" /><span class="sr-only">{{ t('desk.priority', 'Priority') }}</span></th><th>Subject</th><th>Customer</th><th>Status</th>
+              <th class="dq-p" [title]="t('desk.priority', 'Priority')"><app-i m="high" [s]="16" /><span class="sr-only">{{ t('desk.priority', 'Priority') }}</span></th><th>Subject</th><th>Customer</th><th>Status</th>
               @if (owned()) {<th>Owner</th>}
               <th class="r">{{ current() === 'solved' ? 'Solved' : t('desk.time_left', 'Time left') }}</th>
             </tr>
@@ -126,13 +128,13 @@ interface Band { key: 'late' | 'soon' | 'later' | 'open' | 'waiting' | 'all'; la
               @if (b.label) {
                 <tr class="dq-band">
                   <th [attr.colspan]="mayChange() ? 2 : 1"></th>
-                  <th [attr.colspan]="owned() ? 5 : 4" scope="rowgroup"><span class="dq-bl">{{ b.label }}<crm-count [n]="b.rows.length" [tone]="b.tone" /></span></th>
+                  <th [attr.colspan]="owned() ? 5 : 4" scope="rowgroup"><span class="dq-bl">{{ b.label }}<app-count [n]="b.rows.length" [tone]="b.tone" /></span></th>
                 </tr>
               }
               @for (r of b.rows; track r['id']) {
                 <tr [class.sel]="selected().has(r['id'])" [class.here]="r === ordered()[at()]" [class.live]="live().has(r['id'])" [class.urgent]="r['priority'] === 'Urgent'" [attr.aria-current]="r === ordered()[at()] ? 'true' : null" (click)="open(r, $event)">
                   @if (mayChange()) {<td class="c-check"><input type="checkbox" [attr.aria-label]="'Select ' + r['subject']" [checked]="selected().has(r['id'])" (click)="$event.stopPropagation()" (change)="tick(r['id'])" /></td>}
-                  <td class="dq-p"><crm-priority [level]="r['priority'] ?? 'Normal'" /></td>
+                  <td class="dq-p"><app-priority [level]="r['priority'] ?? 'Normal'" /></td>
                   <td class="dq-s">
                     <span class="dq-1">
                       <a class="name" [class.waits]="waits(r)" [routerLink]="['/o', 'case', r['id']]" [queryParams]="{ view: current() }">
@@ -140,19 +142,19 @@ interface Band { key: 'late' | 'soon' | 'later' | 'open' | 'waiting' | 'all'; la
                         <span>{{ r['subject'] || 'No subject' }}</span>
                       </a>
                       <span class="meta">{{ called(r['number']) }}</span>
-                      @if (skillsOf(r); as k) {<crm-skill class="dq-sk" [title]="k.all">{{ k.shown }}</crm-skill>}
+                      @if (skillsOf(r); as k) {<app-skill class="dq-sk" [title]="k.all">{{ k.shown }}</app-skill>}
                     </span>
                     <ng-container *ngTemplateOutlet="saidLine; context: { $implicit: r }" />
                   </td>
                   <td class="dq-c"><span class="dq-1">{{ customer(r) }}</span>@if (customer(r) !== r['account_id.name'] && r['account_id.name']) {<span class="dq-2 meta">{{ r['account_id.name'] }}</span>}</td>
-                  <td class="dq-st"><crm-status [tone]="api.tone(r['stage_id'])">{{ r['stage_id.name'] }}</crm-status></td>
+                  <td class="dq-st"><app-status [tone]="api.tone(r['stage_id'])">{{ r['stage_id.name'] }}</app-status></td>
                   @if (owned()) {
                     <td class="dq-o">
                       @if (r['_may']?.change) {
-                        <button type="button" class="dq-own" #ob aria-haspopup="menu" [attr.aria-label]="'Owner: ' + ownerName(r) + '. Assign'" (click)="$event.stopPropagation(); assign(r, ob)"><crm-face [name]="r['owner_id.name'] ?? r['owner_team_id.name']" size="sm" [team]="!r['owner_id.name'] && !!r['owner_team_id.name']" /><span>{{ ownerName(r) }}</span></button>
+                        <button type="button" class="dq-own" #ob aria-haspopup="menu" [attr.aria-label]="'Owner: ' + ownerName(r) + '. Assign'" (click)="$event.stopPropagation(); assign(r, ob)"><app-face [name]="r['owner_id.name'] ?? r['owner_team_id.name']" size="sm" [team]="!r['owner_id.name'] && !!r['owner_team_id.name']" /><span>{{ ownerName(r) }}</span></button>
                         @if (takeable(r)) {<button type="button" class="btn sm dq-take" (click)="$event.stopPropagation(); take([r])">{{ t('case.take', 'Take') }}</button>}
                       } @else {
-                        <span class="dq-own"><crm-face [name]="r['owner_id.name'] ?? r['owner_team_id.name']" size="sm" [team]="!r['owner_id.name'] && !!r['owner_team_id.name']" /><span>{{ ownerName(r) }}</span></span>
+                        <span class="dq-own"><app-face [name]="r['owner_id.name'] ?? r['owner_team_id.name']" size="sm" [team]="!r['owner_id.name'] && !!r['owner_team_id.name']" /><span>{{ ownerName(r) }}</span></span>
                       }
                       @if (r['waits']; as w) {<span class="dq-2 dq-waits" [title]="waitsSaid(w)">{{ waitsSaid(w) }}</span>}
                     </td>
@@ -160,9 +162,9 @@ interface Band { key: 'late' | 'soon' | 'later' | 'open' | 'waiting' | 'all'; la
                   <td class="dq-tl r">
                     @if (current() === 'solved') {
                       <span class="dq-1 dq-when">{{ when(r['solved_at']) }}</span>
-                      @if (r['satisfaction']; as rated) {<crm-rated [bad]="rated === 'Bad'">{{ rated === 'Bad' ? t('case.bad', 'Bad') : t('case.good', 'Good') }}</crm-rated>}
+                      @if (r['satisfaction']; as rated) {<app-rated [bad]="rated === 'Bad'">{{ rated === 'Bad' ? t('case.bad', 'Bad') : t('case.good', 'Good') }}</app-rated>}
                     } @else if (left(r); as c) {
-                      @if (c.late) {<crm-late [title]="c.about">{{ c.words }}</crm-late>} @else if (c.held) {<crm-held [title]="c.about">{{ c.paused ?? c.words }}</crm-held>} @else {<crm-clock [p]="c.p" [soon]="c.soon" [title]="c.about">{{ c.words }}</crm-clock>}
+                      @if (c.late) {<app-late [title]="c.about">{{ c.words }}</app-late>} @else if (c.held) {<app-held [title]="c.about">{{ c.paused ?? c.words }}</app-held>} @else {<app-clock [p]="c.p" [soon]="c.soon" [title]="c.about">{{ c.words }}</app-clock>}
                     }
                   </td>
                 </tr>
@@ -174,18 +176,18 @@ interface Band { key: 'late' | 'soon' | 'later' | 'open' | 'waiting' | 'all'; la
       </div>
       <ul class="dq-rows only-phone" [attr.aria-label]="label()">
         @for (b of bands(); track b.key) {
-          @if (b.label) {<li class="dq-bandp"><span class="dq-bl">{{ b.label }}<crm-count [n]="b.rows.length" [tone]="b.tone" /></span></li>}
+          @if (b.label) {<li class="dq-bandp"><span class="dq-bl">{{ b.label }}<app-count [n]="b.rows.length" [tone]="b.tone" /></span></li>}
           @for (r of b.rows; track r['id']) {
             <li class="dq-case" [class.live]="live().has(r['id'])" [class.urgent]="r['priority'] === 'Urgent'">
               <a [routerLink]="['/o', 'case', r['id']]" [queryParams]="{ view: current() }">
-                <span class="dq-l1" [class.waits]="waits(r)"><crm-priority [level]="r['priority'] ?? 'Normal'" />@if (waits(r)) {<i class="dq-dot" role="img" [attr.aria-label]="t('desk.waits', 'The customer wrote last')"></i>}<b>{{ r['subject'] || 'No subject' }}</b>
-                  @if (current() === 'solved') {@if (r['satisfaction']; as rated) {<crm-rated [bad]="rated === 'Bad'">{{ rated === 'Bad' ? t('case.bad', 'Bad') : t('case.good', 'Good') }}</crm-rated>}} @else if (left(r); as c) {@if (c.late) {<crm-late>{{ c.words }}</crm-late>} @else if (c.held) {<crm-held>{{ c.words }}</crm-held>} @else {<crm-clock [p]="c.p" [soon]="c.soon">{{ c.words }}</crm-clock>}}
+                <span class="dq-l1" [class.waits]="waits(r)"><app-priority [level]="r['priority'] ?? 'Normal'" />@if (waits(r)) {<i class="dq-dot" role="img" [attr.aria-label]="t('desk.waits', 'The customer wrote last')"></i>}<b>{{ r['subject'] || 'No subject' }}</b>
+                  @if (current() === 'solved') {@if (r['satisfaction']; as rated) {<app-rated [bad]="rated === 'Bad'">{{ rated === 'Bad' ? t('case.bad', 'Bad') : t('case.good', 'Good') }}</app-rated>}} @else if (left(r); as c) {@if (c.late) {<app-late>{{ c.words }}</app-late>} @else if (c.held) {<app-held>{{ c.words }}</app-held>} @else {<app-clock [p]="c.p" [soon]="c.soon">{{ c.words }}</app-clock>}}
                 </span>
                 <ng-container *ngTemplateOutlet="saidLine; context: { $implicit: r }" />
                 <span class="dq-l3"><span>{{ [customer(r), customer(r) !== r['account_id.name'] ? r['account_id.name'] : ''].filter(truthy).join(' · ') || called(r['number']) }}</span>
-                  @if (r['waits']; as w) {<span class="dq-waits">{{ waitsSaid(w) }}</span>} @else if (skillsOf(r); as k) {<crm-skill class="dq-sk">{{ k.shown }}</crm-skill>}
-                  @if (owned() && !takeable(r)) {<span class="dq-who"><crm-face [name]="r['owner_id.name'] ?? r['owner_team_id.name']" size="sm" [team]="!r['owner_id.name'] && !!r['owner_team_id.name']" />{{ first(ownerName(r)) }}</span>}
-                  <crm-status [tone]="api.tone(r['stage_id'])">{{ r['stage_id.name'] }}</crm-status>
+                  @if (r['waits']; as w) {<span class="dq-waits">{{ waitsSaid(w) }}</span>} @else if (skillsOf(r); as k) {<app-skill class="dq-sk">{{ k.shown }}</app-skill>}
+                  @if (owned() && !takeable(r)) {<span class="dq-who"><app-face [name]="r['owner_id.name'] ?? r['owner_team_id.name']" size="sm" [team]="!r['owner_id.name'] && !!r['owner_team_id.name']" />{{ first(ownerName(r)) }}</span>}
+                  <app-status [tone]="api.tone(r['stage_id'])">{{ r['stage_id.name'] }}</app-status>
                 </span>
               </a>
               @if (r['_may']?.change && takeable(r)) {<button type="button" class="btn sm" (click)="take([r])">{{ t('case.take', 'Take') }}</button>}
@@ -195,49 +197,49 @@ interface Band { key: 'late' | 'soon' | 'later' | 'open' | 'waiting' | 'all'; la
         @if (next()) {<li><button type="button" class="dq-more" [disabled]="paging()" (click)="more()">Show more</button></li>}
       </ul>
       <!-- A view that ends says so, and what it holds. -->
-      @if (!next()) {<p class="dq-end"><crm-i m="done" [s]="14" [b]="true" />{{ ends()[current()] }}</p>}
+      @if (!next()) {<p class="dq-end"><app-i m="done" [s]="14" [b]="true" />{{ ends()[current()] }}</p>}
       <!-- What the marks say, once, at the foot: nothing on a row is told only by a hover. -->
       <p class="dq-key" [attr.aria-label]="t('desk.marks', 'What the marks mean')">
         <!-- An urgent row's dark edge is drawn beside its tile: shown, not named. -->
-        <span><i class="dq-edge"></i><crm-priority level="Urgent" />{{ t('desk.key_urgent_level', 'Urgent') }}</span>
-        <span><crm-priority level="High" />{{ t('desk.key_high', 'High') }}</span>
-        <span><crm-priority level="Low" />{{ t('desk.key_low', 'Low') }}</span>
+        <span><i class="dq-edge"></i><app-priority level="Urgent" />{{ t('desk.key_urgent_level', 'Urgent') }}</span>
+        <span><app-priority level="High" />{{ t('desk.key_high', 'High') }}</span>
+        <span><app-priority level="Low" />{{ t('desk.key_low', 'Low') }}</span>
         @if (current() !== 'solved') {
           <span><i class="dq-dot"></i>{{ t('desk.waits', 'The customer wrote last') }}</span>
-          <span><crm-clock [p]="70">{{ t('desk.key_time_counted', 'Time left on the promise, in the hours it counts') }}</crm-clock></span>
-          <span><crm-clock [p]="30" [soon]="true">{{ t('desk.key_soon', '{n, plural, one {Due within # hour} other {Due within # hours}}', { n: soon / 60 }) }}</crm-clock></span>
-          <span><crm-held>{{ t('desk.key_paused_as', 'Paused: {statuses}', { statuses: paused() }) }}</crm-held></span>
+          <span><app-clock [p]="70">{{ t('desk.key_time_counted', 'Time left on the promise, in the hours it counts') }}</app-clock></span>
+          <span><app-clock [p]="30" [soon]="true">{{ t('desk.key_soon', '{n, plural, one {Due within # hour} other {Due within # hours}}', { n: soon / 60 }) }}</app-clock></span>
+          <span><app-held>{{ t('desk.key_paused_as', 'Paused: {statuses}', { statuses: paused() }) }}</app-held></span>
         }
       </p>
     }
     <!-- The last thing said, by whose face: the customer's, or the colleague's who answered. -->
     <ng-template #saidLine let-r>
-      @if (r['said']) {<span class="dq-said" [title]="saidBy(r)"><crm-face [name]="r['said_by'] ?? customer(r)" size="sm" /><span>{{ r['said'] }}</span><time>{{ since(r['said_at']) }}</time></span>}
+      @if (r['said']) {<span class="dq-said" [title]="saidBy(r)"><app-face [name]="r['said_by'] ?? customer(r)" size="sm" /><span>{{ r['said'] }}</span><time>{{ since(r['said_at']) }}</time></span>}
     </ng-template>
 
     @if (selected().size; as n) {
       <div class="bulk" role="toolbar" [attr.aria-label]="n + ' selected'">
         <span class="n">{{ n }}</span><span class="sum">selected</span>
         @if (!api.cat()?.alone) {
-          <button type="button" (click)="take(picked())"><crm-i m="owner" [s]="18" />Take</button>
-          <button type="button" #ba aria-haspopup="menu" (click)="assign(undefined, ba)"><crm-i m="assign" [s]="18" />Assign</button>
+          <button type="button" (click)="take(picked())"><app-i m="owner" [s]="18" />Take</button>
+          <button type="button" #ba aria-haspopup="menu" (click)="assign(undefined, ba)"><app-i m="assign" [s]="18" />Assign</button>
         }
-        <button type="button" #bs aria-haspopup="menu" (click)="statusPop.toggle(bs)"><crm-i m="done" [s]="18" />Status</button>
-        <button type="button" #bp aria-haspopup="menu" (click)="priorityPop.toggle(bp)"><crm-i m="high" [s]="18" />Priority</button>
-        <button type="button" #bm aria-haspopup="dialog" (click)="openMacros(bm)"><crm-i m="saved" [s]="18" />{{ t('desk.saved_reply', 'Saved reply') }}</button>
-        @if (n === 2) {<button type="button" (click)="merging.set(true)"><crm-i m="merge" [s]="18" />Merge</button>}
+        <button type="button" #bs aria-haspopup="menu" (click)="statusPop.toggle(bs)"><app-i m="done" [s]="18" />Status</button>
+        <button type="button" #bp aria-haspopup="menu" (click)="priorityPop.toggle(bp)"><app-i m="high" [s]="18" />Priority</button>
+        <button type="button" #bm aria-haspopup="dialog" (click)="openMacros(bm)"><app-i m="saved" [s]="18" />{{ t('desk.saved_reply', 'Saved reply') }}</button>
+        @if (n === 2) {<button type="button" (click)="merging.set(true)"><app-i m="merge" [s]="18" />Merge</button>}
         <span class="sep"></span>
-        <button type="button" class="x" aria-label="Clear the selection" (click)="selected.set(empty)"><crm-i m="close" [s]="18" /></button>
+        <button type="button" class="x" aria-label="Clear the selection" (click)="selected.set(empty)"><app-i m="close" [s]="18" /></button>
       </div>
     }
-    <crm-pop #statusPop role="menu" label="Set the status">
-      @for (st of statuses(); track st.id) {<button type="button" role="menuitem" (click)="setStatus(picked(), st.category)"><crm-status [tone]="api.tone(st.id)">{{ st.name }}</crm-status></button>}
-    </crm-pop>
-    <crm-pop #priorityPop role="menu" label="Set the priority">
-      @for (p of priorities(); track p.value) {<button type="button" role="menuitem" (click)="change(picked(), { priority: p.value })"><crm-priority [level]="p.value" />{{ p.label }}</button>}
-    </crm-pop>
+    <app-pop #statusPop role="menu" label="Set the status">
+      @for (st of statuses(); track st.id) {<button type="button" role="menuitem" (click)="setStatus(picked(), st.category)"><app-status [tone]="api.tone(st.id)">{{ st.name }}</app-status></button>}
+    </app-pop>
+    <app-pop #priorityPop role="menu" label="Set the priority">
+      @for (p of priorities(); track p.value) {<button type="button" role="menuitem" (click)="change(picked(), { priority: p.value })"><app-priority [level]="p.value" />{{ p.label }}</button>}
+    </app-pop>
     <!-- A saved reply sent on every case ticked: each with its own words filled in, after saying what it will do. -->
-    <crm-pop #macroPop look="pop dq-macros" [label]="t('desk.saved_reply', 'Saved reply')">
+    <app-pop #macroPop look="pop dq-macros" [label]="t('desk.saved_reply', 'Saved reply')">
       @if (macroPop.open()) {
         @if (sending(); as m) {
           <div class="dq-mc">
@@ -253,31 +255,32 @@ interface Band { key: 'late' | 'soon' | 'later' | 'open' | 'waiting' | 'all'; la
           </div>
         }
       }
-    </crm-pop>
-    <crm-pop #teamPop role="menu" look="cmenu dq-teams" [label]="t('desk.whose_queue', 'Whose queue')">
+    </app-pop>
+    <app-pop #teamPop role="menu" look="cmenu dq-teams" [label]="t('desk.whose_queue', 'Whose queue')">
       @for (tm of teamList(); track tm.id; let i = $index) {
         @if (i === 1 || (i > 1 && !tm.mine && teamList()[i - 1].mine)) {<hr />}
         <button type="button" role="menuitemradio" [attr.aria-checked]="tm.id === team()" (click)="pickTeam(tm.id)">
-          @if (tm.id) {<crm-face [name]="tm.name" size="sm" [team]="true" />} @else {<crm-i m="people" [s]="18" />}
-          <span class="grow">{{ tm.id ? tm.name : t('desk.all_teams', 'All teams') }}</span><crm-count [n]="tm.open" [title]="t('desk.team_open', '{n, plural, one {# open case} other {# open cases}}', { n: tm.open })" />
-          @if (tm.id === team()) {<crm-i m="done" [s]="16" [b]="true" />}
+          @if (tm.id) {<app-face [name]="tm.name" size="sm" [team]="true" />} @else {<app-i m="people" [s]="18" />}
+          <span class="grow">{{ tm.id ? tm.name : t('desk.all_teams', 'All teams') }}</span><app-count [n]="tm.open" [title]="t('desk.team_open', '{n, plural, one {# open case} other {# open cases}}', { n: tm.open })" />
+          @if (tm.id === team()) {<app-i m="done" [s]="16" [b]="true" />}
         </button>
       } @empty {<p class="meta">{{ t('common.loading', 'Loading') }}</p>}
-    </crm-pop>
-    <crm-pop #assignPop role="menu" label="Assign">
-      <button type="button" role="menuitem" (click)="take(assigning())"><crm-face [name]="api.me()?.name" size="sm" />Me</button>
+    </app-pop>
+    <app-pop #assignPop role="menu" label="Assign">
+      <button type="button" role="menuitem" (click)="take(assigning())"><app-face [name]="api.me()?.name" size="sm" />Me</button>
       @if (teams().length) {<hr />}
-      @for (tm of teams(); track tm['id']) {<button type="button" role="menuitem" (click)="change(assigning(), { owner_team_id: tm['id'], owner_id: null })"><crm-face [name]="tm['name']" size="sm" [team]="true" />{{ tm['name'] }}</button>}
+      @for (tm of teams(); track tm['id']) {<button type="button" role="menuitem" (click)="change(assigning(), { owner_team_id: tm['id'], owner_id: null })"><app-face [name]="tm['name']" size="sm" [team]="true" />{{ tm['name'] }}</button>}
       @if (readers().length) {<hr />}
-      @for (p of readers(); track p.id) {@if (p.id !== api.me()?.id) {<button type="button" role="menuitem" (click)="change(assigning(), { owner_id: p.id })"><crm-face [name]="p.name" size="sm" />{{ p.name }}</button>}}
-    </crm-pop>
-    @if (merging()) {<crm-merge [from]="picked()[0]" [into]="picked()[1]" (closed)="merging.set(false)" (merged)="merging.set(false); selected.set(empty); load()" />}
+      @for (p of readers(); track p.id) {@if (p.id !== api.me()?.id) {<button type="button" role="menuitem" (click)="change(assigning(), { owner_id: p.id })"><app-face [name]="p.name" size="sm" />{{ p.name }}</button>}}
+    </app-pop>
+    @if (merging()) {<app-merge [from]="picked()[0]" [into]="picked()[1]" (closed)="merging.set(false)" (merged)="merging.set(false); selected.set(empty); load()" />}
     }
   `,
 })
 export class Desk {
   readonly view = input<string>();
   protected readonly api = inject(Api);
+  private readonly records = inject(RecordApi);
   protected readonly shell = inject(Shell);
   private readonly desk = inject(Support);
   private readonly router = inject(Router);
@@ -509,7 +512,7 @@ export class Desk {
     this.readers.set([]);
     this.assignPop().toggle(from);
     const first = this.assigning()[0];
-    if (first) this.readers.set(await this.api.readers('case', first['id']));
+    if (first) this.readers.set(await this.records.readers('case', first['id']));
   }
   /** The case last taken from a view it then leaves: that view says where it went. */
   protected readonly took = signal<{ kase: Rec; view: string } | undefined>(undefined);

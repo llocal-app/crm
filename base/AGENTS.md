@@ -14,6 +14,8 @@ What an app over a catalog of objects is built on, whichever app it is: a Go mod
 - `bundle/`: a bundle, a CSV file or a workbook, read as hostile into one shape. A reader of another
   system's own file fills a `NewSpreadsheet`, as `dataexport/` does.
 - `i18n/`: messages in the reader's language. `i18n/words` holds an app's words to its catalogs.
+- `web/`: the screens, a folder a part: the shell, lists, a board, forms, a record, what was said on
+  it, reports, Setup, flows, moving in, duplicates, the marks. `copies/` lays them into an app.
 
 ## What belongs here
 
@@ -42,6 +44,37 @@ own, by name:
 A write is `e.Write(ctx, viewer, func(w *Work) error)`: one transaction, its history, flows and
 duplicates with it. A refusal is `Refusing(status, i18n.T(…))`, or `RefusingOn(field, …)` for one
 field; several wrong fields at once are an `Error` of `Wrong(field, …)`.
+
+## An app's screens
+
+Angular compiles an app's own folder, so an app holds copies, which `go run
+github.com/llocal-app/crm/base/cmd/copy` writes from its root: `web/` to `web/src/app/base/`, every
+language but English to `web/src/app/words/`, and the kit's design system to `web/src/app/ui/` and
+`web/src/styles/`. An app's test calls `copies.Differences(".")`, which names each file that is not its
+source's copy, and the source to change.
+
+`configure(manifest, routes)` (`web/config.ts`) is an app's whole `appConfig`; a route of its own comes
+before the shared one at the same path. The manifest (`web/manifest.ts`) says the app's name, glyphs,
+words, docks, menus and Setup pages, and what the catalog can't about each of its objects (`bare`: a
+notice names it without its tile). `wordless` leaves the app's mark alone at the top left. A glyph of
+an app's own is a row of the manifest's `glyphs`, drawn in the app's sheet and named in `OwnMeanings`.
+
+What one object or one app does its own way is a part, registered by place and object, `'*'` being
+every object with none of its own: `add('record', 'visit', Visit)`. Each place's type is in the file that
+reads it, and the manifest's `parts` names the file that registers a place, loaded with the first screen
+that needs it, so the first load carries none.
+
+| `parts` | Places | What they are |
+|---|---|---|
+| `list` | `list` | a `ListKind`: what is done with the rows picked, a column, a panel |
+| `record` | `record`, `row` | a `RecordKind`: the head's acts, the lists and their lines |
+| `search` | `hit` | a search result's own line |
+| `bell` | `notice` | a kind of notice's glyph, line and link |
+| `report` | `report` | the field a quota is set on, what its hours count |
+| `same` | `same` | what a merge shows, and which rules may merge alone |
+| `setup` | `setup`, `stages`, `flows`, `agent`, `move` | Setup's order, tiles and words, an object's stages, a flow's own steps and triggers, the agent's lines, the systems a move comes from |
+
+`same`, `setup`, `flows`, `agent` and `move` are for the whole app, and each needs its `'*'`.
 
 ## An app's server
 
@@ -77,7 +110,7 @@ In a tool's words `{app}` is the app, `{name}` its name, `{roles}` its roles and
 - A word goes where its code is: `i18n.T` in `base/`'s Go and `t()` in `base/web` are the
   foundation's. A key both say is the foundation's alone, with the same English.
 - `I18N_WRITE=1 go test -run TestTheCatalog ./app` extracts every `en.json` and moves a message's
-  translations with its code. Then translate what it says a language lacks.
+  translations with its code. Then translate what it says a language lacks, and run `base/cmd/copy`.
 - An app's test names its layers, lowest first: `words.Hold(t, said, layers...)`. An app that has the
   foundation as a dependency lists its own alone and gives `i18n.English()` for `said`.
 - `words.Swept` fails on words written any other way; a layer's `unconverted.txt` lists the files

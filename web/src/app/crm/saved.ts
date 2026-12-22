@@ -1,9 +1,9 @@
 import { Component, ElementRef, afterNextRender, computed, inject, input, output, signal, viewChild } from '@angular/core';
-import { Api, Rec, refusal } from '../api';
-import { t } from '../i18n';
+import { Api, Rec, refusal } from '../base/api';
+import { t } from '../base/i18n';
 import { Toasts } from '../ui';
-import { Dialog, onward } from './form';
-import { Face, Glyph, Info, Late } from './marks';
+import { Dialog, onward } from '../base/form/form';
+import { Face, Glyph, Info, Late } from '../base/marks/marks';
 import { Macro, Step, Support } from './support';
 
 /** The case's own words a saved reply can carry, as a person calls them. */
@@ -30,19 +30,19 @@ export function shared(api: Api, m: Macro, teams: Map<number, string>): string {
  * case's own (the customer's first name, the case's number) as chips, and what it sets when
  * it is sent: fields, a tag, whom the case goes to.
  *
- *   <crm-saved-reply [macro]="{ text: 'Hi' }" (saved)="reload()" (closed)="done()" />
+ *   <app-saved-reply [macro]="{ text: 'Hi' }" (saved)="reload()" (closed)="done()" />
  */
 @Component({
-  selector: 'crm-saved-reply',
+  selector: 'app-saved-reply',
   imports: [Dialog, Face, Glyph, Info, Late],
   template: `
-    <crm-dialog [open]="true" (closed)="closed.emit()">
-      <span head class="sv-head"><crm-i m="saved" /><h2>{{ macro().id ? 'Saved reply' : 'New saved reply' }}</h2></span>
+    <app-dialog [open]="true" (closed)="closed.emit()">
+      <span head class="sv-head"><app-i m="saved" /><h2>{{ macro().id ? 'Saved reply' : 'New saved reply' }}</h2></span>
       <form class="dialog-form" #form (submit)="$event.preventDefault(); save()" (keydown.enter)="onward($event, form)" (keydown.escape)="inList($event)">
         <div class="dialog-body sv">
-          @if (wrong()['']; as e) {<p class="form-error" role="alert"><crm-i m="late" [s]="18" />{{ e }}</p>}
+          @if (wrong()['']; as e) {<p class="form-error" role="alert"><app-i m="late" [s]="18" />{{ e }}</p>}
           <div class="field"><label for="sv-name">Name</label><input id="sv-name" class="in" [class.invalid]="!!wrong()['name']" [value]="name()" #n (input)="name.set(n.value)" autocomplete="off" />
-            @if (wrong()['name']; as e) {<p class="field-error" role="alert"><crm-late>{{ e }}</crm-late></p>}
+            @if (wrong()['name']; as e) {<p class="field-error" role="alert"><app-late>{{ e }}</app-late></p>}
           </div>
           <div class="field">
             <span class="field-label" id="sv-words">Reply text</span>
@@ -52,26 +52,26 @@ export function shared(api: Api, m: Macro, teams: Map<number, string>): string {
             </div>
             <!-- Words typed in braces are not one of the case's own: they reach the customer as typed, which is said before it is saved, with the one meant a press away. -->
             @for (b of braces(); track b.typed) {
-              <p class="sv-brace" role="alert"><crm-i m="warns" [s]="14" [b]="true" /><span>{{ b.field ? t('saved.brace_meant', '“{typed}” reaches the customer as typed, braces and all.', { typed: b.typed }) : t('saved.brace_none', '“{typed}” isn’t one of the case’s own: it reaches the customer as typed.', { typed: b.typed }) }}</span>
+              <p class="sv-brace" role="alert"><app-i m="warns" [s]="14" [b]="true" /><span>{{ b.field ? t('saved.brace_meant', '“{typed}” reaches the customer as typed, braces and all.', { typed: b.typed }) : t('saved.brace_none', '“{typed}” isn’t one of the case’s own: it reaches the customer as typed.', { typed: b.typed }) }}</span>
                 @if (b.field) {<button type="button" class="btn sm" (pointerdown)="$event.preventDefault()" (click)="mean(b.typed, b.field)">{{ t('saved.brace_put', 'Use {field} instead', { field: fieldName(b.field) }) }}</button>}
               </p>
             }
             @if (braces().length && held()) {<p class="sv-brace soft">{{ t('saved.brace_again', 'Save again to keep it as typed.') }}</p>}
-            @if (wrong()['text']; as e) {<p class="field-error" role="alert"><crm-late>{{ e }}</crm-late></p>}
+            @if (wrong()['text']; as e) {<p class="field-error" role="alert"><app-late>{{ e }}</app-late></p>}
           </div>
           <div class="field">
             <span class="field-label">When it is sent, set</span>
             <div class="sv-sets">
               @for (f of settable(); track f.name) {
-                <label class="chip pickc" [class.on]="values()[f.name] != null">{{ f.label }}<select [attr.aria-label]="f.label" #s (change)="set(f.name, s.value)"><option value="">unchanged</option>@for (v of f.values ?? []; track v.value) {@if (v.is_active) {<option [value]="v.value" [selected]="values()[f.name] === v.value">{{ v.label }}</option>}}</select><crm-i m="opens" [s]="12" [b]="true" /></label>
+                <label class="chip pickc" [class.on]="values()[f.name] != null">{{ f.label }}<select [attr.aria-label]="f.label" #s (change)="set(f.name, s.value)"><option value="">unchanged</option>@for (v of f.values ?? []; track v.value) {@if (v.is_active) {<option [value]="v.value" [selected]="values()[f.name] === v.value">{{ v.label }}</option>}}</select><app-i m="opens" [s]="12" [b]="true" /></label>
               }
               <label class="chip sv-tag" [class.on]="!!tag().trim()">Tag<input class="chipin" aria-label="Tag" placeholder="none" [value]="tag()" #tg (input)="tag.set(tg.value)" /></label>
-              <label class="chip pickc" [class.on]="values()['stage_id'] != null">{{ t('saved.status', 'Status') }}<select [attr.aria-label]="t('saved.status', 'Status')" #st (change)="set('stage_id', st.value ? +st.value : '')"><option value="">unchanged</option>@for (x of statuses(); track x.id) {<option [value]="x.id" [selected]="values()['stage_id'] === x.id">{{ x.name }}</option>}</select><crm-i m="opens" [s]="12" [b]="true" /></label>
+              <label class="chip pickc" [class.on]="values()['stage_id'] != null">{{ t('saved.status', 'Status') }}<select [attr.aria-label]="t('saved.status', 'Status')" #st (change)="set('stage_id', st.value ? +st.value : '')"><option value="">unchanged</option>@for (x of statuses(); track x.id) {<option [value]="x.id" [selected]="values()['stage_id'] === x.id">{{ x.name }}</option>}</select><app-i m="opens" [s]="12" [b]="true" /></label>
               @if (!api.cat()?.alone) {
-                <label class="chip pickc" [class.on]="user() != null">{{ t('saved.person', 'Person') }}<select [attr.aria-label]="t('saved.person', 'Person')" #pe (change)="user.set(pe.value ? +pe.value : null)"><option value="">unchanged</option>@for (x of people(); track x[0]) {<option [value]="x[0]" [selected]="user() === x[0]">{{ x[1] }}</option>}</select><crm-i m="opens" [s]="12" [b]="true" /></label>
+                <label class="chip pickc" [class.on]="user() != null">{{ t('saved.person', 'Person') }}<select [attr.aria-label]="t('saved.person', 'Person')" #pe (change)="user.set(pe.value ? +pe.value : null)"><option value="">unchanged</option>@for (x of people(); track x[0]) {<option [value]="x[0]" [selected]="user() === x[0]">{{ x[1] }}</option>}</select><app-i m="opens" [s]="12" [b]="true" /></label>
               }
               @if (teams().length) {
-                <label class="chip pickc" [class.on]="team() != null">Team<select aria-label="Team" #g (change)="team.set(g.value ? +g.value : null)"><option value="">unchanged</option>@for (x of teams(); track x['id']) {<option [value]="x['id']" [selected]="team() === x['id']">{{ x['name'] }}</option>}</select><crm-i m="opens" [s]="12" [b]="true" /></label>
+                <label class="chip pickc" [class.on]="team() != null">Team<select aria-label="Team" #g (change)="team.set(g.value ? +g.value : null)"><option value="">unchanged</option>@for (x of teams(); track x['id']) {<option [value]="x['id']" [selected]="team() === x['id']">{{ x['name'] }}</option>}</select><app-i m="opens" [s]="12" [b]="true" /></label>
               }
             </div>
           </div>
@@ -83,23 +83,23 @@ export function shared(api: Api, m: Macro, teams: Map<number, string>): string {
                   @for (w of whoses; track w[0]) {<button type="button" role="radio" [class.on]="whose() === w[0]" [attr.aria-checked]="whose() === w[0]" (click)="whose.set(w[0])">{{ w[1] }}</button>}
                 </div>
                 @if (whose() === 'team') {
-                  <label class="chip pickc on"><select aria-label="Which team’s" #wt (change)="mine.set(+wt.value)">@for (x of teams(); track x['id']) {<option [value]="x['id']" [selected]="mine() === x['id']">{{ x['name'] }}</option>}</select><crm-i m="opens" [s]="12" [b]="true" /></label>
+                  <label class="chip pickc on"><select aria-label="Which team’s" #wt (change)="mine.set(+wt.value)">@for (x of teams(); track x['id']) {<option [value]="x['id']" [selected]="mine() === x['id']">{{ x['name'] }}</option>}</select><app-i m="opens" [s]="12" [b]="true" /></label>
                 }
               </div>
             </div>
           } @else if (!api.cat()?.alone && !macro().id) {
             <!-- Who may use it, said where it is made: one of the agent's own, shared only by an Admin. -->
-            <div class="field"><span class="field-label">{{ t('saved.whose', 'Whose') }}</span><p class="sv-whose"><crm-face [name]="api.me()?.name" size="sm" />{{ t('saved.yours', 'Only you') }}<crm-info [text]="t('saved.whose_about', 'Only you can use it. An Admin can share a saved reply with a team or with everyone.')" /></p></div>
+            <div class="field"><span class="field-label">{{ t('saved.whose', 'Whose') }}</span><p class="sv-whose"><app-face [name]="api.me()?.name" size="sm" />{{ t('saved.yours', 'Only you') }}<app-info [text]="t('saved.whose_about', 'Only you can use it. An Admin can share a saved reply with a team or with everyone.')" /></p></div>
           }
         </div>
         <footer class="dialog-foot">
-          @if (macro().id) {<button type="button" class="btn quiet" (click)="remove()"><crm-i m="delete" [s]="18" />Remove</button>}
+          @if (macro().id) {<button type="button" class="btn quiet" (click)="remove()"><app-i m="delete" [s]="18" />Remove</button>}
           <span class="grow"></span>
           <button type="button" class="btn quiet" (click)="closed.emit()">Cancel</button>
           <button class="btn primary" [disabled]="busy()">Save</button>
         </footer>
       </form>
-    </crm-dialog>
+    </app-dialog>
   `,
 })
 export class SavedReply {

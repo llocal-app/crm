@@ -4,7 +4,7 @@
    classes dq- too and neither sheet is scoped, so no class here is one of duplicates.css. */
 .dq-bar .views>a{gap:8px}
 .dq-heldt{margin-inline-start:var(--space-3)}
-.dq-next crm-key{margin-inline-start:2px}
+.dq-next app-key{margin-inline-start:2px}
 /* While the cases come, the filled button's own shape holds its place. */
 .dq-nexts,.dq-nexts kbd{background:#e6e9ef;color:#0000;box-shadow:none}
 .dq-n{display:inline-block;width:20px;height:16px;border-radius:8px}
@@ -104,7 +104,7 @@ th.dq-p>.i{display:block;margin-inline-start:4px;color:var(--ink-mute)}
      rows pass under an edge, and no row's Take is ever under a button. */
   .dq-bar .viewbar-a:has(.dq-next)::after{content:"";position:fixed;z-index:19;inset-inline:0;bottom:var(--dock);height:88px;background:linear-gradient(#0000,var(--ground) 28px);pointer-events:none}
   .dq-next{position:fixed;z-index:20;inset-inline:var(--gutter);bottom:calc(var(--dock) + 12px);width:auto;height:48px;justify-content:center;box-shadow:var(--shadow-2)}
-  .dq-next crm-key{display:none}
+  .dq-next app-key{display:none}
   .dq-nexts{box-shadow:none}
   /* The tabs scroll under a fade at each edge; the chosen one is brought to the middle, whole. */
   .dq-bar .views{-webkit-mask:linear-gradient(90deg,#0000,#000 16px,#000 calc(100% - 28px),#0000);mask:linear-gradient(90deg,#0000,#000 16px,#000 calc(100% - 28px),#0000);padding-inline:16px;margin-inline:-16px;scroll-padding-inline:16px;scroll-snap-type:x mandatory}

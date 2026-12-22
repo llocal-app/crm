@@ -58,7 +58,7 @@ test('a promise says one figure running, paused, and solved and opened again', a
   await shot(page, 'r8-clock-running');
   // Home says its first case's promise in the same words and measure.
   await page.goto('/');
-  await expect(page.locator('.h3-why crm-clock')).toHaveText(/^(Reply|Solve)(: .+ left| in | late by )/);
+  await expect(page.locator('.h3-why app-clock')).toHaveText(/^(Reply|Solve)(: .+ left| in | late by )/);
   await shot(page, 'r8-clock-home');
   await page.goto(`/o/case/${kase.id}`);
   // Waiting on the customer, the same figure, said paused.
@@ -111,7 +111,7 @@ test.describe('a phone, tapped as a person taps', () => {
     await expect(pending).toBeVisible();
     // Once the sheet has risen into place, as the walk saw it: tapped where its word is drawn, as the walk tapped it.
     await page.locator('.cpop:popover-open').evaluate(el => Promise.all(el.getAnimations({ subtree: true }).map(a => a.finished)));
-    await tap(await pending.locator('crm-status').boundingBox());
+    await tap(await pending.locator('app-status').boundingBox());
     await expect(chip).toHaveAttribute('aria-label', 'Submit as Pending. Change');
     await page.evaluate(() => localStorage.clear());
   });
@@ -123,8 +123,8 @@ test('a hand-over leaves Mine at once, and its note is in the thread while the t
   await as(context, LUIS);
   await page.goto('/o/case?view=mine');
   const mine = page.locator('.dq-bar .views a').filter({ hasText: 'Mine' });
-  await expect(mine.locator('crm-count')).toHaveText(/\d+/);
-  const before = +(await mine.locator('crm-count').innerText());
+  await expect(mine.locator('app-count')).toHaveText(/\d+/);
+  const before = +(await mine.locator('app-count').innerText());
   await page.goto(`/o/case/${kase.id}`);
   // The hand-over waits on its toast: held here, so the queue below reads the server as it was.
   const release = await hold(page, /\/api\/cases\/\d+\/submit$/);
@@ -143,12 +143,12 @@ test('a hand-over leaves Mine at once, and its note is in the thread while the t
   // The queue, while the toast still holds the hand-over: Mine has one less, and not this case.
   await page.getByRole('link', { name: 'Cases', exact: true }).filter({ visible: true }).first().click();
   await expect(page).toHaveURL(/\/o\/case(\?|$)/);
-  await expect(mine.locator('crm-count')).toHaveText(String(before - 1));
+  await expect(mine.locator('app-count')).toHaveText(String(before - 1));
   await expect(page.locator('.dq tbody tr, .dq-rows > li').filter({ visible: true }).filter({ hasText: 'Dishwasher leaking' })).toHaveCount(0);
   await shot(page, 'r8-handed-mine', false);
   await release();
   await expect.poll(async () => (await caseNow(kase.id))['owner_team_id.name'], { timeout: 15_000 }).toBe('Tier 2');
-  await expect(mine.locator('crm-count')).toHaveText(String(before - 1));
+  await expect(mine.locator('app-count')).toHaveText(String(before - 1));
 });
 
 test('on the desk, search leads with cases, and Enter opens the top one', async ({ page, context }) => {

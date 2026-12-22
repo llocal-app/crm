@@ -10,10 +10,10 @@ needs no second style sheet. This is how, what was rejected, and what is left to
 
 ```html
 <h2>{{ t('bell.title', 'Notifications') }}</h2>
-<crm-state [line]="t('list.none_yet', 'No {plural, lower} yet', { plural: o.plural_label })" />
+<app-state [line]="t('list.none_yet', 'No {plural, lower} yet', { plural: o.plural_label })" />
 ```
 
-`t` (`web/src/app/i18n.ts`) looks the key up in the person's catalog and falls back to the
+`t` (`base/web/i18n.ts`) looks the key up in the person's catalog and falls back to the
 English beside it. Patterns are ICU MessageFormat, the subset both sides implement:
 `{name}`, `{n, number}`, `{n, number, percent}`, `{label, lower}`,
 `{n, plural, =0 {…} one {# …} other {# …}}` (CLDR's categories, from `Intl.PluralRules` in the
@@ -35,8 +35,8 @@ extracts it from the code (the TypeScript's `t`/`parts` calls, the Go's `i18n.T`
 the server templates' `{{t .Lang …}}`). Every other file translates some of its keys.
 
 **Loading**: English costs the first load nothing beyond the code it was already in, since the
-words stay in the chunks that use them. Another language's catalog is one lazy chunk
-(`import('../../../i18n/pl.json')`, hashed and cached for good), fetched only when the person's
+words stay in the chunks that use them. Another language's catalog is a lazy chunk a layer
+(`base/web/i18n.ts` and the manifest, hashed and cached for good), fetched only when the person's
 language is set to it. While it loads the screen stays in the language it was in, and then every
 word changes at once (the catalog and the language are one signal's change). `localStorage`
 remembers the last language so a return visit can ask for it first.
@@ -99,7 +99,7 @@ The pseudo-locales can be chosen through the API, never from a menu.
 
 ## 4. Formatting
 
-`web/src/app/crm/format.ts` takes the language from `i18n.ts` and keeps one formatter of each
+`base/web/format.ts` takes the language from `i18n.ts` and keeps one formatter of each
 kind a language: dates and times (`when`, `dayIn`, `fullDay`), relative days (`Intl.
 RelativeTimeFormat`: "Yesterday", "in 15 days", "wczoraj", "za 30 dni"), numbers (`num`),
 percents (`pct`), lengths of time (`span`, unit formats: `3h 20m`, `3 godz. 20 min`), money

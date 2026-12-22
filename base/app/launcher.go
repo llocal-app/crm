@@ -16,8 +16,11 @@ type Place struct {
 	Label  string   `json:"label"`
 	Also   []string `json:"also,omitempty"`
 	Within string   `json:"within,omitempty"`
+	Glyph  string   `json:"glyph,omitempty"`
+	About  string   `json:"about,omitempty"`
 	Says   string   `json:"says,omitempty"`
 
+	Line     i18n.Msg `json:"-"`
 	Reads    string   `json:"-"`
 	Others   []string `json:"-"`
 	NotAdmin bool     `json:"-"`
@@ -37,36 +40,36 @@ func (a *App) Places(given ...Place) {
 func (a *App) Elsewhere(words map[string]i18n.Msg) { maps.Copy(a.elsewhere, words) }
 
 var places = []Place{
-	{Kind: "home", Name: "home", Label: "Home"},
-	{Kind: "app", Name: "setup", Label: "Setup"},
+	{Kind: "home", Name: "home", Label: "Home", Glyph: "home", Line: i18n.T("launcher.about.home", "Your day")},
+	{Kind: "app", Name: "setup", Label: "Setup", Glyph: "setup", Line: i18n.T("launcher.about.setup", "Make {app} yours")},
 	{Kind: "page", Name: "reports", Label: "Reports", Also: []string{"Analytics"}},
 	{Kind: "page", Name: "dashboards", Label: "Dashboards", Also: []string{"Charts"}},
 	{Kind: "page", Name: "duplicates", Label: "Duplicates", Also: []string{"Merge records"}},
-	{Kind: "bin", Name: "bin", Label: "Recycle Bin"},
-	{Kind: "setup", Name: "people", Label: "People", Within: "Setup", Also: []string{"Users"}},
-	{Kind: "people", Name: "people", Label: "People at llocal", Also: []string{"Users", "Invite", "Roles", "Groups"}},
-	{Kind: "setup", Name: "objects", Label: "Object Manager", Within: "Setup", Also: []string{"Custom Objects", "Objects"}},
-	{Kind: "setup", Name: "fields", Label: "Fields", Within: "Object Manager", Also: []string{"Custom Fields"}},
-	{Kind: "setup", Name: "sections", Label: "Sections", Within: "Object Manager", Also: []string{"Page Layouts"}},
-	{Kind: "setup", Name: "columns", Label: "Columns", Within: "Object Manager"},
-	{Kind: "setup", Name: "rules", Label: "Rules", Within: "Object Manager", Also: []string{"Validation Rules"}},
-	{Kind: "setup", Name: "access", Label: "Access", Within: "Setup", Also: []string{"Permissions", "Security"}},
-	{Kind: "setup", Name: "flows", Label: "Flows", Within: "Setup", Also: []string{"Automation", "Triggers", "Workflows"}},
+	{Kind: "bin", Name: "bin", Label: "Recycle Bin", Glyph: "bin", Line: i18n.T("launcher.about.bin", "What was deleted, to restore")},
+	{Kind: "setup", Name: "people", Label: "People", Within: "Setup", Glyph: "people", Line: i18n.T("launcher.about.people_setup", "Who may open {app}, and what each may do"), Also: []string{"Users"}},
+	{Kind: "people", Name: "people", Label: "People at llocal", Glyph: "people", Line: i18n.T("launcher.about.people", "Add people and give them roles"), Also: []string{"Users", "Invite", "Roles", "Groups"}},
+	{Kind: "setup", Name: "objects", Label: "Object Manager", Within: "Setup", Glyph: "objects", Line: i18n.T("launcher.about.objects", "Every object and its fields"), Also: []string{"Custom Objects", "Objects"}},
+	{Kind: "setup", Name: "fields", Label: "Fields", Within: "Object Manager", Glyph: "objects", Line: i18n.T("launcher.about.fields", "Object Manager · what a record holds"), Also: []string{"Custom Fields"}},
+	{Kind: "setup", Name: "sections", Label: "Sections", Within: "Object Manager", Glyph: "objects", Line: i18n.T("launcher.about.sections", "Object Manager · how a record is laid out"), Also: []string{"Page Layouts"}},
+	{Kind: "setup", Name: "columns", Label: "Columns", Within: "Object Manager", Glyph: "columns", Line: i18n.T("launcher.about.columns", "Object Manager · what a list shows")},
+	{Kind: "setup", Name: "rules", Label: "Rules", Within: "Object Manager", Glyph: "rules", Line: i18n.T("launcher.about.rules", "Object Manager · stop a save that breaks a rule"), Also: []string{"Validation Rules"}},
+	{Kind: "setup", Name: "access", Label: "Access", Within: "Setup", Glyph: "access", Line: i18n.T("launcher.about.access", "What each role may do"), Also: []string{"Permissions", "Security"}},
+	{Kind: "setup", Name: "flows", Label: "Flows", Within: "Setup", Glyph: "flow", Line: i18n.T("launcher.about.flows", "What {app} does by itself"), Also: []string{"Automation", "Triggers", "Workflows"}},
 	{Kind: "setup", Name: "approvals", Label: "Approvals", Within: "Flows"},
 	{Kind: "setup", Name: "work", Label: "Work", Within: "Flows", Also: []string{"Background Jobs"}},
 	{Kind: "setup", Name: "api", Label: "Addresses to call", Within: "API and webhooks", Also: []string{"Webhooks"}},
 	{Kind: "setup", Name: "api/in", Label: "Addresses that take data in", Within: "API and webhooks", Also: []string{"Inbound webhooks", "Zapier", "Make", "n8n"}},
 	{Kind: "setup", Name: "api/keys", Label: "Keys for machines", Within: "API and webhooks", Also: []string{"API keys", "Access tokens", "REST API", "OpenAPI"}},
-	{Kind: "setup", Name: "pipelines", Label: "Pipelines", Within: "Setup", Also: []string{"Stages"}},
+	{Kind: "setup", Name: "pipelines", Label: "Pipelines", Within: "Setup", Glyph: "adjust", Line: i18n.T("launcher.about.pipelines", "What each stage needs"), Also: []string{"Stages"}},
 	{Kind: "setup", Name: "agent", Label: "Bring your agent", Within: "Setup", Also: []string{"AI agent", "Skills", "Getting started"}},
-	{Kind: "setup", Name: "company", Label: "Company", Within: "Setup", Also: []string{"Currency", "Time Zone", "Fiscal Year"}},
-	{Kind: "setup", Name: "storage", Label: "Storage", Within: "Setup"},
-	{Kind: "setup", Name: "audit", Label: "Audit trail", Within: "Setup"},
+	{Kind: "setup", Name: "company", Label: "Company", Within: "Setup", Glyph: "company", Line: i18n.T("launcher.about.company", "Name, currency, time zone and hours"), Also: []string{"Currency", "Time Zone", "Fiscal Year"}},
+	{Kind: "setup", Name: "storage", Label: "Storage", Within: "Setup", Glyph: "doc", Line: i18n.T("launcher.about.storage", "How much room is used")},
+	{Kind: "setup", Name: "audit", Label: "Audit trail", Within: "Setup", Glyph: "history", Line: i18n.T("launcher.about.audit", "Who changed which setting, and when")},
 	{Kind: "setup", Name: "duplicates", Label: "Duplicate rules", Within: "Setup"},
-	{Kind: "setup", Name: "import", Label: "Import", Within: "Setup", Also: []string{"Migrate"}},
-	{Kind: "setup", Name: "export", Label: "Export", Within: "Setup", Also: []string{"Backup"}},
-	{Kind: "setup", Name: "bin", Label: "Recycle Bin", Within: "Setup", Also: []string{"Deleted Fields", "Deleted Objects"}},
-	{Kind: "setup", Name: "about", Label: "About", Within: "Setup", Also: []string{"Version"}},
+	{Kind: "setup", Name: "import", Label: "Import", Within: "Setup", Glyph: "records", Line: i18n.T("launcher.about.import", "Bring records in from another system or a sheet"), Also: []string{"Migrate"}},
+	{Kind: "setup", Name: "export", Label: "Export", Within: "Setup", Glyph: "export", Line: i18n.T("launcher.about.export", "Everything, as a bundle or CSV files"), Also: []string{"Backup"}},
+	{Kind: "setup", Name: "bin", Label: "Recycle Bin", Within: "Setup", Glyph: "bin", Line: i18n.T("launcher.about.bin", "What was deleted, to restore"), Also: []string{"Deleted Fields", "Deleted Objects"}},
+	{Kind: "setup", Name: "about", Label: "About", Within: "Setup", Glyph: "info", Line: i18n.T("launcher.about.about", "{app, upper} and its version"), Also: []string{"Version"}},
 }
 
 // placed puts an app's places among the shared ones: one that is there already takes the app's words, and each other stands after the one given before it.
@@ -87,6 +90,9 @@ func placed(given []Place) []Place {
 		}
 		if p.Also == nil {
 			p.Also = all[i].Also
+		}
+		if p.Glyph == "" {
+			p.Glyph, p.Line = all[i].Glyph, all[i].Line
 		}
 		all[i] = p
 	}
@@ -183,13 +189,17 @@ func (a *App) search(v *engine.Viewer, r *http.Request) (any, error) {
 	if err != nil || names || in.Get("object") != "" {
 		return map[string]any{"records": records}, err
 	}
-	to := a.find(a.E.For(v), in.Get("q"), v.Admin, a.Lang(r, v))
+	lang := a.Lang(r, v)
+	to := a.find(a.E.For(v), in.Get("q"), v.Admin, lang)
 	if v.Admin {
 		who, err := a.colleagues(r.Context(), in.Get("q"))
 		if err != nil {
 			return nil, err
 		}
 		to = append(to, who...)
+	}
+	for i := range to {
+		to[i].About = to[i].Line.In(lang)
 	}
 	return map[string]any{"go": to, "records": records}, nil
 }

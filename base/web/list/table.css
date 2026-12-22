@@ -1,0 +1,32 @@
+.plist-f{padding:14px var(--pad);text-align:center}
+.dt th.sorted{color:var(--ink);font-weight:var(--weight-strong)}
+.dt th.sorted .i{vertical-align:-2px;margin-inline-start:2px}
+.cell-edit{position:absolute;inset:6px 4px;display:flex;align-items:center;gap:8px;padding:0 8px;border-radius:9px;background:var(--surface);box-shadow:inset 0 0 0 1.5px var(--accent-ink),0 0 0 3px var(--accent-tint)}
+.cell-edit .i{margin-inline-start:auto;color:var(--ink-mute)}
+.plist{border-radius:var(--radius-l);background:var(--surface);box-shadow:var(--shadow-1);overflow:hidden}
+.plist li{display:flex;align-items:center;gap:12px;padding:10px var(--pad);border-top:1px solid var(--rule)}
+.plist li:first-child{border-top:0}
+.plist li.sel{background:var(--accent-wash)}
+.plist input{width:22px;height:22px;border-radius:4px}
+.plist a{flex:1;min-width:0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center}
+.plist b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.plist .amt{font-weight:var(--weight-strong)}
+.plist .l2{display:flex;align-items:center;gap:8px;min-width:0;color:var(--ink-soft)}
+.plist .nx{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.plist .r2{display:flex;align-items:center;gap:8px;justify-self:end}
+.plist .amt{justify-self:end}
+
+.th-b{display:inline-flex;align-items:center;gap:2px;font:inherit;color:inherit;cursor:pointer}
+.cell-edit app-input{display:contents}
+.cell-edit :is(input,select),.cell-edit .lk input{flex:1;min-width:0;min-height:0;height:100%;padding:0;border:0;outline:0;background:none;box-shadow:none;font:inherit}
+.cell-edit app-lookup{display:contents}
+.cell-edit .lk{display:flex;align-items:center;gap:6px;flex:1;min-width:0;height:100%}
+.cell-edit .lk>app-i{position:static;margin:0;width:14px;height:14px}
+.dt td:has(.cell-edit){min-width:150px}
+.dt td .qt{margin-inline-start:10px;font-size:var(--m)}
+.nxp+.nxp::before{content:"·";margin:0 6px;color:var(--ink-mute)}
+.plist .nx{display:block}
+.plist a>b{grid-area:1/1}.plist .amt{grid-area:1/2}.plist .l2{grid-area:2/1}.plist .r2{grid-area:2/2}
+.plist .nx app-value,.plist .nxp{display:inline}
+.plist .nxq{display:inline;margin-inline-end:8px}.plist .nxq app-value{display:inline-flex;vertical-align:-2px}
+.plist b>app-task{display:inline-grid;vertical-align:-3px;margin-inline-end:8px}

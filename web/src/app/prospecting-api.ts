@@ -1,9 +1,9 @@
 import { HttpClient } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { t } from './i18n';
-import { Meaning } from './crm/marks';
-import { RunDot } from './crm/marks-setup';
+import { t } from './base/i18n';
+import { Meaning } from './base/marks/marks';
+import { RunDot } from './base/marks/marks-setup';
 
 export type ProspectState = 'researching' | 'waiting' | 'sent' | 'replied' | 'discarded' | 'skipped';
 export type Cue = 'waiting' | 'form' | 'booked' | 'quote' | 'replied' | 'stalled' | 'new_at_account' | 'untouched' | 'quiet';
@@ -52,7 +52,7 @@ export const cues: Record<Cue, { word: () => string; m?: Meaning }> = {
   waiting: { word: () => t('prospect.cue.waiting', 'Waits on your reply'), m: 'reply' },
   form: { word: () => t('prospect.cue.form', 'Sent a form'), m: 'web' },
   booked: { word: () => t('prospect.cue.booked', 'Booked a meeting'), m: 'booking' },
-  quote: { word: () => t('prospect.cue.quote', 'Looked at a quote'), m: 'quote' },
+  quote: { word: () => t('prospect.cue.quote', 'Looked at a quote'), m: 'doc' },
   replied: { word: () => t('prospect.cue.replied', 'Wrote lately'), m: 'mail' },
   stalled: { word: () => t('prospect.cue.stalled', 'Their deal stalled') },
   new_at_account: { word: () => t('prospect.cue.new', 'New at an account with an open deal'), m: 'people' },

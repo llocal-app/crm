@@ -181,7 +181,7 @@ test('a list names its tools on a computer; the filter glyph opens the filters; 
   }
   await page.getByRole('button', { name: 'Filter', exact: true }).first().click();
   if (phone()) await expect(page.getByRole('dialog', { name: 'Filters' })).toBeVisible();
-  else await expect(page.locator('.cpop:popover-open crm-filter-add')).toBeVisible();
+  else await expect(page.locator('.cpop:popover-open app-filter-add')).toBeVisible();
   await page.keyboard.press('Escape');
   const all = Number((await page.request.get('/api/records/opportunity?scope=mine&totals=').then(r => r.json())).count);
   if (phone()) await page.getByRole('button', { name: 'Filter', exact: true }).first().click();
@@ -258,7 +258,7 @@ test('a list’s marks say what they are: a phone row’s stage mark is named, b
   if (phone()) {
     // Line two is the stage's mark, named for whoever cannot see it, and the account whole: the one name a salesperson needs at a glance.
     const row = page.locator('.plist li').first();
-    await expect(row.locator('crm-stage')).toHaveAttribute('aria-label', /\w/);
+    await expect(row.locator('app-stage')).toHaveAttribute('aria-label', /\w/);
     expect(await row.locator('.nx').evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   } else {
     await expect(page.locator('.dt tbody tr').first()).toBeVisible();

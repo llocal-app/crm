@@ -10,14 +10,14 @@ test('first run, and a list with nothing yet', async ({ page }) => {
   await expect(page.getByRole('link', { name: 'Bring your agent' })).toBeVisible();
   await shot(page, '11a-first-run');
   await page.goto('/o/lead');
-  await expect(page.locator('crm-state', { hasText: 'No leads yet' })).toBeVisible();
+  await expect(page.locator('app-state', { hasText: 'No leads yet' })).toBeVisible();
   await expect(page.getByRole('main').getByRole('button', { name: 'New lead' })).toHaveClass(/primary/);
   // One way to make the first: no New beside it, and nothing to filter, choose columns of or export.
   await expect(page.getByRole('main').getByRole('button', { name: 'New', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Add a filter' })).toBeHidden();
   // Leads come in by an import, the word a Salesforce user looks for, or by a form on the company's site.
-  await expect(page.locator('crm-state').getByRole('link', { name: 'Import' })).toHaveAttribute('href', '/setup/import');
-  await expect(page.locator('crm-state').getByRole('link', { name: 'Web forms' })).toHaveAttribute('href', '/setup/forms');
+  await expect(page.locator('app-state').getByRole('link', { name: 'Import' })).toHaveAttribute('href', '/setup/import');
+  await expect(page.locator('app-state').getByRole('link', { name: 'Web forms' })).toHaveAttribute('href', '/setup/forms');
   await shot(page, '02-list-new');
 });
 

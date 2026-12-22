@@ -141,7 +141,7 @@ button.sq-node{cursor:pointer}
 .sq-row{display:flex;align-items:center;gap:8px}
 .sq-big{margin:0;color:var(--ink-soft)}
 .sq-big b{font-size:var(--d);font-weight:var(--weight-strong);color:var(--ink);font-variant-numeric:tabular-nums}
-.sq-lim crm-share{inline-size:100%}
+.sq-lim app-share{inline-size:100%}
 .sq-from{margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sq-stops{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0;padding:0;list-style:none}
 .sq-stops li{display:flex;align-items:center;gap:8px;min-height:36px;padding:0 10px;border-radius:10px;background:var(--wash);color:var(--ink-soft);font-weight:var(--weight-medium);white-space:nowrap}
@@ -217,7 +217,7 @@ button.sq-node{cursor:pointer}
   .sq-rows li.sq-keyrow{display:block;padding-block:0 8px}
   .sq-rows .sq-where{grid-column:2 / 3;grid-row:2}
   .sq-rows .btn,.sq-rows .sq-nostop{grid-column:3;grid-row:1 / 4;min-height:44px}
-  .sq-rows crm-run{grid-column:2;grid-row:3;justify-self:start;margin-block-start:4px}
+  .sq-rows app-run{grid-column:2;grid-row:3;justify-self:start;margin-block-start:4px}
   .sq-crowd{grid-template-columns:repeat(15,8px)}
   .sq-item{padding:var(--space-3) var(--space-4)}
 }
@@ -250,7 +250,7 @@ button.sq-node{cursor:pointer}
 .bk-qs li.fixed{color:var(--ink-soft);padding-inline-end:12px}
 .bk-form .field .bk-qs input.grow:not([type=checkbox]){min-height:44px}
 .bk-add button{display:inline-flex;align-items:center;gap:6px;color:var(--ink-mute);font-weight:var(--weight-medium);cursor:pointer;min-height:44px}
-.tp-edit,.tp-prev,.tp-n,.sq-card,.sq-lim,.sq-pick,.bk-form,.bk-hours,.bk-view,.cx-card,.cx-who,.cx-guide,.cx-all,.cx-set,.cx-step,.cx-one,.cx-one crm-mailbox,.cx-card crm-mailbox{grid-template-columns:minmax(0,1fr)}
+.tp-edit,.tp-prev,.tp-n,.sq-card,.sq-lim,.sq-pick,.bk-form,.bk-hours,.bk-view,.cx-card,.cx-who,.cx-guide,.cx-all,.cx-set,.cx-step,.cx-one,.cx-one app-mailbox,.cx-card app-mailbox{grid-template-columns:minmax(0,1fr)}
 .bk-view{display:grid;grid-template-rows:auto 1fr;position:sticky;inset-block-start:var(--space-4);overflow:hidden;min-width:0}
 .bk-bar{display:flex;align-items:center;gap:8px;padding:10px 12px;border-block-end:1px solid var(--rule);background:var(--wash)}
 .bk-url{flex:1;overflow:hidden;min-width:0;padding:0 12px;border-radius:var(--radius-full);background:var(--surface);box-shadow:inset 0 0 0 1px var(--rule);color:var(--ink-soft);font-size:var(--m);line-height:30px;text-overflow:ellipsis;white-space:nowrap}
@@ -298,7 +298,7 @@ textarea.bk-about{min-height:64px;resize:vertical}
 .cx-you{display:inline-flex;align-items:center;gap:6px;flex:none;color:var(--accent-ink);font-size:var(--m);font-weight:var(--weight-strong);white-space:nowrap}
 .cx-facts{display:flex;flex-wrap:wrap;gap:4px 14px;margin:0;color:var(--ink-mute);font-size:var(--m);min-width:0}
 .cx-facts b{color:var(--ink);font-weight:var(--weight-strong);overflow-wrap:anywhere}
-.cx-fill{display:inline-flex;align-items:center;gap:8px}.cx-fill crm-share{inline-size:64px}
+.cx-fill{display:inline-flex;align-items:center;gap:8px}.cx-fill app-share{inline-size:64px}
 .cx-why{display:flex;gap:6px;margin:0;color:var(--bad);font-size:var(--m)}
 .cx-why .i{flex:none;margin-block-start:2px}
 .cx-note{display:flex;align-items:flex-start;gap:8px;margin:0;padding:8px 12px;border-radius:10px;background:var(--warn-wash);color:var(--warn);font-size:var(--m);font-weight:var(--weight-medium)}
@@ -359,7 +359,7 @@ textarea.cx-sig:focus-visible{outline:0;box-shadow:inset 0 0 0 1.5px var(--accen
 .cx-ids>.btn{margin-block-start:26px}
 @media (max-width:639.98px){.cx-ids>.btn{margin-block-start:0}}
 .cx-ids .btn{justify-self:start}
-.cx-one crm-mailbox,.cx-card crm-mailbox{display:grid;gap:8px}
+.cx-one app-mailbox,.cx-card app-mailbox{display:grid;gap:8px}
 .cx-one{display:grid;gap:8px;padding-block:var(--space-3);border-block-start:1px solid var(--rule)}
 .cx-one .cx-acts{border:0;padding:0}
 .cx-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;min-height:44px;border-block-start:1px solid var(--rule);padding-block:6px}
@@ -376,10 +376,10 @@ textarea.cx-sig:focus-visible{outline:0;box-shadow:inset 0 0 0 1.5px var(--accen
   .cx-copy .btn,.cx-acts .btn,.cx-go .btn,.cx-fail .btn{min-height:44px}
   .cx-who b,.cx-who .meta{white-space:normal;overflow-wrap:break-word}
   /* A mailbox's address has the row to itself; how it is doing stands under it. */
-  crm-mailbox .cx-box{flex-wrap:wrap;row-gap:2px}
-  crm-mailbox .cx-box>.grow{display:none}
-  crm-mailbox .cx-box>.cx-who{flex:1 1 calc(100% - 56px)}
-  crm-mailbox .cx-box>:last-child{margin-inline-start:50px}
+  app-mailbox .cx-box{flex-wrap:wrap;row-gap:2px}
+  app-mailbox .cx-box>.grow{display:none}
+  app-mailbox .cx-box>.cx-who{flex:1 1 calc(100% - 56px)}
+  app-mailbox .cx-box>:last-child{margin-inline-start:50px}
   .cx-nokey{grid-template-columns:minmax(0,1fr)}
   .cx-row .seg>*{block-size:44px}
   .cx-num{block-size:44px}

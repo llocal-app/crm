@@ -85,7 +85,7 @@ test('a Sales rep has no Cases: not in the bar, More or the launcher, and not at
   await expect(page.getByText('Nothing called “cases”.')).toBeVisible();
   await page.keyboard.press('Escape');
   await page.goto('/o/case');
-  await expect(page.locator('crm-state', { hasText: 'There’s no such list' })).toBeVisible();
+  await expect(page.locator('app-state', { hasText: 'There’s no such list' })).toBeVisible();
 });
 
 test('a field hidden from Support is absent from its columns, picker, record, form, filters and export', async ({ page, context }) => {

@@ -1,13 +1,14 @@
 import { Component, DestroyRef, ViewEncapsulation, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Api, Rec, refusal } from './api';
-import { Dialog } from './crm/form';
-import { dayIn, dayTime, list } from './crm/format';
-import { Count, Face, Glyph, Info, Tile } from './crm/marks';
-import { State } from './crm/state';
-import { ValueOf } from './crm/value';
+import { Api, Rec, refusal } from './base/api';
+import { Dialog } from './base/form/form';
+import { dayIn, dayTime, list } from './base/format';
+import { Count, Face, Glyph, Info, Tile } from './base/marks/marks';
+import { State } from './base/marks/state';
+import { ValueOf } from './base/list/value';
 import { CompanyMatch, EnrichApi, LineState, Run, RunLine, pageName } from './enrich-api';
-import { t } from './i18n';
+import { enrichLine } from './crm/agent';
+import { t } from './base/i18n';
 import { Toasts } from './ui';
 
 /** A value as the page draws it: its field, a record that holds it, and how it stands. */
@@ -30,51 +31,51 @@ interface Shown { id?: number; field: string; label: string; rec: Rec; state?: '
     @if (!id()) {
       <header class="cd-head">
         <h1>{{ t('enrich.page.title', 'Company data') }}</h1>
-        <crm-info [text]="t('enrich.page.info', 'Your own AI agent fills in blank company fields of accounts and leads from public pages. Each run is here as it works: what it filled and from which pages, what it skipped and why, and the companies it wasn’t sure of, for you to choose. Undo takes back a value, a record or a whole run.')" />
+        <app-info [text]="t('enrich.page.info', 'Your own AI agent fills in blank company fields of accounts and leads from public pages. Each run is here as it works: what it filled and from which pages, what it skipped and why, and the companies it wasn’t sure of, for you to choose. Undo takes back a value, a record or a whole run.')" />
         <span class="grow"></span>
-        <button type="button" class="btn sm" [class.primary]="runs()?.length === 0" (click)="copy()"><crm-i m="agent" [s]="16" />{{ t('agent.copy', 'Copy for your agent') }}</button>
+        <button type="button" class="btn sm" [class.primary]="runs()?.length === 0" (click)="copy()"><app-i m="agent" [s]="16" />{{ t('agent.copy', 'Copy for your agent') }}</button>
       </header>
       @if (failed()) {
-        <crm-state m="failed" tone="bad" [line]="failed()"><button type="button" class="btn" (click)="load()"><crm-i m="refresh" [s]="18" />{{ t('common.try_again', 'Try again') }}</button></crm-state>
+        <app-state m="failed" tone="bad" [line]="failed()"><button type="button" class="btn" (click)="load()"><app-i m="refresh" [s]="18" />{{ t('common.try_again', 'Try again') }}</button></app-state>
       } @else if (!runs()) {
         <div class="sheet cd-runs" role="status" [attr.aria-label]="t('common.loading', 'Loading')">@for (b of [0, 1, 2]; track b) {<div class="cd-run bone"><span class="skel sq"></span><span class="skel" [style.width.%]="30 + b * 8"></span></div>}</div>
       } @else if (!runs()!.length) {
-        <crm-state m="company" [line]="t('enrich.none_yet', 'Nothing filled yet. Copy the line for your agent and paste it in: each run shows here as it works.')" />
+        <app-state m="company" [line]="t('enrich.none_yet', 'Nothing filled yet. Copy the line for your agent and paste it in: each run shows here as it works.')" />
       } @else {
         <ol class="sheet cd-runs">
           @for (r of runs(); track r.id) {
             <li><a class="cd-run" [routerLink]="['/company-data', r.id]">
-              <span class="cd-g" [class.live]="working(r)" aria-hidden="true"><crm-i m="agent" [s]="18" /></span>
+              <span class="cd-g" [class.live]="working(r)" aria-hidden="true"><app-i m="agent" [s]="18" /></span>
               <span class="cd-t"><b dir="auto">{{ titleOf(r) }}</b><span class="meta">{{ byLine(r) }}</span></span>
               <span class="cd-n">
                 @if (working(r)) {<span class="cd-live">{{ t('enrich.working', 'Working') }}</span>}
                 <span class="cd-bar" aria-hidden="true">@for (s of segments(r); track s.state) {<i [class]="s.state" [style.flex-grow]="s.n"></i>}</span>
                 <span class="cd-chips">@for (s of figures(r); track s.state) {<span class="chip" [class]="'chip ' + s.state">{{ s.word }}</span>}</span>
               </span>
-              <crm-i m="go" [s]="14" [b]="true" />
+              <app-i m="go" [s]="14" [b]="true" />
             </a></li>
           }
         </ol>
       }
     } @else {
-      <a class="cd-back" routerLink="/company-data"><crm-i m="back" [s]="14" [b]="true" />{{ t('enrich.page.title', 'Company data') }}</a>
+      <a class="cd-back" routerLink="/company-data"><app-i m="back" [s]="14" [b]="true" />{{ t('enrich.page.title', 'Company data') }}</a>
       @if (gone()) {
-        <crm-state m="company" [line]="t('enrich.no_such_run', 'There’s no such run, or none of what it looked at is yours to see.')"><a class="btn" routerLink="/company-data">{{ t('enrich.all_runs', 'Every run') }}</a></crm-state>
+        <app-state m="company" [line]="t('enrich.no_such_run', 'There’s no such run, or none of what it looked at is yours to see.')"><a class="btn" routerLink="/company-data">{{ t('enrich.all_runs', 'Every run') }}</a></app-state>
       } @else if (failed()) {
-        <crm-state m="failed" tone="bad" [line]="failed()"><button type="button" class="btn" (click)="load()"><crm-i m="refresh" [s]="18" />{{ t('common.try_again', 'Try again') }}</button></crm-state>
+        <app-state m="failed" tone="bad" [line]="failed()"><button type="button" class="btn" (click)="load()"><app-i m="refresh" [s]="18" />{{ t('common.try_again', 'Try again') }}</button></app-state>
       } @else if (!run()) {
         <section class="card cd-hero" role="status" [attr.aria-label]="t('common.loading', 'Loading')"><span class="skel cd-pic"></span><span class="cd-say"><span class="skel tall" style="width:50%"></span><span class="skel" style="width:30%"></span></span></section>
       } @else {
         @let r = run()!;
         <section class="card cd-hero" [attr.aria-label]="titleOf(r)">
-          <span class="cd-pic" [class.live]="working(r)" aria-hidden="true"><crm-i m="agent" [s]="24" /></span>
+          <span class="cd-pic" [class.live]="working(r)" aria-hidden="true"><app-i m="agent" [s]="24" /></span>
           <div class="cd-say">
             <h1 dir="auto">{{ titleOf(r) }}</h1>
-            <p class="cd-by">@if (!alone() && r['user_id.name']) {<crm-face [name]="r['user_id.name']" size="sm" />}<span class="meta">{{ byLine(r) }}</span></p>
+            <p class="cd-by">@if (!alone() && r['user_id.name']) {<app-face [name]="r['user_id.name']" size="sm" />}<span class="meta">{{ byLine(r) }}</span></p>
           </div>
           <div class="cd-now">
             @if (working(r)) {<span class="cd-live" role="status">{{ t('enrich.working', 'Working') }}</span>} @else {<span class="meta">{{ t('enrich.last_worked', 'Last worked {when}', { when: dayTime(r.worked_at) }) }}</span>}
-            @if (undoable()) {<button type="button" class="btn quiet sm" (click)="asking.set(true)"><crm-i m="undo" [s]="16" />{{ t('enrich.undo_run', 'Undo the run') }}</button>}
+            @if (undoable()) {<button type="button" class="btn quiet sm" (click)="asking.set(true)"><app-i m="undo" [s]="16" />{{ t('enrich.undo_run', 'Undo the run') }}</button>}
           </div>
           <div class="cd-prog">
             <span class="cd-bar big" aria-hidden="true">@for (s of segments(r); track s.state) {<i [class]="s.state" [style.flex-grow]="s.n"></i>}</span>
@@ -86,39 +87,39 @@ interface Shown { id?: number; field: string; label: string; rec: Rec; state?: '
         </section>
 
         @if (!lines().length) {
-          <crm-state m="agent" [line]="working(r) ? t('enrich.first_coming', 'Your agent is reading its first company. Each record shows here as it’s done.') : t('enrich.nothing_seen', 'Nothing of this run is yours to see.')" />
+          <app-state m="agent" [line]="working(r) ? t('enrich.first_coming', 'Your agent is reading its first company. Each record shows here as it’s done.') : t('enrich.nothing_seen', 'Nothing of this run is yours to see.')" />
         }
         @if (waiting().length) {
           <section class="cd-sec" [attr.aria-label]="t('enrich.to_choose', 'To choose')">
-            <h2>{{ t('enrich.to_choose', 'To choose') }}<crm-count [n]="waiting().length" tone="soon" /><crm-info [text]="t('enrich.to_choose_info', 'Your agent found more than one company this could be, or wasn’t sure of the one it found. Nothing is filled until you choose; None of these leaves the record as it is.')" /></h2>
+            <h2>{{ t('enrich.to_choose', 'To choose') }}<app-count [n]="waiting().length" tone="soon" /><app-info [text]="t('enrich.to_choose_info', 'Your agent found more than one company this could be, or wasn’t sure of the one it found. Nothing is filled until you choose; None of these leaves the record as it is.')" /></h2>
             @for (l of waiting(); track l.id) {
               <article class="card cd-line unsure" [class.fresh]="fresh().has(l.id)" [attr.aria-label]="nameOf(l)">
-                <header class="cd-lh"><crm-tile [object]="l.object" size="sm" /><a class="cd-name" [routerLink]="['/o', l.object, l.record_id]" dir="auto">{{ nameOf(l) }}</a><time class="meta">{{ dayTime(l.looked_at) }}</time></header>
-                @if (l.reason) {<p class="cd-why" dir="auto"><crm-i m="ask" [s]="16" /><span>{{ l.reason }}</span></p>}
+                <header class="cd-lh"><app-tile [object]="l.object" size="sm" /><a class="cd-name" [routerLink]="['/o', l.object, l.record_id]" dir="auto">{{ nameOf(l) }}</a><time class="meta">{{ dayTime(l.looked_at) }}</time></header>
+                @if (l.reason) {<p class="cd-why" dir="auto"><app-i m="ask" [s]="16" /><span>{{ l.reason }}</span></p>}
                 <div class="cd-matches">
                   @for (m of l.matches; track $index; let i = $index) {
                     <div class="cd-match">
                       <b dir="auto">{{ m.name }}</b>
-                      <dl class="cd-vals">@for (v of matchValues(l, m); track v.field) {<div><dt>{{ v.label }}</dt><dd><crm-value [object]="l.object" [field]="field(l, v.field)" [rec]="v.rec" [long]="true" /></dd></div>}
+                      <dl class="cd-vals">@for (v of matchValues(l, m); track v.field) {<div><dt>{{ v.label }}</dt><dd><app-value [object]="l.object" [field]="field(l, v.field)" [rec]="v.rec" [long]="true" /></dd></div>}
                         @if (m.domains?.length) {<div><dt>{{ t('enrich.email_domains', 'Email domains') }}</dt><dd>@for (d of m.domains; track d) {<span class="chip">{{ d }}</span>}</dd></div>}</dl>
-                      @if (m.sources?.length) {<p class="cd-src"><span class="meta">{{ t('enrich.from', 'From') }}</span>@for (s of m.sources; track s) {<a class="chip" [href]="s" target="_blank" rel="noopener noreferrer">{{ pageName(s) }}<crm-i m="out" [s]="12" [b]="true" /></a>}</p>}
-                      @if (l.may_change) {<button type="button" class="btn sm" [disabled]="busy().has(l.id)" (click)="take(l, i, m)"><crm-i m="done" [s]="16" [b]="true" />{{ t('enrich.this_one', 'This one') }}</button>}
+                      @if (m.sources?.length) {<p class="cd-src"><span class="meta">{{ t('enrich.from', 'From') }}</span>@for (s of m.sources; track s) {<a class="chip" [href]="s" target="_blank" rel="noopener noreferrer">{{ pageName(s) }}<app-i m="out" [s]="12" [b]="true" /></a>}</p>}
+                      @if (l.may_change) {<button type="button" class="btn sm" [disabled]="busy().has(l.id)" (click)="take(l, i, m)"><app-i m="done" [s]="16" [b]="true" />{{ t('enrich.this_one', 'This one') }}</button>}
                     </div>
                   }
                 </div>
-                @if (l.may_change) {<div class="cd-acts"><button type="button" class="btn quiet sm" [disabled]="busy().has(l.id)" (click)="reject(l)"><crm-i m="close" [s]="16" />{{ t('enrich.none_of_these', 'None of these') }}</button></div>}
+                @if (l.may_change) {<div class="cd-acts"><button type="button" class="btn quiet sm" [disabled]="busy().has(l.id)" (click)="reject(l)"><app-i m="close" [s]="16" />{{ t('enrich.none_of_these', 'None of these') }}</button></div>}
               </article>
             }
           </section>
         }
         @if (filled().length) {
           <section class="cd-sec" [attr.aria-label]="t('enrich.filled', 'Filled')">
-            <h2>{{ t('enrich.filled', 'Filled') }}<crm-count [n]="filled().length" /></h2>
+            <h2>{{ t('enrich.filled', 'Filled') }}<app-count [n]="filled().length" /></h2>
             @for (l of filled(); track l.id) {
               <article class="card cd-line" [class.fresh]="fresh().has(l.id)" [attr.aria-label]="nameOf(l)">
-                <header class="cd-lh"><crm-tile [object]="l.object" size="sm" /><a class="cd-name" [routerLink]="['/o', l.object, l.record_id]" dir="auto">{{ nameOf(l) }}</a>
+                <header class="cd-lh"><app-tile [object]="l.object" size="sm" /><a class="cd-name" [routerLink]="['/o', l.object, l.record_id]" dir="auto">{{ nameOf(l) }}</a>
                   <time class="meta">{{ dayTime(l.looked_at) }}</time>
-                  @if (l.can_undo) {<button type="button" class="btn quiet sm cd-u" [disabled]="busy().has(l.id)" [attr.aria-label]="t('enrich.undo_record', 'Undo all on {name}', { name: nameOf(l) })" (click)="undoLine(l)"><crm-i m="undo" [s]="16" /><span>{{ t('enrich.undo_all', 'Undo all') }}</span></button>}
+                  @if (l.can_undo) {<button type="button" class="btn quiet sm cd-u" [disabled]="busy().has(l.id)" [attr.aria-label]="t('enrich.undo_record', 'Undo all on {name}', { name: nameOf(l) })" (click)="undoLine(l)"><app-i m="undo" [s]="16" /><span>{{ t('enrich.undo_all', 'Undo all') }}</span></button>}
                 </header>
                 @if (l['decided_by.name']; as who) {<p class="cd-who meta">{{ alone() ? t('enrich.you_chose', 'You chose this company') : t('enrich.chose', '{name} chose this company', { name: who }) }}</p>}
                 <dl class="cd-vals">
@@ -126,19 +127,19 @@ interface Shown { id?: number; field: string; label: string; rec: Rec; state?: '
                     <div [attr.data-state]="v.state">
                       <dt>{{ v.label }}</dt>
                       <dd>
-                        <span class="cd-v"><crm-value [object]="l.object" [field]="field(l, v.field)" [rec]="v.rec" [long]="true" /></span>
+                        <span class="cd-v"><app-value [object]="l.object" [field]="field(l, v.field)" [rec]="v.rec" [long]="true" /></span>
                         @if (v.state === 'undone') {<span class="meta">{{ t('enrich.undone', 'Undone') }}</span>}
                         @else if (v.state === 'changed') {<span class="meta">{{ t('enrich.changed', 'Changed since') }}</span>}
                         @else if (v.replaced) {<span class="meta">{{ t('enrich.replaced', 'Replaced what was there') }}</span>}
                       </dd>
-                      @if (v.state === 'in' && l.may_change && v.id) {<button type="button" class="btn quiet sm cd-u" [disabled]="busy().has(l.id)" [attr.aria-label]="t('enrich.undo_value', 'Undo {field}', { field: v.label })" (click)="undoValue(l, v)"><crm-i m="undo" [s]="16" /><span>{{ t('enrich.undo', 'Undo') }}</span></button>}
+                      @if (v.state === 'in' && l.may_change && v.id) {<button type="button" class="btn quiet sm cd-u" [disabled]="busy().has(l.id)" [attr.aria-label]="t('enrich.undo_value', 'Undo {field}', { field: v.label })" (click)="undoValue(l, v)"><app-i m="undo" [s]="16" /><span>{{ t('enrich.undo', 'Undo') }}</span></button>}
                     </div>
                   }
                   @if (l.domains.length) {
                     <div><dt>{{ t('enrich.email_domains', 'Email domains') }}</dt><dd>@for (d of l.domains; track d.domain) {<span class="chip" [class.gone]="!d.is_there">{{ d.domain }}</span>}</dd></div>
                   }
                 </dl>
-                @if (l.sources.length) {<p class="cd-src"><span class="meta">{{ t('enrich.from', 'From') }}</span>@for (s of l.sources; track s) {<a class="chip" [href]="s" target="_blank" rel="noopener noreferrer">{{ pageName(s) }}<crm-i m="out" [s]="12" [b]="true" /></a>}</p>}
+                @if (l.sources.length) {<p class="cd-src"><span class="meta">{{ t('enrich.from', 'From') }}</span>@for (s of l.sources; track s) {<a class="chip" [href]="s" target="_blank" rel="noopener noreferrer">{{ pageName(s) }}<app-i m="out" [s]="12" [b]="true" /></a>}</p>}
                 @if (kept(l); as k) {<p class="cd-kept meta">{{ k }}</p>}
               </article>
             }
@@ -146,11 +147,11 @@ interface Shown { id?: number; field: string; label: string; rec: Rec; state?: '
         }
         @if (skipped().length) {
           <section class="cd-sec" [attr.aria-label]="t('enrich.skipped', 'Skipped')">
-            <h2>{{ t('enrich.skipped', 'Skipped') }}<crm-count [n]="skipped().length" /></h2>
+            <h2>{{ t('enrich.skipped', 'Skipped') }}<app-count [n]="skipped().length" /></h2>
             <ul class="card cd-skips">
               @for (l of skipped(); track l.id) {
                 <li [class.fresh]="fresh().has(l.id)">
-                  <crm-tile [object]="l.object" size="sm" />
+                  <app-tile [object]="l.object" size="sm" />
                   <span class="cd-t"><a class="cd-name" [routerLink]="['/o', l.object, l.record_id]" dir="auto">{{ nameOf(l) }}</a><span class="meta" dir="auto">{{ whySkipped(l) }}</span></span>
                   <time class="meta">{{ dayTime(l.looked_at) }}</time>
                 </li>
@@ -158,11 +159,11 @@ interface Shown { id?: number; field: string; label: string; rec: Rec; state?: '
             </ul>
           </section>
         }
-        <crm-dialog [open]="asking()" (closed)="asking.set(false)">
+        <app-dialog [open]="asking()" (closed)="asking.set(false)">
           <h2 head>{{ t('enrich.undo_run_q', 'Undo this run?') }}</h2>
           <div class="dialog-body"><p>{{ t('enrich.undo_run_said', 'Each value it filled that is still as it left it goes back to what was there before, and the email domains it added come off. What someone changed since stays.') }}</p></div>
           <footer class="dialog-foot"><button type="button" class="btn quiet" (click)="asking.set(false)">{{ t('common.cancel', 'Cancel') }}</button><button type="button" class="btn primary" (click)="undoRun()">{{ t('enrich.undo_run', 'Undo the run') }}</button></footer>
-        </crm-dialog>
+        </app-dialog>
       }
     }
   `,
@@ -312,8 +313,7 @@ export class CompanyData {
 
   /** The line that asks the person's own AI agent to fill the company data of every account and lead. */
   protected copy() {
-    const crm = location.origin;
-    const line = t('agent.line.enrich', 'Use the skill at {skill} to fill in the empty company fields of our accounts and leads in the CRM at {crm}, from public pages.', { skill: `${crm}/skills/crm-enrich-companies`, crm });
+    const crm = location.origin, line = enrichLine({ crm, skills: `${crm}/skills`, skill: name => `${crm}/skills/${name}` });
     navigator.clipboard.writeText(line).then(() => this.toasts.show(t('agent.copied', 'Copied. Paste it into your AI agent.')));
   }
 }

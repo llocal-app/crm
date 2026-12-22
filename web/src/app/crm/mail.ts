@@ -1,14 +1,15 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, ElementRef, ViewEncapsulation, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Api, FileInfo, refusal } from '../api';
+import { Api, refusal } from '../base/api';
+import { FileInfo, RecordApi } from '../base/record/api';
 import { Draft, MailApi, Template, Who, bytesMost, filesMost, quoteLink, size } from '../mail-api';
-import { t } from '../i18n';
+import { t } from '../base/i18n';
 import { Toasts } from '../ui';
-import { dayTime, first, instant, since, timeOf, wall } from './format';
-import { Face, FileMark, Glyph, Info, Key, Share } from './marks';
-import { State } from './state';
-import { mergeField, putWords, readWords } from './words';
+import { dayTime, first, instant, since, timeOf, wall } from '../base/format';
+import { Face, FileMark, Glyph, Info, Key, Share } from '../base/marks/marks';
+import { State } from '../base/marks/state';
+import { mergeField, putWords, readWords } from '../base/form/words';
 
 /** The message a reply answers: its thread is kept, and who it goes to is who wrote it. */
 export interface ReplyTo { id: number; subject: string; who: string; to: Who[]; cc: Who[] }
@@ -24,14 +25,14 @@ const address = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/;
  * computer under the limit said beside them, and Send has "later" at its side: two presses
  * pick the time. What is written is kept on the device until it goes; it goes once.
  *
- *   <crm-mail object="opportunity" [id]="39" [people]="contacts" (done)="reload()" (closed)="kind.set('')" />
+ *   <app-mail object="opportunity" [id]="39" [people]="contacts" (done)="reload()" (closed)="kind.set('')" />
  */
 /** A phone number in the signature is kept on one line as it is written in: its hyphens and the space after its area code do not break. What is sent is as typed. */
 const together = (s: string) => s.replace(/(\d)-(?=\d)/g, '$1\u2011').replace(/\)\s(?=\d)/g, ')\u00a0');
 const apart = (s: string) => s.replace(/(\d)\u2011(?=\d)/g, '$1-').replace(/\)\u00a0(?=\d)/g, ') ');
 
 @Component({
-  selector: 'crm-mail',
+  selector: 'app-mail',
   styleUrl: './mail.css',
   encapsulation: ViewEncapsulation.None,
   imports: [Face, FileMark, Glyph, Info, Key, NgTemplateOutlet, RouterLink, Share, State],
@@ -39,52 +40,52 @@ const apart = (s: string) => s.replace(/(\d)\u2011(?=\d)/g, '$1-').replace(/\)\u
     <form class="ml" #form [class.over]="over()" [attr.aria-label]="reply() ? 'Reply' : 'Email'" (submit)="$event.preventDefault(); send()" (keydown.meta.enter)="send()" (keydown.control.enter)="send()" (keydown.escape)="escape($event)"
       (dragover)="drag($event)" (dragleave)="over.set(false)" (drop)="drop($event)">
       @if (failed(); as text) {
-        <crm-state m="failed" tone="bad" [line]="text" [small]="true" [flat]="true"><button type="button" class="btn sm" (click)="open()"><crm-i m="refresh" [s]="16" />Try again</button></crm-state>
+        <app-state m="failed" tone="bad" [line]="text" [small]="true" [flat]="true"><button type="button" class="btn sm" (click)="open()"><app-i m="refresh" [s]="16" />Try again</button></app-state>
       } @else if (!ready()) {
         <div class="ml-bone" role="status" aria-label="Loading"><span class="skel" style="width:38%"></span><span class="skel" style="width:62%"></span><span class="skel" style="width:100%;height:72px"></span></div>
       } @else {
         <!-- Taken back from going later: it says when it was to go, and puts it back to go then in one press. -->
         <!-- A draft kept from before says so, and goes in one press: nothing written comes back unseen. -->
-        @if (keptFrom(); as k) {<p class="ml-kept" role="status"><crm-i m="saved" [s]="14" /><span>{{ t('mail.kept_draft', 'Your draft from {when}', { when: dayTime(k, true) }) }}</span><button type="button" class="btn quiet sm" (click)="throwAway()">{{ t('mail.throw_away', 'Throw it away') }}</button></p>}
-        @if (wasAt(); as w) {<p class="ml-was"><crm-i m="date" [s]="14" /><span>{{ t('mail.was_to_go_at', 'Was to go {when}', { when: dayTime(w, true) }) }}</span><button type="button" class="chip" [disabled]="busy()" (click)="send(w)">{{ t('mail.send_at', 'Send at {time}', { time: timeOf(w) }) }}</button></p>}
+        @if (keptFrom(); as k) {<p class="ml-kept" role="status"><app-i m="saved" [s]="14" /><span>{{ t('mail.kept_draft', 'Your draft from {when}', { when: dayTime(k, true) }) }}</span><button type="button" class="btn quiet sm" (click)="throwAway()">{{ t('mail.throw_away', 'Throw it away') }}</button></p>}
+        @if (wasAt(); as w) {<p class="ml-was"><app-i m="date" [s]="14" /><span>{{ t('mail.was_to_go_at', 'Was to go {when}', { when: dayTime(w, true) }) }}</span><button type="button" class="chip" [disabled]="busy()" (click)="send(w)">{{ t('mail.send_at', 'Send at {time}', { time: timeOf(w) }) }}</button></p>}
         @for (l of lines(); track l) {
           <div class="ml-row" [class.bad]="l === 'to' && !!errors()['to']">
             <span class="ml-l">{{ label[l] }}</span>
             <div class="ml-chips" (click)="focusIn($event, l)">
               @for (a of list(l)(); track a) {
                 <span class="chip ml-c" [class.watch]="out().has(a)" [title]="out().has(a) ? 'Asked for no automatic mail. What you write yourself still goes.' : a">
-                  <crm-face [name]="nameOf(a)" size="sm" /><span class="ml-n">{{ nameOf(a) }}</span>
+                  <app-face [name]="nameOf(a)" size="sm" /><span class="ml-n">{{ nameOf(a) }}</span>
                   @if (out().has(a)) {<span class="ml-out">{{ t('mail.only_written', 'only mail you write') }}</span>}
-                  <button type="button" class="ml-x" [attr.aria-label]="'Take ' + (nameOf(a)) + ' off'" (click)="take(l, a)"><crm-i m="remove" [s]="12" [b]="true" /></button>
+                  <button type="button" class="ml-x" [attr.aria-label]="'Take ' + (nameOf(a)) + ' off'" (click)="take(l, a)"><app-i m="remove" [s]="12" [b]="true" /></button>
                 </span>
               }
               <input class="ml-in" type="email" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false" [attr.data-line]="l" [attr.aria-label]="label[l]" [placeholder]="list(l)().length ? '' : hint[l]"
                 #box (keydown)="addKey($event, l, box)" (blur)="add(l, box)" (paste)="pasted($event, l, box)" />
               @if (l === 'to') {
-                @for (p of offer(); track p.id) {<button type="button" class="chip ml-sug" [attr.aria-label]="'Add ' + p.name" (click)="$event.stopPropagation(); addPerson(p)"><crm-i m="add" [s]="12" [b]="true" />{{ p.name }}</button>}
+                @for (p of offer(); track p.id) {<button type="button" class="chip ml-sug" [attr.aria-label]="'Add ' + p.name" (click)="$event.stopPropagation(); addPerson(p)"><app-i m="add" [s]="12" [b]="true" />{{ p.name }}</button>}
               }
             </div>
             @if (l === 'to' && (!showCc() || !showBcc())) {
-              <span class="ml-more">@if (!showCc()) {<button type="button" class="one" (click)="reveal('cc')">Cc</button>}@if (!showBcc()) {<button type="button" class="one" (click)="reveal('bcc')">Bcc</button>}<button type="button" class="both" aria-label="Cc and Bcc" title="Cc and Bcc" (click)="reveal('bcc'); reveal('cc')"><crm-i m="opens" [s]="14" [b]="true" /></button></span>
+              <span class="ml-more">@if (!showCc()) {<button type="button" class="one" (click)="reveal('cc')">Cc</button>}@if (!showBcc()) {<button type="button" class="one" (click)="reveal('bcc')">Bcc</button>}<button type="button" class="both" aria-label="Cc and Bcc" title="Cc and Bcc" (click)="reveal('bcc'); reveal('cc')"><app-i m="opens" [s]="14" [b]="true" /></button></span>
             }
           </div>
         }
-        @if (errors()['to']; as e) {<p class="field-error" role="alert"><crm-i m="late" [s]="14" [b]="true" />{{ e }}</p>}
+        @if (errors()['to']; as e) {<p class="field-error" role="alert"><app-i m="late" [s]="14" [b]="true" />{{ e }}</p>}
         @if (!reply()) {<input class="ml-s" aria-label="Subject" placeholder="Subject" maxlength="255" [value]="subject()" #subj [class.invalid]="!!errors()['subject']" (input)="subject.set(subj.value); touch()" />}
-        @if (errors()['subject']; as e) {<p class="field-error" role="alert"><crm-i m="late" [s]="14" [b]="true" />{{ e }}</p>}
+        @if (errors()['subject']; as e) {<p class="field-error" role="alert"><app-i m="late" [s]="14" [b]="true" />{{ e }}</p>}
         <div class="ml-b" #body role="textbox" aria-multiline="true" aria-label="Message" contenteditable="plaintext-only" data-ph="Write your message" [class.ph]="blank()" [class.invalid]="!!errors()['body']" (input)="typed()"></div>
         @if (gaps().length) {
           <p class="ml-gap" role="status"><span>Nothing on this record for</span>@for (g of gaps(); track g) {<button type="button" class="mf" (click)="goTo(g)">{{ gapName(g) }}</button>}<span>Write over it.</span></p>
         }
-        @if (errors()['body'] || errors()['']; as e) {<p class="field-error" role="alert"><crm-i m="late" [s]="14" [b]="true" />{{ e }}</p>}
+        @if (errors()['body'] || errors()['']; as e) {<p class="field-error" role="alert"><app-i m="late" [s]="14" [b]="true" />{{ e }}</p>}
         @if (files().length || adding()) {
           <div class="ml-files" [class.over]="heavy()">
             @for (f of files(); track f.id) {
-              <span class="chip ml-file"><crm-file [name]="f.name" /><span class="ml-n">{{ f.name }}</span><span class="meta">{{ size(f.size) }}</span>
-                <button type="button" class="ml-x" [attr.aria-label]="'Take ' + f.name + ' off'" (click)="detach(f.id)"><crm-i m="remove" [s]="12" [b]="true" /></button></span>
+              <span class="chip ml-file"><app-file [name]="f.name" /><span class="ml-n">{{ f.name }}</span><span class="meta">{{ size(f.size) }}</span>
+                <button type="button" class="ml-x" [attr.aria-label]="'Take ' + f.name + ' off'" (click)="detach(f.id)"><app-i m="remove" [s]="12" [b]="true" /></button></span>
             }
             @if (adding()) {<span class="dots" role="status" aria-label="Adding the file"><i></i><i></i><i></i></span>}
-            <span class="ml-lim" [title]="'A message carries ' + filesMost + ' files and ' + size(bytesMost) + ' at most'"><crm-share [p]="weight()" />
+            <span class="ml-lim" [title]="'A message carries ' + filesMost + ' files and ' + size(bytesMost) + ' at most'"><app-share [p]="weight()" />
               @if (heavy()) {<b>Over {{ size(bytesMost) }}: take a file off</b>} @else if (weight() >= 75) {<span>{{ files().length }} of {{ filesMost }} · {{ size(bytes()) }} of {{ size(bytesMost) }}</span>}</span>
           </div>
         }
@@ -94,7 +95,7 @@ const apart = (s: string) => s.replace(/(\d)\u2011(?=\d)/g, '$1-').replace(/\)\u
           <div class="ml-later" role="group" aria-label="Send later">
             @for (p of presets(); track p.at) {<button type="button" class="chip" [disabled]="busy()" (click)="send(p.at)"><b>{{ p.label }}</b> <span>{{ p.time }}</span></button>}
             <span class="ml-at">
-              <button type="button" class="chip" [class.on]="!!picked()" (click)="dt.showPicker()"><b>{{ picked() ? when(picked()) : 'Another time' }}</b><crm-i m="event" [s]="14" /></button>
+              <button type="button" class="chip" [class.on]="!!picked()" (click)="dt.showPicker()"><b>{{ picked() ? when(picked()) : 'Another time' }}</b><app-i m="event" [s]="14" /></button>
               <input type="datetime-local" aria-label="Another time" tabindex="-1" #dt [min]="soonest()" (input)="picked.set(dt.value)" />
             </span>
             @if (picked()) {<button type="button" class="chip on ml-then" [disabled]="busy()" (click)="send(custom(picked()))">{{ t('mail.send_at', 'Send at {time}', { time: timeOf(custom(picked())) }) }}</button>}
@@ -103,20 +104,20 @@ const apart = (s: string) => s.replace(/(\d)\u2011(?=\d)/g, '$1-').replace(/\)\u
         <div class="ml-f">
           <button type="button" class="btn quiet sm" (click)="cancel()">Cancel</button>
           <!-- The clip is known everywhere; the bookmark is not, so on a computer it says what it holds. -->
-          <button type="button" class="btn quiet sm ml-tpl" aria-label="Templates" [attr.aria-expanded]="inPlace() === 'templates'" (click)="openTemplates()"><crm-i m="saved" [s]="18" /><span class="hide-phone">{{ t('mail.template', 'Template') }}</span></button>
-          <button type="button" class="btn quiet sm icon" aria-label="Attach a file" title="Attach a file" [attr.aria-expanded]="inPlace() === 'files'" (click)="openFiles()"><crm-i m="attach" [s]="18" /></button>
+          <button type="button" class="btn quiet sm ml-tpl" aria-label="Templates" [attr.aria-expanded]="inPlace() === 'templates'" (click)="openTemplates()"><app-i m="saved" [s]="18" /><span class="hide-phone">{{ t('mail.template', 'Template') }}</span></button>
+          <button type="button" class="btn quiet sm icon" aria-label="Attach a file" title="Attach a file" [attr.aria-expanded]="inPlace() === 'files'" (click)="openFiles()"><app-i m="attach" [s]="18" /></button>
           <span class="grow"></span>
           @if (from()) {
-            <span class="ml-from"><span class="ml-addr" [title]="'Goes from ' + from()">{{ from() }}</span>@if (system() === 'standin') {<span class="ml-pn"><span class="chip ml-prac">Practice</span>{{ t('mail.goes_nobody', 'goes to nobody') }}<crm-info text="A practice mailbox: what you send is kept on the record and goes to nobody. Connect Google or Microsoft 365 to send for real." /></span>}</span>
+            <span class="ml-from"><span class="ml-addr" [title]="'Goes from ' + from()">{{ from() }}</span>@if (system() === 'standin') {<span class="ml-pn"><span class="chip ml-prac">Practice</span>{{ t('mail.goes_nobody', 'goes to nobody') }}<app-info text="A practice mailbox: what you send is kept on the record and goes to nobody. Connect Google or Microsoft 365 to send for real." /></span>}</span>
             <span class="ml-send">
-              <button class="btn primary" [disabled]="busy()"><crm-i class="only-phone" m="send" [s]="18" /><span>Send</span><crm-key>⌘↵</crm-key></button>
-              <button type="button" class="btn primary ml-lt" aria-label="Send later" title="Send later" [attr.aria-expanded]="laterOpen()" [disabled]="busy()" (click)="can() ? later() : lacking()"><span>{{ t('mail.later', 'Later') }}</span><crm-i [m]="laterOpen() ? 'folds' : 'opens'" [s]="14" [b]="true" /></button>
+              <button class="btn primary" [disabled]="busy()"><app-i class="only-phone" m="send" [s]="18" /><span>Send</span><app-key>⌘↵</app-key></button>
+              <button type="button" class="btn primary ml-lt" aria-label="Send later" title="Send later" [attr.aria-expanded]="laterOpen()" [disabled]="busy()" (click)="can() ? later() : lacking()"><span>{{ t('mail.later', 'Later') }}</span><app-i [m]="laterOpen() ? 'folds' : 'opens'" [s]="14" [b]="true" /></button>
             </span>
           } @else {
-            <span class="ml-nobox"><crm-i m="mail" [s]="16" />No mailbox connected<crm-info [text]="t('mail.kept', 'What you write is kept on this device until a mailbox is connected.')" /></span>
+            <span class="ml-nobox"><app-i m="mail" [s]="16" />No mailbox connected<app-info [text]="t('mail.kept', 'What you write is kept on this device until a mailbox is connected.')" /></span>
             @for (k of systems(); track k) {<button type="button" class="btn" [class.primary]="$first" (click)="connect(k)">{{ systems().length > 1 ? connectTo(k) : 'Connect my mailbox' }}</button>}
             @if (!systems().length) {
-              @if (api.admin()) {<a class="btn primary" routerLink="/setup/connections">Set up mail</a>} @else if (askedAt()) {<span class="ml-asked" role="status"><crm-i m="done" [s]="14" [b]="true" />{{ t('mail.asked', 'Your Admins were asked · {when}', { when: since(askedAt()!) }) }}</span>} @else {<button type="button" class="btn primary" (click)="ask()">{{ t('mail.ask', 'Ask an Admin') }}</button>}
+              @if (api.admin()) {<a class="btn primary" routerLink="/setup/connections">Set up mail</a>} @else if (askedAt()) {<span class="ml-asked" role="status"><app-i m="done" [s]="14" [b]="true" />{{ t('mail.asked', 'Your Admins were asked · {when}', { when: since(askedAt()!) }) }}</span>} @else {<button type="button" class="btn primary" (click)="ask()">{{ t('mail.ask', 'Ask an Admin') }}</button>}
             }
           }
         </div>
@@ -127,19 +128,19 @@ const apart = (s: string) => s.replace(/(\d)\u2011(?=\d)/g, '$1-').replace(/\)\u
         <div class="ml-list" role="listbox" aria-label="Templates">
           @for (t of found(); track t.id) {
             @if (t.folder !== found()[$index - 1]?.folder || $first) {<p class="ml-fold">{{ t.folder || 'Mine' }}</p>}
-            <button type="button" class="opt" role="option" (click)="use(t)"><crm-i m="saved" [s]="16" /><span><span class="t">{{ t.name }}</span><span class="m">@for (p of mail.parts(t.subject); track $index) {@if (p.field) {<span class="mf fill">{{ p.text }}</span>} @else {{{ p.text }}}}</span></span></button>
+            <button type="button" class="opt" role="option" (click)="use(t)"><app-i m="saved" [s]="16" /><span><span class="t">{{ t.name }}</span><span class="m">@for (p of mail.parts(t.subject); track $index) {@if (p.field) {<span class="mf fill">{{ p.text }}</span>} @else {{{ p.text }}}}</span></span></button>
           } @empty {
             <p class="ml-none">{{ templates() ? (q() ? 'No template has these words' : 'No template for this yet') : '' }}</p>
           }
         </div>
         <hr />
-        <a class="ml-all" routerLink="/templates" (click)="shut()"><span class="grow">{{ t('mail.all_templates', 'All templates') }}</span><crm-i m="go" [s]="14" [b]="true" /></a>
+        <a class="ml-all" routerLink="/templates" (click)="shut()"><span class="grow">{{ t('mail.all_templates', 'All templates') }}</span><app-i m="go" [s]="14" [b]="true" /></a>
     </ng-template>
     <ng-template #flist>
         <div class="ml-list" role="listbox" aria-label="Files on this record">
           @for (f of onRecord() ?? []; track f.id) {
             <button type="button" class="opt" role="option" [class.on]="attached().includes(f.id)" [attr.aria-selected]="attached().includes(f.id)" [disabled]="!attached().includes(f.id) && attached().length >= filesMost" (click)="toggle(f)">
-              <crm-file [name]="f.name" /><span><span class="t">{{ f.name }}</span><span class="m">{{ size(f.size) }}</span></span>@if (attached().includes(f.id)) {<crm-i m="done" [s]="14" [b]="true" />}</button>
+              <app-file [name]="f.name" /><span><span class="t">{{ f.name }}</span><span class="m">{{ size(f.size) }}</span></span>@if (attached().includes(f.id)) {<app-i m="done" [s]="14" [b]="true" />}</button>
           } @empty {
             <p class="ml-none">{{ onRecord() ? 'No files on this record yet' : '' }}</p>
           }
@@ -165,6 +166,7 @@ export class MailComposer {
   /** A file from the computer went on the record. */
   readonly filed = output();
   protected readonly api = inject(Api);
+  private readonly records = inject(RecordApi);
   protected readonly mail = inject(MailApi);
   private readonly toasts = inject(Toasts);
   private readonly bodyEl = viewChild<ElementRef<HTMLElement>>('body');
@@ -323,7 +325,7 @@ export class MailComposer {
       // A quote goes with its PDF, made for it as it is now: what the words say is attached is.
       const pdf = this.quote() && !kept.files ? await this.mail.quotePdf(this.quote()!) : undefined;
       if (pdf) { this.attached.set([pdf.id]); this.filed.emit(); }
-      if (kept.files?.length || pdf) this.onRecord.set(await this.api.files(this.object(), this.id()));
+      if (kept.files?.length || pdf) this.onRecord.set(await this.records.files(this.object(), this.id()));
       if (!d.from) { const c = await this.mail.connections(); this.systems.set(c.systems); this.askedAt.set(c.mail_asked_at); }
       this.ready.set(true);
     } catch (e) {
@@ -454,7 +456,7 @@ export class MailComposer {
   // ---- Files: from the record, or from the computer onto the record and then here.
   protected async openFiles() {
     this.show('files');
-    this.onRecord.set(await this.api.files(this.object(), this.id()).catch(() => []));
+    this.onRecord.set(await this.records.files(this.object(), this.id()).catch(() => []));
   }
   protected toggle(f: FileInfo) {
     this.attached.update(all => (all.includes(f.id) ? all.filter(x => x !== f.id) : [...all, f.id]));
@@ -476,7 +478,7 @@ export class MailComposer {
       if (this.attached().length >= filesMost) { this.toasts.show(`A message carries ${filesMost} files at most`); break; }
       this.adding.set(true);
       try {
-        const got = await this.api.addFile(this.object(), this.id(), file);
+        const got = await this.records.addFile(this.object(), this.id(), file);
         this.onRecord.update(all => [...(all ?? []), got]);
         this.attached.update(all => [...all, got.id]);
         this.filed.emit();

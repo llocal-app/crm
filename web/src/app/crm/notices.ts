@@ -1,0 +1,27 @@
+import type { Notice } from '../base/api';
+import { dayTime, daysTo } from '../base/format';
+import { parts, slot, t } from '../base/i18n';
+import { add } from '../base/parts';
+
+const both = { actor: slot('actor'), record: slot('record') };
+const booking = (n: Notice) => JSON.parse(n.body!) as { did: string; page: string; at: string; was?: string };
+
+const late = (n: Notice) => !!n.due_date && daysTo(n.due_date) < 0;
+
+add('notice', 'task_due', { glyph: 'date', late, line: n => parts('bell.task_due', '{late, select, yes {{record} is late} other {{record} is due}}', { ...both, late: late(n) ? 'yes' : 'no' }) });
+add('notice', 'booking', {
+  glyph: 'event',
+  line: n => parts('bell.booking', '{did, select, moved {{by, select, yes {{actor} moved {page} with {record}} other {{record} moved {page}}}} cancelled {{by, select, yes {{actor} cancelled {page} with {record}} other {{record} cancelled {page}}}} other {{by, select, yes {{actor} booked {page} with {record}} other {{record} booked {page}}}}}',
+    { ...both, ...booking(n), by: n['actor_id.name'] ? 'yes' : 'no' }),
+  under: n => {
+    const { did, at, was } = booking(n);
+    return { gone: did === 'cancelled', text: was ? t('bell.booking_moved', 'From {was} to {at}', { was: dayTime(was), at: dayTime(at) }) : dayTime(at) };
+  },
+});
+add('notice', 'quote', { glyph: 'doc', line: n => parts('bell.quote', '{answer, select, accepted {The customer accepted {record}} declined {The customer declined {record}} other {The customer asked about {record}}}', { ...both, answer: n.body ?? '' }) });
+add('notice', 'sla_warning', { line: () => parts('bell.sla_warning', 'Close to its promise: {record}', both) });
+add('notice', 'sla_breach', { line: () => parts('bell.sla_breach', 'Missed its promise: {record}', both) });
+add('notice', 'mail_asked', {
+  line: n => (n.body === 'chat' ? parts('bell.chat_asked', '{actor} asks for Slack, Teams or Zoom', both) : parts('bell.mail_asked', '{actor} asks for mail to be set up', both)),
+  opens: { link: ['/setup/connections'] },
+});

@@ -6,11 +6,12 @@
 /* The CRM's own: its glyphs and marks (docs/DESIGN-CRM.md, the dictionary), then the shell and the
    components the kit lacks. What only a screen draws comes with that screen's lazy route, in
    its own sheet (home.css, list.css, record.css...), so the first load carries the shell alone. */
-@import "./app/crm/glyphs-shell.css";
-@import "./app/crm/marks.css";
-@import "./app/crm/crm.css";
-@import "./app/crm/screens.css";
-@import "./app/crm/app.css";
+@import "./app/base/marks/glyphs-shell.css";
+@import "./app/base/marks/marks.css";
+@import "./app/crm/glyphs.css";
+@import "./app/base/shell/base.css";
+@import "./app/base/shell/screens.css";
+@import "./app/base/shell/app.css";
 
 :root {
   --accent: #2f5bd3;

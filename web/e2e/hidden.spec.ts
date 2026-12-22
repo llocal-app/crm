@@ -29,7 +29,7 @@ test('Amount hidden from Support: every screen still draws, with no failed reque
 
     await page.goto('/o/opportunity?scope=all&f=[]&as=board');
     await expect(page.locator('.kc3').first()).toBeVisible();
-    if (!phone()) await expect(page.locator('.kc3 crm-hidden').first()).toBeVisible();
+    if (!phone()) await expect(page.locator('.kc3 app-hidden').first()).toBeVisible();
 
     await page.goto('/forecast');
     await expect(page.locator('.fc-deals')).toBeVisible();

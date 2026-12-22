@@ -1,12 +1,14 @@
-import { Component, ViewEncapsulation, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
+import { Component, ViewEncapsulation, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Api, Rec, refusal } from '../api';
-import { t } from '../i18n';
+import { Api, Rec, refusal } from '../base/api';
+import { SalesApi } from '../sales-api';
+import { t } from '../base/i18n';
 import { Toasts, quote } from '../ui';
-import { num } from './format';
-import { Add, Count, Glyph, Hidden } from './marks';
-import { Pop } from './pop';
-import { Shell } from './shell';
+import { num } from '../base/format';
+import { Add, Count, Glyph, Hidden } from '../base/marks/marks';
+import { Pop } from '../base/marks/pop';
+import type { RecordKind } from '../base/record/kind';
+import { Shell } from '../base/shell/shell';
 
 /** A line as it is being typed: what the person has in its boxes, before it is saved. */
 interface Typed { quantity?: string; discount?: string }
@@ -16,11 +18,9 @@ interface Typed { quantity?: string; discount?: string }
  * it stands, its total and the sum kept right with every key, saved when the box is left.
  * Add products picks from the price book the deal is priced from (the standard one until it
  * has one), each at the book's price; a line typed by hand is the last choice.
- *
- *   <crm-lines object="opportunity" [id]="rec['id']" [book]="rec['price_book_id']" [may]="true" (changed)="reload()" />
  */
 @Component({
-  selector: 'crm-lines',
+  selector: 'app-lines',
   encapsulation: ViewEncapsulation.None,
   imports: [Add, Count, Glyph, Hidden, Pop, RouterLink],
   styles: `
@@ -70,19 +70,19 @@ interface Typed { quantity?: string; discount?: string }
 `,
   template: `
     <section class="card ln" [attr.aria-label]="title()">
-      <div class="card-h"><h2>{{ title() }}@if (lines().length) {<crm-count [n]="lines().length" />}</h2>
-        @if (can() && lines().length) {<button type="button" class="btn quiet sm icon" #ab [attr.aria-label]="'Add products'" title="Add products" aria-haspopup="dialog" (click)="pick(ab)"><crm-i m="add" /></button>}
+      <div class="card-h"><h2>{{ title() }}@if (lines().length) {<app-count [n]="lines().length" />}</h2>
+        @if (can() && lines().length) {<button type="button" class="btn quiet sm icon" #ab [attr.aria-label]="'Add products'" title="Add products" aria-haspopup="dialog" (click)="pick(ab)"><app-i m="add" /></button>}
       </div>
       @if (state() === 'loading') {
         <div class="ln-r" role="status" aria-label="Loading"><span class="skel" style="width:60%"></span><span class="skel" style="width:48px"></span></div>
       } @else if (state() === 'failed') {
-        <div class="ln-none"><button type="button" class="btn sm" (click)="load()"><crm-i m="refresh" [s]="16" />The lines didn’t load. Try again</button></div>
+        <div class="ln-none"><button type="button" class="btn sm" (click)="load()"><app-i m="refresh" [s]="16" />The lines didn’t load. Try again</button></div>
       } @else {
         @for (l of lines(); track l['id']) {
           @let t = typed()[l['id']];
           <div class="ln-r">
             <a class="t" [routerLink]="['/o', lineObject(), l['id']]" [title]="l['name']">{{ l['name'] }}</a>
-            <span class="sum">@if (hidden()) {<crm-hidden />} @else {@if (cut(l)) {<s>{{ money(subtotal(l)) }}</s>}{{ money(total(l)) }}}</span>
+            <span class="sum">@if (hidden()) {<app-hidden />} @else {@if (cut(l)) {<s>{{ money(subtotal(l)) }}</s>}{{ money(total(l)) }}}</span>
             <div class="ln-q">
               @if (can()) {
                 <label><input inputmode="decimal" [value]="t?.quantity ?? num(l['quantity'])" [attr.aria-label]="'Quantity of ' + l['name']" (input)="type(l, 'quantity', $any($event.target).value)" (keydown.enter)="$any($event.target).blur()" (blur)="save(l)" /></label>
@@ -97,9 +97,9 @@ interface Typed { quantity?: string; discount?: string }
                 }
                 @if (rate() && !exempt()) {
                   <!-- What the line is, in words: taxed, or not; a press turns it the other way. -->
-                  <button type="button" class="ln-off ln-tax" [class.on]="l['is_tax_exempt']" [attr.aria-pressed]="!l['is_tax_exempt']" [attr.aria-label]="tr('lines.taxed_on', 'Tax on {name}', { name: l['name'] })" [title]="l['is_tax_exempt'] ? tr('lines.tax_it', 'Press to tax this line') : tr('lines.untax_it', 'Press to take this line out of the tax')" (click)="untax(l)"><crm-i [m]="l['is_tax_exempt'] ? 'checkbox' : 'done'" [s]="14" />{{ l['is_tax_exempt'] ? tr('lines.not_taxed', 'Not taxed') : tr('lines.taxed', 'Taxed') }}</button>
+                  <button type="button" class="ln-off ln-tax" [class.on]="l['is_tax_exempt']" [attr.aria-pressed]="!l['is_tax_exempt']" [attr.aria-label]="tr('lines.taxed_on', 'Tax on {name}', { name: l['name'] })" [title]="l['is_tax_exempt'] ? tr('lines.tax_it', 'Press to tax this line') : tr('lines.untax_it', 'Press to take this line out of the tax')" (click)="untax(l)"><app-i [m]="l['is_tax_exempt'] ? 'checkbox' : 'done'" [s]="14" />{{ l['is_tax_exempt'] ? tr('lines.not_taxed', 'Not taxed') : tr('lines.taxed', 'Taxed') }}</button>
                 }
-                <button type="button" class="ln-x" [attr.aria-label]="'Remove ' + l['name']" (click)="remove(l)"><crm-i m="remove" [s]="14" [b]="true" /></button>
+                <button type="button" class="ln-x" [attr.aria-label]="'Remove ' + l['name']" (click)="remove(l)"><app-i m="remove" [s]="14" [b]="true" /></button>
               } @else {
                 @if (l['discount_percent']) {<span class="ln-d">{{ tr('lines.off', '{p}% off', { p: num(l['discount_percent']) }) }}</span>}
                 @if (rate() && !exempt() && l['is_tax_exempt']) {<span class="ln-off on">{{ tr('lines.not_taxed', 'Not taxed') }}</span>}
@@ -107,7 +107,7 @@ interface Typed { quantity?: string; discount?: string }
             </div>
           </div>
         } @empty {
-          <div class="ln-none">@if (can()) {<button type="button" class="addb" #eb aria-haspopup="dialog" (click)="pick(eb)"><crm-add>Add products</crm-add></button>} @else {<span class="meta">No products yet</span>}</div>
+          <div class="ln-none">@if (can()) {<button type="button" class="addb" #eb aria-haspopup="dialog" (click)="pick(eb)"><app-add>Add products</app-add></button>} @else {<span class="meta">No products yet</span>}</div>
         }
         @if (lines().length && !hidden()) {
           @if (object() === 'quote' && (rate() || extra()['tax'] || extra()['shipping'])) {
@@ -120,10 +120,10 @@ interface Typed { quantity?: string; discount?: string }
           }
           <div class="ln-f"><span>{{ tr('lines.total', 'Total') }}</span><b>{{ money(sum() + (extra()['tax'] ?? 0) + (extra()['shipping'] ?? 0)) }}</b></div>
         }
-        @if (extra()['terms']) {<details class="ln-terms"><summary><crm-i m="note" [s]="16" />{{ tr('lines.terms', 'Terms') }}<crm-i m="opens" [s]="12" [b]="true" /></summary><p>{{ extra()['terms'] }}</p></details>}
+        @if (extra()['terms']) {<details class="ln-terms"><summary><app-i m="note" [s]="16" />{{ tr('lines.terms', 'Terms') }}<app-i m="opens" [s]="12" [b]="true" /></summary><p>{{ extra()['terms'] }}</p></details>}
       }
     </section>
-    <crm-pop #picker look="pop" [label]="'Add products'">
+    <app-pop #picker look="pop" [label]="'Add products'">
       @if (picker.open()) {
         <div class="ln-pick">
           <input type="search" placeholder="Find a product" aria-label="Find a product" autofocus (input)="find.set($any($event.target).value)" />
@@ -132,27 +132,25 @@ interface Typed { quantity?: string; discount?: string }
           } @else {
             <ul>
               @for (e of found(); track e['id']) {
-                <li><button type="button" (click)="add(e)"><crm-i m="product" [s]="16" /><span class="t">{{ e['product_id.name'] }}</span>@if (!hidden()) {<span class="p">{{ money(e['unit_price']) }}</span>}</button></li>
+                <li><button type="button" (click)="add(e)"><app-i m="product" [s]="16" /><span class="t">{{ e['product_id.name'] }}</span>@if (!hidden()) {<span class="p">{{ money(e['unit_price']) }}</span>}</button></li>
               } @empty {
                 <li class="meta">{{ entries()!.length ? 'Nothing by that name in ' + bookName() : bookName() + ' has no products yet' }}</li>
               }
-              <li><button type="button" (click)="byHand()"><crm-i m="edit" [s]="16" /><span class="t">A line typed by hand</span></button></li>
+              <li><button type="button" (click)="byHand()"><app-i m="edit" [s]="16" /><span class="t">A line typed by hand</span></button></li>
             </ul>
           }
         </div>
       }
-    </crm-pop>
+    </app-pop>
   `,
 })
 export class Lines {
-  readonly object = input.required<'opportunity' | 'quote'>();
-  readonly id = input.required<number>();
-  readonly may = input(false);
-  /** Counts up when the record was read again: the lines are read again too. */
-  readonly tick = input(0);
-  /** A line was added, changed or removed: what follows them (an amount, a total) is read again. */
-  readonly changed = output();
+  readonly kind = input.required<RecordKind>();
+  private readonly page = computed(() => this.kind().page);
+  protected readonly object = computed(() => this.page().object() as 'opportunity' | 'quote');
+  private readonly id = computed(() => this.page().rec()!['id'] as number);
   protected readonly api = inject(Api);
+  private readonly sales = inject(SalesApi);
   private readonly shell = inject(Shell);
   private readonly toasts = inject(Toasts);
   protected readonly num = num;
@@ -160,7 +158,7 @@ export class Lines {
   /** A quote's tax, shipping and terms, read beside its lines: what its total adds and what it says. */
   protected readonly extra = signal<Rec>({});
   /** An accepted quote's lines are what was agreed: they are read, not changed. */
-  protected readonly can = computed(() => this.may() && this.extra()['status'] !== 'Accepted');
+  protected readonly can = computed(() => this.page().may() && this.extra()['status'] !== 'Accepted');
   /** The company's sales tax on a quote, and whether its customer is exempt from it. */
   protected readonly rate = computed(() => (this.object() === 'quote' ? (this.api.cat()?.company.tax_rate ?? 0) : 0));
   protected readonly exempt = computed(() => !!this.rate() && !!this.extra()['opportunity_id.account_id.is_tax_exempt']);
@@ -183,7 +181,7 @@ export class Lines {
 
   constructor() {
     effect(() => {
-      this.object(); this.id(); this.tick();
+      this.object(); this.id(); this.page().tick();
       untracked(() => this.load());
     });
   }
@@ -208,9 +206,8 @@ export class Lines {
   protected total(l: Rec) { return Math.round((this.subtotal(l) * (100 - this.value(l, 'discount'))) / 100); }
   protected cut(l: Rec) { return this.value(l, 'discount') > 0; }
   protected readonly sum = computed(() => (this.typed(), this.lines().reduce((n, l) => n + this.total(l), 0)));
-  /** What the lines add up to with every key, once there are any: a deal's head shows the same figure as its Products card, always. */
-  readonly total$ = output<number | undefined>({ alias: 'total' });
-  private readonly told = effect(() => { const n = this.state() === 'ready' && this.lines().length ? this.sum() : undefined; untracked(() => this.total$.emit(n)); });
+  /** A deal's head shows the same figure as its Products card with every key, always. */
+  private readonly told = effect(() => { const n = this.state() === 'ready' && this.lines().length ? this.sum() : undefined; if (this.object() === 'opportunity') untracked(() => this.page().sum.set(n)); });
 
   /** A discount is offered as a press until there is one: its box opens there, ready to type. */
   protected offer(l: Rec, e: Event) {
@@ -234,7 +231,7 @@ export class Lines {
       const saved = await this.api.change(this.lineObject(), l['id'], values, was);
       this.lines.update(all => all.map(x => (x['id'] === l['id'] ? { ...x, ...saved } : x)));
       this.forget(l, t);
-      this.changed.emit();
+      this.page().load();
     } catch (e) {
       this.forget(l, t);
       this.toasts.show(refusal(e).lines.map(x => x.text).join(' '));
@@ -254,7 +251,7 @@ export class Lines {
     try {
       await this.api.change(this.lineObject(), l['id'], { is_tax_exempt: !l['is_tax_exempt'] }, { is_tax_exempt: l['is_tax_exempt'] });
       await this.load();
-      this.changed.emit();
+      this.page().load();
     } catch (e) {
       this.toasts.show(refusal(e).lines.map(x => x.text).join(' '));
     }
@@ -265,7 +262,7 @@ export class Lines {
     this.toasts.show(`Removed ${quote(l['name'])}`, {
       undo: () => this.load(),
       commit: async () => {
-        try { await this.api.remove(this.lineObject(), l['id']); this.changed.emit(); } catch (e) { this.toasts.show(refusal(e).lines[0].text); this.load(); }
+        try { await this.api.remove(this.lineObject(), l['id']); this.page().load(); } catch (e) { this.toasts.show(refusal(e).lines[0].text); this.load(); }
       },
     });
   }
@@ -298,9 +295,9 @@ export class Lines {
       // A deal's first product makes its amount: what it was is said beside what it is now, and Undo puts it back.
       const typed = this.object() === 'opportunity' && !this.lines().length ? (await this.api.get('opportunity', this.id(), ['amount']))['amount'] as number | null : null;
       const had = new Set(this.lines().map(l => l['id']));
-      await this.api.addLines(this.object(), this.id(), [{ entry_id: e['id'] }]);
+      await this.sales.addLines(this.object(), this.id(), [{ entry_id: e['id'] }]);
       await this.load();
-      this.changed.emit();
+      this.page().load();
       if (typed != null && typed !== this.sum()) {
         const added = this.lines().filter(l => !had.has(l['id'])).map(l => l['id'] as number);
         this.toasts.show(t('lines.amount_now', 'The amount is now {now}, the total of its products. It was {was}.', { now: this.money(this.sum()), was: this.money(typed) }), {
@@ -312,7 +309,7 @@ export class Lines {
               this.toasts.show(refusal(e).lines.map(x => x.text).join(' '));
             }
             await this.load();
-            this.changed.emit();
+            this.page().load();
           },
         });
       }
