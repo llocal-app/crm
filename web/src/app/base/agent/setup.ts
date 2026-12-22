@@ -70,9 +70,9 @@ const doneBy = (by = '') => (by === 'spreadsheet' ? t('move.from.sheet', 'The sp
       @for (j of jobs; track j.line) {
         <section class="card ag-more" [attr.aria-label]="j.title()">
           <span class="ag-g" aria-hidden="true"><app-i [m]="j.glyph" [s]="20" /></span>
-          <span class="ag-t"><span class="ag-h"><b>{{ j.title() }}</b><app-info [text]="j.info()" /></span>
-            <span class="meta">{{ j.what() }}</span>@if (!j.page.glyph) {<a class="meta" [routerLink]="j.page.link">{{ j.page.name() }}</a>}</span>
-          <span class="ag-do"><app-agent-line [for]="j.line" />@if (j.page.glyph; as g) {<a class="btn quiet sm" [routerLink]="j.page.link"><app-i [m]="g" [s]="16" />{{ j.page.name() }}</a>}</span>
+          <span class="ag-t"><span class="ag-h"><b>{{ j.title() }}</b>@if (j.info; as info) {<app-info [text]="info()" />}</span>
+            <span class="meta">{{ j.what() }}</span>@if (j.page && !j.page.glyph) {<a class="meta" [routerLink]="j.page.link">{{ j.page.name() }}</a>}</span>
+          <span class="ag-do"><app-agent-line [for]="j.line" />@if (j.page?.glyph; as g) {<a class="btn quiet sm" [routerLink]="j.page!.link"><app-i [m]="g" [s]="16" />{{ j.page!.name() }}</a>}</span>
         </section>
       }
     }

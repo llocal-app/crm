@@ -1087,20 +1087,7 @@ func (e *Engine) Submit(ctx context.Context, v *base.Viewer, id int64, s Submiss
 			if got.Item, got.Mail, got.Says, err = w.reply(k, "", s.Body, s.Cc, s.Files, "case_reply"); err != nil {
 				return err
 			}
-			var replied, policy, first any
-			if err := w.Tx.QueryRowContext(w.Ctx, `SELECT first_replied_at, sla_policy_id FROM support_case WHERE id = ?`, id).Scan(&replied, &policy); err != nil {
-				return err
-			}
-			if replied == nil {
-				if first, err = e.workMinutes(w.Ctx, w.Tx, id, policy, nil, w.Now); err != nil {
-					return err
-				}
-			}
-			if err := w.Exec(`UPDATE support_case SET agent_replied_at = ?1, first_replied_at = coalesce(first_replied_at, ?1), first_reply_minutes = coalesce(first_reply_minutes, ?2) WHERE id = ?3`,
-				w.Now, first, id); err != nil {
-				return err
-			}
-			if err := e.finish(w.Ctx, w.Tx, id, "first_reply", "next_reply"); err != nil {
+			if err := w.weReplied(id); err != nil {
 				return err
 			}
 		}
@@ -1236,6 +1223,43 @@ func (e *Engine) mailboxFor(ctx context.Context, q base.Queryer, k *kase) (int64
 	return id, address, base.Ignore(err, sql.ErrNoRows)
 }
 
+// weReplied keeps when we last and first answered a case, and meets the clocks a reply meets.
+func (w *work) weReplied(id int64) error {
+	var replied, policy, first any
+	err := w.Tx.QueryRowContext(w.Ctx, `SELECT first_replied_at, sla_policy_id FROM support_case WHERE id = ?`, id).Scan(&replied, &policy)
+	if err != nil {
+		return err
+	}
+	if replied == nil {
+		if first, err = w.e.workMinutes(w.Ctx, w.Tx, id, policy, nil, w.Now); err != nil {
+			return err
+		}
+	}
+	if err := w.Exec(`UPDATE support_case SET agent_replied_at = ?1, first_replied_at = coalesce(first_replied_at, ?1), first_reply_minutes = coalesce(first_reply_minutes, ?2) WHERE id = ?3`,
+		w.Now, first, id); err != nil {
+		return err
+	}
+	return w.e.finish(w.Ctx, w.Tx, id, "first_reply", "next_reply")
+}
+
+// answeredThere is what a reply written in the mailbox itself does to its case, as one written
+// here does: its clocks are met, and a New case is Open.
+func (w *work) answeredThere(k *kase) error {
+	if err := w.weReplied(k.id); err != nil || category(stageFor(w.C, k.stage)) != "new" {
+		return err
+	}
+	return w.open(k)
+}
+
+// open makes a case Open.
+func (w *work) open(k *kase) error {
+	st, err := statusFor(w.C, k.stage, "open")
+	if err != nil {
+		return err
+	}
+	return w.Update("case", k.id, map[string]any{"stage_id": st.ID}, nil)
+}
+
 // customerWrote is what a customer's message does to their case: when they last wrote, a
 // clock for our next reply, and a case that waited on them, or was solved, is open again.
 func (w *work) customerWrote(k *kase) error {
@@ -1268,11 +1292,7 @@ func (w *work) customerWrote(k *kase) error {
 	}
 	switch category(stageFor(w.C, k.stage)) {
 	case "pending", "on_hold", "solved":
-		st, err := statusFor(w.C, k.stage, "open")
-		if err != nil {
-			return err
-		}
-		if err := w.Update("case", k.id, map[string]any{"stage_id": st.ID}, nil); err != nil {
+		if err := w.open(k); err != nil {
 			return err
 		}
 	}

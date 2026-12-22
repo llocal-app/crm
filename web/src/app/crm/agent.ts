@@ -29,6 +29,7 @@ add('agent', '*', {
     team: at => t('agent.line.team', 'Use the skill at {skill} to invite our team to the {app} at {crm}, each with their role.', { skill: at.skill('crm-agent-setup'), crm: at.crm }),
     sheet: at => t('agent.line.sheet', 'Use the skill at {skill} to bring a spreadsheet into the {app} at {crm}.', { skill: at.skill('crm-import-spreadsheet'), crm: at.crm }),
     rebuild: at => t('agent.line.rebuild', 'Use the skill at {skill} to rebuild in the {app} at {crm} what our old system did that didn’t move as records: its workflows, sequences, templates, forms, reports and dashboards.', { skill: at.skill('crm-rebuild-automations'), crm: at.crm }),
+    cases: at => t('agent.line.cases', 'Go through my open cases in the {app} at {crm}, most urgent first: read each one, draft a reply from our saved replies and articles, and show me before anything goes to a customer. Start with the skill at {skill}.', { crm: at.crm, skill: at.skill('crm-agent-setup') }),
     enrich: enrichLine,
     prospect: at => prospectLine(at.crm, at.skills),
   },
@@ -44,5 +45,6 @@ add('agent', '*', {
       info: () => t('agent.prospect_info', 'Each rep’s agent takes their leads and contacts worth writing to now (a reply waiting, a form, a booking, a quote looked at, a stalled deal), researches each company from public pages and the person only by their role, and leaves a short email in your playbook’s voice on the rep’s Prospecting page. Nothing is sent until the rep sends it.'),
       page: { link: '/setup/prospecting', name: () => t('agent.prospect_playbook', 'The playbook it writes from') },
     },
+    { line: 'cases', glyph: 'case', title: () => t('agent.cases', 'Answering cases'), what: () => t('agent.cases_line', 'Your agent reads your open cases and drafts replies you approve') },
   ],
 });

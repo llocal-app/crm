@@ -1249,7 +1249,7 @@ a shape. A tile's name is its link, and covers the tile.
 | Audit trail | the last three changes: who, by face and name, and what. The tile opens the trail; Erase a person is its own press |
 | Recycle Bin | how many records, fields and objects wait to be restored |
 | Duplicate rules | each rule a square with what it does as its glyph, and under them the same squares, small, with their words (`Asks a person`, `Merges by itself`); a square under the pointer names its rule where the count stands, and in its tooltip |
-| Support mail | its link mark and `No mailbox connected yet`, `1 message held for you to look at` |
+| Support mail | its link mark, joined once a real mailbox is, and `A mailbox is connected` or `No mailbox is connected yet`, `1 message held for you to look at` |
 
 Home has no search box of its own: "Search or go to" finds every page of Setup by its name
 and by the one Salesforce gives it (6.13). Under the tiles the CRM's mark, name and version
@@ -1737,6 +1737,10 @@ company). What the agent fills arrives as any change does: each value a line of 
 history through the agent, with Undo, and one note, Company data, listing the values and the
 pages they came from, its last line `See the run`, a link to the run's page.
 
+**Answering cases** (on Bring your agent, after company data and prospecting). One card: the
+case mark, one line (`Your agent reads your open cases and drafts replies you approve`) and Copy for
+your agent, whose line starts at `crm-agent-setup`, for an agent that isn't connected yet.
+
 **Company data, the page** (`/company-data`, found by search as Company data and by every other
 product's name for enrichment; any address in a note is a link, a page of the CRM opening in
 place). Every run the agent made that the person may see, newest first, a row each: the agent's
@@ -2140,7 +2144,10 @@ is more than one, and a new one kept by every set, which the line under the form
 the not-joined mark, with `Connect a mailbox` its filled button (to Connections, as Setup Home's
 banner), and what happens to a reply until one is, as a picture: a reply, kept on
 the case, on the customer's page (their link, with a reply box), and by mail grey and
-dashed, `not yet`, never struck. Under it the addresses there are, each with the team its cases go to and a
+dashed, `not yet`, never struck. With a real one joined it says `A mailbox is connected`, or how
+many are, beside the joined mark; by mail is drawn as the other two are, and the button is quiet.
+One whose sign-in ended `must be connected again`, and one turned off `is switched off`: both keep
+the first picture. A practice mailbox counts as none. Under it the addresses there are, each with the team its cases go to and a
 switch; one that only stands in for a real mailbox says `Practice mailbox`, with the very words a
 reply's mark has behind its (i) (6.10): its mail stays inside this CRM, and what makes it real. An
 address with a team has a second line: `Give out automatically`, a switch, off until an Admin
@@ -2270,7 +2277,7 @@ many it has stopped.
 
 **People**: each a row with the face, the name, the Run mark (a dot a step: done, here now,
 stopped here, its key said once right over the dots), where they are in words (`Next step Tue`, `Replied` in green, `Stopped by hand`,
-`Finished`) and Stop. Add people (filled once the sequence is saved) finds leads and contacts
+`The sender’s address became a support mailbox`, `Finished`) and Stop. Add people (filled once the sequence is saved) finds leads and contacts
 by name, or takes everyone in one of the person's lists; from a list's ticked rows (Sequence
 in the bulk bar) or a person's menu (Add to a sequence) the people arrive already in hand and
 each sequence offers Enrol here, except one they are all in already, which says so and where

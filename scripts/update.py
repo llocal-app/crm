@@ -3,7 +3,7 @@
 
 Each tag (the newest before this version by default) is built as it was. Its demo company is filled, and a file
 moved in as Setup's Import does. This version then opens the data: its changes to the tables run once,
-every table holds the rows it held, and the file is sound. Then the copy saved before is put back, and
+every table holds the rows it held, the tables are as a new install's, and the file is sound. Then the copy saved before is put back, and
 the older version opens it as it was. KEEP=folder leaves the updated data there, for the specs:
 
     KEEP=/tmp/updated scripts/update.py v0.9.6 && CRM_DATA=/tmp/updated GATE=e2e scripts/gate.sh
@@ -96,6 +96,14 @@ def held(data):
     return tables
 
 
+def shape(data):
+    """The tables, indexes and triggers as SQLite has them, but for the columns Setup made."""
+    db = sqlite3.connect(f"file:{data}/app.db?mode=ro", uri=True)
+    made = {name: re.sub(r"\s+", " ", re.sub(r"--[^\n]*", "", sql or "")) for name, sql in db.execute("SELECT name, sql FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%'")}
+    db.close()
+    return {name: re.sub(r', "?\w+__c"? [^,)]*', "", sql) for name, sql in made.items() if "__c" not in name}
+
+
 def same(before, after, retold=()):
     """What differs in the tables and columns there were, but for the values a change says anew."""
     for name, (columns, rows) in before.items():
@@ -125,6 +133,10 @@ def update(tag, work):
     has = held(data)
     ran = [m for m, in has["_migrations"][1]][len(had["_migrations"][1]):]
     wrong = list(same(had, has | {"_migrations": had["_migrations"]}, retold))
+    with Running(now, work / "new"):
+        pass
+    fresh, updated = shape(work / "new"), shape(data)
+    wrong += [f"{name} is not as a new install has it:\n    {updated.get(name)}\n    {fresh.get(name)}" for name in fresh.keys() | updated.keys() if fresh.get(name) != updated.get(name)]
     with Running(now, data) as crm:
         if "Ada7 Quill" not in json.dumps(crm.ask("GET", "/api/search?q=Ada7")):
             sys.exit("search finds nothing of the file moved in")

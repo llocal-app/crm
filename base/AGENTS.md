@@ -90,7 +90,7 @@ field; several wrong fields at once are an `Error` of `Wrong(field, …)`.
 
 - A mailbox is connected with `Connect` and `Connected` through the company's own app (`SaveApp`), or
   with `Practice` at the stand-in, `e.StandIn`, which tests deliver to and read from. It is a person's
-  own (`personal`) or the company's (`support`). `Joined` is told of each; `Scopes` asks for more there, and
+  own (`personal`) or the company's (`support`). `Joined` is told of each, and by `Passed` when the address was someone else's; `Scopes` asks for more there, and
   `Systems` adds another outside system whose calls go through `Provider`, to its own hosts alone.
 - What goes out is a row of `outbox` (`e.Post`), sent on the tick. `sender` picks its road, a mailbox
   by the order `Roads` gives its purpose; `Sending` may refuse it or add headers.

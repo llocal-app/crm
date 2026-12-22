@@ -187,6 +187,9 @@ func (o outlook) Fetch(ctx context.Context, position string) ([]Message, string,
 		if err != nil {
 			return nil, position, err
 		}
+		for i := range got {
+			got[i].Sent = f == "sentitems"
+		}
 		out = append(out, got...)
 		links[f] = cmp.Or(p.NextLink, p.DeltaLink, links[f])
 	}
