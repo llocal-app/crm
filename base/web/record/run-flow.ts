@@ -63,7 +63,7 @@ export class RunFlow {
   show(opener: HTMLElement) {
     this.failed.set('');
     this.pop().show(opener);
-    this.records.flowsToRun(this.object()).then(f => this.flows.set(f), e => this.failed.set(refusal(e).lines[0].text));
+    this.records.flowsToRun(this.object(), this.ids()[0]).then(f => this.flows.set(f), e => this.failed.set(refusal(e).lines[0].text));
   }
 
   protected readonly asking = signal<FlowToRun | undefined>(undefined);

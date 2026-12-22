@@ -74,6 +74,8 @@ func checkValues(k *Checking, o *Object) {
 			}
 		} else if strings.Contains(text, "{{") {
 			k.st.values[name] = k.Message("values."+name, text)
+		} else if k.e.valuesNamed != nil && f.Lookup != "" && text != "" && strings.Trim(text, "0123456789;") != "" {
+			k.st.values[name] = []MergePart{{Text: text}, {}}
 		} else if _, err := k.c.Value(f, v, false); err != nil {
 			k.Bad("values."+name, err)
 		} else {
@@ -114,6 +116,12 @@ func (d *Doing) values(o *Object) (map[string]any, []string, error) {
 		}
 	}
 	slices.Sort(labels)
+	if d.e.valuesNamed != nil && !d.Dry {
+		var err error
+		if out, err = d.e.valuesNamed(d, o, out); err != nil {
+			return nil, nil, err
+		}
+	}
 	return out, labels, nil
 }
 
@@ -235,10 +243,10 @@ func checkAssign(k *Checking) {
 		return
 	}
 	k.Whom()
-	if k.st.Owner || k.st.Role != "" {
+	if k.st.Owner || k.st.Role != "" || k.st.Here && (k.e.flowPlaces == nil || k.e.flowPlaces.People == nil) {
 		k.Bad("", Refusing(400, i18n.T("flow.give_whom", "Give it to a person, a team, or a team's members in turn.")))
 	}
-	if how := k.st.How; how != "" && (!slices.Contains([]string{"turn", "fewest", "random"}, how) || k.st.Round == 0 && len(k.st.Users) == 0) {
+	if how := k.st.How; how != "" && (!slices.Contains([]string{"turn", "fewest", "random"}, how) || k.st.Round == 0 && len(k.st.Users) == 0 && !k.st.Here) {
 		k.Bad("how", Refusing(400, i18n.T("flow.give_how", "A team’s members, or several people, take it in turn, by who has fewest open, or at random.")))
 	}
 }
@@ -249,7 +257,7 @@ func doAssign(d *Doing) error {
 	switch {
 	case d.st.Team != 0:
 		values, to = map[string]any{"owner_team_id": d.st.Team, "owner_id": nil}, "the team "+d.Team(d.st.Team)
-	case d.st.Round != 0 || len(d.st.Users) > 0:
+	case d.st.Round != 0 || len(d.st.Users) > 0 || d.st.Here:
 		next, err := d.taking()
 		if err != nil {
 			return err
@@ -315,7 +323,14 @@ func (d *Doing) fewest(members []int64) ([]int64, error) {
 }
 
 func (d *Doing) present(team int64) ([]int64, error) {
-	from, args := `SELECT u.id FROM _user u LEFT JOIN user_setting s ON s.user_id = u.id WHERE u.id IN (`+Ints(d.st.Users)+`)`, []any{}
+	among := d.st.Users
+	if d.st.Here {
+		var err error
+		if among, err = d.e.flowPlaces.People(d.Ctx, d.Q, d.e.flowPlaces.Of(d.on, d.Row)); err != nil {
+			return nil, err
+		}
+	}
+	from, args := `SELECT u.id FROM _user u LEFT JOIN user_setting s ON s.user_id = u.id WHERE u.id IN (`+Ints(among)+`)`, []any{}
 	if team != 0 {
 		from, args = `SELECT u.id FROM _user_group g JOIN _user u ON u.id = g.user_id LEFT JOIN user_setting s ON s.user_id = u.id WHERE g.group_id = ?`, []any{team}
 	}
@@ -545,7 +560,10 @@ func call(d *Doing) (did string, err error) {
 	if err != nil {
 		return "", err
 	}
-	body := d.payload(d.Row)
+	body, err := d.payload(d.Row)
+	if err != nil {
+		return "", err
+	}
 	if d.st.Step.Message != "" {
 		written, err := d.Message()
 		if err != nil {
@@ -572,7 +590,7 @@ func doCall(d *Doing) error {
 	return d.ahead.err
 }
 
-func (d *Doing) payload(row map[string]any) []byte {
+func (d *Doing) payload(row map[string]any) ([]byte, error) {
 	record := map[string]any{}
 	for k, v := range row {
 		if !strings.HasPrefix(k, "_") {
@@ -593,8 +611,17 @@ func (d *Doing) payload(row map[string]any) []byte {
 	if len(d.r.changed) > 2 {
 		sent["changed"] = d.r.changed
 	}
-	body, _ := json.Marshal(sent)
-	return body
+	for _, add := range d.e.payloads {
+		if err := add(d, sent); err != nil {
+			return nil, err
+		}
+	}
+	return json.Marshal(sent)
+}
+
+// Payload adds to what a call that says nothing of its own is sent.
+func (e *Engine) Payload(add func(d *Doing, sent map[string]any) error) {
+	e.payloads = append(e.payloads, add)
 }
 
 func checkBranch(k *Checking) {

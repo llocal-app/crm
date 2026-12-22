@@ -60,6 +60,6 @@ export class RecordApi {
   follow(object: string, id: number, on: boolean) { return firstValueFrom(on ? this.http.post(`/api/records/${object}/${id}/follow`, {}) : this.http.delete(`/api/records/${object}/${id}/follow`)); }
   activityBin() { return firstValueFrom(this.http.get<Rec[]>('/api/activities/bin')); }
   restoreActivity(id: number) { return firstValueFrom(this.http.post(`/api/activities/${id}/restore`, {})); }
-  flowsToRun(object: string) { return firstValueFrom(this.http.get<{ flows: FlowToRun[] }>(`/api/records/${object}/flows`)).then(r => r.flows); }
+  flowsToRun(object: string, record?: number) { return firstValueFrom(this.http.get<{ flows: FlowToRun[] }>(`/api/records/${object}/flows`, { params: record ? { record } : {} })).then(r => r.flows); }
   runFlow(flow: number, ids: number[], inputs?: Record<string, unknown>) { return firstValueFrom(this.http.post<Ran>(`/api/setup/flows/${flow}/run`, { record_ids: ids, inputs })); }
 }

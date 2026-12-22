@@ -11,9 +11,22 @@ import (
 )
 
 func (a *App) flowRoutes(on shared) {
-	on.Get("/api/setup/flows", a.As(func(v *engine.Viewer, r *http.Request) (any, error) { return a.E.Flows(r.Context(), v) }))
+	on.Get("/api/setup/flows", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
+		return a.E.Flows(r.Context(), v, asked(r, "within"))
+	}))
 	on.Post("/api/setup/flows", a.As(a.saveFlow))
 	on.Post("/api/setup/flows/try", a.As(a.tryFlow))
+	on.Post("/api/setup/flows/ready/{key}", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
+		var in engine.FlowSpec
+		if err := Sent(r, &in); err != nil {
+			return nil, err
+		}
+		id, err := a.E.TakeReady(r.Context(), v, r.PathValue("key"), in)
+		if err != nil {
+			return nil, err
+		}
+		return a.E.Flow(r.Context(), v, id)
+	}))
 	on.Get("/api/setup/flows/{id}", a.As(func(v *engine.Viewer, r *http.Request) (any, error) { return a.E.Flow(r.Context(), v, ID(r)) }))
 	on.Post("/api/setup/flows/{id}/switch", a.As(a.switchFlow))
 	on.Post("/api/setup/flows/{id}/run", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
@@ -27,7 +40,7 @@ func (a *App) flowRoutes(on shared) {
 		return a.E.RunFlow(r.Context(), v, ID(r), in.Records, in.Inputs)
 	}))
 	on.Get("/api/records/{object}/flows", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
-		flows, err := a.E.FlowsToRun(r.Context(), v, r.PathValue("object"))
+		flows, err := a.E.FlowsToRun(r.Context(), v, r.PathValue("object"), asked(r, "record"))
 		return map[string]any{"flows": flows, "url": a.E.Address("/o/" + r.PathValue("object"))}, err
 	}))
 	on.Delete("/api/setup/flows/{id}", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
@@ -40,9 +53,8 @@ func (a *App) flowRoutes(on shared) {
 	}))
 	on.Get("/api/setup/flows/log", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
 		q := r.URL.Query()
-		flow, _ := strconv.ParseInt(q.Get("flow"), 10, 64)
 		limit, _ := strconv.Atoi(q.Get("limit"))
-		return a.E.FlowLog(r.Context(), v, flow, q.Get("outcome"), q.Get("before"), limit)
+		return a.E.FlowLog(r.Context(), v, asked(r, "flow"), asked(r, "within"), q.Get("outcome"), q.Get("before"), limit)
 	}))
 	on.Post("/api/setup/flows/{id}/address", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
 		address, err := a.E.FlowAddress(r.Context(), v, ID(r))
@@ -82,6 +94,11 @@ func (a *App) flowRoutes(on shared) {
 	on.Post("/api/approvals/{id}/approve", a.As(a.decide(true)))
 	on.Post("/api/approvals/{id}/reject", a.As(a.decide(false)))
 	a.flowTools(on)
+}
+
+func asked(r *http.Request, name string) int64 {
+	n, _ := strconv.ParseInt(r.URL.Query().Get(name), 10, 64)
+	return n
 }
 
 func (a *App) saveFlow(v *engine.Viewer, r *http.Request) (any, error) {
@@ -160,7 +177,7 @@ const flowShape = `A flow is {name, object, trigger, trigger_detail, criteria, m
 	`runs is each (the default), once (once per record ever), day or week (at most once a calendar day or week per record). ` +
 	`stop_when is a formula: a run under way whose record comes to meet it stops. run_by are roles, and run_by_teams teams, besides Admins who may run it by hand. It acts as an Admin, with only the roles given, or with as_person as whoever set it off. alone: true, and what it changes starts no other flow. ` +
 	`steps run in order; each is {do, ...} with an optional if (a formula, on the record when its turn comes), match, ` +
-	`and on (approved or rejected: only after that answer to the last ask): set {values}, create {object, values}, clone {values?: what differs}, delete, assign {user | team | person: true (whoever set it off) | field: one that names someone, or boat_id.owner_id | round: a team, or users: a list, whose members take it, skipping who is away; how: turn, fewest or random}, ` +
+	`and on (approved or rejected: only after that answer to the last ask): set {values}, create {object, values}, clone {values?: what differs}, delete, assign {user | team | person: true (whoever set it off) | field: one that names someone, or boat_id.owner_id | round: a team, users: a list, or here: true, the people of the place its flow is kept to, who take it, skipping who is away; how: turn, fewest or random}, ` +
 	`link and unlink {which records, name?: as what}, comment {message}, watch and unwatch {whom}, tell {whom, message}, mail {whom or address, subject, message}, where whom is user | users | owner: true | manager: true (a Manager sharing a team with the record's owner) | person: true | field | team | role; ` +
 	`if {ways: [{if and match, steps}, more for else if, {steps} last for else]}, each {which records, steps}: its steps for each record, on that record, not one inside another; which records is over: "repair:boat_id" (those tied to this one), over: a lookup, over: found or made (looked up or made before), or object with where: [filters], sort and most; ` +
 	`find {object, where, sort, most}: looks records up as {{found}}; keep {name, message}: a value for later steps as {{name}}; log {message}; ` +
@@ -172,7 +189,9 @@ const flowShape = `A flow is {name, object, trigger, trigger_detail, criteria, m
 func (a *App) flowTools(on shared) {
 	on.Tool("GET /api/setup/flows", kit.Tool{Name: "list_flows", Title: "List the flows",
 		Description: "For an Admin: every flow (an automation: when this happens, if that holds, do these steps), each with its id, name, object, trigger, whether it is switched on, " +
-			"the version that runs and the newest version, when it last ran, how its last run ended and its error, and how many runs failed in the last day. It changes nothing."})
+			"the version that runs and the newest version, when it last ran, how its last run ended and its error, and how many runs failed in the last day. " +
+			"within gives those that reach one place flows are kept to, for whoever looks after it. It changes nothing.",
+		Input: Args("within? integer: the id of a place flows are kept to")})
 	on.Tool("GET /api/setup/flows/{id}", kit.Tool{Name: "get_flow", Title: "Read a flow",
 		Description: "For an Admin: a flow whole, every version newest first, in the shape save_flow takes, with what is wrong with each in problems. Read it before changing one. It changes nothing.",
 		Input:       Args("id integer: the flow's id, from list_flows")})
@@ -184,7 +203,7 @@ func (a *App) flowTools(on shared) {
 	on.Tool("GET /api/setup/flows/log", kit.Tool{Name: "flow_log", Title: "Read the flows' log",
 		Description: "For an Admin: what flows did and each change someone made to one, newest first, kept 90 days: a run's outcome (done, nothing: nothing to do, errors: some records refused, failed, loop: it would have set itself off, held: more than one run may do), " +
 			"its record, what each step did, how long it worked. next is the before of the page after. It changes nothing.",
-		Input: Args("flow? integer: one flow's id, from list_flows; every flow's without it", "outcome? string: only those that ended so, or change for the changes", "before? string: next, from the page before", "limit? integer: how many, 100 at most")})
+		Input: Args("flow? integer: one flow's id, from list_flows; every flow's without it", "within? integer: the id of a place flows are kept to, for theirs alone", "outcome? string: only those that ended so, or change for the changes", "before? string: next, from the page before", "limit? integer: how many, 100 at most")})
 	on.Tool("GET /api/setup/flows/{id}/runs", kit.Tool{Name: "flow_runs", Title: "Read a flow's runs",
 		Description: "For an Admin: a flow's runs, newest first, 50 at a time: each with its state (running, waiting, done, failed), the record it is about, when it started and ended, " +
 			"and step by step what each step did, how long it took, and for a failed one the sentence that says why. Use it to explain why a flow did or did not do something. It changes nothing.",
@@ -197,7 +216,8 @@ func (a *App) flowTools(on shared) {
 			"trigger string: when it starts", "trigger_detail? object: what the trigger needs",
 			"criteria? string: a formula that must be true", "match? objects: filters that must hold too", "as_person? boolean: it acts as whoever set it off", "roles? strings: the roles it acts with, for less than an Admin's",
 			"alone? boolean: what it changes starts no other flow", "run_by_teams? integers: teams whose people may run it by hand", "runs? string: each, once, day or week", "stop_when? string: a formula that stops a run under way",
-			"run_by? strings: roles besides Admins who may run it by hand", "steps objects: what it does, in order")})
+			"run_by? strings: roles besides Admins who may run it by hand", "within? integers: the ids of the places it is kept to; the whole company's without it",
+			"holds? integers: what a flow kept to a place holds there", "about? string: what it is for", "steps objects: what it does, in order")})
 	on.Tool("POST /api/setup/flows/{id}/run", kit.Tool{Name: "run_flow", Title: "Run a flow on records",
 		Description: "Starts a flow switched on, by hand, on up to 250 records of its object at once. For whoever may change the records and is an Admin " +
 			"or holds a role the flow lets run it. Its criteria are still asked, and how often it runs for a record still kept. It answers how many runs started, each record it started none for " +

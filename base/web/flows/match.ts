@@ -73,7 +73,7 @@ export class FlowMatch {
   protected readonly quantities: [string, string][] = [['some', t('flow.match.q_some', 'Some of')], ['all', t('flow.match.q_all', 'All of')], ['none', t('flow.match.q_none', 'None of')]];
   protected readonly ways: [string, string][] = [['in_team', t('flow.match.in_team', 'is in the team')], ['has_role', t('flow.match.has_role', 'holds the role')], ['is', t('flow.match.is', 'is the record’s')], ['is_not', t('flow.match.is_not', 'is not the record’s')]];
   protected readonly related = computed(() => joins(this.api, this.object() ?? ''));
-  protected readonly sorts = computed(() => [...(this.object() ? ['related', 'person', 'files', 'values'] : ['person', 'values']), ...Object.entries(own().conditions ?? {}).filter(([, c]) => !c.on || c.on.includes(this.object() ?? '')).map(([name]) => name)]);
+  protected readonly sorts = computed(() => [...(this.object() ? ['related', 'person', 'files', 'values'] : ['person', 'values']), ...Object.entries(own().conditions ?? {}).filter(([, c]) => c.many !== 'only' && (!c.on || c.on.includes(this.object() ?? ''))).map(([name]) => name)].filter(k => !own().without?.includes('if ' + k)));
   protected readonly ownCondition = ownCondition;
   protected sayOf(k: string) { return ownCondition(k)?.add() ?? { related: t('flow.match.related', 'Related records'), person: t('flow.match.person_label', 'Whoever set it off'), files: t('flow.match.files_label', 'Files'), values: t('flow.match.values', 'Two values') }[k]; }
   protected sortOf(f: Filter) { return ownCondition(f.field) ? f.field : f.field === '@person' ? 'person' : f.field === '@files' ? 'files' : ['some', 'all', 'none'].includes(f.op) ? 'related' : f.field.includes('{{') || !f.field ? 'values' : undefined; }

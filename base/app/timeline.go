@@ -2,6 +2,7 @@ package app
 
 import (
 	"archive/zip"
+	"context"
 	"fmt"
 	"io"
 	"mime"
@@ -139,15 +140,26 @@ func (a *App) undo(v *engine.Viewer, r *http.Request) (any, error) {
 
 func (a *App) bell(v *engine.Viewer, r *http.Request) (any, error) {
 	in := r.URL.Query()
-	before, _ := strconv.ParseInt(in.Get("before"), 10, 64)
 	limit, _ := strconv.Atoi(in.Get("limit"))
-	notices, unread, err := a.E.Bell(r.Context(), v, before, limit)
-	return map[string]any{"notifications": notices, "unread": unread}, err
+	notices, err := a.E.Rang(r.Context(), v, engine.Rung{Part: in.Get("part"), Unread: in.Get("unread") != "", Before: asked(r, "before"), Limit: limit})
+	if err != nil {
+		return nil, err
+	}
+	n, apart, err := a.waiting(r.Context(), v)
+	return map[string]any{"notifications": notices, "unread": n, "apart": apart}, err
+}
+
+// waiting is how many notices someone has not read: those for them, and those the bell keeps apart.
+func (a *App) waiting(ctx context.Context, v *engine.Viewer) (n, apart int64, err error) {
+	if n, err = a.E.Unread(ctx, v); err == nil {
+		apart, err = a.E.UnreadApart(ctx, v)
+	}
+	return n - apart, apart, err
 }
 
 func (a *App) unread(v *engine.Viewer, r *http.Request) (any, error) {
-	n, err := a.E.Unread(r.Context(), v)
-	return map[string]int64{"unread": n}, err
+	n, apart, err := a.waiting(r.Context(), v)
+	return map[string]int64{"unread": n, "apart": apart}, err
 }
 
 func (a *App) read(v *engine.Viewer, r *http.Request) (any, error) {
@@ -278,6 +290,12 @@ func (a *App) timelineTools(on shared) {
 	on.Tool("GET /api/records/{object}/{id}/audiences", kit.Tool{Name: "list_audiences", Title: "Who a note may be kept to",
 		Description: "The groups of people the person is in that a note on this record may be kept to, each with its key and name. Empty: everyone who reads the record reads its notes.",
 		Input:       Args(Object, Record)})
+	on.Tool("GET /api/notifications", kit.Tool{Name: "list_notifications", Title: "Read the person's notifications",
+		Description: "What the person was told in the bell, newest first: each with its id, its kind, the record it is about, who did it, when, and read_at once it is read. unread is how many wait for them, " +
+			"and apart how many wait of what they only follow. It changes nothing.",
+		Input: Args("part? string: direct, what is for them, or apart, what they only follow; both without it", "unread? string: yes for those not read yet alone", "before? integer: a notification's id, for the ones before it", "limit? integer: how many, 100 at most")})
+	on.Tool("POST /api/notifications/{id}/read", kit.Tool{Name: "mark_read", Title: "Mark a notification read",
+		Description: "Marks one of the person's own notifications read, or every one.", Input: Args("id integer: the notification's id, from list_notifications, or 0 for every one")})
 	on.Tool("POST /api/activities/{id}/reactions", kit.Tool{Name: "react", Title: "React to a note",
 		Description: "Puts one emoji on a note as the person.", Input: Args("id integer: the activity's id, from timeline", "emoji string: one emoji, like 👍")})
 	on.Tool("DELETE /api/activities/{id}/reactions/{emoji}", kit.Tool{Name: "remove_reaction", Title: "Take back a reaction",
