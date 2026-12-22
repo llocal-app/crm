@@ -352,8 +352,8 @@ app-flow-step{display:block}
 .fs-ask>input:not(.fs-wide){flex:1 1 140px;min-width:0}
 .fs-ask>.fs-wide{flex:1 1 100%}
 .fw-kinds{max-height:min(560px,calc(100dvh - 40px));overflow:auto}
-@media (min-width:640px){.fw-kinds{columns:2;column-gap:8px;width:460px}.fw-kg{break-inside:avoid}}
-@media (max-width:639.98px){.fw-in{margin-left:28px}.fw-in .fw-node{width:32px;height:32px}.fw-in .fw-step,.fw-in .fw-way{grid-template-columns:32px minmax(0,1fr);gap:8px}.fw-ways{margin-left:0}.fs-cond .x{width:36px;height:36px}}
+@media (min-width:640px){.fw-kinds:popover-open{display:grid;grid-template-columns:1fr 1fr;gap:0 8px;align-items:start;width:460px}}
+@media (max-width:639.98px){.fw-in{margin-left:28px}.fw-in .fw-node{width:32px;height:32px}.fw-in .fw-step,.fw-in .fw-way{grid-template-columns:32px minmax(0,1fr);gap:8px}.fw-ways{margin-left:36px}.fs-cond .x{width:36px;height:36px}}
 .fw-tabs{margin-bottom:var(--space-4)}
 .fw-kg>.cmenu-head{margin:6px 0 2px;color:var(--ink-mute);font-size:var(--m)}
 .fw-way>.fw-node{color:var(--ink-mute)}
