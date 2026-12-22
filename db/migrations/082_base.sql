@@ -19,6 +19,7 @@ CREATE TRIGGER item_values_changed BEFORE UPDATE OF direction, delivery ON item
 
 PRAGMA writable_schema = ON;
 UPDATE sqlite_schema SET sql = replace(sql, 'home_app           TEXT NOT NULL DEFAULT ''sales''', 'home_app           TEXT NOT NULL DEFAULT ''''') WHERE name = 'user_setting';
+UPDATE sqlite_schema SET sql = replace(sql, 'CHECK ((type = ''lookup'') =', 'CHECK ((type IN (''lookup'', ''multi_lookup'')) =') WHERE name = '_field';
 UPDATE sqlite_schema SET sql = replace(sql, 'CHECK (kind = ''support'' OR', 'CHECK (kind <> ''personal'' OR') WHERE name = 'mailbox';
 UPDATE sqlite_schema SET sql = substr(sql, 1, list.at - 1) || substr(sql, list.at + instr(substr(sql, list.at), '))') + 1)
   FROM (SELECT m.name, instr(m.sql, ' CHECK (' || column2 || ' IN (') AS at FROM sqlite_schema m JOIN (VALUES

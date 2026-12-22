@@ -345,7 +345,7 @@ CREATE TABLE _field (
   CHECK ((type = 'formula') = (column_name IS NULL)),
   CHECK (column_name IS NULL OR is_custom = (column_name GLOB '*__c')),
   CHECK (is_custom = 1 OR column_name IS NULL OR column_name = name),
-  CHECK ((type = 'lookup') = (lookup_object_id IS NOT NULL)),
+  CHECK ((type IN ('lookup', 'multi_lookup')) = (lookup_object_id IS NOT NULL)),
   CHECK ((type = 'formula') = (formula IS NOT NULL)),
   CHECK ((type = 'formula') = (formula_type IS NOT NULL)),
   CHECK ((type = 'rollup') = (rollup_fn IS NOT NULL)),

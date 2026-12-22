@@ -251,7 +251,7 @@ func (e *Engine) carryViews(ctx context.Context, tx *sql.Tx, c *Catalog, o *Obje
 	view := func(v define.View) View {
 		out := View{Name: v.Name, Scope: v.Scope, Layout: v.Layout, Board: v.Board, Filters: []Filter{}, Columns: strings.Fields(v.Columns), Sort: strings.Fields(v.Sort)}
 		for _, f := range v.Filters {
-			out.Filters = append(out.Filters, Filter(f))
+			out.Filters = append(out.Filters, Filter{Field: f.Field, Op: f.Op, Value: f.Value})
 		}
 		return out
 	}
