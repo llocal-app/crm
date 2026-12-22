@@ -13,7 +13,7 @@ declare module '../parts' {
 
 export interface Choice { id: number; name: string; group?: string; object?: string; is_active?: boolean }
 export interface Telling { name(id: number): string; names: Names; api: Api; object?: Obj; brief?: boolean }
-interface Own<S> { on?: string[]; before?: string; part: Type<unknown>; one: Said; load?: () => Promise<Choice[]>; says(spec: S, at: Telling): Word[] }
+interface Own<S> { on?: string[]; before?: string; part?: Type<unknown>; one: Said; load?: () => Promise<Choice[]>; says(spec: S, at: Telling): Word[] }
 export interface OwnStep extends Own<Step> { verb: Said; glyph: Meaning; add: Said; group?: Group; fresh?: Partial<Step> }
 export interface OwnTrigger extends Own<Detail> { label: Said; why(run: Run): string }
 /** `many` is one that says which records a step finds, as well as whether the one at hand holds. */
@@ -21,7 +21,7 @@ export interface OwnCondition { add: Said; on?: string[]; many?: 'only' | 'too';
 /** A way of an app's own to say which records: what a step is given when it is chosen. */
 export interface OwnSource { on: string[]; label: Said; step: Partial<Step> }
 /** Where flows may be kept, the names for it, and what one kept there may hold. */
-export interface Kept { word: Said; all: Said; as: Said; holds: Said; places: () => Promise<Choice[]>; held: () => Promise<Choice[]> }
+export interface Kept { word: Said; all: Said; as: Said; holds: Said; people?: Said; places: () => Promise<Choice[]>; held: () => Promise<Choice[]> }
 export interface Channels { slack: boolean; slackChannels?: SlackChannel[]; teamsChannels?: { id: number; name: string }[] }
 
 export interface FlowKind {

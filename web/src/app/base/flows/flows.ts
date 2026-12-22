@@ -157,7 +157,7 @@ export class SetupFlows {
   protected ended(f: Flow) { return ({ done: t('common.done', 'Done'), failed: t('alerts.failed', 'Failed'), waiting: t('move.said.held', 'Waiting'), running: t('setup.run.running', 'Running') } as Record<string, string>)[f.last_run_state ?? ''] ?? ''; }
   protected needsTeam(f: Flow) {
     const st = this.spec(f)?.steps[0];
-    return !!st && st.do === 'assign' && !st.user && !st.team && !st.round && !st.users && !st.field && !st.person;
+    return !!st && st.do === 'assign' && !st.user && !st.team && !st.round && !st.here && !st.users && !st.field && !st.person;
   }
   protected needsChannel(f: Flow) {
     const st = this.spec(f)?.steps[0];

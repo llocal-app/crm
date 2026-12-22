@@ -145,7 +145,8 @@ log. An app adds to it by name, in the part that owns the thing:
 
 **A place of its own.** `e.FlowsKeptTo(FlowPlaces{Object, Of, Keeps, Acts})` lets whoever `Keeps` a record of `Object` make
 flows `Within` it, that start on what is `Of` it alone. `Acts` gives the viewer such a flow reads and acts as, never the
-app's own: an app bounds it with `Viewer.Bound`, which its own `Scope`s read. Only an Admin adds a call out to one. The
+app's own: an app bounds it with `Viewer.Bound`, which its own `Scope`s read. `People` are who works there, whom `assign` with
+`here` hands work round. Only an Admin adds a call out to one. The
 screens take a `FlowPlace` (`web/flows/place.ts`), which says where they stand.
 
 In the screens `add('flows', '*', {steps, triggers, conditions, values, words})` says the same names, each with its words

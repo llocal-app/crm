@@ -190,6 +190,7 @@ function starts(api: Api, spec: FlowSpec, names: Names): Word[] {
 
 const valuesOf = (api: Api, f: Field | undefined, v: unknown): Word[] => (Array.isArray(v) ? v : [v]).flatMap((one, i) => [...(i ? [txt(t('flow.or', 'or'))] : []), chip(shownValue(api, f, one))]);
 
+const pool = (s: Step, names: Names): Word => (s.here ? chip(own().kept!.people!()) : { k: 'team', v: names.team(s.round!) });
 export function whom(s: Step, names: Names, api?: Api, o?: Obj): Word[] {
   if (s.person) return [chip(t('flow.who_did', 'whoever set it off'))];
   if (s.users?.length) return s.users.flatMap((u, i) => [...(i ? [txt(t('flow.or', 'or'))] : []), { k: 'person', v: names.user(u) } as Word]);
@@ -197,7 +198,7 @@ export function whom(s: Step, names: Names, api?: Api, o?: Obj): Word[] {
   if (s.owner) return [chip(t('flow.the_owner', 'the owner'))];
   if (s.manager) return [chip(t('flow.the_manager', 'the owner’s manager'))];
   if (s.user) return [{ k: 'person', v: names.user(s.user) }];
-  if (s.round) return told({ team: { k: 'team', v: names.team(s.round) } }, at => parts('flow.says.in_turn', '{team} in turn', at));
+  if (s.round || s.here) return told({ team: pool(s, names) }, at => parts('flow.says.in_turn', '{team} in turn', at));
   if (s.team) return [{ k: 'team', v: names.team(s.team) }];
   if (s.role) return [chip(t('flow.every_role', 'every {role}', { role: names.role(s.role) }))];
   return [s.do === 'assign' ? lacks(t('flow.need.team', 'a team you choose')) : need(t('flow.need.whom', 'Choose whom'))];
@@ -272,9 +273,9 @@ export function does(api: Api, spec: FlowSpec, s: Step, names: Names, brief = fa
       const once = s.once_per && (s.slack || s.in_slack) ? [chip(t('flow.at_most_once', '{per, select, hour {at most once an hour} day {at most once a day} other {at most once a week}}', { per: s.once_per }))] : [];
       return [...who, ...(who.length && where.length ? [and] : []), ...where, ...(brief ? [] : s.message ? quoted(api, its, s.message) : [need(t('flow.need.message', 'Say what'))]), ...once];
     }
-    case 'assign': return s.round && s.how === 'fewest'
-      ? told({ team: { k: 'team', v: names.team(s.round) } }, at => parts('flow.says.fewest', 'it to whoever in {team} has fewest open', at))
-      : s.round && s.how === 'random' ? told({ team: { k: 'team', v: names.team(s.round) } }, at => parts('flow.says.random', 'it to anyone in {team}, at random', at))
+    case 'assign': return (s.round || s.here) && s.how === 'fewest'
+      ? told({ team: pool(s, names) }, at => parts('flow.says.fewest', 'it to whoever in {team} has fewest open', at))
+      : (s.round || s.here) && s.how === 'random' ? told({ team: pool(s, names) }, at => parts('flow.says.random', 'it to anyone in {team}, at random', at))
       : told({ whom: whom(s, names, api, its) }, at => parts('flow.says.assign', 'it to {whom}', at));
     case 'if': return [];
     case 'clone': {

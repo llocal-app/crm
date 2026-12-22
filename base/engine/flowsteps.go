@@ -243,10 +243,10 @@ func checkAssign(k *Checking) {
 		return
 	}
 	k.Whom()
-	if k.st.Owner || k.st.Role != "" {
+	if k.st.Owner || k.st.Role != "" || k.st.Here && (k.e.flowPlaces == nil || k.e.flowPlaces.People == nil) {
 		k.Bad("", Refusing(400, i18n.T("flow.give_whom", "Give it to a person, a team, or a team's members in turn.")))
 	}
-	if how := k.st.How; how != "" && (!slices.Contains([]string{"turn", "fewest", "random"}, how) || k.st.Round == 0 && len(k.st.Users) == 0) {
+	if how := k.st.How; how != "" && (!slices.Contains([]string{"turn", "fewest", "random"}, how) || k.st.Round == 0 && len(k.st.Users) == 0 && !k.st.Here) {
 		k.Bad("how", Refusing(400, i18n.T("flow.give_how", "A team’s members, or several people, take it in turn, by who has fewest open, or at random.")))
 	}
 }
@@ -257,7 +257,7 @@ func doAssign(d *Doing) error {
 	switch {
 	case d.st.Team != 0:
 		values, to = map[string]any{"owner_team_id": d.st.Team, "owner_id": nil}, "the team "+d.Team(d.st.Team)
-	case d.st.Round != 0 || len(d.st.Users) > 0:
+	case d.st.Round != 0 || len(d.st.Users) > 0 || d.st.Here:
 		next, err := d.taking()
 		if err != nil {
 			return err
@@ -323,7 +323,14 @@ func (d *Doing) fewest(members []int64) ([]int64, error) {
 }
 
 func (d *Doing) present(team int64) ([]int64, error) {
-	from, args := `SELECT u.id FROM _user u LEFT JOIN user_setting s ON s.user_id = u.id WHERE u.id IN (`+Ints(d.st.Users)+`)`, []any{}
+	among := d.st.Users
+	if d.st.Here {
+		var err error
+		if among, err = d.e.flowPlaces.People(d.Ctx, d.Q, d.e.flowPlaces.Of(d.on, d.Row)); err != nil {
+			return nil, err
+		}
+	}
+	from, args := `SELECT u.id FROM _user u LEFT JOIN user_setting s ON s.user_id = u.id WHERE u.id IN (`+Ints(among)+`)`, []any{}
 	if team != 0 {
 		from, args = `SELECT u.id FROM _user_group g JOIN _user u ON u.id = g.user_id LEFT JOIN user_setting s ON s.user_id = u.id WHERE g.group_id = ?`, []any{team}
 	}

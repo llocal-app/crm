@@ -21,7 +21,7 @@ export interface OwnCondition { add: Said; on?: string[]; many?: 'only' | 'too';
 /** A way of an app's own to say which records: what a step is given when it is chosen. */
 export interface OwnSource { on: string[]; label: Said; step: Partial<Step> }
 /** Where flows may be kept, the names for it, and what one kept there may hold. */
-export interface Kept { word: Said; all: Said; as: Said; holds: Said; places: () => Promise<Choice[]>; held: () => Promise<Choice[]> }
+export interface Kept { word: Said; all: Said; as: Said; holds: Said; people?: Said; places: () => Promise<Choice[]>; held: () => Promise<Choice[]> }
 export interface Channels { slack: boolean; slackChannels?: SlackChannel[]; teamsChannels?: { id: number; name: string }[] }
 
 export interface FlowKind {

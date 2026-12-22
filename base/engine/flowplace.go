@@ -19,6 +19,8 @@ type FlowPlaces struct {
 	Keeps  func(ctx context.Context, q Queryer, v *Viewer, place int64) (bool, error)
 	// Acts gives the viewer it acts as: starter is who set it off, where it is to act as them, and nil where it acts by itself.
 	Acts func(ctx context.Context, q Queryer, f FlowSpec, starter *Viewer) (*Viewer, error)
+	// People are who works there, whom work may be handed round.
+	People func(ctx context.Context, q Queryer, place int64) ([]int64, error)
 }
 
 func (e *Engine) FlowsKeptTo(p FlowPlaces) { e.flowPlaces = &p }

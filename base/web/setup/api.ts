@@ -51,7 +51,7 @@ export interface Way { if?: string; match?: Filter[]; steps: Step[] }
 export interface Step {
   [own: string]: any;
   do: string; if?: string; on?: string; object?: string; values?: Record<string, unknown>;
-  user?: number; owner?: boolean; manager?: boolean; team?: number; role?: string; round?: number; message?: string; days?: number; hours?: number; until?: string; webhook?: number;
+  user?: number; owner?: boolean; manager?: boolean; team?: number; role?: string; round?: number; here?: boolean; message?: string; days?: number; hours?: number; until?: string; webhook?: number;
   how?: 'turn' | 'fewest' | 'random'; users?: number[]; person?: boolean; field?: string; address?: string; subject?: string;
   match?: Filter[]; ways?: Way[]; steps?: Step[]; over?: string; where?: Filter[]; sort?: string; most?: number; name?: string; method?: string; path?: string; answer?: boolean;
   holds?: string; open_hours?: boolean; slack?: string; slack_name?: string; slack_private?: boolean; teams?: number; in_slack?: boolean;

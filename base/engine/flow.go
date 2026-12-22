@@ -86,6 +86,7 @@ type Step struct {
 	Team    int64          `json:"team,omitempty"`
 	Role    string         `json:"role,omitempty"`
 	Round   int64          `json:"round,omitempty"`
+	Here    bool           `json:"here,omitempty"` // the people of the place its record is of
 	How     string         `json:"how,omitempty"`
 	Address string         `json:"address,omitempty"`
 	Subject string         `json:"subject,omitempty"`

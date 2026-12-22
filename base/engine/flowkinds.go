@@ -204,7 +204,7 @@ func (k *Checking) Exists(query string, args ...any) bool {
 func (k *Checking) Whom() {
 	s := k.st
 	n := 0
-	for _, set := range []bool{s.User != 0, len(s.Users) > 0, s.Owner, s.Manager, s.Person, s.Field != "", s.Team != 0, s.Role != "", s.Round != 0} {
+	for _, set := range []bool{s.User != 0, len(s.Users) > 0, s.Owner, s.Manager, s.Person, s.Field != "", s.Team != 0, s.Role != "", s.Round != 0, s.Here} {
 		if set {
 			n++
 		}
