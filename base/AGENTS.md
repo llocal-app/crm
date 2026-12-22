@@ -93,7 +93,8 @@ own, by name:
 `engine/registry.go` holds them all.
 
 A write is `e.Write(ctx, viewer, func(w *Work) error)`: one transaction, its history, flows and
-duplicates with it. A refusal is `Refusing(status, i18n.T(…))`, or `RefusingOn(field, …)` for one
+duplicates with it. What it reads, people too (`w.person`), it reads through itself: asking for another connection waits
+on the writes that wait for this one. A refusal is `Refusing(status, i18n.T(…))`, or `RefusingOn(field, …)` for one
 field; several wrong fields at once are an `Error` of `Wrong(field, …)`.
 
 ## Whose records

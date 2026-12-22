@@ -40,7 +40,7 @@ func (w *Work) NotifyWith(user int64, kind string, record any, once, body string
 }
 
 func (w *Work) reads(user, record int64) (bool, error) {
-	them, err := w.e.People(w.Ctx, user)
+	them, err := w.person(user)
 	if err != nil {
 		return false, Ignore(err, sql.ErrNoRows)
 	}
