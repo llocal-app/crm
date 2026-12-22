@@ -204,6 +204,7 @@ export class Account extends Sold {
     return { fields: ['industry', 'billing_city', 'billing_state'], text: [...this.saying(['industry']), ...(place ? [place] : [])].join(' · ') };
   }
   override people() { return (this.sum()?.people?.records ?? []).map(p => ({ id: p['id'], name: p['name'] })); }
+  override reached() { return [...super.reached(), ...(this.sum()?.people?.records ?? [])]; }
   override reach() {
     const line = t('record.main_line', 'Main line'), call = t('record.call_word', 'Call'), busy = this.page.acts().some(a => a.glyph === 'call');
     return this.ways(String(this.page.rec()!['name'] ?? '')).map(w => (w.glyph === 'call' ? { ...w, word: busy ? line : call, long: call, short: line } : w));

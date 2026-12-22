@@ -91,6 +91,15 @@ export function waited(w: Waits, names: Map<number, string>) {
 
 export interface Mailbox { id: number; address: string; team_id: number | null; 'team_id.name': string | null; give_out: 'turn' | 'fewest' | null; system: string; state: string; is_active: boolean; error: string; synced_at: string | null }
 
+/** Where support mail stands, by its real mailboxes, since a practice one mails nobody: joined, to be connected again, switched off, or none yet. */
+export function mailStands(boxes: Mailbox[]): { link: 'ok' | 'you' | 'off'; head: string; about: string } {
+  const real = boxes.filter(m => m.system !== 'standin'), on = real.filter(m => m.is_active), n = on.filter(m => m.state === 'connected').length;
+  if (n) return { link: 'ok', head: t('setup.mail_on', '{n, plural, one {A mailbox is connected} other {# mailboxes are connected}}', { n }), about: t('setup.mail_on_about', 'Mail that comes in becomes a case, and replies go out by mail.') };
+  if (on.length) return { link: 'you', head: t('setup.mail_again', 'A mailbox must be connected again'), about: t('setup.mail_again_about', 'Its sign-in ended. Until it is connected again, nothing is sent or fetched by mail.') };
+  if (real.some(m => m.state === 'connected')) return { link: 'off', head: t('setup.mail_paused', 'The mailbox is switched off'), about: t('setup.mail_paused_about', 'Until it is on, nothing is sent or fetched by mail.') };
+  return { link: 'off', head: t('setup.mail_none', 'No mailbox is connected yet'), about: t('setup.mail_none_about', 'Until one is, nothing is sent or fetched by mail.') };
+}
+
 /** What the queue lists of a case: its fields, and the last thing its customer and we said to each other (said, said_by, said_at). */
 export const caseFields = ['number', 'subject', 'priority', 'stage_id', 'contact_id', 'account_id', 'owner_id', 'owner_team_id', 'sla_due_at', 'updated_at', 'created_at', 'solved_at', 'customer_replied_at', 'agent_replied_at', 'satisfaction', 'supplied_name', 'said'];
 

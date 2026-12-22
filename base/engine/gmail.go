@@ -113,7 +113,7 @@ func (g gmail) messages(ctx context.Context, ids []string) ([]Message, error) {
 			continue
 		}
 		m := Message{Key: raw.ID, Thread: "gmail:" + raw.ThreadID, URL: "https://mail.google.com/mail/?authuser=" + url.QueryEscape(g.address) + "#all/" + raw.ThreadID, Headers: map[string]string{},
-			Filed: slices.ContainsFunc(raw.LabelIDs, func(l string) bool { return slices.Contains(filedUnder, l) })}
+			Filed: slices.ContainsFunc(raw.LabelIDs, func(l string) bool { return slices.Contains(filedUnder, l) }), Sent: slices.Contains(raw.LabelIDs, "SENT")}
 		results := ""
 		for _, h := range raw.Payload.Headers {
 			switch v := strings.TrimSpace(h.Value); strings.ToLower(h.Name) {

@@ -1,15 +1,19 @@
 #!/bin/bash
 # gate.sh: everything a change must pass: vet and the tests of each module, the web build, and the
-# screens' specs at both widths. It prints what failed, and one last line. GATE=go, web or e2e runs one
-# part. JOBS (4) is how many share the work; CRM_PORT (8046) is the first port of the specs' CRMs.
+# screens' specs, at a computer's width and the few that differ at a phone's. It prints what failed,
+# and one last line. GATE=go, web or e2e runs one part; a spec's name after it runs that spec. JOBS (4)
+# is how many share the work; CRM_PORT (8046) is the first port of the specs' CRMs; CRM_DATA is a data
+# folder made the same day, in place of a fresh demo company. What is held to a clock is in scripts/timed.sh.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 root=$PWD part=${GATE:-all} jobs=${JOBS:-4} port=${CRM_PORT:-8046}
-# The demo company is in Denver, and the specs read its day off the browser's clock.
 export TZ=America/Denver work CRM_SEAL_KEY='demo-only-seal-key-never-for-real-data-5f3a9c'
 work=$(mktemp -d "${TMPDIR:-/tmp}/gate.XXXX")
-trap 'kill $(cat "$work"/*.pid 2>/dev/null) 2>/dev/null; wait; rm -rf "$work"' EXIT
+trap 'kill $(cat "$work"/*.pid 2>/dev/null) 2>/dev/null; wait; [ -f "$work/failed" ] && rm -rf "$work"/{app,seed,data-*,*.test,llocal-dev,go-build*} || rm -rf "$work"' EXIT
 export TMPDIR=$work
+# The demo company is in Denver, dated around the day it is made: for the specs it stays midday there, so no run crosses its midnight.
+midday=${CRM_CLOCK:-$(date +%F)T19:00:00Z}
+unset CRM_CLOCK
 
 run() {
   local name=$1 log=$work/$1.log
@@ -17,12 +21,13 @@ run() {
   "$@" >"$log" 2>&1 && return
   touch "$work/failed"
   echo "FAILED: $name"
-  grep -avE '^[0-9]{4}/[0-9]{2}/[0-9]{2} ' "$log" | grep -aE -A12 '^ *--- FAIL|^panic:|^  [0-9]+\) |\.go:[0-9]+:[0-9]+: |ERROR|^Error' | cut -c1-400 | head -150
+  { grep -avE '^[0-9]{4}/[0-9]{2}/[0-9]{2} ' "$log" | grep -aE -A12 '^ *--- FAIL|^panic:|^  [0-9]+\) |\.go:[0-9]+:[0-9]+: |ERROR|^Error' || tail -n 20 "$log"; } | cut -c1-400 | head -150
 }
 
-shard() { cd "$1" && run "$(basename "$1")-$3" "$2" -test.timeout 10m -test.run "^($4)\$"; }
+shard() { cd "$1" && run "$(basename "$2" .test)-$3" "$2" -test.short -test.timeout 5m -test.run "^($4)\$"; }
 export -f run shard
 
+# Each package's tests, in as many processes as there are jobs, twice over: neighbours, which are alike, are dealt apart.
 go_tests() {
   local module dir pkg test
   for module in go.mod base/go.mod; do
@@ -31,7 +36,8 @@ go_tests() {
     while read -r dir pkg; do
       test=$work/${pkg//\//-}.test
       run "build ${pkg//\//-}" go test -c -o "$test" "$pkg"
-      [ -f "$test" ] && (cd "$dir" && "$test" -test.list .) | grep -E '^(Test|Fuzz|Example)' | xargs -n 30 | tr ' ' '|' | awk -v at="$dir $test" '{ print at, NR, $0 }'
+      [ -f "$test" ] && (cd "$dir" && "$test" -test.list .) | awk -v at="$dir $test" -v n=$((2 * jobs)) '
+        /^(Test|Fuzz|Example)/ { s = NR % n; of[s] = (s in of ? of[s] "|" : "") $0 } END { for (s in of) print at, s, of[s] }'
     done < <(go list -f '{{if or .TestGoFiles .XTestGoFiles}}{{.Dir}} {{.ImportPath}}{{end}}' ./...) >>"$work/shards"
     cd "$root"
   done
@@ -43,46 +49,51 @@ web_build() {
   run "web build" npm --prefix web run build
 }
 
+demo() {
+  mkdir "$work/app" && ln -s "$root"/* "$work/app" && rm -f "$work/app/llocal.json" "$work/app/server"
+  sed 's/"build": .*/"build": "true",/' llocal.json >"$work/app/llocal.json"
+  run "server build" go build -o "$work/app/server" . && run "llocal-dev build" go build -o "$work/llocal-dev" llocal.app/kit/cmd/llocal-dev
+  if [ -n "${CRM_DATA:-}" ]; then cp -r "$CRM_DATA" "$work/seed"; else CRM_SEED=$work/seed run "seed" go test -run TestSeed -count=1 ./app; fi
+}
+
+# Every worker has a CRM of its own, fresh from the demo company; one more is empty, with one person.
 specs() {
-  local app=$work/app i width urls waiting=
-  mkdir "$app" && ln -s "$root"/* "$app" && rm -f "$app/llocal.json" "$app/server"
-  sed 's/"build": .*/"build": "true",/' llocal.json >"$app/llocal.json"
-  run "server build" go build -o "$app/server" . && run "llocal-dev build" go build -o "$work/llocal-dev" llocal.app/kit/cmd/llocal-dev
-  CRM_SEED=$work/seed run "seed" go test -run TestSeed -count=1 ./app
+  local urls= last=$((port + jobs)) p desk
   cd web
-  # Each width has CRMs of its own, fresh from the seed: the Recycle Bin one leaves is not the other's.
-  for width in d1280 p390; do
-    urls=
-    for i in $(seq $(((jobs + 1) / 2))); do
-      crm $port
-      urls=$urls${urls:+,}http://127.0.0.1:$port
-      port=$((port + 1))
-    done
-    CRM_URL=$urls run "specs $width" npx playwright test --project=$width --timeout=90000 --retries=1 --reporter=line --output="$work/$width" "$@" &
-    waiting="$waiting $!"
+  crm "$port"
+  for p in $(seq $((port + 1)) $last); do
+    cp -r "$work/seed" "$work/data-$p"
+    crm "$p" -people "$root/web/e2e/people.json"
+    [ "$p" = $last ] || urls=$urls${urls:+,}http://127.0.0.1:$p
   done
-  wait $waiting
+  export CRM_EMPTY=http://127.0.0.1:$port
+  CRM_URL=$urls run "specs d1280" npx playwright test --project=d1280 --pass-with-no-tests --output="$work/d1280" "$@" &
+  desk=$!
+  CRM_URL=http://127.0.0.1:$last run "specs p390" npx playwright test --project=p390 --pass-with-no-tests --output="$work/p390" "$@"
+  wait $desk
   awk '/^  [0-9]+ /{p=0} p{print "passed only when run again:" $0} / flaky$/{p=1}' "$work"/specs*.log
   cd "$root"
 }
 
 crm() {
-  cp -r "$work/seed" "$work/data-$1"
-  (cd "$work/app" && exec "$work/llocal-dev" -addr "127.0.0.1:$1" -data "$work/data-$1" -people "$root/web/e2e/people.json") >"$work/crm-$1.log" 2>&1 &
-  echo $! >"$work/crm-$1.pid"
-  run "crm $1" curl -sf -o /dev/null --retry 60 --retry-delay 1 --retry-all-errors "http://127.0.0.1:$1/api/catalog"
+  local p=$1
+  shift
+  (cd "$work/app" && exec "$work/llocal-dev" -addr "127.0.0.1:$p" -data "$work/data-$p" "$@") >"$work/crm-$p.log" 2>&1 &
+  echo $! >"$work/crm-$p.pid"
+  run "crm $p" curl -sf -o /dev/null --retry 60 --retry-delay 1 --retry-all-errors "http://127.0.0.1:$p/api/catalog"
 }
 
 case $part in
   go) go_tests ;;
   web) web_build ;;
-  e2e) web_build && specs "$@" ;;
-  all)
+  *)
     web_build &
-    go_tests
-    wait $!
-    specs
+    web=$!
+    CRM_CLOCK=$midday demo &
+    demo=$!
+    [ "$part" = e2e ] || go_tests
+    wait $web && wait $demo && CRM_CLOCK=$midday specs "$@"
     ;;
 esac
-if [ -f "$work/failed" ]; then echo "GATE $part: FAILED in ${SECONDS}s"; exit 1; fi
+if [ -f "$work/failed" ]; then echo "GATE $part: FAILED in ${SECONDS}s; the logs, and each page as it stood, are in $work"; exit 1; fi
 echo "GATE $part: passed in ${SECONDS}s"

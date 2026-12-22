@@ -18,7 +18,7 @@ export interface AgentKind {
   steps: Record<string, { glyph: Meaning; name: Said; link: string; query?: Record<string, string>; keyless?: boolean }>;
   lines: Record<string, (at: At) => string>;
   by: (source: string) => string | undefined;
-  jobs: { line: string; glyph: Meaning; title: Said; info: Said; what: Said; page: { link: string; glyph?: Meaning; name: Said } }[];
+  jobs: { line: string; glyph: Meaning; title: Said; info?: Said; what: Said; page?: { link: string; glyph?: Meaning; name: Said } }[];
 }
 export const own = () => partOf('agent', '*')!;
 

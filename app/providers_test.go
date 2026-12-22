@@ -451,7 +451,7 @@ func (f *fakeProvider) gmailSend(w http.ResponseWriter, r *http.Request) {
 	}
 	sent := &fakeMessage{ID: fmt.Sprintf("s%d", len(f.messages)+1), Thread: cmp.Or(m.ThreadID, fmt.Sprintf("t%d", len(f.messages)+1)), Date: time.Now(), Labels: []string{"SENT"}, Raw: raw,
 		Headers: map[string]string{"Message-ID": parsed.Header.Get("Message-ID"), "From": f.account, "To": parsed.Header.Get("To"), "Subject": parsed.Header.Get("Subject"),
-			"In-Reply-To": parsed.Header.Get("In-Reply-To"), "References": parsed.Header.Get("References")}}
+			"In-Reply-To": parsed.Header.Get("In-Reply-To"), "References": parsed.Header.Get("References"), "X-Loop": parsed.Header.Get("X-Loop"), "Auto-Submitted": parsed.Header.Get("Auto-Submitted")}}
 	text, _ := io.ReadAll(parsed.Body)
 	if parsed.Header.Get("Content-Transfer-Encoding") == "base64" {
 		text, _ = base64.StdEncoding.DecodeString(strings.ReplaceAll(string(text), "\r\n", ""))
@@ -655,7 +655,8 @@ func (f *fakeProvider) graphMessage(m *fakeMessage) map[string]any {
 	}
 	var headers []map[string]string
 	for _, k := range []string{"In-Reply-To", "References", "Content-Type"} {
-		if m.Headers[k] != "" {
+		// The copy in Sent Items has none: they are the ones a message arrived with.
+		if m.Headers[k] != "" && !slices.Contains(m.Labels, "SENT") {
 			headers = append(headers, map[string]string{"name": k, "value": m.Headers[k]})
 		}
 	}

@@ -202,6 +202,9 @@ func TestMailNeverFillsTheDisk(t *testing.T) {
 // The case form asks /help/suggest at each keystroke, and anyone may ask it or search as
 // often as the gateway lets them: neither works every article out again each time.
 func TestSearchingTheHelpCenterIsCheap(t *testing.T) {
+	if testing.Short() {
+		t.Skip("it is held to a clock")
+	}
 	c := start(t)
 	c.roster(ana)
 	body := "<p>" + strings.Repeat("Hold the reset key for five seconds and wait for the beep. <strong>Then</strong> <em>open</em> the door. ", 80) + "</p>"

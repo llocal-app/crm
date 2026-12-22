@@ -62,6 +62,9 @@ var (
 	cy  = &base.Viewer{ID: 3, Name: "Cy Marsh", Email: "cy@northwind.example", Roles: []string{"support", "sales"}, Teams: []int64{2}}
 )
 
+// A busy machine is no reason for a read to be stopped.
+func init() { base.ReadFor = time.Minute }
+
 // start is an engine on a copy of a new install's file.
 func start(t testing.TB) *Engine {
 	t.Helper()
@@ -235,8 +238,9 @@ func TestNumbersThatAreNoNumber(t *testing.T) {
 func TestAReadHasItsTime(t *testing.T) {
 	e := start(t)
 	must(e.Create(ctx, ben, "account", map[string]any{"name": "Acme"}))(t)
+	was := base.ReadFor
 	base.ReadFor = time.Nanosecond
-	t.Cleanup(func() { base.ReadFor = 2 * time.Second })
+	t.Cleanup(func() { base.ReadFor = was })
 	refused(t, second(e.List(ctx, ben, base.Query{Object: "account"})), 400, "Too many matches")
 	refused(t, second(e.Totals(ctx, ben, base.Query{Object: "account"}, nil, "")), 400, "Too many matches")
 	refused(t, second(e.Find(ctx, ben, "acme", "", false, 20)), 400, "Too many matches")

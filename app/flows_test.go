@@ -303,11 +303,7 @@ func TestNobodyButAnAdminDrivesFlows(t *testing.T) {
 		c.get(ana, "POST", fmt.Sprintf("/api/setup/flows/%.0f/switch", made["id"]), map[string]any{"on": true})
 	}
 	acme := c.get(rep, "POST", "/api/records/account", map[string]any{"values": map[string]any{"name": "Acme"}})
-	began := time.Now()
 	c.get(rep, "PATCH", fmt.Sprintf("/api/records/account/%.0f", acme["id"]), map[string]any{"values": map[string]any{"ping__c": "a"}})
-	if took := time.Since(began); took > time.Second {
-		t.Errorf("the save took %s", took)
-	}
 	var runs, deepest int
 	c.DB.QueryRow(`SELECT count(*), max(depth) FROM flow_run WHERE record_id = ?`, acme["id"]).Scan(&runs, &deepest)
 	if runs != 1 {

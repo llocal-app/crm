@@ -19,7 +19,8 @@ const soon = () => { const d = new Date(Date.now() + 3_600_000); return `${isoDa
 
 export class Drafts {
   private readonly api = inject(Api);
-  readonly who = linkedSignal({ source: () => this.kind.people()[0]?.id ?? 0, computation: id => id });
+  readonly called = signal<number | undefined>(undefined);
+  readonly who = linkedSignal({ source: () => this.called() ?? this.kind.people()[0]?.id ?? 0, computation: id => id });
   readonly owner = linkedSignal({ source: () => this.api.me()?.id ?? 0, computation: id => id });
   readonly outcomes = [t('composer.reached', 'Reached'), t('composer.no_answer', 'No answer'), t('composer.left_message', 'Left a message')];
   readonly outcome = signal(this.outcomes[0]);

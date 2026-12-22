@@ -5,7 +5,7 @@ import { hourSpan, span, zoneLabel } from '../../base/format';
 import { t } from '../../base/i18n';
 import { Add, Glyph, Tile } from '../../base/marks/marks';
 import { LinkMark } from '../../base/marks/marks-setup';
-import { Policy, Support } from '../support';
+import { Policy, Support, mailStands } from '../support';
 import { CrmSetup, banded, columns } from './api';
 
 @Component({
@@ -113,8 +113,12 @@ export class SalesTiles {
     <section class="card su-t wide-p">
       <h2><a routerLink="/setup/mail"><app-i m="mail" [s]="18" />{{ t('setup.page.mail', 'Support mail') }}</a></h2>
       <div class="su-p">
-        <app-link state="off" [long]="true" />
-        <p class="su-n"><span>{{ t('setup.mail_none', 'No mailbox connected yet') }}</span>@if (held(); as n) {<span>{{ t('setup.mail_held', '{n, plural, one {# message held for you to look at} other {# messages held for you to look at}}', { n }) }}</span>}</p>
+        @if (mail(); as m) {
+          <app-link [state]="m.link" [long]="true" />
+          <p class="su-n"><span>{{ m.head }}</span>@if (held(); as n) {<span>{{ t('setup.mail_held', '{n, plural, one {# message held for you to look at} other {# messages held for you to look at}}', { n }) }}</span>}</p>
+        } @else {
+          <span class="skel" style="width:60%"></span>
+        }
       </div>
     </section>
     }
@@ -128,6 +132,8 @@ export class SupportTiles {
   private readonly on = () => (this.api.object('case') ? true : undefined);
   protected readonly promises = resource({ params: this.on, loader: () => this.desk.promises().catch(() => []) });
   protected readonly schedules = resource({ params: this.on, loader: () => this.desk.hours().catch(() => []) });
+  private readonly boxes = resource({ params: this.on, loader: () => this.desk.mailboxes().catch(() => []) });
+  protected readonly mail = computed(() => this.boxes.value() && mailStands(this.boxes.value()!));
   private readonly holds = resource({ params: this.on, loader: () => this.desk.held().catch(() => []) });
   protected readonly held = computed(() => this.holds.value()?.length ?? 0);
   private readonly longest = computed(() => Math.max(1, ...(this.promises.value() ?? []).map(p => p.resolution_minutes ?? p.first_reply_minutes ?? 0)));

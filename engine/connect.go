@@ -92,6 +92,11 @@ func (e *Engine) SaveApp(ctx context.Context, v *base.Viewer, kind string, a App
 }
 
 func (w *work) boxJoined(b *base.Box) error {
+	if b.Passed {
+		if err := w.boxPassed(b); err != nil {
+			return err
+		}
+	}
 	_, domain, _ := strings.Cut(b.Address, "@")
 	if !slices.Contains(base.FreeMailDomains, domain) {
 		if err := w.Exec(`INSERT INTO company_domain (domain) VALUES (?) ON CONFLICT DO NOTHING`, domain); err != nil {
@@ -113,6 +118,18 @@ func (w *work) boxJoined(b *base.Box) error {
 		}
 	}
 	return nil
+}
+
+// boxPassed is an address that was someone else's, or another kind of mailbox: mail to it is no
+// longer mail to them, and no sequence sends from a support mailbox.
+func (w *work) boxPassed(b *base.Box) error {
+	if err := w.Exec(`UPDATE mailbox SET give_out = NULL, turn_id = NULL WHERE id = ?`, b.ID); err != nil {
+		return err
+	}
+	if err := w.Exec(`UPDATE endpoint SET user_id = NULL WHERE kind = 'email' AND address = ?`, b.Address); err != nil || b.Kind != "support" {
+		return err
+	}
+	return w.stopFrom(b.ID)
 }
 
 // deskTeam lets a mailbox's team hold the cases that go to it, and the customers who write.

@@ -208,6 +208,53 @@ func TestANoticeGoesByMailAndSaysSo(t *testing.T) {
 	}
 }
 
+// A letter names a record only to someone who may open it, as the bell does: not a deal followed
+// once and handed to someone else since.
+func TestNoLetterNamesARecordItsReaderCantOpen(t *testing.T) {
+	c := start(t)
+	c.roster(ana, rep)
+	c.DB.Exec(`INSERT INTO user_setting (user_id, notify) SELECT id, '{"followed": "mail"}' FROM _user WHERE llocal_id = ?`, rep.ID)
+	deal := c.get(rep, "POST", "/api/records/opportunity", map[string]any{"values": map[string]any{"name": "Privatemark", "close_date": "2027-01-31", "stage_id": "Prospecting"}})
+	at := fmt.Sprintf("/api/records/opportunity/%.0f", deal["id"])
+	c.get(rep, "POST", at+"/follow", nil)
+	letters := func(stage string) int {
+		c.get(ana, "PATCH", at, map[string]any{"values": map[string]any{"stage_id": stage}})
+		return c.count(`SELECT count(*) FROM outbox WHERE to_addresses LIKE '%' || ? || '%' AND subject LIKE '%Privatemark%'`, rep.Email)
+	}
+	if n := letters("Qualification"); n != 1 {
+		t.Fatalf("%d letters to someone who may read the deal: the test proves nothing", n)
+	}
+	c.get(ana, "PATCH", at, map[string]any{"values": map[string]any{"owner_id": c.count(`SELECT id FROM _user WHERE llocal_id = ?`, ana.ID)}})
+	if status, _, _ := c.ask(rep, "GET", at, nil); status != 404 {
+		t.Fatalf("the deal is still the rep's to read: %d", status)
+	}
+	if n := letters("Needs Analysis"); n != 1 {
+		t.Errorf("a letter named a deal its reader can't open")
+	}
+	c.mailbox("support@northwind.example", "Sales")
+	c.work()
+	if sent := c.e.StandIn.Sent("support@northwind.example"); len(sent) != 0 {
+		t.Errorf("a letter that waited went after the deal left its reader's sight: %q", sent[0].Subject)
+	}
+}
+
+// Nor does one that waited go to someone who has left since.
+func TestNoLetterGoesToSomeoneWhoLeft(t *testing.T) {
+	c := start(t)
+	c.roster(ana, ben)
+	c.DB.Exec(`INSERT INTO user_setting (user_id, notify) SELECT id, '{"assigned": "mail"}' FROM _user WHERE llocal_id = ?`, ben.ID)
+	c.get(ana, "POST", "/api/records/account", map[string]any{"values": map[string]any{"name": "Privatemark", "owner_id": c.count(`SELECT id FROM _user WHERE llocal_id = ?`, ben.ID)}})
+	if n := c.count(`SELECT count(*) FROM outbox WHERE state = 'waiting' AND subject LIKE '%Privatemark%'`); n != 1 {
+		t.Fatalf("%d letters wait: the test proves nothing", n)
+	}
+	c.roster(ana)
+	c.mailbox("support@northwind.example", "Sales")
+	c.work()
+	if sent := c.e.StandIn.Sent("support@northwind.example"); len(sent) != 0 {
+		t.Errorf("sent to someone who left: %q", sent[0].Subject)
+	}
+}
+
 func slicesContains(list []string, s string) bool {
 	for _, x := range list {
 		if x == s {

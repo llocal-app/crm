@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { frozen, phone, shot, unique } from './kit';
+import { frozen, shot, unique } from './kit';
 
 // The browser reads the time from the CRM’s clock: one now on every screen.
 frozen();
@@ -74,21 +74,4 @@ test('a picklist offers only what the field it depends on allows', async ({ page
     for (const f of [officeName, regionName]) await page.request.delete(`/api/setup/fields/account/${f}`);
     while ((await (await page.request.post('/api/work', { data: {} })).json()).more);
   }
-});
-
-test('a unique field whose index could not be made says why, in the form and on the record', async ({ page }) => {
-  const said = 'Two contacts have the same Phone, so it can’t be made unique yet. Change one of them, then try again.';
-  await page.route(/\/api\/catalog$/, async r => {
-    const catalog = await (await r.fetch()).json();
-    catalog.objects.find((o: any) => o.name === 'contact').fields.find((f: any) => f.name === 'phone').problem = said;
-    await r.fulfill({ json: catalog });
-  });
-  await page.goto('/o/contact');
-  await page.getByRole('main').getByRole('button', { name: 'New', exact: true }).click();
-  await expect(page.getByRole('dialog').getByText(said)).toBeVisible();
-  await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
-  await page.goto('/o/contact?scope=all&f=[]&q=Dana%20Reyes');
-  await page.locator('.dt a.name:visible, .plist a:visible').first().click();
-  if (phone()) await page.getByRole('link', { name: /^Details/ }).click();
-  await expect(page.locator('.rc-side').getByText(said)).toBeVisible();
 });

@@ -1,10 +1,12 @@
 import { computed, effect, inject, signal, untracked } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { Rec } from '../../base/api';
 import { called, dayTime, moment, span, when } from '../../base/format';
 import { t } from '../../base/i18n';
 import type { Meaning } from '../../base/marks/marks';
 import type { RecordView } from '../../base/record/kind';
+import { Dial } from '../../base/shell/dial';
 import { Filter, Item, Reading, TalkKind, Writing, keyOf, who } from '../../base/talk/kind';
 import { Mail, MailApi, Who } from '../../mail-api';
 import { SalesApi } from '../../sales-api';
@@ -41,6 +43,13 @@ export class SalesTalk extends TalkKind {
         this.mail.retaken.set(undefined);
       });
     });
+    inject(Dial).called.pipe(takeUntilDestroyed()).subscribe(number => {
+      if (page.writing() || !page.may()) return;
+      const whose = kind.reached().find(p => p && [p['phone'], p['mobile']].includes(number))?.['id'];
+      this.drafts.called.set(kind.people().some(p => p.id === whose) ? whose : 0);
+      page.writing.set('call');
+    });
+    effect(() => { if (!page.writing()) this.drafts.called.set(undefined); });
   }
 
   override filters(): Filter[] {

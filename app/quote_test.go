@@ -122,6 +122,9 @@ func TestEveryQuoteCarriesTheCompanysTax(t *testing.T) {
 	settings := c.get(ana, "GET", "/api/setup/company", nil)
 	settings["tax_rate"] = 8.81
 	c.get(ana, "PUT", "/api/setup/company", settings)
+	if rate := c.get(ben, "GET", "/api/catalog", nil)["company"].(map[string]any)["tax_rate"]; rate != 8.81 {
+		t.Errorf("a quote's lines are shown a tax of %v%%, not 8.81%%", rate)
+	}
 	if status, _, field := c.ask(ana, "PUT", "/api/setup/company", map[string]any{"name": "N", "currency": "USD", "time_zone": "UTC", "tax_rate": 8.815}); status != 400 || field != "tax_rate" {
 		t.Errorf("a rate past two places: %d %s", status, field)
 	}
