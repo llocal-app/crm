@@ -243,12 +243,14 @@ func (s *Select) follow(n *node, f *Field) *node {
 	if m := s.nodes[key]; m != nil {
 		return m
 	}
+	// Reading the column may join a record too, which takes the next name.
+	at := s.column(n, f)
 	a := fmt.Sprintf("j%d", len(s.nodes)+1)
 	m := &node{o: f.Target, rec: a, tbl: a + "t", path: n.path + f.Name + "."}
-	on := fmt.Sprintf("LEFT JOIN record %s ON %[1]s.id = %s AND %[1]s.deleted_at IS NULL", a, s.column(n, f))
+	on := fmt.Sprintf("LEFT JOIN record %s ON %[1]s.id = %s AND %[1]s.deleted_at IS NULL", a, at)
 	if f.Target.Kind == "kit" {
 		m.tbl, m.joined = a, true
-		on = fmt.Sprintf("LEFT JOIN %s %s ON %[2]s.id = %s", Ident(f.Target.Table), a, s.column(n, f))
+		on = fmt.Sprintf("LEFT JOIN %s %s ON %[2]s.id = %s", Ident(f.Target.Table), a, at)
 	} else if t := s.Test(f.Target, a, false); t != "" {
 		on += " AND " + t
 	}
