@@ -111,8 +111,25 @@ func sweep(t *testing.T, e *Engine, v *base.Viewer) (map[int64]bool, string) {
 			for _, g := range board.Groups {
 				take(o.Name+" board", g.Records)
 			}
-			all = append(all, board)
+			var held []any
+			for _, g := range board.Groups {
+				held = append(held, g.Value)
+			}
+			columns := must(e.Columns(ctx, v, base.Query{Object: o.Name, Fields: fields}, numbers, group, []base.Column{{Values: held}}, 10))(t)
+			take(o.Name+" board of columns", columns.Groups[0].Records)
+			if n := columns.Groups[0].Count; int(n) != listed || len(columns.Rest) != 0 {
+				t.Errorf("%s: a column of every %s counts %d, and %d are listed", v.Name, group, n, listed)
+			}
+			all = append(all, board, columns)
 		}
+		spans, turns := must(e.Spans(ctx, v, base.Query{Object: o.Name}, own...))(t), must(e.Turns(ctx, v, base.Query{Object: o.Name}, own...))(t)
+		for _, s := range spans {
+			seen[s.Record] = true
+		}
+		for _, turn := range turns {
+			seen[turn.Record] = true
+		}
+		all = append(all, spans, turns)
 		// As a report: grouped with its figures, by each record it points at, with each object
 		// beside it, by its stays in each stage, and the rows behind each.
 		report := base.Report{Object: o.Name, Columns: own[:min(len(own), 40)]}
@@ -196,6 +213,8 @@ func sweep(t *testing.T, e *Engine, v *base.Viewer) (map[int64]bool, string) {
 func TestTheHookIsNeverBypassed(t *testing.T) {
 	e := start(t)
 	e.Access = everyone{}
+	e.Trait("opportunity", base.Trait{History: true, Spans: []string{"name", "amount", "stage_id"}})
+	must(e.MakeField(ctx, ana, base.FieldSpec{Object: "opportunity", Label: "Place", Type: "rank"}))(t)
 	must(e.MakeObject(ctx, ana, base.ObjectSpec{Label: "Plan"}))(t)
 	must(e.MakeField(ctx, ana, base.FieldSpec{Object: "plan__c", Label: "Deal", Type: "lookup", Lookup: "opportunity"}))(t)
 	must(e.MakeField(ctx, ana, base.FieldSpec{Object: "account", Label: "Deals", Type: "rollup", Rollup: &base.Rollup{Fn: "count", Object: "opportunity", Lookup: "account_id"}}))(t)
@@ -334,6 +353,11 @@ func TestTheHookIsNeverBypassed(t *testing.T) {
 		"a hidden field through a path": second(e.List(ctx, ben, base.Query{Object: "plan__c", Fields: []string{"deal__c.amount"}})),
 		"a hidden field as a sum":       second(e.Totals(ctx, ben, base.Query{Object: "opportunity"}, []string{"amount"}, "")),
 		"a hidden field as a group":     second(e.Totals(ctx, ben, base.Query{Object: "opportunity"}, nil, "amount")),
+		"a hidden field's past, asked":  second(e.List(ctx, ben, base.Query{Object: "opportunity", Filters: []base.Filter{{Field: "amount", Op: "was", Value: 7777777}}})),
+		"a hidden field's spans":        second(e.Spans(ctx, ben, base.Query{Object: "opportunity"}, "amount")),
+		"a hidden field's changes":      second(e.Turns(ctx, ben, base.Query{Object: "opportunity"}, "amount")),
+		"a hidden deal moved":           e.Rank(ctx, ben, "opportunity", []int64{deal}, base.Beside{After: mine}),
+		"a move beside a hidden deal":   e.Rank(ctx, ben, "opportunity", []int64{mine}, base.Beside{After: deal}),
 		"a hidden field set":            e.Update(ctx, ben, "opportunity", mine, map[string]any{"amount": 5}, nil),
 		"a read-only field set":         e.Update(ctx, ben, "opportunity", mine, map[string]any{"next_step": "Mine"}, nil),
 		"a lookup to a hidden record":   e.Update(ctx, ben, "opportunity", mine, map[string]any{"account_id": holdings}, nil),
@@ -454,12 +478,12 @@ func TestAUniqueValueInTheBinIsNamedOnlyToItsReaders(t *testing.T) {
 // later, on Engine or on anything else the package exports, fails here until it is put in a
 // list, and so in the sweep or the refusals.
 func TestEveryWayInIsSwept(t *testing.T) {
-	swept := []string{"For", "List", "Get", "Sees", "Totals", "Board", "Report", "ReportRows", "Related", "Find", "Binned", "BinnedActivities", "History", "Path", "Owing", "Earned", "Readers",
+	swept := []string{"For", "List", "Get", "Sees", "Totals", "Board", "Columns", "Spans", "Turns", "Report", "ReportRows", "Related", "Find", "Binned", "BinnedActivities", "History", "Path", "Owing", "Earned", "Readers",
 		"Timeline", "TimelineOf", "Tasks", "Calendar", "Attendees", "Bell", "Unread", "Followers", "Files", "File", "Tags", "Approvals", "Pending",
 		"CaseConversation", "Clocks", "ClocksAt", "CaseViews", "CaseQueue", "NextCase", "Macros", "ApplyMacro", "ArticleVersions", "SearchArticles", "InsertArticle", "Suspended", "CustomerLinks", "Ratings",
 		"ConnectionsOf", "ContactOffers", "Draft", "EmailTemplates", "Sequences", "SequencePeople", "Enrolments", "FreeTimes", "BookingPages", "BookingOf",
 		"SameAs", "SameCheck", "SameQueue", "SamePair", "SamePlan", "SameMerges", "SameFigures", "QuoteLife", "Gaps", "CaseRouting", "CaseTeams", "EnrichRuns", "EnrichRun", "FilledOn", "PageOf", "ItemPage", "WorkQueue", "Prospecting", "Playbook", "MyRules", "Unfiled"}
-	refused := []string{"Create", "Update", "Delete", "Restore", "Merge", "Bulk", "Viewed", "Recast", "Repoint", "MakeObject", "MakeField", "ChangeField", "RemoveField",
+	refused := []string{"Create", "Update", "Delete", "Restore", "Merge", "Bulk", "Rank", "Viewed", "Recast", "Repoint", "MakeObject", "MakeField", "ChangeField", "RemoveField",
 		"RestoreField", "ChangeObject", "RemoveObject", "RestoreObject", "SaveView", "DeleteView", "SaveRule", "RemoveRule",
 		"LogActivity", "WriteNote", "ChangeActivity", "DeleteActivity", "RestoreActivity", "CompleteTask", "Undo", "Invite", "Read", "AddFile", "RemoveFile", "Tag", "Untag", "Decide",
 		"Submit", "MergeCase", "SplitCase", "UndoSplit", "SaveMacro", "RemoveMacro", "Publish", "Unpublish", "Release", "Discard", "CameFromTheWeb", "Resend",

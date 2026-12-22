@@ -14,7 +14,9 @@ type Column struct {
 
 func (c Column) of(field string) Filter {
 	held := Filter{Field: field, Op: "in", Value: slices.DeleteFunc(slices.Clone(c.Values), func(v any) bool { return v == nil })}
-	if !slices.Contains(c.Values, nil) {
+	if len(c.Values) == 0 {
+		return Filter{Op: "or", Value: []Filter{}}
+	} else if !slices.Contains(c.Values, nil) {
 		return held
 	}
 	blank := Filter{Field: field, Op: "blank"}

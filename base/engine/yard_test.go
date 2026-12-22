@@ -412,7 +412,7 @@ func TestTheOrderAndTheBoard(t *testing.T) {
 	if got := order(Query{}); got != "Refit Mast Hull Rig Sand" || grown <= longRank || longest() > 8 {
 		t.Errorf("evened out: %s, from %d letters to %d", got, grown, longest())
 	}
-	columns := []Column{{Name: "Under way", Values: []any{"Doing", nil}}, {Name: "Done", Values: []any{"Ashore"}}}
+	columns := []Column{{Name: "Under way", Values: []any{"Doing", nil}}, {Name: "Done", Values: []any{"Ashore"}}, {Name: "New"}}
 	board, err := y.Columns(y.ctx, ada, Query{Object: "job__c", Fields: []string{"name"}}, []string{"cost__c"}, "state__c", columns, 1)
 	if err != nil {
 		t.Fatal(err)
@@ -426,7 +426,7 @@ func TestTheOrderAndTheBoard(t *testing.T) {
 		said += "; "
 	}
 	next := order(Query{Filters: []Filter{columns[0].of("state__c")}, After: board.Groups[0].Next, Limit: 1})
-	if said != "Under way 2 1400 Refit; Done 2 500 Mast; Waiting 1 100; " || next != "Hull" {
+	if said != "Under way 2 1400 Refit; Done 2 500 Mast; New 0 <nil>; Waiting 1 100; " || next != "Hull" {
 		t.Errorf("the board is %sthen %s", said, next)
 	}
 }

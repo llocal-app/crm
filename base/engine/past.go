@@ -316,7 +316,7 @@ type Turn struct {
 	By     any    `json:"changed_by"`
 }
 
-func (e *Engine) HeldSQL(c *Catalog, v *Viewer, q Query, fields []string, columns string) (string, []any, error) {
+func (e *Engine) heldSQL(c *Catalog, v *Viewer, q Query, fields []string, columns string) (string, []any, error) {
 	s, err := e.Prepare(c, v, &q)
 	if err != nil {
 		return "", nil, err
@@ -334,27 +334,27 @@ func (e *Engine) HeldSQL(c *Catalog, v *Viewer, q Query, fields []string, column
 }
 
 const (
-	SpanColumns = "value, until_at, from_at, from_by FROM field_span"
-	TurnColumns = "old_value, new_value, changed_at, changed_by FROM field_history"
+	spanColumns = "value, until_at, from_at, from_by FROM field_span"
+	turnColumns = "old_value, new_value, changed_at, changed_by FROM field_history"
 )
 
 func (e *Engine) Spans(ctx context.Context, v *Viewer, q Query, fields ...string) ([]Held, error) {
 	out := []Held{}
-	return out, e.pastOf(ctx, v, q, fields, SpanColumns, func(record int64, f *Field, value, until any, from string, by any) {
+	return out, e.pastOf(ctx, v, q, fields, spanColumns, func(record int64, f *Field, value, until any, from string, by any) {
 		out = append(out, Held{record, f.Name, f.part(Str(value)), from, Str(until), by})
 	})
 }
 
 func (e *Engine) Turns(ctx context.Context, v *Viewer, q Query, fields ...string) ([]Turn, error) {
 	out := []Turn{}
-	return out, e.pastOf(ctx, v, q, fields, TurnColumns, func(record int64, f *Field, was, now any, at string, by any) {
+	return out, e.pastOf(ctx, v, q, fields, turnColumns, func(record int64, f *Field, was, now any, at string, by any) {
 		out = append(out, Turn{record, f.Name, f.whole(was), f.whole(now), at, by})
 	})
 }
 
 func (e *Engine) pastOf(ctx context.Context, v *Viewer, q Query, fields []string, columns string, each func(int64, *Field, any, any, string, any)) (err error) {
 	c := e.Catalog()
-	query, args, err := e.HeldSQL(c, v, q, fields, columns)
+	query, args, err := e.heldSQL(c, v, q, fields, columns)
 	if err != nil {
 		return err
 	}
