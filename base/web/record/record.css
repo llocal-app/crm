@@ -556,6 +556,8 @@ span.tl-out{color:var(--ink-soft)}
 .tl-only+.rt-host{margin-top:4px}
 .tl-edited{flex:none;margin-inline-start:auto;color:var(--ink-mute);font-size:var(--m)}
 .tl-t .tl-edited+.tl-when{margin-inline-start:0}
+.tl-by{flex:none;margin-inline-start:auto;color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium)}
+.tl-t .tl-by+time{margin-inline-start:0}
 .tl-when{display:inline-flex;flex:none;margin-inline-start:auto}
 @media (hover:hover){.tl-when:hover time{color:var(--accent-ink)}.tl-react{opacity:0}.tl-i:hover .tl-react,.tl-react:focus-visible,.tl-react[aria-expanded=true]{opacity:1}}
 .tl-i.linked .tl-b{box-shadow:inset 0 0 0 1.5px var(--accent-ink)}

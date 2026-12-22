@@ -342,6 +342,7 @@ func (w *Work) merge(o *Object, keep, lose int64, values map[string]any, plan bo
 		}
 	}
 	w.touch(o, gone)
+	w.merging = true
 	if err := w.Update(o.Name, keep, final, nil); err != nil {
 		return 0, err
 	}

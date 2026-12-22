@@ -10,10 +10,15 @@ import (
 // pointed are the records that values of the past point at.
 type pointed struct {
 	asked map[*Object][]int64
-	named map[int64]string
+	named map[pointedAt]string
 }
 
-func newPointed() *pointed { return &pointed{map[*Object][]int64{}, map[int64]string{}} }
+type pointedAt struct {
+	object *Object
+	id     int64
+}
+
+func newPointed() *pointed { return &pointed{map[*Object][]int64{}, map[pointedAt]string{}} }
 
 func (p *pointed) ask(f *Field, values ...any) {
 	to := cmp.Or(f.Target, f.Of)
@@ -29,7 +34,7 @@ func (p *pointed) ask(f *Field, values ...any) {
 func (p *pointed) called(f *Field, v any) any {
 	names := []any{}
 	for _, id := range several(v) {
-		if name := p.named[id]; name != "" {
+		if name := p.named[pointedAt{cmp.Or(f.Target, f.Of), id}]; name != "" {
 			names = append(names, name)
 		} else {
 			names = append(names, nil)
@@ -59,7 +64,7 @@ func (p *pointed) find(ctx context.Context, e *Engine, v *Viewer) error {
 			var id int64
 			var name string
 			err := rows.Scan(&id, &name)
-			p.named[id] = name
+			p.named[pointedAt{o, id}] = name
 			return err
 		}); err != nil {
 			return err

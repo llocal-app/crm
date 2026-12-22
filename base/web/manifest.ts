@@ -5,7 +5,7 @@ import type { Meaning } from './marks/marks-shell';
 
 export type Said = () => string;
 
-export interface Page { label: Said; link: string[]; glyph?: Meaning; query?: Params; when?: (api: Api) => boolean }
+export interface Page { label: Said; link: string[]; glyph?: Meaning; query?: Params; covers?: string[]; when?: (api: Api) => boolean }
 
 export interface Facts {
   glyph?: Meaning;

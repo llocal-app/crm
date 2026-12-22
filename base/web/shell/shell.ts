@@ -5,10 +5,10 @@ import { t } from '../i18n';
 import { Page, app } from '../manifest';
 import type { Meaning } from '../marks/marks-shell';
 
-export interface Tab { label: string; link: string[]; object?: string; exact?: boolean; app?: string; glyph?: Meaning }
+export interface Tab { label: string; link: string[]; object?: string; exact?: boolean; covers?: string[]; app?: string; glyph?: Meaning }
 
 const tabOf = (o: Obj): Tab => { const f = app.objects[o.name]; return { label: f?.label?.() ?? o.plural_label, link: f?.page ?? ['/o', o.name], object: o.name }; };
-const pageOf = (p: Page): Tab => ({ label: p.label(), link: p.link, glyph: p.glyph });
+const pageOf = (p: Page): Tab => ({ label: p.label(), link: p.link, glyph: p.glyph, covers: p.covers });
 
 const setupLabels: Record<string, () => string> = {
   objects: () => t('setup.page.objects', 'Object Manager'), flows: () => t('setup.page.flows', 'Flows'), pipelines: () => t('setup.page.pipelines', 'Pipelines'),

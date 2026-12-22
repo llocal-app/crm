@@ -47,6 +47,7 @@ type Work struct {
 	touched []*Change
 	held    []string
 	self    []int64
+	merging bool
 	Filling int64
 	Heard   []int64
 }
@@ -959,7 +960,7 @@ func (w *Work) workedOn(o *Object, id int64, values map[string]any) error {
 	if o.Kind == "detail" && o.parent != nil {
 		o, id = o.parent.Target, Num(values[o.parent.Name])
 	}
-	if o.Kind != "record" || id == 0 || w.Me() == nil || w.V.Through == "import" {
+	if o.Kind != "record" || id == 0 || w.Me() == nil || w.merging || w.V.Through == "import" {
 		return nil
 	}
 	return w.Exec(`INSERT INTO recent_view (record_id, user_id, viewed_at, worked_at) VALUES (?1, ?2, ?3, ?3) ON CONFLICT (record_id, user_id) DO UPDATE SET worked_at = excluded.worked_at`, id, w.Me(), w.Now)

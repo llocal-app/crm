@@ -388,7 +388,7 @@ func TestWhatThePastSays(t *testing.T) {
 func TestThePastNamesWhatItsReaderMaySee(t *testing.T) {
 	y := newYard(t)
 	rig := y.ids["Rig"]
-	for _, set := range []map[string]any{{"boat": y.ids["Tern"]}, {"lead": 3}, {"beside": []int64{y.ids["Gull"], y.ids["Tern"]}}, {"under": y.ids["Hull"]}} {
+	for _, set := range []map[string]any{{"boat": y.ids["Tern"]}, {"lead": 2}, {"beside": []int64{y.ids["Gull"], y.ids["Tern"]}}, {"under": y.ids["Hull"]}} {
 		if err := y.Update(y.ctx, y.readers[0], "chore", rig, set, nil); err != nil {
 			t.Fatal(err)
 		}
@@ -397,9 +397,9 @@ func TestThePastNamesWhatItsReaderMaySee(t *testing.T) {
 		t.Fatal(err)
 	}
 	for who, want := range []string{
-		`lead: null to "Cal", beside: [] to ["Tern","Gull"], under: null to "Hull", boat: "Gull" to "Tern"`,
-		`lead: null to "Cal", beside: [] to ["Tern",null], under: null to "Hull", boat: null to "Tern"`,
-		`lead: null to "Cal", beside: [] to [null,null], under: null to "Hull", boat: null to null`,
+		`lead: null to "Bo", beside: [] to ["Tern","Gull"], under: null to "Hull", boat: "Gull" to "Tern"`,
+		`lead: null to "Bo", beside: [] to ["Tern",null], under: null to "Hull", boat: null to "Tern"`,
+		`lead: null to "Bo", beside: [] to [null,null], under: null to "Hull", boat: null to null`,
 	} {
 		past, err := y.History(y.ctx, y.readers[who], "chore", rig)
 		if err != nil {

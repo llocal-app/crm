@@ -95,16 +95,17 @@ import { Reactions } from './reactions';
                 }
               </span>
               @if (i.edited) {<span class="tl-edited">{{ t('timeline.edited', 'edited') }}</span>}
+              @if (i.face && i.by) {<span class="tl-by">{{ i.by }}</span>}
               @if (i.reactions) {<a class="tl-when" [routerLink]="[]" [queryParams]="{ comment: i.id }" queryParamsHandling="merge" [title]="t('timeline.link_to', 'Link to this')"><time>{{ i.time }}</time></a>} @else {<time>{{ i.time }}</time>}
               @if (i.reactions && editing() !== i.key) {<button type="button" class="tl-more tl-react" #rb aria-haspopup="dialog" [attr.aria-label]="t('timeline.react', 'React')" [title]="t('timeline.react', 'React')" (click)="acting.set(i); reactPop.toggle(rb)"><app-i m="emoji" [s]="16" /></button>}
               @if (i.own && editing() !== i.key) {<button type="button" class="tl-more" #im aria-haspopup="menu" [attr.aria-label]="t('timeline.edit_or_delete', 'Edit or delete')" (click)="acting.set(i); itemMenu.toggle(im)"><app-i m="more" [s]="16" /></button>}
               @else if (i.more; as part) {<ng-container *ngComponentOutlet="part; inputs: { item: i, kind: kind() }" />}
             </div>
-            @if (i.by || (i.via && !i.again) || i.undo || i.beside || i.sort || i.files?.length) {
+            @if ((i.by && !i.face) || (i.via && !i.again) || i.undo || i.beside || i.sort || i.files?.length) {
               <div class="tl-m">
                 @if (i.sort) {<span class="tl-k">{{ i.sort }}</span>}
                 @if (!i.again && i.via; as v) {<a class="via" [routerLink]="['/o', v.object, v.id]"><app-tile [object]="v.object" size="xs" />{{ v.name }}</a>}
-                @if (i.by) {<span>{{ i.by }}</span>}
+                @if (i.by && !i.face) {<span>{{ i.by }}</span>}
                 @for (f of i.files; track $index) {@if (f.url) {<a class="tl-out" [href]="f.url" target="_blank" rel="noopener noreferrer"><app-file [name]="f.name" />{{ f.name }}<app-i m="out" [s]="12" /></a>} @else {<span class="tl-out"><app-file [name]="f.name" />{{ f.name }}</span>}}
                 @if (i.beside; as part) {<ng-container *ngComponentOutlet="part; inputs: { item: i, kind: kind(), past: true }" />}
                 @if (i.undo && may()) {<button type="button" class="undo" (click)="undo(i)"><app-i m="undo" [s]="14" />{{ t('common.undo', 'Undo') }}</button>}
