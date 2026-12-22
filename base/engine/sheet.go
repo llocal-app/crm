@@ -6,11 +6,13 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/llocal-app/crm/base/bundle"
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 // Sheet is how an app reads a spreadsheet whose rows are one of its objects. A row is written out as the records it
@@ -81,8 +83,12 @@ type Row struct {
 	order  []string
 	fills  map[string]string
 	made   []spread
+	unread []string
 	people map[string]bundle.User
 }
+
+// Unread says of a cell that it couldn't be read, so what it fills stays empty.
+func (r *Row) Unread(why i18n.Msg) { r.unread = append(r.unread, why.String()) }
 
 type spread struct {
 	object string
@@ -243,11 +249,15 @@ func (l *loader) told(ctx context.Context, tx *sql.Tx, om *ObjectMap, r *Row) er
 		return err
 	}
 	for _, s := range r.made {
+		if s.object == om.To && len(r.unread) > 0 {
+			s.line.Fields[unreadCells] = r.unread
+		}
 		so := l.derived(om, s.object)
-		for name := range s.line.Fields {
+		for _, name := range slices.Sorted(maps.Keys(s.line.Fields)) {
 			l.carries(so, om, s.object, name)
 		}
-		for name, to := range s.line.Refs {
+		for _, name := range slices.Sorted(maps.Keys(s.line.Refs)) {
+			to := s.line.Refs[name]
 			l.carries(so, om, s.object, name)
 			if object, id, ok := strings.Cut(to, ":"); ok && name == "on" {
 				s.line.Refs[name] = om.Source + spreadAt + object + ":" + id

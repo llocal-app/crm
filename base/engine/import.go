@@ -45,6 +45,7 @@ CREATE TABLE import_row (
   empty_lookups  INTEGER NOT NULL DEFAULT 0,
   changed        TEXT NOT NULL DEFAULT '',
   wants          TEXT NOT NULL DEFAULT '',
+  lacks          TEXT NOT NULL DEFAULT '[]',
   turn           INTEGER NOT NULL DEFAULT 0,
   seat           INTEGER,
   UNIQUE (source_object, source_id)
@@ -815,7 +816,7 @@ func (e *Engine) how(r *ImportRun) bundle.How {
 	if e.sheet == nil {
 		return bundle.UsualHow
 	}
-	return bundle.How{Folds: true, Zone: e.Catalog().zone, DayFirst: r.Summary.DayFirst, IDs: e.sheet.IDs, Picks: true}
+	return bundle.How{Folds: true, Zone: e.Catalog().zone, DayFirst: r.Summary.DayFirst, IDs: e.sheet.IDs, Picks: true, Mostly: true}
 }
 
 func (l *loader) how() bundle.How { return l.e.how(l.r) }
