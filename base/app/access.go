@@ -2,12 +2,12 @@ package app
 
 import (
 	"cmp"
+	"encoding/csv"
 	"encoding/json"
 	"net/http"
 	"net/url"
 	"os"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/llocal-app/crm/base/engine"
@@ -21,7 +21,9 @@ func (a *App) accessRoutes(on shared) {
 	on.Patch("/api/setup/access/fields/{object}/{field}", a.As(a.setFieldAccess))
 	on.Patch("/api/setup/access/teams/{id}", a.As(a.setTeamObjects))
 	on.Post("/api/setup/people/{id}/hand-on", a.As(a.handOn))
-	on.Get("/api/setup/audit", a.As(a.audit))
+	on.Get("/api/setup/audit", a.As(func(v *engine.Viewer, r *http.Request) (any, error) { return a.E.Audit(r.Context(), v, auditAsked(r)) }))
+	on.Get("/api/setup/audit/parts", a.As(func(v *engine.Viewer, r *http.Request) (any, error) { return a.E.AuditParts(r.Context(), v) }))
+	on.Get("/api/setup/audit.csv", a.Stream(a.auditSheet))
 	on.Tool("GET /api/setup/access", kit.Tool{Name: "read_access", Title: "Read who may do what",
 		Description: "For an Admin: {app}'s roles, who holds each and who is in each team (given at llocal, where people are added and given roles), what each role " +
 			"may do with each object (create, read, edit, delete, view_all, modify_all), each object's default_access (edit: everyone changes every record; read: " +
@@ -46,7 +48,8 @@ func (a *App) accessRoutes(on shared) {
 		Input: Args("id integer: the person whose records they are, from read_access", "to integer: who takes them")})
 	on.Tool("GET /api/setup/audit", kit.Tool{Name: "read_setup_audit", Title: "Read who changed Setup",
 		Description: "For an Admin: who changed what in Setup and when, newest first, and through which AI connection if one: objects, fields, rules, access, people's records handed on.",
-		Input:       Args("before? integer: the id of a line, for the lines before it", "limit? integer: how many, 100 at most")})
+		Input: Args("before? integer: the id of a line, for the lines before it", "limit? integer: how many, 100 at most", "by? integer: only what this person changed", "area? string: only one part, as a line's area has it",
+			"from? string: from this day, like 2026-12-05", "to? string: to this day")})
 }
 
 func peopleAt() string {
@@ -181,8 +184,27 @@ func (a *App) handOn(v *engine.Viewer, r *http.Request) (any, error) {
 	return nil, a.E.HandOn(r.Context(), v, ID(r), in.To)
 }
 
-func (a *App) audit(v *engine.Viewer, r *http.Request) (any, error) {
-	before, _ := strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
-	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-	return a.E.Audit(r.Context(), v, before, limit)
+func auditAsked(r *http.Request) engine.AuditAsked {
+	q := r.URL.Query()
+	return engine.AuditAsked{Before: Query(r, "before"), By: Query(r, "by"), Area: q.Get("area"), From: q.Get("from"), To: q.Get("to"), Limit: int(Query(r, "limit"))}
+}
+
+func (a *App) auditSheet(v *engine.Viewer, w http.ResponseWriter, r *http.Request) error {
+	var out *csv.Writer
+	begin := func() {
+		if out == nil {
+			out = sheet(w, "audit")
+			out.Write([]string{"When", "Who", "Through", "Part", "What", "Of", "Detail"})
+		}
+	}
+	err := a.E.AuditEach(r.Context(), v, auditAsked(r), func(l engine.AuditLine) error {
+		begin()
+		return out.Write([]string{l.At, cellText(engine.Str(l.ByName)), cellText(engine.Str(l.Through)), l.Area, l.Operation, cellText(l.Target), cellText(string(l.Detail))})
+	})
+	if err != nil {
+		return err
+	}
+	begin()
+	out.Flush()
+	return out.Error()
 }

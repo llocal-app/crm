@@ -17,7 +17,7 @@ const next = (month: string, by: number) => { const d = new Date(+month.slice(0,
         <div class="days-g">
           @for (l of letters(); track $index) {<span class="wk" aria-hidden="true">{{ l }}</span>}
           @for (d of m.days; track d.day) {
-            @if (d.row; as r) {<button type="button" [style.grid-column]="$first ? m.from : null" [class.now]="d.day === now" [class.deep]="d.heat > .55" [style.--heat]="d.heat" [attr.aria-label]="full(d.day) + ': ' + fig(r)" (click)="pick([{ value: r.value }], full(d.day), r)"><small>{{ $index + 1 }}</small><b>{{ fig(r) }}</b></button>}
+            @if (d.row; as r) {<button type="button" [style.grid-column]="$first ? m.from : null" [class.now]="d.day === now" [class.deep]="d.heat > .95" [style.--heat]="d.heat" [attr.aria-label]="full(d.day) + ': ' + fig(r)" (click)="pick([{ value: r.value }], full(d.day), r)"><small>{{ $index + 1 }}</small><b>{{ fig(r) }}</b></button>}
             @else {<span [style.grid-column]="$first ? m.from : null" [class.now]="d.day === now"><small>{{ $index + 1 }}</small></span>}
           }
         </div>

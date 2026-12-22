@@ -2,6 +2,7 @@ package engine
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -27,6 +28,16 @@ import (
 )
 
 const FileMost = 25 << 20
+
+// LargestFile lets a company keep smaller files than the most there is, in bytes.
+func (e *Engine) LargestFile(most func() int64) { e.largest = most }
+
+func (e *Engine) mostFile() int64 {
+	if e.largest == nil {
+		return FileMost
+	}
+	return min(FileMost, e.largest())
+}
 
 var Filing sync.Mutex
 
@@ -133,7 +144,8 @@ func (e *Engine) StageFile(name string, body io.Reader) (*FileInfo, string, erro
 	if err != nil {
 		return nil, "", err
 	}
-	in := bufio.NewReader(io.LimitReader(body, FileMost+1))
+	most := e.mostFile()
+	in := bufio.NewReader(io.LimitReader(body, most+1))
 	head, _ := in.Peek(512)
 	kind, _, _ := mime.ParseMediaType(http.DetectContentType(head))
 	sum := sha256.New()
@@ -149,8 +161,8 @@ func (e *Engine) StageFile(name string, body io.Reader) (*FileInfo, string, erro
 		return nil, part, err
 	case size == 0:
 		return nil, part, Refusing(400, i18n.T("file.empty", "That file is empty."))
-	case size > FileMost:
-		return nil, part, Refusing(413, i18n.T("file.too_big", "That file is over 25 MB, the most {app} keeps. Pick a smaller one."))
+	case size > most:
+		return nil, part, Refusing(413, i18n.T("file.over", "That file is over {n} MB, the most {app} keeps. Pick a smaller one.", "n", most>>20))
 	}
 	return &FileInfo{Name: name, Size: size, Type: kind, At: e.Stamp(), Inline: Inline(kind), sha: hex.EncodeToString(sum.Sum(nil))}, part, nil
 }
@@ -238,6 +250,45 @@ func (e *Engine) Files(ctx context.Context, v *Viewer, object string, id int64) 
 		return err
 	})
 	return out, err
+}
+
+// FilesAsked is which files of many records to list: those whose name has the words, in an order, a page of them.
+type FilesAsked struct {
+	Words string
+	Sort  string
+	From  int
+}
+
+const filesShown = 60
+
+// FilesOn are the files on every record a query finds, as far as the viewer reads what each came with, and how many there are.
+func (e *Engine) FilesOn(ctx context.Context, v *Viewer, q Query, asked FilesAsked) (files []FileInfo, count int, err error) {
+	s, err := e.Prepare(e.Catalog(), v, &q)
+	if err != nil {
+		return nil, 0, err
+	}
+	heard, named := s.ofFile(), ""
+	if asked.Words != "" {
+		named = " AND instr(lower(f.name), lower(" + s.Arg(asked.Words) + ")) > 0"
+	}
+	by, up := strings.CutPrefix(cmp.Or(asked.Sort, "-created_at"), "-")
+	order := map[string]string{"name": "f.name COLLATE NOCASE", "size": "f.size", "created_at": "f.id"}[by]
+	if order == "" {
+		return nil, 0, RefusingOn("sort", i18n.T("file.sort", "Files are sorted by name, size or created_at, or the other way with a - before it."))
+	}
+	if up {
+		order += " DESC"
+	}
+	found, args := s.SQL("r.id", "")
+	files = []FileInfo{}
+	return files, count, Each(ctx, e.db, `SELECT f.id, f.record_id, f.name, f.size, f.media_type, f.created_at, f.created_by, `+wrote("f")+`, count(*) OVER () FROM file f LEFT JOIN _user u ON u.id = f.created_by
+		WHERE f.record_id IN (`+found+`) AND f.is_draft = 0 AND `+heard+named+` ORDER BY `+order+fmt.Sprintf(` LIMIT %d OFFSET %d`, filesShown, asked.From), args, func(rows *sql.Rows) error {
+		var f FileInfo
+		err := rows.Scan(&f.ID, &f.Record, &f.Name, &f.Size, &f.Type, &f.At, &f.By, &f.ByName, &count)
+		f.Inline = Inline(f.Type)
+		files = append(files, f)
+		return err
+	})
 }
 
 func (e *Engine) File(ctx context.Context, v *Viewer, id int64) (*FileInfo, *os.File, error) {

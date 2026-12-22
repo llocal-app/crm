@@ -15,6 +15,7 @@ import (
 type ReportKind struct {
 	Name         string
 	Title, About i18n.Msg
+	How          i18n.Msg
 	Object       string
 	Chart        string
 	Inputs       []Question
@@ -28,6 +29,7 @@ type Question struct {
 	Label    i18n.Msg
 	Type     string
 	Lookup   string
+	Of       []string
 	Choices  []Choice
 	Required bool
 	Default  any
@@ -46,6 +48,7 @@ type Asking struct {
 	Inputs   map[string]any
 	From, To time.Time
 	Lang     string
+	def      *Report
 }
 
 type Saying struct {
@@ -77,6 +80,18 @@ func (e *Engine) ReportKinds(v *Viewer) (out []ReportKind) {
 	return out
 }
 
+func (i Question) saved() string {
+	switch i.Type {
+	case "view":
+		return "view"
+	case "saved":
+		return i.Lookup
+	}
+	return ""
+}
+
+func (i Question) offered() bool { return i.saved() != "" || i.Type == "object" || i.Type == "field" }
+
 func (i Question) field(c *Catalog, lang string) *Field {
 	f := &Field{Name: i.Name, Label: i.Label.In(lang), Type: i.Type, Lookup: i.Lookup, Required: i.Required, Target: c.ByName[i.Lookup]}
 	for _, one := range i.Choices {
@@ -85,15 +100,23 @@ func (i Question) field(c *Catalog, lang string) *Field {
 	return f
 }
 
-func (e *Engine) Asks(v *Viewer, inputs []Question, lang string) []*Field {
+func (e *Engine) Asks(ctx context.Context, v *Viewer, inputs []Question, lang string) ([]*Field, error) {
 	out := make([]*Field, len(inputs))
 	for i, one := range inputs {
 		out[i] = one.field(e.Catalog(), lang)
-		if one.Type == "view" || one.Type == "object" {
-			out[i].Type, out[i].Values = "picklist", e.offerings(v, one)
+		if !one.offered() {
+			continue
+		}
+		values, err := e.offerings(ctx, v, one)
+		if err != nil {
+			return nil, err
+		}
+		out[i].Type, out[i].Values = "picklist", values
+		for n := range values {
+			values[n].Default = values[n].Value == one.Default
 		}
 	}
-	return out
+	return out, nil
 }
 
 func (e *Engine) Told(ctx context.Context, v *Viewer, inputs []Question, given map[string]any) (map[string]any, error) {
@@ -108,7 +131,14 @@ func (e *Engine) Told(ctx context.Context, v *Viewer, inputs []Question, given m
 		if raw == nil || raw == "" {
 			raw = i.Default
 		}
-		if of := e.offerings(v, i); raw == nil && i.Type == "object" && len(of) > 0 {
+		var of []Value
+		if i.Type == "object" || i.Type == "field" {
+			var err error
+			if of, err = e.offerings(ctx, v, i); err != nil {
+				return nil, err
+			}
+		}
+		if raw == nil && i.Type == "object" && len(of) > 0 {
 			raw = of[0].Value
 		}
 		if raw == nil && !i.Required {
@@ -121,10 +151,12 @@ func (e *Engine) Told(ctx context.Context, v *Viewer, inputs []Question, given m
 			raw = v.Self()
 		}
 		switch f.Type {
-		case "view":
+		case "view", "saved":
 			f.Type = "lookup"
-		case "object":
-			f.Type, f.Values = "picklist", e.offerings(v, i)
+		case "object", "field":
+			f.Type, f.Values = "picklist", of
+		case "query":
+			f.Type = "long_text"
 		}
 		value, err := c.Value(f, raw, false)
 		if err != nil {
@@ -136,9 +168,12 @@ func (e *Engine) Told(ctx context.Context, v *Viewer, inputs []Question, given m
 				return nil, &Error{Status: 400, Fields: []FieldError{WrongAs(i.Name, err)}}
 			}
 			out[i.Name+".name"] = row["name"]
-		} else if i.Type == "view" {
-			if _, err := e.Thing(ctx, v, "view", id); err != nil {
+		} else if kind := i.saved(); kind != "" {
+			if _, err := e.Thing(ctx, v, kind, id); err != nil {
 				return nil, &Error{Status: 400, Fields: []FieldError{WrongAs(i.Name, err)}}
+			}
+			if out[i.Name+".name"], err = e.thingName(ctx, kind, id); err != nil {
+				return nil, err
 			}
 		}
 		out[i.Name] = value
@@ -153,7 +188,7 @@ func (e *Engine) compute(ctx context.Context, v *Viewer, def *Report) (_ *Answer
 	}
 	c := e.Catalog()
 	def.Object = k.Object
-	p, err := e.Ready(c, v, &Report{Object: k.Object, Filters: def.Filters, Columns: def.Columns, Whose: def.Whose})
+	p, err := e.ready(ctx, c, v, &Report{Object: k.Object, Filters: def.Filters, Query: def.Query, Columns: def.Columns, Whose: def.Whose})
 	if err != nil {
 		return nil, err
 	}
@@ -169,7 +204,7 @@ func (e *Engine) compute(ctx context.Context, v *Viewer, def *Report) (_ *Answer
 	if len(out.Hidden) > 0 {
 		return out, nil
 	}
-	a := &Asking{Answer: out, E: e, V: v, Lang: cmp.Or(def.Lang, c.Company.Language)}
+	a := &Asking{Answer: out, E: e, V: v, Lang: cmp.Or(def.Lang, c.Company.Language), def: def}
 	if a.Inputs, err = e.Told(ctx, v, k.Inputs, def.Inputs); err != nil {
 		return nil, err
 	}
@@ -188,7 +223,9 @@ func (e *Engine) compute(ctx context.Context, v *Viewer, def *Report) (_ *Answer
 	if err = k.Run(ctx, a); err != nil {
 		return nil, err
 	}
-	out.Count = int64(len(out.behind()))
+	if out.like == nil {
+		out.Count = int64(len(out.behind()))
+	}
 	if out.Totals == nil {
 		out.Totals = &Cell{Count: out.Count, Values: make([]any, len(out.Values))}
 	}
@@ -202,10 +239,29 @@ func (a *Asking) Tell(m i18n.Msg, tone string) {
 }
 
 func Behind(records []int64, values ...any) *Cell {
+	return Point(int64(len(records)), func() []int64 { return records }, values...)
+}
+
+// Point is one whose records are looked for only once it is pressed. A report of such points says with Of which records it is of.
+func Point(n int64, records func() []int64, values ...any) *Cell {
 	if values == nil {
 		values = []any{}
 	}
-	return &Cell{Count: int64(len(records)), Values: values, records: records}
+	return &Cell{Count: n, Values: values, records: records}
+}
+
+func (a *Answer) Of(records []int64) { a.of = records }
+
+// Like answers with a report of the records themselves, narrowed as this one was asked.
+func (a *Asking) Like(ctx context.Context, def Report) error {
+	def.Object, def.Filters, def.Query, def.Whose = a.Object, slices.Concat(a.def.Filters, def.Filters), a.def.Query, a.def.Whose
+	answer, err := a.E.Report(ctx, a.V, def)
+	if err != nil {
+		return err
+	}
+	answer.Kind, answer.Chart, answer.Inputs, answer.During, answer.Says, answer.like = a.Kind, a.Chart, a.Answer.Inputs, a.During, a.Says, &def
+	*a.Answer = *answer
+	return nil
 }
 
 func (a *Answer) Row(key Key, cell *Cell, across ...*Cell) *Bucket {
@@ -215,6 +271,9 @@ func (a *Answer) Row(key Key, cell *Cell, across ...*Cell) *Bucket {
 }
 
 func (a *Answer) behind() []int64 {
+	if a.of != nil {
+		return a.of
+	}
 	all := map[int64]bool{}
 	for _, b := range a.Rows {
 		for _, cell := range append([]*Cell{&b.Cell}, b.Cells...) {
@@ -227,10 +286,10 @@ func (a *Answer) behind() []int64 {
 }
 
 func (c *Cell) of() []int64 {
-	if c == nil {
+	if c == nil || c.records == nil {
 		return nil
 	}
-	return c.records
+	return c.records()
 }
 
 func (a *Answer) at(at []*At) []int64 {
@@ -242,7 +301,7 @@ func (a *Answer) at(at []*At) []int64 {
 			continue
 		}
 		if len(at) < 3 || at[2] == nil {
-			return b.records
+			return b.of()
 		}
 		if i := slices.IndexFunc(a.Columns, func(k Key) bool { return Same(k.Value, at[2].Value) }); i >= 0 && i < len(b.Cells) {
 			return b.Cells[i].of()
@@ -258,6 +317,10 @@ func (e *Engine) computedRows(ctx context.Context, v *Viewer, def Report, at []*
 	}
 	if len(answer.Hidden) > 0 {
 		return nil, hiddenFrom(answer.Hidden)
+	}
+	if answer.like != nil {
+		answer.like.Columns = def.Columns
+		return e.ReportRows(ctx, v, *answer.like, at, sort, after, limit)
 	}
 	return e.ReportRows(ctx, v, Report{Object: def.Object, Columns: def.Columns, only: append([]int64{0}, answer.at(at)...)}, nil, sort, after, limit)
 }

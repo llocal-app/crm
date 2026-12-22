@@ -31,11 +31,13 @@ type Report struct {
 	Kind   string         `json:"kind,omitempty"`
 	Inputs map[string]any `json:"inputs,omitempty"`
 	During string         `json:"during,omitempty"`
+	Query  string         `json:"query,omitempty"`
 
 	Whose  *Whose `json:"-"`
 	Sample bool   `json:"-"`
 	Lang   string `json:"-"`
 	only   []int64
+	asked  []Filter
 }
 
 type By struct {
@@ -78,6 +80,9 @@ type Answer struct {
 	During string         `json:"during,omitempty"`
 	Says   []Saying       `json:"says,omitempty"`
 	Off    [][2]string    `json:"off,omitempty"`
+
+	of   []int64
+	like *Report
 }
 
 type Level struct {
@@ -104,6 +109,7 @@ type Key struct {
 	Tone  string `json:"tone,omitempty"`
 	Color string `json:"color,omitempty"`
 	On    string `json:"on,omitempty"`
+	Query string `json:"query,omitempty"`
 }
 
 type Part struct {
@@ -117,7 +123,7 @@ type Cell struct {
 	Of     []any `json:"of,omitempty"`
 	figs   []fig
 
-	records []int64
+	records func() []int64
 }
 
 func (c *Cell) work(values []Figure) {
@@ -314,6 +320,24 @@ func (e *Engine) Ready(c *Catalog, v *Viewer, def *Report) (*plan, error) {
 	return p, nil
 }
 
+// AsQuery reads an app's own query language: what a query of an object's records asks of whoever reads it.
+type AsQuery func(ctx context.Context, v *Viewer, query string) ([]Filter, error)
+
+func (e *Engine) Queries(object string, read AsQuery) { e.queries[object] = read }
+
+func (e *Engine) ready(ctx context.Context, c *Catalog, v *Viewer, def *Report) (*plan, error) {
+	p, err := e.Ready(c, v, def)
+	if err != nil || def.Query == "" {
+		return p, err
+	}
+	read := e.queries[p.root.Name]
+	if read == nil {
+		return nil, Refusing(400, i18n.T("report.no_query", "{plural} aren’t asked for by a query.", "plural", p.root.Plural))
+	}
+	def.asked, err = read(ctx, v, def.Query)
+	return p, err
+}
+
 func (f *Field) lookupOr() *Object {
 	if f.Target == nil {
 		return &Object{}
@@ -403,6 +427,7 @@ func (p *plan) query() (Query, error) {
 		}
 		return Filter{path, f.Op, f.Value}, err
 	})
+	q.Filters = append(q.Filters, p.def.asked...)
 	return q, err
 }
 
@@ -508,7 +533,7 @@ func (p *plan) group(s *Select, by By) (*grouping, error) {
 		of := func(cut string) string { return "(SELECT " + cut + " FROM (SELECT " + day + " AS d))" }
 		expr, ok := map[string]string{
 			"day": day, "": "substr(" + day + ", 1, 7)", "month": "substr(" + day + ", 1, 7)", "year": "substr(" + day + ", 1, 4)",
-			"week":    of("date(d, '-' || strftime('%w', d) || ' days')"),
+			"week":    of(fmt.Sprintf("date(d, '-' || ((strftime('%%w', d) + %d) %% 7) || ' days')", (7-s.c.Company.WeekStart%7)%7)),
 			"quarter": of("substr(d, 1, 4) || '-Q' || ((CAST(substr(d, 6, 2) AS INTEGER) + 2) / 3)"),
 			"age":     of("CASE WHEN d IS NULL THEN NULL WHEN julianday(:today) - julianday(d) < 1 THEN 0 WHEN julianday(:today) - julianday(d) < 4 THEN 1 WHEN julianday(:today) - julianday(d) < 8 THEN 2 WHEN julianday(:today) - julianday(d) < 31 THEN 3 ELSE 4 END"),
 		}[by.By]
@@ -704,7 +729,7 @@ func (p *plan) measure(s *Select, m Measure) (string, string, Figure, error) {
 	} else if as == "decimal" {
 		x, fig.Kind = f.plain(x), "number"
 	} else if as == "duration" {
-		x = x + " / 60.0"
+		x, fig.Kind = x+" / 60.0", "hours"
 	} else if f == stay["days"] {
 		x, fig.Kind = "("+x+") * 1440.0", "duration"
 	}
@@ -740,7 +765,7 @@ func (e *Engine) Report(ctx context.Context, v *Viewer, def Report) (_ *Answer, 
 		return e.compute(ctx, v, &def)
 	}
 	c := e.Catalog()
-	p, err := e.Ready(c, v, &def)
+	p, err := e.ready(ctx, c, v, &def)
 	if err != nil {
 		return nil, err
 	}
@@ -1146,7 +1171,7 @@ func (e *Engine) ReportRows(ctx context.Context, v *Viewer, def Report, at []*At
 		return e.computedRows(ctx, v, def, at, sort, after, limit)
 	}
 	c := e.Catalog()
-	p, err := e.Ready(c, v, &def)
+	p, err := e.ready(ctx, c, v, &def)
 	if err != nil {
 		return nil, err
 	}
