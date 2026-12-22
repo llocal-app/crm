@@ -131,8 +131,12 @@ func (n *Node) checkMarks() error {
 			m.Attrs.Href = href
 		}
 	}
+	slices.SortStableFunc(n.Marks, outward)
+	n.Marks = slices.CompactFunc(n.Marks, func(a, b Mark) bool { return a.Type == b.Type })
 	return nil
 }
+
+func outward(a, b Mark) int { return slices.Index(marks, a.Type) - slices.Index(marks, b.Type) }
 
 func Safe(href string) bool {
 	u, err := url.Parse(href)

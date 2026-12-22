@@ -305,7 +305,7 @@ func (p *phrases) done() []Node {
 	var nodes []Node
 	var text strings.Builder
 	for i, n := range p.out {
-		slices.SortFunc(n.Marks, func(a, b Mark) int { return slices.Index(marks, a.Type) - slices.Index(marks, b.Type) })
+		slices.SortFunc(n.Marks, outward)
 		if n.Type != "text" {
 			nodes = append(nodes, n.Node)
 			continue

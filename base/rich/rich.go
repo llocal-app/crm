@@ -44,6 +44,26 @@ func Doc(blocks ...Node) Node {
 	return Node{Type: "doc", Content: blocks}
 }
 
+func Blocks(mixed []Node) []Node {
+	var nodes, run []Node
+	flush := func() {
+		if run = trimmed(run); len(run) > 0 {
+			nodes = append(nodes, Node{Type: "paragraph", Content: run})
+		}
+		run = nil
+	}
+	for _, n := range mixed {
+		if slices.Contains(inline, n.Type) {
+			run = append(run, n)
+		} else {
+			flush()
+			nodes = append(nodes, n)
+		}
+	}
+	flush()
+	return nodes
+}
+
 func Text(text string, marks ...Mark) Node { return Node{Type: "text", Text: text, Marks: marks} }
 
 func (n Node) Has(mark string) bool {

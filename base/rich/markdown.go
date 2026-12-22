@@ -234,25 +234,7 @@ func code(language, text string) Node {
 
 func filled(nodes []Node) []Node { return Doc(nodes...).Content }
 
-func paragraphs(text string) []Node {
-	var nodes, run []Node
-	flush := func() {
-		if run = trimmed(run); len(run) > 0 {
-			nodes = append(nodes, Node{Type: "paragraph", Content: run})
-		}
-		run = nil
-	}
-	for _, n := range phrase(text) {
-		if n.Type == "media" {
-			flush()
-			nodes = append(nodes, n)
-		} else {
-			run = append(run, n)
-		}
-	}
-	flush()
-	return nodes
-}
+func paragraphs(text string) []Node { return Blocks(phrase(text)) }
 
 func trimmed(nodes []Node) []Node {
 	if len(nodes) > 0 && nodes[0].Type == "text" {
