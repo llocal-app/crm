@@ -25,20 +25,20 @@ type Vendor struct {
 	Export string
 	Read   func(io.ReaderAt, int64) (bundle.Source, error)
 	Org    func(file string) string
-	Pull   puller
+	Pull   Puller
 }
 
-type puller interface {
+type Puller interface {
 	// base is the address calls go to, from what was pasted.
-	base(c Credentials) (string, error)
+	Base(c Credentials) (string, error)
 	// authorise sets what a call carries to be let in, asking the system for a token when it must.
-	authorise(ctx context.Context, p *pull, req *http.Request) error
+	Authorise(ctx context.Context, p *Pulling, req *http.Request) error
 	// who checks the credentials and answers which account of the system they open, and its name.
-	who(ctx context.Context, p *pull) (account, name string, err error)
+	Who(ctx context.Context, p *Pulling) (account, name string, err error)
 	// describe fills the manifest and says the steps: each object to pull and how many it has.
-	describe(ctx context.Context, p *pull) error
+	Describe(ctx context.Context, p *Pulling) error
 	// page pulls one page of a step from where it got to.
-	page(ctx context.Context, p *pull, step string, at string) (lines []bundle.Line, next string, done bool, err error)
+	Page(ctx context.Context, p *Pulling, step string, at string) (lines []bundle.Line, next string, done bool, err error)
 }
 
 func (e *Engine) Vendor(v Vendor) { e.vendors = append(e.vendors, &v) }
@@ -59,7 +59,7 @@ func (e *Engine) VendorName(kind string) string {
 	return ""
 }
 
-func (e *Engine) vendorHost(kind, host string) bool {
+func (e *Engine) VendorHost(kind, host string) bool {
 	kind, files := strings.CutSuffix(kind, "-files")
 	v := e.vendor(kind)
 	if files {

@@ -70,7 +70,7 @@ var scopes = map[string][]string{
 var errGone = errors.New("the position is too old")
 
 // errReconnect is a token the provider no longer honours: the person connects again.
-var errReconnect = refuse(409, "Google or Microsoft no longer accepts this connection: connect it again.")
+var errReconnect = Refuse(409, "Google or Microsoft no longer accepts this connection: connect it again.")
 
 // App is the company's own app at a provider, as Setup shows it, with what to enter there.
 type App struct {
@@ -99,7 +99,7 @@ type App struct {
 
 // Apps are the company's apps at Google and Microsoft, made or not, for an Admin.
 func (e *Engine) Apps(ctx context.Context, v *Viewer) ([]App, error) {
-	if err := admin(v); err != nil {
+	if err := OnlyAdmin(v); err != nil {
 		return nil, err
 	}
 	out := []App{}
@@ -113,7 +113,7 @@ func (e *Engine) Apps(ctx context.Context, v *Viewer) ([]App, error) {
 		}
 		var secret []byte
 		var cert sql.NullString
-		err := e.db.QueryRowContext(ctx, `SELECT state, client_id, tenant, secret, public_key, tested_at, tested_as FROM integration WHERE kind = ?`, kind).Scan(
+		err := e.DB().QueryRowContext(ctx, `SELECT state, client_id, tenant, secret, public_key, tested_at, tested_as FROM integration WHERE kind = ?`, kind).Scan(
 			&a.State, &a.ClientID, &a.Tenant, &secret, &cert, &a.TestedAt, &a.TestedAs)
 		if err != nil && err != sql.ErrNoRows {
 			return nil, err
@@ -169,7 +169,7 @@ type AppSpec struct {
 // SaveApp keeps the company's app at a provider. For Microsoft the first save makes the key
 // pair whose certificate is uploaded there. For an Admin.
 func (e *Engine) SaveApp(ctx context.Context, v *Viewer, kind string, a AppSpec) error {
-	if err := admin(v); err != nil {
+	if err := OnlyAdmin(v); err != nil {
 		return err
 	}
 	var client, tenant string
@@ -193,7 +193,7 @@ func (e *Engine) SaveApp(ctx context.Context, v *Viewer, kind string, a AppSpec)
 		if !slices.Contains(file.Web.RedirectURIs, e.returnAddress()) {
 			return &Error{Status: 400, Fields: []FieldError{{"client_file", "The client doesn't have this CRM's return address: add " + e.returnAddress() + " to its Authorized redirect URIs, save, and download the file again."}}}
 		}
-		sealed, err := e.seal([]byte(file.Web.ClientSecret), "integration "+kind)
+		sealed, err := e.Seal([]byte(file.Web.ClientSecret), "integration "+kind)
 		if err != nil {
 			return err
 		}
@@ -216,7 +216,7 @@ func (e *Engine) SaveApp(ctx context.Context, v *Viewer, kind string, a AppSpec)
 		}
 		client, tenant = a.ClientID, a.Tenant
 		var had []byte
-		if err := ignore(e.db.QueryRowContext(ctx, `SELECT secret FROM integration WHERE kind = 'microsoft'`).Scan(&had), sql.ErrNoRows); err != nil {
+		if err := Ignore(e.DB().QueryRowContext(ctx, `SELECT secret FROM integration WHERE kind = 'microsoft'`).Scan(&had), sql.ErrNoRows); err != nil {
 			return err
 		}
 		if len(had) == 0 {
@@ -224,23 +224,23 @@ func (e *Engine) SaveApp(ctx context.Context, v *Viewer, kind string, a AppSpec)
 			if err != nil {
 				return err
 			}
-			if secret, err = e.seal(key, "integration "+kind); err != nil {
+			if secret, err = e.Seal(key, "integration "+kind); err != nil {
 				return err
 			}
 			cert = pemCert
 		}
 	default:
-		return refuse(404, "There's no such system to connect.")
+		return Refuse(404, "There's no such system to connect.")
 	}
 	return e.write(ctx, v, func(w *work) error {
-		if err := w.exec(`INSERT INTO integration (kind, client_id, tenant, secret, public_key, state, created_by, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, 'draft', ?6, ?7, ?7)
+		if err := w.Exec(`INSERT INTO integration (kind, client_id, tenant, secret, public_key, state, created_by, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, 'draft', ?6, ?7, ?7)
 			ON CONFLICT (kind) DO UPDATE SET client_id = excluded.client_id, tenant = excluded.tenant, secret = coalesce(excluded.secret, secret),
 			public_key = coalesce(excluded.public_key, public_key), state = 'draft', tested_at = NULL, tested_as = NULL, updated_at = excluded.updated_at`,
-			kind, client, tenant, nullBytes(secret), cert, w.me(), w.now); err != nil {
+			kind, client, tenant, nullBytes(secret), cert, w.Me(), w.Now); err != nil {
 			return err
 		}
-		w.events = append(w.events, Event{"connection", 0})
-		return w.audit("connection", "changed", kind+" app", map[string]string{"client_id": client, "tenant": tenant})
+		w.Events = append(w.Events, Event{"connection", 0})
+		return w.Audit("connection", "changed", kind+" app", map[string]string{"client_id": client, "tenant": tenant})
 	})
 }
 
@@ -280,14 +280,14 @@ func (e *Engine) app(ctx context.Context, kind string) (*app, error) {
 	a := &app{kind: kind}
 	var sealed []byte
 	var cert sql.NullString
-	err := e.db.QueryRowContext(ctx, `SELECT client_id, tenant, secret, public_key FROM integration WHERE kind = ? AND client_id <> ''`, kind).Scan(&a.client, &a.tenant, &sealed, &cert)
+	err := e.DB().QueryRowContext(ctx, `SELECT client_id, tenant, secret, public_key FROM integration WHERE kind = ? AND client_id <> ''`, kind).Scan(&a.client, &a.tenant, &sealed, &cert)
 	if err == sql.ErrNoRows || err == nil && len(sealed) == 0 {
-		return nil, refuse(409, "An Admin sets up the company's %s app in Setup's Connections first.", map[string]string{"google": "Google", "microsoft": "Microsoft"}[kind])
+		return nil, Refuse(409, "An Admin sets up the company's %s app in Setup's Connections first.", map[string]string{"google": "Google", "microsoft": "Microsoft"}[kind])
 	} else if err != nil {
 		return nil, err
 	}
 	a.cert = cert.String
-	a.secret, err = e.unseal(sealed, "integration "+kind)
+	a.secret, err = e.Unseal(sealed, "integration "+kind)
 	return a, err
 }
 
@@ -327,8 +327,8 @@ func (e *Engine) provider(kind string) *http.Client {
 	}
 	dial := &net.Dialer{Timeout: 5 * time.Second, Control: func(_, address string, _ syscall.RawConn) error {
 		ap, err := netip.ParseAddrPort(address)
-		if err != nil || !public(netip.AddrPortFrom(ap.Addr().Unmap(), ap.Port())) && !stand[address] {
-			return errPrivate
+		if err != nil || !PublicAddress(netip.AddrPortFrom(ap.Addr().Unmap(), ap.Port())) && !stand[address] {
+			return ErrPrivate
 		}
 		return nil
 	}}
@@ -372,14 +372,14 @@ func (e *Engine) conn(ctx context.Context, id int64) (*conn, error) {
 	c := &conn{id: id}
 	var sealed []byte
 	var state string
-	if err := e.db.QueryRowContext(ctx, `SELECT g.kind, n.account, n.user_id, n.token, n.state FROM connection n JOIN integration g ON g.id = n.integration_id WHERE n.id = ?`, id).Scan(
+	if err := e.DB().QueryRowContext(ctx, `SELECT g.kind, n.account, n.user_id, n.token, n.state FROM connection n JOIN integration g ON g.id = n.integration_id WHERE n.id = ?`, id).Scan(
 		&c.kind, &c.account, &c.user, &sealed, &state); err != nil {
 		return nil, err
 	}
 	if state == "disconnected" || state == "reconnect" || len(sealed) == 0 {
 		return nil, errReconnect
 	}
-	plain, err := e.unseal(sealed, c.bound())
+	plain, err := e.Unseal(sealed, c.bound())
 	if err != nil {
 		return nil, err
 	}
@@ -479,20 +479,20 @@ func (e *Engine) fresh(ctx context.Context, c *conn) (string, error) {
 	}
 	got, err := e.exchange(ctx, c.app, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {c.tok.Refresh}})
 	if err == errReconnect {
-		_, uerr := e.db.ExecContext(ctx, `UPDATE connection SET state = 'reconnect', error = ? WHERE id = ?`, errReconnect.Text, c.id)
+		_, uerr := e.DB().ExecContext(ctx, `UPDATE connection SET state = 'reconnect', error = ? WHERE id = ?`, errReconnect.Text, c.id)
 		e.Changed(Event{"connection", 0})
-		return "", cmpErr(uerr, err)
+		return "", CmpErr(uerr, err)
 	} else if err != nil {
 		return "", err
 	}
 	got.Refresh = cmp.Or(got.Refresh, c.tok.Refresh)
 	c.tok = got
 	raw, _ := json.Marshal(got)
-	sealed, err := e.seal(raw, c.bound())
+	sealed, err := e.Seal(raw, c.bound())
 	if err != nil {
 		return "", err
 	}
-	_, err = e.db.ExecContext(ctx, `UPDATE connection SET token = ? WHERE id = ?`, sealed, c.id)
+	_, err = e.DB().ExecContext(ctx, `UPDATE connection SET token = ? WHERE id = ?`, sealed, c.id)
 	return got.Access, err
 }
 
@@ -563,7 +563,7 @@ func (e *Engine) send(ctx context.Context, c *conn, method, address string, in a
 			return nil, errReconnect
 		case resp.StatusCode == 429 || resp.StatusCode == 403 && strings.Contains(reason, "ateLimitExceeded"):
 			wait, _ := strconv.Atoi(resp.Header.Get("Retry-After"))
-			return nil, &rateLimited{time.Duration(max(wait, 30)) * time.Second}
+			return nil, &RateLimited{time.Duration(max(wait, 30)) * time.Second}
 		case resp.StatusCode == 404, resp.StatusCode == 410:
 			return nil, errGone
 		}
@@ -585,7 +585,7 @@ func providerName(kind string) string {
 // providerSaid is a provider's refusal as a person reads it: whose side it failed on, in the
 // provider's own words, so a person knows whether trying again can help.
 func providerSaid(name string, status int, words string) error {
-	words = strings.TrimSuffix(cut(plainWords(words), 200), ".")
+	words = strings.TrimSuffix(cut(PlainWords(words), 200), ".")
 	if status >= 500 {
 		return fmt.Errorf("%s had a problem on its side: %s.", name, words)
 	}
@@ -598,7 +598,7 @@ func oauthWords(code string) string {
 		"unauthorized_client": "the company's app there may not do this: an Admin checks it in Connections", "invalid_scope": "a permission the CRM asks for isn't one the app has"}[code]; ok {
 		return said
 	}
-	return cut(plainWords(code), 100)
+	return cut(PlainWords(code), 100)
 }
 
 // The sign-in -------------------------------------------------------------------------------
@@ -608,25 +608,25 @@ func oauthWords(code string) string {
 // Admin's Test of the company's app.
 func (e *Engine) Connect(ctx context.Context, v *Viewer, kind, mailbox string, team *int64) (string, error) {
 	if v == nil || v.ID == 0 {
-		return "", refuse(403, "Only someone signed in connects a mailbox.")
+		return "", Refuse(403, "Only someone signed in connects a mailbox.")
 	}
 	if mailbox != "personal" {
-		if err := admin(v); err != nil {
-			return "", refuse(403, "Only an Admin connects a support mailbox or tests the company's app.")
+		if err := OnlyAdmin(v); err != nil {
+			return "", Refuse(403, "Only an Admin connects a support mailbox or tests the company's app.")
 		}
 	}
 	if mailbox != "personal" && mailbox != "support" && mailbox != "test" {
-		return "", refuse(400, "Connect a personal mailbox, a support mailbox or a test.")
+		return "", Refuse(400, "Connect a personal mailbox, a support mailbox or a test.")
 	}
 	if !providerHostsKnown(kind) {
-		return "", refuse(404, "There's no such system to connect.")
+		return "", Refuse(404, "There's no such system to connect.")
 	}
 	a, err := e.app(ctx, kind)
 	if err != nil {
 		return "", err
 	}
 	if mailbox == "support" && team != nil {
-		if err := e.exists(ctx, e.db, `SELECT 1 FROM _group WHERE id = ? AND gone_at IS NULL`, *team); err != nil {
+		if err := e.Exists(ctx, e.DB(), `SELECT 1 FROM _group WHERE id = ? AND gone_at IS NULL`, *team); err != nil {
 			return "", &Error{Status: 400, Fields: []FieldError{{"team_id", "There's no such team."}}}
 		}
 	}
@@ -650,8 +650,8 @@ func (e *Engine) Connect(ctx context.Context, v *Viewer, kind, mailbox string, t
 		q.Set("prompt", "select_account")
 		address = "https://login.microsoftonline.com/" + a.tenant + "/oauth2/v2.0/authorize?"
 	}
-	if _, err := e.db.ExecContext(ctx, `INSERT INTO connect_state (state_hash, user_id, kind, mailbox, team_id, verifier, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		hex.EncodeToString(sum[:]), v.ID, kind, mailbox, team, verifier, e.now()); err != nil {
+	if _, err := e.DB().ExecContext(ctx, `INSERT INTO connect_state (state_hash, user_id, kind, mailbox, team_id, verifier, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		hex.EncodeToString(sum[:]), v.ID, kind, mailbox, team, verifier, e.Stamp()); err != nil {
 		return "", err
 	}
 	return address + q.Encode(), nil
@@ -679,27 +679,27 @@ func providerHostsKnown(kind string) bool { return kind == "google" || kind == "
 // It answers the connection made, 0 for a Test.
 func (e *Engine) Connected(ctx context.Context, v *Viewer, state, code, refused string) (int64, error) {
 	if v == nil || v.ID == 0 {
-		return 0, refuse(403, "Sign in to connect a mailbox.")
+		return 0, Refuse(403, "Sign in to connect a mailbox.")
 	}
 	sum := sha256.Sum256([]byte(state))
 	var id, user int64
 	var kind, mailbox, verifier, created string
 	var team sql.NullInt64
 	hash := hex.EncodeToString(sum[:])
-	err := e.db.QueryRowContext(ctx, `UPDATE connect_state SET used_at = ? WHERE state_hash = ? AND used_at IS NULL AND user_id = ? RETURNING id, user_id, kind, mailbox, team_id, verifier, created_at`,
-		e.now(), hash, v.ID).Scan(&id, &user, &kind, &mailbox, &team, &verifier, &created)
-	if err == sql.ErrNoRows && e.exists(ctx, e.db, `SELECT 1 FROM connect_state WHERE state_hash = ? AND user_id <> ?`, hash, v.ID) == nil {
-		return 0, refuse(403, "Someone else started this sign-in: only they can finish it.")
+	err := e.DB().QueryRowContext(ctx, `UPDATE connect_state SET used_at = ? WHERE state_hash = ? AND used_at IS NULL AND user_id = ? RETURNING id, user_id, kind, mailbox, team_id, verifier, created_at`,
+		e.Stamp(), hash, v.ID).Scan(&id, &user, &kind, &mailbox, &team, &verifier, &created)
+	if err == sql.ErrNoRows && e.Exists(ctx, e.DB(), `SELECT 1 FROM connect_state WHERE state_hash = ? AND user_id <> ?`, hash, v.ID) == nil {
+		return 0, Refuse(403, "Someone else started this sign-in: only they can finish it.")
 	}
 	switch {
 	case err == sql.ErrNoRows || len(state) > 200:
-		return 0, refuse(400, "This sign-in isn't one the CRM started, or it was finished already: start again from Connections.")
+		return 0, Refuse(400, "This sign-in isn't one the CRM started, or it was finished already: start again from Connections.")
 	case err != nil:
 		return 0, err
 	case e.Now().Sub(instant(created)) > 10*time.Minute:
-		return 0, refuse(400, "This sign-in took more than ten minutes: start again from Connections.")
+		return 0, Refuse(400, "This sign-in took more than ten minutes: start again from Connections.")
 	case refused != "" || code == "":
-		return 0, refuse(400, "The connection wasn't allowed at %s: nothing was connected.", map[string]string{"google": "Google", "microsoft": "Microsoft"}[kind])
+		return 0, Refuse(400, "The connection wasn't allowed at %s: nothing was connected.", map[string]string{"google": "Google", "microsoft": "Microsoft"}[kind])
 	}
 	a, err := e.app(ctx, kind)
 	if err != nil {
@@ -717,7 +717,7 @@ func (e *Engine) Connected(ctx context.Context, v *Viewer, state, code, refused 
 	// Google asks for each permission with a box of its own: one left unticked is said, and nothing is kept.
 	if missing := ungranted(kind, tok.Scope); len(missing) > 0 {
 		e.revoke(ctx, c)
-		return 0, refuse(400, "Google wasn't given every permission the CRM asks for (%s): on Google's screen tick Select all, then try again.", strings.Join(missing, ", "))
+		return 0, Refuse(400, "Google wasn't given every permission the CRM asks for (%s): on Google's screen tick Select all, then try again.", strings.Join(missing, ", "))
 	}
 	account, err := e.whoIs(ctx, c)
 	if err != nil {
@@ -726,36 +726,36 @@ func (e *Engine) Connected(ctx context.Context, v *Viewer, state, code, refused 
 	if mailbox == "test" {
 		e.revoke(ctx, c)
 		return 0, e.write(ctx, v, func(w *work) error {
-			w.events = append(w.events, Event{"connection", 0})
-			return w.exec(`UPDATE integration SET state = 'ready', tested_at = ?, tested_as = ?, updated_at = ?1 WHERE kind = ?`, w.now, account, kind)
+			w.Events = append(w.Events, Event{"connection", 0})
+			return w.Exec(`UPDATE integration SET state = 'ready', tested_at = ?, tested_as = ?, updated_at = ?1 WHERE kind = ?`, w.Now, account, kind)
 		})
 	}
 	raw, _ := json.Marshal(tok)
-	sealed, err := e.seal(raw, (&conn{kind: kind, account: account, user: sql.NullInt64{Int64: v.ID, Valid: true}}).bound())
+	sealed, err := e.Seal(raw, (&conn{kind: kind, account: account, user: sql.NullInt64{Int64: v.ID, Valid: true}}).bound())
 	if err != nil {
 		return 0, err
 	}
 	var expires any
 	_, domain, _ := strings.Cut(account, "@")
 	if kind == "google" && slices.Contains([]string{"gmail.com", "googlemail.com"}, domain) {
-		expires = e.Now().AddDate(0, 0, 7).UTC().Format(stamp)
+		expires = e.Now().AddDate(0, 0, 7).UTC().Format(Stamp)
 	}
 	var connection, box int64
 	err = e.write(ctx, v, func(w *work) error {
 		var owner sql.NullInt64
 		var kindHad string
-		err := w.tx.QueryRowContext(w.ctx, `SELECT m.user_id, m.kind FROM mailbox m JOIN connection n ON n.id = m.connection_id WHERE m.address = ? AND n.state <> 'disconnected'`, account).Scan(&owner, &kindHad)
+		err := w.Tx.QueryRowContext(w.Ctx, `SELECT m.user_id, m.kind FROM mailbox m JOIN connection n ON n.id = m.connection_id WHERE m.address = ? AND n.state <> 'disconnected'`, account).Scan(&owner, &kindHad)
 		switch {
 		case err == nil && (kindHad != mailbox || mailbox == "personal" && owner.Int64 != v.ID):
-			return refuse(409, "%s is connected already, by someone else or as another kind of mailbox.", account)
+			return Refuse(409, "%s is connected already, by someone else or as another kind of mailbox.", account)
 		case err != nil && err != sql.ErrNoRows:
 			return err
 		}
-		if err := w.tx.QueryRowContext(w.ctx, `INSERT INTO connection (integration_id, user_id, account, granted, token, expires_at, state, connected_at)
+		if err := w.Tx.QueryRowContext(w.Ctx, `INSERT INTO connection (integration_id, user_id, account, granted, token, expires_at, state, connected_at)
 			VALUES ((SELECT id FROM integration WHERE kind = ?1), ?2, ?3, ?4, ?5, ?6, 'connected', ?7)
 			ON CONFLICT (integration_id, account) WHERE state <> 'disconnected' DO UPDATE SET user_id = excluded.user_id, granted = excluded.granted, token = excluded.token,
 			expires_at = excluded.expires_at, state = 'connected', error = '', connected_at = excluded.connected_at RETURNING id`,
-			kind, v.ID, account, cut(tok.Scope, 2000), sealed, expires, w.now).Scan(&connection); err != nil {
+			kind, v.ID, account, cut(tok.Scope, 2000), sealed, expires, w.Now).Scan(&connection); err != nil {
 			return err
 		}
 		var user any = v.ID
@@ -763,40 +763,40 @@ func (e *Engine) Connected(ctx context.Context, v *Viewer, state, code, refused 
 		if mailbox == "support" {
 			user, teamID = nil, team
 		}
-		if err := w.tx.QueryRowContext(w.ctx, `INSERT INTO mailbox (connection_id, address, kind, user_id, team_id) VALUES (?, ?, ?, ?, ?)
+		if err := w.Tx.QueryRowContext(w.Ctx, `INSERT INTO mailbox (connection_id, address, kind, user_id, team_id) VALUES (?, ?, ?, ?, ?)
 			ON CONFLICT (address) DO UPDATE SET connection_id = excluded.connection_id, is_active = 1, failures = 0, error = '' RETURNING id`,
 			connection, account, mailbox, user, teamID).Scan(&box); err != nil {
 			return err
 		}
-		if !slices.Contains(freeMail, domain) {
-			if err := w.exec(`INSERT INTO company_domain (domain) VALUES (?) ON CONFLICT DO NOTHING`, domain); err != nil {
+		if !slices.Contains(FreeMailDomains, domain) {
+			if err := w.Exec(`INSERT INTO company_domain (domain) VALUES (?) ON CONFLICT DO NOTHING`, domain); err != nil {
 				return err
 			}
 		}
 		if mailbox == "support" {
 			if team.Valid {
-				if err := w.exec(`INSERT OR IGNORE INTO team_object (team_id, object_id) VALUES (?1, ?2), (?1, ?3)`, team.Int64, w.c.objects["case"].ID, w.c.objects["contact"].ID); err != nil {
+				if err := w.Exec(`INSERT OR IGNORE INTO team_object (team_id, object_id) VALUES (?1, ?2), (?1, ?3)`, team.Int64, w.C.ByName["case"].ID, w.C.ByName["contact"].ID); err != nil {
 					return err
 				}
 			}
-			if err := e.Queue(w.ctx, w.tx, "fetch_mail", fmt.Sprint(box), e.Now()); err != nil {
+			if err := e.Queue(w.Ctx, w.Tx, "fetch_mail", fmt.Sprint(box), e.Now()); err != nil {
 				return err
 			}
 		} else {
-			if err := e.Queue(w.ctx, w.tx, "sync_mail", fmt.Sprint(box), e.Now()); err != nil {
+			if err := e.Queue(w.Ctx, w.Tx, "sync_mail", fmt.Sprint(box), e.Now()); err != nil {
 				return err
 			}
-			if err := e.Queue(w.ctx, w.tx, "sync_calendar", fmt.Sprint(box), e.Now()); err != nil {
+			if err := e.Queue(w.Ctx, w.Tx, "sync_calendar", fmt.Sprint(box), e.Now()); err != nil {
 				return err
 			}
 		}
-		w.events = append(w.events, Event{"connection", 0})
-		return w.audit("connection", "made", account, map[string]any{"system": kind, "mailbox": mailbox, "team_id": team})
+		w.Events = append(w.Events, Event{"connection", 0})
+		return w.Audit("connection", "made", account, map[string]any{"system": kind, "mailbox": mailbox, "team_id": team})
 	})
 	if err != nil {
 		return 0, err
 	}
-	return connection, e.load(ctx)
+	return connection, e.Load(ctx)
 }
 
 // whoIs is the address a connection's token belongs to.
@@ -812,8 +812,8 @@ func (e *Engine) whoIs(ctx context.Context, c *conn) (string, error) {
 		return "", err
 	}
 	account := strings.ToLower(strings.TrimSpace(cmp.Or(got.Email, got.Mail, got.UserPrincipalName)))
-	if !emailForm.MatchString(account) || len(account) > 320 {
-		return "", refuse(400, "%s didn't say which address connected.", c.kind)
+	if !EmailForm.MatchString(account) || len(account) > 320 {
+		return "", Refuse(400, "%s didn't say which address connected.", c.kind)
 	}
 	return account, nil
 }
@@ -838,32 +838,32 @@ func (e *Engine) revoke(ctx context.Context, c *conn) {
 // it brought in. For the person who connected it, or an Admin.
 func (e *Engine) Disconnect(ctx context.Context, v *Viewer, id int64) error {
 	if v == nil || v.ID == 0 {
-		return refuse(403, "Sign in to disconnect a mailbox.")
+		return Refuse(403, "Sign in to disconnect a mailbox.")
 	}
 	var user sql.NullInt64
-	if err := e.db.QueryRowContext(ctx, `SELECT user_id FROM connection WHERE id = ? AND state <> 'disconnected'`, id).Scan(&user); err != nil {
-		return cmpErr(ignore(err, sql.ErrNoRows), refuse(404, "There's no such connection."))
+	if err := e.DB().QueryRowContext(ctx, `SELECT user_id FROM connection WHERE id = ? AND state <> 'disconnected'`, id).Scan(&user); err != nil {
+		return CmpErr(Ignore(err, sql.ErrNoRows), Refuse(404, "There's no such connection."))
 	}
 	if user.Int64 != v.ID && !v.Admin {
-		return refuse(404, "There's no such connection.")
+		return Refuse(404, "There's no such connection.")
 	}
 	if c, err := e.conn(ctx, id); err == nil {
 		e.revoke(ctx, c)
 	}
 	return e.write(ctx, v, func(w *work) error {
 		var account string
-		if err := w.tx.QueryRowContext(w.ctx, `UPDATE connection SET state = 'disconnected', token = NULL, disconnected_at = ?, error = '' WHERE id = ? RETURNING account`, w.now, id).Scan(&account); err != nil {
+		if err := w.Tx.QueryRowContext(w.Ctx, `UPDATE connection SET state = 'disconnected', token = NULL, disconnected_at = ?, error = '' WHERE id = ? RETURNING account`, w.Now, id).Scan(&account); err != nil {
 			return err
 		}
-		if err := w.exec(`UPDATE mailbox SET is_active = 0 WHERE connection_id = ?`, id); err != nil {
+		if err := w.Exec(`UPDATE mailbox SET is_active = 0 WHERE connection_id = ?`, id); err != nil {
 			return err
 		}
 		// Slack's and Zoom's secrets are the company's app's: disconnecting forgets them.
-		if err := w.exec(`UPDATE integration SET secret = NULL, state = 'draft', tested_at = NULL, tested_as = NULL, updated_at = ? WHERE kind IN ('slack', 'zoom')
-			AND id = (SELECT integration_id FROM connection WHERE id = ?)`, w.now, id); err != nil {
+		if err := w.Exec(`UPDATE integration SET secret = NULL, state = 'draft', tested_at = NULL, tested_as = NULL, updated_at = ? WHERE kind IN ('slack', 'zoom')
+			AND id = (SELECT integration_id FROM connection WHERE id = ?)`, w.Now, id); err != nil {
 			return err
 		}
-		w.events = append(w.events, Event{"connection", 0})
-		return w.audit("connection", "removed", account, map[string]any{})
+		w.Events = append(w.Events, Event{"connection", 0})
+		return w.Audit("connection", "removed", account, map[string]any{})
 	})
 }

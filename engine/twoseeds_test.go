@@ -103,7 +103,7 @@ func TestTheSeedsBecomeOne(t *testing.T) {
 	must(e.LoadImport(ctx, ana, zr.ID, true, false))(t)
 	for range 100 {
 		drain(t, e)
-		if must(e.run(ctx, zr.ID))(t).State == "ready" {
+		if must(e.RunOf(ctx, zr.ID))(t).State == "ready" {
 			break
 		}
 		*now = now.Add(time.Minute)

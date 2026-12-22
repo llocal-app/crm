@@ -234,7 +234,7 @@ func TestWhatAReportReaches(t *testing.T) {
 	}
 	for _, id := range web[:2] {
 		ok(t, e.Recast(ctx, ana, "lead", id, "contact"))
-		must(e.db.Exec(`UPDATE person SET converted_at = '2027-03-10T10:00:00Z' WHERE id = ?`, id))(t)
+		must(e.DB().Exec(`UPDATE person SET converted_at = '2027-03-10T10:00:00Z' WHERE id = ?`, id))(t)
 	}
 	must(e.Create(ctx, ana, "contact", map[string]any{"last_name": "Never a lead", "source": "Web"}))(t)
 	leads := Report{Object: "lead", Rows: []By{{Field: "source"}}, Values: []Measure{{Fn: "share", Field: "is_converted"}, {Fn: "avg", Field: "converted_at", Since: "created_at"}}}
@@ -246,7 +246,7 @@ func TestWhatAReportReaches(t *testing.T) {
 	}
 
 	// Two calls by Ana and a meeting by Ben, on a deal of Ben's that Cy may not read.
-	e.Access = rules{}
+	e.Access = Rules{}
 	mine := must(e.Create(ctx, ben, "opportunity", map[string]any{"name": "Private", "close_date": "2027-04-01"}))(t)
 	minutes := int64(600)
 	for _, a := range []struct {
@@ -277,31 +277,29 @@ func TestWhatAReportReaches(t *testing.T) {
 // it knows the changes of.
 func TestALocalDayIsTheFormulasDay(t *testing.T) {
 	e := start(t)
-	for _, zone := range []string{"America/Denver", "Europe/London", "Asia/Tokyo", "Australia/Lord_Howe", "UTC", "Asia/Kathmandu"} {
-		c := *e.Catalog()
-		c.zone, _ = time.LoadLocation(zone)
-		c.Company.Zone = zone
+	for _, name := range []string{"America/Denver", "Europe/London", "Asia/Tokyo", "Australia/Lord_Howe", "UTC", "Asia/Kathmandu"} {
+		zone, _ := time.LoadLocation(name)
 		now := time.Date(2027, 2, 15, 18, 0, 0, 0, time.UTC)
 		var times []any
 		for at := now.AddDate(-40, 0, 0); at.Before(now.AddDate(8, 0, 0)); at = at.Add(13*time.Hour + 7*time.Minute) {
-			times = append(times, at.Format(stamp))
+			times = append(times, at.Format(Stamp))
 		}
-		for at := now.AddDate(4, 0, 0).In(c.zone); at.After(now.AddDate(-31, 0, 0)); {
+		for at := now.AddDate(4, 0, 0).In(zone); at.After(now.AddDate(-31, 0, 0)); {
 			start, _ := at.ZoneBounds()
 			if start.IsZero() {
 				break
 			}
-			times, at = append(times, start.UTC().Format(stamp), start.Add(-time.Second).UTC().Format(stamp), start.Add(time.Hour).UTC().Format(stamp)), start.Add(-time.Second)
+			times, at = append(times, start.UTC().Format(Stamp), start.Add(-time.Second).UTC().Format(Stamp), start.Add(time.Hour).UTC().Format(Stamp)), start.Add(-time.Second)
 		}
 		raw, _ := json.Marshal(times)
 		var wrong int
 		var first sql.NullString
-		query := "SELECT count(*), min(value) FROM json_each(?) WHERE (" + c.localDay("value", now) + ") IS NOT formula_day(value, :zone)"
-		if err := e.db.QueryRow(query, string(raw), sql.Named("zone", zone)).Scan(&wrong, &first); err != nil {
+		query := "SELECT count(*), min(value) FROM json_each(?) WHERE (" + LocalDay(zone, "value", now) + ") IS NOT formula_day(value, :zone)"
+		if err := e.DB().QueryRow(query, string(raw), sql.Named("zone", name)).Scan(&wrong, &first); err != nil {
 			t.Fatal(err)
 		}
 		if wrong != 0 {
-			t.Errorf("%s: %d of %d times fall on another day, the first %s", zone, wrong, len(times), first.String)
+			t.Errorf("%s: %d of %d times fall on another day, the first %s", name, wrong, len(times), first.String)
 		}
 	}
 }

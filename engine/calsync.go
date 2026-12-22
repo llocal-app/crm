@@ -34,15 +34,15 @@ func (e *Engine) syncCalendar(ctx context.Context, j *Job) error {
 		return err
 	}
 	var position string
-	if err := e.db.QueryRowContext(ctx, `SELECT calendar_position FROM mailbox WHERE id = ?`, b.id).Scan(&position); err != nil {
+	if err := e.DB().QueryRowContext(ctx, `SELECT calendar_position FROM mailbox WHERE id = ?`, b.id).Scan(&position); err != nil {
 		return err
 	}
 	for until := time.Now().Add(fetchFor); time.Now().Before(until); {
 		got, next, err := cal.Changes(ctx, position)
-		var wait *rateLimited
+		var wait *RateLimited
 		switch {
 		case errors.As(err, &wait):
-			j.Next = e.Now().Add(wait.after)
+			j.Next = e.Now().Add(wait.After)
 			return nil
 		case err == errGone:
 			next, got = "", nil
@@ -54,7 +54,7 @@ func (e *Engine) syncCalendar(ctx context.Context, j *Job) error {
 				return err
 			}
 		}
-		if _, err := e.db.ExecContext(ctx, `UPDATE mailbox SET calendar_position = ? WHERE id = ?`, next, b.id); err != nil {
+		if _, err := e.DB().ExecContext(ctx, `UPDATE mailbox SET calendar_position = ? WHERE id = ?`, next, b.id); err != nil {
 			return err
 		}
 		if next == position || len(got) == 0 && !strings.HasPrefix(next, "p:") {
@@ -81,7 +81,7 @@ func (e *Engine) keepEvent(ctx context.Context, b *supportBox, ev CalEvent) erro
 	}
 	ref := eventRef(b, ev.ID)
 	var record int64
-	if err := ignore(e.db.QueryRowContext(ctx, `SELECT x.record_id FROM external_ref x JOIN record r ON r.id = x.record_id WHERE x.ref = ? AND r.deleted_at IS NULL`,
+	if err := Ignore(e.DB().QueryRowContext(ctx, `SELECT x.record_id FROM external_ref x JOIN record r ON r.id = x.record_id WHERE x.ref = ? AND r.deleted_at IS NULL`,
 		ref).Scan(&record), sql.ErrNoRows); err != nil {
 		return err
 	}
@@ -90,14 +90,14 @@ func (e *Engine) keepEvent(ctx context.Context, b *supportBox, ev CalEvent) erro
 		if record == 0 {
 			return nil
 		}
-		return e.write(ctx, v, func(w *work) error { return w.delete("event", record) })
+		return e.write(ctx, v, func(w *work) error { return w.Delete("event", record) })
 	}
 	zoom := zoomOf(ev)
 	if record == 0 && ev.Private {
 		if zoom == 0 {
 			return nil
 		}
-		_, err := e.db.ExecContext(ctx, `INSERT INTO capture_gone (ref, gone_at) VALUES (?, ?) ON CONFLICT DO NOTHING`, zoomRef(zoom), e.now())
+		_, err := e.DB().ExecContext(ctx, `INSERT INTO capture_gone (ref, gone_at) VALUES (?, ?) ON CONFLICT DO NOTHING`, zoomRef(zoom), e.Stamp())
 		return err
 	}
 	if b.capture == nil {
@@ -109,7 +109,7 @@ func (e *Engine) keepEvent(ctx context.Context, b *supportBox, ev CalEvent) erro
 	k := b.capture
 	var guests, outside []string
 	for _, a := range append([]string{ev.Organizer}, ev.Attendees...) {
-		if a = strings.ToLower(strings.TrimSpace(a)); emailForm.MatchString(a) && !slices.Contains(guests, a) {
+		if a = strings.ToLower(strings.TrimSpace(a)); EmailForm.MatchString(a) && !slices.Contains(guests, a) {
 			guests = append(guests, a)
 			if !k.inside(a) && a != b.address && !k.self(a, ev.Names[a]) {
 				outside = append(outside, a)
@@ -126,7 +126,7 @@ func (e *Engine) keepEvent(ctx context.Context, b *supportBox, ev CalEvent) erro
 		listed, _ := json.Marshal(outside)
 		// Internal, never, noise: nothing is written.
 		if gone || len(outside) == 0 || slices.ContainsFunc(outside, k.shut) || len(guests) > crowd || k.noisy(ev.Organizer) ||
-			e.exists(ctx, e.db, `SELECT 1 FROM endpoint WHERE kind = 'email' AND is_ignored = 1 AND address IN (SELECT value FROM json_each(?))`, string(listed)) == nil {
+			e.Exists(ctx, e.DB(), `SELECT 1 FROM endpoint WHERE kind = 'email' AND is_ignored = 1 AND address IN (SELECT value FROM json_each(?))`, string(listed)) == nil {
 			return nil
 		}
 	}
@@ -159,8 +159,8 @@ func (e *Engine) keepEvent(ctx context.Context, b *supportBox, ev CalEvent) erro
 		}
 		private = true
 	}
-	values := map[string]any{"subject": cut(cmp.Or(strings.TrimSpace(ev.Subject), "(no title)"), 255), "start_at": ev.Start.UTC().Format(stamp), "end_at": later(ev.End, ev.Start).UTC().Format(stamp),
-		"is_all_day": ev.AllDay, "location": nullable(cut(ev.Location, 255)), "meeting_url": nullable(cut(ev.MeetingURL, 2000)), "description": nullable(cut(ev.Description, 32<<10)),
+	values := map[string]any{"subject": cut(cmp.Or(strings.TrimSpace(ev.Subject), "(no title)"), 255), "start_at": ev.Start.UTC().Format(Stamp), "end_at": later(ev.End, ev.Start).UTC().Format(Stamp),
+		"is_all_day": ev.AllDay, "location": Nullable(cut(ev.Location, 255)), "meeting_url": Nullable(cut(ev.MeetingURL, 2000)), "description": Nullable(cut(ev.Description, 32<<10)),
 		"show_as": map[bool]string{true: "busy", false: "free"}[ev.Busy]}
 	if who.Valid {
 		values["who_id"] = who.Int64
@@ -171,13 +171,13 @@ func (e *Engine) keepEvent(ctx context.Context, b *supportBox, ev CalEvent) erro
 	return e.write(ctx, v, func(w *work) error {
 		id := record
 		if record != 0 {
-			if err := w.update("event", record, values, nil); err != nil {
+			if err := w.Update("event", record, values, nil); err != nil {
 				return err
 			}
 		} else {
 			values["type"], values["owner_id"] = "Meeting", b.user.Int64
 			var err error
-			if id, err = w.create("event", values); err != nil {
+			if id, err = w.Create("event", values); err != nil {
 				return err
 			}
 			// Everyone asked is kept with the name they came with: a guest of its Zoom meeting known only by name is matched by it.
@@ -187,18 +187,18 @@ func (e *Engine) keepEvent(ctx context.Context, b *supportBox, ev CalEvent) erro
 					return err
 				}
 				if a == b.address {
-					err = w.exec(`UPDATE endpoint SET user_id = ? WHERE id = ? AND person_id IS NULL AND user_id IS NULL`, b.user.Int64, end)
+					err = w.Exec(`UPDATE endpoint SET user_id = ? WHERE id = ? AND person_id IS NULL AND user_id IS NULL`, b.user.Int64, end)
 				} else if !person.Valid && slices.Contains(outside, a) {
-					err = w.exec(`UPDATE endpoint SET person_id = (SELECT p.id FROM person p JOIN record r ON r.id = p.id WHERE p.email = ? AND r.deleted_at IS NULL ORDER BY p.id LIMIT 1) WHERE id = ? AND user_id IS NULL`, a, end)
+					err = w.Exec(`UPDATE endpoint SET person_id = (SELECT p.id FROM person p JOIN record r ON r.id = p.id WHERE p.email = ? AND r.deleted_at IS NULL ORDER BY p.id LIMIT 1) WHERE id = ? AND user_id IS NULL`, a, end)
 				}
 				if err != nil {
 					return err
 				}
-				if err := w.exec(`INSERT INTO event_attendee (event_id, endpoint_id) VALUES (?, ?) ON CONFLICT DO NOTHING`, id, end); err != nil {
+				if err := w.Exec(`INSERT INTO event_attendee (event_id, endpoint_id) VALUES (?, ?) ON CONFLICT DO NOTHING`, id, end); err != nil {
 					return err
 				}
 			}
-			if err := w.exec(`INSERT INTO external_ref (ref, record_id, url, seen_at) VALUES (?, ?, nullif(?, ''), ?)`, ref, id, cut(ev.URL, 2000), w.now); err != nil {
+			if err := w.Exec(`INSERT INTO external_ref (ref, record_id, url, seen_at) VALUES (?, ?, nullif(?, ''), ?)`, ref, id, cut(ev.URL, 2000), w.Now); err != nil {
 				return err
 			}
 		}
@@ -206,19 +206,19 @@ func (e *Engine) keepEvent(ctx context.Context, b *supportBox, ev CalEvent) erro
 			return nil
 		}
 		// Its Zoom meeting, by the number in its link, joins it once it is held, and lends it who was asked.
-		return w.exec(`INSERT INTO external_ref (ref, record_id, seen_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING`, zoomRef(zoom), id, w.now)
+		return w.Exec(`INSERT INTO external_ref (ref, record_id, seen_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING`, zoomRef(zoom), id, w.Now)
 	})
 }
 
 // endpointOf is a person's email endpoint, made if they have an address and none yet.
 func (w *work) endpointOf(person int64) (int64, error) {
 	var email sql.NullString
-	if err := w.tx.QueryRowContext(w.ctx, `SELECT email FROM person WHERE id = ?`, person).Scan(&email); err != nil || !email.Valid {
-		return 0, ignore(err, sql.ErrNoRows)
+	if err := w.Tx.QueryRowContext(w.Ctx, `SELECT email FROM person WHERE id = ?`, person).Scan(&email); err != nil || !email.Valid {
+		return 0, Ignore(err, sql.ErrNoRows)
 	}
 	id, _, _, err := w.address(email.String, "")
 	if err == nil {
-		err = w.exec(`UPDATE endpoint SET person_id = ? WHERE id = ? AND user_id IS NULL`, person, id)
+		err = w.Exec(`UPDATE endpoint SET person_id = ? WHERE id = ? AND user_id IS NULL`, person, id)
 	}
 	return id, err
 }
@@ -243,9 +243,9 @@ func (e *Engine) pushEvent(ctx context.Context, j *Job) error {
 	id, _ := strconv.ParseInt(j.About, 10, 64)
 	j.Done = true
 	_, err := e.push(ctx, id, "")
-	var wait *rateLimited
+	var wait *RateLimited
 	if errors.As(err, &wait) {
-		j.Done, j.Next = false, e.Now().Add(wait.after)
+		j.Done, j.Next = false, e.Now().Add(wait.After)
 		return nil
 	}
 	if err != nil {
@@ -263,7 +263,7 @@ func (e *Engine) push(ctx context.Context, id int64, meeting string) (string, er
 	var owner sql.NullInt64
 	var url, who, page sql.NullString
 	var gone sql.NullString
-	err := e.db.QueryRowContext(ctx, `SELECT r.owner_id, r.deleted_at, x.subject, coalesce(x.description, ''), coalesce(x.location, ''), x.start_at, x.end_at, x.is_all_day, coalesce(x.type, ''), x.meeting_url,
+	err := e.DB().QueryRowContext(ctx, `SELECT r.owner_id, r.deleted_at, x.subject, coalesce(x.description, ''), coalesce(x.location, ''), x.start_at, x.end_at, x.is_all_day, coalesce(x.type, ''), x.meeting_url,
 		(SELECT email FROM person WHERE id = x.who_id), (SELECT meeting FROM booking_page WHERE id = x.booking_page_id) FROM event x JOIN record r ON r.id = x.id WHERE x.id = ?`, id).Scan(&owner, &gone, &ev.Subject, &ev.Description, &ev.Location,
 		&start, &end, &ev.AllDay, &kind, &url, &who, &page)
 	if err == sql.ErrNoRows || err == nil && (!owner.Valid || gone.Valid) {
@@ -273,7 +273,7 @@ func (e *Engine) push(ctx context.Context, id int64, meeting string) (string, er
 	}
 	ev.Start, ev.End, ev.MeetingURL = instant(start), instant(end), url.String
 	var box int64
-	if err := e.db.QueryRowContext(ctx, `SELECT m.id FROM mailbox m JOIN connection n ON n.id = m.connection_id WHERE m.kind = 'personal' AND m.user_id = ? AND m.is_active = 1 AND n.state = 'connected'
+	if err := e.DB().QueryRowContext(ctx, `SELECT m.id FROM mailbox m JOIN connection n ON n.id = m.connection_id WHERE m.kind = 'personal' AND m.user_id = ? AND m.is_active = 1 AND n.state = 'connected'
 		ORDER BY m.id LIMIT 1`, owner.Int64).Scan(&box); err == sql.ErrNoRows {
 		return "", nil
 	} else if err != nil {
@@ -286,7 +286,7 @@ func (e *Engine) push(ctx context.Context, id int64, meeting string) (string, er
 	if who.Valid {
 		ev.Attendees = append(ev.Attendees, who.String)
 	}
-	if err := each(ctx, e.db, `SELECT ep.address FROM event_attendee a JOIN endpoint ep ON ep.id = a.endpoint_id WHERE a.event_id = ? AND ep.kind = 'email'`, []any{id}, func(rows *sql.Rows) error {
+	if err := Each(ctx, e.DB(), `SELECT ep.address FROM event_attendee a JOIN endpoint ep ON ep.id = a.endpoint_id WHERE a.event_id = ? AND ep.kind = 'email'`, []any{id}, func(rows *sql.Rows) error {
 		var a string
 		err := rows.Scan(&a)
 		if !contains(ev.Attendees, a) {
@@ -306,7 +306,7 @@ func (e *Engine) push(ctx context.Context, id int64, meeting string) (string, er
 	ev.Meeting = meeting
 	prefix := eventRef(b, "")
 	var had string
-	if err := ignore(e.db.QueryRowContext(ctx, `SELECT substr(ref, ?) FROM external_ref WHERE record_id = ? AND ref LIKE ? || '%'`, len(prefix)+1, id, prefix).Scan(&had), sql.ErrNoRows); err != nil {
+	if err := Ignore(e.DB().QueryRowContext(ctx, `SELECT substr(ref, ?) FROM external_ref WHERE record_id = ? AND ref LIKE ? || '%'`, len(prefix)+1, id, prefix).Scan(&had), sql.ErrNoRows); err != nil {
 		return "", err
 	}
 	ev.ID = had
@@ -320,12 +320,12 @@ func (e *Engine) push(ctx context.Context, id int64, meeting string) (string, er
 	}
 	return got.MeetingURL, e.write(ctx, &Viewer{ID: owner.Int64, Admin: true, Through: "calendar"}, func(w *work) error {
 		if had == "" {
-			if err := w.exec(`INSERT INTO external_ref (ref, record_id, url, seen_at) VALUES (?, ?, nullif(?, ''), ?) ON CONFLICT DO NOTHING`, eventRef(b, got.ID), id, cut(got.URL, 2000), w.now); err != nil {
+			if err := w.Exec(`INSERT INTO external_ref (ref, record_id, url, seen_at) VALUES (?, ?, nullif(?, ''), ?) ON CONFLICT DO NOTHING`, eventRef(b, got.ID), id, cut(got.URL, 2000), w.Now); err != nil {
 				return err
 			}
 		}
 		if got.MeetingURL != "" && got.MeetingURL != ev.MeetingURL {
-			return w.update("event", id, map[string]any{"meeting_url": cut(got.MeetingURL, 2000)}, nil)
+			return w.Update("event", id, map[string]any{"meeting_url": cut(got.MeetingURL, 2000)}, nil)
 		}
 		return nil
 	})
@@ -336,7 +336,7 @@ func (e *Engine) push(ctx context.Context, id int64, meeting string) (string, er
 func (e *Engine) cancelled(ctx context.Context, j *Job) error {
 	id, _ := strconv.ParseInt(j.About, 10, 64)
 	var gone sql.NullString
-	if err := e.db.QueryRowContext(ctx, `SELECT deleted_at FROM record WHERE id = ?`, id).Scan(&gone); err != nil && err != sql.ErrNoRows {
+	if err := e.DB().QueryRowContext(ctx, `SELECT deleted_at FROM record WHERE id = ?`, id).Scan(&gone); err != nil && err != sql.ErrNoRows {
 		return err
 	}
 	j.Done = true
@@ -344,9 +344,9 @@ func (e *Engine) cancelled(ctx context.Context, j *Job) error {
 		return nil
 	}
 	err := e.cancelEvent(ctx, id)
-	var wait *rateLimited
+	var wait *RateLimited
 	if errors.As(err, &wait) {
-		j.Done, j.Next = false, e.Now().Add(wait.after)
+		j.Done, j.Next = false, e.Now().Add(wait.After)
 		return nil
 	}
 	j.Done = err == nil
@@ -357,7 +357,7 @@ func (e *Engine) cancelled(ctx context.Context, j *Job) error {
 func (e *Engine) cancelEvent(ctx context.Context, id int64) error {
 	var ref string
 	var box int64
-	err := e.db.QueryRowContext(ctx, `SELECT x.ref, m.id FROM external_ref x JOIN mailbox m ON x.ref LIKE '%:' || m.id || ':event:%' WHERE x.record_id = ? LIMIT 1`, id).Scan(&ref, &box)
+	err := e.DB().QueryRowContext(ctx, `SELECT x.ref, m.id FROM external_ref x JOIN mailbox m ON x.ref LIKE '%:' || m.id || ':event:%' WHERE x.record_id = ? LIMIT 1`, id).Scan(&ref, &box)
 	if err == sql.ErrNoRows {
 		return nil
 	} else if err != nil {
@@ -378,8 +378,8 @@ func (e *Engine) cancelEvent(ctx context.Context, id int64) error {
 // events they have here that are busy.
 func (e *Engine) busy(ctx context.Context, user int64, from, to time.Time) ([][2]time.Time, error) {
 	var out [][2]time.Time
-	if err := each(ctx, e.db, `SELECT x.start_at, x.end_at FROM event x JOIN record r ON r.id = x.id WHERE r.owner_id = ? AND r.deleted_at IS NULL AND x.show_as = 'busy'
-		AND x.start_at < ? AND x.end_at > ?`, []any{user, to.UTC().Format(stamp), from.UTC().Format(stamp)}, func(rows *sql.Rows) error {
+	if err := Each(ctx, e.DB(), `SELECT x.start_at, x.end_at FROM event x JOIN record r ON r.id = x.id WHERE r.owner_id = ? AND r.deleted_at IS NULL AND x.show_as = 'busy'
+		AND x.start_at < ? AND x.end_at > ?`, []any{user, to.UTC().Format(Stamp), from.UTC().Format(Stamp)}, func(rows *sql.Rows) error {
 		var s, t string
 		err := rows.Scan(&s, &t)
 		out = append(out, [2]time.Time{instant(s), instant(t)})
@@ -388,7 +388,7 @@ func (e *Engine) busy(ctx context.Context, user int64, from, to time.Time) ([][2
 		return nil, err
 	}
 	var box int64
-	if err := e.db.QueryRowContext(ctx, `SELECT m.id FROM mailbox m JOIN connection n ON n.id = m.connection_id WHERE m.kind = 'personal' AND m.user_id = ? AND m.is_active = 1 AND n.state = 'connected'
+	if err := e.DB().QueryRowContext(ctx, `SELECT m.id FROM mailbox m JOIN connection n ON n.id = m.connection_id WHERE m.kind = 'personal' AND m.user_id = ? AND m.is_active = 1 AND n.state = 'connected'
 		ORDER BY m.id LIMIT 1`, user).Scan(&box); err == sql.ErrNoRows {
 		return out, nil
 	} else if err != nil {

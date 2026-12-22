@@ -316,7 +316,7 @@ func (o outlook) Raw(ctx context.Context, key string) (io.ReadCloser, error) {
 			return nil, err
 		}
 		if len(found.Value) == 0 {
-			return nil, refuse(404, "The mailbox no longer has that message.")
+			return nil, Refuse(404, "The mailbox no longer has that message.")
 		}
 		key = found.Value[0].ID
 	}

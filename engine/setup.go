@@ -36,12 +36,12 @@ type Waiting struct {
 
 // Removed is Setup's bin, newest first, for an Admin.
 func (e *Engine) Removed(ctx context.Context, v *Viewer) ([]Waiting, error) {
-	if err := admin(v); err != nil {
+	if err := OnlyAdmin(v); err != nil {
 		return nil, err
 	}
 	c := e.Catalog()
 	goes := map[string]string{}
-	err := each(ctx, e.db, `SELECT kind || ':' || about, run_at FROM job WHERE kind IN ('drop_field', 'drop_object')`, nil, func(rows *sql.Rows) error {
+	err := Each(ctx, e.db, `SELECT kind || ':' || about, run_at FROM job WHERE kind IN ('drop_field', 'drop_object')`, nil, func(rows *sql.Rows) error {
 		var job, at string
 		err := rows.Scan(&job, &at)
 		goes[job] = at
@@ -54,12 +54,12 @@ func (e *Engine) Removed(ctx context.Context, v *Viewer) ([]Waiting, error) {
 		}
 	}
 	for _, f := range c.gone {
-		if f.object.RemovedAt != "" {
+		if f.Object.RemovedAt != "" {
 			continue
 		}
-		object := f.object.Name
+		object := f.Object.Name
 		if f.onlyFor != 0 {
-			object = c.byID[f.onlyFor].Name
+			object = c.ByID[f.onlyFor].Name
 		}
 		out = append(out, Waiting{f.ID, "field", object, f.Name, f.Label, f.Type, f.RemovedAt, goes[fmt.Sprint("drop_field:", f.ID)]})
 	}
@@ -86,7 +86,7 @@ var typeNames = map[formula.Type]string{formula.Number: "number", formula.Text: 
 // a formula field's types; any when blank), or with rule a validation rule's, which gives yes
 // or no and may ask what a save changes.
 func (e *Engine) CheckFormula(v *Viewer, object, source, what string, rule bool) (*Checked, error) {
-	if err := admin(v); err != nil {
+	if err := OnlyAdmin(v); err != nil {
 		return nil, err
 	}
 	c := e.Catalog()
@@ -105,13 +105,13 @@ func (e *Engine) CheckFormula(v *Viewer, object, source, what string, rule bool)
 		}
 		return &Checked{Error: err.Error()}, nil
 	}
-	parsed, err := Parse(source, formulas{c: c}, at)
+	parsed, err := c.Formula(source, at)
 	if err != nil {
 		return said(err)
 	}
 	if want := gives[what]; want != 0 && parsed.Gives() != want {
 		at.Gives = want
-		_, err := Parse(source, formulas{c: c}, at)
+		_, err := c.Formula(source, at)
 		return said(err)
 	}
 	return &Checked{Gives: typeNames[parsed.Gives()]}, nil
@@ -120,7 +120,7 @@ func (e *Engine) CheckFormula(v *Viewer, object, source, what string, rule bool)
 // TryRule says whether a rule's criteria would refuse a save of a record as it is now, for an
 // Admin trying the rule before saving it.
 func (e *Engine) TryRule(ctx context.Context, v *Viewer, object, criteria string, id int64) (bool, error) {
-	if err := admin(v); err != nil {
+	if err := OnlyAdmin(v); err != nil {
 		return false, err
 	}
 	c := e.Catalog()
@@ -128,17 +128,17 @@ func (e *Engine) TryRule(ctx context.Context, v *Viewer, object, criteria string
 	if err != nil {
 		return false, err
 	}
-	parsed, err := Parse(criteria, formulas{c: c}, Place{Object: o.Name, Gives: Checkbox, Before: true, User: true})
+	parsed, err := c.Formula(criteria, Place{Object: o.Name, Gives: Checkbox, Before: true, User: true})
 	if err != nil {
-		return false, refuse(400, "%s", err)
+		return false, Refuse(400, "%s", err)
 	}
-	row, err := e.row(ctx, c, v, o, id)
+	row, err := e.StoredRow(ctx, c, v, o, id)
 	if err == sql.ErrNoRows {
-		return false, refuse(404, "There's no %s %d to try it on.", strings.ToLower(o.Label), id)
+		return false, Refuse(404, "There's no %s %d to try it on.", strings.ToLower(o.Label), id)
 	} else if err != nil {
 		return false, err
 	}
-	broken, err := parsed.Eval(e.on(ctx, e.db, c, v, o, row, row))
+	broken, err := parsed.Eval(e.OnRow(ctx, e.db, c, v, o, row, row))
 	return broken == true, err
 }
 
@@ -167,7 +167,7 @@ func (e *Engine) Hides(v *Viewer, o *Object, r *Rule) bool {
 		return false
 	}
 	return slices.ContainsFunc(r.criteria.Names(), func(n formula.Name) bool {
-		on := c.objects[n.Object]
+		on := c.ByName[n.Object]
 		return on != nil && on.byName[n.Field] != nil && e.Access.Field(v, on.byName[n.Field]) == "hidden"
 	})
 }
@@ -182,7 +182,7 @@ func (e *Engine) Owing(ctx context.Context, v *Viewer, object string, id int64, 
 	if err != nil {
 		return nil, err
 	}
-	row, err := e.row(ctx, c, v, o, id)
+	row, err := e.StoredRow(ctx, c, v, o, id)
 	if err != nil {
 		return nil, err
 	}
@@ -198,7 +198,7 @@ func (e *Engine) Owing(ctx context.Context, v *Viewer, object string, id int64, 
 				for i := 0; i < len(values); i += 2 {
 					with[values[i].(string)] = values[i+1]
 				}
-				broken, failed := r.criteria.Eval(e.on(ctx, e.db, c, v, o, with, row))
+				broken, failed := r.criteria.Eval(e.OnRow(ctx, e.db, c, v, o, with, row))
 				err = cmp.Or(err, failed)
 				return broken == true
 			}
@@ -215,9 +215,23 @@ func (e *Engine) Owing(ctx context.Context, v *Viewer, object string, id int64, 
 	}, nil
 }
 
+// MayChange says the viewer may change a record, asking nothing of it but that.
+func (e *Engine) MayChange(ctx context.Context, v *Viewer, object string, id int64) bool {
+	o, err := e.Catalog().Object(object)
+	if err != nil {
+		return false
+	}
+	query, args, keys := e.RowSQL(e.Catalog(), v, o, id, "change")
+	into := make([]any, len(keys))
+	for i := range into {
+		into[i] = new(any)
+	}
+	return e.db.QueryRowContext(ctx, query, args...).Scan(into...) == nil
+}
+
 // row is a record's stored values as the viewer may read them, for a formula to work out.
-func (e *Engine) row(ctx context.Context, c *Catalog, v *Viewer, o *Object, id int64) (map[string]any, error) {
-	query, args, keys := e.rowSQL(c, v, o, id, "read")
+func (e *Engine) StoredRow(ctx context.Context, c *Catalog, v *Viewer, o *Object, id int64) (map[string]any, error) {
+	query, args, keys := e.RowSQL(c, v, o, id, "read")
 	values, into := make([]any, len(keys)), make([]any, len(keys))
 	for i := range values {
 		into[i] = &values[i]
@@ -235,7 +249,7 @@ func (e *Engine) row(ctx context.Context, c *Catalog, v *Viewer, o *Object, id i
 // Sample works a formula that reads well out on the record of the object changed last, for
 // the preview beside it. Nothing to read, or a value that won't work out, leaves it as it is.
 func (e *Engine) Sample(ctx context.Context, v *Viewer, object, source string, checked *Checked) error {
-	if err := admin(v); err != nil {
+	if err := OnlyAdmin(v); err != nil {
 		return err
 	}
 	c := e.Catalog()
@@ -243,7 +257,7 @@ func (e *Engine) Sample(ctx context.Context, v *Viewer, object, source string, c
 	if err != nil || checked.Error != "" {
 		return nil
 	}
-	parsed, err := Parse(source, formulas{c: c}, Place{Object: o.Name, User: true})
+	parsed, err := c.Formula(source, Place{Object: o.Name, User: true})
 	if err != nil {
 		return nil
 	}
@@ -251,41 +265,41 @@ func (e *Engine) Sample(ctx context.Context, v *Viewer, object, source string, c
 	if err != nil || len(last.Records) == 0 {
 		return nil
 	}
-	id := num(last.Records[0]["id"])
-	row, err := e.row(ctx, c, v, o, id)
+	id := Num(last.Records[0]["id"])
+	row, err := e.StoredRow(ctx, c, v, o, id)
 	if err != nil {
 		return nil
 	}
-	value, err := parsed.Eval(e.on(ctx, e.db, c, v, o, row, row))
+	value, err := parsed.Eval(e.OnRow(ctx, e.db, c, v, o, row, row))
 	if err != nil || value == nil {
 		return nil
 	}
 	var name string
 	e.db.QueryRowContext(ctx, `SELECT name FROM record WHERE id = ?`, id).Scan(&name)
-	checked.Sample, checked.SampleOf = value, e.called(v, o, name)
+	checked.Sample, checked.SampleOf = value, e.Called(v, o, name)
 	return nil
 }
 
 // SaveSections sets the sections of an object's record page and its form, in order, with
 // their fields in order. A field in none is not on the page.
 func (e *Engine) SaveSections(ctx context.Context, v *Viewer, object string, sections []Section) error {
-	return e.changeAs(ctx, v, "sections", "changed", func(tx *sql.Tx, c *Catalog) (string, any, error) {
+	return e.ChangeAs(ctx, v, "sections", "changed", func(tx *sql.Tx, c *Catalog) (string, any, error) {
 		o, err := c.Object(object)
 		if err != nil {
 			return "", nil, err
 		}
-		if !o.stored() {
-			return "", nil, refuse(400, "%s have no page of sections.", o.Plural)
+		if !o.Stored() {
+			return "", nil, Refuse(400, "%s have no page of sections.", o.Plural)
 		}
 		placed, labels := map[string]bool{}, map[string]bool{}
 		for _, s := range sections {
 			if strings.TrimSpace(s.Label) == "" || labels[strings.ToLower(s.Label)] {
-				return "", nil, refuse(400, "Each section has a name of its own.")
+				return "", nil, Refuse(400, "Each section has a name of its own.")
 			}
 			labels[strings.ToLower(s.Label)] = true
 			for _, name := range s.Fields {
 				if o.byName[name] == nil || placed[name] {
-					return "", nil, refuse(400, "%s have no field %s to place, or it is placed twice.", o.Plural, name)
+					return "", nil, Refuse(400, "%s have no field %s to place, or it is placed twice.", o.Plural, name)
 				}
 				placed[name] = true
 			}
@@ -348,7 +362,7 @@ type Hours struct {
 
 // Company reads the company's settings, for an Admin.
 func (e *Engine) Company(ctx context.Context, v *Viewer) (*CompanySettings, error) {
-	if err := admin(v); err != nil {
+	if err := OnlyAdmin(v); err != nil {
 		return nil, err
 	}
 	co := e.Catalog().Company
@@ -357,7 +371,7 @@ func (e *Engine) Company(ctx context.Context, v *Viewer) (*CompanySettings, erro
 		Scan(&s.QuoteTerms, &s.Address, &s.Phone, &s.Email, &s.TaxNumber, &s.TaxRate, &s.HasLogo); err != nil {
 		return nil, err
 	}
-	return s, each(ctx, e.db, `SELECT i.weekday, i.from_minute, i.to_minute FROM company c JOIN business_hours_interval i ON i.business_hours_id = c.business_hours_id
+	return s, Each(ctx, e.db, `SELECT i.weekday, i.from_minute, i.to_minute FROM company c JOIN business_hours_interval i ON i.business_hours_id = c.business_hours_id
 		ORDER BY i.weekday, i.from_minute`, nil, func(rows *sql.Rows) error {
 		var h Hours
 		err := rows.Scan(&h.Weekday, &h.From, &h.To)
@@ -386,7 +400,7 @@ func (e *Engine) SetCompany(ctx context.Context, v *Viewer, s CompanySettings) e
 	if err != nil {
 		return err
 	}
-	return e.changeAs(ctx, v, "company", "changed", func(tx *sql.Tx, c *Catalog) (string, any, error) {
+	return e.ChangeAs(ctx, v, "company", "changed", func(tx *sql.Tx, c *Catalog) (string, any, error) {
 		s.Currency = strings.ToUpper(strings.TrimSpace(s.Currency))
 		if _, err := time.LoadLocation(s.Zone); err != nil || s.Zone == "" || s.Zone == "Local" {
 			return "", nil, &Error{Status: 400, Fields: []FieldError{{"time_zone", "A time zone is a name like America/Denver."}}}
@@ -409,14 +423,14 @@ func (e *Engine) SetCompany(ctx context.Context, v *Viewer, s CompanySettings) e
 			most        int
 		}{{"document_address", s.Address, 500}, {"document_phone", s.Phone, 40}, {"document_email", s.Email, 254}, {"document_tax_number", s.TaxNumber, 60}} {
 			if len(f.value) > f.most {
-				return "", nil, refusingOn(f.name, i18n.T("company.document_long", "Keep it under {n, number} characters.", "n", f.most))
+				return "", nil, RefusingOn(f.name, i18n.T("company.document_long", "Keep it under {n, number} characters.", "n", f.most))
 			}
 		}
 		if s.TaxRate < 0 || s.TaxRate > 100 || math.Round(s.TaxRate*100) != s.TaxRate*100 {
-			return "", nil, refusingOn("tax_rate", i18n.T("company.tax_rate_form", "A tax rate is a percent from 0 to 100, to two places: 8.81."))
+			return "", nil, RefusingOn("tax_rate", i18n.T("company.tax_rate_form", "A tax rate is a percent from 0 to 100, to two places: 8.81."))
 		}
-		if s.Email != "" && !emailForm.MatchString(s.Email) {
-			return "", nil, refusingOn("document_email", i18n.T("company.document_email", "An email is an address like sales@example.com."))
+		if s.Email != "" && !EmailForm.MatchString(s.Email) {
+			return "", nil, RefusingOn("document_email", i18n.T("company.document_email", "An email is an address like sales@example.com."))
 		}
 		s.Language, s.WeekStart = cmp.Or(s.Language, was.Language), cmp.Or(s.WeekStart, was.WeekStart)
 		if s.Languages == nil {
@@ -456,7 +470,7 @@ func (e *Engine) SetCompany(ctx context.Context, v *Viewer, s CompanySettings) e
 			{`UPDATE company SET name = ?, currency = ?, time_zone = ?, fiscal_year_month = ?, quote_terms = ?, business_hours_id = ?, language = ?, languages = ?, week_start = nullif(?, 0),
 				document_address = ?, document_phone = ?, document_email = ?, document_tax_number = ?, tax_rate = ?, updated_at = ?, updated_by = nullif(?, 0)`,
 				strings.TrimSpace(s.Name), s.Currency, s.Zone, s.FiscalMonth, strings.TrimSpace(s.QuoteTerms), hours.Int64, s.Language, string(languages), *s.WeekStart,
-				s.Address, s.Phone, s.Email, s.TaxNumber, int64(math.Round(s.TaxRate * 100)), e.now(), v.ID},
+				s.Address, s.Phone, s.Email, s.TaxNumber, int64(math.Round(s.TaxRate * 100)), e.Stamp(), v.ID},
 			{`UPDATE business_hours SET time_zone = ? WHERE id = ? AND time_zone = ?`, s.Zone, hours.Int64, was.Zone},
 		} {
 			if _, err := tx.ExecContext(ctx, step[0].(string), step[1:]...); err != nil {
@@ -509,7 +523,7 @@ var (
 )
 
 // retype checks a change of a field's type and answers the field and what it becomes.
-func (e *Engine) retype(ctx context.Context, q queryer, c *Catalog, object, name string, spec FieldSpec) (*Field, *Field, error) {
+func (e *Engine) retype(ctx context.Context, q Queryer, c *Catalog, object, name string, spec FieldSpec) (*Field, *Field, error) {
 	o, err := c.Object(object)
 	if err != nil {
 		return nil, nil, err
@@ -517,26 +531,26 @@ func (e *Engine) retype(ctx context.Context, q queryer, c *Catalog, object, name
 	f := o.byName[name]
 	switch {
 	case f == nil || !f.Custom || f.Column == "" || !slices.Contains(retypes, f.Type):
-		return nil, nil, refuse(400, "Only a custom field that holds what people type changes type, and %s have none called %s.", o.Plural, name)
+		return nil, nil, Refuse(400, "Only a custom field that holds what people type changes type, and %s have none called %s.", o.Plural, name)
 	case !slices.Contains(retypes, spec.Type):
-		return nil, nil, refuse(400, "A field changes to text, long text, email, phone, web address, number, money, percent, date, time, checkbox or picklist.")
+		return nil, nil, Refuse(400, "A field changes to text, long text, email, phone, web address, number, money, percent, date, time, checkbox or picklist.")
 	case spec.Type == f.Type:
-		return nil, nil, refuse(400, "%s is a %s already.", f.Label, f.Type)
+		return nil, nil, Refuse(400, "%s is a %s already.", f.Label, f.Type)
 	}
 	err = c.naming(ctx, q, f, func(h holder, _ [][2]int) error {
-		return refuse(400, "%s is named in the formula of %s. Change that first.", f.Label, h.what)
+		return Refuse(400, "%s is named in the formula of %s. Change that first.", f.Label, h.what)
 	})
 	if err != nil {
 		return nil, nil, err
 	}
-	for _, other := range c.fields {
+	for _, other := range c.FieldByID {
 		if r := other.Rollup; other.RemovedAt == "" && (other.valuesOf == f.ID || other.controlling == f || r != nil && (r.lookup == f || r.field == f)) {
-			return nil, nil, refuse(400, "%s uses %s. Remove that first.", other.Label, f.Label)
+			return nil, nil, Refuse(400, "%s uses %s. Remove that first.", other.Label, f.Label)
 		}
 	}
-	to := &Field{Name: f.Name, Label: f.Label, Type: spec.Type, Values: spec.Values, Scale: spec.Scale, Column: f.Column, object: f.object, onlyFor: f.onlyFor}
+	to := &Field{Name: f.Name, Label: f.Label, Type: spec.Type, Values: spec.Values, Scale: spec.Scale, Column: f.Column, Object: f.Object, onlyFor: f.onlyFor}
 	if strings.HasSuffix(spec.Type, "picklist") && len(to.Values) == 0 {
-		err := each(ctx, q, fmt.Sprintf(`SELECT DISTINCT %s FROM %s WHERE %[1]s IS NOT NULL AND %[1]s <> '' ORDER BY 1 LIMIT 1000`, ident(f.Column), ident(f.object.Table)), nil, func(rows *sql.Rows) error {
+		err := Each(ctx, q, fmt.Sprintf(`SELECT DISTINCT %s FROM %s WHERE %[1]s IS NOT NULL AND %[1]s <> '' ORDER BY 1 LIMIT 1000`, Ident(f.Column), Ident(f.Object.Table)), nil, func(rows *sql.Rows) error {
 			var raw any
 			if err := rows.Scan(&raw); err != nil {
 				return err
@@ -545,9 +559,9 @@ func (e *Engine) retype(ctx context.Context, q queryer, c *Catalog, object, name
 			if err != nil {
 				return nil
 			}
-			ones := []string{str(text)}
+			ones := []string{Str(text)}
 			if spec.Type == "multi_picklist" {
-				ones = strings.Split(str(text), ";")
+				ones = strings.Split(Str(text), ";")
 			}
 			for _, one := range ones {
 				if one = strings.TrimSpace(one); one != "" && !strings.Contains(one, ";") && len(one) <= 255 && len(to.Values) < 200 && !slices.ContainsFunc(to.Values, func(v Value) bool { return v.Value == one }) {
@@ -580,13 +594,13 @@ func (c *Catalog) carry(from, to *Field, raw any) (any, error) {
 	case to.Type == "currency":
 		x, err := strconv.ParseFloat(strings.TrimSpace(fmt.Sprint(raw)), 64)
 		if err != nil {
-			return nil, refuse(400, "not money")
+			return nil, Refuse(400, "not money")
 		}
 		raw = int64(math.Round(x * scale))
-	case from.Type == "datetime" && to.Type == "date" && len(str(raw)) >= 10:
-		raw = str(raw)[:10]
+	case from.Type == "datetime" && to.Type == "date" && len(Str(raw)) >= 10:
+		raw = Str(raw)[:10]
 	case from.Type == "date" && to.Type == "datetime":
-		raw = str(raw) + "T00:00:00Z"
+		raw = Str(raw) + "T00:00:00Z"
 	}
 	if x, ok := raw.(float64); ok && slices.Contains(texty, to.Type) {
 		raw = strconv.FormatFloat(x, 'f', -1, 64)
@@ -599,7 +613,7 @@ func (c *Catalog) carry(from, to *Field, raw any) (any, error) {
 
 // Conversion says what changing a field's type would do, for an Admin.
 func (e *Engine) Conversion(ctx context.Context, v *Viewer, object, name string, spec FieldSpec) (*Conversion, error) {
-	if err := admin(v); err != nil {
+	if err := OnlyAdmin(v); err != nil {
 		return nil, err
 	}
 	c := e.Catalog()
@@ -611,14 +625,14 @@ func (e *Engine) Conversion(ctx context.Context, v *Viewer, object, name string,
 	for _, v := range to.Values {
 		out.Picks = append(out.Picks, v.Value)
 	}
-	where := ident(f.Column) + " IS NOT NULL"
+	where := Ident(f.Column) + " IS NOT NULL"
 	if f.Type == "checkbox" {
-		where = ident(f.Column) + " <> 0"
+		where = Ident(f.Column) + " <> 0"
 	}
 	if f.onlyFor != 0 {
 		where += fmt.Sprintf(" AND id IN (SELECT id FROM record WHERE object_id = %d)", f.onlyFor)
 	}
-	err = each(ctx, e.db, fmt.Sprintf(`SELECT %s, count(*) FROM %s WHERE %s GROUP BY 1 ORDER BY 2 DESC, 1`, ident(f.Column), ident(f.object.Table), where), nil, func(rows *sql.Rows) error {
+	err = Each(ctx, e.db, fmt.Sprintf(`SELECT %s, count(*) FROM %s WHERE %s GROUP BY 1 ORDER BY 2 DESC, 1`, Ident(f.Column), Ident(f.Object.Table), where), nil, func(rows *sql.Rows) error {
 		var s Sample
 		if err := rows.Scan(&s.Value, &s.Count); err != nil {
 			return err
@@ -640,7 +654,7 @@ func (e *Engine) Conversion(ctx context.Context, v *Viewer, object, name string,
 // Admin with every value that converts copied into it; the old field goes to Setup's bin,
 // to be dropped 30 days on, with the values that did not.
 func (e *Engine) ChangeType(ctx context.Context, v *Viewer, object, name string, spec FieldSpec) error {
-	return e.changeAs(ctx, v, "field", "changed", func(tx *sql.Tx, c *Catalog) (string, any, error) {
+	return e.ChangeAs(ctx, v, "field", "changed", func(tx *sql.Tx, c *Catalog) (string, any, error) {
 		f, to, err := e.retype(ctx, tx, c, object, name, spec)
 		if err != nil {
 			return "", nil, err
@@ -651,7 +665,7 @@ func (e *Engine) ChangeType(ctx context.Context, v *Viewer, object, name string,
 			return target, detail, err
 		}
 		taken := map[string]bool{}
-		if err := each(ctx, tx, `SELECT name FROM pragma_table_info(?)`, []any{f.object.Table}, func(rows *sql.Rows) error {
+		if err := Each(ctx, tx, `SELECT name FROM pragma_table_info(?)`, []any{f.Object.Table}, func(rows *sql.Rows) error {
 			var col string
 			err := rows.Scan(&col)
 			taken[col] = true
@@ -663,20 +677,20 @@ func (e *Engine) ChangeType(ctx context.Context, v *Viewer, object, name string,
 		for n := 2; taken[col]; n++ {
 			col = fmt.Sprintf("%s_%d__c", strings.TrimSuffix(f.Name, "__c"), n)
 		}
-		if n, err := e.rows(ctx, tx, f.object.Table, dropRows); err != nil {
+		if n, err := e.rows(ctx, tx, f.Object.Table, DropRows); err != nil {
 			return "", nil, err
-		} else if n > dropRows {
-			return "", nil, refuse(400, "%s are over %d records, too many to copy while you wait. Add a new field of the type, and fill it by an import.", f.object.Plural, dropRows)
+		} else if n > DropRows {
+			return "", nil, Refuse(400, "%s are over %d records, too many to copy while you wait. Add a new field of the type, and fill it by an import.", f.Object.Plural, DropRows)
 		}
 		unique := f.Unique && slices.Contains([]string{"text", "number", "email", "phone", "url"}, spec.Type)
-		if _, err := tx.ExecContext(ctx, `UPDATE _field SET removed_at = ? WHERE id = ?`, e.now(), f.ID); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE _field SET removed_at = ? WHERE id = ?`, e.Stamp(), f.ID); err != nil {
 			return "", nil, err
 		}
 		var id int64
 		err = tx.QueryRowContext(ctx, `INSERT INTO _field (object_id, name, column_name, alias, only_for_id, label, help, type, scale,
 			is_required, is_unique, is_indexed, is_tracked, is_searchable, is_custom, created_at, created_by)
 			SELECT object_id, name, ?, alias, only_for_id, label, help, ?, ?, is_required, ?, is_indexed, is_tracked, is_searchable, 1, ?, nullif(?, 0) FROM _field WHERE id = ? RETURNING id`,
-			col, spec.Type, spec.Scale, unique, e.now(), v.ID, f.ID).Scan(&id)
+			col, spec.Type, spec.Scale, unique, e.Stamp(), v.ID, f.ID).Scan(&id)
 		if err != nil {
 			return "", nil, err
 		}
@@ -684,14 +698,14 @@ func (e *Engine) ChangeType(ctx context.Context, v *Viewer, object, name string,
 		for n, value := range to.Values {
 			if _, err := tx.ExecContext(ctx, `INSERT INTO _picklist_value (field_id, value, label, position, color) VALUES (?, ?, ?, ?, ?)`,
 				id, value.Value, cmp.Or(value.Label, value.Value), n+1, value.Color); err != nil {
-				return "", nil, refuse(400, "A picklist's values are each there once, with no ; in them.")
+				return "", nil, Refuse(400, "A picklist's values are each there once, with no ; in them.")
 			}
 		}
-		steps := []string{fmt.Sprintf(`ALTER TABLE %s ADD COLUMN %s %s`, ident(f.object.Table), ident(col), columnType[spec.Type])}
+		steps := []string{fmt.Sprintf(`ALTER TABLE %s ADD COLUMN %s %s`, Ident(f.Object.Table), Ident(col), columnType[spec.Type])}
 		for _, t := range []string{"_section_field", "field_access", "stage_field", "pipeline_field", "field_history"} {
 			steps = append(steps, fmt.Sprintf(`UPDATE %s SET field_id = %d WHERE field_id = %d`, t, id, f.ID))
 		}
-		if err := run(ctx, tx, append(steps, indexes(f.object.Table, col, f.Indexed, unique)...)...); err != nil {
+		if err := run(ctx, tx, append(steps, indexes(f.Object.Table, col, f.Indexed, unique)...)...); err != nil {
 			return "", nil, err
 		}
 		type pair struct {
@@ -699,7 +713,7 @@ func (e *Engine) ChangeType(ctx context.Context, v *Viewer, object, name string,
 			value any
 		}
 		var held []pair
-		err = each(ctx, tx, fmt.Sprintf(`SELECT id, %s FROM %s WHERE %[1]s IS NOT NULL`, ident(f.Column), ident(f.object.Table)), nil, func(rows *sql.Rows) error {
+		err = Each(ctx, tx, fmt.Sprintf(`SELECT id, %s FROM %s WHERE %[1]s IS NOT NULL`, Ident(f.Column), Ident(f.Object.Table)), nil, func(rows *sql.Rows) error {
 			var p pair
 			err := rows.Scan(&p.id, &p.value)
 			held = append(held, p)
@@ -719,16 +733,16 @@ func (e *Engine) ChangeType(ctx context.Context, v *Viewer, object, name string,
 				continue
 			}
 			copied++
-			if _, err := tx.ExecContext(ctx, fmt.Sprintf(`UPDATE %s SET %s = ? WHERE id = ?`, ident(f.object.Table), ident(col)), value, p.id); err != nil {
-				return "", nil, mended(err, f.object)
+			if _, err := tx.ExecContext(ctx, fmt.Sprintf(`UPDATE %s SET %s = ? WHERE id = ?`, Ident(f.Object.Table), Ident(col)), value, p.id); err != nil {
+				return "", nil, mended(err, f.Object)
 			}
 		}
 		detail["copied"], detail["lost"] = copied, lost
 		if f.Searchable {
-			if err := e.Queue(ctx, tx, "reindex", fmt.Sprint(cmp.Or(f.onlyFor, f.object.ID)), e.Now()); err != nil {
+			if err := e.Queue(ctx, tx, "reindex", fmt.Sprint(cmp.Or(f.onlyFor, f.Object.ID)), e.Now()); err != nil {
 				return "", nil, err
 			}
 		}
-		return target, detail, e.Queue(ctx, tx, "drop_field", fmt.Sprint(f.ID), e.quiet(c, e.Now().AddDate(0, 0, 30)))
+		return target, detail, e.Queue(ctx, tx, "drop_field", fmt.Sprint(f.ID), e.Quiet(c, e.Now().AddDate(0, 0, 30)))
 	})
 }

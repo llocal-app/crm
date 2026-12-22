@@ -24,7 +24,7 @@ type Engine struct {
 	db      *sql.DB
 	catalog atomic.Pointer[Catalog]
 	// setup is held by whatever changes the catalog, until the new one is in memory.
-	setup sync.Mutex
+	SettingUp sync.Mutex
 	// Access is the one hook that says what a viewer may see and do: the CRM's rules
 	// (access.go) unless a test sets another.
 	Access Access
@@ -32,7 +32,7 @@ type Engine struct {
 	Changed func(...Event)
 	// Now is the clock, and sleep waits on it: a test on a clock of its own moves it instead.
 	Now   func() time.Time
-	sleep func(time.Duration)
+	Sleep func(time.Duration)
 	// People is a colleague as a viewer, by their number: whom a mention may name.
 	People func(ctx context.Context, id int64) (*Viewer, error)
 	// Files is the data folder's files, under which crm/ holds what people attach.
@@ -50,11 +50,11 @@ type Engine struct {
 	// flows are the live versions of the flows switched on: nil until read again.
 	flows atomic.Pointer[flowSet]
 	// outside is how a flow calls an address outside: public ones only.
-	outside func(netip.AddrPort) bool
+	Outside func(netip.AddrPort) bool
 	// hosts says a host is a system's own, the only hosts a pull from it calls; pullTLS is
 	// what a pull trusts, nil for the system's roots (pull.go).
-	hosts   func(vendor, host string) bool
-	pullTLS *tls.Config
+	PullHosts func(vendor, host string) bool
+	PullTLS   *tls.Config
 	// sameRows are the duplicate rules, as stored (same.go).
 	sameRows atomic.Pointer[[]*sameRow]
 }
@@ -79,7 +79,7 @@ type Viewer struct {
 
 // self is whose private mail and meetings the viewer reads: their own, and nobody's while an
 // Admin reads the CRM as a role sees it.
-func (v *Viewer) self() int64 {
+func (v *Viewer) Self() int64 {
 	if v == nil || v.AsRole {
 		return 0
 	}
@@ -94,7 +94,7 @@ type Reach struct {
 	Teams []int64 // and the records that are with these teams
 }
 
-func (r Reach) none() bool { return !r.All && len(r.Users) == 0 && len(r.Teams) == 0 }
+func (r Reach) None() bool { return !r.All && len(r.Users) == 0 && len(r.Teams) == 0 }
 
 // Access is the hook. The builder and the write path ask it about an object with an owner
 // (kind record); for a record that belongs to another, or follows another's access, they
@@ -153,37 +153,37 @@ func (e *Error) In(lang string) string {
 	return e.Msg.In(lang)
 }
 
-func refusing(status int, m i18n.Msg) *Error {
+func Refusing(status int, m i18n.Msg) *Error {
 	return &Error{Status: status, Text: m.String(), Msg: &m}
 }
 
 // refusingOn is a 400 about one field, said as a message.
-func refusingOn(field string, m i18n.Msg) *Error {
-	e := refusing(400, m)
+func RefusingOn(field string, m i18n.Msg) *Error {
+	e := Refusing(400, m)
 	e.Fields = []FieldError{{field, e.Text}}
 	return e
 }
 
-func refuse(status int, format string, args ...any) *Error {
+func Refuse(status int, format string, args ...any) *Error {
 	return &Error{Status: status, Text: fmt.Sprintf(format, args...)}
 }
 
-const stamp = "2006-01-02T15:04:05Z"
+const Stamp = "2006-01-02T15:04:05Z"
 
 // open makes the engine with its own parts and then the app's, each of which registers what it
 // adds; reads the catalog, does what the parts start with, makes whatever the catalog names and
 // the file lacks, and is then ready. It runs after the kit's migrations and before the first
 // request. Its clock is the app's from the first job it queues.
 func open(ctx context.Context, db *sql.DB, now func() time.Time, parts ...func(*Engine)) (*Engine, error) {
-	e := &Engine{db: db, Access: rules{}, Changed: func(...Event) {}, Now: now, sleep: time.Sleep, outside: public, registry: newRegistry()}
+	e := &Engine{db: db, Access: Rules{}, Changed: func(...Event) {}, Now: now, Sleep: time.Sleep, Outside: PublicAddress, registry: newRegistry()}
 	e.jobs = map[string]func(context.Context, *Job) error{
 		"index": e.makeIndex, "drop_field": e.dropField, "drop_object": e.dropObject, "purge_bin": e.purgeBin, "reindex": e.reindex, "hand_on": e.handOn,
 	}
-	e.hosts = e.vendorHost
+	e.PullHosts = e.VendorHost
 	for _, part := range append([]func(*Engine){(*Engine).bell, (*Engine).automation, (*Engine).imports, (*Engine).sames}, parts...) {
 		part(e)
 	}
-	if err := e.load(ctx); err != nil {
+	if err := e.Load(ctx); err != nil {
 		return nil, err
 	}
 	for _, start := range e.starts {
@@ -196,7 +196,7 @@ func open(ctx context.Context, db *sql.DB, now func() time.Time, parts ...func(*
 		return nil, err
 	}
 	if made > 0 {
-		if err := e.load(ctx); err != nil {
+		if err := e.Load(ctx); err != nil {
 			return nil, err
 		}
 	}
@@ -212,17 +212,17 @@ func (e *Engine) Start(do func(context.Context) error) { e.starts = append(e.sta
 // puts a new one in its place.
 func (e *Engine) Catalog() *Catalog { return e.catalog.Load() }
 
-func (e *Engine) now() string { return e.Now().UTC().Format(stamp) }
+func (e *Engine) Stamp() string { return e.Now().UTC().Format(Stamp) }
 
 // queryer is the database or a transaction on it.
-type queryer interface {
+type Queryer interface {
 	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 }
 
 // each runs a query and hands every row to scan.
-func each(ctx context.Context, q queryer, query string, args []any, row func(*sql.Rows) error) error {
+func Each(ctx context.Context, q Queryer, query string, args []any, row func(*sql.Rows) error) error {
 	rows, err := q.QueryContext(ctx, query, args...)
 	if err != nil {
 		return fmt.Errorf("%w: %s", err, query)
@@ -238,9 +238,9 @@ func each(ctx context.Context, q queryer, query string, args []any, row func(*sq
 
 // ident quotes a table's or column's name. Every name comes from the catalog, never from a
 // request.
-func ident(name string) string { return `"` + strings.ReplaceAll(name, `"`, `""`) + `"` }
+func Ident(name string) string { return `"` + strings.ReplaceAll(name, `"`, `""`) + `"` }
 
-func ints(ids []int64) string {
+func Ints(ids []int64) string {
 	parts := make([]string, len(ids))
 	for i, id := range ids {
 		parts[i] = fmt.Sprint(id)

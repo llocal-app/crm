@@ -44,15 +44,15 @@ type SkillType struct {
 // rule's picker name. Everyone signed in reads them; who holds each is given only to an Admin.
 func (e *Engine) Skills(ctx context.Context, v *Viewer) ([]SkillType, error) {
 	if v == nil {
-		return nil, refusing(403, i18n.T("routing.sign_in", "Sign in to read the skills."))
+		return nil, Refusing(403, i18n.T("routing.sign_in", "Sign in to read the skills."))
 	}
-	return e.skills(ctx, e.db, v.Admin)
+	return e.skills(ctx, e.DB(), v.Admin)
 }
 
-func (e *Engine) skills(ctx context.Context, q queryer, holders bool) ([]SkillType, error) {
+func (e *Engine) skills(ctx context.Context, q Queryer, holders bool) ([]SkillType, error) {
 	out := []SkillType{}
 	at := map[int64]int{}
-	if err := each(ctx, q, `SELECT id, name, is_active FROM skill_type ORDER BY position, id`, nil, func(rows *sql.Rows) error {
+	if err := Each(ctx, q, `SELECT id, name, is_active FROM skill_type ORDER BY position, id`, nil, func(rows *sql.Rows) error {
 		k := SkillType{Skills: []Skill{}}
 		err := rows.Scan(&k.ID, &k.Name, &k.Active)
 		at[k.ID] = len(out)
@@ -62,7 +62,7 @@ func (e *Engine) skills(ctx context.Context, q queryer, holders bool) ([]SkillTy
 		return nil, err
 	}
 	where := map[int64][2]int{}
-	if err := each(ctx, q, `SELECT id, skill_type_id, name, is_active FROM skill ORDER BY position, id`, nil, func(rows *sql.Rows) error {
+	if err := Each(ctx, q, `SELECT id, skill_type_id, name, is_active FROM skill ORDER BY position, id`, nil, func(rows *sql.Rows) error {
 		var s Skill
 		if err := rows.Scan(&s.ID, &s.Type, &s.Name, &s.Active); err != nil {
 			return err
@@ -74,7 +74,7 @@ func (e *Engine) skills(ctx context.Context, q queryer, holders bool) ([]SkillTy
 	}); err != nil || !holders {
 		return out, err
 	}
-	return out, each(ctx, q, `SELECT s.skill_id, s.user_id FROM user_skill s JOIN _user u ON u.id = s.user_id WHERE u.gone_at IS NULL ORDER BY u.name COLLATE NOCASE`, nil, func(rows *sql.Rows) error {
+	return out, Each(ctx, q, `SELECT s.skill_id, s.user_id FROM user_skill s JOIN _user u ON u.id = s.user_id WHERE u.gone_at IS NULL ORDER BY u.name COLLATE NOCASE`, nil, func(rows *sql.Rows) error {
 		var skill, user int64
 		if err := rows.Scan(&skill, &user); err != nil {
 			return err
@@ -104,20 +104,20 @@ type Routing struct {
 }
 
 func (e *Engine) Routing(ctx context.Context, v *Viewer) (*Routing, error) {
-	if err := admin(v); err != nil {
+	if err := OnlyAdmin(v); err != nil {
 		return nil, err
 	}
 	out := &Routing{People: []Load{}}
 	var err error
-	if out.Skills, err = e.skills(ctx, e.db, true); err != nil {
+	if out.Skills, err = e.skills(ctx, e.DB(), true); err != nil {
 		return nil, err
 	}
-	if out.Rules, err = e.rules(ctx, e.db); err != nil {
+	if out.Rules, err = e.rules(ctx, e.DB()); err != nil {
 		return nil, err
 	}
 	open := e.openStages(e.Catalog())
-	return out, each(ctx, e.db, `SELECT u.id, coalesce(s.is_away, 0), s.most_open, (SELECT json_group_array(skill_id) FROM user_skill WHERE user_id = u.id),
-		(SELECT count(*) FROM record r JOIN support_case k ON k.id = r.id WHERE r.owner_id = u.id AND r.deleted_at IS NULL AND k.stage_id IN (`+ints(open)+`))
+	return out, Each(ctx, e.DB(), `SELECT u.id, coalesce(s.is_away, 0), s.most_open, (SELECT json_group_array(skill_id) FROM user_skill WHERE user_id = u.id),
+		(SELECT count(*) FROM record r JOIN support_case k ON k.id = r.id WHERE r.owner_id = u.id AND r.deleted_at IS NULL AND k.stage_id IN (`+Ints(open)+`))
 		FROM _user u LEFT JOIN user_setting s ON s.user_id = u.id WHERE u.gone_at IS NULL ORDER BY u.name COLLATE NOCASE`, nil, func(rows *sql.Rows) error {
 		var h Load
 		var held string
@@ -158,31 +158,31 @@ type SkillTypeSpec struct {
 
 // SaveSkillType makes a kind of skill, renames one, or retires or brings back one. For an Admin.
 func (e *Engine) SaveSkillType(ctx context.Context, v *Viewer, in SkillTypeSpec) (int64, error) {
-	if err := admin(v); err != nil {
+	if err := OnlyAdmin(v); err != nil {
 		return 0, err
 	}
 	name := strings.TrimSpace(in.Name)
 	if name == "" || len(name) > 80 {
-		return 0, refusingOn("name", i18n.T("routing.type_name", "A kind of skill needs a name, of 80 characters at most."))
+		return 0, RefusingOn("name", i18n.T("routing.type_name", "A kind of skill needs a name, of 80 characters at most."))
 	}
 	id := in.ID
 	err := e.write(ctx, v, func(w *work) error {
 		var err error
 		if id == 0 {
 			var res sql.Result
-			if res, err = w.tx.ExecContext(w.ctx, `INSERT INTO skill_type (name, position, created_at) VALUES (?, (SELECT coalesce(max(position), 0) + 1 FROM skill_type), ?)`, name, w.now); err == nil {
+			if res, err = w.Tx.ExecContext(w.Ctx, `INSERT INTO skill_type (name, position, created_at) VALUES (?, (SELECT coalesce(max(position), 0) + 1 FROM skill_type), ?)`, name, w.Now); err == nil {
 				id, _ = res.LastInsertId()
 			}
 		} else {
-			err = w.one(w.tx.ExecContext(w.ctx, `UPDATE skill_type SET name = ?, is_active = coalesce(?, is_active) WHERE id = ?`, name, in.Active, id))
+			err = w.one(w.Tx.ExecContext(w.Ctx, `UPDATE skill_type SET name = ?, is_active = coalesce(?, is_active) WHERE id = ?`, name, in.Active, id))
 		}
 		if err != nil && strings.Contains(err.Error(), "UNIQUE") {
-			return refusingOn("name", i18n.T("routing.type_taken", "Another kind of skill has this name."))
+			return RefusingOn("name", i18n.T("routing.type_taken", "Another kind of skill has this name."))
 		} else if err != nil {
 			return err
 		}
-		w.events = append(w.events, Event{"routing", 0})
-		return w.audit("skill", map[bool]string{true: "made", false: "changed"}[in.ID == 0], name, map[string]any{"is_active": in.Active})
+		w.Events = append(w.Events, Event{"routing", 0})
+		return w.Audit("skill", map[bool]string{true: "made", false: "changed"}[in.ID == 0], name, map[string]any{"is_active": in.Active})
 	})
 	return id, err
 }
@@ -193,7 +193,7 @@ func (w *work) one(res sql.Result, err error) error {
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		return refusing(404, i18n.T("routing.not_there", "That isn’t there any more. Read the page again."))
+		return Refusing(404, i18n.T("routing.not_there", "That isn’t there any more. Read the page again."))
 	}
 	return nil
 }
@@ -211,52 +211,52 @@ type SkillSpec struct {
 // SaveSkill makes a skill of a kind, renames one, retires or brings back one, and with People
 // says who holds it. For an Admin.
 func (e *Engine) SaveSkill(ctx context.Context, v *Viewer, in SkillSpec) (int64, error) {
-	if err := admin(v); err != nil {
+	if err := OnlyAdmin(v); err != nil {
 		return 0, err
 	}
 	name := strings.TrimSpace(in.Name)
 	if name == "" || len(name) > 80 {
-		return 0, refusingOn("name", i18n.T("routing.skill_name", "A skill needs a name, of 80 characters at most."))
+		return 0, RefusingOn("name", i18n.T("routing.skill_name", "A skill needs a name, of 80 characters at most."))
 	}
 	id := in.ID
 	err := e.write(ctx, v, func(w *work) error {
 		var err error
 		if id == 0 {
-			if e.exists(w.ctx, w.tx, `SELECT 1 FROM skill_type WHERE id = ? AND is_active = 1`, in.Type) != nil {
-				return refusingOn("skill_type_id", i18n.T("routing.pick_type", "Pick a kind of skill that is in use."))
+			if e.Exists(w.Ctx, w.Tx, `SELECT 1 FROM skill_type WHERE id = ? AND is_active = 1`, in.Type) != nil {
+				return RefusingOn("skill_type_id", i18n.T("routing.pick_type", "Pick a kind of skill that is in use."))
 			}
 			var res sql.Result
-			if res, err = w.tx.ExecContext(w.ctx, `INSERT INTO skill (skill_type_id, name, position, created_at) VALUES (?1, ?2, (SELECT coalesce(max(position), 0) + 1 FROM skill WHERE skill_type_id = ?1), ?3)`, in.Type, name, w.now); err == nil {
+			if res, err = w.Tx.ExecContext(w.Ctx, `INSERT INTO skill (skill_type_id, name, position, created_at) VALUES (?1, ?2, (SELECT coalesce(max(position), 0) + 1 FROM skill WHERE skill_type_id = ?1), ?3)`, in.Type, name, w.Now); err == nil {
 				id, _ = res.LastInsertId()
 			}
 		} else {
-			err = w.one(w.tx.ExecContext(w.ctx, `UPDATE skill SET name = ?, is_active = coalesce(?, is_active) WHERE id = ?`, name, in.Active, id))
+			err = w.one(w.Tx.ExecContext(w.Ctx, `UPDATE skill SET name = ?, is_active = coalesce(?, is_active) WHERE id = ?`, name, in.Active, id))
 		}
 		if err != nil && strings.Contains(err.Error(), "UNIQUE") {
-			return refusingOn("name", i18n.T("routing.skill_taken", "This kind already has a skill of that name."))
+			return RefusingOn("name", i18n.T("routing.skill_taken", "This kind already has a skill of that name."))
 		} else if err != nil {
 			return err
 		}
 		if in.People != nil {
 			for _, p := range *in.People {
-				if e.exists(w.ctx, w.tx, `SELECT 1 FROM _user WHERE id = ? AND gone_at IS NULL`, p) != nil {
-					return refusingOn("people", i18n.T("routing.no_person", "Someone ticked is no longer in the CRM. Read the page again."))
+				if e.Exists(w.Ctx, w.Tx, `SELECT 1 FROM _user WHERE id = ? AND gone_at IS NULL`, p) != nil {
+					return RefusingOn("people", i18n.T("routing.no_person", "Someone ticked is no longer in the CRM. Read the page again."))
 				}
 			}
-			if err := w.exec(`DELETE FROM user_skill WHERE skill_id = ? AND user_id NOT IN (`+ints(append([]int64{0}, *in.People...))+`)`, id); err != nil {
+			if err := w.Exec(`DELETE FROM user_skill WHERE skill_id = ? AND user_id NOT IN (`+Ints(append([]int64{0}, *in.People...))+`)`, id); err != nil {
 				return err
 			}
 			for _, p := range *in.People {
-				if err := w.exec(`INSERT INTO user_skill (user_id, skill_id) VALUES (?, ?) ON CONFLICT DO NOTHING`, p, id); err != nil {
+				if err := w.Exec(`INSERT INTO user_skill (user_id, skill_id) VALUES (?, ?) ON CONFLICT DO NOTHING`, p, id); err != nil {
 					return err
 				}
 			}
 		}
-		w.events = append(w.events, Event{"routing", 0})
-		if err := e.Queue(w.ctx, w.tx, "route", "", w.e.Now()); err != nil {
+		w.Events = append(w.Events, Event{"routing", 0})
+		if err := e.Queue(w.Ctx, w.Tx, "route", "", w.e.Now()); err != nil {
 			return err
 		}
-		return w.audit("skill", map[bool]string{true: "made", false: "changed"}[in.ID == 0], name, map[string]any{"is_active": in.Active, "people": in.People})
+		return w.Audit("skill", map[bool]string{true: "made", false: "changed"}[in.ID == 0], name, map[string]any{"is_active": in.Active, "people": in.People})
 	})
 	return id, err
 }
@@ -270,39 +270,39 @@ type PersonRouting struct {
 
 // SetPersonRouting sets a person's skills and their most open cases at once. For an Admin.
 func (e *Engine) SetPersonRouting(ctx context.Context, v *Viewer, user int64, in PersonRouting) error {
-	if err := admin(v); err != nil {
+	if err := OnlyAdmin(v); err != nil {
 		return err
 	}
 	if in.MostOpen != nil && (*in.MostOpen < 1 || *in.MostOpen > 999) {
-		return refusingOn("most_open", i18n.T("routing.most_open", "Most open cases at once is a number from 1 to 999, or blank for no limit."))
+		return RefusingOn("most_open", i18n.T("routing.most_open", "Most open cases at once is a number from 1 to 999, or blank for no limit."))
 	}
 	return e.write(ctx, v, func(w *work) error {
 		var name string
-		if err := w.tx.QueryRowContext(w.ctx, `SELECT name FROM _user WHERE id = ? AND gone_at IS NULL`, user).Scan(&name); err != nil {
-			return cmpErr(ignore(err, sql.ErrNoRows), refusing(404, i18n.T("routing.no_such_person", "That person isn’t in the CRM.")))
+		if err := w.Tx.QueryRowContext(w.Ctx, `SELECT name FROM _user WHERE id = ? AND gone_at IS NULL`, user).Scan(&name); err != nil {
+			return CmpErr(Ignore(err, sql.ErrNoRows), Refusing(404, i18n.T("routing.no_such_person", "That person isn’t in the CRM.")))
 		}
 		for _, s := range in.Skills {
-			if e.exists(w.ctx, w.tx, `SELECT 1 FROM skill WHERE id = ?`, s) != nil {
-				return refusingOn("skills", i18n.T("routing.no_skill", "One of those skills isn’t there any more. Read the page again."))
+			if e.Exists(w.Ctx, w.Tx, `SELECT 1 FROM skill WHERE id = ?`, s) != nil {
+				return RefusingOn("skills", i18n.T("routing.no_skill", "One of those skills isn’t there any more. Read the page again."))
 			}
 		}
-		if err := w.exec(`DELETE FROM user_skill WHERE user_id = ? AND skill_id NOT IN (`+ints(append([]int64{0}, in.Skills...))+`)`, user); err != nil {
+		if err := w.Exec(`DELETE FROM user_skill WHERE user_id = ? AND skill_id NOT IN (`+Ints(append([]int64{0}, in.Skills...))+`)`, user); err != nil {
 			return err
 		}
 		for _, s := range in.Skills {
-			if err := w.exec(`INSERT INTO user_skill (user_id, skill_id) VALUES (?, ?) ON CONFLICT DO NOTHING`, user, s); err != nil {
+			if err := w.Exec(`INSERT INTO user_skill (user_id, skill_id) VALUES (?, ?) ON CONFLICT DO NOTHING`, user, s); err != nil {
 				return err
 			}
 		}
-		if err := w.exec(`INSERT INTO user_setting (user_id, most_open, updated_at) VALUES (?, ?, ?)
-			ON CONFLICT (user_id) DO UPDATE SET most_open = excluded.most_open, updated_at = excluded.updated_at`, user, in.MostOpen, w.now); err != nil {
+		if err := w.Exec(`INSERT INTO user_setting (user_id, most_open, updated_at) VALUES (?, ?, ?)
+			ON CONFLICT (user_id) DO UPDATE SET most_open = excluded.most_open, updated_at = excluded.updated_at`, user, in.MostOpen, w.Now); err != nil {
 			return err
 		}
-		w.events = append(w.events, Event{"routing", 0})
-		if err := e.Queue(w.ctx, w.tx, "route", "", w.e.Now()); err != nil {
+		w.Events = append(w.Events, Event{"routing", 0})
+		if err := e.Queue(w.Ctx, w.Tx, "route", "", w.e.Now()); err != nil {
 			return err
 		}
-		return w.audit("routing", "changed", name, map[string]any{"skills": in.Skills, "most_open": in.MostOpen})
+		return w.Audit("routing", "changed", name, map[string]any{"skills": in.Skills, "most_open": in.MostOpen})
 	})
 }
 
@@ -328,9 +328,9 @@ type routingRule struct {
 	criteria *Formula
 }
 
-func (e *Engine) rules(ctx context.Context, q queryer) ([]RoutingRule, error) {
+func (e *Engine) rules(ctx context.Context, q Queryer) ([]RoutingRule, error) {
 	out := []RoutingRule{}
-	err := each(ctx, q, `SELECT id, name, criteria, skills, is_active FROM routing_rule ORDER BY position, id`, nil, func(rows *sql.Rows) error {
+	err := Each(ctx, q, `SELECT id, name, criteria, skills, is_active FROM routing_rule ORDER BY position, id`, nil, func(rows *sql.Rows) error {
 		var r RoutingRule
 		var skills string
 		if err := rows.Scan(&r.ID, &r.Name, &r.Criteria, &skills, &r.Active); err != nil {
@@ -342,14 +342,14 @@ func (e *Engine) rules(ctx context.Context, q queryer) ([]RoutingRule, error) {
 	return out, err
 }
 
-func (e *Engine) routingRules(ctx context.Context, q queryer, c *Catalog) ([]routingRule, error) {
+func (e *Engine) routingRules(ctx context.Context, q Queryer, c *Catalog) ([]routingRule, error) {
 	all, err := e.rules(ctx, q)
 	var out []routingRule
 	for _, r := range all {
 		if !r.Active {
 			continue
 		}
-		parsed, err := Parse(r.Criteria, formulas{c: c}, Place{Object: "case", Gives: Checkbox})
+		parsed, err := c.Formula(r.Criteria, Place{Object: "case", Gives: Checkbox})
 		if err == nil {
 			out = append(out, routingRule{r, parsed})
 		}
@@ -359,7 +359,7 @@ func (e *Engine) routingRules(ctx context.Context, q queryer, c *Catalog) ([]rou
 
 // SaveRoutingRule makes a routing rule, or with an id changes one. For an Admin.
 func (e *Engine) SaveRoutingRule(ctx context.Context, v *Viewer, in RoutingRule) (int64, error) {
-	if err := admin(v); err != nil {
+	if err := OnlyAdmin(v); err != nil {
 		return 0, err
 	}
 	var bad []FieldError
@@ -369,7 +369,7 @@ func (e *Engine) SaveRoutingRule(ctx context.Context, v *Viewer, in RoutingRule)
 	}
 	if strings.TrimSpace(in.Criteria) == "" {
 		bad = append(bad, FieldError{"criteria", i18n.T("routing.rule_when", "Say which cases it is for.").String()})
-	} else if _, err := Parse(in.Criteria, formulas{c: e.Catalog()}, Place{Object: "case", Gives: Checkbox}); err != nil {
+	} else if _, err := e.Catalog().Formula(in.Criteria, Place{Object: "case", Gives: Checkbox}); err != nil {
 		bad = append(bad, FieldError{"criteria", err.Error()})
 	}
 	if len(in.Skills) == 0 || len(in.Skills) > 20 {
@@ -377,7 +377,7 @@ func (e *Engine) SaveRoutingRule(ctx context.Context, v *Viewer, in RoutingRule)
 	}
 	seen := map[int64]bool{}
 	for i, s := range in.Skills {
-		if seen[s.Skill] || s.Minutes < 0 || s.Minutes > 10080 || e.exists(ctx, e.db, `SELECT 1 FROM skill WHERE id = ? AND is_active = 1`, s.Skill) != nil {
+		if seen[s.Skill] || s.Minutes < 0 || s.Minutes > 10080 || e.Exists(ctx, e.DB(), `SELECT 1 FROM skill WHERE id = ? AND is_active = 1`, s.Skill) != nil {
 			bad = append(bad, FieldError{fmt.Sprint("skills.", i), i18n.T("routing.rule_skill", "Each skill once, in use, required or wanted for up to a week of minutes.").String()})
 		}
 		seen[s.Skill] = true
@@ -391,36 +391,36 @@ func (e *Engine) SaveRoutingRule(ctx context.Context, v *Viewer, in RoutingRule)
 		var err error
 		if id == 0 {
 			var res sql.Result
-			if res, err = w.tx.ExecContext(w.ctx, `INSERT INTO routing_rule (name, criteria, skills, is_active, position, created_at, created_by, updated_at)
-				VALUES (?, ?, ?, ?, (SELECT coalesce(max(position), 0) + 1 FROM routing_rule), ?, ?, ?)`, name, in.Criteria, string(skills), in.Active, w.now, w.me(), w.now); err == nil {
+			if res, err = w.Tx.ExecContext(w.Ctx, `INSERT INTO routing_rule (name, criteria, skills, is_active, position, created_at, created_by, updated_at)
+				VALUES (?, ?, ?, ?, (SELECT coalesce(max(position), 0) + 1 FROM routing_rule), ?, ?, ?)`, name, in.Criteria, string(skills), in.Active, w.Now, w.Me(), w.Now); err == nil {
 				id, _ = res.LastInsertId()
 			}
 		} else {
-			err = w.one(w.tx.ExecContext(w.ctx, `UPDATE routing_rule SET name = ?, criteria = ?, skills = ?, is_active = ?, updated_at = ? WHERE id = ?`, name, in.Criteria, string(skills), in.Active, w.now, id))
+			err = w.one(w.Tx.ExecContext(w.Ctx, `UPDATE routing_rule SET name = ?, criteria = ?, skills = ?, is_active = ?, updated_at = ? WHERE id = ?`, name, in.Criteria, string(skills), in.Active, w.Now, id))
 		}
 		if err != nil && strings.Contains(err.Error(), "UNIQUE") {
 			return &Error{Status: 400, Fields: []FieldError{{"name", i18n.T("routing.rule_taken", "Another rule has this name.").String()}}}
 		} else if err != nil {
 			return err
 		}
-		w.events = append(w.events, Event{"routing", 0})
-		return w.audit("routing", map[bool]string{true: "made", false: "changed"}[in.ID == 0], name, map[string]any{"criteria": in.Criteria, "skills": in.Skills, "is_active": in.Active})
+		w.Events = append(w.Events, Event{"routing", 0})
+		return w.Audit("routing", map[bool]string{true: "made", false: "changed"}[in.ID == 0], name, map[string]any{"criteria": in.Criteria, "skills": in.Skills, "is_active": in.Active})
 	})
 	return id, err
 }
 
 // RemoveRoutingRule takes a rule away. The skills it gave stay on their cases. For an Admin.
 func (e *Engine) RemoveRoutingRule(ctx context.Context, v *Viewer, id int64) error {
-	if err := admin(v); err != nil {
+	if err := OnlyAdmin(v); err != nil {
 		return err
 	}
 	return e.write(ctx, v, func(w *work) error {
 		var name string
-		if err := w.tx.QueryRowContext(w.ctx, `DELETE FROM routing_rule WHERE id = ? RETURNING name`, id).Scan(&name); err != nil {
-			return cmpErr(ignore(err, sql.ErrNoRows), refusing(404, i18n.T("routing.not_there", "That isn’t there any more. Read the page again.")))
+		if err := w.Tx.QueryRowContext(w.Ctx, `DELETE FROM routing_rule WHERE id = ? RETURNING name`, id).Scan(&name); err != nil {
+			return CmpErr(Ignore(err, sql.ErrNoRows), Refusing(404, i18n.T("routing.not_there", "That isn’t there any more. Read the page again.")))
 		}
-		w.events = append(w.events, Event{"routing", 0})
-		return w.audit("routing", "removed", name, map[string]any{})
+		w.Events = append(w.Events, Event{"routing", 0})
+		return w.Audit("routing", "removed", name, map[string]any{})
 	})
 }
 
@@ -443,7 +443,7 @@ func routed(ctx context.Context, tx *sql.Tx, id int64, v *Viewer, at string, wha
 // skills, one that no longer does takes back those it gave. And a case given to someone, with
 // another team, or solved, waits no more.
 func (e *Engine) ruleSkills(ctx context.Context, tx *sql.Tx, c *Catalog, ch *Change) error {
-	now := e.now()
+	now := e.Stamp()
 	if !ch.New && (ch.Values["owner_id"] != nil || ch.Changed("owner_team_id") || ch.Values["solved_at"] != nil) {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM case_wait WHERE case_id = ?`, ch.ID); err != nil {
 			return err
@@ -469,7 +469,7 @@ func (e *Engine) ruleSkills(ctx context.Context, tx *sql.Tx, c *Catalog, ch *Cha
 		if !ch.New && !slices.ContainsFunc(r.criteria.Names(), reads) {
 			continue
 		}
-		yes, err := r.criteria.Eval(e.on(ctx, tx, c, nil, c.objects["case"], ch.Values, ch.Old))
+		yes, err := r.criteria.Eval(e.OnRow(ctx, tx, c, nil, c.ByName["case"], ch.Values, ch.Old))
 		if err != nil {
 			continue // a rule that can't be worked out on this case gives nothing, as a promise that can't is passed over
 		}
@@ -477,7 +477,7 @@ func (e *Engine) ruleSkills(ctx context.Context, tx *sql.Tx, c *Catalog, ch *Cha
 			if ch.New {
 				continue
 			}
-			if err := each(ctx, tx, `DELETE FROM case_skill WHERE case_id = ? AND rule_id = ? RETURNING skill_id`, []any{ch.ID, r.ID}, func(rows *sql.Rows) error {
+			if err := Each(ctx, tx, `DELETE FROM case_skill WHERE case_id = ? AND rule_id = ? RETURNING skill_id`, []any{ch.ID, r.ID}, func(rows *sql.Rows) error {
 				var s int64
 				err := rows.Scan(&s)
 				taken = append(taken, s)
@@ -490,7 +490,7 @@ func (e *Engine) ruleSkills(ctx context.Context, tx *sql.Tx, c *Catalog, ch *Cha
 		for _, s := range r.Skills {
 			var drop any
 			if s.Minutes > 0 {
-				drop = e.Now().Add(time.Duration(s.Minutes) * time.Minute).UTC().Format(stamp)
+				drop = e.Now().Add(time.Duration(s.Minutes) * time.Minute).UTC().Format(Stamp)
 			}
 			res, err := tx.ExecContext(ctx, `INSERT INTO case_skill (case_id, skill_id, rule_id, drop_at) SELECT ?, id, ?, ? FROM skill WHERE id = ? AND is_active = 1 ON CONFLICT DO NOTHING`, ch.ID, r.ID, drop, s.Skill)
 			if err != nil {
@@ -530,7 +530,7 @@ type lack struct {
 // pick is whom routing gives a case to in a team: of those who may own cases, are here, hold
 // every skill it needs and are under their most open cases at once, the first in turn after
 // last, or with fewest the one with fewest open (in turn among those level). Nobody: why.
-func (e *Engine) pick(ctx context.Context, q queryer, c *Catalog, kase, team int64, how string, last int64) (int64, *lack, error) {
+func (e *Engine) pick(ctx context.Context, q Queryer, c *Catalog, kase, team int64, how string, last int64) (int64, *lack, error) {
 	type member struct {
 		id, open int64
 		away     bool
@@ -538,8 +538,8 @@ func (e *Engine) pick(ctx context.Context, q queryer, c *Catalog, kase, team int
 		skills   []int64
 	}
 	var all []*member
-	if err := each(ctx, q, `SELECT u.id, coalesce(s.is_away, 0), s.most_open, (SELECT count(*) FROM record r JOIN support_case k ON k.id = r.id
-			WHERE r.owner_id = u.id AND r.deleted_at IS NULL AND k.stage_id IN (`+ints(e.openStages(c))+`)), (SELECT json_group_array(skill_id) FROM user_skill WHERE user_id = u.id)
+	if err := Each(ctx, q, `SELECT u.id, coalesce(s.is_away, 0), s.most_open, (SELECT count(*) FROM record r JOIN support_case k ON k.id = r.id
+			WHERE r.owner_id = u.id AND r.deleted_at IS NULL AND k.stage_id IN (`+Ints(e.openStages(c))+`)), (SELECT json_group_array(skill_id) FROM user_skill WHERE user_id = u.id)
 		FROM _user_group g JOIN _user u ON u.id = g.user_id LEFT JOIN user_setting s ON s.user_id = u.id
 		WHERE g.group_id = ? AND u.gone_at IS NULL ORDER BY u.id`, []any{team}, func(rows *sql.Rows) error {
 		m := &member{}
@@ -553,7 +553,7 @@ func (e *Engine) pick(ctx context.Context, q queryer, c *Catalog, kase, team int
 		return 0, nil, err
 	}
 	var needs []int64
-	if err := each(ctx, q, `SELECT skill_id FROM case_skill WHERE case_id = ? ORDER BY skill_id`, []any{kase}, func(rows *sql.Rows) error {
+	if err := Each(ctx, q, `SELECT skill_id FROM case_skill WHERE case_id = ? ORDER BY skill_id`, []any{kase}, func(rows *sql.Rows) error {
 		var s int64
 		err := rows.Scan(&s)
 		needs = append(needs, s)
@@ -561,11 +561,11 @@ func (e *Engine) pick(ctx context.Context, q queryer, c *Catalog, kase, team int
 	}); err != nil {
 		return 0, nil, err
 	}
-	o := c.objects["case"]
+	o := c.ByName["case"]
 	works := func(m *member) (bool, error) {
 		them, err := e.People(ctx, m.id)
 		if err != nil || them == nil {
-			return false, ignore(err, sql.ErrNoRows)
+			return false, Ignore(err, sql.ErrNoRows)
 		}
 		reach := e.Access.Reach(them, o, true)
 		return reach.All || slices.Contains(reach.Users, m.id), nil
@@ -629,7 +629,7 @@ func boolInt(b bool) int {
 // turn names whose turns a give keeps: a flow's, per team, or a form's.
 type turn struct{ flow, form, mailbox int64 }
 
-func (t turn) last(ctx context.Context, q queryer, team int64) (int64, error) {
+func (t turn) last(ctx context.Context, q Queryer, team int64) (int64, error) {
 	var last int64
 	var err error
 	switch {
@@ -640,17 +640,17 @@ func (t turn) last(ctx context.Context, q queryer, team int64) (int64, error) {
 	case t.mailbox != 0:
 		err = q.QueryRowContext(ctx, `SELECT coalesce(turn_id, 0) FROM mailbox WHERE id = ?`, t.mailbox).Scan(&last)
 	}
-	return last, ignore(err, sql.ErrNoRows)
+	return last, Ignore(err, sql.ErrNoRows)
 }
 
 func (t turn) took(w *work, team, who int64) error {
 	switch {
 	case t.flow != 0:
-		return w.exec(`UPDATE flow SET turns = json_set(turns, '$."' || ? || '"', ?) WHERE id = ?`, team, who, t.flow)
+		return w.Exec(`UPDATE flow SET turns = json_set(turns, '$."' || ? || '"', ?) WHERE id = ?`, team, who, t.flow)
 	case t.form != 0:
-		return w.exec(`UPDATE form SET turn_id = ? WHERE id = ?`, who, t.form)
+		return w.Exec(`UPDATE form SET turn_id = ? WHERE id = ?`, who, t.form)
 	case t.mailbox != 0:
-		return w.exec(`UPDATE mailbox SET turn_id = ? WHERE id = ?`, who, t.mailbox)
+		return w.Exec(`UPDATE mailbox SET turn_id = ? WHERE id = ?`, who, t.mailbox)
 	}
 	return nil
 }
@@ -659,14 +659,14 @@ func (t turn) took(w *work, team, who int64) error {
 // waiting there, saying why, for the tick to give out once someone can: what a flow's Assign in
 // turn, a form's team and a mailbox that gives its cases out do. It answers whom, or 0 and why.
 func (w *work) give(id, team int64, how string, t turn) (int64, *lack, error) {
-	if !slices.Contains(w.c.objects["case"].Teams, team) {
-		return 0, nil, refusing(400, i18n.T("routing.team_holds_none", "That team can’t hold cases: Setup’s Access says which teams may."))
+	if !slices.Contains(w.C.ByName["case"].Teams, team) {
+		return 0, nil, Refusing(400, i18n.T("routing.team_holds_none", "That team can’t hold cases: Setup’s Access says which teams may."))
 	}
-	last, err := t.last(w.ctx, w.tx, team)
+	last, err := t.last(w.Ctx, w.Tx, team)
 	if err != nil {
 		return 0, nil, err
 	}
-	who, why, err := w.e.pick(w.ctx, w.tx, w.c, id, team, how, last)
+	who, why, err := w.e.pick(w.Ctx, w.Tx, w.C, id, team, how, last)
 	if err != nil {
 		return 0, nil, err
 	}
@@ -674,9 +674,9 @@ func (w *work) give(id, team int64, how string, t turn) (int64, *lack, error) {
 		if err := t.took(w, team, who); err != nil {
 			return 0, nil, err
 		}
-		return who, nil, w.update("case", id, map[string]any{"owner_id": who, "owner_team_id": team}, nil)
+		return who, nil, w.Update("case", id, map[string]any{"owner_id": who, "owner_team_id": team}, nil)
 	}
-	if err := w.update("case", id, map[string]any{"owner_id": nil, "owner_team_id": team}, nil); err != nil {
+	if err := w.Update("case", id, map[string]any{"owner_id": nil, "owner_team_id": team}, nil); err != nil {
 		return 0, nil, err
 	}
 	return 0, why, w.wait(id, team, how, t, why, true)
@@ -686,20 +686,20 @@ func (w *work) give(id, team int64, how string, t turn) (int64, *lack, error) {
 // news.
 func (w *work) wait(id, team int64, how string, t turn, why *lack, told bool) error {
 	lacking, _ := json.Marshal(why.Lacking)
-	if err := w.exec(`INSERT INTO case_wait (case_id, team_id, how, flow_id, form_id, mailbox_id, reason, lacking, since_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+	if err := w.Exec(`INSERT INTO case_wait (case_id, team_id, how, flow_id, form_id, mailbox_id, reason, lacking, since_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (case_id) DO UPDATE SET team_id = excluded.team_id, how = excluded.how, flow_id = excluded.flow_id, form_id = excluded.form_id,
 		  mailbox_id = excluded.mailbox_id, reason = excluded.reason, lacking = excluded.lacking`,
-		id, team, cmp.Or(how, "turn"), nullID(t.flow), nullID(t.form), nullID(t.mailbox), why.Reason, string(lacking), w.now); err != nil {
+		id, team, cmp.Or(how, "turn"), NullID(t.flow), NullID(t.form), NullID(t.mailbox), why.Reason, string(lacking), w.Now); err != nil {
 		return err
 	}
-	w.events = append(w.events, Event{"case", id})
+	w.Events = append(w.Events, Event{"case", id})
 	if !told {
 		return nil
 	}
-	if err := w.e.Queue(w.ctx, w.tx, "route", "", w.e.Now().Add(time.Minute)); err != nil {
+	if err := w.e.Queue(w.Ctx, w.Tx, "route", "", w.e.Now().Add(time.Minute)); err != nil {
 		return err
 	}
-	return routed(w.ctx, w.tx, id, w.v, w.now, map[string]any{"waits": why.Reason, "lacking": why.Lacking, "team": team})
+	return routed(w.Ctx, w.Tx, id, w.V, w.Now, map[string]any{"waits": why.Reason, "lacking": why.Lacking, "team": team})
 }
 
 // routeJob is routing's tick: optional skills whose minutes are up are dropped from cases nobody
@@ -710,8 +710,8 @@ func (e *Engine) routeJob(ctx context.Context, j *Job) error {
 	return e.write(ctx, &Viewer{Admin: true, Through: "routing"}, func(w *work) error {
 		dropped := map[int64][]int64{}
 		var order []int64
-		if err := each(w.ctx, w.tx, `SELECT k.case_id, k.skill_id FROM case_skill k JOIN record r ON r.id = k.case_id
-			WHERE k.drop_at <= ? AND r.owner_id IS NULL ORDER BY k.case_id, k.skill_id LIMIT 500`, []any{w.now}, func(rows *sql.Rows) error {
+		if err := Each(w.Ctx, w.Tx, `SELECT k.case_id, k.skill_id FROM case_skill k JOIN record r ON r.id = k.case_id
+			WHERE k.drop_at <= ? AND r.owner_id IS NULL ORDER BY k.case_id, k.skill_id LIMIT 500`, []any{w.Now}, func(rows *sql.Rows) error {
 			var id, skill int64
 			if err := rows.Scan(&id, &skill); err != nil {
 				return err
@@ -725,13 +725,13 @@ func (e *Engine) routeJob(ctx context.Context, j *Job) error {
 			return err
 		}
 		for _, id := range order {
-			if err := w.exec(`DELETE FROM case_skill WHERE case_id = ? AND skill_id IN (`+ints(dropped[id])+`)`, id); err != nil {
+			if err := w.Exec(`DELETE FROM case_skill WHERE case_id = ? AND skill_id IN (`+Ints(dropped[id])+`)`, id); err != nil {
 				return err
 			}
-			if err := routed(w.ctx, w.tx, id, w.v, w.now, map[string]any{"dropped": dropped[id]}); err != nil {
+			if err := routed(w.Ctx, w.Tx, id, w.V, w.Now, map[string]any{"dropped": dropped[id]}); err != nil {
 				return err
 			}
-			w.events = append(w.events, Event{"case", id})
+			w.Events = append(w.Events, Event{"case", id})
 		}
 		type waits struct {
 			id, team    int64
@@ -740,7 +740,7 @@ func (e *Engine) routeJob(ctx context.Context, j *Job) error {
 			lacking     string
 		}
 		var all []waits
-		if err := each(w.ctx, w.tx, `SELECT case_id, team_id, how, coalesce(flow_id, 0), coalesce(form_id, 0), coalesce(mailbox_id, 0), reason, lacking FROM case_wait ORDER BY since_at, case_id LIMIT 200`, nil, func(rows *sql.Rows) error {
+		if err := Each(w.Ctx, w.Tx, `SELECT case_id, team_id, how, coalesce(flow_id, 0), coalesce(form_id, 0), coalesce(mailbox_id, 0), reason, lacking FROM case_wait ORDER BY since_at, case_id LIMIT 200`, nil, func(rows *sql.Rows) error {
 			var x waits
 			err := rows.Scan(&x.id, &x.team, &x.how, &x.t.flow, &x.t.form, &x.t.mailbox, &x.reason, &x.lacking)
 			all = append(all, x)
@@ -749,11 +749,11 @@ func (e *Engine) routeJob(ctx context.Context, j *Job) error {
 			return err
 		}
 		for _, x := range all {
-			last, err := x.t.last(w.ctx, w.tx, x.team)
+			last, err := x.t.last(w.Ctx, w.Tx, x.team)
 			if err != nil {
 				return err
 			}
-			who, why, err := e.pick(w.ctx, w.tx, w.c, x.id, x.team, x.how, last)
+			who, why, err := e.pick(w.Ctx, w.Tx, w.C, x.id, x.team, x.how, last)
 			if err != nil {
 				return err
 			}
@@ -768,11 +768,11 @@ func (e *Engine) routeJob(ctx context.Context, j *Job) error {
 			if err := x.t.took(w, x.team, who); err != nil {
 				return err
 			}
-			if err := w.update("case", x.id, map[string]any{"owner_id": who}, nil); err != nil {
+			if err := w.Update("case", x.id, map[string]any{"owner_id": who}, nil); err != nil {
 				return err
 			}
 		}
-		if len(all) == 0 && e.exists(w.ctx, w.tx, `SELECT 1 FROM case_skill WHERE drop_at IS NOT NULL`) != nil {
+		if len(all) == 0 && e.Exists(w.Ctx, w.Tx, `SELECT 1 FROM case_skill WHERE drop_at IS NOT NULL`) != nil {
 			j.Done = true
 		}
 		return nil
@@ -803,11 +803,11 @@ type CaseRouted struct {
 
 // CaseRouting is a case's skills and what it waits for, for someone who may read the case.
 func (e *Engine) CaseRouting(ctx context.Context, v *Viewer, id int64) (*CaseRouted, error) {
-	if _, err := e.get(ctx, v, "case", id, []string{"id"}); err != nil {
+	if _, err := e.Get(ctx, v, "case", id, []string{"id"}); err != nil {
 		return nil, err
 	}
 	out := &CaseRouted{Skills: []CaseSkill{}}
-	if err := each(ctx, e.db, `SELECT skill_id, coalesce(rule_id, 0), coalesce(drop_at, '') FROM case_skill WHERE case_id = ? ORDER BY skill_id`, []any{id}, func(rows *sql.Rows) error {
+	if err := Each(ctx, e.DB(), `SELECT skill_id, coalesce(rule_id, 0), coalesce(drop_at, '') FROM case_skill WHERE case_id = ? ORDER BY skill_id`, []any{id}, func(rows *sql.Rows) error {
 		var s CaseSkill
 		err := rows.Scan(&s.Skill, &s.Rule, &s.DropAt)
 		out.Skills = append(out.Skills, s)
@@ -817,7 +817,7 @@ func (e *Engine) CaseRouting(ctx context.Context, v *Viewer, id int64) (*CaseRou
 	}
 	var w CaseWait
 	var lacking string
-	err := e.db.QueryRowContext(ctx, `SELECT team_id, reason, lacking, since_at FROM case_wait WHERE case_id = ?`, id).Scan(&w.Team, &w.Reason, &lacking, &w.Since)
+	err := e.DB().QueryRowContext(ctx, `SELECT team_id, reason, lacking, since_at FROM case_wait WHERE case_id = ?`, id).Scan(&w.Team, &w.Reason, &lacking, &w.Since)
 	if err == sql.ErrNoRows {
 		return out, nil
 	} else if err != nil {
@@ -831,7 +831,7 @@ func (e *Engine) CaseRouting(ctx context.Context, v *Viewer, id int64) (*CaseRou
 // out are taken off. For someone who may change the case.
 func (e *Engine) SetCaseSkills(ctx context.Context, v *Viewer, id int64, skills []int64) error {
 	return e.write(ctx, v, func(w *work) error {
-		if _, _, err := w.mine("case", id); err != nil {
+		if _, _, err := w.Mine("case", id); err != nil {
 			return err
 		}
 		return w.setSkills(id, skills, true)
@@ -842,7 +842,7 @@ func (e *Engine) SetCaseSkills(ctx context.Context, v *Viewer, id int64, skills 
 // them. A retired skill stays where it was, and is given no more.
 func (w *work) setSkills(id int64, skills []int64, exactly bool) error {
 	var had []int64
-	if err := each(w.ctx, w.tx, `SELECT skill_id FROM case_skill WHERE case_id = ?`, []any{id}, func(rows *sql.Rows) error {
+	if err := Each(w.Ctx, w.Tx, `SELECT skill_id FROM case_skill WHERE case_id = ?`, []any{id}, func(rows *sql.Rows) error {
 		var s int64
 		err := rows.Scan(&s)
 		had = append(had, s)
@@ -855,8 +855,8 @@ func (w *work) setSkills(id int64, skills []int64, exactly bool) error {
 		if slices.Contains(had, s) || slices.Contains(given, s) {
 			continue
 		}
-		if w.e.exists(w.ctx, w.tx, `SELECT 1 FROM skill WHERE id = ? AND is_active = 1`, s) != nil {
-			return refusingOn("skills", i18n.T("routing.skill_gone", "One of those skills isn’t in use any more. Pick again."))
+		if w.e.Exists(w.Ctx, w.Tx, `SELECT 1 FROM skill WHERE id = ? AND is_active = 1`, s) != nil {
+			return RefusingOn("skills", i18n.T("routing.skill_gone", "One of those skills isn’t in use any more. Pick again."))
 		}
 		given = append(given, s)
 	}
@@ -868,23 +868,23 @@ func (w *work) setSkills(id int64, skills []int64, exactly bool) error {
 	if len(given)+len(taken) == 0 {
 		return nil
 	}
-	if err := w.exec(`DELETE FROM case_skill WHERE case_id = ? AND skill_id IN (`+ints(append([]int64{0}, taken...))+`)`, id); err != nil {
+	if err := w.Exec(`DELETE FROM case_skill WHERE case_id = ? AND skill_id IN (`+Ints(append([]int64{0}, taken...))+`)`, id); err != nil {
 		return err
 	}
 	for _, s := range given {
-		if err := w.exec(`INSERT INTO case_skill (case_id, skill_id) VALUES (?, ?)`, id, s); err != nil {
+		if err := w.Exec(`INSERT INTO case_skill (case_id, skill_id) VALUES (?, ?)`, id, s); err != nil {
 			return err
 		}
 	}
 	for what, list := range map[string][]int64{"given": given, "taken": taken} {
 		if len(list) > 0 {
-			if err := routed(w.ctx, w.tx, id, w.v, w.now, map[string]any{what: list}); err != nil {
+			if err := routed(w.Ctx, w.Tx, id, w.V, w.Now, map[string]any{what: list}); err != nil {
 				return err
 			}
 		}
 	}
-	w.events = append(w.events, Event{"case", id})
-	return w.e.Queue(w.ctx, w.tx, "route", "", w.e.Now())
+	w.Events = append(w.Events, Event{"case", id})
+	return w.e.Queue(w.Ctx, w.Tx, "route", "", w.e.Now())
 }
 
 // Take makes a record nobody has the person's own: a case from a team's queue, a team's task.
@@ -892,28 +892,28 @@ func (w *work) setSkills(id int64, skills []int64, exactly bool) error {
 // and may change one they own, so it never takes what they could not then work.
 func (e *Engine) Take(ctx context.Context, v *Viewer, object string, id int64) error {
 	if v == nil || v.ID == 0 {
-		return refusing(403, i18n.T("take.signed_in", "Only someone signed in takes work."))
+		return Refusing(403, i18n.T("take.signed_in", "Only someone signed in takes work."))
 	}
 	return e.write(ctx, v, func(w *work) error {
-		o, row, err := w.mine(object, id)
+		o, row, err := w.Mine(object, id)
 		if err != nil {
 			return err
 		}
 		reach := e.Access.Reach(v, o, true)
 		if o.Kind != "record" || !reach.All && !slices.Contains(reach.Users, v.ID) {
-			return refusing(403, i18n.T("take.may_not", "Your role can’t own {plural, lower}, so it can’t take one.", "plural", o.Plural))
+			return Refusing(403, i18n.T("take.may_not", "Your role can’t own {plural, lower}, so it can’t take one.", "plural", o.Plural))
 		}
-		switch owner := num(row["owner_id"]); {
+		switch owner := Num(row["owner_id"]); {
 		case owner == v.ID:
 			return nil
 		case owner != 0:
 			var name string
-			if err := w.tx.QueryRowContext(w.ctx, `SELECT name FROM _user WHERE id = ?`, owner).Scan(&name); err != nil {
+			if err := w.Tx.QueryRowContext(w.Ctx, `SELECT name FROM _user WHERE id = ?`, owner).Scan(&name); err != nil {
 				return err
 			}
-			return refusing(409, i18n.T("take.lost", "{name} took it a moment ago.", "name", name))
+			return Refusing(409, i18n.T("take.lost", "{name} took it a moment ago.", "name", name))
 		}
-		return w.update(object, id, map[string]any{"owner_id": v.ID}, nil)
+		return w.Update(object, id, map[string]any{"owner_id": v.ID}, nil)
 	})
 }
 
@@ -931,7 +931,7 @@ type CaseTeam struct {
 func (e *Engine) CaseTeams(ctx context.Context, v *Viewer) ([]CaseTeam, error) {
 	c := e.Catalog()
 	out := []CaseTeam{{}}
-	if err := each(ctx, e.db, `SELECT id, name FROM _group WHERE gone_at IS NULL AND id IN (`+ints(append([]int64{0}, c.objects["case"].Teams...))+`) ORDER BY name COLLATE NOCASE`, nil, func(rows *sql.Rows) error {
+	if err := Each(ctx, e.DB(), `SELECT id, name FROM _group WHERE gone_at IS NULL AND id IN (`+Ints(append([]int64{0}, c.ByName["case"].Teams...))+`) ORDER BY name COLLATE NOCASE`, nil, func(rows *sql.Rows) error {
 		var t CaseTeam
 		err := rows.Scan(&t.ID, &t.Name)
 		t.Mine = v != nil && slices.Contains(v.Teams, t.ID)
@@ -959,7 +959,7 @@ func (e *Engine) CaseTeams(ctx context.Context, v *Viewer) ([]CaseTeam, error) {
 // viewer holds: the queue's My skills.
 func (e *Engine) skilled(ctx context.Context, v *Viewer) ([]any, error) {
 	out := []any{int64(0)}
-	err := each(ctx, e.db, `SELECT k.case_id FROM case_skill k JOIN record r ON r.id = k.case_id WHERE r.owner_id IS NULL AND r.deleted_at IS NULL
+	err := Each(ctx, e.DB(), `SELECT k.case_id FROM case_skill k JOIN record r ON r.id = k.case_id WHERE r.owner_id IS NULL AND r.deleted_at IS NULL
 		GROUP BY k.case_id HAVING sum(k.skill_id NOT IN (SELECT skill_id FROM user_skill WHERE user_id = ?)) = 0 LIMIT 2000`, []any{v.ID}, func(rows *sql.Rows) error {
 		var id int64
 		err := rows.Scan(&id)
@@ -982,7 +982,7 @@ func (e *Engine) routedRows(ctx context.Context, page *Page) error {
 	if len(ids) == 0 {
 		return nil
 	}
-	if err := each(ctx, e.db, `SELECT case_id, skill_id FROM case_skill WHERE case_id IN (`+ints(ids)+`) ORDER BY case_id, skill_id`, nil, func(rows *sql.Rows) error {
+	if err := Each(ctx, e.DB(), `SELECT case_id, skill_id FROM case_skill WHERE case_id IN (`+Ints(ids)+`) ORDER BY case_id, skill_id`, nil, func(rows *sql.Rows) error {
 		var id, s int64
 		err := rows.Scan(&id, &s)
 		at[id]["skills"] = append(at[id]["skills"].([]int64), s)
@@ -990,7 +990,7 @@ func (e *Engine) routedRows(ctx context.Context, page *Page) error {
 	}); err != nil {
 		return err
 	}
-	return each(ctx, e.db, `SELECT case_id, reason, lacking FROM case_wait WHERE case_id IN (`+ints(ids)+`)`, nil, func(rows *sql.Rows) error {
+	return Each(ctx, e.DB(), `SELECT case_id, reason, lacking FROM case_wait WHERE case_id IN (`+Ints(ids)+`)`, nil, func(rows *sql.Rows) error {
 		var id int64
 		var w lack
 		var lacking string

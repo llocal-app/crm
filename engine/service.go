@@ -34,7 +34,7 @@ func (e *Engine) services() {
 	e.Before("article", e.articleSteps)
 	e.Trait("article", Trait{Dress: func(ctx context.Context, page *Page, _ Query) error { return e.edited(ctx, page) }})
 	e.Trait("case", Trait{Dress: func(ctx context.Context, page *Page, q Query) error {
-		if q.id != 0 {
+		if q.ID != 0 {
 			return nil
 		}
 		return e.clocks(ctx, page, q.Fields)
@@ -44,16 +44,19 @@ func (e *Engine) services() {
 	e.SetupParts("report_schedule", "email_template")
 	e.SetupParts("team_hours", "sla_policy", "macro")
 	e.ConnectAgain("Mail and calendar: each mailbox's connection to Google or Microsoft 365.")
-	e.jobs["fetch_mail"], e.jobs["sla_again"], e.jobs["route"] = e.fetchMail, e.slaAgain, e.routeJob
-	e.Repeat("send_mail", e.sendMail, e.in(time.Minute))
-	e.Repeat("sla", e.slaTick, e.in(time.Minute))
-	e.Repeat("service_upkeep", e.upkeep, e.tonight)
-	e.units["case.first_reply_minutes"], e.units["case.solve_minutes"] = "business_minutes", "business_minutes"
+	e.Handle("fetch_mail", e.fetchMail)
+	e.Handle("sla_again", e.slaAgain)
+	e.Handle("route", e.routeJob)
+	e.Repeat("send_mail", e.sendMail, e.In(time.Minute))
+	e.Repeat("sla", e.slaTick, e.In(time.Minute))
+	e.Repeat("service_upkeep", e.upkeep, e.Tonight)
+	e.Unit("case.first_reply_minutes", "business_minutes")
+	e.Unit("case.solve_minutes", "business_minutes")
 	e.JobWords(map[string]string{"fetch_mail": "Reading a support mailbox", "send_mail": "Sending mail", "sla": "Warning of response times running out",
 		"sla_again": "Working out the response times' clocks again", "service_upkeep": "Closing solved cases", "route": "Giving out cases that wait for someone"})
 	e.Start(func(ctx context.Context) error {
-		_, err := e.db.ExecContext(ctx, `INSERT INTO job (kind, about, run_at) SELECT 'fetch_mail', m.id, ? FROM mailbox m JOIN connection n ON n.id = m.connection_id
-			WHERE m.kind = 'support' AND m.is_active = 1 AND n.state = 'connected' ON CONFLICT (kind, about) DO NOTHING`, e.Now().Add(time.Minute).UTC().Format(stamp))
+		_, err := e.DB().ExecContext(ctx, `INSERT INTO job (kind, about, run_at) SELECT 'fetch_mail', m.id, ? FROM mailbox m JOIN connection n ON n.id = m.connection_id
+			WHERE m.kind = 'support' AND m.is_active = 1 AND n.state = 'connected' ON CONFLICT (kind, about) DO NOTHING`, e.Now().Add(time.Minute).UTC().Format(Stamp))
 		return err
 	})
 }
@@ -61,10 +64,10 @@ func (e *Engine) services() {
 // withTeam gives a case someone makes for themselves to their team too, so it stands in that
 // team's queue, unless they named another team or none.
 func withTeam(w *work, ch *Change) error {
-	if _, named := ch.input["owner_team_id"]; named || w.v.Through == "import" || ch.Values["owner_id"] != w.me() {
+	if ch.Given("owner_team_id") || w.V.Through == "import" || ch.Values["owner_id"] != w.Me() {
 		return nil
 	}
-	for _, team := range w.v.Teams {
+	for _, team := range w.V.Teams {
 		if slices.Contains(ch.Object.Teams, team) {
 			ch.Values["owner_team_id"] = team
 			break
@@ -73,8 +76,8 @@ func withTeam(w *work, ch *Change) error {
 	return nil
 }
 
-// stageOf is a stage of the catalog by its id, with its pipeline.
-func (c *Catalog) stageOf(id any) *Stage {
+// stageFor is a stage of the catalog by its id, with its pipeline.
+func stageFor(c *Catalog, id any) *Stage {
 	n, _ := id.(int64)
 	for _, p := range c.Pipelines {
 		for _, st := range p.Stages {
@@ -93,15 +96,15 @@ func category(st *Stage) string {
 	return st.Category
 }
 
-// status is the stage of a case's pipeline that a status names: a category (open, pending,
+// statusFor is the stage of a case's pipeline that a status names: a category (open, pending,
 // on_hold, solved, closed: its first stage), a stage's name, or its id.
-func (c *Catalog) status(current any, said string) (*Stage, error) {
-	st := c.stageOf(current)
+func statusFor(c *Catalog, current any, said string) (*Stage, error) {
+	st := stageFor(c, current)
 	if st == nil {
-		return nil, refuse(400, "This case has no status to move from.")
+		return nil, Refuse(400, "This case has no status to move from.")
 	}
 	said = strings.TrimSpace(said)
-	for _, x := range st.pipeline.Stages {
+	for _, x := range st.Pipeline.Stages {
 		if x.Active && (x.Category == strings.ReplaceAll(strings.ToLower(said), " ", "_") || strings.EqualFold(x.Name, said) || fmt.Sprint(x.ID) == said) {
 			return x, nil
 		}
@@ -124,15 +127,15 @@ func (e *Engine) caseSteps(ctx context.Context, tx *sql.Tx, ch *Change) error {
 		}
 		subject, _ := ch.Values["subject"].(string)
 		var conversation int64
-		if err := tx.QueryRowContext(ctx, `INSERT INTO conversation (kind, subject, created_at) VALUES ('case', ?, ?) RETURNING id`, subject, e.now()).Scan(&conversation); err != nil {
+		if err := tx.QueryRowContext(ctx, `INSERT INTO conversation (kind, subject, created_at) VALUES ('case', ?, ?) RETURNING id`, subject, e.Stamp()).Scan(&conversation); err != nil {
 			return err
 		}
 		ch.Columns["conversation_id"] = conversation
-		if _, err := tx.ExecContext(ctx, `INSERT INTO conversation_link (conversation_id, record_id, reason, created_at) VALUES (?, ?, 'case', ?)`, conversation, ch.ID, e.now()); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO conversation_link (conversation_id, record_id, reason, created_at) VALUES (?, ?, 'case', ?)`, conversation, ch.ID, e.Stamp()); err != nil {
 			return err
 		}
 	} else if ch.Changed("subject") {
-		if _, err := tx.ExecContext(ctx, `UPDATE conversation SET subject = ? WHERE id = (SELECT conversation_id FROM support_case WHERE id = ?)`, str(ch.Values["subject"]), ch.ID); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE conversation SET subject = ? WHERE id = (SELECT conversation_id FROM support_case WHERE id = ?)`, Str(ch.Values["subject"]), ch.ID); err != nil {
 			return err
 		}
 	}
@@ -142,7 +145,7 @@ func (e *Engine) caseSteps(ctx context.Context, tx *sql.Tx, ch *Change) error {
 	// Setup lets that team hold contacts.
 	if ch.Values["contact_id"] != nil && (ch.New || ch.Changed("owner_id") || ch.Changed("owner_team_id") || ch.Changed("contact_id")) {
 		team := ch.Values["owner_team_id"]
-		if id, _ := team.(int64); !slices.Contains(c.objects["contact"].Teams, id) {
+		if id, _ := team.(int64); !slices.Contains(c.ByName["contact"].Teams, id) {
 			team = nil
 		}
 		if ch.Values["owner_id"] != nil || team != nil {
@@ -162,16 +165,16 @@ func (e *Engine) caseSteps(ctx context.Context, tx *sql.Tx, ch *Change) error {
 	}
 	// A case is New only while nobody has it: taken or given, it is Open. What a move brings
 	// across keeps the status its own system gave it, until someone here touches it.
-	if st := c.stageOf(ch.Values["stage_id"]); category(st) == "new" && ch.Values["owner_id"] != nil && (ch.Viewer == nil || ch.Viewer.Through != "import") {
-		for _, x := range st.pipeline.Stages {
+	if st := stageFor(c, ch.Values["stage_id"]); category(st) == "new" && ch.Values["owner_id"] != nil && (ch.Viewer == nil || ch.Viewer.Through != "import") {
+		for _, x := range st.Pipeline.Stages {
 			if x.Active && x.Category == "open" {
 				ch.Values["stage_id"] = x.ID
 				break
 			}
 		}
 	}
-	now := e.now()
-	is, was := category(c.stageOf(ch.Values["stage_id"])), category(c.stageOf(ch.Old["stage_id"]))
+	now := e.Stamp()
+	is, was := category(stageFor(c, ch.Values["stage_id"])), category(stageFor(c, ch.Old["stage_id"]))
 	switch {
 	case is == "solved" && (ch.New || was != "solved" && was != "closed"):
 		ch.Values["solved_at"] = now
@@ -211,7 +214,7 @@ func (e *Engine) caseSteps(ctx context.Context, tx *sql.Tx, ch *Change) error {
 			return err
 		}
 	}
-	if ch.New || !same(stored, policy) {
+	if ch.New || !Same(stored, policy) {
 		ch.Columns["sla_policy_id"] = policy
 	}
 	if err := e.ruleSkills(ctx, tx, c, ch); err != nil {
@@ -226,7 +229,7 @@ func (e *Engine) caseSteps(ctx context.Context, tx *sql.Tx, ch *Change) error {
 // caseHours are the hours a case counts in: its team's schedule, else the company's, when it is
 // made or handed to another team, unless someone chose some; choosing none gives it its team's.
 func (e *Engine) caseHours(ctx context.Context, tx *sql.Tx, ch *Change) error {
-	_, given := ch.input["business_hours_id"]
+	given := ch.Given("business_hours_id")
 	switch {
 	case given && ch.Values["business_hours_id"] != nil:
 		if ch.New || ch.Changed("business_hours_id") {
@@ -268,7 +271,7 @@ type policy struct {
 const countsIn = `CASE WHEN p.is_all_day THEN NULL ELSE coalesce(p.business_hours_id, k.business_hours_id, (SELECT business_hours_id FROM company)) END`
 
 // hoursOf is countsIn for a policy, and a case's own hours as a change holds them.
-func hoursOf(ctx context.Context, q queryer, p *policy, own any) (sql.NullInt64, error) {
+func hoursOf(ctx context.Context, q Queryer, p *policy, own any) (sql.NullInt64, error) {
 	var h sql.NullInt64
 	switch {
 	case p != nil && p.allDay:
@@ -288,9 +291,9 @@ func (p *policy) target(metric string) (int64, bool) {
 	return n.Int64, n.Valid
 }
 
-func (e *Engine) policies(ctx context.Context, q queryer, c *Catalog) ([]*policy, error) {
+func (e *Engine) policies(ctx context.Context, q Queryer, c *Catalog) ([]*policy, error) {
 	var out []*policy
-	err := each(ctx, q, `SELECT id, name, criteria, first_reply_minutes, next_reply_minutes, resolution_minutes, warning_minutes, is_all_day, business_hours_id FROM sla_policy WHERE is_active = 1 ORDER BY position, id`, nil,
+	err := Each(ctx, q, `SELECT id, name, criteria, first_reply_minutes, next_reply_minutes, resolution_minutes, warning_minutes, is_all_day, business_hours_id FROM sla_policy WHERE is_active = 1 ORDER BY position, id`, nil,
 		func(rows *sql.Rows) error {
 			p := &policy{}
 			var criteria string
@@ -299,7 +302,7 @@ func (e *Engine) policies(ctx context.Context, q queryer, c *Catalog) ([]*policy
 			}
 			if strings.TrimSpace(criteria) != "" {
 				var err error
-				if p.criteria, err = Parse(criteria, formulas{c: c}, Place{Object: "case", Gives: Checkbox}); err != nil {
+				if p.criteria, err = c.Formula(criteria, Place{Object: "case", Gives: Checkbox}); err != nil {
 					return nil // a policy the catalog no longer fits is passed over until it is fixed
 				}
 			}
@@ -310,7 +313,7 @@ func (e *Engine) policies(ctx context.Context, q queryer, c *Catalog) ([]*policy
 }
 
 // fit is the first policy whose criteria the case meets, or nil.
-func (e *Engine) fit(ctx context.Context, q queryer, c *Catalog, values, old map[string]any) (*policy, error) {
+func (e *Engine) fit(ctx context.Context, q Queryer, c *Catalog, values, old map[string]any) (*policy, error) {
 	all, err := e.policies(ctx, q, c)
 	if err != nil {
 		return nil, err
@@ -319,7 +322,7 @@ func (e *Engine) fit(ctx context.Context, q queryer, c *Catalog, values, old map
 		if p.criteria == nil {
 			return p, nil
 		}
-		yes, err := p.criteria.Eval(e.on(ctx, q, c, nil, c.objects["case"], values, old))
+		yes, err := p.criteria.Eval(e.OnRow(ctx, q, c, nil, c.ByName["case"], values, old))
 		if err != nil {
 			return nil, err
 		}
@@ -330,7 +333,7 @@ func (e *Engine) fit(ctx context.Context, q queryer, c *Catalog, values, old map
 	return nil, nil
 }
 
-func (e *Engine) policyByID(ctx context.Context, q queryer, c *Catalog, id sql.NullInt64) (*policy, error) {
+func (e *Engine) policyByID(ctx context.Context, q Queryer, c *Catalog, id sql.NullInt64) (*policy, error) {
 	all, err := e.policies(ctx, q, c)
 	for _, p := range all {
 		if id.Valid && p.id == id.Int64 {
@@ -344,7 +347,7 @@ func (e *Engine) policyByID(ctx context.Context, q queryer, c *Catalog, id sql.N
 // promise counts (all day for a promise that runs all day), or with no promise its own: own
 // where a change gives them, else those it keeps. A case came in when it was made, or for one
 // a split made, when the first message it took did, which its clocks count from.
-func (e *Engine) workMinutes(ctx context.Context, q queryer, id int64, policy, own any, at string) (int64, error) {
+func (e *Engine) workMinutes(ctx context.Context, q Queryer, id int64, policy, own any, at string) (int64, error) {
 	var made string
 	var hours sql.NullInt64
 	err := q.QueryRowContext(ctx, `SELECT coalesce((SELECT min(r.created_at, coalesce((SELECT min(t.started_at) FROM sla_timer t WHERE t.case_id = r.id), r.created_at)) FROM record r WHERE r.id = ?1), ?2),
@@ -353,8 +356,8 @@ func (e *Engine) workMinutes(ctx context.Context, q queryer, id int64, policy, o
 	if err != nil {
 		return 0, err
 	}
-	k, err := calendarOf(ctx, q, hours)
-	return minutes(k.between(instant(made), instant(at))), err
+	k, err := OpenHoursOf(ctx, q, hours)
+	return minutes(k.Between(instant(made), instant(at))), err
 }
 
 // timer is a clock of a case that has not finished.
@@ -365,7 +368,7 @@ type timer struct {
 }
 
 func instant(text string) time.Time {
-	t, _ := time.Parse(stamp, text)
+	t, _ := time.Parse(Stamp, text)
 	return t
 }
 
@@ -374,9 +377,9 @@ func minutes(d time.Duration) int64 { return int64(d / time.Minute) }
 // clockCase brings a case's clocks to what has just happened to it (made, moved, given
 // another promise by a change to what its policy reads), and answers its policy and the
 // soonest time one of its clocks runs out.
-func (e *Engine) clockCase(ctx context.Context, q queryer, c *Catalog, id int64, values, old map[string]any, isNew bool) (any, any, error) {
+func (e *Engine) clockCase(ctx context.Context, q Queryer, c *Catalog, id int64, values, old map[string]any, isNew bool) (any, any, error) {
 	now := e.Now().UTC()
-	is := category(c.stageOf(values["stage_id"]))
+	is := category(stageFor(c, values["stage_id"]))
 	done, paused := is == "solved" || is == "closed", is == "pending" || is == "on_hold"
 	p, err := e.fit(ctx, q, c, values, old)
 	if err != nil {
@@ -386,16 +389,16 @@ func (e *Engine) clockCase(ctx context.Context, q queryer, c *Catalog, id int64,
 	if err != nil {
 		return nil, nil, err
 	}
-	k, err := calendarOf(ctx, q, hours)
+	k, err := OpenHoursOf(ctx, q, hours)
 	if err != nil {
 		return nil, nil, err
 	}
 	var timers []timer
 	had := map[string]bool{}
 	// A solved case opened again owes its solution again: the solve clock runs on from the time it had counted.
-	was := category(c.stageOf(old["stage_id"]))
+	was := category(stageFor(c, old["stage_id"]))
 	reopened := !isNew && !done && (was == "solved" || was == "closed")
-	if err := each(ctx, q, `SELECT id, metric, target_minutes, used_minutes, running_since_at, met_at IS NULL FROM sla_timer WHERE case_id = ?`, []any{id}, func(rows *sql.Rows) error {
+	if err := Each(ctx, q, `SELECT id, metric, target_minutes, used_minutes, running_since_at, met_at IS NULL FROM sla_timer WHERE case_id = ?`, []any{id}, func(rows *sql.Rows) error {
 		var t timer
 		var open bool
 		err := rows.Scan(&t.id, &t.metric, &t.target, &t.used, &t.running, &open)
@@ -422,19 +425,19 @@ func (e *Engine) clockCase(ctx context.Context, q queryer, c *Catalog, id int64,
 		var running, due, met any
 		switch {
 		case t.running.Valid && (done || paused):
-			t.used += minutes(k.between(instant(t.running.String), now))
+			t.used += minutes(k.Between(instant(t.running.String), now))
 		case t.running.Valid:
-			running, due = t.running.String, k.add(instant(t.running.String), time.Duration(t.target-t.used)*time.Minute).Format(stamp)
+			running, due = t.running.String, k.Add(instant(t.running.String), time.Duration(t.target-t.used)*time.Minute).Format(Stamp)
 		case !done && !paused:
-			running, due = now.Format(stamp), k.add(now, time.Duration(t.target-t.used)*time.Minute).Format(stamp)
+			running, due = now.Format(Stamp), k.Add(now, time.Duration(t.target-t.used)*time.Minute).Format(Stamp)
 		}
 		if done {
-			met = now.Format(stamp)
+			met = now.Format(Stamp)
 		}
 		// A clock that stops keeps when it ran out, where it ran out before the tick said so.
 		if _, err := q.ExecContext(ctx, `UPDATE sla_timer SET breached_at = coalesce(breached_at, CASE WHEN ? AND due_at <= ? THEN due_at END),
 			sla_policy_id = ?, target_minutes = ?, used_minutes = ?, running_since_at = ?, due_at = ?, met_at = ? WHERE id = ?`,
-			t.running.Valid && (done || paused), now.Format(stamp), policyID, t.target, t.used, running, due, met, t.id); err != nil {
+			t.running.Valid && (done || paused), now.Format(Stamp), policyID, t.target, t.used, running, due, met, t.id); err != nil {
 			return nil, nil, err
 		}
 	}
@@ -454,22 +457,22 @@ func (e *Engine) clockCase(ctx context.Context, q queryer, c *Catalog, id int64,
 	return policyID, due, err
 }
 
-func (e *Engine) startTimer(ctx context.Context, q queryer, k *calendar, id, policy int64, metric string, target int64, now time.Time, paused bool) error {
+func (e *Engine) startTimer(ctx context.Context, q Queryer, k *OpenHours, id, policy int64, metric string, target int64, now time.Time, paused bool) error {
 	var running, due any
 	if !paused {
-		running, due = now.Format(stamp), k.add(now, time.Duration(target)*time.Minute).Format(stamp)
+		running, due = now.Format(Stamp), k.Add(now, time.Duration(target)*time.Minute).Format(Stamp)
 	}
 	_, err := q.ExecContext(ctx, `INSERT INTO sla_timer (case_id, metric, sla_policy_id, target_minutes, started_at, running_since_at, due_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		id, metric, policy, target, now.Format(stamp), running, due)
+		id, metric, policy, target, now.Format(Stamp), running, due)
 	return err
 }
 
 // finish meets a case's unfinished clocks of the kinds named: a reply went.
-func (e *Engine) finish(ctx context.Context, q queryer, id int64, metrics ...string) error {
+func (e *Engine) finish(ctx context.Context, q Queryer, id int64, metrics ...string) error {
 	now := e.Now().UTC()
 	var timers []timer
 	var hours []sql.NullInt64
-	err := each(ctx, q, fmt.Sprintf(`SELECT t.id, t.used_minutes, t.running_since_at, %s FROM sla_timer t LEFT JOIN sla_policy p ON p.id = t.sla_policy_id
+	err := Each(ctx, q, fmt.Sprintf(`SELECT t.id, t.used_minutes, t.running_since_at, %s FROM sla_timer t LEFT JOIN sla_policy p ON p.id = t.sla_policy_id
 		JOIN support_case k ON k.id = t.case_id WHERE t.case_id = ? AND t.met_at IS NULL AND t.metric IN ('%s')`, countsIn, strings.Join(metrics, "', '")), []any{id}, func(rows *sql.Rows) error {
 		var t timer
 		var h sql.NullInt64
@@ -482,14 +485,14 @@ func (e *Engine) finish(ctx context.Context, q queryer, id int64, metrics ...str
 			break
 		}
 		if t.running.Valid {
-			var k *calendar
-			if k, err = calendarOf(ctx, q, hours[i]); err != nil {
+			var k *OpenHours
+			if k, err = OpenHoursOf(ctx, q, hours[i]); err != nil {
 				break
 			}
-			t.used += minutes(k.between(instant(t.running.String), now))
+			t.used += minutes(k.Between(instant(t.running.String), now))
 		}
 		_, err = q.ExecContext(ctx, `UPDATE sla_timer SET breached_at = coalesce(breached_at, CASE WHEN due_at <= ?2 THEN due_at END), used_minutes = ?1, running_since_at = NULL, due_at = NULL, met_at = ?2
-			WHERE id = ?3`, t.used, now.Format(stamp), t.id)
+			WHERE id = ?3`, t.used, now.Format(Stamp), t.id)
 	}
 	if err != nil {
 		return err
@@ -499,7 +502,7 @@ func (e *Engine) finish(ctx context.Context, q queryer, id int64, metrics ...str
 
 // soonest keeps a case's own copies of its clocks: when the first one runs out, which lists
 // sort by, and when one first ran out, which reports count.
-func (e *Engine) soonest(ctx context.Context, q queryer, id int64) error {
+func (e *Engine) soonest(ctx context.Context, q Queryer, id int64) error {
 	_, err := q.ExecContext(ctx, `UPDATE support_case SET sla_due_at = (SELECT min(due_at) FROM sla_timer WHERE case_id = ?1 AND met_at IS NULL),
 		breached_at = coalesce(breached_at, (SELECT min(breached_at) FROM sla_timer WHERE case_id = ?1)) WHERE id = ?1`, id)
 	return err
@@ -526,16 +529,16 @@ type Clock struct {
 }
 
 // counted says on a clock which hours it counts, and whether they are the case's own.
-func (x *Clock) counted(k *calendar, own bool) {
+func (x *Clock) counted(k *OpenHours, own bool) {
 	if x.InHours, x.Own = k != nil, k != nil && own; k != nil {
-		x.Hours, x.Zone = k.name, k.zone.String()
+		x.Hours, x.Zone = k.Name, k.Zone.String()
 	}
 }
 
 // Clocks are a case's promises, worked out from its business hours as they are now, so what
 // is shown never waits for the tick.
 func (e *Engine) Clocks(ctx context.Context, v *Viewer, id int64) ([]Clock, error) {
-	if _, err := e.get(ctx, v, "case", id, []string{"id"}); err != nil {
+	if _, err := e.Get(ctx, v, "case", id, []string{"id"}); err != nil {
 		return nil, err
 	}
 	type row struct {
@@ -546,7 +549,7 @@ func (e *Engine) Clocks(ctx context.Context, v *Viewer, id int64) ([]Clock, erro
 		own     bool
 	}
 	var rows []row
-	if err := each(ctx, e.db, `SELECT t.metric, t.target_minutes, t.started_at, t.used_minutes, t.running_since_at, t.met_at, t.breached_at IS NOT NULL, `+countsIn+`, coalesce(p.business_hours_id IS NULL, 1), coalesce(p.name, '')
+	if err := Each(ctx, e.DB(), `SELECT t.metric, t.target_minutes, t.started_at, t.used_minutes, t.running_since_at, t.met_at, t.breached_at IS NOT NULL, `+countsIn+`, coalesce(p.business_hours_id IS NULL, 1), coalesce(p.name, '')
 		FROM sla_timer t LEFT JOIN sla_policy p ON p.id = t.sla_policy_id JOIN support_case k ON k.id = t.case_id WHERE t.case_id = ? ORDER BY t.id`, []any{id}, func(r *sql.Rows) error {
 		var x row
 		err := r.Scan(&x.Metric, &x.Target, &x.Started, &x.used, &x.running, &x.Met, &x.Breached, &x.hours, &x.own, &x.Rule)
@@ -558,7 +561,7 @@ func (e *Engine) Clocks(ctx context.Context, v *Viewer, id int64) ([]Clock, erro
 	now := e.Now().UTC()
 	out := []Clock{}
 	for _, x := range rows {
-		k, err := calendarOf(ctx, e.db, x.hours)
+		k, err := OpenHoursOf(ctx, e.DB(), x.hours)
 		if err != nil {
 			return nil, err
 		}
@@ -568,9 +571,9 @@ func (e *Engine) Clocks(ctx context.Context, v *Viewer, id int64) ([]Clock, erro
 		case x.Met != nil:
 			x.Left, x.Breached = 0, x.Breached || x.used > x.Target
 		case x.running.Valid:
-			due := k.add(instant(x.running.String), time.Duration(x.Target-x.used)*time.Minute)
-			x.Used += minutes(k.between(instant(x.running.String), now))
-			x.Due, x.Left = due.Format(stamp), x.Target-x.Used
+			due := k.Add(instant(x.running.String), time.Duration(x.Target-x.used)*time.Minute)
+			x.Used += minutes(k.Between(instant(x.running.String), now))
+			x.Due, x.Left = due.Format(Stamp), x.Target-x.Used
 			x.Breached = x.Breached || due.Before(now)
 		default:
 			x.Stopped = true
@@ -585,17 +588,17 @@ func (e *Engine) Clocks(ctx context.Context, v *Viewer, id int64) ([]Clock, erro
 // before it is made. Only those that would still run are given.
 func (e *Engine) ClocksAt(ctx context.Context, v *Viewer, id int64, values map[string]any) ([]Clock, error) {
 	c := e.Catalog()
-	o := c.objects["case"]
+	o := c.ByName["case"]
 	for name, value := range values {
-		f := o.byName[name]
+		f := o.Field(name)
 		if f == nil || f.Type == "picklist" && !slices.ContainsFunc(f.Values, func(x Value) bool { return x.Active && x.Value == value }) {
-			return nil, refuse(400, "%v is not a value of the case's %s.", value, name)
+			return nil, Refuse(400, "%v is not a value of the case's %s.", value, name)
 		}
 	}
-	if _, err := e.get(ctx, v, "case", id, []string{"id"}); err != nil {
+	if _, err := e.Get(ctx, v, "case", id, []string{"id"}); err != nil {
 		return nil, err
 	}
-	was, err := e.row(ctx, c, v, o, id)
+	was, err := e.StoredRow(ctx, c, v, o, id)
 	if err != nil {
 		return nil, err
 	}
@@ -606,25 +609,25 @@ func (e *Engine) ClocksAt(ctx context.Context, v *Viewer, id int64, values map[s
 	for k, x := range values {
 		now[k] = x
 	}
-	is := category(c.stageOf(now["stage_id"]))
+	is := category(stageFor(c, now["stage_id"]))
 	paused, out := is == "pending" || is == "on_hold", []Clock{}
 	if is == "solved" || is == "closed" {
 		return out, nil
 	}
-	p, err := e.fit(ctx, e.db, c, now, was)
+	p, err := e.fit(ctx, e.DB(), c, now, was)
 	if err != nil {
 		return nil, err
 	}
-	hours, err := hoursOf(ctx, e.db, p, now["business_hours_id"])
+	hours, err := hoursOf(ctx, e.DB(), p, now["business_hours_id"])
 	if err != nil {
 		return nil, err
 	}
-	k, err := calendarOf(ctx, e.db, hours)
+	k, err := OpenHoursOf(ctx, e.DB(), hours)
 	if err != nil {
 		return nil, err
 	}
 	at, had := e.Now().UTC(), map[string]bool{}
-	err = each(ctx, e.db, `SELECT metric, started_at, used_minutes, running_since_at, met_at IS NOT NULL FROM sla_timer WHERE case_id = ? ORDER BY id`, []any{id}, func(r *sql.Rows) error {
+	err = Each(ctx, e.DB(), `SELECT metric, started_at, used_minutes, running_since_at, met_at IS NOT NULL FROM sla_timer WHERE case_id = ? ORDER BY id`, []any{id}, func(r *sql.Rows) error {
 		var x Clock
 		var running sql.NullString
 		var met bool
@@ -639,9 +642,9 @@ func (e *Engine) ClocksAt(ctx context.Context, v *Viewer, id int64, values map[s
 		x.Target, x.Rule = target, p.name
 		x.counted(k, !p.hours.Valid)
 		if running.Valid {
-			due := k.add(instant(running.String), time.Duration(target-x.Used)*time.Minute)
-			x.Used += minutes(k.between(instant(running.String), at))
-			x.Due, x.Breached = due.Format(stamp), due.Before(at)
+			due := k.Add(instant(running.String), time.Duration(target-x.Used)*time.Minute)
+			x.Used += minutes(k.Between(instant(running.String), at))
+			x.Due, x.Breached = due.Format(Stamp), due.Before(at)
 		} else {
 			x.Stopped = true
 		}
@@ -654,10 +657,10 @@ func (e *Engine) ClocksAt(ctx context.Context, v *Viewer, id int64, values map[s
 		if !ok || had[metric] || metric == "first_reply" && now["first_replied_at"] != nil {
 			continue
 		}
-		x := Clock{Metric: metric, Target: target, Started: at.Format(stamp), Left: target, Stopped: paused, Rule: p.name}
+		x := Clock{Metric: metric, Target: target, Started: at.Format(Stamp), Left: target, Stopped: paused, Rule: p.name}
 		x.counted(k, !p.hours.Valid)
 		if !paused {
-			x.Due = k.add(at, time.Duration(target)*time.Minute).Format(stamp)
+			x.Due = k.Add(at, time.Duration(target)*time.Minute).Format(Stamp)
 		}
 		out = append(out, x)
 	}
@@ -673,11 +676,11 @@ type Rated struct {
 
 // Ratings are the answers a case's customer gave, and those on the cases merged into it, oldest first, for someone who may read the case.
 func (e *Engine) Ratings(ctx context.Context, v *Viewer, id int64) ([]Rated, error) {
-	if _, err := e.get(ctx, v, "case", id, []string{"id"}); err != nil {
+	if _, err := e.Get(ctx, v, "case", id, []string{"id"}); err != nil {
 		return nil, err
 	}
 	out := []Rated{}
-	err := each(ctx, e.db, `SELECT score >= 4, remark, answered_at FROM csat WHERE case_id IN (SELECT ?1 UNION ALL SELECT id FROM support_case WHERE merged_into_id = ?1) AND answered_at IS NOT NULL ORDER BY id`, []any{id}, func(rows *sql.Rows) error {
+	err := Each(ctx, e.DB(), `SELECT score >= 4, remark, answered_at FROM csat WHERE case_id IN (SELECT ?1 UNION ALL SELECT id FROM support_case WHERE merged_into_id = ?1) AND answered_at IS NOT NULL ORDER BY id`, []any{id}, func(rows *sql.Rows) error {
 		var a Rated
 		err := rows.Scan(&a.Good, &a.Remark, &a.At)
 		out = append(out, a)
@@ -703,9 +706,9 @@ type said struct {
 func (w *work) say(conversation int64, s said) (int64, error) {
 	var ref, key any
 	if s.ref != "" {
-		ref, key = s.ref, refKey(s.ref)
+		ref, key = s.ref, RefKey(s.ref)
 		var seen int64
-		err := w.tx.QueryRowContext(w.ctx, `SELECT id FROM item WHERE ref_key = ? AND ref = ?`, key, ref).Scan(&seen)
+		err := w.Tx.QueryRowContext(w.Ctx, `SELECT id FROM item WHERE ref_key = ? AND ref = ?`, key, ref).Scan(&seen)
 		if err == nil {
 			return 0, nil
 		} else if err != sql.ErrNoRows {
@@ -727,39 +730,39 @@ func (w *work) say(conversation int64, s said) (int64, error) {
 	// written, since that is what a sender can't set.
 	var by any
 	if s.direction != "in" {
-		by = w.me()
+		by = w.Me()
 	}
 	var id int64
-	err := w.tx.QueryRowContext(w.ctx, `INSERT INTO item (conversation_id, kind, direction, is_public, occurred_at, subject, ref, ref_key, reply_to_ref, mailbox_id, has_attachments,
+	err := w.Tx.QueryRowContext(w.Ctx, `INSERT INTO item (conversation_id, kind, direction, is_public, occurred_at, subject, ref, ref_key, reply_to_ref, mailbox_id, has_attachments,
 		delivery, created_by, created_through, created_at, body, attached) VALUES (?, ?, ?, ?, ?, nullif(?, ''), ?, ?, nullif(?, ''), ?, ?, ?, ?, ?, ?, ?, coalesce(nullif(?, ''), '[]')) RETURNING id`,
-		conversation, s.kind, direction, public, s.at, s.subject, ref, key, s.replyTo, s.mailbox, s.files, s.delivery, by, w.through(), w.now, s.body, s.attached).Scan(&id)
+		conversation, s.kind, direction, public, s.at, s.subject, ref, key, s.replyTo, s.mailbox, s.files, s.delivery, by, w.Through(), w.Now, s.body, s.attached).Scan(&id)
 	if err != nil {
 		return 0, err
 	}
-	if err := w.exec(`UPDATE conversation SET item_count = item_count + 1, last_item_at = max(coalesce(last_item_at, ''), ?) WHERE id = ?`, s.at, conversation); err != nil {
+	if err := w.Exec(`UPDATE conversation SET item_count = item_count + 1, last_item_at = max(coalesce(last_item_at, ''), ?) WHERE id = ?`, s.at, conversation); err != nil {
 		return 0, err
 	}
-	if err := w.exec(`INSERT INTO item_search (rowid, body) SELECT ?, trim(coalesce(nullif(?, ''), c.subject) || ' ' || ?) FROM conversation c WHERE c.id = ?`, id, s.subject, s.body, conversation); err != nil {
+	if err := w.Exec(`INSERT INTO item_search (rowid, body) SELECT ?, trim(coalesce(nullif(?, ''), c.subject) || ' ' || ?) FROM conversation c WHERE c.id = ?`, id, s.subject, s.body, conversation); err != nil {
 		return 0, err
 	}
 	for role, ends := range map[string][]int64{"from": {s.from}, "to": s.to, "cc": s.cc} {
 		for _, end := range ends {
 			if end != 0 {
-				if err := w.exec(`INSERT INTO participant (item_id, endpoint_id, role) VALUES (?, ?, ?) ON CONFLICT DO NOTHING`, id, end, role); err != nil {
+				if err := w.Exec(`INSERT INTO participant (item_id, endpoint_id, role) VALUES (?, ?, ?) ON CONFLICT DO NOTHING`, id, end, role); err != nil {
 					return 0, err
 				}
 			}
 		}
 	}
-	w.events, w.heard = append(w.events, Event{"activity", id}), append(w.heard, id)
+	w.Events, w.Heard = append(w.Events, Event{"activity", id}), append(w.Heard, id)
 	return id, nil
 }
 
 // address is the endpoint of an email address, made if it is new, with the name last seen.
 func (w *work) address(address, name string) (id int64, person sql.NullInt64, blocked bool, err error) {
-	err = w.tx.QueryRowContext(w.ctx, `INSERT INTO endpoint (kind, address, name, created_at) VALUES ('email', ?, ?, ?)
+	err = w.Tx.QueryRowContext(w.Ctx, `INSERT INTO endpoint (kind, address, name, created_at) VALUES ('email', ?, ?, ?)
 		ON CONFLICT (kind, address) DO UPDATE SET name = CASE WHEN excluded.name <> '' THEN excluded.name ELSE endpoint.name END RETURNING id, person_id, is_blocked`,
-		strings.ToLower(strings.TrimSpace(address)), strings.TrimSpace(name), w.now).Scan(&id, &person, &blocked)
+		strings.ToLower(strings.TrimSpace(address)), strings.TrimSpace(name), w.Now).Scan(&id, &person, &blocked)
 	return
 }
 
@@ -776,7 +779,7 @@ type kase struct {
 	deleted          bool
 }
 
-func (e *Engine) kase(ctx context.Context, q queryer, id int64) (*kase, error) {
+func (e *Engine) kase(ctx context.Context, q Queryer, id int64) (*kase, error) {
 	k := &kase{}
 	err := q.QueryRowContext(ctx, `SELECT s.id, s.conversation_id, s.number, coalesce(s.subject, ''), s.stage_id, s.contact_id, s.mailbox_id, s.merged_into_id, r.owner_id, r.owner_team_id,
 		coalesce(nullif(p.email, ''), s.supplied_email, ''), s.closed_at, r.deleted_at IS NOT NULL
@@ -790,7 +793,7 @@ func (e *Engine) kase(ctx context.Context, q queryer, id int64) (*kase, error) {
 
 // survivor is the case a merged one was merged into, followed to the one that stays, but
 // never into the bin.
-func (e *Engine) survivor(ctx context.Context, q queryer, k *kase) (*kase, error) {
+func (e *Engine) survivor(ctx context.Context, q Queryer, k *kase) (*kase, error) {
 	for n := 0; k != nil && k.merged.Valid && n < 10; n++ {
 		next, err := e.kase(ctx, q, k.merged.Int64)
 		if err != nil || next == nil || next.deleted {
@@ -842,7 +845,7 @@ type Conversation struct {
 // who may read the case: replies, the customer's messages and internal notes, each saying
 // which it is.
 func (e *Engine) CaseConversation(ctx context.Context, v *Viewer, id, before int64, limit int) (*Conversation, error) {
-	if _, err := e.get(ctx, v, "case", id, []string{"id"}); err != nil {
+	if _, err := e.Get(ctx, v, "case", id, []string{"id"}); err != nil {
 		return nil, err
 	}
 	if limit <= 0 || limit > 100 {
@@ -854,7 +857,7 @@ func (e *Engine) CaseConversation(ctx context.Context, v *Viewer, id, before int
 	out := &Conversation{Items: []Said{}}
 	byID := map[int64]*Said{}
 	var order []int64
-	err := each(ctx, e.db, `SELECT i.id, i.kind, i.direction, i.is_public, i.body, nullif(coalesce(i.subject, ''), ''), i.occurred_at, i.created_by, u.name, i.created_through, i.delivery,
+	err := Each(ctx, e.DB(), `SELECT i.id, i.kind, i.direction, i.is_public, i.body, nullif(coalesce(i.subject, ''), ''), i.occurred_at, i.created_by, u.name, i.created_through, i.delivery,
 		s.id, (SELECT json_group_array(json_object('id', m.user_id, 'name', mu.name)) FROM item_mention m JOIN _user mu ON mu.id = m.user_id WHERE m.item_id = i.id),
 		(SELECT g.kind FROM mailbox b JOIN connection n ON n.id = b.connection_id JOIN integration g ON g.id = n.integration_id WHERE b.id = i.mailbox_id)
 		FROM conversation_link l JOIN support_case s ON s.conversation_id = l.conversation_id JOIN item i ON i.conversation_id = l.conversation_id LEFT JOIN _user u ON u.id = i.created_by
@@ -878,7 +881,7 @@ func (e *Engine) CaseConversation(ctx context.Context, v *Viewer, id, before int
 			if s.Mail != "none" {
 				s.System = system.String
 			}
-			if s.Through != nil && strings.HasPrefix(str(s.Through), "flow") {
+			if s.Through != nil && strings.HasPrefix(Str(s.Through), "flow") {
 				s.Via = "flow"
 			}
 		}
@@ -901,8 +904,8 @@ func (e *Engine) CaseConversation(ctx context.Context, v *Viewer, id, before int
 		out.Items = lines
 		return out, err
 	}
-	ids := ints(order)
-	if err := each(ctx, e.db, fmt.Sprintf(`SELECT p.item_id, p.role, ep.address, ep.name FROM participant p JOIN endpoint ep ON ep.id = p.endpoint_id WHERE p.item_id IN (%s)`, ids), nil, func(rows *sql.Rows) error {
+	ids := Ints(order)
+	if err := Each(ctx, e.DB(), fmt.Sprintf(`SELECT p.item_id, p.role, ep.address, ep.name FROM participant p JOIN endpoint ep ON ep.id = p.endpoint_id WHERE p.item_id IN (%s)`, ids), nil, func(rows *sql.Rows) error {
 		var item int64
 		var role, address, name string
 		if err := rows.Scan(&item, &role, &address, &name); err != nil {
@@ -921,13 +924,13 @@ func (e *Engine) CaseConversation(ctx context.Context, v *Viewer, id, before int
 	}); err != nil {
 		return nil, err
 	}
-	if err := each(ctx, e.db, fmt.Sprintf(`SELECT f.item_id, f.id, f.record_id, f.name, f.size, f.media_type, f.created_at FROM file f WHERE f.item_id IN (%s) ORDER BY f.id`, ids), nil, func(rows *sql.Rows) error {
+	if err := Each(ctx, e.DB(), fmt.Sprintf(`SELECT f.item_id, f.id, f.record_id, f.name, f.size, f.media_type, f.created_at FROM file f WHERE f.item_id IN (%s) ORDER BY f.id`, ids), nil, func(rows *sql.Rows) error {
 		var item int64
 		var f FileInfo
 		if err := rows.Scan(&item, &f.ID, &f.Record, &f.Name, &f.Size, &f.Type, &f.At); err != nil {
 			return err
 		}
-		f.Inline = slices.Contains(inline, f.Type)
+		f.Inline = Inline(f.Type)
 		byID[item].Files = append(byID[item].Files, f)
 		return nil
 	}); err != nil {
@@ -970,7 +973,7 @@ func (e *Engine) Submit(ctx context.Context, v *Viewer, id int64, s Submission) 
 	s.Body, s.Kind = strings.TrimSpace(s.Body), strings.TrimSpace(s.Kind)
 	switch {
 	case v == nil || v.ID == 0:
-		return nil, refuse(403, "Only someone signed in answers a case.")
+		return nil, Refuse(403, "Only someone signed in answers a case.")
 	case s.Kind != "" && s.Kind != "reply" && s.Kind != "note":
 		return nil, &Error{Status: 400, Fields: []FieldError{{"kind", "Send a reply or a note."}}}
 	case s.Kind != "" && s.Body == "":
@@ -978,16 +981,16 @@ func (e *Engine) Submit(ctx context.Context, v *Viewer, id int64, s Submission) 
 	case len(s.Body) > 32<<10:
 		return nil, &Error{Status: 400, Fields: []FieldError{{"body", "Keep it under 32 KB."}}}
 	case s.Kind == "" && s.Status == "" && len(s.Values) == 0 && s.Macro == 0:
-		return nil, refuse(400, "Write a reply or a note, or pick a status.")
+		return nil, Refuse(400, "Write a reply or a note, or pick a status.")
 	case s.Kind != "reply" && (len(s.Cc) > 0 || len(s.Files) > 0):
-		return nil, refuse(400, "Only a reply has copies and files.")
+		return nil, Refuse(400, "Only a reply has copies and files.")
 	case s.Kind != "note" && len(s.Mentions) > 0:
-		return nil, refuse(400, "Only a note mentions colleagues.")
+		return nil, Refuse(400, "Only a note mentions colleagues.")
 	case len(s.Cc) > 10 || len(s.Files) > 10 || len(s.Mentions) > 20:
-		return nil, refuse(400, "Copy 10 people, send 10 files and mention 20 colleagues at most.")
+		return nil, Refuse(400, "Copy 10 people, send 10 files and mention 20 colleagues at most.")
 	}
 	for i, address := range s.Cc {
-		if s.Cc[i] = strings.ToLower(strings.TrimSpace(address)); !emailForm.MatchString(s.Cc[i]) {
+		if s.Cc[i] = strings.ToLower(strings.TrimSpace(address)); !EmailForm.MatchString(s.Cc[i]) {
 			return nil, &Error{Status: 400, Fields: []FieldError{{"cc", address + " is not an email address."}}}
 		}
 	}
@@ -1000,22 +1003,22 @@ func (e *Engine) Submit(ctx context.Context, v *Viewer, id int64, s Submission) 
 	}
 	got := &Submitted{}
 	err := e.write(ctx, v, func(w *work) error {
-		w.ctx = context.WithValue(w.ctx, joined{}, w)
-		o, row, err := w.mine("case", id)
+		w.Join()
+		o, row, err := w.Mine("case", id)
 		if err != nil {
 			return err
 		}
-		k, err := e.kase(w.ctx, w.tx, id)
+		k, err := e.kase(w.Ctx, w.Tx, id)
 		if err != nil {
 			return err
 		}
 		if k.merged.Valid {
-			return refuse(409, "This case was merged into another: answer it there.")
+			return Refuse(409, "This case was merged into another: answer it there.")
 		}
 		values := map[string]any{}
 		var tags []string
 		if s.Macro != 0 {
-			m, err := e.macro(w.ctx, w.tx, v, s.Macro)
+			m, err := e.macro(w.Ctx, w.Tx, v, s.Macro)
 			if err != nil {
 				return err
 			}
@@ -1044,11 +1047,11 @@ func (e *Engine) Submit(ctx context.Context, v *Viewer, id int64, s Submission) 
 			values[k] = x
 		}
 		// A case is New only until someone answers it; one that is taken or given is Open by its own step.
-		if s.Status == "" && category(w.c.stageOf(row["stage_id"])) == "new" && s.Kind == "reply" {
+		if s.Status == "" && category(stageFor(w.C, row["stage_id"])) == "new" && s.Kind == "reply" {
 			s.Status = "open"
 		}
 		if s.Status != "" {
-			st, err := w.c.status(row["stage_id"], s.Status)
+			st, err := statusFor(w.C, row["stage_id"], s.Status)
 			if err != nil {
 				return err
 			}
@@ -1057,25 +1060,25 @@ func (e *Engine) Submit(ctx context.Context, v *Viewer, id int64, s Submission) 
 		switch s.Kind {
 		case "note":
 			for _, m := range s.Mentions {
-				if err := w.mentionable(m, mentioned[m], []int64{id}, map[int64]*Object{id: o}); err != nil {
+				if err := w.Mentionable(m, mentioned[m], []int64{id}, map[int64]*Object{id: o}); err != nil {
 					return err
 				}
 			}
-			item, err := w.say(k.conversation, said{kind: "note", at: w.now, body: s.Body})
+			item, err := w.say(k.conversation, said{kind: "note", at: w.Now, body: s.Body})
 			if err != nil {
 				return err
 			}
 			got.Item = item
 			once := fmt.Sprint("item:", item)
 			for _, m := range s.Mentions {
-				if err := w.exec(`INSERT INTO item_mention (item_id, user_id) VALUES (?, ?) ON CONFLICT DO NOTHING`, item, m); err != nil {
+				if err := w.Exec(`INSERT INTO item_mention (item_id, user_id) VALUES (?, ?) ON CONFLICT DO NOTHING`, item, m); err != nil {
 					return err
 				}
-				if err := w.notify(m, "mentioned", id, once); err != nil {
+				if err := w.Notify(m, "mentioned", id, once); err != nil {
 					return err
 				}
 			}
-			if err := w.toFollowers([]int64{id}, "followed", once); err != nil {
+			if err := w.TellFollowers([]int64{id}, "followed", once); err != nil {
 				return err
 			}
 		case "reply":
@@ -1083,38 +1086,38 @@ func (e *Engine) Submit(ctx context.Context, v *Viewer, id int64, s Submission) 
 				return err
 			}
 			var replied, policy, first any
-			if err := w.tx.QueryRowContext(w.ctx, `SELECT first_replied_at, sla_policy_id FROM support_case WHERE id = ?`, id).Scan(&replied, &policy); err != nil {
+			if err := w.Tx.QueryRowContext(w.Ctx, `SELECT first_replied_at, sla_policy_id FROM support_case WHERE id = ?`, id).Scan(&replied, &policy); err != nil {
 				return err
 			}
 			if replied == nil {
-				if first, err = e.workMinutes(w.ctx, w.tx, id, policy, nil, w.now); err != nil {
+				if first, err = e.workMinutes(w.Ctx, w.Tx, id, policy, nil, w.Now); err != nil {
 					return err
 				}
 			}
-			if err := w.exec(`UPDATE support_case SET agent_replied_at = ?1, first_replied_at = coalesce(first_replied_at, ?1), first_reply_minutes = coalesce(first_reply_minutes, ?2) WHERE id = ?3`,
-				w.now, first, id); err != nil {
+			if err := w.Exec(`UPDATE support_case SET agent_replied_at = ?1, first_replied_at = coalesce(first_replied_at, ?1), first_reply_minutes = coalesce(first_reply_minutes, ?2) WHERE id = ?3`,
+				w.Now, first, id); err != nil {
 				return err
 			}
-			if err := e.finish(w.ctx, w.tx, id, "first_reply", "next_reply"); err != nil {
+			if err := e.finish(w.Ctx, w.Tx, id, "first_reply", "next_reply"); err != nil {
 				return err
 			}
 		}
 		if s.Kind != "" {
-			if err := w.exec(`UPDATE record SET last_activity_at = ? WHERE id = ?`, w.now, id); err != nil {
+			if err := w.Exec(`UPDATE record SET last_activity_at = ? WHERE id = ?`, w.Now, id); err != nil {
 				return err
 			}
 		}
 		if len(values) > 0 {
-			if err := w.update("case", id, values, s.Was); err != nil {
+			if err := w.Update("case", id, values, s.Was); err != nil {
 				return err
 			}
 		}
 		for _, t := range tags {
-			if err := e.Tag(w.ctx, v, "case", id, t); err != nil {
+			if err := e.Tag(w.Ctx, v, "case", id, t); err != nil {
 				return err
 			}
 		}
-		w.events = append(w.events, Event{"case", id})
+		w.Events = append(w.Events, Event{"case", id})
 		return nil
 	})
 	return got, err
@@ -1124,14 +1127,14 @@ func (e *Engine) Submit(ctx context.Context, v *Viewer, id int64, s Submission) 
 // customer has an address, puts it in the outbox to go from the address the case came in on,
 // threaded under the customer's last message, with the link to their page.
 func (w *work) reply(k *kase, subject, body string, cc []string, files []int64, purpose string) (int64, string, string, error) {
-	box, address, err := w.e.mailboxFor(w.ctx, w.tx, k)
+	box, address, err := w.e.mailboxFor(w.Ctx, w.Tx, k)
 	if err != nil {
 		return 0, "", "", err
 	}
 	for _, f := range files {
 		var on int64
-		if err := w.tx.QueryRowContext(w.ctx, `SELECT record_id FROM file WHERE id = ?`, f).Scan(&on); err != nil || on != k.id {
-			return 0, "", "", cmpErr(ignore(err, sql.ErrNoRows), &Error{Status: 400, Fields: []FieldError{{"file_ids", "Send files that are on this case."}}})
+		if err := w.Tx.QueryRowContext(w.Ctx, `SELECT record_id FROM file WHERE id = ?`, f).Scan(&on); err != nil || on != k.id {
+			return 0, "", "", CmpErr(Ignore(err, sql.ErrNoRows), &Error{Status: 400, Fields: []FieldError{{"file_ids", "Send files that are on this case."}}})
 		}
 	}
 	var to, copies []int64
@@ -1150,19 +1153,19 @@ func (w *work) reply(k *kase, subject, body string, cc []string, files []int64, 
 		copies = append(copies, end)
 	}
 	var lastIn string
-	if err := w.tx.QueryRowContext(w.ctx, `SELECT coalesce((SELECT ref FROM item WHERE conversation_id = ? AND direction = 'in' AND ref IS NOT NULL ORDER BY id DESC LIMIT 1), '')`,
+	if err := w.Tx.QueryRowContext(w.Ctx, `SELECT coalesce((SELECT ref FROM item WHERE conversation_id = ? AND direction = 'in' AND ref IS NOT NULL ORDER BY id DESC LIMIT 1), '')`,
 		k.conversation).Scan(&lastIn); err != nil {
 		return 0, "", "", err
 	}
-	s := said{kind: "email", direction: "out", public: true, at: w.now, body: body, replyTo: lastIn, to: to, cc: copies, files: len(files) > 0}
+	s := said{kind: "email", direction: "out", public: true, at: w.Now, body: body, replyTo: lastIn, to: to, cc: copies, files: len(files) > 0}
 	mail, says := "none", "Not sent by mail: it is kept on the case and shown on the customer's page."
 	stranger, allowed := false, true
 	opted := false
 	if purpose != "case_reply" && k.email != "" {
-		if stranger, allowed, err = w.e.automatic(w.ctx, w.tx, k.email); err != nil {
+		if stranger, allowed, err = w.e.automatic(w.Ctx, w.Tx, k.email); err != nil {
 			return 0, "", "", err
 		}
-		if opted, err = w.e.optedOut(w.ctx, w.tx, k.email); err != nil {
+		if opted, err = w.e.optedOut(w.Ctx, w.Tx, k.email); err != nil {
 			return 0, "", "", err
 		}
 		allowed = allowed && !opted
@@ -1202,9 +1205,9 @@ func (w *work) reply(k *kase, subject, body string, cc []string, files []int64, 
 	}
 	raw, _ := json.Marshal(files)
 	ccs, _ := json.Marshal(cc)
-	err = w.exec(`INSERT INTO outbox (purpose, mailbox_id, user_id, to_addresses, cc_addresses, subject, body, file_ids, reply_to_ref, item_id, created_at, send_at)
-		VALUES (?, ?, ?, json_array(?), ?, ?, ?, ?, nullif(?, ''), ?, ?, ?)`, purpose, box, w.me(), k.email, string(ccs), subject,
-		w.e.Addressed(body)+"\n\n--\nView this request online: "+link, string(raw), lastIn, item, w.now, w.now)
+	err = w.Exec(`INSERT INTO outbox (purpose, mailbox_id, user_id, to_addresses, cc_addresses, subject, body, file_ids, reply_to_ref, item_id, created_at, send_at)
+		VALUES (?, ?, ?, json_array(?), ?, ?, ?, ?, nullif(?, ''), ?, ?, ?)`, purpose, box, w.Me(), k.email, string(ccs), subject,
+		w.e.Addressed(body)+"\n\n--\nView this request online: "+link, string(raw), lastIn, item, w.Now, w.Now)
 	return item, mail, says, err
 }
 
@@ -1222,57 +1225,57 @@ func (e *Engine) Addressed(body string) string {
 // on, else a connected support mailbox of its team, else any connected support mailbox; 0
 // when none is connected. A stand-in mails nobody, so it answers only the cases that came in
 // through it: a customer is never told mail will come that no real mailbox would send.
-func (e *Engine) mailboxFor(ctx context.Context, q queryer, k *kase) (int64, string, error) {
+func (e *Engine) mailboxFor(ctx context.Context, q Queryer, k *kase) (int64, string, error) {
 	var id int64
 	var address string
 	err := q.QueryRowContext(ctx, `SELECT m.id, m.address FROM mailbox m JOIN connection n ON n.id = m.connection_id JOIN integration g ON g.id = n.integration_id
 		WHERE m.kind = 'support' AND m.is_active = 1 AND n.state = 'connected' AND (g.kind != 'standin' OR ? OR m.id IS ?)
 		ORDER BY m.id = ? DESC, m.team_id IS ? DESC, m.id LIMIT 1`, e.StandIn != nil && e.StandIn.Real, k.mailbox, k.mailbox.Int64, k.team).Scan(&id, &address)
-	return id, address, ignore(err, sql.ErrNoRows)
+	return id, address, Ignore(err, sql.ErrNoRows)
 }
 
 // customerWrote is what a customer's message does to their case: when they last wrote, a
 // clock for our next reply, and a case that waited on them, or was solved, is open again.
 func (w *work) customerWrote(k *kase) error {
-	if err := w.exec(`UPDATE support_case SET customer_replied_at = ? WHERE id = ?`, w.now, k.id); err != nil {
+	if err := w.Exec(`UPDATE support_case SET customer_replied_at = ? WHERE id = ?`, w.Now, k.id); err != nil {
 		return err
 	}
 	var policyID sql.NullInt64
 	var own any
 	var running int
-	if err := w.tx.QueryRowContext(w.ctx, `SELECT sla_policy_id, business_hours_id, (SELECT count(*) FROM sla_timer WHERE case_id = ?1 AND metric = 'next_reply' AND met_at IS NULL) FROM support_case WHERE id = ?1`,
+	if err := w.Tx.QueryRowContext(w.Ctx, `SELECT sla_policy_id, business_hours_id, (SELECT count(*) FROM sla_timer WHERE case_id = ?1 AND metric = 'next_reply' AND met_at IS NULL) FROM support_case WHERE id = ?1`,
 		k.id).Scan(&policyID, &own, &running); err != nil {
 		return err
 	}
-	p, err := w.e.policyByID(w.ctx, w.tx, w.c, policyID)
+	p, err := w.e.policyByID(w.Ctx, w.Tx, w.C, policyID)
 	if err != nil {
 		return err
 	}
 	if target, ok := p.target("next_reply"); ok && running == 0 {
-		hours, err := hoursOf(w.ctx, w.tx, p, own)
+		hours, err := hoursOf(w.Ctx, w.Tx, p, own)
 		if err != nil {
 			return err
 		}
-		cal, err := calendarOf(w.ctx, w.tx, hours)
+		cal, err := OpenHoursOf(w.Ctx, w.Tx, hours)
 		if err != nil {
 			return err
 		}
-		if err := w.e.startTimer(w.ctx, w.tx, cal, k.id, p.id, "next_reply", target, w.e.Now().UTC(), false); err != nil {
+		if err := w.e.startTimer(w.Ctx, w.Tx, cal, k.id, p.id, "next_reply", target, w.e.Now().UTC(), false); err != nil {
 			return err
 		}
 	}
-	switch category(w.c.stageOf(k.stage)) {
+	switch category(stageFor(w.C, k.stage)) {
 	case "pending", "on_hold", "solved":
-		st, err := w.c.status(k.stage, "open")
+		st, err := statusFor(w.C, k.stage, "open")
 		if err != nil {
 			return err
 		}
-		if err := w.update("case", k.id, map[string]any{"stage_id": st.ID}, nil); err != nil {
+		if err := w.Update("case", k.id, map[string]any{"stage_id": st.ID}, nil); err != nil {
 			return err
 		}
 	}
-	w.events = append(w.events, Event{"case", k.id})
-	return w.e.soonest(w.ctx, w.tx, k.id)
+	w.Events = append(w.Events, Event{"case", k.id})
+	return w.e.soonest(w.Ctx, w.Tx, k.id)
 }
 
 // MergeCase folds one case into another the viewer may change: both conversations are kept,
@@ -1280,62 +1283,62 @@ func (w *work) customerWrote(k *kase) error {
 // both, and each says so in a note.
 func (e *Engine) MergeCase(ctx context.Context, v *Viewer, lose, keep int64) error {
 	if lose == keep {
-		return refuse(400, "A case can't be merged into itself.")
+		return Refuse(400, "A case can't be merged into itself.")
 	}
 	return e.write(ctx, v, func(w *work) error {
-		w.ctx = context.WithValue(w.ctx, joined{}, w)
-		_, kept, err := w.mine("case", keep)
+		w.Join()
+		_, kept, err := w.Mine("case", keep)
 		if err != nil {
 			return err
 		}
-		_, row, err := w.mine("case", lose)
+		_, row, err := w.Mine("case", lose)
 		if err != nil {
 			return err
 		}
-		a, err := e.kase(w.ctx, w.tx, lose)
+		a, err := e.kase(w.Ctx, w.Tx, lose)
 		if err != nil {
 			return err
 		}
-		b, err := e.kase(w.ctx, w.tx, keep)
+		b, err := e.kase(w.Ctx, w.Tx, keep)
 		if err != nil {
 			return err
 		}
 		if a.merged.Valid || b.merged.Valid {
-			return refuse(409, "One of these was already merged into another case.")
+			return Refuse(409, "One of these was already merged into another case.")
 		}
-		closed, err := w.c.status(row["stage_id"], "closed")
+		closed, err := statusFor(w.C, row["stage_id"], "closed")
 		if err != nil {
 			return err
 		}
-		if err := w.exec(`UPDATE support_case SET merged_into_id = ? WHERE id = ?`, keep, lose); err != nil {
+		if err := w.Exec(`UPDATE support_case SET merged_into_id = ? WHERE id = ?`, keep, lose); err != nil {
 			return err
 		}
-		if err := w.update("case", lose, map[string]any{"stage_id": closed.ID}, nil); err != nil {
+		if err := w.Update("case", lose, map[string]any{"stage_id": closed.ID}, nil); err != nil {
 			return err
 		}
 		// The case that stays keeps the higher priority of the two: folding an urgent case into a high one never lowers it.
-		if p := w.c.objects["case"].Field("priority"); p.rank(row["priority"]) > p.rank(kept["priority"]) {
-			if err := w.update("case", keep, map[string]any{"priority": p.Values[p.rank(row["priority"])].Value}, nil); err != nil {
+		if p := w.C.ByName["case"].Field("priority"); p.Rank(row["priority"]) > p.Rank(kept["priority"]) {
+			if err := w.Update("case", keep, map[string]any{"priority": p.Values[p.Rank(row["priority"])].Value}, nil); err != nil {
 				return err
 			}
 		}
-		if err := w.exec(`INSERT INTO conversation_link (conversation_id, record_id, reason, created_at, created_by) VALUES (?, ?, 'case', ?, ?)
-			ON CONFLICT (conversation_id, record_id) DO UPDATE SET reason = 'case'`, a.conversation, keep, w.now, w.me()); err != nil {
+		if err := w.Exec(`INSERT INTO conversation_link (conversation_id, record_id, reason, created_at, created_by) VALUES (?, ?, 'case', ?, ?)
+			ON CONFLICT (conversation_id, record_id) DO UPDATE SET reason = 'case'`, a.conversation, keep, w.Now, w.Me()); err != nil {
 			return err
 		}
 		for _, x := range []struct {
 			on   *kase
 			text string
 		}{{a, "Merged into #" + strings.TrimLeft(b.number, "0") + "."}, {b, "#" + strings.TrimLeft(a.number, "0") + " was merged into this case."}} {
-			if _, err := w.say(x.on.conversation, said{kind: "note", at: w.now, body: x.text}); err != nil {
+			if _, err := w.say(x.on.conversation, said{kind: "note", at: w.Now, body: x.text}); err != nil {
 				return err
 			}
 		}
-		if err := w.exec(`INSERT INTO field_history (record_id, event, old_value, changed_at, changed_by, through) VALUES (?, 'merged', ?, ?, ?, ?)`,
-			keep, fmt.Sprint(lose, " ", a.number), w.now, w.me(), w.through()); err != nil {
+		if err := w.Exec(`INSERT INTO field_history (record_id, event, old_value, changed_at, changed_by, through) VALUES (?, 'merged', ?, ?, ?, ?)`,
+			keep, fmt.Sprint(lose, " ", a.number), w.Now, w.Me(), w.Through()); err != nil {
 			return err
 		}
-		w.events = append(w.events, Event{"case", lose}, Event{"case", keep})
+		w.Events = append(w.Events, Event{"case", lose}, Event{"case", keep})
 		return nil
 	})
 }
@@ -1377,7 +1380,7 @@ func (e *Engine) queue(ctx context.Context, v *Viewer, view string, team int64) 
 	case "solved":
 		q.Filters = []Filter{{"solved_at", "=", "last_7_days"}, {"merged_into_id", "blank", nil}}
 	default:
-		return [2]Query{}, refuse(400, "A view of cases is mine, unassigned, skills, open, breaching or solved.")
+		return [2]Query{}, Refuse(400, "A view of cases is mine, unassigned, skills, open, breaching or solved.")
 	}
 	if team != 0 {
 		q.Filters = append(q.Filters, Filter{"owner_team_id", "=", team})
@@ -1391,7 +1394,7 @@ func (e *Engine) queue(ctx context.Context, v *Viewer, view string, team int64) 
 	untimed.Filters = append(slices.Clone(q.Filters), Filter{"sla_due_at", "blank", nil})
 	untimed.Sort = []string{"updated_at"}
 	if view == "breaching" {
-		timed.Filters = append(timed.Filters, Filter{"sla_due_at", "<", e.Now().Add(atRisk).UTC().Format(stamp)})
+		timed.Filters = append(timed.Filters, Filter{"sla_due_at", "<", e.Now().Add(atRisk).UTC().Format(Stamp)})
 		return [2]Query{timed, {}}, nil
 	}
 	return [2]Query{timed, untimed}, nil
@@ -1402,7 +1405,7 @@ func (e *Engine) queue(ctx context.Context, v *Viewer, view string, team int64) 
 func (e *Engine) CaseViews(ctx context.Context, v *Viewer, team int64) ([]CaseView, error) {
 	out := []CaseView{}
 	for _, view := range caseViews {
-		if view[0] == "skills" && (v == nil || e.exists(ctx, e.db, `SELECT 1 FROM user_skill WHERE user_id = ?`, v.ID) != nil) {
+		if view[0] == "skills" && (v == nil || e.Exists(ctx, e.DB(), `SELECT 1 FROM user_skill WHERE user_id = ?`, v.ID) != nil) {
 			continue
 		}
 		runs, err := e.queue(ctx, v, view[0], team)
@@ -1444,7 +1447,7 @@ func (e *Engine) CaseQueue(ctx context.Context, v *Viewer, view string, team int
 	run, rest, _ := strings.Cut(after, ":")
 	start, _ := strconv.Atoi(run)
 	if start < 0 || start > 1 || after != "" && run == "" {
-		return nil, refuse(400, "That page is no longer there: start the list again.")
+		return nil, Refuse(400, "That page is no longer there: start the list again.")
 	}
 	if limit <= 0 || limit > 200 {
 		limit = 50
@@ -1503,7 +1506,7 @@ func (e *Engine) clocks(ctx context.Context, page *Page, fields []string) error 
 		hours            sql.NullInt64
 	}
 	var all []clock
-	if err := each(ctx, e.db, `SELECT t.case_id, t.target_minutes - t.used_minutes, t.target_minutes, t.metric, t.running_since_at, `+countsIn+` FROM sla_timer t JOIN support_case k ON k.id = t.case_id
+	if err := Each(ctx, e.DB(), `SELECT t.case_id, t.target_minutes - t.used_minutes, t.target_minutes, t.metric, t.running_since_at, `+countsIn+` FROM sla_timer t JOIN support_case k ON k.id = t.case_id
 		LEFT JOIN sla_policy p ON p.id = t.sla_policy_id
 		WHERE t.met_at IS NULL AND t.case_id IN (`+strings.Join(ids, ",")+`) AND (t.due_at = k.sla_due_at OR (k.sla_due_at IS NULL AND t.running_since_at IS NULL))
 		ORDER BY t.case_id, t.target_minutes - t.used_minutes DESC`, nil,
@@ -1518,11 +1521,11 @@ func (e *Engine) clocks(ctx context.Context, page *Page, fields []string) error 
 	now := e.Now().UTC()
 	for _, c := range all {
 		if c.running.Valid {
-			k, err := calendarOf(ctx, e.db, c.hours)
+			k, err := OpenHoursOf(ctx, e.DB(), c.hours)
 			if err != nil {
 				return err
 			}
-			c.left -= minutes(k.between(instant(c.running.String), now))
+			c.left -= minutes(k.Between(instant(c.running.String), now))
 			at[c.id]["clock_minutes"] = c.target
 		}
 		at[c.id]["clock_left"], at[c.id]["clock_metric"], at[c.id]["clock_in_hours"] = c.left, c.metric, c.hours.Valid
@@ -1578,8 +1581,8 @@ func (e *Engine) said(ctx context.Context, v *Viewer, page *Page) error {
 	if len(ids) == 0 {
 		return nil
 	}
-	told := e.Access.Field(v, e.Catalog().objects["case"].byName["description"]) != "hidden"
-	return each(ctx, e.db, `SELECT k.id, i.id IS NOT NULL, coalesce(i.body, k.description, ''), u.name, coalesce(i.occurred_at, r.created_at)
+	told := e.Access.Field(v, e.Catalog().ByName["case"].Field("description")) != "hidden"
+	return Each(ctx, e.DB(), `SELECT k.id, i.id IS NOT NULL, coalesce(i.body, k.description, ''), u.name, coalesce(i.occurred_at, r.created_at)
 		FROM support_case k JOIN record r ON r.id = k.id
 		LEFT JOIN item i ON i.id = (SELECT x.id FROM item x WHERE x.conversation_id = k.conversation_id AND x.is_public = 1 ORDER BY x.occurred_at DESC, x.id DESC LIMIT 1)
 		LEFT JOIN _user u ON u.id = i.created_by AND i.direction IS NOT 'in' WHERE k.id IN (`+strings.Join(ids, ",")+`)`, nil, func(rows *sql.Rows) error {
@@ -1637,11 +1640,11 @@ func (e *Engine) NextCase(ctx context.Context, v *Viewer, view string, team, aft
 		}
 	}
 	if out.ID != 0 {
-		next, err := e.get(ctx, v, "case", out.ID, []string{"number"})
+		next, err := e.Get(ctx, v, "case", out.ID, []string{"number"})
 		if err != nil {
 			return nil, err
 		}
-		out.Number = str(next["number"])
+		out.Number = Str(next["number"])
 	}
 	return out, nil
 }
@@ -1653,7 +1656,7 @@ func (e *Engine) NextCase(ctx context.Context, v *Viewer, view string, team, aft
 // case last changed.
 func (e *Engine) slaTick(ctx context.Context, j *Job) error {
 	j.Next = e.Now().Add(time.Minute)
-	now := e.now()
+	now := e.Stamp()
 	type due struct {
 		timer, record int64
 		breach        bool
@@ -1661,7 +1664,7 @@ func (e *Engine) slaTick(ctx context.Context, j *Job) error {
 		at, metric    string
 	}
 	var all []due
-	if err := each(ctx, e.db, `SELECT t.id, t.case_id, t.due_at <= ?1, r.owner_id, r.owner_team_id, t.metric,
+	if err := Each(ctx, e.DB(), `SELECT t.id, t.case_id, t.due_at <= ?1, r.owner_id, r.owner_team_id, t.metric,
 		  CASE WHEN t.due_at <= ?1 THEN t.due_at ELSE max(strftime('%Y-%m-%dT%H:%M:%SZ', t.due_at, '-' || coalesce(p.warning_minutes, 30) || ' minutes'), t.running_since_at) END
 		FROM sla_timer t JOIN record r ON r.id = t.case_id
 		LEFT JOIN sla_policy p ON p.id = t.sla_policy_id
@@ -1685,37 +1688,37 @@ func (e *Engine) slaTick(ctx context.Context, j *Job) error {
 			people := []int64{d.owner.Int64}
 			if !d.owner.Valid {
 				var err error
-				if people, err = w.ids(`SELECT u.id FROM _user_group g JOIN _user u ON u.id = g.user_id WHERE g.group_id = ? AND u.gone_at IS NULL`, d.team.Int64); err != nil {
+				if people, err = w.IDs(`SELECT u.id FROM _user_group g JOIN _user u ON u.id = g.user_id WHERE g.group_id = ? AND u.gone_at IS NULL`, d.team.Int64); err != nil {
 					return err
 				}
 			}
-			if err := w.calls("response_time", w.c.objects["case"], d.record, fmt.Sprintf("%d:%s", d.timer, at), map[string]any{"metric": d.metric, "warning": !d.breach}, func(own any) bool {
+			if err := w.StartFlows("response_time", w.C.ByName["case"], d.record, fmt.Sprintf("%d:%s", d.timer, at), map[string]any{"metric": d.metric, "warning": !d.breach}, func(own any) bool {
 				on := own.(*ResponseTime)
 				return on.Warning != d.breach && (on.Metric == "" || on.Metric == d.metric)
 			}); err != nil {
 				return err
 			}
 			for _, p := range people {
-				if err := w.notify(p, kind, d.record, once); err != nil {
+				if err := w.Notify(p, kind, d.record, once); err != nil {
 					return err
 				}
-				if err := w.exec(`UPDATE notification SET created_at = ? WHERE user_id = ? AND once = ?`, d.at, p, once); err != nil {
+				if err := w.Exec(`UPDATE notification SET created_at = ? WHERE user_id = ? AND once = ?`, d.at, p, once); err != nil {
 					return err
 				}
 			}
 			if !d.breach {
-				if err := w.exec(`UPDATE sla_timer SET warned_at = ? WHERE id = ?`, now, d.timer); err != nil {
+				if err := w.Exec(`UPDATE sla_timer SET warned_at = ? WHERE id = ?`, now, d.timer); err != nil {
 					return err
 				}
 				continue
 			}
-			if err := w.exec(`UPDATE sla_timer SET breached_at = due_at WHERE id = ?`, d.timer); err != nil {
+			if err := w.Exec(`UPDATE sla_timer SET breached_at = due_at WHERE id = ?`, d.timer); err != nil {
 				return err
 			}
-			if err := e.soonest(w.ctx, w.tx, d.record); err != nil {
+			if err := e.soonest(w.Ctx, w.Tx, d.record); err != nil {
 				return err
 			}
-			w.events = append(w.events, Event{"case", d.record})
+			w.Events = append(w.Events, Event{"case", d.record})
 		}
 		return nil
 	})
@@ -1725,29 +1728,29 @@ func (e *Engine) slaTick(ctx context.Context, j *Job) error {
 // the hours changed: each case is fitted to its policy again and its clocks follow. A job
 // about a schedule works out only the clocks that count in it.
 func (e *Engine) slaAgain(ctx context.Context, j *Job) error {
-	until := time.Now().Add(slice)
+	until := time.Now().Add(Slice)
 	c := e.Catalog()
-	o := c.objects["case"]
+	o := c.ByName["case"]
 	return e.write(ctx, nil, func(w *work) error {
 		for time.Now().Before(until) {
 			var next int64
-			if err := w.tx.QueryRowContext(ctx, `SELECT t.case_id FROM sla_timer t JOIN support_case k ON k.id = t.case_id LEFT JOIN sla_policy p ON p.id = t.sla_policy_id
+			if err := w.Tx.QueryRowContext(ctx, `SELECT t.case_id FROM sla_timer t JOIN support_case k ON k.id = t.case_id LEFT JOIN sla_policy p ON p.id = t.sla_policy_id
 				WHERE t.met_at IS NULL AND t.case_id > ?1 AND (?2 = '' OR `+countsIn+` = CAST(?2 AS INTEGER)) ORDER BY t.case_id LIMIT 1`, j.Progress["after"], j.About).Scan(&next); err != nil {
 				j.Done = err == sql.ErrNoRows
-				return ignore(err, sql.ErrNoRows)
+				return Ignore(err, sql.ErrNoRows)
 			}
-			row, err := w.row(o, next, "")
+			row, err := w.Row(o, next, "")
 			if err != nil {
 				return err
 			}
-			policy, due, err := e.clockCase(ctx, w.tx, c, next, row, row, false)
+			policy, due, err := e.clockCase(ctx, w.Tx, c, next, row, row, false)
 			if err != nil {
 				return err
 			}
-			if err := w.exec(`UPDATE support_case SET sla_policy_id = ?, sla_due_at = ? WHERE id = ?`, policy, due, next); err != nil {
+			if err := w.Exec(`UPDATE support_case SET sla_policy_id = ?, sla_due_at = ? WHERE id = ?`, policy, due, next); err != nil {
 				return err
 			}
-			w.events = append(w.events, Event{"case", next})
+			w.Events = append(w.Events, Event{"case", next})
 			j.Progress["after"] = next
 		}
 		return nil
@@ -1759,7 +1762,7 @@ func (e *Engine) slaAgain(ctx context.Context, j *Job) error {
 func (e *Engine) upkeep(ctx context.Context, j *Job) error {
 	c := e.Catalog()
 	var days int
-	if err := e.db.QueryRowContext(ctx, `SELECT case_close_days FROM company`).Scan(&days); err != nil {
+	if err := e.DB().QueryRowContext(ctx, `SELECT case_close_days FROM company`).Scan(&days); err != nil {
 		return err
 	}
 	var solved []any
@@ -1773,12 +1776,12 @@ func (e *Engine) upkeep(ctx context.Context, j *Job) error {
 	system := &Viewer{Admin: true, Through: "upkeep"}
 	if len(solved) > 0 {
 		page, err := e.List(ctx, system, Query{Object: "case", Fields: []string{"id", "stage_id"}, Filters: []Filter{{"stage_id", "in", solved},
-			{"solved_at", "<", e.Now().AddDate(0, 0, -days).UTC().Format(stamp)}}, Sort: []string{"solved_at"}, Limit: 100})
+			{"solved_at", "<", e.Now().AddDate(0, 0, -days).UTC().Format(Stamp)}}, Sort: []string{"solved_at"}, Limit: 100})
 		if err != nil {
 			return err
 		}
 		for _, r := range page.Records {
-			st, err := c.status(r["stage_id"], "closed")
+			st, err := statusFor(c, r["stage_id"], "closed")
 			if err != nil {
 				return err
 			}
@@ -1790,10 +1793,10 @@ func (e *Engine) upkeep(ctx context.Context, j *Job) error {
 			return nil
 		}
 	}
-	if _, err := e.db.ExecContext(ctx, `DELETE FROM suspended_mail WHERE received_at < ?; DELETE FROM outbox WHERE state = 'sent' AND sent_at < ?`,
-		e.Now().AddDate(0, 0, -14).UTC().Format(stamp), e.Now().AddDate(0, 0, -30).UTC().Format(stamp)); err != nil {
+	if _, err := e.DB().ExecContext(ctx, `DELETE FROM suspended_mail WHERE received_at < ?; DELETE FROM outbox WHERE state = 'sent' AND sent_at < ?`,
+		e.Now().AddDate(0, 0, -14).UTC().Format(Stamp), e.Now().AddDate(0, 0, -30).UTC().Format(Stamp)); err != nil {
 		return err
 	}
-	j.Next = e.quiet(c, e.Now().Add(time.Hour))
+	j.Next = e.Quiet(c, e.Now().Add(time.Hour))
 	return nil
 }

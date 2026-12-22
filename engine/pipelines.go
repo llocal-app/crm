@@ -45,22 +45,22 @@ func (p *Pipeline) Needs(st *Stage) []Need {
 }
 
 // loadNeeds reads what each stage needs and the fields each pipeline shows.
-func (c *Catalog) loadNeeds(ctx context.Context, db queryer) error {
-	rows, err := table(ctx, db, `SELECT stage_id, field_id, is_blocking FROM stage_field ORDER BY stage_id, is_blocking DESC, field_id`)
+func (c *Catalog) loadNeeds(ctx context.Context, db Queryer) error {
+	rows, err := Table(ctx, db, `SELECT stage_id, field_id, is_blocking FROM stage_field ORDER BY stage_id, is_blocking DESC, field_id`)
 	if err != nil {
 		return err
 	}
 	for _, r := range rows {
-		if st, f := c.stages[num(r["stage_id"])], c.fields[num(r["field_id"])]; st != nil && f != nil && f.RemovedAt == "" {
-			st.Needs = append(st.Needs, Need{f.Name, num(r["is_blocking"]) == 1})
+		if st, f := c.StageByID[Num(r["stage_id"])], c.FieldByID[Num(r["field_id"])]; st != nil && f != nil && f.RemovedAt == "" {
+			st.Needs = append(st.Needs, Need{f.Name, Num(r["is_blocking"]) == 1})
 		}
 	}
-	if rows, err = table(ctx, db, `SELECT pipeline_id, field_id FROM pipeline_field ORDER BY pipeline_id, position, field_id`); err != nil {
+	if rows, err = Table(ctx, db, `SELECT pipeline_id, field_id FROM pipeline_field ORDER BY pipeline_id, position, field_id`); err != nil {
 		return err
 	}
 	for _, r := range rows {
 		for _, p := range c.Pipelines {
-			if f := c.fields[num(r["field_id"])]; p.ID == num(r["pipeline_id"]) && f != nil && f.RemovedAt == "" {
+			if f := c.FieldByID[Num(r["field_id"])]; p.ID == Num(r["pipeline_id"]) && f != nil && f.RemovedAt == "" {
 				p.Fields = append(p.Fields, f.Name)
 			}
 		}
@@ -114,7 +114,7 @@ type stageSaid struct {
 // SavePipeline makes a pipeline or changes one, for an Admin, and answers its id.
 func (e *Engine) SavePipeline(ctx context.Context, v *Viewer, in PipelineSpec) (id int64, err error) {
 	operation := map[bool]string{true: "made", false: "changed"}[in.ID == 0]
-	err = e.changeAs(ctx, v, "pipeline", operation, func(tx *sql.Tx, c *Catalog) (string, any, error) {
+	err = e.ChangeAs(ctx, v, "pipeline", operation, func(tx *sql.Tx, c *Catalog) (string, any, error) {
 		o, err := c.Object(in.Object)
 		if err != nil {
 			return "", nil, err
@@ -126,15 +126,15 @@ func (e *Engine) SavePipeline(ctx context.Context, v *Viewer, in PipelineSpec) (
 			}
 		}
 		if staged == nil {
-			return "", nil, refuse(400, "%s have no stages.", o.Plural)
+			return "", nil, Refuse(400, "%s have no stages.", o.Plural)
 		}
 		if strings.TrimSpace(in.Name) == "" || len(in.Stages) == 0 {
-			return "", nil, refuse(400, "A pipeline needs a name and at least one stage.")
+			return "", nil, Refuse(400, "A pipeline needs a name and at least one stage.")
 		}
 		exec := func(query string, args ...any) error {
 			_, err := tx.ExecContext(ctx, query, args...)
 			if err != nil && strings.Contains(err.Error(), "constraint failed") {
-				return refuse(400, "%s: two stages share a name, or a stage's category, probability or forecast category is not one it can have.", in.Name)
+				return Refuse(400, "%s: two stages share a name, or a stage's category, probability or forecast category is not one it can have.", in.Name)
 			}
 			return err
 		}
@@ -152,18 +152,18 @@ func (e *Engine) SavePipeline(ctx context.Context, v *Viewer, in PipelineSpec) (
 			if res, err = tx.ExecContext(ctx, `UPDATE pipeline SET name = ?, is_active = ?, is_default = is_default OR ? WHERE id = ? AND object_id = ?`,
 				in.Name, yes(in.Active), in.Default, id, o.ID); err == nil {
 				if n, _ := res.RowsAffected(); n == 0 {
-					return "", nil, refuse(404, "%s have no pipeline %d.", o.Plural, id)
+					return "", nil, Refuse(404, "%s have no pipeline %d.", o.Plural, id)
 				}
 			}
 		}
 		if err != nil {
-			return "", nil, refuse(400, "%s already have a pipeline called %s.", o.Plural, in.Name)
+			return "", nil, Refuse(400, "%s already have a pipeline called %s.", o.Plural, in.Name)
 		}
 		field := func(name string) (*Field, error) {
 			if f := o.byName[name]; f != nil && f.Column != "" {
 				return f, nil
 			}
-			return nil, refuse(400, "%s have no field called %s to ask for.", o.Plural, name)
+			return nil, Refuse(400, "%s have no field called %s to ask for.", o.Plural, name)
 		}
 		// Each stage's name is put aside first, so two stages may swap names.
 		if err := exec(`UPDATE stage SET name = '~' || id WHERE pipeline_id = ?`, id); err != nil {
@@ -172,13 +172,13 @@ func (e *Engine) SavePipeline(ctx context.Context, v *Viewer, in PipelineSpec) (
 		kept := []string{}
 		for i, st := range in.Stages {
 			if st.StallDays != nil && (*st.StallDays < 1 || *st.StallDays > 365) {
-				return "", nil, refuse(400, "%s: a deal stalls after 1 to 365 days in a stage.", st.Name)
+				return "", nil, Refuse(400, "%s: a deal stalls after 1 to 365 days in a stage.", st.Name)
 			}
 			if st.ID == 0 {
 				err = tx.QueryRowContext(ctx, `INSERT INTO stage (pipeline_id, name, position, category, probability, forecast_category, guidance, color, is_active, stall_days)
 					VALUES (?, ?, ?, ?, ?, nullif(?, ''), ?, ?, ?, ?) RETURNING id`, id, st.Name, i+1, st.Category, st.Probability, st.Forecast, st.Guidance, st.Color, yes(st.Active), st.StallDays).Scan(&st.ID)
 				if err != nil {
-					return "", nil, refuse(400, "%s: two stages share a name, or a stage's category, probability or forecast category is not one it can have.", in.Name)
+					return "", nil, Refuse(400, "%s: two stages share a name, or a stage's category, probability or forecast category is not one it can have.", in.Name)
 				}
 			} else if err := exec(`UPDATE stage SET name = ?, position = ?, category = ?, probability = ?, forecast_category = nullif(?, ''), guidance = ?, color = ?, is_active = ?, stall_days = ?
 				WHERE id = ? AND pipeline_id = ?`, st.Name, i+1, st.Category, st.Probability, st.Forecast, st.Guidance, st.Color, yes(st.Active), st.StallDays, st.ID, id); err != nil {
@@ -199,7 +199,7 @@ func (e *Engine) SavePipeline(ctx context.Context, v *Viewer, in PipelineSpec) (
 			}
 		}
 		var gone []int64
-		err = each(ctx, tx, fmt.Sprintf(`SELECT id FROM stage WHERE pipeline_id = ? AND id NOT IN (%s)`, strings.Join(kept, ", ")), []any{id}, func(rows *sql.Rows) error {
+		err = Each(ctx, tx, fmt.Sprintf(`SELECT id FROM stage WHERE pipeline_id = ? AND id NOT IN (%s)`, strings.Join(kept, ", ")), []any{id}, func(rows *sql.Rows) error {
 			var one int64
 			gone = append(gone, one)
 			return rows.Scan(&gone[len(gone)-1])
@@ -209,11 +209,11 @@ func (e *Engine) SavePipeline(ctx context.Context, v *Viewer, in PipelineSpec) (
 		}
 		for _, st := range gone {
 			var used int
-			if err := tx.QueryRowContext(ctx, fmt.Sprintf(`SELECT count(*) FROM (SELECT 1 FROM %s WHERE %s = ? LIMIT 1)`, ident(o.Table), ident(staged.Column)), st).Scan(&used); err != nil {
+			if err := tx.QueryRowContext(ctx, fmt.Sprintf(`SELECT count(*) FROM (SELECT 1 FROM %s WHERE %s = ? LIMIT 1)`, Ident(o.Table), Ident(staged.Column)), st).Scan(&used); err != nil {
 				return "", nil, err
 			}
 			if used > 0 {
-				return "", nil, refuse(400, "%s has records in a stage left out: switch that stage off instead.", in.Name)
+				return "", nil, Refuse(400, "%s has records in a stage left out: switch that stage off instead.", in.Name)
 			}
 			if err := exec(`DELETE FROM stage WHERE id = ?`, st); err != nil {
 				return "", nil, err
@@ -233,7 +233,7 @@ func (e *Engine) SavePipeline(ctx context.Context, v *Viewer, in PipelineSpec) (
 		}
 		var defaults int
 		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM pipeline WHERE object_id = ? AND is_default = 1`, o.ID).Scan(&defaults); err != nil || defaults == 0 {
-			return "", nil, cmpErr(err, refuse(400, "%s need a default pipeline: make this one the default, or keep another.", o.Plural))
+			return "", nil, CmpErr(err, Refuse(400, "%s need a default pipeline: make this one the default, or keep another.", o.Plural))
 		}
 		now := pipelineSaid{in.Name, yes(in.Active), []stageSaid{}}
 		for _, st := range in.Stages {
@@ -274,18 +274,18 @@ type Span struct {
 // the history of its stage field: one statement. Nothing when that field is hidden from the
 // viewer, or the object has none.
 func (e *Engine) Path(ctx context.Context, v *Viewer, object string, id int64) ([]Span, error) {
-	if _, err := e.get(ctx, v, object, id, []string{"id"}); err != nil {
+	if _, err := e.Get(ctx, v, object, id, []string{"id"}); err != nil {
 		return nil, err
 	}
 	c := e.Catalog()
 	spans := []Span{}
-	f := stageOf(c.objects[object])
+	f := StageOf(c.ByName[object])
 	if f == nil || e.Access.Field(v, f) == "hidden" {
 		return spans, nil
 	}
-	query, args := pathSQL(c.objects[object], f, id)
+	query, args := PathSQL(c.ByName[object], f, id)
 	now := e.Now()
-	err := each(ctx, e.db, query, args, func(rows *sql.Rows) error {
+	err := Each(ctx, e.db, query, args, func(rows *sql.Rows) error {
 		var stage string
 		var from string
 		var to sql.NullString
@@ -293,10 +293,10 @@ func (e *Engine) Path(ctx context.Context, v *Viewer, object string, id int64) (
 			return err
 		}
 		n, _ := strconv.ParseInt(stage, 10, 64)
-		began, _ := time.Parse(stamp, from)
+		began, _ := time.Parse(Stamp, from)
 		ended := now
 		if to.Valid {
-			ended, _ = time.Parse(stamp, to.String)
+			ended, _ = time.Parse(Stamp, to.String)
 		}
 		spans = append(spans, Span{n, from, to.String, float64(int(ended.Sub(began).Hours()/24*10)) / 10})
 		return nil
@@ -304,7 +304,7 @@ func (e *Engine) Path(ctx context.Context, v *Viewer, object string, id int64) (
 	return spans, err
 }
 
-func stageOf(o *Object) *Field {
+func StageOf(o *Object) *Field {
 	for _, f := range o.Fields {
 		if f.Type == "stage" {
 			return f
@@ -315,9 +315,9 @@ func stageOf(o *Object) *Field {
 
 // pathSQL is the statement for a record's path: the stage it was made in (the first change's
 // old value, or where it is if it never moved), then each change, by the record's history.
-func pathSQL(o *Object, f *Field, id int64) (string, []any) {
+func PathSQL(o *Object, f *Field, id int64) (string, []any) {
 	return fmt.Sprintf(`SELECT stage, at, lead(at) OVER (ORDER BY at, n) FROM (
 		SELECT 0 AS n, r.created_at AS at, coalesce((SELECT h.old_value FROM field_history h WHERE h.record_id = r.id AND +h.field_id = ?2 ORDER BY h.changed_at, h.id LIMIT 1), t.%s) AS stage
 		FROM record r JOIN %s t ON t.id = r.id WHERE r.id = ?1
-		UNION ALL SELECT h.id, h.changed_at, h.new_value FROM field_history h WHERE h.record_id = ?1 AND +h.field_id = ?2) ORDER BY at, n`, ident(f.Column), ident(o.Table)), []any{id, f.ID}
+		UNION ALL SELECT h.id, h.changed_at, h.new_value FROM field_history h WHERE h.record_id = ?1 AND +h.field_id = ?2) ORDER BY at, n`, Ident(f.Column), Ident(o.Table)), []any{id, f.ID}
 }

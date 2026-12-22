@@ -45,7 +45,7 @@ type MergeField struct {
 func mergeable(o *Object) []*Field {
 	var out []*Field
 	for _, f := range o.Fields {
-		if f.Column != "" && !f.ReadOnly && f.object.Name != "record" && f.Type != "auto_number" && f.Type != "rollup" {
+		if f.Column != "" && !f.ReadOnly && f.Object.Name != "record" && f.Type != "auto_number" && f.Type != "rollup" {
 			out = append(out, f)
 		}
 	}
@@ -53,14 +53,14 @@ func mergeable(o *Object) []*Field {
 }
 
 // winners are the fields whose value the merge takes from lose, with why, and those it keeps.
-func (e *Engine) winners(ctx context.Context, q queryer, o *Object, keep, lose map[string]any, source string) ([]MergeField, error) {
+func (e *Engine) winners(ctx context.Context, q Queryer, o *Object, keep, lose map[string]any, source string) ([]MergeField, error) {
 	ref := func(id any) (bool, error) {
 		if source == "" {
 			return false, nil
 		}
 		var one int
 		err := q.QueryRowContext(ctx, `SELECT 1 FROM external_ref WHERE record_id = ? AND ref >= ? AND ref < ? LIMIT 1`, id, source+":", source+";").Scan(&one)
-		return err == nil, ignore(err, sql.ErrNoRows)
+		return err == nil, Ignore(err, sql.ErrNoRows)
 	}
 	keepRef, err := ref(keep["id"])
 	if err != nil {
@@ -71,19 +71,19 @@ func (e *Engine) winners(ctx context.Context, q queryer, o *Object, keep, lose m
 		return nil, err
 	}
 	when := func(row map[string]any, f *Field) (string, error) {
-		at := str(row["updated_at"])
+		at := Str(row["updated_at"])
 		if f.Tracked {
 			var last sql.NullString
 			if err := q.QueryRowContext(ctx, `SELECT max(changed_at) FROM field_history WHERE record_id = ? AND field_id = ?`, row["id"], f.ID).Scan(&last); err != nil {
 				return "", err
 			}
-			at = cmp.Or(last.String, str(row["created_at"]))
+			at = cmp.Or(last.String, Str(row["created_at"]))
 		}
 		return at, nil
 	}
 	// An address at the domain where they work comes first, then any company's, then a free-mail one.
 	rank := func(address any) (int, error) {
-		d := normalDomain(str(address))
+		d := NormalDomain(Str(address))
 		if d == "" {
 			return 2, nil
 		}
@@ -97,7 +97,7 @@ func (e *Engine) winners(ctx context.Context, q queryer, o *Object, keep, lose m
 	var out []MergeField
 	for _, f := range mergeable(o) {
 		k, l := keep[f.Name], lose[f.Name]
-		if same(k, l) || f.Type == "lookup" && (same(l, keep["id"]) || same(l, lose["id"])) {
+		if Same(k, l) || f.Type == "lookup" && (Same(l, keep["id"]) || Same(l, lose["id"])) {
 			continue // a lookup to either of the two would point the survivor at itself
 		}
 		m := MergeField{Name: f.Name, Label: f.Label, Keep: k, Lose: l, From: "keep", Both: e.alikes[o.Name].Merging != nil && k != nil && l != nil && (f.Type == "email" || f.Type == "phone")}
@@ -150,7 +150,7 @@ func (e *Engine) winners(ctx context.Context, q queryer, o *Object, keep, lose m
 }
 
 // survivor is the record of two that a rule keeps: the older, or the newer.
-func survivor(ctx context.Context, q queryer, newer bool, a, b int64) (keep, lose int64, err error) {
+func survivor(ctx context.Context, q Queryer, newer bool, a, b int64) (keep, lose int64, err error) {
 	err = q.QueryRowContext(ctx, `SELECT id FROM record WHERE id IN (?, ?) ORDER BY created_at, id LIMIT 1`, a, b).Scan(&keep)
 	if keep == a {
 		lose = b
@@ -172,10 +172,10 @@ func (e *Engine) SamePlan(ctx context.Context, v *Viewer, object string, a, b, r
 		return nil, err
 	}
 	if a == b {
-		return nil, refuse(400, "Pick two different records to merge.")
+		return nil, Refuse(400, "Pick two different records to merge.")
 	}
 	for _, id := range []int64{a, b} {
-		if _, err := e.get(ctx, v, object, id, []string{"id"}); err != nil {
+		if _, err := e.Get(ctx, v, object, id, []string{"id"}); err != nil {
 			return nil, err
 		}
 	}
@@ -191,7 +191,7 @@ func (e *Engine) SamePlan(ctx context.Context, v *Viewer, object string, a, b, r
 	}
 	rows := [2]map[string]any{}
 	for i, id := range []int64{p.Keep, p.Lose} {
-		query, args, keys := e.rowSQL(c, nil, o, id, "")
+		query, args, keys := e.RowSQL(c, nil, o, id, "")
 		values, into := make([]any, len(keys)), make([]any, len(keys))
 		for j := range values {
 			into[j] = &values[j]
@@ -233,7 +233,7 @@ func (e *Engine) Merge(ctx context.Context, v *Viewer, object string, keep, lose
 // right to change both and to delete records of the object.
 func (e *Engine) SameMerge(ctx context.Context, v *Viewer, object string, keep, lose int64, values map[string]any, plan bool) (id int64, err error) {
 	err = e.write(ctx, v, func(w *work) error {
-		o, err := w.c.Object(object)
+		o, err := w.C.Object(object)
 		if err != nil {
 			return err
 		}
@@ -246,8 +246,8 @@ func (e *Engine) SameMerge(ctx context.Context, v *Viewer, object string, keep, 
 // raw is a record's registry row and its table's row, every column, as they are stored.
 func (w *work) raw(o *Object, id int64) (map[string]map[string]any, error) {
 	out := map[string]map[string]any{}
-	for name, query := range map[string]string{"record": `SELECT * FROM record WHERE id = ?`, "row": fmt.Sprintf(`SELECT * FROM %s WHERE id = ?`, ident(o.Table))} {
-		rows, err := table(w.ctx, w.tx, query, id)
+	for name, query := range map[string]string{"record": `SELECT * FROM record WHERE id = ?`, "row": fmt.Sprintf(`SELECT * FROM %s WHERE id = ?`, Ident(o.Table))} {
+		rows, err := Table(w.Ctx, w.Tx, query, id)
 		if err != nil {
 			return nil, err
 		}
@@ -261,29 +261,29 @@ func (w *work) raw(o *Object, id int64) (map[string]map[string]any, error) {
 
 func (w *work) merge(o *Object, keep, lose int64, values map[string]any, plan bool, rule *SameRule) (int64, error) {
 	if keep == lose {
-		return 0, refuse(400, "Pick two different records to merge.")
+		return 0, Refuse(400, "Pick two different records to merge.")
 	}
-	if w.v != nil {
-		if _, _, err := w.mine(o.Name, keep); err != nil {
+	if w.V != nil {
+		if _, _, err := w.Mine(o.Name, keep); err != nil {
 			return 0, err
 		}
-		if _, _, err := w.mine(o.Name, lose); err != nil {
+		if _, _, err := w.Mine(o.Name, lose); err != nil {
 			return 0, err
 		}
-		if o.Kind == "record" && !w.e.Access.May(w.v, o, "delete") {
-			return 0, refuse(403, "You can't merge %s: a merge deletes one of the two, and you may not delete them.", strings.ToLower(o.Plural))
+		if o.Kind == "record" && !w.e.Access.May(w.V, o, "delete") {
+			return 0, Refuse(403, "You can't merge %s: a merge deletes one of the two, and you may not delete them.", strings.ToLower(o.Plural))
 		}
 	}
-	kept, err := w.row(o, keep, "")
+	kept, err := w.Row(o, keep, "")
 	if err != nil {
 		return 0, err
 	}
-	gone, err := w.row(o, lose, "")
+	gone, err := w.Row(o, lose, "")
 	if err != nil {
 		return 0, err
 	}
 	if kept == nil || gone == nil || kept["_deleted_at"] != nil || gone["_deleted_at"] != nil || kept["_object"] != gone["_object"] {
-		return 0, refuse(404, "There's no such %s.", strings.ToLower(o.Label))
+		return 0, Refuse(404, "There's no such %s.", strings.ToLower(o.Label))
 	}
 	final, hidden := map[string]any{}, map[string]any{}
 	if plan {
@@ -291,14 +291,14 @@ func (w *work) merge(o *Object, keep, lose int64, values map[string]any, plan bo
 		if rule != nil {
 			source = rule.Source
 		}
-		wins, err := w.e.winners(w.ctx, w.tx, o, kept, gone, source)
+		wins, err := w.e.winners(w.Ctx, w.Tx, o, kept, gone, source)
 		if err != nil {
 			return 0, err
 		}
 		for _, m := range wins {
 			switch {
 			case m.From != "lose":
-			case w.v == nil || w.e.Access.Field(w.v, o.byName[m.Name]) == "":
+			case w.V == nil || w.e.Access.Field(w.V, o.byName[m.Name]) == "":
 				final[m.Name] = m.Lose
 			default:
 				hidden[m.Name] = m.Lose // the rule's default, which the person can neither see nor choose
@@ -315,7 +315,7 @@ func (w *work) merge(o *Object, keep, lose int64, values map[string]any, plan bo
 		return 0, err
 	}
 	var from int64
-	if err := w.tx.QueryRowContext(w.ctx, `SELECT coalesce(max(id), 0) + 1 FROM field_history`).Scan(&from); err != nil {
+	if err := w.Tx.QueryRowContext(w.Ctx, `SELECT coalesce(max(id), 0) + 1 FROM field_history`).Scan(&from); err != nil {
 		return 0, err
 	}
 	snap := func(x any) string { b, _ := json.Marshal(x); return string(b) }
@@ -323,8 +323,8 @@ func (w *work) merge(o *Object, keep, lose int64, values map[string]any, plan bo
 	if rule != nil {
 		ruleID = rule.ID
 	}
-	if err := w.tx.QueryRowContext(w.ctx, `INSERT INTO same_merge (object_id, keep_id, lose_id, rule_id, merged_by, through, merged_at, keep_before, keep_after, lose_before)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, '{}', ?) RETURNING id`, o.ID, keep, lose, ruleID, w.me(), w.through(), w.now, snap(before), snap(was)).Scan(&id); err != nil {
+	if err := w.Tx.QueryRowContext(w.Ctx, `INSERT INTO same_merge (object_id, keep_id, lose_id, rule_id, merged_by, through, merged_at, keep_before, keep_after, lose_before)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, '{}', ?) RETURNING id`, o.ID, keep, lose, ruleID, w.Me(), w.Through(), w.Now, snap(before), snap(was)).Scan(&id); err != nil {
 		return 0, err
 	}
 	merge := id.(int64)
@@ -340,20 +340,20 @@ func (w *work) merge(o *Object, keep, lose int64, values map[string]any, plan bo
 		return 0, err
 	}
 	for _, f := range o.Fields {
-		if f.Unique && f.Column != "" && f.object.Name != "record" {
-			if err := w.exec(fmt.Sprintf(`UPDATE %s SET %s = NULL WHERE id = ?`, ident(o.Table), ident(f.Column)), lose); err != nil {
+		if f.Unique && f.Column != "" && f.Object.Name != "record" {
+			if err := w.Exec(fmt.Sprintf(`UPDATE %s SET %s = NULL WHERE id = ?`, Ident(o.Table), Ident(f.Column)), lose); err != nil {
 				return 0, err
 			}
 		}
 	}
-	if err := w.exec(`UPDATE record SET deleted_at = ?, deleted_by = ?, deleted_with_id = id WHERE id = ?`, w.now, w.me(), lose); err != nil {
+	if err := w.Exec(`UPDATE record SET deleted_at = ?, deleted_by = ?, deleted_with_id = id WHERE id = ?`, w.Now, w.Me(), lose); err != nil {
 		return 0, err
 	}
-	if err := w.exec(`DELETE FROM same_pair WHERE record_id = ?1 OR other_id = ?1`, lose); err != nil {
+	if err := w.Exec(`DELETE FROM same_pair WHERE record_id = ?1 OR other_id = ?1`, lose); err != nil {
 		return 0, err
 	}
-	if err := w.exec(`INSERT INTO field_history (record_id, event, old_value, changed_at, changed_by, through) VALUES (?, 'merged', ?, ?, ?, ?)`,
-		keep, fmt.Sprintf("%d %s", lose, str(gone["_name"])), w.now, w.me(), cmpAny(w.through(), ruleThrough(rule))); err != nil {
+	if err := w.Exec(`INSERT INTO field_history (record_id, event, old_value, changed_at, changed_by, through) VALUES (?, 'merged', ?, ?, ?, ?)`,
+		keep, fmt.Sprintf("%d %s", lose, Str(gone["_name"])), w.Now, w.Me(), cmpAny(w.Through(), ruleThrough(rule))); err != nil {
 		return 0, err
 	}
 	for _, f := range o.Fields {
@@ -362,11 +362,11 @@ func (w *work) merge(o *Object, keep, lose int64, values map[string]any, plan bo
 		}
 	}
 	w.touch(o, gone)
-	if err := w.update(o.Name, keep, final, nil); err != nil {
+	if err := w.Update(o.Name, keep, final, nil); err != nil {
 		return 0, err
 	}
 	for name, x := range hidden {
-		if err := w.exec(fmt.Sprintf(`UPDATE %s SET %s = ? WHERE id = ?`, ident(o.Table), ident(o.byName[name].Column)), x, keep); err != nil {
+		if err := w.Exec(fmt.Sprintf(`UPDATE %s SET %s = ? WHERE id = ?`, Ident(o.Table), Ident(o.byName[name].Column)), x, keep); err != nil {
 			return 0, err
 		}
 	}
@@ -380,21 +380,21 @@ func (w *work) merge(o *Object, keep, lose int64, values map[string]any, plan bo
 	if err != nil {
 		return 0, err
 	}
-	if err := w.exec(`UPDATE same_merge SET keep_after = ?, history_from = ?, history_to = (SELECT max(id) FROM field_history) WHERE id = ?`, snap(after), from, merge); err != nil {
+	if err := w.Exec(`UPDATE same_merge SET keep_after = ?, history_from = ?, history_to = (SELECT max(id) FROM field_history) WHERE id = ?`, snap(after), from, merge); err != nil {
 		return 0, err
 	}
 	if rule != nil {
-		owners := []int64{num(before["record"]["owner_id"])}
-		if other := num(was["record"]["owner_id"]); other != owners[0] {
+		owners := []int64{Num(before["record"]["owner_id"])}
+		if other := Num(was["record"]["owner_id"]); other != owners[0] {
 			owners = append(owners, other)
 		}
 		for _, u := range owners {
-			if err := w.notify(u, "merged", keep, fmt.Sprint("merge:", merge)); err != nil {
+			if err := w.Notify(u, "merged", keep, fmt.Sprint("merge:", merge)); err != nil {
 				return 0, err
 			}
 		}
 	}
-	w.events = append(w.events, Event{o.Name, keep}, Event{o.Name, lose}, Event{Object: o.Name}, Event{Object: "same"})
+	w.Events = append(w.Events, Event{o.Name, keep}, Event{o.Name, lose}, Event{Object: o.Name}, Event{Object: "same"})
 	return merge, nil
 }
 
@@ -417,12 +417,12 @@ func ruleThrough(r *SameRule) any {
 
 // rekey keeps a record's values again for every rule of its object, as it now stands.
 func (w *work) rekey(o *Object, id int64) error {
-	row, err := w.row(o, id, "")
+	row, err := w.Row(o, id, "")
 	if err != nil || row == nil {
 		return err
 	}
-	for _, r := range w.e.rulesOf(w.c, o.Name) {
-		if err := w.sameRecord(r, id, row, str(row["_name"]), true); err != nil {
+	for _, r := range w.e.rulesOf(w.C, o.Name) {
+		if err := w.sameRecord(r, id, row, Str(row["_name"]), true); err != nil {
 			return err
 		}
 	}
@@ -432,9 +432,9 @@ func (w *work) rekey(o *Object, id int64) error {
 // rekeyMoved keeps again the values of records a merge or an undo changed a lookup of.
 func (w *work) rekeyMoved(records []int64) error {
 	for _, id := range records {
-		o, err := w.kind(id)
+		o, err := w.Kind(id)
 		if err != nil {
-			return ignore(err, sql.ErrNoRows)
+			return Ignore(err, sql.ErrNoRows)
 		}
 		if err := w.rekey(o, id); err != nil {
 			return err
@@ -450,7 +450,7 @@ func (w *work) keyOf(tbl string) ([]string, error) {
 		return cols.([]string), nil
 	}
 	var cols []string
-	err := each(w.ctx, w.tx, `SELECT name FROM pragma_table_info(?) WHERE pk > 0 ORDER BY pk`, []any{tbl}, func(rows *sql.Rows) error {
+	err := Each(w.Ctx, w.Tx, `SELECT name FROM pragma_table_info(?) WHERE pk > 0 ORDER BY pk`, []any{tbl}, func(rows *sql.Rows) error {
 		var c string
 		err := rows.Scan(&c)
 		cols = append(cols, c)
@@ -468,14 +468,14 @@ func (w *work) keyOf(tbl string) ([]string, error) {
 // duplicate tables' own rows.
 func (w *work) moves(o *Object) []pointer {
 	moves := []pointer{{"external_ref", "record_id", "record"}}
-	for _, p := range w.c.pointers {
+	for _, p := range w.C.pointers {
 		if p.table != "external_ref" && !strings.HasPrefix(p.table, "same_") && (p.parent == "record" || p.parent == o.Table) {
 			moves = append(moves, p)
 		}
 	}
-	for _, p := range w.c.pointing(o) {
-		if p.f.Custom {
-			moves = append(moves, pointer{p.f.object.Table, p.f.Column, ""})
+	for _, p := range w.C.Pointing(o) {
+		if p.Field.Custom {
+			moves = append(moves, pointer{p.Field.Object.Table, p.Field.Column, ""})
 		}
 	}
 	return moves
@@ -487,27 +487,27 @@ func (w *work) moves(o *Object) []pointer {
 func (w *work) move(merge int64, o *Object, keep, lose int64) ([]int64, error) {
 	var records []int64
 	stored := map[string]bool{}
-	for _, x := range w.c.Objects {
-		stored[x.Table] = x.stored()
+	for _, x := range w.C.Objects {
+		stored[x.Table] = x.Stored()
 	}
 	for _, p := range w.moves(o) {
 		pk, err := w.keyOf(p.table)
 		if err != nil {
 			return nil, err
 		}
-		where := fmt.Sprintf("%s = ?1", ident(p.column))
+		where := fmt.Sprintf("%s = ?1", Ident(p.column))
 		if p.table == "record_link" {
 			where += " AND record_id <> ?2 AND related_id <> ?2"
 		}
 		cols := make([]string, len(pk))
 		for i, c := range pk {
-			cols[i] = ident(c)
+			cols[i] = Ident(c)
 			if c == "rowid" {
 				cols[i] = "rowid"
 			}
 		}
 		var keys [][]any
-		err = each(w.ctx, w.tx, fmt.Sprintf(`SELECT %s FROM %s WHERE %s`, strings.Join(cols, ", "), ident(p.table), where), []any{lose, keep}, func(rows *sql.Rows) error {
+		err = Each(w.Ctx, w.Tx, fmt.Sprintf(`SELECT %s FROM %s WHERE %s`, strings.Join(cols, ", "), Ident(p.table), where), []any{lose, keep}, func(rows *sql.Rows) error {
 			key, into := make([]any, len(pk)), make([]any, len(pk))
 			for i := range key {
 				into[i] = &key[i]
@@ -521,7 +521,7 @@ func (w *work) move(merge int64, o *Object, keep, lose int64) ([]int64, error) {
 			}
 			continue
 		}
-		if err := w.exec(fmt.Sprintf(`UPDATE OR IGNORE %s SET %s = ?2 WHERE %s`, ident(p.table), ident(p.column), where), lose, keep); err != nil {
+		if err := w.Exec(fmt.Sprintf(`UPDATE OR IGNORE %s SET %s = ?2 WHERE %s`, Ident(p.table), Ident(p.column), where), lose, keep); err != nil {
 			return nil, err
 		}
 		at := slices.Index(pk, p.column)
@@ -532,7 +532,7 @@ func (w *work) move(merge int64, o *Object, keep, lose int64) ([]int64, error) {
 		for _, key := range keys {
 			// Moved, unless the row is still lose's: it would have clashed with one keep has.
 			var still int
-			if err := w.tx.QueryRowContext(w.ctx, fmt.Sprintf(`SELECT count(*) FROM %s WHERE %s AND %s = ?`, ident(p.table), strings.Join(test, " AND "), ident(p.column)),
+			if err := w.Tx.QueryRowContext(w.Ctx, fmt.Sprintf(`SELECT count(*) FROM %s WHERE %s AND %s = ?`, Ident(p.table), strings.Join(test, " AND "), Ident(p.column)),
 				append(slices.Clone(key), lose)...).Scan(&still); err != nil {
 				return nil, err
 			}
@@ -543,15 +543,15 @@ func (w *work) move(merge int64, o *Object, keep, lose int64) ([]int64, error) {
 				key[at] = keep
 			}
 			said, _ := json.Marshal(key)
-			if err := w.exec(`INSERT OR IGNORE INTO same_moved (merge_id, table_name, column_name, row_key) VALUES (?, ?, ?, ?)`, merge, p.table, p.column, string(said)); err != nil {
+			if err := w.Exec(`INSERT OR IGNORE INTO same_moved (merge_id, table_name, column_name, row_key) VALUES (?, ?, ?, ?)`, merge, p.table, p.column, string(said)); err != nil {
 				return nil, err
 			}
 			if stored[p.table] && len(pk) == 1 && pk[0] == "id" {
-				records = append(records, num(key[0]))
+				records = append(records, Num(key[0]))
 			}
 		}
 		if p.table == o.Table {
-			if err := w.exec(fmt.Sprintf(`UPDATE %s SET %[2]s = NULL WHERE id = ? AND %[2]s = ?`, ident(p.table), ident(p.column)), keep, keep); err != nil {
+			if err := w.Exec(fmt.Sprintf(`UPDATE %s SET %[2]s = NULL WHERE id = ? AND %[2]s = ?`, Ident(p.table), Ident(p.column)), keep, keep); err != nil {
 				return nil, err
 			}
 		}
@@ -596,51 +596,51 @@ func (e *Engine) SameUndo(ctx context.Context, v *Viewer, id int64) (*Unmerged, 
 		var at string
 		var undone sql.NullString
 		var keepBefore, keepAfter, loseBefore string
-		err := w.tx.QueryRowContext(w.ctx, `SELECT object_id, keep_id, lose_id, merged_at, undone_at, keep_before, keep_after, lose_before, history_from, history_to FROM same_merge WHERE id = ?`, id).
+		err := w.Tx.QueryRowContext(w.Ctx, `SELECT object_id, keep_id, lose_id, merged_at, undone_at, keep_before, keep_after, lose_before, history_from, history_to FROM same_merge WHERE id = ?`, id).
 			Scan(&object, &keep, &lose, &at, &undone, &keepBefore, &keepAfter, &loseBefore, &from, &to)
 		if err == sql.ErrNoRows {
-			return refuse(404, "There's no such merge, or it can't be undone any more.")
+			return Refuse(404, "There's no such merge, or it can't be undone any more.")
 		} else if err != nil {
 			return err
 		}
-		o := w.c.byID[object.Int64]
+		o := w.C.ByID[object.Int64]
 		if o == nil {
-			return refuse(404, "There's no such merge, or it can't be undone any more.")
+			return Refuse(404, "There's no such merge, or it can't be undone any more.")
 		}
-		if w.v != nil {
-			if seen, err := w.row(o, keep.Int64, "read"); err != nil || seen == nil {
-				return cmpErr(err, refuse(404, "There's no such merge, or it can't be undone any more."))
+		if w.V != nil {
+			if seen, err := w.Row(o, keep.Int64, "read"); err != nil || seen == nil {
+				return CmpErr(err, Refuse(404, "There's no such merge, or it can't be undone any more."))
 			}
-			if mine, err := w.row(o, lose.Int64, "change"); err != nil || mine == nil {
-				return cmpErr(err, refuse(403, "You can't undo this merge."))
+			if mine, err := w.Row(o, lose.Int64, "change"); err != nil || mine == nil {
+				return CmpErr(err, Refuse(403, "You can't undo this merge."))
 			}
-			if _, _, err := w.mine(o.Name, keep.Int64); err != nil {
+			if _, _, err := w.Mine(o.Name, keep.Int64); err != nil {
 				return err
 			}
-			if !w.e.Access.May(w.v, o, "delete") {
-				return refuse(403, "You can't undo this merge.")
+			if !w.e.Access.May(w.V, o, "delete") {
+				return Refuse(403, "You can't undo this merge.")
 			}
 		}
 		if undone.Valid {
-			return refuse(409, "This merge was undone already.")
+			return Refuse(409, "This merge was undone already.")
 		}
-		if at < w.e.Now().AddDate(0, 0, -30).UTC().Format(stamp) {
-			return refuse(409, "A merge can be undone for 30 days, and this one is older.")
+		if at < w.e.Now().AddDate(0, 0, -30).UTC().Format(Stamp) {
+			return Refuse(409, "A merge can be undone for 30 days, and this one is older.")
 		}
 		var keepDeleted sql.NullString
 		var loseWith sql.NullInt64
-		if err := w.tx.QueryRowContext(w.ctx, `SELECT (SELECT deleted_at FROM record WHERE id = ?), (SELECT deleted_with_id FROM record WHERE id = ?)`, keep, lose).Scan(&keepDeleted, &loseWith); err != nil {
+		if err := w.Tx.QueryRowContext(w.Ctx, `SELECT (SELECT deleted_at FROM record WHERE id = ?), (SELECT deleted_with_id FROM record WHERE id = ?)`, keep, lose).Scan(&keepDeleted, &loseWith); err != nil {
 			return err
 		}
 		if keepDeleted.Valid {
-			return refuse(409, "The record that stayed is in the Recycle Bin, or was merged again: bring it back first.")
+			return Refuse(409, "The record that stayed is in the Recycle Bin, or was merged again: bring it back first.")
 		}
 		if loseWith.Int64 != lose.Int64 {
-			return refuse(409, "The record that went is no longer merged away.")
+			return Refuse(409, "The record that went is no longer merged away.")
 		}
 		// What was moved goes back.
 		var moved []int64
-		err = each(w.ctx, w.tx, `SELECT table_name, column_name, row_key FROM same_moved WHERE merge_id = ?`, []any{id}, func(rows *sql.Rows) error {
+		err = Each(w.Ctx, w.Tx, `SELECT table_name, column_name, row_key FROM same_moved WHERE merge_id = ?`, []any{id}, func(rows *sql.Rows) error {
 			var tbl, col, key string
 			if err := rows.Scan(&tbl, &col, &key); err != nil {
 				return err
@@ -655,10 +655,10 @@ func (e *Engine) SameUndo(ctx context.Context, v *Viewer, id int64) (*Unmerged, 
 			}
 			test, args := make([]string, len(pk)), []any{lose.Int64}
 			for i, c := range pk {
-				test[i] = map[bool]string{true: "rowid", false: ident(c)}[c == "rowid"] + " = ?"
+				test[i] = map[bool]string{true: "rowid", false: Ident(c)}[c == "rowid"] + " = ?"
 				args = append(args, decoded(values[i]))
 			}
-			res, err := w.tx.ExecContext(w.ctx, fmt.Sprintf(`UPDATE OR IGNORE %s SET %s = ? WHERE %s AND %[2]s = ?`, ident(tbl), ident(col), strings.Join(test, " AND ")), append(args, keep.Int64)...)
+			res, err := w.Tx.ExecContext(w.Ctx, fmt.Sprintf(`UPDATE OR IGNORE %s SET %s = ? WHERE %s AND %[2]s = ?`, Ident(tbl), Ident(col), strings.Join(test, " AND ")), append(args, keep.Int64)...)
 			if err != nil {
 				return err
 			}
@@ -690,10 +690,10 @@ func (e *Engine) SameUndo(ctx context.Context, v *Viewer, id int64) (*Unmerged, 
 			var args []any
 			for _, col := range slices.Sorted(maps.Keys(gone[part.name])) {
 				if col != "id" {
-					set, args = append(set, ident(col)+" = ?"), append(args, decoded(gone[part.name][col]))
+					set, args = append(set, Ident(col)+" = ?"), append(args, decoded(gone[part.name][col]))
 				}
 			}
-			if err := w.exec(fmt.Sprintf(`UPDATE %s SET %s WHERE id = ?`, ident(part.tbl), strings.Join(set, ", ")), append(args, lose.Int64)...); err != nil {
+			if err := w.Exec(fmt.Sprintf(`UPDATE %s SET %s WHERE id = ?`, Ident(part.tbl), strings.Join(set, ", ")), append(args, lose.Int64)...); err != nil {
 				return mended(err, o)
 			}
 		}
@@ -720,30 +720,30 @@ func (e *Engine) SameUndo(ctx context.Context, v *Viewer, id int64) (*Unmerged, 
 				case string(current) != string(then[part.name][col]):
 					out.Unchanged = false // changed since: it stays as it is now
 				default:
-					set, args = append(set, ident(col)+" = ?"), append(args, decoded(was[part.name][col]))
+					set, args = append(set, Ident(col)+" = ?"), append(args, decoded(was[part.name][col]))
 				}
 			}
 			if len(set) > 0 {
-				if err := w.exec(fmt.Sprintf(`UPDATE %s SET %s WHERE id = ?`, ident(part.tbl), strings.Join(set, ", ")), append(args, keep.Int64)...); err != nil {
+				if err := w.Exec(fmt.Sprintf(`UPDATE %s SET %s WHERE id = ?`, Ident(part.tbl), strings.Join(set, ", ")), append(args, keep.Int64)...); err != nil {
 					return mended(err, o)
 				}
 			}
 		}
 		if from.Valid {
-			if err := w.exec(`DELETE FROM field_history WHERE record_id = ? AND id BETWEEN ? AND ? AND event = 'changed'`, keep, from, to); err != nil {
+			if err := w.Exec(`DELETE FROM field_history WHERE record_id = ? AND id BETWEEN ? AND ? AND event = 'changed'`, keep, from, to); err != nil {
 				return err
 			}
 		}
-		if err := w.exec(`INSERT INTO field_history (record_id, event, old_value, changed_at, changed_by, through) VALUES (?, 'unmerged', ?, ?, ?, ?)`,
-			keep, fmt.Sprintf("%d %s", lose.Int64, string(decodedName(gone))), w.now, w.me(), w.through()); err != nil {
+		if err := w.Exec(`INSERT INTO field_history (record_id, event, old_value, changed_at, changed_by, through) VALUES (?, 'unmerged', ?, ?, ?, ?)`,
+			keep, fmt.Sprintf("%d %s", lose.Int64, string(decodedName(gone))), w.Now, w.Me(), w.Through()); err != nil {
 			return err
 		}
 		for _, x := range []int64{keep.Int64, lose.Int64} {
-			row, err := w.row(o, x, "")
+			row, err := w.Row(o, x, "")
 			if err != nil {
 				return err
 			}
-			if err := w.index(o, x, str(row["_name"]), row); err != nil {
+			if err := w.index(o, x, Str(row["_name"]), row); err != nil {
 				return err
 			}
 			for _, f := range o.Fields {
@@ -759,21 +759,21 @@ func (e *Engine) SameUndo(ctx context.Context, v *Viewer, id int64) (*Unmerged, 
 		if err := w.rekeyMoved(moved); err != nil {
 			return err
 		}
-		if err := w.exec(`INSERT OR IGNORE INTO same_apart (record_id, other_id, decided_by, decided_at) VALUES (?, ?, ?, ?)`,
-			min(keep.Int64, lose.Int64), max(keep.Int64, lose.Int64), w.me(), w.now); err != nil {
+		if err := w.Exec(`INSERT OR IGNORE INTO same_apart (record_id, other_id, decided_by, decided_at) VALUES (?, ?, ?, ?)`,
+			min(keep.Int64, lose.Int64), max(keep.Int64, lose.Int64), w.Me(), w.Now); err != nil {
 			return err
 		}
-		if err := w.exec(`DELETE FROM notification WHERE once = ?`, fmt.Sprint("merge:", id)); err != nil {
+		if err := w.Exec(`DELETE FROM notification WHERE once = ?`, fmt.Sprint("merge:", id)); err != nil {
 			return err
 		}
-		w.events = append(w.events, Event{o.Name, keep.Int64}, Event{o.Name, lose.Int64}, Event{Object: o.Name}, Event{Object: "same"}, Event{Object: "notification"})
-		return w.exec(`UPDATE same_merge SET undone_at = ?, undone_by = ? WHERE id = ?`, w.now, w.me(), id)
+		w.Events = append(w.Events, Event{o.Name, keep.Int64}, Event{o.Name, lose.Int64}, Event{Object: o.Name}, Event{Object: "same"}, Event{Object: "notification"})
+		return w.Exec(`UPDATE same_merge SET undone_at = ?, undone_by = ? WHERE id = ?`, w.Now, w.Me(), id)
 	})
 	return out, err
 }
 
 func decodedName(gone map[string]map[string]json.RawMessage) string {
-	return str(decoded(gone["record"]["name"]))
+	return Str(decoded(gone["record"]["name"]))
 }
 
 // SameMergeLine is one merge, as a record's page and the bell offer its undo.
@@ -803,31 +803,31 @@ func (e *Engine) SameMerges(ctx context.Context, v *Viewer, record int64, limit 
 		limit = 50
 	}
 	c := e.Catalog()
-	s := e.sel(c, v, c.objects["record"], false)
+	s := e.Select(c, v, c.ByName["record"], false)
 	where := "1"
 	if record != 0 {
 		where = fmt.Sprintf("(m.keep_id = %d OR m.lose_id = %d)", record, record)
 	}
-	cutoff := e.Now().AddDate(0, 0, -30).UTC().Format(stamp)
+	cutoff := e.Now().AddDate(0, 0, -30).UTC().Format(Stamp)
 	out := []SameMergeLine{}
 	rules := map[int64]string{}
 	for _, r := range *e.sameRows.Load() {
 		rules[r.id] = r.name
 	}
-	err := each(ctx, e.db, fmt.Sprintf(`SELECT m.id, m.object_id, m.keep_id, r.name, m.lose_id, m.lose_before->>'$.record.name', m.lose_before->>'$.record.created_at', a.name, m.rule_id, m.merged_by, u.name, m.through, m.merged_at, m.undone_at
-		FROM same_merge m JOIN record r ON r.id = m.keep_id LEFT JOIN _user u ON u.id = m.merged_by LEFT JOIN _user a ON a.id = m.lose_before->>'$.record.created_by' WHERE %s AND (%s) IS 1 ORDER BY m.id DESC LIMIT %d`, where, s.whichever("r"), limit),
-		e.named(c, v), func(rows *sql.Rows) error {
+	err := Each(ctx, e.db, fmt.Sprintf(`SELECT m.id, m.object_id, m.keep_id, r.name, m.lose_id, m.lose_before->>'$.record.name', m.lose_before->>'$.record.created_at', a.name, m.rule_id, m.merged_by, u.name, m.through, m.merged_at, m.undone_at
+		FROM same_merge m JOIN record r ON r.id = m.keep_id LEFT JOIN _user u ON u.id = m.merged_by LEFT JOIN _user a ON a.id = m.lose_before->>'$.record.created_by' WHERE %s AND (%s) IS 1 ORDER BY m.id DESC LIMIT %d`, where, s.Whichever("r"), limit),
+		e.Params(c, v), func(rows *sql.Rows) error {
 			var l SameMergeLine
 			var object int64
 			var rule sql.NullInt64
 			if err := rows.Scan(&l.ID, &object, &l.Keep, &l.KeepName, &l.Lose, &l.LoseName, &l.LoseAdded, &l.LoseBy, &rule, &l.By, &l.ByName, &l.Through, &l.At, &l.Undone); err != nil {
 				return err
 			}
-			o := c.byID[object]
+			o := c.ByID[object]
 			if o == nil {
 				return nil
 			}
-			l.Object, l.KeepName, l.LoseName, l.Rule = o.Name, e.called(v, o, l.KeepName), e.called(v, o, l.LoseName), rules[rule.Int64]
+			l.Object, l.KeepName, l.LoseName, l.Rule = o.Name, e.Called(v, o, l.KeepName), e.Called(v, o, l.LoseName), rules[rule.Int64]
 			l.CanUndo = l.Undone == nil && l.At >= cutoff
 			out = append(out, l)
 			return nil
@@ -839,7 +839,7 @@ func (e *Engine) SameMerges(ctx context.Context, v *Viewer, record int64, limit 
 // its own, the survivor as the rule says. A pair a merge is refused for (a record waiting
 // for an approval, a rule since switched off) waits for a person instead.
 func (e *Engine) sureMerges(ctx context.Context, j *Job) error {
-	until := time.Now().Add(slice)
+	until := time.Now().Add(Slice)
 	for time.Now().Before(until) {
 		var pair, ruleID, a, b int64
 		err := e.db.QueryRowContext(ctx, `SELECT id, rule_id, record_id, other_id FROM same_pair WHERE is_sure = 1 ORDER BY id LIMIT 1`).Scan(&pair, &ruleID, &a, &b)
@@ -857,12 +857,12 @@ func (e *Engine) sureMerges(ctx context.Context, j *Job) error {
 		}
 		err = e.write(ctx, ruler(rule), func(w *work) error {
 			if rule == nil || rule.Broken != "" || rule.Action != "merge" {
-				return refuse(409, "The rule is no longer one that merges.")
+				return Refuse(409, "The rule is no longer one that merges.")
 			}
 			if sure, err := w.sure(rule, a, b); err != nil || !sure {
-				return cmpErr(err, refuse(409, "Not sure any more."))
+				return CmpErr(err, Refuse(409, "Not sure any more."))
 			}
-			keep, lose, err := survivor(w.ctx, w.tx, rule.Survivor == "newer", a, b)
+			keep, lose, err := survivor(w.Ctx, w.Tx, rule.Survivor == "newer", a, b)
 			if err != nil {
 				return err
 			}

@@ -16,22 +16,22 @@ import (
 // it once: a second line with the same once is not made, whatever retries. Nobody is told
 // what they did themselves. Whoever chose mail for its kind is also mailed it, through the
 // mailbox Setup names for notices; sending it sets mailed_at.
-func (w *work) notify(user int64, kind string, record any, once string) error {
-	return w.notifyWith(user, kind, record, once, "")
+func (w *work) Notify(user int64, kind string, record any, once string) error {
+	return w.NotifyWith(user, kind, record, once, "")
 }
 
 // notifyWith is notify with a word of its own kept on the line: what a person asks about.
-func (w *work) notifyWith(user int64, kind string, record any, once, body string) error {
-	if user == 0 || w.v != nil && w.v.ID == user || hushed(w.ctx) {
+func (w *work) NotifyWith(user int64, kind string, record any, once, body string) error {
+	if user == 0 || w.V != nil && w.V.ID == user || hushed(w.Ctx) {
 		return nil
 	}
-	res, err := w.tx.ExecContext(w.ctx, `INSERT INTO notification (user_id, kind, record_id, actor_id, once, body, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT (user_id, once) WHERE once IS NOT NULL DO NOTHING`, user, kind, record, w.me(), nullable(once), body, w.now)
+	res, err := w.Tx.ExecContext(w.Ctx, `INSERT INTO notification (user_id, kind, record_id, actor_id, once, body, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (user_id, once) WHERE once IS NOT NULL DO NOTHING`, user, kind, record, w.Me(), Nullable(once), body, w.Now)
 	if err != nil {
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 1 {
-		w.events = append(w.events, Event{"notification", user})
+		w.Events = append(w.Events, Event{"notification", user})
 		id, _ := res.LastInsertId()
 		for _, step := range w.e.notices.noticed {
 			if err := step(w, id, user, kind, record); err != nil {
@@ -43,9 +43,9 @@ func (w *work) notifyWith(user int64, kind string, record any, once, body string
 }
 
 // toFollowers tells everyone who follows the records.
-func (w *work) toFollowers(records []int64, kind, once string) error {
+func (w *work) TellFollowers(records []int64, kind, once string) error {
 	var users []int64
-	err := each(w.ctx, w.tx, fmt.Sprintf(`SELECT DISTINCT user_id FROM follower WHERE record_id IN (%s)`, ints(records)), nil, func(rows *sql.Rows) error {
+	err := Each(w.Ctx, w.Tx, fmt.Sprintf(`SELECT DISTINCT user_id FROM follower WHERE record_id IN (%s)`, Ints(records)), nil, func(rows *sql.Rows) error {
 		var u int64
 		err := rows.Scan(&u)
 		users = append(users, u)
@@ -53,7 +53,7 @@ func (w *work) toFollowers(records []int64, kind, once string) error {
 	})
 	for _, u := range users {
 		if err == nil {
-			err = w.notify(u, kind, records[0], once)
+			err = w.Notify(u, kind, records[0], once)
 		}
 	}
 	return err
@@ -64,14 +64,14 @@ func (w *work) toFollowers(records []int64, kind, once string) error {
 func (w *work) told(ch *Change, changed []*Field) error {
 	for _, f := range changed {
 		switch {
-		case f.Name == "owner_id" && f.object.Name == "record":
-			if owner, ok := ch.Values["owner_id"].(int64); ok && (w.v == nil || !w.e.notices.untold[w.v.Through]) {
-				if err := w.notify(owner, "assigned", ch.ID, fmt.Sprintf("assigned:%d:%s", ch.ID, w.now)); err != nil {
+		case f.Name == "owner_id" && f.Object.Name == "record":
+			if owner, ok := ch.Values["owner_id"].(int64); ok && (w.V == nil || !w.e.notices.untold[w.V.Through]) {
+				if err := w.Notify(owner, "assigned", ch.ID, fmt.Sprintf("assigned:%d:%s", ch.ID, w.Now)); err != nil {
 					return err
 				}
 			}
 		case f.Type == "stage" && !ch.New:
-			if err := w.toFollowers([]int64{ch.ID}, "followed", fmt.Sprintf("stage:%d:%v:%s", ch.ID, ch.Values[f.Name], w.now)); err != nil {
+			if err := w.TellFollowers([]int64{ch.ID}, "followed", fmt.Sprintf("stage:%d:%v:%s", ch.ID, ch.Values[f.Name], w.Now)); err != nil {
 				return err
 			}
 		}
@@ -116,9 +116,9 @@ func (e *Engine) Bell(ctx context.Context, v *Viewer, before int64, limit int) (
 		before = 1 << 62
 	}
 	c := e.Catalog()
-	query, args := e.bellPageSQL(v, e.bellLines(c, v), before, limit)
+	query, args := e.BellPageSQL(v, e.BellLines(c, v), before, limit)
 	out := []Notice{}
-	err = each(ctx, e.db, query, args, func(rows *sql.Rows) error {
+	err = Each(ctx, e.db, query, args, func(rows *sql.Rows) error {
 		var n Notice
 		var kind any
 		var name sql.NullString
@@ -129,8 +129,8 @@ func (e *Engine) Bell(ctx context.Context, v *Viewer, before int64, limit int) (
 		if merge, ok := strings.CutPrefix(once.String, "merge:"); ok && n.Kind == "merged" {
 			n.Merge, _ = strconv.ParseInt(merge, 10, 64)
 		}
-		if o := c.byID[num(kind)]; o != nil {
-			n.Object, n.Name, n.Subject, n.Due, n.About = o.Name, e.called(v, o, name.String), subject.String, due.String, about.String
+		if o := c.ByID[Num(kind)]; o != nil {
+			n.Object, n.Name, n.Subject, n.Due, n.About = o.Name, e.Called(v, o, name.String), subject.String, due.String, about.String
 		} else if n.Report != nil {
 			n.Name = name.String
 		}
@@ -145,7 +145,7 @@ func (e *Engine) Bell(ctx context.Context, v *Viewer, before int64, limit int) (
 }
 
 // bellLines are what a line of the bell reads, each part of a record where the viewer may read it.
-func (e *Engine) bellLines(c *Catalog, v *Viewer) string {
+func (e *Engine) BellLines(c *Catalog, v *Viewer) string {
 	due, about := "NULL", "NULL"
 	for _, line := range e.notices.lines {
 		due, about = line(c, v)
@@ -155,7 +155,7 @@ func (e *Engine) bellLines(c *Catalog, v *Viewer) string {
 
 // Unread is the bell's count.
 func (e *Engine) Unread(ctx context.Context, v *Viewer) (int64, error) {
-	query, args := e.bellSQL(v, "count(*)", "notification", " AND n.read_at IS NULL")
+	query, args := e.BellSQL(v, "count(*)", "notification", " AND n.read_at IS NULL")
 	var n int64
 	err := e.db.QueryRowContext(ctx, query, args...).Scan(&n)
 	return n, err
@@ -164,21 +164,21 @@ func (e *Engine) Unread(ctx context.Context, v *Viewer) (int64, error) {
 // bellPageSQL is a page of the bell, newest first by when each line was made: the lines
 // before the one given, read from no more of the newest than a few pages' worth, so a page
 // costs what it shows however many notices a person has had.
-func (e *Engine) bellPageSQL(v *Viewer, selects string, before int64, limit int) (string, []any) {
+func (e *Engine) BellPageSQL(v *Viewer, selects string, before int64, limit int) (string, []any) {
 	after := ""
 	if before < 1<<62 {
 		after = fmt.Sprintf(" AND (created_at, id) < (SELECT created_at, id FROM notification WHERE id = %d)", before)
 	}
 	newest := fmt.Sprintf("(SELECT * FROM notification WHERE user_id = %d%s ORDER BY created_at DESC, id DESC LIMIT %d)", me(v), after, 4*limit)
-	return e.bellSQL(v, selects, newest, fmt.Sprintf(" ORDER BY n.created_at DESC, n.id DESC LIMIT %d", limit))
+	return e.BellSQL(v, selects, newest, fmt.Sprintf(" ORDER BY n.created_at DESC, n.id DESC LIMIT %d", limit))
 }
 
-func (e *Engine) bellSQL(v *Viewer, selects, from, tail string) (string, []any) {
+func (e *Engine) BellSQL(v *Viewer, selects, from, tail string) (string, []any) {
 	c := e.Catalog()
-	s := e.sel(c, v, c.objects["record"], false)
-	may := s.whichever("r")
+	s := e.Select(c, v, c.ByName["record"], false)
+	may := s.Whichever("r")
 	return fmt.Sprintf(`SELECT %s FROM %s n LEFT JOIN record r ON r.id = n.record_id LEFT JOIN report rp ON rp.id = n.report_id LEFT JOIN _user u ON u.id = n.actor_id
-		WHERE n.user_id = %d AND (n.record_id IS NULL OR r.deleted_at IS NULL AND (%s) IS 1)%s`, selects, from, me(v), may, tail), e.named(c, v)
+		WHERE n.user_id = %d AND (n.record_id IS NULL OR r.deleted_at IS NULL AND (%s) IS 1)%s`, selects, from, me(v), may, tail), e.Params(c, v)
 }
 
 func me(v *Viewer) int64 {
@@ -191,28 +191,28 @@ func me(v *Viewer) int64 {
 // Read marks one of the viewer's notifications read, or with id 0 every one.
 func (e *Engine) Read(ctx context.Context, v *Viewer, id int64) error {
 	if v == nil || v.ID == 0 {
-		return refuse(403, "Only someone signed in has a bell.")
+		return Refuse(403, "Only someone signed in has a bell.")
 	}
 	return e.write(ctx, v, func(w *work) error {
 		which := fmt.Sprint(" AND id = ", id)
 		if id == 0 {
 			which = ""
 		}
-		if err := w.exec(`UPDATE notification SET read_at = ? WHERE user_id = ? AND read_at IS NULL`+which, w.now, v.ID); err != nil {
+		if err := w.Exec(`UPDATE notification SET read_at = ? WHERE user_id = ? AND read_at IS NULL`+which, w.Now, v.ID); err != nil {
 			return err
 		}
 		var n int
 		if id != 0 {
-			if err := w.tx.QueryRowContext(w.ctx, `SELECT count(*) FROM notification WHERE id = ? AND user_id = ?`, id, v.ID).Scan(&n); err != nil || n == 0 {
-				return cmpErr(err, refuse(404, "There's no such notification."))
+			if err := w.Tx.QueryRowContext(w.Ctx, `SELECT count(*) FROM notification WHERE id = ? AND user_id = ?`, id, v.ID).Scan(&n); err != nil || n == 0 {
+				return CmpErr(err, Refuse(404, "There's no such notification."))
 			}
 		}
-		w.events = append(w.events, Event{"notification", v.ID})
+		w.Events = append(w.Events, Event{"notification", v.ID})
 		return nil
 	})
 }
 
-const followersSQL = `SELECT u.id, u.name FROM follower f JOIN _user u ON u.id = f.user_id WHERE f.record_id = ? AND u.gone_at IS NULL ORDER BY u.name`
+const FollowersSQL = `SELECT u.id, u.name FROM follower f JOIN _user u ON u.id = f.user_id WHERE f.record_id = ? AND u.gone_at IS NULL ORDER BY u.name`
 
 // Follower is someone who follows a record.
 type Follower struct {
@@ -222,11 +222,11 @@ type Follower struct {
 
 // Followers are who follows a record the viewer may read: colleagues, by name.
 func (e *Engine) Followers(ctx context.Context, v *Viewer, object string, id int64) ([]Follower, error) {
-	if _, err := e.get(ctx, v, object, id, []string{"id"}); err != nil {
+	if _, err := e.Get(ctx, v, object, id, []string{"id"}); err != nil {
 		return nil, err
 	}
 	out := []Follower{}
-	err := each(ctx, e.db, followersSQL, []any{id}, func(rows *sql.Rows) error {
+	err := Each(ctx, e.db, FollowersSQL, []any{id}, func(rows *sql.Rows) error {
 		var f Follower
 		err := rows.Scan(&f.ID, &f.Name)
 		out = append(out, f)
@@ -246,11 +246,11 @@ type Colleague struct {
 // mention may name), and those whose role reads what they own, to whom it can be handed.
 // Each is asked of the rules as that colleague, as a mention is.
 func (e *Engine) Readers(ctx context.Context, v *Viewer, object string, id int64) ([]Colleague, error) {
-	if _, err := e.get(ctx, v, object, id, []string{"id"}); err != nil {
+	if _, err := e.Get(ctx, v, object, id, []string{"id"}); err != nil {
 		return nil, err
 	}
 	var all []Colleague
-	if err := each(ctx, e.db, `SELECT id, name FROM _user WHERE gone_at IS NULL ORDER BY name`, nil, func(rows *sql.Rows) error {
+	if err := Each(ctx, e.db, `SELECT id, name FROM _user WHERE gone_at IS NULL ORDER BY name`, nil, func(rows *sql.Rows) error {
 		var r Colleague
 		err := rows.Scan(&r.ID, &r.Name)
 		all = append(all, r)
@@ -258,14 +258,14 @@ func (e *Engine) Readers(ctx context.Context, v *Viewer, object string, id int64
 	}); err != nil {
 		return nil, err
 	}
-	o := e.Catalog().objects[object]
+	o := e.Catalog().ByName[object]
 	out := []Colleague{}
 	for _, r := range all {
 		them, err := e.People(ctx, r.ID)
 		if err != nil {
 			return nil, err
 		}
-		_, err = e.get(ctx, them, object, id, []string{"id"})
+		_, err = e.Get(ctx, them, object, id, []string{"id"})
 		var refused *Error
 		if r.Reads = err == nil; err != nil && !errors.As(err, &refused) {
 			return nil, err
@@ -280,23 +280,23 @@ func (e *Engine) Readers(ctx context.Context, v *Viewer, object string, id int64
 
 // trimBell deletes notifications older than 90 days, oldest first by id, which runs in the
 // order of time, a slice at a time; then sleeps until the next quiet hour.
-func (e *Engine) trimBell(ctx context.Context, j *Job) error {
-	done, err := e.sliced(ctx, time.Now().Add(slice), `DELETE FROM notification WHERE id IN (SELECT id FROM notification ORDER BY id LIMIT 500) AND created_at < ?`,
-		e.Now().AddDate(0, 0, -90).UTC().Format(stamp))
+func (e *Engine) TrimBell(ctx context.Context, j *Job) error {
+	done, err := e.Sliced(ctx, time.Now().Add(Slice), `DELETE FROM notification WHERE id IN (SELECT id FROM notification ORDER BY id LIMIT 500) AND created_at < ?`,
+		e.Now().AddDate(0, 0, -90).UTC().Format(Stamp))
 	if done {
-		j.Next = e.quiet(e.Catalog(), e.Now().Add(time.Hour))
+		j.Next = e.Quiet(e.Catalog(), e.Now().Add(time.Hour))
 	}
 	return err
 }
 
 // Today is the day it is for the viewer, in their own time zone: what overdue is against.
 func (e *Engine) Today(ctx context.Context, v *Viewer) (string, error) {
-	zone, err := e.zone(ctx, v.ID)
+	zone, err := e.ZoneOf(ctx, v.ID)
 	return e.Now().In(zone).Format(time.DateOnly), err
 }
 
 // zone is a person's time zone: their own setting, or the company's.
-func (e *Engine) zone(ctx context.Context, user int64) (*time.Location, error) {
+func (e *Engine) ZoneOf(ctx context.Context, user int64) (*time.Location, error) {
 	c := e.Catalog()
 	var name sql.NullString
 	if err := e.db.QueryRowContext(ctx, `SELECT time_zone FROM user_setting WHERE user_id = ?`, user).Scan(&name); err != nil && err != sql.ErrNoRows {
@@ -310,6 +310,6 @@ func (e *Engine) zone(ctx context.Context, user int64) (*time.Location, error) {
 
 // bell tells people what happened, and trims what it told them long ago.
 func (e *Engine) bell() {
-	e.jobs["sweep_files"] = e.sweepFiles
-	e.Repeat("trim_bell", e.trimBell, e.tonight)
+	e.Handle("sweep_files", e.sweepFiles)
+	e.Repeat("trim_bell", e.TrimBell, e.Tonight)
 }

@@ -59,12 +59,12 @@ func newFake(t *testing.T, e *Engine, h func(f *fake, w http.ResponseWriter, r *
 	pool.AddCert(f.Certificate())
 	u, _ := url.Parse(f.URL)
 	port, _ := strconv.Atoi(u.Port())
-	e.pullTLS = &tls.Config{RootCAs: pool}
+	e.PullTLS = &tls.Config{RootCAs: pool}
 	host := u.Host
-	was := e.hosts
-	e.hosts = func(vendor, h string) bool { return h == host || was(vendor, h) }
-	wasOut := e.outside
-	e.outside = func(ap netip.AddrPort) bool { return int(ap.Port()) == port || wasOut(ap) }
+	was := e.PullHosts
+	e.PullHosts = func(vendor, h string) bool { return h == host || was(vendor, h) }
+	wasOut := e.Outside
+	e.Outside = func(ap netip.AddrPort) bool { return int(ap.Port()) == port || wasOut(ap) }
 	return f
 }
 
@@ -81,7 +81,7 @@ func writeJSON(w http.ResponseWriter, v any) {
 func onClock(e *Engine) *time.Time {
 	now := time.Now().UTC().Truncate(time.Second)
 	e.Now = func() time.Time { return now }
-	e.sleep = func(d time.Duration) { now = now.Add(d) }
+	e.Sleep = func(d time.Duration) { now = now.Add(d) }
 	return &now
 }
 
@@ -90,7 +90,7 @@ func pullAll(t *testing.T, e *Engine, now *time.Time, id int64) *ImportRun {
 	t.Helper()
 	for range 500 {
 		drain(t, e)
-		r := must(e.run(ctx, id))(t)
+		r := must(e.RunOf(ctx, id))(t)
 		if r.State != "receiving" {
 			return r
 		}
@@ -114,12 +114,12 @@ func moveAll(t *testing.T, e *Engine, now *time.Time, id int64, values map[strin
 	}
 	plan = must(e.SaveImportMapping(ctx, ana, id, plan.Mapping))(t)
 	if plan.Problems > 0 {
-		t.Fatalf("the mapping has %d problems: %s", plan.Problems, firstProblem(&plan.Mapping))
+		t.Fatalf("the mapping has %d problems: %s", plan.Problems, FirstProblem(&plan.Mapping))
 	}
 	must(e.LoadImport(ctx, ana, id, false, false))(t)
 	for range 100 {
 		drain(t, e)
-		if r := must(e.run(ctx, id))(t); r.State == "done" {
+		if r := must(e.RunOf(ctx, id))(t); r.State == "done" {
 			return must(e.ImportReport(ctx, ana, id))(t)
 		}
 		*now = now.Add(time.Minute)
@@ -233,7 +233,7 @@ func (o *sfOrg) rows(object, where string) []map[string]string {
 		keep := true
 		for _, c := range strings.Split(where, " AND ") {
 			if after, ok := strings.CutPrefix(c, "SystemModstamp > "); ok {
-				t, _ := time.Parse(stamp, after)
+				t, _ := time.Parse(Stamp, after)
 				at, _ := time.Parse("2006-01-02T15:04:05.000Z", r["SystemModstamp"])
 				keep = keep && at.After(t)
 			}
@@ -439,7 +439,7 @@ func TestSalesforceComesAcrossByItsAPI(t *testing.T) {
 		t.Fatalf("the pull ended %s: %s", r.State, r.Error)
 	}
 	kinds := map[string]bool{}
-	for _, a := range r.manifest.Automations {
+	for _, a := range r.Manifest.Automations {
 		kinds[a.Kind+":"+a.Name] = true
 	}
 	for _, want := range []string{"rule:Amount_required", "flow:Big deal alert", "approval:Discount approval", "report:Pipeline by stage", "dashboard:Sales overview", "view:Gold accounts"} {
@@ -534,7 +534,7 @@ func TestATickCarriesAPullThrough(t *testing.T) {
 	if _, _, err := e.Tick(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if r = must(e.run(ctx, r.ID))(t); r.State != "mapping" {
+	if r = must(e.RunOf(ctx, r.ID))(t); r.State != "mapping" {
 		t.Fatalf("after a tick the pull is %s at %+v", r.State, r.Pulled)
 	}
 }
@@ -548,7 +548,7 @@ func TestAPullNeverStopsSilently(t *testing.T) {
 	gone, cancel := context.WithCancel(ctx)
 	cancel()
 	j := &Job{Kind: "import_pull", About: fmt.Sprint(r.ID), Progress: map[string]int64{}}
-	if err := e.pullJob(gone, j); err == nil || j.Done {
+	if err := e.PullJob(gone, j); err == nil || j.Done {
 		t.Fatalf("a slice that couldn't read its run ended its job: %v", err)
 	}
 }
@@ -560,10 +560,10 @@ func noKeyLeft(t *testing.T, e *Engine, keys ...string) {
 	if n := e.countOf(t, `SELECT count(*) FROM connection WHERE token IS NOT NULL`); n != 0 {
 		t.Errorf("%d connections still hold a sealed key", n)
 	}
-	e.db.Exec(`PRAGMA wal_checkpoint(TRUNCATE)`)
+	e.DB().Exec(`PRAGMA wal_checkpoint(TRUNCATE)`)
 	var seq int
 	var name, file string
-	e.db.QueryRow(`PRAGMA database_list`).Scan(&seq, &name, &file)
+	e.DB().QueryRow(`PRAGMA database_list`).Scan(&seq, &name, &file)
 	look := func(path string) {
 		raw, _ := os.ReadFile(path)
 		for _, k := range keys {
@@ -601,8 +601,7 @@ func cdn(t *testing.T, e *Engine) *fake {
 // The hosts a pull may call, and a file's body may come from: each system's own, never one
 // that only ends like it.
 func TestOnlyTheSystemsOwnHosts(t *testing.T) {
-	e := &Engine{registry: newRegistry()}
-	e.systems()
+	e := start(t)
 	for _, c := range []struct {
 		vendor, host string
 		ok           bool
@@ -610,7 +609,7 @@ func TestOnlyTheSystemsOwnHosts(t *testing.T) {
 		{"hubspot", "api.hubapi.com", true}, {"hubspot", "api.hubapi.com.evil.example", false}, {"zendesk", "acme.zendesk.com", true}, {"zendesk", "a.b.zendesk.com", false},
 		{"zendesk-files", "acme.zdusercontent.com", true}, {"zendesk-files", "evil.example.com", false}, {"zendesk-files", "zdusercontent.com.evil.example", false},
 		{"hubspot-files", "f.hubspotusercontent-na1.net", true}, {"hubspot-files", "hubspotusercontent-na1.net.evil.example", false}} {
-		if e.vendorHost(c.vendor, c.host) != c.ok {
+		if e.VendorHost(c.vendor, c.host) != c.ok {
 			t.Errorf("%s %s: %v", c.vendor, c.host, !c.ok)
 		}
 	}
@@ -637,8 +636,8 @@ func customCame(t *testing.T, e *Engine, run int64, object, field, sum string, r
 			}
 		}
 	}
-	o := e.Catalog().objects[to]
-	if o == nil || o.Custom != customObject || o.byName[by] == nil || !o.byName[by].Custom {
+	o := e.Catalog().ByName[to]
+	if o == nil || o.Custom != customObject || o.Field(by) == nil || !o.Field(by).Custom {
 		t.Fatalf("%s.%s didn't become a custom object and field here: %q.%q", object, field, to, by)
 	}
 	def := Report{Object: to, Rows: []By{{Field: by}}, Values: []Measure{{Fn: "count"}}}
@@ -649,7 +648,7 @@ func customCame(t *testing.T, e *Engine, run int64, object, field, sum string, r
 	if err != nil || a.Count != records {
 		t.Errorf("a report of %s by %s: %v, %d of %d records", to, by, err, a.Count, records)
 	}
-	_, err = e.SaveFlow(ctx, ana, FlowSpec{Name: "When " + object + " changes", Object: to, Trigger: "changed", Criteria: fmt.Sprintf("NOT(ISBLANK(%s))", o.byName[by].Name),
+	_, err = e.SaveFlow(ctx, ana, FlowSpec{Name: "When " + object + " changes", Object: to, Trigger: "changed", Criteria: fmt.Sprintf("NOT(ISBLANK(%s))", o.Field(by).Name),
 		Steps: []Step{{Do: "tell", Owner: true, Message: "It changed."}}})
 	if err != nil {
 		t.Errorf("a flow on %s.%s: %v", to, by, err)

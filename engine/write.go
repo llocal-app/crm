@@ -33,17 +33,23 @@ type Change struct {
 }
 
 // Changed says the write changes a field's value.
-func (c *Change) Changed(field string) bool { return !same(c.Old[field], c.Values[field]) }
+func (c *Change) Changed(field string) bool { return !Same(c.Old[field], c.Values[field]) }
+
+// Given says the change was sent a value for a field.
+func (c *Change) Given(field string) bool {
+	_, given := c.input[field]
+	return given
+}
 
 // work is one transaction of writes on the kit's one writer.
 type work struct {
 	e      *Engine
-	c      *Catalog
-	v      *Viewer
-	ctx    context.Context
-	tx     *sql.Tx
-	now    string
-	events []Event
+	C      *Catalog
+	V      *Viewer
+	Ctx    context.Context
+	Tx     *sql.Tx
+	Now    string
+	Events []Event
 	// stale are the roll-ups to work out again before the transaction ends.
 	stale map[stale]bool
 	// touched are the changes it made, whose tallies are worked out again before it ends.
@@ -54,9 +60,9 @@ type work struct {
 	self []int64
 	// filling is the record an agent's company data fill changes: each field it changes keeps
 	// its history, tracked or not, long text's words too, so Undo can take it back.
-	filling int64
+	Filling int64
 	// heard are the activities it wrote, which may start flows once their links are made.
-	heard []int64
+	Heard []int64
 }
 
 type stale struct {
@@ -73,7 +79,7 @@ func (e *Engine) write(ctx context.Context, v *Viewer, do func(*work) error) err
 		return err
 	}
 	defer tx.Rollback()
-	w := &work{e: e, c: e.Catalog(), v: v, ctx: ctx, tx: tx, now: e.now(), stale: map[stale]bool{}}
+	w := &work{e: e, C: e.Catalog(), V: v, Ctx: ctx, Tx: tx, Now: e.Stamp(), stale: map[stale]bool{}}
 	if err := do(w); err != nil {
 		return err
 	}
@@ -92,48 +98,48 @@ func (e *Engine) write(ctx context.Context, v *Viewer, do func(*work) error) err
 	if held, ok := ctx.Value(heldKey{}).(*[]string); ok {
 		*held = append(*held, w.held...)
 	}
-	e.Changed(w.events...)
+	e.Changed(w.Events...)
 	return nil
 }
 
-func (w *work) exec(query string, args ...any) error {
-	if _, err := w.tx.ExecContext(w.ctx, query, args...); err != nil {
+func (w *work) Exec(query string, args ...any) error {
+	if _, err := w.Tx.ExecContext(w.Ctx, query, args...); err != nil {
 		return fmt.Errorf("%w: %s", err, query)
 	}
 	return nil
 }
 
-func (w *work) me() any {
-	if w.v == nil || w.v.ID == 0 {
+func (w *work) Me() any {
+	if w.V == nil || w.V.ID == 0 {
 		return nil
 	}
-	return w.v.ID
+	return w.V.ID
 }
 
 // tellable says a refusal may name another record the viewer may read: they are a person, or an
 // import's report an Admin reads; never a stranger at a web form, a mail or a booking page.
 func (w *work) tellable() bool {
-	return w.v != nil && (w.v.ID != 0 || w.v.Through == "import")
+	return w.V != nil && (w.V.ID != 0 || w.V.Through == "import")
 }
 
-func (w *work) through() any {
-	if w.v == nil || w.v.Through == "" {
+func (w *work) Through() any {
+	if w.V == nil || w.V.Through == "" {
 		return nil
 	}
-	return w.v.Through
+	return w.V.Through
 }
 
 // row is a record as it is stored, in the bin or not: every field that has a column, by
 // name, with _object, _name and _deleted_at beside them. how is whose read it is: "read"
 // or "change" for the viewer's, "" for the engine's own. nil: not there, or not theirs.
-func (w *work) row(o *Object, id int64, how string) (map[string]any, error) {
-	query, args, keys := w.e.rowSQL(w.c, w.v, o, id, how)
+func (w *work) Row(o *Object, id int64, how string) (map[string]any, error) {
+	query, args, keys := w.e.RowSQL(w.C, w.V, o, id, how)
 	values, into := make([]any, len(keys)), make([]any, len(keys))
 	for i := range values {
 		into[i] = &values[i]
 	}
-	if err := w.tx.QueryRowContext(w.ctx, query, args...).Scan(into...); err != nil {
-		return nil, ignore(err, sql.ErrNoRows)
+	if err := w.Tx.QueryRowContext(w.Ctx, query, args...).Scan(into...); err != nil {
+		return nil, Ignore(err, sql.ErrNoRows)
 	}
 	row := make(map[string]any, len(keys))
 	for i, k := range keys {
@@ -142,44 +148,44 @@ func (w *work) row(o *Object, id int64, how string) (map[string]any, error) {
 	return row, nil
 }
 
-func (e *Engine) rowSQL(c *Catalog, v *Viewer, o *Object, id int64, how string) (string, []any, []string) {
-	s := e.sel(c, v, o, how == "")
+func (e *Engine) RowSQL(c *Catalog, v *Viewer, o *Object, id int64, how string) (string, []any, []string) {
+	s := e.Select(c, v, o, how == "")
 	s.restrict(&Query{any: true, Change: how == "change"})
-	s.where = append(s.where, fmt.Sprintf("r.id = %d", id))
+	s.Where = append(s.Where, fmt.Sprintf("r.id = %d", id))
 	keys, cols := []string{"id", "_object", "_name", "_deleted_at"}, []string{"r.id", "r.object_id", "r.name", "r.deleted_at"}
 	for _, f := range o.Fields {
 		if f.Column != "" {
 			keys, cols = append(keys, f.Name), append(cols, s.column(s.root, f))
 		}
 	}
-	query, args := s.sql(strings.Join(cols, ", "), "")
+	query, args := s.SQL(strings.Join(cols, ", "), "")
 	return query, args, keys
 }
 
 // mine finds a record the viewer is about to change or delete, and refuses with the right
 // sentence when it is not there, in the bin, or not theirs to change.
-func (w *work) mine(object string, id int64) (*Object, map[string]any, error) {
-	o, err := w.c.Object(object)
+func (w *work) Mine(object string, id int64) (*Object, map[string]any, error) {
+	o, err := w.C.Object(object)
 	if err != nil {
 		return nil, nil, err
 	}
-	if !o.stored() {
-		return nil, nil, refuse(400, "%s can't be changed here.", o.Plural)
+	if !o.Stored() {
+		return nil, nil, Refuse(400, "%s can't be changed here.", o.Plural)
 	}
-	row, err := w.row(o, id, "change")
+	row, err := w.Row(o, id, "change")
 	if err == nil && row != nil && row["_deleted_at"] == nil {
 		err = w.pending(o, id)
 	}
 	if err != nil || row != nil && row["_deleted_at"] == nil {
 		return o, row, err
 	}
-	if seen, err := w.row(o, id, "read"); err != nil || seen == nil || seen["_deleted_at"] != nil {
-		return nil, nil, cmpErr(err, refuse(404, "There's no such %s.", strings.ToLower(o.Label)))
+	if seen, err := w.Row(o, id, "read"); err != nil || seen == nil || seen["_deleted_at"] != nil {
+		return nil, nil, CmpErr(err, Refuse(404, "There's no such %s.", strings.ToLower(o.Label)))
 	}
-	return nil, nil, refuse(403, "You can't change this %s.", strings.ToLower(o.Label))
+	return nil, nil, Refuse(403, "You can't change this %s.", strings.ToLower(o.Label))
 }
 
-func cmpErr(err error, or error) error {
+func CmpErr(err error, or error) error {
 	if err != nil {
 		return err
 	}
@@ -194,7 +200,7 @@ func (w *work) take(ch *Change, input map[string]any) {
 		f := ch.Object.byName[name]
 		access := ""
 		if f != nil {
-			access = w.e.Access.Field(w.v, f)
+			access = w.e.Access.Field(w.V, f)
 		}
 		switch {
 		case f == nil || access == "hidden":
@@ -207,7 +213,7 @@ func (w *work) take(ch *Change, input map[string]any) {
 			*problems = append(*problems, FieldError{name, "You can't change " + f.Label + "."})
 			continue
 		}
-		v, err := w.c.value(f, input[name], false)
+		v, err := w.C.Value(f, input[name], false)
 		if err != nil {
 			*problems = append(*problems, FieldError{name, err.Error()})
 			continue
@@ -228,20 +234,20 @@ func (w *work) defaults(ch *Change) error {
 		}
 		switch {
 		case strings.HasPrefix(f.Default, "="):
-			formula, err := Parse(f.Default[1:], formulas{c: w.c}, Place{Object: o.Name, Gives: gives[f.as()], User: true})
+			formula, err := w.C.Formula(f.Default[1:], Place{Object: o.Name, Gives: gives[f.As()], User: true})
 			if err != nil {
 				return fmt.Errorf("the default of %s: %w", f.Label, err)
 			}
-			v, err := formula.Eval(w.e.on(w.ctx, w.tx, w.c, w.v, o, ch.Values, nil))
+			v, err := formula.Eval(w.e.OnRow(w.Ctx, w.Tx, w.C, w.V, o, ch.Values, nil))
 			if err != nil {
 				return err
 			}
-			if ch.Values[f.Name], err = w.c.parse(f, v, true); err != nil {
+			if ch.Values[f.Name], err = w.C.parse(f, v, true); err != nil {
 				return err
 			}
 		case f.Default != "":
 			var err error
-			if ch.Values[f.Name], err = w.c.value(f, f.Default, true); err != nil {
+			if ch.Values[f.Name], err = w.C.Value(f, f.Default, true); err != nil {
 				return err
 			}
 		case f.Type == "picklist":
@@ -251,7 +257,7 @@ func (w *work) defaults(ch *Change) error {
 				}
 			}
 		case f.Type == "stage":
-			for _, p := range w.c.Pipelines {
+			for _, p := range w.C.Pipelines {
 				for _, st := range p.Stages {
 					if p.Object == o.Name && p.Default && st.Active && ch.Values[f.Name] == nil {
 						ch.Values[f.Name] = st.ID
@@ -260,12 +266,12 @@ func (w *work) defaults(ch *Change) error {
 			}
 		case f.Type == "auto_number":
 			var n int64
-			if err := w.tx.QueryRowContext(w.ctx, `UPDATE _field SET next_number = coalesce(next_number, 1) + 1 WHERE id = ? RETURNING next_number - 1`, f.ID).Scan(&n); err != nil {
+			if err := w.Tx.QueryRowContext(w.Ctx, `UPDATE _field SET next_number = coalesce(next_number, 1) + 1 WHERE id = ? RETURNING next_number - 1`, f.ID).Scan(&n); err != nil {
 				return err
 			}
 			ch.Values[f.Name] = numbered.ReplaceAllStringFunc(f.Format, func(zeros string) string { return fmt.Sprintf("%0*d", len(zeros)-2, n) })
-		case f.Name == "owner_id" && f.object.Name == "record" && ch.Values["owner_team_id"] == nil:
-			ch.Values[f.Name] = w.me()
+		case f.Name == "owner_id" && f.Object.Name == "record" && ch.Values["owner_team_id"] == nil:
+			ch.Values[f.Name] = w.Me()
 		}
 	}
 	return nil
@@ -274,24 +280,24 @@ func (w *work) defaults(ch *Change) error {
 // Create makes a record and answers its id.
 func (e *Engine) Create(ctx context.Context, v *Viewer, object string, values map[string]any) (id int64, err error) {
 	err = e.write(ctx, v, func(w *work) error {
-		id, err = w.create(object, values)
+		id, err = w.Create(object, values)
 		return err
 	})
 	return id, err
 }
 
-func (w *work) create(object string, input map[string]any) (int64, error) {
-	o, err := w.c.Object(object)
+func (w *work) Create(object string, input map[string]any) (int64, error) {
+	o, err := w.C.Object(object)
 	if err != nil {
 		return 0, err
 	}
-	if !o.stored() {
-		return 0, refuse(400, "%s are not made here.", o.Plural)
+	if !o.Stored() {
+		return 0, Refuse(400, "%s are not made here.", o.Plural)
 	}
-	if o.Kind == "record" && !w.e.Access.May(w.v, o, "create") {
-		return 0, refuse(403, "You can't make %s.", strings.ToLower(o.Plural))
+	if o.Kind == "record" && !w.e.Access.May(w.V, o, "create") {
+		return 0, Refuse(403, "You can't make %s.", strings.ToLower(o.Plural))
 	}
-	ch := &Change{Object: o, New: true, Values: map[string]any{}, Columns: map[string]any{}, Viewer: w.v, input: input}
+	ch := &Change{Object: o, New: true, Values: map[string]any{}, Columns: map[string]any{}, Viewer: w.V, input: input}
 	w.take(ch, input)
 	if err := w.defaults(ch); err != nil {
 		return 0, err
@@ -301,8 +307,8 @@ func (w *work) create(object string, input map[string]any) (int64, error) {
 			return 0, err
 		}
 	}
-	res, err := w.tx.ExecContext(w.ctx, `INSERT INTO record (object_id, owner_id, owner_team_id, created_at, created_by, created_through, updated_at, updated_by)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, o.ID, ch.Values["owner_id"], ch.Values["owner_team_id"], w.now, w.me(), w.through(), w.now, w.me())
+	res, err := w.Tx.ExecContext(w.Ctx, `INSERT INTO record (object_id, owner_id, owner_team_id, created_at, created_by, created_through, updated_at, updated_by)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, o.ID, ch.Values["owner_id"], ch.Values["owner_team_id"], w.Now, w.Me(), w.Through(), w.Now, w.Me())
 	if err != nil {
 		return 0, mended(err, o)
 	}
@@ -314,19 +320,19 @@ func (w *work) create(object string, input map[string]any) (int64, error) {
 // changing: where one of them has since become something else, the change is refused,
 // field by field, so two people editing one record never silently overwrite each other.
 func (e *Engine) Update(ctx context.Context, v *Viewer, object string, id int64, values, was map[string]any) error {
-	return e.write(ctx, v, func(w *work) error { return w.update(object, id, values, was) })
+	return e.write(ctx, v, func(w *work) error { return w.Update(object, id, values, was) })
 }
 
-func (w *work) update(object string, id int64, input, was map[string]any) error {
-	o, old, err := w.mine(object, id)
+func (w *work) Update(object string, id int64, input, was map[string]any) error {
+	o, old, err := w.Mine(object, id)
 	if err != nil {
 		return err
 	}
-	ch := &Change{Object: o, ID: id, Old: old, Values: maps.Clone(old), Columns: map[string]any{}, Viewer: w.v, input: input}
+	ch := &Change{Object: o, ID: id, Old: old, Values: maps.Clone(old), Columns: map[string]any{}, Viewer: w.V, input: input}
 	w.take(ch, input)
 	for _, f := range o.Fields {
 		if f.manual != nil && old[f.manual.Name] == int64(0) && ch.Changed(f.Name) {
-			return refusingOn(f.Name, i18n.T("record.products_total", "This {object, lower}’s {field, lower} is its products’ total. Change a product to change it.", "object", o.Label, "field", f.Label))
+			return RefusingOn(f.Name, i18n.T("record.products_total", "This {object, lower}’s {field, lower} is its products’ total. Change a product to change it.", "object", o.Label, "field", f.Label))
 		}
 	}
 	var clashes []FieldError
@@ -335,12 +341,12 @@ func (w *work) update(object string, id int64, input, was map[string]any) error 
 		if _, changing := input[name]; f == nil || !changing {
 			continue
 		}
-		seen, err := w.c.value(f, was[name], true)
+		seen, err := w.C.Value(f, was[name], true)
 		if err != nil {
-			return refuse(400, "What was says %s was is not a value it can hold. Read the record again, then save.", f.Label)
+			return Refuse(400, "What was says %s was is not a value it can hold. Read the record again, then save.", f.Label)
 		}
-		if !same(seen, old[name]) && !same(ch.Values[name], old[name]) {
-			clashes = append(clashes, FieldError{name, fmt.Sprintf("%s was changed while you were editing: it is now %v. Check it, then save again.", f.Label, cmpAny(shown(f, old[name]), "blank"))})
+		if !Same(seen, old[name]) && !Same(ch.Values[name], old[name]) {
+			clashes = append(clashes, FieldError{name, fmt.Sprintf("%s was changed while you were editing: it is now %v. Check it, then save again.", f.Label, cmpAny(Shown(f, old[name]), "blank"))})
 		}
 	}
 	if len(clashes) > 0 {
@@ -362,7 +368,7 @@ func (w *work) settle(ch *Change) error {
 	o := ch.Object
 	ch.Values["id"] = ch.ID
 	for _, step := range w.e.hook(o.Name).before {
-		if err := step(w.ctx, w.tx, ch); err != nil {
+		if err := step(w.Ctx, w.Tx, ch); err != nil {
 			return err
 		}
 	}
@@ -377,7 +383,7 @@ func (w *work) settle(ch *Change) error {
 		}
 		// A change by someone a required field is hidden from is not refused over it: that would
 		// tell them it is blank.
-		if f.Required && ch.Values[f.Name] == nil && (ch.New || w.e.Access.Field(w.v, f) != "hidden") {
+		if f.Required && ch.Values[f.Name] == nil && (ch.New || w.e.Access.Field(w.V, f) != "hidden") {
 			problems = append(problems, FieldError{f.Name, f.Label + " is needed."})
 		}
 	}
@@ -390,29 +396,29 @@ func (w *work) settle(ch *Change) error {
 		if v == nil {
 			continue
 		}
-		if id, _ := v.(int64); f.lookup != nil {
+		if id, _ := v.(int64); f.Target != nil {
 			if ok, err := w.points(o, f, id); err != nil {
 				return err
 			} else if !ok {
 				unread = true
-				problems = append(problems, FieldError{f.Name, fmt.Sprintf("%s: there's no such %s, or it isn't yours to see.", f.Label, strings.ToLower(f.lookup.Label))})
+				problems = append(problems, FieldError{f.Name, fmt.Sprintf("%s: there's no such %s, or it isn't yours to see.", f.Label, strings.ToLower(f.Target.Label))})
 			}
 		}
 		if f.Unique {
-			rows, err := table(w.ctx, w.tx, fmt.Sprintf(`SELECT r.id, r.name, r.deleted_at FROM %s t JOIN record r ON r.id = t.id WHERE t.%s = ? AND t.id <> ? LIMIT 1`,
-				ident(f.object.Table), ident(f.Column)), v, ch.ID)
+			rows, err := Table(w.Ctx, w.Tx, fmt.Sprintf(`SELECT r.id, r.name, r.deleted_at FROM %s t JOIN record r ON r.id = t.id WHERE t.%s = ? AND t.id <> ? LIMIT 1`,
+				Ident(f.Object.Table), Ident(f.Column)), v, ch.ID)
 			if err != nil {
 				return err
 			}
 			var seen map[string]any
 			if len(rows) > 0 && rows[0]["deleted_at"] != nil && w.tellable() {
-				if seen, err = w.row(o, num(rows[0]["id"]), "read"); err != nil {
+				if seen, err = w.Row(o, Num(rows[0]["id"]), "read"); err != nil {
 					return err
 				}
 			}
 			if seen != nil {
 				problems = append(problems, FieldError{f.Name, fmt.Sprintf("%s: %s, which is in the Recycle Bin, has this value. Restore it, or use another.", f.Label,
-					cmp.Or(w.e.called(w.v, o, str(rows[0]["name"])), fmt.Sprint("record ", rows[0]["id"])))})
+					cmp.Or(w.e.Called(w.V, o, Str(rows[0]["name"])), fmt.Sprint("record ", rows[0]["id"])))})
 			} else if len(rows) > 0 {
 				problems = append(problems, FieldError{f.Name, fmt.Sprintf("Another %s already has this %s.", strings.ToLower(o.Label), f.Label)})
 			}
@@ -424,7 +430,7 @@ func (w *work) settle(ch *Change) error {
 	for _, f := range o.Fields {
 		// Where either of the two is hidden from the viewer, a refusal would tell them its value.
 		if ctl := f.controlling; ctl != nil && ch.Values[f.Name] != nil && (ch.Changed(f.Name) || ch.Changed(ctl.Name)) &&
-			w.e.Access.Field(w.v, f) != "hidden" && w.e.Access.Field(w.v, ctl) != "hidden" {
+			w.e.Access.Field(w.V, f) != "hidden" && w.e.Access.Field(w.V, ctl) != "hidden" {
 			if bad := f.unoffered(ch.Values[f.Name], ch.Values[ctl.Name]); bad != "" {
 				problems = append(problems, FieldError{f.Name, fmt.Sprintf("%s can't be %s when %s is %v.", f.Label, bad, ctl.Label, cmpAny(ch.Values[ctl.Name], "blank"))})
 			}
@@ -433,14 +439,14 @@ func (w *work) settle(ch *Change) error {
 	if o.Kind == "detail" && o.parent != nil && (ch.New || ch.Changed(o.parent.Name)) {
 		// What belongs to another record is made and moved by whoever may change that one.
 		if id, ok := ch.Values[o.parent.Name].(int64); ok {
-			if row, err := w.row(o.parent.lookup, id, "change"); err != nil {
+			if row, err := w.Row(o.parent.Target, id, "change"); err != nil {
 				return err
 			} else if row == nil || row["_deleted_at"] != nil {
-				return refuse(403, "You can't change that %s, so you can't add to it.", strings.ToLower(o.parent.lookup.Label))
+				return Refuse(403, "You can't change that %s, so you can't add to it.", strings.ToLower(o.parent.Target.Label))
 			}
 		}
 	}
-	on := w.e.on(w.ctx, w.tx, w.c, w.v, o, ch.Values, ch.Old)
+	on := w.e.OnRow(w.Ctx, w.Tx, w.C, w.V, o, ch.Values, ch.Old)
 	for _, r := range o.rules() {
 		// A rule's answer about a record the viewer may not read would tell them of it.
 		if !r.Active || r.criteria == nil || unread {
@@ -450,7 +456,7 @@ func (w *work) settle(ch *Change) error {
 		if err != nil {
 			return fmt.Errorf("the rule %s: %w", r.Name, err)
 		}
-		if broken == true && w.e.Hides(w.v, o, r) {
+		if broken == true && w.e.Hides(w.V, o, r) {
 			problems = append(problems, FieldError{"", i18n.T("record.rule_unseen", "A rule stops this, about something your role can’t see. Ask an Admin.").String()})
 		} else if broken == true {
 			problems = append(problems, FieldError{r.Field, r.Message})
@@ -471,35 +477,35 @@ func (w *work) settle(ch *Change) error {
 	var own, registry []string
 	var ownArgs, registryArgs []any
 	for _, f := range changed {
-		if f.object.Name == "record" {
-			registry, registryArgs = append(registry, ident(f.Column)), append(registryArgs, ch.Values[f.Name])
+		if f.Object.Name == "record" {
+			registry, registryArgs = append(registry, Ident(f.Column)), append(registryArgs, ch.Values[f.Name])
 		} else {
-			own, ownArgs = append(own, ident(f.Column)), append(ownArgs, ch.Values[f.Name])
+			own, ownArgs = append(own, Ident(f.Column)), append(ownArgs, ch.Values[f.Name])
 		}
 	}
 	for _, col := range slices.Sorted(maps.Keys(ch.Columns)) {
-		own, ownArgs = append(own, ident(col)), append(ownArgs, ch.Columns[col])
+		own, ownArgs = append(own, Ident(col)), append(ownArgs, ch.Columns[col])
 	}
 	var err error
 	switch {
 	case ch.New:
-		err = w.exec(fmt.Sprintf(`INSERT INTO %s (%s) VALUES (?%s)`, ident(o.Table), strings.Join(append([]string{"id"}, own...), ", "), strings.Repeat(", ?", len(own))),
+		err = w.Exec(fmt.Sprintf(`INSERT INTO %s (%s) VALUES (?%s)`, Ident(o.Table), strings.Join(append([]string{"id"}, own...), ", "), strings.Repeat(", ?", len(own))),
 			append([]any{ch.ID}, ownArgs...)...)
 	case len(own) > 0:
-		err = w.exec(fmt.Sprintf(`UPDATE %s SET %s = ? WHERE id = ?`, ident(o.Table), strings.Join(own, " = ?, ")), append(ownArgs, ch.ID)...)
+		err = w.Exec(fmt.Sprintf(`UPDATE %s SET %s = ? WHERE id = ?`, Ident(o.Table), strings.Join(own, " = ?, ")), append(ownArgs, ch.ID)...)
 	}
 	if err != nil {
 		return mended(err, o)
 	}
 	if ch.New {
 		// What the columns' own defaults filled in is part of the record too.
-		if ch.Values, err = w.row(o, ch.ID, ""); err != nil {
+		if ch.Values, err = w.Row(o, ch.ID, ""); err != nil {
 			return err
 		}
 	}
 	name := ""
 	if o.name != nil && o.name.parsed != nil {
-		v, err := o.name.parsed.Eval(w.e.on(w.ctx, w.tx, w.c, w.v, o, ch.Values, nil))
+		v, err := o.name.parsed.Eval(w.e.OnRow(w.Ctx, w.Tx, w.C, w.V, o, ch.Values, nil))
 		if err != nil {
 			return err
 		}
@@ -507,15 +513,15 @@ func (w *work) settle(ch *Change) error {
 	} else if o.name != nil {
 		name, _ = ch.Values[o.name.Name].(string)
 	}
-	registry, registryArgs = append(registry, "name", "updated_at", "updated_by"), append(registryArgs, name, w.now, w.me(), ch.ID)
-	if err := w.exec(`UPDATE record SET `+strings.Join(registry, " = ?, ")+` = ? WHERE id = ?`, registryArgs...); err != nil {
+	registry, registryArgs = append(registry, "name", "updated_at", "updated_by"), append(registryArgs, name, w.Now, w.Me(), ch.ID)
+	if err := w.Exec(`UPDATE record SET `+strings.Join(registry, " = ?, ")+` = ? WHERE id = ?`, registryArgs...); err != nil {
 		return mended(err, o)
 	}
 	if err := w.sameAfter(ch, name); err != nil {
 		return err
 	}
 	for _, f := range changed {
-		filling := w.filling == ch.ID
+		filling := w.Filling == ch.ID
 		if !f.Tracked && !filling || ch.New {
 			continue
 		}
@@ -523,8 +529,8 @@ func (w *work) settle(ch *Change) error {
 		if (f.Type == "long_text" || f.Type == "rich_text") && !filling {
 			before, after = nil, nil
 		}
-		if err := w.exec(`INSERT INTO field_history (record_id, field_id, old_value, new_value, changed_at, changed_by, through) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			ch.ID, f.ID, before, after, w.now, w.me(), w.through()); err != nil {
+		if err := w.Exec(`INSERT INTO field_history (record_id, field_id, old_value, new_value, changed_at, changed_by, through) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			ch.ID, f.ID, before, after, w.Now, w.Me(), w.Through()); err != nil {
 			return err
 		}
 	}
@@ -544,7 +550,7 @@ func (w *work) settle(ch *Change) error {
 	}
 	w.touched = append(w.touched, ch)
 	w.touch(o, ch.Old, ch.Values)
-	w.events = append(w.events, Event{o.Name, ch.ID})
+	w.Events = append(w.Events, Event{o.Name, ch.ID})
 	return nil
 }
 
@@ -557,21 +563,21 @@ func (w *work) index(o *Object, id int64, name string, values map[string]any) er
 	if o.name != nil && o.name.unsearched {
 		name = ""
 	}
-	return w.exec(`INSERT OR REPLACE INTO search (rowid, name, body) VALUES (?, ?, ?)`, id, name, searchText(o, values))
+	return w.Exec(`INSERT OR REPLACE INTO search (rowid, name, body) VALUES (?, ?, ?)`, id, name, searchText(o, values))
 }
 
 // points says a lookup's new value is something there, of the right kind, that the viewer
 // may read.
 func (w *work) points(o *Object, f *Field, id int64) (bool, error) {
 	if f.Type == "stage" {
-		st := w.c.stages[id]
-		return st != nil && st.pipeline.Object == o.Name, nil
+		st := w.C.StageByID[id]
+		return st != nil && st.Pipeline.Object == o.Name, nil
 	}
-	s := w.e.sel(w.c, w.v, f.lookup, false)
+	s := w.e.Select(w.C, w.V, f.Target, false)
 	s.restrict(&Query{})
-	s.where = append(s.where, fmt.Sprintf("r.id = %d", id))
-	query, args := s.sql("1", "")
-	rows, err := table(w.ctx, w.tx, query, args...)
+	s.Where = append(s.Where, fmt.Sprintf("r.id = %d", id))
+	query, args := s.SQL("1", "")
+	rows, err := Table(w.Ctx, w.Tx, query, args...)
 	return len(rows) == 1, err
 }
 
@@ -591,8 +597,8 @@ func (w *work) touch(o *Object, rows ...map[string]any) {
 func (w *work) touchAll(o *Object, ids []int64) error {
 	for _, r := range o.rollups {
 		for chunk := range slices.Chunk(ids, 500) {
-			err := each(w.ctx, w.tx, fmt.Sprintf(`SELECT DISTINCT %s FROM %s WHERE id IN (%s) AND %[1]s IS NOT NULL`,
-				ident(r.Rollup.lookup.Column), ident(r.Rollup.lookup.object.Table), ints(chunk)), nil, func(rows *sql.Rows) error {
+			err := Each(w.Ctx, w.Tx, fmt.Sprintf(`SELECT DISTINCT %s FROM %s WHERE id IN (%s) AND %[1]s IS NOT NULL`,
+				Ident(r.Rollup.lookup.Column), Ident(r.Rollup.lookup.Object.Table), Ints(chunk)), nil, func(rows *sql.Rows) error {
 				var parent int64
 				err := rows.Scan(&parent)
 				w.stale[stale{r, parent}] = true
@@ -614,40 +620,40 @@ func (w *work) touchAll(o *Object, ids []int64) error {
 func (w *work) rollUp() error {
 	for round := 0; len(w.stale) > 0; round++ {
 		if round == 10 {
-			return fmt.Errorf("roll-ups that roll each other up never settle: %s is one", w.e.Catalog().fields[slices.Collect(maps.Keys(w.stale))[0].rollup.ID].Label)
+			return fmt.Errorf("roll-ups that roll each other up never settle: %s is one", w.e.Catalog().FieldByID[slices.Collect(maps.Keys(w.stale))[0].rollup.ID].Label)
 		}
 		batch := w.stale
 		w.stale = map[stale]bool{}
 		for st := range batch {
-			o, err := w.kind(st.parent)
+			o, err := w.Kind(st.parent)
 			if err == sql.ErrNoRows {
 				continue
 			} else if err != nil {
 				return err
 			}
-			value := fmt.Sprintf(`SELECT %s FROM %s WHERE id = ?`, ident(st.rollup.Column), ident(st.rollup.object.Table))
+			value := fmt.Sprintf(`SELECT %s FROM %s WHERE id = ?`, Ident(st.rollup.Column), Ident(st.rollup.Object.Table))
 			var before, after any
 			if len(o.rollups) > 0 {
-				if err := w.tx.QueryRowContext(w.ctx, value, st.parent).Scan(&before); err != nil {
+				if err := w.Tx.QueryRowContext(w.Ctx, value, st.parent).Scan(&before); err != nil {
 					return err
 				}
 			}
-			query, args, err := w.e.rollupSQL(w.c, st.rollup, st.parent)
+			query, args, err := w.e.RollupSQL(w.C, st.rollup, st.parent)
 			if err != nil {
 				return err
 			}
-			if err := w.exec(query, args...); err != nil {
+			if err := w.Exec(query, args...); err != nil {
 				return err
 			}
-			w.events = append(w.events, Event{o.Name, st.parent})
+			w.Events = append(w.Events, Event{o.Name, st.parent})
 			if len(o.rollups) == 0 {
 				continue
 			}
-			if err := w.tx.QueryRowContext(w.ctx, value, st.parent).Scan(&after); err != nil {
+			if err := w.Tx.QueryRowContext(w.Ctx, value, st.parent).Scan(&after); err != nil {
 				return err
 			}
-			if !same(before, after) {
-				row, err := w.row(o, st.parent, "")
+			if !Same(before, after) {
+				row, err := w.Row(o, st.parent, "")
 				if err != nil {
 					return err
 				}
@@ -658,10 +664,10 @@ func (w *work) rollUp() error {
 	return nil
 }
 
-func (e *Engine) rollupSQL(c *Catalog, r *Field, parent int64) (string, []any, error) {
-	s := e.sel(c, nil, c.objects[r.Rollup.Object], true)
-	s.restrict(&Query{free: true})
-	s.where = append(s.where, s.column(s.root, r.Rollup.lookup)+" = "+s.arg(parent))
+func (e *Engine) RollupSQL(c *Catalog, r *Field, parent int64) (string, []any, error) {
+	s := e.Select(c, nil, c.ByName[r.Rollup.Object], true)
+	s.restrict(&Query{Free: true})
+	s.Where = append(s.Where, s.column(s.root, r.Rollup.lookup)+" = "+s.Arg(parent))
 	if r.filter != nil {
 		x, err := r.filter.SQL(func(ref Ref) string {
 			n := s.root
@@ -673,23 +679,23 @@ func (e *Engine) rollupSQL(c *Catalog, r *Field, parent int64) (string, []any, e
 		if err != nil {
 			return "", nil, err
 		}
-		s.where = append(s.where, x)
+		s.Where = append(s.Where, x)
 	}
 	over := "count(*)"
 	if r.Rollup.Fn != "count" {
 		over = r.Rollup.Fn + "(" + s.column(s.root, r.Rollup.field) + ")"
 	}
-	set := ident(r.Column) + " = x.v"
+	set := Ident(r.Column) + " = x.v"
 	switch {
 	case r.manual != nil:
 		// A roll-up that may be typed follows its records while it has any; with none, it keeps
 		// its value, and that is typed from then on.
-		set = fmt.Sprintf("%[1]s = iif(x.n > 0, x.v, %[1]s), %[2]s = x.n = 0", ident(r.Column), ident(r.manual.Column))
+		set = fmt.Sprintf("%[1]s = iif(x.n > 0, x.v, %[1]s), %[2]s = x.n = 0", Ident(r.Column), Ident(r.manual.Column))
 	case r.Rollup.Fn == "sum":
-		set = ident(r.Column) + " = coalesce(x.v, 0)"
+		set = Ident(r.Column) + " = coalesce(x.v, 0)"
 	}
-	query, args := s.sql(over+" AS v, count(*) AS n", "")
-	return fmt.Sprintf(`UPDATE %[1]s SET %[2]s FROM (%[3]s) x WHERE %[1]s.id = :parent`, ident(r.object.Table), set, query), append(args, sql.Named("parent", parent)), nil
+	query, args := s.SQL(over+" AS v, count(*) AS n", "")
+	return fmt.Sprintf(`UPDATE %[1]s SET %[2]s FROM (%[3]s) x WHERE %[1]s.id = :parent`, Ident(r.Object.Table), set, query), append(args, sql.Named("parent", parent)), nil
 }
 
 // mended turns SQLite's refusal of a row into a sentence: the constraints hold whatever
@@ -700,37 +706,37 @@ func mended(err error, o *Object) error {
 	what, _, _ = strings.Cut(what, " (")
 	switch {
 	case strings.Contains(text, "UNIQUE constraint failed"):
-		return refuse(400, "That %s is already there: another has the same %s.", strings.ToLower(o.Label), strings.ReplaceAll(strings.ReplaceAll(what, o.Table+".", ""), "_", " "))
+		return Refuse(400, "That %s is already there: another has the same %s.", strings.ToLower(o.Label), strings.ReplaceAll(strings.ReplaceAll(what, o.Table+".", ""), "_", " "))
 	case strings.Contains(text, "CHECK constraint failed"):
-		return refuse(400, "A value is not one the %s can hold (%s).", strings.ToLower(o.Label), strings.ReplaceAll(what, "_", " "))
+		return Refuse(400, "A value is not one the %s can hold (%s).", strings.ToLower(o.Label), strings.ReplaceAll(what, "_", " "))
 	case strings.Contains(text, "FOREIGN KEY constraint failed"):
-		return refuse(400, "The %s points at something that isn't there.", strings.ToLower(o.Label))
+		return Refuse(400, "The %s points at something that isn't there.", strings.ToLower(o.Label))
 	case strings.Contains(text, "NOT NULL constraint failed"):
-		return refuse(400, "The %s needs its %s.", strings.ToLower(o.Label), strings.ReplaceAll(strings.ReplaceAll(what, o.Table+".", ""), "_", " "))
+		return Refuse(400, "The %s needs its %s.", strings.ToLower(o.Label), strings.ReplaceAll(strings.ReplaceAll(what, o.Table+".", ""), "_", " "))
 	}
 	return err
 }
 
 // pointing is a lookup field that can point at records of an object, with the objects
 // whose records have it.
-type pointing struct {
-	f       *Field
+type PointingField struct {
+	Field   *Field
 	objects []int64
 }
 
-func (c *Catalog) pointing(o *Object) []pointing {
-	var out []pointing
+func (c *Catalog) Pointing(o *Object) []PointingField {
+	var out []PointingField
 	at := map[*Field]int{}
 	for _, x := range c.Objects {
-		if !x.stored() {
+		if !x.Stored() {
 			continue
 		}
 		for _, f := range x.Fields {
-			if f.Type != "lookup" || f.object.Name == "record" || !slices.Contains(c.family(f.lookup), o) {
+			if f.Type != "lookup" || f.Object.Name == "record" || !slices.Contains(c.family(f.Target), o) {
 				continue
 			}
 			if _, ok := at[f]; !ok {
-				at[f], out = len(out), append(out, pointing{f: f})
+				at[f], out = len(out), append(out, PointingField{Field: f})
 			}
 			out[at[f]].objects = append(out[at[f]].objects, x.ID)
 		}
@@ -741,47 +747,47 @@ func (c *Catalog) pointing(o *Object) []pointing {
 // Delete moves a record to the Recycle Bin, with every record whose lookup to it says
 // cascade. A record that belongs to another (a line, a member) is deleted for good.
 func (e *Engine) Delete(ctx context.Context, v *Viewer, object string, id int64) error {
-	return e.write(ctx, v, func(w *work) error { return w.delete(object, id) })
+	return e.write(ctx, v, func(w *work) error { return w.Delete(object, id) })
 }
 
-func (w *work) delete(object string, id int64) error {
-	o, old, err := w.mine(object, id)
+func (w *work) Delete(object string, id int64) error {
+	o, old, err := w.Mine(object, id)
 	if err != nil {
 		return err
 	}
 	w.touch(o, old)
 	if o.Kind == "detail" {
 		if parent, ok := old[o.parent.Name].(int64); ok {
-			if kind, _ := w.kind(parent); kind != nil {
-				w.events = append(w.events, Event{kind.Name, parent})
+			if kind, _ := w.Kind(parent); kind != nil {
+				w.Events = append(w.Events, Event{kind.Name, parent})
 			}
 		}
-		w.events = append(w.events, Event{Object: o.Name})
-		return w.exec(`DELETE FROM record WHERE id = ?`, id)
+		w.Events = append(w.Events, Event{Object: o.Name})
+		return w.Exec(`DELETE FROM record WHERE id = ?`, id)
 	}
-	if !w.e.Access.May(w.v, o, "delete") {
-		return refuse(403, "You can't delete %s.", strings.ToLower(o.Plural))
+	if !w.e.Access.May(w.V, o, "delete") {
+		return Refuse(403, "You can't delete %s.", strings.ToLower(o.Plural))
 	}
 	for _, step := range w.e.hook(o.Name).deleting {
 		if err := step(w, id); err != nil {
 			return err
 		}
 	}
-	for _, p := range w.c.pointing(o) {
-		if p.f.OnDelete != "restrict" {
+	for _, p := range w.C.Pointing(o) {
+		if p.Field.OnDelete != "restrict" {
 			continue
 		}
 		// Said without how many, or of what: some may be records the viewer may not read.
 		var n int
-		if err := w.tx.QueryRowContext(w.ctx, fmt.Sprintf(`SELECT count(*) FROM (SELECT 1 FROM %s t JOIN record r ON r.id = t.id WHERE t.%s = ? AND r.deleted_at IS NULL LIMIT 1)`,
-			ident(p.f.object.Table), ident(p.f.Column)), id).Scan(&n); err != nil {
+		if err := w.Tx.QueryRowContext(w.Ctx, fmt.Sprintf(`SELECT count(*) FROM (SELECT 1 FROM %s t JOIN record r ON r.id = t.id WHERE t.%s = ? AND r.deleted_at IS NULL LIMIT 1)`,
+			Ident(p.Field.Object.Table), Ident(p.Field.Column)), id).Scan(&n); err != nil {
 			return err
 		}
 		if n > 0 {
-			return refuse(400, "%s can't be deleted while other records point at it. Move or delete them first.", cmp.Or(w.e.called(w.v, o, str(old["_name"])), "This "+strings.ToLower(o.Label)))
+			return Refuse(400, "%s can't be deleted while other records point at it. Move or delete them first.", cmp.Or(w.e.Called(w.V, o, Str(old["_name"])), "This "+strings.ToLower(o.Label)))
 		}
 	}
-	if err := w.exec(`UPDATE record SET deleted_at = ?, deleted_by = ? WHERE id = ?`, w.now, w.me(), id); err != nil {
+	if err := w.Exec(`UPDATE record SET deleted_at = ?, deleted_by = ? WHERE id = ?`, w.Now, w.Me(), id); err != nil {
 		return err
 	}
 	// What goes with it: a level at a time, each record marked with the one that took it.
@@ -789,19 +795,19 @@ func (w *work) delete(object string, id int64) error {
 	for len(level) > 0 {
 		next := map[*Object][]int64{}
 		for parent, ids := range level {
-			for _, p := range w.c.pointing(parent) {
-				if p.f.OnDelete != "cascade" {
+			for _, p := range w.C.Pointing(parent) {
+				if p.Field.OnDelete != "cascade" {
 					continue
 				}
 				for chunk := range slices.Chunk(ids, 500) {
-					err := each(w.ctx, w.tx, fmt.Sprintf(`UPDATE record SET deleted_at = ?, deleted_by = ?, deleted_with_id = ?
+					err := Each(w.Ctx, w.Tx, fmt.Sprintf(`UPDATE record SET deleted_at = ?, deleted_by = ?, deleted_with_id = ?
 						WHERE deleted_at IS NULL AND object_id IN (%s) AND id IN (SELECT id FROM %s WHERE %s IN (%s)) RETURNING id, object_id`,
-						ints(p.objects), ident(p.f.object.Table), ident(p.f.Column), ints(chunk)), []any{w.now, w.me(), id}, func(rows *sql.Rows) error {
+						Ints(p.objects), Ident(p.Field.Object.Table), Ident(p.Field.Column), Ints(chunk)), []any{w.Now, w.Me(), id}, func(rows *sql.Rows) error {
 						var child, kind int64
 						if err := rows.Scan(&child, &kind); err != nil {
 							return err
 						}
-						next[w.c.byID[kind]] = append(next[w.c.byID[kind]], child)
+						next[w.C.ByID[kind]] = append(next[w.C.ByID[kind]], child)
 						return nil
 					})
 					if err != nil {
@@ -814,60 +820,60 @@ func (w *work) delete(object string, id int64) error {
 			if err := w.touchAll(kind, ids); err != nil {
 				return err
 			}
-			w.events = append(w.events, Event{Object: kind.Name})
+			w.Events = append(w.Events, Event{Object: kind.Name})
 		}
 		level = next
 	}
-	w.events = append(w.events, Event{o.Name, id})
+	w.Events = append(w.Events, Event{o.Name, id})
 	if err := w.started(&Change{Object: o, ID: id, Old: old, Values: old, Event: "deleted"}); err != nil {
 		return err
 	}
-	return w.exec(`INSERT INTO field_history (record_id, event, changed_at, changed_by, through) VALUES (?, 'deleted', ?, ?, ?)`, id, w.now, w.me(), w.through())
+	return w.Exec(`INSERT INTO field_history (record_id, event, changed_at, changed_by, through) VALUES (?, 'deleted', ?, ?, ?)`, id, w.Now, w.Me(), w.Through())
 }
 
 // kind is the object a record is.
-func (w *work) kind(id int64) (*Object, error) {
+func (w *work) Kind(id int64) (*Object, error) {
 	var object int64
-	err := w.tx.QueryRowContext(w.ctx, `SELECT object_id FROM record WHERE id = ?`, id).Scan(&object)
-	return w.c.byID[object], err
+	err := w.Tx.QueryRowContext(w.Ctx, `SELECT object_id FROM record WHERE id = ?`, id).Scan(&object)
+	return w.C.ByID[object], err
 }
 
 // Restore brings a record back from the Recycle Bin, with what went with it.
 func (e *Engine) Restore(ctx context.Context, v *Viewer, id int64) error {
 	return e.write(ctx, v, func(w *work) error {
 		var binned bool
-		o, err := w.kind(id)
+		o, err := w.Kind(id)
 		if err == nil {
-			err = w.tx.QueryRowContext(w.ctx, `SELECT deleted_at IS NOT NULL AND deleted_with_id IS NULL FROM record WHERE id = ?`, id).Scan(&binned)
+			err = w.Tx.QueryRowContext(w.Ctx, `SELECT deleted_at IS NOT NULL AND deleted_with_id IS NULL FROM record WHERE id = ?`, id).Scan(&binned)
 		}
 		if err == sql.ErrNoRows || err == nil && !binned {
-			return refuse(404, "That isn't in the Recycle Bin.")
+			return Refuse(404, "That isn't in the Recycle Bin.")
 		} else if err != nil {
 			return err
 		}
-		row, err := w.row(o, id, "change")
+		row, err := w.Row(o, id, "change")
 		if err != nil {
 			return err
 		}
 		if row == nil {
 			// What the viewer may not read is, to them, not in the bin at all.
-			if seen, err := w.row(o, id, "read"); err != nil || seen == nil {
-				return cmpErr(err, refuse(404, "That isn't in the Recycle Bin."))
+			if seen, err := w.Row(o, id, "read"); err != nil || seen == nil {
+				return CmpErr(err, Refuse(404, "That isn't in the Recycle Bin."))
 			}
-			return refuse(403, "You can't restore this %s.", strings.ToLower(o.Label))
+			return Refuse(403, "You can't restore this %s.", strings.ToLower(o.Label))
 		}
-		if !w.e.Access.May(w.v, o, "delete") {
-			return refuse(403, "You can't restore %s.", strings.ToLower(o.Plural))
+		if !w.e.Access.May(w.V, o, "delete") {
+			return Refuse(403, "You can't restore %s.", strings.ToLower(o.Plural))
 		}
 		back := map[*Object][]int64{}
-		err = each(w.ctx, w.tx, `UPDATE record SET deleted_at = NULL, deleted_by = NULL, deleted_with_id = NULL WHERE id = ?1 OR deleted_with_id = ?1 RETURNING id, object_id`,
+		err = Each(w.Ctx, w.Tx, `UPDATE record SET deleted_at = NULL, deleted_by = NULL, deleted_with_id = NULL WHERE id = ?1 OR deleted_with_id = ?1 RETURNING id, object_id`,
 			[]any{id}, func(rows *sql.Rows) error {
 				var one, kind int64
 				if err := rows.Scan(&one, &kind); err != nil {
 					return err
 				}
-				back[w.c.byID[kind]] = append(back[w.c.byID[kind]], one)
-				w.events = append(w.events, Event{w.c.byID[kind].Name, one})
+				back[w.C.ByID[kind]] = append(back[w.C.ByID[kind]], one)
+				w.Events = append(w.Events, Event{w.C.ByID[kind].Name, one})
 				return nil
 			})
 		if err != nil {
@@ -881,7 +887,7 @@ func (e *Engine) Restore(ctx context.Context, v *Viewer, id int64) error {
 		if err := w.started(&Change{Object: o, ID: id, Old: row, Values: row, Event: "restored"}); err != nil {
 			return err
 		}
-		return w.exec(`INSERT INTO field_history (record_id, event, changed_at, changed_by, through) VALUES (?, 'restored', ?, ?, ?)`, id, w.now, w.me(), w.through())
+		return w.Exec(`INSERT INTO field_history (record_id, event, changed_at, changed_by, through) VALUES (?, 'restored', ?, ?, ?)`, id, w.Now, w.Me(), w.Through())
 	})
 }
 
@@ -893,22 +899,22 @@ func (w *work) repoint(o *Object, keep, lose int64, refs bool) error {
 	if refs {
 		moves = append(moves, pointer{"external_ref", "record_id", "record"})
 	}
-	for _, p := range w.c.pointers {
+	for _, p := range w.C.pointers {
 		if p.table != "field_history" && p.table != "external_ref" && (p.parent == "record" || p.parent == o.Table) {
 			moves = append(moves, p)
 		}
 	}
-	for _, p := range w.c.pointing(o) {
-		if p.f.Custom {
-			moves = append(moves, pointer{p.f.object.Table, p.f.Column, ""})
+	for _, p := range w.C.Pointing(o) {
+		if p.Field.Custom {
+			moves = append(moves, pointer{p.Field.Object.Table, p.Field.Column, ""})
 		}
 	}
 	for _, p := range moves {
-		if err := w.exec(fmt.Sprintf(`UPDATE OR IGNORE %s SET %[2]s = ? WHERE %[2]s = ?`, ident(p.table), ident(p.column)), keep, lose); err != nil {
+		if err := w.Exec(fmt.Sprintf(`UPDATE OR IGNORE %s SET %[2]s = ? WHERE %[2]s = ?`, Ident(p.table), Ident(p.column)), keep, lose); err != nil {
 			return err
 		}
 		if p.table == o.Table {
-			if err := w.exec(fmt.Sprintf(`UPDATE %s SET %[2]s = NULL WHERE id = ? AND %[2]s = ?`, ident(p.table), ident(p.column)), keep, keep); err != nil {
+			if err := w.Exec(fmt.Sprintf(`UPDATE %s SET %[2]s = NULL WHERE id = ? AND %[2]s = ?`, Ident(p.table), Ident(p.column)), keep, keep); err != nil {
 				return err
 			}
 		}
@@ -919,23 +925,23 @@ func (w *work) repoint(o *Object, keep, lose int64, refs bool) error {
 // Bulk changes or deletes a selection of an object's records, all of them or none.
 func (e *Engine) Bulk(ctx context.Context, v *Viewer, object string, ids []int64, values map[string]any, remove bool) error {
 	if len(ids) == 0 || len(ids) > 200 {
-		return refuse(400, "Pick from 1 to 200 records at a time.")
+		return Refuse(400, "Pick from 1 to 200 records at a time.")
 	}
 	return e.write(ctx, v, func(w *work) error {
 		for _, id := range ids {
 			var err error
 			if remove {
-				err = w.delete(object, id)
+				err = w.Delete(object, id)
 			} else {
-				err = w.update(object, id, values, nil)
+				err = w.Update(object, id, values, nil)
 			}
 			if refused, ok := err.(*Error); ok && len(ids) > 1 {
 				// A record the viewer may not read is named by the id they sent, never by its name.
 				name := fmt.Sprint(id)
-				if o := w.c.objects[object]; refused.Status != 404 && o != nil {
+				if o := w.C.ByName[object]; refused.Status != 404 && o != nil {
 					var called string
-					w.tx.QueryRowContext(w.ctx, `SELECT name FROM record WHERE id = ?`, id).Scan(&called)
-					name = cmp.Or(w.e.called(w.v, o, called), name)
+					w.Tx.QueryRowContext(w.Ctx, `SELECT name FROM record WHERE id = ?`, id).Scan(&called)
+					name = cmp.Or(w.e.Called(w.V, o, called), name)
 				}
 				return &Error{Status: refused.Status, Text: fmt.Sprintf("Nothing was changed. %s: %s", name, strings.ReplaceAll(refused.Error(), "\n", " "))}
 			} else if err != nil {
@@ -949,15 +955,15 @@ func (e *Engine) Bulk(ctx context.Context, v *Viewer, object string, ids []int64
 // Viewed notes that the viewer opened a record: what "Recently viewed" lists. A request of
 // its own, since a read never writes. Each person's newest 200 are kept.
 func (e *Engine) Viewed(ctx context.Context, v *Viewer, object string, id int64) error {
-	if _, err := e.get(ctx, v, object, id, []string{"id"}); err != nil || v == nil || v.ID == 0 {
+	if _, err := e.Get(ctx, v, object, id, []string{"id"}); err != nil || v == nil || v.ID == 0 {
 		return err
 	}
 	return e.write(ctx, v, func(w *work) error {
-		if err := w.exec(`INSERT INTO recent_view (record_id, user_id, viewed_at) VALUES (?, ?, ?)
-			ON CONFLICT (record_id, user_id) DO UPDATE SET viewed_at = excluded.viewed_at`, id, v.ID, w.now); err != nil {
+		if err := w.Exec(`INSERT INTO recent_view (record_id, user_id, viewed_at) VALUES (?, ?, ?)
+			ON CONFLICT (record_id, user_id) DO UPDATE SET viewed_at = excluded.viewed_at`, id, v.ID, w.Now); err != nil {
 			return err
 		}
-		return w.exec(`DELETE FROM recent_view WHERE user_id = ?1 AND viewed_at < (SELECT viewed_at FROM recent_view WHERE user_id = ?1 ORDER BY viewed_at DESC LIMIT 1 OFFSET 200)`, v.ID)
+		return w.Exec(`DELETE FROM recent_view WHERE user_id = ?1 AND viewed_at < (SELECT viewed_at FROM recent_view WHERE user_id = ?1 ORDER BY viewed_at DESC LIMIT 1 OFFSET 200)`, v.ID)
 	})
 }
 
@@ -977,25 +983,25 @@ type Past struct {
 // History is what happened to a record and to its tracked fields, newest first, without
 // the fields hidden from the viewer.
 func (e *Engine) History(ctx context.Context, v *Viewer, object string, id int64) ([]Past, error) {
-	if _, err := e.get(ctx, v, object, id, []string{"id"}); err != nil {
+	if _, err := e.Get(ctx, v, object, id, []string{"id"}); err != nil {
 		return nil, err
 	}
 	c := e.Catalog()
 	past := []Past{}
-	err := each(ctx, e.db, `SELECT h.event, h.field_id, h.old_value, h.new_value, h.changed_at, h.changed_by, u.name, h.through
+	err := Each(ctx, e.db, `SELECT h.event, h.field_id, h.old_value, h.new_value, h.changed_at, h.changed_by, u.name, h.through
 		FROM field_history h LEFT JOIN _user u ON u.id = h.changed_by WHERE h.record_id = ? ORDER BY h.changed_at DESC, h.id DESC LIMIT 200`, []any{id}, func(rows *sql.Rows) error {
 		var p Past
 		var field sql.NullInt64
 		if err := rows.Scan(&p.Event, &field, &p.Old, &p.New, &p.At, &p.By, &p.ByName, &p.Via); err != nil {
 			return err
 		}
-		if f := c.fields[field.Int64]; f != nil {
+		if f := c.FieldByID[field.Int64]; f != nil {
 			if e.Access.Field(v, f) == "hidden" {
 				return nil
 			}
 			p.Field, p.Label = f.Name, f.Label
 		}
-		if (p.Event == "merged" || p.Event == "split") && e.called(v, c.objects[object], "x") == "" {
+		if (p.Event == "merged" || p.Event == "split") && e.Called(v, c.ByName[object], "x") == "" {
 			// "<id> <name>" of the record merged in, or of the case split from or into: its id alone, where names are hidden.
 			for _, at := range []*any{&p.Old, &p.New} {
 				if said, ok := (*at).(string); ok {

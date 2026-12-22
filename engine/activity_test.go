@@ -31,7 +31,7 @@ var vic = &Viewer{ID: 5, Name: "Vic Lund", Roles: []string{"viewer"}}
 
 // at is a fixed clock.
 func at(e *Engine, when string) {
-	now, _ := time.Parse(stamp, when)
+	now, _ := time.Parse(Stamp, when)
 	e.Now = func() time.Time { return now }
 }
 
@@ -44,10 +44,10 @@ func sweepActivity(t *testing.T, e *Engine, v *Viewer, seen map[int64]bool) []an
 	c := e.Catalog()
 	for _, id := range keysOf(seen) {
 		var kind int64
-		if err := e.db.QueryRow(`SELECT object_id FROM record WHERE id = ? AND deleted_at IS NULL`, id).Scan(&kind); err != nil {
+		if err := e.DB().QueryRow(`SELECT object_id FROM record WHERE id = ? AND deleted_at IS NULL`, id).Scan(&kind); err != nil {
 			continue
 		}
-		object := c.byID[kind].Name
+		object := c.ByID[kind].Name
 		for after := ""; ; {
 			line := must(e.Timeline(ctx, v, object, id, nil, after, 2))(t)
 			all = append(all, line)
@@ -90,7 +90,7 @@ func sweepActivity(t *testing.T, e *Engine, v *Viewer, seen map[int64]bool) []an
 	notices, unread, err := e.Bell(ctx, v, 0, 100)
 	ok(t, err)
 	all = append(all, notices, unread)
-	rows, err := e.db.Query(`SELECT id FROM file`)
+	rows, err := e.DB().Query(`SELECT id FROM file`)
 	ok(t, err)
 	var files []int64
 	for rows.Next() {
@@ -139,7 +139,7 @@ func kinds(line []map[string]any) string {
 func TestATimelineShowsEachKindInOrder(t *testing.T) {
 	e := talking(t)
 	acme, dana, deal := scene(t, e)
-	ok(t, second(e.db.Exec(`INSERT INTO follower (record_id, user_id) VALUES (?, 1)`, deal)))
+	ok(t, second(e.DB().Exec(`INSERT INTO follower (record_id, user_id) VALUES (?, 1)`, deal)))
 	note := must(e.LogActivity(ctx, ben, Activity{Kind: "note", Records: []int64{deal}, Body: "Wants it before the January closure.", Mentions: []int64{1},
 		OccurredAt: "2026-12-01T09:00:00Z"}))(t)
 	call := must(e.LogActivity(ctx, ben, Activity{Kind: "call", Records: []int64{deal}, Who: []int64{dana}, Outcome: "Reached", Duration: ptr(int64(240)), Body: "Delivery in two weeks",
@@ -264,7 +264,7 @@ func TestTasks(t *testing.T) {
 	e := talking(t)
 	acme, dana, deal := scene(t, e)
 	at(e, "2026-12-05T12:00:00Z")
-	ok(t, second(e.db.Exec(`INSERT INTO user_setting (user_id, time_zone) VALUES (2, 'Pacific/Kiritimati')`))) // already the 6th there
+	ok(t, second(e.DB().Exec(`INSERT INTO user_setting (user_id, time_zone) VALUES (2, 'Pacific/Kiritimati')`))) // already the 6th there
 	task := func(values map[string]any) int64 {
 		values["owner_id"] = int64(2)
 		return must(e.Create(ctx, ana, "task", values))(t)
@@ -354,7 +354,7 @@ func TestTheNextStepFollowsItsTasks(t *testing.T) {
 
 func TestTodayIsWhatIsOpenAndWhatWasTickedToday(t *testing.T) {
 	e := talking(t)
-	ok(t, second(e.db.Exec(`INSERT INTO user_setting (user_id, time_zone) VALUES (2, 'UTC')`)))
+	ok(t, second(e.DB().Exec(`INSERT INTO user_setting (user_id, time_zone) VALUES (2, 'UTC')`)))
 	at(e, "2026-12-04T12:00:00Z")
 	early := must(e.Create(ctx, ben, "task", map[string]any{"subject": "Ticked early", "due_date": "2026-12-05"}))(t)
 	ok(t, e.CompleteTask(ctx, ben, early))
@@ -388,7 +388,7 @@ func TestTheBellSaysATasksDayAndACasesSubject(t *testing.T) {
 	task := must(e.Create(ctx, ben, "task", map[string]any{"subject": "Call Dana", "due_date": "2026-12-04", "what_id": acme}))(t)
 	oven := must(e.Create(ctx, ben, "case", map[string]any{"subject": "Oven not heating"}))(t)
 	for _, line := range [][2]any{{"task_due", task}, {"sla_breach", oven}} {
-		ok(t, second(e.db.Exec(`INSERT INTO notification (user_id, kind, record_id, created_at) VALUES (?, ?, ?, '2026-12-05T00:05:00Z')`, ben.ID, line[0], line[1])))
+		ok(t, second(e.DB().Exec(`INSERT INTO notification (user_id, kind, record_id, created_at) VALUES (?, ?, ?, '2026-12-05T00:05:00Z')`, ben.ID, line[0], line[1])))
 	}
 	lines := func() map[string]Notice {
 		out := map[string]Notice{}
@@ -480,7 +480,7 @@ func TestTheBellIsNewestFirst(t *testing.T) {
 	_, _, deal := scene(t, e)
 	var ids []int64
 	for _, at := range []string{"2026-12-06T10:00:00Z", "2026-12-06T12:00:00Z", "2026-12-06T09:00:00Z", "2026-12-06T11:00:00Z", "2026-12-06T12:00:00Z"} {
-		res := must(e.db.Exec(`INSERT INTO notification (user_id, kind, record_id, actor_id, created_at) VALUES (?, 'mentioned', ?, ?, ?)`, ana.ID, deal, ben.ID, at))(t)
+		res := must(e.DB().Exec(`INSERT INTO notification (user_id, kind, record_id, actor_id, created_at) VALUES (?, 'mentioned', ?, ?, ?)`, ana.ID, deal, ben.ID, at))(t)
 		ids = append(ids, must(res.LastInsertId())(t))
 	}
 	var got, want []int64
@@ -509,7 +509,7 @@ func TestTheBellIsNewestFirst(t *testing.T) {
 func TestTheBell(t *testing.T) {
 	e := talking(t)
 	_, _, deal := scene(t, e)
-	ok(t, second(e.db.Exec(`INSERT INTO follower (record_id, user_id) VALUES (?, 1), (?, 3)`, deal, deal)))
+	ok(t, second(e.DB().Exec(`INSERT INTO follower (record_id, user_id) VALUES (?, 1), (?, 3)`, deal, deal)))
 	ok(t, e.Update(ctx, ben, "opportunity", deal, map[string]any{"stage_id": "Qualification"}, nil))
 	ok(t, e.Update(ctx, ben, "opportunity", deal, map[string]any{"stage_id": "Qualification", "amount": 1}, nil))
 	ok(t, e.Update(ctx, ben, "opportunity", deal, map[string]any{"stage_id": "Needs Analysis"}, nil))
@@ -533,8 +533,8 @@ func TestTheBell(t *testing.T) {
 		t.Errorf("the deal's followers: %v", got)
 	}
 	refused(t, second(e.Followers(ctx, cy, "opportunity", deal)), 404, "isn't yours to see")
-	ok(t, second(e.db.Exec(`UPDATE notification SET created_at = '2026-01-01T00:00:00Z' WHERE id = ?`, notices[1].ID)))
-	ok(t, e.trimBell(ctx, &Job{Progress: map[string]int64{}}))
+	ok(t, second(e.DB().Exec(`UPDATE notification SET created_at = '2026-01-01T00:00:00Z' WHERE id = ?`, notices[1].ID)))
+	ok(t, e.TrimBell(ctx, &Job{Progress: map[string]int64{}}))
 	if left := e.count(t, `SELECT count(*) FROM notification`); left != 3 {
 		t.Errorf("%d notifications after the trim", left)
 	}
@@ -580,14 +580,13 @@ func TestFiles(t *testing.T) {
 	if e.count(t, `SELECT count(DISTINCT sha256) FROM file WHERE id IN (?, ?)`, big.ID, twice.ID) != 1 {
 		t.Error("the same bytes were kept twice")
 	}
-	stored := stored(big.sha)
 	ok(t, e.RemoveFile(ctx, ben, big.ID))
-	if _, err := e.Data.Stat(stored); err != nil {
+	if _, err := big.Open(e.Data); err != nil {
 		t.Error("bytes another file has were removed")
 	}
 	refused(t, e.RemoveFile(ctx, vic, twice.ID), 403, "change this account")
 	ok(t, e.RemoveFile(ctx, ana, twice.ID))
-	if _, err := e.Data.Stat(stored); err == nil {
+	if _, err := big.Open(e.Data); err == nil {
 		t.Error("bytes no file has were kept")
 	}
 	secret := must(e.AddFile(ctx, ben, "opportunity", deal, "terms.pdf", strings.NewReader("%PDF-1.7 secret terms")))(t)
@@ -672,7 +671,7 @@ func TestErasingAPerson(t *testing.T) {
 	acme, dana, deal := scene(t, e)
 	lead := must(e.Create(ctx, ben, "lead", map[string]any{"first_name": "Dana", "last_name": "Reyes", "company": "Acme", "email": "dana@acme.example"}))(t)
 	kase := must(e.Create(ctx, ana, "case", map[string]any{"subject": "Export fails", "contact_id": dana, "account_id": acme}))(t)
-	ok(t, second(e.db.Exec(`UPDATE person SET contact_id = ?1 WHERE id = ?2;
+	ok(t, second(e.DB().Exec(`UPDATE person SET contact_id = ?1 WHERE id = ?2;
 		INSERT INTO company_domain (domain) VALUES ('northwind.example');
 		INSERT INTO endpoint (id, kind, address, name, person_id) VALUES (101, 'email', 'dana@acme.example', 'Dana Reyes', ?1);
 		INSERT INTO endpoint (id, kind, address, name, user_id) VALUES (102, 'email', 'ben@northwind.example', 'Ben Hale', 2);
@@ -692,7 +691,7 @@ func TestErasingAPerson(t *testing.T) {
 	note := must(e.LogActivity(ctx, cy, Activity{Kind: "note", Records: []int64{acme}, Body: "Their firewall blocks our mail"}))(t)
 	onHer := must(e.AddFile(ctx, ben, "contact", dana, "passport.jpg", strings.NewReader("\xff\xd8\xff\xe0 her passport")))(t)
 	onMail := must(e.AddFile(ctx, ben, "account", acme, "signed.pdf", strings.NewReader("%PDF-1.7 signed by her")))(t)
-	ok(t, second(e.db.Exec(`UPDATE file SET item_id = 9001 WHERE id = ?; INSERT INTO follower (record_id, user_id) VALUES (?, 1)`, onMail.ID, dana)))
+	ok(t, second(e.DB().Exec(`UPDATE file SET item_id = 9001 WHERE id = ?; INSERT INTO follower (record_id, user_id) VALUES (?, 1)`, onMail.ID, dana)))
 	ok(t, e.Tag(ctx, ben, "contact", dana, "Champion"))
 	ok(t, e.Update(ctx, ben, "contact", dana, map[string]any{"owner_id": int64(1)}, nil))
 	ok(t, e.Viewed(ctx, ana, "contact", dana))
@@ -730,12 +729,12 @@ func TestErasingAPerson(t *testing.T) {
 		}
 	}
 	for _, f := range []*FileInfo{onHer, onMail} {
-		if _, err := e.Data.Stat(stored(f.sha)); err == nil {
+		if _, err := f.Open(e.Data); err == nil {
 			t.Errorf("the bytes of %s are still on disk", f.Name)
 		}
 	}
 	// Every text of every table, searched for her.
-	rows, err := e.db.Query(`SELECT m.name, c.name FROM sqlite_schema m JOIN pragma_table_info(m.name) c WHERE m.type = 'table' AND m.sql NOT LIKE 'CREATE VIRTUAL%'
+	rows, err := e.DB().Query(`SELECT m.name, c.name FROM sqlite_schema m JOIN pragma_table_info(m.name) c WHERE m.type = 'table' AND m.sql NOT LIKE 'CREATE VIRTUAL%'
 		AND m.name NOT LIKE 'sqlite%' AND m.name NOT LIKE 'search%' AND m.name NOT LIKE 'item_search%'`)
 	ok(t, err)
 	var columns [][2]string
@@ -747,7 +746,7 @@ func TestErasingAPerson(t *testing.T) {
 	rows.Close()
 	for _, c := range columns {
 		for _, her := range []string{"dana", "reyes", "5550100", "555 0100", "passport"} {
-			if n := e.count(t, fmt.Sprintf(`SELECT count(*) FROM %s WHERE CAST(%s AS TEXT) LIKE '%%%s%%'`, ident(c[0]), ident(c[1]), her)); n > 0 {
+			if n := e.count(t, fmt.Sprintf(`SELECT count(*) FROM %s WHERE CAST(%s AS TEXT) LIKE '%%%s%%'`, Ident(c[0]), Ident(c[1]), her)); n > 0 {
 				t.Errorf("%s.%s still says %s", c[0], c[1], her)
 			}
 		}
@@ -762,12 +761,12 @@ func TestTalkIsNeverOverheard(t *testing.T) {
 	e := talking(t)
 	cast(t, e)
 	acme, dana, deal := scene(t, e)
-	ok(t, second(e.db.Exec(`INSERT INTO follower (record_id, user_id) VALUES (?, 1)`, deal)))
+	ok(t, second(e.DB().Exec(`INSERT INTO follower (record_id, user_id) VALUES (?, 1)`, deal)))
 	note := must(e.LogActivity(ctx, ben, Activity{Kind: "note", Records: []int64{deal}, Subject: "privmark subject", Body: "privmark note", Mentions: []int64{1}}))(t)
 	call := must(e.LogActivity(ctx, ben, Activity{Kind: "call", Records: []int64{deal}, Who: []int64{dana}, Body: "privmark call", Task: map[string]any{"subject": "Follow up"}}))(t)
 	file := must(e.AddFile(ctx, ben, "opportunity", deal, "privmark.txt", strings.NewReader("privmark bytes")))(t)
 	ok(t, e.Tag(ctx, ben, "opportunity", deal, "privmark"))
-	ok(t, second(e.db.Exec(`INSERT INTO notification (user_id, kind, record_id, actor_id, once) VALUES (3, 'mentioned', ?1, 2, 'item:1'), (5, 'followed', ?1, 2, 'item:1')`, deal)))
+	ok(t, second(e.DB().Exec(`INSERT INTO notification (user_id, kind, record_id, actor_id, once) VALUES (3, 'mentioned', ?1, 2, 'item:1'), (5, 'followed', ?1, 2, 'item:1')`, deal)))
 	open := must(e.LogActivity(ctx, ben, Activity{Kind: "note", Records: []int64{acme}, Body: "Everyone may read this"}))(t)
 	for _, v := range []*Viewer{ana, ben} {
 		if !e.Sees(ctx, v, Event{"activity", note.Item}) || len(must(e.Timeline(ctx, v, "account", acme, nil, "", 0))(t).Past) != 3 {
@@ -832,7 +831,7 @@ func TestActivitiesGoWhereTheirRecordGoes(t *testing.T) {
 	lead := must(e.Create(ctx, ben, "lead", map[string]any{"first_name": "Dana", "last_name": "Reyes", "company": "Acme"}))(t)
 	note := must(e.LogActivity(ctx, ben, Activity{Kind: "note", Records: []int64{lead}, Body: "Met at the show"}))(t)
 	task := must(e.Create(ctx, ben, "task", map[string]any{"subject": "Follow up", "who_id": lead}))(t)
-	ok(t, second(e.db.Exec(`INSERT INTO record_link (record_id, related_id) VALUES (?1, ?2); INSERT INTO follower (record_id, user_id) VALUES (?2, 1)`, deal, lead)))
+	ok(t, second(e.DB().Exec(`INSERT INTO record_link (record_id, related_id) VALUES (?1, ?2); INSERT INTO follower (record_id, user_id) VALUES (?2, 1)`, deal, lead)))
 	file := must(e.AddFile(ctx, ben, "lead", lead, "card.txt", strings.NewReader("her card")))(t)
 	ok(t, e.Tag(ctx, ben, "lead", lead, "Show"))
 	ok(t, e.Repoint(ctx, ben, "lead", lead, "contact", dana))
@@ -933,7 +932,7 @@ func TestWaitingForReplyListsWhereACustomerWroteLast(t *testing.T) {
 	at(e, "2026-12-07T12:00:00Z")
 	acme, dana, deal := scene(t, e)
 	lee := must(e.Create(ctx, ana, "contact", map[string]any{"first_name": "Lee", "last_name": "Park", "account_id": acme}))(t)
-	ok(t, second(e.db.Exec(`
+	ok(t, second(e.DB().Exec(`
 		INSERT INTO conversation (id, kind, subject, last_item_at, private_user_id) VALUES
 		  (801, 'email', 'Delivery date', '2026-12-05T09:00:00Z', NULL), (802, 'email', 'Quote', '2026-12-06T09:00:00Z', NULL),
 		  (803, 'email', 'Old question', '2026-11-01T09:00:00Z', NULL), (804, 'email', 'Private', '2026-12-06T09:00:00Z', 3),

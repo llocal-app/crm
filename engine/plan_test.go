@@ -31,7 +31,7 @@ func seed(t testing.TB, e *Engine) {
 		must(e.MakeField(ctx, ana, FieldSpec{Object: o.Name, Label: "Account", Type: "lookup", Lookup: "account"}))(t)
 		must(e.MakeField(ctx, ana, FieldSpec{Object: o.Name, Label: "Size", Type: "number"}))(t)
 		custom = append(custom, fmt.Sprintf(`INSERT INTO record (id, object_id, name, owner_id, created_at, updated_at) SELECT %[1]d + i, %[2]d, 'Thing ' || i, 1 + i %% 50, at, at FROM n WHERE i <= 2000;
-			INSERT INTO %[3]s (id, name, account__c, size__c) SELECT %[1]d + i, 'Thing ' || i, 1000 + (i * 37) %% 100000, i FROM n WHERE i <= 2000`, 200000+i*10000, o.ID, ident(o.Table)))
+			INSERT INTO %[3]s (id, name, account__c, size__c) SELECT %[1]d + i, 'Thing ' || i, 1000 + (i * 37) %% 100000, i FROM n WHERE i <= 2000`, 200000+i*10000, o.ID, Ident(o.Table)))
 	}
 	filled := ""
 	for i := 1; i <= 20; i++ {
@@ -67,7 +67,7 @@ func seed(t testing.TB, e *Engine) {
 		`INSERT INTO task (id, subject, what_id, due_date) SELECT 400000 + i, 'Call ' || i, 140001 + i % 20000, date('2026-01-01', (i % 700) || ' days') FROM n WHERE i <= 20000`,
 		`INSERT INTO search (rowid, name, body) SELECT r.id, r.name, coalesce(a.billing_city, '') FROM record r LEFT JOIN account a ON a.id = r.id WHERE r.id >= 1000`,
 		`DROP TABLE n`)...) {
-		if _, err := e.db.Exec(statement); err != nil {
+		if _, err := e.DB().Exec(statement); err != nil {
 			t.Fatalf("%v: %.200s", err, statement)
 		}
 	}
@@ -76,7 +76,7 @@ func seed(t testing.TB, e *Engine) {
 func (e *Engine) plan(t testing.TB, query string, args []any) string {
 	t.Helper()
 	var steps []string
-	err := each(ctx, e.db, "EXPLAIN QUERY PLAN "+query, args, func(rows *sql.Rows) error {
+	err := Each(ctx, e.DB(), "EXPLAIN QUERY PLAN "+query, args, func(rows *sql.Rows) error {
 		var id, parent, unused int
 		var detail string
 		err := rows.Scan(&id, &parent, &unused, &detail)
@@ -105,8 +105,8 @@ func TestPlansAndSpeedOnALargeFile(t *testing.T) {
 	began := time.Now()
 	seed(t, e)
 	var path string
-	e.db.QueryRow(`SELECT file FROM pragma_database_list WHERE name = 'main'`).Scan(&path)
-	e.db.Exec(`PRAGMA wal_checkpoint(TRUNCATE)`)
+	e.DB().QueryRow(`SELECT file FROM pragma_database_list WHERE name = 'main'`).Scan(&path)
+	e.DB().Exec(`PRAGMA wal_checkpoint(TRUNCATE)`)
 	t.Logf("seeded in %s", time.Since(began).Round(time.Millisecond))
 
 	// A start: the catalog of 430 fields read, reconcile with nothing to do, statistics.
@@ -133,9 +133,9 @@ func TestPlansAndSpeedOnALargeFile(t *testing.T) {
 	rep := Viewer{ID: 3, Roles: []string{"sales"}, Teams: []int64{2}}
 	list := func(v *Viewer, q Query) func() (string, []any) {
 		return func() (string, []any) {
-			l, err := e.listSQL(c, v, q)
+			l, err := e.ListSQL(c, v, q)
 			ok(t, err)
-			return l.query, l.args
+			return l.SQL, l.Args
 		}
 	}
 	after := func(v *Viewer, q Query) func() (string, []any) {
@@ -144,14 +144,14 @@ func TestPlansAndSpeedOnALargeFile(t *testing.T) {
 	}
 	totals := func(v *Viewer, q Query, sums []string, group string) func() (string, []any) {
 		return func() (string, []any) {
-			query, args, _, err := e.totalsSQL(c, v, q, sums, group)
+			query, args, _, err := e.TotalsSQL(c, v, q, sums, group)
 			ok(t, err)
 			return query, args
 		}
 	}
 	gaps := func(v *Viewer, count bool) func() (string, []any) {
 		return func() (string, []any) {
-			fields := must(e.companyFields(v, c.objects["account"], nil))(t)
+			fields := must(e.companyFields(v, c.ByName["account"], nil))(t)
 			page, many, args, err := e.gapsSQL(c, v, Query{Object: "account"}, fields, 0, 20)
 			ok(t, err)
 			if count {
@@ -162,7 +162,7 @@ func TestPlansAndSpeedOnALargeFile(t *testing.T) {
 	}
 	queue := func(v *Viewer, count bool) func() (string, []any) {
 		return func() (string, []any) {
-			page, many, args, err := e.queueSQL(c, v, c.objects["contact"], v.ID, 20)
+			page, many, args, err := e.queueSQL(c, v, c.ByName["contact"], v.ID, 20)
 			ok(t, err)
 			if count {
 				return many, args
@@ -171,13 +171,13 @@ func TestPlansAndSpeedOnALargeFile(t *testing.T) {
 		}
 	}
 	find := func(v *Viewer, object, words string, names bool) func() (string, []any) {
-		return func() (string, []any) { return e.findSQL(c, v, c.objects[object], words, names, 20) }
+		return func() (string, []any) { return e.FindSQL(c, v, c.ByName[object], words, names, 20) }
 	}
 	report := func(v *Viewer, def Report) func() (string, []any) {
 		return func() (string, []any) {
-			p, err := e.ready(c, v, &def)
+			p, err := e.Ready(c, v, &def)
 			ok(t, err)
-			query, args, _, err := e.reportSQL(c, v, p, &Answer{})
+			query, args, _, err := e.ReportSQL(c, v, p, &Answer{})
 			ok(t, err)
 			return query, args
 		}
@@ -185,7 +185,7 @@ func TestPlansAndSpeedOnALargeFile(t *testing.T) {
 	// A matrix of every account: 300 groups of two fields by the three months they were made in.
 	matrix := Report{Object: "account", Rows: []By{{Field: "industry"}, {Field: "region__c"}}, Across: &By{Field: "created_at"},
 		Values: []Measure{{Fn: "sum", Field: "annual_revenue"}, {Fn: "avg", Field: "employees"}, {Fn: "max", Field: "annual_revenue"}}}
-	account, opportunity := c.objects["account"], c.objects["opportunity"]
+	account, opportunity := c.ByName["account"], c.ByName["opportunity"]
 	var every []string
 	for _, f := range account.Fields {
 		every = append(every, f.Name)
@@ -205,7 +205,7 @@ func TestPlansAndSpeedOnALargeFile(t *testing.T) {
 		{"the next page, newest first", after(ana, Query{Object: "account", Sort: []string{"-updated_at"}}), "record_updated (object_id=? AND updated_at<?)", false, page},
 		{"by the day made", list(ana, Query{Object: "account", Sort: []string{"created_at"}}), "record_created", false, page},
 		{"every column of 200", list(ana, Query{Object: "account", Fields: every}), "record_name", false, page},
-		{"one record by id", list(ana, Query{Object: "account", Fields: every, id: 51000}), "", false, page},
+		{"one record by id", list(ana, Query{Object: "account", Fields: every, ID: 51000}), "", false, page},
 		{"mine, newest first", list(ana, Query{Object: "account", Scope: "mine", Sort: []string{"-updated_at"}}), "record_owner", false, page},
 		{"my teams'", list(ana, Query{Object: "account", Scope: "my_teams"}), "record_team", false, 2 * page},
 		{"recently viewed", list(ana, Query{Object: "account", Scope: "recent"}), "recent_view_user", false, page},
@@ -228,20 +228,20 @@ func TestPlansAndSpeedOnALargeFile(t *testing.T) {
 		// What no index answers: each reads every record of the object, as docs/PROOF.md measured.
 		// How long that takes follows the machine, so its bound is the server's own limit on a
 		// read, and the read is shown to stop there (below).
-		{"a filter on a field with no index", list(ana, Query{Object: "account", Filters: []Filter{{"tier__c", "=", "t7"}}}), "", true, readFor},
-		{"a filter nothing matches, no index", list(ana, Query{Object: "account", Filters: []Filter{{"f001__c", "=", "nothing"}}}), "", true, readFor},
-		{"an order no index gives", list(ana, Query{Object: "account", Sort: []string{"-tier__c"}}), "USE TEMP B-TREE FOR ORDER BY", true, readFor},
-		{"the order of a looked-up name", list(ana, Query{Object: "opportunity", Sort: []string{"account_id"}}), "", true, readFor},
+		{"a filter on a field with no index", list(ana, Query{Object: "account", Filters: []Filter{{"tier__c", "=", "t7"}}}), "", true, ReadFor},
+		{"a filter nothing matches, no index", list(ana, Query{Object: "account", Filters: []Filter{{"f001__c", "=", "nothing"}}}), "", true, ReadFor},
+		{"an order no index gives", list(ana, Query{Object: "account", Sort: []string{"-tier__c"}}), "USE TEMP B-TREE FOR ORDER BY", true, ReadFor},
+		{"the order of a looked-up name", list(ana, Query{Object: "opportunity", Sort: []string{"account_id"}}), "", true, ReadFor},
 		{"a name that contains", list(ana, Query{Object: "account", Filters: []Filter{{"name", "contains", "04200"}}}), "record_name", false, read},
-		{"a list's sum", totals(ana, Query{Object: "opportunity"}, []string{"amount"}, ""), "", true, readFor},
-		{"a board's columns", totals(ana, Query{Object: "opportunity"}, []string{"amount"}, "stage_id"), "", true, readFor},
-		{"a report by a picklist", totals(ana, Query{Object: "account"}, []string{"annual_revenue"}, "industry"), "", true, readFor},
-		{"a report: 100,000 accounts, two by one", report(ana, matrix), "", true, readFor},
+		{"a list's sum", totals(ana, Query{Object: "opportunity"}, []string{"amount"}, ""), "", true, ReadFor},
+		{"a board's columns", totals(ana, Query{Object: "opportunity"}, []string{"amount"}, "stage_id"), "", true, ReadFor},
+		{"a report by a picklist", totals(ana, Query{Object: "account"}, []string{"annual_revenue"}, "industry"), "", true, ReadFor},
+		{"a report: 100,000 accounts, two by one", report(ana, matrix), "", true, ReadFor},
 		{"a report: deals by their account's industry", report(ana, Report{Object: "opportunity", With: "account_id", Rows: []By{{Field: "account_id.industry"}, {Field: "stage_id"}},
-			Across: &By{Field: "close_date", By: "quarter"}, Values: []Measure{{Fn: "sum", Field: "amount"}}}), "", true, readFor},
+			Across: &By{Field: "close_date", By: "quarter"}, Values: []Measure{{Fn: "sum", Field: "amount"}}}), "", true, ReadFor},
 		{"a report: accounts with their deals", report(ana, Report{Object: "account", With: "opportunity.account_id", Rows: []By{{Field: "industry"}},
-			Values: []Measure{{Fn: "sum", Field: "opportunity.amount"}}}), "", true, readFor},
-		{"a report: the time in each stage", report(ana, Report{Object: "opportunity", With: "history", Rows: []By{{Field: "history.stage"}}, Values: []Measure{{Fn: "avg", Field: "history.days"}}}), "", true, readFor},
+			Values: []Measure{{Fn: "sum", Field: "opportunity.amount"}}}), "", true, ReadFor},
+		{"a report: the time in each stage", report(ana, Report{Object: "opportunity", With: "history", Rows: []By{{Field: "history.stage"}}, Values: []Measure{{Fn: "avg", Field: "history.days"}}}), "", true, ReadFor},
 		{"a report: a filter on a field filtered often", report(ana, Report{Object: "account", Filters: []Filter{{"region__c", "=", "r7"}}, Rows: []By{{Field: "industry"}},
 			Values: []Measure{{Fn: "sum", Field: "annual_revenue"}}}), "account__region__c", false, 4 * page},
 		{"a report: the newest only", report(ana, Report{Object: "account", Rows: []By{{Field: "industry"}}, Values: []Measure{{Fn: "sum", Field: "annual_revenue"}}, Sample: true}), "record_created", false, 6 * page},
@@ -265,11 +265,11 @@ func TestPlansAndSpeedOnALargeFile(t *testing.T) {
 		{"private: the bin", list(&manager, Query{Object: "record", Bin: true}), "record_deleted", false, page},
 		{"private: search", find(&manager, "record", "deal 77", false), "search VIRTUAL TABLE", false, 2 * page},
 		{"private: a record's row, to change it", func() (string, []any) {
-			query, args, _ := e.rowSQL(c, &manager, opportunity, 140002, "change")
+			query, args, _ := e.RowSQL(c, &manager, opportunity, 140002, "change")
 			return query, args
 		}, "", false, page},
 		{"private: a record's row, for its rules ahead of a move", func() (string, []any) {
-			query, args, _ := e.rowSQL(c, &rep, opportunity, 140002, "read")
+			query, args, _ := e.RowSQL(c, &rep, opportunity, 140002, "read")
 			return query, args
 		}, "", false, page},
 
@@ -279,23 +279,23 @@ func TestPlansAndSpeedOnALargeFile(t *testing.T) {
 		{"words in a list", list(ana, Query{Object: "account", Words: "04200"}), "search VIRTUAL TABLE", false, page},
 		{"type-ahead", find(ana, "account", "account 04", true), "search VIRTUAL TABLE", false, 4 * page},
 		// Handing on a person's records, and how many each has, for Setup.
-		{"a person's records to hand on", func() (string, []any) { return handOnSQL(c)[0], []any{7} }, "record_owner", false, page},
-		{"a person's records in the bin", func() (string, []any) { return handOnSQL(c)[1], []any{7} }, "record_deleted", false, page},
-		{"what people have", func() (string, []any) { return e.holdingsSQL(c, []int64{7, 8, 9}), nil }, "record_owner", false, 4 * page},
+		{"a person's records to hand on", func() (string, []any) { return HandOnSQL(c)[0], []any{7} }, "record_owner", false, page},
+		{"a person's records in the bin", func() (string, []any) { return HandOnSQL(c)[1], []any{7} }, "record_deleted", false, page},
+		{"what people have", func() (string, []any) { return e.HoldingsSQL(c, []int64{7, 8, 9}), nil }, "record_owner", false, 4 * page},
 		// Sales: the forecast's period, a pipeline's board, the duplicate check, a path, a
 		// slice of the score, a campaign's members by status, an account's and a deal's lists.
 		{"the forecast's period", totals(&manager, Query{Object: "opportunity", Filters: []Filter{{"close_date", ">=", "2026-04-01"}, {"close_date", "<", "2026-07-01"},
 			{"owner_id", "in", []any{2, 7, 12}}}}, []string{"amount"}, "forecast_category"), "MULTI-INDEX OR", false, page},
 		{"a team's forecast, as an Admin", totals(ana, Query{Object: "opportunity", Filters: []Filter{{"close_date", ">=", "2026-04-01"}, {"close_date", "<", "2026-07-01"},
 			{"owner_id", "in", []any{2, 7, 12}}}}, []string{"amount"}, "forecast_category"), "record_owner", false, page},
-		{"a pipeline's board", totals(ana, Query{Object: "opportunity", Filters: []Filter{{"stage_id", "in", []any{1, 2, 3, 4, 5, 6, 7}}}}, []string{"amount"}, "stage_id"), "", true, readFor},
+		{"a pipeline's board", totals(ana, Query{Object: "opportunity", Filters: []Filter{{"stage_id", "in", []any{1, 2, 3, 4, 5, 6, 7}}}}, []string{"amount"}, "stage_id"), "", true, ReadFor},
 		{"a duplicate by email", list(ana, Query{Object: "contact", Filters: []Filter{{"email", "=", "dana7@acme.example"}}, Limit: 5}), "person_email", false, page},
 		{"a duplicate by name at an account", list(ana, Query{Object: "contact", Filters: []Filter{{"name", "=", "Dana 7"}, {"account_id", "=", 1035}}, Limit: 5}), "person_account", false, page},
-		{"a duplicate rule's lookup", func() (string, []any) { return alikeSQL, []any{1, 42, 1035, 3, 5} }, "k USING PRIMARY KEY (rule_id=? AND hash=?)", false, page},
-		{"what a rule keeps of a record", func() (string, []any) { return keptSQL, []any{1035, 1} }, "same_key_record", false, page},
-		{"a stage's path", func() (string, []any) { return pathSQL(opportunity, opportunity.byName["stage_id"], 140002) }, "field_history_record", false, page},
+		{"a duplicate rule's lookup", func() (string, []any) { return AlikeSQL, []any{1, 42, 1035, 3, 5} }, "k USING PRIMARY KEY (rule_id=? AND hash=?)", false, page},
+		{"what a rule keeps of a record", func() (string, []any) { return KeptSQL, []any{1035, 1} }, "same_key_record", false, page},
+		{"a stage's path", func() (string, []any) { return PathSQL(opportunity, opportunity.Field("stage_id"), 140002) }, "field_history_record", false, page},
 		{"a slice of the score", func() (string, []any) {
-			query, args, err := e.tallySQL(c, c.objects["person"], []PointRule{{Criteria: `NOT(ISBLANK(email))`, Points: 5}, {Each: "campaign_member.person_id", Points: 1}},
+			query, args, err := e.TallySQL(c, c.ByName["person"], []PointRule{{Criteria: `NOT(ISBLANK(email))`, Points: 5}, {Each: "campaign_member.person_id", Points: 1}},
 				"r.id > :after", sql.Named("after", 120000))
 			ok(t, err)
 			return query, args
@@ -307,16 +307,16 @@ func TestPlansAndSpeedOnALargeFile(t *testing.T) {
 		{"a family's open deals", totals(ana, Query{Object: "opportunity", Filters: []Filter{{"account_id", "in", []any{1500, 1501, 1502}}, {"is_closed", "=", false}}}, []string{"amount"}, ""), "opportunity_account", false, page},
 		// An agent's company data: the accounts with a company field blank, by their open
 		// pipeline and then the newest, and how many there are. Each reads every account.
-		{"accounts with company data blank", gaps(&manager, false), "", true, readFor},
-		{"how many accounts have company data blank", gaps(&manager, true), "", true, readFor},
+		{"accounts with company data blank", gaps(&manager, false), "", true, ReadFor},
+		{"how many accounts have company data blank", gaps(&manager, true), "", true, ReadFor},
 		// A rep's prospecting queue: their 400 contacts, each with its cues worked out.
-		{"a rep's contacts to prospect", queue(&rep, false), "record_owner", false, readFor},
-		{"how many contacts a rep has to prospect", queue(&rep, true), "record_owner", false, readFor},
+		{"a rep's contacts to prospect", queue(&rep, false), "record_owner", false, ReadFor},
+		{"how many contacts a rep has to prospect", queue(&rep, true), "record_owner", false, ReadFor},
 		{"a deal's open tasks", list(ana, Query{Object: "task", Filters: []Filter{{"what_id", "=", 140002}, {"completed_at", "blank", nil}}, Sort: []string{"due_date"}}), "task_what", false, page},
-		{"a team's open tasks, with what its teams hold", list(&manager, Query{Object: "task", Scope: "team", crew: []int64{2, 7, 12}, Filters: []Filter{{"completed_at", "blank", nil}}, Sort: []string{"due_date"}}),
+		{"a team's open tasks, with what its teams hold", list(&manager, Query{Object: "task", Scope: "team", Crew: []int64{2, 7, 12}, Filters: []Filter{{"completed_at", "blank", nil}}, Sort: []string{"due_date"}}),
 			"MULTI-INDEX OR, record_owner, record_team", false, page},
 		{"a roll-up", func() (string, []any) {
-			query, args, err := e.rollupSQL(c, opportunity.byName["amount"], 140002)
+			query, args, err := e.RollupSQL(c, opportunity.Field("amount"), 140002)
 			ok(t, err)
 			return query, args
 		}, "line_item_opportunity", false, page},
@@ -326,7 +326,7 @@ func TestPlansAndSpeedOnALargeFile(t *testing.T) {
 		var times []time.Duration
 		for range 15 {
 			began := time.Now()
-			rows, err := e.db.Query(query, args...)
+			rows, err := e.DB().Query(query, args...)
 			if err != nil {
 				t.Fatalf("%s: %v", shape.name, err)
 			}
@@ -374,10 +374,10 @@ func TestPlansAndSpeedOnALargeFile(t *testing.T) {
 	}
 
 	// A read no index answers is stopped at the server's limit, with a sentence.
-	was := readFor
-	readFor = time.Millisecond
+	was := ReadFor
+	ReadFor = time.Millisecond
 	_, err := e.List(ctx, ana, Query{Object: "account", Sort: []string{"-tier__c"}})
-	readFor = was
+	ReadFor = was
 	if err == nil || !strings.Contains(err.Error(), "Too many matches") {
 		t.Errorf("a read past the limit: %v", err)
 	}

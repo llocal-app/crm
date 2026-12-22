@@ -26,7 +26,7 @@ var (
 
 func cast(t *testing.T, e *Engine) {
 	t.Helper()
-	if _, err := e.db.Exec(`INSERT INTO _user (id, llocal_id, name) VALUES (4, 'd', 'Dee Park'), (5, 'v', 'Vic Lund'), (6, 'm', 'Mo Reyes');
+	if _, err := e.DB().Exec(`INSERT INTO _user (id, llocal_id, name) VALUES (4, 'd', 'Dee Park'), (5, 'v', 'Vic Lund'), (6, 'm', 'Mo Reyes');
 		INSERT INTO _user_group (user_id, group_id) VALUES (4, 1), (6, 2)`); err != nil {
 		t.Fatal(err)
 	}
@@ -120,10 +120,10 @@ func TestEveryCaseOfAccess(t *testing.T) {
 			if seen[id] != c.reads[name] {
 				t.Errorf("%s: %s read %v, want %v", c.v.Name, name, seen[id], c.reads[name])
 			}
-			if e.Sees(ctx, c.v, Event{e.Catalog().byID[e.kindOf(t, id)].Name, id}) != c.reads[name] {
+			if e.Sees(ctx, c.v, Event{e.Catalog().ByID[e.kindOf(t, id)].Name, id}) != c.reads[name] {
 				t.Errorf("%s: told of a change to %s: %v", c.v.Name, name, !c.reads[name])
 			}
-			object := e.Catalog().byID[e.kindOf(t, id)].Name
+			object := e.Catalog().ByID[e.kindOf(t, id)].Name
 			_, err := e.Get(ctx, c.v, object, id, nil)
 			if c.reads[name] != (err == nil) || err != nil && err.(*Error).Status != 404 {
 				t.Errorf("%s: %s read by its id: %v", c.v.Name, name, err)
@@ -207,7 +207,7 @@ func TestEveryCaseOfAccess(t *testing.T) {
 			t.Error("Ben's catalog has cases")
 		}
 	}
-	if e.Access.Field(salesBen, e.Catalog().objects["opportunity"].byName["next_step"]) != "read_only" {
+	if e.Access.Field(salesBen, e.Catalog().ByName["opportunity"].Field("next_step")) != "read_only" {
 		t.Error("the next step is not read-only to Sales")
 	}
 
@@ -281,7 +281,7 @@ func TestEveryCaseOfAccess(t *testing.T) {
 	ok(t, e.Restore(ctx, managerMo, opps["Mo's team's deal"]))
 
 	// Nobody, a job's or a form's viewer, may do nothing; nothing is refused an Admin.
-	if !e.Access.Reach(nil, e.Catalog().objects["account"], false).none() || e.Access.May(nil, e.Catalog().objects["account"], "create") || e.Access.Field(nil, e.Catalog().objects["account"].byName["name"]) != "hidden" {
+	if !e.Access.Reach(nil, e.Catalog().ByName["account"], false).None() || e.Access.May(nil, e.Catalog().ByName["account"], "create") || e.Access.Field(nil, e.Catalog().ByName["account"].Field("name")) != "hidden" {
 		t.Error("nobody may do something")
 	}
 }
@@ -454,7 +454,7 @@ func TestAGonePersonsRecordsAreHandedOn(t *testing.T) {
 		theirs = append(theirs, must(e.Create(ctx, ana, "account", map[string]any{"name": fmt.Sprint("Cy's ", i), "owner_id": 3}))(t))
 	}
 	ok(t, e.Delete(ctx, ana, "account", theirs[2]))
-	if _, err := e.db.Exec(`UPDATE _user SET gone_at = '2026-12-05T00:00:00Z' WHERE id = 3; DELETE FROM _user_group WHERE user_id = 3`); err != nil {
+	if _, err := e.DB().Exec(`UPDATE _user SET gone_at = '2026-12-05T00:00:00Z' WHERE id = 3; DELETE FROM _user_group WHERE user_id = 3`); err != nil {
 		t.Fatal(err)
 	}
 	if got := must(e.Get(ctx, ana, "account", theirs[0], []string{"owner_id"}))(t); got["owner_id.name"] != "Cy Marsh" {
@@ -483,7 +483,7 @@ func TestAGonePersonsRecordsAreHandedOn(t *testing.T) {
 func TestTheCasesBetween(t *testing.T) {
 	e := start(t)
 	cast(t, e)
-	if _, err := e.db.Exec(`INSERT INTO _user (id, llocal_id, name) VALUES (7, 'p', 'Pat Moss'), (8, 'g', 'Gil Ford');
+	if _, err := e.DB().Exec(`INSERT INTO _user (id, llocal_id, name) VALUES (7, 'p', 'Pat Moss'), (8, 'g', 'Gil Ford');
 		INSERT INTO _user (id, llocal_id, name, gone_at) VALUES (9, 'u', 'Gus Lee', '2026-12-01T00:00:00Z');
 		INSERT INTO _user_group (user_id, group_id) VALUES (7, 1), (7, 2)`); err != nil {
 		t.Fatal(err)
@@ -518,7 +518,7 @@ func TestTheCasesBetween(t *testing.T) {
 	add("team 2's vault", "vault__c", map[string]any{"owner_id": nil, "owner_team_id": 2})
 	gus := []int64{add("Gus's vault", "vault__c", map[string]any{"owner_id": 2}), add("Gus's deal", "opportunity", map[string]any{"owner_id": 2})}
 	// Given to Gus before he was gone.
-	if _, err := e.db.Exec(`UPDATE record SET owner_id = 9 WHERE id IN (` + ints(gus) + `)`); err != nil {
+	if _, err := e.DB().Exec(`UPDATE record SET owner_id = 9 WHERE id IN (` + Ints(gus) + `)`); err != nil {
 		t.Fatal(err)
 	}
 	add("team 2's deal", "opportunity", map[string]any{"owner_id": nil, "owner_team_id": 2})
@@ -560,7 +560,7 @@ func TestOnlyRolesThatReadTheObjectCountForItsFields(t *testing.T) {
 	e := start(t)
 	ok(t, e.SetFieldAccess(ctx, ana, "opportunity", "amount", map[string]string{"sales": "hidden"}))
 	ok(t, e.SetFieldAccess(ctx, ana, "opportunity", "next_step", map[string]string{"sales": "read_only"}))
-	o := e.Catalog().objects["opportunity"]
+	o := e.Catalog().ByName["opportunity"]
 	for roles, want := range map[string][2]string{
 		"sales support":   {"hidden", "read_only"},
 		"sales nobody":    {"hidden", "read_only"},
@@ -568,12 +568,12 @@ func TestOnlyRolesThatReadTheObjectCountForItsFields(t *testing.T) {
 		"support manager": {"", ""},
 	} {
 		v := &Viewer{ID: 2, Roles: strings.Fields(roles)}
-		if got := [2]string{e.Access.Field(v, o.byName["amount"]), e.Access.Field(v, o.byName["next_step"])}; got != want {
+		if got := [2]string{e.Access.Field(v, o.Field("amount")), e.Access.Field(v, o.Field("next_step"))}; got != want {
 			t.Errorf("%s: amount and next step are %q, want %q", roles, got, want)
 		}
 	}
 	// A field of every object, and a formula through a lookup to what they may not read, are as before.
-	if got := e.Access.Field(&Viewer{ID: 3, Roles: []string{"support"}}, o.byName["owner_id"]); got != "" {
+	if got := e.Access.Field(&Viewer{ID: 3, Roles: []string{"support"}}, o.Field("owner_id")); got != "" {
 		t.Errorf("the owner, to Support: %q", got)
 	}
 }
@@ -623,9 +623,9 @@ func TestAFieldsRightNeverWidensItsObjects(t *testing.T) {
 	must(e.MakeField(ctx, ana, FieldSpec{Object: "lead", Label: "Shout", Type: "formula", Formula: "LOWER(LastName)", FormulaType: "text"}))(t)
 	ok(t, e.SetFieldAccess(ctx, ana, "lead", "met_at__c", map[string]string{"support": "", "viewer": ""}))
 	ok(t, e.SetFieldAccess(ctx, ana, "lead", "shout__c", map[string]string{"sales": "", "viewer": ""}))
-	o := e.Catalog().objects["lead"]
+	o := e.Catalog().ByName["lead"]
 
-	if got := e.Access.Field(viewerVic, o.byName["met_at__c"]); got != "read_only" {
+	if got := e.Access.Field(viewerVic, o.Field("met_at__c")); got != "read_only" {
 		t.Errorf("a lead field left open, to a Viewer: %q", got)
 	}
 	refused(t, e.Update(ctx, viewerVic, "lead", lead, map[string]any{"met_at__c": "Expo"}, nil), 403, "You can't change this lead")

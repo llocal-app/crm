@@ -62,7 +62,7 @@ var closed = func() []netip.Prefix {
 }()
 
 // public says an address is one a flow may call.
-func public(ap netip.AddrPort) bool {
+func PublicAddress(ap netip.AddrPort) bool {
 	a := ap.Addr().Unmap()
 	if !a.IsGlobalUnicast() || a.IsPrivate() {
 		return false
@@ -75,13 +75,13 @@ func public(ap netip.AddrPort) bool {
 	return true
 }
 
-var errPrivate = refuse(400, "That address is not a public one, so it isn't called.")
+var ErrPrivate = Refuse(400, "That address is not a public one, so it isn't called.")
 
 func (e *Engine) client() *http.Client {
 	dial := &net.Dialer{Timeout: 5 * time.Second, Control: func(_, address string, _ syscall.RawConn) error {
 		ap, err := netip.ParseAddrPort(address)
-		if err != nil || !e.outside(netip.AddrPortFrom(ap.Addr().Unmap(), ap.Port())) {
-			return errPrivate
+		if err != nil || !e.Outside(netip.AddrPortFrom(ap.Addr().Unmap(), ap.Port())) {
+			return ErrPrivate
 		}
 		return nil
 	}}
@@ -91,10 +91,10 @@ func (e *Engine) client() *http.Client {
 		// A signed delivery never goes to another host: there it could be replayed to this one.
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= 3 {
-				return refuse(400, "It redirected more than three times.")
+				return Refuse(400, "It redirected more than three times.")
 			}
 			if req.URL.Host != via[0].URL.Host {
-				return refuse(400, "It redirected to %s: give the address it ends at.", req.URL.Hostname())
+				return Refuse(400, "It redirected to %s: give the address it ends at.", req.URL.Hostname())
 			}
 			return nil
 		},
@@ -106,7 +106,7 @@ func (e *Engine) client() *http.Client {
 func (e *Engine) address(ctx context.Context, raw string) (*url.URL, error) {
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || u.Scheme != "https" && u.Scheme != "http" || u.Hostname() == "" || u.User != nil || len(raw) > 2000 {
-		return nil, refuse(400, "An address to call is a web address like https://hooks.example.com/crm, with no password in it.")
+		return nil, Refuse(400, "An address to call is a web address like https://hooks.example.com/crm, with no password in it.")
 	}
 	port := u.Port()
 	if port == "" {
@@ -116,12 +116,12 @@ func (e *Engine) address(ctx context.Context, raw string) (*url.URL, error) {
 	defer cancel()
 	addrs, err := net.DefaultResolver.LookupNetIP(ctx, "ip", u.Hostname())
 	if err != nil || len(addrs) == 0 {
-		return nil, refuse(400, "No address answers to %s.", u.Hostname())
+		return nil, Refuse(400, "No address answers to %s.", u.Hostname())
 	}
 	for _, a := range addrs {
 		ap, _ := netip.ParseAddrPort(net.JoinHostPort(a.Unmap().String(), port))
-		if !e.outside(ap) {
-			return nil, errPrivate
+		if !e.Outside(ap) {
+			return nil, ErrPrivate
 		}
 	}
 	return u, nil
@@ -136,11 +136,11 @@ type called struct {
 
 // Webhooks are the addresses flows may call, without their secrets. For an Admin.
 func (e *Engine) Webhooks(ctx context.Context, v *Viewer) ([]Webhook, error) {
-	if err := admin(v); err != nil {
+	if err := OnlyAdmin(v); err != nil {
 		return nil, err
 	}
 	out := []Webhook{}
-	err := each(ctx, e.db, `SELECT h.id, h.name, h.url, h.is_active, h.created_at, coalesce(h.failing_since, ''), coalesce(h.paused_at, ''),
+	err := Each(ctx, e.db, `SELECT h.id, h.name, h.url, h.is_active, h.created_at, coalesce(h.failing_since, ''), coalesce(h.paused_at, ''),
 		(SELECT count(*) FROM delivery WHERE webhook_id = h.id AND state IN ('waiting', 'held')),
 		(SELECT json_group_array(o.name) FROM (SELECT DISTINCT o.name FROM flow f JOIN flow_version v ON v.id = f.version_id JOIN _object o ON o.id = f.object_id, json_each(v.steps) s
 			WHERE f.is_active = 1 AND v.trigger_kind = 'any_change' AND s.value->>'do' = 'call' AND s.value->>'webhook' = h.id ORDER BY o.name) o)
@@ -164,7 +164,7 @@ func (e *Engine) Webhooks(ctx context.Context, v *Viewer) ([]Webhook, error) {
 		if err != nil {
 			break
 		}
-		err = ignore(e.db.QueryRowContext(ctx, `SELECT d.value->>'at', coalesce(d.value->>'error', '') FROM flow_run r JOIN flow_version v ON v.id = r.flow_version_id,
+		err = Ignore(e.db.QueryRowContext(ctx, `SELECT d.value->>'at', coalesce(d.value->>'error', '') FROM flow_run r JOIN flow_version v ON v.id = r.flow_version_id,
 			json_each(r.steps_done) d, json_each(v.steps) s WHERE s.key = d.value->>'step' AND s.value->>'do' = 'call' AND s.value->>'webhook' = ?
 			ORDER BY d.value->>'at' DESC LIMIT 1`, h.ID).Scan(&h.CalledAt, &h.CallError), sql.ErrNoRows)
 	}
@@ -174,7 +174,7 @@ func (e *Engine) Webhooks(ctx context.Context, v *Viewer) ([]Webhook, error) {
 // SaveWebhook keeps an address flows may call, and answers its secret: shown this once and
 // never again. For an Admin.
 func (e *Engine) SaveWebhook(ctx context.Context, v *Viewer, name, raw string) (id int64, secret string, err error) {
-	if err := admin(v); err != nil {
+	if err := OnlyAdmin(v); err != nil {
 		return 0, "", err
 	}
 	if name = strings.TrimSpace(name); name == "" || len(name) > 120 {
@@ -188,19 +188,19 @@ func (e *Engine) SaveWebhook(ctx context.Context, v *Viewer, name, raw string) (
 	rand.Read(key)
 	secret = hex.EncodeToString(key)
 	kept, _ := json.Marshal(called{u.String(), secret})
-	sealed, err := e.seal(kept, "webhook")
+	sealed, err := e.Seal(kept, "webhook")
 	if err != nil {
 		return 0, "", err
 	}
 	err = e.write(ctx, v, func(w *work) error {
-		res, err := w.tx.ExecContext(w.ctx, `INSERT INTO webhook (kind, name, url, secret, created_at, created_by) VALUES ('call', ?, ?, ?, ?, ?)`, name, u.Scheme+"://"+u.Host, sealed, w.now, w.me())
+		res, err := w.Tx.ExecContext(w.Ctx, `INSERT INTO webhook (kind, name, url, secret, created_at, created_by) VALUES ('call', ?, ?, ?, ?, ?)`, name, u.Scheme+"://"+u.Host, sealed, w.Now, w.Me())
 		if err != nil && strings.Contains(err.Error(), "UNIQUE") {
 			return &Error{Status: 400, Fields: []FieldError{{"name", "Another address has this name."}}}
 		} else if err != nil {
 			return err
 		}
 		id, _ = res.LastInsertId()
-		return w.audit("webhook", "made", name, map[string]string{"host": u.Hostname()})
+		return w.Audit("webhook", "made", name, map[string]string{"host": u.Hostname()})
 	})
 	return id, secret, err
 }
@@ -208,15 +208,15 @@ func (e *Engine) SaveWebhook(ctx context.Context, v *Viewer, name, raw string) (
 // RemoveWebhook stops an address being called; a flow's step that names it then fails with
 // a sentence. For an Admin.
 func (e *Engine) RemoveWebhook(ctx context.Context, v *Viewer, id int64) error {
-	if err := admin(v); err != nil {
+	if err := OnlyAdmin(v); err != nil {
 		return err
 	}
 	return e.write(ctx, v, func(w *work) error {
 		var name string
-		if err := w.tx.QueryRowContext(w.ctx, `UPDATE webhook SET is_active = 0, secret = x'' WHERE id = ? AND is_active = 1 RETURNING name`, id).Scan(&name); err != nil {
-			return cmpErr(ignore(err, sql.ErrNoRows), refuse(404, "There's no such address."))
+		if err := w.Tx.QueryRowContext(w.Ctx, `UPDATE webhook SET is_active = 0, secret = x'' WHERE id = ? AND is_active = 1 RETURNING name`, id).Scan(&name); err != nil {
+			return CmpErr(Ignore(err, sql.ErrNoRows), Refuse(404, "There's no such address."))
 		}
-		return w.audit("webhook", "removed", name, map[string]any{})
+		return w.Audit("webhook", "removed", name, map[string]any{})
 	})
 }
 
@@ -246,7 +246,7 @@ func (e *Engine) try(ctx context.Context, hook int64, body []byte, delivery stri
 	} else if err != nil {
 		return t, err
 	}
-	plain, err := e.unseal(sealed, "webhook")
+	plain, err := e.Unseal(sealed, "webhook")
 	if err != nil {
 		return t, err
 	}
@@ -314,10 +314,20 @@ func (e *Engine) SetKey(secret string) {
 }
 
 // errNoKey is what anything that must seal a secret answers while no key is set.
-var errNoKey = refuse(409, "Secrets can't be kept until CRM_SEAL_KEY is set. llocal sets it when it installs the CRM; running it yourself, set it to a random value of 32 characters or more, such as what `openssl rand -hex 32` prints, and start the CRM again.")
+var errNoKey = Refuse(409, "Secrets can't be kept until CRM_SEAL_KEY is set. llocal sets it when it installs the CRM; running it yourself, set it to a random value of 32 characters or more, such as what `openssl rand -hex 32` prints, and start the CRM again.")
 
 // Sealing says whether secrets can be kept: CRM_SEAL_KEY is set.
 func (e *Engine) Sealing() bool { return len(e.key) > 0 }
+
+// KeyFor is a key for one purpose, worked out from the one secrets are sealed with.
+func (e *Engine) KeyFor(purpose string) ([]byte, error) {
+	if len(e.key) == 0 {
+		return nil, errNoKey
+	}
+	mac := hmac.New(sha256.New, e.key)
+	mac.Write([]byte(purpose))
+	return mac.Sum(nil), nil
+}
 
 func (e *Engine) gcm() (cipher.AEAD, error) {
 	if len(e.key) == 0 {
@@ -333,7 +343,7 @@ func (e *Engine) gcm() (cipher.AEAD, error) {
 // seal seals a secret for one place: bound names what it is and, where it is someone's, whose.
 // It opens only for the same words, so a sealed value moved to another row or column of the
 // file is refused there rather than used, or shown, as what that place holds.
-func (e *Engine) seal(plain []byte, bound string) ([]byte, error) {
+func (e *Engine) Seal(plain []byte, bound string) ([]byte, error) {
 	g, err := e.gcm()
 	if err != nil {
 		return nil, err
@@ -343,7 +353,7 @@ func (e *Engine) seal(plain []byte, bound string) ([]byte, error) {
 	return g.Seal(nonce, nonce, plain, []byte(bound)), nil
 }
 
-func (e *Engine) unseal(sealed []byte, bound string) ([]byte, error) {
+func (e *Engine) Unseal(sealed []byte, bound string) ([]byte, error) {
 	g, err := e.gcm()
 	if err != nil {
 		return nil, err

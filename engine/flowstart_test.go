@@ -44,11 +44,11 @@ func TestAFlowRunsOncePerRecord(t *testing.T) {
 		t.Errorf("the version says it runs %q", spec.Runs)
 	}
 	e.at("2027-02-01T15:00:00Z")
-	ok(t, e.trimRuns(ctx, &Job{Progress: map[string]int64{}}))
+	ok(t, e.TrimRuns(ctx, &Job{Progress: map[string]int64{}}))
 	if e.count(t, `SELECT count(*) FROM flow_run`) != 1 || e.count(t, `SELECT count(*) FROM flow_run WHERE once LIKE 'one:%'`) != 1 {
 		t.Error("the trim took the run that says the flow ran once, or kept the others")
 	}
-	_, problems := e.compile(ctx, e.db, e.Catalog(), FlowSpec{Name: "x", Trigger: "time_of_day", Runs: "once", Steps: []Step{{Do: "tell", User: 2, Message: "Hi"}}})
+	_, problems := e.Compile(ctx, e.DB(), e.Catalog(), FlowSpec{Name: "x", Trigger: "time_of_day", Runs: "once", Steps: []Step{{Do: "tell", User: 2, Message: "Hi"}}})
 	if fmt.Sprint(problems) != "[{runs A flow about no record runs once a day already.}]" {
 		t.Errorf("a flow about no record, once: %v", problems)
 	}
@@ -67,7 +67,7 @@ func TestAWaitingRunStopsWhenMet(t *testing.T) {
 	kept := must(e.Create(ctx, ana, "lead", map[string]any{"last_name": "Kept"}))(t)
 	e.drain(t)
 	ok(t, e.Update(ctx, ana, "lead", saved, map[string]any{"rating": "Cold"}, nil))
-	if _, err := e.db.Exec(`UPDATE person SET rating = 'Cold' WHERE id = ?`, quiet); err != nil {
+	if _, err := e.DB().Exec(`UPDATE person SET rating = 'Cold' WHERE id = ?`, quiet); err != nil {
 		t.Fatal(err)
 	}
 	e.at("2026-12-09T16:00:00Z")
@@ -105,7 +105,7 @@ func TestAWaitingRunStopsWhenMet(t *testing.T) {
 		t.Errorf("after a note, the run %s and the approval still waits: %v", got, must(e.Approvals(ctx, cy))(t))
 	}
 	ok(t, e.Update(ctx, ana, "opportunity", deal, map[string]any{"name": "Seats again"}, nil))
-	_, problems := e.compile(ctx, e.db, e.Catalog(), FlowSpec{Name: "x", Object: "lead", Trigger: "made", Stop: "Nope", Steps: []Step{{Do: "wait", Days: 1}}})
+	_, problems := e.Compile(ctx, e.DB(), e.Catalog(), FlowSpec{Name: "x", Object: "lead", Trigger: "made", Stop: "Nope", Steps: []Step{{Do: "wait", Days: 1}}})
 	if len(problems) != 1 || !strings.HasPrefix(problems[0].Field, "stop_when") {
 		t.Errorf("a Stop when that can't be read: %v", problems)
 	}
@@ -152,7 +152,7 @@ func TestAnActivityStartsAFlow(t *testing.T) {
 	if e.count(t, `SELECT count(*) FROM notification WHERE body = 'Reyes said it'`) != 2 || e.count(t, `SELECT count(*) FROM notification WHERE body = 'Acme is busy'`) != 1 {
 		t.Error("the runs did not tell Ben")
 	}
-	_, problems := e.compile(ctx, e.db, e.Catalog(), FlowSpec{Name: "x", Object: "contact", Trigger: "activity", Detail: Detail{Kinds: []string{"sms"}, Words: []string{" "}, AtLeast: 3},
+	_, problems := e.Compile(ctx, e.DB(), e.Catalog(), FlowSpec{Name: "x", Object: "contact", Trigger: "activity", Detail: Detail{Kinds: []string{"sms"}, Words: []string{" "}, AtLeast: 3},
 		Steps: []Step{{Do: "wait", Days: 1}}})
 	if len(problems) != 3 {
 		t.Errorf("an activity's refusals: %v", problems)
@@ -166,7 +166,7 @@ func TestABreachStartsAFlowOnce(t *testing.T) {
 	e := start(t)
 	now := local("2026-12-07 09:00")
 	e.Now = func() time.Time { return now }
-	if _, err := e.db.Exec(`INSERT INTO _user_role (user_id, role) VALUES (1, 'manager'); INSERT INTO _user_group (user_id, group_id) VALUES (1, 2)`); err != nil {
+	if _, err := e.DB().Exec(`INSERT INTO _user_role (user_id, role) VALUES (1, 'manager'); INSERT INTO _user_group (user_id, group_id) VALUES (1, 2)`); err != nil {
 		t.Fatal(err)
 	}
 	must(e.SaveSLAPolicy(ctx, ana, SLAPolicy{Name: "Fast", First: mins(60), Warning: 15}))(t)
@@ -175,7 +175,7 @@ func TestABreachStartsAFlowOnce(t *testing.T) {
 	warned := e.switched(t, FlowSpec{Name: "Warned", Object: "case", Trigger: "response_time", Detail: Detail{Own: &ResponseTime{Metric: "first_reply", Warning: true}}, Steps: tell})
 	solving := e.switched(t, FlowSpec{Name: "Late solving", Object: "case", Trigger: "response_time", Detail: Detail{Own: &ResponseTime{Metric: "resolution"}}, Steps: tell})
 	var ready int64
-	e.db.QueryRow(`SELECT id FROM flow WHERE template = 'case_breach'`).Scan(&ready)
+	e.DB().QueryRow(`SELECT id FROM flow WHERE template = 'case_breach'`).Scan(&ready)
 	ok(t, e.SwitchFlow(ctx, ana, ready, true, 0))
 	id := must(e.Create(ctx, cy, "case", map[string]any{"subject": "Oven not heating"}))(t)
 	for _, at := range []string{"2026-12-07 09:30", "2026-12-07 09:50", "2026-12-07 09:52", "2026-12-07 13:00", "2026-12-07 13:15"} {
@@ -196,7 +196,7 @@ func TestABreachStartsAFlowOnce(t *testing.T) {
 	if r := must(e.Runs(ctx, ana, warned, 0, 1))(t)[0]; r.Cause["metric"] != "first_reply" || r.Cause["warning"] != true {
 		t.Errorf("why the warned run started: %v", r.Cause)
 	}
-	_, problems := e.compile(ctx, e.db, e.Catalog(), FlowSpec{Name: "x", Object: "lead", Trigger: "response_time", Steps: tell})
+	_, problems := e.Compile(ctx, e.DB(), e.Catalog(), FlowSpec{Name: "x", Object: "lead", Trigger: "response_time", Steps: tell})
 	if len(problems) == 0 || problems[0].Field != "object" {
 		t.Errorf("a promise on leads: %v", problems)
 	}
@@ -217,7 +217,7 @@ func TestAWaitCountsOpenHours(t *testing.T) {
 	must(e.Create(ctx, ana, "case", map[string]any{"subject": "Oven", "business_hours_id": berlin}))(t)
 	e.drain(t)
 	var wakes []string
-	rows := must(e.db.Query(`SELECT r.wake_at FROM flow_run r JOIN flow_version v ON v.id = r.flow_version_id ORDER BY v.flow_id`))(t)
+	rows := must(e.DB().Query(`SELECT r.wake_at FROM flow_run r JOIN flow_version v ON v.id = r.flow_version_id ORDER BY v.flow_id`))(t)
 	for rows.Next() {
 		var at string
 		rows.Scan(&at)
@@ -228,7 +228,7 @@ func TestAWaitCountsOpenHours(t *testing.T) {
 	if want := []string{"2026-12-07T18:00:00Z", "2026-12-07T22:00:00Z", "2026-12-09T09:00:00Z"}; !slices.Equal(wakes, want) {
 		t.Errorf("the waits end at %v, want %v", wakes, want)
 	}
-	_, problems := e.compile(ctx, e.db, e.Catalog(), FlowSpec{Name: "x", Object: "lead", Trigger: "made", Steps: []Step{{Do: "wait", Until: "TODAY() + 1", Open: true}}})
+	_, problems := e.Compile(ctx, e.DB(), e.Catalog(), FlowSpec{Name: "x", Object: "lead", Trigger: "made", Steps: []Step{{Do: "wait", Until: "TODAY() + 1", Open: true}}})
 	if len(problems) != 1 {
 		t.Errorf("open hours until a date: %v", problems)
 	}
@@ -250,7 +250,7 @@ func TestAWaitEndsWhenItsConditionHolds(t *testing.T) {
 	}
 	ok(t, e.Update(ctx, ana, "lead", saved, map[string]any{"status": "Working"}, nil))
 	e.drain(t)
-	if _, err := e.db.Exec(`UPDATE person SET status = 'Working' WHERE id = ?`, looked); err != nil {
+	if _, err := e.DB().Exec(`UPDATE person SET status = 'Working' WHERE id = ?`, looked); err != nil {
 		t.Fatal(err)
 	}
 	e.drain(t)
@@ -287,7 +287,7 @@ func TestAWaitEndsWhenItsConditionHolds(t *testing.T) {
 func TestAnAskGoesToTheOwnersManager(t *testing.T) {
 	e := start(t)
 	e.at("2026-12-07T15:00:00Z")
-	if _, err := e.db.Exec(`INSERT INTO _user_role (user_id, role) VALUES (1, 'manager')`); err != nil {
+	if _, err := e.DB().Exec(`INSERT INTO _user_role (user_id, role) VALUES (1, 'manager')`); err != nil {
 		t.Fatal(err)
 	}
 	made := e.switched(t, FlowSpec{Name: "Big deals", Object: "opportunity", Trigger: "made", Steps: []Step{{Do: "ask", Manager: true, Message: "{{Name}}"}}})
@@ -339,7 +339,7 @@ func TestAnIfWithAnOtherwise(t *testing.T) {
 	if tried[0].Did != "It doesn’t hold: the Otherwise steps would run" || !strings.HasPrefix(tried[1].Did, "Skipped") || tried[2].Did != "Would set Next step" {
 		t.Errorf("a try: %+v", tried)
 	}
-	_, problems := e.compile(ctx, e.db, e.Catalog(), FlowSpec{Name: "x", Object: "opportunity", Trigger: "made", Steps: []Step{
+	_, problems := e.Compile(ctx, e.DB(), e.Catalog(), FlowSpec{Name: "x", Object: "opportunity", Trigger: "made", Steps: []Step{
 		{Do: "set", On: "yes", Values: map[string]any{"next_step": "x"}}, {Do: "branch"}, {Do: "branch", If: "Amount > 1", On: "no"}}})
 	if fmt.Sprint(problems) != "[{steps.0.on A step runs on one side of an If that comes before it.} {steps.1.if Say what the If asks of the record.} {steps.2.on An If inside an If isn’t offered: give the step its own Only if.}]" {
 		t.Errorf("an If's refusals: %v", problems)

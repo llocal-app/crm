@@ -19,7 +19,7 @@ import (
 // keep is the rows of a table that a query names, each by its columns, for putting back.
 func (w *work) keep(table, where string, args ...any) ([]map[string]any, error) {
 	out := []map[string]any{}
-	rows, err := w.tx.QueryContext(w.ctx, fmt.Sprintf(`SELECT * FROM %s WHERE %s`, ident(table), where), args...)
+	rows, err := w.Tx.QueryContext(w.Ctx, fmt.Sprintf(`SELECT * FROM %s WHERE %s`, Ident(table), where), args...)
 	if err != nil {
 		return nil, err
 	}
@@ -61,9 +61,9 @@ func (w *work) putBack(table string, rows []map[string]any) error {
 					v = f
 				}
 			}
-			cols, marks, vals = append(cols, ident(c)), append(marks, "?"), append(vals, v)
+			cols, marks, vals = append(cols, Ident(c)), append(marks, "?"), append(vals, v)
 		}
-		if err := w.exec(fmt.Sprintf(`INSERT INTO %s (%s) VALUES (%s)`, ident(table), strings.Join(cols, ", "), strings.Join(marks, ", ")), vals...); err != nil {
+		if err := w.Exec(fmt.Sprintf(`INSERT INTO %s (%s) VALUES (%s)`, Ident(table), strings.Join(cols, ", "), strings.Join(marks, ", ")), vals...); err != nil {
 			return err
 		}
 	}
@@ -95,10 +95,10 @@ func (w *work) binItem(id, conversation int64, whole bool) error {
 	if err != nil {
 		return err
 	}
-	if err := w.exec(`INSERT INTO item_bin (id, kind, record_id, said, created_by, deleted_by, deleted_at, kept)
+	if err := w.Exec(`INSERT INTO item_bin (id, kind, record_id, said, created_by, deleted_by, deleted_at, kept)
 		SELECT i.id, i.kind, (SELECT l.record_id FROM conversation_link l WHERE l.conversation_id = i.conversation_id ORDER BY l.reason <> 'put', l.created_at LIMIT 1),
 			substr(trim(coalesce(nullif(c.subject, ''), i.body)), 1, 120), i.created_by, ?, ?, ?
-		FROM item i JOIN conversation c ON c.id = i.conversation_id WHERE i.id = ?`, w.me(), w.now, string(kept), id); err != nil || w.e.talk.Binned == nil {
+		FROM item i JOIN conversation c ON c.id = i.conversation_id WHERE i.id = ?`, w.Me(), w.Now, string(kept), id); err != nil || w.e.talk.Binned == nil {
 		return err
 	}
 	return w.e.talk.Binned(w, id)
@@ -106,7 +106,7 @@ func (w *work) binItem(id, conversation int64, whole bool) error {
 
 // standing are the kept rows of a table whose every column points at something still here.
 func (w *work) standing(table string, rows []map[string]any) ([]map[string]any, error) {
-	keys, err := foreignKeys(w.ctx, w.tx, table)
+	keys, err := foreignKeys(w.Ctx, w.Tx, table)
 	if err != nil {
 		return nil, err
 	}
@@ -115,7 +115,7 @@ func (w *work) standing(table string, rows []map[string]any) ([]map[string]any, 
 		here := 1
 		for _, k := range keys {
 			if here == 1 && row[k.from] != nil {
-				if err := w.tx.QueryRowContext(w.ctx, fmt.Sprintf(`SELECT count(*) FROM %s WHERE id = ?`, ident(k.table)), row[k.from]).Scan(&here); err != nil {
+				if err := w.Tx.QueryRowContext(w.Ctx, fmt.Sprintf(`SELECT count(*) FROM %s WHERE id = ?`, Ident(k.table)), row[k.from]).Scan(&here); err != nil {
 					return nil, err
 				}
 			}
@@ -135,10 +135,10 @@ func (e *Engine) BinnedActivities(ctx context.Context, v *Viewer) ([]map[string]
 		return out, nil
 	}
 	c := e.Catalog()
-	s := e.sel(c, v, c.objects["record"], false)
-	err := each(ctx, e.db, fmt.Sprintf(`SELECT b.id, b.kind, b.said, b.deleted_at, b.deleted_by, u.name, r.id, r.object_id, r.name, (%s) IS 1
+	s := e.Select(c, v, c.ByName["record"], false)
+	err := Each(ctx, e.db, fmt.Sprintf(`SELECT b.id, b.kind, b.said, b.deleted_at, b.deleted_by, u.name, r.id, r.object_id, r.name, (%s) IS 1
 		FROM item_bin b LEFT JOIN "_user" u ON u.id = b.deleted_by LEFT JOIN record r ON r.id = b.record_id
-		WHERE b.created_by = ?1 OR b.deleted_by = ?1 OR ?2 ORDER BY b.deleted_at DESC, b.id DESC LIMIT 200`, s.whichever("r")), []any{v.ID, v.Admin}, func(rows *sql.Rows) error {
+		WHERE b.created_by = ?1 OR b.deleted_by = ?1 OR ?2 ORDER BY b.deleted_at DESC, b.id DESC LIMIT 200`, s.Whichever("r")), []any{v.ID, v.Admin}, func(rows *sql.Rows) error {
 		var id int64
 		var kind, said, at string
 		var by, record, object sql.NullInt64
@@ -152,9 +152,9 @@ func (e *Engine) BinnedActivities(ctx context.Context, v *Viewer) ([]map[string]
 			row["deleted_by"], row["deleted_by.name"] = by.Int64, who.String
 		}
 		// What it was on is named only to whoever may read that.
-		if record.Valid && sees && c.byID[object.Int64] != nil {
-			o := c.byID[object.Int64]
-			row["on"] = map[string]any{"id": record.Int64, "object": o.Name, "name": e.called(v, o, name.String)}
+		if record.Valid && sees && c.ByID[object.Int64] != nil {
+			o := c.ByID[object.Int64]
+			row["on"] = map[string]any{"id": record.Int64, "object": o.Name, "name": e.Called(v, o, name.String)}
 		}
 		out = append(out, row)
 		return nil
@@ -168,11 +168,11 @@ func (e *Engine) RestoreActivity(ctx context.Context, v *Viewer, id int64) error
 	return e.write(ctx, v, func(w *work) error {
 		var kept string
 		var by, deleter sql.NullInt64
-		err := w.tx.QueryRowContext(w.ctx, `SELECT kept, created_by, deleted_by FROM item_bin WHERE id = ?`, id).Scan(&kept, &by, &deleter)
-		mine := w.v != nil && w.v.ID != 0 && (by.Int64 == w.v.ID || deleter.Int64 == w.v.ID || w.v.Admin)
+		err := w.Tx.QueryRowContext(w.Ctx, `SELECT kept, created_by, deleted_by FROM item_bin WHERE id = ?`, id).Scan(&kept, &by, &deleter)
+		mine := w.V != nil && w.V.ID != 0 && (by.Int64 == w.V.ID || deleter.Int64 == w.V.ID || w.V.Admin)
 		switch {
 		case err == sql.ErrNoRows || err == nil && !mine:
-			return refusing(404, i18n.T("bin.not_there", "That isn't in the Recycle Bin."))
+			return Refusing(404, i18n.T("bin.not_there", "That isn't in the Recycle Bin."))
 		case err != nil:
 			return err
 		}
@@ -184,12 +184,12 @@ func (e *Engine) RestoreActivity(ctx context.Context, v *Viewer, id int64) error
 		}
 		conversation := b["item"][0]["conversation_id"]
 		var here int
-		if err := w.tx.QueryRowContext(w.ctx, `SELECT count(*) FROM conversation WHERE id = ?`, conversation).Scan(&here); err != nil {
+		if err := w.Tx.QueryRowContext(w.Ctx, `SELECT count(*) FROM conversation WHERE id = ?`, conversation).Scan(&here); err != nil {
 			return err
 		}
 		if here == 0 {
 			if len(b["conversation"]) == 0 {
-				return refusing(400, i18n.T("bin.thread_gone", "The thread it was in is gone, so it can't come back."))
+				return Refusing(400, i18n.T("bin.thread_gone", "The thread it was in is gone, so it can't come back."))
 			}
 			// Links to records deleted for good meanwhile are left out: what it was on is what is still here.
 			if err := w.putBack("conversation", b["conversation"]); err != nil {
@@ -200,7 +200,7 @@ func (e *Engine) RestoreActivity(ctx context.Context, v *Viewer, id int64) error
 				return err
 			}
 			if len(links) == 0 {
-				return refusing(400, i18n.T("bin.record_gone", "What it was on is gone, so it can't come back."))
+				return Refusing(400, i18n.T("bin.record_gone", "What it was on is gone, so it can't come back."))
 			}
 			if err := w.putBack("conversation_link", links); err != nil {
 				return err
@@ -221,18 +221,18 @@ func (e *Engine) RestoreActivity(ctx context.Context, v *Viewer, id int64) error
 		}
 		for _, step := range []func() error{
 			func() error {
-				return w.exec(`INSERT OR REPLACE INTO item_search (rowid, body) SELECT i.id, trim(c.subject || ' ' || i.body) FROM item i JOIN conversation c ON c.id = i.conversation_id WHERE i.id = ?`, id)
+				return w.Exec(`INSERT OR REPLACE INTO item_search (rowid, body) SELECT i.id, trim(c.subject || ' ' || i.body) FROM item i JOIN conversation c ON c.id = i.conversation_id WHERE i.id = ?`, id)
 			},
 			func() error {
-				return w.exec(`UPDATE conversation SET item_count = (SELECT count(*) FROM item WHERE conversation_id = ?1) WHERE id = ?1`, conversation)
+				return w.Exec(`UPDATE conversation SET item_count = (SELECT count(*) FROM item WHERE conversation_id = ?1) WHERE id = ?1`, conversation)
 			},
-			func() error { return w.exec(`DELETE FROM item_bin WHERE id = ?`, id) },
+			func() error { return w.Exec(`DELETE FROM item_bin WHERE id = ?`, id) },
 		} {
 			if err := step(); err != nil {
 				return err
 			}
 		}
-		w.events = append(w.events, Event{"activity", id})
+		w.Events = append(w.Events, Event{"activity", id})
 		return nil
 	})
 }

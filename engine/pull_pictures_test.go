@@ -74,7 +74,7 @@ func TestThePullsPictures(t *testing.T) {
 		}
 	}
 	if saved := must(e.SaveImportMapping(ctx, ana, id, mapping.Mapping))(t); saved.Problems > 0 {
-		t.Fatalf("the mapping has problems: %s", firstProblem(&saved.Mapping))
+		t.Fatalf("the mapping has problems: %s", FirstProblem(&saved.Mapping))
 	}
 	settle := func(dry bool, state string) map[string]any {
 		must(e.LoadImport(ctx, ana, id, dry, false))(t)

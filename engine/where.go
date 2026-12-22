@@ -16,7 +16,7 @@ func (e *Engine) PageOf(ctx context.Context, v *Viewer, record int64) (string, e
 	} else if err != nil {
 		return "", err
 	}
-	if _, err := e.get(ctx, v, object, record, []string{"id"}); turnedDown(err) {
+	if _, err := e.Get(ctx, v, object, record, []string{"id"}); TurnedDown(err) {
 		return "", nil
 	} else if err != nil {
 		return "", err
@@ -27,7 +27,7 @@ func (e *Engine) PageOf(ctx context.Context, v *Viewer, record int64) (string, e
 // ItemPage is where a note, a call or a message is seen: the page of the record it was put on
 // first, for a viewer who may read it.
 func (e *Engine) ItemPage(ctx context.Context, v *Viewer, item int64) (string, error) {
-	if !e.hears(ctx, v, item) {
+	if !e.Hears(ctx, v, item) {
 		return "", nil
 	}
 	var record int64
@@ -41,7 +41,7 @@ func (e *Engine) ItemPage(ctx context.Context, v *Viewer, item int64) (string, e
 	return e.PageOf(ctx, v, record)
 }
 
-func turnedDown(err error) bool {
+func TurnedDown(err error) bool {
 	e, ok := err.(*Error)
 	return ok && e.Status < 500
 }

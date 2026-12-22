@@ -32,7 +32,7 @@ func TestAtomicWrites(t *testing.T) {
 		if _, err := e.Create(ctx, ben, "account", map[string]any{"name": "Never"}); err != nil {
 			return err
 		}
-		return refuse(400, "Changed my mind.")
+		return Refuse(400, "Changed my mind.")
 	})
 	refused(t, err, 400, "Changed my mind.")
 	if n := e.count(t, `SELECT count(*) FROM record WHERE name = 'Never'`); n != 0 {
@@ -115,7 +115,7 @@ func TestATally(t *testing.T) {
 	hot := must(e.Create(ctx, ben, "lead", map[string]any{"last_name": "Hot", "rating": "Hot", "industry": "Retail"}))(t)
 	cold := must(e.Create(ctx, ben, "lead", map[string]any{"last_name": "Cold"}))(t)
 	campaign := must(e.Create(ctx, ana, "campaign", map[string]any{"name": "Webinar"}))(t)
-	must(e.db.Exec(`INSERT INTO campaign_member_status (campaign_id, value, is_default) VALUES (?, 'Sent', 1)`, campaign))(t)
+	must(e.DB().Exec(`INSERT INTO campaign_member_status (campaign_id, value, is_default) VALUES (?, 'Sent', 1)`, campaign))(t)
 	must(e.Create(ctx, ana, "campaign_member", map[string]any{"campaign_id": campaign, "person_id": hot, "status": "Sent"}))(t)
 	rules := []PointRule{{ID: 1, Name: "Hot", Criteria: `ISPICKVAL(rating, "Hot")`, Points: 30}, {ID: 2, Name: "Retail", Criteria: `ISPICKVAL(industry, "Retail")`, Points: 10},
 		{ID: 3, Name: "Joined", Each: "campaign_member.person_id", Points: 5}}
@@ -143,7 +143,7 @@ func TestAPipelineChangeKeepsWhatItWas(t *testing.T) {
 	id := must(e.SavePipeline(ctx, ana, PipelineSpec{Object: "opportunity", Name: "Renewals", Stages: []StageSpec{{Name: "Due", Category: "open", Probability: &ten}, {Name: "Renewed", Category: "won"}}}))(t)
 	ok(t, second(e.SavePipeline(ctx, ana, PipelineSpec{ID: id, Object: "opportunity", Name: "Renewals", Stages: []StageSpec{{Name: "Due", Category: "open", Probability: &twenty, Needs: []Need{{"next_step", true}}}, {Name: "Renewed", Category: "won"}}})))
 	var detail string
-	if err := e.db.QueryRow(`SELECT detail FROM setup_audit WHERE area = 'pipeline' AND operation = 'changed' ORDER BY id DESC LIMIT 1`).Scan(&detail); err != nil {
+	if err := e.DB().QueryRow(`SELECT detail FROM setup_audit WHERE area = 'pipeline' AND operation = 'changed' ORDER BY id DESC LIMIT 1`).Scan(&detail); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(detail, `"was":{"name":"Renewals","is_active":true,"stages":[{"name":"Due","probability":10`) || !strings.Contains(detail, `"probability":20,"category":"open","is_active":true,"needs":["next_step"]`) {
@@ -157,7 +157,7 @@ func TestANewObjectStartsWithRightsByRole(t *testing.T) {
 	e := start(t)
 	o := must(e.MakeObject(ctx, ana, ObjectSpec{Label: "Site visit"}))(t)
 	got := map[string]string{}
-	rows, err := e.db.Query(`SELECT role, can_read || can_create || can_edit || can_delete FROM object_access WHERE object_id = ?`, o.ID)
+	rows, err := e.DB().Query(`SELECT role, can_read || can_create || can_edit || can_delete FROM object_access WHERE object_id = ?`, o.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,10 +181,10 @@ func TestACustomObjectsFieldsAreInItsLists(t *testing.T) {
 	date := must(e.MakeField(ctx, ana, FieldSpec{Object: o.Name, Label: "Visited on", Type: "date"}))(t)
 	notes := must(e.MakeField(ctx, ana, FieldSpec{Object: o.Name, Label: "Notes", Type: "long_text"}))(t)
 	var columns string
-	if err := e.db.QueryRow(`SELECT group_concat(columns, ' ') FROM _list_view WHERE object_id = ? AND is_standard = 1`, o.ID).Scan(&columns); err != nil {
+	if err := e.DB().QueryRow(`SELECT group_concat(columns, ' ') FROM _list_view WHERE object_id = ? AND is_standard = 1`, o.ID).Scan(&columns); err != nil {
 		t.Fatal(err)
 	}
-	name, owner := e.Catalog().objects[o.Name].byName["name"].ID, e.Catalog().objects["record"].byName["owner_id"].ID
+	name, owner := e.Catalog().ByName[o.Name].Field("name").ID, e.Catalog().ByName["record"].Field("owner_id").ID
 	one := fmt.Sprintf("[%d,%d,%d,%d]", name, owner, date.ID, notes.ID)
 	if strings.ReplaceAll(columns, " ", "") != one+one+one {
 		t.Errorf("its lists' columns: %s", columns)

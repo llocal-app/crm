@@ -33,7 +33,7 @@ func (f fence) Field(v *Viewer, fl *Field) string {
 	if v == nil || v.Admin {
 		return ""
 	}
-	return f.fields[fl.object.Name+"."+fl.Name]
+	return f.fields[fl.Object.Name+"."+fl.Name]
 }
 
 // everyone lets every viewer do everything: what the sweep is measured against.
@@ -58,7 +58,7 @@ func sweep(t *testing.T, e *Engine, v *Viewer) (map[int64]bool, string) {
 	}
 	c := e.Catalog()
 	for _, o := range c.Objects {
-		if !o.stored() || o.RemovedAt != "" {
+		if !o.Stored() || o.RemovedAt != "" {
 			continue
 		}
 		var fields, numbers, own, lookups []string
@@ -68,13 +68,13 @@ func sweep(t *testing.T, e *Engine, v *Viewer) (map[int64]bool, string) {
 				continue
 			}
 			fields, own = append(fields, f.Name), append(own, f.Name)
-			if f.lookup != nil && f.Type != "stage" {
+			if f.Target != nil && f.Type != "stage" {
 				lookups = append(lookups, f.Name)
 			}
-			if as := f.as(); as == "currency" || as == "number" {
+			if as := f.As(); as == "currency" || as == "number" {
 				numbers = append(numbers, f.Name)
-			} else if f.lookup != nil && f.lookup.stored() && len(f.lookup.Fields) > 0 && e.Access.Field(v, f.lookup.Fields[len(f.lookup.Fields)-1]) != "hidden" {
-				fields = append(fields, f.Name+"."+f.lookup.Fields[len(f.lookup.Fields)-1].Name)
+			} else if f.Target != nil && f.Target.Stored() && len(f.Target.Fields) > 0 && e.Access.Field(v, f.Target.Fields[len(f.Target.Fields)-1]) != "hidden" {
+				fields = append(fields, f.Name+"."+f.Target.Fields[len(f.Target.Fields)-1].Name)
 			}
 			if f.Type == "stage" || f.Type == "picklist" && group == "" {
 				group = f.Name
@@ -125,7 +125,7 @@ func sweep(t *testing.T, e *Engine, v *Viewer) (map[int64]bool, string) {
 		for _, r := range o.Related {
 			reports = append(reports, Report{Object: o.Name, With: r.Object + "." + r.Field, Rows: []By{{Field: "id"}}, Columns: []string{"id"}})
 		}
-		if stageOf(o) != nil {
+		if StageOf(o) != nil {
 			reports = append(reports, Report{Object: o.Name, With: "history", Rows: []By{{Field: "history.stage"}}, Values: []Measure{{Fn: "avg", Field: "history.days"}}})
 		}
 		for i, r := range reports {
@@ -590,10 +590,10 @@ func TestNothingSentIsRunAsSQL(t *testing.T) {
 	refused(t, second(e.List(ctx, ben, Query{Object: "account", After: "WyIxJyBPUiAxPTEiXQ"})), 400, "no longer there")
 	// A custom thing's name is letters, digits and single underscores, ending __c.
 	for _, name := range []string{`x"; DROP TABLE record; --`, "record", "sqlite_master", "a__b", "_user"} {
-		if o, err := e.MakeObject(ctx, ana, ObjectSpec{Name: name, Label: "Thing " + name}); err == nil && !customName.MatchString(o.Table) {
+		if o, err := e.MakeObject(ctx, ana, ObjectSpec{Name: name, Label: "Thing " + name}); err == nil && !CustomName.MatchString(o.Table) {
 			t.Errorf("an object named %q has the table %q", name, o.Table)
 		}
-		if f, err := e.MakeField(ctx, ana, FieldSpec{Object: "account", Name: name, Label: "Field " + name, Type: "text"}); err == nil && !customName.MatchString(f.Column) {
+		if f, err := e.MakeField(ctx, ana, FieldSpec{Object: "account", Name: name, Label: "Field " + name, Type: "text"}); err == nil && !CustomName.MatchString(f.Column) {
 			t.Errorf("a field named %q has the column %q", name, f.Column)
 		}
 	}

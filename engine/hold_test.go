@@ -8,7 +8,7 @@ import (
 
 func (e *Engine) stageNamed(t testing.TB, name string) int64 {
 	t.Helper()
-	for id, st := range e.Catalog().stages {
+	for id, st := range e.Catalog().StageByID {
 		if st.Name == name {
 			return id
 		}
@@ -29,7 +29,7 @@ func TestAnAskHoldsTheChangeThatSetItOff(t *testing.T) {
 		return must(e.Create(ctx, ben, "opportunity", map[string]any{"name": name, "amount": amount, "close_date": "2027-01-31", "stage_id": "Negotiation/Review"}))(t)
 	}
 	stage := func(id int64) string {
-		return e.Catalog().stages[num(must(e.Get(ctx, ana, "opportunity", id, []string{"stage_id"}))(t)["stage_id"])].Name
+		return e.Catalog().StageByID[Num(must(e.Get(ctx, ana, "opportunity", id, []string{"stage_id"}))(t)["stage_id"])].Name
 	}
 
 	// A small deal is won at once: the condition is tested on the record as the change leaves it.
@@ -124,7 +124,7 @@ func TestTheApproverMakesTheirOwnChange(t *testing.T) {
 	ok(t, e.Update(ctx, cy, "opportunity", id, map[string]any{"stage_id": "Closed Won"}, nil))
 	e.drain(t)
 	got := must(e.Get(ctx, ana, "opportunity", id, []string{"stage_id", "next_step"}))(t)
-	if num(got["stage_id"]) != won || got["next_step"] != "Book the install" {
+	if Num(got["stage_id"]) != won || got["next_step"] != "Book the install" {
 		t.Errorf("Cy's own change: %v", got)
 	}
 	if e.count(t, `SELECT count(*) FROM field_history WHERE record_id = ? AND event = 'approval' AND old_value = 'approved' AND new_value LIKE 'Their own change%'`, id) != 1 {

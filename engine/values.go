@@ -15,7 +15,7 @@ import (
 )
 
 var (
-	emailForm = regexp.MustCompile(`^[^@\s]+@[^@\s]+\.[^@\s]+$`)
+	EmailForm = regexp.MustCompile(`^[^@\s]+@[^@\s]+\.[^@\s]+$`)
 	phoneForm = regexp.MustCompile(`^[0-9+()\-. /x#*]*[0-9][0-9+()\-. /x#*]*$`)
 )
 
@@ -38,14 +38,14 @@ func (c *Catalog) parse(f *Field, raw any, loose bool) (any, error) {
 			raw = nil
 		}
 	}
-	as := f.as()
+	as := f.As()
 	if raw == nil {
 		if as == "checkbox" {
 			return int64(0), nil
 		}
 		return nil, nil
 	}
-	bad := func(want string) (any, error) { return nil, refuse(400, "%s %s.", f.Label, want) }
+	bad := func(want string) (any, error) { return nil, Refuse(400, "%s %s.", f.Label, want) }
 	text, isText := raw.(string)
 	whole := func() (int64, bool) {
 		switch v := raw.(type) {
@@ -106,7 +106,7 @@ func (c *Catalog) parse(f *Field, raw any, loose bool) (any, error) {
 		if err != nil {
 			return bad("must be a time, like 2026-12-05T15:04:05Z")
 		}
-		return t.UTC().Format(stamp), nil
+		return t.UTC().Format(Stamp), nil
 	case "multi_picklist":
 		var chosen []string
 		if list, ok := raw.([]any); ok {
@@ -118,7 +118,7 @@ func (c *Catalog) parse(f *Field, raw any, loose bool) (any, error) {
 		}
 		var values []string
 		for _, one := range chosen {
-			v, ok := f.pick(strings.TrimSpace(one), loose)
+			v, ok := f.PickValue(strings.TrimSpace(one), loose)
 			if !ok {
 				return bad("can be any of: " + f.offered())
 			}
@@ -135,7 +135,7 @@ func (c *Catalog) parse(f *Field, raw any, loose bool) (any, error) {
 		}
 		return strings.Join(slices.Compact(values), ";"), nil
 	case "picklist":
-		v, ok := f.pick(fmt.Sprint(raw), loose)
+		v, ok := f.PickValue(fmt.Sprint(raw), loose)
 		if !ok {
 			return bad("must be one of: " + f.offered())
 		}
@@ -149,7 +149,7 @@ func (c *Catalog) parse(f *Field, raw any, loose bool) (any, error) {
 	}
 	switch f.Type {
 	case "email":
-		if text = strings.ToLower(text); !emailForm.MatchString(text) {
+		if text = strings.ToLower(text); !EmailForm.MatchString(text) {
 			return bad("must be an email address, like dana@acme.example")
 		}
 	case "phone":
@@ -164,7 +164,7 @@ func (c *Catalog) parse(f *Field, raw any, loose bool) (any, error) {
 			return bad("must be a web address, like https://acme.example")
 		}
 	case "rich_text":
-		text = sanitize(text)
+		text = Sanitize(text)
 		fallthrough
 	case "long_text":
 		if utf8.RuneCountInString(text) > 131072 {
@@ -183,10 +183,10 @@ func (c *Catalog) parse(f *Field, raw any, loose bool) (any, error) {
 }
 
 // value is parse, where a stage may also be given by its name, as people and agents know it.
-func (c *Catalog) value(f *Field, raw any, loose bool) (any, error) {
+func (c *Catalog) Value(f *Field, raw any, loose bool) (any, error) {
 	if text, ok := raw.(string); ok && f.Type == "stage" {
-		for _, st := range c.stages {
-			if c.objects[st.pipeline.Object].byName[f.Name] == f && strings.EqualFold(st.Name, strings.TrimSpace(text)) {
+		for _, st := range c.StageByID {
+			if c.ByName[st.Pipeline.Object].byName[f.Name] == f && strings.EqualFold(st.Name, strings.TrimSpace(text)) {
 				raw = st.ID
 			}
 		}
@@ -196,7 +196,7 @@ func (c *Catalog) value(f *Field, raw any, loose bool) (any, error) {
 
 // pick finds a picklist value by its value or, as people and agents write it, its label.
 // A list with no values yet takes whatever is given.
-func (f *Field) pick(text string, loose bool) (string, bool) {
+func (f *Field) PickValue(text string, loose bool) (string, bool) {
 	if loose || len(f.Values) == 0 {
 		return text, text != ""
 	}
@@ -210,9 +210,9 @@ func (f *Field) pick(text string, loose bool) (string, bool) {
 
 // rank is a picklist value's place in its list, which runs up as a case's priorities do, from
 // Low to Urgent; nothing stands where the list's default does, and a value not listed lowest.
-func (f *Field) rank(v any) int {
+func (f *Field) Rank(v any) int {
 	for i, x := range f.Values {
-		if v != nil && x.Value == str(v) || v == nil && x.Default {
+		if v != nil && x.Value == Str(v) || v == nil && x.Default {
 			return i
 		}
 	}
@@ -223,9 +223,9 @@ func (f *Field) rank(v any) int {
 // its controlling field holds ctl: a value is offered for the controlling values in its When,
 // or always when it has none.
 func (f *Field) unoffered(stored, ctl any) string {
-	for _, chosen := range strings.Split(str(stored), ";") {
+	for _, chosen := range strings.Split(Str(stored), ";") {
 		for _, v := range f.Values {
-			if v.Value == chosen && len(v.When) > 0 && !slices.Contains(v.When, str(ctl)) {
+			if v.Value == chosen && len(v.When) > 0 && !slices.Contains(v.When, Str(ctl)) {
 				return chosen
 			}
 		}
@@ -245,8 +245,8 @@ func (f *Field) offered() string {
 
 // shown is a stored value as the API gives it: a checkbox as true or false, a multi-select
 // as a list, everything else as it is kept (money in the currency's smallest unit).
-func shown(f *Field, v any) any {
-	switch f.as() {
+func Shown(f *Field, v any) any {
+	switch f.As() {
 	case "checkbox":
 		return v != nil && v != int64(0)
 	case "multi_picklist":
@@ -258,7 +258,7 @@ func shown(f *Field, v any) any {
 }
 
 // same says two stored values are one: 5 and 5.0 are.
-func same(a, b any) bool {
+func Same(a, b any) bool {
 	x, isX := a.(int64)
 	y, isY := b.(int64)
 	if fa, ok := a.(float64); ok && isY {
@@ -337,14 +337,14 @@ var (
 	unsafe  = regexp.MustCompile(`(?is)<script\b.*?(</script\s*>|$)|<style\b.*?(</style\s*>|$)|<!--.*?(-->|$)`)
 	tag     = regexp.MustCompile(`^<(/?)([a-zA-Z][a-zA-Z0-9]*)([^<>]*)>`)
 	href    = regexp.MustCompile(`(?i)\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))`)
-	anyTag  = regexp.MustCompile(`<[^>]*>`)
+	AnyTag  = regexp.MustCompile(`<[^>]*>`)
 	allowed = map[string]bool{"b": true, "strong": true, "i": true, "em": true, "u": true, "s": true, "p": true, "br": true, "ul": true, "ol": true, "li": true,
 		"a": true, "blockquote": true, "h1": true, "h2": true, "h3": true, "code": true, "pre": true}
 )
 
 // sanitize cuts formatted text down to a safe few tags, with no attribute but a link's
 // address, which must be a web or mail one. Everything else that looks like markup is text.
-func sanitize(in string) string {
+func Sanitize(in string) string {
 	in = unsafe.ReplaceAllString(in, "")
 	var out strings.Builder
 	var open []string
@@ -409,7 +409,7 @@ func searchText(o *Object, values map[string]any) string {
 			continue
 		}
 		if f.Type == "rich_text" {
-			text = html.UnescapeString(anyTag.ReplaceAllString(text, " "))
+			text = html.UnescapeString(AnyTag.ReplaceAllString(text, " "))
 		}
 		words = append(words, text)
 	}

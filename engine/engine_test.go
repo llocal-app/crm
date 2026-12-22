@@ -126,7 +126,7 @@ func refused(t testing.TB, err error, status int, says string) {
 func (e *Engine) count(t testing.TB, query string, args ...any) int {
 	t.Helper()
 	var n int
-	if err := e.db.QueryRowContext(ctx, query, args...).Scan(&n); err != nil {
+	if err := e.DB().QueryRowContext(ctx, query, args...).Scan(&n); err != nil {
 		t.Fatal(err, query)
 	}
 	return n
@@ -227,8 +227,8 @@ func TestNumbersThatAreNoNumber(t *testing.T) {
 func TestAReadHasItsTime(t *testing.T) {
 	e := start(t)
 	must(e.Create(ctx, ben, "account", map[string]any{"name": "Acme"}))(t)
-	readFor = time.Nanosecond
-	t.Cleanup(func() { readFor = 2 * time.Second })
+	ReadFor = time.Nanosecond
+	t.Cleanup(func() { ReadFor = 2 * time.Second })
 	refused(t, second(e.List(ctx, ben, Query{Object: "account"})), 400, "Too many matches")
 	refused(t, second(e.Totals(ctx, ben, Query{Object: "account"}, nil, "")), 400, "Too many matches")
 	refused(t, second(e.Find(ctx, ben, "acme", "", false, 20)), 400, "Too many matches")
@@ -265,7 +265,7 @@ func TestATimeIsFilteredByDays(t *testing.T) {
 	quiet := map[string]string{"Old": "2026-10-01T15:00:00Z", "Month": "2026-11-08T20:00:00Z", "Week": "2026-12-03T15:00:00Z"}
 	for name, at := range quiet {
 		id := must(e.Create(ctx, ana, "opportunity", map[string]any{"name": name, "stage_id": 1, "close_date": "2027-01-31"}))(t)
-		ok(t, second(e.db.ExecContext(ctx, `UPDATE record SET last_activity_at = ? WHERE id = ?`, at, id)))
+		ok(t, second(e.DB().ExecContext(ctx, `UPDATE record SET last_activity_at = ? WHERE id = ?`, at, id)))
 	}
 	must(e.Create(ctx, ana, "opportunity", map[string]any{"name": "Never", "stage_id": 1, "close_date": "2027-01-31"}))(t)
 	names := func(f ...Filter) string {

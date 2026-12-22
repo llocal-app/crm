@@ -179,12 +179,12 @@ func keyable(o *Object, key string) bool {
 // Inbounds are the addresses that take data in, with what arrived at each in the last day.
 // For an Admin.
 func (e *Engine) Inbounds(ctx context.Context, v *Viewer) ([]Inbound, error) {
-	if err := admin(v); err != nil {
+	if err := OnlyAdmin(v); err != nil {
 		return nil, err
 	}
 	out := []Inbound{}
-	day := e.Now().Add(-24 * time.Hour).UTC().Format(stamp)
-	err := each(ctx, e.db, `SELECT i.id, i.name, o.name, i.mode, i.key_field, i.mapping, i.role, i.signature, i.created_at, i.arrived_at,
+	day := e.Now().Add(-24 * time.Hour).UTC().Format(Stamp)
+	err := Each(ctx, e.db, `SELECT i.id, i.name, o.name, i.mode, i.key_field, i.mapping, i.role, i.signature, i.created_at, i.arrived_at,
 		(SELECT json_group_object(outcome, n) FROM (SELECT outcome, count(*) n FROM inbound_log WHERE inbound_id = i.id AND arrived_at > ? GROUP BY outcome))
 		FROM inbound i JOIN _object o ON o.id = i.object_id ORDER BY i.name COLLATE NOCASE`, []any{day}, func(rows *sql.Rows) error {
 		var in Inbound
@@ -202,7 +202,7 @@ func (e *Engine) Inbounds(ctx context.Context, v *Viewer) ([]Inbound, error) {
 // SaveInbound keeps an address that takes data in, and for a new one answers its address,
 // shown this once: only its token's hash is kept. For an Admin.
 func (e *Engine) SaveInbound(ctx context.Context, v *Viewer, spec InboundSpec) (id int64, address string, err error) {
-	if err := admin(v); err != nil {
+	if err := OnlyAdmin(v); err != nil {
 		return 0, "", err
 	}
 	o, err := e.checkInbound(e.Catalog(), &spec)
@@ -211,7 +211,7 @@ func (e *Engine) SaveInbound(ctx context.Context, v *Viewer, spec InboundSpec) (
 	}
 	var secret any
 	if spec.Secret != "" && spec.Header != "" {
-		if secret, err = e.seal([]byte(spec.Secret), "inbound"); err != nil {
+		if secret, err = e.Seal([]byte(spec.Secret), "inbound"); err != nil {
 			return 0, "", err
 		}
 	}
@@ -221,29 +221,29 @@ func (e *Engine) SaveInbound(ctx context.Context, v *Viewer, spec InboundSpec) (
 		var err error
 		if spec.ID == 0 {
 			var res sql.Result
-			if res, err = w.tx.ExecContext(w.ctx, `INSERT INTO inbound (name, object_id, mode, key_field, mapping, role, token_hash, signature, secret, created_at, created_by)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, spec.Name, o.ID, spec.Mode, spec.Key, string(mapping), spec.Role, hashed(token), spec.Header, secret, w.now, w.me()); err == nil {
+			if res, err = w.Tx.ExecContext(w.Ctx, `INSERT INTO inbound (name, object_id, mode, key_field, mapping, role, token_hash, signature, secret, created_at, created_by)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, spec.Name, o.ID, spec.Mode, spec.Key, string(mapping), spec.Role, hashed(token), spec.Header, secret, w.Now, w.Me()); err == nil {
 				id, _ = res.LastInsertId()
 			}
 		} else {
 			var res sql.Result
 			id = spec.ID
-			if res, err = w.tx.ExecContext(w.ctx, `UPDATE inbound SET name = ?, object_id = ?, mode = ?, key_field = ?, mapping = ?, role = ?, signature = ?,
+			if res, err = w.Tx.ExecContext(w.Ctx, `UPDATE inbound SET name = ?, object_id = ?, mode = ?, key_field = ?, mapping = ?, role = ?, signature = ?,
 				secret = CASE WHEN ?7 = '' THEN NULL WHEN ?8 IS NULL THEN secret ELSE ?8 END WHERE id = ?9`, spec.Name, o.ID, spec.Mode, spec.Key, string(mapping), spec.Role, spec.Header, secret, id); err == nil {
 				if n, _ := res.RowsAffected(); n == 0 {
-					return refusing(404, i18n.T("inbound.none", "There’s no such address."))
+					return Refusing(404, i18n.T("inbound.none", "There’s no such address."))
 				}
 			}
 		}
 		if err != nil && strings.Contains(err.Error(), "UNIQUE") {
-			return refusingOn("name", i18n.T("inbound.taken", "Another address has this name."))
+			return RefusingOn("name", i18n.T("inbound.taken", "Another address has this name."))
 		} else if err != nil {
 			return err
 		}
-		if spec.Header != "" && e.exists(w.ctx, w.tx, `SELECT 1 FROM inbound WHERE id = ? AND secret IS NULL`, id) == nil {
-			return refusingOn("secret", i18n.T("inbound.secret", "Give the secret the sender signs with, or leave the header empty."))
+		if spec.Header != "" && e.Exists(w.Ctx, w.Tx, `SELECT 1 FROM inbound WHERE id = ? AND secret IS NULL`, id) == nil {
+			return RefusingOn("secret", i18n.T("inbound.secret", "Give the secret the sender signs with, or leave the header empty."))
 		}
-		return w.audit("inbound", map[bool]string{true: "made", false: "changed"}[spec.ID == 0], spec.Name, map[string]any{"object": o.Name, "mode": spec.Mode, "role": spec.Role})
+		return w.Audit("inbound", map[bool]string{true: "made", false: "changed"}[spec.ID == 0], spec.Name, map[string]any{"object": o.Name, "mode": spec.Mode, "role": spec.Role})
 	})
 	if err != nil || spec.ID != 0 {
 		return id, "", err
@@ -254,16 +254,16 @@ func (e *Engine) SaveInbound(ctx context.Context, v *Viewer, spec InboundSpec) (
 // NewInboundAddress gives an address a new token, shown this once: the one before stops
 // working at once. For an Admin.
 func (e *Engine) NewInboundAddress(ctx context.Context, v *Viewer, id int64) (string, error) {
-	if err := admin(v); err != nil {
+	if err := OnlyAdmin(v); err != nil {
 		return "", err
 	}
 	token := newToken()
 	err := e.write(ctx, v, func(w *work) error {
 		var name string
-		if err := w.tx.QueryRowContext(w.ctx, `UPDATE inbound SET token_hash = ? WHERE id = ? RETURNING name`, hashed(token), id).Scan(&name); err != nil {
-			return cmpErr(ignore(err, sql.ErrNoRows), refusing(404, i18n.T("inbound.none", "There’s no such address.")))
+		if err := w.Tx.QueryRowContext(w.Ctx, `UPDATE inbound SET token_hash = ? WHERE id = ? RETURNING name`, hashed(token), id).Scan(&name); err != nil {
+			return CmpErr(Ignore(err, sql.ErrNoRows), Refusing(404, i18n.T("inbound.none", "There’s no such address.")))
 		}
-		return w.audit("inbound", "changed", name, map[string]any{"address": "new"})
+		return w.Audit("inbound", "changed", name, map[string]any{"address": "new"})
 	})
 	if err != nil {
 		return "", err
@@ -274,22 +274,22 @@ func (e *Engine) NewInboundAddress(ctx context.Context, v *Viewer, id int64) (st
 // RemoveInbound removes an address and its log: what posts to it is refused from then on.
 // For an Admin.
 func (e *Engine) RemoveInbound(ctx context.Context, v *Viewer, id int64) error {
-	if err := admin(v); err != nil {
+	if err := OnlyAdmin(v); err != nil {
 		return err
 	}
 	return e.write(ctx, v, func(w *work) error {
 		var name string
-		if err := w.tx.QueryRowContext(w.ctx, `DELETE FROM inbound WHERE id = ? RETURNING name`, id).Scan(&name); err != nil {
-			return cmpErr(ignore(err, sql.ErrNoRows), refusing(404, i18n.T("inbound.none", "There’s no such address.")))
+		if err := w.Tx.QueryRowContext(w.Ctx, `DELETE FROM inbound WHERE id = ? RETURNING name`, id).Scan(&name); err != nil {
+			return CmpErr(Ignore(err, sql.ErrNoRows), Refusing(404, i18n.T("inbound.none", "There’s no such address.")))
 		}
-		return w.audit("inbound", "removed", name, map[string]any{})
+		return w.Audit("inbound", "removed", name, map[string]any{})
 	})
 }
 
 // InboundLog is what arrived at an address, newest first, before the line with the id given:
 // each record it made or changed, or why it was refused. For an Admin.
 func (e *Engine) InboundLog(ctx context.Context, v *Viewer, id, before int64, limit int) ([]Arrival, error) {
-	if err := admin(v); err != nil {
+	if err := OnlyAdmin(v); err != nil {
 		return nil, err
 	}
 	if limit <= 0 || limit > 100 {
@@ -298,11 +298,11 @@ func (e *Engine) InboundLog(ctx context.Context, v *Viewer, id, before int64, li
 	if before <= 0 {
 		before = 1 << 62
 	}
-	if e.exists(ctx, e.db, `SELECT 1 FROM inbound WHERE id = ?`, id) != nil {
-		return nil, refusing(404, i18n.T("inbound.none", "There’s no such address."))
+	if e.Exists(ctx, e.db, `SELECT 1 FROM inbound WHERE id = ?`, id) != nil {
+		return nil, Refusing(404, i18n.T("inbound.none", "There’s no such address."))
 	}
 	out := []Arrival{}
-	err := each(ctx, e.db, fmt.Sprintf(`SELECT id, arrived_at, outcome, record_id, said, body FROM inbound_log WHERE inbound_id = ? AND id < ? ORDER BY id DESC LIMIT %d`, limit),
+	err := Each(ctx, e.db, fmt.Sprintf(`SELECT id, arrived_at, outcome, record_id, said, body FROM inbound_log WHERE inbound_id = ? AND id < ? ORDER BY id DESC LIMIT %d`, limit),
 		[]any{id, before}, func(rows *sql.Rows) error {
 			var a Arrival
 			err := rows.Scan(&a.ID, &a.At, &a.Outcome, &a.Record, &a.Said, &a.Body)
@@ -317,9 +317,9 @@ func (e *Engine) InboundLog(ctx context.Context, v *Viewer, id, before int64, li
 		}
 		var kind int64
 		var name string
-		if e.db.QueryRowContext(ctx, `SELECT object_id, name FROM record WHERE id = ?`, *a.Record).Scan(&kind, &name) == nil && c.byID[kind] != nil {
-			if o := c.byID[kind]; e.Sees(ctx, v, Event{o.Name, *a.Record}) {
-				a.Object, a.Name = o.Name, e.called(v, o, name)
+		if e.db.QueryRowContext(ctx, `SELECT object_id, name FROM record WHERE id = ?`, *a.Record).Scan(&kind, &name) == nil && c.ByID[kind] != nil {
+			if o := c.ByID[kind]; e.Sees(ctx, v, Event{o.Name, *a.Record}) {
+				a.Object, a.Name = o.Name, e.Called(v, o, name)
 			}
 		}
 	}
@@ -350,7 +350,7 @@ var errTrial = errors.New("a trial keeps nothing")
 // TryInbound says what an address would do with a sample of what its sender posts, through the
 // same checks, and keeps nothing. For an Admin, before saving it.
 func (e *Engine) TryInbound(ctx context.Context, v *Viewer, spec InboundSpec, sample json.RawMessage) (*Trial, error) {
-	if err := admin(v); err != nil {
+	if err := OnlyAdmin(v); err != nil {
 		return nil, err
 	}
 	c := e.Catalog()
@@ -366,7 +366,7 @@ func (e *Engine) TryInbound(ctx context.Context, v *Viewer, spec InboundSpec, sa
 	out := &Trial{Values: []TrialValue{}, Said: problems}
 	for _, m := range spec.Mapping {
 		if f := o.byName[m.Field]; f != nil && values[m.Field] != nil {
-			out.Values = append(out.Values, TrialValue{f.Name, f.Label, values[f.Name], fmt.Sprint(c.said(ctx, e.db, f, values[f.Name]))})
+			out.Values = append(out.Values, TrialValue{f.Name, f.Label, values[f.Name], fmt.Sprint(c.Said(ctx, e.db, f, values[f.Name]))})
 		}
 	}
 	if len(problems) > 0 {
@@ -377,7 +377,7 @@ func (e *Engine) TryInbound(ctx context.Context, v *Viewer, spec InboundSpec, sa
 	err = e.write(ctx, in.viewer(), func(w *work) error {
 		var err error
 		if out.Record, out.Outcome, err = w.arrive(in, values, key); err == nil {
-			out.Name = w.e.called(v, o, w.nameOf(out.Record))
+			out.Name = w.e.Called(v, o, w.nameOf(out.Record))
 			err = errTrial
 		}
 		return err
@@ -397,7 +397,7 @@ func (e *Engine) TryInbound(ctx context.Context, v *Viewer, spec InboundSpec, sa
 
 func (w *work) nameOf(id int64) string {
 	var name string
-	w.tx.QueryRowContext(w.ctx, `SELECT name FROM record WHERE id = ?`, id).Scan(&name)
+	w.Tx.QueryRowContext(w.Ctx, `SELECT name FROM record WHERE id = ?`, id).Scan(&name)
 	return name
 }
 
@@ -428,13 +428,13 @@ func (e *Engine) Receive(ctx context.Context, token, kind string, header func(st
 	err := e.db.QueryRowContext(ctx, `SELECT id, name, object_id, mode, key_field, mapping, role, signature, secret, coalesce(created_by, 0) FROM inbound WHERE token_hash = ?`, hashed(token)).
 		Scan(&in.id, &in.name, &object, &in.mode, &in.key, &mapping, &in.role, &in.header, &in.secret, &in.owner)
 	if err == sql.ErrNoRows {
-		return nil, refusing(404, i18n.T("inbound.nowhere", "There’s no address here."))
+		return nil, Refusing(404, i18n.T("inbound.nowhere", "There’s no address here."))
 	} else if err != nil {
 		return nil, err
 	}
 	c := e.Catalog()
-	if in.object = c.byID[object]; in.object == nil {
-		return nil, refusing(410, i18n.T("inbound.object_gone", "What this address wrote is no longer in the CRM."))
+	if in.object = c.ByID[object]; in.object == nil {
+		return nil, Refusing(410, i18n.T("inbound.object_gone", "What this address wrote is no longer in the CRM."))
 	}
 	if err := json.Unmarshal([]byte(mapping), &in.maps); err != nil {
 		return nil, err
@@ -495,15 +495,15 @@ func (w *work) logged(inbound int64, outcome string, record int64, said string, 
 	if len(body) > 4<<10 {
 		body = append(body[:4<<10:4<<10], []byte("…")...)
 	}
-	return cmpErr(w.exec(`INSERT INTO inbound_log (inbound_id, arrived_at, outcome, record_id, said, body) VALUES (?, ?, ?, ?, ?, ?)`, inbound, w.now, outcome, nullID(record), said, string(body)),
-		cmpErr(w.exec(`UPDATE inbound SET arrived_at = ? WHERE id = ?`, w.now, inbound),
-			w.exec(`DELETE FROM inbound_log WHERE inbound_id = ?1 AND id <= (SELECT id FROM inbound_log WHERE inbound_id = ?1 ORDER BY id DESC LIMIT 1 OFFSET ?2)`, inbound, logKept)))
+	return CmpErr(w.Exec(`INSERT INTO inbound_log (inbound_id, arrived_at, outcome, record_id, said, body) VALUES (?, ?, ?, ?, ?, ?)`, inbound, w.Now, outcome, NullID(record), said, string(body)),
+		CmpErr(w.Exec(`UPDATE inbound SET arrived_at = ? WHERE id = ?`, w.Now, inbound),
+			w.Exec(`DELETE FROM inbound_log WHERE inbound_id = ?1 AND id <= (SELECT id FROM inbound_log WHERE inbound_id = ?1 ORDER BY id DESC LIMIT 1 OFFSET ?2)`, inbound, logKept)))
 }
 
 // signed checks the sender's signature: HMAC-SHA256 of the body, keyed with the secret, in
 // hex or base64, with or without sha256= before it, as most senders write it.
 func (e *Engine) signedBy(in *inbound, said string, body []byte) error {
-	secret, err := e.unseal(in.secret, "inbound")
+	secret, err := e.Unseal(in.secret, "inbound")
 	if err != nil {
 		return err
 	}
@@ -517,7 +517,7 @@ func (e *Engine) signedBy(in *inbound, said string, body []byte) error {
 			return nil
 		}
 	}
-	return refusing(401, i18n.T("inbound.unsigned", "Its signature in {header} doesn’t match: it isn’t from the sender this address was given, or the secret differs.", "header", in.header))
+	return Refusing(401, i18n.T("inbound.unsigned", "Its signature in {header} doesn’t match: it isn’t from the sender this address was given, or the secret differs.", "header", in.header))
 }
 
 // posted reads what was posted: a JSON object, a list of up to 100, or a form's fields.
@@ -525,7 +525,7 @@ func posted(body []byte, kind string) ([]map[string]any, error) {
 	if strings.HasPrefix(kind, "application/x-www-form-urlencoded") {
 		form, err := url.ParseQuery(string(body))
 		if err != nil {
-			return nil, refusing(400, i18n.T("inbound.form", "What arrived isn’t a form’s fields."))
+			return nil, Refusing(400, i18n.T("inbound.form", "What arrived isn’t a form’s fields."))
 		}
 		one := map[string]any{}
 		for k, v := range form {
@@ -537,26 +537,26 @@ func posted(body []byte, kind string) ([]map[string]any, error) {
 	dec.UseNumber()
 	var raw any
 	if err := dec.Decode(&raw); err != nil {
-		return nil, refusing(400, i18n.T("inbound.json", "What arrived isn’t JSON: send an object, or a list of objects."))
+		return nil, Refusing(400, i18n.T("inbound.json", "What arrived isn’t JSON: send an object, or a list of objects."))
 	}
 	switch raw := raw.(type) {
 	case map[string]any:
 		return []map[string]any{raw}, nil
 	case []any:
 		if len(raw) == 0 || len(raw) > mostArrived {
-			return nil, refusing(400, i18n.T("inbound.many", "Send from 1 to {n} records at a time.", "n", mostArrived))
+			return nil, Refusing(400, i18n.T("inbound.many", "Send from 1 to {n} records at a time.", "n", mostArrived))
 		}
 		out := make([]map[string]any, len(raw))
 		for i, one := range raw {
 			m, ok := one.(map[string]any)
 			if !ok {
-				return nil, refusing(400, i18n.T("inbound.json", "What arrived isn’t JSON: send an object, or a list of objects."))
+				return nil, Refusing(400, i18n.T("inbound.json", "What arrived isn’t JSON: send an object, or a list of objects."))
 			}
 			out[i] = m
 		}
 		return out, nil
 	}
-	return nil, refusing(400, i18n.T("inbound.json", "What arrived isn’t JSON: send an object, or a list of objects."))
+	return nil, Refusing(400, i18n.T("inbound.json", "What arrived isn’t JSON: send an object, or a list of objects."))
 }
 
 // atPath is the value at a path in what arrived: data.email, items.0.sku; nil when there is none.
@@ -595,7 +595,7 @@ func (e *Engine) mapped(c *Catalog, o *Object, maps []Mapped, item map[string]an
 			continue
 		}
 		if m.Field == "outside_id" || m.Field == "id" {
-			key = textOf(raw)
+			key = TextOf(raw)
 			continue
 		}
 		f := o.byName[m.Field]
@@ -608,7 +608,7 @@ func (e *Engine) mapped(c *Catalog, o *Object, maps []Mapped, item map[string]an
 			continue
 		}
 		if f.Type == "lookup" && v != nil {
-			n, err := strconv.ParseInt(textOf(v), 10, 64)
+			n, err := strconv.ParseInt(TextOf(v), 10, 64)
 			if err != nil {
 				bad = append(bad, FieldError{f.Name, i18n.T("inbound.lookup", "{field} is a record’s id in the CRM, a whole number.", "field", f.Label).String()})
 				continue
@@ -630,8 +630,8 @@ func (w *work) arrive(in *inbound, values map[string]any, outside any) (int64, s
 		if key = outside; in.key != "outside_id" && in.key != "id" {
 			key = values[in.key]
 		}
-		if key == nil || textOf(key) == "" {
-			return 0, "", refusingOn(in.key, i18n.T("inbound.no_key", "What arrived says nothing that finds the record to change."))
+		if key == nil || TextOf(key) == "" {
+			return 0, "", RefusingOn(in.key, i18n.T("inbound.no_key", "What arrived says nothing that finds the record to change."))
 		}
 		var err error
 		if found, err = w.keyed(in, key); err != nil {
@@ -640,15 +640,15 @@ func (w *work) arrive(in *inbound, values map[string]any, outside any) (int64, s
 	}
 	switch {
 	case len(found) > 1:
-		return 0, "", refusingOn(in.key, i18n.T("inbound.ambiguous", "More than one {object, lower} has {value}: it isn’t changed until one does.", "object", o.Label, "value", textOf(key)))
+		return 0, "", RefusingOn(in.key, i18n.T("inbound.ambiguous", "More than one {object, lower} has {value}: it isn’t changed until one does.", "object", o.Label, "value", TextOf(key)))
 	case len(found) == 1:
-		return found[0], "changed", w.update(o.Name, found[0], values, nil)
+		return found[0], "changed", w.Update(o.Name, found[0], values, nil)
 	case in.mode == "update":
-		return 0, "", refusingOn(in.key, i18n.T("inbound.unfound", "No {object, lower} has {value}, so nothing was changed.", "object", o.Label, "value", textOf(key)))
+		return 0, "", RefusingOn(in.key, i18n.T("inbound.unfound", "No {object, lower} has {value}, so nothing was changed.", "object", o.Label, "value", TextOf(key)))
 	}
-	id, err := w.create(o.Name, values)
+	id, err := w.Create(o.Name, values)
 	if err == nil && in.key == "outside_id" {
-		err = w.exec(`INSERT INTO external_ref (ref, record_id) VALUES (?, ?)`, fmt.Sprintf("inbound:%d:%s", in.id, textOf(key)), id)
+		err = w.Exec(`INSERT INTO external_ref (ref, record_id) VALUES (?, ?)`, fmt.Sprintf("inbound:%d:%s", in.id, TextOf(key)), id)
 	}
 	return id, "made", err
 }
@@ -660,21 +660,21 @@ func (w *work) keyed(in *inbound, key any) ([]int64, error) {
 	var err error
 	switch in.key {
 	case "outside_id":
-		ids, err = w.ids(`SELECT x.record_id FROM external_ref x JOIN record r ON r.id = x.record_id WHERE x.ref = ? AND r.deleted_at IS NULL AND r.object_id = ?`,
-			fmt.Sprintf("inbound:%d:%s", in.id, textOf(key)), o.ID)
+		ids, err = w.IDs(`SELECT x.record_id FROM external_ref x JOIN record r ON r.id = x.record_id WHERE x.ref = ? AND r.deleted_at IS NULL AND r.object_id = ?`,
+			fmt.Sprintf("inbound:%d:%s", in.id, TextOf(key)), o.ID)
 	case "id":
-		ids, err = w.ids(`SELECT id FROM record WHERE id = ? AND object_id = ? AND deleted_at IS NULL`, key, o.ID)
+		ids, err = w.IDs(`SELECT id FROM record WHERE id = ? AND object_id = ? AND deleted_at IS NULL`, key, o.ID)
 	default:
 		f := o.byName[in.key]
-		ids, err = w.ids(fmt.Sprintf(`SELECT t.id FROM %s t JOIN record r ON r.id = t.id WHERE r.object_id = ? AND r.deleted_at IS NULL AND t.%s = ? COLLATE NOCASE LIMIT 3`,
-			ident(o.Table), ident(f.Column)), o.ID, key)
+		ids, err = w.IDs(fmt.Sprintf(`SELECT t.id FROM %s t JOIN record r ON r.id = t.id WHERE r.object_id = ? AND r.deleted_at IS NULL AND t.%s = ? COLLATE NOCASE LIMIT 3`,
+			Ident(o.Table), Ident(f.Column)), o.ID, key)
 	}
 	if err != nil {
 		return nil, err
 	}
 	var out []int64
 	for _, id := range ids {
-		row, err := w.row(o, id, "read")
+		row, err := w.Row(o, id, "read")
 		if err != nil {
 			return nil, err
 		}
@@ -702,7 +702,7 @@ func (e *Engine) Upsert(ctx context.Context, v *Viewer, object, key string, valu
 		return 0, "", err
 	}
 	if o.Kind != "record" || key == "outside_id" || !keyable(o, key) {
-		return 0, "", refusingOn("key", i18n.T("upsert.key", "key is a field that finds one record: an email, a unique field, or id."))
+		return 0, "", RefusingOn("key", i18n.T("upsert.key", "key is a field that finds one record: an email, a unique field, or id."))
 	}
 	in := &inbound{object: o, mode: "upsert", key: key}
 	found := values[key]

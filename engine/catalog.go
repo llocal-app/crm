@@ -19,17 +19,17 @@ type Catalog struct {
 	Tabs      []Tab       `json:"tabs"`
 	Company   Company     `json:"company"`
 
-	objects map[string]*Object
-	byID    map[int64]*Object
-	fields  map[int64]*Field
-	stages  map[int64]*Stage
-	stage   *Object // the stage table, as a path and a formula reach it
-	zone    *time.Location
+	ByName    map[string]*Object `json:"-"`
+	ByID      map[int64]*Object  `json:"-"`
+	FieldByID map[int64]*Field   `json:"-"`
+	StageByID map[int64]*Stage   `json:"-"`
+	stage     *Object            // the stage table, as a path and a formula reach it
+	zone      *time.Location
 	// pointers are the columns of any table that point at a record by a foreign key.
 	pointers []pointer
 	// ordered are the columns ("table.column") that a whole index leads with: a list in
 	// that column's order can be read off the index.
-	ordered map[string]bool
+	Ordered map[string]bool `json:"-"`
 	// gone are the fields in Setup's bin.
 	gone []*Field
 	// words are what other systems call its objects and fields.
@@ -139,9 +139,9 @@ type Field struct {
 	Problem string `json:"problem,omitempty"`
 
 	Column  string  `json:"-"`
-	object  *Object // where it is kept: the object, the base it shares a table with, or record
+	Object  *Object `json:"-"` // where it is kept: the object, the base it shares a table with, or record
 	onlyFor int64
-	lookup  *Object
+	Target  *Object `json:"-"`
 	parsed  *Formula
 	filter  *Formula // a roll-up's
 	manual  *Field   // the checkbox that says a roll-up's value was typed
@@ -222,8 +222,8 @@ type Stage struct {
 	// StallDays is how long a record may sit here unchanged before it is stalled; 0 is 14.
 	StallDays int64 `json:"stall_days,omitempty"`
 	// Needs are the fields a record must have filled in to be moved here (stage_field).
-	Needs    []Need `json:"needs,omitempty"`
-	pipeline *Pipeline
+	Needs    []Need    `json:"needs,omitempty"`
+	Pipeline *Pipeline `json:"-"`
 }
 
 type Tab struct {
@@ -251,9 +251,9 @@ func (c *Catalog) Zone() *time.Location { return c.zone }
 
 // Object finds an object people can ask for by name: one with records, or the kit's.
 func (c *Catalog) Object(name string) (*Object, error) {
-	o := c.objects[name]
+	o := c.ByName[name]
 	if o == nil || o.RemovedAt != "" {
-		return nil, refuse(404, "There's no object called %s.", name)
+		return nil, Refuse(404, "There's no object called %s.", name)
 	}
 	return o, nil
 }
@@ -262,7 +262,7 @@ func (c *Catalog) Object(name string) (*Object, error) {
 func (o *Object) Field(name string) *Field { return o.byName[name] }
 
 // stored says the object's records have a row in record.
-func (o *Object) stored() bool { return o.Kind == "record" || o.Kind == "detail" }
+func (o *Object) Stored() bool { return o.Kind == "record" || o.Kind == "detail" }
 
 // family is the objects whose records a lookup to this one may point at: itself, or for a
 // table shared by several, each of them; for record, every one.
@@ -272,27 +272,27 @@ func (c *Catalog) family(o *Object) []*Object {
 	}
 	var all []*Object
 	for _, x := range c.Objects {
-		if x.stored() && (x.base == o || o.Name == "record") {
+		if x.Stored() && (x.base == o || o.Name == "record") {
 			all = append(all, x)
 		}
 	}
 	return all
 }
 
-func str(v any) string {
+func Str(v any) string {
 	s, _ := v.(string)
 	return s
 }
 
-func num(v any) int64 {
+func Num(v any) int64 {
 	n, _ := v.(int64)
 	return n
 }
 
 // table reads a whole query into rows by column name.
-func table(ctx context.Context, q queryer, query string, args ...any) ([]map[string]any, error) {
+func Table(ctx context.Context, q Queryer, query string, args ...any) ([]map[string]any, error) {
 	var out []map[string]any
-	err := each(ctx, q, query, args, func(rows *sql.Rows) error {
+	err := Each(ctx, q, query, args, func(rows *sql.Rows) error {
 		names, _ := rows.Columns()
 		values, into := make([]any, len(names)), make([]any, len(names))
 		for i := range values {
@@ -312,87 +312,87 @@ func table(ctx context.Context, q queryer, query string, args ...any) ([]map[str
 }
 
 // load reads the catalog and puts it in place.
-func (e *Engine) load(ctx context.Context) error {
-	c := &Catalog{objects: map[string]*Object{}, byID: map[int64]*Object{}, fields: map[int64]*Field{}, stages: map[int64]*Stage{}, words: &e.words}
+func (e *Engine) Load(ctx context.Context) error {
+	c := &Catalog{ByName: map[string]*Object{}, ByID: map[int64]*Object{}, FieldByID: map[int64]*Field{}, StageByID: map[int64]*Stage{}, words: &e.words}
 	db := e.db
 
-	rows, err := table(ctx, db, `SELECT name, currency, currency_digits, time_zone, fiscal_year_month, language, languages, coalesce(week_start, 0) AS week_start, tax_rate,
+	rows, err := Table(ctx, db, `SELECT name, currency, currency_digits, time_zone, fiscal_year_month, language, languages, coalesce(week_start, 0) AS week_start, tax_rate,
 		(SELECT min(from_minute) FROM business_hours_interval WHERE business_hours_id = company.business_hours_id) AS day_from,
 		(SELECT max(to_minute) FROM business_hours_interval WHERE business_hours_id = company.business_hours_id) AS day_to,
 		NOT EXISTS (SELECT 1 FROM setup_audit WHERE area = 'company') AS zone_unset FROM company`)
 	if err != nil {
 		return err
 	}
-	c.Company = Company{Name: str(rows[0]["name"]), Currency: str(rows[0]["currency"]), Digits: int(num(rows[0]["currency_digits"])), Zone: str(rows[0]["time_zone"]),
-		FiscalMonth: int(num(rows[0]["fiscal_year_month"])), Language: str(rows[0]["language"]), WeekStart: int(num(rows[0]["week_start"])), TaxRate: float64(num(rows[0]["tax_rate"])) / 100,
-		DayFrom: int(num(rows[0]["day_from"])), DayTo: int(num(rows[0]["day_to"])), ZoneUnset: num(rows[0]["zone_unset"]) == 1}
-	if err := json.Unmarshal([]byte(str(rows[0]["languages"])), &c.Company.Languages); err != nil {
+	c.Company = Company{Name: Str(rows[0]["name"]), Currency: Str(rows[0]["currency"]), Digits: int(Num(rows[0]["currency_digits"])), Zone: Str(rows[0]["time_zone"]),
+		FiscalMonth: int(Num(rows[0]["fiscal_year_month"])), Language: Str(rows[0]["language"]), WeekStart: int(Num(rows[0]["week_start"])), TaxRate: float64(Num(rows[0]["tax_rate"])) / 100,
+		DayFrom: int(Num(rows[0]["day_from"])), DayTo: int(Num(rows[0]["day_to"])), ZoneUnset: Num(rows[0]["zone_unset"]) == 1}
+	if err := json.Unmarshal([]byte(Str(rows[0]["languages"])), &c.Company.Languages); err != nil {
 		return err
 	}
 	if c.zone, err = time.LoadLocation(c.Company.Zone); err != nil {
 		return err
 	}
 
-	if rows, err = table(ctx, db, `SELECT * FROM _object ORDER BY id`); err != nil {
+	if rows, err = Table(ctx, db, `SELECT * FROM _object ORDER BY id`); err != nil {
 		return err
 	}
 	parents := map[*Object]int64{}
 	for _, r := range rows {
-		o := &Object{ID: num(r["id"]), Name: str(r["name"]), Table: str(r["table_name"]), Kind: str(r["kind"]), DefaultAccess: str(r["default_access"]),
-			Label: str(r["label"]), Plural: str(r["plural_label"]), Icon: str(r["icon"]), Custom: num(r["is_custom"]) == 1, RemovedAt: str(r["removed_at"]),
+		o := &Object{ID: Num(r["id"]), Name: Str(r["name"]), Table: Str(r["table_name"]), Kind: Str(r["kind"]), DefaultAccess: Str(r["default_access"]),
+			Label: Str(r["label"]), Plural: Str(r["plural_label"]), Icon: Str(r["icon"]), Custom: Num(r["is_custom"]) == 1, RemovedAt: Str(r["removed_at"]),
 			byName: map[string]*Field{}, Fields: []*Field{}}
-		o.base, parents[o] = c.byID[num(r["base_id"])], num(r["parent_field_id"])
-		c.Objects, c.objects[o.Name], c.byID[o.ID] = append(c.Objects, o), o, o
+		o.base, parents[o] = c.ByID[Num(r["base_id"])], Num(r["parent_field_id"])
+		c.Objects, c.ByName[o.Name], c.ByID[o.ID] = append(c.Objects, o), o, o
 	}
 	percent := int64(0)
 	c.stage = &Object{Name: "stage", Table: "stage", Kind: "kit", Label: "Stage", Plural: "Stages", byName: map[string]*Field{}}
 	for _, f := range []*Field{{Name: "name", Type: "text", IsName: true}, {Name: "category", Type: "text"}, {Name: "probability", Type: "percent", Scale: &percent},
 		{Name: "position", Type: "number", Scale: &percent}} {
-		f.Column, f.object, f.Label = f.Name, c.stage, f.Name
+		f.Column, f.Object, f.Label = f.Name, c.stage, f.Name
 		c.stage.Fields, c.stage.byName[f.Name] = append(c.stage.Fields, f), f
 	}
-	c.stage.name, c.objects["stage"] = c.stage.Fields[0], c.stage
+	c.stage.name, c.ByName["stage"] = c.stage.Fields[0], c.stage
 
-	if rows, err = table(ctx, db, `SELECT * FROM _field ORDER BY id`); err != nil {
+	if rows, err = Table(ctx, db, `SELECT * FROM _field ORDER BY id`); err != nil {
 		return err
 	}
-	record := c.objects["record"]
+	record := c.ByName["record"]
 	var later []func() // what waits for every field to be read
 	for _, r := range rows {
-		f := &Field{ID: num(r["id"]), Name: str(r["name"]), Label: str(r["label"]), Help: str(r["help"]), Type: str(r["type"]), Alias: str(r["alias"]),
-			Length: num(r["length"]), OnDelete: str(r["on_delete"]), Format: str(r["format"]), Formula: str(r["formula"]), FormulaType: str(r["formula_type"]),
-			Default: str(r["default_value"]), Required: num(r["is_required"]) == 1, Unique: num(r["is_unique"]) == 1, Indexed: num(r["is_indexed"]) == 1,
-			Tracked: num(r["is_tracked"]) == 1, Searchable: num(r["is_searchable"]) == 1, IsName: num(r["is_name"]) == 1, ReadOnly: num(r["is_read_only"]) == 1,
-			Custom: num(r["is_custom"]) == 1, RemovedAt: str(r["removed_at"]), Column: str(r["column_name"]),
-			object: c.byID[num(r["object_id"])], onlyFor: num(r["only_for_id"]), lookup: c.byID[num(r["lookup_object_id"])],
-			valuesOf: num(r["values_field_id"])}
+		f := &Field{ID: Num(r["id"]), Name: Str(r["name"]), Label: Str(r["label"]), Help: Str(r["help"]), Type: Str(r["type"]), Alias: Str(r["alias"]),
+			Length: Num(r["length"]), OnDelete: Str(r["on_delete"]), Format: Str(r["format"]), Formula: Str(r["formula"]), FormulaType: Str(r["formula_type"]),
+			Default: Str(r["default_value"]), Required: Num(r["is_required"]) == 1, Unique: Num(r["is_unique"]) == 1, Indexed: Num(r["is_indexed"]) == 1,
+			Tracked: Num(r["is_tracked"]) == 1, Searchable: Num(r["is_searchable"]) == 1, IsName: Num(r["is_name"]) == 1, ReadOnly: Num(r["is_read_only"]) == 1,
+			Custom: Num(r["is_custom"]) == 1, RemovedAt: Str(r["removed_at"]), Column: Str(r["column_name"]),
+			Object: c.ByID[Num(r["object_id"])], onlyFor: Num(r["only_for_id"]), Target: c.ByID[Num(r["lookup_object_id"])],
+			valuesOf: Num(r["values_field_id"])}
 		if scale, ok := r["scale"].(int64); ok {
 			f.Scale = &scale
 		}
-		if f.lookup != nil {
-			f.Lookup = f.lookup.Name
+		if f.Target != nil {
+			f.Lookup = f.Target.Name
 		}
-		f.Unit = e.units[f.object.Name+"."+f.Name]
+		f.Unit = e.units[f.Object.Name+"."+f.Name]
 		if f.Type == "stage" {
-			f.lookup = c.stage
+			f.Target = c.stage
 		}
-		if fn := str(r["rollup_fn"]); fn != "" {
-			f.Rollup = &Rollup{Fn: fn, Object: c.byID[num(r["rollup_object_id"])].Name, Filter: str(r["rollup_filter"])}
+		if fn := Str(r["rollup_fn"]); fn != "" {
+			f.Rollup = &Rollup{Fn: fn, Object: c.ByID[Num(r["rollup_object_id"])].Name, Filter: Str(r["rollup_filter"])}
 			later = append(later, func() {
-				f.Rollup.lookup, f.Rollup.field = c.fields[num(r["rollup_lookup_id"])], c.fields[num(r["rollup_field_id"])]
+				f.Rollup.lookup, f.Rollup.field = c.FieldByID[Num(r["rollup_lookup_id"])], c.FieldByID[Num(r["rollup_field_id"])]
 				f.Rollup.Lookup = f.Rollup.lookup.Name
 				if f.Rollup.field != nil {
 					f.Rollup.Field = f.Rollup.field.Name
 				}
 			})
 		}
-		if to := num(r["converts_to_id"]); to != 0 {
-			later = append(later, func() { f.ConvertsTo = c.fields[to].object.Name + "." + c.fields[to].Name })
+		if to := Num(r["converts_to_id"]); to != 0 {
+			later = append(later, func() { f.ConvertsTo = c.FieldByID[to].Object.Name + "." + c.FieldByID[to].Name })
 		}
-		if ctl := num(r["controlling_field_id"]); ctl != 0 {
-			later = append(later, func() { f.controlling = c.fields[ctl]; f.Controlling = f.controlling.Name })
+		if ctl := Num(r["controlling_field_id"]); ctl != 0 {
+			later = append(later, func() { f.controlling = c.FieldByID[ctl]; f.Controlling = f.controlling.Name })
 		}
-		c.fields[f.ID] = f
+		c.FieldByID[f.ID] = f
 		if f.RemovedAt != "" {
 			c.gone = append(c.gone, f)
 		}
@@ -401,15 +401,15 @@ func (e *Engine) load(ctx context.Context) error {
 	for _, resolve := range later {
 		resolve()
 	}
-	failed, err := table(ctx, db, `SELECT about, error FROM job WHERE kind IN ('index', 'drop_field') AND failed_at IS NOT NULL`)
+	failed, err := Table(ctx, db, `SELECT about, error FROM job WHERE kind IN ('index', 'drop_field') AND failed_at IS NOT NULL`)
 	if err != nil {
 		return err
 	}
 	for _, r := range failed {
 		var id int64
-		fmt.Sscan(str(r["about"]), &id)
-		if f := c.fields[id]; f != nil {
-			f.Problem = str(r["error"])
+		fmt.Sscan(Str(r["about"]), &id)
+		if f := c.FieldByID[id]; f != nil {
+			f.Problem = Str(r["error"])
 		}
 	}
 
@@ -417,9 +417,9 @@ func (e *Engine) load(ctx context.Context) error {
 	// when its records are in the registry, the registry's. Only what has an owner has those two.
 	for _, o := range c.Objects {
 		for _, r := range rows {
-			f := c.fields[num(r["id"])]
-			own := f.object == o || f.object == o.base && (f.onlyFor == 0 || f.onlyFor == o.ID)
-			shared := f.object == record && o.stored() && (o.Kind == "record" || !strings.HasPrefix(f.Name, "owner_"))
+			f := c.FieldByID[Num(r["id"])]
+			own := f.Object == o || f.Object == o.base && (f.onlyFor == 0 || f.onlyFor == o.ID)
+			shared := f.Object == record && o.Stored() && (o.Kind == "record" || !strings.HasPrefix(f.Name, "owner_"))
 			if f.RemovedAt != "" || !own && !shared {
 				continue
 			}
@@ -428,52 +428,52 @@ func (e *Engine) load(ctx context.Context) error {
 				o.name, o.NameField = f, f.Name
 			}
 		}
-		if o.parent = c.fields[parents[o]]; o.parent != nil {
+		if o.parent = c.FieldByID[parents[o]]; o.parent != nil {
 			o.Parent = o.parent.Name
 		}
 	}
 
-	if rows, err = table(ctx, db, `SELECT v.*, (SELECT group_concat(c.value, ';') FROM _picklist_dependency d JOIN _picklist_value c ON c.id = d.controlling_value_id
+	if rows, err = Table(ctx, db, `SELECT v.*, (SELECT group_concat(c.value, ';') FROM _picklist_dependency d JOIN _picklist_value c ON c.id = d.controlling_value_id
 		WHERE d.value_id = v.id) AS shown FROM _picklist_value v ORDER BY v.field_id, v.position, v.id`); err != nil {
 		return err
 	}
 	for _, r := range rows {
-		f := c.fields[num(r["field_id"])]
-		v := Value{Value: str(r["value"]), Label: str(r["label"]), Color: str(r["color"]), Meaning: str(r["meaning"]),
-			Default: num(r["is_default"]) == 1, Active: num(r["is_active"]) == 1, id: num(r["id"])}
-		if shown := str(r["shown"]); shown != "" {
+		f := c.FieldByID[Num(r["field_id"])]
+		v := Value{Value: Str(r["value"]), Label: Str(r["label"]), Color: Str(r["color"]), Meaning: Str(r["meaning"]),
+			Default: Num(r["is_default"]) == 1, Active: Num(r["is_active"]) == 1, id: Num(r["id"])}
+		if shown := Str(r["shown"]); shown != "" {
 			v.When = strings.Split(shown, ";")
 		}
 		f.Values = append(f.Values, v)
 	}
-	for _, f := range c.fields {
+	for _, f := range c.FieldByID {
 		if f.valuesOf != 0 {
-			f.Values = c.fields[f.valuesOf].Values
+			f.Values = c.FieldByID[f.valuesOf].Values
 		}
 	}
 
-	if rows, err = table(ctx, db, `SELECT s.object_id, s.label, f.field_id FROM _section s LEFT JOIN _section_field f ON f.section_id = s.id
+	if rows, err = Table(ctx, db, `SELECT s.object_id, s.label, f.field_id FROM _section s LEFT JOIN _section_field f ON f.section_id = s.id
 		ORDER BY s.object_id, s.position, s.id, f.position`); err != nil {
 		return err
 	}
 	for _, r := range rows {
-		o := c.byID[num(r["object_id"])]
-		if n := len(o.Sections); n == 0 || o.Sections[n-1].Label != str(r["label"]) {
-			o.Sections = append(o.Sections, &Section{Label: str(r["label"]), Fields: []string{}})
+		o := c.ByID[Num(r["object_id"])]
+		if n := len(o.Sections); n == 0 || o.Sections[n-1].Label != Str(r["label"]) {
+			o.Sections = append(o.Sections, &Section{Label: Str(r["label"]), Fields: []string{}})
 		}
-		if f := c.fields[num(r["field_id"])]; f != nil && o.byName[f.Name] == f {
+		if f := c.FieldByID[Num(r["field_id"])]; f != nil && o.byName[f.Name] == f {
 			s := o.Sections[len(o.Sections)-1]
 			s.Fields = append(s.Fields, f.Name)
 		}
 	}
 
-	if rows, err = table(ctx, db, `SELECT * FROM _list_view ORDER BY object_id, position, id`); err != nil {
+	if rows, err = Table(ctx, db, `SELECT * FROM _list_view ORDER BY object_id, position, id`); err != nil {
 		return err
 	}
 	for _, r := range rows {
-		o := c.byID[num(r["object_id"])]
-		v := &View{ID: num(r["id"]), Name: str(r["name"]), Scope: str(r["scope"]), Layout: str(r["layout"]), Standard: num(r["is_standard"]) == 1,
-			user: num(r["user_id"]), Mine: r["user_id"] != nil, Filters: []Filter{}, Columns: []string{}, Sort: []string{}}
+		o := c.ByID[Num(r["object_id"])]
+		v := &View{ID: Num(r["id"]), Name: Str(r["name"]), Scope: Str(r["scope"]), Layout: Str(r["layout"]), Standard: Num(r["is_standard"]) == 1,
+			user: Num(r["user_id"]), Mine: r["user_id"] != nil, Filters: []Filter{}, Columns: []string{}, Sort: []string{}}
 		var filters []struct {
 			Field json.RawMessage `json:"field"`
 			Op    string          `json:"op"`
@@ -484,8 +484,8 @@ func (e *Engine) load(ctx context.Context) error {
 			Field json.RawMessage `json:"field"`
 			Desc  bool            `json:"desc"`
 		}
-		if err := cmp.Or(json.Unmarshal([]byte(str(r["filters"])), &filters), json.Unmarshal([]byte(str(r["columns"])), &columns),
-			json.Unmarshal([]byte(str(r["sort"])), &sorts)); err != nil {
+		if err := cmp.Or(json.Unmarshal([]byte(Str(r["filters"])), &filters), json.Unmarshal([]byte(Str(r["columns"])), &columns),
+			json.Unmarshal([]byte(Str(r["sort"])), &sorts)); err != nil {
 			return fmt.Errorf("list view %d: %w", v.ID, err)
 		}
 		// A field the view names that is gone is left out of it.
@@ -504,45 +504,45 @@ func (e *Engine) load(ctx context.Context) error {
 				v.Sort = append(v.Sort, map[bool]string{true: "-"}[s.Desc]+p)
 			}
 		}
-		if f := c.fields[num(r["board_field_id"])]; f != nil {
+		if f := c.FieldByID[Num(r["board_field_id"])]; f != nil {
 			v.Board = f.Name
 		}
 		o.Views = append(o.Views, v)
 	}
 
-	if rows, err = table(ctx, db, `SELECT p.id, p.object_id, p.name, p.is_default, p.is_active, s.id AS stage_id, s.name AS stage, s.category, s.probability,
+	if rows, err = Table(ctx, db, `SELECT p.id, p.object_id, p.name, p.is_default, p.is_active, s.id AS stage_id, s.name AS stage, s.category, s.probability,
 		s.forecast_category, s.guidance, s.color, s.is_active AS stage_active, s.stall_days
 		FROM pipeline p LEFT JOIN stage s ON s.pipeline_id = p.id ORDER BY p.object_id, p.position, p.id, s.position, s.id`); err != nil {
 		return err
 	}
 	for _, r := range rows {
-		if n := len(c.Pipelines); n == 0 || c.Pipelines[n-1].ID != num(r["id"]) {
-			c.Pipelines = append(c.Pipelines, &Pipeline{ID: num(r["id"]), Object: c.byID[num(r["object_id"])].Name, Name: str(r["name"]),
-				Default: num(r["is_default"]) == 1, Active: num(r["is_active"]) == 1, Stages: []*Stage{}})
+		if n := len(c.Pipelines); n == 0 || c.Pipelines[n-1].ID != Num(r["id"]) {
+			c.Pipelines = append(c.Pipelines, &Pipeline{ID: Num(r["id"]), Object: c.ByID[Num(r["object_id"])].Name, Name: Str(r["name"]),
+				Default: Num(r["is_default"]) == 1, Active: Num(r["is_active"]) == 1, Stages: []*Stage{}})
 		}
 		if r["stage_id"] == nil {
 			continue
 		}
 		p := c.Pipelines[len(c.Pipelines)-1]
-		s := &Stage{ID: num(r["stage_id"]), Name: str(r["stage"]), Category: str(r["category"]), Forecast: str(r["forecast_category"]),
-			Guidance: str(r["guidance"]), Color: str(r["color"]), Active: num(r["stage_active"]) == 1, StallDays: num(r["stall_days"]), pipeline: p}
+		s := &Stage{ID: Num(r["stage_id"]), Name: Str(r["stage"]), Category: Str(r["category"]), Forecast: Str(r["forecast_category"]),
+			Guidance: Str(r["guidance"]), Color: Str(r["color"]), Active: Num(r["stage_active"]) == 1, StallDays: Num(r["stall_days"]), Pipeline: p}
 		if prob, ok := r["probability"].(int64); ok {
 			s.Probability = &prob
 		}
-		p.Stages, c.stages[s.ID] = append(p.Stages, s), s
+		p.Stages, c.StageByID[s.ID] = append(p.Stages, s), s
 	}
 
 	if err := c.loadNeeds(ctx, db); err != nil {
 		return err
 	}
-	if rows, err = table(ctx, db, `SELECT app, object_id FROM _tab ORDER BY app, position`); err != nil {
+	if rows, err = Table(ctx, db, `SELECT app, object_id FROM _tab ORDER BY app, position`); err != nil {
 		return err
 	}
 	place := map[*Object]int{}
 	for i, r := range rows {
-		o := c.byID[num(r["object_id"])]
+		o := c.ByID[Num(r["object_id"])]
 		if o.RemovedAt == "" {
-			c.Tabs = append(c.Tabs, Tab{str(r["app"]), o.Name})
+			c.Tabs = append(c.Tabs, Tab{Str(r["app"]), o.Name})
 		}
 		if _, ok := place[o]; !ok {
 			place[o] = i + 1
@@ -553,18 +553,18 @@ func (e *Engine) load(ctx context.Context) error {
 	// every formula made ready.
 	formulas := formulas{c: c}
 	for _, o := range c.Objects {
-		if !o.stored() || o.RemovedAt != "" {
+		if !o.Stored() || o.RemovedAt != "" {
 			continue
 		}
 		for _, f := range o.Fields {
-			if f.Type == "lookup" && f.lookup.Kind != "kit" && !f.ReadOnly {
-				for _, target := range c.family(f.lookup) {
+			if f.Type == "lookup" && f.Target.Kind != "kit" && !f.ReadOnly {
+				for _, target := range c.family(f.Target) {
 					target.Related = append(target.Related, Related{o.Name, f.Name})
 				}
 			}
-			own := f.object == o || f.object == o.base
+			own := f.Object == o || f.Object == o.base
 			if f.Rollup != nil && own {
-				child := c.objects[f.Rollup.Object]
+				child := c.ByName[f.Rollup.Object]
 				child.rollups = append(child.rollups, f)
 				f.manual = o.byName["has_manual_"+f.Name]
 				if f.Rollup.Filter != "" {
@@ -583,20 +583,20 @@ func (e *Engine) load(ctx context.Context) error {
 	for _, o := range c.Objects {
 		o.over = o.byName[e.traits[o.Name].Over]
 		slices.SortStableFunc(o.Related, func(a, b Related) int {
-			return cmp.Compare(cmp.Or(place[c.objects[a.Object]], 1000), cmp.Or(place[c.objects[b.Object]], 1000))
+			return cmp.Compare(cmp.Or(place[c.ByName[a.Object]], 1000), cmp.Or(place[c.ByName[b.Object]], 1000))
 		})
 	}
 
-	if rows, err = table(ctx, db, `SELECT * FROM _validation_rule ORDER BY id`); err != nil {
+	if rows, err = Table(ctx, db, `SELECT * FROM _validation_rule ORDER BY id`); err != nil {
 		return err
 	}
 	for _, r := range rows {
-		o := c.byID[num(r["object_id"])]
-		ru := &Rule{ID: num(r["id"]), Name: str(r["name"]), Criteria: str(r["criteria"]), Message: str(r["message"]), Active: num(r["is_active"]) == 1}
+		o := c.ByID[Num(r["object_id"])]
+		ru := &Rule{ID: Num(r["id"]), Name: Str(r["name"]), Criteria: Str(r["criteria"]), Message: Str(r["message"]), Active: Num(r["is_active"]) == 1}
 		if ru.criteria, err = Parse(ru.Criteria, formulas, Place{Object: o.Name, Gives: Checkbox, Before: true, User: true}); err != nil {
 			ru.Broken = err.Error()
 		}
-		if f := c.fields[num(r["field_id"])]; f != nil {
+		if f := c.FieldByID[Num(r["field_id"])]; f != nil {
 			ru.Field = f.Name
 		}
 		o.Rules = append(o.Rules, ru)
@@ -607,9 +607,9 @@ func (e *Engine) load(ctx context.Context) error {
 	}
 	tables := map[string]bool{"record": true}
 	for _, o := range c.Objects {
-		tables[o.Table] = o.stored() || tables[o.Table]
+		tables[o.Table] = o.Stored() || tables[o.Table]
 	}
-	err = each(ctx, db, `SELECT m.name, f."from", f."table" FROM sqlite_schema m JOIN pragma_foreign_key_list(m.name) f WHERE m.type = 'table'`, nil, func(rows *sql.Rows) error {
+	err = Each(ctx, db, `SELECT m.name, f."from", f."table" FROM sqlite_schema m JOIN pragma_foreign_key_list(m.name) f WHERE m.type = 'table'`, nil, func(rows *sql.Rows) error {
 		var p pointer
 		if err := rows.Scan(&p.table, &p.column, &p.parent); err != nil {
 			return err
@@ -622,12 +622,12 @@ func (e *Engine) load(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	c.ordered = map[string]bool{}
-	err = each(ctx, db, `SELECT m.tbl_name || '.' || i.name FROM sqlite_schema m JOIN pragma_index_info(m.name) i
+	c.Ordered = map[string]bool{}
+	err = Each(ctx, db, `SELECT m.tbl_name || '.' || i.name FROM sqlite_schema m JOIN pragma_index_info(m.name) i
 		WHERE m.type = 'index' AND i.seqno = 0 AND i.name IS NOT NULL AND m.sql NOT LIKE '% WHERE %'`, nil, func(rows *sql.Rows) error {
 		var column string
 		err := rows.Scan(&column)
-		c.ordered[column] = true
+		c.Ordered[column] = true
 		return err
 	})
 	e.catalog.Store(c)
@@ -646,7 +646,7 @@ func (c *Catalog) pathOf(raw json.RawMessage) string {
 	}
 	names := make([]string, len(ids))
 	for i, id := range ids {
-		f := c.fields[id]
+		f := c.FieldByID[id]
 		if f == nil || f.RemovedAt != "" {
 			return ""
 		}
@@ -661,11 +661,11 @@ func (c *Catalog) idsOf(o *Object, path string) (any, error) {
 	for _, name := range strings.Split(path, ".") {
 		f := o.byName[name]
 		if f == nil {
-			return nil, refuse(400, "%s have no field called %s.", o.Plural, name)
+			return nil, Refuse(400, "%s have no field called %s.", o.Plural, name)
 		}
 		ids = append(ids, f.ID)
-		if f.lookup != nil {
-			o = f.lookup
+		if f.Target != nil {
+			o = f.Target
 		}
 	}
 	if len(ids) == 1 {
@@ -697,7 +697,7 @@ func (e *Engine) For(v *Viewer) *Catalog {
 		// A view that filters, sorts or groups by a field hidden from them is not theirs: its
 		// answer would give the field away. A hidden column is left out of it.
 		sees := func(path string) bool {
-			_, _, err := e.sel(c, v, o, false).path(strings.TrimPrefix(path, "-"))
+			_, _, err := e.Select(c, v, o, false).path(strings.TrimPrefix(path, "-"))
 			return err == nil
 		}
 		for _, view := range o.Views {
@@ -710,7 +710,7 @@ func (e *Engine) For(v *Viewer) *Catalog {
 			mine.Views = append(mine.Views, &shown)
 		}
 		for _, r := range o.Related {
-			if e.readable(c, v, c.objects[r.Object]) {
+			if e.readable(c, v, c.ByName[r.Object]) {
 				mine.Related = append(mine.Related, r)
 			}
 		}
@@ -727,9 +727,9 @@ func (e *Engine) For(v *Viewer) *Catalog {
 // readable says the viewer may read some record of the object.
 func (e *Engine) readable(c *Catalog, v *Viewer, o *Object) bool {
 	for o.Kind == "detail" && o.parent != nil {
-		o = o.parent.lookup
+		o = o.parent.Target
 	}
-	return o.Kind != "record" || !e.Access.Reach(v, o, false).none()
+	return o.Kind != "record" || !e.Access.Reach(v, o, false).None()
 }
 
 // SentenceCase writes a label as the screens do: "Close Date" is "Close date", an acronym stays.

@@ -23,10 +23,10 @@ func TestWhatIsPrivateStaysItsOwners(t *testing.T) {
 	}
 	// Ben's private mail on Dana.
 	var thread int64
-	ok(t, e.db.QueryRowContext(ctx, `INSERT INTO conversation (kind, subject, private_user_id, last_item_at) VALUES ('email', 'Personal', ?, ?) RETURNING id`, ben.ID, day+"T10:00:00Z").Scan(&thread))
-	_, err := e.db.ExecContext(ctx, `INSERT INTO item (conversation_id, kind, direction, occurred_at, body) VALUES (?, 'email', 'in', ?, 'Privatemark: my salary is 90k.')`, thread, day+"T10:00:00Z")
+	ok(t, e.DB().QueryRowContext(ctx, `INSERT INTO conversation (kind, subject, private_user_id, last_item_at) VALUES ('email', 'Personal', ?, ?) RETURNING id`, ben.ID, day+"T10:00:00Z").Scan(&thread))
+	_, err := e.DB().ExecContext(ctx, `INSERT INTO item (conversation_id, kind, direction, occurred_at, body) VALUES (?, 'email', 'in', ?, 'Privatemark: my salary is 90k.')`, thread, day+"T10:00:00Z")
 	ok(t, err)
-	_, err = e.db.ExecContext(ctx, `INSERT INTO conversation_link (conversation_id, record_id, reason) VALUES (?, ?, 'participant')`, thread, dana)
+	_, err = e.DB().ExecContext(ctx, `INSERT INTO conversation_link (conversation_id, record_id, reason) VALUES (?, ?, 'participant')`, thread, dana)
 	ok(t, err)
 	if text := timeline(t, e, ben, dana); !strings.Contains(text, "Privatemark") || !strings.Contains(text, "Dentistmark") {
 		t.Fatalf("Ben's own timeline lacks his private thread or meeting: the test proves nothing: %s", text)

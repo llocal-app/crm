@@ -46,7 +46,7 @@ func TestOneCountOnEveryStep(t *testing.T) {
 		}
 		var phases []string
 		for range 200 {
-			run := must(e.run(ctx, r.ID))(t)
+			run := must(e.RunOf(ctx, r.ID))(t)
 			if run.State != "loading" && run.State != "checking" {
 				break
 			}
@@ -80,10 +80,10 @@ func TestOneCountOnEveryStep(t *testing.T) {
 		if got := strings.Join(phases, " "); got != "records links files setup checking" {
 			t.Errorf("a load's words in turn: %s", got)
 		}
-		run := must(e.run(ctx, r.ID))(t)
-		ch := run.summary.Trial
+		run := must(e.RunOf(ctx, r.ID))(t)
+		ch := run.Summary.Trial
 		if !dry {
-			ch = run.summary.Check
+			ch = run.Summary.Check
 		}
 		if ch == nil || ch.Total != plan.Of.Records || ch.Came != plan.Of.Records {
 			t.Fatalf("dry %v: the check counts %+v, and the mapping said %d records", dry, ch, plan.Of.Records)
@@ -194,9 +194,9 @@ func TestWhatAMappingMakesIsSaidAndWhatUndoLeaves(t *testing.T) {
 	}
 	must(e.LoadImport(ctx, ana, r.ID, false, false))(t)
 	drain(t, e)
-	first := must(e.run(ctx, r.ID))(t)
-	if first.summary.Check.Touched != 0 {
-		t.Errorf("a first move touched %d records that were here", first.summary.Check.Touched)
+	first := must(e.RunOf(ctx, r.ID))(t)
+	if first.Summary.Check.Touched != 0 {
+		t.Errorf("a first move touched %d records that were here", first.Summary.Check.Touched)
 	}
 
 	// A second run that changes one record made by the first: it makes nothing, so its Undo
@@ -204,13 +204,13 @@ func TestWhatAMappingMakesIsSaidAndWhatUndoLeaves(t *testing.T) {
 	changed := upload(t, e, "salesforce.zip", sfBundle(t, 3, "2600000", false), 1<<20)
 	must(e.LoadImport(ctx, ana, changed.ID, false, false))(t)
 	drain(t, e)
-	changed = must(e.run(ctx, changed.ID))(t)
-	if changed.summary.Check.Touched != 1 {
-		t.Fatalf("the second run touched %d records, want the one it updated", changed.summary.Check.Touched)
+	changed = must(e.RunOf(ctx, changed.ID))(t)
+	if changed.Summary.Check.Touched != 1 {
+		t.Fatalf("the second run touched %d records, want the one it updated", changed.Summary.Check.Touched)
 	}
 	must(e.UndoImport(ctx, ana, changed.ID))(t)
 	drain(t, e)
-	changed = must(e.run(ctx, changed.ID))(t)
+	changed = must(e.RunOf(ctx, changed.ID))(t)
 	if u := changed.Undone; u == nil || u.Removed != 0 || u.Restored != 1 || u.Touched != 0 || len(u.Made) != 0 {
 		t.Errorf("Undo of a run that only updated: %+v", u)
 	}
@@ -223,12 +223,12 @@ func TestWhatAMappingMakesIsSaidAndWhatUndoLeaves(t *testing.T) {
 	ok(t, e.RemoveField(ctx, ana, "account", "tier__c"))
 	must(e.UndoImport(ctx, ana, r.ID))(t)
 	drain(t, e)
-	first = must(e.run(ctx, r.ID))(t)
+	first = must(e.RunOf(ctx, r.ID))(t)
 	u := first.Undone
 	if u == nil || u.Removed == 0 || len(u.Made) != 3 || slices.ContainsFunc(u.Made, func(m Made) bool { return m.Field == "tier__c" }) {
 		t.Fatalf("Undo of the first: %+v", u)
 	}
-	if e.Catalog().objects["project__c"] == nil {
+	if e.Catalog().ByName["project__c"] == nil {
 		t.Error("Undo removed the object the mapping made, which it says stays")
 	}
 }
@@ -272,8 +272,8 @@ func TestARowTwiceInAFileIsSaidSo(t *testing.T) {
 	r := upload(t, e, "contacts.csv", []byte("First Name,Last Name,Email,Phone\nDana,Reyes,dana@granite.example,555-0100\nRosa,Lind,rosa@tidewater.example,555-0177\nRosa,Lind,ROSA@tidewater.example,555-0178\n"), 1<<20)
 	must(e.LoadImport(ctx, ana, r.ID, false, false))(t)
 	drain(t, e)
-	r = must(e.run(ctx, r.ID))(t)
-	ch := r.summary.Check
+	r = must(e.RunOf(ctx, r.ID))(t)
+	ch := r.Summary.Check
 	if len(ch.Objects) != 1 {
 		t.Fatalf("the check counts %+v", ch.Objects)
 	}
@@ -284,7 +284,7 @@ func TestARowTwiceInAFileIsSaidSo(t *testing.T) {
 	if len(ch.Merged) != 1 || ch.Merged[0].Name != "Rosa Lind" || !strings.HasPrefix(ch.Merged[0].Note, "In the file more than once") {
 		t.Errorf("the rows that joined another are listed as %+v", ch.Merged)
 	}
-	stage := must(e.staging(r.ID, false))(t)
+	stage := must(e.Staging(r.ID, false))(t)
 	var note string
 	ok(t, stage.QueryRow(`SELECT note FROM import_row WHERE state = 'updated' ORDER BY id DESC LIMIT 1`).Scan(&note))
 	stage.Close()
@@ -293,7 +293,7 @@ func TestARowTwiceInAFileIsSaidSo(t *testing.T) {
 	}
 	must(e.UndoImport(ctx, ana, r.ID))(t)
 	drain(t, e)
-	if u := must(e.run(ctx, r.ID))(t).Undone; u == nil || u.Removed != 1 || u.Restored != 1 {
+	if u := must(e.RunOf(ctx, r.ID))(t).Undone; u == nil || u.Removed != 1 || u.Restored != 1 {
 		t.Errorf("Undo removed and put back %+v, want the one record it made removed and the one it updated put back", u)
 	}
 
@@ -302,7 +302,7 @@ func TestARowTwiceInAFileIsSaidSo(t *testing.T) {
 	export := upload(t, e, "export.zip", zipped{"Contact.csv": "\"Id\",\"FirstName\",\"LastName\",\"Email\"\n\"003A\",\"Lou\",\"Park\",\"lou@harbor.example\"\n\"003B\",\"Lou\",\"Park\",\"LOU@harbor.example\"\n"}.bytes(t), 1<<20)
 	must(e.LoadImport(ctx, ana, export.ID, false, false))(t)
 	drain(t, e)
-	ch = must(e.run(ctx, export.ID))(t).summary.Check
+	ch = must(e.RunOf(ctx, export.ID))(t).Summary.Check
 	if o := ch.Objects[0]; o.Made != 1 || o.Merged != 1 || o.Twice != 1 || o.TwiceJoined != 1 || ch.Touched != 0 {
 		t.Errorf("an export's person twice: made %d, joined %d, of which %d in the file twice (%d joined), touched %d here before", o.Made, o.Merged, o.Twice, o.TwiceJoined, ch.Touched)
 	}
@@ -382,7 +382,7 @@ func TestAMappingsProblemsAreInPeoplesWords(t *testing.T) {
 func TestATeamThereIsNotAPerson(t *testing.T) {
 	e := moving(t)
 	var team string
-	if err := e.db.QueryRow(`SELECT name FROM _group ORDER BY id LIMIT 1`).Scan(&team); err != nil {
+	if err := e.DB().QueryRow(`SELECT name FROM _group ORDER BY id LIMIT 1`).Scan(&team); err != nil {
 		t.Fatal(err)
 	}
 	manifest := map[string]any{"version": 1, "source": "desk:1", "users": []map[string]any{
@@ -408,19 +408,19 @@ func TestALoadThatStoppedSaysSo(t *testing.T) {
 	r := upload(t, e, "salesforce.zip", sfBundle(t, 3, "2500000", false), 1<<20)
 	mapped(t, e, r.ID)
 	must(e.LoadImport(ctx, ana, r.ID, false, false))(t)
-	if run := must(e.run(ctx, r.ID))(t); run.StuckJob != 0 {
+	if run := must(e.RunOf(ctx, r.ID))(t); run.StuckJob != 0 {
 		t.Fatalf("stuck before it began: %+v", run)
 	}
-	if _, err := e.db.Exec(`UPDATE job SET failed_at = ?, error = 'the disk was full' WHERE kind = 'import_load' AND about = ?`, e.now(), fmt.Sprint(r.ID)); err != nil {
+	if _, err := e.DB().Exec(`UPDATE job SET failed_at = ?, error = 'the disk was full' WHERE kind = 'import_load' AND about = ?`, e.Stamp(), fmt.Sprint(r.ID)); err != nil {
 		t.Fatal(err)
 	}
-	run := must(e.run(ctx, r.ID))(t)
+	run := must(e.RunOf(ctx, r.ID))(t)
 	if run.StuckJob == 0 || run.State != "loading" {
 		t.Fatalf("a load whose job gave up: %+v", run)
 	}
 	ok(t, e.RetryJob(ctx, ana, run.StuckJob))
 	drain(t, e)
-	if run = must(e.run(ctx, r.ID))(t); run.State != "done" || run.StuckJob != 0 {
+	if run = must(e.RunOf(ctx, r.ID))(t); run.State != "done" || run.StuckJob != 0 {
 		t.Errorf("tried again it ends %s, stuck %d", run.State, run.StuckJob)
 	}
 }
@@ -460,7 +460,7 @@ func TestAFailureSaysWhereItStopped(t *testing.T) {
 	r := upload(t, e, "salesforce.zip", sfBundle(t, 3, "2500000", false), 1<<20)
 	mapped(t, e, r.ID)
 	must(e.LoadImport(ctx, ana, r.ID, false, false))(t)
-	if _, err := e.db.Exec(`DELETE FROM import_mapping`); err != nil {
+	if _, err := e.DB().Exec(`DELETE FROM import_mapping`); err != nil {
 		t.Fatal(err)
 	}
 	for range 10 {
@@ -468,7 +468,7 @@ func TestAFailureSaysWhereItStopped(t *testing.T) {
 			break
 		}
 	}
-	if r = must(e.run(ctx, r.ID))(t); r.State != "failed" || r.FailedIn != "loading" {
+	if r = must(e.RunOf(ctx, r.ID))(t); r.State != "failed" || r.FailedIn != "loading" {
 		t.Errorf("a load that lost its mapping: %s, failed in %q", r.State, r.FailedIn)
 	}
 }
@@ -497,7 +497,7 @@ func TestCountingAgainSaysWhenItNoLongerCan(t *testing.T) {
 	if again.Came != first.Came-1 || again.Look != first.Look+1 {
 		t.Errorf("with a lead deleted since, counted again: %d came and %d to look at, from %d and %d", again.Came, again.Look, first.Came, first.Look)
 	}
-	e.dropStaging(r.ID)
+	e.DropStaging(r.ID)
 	_, err := e.CheckImport(ctx, ana, r.ID)
 	refused(t, err, 400, "can no longer be counted again")
 	if got := must(e.ImportReport(ctx, ana, r.ID))(t); got.Came != again.Came {

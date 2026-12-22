@@ -54,7 +54,7 @@ func summitMoved(t *testing.T, e *Engine) *ImportRun {
 	must(e.SaveImportMapping(ctx, ana, r.ID, plan.Mapping))(t)
 	must(e.LoadImport(ctx, ana, r.ID, false, false))(t)
 	drain(t, e)
-	return must(e.run(ctx, r.ID))(t)
+	return must(e.RunOf(ctx, r.ID))(t)
 }
 
 func summitStages(m *Mapping) {
@@ -152,7 +152,7 @@ func TestASheetLeavesWhatIsHereAsItWas(t *testing.T) {
 
 	must(e.UndoImport(ctx, ana, r.ID))(t)
 	drain(t, e)
-	u := must(e.run(ctx, r.ID))(t).Undone
+	u := must(e.RunOf(ctx, r.ID))(t).Undone
 	if u == nil || u.Removed != 3 || u.Restored != 1 || u.Touched != 0 {
 		t.Fatalf("Undo: %+v", u)
 	}
@@ -189,7 +189,7 @@ func TestReplacingIsChosen(t *testing.T) {
 	ok(t, e.Update(ctx, ana, "contact", marcus, map[string]any{"title": "Owner and founder"}, nil))
 	must(e.UndoImport(ctx, ana, r.ID))(t)
 	drain(t, e)
-	u := must(e.run(ctx, r.ID))(t).Undone
+	u := must(e.RunOf(ctx, r.ID))(t).Undone
 	if n := e.person(t, "nora@copperkettle.example"); n["title"] != "Head Brewer" || u.Restored != 1 || u.Touched != 1 {
 		t.Errorf("Undo of a replace: Nora %v, %+v", n, u)
 	}
@@ -399,7 +399,7 @@ func TestTwoOrgsExportsAreTwoSources(t *testing.T) {
 	}
 	must(e.UndoImport(ctx, ana, other.ID))(t)
 	drain(t, e)
-	if u := must(e.run(ctx, other.ID))(t).Undone; u.Removed != 1 {
+	if u := must(e.RunOf(ctx, other.ID))(t).Undone; u.Removed != 1 {
 		t.Errorf("Undo of the second export: %+v", u)
 	}
 }

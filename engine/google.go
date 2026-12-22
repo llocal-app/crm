@@ -297,7 +297,7 @@ func (g gmail) Raw(ctx context.Context, key string) (io.ReadCloser, error) {
 			return nil, err
 		}
 		if len(l.Messages) == 0 {
-			return nil, refuse(404, "The mailbox no longer has that message.")
+			return nil, Refuse(404, "The mailbox no longer has that message.")
 		}
 		key = l.Messages[0].ID
 	}

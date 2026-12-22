@@ -355,7 +355,7 @@ func TestHubSpotComesAcrossByItsKey(t *testing.T) {
 		`SELECT c.subject || ' ' || i.duration_seconds FROM item i JOIN conversation c ON c.id = i.conversation_id WHERE i.kind = 'call'`:                         "Call with Gil 60",
 	} {
 		var got string
-		if err := e.db.QueryRow(query).Scan(&got); err != nil || got != want {
+		if err := e.DB().QueryRow(query).Scan(&got); err != nil || got != want {
 			t.Errorf("%s: %q, want %q (%v)", query, got, want, err)
 		}
 	}
@@ -599,7 +599,7 @@ func TestSalesforceAndZendeskBecomeOne(t *testing.T) {
 		t.Fatalf("the Zendesk pull ended %s: %s", zr.State, zr.Error)
 	}
 	kinds := map[string]bool{}
-	for _, a := range zr.manifest.Automations {
+	for _, a := range zr.Manifest.Automations {
 		kinds[a.Kind+":"+a.Name] = true
 	}
 	for _, want := range []string{"macro:Belt shipped", "sla:Standard", "view:Open urgent", "flow:Notify requester", "flow:Close solved", "form:Default", "team:Support"} {
@@ -656,7 +656,7 @@ func TestSalesforceAndZendeskBecomeOne(t *testing.T) {
 	if n := e.countOf(t, `SELECT count(*) FROM record_tag rt JOIN tag g ON g.id = rt.tag_id JOIN external_ref x ON x.record_id = rt.record_id AND x.ref LIKE 'zendesk:%:tickets:501' WHERE g.name IN ('belt', 'urgent')`); n != 2 {
 		t.Errorf("ticket 501 carries %d of its two tags", n)
 	}
-	for _, u := range zr.manifest.Users {
+	for _, u := range zr.Manifest.Users {
 		if u.ID == "u7100" && !slices.Contains(u.Teams, "g1") {
 			t.Error("Ana's group there wasn't read")
 		}
@@ -714,7 +714,7 @@ func TestASalesforceDataExportComesAcrossByFile(t *testing.T) {
 	}
 	ch := moveAll(t, e, now, r.ID, nil)
 	even(t, ch, "the Data Export")
-	if o := e.Catalog().objects["project__c"]; o == nil || o.Label != "Project" || o.Plural != "Projects" {
+	if o := e.Catalog().ByName["project__c"]; o == nil || o.Label != "Project" || o.Plural != "Projects" {
 		t.Errorf("the object made: %+v", o)
 	}
 	customCame(t, e, r.ID, "Project__c", "Account__c", "Budget__c", 1, true)
@@ -775,7 +775,7 @@ func TestAPullIsNeverLedAstray(t *testing.T) {
 		ok(t, e.ForgetImport(ctx, ana, r.ID))
 	}
 	var said string
-	e.db.QueryRow(`SELECT group_concat(error, ' ') FROM job`).Scan(&said)
+	e.DB().QueryRow(`SELECT group_concat(error, ' ') FROM job`).Scan(&said)
 	if strings.Contains(said, "zd-") {
 		t.Errorf("a job's error holds the key: %q", said)
 	}
@@ -828,12 +828,12 @@ func TestALargeHubSpotChangeIsSplitByDate(t *testing.T) {
 	if r.State != "mapping" {
 		t.Fatalf("the first pull ended %s: %s", r.State, r.Error)
 	}
-	e.db.Exec(`UPDATE import_run SET state = 'done', started_at = ? WHERE id = ?`, base.Add(-time.Hour).UTC().Format(stamp), r.ID)
+	e.DB().Exec(`UPDATE import_run SET state = 'done', started_at = ? WHERE id = ?`, base.Add(-time.Hour).UTC().Format(Stamp), r.ID)
 	again := pullAll(t, e, now, must(e.PullAgain(ctx, ana, r.ID))(t).ID)
 	if again.State != "mapping" {
 		t.Fatalf("the pull of what changed ended %s: %s", again.State, again.Error)
 	}
-	db := must(e.staging(again.ID, false))(t)
+	db := must(e.Staging(again.ID, false))(t)
 	defer db.Close()
 	var n int
 	db.QueryRow(`SELECT count(*) FROM import_row WHERE source_object = 'companies'`).Scan(&n)
@@ -893,7 +893,7 @@ func TestAFieldChangedThereComesAndOneChangedHereStays(t *testing.T) {
 			r := pullAll(t, e, now, id)
 			moveAll(t, e, now, r.ID, from.values)
 			var record int64
-			if err := e.db.QueryRow(`SELECT record_id FROM external_ref WHERE ref = ?`, from.ref).Scan(&record); err != nil {
+			if err := e.DB().QueryRow(`SELECT record_id FROM external_ref WHERE ref = ?`, from.ref).Scan(&record); err != nil {
 				t.Fatal(err)
 			}
 			mine := map[string]any{from.here: "Changed here", from.both: "Named here"}
@@ -946,10 +946,10 @@ func TestARecordMovedBeforeSumsWereKept(t *testing.T) {
 	r := pullAll(t, e, now, must(e.StartPull(ctx, ana, "hubspot", Credentials{Token: "pat-na1-secret"}))(t).ID)
 	moveAll(t, e, now, r.ID, nil)
 	var deal int64
-	if err := e.db.QueryRow(`SELECT record_id FROM external_ref WHERE ref = 'hubspot:4242:deals:31'`).Scan(&deal); err != nil {
+	if err := e.DB().QueryRow(`SELECT record_id FROM external_ref WHERE ref = 'hubspot:4242:deals:31'`).Scan(&deal); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.db.Exec(`UPDATE external_ref SET loaded = NULL`); err != nil {
+	if _, err := e.DB().Exec(`UPDATE external_ref SET loaded = NULL`); err != nil {
 		t.Fatal(err)
 	}
 	ok(t, e.Update(ctx, ana, "opportunity", deal, map[string]any{"description": "Changed here"}, nil))
@@ -986,7 +986,7 @@ func TestUndoLeavesNoEmptyThread(t *testing.T) {
 	r := pullAll(t, e, now, must(e.StartPull(ctx, ana, "hubspot", Credentials{Token: "pat-na1-secret"}))(t).ID)
 	moveAll(t, e, now, r.ID, nil)
 	var deal int64
-	if err := e.db.QueryRow(`SELECT record_id FROM external_ref WHERE ref = 'hubspot:4242:deals:31'`).Scan(&deal); err != nil {
+	if err := e.DB().QueryRow(`SELECT record_id FROM external_ref WHERE ref = 'hubspot:4242:deals:31'`).Scan(&deal); err != nil {
 		t.Fatal(err)
 	}
 	ok(t, e.Update(ctx, ana, "opportunity", deal, map[string]any{"description": "Changed here"}, nil))

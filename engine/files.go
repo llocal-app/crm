@@ -29,7 +29,7 @@ const FileMost = 25 << 20
 
 // filing is held from a file's bytes being put in place to its row being written, and from a
 // row going to its bytes going, so the same bytes added and removed at once are never lost.
-var filing sync.Mutex
+var Filing sync.Mutex
 
 // FileInfo is a file on a record. Its bytes are kept once by their SHA-256, whatever it was
 // called, and its type is what its bytes are.
@@ -50,15 +50,20 @@ type FileInfo struct {
 // inline are the types a page may show.
 var inline = []string{"image/png", "image/jpeg", "image/gif", "image/webp"}
 
+func Inline(kind string) bool { return slices.Contains(inline, kind) }
+
+// Open reads a file's bytes from the data folder.
+func (f *FileInfo) Open(data *os.Root) (io.ReadCloser, error) { return data.Open(stored(f.sha)) }
+
 func stored(sha string) string { return path.Join("crm", sha[:2], sha) }
 
 // AddFile keeps a file on a record the viewer may read: any type, up to 25 MB, its type
 // decided by its bytes and never by its name.
 func (e *Engine) AddFile(ctx context.Context, v *Viewer, object string, id int64, name string, body io.Reader) (*FileInfo, error) {
-	if _, err := e.get(ctx, v, object, id, []string{"id"}); err != nil {
+	if _, err := e.Get(ctx, v, object, id, []string{"id"}); err != nil {
 		return nil, err
 	}
-	got, part, err := e.stage(name, body)
+	got, part, err := e.StageFile(name, body)
 	if part != "" {
 		defer e.Data.Remove(part)
 	}
@@ -66,17 +71,17 @@ func (e *Engine) AddFile(ctx context.Context, v *Viewer, object string, id int64
 		return nil, err
 	}
 	got.Record = id
-	filing.Lock()
-	defer filing.Unlock()
-	if err := e.keep(got, part); err != nil {
+	Filing.Lock()
+	defer Filing.Unlock()
+	if err := e.KeepFile(got, part); err != nil {
 		return nil, err
 	}
 	err = e.write(ctx, v, func(w *work) error {
-		if err := w.file(got, 0); err != nil {
+		if err := w.File(got, 0); err != nil {
 			return err
 		}
-		got.By, got.ByName = w.me(), v.Name
-		w.events = append(w.events, Event{object, id})
+		got.By, got.ByName = w.Me(), v.Name
+		w.Events = append(w.Events, Event{object, id})
 		return nil
 	})
 	return got, err
@@ -84,7 +89,7 @@ func (e *Engine) AddFile(ctx context.Context, v *Viewer, object string, id int64
 
 // stage writes a file's bytes beside the store, under a name of its own, and answers what
 // they are; keep then puts them in the store, with filing held until their row is written.
-func (e *Engine) stage(name string, body io.Reader) (*FileInfo, string, error) {
+func (e *Engine) StageFile(name string, body io.Reader) (*FileInfo, string, error) {
 	name = strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) || r == '/' || r == '\\' {
 			return -1
@@ -120,14 +125,14 @@ func (e *Engine) stage(name string, body io.Reader) (*FileInfo, string, error) {
 	case err != nil:
 		return nil, part, err
 	case size == 0:
-		return nil, part, refuse(400, "That file is empty.")
+		return nil, part, Refuse(400, "That file is empty.")
 	case size > FileMost:
-		return nil, part, refuse(413, "That file is over 25 MB, the most the CRM keeps. Pick a smaller one.")
+		return nil, part, Refuse(413, "That file is over 25 MB, the most the CRM keeps. Pick a smaller one.")
 	}
-	return &FileInfo{Name: name, Size: size, Type: kind, At: e.now(), Inline: slices.Contains(inline, kind), sha: hex.EncodeToString(sum.Sum(nil))}, part, nil
+	return &FileInfo{Name: name, Size: size, Type: kind, At: e.Stamp(), Inline: Inline(kind), sha: hex.EncodeToString(sum.Sum(nil))}, part, nil
 }
 
-func (e *Engine) keep(got *FileInfo, part string) error {
+func (e *Engine) KeepFile(got *FileInfo, part string) error {
 	root := e.Data.Name()
 	if err := os.MkdirAll(filepath.Join(root, "crm", got.sha[:2]), 0o755); err != nil {
 		return err
@@ -140,13 +145,13 @@ func (e *Engine) keep(got *FileInfo, part string) error {
 }
 
 // file writes the row of bytes kept, on its record and with the message it came with.
-func (w *work) file(got *FileInfo, item int64) error {
+func (w *work) File(got *FileInfo, item int64) error {
 	var with any
 	if item != 0 {
 		with = item
 	}
-	res, err := w.tx.ExecContext(w.ctx, `INSERT INTO file (record_id, item_id, name, sha256, size, media_type, created_at, created_by, created_through) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		got.Record, with, got.Name, got.sha, got.Size, got.Type, w.now, w.me(), w.through())
+	res, err := w.Tx.ExecContext(w.Ctx, `INSERT INTO file (record_id, item_id, name, sha256, size, media_type, created_at, created_by, created_through) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		got.Record, with, got.Name, got.sha, got.Size, got.Type, w.Now, w.Me(), w.Through())
 	if err != nil {
 		return err
 	}
@@ -154,19 +159,19 @@ func (w *work) file(got *FileInfo, item int64) error {
 	return nil
 }
 
-const filesSQL = `SELECT f.id, f.record_id, f.name, f.size, f.media_type, f.created_at, f.created_by, u.name FROM file f LEFT JOIN _user u ON u.id = f.created_by
+const FilesSQL = `SELECT f.id, f.record_id, f.name, f.size, f.media_type, f.created_at, f.created_by, u.name FROM file f LEFT JOIN _user u ON u.id = f.created_by
 		WHERE f.record_id = ? ORDER BY f.id DESC LIMIT 200`
 
 // Files are the files on a record the viewer may read, newest first.
 func (e *Engine) Files(ctx context.Context, v *Viewer, object string, id int64) ([]FileInfo, error) {
-	if _, err := e.get(ctx, v, object, id, []string{"id"}); err != nil {
+	if _, err := e.Get(ctx, v, object, id, []string{"id"}); err != nil {
 		return nil, err
 	}
 	out := []FileInfo{}
-	err := each(ctx, e.db, filesSQL, []any{id}, func(rows *sql.Rows) error {
+	err := Each(ctx, e.db, FilesSQL, []any{id}, func(rows *sql.Rows) error {
 		var f FileInfo
 		err := rows.Scan(&f.ID, &f.Record, &f.Name, &f.Size, &f.Type, &f.At, &f.By, &f.ByName)
-		f.Inline = slices.Contains(inline, f.Type)
+		f.Inline = Inline(f.Type)
 		out = append(out, f)
 		return err
 	})
@@ -176,14 +181,14 @@ func (e *Engine) Files(ctx context.Context, v *Viewer, object string, id int64) 
 // File is one file, by its id, with its bytes to read, for someone who may read the record
 // it is on. A file is found only by its id: its bytes' address is never served.
 func (e *Engine) File(ctx context.Context, v *Viewer, id int64) (*FileInfo, *os.File, error) {
-	f, object, err := e.file(ctx, e.db, id)
+	f, object, err := e.FileRow(ctx, e.db, id)
 	if err != nil {
 		return nil, nil, err
 	}
-	if _, err := e.get(ctx, v, object, f.Record, []string{"id"}); err != nil {
+	if _, err := e.Get(ctx, v, object, f.Record, []string{"id"}); err != nil {
 		var refusal *Error
 		if errors.As(err, &refusal) {
-			err = refuse(404, "There's no such file, or it isn't yours to see.")
+			err = Refuse(404, "There's no such file, or it isn't yours to see.")
 		}
 		return nil, nil, err
 	}
@@ -191,17 +196,17 @@ func (e *Engine) File(ctx context.Context, v *Viewer, id int64) (*FileInfo, *os.
 	return f, bytes, err
 }
 
-func (e *Engine) file(ctx context.Context, q queryer, id int64) (*FileInfo, string, error) {
+func (e *Engine) FileRow(ctx context.Context, q Queryer, id int64) (*FileInfo, string, error) {
 	var f FileInfo
 	var kind int64
 	err := q.QueryRowContext(ctx, `SELECT f.id, f.record_id, f.name, f.size, f.media_type, f.created_at, f.created_by, u.name, f.sha256, r.object_id
 		FROM file f JOIN record r ON r.id = f.record_id LEFT JOIN _user u ON u.id = f.created_by WHERE f.id = ?`, id).
 		Scan(&f.ID, &f.Record, &f.Name, &f.Size, &f.Type, &f.At, &f.By, &f.ByName, &f.sha, &kind)
 	if err == sql.ErrNoRows {
-		return nil, "", refuse(404, "There's no such file, or it isn't yours to see.")
+		return nil, "", Refuse(404, "There's no such file, or it isn't yours to see.")
 	}
-	f.Inline = slices.Contains(inline, f.Type)
-	return &f, e.Catalog().byID[kind].Name, err
+	f.Inline = Inline(f.Type)
+	return &f, e.Catalog().ByID[kind].Name, err
 }
 
 // RemoveFile takes a file off its record: for whoever added it, or may change the record.
@@ -209,35 +214,35 @@ func (e *Engine) file(ctx context.Context, q queryer, id int64) (*FileInfo, stri
 func (e *Engine) RemoveFile(ctx context.Context, v *Viewer, id int64) error {
 	var sha string
 	err := e.write(ctx, v, func(w *work) error {
-		f, object, err := e.file(w.ctx, w.tx, id)
+		f, object, err := e.FileRow(w.Ctx, w.Tx, id)
 		if err != nil {
 			return err
 		}
-		if f.By != nil && f.By == w.me() {
-			_, err = w.readable(f.Record)
-		} else if _, _, err = w.mine(object, f.Record); err != nil {
+		if f.By != nil && f.By == w.Me() {
+			_, err = w.Readable(f.Record)
+		} else if _, _, err = w.Mine(object, f.Record); err != nil {
 			var refusal *Error
 			if errors.As(err, &refusal) && refusal.Status == 404 {
-				err = refuse(404, "There's no such file, or it isn't yours to see.")
+				err = Refuse(404, "There's no such file, or it isn't yours to see.")
 			}
 		}
 		if err != nil {
 			return err
 		}
 		sha = f.sha
-		w.events = append(w.events, Event{object, f.Record})
-		return w.exec(`DELETE FROM file WHERE id = ?`, id)
+		w.Events = append(w.Events, Event{object, f.Record})
+		return w.Exec(`DELETE FROM file WHERE id = ?`, id)
 	})
 	if err != nil {
 		return err
 	}
-	return e.unfile(ctx, sha)
+	return e.DropFiles(ctx, sha)
 }
 
 // unfile removes the bytes no file names any more.
-func (e *Engine) unfile(ctx context.Context, shas ...string) error {
-	filing.Lock()
-	defer filing.Unlock()
+func (e *Engine) DropFiles(ctx context.Context, shas ...string) error {
+	Filing.Lock()
+	defer Filing.Unlock()
 	for _, sha := range shas {
 		var named int
 		if err := e.db.QueryRowContext(ctx, `SELECT count(*) FROM (SELECT 1 FROM file WHERE sha256 = ? LIMIT 1)`, sha).Scan(&named); err != nil {
@@ -256,7 +261,7 @@ func (e *Engine) unfile(ctx context.Context, shas ...string) error {
 // sweepFiles removes, at the quiet hour, the bytes no file names and what an upload that
 // stopped halfway left: one folder of the 256 a slice.
 func (e *Engine) sweepFiles(ctx context.Context, j *Job) error {
-	until := time.Now().Add(slice)
+	until := time.Now().Add(Slice)
 	for ; j.Progress["dir"] < 257 && time.Now().Before(until); j.Progress["dir"]++ {
 		dir := "crm"
 		if n := j.Progress["dir"]; n > 0 {
@@ -268,7 +273,7 @@ func (e *Engine) sweepFiles(ctx context.Context, j *Job) error {
 		} else if err != nil {
 			return err
 		}
-		filing.Lock()
+		Filing.Lock()
 		for _, entry := range entries {
 			info, err := entry.Info()
 			if err != nil || !entry.Type().IsRegular() || time.Since(info.ModTime()) < time.Hour {
@@ -277,7 +282,7 @@ func (e *Engine) sweepFiles(ctx context.Context, j *Job) error {
 			var named int
 			if !strings.HasSuffix(entry.Name(), ".part") {
 				if err := e.db.QueryRowContext(ctx, `SELECT count(*) FROM (SELECT 1 FROM file WHERE sha256 = ? LIMIT 1)`, entry.Name()).Scan(&named); err != nil {
-					filing.Unlock()
+					Filing.Unlock()
 					return err
 				}
 			}
@@ -285,10 +290,10 @@ func (e *Engine) sweepFiles(ctx context.Context, j *Job) error {
 				e.Data.Remove(path.Join(dir, entry.Name()))
 			}
 		}
-		filing.Unlock()
+		Filing.Unlock()
 	}
 	if j.Progress["dir"] == 257 {
-		j.Progress["dir"], j.Next = 0, e.quiet(e.Catalog(), e.Now().Add(time.Hour))
+		j.Progress["dir"], j.Next = 0, e.Quiet(e.Catalog(), e.Now().Add(time.Hour))
 	}
 	return nil
 }
@@ -322,7 +327,7 @@ type Holds struct {
 
 func (e *Engine) Storage(ctx context.Context, v *Viewer) (*Storage, error) {
 	if v == nil || !v.Admin {
-		return nil, refuse(403, "Only an Admin sees what the CRM takes on disk.")
+		return nil, Refuse(403, "Only an Admin sees what the CRM takes on disk.")
 	}
 	var s Storage
 	var page int64
@@ -341,12 +346,12 @@ func (e *Engine) Storage(ctx context.Context, v *Viewer) (*Storage, error) {
 	}
 	c := e.Catalog()
 	s.Objects = []Holds{}
-	err = each(ctx, e.db, `SELECT object_id, count(*) FROM record WHERE deleted_at IS NULL GROUP BY object_id ORDER BY count(*) DESC`, nil, func(rows *sql.Rows) error {
+	err = Each(ctx, e.db, `SELECT object_id, count(*) FROM record WHERE deleted_at IS NULL GROUP BY object_id ORDER BY count(*) DESC`, nil, func(rows *sql.Rows) error {
 		var kind, n int64
 		if err := rows.Scan(&kind, &n); err != nil {
 			return err
 		}
-		if o := c.byID[kind]; o != nil && o.Kind != "kit" && o.Kind != "base" {
+		if o := c.ByID[kind]; o != nil && o.Kind != "kit" && o.Kind != "base" {
 			s.Objects = append(s.Objects, Holds{o.Name, o.Plural, n})
 		}
 		return nil

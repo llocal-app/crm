@@ -24,7 +24,7 @@ func desk(t *testing.T) (e *Engine, spanish, french, ovens int64) {
 	t.Helper()
 	e = start(t)
 	e.at("2026-12-07T15:00:00Z")
-	if _, err := e.db.Exec(`INSERT INTO _user (id, llocal_id, name, email) VALUES (5, 'v', 'Vic Lund', 'vic@northwind.example'), (6, 'e', 'Eva Ruiz', 'eva@northwind.example'), (7, 'f', 'Finn Ode', 'finn@northwind.example'), (8, 'g', 'Gus Park', 'gus@northwind.example');
+	if _, err := e.DB().Exec(`INSERT INTO _user (id, llocal_id, name, email) VALUES (5, 'v', 'Vic Lund', 'vic@northwind.example'), (6, 'e', 'Eva Ruiz', 'eva@northwind.example'), (7, 'f', 'Finn Ode', 'finn@northwind.example'), (8, 'g', 'Gus Park', 'gus@northwind.example');
 		INSERT INTO _user_group (user_id, group_id) VALUES (6, 2), (7, 2), (8, 2), (5, 2)`); err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +61,7 @@ func TestTheTurnRespectsSkillsAwayAndLimits(t *testing.T) {
 	must(e.SaveRoutingRule(ctx, ana, RoutingRule{Name: "Spanish speakers", Criteria: `CONTAINS(Subject, "Hola")`, Skills: []RuleSkill{{Skill: spanish}}, Active: true}))(t)
 	e.switched(t, FlowSpec{Name: "Give out cases", Object: "case", Trigger: "made", Steps: []Step{{Do: "assign", Round: 2}}})
 	ok(t, e.SetPersonRouting(ctx, ana, 6, PersonRouting{Skills: []int64{spanish}, MostOpen: ptr(int64(2))}))
-	if _, err := e.db.Exec(`INSERT INTO user_setting (user_id, is_away) VALUES (3, 1)`); err != nil {
+	if _, err := e.DB().Exec(`INSERT INTO user_setting (user_id, is_away) VALUES (3, 1)`); err != nil {
 		t.Fatal(err)
 	}
 	made := func(subject string) int64 {
@@ -116,7 +116,7 @@ func TestTheTurnRespectsSkillsAwayAndLimits(t *testing.T) {
 	// tick gave it out.
 	said := ""
 	for _, p := range must(e.History(ctx, ana, "case", both))(t) {
-		said += p.Event + ":" + str(p.New) + ":" + str(p.Via) + "\n"
+		said += p.Event + ":" + Str(p.New) + ":" + Str(p.Via) + "\n"
 	}
 	for _, want := range []string{`routing:{"given":[` + itoa(spanish) + `,` + itoa(ovens) + `]}:`, `routing:{"lacking":[` + itoa(spanish) + `,` + itoa(ovens) + `],"team":2,"waits":"skills"}:flow: Give out cases`, "changed:6:routing"} {
 		if !strings.Contains(said, want) {
@@ -124,7 +124,7 @@ func TestTheTurnRespectsSkillsAwayAndLimits(t *testing.T) {
 		}
 	}
 	// Away is skipped like a full person: everyone away, and it waits for that.
-	if _, err := e.db.Exec(`INSERT INTO user_setting (user_id, is_away) VALUES (6, 1), (7, 1), (8, 1) ON CONFLICT (user_id) DO UPDATE SET is_away = 1`); err != nil {
+	if _, err := e.DB().Exec(`INSERT INTO user_setting (user_id, is_away) VALUES (6, 1), (7, 1), (8, 1) ON CONFLICT (user_id) DO UPDATE SET is_away = 1`); err != nil {
 		t.Fatal(err)
 	}
 	if late := made("Nobody here"); e.owner(t, late) != nil || e.waits(t, late) != "away[]" {
@@ -150,7 +150,7 @@ func itoa(n int64) string { return strconv.FormatInt(n, 10) }
 func TestFewestOpenAndOptionalSkills(t *testing.T) {
 	e, _, french, _ := desk(t)
 	must(e.SaveRoutingRule(ctx, ana, RoutingRule{Name: "French speakers", Criteria: `CONTAINS(Subject, "Bonjour")`, Skills: []RuleSkill{{Skill: french, Minutes: 30}}, Active: true}))(t)
-	if _, err := e.db.Exec(`INSERT INTO user_setting (user_id, is_away) VALUES (3, 1)`); err != nil {
+	if _, err := e.DB().Exec(`INSERT INTO user_setting (user_id, is_away) VALUES (3, 1)`); err != nil {
 		t.Fatal(err)
 	}
 	for owner, n := range map[int64]int{6: 2, 7: 1} {
@@ -239,7 +239,7 @@ func TestTakeAndWhoMaySetSkills(t *testing.T) {
 func TestAMailboxGivesItsCasesOut(t *testing.T) {
 	e, _, french, _ := desk(t)
 	must(e.SaveRoutingRule(ctx, ana, RoutingRule{Name: "French speakers", Criteria: `CONTAINS(Subject, "Bonjour")`, Skills: []RuleSkill{{Skill: french}}, Active: true}))(t)
-	if _, err := e.db.Exec(`INSERT INTO user_setting (user_id, is_away) VALUES (3, 1)`); err != nil {
+	if _, err := e.DB().Exec(`INSERT INTO user_setting (user_id, is_away) VALUES (3, 1)`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.SaveMailbox(ctx, ana, MailboxSpec{Address: "help@northwind.example", GiveOut: ptr("turn")}); err == nil {
@@ -252,7 +252,7 @@ func TestAMailboxGivesItsCasesOut(t *testing.T) {
 		ok(t, e.take(ctx, b, Message{ID: "<" + strconv.Itoa(n) + "@customer.example>", From: "pat@customer.example", Subject: subject, Text: "Please help.", Date: e.Now()}, false))
 		e.drain(t)
 		var id int64
-		ok(t, e.db.QueryRow(`SELECT max(id) FROM support_case WHERE mailbox_id = ?`, box).Scan(&id))
+		ok(t, e.DB().QueryRow(`SELECT max(id) FROM support_case WHERE mailbox_id = ?`, box).Scan(&id))
 		return id
 	}
 	// Cy is away and Vic may not work cases: Eva first, then Finn after her.

@@ -14,13 +14,13 @@ var symbols = map[string]string{"USD": "$", "EUR": "€", "GBP": "£", "JPY": "�
 // said is a stored value as a person reads it, the way a record shows it: money as money, a
 // stage and a lookup by name, a picklist by its label, a day as Dec 5, 2026. A message a
 // flow sends and a sentence a run keeps say values this way, never as they are stored.
-func (c *Catalog) said(ctx context.Context, q queryer, f *Field, v any) string {
+func (c *Catalog) Said(ctx context.Context, q Queryer, f *Field, v any) string {
 	if v == nil || v == "" {
 		return ""
 	}
-	switch f.as() {
+	switch f.As() {
 	case "currency":
-		return c.amount(num(v), false)
+		return c.amount(Num(v), false)
 	case "number":
 		return grouped(fmt.Sprint(v))
 	case "percent":
@@ -31,12 +31,12 @@ func (c *Catalog) said(ctx context.Context, q queryer, f *Field, v any) string {
 		}
 		return "Yes"
 	case "stage":
-		if st := c.stages[num(v)]; st != nil {
+		if st := c.StageByID[Num(v)]; st != nil {
 			return st.Name
 		}
 	case "picklist", "multi_picklist":
 		var out []string
-		for _, chosen := range strings.Split(str(v), ";") {
+		for _, chosen := range strings.Split(Str(v), ";") {
 			label := chosen
 			for _, pv := range f.Values {
 				if pv.Value == chosen {
@@ -47,17 +47,17 @@ func (c *Catalog) said(ctx context.Context, q queryer, f *Field, v any) string {
 		}
 		return strings.Join(out, ", ")
 	case "date":
-		if d, err := time.Parse(time.DateOnly, str(v)); err == nil {
+		if d, err := time.Parse(time.DateOnly, Str(v)); err == nil {
 			return d.Format("Jan 2, 2006")
 		}
 	case "datetime":
-		if t, err := time.Parse(stamp, str(v)); err == nil {
+		if t, err := time.Parse(Stamp, Str(v)); err == nil {
 			return t.In(c.zone).Format("Jan 2, 2006, 3:04 PM")
 		}
 	case "lookup":
 		table := "record"
-		if o := c.objects[f.Lookup]; o != nil && o.Kind == "kit" {
-			table = ident(o.Table)
+		if o := c.ByName[f.Lookup]; o != nil && o.Kind == "kit" {
+			table = Ident(o.Table)
 		}
 		var name string
 		if q.QueryRowContext(ctx, `SELECT name FROM `+table+` WHERE id = ?`, v).Scan(&name) == nil {

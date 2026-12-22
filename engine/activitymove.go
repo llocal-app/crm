@@ -15,12 +15,12 @@ func joiningThread(w *work, a *Brought) error {
 		a.Direction = a.Values["direction"]
 	}
 	for _, id := range a.On {
-		if o, err := w.kind(id); err != nil {
+		if o, err := w.Kind(id); err != nil {
 			return err
 		} else if o.Table != "support_case" {
 			continue
 		}
-		if err := w.tx.QueryRowContext(w.ctx, `SELECT conversation_id FROM support_case WHERE id = ?`, id).Scan(&a.Conversation); err != nil {
+		if err := w.Tx.QueryRowContext(w.Ctx, `SELECT conversation_id FROM support_case WHERE id = ?`, id).Scan(&a.Conversation); err != nil {
 			return err
 		}
 		if (a.Kind == "email" || a.Kind == "chat" || a.Kind == "sms") && a.Values["is_public"] != false {
@@ -36,7 +36,7 @@ func joiningThread(w *work, a *Brought) error {
 // and the people it was on.
 func withPeople(w *work, a *Brought) error {
 	for _, role := range []string{"from", "to", "cc"} {
-		for _, at := range strings.FieldsFunc(str(a.Values[role]), func(r rune) bool { return r == ';' || r == ',' || unicode.IsSpace(r) }) {
+		for _, at := range strings.FieldsFunc(Str(a.Values[role]), func(r rune) bool { return r == ';' || r == ',' || unicode.IsSpace(r) }) {
 			if !strings.Contains(at, "@") {
 				continue
 			}
@@ -44,7 +44,7 @@ func withPeople(w *work, a *Brought) error {
 			if err != nil {
 				return err
 			}
-			if err := w.exec(`INSERT INTO participant (item_id, endpoint_id, role) VALUES (?, ?, ?) ON CONFLICT DO NOTHING`, a.Item, endpoint, role); err != nil {
+			if err := w.Exec(`INSERT INTO participant (item_id, endpoint_id, role) VALUES (?, ?, ?) ON CONFLICT DO NOTHING`, a.Item, endpoint, role); err != nil {
 				return err
 			}
 		}
@@ -57,14 +57,14 @@ func withPeople(w *work, a *Brought) error {
 		return nil
 	}
 	for _, id := range a.On {
-		o, err := w.kind(id)
+		o, err := w.Kind(id)
 		if err != nil {
 			return err
 		}
 		if o.Table != "person" {
 			continue
 		}
-		row, err := w.row(o, id, "")
+		row, err := w.Row(o, id, "")
 		if err != nil {
 			return err
 		}
@@ -80,22 +80,22 @@ func withPeople(w *work, a *Brought) error {
 func (w *work) replied(id int64, direction any, at string) error {
 	switch {
 	case direction == "in":
-		return w.exec(`UPDATE support_case SET customer_replied_at = max(coalesce(customer_replied_at, ''), ?) WHERE id = ?`, at, id)
+		return w.Exec(`UPDATE support_case SET customer_replied_at = max(coalesce(customer_replied_at, ''), ?) WHERE id = ?`, at, id)
 	case direction != "out":
 		return nil
 	}
 	var first, policy any
-	if err := w.tx.QueryRowContext(w.ctx, `SELECT first_replied_at, sla_policy_id FROM support_case WHERE id = ?`, id).Scan(&first, &policy); err != nil {
+	if err := w.Tx.QueryRowContext(w.Ctx, `SELECT first_replied_at, sla_policy_id FROM support_case WHERE id = ?`, id).Scan(&first, &policy); err != nil {
 		return err
 	}
-	if err := w.exec(`UPDATE support_case SET agent_replied_at = max(coalesce(agent_replied_at, ''), ?) WHERE id = ?`, at, id); err != nil || first != nil && str(first) <= at {
+	if err := w.Exec(`UPDATE support_case SET agent_replied_at = max(coalesce(agent_replied_at, ''), ?) WHERE id = ?`, at, id); err != nil || first != nil && Str(first) <= at {
 		return err
 	}
-	took, err := w.e.workMinutes(w.ctx, w.tx, id, policy, nil, at)
+	took, err := w.e.workMinutes(w.Ctx, w.Tx, id, policy, nil, at)
 	if err != nil {
 		return err
 	}
-	return w.exec(`UPDATE support_case SET first_replied_at = ?, first_reply_minutes = ? WHERE id = ?`, at, took, id)
+	return w.Exec(`UPDATE support_case SET first_replied_at = ?, first_reply_minutes = ? WHERE id = ?`, at, took, id)
 }
 
 // kindOf is the kind of activity a word of another system's is.

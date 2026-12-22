@@ -23,7 +23,7 @@ var hows = map[string][]string{
 }
 
 // normal is a value as a rule compares it, or "" for one that says nothing.
-func normal(how string, v any) string {
+func Normal(how string, v any) string {
 	if v == nil {
 		return ""
 	}
@@ -31,13 +31,13 @@ func normal(how string, v any) string {
 	case "email":
 		return normalEmail(fmt.Sprint(v))
 	case "phone":
-		return normalPhone(fmt.Sprint(v))
+		return NormalPhone(fmt.Sprint(v))
 	case "domain":
-		return normalDomain(fmt.Sprint(v))
+		return NormalDomain(fmt.Sprint(v))
 	case "name":
-		return normalName(fmt.Sprint(v), false)
+		return NormalName(fmt.Sprint(v), false)
 	case "company":
-		return normalName(fmt.Sprint(v), true)
+		return NormalName(fmt.Sprint(v), true)
 	}
 	return strings.Join(strings.Fields(strings.ToLower(fmt.Sprint(v))), " ")
 }
@@ -50,10 +50,10 @@ var shared = []string{"info", "sales", "support", "help", "hello", "contact", "a
 	"do-not-reply", "reception", "frontdesk", "mail", "email", "general", "feedback", "security", "privacy", "legal", "finance", "ops"}
 
 // FreeMail says anyone can have an address at a domain, so it says nothing of a company.
-func FreeMail(domain string) bool { return slices.Contains(freeMail, strings.ToLower(domain)) }
+func FreeMail(domain string) bool { return slices.Contains(FreeMailDomains, strings.ToLower(domain)) }
 
 // freeMail are domains anyone can have an address at, so they say nothing of a company.
-var freeMail = []string{"gmail.com", "googlemail.com", "yahoo.com", "yahoo.co.uk", "yahoo.fr", "ymail.com", "outlook.com", "hotmail.com",
+var FreeMailDomains = []string{"gmail.com", "googlemail.com", "yahoo.com", "yahoo.co.uk", "yahoo.fr", "ymail.com", "outlook.com", "hotmail.com",
 	"hotmail.co.uk", "hotmail.fr", "live.com", "msn.com", "icloud.com", "me.com", "mac.com", "aol.com", "proton.me", "protonmail.com",
 	"pm.me", "gmx.com", "gmx.de", "gmx.net", "web.de", "mail.com", "mail.ru", "yandex.ru", "yandex.com", "zoho.com", "fastmail.com",
 	"hey.com", "tutanota.com", "qq.com", "163.com", "126.com", "naver.com", "daum.net", "rediffmail.com", "libero.it", "orange.fr",
@@ -87,7 +87,7 @@ var twoDigit = []string{"20", "27", "30", "31", "32", "33", "34", "36", "39", "4
 // normalPhone is a number's digits after its country code and trunk prefix, without an
 // extension: "+1 (307) 555-0100", "307.555.0100" and "001 307 555 0100" are all 3075550100.
 // Under eight digits (a number without its area) it says nothing.
-func normalPhone(s string) string {
+func NormalPhone(s string) string {
 	s = strings.ToLower(s)
 	for _, ext := range []string{"ext", "x", "#", ";", ",", "доб"} {
 		s, _, _ = strings.Cut(s, ext)
@@ -131,7 +131,7 @@ func normalPhone(s string) string {
 
 // normalDomain is the host of a web address or an address, without www; "" for a domain
 // anyone can have an address at. A subdomain is its own: eu.acme.com is not acme.com.
-func normalDomain(s string) string {
+func NormalDomain(s string) string {
 	s = strings.ToLower(strings.TrimSpace(s))
 	if _, after, ok := strings.Cut(s, "@"); ok {
 		s = after
@@ -146,7 +146,7 @@ func normalDomain(s string) string {
 	}
 	s, _, _ = strings.Cut(s, ":")
 	s = strings.TrimSuffix(s, ".")
-	if !strings.Contains(s, ".") || strings.ContainsAny(s, " _") || slices.Contains(freeMail, s) {
+	if !strings.Contains(s, ".") || strings.ContainsAny(s, " _") || slices.Contains(FreeMailDomains, s) {
 		return ""
 	}
 	return s
@@ -183,7 +183,7 @@ func latin(r rune) string {
 // normalName is a name without case, marks, punctuation, spacing, titles and, for a company,
 // the words that only say what kind of company it is: "ACME, Incorporated" is "acme" and
 // "St. Anne's" is "saintannes". A name in any script keeps its letters.
-func normalName(s string, company bool) string {
+func NormalName(s string, company bool) string {
 	var b strings.Builder
 	for _, r := range strings.ToLower(s) {
 		switch {

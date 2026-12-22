@@ -31,18 +31,20 @@ var coldStart = ColdStart{Measured: 8918, On: "a container of 512 MB and one CPU
 
 // chats readies Slack's and Zoom's jobs, and Zoom's meetings following their events.
 func (e *Engine) chats() {
-	e.jobs["slack"], e.jobs["zoom_meetings"], e.jobs["zoom_event"] = e.slackJob, e.zoomMeetings, e.zoomFollow
+	e.Handle("slack", e.slackJob)
+	e.Handle("zoom_meetings", e.zoomMeetings)
+	e.Handle("zoom_event", e.zoomFollow)
 	e.JobWords(map[string]string{"slack": "Answering Slack", "zoom_meetings": "Reading finished Zoom meetings", "zoom_event": "Moving or cancelling a Zoom meeting with its event",
 		"slack_watch": "Listing the Slack conversations the app is in", "slack_read": "Reading a Slack conversation"})
 	e.slacks()
 	e.Before("event", e.zoomSteps)
-	e.Deleting("event", func(w *work, id int64) error { return e.followZoom(w.ctx, w.tx, id) })
+	e.Deleting("event", func(w *work, id int64) error { return e.followZoom(w.Ctx, w.Tx, id) })
 }
 
 // TestApp checks the company's Slack or Zoom app with the secrets pasted: who it is there,
 // kept as the connection with what was granted. For an Admin.
 func (e *Engine) TestApp(ctx context.Context, v *Viewer, kind string) error {
-	if err := admin(v); err != nil {
+	if err := OnlyAdmin(v); err != nil {
 		return err
 	}
 	switch kind {
@@ -52,14 +54,14 @@ func (e *Engine) TestApp(ctx context.Context, v *Viewer, kind string) error {
 		}
 		// What a Test finds is in sight when it answers: the app's conversations are listed now.
 		var watch int64
-		if err := e.db.QueryRowContext(ctx, `SELECT id FROM job WHERE kind = 'slack_watch' AND about = ''`).Scan(&watch); err != nil {
+		if err := e.DB().QueryRowContext(ctx, `SELECT id FROM job WHERE kind = 'slack_watch' AND about = ''`).Scan(&watch); err != nil {
 			return err
 		}
 		return e.WorkOn(ctx, watch)
 	case "zoom":
 		return e.testZoom(ctx, v)
 	}
-	return refuse(404, "Slack and Zoom are tested here; Google and Microsoft by signing in.")
+	return Refuse(404, "Slack and Zoom are tested here; Google and Microsoft by signing in.")
 }
 
 // TeamsSetup is what Connections shows of Teams: the channels flows may tell, how a channel's
@@ -95,14 +97,14 @@ type Tell struct {
 // Notify tells colleagues or a channel about a record the viewer may read, as the viewer.
 func (e *Engine) Notify(ctx context.Context, v *Viewer, t Tell) (string, error) {
 	if v == nil || v.ID == 0 {
-		return "", refuse(403, "Only someone signed in tells people about a record.")
+		return "", Refuse(403, "Only someone signed in tells people about a record.")
 	}
 	t.Message = strings.TrimSpace(t.Message)
 	switch {
 	case t.Message == "" || len(t.Message) > 3000:
 		return "", &Error{Status: 400, Fields: []FieldError{{"message", "Say what to tell them, in 3,000 characters at most."}}}
 	case t.User == 0 && t.Slack == "" && t.Teams == 0:
-		return "", refuse(400, "Say whom to tell: a colleague, a Slack channel or a Teams channel.")
+		return "", Refuse(400, "Say whom to tell: a colleague, a Slack channel or a Teams channel.")
 	case t.Slack != "" && !slackChannel.MatchString(t.Slack):
 		return "", &Error{Status: 400, Fields: []FieldError{{"slack", "A Slack channel is its id, like C0123ABCD."}}}
 	}
@@ -122,7 +124,7 @@ func (e *Engine) Notify(ctx context.Context, v *Viewer, t Tell) (string, error) 
 		if _, err := e.Get(ctx, colleague, object, t.Record, []string{"id"}); err != nil {
 			return "", &Error{Status: 400, Fields: []FieldError{{"user_id", colleague.Name + " can't see this record, so they can't be told of it."}}}
 		}
-		if err := e.write(ctx, v, func(w *work) error { return w.tell(t.User, "flow", t.Record, words, "notify:"+randomID()) }); err != nil {
+		if err := e.write(ctx, v, func(w *work) error { return w.Tell(t.User, "flow", t.Record, words, "notify:"+randomID()) }); err != nil {
 			return "", err
 		}
 		did = append(did, "told "+colleague.Name)
@@ -158,17 +160,17 @@ func (e *Engine) Notify(ctx context.Context, v *Viewer, t Tell) (string, error) 
 func (e *Engine) readableName(ctx context.Context, v *Viewer, id int64) (string, string, error) {
 	var object int64
 	var name string
-	if err := e.db.QueryRowContext(ctx, `SELECT object_id, name FROM record WHERE id = ? AND deleted_at IS NULL`, id).Scan(&object, &name); err != nil {
-		return "", "", cmpErr(ignore(err, sql.ErrNoRows), refuse(404, "There's no such record, or it isn't yours to see."))
+	if err := e.DB().QueryRowContext(ctx, `SELECT object_id, name FROM record WHERE id = ? AND deleted_at IS NULL`, id).Scan(&object, &name); err != nil {
+		return "", "", CmpErr(Ignore(err, sql.ErrNoRows), Refuse(404, "There's no such record, or it isn't yours to see."))
 	}
-	o := e.Catalog().byID[object]
-	if o == nil || !o.stored() {
-		return "", "", refuse(404, "There's no such record, or it isn't yours to see.")
+	o := e.Catalog().ByID[object]
+	if o == nil || !o.Stored() {
+		return "", "", Refuse(404, "There's no such record, or it isn't yours to see.")
 	}
 	if _, err := e.Get(ctx, v, o.Name, id, []string{"id"}); err != nil {
-		return "", "", refuse(404, "There's no such record, or it isn't yours to see.")
+		return "", "", Refuse(404, "There's no such record, or it isn't yours to see.")
 	}
-	return o.Name, cmp.Or(e.called(v, o, name), o.Label), nil
+	return o.Name, cmp.Or(e.Called(v, o, name), o.Label), nil
 }
 
 // slackTell posts a card about a record to people's messages from the app, each found in Slack
@@ -188,7 +190,7 @@ func (e *Engine) slackTell(ctx context.Context, by *Viewer, flow int64, per stri
 			missing++
 			continue
 		}
-		blocks, err := e.cardFor(ctx, flowViewer("tell"), object, record, words)
+		blocks, err := e.cardFor(ctx, FlowViewer("tell"), object, record, words)
 		if err != nil {
 			return "", err
 		}

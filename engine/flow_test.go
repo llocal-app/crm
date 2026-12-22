@@ -36,7 +36,7 @@ func (e *Engine) drain(t testing.TB) {
 
 // at sets the engine's clock.
 func (e *Engine) at(when string) {
-	t, _ := time.Parse(stamp, when)
+	t, _ := time.Parse(Stamp, when)
 	e.Now = func() time.Time { return t }
 }
 
@@ -50,7 +50,7 @@ func (e *Engine) switched(t testing.TB, spec FlowSpec) int64 {
 
 func (e *Engine) dbFile(t testing.TB) string {
 	var file string
-	if err := e.db.QueryRow(`SELECT file FROM pragma_database_list WHERE name = 'main'`).Scan(&file); err != nil {
+	if err := e.DB().QueryRow(`SELECT file FROM pragma_database_list WHERE name = 'main'`).Scan(&file); err != nil {
 		t.Fatal(err)
 	}
 	return file
@@ -59,7 +59,7 @@ func (e *Engine) dbFile(t testing.TB) string {
 func (e *Engine) runStates(t testing.TB, flow int64) string {
 	t.Helper()
 	var states string
-	e.db.QueryRow(`SELECT coalesce(group_concat(r.state || ':' || r.step, ' '), '') FROM (SELECT r.* FROM flow_run r JOIN flow_version v ON v.id = r.flow_version_id WHERE v.flow_id = ? ORDER BY r.id) r`, flow).Scan(&states)
+	e.DB().QueryRow(`SELECT coalesce(group_concat(r.state || ':' || r.step, ' '), '') FROM (SELECT r.* FROM flow_run r JOIN flow_version v ON v.id = r.flow_version_id WHERE v.flow_id = ? ORDER BY r.id) r`, flow).Scan(&states)
 	return states
 }
 
@@ -93,11 +93,11 @@ func TestTheRunner(t *testing.T) {
 		}
 		return nil
 	})
-	ok(t, e.Queue(ctx, e.db, "count", "", e.Now()))
+	ok(t, e.Queue(ctx, e.DB(), "count", "", e.Now()))
 	must(e.Work(ctx))(t)
 	must(e.Work(ctx))(t)
 	// A worker takes the lease and the app stops in the middle of its slice.
-	if _, err := e.db.Exec(`UPDATE job SET lease_ends_at = '2026-12-05T15:05:00Z' WHERE kind = 'count'`); err != nil {
+	if _, err := e.DB().Exec(`UPDATE job SET lease_ends_at = '2026-12-05T15:05:00Z' WHERE kind = 'count'`); err != nil {
 		t.Fatal(err)
 	}
 	if did := must(e.Work(ctx))(t); did {
@@ -120,7 +120,7 @@ func TestTheRunner(t *testing.T) {
 		return nil
 	})
 	for i := range 200 {
-		ok(t, e.Queue(ctx, e.db, "once", fmt.Sprint(i), e.Now()))
+		ok(t, e.Queue(ctx, e.DB(), "once", fmt.Sprint(i), e.Now()))
 	}
 	var wg sync.WaitGroup
 	for range 8 {
@@ -145,17 +145,17 @@ func TestTheRunner(t *testing.T) {
 	}
 
 	e.Handle("broken", func(context.Context, *Job) error { return fmt.Errorf("The mailbox would not answer.") })
-	ok(t, e.Queue(ctx, e.db, "broken", "", e.Now()))
+	ok(t, e.Queue(ctx, e.DB(), "broken", "", e.Now()))
 	for try := 1; try <= 5; try++ {
 		if !must(e.Work(ctx))(t) {
 			t.Fatalf("try %d was not due", try)
 		}
 		var runAt string
-		e.db.QueryRow(`SELECT run_at FROM job WHERE kind = 'broken'`).Scan(&runAt)
-		if at, _ := time.Parse(stamp, runAt); try < 5 && at.Sub(e.Now()) != time.Duration(try*try)*time.Minute {
+		e.DB().QueryRow(`SELECT run_at FROM job WHERE kind = 'broken'`).Scan(&runAt)
+		if at, _ := time.Parse(Stamp, runAt); try < 5 && at.Sub(e.Now()) != time.Duration(try*try)*time.Minute {
 			t.Errorf("after try %d it waits until %s", try, runAt)
 		}
-		e.at(e.Now().Add(30 * time.Minute).Format(stamp))
+		e.at(e.Now().Add(30 * time.Minute).Format(Stamp))
 	}
 	stuck := must(e.GaveUp(ctx, ana))(t)
 	if len(stuck) != 1 || stuck[0].Error != "The mailbox would not answer." || stuck[0].Tries != 5 {
@@ -169,7 +169,7 @@ func TestTheRunner(t *testing.T) {
 	if _, _, err := e.Tick(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if state := must(e.WorkState(ctx, ana))(t); !state.ByItself || *state.TickedAt != e.now() {
+	if state := must(e.WorkState(ctx, ana))(t); !state.ByItself || *state.TickedAt != e.Stamp() {
 		t.Errorf("after a tick: %+v", state)
 	}
 	// The schedule calls every fifteen minutes: a tick late by a few is still the schedule.
@@ -189,7 +189,7 @@ func TestTheRunner(t *testing.T) {
 func TestALeadFollowedUpAfterThreeDays(t *testing.T) {
 	e := start(t)
 	e.at("2026-12-05T15:00:00Z")
-	if _, err := e.db.Exec(`INSERT INTO email_template (id, name, object_id, subject, body) VALUES (2, 'Lead follow-up', 6, 'Still interested, {{Lead.FirstName}}?', 'Hi {{FirstName}}, ...');
+	if _, err := e.DB().Exec(`INSERT INTO email_template (id, name, object_id, subject, body) VALUES (2, 'Lead follow-up', 6, 'Still interested, {{Lead.FirstName}}?', 'Hi {{FirstName}}, ...');
 		INSERT INTO user_setting (user_id, is_away) VALUES (1, 1)`); err != nil {
 		t.Fatal(err)
 	}
@@ -223,7 +223,7 @@ func TestALeadFollowedUpAfterThreeDays(t *testing.T) {
 		t.Fatalf("the run: %s", states)
 	}
 	var wake string
-	e.db.QueryRow(`SELECT run_at FROM job WHERE kind = 'flow_run'`).Scan(&wake)
+	e.DB().QueryRow(`SELECT run_at FROM job WHERE kind = 'flow_run'`).Scan(&wake)
 	if wake != "2026-12-08T15:01:00Z" {
 		t.Errorf("its job is due at %s", wake)
 	}
@@ -238,7 +238,7 @@ func TestALeadFollowedUpAfterThreeDays(t *testing.T) {
 	again.at("2026-12-08T15:05:00Z")
 	again.drain(t)
 	var to, subject, body string
-	if err := again.db.QueryRow(`SELECT to_addresses, subject, body FROM outbox WHERE purpose = 'flow' AND user_id = 2`).Scan(&to, &subject, &body); err != nil || to != `["sam@ito.example"]` || subject != "Still interested, Sam?" || body != "Hi Sam, ..." {
+	if err := again.DB().QueryRow(`SELECT to_addresses, subject, body FROM outbox WHERE purpose = 'flow' AND user_id = 2`).Scan(&to, &subject, &body); err != nil || to != `["sam@ito.example"]` || subject != "Still interested, Sam?" || body != "Hi Sam, ..." {
 		t.Errorf("the outbox holds %s %q %q (%v)", to, subject, body, err)
 	}
 	if states := again.runStates(t, flow); states != "done:4" {
@@ -246,7 +246,7 @@ func TestALeadFollowedUpAfterThreeDays(t *testing.T) {
 	}
 
 	// With Ana back, the turn after Ben's is hers.
-	again.db.Exec(`UPDATE user_setting SET is_away = 0`)
+	again.DB().Exec(`UPDATE user_setting SET is_away = 0`)
 	next := must(again.Create(ctx, form, "lead", map[string]any{"last_name": "Next", "email": "next@ito.example"}))(t)
 	again.drain(t)
 	if got := must(again.Get(ctx, ana, "lead", next, []string{"owner_id"}))(t); got["owner_id"] != int64(1) {
@@ -296,10 +296,10 @@ func TestEachTrigger(t *testing.T) {
 	}
 	// A date and time two days past: a case not touched for two days.
 	waiting := must(e.Create(ctx, ana, "case", map[string]any{"subject": "Stuck"}))(t)
-	e.db.Exec(`UPDATE record SET updated_at = '2026-12-04T20:00:00Z' WHERE id = ?`, waiting) // the 4th in Denver
+	e.DB().Exec(`UPDATE record SET updated_at = '2026-12-04T20:00:00Z' WHERE id = ?`, waiting) // the 4th in Denver
 	left := e.switched(t, FlowSpec{Name: "Left", Object: "case", Trigger: "date_near", Detail: Detail{Field: "updated_at", Days: -2, Hour: 9}, Criteria: "NOT(IsClosed)", Steps: tell})
 	// Its day started again from the beginning starts nothing twice.
-	e.db.Exec(`UPDATE job SET progress = '{}', run_at = ? WHERE kind = 'flow_clock'`, e.now())
+	e.DB().Exec(`UPDATE job SET progress = '{}', run_at = ? WHERE kind = 'flow_clock'`, e.Stamp())
 	e.drain(t)
 	e.at("2026-12-06T17:00:00Z")
 	e.drain(t)
@@ -307,7 +307,7 @@ func TestEachTrigger(t *testing.T) {
 		t.Errorf("the next day: %s", got)
 	}
 	var once string
-	e.db.QueryRow(`SELECT once FROM flow_run WHERE record_id = ?`, soon).Scan(&once)
+	e.DB().QueryRow(`SELECT once FROM flow_run WHERE record_id = ?`, soon).Scan(&once)
 	if once != fmt.Sprintf("date:%d:%d:2026-12-12", near, soon) {
 		t.Errorf("once is %s", once)
 	}
@@ -327,7 +327,7 @@ func TestEachTrigger(t *testing.T) {
 	}
 
 	// A form comes in.
-	if _, err := e.db.Exec(`INSERT INTO form (id, name, slug, object_id) VALUES (1, 'Contact us', 'contact', 6)`); err != nil {
+	if _, err := e.DB().Exec(`INSERT INTO form (id, name, slug, object_id) VALUES (1, 'Contact us', 'contact', 6)`); err != nil {
 		t.Fatal(err)
 	}
 	sent := e.switched(t, FlowSpec{Name: "From the form", Object: "lead", Trigger: "form", Detail: Detail{Form: 1}, Criteria: "NOT(ISBLANK(Email))", Steps: tell})
@@ -349,7 +349,7 @@ func TestEachTrigger(t *testing.T) {
 // What each step does, and what a failed one says.
 func TestEachStep(t *testing.T) {
 	e := start(t)
-	e.db.Exec(`INSERT INTO email_template (id, name, object_id, subject, body) VALUES (3, 'Deal note', 8, '{{Name}}', '')`)
+	e.DB().Exec(`INSERT INTO email_template (id, name, object_id, subject, body) VALUES (3, 'Deal note', 8, '{{Name}}', '')`)
 	e.at("2026-12-05T15:00:00Z")
 	flow := e.switched(t, FlowSpec{Name: "Big deals", Object: "opportunity", Trigger: "made", Criteria: "Amount > 1000", Steps: []Step{
 		{Do: "set", Values: map[string]any{"next_step": "Call them", "amount": "=Amount * 2", "probability": "=0.5"}},
@@ -409,7 +409,7 @@ func TestEachStep(t *testing.T) {
 // owner's manager (a Manager who shares a team with them), a person or a team, due some days on.
 func TestATaskStep(t *testing.T) {
 	e := start(t)
-	e.db.Exec(`INSERT INTO _user_role (user_id, role) VALUES (1, 'manager')`)
+	e.DB().Exec(`INSERT INTO _user_role (user_id, role) VALUES (1, 'manager')`)
 	e.at("2026-12-05T15:00:00Z")
 	e.switched(t, FlowSpec{Name: "Big deal tasks", Object: "opportunity", Trigger: "made", Steps: []Step{
 		{Do: "task", Owner: true, Message: "Call about {{Name}}", Days: 2},
@@ -434,7 +434,7 @@ func TestATaskStep(t *testing.T) {
 	if e.count(t, `SELECT count(*) FROM task WHERE subject = 'Ring Okafor' AND who_id = ?`, lead2) != 1 || e.count(t, `SELECT count(*) FROM task WHERE who_id = ?`, lead) != 0 {
 		t.Error("a lead's task is with the lead")
 	}
-	_, problems := e.compile(ctx, e.db, e.Catalog(), FlowSpec{Name: "x", Object: "opportunity", Trigger: "made", Steps: []Step{{Do: "task", Role: "sales", Message: ""}}})
+	_, problems := e.Compile(ctx, e.DB(), e.Catalog(), FlowSpec{Name: "x", Object: "opportunity", Trigger: "made", Steps: []Step{{Do: "task", Role: "sales", Message: ""}}})
 	if fmt.Sprint(problems) != "[{steps.0 A task is for one person, the record's owner, their manager or a team's members in turn.} {steps.0.message Say what the task is.}]" {
 		t.Errorf("a task's refusals: %v", problems)
 	}
@@ -463,7 +463,7 @@ func TestApprovals(t *testing.T) {
 		"deleted":   e.Delete(ctx, ana, "opportunity", deal),
 		"in bulk":   e.Bulk(ctx, ana, "opportunity", []int64{deal}, map[string]any{"name": "x"}, false),
 		"merged":    e.Merge(ctx, ana, "opportunity", deal, must(e.Create(ctx, ana, "opportunity", map[string]any{"name": "Other", "close_date": "2027-01-31"}))(t), nil),
-		"by a flow": e.Update(ctx, flowViewer("Another"), "opportunity", deal, map[string]any{"name": "x"}, nil),
+		"by a flow": e.Update(ctx, FlowViewer("Another"), "opportunity", deal, map[string]any{"name": "x"}, nil),
 	} {
 		if refusal, is := err.(*Error); !is || !strings.Contains(refusal.Error(), "waits for Cy Marsh") {
 			t.Errorf("%s while waiting: %v", what, err)
@@ -580,14 +580,14 @@ func TestExactlyOnceAcrossACrash(t *testing.T) {
 	}
 	// Now a crash after the first step: the lease is held, the slice never ends.
 	must(again.Create(ctx, ana, "account", map[string]any{"name": "Globex"}))(t)
-	if _, err := again.db.Exec(`UPDATE job SET lease_ends_at = '2026-12-05T15:05:00Z' WHERE kind = 'flow_run'`); err != nil {
+	if _, err := again.DB().Exec(`UPDATE job SET lease_ends_at = '2026-12-05T15:05:00Z' WHERE kind = 'flow_run'`); err != nil {
 		t.Fatal(err)
 	}
-	r, err := again.loadRun(ctx, again.db, 2)
+	r, err := again.LoadRun(ctx, again.DB(), 2)
 	if err != nil {
 		t.Fatal(err)
 	}
-	must(again.doStep(ctx, r))(t)
+	must(again.DoStep(ctx, r))(t)
 	third := reopen(t, again.dbFile(t))
 	third.at("2026-12-05T15:06:00Z")
 	third.drain(t)
@@ -623,8 +623,8 @@ func TestCallingOut(t *testing.T) {
 	port := func(s *httptest.Server) uint16 {
 		return netip.MustParseAddrPort(strings.TrimPrefix(s.URL, "http://")).Port()
 	}
-	e.outside = func(ap netip.AddrPort) bool {
-		return public(ap) || ap.Port() == port(far) || ap.Port() == port(away) || ap.Port() == port(elsewhere)
+	e.Outside = func(ap netip.AddrPort) bool {
+		return PublicAddress(ap) || ap.Port() == port(far) || ap.Port() == port(away) || ap.Port() == port(elsewhere)
 	}
 
 	hook, secret := func() (int64, string) {
@@ -674,7 +674,7 @@ func TestCallingOut(t *testing.T) {
 			t.Errorf("after the flow moved to Away: %+v", h)
 		}
 	}
-	e.outside = public
+	e.Outside = PublicAddress
 	must(e.Create(ctx, ana, "account", map[string]any{"name": "Initech"}))(t)
 	e.drain(t)
 	e.switched(t, FlowSpec{ID: flow, Name: "Tell billing", Object: "account", Trigger: "made", Steps: []Step{{Do: "call", Webhook: hook}}})
@@ -793,7 +793,7 @@ func TestTryRunsAndTrim(t *testing.T) {
 	must(e.Create(ctx, ana, "opportunity", map[string]any{"name": "Ana's own", "close_date": "2027-01-31"}))(t)
 	e.drain(t)
 	for v, want := range map[*Viewer]string{ana: "Ana's own", cy: ""} {
-		runs, err := e.runs(ctx, v, runsSQL+` WHERE v.flow_id = ?`, flow)
+		runs, err := e.RunsOf(ctx, v, RunsSQL+` WHERE v.flow_id = ?`, flow)
 		ok(t, err)
 		// The task it made is everyone's to read; the deal is Ana's.
 		if runs[0].Name != want || runs[0].Steps[0].Record == 0 || runs[0].Steps[0].Name != "Private" {
@@ -818,7 +818,7 @@ func TestTheAuditKeepsOnlyRealChanges(t *testing.T) {
 		{"made", `{"was":null,"now":null}`, false},
 		{"changed", `{}`, false},
 	} {
-		if unchanged(c.op, []byte(c.detail)) != c.same {
+		if Unchanged(c.op, []byte(c.detail)) != c.same {
 			t.Errorf("%s %s: unchanged is %v", c.op, c.detail, !c.same)
 		}
 	}
@@ -841,7 +841,7 @@ func TestATemplateChangedUnderAFlow(t *testing.T) {
 		must(e.Create(ctx, ana, "lead", map[string]any{"first_name": name, "last_name": "Ito", "email": strings.ToLower(name) + "@ito.example", "industry": "Energy"}))(t)
 		e.drain(t)
 		var body string
-		ok(t, e.db.QueryRow(`SELECT body FROM outbox WHERE to_addresses = json_array(?)`, strings.ToLower(name)+"@ito.example").Scan(&body))
+		ok(t, e.DB().QueryRow(`SELECT body FROM outbox WHERE to_addresses = json_array(?)`, strings.ToLower(name)+"@ito.example").Scan(&body))
 		return body
 	}
 	if body := sent("Sam"); body != "Hello Sam, of ." {

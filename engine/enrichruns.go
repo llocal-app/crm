@@ -105,23 +105,23 @@ func (w *work) run(found CompanyData) (int64, error) {
 	err := sql.ErrNoRows
 	switch {
 	case found.Run != 0:
-		err = w.tx.QueryRowContext(w.ctx, `SELECT id FROM enrichment_run WHERE id = ? AND user_id = ?`, found.Run, w.me()).Scan(&id)
+		err = w.Tx.QueryRowContext(w.Ctx, `SELECT id FROM enrichment_run WHERE id = ? AND user_id = ?`, found.Run, w.Me()).Scan(&id)
 		if err == sql.ErrNoRows {
-			return 0, refusingOn("run", i18n.T("enrich.no_run", "There’s no run {run} of yours: leave run out to start one.", "run", found.Run))
+			return 0, RefusingOn("run", i18n.T("enrich.no_run", "There’s no run {run} of yours: leave run out to start one.", "run", found.Run))
 		}
 	case strings.TrimSpace(found.Asked) == "":
-		err = w.tx.QueryRowContext(w.ctx, `SELECT id FROM enrichment_run WHERE user_id = ? AND through IS ? AND worked_at > ? ORDER BY worked_at DESC, id DESC LIMIT 1`,
-			w.me(), w.through(), w.e.Now().Add(-time.Hour).UTC().Format(stamp)).Scan(&id)
+		err = w.Tx.QueryRowContext(w.Ctx, `SELECT id FROM enrichment_run WHERE user_id = ? AND through IS ? AND worked_at > ? ORDER BY worked_at DESC, id DESC LIMIT 1`,
+			w.Me(), w.Through(), w.e.Now().Add(-time.Hour).UTC().Format(Stamp)).Scan(&id)
 	}
 	planned := sql.NullInt64{Int64: found.Planned, Valid: found.Planned > 0}
 	switch err {
 	case sql.ErrNoRows:
-		err = w.tx.QueryRowContext(w.ctx, `INSERT INTO enrichment_run (user_id, through, asked, planned, started_at, worked_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id`,
-			w.me(), w.through(), strings.TrimSpace(found.Asked), planned, w.now, w.now).Scan(&id)
+		err = w.Tx.QueryRowContext(w.Ctx, `INSERT INTO enrichment_run (user_id, through, asked, planned, started_at, worked_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id`,
+			w.Me(), w.Through(), strings.TrimSpace(found.Asked), planned, w.Now, w.Now).Scan(&id)
 	case nil:
-		err = w.exec(`UPDATE enrichment_run SET worked_at = ?, planned = coalesce(?, planned) WHERE id = ?`, w.now, planned, id)
+		err = w.Exec(`UPDATE enrichment_run SET worked_at = ?, planned = coalesce(?, planned) WHERE id = ?`, w.Now, planned, id)
 	}
-	w.events = append(w.events, Event{Object: "enrichment", ID: id})
+	w.Events = append(w.Events, Event{Object: "enrichment", ID: id})
 	return id, err
 }
 
@@ -130,7 +130,7 @@ func (w *work) run(found CompanyData) (int64, error) {
 func (w *work) line(out *Filled, record int64, reason string, sources []string, matches []CompanyMatch) error {
 	var id int64
 	var state, kept, domains, had string
-	err := w.tx.QueryRowContext(w.ctx, `SELECT id, state, kept, domains, sources FROM enrichment_line WHERE run_id = ? AND record_id = ?`, out.Run, record).Scan(&id, &state, &kept, &domains, &had)
+	err := w.Tx.QueryRowContext(w.Ctx, `SELECT id, state, kept, domains, sources FROM enrichment_line WHERE run_id = ? AND record_id = ?`, out.Run, record).Scan(&id, &state, &kept, &domains, &had)
 	if err != nil && err != sql.ErrNoRows {
 		return err
 	}
@@ -147,17 +147,17 @@ func (w *work) line(out *Filled, record int64, reason string, sources []string, 
 	}
 	k, d, s := asJSON(union(listOf(kept), out.Kept)), asJSON(union(listOf(domains), out.Domains)), asJSON(union(listOf(had), sources))
 	if err == sql.ErrNoRows {
-		err = w.tx.QueryRowContext(w.ctx, `INSERT INTO enrichment_line (run_id, record_id, state, reason, kept, domains, sources, matches, looked_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
-			out.Run, record, now, reason, k, d, s, offered, w.now).Scan(&id)
+		err = w.Tx.QueryRowContext(w.Ctx, `INSERT INTO enrichment_line (run_id, record_id, state, reason, kept, domains, sources, matches, looked_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+			out.Run, record, now, reason, k, d, s, offered, w.Now).Scan(&id)
 	} else {
-		err = w.exec(`UPDATE enrichment_line SET state = ?, reason = ?, kept = ?, domains = ?, sources = ?, matches = coalesce(?, matches), looked_at = ? WHERE id = ?`,
-			now, reason, k, d, s, offered, w.now, id)
+		err = w.Exec(`UPDATE enrichment_line SET state = ?, reason = ?, kept = ?, domains = ?, sources = ?, matches = coalesce(?, matches), looked_at = ? WHERE id = ?`,
+			now, reason, k, d, s, offered, w.Now, id)
 	}
 	if err != nil {
 		return err
 	}
 	for _, change := range out.changes {
-		if err := w.exec(`INSERT INTO enrichment_value (line_id, change_id) VALUES (?, ?)`, id, change); err != nil {
+		if err := w.Exec(`INSERT INTO enrichment_value (line_id, change_id) VALUES (?, ?)`, id, change); err != nil {
 			return err
 		}
 	}
@@ -176,12 +176,12 @@ func (e *Engine) agents() {
 // page says so.
 func (w *work) undone(change int64) error {
 	var run int64
-	err := w.tx.QueryRowContext(w.ctx, `UPDATE enrichment_value SET undone_at = ?1 WHERE change_id = ?2 AND undone_at IS NULL
-		RETURNING (SELECT run_id FROM enrichment_line WHERE id = line_id)`, w.now, change).Scan(&run)
+	err := w.Tx.QueryRowContext(w.Ctx, `UPDATE enrichment_value SET undone_at = ?1 WHERE change_id = ?2 AND undone_at IS NULL
+		RETURNING (SELECT run_id FROM enrichment_line WHERE id = line_id)`, w.Now, change).Scan(&run)
 	if err == sql.ErrNoRows {
 		return nil
 	}
-	w.events = append(w.events, Event{Object: "enrichment", ID: run})
+	w.Events = append(w.Events, Event{Object: "enrichment", ID: run})
 	return err
 }
 
@@ -196,7 +196,7 @@ func (e *Engine) EnrichRuns(ctx context.Context, v *Viewer) ([]*EnrichRun, error
 	for i, r := range runs {
 		ids[i] = r.ID
 	}
-	lines, err := e.lineRows(ctx, "l.run_id IN ("+ints(ids)+")")
+	lines, err := e.lineRows(ctx, "l.run_id IN ("+Ints(ids)+")")
 	if err != nil {
 		return nil, err
 	}
@@ -240,7 +240,7 @@ func (e *Engine) EnrichRun(ctx context.Context, v *Viewer, id int64) (*EnrichRun
 	if err != nil {
 		return nil, err
 	}
-	nothing := refusing(404, i18n.T("enrich.no_such_run", "There’s no such run, or none of what it looked at is yours to see."))
+	nothing := Refusing(404, i18n.T("enrich.no_such_run", "There’s no such run, or none of what it looked at is yours to see."))
 	if len(runs) == 0 {
 		return nil, nothing
 	}
@@ -256,7 +256,7 @@ func (e *Engine) EnrichRun(ctx context.Context, v *Viewer, id int64) (*EnrichRun
 		undone          bool
 	}
 	var values []kept
-	err = each(ctx, e.db, `SELECT ev.id, ev.line_id, h.field_id, h.old_value, h.new_value, h.changed_at, ev.undone_at IS NOT NULL
+	err = Each(ctx, e.DB(), `SELECT ev.id, ev.line_id, h.field_id, h.old_value, h.new_value, h.changed_at, ev.undone_at IS NOT NULL
 		FROM enrichment_value ev JOIN enrichment_line l ON l.id = ev.line_id JOIN field_history h ON h.id = ev.change_id WHERE l.run_id = ? ORDER BY h.id`, []any{id}, func(rows *sql.Rows) error {
 		var k kept
 		err := rows.Scan(&k.id, &k.line, &k.field, &k.old, &k.now, &k.at, &k.undone)
@@ -268,8 +268,8 @@ func (e *Engine) EnrichRun(ctx context.Context, v *Viewer, id int64) (*EnrichRun
 	}
 	asked := map[string][]string{}
 	for _, k := range values {
-		if f := c.fields[k.field]; f != nil && e.Access.Field(v, f) != "hidden" {
-			asked[f.object.Name] = append(asked[f.object.Name], f.Name)
+		if f := c.FieldByID[k.field]; f != nil && e.Access.Field(v, f) != "hidden" {
+			asked[f.Object.Name] = append(asked[f.Object.Name], f.Name)
 		}
 	}
 	read, err := e.readLines(ctx, v, lines, asked)
@@ -283,9 +283,9 @@ func (e *Engine) EnrichRun(ctx context.Context, v *Viewer, id int64) (*EnrichRun
 			accounts = append(accounts, l.record)
 		}
 	}
-	seesDomains := e.Access.Field(v, c.objects["account"].byName["website"]) != "hidden"
+	seesDomains := e.Access.Field(v, c.ByName["account"].Field("website")) != "hidden"
 	if len(accounts) > 0 && seesDomains {
-		err := each(ctx, e.db, `SELECT account_id, domain FROM account_domain WHERE account_id IN (`+ints(accounts)+`)`, nil, func(rows *sql.Rows) error {
+		err := Each(ctx, e.DB(), `SELECT account_id, domain FROM account_domain WHERE account_id IN (`+Ints(accounts)+`)`, nil, func(rows *sql.Rows) error {
 			var a int64
 			var d string
 			err := rows.Scan(&a, &d)
@@ -304,7 +304,7 @@ func (e *Engine) EnrichRun(ctx context.Context, v *Viewer, id int64) (*EnrichRun
 			continue
 		}
 		may, _ := r["_may"].(map[string]bool)
-		one := EnrichLine{ID: l.id, Object: l.object, Record: l.record, Name: r["name"], Company: r["company"], State: l.state, Reason: l.reason, Kept: shownFields(e, v, c.objects[l.object], listOf(l.kept)),
+		one := EnrichLine{ID: l.id, Object: l.object, Record: l.record, Name: r["name"], Company: r["company"], State: l.state, Reason: l.reason, Kept: shownFields(e, v, c.ByName[l.object], listOf(l.kept)),
 			Values: []EnrichValue{}, Domains: []EnrichDomain{}, Sources: listOf(l.sources), Looked: l.looked, MayChange: may["change"]}
 		if l.decidedAt.Valid {
 			one.DecidedBy, one.DecidedAt = maybe(l.decidedName), &l.decidedAt.String
@@ -318,7 +318,7 @@ func (e *Engine) EnrichRun(ctx context.Context, v *Viewer, id int64) (*EnrichRun
 			var offered []CompanyMatch
 			json.Unmarshal([]byte(l.matches.String), &offered)
 			for _, m := range offered {
-				m.Values = e.visible(v, c, c.objects[l.object], m.Values)
+				m.Values = e.visible(v, c, c.ByName[l.object], m.Values)
 				if !seesDomains {
 					m.Domains = nil
 				}
@@ -332,20 +332,20 @@ func (e *Engine) EnrichRun(ctx context.Context, v *Viewer, id int64) (*EnrichRun
 		byLine[run.Lines[i].ID] = &run.Lines[i]
 	}
 	for _, k := range values {
-		l, f := byLine[k.line], c.fields[k.field]
+		l, f := byLine[k.line], c.FieldByID[k.field]
 		if l == nil || f == nil || e.Access.Field(v, f) == "hidden" {
 			continue
 		}
-		now, _ := c.value(f, k.now, true)
-		old, _ := c.value(f, k.old, true)
-		value := EnrichValue{ID: k.id, Field: f.Name, Value: shown(f, now), Old: shown(f, old), At: k.at, State: "in"}
+		now, _ := c.Value(f, k.now, true)
+		old, _ := c.Value(f, k.old, true)
+		value := EnrichValue{ID: k.id, Field: f.Name, Value: Shown(f, now), Old: Shown(f, old), At: k.at, State: "in"}
 		current := read[l.Record][f.Name]
 		switch {
 		case k.undone:
 			value.State = "undone"
 		case !sameAs(current, value.Value):
 			value.State = "changed"
-		case f.lookup != nil:
+		case f.Target != nil:
 			value.Name = read[l.Record][f.Name+".name"]
 		}
 		if value.State == "in" && l.MayChange {
@@ -370,12 +370,12 @@ const working = 3 * time.Minute
 // runRows are runs as they are kept, the last worked first.
 func (e *Engine) runRows(ctx context.Context, where string, args ...any) ([]*EnrichRun, error) {
 	var out []*EnrichRun
-	err := each(ctx, e.db, `SELECT r.id, r.user_id, u.name, r.through, r.asked, r.planned, r.started_at, r.worked_at FROM enrichment_run r LEFT JOIN _user u ON u.id = r.user_id
+	err := Each(ctx, e.DB(), `SELECT r.id, r.user_id, u.name, r.through, r.asked, r.planned, r.started_at, r.worked_at FROM enrichment_run r LEFT JOIN _user u ON u.id = r.user_id
 		WHERE `+where+` ORDER BY r.worked_at DESC, r.id DESC LIMIT 100`, args, func(rows *sql.Rows) error {
 		r := &EnrichRun{Counts: map[string]int{"filled": 0, "skipped": 0, "unsure": 0}}
 		var name sql.NullString
 		err := rows.Scan(&r.ID, &r.UserID, &name, &r.Through, &r.Asked, &r.Planned, &r.Started, &r.Worked)
-		r.UserName, r.Working = maybe(name), r.Worked > e.Now().Add(-working).UTC().Format(stamp)
+		r.UserName, r.Working = maybe(name), r.Worked > e.Now().Add(-working).UTC().Format(Stamp)
 		out = append(out, r)
 		return err
 	})
@@ -392,7 +392,7 @@ type lineRow struct {
 
 func (e *Engine) lineRows(ctx context.Context, where string, args ...any) ([]lineRow, error) {
 	var out []lineRow
-	err := each(ctx, e.db, `SELECT l.id, l.run_id, l.record_id, o.name, l.state, l.reason, l.kept, l.domains, l.sources, l.looked_at, l.matches, u.name, l.decided_at
+	err := Each(ctx, e.DB(), `SELECT l.id, l.run_id, l.record_id, o.name, l.state, l.reason, l.kept, l.domains, l.sources, l.looked_at, l.matches, u.name, l.decided_at
 		FROM enrichment_line l JOIN record rr ON rr.id = l.record_id JOIN _object o ON o.id = rr.object_id LEFT JOIN _user u ON u.id = l.decided_by
 		WHERE `+where+` ORDER BY l.looked_at DESC, l.id DESC`, args, func(rows *sql.Rows) error {
 		var l lineRow
@@ -415,10 +415,10 @@ func (e *Engine) readLines(ctx context.Context, v *Viewer, lines []lineRow, aske
 	}
 	out := map[int64]map[string]any{}
 	for object, all := range ids {
-		o := c.objects[object]
+		o := c.ByName[object]
 		fields := []string{"id"}
 		for _, name := range append([]string{"name", "company"}, asked[object]...) {
-			if f := o.byName[name]; f != nil && e.Access.Field(v, f) != "hidden" && !slices.Contains(fields, name) {
+			if f := o.Field(name); f != nil && e.Access.Field(v, f) != "hidden" && !slices.Contains(fields, name) {
 				fields = append(fields, name)
 			}
 		}
@@ -428,7 +428,7 @@ func (e *Engine) readLines(ctx context.Context, v *Viewer, lines []lineRow, aske
 			for i, id := range all[:n] {
 				in[i] = id
 			}
-			page, err := e.list(ctx, e.db, c, v, Query{Object: object, Fields: fields, Filters: []Filter{{"id", "in", in}}, Limit: 200})
+			page, err := e.ListIn(ctx, e.DB(), c, v, Query{Object: object, Fields: fields, Filters: []Filter{{"id", "in", in}}, Limit: 200})
 			if err != nil {
 				return nil, err
 			}
@@ -448,10 +448,10 @@ func (e *Engine) lineOf(ctx context.Context, v *Viewer, id int64) (*lineRow, err
 		return nil, err
 	}
 	if len(lines) == 0 {
-		return nil, refusing(404, i18n.T("enrich.no_line", "There’s no such record in a run, or it isn’t yours to see."))
+		return nil, Refusing(404, i18n.T("enrich.no_line", "There’s no such record in a run, or it isn’t yours to see."))
 	}
-	if _, err := e.get(ctx, v, lines[0].object, lines[0].record, []string{"id"}); err != nil {
-		return nil, refusing(404, i18n.T("enrich.no_line", "There’s no such record in a run, or it isn’t yours to see."))
+	if _, err := e.Get(ctx, v, lines[0].object, lines[0].record, []string{"id"}); err != nil {
+		return nil, Refusing(404, i18n.T("enrich.no_line", "There’s no such record in a run, or it isn’t yours to see."))
 	}
 	return &lines[0], nil
 }
@@ -462,19 +462,19 @@ func (e *Engine) UndoFilled(ctx context.Context, v *Viewer, value int64) (int64,
 	var run, change, record int64
 	var object string
 	var undone bool
-	err := e.db.QueryRowContext(ctx, `SELECT l.run_id, ev.change_id, h.record_id, o.name, ev.undone_at IS NOT NULL FROM enrichment_value ev
+	err := e.DB().QueryRowContext(ctx, `SELECT l.run_id, ev.change_id, h.record_id, o.name, ev.undone_at IS NOT NULL FROM enrichment_value ev
 		JOIN enrichment_line l ON l.id = ev.line_id JOIN field_history h ON h.id = ev.change_id JOIN record r ON r.id = h.record_id JOIN _object o ON o.id = r.object_id
 		WHERE ev.id = ?`, value).Scan(&run, &change, &record, &object, &undone)
 	if err == sql.ErrNoRows {
-		return 0, refusing(404, i18n.T("enrich.no_value", "There’s no such value to take back."))
+		return 0, Refusing(404, i18n.T("enrich.no_value", "There’s no such value to take back."))
 	} else if err != nil {
 		return 0, err
 	}
-	if _, err := e.get(ctx, v, object, record, []string{"id"}); err != nil {
-		return 0, refusing(404, i18n.T("enrich.no_value", "There’s no such value to take back."))
+	if _, err := e.Get(ctx, v, object, record, []string{"id"}); err != nil {
+		return 0, Refusing(404, i18n.T("enrich.no_value", "There’s no such value to take back."))
 	}
 	if undone {
-		return 0, refusing(409, i18n.T("enrich.undone_already", "This value was taken back already."))
+		return 0, Refusing(409, i18n.T("enrich.undone_already", "This value was taken back already."))
 	}
 	return run, e.Undo(ctx, v, object, record, change)
 }
@@ -510,7 +510,7 @@ func (e *Engine) undoLines(ctx context.Context, v *Viewer, run int64, lines []li
 	out := &Undone{Run: run}
 	for _, l := range lines {
 		var changes []int64
-		err := each(ctx, e.db, `SELECT change_id FROM enrichment_value WHERE line_id = ? AND undone_at IS NULL ORDER BY change_id DESC`, []any{l.id}, func(rows *sql.Rows) error {
+		err := Each(ctx, e.DB(), `SELECT change_id FROM enrichment_value WHERE line_id = ? AND undone_at IS NULL ORDER BY change_id DESC`, []any{l.id}, func(rows *sql.Rows) error {
 			var change int64
 			err := rows.Scan(&change)
 			changes = append(changes, change)
@@ -520,7 +520,7 @@ func (e *Engine) undoLines(ctx context.Context, v *Viewer, run int64, lines []li
 			return nil, err
 		}
 		for _, change := range changes {
-			if err := e.Undo(ctx, v, l.object, l.record, change); turnedDown(err) {
+			if err := e.Undo(ctx, v, l.object, l.record, change); TurnedDown(err) {
 				out.Left++
 			} else if err != nil {
 				return nil, err
@@ -530,7 +530,7 @@ func (e *Engine) undoLines(ctx context.Context, v *Viewer, run int64, lines []li
 		}
 		if domains := listOf(l.domains); l.object == "account" && len(domains) > 0 {
 			n, err := e.undoDomains(ctx, v, l, domains)
-			if turnedDown(err) {
+			if TurnedDown(err) {
 				out.Left++
 			} else if err != nil {
 				return nil, err
@@ -544,20 +544,20 @@ func (e *Engine) undoLines(ctx context.Context, v *Viewer, run int64, lines []li
 // undoDomains takes off an account the email domains a run added that it still has.
 func (e *Engine) undoDomains(ctx context.Context, v *Viewer, l lineRow, domains []string) (n int, err error) {
 	err = e.write(ctx, v, func(w *work) error {
-		o, _, err := w.mine("account", l.record)
+		o, _, err := w.Mine("account", l.record)
 		if err != nil {
 			return err
 		}
-		if e.Access.Field(v, o.byName["website"]) != "" {
-			return refusing(403, i18n.T("enrich.domains_theirs", "You can’t change this account’s domains."))
+		if e.Access.Field(v, o.Field("website")) != "" {
+			return Refusing(403, i18n.T("enrich.domains_theirs", "You can’t change this account’s domains."))
 		}
-		res, err := w.tx.ExecContext(w.ctx, `DELETE FROM account_domain WHERE account_id = ? AND domain IN (SELECT value FROM json_each(?))`, l.record, asJSON(domains))
+		res, err := w.Tx.ExecContext(w.Ctx, `DELETE FROM account_domain WHERE account_id = ? AND domain IN (SELECT value FROM json_each(?))`, l.record, asJSON(domains))
 		if err != nil {
 			return err
 		}
 		gone, _ := res.RowsAffected()
 		if n = int(gone); n > 0 {
-			w.events = append(w.events, Event{"account", l.record}, Event{Object: "enrichment", ID: l.run})
+			w.Events = append(w.Events, Event{"account", l.record}, Event{Object: "enrichment", ID: l.run})
 		}
 		return nil
 	})
@@ -575,18 +575,18 @@ func (e *Engine) TakeMatch(ctx context.Context, v *Viewer, line int64, n int) (*
 	json.Unmarshal([]byte(l.matches.String), &offered)
 	switch {
 	case l.state != "unsure":
-		return nil, refusing(409, i18n.T("enrich.decided", "This company was decided already."))
+		return nil, Refusing(409, i18n.T("enrich.decided", "This company was decided already."))
 	case n < 0 || n >= len(offered):
-		return nil, refusingOn("match", i18n.T("enrich.no_match", "Choose one of the companies offered."))
+		return nil, RefusingOn("match", i18n.T("enrich.no_match", "Choose one of the companies offered."))
 	}
 	m, c := offered[n], e.Catalog()
-	o := c.objects[l.object]
+	o := c.ByName[l.object]
 	if err := e.found(v, o, m.Values, m.Domains, m.Sources); err != nil {
 		return nil, err
 	}
 	out := &Filled{Filled: []string{}, Kept: []string{}, Domains: []string{}, Run: l.run}
 	err = e.write(ctx, v, func(w *work) error {
-		_, old, err := w.mine(o.Name, l.record)
+		_, old, err := w.Mine(o.Name, l.record)
 		if err != nil {
 			return err
 		}
@@ -600,8 +600,8 @@ func (e *Engine) TakeMatch(ctx context.Context, v *Viewer, line int64, n int) (*
 		if err := w.line(out, l.record, "", m.Sources, nil); err != nil {
 			return err
 		}
-		w.events = append(w.events, Event{Object: "enrichment", ID: l.run})
-		return w.exec(`UPDATE enrichment_line SET decided_by = ?, decided_at = ? WHERE id = ?`, w.me(), w.now, l.id)
+		w.Events = append(w.Events, Event{Object: "enrichment", ID: l.run})
+		return w.Exec(`UPDATE enrichment_line SET decided_by = ?, decided_at = ? WHERE id = ?`, w.Me(), w.Now, l.id)
 	})
 	out.RunURL = e.Address(fmt.Sprint("/company-data/", l.run))
 	return out, err
@@ -615,26 +615,26 @@ func (e *Engine) RejectMatch(ctx context.Context, v *Viewer, line int64) (int64,
 		return 0, err
 	}
 	if l.state != "unsure" {
-		return 0, refusing(409, i18n.T("enrich.decided", "This company was decided already."))
+		return 0, Refusing(409, i18n.T("enrich.decided", "This company was decided already."))
 	}
 	return l.run, e.write(ctx, v, func(w *work) error {
-		if _, _, err := w.mine(l.object, l.record); err != nil {
+		if _, _, err := w.Mine(l.object, l.record); err != nil {
 			return err
 		}
-		w.events = append(w.events, Event{Object: "enrichment", ID: l.run})
-		return w.exec(`UPDATE enrichment_line SET state = 'skipped', decided_by = ?, decided_at = ? WHERE id = ?`, w.me(), w.now, l.id)
+		w.Events = append(w.Events, Event{Object: "enrichment", ID: l.run})
+		return w.Exec(`UPDATE enrichment_line SET state = 'skipped', decided_by = ?, decided_at = ? WHERE id = ?`, w.Me(), w.Now, l.id)
 	})
 }
 
 // FilledOn is what agents filled on a record that is still its value, newest first, of the
 // fields the viewer may see: each with its run and the pages it came from.
 func (e *Engine) FilledOn(ctx context.Context, v *Viewer, object string, id int64) ([]AgentValue, error) {
-	rec, err := e.get(ctx, v, object, id, nil)
+	rec, err := e.Get(ctx, v, object, id, nil)
 	if err != nil {
 		return nil, err
 	}
 	c, out, seen := e.Catalog(), []AgentValue{}, map[string]bool{}
-	err = each(ctx, e.db, `SELECT ev.id, l.id, l.run_id, r.through, u.name, h.field_id, h.new_value, h.changed_at, l.sources, du.name
+	err = Each(ctx, e.DB(), `SELECT ev.id, l.id, l.run_id, r.through, u.name, h.field_id, h.new_value, h.changed_at, l.sources, du.name
 		FROM enrichment_value ev JOIN enrichment_line l ON l.id = ev.line_id JOIN enrichment_run r ON r.id = l.run_id JOIN field_history h ON h.id = ev.change_id
 		LEFT JOIN _user u ON u.id = r.user_id LEFT JOIN _user du ON du.id = l.decided_by
 		WHERE l.record_id = ? AND ev.undone_at IS NULL ORDER BY h.id DESC`, []any{id}, func(rows *sql.Rows) error {
@@ -646,12 +646,12 @@ func (e *Engine) FilledOn(ctx context.Context, v *Viewer, object string, id int6
 		if err := rows.Scan(&a.Value, &a.Line, &a.Run, &a.Through, &by, &field, &now, &a.At, &sources, &decided); err != nil {
 			return err
 		}
-		f := c.fields[field]
+		f := c.FieldByID[field]
 		if f == nil || seen[f.Name] || e.Access.Field(v, f) == "hidden" {
 			return nil
 		}
 		seen[f.Name] = true
-		if stored, _ := c.value(f, now, true); sameAs(rec[f.Name], shown(f, stored)) {
+		if stored, _ := c.Value(f, now, true); sameAs(rec[f.Name], Shown(f, stored)) {
 			a.Field, a.UserName, a.Sources, a.DecidedBy = f.Name, maybe(by), listOf(sources), maybe(decided)
 			out = append(out, a)
 		}
@@ -664,7 +664,7 @@ func (e *Engine) FilledOn(ctx context.Context, v *Viewer, object string, id int6
 func (e *Engine) visible(v *Viewer, c *Catalog, o *Object, values map[string]any) map[string]any {
 	out := map[string]any{}
 	for name, value := range values {
-		if f := o.byName[name]; f != nil && e.Access.Field(v, f) != "hidden" {
+		if f := o.Field(name); f != nil && e.Access.Field(v, f) != "hidden" {
 			out[name] = value
 		}
 	}
@@ -675,7 +675,7 @@ func (e *Engine) visible(v *Viewer, c *Catalog, o *Object, values map[string]any
 func shownFields(e *Engine, v *Viewer, o *Object, names []string) []string {
 	out := []string{}
 	for _, name := range names {
-		if f := o.byName[name]; name == "domains" && e.Access.Field(v, o.byName["website"]) != "hidden" || f != nil && e.Access.Field(v, f) != "hidden" {
+		if f := o.Field(name); name == "domains" && e.Access.Field(v, o.Field("website")) != "hidden" || f != nil && e.Access.Field(v, f) != "hidden" {
 			out = append(out, name)
 		}
 	}
@@ -683,7 +683,7 @@ func shownFields(e *Engine, v *Viewer, o *Object, names []string) []string {
 }
 
 // sameAs says a value read for a screen is one the history keeps: a number read whole or not.
-func sameAs(a, b any) bool { return same(a, b) || fmt.Sprint(a) == fmt.Sprint(b) }
+func sameAs(a, b any) bool { return Same(a, b) || fmt.Sprint(a) == fmt.Sprint(b) }
 
 func maybe(s sql.NullString) *string {
 	if !s.Valid {

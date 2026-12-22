@@ -40,7 +40,7 @@ type Run struct {
 	By      *string        `json:"started_by.name"`
 }
 
-const runsSQL = `SELECT r.id, v.flow_id, f.name, v.number, r.record_id, o.name, r.state, r.step, json_array_length(v.steps), r.wake_at,
+const RunsSQL = `SELECT r.id, v.flow_id, f.name, v.number, r.record_id, o.name, r.state, r.step, json_array_length(v.steps), r.wake_at,
 	(SELECT id FROM approval WHERE flow_run_id = r.id AND state = 'pending'), r.depth, r.error, r.started_at, r.ended_at, r.steps_done,
 	v.trigger_kind, r.cause, (SELECT json_group_array(key) FROM json_each(r.changed)), u.name
 	FROM flow_run r JOIN flow_version v ON v.id = r.flow_version_id JOIN flow f ON f.id = v.flow_id LEFT JOIN record rec ON rec.id = r.record_id LEFT JOIN _object o ON o.id = rec.object_id
@@ -49,7 +49,7 @@ const runsSQL = `SELECT r.id, v.flow_id, f.name, v.number, r.record_id, o.name, 
 // Runs are a flow's runs, newest first, before the one with the id given (or the newest).
 // For an Admin.
 func (e *Engine) Runs(ctx context.Context, v *Viewer, flow, before int64, limit int) ([]Run, error) {
-	if err := admin(v); err != nil {
+	if err := OnlyAdmin(v); err != nil {
 		return nil, err
 	}
 	if limit <= 0 || limit > 100 {
@@ -58,27 +58,27 @@ func (e *Engine) Runs(ctx context.Context, v *Viewer, flow, before int64, limit 
 	if before <= 0 {
 		before = 1 << 62
 	}
-	if e.exists(ctx, e.db, `SELECT 1 FROM flow WHERE id = ?`, flow) != nil {
-		return nil, refuse(404, "There's no such flow.")
+	if e.Exists(ctx, e.db, `SELECT 1 FROM flow WHERE id = ?`, flow) != nil {
+		return nil, Refuse(404, "There's no such flow.")
 	}
-	return e.runs(ctx, v, runsSQL+fmt.Sprintf(` WHERE v.flow_id = ? AND r.id < ? ORDER BY r.id DESC LIMIT %d`, limit), flow, before)
+	return e.RunsOf(ctx, v, RunsSQL+fmt.Sprintf(` WHERE v.flow_id = ? AND r.id < ? ORDER BY r.id DESC LIMIT %d`, limit), flow, before)
 }
 
 // Run is one run, step by step. For an Admin.
 func (e *Engine) Run(ctx context.Context, v *Viewer, id int64) (*Run, error) {
-	if err := admin(v); err != nil {
+	if err := OnlyAdmin(v); err != nil {
 		return nil, err
 	}
-	runs, err := e.runs(ctx, v, runsSQL+` WHERE r.id = ?`, id)
+	runs, err := e.RunsOf(ctx, v, RunsSQL+` WHERE r.id = ?`, id)
 	if err != nil || len(runs) == 0 {
-		return nil, cmpErr(err, refuse(404, "There's no such run."))
+		return nil, CmpErr(err, Refuse(404, "There's no such run."))
 	}
 	return &runs[0], nil
 }
 
-func (e *Engine) runs(ctx context.Context, v *Viewer, query string, args ...any) ([]Run, error) {
+func (e *Engine) RunsOf(ctx context.Context, v *Viewer, query string, args ...any) ([]Run, error) {
 	out := []Run{}
-	err := each(ctx, e.db, query, args, func(rows *sql.Rows) error {
+	err := Each(ctx, e.db, query, args, func(rows *sql.Rows) error {
 		var r Run
 		var object sql.NullString
 		var done, cause, changed string
@@ -99,14 +99,14 @@ func (e *Engine) runs(ctx context.Context, v *Viewer, query string, args ...any)
 	named := func(id int64) (string, string) {
 		var kind int64
 		var name string
-		if e.db.QueryRowContext(ctx, `SELECT object_id, name FROM record WHERE id = ?`, id).Scan(&kind, &name) != nil || c.byID[kind] == nil {
+		if e.db.QueryRowContext(ctx, `SELECT object_id, name FROM record WHERE id = ?`, id).Scan(&kind, &name) != nil || c.ByID[kind] == nil {
 			return "", ""
 		}
-		o := c.byID[kind]
+		o := c.ByID[kind]
 		if _, seen := names[id]; !seen {
 			names[id] = ""
 			if e.Sees(ctx, v, Event{o.Name, id}) {
-				names[id] = e.called(v, o, name)
+				names[id] = e.Called(v, o, name)
 			}
 		}
 		return o.Name, names[id]
@@ -122,7 +122,7 @@ func (e *Engine) runs(ctx context.Context, v *Viewer, query string, args ...any)
 			}
 			if s := &r.Steps[j]; s.Delivery != 0 {
 				s.Sent = &Called{}
-				if err := ignore(e.db.QueryRowContext(ctx, `SELECT state, tries, status, next_at FROM delivery WHERE id = ?`, s.Delivery).Scan(&s.Sent.State, &s.Sent.Tries, &s.Sent.Status, &s.Sent.NextAt), sql.ErrNoRows); err != nil {
+				if err := Ignore(e.db.QueryRowContext(ctx, `SELECT state, tries, status, next_at FROM delivery WHERE id = ?`, s.Delivery).Scan(&s.Sent.State, &s.Sent.Tries, &s.Sent.Status, &s.Sent.NextAt), sql.ErrNoRows); err != nil {
 					return nil, err
 				}
 				if s.Sent.State == "" {
@@ -141,7 +141,7 @@ func (e *Engine) runs(ctx context.Context, v *Viewer, query string, args ...any)
 			r.CanRetry = len(problems) == 0
 			if !r.CanRetry {
 				r.Blocked = problems[0].Text
-			} else if f.steps[min(r.Next, len(f.steps)-1)].Do == "ask" && e.exists(ctx, e.db, `SELECT 1 FROM approval WHERE record_id = ? AND state = 'pending'`, *r.Record) == nil {
+			} else if f.steps[min(r.Next, len(f.steps)-1)].Do == "ask" && e.Exists(ctx, e.db, `SELECT 1 FROM approval WHERE record_id = ? AND state = 'pending'`, *r.Record) == nil {
 				r.CanRetry, r.Blocked = false, "The record waits for another approval."
 			}
 		}
@@ -158,14 +158,14 @@ func (e *Engine) RetryRun(ctx context.Context, v *Viewer, id int64) error {
 	}
 	switch {
 	case r.State != "failed":
-		return refuse(400, "Only a run that failed can be tried again.")
+		return Refuse(400, "Only a run that failed can be tried again.")
 	case !r.CanRetry:
-		return refuse(400, "It can't be tried again yet: %s", strings.TrimSuffix(r.Blocked, "."))
+		return Refuse(400, "It can't be tried again yet: %s", strings.TrimSuffix(r.Blocked, "."))
 	}
 	return e.write(ctx, v, func(w *work) error {
-		if err := w.exec(`UPDATE flow_run SET state = 'running', error = '', ended_at = NULL WHERE id = ? AND state = 'failed'`, id); err != nil {
+		if err := w.Exec(`UPDATE flow_run SET state = 'running', error = '', ended_at = NULL WHERE id = ? AND state = 'failed'`, id); err != nil {
 			return err
 		}
-		return w.e.Queue(w.ctx, w.tx, "flow_run", fmt.Sprint(id), w.e.Now())
+		return w.e.Queue(w.Ctx, w.Tx, "flow_run", fmt.Sprint(id), w.e.Now())
 	})
 }

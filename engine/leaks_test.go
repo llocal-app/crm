@@ -89,7 +89,7 @@ func TestAFieldNewlyHiddenIsOutOfSearchAtOnce(t *testing.T) {
 	must(e.MakeField(ctx, ana, FieldSpec{Object: "account", Label: "Memo", Type: "text", Searchable: true}))(t)
 	ok(t, e.Update(ctx, ana, "account", must(e.Find(ctx, ana, "acme", "", false, 20))(t)[0].ID, map[string]any{"memo__c": "kerfuffle"}, nil))
 	ok(t, e.SetFieldAccess(ctx, ana, "account", "phone", map[string]string{"viewer": "read_only"}))
-	if _, err := e.db.Exec(`UPDATE job SET progress = json_object('after', (SELECT max(id) FROM record)) WHERE kind = 'reindex'`); err != nil {
+	if _, err := e.DB().Exec(`UPDATE job SET progress = json_object('after', (SELECT max(id) FROM record)) WHERE kind = 'reindex'`); err != nil {
 		t.Fatal(err)
 	}
 	ok(t, e.SetFieldAccess(ctx, ana, "account", "memo__c", map[string]string{"viewer": "hidden"}))
@@ -217,7 +217,7 @@ func TestNothingInternalIsWritten(t *testing.T) {
 	must(e.Create(ctx, ana, "contact", map[string]any{"last_name": "Diaz", "email": "dana@acme.example"}))(t)
 	work := func() {
 		t.Helper()
-		e.db.Exec(`UPDATE job SET run_at = ? WHERE kind IN ('sync_mail', 'sync_calendar')`, e.now())
+		e.DB().Exec(`UPDATE job SET run_at = ? WHERE kind IN ('sync_mail', 'sync_calendar')`, e.Stamp())
 		for more := true; more; {
 			more = must(e.Work(ctx))(t)
 		}
@@ -227,7 +227,7 @@ func TestNothingInternalIsWritten(t *testing.T) {
 	work()
 	counts := func() string {
 		var n [4]int
-		e.db.QueryRow(`SELECT (SELECT count(*) FROM item), (SELECT count(*) FROM conversation), (SELECT count(*) FROM participant), (SELECT count(*) FROM endpoint)`).Scan(&n[0], &n[1], &n[2], &n[3])
+		e.DB().QueryRow(`SELECT (SELECT count(*) FROM item), (SELECT count(*) FROM conversation), (SELECT count(*) FROM participant), (SELECT count(*) FROM endpoint)`).Scan(&n[0], &n[1], &n[2], &n[3])
 		return fmt.Sprint(n)
 	}
 	before := counts()
@@ -247,8 +247,8 @@ func TestNothingInternalIsWritten(t *testing.T) {
 	e.StandIn.Schedule(ana.Email, CalEvent{Subject: "Stand-up", Start: at, End: at.Add(15 * time.Minute), Organizer: ana.Email, Attendees: []string{ben.Email, "cy.marsh@gmail.com"}, Busy: true})
 	e.StandIn.Schedule(ana.Email, CalEvent{Subject: "Focus", Start: at, End: at.Add(time.Hour), Organizer: ana.Email, Busy: true})
 	work()
-	made := must(e.Create(ctx, ana, "event", map[string]any{"subject": "Review", "type": "Meeting", "start_at": at.UTC().Format(stamp), "end_at": at.Add(time.Hour).UTC().Format(stamp)}))(t)
-	if _, err := e.db.Exec(`INSERT INTO external_ref (ref, record_id, seen_at) VALUES ('zoom:meeting:85000000001', ?, ?)`, made, e.now()); err != nil {
+	made := must(e.Create(ctx, ana, "event", map[string]any{"subject": "Review", "type": "Meeting", "start_at": at.UTC().Format(Stamp), "end_at": at.Add(time.Hour).UTC().Format(Stamp)}))(t)
+	if _, err := e.DB().Exec(`INSERT INTO external_ref (ref, record_id, seen_at) VALUES ('zoom:meeting:85000000001', ?, ?)`, made, e.Stamp()); err != nil {
 		t.Fatal(err)
 	}
 	for _, m := range []finished{{UUID: "made==", ID: 85000000001, Topic: "Review"}, {UUID: "colleagues==", ID: 77, Topic: "Catch-up"}} {

@@ -37,7 +37,7 @@ func (e *Engine) far(t *testing.T, answer func(n int) (int, string)) *far {
 	}))
 	t.Cleanup(f.Close)
 	port := netip.MustParseAddrPort(strings.TrimPrefix(f.URL, "http://")).Port()
-	e.outside = func(ap netip.AddrPort) bool { return public(ap) || ap.Port() == port }
+	e.Outside = func(ap netip.AddrPort) bool { return PublicAddress(ap) || ap.Port() == port }
 	return f
 }
 

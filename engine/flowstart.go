@@ -64,21 +64,21 @@ func (f *flow) hears(kind, text string) ([]string, bool) {
 // kept to one person, or written more than a day after it happened (a mailbox's past brought
 // in), starts nothing.
 func (w *work) hear() error {
-	items := w.heard
-	w.heard = nil
-	if len(items) == 0 || hushed(w.ctx) {
+	items := w.Heard
+	w.Heard = nil
+	if len(items) == 0 || hushed(w.Ctx) {
 		return nil
 	}
-	set, err := w.e.live(w.ctx)
+	set, err := w.e.live(w.Ctx)
 	if err != nil {
 		return err
 	}
-	in, _ := w.ctx.Value(running{}).(*inRun)
+	in, _ := w.Ctx.Value(running{}).(*inRun)
 	for _, item := range items {
 		var kind, text, occurred, created string
 		var direction sql.NullString
 		var private bool
-		err := w.tx.QueryRowContext(w.ctx, `SELECT i.kind, i.direction, coalesce(i.subject, c.subject, '') || ' ' || i.body, i.occurred_at, i.created_at, c.private_user_id IS NOT NULL
+		err := w.Tx.QueryRowContext(w.Ctx, `SELECT i.kind, i.direction, coalesce(i.subject, c.subject, '') || ' ' || i.body, i.occurred_at, i.created_at, c.private_user_id IS NOT NULL
 			FROM item i JOIN conversation c ON c.id = i.conversation_id WHERE i.id = ?`, item).Scan(&kind, &direction, &text, &occurred, &created, &private)
 		if err == sql.ErrNoRows {
 			continue
@@ -86,14 +86,14 @@ func (w *work) hear() error {
 			return err
 		}
 		k := w.e.talk.startsOn(kind, direction.String)
-		at, _ := time.Parse(stamp, occurred)
-		written, _ := time.Parse(stamp, created)
+		at, _ := time.Parse(Stamp, occurred)
+		written, _ := time.Parse(Stamp, created)
 		if k == "" || private || at.Before(written.Add(-24*time.Hour)) {
 			continue
 		}
-		depth, starter := 0, w.me()
+		depth, starter := 0, w.Me()
 		if in != nil {
-			depth, starter = in.depth+1, nullID(in.starter)
+			depth, starter = in.depth+1, NullID(in.starter)
 		} else if direction.String == "in" {
 			starter = nil
 		}
@@ -102,7 +102,7 @@ func (w *work) hear() error {
 			object int64
 		}
 		var records []on
-		if err := each(w.ctx, w.tx, `SELECT l.record_id, r.object_id FROM conversation_link l JOIN record r ON r.id = l.record_id
+		if err := Each(w.Ctx, w.Tx, `SELECT l.record_id, r.object_id FROM conversation_link l JOIN record r ON r.id = l.record_id
 			WHERE l.conversation_id = (SELECT conversation_id FROM item WHERE id = ?) AND r.deleted_at IS NULL ORDER BY l.record_id`, []any{item}, func(rows *sql.Rows) error {
 			var r on
 			err := rows.Scan(&r.id, &r.object)
@@ -112,7 +112,7 @@ func (w *work) hear() error {
 			return err
 		}
 		for _, r := range records {
-			o := w.c.byID[r.object]
+			o := w.C.ByID[r.object]
 			if o == nil {
 				continue
 			}
@@ -124,12 +124,12 @@ func (w *work) hear() error {
 				if !ok || in != nil && in.flow == f.id {
 					continue
 				}
-				row, err := w.row(o, r.id, "")
+				row, err := w.Row(o, r.id, "")
 				if err != nil {
 					return err
 				}
 				if f.criteria != nil {
-					if yes, err := f.criteria.Eval(w.e.on(w.ctx, w.tx, w.c, nil, o, row, nil)); err != nil {
+					if yes, err := f.criteria.Eval(w.e.OnRow(w.Ctx, w.Tx, w.C, nil, o, row, nil)); err != nil {
 						return err
 					} else if yes != true {
 						continue
@@ -152,7 +152,7 @@ func (w *work) hear() error {
 					in.stopped = append(in.stopped, f.name)
 					continue
 				}
-				if _, err := w.start(f.version, r.id, depth, starter, f.once(r.id, w.e.Now(), w.c.zone), "{}", cause); err != nil {
+				if _, err := w.start(f.version, r.id, depth, starter, f.once(r.id, w.e.Now(), w.C.zone), "{}", cause); err != nil {
 					return err
 				}
 			}
@@ -169,10 +169,10 @@ func (w *work) tally(f *flow, o *Object, id int64, row map[string]any) (int, err
 		on = cmp.Or(above(o, row), id)
 	}
 	n := 0
-	err := each(w.ctx, w.tx, `SELECT i.kind, i.direction, coalesce(i.subject, c.subject, '') || ' ' || i.body FROM conversation_link l
+	err := Each(w.Ctx, w.Tx, `SELECT i.kind, i.direction, coalesce(i.subject, c.subject, '') || ' ' || i.body FROM conversation_link l
 		JOIN item i ON i.conversation_id = l.conversation_id JOIN conversation c ON c.id = i.conversation_id
 		WHERE l.record_id = ? AND i.occurred_at > ? AND c.private_user_id IS NULL ORDER BY i.occurred_at DESC LIMIT 2000`,
-		[]any{on, w.e.Now().AddDate(0, 0, -f.detail.Days).UTC().Format(stamp)}, func(rows *sql.Rows) error {
+		[]any{on, w.e.Now().AddDate(0, 0, -f.detail.Days).UTC().Format(Stamp)}, func(rows *sql.Rows) error {
 			var kind, text string
 			var direction sql.NullString
 			if err := rows.Scan(&kind, &direction, &text); err != nil {
@@ -188,12 +188,12 @@ func (w *work) tally(f *flow, o *Object, id int64, row map[string]any) (int, err
 
 // calls starts the flows an app's own trigger starts on a record, of those whose own fields fit:
 // each once for its key.
-func (w *work) calls(trigger string, o *Object, record int64, key string, cause map[string]any, fits func(own any) bool) error {
-	set, err := w.e.live(w.ctx)
+func (w *work) StartFlows(trigger string, o *Object, record int64, key string, cause map[string]any, fits func(own any) bool) error {
+	set, err := w.e.live(w.Ctx)
 	if err != nil || len(set.called[trigger]) == 0 {
 		return err
 	}
-	row, err := w.row(o, record, "")
+	row, err := w.Row(o, record, "")
 	if err != nil || row == nil {
 		return err
 	}
@@ -202,13 +202,13 @@ func (w *work) calls(trigger string, o *Object, record int64, key string, cause 
 			continue
 		}
 		if f.criteria != nil {
-			if yes, err := f.criteria.Eval(w.e.on(w.ctx, w.tx, w.c, nil, o, row, nil)); err != nil {
+			if yes, err := f.criteria.Eval(w.e.OnRow(w.Ctx, w.Tx, w.C, nil, o, row, nil)); err != nil {
 				return err
 			} else if yes != true {
 				continue
 			}
 		}
-		if _, err := w.start(f.version, record, 0, nil, cmp.Or(f.once(record, w.e.Now(), w.c.zone), any(fmt.Sprintf("%s:%d:%s", trigger, f.id, key))), "{}", cause); err != nil {
+		if _, err := w.start(f.version, record, 0, nil, cmp.Or(f.once(record, w.e.Now(), w.C.zone), any(fmt.Sprintf("%s:%d:%s", trigger, f.id, key))), "{}", cause); err != nil {
 			return err
 		}
 	}
@@ -219,17 +219,17 @@ func (w *work) calls(trigger string, o *Object, record int64, key string, cause 
 // now holds stops; one waiting until a condition holds that now does is brought forward.
 // values are the record as it is stored, or nil to read it.
 func (w *work) watch(o *Object, id int64, values map[string]any) error {
-	if hushed(w.ctx) {
+	if hushed(w.Ctx) {
 		return nil
 	}
-	in, _ := w.ctx.Value(running{}).(*inRun)
+	in, _ := w.Ctx.Value(running{}).(*inRun)
 	type under struct {
 		run, flow    int64
 		number, step int
 		state        string
 	}
 	var runs []under
-	err := each(w.ctx, w.tx, `SELECT r.id, v.flow_id, v.number, r.step, r.state FROM flow_run r JOIN flow_version v ON v.id = r.flow_version_id
+	err := Each(w.Ctx, w.Tx, `SELECT r.id, v.flow_id, v.number, r.step, r.state FROM flow_run r JOIN flow_version v ON v.id = r.flow_version_id
 		WHERE r.record_id = ? AND r.state IN ('running', 'waiting') AND (v.stop_when <> '' OR v.steps LIKE '%"holds"%')`, []any{id}, func(rows *sql.Rows) error {
 		var u under
 		err := rows.Scan(&u.run, &u.flow, &u.number, &u.step, &u.state)
@@ -243,18 +243,18 @@ func (w *work) watch(o *Object, id int64, values map[string]any) error {
 		if in != nil && in.run == r.run {
 			continue
 		}
-		f, problems, err := w.e.version(w.ctx, w.tx, w.c, r.flow, r.number)
+		f, problems, err := w.e.version(w.Ctx, w.Tx, w.C, r.flow, r.number)
 		if err != nil {
 			return err
 		} else if len(problems) > 0 || f.object != o {
 			continue
 		}
 		if values == nil {
-			if values, err = w.row(o, id, ""); err != nil || values == nil {
+			if values, err = w.Row(o, id, ""); err != nil || values == nil {
 				return err
 			}
 		}
-		on := w.e.on(w.ctx, w.tx, w.c, nil, o, values, nil)
+		on := w.e.OnRow(w.Ctx, w.Tx, w.C, nil, o, values, nil)
 		if f.stop != nil {
 			if held, err := f.stop.Eval(on); err != nil {
 				return err
@@ -269,7 +269,7 @@ func (w *work) watch(o *Object, id int64, values map[string]any) error {
 			if held, err := f.steps[r.step].holds.Eval(on); err != nil {
 				return err
 			} else if held == true {
-				if err := w.exec(`UPDATE job SET run_at = ?1 WHERE kind = 'flow_run' AND about = ?2 AND run_at > ?1`, w.now, fmt.Sprint(r.run)); err != nil {
+				if err := w.Exec(`UPDATE job SET run_at = ?1 WHERE kind = 'flow_run' AND about = ?2 AND run_at > ?1`, w.Now, fmt.Sprint(r.run)); err != nil {
 					return err
 				}
 			}
@@ -281,9 +281,9 @@ func (w *work) watch(o *Object, id int64, values map[string]any) error {
 // stopRun ends a run under way as stopped, with the Stop when that held on its line, and
 // withdraws an approval it waits for, which frees the record.
 func (w *work) stopRun(run int64, step int, f *flow, record int64) error {
-	line, _ := json.Marshal(Done{Step: step, At: w.now, Did: "Stopped: its Stop when held", Held: f.spec.Stop})
-	res, err := w.tx.ExecContext(w.ctx, `UPDATE flow_run SET state = 'stopped', step = ?, wake_at = NULL, ended_at = ?, steps_done = json_insert(steps_done, '$[#]', json(?))
-		WHERE id = ? AND state IN ('running', 'waiting')`, step, w.now, string(line), run)
+	line, _ := json.Marshal(Done{Step: step, At: w.Now, Did: "Stopped: its Stop when held", Held: f.spec.Stop})
+	res, err := w.Tx.ExecContext(w.Ctx, `UPDATE flow_run SET state = 'stopped', step = ?, wake_at = NULL, ended_at = ?, steps_done = json_insert(steps_done, '$[#]', json(?))
+		WHERE id = ? AND state IN ('running', 'waiting')`, step, w.Now, string(line), run)
 	if err != nil {
 		return err
 	}
@@ -291,12 +291,12 @@ func (w *work) stopRun(run int64, step int, f *flow, record int64) error {
 		return nil
 	}
 	for _, do := range []string{`UPDATE approval SET state = 'withdrawn' WHERE flow_run_id = ? AND state = 'pending'`, `DELETE FROM job WHERE kind = 'flow_run' AND about = CAST(? AS TEXT)`} {
-		if err := w.exec(do, run); err != nil {
+		if err := w.Exec(do, run); err != nil {
 			return err
 		}
 	}
-	w.events = append(w.events, Event{f.object.Name, record})
-	return w.exec(`UPDATE flow SET last_run_at = ? WHERE id = ?`, w.now, f.id)
+	w.Events = append(w.Events, Event{f.object.Name, record})
+	return w.Exec(`UPDATE flow SET last_run_at = ? WHERE id = ?`, w.Now, f.id)
 }
 
 // Ran is what starting a flow by hand did: the runs it started, and each record it started
@@ -319,29 +319,29 @@ type Unrun struct {
 // runs for a record still kept.
 func (e *Engine) RunFlow(ctx context.Context, v *Viewer, id int64, records []int64) (*Ran, error) {
 	if v == nil || v.ID == 0 && !v.Admin {
-		return nil, refusing(403, i18n.T("flow.run_signed_in", "Only someone signed in runs a flow."))
+		return nil, Refusing(403, i18n.T("flow.run_signed_in", "Only someone signed in runs a flow."))
 	}
 	if len(records) == 0 || len(records) > 250 {
-		return nil, refusingOn("record_ids", i18n.T("flow.run_count", "Run it on 1 to 250 records at once."))
+		return nil, RefusingOn("record_ids", i18n.T("flow.run_count", "Run it on 1 to 250 records at once."))
 	}
 	c := e.Catalog()
 	var on bool
 	var number sql.NullInt64
 	if err := e.db.QueryRowContext(ctx, `SELECT f.is_active, v.number FROM flow f LEFT JOIN flow_version v ON v.id = f.version_id WHERE f.id = ?`, id).Scan(&on, &number); err != nil {
-		return nil, cmpErr(ignore(err, sql.ErrNoRows), refusing(404, i18n.T("flow.none_to_run", "There’s no such flow to run.")))
+		return nil, CmpErr(Ignore(err, sql.ErrNoRows), Refusing(404, i18n.T("flow.none_to_run", "There’s no such flow to run.")))
 	}
 	if !on || !number.Valid {
 		if v.Admin {
-			return nil, refusing(400, i18n.T("flow.run_off", "Switch the flow on first: by hand, it runs the version that runs."))
+			return nil, Refusing(400, i18n.T("flow.run_off", "Switch the flow on first: by hand, it runs the version that runs."))
 		}
-		return nil, refusing(404, i18n.T("flow.none_to_run", "There’s no such flow to run."))
+		return nil, Refusing(404, i18n.T("flow.none_to_run", "There’s no such flow to run."))
 	}
 	f, problems, err := e.version(ctx, e.db, c, id, int(number.Int64))
 	switch {
 	case err != nil:
 		return nil, err
 	case !f.may(v) || f.object == nil:
-		return nil, refusing(404, i18n.T("flow.none_to_run", "There’s no such flow to run."))
+		return nil, Refusing(404, i18n.T("flow.none_to_run", "There’s no such flow to run."))
 	case len(problems) > 0:
 		return nil, &Error{Status: 400, Text: problems[0].Text}
 	}
@@ -353,7 +353,7 @@ func (e *Engine) RunFlow(ctx context.Context, v *Viewer, id int64, records []int
 				continue
 			}
 			seen[record] = true
-			row, err := w.row(f.object, record, "change")
+			row, err := w.Row(f.object, record, "change")
 			if err != nil {
 				return err
 			}
@@ -364,14 +364,14 @@ func (e *Engine) RunFlow(ctx context.Context, v *Viewer, id int64, records []int
 			case w.pending(f.object, record) != nil:
 				why = "waits"
 			case f.criteria != nil:
-				if yes, err := f.criteria.Eval(w.e.on(w.ctx, w.tx, w.c, v, f.object, row, row)); err != nil {
+				if yes, err := f.criteria.Eval(w.e.OnRow(w.Ctx, w.Tx, w.C, v, f.object, row, row)); err != nil {
 					return err
 				} else if yes != true {
 					why = "unmet"
 				}
 			}
 			if why == "" {
-				run, err := w.start(f.version, record, 0, nullID(v.ID), f.once(record, w.e.Now(), c.zone), "{}", map[string]any{"hand": true})
+				run, err := w.start(f.version, record, 0, NullID(v.ID), f.once(record, w.e.Now(), c.zone), "{}", map[string]any{"hand": true})
 				if err != nil {
 					return err
 				}
@@ -411,7 +411,7 @@ func (e *Engine) FlowsToRun(ctx context.Context, v *Viewer, object string) ([]Na
 		number int
 	}
 	var found []live
-	if err := each(ctx, e.db, `SELECT f.id, v.number FROM flow f JOIN flow_version v ON v.id = f.version_id WHERE f.is_active = 1 AND f.object_id = ? ORDER BY f.name COLLATE NOCASE`,
+	if err := Each(ctx, e.db, `SELECT f.id, v.number FROM flow f JOIN flow_version v ON v.id = f.version_id WHERE f.is_active = 1 AND f.object_id = ? ORDER BY f.name COLLATE NOCASE`,
 		[]any{o.ID}, func(rows *sql.Rows) error {
 			var l live
 			err := rows.Scan(&l.id, &l.number)

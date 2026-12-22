@@ -60,7 +60,7 @@ var (
 )
 
 // errSlackGone is a token Slack no longer honours: the app was removed or the token revoked.
-var errSlackGone = refuse(409, "Slack no longer accepts the app's token: make or reinstall the app, and paste its new token in Connections.")
+var errSlackGone = Refuse(409, "Slack no longer accepts the app's token: make or reinstall the app, and paste its new token in Connections.")
 
 // slackManifest is the app to make in Slack, with this CRM's own addresses.
 func (e *Engine) slackManifest() string {
@@ -123,18 +123,18 @@ func (e *Engine) saveSlack(ctx context.Context, v *Viewer, a AppSpec) error {
 		return &Error{Status: 400, Fields: bad}
 	}
 	raw, _ := json.Marshal(slackSecrets{secret, token})
-	sealed, err := e.seal(raw, "integration slack")
+	sealed, err := e.Seal(raw, "integration slack")
 	if err != nil {
 		return err
 	}
 	return e.write(ctx, v, func(w *work) error {
-		if err := w.exec(`INSERT INTO integration (kind, client_id, secret, state, created_by, created_at, updated_at) VALUES ('slack', ?, ?, 'draft', ?, ?4, ?4)
+		if err := w.Exec(`INSERT INTO integration (kind, client_id, secret, state, created_by, created_at, updated_at) VALUES ('slack', ?, ?, 'draft', ?, ?4, ?4)
 			ON CONFLICT (kind) DO UPDATE SET client_id = coalesce(nullif(excluded.client_id, ''), client_id), secret = excluded.secret, state = 'draft', tested_at = NULL, tested_as = NULL,
-			updated_at = excluded.updated_at`, app, sealed, w.me(), w.now); err != nil {
+			updated_at = excluded.updated_at`, app, sealed, w.Me(), w.Now); err != nil {
 			return err
 		}
-		w.events = append(w.events, Event{"connection", 0})
-		return w.audit("connection", "changed", "slack app", map[string]any{})
+		w.Events = append(w.Events, Event{"connection", 0})
+		return w.Audit("connection", "changed", "slack app", map[string]any{})
 	})
 }
 
@@ -142,13 +142,13 @@ func (e *Engine) saveSlack(ctx context.Context, v *Viewer, a AppSpec) error {
 func (e *Engine) slackKeys(ctx context.Context) (*slackSecrets, string, error) {
 	var sealed []byte
 	var team string
-	err := e.db.QueryRowContext(ctx, `SELECT secret, tenant FROM integration WHERE kind = 'slack' AND secret IS NOT NULL`).Scan(&sealed, &team)
+	err := e.DB().QueryRowContext(ctx, `SELECT secret, tenant FROM integration WHERE kind = 'slack' AND secret IS NOT NULL`).Scan(&sealed, &team)
 	if err == sql.ErrNoRows {
-		return nil, "", refuse(409, "Slack isn't connected: an Admin connects it in Connections.")
+		return nil, "", Refuse(409, "Slack isn't connected: an Admin connects it in Connections.")
 	} else if err != nil {
 		return nil, "", err
 	}
-	plain, err := e.unseal(sealed, "integration slack")
+	plain, err := e.Unseal(sealed, "integration slack")
 	if err != nil {
 		return nil, "", err
 	}
@@ -172,12 +172,12 @@ func (e *Engine) slackCall(ctx context.Context, method string, form url.Values, 
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	resp, err := e.provider("slack").Do(req)
 	if err != nil {
-		return refuse(400, "Slack could not be reached.")
+		return Refuse(400, "Slack could not be reached.")
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == 429 {
 		wait, _ := strconv.Atoi(resp.Header.Get("Retry-After"))
-		return &rateLimited{time.Duration(max(wait, 1)) * time.Second}
+		return &RateLimited{time.Duration(max(wait, 1)) * time.Second}
 	}
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
@@ -188,14 +188,14 @@ func (e *Engine) slackCall(ctx context.Context, method string, form url.Values, 
 		Error string `json:"error"`
 	}
 	if json.Unmarshal(raw, &said) != nil {
-		return refuse(400, "Slack answered %d with something that isn't its JSON.", resp.StatusCode)
+		return Refuse(400, "Slack answered %d with something that isn't its JSON.", resp.StatusCode)
 	}
 	if !said.OK {
 		if slices.Contains([]string{"token_revoked", "invalid_auth", "account_inactive", "not_authed", "token_expired", "no_permission", "team_access_not_granted", "missing_scope"}, said.Error) {
 			e.slackFailed(ctx, said.Error)
 			return errSlackGone
 		}
-		return refuse(400, "Slack refused it: %s.", slackWords(said.Error))
+		return Refuse(400, "Slack refused it: %s.", slackWords(said.Error))
 	}
 	if out != nil {
 		if err := json.Unmarshal(raw, out); err != nil {
@@ -220,9 +220,9 @@ func slackWords(code string) string {
 
 // slackFailed marks the Slack connection to be made again, saying why.
 func (e *Engine) slackFailed(ctx context.Context, code string) {
-	e.db.ExecContext(ctx, `UPDATE connection SET state = 'reconnect', error = ? WHERE state <> 'disconnected' AND integration_id = (SELECT id FROM integration WHERE kind = 'slack')`,
+	e.DB().ExecContext(ctx, `UPDATE connection SET state = 'reconnect', error = ? WHERE state <> 'disconnected' AND integration_id = (SELECT id FROM integration WHERE kind = 'slack')`,
 		"Slack no longer accepts the app: "+slackWords(code)+". Reinstall it at Slack, and paste its new token in Connections.")
-	e.db.ExecContext(ctx, `UPDATE integration SET state = 'failing' WHERE kind = 'slack'`)
+	e.DB().ExecContext(ctx, `UPDATE integration SET state = 'failing' WHERE kind = 'slack'`)
 	e.Changed(Event{"connection", 0})
 }
 
@@ -240,7 +240,7 @@ func (e *Engine) testSlack(ctx context.Context, v *Viewer) error {
 	req.Header.Set("Authorization", "Bearer "+keys.Bot)
 	resp, err := e.provider("slack").Do(req)
 	if err != nil {
-		return refuse(400, "Slack could not be reached.")
+		return Refuse(400, "Slack could not be reached.")
 	}
 	defer resp.Body.Close()
 	var got struct {
@@ -253,13 +253,13 @@ func (e *Engine) testSlack(ctx context.Context, v *Viewer) error {
 		BotID  string `json:"bot_id"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&got); err != nil || !got.OK || got.TeamID == "" {
-		return refuse(400, "Slack didn't take the token: %s. Paste the Bot User OAuth Token from the app's Install App page.", slackWords(cmp.Or(got.Error, "no answer")))
+		return Refuse(400, "Slack didn't take the token: %s. Paste the Bot User OAuth Token from the app's Install App page.", slackWords(cmp.Or(got.Error, "no answer")))
 	}
 	account := strings.TrimSuffix(strings.TrimPrefix(got.URL, "https://"), "/")
 	granted := strings.Join(strings.FieldsFunc(resp.Header.Get("X-OAuth-Scopes"), func(r rune) bool { return r == ',' || r == ' ' }), " ")
 	// The app's own person in Slack: it joining a conversation lists the app's conversations again at once.
 	// Its id at Slack, which its bot names, takes the guide's links straight to its pages.
-	if _, err := e.db.ExecContext(ctx, `UPDATE integration SET bot_user = ?, client_id = coalesce(nullif(?, ''), client_id) WHERE kind = 'slack'`, cut(got.UserID, 40), e.slackAppOf(ctx, keys.Bot, got.BotID)); err != nil {
+	if _, err := e.DB().ExecContext(ctx, `UPDATE integration SET bot_user = ?, client_id = coalesce(nullif(?, ''), client_id) WHERE kind = 'slack'`, cut(got.UserID, 40), e.slackAppOf(ctx, keys.Bot, got.BotID)); err != nil {
 		return err
 	}
 	return e.connected(ctx, v, "slack", cut(cmp.Or(account, got.TeamID), 255), cut(got.TeamID, 40), cut(cmp.Or(got.Team, account), 255), granted, nil)
@@ -297,20 +297,20 @@ func (e *Engine) slackAppOf(ctx context.Context, token, bot string) string {
 // connected keeps a system whose Test passed as a connection: the workspace or account it is.
 func (e *Engine) connected(ctx context.Context, v *Viewer, kind, account, tenant, as, granted string, token []byte) error {
 	return e.write(ctx, v, func(w *work) error {
-		if err := w.exec(`UPDATE integration SET state = 'ready', tenant = ?, tested_at = ?, tested_as = ?, updated_at = ?2 WHERE kind = ?`, tenant, w.now, as, kind); err != nil {
+		if err := w.Exec(`UPDATE integration SET state = 'ready', tenant = ?, tested_at = ?, tested_as = ?, updated_at = ?2 WHERE kind = ?`, tenant, w.Now, as, kind); err != nil {
 			return err
 		}
-		if err := w.exec(`UPDATE connection SET state = 'disconnected', token = NULL, disconnected_at = ? WHERE state <> 'disconnected' AND account <> ?
-			AND integration_id = (SELECT id FROM integration WHERE kind = ?)`, w.now, account, kind); err != nil {
+		if err := w.Exec(`UPDATE connection SET state = 'disconnected', token = NULL, disconnected_at = ? WHERE state <> 'disconnected' AND account <> ?
+			AND integration_id = (SELECT id FROM integration WHERE kind = ?)`, w.Now, account, kind); err != nil {
 			return err
 		}
-		if err := w.exec(`INSERT INTO connection (integration_id, user_id, account, granted, token, state, connected_at) VALUES ((SELECT id FROM integration WHERE kind = ?1), ?2, ?3, ?4, ?5, 'connected', ?6)
+		if err := w.Exec(`INSERT INTO connection (integration_id, user_id, account, granted, token, state, connected_at) VALUES ((SELECT id FROM integration WHERE kind = ?1), ?2, ?3, ?4, ?5, 'connected', ?6)
 			ON CONFLICT (integration_id, account) WHERE state <> 'disconnected' DO UPDATE SET granted = excluded.granted, token = coalesce(excluded.token, token), state = 'connected', error = ''`,
-			kind, w.me(), account, granted, nullBytes(token), w.now); err != nil {
+			kind, w.Me(), account, granted, nullBytes(token), w.Now); err != nil {
 			return err
 		}
 		if kind == "zoom" {
-			if err := e.Queue(w.ctx, w.tx, "zoom_meetings", "", e.Now()); err != nil {
+			if err := e.Queue(w.Ctx, w.Tx, "zoom_meetings", "", e.Now()); err != nil {
 				return err
 			}
 		}
@@ -320,8 +320,8 @@ func (e *Engine) connected(ctx context.Context, v *Viewer, kind, account, tenant
 				return err
 			}
 		}
-		w.events = append(w.events, Event{"connection", 0})
-		return w.audit("connection", "made", kind+" "+account, map[string]any{"granted": granted})
+		w.Events = append(w.Events, Event{"connection", 0})
+		return w.Audit("connection", "made", kind+" "+account, map[string]any{"granted": granted})
 	})
 }
 
@@ -353,14 +353,14 @@ const slackMost = 256 << 10
 func (e *Engine) Heard(ctx context.Context, header http.Header, body []byte) ([]byte, int64, error) {
 	keys, team, err := e.slackKeys(ctx)
 	if err != nil {
-		return nil, 0, refuse(401, "This request isn't signed by the company's Slack app.")
+		return nil, 0, Refuse(401, "This request isn't signed by the company's Slack app.")
 	}
 	sent, err := strconv.ParseInt(header.Get("X-Slack-Request-Timestamp"), 10, 64)
 	if err != nil || len(body) > slackMost {
-		return nil, 0, refuse(401, "This request isn't signed by the company's Slack app.")
+		return nil, 0, Refuse(401, "This request isn't signed by the company's Slack app.")
 	}
 	if age := e.Now().Sub(time.Unix(sent, 0)); age > 5*time.Minute || age < -5*time.Minute {
-		return nil, 0, refuse(401, "This request is more than five minutes old.")
+		return nil, 0, Refuse(401, "This request is more than five minutes old.")
 	}
 	mac := hmac.New(sha256.New, []byte(keys.Signing))
 	fmt.Fprintf(mac, "v0:%d:", sent)
@@ -368,17 +368,17 @@ func (e *Engine) Heard(ctx context.Context, header http.Header, body []byte) ([]
 	want := "v0=" + hex.EncodeToString(mac.Sum(nil))
 	signature := header.Get("X-Slack-Signature")
 	if !hmac.Equal([]byte(signature), []byte(want)) {
-		return nil, 0, refuse(401, "This request isn't signed by the company's Slack app.")
+		return nil, 0, Refuse(401, "This request isn't signed by the company's Slack app.")
 	}
 	in, answer, err := readSlack(header.Get("Content-Type"), body)
 	if err != nil || answer != nil {
 		return answer, 0, err
 	}
 	if team != "" && in.Team != team {
-		return nil, 0, refuse(403, "This request is from another Slack workspace.")
+		return nil, 0, Refuse(403, "This request is from another Slack workspace.")
 	}
 	if in.Reply != "" && !strings.HasPrefix(in.Reply, "https://hooks.slack.com/") {
-		return nil, 0, refuse(400, "That isn't a reply address of Slack's.")
+		return nil, 0, Refuse(400, "That isn't a reply address of Slack's.")
 	}
 	switch in.Kind {
 	case "heard":
@@ -388,30 +388,30 @@ func (e *Engine) Heard(ctx context.Context, header http.Header, body []byte) ([]
 		return nil, job, err
 	}
 	raw, _ := json.Marshal(in)
-	sealed, err := e.seal(raw, "slack job")
+	sealed, err := e.Seal(raw, "slack job")
 	if err != nil {
 		return nil, 0, err
 	}
 	var job int64
 	now := e.Now()
 	err = e.write(ctx, nil, func(w *work) error {
-		if err := w.exec(`DELETE FROM chat_seen WHERE seen_at < ?`, now.Add(-10*time.Minute).UTC().Format(stamp)); err != nil {
+		if err := w.Exec(`DELETE FROM chat_seen WHERE seen_at < ?`, now.Add(-10*time.Minute).UTC().Format(Stamp)); err != nil {
 			return err
 		}
-		res, err := w.tx.ExecContext(w.ctx, `INSERT INTO chat_seen (signature, seen_at) VALUES (?, ?) ON CONFLICT DO NOTHING`, signature, w.now)
+		res, err := w.Tx.ExecContext(w.Ctx, `INSERT INTO chat_seen (signature, seen_at) VALUES (?, ?) ON CONFLICT DO NOTHING`, signature, w.Now)
 		if err != nil {
 			return err
 		}
 		if n, _ := res.RowsAffected(); n == 0 {
-			return refuse(409, "This request came before.")
+			return Refuse(409, "This request came before.")
 		}
 		about := "slack:" + signature[3:19]
 		if in.Kind == "unfurl" {
 			// Slack sends an event again when it heard no answer: an event is done once.
 			about = "slack:" + in.Source + ":" + in.UnfurlID
 		}
-		return w.tx.QueryRowContext(w.ctx, `INSERT INTO job (kind, about, payload, run_at) VALUES ('slack', ?, ?, ?) ON CONFLICT (kind, about) DO UPDATE SET kind = kind RETURNING id`,
-			about, base64.StdEncoding.EncodeToString(sealed), w.now).Scan(&job)
+		return w.Tx.QueryRowContext(w.Ctx, `INSERT INTO job (kind, about, payload, run_at) VALUES ('slack', ?, ?, ?) ON CONFLICT (kind, about) DO UPDATE SET kind = kind RETURNING id`,
+			about, base64.StdEncoding.EncodeToString(sealed), w.Now).Scan(&job)
 	})
 	return nil, job, err
 }
@@ -419,7 +419,7 @@ func (e *Engine) Heard(ctx context.Context, header http.Header, body []byte) ([]
 // readSlack reads what a signed request asks: a slash command and an interaction are forms, an
 // event is JSON. answer is what to say back at once, for Slack's check of the address.
 func readSlack(kind string, body []byte) (*slackIn, []byte, error) {
-	bad := refuse(400, "That isn't a request Slack sends.")
+	bad := Refuse(400, "That isn't a request Slack sends.")
 	if strings.HasPrefix(kind, "application/json") {
 		var ev struct {
 			Type      string `json:"type"`
@@ -517,7 +517,7 @@ func readSlack(kind string, body []byte) (*slackIn, []byte, error) {
 func (e *Engine) slackJob(ctx context.Context, j *Job) error {
 	j.Done = true
 	var payload string
-	if err := e.db.QueryRowContext(ctx, `SELECT payload FROM job WHERE id = ?`, j.ID).Scan(&payload); err != nil {
+	if err := e.DB().QueryRowContext(ctx, `SELECT payload FROM job WHERE id = ?`, j.ID).Scan(&payload); err != nil {
 		return err
 	}
 	var in slackIn
@@ -525,7 +525,7 @@ func (e *Engine) slackJob(ctx context.Context, j *Job) error {
 	if err != nil {
 		return err
 	}
-	plain, err := e.unseal(sealed, "slack job")
+	plain, err := e.Unseal(sealed, "slack job")
 	if err != nil {
 		return err
 	}
@@ -533,10 +533,10 @@ func (e *Engine) slackJob(ctx context.Context, j *Job) error {
 		return err
 	}
 	err = e.slackDo(ctx, &in)
-	var wait *rateLimited
+	var wait *RateLimited
 	switch {
 	case errors.As(err, &wait):
-		j.Done, j.Next = false, e.Now().Add(wait.after)
+		j.Done, j.Next = false, e.Now().Add(wait.After)
 		return nil
 	case err == errSlackGone:
 		return nil
@@ -566,7 +566,7 @@ func (e *Engine) slackAs(ctx context.Context, user string) (*Viewer, error) {
 		return nil, nil
 	}
 	var id int64
-	if err := e.db.QueryRowContext(ctx, `SELECT id FROM _user WHERE lower(email) = ? AND gone_at IS NULL ORDER BY id LIMIT 1`, email).Scan(&id); err == sql.ErrNoRows {
+	if err := e.DB().QueryRowContext(ctx, `SELECT id FROM _user WHERE lower(email) = ? AND gone_at IS NULL ORDER BY id LIMIT 1`, email).Scan(&id); err == sql.ErrNoRows {
 		return nil, nil
 	} else if err != nil {
 		return nil, err
@@ -627,7 +627,7 @@ func (e *Engine) slackReply(ctx context.Context, address, text string, blocks []
 	switch {
 	case resp.StatusCode == 429:
 		wait, _ := strconv.Atoi(resp.Header.Get("Retry-After"))
-		return &rateLimited{time.Duration(max(wait, 1)) * time.Second}
+		return &RateLimited{time.Duration(max(wait, 1)) * time.Second}
 	case resp.StatusCode == 404 || resp.StatusCode == 410:
 		// Its half hour, or its five answers, are over: nobody is waiting any more.
 		return nil
@@ -727,7 +727,7 @@ func (e *Engine) card(ctx context.Context, v *Viewer, object string, id int64, w
 	}
 	fields := []string{"id"}
 	for _, f := range []string{"owner_id"} {
-		if o.byName[f] != nil && e.Access.Field(v, o.byName[f]) != "hidden" {
+		if o.Field(f) != nil && e.Access.Field(v, o.Field(f)) != "hidden" {
 			fields = append(fields, f)
 		}
 	}
@@ -736,12 +736,12 @@ func (e *Engine) card(ctx context.Context, v *Viewer, object string, id int64, w
 		return nil, err
 	}
 	var name string
-	if err := e.db.QueryRowContext(ctx, `SELECT name FROM record WHERE id = ?`, id).Scan(&name); err != nil {
+	if err := e.DB().QueryRowContext(ctx, `SELECT name FROM record WHERE id = ?`, id).Scan(&name); err != nil {
 		return nil, err
 	}
-	name = cmp.Or(e.called(v, o, name), o.Label)
+	name = cmp.Or(e.Called(v, o, name), o.Label)
 	text := fmt.Sprintf("*<%s|%s>*\n%s", e.recordLink(object, id), mrkdwn(cut(name, 200)), mrkdwn(o.Label))
-	if owner := str(row["owner_id.name"]); owner != "" {
+	if owner := Str(row["owner_id.name"]); owner != "" {
 		text += " · " + mrkdwn(owner)
 	}
 	if words != "" {
@@ -776,7 +776,7 @@ func (e *Engine) slackShortcut(ctx context.Context, v *Viewer, in *slackIn) erro
 			return err
 		}
 		var number string
-		e.db.QueryRowContext(ctx, `SELECT name FROM record WHERE id = ?`, id).Scan(&number)
+		e.DB().QueryRowContext(ctx, `SELECT name FROM record WHERE id = ?`, id).Scan(&number)
 		return e.slackReply(ctx, in.Reply, fmt.Sprintf("Case <%s|%s> made.", e.recordLink("case", id), mrkdwn(number)), nil)
 	}
 	found := e.linked(text)
@@ -858,7 +858,7 @@ func (e *Engine) slackPerson(ctx context.Context, email string) (string, error) 
 // SlackChannels are the channels a flow's message may go to, for an Admin picking one: the
 // public ones, and the private ones the app was invited to.
 func (e *Engine) SlackChannels(ctx context.Context, v *Viewer) ([]SlackPlace, error) {
-	if err := admin(v); err != nil {
+	if err := OnlyAdmin(v); err != nil {
 		return nil, err
 	}
 	return e.slackPlaces(ctx)

@@ -69,20 +69,20 @@ type sameRow struct {
 
 func (e *Engine) sames() {
 	e.jobs["same_merge"] = e.sureMerges
-	e.Start(e.loadSame)
+	e.Start(e.LoadSame)
 	// Due now while a rule has never been swept, else at the night's quiet hour.
 	e.Repeat("same_sweep", e.sweep, func() time.Time {
 		if slices.ContainsFunc(*e.sameRows.Load(), func(r *sameRow) bool { return r.active && !r.swept.Valid || r.removed }) {
 			return e.Now()
 		}
-		return e.tonight()
+		return e.Tonight()
 	})
 }
 
 // loadSame reads the rules into memory: every write asks them.
-func (e *Engine) loadSame(ctx context.Context) error {
+func (e *Engine) LoadSame(ctx context.Context) error {
 	var all []*sameRow
-	err := each(ctx, e.db, `SELECT id, object_id, name, parts, does, sureness, survivor, coalesce(source, ''), is_active, is_standard, removed_at IS NOT NULL, swept_at
+	err := Each(ctx, e.db, `SELECT id, object_id, name, parts, does, sureness, survivor, coalesce(source, ''), is_active, is_standard, removed_at IS NOT NULL, swept_at
 		FROM _same_rule ORDER BY object_id, id`, nil, func(rows *sql.Rows) error {
 		var r sameRow
 		var parts string
@@ -100,7 +100,7 @@ func (e *Engine) loadSame(ctx context.Context) error {
 
 // rule is a row as the catalog now reads it.
 func (r *sameRow) rule(c *Catalog) *SameRule {
-	o := c.byID[r.object]
+	o := c.ByID[r.object]
 	if o == nil {
 		return nil
 	}
@@ -112,7 +112,7 @@ func (r *sameRow) rule(c *Catalog) *SameRule {
 	for _, p := range r.parts {
 		part, fields := SamePart{How: p.How}, []*Field{}
 		for _, id := range p.Fields {
-			f := c.fields[id]
+			f := c.FieldByID[id]
 			if f == nil || o.byName[f.Name] != f {
 				ru.Broken = "A field it compares is gone."
 				continue
@@ -148,7 +148,7 @@ func (r *SameRule) sentence() string {
 func (e *Engine) rulesOf(c *Catalog, object string) []*SameRule {
 	var out []*SameRule
 	for _, r := range *e.sameRows.Load() {
-		if r.active && !r.removed && c.byID[r.object] != nil && c.byID[r.object].Name == object {
+		if r.active && !r.removed && c.ByID[r.object] != nil && c.ByID[r.object].Name == object {
 			if ru := r.rule(c); ru.Broken == "" {
 				out = append(out, ru)
 			}
@@ -175,7 +175,7 @@ func (r *SameRule) keys(values map[string]any, name string, own func(string) boo
 	for i, p := range r.Parts {
 		var alts []string
 		for _, f := range r.fields[i] {
-			n := normal(p.How, r.value(f, values, name))
+			n := Normal(p.How, r.value(f, values, name))
 			if n != "" && !slices.Contains(alts, n) && !(p.How == "domain" && own(n)) {
 				alts = append(alts, n)
 			}
@@ -205,7 +205,7 @@ func (r *SameRule) touches(ch *Change, name string) bool {
 	}
 	for _, fields := range r.fields {
 		for _, f := range fields {
-			if f == r.o.name && f.Column == "" && str(ch.Old["_name"]) != name || f.Column != "" && ch.Changed(f.Name) {
+			if f == r.o.name && f.Column == "" && Str(ch.Old["_name"]) != name || f.Column != "" && ch.Changed(f.Name) {
 				return true
 			}
 		}
@@ -225,7 +225,7 @@ func (e *Engine) hides(v *Viewer, r *SameRule) bool {
 	return false
 }
 
-func own(ctx context.Context, q queryer) func(string) bool {
+func own(ctx context.Context, q Queryer) func(string) bool {
 	return func(domain string) bool {
 		var one int
 		return q.QueryRowContext(ctx, `SELECT 1 FROM company_domain WHERE domain = ?`, domain).Scan(&one) == nil
@@ -235,7 +235,7 @@ func own(ctx context.Context, q queryer) func(string) bool {
 // sameAfter is the write path's check: each rule of the object whose fields the write
 // touched keeps the record's values again and acts on what they meet.
 func (w *work) sameAfter(ch *Change, name string) error {
-	for _, r := range w.e.rulesOf(w.c, ch.Object.Name) {
+	for _, r := range w.e.rulesOf(w.C, ch.Object.Name) {
 		if !ch.New && !r.touches(ch, name) {
 			continue
 		}
@@ -249,17 +249,17 @@ func (w *work) sameAfter(ch *Change, name string) error {
 	if kin.In == "" || ch.Values[kin.In] != nil || !ch.New && !ch.Changed("email") {
 		return nil
 	}
-	for _, r := range w.e.rulesOf(w.c, kin.Kin) {
+	for _, r := range w.e.rulesOf(w.C, kin.Kin) {
 		if len(r.Parts) != 1 || r.Parts[0].How != "email" {
 			continue
 		}
-		for _, k := range r.keys(ch.Values, name, own(w.ctx, w.tx)) {
-			found, err := alike(w.ctx, w.tx, r, ch.ID, k, 1)
+		for _, k := range r.keys(ch.Values, name, own(w.Ctx, w.Tx)) {
+			found, err := alike(w.Ctx, w.Tx, r, ch.ID, k, 1)
 			if err != nil {
 				return err
 			}
 			if len(found) > 0 {
-				return w.exec(fmt.Sprintf(`UPDATE %s SET %s = ? WHERE id = ?`, ident(ch.Object.Table), ident(kin.In)), found[0], ch.ID)
+				return w.Exec(fmt.Sprintf(`UPDATE %s SET %s = ? WHERE id = ?`, Ident(ch.Object.Table), Ident(kin.In)), found[0], ch.ID)
 			}
 		}
 	}
@@ -268,10 +268,10 @@ func (w *work) sameAfter(ch *Change, name string) error {
 
 // sameRecord keeps a record's values for a rule, and meets the records that share them.
 func (w *work) sameRecord(r *SameRule, id int64, values map[string]any, name string, had bool) error {
-	keys := r.keys(values, name, own(w.ctx, w.tx))
+	keys := r.keys(values, name, own(w.Ctx, w.Tx))
 	var old []int64
 	if had {
-		if err := each(w.ctx, w.tx, keptSQL, []any{id, r.ID}, func(rows *sql.Rows) error {
+		if err := Each(w.Ctx, w.Tx, KeptSQL, []any{id, r.ID}, func(rows *sql.Rows) error {
 			var k int64
 			err := rows.Scan(&k)
 			old = append(old, k)
@@ -282,7 +282,7 @@ func (w *work) sameRecord(r *SameRule, id int64, values map[string]any, name str
 	}
 	for _, k := range old {
 		if !slices.Contains(keys, k) {
-			if err := w.exec(`DELETE FROM same_key WHERE rule_id = ? AND hash = ? AND record_id = ?`, r.ID, k, id); err != nil {
+			if err := w.Exec(`DELETE FROM same_key WHERE rule_id = ? AND hash = ? AND record_id = ?`, r.ID, k, id); err != nil {
 				return err
 			}
 		}
@@ -291,7 +291,7 @@ func (w *work) sameRecord(r *SameRule, id int64, values map[string]any, name str
 		if slices.Contains(old, k) {
 			continue
 		}
-		if err := w.exec(`INSERT OR IGNORE INTO same_key (rule_id, hash, record_id) VALUES (?, ?, ?)`, r.ID, k, id); err != nil {
+		if err := w.Exec(`INSERT OR IGNORE INTO same_key (rule_id, hash, record_id) VALUES (?, ?, ?)`, r.ID, k, id); err != nil {
 			return err
 		}
 		if err := w.sameMeet(r, id, k); err != nil {
@@ -301,19 +301,19 @@ func (w *work) sameRecord(r *SameRule, id int64, values map[string]any, name str
 	return nil
 }
 
-const alikeSQL = `SELECT k.record_id FROM same_key k
+const AlikeSQL = `SELECT k.record_id FROM same_key k
 		WHERE k.rule_id = ?1 AND k.hash = ?2 AND k.record_id <> ?3 AND (SELECT r.object_id = ?4 AND r.deleted_at IS NULL FROM record r WHERE r.id = k.record_id)
 		AND NOT EXISTS (SELECT 1 FROM same_apart a WHERE a.record_id = min(?3, k.record_id) AND a.other_id = max(?3, k.record_id))
 		ORDER BY k.record_id LIMIT ?5`
 
 // keptSQL is what a rule keeps of one record.
-const keptSQL = `SELECT hash FROM same_key WHERE record_id = ? AND rule_id = ?`
+const KeptSQL = `SELECT hash FROM same_key WHERE record_id = ? AND rule_id = ?`
 
 // alike are the records, oldest first, that share a key of a rule with a record, but for
 // those a person said are not the same as it.
-func alike(ctx context.Context, q queryer, r *SameRule, id, key int64, limit int) ([]int64, error) {
+func alike(ctx context.Context, q Queryer, r *SameRule, id, key int64, limit int) ([]int64, error) {
 	var out []int64
-	err := each(ctx, q, alikeSQL, []any{r.ID, key, id, r.o.ID, limit}, func(rows *sql.Rows) error {
+	err := Each(ctx, q, AlikeSQL, []any{r.ID, key, id, r.o.ID, limit}, func(rows *sql.Rows) error {
 		var x int64
 		err := rows.Scan(&x)
 		out = append(out, x)
@@ -326,7 +326,7 @@ func alike(ctx context.Context, q queryer, r *SameRule, id, key int64, limit int
 // names the match only to a person who may read it and every field the rule compares; anyone
 // else's save goes through, and the pair waits for a person who may see both.
 func (w *work) sameMeet(r *SameRule, id, key int64) error {
-	found, err := alike(w.ctx, w.tx, r, id, key, 5)
+	found, err := alike(w.Ctx, w.Tx, r, id, key, 5)
 	if err != nil {
 		return err
 	}
@@ -335,14 +335,14 @@ func (w *work) sameMeet(r *SameRule, id, key int64) error {
 		case "warn":
 			continue
 		case "block":
-			if w.tellable() && !w.e.hides(w.v, r) {
-				seen, err := w.row(r.o, other, "read")
+			if w.tellable() && !w.e.hides(w.V, r) {
+				seen, err := w.Row(r.o, other, "read")
 				if err != nil {
 					return err
 				}
 				if seen != nil {
 					return &Error{Status: 400, Fields: []FieldError{{r.fields[0][0].Name, fmt.Sprintf("This looks like %s, already here: %s Open it, or change what is the same.",
-						w.e.called(w.v, r.o, str(seen["_name"])), r.Sentence)}}}
+						w.e.Called(w.V, r.o, Str(seen["_name"])), r.Sentence)}}}
 				}
 			}
 		case "merge":
@@ -366,21 +366,21 @@ func (w *work) sameMeet(r *SameRule, id, key int64) error {
 func (w *work) sure(r *SameRule, a, b int64) (bool, error) {
 	var rows [2]map[string]any
 	for i, id := range []int64{a, b} {
-		row, err := w.row(r.o, id, "")
+		row, err := w.Row(r.o, id, "")
 		if err != nil || row == nil || row["_deleted_at"] != nil {
 			return false, err
 		}
 		rows[i] = row
 	}
 	if first := r.o.byName["first_name"]; first != nil {
-		x, y := normal("name", rows[0]["first_name"]), normal("name", rows[1]["first_name"])
+		x, y := Normal("name", rows[0]["first_name"]), Normal("name", rows[1]["first_name"])
 		if x != "" && y != "" && x != y {
 			return false, nil
 		}
 	}
-	mine := own(w.ctx, w.tx)
-	for _, k := range r.keys(rows[0], str(rows[0]["_name"]), mine) {
-		if slices.Contains(r.keys(rows[1], str(rows[1]["_name"]), mine), k) {
+	mine := own(w.Ctx, w.Tx)
+	for _, k := range r.keys(rows[0], Str(rows[0]["_name"]), mine) {
+		if slices.Contains(r.keys(rows[1], Str(rows[1]["_name"]), mine), k) {
 			return true, nil
 		}
 	}
@@ -391,15 +391,15 @@ func (w *work) sure(r *SameRule, a, b int64) (bool, error) {
 // strongest rule that found them is the one kept.
 func (w *work) pair(r *SameRule, a, b int64, sure bool) error {
 	a, b = min(a, b), max(a, b)
-	if err := w.exec(`INSERT INTO same_pair (rule_id, record_id, other_id, sureness, is_sure, found_at) VALUES (?, ?, ?, ?, ?, ?)
+	if err := w.Exec(`INSERT INTO same_pair (rule_id, record_id, other_id, sureness, is_sure, found_at) VALUES (?, ?, ?, ?, ?, ?)
 		ON CONFLICT (record_id, other_id) DO UPDATE SET rule_id = excluded.rule_id, sureness = excluded.sureness, is_sure = excluded.is_sure
 		WHERE excluded.is_sure > same_pair.is_sure OR excluded.is_sure = same_pair.is_sure AND excluded.sureness > same_pair.sureness`,
-		r.ID, a, b, r.Sureness, sure, w.now); err != nil {
+		r.ID, a, b, r.Sureness, sure, w.Now); err != nil {
 		return err
 	}
-	w.events = append(w.events, Event{Object: "same"})
+	w.Events = append(w.Events, Event{Object: "same"})
 	if sure {
-		return w.e.Queue(w.ctx, w.tx, "same_merge", "", w.e.Now())
+		return w.e.Queue(w.Ctx, w.Tx, "same_merge", "", w.e.Now())
 	}
 	return nil
 }
@@ -430,7 +430,7 @@ type Alike struct {
 	// alone, and In the field of this one's that says which of them a record is.
 	Kin, In string
 	// Home says whether a domain is where either of two records' people work.
-	Home func(ctx context.Context, q queryer, domain string, keep, lose map[string]any) (bool, error)
+	Home func(ctx context.Context, q Queryer, domain string, keep, lose map[string]any) (bool, error)
 	// Merging keeps what one of two records being merged is reached at, and Unmerged gives back
 	// what came to the one that stayed since by an address that is the other's again.
 	Merging  func(w *work, id int64, row map[string]any) error
@@ -449,25 +449,25 @@ func (e *Engine) SameAs(ctx context.Context, v *Viewer, object string, input map
 		return nil, err
 	}
 	if !e.readable(c, v, o) {
-		return nil, refuse(403, "You can't read %s.", strings.ToLower(o.Plural))
+		return nil, Refuse(403, "You can't read %s.", strings.ToLower(o.Plural))
 	}
 	values := map[string]any{}
 	for name, raw := range input {
 		if f := o.byName[name]; f != nil && f.Column != "" && e.Access.Field(v, f) != "hidden" {
-			if values[name], err = c.value(f, raw, true); err != nil {
+			if values[name], err = c.Value(f, raw, true); err != nil {
 				delete(values, name)
 			}
 		}
 	}
 	name := ""
 	if o.name != nil && o.name.parsed != nil {
-		x, err := o.name.parsed.Eval(e.on(ctx, e.db, c, v, o, values, nil))
+		x, err := o.name.parsed.Eval(e.OnRow(ctx, e.db, c, v, o, values, nil))
 		if err != nil {
 			return nil, err
 		}
-		name = str(x)
+		name = Str(x)
 	} else if o.name != nil {
-		name = str(values[o.name.Name])
+		name = Str(values[o.name.Name])
 	}
 	rules := e.rulesOf(c, object)
 	if kin := e.alikes[object].Kin; kin != "" {
@@ -497,7 +497,7 @@ func (e *Engine) SameAs(ctx context.Context, v *Viewer, object string, input map
 				if slices.ContainsFunc(found.Matches, func(m SameMatch) bool { return m.ID == id }) {
 					continue
 				}
-				got, err := e.get(ctx, v, r.o.Name, id, []string{"name"})
+				got, err := e.Get(ctx, v, r.o.Name, id, []string{"name"})
 				if refused, ok := err.(*Error); ok && refused.Status == 404 {
 					continue
 				} else if err != nil {
@@ -507,7 +507,7 @@ func (e *Engine) SameAs(ctx context.Context, v *Viewer, object string, input map
 				for _, p := range r.Parts {
 					fields = append(fields, p.Fields...)
 				}
-				found.Matches = append(found.Matches, SameMatch{id, r.o.Name, e.called(v, r.o, str(got["name"])), r.ID, r.Name, r.Action, r.Sureness, fields})
+				found.Matches = append(found.Matches, SameMatch{id, r.o.Name, e.Called(v, r.o, Str(got["name"])), r.ID, r.Name, r.Action, r.Sureness, fields})
 				found.Blocked = found.Blocked || r.Action == "block"
 			}
 		}
@@ -533,7 +533,7 @@ var sourceName = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,39}$`)
 // SameRules are every rule, by object, with how many records each guards and how far a
 // sweep has got. For an Admin.
 func (e *Engine) SameRules(ctx context.Context, v *Viewer) ([]*SameRule, error) {
-	if err := admin(v); err != nil {
+	if err := OnlyAdmin(v); err != nil {
 		return nil, err
 	}
 	c := e.Catalog()
@@ -569,7 +569,7 @@ func (e *Engine) SameRules(ctx context.Context, v *Viewer) ([]*SameRule, error) 
 // SaveSameRule makes a rule (id 0) or changes one. A change to what a rule compares makes it a
 // new rule whose sweep starts again; the old one's values go in the tick's slices. For an Admin.
 func (e *Engine) SaveSameRule(ctx context.Context, v *Viewer, id int64, spec SameRuleSpec) (*SameRule, error) {
-	if err := admin(v); err != nil {
+	if err := OnlyAdmin(v); err != nil {
 		return nil, err
 	}
 	c := e.Catalog()
@@ -577,11 +577,11 @@ func (e *Engine) SaveSameRule(ctx context.Context, v *Viewer, id int64, spec Sam
 	if id != 0 {
 		i := slices.IndexFunc(*e.sameRows.Load(), func(r *sameRow) bool { return r.id == id && !r.removed })
 		if i < 0 {
-			return nil, refuse(404, "There's no such rule.")
+			return nil, Refuse(404, "There's no such rule.")
 		}
 		was = (*e.sameRows.Load())[i]
 		if spec.Object == "" {
-			spec.Object = c.byID[was.object].Name
+			spec.Object = c.ByID[was.object].Name
 		}
 	}
 	o, err := c.Object(spec.Object)
@@ -592,8 +592,8 @@ func (e *Engine) SaveSameRule(ctx context.Context, v *Viewer, id int64, spec Sam
 	say := func(field, text string, args ...any) {
 		problems = append(problems, FieldError{field, fmt.Sprintf(text, args...)})
 	}
-	if o.Kind != "record" || !o.stored() {
-		return nil, refuse(400, "Duplicate rules are for objects whose records have owners: %s are not.", o.Plural)
+	if o.Kind != "record" || !o.Stored() {
+		return nil, Refuse(400, "Duplicate rules are for objects whose records have owners: %s are not.", o.Plural)
 	}
 	spec.Name = strings.TrimSpace(spec.Name)
 	if spec.Name == "" || len(spec.Name) > 80 {
@@ -667,25 +667,25 @@ func (e *Engine) SaveSameRule(ctx context.Context, v *Viewer, id int64, spec Sam
 		}
 		switch {
 		case was != nil && same:
-			err = w.exec(`UPDATE _same_rule SET name = ?, does = ?, sureness = ?, survivor = ?, source = ?, is_active = ?, updated_at = ?, updated_by = ?,
+			err = w.Exec(`UPDATE _same_rule SET name = ?, does = ?, sureness = ?, survivor = ?, source = ?, is_active = ?, updated_at = ?, updated_by = ?,
 				swept_at = CASE WHEN is_active = 0 AND ? THEN NULL ELSE swept_at END WHERE id = ?`,
-				spec.Name, spec.Action, spec.Sureness, spec.Survivor, source, active, w.now, w.me(), active, id)
+				spec.Name, spec.Action, spec.Sureness, spec.Survivor, source, active, w.Now, w.Me(), active, id)
 		default:
 			if was != nil {
-				if err := w.exec(`UPDATE _same_rule SET removed_at = ?, is_active = 0 WHERE id = ?`, w.now, id); err != nil {
+				if err := w.Exec(`UPDATE _same_rule SET removed_at = ?, is_active = 0 WHERE id = ?`, w.Now, id); err != nil {
 					return err
 				}
 			}
 			var made int64
-			err = w.tx.QueryRowContext(w.ctx, `INSERT INTO _same_rule (object_id, name, parts, does, sureness, survivor, source, is_active, is_standard, updated_at, updated_by)
+			err = w.Tx.QueryRowContext(w.Ctx, `INSERT INTO _same_rule (object_id, name, parts, does, sureness, survivor, source, is_active, is_standard, updated_at, updated_by)
 				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, o.ID, spec.Name, string(said), spec.Action, spec.Sureness, spec.Survivor, source, active,
-				was != nil && was.standard, w.now, w.me()).Scan(&made)
+				was != nil && was.standard, w.Now, w.Me()).Scan(&made)
 			id = made
 		}
 		if err != nil {
 			return mendedRule(err)
 		}
-		if err := w.audit("duplicate_rule", map[bool]string{true: "made", false: "changed"}[was == nil], o.Name+"."+spec.Name, spec); err != nil {
+		if err := w.Audit("duplicate_rule", map[bool]string{true: "made", false: "changed"}[was == nil], o.Name+"."+spec.Name, spec); err != nil {
 			return err
 		}
 		return e.wake(w)
@@ -693,7 +693,7 @@ func (e *Engine) SaveSameRule(ctx context.Context, v *Viewer, id int64, spec Sam
 	if err != nil {
 		return nil, err
 	}
-	if err := e.loadSame(ctx); err != nil {
+	if err := e.LoadSame(ctx); err != nil {
 		return nil, err
 	}
 	for _, r := range *e.sameRows.Load() {
@@ -701,7 +701,7 @@ func (e *Engine) SaveSameRule(ctx context.Context, v *Viewer, id int64, spec Sam
 			return r.rule(e.Catalog()), nil
 		}
 	}
-	return nil, refuse(404, "There's no such rule.")
+	return nil, Refuse(404, "There's no such rule.")
 }
 
 func mendedRule(err error) error {
@@ -714,28 +714,28 @@ func mendedRule(err error) error {
 // RemoveSameRule takes a rule away: the pairs it found go, and its values in the tick's
 // slices. One the CRM came with is switched off instead. For an Admin.
 func (e *Engine) RemoveSameRule(ctx context.Context, v *Viewer, id int64) error {
-	if err := admin(v); err != nil {
+	if err := OnlyAdmin(v); err != nil {
 		return err
 	}
 	err := e.write(ctx, v, func(w *work) error {
 		var name string
 		var standard bool
-		if err := w.tx.QueryRowContext(w.ctx, `SELECT name, is_standard FROM _same_rule WHERE id = ? AND removed_at IS NULL`, id).Scan(&name, &standard); err == sql.ErrNoRows {
-			return refuse(404, "There's no such rule.")
+		if err := w.Tx.QueryRowContext(w.Ctx, `SELECT name, is_standard FROM _same_rule WHERE id = ? AND removed_at IS NULL`, id).Scan(&name, &standard); err == sql.ErrNoRows {
+			return Refuse(404, "There's no such rule.")
 		} else if err != nil {
 			return err
 		}
 		if standard {
-			return refuse(400, "A rule the CRM came with is switched off, not removed.")
+			return Refuse(400, "A rule the CRM came with is switched off, not removed.")
 		}
-		if err := w.exec(`UPDATE _same_rule SET removed_at = ?, is_active = 0 WHERE id = ?`, w.now, id); err != nil {
+		if err := w.Exec(`UPDATE _same_rule SET removed_at = ?, is_active = 0 WHERE id = ?`, w.Now, id); err != nil {
 			return err
 		}
-		if err := w.exec(`DELETE FROM same_pair WHERE rule_id = ?`, id); err != nil {
+		if err := w.Exec(`DELETE FROM same_pair WHERE rule_id = ?`, id); err != nil {
 			return err
 		}
-		w.events = append(w.events, Event{Object: "same"})
-		if err := w.audit("duplicate_rule", "removed", name, nil); err != nil {
+		w.Events = append(w.Events, Event{Object: "same"})
+		if err := w.Audit("duplicate_rule", "removed", name, nil); err != nil {
 			return err
 		}
 		return e.wake(w)
@@ -743,12 +743,12 @@ func (e *Engine) RemoveSameRule(ctx context.Context, v *Viewer, id int64) error 
 	if err != nil {
 		return err
 	}
-	return e.loadSame(ctx)
+	return e.LoadSame(ctx)
 }
 
 // wake brings the sweep forward to now, keeping where it had got to.
 func (e *Engine) wake(w *work) error {
-	return w.exec(`INSERT INTO job (kind, about, run_at) VALUES ('same_sweep', '', ?) ON CONFLICT (kind, about) DO UPDATE SET run_at = min(run_at, excluded.run_at), failed_at = NULL`, w.now)
+	return w.Exec(`INSERT INTO job (kind, about, run_at) VALUES ('same_sweep', '', ?) ON CONFLICT (kind, about) DO UPDATE SET run_at = min(run_at, excluded.run_at), failed_at = NULL`, w.Now)
 }
 
 // SamePair is a pair or a group in the queue: the records, and the pairs between them with
@@ -801,7 +801,7 @@ func (e *Engine) SameQueue(ctx context.Context, v *Viewer, object string, after 
 			if read[id] != nil {
 				continue
 			}
-			got, err := e.get(ctx, v, r.Object, id, e.keyFields(v, r))
+			got, err := e.Get(ctx, v, r.Object, id, e.keyFields(v, r))
 			if refused, ok := err.(*Error); ok && refused.Status == 404 {
 				both = false
 				break
@@ -827,7 +827,7 @@ func (e *Engine) SameQueue(ctx context.Context, v *Viewer, object string, after 
 		}
 	}
 	for _, g := range out {
-		slices.SortFunc(g.Records, func(a, b map[string]any) int { return int(num(a["id"]) - num(b["id"])) })
+		slices.SortFunc(g.Records, func(a, b map[string]any) int { return int(Num(a["id"]) - Num(b["id"])) })
 	}
 	return out, last, nil
 }
@@ -846,12 +846,12 @@ func (e *Engine) queueRules(c *Catalog, v *Viewer, object string) map[int64]*Sam
 
 // waiting are the pairs that wait for a person and the viewer may decide: both records theirs to read.
 func (e *Engine) waiting(ctx context.Context, c *Catalog, v *Viewer, rules map[int64]*SameRule, tail string) ([]SamePairOf, error) {
-	s := e.sel(c, v, c.objects["record"], false)
+	s := e.Select(c, v, c.ByName["record"], false)
 	query := fmt.Sprintf(`SELECT p.id, p.rule_id, p.record_id, p.other_id, p.sureness, p.found_at FROM same_pair p JOIN record a ON a.id = p.record_id JOIN record b ON b.id = p.other_id
 		WHERE p.is_sure = 0 AND p.rule_id IN (%s) AND a.deleted_at IS NULL AND b.deleted_at IS NULL AND (%s) IS 1 AND (%s) IS 1%s`,
-		ints(slices.Collect(maps.Keys(rules))), s.whichever("a"), s.whichever("b"), tail)
+		Ints(slices.Collect(maps.Keys(rules))), s.Whichever("a"), s.Whichever("b"), tail)
 	var pairs []SamePairOf
-	err := each(ctx, e.db, query, e.named(c, v), func(rows *sql.Rows) error {
+	err := Each(ctx, e.db, query, e.Params(c, v), func(rows *sql.Rows) error {
 		var p SamePairOf
 		err := rows.Scan(&p.ID, &p.Rule, &p.Records[0], &p.Records[1], &p.Sureness, &p.FoundAt)
 		pairs = append(pairs, p)
@@ -888,6 +888,26 @@ func decisions(pairs []SamePairOf) ([]int, int) {
 	return at, len(groups)
 }
 
+// SameBy is a record alike by one thing alone, by the object's rules that compare only that and
+// whose fields the viewer may see; or 0.
+func (e *Engine) SameBy(ctx context.Context, v *Viewer, object, how, value string) (int64, error) {
+	for _, r := range e.rulesOf(e.Catalog(), object) {
+		if len(r.Parts) != 1 || r.Parts[0].How != how || e.hides(v, r) {
+			continue
+		}
+		at := map[string]any{}
+		for _, f := range r.fields[0] {
+			at[f.Name] = value
+		}
+		for _, k := range r.keys(at, "", own(ctx, e.db)) {
+			if ids, err := alike(ctx, e.db, r, 0, k, 1); err != nil || len(ids) > 0 {
+				return append(ids, 0)[0], err
+			}
+		}
+	}
+	return 0, nil
+}
+
 // keyFields are what the queue shows of a record: its name, owner, when it was made and
 // changed, and what the rule compares, as far as the viewer may see them.
 func (e *Engine) keyFields(v *Viewer, r *SameRule) []string {
@@ -909,11 +929,11 @@ func (e *Engine) keyFields(v *Viewer, r *SameRule) []string {
 
 // pairOf is a pair a viewer may see: both records readable, and a rule that compares nothing
 // hidden from them. Anything else is not there, to them.
-func (e *Engine) pairOf(ctx context.Context, q queryer, v *Viewer, id int64) (*SamePairOf, *SameRule, error) {
+func (e *Engine) pairOf(ctx context.Context, q Queryer, v *Viewer, id int64) (*SamePairOf, *SameRule, error) {
 	p := &SamePairOf{ID: id}
 	err := q.QueryRowContext(ctx, `SELECT rule_id, record_id, other_id, sureness, found_at FROM same_pair WHERE id = ? AND is_sure = 0`, id).
 		Scan(&p.Rule, &p.Records[0], &p.Records[1], &p.Sureness, &p.FoundAt)
-	gone := refuse(404, "That pair isn't waiting any more, or it isn't yours to see.")
+	gone := Refuse(404, "That pair isn't waiting any more, or it isn't yours to see.")
 	if err == sql.ErrNoRows {
 		return nil, nil, gone
 	} else if err != nil {
@@ -930,7 +950,7 @@ func (e *Engine) pairOf(ctx context.Context, q queryer, v *Viewer, id int64) (*S
 		return nil, nil, gone
 	}
 	for _, x := range p.Records {
-		if _, err := e.get(ctx, v, r.Object, x, []string{"id"}); err != nil {
+		if _, err := e.Get(ctx, v, r.Object, x, []string{"id"}); err != nil {
 			return nil, nil, gone
 		}
 	}
@@ -965,7 +985,7 @@ func (e *Engine) SamePair(ctx context.Context, v *Viewer, id int64) (*SamePairDe
 	}
 	d := &SamePairDetail{SamePairOf: *p}
 	for _, x := range p.Records {
-		got, err := e.get(ctx, v, r.Object, x, nil)
+		got, err := e.Get(ctx, v, r.Object, x, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -1017,13 +1037,13 @@ func (e *Engine) SameApart(ctx context.Context, v *Viewer, id int64) error {
 	}
 	return e.write(ctx, v, func(w *work) error {
 		var a, b int64
-		if err := w.tx.QueryRowContext(w.ctx, `DELETE FROM same_pair WHERE id = ? RETURNING record_id, other_id`, id).Scan(&a, &b); err == sql.ErrNoRows {
-			return refuse(404, "That pair isn't waiting any more, or it isn't yours to see.")
+		if err := w.Tx.QueryRowContext(w.Ctx, `DELETE FROM same_pair WHERE id = ? RETURNING record_id, other_id`, id).Scan(&a, &b); err == sql.ErrNoRows {
+			return Refuse(404, "That pair isn't waiting any more, or it isn't yours to see.")
 		} else if err != nil {
 			return err
 		}
-		w.events = append(w.events, Event{Object: "same"})
-		return w.exec(`INSERT OR IGNORE INTO same_apart (record_id, other_id, decided_by, decided_at) VALUES (?, ?, ?, ?)`, a, b, w.me(), w.now)
+		w.Events = append(w.Events, Event{Object: "same"})
+		return w.Exec(`INSERT OR IGNORE INTO same_apart (record_id, other_id, decided_by, decided_at) VALUES (?, ?, ?, ?)`, a, b, w.Me(), w.Now)
 	})
 }
 
@@ -1042,8 +1062,8 @@ type SameFigures struct {
 func (e *Engine) SameFigures(ctx context.Context, v *Viewer) (*SameFigures, error) {
 	c := e.Catalog()
 	y, m, _ := e.Now().In(c.zone).Date()
-	f := &SameFigures{MonthStarted: time.Date(y, m, 1, 0, 0, 0, 0, c.zone).UTC().Format(stamp)}
-	s := e.sel(c, v, c.objects["record"], false)
+	f := &SameFigures{MonthStarted: time.Date(y, m, 1, 0, 0, 0, 0, c.zone).UTC().Format(Stamp)}
+	s := e.Select(c, v, c.ByName["record"], false)
 	if rules := e.queueRules(c, v, ""); len(rules) > 0 {
 		pairs, err := e.waiting(ctx, c, v, rules, "")
 		if err != nil {
@@ -1053,13 +1073,13 @@ func (e *Engine) SameFigures(ctx context.Context, v *Viewer) (*SameFigures, erro
 		f.Waiting = int64(n)
 	}
 	err := e.db.QueryRowContext(ctx, fmt.Sprintf(`SELECT count(*) FILTER (WHERE m.merged_by IS NOT NULL), count(*) FILTER (WHERE m.merged_by IS NULL)
-		FROM same_merge m JOIN record r ON r.id = m.keep_id WHERE m.merged_at >= :since AND m.undone_at IS NULL AND r.deleted_at IS NULL AND (%s) IS 1`, s.whichever("r")),
-		append(e.named(c, v), sql.Named("since", f.MonthStarted))...).Scan(&f.ByPeople, &f.ByRules)
+		FROM same_merge m JOIN record r ON r.id = m.keep_id WHERE m.merged_at >= :since AND m.undone_at IS NULL AND r.deleted_at IS NULL AND (%s) IS 1`, s.Whichever("r")),
+		append(e.Params(c, v), sql.Named("since", f.MonthStarted))...).Scan(&f.ByPeople, &f.ByRules)
 	if err != nil {
 		return nil, err
 	}
 	err = e.db.QueryRowContext(ctx, fmt.Sprintf(`SELECT count(*) FROM same_apart a JOIN record r ON r.id = a.record_id JOIN record o ON o.id = a.other_id
-		WHERE a.decided_at >= :since AND r.deleted_at IS NULL AND o.deleted_at IS NULL AND (%s) IS 1 AND (%s) IS 1`, s.whichever("r"), s.whichever("o")),
-		append(e.named(c, v), sql.Named("since", f.MonthStarted))...).Scan(&f.KeptApart)
+		WHERE a.decided_at >= :since AND r.deleted_at IS NULL AND o.deleted_at IS NULL AND (%s) IS 1 AND (%s) IS 1`, s.Whichever("r"), s.Whichever("o")),
+		append(e.Params(c, v), sql.Named("since", f.MonthStarted))...).Scan(&f.KeptApart)
 	return f, err
 }

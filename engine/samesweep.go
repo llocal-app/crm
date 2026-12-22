@@ -14,7 +14,7 @@ import (
 // A removed rule's values are taken out the same way. Where it has got to is its progress:
 // the rule, the last record read, how many it has read, and when that sweep began.
 func (e *Engine) sweep(ctx context.Context, j *Job) error {
-	until := time.Now().Add(slice)
+	until := time.Now().Add(Slice)
 	for time.Now().Before(until) {
 		var removed int64
 		err := e.db.QueryRowContext(ctx, `SELECT id FROM _same_rule WHERE removed_at IS NOT NULL ORDER BY id LIMIT 1`).Scan(&removed)
@@ -27,7 +27,7 @@ func (e *Engine) sweep(ctx context.Context, j *Job) error {
 				if _, err := e.db.ExecContext(ctx, `DELETE FROM _same_rule WHERE id = ?`, removed); err != nil {
 					return err
 				}
-				if err := e.loadSame(ctx); err != nil {
+				if err := e.LoadSame(ctx); err != nil {
 					return err
 				}
 			}
@@ -41,7 +41,7 @@ func (e *Engine) sweep(ctx context.Context, j *Job) error {
 		}
 		if r == nil {
 			j.Progress = map[string]int64{}
-			j.Next = e.quiet(e.Catalog(), e.Now())
+			j.Next = e.Quiet(e.Catalog(), e.Now())
 			return nil
 		}
 		if j.Progress["rule"] != r.ID {
@@ -52,12 +52,12 @@ func (e *Engine) sweep(ctx context.Context, j *Job) error {
 			return err
 		}
 		if n < 100 {
-			at := time.Unix(j.Progress["started"], 0).UTC().Format(stamp)
+			at := time.Unix(j.Progress["started"], 0).UTC().Format(Stamp)
 			if _, err := e.db.ExecContext(ctx, `UPDATE _same_rule SET swept_at = ? WHERE id = ?`, at, r.ID); err != nil {
 				return err
 			}
 			j.Progress = map[string]int64{}
-			if err := e.loadSame(ctx); err != nil {
+			if err := e.LoadSame(ctx); err != nil {
 				return err
 			}
 		}
@@ -69,7 +69,7 @@ func (e *Engine) sweep(ctx context.Context, j *Job) error {
 // swept reads everything; one swept more than twenty hours ago, what changed since.
 func (e *Engine) sweepDue(ctx context.Context, j *Job) (*SameRule, string, error) {
 	c := e.Catalog()
-	day := e.Now().Add(-20 * time.Hour).UTC().Format(stamp)
+	day := e.Now().Add(-20 * time.Hour).UTC().Format(Stamp)
 	var pick *SameRule
 	since := ""
 	for _, row := range *e.sameRows.Load() {
@@ -107,10 +107,10 @@ func (e *Engine) sweepSome(ctx context.Context, r *SameRule, since string, j *Jo
 				return
 			}
 		}
-		if f.object.Name == "record" {
-			cols = append(cols, "r."+ident(f.Column))
+		if f.Object.Name == "record" {
+			cols = append(cols, "r."+Ident(f.Column))
 		} else {
-			cols = append(cols, "t."+ident(f.Column))
+			cols = append(cols, "t."+Ident(f.Column))
 		}
 		names = append(names, f.Name)
 	}
@@ -126,8 +126,8 @@ func (e *Engine) sweepSome(ctx context.Context, r *SameRule, since string, j *Jo
 	}
 	var batch []map[string]any
 	// Walked by id, whatever indexes the object has: +r.object_id keeps the planner off them.
-	err := each(ctx, e.db, fmt.Sprintf(`SELECT %s FROM record r JOIN %s t ON t.id = r.id WHERE +r.object_id = ? AND r.deleted_at IS NULL AND r.id > ? AND r.updated_at >= ?
-		ORDER BY r.id LIMIT %d`, strings.Join(cols, ", "), ident(o.Table), n), []any{o.ID, j.Progress["after"], since}, func(rows *sql.Rows) error {
+	err := Each(ctx, e.db, fmt.Sprintf(`SELECT %s FROM record r JOIN %s t ON t.id = r.id WHERE +r.object_id = ? AND r.deleted_at IS NULL AND r.id > ? AND r.updated_at >= ?
+		ORDER BY r.id LIMIT %d`, strings.Join(cols, ", "), Ident(o.Table), n), []any{o.ID, j.Progress["after"], since}, func(rows *sql.Rows) error {
 		values, into := make([]any, len(cols)), make([]any, len(cols))
 		for i := range values {
 			into[i] = &values[i]
@@ -147,13 +147,13 @@ func (e *Engine) sweepSome(ctx context.Context, r *SameRule, since string, j *Jo
 	}
 	err = e.write(ctx, nil, func(w *work) error {
 		for _, row := range batch {
-			if err := w.sameRecord(r, num(row["id"]), row, str(row["_name"]), true); err != nil {
+			if err := w.sameRecord(r, Num(row["id"]), row, Str(row["_name"]), true); err != nil {
 				return err
 			}
 		}
 		return nil
 	})
-	j.Progress["after"] = num(batch[len(batch)-1]["id"])
+	j.Progress["after"] = Num(batch[len(batch)-1]["id"])
 	j.Progress["done"] += int64(len(batch))
 	return len(batch), err
 }

@@ -33,14 +33,14 @@ type Query struct {
 	Change  bool     // only what the viewer may change
 	Tag     string   // only records with this tag
 
-	id    int64
-	free  bool // the engine's own read, for nobody: no access is applied
+	ID    int64
+	Free  bool // the engine's own read, for nobody: no access is applied
 	any   bool // deleted or not
 	total bool // counted and summed, not listed
-	busy  bool // the calendar's read: another's private meeting too, which it shows only as time taken
+	Busy  bool // the calendar's read: another's private meeting too, which it shows only as time taken
 	// crew are the people whose records the "team" scope reads beside what the viewer's teams
 	// hold: the viewer and everyone in a team with them.
-	crew []int64
+	Crew []int64
 	// report is the report asking: activities may be read this way, a lead who became a
 	// contact still counts as one, and the report adds its own joins and conditions.
 	report *plan
@@ -59,7 +59,7 @@ type Page struct {
 
 // sel is one SELECT being put together. Everything that reads a record is made by it, so
 // that nothing can leave out the test of what the viewer may see.
-type sel struct {
+type Select struct {
 	e      *Engine
 	c      *Catalog
 	v      *Viewer
@@ -67,7 +67,7 @@ type sel struct {
 	root   *node
 	nodes  map[string]*node
 	joins  []string
-	where  []string
+	Where  []string
 	args   []any
 	subs   int
 	search bool
@@ -104,8 +104,8 @@ var (
 	nameField  = &Field{Name: "name", Label: "Name", Type: "text"}
 )
 
-func (e *Engine) sel(c *Catalog, v *Viewer, o *Object, free bool) *sel {
-	s := &sel{e: e, c: c, v: v, free: free, nodes: map[string]*node{}}
+func (e *Engine) Select(c *Catalog, v *Viewer, o *Object, free bool) *Select {
+	s := &Select{e: e, c: c, v: v, free: free, nodes: map[string]*node{}}
 	s.root = &node{o: o, rec: "r", tbl: "t"}
 	if o.unregistered() {
 		s.root.tbl, s.root.joined = "r", true
@@ -117,17 +117,17 @@ func (e *Engine) sel(c *Catalog, v *Viewer, o *Object, free bool) *sel {
 // the kit's people and teams, and what was said.
 func (o *Object) unregistered() bool { return o.Kind == "kit" || o.Kind == "talk" }
 
-func (s *sel) arg(v any) string {
+func (s *Select) Arg(v any) string {
 	name := fmt.Sprintf("%s%d", cmp.Or(s.prefix, "a"), len(s.args)+1)
 	s.args = append(s.args, sql.Named(name, v))
 	return ":" + name
 }
 
 // sql is the statement: what to select, and what follows the conditions.
-func (s *sel) sql(selects, tail string) (string, []any) {
+func (s *Select) SQL(selects, tail string) (string, []any) {
 	from := "record r" + s.hint
 	if s.root.o.unregistered() {
-		from = ident(s.root.o.Table) + " r"
+		from = Ident(s.root.o.Table) + " r"
 	}
 	switch {
 	case s.search:
@@ -136,29 +136,32 @@ func (s *sel) sql(selects, tail string) (string, []any) {
 		from = "(" + s.page + ") page JOIN " + from + " ON r.id = page.id"
 	}
 	if s.root.joined && !s.root.o.unregistered() {
-		from += " JOIN " + ident(s.root.o.Table) + " t ON t.id = r.id"
+		from += " JOIN " + Ident(s.root.o.Table) + " t ON t.id = r.id"
 	}
-	return "SELECT " + selects + " FROM " + from + " " + strings.Join(s.joins, " ") + " WHERE " + strings.Join(s.where, " AND ") + tail,
-		append(s.args, s.e.named(s.c, s.v)...)
+	return "SELECT " + selects + " FROM " + from + " " + strings.Join(s.joins, " ") + " WHERE " + strings.Join(s.Where, " AND ") + tail,
+		append(s.args, s.e.Params(s.c, s.v)...)
 }
 
 // column is where a field's value is kept in the statement.
-func (s *sel) column(n *node, f *Field) string {
-	if f.object.Name == "record" {
-		return n.rec + "." + ident(f.Column)
+func (s *Select) column(n *node, f *Field) string {
+	if f.Object.Name == "record" {
+		return n.rec + "." + Ident(f.Column)
 	}
 	if !n.joined {
 		n.joined = true
 		if n != s.root {
-			s.joins = append(s.joins, fmt.Sprintf("LEFT JOIN %s %s ON %[2]s.id = %[3]s.id", ident(n.o.Table), n.tbl, n.rec))
+			s.joins = append(s.joins, fmt.Sprintf("LEFT JOIN %s %s ON %[2]s.id = %[3]s.id", Ident(n.o.Table), n.tbl, n.rec))
 		}
 	}
-	return n.tbl + "." + ident(f.Column)
+	return n.tbl + "." + Ident(f.Column)
 }
 
 // value is a field as it reads: its column, the registry's copy of a name, or a formula
 // worked out in SQL.
-func (s *sel) value(n *node, f *Field) string {
+// Col is where a field of the statement's own object is kept, by its name.
+func (s *Select) Col(field string) string { return s.column(s.root, s.root.o.byName[field]) }
+
+func (s *Select) value(n *node, f *Field) string {
 	switch {
 	case f.IsName && !n.o.unregistered():
 		return n.rec + ".name"
@@ -200,18 +203,18 @@ func (s *sel) value(n *node, f *Field) string {
 
 // follow joins the record a lookup points at, once, and only if the viewer may read it:
 // what they may not read is as good as blank.
-func (s *sel) follow(n *node, f *Field) *node {
+func (s *Select) follow(n *node, f *Field) *node {
 	key := fmt.Sprintf("%v:%s%s.", s.free, n.path, f.Name)
 	if m := s.nodes[key]; m != nil {
 		return m
 	}
 	a := fmt.Sprintf("j%d", len(s.nodes)+1)
-	m := &node{o: f.lookup, rec: a, tbl: a + "t", path: n.path + f.Name + "."}
+	m := &node{o: f.Target, rec: a, tbl: a + "t", path: n.path + f.Name + "."}
 	on := fmt.Sprintf("LEFT JOIN record %s ON %[1]s.id = %s AND %[1]s.deleted_at IS NULL", a, s.column(n, f))
-	if f.lookup.Kind == "kit" {
+	if f.Target.Kind == "kit" {
 		m.tbl, m.joined = a, true
-		on = fmt.Sprintf("LEFT JOIN %s %s ON %[2]s.id = %s", ident(f.lookup.Table), a, s.column(n, f))
-	} else if t := s.test(f.lookup, a, false); t != "" {
+		on = fmt.Sprintf("LEFT JOIN %s %s ON %[2]s.id = %s", Ident(f.Target.Table), a, s.column(n, f))
+	} else if t := s.Test(f.Target, a, false); t != "" {
 		on += " AND " + t
 	}
 	s.joins, s.nodes[key] = append(s.joins, on), m
@@ -219,7 +222,7 @@ func (s *sel) follow(n *node, f *Field) *node {
 }
 
 // path is a field by name, or a field of a record one or two lookups away.
-func (s *sel) path(p string) (string, *Field, error) {
+func (s *Select) path(p string) (string, *Field, error) {
 	n := s.root
 	parts := strings.Split(p, ".")
 	for i, name := range parts {
@@ -235,26 +238,26 @@ func (s *sel) path(p string) (string, *Field, error) {
 			}
 			return n.rec + ".name", nameField, nil
 		case f == nil || !s.free && s.e.Access.Field(s.v, f) == "hidden":
-			return "", nil, refuse(400, "%s have no field called %s.", n.o.Plural, name)
+			return "", nil, Refuse(400, "%s have no field called %s.", n.o.Plural, name)
 		case last:
 			return s.value(n, f), f, nil
-		case f.lookup == nil:
-			return "", nil, refuse(400, "%s is not a lookup, so nothing follows it in %s.", f.Label, p)
+		case f.Target == nil:
+			return "", nil, Refuse(400, "%s is not a lookup, so nothing follows it in %s.", f.Label, p)
 		case i == 2:
-			return "", nil, refuse(400, "%s goes through more than two lookups.", p)
+			return "", nil, Refuse(400, "%s goes through more than two lookups.", p)
 		}
 		n = s.follow(n, f)
 	}
-	return "", nil, refuse(400, "Name a field.")
+	return "", nil, Refuse(400, "Name a field.")
 }
 
 func owned(rec string, r Reach) string {
 	var parts []string
 	if len(r.Users) > 0 {
-		parts = append(parts, fmt.Sprintf("%s.owner_id IN (%s)", rec, ints(r.Users)))
+		parts = append(parts, fmt.Sprintf("%s.owner_id IN (%s)", rec, Ints(r.Users)))
 	}
 	if len(r.Teams) > 0 {
-		parts = append(parts, fmt.Sprintf("%s.owner_team_id IN (%s)", rec, ints(r.Teams)))
+		parts = append(parts, fmt.Sprintf("%s.owner_team_id IN (%s)", rec, Ints(r.Teams)))
 	}
 	if len(parts) == 0 {
 		return "0"
@@ -266,7 +269,7 @@ func owned(rec string, r Reach) string {
 // is aliased rec, a record of object o: "" when they may every one, "0" when none. It is a
 // test of one row already found. A record that belongs to another, or follows another's
 // access, is tested through that one.
-func (s *sel) test(o *Object, rec string, change bool) string {
+func (s *Select) Test(o *Object, rec string, change bool) string {
 	t, p := s.reached(o, rec, change), s.private(o, rec)
 	switch {
 	case p == "" || t == "0":
@@ -280,16 +283,16 @@ func (s *sel) test(o *Object, rec string, change bool) string {
 // private hides another's private meeting, whatever else lets the viewer read it: only its
 // owner reads it, and the calendar, which shows its time as taken and nothing more. An Admin
 // reads it as they read everything.
-func (s *sel) private(o *Object, rec string) string {
+func (s *Select) private(o *Object, rec string) string {
 	flag := s.e.traits[o.Name].Private
 	if flag == "" || s.free || s.busy || s.v != nil && s.v.Admin {
 		return ""
 	}
-	return fmt.Sprintf("(%s.owner_id IS %d OR NOT EXISTS (SELECT 1 FROM %s pe WHERE pe.id = %[1]s.id AND pe.%[4]s = 1))", rec, s.v.self(), ident(o.Table), ident(flag))
+	return fmt.Sprintf("(%s.owner_id IS %d OR NOT EXISTS (SELECT 1 FROM %s pe WHERE pe.id = %[1]s.id AND pe.%[4]s = 1))", rec, s.v.Self(), Ident(o.Table), Ident(flag))
 }
 
 // reached is test's part that is the viewer's reach.
-func (s *sel) reached(o *Object, rec string, change bool) string {
+func (s *Select) reached(o *Object, rec string, change bool) string {
 	if s.free || o.Kind == "kit" {
 		return ""
 	}
@@ -298,7 +301,7 @@ func (s *sel) reached(o *Object, rec string, change bool) string {
 		var some []string
 		every := true
 		for _, x := range s.c.family(o) {
-			switch t := s.test(x, rec, change); t {
+			switch t := s.Test(x, rec, change); t {
 			case "":
 				open = append(open, x.ID)
 			case "0":
@@ -312,7 +315,7 @@ func (s *sel) reached(o *Object, rec string, change bool) string {
 			return ""
 		}
 		if len(open) > 0 {
-			some = append(some, fmt.Sprintf("%s.object_id IN (%s)", rec, ints(open)))
+			some = append(some, fmt.Sprintf("%s.object_id IN (%s)", rec, Ints(open)))
 		}
 		if len(some) == 0 {
 			return "0"
@@ -323,7 +326,7 @@ func (s *sel) reached(o *Object, rec string, change bool) string {
 	if o.Kind == "record" {
 		if reach = s.e.Access.Reach(s.v, o, change); reach.All {
 			return ""
-		} else if reach.none() {
+		} else if reach.None() {
 			return "0"
 		}
 	}
@@ -332,12 +335,12 @@ func (s *sel) reached(o *Object, rec string, change bool) string {
 	}
 	s.subs++
 	child, parent := fmt.Sprintf("c%d", s.subs), fmt.Sprintf("p%d", s.subs)
-	theirs := s.test(o.parent.lookup, parent, change)
+	theirs := s.Test(o.parent.Target, parent, change)
 	if o.Kind == "detail" && theirs == "" {
 		return ""
 	}
 	link := fmt.Sprintf("SELECT 1 FROM %[1]s %[2]s JOIN record %[3]s ON %[3]s.id = %[2]s.%[4]s AND %[3]s.deleted_at IS NULL WHERE %[2]s.id = %[5]s.id",
-		ident(o.Table), child, parent, ident(o.parent.Column), rec)
+		Ident(o.Table), child, parent, Ident(o.parent.Column), rec)
 	has := "EXISTS (" + link + ")"
 	if theirs != "" {
 		has = "EXISTS (" + link + " AND " + theirs + ")"
@@ -353,32 +356,32 @@ func (s *sel) reached(o *Object, rec string, change bool) string {
 // viewer may read. Where the viewer reads only what some people and teams have, the records
 // are found as the union of two index ranges (record_owner, record_team), never by testing
 // every record of the object.
-func (s *sel) restrict(q *Query) {
+func (s *Select) restrict(q *Query) {
 	o := s.root.o
-	s.busy = q.busy
+	s.busy = q.Busy
 	if o.Kind == "kit" {
 		// Someone who is gone is in no picker; a stage is never gone.
-		s.where = append(s.where, cmp.Or(map[string]string{"stage": "1"}[o.Name], s.e.traits[o.Name].Pick, "r.gone_at IS NULL"))
+		s.Where = append(s.Where, cmp.Or(map[string]string{"stage": "1"}[o.Name], s.e.traits[o.Name].Pick, "r.gone_at IS NULL"))
 		return
 	}
 	if o.Kind == "talk" {
 		// What was said is read by the rule for talk, whatever asks.
 		s.joins = append(s.joins, "JOIN conversation cv ON cv.id = r.conversation_id")
-		s.where = append(s.where, "("+s.heard("cv", "r")+") IS 1")
+		s.Where = append(s.Where, "("+s.heard("cv", "r")+") IS 1")
 		return
 	}
-	if became := s.c.objects[s.e.traits[o.Name].Became]; q.report != nil && became != nil && !q.Bin && !q.any {
+	if became := s.c.ByName[s.e.traits[o.Name].Became]; q.report != nil && became != nil && !q.Bin && !q.any {
 		// A report counts every record that is or was one of the object's: one that became another's
 		// is read by the other's own rule.
-		s.object = len(s.where)
+		s.object = len(s.Where)
 		arm := func(x *Object, more string) string {
-			t := s.test(x, "r", q.Change)
+			t := s.Test(x, "r", q.Change)
 			if s.free || t == "" {
 				t = "1"
 			}
 			return fmt.Sprintf("r.object_id = %d AND %s%s", x.ID, t, more)
 		}
-		s.where = append(s.where, "r.deleted_at IS NULL", "("+arm(o, "")+" OR "+arm(became, " AND "+s.column(s.root, o.over)+" IS NOT NULL")+")")
+		s.Where = append(s.Where, "r.deleted_at IS NULL", "("+arm(o, "")+" OR "+arm(became, " AND "+s.column(s.root, o.over)+" IS NOT NULL")+")")
 		return
 	}
 	var ids []int64
@@ -387,19 +390,19 @@ func (s *sel) restrict(q *Query) {
 	}
 	object := fmt.Sprintf("r.object_id = %d", ids[0])
 	if len(ids) != 1 {
-		object = fmt.Sprintf("r.object_id IN (%s)", ints(ids))
+		object = fmt.Sprintf("r.object_id IN (%s)", Ints(ids))
 	}
 	if o.Name == "record" {
 		object = "1"
 	}
-	s.object = len(s.where)
+	s.object = len(s.Where)
 	switch {
 	case q.Bin:
-		s.where = append(s.where, object, "r.deleted_at IS NOT NULL", "r.deleted_with_id IS NULL")
+		s.Where = append(s.Where, object, "r.deleted_at IS NOT NULL", "r.deleted_with_id IS NULL")
 	case q.any:
-		s.where = append(s.where, object)
+		s.Where = append(s.Where, object)
 	default:
-		s.where = append(s.where, object, "r.deleted_at IS NULL")
+		s.Where = append(s.Where, object, "r.deleted_at IS NULL")
 	}
 	if s.free {
 		return
@@ -409,8 +412,8 @@ func (s *sel) restrict(q *Query) {
 		reach = s.e.Access.Reach(s.v, o, q.Change)
 	}
 	switch {
-	case reach.none():
-		s.where = append(s.where, "0")
+	case reach.None():
+		s.Where = append(s.Where, "0")
 	case !reach.All:
 		// Two whole arms, each naming the object and what is not deleted: the form SQLite
 		// answers from both indexes at once (its plan says MULTI-INDEX OR), a record in both
@@ -418,78 +421,78 @@ func (s *sel) restrict(q *Query) {
 		var arms []string
 		head := fmt.Sprintf("(r.object_id = %d AND r.deleted_at IS NULL AND ", o.ID)
 		if len(reach.Users) > 0 {
-			arms = append(arms, head+fmt.Sprintf("r.owner_id IS NOT NULL AND r.owner_id IN (%s))", ints(reach.Users)))
+			arms = append(arms, head+fmt.Sprintf("r.owner_id IS NOT NULL AND r.owner_id IN (%s))", Ints(reach.Users)))
 		}
 		if len(reach.Teams) > 0 {
-			arms = append(arms, head+fmt.Sprintf("r.owner_team_id IS NOT NULL AND r.owner_team_id IN (%s))", ints(reach.Teams)))
+			arms = append(arms, head+fmt.Sprintf("r.owner_team_id IS NOT NULL AND r.owner_team_id IN (%s))", Ints(reach.Teams)))
 		}
 		if s.narrow = true; q.total {
 			// Counted, the arms alone: beside them the object's own test tempts SQLite to walk it.
-			s.where = s.where[:s.object]
+			s.Where = s.Where[:s.object]
 		}
-		s.where = append(s.where, "("+strings.Join(arms, " OR ")+")")
+		s.Where = append(s.Where, "("+strings.Join(arms, " OR ")+")")
 		if p := s.private(o, "r"); p != "" {
-			s.where = append(s.where, p)
+			s.Where = append(s.Where, p)
 		}
 	default:
-		if t := s.test(o, "r", q.Change); t != "" {
-			s.where = append(s.where, t)
+		if t := s.Test(o, "r", q.Change); t != "" {
+			s.Where = append(s.Where, t)
 		}
 	}
 }
 
 // filter adds one condition on a field.
-func (s *sel) filter(f Filter) error {
+func (s *Select) filter(f Filter) error {
 	if arms, ok := f.Value.([][]Filter); ok && f.Op == "any" {
 		// The engine's own "or": any of the arms holds, each arm all of its filters.
-		before, ors := len(s.where), []string{}
+		before, ors := len(s.Where), []string{}
 		for _, arm := range arms {
 			for _, g := range arm {
 				if err := s.filter(g); err != nil {
 					return err
 				}
 			}
-			ors = append(ors, "("+strings.Join(s.where[before:], " AND ")+")")
-			s.where = s.where[:before]
+			ors = append(ors, "("+strings.Join(s.Where[before:], " AND ")+")")
+			s.Where = s.Where[:before]
 		}
-		s.where = append(s.where, "("+strings.Join(ors, " OR ")+")")
+		s.Where = append(s.Where, "("+strings.Join(ors, " OR ")+")")
 		return nil
 	}
 	x, field, err := s.path(f.Field)
 	if err != nil {
 		return err
 	}
-	as := field.as()
+	as := field.As()
 	blank := false
 	bind := func(raw any) (string, error) {
-		if raw == "me" && field.lookup != nil && field.lookup.Name == "user" && s.v != nil {
+		if raw == "me" && field.Target != nil && field.Target.Name == "user" && s.v != nil {
 			raw = s.v.ID
 		}
-		v, err := s.c.value(field, raw, true)
+		v, err := s.c.Value(field, raw, true)
 		if err != nil {
 			return "", err
 		}
 		blank = v == nil
-		return s.arg(v), nil
+		return s.Arg(v), nil
 	}
 	if token, ok := f.Value.(string); ok && (as == "date" || as == "datetime") {
 		if strings.Contains("< <= > >=", f.Op) && f.Op != "" && token == "now" && as == "datetime" {
 			// Before or after this moment: a promise already missed, a meeting still to come.
-			s.where = append(s.where, x+" "+f.Op+" :now")
+			s.Where = append(s.Where, x+" "+f.Op+" :now")
 			return nil
 		}
 		if from, to, ok := s.c.days(token, s.e.Now()); ok {
 			if as == "datetime" {
 				from, to = from.UTC(), to.UTC()
 			}
-			layout := map[string]string{"date": "2006-01-02", "datetime": stamp}[as]
-			a, b := s.arg(from.Format(layout)), s.arg(to.Format(layout))
+			layout := map[string]string{"date": "2006-01-02", "datetime": Stamp}[as]
+			a, b := s.Arg(from.Format(layout)), s.Arg(to.Format(layout))
 			cond, ok := map[string]string{"=": x + " >= " + a + " AND " + x + " < " + b, "!=": "(" + x + " IS NULL OR " + x + " < " + a + " OR " + x + " >= " + b + ")",
 				"<": x + " < " + a, "<=": x + " < " + b, ">": x + " >= " + b, ">=": x + " >= " + a}[f.Op]
 			if !ok {
-				return refuse(400, "%s can't be filtered with %q and %s.", field.Label, f.Op, token)
+				return Refuse(400, "%s can't be filtered with %q and %s.", field.Label, f.Op, token)
 			}
-			s.where = append(s.where, cond)
+			s.Where = append(s.Where, cond)
 			return nil
 		}
 	}
@@ -516,13 +519,13 @@ func (s *sel) filter(f Filter) error {
 		if f.Op == "contains" {
 			pattern = "%" + pattern
 		}
-		cond = x + " LIKE " + s.arg(pattern) + ` ESCAPE '\'`
+		cond = x + " LIKE " + s.Arg(pattern) + ` ESCAPE '\'`
 	case "includes":
-		cond = "instr(';' || " + x + " || ';', ';' || " + s.arg(fmt.Sprint(f.Value)) + " || ';') > 0"
+		cond = "instr(';' || " + x + " || ';', ';' || " + s.Arg(fmt.Sprint(f.Value)) + " || ';') > 0"
 	case "in":
 		list, _ := f.Value.([]any)
 		if len(list) == 0 || len(list) > 1000 {
-			return refuse(400, "Give %s a list of 1 to 1,000 values to be one of.", field.Label)
+			return Refuse(400, "Give %s a list of 1 to 1,000 values to be one of.", field.Label)
 		}
 		params := make([]string, len(list))
 		for i, raw := range list {
@@ -532,9 +535,9 @@ func (s *sel) filter(f Filter) error {
 		}
 		cond = x + " IN (" + strings.Join(params, ", ") + ")"
 	default:
-		return refuse(400, "%q is not a way to filter: use =, !=, <, <=, >, >=, contains, starts, in, includes, blank or not_blank.", f.Op)
+		return Refuse(400, "%q is not a way to filter: use =, !=, <, <=, >, >=, contains, starts, in, includes, blank or not_blank.", f.Op)
 	}
-	s.where, s.narrow = append(s.where, cond), s.narrow || strings.HasPrefix(x, "r.")
+	s.Where, s.narrow = append(s.Where, cond), s.narrow || strings.HasPrefix(x, "r.")
 	return nil
 }
 
@@ -545,7 +548,7 @@ type key struct {
 	nullable bool
 }
 
-func (s *sel) keys(q *Query) ([]key, error) {
+func (s *Select) keys(q *Query) ([]key, error) {
 	var keys []key
 	for _, name := range q.Sort {
 		p, desc := strings.CutPrefix(name, "-")
@@ -554,7 +557,7 @@ func (s *sel) keys(q *Query) ([]key, error) {
 			return nil, err
 		}
 		// A lookup sorts by the name of what it points at, a stage by its place in the pipeline.
-		if by := map[bool]string{true: ".position", false: ".name"}[f.Type == "stage"]; f.lookup != nil {
+		if by := map[bool]string{true: ".position", false: ".name"}[f.Type == "stage"]; f.Target != nil {
 			if x, _, err = s.path(p + by); err != nil {
 				return nil, err
 			}
@@ -584,20 +587,20 @@ func (s *sel) keys(q *Query) ([]key, error) {
 	// from that table too and the registry's indexes are kept out of it (the +), so SQLite
 	// walks that index in order and stops at the page's end.
 	id := "r.id"
-	if len(keys) == 1 && !s.narrow && s.c.ordered[strings.ReplaceAll(strings.Replace(keys[0].expr, "t.", s.root.o.Table+".", 1), `"`, "")] && strings.HasPrefix(keys[0].expr, "t.") {
-		id, s.where[s.object] = "t.id", "+"+s.where[s.object]
+	if len(keys) == 1 && !s.narrow && s.c.Ordered[strings.ReplaceAll(strings.Replace(keys[0].expr, "t.", s.root.o.Table+".", 1), `"`, "")] && strings.HasPrefix(keys[0].expr, "t.") {
+		id, s.Where[s.object] = "t.id", "+"+s.Where[s.object]
 	}
 	return append(keys, key{id, len(keys) > 0 && keys[len(keys)-1].desc, false}), nil
 }
 
 // after is the condition that a row comes after the one a page ended on, in the order of
 // the keys, and with it whatever bound lets an index start there.
-func (s *sel) after(keys []key, last []any) string {
+func (s *Select) after(keys []key, last []any) string {
 	var arms []string
 	for i, k := range keys {
 		var parts []string
 		for j, before := range keys[:i] {
-			parts = append(parts, before.expr+" IS "+s.arg(last[j]))
+			parts = append(parts, before.expr+" IS "+s.Arg(last[j]))
 		}
 		switch {
 		case last[i] == nil && k.desc:
@@ -605,26 +608,26 @@ func (s *sel) after(keys []key, last []any) string {
 		case last[i] == nil:
 			parts = append(parts, k.expr+" IS NOT NULL")
 		case k.desc && k.nullable:
-			parts = append(parts, "("+k.expr+" < "+s.arg(last[i])+" OR "+k.expr+" IS NULL)")
+			parts = append(parts, "("+k.expr+" < "+s.Arg(last[i])+" OR "+k.expr+" IS NULL)")
 		case k.desc:
-			parts = append(parts, k.expr+" < "+s.arg(last[i]))
+			parts = append(parts, k.expr+" < "+s.Arg(last[i]))
 		default:
-			parts = append(parts, k.expr+" > "+s.arg(last[i]))
+			parts = append(parts, k.expr+" > "+s.Arg(last[i]))
 		}
 		arms = append(arms, "("+strings.Join(parts, " AND ")+")")
 	}
 	cond := "(" + strings.Join(arms, " OR ") + ")"
 	if k := keys[0]; last[0] != nil && !k.desc {
-		cond = k.expr + " >= " + s.arg(last[0]) + " AND " + cond
+		cond = k.expr + " >= " + s.Arg(last[0]) + " AND " + cond
 	} else if last[0] != nil && !k.nullable {
-		cond = k.expr + " <= " + s.arg(last[0]) + " AND " + cond
+		cond = k.expr + " <= " + s.Arg(last[0]) + " AND " + cond
 	}
 	return cond
 }
 
 // columns are what a list gives for each record: the fields asked for, and beside a lookup
 // the name of what it points at (and what kind of record, where that varies).
-func (s *sel) columns(paths []string) ([]column, error) {
+func (s *Select) columns(paths []string) ([]column, error) {
 	cols := []column{{key: "id", expr: "r.id", f: idField}}
 	seen := map[string]bool{"id": true}
 	for _, p := range paths {
@@ -637,14 +640,14 @@ func (s *sel) columns(paths []string) ([]column, error) {
 			return nil, err
 		}
 		cols = append(cols, column{key: p, expr: x, f: f})
-		if f.lookup != nil && strings.Count(p, ".") < 2 {
+		if f.Target != nil && strings.Count(p, ".") < 2 {
 			name, _, err := s.path(p + ".name")
 			if err != nil {
 				// What it points at has a name field hidden from the reader.
 				name = "NULL"
 			}
 			cols = append(cols, column{key: p + ".name", expr: name, f: nameField})
-			if f.lookup.Kind == "base" {
+			if f.Target.Kind == "base" {
 				n := s.root
 				for _, part := range strings.Split(p, ".") {
 					n = s.follow(n, n.o.byName[part])
@@ -657,20 +660,20 @@ func (s *sel) columns(paths []string) ([]column, error) {
 }
 
 // prepare makes the statement for a query, up to its conditions.
-func (e *Engine) prepare(c *Catalog, v *Viewer, q *Query) (*sel, error) {
+func (e *Engine) Prepare(c *Catalog, v *Viewer, q *Query) (*Select, error) {
 	o, err := c.Object(q.Object)
 	if err != nil {
 		return nil, err
 	}
-	if o.Kind == "talk" && q.report == nil || o.Kind == "base" && !q.free && !q.Bin {
-		return nil, refuse(400, "%s are not listed this way.", o.Plural)
+	if o.Kind == "talk" && q.report == nil || o.Kind == "base" && !q.Free && !q.Bin {
+		return nil, Refuse(400, "%s are not listed this way.", o.Plural)
 	}
-	s := e.sel(c, v, o, q.free)
+	s := e.Select(c, v, o, q.Free)
 	s.restrict(q)
-	if q.id != 0 {
-		s.where = append(s.where, fmt.Sprintf("r.id = %d", q.id))
+	if q.ID != 0 {
+		s.Where = append(s.Where, fmt.Sprintf("r.id = %d", q.ID))
 	}
-	s.narrow = s.narrow || q.id != 0 || q.Scope != "" && q.Scope != "all" || q.Words != ""
+	s.narrow = s.narrow || q.ID != 0 || q.Scope != "" && q.Scope != "all" || q.Words != ""
 	me, teams := int64(0), []int64(nil)
 	if v != nil {
 		me, teams = v.ID, v.Teams
@@ -678,29 +681,29 @@ func (e *Engine) prepare(c *Catalog, v *Viewer, q *Query) (*sel, error) {
 	switch q.Scope {
 	case "", "all":
 	case "mine":
-		s.where = append(s.where, fmt.Sprintf("r.owner_id = %d", me))
+		s.Where = append(s.Where, fmt.Sprintf("r.owner_id = %d", me))
 	case "my_teams":
-		s.where = append(s.where, fmt.Sprintf("r.owner_team_id IS NOT NULL AND r.owner_team_id IN (%s)", ints(append([]int64{0}, teams...))))
+		s.Where = append(s.Where, fmt.Sprintf("r.owner_team_id IS NOT NULL AND r.owner_team_id IN (%s)", Ints(append([]int64{0}, teams...))))
 	case "team":
-		if q.crew == nil {
+		if q.Crew == nil {
 			return nil, e.noScope()
 		}
 		// The crew's records and their teams' own, as two whole arms, as restrict writes them.
 		head := fmt.Sprintf("(r.object_id = %d AND r.deleted_at IS NULL AND ", o.ID)
-		s.where = append(s.where, "("+head+fmt.Sprintf("r.owner_id IS NOT NULL AND r.owner_id IN (%s)) OR ", ints(q.crew))+
-			head+fmt.Sprintf("r.owner_team_id IS NOT NULL AND r.owner_team_id IN (%s)))", ints(append([]int64{0}, teams...))))
+		s.Where = append(s.Where, "("+head+fmt.Sprintf("r.owner_id IS NOT NULL AND r.owner_id IN (%s)) OR ", Ints(q.Crew))+
+			head+fmt.Sprintf("r.owner_team_id IS NOT NULL AND r.owner_team_id IN (%s)))", Ints(append([]int64{0}, teams...))))
 	case "recent":
 		s.joins = append(s.joins, fmt.Sprintf("JOIN recent_view rv ON rv.record_id = r.id AND rv.user_id = %d", me))
 	case "waiting":
 		if e.talk.Waiting == nil {
 			return nil, e.noScope()
 		}
-		s.joins = append(s.joins, fmt.Sprintf("JOIN (%s) wt ON wt.record_id = r.id", e.talk.Waiting(s.v.self(), s.e.now())))
+		s.joins = append(s.joins, fmt.Sprintf("JOIN (%s) wt ON wt.record_id = r.id", e.talk.Waiting(s.v.Self(), s.e.Stamp())))
 	default:
 		return nil, e.noScope()
 	}
 	if len(q.Filters) > 50 {
-		return nil, refuse(400, "A list takes 50 filters at most.")
+		return nil, Refuse(400, "A list takes 50 filters at most.")
 	}
 	for _, f := range q.Filters {
 		if err := s.filter(f); err != nil {
@@ -713,15 +716,15 @@ func (e *Engine) prepare(c *Catalog, v *Viewer, q *Query) (*sel, error) {
 		}
 	}
 	if q.Tag != "" {
-		s.where, s.narrow = append(s.where, "r.id IN (SELECT rt.record_id FROM tag g JOIN record_tag rt ON rt.tag_id = g.id WHERE g.name = "+s.arg(q.Tag)+")"), true
+		s.Where, s.narrow = append(s.Where, "r.id IN (SELECT rt.record_id FROM tag g JOIN record_tag rt ON rt.tag_id = g.id WHERE g.name = "+s.Arg(q.Tag)+")"), true
 	}
 	if q.Words != "" {
 		match := matching(q.Words, false)
 		if match == "" {
-			s.where = append(s.where, "0")
+			s.Where = append(s.Where, "0")
 		} else {
 			s.search = true
-			s.where = append(s.where, "search MATCH "+s.arg(orNumbered(c, o, q.Words, match)), unindexed)
+			s.Where = append(s.Where, "search MATCH "+s.Arg(orNumbered(c, o, q.Words, match)), unindexed)
 		}
 	}
 	return s, nil
@@ -732,7 +735,7 @@ func (e *Engine) noScope() error {
 	if e.talk.Waiting != nil {
 		scopes = append(scopes, "waiting")
 	}
-	return refuse(400, "A list is of %s.", either(scopes))
+	return Refuse(400, "A list is of %s.", either(scopes))
 }
 
 // unindexed keeps out of a search the records whose object is being written into search
@@ -761,8 +764,8 @@ func matching(words string, names bool) string {
 
 // listing is the statement for a page of a list, and how to read its rows.
 type listing struct {
-	query string
-	args  []any
+	SQL   string
+	Args  []any
 	cols  []column
 	keys  int  // after the columns: what the page is sorted by, for the next page's start
 	paged bool // more pages can follow
@@ -773,8 +776,8 @@ type listing struct {
 // page: the ids, in order, of the records that pass the conditions and the viewer's access,
 // reading no more than they need (the registry alone, where nothing asked of the object's
 // own table). The outer one then reads the page's columns, for those ids only.
-func (e *Engine) listSQL(c *Catalog, v *Viewer, q Query) (*listing, error) {
-	s, err := e.prepare(c, v, &q)
+func (e *Engine) ListSQL(c *Catalog, v *Viewer, q Query) (*listing, error) {
+	s, err := e.Prepare(c, v, &q)
 	if err != nil {
 		return nil, err
 	}
@@ -794,7 +797,7 @@ func (e *Engine) listSQL(c *Catalog, v *Viewer, q Query) (*listing, error) {
 		var last []any
 		raw, err := base64.RawURLEncoding.DecodeString(q.After)
 		if err != nil || json.Unmarshal(raw, &last) != nil || len(last) != len(keys) || !l.paged {
-			return nil, refuse(400, "That page is no longer there: start the list again.")
+			return nil, Refuse(400, "That page is no longer there: start the list again.")
 		}
 		for i, v := range last {
 			switch n := v.(type) {
@@ -803,10 +806,10 @@ func (e *Engine) listSQL(c *Catalog, v *Viewer, q Query) (*listing, error) {
 					last[i] = int64(n)
 				}
 			case []any, map[string]any:
-				return nil, refuse(400, "That page is no longer there: start the list again.")
+				return nil, Refuse(400, "That page is no longer there: start the list again.")
 			}
 		}
-		s.where = append(s.where, s.after(keys, last))
+		s.Where = append(s.Where, s.after(keys, last))
 	}
 	found, order, sorted := []string{"r.id AS id"}, make([]string, len(keys)), make([]string, len(keys))
 	if q.Scope == "waiting" {
@@ -817,10 +820,10 @@ func (e *Engine) listSQL(c *Catalog, v *Viewer, q Query) (*listing, error) {
 		order[i] = k.expr + map[bool]string{true: " DESC"}[k.desc]
 		sorted[i] = fmt.Sprintf("page.k%d%s", i, map[bool]string{true: " DESC"}[k.desc])
 	}
-	page, args := s.sql(strings.Join(found, ", "), fmt.Sprintf(" ORDER BY %s LIMIT %d", strings.Join(order, ", "), l.limit+1))
+	page, args := s.SQL(strings.Join(found, ", "), fmt.Sprintf(" ORDER BY %s LIMIT %d", strings.Join(order, ", "), l.limit+1))
 
-	out := e.sel(c, v, s.root.o, q.free)
-	out.page, out.prefix, out.where = page, "b", []string{"1"}
+	out := e.Select(c, v, s.root.o, q.Free)
+	out.page, out.prefix, out.Where = page, "b", []string{"1"}
 	if len(q.Fields) == 0 && len(out.root.o.Views) > 0 {
 		// The columns of the object's All view, without what is hidden from the viewer.
 		for _, name := range out.root.o.Views[0].Columns {
@@ -832,12 +835,12 @@ func (e *Engine) listSQL(c *Catalog, v *Viewer, q Query) (*listing, error) {
 	if l.cols, err = out.columns(q.Fields); err != nil {
 		return nil, err
 	}
-	if o := out.root.o; o.stored() && !q.free && !q.Bin {
+	if o := out.root.o; o.Stored() && !q.Free && !q.Bin {
 		// What the viewer may do with each row, from its registry row already read: the test of
 		// change, which for a record that follows another's is that one's.
-		may := map[string]string{"": "1", "0": "0"}[out.test(o, "r", true)]
+		may := map[string]string{"": "1", "0": "0"}[out.Test(o, "r", true)]
 		if may == "" {
-			may = out.test(o, "r", true)
+			may = out.Test(o, "r", true)
 		}
 		l.cols = append(l.cols, column{key: "_may", expr: may, may: true})
 	}
@@ -852,33 +855,33 @@ func (e *Engine) listSQL(c *Catalog, v *Viewer, q Query) (*listing, error) {
 		selects = append(selects, fmt.Sprintf("page.k%d", i))
 	}
 	var more []any
-	l.query, more = out.sql(strings.Join(selects, ", "), " ORDER BY "+strings.Join(sorted, ", "))
-	l.args, l.keys = append(args, more...), len(keys)
+	l.SQL, more = out.SQL(strings.Join(selects, ", "), " ORDER BY "+strings.Join(sorted, ", "))
+	l.Args, l.keys = append(args, more...), len(keys)
 	return l, nil
 }
 
 // List is a page of an object's records, with what its trait adds to them.
 func (e *Engine) List(ctx context.Context, v *Viewer, q Query) (*Page, error) {
-	page, err := e.list(ctx, e.db, e.Catalog(), v, q)
+	page, err := e.ListIn(ctx, e.db, e.Catalog(), v, q)
 	if dress := e.traits[q.Object].Dress; err == nil && dress != nil {
 		err = dress(ctx, page, q)
 	}
 	return page, err
 }
 
-func (e *Engine) list(ctx context.Context, db queryer, c *Catalog, v *Viewer, q Query) (page *Page, err error) {
-	l, err := e.listSQL(c, v, q)
+func (e *Engine) ListIn(ctx context.Context, db Queryer, c *Catalog, v *Viewer, q Query) (page *Page, err error) {
+	l, err := e.ListSQL(c, v, q)
 	if err != nil {
 		return nil, err
 	}
-	ctx, done := bounded(ctx, &err)
+	ctx, done := Bounded(ctx, &err)
 	defer done()
 	cols, limit := l.cols, l.limit
 	page = &Page{Records: []map[string]any{}}
 	var last []any
-	o := c.objects[q.Object]
+	o := c.ByName[q.Object]
 	deletes := o.Kind == "detail" || e.Access.May(v, o, "delete")
-	err = each(ctx, db, l.query, l.args, func(rows *sql.Rows) error {
+	err = Each(ctx, db, l.SQL, l.Args, func(rows *sql.Rows) error {
 		values, into := make([]any, len(cols)+l.keys), make([]any, len(cols)+l.keys)
 		for i := range values {
 			into[i] = &values[i]
@@ -899,11 +902,11 @@ func (e *Engine) list(ctx context.Context, db queryer, c *Catalog, v *Viewer, q 
 				change := values[i] == int64(1)
 				record[col.key] = map[string]bool{"change": change, "delete": change && deletes}
 			case col.object && values[i] != nil:
-				record[col.key] = c.byID[num(values[i])].Name
-			case col.object || q.free:
+				record[col.key] = c.ByID[Num(values[i])].Name
+			case col.object || q.Free:
 				record[col.key] = values[i]
 			default:
-				record[col.key] = shown(col.f, values[i])
+				record[col.key] = Shown(col.f, values[i])
 			}
 		}
 		page.Records, last = append(page.Records, record), values[len(cols):]
@@ -912,14 +915,9 @@ func (e *Engine) list(ctx context.Context, db queryer, c *Catalog, v *Viewer, q 
 	return page, err
 }
 
-// Get is one record, with the fields asked for, or every field the viewer may see, and in
-// _may whether they may change it and delete it.
+// Get is one record, with the fields asked for, or every field the viewer may see, and in _may
+// whether they may change it and delete it, as every row of a list has it.
 func (e *Engine) Get(ctx context.Context, v *Viewer, object string, id int64, fields []string) (map[string]any, error) {
-	return e.get(ctx, v, object, id, fields)
-}
-
-// get is one record, with what the viewer may do with it as every row of a list has it.
-func (e *Engine) get(ctx context.Context, v *Viewer, object string, id int64, fields []string) (map[string]any, error) {
 	c := e.Catalog()
 	o, err := c.Object(object)
 	if err != nil {
@@ -932,12 +930,12 @@ func (e *Engine) get(ctx context.Context, v *Viewer, object string, id int64, fi
 			}
 		}
 	}
-	page, err := e.List(ctx, v, Query{Object: object, Fields: fields, id: id, Sort: []string{"id"}})
+	page, err := e.List(ctx, v, Query{Object: object, Fields: fields, ID: id, Sort: []string{"id"}})
 	if err != nil {
 		return nil, err
 	}
 	if len(page.Records) == 0 {
-		return nil, refuse(404, "There's no such %s, or it isn't yours to see.", strings.ToLower(o.Label))
+		return nil, Refuse(404, "There's no such %s, or it isn't yours to see.", strings.ToLower(o.Label))
 	}
 	return page.Records[0], nil
 }
@@ -945,8 +943,8 @@ func (e *Engine) get(ctx context.Context, v *Viewer, object string, id int64, fi
 // reach is one value of one record, at the end of a path from it. With no viewer it is the
 // engine's own read, for a formula; for a viewer, it is blank where a field on the way is
 // hidden from them or a record on the way is not theirs to read.
-func (e *Engine) reach(ctx context.Context, db queryer, c *Catalog, v *Viewer, o *Object, id int64, path string) (any, error) {
-	s := e.sel(c, v, o, v == nil)
+func (e *Engine) ValueAt(ctx context.Context, db Queryer, c *Catalog, v *Viewer, o *Object, id int64, path string) (any, error) {
+	s := e.Select(c, v, o, v == nil)
 	x, _, err := s.path(path)
 	var hidden *Error
 	if v != nil && errors.As(err, &hidden) {
@@ -954,14 +952,14 @@ func (e *Engine) reach(ctx context.Context, db queryer, c *Catalog, v *Viewer, o
 	} else if err != nil {
 		return nil, err
 	}
-	s.where = append(s.where, fmt.Sprintf("r.id = %d", id))
+	s.Where = append(s.Where, fmt.Sprintf("r.id = %d", id))
 	if o.Kind != "kit" {
-		s.where = append(s.where, "r.deleted_at IS NULL")
+		s.Where = append(s.Where, "r.deleted_at IS NULL")
 	}
-	if t := s.test(o, "r", false); t != "" {
-		s.where = append(s.where, t)
+	if t := s.Test(o, "r", false); t != "" {
+		s.Where = append(s.Where, t)
 	}
-	query, args := s.sql(x, "")
+	query, args := s.SQL(x, "")
 	var got any
 	if err := db.QueryRowContext(ctx, query, args...).Scan(&got); err != nil && err != sql.ErrNoRows {
 		return nil, err
@@ -973,7 +971,7 @@ func (e *Engine) reach(ctx context.Context, db queryer, c *Catalog, v *Viewer, o
 // in the bin or not, or some record of the object it is about.
 func (e *Engine) Sees(ctx context.Context, v *Viewer, ev Event) bool {
 	c := e.Catalog()
-	o := c.objects[ev.Object]
+	o := c.ByName[ev.Object]
 	own, signal := e.signals[ev.Object]
 	switch {
 	case ev.Object == "catalog":
@@ -983,19 +981,19 @@ func (e *Engine) Sees(ctx context.Context, v *Viewer, ev Event) bool {
 	case signal:
 		return v != nil && v.ID != 0
 	case ev.Object == "activity" && ev.ID != 0:
-		return e.hears(ctx, v, ev.ID)
+		return e.Hears(ctx, v, ev.ID)
 	case o == nil || o.RemovedAt != "":
 		return false
 	case ev.ID == 0:
 		return e.readable(c, v, o)
 	}
-	s := e.sel(c, v, o, false)
-	may := s.test(o, "r", false)
+	s := e.Select(c, v, o, false)
+	may := s.Test(o, "r", false)
 	if may == "" || may == "0" {
 		return may == ""
 	}
-	s.where = append(s.where, fmt.Sprintf("r.id = %d", ev.ID), may)
-	query, args := s.sql("1", "")
+	s.Where = append(s.Where, fmt.Sprintf("r.id = %d", ev.ID), may)
+	query, args := s.SQL("1", "")
 	var one int
 	return e.db.QueryRowContext(ctx, query, args...).Scan(&one) == nil
 }
@@ -1018,9 +1016,9 @@ type Group struct {
 }
 
 // totalsSQL is the statement for a query's count and sums, by group when one is named.
-func (e *Engine) totalsSQL(c *Catalog, v *Viewer, q Query, sums []string, group string) (string, []any, *Field, error) {
+func (e *Engine) TotalsSQL(c *Catalog, v *Viewer, q Query, sums []string, group string) (string, []any, *Field, error) {
 	q.total = true
-	s, err := e.prepare(c, v, &q)
+	s, err := e.Prepare(c, v, &q)
 	if err != nil {
 		return "", nil, nil, err
 	}
@@ -1030,8 +1028,8 @@ func (e *Engine) totalsSQL(c *Catalog, v *Viewer, q Query, sums []string, group 
 		if err != nil {
 			return "", nil, nil, err
 		}
-		if as := f.as(); as != "number" && as != "currency" && as != "percent" {
-			return "", nil, nil, refuse(400, "%s is not a number, so it has no sum.", f.Label)
+		if as := f.As(); as != "number" && as != "currency" && as != "percent" {
+			return "", nil, nil, Refuse(400, "%s is not a number, so it has no sum.", f.Label)
 		}
 		selects = append(selects, "sum("+x+")")
 	}
@@ -1043,26 +1041,26 @@ func (e *Engine) totalsSQL(c *Catalog, v *Viewer, q Query, sums []string, group 
 		}
 		selects, tail, by = append([]string{x}, selects...), " GROUP BY 1", f
 	}
-	if !s.narrow && !s.root.joined && len(s.joins) == 0 && len(s.where) == 2 && s.root.o.stored() {
+	if !s.narrow && !s.root.joined && len(s.joins) == 0 && len(s.Where) == 2 && s.root.o.Stored() {
 		// Every record of the object, counted from the registry: by an index, which SQLite
 		// takes for dearer than reading the whole table and is twice as quick.
 		s.hint = " INDEXED BY record_created"
 	}
-	query, args := s.sql(strings.Join(selects, ", "), tail)
+	query, args := s.SQL(strings.Join(selects, ", "), tail)
 	return query, args, by, nil
 }
 
 func (e *Engine) Totals(ctx context.Context, v *Viewer, q Query, sums []string, group string) (_ *Totals, err error) {
 	c := e.Catalog()
-	query, args, by, err := e.totalsSQL(c, v, q, sums, group)
+	query, args, by, err := e.TotalsSQL(c, v, q, sums, group)
 	if err != nil {
 		return nil, err
 	}
-	ctx, done := bounded(ctx, &err)
+	ctx, done := Bounded(ctx, &err)
 	defer done()
 	total := &Totals{Sums: map[string]any{}}
 	found := map[any]*Group{}
-	err = each(ctx, e.db, query, args, func(rows *sql.Rows) error {
+	err = Each(ctx, e.db, query, args, func(rows *sql.Rows) error {
 		g := &Group{Sums: map[string]any{}}
 		values := make([]any, len(sums))
 		into := []any{&g.Count}
@@ -1101,7 +1099,7 @@ func (e *Engine) Totals(ctx context.Context, v *Viewer, q Query, sums []string, 
 			g = &Group{Value: value, Sums: map[string]any{}}
 		}
 		delete(found, value)
-		g.Label, g.Value = label, shown(by, value)
+		g.Label, g.Value = label, Shown(by, value)
 		total.Groups = append(total.Groups, g)
 	}
 	switch {
@@ -1113,7 +1111,7 @@ func (e *Engine) Totals(ctx context.Context, v *Viewer, q Query, sums []string, 
 				}
 			}
 		}
-	case by.as() == "picklist":
+	case by.As() == "picklist":
 		for _, pv := range by.Values {
 			if pv.Active || found[pv.Value] != nil {
 				take(pv.Value, pv.Label)
@@ -1121,7 +1119,7 @@ func (e *Engine) Totals(ctx context.Context, v *Viewer, q Query, sums []string, 
 		}
 	}
 	for value := range found {
-		take(value, fmt.Sprint(shown(by, value)))
+		take(value, fmt.Sprint(Shown(by, value)))
 	}
 	return total, nil
 }
@@ -1129,9 +1127,9 @@ func (e *Engine) Totals(ctx context.Context, v *Viewer, q Query, sums []string, 
 // Board is Totals by a field with the first records of each group: a board's columns.
 func (e *Engine) Board(ctx context.Context, v *Viewer, q Query, sums []string, group string, each int) (*Totals, error) {
 	// A column is one list read, so a board's columns are the few of a stage or a picklist.
-	if o := e.Catalog().objects[q.Object]; o != nil {
-		if f := o.byName[group]; f == nil || f.Type != "stage" && f.as() != "picklist" {
-			return nil, refuse(400, "A board's columns are a stage or a picklist of %s.", strings.ToLower(o.Plural))
+	if o := e.Catalog().ByName[q.Object]; o != nil {
+		if f := o.byName[group]; f == nil || f.Type != "stage" && f.As() != "picklist" {
+			return nil, Refuse(400, "A board's columns are a stage or a picklist of %s.", strings.ToLower(o.Plural))
 		}
 	}
 	total, err := e.Totals(ctx, v, q, sums, group)
@@ -1169,13 +1167,13 @@ type RelatedList struct {
 // Related is a record's related lists: for each lookup that points at its object, the
 // first records that point at it, with the columns of their All view, and how many there are.
 func (e *Engine) Related(ctx context.Context, v *Viewer, object string, id int64, limit int) ([]RelatedList, error) {
-	if _, err := e.get(ctx, v, object, id, []string{"id"}); err != nil {
+	if _, err := e.Get(ctx, v, object, id, []string{"id"}); err != nil {
 		return nil, err
 	}
 	c := e.Catalog()
 	lists := []RelatedList{}
-	for _, r := range c.objects[object].Related {
-		child := c.objects[r.Object]
+	for _, r := range c.ByName[object].Related {
+		child := c.ByName[r.Object]
 		if !e.readable(c, v, child) || e.Access.Field(v, child.byName[r.Field]) == "hidden" {
 			continue
 		}
@@ -1223,7 +1221,7 @@ type Found struct {
 // one. names is a lookup's type-ahead: what the names start with. It is one statement, the
 // index joined to the registry with what the viewer may see, then the limit.
 func (e *Engine) Find(ctx context.Context, v *Viewer, words, object string, names bool, limit int) (_ []Hit, err error) {
-	ctx, done := bounded(ctx, &err)
+	ctx, done := Bounded(ctx, &err)
 	defer done()
 	c := e.Catalog()
 	hits := []Hit{}
@@ -1246,18 +1244,18 @@ func (e *Engine) Find(ctx context.Context, v *Viewer, words, object string, name
 			return nil, err
 		}
 		for _, r := range page.Records {
-			hits = append(hits, Hit{ID: num(r["id"]), Object: object, Name: str(r["name"])})
+			hits = append(hits, Hit{ID: Num(r["id"]), Object: object, Name: Str(r["name"])})
 		}
 		return hits, nil
 	}
-	query, args := e.findSQL(c, v, o, words, names, limit)
-	err = each(ctx, e.db, query, args, func(rows *sql.Rows) error {
+	query, args := e.FindSQL(c, v, o, words, names, limit)
+	err = Each(ctx, e.db, query, args, func(rows *sql.Rows) error {
 		var h Hit
 		var kind int64
 		if err := rows.Scan(&h.ID, &kind, &h.Name); err != nil {
 			return err
 		}
-		h.Object, h.Name = c.byID[kind].Name, e.called(v, c.byID[kind], h.Name)
+		h.Object, h.Name = c.ByID[kind].Name, e.Called(v, c.ByID[kind], h.Name)
 		hits = append(hits, h)
 		return nil
 	})
@@ -1284,7 +1282,7 @@ func (o *Object) title() *Field {
 func (e *Engine) titled(ctx context.Context, v *Viewer, hits []Hit) error {
 	c, ids := e.Catalog(), map[string][]any{}
 	for _, h := range hits {
-		if x := c.objects[h.Object]; x != nil && x.title() != nil {
+		if x := c.ByName[h.Object]; x != nil && x.title() != nil {
 			ids[h.Object] = append(ids[h.Object], h.ID)
 		}
 	}
@@ -1295,8 +1293,8 @@ func (e *Engine) titled(ctx context.Context, v *Viewer, hits []Hit) error {
 		}
 		for _, r := range page.Records {
 			for i := range hits {
-				if hits[i].Object == object && hits[i].ID == num(r["id"]) {
-					hits[i].Title = str(r["subject"])
+				if hits[i].Object == object && hits[i].ID == Num(r["id"]) {
+					hits[i].Title = Str(r["subject"])
 				}
 			}
 		}
@@ -1332,7 +1330,7 @@ func orNumbered(c *Catalog, o *Object, words, match string) string {
 // messages the viewer may hear (never a private thread or a note they may not read), on
 // records they may read, each record once, with the message that matched.
 func (e *Engine) findSaid(ctx context.Context, c *Catalog, v *Viewer, o *Object, words string, limit int, hits []Hit) ([]Hit, error) {
-	s := e.sel(c, v, c.objects["record"], false)
+	s := e.Select(c, v, c.ByName["record"], false)
 	kinds := []int64{0}
 	for _, x := range c.family(o) {
 		kinds = append(kinds, x.ID)
@@ -1344,13 +1342,13 @@ func (e *Engine) findSaid(ctx context.Context, c *Catalog, v *Viewer, o *Object,
 	query := fmt.Sprintf(`SELECT lr.id, lr.object_id, lr.name, i.id, i.kind, i.body, i.occurred_at,
 		coalesce((SELECT name FROM _user WHERE id = i.created_by), %s, '') FROM item_search JOIN item i ON i.id = item_search.rowid JOIN conversation c ON c.id = i.conversation_id
 		JOIN conversation_link l ON l.conversation_id = c.id JOIN record lr ON lr.id = l.record_id AND lr.deleted_at IS NULL
-		WHERE item_search MATCH ? AND lr.object_id IN (%s) AND (%s) IS 1 AND (%s) IS 1 ORDER BY item_search.rank, i.id DESC LIMIT 200`, author, ints(kinds), s.heard("c", "i"), s.whichever("lr"))
+		WHERE item_search MATCH ? AND lr.object_id IN (%s) AND (%s) IS 1 AND (%s) IS 1 ORDER BY item_search.rank, i.id DESC LIMIT 200`, author, Ints(kinds), s.heard("c", "i"), s.Whichever("lr"))
 	seen := map[int64]bool{}
 	for _, h := range hits {
 		seen[h.ID] = true
 	}
 	terms := strings.FieldsFunc(strings.ToLower(words), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
-	err := each(ctx, e.db, query, append([]any{matching(words, false)}, s.args...), func(rows *sql.Rows) error {
+	err := Each(ctx, e.db, query, append([]any{matching(words, false)}, s.args...), func(rows *sql.Rows) error {
 		var h Hit
 		var kind int64
 		var body string
@@ -1363,7 +1361,7 @@ func (e *Engine) findSaid(ctx context.Context, c *Catalog, v *Viewer, o *Object,
 		}
 		seen[h.ID] = true
 		said.Excerpt = excerpt(body, terms)
-		h.Object, h.Name, h.Said = c.byID[kind].Name, e.called(v, c.byID[kind], h.Name), said
+		h.Object, h.Name, h.Said = c.ByID[kind].Name, e.Called(v, c.ByID[kind], h.Name), said
 		hits = append(hits, h)
 		return nil
 	})
@@ -1401,36 +1399,36 @@ func (e *Engine) Binned(ctx context.Context, v *Viewer, limit int) ([]map[string
 		limit = 200
 	}
 	c := e.Catalog()
-	s := e.sel(c, v, c.objects["record"], false)
+	s := e.Select(c, v, c.ByName["record"], false)
 	s.restrict(&Query{Bin: true})
 	s.joins = append(s.joins, `LEFT JOIN "_user" u ON u.id = r.deleted_by`)
-	query, args := s.sql("r.id, r.object_id, r.name, r.deleted_at, r.deleted_by, u.name", fmt.Sprintf(" ORDER BY r.deleted_at DESC, r.id DESC LIMIT %d", limit))
+	query, args := s.SQL("r.id, r.object_id, r.name, r.deleted_at, r.deleted_by, u.name", fmt.Sprintf(" ORDER BY r.deleted_at DESC, r.id DESC LIMIT %d", limit))
 	binned := []map[string]any{}
-	err := each(ctx, e.db, query, args, func(rows *sql.Rows) error {
+	err := Each(ctx, e.db, query, args, func(rows *sql.Rows) error {
 		var id, kind int64
 		var name, at string
 		var by, who any
 		err := rows.Scan(&id, &kind, &name, &at, &by, &who)
-		binned = append(binned, map[string]any{"id": id, "object": c.byID[kind].Name, "name": e.called(v, c.byID[kind], name), "deleted_at": at, "deleted_by": by, "deleted_by.name": who})
+		binned = append(binned, map[string]any{"id": id, "object": c.ByID[kind].Name, "name": e.Called(v, c.ByID[kind], name), "deleted_at": at, "deleted_by": by, "deleted_by.name": who})
 		return err
 	})
 	return binned, err
 }
 
-func (e *Engine) findSQL(c *Catalog, v *Viewer, o *Object, words string, names bool, limit int) (string, []any) {
-	s := e.sel(c, v, o, false)
+func (e *Engine) FindSQL(c *Catalog, v *Viewer, o *Object, words string, names bool, limit int) (string, []any) {
+	s := e.Select(c, v, o, false)
 	s.restrict(&Query{})
 	s.search = true
 	match := matching(words, names)
 	if !names {
 		match = orNumbered(c, o, words, match)
 	}
-	s.where = append(s.where, "search MATCH "+s.arg(match), unindexed)
+	s.Where = append(s.Where, "search MATCH "+s.Arg(match), unindexed)
 	if names {
 		// A lookup's type-ahead takes the first names that match, and does not rank them all.
-		return s.sql("r.id, r.object_id, r.name", fmt.Sprintf(" LIMIT %d", limit))
+		return s.SQL("r.id, r.object_id, r.name", fmt.Sprintf(" LIMIT %d", limit))
 	}
-	return s.sql("r.id, r.object_id, r.name", fmt.Sprintf(" ORDER BY %s%s LIMIT %d", overLast(c), ranked, limit))
+	return s.SQL("r.id, r.object_id, r.name", fmt.Sprintf(" ORDER BY %s%s LIMIT %d", overLast(c), ranked, limit))
 }
 
 // overLast puts what is over (a solved or closed case, a won or lost deal) after open work,
@@ -1446,9 +1444,9 @@ func overLast(c *Catalog) string {
 	}
 	var whens []string
 	for name, ids := range over {
-		o := c.objects[name]
+		o := c.ByName[name]
 		if f := o.byName["stage_id"]; f != nil && !o.unregistered() {
-			whens = append(whens, fmt.Sprintf("WHEN %d THEN (SELECT %s FROM %s WHERE id = r.id) IN (%s)", o.ID, ident(f.Column), ident(o.Table), ints(ids)))
+			whens = append(whens, fmt.Sprintf("WHEN %d THEN (SELECT %s FROM %s WHERE id = r.id) IN (%s)", o.ID, Ident(f.Column), Ident(o.Table), Ints(ids)))
 		}
 	}
 	if len(whens) == 0 {
@@ -1460,14 +1458,14 @@ func overLast(c *Catalog) string {
 
 // readFor is the longest a read of records may take, so that one person's filter on a field
 // no index answers, over millions of records, cannot hold a small server's reads.
-var readFor = 2 * time.Second
+var ReadFor = 2 * time.Second
 
 // bounded gives a read its time, and when done turns running out of it into a sentence.
-func bounded(ctx context.Context, err *error) (context.Context, func()) {
-	timed, cancel := context.WithTimeout(ctx, readFor)
+func Bounded(ctx context.Context, err *error) (context.Context, func()) {
+	timed, cancel := context.WithTimeout(ctx, ReadFor)
 	return timed, func() {
 		if *err != nil && errors.Is(*err, context.DeadlineExceeded) && ctx.Err() == nil {
-			*err = refuse(400, "Too many matches to read at once. Add a filter to narrow them.")
+			*err = Refuse(400, "Too many matches to read at once. Add a filter to narrow them.")
 		}
 		cancel()
 	}

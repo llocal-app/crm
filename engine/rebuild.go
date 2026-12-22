@@ -51,39 +51,39 @@ type There struct {
 // said it, asked with the move's own key while the move keeps it. An answer longer than
 // therePart comes as text, a part at a time. For an Admin.
 func (e *Engine) ReadThere(ctx context.Context, v *Viewer, id int64, address string, part int) (*There, error) {
-	if err := admin(v); err != nil {
+	if err := OnlyAdmin(v); err != nil {
 		return nil, err
 	}
-	r, err := e.run(ctx, id)
+	r, err := e.RunOf(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	if r.conn == 0 {
-		return nil, refusing(400, i18n.T("rebuild.read_pull", "Only a move pulled from Salesforce, HubSpot or Zendesk can be read there: this one came from a file."))
+	if r.Conn == 0 {
+		return nil, Refusing(400, i18n.T("rebuild.read_pull", "Only a move pulled from Salesforce, HubSpot or Zendesk can be read there: this one came from a file."))
 	}
 	u, err := url.Parse(address)
 	if err != nil || u.Scheme != "" || u.Host != "" || u.RawPath != "" || u.Fragment != "" || path.Clean(u.Path) != u.Path ||
 		!slices.ContainsFunc(rebuildReads[r.Kind], func(p string) bool { return strings.HasPrefix(u.Path, p) }) {
-		return nil, refusing(400, i18n.T("rebuild.read_where", "{system} is read here only where its automations, templates, forms and reports are: {where}.",
+		return nil, Refusing(400, i18n.T("rebuild.read_where", "{system} is read here only where its automations, templates, forms and reports are: {where}.",
 			"system", e.VendorName(r.Kind), "where", strings.Join(rebuildReads[r.Kind], ", ")))
 	}
-	p, err := e.puller(ctx, r)
+	p, err := e.Puller(ctx, r)
 	if err != nil {
 		return nil, err
 	}
-	_, body, err := p.call(ctx, http.MethodGet, u.RequestURI(), nil, "", 8<<20)
-	var wait *waiting
-	var st *status
+	_, body, err := p.Call(ctx, http.MethodGet, u.RequestURI(), nil, "", 8<<20)
+	var wait *Wait
+	var st *Answered
 	switch {
 	case errors.As(err, &wait):
-		return nil, refusing(http.StatusTooManyRequests, i18n.T("rebuild.read_wait", "{system} asked to slow down: ask again in {seconds} seconds.", "system", p.label, "seconds", int(wait.d.Seconds())))
+		return nil, Refusing(http.StatusTooManyRequests, i18n.T("rebuild.read_wait", "{system} asked to slow down: ask again in {seconds} seconds.", "system", p.Label, "seconds", int(wait.For.Seconds())))
 	case errors.As(err, &st):
-		return nil, refusing(400, i18n.T("rebuild.read_refused", "{system} answered {code} at {path}: its plan may not have it, or the key lacks the scope it needs.",
-			"system", p.label, "code", st.code, "path", u.Path))
+		return nil, Refusing(400, i18n.T("rebuild.read_refused", "{system} answered {code} at {path}: its plan may not have it, or the key lacks the scope it needs.",
+			"system", p.Label, "code", st.Code, "path", u.Path))
 	case err != nil:
 		return nil, err
 	}
-	out := &There{System: p.label, Path: u.RequestURI()}
+	out := &There{System: p.Label, Path: u.RequestURI()}
 	if len(body) <= therePart && json.Valid(body) {
 		out.Answer = body
 		return out, nil
@@ -111,18 +111,18 @@ var rebuildable = map[string]string{"flow": "flow", "sequence": "sequence", "tem
 // by hand, its note saying why. Noted again, it takes the new; a rebuild done again finds what it
 // made, and Undo removes it. It answers the thing's place among them. For an Admin.
 func (e *Engine) KeepRebuilt(ctx context.Context, v *Viewer, id int64, a bundle.Automation, made string) (int, error) {
-	if err := admin(v); err != nil {
+	if err := OnlyAdmin(v); err != nil {
 		return 0, err
 	}
-	r, err := e.run(ctx, id)
+	r, err := e.RunOf(ctx, id)
 	if err != nil {
 		return 0, err
 	}
 	if r.State == "receiving" {
-		return 0, refusing(409, i18n.T("rebuild.not_yet", "This move is still being read: rebuild once it is."))
+		return 0, Refusing(409, i18n.T("rebuild.not_yet", "This move is still being read: rebuild once it is."))
 	}
 	if a.Name, a.Kind = strings.TrimSpace(a.Name), strings.TrimSpace(a.Kind); a.Name == "" || a.Kind == "" {
-		return 0, refusing(400, i18n.T("rebuild.name_kind", "Say what it was there: its name and its kind."))
+		return 0, Refusing(400, i18n.T("rebuild.name_kind", "Say what it was there: its name and its kind."))
 	}
 	kind, n, _ := strings.Cut(made, ":")
 	if made == "none" {
@@ -133,35 +133,35 @@ func (e *Engine) KeepRebuilt(ctx context.Context, v *Viewer, id int64, a bundle.
 			since = `?1 IS NOT NULL`
 		}
 		var ok bool
-		err := e.db.QueryRowContext(ctx, `SELECT `+since+` FROM `+table+` WHERE id = ?2`, r.StartedAt, n).Scan(&ok)
+		err := e.DB().QueryRowContext(ctx, `SELECT `+since+` FROM `+table+` WHERE id = ?2`, r.StartedAt, n).Scan(&ok)
 		if err != nil && err != sql.ErrNoRows {
 			return 0, err
 		}
 		if !ok {
-			return 0, refusing(400, i18n.T("rebuild.not_made", "There’s no {made} made here since the move began: note only what the rebuild made.", "made", made))
+			return 0, Refusing(400, i18n.T("rebuild.not_made", "There’s no {made} made here since the move began: note only what the rebuild made.", "made", made))
 		}
 	} else {
-		return 0, refusing(400, i18n.T("rebuild.made_what", "Say what was made as its kind and id, like flow:12, or none for one to make by hand."))
+		return 0, Refusing(400, i18n.T("rebuild.made_what", "Say what was made as its kind and id, like flow:12, or none for one to make by hand."))
 	}
-	i := slices.IndexFunc(r.manifest.Automations, func(x bundle.Automation) bool {
+	i := slices.IndexFunc(r.Manifest.Automations, func(x bundle.Automation) bool {
 		if x.ID != "" && a.ID != "" {
 			return x.Kind == a.Kind && x.ID == a.ID
 		}
 		return x.Kind == a.Kind && x.Name == a.Name
 	})
 	if i < 0 {
-		r.manifest.Automations, i = append(r.manifest.Automations, a), len(r.manifest.Automations)
+		r.Manifest.Automations, i = append(r.Manifest.Automations, a), len(r.Manifest.Automations)
 	} else {
-		x := &r.manifest.Automations[i]
+		x := &r.Manifest.Automations[i]
 		x.ID, x.Does, x.Note = cmp.Or(x.ID, a.ID), cmp.Or(x.Does, a.Does), a.Note
 	}
-	if r.summary.Drafted == nil {
-		r.summary.Drafted = map[int]string{}
+	if r.Summary.Drafted == nil {
+		r.Summary.Drafted = map[int]string{}
 	}
-	r.summary.Drafted[i] = made
-	manifest, _ := json.Marshal(r.manifest)
-	summary, _ := json.Marshal(r.summary)
-	_, err = e.db.ExecContext(ctx, `UPDATE import_run SET manifest = ?, summary = ? WHERE id = ?`, string(manifest), string(summary), id)
+	r.Summary.Drafted[i] = made
+	manifest, _ := json.Marshal(r.Manifest)
+	summary, _ := json.Marshal(r.Summary)
+	_, err = e.DB().ExecContext(ctx, `UPDATE import_run SET manifest = ?, summary = ? WHERE id = ?`, string(manifest), string(summary), id)
 	return i, err
 }
 
@@ -186,20 +186,20 @@ var unbuildOrder = []string{"flow", "sequence", "form", "rule", "sla", "macro", 
 // drafts, and forgets what it removed: what was switched on or used since stays, with why. A
 // saved reply is switched off, as removing one does. For an Admin.
 func (e *Engine) UndoRebuild(ctx context.Context, v *Viewer, id int64) (*Unbuilt, error) {
-	if err := admin(v); err != nil {
+	if err := OnlyAdmin(v); err != nil {
 		return nil, err
 	}
-	r, err := e.run(ctx, id)
+	r, err := e.RunOf(ctx, id)
 	if err != nil {
 		return nil, err
 	}
 	rank := func(i int) int {
-		kind, _, _ := strings.Cut(r.summary.Drafted[i], ":")
+		kind, _, _ := strings.Cut(r.Summary.Drafted[i], ":")
 		return slices.Index(unbuildOrder, kind)
 	}
 	out := &Unbuilt{Kept: []KeptBuilt{}}
-	for _, i := range slices.SortedFunc(maps.Keys(r.summary.Drafted), func(a, b int) int { return cmp.Or(cmp.Compare(rank(a), rank(b)), cmp.Compare(a, b)) }) {
-		made := r.summary.Drafted[i]
+	for _, i := range slices.SortedFunc(maps.Keys(r.Summary.Drafted), func(a, b int) int { return cmp.Or(cmp.Compare(rank(a), rank(b)), cmp.Compare(a, b)) }) {
+		made := r.Summary.Drafted[i]
 		kind, n, _ := strings.Cut(made, ":")
 		thing, _ := strconv.ParseInt(n, 10, 64)
 		why := ""
@@ -209,16 +209,16 @@ func (e *Engine) UndoRebuild(ctx context.Context, v *Viewer, id int64) (*Unbuilt
 			}
 		}
 		if why != "" {
-			out.Kept = append(out.Kept, KeptBuilt{Name: r.manifest.Automations[i].Name, Made: made, Why: why})
+			out.Kept = append(out.Kept, KeptBuilt{Name: r.Manifest.Automations[i].Name, Made: made, Why: why})
 			continue
 		}
 		if kind != "none" {
 			out.Removed++
 		}
-		delete(r.summary.Drafted, i)
+		delete(r.Summary.Drafted, i)
 	}
-	summary, _ := json.Marshal(r.summary)
-	_, err = e.db.ExecContext(ctx, `UPDATE import_run SET summary = ? WHERE id = ?`, string(summary), id)
+	summary, _ := json.Marshal(r.Summary)
+	_, err = e.DB().ExecContext(ctx, `UPDATE import_run SET summary = ? WHERE id = ?`, string(summary), id)
 	return out, err
 }
 
@@ -233,7 +233,7 @@ func (e *Engine) unbuild(ctx context.Context, v *Viewer, kind string, id int64) 
 		"sla":      `SELECT CASE WHEN is_active THEN 'on' END FROM sla_policy WHERE id = ?`,
 	}[kind]; ok {
 		var why sql.NullString
-		if err := e.db.QueryRowContext(ctx, still, id).Scan(&why); err == sql.ErrNoRows || why.Valid {
+		if err := e.DB().QueryRowContext(ctx, still, id).Scan(&why); err == sql.ErrNoRows || why.Valid {
 			return why.String, nil
 		} else if err != nil {
 			return "", err
@@ -256,11 +256,11 @@ func (e *Engine) unbuild(ctx context.Context, v *Viewer, kind string, id int64) 
 	default:
 		err = e.write(ctx, v, func(w *work) error {
 			if kind == "report" {
-				if err := w.exec(`DELETE FROM job WHERE kind = 'report_send' AND about IN (SELECT CAST(id AS TEXT) FROM report_schedule WHERE report_id = ?)`, id); err != nil {
+				if err := w.Exec(`DELETE FROM job WHERE kind = 'report_send' AND about IN (SELECT CAST(id AS TEXT) FROM report_schedule WHERE report_id = ?)`, id); err != nil {
 					return err
 				}
 			}
-			return w.exec(`DELETE FROM `+rebuildable[kind]+` WHERE id = ?`, id)
+			return w.Exec(`DELETE FROM `+rebuildable[kind]+` WHERE id = ?`, id)
 		})
 	}
 	var said *Error

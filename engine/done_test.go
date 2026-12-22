@@ -56,9 +56,9 @@ func TestACustomFieldIsAddedRenamedAndRemoved(t *testing.T) {
 
 	// Renamed: the column keeps its name, and the formula that named the field follows.
 	ok(t, e.ChangeField(ctx, ana, "account", "seats__c", map[string]any{"name": "Licences", "label": "Licences"}))
-	account := e.Catalog().objects["account"]
-	if f := account.byName["licences__c"]; f == nil || f.Column != "seats__c" || account.byName["seats__c"] != nil || account.byName["double__c"].Formula != "licences__c * 2" {
-		t.Fatalf("renamed: %+v, and the formula is %q", f, account.byName["double__c"].Formula)
+	account := e.Catalog().ByName["account"]
+	if f := account.Field("licences__c"); f == nil || f.Column != "seats__c" || account.Field("seats__c") != nil || account.Field("double__c").Formula != "licences__c * 2" {
+		t.Fatalf("renamed: %+v, and the formula is %q", f, account.Field("double__c").Formula)
 	}
 	if got := must(e.Get(ctx, ben, "account", acme, []string{"licences__c", "double__c"}))(t); got["licences__c"] != float64(21) || got["double__c"] != float64(42) {
 		t.Errorf("after the rename: %v", got)
@@ -88,7 +88,7 @@ func TestACustomFieldIsAddedRenamedAndRemoved(t *testing.T) {
 	}
 	e.later(t, 2)
 	if e.has(t, "account.seats__c") || e.has(t, "account__seats__c") || e.count(t, `SELECT count(*) FROM _field WHERE id = ?`, seats.ID) != 0 ||
-		e.count(t, `SELECT count(*) FROM field_history WHERE field_id = ?`, seats.ID) != 0 || e.Catalog().fields[seats.ID] != nil {
+		e.count(t, `SELECT count(*) FROM field_history WHERE field_id = ?`, seats.ID) != 0 || e.Catalog().FieldByID[seats.ID] != nil {
 		t.Error("30 days on, the field's column, index, history or row is still there")
 	}
 	if got := must(e.Get(ctx, ben, "account", acme, nil))(t); got["name"] != "Acme" {
@@ -245,7 +245,7 @@ func TestTheBinRestoreAndPurge(t *testing.T) {
 	}
 
 	// The key that says restrict: an account with cases stays.
-	if _, err := e.db.Exec(fmt.Sprintf(`INSERT INTO conversation (id, kind) VALUES (1, 'case'); INSERT INTO record (id, object_id, name) VALUES (900, 17, '00000001');
+	if _, err := e.DB().Exec(fmt.Sprintf(`INSERT INTO conversation (id, kind) VALUES (1, 'case'); INSERT INTO record (id, object_id, name) VALUES (900, 17, '00000001');
 		INSERT INTO support_case (id, number, stage_id, account_id, conversation_id) VALUES (900, '00000001', 8, %d, 1)`, globex)); err != nil {
 		t.Fatal(err)
 	}
@@ -364,7 +364,7 @@ func TestMerge(t *testing.T) {
 	dana := must(e.Create(ctx, ben, "contact", map[string]any{"last_name": "Reyes", "account_id": lose}))(t)
 	project := must(e.Create(ctx, ben, "project__c", map[string]any{"name": "Rollout", "account__c": lose}))(t)
 	task := must(e.Create(ctx, ben, "task", map[string]any{"subject": "Call", "what_id": lose}))(t)
-	if _, err := e.db.Exec(fmt.Sprintf(`INSERT INTO tag (id, name) VALUES (1, 'vip'); INSERT INTO record_tag (record_id, tag_id) VALUES (%[1]d, 1), (%[2]d, 1);
+	if _, err := e.DB().Exec(fmt.Sprintf(`INSERT INTO tag (id, name) VALUES (1, 'vip'); INSERT INTO record_tag (record_id, tag_id) VALUES (%[1]d, 1), (%[2]d, 1);
 		INSERT INTO external_ref (ref, record_id) VALUES ('salesforce:00D:Account:001', %[2]d); INSERT INTO account_domain (domain, account_id) VALUES ('acme.example', %[2]d);
 		INSERT INTO follower (record_id, user_id) VALUES (%[2]d, 3)`, keep, lose)); err != nil {
 		t.Fatal(err)
@@ -464,12 +464,12 @@ func TestReconcileRunsTwice(t *testing.T) {
 	}
 	// Tables, columns, indexes and a trigger go missing behind the catalog's back, as when
 	// only the rows of one install are copied into another.
-	if _, err := e.db.Exec(`DROP TABLE project__c; DROP INDEX person__region__c; DROP INDEX person__region_2__c__u; ALTER TABLE person DROP COLUMN region__c;
+	if _, err := e.DB().Exec(`DROP TABLE project__c; DROP INDEX person__region__c; DROP INDEX person__region_2__c__u; ALTER TABLE person DROP COLUMN region__c;
 		DROP TRIGGER account_gone; ALTER TABLE account DROP COLUMN gone__c`); err != nil {
 		t.Fatal(err)
 	}
 	var path string
-	e.db.QueryRow(`SELECT file FROM pragma_database_list WHERE name = 'main'`).Scan(&path)
+	e.DB().QueryRow(`SELECT file FROM pragma_database_list WHERE name = 'main'`).Scan(&path)
 	e = reopen(t, path)
 	for _, made := range []string{"project__c", "project__c.name", "project__c.account__c", "project__c.done__c", "project__c_gone", "person.region__c", "account_gone"} {
 		if !e.has(t, made) {
@@ -603,12 +603,12 @@ func TestRulesAndDefaults(t *testing.T) {
 	e := start(t)
 	must(e.MakeField(ctx, ana, FieldSpec{Object: "opportunity", Label: "Terms", Type: "text", Default: "Net 30"}))(t)
 	must(e.MakeField(ctx, ana, FieldSpec{Object: "opportunity", Label: "Review On", Type: "date", Default: "=TODAY() + 30"}))(t)
-	if _, err := e.db.Exec(`INSERT INTO _validation_rule (object_id, name, criteria, message, field_id) SELECT o.id, 'Up only',
+	if _, err := e.DB().Exec(`INSERT INTO _validation_rule (object_id, name, criteria, message, field_id) SELECT o.id, 'Up only',
 		'AND(NOT(ISNEW()), ISCHANGED(Amount), Amount < PRIORVALUE(Amount))', 'An amount only goes up.', f.id
 		FROM _object o JOIN _field f ON f.object_id = o.id AND f.name = 'amount' WHERE o.name = 'opportunity'`); err != nil {
 		t.Fatal(err)
 	}
-	ok(t, e.load(ctx))
+	ok(t, e.Load(ctx))
 	// A default is read when it is saved, as a new record will read it.
 	refused(t, second(e.MakeField(ctx, ana, FieldSpec{Object: "opportunity", Label: "Seats", Type: "number", Default: "lots"})), 400, "Seats must be a number.")
 	refused(t, second(e.MakeField(ctx, ana, FieldSpec{Object: "opportunity", Label: "Due", Type: "date", Default: "=Nope__c + 1"})), 400, "The default of Due")
@@ -652,7 +652,7 @@ func TestRulesAndDefaults(t *testing.T) {
 	}
 	rule.ID, rule.Active = id, false
 	must(e.SaveRule(ctx, ana, "opportunity", rule))(t)
-	if rules := e.Catalog().objects["opportunity"].Rules; len(rules) != 2 || rules[1].Active {
+	if rules := e.Catalog().ByName["opportunity"].Rules; len(rules) != 2 || rules[1].Active {
 		t.Errorf("the rules after one is turned off: %+v", rules[1])
 	}
 	ok(t, e.Update(ctx, ben, "opportunity", opp, map[string]any{"stage_id": "Closed Lost"}, nil))
@@ -669,8 +669,8 @@ func TestRulesAndDefaults(t *testing.T) {
 func TestOnALargeTable(t *testing.T) {
 	e := start(t)
 	e.Now = func() time.Time { return time.Date(2026, 12, 5, 15, 0, 0, 0, time.UTC) }
-	indexRows, dropRows = 3, 3
-	t.Cleanup(func() { indexRows, dropRows = 200000, 50000 })
+	IndexRows, DropRows = 3, 3
+	t.Cleanup(func() { IndexRows, DropRows = 200000, 50000 })
 	for i := range 5 {
 		must(e.Create(ctx, ben, "account", map[string]any{"name": fmt.Sprint("Account ", i)}))(t)
 	}
@@ -685,7 +685,7 @@ func TestOnALargeTable(t *testing.T) {
 	_, err := e.Create(ctx, ben, "account", map[string]any{"name": "Second", "code__c": "A1"})
 	refused(t, err, 400, "Another account already has this Code.")
 	// A value repeated behind the engine's back, as an old copy of the file may have.
-	if _, err := e.db.Exec(`UPDATE account SET code__c = 'A1' WHERE id = (SELECT max(id) FROM account WHERE id <> ?)`, first); err != nil {
+	if _, err := e.DB().Exec(`UPDATE account SET code__c = 'A1' WHERE id = (SELECT max(id) FROM account WHERE id <> ?)`, first); err != nil {
 		t.Fatal(err)
 	}
 
@@ -706,7 +706,7 @@ func TestOnALargeTable(t *testing.T) {
 	if !e.has(t, "account__region__c") || e.has(t, "account__code__c__u") {
 		t.Fatal("at the quiet hour the plain index is made and the unique one is not")
 	}
-	if got := e.Catalog().fields[code.ID].Problem; !strings.Contains(got, "Two accounts have the same Code") {
+	if got := e.Catalog().FieldByID[code.ID].Problem; !strings.Contains(got, "Two accounts have the same Code") {
 		t.Fatalf("the field does not say why it is not unique: %q", got)
 	}
 	// Setup's Work names the value and the records that share it.
@@ -714,16 +714,16 @@ func TestOnALargeTable(t *testing.T) {
 	if len(stuck) != 1 || stuck[0].Clash == nil || stuck[0].Clash.Value != "A1" || stuck[0].Clash.Field != "Code" || len(stuck[0].Clash.Records) != 2 || stuck[0].Clash.Records[1].ID != first {
 		t.Fatalf("the clash is not named: %+v", stuck[0].Clash)
 	}
-	if !e.Catalog().ordered["account.region__c"] {
+	if !e.Catalog().Ordered["account.region__c"] {
 		t.Error("the catalog does not know of the index the job made")
 	}
 	// Mended, and asked again (a start asks), it is made.
-	if _, err := e.db.Exec(`UPDATE account SET code__c = NULL WHERE code__c = 'A1' AND id <> ?`, first); err != nil {
+	if _, err := e.DB().Exec(`UPDATE account SET code__c = NULL WHERE code__c = 'A1' AND id <> ?`, first); err != nil {
 		t.Fatal(err)
 	}
 	must(e.Reconcile(ctx))(t)
 	e.later(t, 0)
-	if !e.has(t, "account__code__c__u") || e.Catalog().fields[code.ID].Problem != "" {
+	if !e.has(t, "account__code__c__u") || e.Catalog().FieldByID[code.ID].Problem != "" {
 		t.Fatal("asked again, the unique index was not made")
 	}
 
@@ -758,7 +758,7 @@ func TestDependentPicklists(t *testing.T) {
 	refused(t, second(e.MakeField(ctx, ana, FieldSpec{Object: "account", Label: "Niche", Type: "picklist", Controlling: "name"})), 400, "depend on another picklist")
 	must(e.MakeField(ctx, ana, FieldSpec{Object: "account", Label: "Niche", Type: "multi_picklist", Controlling: "sector__c",
 		Values: []Value{{Value: "Bakery", Active: true, When: []string{"Food"}}, {Value: "Forge", Active: true, When: []string{"Metal"}}, {Value: "Other", Active: true}}}))(t)
-	niche := e.Catalog().objects["account"].byName["niche__c"]
+	niche := e.Catalog().ByName["account"].Field("niche__c")
 	if niche.Controlling != "sector__c" || fmt.Sprint(niche.Values[0].When) != "[Food]" || niche.Values[2].When != nil {
 		t.Fatalf("the catalog's dependent picklist: %s %+v", niche.Controlling, niche.Values)
 	}
@@ -780,7 +780,7 @@ func TestDependentPicklists(t *testing.T) {
 	ok(t, e.Update(ctx, ben, "account", acme, map[string]any{"sector__c": "Food"}, nil))
 	refused(t, e.RemoveField(ctx, ana, "account", "sector__c"), 400, "Niche uses Sector")
 	ok(t, e.ChangeField(ctx, ana, "account", "niche__c", map[string]any{"controlling_field": ""}))
-	if f := e.Catalog().objects["account"].byName["niche__c"]; f.Controlling != "" || f.Values[0].When != nil {
+	if f := e.Catalog().ByName["account"].Field("niche__c"); f.Controlling != "" || f.Values[0].When != nil {
 		t.Errorf("a picklist that depends on nothing: %s %+v", f.Controlling, f.Values)
 	}
 	ok(t, e.RemoveField(ctx, ana, "account", "sector__c"))
@@ -840,7 +840,7 @@ func TestAFormulaNamesAFieldByItsLabel(t *testing.T) {
 	refused(t, err, 400, "Nothing follows +: put a value or a field after it, or take it away.")
 	acme := must(e.Create(ctx, ben, "account", map[string]any{"name": "Acme", "head_count__c": 20}))(t)
 	ok(t, e.ChangeField(ctx, ana, "account", "head_count__c", map[string]any{"label": "Staff"}))
-	if f := e.Catalog().objects["account"].byName["desks__c"]; f.Formula != "Staff * 2" {
+	if f := e.Catalog().ByName["account"].Field("desks__c"); f.Formula != "Staff * 2" {
 		t.Fatalf("relabelled, the formula is %q", f.Formula)
 	}
 	if got := must(e.Get(ctx, ben, "account", acme, []string{"desks__c"}))(t); got["desks__c"] != float64(40) {

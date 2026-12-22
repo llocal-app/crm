@@ -56,8 +56,8 @@ type Playbooks struct {
 // mayProspect says the viewer works leads or contacts: whoever makes them.
 func (e *Engine) mayProspect(v *Viewer) error {
 	c := e.Catalog()
-	if v == nil || v.ID == 0 || !e.Access.May(v, c.objects["lead"], "create") && !e.Access.May(v, c.objects["contact"], "create") {
-		return refusing(403, i18n.T("prospect.who", "Prospecting is for whoever makes leads or contacts."))
+	if v == nil || v.ID == 0 || !e.Access.May(v, c.ByName["lead"], "create") && !e.Access.May(v, c.ByName["contact"], "create") {
+		return Refusing(403, i18n.T("prospect.who", "Prospecting is for whoever makes leads or contacts."))
 	}
 	return nil
 }
@@ -74,7 +74,7 @@ func (e *Engine) Playbook(ctx context.Context, v *Viewer) (*Playbooks, error) {
 
 func (e *Engine) playbooks(ctx context.Context) (*Playbooks, error) {
 	out := &Playbooks{}
-	err := each(ctx, e.db, `SELECT id, sells, buyers, problems, proof, tone, never, sources, written_by, written_through, written_at, approved_by, approved_at FROM playbook
+	err := Each(ctx, e.DB(), `SELECT id, sells, buyers, problems, proof, tone, never, sources, written_by, written_through, written_at, approved_by, approved_at FROM playbook
 		WHERE approved_at IS NULL OR id = (SELECT id FROM playbook WHERE approved_at IS NOT NULL ORDER BY approved_at DESC, id DESC LIMIT 1)`, nil, func(rows *sql.Rows) error {
 		var p Playbook
 		var sources string
@@ -101,7 +101,7 @@ func (e *Engine) SavePlaybook(ctx context.Context, v *Viewer, p Playbook) (*Play
 			return nil, err
 		}
 	case v == nil || !v.Admin:
-		return nil, refusing(403, i18n.T("prospect.playbook_admin", "An Admin writes the playbook; your agent can draft one for them."))
+		return nil, Refusing(403, i18n.T("prospect.playbook_admin", "An Admin writes the playbook; your agent can draft one for them."))
 	}
 	var bad []FieldError
 	for _, f := range []struct {
@@ -129,12 +129,12 @@ func (e *Engine) SavePlaybook(ctx context.Context, v *Viewer, p Playbook) (*Play
 	err := e.write(ctx, v, func(w *work) error {
 		var by, at any
 		if v.Through == "" {
-			by, at = v.ID, w.now
+			by, at = v.ID, w.Now
 		}
-		w.events = append(w.events, Event{"playbook", 0})
-		return w.exec(`DELETE FROM playbook WHERE approved_at IS NULL;
+		w.Events = append(w.Events, Event{"playbook", 0})
+		return w.Exec(`DELETE FROM playbook WHERE approved_at IS NULL;
 			INSERT INTO playbook (sells, buyers, problems, proof, tone, never, sources, written_by, written_through, written_at, approved_by, approved_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, nullif(?, ''), ?, ?, ?)`,
-			p.Sells, p.Buyers, p.Problems, p.Proof, p.Tone, p.Never, string(sources), v.ID, v.Through, w.now, by, at)
+			p.Sells, p.Buyers, p.Problems, p.Proof, p.Tone, p.Never, string(sources), v.ID, v.Through, w.Now, by, at)
 	})
 	if err != nil {
 		return nil, err
@@ -144,7 +144,7 @@ func (e *Engine) SavePlaybook(ctx context.Context, v *Viewer, p Playbook) (*Play
 
 // DecidePlaybook is an Admin's answer to the draft that waits: in use, or gone.
 func (e *Engine) DecidePlaybook(ctx context.Context, v *Viewer, approve bool) (*Playbooks, error) {
-	if err := admin(v); err != nil {
+	if err := OnlyAdmin(v); err != nil {
 		return nil, err
 	}
 	err := e.write(ctx, v, func(w *work) error {
@@ -152,14 +152,14 @@ func (e *Engine) DecidePlaybook(ctx context.Context, v *Viewer, approve bool) (*
 		if approve {
 			query = `UPDATE playbook SET approved_by = ?, approved_at = ? WHERE approved_at IS NULL`
 		}
-		res, err := w.tx.ExecContext(w.ctx, query, v.ID, w.now)
+		res, err := w.Tx.ExecContext(w.Ctx, query, v.ID, w.Now)
 		if err != nil {
 			return err
 		}
 		if n, _ := res.RowsAffected(); n == 0 {
-			return refusing(404, i18n.T("prospect.no_draft_playbook", "No draft of the playbook waits."))
+			return Refusing(404, i18n.T("prospect.no_draft_playbook", "No draft of the playbook waits."))
 		}
-		w.events = append(w.events, Event{"playbook", 0})
+		w.Events = append(w.Events, Event{"playbook", 0})
 		return nil
 	})
 	if err != nil {
@@ -176,11 +176,11 @@ func (e *Engine) readsWhose(v *Viewer, owner int64) error {
 	}
 	c := e.Catalog()
 	for _, name := range []string{"lead", "contact"} {
-		if r := e.Access.Reach(v, c.objects[name], false); r.All || slices.Contains(r.Users, owner) {
+		if r := e.Access.Reach(v, c.ByName[name], false); r.All || slices.Contains(r.Users, owner) {
 			return nil
 		}
 	}
-	return refusing(403, i18n.T("prospect.not_yours", "Another person’s prospecting is theirs, unless your role reads their leads and contacts."))
+	return Refusing(403, i18n.T("prospect.not_yours", "Another person’s prospecting is theirs, unless your role reads their leads and contacts."))
 }
 
 // Cue is one reason to write now: what, when, and the record it was about (a quote, a deal);
@@ -237,20 +237,20 @@ func (e *Engine) WorkQueue(ctx context.Context, v *Viewer, owner int64, limit in
 		return nil, err
 	}
 	out.Playbook = books.InUse != nil
-	ctx, done := bounded(ctx, &err)
+	ctx, done := Bounded(ctx, &err)
 	defer done()
 	var all []queued
 	for _, object := range []string{"lead", "contact"} {
-		page, count, args, err := e.queueSQL(c, v, c.objects[object], owner, limit)
+		page, count, args, err := e.queueSQL(c, v, c.ByName[object], owner, limit)
 		if err != nil {
 			return nil, err
 		}
 		var n int64
-		if err := e.db.QueryRowContext(ctx, count, args...).Scan(&n); err != nil {
+		if err := e.DB().QueryRowContext(ctx, count, args...).Scan(&n); err != nil {
 			return nil, err
 		}
 		out.Count += n
-		if err := each(ctx, e.db, page, args, func(rows *sql.Rows) error {
+		if err := Each(ctx, e.DB(), page, args, func(rows *sql.Rows) error {
 			q := queued{object: object}
 			err := rows.Scan(&q.id, &q.waiting, &q.form, &q.booked, &q.quote, &q.replied, &q.stalled, &q.joined, &q.at, &q.score, &q.made, &q.rank)
 			all = append(all, q)
@@ -269,7 +269,7 @@ func (e *Engine) WorkQueue(ctx context.Context, v *Viewer, owner int64, limit in
 	}
 	people := map[int64]map[string]any{}
 	for object, ids := range byObject {
-		o := c.objects[object]
+		o := c.ByName[object]
 		asked := []string{"name", "first_name", "title", "email", "score"}
 		if object == "lead" {
 			asked = append(asked, "company", "website", "industry")
@@ -280,13 +280,13 @@ func (e *Engine) WorkQueue(ctx context.Context, v *Viewer, owner int64, limit in
 		for _, name := range asked {
 			f, last := o, name
 			if head, tail, ok := strings.Cut(name, "."); ok {
-				f, last = o.byName[head].lookup, tail
+				f, last = o.Field(head).Target, tail
 			}
-			if g := f.byName[last]; g != nil && e.Access.Field(v, g) != "hidden" || last == "name" {
+			if g := f.Field(last); g != nil && e.Access.Field(v, g) != "hidden" || last == "name" {
 				shown = append(shown, name)
 			}
 		}
-		page, err := e.list(ctx, e.db, c, v, Query{Object: object, Fields: shown, Filters: []Filter{{"id", "in", ids}}, Limit: 50})
+		page, err := e.ListIn(ctx, e.DB(), c, v, Query{Object: object, Fields: shown, Filters: []Filter{{"id", "in", ids}}, Limit: 50})
 		if err != nil {
 			return nil, err
 		}
@@ -302,7 +302,7 @@ func (e *Engine) WorkQueue(ctx context.Context, v *Viewer, owner int64, limit in
 		}
 		if address, ok := r["email"].(string); ok {
 			// Where they work, from their address: the address itself is theirs, and the draft goes to it.
-			if _, d, _ := strings.Cut(address, "@"); !slices.Contains(freeMail, d) {
+			if _, d, _ := strings.Cut(address, "@"); !slices.Contains(FreeMailDomains, d) {
 				r["email_domain"] = d
 			}
 		}
@@ -323,20 +323,20 @@ func (e *Engine) WorkQueue(ctx context.Context, v *Viewer, owner int64, limit in
 // queueSQL is the statements for one object of a queue: its page, ranked, and how many.
 func (e *Engine) queueSQL(c *Catalog, v *Viewer, o *Object, owner int64, limit int) (page, count string, args []any, err error) {
 	q := Query{Object: o.Name}
-	s, err := e.prepare(c, v, &q)
+	s, err := e.Prepare(c, v, &q)
 	if err != nil {
 		return "", "", nil, err
 	}
-	col := func(name string) string { return s.column(s.root, o.byName[name]) }
-	may := func(object, rec string) string { return cmp.Or(s.test(c.objects[object], rec, false), "1") }
+	col := s.Col
+	may := func(object, rec string) string { return cmp.Or(s.Test(c.ByName[object], rec, false), "1") }
 	now := e.Now()
-	month, fortnight, at := s.arg(now.Add(-quietAfter).UTC().Format(stamp)), s.arg(now.AddDate(0, 0, -14).UTC().Format(stamp)), s.arg(now.UTC().Format(stamp))
-	s.where = append(s.where, fmt.Sprintf("r.owner_id = %d", owner), col("email")+" IS NOT NULL", col("has_opted_out_of_email")+" = 0", col("is_do_not_call")+" = 0",
+	month, fortnight, at := s.Arg(now.Add(-quietAfter).UTC().Format(Stamp)), s.Arg(now.AddDate(0, 0, -14).UTC().Format(Stamp)), s.Arg(now.UTC().Format(Stamp))
+	s.Where = append(s.Where, fmt.Sprintf("r.owner_id = %d", owner), col("email")+" IS NOT NULL", col("has_opted_out_of_email")+" = 0", col("is_do_not_call")+" = 0",
 		col("email_bounced_at")+" IS NULL", "NOT EXISTS (SELECT 1 FROM enrolment n WHERE n.person_id = r.id AND n.state = 'active')",
 		"NOT EXISTS (SELECT 1 FROM prospect x WHERE x.person_id = r.id AND (x.state IN ('researching', 'waiting') OR x.created_at >= "+month+"))")
 	stalled, joined := "NULL", "NULL"
 	if o.Name == "lead" {
-		s.where = append(s.where, col("converted_at")+" IS NULL", col("status")+" IS NOT 'Unqualified'")
+		s.Where = append(s.Where, col("converted_at")+" IS NULL", col("status")+" IS NOT 'Unqualified'")
 	} else {
 		deals := `FROM opportunity o JOIN record orr ON orr.id = o.id AND orr.deleted_at IS NULL JOIN stage st ON st.id = o.stage_id AND st.category = 'open' WHERE ` + may("opportunity", "orr")
 		stalled = `(SELECT o.id ` + deals + ` AND (o.account_id = ` + col("account_id") + ` OR o.id IN (SELECT ocr.opportunity_id FROM opportunity_contact_role ocr WHERE ocr.contact_id = r.id))
@@ -344,8 +344,8 @@ func (e *Engine) queueSQL(c *Catalog, v *Viewer, o *Object, owner int64, limit i
 		joined = `CASE WHEN r.created_at >= ` + month + ` THEN (SELECT o.id ` + deals + ` AND o.account_id = ` + col("account_id") + ` ORDER BY o.id LIMIT 1) END`
 	}
 	said := fmt.Sprintf(`FROM conversation_link l JOIN conversation c ON c.id = l.conversation_id AND (c.private_user_id IS NULL OR c.private_user_id = %d)
-		JOIN item i ON i.conversation_id = c.id WHERE l.record_id = r.id`, v.self())
-	inner, args := s.sql("r.id AS id, "+strings.Join([]string{
+		JOIN item i ON i.conversation_id = c.id WHERE l.record_id = r.id`, v.Self())
+	inner, args := s.SQL("r.id AS id, "+strings.Join([]string{
 		// Their message last in a mail thread of the last 14 days, which waits on an answer.
 		`(SELECT i.id ` + said + ` AND c.kind = 'email' AND c.last_item_at >= ` + fortnight + ` AND i.direction = 'in'
 			AND i.id = (SELECT x.id FROM item x WHERE x.conversation_id = c.id ORDER BY x.occurred_at DESC, x.id DESC LIMIT 1) ORDER BY i.occurred_at DESC LIMIT 1) AS waiting`,
@@ -371,7 +371,7 @@ func (e *Engine) cues(ctx context.Context, v *Viewer, q queued) ([]Cue, error) {
 	out := []Cue{}
 	if q.waiting.Valid {
 		var at string
-		if err := e.db.QueryRowContext(ctx, `SELECT occurred_at FROM item WHERE id = ?`, q.waiting.Int64).Scan(&at); err != nil {
+		if err := e.DB().QueryRowContext(ctx, `SELECT occurred_at FROM item WHERE id = ?`, q.waiting.Int64).Scan(&at); err != nil {
 			return nil, err
 		}
 		out = append(out, Cue{Kind: "waiting", At: at})
@@ -379,15 +379,15 @@ func (e *Engine) cues(ctx context.Context, v *Viewer, q queued) ([]Cue, error) {
 	if q.form.Valid {
 		cue := Cue{Kind: "form", At: q.form.String}
 		var answers string
-		if err := e.db.QueryRowContext(ctx, `SELECT f.name, fs.answers FROM form_submission fs JOIN form f ON f.id = fs.form_id WHERE fs.record_id = ? ORDER BY fs.submitted_at DESC LIMIT 1`, q.id).Scan(&cue.About, &answers); err != nil {
+		if err := e.DB().QueryRowContext(ctx, `SELECT f.name, fs.answers FROM form_submission fs JOIN form f ON f.id = fs.form_id WHERE fs.record_id = ? ORDER BY fs.submitted_at DESC LIMIT 1`, q.id).Scan(&cue.About, &answers); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal([]byte(answers), &cue.Said); err != nil {
 			return nil, err
 		}
-		o := e.Catalog().objects[q.object]
+		o := e.Catalog().ByName[q.object]
 		for name := range cue.Said {
-			if f := o.byName[name]; slices.Contains(ownFields, name) || f == nil || e.Access.Field(v, f) == "hidden" {
+			if f := o.Field(name); slices.Contains(ownFields, name) || f == nil || e.Access.Field(v, f) == "hidden" {
 				delete(cue.Said, name)
 			}
 		}
@@ -398,11 +398,11 @@ func (e *Engine) cues(ctx context.Context, v *Viewer, q queued) ([]Cue, error) {
 	}
 	if q.quote.Valid {
 		cue := Cue{Kind: "quote", At: q.quote.String}
-		if err := e.db.QueryRowContext(ctx, `SELECT q.id FROM quote q JOIN quote_version qv ON qv.quote_id = q.id WHERE q.contact_id = ? AND qv.viewed_at = ?`, q.id, q.quote.String).Scan(&cue.Record); err != nil {
+		if err := e.DB().QueryRowContext(ctx, `SELECT q.id FROM quote q JOIN quote_version qv ON qv.quote_id = q.id WHERE q.contact_id = ? AND qv.viewed_at = ?`, q.id, q.quote.String).Scan(&cue.Record); err != nil {
 			return nil, err
 		}
-		if r, err := e.get(ctx, v, "quote", cue.Record, []string{"name"}); err == nil {
-			cue.About = str(r["name"])
+		if r, err := e.Get(ctx, v, "quote", cue.Record, []string{"name"}); err == nil {
+			cue.About = Str(r["name"])
 		}
 		out = append(out, cue)
 	}
@@ -414,11 +414,11 @@ func (e *Engine) cues(ctx context.Context, v *Viewer, q queued) ([]Cue, error) {
 			continue
 		}
 		cue := Cue{Kind: kind, Record: deal.Int64}
-		r, err := e.get(ctx, v, "opportunity", deal.Int64, []string{"name", "last_activity_at"})
+		r, err := e.Get(ctx, v, "opportunity", deal.Int64, []string{"name", "last_activity_at"})
 		if err != nil {
 			return nil, err
 		}
-		cue.About, cue.At = str(r["name"]), str(r["last_activity_at"])
+		cue.About, cue.At = Str(r["name"]), Str(r["last_activity_at"])
 		if kind == "new_at_account" {
 			cue.At = q.made.String
 		}
@@ -463,28 +463,28 @@ var language = regexp.MustCompile(`^[a-z]{2,3}(-[A-Z]{2})?$`)
 // person is a lead's or contact's object, refusing anything else, and whether they may be
 // written to: an address, not opted out, not to be contacted, not bounced.
 func (w *work) person(id int64) (string, map[string]any, error) {
-	object := w.e.objectOf(w.ctx, id)
+	object := w.e.objectOf(w.Ctx, id)
 	if object != "lead" && object != "contact" {
-		return "", nil, refusingOn("person_id", i18n.T("prospect.person", "Name a lead or a contact."))
+		return "", nil, RefusingOn("person_id", i18n.T("prospect.person", "Name a lead or a contact."))
 	}
-	_, row, err := w.mine(object, id)
+	_, row, err := w.Mine(object, id)
 	if err != nil {
 		return "", nil, err
 	}
 	var email sql.NullString
 	var opted, dnc, bounced bool
-	if err := w.tx.QueryRowContext(w.ctx, `SELECT email, has_opted_out_of_email, is_do_not_call, email_bounced_at IS NOT NULL FROM person WHERE id = ?`, id).Scan(&email, &opted, &dnc, &bounced); err != nil {
+	if err := w.Tx.QueryRowContext(w.Ctx, `SELECT email, has_opted_out_of_email, is_do_not_call, email_bounced_at IS NOT NULL FROM person WHERE id = ?`, id).Scan(&email, &opted, &dnc, &bounced); err != nil {
 		return "", nil, err
 	}
 	switch {
 	case !email.Valid:
-		return "", nil, refusingOn("person_id", i18n.T("prospect.no_email", "They have no email address."))
+		return "", nil, RefusingOn("person_id", i18n.T("prospect.no_email", "They have no email address."))
 	case opted || dnc:
-		return "", nil, refusingOn("person_id", i18n.T("prospect.opted_out", "They asked not to be contacted."))
+		return "", nil, RefusingOn("person_id", i18n.T("prospect.opted_out", "They asked not to be contacted."))
 	case bounced:
-		return "", nil, refusingOn("person_id", i18n.T("prospect.bounced", "Mail to their address bounced."))
+		return "", nil, RefusingOn("person_id", i18n.T("prospect.bounced", "Mail to their address bounced."))
 	case object == "lead" && row["converted_at"] != nil:
-		return "", nil, refusingOn("person_id", i18n.T("prospect.converted", "This lead was converted: work the contact."))
+		return "", nil, RefusingOn("person_id", i18n.T("prospect.converted", "This lead was converted: work the contact."))
 	}
 	return object, row, nil
 }
@@ -496,7 +496,7 @@ func (e *Engine) StartProspect(ctx context.Context, v *Viewer, person int64, cue
 		return nil, err
 	}
 	if cue != "" && !slices.Contains(Cues, cue) {
-		return nil, refusingOn("cue", i18n.T("prospect.cue", "A cue is one the queue gives: {cues}.", "cues", strings.Join(Cues, ", ")))
+		return nil, RefusingOn("cue", i18n.T("prospect.cue", "A cue is one the queue gives: {cues}.", "cues", strings.Join(Cues, ", ")))
 	}
 	out := &Worked{State: "researching"}
 	err := e.write(ctx, v, func(w *work) error {
@@ -506,10 +506,10 @@ func (e *Engine) StartProspect(ctx context.Context, v *Viewer, person int64, cue
 		if err := w.notWaiting(person); err != nil {
 			return err
 		}
-		w.events = append(w.events, Event{"prospect", 0})
-		return w.tx.QueryRowContext(w.ctx, `INSERT INTO prospect (person_id, user_id, cue, through, created_at, updated_at) VALUES (?1, ?2, nullif(?3, ''), nullif(?4, ''), ?5, ?5)
+		w.Events = append(w.Events, Event{"prospect", 0})
+		return w.Tx.QueryRowContext(w.Ctx, `INSERT INTO prospect (person_id, user_id, cue, through, created_at, updated_at) VALUES (?1, ?2, nullif(?3, ''), nullif(?4, ''), ?5, ?5)
 			ON CONFLICT (person_id) WHERE state IN ('researching', 'waiting') DO UPDATE SET user_id = ?2, cue = coalesce(nullif(?3, ''), cue), updated_at = ?5 RETURNING id`,
-			person, v.ID, cue, v.Through, w.now).Scan(&out.ID)
+			person, v.ID, cue, v.Through, w.Now).Scan(&out.ID)
 	})
 	return out, err
 }
@@ -519,13 +519,13 @@ func (w *work) notWaiting(person int64) error {
 	if waits, err := w.some(`SELECT 1 FROM prospect WHERE person_id = ? AND state = 'waiting'`, person); err != nil || !waits {
 		return err
 	}
-	return refusingOn("person_id", i18n.T("prospect.waits", "A draft to them already waits for their rep: send or discard it first."))
+	return RefusingOn("person_id", i18n.T("prospect.waits", "A draft to them already waits for their rep: send or discard it first."))
 }
 
 // some says a query finds a row.
 func (w *work) some(query string, args ...any) (bool, error) {
 	var yes bool
-	err := w.tx.QueryRowContext(w.ctx, "SELECT EXISTS ("+query+")", args...).Scan(&yes)
+	err := w.Tx.QueryRowContext(w.Ctx, "SELECT EXISTS ("+query+")", args...).Scan(&yes)
 	return yes, err
 }
 
@@ -534,7 +534,7 @@ func (w *work) inSequence(person int64) error {
 	if in, err := w.some(`SELECT 1 FROM enrolment WHERE person_id = ? AND state = 'active'`, person); err != nil || !in {
 		return err
 	}
-	return refusingOn("person_id", i18n.T("prospect.in_sequence", "They are in a sequence already."))
+	return RefusingOn("person_id", i18n.T("prospect.in_sequence", "They are in a sequence already."))
 }
 
 // DraftOutreach leaves an agent's draft for the viewer to send, or with Skip says why it
@@ -596,10 +596,10 @@ func (e *Engine) DraftOutreach(ctx context.Context, v *Viewer, d Outreach) (*Wor
 			return nil, err
 		}
 		if books.InUse == nil {
-			return nil, refusing(409, i18n.T("prospect.no_playbook", "There is no playbook to write from yet: an Admin writes it, or approves your draft, in Setup’s Prospecting."))
+			return nil, Refusing(409, i18n.T("prospect.no_playbook", "There is no playbook to write from yet: an Admin writes it, or approves your draft, in Setup’s Prospecting."))
 		}
-		if d.ReplyTo != 0 && !e.hears(ctx, v, d.ReplyTo) {
-			return nil, refusingOn("reply_to", i18n.T("prospect.reply_to", "Answer a message of theirs you can read: the queue’s reply_to."))
+		if d.ReplyTo != 0 && !e.Hears(ctx, v, d.ReplyTo) {
+			return nil, RefusingOn("reply_to", i18n.T("prospect.reply_to", "Answer a message of theirs you can read: the queue’s reply_to."))
 		}
 	}
 	out := &Worked{State: "waiting"}
@@ -631,11 +631,11 @@ func (e *Engine) DraftOutreach(ctx context.Context, v *Viewer, d Outreach) (*Wor
 		}
 		why := cmp.Or(d.Skip, d.Why)
 		sources, _ := json.Marshal(append([]string{}, d.Sources...))
-		if err := w.tx.QueryRowContext(w.ctx, `INSERT INTO prospect (person_id, user_id, state, cue, why, found, sources, subject, body, language, reply_to_id, enrolment_id, through, created_at, updated_at, decided_at)
+		if err := w.Tx.QueryRowContext(w.Ctx, `INSERT INTO prospect (person_id, user_id, state, cue, why, found, sources, subject, body, language, reply_to_id, enrolment_id, through, created_at, updated_at, decided_at)
 			VALUES (?1, ?2, ?3, nullif(?4, ''), ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, nullif(?13, ''), ?14, ?14, CASE WHEN ?3 = 'skipped' THEN ?14 END)
 			ON CONFLICT (person_id) WHERE state IN ('researching', 'waiting') DO UPDATE SET user_id = ?2, state = ?3, cue = coalesce(nullif(?4, ''), cue), why = ?5, found = ?6, sources = ?7,
 				subject = ?8, body = ?9, language = ?10, reply_to_id = ?11, enrolment_id = ?12, through = nullif(?13, ''), updated_at = ?14, decided_at = excluded.decided_at RETURNING id`,
-			d.Person, v.ID, out.State, d.Cue, why, d.Found, string(sources), d.Subject, d.Body, d.Language, replyTo, enrolment, v.Through, w.now).Scan(&out.ID); err != nil {
+			d.Person, v.ID, out.State, d.Cue, why, d.Found, string(sources), d.Subject, d.Body, d.Language, replyTo, enrolment, v.Through, w.Now).Scan(&out.ID); err != nil {
 			return err
 		}
 		lang := c.Company.Language
@@ -654,7 +654,7 @@ func (e *Engine) DraftOutreach(ctx context.Context, v *Viewer, d Outreach) (*Wor
 		note, err := w.logActivity(Activity{Kind: "note", Records: []int64{d.Person}, Subject: i18n.T("prospect.note_subject", "Prospecting").In(lang),
 			Body: strings.Join(append(lines, d.Sources...), "\n")}, nil)
 		out.Note = note.Item
-		w.events = append(w.events, Event{"prospect", 0})
+		w.Events = append(w.Events, Event{"prospect", 0})
 		return err
 	})
 	return out, err
@@ -666,23 +666,23 @@ func (w *work) holdIn(sequence, person int64) (int64, error) {
 	var first sql.NullInt64
 	var kind sql.NullString
 	var active bool
-	if err := w.tx.QueryRowContext(w.ctx, `SELECT s.is_active, t.id, t.kind FROM sequence s LEFT JOIN sequence_step t ON t.sequence_id = s.id AND t.position = (SELECT min(position) FROM sequence_step WHERE sequence_id = s.id)
+	if err := w.Tx.QueryRowContext(w.Ctx, `SELECT s.is_active, t.id, t.kind FROM sequence s LEFT JOIN sequence_step t ON t.sequence_id = s.id AND t.position = (SELECT min(position) FROM sequence_step WHERE sequence_id = s.id)
 		WHERE s.id = ?`, sequence).Scan(&active, &first, &kind); err != nil {
-		return 0, cmpErr(ignore(err, sql.ErrNoRows), refusingOn("sequence_id", i18n.T("prospect.no_sequence", "There’s no such sequence.")))
+		return 0, CmpErr(Ignore(err, sql.ErrNoRows), RefusingOn("sequence_id", i18n.T("prospect.no_sequence", "There’s no such sequence.")))
 	}
 	switch {
 	case !active:
-		return 0, refusingOn("sequence_id", i18n.T("prospect.sequence_off", "This sequence is switched off."))
+		return 0, RefusingOn("sequence_id", i18n.T("prospect.sequence_off", "This sequence is switched off."))
 	case kind.String != "mail":
-		return 0, refusingOn("sequence_id", i18n.T("prospect.sequence_mail", "Pick a sequence whose first step is mail: your draft is that mail."))
+		return 0, RefusingOn("sequence_id", i18n.T("prospect.sequence_mail", "Pick a sequence whose first step is mail: your draft is that mail."))
 	}
 	if err := w.inSequence(person); err != nil {
 		return 0, err
 	}
 	var id int64
-	err := w.tx.QueryRowContext(w.ctx, `INSERT INTO enrolment (sequence_id, person_id, user_id, next_step_id, enrolled_at) VALUES (?, ?, ?, ?, ?) RETURNING id`,
-		sequence, person, w.v.ID, first.Int64, w.now).Scan(&id)
-	w.events = append(w.events, Event{"sequence", 0})
+	err := w.Tx.QueryRowContext(w.Ctx, `INSERT INTO enrolment (sequence_id, person_id, user_id, next_step_id, enrolled_at) VALUES (?, ?, ?, ?, ?) RETURNING id`,
+		sequence, person, w.V.ID, first.Int64, w.Now).Scan(&id)
+	w.Events = append(w.Events, Event{"sequence", 0})
 	return id, err
 }
 
@@ -738,14 +738,14 @@ func (e *Engine) Prospecting(ctx context.Context, v *Viewer, owner, one int64) (
 	out := &Prospects{Owner: owner, Playbook: books.InUse != nil, Counts: map[string]int{}, People: []Prospect{}}
 	var all []Prospect
 	by := map[string][]any{}
-	if err := each(ctx, e.db, `SELECT x.id, x.person_id, o.name, x.state, x.cue, x.why, x.found, x.sources, x.subject, x.body, x.language, x.reply_to_id, n.sequence_id, s.name,
+	if err := Each(ctx, e.DB(), `SELECT x.id, x.person_id, o.name, x.state, x.cue, x.why, x.found, x.sources, x.subject, x.body, x.language, x.reply_to_id, n.sequence_id, s.name,
 			CASE WHEN n.state = 'stopped' AND x.state = 'waiting' THEN n.stop_reason END, x.user_id, x.through, x.created_at, x.updated_at, x.decided_at,
 			x.state = 'sent' AND (n.stop_reason IS 'replied' OR EXISTS (SELECT 1 FROM conversation_link l JOIN conversation c ON c.id = l.conversation_id AND (c.private_user_id IS NULL OR c.private_user_id = ?3)
 				JOIN item i ON i.conversation_id = c.id AND i.kind = 'email' AND i.direction = 'in' WHERE l.record_id = x.person_id AND coalesce(i.created_at, i.occurred_at) >= x.decided_at))
 		FROM prospect x JOIN record pr ON pr.id = x.person_id AND pr.deleted_at IS NULL JOIN _object o ON o.id = pr.object_id
 		LEFT JOIN enrolment n ON n.id = x.enrolment_id LEFT JOIN sequence s ON s.id = n.sequence_id
 		WHERE x.user_id = ?1 AND (x.id = ?2 OR ?2 = 0 AND (x.state IN ('researching', 'waiting') OR x.updated_at >= ?4)) ORDER BY x.updated_at DESC, x.id DESC LIMIT 200`,
-		[]any{owner, one, v.self(), e.Now().Add(-quietAfter).UTC().Format(stamp)}, func(rows *sql.Rows) error {
+		[]any{owner, one, v.Self(), e.Now().Add(-quietAfter).UTC().Format(Stamp)}, func(rows *sql.Rows) error {
 			var p Prospect
 			var sources string
 			var replied bool
@@ -764,10 +764,10 @@ func (e *Engine) Prospecting(ctx context.Context, v *Viewer, owner, one int64) (
 	c := e.Catalog()
 	people := map[int64]map[string]any{}
 	for object, ids := range by {
-		o := c.objects[object]
+		o := c.ByName[object]
 		asked := []string{"name"}
 		for _, name := range []string{"title", "email", map[string]string{"lead": "company", "contact": "account_id"}[object]} {
-			if e.Access.Field(v, o.byName[name]) != "hidden" {
+			if e.Access.Field(v, o.Field(name)) != "hidden" {
 				asked = append(asked, name)
 			}
 		}
@@ -786,7 +786,7 @@ func (e *Engine) Prospecting(ctx context.Context, v *Viewer, owner, one int64) (
 		if r == nil {
 			continue
 		}
-		p.Name, p.Title, p.To, p.Company = str(r["name"]), r["title"], r["email"], cmp.Or(r["company"], r["account_id.name"])
+		p.Name, p.Title, p.To, p.Company = Str(r["name"]), r["title"], r["email"], cmp.Or(r["company"], r["account_id.name"])
 		p.URL = e.Address(fmt.Sprintf("/o/%s/%d", p.Object, p.Person))
 		out.Counts[p.State]++
 		out.People = append(out.People, p)
@@ -809,21 +809,21 @@ func (e *Engine) ChangeOutreach(ctx context.Context, v *Viewer, id int64, subjec
 		return nil, err
 	}
 	err := e.write(ctx, v, func(w *work) error {
-		res, err := w.tx.ExecContext(w.ctx, `UPDATE prospect SET subject = ?, body = ?, updated_at = ? WHERE id = ? AND user_id = ? AND state = 'waiting'`, strings.TrimSpace(subject), strings.TrimSpace(body), w.now, id, v.ID)
+		res, err := w.Tx.ExecContext(w.Ctx, `UPDATE prospect SET subject = ?, body = ?, updated_at = ? WHERE id = ? AND user_id = ? AND state = 'waiting'`, strings.TrimSpace(subject), strings.TrimSpace(body), w.Now, id, v.ID)
 		if err != nil {
 			return err
 		}
 		if n, _ := res.RowsAffected(); n == 0 {
 			return noDraft()
 		}
-		w.events = append(w.events, Event{"prospect", 0})
+		w.Events = append(w.Events, Event{"prospect", 0})
 		return nil
 	})
 	return &Worked{ID: id, State: "waiting"}, err
 }
 
 func noDraft() error {
-	return refusing(404, i18n.T("prospect.no_draft", "There’s no such draft of yours waiting."))
+	return Refusing(404, i18n.T("prospect.no_draft", "There’s no such draft of yours waiting."))
 }
 
 func words(subject, body string) error {
@@ -861,7 +861,7 @@ func (e *Engine) SendOutreach(ctx context.Context, v *Viewer, ids []int64, lang 
 		return nil, err
 	}
 	if len(ids) == 0 || len(ids) > 50 {
-		return nil, refusingOn("ids", i18n.T("prospect.send_many", "Send 1 to 50 drafts at a time."))
+		return nil, RefusingOn("ids", i18n.T("prospect.send_many", "Send 1 to 50 drafts at a time."))
 	}
 	out := &SentOutreach{Sent: []int64{}, Refused: []Refusal{}}
 	for _, id := range ids {
@@ -880,19 +880,19 @@ func (e *Engine) SendOutreach(ctx context.Context, v *Viewer, ids []int64, lang 
 
 func (e *Engine) sendOne(ctx context.Context, v *Viewer, id int64) error {
 	var d draftOf
-	if err := e.db.QueryRowContext(ctx, `SELECT x.person_id, x.enrolment_id, x.reply_to_id, x.subject, x.body, CASE WHEN n.state <> 'active' THEN coalesce(n.stop_reason, n.state) END
+	if err := e.DB().QueryRowContext(ctx, `SELECT x.person_id, x.enrolment_id, x.reply_to_id, x.subject, x.body, CASE WHEN n.state <> 'active' THEN coalesce(n.stop_reason, n.state) END
 		FROM prospect x LEFT JOIN enrolment n ON n.id = x.enrolment_id WHERE x.id = ? AND x.user_id = ? AND x.state = 'waiting'`, id, v.ID).Scan(&d.person, &d.enrolment, &d.replyTo, &d.subject, &d.body, &d.stopped); err != nil {
-		return cmpErr(ignore(err, sql.ErrNoRows), noDraft())
+		return CmpErr(Ignore(err, sql.ErrNoRows), noDraft())
 	}
 	var opted bool
-	if err := e.db.QueryRowContext(ctx, `SELECT has_opted_out_of_email OR is_do_not_call OR email_bounced_at IS NOT NULL FROM person WHERE id = ?`, d.person.Int64).Scan(&opted); err != nil {
+	if err := e.DB().QueryRowContext(ctx, `SELECT has_opted_out_of_email OR is_do_not_call OR email_bounced_at IS NOT NULL FROM person WHERE id = ?`, d.person.Int64).Scan(&opted); err != nil {
 		return err
 	}
 	switch {
 	case opted:
-		return refusing(409, i18n.T("prospect.opted_out_since", "They asked not to be contacted, or their address bounced, since this was drafted: discard it."))
+		return Refusing(409, i18n.T("prospect.opted_out_since", "They asked not to be contacted, or their address bounced, since this was drafted: discard it."))
 	case d.stopped.Valid:
-		return refusing(409, i18n.T("prospect.stopped", "Its sequence stopped for them ({why}) since this was drafted: discard it.", "why", d.stopped.String))
+		return Refusing(409, i18n.T("prospect.stopped", "Its sequence stopped for them ({why}) since this was drafted: discard it.", "why", d.stopped.String))
 	}
 	if !d.enrolment.Valid {
 		if _, err := e.SendEmail(ctx, v, Draft{Record: d.person.Int64, Person: d.person.Int64, Subject: d.subject.String, Body: d.body.String, ReplyTo: d.replyTo.Int64, Key: fmt.Sprint("prospect-", id)}); err != nil {
@@ -901,13 +901,13 @@ func (e *Engine) sendOne(ctx context.Context, v *Viewer, id int64) error {
 		return e.decided(ctx, v, id, "sent")
 	}
 	var box int64
-	if err := e.db.QueryRowContext(ctx, `SELECT m.id FROM mailbox m JOIN connection n ON n.id = m.connection_id WHERE m.kind = 'personal' AND m.user_id = ? AND m.is_active = 1 AND n.state = 'connected'
+	if err := e.DB().QueryRowContext(ctx, `SELECT m.id FROM mailbox m JOIN connection n ON n.id = m.connection_id WHERE m.kind = 'personal' AND m.user_id = ? AND m.is_active = 1 AND n.state = 'connected'
 		ORDER BY m.id LIMIT 1`, v.ID).Scan(&box); err != nil {
-		return cmpErr(ignore(err, sql.ErrNoRows), refusing(409, i18n.T("prospect.no_mailbox", "Connect your mailbox in Connections first: the sequence’s mail goes from it.")))
+		return CmpErr(Ignore(err, sql.ErrNoRows), Refusing(409, i18n.T("prospect.no_mailbox", "Connect your mailbox in Connections first: the sequence’s mail goes from it.")))
 	}
 	if err := e.write(ctx, v, func(w *work) error {
-		w.events = append(w.events, Event{"sequence", 0})
-		return w.exec(`UPDATE enrolment SET mailbox_id = ?, next_at = ? WHERE id = ? AND state = 'active'`, box, w.now, d.enrolment.Int64)
+		w.Events = append(w.Events, Event{"sequence", 0})
+		return w.Exec(`UPDATE enrolment SET mailbox_id = ?, next_at = ? WHERE id = ? AND state = 'active'`, box, w.Now, d.enrolment.Int64)
 	}); err != nil {
 		return err
 	}
@@ -920,8 +920,8 @@ func (e *Engine) sendOne(ctx context.Context, v *Viewer, id int64) error {
 // decided puts a waiting draft in its end state.
 func (e *Engine) decided(ctx context.Context, v *Viewer, id int64, state string) error {
 	return e.write(ctx, v, func(w *work) error {
-		w.events = append(w.events, Event{"prospect", 0})
-		return w.exec(`UPDATE prospect SET state = ?, updated_at = ?2, decided_at = ?2 WHERE id = ?3 AND state = 'waiting'`, state, w.now, id)
+		w.Events = append(w.Events, Event{"prospect", 0})
+		return w.Exec(`UPDATE prospect SET state = ?, updated_at = ?2, decided_at = ?2 WHERE id = ?3 AND state = 'waiting'`, state, w.Now, id)
 	})
 }
 
@@ -933,12 +933,12 @@ func (e *Engine) DiscardOutreach(ctx context.Context, v *Viewer, id int64) (*Wor
 	}
 	err := e.write(ctx, v, func(w *work) error {
 		var enrolment sql.NullInt64
-		if err := w.tx.QueryRowContext(w.ctx, `UPDATE prospect SET state = 'discarded', updated_at = ?1, decided_at = ?1 WHERE id = ?2 AND user_id = ?3 AND state = 'waiting' RETURNING enrolment_id`,
-			w.now, id, v.ID).Scan(&enrolment); err != nil {
-			return cmpErr(ignore(err, sql.ErrNoRows), noDraft())
+		if err := w.Tx.QueryRowContext(w.Ctx, `UPDATE prospect SET state = 'discarded', updated_at = ?1, decided_at = ?1 WHERE id = ?2 AND user_id = ?3 AND state = 'waiting' RETURNING enrolment_id`,
+			w.Now, id, v.ID).Scan(&enrolment); err != nil {
+			return CmpErr(Ignore(err, sql.ErrNoRows), noDraft())
 		}
-		w.events = append(w.events, Event{"prospect", 0}, Event{"sequence", 0})
-		return w.exec(`DELETE FROM enrolment WHERE id = ? AND state = 'active' AND NOT EXISTS (SELECT 1 FROM enrolment_step WHERE enrolment_id = ?1)`, enrolment)
+		w.Events = append(w.Events, Event{"prospect", 0}, Event{"sequence", 0})
+		return w.Exec(`DELETE FROM enrolment WHERE id = ? AND state = 'active' AND NOT EXISTS (SELECT 1 FROM enrolment_step WHERE enrolment_id = ?1)`, enrolment)
 	})
 	return &Worked{ID: id, State: "discarded"}, err
 }

@@ -48,7 +48,7 @@ func (e *Engine) others(o *Object, role string) Others {
 	var every func(o *Object, change bool) bool
 	every = func(o *Object, change bool) bool {
 		r := e.Access.Reach(v, o, change)
-		return r.All || !r.none() && o.parent != nil && every(o.parent.lookup, change)
+		return r.All || !r.None() && o.parent != nil && every(o.parent.Target, change)
 	}
 	change := every(o, true)
 	return Others{Read: every(o, false), Edit: change, Delete: change && o.rights(v.Roles).Delete}
@@ -66,7 +66,7 @@ type FieldRef struct {
 }
 
 func refTo(f *Field) FieldRef {
-	return FieldRef{Object: f.object.Name, Field: f.Name, Label: f.Label, Of: f.object.Plural, Type: f.Type}
+	return FieldRef{Object: f.Object.Name, Field: f.Name, Label: f.Label, Of: f.Object.Plural, Type: f.Type}
 }
 
 // hiddenBy is the field, set hidden from the role, that a field is worked out from, through
@@ -121,16 +121,16 @@ type AccessSettings struct {
 	Objects []ObjectAccess `json:"objects"`
 }
 
-func admin(v *Viewer) error {
+func OnlyAdmin(v *Viewer) error {
 	if v == nil || !v.Admin {
-		return refuse(403, "Only an Admin changes Setup.")
+		return Refuse(403, "Only an Admin changes Setup.")
 	}
 	return nil
 }
 
 // Settings are the access settings, for an Admin.
 func (e *Engine) Settings(v *Viewer) (*AccessSettings, error) {
-	if err := admin(v); err != nil {
+	if err := OnlyAdmin(v); err != nil {
 		return nil, err
 	}
 	c := e.Catalog()
@@ -170,30 +170,30 @@ func (e *Engine) Settings(v *Viewer) (*AccessSettings, error) {
 
 // SetObjectAccess changes an object's default, when given, and what each role given may do.
 func (e *Engine) SetObjectAccess(ctx context.Context, v *Viewer, object string, in ObjectAccess) error {
-	return e.changeAs(ctx, v, "access", "changed", func(tx *sql.Tx, c *Catalog) (string, any, error) {
+	return e.ChangeAs(ctx, v, "access", "changed", func(tx *sql.Tx, c *Catalog) (string, any, error) {
 		o, err := c.Object(object)
 		if err != nil {
 			return "", nil, err
 		}
 		if o.Kind != "record" {
-			return "", nil, refuse(400, "%s follow the record they belong to: set what may be done with that.", o.Plural)
+			return "", nil, Refuse(400, "%s follow the record they belong to: set what may be done with that.", o.Plural)
 		}
 		before := map[string]any{"default_access": o.DefaultAccess, "rights": o.access}
 		if in.DefaultAccess != "" {
 			if _, err := tx.ExecContext(ctx, `UPDATE _object SET default_access = ? WHERE id = ?`, in.DefaultAccess, o.ID); err != nil {
-				return "", nil, refuse(400, "%s are open to edit, to read, or private; contacts follow their account.", o.Plural)
+				return "", nil, Refuse(400, "%s are open to edit, to read, or private; contacts follow their account.", o.Plural)
 			}
 		}
 		for _, role := range slices.Sorted(maps.Keys(in.Rights)) {
 			r := in.Rights[role]
 			if !slices.Contains(c.roles, role) {
-				return "", nil, refuse(400, "%s is not a role Setup gives rights to. An Admin may do everything.", role)
+				return "", nil, Refuse(400, "%s is not a role Setup gives rights to. An Admin may do everything.", role)
 			}
 			if _, err := tx.ExecContext(ctx, `INSERT INTO object_access (role, object_id, can_create, can_read, can_edit, can_delete, can_view_all, can_modify_all)
 				VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (role, object_id) DO UPDATE SET can_create = excluded.can_create, can_read = excluded.can_read,
 				can_edit = excluded.can_edit, can_delete = excluded.can_delete, can_view_all = excluded.can_view_all, can_modify_all = excluded.can_modify_all`,
 				role, o.ID, r.Create, r.Read, r.Edit, r.Delete, r.ViewAll, r.ModifyAll); err != nil {
-				return "", nil, refuse(400, "A role that creates, changes, deletes or sees every record also reads them; one that deletes also changes them; one that changes every record also deletes and sees every one.")
+				return "", nil, Refuse(400, "A role that creates, changes, deletes or sees every record also reads them; one that deletes also changes them; one that changes every record also deletes and sees every one.")
 			}
 		}
 		return o.Name, map[string]any{"was": before, "now": in}, nil
@@ -202,30 +202,30 @@ func (e *Engine) SetObjectAccess(ctx context.Context, v *Viewer, object string, 
 
 // SetFieldAccess makes a field hidden, read-only or neither ("") for each role given.
 func (e *Engine) SetFieldAccess(ctx context.Context, v *Viewer, object, field string, roles map[string]string) error {
-	return e.changeAs(ctx, v, "access", "changed", func(tx *sql.Tx, c *Catalog) (string, any, error) {
+	return e.ChangeAs(ctx, v, "access", "changed", func(tx *sql.Tx, c *Catalog) (string, any, error) {
 		o, err := c.Object(object)
 		if err != nil {
 			return "", nil, err
 		}
 		f := o.byName[field]
 		if f == nil {
-			return "", nil, refuse(404, "%s have no field called %s.", o.Plural, field)
+			return "", nil, Refuse(404, "%s have no field called %s.", o.Plural, field)
 		}
 		for _, role := range slices.Sorted(maps.Keys(roles)) {
 			if !slices.Contains(c.roles, role) {
-				return "", nil, refuse(400, "%s is not a role Setup gives rights to. An Admin sees and changes every field.", role)
+				return "", nil, Refuse(400, "%s is not a role Setup gives rights to. An Admin sees and changes every field.", role)
 			}
 			query, args := `DELETE FROM field_access WHERE role = ? AND field_id = ?`, []any{role, f.ID}
 			if roles[role] != "" {
 				query, args = `INSERT INTO field_access (role, field_id, access) VALUES (?, ?, ?) ON CONFLICT (role, field_id) DO UPDATE SET access = excluded.access`, []any{role, f.ID, roles[role]}
 			}
 			if _, err := tx.ExecContext(ctx, query, args...); err != nil {
-				return "", nil, refuse(400, "A field is hidden, read_only, or neither (empty) for a role.")
+				return "", nil, Refuse(400, "A field is hidden, read_only, or neither (empty) for a role.")
 			}
 		}
 		// What search holds of it follows: a field hidden from any role is never in search.
 		for _, x := range c.Objects {
-			if x.stored() && x.byName[f.Name] == f {
+			if x.Stored() && x.byName[f.Name] == f {
 				if err := e.Queue(ctx, tx, "reindex", fmt.Sprint(x.ID), e.Now()); err != nil {
 					return "", nil, err
 				}
@@ -237,10 +237,10 @@ func (e *Engine) SetFieldAccess(ctx context.Context, v *Viewer, object, field st
 
 // SetTeamObjects says which objects' records a team may hold until someone takes them.
 func (e *Engine) SetTeamObjects(ctx context.Context, v *Viewer, team int64, objects []string) error {
-	return e.changeAs(ctx, v, "access", "changed", func(tx *sql.Tx, c *Catalog) (string, any, error) {
+	return e.ChangeAs(ctx, v, "access", "changed", func(tx *sql.Tx, c *Catalog) (string, any, error) {
 		var name string
 		if err := tx.QueryRowContext(ctx, `SELECT name FROM _group WHERE id = ? AND gone_at IS NULL`, team).Scan(&name); err == sql.ErrNoRows {
-			return "", nil, refuse(404, "There's no such team at llocal.")
+			return "", nil, Refuse(404, "There's no such team at llocal.")
 		} else if err != nil {
 			return "", nil, err
 		}
@@ -253,7 +253,7 @@ func (e *Engine) SetTeamObjects(ctx context.Context, v *Viewer, team int64, obje
 				return "", nil, err
 			}
 			if o.Kind != "record" {
-				return "", nil, refuse(400, "%s belong to another record, so no team holds them.", o.Plural)
+				return "", nil, Refuse(400, "%s belong to another record, so no team holds them.", o.Plural)
 			}
 			if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO team_object (team_id, object_id) VALUES (?, ?)`, team, o.ID); err != nil {
 				return "", nil, err
@@ -266,15 +266,15 @@ func (e *Engine) SetTeamObjects(ctx context.Context, v *Viewer, team int64, obje
 // HandOn gives every record one person has to another, in slices by a job: for a person who
 // is gone from llocal, whose records stay theirs until then.
 func (e *Engine) HandOn(ctx context.Context, v *Viewer, from, to int64) error {
-	return e.changeAs(ctx, v, "people", "changed", func(tx *sql.Tx, c *Catalog) (string, any, error) {
+	return e.ChangeAs(ctx, v, "people", "changed", func(tx *sql.Tx, c *Catalog) (string, any, error) {
 		var was, now string
 		if err := tx.QueryRowContext(ctx, `SELECT name FROM _user WHERE id = ?`, from).Scan(&was); err == sql.ErrNoRows {
-			return "", nil, refuse(404, "There's no such person.")
+			return "", nil, Refuse(404, "There's no such person.")
 		} else if err != nil {
 			return "", nil, err
 		}
 		if err := tx.QueryRowContext(ctx, `SELECT name FROM _user WHERE id = ? AND gone_at IS NULL`, to).Scan(&now); err == sql.ErrNoRows || from == to {
-			return "", nil, refuse(400, "Hand them on to someone else who may open the CRM.")
+			return "", nil, Refuse(400, "Hand them on to someone else who may open the CRM.")
 		} else if err != nil {
 			return "", nil, err
 		}
@@ -299,15 +299,15 @@ func (e *Engine) handOn(ctx context.Context, j *Job) error {
 	defer func() {
 		var events []Event
 		for _, id := range kinds {
-			events = append(events, Event{Object: c.byID[id].Name})
+			events = append(events, Event{Object: c.ByID[id].Name})
 		}
 		e.Changed(events...)
 	}()
-	owner := c.objects["record"].byName["owner_id"].ID
-	for until := time.Now().Add(slice); time.Now().Before(until); {
+	owner := c.ByName["record"].byName["owner_id"].ID
+	for until := time.Now().Add(Slice); time.Now().Before(until); {
 		var bite []int64
-		for _, pick := range handOnSQL(c) {
-			if err := each(ctx, e.db, pick, []any{from}, func(rows *sql.Rows) error {
+		for _, pick := range HandOnSQL(c) {
+			if err := Each(ctx, e.db, pick, []any{from}, func(rows *sql.Rows) error {
 				var id int64
 				err := rows.Scan(&id)
 				bite = append(bite, id)
@@ -324,11 +324,11 @@ func (e *Engine) handOn(ctx context.Context, j *Job) error {
 			return nil
 		}
 		err := e.write(ctx, &Viewer{ID: by, Through: through}, func(w *work) error {
-			if err := w.exec(fmt.Sprintf(`INSERT INTO field_history (record_id, field_id, old_value, new_value, changed_at, changed_by, through)
-				SELECT id, ?, owner_id, ?, ?, ?, ? FROM record WHERE id IN (%s)`, ints(bite)), owner, fmt.Sprint(to), w.now, by, w.through()); err != nil {
+			if err := w.Exec(fmt.Sprintf(`INSERT INTO field_history (record_id, field_id, old_value, new_value, changed_at, changed_by, through)
+				SELECT id, ?, owner_id, ?, ?, ?, ? FROM record WHERE id IN (%s)`, Ints(bite)), owner, fmt.Sprint(to), w.Now, by, w.Through()); err != nil {
 				return err
 			}
-			return w.exec(fmt.Sprintf(`UPDATE record SET owner_id = ?, updated_at = ?, updated_by = ? WHERE id IN (%s)`, ints(bite)), to, w.now, by)
+			return w.Exec(fmt.Sprintf(`UPDATE record SET owner_id = ?, updated_at = ?, updated_by = ? WHERE id IN (%s)`, Ints(bite)), to, w.Now, by)
 		})
 		if err != nil {
 			return err
@@ -340,15 +340,15 @@ func (e *Engine) handOn(ctx context.Context, j *Job) error {
 // Holdings are how many records, out of the bin, each of these people has: what Setup
 // offers to hand on for someone who is gone. For an Admin.
 func (e *Engine) Holdings(ctx context.Context, v *Viewer, people []int64) (map[int64]int64, error) {
-	if err := admin(v); err != nil {
+	if err := OnlyAdmin(v); err != nil {
 		return nil, err
 	}
 	held := map[int64]int64{}
 	if len(people) == 0 {
 		return held, nil
 	}
-	query := e.holdingsSQL(e.Catalog(), people)
-	return held, each(ctx, e.db, query, nil, func(rows *sql.Rows) error {
+	query := e.HoldingsSQL(e.Catalog(), people)
+	return held, Each(ctx, e.db, query, nil, func(rows *sql.Rows) error {
 		var who, n int64
 		err := rows.Scan(&who, &n)
 		held[who] = n
@@ -369,17 +369,17 @@ func (c *Catalog) owned() []int64 {
 
 // handOnSQL picks a bite of what one person has: by record_owner out of the bin, by
 // record_deleted in it.
-func handOnSQL(c *Catalog) []string {
+func HandOnSQL(c *Catalog) []string {
 	return []string{
-		fmt.Sprintf(`SELECT id FROM record WHERE object_id IN (%s) AND owner_id = ? AND deleted_at IS NULL AND owner_id IS NOT NULL LIMIT 500`, ints(c.owned())),
+		fmt.Sprintf(`SELECT id FROM record WHERE object_id IN (%s) AND owner_id = ? AND deleted_at IS NULL AND owner_id IS NOT NULL LIMIT 500`, Ints(c.owned())),
 		`SELECT id FROM record WHERE deleted_at IS NOT NULL AND owner_id = ? LIMIT 500`,
 	}
 }
 
-func (e *Engine) holdingsSQL(c *Catalog, people []int64) string {
+func (e *Engine) HoldingsSQL(c *Catalog, people []int64) string {
 	kinds := c.owned()
 	return fmt.Sprintf(`SELECT owner_id, count(*) FROM record WHERE object_id IN (%s) AND owner_id IN (%s) AND deleted_at IS NULL AND owner_id IS NOT NULL GROUP BY owner_id`,
-		ints(kinds), ints(people))
+		Ints(kinds), Ints(people))
 }
 
 // AuditLine is one line of Setup's audit trail.
@@ -398,7 +398,7 @@ type AuditLine struct {
 // Audit is who changed what in Setup and when, newest first: limit lines (100 unless set
 // lower) before the line with the id before, or the newest. For an Admin.
 func (e *Engine) Audit(ctx context.Context, v *Viewer, before int64, limit int) ([]AuditLine, error) {
-	if err := admin(v); err != nil {
+	if err := OnlyAdmin(v); err != nil {
 		return nil, err
 	}
 	if limit <= 0 || limit > 100 {
@@ -408,7 +408,7 @@ func (e *Engine) Audit(ctx context.Context, v *Viewer, before int64, limit int) 
 		before = 1 << 62
 	}
 	lines := []AuditLine{}
-	return lines, each(ctx, e.db, `SELECT a.id, a.changed_at, a.user_id, u.name, a.through, a.area, a.operation, a.target, a.detail
+	return lines, Each(ctx, e.db, `SELECT a.id, a.changed_at, a.user_id, u.name, a.through, a.area, a.operation, a.target, a.detail
 		FROM setup_audit a LEFT JOIN _user u ON u.id = a.user_id WHERE a.id < ? ORDER BY a.id DESC LIMIT ?`, []any{before, limit}, func(rows *sql.Rows) error {
 		var l AuditLine
 		var detail string

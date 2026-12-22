@@ -16,6 +16,9 @@ var noticeWords = map[string]string{"assigned": "Given to you", "mentioned": "Yo
 // Notices names kinds of notice, in a few words each.
 func (e *Engine) Notices(words map[string]string) { maps.Copy(e.notices.words, words) }
 
+// NoticeWords are a kind of notice's.
+func (e *Engine) NoticeWords(kind string) string { return e.notices.words[kind] }
+
 // Noticed runs a step for every line put on someone's bell, in the write that puts it there.
 func (e *Engine) Noticed(step func(w *work, id, user int64, kind string, record any) error) {
 	e.notices.noticed = append(e.notices.noticed, step)

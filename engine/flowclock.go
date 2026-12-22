@@ -43,7 +43,7 @@ func (e *Engine) clock(ctx context.Context, j *Job) error {
 	var on bool
 	if err := e.db.QueryRowContext(ctx, `SELECT f.is_active, v.number FROM flow f LEFT JOIN flow_version v ON v.id = f.version_id WHERE f.id = ?`, id).Scan(&on, &number); err != nil || !on || !number.Valid {
 		j.Done = true
-		return ignore(err, sql.ErrNoRows)
+		return Ignore(err, sql.ErrNoRows)
 	}
 	f, problems, err := e.version(ctx, e.db, c, id, int(number.Int64))
 	if err != nil || !clocked(f.trigger) {
@@ -52,7 +52,7 @@ func (e *Engine) clock(ctx context.Context, j *Job) error {
 	}
 	if len(problems) > 0 {
 		j.Stop = true
-		return refuse(400, "%s can't run: %s", f.name, problems[0].Text)
+		return Refuse(400, "%s can't run: %s", f.name, problems[0].Text)
 	}
 	due, at := f.due(e.Now(), c.zone)
 	last := day(j.Progress["day"], c.zone)
@@ -86,10 +86,10 @@ func (e *Engine) clockDay(ctx context.Context, f *flow, d time.Time, j *Job) (bo
 	c := e.Catalog()
 	o := f.object
 	kind := "day"
-	for until := time.Now().Add(slice); time.Now().Before(until); {
-		s := e.sel(c, nil, o, true)
+	for until := time.Now().Add(Slice); time.Now().Before(until); {
+		s := e.Select(c, nil, o, true)
 		s.restrict(&Query{})
-		s.where = append(s.where, fmt.Sprintf("r.id > %d", j.Progress["after"]))
+		s.Where = append(s.Where, fmt.Sprintf("r.id > %d", j.Progress["after"]))
 		if f.trigger == "date_near" {
 			kind = "date"
 			target := d.AddDate(0, 0, f.detail.Days)
@@ -98,15 +98,15 @@ func (e *Engine) clockDay(ctx context.Context, f *flow, d time.Time, j *Job) (bo
 			if err != nil {
 				return false, err
 			}
-			if field.as() == "date" {
-				s.where = append(s.where, x+" = "+s.arg(key))
+			if field.As() == "date" {
+				s.Where = append(s.Where, x+" = "+s.Arg(key))
 			} else {
-				s.where = append(s.where, x+" >= "+s.arg(target.UTC().Format(stamp)), x+" < "+s.arg(target.AddDate(0, 0, 1).UTC().Format(stamp)))
+				s.Where = append(s.Where, x+" >= "+s.Arg(target.UTC().Format(Stamp)), x+" < "+s.Arg(target.AddDate(0, 0, 1).UTC().Format(Stamp)))
 			}
 		}
-		query, args := s.sql("r.id", " ORDER BY r.id LIMIT 100")
+		query, args := s.SQL("r.id", " ORDER BY r.id LIMIT 100")
 		var ids []int64
-		err := each(ctx, e.db, query, args, func(rows *sql.Rows) error {
+		err := Each(ctx, e.db, query, args, func(rows *sql.Rows) error {
 			var id int64
 			err := rows.Scan(&id)
 			ids = append(ids, id)
@@ -118,17 +118,17 @@ func (e *Engine) clockDay(ctx context.Context, f *flow, d time.Time, j *Job) (bo
 		err = e.write(ctx, nil, func(w *work) error {
 			for _, id := range ids {
 				if f.criteria != nil {
-					row, err := w.row(o, id, "")
+					row, err := w.Row(o, id, "")
 					if err != nil {
 						return err
 					}
-					if yes, err := f.criteria.Eval(w.e.on(w.ctx, w.tx, w.c, nil, o, row, nil)); err != nil {
+					if yes, err := f.criteria.Eval(w.e.OnRow(w.Ctx, w.Tx, w.C, nil, o, row, nil)); err != nil {
 						return err
 					} else if yes != true {
 						continue
 					}
 				}
-				if _, err := w.start(f.version, id, 0, nil, cmp.Or(f.once(id, w.e.Now(), w.c.zone), any(fmt.Sprintf("%s:%d:%d:%s", kind, f.id, id, key))), "{}", nil); err != nil {
+				if _, err := w.start(f.version, id, 0, nil, cmp.Or(f.once(id, w.e.Now(), w.C.zone), any(fmt.Sprintf("%s:%d:%d:%s", kind, f.id, id, key))), "{}", nil); err != nil {
 					return err
 				}
 			}
@@ -144,14 +144,14 @@ func (e *Engine) clockDay(ctx context.Context, f *flow, d time.Time, j *Job) (bo
 
 // trimRuns deletes runs ended more than 30 days ago, by id, a slice at a time, but for those
 // of a flow that runs once per record, which say it ran; then sleeps until the next quiet hour.
-func (e *Engine) trimRuns(ctx context.Context, j *Job) error {
-	done, err := e.sliced(ctx, time.Now().Add(slice), `DELETE FROM flow_run WHERE id IN (SELECT id FROM flow_run WHERE ended_at < ? AND coalesce(once, '') NOT LIKE 'one:%' ORDER BY id LIMIT 200)`,
-		e.Now().AddDate(0, 0, -30).UTC().Format(stamp))
+func (e *Engine) TrimRuns(ctx context.Context, j *Job) error {
+	done, err := e.Sliced(ctx, time.Now().Add(Slice), `DELETE FROM flow_run WHERE id IN (SELECT id FROM flow_run WHERE ended_at < ? AND coalesce(once, '') NOT LIKE 'one:%' ORDER BY id LIMIT 200)`,
+		e.Now().AddDate(0, 0, -30).UTC().Format(Stamp))
 	if err == nil && done {
-		done, err = e.trimDeliveries(ctx, time.Now().Add(slice))
+		done, err = e.trimDeliveries(ctx, time.Now().Add(Slice))
 	}
 	if done {
-		j.Next = e.quiet(e.Catalog(), e.Now().Add(time.Hour))
+		j.Next = e.Quiet(e.Catalog(), e.Now().Add(time.Hour))
 	}
 	return err
 }
@@ -162,7 +162,7 @@ func (e *Engine) FormFlows(ctx context.Context, form, record int64) error {
 	c := e.Catalog()
 	return e.write(ctx, nil, func(w *work) error {
 		var found []struct{ id, number int64 }
-		err := each(w.ctx, w.tx, `SELECT f.id, v.number FROM flow f JOIN flow_version v ON v.id = f.version_id WHERE f.is_active = 1 AND v.trigger_kind = 'form'
+		err := Each(w.Ctx, w.Tx, `SELECT f.id, v.number FROM flow f JOIN flow_version v ON v.id = f.version_id WHERE f.is_active = 1 AND v.trigger_kind = 'form'
 			AND json_extract(v.trigger_detail, '$.form') = ?`, []any{form}, func(rows *sql.Rows) error {
 			var one struct{ id, number int64 }
 			err := rows.Scan(&one.id, &one.number)
@@ -173,7 +173,7 @@ func (e *Engine) FormFlows(ctx context.Context, form, record int64) error {
 			if err != nil {
 				return err
 			}
-			f, problems, err := w.e.version(w.ctx, w.tx, c, one.id, int(one.number))
+			f, problems, err := w.e.version(w.Ctx, w.Tx, c, one.id, int(one.number))
 			if err != nil {
 				return err
 			}
@@ -181,18 +181,18 @@ func (e *Engine) FormFlows(ctx context.Context, form, record int64) error {
 				continue
 			}
 			if f.criteria != nil {
-				row, err := w.row(f.object, record, "")
+				row, err := w.Row(f.object, record, "")
 				if err != nil {
 					return err
 				}
-				yes, err := f.criteria.Eval(w.e.on(w.ctx, w.tx, w.c, nil, f.object, row, nil))
+				yes, err := f.criteria.Eval(w.e.OnRow(w.Ctx, w.Tx, w.C, nil, f.object, row, nil))
 				if err != nil {
 					return err
 				} else if yes != true {
 					continue
 				}
 			}
-			_, err = w.start(f.version, record, 0, nil, f.once(record, w.e.Now(), w.c.zone), "{}", map[string]any{"form": form})
+			_, err = w.start(f.version, record, 0, nil, f.once(record, w.e.Now(), w.C.zone), "{}", map[string]any{"form": form})
 		}
 		return err
 	})

@@ -20,7 +20,7 @@ var builders = regexp.MustCompile(`^[cp][0-9]+( |$)`)
 // 20,000 follows and 10,000 files.
 func seedTalk(t testing.TB, e *Engine) {
 	t.Helper()
-	stage := e.Catalog().objects["opportunity"].byName["stage_id"].ID
+	stage := e.Catalog().ByName["opportunity"].Field("stage_id").ID
 	stamped := `strftime('%Y-%m-%dT%H:%M:%SZ', 1700000000 + i * 211, 'unixepoch')`
 	for _, statement := range []string{
 		`CREATE TABLE n AS WITH RECURSIVE s(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM s WHERE i < 300000) SELECT i, ` + stamped + ` AS at FROM s`,
@@ -51,7 +51,7 @@ func seedTalk(t testing.TB, e *Engine) {
 		`DROP TABLE n`,
 		`PRAGMA optimize = 0x10002`,
 	} {
-		if _, err := e.db.Exec(statement); err != nil {
+		if _, err := e.DB().Exec(statement); err != nil {
 			t.Fatalf("%v: %.200s", err, statement)
 		}
 	}
@@ -83,14 +83,14 @@ func TestActivityPlansOnALargeFile(t *testing.T) {
 				json.Unmarshal(raw, &cursor)
 				cursor[2] = int64(cursor[2].(float64))
 			}
-			return e.pastSQL(c, v, c.objects[object], id, everyKind, cursor, 50, len(own) > 0)
+			return e.PastSQL(c, v, c.ByName[object], id, everyKind, cursor, 50, len(own) > 0)
 		}
 	}
 	list := func(v *Viewer, q Query) func() (string, []any) {
 		return func() (string, []any) {
-			l, err := e.listSQL(c, v, q)
+			l, err := e.ListSQL(c, v, q)
 			ok(t, err)
-			return l.query, l.args
+			return l.SQL, l.Args
 		}
 	}
 	tasks := func(v *Viewer, view, whose string) func() (string, []any) {
@@ -125,11 +125,11 @@ func TestActivityPlansOnALargeFile(t *testing.T) {
 		{"an ordinary deal's timeline", past(manager, "opportunity", 145000, false), "conversation_link_record, item_conversation, field_history_record", fast},
 		{"an ordinary deal's timeline, as a rep", past(rep, "opportunity", 145002, false), "conversation_link_record, item_conversation", fast},
 		{"a contact's timeline", past(rep, "contact", 110500, false), "conversation_link_record, item_conversation, task_who", fast},
-		{"a busy deal's open tasks", func() (string, []any) { return e.nextSQL(c, manager, &e.comings[0], 140001, false) }, "task_what", busy},
-		{"a deal's events to come", func() (string, []any) { return e.nextSQL(c, manager, &e.comings[1], 140001, false) }, "event_what", fast},
-		{"an account's own open tasks", func() (string, []any) { return e.nextSQL(c, manager, &e.comings[0], 1005, true) }, "task_what", busy},
-		{"a page's items", func() (string, []any) { return e.itemsSQL(c, manager, 140001, page) }, "SEARCH l USING PRIMARY KEY", fast},
-		{"whether one may read an item", func() (string, []any) { return e.hearsSQL(c, rep), []any{4} }, "", fast},
+		{"a busy deal's open tasks", func() (string, []any) { return e.NextSQL(c, manager, "task", 140001, false) }, "task_what", busy},
+		{"a deal's events to come", func() (string, []any) { return e.NextSQL(c, manager, "event", 140001, false) }, "event_what", fast},
+		{"an account's own open tasks", func() (string, []any) { return e.NextSQL(c, manager, "task", 1005, true) }, "task_what", busy},
+		{"a page's items", func() (string, []any) { return e.ItemsSQL(c, manager, 140001, page) }, "SEARCH l USING PRIMARY KEY", fast},
+		{"whether one may read an item", func() (string, []any) { return e.HearsSQL(c, rep), []any{4} }, "", fast},
 		{"my tasks today", tasks(rep, "today", "mine"), "record_owner", views},
 		{"my overdue tasks", tasks(rep, "overdue", "mine"), "record_owner", views},
 		{"my upcoming tasks", tasks(rep, "upcoming", "mine"), "record_owner", views},
@@ -138,13 +138,13 @@ func TestActivityPlansOnALargeFile(t *testing.T) {
 		{"my week", calendar(rep, "week", "mine"), "record_owner", fast},
 		{"my team's month", calendar(manager, "month", "team"), "record_owner", fast},
 		{"the bell", func() (string, []any) {
-			return e.bellPageSQL(&Viewer{ID: 7}, e.bellLines(c, &Viewer{ID: 7}), 1<<62, 50)
+			return e.BellPageSQL(&Viewer{ID: 7}, e.BellLines(c, &Viewer{ID: 7}), 1<<62, 50)
 		}, "notification_user", fast},
 		{"the bell's count", func() (string, []any) {
-			return e.bellSQL(&Viewer{ID: 7}, "count(*)", "notification", " AND n.read_at IS NULL")
+			return e.BellSQL(&Viewer{ID: 7}, "count(*)", "notification", " AND n.read_at IS NULL")
 		}, "notification_unread", fast},
-		{"a record's followers", func() (string, []any) { return followersSQL, []any{140001} }, "", fast},
-		{"a record's files", func() (string, []any) { return filesSQL, []any{1005} }, "file_record", fast},
+		{"a record's followers", func() (string, []any) { return FollowersSQL, []any{140001} }, "", fast},
+		{"a record's files", func() (string, []any) { return FilesSQL, []any{1005} }, "file_record", fast},
 		{"a list by a tag", list(manager, Query{Object: "account", Tag: "tag 7"}), "record_tag_tag", fast},
 		{"what came due", func() (string, []any) {
 			return dueSQL, []any{"2026-12-05T11:55:00Z", "2026-12-05T12:00:00Z", "2026-12-04", "2026-12-06"}
@@ -156,7 +156,7 @@ func TestActivityPlansOnALargeFile(t *testing.T) {
 		var times []time.Duration
 		for range 15 {
 			began := time.Now()
-			rows, err := e.db.Query(query, args...)
+			rows, err := e.DB().Query(query, args...)
 			if err != nil {
 				t.Fatalf("%s: %v", shape.name, err)
 			}

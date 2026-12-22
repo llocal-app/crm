@@ -96,7 +96,7 @@ func (e *Engine) undelivered(ctx context.Context, b *supportBox, m Message) erro
 	if f.original != "" {
 		r := ref(f.original)
 		var item int64
-		if err := e.db.QueryRowContext(ctx, `UPDATE item SET delivery = 'bounced' WHERE ref_key = ? AND ref = ? AND direction = 'out' RETURNING id`, refKey(r), r).Scan(&item); err == nil {
+		if err := e.DB().QueryRowContext(ctx, `UPDATE item SET delivery = 'bounced' WHERE ref_key = ? AND ref = ? AND direction = 'out' RETURNING id`, RefKey(r), r).Scan(&item); err == nil {
 			e.Changed(Event{"activity", item})
 		} else if err != sql.ErrNoRows {
 			return err
@@ -104,7 +104,7 @@ func (e *Engine) undelivered(ctx context.Context, b *supportBox, m Message) erro
 	}
 	for _, a := range f.failed {
 		var people []int64
-		if err := each(ctx, e.db, `SELECT p.id FROM person p JOIN record r ON r.id = p.id WHERE p.email = ? AND r.deleted_at IS NULL`, []any{a}, func(rows *sql.Rows) error {
+		if err := Each(ctx, e.DB(), `SELECT p.id FROM person p JOIN record r ON r.id = p.id WHERE p.email = ? AND r.deleted_at IS NULL`, []any{a}, func(rows *sql.Rows) error {
 			var id int64
 			err := rows.Scan(&id)
 			people = append(people, id)
@@ -113,7 +113,7 @@ func (e *Engine) undelivered(ctx context.Context, b *supportBox, m Message) erro
 			return err
 		}
 		for _, p := range people {
-			if _, err := e.db.ExecContext(ctx, `UPDATE person SET email_bounced_at = ? WHERE id = ?`, e.now(), p); err != nil {
+			if _, err := e.DB().ExecContext(ctx, `UPDATE person SET email_bounced_at = ? WHERE id = ?`, e.Stamp(), p); err != nil {
 				return err
 			}
 			if err := e.stopFor(ctx, p, "bounced", 0); err != nil {

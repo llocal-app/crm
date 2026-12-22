@@ -21,9 +21,9 @@ func local(s string) time.Time {
 // Business time across nights, weekends, a holiday and a change of clocks: nine to five,
 // Monday to Friday, in Denver, with Thanksgiving off.
 func TestBusinessTime(t *testing.T) {
-	k := &calendar{zone: denver, off: [][2]string{{"2026-11-26", "2026-11-27"}}}
+	k := &OpenHours{Zone: denver, Off: [][2]string{{"2026-11-26", "2026-11-27"}}}
 	for d := 1; d <= 5; d++ {
-		k.week[d] = [][2]int{{540, 1020}}
+		k.Week[d] = [][2]int{{540, 1020}}
 	}
 	for _, c := range []struct {
 		name, from, want string
@@ -40,16 +40,16 @@ func TestBusinessTime(t *testing.T) {
 		{"over the change of clocks", "2026-10-30 16:30", "2026-11-02 09:30", 60},
 		{"two weeks of hours", "2026-12-07 09:00", "2026-12-18 17:00", 80 * 60},
 	} {
-		got := k.add(local(c.from).UTC(), time.Duration(c.minutes)*time.Minute)
+		got := k.Add(local(c.from).UTC(), time.Duration(c.minutes)*time.Minute)
 		if !got.Equal(local(c.want)) {
 			t.Errorf("%s: %d minutes from %s run out at %s, want %s", c.name, c.minutes, c.from, got.In(denver).Format("2006-01-02 15:04 Mon"), c.want)
 		}
-		if back := k.between(local(c.from), got); back != time.Duration(c.minutes)*time.Minute {
+		if back := k.Between(local(c.from), got); back != time.Duration(c.minutes)*time.Minute {
 			t.Errorf("%s: %s to %s counts %s, want %d minutes", c.name, c.from, c.want, back, c.minutes)
 		}
 	}
-	var always *calendar
-	if got := always.add(local("2026-12-05 10:00"), time.Hour); !got.Equal(local("2026-12-05 11:00")) {
+	var always *OpenHours
+	if got := always.Add(local("2026-12-05 10:00"), time.Hour); !got.Equal(local("2026-12-05 11:00")) {
 		t.Errorf("a clock that counts every minute: %s", got)
 	}
 }
@@ -118,7 +118,7 @@ func TestCaseClocks(t *testing.T) {
 					must(e.Submit(ctx, cy, id, Submission{Kind: "reply", Body: "Which browser are you using?"}))(t)
 				case "customer":
 					ok(t, e.write(ctx, &Viewer{Admin: true, Through: "mail"}, func(w *work) error {
-						k := must(e.kase(w.ctx, w.tx, id))(t)
+						k := must(e.kase(w.Ctx, w.Tx, id))(t)
 						return w.customerWrote(k)
 					}))
 				case "set":
@@ -168,7 +168,7 @@ func TestCaseClocks(t *testing.T) {
 			}
 			// What the case keeps for lists to sort by is its soonest running clock, as read now.
 			var due sql.NullString
-			ok(t, e.db.QueryRow(`SELECT sla_due_at FROM support_case WHERE id = ?`, id).Scan(&due))
+			ok(t, e.DB().QueryRow(`SELECT sla_due_at FROM support_case WHERE id = ?`, id).Scan(&due))
 			soonest := ""
 			for _, k := range clocks {
 				if d, _ := k.Due.(string); d != "" && (soonest == "" || d < soonest) {
@@ -208,7 +208,7 @@ func TestABreachIsToldOnce(t *testing.T) {
 	}
 	told := func() map[string]int {
 		out := map[string]int{}
-		rows := must(e.db.Query(`SELECT kind, count(*) FROM notification WHERE record_id = ? GROUP BY kind`, id))(t)
+		rows := must(e.DB().Query(`SELECT kind, count(*) FROM notification WHERE record_id = ? GROUP BY kind`, id))(t)
 		defer rows.Close()
 		for rows.Next() {
 			var kind string
@@ -231,7 +231,7 @@ func TestABreachIsToldOnce(t *testing.T) {
 	}
 	// Each is dated when it came true, not when the tick noticed: the bell says the time the case says.
 	when := map[string]string{}
-	rows := must(e.db.Query(`SELECT kind, created_at FROM notification WHERE record_id = ?`, id))(t)
+	rows := must(e.DB().Query(`SELECT kind, created_at FROM notification WHERE record_id = ?`, id))(t)
 	for rows.Next() {
 		var kind, at string
 		ok(t, rows.Scan(&kind, &at))
@@ -255,10 +255,10 @@ func sweepService(t *testing.T, e *Engine, v *Viewer, seen map[int64]bool) []any
 	c := e.Catalog()
 	for _, id := range keysOf(seen) {
 		var kind int64
-		if err := e.db.QueryRow(`SELECT object_id FROM record WHERE id = ? AND deleted_at IS NULL`, id).Scan(&kind); err != nil {
+		if err := e.DB().QueryRow(`SELECT object_id FROM record WHERE id = ? AND deleted_at IS NULL`, id).Scan(&kind); err != nil {
 			continue
 		}
-		switch c.byID[kind].Name {
+		switch c.ByID[kind].Name {
 		case "case":
 			all = append(all, must(e.CaseConversation(ctx, v, id, 0, 2))(t), must(e.Clocks(ctx, v, id))(t), must(e.ClocksAt(ctx, v, id, map[string]any{"priority": "Urgent"}))(t), must(e.Ratings(ctx, v, id))(t),
 				must(e.CaseRouting(ctx, v, id))(t))
@@ -302,7 +302,7 @@ func TestSearchFindsOpenWorkFirst(t *testing.T) {
 		t.Fatalf("searching freezer found %v first, want the open case %d", hits, open)
 	}
 	var number string
-	ok(t, e.db.QueryRow(`SELECT name FROM record WHERE id = ?`, open).Scan(&number))
+	ok(t, e.DB().QueryRow(`SELECT name FROM record WHERE id = ?`, open).Scan(&number))
 	n, _ := strconv.Atoi(number)
 	if hits := must(e.Find(ctx, cy, fmt.Sprint(n), "", false, 20))(t); len(hits) == 0 || hits[0].ID != open {
 		t.Errorf("its number %d found %v", n, hits)
@@ -315,7 +315,7 @@ func TestACaseMadeByHandIsWithItsMakersTeam(t *testing.T) {
 	e := start(t)
 	team := func(id int64) any {
 		var x any
-		ok(t, e.db.QueryRow(`SELECT owner_team_id FROM record WHERE id = ?`, id).Scan(&x))
+		ok(t, e.DB().QueryRow(`SELECT owner_team_id FROM record WHERE id = ?`, id).Scan(&x))
 		return x
 	}
 	if got := team(must(e.Create(ctx, cy, "case", map[string]any{"subject": "Dishwasher leaking"}))(t)); got != int64(2) {

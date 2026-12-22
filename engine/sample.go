@@ -24,20 +24,20 @@ func (e *Engine) alderwood() {
 // writeSample writes the sample company as a bundle, dated around now in the company's time.
 // Every record is the person's who loads it, and carries the Sample tag.
 func writeSample(out *bytes.Buffer, c *Catalog, v *Viewer, now time.Time) error {
-	now = now.In(c.zone)
+	now = now.In(c.Zone())
 	day := func(n int) string { return now.AddDate(0, 0, n).Format(time.DateOnly) }
 	at := func(n, hour, minute int) time.Time {
 		d := now.AddDate(0, 0, n)
-		return time.Date(d.Year(), d.Month(), d.Day(), hour, minute, 0, 0, c.zone)
+		return time.Date(d.Year(), d.Month(), d.Day(), hour, minute, 0, 0, c.Zone())
 	}
-	utc := func(t time.Time) string { return t.UTC().Format(stamp) }
+	utc := func(t time.Time) string { return t.UTC().Format(Stamp) }
 	ago := func(days int, hours float64) string {
 		return utc(now.AddDate(0, 0, -days).Add(-time.Duration(hours * float64(time.Hour))))
 	}
 	// The quarter so far, by the company's year: what was won is spread over it, so this
 	// quarter's figures are never empty, whatever day it is.
 	back := (int(now.Month()) - max(c.Company.FiscalMonth, 1) + 12) % 3
-	into := int(now.Sub(time.Date(now.Year(), now.Month()-time.Month(back), 1, 0, 0, 0, 0, c.zone)).Hours() / 24)
+	into := int(now.Sub(time.Date(now.Year(), now.Month()-time.Month(back), 1, 0, 0, 0, 0, c.Zone())).Hours() / 24)
 
 	// Stages are the company's, by what they mean: an open deal's step of five lands on the
 	// open stage as far along, however many there are.
@@ -238,7 +238,7 @@ func writeSample(out *bytes.Buffer, c *Catalog, v *Viewer, now time.Time) error 
 		}
 		refs := map[string]string{}
 		for i, r := range on {
-			refs[onName(i+1)] = r
+			refs[OnName(i+1)] = r
 		}
 		add("activity", id, utc(when), fields, refs)
 	}
@@ -338,9 +338,9 @@ func writeSample(out *bytes.Buffer, c *Catalog, v *Viewer, now time.Time) error 
 	for _, name := range []string{"account", "contact", "lead", "opportunity", "case", "task", "event", "activity"} {
 		var so bundle.Object
 		if name == "activity" {
-			so = activityObject()
+			so = ActivityObject()
 		} else {
-			so, _ = exported(c, c.objects[name])
+			so, _ = ExportObject(c, c.ByName[name])
 		}
 		so.Count = int64(len(lines[name]))
 		m.Objects = append(m.Objects, so)

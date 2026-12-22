@@ -210,54 +210,54 @@ type grouping struct {
 	kind        string
 }
 
-func (e *Engine) ready(c *Catalog, v *Viewer, def *Report) (*plan, error) {
+func (e *Engine) Ready(c *Catalog, v *Viewer, def *Report) (*plan, error) {
 	o, err := c.Object(def.Object)
 	if err != nil {
 		return nil, err
 	}
 	if o.Kind != "record" && o.Kind != "detail" && o.Kind != "talk" {
-		return nil, refuse(400, "A report is of an object with records, like opportunity: %s is none.", o.Name)
+		return nil, Refuse(400, "A report is of an object with records, like opportunity: %s is none.", o.Name)
 	}
 	p := &plan{e: e, c: c, v: v, def: def, asked: o, root: o}
 	switch child, lookup, down := strings.Cut(def.With, "."); {
 	case def.With == "":
 	case def.With == "history":
-		if p.stays = stageOf(o); p.stays == nil {
-			return nil, refuse(400, "%s have no stage, so no time in each.", o.Plural)
+		if p.stays = StageOf(o); p.stays == nil {
+			return nil, Refuse(400, "%s have no stage, so no time in each.", o.Plural)
 		}
 	case down:
-		x := c.objects[child]
-		if x == nil || x.RemovedAt != "" || !x.stored() || x.byName[lookup] == nil || !slices.Contains(c.family(x.byName[lookup].lookupOr()), o) {
-			return nil, refuse(400, "%s is no lookup to %s.", def.With, strings.ToLower(o.Plural))
+		x := c.ByName[child]
+		if x == nil || x.RemovedAt != "" || !x.Stored() || x.byName[lookup] == nil || !slices.Contains(c.family(x.byName[lookup].lookupOr()), o) {
+			return nil, Refuse(400, "%s is no lookup to %s.", def.With, strings.ToLower(o.Plural))
 		}
 		p.root, p.down = x, x.byName[lookup]
 	default:
 		f := o.byName[def.With]
-		if f == nil || f.lookup == nil || f.Type == "stage" {
-			return nil, refuse(400, "%s have no lookup called %s.", o.Plural, def.With)
+		if f == nil || f.Target == nil || f.Type == "stage" {
+			return nil, Refuse(400, "%s have no lookup called %s.", o.Plural, def.With)
 		}
 		p.up = f
 	}
 	for _, x := range []*Object{p.asked, p.root} {
 		if !e.readable(c, v, x) {
-			return nil, refuse(403, "%s aren’t yours to see.", x.Plural)
+			return nil, Refuse(403, "%s aren’t yours to see.", x.Plural)
 		}
 	}
 	if len(def.Rows) > 2 {
-		return nil, refuse(400, "A report's rows are grouped by two fields at most.")
+		return nil, Refuse(400, "A report's rows are grouped by two fields at most.")
 	}
 	// A funnel counts each record in every stage up to the furthest it reached: its table and the
 	// records behind each step are read the same way.
-	if st := stageOf(p.root); def.Chart == "funnel" && st != nil && p.down == nil && p.stays == nil && len(def.Rows) == 1 && def.Rows[0].Field == st.Name && def.Across == nil {
+	if st := StageOf(p.root); def.Chart == "funnel" && st != nil && p.down == nil && p.stays == nil && len(def.Rows) == 1 && def.Rows[0].Field == st.Name && def.Across == nil {
 		def.Rows = []By{{Field: st.Name, By: "reached"}}
 		for _, m := range def.Values {
 			if m.Fn != "count" && m.Fn != "sum" {
-				return nil, refuse(400, "A funnel counts or adds up what reached each stage: it has no %s.", m.Fn)
+				return nil, Refuse(400, "A funnel counts or adds up what reached each stage: it has no %s.", m.Fn)
 			}
 		}
 	}
 	if len(def.Values) > 6 || len(def.Columns) > 40 {
-		return nil, refuse(400, "A report has 6 figures and 40 columns at most.")
+		return nil, Refuse(400, "A report has 6 figures and 40 columns at most.")
 	}
 	// What decides which records and how they group is read whole or not at all; a figure or a
 	// column of a field hidden from the reader is left out, and the rest is answered.
@@ -290,7 +290,7 @@ func (e *Engine) ready(c *Catalog, v *Viewer, def *Report) (*plan, error) {
 	}
 	for _, m := range def.Values {
 		if !slices.Contains([]string{"count", "sum", "avg", "min", "max", "share"}, m.Fn) {
-			return nil, refuse(400, "%q is not a figure: use count, sum, avg, min, max or share.", m.Fn)
+			return nil, Refuse(400, "%q is not a figure: use count, sum, avg, min, max or share.", m.Fn)
 		}
 	}
 	if def.Date != "" && def.Date != "-" {
@@ -344,10 +344,10 @@ func (e *Engine) ready(c *Catalog, v *Viewer, def *Report) (*plan, error) {
 }
 
 func (f *Field) lookupOr() *Object {
-	if f.lookup == nil {
+	if f.Target == nil {
 		return &Object{}
 	}
-	return f.lookup
+	return f.Target
 }
 
 // written is a name of the report's as the rows' object writes it, and whether it is one of
@@ -365,7 +365,7 @@ func (p *plan) written(name string) (string, bool, error) {
 		// A record's stage is its own: its category and place are no second object.
 		return name, false, nil
 	case dotted && (p.up == nil || head != p.up.Name || strings.Contains(rest, ".")):
-		return "", false, refuse(400, "%s is not a field of %s or of the one object beside them.", name, strings.ToLower(p.asked.Plural))
+		return "", false, Refuse(400, "%s is not a field of %s or of the one object beside them.", name, strings.ToLower(p.asked.Plural))
 	}
 	return name, false, nil
 }
@@ -384,7 +384,7 @@ func (p *plan) fields(name string) ([]*Field, error) {
 	}
 	if history {
 		if stay[path] == nil {
-			return nil, refuse(400, "A stay in a stage has its stage, days and entered_at, not %s.", path)
+			return nil, Refuse(400, "A stay in a stage has its stage, days and entered_at, not %s.", path)
 		}
 		return nil, nil
 	}
@@ -400,23 +400,23 @@ func (p *plan) fields(name string) ([]*Field, error) {
 		case f == nil:
 			said := fmt.Sprintf("%s have no field called %s.", o.Plural, part)
 			for _, g := range p.c.gone {
-				if g.Name == part && (g.object == o || g.object == o.base) {
+				if g.Name == part && (g.Object == o || g.Object == o.base) {
 					said = g.Label + " was removed, and this report reads it."
 				}
 			}
 			return nil, &Error{Status: 400, Fields: []FieldError{{name, said}}}
-		case !last && f.lookup == nil:
-			return nil, refuse(400, "%s is not a lookup, so nothing follows it in %s.", f.Label, name)
+		case !last && f.Target == nil:
+			return nil, Refuse(400, "%s is not a lookup, so nothing follows it in %s.", f.Label, name)
 		}
-		if fields = append(fields, f); f.lookup != nil {
-			o = f.lookup
+		if fields = append(fields, f); f.Target != nil {
+			o = f.Target
 		}
 	}
 	return fields, nil
 }
 
 // path is a name of the report's in a statement: where its value is, and its field.
-func (p *plan) path(s *sel, name string) (string, *Field, error) {
+func (p *plan) path(s *Select, name string) (string, *Field, error) {
 	path, history, err := p.written(name)
 	if err != nil {
 		return "", nil, err
@@ -436,7 +436,7 @@ func (p *plan) query() (Query, error) {
 			return q, err
 		}
 		if history {
-			return q, refuse(400, "A report is filtered by its records' fields, not by %s.", f.Field)
+			return q, Refuse(400, "A report is filtered by its records' fields, not by %s.", f.Field)
 		}
 		q.Filters = append(q.Filters, Filter{path, f.Op, f.Value})
 	}
@@ -445,11 +445,11 @@ func (p *plan) query() (Query, error) {
 
 // narrow adds to a statement what only a report asks: that a row has the record it belongs
 // beside, each stay in a stage, whose records they are, the newest only, and one group's rows.
-func (p *plan) narrow(s *sel) error {
+func (p *plan) narrow(s *Select) error {
 	owner := s.root
 	if p.down != nil {
 		owner = s.follow(s.root, p.down)
-		s.where = append(s.where, owner.rec+".id IS NOT NULL")
+		s.Where = append(s.Where, owner.rec+".id IS NOT NULL")
 	}
 	stays := ""
 	if p.stays != nil {
@@ -459,7 +459,7 @@ func (p *plan) narrow(s *sel) error {
 			SELECT hr.id AS rec, 0 AS n, hr.created_at AS at, coalesce((SELECT h.old_value FROM field_history h WHERE h.record_id = hr.id AND +h.field_id = %[1]d
 				ORDER BY h.changed_at, h.id LIMIT 1), ht.%[2]s) AS stage FROM record hr JOIN %[3]s ht ON ht.id = hr.id WHERE hr.object_id = %[4]d AND hr.deleted_at IS NULL
 			UNION ALL SELECT h.record_id, h.id, h.changed_at, h.new_value FROM field_history h WHERE h.field_id = %[1]d)) sh`,
-			p.stays.ID, ident(p.stays.Column), ident(p.root.Table), p.root.ID)
+			p.stays.ID, Ident(p.stays.Column), Ident(p.root.Table), p.root.ID)
 		if !p.listing {
 			// A stage that ends the path (won, lost, closed) is where a record stopped, not one it
 			// passed through: it has no stay to time.
@@ -471,20 +471,20 @@ func (p *plan) narrow(s *sel) error {
 					}
 				}
 			}
-			s.joins = append(s.joins, "JOIN "+stays+" ON sh.rec = r.id AND CAST(sh.stage AS INTEGER) NOT IN ("+ints(ends)+")")
+			s.joins = append(s.joins, "JOIN "+stays+" ON sh.rec = r.id AND CAST(sh.stage AS INTEGER) NOT IN ("+Ints(ends)+")")
 		}
 	}
 	if w := p.def.Whose; w != nil {
 		switch {
 		case p.root.Kind == "talk":
-			s.where = append(s.where, fmt.Sprintf("r.created_by IN (%s)", ints(append([]int64{0}, w.Users...))))
+			s.Where = append(s.Where, fmt.Sprintf("r.created_by IN (%s)", Ints(append([]int64{0}, w.Users...))))
 		case root(owner.o).Kind == "record" && owner.o.Kind == "record":
-			s.where = append(s.where, fmt.Sprintf("(%[1]s.owner_id IN (%[2]s) OR %[1]s.owner_team_id IN (%[3]s))", owner.rec, ints(append([]int64{0}, w.Users...)), ints(append([]int64{0}, w.Teams...))))
+			s.Where = append(s.Where, fmt.Sprintf("(%[1]s.owner_id IN (%[2]s) OR %[1]s.owner_team_id IN (%[3]s))", owner.rec, Ints(append([]int64{0}, w.Users...)), Ints(append([]int64{0}, w.Teams...))))
 			s.narrow = s.narrow || owner == s.root
 		}
 	}
-	if p.def.Sample && p.root.stored() {
-		s.where = append(s.where, fmt.Sprintf(`r.created_at >= coalesce((SELECT created_at FROM record INDEXED BY record_created WHERE object_id = %d AND deleted_at IS NULL
+	if p.def.Sample && p.root.Stored() {
+		s.Where = append(s.Where, fmt.Sprintf(`r.created_at >= coalesce((SELECT created_at FROM record INDEXED BY record_created WHERE object_id = %d AND deleted_at IS NULL
 			ORDER BY created_at DESC LIMIT 1 OFFSET %d), '')`, p.root.ID, sampleOf-1))
 	}
 	if len(p.at) == 0 {
@@ -510,34 +510,34 @@ func (p *plan) narrow(s *sel) error {
 		case bool:
 			cond = "coalesce(" + g.expr + ", 0) = " + map[bool]string{true: "1", false: "0"}[value]
 		case float64:
-			if cond = g.expr + " = " + s.arg(value); value == math.Trunc(value) {
-				cond = g.expr + " = " + s.arg(int64(value))
+			if cond = g.expr + " = " + s.Arg(value); value == math.Trunc(value) {
+				cond = g.expr + " = " + s.Arg(int64(value))
 			}
 		case string:
-			cond = g.expr + " = " + s.arg(value)
+			cond = g.expr + " = " + s.Arg(value)
 		default:
-			return refuse(400, "A group's value is one value: text, a number, true or false, or none.")
+			return Refuse(400, "A group's value is one value: text, a number, true or false, or none.")
 		}
 		if stage, _ := number(at.Value); g.by == "reached" {
-			cond = g.expr + " IN (" + ints(append([]int64{0}, p.onFrom(int64(stage))...)) + ")"
+			cond = g.expr + " IN (" + Ints(append([]int64{0}, p.onFrom(int64(stage))...)) + ")"
 		}
 		if _, history, _ := p.written(bys[i].Field); history {
 			cond = "r.id IN (SELECT sh.rec FROM " + stays + " WHERE " + cond + ")"
 		}
-		s.where = append(s.where, cond)
+		s.Where = append(s.Where, cond)
 	}
 	return nil
 }
 
 // group is a field grouped by, in a statement: what the rows are grouped on and what each
 // group reads as, where its value alone does not say.
-func (p *plan) group(s *sel, by By) (*grouping, error) {
+func (p *plan) group(s *Select, by By) (*grouping, error) {
 	x, f, err := p.path(s, by.Field)
 	if err != nil {
 		return nil, err
 	}
-	g := &grouping{expr: x, f: f, by: by.By, kind: f.as()}
-	switch as := f.as(); {
+	g := &grouping{expr: x, f: f, by: by.By, kind: f.As()}
+	switch as := f.As(); {
 	case f.Type == "stage" && by.By == "reached":
 		g.expr, g.kind = p.furthest(s, x, f), "stage"
 	case f.Type == "stage":
@@ -545,7 +545,7 @@ func (p *plan) group(s *sel, by By) (*grouping, error) {
 	case as == "date" || as == "datetime":
 		day := x
 		if as == "datetime" {
-			day = s.c.localDay(x, s.e.Now())
+			day = LocalDay(s.c.zone, x, s.e.Now())
 		}
 		// The day is worked out once a row, as d, however often its cut reads it.
 		of := func(cut string) string { return "(SELECT " + cut + " FROM (SELECT " + day + " AS d))" }
@@ -556,12 +556,12 @@ func (p *plan) group(s *sel, by By) (*grouping, error) {
 			"age":     of("CASE WHEN d IS NULL THEN NULL WHEN julianday(:today) - julianday(d) < 1 THEN 0 WHEN julianday(:today) - julianday(d) < 4 THEN 1 WHEN julianday(:today) - julianday(d) < 8 THEN 2 WHEN julianday(:today) - julianday(d) < 31 THEN 3 ELSE 4 END"),
 		}[by.By]
 		if !ok {
-			return nil, refuse(400, "A day is grouped by day, week, month, quarter, year or age, not by %s.", by.By)
+			return nil, Refuse(400, "A day is grouped by day, week, month, quarter, year or age, not by %s.", by.By)
 		}
 		g.expr, g.kind, g.by = expr, "date", cmp.Or(by.By, "month")
 	case as == "long_text" || as == "rich_text":
-		return nil, refuse(400, "%s is too long a text to group by.", f.Label)
-	case f.lookup != nil:
+		return nil, Refuse(400, "%s is too long a text to group by.", f.Label)
+	case f.Target != nil:
 		// By the record a lookup points at, as far as the reader may read it: what they may
 		// not is one group with no name.
 		path, _, _ := p.written(by.Field)
@@ -616,7 +616,7 @@ func (p *plan) onFrom(stage int64) []int64 {
 
 // furthest is the furthest stage a record reached on its way, from its stage now and every
 // stage its history names; one made where it was lost, with no history, reached the first.
-func (p *plan) furthest(s *sel, x string, f *Field) string {
+func (p *plan) furthest(s *Select, x string, f *Field) string {
 	var place, first strings.Builder
 	var ids []int64
 	for _, on := range p.passed() {
@@ -635,7 +635,7 @@ func (p *plan) furthest(s *sel, x string, f *Field) string {
 	rec := s.root.rec + ".id"
 	return fmt.Sprintf(`coalesce((SELECT v FROM (SELECT %[1]s AS v UNION ALL SELECT CAST(h.old_value AS INTEGER) FROM field_history h WHERE h.record_id = %[2]s AND +h.field_id = %[3]d
 		UNION ALL SELECT CAST(h.new_value AS INTEGER) FROM field_history h WHERE h.record_id = %[2]s AND +h.field_id = %[3]d) WHERE v IN (%[4]s) ORDER BY CASE v%[5]s END DESC LIMIT 1), CASE %[1]s%[6]s END)`,
-		x, rec, f.ID, ints(append([]int64{0}, ids...)), place.String(), first.String())
+		x, rec, f.ID, Ints(append([]int64{0}, ids...)), place.String(), first.String())
 }
 
 // reach turns a funnel's groups, each the records whose furthest stage it is, into each stage's
@@ -672,14 +672,14 @@ func (p *plan) reach(g *grouping, values []Figure, rows []*Bucket) []*Bucket {
 // SQLite itself: for each stretch between two changes of the clock, the time shifted by that
 // stretch's hours. Thirty years back and five on; a time outside them is asked of the formula
 // language's own function, which is right for any time and slower.
-func (c *Catalog) localDay(x string, now time.Time) string {
+func LocalDay(zone *time.Location, x string, now time.Time) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "CASE WHEN %s >= '%s' THEN formula_day(%s, :zone)", x, now.AddDate(5, 0, 0).UTC().Format(stamp), x)
+	fmt.Fprintf(&b, "CASE WHEN %s >= '%s' THEN formula_day(%s, :zone)", x, now.AddDate(5, 0, 0).UTC().Format(Stamp), x)
 	since := now.AddDate(-30, 0, 0)
-	for t := now.AddDate(5, 0, 0).In(c.zone); ; {
+	for t := now.AddDate(5, 0, 0).In(zone); ; {
 		start, _ := t.ZoneBounds()
 		_, offset := t.Zone()
-		fmt.Fprintf(&b, " WHEN %s >= '%s' THEN date(%s, '%+d seconds')", x, maxTime(start, since).UTC().Format(stamp), x, offset)
+		fmt.Fprintf(&b, " WHEN %s >= '%s' THEN date(%s, '%+d seconds')", x, maxTime(start, since).UTC().Format(Stamp), x, offset)
 		if !start.After(since) {
 			break
 		}
@@ -696,7 +696,7 @@ func maxTime(a, b time.Time) time.Time {
 }
 
 // measure is a figure in a statement: the one or two sums it is worked out from.
-func (p *plan) measure(s *sel, m Measure) (string, string, Figure, error) {
+func (p *plan) measure(s *Select, m Measure) (string, string, Figure, error) {
 	fig := Figure{Label: m.Label, Kind: "number", Fn: m.Fn, Field: m.Field}
 	if m.Fn == "count" && m.Field == "" {
 		fig.Label = cmp.Or(fig.Label, "Count")
@@ -706,7 +706,7 @@ func (p *plan) measure(s *sel, m Measure) (string, string, Figure, error) {
 	if err != nil {
 		return "", "", fig, err
 	}
-	as := f.as()
+	as := f.As()
 	numeric, day := as == "number" || as == "currency" || as == "percent", as == "date" || as == "datetime"
 	// "Average amount", and "Average ARR": a word is lowered, never an acronym.
 	lowered := func(label string) string {
@@ -725,8 +725,8 @@ func (p *plan) measure(s *sel, m Measure) (string, string, Figure, error) {
 		if err != nil {
 			return "", "", fig, err
 		}
-		if a := since.as(); !day || a != "date" && a != "datetime" || m.Fn == "sum" || m.Fn == "count" || m.Fn == "share" {
-			return "", "", fig, refuse(400, "The time from %s to %s is averaged, or its least or most taken, and both are days.", since.Label, f.Label)
+		if a := since.As(); !day || a != "date" && a != "datetime" || m.Fn == "sum" || m.Fn == "count" || m.Fn == "share" {
+			return "", "", fig, Refuse(400, "The time from %s to %s is averaged, or its least or most taken, and both are days.", since.Label, f.Label)
 		}
 		x, numeric, fig.Kind = "(julianday("+x+") - julianday("+from+")) * 1440.0", true, "duration"
 		label = words + "time to " + lowered(f.Label)
@@ -750,12 +750,12 @@ func (p *plan) measure(s *sel, m Measure) (string, string, Figure, error) {
 		return "sum(" + held + ")", "count(*)", fig, nil
 	case "min", "max":
 		if !numeric && !day {
-			return "", "", fig, refuse(400, "%s is neither a number nor a day, so it has no least or most.", f.Label)
+			return "", "", fig, Refuse(400, "%s is neither a number nor a day, so it has no least or most.", f.Label)
 		}
 		return m.Fn + "(" + x + ")", "NULL", fig, nil
 	}
 	if !numeric {
-		return "", "", fig, refuse(400, "%s is not a number, so it has no %s.", f.Label, map[string]string{"sum": "sum", "avg": "average"}[m.Fn])
+		return "", "", fig, Refuse(400, "%s is not a number, so it has no %s.", f.Label, map[string]string{"sum": "sum", "avg": "average"}[m.Fn])
 	}
 	if m.Fn == "avg" {
 		return "sum(" + x + ")", "count(" + x + ")", fig, nil
@@ -767,7 +767,7 @@ func (p *plan) measure(s *sel, m Measure) (string, string, Figure, error) {
 // they may read, and with nothing at all where it reads a field hidden from them.
 func (e *Engine) Report(ctx context.Context, v *Viewer, def Report) (_ *Answer, err error) {
 	c := e.Catalog()
-	p, err := e.ready(c, v, &def)
+	p, err := e.Ready(c, v, &def)
 	if err != nil {
 		return nil, err
 	}
@@ -778,11 +778,11 @@ func (e *Engine) Report(ctx context.Context, v *Viewer, def Report) (_ *Answer, 
 	if out.Hidden, out.Unseen = p.hidden, p.unseen; len(p.hidden) > 0 {
 		return out, nil
 	}
-	query, args, groups, err := e.reportSQL(c, v, p, out)
+	query, args, groups, err := e.ReportSQL(c, v, p, out)
 	if err != nil {
 		return nil, err
 	}
-	ctx, done := bounded(ctx, &err)
+	ctx, done := Bounded(ctx, &err)
 	defer done()
 	measures := len(out.Values)
 	total := &Bucket{byKey: map[any]*Bucket{}, across: map[any]*Cell{}}
@@ -793,9 +793,9 @@ func (e *Engine) Report(ctx context.Context, v *Viewer, def Report) (_ *Answer, 
 	}
 	var columns []any
 	n := 0
-	err = each(ctx, e.db, query, args, func(rows *sql.Rows) error {
+	err = Each(ctx, e.db, query, args, func(rows *sql.Rows) error {
 		if n++; n > reportGroups {
-			return refuse(400, "That makes over %d groups. Group by something with fewer values, or add a filter.", reportGroups)
+			return Refuse(400, "That makes over %d groups. Group by something with fewer values, or add a filter.", reportGroups)
 		}
 		keys, said := make([]any, 3), make([]sql.NullString, 3)
 		var count int64
@@ -923,7 +923,7 @@ func (e *Engine) Report(ctx context.Context, v *Viewer, def Report) (_ *Answer, 
 	if out.Rows = total.Children; out.Rows == nil {
 		out.Rows = []*Bucket{}
 	}
-	if def.Sample && p.root.stored() {
+	if def.Sample && p.root.Stored() {
 		var more int
 		if err := e.db.QueryRowContext(ctx, `SELECT count(*) FROM (SELECT 1 FROM record INDEXED BY record_created WHERE object_id = ? AND deleted_at IS NULL LIMIT ?)`, p.root.ID, sampleOf+1).Scan(&more); err != nil {
 			return nil, err
@@ -983,13 +983,13 @@ func text(v any) any {
 }
 
 // reportSQL is the statement for a report's figures: a row for each group there is.
-func (e *Engine) reportSQL(c *Catalog, v *Viewer, p *plan, out *Answer) (string, []any, []*grouping, error) {
+func (e *Engine) ReportSQL(c *Catalog, v *Viewer, p *plan, out *Answer) (string, []any, []*grouping, error) {
 	q, err := p.query()
 	if err != nil {
 		return "", nil, nil, err
 	}
 	q.total = true
-	s, err := e.prepare(c, v, &q)
+	s, err := e.Prepare(c, v, &q)
 	if err != nil {
 		return "", nil, nil, err
 	}
@@ -1039,7 +1039,7 @@ func (e *Engine) reportSQL(c *Catalog, v *Viewer, p *plan, out *Answer) (string,
 	if len(by) > 0 {
 		tail = " GROUP BY " + strings.Join(by, ", ") + tail
 	}
-	query, args := s.sql(strings.Join(selects, ", "), tail)
+	query, args := s.SQL(strings.Join(selects, ", "), tail)
 	return query, args, groups, nil
 }
 
@@ -1115,7 +1115,7 @@ func (p *plan) key(g *grouping, value any, said string) Key {
 	case value == nil:
 		k.Label = ""
 	case g.kind == "stage":
-		if st := p.c.stages[num(value)]; st != nil {
+		if st := p.c.StageByID[Num(value)]; st != nil {
 			k.Label, k.Tone = st.Name, st.Category
 		}
 	case g.kind == "picklist":
@@ -1134,7 +1134,7 @@ func (p *plan) key(g *grouping, value any, said string) Key {
 	case g.kind == "checkbox":
 		k.Label = map[bool]string{true: "Yes", false: "No"}[value == true]
 	case g.by == "age":
-		k.Label = ages[num(value)]
+		k.Label = ages[Num(value)]
 	case g.kind != "lookup":
 		k.Label = fmt.Sprint(value)
 	}
@@ -1187,12 +1187,12 @@ func (p *plan) sort(g *grouping, keys []Key) {
 // value for each grouping in turn, the rows' two and then the one across, nil for any.
 func (e *Engine) ReportRows(ctx context.Context, v *Viewer, def Report, at []*At, sort []string, after string, limit int) (*Page, error) {
 	c := e.Catalog()
-	p, err := e.ready(c, v, &def)
+	p, err := e.Ready(c, v, &def)
 	if err != nil {
 		return nil, err
 	}
 	if len(p.hidden) > 0 {
-		return nil, refuse(403, "%s is hidden from you, and this report reads it.", strings.Join(p.hidden, ", "))
+		return nil, Refuse(403, "%s is hidden from you, and this report reads it.", strings.Join(p.hidden, ", "))
 	}
 	p.at, p.listing = at, true
 	q, err := p.query()
@@ -1212,7 +1212,7 @@ func (e *Engine) ReportRows(ctx context.Context, v *Viewer, def Report, at []*At
 	}
 	if len(q.Fields) == 0 && len(p.root.Views) > 0 {
 		for _, name := range p.root.Views[0].Columns {
-			if _, _, err := e.sel(c, v, p.root, false).path(name); err == nil && !strings.Contains(name, ".") {
+			if _, _, err := e.Select(c, v, p.root, false).path(name); err == nil && !strings.Contains(name, ".") {
 				q.Fields = append(q.Fields, name)
 				columns = append(columns, [2]string{map[bool]string{true: p.root.Name + "."}[p.down != nil] + name, name})
 			}
@@ -1229,12 +1229,12 @@ func (e *Engine) ReportRows(ctx context.Context, v *Viewer, def Report, at []*At
 	for _, name := range sort {
 		path, history, err := p.written(strings.TrimPrefix(name, "-"))
 		if err != nil || history {
-			return nil, cmp.Or[error](err, refuse(400, "Rows are sorted by their records' fields."))
+			return nil, cmp.Or[error](err, Refuse(400, "Rows are sorted by their records' fields."))
 		}
 		q.Sort = append(q.Sort, name[:len(name)-len(strings.TrimPrefix(name, "-"))]+path)
 	}
 	q.After, q.Limit = after, limit
-	page, err := e.list(ctx, e.db, c, v, q)
+	page, err := e.ListIn(ctx, e.db, c, v, q)
 	if err != nil {
 		return nil, err
 	}

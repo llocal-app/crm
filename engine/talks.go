@@ -83,7 +83,7 @@ func (t *Talk) placed(more ...string) string {
 func (t *Talk) loose() string {
 	cond := "1"
 	for _, table := range t.Holders {
-		cond += fmt.Sprintf(" AND NOT EXISTS (SELECT 1 FROM %s WHERE conversation_id = conversation.id)", ident(table))
+		cond += fmt.Sprintf(" AND NOT EXISTS (SELECT 1 FROM %s WHERE conversation_id = conversation.id)", Ident(table))
 	}
 	return cond
 }

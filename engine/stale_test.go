@@ -54,13 +54,13 @@ func TestAReadStoppedAtItsLimitLeavesNothingBehind(t *testing.T) {
 		func(ctx context.Context) error { return second(e.Timeline(ctx, ana, "account", acme, nil, "", 50)) },
 	}
 	rng := rand.New(rand.NewSource(1))
-	t.Cleanup(func() { readFor = 2 * time.Second })
+	t.Cleanup(func() { ReadFor = 2 * time.Second })
 	for round := range 400 {
-		readFor = time.Duration(rng.Intn(3000)) * time.Microsecond
+		ReadFor = time.Duration(rng.Intn(3000)) * time.Microsecond
 		reads[rng.Intn(len(reads))](ctx)
-		readFor = 2 * time.Second
+		ReadFor = 2 * time.Second
 		id := must(e.Create(ctx, ana, "account", map[string]any{"name": fmt.Sprint("Written ", round)}))(t)
-		for _, db := range []*sql.DB{e.db, e.db} {
+		for _, db := range []*sql.DB{e.DB(), e.DB()} {
 			if missed := unseen(t, db, id); missed != "" {
 				t.Fatalf("round %d: %s\n%v", round, missed, Pinned(ctx, db))
 			}

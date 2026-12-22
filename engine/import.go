@@ -38,7 +38,7 @@ const (
 )
 
 // stagingSQL makes a run's staging file: docs/SCHEMA.md's sql import block, held to it by a test.
-const stagingSQL = `-- kit: other_database: each move's own staging file, never app.db
+const StagingSQL = `-- kit: other_database: each move's own staging file, never app.db
 CREATE TABLE import_row (
   id             INTEGER PRIMARY KEY,
   source_object  TEXT NOT NULL,
@@ -118,9 +118,9 @@ type ImportRun struct {
 	IsPull bool   `json:"is_pull,omitempty"`
 	From   string `json:"from,omitempty"`
 
-	conn     int64
-	manifest bundle.Manifest
-	summary  Summary
+	Conn     int64           `json:"-"`
+	Manifest bundle.Manifest `json:"-"`
+	Summary  Summary         `json:"-"`
 }
 
 // Tally is how many rows of a run are which. Of and Done count them by what the mapping makes
@@ -200,13 +200,13 @@ type quiet struct{}
 func hushed(ctx context.Context) bool { return ctx.Value(quiet{}) != nil }
 
 func (e *Engine) imports() {
-	e.jobs["import_pull"] = e.pullJob
+	e.jobs["import_pull"] = e.PullJob
 	e.jobs["import_stage"], e.jobs["import_load"], e.jobs["import_undo"], e.jobs["import_owners"] = e.stageJob, e.loadJob, e.undoJob, e.ownersJob
 	// A week after a move, its upload and staging go: what it made stays, with its keys.
 	e.jobs["import_tidy"] = func(_ context.Context, j *Job) error {
 		var id int64
 		fmt.Sscan(j.About, &id)
-		e.dropStaging(id)
+		e.DropStaging(id)
 		j.Done = true
 		return nil
 	}
@@ -236,7 +236,7 @@ func (e *Engine) roomFor(need int64, what string) error {
 		return err
 	}
 	if need > free {
-		return refuse(400, "%s needs about %s, and %s is free. %s", what, Bytes(need), Bytes(free), e.larger(need))
+		return Refuse(400, "%s needs about %s, and %s is free. %s", what, Bytes(need), Bytes(free), e.larger(need))
 	}
 	return nil
 }
@@ -270,7 +270,7 @@ func Bytes(n int64) string {
 // StartImport begins an upload: what the file is called and how large it is. Nothing is read
 // yet; the pieces follow.
 func (e *Engine) StartImport(ctx context.Context, v *Viewer, name string, size int64) (*ImportRun, error) {
-	if err := admin(v); err != nil {
+	if err := OnlyAdmin(v); err != nil {
 		return nil, err
 	}
 	if err := e.noSample(ctx); err != nil {
@@ -292,13 +292,13 @@ func (e *Engine) StartImport(ctx context.Context, v *Viewer, name string, size i
 	case ".csv", ".tsv", ".txt", ".xlsx", ".xlsm":
 		kind = "spreadsheet"
 	default:
-		return nil, refuse(400, "The CRM takes a bundle (.zip), a CSV file or an Excel workbook (.xlsx). Save it as one of those.")
+		return nil, Refuse(400, "The CRM takes a bundle (.zip), a CSV file or an Excel workbook (.xlsx). Save it as one of those.")
 	}
 	switch {
 	case size <= 0:
-		return nil, refuse(400, "That file is empty.")
+		return nil, Refuse(400, "That file is empty.")
 	case size > ImportMost:
-		return nil, refuse(400, "That file is over 4 GB, the most an upload may be. Leave the files out of the bundle, or split it by object.")
+		return nil, Refuse(400, "That file is over 4 GB, the most an upload may be. Leave the files out of the bundle, or split it by object.")
 	}
 	// The upload, and staging it: what a bundle unpacks to is some times what it is packed.
 	if err := e.roomFor(size+size*map[string]int64{"bundle": 6, "spreadsheet": 2}[kind]+64<<20, "Taking this file in"); err != nil {
@@ -309,10 +309,10 @@ func (e *Engine) StartImport(ctx context.Context, v *Viewer, name string, size i
 	}
 	var id int64
 	if err := e.db.QueryRowContext(ctx, `INSERT INTO import_run (kind, source, file_name, total_bytes, started_at, started_by) VALUES (?, '', ?, ?, ?, ?) RETURNING id`,
-		kind, name, size, e.now(), nullID(v.ID)).Scan(&id); err != nil {
+		kind, name, size, e.Stamp(), NullID(v.ID)).Scan(&id); err != nil {
 		return nil, err
 	}
-	return e.run(ctx, id)
+	return e.RunOf(ctx, id)
 }
 
 var uploading sync.Mutex
@@ -321,32 +321,32 @@ var uploading sync.Mutex
 // whole once the last is in. A piece sent from elsewhere than the end is refused with where
 // the upload is, so a page that was refreshed or cut off carries on from there.
 func (e *Engine) AddImportPiece(ctx context.Context, v *Viewer, id, offset int64, body io.Reader) (*ImportRun, error) {
-	if err := admin(v); err != nil {
+	if err := OnlyAdmin(v); err != nil {
 		return nil, err
 	}
 	uploading.Lock()
 	defer uploading.Unlock()
-	r, err := e.run(ctx, id)
+	r, err := e.RunOf(ctx, id)
 	if err != nil {
 		return nil, err
 	}
 	switch {
 	case r.State != "receiving" || r.Reading:
-		return nil, refuse(409, "This upload is already in.")
+		return nil, Refuse(409, "This upload is already in.")
 	case offset != r.Received:
 		return nil, &Error{Status: 409, Text: fmt.Sprintf("The upload is at %d bytes: send from there.", r.Received)}
 	}
 	piece, err := io.ReadAll(io.LimitReader(body, ImportPieceMost+1))
 	if err != nil {
-		return nil, refuse(400, "The piece was cut off. Send it again.")
+		return nil, Refuse(400, "The piece was cut off. Send it again.")
 	}
 	switch {
 	case len(piece) == 0:
-		return nil, refuse(400, "The piece is empty.")
+		return nil, Refuse(400, "The piece is empty.")
 	case len(piece) > ImportPieceMost:
-		return nil, refuse(400, "A piece is 8 MB at most.")
+		return nil, Refuse(400, "A piece is 8 MB at most.")
 	case offset+int64(len(piece)) > r.Total:
-		return nil, refuse(400, "That is more than the file was said to be. Start again with its size.")
+		return nil, Refuse(400, "That is more than the file was said to be. Start again with its size.")
 	}
 	f, err := e.Data.OpenFile(e.importFile(id, "upload"), os.O_WRONLY|os.O_CREATE, 0o644)
 	if err != nil {
@@ -363,7 +363,7 @@ func (e *Engine) AddImportPiece(ctx context.Context, v *Viewer, id, offset int64
 		err = cerr
 	}
 	if errors.Is(err, syscall.ENOSPC) || errors.Is(err, syscall.EDQUOT) {
-		return nil, refuse(400, "The disk is full: nothing more can be taken in. Make room, or move the CRM to a larger plan at llocal.")
+		return nil, Refuse(400, "The disk is full: nothing more can be taken in. Make room, or move the CRM to a larger plan at llocal.")
 	} else if err != nil {
 		return nil, err
 	}
@@ -376,11 +376,11 @@ func (e *Engine) AddImportPiece(ctx context.Context, v *Viewer, id, offset int64
 			return nil, err
 		}
 	}
-	return e.run(ctx, id)
+	return e.RunOf(ctx, id)
 }
 
 // run reads a run, with what its staging says of its rows while it stages or loads.
-func (e *Engine) run(ctx context.Context, id int64) (*ImportRun, error) {
+func (e *Engine) RunOf(ctx context.Context, id int64) (*ImportRun, error) {
 	r := &ImportRun{}
 	var manifest, summary string
 	var dry, flows int
@@ -391,14 +391,14 @@ func (e *Engine) run(ctx context.Context, id int64) (*ImportRun, error) {
 		FROM import_run WHERE id = ?2`, fmt.Sprint(id), id).Scan(&r.ID, &r.Kind, &r.Source, &r.Name, &r.State, &dry, &flows, &r.Received, &r.Total, &r.Error, &r.StartedAt, &r.StartedBy,
 		&r.FinishedAt, &manifest, &summary, &r.Reading, &r.Undoing, &conn, &r.HasToken, &r.Since, &r.Waiting)
 	if err == sql.ErrNoRows {
-		return nil, refuse(404, "There's no such import.")
+		return nil, Refuse(404, "There's no such import.")
 	} else if err != nil {
 		return nil, err
 	}
-	r.DryRun, r.FlowsOn, r.conn = dry == 1, flows == 1, conn.Int64
-	if r.conn != 0 && r.State == "receiving" {
+	r.DryRun, r.FlowsOn, r.Conn = dry == 1, flows == 1, conn.Int64
+	if r.Conn != 0 && r.State == "receiving" {
 		r.Pulled = []PullStep{}
-		err := each(ctx, e.db, `SELECT object, fetched, total, is_done FROM import_pull WHERE import_run_id = ? ORDER BY step`, []any{id}, func(rows *sql.Rows) error {
+		err := Each(ctx, e.db, `SELECT object, fetched, total, is_done FROM import_pull WHERE import_run_id = ? ORDER BY step`, []any{id}, func(rows *sql.Rows) error {
 			var s PullStep
 			err := rows.Scan(&s.Object, &s.Fetched, &s.Total, &s.Done)
 			r.Pulled = append(r.Pulled, s)
@@ -408,34 +408,34 @@ func (e *Engine) run(ctx context.Context, id int64) (*ImportRun, error) {
 			return nil, err
 		}
 	}
-	if err := json.Unmarshal([]byte(manifest), &r.manifest); err != nil {
+	if err := json.Unmarshal([]byte(manifest), &r.Manifest); err != nil {
 		return nil, err
 	}
-	if err := json.Unmarshal([]byte(summary), &r.summary); err != nil {
+	if err := json.Unmarshal([]byte(summary), &r.Summary); err != nil {
 		return nil, err
 	}
-	r.IsPull, r.From = r.conn != 0, r.manifest.Name
+	r.IsPull, r.From = r.Conn != 0, r.Manifest.Name
 	for i, s := range r.Pulled {
-		if so := sourceObject(&r.manifest, s.Object); so != nil {
+		if so := SourceObject(&r.Manifest, s.Object); so != nil {
 			r.Pulled[i].Label, r.Pulled[i].To = cmp.Or(so.Plural, so.Label), so.Becomes
 		}
 	}
-	if r.summary.Check != nil {
-		r.Line = r.summary.Check.Line
-	} else if r.summary.Trial != nil {
-		r.Line = r.summary.Trial.Line
+	if r.Summary.Check != nil {
+		r.Line = r.Summary.Check.Line
+	} else if r.Summary.Trial != nil {
+		r.Line = r.Summary.Trial.Line
 	}
-	r.Undone = r.summary.Undo
+	r.Undone = r.Summary.Undo
 	if r.State == "undone" && r.Undone != nil {
 		r.Line = r.Undone.Line
 	}
 	if r.State == "done" && r.FinishedAt != nil && r.Kind != "sample" {
-		at, _ := time.Parse(stamp, *r.FinishedAt)
+		at, _ := time.Parse(Stamp, *r.FinishedAt)
 		r.UndoBy = at.AddDate(0, 0, undoDays).Format(time.DateOnly)
 	}
-	r.Tried = r.summary.Trial != nil
+	r.Tried = r.Summary.Trial != nil
 	if r.State == "failed" {
-		r.FailedIn, r.KeyRefused = r.summary.FailedIn, r.summary.KeyRefused
+		r.FailedIn, r.KeyRefused = r.Summary.FailedIn, r.Summary.KeyRefused
 	}
 	if r.State == "loading" || r.State == "checking" || r.Reading || r.Pulled != nil {
 		if r.Progress, err = e.tally(ctx, r); err != nil {
@@ -443,7 +443,7 @@ func (e *Engine) run(ctx context.Context, id int64) (*ImportRun, error) {
 		}
 	}
 	// What its work is doing now, or that it gave up: a run whose job stopped never looks busy.
-	err = each(ctx, e.db, `SELECT id, kind, progress, failed_at IS NOT NULL FROM job WHERE kind IN ('import_load', 'import_stage', 'import_pull', 'import_undo') AND about = ?`,
+	err = Each(ctx, e.db, `SELECT id, kind, progress, failed_at IS NOT NULL FROM job WHERE kind IN ('import_load', 'import_stage', 'import_pull', 'import_undo') AND about = ?`,
 		[]any{fmt.Sprint(id)}, func(rows *sql.Rows) error {
 			var job int64
 			var kind, progress string
@@ -474,11 +474,11 @@ func (e *Engine) run(ctx context.Context, id int64) (*ImportRun, error) {
 
 // Imports are the runs, newest first. For an Admin.
 func (e *Engine) Imports(ctx context.Context, v *Viewer) ([]*ImportRun, error) {
-	if err := admin(v); err != nil {
+	if err := OnlyAdmin(v); err != nil {
 		return nil, err
 	}
 	var ids []int64
-	err := each(ctx, e.db, `SELECT id FROM import_run ORDER BY id DESC LIMIT 100`, nil, func(rows *sql.Rows) error {
+	err := Each(ctx, e.db, `SELECT id FROM import_run ORDER BY id DESC LIMIT 100`, nil, func(rows *sql.Rows) error {
 		var id int64
 		err := rows.Scan(&id)
 		ids = append(ids, id)
@@ -490,7 +490,7 @@ func (e *Engine) Imports(ctx context.Context, v *Viewer) ([]*ImportRun, error) {
 			break
 		}
 		var r *ImportRun
-		r, err = e.run(ctx, id)
+		r, err = e.RunOf(ctx, id)
 		out = append(out, r)
 	}
 	return out, err
@@ -498,10 +498,10 @@ func (e *Engine) Imports(ctx context.Context, v *Viewer) ([]*ImportRun, error) {
 
 // ForgetImport removes a run that has loaded nothing, with its upload and staging.
 func (e *Engine) ForgetImport(ctx context.Context, v *Viewer, id int64) error {
-	if err := admin(v); err != nil {
+	if err := OnlyAdmin(v); err != nil {
 		return err
 	}
-	r, err := e.run(ctx, id)
+	r, err := e.RunOf(ctx, id)
 	if err != nil {
 		return err
 	}
@@ -511,7 +511,7 @@ func (e *Engine) ForgetImport(ctx context.Context, v *Viewer, id int64) error {
 	}
 	// A trial whose work gave up is let go of: it kept nothing.
 	if loaded == 1 || (r.State == "loading" || r.State == "checking") && !(r.DryRun && r.StuckJob != 0) {
-		return refuse(400, "This import has loaded records: Undo it instead.")
+		return Refuse(400, "This import has loaded records: Undo it instead.")
 	}
 	if _, err := e.db.ExecContext(ctx, `DELETE FROM job WHERE kind LIKE 'import_%' AND about = ?`, fmt.Sprint(id)); err != nil {
 		return err
@@ -520,22 +520,22 @@ func (e *Engine) ForgetImport(ctx context.Context, v *Viewer, id int64) error {
 		return err
 	}
 	// A pull forgotten takes its key with it, unless another of its runs still needs it.
-	if r.conn != 0 {
+	if r.Conn != 0 {
 		var others int
-		if err := e.db.QueryRowContext(ctx, `SELECT count(*) FROM import_run WHERE connection_id = ?`, r.conn).Scan(&others); err != nil {
+		if err := e.db.QueryRowContext(ctx, `SELECT count(*) FROM import_run WHERE connection_id = ?`, r.Conn).Scan(&others); err != nil {
 			return err
 		}
 		if others == 0 {
-			if err := e.disconnect(ctx, r.conn); err != nil {
+			if err := e.disconnect(ctx, r.Conn); err != nil {
 				return err
 			}
 		}
 	}
-	e.dropStaging(id)
+	e.DropStaging(id)
 	return nil
 }
 
-func (e *Engine) dropStaging(id int64) {
+func (e *Engine) DropStaging(id int64) {
 	for _, ext := range []string{"upload", "db", "db-wal", "db-shm"} {
 		e.Data.Remove(e.importFile(id, ext))
 	}
@@ -543,14 +543,14 @@ func (e *Engine) dropStaging(id int64) {
 }
 
 // staging opens a run's staging file: made again from nothing when fresh.
-func (e *Engine) staging(id int64, fresh bool) (*sql.DB, error) {
+func (e *Engine) Staging(id int64, fresh bool) (*sql.DB, error) {
 	abs := e.importAbs(id, "db")
 	if fresh {
 		for _, ext := range []string{"db", "db-wal", "db-shm"} {
 			e.Data.Remove(e.importFile(id, ext))
 		}
 	} else if _, err := os.Stat(abs); err != nil {
-		return nil, refuse(400, "This import's staging is gone: it is removed a week after a run is left. Upload the file again.")
+		return nil, Refuse(400, "This import's staging is gone: it is removed a week after a run is left. Upload the file again.")
 	}
 	db, err := sql.Open("sqlite", abs+"?_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_pragma=busy_timeout(5000)&_txlock=immediate")
 	if err != nil {
@@ -558,7 +558,7 @@ func (e *Engine) staging(id int64, fresh bool) (*sql.DB, error) {
 	}
 	db.SetMaxOpenConns(1)
 	if fresh {
-		if _, err := db.Exec(stagingSQL); err != nil {
+		if _, err := db.Exec(StagingSQL); err != nil {
 			db.Close()
 			return nil, err
 		}
@@ -567,7 +567,7 @@ func (e *Engine) staging(id int64, fresh bool) (*sql.DB, error) {
 }
 
 func (e *Engine) tally(ctx context.Context, r *ImportRun) (*Tally, error) {
-	db, err := e.staging(r.ID, false)
+	db, err := e.Staging(r.ID, false)
 	if err != nil {
 		return &Tally{}, nil
 	}
@@ -585,7 +585,7 @@ func (e *Engine) tally(ctx context.Context, r *ImportRun) (*Tally, error) {
 			}
 		}
 	}
-	err = each(ctx, db, `SELECT source_object, state, count(*) FROM import_row WHERE state <> 'refused' OR content <> '' GROUP BY 1, 2`, nil, func(rows *sql.Rows) error {
+	err = Each(ctx, db, `SELECT source_object, state, count(*) FROM import_row WHERE state <> 'refused' OR content <> '' GROUP BY 1, 2`, nil, func(rows *sql.Rows) error {
 		var object, state string
 		var n int64
 		if err := rows.Scan(&object, &state, &n); err != nil {
@@ -606,7 +606,7 @@ func (e *Engine) tally(ctx context.Context, r *ImportRun) (*Tally, error) {
 func (e *Engine) source(r *ImportRun) (bundle.Source, *bundle.Bundle, func(), error) {
 	f, err := e.Data.Open(e.importFile(r.ID, "upload"))
 	if err != nil {
-		return nil, nil, nil, refuse(400, "This import's upload is gone. Upload the file again.")
+		return nil, nil, nil, Refuse(400, "This import's upload is gone. Upload the file again.")
 	}
 	info, err := f.Stat()
 	if err != nil {
@@ -639,7 +639,7 @@ func (e *Engine) source(r *ImportRun) (bundle.Source, *bundle.Bundle, func(), er
 			closer()
 			// A zip that is neither is most often the right files in a folder, or the wrong zip.
 			if errors.Is(err, bundle.NoManifest) {
-				err = refuse(400, "This zip is %s a bundle from a CRM’s Export: it has no CSV files at its top, and nothing that says what it holds. If the CSV files are inside a folder, zip the files themselves, not the folder, and send that.", neither)
+				err = Refuse(400, "This zip is %s a bundle from a CRM’s Export: it has no CSV files at its top, and nothing that says what it holds. If the CSV files are inside a folder, zip the files themselves, not the folder, and send that.", neither)
 			}
 			return nil, nil, nil, err
 		}
@@ -664,7 +664,7 @@ func (e *Engine) failImport(ctx context.Context, id int64, why error) error {
 	case errors.As(why, &said):
 		text = said.Error()
 	}
-	_, err := e.db.ExecContext(ctx, `UPDATE import_run SET state = 'failed', error = ?, finished_at = ?, summary = json_set(summary, '$.failed_in', state) WHERE id = ?`, text, e.now(), id)
+	_, err := e.db.ExecContext(ctx, `UPDATE import_run SET state = 'failed', error = ?, finished_at = ?, summary = json_set(summary, '$.failed_in', state) WHERE id = ?`, text, e.Stamp(), id)
 	return err
 }
 
@@ -674,7 +674,7 @@ func (e *Engine) failImport(ctx context.Context, id int64, why error) error {
 func (e *Engine) stageJob(ctx context.Context, j *Job) error {
 	var id int64
 	fmt.Sscan(j.About, &id)
-	r, err := e.run(ctx, id)
+	r, err := e.RunOf(ctx, id)
 	if err != nil {
 		j.Done = true
 		return nil
@@ -714,7 +714,7 @@ func (e *Engine) stageJob(ctx context.Context, j *Job) error {
 			return err
 		}
 	}
-	db, err := e.staging(id, fresh)
+	db, err := e.Staging(id, fresh)
 	if err != nil {
 		return err
 	}
@@ -806,20 +806,20 @@ func sentence(s string) string {
 // KeepDrafts notes what was drafted here from a run's automations, by their place in its
 // manifest. For an Admin.
 func (e *Engine) KeepDrafts(ctx context.Context, v *Viewer, id int64, made map[int]string) error {
-	if err := admin(v); err != nil {
+	if err := OnlyAdmin(v); err != nil {
 		return err
 	}
-	r, err := e.run(ctx, id)
+	r, err := e.RunOf(ctx, id)
 	if err != nil {
 		return err
 	}
-	if r.summary.Drafted == nil {
-		r.summary.Drafted = map[int]string{}
+	if r.Summary.Drafted == nil {
+		r.Summary.Drafted = map[int]string{}
 	}
 	for i, m := range made {
-		r.summary.Drafted[i] = m
+		r.Summary.Drafted[i] = m
 	}
-	raw, _ := json.Marshal(r.summary)
+	raw, _ := json.Marshal(r.Summary)
 	_, err = e.db.ExecContext(ctx, `UPDATE import_run SET summary = ? WHERE id = ?`, string(raw), id)
 	return err
 }
@@ -827,16 +827,16 @@ func (e *Engine) KeepDrafts(ctx context.Context, v *Viewer, id int64, made map[i
 // KeptMapping is the mapping kept for a run's source, with its manifest's automations: what
 // drafting them here reads. For an Admin.
 func (e *Engine) KeptMapping(ctx context.Context, v *Viewer, id int64) (*Mapping, []bundle.Automation, map[int]string, error) {
-	if err := admin(v); err != nil {
+	if err := OnlyAdmin(v); err != nil {
 		return nil, nil, nil, err
 	}
-	r, err := e.run(ctx, id)
+	r, err := e.RunOf(ctx, id)
 	if err != nil {
 		return nil, nil, nil, err
 	}
 	m, err := e.keptMapping(ctx, r.Source)
 	if err == nil && m == nil {
-		err = refuse(400, "Map the import first: what is drafted follows its mapping.")
+		err = Refuse(400, "Map the import first: what is drafted follows its mapping.")
 	}
-	return m, r.manifest.Automations, r.summary.Drafted, err
+	return m, r.Manifest.Automations, r.Summary.Drafted, err
 }

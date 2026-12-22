@@ -58,7 +58,7 @@ func (r *flowRun) blame(c *Catalog, refusal *Error) string {
 	st := r.f.steps[r.step]
 	o := r.f.object
 	if st.Do == "create" {
-		o = c.objects[st.Object]
+		o = c.ByName[st.Object]
 	} else if st.Do != "set" {
 		return ""
 	}
@@ -77,35 +77,35 @@ func (r *flowRun) blame(c *Catalog, refusal *Error) string {
 func (e *Engine) automation() {
 	e.jobs["flow_run"], e.jobs["flow_clock"], e.jobs["delivery"] = e.runJob, e.clock, e.redeliver
 	e.steps()
-	e.Repeat("trim_runs", e.trimRuns, e.tonight)
+	e.Repeat("trim_runs", e.TrimRuns, e.Tonight)
 }
 
 // flowViewer is who a flow acts as: itself, with the right to everything, named in history.
-func flowViewer(name string) *Viewer {
+func FlowViewer(name string) *Viewer {
 	return &Viewer{Name: name, Roles: []string{"admin"}, Admin: true, Through: "flow: " + name}
 }
 
 // started starts the runs a record's write calls for: every flow switched on whose trigger
 // and criteria it meets, except the flow whose step made the write, and none six deep.
 func (w *work) started(ch *Change) error {
-	if hushed(w.ctx) {
+	if hushed(w.Ctx) {
 		return nil
 	}
-	set, err := w.e.live(w.ctx)
+	set, err := w.e.live(w.Ctx)
 	if err != nil || len(set.on[ch.Object.Name]) == 0 {
 		return err
 	}
-	in, _ := w.ctx.Value(running{}).(*inRun)
-	depth, starter := 0, w.me()
+	in, _ := w.Ctx.Value(running{}).(*inRun)
+	depth, starter := 0, w.Me()
 	if in != nil {
-		depth, starter = in.depth+1, nullID(in.starter)
+		depth, starter = in.depth+1, NullID(in.starter)
 	}
-	on := w.e.on(w.ctx, w.tx, w.c, w.v, ch.Object, ch.Values, ch.Old)
+	on := w.e.OnRow(w.Ctx, w.Tx, w.C, w.V, ch.Object, ch.Values, ch.Old)
 	changed, err := w.changed(ch)
 	if err != nil {
 		return err
 	}
-	held, _ := w.ctx.Value(applying{}).(int64)
+	held, _ := w.Ctx.Value(applying{}).(int64)
 	event := ch.Event
 	if event == "" {
 		event = map[bool]string{true: "made", false: "changed"}[ch.New]
@@ -121,7 +121,7 @@ func (w *work) started(ch *Change) error {
 			}
 		case f.trigger == "made" && !ch.New, f.trigger == "changed" && ch.New:
 			continue
-		case f.trigger == "field_becomes" && !(ch.Changed(f.detail.Field) && same(ch.Values[f.detail.Field], f.becomes)):
+		case f.trigger == "field_becomes" && !(ch.Changed(f.detail.Field) && Same(ch.Values[f.detail.Field], f.becomes)):
 			continue
 		}
 		if f.criteria != nil {
@@ -135,7 +135,7 @@ func (w *work) started(ch *Change) error {
 			in.stopped = append(in.stopped, f.name)
 			continue
 		}
-		run, err := w.start(f.version, ch.ID, depth, starter, f.once(ch.ID, w.e.Now(), w.c.zone), changed, map[string]any{"event": event})
+		run, err := w.start(f.version, ch.ID, depth, starter, f.once(ch.ID, w.e.Now(), w.C.zone), changed, map[string]any{"event": event})
 		if err != nil {
 			return err
 		}
@@ -148,7 +148,7 @@ func (w *work) started(ch *Change) error {
 	return nil
 }
 
-func nullID(id int64) any {
+func NullID(id int64) any {
 	if id == 0 {
 		return nil
 	}
@@ -185,11 +185,11 @@ func (w *work) named(object string, id any) (any, error) {
 		return nil, nil
 	}
 	table := "record"
-	if o := w.c.objects[object]; o != nil && o.Kind == "kit" {
-		table = ident(o.Table)
+	if o := w.C.ByName[object]; o != nil && o.Kind == "kit" {
+		table = Ident(o.Table)
 	}
 	var name sql.NullString
-	err := w.tx.QueryRowContext(w.ctx, `SELECT name FROM `+table+` WHERE id = ?`, id).Scan(&name)
+	err := w.Tx.QueryRowContext(w.Ctx, `SELECT name FROM `+table+` WHERE id = ?`, id).Scan(&name)
 	if err == sql.ErrNoRows || !name.Valid {
 		return nil, nil
 	}
@@ -204,8 +204,8 @@ func (w *work) start(version int64, record any, depth int, starter, once any, ch
 		cause = map[string]any{}
 	}
 	why, _ := json.Marshal(cause)
-	res, err := w.tx.ExecContext(w.ctx, `INSERT INTO flow_run (flow_version_id, record_id, depth, started_by, once, started_at, changed, cause) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT (once) WHERE once IS NOT NULL DO NOTHING`, version, record, depth, starter, once, w.now, changed, string(why))
+	res, err := w.Tx.ExecContext(w.Ctx, `INSERT INTO flow_run (flow_version_id, record_id, depth, started_by, once, started_at, changed, cause) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (once) WHERE once IS NOT NULL DO NOTHING`, version, record, depth, starter, once, w.Now, changed, string(why))
 	if err != nil {
 		return 0, err
 	}
@@ -213,7 +213,7 @@ func (w *work) start(version int64, record any, depth int, starter, once any, ch
 		return 0, nil
 	}
 	id, _ := res.LastInsertId()
-	return id, w.e.Queue(w.ctx, w.tx, "flow_run", fmt.Sprint(id), w.e.Now())
+	return id, w.e.Queue(w.Ctx, w.Tx, "flow_run", fmt.Sprint(id), w.e.Now())
 }
 
 // flowRun is a run as its job reads it.
@@ -229,7 +229,7 @@ type flowRun struct {
 	cause, changed json.RawMessage
 }
 
-func (e *Engine) loadRun(ctx context.Context, q queryer, id int64) (*flowRun, error) {
+func (e *Engine) LoadRun(ctx context.Context, q Queryer, id int64) (*flowRun, error) {
 	r := &flowRun{id: id}
 	var flowID int64
 	var number int
@@ -253,7 +253,7 @@ var errTaken = errors.New("another worker did this step")
 // a failure, which ends the run with its sentence.
 func (e *Engine) runJob(ctx context.Context, j *Job) error {
 	id, _ := strconv.ParseInt(j.About, 10, 64)
-	r, err := e.loadRun(ctx, e.db, id)
+	r, err := e.LoadRun(ctx, e.db, id)
 	if err == sql.ErrNoRows {
 		j.Done = true
 		return nil
@@ -266,7 +266,7 @@ func (e *Engine) runJob(ctx context.Context, j *Job) error {
 		j.Done = true
 		return nil
 	case r.state == "waiting":
-		if wake, _ := time.Parse(stamp, r.wake.String); wake.After(e.Now()) {
+		if wake, _ := time.Parse(Stamp, r.wake.String); wake.After(e.Now()) {
 			// A run waiting until a condition holds is looked at each hour, and goes on once it does.
 			if held, err := e.heldNow(ctx, r); err != nil || !held {
 				j.Next = sooner(wake, e.Now().Add(time.Hour))
@@ -275,7 +275,7 @@ func (e *Engine) runJob(ctx context.Context, j *Job) error {
 		}
 	}
 	// Runs about one record go in the order they started.
-	if r.record != 0 && e.exists(ctx, e.db, `SELECT 1 FROM flow_run WHERE record_id = ? AND id < ? AND state = 'running'`, r.record, r.id) == nil {
+	if r.record != 0 && e.Exists(ctx, e.db, `SELECT 1 FROM flow_run WHERE record_id = ? AND id < ? AND state = 'running'`, r.record, r.id) == nil {
 		j.Next = e.Now().Add(15 * time.Second)
 		return nil
 	}
@@ -283,25 +283,25 @@ func (e *Engine) runJob(ctx context.Context, j *Job) error {
 		j.Done = true
 		return e.fail(ctx, r, r.problems[0].Text, "")
 	}
-	for until := time.Now().Add(slice); ; {
+	for until := time.Now().Add(Slice); ; {
 		if r.step >= len(r.f.steps) {
 			j.Done = true
 			return e.write(ctx, nil, func(w *work) error {
-				return cmpErr(w.exec(`UPDATE flow_run SET state = 'done', ended_at = ? WHERE id = ? AND state = 'running'`, w.now, r.id),
-					w.exec(`UPDATE flow SET last_run_at = ? WHERE id = ?`, w.now, r.f.id))
+				return CmpErr(w.Exec(`UPDATE flow_run SET state = 'done', ended_at = ? WHERE id = ? AND state = 'running'`, w.Now, r.id),
+					w.Exec(`UPDATE flow SET last_run_at = ? WHERE id = ?`, w.Now, r.f.id))
 			})
 		}
 		if time.Now().After(until) {
 			return nil
 		}
-		out, err := e.doStep(ctx, r)
+		out, err := e.DoStep(ctx, r)
 		var refusal *Error
-		var wait *rateLimited
+		var wait *RateLimited
 		switch {
 		case err == errTaken:
 			return nil
 		case errors.As(err, &wait):
-			j.Next = e.Now().Add(wait.after)
+			j.Next = e.Now().Add(wait.After)
 			return nil
 		case errors.As(err, &refusal):
 			j.Done = true
@@ -339,15 +339,15 @@ type outcome struct {
 // exec does a run's steps, or with dry says what each would do and does nothing.
 type exec struct {
 	e   *Engine
-	c   *Catalog
+	C   *Catalog
 	r   *flowRun
-	v   *Viewer
-	dry bool
+	V   *Viewer
+	Dry bool
 	// ahead is what the step did outside the app before its transaction.
 	ahead *ahead
 	// plain renders each merged value as plain words: a mail to a stranger, on a record a
 	// public form made, carries nothing they typed that could be a link, an address or a number.
-	plain bool
+	Plain bool
 }
 
 type ahead struct {
@@ -361,7 +361,7 @@ var unplain = regexp.MustCompile(`(?i)@|://|^www\.|\w\.[a-z]{2,}|\d.*\d.*\d`)
 
 // plainWords is what a stranger typed with every word that could be a link, an address or a
 // phone number left out, at most 80 characters.
-func plainWords(typed string) string {
+func PlainWords(typed string) string {
 	words := strings.Fields(typed)
 	words = slices.DeleteFunc(words, unplain.MatchString)
 	if out := []rune(strings.Join(words, " ")); len(out) > 80 {
@@ -372,9 +372,9 @@ func plainWords(typed string) string {
 
 // doStep does the run's next step in one transaction with the run moved past it. A call
 // outside is made before it: nothing holds the writer while waiting on another's server.
-func (e *Engine) doStep(ctx context.Context, r *flowRun) (outcome, error) {
+func (e *Engine) DoStep(ctx context.Context, r *flowRun) (outcome, error) {
 	began := time.Now()
-	x := &exec{e: e, c: e.Catalog(), r: r, v: flowViewer(r.f.name)}
+	x := &exec{e: e, C: e.Catalog(), r: r, V: FlowViewer(r.f.name)}
 	if out := e.stepKinds.of[r.f.steps[r.step].Do].Outside; out != nil {
 		if do := out(r.f.steps[r.step].Step); do != nil {
 			if err := x.reach(ctx, do); err != nil {
@@ -384,8 +384,8 @@ func (e *Engine) doStep(ctx context.Context, r *flowRun) (outcome, error) {
 	}
 	in := &inRun{flow: r.f.id, run: r.id, depth: r.depth, starter: r.starter}
 	var out outcome
-	err := e.joined(context.WithValue(ctx, running{}, in), x.v, func(w *work) error {
-		res, err := w.tx.ExecContext(w.ctx, `UPDATE flow_run SET step = step + 1, state = 'running', wake_at = NULL WHERE id = ? AND step = ? AND state IN ('running', 'waiting')`, r.id, r.step)
+	err := e.joined(context.WithValue(ctx, running{}, in), x.V, func(w *work) error {
+		res, err := w.Tx.ExecContext(w.Ctx, `UPDATE flow_run SET step = step + 1, state = 'running', wake_at = NULL WHERE id = ? AND step = ? AND state IN ('running', 'waiting')`, r.id, r.step)
 		if err != nil {
 			return err
 		}
@@ -395,7 +395,7 @@ func (e *Engine) doStep(ctx context.Context, r *flowRun) (outcome, error) {
 		if out.stopped, err = x.stops(w); err != nil || out.stopped {
 			return err
 		}
-		if out, err = x.act(w.ctx, w, r.step); err != nil {
+		if out, err = x.act(w.Ctx, w, r.step); err != nil {
 			return err
 		}
 		if len(in.stopped) > 0 {
@@ -404,7 +404,7 @@ func (e *Engine) doStep(ctx context.Context, r *flowRun) (outcome, error) {
 		out.d.Ms = time.Since(began).Milliseconds()
 		state, wake, step := "running", any(nil), r.step+1
 		if out.wake != nil {
-			state, wake = "waiting", out.wake.UTC().Format(stamp)
+			state, wake = "waiting", out.wake.UTC().Format(Stamp)
 		} else if out.asked {
 			state = "waiting"
 		}
@@ -412,24 +412,24 @@ func (e *Engine) doStep(ctx context.Context, r *flowRun) (outcome, error) {
 			step = r.step
 		}
 		if out.quiet {
-			return w.exec(`UPDATE flow_run SET state = ?, wake_at = ?, step = ? WHERE id = ?`, state, wake, step, r.id)
+			return w.Exec(`UPDATE flow_run SET state = ?, wake_at = ?, step = ? WHERE id = ?`, state, wake, step, r.id)
 		}
 		line, _ := json.Marshal(out.d)
-		return w.exec(`UPDATE flow_run SET state = ?, wake_at = ?, step = ?, steps_done = json_insert(steps_done, '$[#]', json(?)) WHERE id = ?`, state, wake, step, string(line), r.id)
+		return w.Exec(`UPDATE flow_run SET state = ?, wake_at = ?, step = ?, steps_done = json_insert(steps_done, '$[#]', json(?)) WHERE id = ?`, state, wake, step, string(line), r.id)
 	})
 	return out, err
 }
 
 func (x *exec) reach(ctx context.Context, do func(*Doing) (string, error)) (err error) {
-	d := &Doing{exec: x, ctx: ctx, q: x.e.db, st: x.r.f.steps[x.r.step], i: x.r.step}
+	d := &Doing{exec: x, Ctx: ctx, Q: x.e.db, st: x.r.f.steps[x.r.step], i: x.r.step}
 	x.ahead = &ahead{}
-	if x.ahead.row, err = x.row(ctx, d.q); err != nil {
+	if x.ahead.row, err = x.row(ctx, d.Q); err != nil {
 		return err
 	}
-	if x.ahead.skipped, err = x.skip(ctx, d.q, d.st, x.ahead.row); err != nil || x.ahead.skipped != "" {
+	if x.ahead.skipped, err = x.skip(ctx, d.Q, d.st, x.ahead.row); err != nil || x.ahead.skipped != "" {
 		return err
 	}
-	d.row = x.ahead.row
+	d.Row = x.ahead.row
 	x.ahead.did, x.ahead.err = do(d)
 	var refusal *Error
 	if !errors.As(x.ahead.err, &refusal) {
@@ -439,15 +439,15 @@ func (x *exec) reach(ctx context.Context, do func(*Doing) (string, error)) (err 
 }
 
 func (x *exec) act(ctx context.Context, w *work, i int) (outcome, error) {
-	d := &Doing{exec: x, ctx: ctx, w: w, q: x.e.db, st: x.r.f.steps[i], i: i, out: outcome{d: Done{Step: i, At: x.e.now()}}}
+	d := &Doing{exec: x, Ctx: ctx, W: w, Q: x.e.db, st: x.r.f.steps[i], i: i, out: outcome{d: Done{Step: i, At: x.e.Stamp()}}}
 	if w != nil {
-		d.q = w.tx
+		d.Q = w.Tx
 	}
 	var err error
 	if x.ahead != nil {
-		d.row, d.out.d.Did = x.ahead.row, x.ahead.skipped
-	} else if d.row, err = x.row(ctx, d.q); err == nil {
-		d.out.d.Did, err = x.skip(ctx, d.q, d.st, d.row)
+		d.Row, d.out.d.Did = x.ahead.row, x.ahead.skipped
+	} else if d.Row, err = x.row(ctx, d.Q); err == nil {
+		d.out.d.Did, err = x.skip(ctx, d.Q, d.st, d.Row)
 	}
 	if err == nil && d.out.d.Did == "" {
 		err = x.e.stepKinds.of[d.st.Do].Do(d)
@@ -458,7 +458,7 @@ func (x *exec) act(ctx context.Context, w *work, i int) (outcome, error) {
 // joined is Atomic with the work in hand: writes given its context join its transaction.
 func (e *Engine) joined(ctx context.Context, v *Viewer, do func(*work) error) error {
 	return e.write(ctx, v, func(w *work) error {
-		w.ctx = context.WithValue(w.ctx, joined{}, w)
+		w.Join()
 		return do(w)
 	})
 }
@@ -467,35 +467,35 @@ func (e *Engine) joined(ctx context.Context, v *Viewer, do func(*work) error) er
 // whoever looks after flows: the Admins.
 func (e *Engine) fail(ctx context.Context, r *flowRun, why, fix string) error {
 	return e.write(ctx, nil, func(w *work) error {
-		line, _ := json.Marshal(Done{Step: r.step, At: w.now, Error: why, Fix: fix})
-		res, err := w.tx.ExecContext(w.ctx, `UPDATE flow_run SET state = 'failed', error = ?, ended_at = ?, wake_at = NULL, steps_done = json_insert(steps_done, '$[#]', json(?))
-			WHERE id = ? AND state IN ('running', 'waiting')`, why, w.now, string(line), r.id)
+		line, _ := json.Marshal(Done{Step: r.step, At: w.Now, Error: why, Fix: fix})
+		res, err := w.Tx.ExecContext(w.Ctx, `UPDATE flow_run SET state = 'failed', error = ?, ended_at = ?, wake_at = NULL, steps_done = json_insert(steps_done, '$[#]', json(?))
+			WHERE id = ? AND state IN ('running', 'waiting')`, why, w.Now, string(line), r.id)
 		if err != nil {
 			return err
 		}
 		if n, _ := res.RowsAffected(); n == 0 {
 			return nil
 		}
-		if err := w.exec(`UPDATE flow SET last_run_at = ? WHERE id = ?`, w.now, r.f.id); err != nil {
+		if err := w.Exec(`UPDATE flow SET last_run_at = ? WHERE id = ?`, w.Now, r.f.id); err != nil {
 			return err
 		}
-		admins, err := w.ids(`SELECT id FROM _user u WHERE gone_at IS NULL AND (is_owner = 1 OR EXISTS (SELECT 1 FROM _user_role WHERE user_id = u.id AND role = 'admin'))`)
+		admins, err := w.IDs(`SELECT id FROM _user u WHERE gone_at IS NULL AND (is_owner = 1 OR EXISTS (SELECT 1 FROM _user_role WHERE user_id = u.id AND role = 'admin'))`)
 		for _, a := range admins {
 			if err == nil {
-				err = w.tell(a, "flow", nullID(r.record), fmt.Sprintf("%s failed at step %d: %s", r.f.name, r.step+1, cmp.Or(fix, why)), fmt.Sprintf("flow_run:%d:%d", r.id, r.step))
+				err = w.Tell(a, "flow", NullID(r.record), fmt.Sprintf("%s failed at step %d: %s", r.f.name, r.step+1, cmp.Or(fix, why)), fmt.Sprintf("flow_run:%d:%d", r.id, r.step))
 			}
 		}
 		return err
 	})
 }
 
-func (w *work) ids(query string, args ...any) ([]int64, error) {
-	return idsIn(w.ctx, w.tx, query, args...)
+func (w *work) IDs(query string, args ...any) ([]int64, error) {
+	return idsIn(w.Ctx, w.Tx, query, args...)
 }
 
-func idsIn(ctx context.Context, q queryer, query string, args ...any) ([]int64, error) {
+func idsIn(ctx context.Context, q Queryer, query string, args ...any) ([]int64, error) {
 	var out []int64
-	err := each(ctx, q, query, args, func(rows *sql.Rows) error {
+	err := Each(ctx, q, query, args, func(rows *sql.Rows) error {
 		var id int64
 		err := rows.Scan(&id)
 		out = append(out, id)
@@ -505,31 +505,31 @@ func idsIn(ctx context.Context, q queryer, query string, args ...any) ([]int64, 
 }
 
 // tell puts a line with words of its own on someone's bell, once for what once names.
-func (w *work) tell(user int64, kind string, record any, body, once string) error {
-	res, err := w.tx.ExecContext(w.ctx, `INSERT INTO notification (user_id, kind, record_id, actor_id, body, once, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT (user_id, once) WHERE once IS NOT NULL DO NOTHING`, user, kind, record, w.me(), body, once, w.now)
+func (w *work) Tell(user int64, kind string, record any, body, once string) error {
+	res, err := w.Tx.ExecContext(w.Ctx, `INSERT INTO notification (user_id, kind, record_id, actor_id, body, once, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (user_id, once) WHERE once IS NOT NULL DO NOTHING`, user, kind, record, w.Me(), body, once, w.Now)
 	if err != nil {
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 1 {
-		w.events = append(w.events, Event{"notification", user})
+		w.Events = append(w.Events, Event{"notification", user})
 	}
 	return nil
 }
 
 // row is the run's record as it is stored now: nil for a run about none.
-func (x *exec) row(ctx context.Context, q queryer) (map[string]any, error) {
+func (x *exec) row(ctx context.Context, q Queryer) (map[string]any, error) {
 	o := x.r.f.object
 	if o == nil || x.r.record == 0 {
 		return nil, nil
 	}
-	query, args, keys := x.e.rowSQL(x.c, nil, o, x.r.record, "")
+	query, args, keys := x.e.RowSQL(x.C, nil, o, x.r.record, "")
 	values, into := make([]any, len(keys)), make([]any, len(keys))
 	for i := range values {
 		into[i] = &values[i]
 	}
 	if err := q.QueryRowContext(ctx, query, args...).Scan(into...); err == sql.ErrNoRows {
-		return nil, refuse(400, "The %s is no longer there.", strings.ToLower(o.Label))
+		return nil, Refuse(400, "The %s is no longer there.", strings.ToLower(o.Label))
 	} else if err != nil {
 		return nil, err
 	}
@@ -539,17 +539,17 @@ func (x *exec) row(ctx context.Context, q queryer) (map[string]any, error) {
 	}
 	// A flow that starts when a record is deleted reads it in the bin, as it was.
 	if row["_deleted_at"] != nil && x.r.f.trigger != "deleted" && x.r.f.trigger != "any_change" {
-		return nil, refuse(400, "The %s is in the Recycle Bin.", strings.ToLower(o.Label))
+		return nil, Refuse(400, "The %s is in the Recycle Bin.", strings.ToLower(o.Label))
 	}
 	return row, nil
 }
 
-func (x *exec) eval(ctx context.Context, q queryer, f *Formula, row map[string]any) (any, error) {
-	return f.Eval(x.e.on(ctx, q, x.c, nil, x.r.f.object, row, nil))
+func (x *exec) eval(ctx context.Context, q Queryer, f *Formula, row map[string]any) (any, error) {
+	return f.Eval(x.e.OnRow(ctx, q, x.C, nil, x.r.f.object, row, nil))
 }
 
 // skip says why a step is passed over: its If is not met, or it is for the other answer.
-func (x *exec) skip(ctx context.Context, q queryer, st step, row map[string]any) (string, error) {
+func (x *exec) skip(ctx context.Context, q Queryer, st step, row map[string]any) (string, error) {
 	if st.On != "" {
 		// An Ask's answer for a step on approved or rejected; an If's way for one on yes or no.
 		ways := []string{"approved", "rejected"}
@@ -563,7 +563,7 @@ func (x *exec) skip(ctx context.Context, q queryer, st step, row map[string]any)
 			}
 		}
 		switch {
-		case answer == "" && x.dry:
+		case answer == "" && x.Dry:
 			return "", nil
 		case answer != st.On:
 			return "Skipped: only if " + map[string]string{"approved": "approved", "rejected": "declined", "yes": "its If held", "no": "its If didn’t hold"}[st.On] + ".", nil
@@ -579,23 +579,23 @@ func (x *exec) skip(ctx context.Context, q queryer, st step, row map[string]any)
 }
 
 // render fills a message's merge fields from the record.
-func (x *exec) render(ctx context.Context, q queryer, parts []part, row map[string]any) (string, error) {
+func (x *exec) render(ctx context.Context, q Queryer, parts []MergePart, row map[string]any) (string, error) {
 	var b strings.Builder
 	for _, p := range parts {
-		if p.f == nil {
-			b.WriteString(p.text)
+		if p.Formula == nil {
+			b.WriteString(p.Text)
 			continue
 		}
 		var said string
-		if p.field != nil {
-			said = x.c.said(ctx, q, p.field, row[p.field.Name])
-		} else if v, err := x.eval(ctx, q, p.f, row); err != nil {
+		if p.Field != nil {
+			said = x.C.Said(ctx, q, p.Field, row[p.Field.Name])
+		} else if v, err := x.eval(ctx, q, p.Formula, row); err != nil {
 			return "", err
 		} else if v != nil {
 			said = fmt.Sprint(v)
 		}
-		if x.plain {
-			said = plainWords(said)
+		if x.Plain {
+			said = PlainWords(said)
 		}
 		b.WriteString(said)
 	}
@@ -608,7 +608,7 @@ func (e *Engine) heldNow(ctx context.Context, r *flowRun) (bool, error) {
 	if r.step >= len(r.f.steps) || r.f.steps[r.step].holds == nil || !slices.ContainsFunc(r.done, func(d Done) bool { return d.Step == r.step && d.Waiting != "" }) {
 		return false, nil
 	}
-	x := &exec{e: e, c: e.Catalog(), r: r}
+	x := &exec{e: e, C: e.Catalog(), r: r}
 	row, err := x.row(ctx, e.db)
 	var refusal *Error
 	if errors.As(err, &refusal) {
@@ -625,14 +625,14 @@ func (x *exec) stops(w *work) (bool, error) {
 	if x.r.f.stop == nil {
 		return false, nil
 	}
-	row, err := x.row(w.ctx, w.tx)
+	row, err := x.row(w.Ctx, w.Tx)
 	var refusal *Error
 	if errors.As(err, &refusal) {
 		return false, nil
 	} else if err != nil {
 		return false, err
 	}
-	if held, err := x.eval(w.ctx, w.tx, x.r.f.stop, row); err != nil || held != true {
+	if held, err := x.eval(w.Ctx, w.Tx, x.r.f.stop, row); err != nil || held != true {
 		return false, err
 	}
 	return true, w.stopRun(x.r.id, x.r.step, x.r.f, x.r.record)
@@ -642,26 +642,26 @@ func (x *exec) stops(w *work) (bool, error) {
 // criteria are met, then each step in turn. For an Admin, before saving it.
 func (e *Engine) TryFlow(ctx context.Context, v *Viewer, spec FlowSpec, record int64) ([]Done, error) {
 	if v == nil || !v.Admin {
-		return nil, refuse(403, "Only an Admin tries flows.")
+		return nil, Refuse(403, "Only an Admin tries flows.")
 	}
 	c := e.Catalog()
 	if err := e.vouch(ctx, e.db, &spec); err != nil {
 		return nil, err
 	}
-	f, problems := e.compile(ctx, e.db, c, spec)
+	f, problems := e.Compile(ctx, e.db, c, spec)
 	if len(problems) > 0 {
 		return nil, &Error{Status: 400, Fields: problems}
 	}
-	x := &exec{e: e, c: c, r: &flowRun{record: record, f: f}, v: flowViewer(f.name), dry: true}
+	x := &exec{e: e, C: c, r: &flowRun{record: record, f: f}, V: FlowViewer(f.name), Dry: true}
 	row, err := x.row(ctx, e.db)
 	var refusal *Error
 	if errors.As(err, &refusal) {
-		return nil, refuse(404, "There's no such %s to try it on.", strings.ToLower(f.object.Label))
+		return nil, Refuse(404, "There's no such %s to try it on.", strings.ToLower(f.object.Label))
 	} else if err != nil {
 		return nil, err
 	}
 	if f.criteria != nil {
-		yes, err := f.criteria.Eval(e.on(ctx, e.db, c, v, f.object, row, row))
+		yes, err := f.criteria.Eval(e.OnRow(ctx, e.db, c, v, f.object, row, row))
 		if err != nil {
 			return nil, err
 		}

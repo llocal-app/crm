@@ -36,10 +36,10 @@ func (e *Engine) Timeline(ctx context.Context, v *Viewer, object string, id int6
 // it, with it or from its domain, and its own tasks and events, without what came through its
 // people and its opportunities.
 func (e *Engine) TimelineOf(ctx context.Context, v *Viewer, object string, id int64, kinds []string, after string, limit int, own bool) (_ *Timeline, err error) {
-	if _, err := e.get(ctx, v, object, id, []string{"id"}); err != nil {
+	if _, err := e.Get(ctx, v, object, id, []string{"id"}); err != nil {
 		return nil, err
 	}
-	ctx, done := bounded(ctx, &err)
+	ctx, done := Bounded(ctx, &err)
 	defer done()
 	if limit <= 0 || limit > 100 {
 		limit = 50
@@ -52,7 +52,7 @@ func (e *Engine) TimelineOf(ctx context.Context, v *Viewer, object string, id in
 	every = append(every, "change")
 	for _, k := range kinds {
 		if !slices.Contains(every, k) {
-			return nil, refuse(400, "%q is no kind on a timeline: %s.", k, either(every))
+			return nil, Refuse(400, "%q is no kind on a timeline: %s.", k, either(every))
 		}
 		want[k] = true
 	}
@@ -61,25 +61,25 @@ func (e *Engine) TimelineOf(ctx context.Context, v *Viewer, object string, id in
 	if after != "" {
 		raw, err := base64.RawURLEncoding.DecodeString(after)
 		if err != nil || json.Unmarshal(raw, &cursor) != nil || len(cursor) != 3 {
-			return nil, refuse(400, "That page is no longer there: start the timeline again.")
+			return nil, Refuse(400, "That page is no longer there: start the timeline again.")
 		}
 		at, okAt := cursor[0].(string)
 		source, okSource := cursor[1].(string)
 		n, okID := cursor[2].(float64)
 		if !okAt || !okSource || !okID {
-			return nil, refuse(400, "That page is no longer there: start the timeline again.")
+			return nil, Refuse(400, "That page is no longer there: start the timeline again.")
 		}
 		cursor = []any{at, source, int64(n)}
 	}
 	c := e.Catalog()
-	o := c.objects[object]
-	query, args := e.pastSQL(c, v, o, id, wants, cursor, limit, own)
+	o := c.ByName[object]
+	query, args := e.PastSQL(c, v, o, id, wants, cursor, limit, own)
 	type moment struct {
 		source, at string
 		id         int64
 	}
 	var page []moment
-	if err := each(ctx, e.db, query, args, func(rows *sql.Rows) error {
+	if err := Each(ctx, e.db, query, args, func(rows *sql.Rows) error {
 		var m moment
 		err := rows.Scan(&m.source, &m.at, &m.id)
 		page = append(page, m)
@@ -131,8 +131,8 @@ func (t *Talk) theirs(own bool) string {
 
 // pastSQL is the statement for a page of a timeline's past: each kind's newest, from its
 // own index, then merged in order. It gives each moment's kind of row, time and id.
-func (e *Engine) pastSQL(c *Catalog, v *Viewer, o *Object, id int64, wants func(string) bool, cursor []any, limit int, own bool) (string, []any) {
-	args := []any{sql.Named("rec", id), sql.Named("moment", e.now())}
+func (e *Engine) PastSQL(c *Catalog, v *Viewer, o *Object, id int64, wants func(string) bool, cursor []any, limit int, own bool) (string, []any) {
+	args := []any{sql.Named("rec", id), sql.Named("moment", e.Stamp())}
 	if cursor != nil {
 		args = append(args, sql.Named("cat", cursor[0]), sql.Named("csource", cursor[1]), sql.Named("cid", cursor[2]))
 	}
@@ -151,26 +151,26 @@ func (e *Engine) pastSQL(c *Catalog, v *Viewer, o *Object, id int64, wants func(
 		}
 	}
 	if len(talk) > 0 {
-		s := e.sel(c, v, c.objects["record"], false)
+		s := e.Select(c, v, c.ByName["record"], false)
 		// Whether a thread may be read is worked out once for each thread, then for its items
 		// only what is their own: who wrote them and who was on them.
 		arms = append(arms, fmt.Sprintf(`WITH lc AS MATERIALIZED (SELECT l.conversation_id AS id, c.private_user_id AS private, (%s) AS ok
 			FROM conversation_link l JOIN conversation c ON c.id = l.conversation_id WHERE l.record_id = :rec%s)
 			SELECT 'item' AS source, i.occurred_at AS at, i.id AS id FROM lc JOIN item i ON i.conversation_id = lc.id
 			WHERE i.kind IN (%s) AND CASE WHEN lc.private IS NOT NULL THEN lc.private = %d WHEN lc.ok IS 1 THEN 1 ELSE %s END`,
-			s.thread("c"), e.talk.theirs(own), strings.Join(talk, ", "), s.v.self(), s.own("i"))+before("i.occurred_at", "item", "i.id")+tail)
+			s.thread("c"), e.talk.theirs(own), strings.Join(talk, ", "), s.v.Self(), s.own("i"))+before("i.occurred_at", "item", "i.id")+tail)
 	}
 	var along []string
 	for _, x := range e.comings {
 		if !wants(x.Object) {
 			continue
 		}
-		s := e.sel(c, v, c.objects[x.Object], false)
+		s := e.Select(c, v, c.ByName[x.Object], false)
 		s.prefix = x.Object
 		s.restrict(&Query{})
-		at := s.col(x.At)
-		s.where = append(s.where, x.Over(s.col), "r.id IN ("+x.About(":rec", own)+")"+before(at, x.Object, "r.id"))
-		query, more := s.sql(fmt.Sprintf("'%s' AS source, %s AS at, r.id AS id", x.Object, at), tail)
+		at := s.Col(x.At)
+		s.Where = append(s.Where, x.Over(s.Col), "r.id IN ("+x.About(":rec", own)+")"+before(at, x.Object, "r.id"))
+		query, more := s.SQL(fmt.Sprintf("'%s' AS source, %s AS at, r.id AS id", x.Object, at), tail)
 		arms, args = append(arms, query), append(args, more...)
 		if x.History != "" {
 			along = append(along, "'"+x.History+"'")
@@ -187,13 +187,13 @@ func (e *Engine) pastSQL(c *Catalog, v *Viewer, o *Object, id int64, wants func(
 			only = " AND h.event IN (" + strings.Join(along, ", ") + ")"
 		}
 		arms = append(arms, fmt.Sprintf(`SELECT 'change' AS source, h.changed_at AS at, h.id AS id FROM field_history h WHERE h.record_id = :rec AND (h.field_id IS NULL OR h.field_id IN (%s))%s`,
-			ints(shown), only)+before("h.changed_at", "change", "h.id")+tail)
+			Ints(shown), only)+before("h.changed_at", "change", "h.id")+tail)
 	}
 	for i, arm := range arms {
 		arms[i] = "SELECT * FROM (" + arm + ")"
 	}
 	return "SELECT source, at, id FROM (" + strings.Join(arms, " UNION ALL ") + fmt.Sprintf(") ORDER BY at DESC, source DESC, id DESC LIMIT %d", limit+1),
-		append(args, e.named(c, v)...)
+		append(args, e.Params(c, v)...)
 }
 
 // items are what was said, by id, as a timeline shows them: with who wrote it, whom it
@@ -204,8 +204,8 @@ func (e *Engine) items(ctx context.Context, c *Catalog, v *Viewer, rec int64, id
 	if len(ids) == 0 {
 		return out, nil
 	}
-	query, args := e.itemsSQL(c, v, rec, ids)
-	err := each(ctx, e.db, query, args, func(rows *sql.Rows) error {
+	query, args := e.ItemsSQL(c, v, rec, ids)
+	err := Each(ctx, e.db, query, args, func(rows *sql.Rows) error {
 		var id, public int64
 		var kind, at, body, mentions string
 		var direction, subject, duration, outcome, by, byName, through, updated, conversation, url, reason, via, viaKind, viaName any
@@ -216,8 +216,8 @@ func (e *Engine) items(ctx context.Context, c *Catalog, v *Viewer, rec int64, id
 		one := map[string]any{"id": id, "kind": kind, "direction": direction, "is_public": public == 1, "occurred_at": at, "subject": subject, "body": body,
 			"duration_seconds": duration, "outcome": outcome, "created_by": by, "created_by.name": byName, "through": through, "updated_at": updated,
 			"conversation_id": conversation, "url": url, "reason": reason, "mentions": json.RawMessage(mentions)}
-		if o := c.byID[num(viaKind)]; via != nil && o != nil {
-			one["via"] = map[string]any{"id": via, "object": o.Name, "name": e.called(v, o, str(viaName))}
+		if o := c.ByID[Num(viaKind)]; via != nil && o != nil {
+			one["via"] = map[string]any{"id": via, "object": o.Name, "name": e.Called(v, o, Str(viaName))}
 		}
 		out[id] = one
 		return nil
@@ -231,9 +231,9 @@ func (e *Engine) items(ctx context.Context, c *Catalog, v *Viewer, rec int64, id
 	return out, err
 }
 
-func (e *Engine) itemsSQL(c *Catalog, v *Viewer, rec int64, ids []int64) (string, []any) {
-	s := e.sel(c, v, c.objects["record"], false)
-	may := s.whichever("vr")
+func (e *Engine) ItemsSQL(c *Catalog, v *Viewer, rec int64, ids []int64) (string, []any) {
+	s := e.Select(c, v, c.ByName["record"], false)
+	may := s.Whichever("vr")
 	called := e.calledBy(c, v, "vr")
 	return fmt.Sprintf(`SELECT i.id, i.kind, i.direction, i.is_public, i.occurred_at, nullif(coalesce(i.subject, c.subject), ''), i.body, i.duration_seconds, i.outcome,
 		i.created_by, u.name, i.created_through, i.updated_at, i.conversation_id, i.url, l.reason, vr.id, vr.object_id, `+called+`,
@@ -241,7 +241,7 @@ func (e *Engine) itemsSQL(c *Catalog, v *Viewer, rec int64, ids []int64) (string
 		FROM item i JOIN conversation c ON c.id = i.conversation_id LEFT JOIN _user u ON u.id = i.created_by
 		LEFT JOIN conversation_link l ON l.conversation_id = i.conversation_id AND l.record_id = ?
 		LEFT JOIN record vr ON vr.id = l.via_record_id AND vr.deleted_at IS NULL AND (%s) IS 1
-		WHERE i.id IN (%s)`, may, ints(ids)), append([]any{rec}, e.named(c, v)...)
+		WHERE i.id IN (%s)`, may, Ints(ids)), append([]any{rec}, e.Params(c, v)...)
 }
 
 // title is the subject of the record aliased rec where its object names it by a number and the
@@ -250,7 +250,7 @@ func (e *Engine) title(c *Catalog, v *Viewer, rec string) string {
 	var said []string
 	for _, o := range c.Objects {
 		if f := o.title(); f != nil && e.Access.Field(v, f) != "hidden" {
-			said = append(said, fmt.Sprintf("(SELECT s.%s FROM %s s WHERE s.id = %s.id)", ident(f.Column), ident(o.Table), rec))
+			said = append(said, fmt.Sprintf("(SELECT s.%s FROM %s s WHERE s.id = %s.id)", Ident(f.Column), Ident(o.Table), rec))
 		}
 	}
 	if len(said) > 1 {
@@ -295,13 +295,13 @@ func (e *Engine) changes(ctx context.Context, c *Catalog, v *Viewer, o *Object, 
 	if len(ids) == 0 {
 		return out, nil
 	}
-	mine, err := e.list(ctx, e.db, c, v, Query{Object: o.Name, Fields: []string{"id"}, id: rec, Sort: []string{"id"}, Change: true})
+	mine, err := e.ListIn(ctx, e.db, c, v, Query{Object: o.Name, Fields: []string{"id"}, ID: rec, Sort: []string{"id"}, Change: true})
 	if err != nil {
 		return nil, err
 	}
 	people := map[string]string{}
-	err = each(ctx, e.db, fmt.Sprintf(`SELECT h.id, h.event, h.field_id, h.old_value, h.new_value, h.changed_at, h.changed_by, u.name, h.through
-		FROM field_history h LEFT JOIN _user u ON u.id = h.changed_by WHERE h.id IN (%s)`, ints(ids)), nil, func(rows *sql.Rows) error {
+	err = Each(ctx, e.db, fmt.Sprintf(`SELECT h.id, h.event, h.field_id, h.old_value, h.new_value, h.changed_at, h.changed_by, u.name, h.through
+		FROM field_history h LEFT JOIN _user u ON u.id = h.changed_by WHERE h.id IN (%s)`, Ints(ids)), nil, func(rows *sql.Rows) error {
 		var id int64
 		var event, at string
 		var field sql.NullInt64
@@ -310,21 +310,21 @@ func (e *Engine) changes(ctx context.Context, c *Catalog, v *Viewer, o *Object, 
 			return err
 		}
 		one := map[string]any{"id": id, "kind": "change", "event": event, "old_value": old, "new_value": now, "changed_at": at, "changed_by": by, "changed_by.name": byName, "through": through}
-		if f := c.fields[field.Int64]; f != nil {
+		if f := c.FieldByID[field.Int64]; f != nil {
 			one["field"], one["label"] = f.Name, f.Label
 			one["can_undo"] = through != nil && len(mine.Records) == 1 && f.Column != "" && !f.ReadOnly && e.Access.Field(v, f) == ""
 			for _, side := range []string{"old_value", "new_value"} {
-				n, _ := strconv.ParseInt(str(one[side]), 10, 64)
+				n, _ := strconv.ParseInt(Str(one[side]), 10, 64)
 				switch {
-				case f.Type == "stage" && c.stages[n] != nil:
-					one[side+".name"] = c.stages[n].Name
-				case f.lookup != nil && f.lookup.Name == "user" && n != 0:
-					people[str(one[side])] = ""
-					one[side+".name"] = str(one[side])
+				case f.Type == "stage" && c.StageByID[n] != nil:
+					one[side+".name"] = c.StageByID[n].Name
+				case f.Target != nil && f.Target.Name == "user" && n != 0:
+					people[Str(one[side])] = ""
+					one[side+".name"] = Str(one[side])
 				}
 			}
 		}
-		if merged, ok := old.(string); ok && event == "merged" && e.called(v, o, "x") == "" {
+		if merged, ok := old.(string); ok && event == "merged" && e.Called(v, o, "x") == "" {
 			one["old_value"], _, _ = strings.Cut(merged, " ")
 		}
 		out[id] = one
@@ -333,7 +333,7 @@ func (e *Engine) changes(ctx context.Context, c *Catalog, v *Viewer, o *Object, 
 	if err != nil || len(people) == 0 {
 		return out, err
 	}
-	err = each(ctx, e.db, `SELECT id, name FROM _user WHERE id IN (SELECT value FROM json_each(?))`, []any{"[" + strings.Join(slices.Collect(maps.Keys(people)), ",") + "]"}, func(rows *sql.Rows) error {
+	err = Each(ctx, e.db, `SELECT id, name FROM _user WHERE id IN (SELECT value FROM json_each(?))`, []any{"[" + strings.Join(slices.Collect(maps.Keys(people)), ",") + "]"}, func(rows *sql.Rows) error {
 		var id, name string
 		err := rows.Scan(&id, &name)
 		people[id] = name
@@ -341,7 +341,7 @@ func (e *Engine) changes(ctx context.Context, c *Catalog, v *Viewer, o *Object, 
 	})
 	for _, one := range out {
 		for _, side := range []string{"old_value", "new_value"} {
-			if key, ok := one[side+".name"].(string); ok && one["field"] != nil && c.objects[o.Name].byName[str(one["field"])].Type != "stage" {
+			if key, ok := one[side+".name"].(string); ok && one["field"] != nil && c.ByName[o.Name].byName[Str(one["field"])].Type != "stage" {
 				one[side+".name"] = people[key]
 			}
 		}
@@ -355,7 +355,7 @@ func (e *Engine) next(ctx context.Context, c *Catalog, v *Viewer, rec int64, wan
 	zone := c.zone
 	if v != nil {
 		var err error
-		if zone, err = e.zone(ctx, v.ID); err != nil {
+		if zone, err = e.ZoneOf(ctx, v.ID); err != nil {
 			return nil, err
 		}
 	}
@@ -365,9 +365,9 @@ func (e *Engine) next(ctx context.Context, c *Catalog, v *Viewer, rec int64, wan
 		if !wants(x.Object) {
 			continue
 		}
-		query, args := e.nextSQL(c, v, &x, rec, own)
+		query, args := e.NextSQL(c, v, x.Object, rec, own)
 		var ids []int64
-		if err := each(ctx, e.db, query, args, func(rows *sql.Rows) error {
+		if err := Each(ctx, e.db, query, args, func(rows *sql.Rows) error {
 			var id int64
 			err := rows.Scan(&id)
 			ids = append(ids, id)
@@ -403,19 +403,20 @@ func (e *Engine) next(ctx context.Context, c *Catalog, v *Viewer, rec int64, wan
 }
 
 // nextSQL is the statement for a record's records to come of one object: their ids, in order.
-func (e *Engine) nextSQL(c *Catalog, v *Viewer, x *Coming, rec int64, own bool) (string, []any) {
-	s := e.sel(c, v, c.objects[x.Object], false)
+func (e *Engine) NextSQL(c *Catalog, v *Viewer, object string, rec int64, own bool) (string, []any) {
+	x := e.comings[slices.IndexFunc(e.comings, func(x Coming) bool { return x.Object == object })]
+	s := e.Select(c, v, c.ByName[x.Object], false)
 	s.restrict(&Query{})
-	order := x.Order(s.col)
-	s.where = append(s.where, x.Ahead(s.col), "r.id IN ("+x.About(":rec", own)+")")
-	query, args := s.sql("r.id", " ORDER BY "+order+", r.id LIMIT 50")
-	return query, append(args, sql.Named("rec", rec), sql.Named("moment", e.now()))
+	order := x.Order(s.Col)
+	s.Where = append(s.Where, x.Ahead(s.Col), "r.id IN ("+x.About(":rec", own)+")")
+	query, args := s.SQL("r.id", " ORDER BY "+order+", r.id LIMIT 50")
+	return query, append(args, sql.Named("rec", rec), sql.Named("moment", e.Stamp()))
 }
 
 // Undo takes back a change to a field shown on a timeline: the field is set to what it was,
 // unless it has since been changed again, which is refused as any change made over another is.
 func (e *Engine) Undo(ctx context.Context, v *Viewer, object string, id, change int64) error {
-	if _, err := e.get(ctx, v, object, id, []string{"id"}); err != nil {
+	if _, err := e.Get(ctx, v, object, id, []string{"id"}); err != nil {
 		return err
 	}
 	c := e.Catalog()
@@ -423,16 +424,16 @@ func (e *Engine) Undo(ctx context.Context, v *Viewer, object string, id, change 
 	var old, now any
 	err := e.db.QueryRowContext(ctx, `SELECT field_id, old_value, new_value FROM field_history WHERE id = ? AND record_id = ? AND event = 'changed'`, change, id).Scan(&field, &old, &now)
 	if err == sql.ErrNoRows {
-		return refuse(404, "There's no such change to take back.")
+		return Refuse(404, "There's no such change to take back.")
 	} else if err != nil {
 		return err
 	}
-	f := c.fields[field.Int64]
-	if o := c.objects[object]; o == nil || f == nil || o.byName[f.Name] != f || e.Access.Field(v, f) == "hidden" {
-		return refuse(404, "There's no such change to take back.")
+	f := c.FieldByID[field.Int64]
+	if o := c.ByName[object]; o == nil || f == nil || o.byName[f.Name] != f || e.Access.Field(v, f) == "hidden" {
+		return Refuse(404, "There's no such change to take back.")
 	}
 	return e.write(ctx, v, func(w *work) error {
-		if err := w.update(object, id, map[string]any{f.Name: old}, map[string]any{f.Name: now}); err != nil {
+		if err := w.Update(object, id, map[string]any{f.Name: old}, map[string]any{f.Name: now}); err != nil {
 			return err
 		}
 		for _, do := range w.e.undone {

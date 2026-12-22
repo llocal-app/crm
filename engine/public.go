@@ -32,7 +32,7 @@ type PublicItem struct {
 }
 
 // errNoLink is what any link that is not a good one gets, whatever is wrong with it.
-var errNoLink = refuse(404, "This link isn't one we sent, or what it named is gone.")
+var errNoLink = Refuse(404, "This link isn't one we sent, or what it named is gone.")
 
 // expired is a link to a case closed over 30 days ago.
 func (e *Engine) expired(k *kase) bool {
@@ -51,15 +51,15 @@ func (e *Engine) request(ctx context.Context, token string) (k *kase, typed bool
 	if id == 0 {
 		return nil, false, errNoLink
 	}
-	if k, err = e.kase(ctx, e.db, id); err != nil || k == nil || k.deleted {
-		return nil, false, cmpErr(err, errNoLink)
+	if k, err = e.kase(ctx, e.DB(), id); err != nil || k == nil || k.deleted {
+		return nil, false, CmpErr(err, errNoLink)
 	}
-	stays, err := e.survivor(ctx, e.db, k)
+	stays, err := e.survivor(ctx, e.DB(), k)
 	if err != nil {
 		return nil, false, err
 	}
 	if e.expired(stays) {
-		return nil, false, refuse(410, "This link has expired.")
+		return nil, false, Refuse(410, "This link has expired.")
 	}
 	return k, typed, nil
 }
@@ -78,7 +78,7 @@ func (e *Engine) RequestPage(ctx context.Context, token string) (*Request, error
 	if err != nil {
 		return nil, err
 	}
-	shown, err := e.survivor(ctx, e.db, k)
+	shown, err := e.survivor(ctx, e.DB(), k)
 	if err != nil {
 		return nil, err
 	}
@@ -86,12 +86,12 @@ func (e *Engine) RequestPage(ctx context.Context, token string) (*Request, error
 	if joined {
 		shown = k
 	}
-	r := &Request{Number: shown.number, Subject: shown.subject, Status: category(e.Catalog().stageOf(shown.stage)), Items: []PublicItem{}, Joined: joined}
+	r := &Request{Number: shown.number, Subject: shown.subject, Status: category(stageFor(e.Catalog(), shown.stage)), Items: []PublicItem{}, Joined: joined}
 	if r.Company, err = e.companyName(ctx); err != nil {
 		return nil, err
 	}
 	r.CanReply = r.Status != "closed"
-	if err := each(ctx, e.db, `SELECT i.direction = 'out', coalesce(u.name, ''), i.body, i.occurred_at FROM conversation_link l JOIN support_case s ON s.conversation_id = l.conversation_id
+	if err := Each(ctx, e.DB(), `SELECT i.direction = 'out', coalesce(u.name, ''), i.body, i.occurred_at FROM conversation_link l JOIN support_case s ON s.conversation_id = l.conversation_id
 		JOIN item i ON i.conversation_id = l.conversation_id LEFT JOIN _user u ON u.id = i.created_by
 		WHERE l.record_id = ?1 AND l.reason = 'case' AND (s.id = ?1 OR s.contact_id IS ?2 AND s.contact_id IS NOT NULL AND NOT ?3)
 		  AND i.is_public = 1 AND i.kind <> 'note' AND i.direction IN ('in', 'out') ORDER BY i.occurred_at, i.id LIMIT 500`, []any{shown.id, shown.contact, typed}, func(rows *sql.Rows) error {
@@ -113,8 +113,8 @@ func (e *Engine) RequestPage(ctx context.Context, token string) (*Request, error
 		return nil, err
 	}
 	var rating int64
-	if err := e.db.QueryRowContext(ctx, `SELECT id FROM csat WHERE case_id = ? AND answered_at IS NULL AND asked_at > ? ORDER BY id DESC LIMIT 1`,
-		shown.id, e.Now().AddDate(0, 0, -30).UTC().Format(stamp)).Scan(&rating); err == nil {
+	if err := e.DB().QueryRowContext(ctx, `SELECT id FROM csat WHERE case_id = ? AND answered_at IS NULL AND asked_at > ? ORDER BY id DESC LIMIT 1`,
+		shown.id, e.Now().AddDate(0, 0, -30).UTC().Format(Stamp)).Scan(&rating); err == nil {
 		if r.Rating, err = e.sign(rated[typed], rating); err != nil {
 			return nil, err
 		}
@@ -135,13 +135,13 @@ func (e *Engine) RequestReply(ctx context.Context, token, body string) error {
 		return err
 	}
 	return e.write(ctx, &Viewer{Admin: true, Through: "customer"}, func(w *work) error {
-		w.ctx = context.WithValue(w.ctx, joined{}, w)
-		target, err := e.survivor(w.ctx, w.tx, k)
+		w.Join()
+		target, err := e.survivor(w.Ctx, w.Tx, k)
 		if err != nil {
 			return err
 		}
-		if category(w.c.stageOf(target.stage)) == "closed" {
-			return refuse(409, "This request is closed.")
+		if category(stageFor(w.C, target.stage)) == "closed" {
+			return Refuse(409, "This request is closed.")
 		}
 		var from int64
 		if k.email != "" {
@@ -153,10 +153,10 @@ func (e *Engine) RequestReply(ctx context.Context, token, body string) error {
 		if apart(k, target) || typed {
 			into = k.conversation
 		}
-		if _, err := w.say(into, said{kind: "form", direction: "in", public: true, at: w.now, body: body, from: from}); err != nil {
+		if _, err := w.say(into, said{kind: "form", direction: "in", public: true, at: w.Now, body: body, from: from}); err != nil {
 			return err
 		}
-		if err := w.exec(`UPDATE record SET last_activity_at = ? WHERE id = ?`, w.now, target.id); err != nil {
+		if err := w.Exec(`UPDATE record SET last_activity_at = ? WHERE id = ?`, w.Now, target.id); err != nil {
 			return err
 		}
 		return w.customerWrote(target)
@@ -185,7 +185,7 @@ func (e *Engine) rating(ctx context.Context, token string) (int64, *Rating, erro
 	r := &Rating{}
 	var asked string
 	var kase int64
-	err := e.db.QueryRowContext(ctx, `SELECT s.id, s.number, coalesce(s.subject, ''), c.score, c.remark, c.asked_at FROM csat c JOIN support_case s ON s.id = c.case_id
+	err := e.DB().QueryRowContext(ctx, `SELECT s.id, s.number, coalesce(s.subject, ''), c.score, c.remark, c.asked_at FROM csat c JOIN support_case s ON s.id = c.case_id
 		JOIN record rr ON rr.id = s.id WHERE c.id = ? AND rr.deleted_at IS NULL`, id).Scan(&kase, &r.Number, &r.Subject, &r.Score, &r.Remark, &asked)
 	if err == sql.ErrNoRows {
 		return 0, nil, errNoLink
@@ -201,7 +201,7 @@ func (e *Engine) rating(ctx context.Context, token string) (int64, *Rating, erro
 	}
 	r.Request = "/help/requests/" + token
 	if r.Score == nil && instant(asked).Before(e.Now().AddDate(0, 0, -30)) {
-		return 0, nil, refuse(410, "This link has expired.")
+		return 0, nil, Refuse(410, "This link has expired.")
 	}
 	return id, r, nil
 }
@@ -219,7 +219,7 @@ func (e *Engine) Rate(ctx context.Context, token string, good bool, remark strin
 		return err
 	}
 	if r.Score != nil {
-		return refuse(409, "This request was rated already.")
+		return Refuse(409, "This request was rated already.")
 	}
 	if remark = strings.TrimSpace(remark); len(remark) > 2000 {
 		return &Error{Status: 400, Fields: []FieldError{{"remark", "Keep it under 2,000 characters."}}}
@@ -227,15 +227,15 @@ func (e *Engine) Rate(ctx context.Context, token string, good bool, remark strin
 	score := map[bool]int64{true: 5, false: 1}[good]
 	return e.write(ctx, nil, func(w *work) error {
 		var kase int64
-		err := w.tx.QueryRowContext(w.ctx, `UPDATE csat SET score = ?, remark = ?, answered_at = ? WHERE id = ? AND answered_at IS NULL RETURNING case_id`,
-			score, remark, w.now, id).Scan(&kase)
+		err := w.Tx.QueryRowContext(w.Ctx, `UPDATE csat SET score = ?, remark = ?, answered_at = ? WHERE id = ? AND answered_at IS NULL RETURNING case_id`,
+			score, remark, w.Now, id).Scan(&kase)
 		if err == sql.ErrNoRows {
-			return refuse(409, "This request was rated already.")
+			return Refuse(409, "This request was rated already.")
 		} else if err != nil {
 			return err
 		}
-		w.events = append(w.events, Event{"case", kase})
-		return w.exec(`UPDATE support_case SET satisfaction = ? WHERE id = ?`, map[bool]string{true: "Good", false: "Bad"}[good], kase)
+		w.Events = append(w.Events, Event{"case", kase})
+		return w.Exec(`UPDATE support_case SET satisfaction = ? WHERE id = ?`, map[bool]string{true: "Good", false: "Bad"}[good], kase)
 	})
 }
 
@@ -248,31 +248,31 @@ func (e *Engine) CameFromTheWeb(ctx context.Context, v *Viewer, id int64, files 
 	if err != nil {
 		return err
 	}
-	filing.Lock()
-	defer filing.Unlock()
+	Filing.Lock()
+	defer Filing.Unlock()
 	for _, f := range kept {
-		if err := e.keep(f.info, f.part); err != nil {
+		if err := e.KeepFile(f.info, f.part); err != nil {
 			return err
 		}
 	}
 	return e.write(ctx, v, func(w *work) error {
-		_, row, err := w.mine("case", id)
+		_, row, err := w.Mine("case", id)
 		if err != nil {
 			return err
 		}
-		k, err := e.kase(w.ctx, w.tx, id)
+		k, err := e.kase(w.Ctx, w.Tx, id)
 		if err != nil {
 			return err
 		}
 		values := map[string]any{"origin": "Web"}
 		var from int64
-		if address := strings.ToLower(str(row["supplied_email"])); address != "" {
+		if address := strings.ToLower(Str(row["supplied_email"])); address != "" {
 			var person sql.NullInt64
-			if from, person, _, err = w.address(address, str(row["supplied_name"])); err != nil {
+			if from, person, _, err = w.address(address, Str(row["supplied_name"])); err != nil {
 				return err
 			}
 			if row["contact_id"] == nil {
-				if values["contact_id"], err = w.customer(address, str(row["supplied_name"]), person); err != nil {
+				if values["contact_id"], err = w.customer(address, Str(row["supplied_name"]), person); err != nil {
 					return err
 				}
 				if row["account_id"] == nil {
@@ -282,29 +282,29 @@ func (e *Engine) CameFromTheWeb(ctx context.Context, v *Viewer, id int64, files 
 				}
 			}
 		}
-		if text := strings.TrimSpace(strings.Join(append([]string{str(row["description"])}, dropped...), "\n\n")); text != "" || len(kept) > 0 {
-			item, err := w.say(k.conversation, said{kind: "form", direction: "in", public: true, at: w.now, body: text, from: from, files: len(kept) > 0})
+		if text := strings.TrimSpace(strings.Join(append([]string{Str(row["description"])}, dropped...), "\n\n")); text != "" || len(kept) > 0 {
+			item, err := w.say(k.conversation, said{kind: "form", direction: "in", public: true, at: w.Now, body: text, from: from, files: len(kept) > 0})
 			if err != nil {
 				return err
 			}
 			for _, f := range kept {
 				f.info.Record = id
-				if err := w.file(f.info, item); err != nil {
+				if err := w.File(f.info, item); err != nil {
 					return err
 				}
 			}
 		}
-		if err := w.exec(`UPDATE support_case SET customer_replied_at = ? WHERE id = ?`, w.now, id); err != nil {
+		if err := w.Exec(`UPDATE support_case SET customer_replied_at = ? WHERE id = ?`, w.Now, id); err != nil {
 			return err
 		}
-		return w.update("case", id, values, nil)
+		return w.Update("case", id, values, nil)
 	})
 }
 
 // AnswersByMail says whether a case from a form would be answered by mail: a real support
 // mailbox is connected. A practice one answers only the cases that came in through it.
 func (e *Engine) AnswersByMail(ctx context.Context) (bool, error) {
-	box, _, err := e.mailboxFor(ctx, e.db, &kase{})
+	box, _, err := e.mailboxFor(ctx, e.DB(), &kase{})
 	return box != 0, err
 }
 
@@ -316,7 +316,7 @@ type Receipt struct {
 }
 
 func (e *Engine) Receipt(ctx context.Context, id int64) (*Receipt, error) {
-	k, err := e.kase(ctx, e.db, id)
+	k, err := e.kase(ctx, e.DB(), id)
 	if err != nil {
 		return nil, err
 	}
@@ -325,7 +325,7 @@ func (e *Engine) Receipt(ctx context.Context, id int64) (*Receipt, error) {
 		return nil, err
 	}
 	out := &Receipt{Number: k.number, Request: "/help/requests/" + token}
-	if box, _, err := e.mailboxFor(ctx, e.db, k); err != nil {
+	if box, _, err := e.mailboxFor(ctx, e.DB(), k); err != nil {
 		return nil, err
 	} else if box != 0 {
 		out.MailTo = k.email

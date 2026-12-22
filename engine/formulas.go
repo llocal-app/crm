@@ -56,11 +56,11 @@ type formulas struct {
 	with *Field
 }
 
-func (a formulas) Label(object string) string { return a.c.objects[object].Label }
+func (a formulas) Label(object string) string { return a.c.ByName[object].Label }
 func (a formulas) CurrencyDigits() int        { return a.c.Company.Digits }
 
 func (a formulas) Fields(object string) []formula.Field {
-	o := a.c.objects[object]
+	o := a.c.ByName[object]
 	if o == nil {
 		return nil
 	}
@@ -71,7 +71,7 @@ func (a formulas) Fields(object string) []formula.Field {
 	}
 	for _, f := range all {
 		ff := formula.Field{Name: f.Name, Alias: f.Alias, Label: f.Label, Custom: f.Custom, Formula: f.Formula}
-		switch as := f.as(); as {
+		switch as := f.As(); as {
 		case "number":
 			ff.Type = formula.Number
 		case "currency":
@@ -85,7 +85,7 @@ func (a formulas) Fields(object string) []formula.Field {
 		case "checkbox":
 			ff.Type = formula.Checkbox
 		case "lookup":
-			ff.Type, ff.Target = formula.ID, f.lookup.Name
+			ff.Type, ff.Target = formula.ID, f.Target.Name
 		case "stage":
 			ff.Type, ff.Kind, ff.Target = formula.Text, formula.Stage, "stage"
 		case "picklist":
@@ -106,22 +106,27 @@ func (a formulas) Fields(object string) []formula.Field {
 
 // as is the type a field's values read as: its own, a formula's result, or what a roll-up
 // counts or sums.
-func (f *Field) as() string {
+func (f *Field) As() string {
 	switch {
 	case f.Type == "formula":
 		return f.FormulaType
 	case f.Rollup != nil && (f.Rollup.Fn == "count" || f.Rollup.field == nil):
 		return "number"
 	case f.Rollup != nil:
-		return f.Rollup.field.as()
+		return f.Rollup.field.As()
 	}
 	return f.Type
 }
 
+// Formula reads a formula written for a place.
+func (c *Catalog) Formula(source string, at Place) (*Formula, error) {
+	return Parse(source, formulas{c: c}, at)
+}
+
 // named are the parameters every statement that holds a formula is given.
-func (e *Engine) named(c *Catalog, v *Viewer) []any {
+func (e *Engine) Params(c *Catalog, v *Viewer) []any {
 	now := e.Now()
-	args := []any{sql.Named("today", now.In(c.zone).Format(time.DateOnly)), sql.Named("now", now.UTC().Format(stamp)), sql.Named("zone", c.Company.Zone)}
+	args := []any{sql.Named("today", now.In(c.zone).Format(time.DateOnly)), sql.Named("now", now.UTC().Format(Stamp)), sql.Named("zone", c.Company.Zone)}
 	if v == nil || v.ID == 0 {
 		return append(args, sql.Named("user_id", nil), sql.Named("user_name", nil), sql.Named("user_email", nil), sql.Named("user_roles", nil))
 	}
@@ -130,7 +135,7 @@ func (e *Engine) named(c *Catalog, v *Viewer) []any {
 
 // on is a record as a formula works on it: values are its stored ones by field name, and a
 // field of a record it looks up to is one read through the builder.
-func (e *Engine) on(ctx context.Context, q queryer, c *Catalog, v *Viewer, o *Object, values, before map[string]any) formula.Record {
+func (e *Engine) OnRow(ctx context.Context, q Queryer, c *Catalog, v *Viewer, o *Object, values, before map[string]any) formula.Record {
 	read := func(values map[string]any) func(Ref) (any, error) {
 		return func(ref Ref) (any, error) {
 			if len(ref.Path) == 0 {
@@ -143,7 +148,7 @@ func (e *Engine) on(ctx context.Context, q queryer, c *Catalog, v *Viewer, o *Ob
 			if !ok {
 				return nil, nil
 			}
-			return e.reach(ctx, q, c, nil, o.byName[ref.Path[0]].lookup, id, strings.Join(append(ref.Path[1:], ref.Field), "."))
+			return e.ValueAt(ctx, q, c, nil, o.byName[ref.Path[0]].Target, id, strings.Join(append(ref.Path[1:], ref.Field), "."))
 		}
 	}
 	on := formula.Record{Value: read(values), Before: read(before), New: before == nil, Now: e.Now(), Zone: c.zone}
@@ -156,10 +161,10 @@ func (e *Engine) on(ctx context.Context, q queryer, c *Catalog, v *Viewer, o *Ob
 // seen is a record as a merge field a person writes reads it: as they read it, so a field
 // hidden from them, and all of a record they may not read, is blank. Unlike a formula field's,
 // what it says is theirs alone.
-func (e *Engine) seen(ctx context.Context, c *Catalog, v *Viewer, o *Object, id int64) formula.Record {
-	on := e.on(ctx, e.db, c, v, o, nil, nil)
+func (e *Engine) OnRecord(ctx context.Context, c *Catalog, v *Viewer, o *Object, id int64) formula.Record {
+	on := e.OnRow(ctx, e.db, c, v, o, nil, nil)
 	on.Value = func(ref Ref) (any, error) {
-		return e.reach(ctx, e.db, c, v, o, id, strings.Join(append(slices.Clone(ref.Path), ref.Field), "."))
+		return e.ValueAt(ctx, e.db, c, v, o, id, strings.Join(append(slices.Clone(ref.Path), ref.Field), "."))
 	}
 	return on
 }

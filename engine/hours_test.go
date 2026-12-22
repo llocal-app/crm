@@ -133,7 +133,7 @@ func TestACaseTakesItsTeamsHours(t *testing.T) {
 		t.Error("a flow's choice of hours did not hold")
 	}
 	// A booking page's own hours are no schedule to count in.
-	ok(t, e.db.QueryRow(`INSERT INTO business_hours (name, time_zone, is_booking) VALUES ('Booking page 9', 'UTC', 1) RETURNING id`).Scan(new(int64)))
+	ok(t, e.DB().QueryRow(`INSERT INTO business_hours (name, time_zone, is_booking) VALUES ('Booking page 9', 'UTC', 1) RETURNING id`).Scan(new(int64)))
 	booked := int64(e.count(t, `SELECT id FROM business_hours WHERE is_booking = 1`))
 	refused(t, e.Update(ctx, ana, "case", id, map[string]any{"business_hours_id": booked}, nil), 400, "there's no such business hours")
 }
@@ -148,12 +148,12 @@ func TestAScheduleChangesOnlyItsCases(t *testing.T) {
 	sales := must(e.Create(ctx, ana, "case", map[string]any{"subject": "Invoice wrong"}))(t)
 	stored := func(id int64) string {
 		var due string
-		ok(t, e.db.QueryRow(`SELECT due_at FROM sla_timer WHERE case_id = ? AND metric = 'first_reply'`, id).Scan(&due))
+		ok(t, e.DB().QueryRow(`SELECT due_at FROM sla_timer WHERE case_id = ? AND metric = 'first_reply'`, id).Scan(&due))
 		return due
 	}
 	// Each case's stored due time is set aside: only a case worked out again gets a true one back.
 	mark := func() {
-		if _, err := e.db.Exec(`UPDATE sla_timer SET due_at = '2030-01-01T00:00:00Z' WHERE metric = 'first_reply'`); err != nil {
+		if _, err := e.DB().Exec(`UPDATE sla_timer SET due_at = '2030-01-01T00:00:00Z' WHERE metric = 'first_reply'`); err != nil {
 			t.Fatal(err)
 		}
 	}

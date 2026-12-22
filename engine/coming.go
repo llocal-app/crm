@@ -23,6 +23,3 @@ func (e *Engine) Coming(x Coming) { e.comings = append(e.comings, x) }
 
 // Undone adds what else is done when a change is taken back from a timeline.
 func (e *Engine) Undone(do func(w *work, change int64) error) { e.undone = append(e.undone, do) }
-
-// col is where a field of the statement's own object is kept, by its name.
-func (s *sel) col(name string) string { return s.column(s.root, s.root.o.byName[name]) }

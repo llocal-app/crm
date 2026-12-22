@@ -20,14 +20,14 @@ func (e *Engine) noticeMail() {
 // mailNotice puts a notice in the outbox for a colleague who chose mail (or both) for its kind.
 func (w *work) mailNotice(id, user int64, kind string, record any) error {
 	var email, choice string
-	if err := w.tx.QueryRowContext(w.ctx, `SELECT u.email, coalesce((SELECT s.notify->>? FROM user_setting s WHERE s.user_id = u.id), '') FROM _user u WHERE u.id = ? AND u.gone_at IS NULL`,
-		kind, user).Scan(&email, &choice); err != nil || choice != "mail" && choice != "both" && !(kind == "mail_asked" && choice == "") || !emailForm.MatchString(email) {
-		return ignore(err, sql.ErrNoRows)
+	if err := w.Tx.QueryRowContext(w.Ctx, `SELECT u.email, coalesce((SELECT s.notify->>? FROM user_setting s WHERE s.user_id = u.id), '') FROM _user u WHERE u.id = ? AND u.gone_at IS NULL`,
+		kind, user).Scan(&email, &choice); err != nil || choice != "mail" && choice != "both" && !(kind == "mail_asked" && choice == "") || !EmailForm.MatchString(email) {
+		return Ignore(err, sql.ErrNoRows)
 	}
-	words := w.e.notices.words[kind]
+	words := w.e.NoticeWords(kind)
 	if kind == "booking" {
 		var about string
-		if err := w.tx.QueryRowContext(w.ctx, `SELECT body FROM notification WHERE id = ?`, id).Scan(&about); err != nil {
+		if err := w.Tx.QueryRowContext(w.Ctx, `SELECT body FROM notification WHERE id = ?`, id).Scan(&about); err != nil {
 			return err
 		}
 		var said struct {
@@ -39,19 +39,19 @@ func (w *work) mailNotice(id, user int64, kind string, record any) error {
 	subject, body := words, words+"."
 	if record != nil {
 		var name, object string
-		if err := w.tx.QueryRowContext(w.ctx, `SELECT r.name, o.name FROM record r JOIN _object o ON o.id = r.object_id WHERE r.id = ?`, record).Scan(&name, &object); err != nil {
-			return ignore(err, sql.ErrNoRows)
+		if err := w.Tx.QueryRowContext(w.Ctx, `SELECT r.name, o.name FROM record r JOIN _object o ON o.id = r.object_id WHERE r.id = ?`, record).Scan(&name, &object); err != nil {
+			return Ignore(err, sql.ErrNoRows)
 		}
 		subject += ": " + name
 		body = fmt.Sprintf("%s: %s\n\nOpen it: %s/o/%s/%v", words, name, strings.TrimSuffix(w.e.URL, "/"), object, record)
 	}
 	if kind == "mail_asked" {
 		var who string
-		if err := w.tx.QueryRowContext(w.ctx, `SELECT name FROM _user WHERE id = ?`, w.me()).Scan(&who); err != nil {
+		if err := w.Tx.QueryRowContext(w.Ctx, `SELECT name FROM _user WHERE id = ?`, w.Me()).Scan(&who); err != nil {
 			return err
 		}
 		var about string
-		if err := w.tx.QueryRowContext(w.ctx, `SELECT body FROM notification WHERE id = ?`, id).Scan(&about); err != nil {
+		if err := w.Tx.QueryRowContext(w.Ctx, `SELECT body FROM notification WHERE id = ?`, id).Scan(&about); err != nil {
 			return err
 		}
 		body = fmt.Sprintf("%s asks for the CRM to be joined to your company's mail, so they can write from it.\n\nSet it up: %s/setup/connections", who, strings.TrimSuffix(w.e.URL, "/"))
@@ -60,6 +60,6 @@ func (w *work) mailNotice(id, user int64, kind string, record any) error {
 			body = fmt.Sprintf("%s asks for the CRM to be joined to the company's Slack, Teams or Zoom, or to hear what it posts there.\n\nSet it up: %s/setup/connections", who, strings.TrimSuffix(w.e.URL, "/"))
 		}
 	}
-	return w.exec(`INSERT INTO outbox (purpose, user_id, to_addresses, subject, body, notification_id, created_at, send_at) VALUES ('notice', ?, json_array(?), ?, ?, ?, ?, ?6)`,
-		user, email, cut(subject, 255), body, id, w.now)
+	return w.Exec(`INSERT INTO outbox (purpose, user_id, to_addresses, subject, body, notification_id, created_at, send_at) VALUES ('notice', ?, json_array(?), ?, ?, ?, ?, ?6)`,
+		user, email, cut(subject, 255), body, id, w.Now)
 }

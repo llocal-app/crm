@@ -67,9 +67,9 @@ type ObjectSpec struct {
 var (
 	// Above these many rows an index is made by a job at a quiet hour, not in Setup's
 	// transaction, and a removed field's column is renamed and left rather than dropped.
-	indexRows, dropRows = 200000, 50000
+	IndexRows, DropRows = 200000, 50000
 
-	customName = regexp.MustCompile(`^[a-z][a-z0-9]*(_[a-z0-9]+)*__c$`)
+	CustomName = regexp.MustCompile(`^[a-z][a-z0-9]*(_[a-z0-9]+)*__c$`)
 	notName    = regexp.MustCompile(`[^a-z0-9]+`)
 	columnType = map[string]string{"text": "TEXT", "long_text": "TEXT", "rich_text": "TEXT", "number": "REAL", "currency": "INTEGER", "percent": "REAL",
 		"date": "TEXT", "datetime": "TEXT", "checkbox": "INTEGER NOT NULL DEFAULT 0", "picklist": "TEXT", "multi_picklist": "TEXT", "email": "TEXT",
@@ -80,8 +80,8 @@ var (
 // ending __c.
 func named(name, label string) (string, error) {
 	stem := strings.Trim(notName.ReplaceAllString(strings.ToLower(strings.TrimSuffix(cmp.Or(name, label), "__c")), "_"), "_")
-	if name = stem + "__c"; !customName.MatchString(name) || len(name) > 43 {
-		return "", refuse(400, "Give it a name of letters, digits and single underscores that starts with a letter, 40 characters at most.")
+	if name = stem + "__c"; !CustomName.MatchString(name) || len(name) > 43 {
+		return "", Refuse(400, "Give it a name of letters, digits and single underscores that starts with a letter, 40 characters at most.")
 	}
 	return name, nil
 }
@@ -125,10 +125,10 @@ func (c *Catalog) showing(f *Field) []*Object {
 func indexes(tableName, column string, plain, unique bool) []string {
 	var ddl []string
 	if plain {
-		ddl = append(ddl, fmt.Sprintf(`CREATE INDEX IF NOT EXISTS %s ON %s (%s)`, ident(tableName+"__"+column), ident(tableName), ident(column)))
+		ddl = append(ddl, fmt.Sprintf(`CREATE INDEX IF NOT EXISTS %s ON %s (%s)`, Ident(tableName+"__"+column), Ident(tableName), Ident(column)))
 	}
 	if unique {
-		ddl = append(ddl, fmt.Sprintf(`CREATE UNIQUE INDEX IF NOT EXISTS %s ON %s (%[3]s) WHERE %[3]s IS NOT NULL`, ident(tableName+"__"+column+"__u"), ident(tableName), ident(column)))
+		ddl = append(ddl, fmt.Sprintf(`CREATE UNIQUE INDEX IF NOT EXISTS %s ON %s (%[3]s) WHERE %[3]s IS NOT NULL`, Ident(tableName+"__"+column+"__u"), Ident(tableName), Ident(column)))
 	}
 	return ddl
 }
@@ -136,14 +136,14 @@ func indexes(tableName, column string, plain, unique bool) []string {
 // change is one change to the catalog: a transaction on the one writer, a line in
 // setup_audit, and then the catalog read again and every open page told.
 func (e *Engine) change(ctx context.Context, v *Viewer, area, operation string, do func(tx *sql.Tx, c *Catalog) (target string, err error)) error {
-	return e.changeAs(ctx, v, area, operation, func(tx *sql.Tx, c *Catalog) (string, any, error) {
+	return e.ChangeAs(ctx, v, area, operation, func(tx *sql.Tx, c *Catalog) (string, any, error) {
 		target, err := do(tx, c)
 		return target, map[string]any{}, err
 	})
 }
 
 // unchanged is a change whose detail says it was what it is now: nothing to keep in the audit.
-func unchanged(operation string, detail []byte) bool {
+func Unchanged(operation string, detail []byte) bool {
 	var d struct{ Was, Now any }
 	if operation != "changed" || json.Unmarshal(detail, &d) != nil || d.Was == nil && d.Now == nil {
 		return false
@@ -154,12 +154,12 @@ func unchanged(operation string, detail []byte) bool {
 }
 
 // changeAs is change with what was and what is now kept in the audit's detail.
-func (e *Engine) changeAs(ctx context.Context, v *Viewer, area, operation string, do func(tx *sql.Tx, c *Catalog) (target string, detail any, err error)) error {
+func (e *Engine) ChangeAs(ctx context.Context, v *Viewer, area, operation string, do func(tx *sql.Tx, c *Catalog) (target string, detail any, err error)) error {
 	if v == nil || !v.Admin {
-		return refuse(403, "Only an Admin changes Setup.")
+		return Refuse(403, "Only an Admin changes Setup.")
 	}
-	e.setup.Lock()
-	defer e.setup.Unlock()
+	e.SettingUp.Lock()
+	defer e.SettingUp.Unlock()
 	tx, err := e.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -180,16 +180,16 @@ func (e *Engine) changeAs(ctx context.Context, v *Viewer, area, operation string
 	if v.Through != "" {
 		through = v.Through
 	}
-	if !unchanged(operation, said) {
+	if !Unchanged(operation, said) {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO setup_audit (changed_at, user_id, through, area, operation, target, detail) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			e.now(), by, through, area, operation, target, string(said)); err != nil {
+			e.Stamp(), by, through, area, operation, target, string(said)); err != nil {
 			return err
 		}
 	}
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	if err := e.load(ctx); err != nil {
+	if err := e.Load(ctx); err != nil {
 		return err
 	}
 	e.Changed(Event{Object: "catalog"})
@@ -219,19 +219,19 @@ func (e *Engine) MakeObject(ctx context.Context, v *Viewer, spec ObjectSpec) (*O
 		access := cmp.Or(spec.DefaultAccess, "edit")
 		switch {
 		case spec.Label == "":
-			return "", refuse(400, "Give the object a label, like Project.")
-		case c.objects[name] != nil:
-			return "", refuse(400, "There is already an object called %s.", name)
+			return "", Refuse(400, "Give the object a label, like Project.")
+		case c.ByName[name] != nil:
+			return "", Refuse(400, "There is already an object called %s.", name)
 		case !slices.Contains([]string{"edit", "read", "private"}, access):
-			return "", refuse(400, "An object's records are open to edit, to read, or private.")
+			return "", Refuse(400, "An object's records are open to edit, to read, or private.")
 		case spec.Tab != "" && spec.Tab != "sales" && spec.Tab != "service":
-			return "", refuse(400, "A tab is in sales or in service.")
+			return "", Refuse(400, "A tab is in sales or in service.")
 		}
 		if err := c.objectLabelFree(spec.Label, cmp.Or(spec.Plural, spec.Label+"s"), nil); err != nil {
 			return "", err
 		}
 		res, err := tx.ExecContext(ctx, `INSERT INTO _object (name, table_name, kind, default_access, label, plural_label, icon, is_custom, created_at, created_by)
-			VALUES (?, ?, 'record', ?, ?, ?, ?, 1, ?, nullif(?, 0))`, name, name, access, spec.Label, cmp.Or(spec.Plural, spec.Label+"s"), spec.Icon, e.now(), v.ID)
+			VALUES (?, ?, 'record', ?, ?, ?, ?, 1, ?, nullif(?, 0))`, name, name, access, spec.Label, cmp.Or(spec.Plural, spec.Label+"s"), spec.Icon, e.Stamp(), v.ID)
 		if err != nil {
 			return "", err
 		}
@@ -239,7 +239,7 @@ func (e *Engine) MakeObject(ctx context.Context, v *Viewer, spec ObjectSpec) (*O
 		kind, format, next, required := "text", any(nil), any(nil), 1
 		if spec.NameFormat != "" {
 			if !numbered.MatchString(spec.NameFormat) {
-				return "", refuse(400, "A number's format has a run of zeros in braces where the number goes, like P-{0000}.")
+				return "", Refuse(400, "A number's format has a run of zeros in braces where the number goes, like P-{0000}.")
 			}
 			kind, format, next, required = "auto_number", spec.NameFormat, 1, 0
 		}
@@ -249,14 +249,14 @@ func (e *Engine) MakeObject(ctx context.Context, v *Viewer, spec ObjectSpec) (*O
 			return "", err
 		}
 		field, _ := res.LastInsertId()
-		owner := c.objects["record"].byName["owner_id"].ID
+		owner := c.ByName["record"].byName["owner_id"].ID
 		columns, tab := fmt.Sprintf("[%d, %d]", field, owner), ""
 		if spec.Tab != "" {
 			tab = fmt.Sprintf(`INSERT INTO _tab (app, object_id, position) SELECT '%s', %d, coalesce(max(position), 0) + 1 FROM _tab WHERE app = '%[1]s'`, spec.Tab, id)
 		}
 		return name, run(ctx, tx,
-			fmt.Sprintf(`CREATE TABLE %s (id INTEGER PRIMARY KEY REFERENCES record(id) ON DELETE CASCADE, name TEXT) STRICT`, ident(name)),
-			fmt.Sprintf(`CREATE TRIGGER %s AFTER DELETE ON %s BEGIN DELETE FROM record WHERE id = OLD.id; END`, ident(name+"_gone"), ident(name)),
+			fmt.Sprintf(`CREATE TABLE %s (id INTEGER PRIMARY KEY REFERENCES record(id) ON DELETE CASCADE, name TEXT) STRICT`, Ident(name)),
+			fmt.Sprintf(`CREATE TRIGGER %s AFTER DELETE ON %s BEGIN DELETE FROM record WHERE id = OLD.id; END`, Ident(name+"_gone"), Ident(name)),
 			strings.Join(indexes(name, "name", false, required == 0), ""),
 			fmt.Sprintf(`INSERT INTO _section (object_id, label, position) VALUES (%d, 'Details', 1)`, id),
 			fmt.Sprintf(`INSERT INTO _section_field (section_id, field_id, position) SELECT last_insert_rowid(), column1, column2 FROM (VALUES (%d, 1), (%d, 2))`, field, owner),
@@ -265,7 +265,7 @@ func (e *Engine) MakeObject(ctx context.Context, v *Viewer, spec ObjectSpec) (*O
 			fmt.Sprintf(`INSERT INTO object_access (role, object_id, can_create, can_read, can_edit, can_delete) VALUES
 				('manager', %[1]d, 1, 1, 1, 1), ('sales', %[1]d, 1, 1, 1, 0), ('support', %[1]d, 1, 1, 1, 0), ('viewer', %[1]d, 0, 1, 0, 0)`, id), tab)
 	})
-	return e.Catalog().objects[name], err
+	return e.Catalog().ByName[name], err
 }
 
 // MakeField makes a custom field: its row in the catalog and, in the same transaction, its
@@ -289,19 +289,19 @@ func (e *Engine) MakeField(ctx context.Context, v *Viewer, spec FieldSpec) (*Fie
 		kind := columnType[spec.Type]
 		switch {
 		case o.Kind == "kit" || o.Name == "record":
-			return "", refuse(400, "%s take no fields of your own.", o.Plural)
+			return "", Refuse(400, "%s take no fields of your own.", o.Plural)
 		case spec.Label == "":
-			return "", refuse(400, "Give the field a label.")
+			return "", Refuse(400, "Give the field a label.")
 		case kind == "" && spec.Type != "formula":
-			return "", refuse(400, "%q is not a type of field.", spec.Type)
+			return "", Refuse(400, "%q is not a type of field.", spec.Type)
 		case spec.Unique && !slices.Contains([]string{"text", "number", "email", "phone", "url", "auto_number"}, spec.Type):
-			return "", refuse(400, "Only a text, a number, an email, a phone, a web address or a number given in order can be unique.")
+			return "", Refuse(400, "Only a text, a number, an email, a phone, a web address or a number given in order can be unique.")
 		}
 		var in []*Object
 		for _, x := range c.Objects {
 			if x == o || x.base == o {
 				if x.byName[name] != nil {
-					return "", refuse(400, "%s already have a field called %s.", x.Plural, name)
+					return "", Refuse(400, "%s already have a field called %s.", x.Plural, name)
 				}
 				in = append(in, x)
 			}
@@ -312,51 +312,51 @@ func (e *Engine) MakeField(ctx context.Context, v *Viewer, spec FieldSpec) (*Fie
 		var lookup, onDelete, formulaType, format, next, fn, over, by, of, filter any
 		switch spec.Type {
 		case "lookup":
-			target := c.objects[spec.Lookup]
+			target := c.ByName[spec.Lookup]
 			if target == nil || target.RemovedAt != "" || target.Kind == "talk" {
-				return "", refuse(400, "Say what the lookup points at: an object's name, like account.")
+				return "", Refuse(400, "Say what the lookup points at: an object's name, like account.")
 			}
 			if lookup, onDelete = target.ID, cmp.Or(spec.OnDelete, "clear"); !slices.Contains([]string{"clear", "cascade", "restrict"}, spec.OnDelete) && spec.OnDelete != "" {
-				return "", refuse(400, "When what it points at is deleted, a lookup is cleared (clear), goes with it (cascade), or stops it (restrict).")
+				return "", Refuse(400, "When what it points at is deleted, a lookup is cleared (clear), goes with it (cascade), or stops it (restrict).")
 			}
 		case "formula":
 			if formulaType = spec.FormulaType; gives[spec.FormulaType] == 0 {
-				return "", refuse(400, "Say what the formula gives: text, number, currency, percent, date, datetime or checkbox.")
+				return "", Refuse(400, "Say what the formula gives: text, number, currency, percent, date, datetime or checkbox.")
 			}
 			// The catalog it is read against has the field itself, so one that reads itself is caught.
 			self := &Field{Name: name, Type: "formula", Formula: spec.Formula, FormulaType: spec.FormulaType, Custom: true}
 			if _, err := Parse(spec.Formula, formulas{c, o, self}, Place{Object: o.Name, Gives: gives[spec.FormulaType], User: true}); err != nil {
-				return "", refuse(400, "%s", err)
+				return "", Refuse(400, "%s", err)
 			}
 		case "auto_number":
 			if format, next = cmp.Or(spec.Format, "{0000}"), 1; !numbered.MatchString(format.(string)) {
-				return "", refuse(400, "A number's format has a run of zeros in braces where the number goes, like INV-{0000}.")
+				return "", Refuse(400, "A number's format has a run of zeros in braces where the number goes, like INV-{0000}.")
 			}
 			spec.Unique = true
 		case "rollup":
 			r := spec.Rollup
-			if r == nil || c.objects[r.Object] == nil || !slices.Contains([]string{"count", "sum", "min", "max"}, r.Fn) {
-				return "", refuse(400, "A roll-up counts, sums or takes the min or max (fn) of the records of an object that look up to this one.")
+			if r == nil || c.ByName[r.Object] == nil || !slices.Contains([]string{"count", "sum", "min", "max"}, r.Fn) {
+				return "", Refuse(400, "A roll-up counts, sums or takes the min or max (fn) of the records of an object that look up to this one.")
 			}
-			child := c.objects[r.Object]
+			child := c.ByName[r.Object]
 			link, field := child.byName[r.Lookup], child.byName[r.Field]
 			switch {
-			case link == nil || link.Type != "lookup" || !slices.Contains(c.family(link.lookup), o):
-				return "", refuse(400, "Say which lookup of %s points here.", child.Plural)
-			case r.Fn != "count" && (field == nil || field.Column == "" || !slices.Contains([]string{"number", "currency", "percent", "date", "datetime"}, field.as())):
-				return "", refuse(400, "Say which number, money or date field of %s to take.", child.Plural)
+			case link == nil || link.Type != "lookup" || !slices.Contains(c.family(link.Target), o):
+				return "", Refuse(400, "Say which lookup of %s points here.", child.Plural)
+			case r.Fn != "count" && (field == nil || field.Column == "" || !slices.Contains([]string{"number", "currency", "percent", "date", "datetime"}, field.As())):
+				return "", Refuse(400, "Say which number, money or date field of %s to take.", child.Plural)
 			}
 			if fn, over, by = r.Fn, child.ID, link.ID; r.Fn != "count" {
 				of = field.ID
 			}
-			if r.Fn == "count" || r.Fn == "sum" && field.as() == "currency" {
+			if r.Fn == "count" || r.Fn == "sum" && field.As() == "currency" {
 				kind = "INTEGER"
-			} else if strings.HasPrefix(field.as(), "date") {
+			} else if strings.HasPrefix(field.As(), "date") {
 				kind = "TEXT"
 			}
 			if r.Filter != "" {
-				if _, err := Parse(r.Filter, formulas{c: c}, Place{Object: child.Name, Gives: Checkbox}); err != nil {
-					return "", refuse(400, "%s", err)
+				if _, err := c.Formula(r.Filter, Place{Object: child.Name, Gives: Checkbox}); err != nil {
+					return "", Refuse(400, "%s", err)
 				}
 				filter = r.Filter
 			}
@@ -370,7 +370,7 @@ func (e *Engine) MakeField(ctx context.Context, v *Viewer, spec FieldSpec) (*Fie
 		var column any
 		if spec.Type != "formula" {
 			taken := map[string]bool{}
-			if err := each(ctx, tx, `SELECT name FROM pragma_table_info(?)`, []any{home.Table}, func(rows *sql.Rows) error {
+			if err := Each(ctx, tx, `SELECT name FROM pragma_table_info(?)`, []any{home.Table}, func(rows *sql.Rows) error {
 				var col string
 				err := rows.Scan(&col)
 				taken[col] = true
@@ -390,7 +390,7 @@ func (e *Engine) MakeField(ctx context.Context, v *Viewer, spec FieldSpec) (*Fie
 			VALUES (?, ?, ?, nullif(?, ''), ?, ?, ?, ?, nullif(?, 0), ?, ?, ?, ?, ?, nullif(?, ''), ?, ?, ?, ?, ?, ?, nullif(?, ''), ?, ?, ?, ?, ?, ?, 1, ?, nullif(?, 0))`,
 			home.ID, name, column, spec.Alias, only, spec.Label, spec.Help, spec.Type, spec.Length, spec.Scale, lookup, onDelete,
 			format, next, spec.Formula, formulaType, fn, over, by, of, filter, spec.Default,
-			spec.Required, spec.Unique, spec.Indexed, spec.Tracked, spec.Searchable, spec.Type == "formula" || spec.Type == "auto_number" || spec.Type == "rollup", e.now(), v.ID)
+			spec.Required, spec.Unique, spec.Indexed, spec.Tracked, spec.Searchable, spec.Type == "formula" || spec.Type == "auto_number" || spec.Type == "rollup", e.Stamp(), v.ID)
 		if err != nil {
 			return "", err
 		}
@@ -398,7 +398,7 @@ func (e *Engine) MakeField(ctx context.Context, v *Viewer, spec FieldSpec) (*Fie
 		for n, value := range spec.Values {
 			if _, err := tx.ExecContext(ctx, `INSERT INTO _picklist_value (field_id, value, label, position, color, is_default) VALUES (?, ?, ?, ?, ?, ?)`,
 				id, value.Value, cmp.Or(value.Label, value.Value), n+1, value.Color, value.Default); err != nil {
-				return "", refuse(400, "A picklist's values are each there once, with no ; in them, and one default at most.")
+				return "", Refuse(400, "A picklist's values are each there once, with no ; in them, and one default at most.")
 			}
 		}
 		if spec.Controlling != "" || slices.ContainsFunc(spec.Values, func(v Value) bool { return len(v.When) > 0 }) {
@@ -415,7 +415,7 @@ func (e *Engine) MakeField(ctx context.Context, v *Viewer, spec FieldSpec) (*Fie
 		}
 		if err := run(ctx, tx, fmt.Sprintf(`INSERT INTO _section_field (section_id, field_id, position)
 			SELECT s.id, %d, (SELECT coalesce(max(position), 0) + 1 FROM _section_field WHERE section_id = s.id) FROM _section s
-			WHERE s.id IN (SELECT min(id) FROM _section WHERE object_id IN (%s) GROUP BY object_id)`, id, ints(has))); err != nil {
+			WHERE s.id IN (SELECT min(id) FROM _section WHERE object_id IN (%s) GROUP BY object_id)`, id, Ints(has))); err != nil {
 			return "", err
 		}
 		// A custom object's own fields stand in its lists too, in the order they were made, up to eight columns.
@@ -428,18 +428,18 @@ func (e *Engine) MakeField(ctx context.Context, v *Viewer, spec FieldSpec) (*Fie
 		if column == nil {
 			return o.Name + "." + name, nil
 		}
-		if err := run(ctx, tx, fmt.Sprintf(`ALTER TABLE %s ADD COLUMN %s %s`, ident(home.Table), ident(column.(string)), kind)); err != nil {
+		if err := run(ctx, tx, fmt.Sprintf(`ALTER TABLE %s ADD COLUMN %s %s`, Ident(home.Table), Ident(column.(string)), kind)); err != nil {
 			return "", err
 		}
 		ddl := indexes(home.Table, column.(string), spec.Type == "lookup" || spec.Indexed, spec.Unique)
-		if n, err := e.rows(ctx, tx, home.Table, indexRows); err != nil {
+		if n, err := e.rows(ctx, tx, home.Table, IndexRows); err != nil {
 			return "", err
-		} else if n > indexRows && len(ddl) > 0 {
-			return o.Name + "." + name, e.Queue(ctx, tx, "index", fmt.Sprint(id), e.quiet(c, e.Now()))
+		} else if n > IndexRows && len(ddl) > 0 {
+			return o.Name + "." + name, e.Queue(ctx, tx, "index", fmt.Sprint(id), e.Quiet(c, e.Now()))
 		}
 		return o.Name + "." + name, run(ctx, tx, ddl...)
 	})
-	return e.Catalog().fields[id], err
+	return e.Catalog().FieldByID[id], err
 }
 
 // holder is somewhere a formula is kept, with the object it is written for.
@@ -453,12 +453,12 @@ type holder struct {
 
 // holders are the formulas the catalog keeps: formula fields, defaults, roll-ups' filters
 // and validation rules.
-func (c *Catalog) holders(ctx context.Context, q queryer) ([]holder, error) {
+func (c *Catalog) holders(ctx context.Context, q Queryer) ([]holder, error) {
 	var all []holder
-	for _, f := range c.fields {
+	for _, f := range c.FieldByID {
 		var object string
 		for _, o := range c.Objects {
-			if o.stored() && o.byName[f.Name] == f {
+			if o.Stored() && o.byName[f.Name] == f {
 				object = o.Name
 				break
 			}
@@ -476,10 +476,10 @@ func (c *Catalog) holders(ctx context.Context, q queryer) ([]holder, error) {
 			all = append(all, holder{"_field", "rollup_filter", f.ID, f.Rollup.Filter, f.Rollup.Object, f.Label})
 		}
 	}
-	rules, err := table(ctx, q, `SELECT id, object_id, name, criteria FROM _validation_rule`)
+	rules, err := Table(ctx, q, `SELECT id, object_id, name, criteria FROM _validation_rule`)
 	for _, r := range rules {
-		for _, o := range c.family(c.byID[num(r["object_id"])]) {
-			all = append(all, holder{"_validation_rule", "criteria", num(r["id"]), str(r["criteria"]), o.Name, "the rule " + str(r["name"])})
+		for _, o := range c.family(c.ByID[Num(r["object_id"])]) {
+			all = append(all, holder{"_validation_rule", "criteria", Num(r["id"]), Str(r["criteria"]), o.Name, "the rule " + Str(r["name"])})
 			break
 		}
 	}
@@ -488,20 +488,20 @@ func (c *Catalog) holders(ctx context.Context, q queryer) ([]holder, error) {
 
 // naming finds where the formulas the catalog keeps name a field: what a rename rewrites,
 // and what stops a removal.
-func (c *Catalog) naming(ctx context.Context, q queryer, f *Field, each func(h holder, at [][2]int) error) error {
+func (c *Catalog) naming(ctx context.Context, q Queryer, f *Field, each func(h holder, at [][2]int) error) error {
 	holders, err := c.holders(ctx, q)
 	if err != nil {
 		return err
 	}
 	for _, h := range holders {
 		source, lead := strings.TrimPrefix(h.source, "="), len(h.source)-len(strings.TrimPrefix(h.source, "="))
-		parsed, err := Parse(source, formulas{c: c}, Place{Object: h.object, Before: true, User: true})
+		parsed, err := c.Formula(source, Place{Object: h.object, Before: true, User: true})
 		if err != nil {
 			continue
 		}
 		var at [][2]int
 		for _, n := range parsed.Names() {
-			if o := c.objects[n.Object]; o != nil && o.byName[n.Field] == f {
+			if o := c.ByName[n.Object]; o != nil && o.byName[n.Field] == f {
 				at = append(at, [2]int{n.Pos + lead, n.End + lead})
 			}
 		}
@@ -537,14 +537,14 @@ func (c *Catalog) relabel(ctx context.Context, tx *sql.Tx, f *Field, label strin
 // required, tracked, searchable or filtered often, its default, a formula field's formula,
 // a picklist's values, and a custom field's name, which rewrites every formula that names it.
 func (e *Engine) ChangeField(ctx context.Context, v *Viewer, object, name string, patch map[string]any) error {
-	return e.changeAs(ctx, v, "field", "changed", func(tx *sql.Tx, c *Catalog) (string, any, error) {
+	return e.ChangeAs(ctx, v, "field", "changed", func(tx *sql.Tx, c *Catalog) (string, any, error) {
 		target, err := e.changeField(ctx, tx, c, object, name, patch)
 		if err != nil {
 			return "", nil, err
 		}
 		// What it was, in the patch's own words, read from the field as it stood.
 		var all map[string]any
-		raw, _ := json.Marshal(c.objects[object].byName[name])
+		raw, _ := json.Marshal(c.ByName[object].byName[name])
 		json.Unmarshal(raw, &all)
 		was := map[string]any{}
 		for key := range patch {
@@ -561,8 +561,8 @@ func (e *Engine) changeField(ctx context.Context, tx *sql.Tx, c *Catalog, object
 			return "", err
 		}
 		f := o.byName[name]
-		if f == nil || f.object.Name == "record" {
-			return "", refuse(404, "%s have no field of their own called %s.", o.Plural, name)
+		if f == nil || f.Object.Name == "record" {
+			return "", Refuse(404, "%s have no field of their own called %s.", o.Plural, name)
 		}
 		for _, key := range slices.Sorted(maps.Keys(patch)) {
 			value := patch[key]
@@ -572,7 +572,7 @@ func (e *Engine) changeField(ctx context.Context, tx *sql.Tx, c *Catalog, object
 			case "label", "help", "default_value":
 				set := key + " = ?"
 				if key == "label" && text == "" {
-					return "", refuse(400, "A field has a label.")
+					return "", Refuse(400, "A field has a label.")
 				} else if key == "label" {
 					if err := labelFree(c.showing(f), text, f); err != nil {
 						return "", err
@@ -597,7 +597,7 @@ func (e *Engine) changeField(ctx context.Context, tx *sql.Tx, c *Catalog, object
 				}
 				if key == "is_searchable" {
 					for _, x := range c.Objects {
-						if x.stored() && x.byName[f.Name] == f {
+						if x.Stored() && x.byName[f.Name] == f {
 							if err := e.Queue(ctx, tx, "reindex", fmt.Sprint(x.ID), e.Now()); err != nil {
 								return "", err
 							}
@@ -606,17 +606,17 @@ func (e *Engine) changeField(ctx context.Context, tx *sql.Tx, c *Catalog, object
 				}
 			case "is_indexed":
 				if !f.Custom || f.Column == "" {
-					return "", refuse(400, "Only a custom field with a column is marked as filtered often.")
+					return "", Refuse(400, "Only a custom field with a column is marked as filtered often.")
 				}
-				ddl := "DROP INDEX IF EXISTS " + ident(f.object.Table+"__"+f.Column)
+				ddl := "DROP INDEX IF EXISTS " + Ident(f.Object.Table+"__"+f.Column)
 				if yes {
-					ddl = indexes(f.object.Table, f.Column, true, false)[0]
+					ddl = indexes(f.Object.Table, f.Column, true, false)[0]
 				}
-				if n, err := e.rows(ctx, tx, f.object.Table, indexRows); err != nil {
+				if n, err := e.rows(ctx, tx, f.Object.Table, IndexRows); err != nil {
 					return "", err
-				} else if n > indexRows && yes {
+				} else if n > IndexRows && yes {
 					ddl = "SELECT 1"
-					if err := e.Queue(ctx, tx, "index", fmt.Sprint(f.ID), e.quiet(c, e.Now())); err != nil {
+					if err := e.Queue(ctx, tx, "index", fmt.Sprint(f.ID), e.Quiet(c, e.Now())); err != nil {
 						return "", err
 					}
 				}
@@ -630,34 +630,34 @@ func (e *Engine) changeField(ctx context.Context, tx *sql.Tx, c *Catalog, object
 				}
 			case "is_unique":
 				if !f.Custom || f.Column == "" || yes && !slices.Contains([]string{"text", "number", "email", "phone", "url", "auto_number"}, f.Type) {
-					return "", refuse(400, "Only a custom text, number, email, phone, web address or number given in order can be unique.")
+					return "", Refuse(400, "Only a custom text, number, email, phone, web address or number given in order can be unique.")
 				}
 				if _, err := tx.ExecContext(ctx, `UPDATE _field SET is_unique = ? WHERE id = ?`, yes, f.ID); err != nil {
 					return "", err
 				}
-				ddl := "DROP INDEX IF EXISTS " + ident(f.object.Table+"__"+f.Column+"__u")
+				ddl := "DROP INDEX IF EXISTS " + Ident(f.Object.Table+"__"+f.Column+"__u")
 				if yes {
-					ddl = indexes(f.object.Table, f.Column, false, true)[0]
+					ddl = indexes(f.Object.Table, f.Column, false, true)[0]
 				}
-				if n, err := e.rows(ctx, tx, f.object.Table, indexRows); err != nil {
+				if n, err := e.rows(ctx, tx, f.Object.Table, IndexRows); err != nil {
 					return "", err
-				} else if n > indexRows && yes {
-					if err := e.Queue(ctx, tx, "index", fmt.Sprint(f.ID), e.quiet(c, e.Now())); err != nil {
+				} else if n > IndexRows && yes {
+					if err := e.Queue(ctx, tx, "index", fmt.Sprint(f.ID), e.Quiet(c, e.Now())); err != nil {
 						return "", err
 					}
 				} else if err := run(ctx, tx, ddl); err != nil && strings.Contains(err.Error(), "UNIQUE") {
-					return "", refuse(400, "Two %s share a value of %s, so it can't be unique until one changes.", strings.ToLower(o.Plural), f.Label)
+					return "", Refuse(400, "Two %s share a value of %s, so it can't be unique until one changes.", strings.ToLower(o.Plural), f.Label)
 				} else if err != nil {
 					return "", err
 				}
 			case "formula":
 				if f.Type != "formula" {
-					return "", refuse(400, "%s is not a formula field.", f.Label)
+					return "", Refuse(400, "%s is not a formula field.", f.Label)
 				}
 				self := *f
 				self.Formula = text
 				if _, err := Parse(text, formulas{c, o, &self}, Place{Object: o.Name, Gives: gives[f.FormulaType], User: true}); err != nil {
-					return "", refuse(400, "%s", err)
+					return "", Refuse(400, "%s", err)
 				}
 				if _, err := tx.ExecContext(ctx, `UPDATE _field SET formula = ? WHERE id = ?`, text, f.ID); err != nil {
 					return "", err
@@ -666,7 +666,7 @@ func (e *Engine) changeField(ctx context.Context, tx *sql.Tx, c *Catalog, object
 				raw, _ := json.Marshal(value)
 				var values []Value
 				if json.Unmarshal(raw, &values) != nil || f.Type != "picklist" && f.Type != "multi_picklist" || f.valuesOf != 0 {
-					return "", refuse(400, "Give a picklist of its own its values, in order.")
+					return "", Refuse(400, "Give a picklist of its own its values, in order.")
 				}
 				// A value left out is retired, never deleted: the rows that have it keep it.
 				if _, err := tx.ExecContext(ctx, `UPDATE _picklist_value SET is_active = 0, is_default = 0 WHERE field_id = ?`, f.ID); err != nil {
@@ -676,7 +676,7 @@ func (e *Engine) changeField(ctx context.Context, tx *sql.Tx, c *Catalog, object
 					if _, err := tx.ExecContext(ctx, `INSERT INTO _picklist_value (field_id, value, label, position, color, is_default, is_active) VALUES (?, ?, ?, ?, ?, ?, ?)
 						ON CONFLICT (field_id, value) DO UPDATE SET label = excluded.label, position = excluded.position, color = excluded.color,
 						is_default = excluded.is_default, is_active = excluded.is_active`, f.ID, pv.Value, cmp.Or(pv.Label, pv.Value), n+1, pv.Color, pv.Default, pv.Active); err != nil {
-						return "", refuse(400, "A picklist's values are each there once, with no ; in them, and one default at most.")
+						return "", Refuse(400, "A picklist's values are each there once, with no ; in them, and one default at most.")
 					}
 				}
 				controlling := f.Controlling
@@ -699,11 +699,11 @@ func (e *Engine) changeField(ctx context.Context, tx *sql.Tx, c *Catalog, object
 				case err != nil:
 					return "", err
 				case !f.Custom:
-					return "", refuse(400, "Only a custom field is renamed. A standard field's label can change.")
+					return "", Refuse(400, "Only a custom field is renamed. A standard field's label can change.")
 				}
 				for _, x := range c.Objects {
 					if x.byName[f.Name] == f && x.byName[renamed] != nil && renamed != f.Name {
-						return "", refuse(400, "%s already have a field called %s.", x.Plural, renamed)
+						return "", Refuse(400, "%s already have a field called %s.", x.Plural, renamed)
 					}
 				}
 				// The column keeps its name: only the catalog and the formulas change.
@@ -722,7 +722,7 @@ func (e *Engine) changeField(ctx context.Context, tx *sql.Tx, c *Catalog, object
 					return "", err
 				}
 			default:
-				return "", refuse(400, "%s can't be changed on a field. Its label, help, default_value, name, formula, values, controlling_field, is_required, is_unique, is_tracked, is_searchable and is_indexed can.", key)
+				return "", Refuse(400, "%s can't be changed on a field. Its label, help, default_value, name, formula, values, controlling_field, is_required, is_unique, is_tracked, is_searchable and is_indexed can.", key)
 			}
 		}
 		return o.Name + "." + name, nil
@@ -736,14 +736,14 @@ func (c *Catalog) checkDefault(o *Object, f *Field, def string) error {
 	case def == "":
 		return nil
 	case f.Type == "formula" || f.Type == "rollup" || f.Type == "auto_number":
-		return refuse(400, "%s is worked out, so it has no default.", f.Label)
+		return Refuse(400, "%s is worked out, so it has no default.", f.Label)
 	case strings.HasPrefix(def, "="):
-		if _, err := Parse(def[1:], formulas{c: c}, Place{Object: o.Name, Gives: gives[f.as()], User: true}); err != nil {
-			return refuse(400, "The default of %s: %s", f.Label, err)
+		if _, err := c.Formula(def[1:], Place{Object: o.Name, Gives: gives[f.As()], User: true}); err != nil {
+			return Refuse(400, "The default of %s: %s", f.Label, err)
 		}
 		return nil
 	}
-	_, err := c.value(f, def, false)
+	_, err := c.Value(f, def, false)
 	return err
 }
 
@@ -755,7 +755,7 @@ func depend(ctx context.Context, tx *sql.Tx, o *Object, f *Field, controlling st
 	if controlling != "" {
 		c := o.byName[controlling]
 		if c == nil || c.Type != "picklist" || c.ID == f.ID || f.Type != "picklist" && f.Type != "multi_picklist" {
-			return refuse(400, "A picklist's values depend on another picklist of %s: say which in controlling_field.", strings.ToLower(o.Plural))
+			return Refuse(400, "A picklist's values depend on another picklist of %s: say which in controlling_field.", strings.ToLower(o.Plural))
 		}
 		ctl = c.ID
 	}
@@ -773,7 +773,7 @@ func depend(ctx context.Context, tx *sql.Tx, o *Object, f *Field, controlling st
 				return err
 			}
 			if n, _ := res.RowsAffected(); n == 0 {
-				return refuse(400, "%s's when names %s, which is not a value of the field it depends on (controlling_field).", v.Value, when)
+				return Refuse(400, "%s's when names %s, which is not a value of the field it depends on (controlling_field).", v.Value, when)
 			}
 		}
 	}
@@ -790,48 +790,48 @@ func (e *Engine) RemoveField(ctx context.Context, v *Viewer, object, name string
 		}
 		f := o.byName[name]
 		if f == nil || !f.Custom {
-			return "", refuse(400, "Only a custom field is removed, and %s have none called %s.", o.Plural, name)
+			return "", Refuse(400, "Only a custom field is removed, and %s have none called %s.", o.Plural, name)
 		}
 		err = c.naming(ctx, tx, f, func(h holder, _ [][2]int) error {
 			if h.table == "_field" && h.id == f.ID {
 				return nil
 			}
-			return refuse(400, "%s is named in the formula of %s. Change that first.", f.Label, h.what)
+			return Refuse(400, "%s is named in the formula of %s. Change that first.", f.Label, h.what)
 		})
 		if err != nil {
 			return "", err
 		}
-		for _, other := range c.fields {
+		for _, other := range c.FieldByID {
 			if r := other.Rollup; other.RemovedAt == "" && (other.valuesOf == f.ID || other.controlling == f || r != nil && (r.lookup == f || r.field == f)) {
-				return "", refuse(400, "%s uses %s. Remove that first.", other.Label, f.Label)
+				return "", Refuse(400, "%s uses %s. Remove that first.", other.Label, f.Label)
 			}
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE _field SET removed_at = ? WHERE id = ?`, e.now(), f.ID); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE _field SET removed_at = ? WHERE id = ?`, e.Stamp(), f.ID); err != nil {
 			return "", err
 		}
-		return o.Name + "." + name, e.Queue(ctx, tx, "drop_field", fmt.Sprint(f.ID), e.quiet(c, e.Now().AddDate(0, 0, 30)))
+		return o.Name + "." + name, e.Queue(ctx, tx, "drop_field", fmt.Sprint(f.ID), e.Quiet(c, e.Now().AddDate(0, 0, 30)))
 	})
 }
 
 // RestoreField brings a field back from Setup's bin, values and all.
 func (e *Engine) RestoreField(ctx context.Context, v *Viewer, id int64) error {
 	return e.change(ctx, v, "field", "restored", func(tx *sql.Tx, c *Catalog) (string, error) {
-		f := c.fields[id]
+		f := c.FieldByID[id]
 		if f == nil || f.RemovedAt == "" {
-			return "", refuse(404, "That field isn't in Setup's bin.")
+			return "", Refuse(404, "That field isn't in Setup's bin.")
 		}
 		for _, x := range c.Objects {
-			if x != f.object && (x.base != f.object || f.onlyFor != 0 && f.onlyFor != x.ID) {
+			if x != f.Object && (x.base != f.Object || f.onlyFor != 0 && f.onlyFor != x.ID) {
 				continue
 			}
 			if x.byName[f.Name] != nil {
-				return "", refuse(400, "%s have a field called %s now. Rename that one, then restore this.", x.Plural, f.Name)
+				return "", Refuse(400, "%s have a field called %s now. Rename that one, then restore this.", x.Plural, f.Name)
 			}
 			if err := labelFree([]*Object{x}, f.Label, f); err != nil {
 				return "", err
 			}
 		}
-		return f.object.Name + "." + f.Name, run(ctx, tx, fmt.Sprintf(`UPDATE _field SET removed_at = NULL WHERE id = %d`, id),
+		return f.Object.Name + "." + f.Name, run(ctx, tx, fmt.Sprintf(`UPDATE _field SET removed_at = NULL WHERE id = %d`, id),
 			fmt.Sprintf(`DELETE FROM job WHERE kind = 'drop_field' AND about = '%d'`, id))
 	})
 }
@@ -848,10 +848,10 @@ func (e *Engine) ChangeObject(ctx context.Context, v *Viewer, name string, patch
 		}
 		for key, value := range patch {
 			if !slices.Contains([]string{"label", "plural_label", "icon", "default_access"}, key) || key != "icon" && value == "" || key == "default_access" && o.Kind != "record" {
-				return "", refuse(400, "An object's label, plural_label, icon and default_access can be changed.")
+				return "", Refuse(400, "An object's label, plural_label, icon and default_access can be changed.")
 			}
 			if _, err := tx.ExecContext(ctx, `UPDATE _object SET `+key+` = ? WHERE id = ?`, value, o.ID); err != nil {
-				return "", refuse(400, "An object's records are open to edit, to read, private, or follow a parent.")
+				return "", Refuse(400, "An object's records are open to edit, to read, private, or follow a parent.")
 			}
 		}
 		return name, nil
@@ -867,25 +867,25 @@ func (e *Engine) RemoveObject(ctx context.Context, v *Viewer, name string) error
 			return "", err
 		}
 		if !o.Custom {
-			return "", refuse(400, "Only a custom object is removed.")
+			return "", Refuse(400, "Only a custom object is removed.")
 		}
-		for _, f := range c.fields {
-			if r := f.Rollup; f.RemovedAt == "" && f.object != o && f.object.RemovedAt == "" && (f.lookup == o || r != nil && r.Object == o.Name) {
-				return "", refuse(400, "%s on %s points at %s. Remove that field first.", f.Label, f.object.Plural, o.Plural)
+		for _, f := range c.FieldByID {
+			if r := f.Rollup; f.RemovedAt == "" && f.Object != o && f.Object.RemovedAt == "" && (f.Target == o || r != nil && r.Object == o.Name) {
+				return "", Refuse(400, "%s on %s points at %s. Remove that field first.", f.Label, f.Object.Plural, o.Plural)
 			}
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE _object SET removed_at = ? WHERE id = ?`, e.now(), o.ID); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE _object SET removed_at = ? WHERE id = ?`, e.Stamp(), o.ID); err != nil {
 			return "", err
 		}
-		return name, e.Queue(ctx, tx, "drop_object", fmt.Sprint(o.ID), e.quiet(c, e.Now().AddDate(0, 0, 30)))
+		return name, e.Queue(ctx, tx, "drop_object", fmt.Sprint(o.ID), e.Quiet(c, e.Now().AddDate(0, 0, 30)))
 	})
 }
 
 func (e *Engine) RestoreObject(ctx context.Context, v *Viewer, name string) error {
 	return e.change(ctx, v, "object", "restored", func(tx *sql.Tx, c *Catalog) (string, error) {
-		o := c.objects[name]
+		o := c.ByName[name]
 		if o == nil || o.RemovedAt == "" {
-			return "", refuse(404, "That object isn't in Setup's bin.")
+			return "", Refuse(404, "That object isn't in Setup's bin.")
 		}
 		if err := c.objectLabelFree(o.Label, o.Plural, o); err != nil {
 			return "", err
@@ -905,25 +905,25 @@ func (e *Engine) SaveRule(ctx context.Context, v *Viewer, object string, r Rule)
 		}
 		var field any
 		switch f := o.byName[r.Field]; {
-		case !o.stored():
-			return "", refuse(400, "%s take no rules.", o.Plural)
+		case !o.Stored():
+			return "", Refuse(400, "%s take no rules.", o.Plural)
 		case strings.TrimSpace(r.Name) == "" || strings.TrimSpace(r.Message) == "":
-			return "", refuse(400, "A rule has a name, and a message that tells people what to change.")
+			return "", Refuse(400, "A rule has a name, and a message that tells people what to change.")
 		case r.Field != "" && f == nil:
-			return "", refuse(400, "%s have no field called %s to show the message beside.", o.Plural, r.Field)
+			return "", Refuse(400, "%s have no field called %s to show the message beside.", o.Plural, r.Field)
 		case f != nil:
 			field = f.ID
 		}
-		criteria, err := Parse(r.Criteria, formulas{c: c}, Place{Object: o.Name, Gives: Checkbox, Before: true, User: true})
+		criteria, err := c.Formula(r.Criteria, Place{Object: o.Name, Gives: Checkbox, Before: true, User: true})
 		if err != nil {
-			return "", refuse(400, "%s", err)
+			return "", Refuse(400, "%s", err)
 		}
 		// A roll-up is worked out after the rules, so what a save changes of it is not known to them.
 		for _, n := range criteria.Names() {
 			before := strings.ToUpper(strings.TrimRight(r.Criteria[:n.Pos], " \t\n"))
 			if f := o.byName[n.Field]; len(n.Path) == 0 && f != nil && f.Rollup != nil && f.manual == nil &&
 				(strings.HasSuffix(before, "ISCHANGED(") || strings.HasSuffix(before, "PRIORVALUE(")) {
-				return "", refuse(400, "%s is worked out after the rules, so a rule can't ask what a save changes of it. Compare its value instead.", f.Label)
+				return "", Refuse(400, "%s is worked out after the rules, so a rule can't ask what a save changes of it. Compare its value instead.", f.Label)
 			}
 		}
 		if r.ID == 0 {
@@ -935,9 +935,9 @@ func (e *Engine) SaveRule(ctx context.Context, v *Viewer, object string, r Rule)
 		}
 		switch {
 		case err == sql.ErrNoRows:
-			return "", refuse(404, "%s have no such rule.", o.Plural)
+			return "", Refuse(404, "%s have no such rule.", o.Plural)
 		case err != nil && strings.Contains(err.Error(), "UNIQUE"):
-			return "", refuse(400, "%s already have a rule called %s.", o.Plural, r.Name)
+			return "", Refuse(400, "%s already have a rule called %s.", o.Plural, r.Name)
 		}
 		return o.Name + "." + r.Name, err
 	})
@@ -949,7 +949,7 @@ func (e *Engine) RemoveRule(ctx context.Context, v *Viewer, id int64) error {
 	return e.change(ctx, v, "rule", "removed", func(tx *sql.Tx, c *Catalog) (string, error) {
 		var name string
 		if err := tx.QueryRowContext(ctx, `DELETE FROM _validation_rule WHERE id = ? RETURNING name`, id).Scan(&name); err == sql.ErrNoRows {
-			return "", refuse(404, "There's no such rule.")
+			return "", Refuse(404, "There's no such rule.")
 		} else if err != nil {
 			return "", err
 		}
@@ -966,10 +966,10 @@ func (e *Engine) SaveView(ctx context.Context, v *Viewer, object string, view Vi
 		return 0, err
 	}
 	if v == nil || v.ID == 0 && view.Mine || !v.Admin && !view.Mine {
-		return 0, refuse(403, "A view everyone sees is an Admin's to save. Save it as your own.")
+		return 0, Refuse(403, "A view everyone sees is an Admin's to save. Save it as your own.")
 	}
 	// The builder reads it once, so a view that could not be listed is never saved.
-	if _, err := e.listSQL(c, v, Query{Object: object, Fields: view.Columns, Filters: view.Filters, Sort: view.Sort, Scope: view.Scope}); err != nil {
+	if _, err := e.ListSQL(c, v, Query{Object: object, Fields: view.Columns, Filters: view.Filters, Sort: view.Sort, Scope: view.Scope}); err != nil {
 		return 0, err
 	}
 	type filter struct {
@@ -996,8 +996,8 @@ func (e *Engine) SaveView(ctx context.Context, v *Viewer, object string, view Vi
 		sorts = append(sorts, sorted{ids, desc})
 	}
 	var board, user any
-	if f := o.byName[view.Board]; view.Layout == "board" && (f == nil || f.Type != "stage" && f.as() != "picklist") {
-		return 0, refuse(400, "A board's columns are a stage or a picklist: say which in board_field.")
+	if f := o.byName[view.Board]; view.Layout == "board" && (f == nil || f.Type != "stage" && f.As() != "picklist") {
+		return 0, Refuse(400, "A board's columns are a stage or a picklist: say which in board_field.")
 	} else if view.Layout == "board" {
 		board = f.ID
 	}
@@ -1007,26 +1007,26 @@ func (e *Engine) SaveView(ctx context.Context, v *Viewer, object string, view Vi
 	fj, _ := json.Marshal(filters)
 	cj, _ := json.Marshal(columns)
 	sj, _ := json.Marshal(sorts)
-	e.setup.Lock()
-	defer e.setup.Unlock()
+	e.SettingUp.Lock()
+	defer e.SettingUp.Unlock()
 	id := view.ID
 	if id == 0 {
 		err = e.db.QueryRowContext(ctx, `INSERT INTO _list_view (object_id, name, user_id, scope, filters, columns, sort, layout, board_field_id, position, created_at, updated_at)
 			SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, coalesce(max(position), 0) + 1, ?10, ?10 FROM _list_view WHERE object_id = ?1 RETURNING id`,
-			o.ID, view.Name, user, cmp.Or(view.Scope, "all"), string(fj), string(cj), string(sj), cmp.Or(view.Layout, "table"), board, e.now()).Scan(&id)
+			o.ID, view.Name, user, cmp.Or(view.Scope, "all"), string(fj), string(cj), string(sj), cmp.Or(view.Layout, "table"), board, e.Stamp()).Scan(&id)
 	} else {
 		// Only its own: another person's view, or a shared one for someone who is no Admin, is not found.
 		err = e.db.QueryRowContext(ctx, `UPDATE _list_view SET name = ?, scope = ?, filters = ?, columns = ?, sort = ?, layout = ?, board_field_id = ?, updated_at = ?
 			WHERE id = ? AND object_id = ? AND (user_id = ? OR user_id IS NULL AND ?) RETURNING id`,
-			view.Name, cmp.Or(view.Scope, "all"), string(fj), string(cj), string(sj), cmp.Or(view.Layout, "table"), board, e.now(), id, o.ID, v.ID, v.Admin).Scan(&id)
+			view.Name, cmp.Or(view.Scope, "all"), string(fj), string(cj), string(sj), cmp.Or(view.Layout, "table"), board, e.Stamp(), id, o.ID, v.ID, v.Admin).Scan(&id)
 	}
 	if err == sql.ErrNoRows {
-		return 0, refuse(404, "There's no such view of yours.")
+		return 0, Refuse(404, "There's no such view of yours.")
 	} else if err != nil {
 		return 0, mended(err, o)
 	}
 	// The catalog is read again before pages are told: one that reads it at once finds the view.
-	if err := e.load(ctx); err != nil {
+	if err := e.Load(ctx); err != nil {
 		return 0, err
 	}
 	e.Changed(Event{Object: "catalog"})
@@ -1037,18 +1037,18 @@ func (e *Engine) SaveView(ctx context.Context, v *Viewer, object string, view Vi
 // views stay.
 func (e *Engine) DeleteView(ctx context.Context, v *Viewer, id int64) error {
 	if v == nil {
-		return refuse(403, "Sign in to remove a view.")
+		return Refuse(403, "Sign in to remove a view.")
 	}
-	e.setup.Lock()
-	defer e.setup.Unlock()
+	e.SettingUp.Lock()
+	defer e.SettingUp.Unlock()
 	res, err := e.db.ExecContext(ctx, `DELETE FROM _list_view WHERE id = ? AND is_standard = 0 AND (user_id = ? OR user_id IS NULL AND ?)`, id, v.ID, v.Admin)
 	if err != nil {
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		return refuse(404, "There's no such view of yours to remove. All, Mine and Recently viewed stay.")
+		return Refuse(404, "There's no such view of yours to remove. All, Mine and Recently viewed stay.")
 	}
-	if err := e.load(ctx); err != nil {
+	if err := e.Load(ctx); err != nil {
 		return err
 	}
 	e.Changed(Event{Object: "catalog"})
@@ -1062,7 +1062,7 @@ func (e *Engine) DeleteView(ctx context.Context, v *Viewer, id int64) error {
 func (e *Engine) Reconcile(ctx context.Context) (int, error) {
 	c := e.Catalog()
 	have := map[string]bool{}
-	err := each(ctx, e.db, `SELECT m.name, coalesce(p.name, '') FROM sqlite_schema m LEFT JOIN pragma_table_info(m.name) p ON m.type = 'table'`, nil, func(rows *sql.Rows) error {
+	err := Each(ctx, e.db, `SELECT m.name, coalesce(p.name, '') FROM sqlite_schema m LEFT JOIN pragma_table_info(m.name) p ON m.type = 'table'`, nil, func(rows *sql.Rows) error {
 		var name, col string
 		err := rows.Scan(&name, &col)
 		have[name], have[name+"."+col] = true, true
@@ -1074,31 +1074,31 @@ func (e *Engine) Reconcile(ctx context.Context) (int, error) {
 	var ddl []string
 	var index []int64
 	for _, o := range c.Objects {
-		if !o.stored() || o.base != nil || o.RemovedAt != "" {
+		if !o.Stored() || o.base != nil || o.RemovedAt != "" {
 			continue
 		}
 		if o.Custom && !have[o.Table] {
-			ddl = append(ddl, fmt.Sprintf(`CREATE TABLE %s (id INTEGER PRIMARY KEY REFERENCES record(id) ON DELETE CASCADE) STRICT`, ident(o.Table)))
+			ddl = append(ddl, fmt.Sprintf(`CREATE TABLE %s (id INTEGER PRIMARY KEY REFERENCES record(id) ON DELETE CASCADE) STRICT`, Ident(o.Table)))
 		}
 		if !have[o.Table+"_gone"] {
-			ddl = append(ddl, fmt.Sprintf(`CREATE TRIGGER %s AFTER DELETE ON %s BEGIN DELETE FROM record WHERE id = OLD.id; END`, ident(o.Table+"_gone"), ident(o.Table)))
+			ddl = append(ddl, fmt.Sprintf(`CREATE TRIGGER %s AFTER DELETE ON %s BEGIN DELETE FROM record WHERE id = OLD.id; END`, Ident(o.Table+"_gone"), Ident(o.Table)))
 		}
 	}
-	for _, id := range slices.Sorted(maps.Keys(c.fields)) {
-		f := c.fields[id]
-		if f.Column == "" || f.RemovedAt != "" || f.object.RemovedAt != "" || !f.Custom && !f.object.Custom {
+	for _, id := range slices.Sorted(maps.Keys(c.FieldByID)) {
+		f := c.FieldByID[id]
+		if f.Column == "" || f.RemovedAt != "" || f.Object.RemovedAt != "" || !f.Custom && !f.Object.Custom {
 			continue
 		}
-		if !have[f.object.Table+"."+f.Column] {
+		if !have[f.Object.Table+"."+f.Column] {
 			kind := columnType[f.Type]
-			if as := f.as(); f.Rollup != nil && (f.Rollup.Fn == "count" || f.Rollup.Fn == "sum" && as == "currency") {
+			if as := f.As(); f.Rollup != nil && (f.Rollup.Fn == "count" || f.Rollup.Fn == "sum" && as == "currency") {
 				kind = "INTEGER"
 			} else if f.Rollup != nil && strings.HasPrefix(as, "date") {
 				kind = "TEXT"
 			}
-			ddl = append(ddl, fmt.Sprintf(`ALTER TABLE %s ADD COLUMN %s %s`, ident(f.object.Table), ident(f.Column), kind))
+			ddl = append(ddl, fmt.Sprintf(`ALTER TABLE %s ADD COLUMN %s %s`, Ident(f.Object.Table), Ident(f.Column), kind))
 		}
-		if (f.Type == "lookup" || f.Indexed) && !have[f.object.Table+"__"+f.Column] || (f.Unique && !have[f.object.Table+"__"+f.Column+"__u"]) {
+		if (f.Type == "lookup" || f.Indexed) && !have[f.Object.Table+"__"+f.Column] || (f.Unique && !have[f.Object.Table+"__"+f.Column+"__u"]) {
 			index = append(index, id)
 		}
 	}
@@ -1122,7 +1122,7 @@ func (e *Engine) Reconcile(ctx context.Context) (int, error) {
 			return 0, err
 		}
 	}
-	if err := e.Queue(ctx, tx, "purge_bin", "", e.quiet(c, e.Now())); err != nil {
+	if err := e.Queue(ctx, tx, "purge_bin", "", e.Quiet(c, e.Now())); err != nil {
 		return 0, err
 	}
 	return len(ddl) + len(index), tx.Commit()

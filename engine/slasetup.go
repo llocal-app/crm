@@ -33,11 +33,11 @@ type SLAPolicy struct {
 }
 
 func (e *Engine) SLAPolicies(ctx context.Context, v *Viewer) ([]SLAPolicy, error) {
-	if err := admin(v); err != nil {
+	if err := OnlyAdmin(v); err != nil {
 		return nil, err
 	}
 	out := []SLAPolicy{}
-	err := each(ctx, e.db, `SELECT id, name, position, criteria, first_reply_minutes, next_reply_minutes, resolution_minutes, warning_minutes, NOT is_all_day, business_hours_id, is_active
+	err := Each(ctx, e.DB(), `SELECT id, name, position, criteria, first_reply_minutes, next_reply_minutes, resolution_minutes, warning_minutes, NOT is_all_day, business_hours_id, is_active
 		FROM sla_policy ORDER BY position, id`, nil, func(rows *sql.Rows) error {
 		var p SLAPolicy
 		var on bool
@@ -51,7 +51,7 @@ func (e *Engine) SLAPolicies(ctx context.Context, v *Viewer) ([]SLAPolicy, error
 
 // SaveSLAPolicy makes a promise, or with an id changes one.
 func (e *Engine) SaveSLAPolicy(ctx context.Context, v *Viewer, p SLAPolicy) (int64, error) {
-	if err := admin(v); err != nil {
+	if err := OnlyAdmin(v); err != nil {
 		return 0, err
 	}
 	var problems []FieldError
@@ -59,7 +59,7 @@ func (e *Engine) SaveSLAPolicy(ctx context.Context, v *Viewer, p SLAPolicy) (int
 		problems = append(problems, FieldError{"name", "A promise has a name, of 120 characters at most."})
 	}
 	if p.Criteria = strings.TrimSpace(p.Criteria); p.Criteria != "" {
-		if _, err := Parse(p.Criteria, formulas{c: e.Catalog()}, Place{Object: "case", Gives: Checkbox}); err != nil {
+		if _, err := e.Catalog().Formula(p.Criteria, Place{Object: "case", Gives: Checkbox}); err != nil {
 			problems = append(problems, FieldError{"criteria", "Which cases it fits: " + err.Error()})
 		}
 	}
@@ -83,8 +83,8 @@ func (e *Engine) SaveSLAPolicy(ctx context.Context, v *Viewer, p SLAPolicy) (int
 	id := p.ID
 	err := e.write(ctx, v, func(w *work) error {
 		if p.Hours = p.Hours || p.HoursID != nil; p.Hours {
-			if err := w.tx.QueryRowContext(w.ctx, `SELECT 1 FROM business_hours WHERE is_booking = 0 AND id = coalesce(?, (SELECT business_hours_id FROM company))`, p.HoursID).Scan(new(int)); err == sql.ErrNoRows {
-				return refusingOn("business_hours", i18n.T("sla.hours_first", "Set the business hours first, in Business hours."))
+			if err := w.Tx.QueryRowContext(w.Ctx, `SELECT 1 FROM business_hours WHERE is_booking = 0 AND id = coalesce(?, (SELECT business_hours_id FROM company))`, p.HoursID).Scan(new(int)); err == sql.ErrNoRows {
+				return RefusingOn("business_hours", i18n.T("sla.hours_first", "Set the business hours first, in Business hours."))
 			} else if err != nil {
 				return err
 			}
@@ -92,14 +92,14 @@ func (e *Engine) SaveSLAPolicy(ctx context.Context, v *Viewer, p SLAPolicy) (int
 		on := p.Active == nil || *p.Active
 		var err error
 		if id == 0 {
-			err = w.tx.QueryRowContext(w.ctx, `INSERT INTO sla_policy (name, position, criteria, first_reply_minutes, next_reply_minutes, resolution_minutes, warning_minutes, is_all_day, business_hours_id, is_active)
+			err = w.Tx.QueryRowContext(w.Ctx, `INSERT INTO sla_policy (name, position, criteria, first_reply_minutes, next_reply_minutes, resolution_minutes, warning_minutes, is_all_day, business_hours_id, is_active)
 				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, p.Name, p.Position, p.Criteria, p.First, p.Next, p.Resolution, p.Warning, !p.Hours, p.HoursID, on).Scan(&id)
 		} else {
 			var res sql.Result
-			res, err = w.tx.ExecContext(w.ctx, `UPDATE sla_policy SET name = ?, position = ?, criteria = ?, first_reply_minutes = ?, next_reply_minutes = ?, resolution_minutes = ?,
+			res, err = w.Tx.ExecContext(w.Ctx, `UPDATE sla_policy SET name = ?, position = ?, criteria = ?, first_reply_minutes = ?, next_reply_minutes = ?, resolution_minutes = ?,
 				warning_minutes = ?, is_all_day = ?, business_hours_id = ?, is_active = ? WHERE id = ?`, p.Name, p.Position, p.Criteria, p.First, p.Next, p.Resolution, p.Warning, !p.Hours, p.HoursID, on, id)
 			if n, _ := res.RowsAffected(); err == nil && n == 0 {
-				return refuse(404, "There's no such promise.")
+				return Refuse(404, "There's no such promise.")
 			}
 		}
 		if err != nil && strings.Contains(err.Error(), "UNIQUE") {
@@ -107,28 +107,28 @@ func (e *Engine) SaveSLAPolicy(ctx context.Context, v *Viewer, p SLAPolicy) (int
 		} else if err != nil {
 			return err
 		}
-		if err := w.audit("sla", map[bool]string{true: "made", false: "changed"}[p.ID == 0], p.Name, p); err != nil {
+		if err := w.Audit("sla", map[bool]string{true: "made", false: "changed"}[p.ID == 0], p.Name, p); err != nil {
 			return err
 		}
-		return e.Queue(w.ctx, w.tx, "sla_again", "", e.Now())
+		return e.Queue(w.Ctx, w.Tx, "sla_again", "", e.Now())
 	})
 	return id, err
 }
 
 // RemoveSLAPolicy deletes a promise: its cases are fitted to the others.
 func (e *Engine) RemoveSLAPolicy(ctx context.Context, v *Viewer, id int64) error {
-	if err := admin(v); err != nil {
+	if err := OnlyAdmin(v); err != nil {
 		return err
 	}
 	return e.write(ctx, v, func(w *work) error {
 		var name string
-		if err := w.tx.QueryRowContext(w.ctx, `DELETE FROM sla_policy WHERE id = ? RETURNING name`, id).Scan(&name); err != nil {
-			return cmpErr(ignore(err, sql.ErrNoRows), refuse(404, "There's no such promise."))
+		if err := w.Tx.QueryRowContext(w.Ctx, `DELETE FROM sla_policy WHERE id = ? RETURNING name`, id).Scan(&name); err != nil {
+			return CmpErr(Ignore(err, sql.ErrNoRows), Refuse(404, "There's no such promise."))
 		}
-		if err := w.audit("sla", "removed", name, map[string]any{}); err != nil {
+		if err := w.Audit("sla", "removed", name, map[string]any{}); err != nil {
 			return err
 		}
-		return e.Queue(w.ctx, w.tx, "sla_again", "", e.Now())
+		return e.Queue(w.Ctx, w.Tx, "sla_again", "", e.Now())
 	})
 }
 
@@ -142,11 +142,11 @@ type Holiday struct {
 }
 
 func (e *Engine) Holidays(ctx context.Context, v *Viewer) ([]Holiday, error) {
-	if err := admin(v); err != nil {
+	if err := OnlyAdmin(v); err != nil {
 		return nil, err
 	}
 	out := []Holiday{}
-	err := each(ctx, e.db, `SELECT h.id, h.name, h.start_date, h.end_date, (SELECT json_group_array(business_hours_id) FROM holiday_hours WHERE holiday_id = h.id)
+	err := Each(ctx, e.DB(), `SELECT h.id, h.name, h.start_date, h.end_date, (SELECT json_group_array(business_hours_id) FROM holiday_hours WHERE holiday_id = h.id)
 		FROM holiday h ORDER BY h.start_date, h.id`, nil, func(rows *sql.Rows) error {
 		var h Holiday
 		var hours string
@@ -162,7 +162,7 @@ func (e *Engine) Holidays(ctx context.Context, v *Viewer) ([]Holiday, error) {
 // SaveHoliday adds a holiday to the business hours it names, every schedule where it names
 // none; or with an id changes one, and where it names hours, which keep it.
 func (e *Engine) SaveHoliday(ctx context.Context, v *Viewer, h Holiday) (int64, error) {
-	if err := admin(v); err != nil {
+	if err := OnlyAdmin(v); err != nil {
 		return 0, err
 	}
 	start, err1 := time.Parse(time.DateOnly, h.Start)
@@ -180,43 +180,43 @@ func (e *Engine) SaveHoliday(ctx context.Context, v *Viewer, h Holiday) (int64, 
 	err := e.write(ctx, v, func(w *work) error {
 		if h.Hours == nil && id == 0 {
 			var err error
-			if h.Hours, err = w.ids(`SELECT id FROM business_hours WHERE is_booking = 0 ORDER BY id`); err != nil {
+			if h.Hours, err = w.IDs(`SELECT id FROM business_hours WHERE is_booking = 0 ORDER BY id`); err != nil {
 				return err
 			}
 			h.Hours = append([]int64{}, h.Hours...)
 		}
 		if h.Hours != nil && len(h.Hours) == 0 {
-			return refusingOn("business_hours_ids", i18n.T("holiday.kept_by", "A holiday is kept by business hours: set them first, in Business hours."))
+			return RefusingOn("business_hours_ids", i18n.T("holiday.kept_by", "A holiday is kept by business hours: set them first, in Business hours."))
 		}
 		for _, x := range h.Hours {
-			if err := w.tx.QueryRowContext(w.ctx, `SELECT 1 FROM business_hours WHERE id = ? AND is_booking = 0`, x).Scan(new(int)); err != nil {
-				return cmpErr(ignore(err, sql.ErrNoRows), refusingOn("business_hours_ids", i18n.T("hours.none", "There are no such business hours.")))
+			if err := w.Tx.QueryRowContext(w.Ctx, `SELECT 1 FROM business_hours WHERE id = ? AND is_booking = 0`, x).Scan(new(int)); err != nil {
+				return CmpErr(Ignore(err, sql.ErrNoRows), RefusingOn("business_hours_ids", i18n.T("hours.none", "There are no such business hours.")))
 			}
 		}
-		was, err := w.ids(`SELECT business_hours_id FROM holiday_hours WHERE holiday_id = ?`, id)
+		was, err := w.IDs(`SELECT business_hours_id FROM holiday_hours WHERE holiday_id = ?`, id)
 		if err != nil {
 			return err
 		}
 		if id == 0 {
-			if err := w.tx.QueryRowContext(w.ctx, `INSERT INTO holiday (name, start_date, end_date) VALUES (?, ?, ?) RETURNING id`, strings.TrimSpace(h.Name), h.Start, h.End).Scan(&id); err != nil {
+			if err := w.Tx.QueryRowContext(w.Ctx, `INSERT INTO holiday (name, start_date, end_date) VALUES (?, ?, ?) RETURNING id`, strings.TrimSpace(h.Name), h.Start, h.End).Scan(&id); err != nil {
 				return err
 			}
-		} else if res, err := w.tx.ExecContext(w.ctx, `UPDATE holiday SET name = ?, start_date = ?, end_date = ? WHERE id = ?`, strings.TrimSpace(h.Name), h.Start, h.End, id); err != nil {
+		} else if res, err := w.Tx.ExecContext(w.Ctx, `UPDATE holiday SET name = ?, start_date = ?, end_date = ? WHERE id = ?`, strings.TrimSpace(h.Name), h.Start, h.End, id); err != nil {
 			return err
 		} else if n, _ := res.RowsAffected(); n == 0 {
-			return refuse(404, "There's no such holiday.")
+			return Refuse(404, "There's no such holiday.")
 		}
 		if h.Hours != nil {
-			if err := w.exec(`DELETE FROM holiday_hours WHERE holiday_id = ?`, id); err != nil {
+			if err := w.Exec(`DELETE FROM holiday_hours WHERE holiday_id = ?`, id); err != nil {
 				return err
 			}
 			for _, x := range h.Hours {
-				if err := w.exec(`INSERT INTO holiday_hours (holiday_id, business_hours_id) VALUES (?, ?) ON CONFLICT DO NOTHING`, id, x); err != nil {
+				if err := w.Exec(`INSERT INTO holiday_hours (holiday_id, business_hours_id) VALUES (?, ?) ON CONFLICT DO NOTHING`, id, x); err != nil {
 					return err
 				}
 			}
 		}
-		if err := w.audit("holiday", map[bool]string{true: "made", false: "changed"}[h.ID == 0], strings.TrimSpace(h.Name), h); err != nil {
+		if err := w.Audit("holiday", map[bool]string{true: "made", false: "changed"}[h.ID == 0], strings.TrimSpace(h.Name), h); err != nil {
 			return err
 		}
 		return e.again(w, append(was, h.Hours...))
@@ -227,7 +227,7 @@ func (e *Engine) SaveHoliday(ctx context.Context, v *Viewer, h Holiday) (int64, 
 // again works out again, a slice at a time, the clocks that count in each of these hours.
 func (e *Engine) again(w *work, hours []int64) error {
 	for _, x := range hours {
-		if err := e.Queue(w.ctx, w.tx, "sla_again", strconv.FormatInt(x, 10), e.Now()); err != nil {
+		if err := e.Queue(w.Ctx, w.Tx, "sla_again", strconv.FormatInt(x, 10), e.Now()); err != nil {
 			return err
 		}
 	}
@@ -235,19 +235,19 @@ func (e *Engine) again(w *work, hours []int64) error {
 }
 
 func (e *Engine) RemoveHoliday(ctx context.Context, v *Viewer, id int64) error {
-	if err := admin(v); err != nil {
+	if err := OnlyAdmin(v); err != nil {
 		return err
 	}
 	return e.write(ctx, v, func(w *work) error {
-		was, err := w.ids(`SELECT business_hours_id FROM holiday_hours WHERE holiday_id = ?`, id)
+		was, err := w.IDs(`SELECT business_hours_id FROM holiday_hours WHERE holiday_id = ?`, id)
 		if err != nil {
 			return err
 		}
 		var name string
-		if err := w.tx.QueryRowContext(w.ctx, `DELETE FROM holiday WHERE id = ? RETURNING name`, id).Scan(&name); err != nil {
-			return cmpErr(ignore(err, sql.ErrNoRows), refuse(404, "There's no such holiday."))
+		if err := w.Tx.QueryRowContext(w.Ctx, `DELETE FROM holiday WHERE id = ? RETURNING name`, id).Scan(&name); err != nil {
+			return CmpErr(Ignore(err, sql.ErrNoRows), Refuse(404, "There's no such holiday."))
 		}
-		if err := w.audit("holiday", "removed", name, map[string]any{}); err != nil {
+		if err := w.Audit("holiday", "removed", name, map[string]any{}); err != nil {
 			return err
 		}
 		return e.again(w, was)
