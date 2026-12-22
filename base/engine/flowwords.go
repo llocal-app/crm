@@ -11,7 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/llocal-app/crm/base/days"
 	"github.com/llocal-app/crm/base/formula"
 	"github.com/llocal-app/crm/base/i18n"
 	"github.com/llocal-app/crm/base/values"
@@ -147,7 +146,9 @@ type facts struct {
 
 func (s *facts) writer() *values.Writer {
 	if s.write == nil {
-		s.write = values.New(s.calendar(), func(word string) string { return word })
+		working, err := s.c.Workdays(s.ctx, s.q)
+		s.fail(err)
+		s.write = values.New(working, func(word string) string { return word })
 		s.write.Say = func(value any) (string, bool) {
 			switch v := value.(type) {
 			case values.Day:
@@ -159,30 +160,6 @@ func (s *facts) writer() *values.Writer {
 		}
 	}
 	return s.write
-}
-
-func (s *facts) calendar() days.Calendar {
-	first, week, off := time.Weekday(max(s.c.Company.WeekStart, 1)%7), []time.Weekday{}, []time.Time{}
-	var hours sql.NullInt64
-	s.fail(s.q.QueryRowContext(s.ctx, `SELECT business_hours_id FROM company`).Scan(&hours))
-	open, err := OpenHoursOf(s.ctx, s.q, hours)
-	s.fail(err)
-	if open == nil {
-		return days.New(s.c.zone, first, []time.Weekday{1, 2, 3, 4, 5}, nil)
-	}
-	for day, spans := range open.Week {
-		if len(spans) > 0 {
-			week = append(week, time.Weekday(day))
-		}
-	}
-	for _, span := range open.Off {
-		from, _ := time.ParseInLocation(time.DateOnly, span[0], s.c.zone)
-		until, _ := time.ParseInLocation(time.DateOnly, span[1], s.c.zone)
-		for d := from; !d.After(until); d = d.AddDate(0, 0, 1) {
-			off = append(off, d)
-		}
-	}
-	return days.New(s.c.zone, first, week, off)
 }
 
 type group map[string]any
