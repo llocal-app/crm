@@ -54,7 +54,7 @@ func (e *Engine) written(ctx context.Context, o *Outgoing, answers bool) (bool, 
 	if err != nil {
 		return false, err
 	}
-	choices, err := e.choices(ctx, e.db, o.reader.Int64)
+	choices, err := e.NoticeChoices(ctx, e.db, o.reader.Int64)
 	if err != nil {
 		return false, err
 	}
@@ -140,6 +140,12 @@ func (e *Engine) TestMail(ctx context.Context, v *Viewer) error {
 	return err
 }
 
+// CanMail is whether a notice can leave at all, and to an address outside where that is asked.
+func (e *Engine) CanMail(ctx context.Context, outside bool) (bool, error) {
+	box, host, err := e.goesBy(ctx, e.db, "notice", 0)
+	return box != 0 || host && !outside, err
+}
+
 func (e *Engine) RetryMail(ctx context.Context, v *Viewer, id int64) error {
 	if err := OnlyAdmin(v); err != nil {
 		return err
@@ -178,7 +184,8 @@ func (e *Engine) ours(ctx context.Context, to []string) (bool, error) {
 	return true, nil
 }
 
-func (e *Engine) choices(ctx context.Context, q Queryer, user int64) (map[string]string, error) {
+// NoticeChoices are how someone wants each kind of notice: bell, mail, both or off. One not there is as the app has it.
+func (e *Engine) NoticeChoices(ctx context.Context, q Queryer, user int64) (map[string]string, error) {
 	kept := "{}"
 	if err := q.QueryRowContext(ctx, `SELECT notify FROM user_setting WHERE user_id = ?`, user).Scan(&kept); Ignore(err, sql.ErrNoRows) != nil {
 		return nil, err

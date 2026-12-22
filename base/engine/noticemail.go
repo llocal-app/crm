@@ -26,7 +26,7 @@ func (w *Work) MailNotice(id, user int64, kind string, record any) error {
 	if err := w.Tx.QueryRowContext(w.Ctx, `SELECT email FROM _user WHERE id = ? AND gone_at IS NULL`, user).Scan(&email); err != nil {
 		return Ignore(err, sql.ErrNoRows)
 	}
-	if choices, err := w.e.choices(w.Ctx, w.Tx, user); err != nil || !w.e.byMail(choices, kind) || !EmailForm.MatchString(email) {
+	if choices, err := w.e.NoticeChoices(w.Ctx, w.Tx, user); err != nil || !w.e.byMail(choices, kind) || !EmailForm.MatchString(email) {
 		return err
 	}
 	if record != nil {

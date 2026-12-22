@@ -59,6 +59,8 @@ type Viewer struct {
 	In      map[string][]string
 	// Documents has rich text given as it is stored to a viewer who would read Markdown.
 	Documents bool
+	// Bound is what an app holds a viewer to beside all this, as a flow to one place. Its own Scope reads it.
+	Bound any
 }
 
 func (v *Viewer) Self() int64 {

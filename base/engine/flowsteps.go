@@ -74,6 +74,8 @@ func checkValues(k *Checking, o *Object) {
 			}
 		} else if strings.Contains(text, "{{") {
 			k.st.values[name] = k.Message("values."+name, text)
+		} else if k.e.valuesNamed != nil && f.Lookup != "" && text != "" && strings.Trim(text, "0123456789;") != "" {
+			k.st.values[name] = []MergePart{{Text: text}, {}}
 		} else if _, err := k.c.Value(f, v, false); err != nil {
 			k.Bad("values."+name, err)
 		} else {
@@ -114,6 +116,12 @@ func (d *Doing) values(o *Object) (map[string]any, []string, error) {
 		}
 	}
 	slices.Sort(labels)
+	if d.e.valuesNamed != nil && !d.Dry {
+		var err error
+		if out, err = d.e.valuesNamed(d, o, out); err != nil {
+			return nil, nil, err
+		}
+	}
 	return out, labels, nil
 }
 

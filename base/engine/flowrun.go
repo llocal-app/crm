@@ -92,8 +92,10 @@ func (e *Engine) acting(ctx context.Context, r *flowRun) (*Viewer, error) {
 	return e.actor(ctx, e.db, r.f.spec, v)
 }
 
+const flowing = "flow: "
+
 func FlowViewer(name string) *Viewer {
-	return &Viewer{Name: name, Roles: []string{"admin"}, Admin: true, Through: "flow: " + name}
+	return &Viewer{Name: name, Roles: []string{"admin"}, Admin: true, Through: flowing + name}
 }
 
 func (w *Work) started(ch *Change) error {
@@ -240,7 +242,7 @@ func (w *Work) before(f *flow, record int64, b begun) (*Doing, error) {
 			return nil, err
 		}
 	}
-	return &Doing{exec: x, Ctx: w.Ctx, W: w, Q: w.Tx, on: f.object, id: record, Row: b.values}, nil
+	return &Doing{exec: x, Ctx: context.WithValue(w.Ctx, joined{}, w), W: w, Q: w.Tx, on: f.object, id: record, Row: b.values}, nil
 }
 
 // when is the record as its write has it, for a formula that may ask what it was.

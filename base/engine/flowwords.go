@@ -99,7 +99,7 @@ func (k *Checking) phrase(at, text string) (parts []MergePart) {
 	return parts
 }
 
-var flowWords = []string{"change", "changes", "comment", "sent", "input", "answer", "found", "made"}
+var flowWords = []string{"change", "changes", "changed", "comment", "sent", "input", "answer", "found", "made"}
 
 func unreadable(u values.Unread) error {
 	written := strings.Join(strings.Fields(u.Written), " ")
@@ -116,15 +116,17 @@ func unreadable(u values.Unread) error {
 	return Refusing(400, i18n.T("flow.value_malformed", "{written} can’t be read: check its braces, dots and quotes.", "written", written))
 }
 
+// Fact is a value an app's flows read by name. On says which starts have it; without one, all do.
 type Fact struct {
 	Sample any
 	Read   func(*Doing) (any, error)
+	On     func(trigger string) bool
 }
 
 func (e *Engine) Fact(name string, f Fact) { e.flowFacts[name] = f }
 
 // Spelled lets a value be asked for by other names too, as another system calls it: of an object's records, of a
-// person ("user"), of a stage ("stage"), or by itself (""), where a name may stand for a path.
+// person ("user"), of a stage ("stage"), of a change ("change"), or by itself (""), where a name may stand for a path.
 func (e *Engine) Spelled(object string, names map[string]string) {
 	all := map[string]string{}
 	for as, name := range names {
@@ -214,15 +216,9 @@ func (s stageValue) Get(name string) (any, bool) {
 func (s *facts) String() string { return s.f.name }
 
 func (s *facts) Get(name string) (any, bool) {
-	if head, rest, deep := strings.Cut(s.e.called("", name), "."); deep {
-		value, known := s.Get(head)
-		of, is := value.(values.Object)
-		if !known || !is {
-			return nil, false
-		}
-		return of.Get(rest)
-	} else if head != name {
-		name = head
+	if name = s.e.called("", name); strings.Contains(name, ".") {
+		value, unread := s.writer().Read("{{"+name+"}}", s)
+		return value, len(unread) == 0
 	}
 	if value, own := s.own(name); own {
 		return value, true
@@ -250,11 +246,14 @@ func (s *facts) own(name string) (any, bool) {
 		return s.trigger(), true
 	case "person":
 		return s.person(s.run.startedBy()), true
-	case "change", "changes":
+	case "change", "changes", "changed":
 		if changes(s.f.trigger) || s.f.trigger == "any_change" || s.f.trigger == "assigned" || s.e.flowTriggers[s.f.trigger].Changes {
 			all := s.changes()
-			if name == "changes" {
+			switch name {
+			case "changes":
 				return all, true
+			case "changed":
+				return changedField{s, all}, true
 			}
 			return all[0], true
 		}
@@ -286,7 +285,7 @@ func (s *facts) own(name string) (any, bool) {
 	if slices.Contains(s.kept, name) {
 		return s.run.value(name), true
 	}
-	if fact, own := s.e.flowFacts[name]; own {
+	if fact, own := s.e.flowFacts[name]; own && (fact.On == nil || fact.On(s.f.trigger)) {
 		if s.sample {
 			return fact.Sample, true
 		}
@@ -324,8 +323,11 @@ func (s *facts) trigger() any {
 	if s.f.object != nil {
 		out["record"] = func() any { return s.thing(s.f.object, s.run.about()) }
 	}
-	if s.f.trigger == "linked" || s.f.trigger == "unlinked" {
+	if _, own := s.e.flowTriggers[s.f.trigger]; own || s.f.trigger == "linked" || s.f.trigger == "unlinked" {
 		out["linked"] = func() any {
+			if own && s.sample {
+				return s.thing(s.f.object, 0)
+			}
 			id, _ := s.cause("linked").(float64)
 			return s.thing(s.kind(int64(id)), int64(id))
 		}
@@ -346,18 +348,18 @@ func (s *facts) kind(id int64) *Object {
 
 func (s *facts) person(id int64) any {
 	if s.sample {
-		return s.themselves(group{"id": 1.0, "name": "Ann", "email": "ann@example.com"})
+		return s.also("user", group{"id": 1.0, "name": "Ann", "email": "ann@example.com"})
 	}
 	var name, email string
 	if err := s.q.QueryRowContext(s.ctx, `SELECT name, email FROM _user WHERE id = ?`, id).Scan(&name, &email); err != nil {
 		s.fail(Ignore(err, sql.ErrNoRows))
 		return nil
 	}
-	return s.themselves(group{"id": float64(id), "name": name, "email": email})
+	return s.also("user", group{"id": float64(id), "name": name, "email": email})
 }
 
-func (s *facts) themselves(g group) group {
-	for as, name := range s.e.spelled["user"] {
+func (s *facts) also(of string, g group) group {
+	for as, name := range s.e.spelled[of] {
 		g[as] = g[name]
 	}
 	return g
@@ -365,7 +367,7 @@ func (s *facts) themselves(g group) group {
 
 func (s *facts) changes() []any {
 	if s.sample {
-		return []any{group{"name": "field", "field": choice("field"), "from": choice("before"), "to": choice("after")}}
+		return []any{s.also("change", group{"name": "field", "field": choice("field"), "from": choice("before"), "to": choice("after")})}
 	}
 	all, out := map[string][2]any{}, []any{}
 	s.fail(json.Unmarshal(s.run.changed, &all))
@@ -374,7 +376,7 @@ func (s *facts) changes() []any {
 		if !changed {
 			continue
 		}
-		one := group{"name": f.Label, "field": choice(f.Label), "from": s.said(f, was[0]), "to": s.said(f, was[1])}
+		one := s.also("change", group{"name": f.Label, "field": choice(f.Label), "from": s.said(f, was[0]), "to": s.said(f, was[1])})
 		if out = append(out, one); f.Name == ownerOr(s.f.detail.Field) || slices.Contains(s.f.detail.Fields, f.Name) {
 			out[0], out[len(out)-1] = one, out[0]
 		}
@@ -383,6 +385,28 @@ func (s *facts) changes() []any {
 		out = append(out, group{"name": "", "field": nil, "from": nil, "to": nil})
 	}
 	return out
+}
+
+// changedField is what changed by a field's name: {{changed.status.from}}.
+type changedField struct {
+	s   *facts
+	all []any
+}
+
+func (c changedField) String() string { return "" }
+
+func (c changedField) Get(name string) (any, bool) {
+	o := c.s.f.object
+	f := formula.Named(formulas{c: c.s.c}.Fields(o.Name), c.s.e.called(o.Name, name))
+	if f == nil {
+		return nil, false
+	}
+	for _, one := range c.all {
+		if c.s.sample || one.(group)["name"] == o.byName[f.Name].Label {
+			return one, true
+		}
+	}
+	return nil, true
 }
 
 func (s *facts) said(f *Field, v any) any {

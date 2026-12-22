@@ -415,6 +415,9 @@ func (k *Checking) step(i int, beside []Step) {
 	if kind.Leaves != nil {
 		kind.Leaves(k.facts, s)
 	}
+	if kind.Makes != "" {
+		k.facts.made = k.c.ByName[kind.Makes]
+	}
 }
 
 func (f *flow) next(i int) int {

@@ -40,7 +40,7 @@ func (w *Work) Hushed() bool { return hushed(w.Ctx) }
 
 // Ring tells someone of what somebody did, as they chose to hear of that kind of thing.
 func (w *Work) Ring(user int64, kind string, record, by any, once, body string) error {
-	choices, err := w.e.choices(w.Ctx, w.Tx, user)
+	choices, err := w.e.NoticeChoices(w.Ctx, w.Tx, user)
 	if err != nil || choices[kind] == "off" {
 		return err
 	}
