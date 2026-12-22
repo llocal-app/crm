@@ -8,9 +8,6 @@ import (
 	base "github.com/llocal-app/crm/base/engine"
 )
 
-// joiningThread places an item a move brings: on a case, it joins the case's own conversation, mail both
-// ways as replies and the rest as notes for colleagues; anywhere else it is a conversation of its
-// own on timelines.
 func (w *work) joiningThread(a *base.Brought) error {
 	a.Kind = kindOf(a.Kind)
 	if a.Kind == "call" || a.Kind == "email" {
@@ -34,8 +31,6 @@ func (w *work) joiningThread(a *base.Brought) error {
 	return nil
 }
 
-// withPeople keeps who an item a move brought was with: a mail's from and to by their addresses there,
-// and the people it was on.
 func (w *work) withPeople(a *base.Brought) error {
 	for _, role := range []string{"from", "to", "cc"} {
 		for _, at := range strings.FieldsFunc(base.Str(a.Values[role]), func(r rune) bool { return r == ';' || r == ',' || unicode.IsSpace(r) }) {
@@ -77,8 +72,6 @@ func (w *work) withPeople(a *base.Brought) error {
 	return nil
 }
 
-// replied keeps a case's replies as its desk would have: the customer's last, the desk's
-// last, and the desk's first with how long it took from when the case came in.
 func (w *work) replied(id int64, direction any, at string) error {
 	switch {
 	case direction == "in":
@@ -100,7 +93,6 @@ func (w *work) replied(id int64, direction any, at string) error {
 	return w.Exec(`UPDATE support_case SET first_replied_at = ?, first_reply_minutes = ? WHERE id = ?`, at, took, id)
 }
 
-// kindOf is the kind of activity a word of another system's is.
 func kindOf(text string) string {
 	l := strings.ToLower(strings.TrimSpace(text))
 	switch {

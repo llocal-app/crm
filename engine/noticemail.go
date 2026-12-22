@@ -29,7 +29,6 @@ func (e *Engine) noticeMail() {
 	})
 }
 
-// mailNotice puts a notice in the outbox for a colleague who chose mail (or both) for its kind.
 func (w *work) mailNotice(id, user int64, kind string, record any) error {
 	var email, choice string
 	if err := w.Tx.QueryRowContext(w.Ctx, `SELECT u.email, coalesce((SELECT s.notify->>? FROM user_setting s WHERE s.user_id = u.id), '') FROM _user u WHERE u.id = ? AND u.gone_at IS NULL`,

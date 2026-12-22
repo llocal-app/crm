@@ -12,10 +12,6 @@ import (
 	base "github.com/llocal-app/crm/base/engine"
 )
 
-// mailOf adds to each mail what a thread shows of it: who wrote it and to whom, whether it
-// went, when one waiting goes, its files, whether its thread is its owner's alone, and whether
-// it came through the viewer's own mailbox, which is what lets them make it private or save
-// the whole of it. A meeting gets who came and for how long. Bcc is its writer's to see.
 func (e *Engine) mailOf(ctx context.Context, v *base.Viewer, items map[int64]map[string]any) error {
 	var ids []int64
 	for id, one := range items {
@@ -26,7 +22,6 @@ func (e *Engine) mailOf(ctx context.Context, v *base.Viewer, items map[int64]map
 	if len(ids) == 0 {
 		return nil
 	}
-	// A message from Slack: its files, each a name and a link there.
 	if err := base.Each(ctx, e.DB(), fmt.Sprintf(`SELECT id, attached FROM item WHERE kind = 'chat' AND id IN (%s)`, base.Ints(ids)), nil, func(rows *sql.Rows) error {
 		var id int64
 		var attached string
@@ -96,8 +91,6 @@ func (e *Engine) mailOf(ctx context.Context, v *base.Viewer, items map[int64]map
 			delete(one, "file_ids")
 		}
 	}
-	// A lead or contact is named as their record names them, where the viewer may read it, and otherwise by the name
-	// their mail came with. Whether they may is asked once a person, not once a message.
 	c := e.Catalog()
 	may := e.Select(c, v, c.ByName["record"], false).Test(c.ByName["person"], "pr", false)
 	if may == "" {
@@ -129,14 +122,12 @@ func (e *Engine) mailOf(ctx context.Context, v *base.Viewer, items map[int64]map
 			name = cmp.Or(known[person.Int64], given)
 		}
 		who := map[string]any{"address": address, "name": name}
-		// Anyone may have an address there: Not sales offers no rule for its domain.
 		if _, d, _ := strings.Cut(address, "@"); slices.Contains(base.FreeMailDomains, d) {
 			who["free"] = true
 		}
 		if user.Valid {
 			who["user_id"] = user.Int64
 		}
-		// A contact the viewer may read is named as the record it is, so a deal can offer the people its mail is with.
 		if _, reads := known[person.Int64]; reads && !lead[person.Int64] {
 			who["contact_id"] = person.Int64
 		}
@@ -145,7 +136,6 @@ func (e *Engine) mailOf(ctx context.Context, v *base.Viewer, items map[int64]map
 			if seconds.Valid {
 				who["seconds"] = seconds.Int64
 			}
-			// A guest known only by name, guessed to be a contact: the guess is said, with a question mark, to whoever may read that contact.
 			if who["endpoint_id"] = endpoint; guess != 0 {
 				guessed[guess] = append(guessed[guess], who)
 			}

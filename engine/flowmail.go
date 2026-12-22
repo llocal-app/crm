@@ -14,8 +14,8 @@ import (
 
 type MailStep struct {
 	Template int64    `json:"template,omitempty"`
-	Merges   []string `json:"merges,omitempty"` // set by the CRM: the template's merge fields when an Admin last saved the flow, which merges as its Admin; one a maker who isn't an Admin adds since is left out
-	To       string   `json:"to,omitempty"`     // a formula giving the address; the record's Email when left out
+	Merges   []string `json:"merges,omitempty"`
+	To       string   `json:"to,omitempty"`
 
 	name          string
 	to            *base.Formula
@@ -23,7 +23,7 @@ type MailStep struct {
 }
 
 type EnrolStep struct {
-	Sequence int64 `json:"sequence,omitempty"` // the lead or contact, from its owner's mailbox
+	Sequence int64 `json:"sequence,omitempty"`
 
 	name string
 }
@@ -53,7 +53,7 @@ func (e *Engine) checkMail(k *base.Checking) {
 	s.to = k.Parse("to", cmp.Or(s.To, "Email"), formula.Text)
 }
 
-// vouched leaves out of a message each merge field not among those an Admin saw.
+// A merge field added since by someone who isn't an Admin is left out.
 func vouched(parts []base.MergePart, merges []string) []base.MergePart {
 	for i, p := range parts {
 		if p.Formula != nil && !slices.Contains(merges, p.Raw) {
@@ -63,8 +63,6 @@ func vouched(parts []base.MergePart, merges []string) []base.MergePart {
 	return parts
 }
 
-// vouchMail sets the step's merge fields to its template's as they are now: what an Admin saving
-// or trying the flow takes on.
 func vouchMail(ctx context.Context, q base.Queryer, own any) error {
 	s := own.(*MailStep)
 	var subject, body string
@@ -116,7 +114,6 @@ func (e *Engine) doMail(d *base.Doing) error {
 	case d.Dry:
 		return nil
 	case d.Object().Name == "case":
-		// Mail about a case is a reply on it, to its customer, threaded and on their page.
 		k, err := e.kase(d.Ctx, d.Q, d.Record())
 		if err != nil {
 			return err
@@ -166,14 +163,12 @@ func (e *Engine) doEnrol(d *base.Doing) error {
 		s.Sequence, d.Record(), d.Row["owner_id"], box.Int64, first.Int64, e.Now().AddDate(0, 0, wait).UTC().Format(base.Stamp), d.W.Now)
 }
 
-// Template is an email template a flow's mail step may send.
 type Template struct {
 	ID     int64  `json:"id"`
 	Name   string `json:"name"`
-	Object string `json:"object,omitempty"` // whose fields it merges
+	Object string `json:"object,omitempty"`
 }
 
-// Templates are the email templates, for an Admin choosing what a flow sends.
 func (e *Engine) Templates(ctx context.Context, v *base.Viewer) ([]Template, error) {
 	if err := base.OnlyAdmin(v); err != nil {
 		return nil, err

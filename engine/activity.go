@@ -14,19 +14,14 @@ import (
 	"github.com/llocal-app/crm/base/i18n"
 )
 
-// written are the kinds people log themselves.
 var written = []string{"note", "call", "meeting"}
 
-// talks says how the CRM's people and customers speak beside notes: calls, meetings, mail, cases'
-// replies, chat and forms, each with the leads and contacts it was with.
 func (e *Engine) talks() {
 	e.Talk(base.Talk{
 		Kinds:   []string{"note", "call", "meeting", "email", "chat", "sms", "form"},
 		Written: written,
 		Starts:  []string{"email_in", "email_out", "call", "meeting", "note", "chat_in", "chat_out"},
 		Placed:  []string{"case"}, Matched: []string{"participant", "account", "opportunity"}, Moved: []string{"participant"}, Through: "account",
-		// The account of what it is on, or of whom it was with, has it too: an account's page is
-		// the timeline of its people and its deals.
 		Above: func(o *base.Object, row map[string]any) int64 {
 			if f := o.Field("account_id"); f != nil && f.Target != nil && f.Target.Name == "account" {
 				return base.Num(row["account_id"])
@@ -49,32 +44,25 @@ func (e *Engine) talks() {
 	})
 }
 
-// Activity is something said or done, written here: a note, a logged call or a meeting.
-// Mail, a case's replies and chat arrive through their channels, not this way.
 type Activity struct {
-	Kind       string  `json:"kind"`    // note, call or meeting
-	Records    []int64 `json:"records"` // the records it is put on, the one it was written on first
-	Who        []int64 `json:"who"`     // the leads and contacts it was with
-	Subject    string  `json:"subject"`
-	Body       string  `json:"body"`
-	OccurredAt string  `json:"occurred_at"` // when it happened; now unless said
-	Direction  string  `json:"direction"`   // a call: out (the default) or in
-	Duration   *int64  `json:"duration_seconds"`
-	Outcome    string  `json:"outcome"`  // a call: Reached, No answer, Left a message, or any words
-	Mentions   []int64 `json:"mentions"` // colleagues named with @, by their number
-	// Task is a follow-up task made in the same act, as create_record takes its values; it is
-	// about the first record and the first person unless it says otherwise.
-	Task map[string]any `json:"task"`
+	Kind       string         `json:"kind"`
+	Records    []int64        `json:"records"`
+	Who        []int64        `json:"who"`
+	Subject    string         `json:"subject"`
+	Body       string         `json:"body"`
+	OccurredAt string         `json:"occurred_at"`
+	Direction  string         `json:"direction"`
+	Duration   *int64         `json:"duration_seconds"`
+	Outcome    string         `json:"outcome"`
+	Mentions   []int64        `json:"mentions"`
+	Task       map[string]any `json:"task"`
 }
 
-// Logged is what LogActivity made.
 type Logged struct {
 	Item int64 `json:"id"`
 	Task int64 `json:"task_id,omitempty"`
 }
 
-// LogActivity writes a note, a logged call or a meeting on records the viewer may read, with
-// the people it was with, the colleagues it mentions and a follow-up task, in one act.
 func (e *Engine) LogActivity(ctx context.Context, v *base.Viewer, a Activity) (got Logged, err error) {
 	mentioned, err := e.Mentioned(ctx, a.Mentions)
 	if err != nil {
@@ -147,7 +135,6 @@ func (w *work) logActivity(a Activity, mentioned map[int64]*base.Viewer) (got Lo
 	return got, err
 }
 
-// present puts a person on an item in a role, at the address they are reached at if they have one.
 func (w *work) present(item, person int64, row map[string]any, role string) error {
 	endpoint, err := w.endpoint(person, row)
 	if err != nil || endpoint == 0 {
@@ -156,8 +143,6 @@ func (w *work) present(item, person int64, row map[string]any, role string) erro
 	return w.Exec(`INSERT INTO participant (item_id, endpoint_id, role) VALUES (?, ?, ?) ON CONFLICT DO NOTHING`, item, endpoint, role)
 }
 
-// endpoint is the address a person is reached at, made if it is new: their email, or their
-// phone. 0 when they have neither.
 func (w *work) endpoint(person int64, row map[string]any) (int64, error) {
 	kind, address := "email", strings.ToLower(base.Str(row["email"]))
 	if address == "" {
@@ -173,7 +158,6 @@ func (w *work) endpoint(person int64, row map[string]any) (int64, error) {
 	return id, err
 }
 
-// dialable is a number as an endpoint keeps it: its digits, after a leading +.
 func dialable(s string) string {
 	out := ""
 	for _, r := range s {
@@ -184,10 +168,6 @@ func dialable(s string) string {
 	return out
 }
 
-// awaited are the records a customer's mail waits on an answer
-// at: a mail thread linked to the record, which the reader may read, whose last message came
-// in within the last 14 days, with nothing of ours after it, not even waiting to go; since is
-// when the oldest of those came.
 func awaited(me int64, now string) string {
 	from, _ := time.Parse(time.RFC3339, now)
 	return fmt.Sprintf(`SELECT l.record_id, min(c.last_item_at) AS since FROM conversation_link l

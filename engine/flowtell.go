@@ -8,14 +8,13 @@ import (
 	"github.com/llocal-app/crm/base/i18n"
 )
 
-// TellStep is where else a tell step says its message.
 type TellStep struct {
-	Slack        string `json:"slack,omitempty"`         // a channel's id, which gets the message as a card
-	SlackName    string `json:"slack_name,omitempty"`    // the channel's name as it was picked, which the alert log says even once Slack hides the channel from the app
-	SlackPrivate bool   `json:"slack_private,omitempty"` // it was a private channel when picked: Slack not finding it means the app isn't in it
-	Teams        int64  `json:"teams,omitempty"`         // a Teams channel, by its row in Setup's Connections
-	InSlack      bool   `json:"in_slack,omitempty"`      // the people named are told in Slack too, found there by their email
-	OncePer      string `json:"once_per,omitempty"`      // Slack is told of one record at most once an hour, a day or a week
+	Slack        string `json:"slack,omitempty"`
+	SlackName    string `json:"slack_name,omitempty"`
+	SlackPrivate bool   `json:"slack_private,omitempty"`
+	Teams        int64  `json:"teams,omitempty"`
+	InSlack      bool   `json:"in_slack,omitempty"`
+	OncePer      string `json:"once_per,omitempty"`
 }
 
 func (e *Engine) tellFlows() {
@@ -74,8 +73,6 @@ func doPost(d *base.Doing) error {
 	return err
 }
 
-// post does what a flow's tell step sends outside, before the step's transaction: the
-// card to a Slack channel, to the people named in Slack, and to a Teams channel.
 func (e *Engine) postStep(d *base.Doing) (string, error) {
 	message, err := d.Message()
 	if err != nil {
@@ -143,8 +140,6 @@ func (e *Engine) postStep(d *base.Doing) (string, error) {
 	return strings.Join(did, ", "), nil
 }
 
-// where is where it posts outside, as a dry run says it: "tell in Slack and post
-// to a Slack channel".
 func (s *TellStep) where() string {
 	var parts []string
 	if s.InSlack {

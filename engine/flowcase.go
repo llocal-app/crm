@@ -12,14 +12,13 @@ import (
 )
 
 type AssignStep struct {
-	How string `json:"how,omitempty"` // in a team, a case: in turn ("" or turn) or to whoever has fewest open
+	How string `json:"how,omitempty"`
 }
 
 type SkillsStep struct {
-	Skills []int64 `json:"skills,omitempty"` // what the case needs of whoever takes it
+	Skills []int64 `json:"skills,omitempty"`
 }
 
-// ResponseTime starts a flow on a case's promise (none: any), and on its warning, not its breach.
 type FormStart struct {
 	Form int64 `json:"form,omitempty"`
 }
@@ -95,8 +94,6 @@ func (e *Engine) doSkills(d *base.Doing) error {
 	return e.with(d.W).setSkills(d.Record(), skills, false)
 }
 
-// route gives a case out among a team's members as routing does, in turn or to whoever has
-// fewest open, of those who can take it now; or leaves it waiting with the team, saying for what.
 func (e *Engine) route(d *base.Doing, how string) error {
 	t := turn{flow: d.Flow()}
 	var who int64
@@ -131,7 +128,6 @@ func (e *Engine) route(d *base.Doing, how string) error {
 	return nil
 }
 
-// skillNames are skills by name, as a sentence lists them.
 func skillNames(d *base.Doing, skills []int64) (string, error) {
 	var names []string
 	err := base.Each(d.Ctx, d.Q, `SELECT name FROM skill WHERE id IN (`+base.Ints(append([]int64{0}, skills...))+`) ORDER BY position, id`, nil, func(rows *sql.Rows) error {
@@ -143,8 +139,6 @@ func skillNames(d *base.Doing, skills []int64) (string, error) {
 	return base.Listed(names), err
 }
 
-// Submitted does what a form's submission calls for, in the transaction that keeps it: a case the
-// form left with its team is given out there, as a flow's Assign in turn does, then its flows start.
 func (e *Engine) Submitted(ctx context.Context, form, record int64) error {
 	if err := e.write(ctx, &base.Viewer{Admin: true, Through: "form"}, func(w *work) error {
 		var team int64

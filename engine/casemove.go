@@ -9,8 +9,6 @@ import (
 	"github.com/llocal-app/crm/base/bundle"
 )
 
-// landed is what a move says of a case beside its fields: when it was solved there, and the
-// customer's rating (_rating: good or bad, with their comment), as the desk keeps one.
 func (e *Engine) landed(b *base.Work, record int64, line bundle.Line, made bool) error {
 	w := e.with(b)
 	if made {
@@ -31,8 +29,6 @@ func (e *Engine) landed(b *base.Work, record int64, line bundle.Line, made bool)
 		record, at, map[string]int{"good": 5, "bad": 1}[score], base.TextOf(rating["comment"]), at, record, at)
 }
 
-// settled says a case that came across solved was solved when it last changed where it came
-// from, and works out from that how long it took.
 func (w *work) settled(id int64, changed string) error {
 	at := base.Moment(changed)
 	var solved, policy any

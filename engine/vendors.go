@@ -18,7 +18,6 @@ import (
 
 var zendeskHost = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}\.zendesk\.com$`)
 
-// exportOrg is the org Salesforce names a Data Export by: WE_00D…_1.zip.
 var exportOrg = regexp.MustCompile(`^WE_(00D[A-Za-z0-9]+)_\d+`)
 
 func under(host string, of ...string) bool {

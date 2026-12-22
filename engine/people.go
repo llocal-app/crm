@@ -8,8 +8,6 @@ import (
 	base "github.com/llocal-app/crm/base/engine"
 )
 
-// people are the CRM's leads and contacts, one table of persons: a lead becomes a contact, the
-// same human may be one of each, and one address is one person.
 func (e *Engine) people() {
 	alike := base.Alike{Kin: "contact", In: "contact_id", Home: atWork, Unmerged: rejoined,
 		Merging: func(w *base.Work, id int64, row map[string]any) error { return e.with(w).addresses(id, row) }}
@@ -33,14 +31,12 @@ func (e *Engine) people() {
 	}
 	e.Landing("lead", landing)
 	e.Beginning(e.takeMatches)
-	// Someone who has written back by mail, and someone with a meeting held: ended, and not in the bin.
 	e.Earning("replied", `EXISTS (SELECT 1 FROM endpoint ep JOIN participant p ON p.endpoint_id = ep.id AND p.role = 'from' JOIN item i ON i.id = p.item_id
 		WHERE ep.person_id = r.id AND i.kind = 'email' AND i.direction = 'in')`)
 	e.Earning("met", `EXISTS (SELECT 1 FROM event x JOIN record xr ON xr.id = x.id WHERE x.who_id = r.id AND xr.deleted_at IS NULL
 		AND x.end_at <= :now AND (x.type = 'Meeting' OR x.booking_page_id IS NOT NULL))`)
 }
 
-// personHere is the person a row is: by email, or a sheet's row without one by name and company.
 func personHere(w *base.Work, o *base.Object, values map[string]any, sheet bool) (id, kind int64, name string, err error) {
 	email, _ := values["email"].(string)
 	if email = strings.ToLower(strings.TrimSpace(email)); email == "" && !sheet {
@@ -52,7 +48,6 @@ func personHere(w *base.Work, o *base.Object, values map[string]any, sheet bool)
 		WHERE p.email = ? AND (SELECT deleted_at FROM record WHERE id = p.id) IS NULL ORDER BY k = ? DESC, k = ? DESC, p.id LIMIT 1`, email, o.ID, w.C.ByName["contact"].ID).Scan(&id, &kind, &name)
 	}
 	if err == sql.ErrNoRows && sheet {
-		// A sheet's row with no email, or one the person here lacks, is them by their name and company.
 		first, _ := values["first_name"].(string)
 		last, _ := values["last_name"].(string)
 		company, _ := values["company"].(string)
@@ -67,7 +62,6 @@ func personHere(w *base.Work, o *base.Object, values map[string]any, sheet bool)
 			account, strings.TrimSpace(company), strings.TrimSpace(company), email, o.ID).Scan(&id, &kind, &name)
 	}
 	if err == nil && w.C.ByID[kind].Name == "lead" && o.Name == "lead" {
-		// An open lead only: one converted already is history.
 		var converted sql.NullString
 		w.Tx.QueryRowContext(w.Ctx, `SELECT converted_at FROM person WHERE id = ?`, id).Scan(&converted)
 		if converted.Valid {
@@ -77,7 +71,6 @@ func personHere(w *base.Work, o *base.Object, values map[string]any, sheet bool)
 	return id, kind, name, err
 }
 
-// atWork says a domain is an account's of either person's, or one its people write from.
 func atWork(ctx context.Context, q base.Queryer, domain string, keep, lose map[string]any) (bool, error) {
 	var one int
 	err := q.QueryRowContext(ctx, `SELECT 1 FROM account_domain WHERE domain = ?1 AND account_id IN (?2, ?3)
@@ -86,8 +79,6 @@ func atWork(ctx context.Context, q base.Queryer, domain string, keep, lose map[s
 	return err == nil, base.Ignore(err, sql.ErrNoRows)
 }
 
-// addresses makes each address and number a person holds an endpoint of theirs, so the
-// person a merge leaves keeps both where the two held different ones.
 func (w *work) addresses(id int64, row map[string]any) error {
 	for _, col := range []string{"email", "phone", "mobile"} {
 		kind, address := "phone", dialable(base.Str(row[col]))
@@ -106,10 +97,7 @@ func (w *work) addresses(id int64, row map[string]any) error {
 	return nil
 }
 
-// rejoined puts back with a person the threads matched since to the one they were merged into, by
-// an address that is theirs again.
 func rejoined(w *base.Work, keep, lose int64, at string) (int64, error) {
-	// A thread matched to the survivor since by an address that is the other's again goes with it.
 	res, err := w.Tx.ExecContext(w.Ctx, `UPDATE OR IGNORE conversation_link SET record_id = :lose WHERE record_id = :keep AND reason = 'participant' AND created_at >= :at
 		AND conversation_id IN (SELECT i.conversation_id FROM endpoint x JOIN participant p ON p.endpoint_id = x.id JOIN item i ON i.id = p.item_id WHERE x.person_id = :lose)
 		AND conversation_id NOT IN (SELECT i.conversation_id FROM endpoint x JOIN participant p ON p.endpoint_id = x.id JOIN item i ON i.id = p.item_id WHERE x.person_id = :keep)`,
@@ -121,20 +109,17 @@ func rejoined(w *base.Work, keep, lose int64, at string) (int64, error) {
 	return n, nil
 }
 
-// PersonMatch is a match as the form shows it, with the account of the record it found.
 type PersonMatch struct {
 	base.SameMatch
 	Account string `json:"account,omitempty"`
 }
 
-// PeopleFound is what a check finds, and for a contact the account its address's domain is.
 type PeopleFound struct {
 	Matches []PersonMatch  `json:"matches"`
 	Blocked bool           `json:"blocked"`
 	Account map[string]any `json:"account,omitempty"`
 }
 
-// SameCheck is the check made as a person types: what SameAs finds, with accounts.
 func (e *Engine) SameCheck(ctx context.Context, v *base.Viewer, object string, input map[string]any, except int64) (*PeopleFound, error) {
 	same, err := e.SameAs(ctx, v, object, input, except)
 	if err != nil {
@@ -154,9 +139,7 @@ func (e *Engine) SameCheck(ctx context.Context, v *base.Viewer, object string, i
 		found.Matches = append(found.Matches, match)
 	}
 	if domain := base.NormalDomain(base.Str(values["email"])); object == "contact" && values["account_id"] == nil && domain != "" {
-		// The account whose domain the address is at: as mail matches it (an account's domains
-		// are its website's, so only for a viewer who may see that), or by the account rules
-		// that compare a domain.
+		// An account's domains are its website's, so they answer only a viewer who may see that.
 		var account int64
 		if e.Access.Field(v, c.ByName["account"].Field("website")) != "hidden" {
 			err := e.DB().QueryRowContext(ctx, `SELECT account_id FROM account_domain WHERE domain = ?`, domain).Scan(&account)
