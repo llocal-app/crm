@@ -198,7 +198,7 @@ export class Pop {
   }
 
   private items() {
-    return [...this.el().nativeElement.querySelectorAll<HTMLElement>('[role=menuitem],[role=option],[role=menuitemradio],[role=menuitemcheckbox]')].filter(i => !i.closest('[hidden]'));
+    return [...this.el().nativeElement.querySelectorAll<HTMLElement>('[role=menuitem],[role=option],[role=menuitemradio],[role=menuitemcheckbox]')].filter(i => i.checkVisibility());
   }
 
   protected key(e: KeyboardEvent) {

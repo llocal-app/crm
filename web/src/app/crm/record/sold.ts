@@ -44,6 +44,7 @@ export class Sold extends RecordKind {
     const r = this.page.rec()!, one = r['contact_id'] != null ? [{ id: r['contact_id'], name: r['contact_id.name'] }] : [];
     return [...one, ...(this.page.related()?.find(l => l.object === 'opportunity_contact_role')?.records ?? []).map(x => ({ id: x['contact_id'], name: x['contact_id.name'] }))];
   }
+  reached(): (Rec | undefined)[] { return [this.page.rec(), this.person()]; }
   subject(): Rec { return { what_id: this.page.rec()!['id'] }; }
 
   override word(value: unknown) { return does(value); }

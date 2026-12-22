@@ -320,6 +320,7 @@ type Turn struct {
 }
 
 func (e *Engine) heldSQL(c *Catalog, v *Viewer, q Query, fields []string, columns string) (string, []any, error) {
+	q.total = true
 	s, err := e.Prepare(c, v, &q)
 	if err != nil {
 		return "", nil, err

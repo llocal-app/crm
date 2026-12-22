@@ -305,7 +305,7 @@ export class Table {
   protected readonly sum = computed(() => summary(this.api, this.object()));
   protected readonly nameOf = computed(() => this.sum().name?.name ?? 'id');
   protected readonly path = computed(() => app.objects[this.object().name]?.path?.field);
-  protected readonly ticks = computed(() => !!this.api.field(this.object().name, 'status')?.values?.some(v => v.meaning === 'closed'));
+  protected readonly ticks = computed(() => !!app.objects[this.object().name]?.bare);
   protected readonly numbered = computed(() => this.nameOf() === 'number' && !!this.api.field(this.object().name, 'subject'));
   protected lineOf(r: Rec) {
     const s = this.sum(), has = (f?: Field) => !!f && r[f.name] != null && r[f.name] !== '';

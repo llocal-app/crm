@@ -239,8 +239,8 @@ func (a *hsAccount) serve(f *fake, w http.ResponseWriter, r *http.Request) {
 			}
 			json.NewDecoder(r.Body).Decode(&q)
 			after, limit, asked = q.After, min(q.Limit, max(limit, 2)), q.Properties
-			// Search reaches 10,000 results at most, as HubSpot's documents say.
-			if from, _ := strconv.Atoi(q.After); from+limit > 10000 {
+			// Search reaches so many results at most, as HubSpot's documents say.
+			if from, _ := strconv.Atoi(q.After); from+limit > hsSearchMost {
 				w.WriteHeader(400)
 				writeJSON(w, map[string]string{"status": "error", "message": "Paging beyond 10,000 results is not supported."})
 				return
@@ -811,13 +811,16 @@ func TestAPullIsNeverLedAstray(t *testing.T) {
 	}
 }
 
-// A change of more than search's 10,000 results is split by date: every record that changed
-// comes, and no search asks past 10,000.
+// A change of more results than a search reaches is split by date: every record that changed
+// comes, and no search asks past it.
 func TestALargeHubSpotChangeIsSplitByDate(t *testing.T) {
+	most, changed := hsSearchMost, 350
+	hsSearchMost = 300
+	t.Cleanup(func() { hsSearchMost = most })
 	e, now := pulling(t)
 	acct := &hsAccount{wide: true, records: map[string][]map[string]any{}}
 	began := now.Add(-48 * time.Hour)
-	for i := range 10050 {
+	for i := range changed {
 		at := began.Add(time.Duration(i) * time.Second).Format(time.RFC3339)
 		acct.records["companies"] = append(acct.records["companies"], map[string]any{"id": strconv.Itoa(100000 + i), "createdAt": at, "updatedAt": at, "links": map[string][]string{},
 			"properties": map[string]any{"name": fmt.Sprint("Company ", i), "hs_lastmodifieddate": at, "lastmodifieddate": at}})
@@ -839,8 +842,8 @@ func TestALargeHubSpotChangeIsSplitByDate(t *testing.T) {
 	defer db.Close()
 	var n int
 	db.QueryRow(`SELECT count(*) FROM import_row WHERE source_object = 'companies'`).Scan(&n)
-	if n != 10050 {
-		t.Errorf("%d of 10,050 changed companies came", n)
+	if n != changed {
+		t.Errorf("%d of %d changed companies came", n, changed)
 	}
 }
 

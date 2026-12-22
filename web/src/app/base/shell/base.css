@@ -38,7 +38,7 @@ input[type="checkbox"]:checked{background-size:16px}
 @media (max-width:639.98px){.tool.bell .count{top:4px;right:3px}}
 .top{position:sticky;top:0;z-index:30;background:var(--ground);border-bottom:1px solid var(--rule)}
 .top-a{display:flex;align-items:center;gap:var(--space-4);height:56px;max-width:var(--page-width);margin:0 auto;padding:0 var(--gutter)}
-.top-l{display:flex;flex:1 1 0;min-width:0}
+.top-l{display:flex;flex:1 1 0;min-width:max-content}
 .appsw{display:inline-flex;align-items:center;gap:10px;height:40px;padding:0 8px 0 0;border-radius:12px;font-weight:var(--weight-heavy);font-size:var(--b)}
 .appsw>.i{color:var(--ink-mute)}
 .mark{display:grid;place-items:center;flex:none;width:28px;height:28px;border-radius:9px;background:var(--accent-fill);color:#fff;box-shadow:inset 0 1px 0 rgb(255 255 255 / .18),0 1px 2px rgb(21 23 28 / .12)}
@@ -80,8 +80,9 @@ input[type="checkbox"]:checked{background-size:16px}
   .shell.searching .top-l{flex:none}
   .tool{width:44px;height:44px;margin:0 -2px}
   .tool.you{margin-left:0;margin-right:-8px}
+  @media (max-width:339.98px){.appsw-n{display:none}}
   .page{padding:var(--space-4) var(--gutter) calc(var(--dock) + 88px)}
-  .dock{position:fixed;inset:auto 0 0;z-index:30;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;height:var(--dock);padding:0 var(--space-1) env(safe-area-inset-bottom);background:var(--surface);border-top:1px solid var(--rule)}
+  .dock{position:fixed;inset:auto 0 0;z-index:30;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(min-content,1fr);height:var(--dock);padding:0 var(--space-1) env(safe-area-inset-bottom);background:var(--surface);border-top:1px solid var(--rule)}
   .dock>a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-width:0;color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium)}
   .dock-i{display:grid;place-items:center;width:52px;height:28px;border-radius:14px}
   .dock>.on{color:var(--accent-ink);font-weight:var(--weight-strong)}

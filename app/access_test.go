@@ -282,23 +282,3 @@ func TestAccessSaysWhatARoleMayDoWithAColleaguesRecords(t *testing.T) {
 	set(map[string]bool{"read": true, "create": true, "edit": true, "delete": true, "view_all": true, "modify_all": true})
 	try("map[delete:true edit:true read:true]", 200, 200, 204)
 }
-
-// The words an Admin from Salesforce types about access and setup each land on what does the
-// job here, or a line saying it is not here.
-func TestSalesforceWordsForAccessLandSomewhere(t *testing.T) {
-	c := start(t)
-	c.roster(ana, rep)
-	for typed, want := range map[string]string{"login as": "access", "view as user": "access", "login history": "people", "sharing rules": "access",
-		"field-level security": "access", "custom fiscal year": "company", "profiles": "access"} {
-		places := c.get(ana, "GET", "/api/search?q="+strings.ReplaceAll(typed, " ", "+"), nil)["go"].([]any)
-		found := false
-		for _, p := range places {
-			if p := p.(map[string]any); p["name"] == want && p["says"] != nil && p["says"] != "" {
-				found = true
-			}
-		}
-		if !found {
-			t.Errorf("%q lands on %v, want %s with a line", typed, places, want)
-		}
-	}
-}

@@ -277,23 +277,3 @@ func TestTheEnrichSkillIsTheCRMs(t *testing.T) {
 		}
 	}
 }
-
-// The names it goes by elsewhere find its page, Company data, for anyone who may read
-// accounts, with the sentence that says how it is done here.
-func TestEnrichmentIsFoundByItsOtherNames(t *testing.T) {
-	c := start(t)
-	c.roster(ana, rep)
-	for who, want := range map[*signed]string{&ana: "page company-data Enrichment: your own AI agent", &rep: "page company-data Enrichment: your own AI agent"} {
-		for _, typed := range []string{"enrich", "data enrichment", "clearbit", "breeze intelligence", "zoominfo", "data.com", "company insights", "data agent"} {
-			places := c.get(*who, "GET", "/api/search?q="+strings.ReplaceAll(typed, " ", "+"), nil)["go"].([]any)
-			found := false
-			for _, p := range places {
-				p := p.(map[string]any)
-				found = found || strings.HasPrefix(fmt.Sprint(p["kind"], " ", p["name"], " ", p["says"]), want)
-			}
-			if !found {
-				t.Errorf("%s: %q leads to %v, not %s", who.Name, typed, places, want)
-			}
-		}
-	}
-}

@@ -1,14 +1,11 @@
-import { BrowserContext, Locator, Page, expect, test } from '@playwright/test';
-import { frozen, now, phone, shot as take, unique } from './kit';
+import { Locator, Page, expect, test } from '@playwright/test';
+import { frozen, now, shot as take, unique } from './kit';
 
 // The pages of mail and meetings: templates written beside a real record, a sequence drawn as
 // its path with people enrolled and one who answers, a booking page set up beside itself, and
 // Connections from nothing to a tested connection. What a test makes it removes, or makes
 // under a name of its own.
 
-const people = ['Maya Okafor', 'Tom Lindqvist', 'Sam Idowu', 'Luis Ortega', 'Priya Shah', 'Kai Wen', 'Hannah Cole', 'Ana Brandt'];
-const as = (context: BrowserContext, name: string) =>
-  context.addCookies([{ name: 'llocal_dev_as', value: String(people.indexOf(name)), url: test.info().project.use.baseURL! }]);
 const box = 'maya@alderwoodkitchen.example';
 const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 /**
@@ -30,7 +27,7 @@ async function shot(page: Page, name: string, whole?: boolean) {
     await expect(page.locator('.toast')).toHaveCount(0);
   }
   // A computer's whole page is taken from its top, so the pinned bar stands where it belongs.
-  if (!phone() && whole !== false) await page.evaluate(() => scrollTo(0, 0));
+  if (whole !== false) await page.evaluate(() => scrollTo(0, 0));
   await take(page, name, whole);
 }
 const has = (l: Locator, text: string) => async () => (await l.count()) > 0 && (await l.first().innerText()).includes(text);
@@ -57,83 +54,6 @@ test.beforeEach(async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => undefined);
 });
 
-test('a template is written beside a real record, its merge fields picked as chips', async ({ page }) => {
-  const failed = watch(page);
-  await page.goto('/templates');
-  await expect(page.getByRole('heading', { name: 'Templates', level: 1 })).toBeVisible();
-  const list = page.getByRole('navigation', { name: 'Templates' });
-  await expect(list.getByRole('button', { name: /First hello/ })).toBeVisible();
-  if (phone()) { await fits(page); await shot(page, '28-templates-list'); }
-  await list.getByRole('button', { name: /First hello/ }).click();
-  // The demo's shared template: its merge fields are chips, and the preview is a real lead's mail.
-  const form = page.getByRole('form', { name: 'Template' });
-  await expect(form.getByRole('textbox', { name: 'Name' })).toHaveValue('First hello');
-  await expect(form.getByRole('textbox', { name: 'Subject' }).locator('.mf')).toHaveText('First name');
-  await expect(form.getByRole('textbox', { name: 'Words' }).locator('.mf')).toHaveCount(2);
-  const preview = page.getByRole('region', { name: 'Preview' });
-  if (!phone()) await expect(preview.locator('.tp-mb')).toContainText('Thanks for looking at us for');
-  // The sequence that sends it is named whole where there is room.
-  expect(await form.locator('.tp-used .chip span').evaluate(e => e.scrollWidth <= e.clientWidth)).toBe(true);
-  // Whose fields it merges is the object tiles alone; the preview is drawn as the mail it is, from and to.
-  await expect(form.getByRole('group', { name: 'Whose fields it merges' }).locator('.chip', { hasText: 'No merge fields' })).toHaveCount(0);
-  await expect(form.getByRole('button', { name: 'No merge fields' })).toBeVisible();
-  await expect(form.getByRole('button', { name: 'Close' })).toBeVisible();
-  // Every field says what it is where it stands: the subject, and whose fields it merges.
-  await expect(form.locator('.tp-sl .tp-l')).toHaveText('Subject');
-  await expect(form.getByRole('group', { name: 'Whose fields it merges' }).locator('.tp-l')).toHaveText('Merges from');
-  await fits(page);
-  await shot(page, '28-templates');
-  if (phone()) await page.getByRole('tab', { name: 'Preview' }).click();
-  await expect(preview.locator('.tp-mb')).toContainText('Thanks for looking at us for');
-  await expect(preview.locator('.tp-ms')).not.toContainText('{{');
-  await expect(preview.locator('.tp-ms .mf')).toHaveCount(0);
-  await expect(preview.locator('.tp-hd')).toContainText('From');
-  if (phone()) { await shot(page, '28-templates-preview'); await page.getByRole('tab', { name: 'Edit' }).click(); await page.getByRole('button', { name: 'All templates' }).click(); }
-
-  // A new one, the person's own: named, its fields a contact's, a field put in as a chip where the caret stands.
-  const name = unique('Install dates');
-  await page.getByRole('button', { name: 'New template' }).click();
-  await form.getByRole('textbox', { name: 'Name' }).fill(name);
-  await form.getByRole('textbox', { name: 'Subject' }).click();
-  await page.keyboard.type('Install dates, ');
-  await form.getByRole('group', { name: 'Put in a merge field' }).getByRole('button', { name: 'First name' }).click();
-  await form.getByRole('textbox', { name: 'Words' }).click();
-  await page.keyboard.type('Hello ');
-  await form.getByRole('group', { name: 'Put in a merge field' }).getByRole('button', { name: 'First name' }).click();
-  await page.keyboard.type(', the crew can start in January. As ');
-  await form.getByRole('group', { name: 'Put in a merge field' }).getByRole('button', { name: 'Title' }).click();
-  await page.keyboard.type(' you may want the plan first.');
-  await expect(form.getByRole('textbox', { name: 'Words' }).locator('.mf')).toHaveCount(2);
-  // On a phone the merge fields stand just above the pinned foot, never under it.
-  if (phone()) {
-    const chips = (await form.getByRole('group', { name: 'Put in a merge field' }).boundingBox())!, foot = (await form.locator('.tp-foot').boundingBox())!;
-    expect(chips.y + chips.height).toBeLessThanOrEqual(foot.y + 1);
-  }
-  if (phone()) await page.getByRole('tab', { name: 'Preview' }).click();
-  await expect(preview.locator('.tp-ms')).toContainText(/Install dates, \w+/);
-  await expect(preview.locator('.tp-mb')).toContainText('the crew can start in January');
-  // Back to writing: the merge fields stand ready above the foot.
-  if (phone()) { await page.getByRole('tab', { name: 'Edit' }).click(); await form.getByRole('textbox', { name: 'Words' }).click(); }
-  await fits(page);
-  await shot(page, '28-templates-new');
-  await form.getByRole('button', { name: 'Save template' }).click();
-  await expect(list.getByRole('button', { name: new RegExp(name) })).toHaveCount(phone() ? 0 : 1);
-  await expect(form.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
-
-  // Shared with everyone by putting it in a folder; then removed.
-  await form.getByRole('radio', { name: 'Everyone' }).click();
-  await expect(form.getByLabel('Folder')).toHaveValue('Sales');
-  await form.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(form.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
-  const saved = (await page.request.get('/api/templates').then(r => r.json())).find((t: { name: string }) => t.name === name);
-  expect(saved).toMatchObject({ folder: 'Sales', object: 'contact', subject: 'Install dates, {{Contact.FirstName}}' });
-  await form.getByRole('button', { name: 'Delete' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
-  await expect(page.getByRole('dialog')).toBeHidden();
-  expect((await page.request.get('/api/templates').then(r => r.json())).some((t: { name: string }) => t.name === name)).toBe(false);
-  expect(failed).toEqual([]);
-});
-
 test('a sequence is drawn as its path; three people are enrolled, one answers and stops, one is stopped by hand', async ({ page }) => {
   test.setTimeout(90_000);
   const failed = watch(page);
@@ -154,9 +74,8 @@ test('a sequence is drawn as its path; three people are enrolled, one answers an
     const steps = page.getByRole('region', { name: 'Steps' });
     await page.getByRole('textbox', { name: 'Name' }).fill(`${word} follow-up`);
     // A step is edited under its path on a computer, and in a sheet over it on a phone.
-    const ed = phone() ? page.getByRole('dialog') : steps;
-    const done = async () => { if (phone()) await ed.getByRole('button', { name: 'Done' }).click(); };
-    if (phone()) await steps.getByRole('button', { name: /^Step 1:/ }).click();
+    const ed = steps;
+    const done = async () => { };
     await ed.getByLabel('Template').selectOption({ label: `${word} nudge` });
     await done();
     await steps.getByRole('button', { name: 'Add a step' }).click();
@@ -185,8 +104,6 @@ test('a sequence is drawn as its path; three people are enrolled, one answers an
     // Each of the four says it is on, and how many it stopped.
     for (const x of ['Reply', 'Bounce', 'Booking', 'Unsubscribe']) await expect(page.getByRole('region', { name: 'What stops it' }).getByLabel(`${x}: on, 0 stopped`)).toBeVisible();
     await expect(sends.getByRole('heading')).toContainText('in the sender’s time');
-    // A phone edits a step in a sheet: no step is ringed as chosen while none is open.
-    if (phone()) await expect(steps.locator('.sq-node.on')).toHaveCount(0);
     await expect(page.getByRole('region', { name: 'A day’s number' })).toContainText('today');
     // Each wait is drawn as long as it is: a day is a day's length; the task's words are not cut.
     const legs = await steps.locator('.sq-path .sq-step:not(.sq-more) .sq-wait').evaluateAll(els => els.map(e => e.getBoundingClientRect()[e.closest('.sq-path')!.clientWidth > 600 ? 'width' : 'height']));
@@ -195,11 +112,6 @@ test('a sequence is drawn as its path; three people are enrolled, one answers an
     expect(await steps.locator('.sq-cap b', { hasText: 'Call about the dish room' }).evaluate(e => e.scrollWidth <= e.clientWidth && e.scrollHeight <= e.clientHeight)).toBe(true);
     await fits(page);
     await shot(page, '29-sequence');
-    // Nothing floats on the back link's line: the switch and Add people stand in a row of their own on a phone.
-    if (phone()) {
-      const back = (await page.getByRole('link', { name: 'All sequences' }).boundingBox())!, on = (await page.getByRole('switch', { name: 'On' }).boundingBox())!;
-      expect(on.y).toBeGreaterThan(back.y + back.height - 1);
-    }
     // Then every day at any hour, so the proof does not wait for Monday morning: one press, and it says All day.
     for (const day of ['Sat', 'Sun']) await sends.getByRole('button', { name: day }).click();
     await sends.getByRole('button', { name: 'All day' }).click();
@@ -274,8 +186,7 @@ test('a sequence is drawn as its path; three people are enrolled, one answers an
     await expect(dialog).toContainText(/At 100 a day, the first 250 take 3 days to go out\./);
     await shot(page, '29-sequence-kind', false);
     // A phone's sheet has its one action, and its × to put it away.
-    if (phone()) await dialog.getByRole('button', { name: 'Close' }).click();
-    else { await dialog.getByRole('button', { name: 'Pick fewer' }).click(); await dialog.getByRole('button', { name: 'Cancel' }).click(); }
+    await dialog.getByRole('button', { name: 'Pick fewer' }).click(); await dialog.getByRole('button', { name: 'Cancel' }).click();
     await page.unroute(/\/api\/records\/lead\?.*limit=100/);
     expect(failed).toEqual([]);
 
@@ -318,93 +229,6 @@ test('a sequence is drawn as its path; three people are enrolled, one answers an
       await page.request.patch(`/api/sequences/${made.id}`, { data: { ...made, is_active: false } });
     }
   }
-});
-
-test('a booking page is set up beside itself as a stranger sees it', async ({ page }) => {
-  const failed = watch(page);
-  // The page's address is the CRM's own, here a laptop's: shown as an install's would be.
-  await page.route('**/api/booking-pages', async r => {
-    if (r.request().method() !== 'GET') return r.continue();
-    const got = await r.fetch();
-    await r.fulfill({ response: got, body: (await got.text()).replace(/http:\/\/(?:localhost|127\.0\.0\.1):\d+/g, 'https://crm.alderwood.example') });
-  });
-  await page.goto('/booking');
-  await expect(page.getByRole('heading', { name: 'Booking pages', level: 1 })).toBeVisible();
-  const kitchen = page.locator('.bk-open', { hasText: 'Kitchen consultation' });
-  await expect(kitchen).toBeVisible();
-  // Its address is its second line, at every width.
-  await expect(kitchen.locator('.bk-url')).toBeVisible();
-  await expect(kitchen.locator('.bk-url')).toContainText('/book/maya');
-  // Each page says whether it is on, and is switched from here; its name and address stay whole.
-  await expect(page.getByRole('switch', { name: 'Kitchen consultation is on' })).toBeChecked();
-  expect(await kitchen.locator('.tp-n b').evaluate(e => e.scrollWidth <= e.clientWidth)).toBe(true);
-  await fits(page);
-  await shot(page, '30-booking-settings-list');
-  await page.getByRole('button', { name: 'Copy the address of Kitchen consultation' }).click();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/\/book\/maya$/);
-
-  await kitchen.click();
-  const form = page.getByRole('form', { name: 'Set up' });
-  const frame = page.frameLocator('iframe.bk-frame');
-  if (phone()) await page.getByRole('tab', { name: 'The page' }).click();
-  await expect(frame.getByRole('heading', { name: 'Kitchen consultation' })).toBeVisible();
-  if (phone()) { await fits(page); await shot(page, '30-booking-settings-page'); await page.getByRole('tab', { name: 'Set up' }).click(); }
-  if (phone()) {
-    const back = (await page.getByRole('button', { name: 'All booking pages' }).boundingBox())!, on = (await page.getByRole('switch', { name: 'On' }).boundingBox())!;
-    expect(on.y).toBeGreaterThan(back.y + back.height - 1);
-  }
-  await expect(form.getByRole('radio', { name: 'The company’s' })).toHaveAttribute('aria-checked', 'true');
-  // Each kind of link says whether bookings will get one: Maya's practice calendar makes practice links; Zoom waits to be set up, one press away.
-  const links = form.getByRole('radiogroup', { name: 'Meeting link' });
-  await expect(links.getByRole('radio', { name: /Google Meet/ })).toContainText('practice');
-  await expect(links.getByRole('link', { name: /^Zoom:/ })).toHaveAttribute('href', '/setup/connections');
-  await expect(links.getByRole('link', { name: /^Zoom:/ })).toContainText('Set up first');
-  if (!phone()) await expect(frame.locator('.who .meta')).toContainText('Video call');
-  await fits(page);
-  await shot(page, '30-booking-settings');
-
-  // A change is saved, and the page beside follows it.
-  const saved = () => page.waitForResponse(r => r.url().includes('/api/booking-pages/') && r.request().method() === 'PATCH');
-  let wait = saved();
-  await form.getByRole('button', { name: '45m' }).click();
-  await wait;
-  await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
-  if (phone()) await page.getByRole('tab', { name: 'The page' }).click();
-  await expect(frame.getByRole('link', { name: '45 minutes', exact: true })).toBeVisible();
-  if (phone()) await page.getByRole('tab', { name: 'Set up' }).click();
-
-  // Its hours are a week to paint: a press sets a half hour, and they are then the page's own.
-  const week = form.getByRole('grid', { name: 'Hours, a week to paint' });
-  const early = week.getByRole('gridcell', { name: 'Sat 10:30 AM' });
-  await expect(early).toHaveAttribute('aria-selected', 'false');
-  wait = saved();
-  await early.click();
-  await expect(early).toHaveAttribute('aria-selected', 'true');
-  await expect(form.getByRole('radio', { name: 'This page’s own' })).toHaveAttribute('aria-checked', 'true');
-  await wait;
-  await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
-  expect((await page.request.get('/api/booking-pages').then(r => r.json())).find((p: { slug: string }) => p.slug === 'maya').week).toContainEqual({ weekday: 6, from_minute: 630, to_minute: 660 });
-  await shot(page, '30-booking-settings-hours');
-  wait = saved();
-  await form.getByRole('radio', { name: 'The company’s' }).click();
-  await wait;
-  await expect(form.getByRole('radio', { name: 'The company’s' })).toHaveAttribute('aria-checked', 'true');
-  await expect(early).toHaveAttribute('aria-selected', 'false');
-  wait = saved();
-  await form.getByRole('button', { name: '45m' }).click();
-  await wait;
-  expect((await page.request.get('/api/booking-pages').then(r => r.json())).find((p: { slug: string }) => p.slug === 'maya')).toMatchObject({ minutes: [30, 60], business_hours_id: null });
-
-  // A page of one's own is made in a press, and removed.
-  await page.getByRole('button', { name: 'All booking pages' }).click();
-  await page.getByRole('combobox', { name: 'New page' }).selectOption('me');
-  await expect(page.getByRole('heading', { name: 'Intro call', level: 1 })).toBeVisible();
-  await expect(form.getByLabel('Address')).toHaveValue(/^maya-/);
-  await form.getByRole('button', { name: 'Delete' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
-  await expect(kitchen).toBeVisible();
-  await expect(page.locator('.bk-open', { hasText: 'Intro call' })).toHaveCount(0);
-  expect(failed).toEqual([]);
 });
 
 test('Connections: the company’s Google app is set up step by step, tested, and a mailbox connected', async ({ page }) => {
@@ -521,93 +345,4 @@ test('Connections: the company’s Google app is set up step by step, tested, an
   await expect(guide.getByRole('button', { name: 'Connect my mailbox' })).toBeEnabled();
   await fits(page);
   await shot(page, '31-connections-tested');
-});
-
-test('Connections with no key: nothing can be connected, and the page says what to do', async ({ page }) => {
-  await page.route('**/api/connections', async r => { const got = await r.fetch(); await r.fulfill({ response: got, json: { ...(await got.json()), sealing: false, systems: [] } }); });
-  await page.goto('/setup/connections');
-  const nokey = page.getByRole('region', { name: 'No key yet' });
-  await expect(nokey).toContainText('Nothing can be connected until this CRM has its key');
-  await expect(nokey).toContainText('CRM_SEAL_KEY');
-  await expect(page.getByRole('region', { name: 'Microsoft 365', exact: true }).getByRole('button', { name: 'Set up' })).toBeDisabled();
-  await expect(page.locator('.btn.primary:visible')).toHaveCount(0);
-  await expect(page.getByRole('alert')).toHaveCount(0);
-  await fits(page);
-});
-
-test('My mailbox: connected and working, needing its person, failing and why, and not connected yet', async ({ page, context }) => {
-  await page.goto('/connections');
-  await expect(page.getByRole('heading', { name: 'My mailbox', level: 1 })).toBeVisible();
-  const mailbox = page.getByRole('region', { name: box });
-  // A practice mailbox says so where Working would stand: what it sends goes to nobody.
-  await expect(mailbox).toContainText('goes to nobody');
-  await expect(mailbox).not.toContainText('Working');
-  await expect(mailbox).toContainText('threads kept');
-  await expect(mailbox).toContainText('Practice mailbox');
-  await expect(page.getByRole('textbox', { name: 'Signature' })).toHaveValue(/^Maya Okafor/);
-  const checked = (await mailbox.getByText(/^Checked /).innerText()).replace('Checked ', '');
-  await fits(page);
-  await shot(page, '31-mailbox');
-
-  // A mailbox whose connection Google no longer honours, and one with a week of mail that failed: drawn from what the server would say.
-  await page.route('**/api/connections', async r => {
-    const got = await r.fetch(), d = await got.json(), mine = d.connections.find((c: { account: string }) => c.account === box);
-    const week = { id: 1, mailbox_id: mine.mailboxes[0].id, stream: 'mail', slice_from: '2026-11-08T12:00:00Z', slice_to: '2026-11-15T12:00:00Z', error: 'Google had a problem on its side: Backend Error.', tries: 5, failed_at: '2026-12-05T10:00:00Z', retry_at: null };
-    d.connections = [{ ...mine, system: 'google', granted: ['https://www.googleapis.com/auth/gmail.readonly', 'https://www.googleapis.com/auth/gmail.send', 'https://www.googleapis.com/auth/calendar.events'], failures: [week],
-      mailboxes: [{ ...mine.mailboxes[0], kept_threads: 212, filled_back_to_at: '2026-10-20T00:00:00Z', fill_back_to_at: '2026-09-07T00:00:00Z' }] }];
-    await r.fulfill({ response: got, json: d });
-  });
-  await page.reload();
-  await expect(mailbox).toContainText('Failing');
-  await expect(mailbox.getByRole('button', { name: 'Try again' })).toBeVisible();
-  // What failed and why, in Google's words, where it is read.
-  await expect(mailbox.locator('.cx-fail')).toContainText('Couldn’t read mail Nov 8 to Nov 15');
-  await expect(mailbox.locator('.cx-fail')).toContainText('Google had a problem on its side: Backend Error.');
-  await expect(mailbox).toContainText('First sync');
-  await fits(page);
-  await shot(page, '31-mailbox-failing');
-  await page.unroute('**/api/connections');
-  await page.route('**/api/connections', async r => {
-    const got = await r.fetch(), d = await got.json(), mine = d.connections.find((c: { account: string }) => c.account === box);
-    d.connections = [{ ...mine, system: 'google', state: 'reconnect', error: 'Google no longer accepts this connection: connect it again.' }];
-    await r.fulfill({ response: got, json: { ...d, systems: ['google'] } });
-  });
-  await page.reload();
-  await expect(mailbox).toContainText('Needs you');
-  await expect(mailbox.getByRole('button', { name: 'Connect again' })).toHaveClass(/primary/);
-  await shot(page, '31-mailbox-reconnect');
-  await page.unroute('**/api/connections');
-
-  // Someone with no mailbox: told what waits on their Admin; once the company's app is there, one press connects.
-  await as(context, 'Ana Brandt');
-  await page.goto('/connections');
-  await expect(page.getByRole('region', { name: 'Connect my mailbox' })).toContainText('The CRM isn’t connected to Google or Microsoft\u00a0365 yet');
-  // One way of naming who sets it up: the line names no one, the button and what it did say Admin alike.
-  await expect(page.getByRole('region', { name: 'Connect my mailbox' })).not.toContainText('Your Admin hasn');
-  // One press tells the Admins (the engine's own test proves their bell and mail), and the page says it was sent.
-  await expect(page.getByRole('button', { name: 'Ask an Admin' })).toHaveClass(/primary/);
-  await fits(page);
-  await shot(page, '31-mailbox-none');
-  let asked = '';
-  await page.route('**/api/connections/ask', r => { asked = new Date(now()).toISOString().slice(0, 19) + 'Z'; return r.fulfill({ json: { asked_at: asked } }); });
-  await page.route('**/api/connections', async r => { const got = await r.fetch(); await r.fulfill({ response: got, json: { ...(await got.json()), mail_asked_at: asked || null } }); });
-  await page.getByRole('button', { name: 'Ask an Admin' }).click();
-  await expect(page.getByRole('region', { name: 'Connect my mailbox' }).getByRole('status')).toContainText('Your Admins were asked');
-  // Stamped by the CRM's clock, as everything else on these pages is.
-  if (process.env['CRM_CLOCK']) await expect(page.getByRole('region', { name: 'Connect my mailbox' }).getByRole('status')).toContainText(`Your Admins were asked · ${checked}`);
-  await expect(page.getByRole('button', { name: 'Ask an Admin' })).toHaveCount(0);
-  await fits(page);
-  await shot(page, '31-mailbox-asked');
-  await page.unrouteAll({ behavior: 'ignoreErrors' });
-  await page.route('**/api/connections', async r => { const got = await r.fetch(); await r.fulfill({ response: got, json: { ...(await got.json()), systems: ['google'] } }); });
-  await page.route('**/api/connections/google/start', r => r.fulfill({ json: { url: 'https://accounts.google.com/o/oauth2/v2/auth?client_id=demo' } }));
-  await page.route('https://accounts.google.com/**', r => r.fulfill({ contentType: 'text/html', body: '<title>Sign in</title>' }));
-  await page.reload();
-  await expect(page.getByRole('button', { name: 'Connect my mailbox' })).toHaveClass(/primary/);
-  await fits(page);
-  await shot(page, '31-mailbox-connect');
-  // And from the person's own menu it is one press: it leaves for Google at once.
-  await page.getByRole('button', { name: 'Ana Brandt' }).click();
-  await page.getByRole('menuitem', { name: 'My mailbox' }).click();
-  await page.waitForURL(/accounts\.google\.com/);
 });

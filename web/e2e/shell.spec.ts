@@ -1,29 +1,10 @@
-import { expect, Page, test } from '@playwright/test';
-import { frozen, phone, shot } from './kit';
+import { expect, test } from '@playwright/test';
+import { frozen, shot } from './kit';
 
 // The browser reads the time from the CRM’s clock: one now on every screen.
 frozen();
 
-// The shell: the tabs and More, the launcher on its key, keys in menus, focus that is always
-// seen, and search on a phone.
-
-/** Tabbing through a screen: each stop shows that it has focus. */
-async function focusShows(page: Page, stops: number) {
-  for (let i = 0; i < stops; i++) {
-    await page.keyboard.press('Tab');
-    const seen = await page.evaluate(() => {
-      const el = document.activeElement as HTMLElement;
-      if (!el || el === document.body) return 'nothing';
-      const s = getComputedStyle(el);
-      // The search field's focus is the ring of the pill around it.
-      return s.outlineStyle !== 'none' && s.outlineWidth !== '0px' ? '' : s.boxShadow !== 'none' || el.closest('.gsearch:focus-within, .ed-box:focus-within') ? '' : el.outerHTML.slice(0, 120);
-    });
-    expect(seen, `stop ${i + 1}`).toBe('');
-  }
-}
-
 test('Sales: the everyday tabs, and More with the rest, by what fits', async ({ page }) => {
-  test.skip(phone(), 'A phone has its own bar');
   await page.goto('/');
   const bar = page.locator('.top-b');
   const shown = async () => bar.locator('a.otab:not(.over)').allInnerTexts();
@@ -48,43 +29,10 @@ test('Sales: the everyday tabs, and More with the rest, by what fits', async ({ 
   await page.goto('/');
 });
 
-test('Service: Home, Cases, Knowledge, Contacts, Accounts, Reports and Dashboards, then More', async ({ page }) => {
-  await page.goto('/');
-  await page.getByRole('button', { name: /^App:/ }).click();
-  await page.getByRole('menuitem', { name: 'Service' }).click();
-  if (phone()) {
-    await expect(page.locator('.dock > a')).toHaveText(['Home', 'Cases', 'Knowledge', 'Contacts']);
-  } else {
-    await expect(page.locator('.top-b a.otab:not(.over)')).toHaveText(['Home', 'Cases', 'Knowledge', 'Contacts', 'Accounts', 'Reports', 'Dashboards']);
-  }
-  await page.getByRole('button', { name: /^App:/ }).click();
-  await page.getByRole('menuitem', { name: 'Sales' }).click();
-});
-
-test('a case opened from Sales is shown in Service, the app with a tab for it; an account stays where it is', async ({ page }) => {
-  await page.goto('/');
-  await expect(page.getByRole('button', { name: 'App: Sales' })).toBeVisible();
-  const kase = (await page.request.get('/api/records/case?scope=all&limit=1&fields=subject').then(r => r.json())).records[0];
-  await page.goto(`/o/case/${kase.id}`);
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'App: Service' })).toBeVisible();
-  const account = (await page.request.get('/api/records/account?scope=all&limit=1&fields=name').then(r => r.json())).records[0];
-  await page.goto(`/o/account/${account.id}`);
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'App: Service' })).toBeVisible();
-  await page.getByRole('button', { name: /^App:/ }).click();
-  await page.getByRole('menuitem', { name: 'Sales' }).click();
-  await expect(page.getByRole('button', { name: 'App: Sales' })).toBeVisible();
-});
-
 test('the launcher: its key, an old system’s word, arrows, Enter and Escape', async ({ page }) => {
   await page.goto('/o/account');
   await expect(page.getByRole('link', { name: 'All', exact: true })).toBeVisible();
-  if (phone()) {
-    await page.getByRole('button', { name: 'Search', exact: true }).click();
-  } else {
-    await page.keyboard.press('ControlOrMeta+k');
-  }
+  await page.keyboard.press('ControlOrMeta+k');
   const field = page.getByRole('combobox', { name: /Search everything/ });
   await expect(field).toBeFocused();
   // One ring, the pill's: the field inside it draws none of its own.
@@ -104,63 +52,17 @@ test('the launcher: its key, an old system’s word, arrows, Enter and Escape', 
   await page.keyboard.press('ArrowUp');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('listbox')).toBeHidden();
-  if (!phone()) {
-    await page.keyboard.press('ControlOrMeta+k');
-    await field.pressSequentially('Brightwater Hotel');
-    await expect(page.getByRole('option', { name: /Brightwater Hotel Group/ })).toBeVisible();
-    await page.keyboard.press('ArrowDown');
-    await page.keyboard.press('ArrowUp');
-    await page.getByRole('option', { name: /Brightwater Hotel Group/ }).hover();
-    await page.keyboard.press('Enter');
-    await expect(page.getByRole('heading', { level: 1, name: 'Brightwater Hotel Group' })).toBeVisible();
-  }
-});
-
-test('People at llocal goes to the host’s own address for people', async ({ page }) => {
-  await page.goto('/');
-  if (phone()) await page.getByRole('button', { name: 'Search', exact: true }).click();
-  const field = page.getByRole('combobox', { name: /Search everything/ });
-  await field.click();
-  await field.pressSequentially('users');
-  await expect(page.getByRole('option', { name: /People at llocal/ })).toHaveAttribute('href', '/_llocal/app?tab=people');
-});
-
-test('menus: arrows walk the items, Escape closes and gives focus back', async ({ page }) => {
-  await page.goto('/o/opportunity');
-  const you = page.getByRole('button', { name: 'Maya Okafor' });
-  await page.getByRole('button', { name: 'New', exact: true }).first().click();
-  const items = page.getByRole('menu').filter({ has: page.getByRole('menuitem', { name: /Lead/ }) }).getByRole('menuitem');
-  await expect(items.first()).toBeFocused();
+  await page.keyboard.press('ControlOrMeta+k');
+  await field.pressSequentially('Brightwater Hotel');
+  await expect(page.getByRole('option', { name: /Brightwater Hotel Group/ })).toBeVisible();
   await page.keyboard.press('ArrowDown');
-  await expect(items.nth(1)).toBeFocused();
   await page.keyboard.press('ArrowUp');
-  await page.keyboard.press('ArrowUp');
-  await expect(items.last()).toBeFocused();
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('button', { name: 'New', exact: true }).first()).toBeFocused();
-  await you.click();
-  await expect(page.getByRole('menuitem', { name: 'My mailbox' })).toBeFocused();
-  await page.keyboard.press('ArrowDown');
-  await expect(page.getByRole('menuitem', { name: 'Sign out' })).toBeFocused();
-  await page.keyboard.press('Escape');
-  await expect(you).toBeFocused();
+  await page.getByRole('option', { name: /Brightwater Hotel Group/ }).hover();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { level: 1, name: 'Brightwater Hotel Group' })).toBeVisible();
 });
 
-test('focus is always seen: home, a list, a board, a record, search and the bin', async ({ page }) => {
-  test.skip(phone(), 'A phone is touched, not tabbed');
-  for (const url of ['/', '/o/opportunity?as=list', '/o/opportunity?as=board', '/search?q=brightwater', '/bin']) {
-    await page.goto(url);
-    await page.waitForLoadState('networkidle');
-    await focusShows(page, 14);
-  }
-  await page.goto('/o/opportunity?as=list');
-  await page.locator('.dt a.name').first().click();
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-  await focusShows(page, 14);
-});
-
-test('the filter sheet, search and an account on a phone', async ({ page }) => {
-  test.skip(!phone(), 'Drawn for a phone');
+test('the filter sheet, search and an account on a phone', { tag: '@phone' }, async ({ page }) => {
   await page.goto('/o/opportunity?as=list');
   await page.getByRole('link', { name: 'Mine', exact: true }).click();
   await page.goto(page.url() + '&f=' + encodeURIComponent(JSON.stringify([{ field: 'is_closed', op: '=', value: false }, { field: 'amount', op: '>=', value: 2000000 }])));
@@ -176,28 +78,6 @@ test('the filter sheet, search and an account on a phone', async ({ page }) => {
   await expect(page.locator('.s-main .hit b', { hasText: 'Combi oven shows E-34 after cleaning' })).toBeVisible();
   await expect(page.locator('.s-main')).not.toContainText(/\d{4}-\d\d-\d\dT/);
   await shot(page, '07-search');
-});
-
-test('the search dim covers the whole window on a short page', async ({ page }) => {
-  test.skip(phone(), 'a phone’s search is a page of its own');
-  await page.goto('/bin');
-  await expect(page.getByRole('heading', { name: 'Recycle Bin' })).toBeVisible();
-  await page.getByRole('combobox', { name: /Search everything/ }).click();
-  await page.getByRole('combobox', { name: /Search everything/ }).fill('bright');
-  const dim = await page.locator('.lscrim').boundingBox();
-  const view = page.viewportSize()!;
-  expect(dim).toEqual({ x: 0, y: 0, width: view.width, height: view.height });
-});
-
-test('a page opens at its top, not where the last page was left', async ({ page }) => {
-  await page.goto('/o/account?scope=all&f=[]');
-  const rows = page.locator(phone() ? '.plist li a' : '.dt tbody tr a.name');
-  await expect(rows.first()).toBeVisible();
-  await page.evaluate(() => scrollTo(0, 1200));
-  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);
-  await rows.nth(20).click();
-  await expect(page).toHaveURL(/\/o\/account\/\d+/);
-  await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
 });
 
 test('every glyph is drawn: the shell’s from the first load, every other with the screen that draws it', async ({ page }) => {

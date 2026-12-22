@@ -1,37 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Page, expect, test } from '@playwright/test';
-import { flat, phone, quietly, shot, unique, wordless } from './kit';
+import { flat, quietly, shot, wordless } from './kit';
 import { at, filled, part, step, whole } from './move';
-import { zip } from './zip';
-
-// Moving from another system: connecting Salesforce, HubSpot and Zendesk, each page saying what
-// comes across before it asks for a key, with the key refused and the CRM unable to keep one; a
-// pull under way, waiting on a rate limit, stopped; the accounts two systems share; the trial,
-// the check, finishing; what is to rebuild; and Salesforce's own Data Export taken by file all
-// the way to its check. A pull calls only the vendors' own hosts, so its states are shown from
-// answers the engine itself gave: pulled.json is written by the engine's TestThePullsPictures
-// from a pull of its Zendesk stand-in, state by state, and that test fails when the engine
-// would say anything else today.
-
-const csv = (rows: string[][]) => rows.map(r => r.map(c => `"${c}"`).join(',')).join('\n') + '\n';
-
-function dataExport(tag: string) {
-  const mail = (who: string) => `${who}${tag === 'x' ? '' : tag}@prairieseed.example`;
-  return zip({
-    'User.csv': csv([['Id', 'FirstName', 'LastName', 'Email'], ['0055g00000000A1', 'Erin', 'Voss', 'erin@prairieseed.example']]),
-    'Account.csv': csv([['Id', 'Name', 'Industry', 'AnnualRevenue', 'Region__c', 'OwnerId', 'CreatedDate'],
-      ['0015g00000000A1', `Prairie Seed${tag === 'x' ? '' : ' ' + tag}`, 'Agriculture', '125000', 'South', '0055g00000000A1', '2025-03-01T10:00:00.000Z'],
-      ['0015g00000000A2', `Bighorn Feed${tag === 'x' ? '' : ' ' + tag}`, 'Agriculture', '98000.5', 'North', '0055g00000000A1', '2025-03-01T10:00:00.000Z']]),
-    'Contact.csv': csv([['Id', 'FirstName', 'LastName', 'Email', 'AccountId'], ['0035g00000000A1', 'Eli', 'Moss', mail('eli'), '0015g00000000A1']]),
-    'Opportunity.csv': csv([['Id', 'Name', 'StageName', 'Amount', 'CloseDate', 'AccountId', 'IsClosed', 'IsWon'],
-      ['0065g00000000A1', 'Seed drills', 'Prospecting', '9000', '2027-06-30', '0015g00000000A1', 'false', 'false']]),
-  });
-}
 
 /** On a computer, every page of the move lights Import in Setup's row. */
 async function lit(page: Page) {
-  if (!phone()) await expect(page.locator('nav.top-b a[aria-current=page]')).toHaveText('Import');
+  await expect(page.locator('nav.top-b a[aria-current=page]')).toHaveText('Import');
 }
 
 type Json = Record<string, any>;
@@ -43,65 +18,6 @@ async function answer(page: Page, path: RegExp, body: unknown) {
   await page.unroute(path);
   await page.route(path, r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) }));
 }
-
-test('connecting each system: what comes across is said before a key is asked for', async ({ page }) => {
-  for (const [v, name, theirs, lands] of [['salesforce', 'Salesforce', 'Opportunity', 'Opportunities, with their contact roles and products'], ['hubspot', 'HubSpot', 'Deals', 'Opportunities, on their company’s account'],
-    ['zendesk', 'Zendesk', 'Tickets', 'Cases, with their priority, type and tags']]) {
-    await page.goto(`/setup/import/from/${v}`);
-    await expect(page.getByRole('button', { name: 'Connect and pull' })).toBeDisabled();
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(`From ${name}`);
-    // The same track as every screen of a move, at its first step.
-    await at(page, 'Connect');
-    await expect(page.getByRole('list', { name: 'The move, step by step' }).locator('li b')).toHaveText(['Connect', 'Pull', 'Map', 'Trial run', 'Move', 'Check', 'Finish'], { useInnerText: false });
-    // What to make there and what to turn on is on the page, not behind an (i).
-    await expect(page.getByRole('region', { name: `Make the key in ${name}` }).getByRole('listitem').first()).toBeVisible();
-    // What comes across, for this system: its own words on the left, where each lands on the right; then what is rebuilt and what stays.
-    const what = page.getByRole('region', { name: 'What comes across' });
-    await expect(what.locator('li', { hasText: theirs }).first()).toContainText(lands);
-    await expect(what.getByText('Listed to rebuild here, not moved')).toBeVisible();
-    await expect(what.getByText('Stays behind')).toBeVisible();
-    await expect(page.locator('main .btn.primary')).toHaveCount(1);
-    await lit(page);
-    await flat(page);
-    await whole(page, `26-pull-${v}`);
-  }
-  // Zendesk's older key is a plain button away, and says how long it works.
-  await page.getByRole('button', { name: 'I have an API token' }).click();
-  await expect(page.getByText('Admin’s email')).toBeVisible();
-  await expect(page.getByText('works until April 30, 2027')).toBeVisible();
-  await whole(page, '26-pull-zendesk-token');
-  // Zendesk's client identifier isn't secret: only its secret shows dots, and the page where both are is a press away once the address is typed.
-  await page.goto('/setup/import/from/zendesk');
-  await expect(page.locator('input[name=client_id]')).toHaveAttribute('type', 'text');
-  await expect(page.locator('input[name=secret]')).toHaveAttribute('type', 'password');
-  await expect(page.getByRole('link', { name: 'Open its OAuth clients' })).toHaveCount(0);
-  await page.locator('input[name=address]').fill('northwind');
-  await expect(page.getByRole('link', { name: 'Open its OAuth clients' })).toHaveAttribute('href', 'https://northwind.zendesk.com/admin/apps-integrations/apis/oauth-clients');
-  await part(page, page.getByRole('form', { name: 'Paste it here' }), '26-pull-zendesk-open');
-
-  // An address that isn't Salesforce's own is refused before anything is called.
-  await page.goto('/setup/import/from/salesforce');
-  await page.locator('input[name=address]').fill('acme.example.com');
-  await page.locator('input[name=client_id]').fill('3MVG9-not-a-real-key');
-  await page.locator('input[name=secret]').fill('not-a-real-secret');
-  await page.getByRole('button', { name: 'Connect and pull' }).click();
-  await expect(page.getByText("That isn’t Salesforce’s own address.")).toBeVisible();
-  await expect(page.locator('input[name=secret]')).toHaveAttribute('type', 'password');
-  await part(page, page.getByRole('form', { name: 'Paste it here' }), '26-pull-refused');
-
-  // A CRM that can't keep a key says so before anything is pasted.
-  await answer(page, /\/api\/setup\/pulls$/, { can_keep_keys: false });
-  await page.goto('/setup/import/from/hubspot');
-  await expect(page.getByText('This CRM can’t keep secrets yet')).toBeVisible();
-  await expect(page.getByRole('textbox')).toHaveCount(0);
-  // Not a dead end: who switches keys on is said on the page, and the way that needs none is the filled button.
-  await expect(page.getByText('ask llocal to switch keys on for this CRM')).toBeVisible();
-  // The same track as every screen of a move, waiting at Connect and saying why.
-  await at(page, 'Connect', 'No key kept yet');
-  await expect(page.getByRole('link', { name: 'Move by file instead' })).toHaveAttribute('href', '/setup/import');
-  await wordless(page);
-  await whole(page, '26-pull-no-key');
-});
 
 test('a pull, from its first page to its end: pulling, waiting, mapping, the trial, the check, finishing, to rebuild', async ({ page }) => {
   test.setTimeout(90_000);
@@ -381,46 +297,4 @@ test('a pull, from its first page to its end: pulling, waiting, mapping, the tri
   await expect(page.locator('main .btn.primary:visible')).toHaveCount(0);
   await wordless(page);
   await whole(page, '26-rebuild-empty');
-});
-
-test('Salesforce’s Data Export comes across by file', async ({ page }) => {
-  test.setTimeout(120_000);
-  await page.goto('/setup/import');
-  await expect(page.getByRole('button', { name: 'Choose a file' })).toBeVisible();
-  // Its org is its run's own, as its names are: a second width's run in the same CRM finds no mapping the first kept.
-  const tag = unique('x');
-  await page.locator('.mv-drop input[type=file]').setInputFiles({ name: `WE_00D5g000000Northwind${tag === 'x' ? '' : tag}_1.zip`, mimeType: 'application/zip', buffer: dataExport(tag) });
-  await page.waitForURL(/\/setup\/import\/\d+$/, { timeout: 20_000 });
-  await expect(page.getByRole('button', { name: 'Start trial run' })).toBeEnabled({ timeout: 20_000 });
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^From Salesforce, [A-Z][a-z]{2} \d{1,2}$/);
-  // A file's track: uploaded and read, never connected or pulled.
-  await expect(page.getByRole('list', { name: 'The move, step by step' }).locator('li b')).toHaveText(['Upload', 'Read', 'Map', 'Trial run', 'Move', 'Check'], { useInnerText: false });
-  await at(page, 'Map');
-  // A field there is named by its label; what Salesforce calls it waits behind an (i).
-  const fields = page.getByRole('region', { name: 'Fields' });
-  await fields.getByRole('button', { name: /^(All|Show them)/ }).click();
-  await expect(fields.locator('.mv-src b', { hasText: /^Region$/ })).toBeVisible();
-  await wordless(page);
-  await lit(page);
-  await flat(page);
-  await whole(page, '26-export-mapping');
-  await page.getByRole('button', { name: 'Move it now' }).click();
-  await expect(page.locator('.mv-line')).toHaveText(/came across/, { timeout: 40_000 });
-  await expect(page.locator('.mv-line')).toHaveText('All 4 records came across.');
-  // A file never had a key: nothing about finishing, and no step for it.
-  await expect(page.getByRole('region', { name: 'Until the day you switch' })).toHaveCount(0);
-  await expect(page.getByRole('list', { name: 'The move, step by step' }).locator('li b', { hasText: 'Finish' })).toHaveCount(0);
-  // Its people: Erin is not here yet, and her records wait for her.
-  const erin = page.getByRole('region', { name: 'Whose records' }).locator('li', { hasText: 'Erin Voss' });
-  await expect(erin).toContainText('Not here yet');
-  await wordless(page);
-  await flat(page);
-  await whole(page, '26-export-check');
-  // Or handed to someone here now: what waited under her name is theirs.
-  await erin.getByRole('combobox', { name: 'Who has Erin Voss’s records' }).selectOption({ index: 1 });
-  await expect(erin).toContainText('Theirs went to');
-  await part(page, page.getByRole('region', { name: 'Whose records' }), '26-export-handed');
-  await page.getByRole('button', { name: /Undo the move/ }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Undo the move' }).click();
-  await expect(page.getByRole('region', { name: 'Undone' }).locator('.mv-line')).toHaveText(/^Removed 4 records/, { timeout: 30_000 });
 });

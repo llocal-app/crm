@@ -38,7 +38,7 @@
 .ql-mail .cmpf{margin:0}
 .ql-or{margin:0;display:flex;justify-content:flex-end}
 /* A quote's name is a document's, said whole: on a computer its days, number and total stand on the line under it. */
-.hd.doc .hd-t h1{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-@media (min-width:640px){.hd.doc .hd-top{flex-wrap:wrap;row-gap:var(--space-2)}.hd.doc .hd-strip{order:5;flex:1 0 100%;padding-inline-start:calc(48px + var(--space-4))}}
+.hd[data-object="quote"] .hd-t h1{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+@media (min-width:640px){.hd[data-object="quote"] .hd-top{flex-wrap:wrap;row-gap:var(--space-2)}.hd[data-object="quote"] .hd-strip{order:5;flex:1 0 100%;padding-inline-start:calc(48px + var(--space-4))}}
 .ql-see{display:flex;margin:0}
 .ql-note .grow{min-width:200px}

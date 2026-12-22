@@ -1,21 +1,23 @@
 import { NgComponentOutlet } from '@angular/common';
-import { Component, ElementRef, Type, afterRenderEffect, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { Component, ElementRef, Injector, Type, afterRenderEffect, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { NavigationEnd, NavigationStart, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { Api, Rec, refusal } from '../api';
 import { t, useLanguage } from '../i18n';
 import { app } from '../manifest';
 import { Bell } from './bell';
+import { CallWith, Dialers } from './dial';
 import { RecordForm } from '../form/form';
 import { Launcher } from './launcher';
 import { Count, Face, Glyph, Meaning, Tile, drawing, glyphFor } from '../marks/marks-shell';
 import { Pop } from '../marks/pop';
 import { Shell, Tab } from './shell';
-import { ToastOutlet, Toasts } from '../../ui/toasts';
+import type { Toasts } from '../../ui/toasts';
+import { ToastOutlet } from '../../ui/toasts';
 
 @Component({
   selector: 'app-root',
-  imports: [Bell, Count, Face, Glyph, Launcher, NgComponentOutlet, Pop, RecordForm, RouterLink, RouterOutlet, Tile, ToastOutlet],
-  host: { class: 'shell', '[class.searching]': 'searching()', '[attr.inert]': 'api.browser ? null : ""' },
+  imports: [Bell, CallWith, Count, Dialers, Face, Glyph, Launcher, NgComponentOutlet, Pop, RecordForm, RouterLink, RouterOutlet, Tile, ToastOutlet],
+  host: { class: 'shell', '[class.searching]': 'searching()', '[attr.inert]': 'api.browser ? null : ""', '(click)': 'press($event)' },
   template: `
     <a class="skip" href="#main">{{ t('shell.skip', 'Skip to the page') }}</a>
     <header class="top">
@@ -57,6 +59,7 @@ import { ToastOutlet, Toasts } from '../../ui/toasts';
               <div class="cmenu-head"><app-face [name]="me.name" size="lg" /><div><b>{{ me.name }}</b>@if (api.who.hasValue()) {<span class="meta">{{ api.who.value().email }}</span>}</div></div>
               <hr />
               @for (m of app.mine; track m.link) {<a role="menuitem" [routerLink]="m.link" [queryParams]="m.query">{{ m.label() }}</a>}
+              @if (phones()) {@defer (on idle) {<app-call-with [from]="mb" />}}
               @if (languages().length > 1) {
                 <div class="cmenu-langs" role="group" [attr.aria-label]="t('shell.language', 'Language')">
                   @for (l of languages(); track l) {<button type="button" role="menuitemradio" [attr.aria-checked]="l === lang()" [class.on]="l === lang()" [attr.lang]="l" (click)="speak(l); mine.close()">{{ native(l) }}</button>}
@@ -109,7 +112,8 @@ import { ToastOutlet, Toasts } from '../../ui/toasts';
         @if (api.me()?.is_admin && shell.app() !== 'setup') {<a role="menuitem" routerLink="/setup" (click)="shell.open('setup')"><app-i m="setup" [s]="18" />{{ t('shell.setup', 'Setup') }}</a>}
       </app-pop>
     </nav>
-    <ui-toasts />
+    @if (phones()) {@defer (on idle; when pressed()) {<app-dialers [pressed]="pressed()" />}}
+    @defer (on idle) {<ui-toasts />}
     <ng-container [ngComponentOutlet]="beside() ?? null" />
     @if (shell.adding(); as a) {
       @defer (on immediate) {
@@ -125,10 +129,12 @@ export class App {
   protected readonly app = app;
   protected readonly lang = this.api.lang;
   protected readonly belled = signal(false);
+  protected readonly pressed = signal<{ link: HTMLElement } | undefined>(undefined);
   protected readonly removing = signal(false);
   protected readonly languages = computed(() => this.api.cat()?.company.languages ?? []);
+  protected readonly phones = computed(() => !!this.api.cat()?.objects.some(o => o.fields.some(f => f.type === 'phone')));
   private readonly router = inject(Router);
-  private readonly toasts = inject(Toasts);
+  private readonly injector = inject(Injector);
   private readonly bar = viewChild.required<ElementRef<HTMLElement>>('bar');
   protected readonly searching = signal(false);
   protected readonly fit = signal(99);
@@ -160,11 +166,11 @@ export class App {
         const app = this.shell.app();
         if (inSetup && app !== 'setup') this.shell.app.set('setup');
         if (!inSetup && app === 'setup') this.shell.app.set('');
-        const home = tabs.find(t => t.object === object)?.app;
+        const own = tabs.filter(t => t.object === object), home = (own.find(t => t.app === this.api.me()?.home_app) ?? own[0])?.app;
         if (object && home && !tabs.some(t => t.app === this.shell.app() && t.object === object)) {
           const from = this.from;
           this.shell.open(home);
-          if (from) this.toasts.show(t('shell.switched_to', 'Switched to {app} to open {plural}', { plural: this.api.object(object)?.plural_label ?? '', app: this.shell.nameOf(home) }), { undo: () => { this.shell.open(app); this.router.navigateByUrl(from); } });
+          if (from) this.toast(t('shell.switched_to', 'Switched to {app} to open {plural}', { plural: this.api.object(object)?.plural_label ?? '', app: this.shell.nameOf(home) }), { undo: () => { this.shell.open(app); this.router.navigateByUrl(from); } });
         }
       });
     });
@@ -191,6 +197,13 @@ export class App {
     });
   }
 
+  // A number pressed before the dialers have loaded is kept for them.
+  protected press(e: MouseEvent) {
+    const link = (e.target as Element).closest<HTMLElement>('a[href^="tel:"]');
+    if (!link) return;
+    if (!matchMedia('(pointer: coarse)').matches) e.preventDefault();
+    this.pressed.set({ link });
+  }
   protected lit(tabs: Tab[]) {
     const at = this.url().split('?')[0];
     return tabs.some(t => (t.exact ? at === t.link.join('/') : [t.link.join('/'), ...(t.covers ?? [])].some(under => `${at}/`.startsWith(`${under}/`))));
@@ -209,19 +222,23 @@ export class App {
   protected made(a: { object: string; stay?: boolean }, rec: Rec) {
     if (!a.stay) return void this.router.navigate(['/o', a.object, rec['id']]);
     const o = this.api.object(a.object)!;
-    this.toasts.show(t('shell.saved', 'Saved the {object, lower} “{name}”', { object: o.label, name: rec[o.name_field ?? 'name'] ?? '' }));
+    this.toast(t('shell.saved', 'Saved the {object, lower} “{name}”', { object: o.label, name: rec[o.name_field ?? 'name'] ?? '' }));
   }
 
   protected async removeSample() {
     this.removing.set(true);
     try {
       await this.api.removeSample();
-      this.toasts.show(t('sample.removed', 'Removed the sample data'));
+      this.toast(t('sample.removed', 'Removed the sample data'));
       this.router.navigate(['/']);
     } catch (e) {
-      this.toasts.show(refusal(e).lines.map(l => l.text).join(' '));
+      this.toast(refusal(e).lines.map(l => l.text).join(' '));
     }
     this.removing.set(false);
+  }
+
+  private async toast(...said: Parameters<Toasts['show']>) {
+    this.injector.get((await import('../../ui/toasts')).Toasts).show(...said);
   }
 
   protected native(l: string) {

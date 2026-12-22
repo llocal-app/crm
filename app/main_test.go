@@ -36,6 +36,7 @@ func TestMain(m *testing.M) {
 	font, _ := os.ReadFile("web/src/styles/fonts/figtree-latin.woff2")
 	assets = Assets{Skills: skills, Integrations: guide, Figtree: font, Words: root}
 	i18n.Lay(root)
+	base.ReadFor = time.Minute
 	os.Exit(m.Run())
 }
 

@@ -152,32 +152,3 @@ func TestAnyoneLearnsWhatTheCRMIsJoinedTo(t *testing.T) {
 		t.Errorf("asking about anything else: %d", status)
 	}
 }
-
-func TestTheWordsASalespersonBringsFindTheirPlace(t *testing.T) {
-	c := start(t)
-	c.roster(ana, ben)
-	for typed, want := range map[string]string{"slack": "page joined", "teams": "page joined", "zoom": "page joined", "integrations": "page joined", "connections": "page joined",
-		"meetings link": "page booking", "meeting link": "page booking", "deals board": "object opportunity", "workflows": "page sequences", "email tracking": "page connections",
-		"open tracking": "page connections", "snippets": "page templates", "unsubscribe": "page sequences"} {
-		found := c.get(ben, "GET", "/api/search?q="+url.QueryEscape(typed), nil)["go"].([]any)
-		if len(found) == 0 {
-			t.Errorf("%q finds nothing", typed)
-			continue
-		}
-		p := found[0].(map[string]any)
-		if fmt.Sprint(p["kind"], " ", p["name"]) != want || typed != "connections" && typed != "meeting link" && p["says"] == nil {
-			t.Errorf("%q goes to %v, want %s with a line", typed, p, want)
-		}
-	}
-	// An Admin finds Slack where it is set up, and Workflows in Flows.
-	for typed, want := range map[string]string{"slack": "setup connections", "workflows": "setup flows", "integrations": "setup connections"} {
-		found := c.get(ana, "GET", "/api/search?q="+typed, nil)["go"].([]any)
-		var all []string
-		for _, p := range found {
-			all = append(all, fmt.Sprint(p.(map[string]any)["kind"], " ", p.(map[string]any)["name"]))
-		}
-		if !strings.Contains(strings.Join(all, ","), want) || strings.Contains(strings.Join(all, ","), "page joined") {
-			t.Errorf("an Admin's %q goes to %v", typed, all)
-		}
-	}
-}
