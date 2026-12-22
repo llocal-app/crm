@@ -28,6 +28,7 @@ type There struct {
 	Worth   int64  `json:"worth,omitempty"`
 	Note    string `json:"note,omitempty"`
 	Parted  string `json:"parted_at,omitempty"`
+	Sample  bool   `json:"is_sample,omitempty"`
 	Stand
 }
 

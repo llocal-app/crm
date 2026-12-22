@@ -170,6 +170,31 @@ screens take a `FlowPlace` (`web/flows/place.ts`), which says where they stand.
 In the screens `add('flows', '*', {steps, triggers, conditions, values, words})` says the same names, each with its words
 and its form (`web/flows/kinds.ts`). `{{…}}` is read by `values/`, dates by `days/`.
 
+## Linked apps
+
+An app may be linked to others by its host: `e.Siblings` is the way to them, which `app.Start` fills from the kit, and an app
+with none draws nothing of it. A record bound to one of another app's is a **bond**, and each app keeps its own half
+(`engine/bond.go`, `sql/bonds.sql`): their ids and how the other's stands, never a word of it.
+
+- `e.Introduces("boat", Introduction{Reads, Says, Notes})`: how a record is told of to a linked app, from the fields its reader may
+  see. Its words are given to a screen as they are asked for, as that person, and kept nowhere.
+- `e.Bonds(Bond{Object, App, Kind, Count, May, Heard, Said})`: which of the two may be bound. `App` is the other's slug and `Kind` its
+  name for the record. `May` is who binds and parts them; `Heard` follows from what is told of one, in the write that takes it in;
+  `Said` puts what was written there on the record here.
+- `define.Bound("chores_open", "Open chores")`, named as a bond's `Count`, is a field that counts those not over, for each reader of
+  those they may read there. It is worked out in the builder, so it orders, filters and totals. It is nothing for a flow, a key or a
+  formula.
+- `w.Relay("shipped", ids…)` tells the other app of something that happened to a record, by a word its `Heard` knows. A change of
+  what `Reads` names, a record binned, brought back or merged (`w.Rebind` where an app merges by itself) is told by itself.
+- `Note.Passes` says a note on what is bound to the record too. `e.MayPass` asks first whether its writer sees any of it.
+- A trigger with `App` starts on what that app tells, and the step `elsewhere` uses one of its tools, as this app with nobody
+  there. Only someone who may open the other app saves or switches on a flow that does either. What a call set off carries its
+  cause (`kit.Cause`), so two apps that set each other off stop.
+- What is about a bond asks `v.Present()`: a flow, a key and a linked app with nobody behind it read none.
+- `app/linked.go` has the doors. A screen puts `<app-bound object="boat" [id]="id">` where the linked records go; `linkedApps()` says
+  whether there are any apps at all. The launcher and the app switch reach the person's other apps by themselves.
+- `Demo.Linked` pairs records of the sample with those of a linked app's sample.
+
 ## Mail
 
 - A mailbox is connected with `Connect` and `Connected` through the company's own app (`SaveApp`), or
@@ -351,7 +376,8 @@ A part takes the `App` before the shared routes are made, and gives it what is t
   adds words and arguments to a shared tool, and `a.Alias` gives one an old name;
 - `a.Without(route, …)`, the shared routes an app has no use for, or all that start with a path, and their tools;
 - `a.Places` and `a.Elsewhere` for "Search or go to" (its All results go where the manifest's `results` says), `a.Seen` for where a person sees what a tool did;
-- `a.Machines(routes…)`, which of its routes a machine's key may call under `/api/v1`;
+- `a.Machines(routes…)`, which of its routes a machine's key may call under `/api/v1`; the tools on those that change something are
+  what a linked app's flows may use, in the roles `llocal.json` gives as `link_roles`;
 - `a.Setting`, one of a person's own settings; `a.Staged(objects…)`, whose stages ask for what they need;
   `a.Act`, an object's one next act; `a.Draft`, a kind of thing a move drafts;
 - `a.Home`, `a.Ready` (reports and dashboards), `a.Checklist`, `a.Beside` (what a report's

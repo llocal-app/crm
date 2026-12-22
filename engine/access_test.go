@@ -567,7 +567,7 @@ func TestEveryWayInIsSwept(t *testing.T) {
 		"StartImport", "AddImportPiece", "Imports", "ForgetImport", "ImportMapping", "SaveImportMapping", "KeepOn", "LoadImport", "ImportReport", "CheckImport", "ImportRefused", "PreviewImportMapping", "RetryImportRow", "ImportOwned", "ImportRows", "ImportEmptyLinks", "SetImportSource",
 		"UndoImport", "Export", "ExportPortion", "ExportWhole", "KeptFrom", "TryImport", "StopImport", "ReadDays", "LoadSample", "RemoveSample", "TakeOutSample", "StartPull", "PullAgain", "FinishImport", "Matches", "DecideMatch", "HandWaiting", "KeepDrafts", "KeptMapping", "ReadThere", "KeepRebuilt", "UndoRebuild",
 		"Apps", "SaveApp", "SetMailSettings", "Practice", "Arrive", "TestApp", "SlackChannels", "SlackReading", "TieSlack", "SlackAlerts", "TeamsChannels", "SaveTeamsChannel", "RemoveTeamsChannel", "TestTeamsChannel", "ZoomHosts", "LinkZoomHost",
-		"SameRules", "SaveSameRule", "RemoveSameRule", "SetLogo", "Routing", "SaveSkillType", "SaveSkill", "SetPersonRouting", "SaveRoutingRule", "RemoveRoutingRule", "DecidePlaybook", "Rules", "SetRules", "LeaveOut", "MailState", "RetryMail", "TakeReady", "TestMail", "ToolsThere"}
+		"SameRules", "SaveSameRule", "RemoveSameRule", "SetLogo", "Routing", "SaveSkillType", "SaveSkill", "SetPersonRouting", "SaveRoutingRule", "RemoveRoutingRule", "DecidePlaybook", "Rules", "SetRules", "LeaveOut", "MailState", "RetryMail", "TakeReady", "TestMail", "ToolsThere", "LinkSample"}
 	// A stranger's, by a link they were sent or on the help center: each reads only what a
 	// customer may, and each is driven the hostile way in the main package's tests
 	// (TestAStrangerGetsOnlyTheirOwnRequest, TestTheHelpCenter, TestMailThatIsNotWhatItSeems,

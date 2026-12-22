@@ -1,6 +1,6 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { Api, refusal } from '../api';
+import { Api, linkedApps, refusal } from '../api';
 import { t } from '../i18n';
 import { Glyph } from '../marks/marks';
 import { SetupApi } from '../setup/api';
@@ -58,6 +58,8 @@ export class SampleIn {
       alive = false;
       queueMicrotask(() => this.gone());
     });
+    // Once it is in, it is linked to the sample of a linked app, whichever of the two came first.
+    effect(() => { if (this.state() === 'done' && this.admin() && linkedApps().length) untracked(() => this.setup.linkSample().catch(() => {})); });
     effect(() => {
       if (!this.busy() || !this.admin()) return;
       untracked(async () => {

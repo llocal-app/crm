@@ -22,7 +22,12 @@ import (
 type Demo struct {
 	Held  []string
 	Write func(out *bytes.Buffer, c *Catalog, v *Viewer, now time.Time) error
+	// Linked are those of it that go with one of a linked app's sample.
+	Linked []Pairing
 }
+
+// Pairing is a record of the sample, by its title, and the words that find what it goes with in a linked app's.
+type Pairing struct{ Object, Title, App, Kind, Words string }
 
 const SampleTag = "Sample"
 
@@ -82,6 +87,41 @@ func (e *Engine) LoadSample(ctx context.Context, v *Viewer) (*ImportRun, error) 
 	}
 	e.Changed(Event{Object: "catalog"})
 	return e.RunOf(ctx, id)
+}
+
+// LinkSample links the sample to the sample of a linked app, as the person, where both are in: what stands still to be done there.
+func (e *Engine) LinkSample(ctx context.Context, v *Viewer) error {
+	run, state, err := e.SampleState(ctx)
+	if err == nil {
+		err = OnlyAdmin(v)
+	}
+	if err != nil || state != "done" {
+		return err
+	}
+	c := e.Catalog()
+	for _, p := range e.demo.Linked {
+		if e.sibling(p.App) == nil {
+			continue
+		}
+		here, err := e.List(ctx, v, Query{Object: p.Object, Fields: []string{"id"}, Filters: []Filter{{c.ByName[p.Object].title.Name, "=", p.Title}}, Tag: SampleTag, Limit: 1})
+		if err != nil || len(here.Records) == 0 {
+			return err
+		}
+		id := Num(here.Records[0]["id"])
+		if e.Exists(ctx, e.Reader(ctx), `SELECT 1 FROM bond b JOIN external_ref f ON f.record_id = b.record_id WHERE b.record_id = ? AND b.app = ? AND f.import_run_id = ?`, id, p.App, run) == nil {
+			continue
+		}
+		found, err := e.FindThere(ctx, v, p.App, p.Kind, p.Words)
+		if err != nil {
+			return err
+		}
+		if i := slices.IndexFunc(found, func(x There) bool { return x.Sample && x.Tone != "done" }); i >= 0 {
+			if _, err := e.Bind(ctx, v, p.Object, id, p.App, p.Kind, found[i].ID); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // asNew is the kind of a move that begins something of the app's own, which nothing here remembers as a move once it is in.

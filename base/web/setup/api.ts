@@ -268,6 +268,7 @@ export class SetupApi {
   matches(id: number) { return firstValueFrom(this.http.get<Match[]>(`/api/setup/imports/${id}/matches`)); }
   decideMatch(id: number, m: Match, is_same: boolean) { return firstValueFrom(this.http.put<Match[]>(`/api/setup/imports/${id}/matches`, { source_object: m.source_object, source_id: m.source_id, record_id: m.record_id, is_same })); }
   draftRebuild(id: number) { return this.changed(firstValueFrom(this.http.post<ImportPlan>(`/api/setup/imports/${id}/drafts`, {}))); }
+  linkSample() { return firstValueFrom(this.http.post('/api/setup/sample/link', {})); }
   workOnce() { return firstValueFrom(this.http.post<{ more: boolean }>('/api/work', {})); }
 }
 

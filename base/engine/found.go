@@ -20,6 +20,7 @@ type Match struct {
 	Status  string `json:"status,omitempty"`
 	Tone    string `json:"tone,omitempty"`
 	Whose   string `json:"whose,omitempty"`
+	Sample  bool   `json:"is_sample,omitempty"`
 }
 
 // Found is Find with each record introduced as it is to a linked app.
@@ -43,10 +44,15 @@ func (e *Engine) Found(ctx context.Context, v *Viewer, words, object string, nam
 			known[one.ID] = one
 		}
 	}
+	run, err := e.SampleIn(ctx)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]Match, len(hits))
 	for i, h := range hits {
 		x := known[h.ID]
 		out[i] = Match{ID: h.ID, Object: h.Object, Kind: c.ByName[h.Object].Label, Title: cmp.Or(x.Title, h.Title, h.Name), Address: cmp.Or(x.Address, fmt.Sprint("/o/", h.Object, "/", h.ID)), Key: x.Key, Status: x.Status, Tone: x.Tone, Whose: x.Whose}
+		out[i].Sample = run != 0 && e.Exists(ctx, e.Reader(ctx), `SELECT 1 FROM external_ref WHERE record_id = ? AND import_run_id = ?`, h.ID, run) == nil
 		line := []string{x.Key, x.Status, x.Whose}
 		if h.Said != nil {
 			line = append(line, h.Said.Excerpt)
