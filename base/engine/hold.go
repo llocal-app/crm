@@ -28,17 +28,17 @@ func (w *Work) holds(ch *Change, input map[string]any) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	on := w.e.OnRow(w.Ctx, w.Tx, w.C, w.V, ch.Object, ch.Values, ch.Old)
-	meets := func(conds ...*Formula) (bool, error) {
-		for _, cond := range conds {
-			if cond == nil {
-				continue
-			}
-			if yes, err := cond.Eval(on); err != nil || yes != true {
-				return false, err
-			}
+	b := begun{by: NullID(w.V.Self()), who: w.V, values: ch.Values, old: ch.Old}
+	asks := func(f *flow) (bool, error) {
+		if held, err := w.wants(f, ch.ID, b); err != nil || !held || f.steps[0].cond == nil {
+			return held, err
 		}
-		return true, nil
+		d, err := w.before(f, ch.ID, b)
+		if err != nil {
+			return false, err
+		}
+		yes, err := f.steps[0].cond.Eval(d.when(b))
+		return yes == true, err
 	}
 	for _, f := range set.on[ch.Object.Name] {
 		if !changes(f.trigger) || len(f.steps) == 0 || f.steps[0].Do != "ask" ||
@@ -48,7 +48,7 @@ func (w *Work) holds(ch *Change, input map[string]any) (bool, error) {
 		if key := f.once(ch.ID, w.e.Now(), w.C.zone); key != nil && w.e.Exists(w.Ctx, w.Tx, `SELECT 1 FROM flow_run WHERE once = ?`, key) == nil {
 			continue
 		}
-		if ok, err := meets(f.criteria, f.steps[0].cond); err != nil {
+		if ok, err := asks(f); err != nil {
 			return false, err
 		} else if ok {
 			return w.hold(ch, input, f)
@@ -87,8 +87,11 @@ func (w *Work) hold(ch *Change, input map[string]any, f *flow) (bool, error) {
 	} else {
 		w.Tx.QueryRowContext(w.Ctx, `SELECT name FROM _user WHERE id = ?`, approver).Scan(&whom)
 	}
-	x := &exec{e: w.e, C: w.C, r: newRun(f, ch.ID)}
-	request, err := x.fill(x.facts(w.Ctx, w.Tx, ch.Object, ch.ID, ch.Values), st.message)
+	d, err := w.before(f, ch.ID, begun{values: ch.Values})
+	if err != nil {
+		return false, err
+	}
+	request, err := d.Render(st.message)
 	if err != nil {
 		return false, err
 	}

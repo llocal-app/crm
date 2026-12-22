@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strconv"
@@ -65,10 +66,10 @@ func (e *Engine) clock(ctx context.Context, j *Job) error {
 	return err
 }
 
-func (e *Engine) clockAt(ctx context.Context, f *flow, d, last time.Time, j *Job) (bool, error) {
-	key := d.Format(time.DateOnly)
+func (e *Engine) clockAt(ctx context.Context, f *flow, at, last time.Time, j *Job) (bool, error) {
+	key := at.Format(time.DateOnly)
 	if f.detail.Cron != "" {
-		key = d.Format("2006-01-02T15:04")
+		key = at.Format("2006-01-02T15:04")
 	}
 	if f.object == nil {
 		return true, e.Write(ctx, nil, func(w *Work) error {
@@ -79,17 +80,24 @@ func (e *Engine) clockAt(ctx context.Context, f *flow, d, last time.Time, j *Job
 	c := e.Catalog()
 	o := f.object
 	kind := "day"
-	where, err := (&Doing{exec: &exec{e: e, C: c, r: newRun(f, 0)}, Ctx: ctx, Q: e.db}).queried()
+	d := &Doing{exec: &exec{e: e, C: c, r: newRun(f, 0)}, Ctx: ctx, Q: e.db}
+	if f.kept() {
+		var err error
+		if d.V, err = e.actor(ctx, e.db, f.spec, nil); err != nil {
+			return false, err
+		}
+	}
+	where, err := d.queried()
 	if err != nil {
 		return false, err
 	}
 	for until := time.Now().Add(Slice); time.Now().Before(until); {
-		s := e.Select(c, nil, o, true)
+		s := e.Select(c, d.who(), o, d.who() == nil)
 		s.restrict(&Query{})
 		s.Where = append(s.Where, fmt.Sprintf("r.id > %d", j.Progress["after"]))
 		if f.trigger == "date_near" {
 			kind = "date"
-			y, m, day := d.Date()
+			y, m, day := at.Date()
 			target := time.Date(y, m, day+f.detail.Days, 0, 0, 0, 0, c.zone)
 			key = target.Format(time.DateOnly)
 			x, field, err := s.path(f.detail.Field)
@@ -127,13 +135,6 @@ func (e *Engine) clockAt(ctx context.Context, f *flow, d, last time.Time, j *Job
 				if err != nil {
 					return err
 				}
-				if f.criteria != nil {
-					if yes, err := f.criteria.Eval(w.e.OnRow(w.Ctx, w.Tx, w.C, nil, o, row, nil)); err != nil {
-						return err
-					} else if yes != true {
-						continue
-					}
-				}
 				if _, err := w.setOff(f, id, begun{values: row, once: cmp.Or(f.once(id, w.e.Now(), w.C.zone), any(fmt.Sprintf("%s:%d:%d:%s", kind, f.id, id, key)))}); err != nil {
 					return err
 				}
@@ -163,10 +164,18 @@ func (d *Doing) queries(f Filter) bool {
 		in, err := f.within()
 		return err == nil && !slices.ContainsFunc(in, func(one Filter) bool { return !d.queries(one) })
 	}
-	text := Str(f.Value)
+	own := d.e.flowConditions[f.Field]
+	if own.Here || strings.HasPrefix(f.Field, "@") && own.Means == nil {
+		return false
+	}
+	text, plain := f.Value.(string)
+	if !plain {
+		said, _ := json.Marshal(f.Value)
+		text = string(said)
+	}
 	k := &Checking{Ctx: d.Ctx, e: d.e, Q: d.Q, c: d.C, f: d.r.f, facts: d.facts()}
 	k.phrase("", text)
-	return !strings.HasPrefix(f.Field, "@") && !strings.Contains(f.Field, "{{") && !strings.HasPrefix(text, "=") && len(k.problems) == 0
+	return !strings.Contains(f.Field, "{{") && !strings.HasPrefix(text, "=") && len(k.problems) == 0
 }
 
 const runsKept = 90

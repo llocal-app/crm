@@ -40,6 +40,8 @@ type Engine struct {
 	PullTLS   *tls.Config
 	sameRows  atomic.Pointer[[]*sameRow]
 	StandIn   *StandIn
+	// Host sends for the app where it has a road of the host's: to the app's own people, with nowhere to answer to.
+	Host Sender
 }
 
 type Viewer struct {

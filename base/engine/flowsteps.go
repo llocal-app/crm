@@ -545,7 +545,10 @@ func call(d *Doing) (did string, err error) {
 	if err != nil {
 		return "", err
 	}
-	body := d.payload(d.Row)
+	body, err := d.payload(d.Row)
+	if err != nil {
+		return "", err
+	}
 	if d.st.Step.Message != "" {
 		written, err := d.Message()
 		if err != nil {
@@ -572,7 +575,7 @@ func doCall(d *Doing) error {
 	return d.ahead.err
 }
 
-func (d *Doing) payload(row map[string]any) []byte {
+func (d *Doing) payload(row map[string]any) ([]byte, error) {
 	record := map[string]any{}
 	for k, v := range row {
 		if !strings.HasPrefix(k, "_") {
@@ -593,8 +596,17 @@ func (d *Doing) payload(row map[string]any) []byte {
 	if len(d.r.changed) > 2 {
 		sent["changed"] = d.r.changed
 	}
-	body, _ := json.Marshal(sent)
-	return body
+	for _, add := range d.e.payloads {
+		if err := add(d, sent); err != nil {
+			return nil, err
+		}
+	}
+	return json.Marshal(sent)
+}
+
+// Payload adds to what a call that says nothing of its own is sent.
+func (e *Engine) Payload(add func(d *Doing, sent map[string]any) error) {
+	e.payloads = append(e.payloads, add)
 }
 
 func checkBranch(k *Checking) {

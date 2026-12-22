@@ -1,0 +1,193 @@
+package engine
+
+import (
+	"cmp"
+	"context"
+	"database/sql"
+	"fmt"
+	"slices"
+	"time"
+
+	"github.com/llocal-app/crm/base/i18n"
+)
+
+// Gathering has what someone is told of one record within a while leave as one letter. It is written as it leaves, for
+// what they may still see and still want. A kind AtOnce takes along whatever waited. Write gives nil for nothing left to say.
+type Gathering struct {
+	Wait   time.Duration
+	AtOnce []string
+	Write  func(ctx context.Context, v *Viewer, notices []Notice, answers bool) (*Letter, error)
+}
+
+func (e *Engine) Gathers(g Gathering) { e.notices.gathering = &g }
+
+func (w *Work) gather(id, user int64, email, kind string, record any) error {
+	if box, host, err := w.e.goesBy(w.Ctx, w.Tx, "notice", user); err != nil || box == 0 && !host {
+		return err
+	}
+	g, at := w.e.notices.gathering, w.e.Now()
+	if !slices.Contains(g.AtOnce, kind) {
+		at = at.Add(g.Wait)
+	}
+	res, err := w.Tx.ExecContext(w.Ctx, `UPDATE outbox SET send_at = min(send_at, ?) WHERE state = 'waiting' AND body = '' AND user_id = ? AND notification_id IN (SELECT id FROM notification WHERE user_id = ?2 AND record_id = ?)`,
+		at.UTC().Format(Stamp), user, record)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n > 0 {
+		return nil
+	}
+	return w.Exec(`INSERT INTO outbox (purpose, user_id, to_addresses, subject, body, notification_id, created_at, send_at) VALUES ('notice', ?, json_array(?), '', '', ?, ?, ?)`, user, email, id, w.Now, at.UTC().Format(Stamp))
+}
+
+// written fills in a letter that says what was gathered. It is false when there is nothing left of it to say.
+func (e *Engine) written(ctx context.Context, o *Outgoing, answers bool) (bool, error) {
+	if o.Mail.Text != "" || !o.notice.Valid || e.notices.gathering == nil {
+		return true, nil
+	}
+	v, err := e.People(ctx, o.reader.Int64)
+	if err != nil {
+		return false, err
+	}
+	query, args := e.BellSQL(v, e.BellLines(e.Catalog(), v), fmt.Sprintf(`(SELECT * FROM notification WHERE user_id = %d AND mailed_at IS NULL AND id >= %d AND (id = %[2]d OR record_id = (SELECT record_id FROM notification WHERE id = %[2]d)))`, o.reader.Int64, o.notice.Int64), " ORDER BY n.id")
+	notices, err := e.noticesOf(ctx, v, query, args)
+	if err != nil {
+		return false, err
+	}
+	choices, err := e.choices(ctx, e.db, o.reader.Int64)
+	if err != nil {
+		return false, err
+	}
+	notices = slices.DeleteFunc(notices, func(n Notice) bool { return !e.byMail(choices, n.Kind) })
+	if len(notices) == 0 {
+		return false, nil
+	}
+	l, err := e.notices.gathering.Write(ctx, v, notices, answers)
+	if err != nil || l == nil {
+		return false, err
+	}
+	o.Mail.Subject, o.Mail.Text, o.Mail.HTML, o.audience = Cut(l.Subject, 255), l.Body, l.HTML, l.Audience
+	for _, n := range notices {
+		o.told = append(o.told, n.ID)
+	}
+	return true, nil
+}
+
+// MailState is how letters leave here, and what came of them.
+type MailState struct {
+	By      string       `json:"by"` // mailbox, host, or nothing at all
+	Address string       `json:"address,omitempty"`
+	Answers bool         `json:"answers"`
+	Waiting int          `json:"waiting"`
+	Sent    int          `json:"sent"` // in the last day
+	Failed  []FailedMail `json:"failed"`
+}
+
+type FailedMail struct {
+	ID      int64  `json:"id"`
+	To      string `json:"to"`
+	Subject string `json:"subject"`
+	Error   string `json:"error"`
+	At      string `json:"created_at"`
+}
+
+func (e *Engine) MailState(ctx context.Context, v *Viewer) (*MailState, error) {
+	if err := OnlyAdmin(v); err != nil {
+		return nil, err
+	}
+	m := &MailState{Failed: []FailedMail{}}
+	box, host, err := e.goesBy(ctx, e.db, "notice", 0)
+	if err != nil {
+		return nil, err
+	}
+	if box != 0 {
+		m.By, m.Answers = "mailbox", e.takeAnswer != nil
+		if err := e.db.QueryRowContext(ctx, `SELECT address FROM mailbox WHERE id = ?`, box).Scan(&m.Address); err != nil {
+			return nil, err
+		}
+	} else if host {
+		m.By = "host"
+	}
+	if err := e.db.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM outbox WHERE state = 'waiting'), (SELECT count(*) FROM outbox WHERE state = 'sent' AND sent_at > ?)`, e.Now().Add(-24*time.Hour).UTC().Format(Stamp)).Scan(&m.Waiting, &m.Sent); err != nil {
+		return nil, err
+	}
+	return m, Each(ctx, e.db, `SELECT id, (SELECT group_concat(value, ', ') FROM json_each(to_addresses)), subject, error, created_at FROM outbox WHERE state = 'failed' AND item_id IS NULL ORDER BY id DESC LIMIT 50`, nil, func(rows *sql.Rows) error {
+		var f FailedMail
+		err := rows.Scan(&f.ID, &f.To, &f.Subject, &f.Error, &f.At)
+		m.Failed = append(m.Failed, f)
+		return err
+	})
+}
+
+// TestMail sends whoever asks a letter now, and says why it could not.
+func (e *Engine) TestMail(ctx context.Context, v *Viewer) error {
+	if err := OnlyAdmin(v); err != nil {
+		return err
+	}
+	o := &Outgoing{Purpose: "notice", Mail: Message{To: []string{v.Email}, Headers: map[string]string{}, Subject: i18n.T("mail.test", "{app} can send mail").String(), Text: i18n.T("mail.test_body", "This is the test you asked {app} for. Letters arrive as this one did.").String()}, files: "[]"}
+	road, box, err := e.sender(ctx, o)
+	if err != nil {
+		return err
+	} else if road == nil {
+		return Refusing(409, i18n.T("mail.no_road", "{app} has no way to send mail yet: connect a mailbox first."))
+	}
+	if err = e.dress(ctx, o, box); err == nil {
+		_, err = road.Send(ctx, o.Mail)
+	}
+	if err != nil && !TurnedDown(err) {
+		err = Refusing(502, i18n.T("mail.test_failed", "It could not be sent: {why}", "why", err.Error()))
+	}
+	return err
+}
+
+func (e *Engine) RetryMail(ctx context.Context, v *Viewer, id int64) error {
+	if err := OnlyAdmin(v); err != nil {
+		return err
+	}
+	_, err := e.db.ExecContext(ctx, `UPDATE outbox SET state = 'waiting', tries = 0, error = '', send_at = ? WHERE state = 'failed' AND item_id IS NULL AND ? IN (0, id)`, e.Stamp(), id)
+	return err
+}
+
+// goesBy is how a letter of a purpose leaves: from which mailbox, or by the host, or neither.
+func (e *Engine) goesBy(ctx context.Context, q Queryer, purpose string, user int64) (box int64, host bool, err error) {
+	roads := e.roads[purpose]
+	if roads == nil {
+		roads = []Road{BySharedBox}
+	}
+	for _, road := range roads {
+		if road == ByHost {
+			return 0, e.Host != nil, nil
+		}
+		err := q.QueryRowContext(ctx, `SELECT m.id FROM mailbox m JOIN connection n ON n.id = m.connection_id WHERE m.is_active = 1 AND n.state = 'connected'
+			AND CASE ?1 WHEN 'own' THEN m.kind = 'personal' AND m.user_id = ?2 WHEN 'notices' THEN m.id = (SELECT notice_mailbox_id FROM company) ELSE m.kind = 'support' END ORDER BY m.id LIMIT 1`,
+			string(road), user).Scan(&box)
+		if Ignore(err, sql.ErrNoRows) != nil || box != 0 {
+			return box, false, err
+		}
+	}
+	return 0, false, nil
+}
+
+func (e *Engine) ours(ctx context.Context, to []string) (bool, error) {
+	for _, address := range to {
+		err := e.Exists(ctx, e.db, `SELECT 1 FROM _user WHERE lower(email) = lower(?) AND gone_at IS NULL`, address)
+		if err != nil {
+			return false, Ignore(err, sql.ErrNoRows)
+		}
+	}
+	return true, nil
+}
+
+func (e *Engine) choices(ctx context.Context, q Queryer, user int64) (map[string]string, error) {
+	kept := "{}"
+	if err := q.QueryRowContext(ctx, `SELECT notify FROM user_setting WHERE user_id = ?`, user).Scan(&kept); Ignore(err, sql.ErrNoRows) != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+	return out, decode(cmp.Or(kept, "{}"), &out)
+}
+
+func (e *Engine) byMail(choices map[string]string, kind string) bool {
+	how := choices[kind]
+	return how == "mail" || how == "both" || how == "" && slices.Contains(e.notices.mailed, kind)
+}

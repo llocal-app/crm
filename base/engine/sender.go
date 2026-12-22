@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 type Sender interface {
@@ -22,6 +24,7 @@ const (
 	ByOwnBox    Road = "own"
 	ByNoticeBox Road = "notices"
 	BySharedBox Road = "shared"
+	ByHost      Road = "host"
 )
 
 type Outgoing struct {
@@ -31,6 +34,9 @@ type Outgoing struct {
 	tries                               int
 	files                               string
 	mailbox, user, item, reader, record sql.NullInt64
+	notice                              sql.NullInt64
+	told                                []int64
+	audience                            string
 }
 
 func (e *Engine) Roads(purpose string, by ...Road) { e.roads[purpose] = by }
@@ -40,8 +46,8 @@ func (e *Engine) Sending(step func(context.Context, *Outgoing) (refused string, 
 }
 
 func (e *Engine) Post(ctx context.Context, q Queryer, purpose string, l Letter) error {
-	_, err := q.ExecContext(ctx, `INSERT INTO outbox (purpose, user_id, to_addresses, subject, body, notification_id, created_at, send_at) VALUES (?, ?, json_array(?), ?, ?, ?, ?7, ?7)`,
-		purpose, NullID(l.From), l.To, l.Subject, l.Body, NullID(l.Notice), e.Stamp())
+	_, err := q.ExecContext(ctx, `INSERT INTO outbox (purpose, user_id, to_addresses, subject, body, body_html, notification_id, created_at, send_at) VALUES (?, ?, json_array(?), ?, ?, ?, ?, ?8, ?8)`,
+		purpose, NullID(l.From), l.To, l.Subject, l.Body, l.HTML, NullID(l.Notice), e.Stamp())
 	return err
 }
 
@@ -68,6 +74,14 @@ func (e *Engine) sendMail(ctx context.Context, j *Job) error {
 		} else if road == nil {
 			continue
 		}
+		if says, err := e.written(ctx, o, box != nil); err != nil {
+			return err
+		} else if !says {
+			if _, err := e.db.ExecContext(ctx, `DELETE FROM outbox WHERE id = ?`, o.ID); err != nil {
+				return err
+			}
+			continue
+		}
 		if err := e.dress(ctx, o, box); err != nil {
 			return err
 		}
@@ -86,12 +100,12 @@ func (e *Engine) sendMail(ctx context.Context, j *Job) error {
 
 func (e *Engine) outgoing(ctx context.Context) ([]*Outgoing, error) {
 	var out []*Outgoing
-	err := Each(ctx, e.db, `SELECT o.id, o.tries, o.purpose, o.mailbox_id, o.user_id, o.item_id, o.to_addresses, o.cc_addresses, o.bcc_addresses, o.subject, o.body, o.file_ids, coalesce(o.reply_to_ref, ''),
-		n.user_id, n.record_id FROM outbox o LEFT JOIN notification n ON n.id = o.notification_id WHERE o.state = 'waiting' AND o.send_at <= ? ORDER BY o.send_at, o.id LIMIT 50`,
+	err := Each(ctx, e.db, `SELECT o.id, o.tries, o.purpose, o.mailbox_id, o.user_id, o.item_id, o.to_addresses, o.cc_addresses, o.bcc_addresses, o.subject, o.body, o.body_html, o.file_ids, coalesce(o.reply_to_ref, ''),
+		n.user_id, n.record_id, n.id FROM outbox o LEFT JOIN notification n ON n.id = o.notification_id WHERE o.state = 'waiting' AND o.send_at <= ? ORDER BY o.send_at, o.id LIMIT 50`,
 		[]any{e.Stamp()}, func(rows *sql.Rows) error {
 			o := &Outgoing{Mail: Message{Headers: map[string]string{}}}
 			var to, cc, bcc string
-			if err := rows.Scan(&o.ID, &o.tries, &o.Purpose, &o.mailbox, &o.user, &o.item, &to, &cc, &bcc, &o.Mail.Subject, &o.Mail.Text, &o.files, &o.Mail.InReplyTo, &o.reader, &o.record); err != nil {
+			if err := rows.Scan(&o.ID, &o.tries, &o.Purpose, &o.mailbox, &o.user, &o.item, &to, &cc, &bcc, &o.Mail.Subject, &o.Mail.Text, &o.Mail.HTML, &o.files, &o.Mail.InReplyTo, &o.reader, &o.record, &o.notice); err != nil {
 				return err
 			}
 			o.Mail.Subject, o.Mail.InReplyTo = strings.Join(strings.Fields(o.Mail.Subject), " "), messageOf(o.Mail.InReplyTo)
@@ -119,24 +133,17 @@ func (e *Engine) refused(ctx context.Context, o *Outgoing) (bool, error) {
 }
 
 func (e *Engine) sender(ctx context.Context, o *Outgoing) (Sender, *Box, error) {
-	id, roads := o.mailbox, e.roads[o.Purpose]
-	if roads == nil {
-		roads = []Road{BySharedBox}
+	id, host, err := o.mailbox.Int64, false, error(nil)
+	if id == 0 {
+		id, host, err = e.goesBy(ctx, e.db, o.Purpose, o.user.Int64)
 	}
-	for _, road := range roads {
-		if id.Valid {
-			break
-		}
-		if err := Ignore(e.db.QueryRowContext(ctx, `SELECT m.id FROM mailbox m JOIN connection n ON n.id = m.connection_id WHERE m.is_active = 1 AND n.state = 'connected'
-			AND CASE ?1 WHEN 'own' THEN m.kind = 'personal' AND m.user_id = ?2 WHEN 'notices' THEN m.id = (SELECT notice_mailbox_id FROM company) ELSE m.kind = 'support' END ORDER BY m.id LIMIT 1`,
-			string(road), o.user).Scan(&id), sql.ErrNoRows); err != nil {
-			return nil, nil, err
-		}
+	if err != nil || id == 0 && !host {
+		return nil, nil, err
 	}
-	if !id.Valid {
-		return nil, nil, nil
+	if host {
+		return hosted{e}, nil, nil
 	}
-	b, err := e.BoxOf(ctx, id.Int64, "")
+	b, err := e.BoxOf(ctx, id, "")
 	if err != nil || b == nil {
 		return nil, nil, err
 	}
@@ -147,10 +154,25 @@ func (e *Engine) sender(ctx context.Context, o *Outgoing) (Sender, *Box, error) 
 	return box, b, err
 }
 
+var errOutside = Refusing(400, i18n.T("mail.outside", "Only a connected mailbox writes to an address outside {app}."))
+
+type hosted struct{ e *Engine }
+
+func (h hosted) Send(ctx context.Context, m Message) (string, error) {
+	if ours, err := h.e.ours(ctx, m.To); err != nil {
+		return "", err
+	} else if !ours {
+		return "", errOutside
+	}
+	return h.e.Host.Send(ctx, m)
+}
+
 func (e *Engine) dress(ctx context.Context, o *Outgoing, b *Box) error {
 	m := &o.Mail
-	m.ID, m.From, m.Date = MessageID(b.Address), b.Address, e.Now()
-	if b.Kind != "personal" {
+	m.Date = e.Now()
+	if b == nil {
+		m.ID, m.Headers["Auto-Submitted"] = MessageID(""), "auto-generated"
+	} else if m.ID, m.From = MessageID(b.Address), b.Address; b.Kind != "personal" {
 		m.Headers["X-Loop"], m.Headers["Auto-Submitted"] = b.Address, "no"
 	}
 	var files []int64
@@ -189,7 +211,7 @@ func (e *Engine) before(ctx context.Context, m *Message, query string, args ...a
 func (e *Engine) went(ctx context.Context, o *Outgoing, went string, failed error) error {
 	state, why, at := "sent", "", any(e.Stamp())
 	if failed != nil {
-		if state, why, at = "waiting", failed.Error(), nil; o.tries >= 4 || failed == ErrReconnect {
+		if state, why, at = "waiting", failed.Error(), nil; o.tries >= 4 || failed == ErrReconnect || failed == errOutside {
 			state = "failed"
 		}
 	}
@@ -197,7 +219,7 @@ func (e *Engine) went(ctx context.Context, o *Outgoing, went string, failed erro
 		return err
 	}
 	if state == "sent" {
-		if _, err := e.db.ExecContext(ctx, `UPDATE notification SET mailed_at = ? WHERE id = (SELECT notification_id FROM outbox WHERE id = ?)`, at, o.ID); err != nil {
+		if _, err := e.db.ExecContext(ctx, `UPDATE notification SET mailed_at = ? WHERE id IN (`+Ints(append(o.told, o.notice.Int64))+`)`, at); err != nil {
 			return err
 		}
 		if err := e.threaded(ctx, o, cmp.Or(went, o.Mail.ID)); err != nil {

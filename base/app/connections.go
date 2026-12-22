@@ -56,6 +56,11 @@ func (a *App) connectionRoutes(on shared) {
 		return map[string]string{"url": address}, err
 	}))
 	on.Get("/api/connect/return", a.connected)
+	on.Get("/api/setup/mail", a.As(func(v *engine.Viewer, r *http.Request) (any, error) { return a.E.MailState(r.Context(), v) }))
+	on.Post("/api/setup/mail/test", a.As(func(v *engine.Viewer, r *http.Request) (any, error) { return nil, a.E.TestMail(r.Context(), v) }))
+	on.Post("/api/setup/mail/retry", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
+		return nil, a.E.RetryMail(r.Context(), v, asked(r, "id"))
+	}))
 	on.Delete("/api/connections/{id}", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
 		return nil, a.E.Disconnect(r.Context(), v, ID(r))
 	}))

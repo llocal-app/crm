@@ -19,10 +19,13 @@ type flowRegistry struct {
 	flowConditions map[string]Condition
 	flowFacts      map[string]Fact
 	flowsReady     []readyFlow
+	flowPlaces     *FlowPlaces
+	spelled        map[string]map[string]string
+	payloads       []func(*Doing, map[string]any) error
 }
 
 func newFlowRegistry() flowRegistry {
-	return flowRegistry{stepKinds: stepKinds{of: map[string]*StepKind{}}, flowTriggers: map[string]Trigger{}, flowConditions: map[string]Condition{}, flowFacts: map[string]Fact{}}
+	return flowRegistry{stepKinds: stepKinds{of: map[string]*StepKind{}}, flowTriggers: map[string]Trigger{}, flowConditions: map[string]Condition{}, flowFacts: map[string]Fact{}, spelled: map[string]map[string]string{}}
 }
 
 type StepKind struct {
@@ -50,9 +53,11 @@ func (e *Engine) Step(name string, kind StepKind) *StepKind {
 	return was
 }
 
+// Trigger is a start of an app's own. One that Changes a record comes with what changed, as {{change.field}} reads it.
 type Trigger struct {
-	Own   func() any
-	Check func(*Checking)
+	Own     func() any
+	Check   func(*Checking)
+	Changes bool
 }
 
 func (e *Engine) Trigger(name string, t Trigger) {
@@ -127,6 +132,11 @@ type Checking struct {
 func (k *Checking) Step() *Step { return &k.st.Step }
 
 func (k *Checking) Object() *Object { return k.on }
+
+// Viewer is who the flow reads as, nil where nothing is kept from it.
+func (k *Checking) Viewer() *Viewer { return k.facts.who }
+
+func (k *Checking) In() bool { return k.each >= 0 }
 
 func (k *Checking) Start() any { return k.f.detail.Own }
 
@@ -298,6 +308,14 @@ func (d *Doing) Record() int64 { return d.id }
 func (d *Doing) Flow() int64 { return d.r.f.id }
 
 func (d *Doing) Person() int64 { return d.r.starter }
+
+// Reads is who the flow reads as, nil where nothing is kept from it.
+func (d *Doing) Reads() *Viewer { return d.who() }
+
+// Cause is what set the flow off, by the names StartFlows was given.
+func (d *Doing) Cause(name string) any { return d.facts().cause(name) }
+
+func (d *Doing) Idle() { d.out.idle = true }
 
 func (d *Doing) once() string {
 	if l := d.r.kept.Each; l != nil && d.st.each >= 0 {

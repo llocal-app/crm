@@ -396,7 +396,7 @@ func TestEachStep(t *testing.T) {
 	if e.count(t, `SELECT count(*) FROM notification WHERE user_id = 1 AND kind = 'flow' AND body LIKE 'Big deals failed at step 8:%'`) != 1 {
 		t.Error("the Admin was not told the run failed")
 	}
-	if list := must(e.Flows(ctx, ana))(t); !strings.Contains(fmt.Sprintf("%+v", list), "Big deals") {
+	if list := must(e.Flows(ctx, ana, 0))(t); !strings.Contains(fmt.Sprintf("%+v", list), "Big deals") {
 		t.Errorf("flows: %+v", list)
 	}
 	ok(t, e.RetryRun(ctx, ana, run.ID))
@@ -735,7 +735,7 @@ func TestAFlowIsCheckedWhenSaved(t *testing.T) {
 // The ready-made flows are there, switched off; those that hand records round wait for a team.
 func TestTheReadyMadeFlows(t *testing.T) {
 	e := start(t).cases()
-	flows := must(e.Flows(ctx, ana))(t)
+	flows := must(e.Flows(ctx, ana, 0))(t)
 	if len(flows) != 12 {
 		t.Fatalf("ready-made: %+v", flows)
 	}

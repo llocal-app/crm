@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -123,6 +124,20 @@ type Fact struct {
 
 func (e *Engine) Fact(name string, f Fact) { e.flowFacts[name] = f }
 
+// Spelled lets a value be asked for by other names too, as another system calls it: of an object's records, of a
+// person ("user"), of a stage ("stage"), or by itself (""), where a name may stand for a path.
+func (e *Engine) Spelled(object string, names map[string]string) {
+	all := map[string]string{}
+	for as, name := range names {
+		all[strings.ToLower(as)] = name
+	}
+	e.spelled[object] = all
+}
+
+func (e *Engine) called(object, name string) string {
+	return cmp.Or(e.spelled[object][strings.ToLower(name)], name)
+}
+
 type facts struct {
 	e      *Engine
 	c      *Catalog
@@ -189,6 +204,9 @@ type group map[string]any
 
 func (g group) Get(name string) (any, bool) {
 	value, known := g[name]
+	if !known {
+		value, known = g[strings.ToLower(name)]
+	}
 	if later, is := value.(func() any); is {
 		return later(), true
 	}
@@ -203,9 +221,32 @@ func (c choice) Get(name string) (any, bool) { return string(c), name == "name" 
 
 func (c choice) String() string { return string(c) }
 
+type stageValue struct {
+	choice
+	category string
+	e        *Engine
+}
+
+func (s stageValue) Get(name string) (any, bool) {
+	if s.e.called("stage", name) == "category" {
+		return choice(s.category), true
+	}
+	return s.choice.Get(name)
+}
+
 func (s *facts) String() string { return s.f.name }
 
 func (s *facts) Get(name string) (any, bool) {
+	if head, rest, deep := strings.Cut(s.e.called("", name), "."); deep {
+		value, known := s.Get(head)
+		of, is := value.(values.Object)
+		if !known || !is {
+			return nil, false
+		}
+		return of.Get(rest)
+	} else if head != name {
+		name = head
+	}
 	if value, own := s.own(name); own {
 		return value, true
 	}
@@ -233,7 +274,7 @@ func (s *facts) own(name string) (any, bool) {
 	case "person":
 		return s.person(s.run.startedBy()), true
 	case "change", "changes":
-		if changes(s.f.trigger) || s.f.trigger == "any_change" || s.f.trigger == "assigned" {
+		if changes(s.f.trigger) || s.f.trigger == "any_change" || s.f.trigger == "assigned" || s.e.flowTriggers[s.f.trigger].Changes {
 			all := s.changes()
 			if name == "changes" {
 				return all, true
@@ -328,14 +369,21 @@ func (s *facts) kind(id int64) *Object {
 
 func (s *facts) person(id int64) any {
 	if s.sample {
-		return group{"id": 1.0, "name": "Ann", "email": "ann@example.com"}
+		return s.themselves(group{"id": 1.0, "name": "Ann", "email": "ann@example.com"})
 	}
 	var name, email string
 	if err := s.q.QueryRowContext(s.ctx, `SELECT name, email FROM _user WHERE id = ?`, id).Scan(&name, &email); err != nil {
 		s.fail(Ignore(err, sql.ErrNoRows))
 		return nil
 	}
-	return group{"id": float64(id), "name": name, "email": email}
+	return s.themselves(group{"id": float64(id), "name": name, "email": email})
+}
+
+func (s *facts) themselves(g group) group {
+	for as, name := range s.e.spelled["user"] {
+		g[as] = g[name]
+	}
+	return g
 }
 
 func (s *facts) changes() []any {
@@ -364,6 +412,12 @@ func (s *facts) said(f *Field, v any) any {
 	if n, whole := v.(float64); whole && n == math.Trunc(n) {
 		v = int64(n)
 	}
+	if name, is := v.(string); is && f.Lookup != "" && s.who != nil && s.e.scoped[f.Lookup] != nil {
+		seen, _, err := s.e.idsOf(s.ctx, s.q, s.c, s.who, Query{Object: f.Lookup, Filters: []Filter{{"name", "=", name}}}, 1)
+		if s.fail(err); len(seen) == 0 {
+			return nil
+		}
+	}
 	if v == nil || f.Lookup != "" {
 		return v
 	}
@@ -377,6 +431,9 @@ func (s *facts) comment() any {
 	item, _ := s.cause("item").(float64)
 	return s.remark(int64(item))
 }
+
+// Remark is a note, as {{comment}} reads one.
+func (d *Doing) Remark(item int64) any { return d.facts().remark(item) }
 
 func (s *facts) remark(item int64) any {
 	var body, at, kind string
@@ -456,6 +513,7 @@ func (t *thing) String() string {
 
 func (t *thing) Get(name string) (any, bool) {
 	s := t.s
+	name = s.e.called(t.o.Name, name)
 	switch name {
 	case "id":
 		return float64(t.id), true
@@ -507,8 +565,12 @@ func (t *thing) comments() []any {
 	if t.s.sample {
 		return []any{t.s.comment()}
 	}
+	if here, err := t.s.e.ValueAt(t.s.ctx, t.s.q, t.s.c, t.s.who, t.o, t.id, "created_at"); err != nil || here == nil {
+		t.s.fail(err)
+		return []any{}
+	}
 	ids, err := idsIn(t.s.ctx, t.s.q, `SELECT i.id FROM conversation_link l JOIN item i ON i.conversation_id = l.conversation_id JOIN conversation c ON c.id = i.conversation_id
-		WHERE l.record_id = ? AND i.kind = 'note' AND c.private_user_id IS NULL ORDER BY i.occurred_at DESC, i.id DESC LIMIT 100`, t.id)
+		WHERE l.record_id = ? AND i.kind = 'note' AND c.private_user_id IS NULL AND c.audience IS NULL ORDER BY i.occurred_at DESC, i.id DESC LIMIT 100`, t.id)
 	t.s.fail(err)
 	out := []any{}
 	for _, id := range ids {
@@ -577,7 +639,13 @@ func (s *facts) typed(f *Field, v any) any {
 		return at
 	case "lookup":
 		return s.thing(f.Target, Num(v))
-	case "stage", "picklist":
+	case "stage":
+		category := "category"
+		if st := s.c.StageByID[Num(v)]; st != nil {
+			category = st.Category
+		}
+		return stageValue{choice(words), category, s.e}
+	case "picklist":
 		return choice(words)
 	case "multi_picklist":
 		out := []any{}
@@ -679,6 +747,8 @@ func (d *Doing) stored(f *Field, value any) any {
 		return v.String()
 	case choice:
 		return string(v)
+	case stageValue:
+		return string(v.choice)
 	case float64:
 		if f.As() == "currency" {
 			return int64(math.Round(v * math.Pow10(d.C.Company.Digits)))
