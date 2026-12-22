@@ -239,7 +239,7 @@ func swap(ctx context.Context, q Queryer, f *Field, from int64, to any, only str
 
 func (s *Select) linked(n *node, f *Field, targets string) string {
 	if f.Name == "followers" && f.Object == nil {
-		return fmt.Sprintf("%s.id IN (SELECT record_id FROM follower WHERE user_id IN (%s))", n.rec, targets)
+		return fmt.Sprintf("%s.id IN (SELECT f.record_id FROM follower f WHERE f.user_id IN (%s)%s)", n.rec, targets, s.following())
 	}
 	return s.found(n, f, "IN", fmt.Sprintf("SELECT record_id FROM field_link WHERE field_id = %d AND target IN (%s)", f.ID, targets))
 }

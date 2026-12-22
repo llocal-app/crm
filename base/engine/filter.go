@@ -144,6 +144,15 @@ func (s *Select) cond(f Filter) (string, error) {
 		}
 		return x + " IN (" + ids + ")", err
 	}
+	if s.lacks(n, field) && f.Value != nil && f.Value != "" && strings.Contains(" = < <= > >= in contains starts ", " "+f.Op+" ") {
+		// A value it hasn't is never one of these, so the column stands bare, for its index to answer.
+		had, err := s.held(n, n.tbl+"."+Ident(field.Column), field, f)
+		return "(" + had + " AND (" + s.absent(n, field) + ") IS NOT TRUE)", err
+	}
+	return s.held(n, x, field, f)
+}
+
+func (s *Select) held(n *node, x string, field *Field, f Filter) (string, error) {
 	if !s.guarded(field) {
 		return s.compare(x, field, f)
 	}
