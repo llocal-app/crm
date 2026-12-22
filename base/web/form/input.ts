@@ -205,9 +205,9 @@ const toUTC = (local: string) => new Date(local).toISOString().slice(0, 19) + 'Z
         </div>
       }
       @case ('many') {
-        <div class="manypick" [class.listed]="f.format === 'checkboxes'" role="group" [attr.aria-label]="f.label">
+        <div class="manypick" [class.listed]="f.kind === 'checkboxes'" role="group" [attr.aria-label]="f.label">
           @for (o of options(); track o.value) {
-            <label [class.chip]="f.format !== 'checkboxes'" [class.on]="v?.includes(o.value)"><input type="checkbox" [class.sr-only]="f.format !== 'checkboxes'" [checked]="v?.includes(o.value)" (change)="emit(many(v, '' + o.value))" />{{ o.label }}</label>
+            <label [class.chip]="f.kind !== 'checkboxes'" [class.on]="v?.includes(o.value)"><input type="checkbox" [class.sr-only]="f.kind !== 'checkboxes'" [checked]="v?.includes(o.value)" (change)="emit(many(v, '' + o.value))" />{{ o.label }}</label>
           }
         </div>
       }
@@ -247,7 +247,7 @@ export class InputOf {
 
   protected readonly control = computed(() => {
     const k = this.field().type === 'rollup' ? this.kind() : this.field().type;
-    return ({ lookup: 'lookup', multi_lookup: 'several', duration: 'duration', picklist: this.field().format === 'radio' ? 'one' : 'select', stage: 'select', multi_picklist: 'many', checkbox: 'checkbox', long_text: 'long', rich_text: 'rich', date: 'date', datetime: 'datetime', number: 'number', percent: 'number', currency: 'number', decimal: 'number' } as Record<string, string>)[k] ?? 'text';
+    return ({ lookup: 'lookup', multi_lookup: 'several', duration: 'duration', picklist: this.field().kind === 'radio' ? 'one' : 'select', stage: 'select', multi_picklist: 'many', checkbox: 'checkbox', long_text: 'long', rich_text: 'rich', date: 'date', datetime: 'datetime', number: 'number', percent: 'number', currency: 'number', decimal: 'number' } as Record<string, string>)[k] ?? 'text';
   });
 
   protected readonly options = computed(() => {

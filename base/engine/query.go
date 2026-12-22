@@ -1106,6 +1106,10 @@ func (e *Engine) Find(ctx context.Context, v *Viewer, words, object string, name
 		return hits, nil
 	}
 	titled := names && o.title != nil
+	if hits, err = e.byKey(ctx, c, v, o, words); err != nil {
+		return nil, err
+	}
+	keyed := len(hits)
 	query, args := e.FindSQL(c, v, o, words, names && !titled, limit)
 	err = Each(ctx, e.db, query, args, func(rows *sql.Rows) error {
 		var h Hit
@@ -1114,7 +1118,9 @@ func (e *Engine) Find(ctx context.Context, v *Viewer, words, object string, name
 			return err
 		}
 		h.Object, h.Name = c.ByID[kind].Name, e.Called(v, c.ByID[kind], h.Name)
-		hits = append(hits, h)
+		if keyed == 0 || h.ID != hits[0].ID {
+			hits = append(hits, h)
+		}
 		return nil
 	})
 	if err != nil || names && !titled {

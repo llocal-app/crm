@@ -157,7 +157,8 @@ On an app's page:
 - `editor/editor.ts` is the box alone, for a form of an app's own. The code behind it comes with the first
   one shown. `around` is where its files go and whom `@` finds; without it there are neither. `editor/draft.ts` keeps a draft;
 - a record's page has the notes' box and timeline already. A `TalkKind` whose `oldestFirst` is true starts
-  with the oldest, its box at the end;
+  with the oldest, its box at the end; one whose `faces` is true draws who said it in place of a glyph, one whose
+  `tabs` is true shows one of its `filters` at a time, and `words` names what it writes;
 - `web/package.json` of an app needs the `prosemirror-` packages and `gemoji` at the CRM's versions.
 
 ## An app's screens
@@ -167,6 +168,14 @@ github.com/llocal-app/crm/base/cmd/copy` writes from its root: `web/` to `web/sr
 language but English to `web/src/app/words/`, and the kit's design system to `web/src/app/ui/` and
 `web/src/styles/`. An app's test calls `copies.Differences(".")`, which names each file that is not its
 source's copy, and the source to change.
+
+What a page of an app's own is made of:
+
+- `<app-change object="visit" [rec]="r" [field]="f" (saved)="show($event)" (closed)="shut()" />` (`form/change.ts`) is one
+  field changed where it stands: saved when left, and a change made meanwhile shown beside one's own. `among` gives a
+  lookup its choices. `<app-input>` alone draws every kind of field, several records, a length of time and an exact number too;
+- `<app-present object="visit" [id]="id" />` (`record/present.ts`) is who else has the record open;
+- `api.spelled(seconds)` and `api.seconds('1d 4h')` write and read a length of time in the company's own days.
 
 `configure(manifest, routes)` (`web/config.ts`) is an app's whole `appConfig`; a route of its own comes
 before the shared one at the same path. The manifest (`web/manifest.ts`) says the app's name, glyphs,
