@@ -1,0 +1,293 @@
+package engine
+
+import (
+	"cmp"
+	"context"
+	"database/sql"
+	"fmt"
+	"io"
+	"net/http"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/llocal-app/crm/base/bundle"
+	"github.com/llocal-app/crm/base/i18n"
+)
+
+// What a line carries beside its fields: who follows the record, and what it went through.
+
+func (l *loader) followed(w *Work, record int64, line bundle.Line) error {
+	for _, ref := range line.Followers {
+		if user, _, err := l.who(w.Ctx, w.Tx, ref); err != nil {
+			return err
+		} else if user != 0 {
+			if err := w.Exec(`INSERT INTO follower (record_id, user_id) VALUES (?, ?) ON CONFLICT DO NOTHING`, record, user); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func (l *loader) lived(w *Work, om *ObjectMap, s *staged, written int64) error {
+	if s.state != "made" || s.record == 0 {
+		return nil
+	}
+	if written > 0 {
+		if err := w.Exec(`DELETE FROM field_history WHERE record_id = ? AND id > ?`, s.record, written); err != nil {
+			return err
+		}
+		if err := w.Exec(`UPDATE record SET updated_at = coalesce(?, created_at) WHERE id = ?`, Moment(s.line.UpdatedAt), s.record); err != nil {
+			return err
+		}
+	}
+	return l.past(w, om, s)
+}
+
+func (l *loader) past(w *Work, om *ObjectMap, s *staged) error {
+	o, so := l.c.ByName[om.To], SourceObject(&l.r.Manifest, om.Source)
+	for _, t := range s.line.History {
+		by, waits, err := l.who(w.Ctx, w.Tx, t.By)
+		if err != nil {
+			return err
+		}
+		at := Moment(t.At)
+		keep := func(field, from, to any) error {
+			return w.Exec(`INSERT INTO field_history (record_id, field_id, event, old_value, new_value, changed_at, changed_by, through, source_owner_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				s.record, field, cmp.Or(t.Event, "changed"), from, to, at, NullID(by), Nullable(t.Through), NullID(waits))
+		}
+		if t.Event != "" && at != nil {
+			if err := keep(nil, Nullable(t.From), Nullable(t.To)); err != nil {
+				return err
+			}
+			continue
+		}
+		sf, fm := bundle.Field{Name: t.Field}, FieldMap{To: t.Field}
+		if i := slices.IndexFunc(om.Fields, func(fm FieldMap) bool { return fm.Source == t.Field }); i >= 0 {
+			fm = om.Fields[i]
+			sf = so.Fields[slices.IndexFunc(so.Fields, func(f bundle.Field) bool { return f.Name == t.Field })]
+		}
+		if fm.To == "" && workedOut(o, t.Field) {
+			fm.To = t.Field
+		}
+		f := o.byName[fm.To]
+		if f == nil || at == nil {
+			continue
+		}
+		from, err := l.then(w, sf, f, fm, t.From)
+		if err != nil {
+			return err
+		}
+		to, err := l.then(w, sf, f, fm, t.To)
+		if err != nil {
+			return err
+		}
+		if from == to && f.Type != "long_text" && f.Type != "rich_text" {
+			continue
+		}
+		if err := keep(f.ID, from, to); err != nil {
+			return err
+		}
+	}
+	return w.Replay(o.Name, s.record)
+}
+
+func (l *loader) then(w *Work, sf bundle.Field, f *Field, fm FieldMap, text string) (any, error) {
+	if text = strings.TrimSpace(text); text == "" {
+		return nil, nil
+	}
+	switch {
+	case f.Target != nil && f.Target.Name == "user":
+		user, _, err := l.who(w.Ctx, w.Tx, text)
+		return f.kept(NullID(user)), err
+	case f.Type == "lookup" && f.Lookup != "*":
+		id, _, err := l.point(w.Ctx, w.Tx, sf, f, text, true)
+		return f.kept(NullID(id)), err
+	case f.Of != nil:
+		ids, _, err := l.pointMany(w.Ctx, w.Tx, sf, f, text, true)
+		return f.kept(ids), err
+	case f.Type == "stage":
+		if st := l.c.stageNamed(f.Object.Name, cmp.Or(fm.Values[text], text)); st != nil {
+			return f.kept(st.ID), nil
+		}
+		return nil, nil
+	}
+	v, err := l.c.shape(f, &fm, text)
+	if err == nil && v != nil {
+		v, err = l.c.Value(f, v, true)
+	}
+	if err != nil {
+		return nil, nil
+	}
+	return f.kept(v), nil
+}
+
+// Trying is a row in a trial, from which the rows it points at are read as they came.
+type Trying struct {
+	bundle.Line
+	l   *loader
+	ctx context.Context
+	om  *ObjectMap
+}
+
+// To is the row a field points at, nil when it does not come.
+func (t *Trying) To(field string) *Trying {
+	so := SourceObject(&t.l.r.Manifest, t.om.Source)
+	for _, fm := range t.om.Fields {
+		id := t.Refs[fm.Source]
+		if fm.To != field || id == "" {
+			continue
+		}
+		object := so.Fields[slices.IndexFunc(so.Fields, func(f bundle.Field) bool { return f.Name == fm.Source })].Lookup
+		var content string
+		err := t.l.stage.QueryRowContext(t.ctx, `SELECT content FROM import_row WHERE source_object = ?1 AND source_id = coalesce((SELECT source_id FROM import_also WHERE source_object = ?1 AND also = ?2), ?2)`, object, id).Scan(&content)
+		to := &Trying{l: t.l, ctx: t.ctx, om: t.l.maps[object]}
+		if err == nil && to.om != nil && Unstage(content, &to.Line) == nil {
+			return to
+		}
+	}
+	return nil
+}
+
+func (l *loader) tried(ctx context.Context, om *ObjectMap, s *staged) {
+	if ask := l.e.landings[om.To].Tried; l.dry && ask != nil && s.state != "refused" {
+		if why := ask(&Trying{s.line, l, ctx, om}); why != "" {
+			s.state, s.note = "refused", why
+		}
+	}
+}
+
+func (l *loader) waits(w *Work, record int64, people map[*Field]int64) error {
+	for f, source := range people {
+		if err := w.Exec(`INSERT OR REPLACE INTO pending_user (record_id, field_id, source_owner_id) VALUES (?, ?, ?)`, record, f.ID, source); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+var foreign = regexp.MustCompile(`\[@((?:[^\]\\]|\\.)*)\]\(mention:([^)\s]*)\)|(!?)\[((?:[^\]\\]|\\.)*)\]\(file:([^)?\s]+)([^)]*)\)`)
+
+func (l *loader) prose(ctx context.Context, q Queryer, text string, filled bool) string {
+	return foreign.ReplaceAllStringFunc(text, func(m string) string {
+		part := foreign.FindStringSubmatch(m)
+		if !strings.HasPrefix(m, "[@") {
+			if file := int64(0); filled {
+				l.stage.QueryRowContext(ctx, `SELECT coalesce(record_id, 0) FROM import_row WHERE source_object = ? AND source_id = ? AND state IN ('made', 'unchanged')`, l.files(), part[5]).Scan(&file)
+				if file != 0 {
+					return fmt.Sprintf("%s[%s](file:%d%s)", part[3], part[4], file, part[6])
+				}
+			}
+			return part[4]
+		}
+		called, here := part[1], ""
+		if name, ok := l.teamThere(part[2]); ok {
+			var team int64
+			if called = name; q.QueryRowContext(ctx, `SELECT id FROM _group WHERE name = ? COLLATE NOCASE AND gone_at IS NULL`, name).Scan(&team) == nil {
+				here = fmt.Sprint("team-", team)
+			}
+		} else if user := l.users[part[2]]; user != 0 {
+			here = fmt.Sprint(user)
+		}
+		for _, u := range l.r.Manifest.Users {
+			if called == "" && u.ID == part[2] {
+				called = u.Name
+			}
+		}
+		return fmt.Sprintf("[@%s](mention:%s)", cmp.Or(called, part[2]), here)
+	})
+}
+
+func (l *loader) files() string {
+	for _, om := range l.order {
+		if om.To == "file" {
+			return om.Source
+		}
+	}
+	return ""
+}
+
+func (l *loader) filled(ctx context.Context, om *ObjectMap, rows []staged) error {
+	return l.e.Write(ctx, importer(), func(w *Work) error {
+		for i := range rows {
+			s := &rows[i]
+			if s.done = true; s.state != "made" || s.record == 0 {
+				continue
+			}
+			for _, fm := range om.Fields {
+				text := TextOf(s.line.Fields[fm.Source])
+				f := target(l.c, om.To, fm.To)
+				if f == nil || !strings.Contains(text, "](file:") {
+					continue
+				}
+				words, err := w.Reads(Prose(l.prose(w.Ctx, w.Tx, text, true)))
+				if err != nil {
+					return err
+				}
+				if om.To == "activity" && f.Name == "body" {
+					err = w.Exec(`UPDATE item SET doc = ? WHERE id = ?`, words.Doc, s.record)
+				} else if f.Type == "rich_text" {
+					err = w.Exec(fmt.Sprintf(`UPDATE %s SET %s = ? WHERE id = ?`, Ident(f.Object.Table), Ident(f.Column)), document(words.Node), s.record)
+				}
+				if err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+}
+
+func (e *Engine) saidTo(ctx context.Context, audience string) (string, error) {
+	kind, id, _ := strings.Cut(audience, ":")
+	for _, a := range e.audiences {
+		if a.Kind == kind {
+			var name string
+			err := e.db.QueryRowContext(ctx, `SELECT name FROM (`+a.Named+`) WHERE id = ?`, id).Scan(&name)
+			return kind + ":" + name, Ignore(err, sql.ErrNoRows)
+		}
+	}
+	return audience, nil
+}
+
+func (l *loader) keptTo(w *Work, said string) (any, bool, error) {
+	kind, name, _ := strings.Cut(said, ":")
+	if said == "" {
+		return nil, true, nil
+	}
+	for _, a := range l.e.audiences {
+		if a.Kind == kind {
+			var id string
+			err := w.Tx.QueryRowContext(w.Ctx, `SELECT id FROM (`+a.Named+`) WHERE name = ? COLLATE NOCASE`, name).Scan(&id)
+			return kind + ":" + id, err == nil, Ignore(err, sql.ErrNoRows)
+		}
+	}
+	return nil, false, nil
+}
+
+// fetched is a file from the address a line gives, which is nobody's inside.
+func (e *Engine) fetched(ctx context.Context, address string) (io.ReadCloser, error) {
+	u, err := e.address(ctx, address)
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", "llocal-"+e.App)
+	resp, err := e.client().Do(req)
+	if err != nil {
+		return nil, Refusing(502, i18n.T("import.no_answer", "{host} didn’t send it.", "host", u.Host))
+	}
+	if resp.StatusCode != http.StatusOK || strings.HasPrefix(resp.Header.Get("Content-Type"), "text/html") {
+		resp.Body.Close()
+		return nil, Refusing(502, i18n.T("import.not_given", "{host} asks for a sign-in to give it.", "host", u.Host))
+	}
+	return resp.Body, nil
+}
+
+func wrote(row string) string {
+	return fmt.Sprintf("coalesce(u.name, (SELECT so.name FROM source_owner so WHERE so.id = %s.source_owner_id))", row)
+}

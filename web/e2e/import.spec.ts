@@ -102,7 +102,7 @@ test('a bundle comes across: mapping, a trial, the move, the check, Undo', async
   const made = { visit: ours('Visit'), visits: ours('Visits'), region: ours('Region') };
   await upload(page, 'salesforce.zip', bundle(`salesforce:00D${tag}`, who => `${who}${mark}@granite.example`, made));
   // The mapping, mostly decided: one stage there has none here, and it is red.
-  const stage = page.getByRole('combobox', { name: 'The stage Site Survey becomes' });
+  const stage = page.getByRole('combobox', { name: 'What Site Survey becomes' });
   await expect(stage).toBeVisible({ timeout: 20_000 });
   // Titled by where it came from and when, never by the file's name; no other system's ids or API names.
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^From Salesforce, [A-Z][a-z]{2} \d{1,2}$/);
@@ -409,9 +409,9 @@ test('a Data Export: every red line counted, what a stage needs asked on the map
   await whole(page, 'move-summit-map');
   await part(page, objects, 'move-summit-need');
   for (const [from, to] of [['Negotiation/Review', 'Negotiation'], ['Value Proposition', 'Qualification'], ['Id. Decision Makers', 'Proposal']]) {
-    await page.getByRole('combobox', { name: `The stage ${from} becomes` }).selectOption(to);
+    await page.getByRole('combobox', { name: `What ${from} becomes` }).selectOption(to);
     // A line set stays where it is while the person works down the list.
-    await expect(page.getByRole('combobox', { name: `The stage ${from} becomes` })).toBeVisible();
+    await expect(page.getByRole('combobox', { name: `What ${from} becomes` })).toBeVisible();
   }
   await at(page, 'Map', '1 to fix');
   await expect(ready.getByText('Fix the 1 in red first')).toBeVisible();
@@ -469,7 +469,7 @@ test('the trade show sheet keeps Nora as she is, splits a whole name, says what 
     summitMove = page.url();
     await expect(page.getByRole('region', { name: 'Ready to try' })).toBeVisible({ timeout: 20_000 });
     for (const [from, to] of [['Negotiation/Review', 'Negotiation'], ['Value Proposition', 'Qualification'], ['Id. Decision Makers', 'Proposal']])
-      await page.getByRole('combobox', { name: `The stage ${from} becomes` }).selectOption(to);
+      await page.getByRole('combobox', { name: `What ${from} becomes` }).selectOption(to);
     await page.getByRole('combobox', { name: 'The Closed Reason those that lack one are given' }).selectOption({ label: 'Price' });
     await page.getByRole('button', { name: 'Move it now' }).click();
     await expect(page.locator('.mv-line')).toHaveText(/came across/, { timeout: 30_000 });

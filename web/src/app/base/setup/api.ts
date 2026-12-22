@@ -124,22 +124,22 @@ export interface ImportRun {
   undo?: { removed: number; items: number; files: number; kept: number; line: string; kept_line?: string; stayed?: { object: string; record_id: number; name: string; why: string }[];
     undone_at?: string; restored?: number; touched?: number; made?: Made[]; setup?: number };
   pulled?: { object: string; label?: string; to?: string; fetched: number; total: number | null; is_done: boolean }[]; waiting?: string; since_at?: string; has_token?: boolean; is_key_refused?: boolean;
-  is_pull?: boolean; from?: string;
+  is_pull?: boolean; from?: string; is_day_first?: boolean;
 }
 export interface Credentials { address?: string; client_id?: string; secret?: string; email?: string; token?: string }
 export interface Match { source_object: string; source_id: string; name: string; record_id: number; record_name: string; from: string; why: 'id' | 'domain' | 'name'; field?: string; is_same: boolean | null }
 export interface FieldMap { source: string; to: string; make?: boolean; values?: Record<string, string>; type?: string; label?: string; seen?: string[]; problem?: string; note?: string; adds?: string[]; no_match?: boolean; missing?: string[];
-  nearest?: Record<string, string>; by?: string }
+  nearest?: Record<string, string>; by?: string; is_unsure?: boolean }
 export interface Needed { field: string; label: string; stage?: string; rows: number }
 export interface ObjectMap {
   source: string; to: string; make?: boolean; label?: string; plural?: string; duplicates?: string; fill?: '' | 'replace'; defaults?: Record<string, string>; suggest?: boolean;
   fields: FieldMap[]; count: number; said?: number; unread?: number; problem?: string; note?: string; here?: number; needs?: Needed[]; matched?: 'id' | 'identity';
-  not_read?: string;
+  not_read?: string; is_spread?: boolean;
 }
 export interface UserMap { source: string; name: string; email?: string; to?: number; is_matched?: boolean; matched_by?: 'email' | 'name'; records: number; is_team?: boolean }
 export interface Mapping { objects: ObjectMap[]; users: UserMap[] }
 export interface Automation { id?: string; name: string; kind: string; object?: string; does: string; is_active?: boolean; draft?: { kind: string; object: string }; note?: string }
-export interface ImportPlan { run: ImportRun; mapping: Mapping; is_kept: boolean; problems: number; rows: number; of: Kinds; need_bytes: number; free_bytes: number; runs_by_itself: boolean; made?: Made[]; not_moved: Automation[]; drafted?: Record<number, string>; earlier?: { source: string; started_at: string }[] }
+export interface ImportPlan { run: ImportRun; mapping: Mapping; is_kept: boolean; problems: number; rows: number; of: Kinds; need_bytes: number; free_bytes: number; runs_by_itself: boolean; made?: Made[]; not_moved: Automation[]; drafted?: Record<number, string>; beside?: { name: string; label: string }[]; earlier?: { source: string; started_at: string }[] }
 export interface CheckObject { source: string; object: string; said: number; rows: number; made: number; updated: number; unchanged: number; merged: number; skipped: number; refused: number; came: number; look: number; twice?: number; twice_joined?: number; records: number }
 export interface Pair { field: string; label: string; source_field: string; there: unknown; here: unknown; is_same: boolean; there_id?: string; is_kept?: boolean; is_filled?: boolean }
 export interface Sampled { object: string; source: string; source_id: string; record_id: number; name: string; fields: Pair[] }
@@ -249,7 +249,9 @@ export class SetupApi {
   emptyLinks(id: number) { return firstValueFrom(this.http.get<EmptyLink[]>(`/api/setup/imports/${id}/empty-links`)); }
   setSource(id: number, source: string) { return firstValueFrom(this.http.put<ImportPlan>(`/api/setup/imports/${id}/source`, { source })); }
   retryRow(id: number, n: Noted, values: Record<string, unknown>) { return firstValueFrom(this.http.post<ImportCheck>(`/api/setup/imports/${id}/retry`, { source_object: n.object, source_id: n.source_id, values })); }
-  loadImport(id: number, dry_run: boolean, flows_on: boolean) { return firstValueFrom(this.http.post<ImportRun>(`/api/setup/imports/${id}/load`, { dry_run, flows_on })); }
+  loadImport(id: number, dry_run: boolean, flows_on: boolean, mapping?: Mapping) { return firstValueFrom(this.http.post<ImportRun>(`/api/setup/imports/${id}/load`, { dry_run, flows_on, mapping })); }
+  stopImport(id: number) { return firstValueFrom(this.http.post<ImportRun>(`/api/setup/imports/${id}/stop`, {})); }
+  readDays(id: number, day_first: boolean) { return firstValueFrom(this.http.put<ImportRun>(`/api/setup/imports/${id}/days`, { day_first })); }
   importCheck(id: number) { return firstValueFrom(this.http.get<ImportCheck>(`/api/setup/imports/${id}/report`, { params: { samples: 'all' } })); }
   recheckImport(id: number) { return firstValueFrom(this.http.post<ImportCheck>(`/api/setup/imports/${id}/check`, {})); }
   undoImport(id: number) { return firstValueFrom(this.http.post<ImportRun>(`/api/setup/imports/${id}/undo`, {})); }

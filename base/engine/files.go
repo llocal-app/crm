@@ -194,7 +194,7 @@ func (w *Work) CopyFiles(from, to int64) (map[int64]int64, error) {
 }
 
 func (e *Engine) FilesSQL(v *Viewer) string {
-	return `SELECT f.id, f.record_id, f.name, f.size, f.media_type, f.created_at, f.created_by, u.name FROM file f LEFT JOIN _user u ON u.id = f.created_by
+	return `SELECT f.id, f.record_id, f.name, f.size, f.media_type, f.created_at, f.created_by, ` + wrote("f") + ` FROM file f LEFT JOIN _user u ON u.id = f.created_by
 		WHERE f.record_id = ? AND f.is_draft = 0 AND ` + e.ofFile(v) + ` ORDER BY f.id DESC LIMIT 200`
 }
 
@@ -253,7 +253,7 @@ func (e *Engine) heardFile(ctx context.Context, q Queryer, v *Viewer, id int64) 
 func (e *Engine) FileRow(ctx context.Context, q Queryer, id int64) (*FileInfo, string, error) {
 	var f FileInfo
 	var kind int64
-	err := q.QueryRowContext(ctx, `SELECT f.id, f.record_id, f.name, f.size, f.media_type, f.created_at, f.created_by, u.name, f.sha256, r.object_id
+	err := q.QueryRowContext(ctx, `SELECT f.id, f.record_id, f.name, f.size, f.media_type, f.created_at, f.created_by, `+wrote("f")+`, f.sha256, r.object_id
 		FROM file f JOIN record r ON r.id = f.record_id LEFT JOIN _user u ON u.id = f.created_by WHERE f.id = ?`, id).
 		Scan(&f.ID, &f.Record, &f.Name, &f.Size, &f.Type, &f.At, &f.By, &f.ByName, &f.sha, &kind)
 	if err == sql.ErrNoRows {

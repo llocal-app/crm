@@ -96,7 +96,7 @@ func TestAHostileBundleIsRefused(t *testing.T) {
 		"swells to":                     {m, bomb},
 		"has no manifest.json":          {{name: "objects/Account.ndjson", body: "{}"}},
 		"can't be read":                 {{name: "manifest.json", body: `{"version": 1, "source": "x"} {"more": 1}`}},
-		"version 2 is the newest":       {{name: "manifest.json", body: `{"version": 9, "source": "x"}`}},
+		"version 3 is the newest":       {{name: "manifest.json", body: `{"version": 9, "source": "x"}`}},
 		"says no version":               {{name: "manifest.json", body: `{"source": "x"}`}},
 		"needs a source":                {{name: "manifest.json", body: `{"version": 1}`}},
 		"of the type":                   {{name: "manifest.json", body: `{"version": 1, "source": "x", "objects": [{"name": "A", "fields": [{"name": "F", "type": "blob"}]}]}`}},

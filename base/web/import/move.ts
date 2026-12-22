@@ -158,7 +158,7 @@ import { Dialog, Toasts } from '../../ui';
             <div class="mv-sides2">
               <div><span class="meta">{{ sourceOf(r) }}</span><b class="mv-big">{{ num(ch.total) }}</b><span class="meta">{{ t('move.sides.there', '{n, plural, one {record there} other {records there}}', { n: ch.total }) }}</span></div>
               <span class="mv-join" [class.look]="open > 0"><app-link [state]="open > 0 ? 'you' : 'ok'" [long]="true" /></span>
-              <div><span class="meta">{{ t('move.here', 'This {app}') }}</span><b class="mv-big">{{ num(ch.records) }}</b><span class="meta mv-parts">@for (k of landed(ch); track k) {<span>{{ k }}</span>}</span></div>
+              <div><span class="meta">{{ t('move.here', 'Here') }}</span><b class="mv-big">{{ num(ch.records) }}</b><span class="meta mv-parts">@for (k of landed(ch); track k) {<span>{{ k }}</span>}</span></div>
             </div>
             @if (withThem(ch); as w) {<p class="mv-with">@for (o of w; track o) {<span class="mv-chip">{{ o }}</span>}</p>}
             <div class="mv-act">
@@ -291,8 +291,8 @@ import { Dialog, Toasts } from '../../ui';
 export class SetupMove {
   readonly id = input.required<string>();
   protected readonly api = inject(Api);
-  private readonly setup = inject(SetupApi);
-  private readonly toasts = inject(Toasts);
+  protected readonly setup = inject(SetupApi);
+  protected readonly toasts = inject(Toasts);
   private readonly router = inject(Router);
   protected readonly t = t;
   protected readonly bytes = bytes;
@@ -432,7 +432,7 @@ export class SetupMove {
   }
   protected madeNames(p: ImportPlan) { return p.made?.length ? this.names(p.made) : ''; }
   protected whyOf(m: Match) {
-    const from = m.from || t('move.here', 'This {app}');
+    const from = m.from || t('move.this', 'This {app}');
     return m.why === 'id' ? t('move.same.id', 'From {from}: its {field} holds this one’s id', { from, field: m.field || t('move.same.a_field', 'own field') })
       : m.why === 'domain' ? t('move.same.domain', 'From {from}: the same web domain', { from }) : t('move.same.name', 'From {from}: the same name', { from });
   }

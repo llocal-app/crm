@@ -260,7 +260,7 @@ test('the move: pickers stay still, empty links are named, activities are listed
   const tag = unique('');
   await drop(page, bundle(tag));
   await at(page, 'Map', '3 to fix');
-  const pickers = ['Value Proposition', 'Id. Decision Makers', 'Negotiation/Review'].map(s => page.getByRole('combobox', { name: `The stage ${s} becomes` }));
+  const pickers = ['Value Proposition', 'Id. Decision Makers', 'Negotiation/Review'].map(s => page.getByRole('combobox', { name: `What ${s} becomes` }));
   await expect(pickers[0]).toBeVisible({ timeout: 20_000 });
   // What the count of records here counts is said: all of them, not those like a row.
   await expect(page.getByRole('region', { name: 'Objects' })).toContainText(/Accounts here now, all told: [\d,]+/);
@@ -275,7 +275,7 @@ test('the move: pickers stay still, empty links are named, activities are listed
     await expect(page.locator('.mv-fix').first()).toHaveText(i < 2 ? `Fix the ${2 - i} in red first` : 'Nothing left in red');
     expect(await top()).toBe(was);
   }
-  await expect(page.getByRole('region', { name: 'Fields' }).getByText('No stage of that name here: it becomes the one picked')).toHaveCount(3);
+  await expect(page.getByRole('region', { name: 'Fields' }).getByText('None of that name here: it becomes the one picked')).toHaveCount(3);
   await pickers[2].scrollIntoViewIfNeeded();
   await shot(page, 'r8-move-stages', false);
   await page.getByRole('button', { name: 'Start trial run' }).click();

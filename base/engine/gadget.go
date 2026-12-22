@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
-	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -189,57 +188,6 @@ func (e *Engine) tabOf(c *Catalog, object string) int {
 		return at
 	}
 	return len(c.Tabs)
-}
-
-func (e *Engine) portableSaved(ctx context.Context, c *Catalog, table string, row map[string]any) (err error) {
-	switch table {
-	case "share", "star":
-		row["thing"] = map[string]any{"row": row["thing"], "table": e.things[Str(row["kind"])].Table}
-		if to := map[any]string{"user": "_user", "team": "_group"}[row["audience"]]; to != "" {
-			id, _ := strconv.ParseInt(Str(row["whom"]), 10, 64)
-			row["whom"], err = e.portable(ctx, c, to, id)
-		}
-	case "report":
-		row["definition"], err = e.eachInput(Str(row["definition"]), e.portableInput(ctx, c))
-	case "dashboard_tile":
-		row["settings"], err = e.gadgetInputs(Str(row["kind"]), Str(row["settings"]), e.portableInput(ctx, c))
-	}
-	return err
-}
-
-func (e *Engine) portableInput(ctx context.Context, c *Catalog) func(Question, any) (any, error) {
-	return func(i Question, raw any) (any, error) {
-		id, err := strconv.ParseInt(fmt.Sprint(raw), 10, 64)
-		switch {
-		case err != nil:
-			return raw, nil
-		case i.Type == "view":
-			return map[string]any{"row": id, "table": "_list_view"}, nil
-		}
-		return e.portable(ctx, c, cmp.Or(map[string]string{"user": "_user", "team": "_group"}[i.Lookup], "record"), id)
-	}
-}
-
-func (l *loader) restoreSaved(ctx context.Context, table string, row map[string]any) string {
-	restore := func(_ Question, raw any) (any, error) {
-		ref, ok := raw.(map[string]any)
-		if !ok {
-			return raw, nil
-		}
-		if ref["table"] != nil {
-			id, found := l.mapped(ctx, Str(ref["table"]), WholeNum(ref["row"]))
-			return map[bool]any{true: id}[found], nil
-		}
-		id, _, _ := l.resolve(ctx, l.c, ref)
-		return id, nil
-	}
-	var out string
-	if table == "report" {
-		out, _ = l.e.eachInput(Str(row["definition"]), restore)
-	} else {
-		out, _ = l.e.gadgetInputs(Str(row["kind"]), Str(row["settings"]), restore)
-	}
-	return out
 }
 
 func (e *Engine) eachInput(definition string, do func(Question, any) (any, error)) (string, error) {

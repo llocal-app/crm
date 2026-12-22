@@ -20,18 +20,21 @@ type Catalog struct {
 	Tabs      []Tab       `json:"tabs"`
 	Company   Company     `json:"company"`
 
-	ByName    map[string]*Object `json:"-"`
-	ByID      map[int64]*Object  `json:"-"`
-	FieldByID map[int64]*Field   `json:"-"`
-	StageByID map[int64]*Stage   `json:"-"`
-	stage     *Object
-	zone      *time.Location
-	pointers  []pointer
-	Ordered   map[string]bool `json:"-"`
-	gone      []*Field
-	words     *Words
-	roles     []string
-	tx        *sql.Tx
+	ByName      map[string]*Object `json:"-"`
+	ByID        map[int64]*Object  `json:"-"`
+	FieldByID   map[int64]*Field   `json:"-"`
+	StageByID   map[int64]*Stage   `json:"-"`
+	stage       *Object
+	zone        *time.Location
+	pointers    []pointer
+	Ordered     map[string]bool `json:"-"`
+	gone        []*Field
+	words       *Words
+	landings    map[string]Landing
+	sheet       *Sheet
+	setupTables []SetupTable
+	roles       []string
+	tx          *sql.Tx
 }
 
 type pointer struct{ table, column, parent string }
@@ -284,7 +287,7 @@ func Table(ctx context.Context, q Queryer, query string, args ...any) ([]map[str
 }
 
 func (e *Engine) Load(ctx context.Context) error {
-	c := &Catalog{ByName: map[string]*Object{}, ByID: map[int64]*Object{}, FieldByID: map[int64]*Field{}, StageByID: map[int64]*Stage{}, words: &e.words}
+	c := &Catalog{ByName: map[string]*Object{}, ByID: map[int64]*Object{}, FieldByID: map[int64]*Field{}, StageByID: map[int64]*Stage{}, words: &e.words, landings: e.landings, sheet: e.sheet, setupTables: e.setupTables}
 	db := e.db
 
 	rows, err := Table(ctx, db, `SELECT name, currency, currency_digits, time_zone, fiscal_year_month, language, languages, coalesce(week_start, 0) AS week_start,
