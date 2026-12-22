@@ -717,6 +717,9 @@ func (e *Engine) SameUndo(ctx context.Context, v *Viewer, id int64) (*Unmerged, 
 			if err := w.index(o, x, Str(row["_name"]), row); err != nil {
 				return err
 			}
+			if err := w.words(o, x, o.Fields, row); err != nil {
+				return err
+			}
 			for _, f := range o.Fields {
 				if f.Rollup != nil {
 					w.stale[stale{f, x}] = true

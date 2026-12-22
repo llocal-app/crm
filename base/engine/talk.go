@@ -177,6 +177,9 @@ func (w *Work) Note(n Note, how Manner, mentioned map[int64]*Viewer) (int64, err
 	if err := w.Exec(`INSERT INTO item_search (rowid, body) VALUES (?, ?)`, item, strings.TrimSpace(n.Subject+" "+n.Body)); err != nil {
 		return 0, err
 	}
+	if err := w.spoke(item, n.Body); err != nil {
+		return 0, err
+	}
 	linked := []int64{}
 	link := func(record int64, reason string, via any) error {
 		res, err := w.Tx.ExecContext(w.Ctx, `INSERT INTO conversation_link (conversation_id, record_id, reason, via_record_id, created_at, created_by) VALUES (?, ?, ?, ?, ?, ?)
@@ -282,6 +285,9 @@ func (e *Engine) ChangeActivity(ctx context.Context, v *Viewer, id int64, subjec
 				return RefusingOn("body", i18n.T("talk.words", "A note has words, under 32 KB."))
 			}
 			if err := w.Exec(`UPDATE item SET body = ?, updated_at = ? WHERE id = ?`, strings.TrimSpace(*body), w.Now, id); err != nil {
+				return err
+			}
+			if err := w.spoke(id, *body); err != nil {
 				return err
 			}
 		}

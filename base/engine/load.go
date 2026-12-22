@@ -1397,6 +1397,9 @@ func (l *loader) item(w *Work, om *ObjectMap, s *staged, key string) error {
 		if err := w.Exec(`INSERT INTO item_search (rowid, body) VALUES (?, ?)`, a.Item, strings.TrimSpace(Str(values["subject"])+" "+body)); err != nil {
 			return err
 		}
+		if err := w.spoke(a.Item, body); err != nil {
+			return err
+		}
 		link := func(record int64, reason string, via any) error {
 			return w.Exec(`INSERT INTO conversation_link (conversation_id, record_id, reason, via_record_id, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
 				a.Conversation, record, reason, via, w.Now)

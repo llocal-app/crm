@@ -23,3 +23,27 @@ CREATE TABLE field_span (
 ) STRICT;
 CREATE INDEX field_span_record ON field_span (record_id, field_id, until_at);
 CREATE INDEX field_span_held   ON field_span (field_id, value, from_at, until_at, record_id);
+
+-- The words of each field by their stem, and as they are written for a word begun.
+CREATE VIRTUAL TABLE text_stem USING fts5 (
+  text,
+  content = '', contentless_delete = 1,
+  tokenize = 'porter unicode61 remove_diacritics 2'
+);
+INSERT INTO text_stem (text_stem, rank) VALUES ('secure-delete', 1);
+
+CREATE VIRTUAL TABLE text_start USING fts5 (
+  text,
+  content = '', contentless_delete = 1, detail = none,
+  tokenize = 'unicode61 remove_diacritics 2'
+);
+INSERT INTO text_start (text_start, rank) VALUES ('secure-delete', 1);
+
+CREATE TRIGGER record_unworded AFTER DELETE ON record BEGIN
+  DELETE FROM text_stem WHERE rowid BETWEEN OLD.id * 1048576 AND OLD.id * 1048576 + 1048574;
+  DELETE FROM text_start WHERE rowid BETWEEN OLD.id * 1048576 AND OLD.id * 1048576 + 1048574;
+END;
+CREATE TRIGGER item_unworded AFTER DELETE ON item BEGIN
+  DELETE FROM text_stem WHERE rowid = OLD.id * 1048576 + 1048575;
+  DELETE FROM text_start WHERE rowid = OLD.id * 1048576 + 1048575;
+END;

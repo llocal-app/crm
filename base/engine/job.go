@@ -350,6 +350,13 @@ func (e *Engine) dropField(ctx context.Context, j *Job) error {
 			return err
 		}
 	}
+	if f.Searchable {
+		for _, table := range []string{"text_stem", "text_start"} {
+			if done, err := e.Sliced(ctx, until, fmt.Sprintf(`DELETE FROM %s WHERE rowid IN (SELECT s.rowid FROM %s t JOIN %[1]s s ON s.rowid = t.id * %[3]d + %[4]d LIMIT 500)`, table, t, places, id)); err != nil || !done {
+				return err
+			}
+		}
+	}
 	if f.Column != "" {
 		empty := fmt.Sprintf(`UPDATE %s SET %s = NULL WHERE id IN (SELECT id FROM %[1]s WHERE %[2]s IS NOT NULL LIMIT 500)`, t, col)
 		if f.Type == "checkbox" {
@@ -373,13 +380,15 @@ func (e *Engine) dropField(ctx context.Context, j *Job) error {
 	defer tx.Rollback()
 	steps := []string{fmt.Sprintf(`UPDATE _list_view SET board_field_id = NULL, layout = 'table' WHERE board_field_id = %d`, id)}
 	if f.Column != "" {
-		steps = append(append(steps, unlinking(f.Object.Table, f.Column)...), "DROP INDEX IF EXISTS "+Ident(f.Object.Table+"__"+f.Column), "DROP INDEX IF EXISTS "+Ident(f.Object.Table+"__"+f.Column+"__u"))
-		for _, o := range e.Catalog().Objects {
-			for _, r := range o.Fields {
-				if r.Type == "rank" {
-					steps = append(steps, "DROP INDEX IF EXISTS "+Ident(o.Table+"__"+f.Column+"__"+r.Column))
-				}
-			}
+		steps = append(steps, unlinking(f.Object.Table, f.Column)...)
+		if err := Each(ctx, tx, `SELECT m.name FROM sqlite_schema m JOIN pragma_index_info(m.name) i WHERE m.type = 'index' AND m.tbl_name = ? AND i.name = ? AND m.sql IS NOT NULL`,
+			[]any{f.Object.Table, f.Column}, func(rows *sql.Rows) error {
+				var name string
+				err := rows.Scan(&name)
+				steps = append(steps, "DROP INDEX "+Ident(name))
+				return err
+			}); err != nil {
+			return err
 		}
 		if n < DropRows {
 			steps = append(steps, fmt.Sprintf(`ALTER TABLE %s DROP COLUMN %s`, t, col))
@@ -442,7 +451,8 @@ func (e *Engine) purgeBin(ctx context.Context, j *Job) error {
 		if err == sql.ErrNoRows {
 			j.Next = e.Quiet(c, e.Now())
 			_, err = e.db.ExecContext(ctx, `PRAGMA analysis_limit = 400; PRAGMA optimize; PRAGMA incremental_vacuum(2000);
-				INSERT INTO search (search, rank) VALUES ('merge', 500)`)
+				INSERT INTO search (search, rank) VALUES ('merge', 500);
+				INSERT INTO text_stem (text_stem, rank) VALUES ('merge', 500); INSERT INTO text_start (text_start, rank) VALUES ('merge', 500)`)
 			return err
 		} else if err != nil {
 			return err
@@ -510,6 +520,9 @@ func (e *Engine) reindex(ctx context.Context, j *Job) error {
 				return err
 			}
 			if err := w.index(o, next, Str(row["_name"]), row); err != nil {
+				return err
+			}
+			if err := w.words(o, next, o.Fields, row); err != nil {
 				return err
 			}
 			j.Progress["after"] = next

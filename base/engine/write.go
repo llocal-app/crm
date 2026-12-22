@@ -498,6 +498,9 @@ func (w *Work) settle(ch *Change) error {
 	if err := w.index(o, ch.ID, name, ch.Values); err != nil {
 		return err
 	}
+	if err := w.words(o, ch.ID, changed, ch.Values); err != nil {
+		return err
+	}
 	if err := w.told(ch, changed); err != nil {
 		return err
 	}

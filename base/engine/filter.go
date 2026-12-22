@@ -111,6 +111,9 @@ func (s *Select) cond(f Filter) (string, error) {
 		}
 		return all, err
 	}
+	if f.Op == "matches" {
+		return s.matches(f)
+	}
 	n, field, x, err := s.find(f.Field)
 	if err != nil {
 		return "", err
@@ -383,7 +386,7 @@ func (s *Select) position(n *node, f *Field) string {
 }
 
 func (s *Select) sees(f Filter) bool {
-	if holds, related := nested(f.Op); related {
+	if holds, related := nested(f.Op); related || f.Op == "matches" {
 		_, err := s.cond(f)
 		return err == nil
 	} else if holds {

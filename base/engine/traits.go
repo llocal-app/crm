@@ -10,6 +10,7 @@ type Trait struct {
 	History      bool
 	Spans        []string
 	Near         []string
+	Words        bool
 }
 
 func (e *Engine) Trait(object string, t Trait) { e.traits[object] = t }

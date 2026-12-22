@@ -229,7 +229,7 @@ func (e *Engine) Ready(c *Catalog, v *Viewer, def *Report) (*plan, error) {
 	}
 	var names []string
 	if _, err := leaves(def.Filters, func(f Filter) (Filter, error) {
-		if _, related := nested(f.Op); !related {
+		if _, related := nested(f.Op); !related && f.Op != "matches" {
 			names = append(names, f.Field)
 		}
 		return f, nil

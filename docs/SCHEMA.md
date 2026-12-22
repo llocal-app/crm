@@ -4042,6 +4042,39 @@ CREATE TRIGGER item_unsearch   AFTER DELETE ON item   BEGIN DELETE FROM item_sea
 - A record that belongs to another (a line, a member) has a row in `search` only if one of
   its object's fields is marked `is_searchable`: quotes are found, product lines are not.
 
+### text_stem, text_start
+
+For an object whose trait asks for its `Words`, each `is_searchable` field of a record is a row
+of its own in both, `rowid = record.id * 1048576 + _field.id`, and each item one at the last
+place, `item.id * 1048576 + 1048575`. So a filter asks for words in one field, in any of those
+the reader may see, or in what was said. `text_stem` finds a word by its stem ("paint" finds
+"painting") and a phrase; `text_start` holds words as written, for a word begun (`manag*`), which
+a stem would miss. An object that does not ask has no rows here.
+
+```sql
+CREATE VIRTUAL TABLE text_stem USING fts5 (
+  text,
+  content = '', contentless_delete = 1,
+  tokenize = 'porter unicode61 remove_diacritics 2'
+);
+INSERT INTO text_stem (text_stem, rank) VALUES ('secure-delete', 1);
+
+CREATE VIRTUAL TABLE text_start USING fts5 (
+  text,
+  content = '', contentless_delete = 1, detail = none,
+  tokenize = 'unicode61 remove_diacritics 2'
+);
+INSERT INTO text_start (text_start, rank) VALUES ('secure-delete', 1);
+
+CREATE TRIGGER record_unworded AFTER DELETE ON record BEGIN
+  DELETE FROM text_stem WHERE rowid BETWEEN OLD.id * 1048576 AND OLD.id * 1048576 + 1048574;
+  DELETE FROM text_start WHERE rowid BETWEEN OLD.id * 1048576 AND OLD.id * 1048576 + 1048574;
+END;
+CREATE TRIGGER item_unworded AFTER DELETE ON item BEGIN
+  DELETE FROM text_stem WHERE rowid = OLD.id * 1048576 + 1048575;
+  DELETE FROM text_start WHERE rowid = OLD.id * 1048576 + 1048575;
+END;
+```
 
 ## Who may read what
 

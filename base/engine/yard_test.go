@@ -22,7 +22,7 @@ type yard struct {
 func newYard(t *testing.T) *yard {
 	t.Helper()
 	y := &yard{Engine: newApp(t, func(e *Engine) {
-		e.Trait("job__c", Trait{History: true, Spans: []string{"state__c", "lead__c", "crew__c", "cost__c"}, Near: []string{"boat__c"}})
+		e.Trait("job__c", Trait{History: true, Spans: []string{"state__c", "lead__c", "crew__c", "cost__c"}, Near: []string{"boat__c"}, Words: true})
 	}), ctx: context.Background(), ids: map[string]int64{}, day: "2026-03-01"}
 	y.Now = func() time.Time {
 		at, _ := time.Parse(time.DateTime, y.day+" 18:00:00")
@@ -44,13 +44,15 @@ func newYard(t *testing.T) *yard {
 	}
 	for _, f := range []FieldSpec{{Label: "Boat", Type: "lookup", Lookup: "boat__c"}, {Label: "Under", Type: "lookup", Lookup: "job__c"}, {Label: "Lead", Type: "lookup", Lookup: "user"},
 		{Label: "State", Type: "picklist", Values: []Value{{Value: "Waiting"}, {Value: "Doing"}, {Value: "Ashore"}}}, {Label: "Cost", Type: "currency"},
-		{Label: "Crew", Type: "multi_lookup", Lookup: "user"}, {Label: "Beside", Type: "multi_lookup", Lookup: "boat__c"}, {Label: "Gangs", Type: "multi_lookup", Lookup: "team"}, {Label: "Time", Type: "duration"}, {Label: "Weight", Type: "decimal"}, {Label: "Place", Type: "rank"},
+		{Label: "Crew", Type: "multi_lookup", Lookup: "user"}, {Label: "Beside", Type: "multi_lookup", Lookup: "boat__c"}, {Label: "Gangs", Type: "multi_lookup", Lookup: "team"}, {Label: "Time", Type: "duration"}, {Label: "Weight", Type: "decimal"}, {Label: "Place", Type: "rank"}, {Label: "Notes", Type: "long_text", Searchable: true}, {Label: "Remark", Type: "text", Searchable: true},
 		{Label: "Work", Type: "picklist", Values: []Value{{Value: "Hull"}, {Value: "Paint", Parent: "Hull"}, {Value: "Other", Parent: "Hull"}, {Value: "Rig"}, {Value: "Other", Parent: "Rig"}}}} {
 		f.Object = "job__c"
 		_, err := y.MakeField(y.ctx, ada, f)
 		ok(err)
 	}
-	ok(y.SetFieldAccess(y.ctx, ada, "job__c", "cost__c", map[string]string{"viewer": "hidden"}))
+	for _, hidden := range []string{"cost__c", "remark__c"} {
+		ok(y.SetFieldAccess(y.ctx, ada, "job__c", hidden, map[string]string{"viewer": "hidden"}))
+	}
 	make := func(object, name string, values map[string]any) {
 		t.Helper()
 		values["name"] = name
@@ -65,11 +67,13 @@ func newYard(t *testing.T) *yard {
 	}
 	make("boat__c", "Tern", map[string]any{"owner_id": 2})
 	make("boat__c", "Gull", map[string]any{})
-	make("job__c", "Refit", map[string]any{"boat__c": "#Tern", "state__c": "Doing", "lead__c": 1, "cost__c": 900, "crew__c": []any{1, 2}, "beside__c": "#Tern;#Gull", "time__c": "1d 4h", "work__c": "Hull"})
+	make("job__c", "Refit", map[string]any{"boat__c": "#Tern", "state__c": "Doing", "lead__c": 1, "cost__c": 900, "crew__c": []any{1, 2}, "beside__c": "#Tern;#Gull", "time__c": "1d 4h", "work__c": "Hull", "notes__c": "Painting the topsides, then management signs", "remark__c": "late payer"})
 	make("job__c", "Hull", map[string]any{"boat__c": "#Tern", "state__c": "Doing", "lead__c": 2, "under__c": "#Refit", "cost__c": 500, "crew__c": 2, "work__c": "Hull/Other", "weight__c": 12.5})
-	make("job__c", "Sand", map[string]any{"state__c": "Ashore", "lead__c": 2, "under__c": "#Hull", "cost__c": 500, "crew__c": []any{3}, "beside__c": "#Gull", "time__c": 1800, "work__c": "Hull/Paint"})
+	make("job__c", "Sand", map[string]any{"state__c": "Ashore", "lead__c": 2, "under__c": "#Hull", "cost__c": 500, "crew__c": []any{3}, "beside__c": "#Gull", "time__c": 1800, "work__c": "Hull/Paint", "notes__c": "Topsides: two coats of paint"})
 	make("job__c", "Rig", map[string]any{"boat__c": "#Gull", "state__c": "Waiting", "cost__c": 100, "work__c": "Rig/Other", "weight__c": "0.1"})
 	make("job__c", "Mast", map[string]any{"boat__c": "#Gull", "state__c": "Ashore", "lead__c": 1, "under__c": "#Rig"})
+	_, err := y.WriteNote(y.ctx, y.readers[1], Note{Records: []int64{y.ids["Rig"]}, Body: "Shrouds need painting"})
+	ok(err)
 	return y
 }
 
@@ -138,6 +142,14 @@ func TestWhatAFilterFinds(t *testing.T) {
 		{`[{"field": "under__c.crew__c", "op": "some", "value": [{"field": "name", "op": "=", "value": "Ada"}]}]`, "", "Hull", "Hull", "Hull"},
 		{`[{"field": "work__c", "op": "under", "value": "Hull"}, {"field": "time__c", "op": "<=", "value": "30m"}]`, "", "Sand", "Sand", "Sand"},
 		{`[{"field": "weight__c", "op": "=", "value": "0.10"}]`, "", "Rig", "Rig", "Rig"},
+		{`[{"op": "matches", "value": "paint"}]`, "", "Refit Rig Sand", "Refit Rig Sand", "Refit Rig Sand"},
+		{`[{"field": "notes__c", "op": "matches", "value": "paints topside"}]`, "", "Refit Sand", "Refit Sand", "Refit Sand"},
+		{`[{"field": "notes__c", "op": "matches", "value": "\"painting the topsides\""}]`, "", "Refit", "Refit", "Refit"},
+		{`[{"field": "notes__c", "op": "matches", "value": "manageme* sign"}]`, "", "Refit", "Refit", "Refit"},
+		{`[{"field": "talk", "op": "matches", "value": "shroud"}]`, "", "Rig", "Rig", "Rig"},
+		{`[{"op": "matches", "value": "payer"}]`, "", "Refit", "Refit", ""},
+		{`[{"op": "matches", "value": "coat payer"}]`, "", "", "", ""},
+		{`[{"field": "remark__c", "op": "matches", "value": "payer"}]`, "", "Refit", "Refit", "no field"},
 		{`[{"field": "state__c.position", "op": ">=", "value": 1}]`, "-state__c.position,lead__c.name,-name", "Mast Sand Refit Hull", "Mast Sand Refit Hull", "Mast Sand Refit Hull"},
 		{`[]`, "boat__c.name,-cost__c", "Sand Rig Mast Refit Hull", "Sand Rig Mast Refit Hull", "no field"},
 	} {
