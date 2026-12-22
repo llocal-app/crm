@@ -18,6 +18,7 @@ import { Plot, TipBox, apart, daysAlong, figure, has, timeOf } from './plot';
     </svg>
     @if (g.last; as l) {<p class="pl-now" [class.before]="l.before" [style.left.px]="l.x" [style.top.px]="l.top">@for (s of l.says; track $index) {<span [class.behind]="s.tone === 'late'">{{ s.text }}</span>}</p>}
     @if (g.named; as n) {<span class="pl-named" [style.left.px]="n.x" [style.top.px]="n.y">{{ answer().values[1].label }}</span>}
+    @if (!g.named && !compact() && g.guide) {<p class="ch-keys" aria-hidden="true"><span><i class="line"></i>{{ answer().values[0].label }}</span><span><i class="usual"></i>{{ answer().values[1].label }}</span></p>}
     @if (tip(); as p) {<app-tip [of]="p" />}
   `,
 })
@@ -30,7 +31,7 @@ export class Burn extends Plot {
     const line = points.map((p, i) => (i ? `H${p.x.toFixed(1)}V${p.y.toFixed(1)}` : `M${p.x.toFixed(1)} ${p.y.toFixed(1)}`)).join('');
     const guides = rows.filter(r => has(r.row, 1)).map(({ row, at }) => [x(at), y(figure(row, 1))]);
     const last = points.at(-1), mid = guides[Math.floor(guides.length * 0.72)];
-    const says = a.says?.length ? a.says : last ? [{ text: `${this.say(last.left)} ${a.values[0].label.toLowerCase()}`, tone: '' }] : [];
+    const says = a.says?.length ? a.says.slice(0, this.compact() ? 2 : 4) : last ? [{ text: `${this.say(last.left)} ${a.values[0].label.toLowerCase()}`, tone: '' }] : [];
     const wide = Math.max(0, ...says.map(s => s.text.length)) * 7.4 + 20, beside = !!last && last.x + wide > w;
     return {
       floor, points, line, under: last ? `${line}V${floor}H${points[0].x}z` : '', guide: guides.map(([gx, gy], i) => `${i ? 'L' : 'M'}${gx.toFixed(1)} ${gy.toFixed(1)}`).join(''),
@@ -38,7 +39,7 @@ export class Burn extends Plot {
       changes: apart(points.filter(p => has(p.row, 2) && figure(p.row, 2)), p => p.x, p => Math.abs(figure(p.row, 2)), this.compact() ? 3 : 12, last ? [last.x, ...(beside ? [last.x - wide / 2, last.x - wide] : [])] : []).map(p => ({ x: p.x, y: p.y, said: (figure(p.row, 2) > 0 ? '+' : '−') + this.say(Math.abs(figure(p.row, 2))) })),
       last: last && { x: last.x, y: last.y, says, before: beside, top: beside ? Math.min(...points.filter(p => p.x > last.x - wide).map(p => p.y)) - 6 : last.y },
       named: mid && !this.compact() && last && mid[0] > last.x + wide ? { x: mid[0], y: mid[1] } : undefined,
-      days: daysAlong(from, to, w).map(d => ({ x: d.at * w, label: d.label, anchor: d.at === 0 ? 'start' : d.at > 0.96 ? 'end' : 'middle' })),
+      days: daysAlong(from, to, w).map(d => ({ ...d, x: d.at * w })),
     };
   });
 

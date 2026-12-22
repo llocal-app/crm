@@ -37,7 +37,7 @@ export interface Catalog {
   me: { id: number; name: string; roles: string[]; teams: number[] | null; is_admin: boolean; language: string; language_chosen: boolean; home_app: string; queue_team_id: number | null; starred_views: number[]; view_columns: Record<number, string[]> };
   alone: boolean;
   sample: number;
-  sample_state?: 'loading' | 'checking' | 'done' | 'failed';
+  sample_state?: 'loading' | 'checking' | 'done' | 'failed' | 'undoing' | 'stuck';
   keys?: string;
 }
 export interface Query { scope?: string; filters?: Filter[]; sort?: string[]; fields?: string[]; q?: string; after?: string; limit?: number }
@@ -50,7 +50,7 @@ export interface Place { kind: string; name: string; label: string; also?: strin
 export interface Hit { id: number; object: string; name: string; title?: string; said?: { item: number; kind: string; excerpt: string; at: string; by: string } }
 export interface Recent extends Hit { at: number }
 export interface Approval {
-  id: number; record_id: number; object: string; name?: string; request: string; requested_by: number | null; 'requested_by.name': string | null; requested_at: string;
+  id: number; record_id: number; object: string; name?: string; subject?: string; request: string; requested_by: number | null; 'requested_by.name': string | null; requested_at: string;
   approver_id: number | null; 'approver_id.name'?: string | null; approver_team_id: number | null; 'approver_team_id.name': string | null; flow: string | null; is_yours?: boolean;
   changed?: Record<string, [any, any]>;
   figure_field?: string; figure?: number | null;
@@ -239,10 +239,11 @@ export class Api {
     this.catalog.reload();
   }
   async removeSample() {
-    await firstValueFrom(this.http.delete('/api/setup/sample'));
+    const run = await firstValueFrom(this.http.delete<{ is_undoing?: boolean }>('/api/setup/sample'));
     this.recent.set([]);
     localStorage.removeItem(`${app.id}.recent`);
     this.catalog.reload();
+    return !run.is_undoing;
   }
 
   private readonly heard = new Set<(object: string, id?: number) => void>();

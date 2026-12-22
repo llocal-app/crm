@@ -1,2 +1,5 @@
-.day-b{position:absolute;right:4px;display:grid;place-items:center;width:28px;height:28px;border-radius:8px;color:var(--ink-mute)}
+.day{flex-wrap:wrap}
+.day>.field-error{flex:1 0 100%;margin-top:6px}
+.pickc.day>.field-error{display:none}
+.day-b{position:absolute;top:4px;right:4px;display:grid;place-items:center;width:28px;height:28px;border-radius:8px;color:var(--ink-mute)}
 .day>input.day-p{position:absolute;right:0;bottom:0;width:1px;min-width:0;height:1px;padding:0;border:0;opacity:0;pointer-events:none}

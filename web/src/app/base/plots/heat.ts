@@ -13,7 +13,7 @@ import { Plot } from './plot';
       <tbody>
         @for (r of rows(); track $index) {
           <tr><th scope="row" [class.nil]="r.value == null">{{ named(r) }}</th>
-            @for (c of r.cells; track $index) {<td>@if (c?.count) {<button type="button" [class.deep]="heat(c) > .55" [style.--heat]="heat(c)" [attr.aria-label]="named(r) + ', ' + column(a.columns![$index]) + ': ' + fig(c)" (click)="open(r, $index, c)">{{ fig(c) }}</button>} @else {<i></i>}</td>}
+            @for (c of r.cells; track $index) {<td>@if (c?.count) {<button type="button" [class.deep]="heat(c) > .95" [style.--heat]="heat(c)" [attr.aria-label]="named(r) + ', ' + column(a.columns![$index]) + ': ' + fig(c)" (click)="open(r, $index, c)">{{ fig(c) }}</button>} @else {<i></i>}</td>}
             @if (adds()) {<td class="sum"><button type="button" [attr.aria-label]="named(r) + ': ' + fig(r)" (click)="pick([{ value: r.value }], named(r), r)">{{ fig(r) }}</button></td>}</tr>
         }
       </tbody>

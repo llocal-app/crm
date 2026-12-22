@@ -1,10 +1,10 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Api, Rec, refusal } from '../api';
-import { first, isoDay, timeOf, toDate, today, when } from '../format';
+import { isoDay, timeOf, toDate, today, when } from '../format';
 import { Agent, Face, Glyph, Steps, Tile, Was } from '../marks/marks';
 import { t } from '../i18n';
-import { AuditLine, SetupApi, stepsSaid } from './api';
+import { AuditLine, AuditParts, SetupApi, stepsSaid } from './api';
 import { Told, area, tell } from './tell';
 
 function fold(lines: AuditLine[]): AuditLine[] {
@@ -27,22 +27,19 @@ function fold(lines: AuditLine[]): AuditLine[] {
   imports: [Agent, Face, Glyph, RouterLink, Steps, Tile, Was],
   template: `
     <header class="su-head"><h1>{{ t('setup.page.audit', 'Audit trail') }}</h1><span class="grow"></span>
-      @if (lines()?.length) {
-        <span class="au-who" role="group" [attr.aria-label]="t('audit.by', 'By')">
-          <span class="meta">{{ t('audit.by', 'By') }}</span>
-          <button type="button" class="au-p" [class.on]="!who()" [attr.aria-pressed]="!who()" (click)="who.set('')">{{ t('audit.everyone', 'Everyone') }}</button>
-          @for (p of people(); track p) {<button type="button" class="au-p" [class.on]="who() === p" [attr.aria-pressed]="who() === p" [attr.aria-label]="t('audit.only_one', 'Only {person}', { person: p })" [title]="p" (click)="who.set(who() === p ? '' : p)"><app-face [name]="p" size="sm" /><span>{{ first(p) }}</span></button>}
-        </span>
-        <select class="au-part" [attr.aria-label]="t('audit.which', 'Which part of Setup')" (change)="part.set($any($event.target).value)"><option value="">{{ t('audit.all_setup', 'All of Setup') }}</option>@for (a of areas(); track a) {<option [value]="a" [selected]="part() === a">{{ area(a)?.label() ?? a }}</option>}</select>
-        <select class="au-part" [attr.aria-label]="t('audit.when', 'When')" (change)="within.set(+$any($event.target).value)">@for (w of withins; track w[0]) {<option [value]="w[0]" [selected]="within() === w[0]">{{ w[1] }}</option>}</select>
-      }
+      @if (parts(); as p) {@if (p.areas.length) {
+        <select class="au-part" [attr.aria-label]="t('audit.by', 'By')" (change)="narrow({ by: $any($event.target).value })"><option value="">{{ t('audit.everyone', 'Everyone') }}</option>@for (x of p.people; track x.id) {<option [value]="x.id" [selected]="asked().by === '' + x.id">{{ x.name }}</option>}</select>
+        <select class="au-part" [attr.aria-label]="t('audit.which', 'Which part of Setup')" (change)="narrow({ area: $any($event.target).value })"><option value="">{{ t('audit.all_setup', 'All of Setup') }}</option>@for (a of p.areas; track a) {<option [value]="a" [selected]="asked().area === a">{{ area(a)?.label() ?? a }}</option>}</select>
+        <select class="au-part" [attr.aria-label]="t('audit.when', 'When')" (change)="within($any($event.target).value)">@for (w of withins; track w[0]) {<option [value]="w[0]" [selected]="span() === w[0]">{{ w[1] }}</option>}</select>
+        @if (span() === 'between') {<span class="au-days"><input type="date" [attr.aria-label]="t('filters.on_or_after', 'On or after')" [value]="asked().from" (change)="narrow({ from: $any($event.target).value })" /><input type="date" [attr.aria-label]="t('filters.on_or_before', 'On or before')" [value]="asked().to" (change)="narrow({ to: $any($event.target).value })" /></span>}
+        <a class="btn quiet icon" [href]="'/api/setup/audit.csv?' + query()" download [attr.aria-label]="t('list.export', 'Export to CSV')" [title]="t('list.export', 'Export to CSV')"><app-i m="export" [s]="18" /></a>
+      }}
     </header>
-    @if (who(); as w) {<p class="au-only meta" role="status">{{ t('audit.only', 'Only {person}’s changes are shown', { person: w }) }}<button type="button" class="btn quiet sm" (click)="who.set('')"><app-i m="close" [s]="14" />{{ t('audit.show_everyone', 'Show everyone’s') }}</button></p>}
     @if (failed()) {
       <div class="state" role="alert"><span class="lg"><app-i m="failed" [s]="24" /></span><h2>{{ t('audit.failed', 'The audit trail didn’t load') }}</h2><p>{{ failed() }}</p><button type="button" class="btn" (click)="load()"><app-i m="refresh" [s]="18" />{{ t('common.try_again', 'Try again') }}</button></div>
     } @else if (!lines()) {
       <div role="status" [attr.aria-label]="t('common.loading', 'Loading')"><p class="au-day"><span class="skel" style="width:48px"></span></p><div class="sheet">@for (r of [0, 1, 2, 3]; track r) {<div class="skel-r"><span class="skel sq round"></span><span class="skel" [style.width.%]="30 + r * 7"></span><span class="grow"></span><span class="skel" style="width:44px"></span></div>}</div></div>
-    } @else if (!lines()!.length) {
+    } @else if (!lines()!.length && !narrowed()) {
       <div class="state"><span class="lg"><app-i m="history" [s]="24" /></span><h2>{{ t('setup.tile.no_changes', 'No changes yet') }}</h2><p>{{ t('audit.none_why', 'Every change to Setup is kept here: who, what and when.') }}</p></div>
     } @else {
       @for (d of days(); track d.day) {
@@ -68,7 +65,7 @@ function fold(lines: AuditLine[]): AuditLine[] {
           }
         </ul>
       } @empty {
-        <div class="state"><h2>{{ t('audit.none_like', 'No changes like that') }}</h2><button type="button" class="btn" (click)="who.set(''); part.set(''); within.set(0)">{{ t('audit.show_all', 'Show all') }}</button></div>
+        <div class="state"><h2>{{ t('audit.none_like', 'No changes like that') }}</h2><button type="button" class="btn" (click)="span.set(''); narrow({ by: '', area: '', from: '', to: '' })">{{ t('audit.show_all', 'Show all') }}</button></div>
       }
       @if (more()) {<button type="button" class="btn au-more" (click)="load(lines()!.at(-1)!.id)">{{ t('common.earlier', 'Earlier') }}</button>}
     }
@@ -83,20 +80,17 @@ export class SetupAudit {
   protected readonly lines = signal<AuditLine[] | undefined>(undefined);
   protected readonly failed = signal('');
   protected readonly more = signal(false);
-  protected readonly who = signal('');
-  protected readonly part = signal('');
-  protected readonly within = signal(0);
+  protected readonly parts = signal<AuditParts | undefined>(undefined);
+  protected readonly asked = signal({ by: '', area: '', from: '', to: '' });
+  protected readonly span = signal('');
   protected readonly open = signal(0);
-  protected readonly withins: [number, string][] = [[0, t('audit.any_time', 'Any time')], [1, t('span.today', 'Today')], [7, t('span.last_7_days', 'Last 7 days')], [30, t('span.last_30_days', 'Last 30 days')]];
+  protected readonly withins: [string, string][] = [['', t('audit.any_time', 'Any time')], ['1', t('span.today', 'Today')], ['7', t('span.last_7_days', 'Last 7 days')], ['30', t('span.last_30_days', 'Last 30 days')], ['between', t('audit.between', 'Between…')]];
+  protected readonly query = computed(() => new URLSearchParams(Object.entries(this.asked()).filter(([, value]) => value)).toString());
+  protected readonly narrowed = computed(() => !!this.query());
 
-  protected readonly people = computed(() => [...new Set((this.lines() ?? []).map(l => this.by(l)))]);
-  protected readonly first = first;
-  protected readonly areas = computed(() => [...new Set((this.lines() ?? []).map(l => l.area))]);
   protected readonly days = computed(() => {
     const out: { day: string; lines: { l: AuditLine; t: Told; back: boolean }[] }[] = [];
     for (const l of fold(this.lines() ?? [])) {
-      if ((this.who() && this.by(l) !== this.who()) || (this.part() && l.area !== this.part())) continue;
-      if (this.within() && isoDay(toDate(l.changed_at)) < today(1 - this.within())) continue;
       const day = when(isoDay(toDate(l.changed_at)));
       if (out.at(-1)?.day !== day) out.push({ day, lines: [] });
       const t = tell(l, this.api);
@@ -106,7 +100,19 @@ export class SetupAudit {
   });
 
   constructor() {
-    if (this.api.browser) this.load();
+    if (!this.api.browser) return;
+    this.load();
+    this.setup.auditParts().then(parts => this.parts.set(parts), () => {});
+  }
+
+  protected narrow(by: Partial<Record<'by' | 'area' | 'from' | 'to', string>>) {
+    this.asked.update(asked => ({ ...asked, ...by }));
+    this.lines.set(undefined);
+    this.load();
+  }
+  protected within(days: string) {
+    this.span.set(days);
+    if (days !== 'between') this.narrow({ from: days && today(1 - +days), to: '' });
   }
 
   protected by(l: AuditLine) { return l['user_id.name'] ?? t('audit.someone', 'Someone gone'); }
@@ -115,7 +121,8 @@ export class SetupAudit {
   protected async load(before = 0) {
     this.failed.set('');
     try {
-      const got = await this.setup.audit(before);
+      const asked = this.query(), got = await this.setup.audit(asked, before);
+      if (asked !== this.query()) return;
       this.lines.set(before ? [...this.lines()!, ...got] : got);
       this.more.set(got.length === 100);
     } catch (e) {

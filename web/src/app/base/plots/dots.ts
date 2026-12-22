@@ -35,7 +35,7 @@ export class Dots extends Plot {
       spread: end && has(end, 2) && has(end, 3) ? `M${path(3)}L${path(2, [...along].reverse())}z` : '',
       dots: [...rows].sort((p, q) => +(p.tone === 'late') - +(q.tone === 'late')).map(row => ({ row, v: figure(row, 0), x: x(row), y: y(figure(row, 0)) })),
       usual: end && t('plot.usually', 'usually {figure}', { figure: this.say(figure(end, 1)) }),
-      days: daysAlong(from, to, w - left).map(d => ({ x: left + 6 + d.at * (w - left - 12), label: d.label, anchor: d.at === 0 ? 'start' : d.at > 0.94 ? 'end' : 'middle' })),
+      days: daysAlong(from, to, w - left).map(d => ({ ...d, x: left + 6 + d.at * (w - left - 12) })),
     };
   });
   protected over(e: PointerEvent, r: Bucket) { this.hover(e, r.label, this.answer().values.flatMap((v, i) => (has(r, i) ? [{ label: v.label, value: this.say(figure(r, i), i, true) }] : []))); }

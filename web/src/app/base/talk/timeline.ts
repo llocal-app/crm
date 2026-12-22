@@ -306,7 +306,7 @@ export class TimelineOf {
     const length = r['duration_seconds'] ? span(r['duration_seconds'] / 60) : '', named = !note && r['subject'];
     return {
       key: keyOf(r), id: r['id'], kind: r['kind'], face: this.talk().faces ? r['created_by.name'] : undefined, glyph: 'note', words: String(r['body'] ?? ''), body, doc: isDoc(r['doc']) ? r['doc'] : undefined, audience: r['audience'] ?? undefined, reactions: r['reactions'], edited: !!r['updated_at'], via: r['via'] && { ...r['via'], name: called(r['via'].name) },
-      own: this.may() && r['created_by'] != null && (r['created_by'] === me?.id || !!me?.is_admin), title: named ? r['subject'] : author || t('timeline.someone', 'Someone'),
+      own: this.may() && r['created_by'] != null && (r['created_by'] === me?.id || !!me?.is_admin), title: named ? r['subject'] : author || r['through'] || t('timeline.someone', 'Someone'),
       subject: note ? r['subject'] : undefined, time: length ? `${when(r['at'])} · ${length}` : moment(r['at']),
       by: r['through'] && author ? t('timeline.through', '{name}, through {agent}', { name: author, agent: r['through'] }) : named && author && !this.api.cat()?.alone ? author : undefined,
     };

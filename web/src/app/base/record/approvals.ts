@@ -26,7 +26,7 @@ export class ApprovalsApi {
       @if (small()) {
         <section class="apv small" [attr.aria-label]="t('approval.asked', 'Asked of you')">
           <app-face [name]="a['requested_by.name'] ?? a.flow" size="sm" />
-          <a class="apv-l" [routerLink]="['/o', a.object, a.record_id]" [title]="a.request ?? ''"><app-phrase [of]="parts('approval.asks', '{who} asks:', { who: bold(first(who(a))) })" />&ngsp;<span class="apv-n">{{ a.name || t('approval.a_record', 'a record') }}</span>@for (c of changes(a); track c.label) {<span class="apv-to"> → {{ c.is }}</span>}</a>
+          <a class="apv-l" [routerLink]="['/o', a.object, a.record_id]" [title]="a.request ?? ''"><app-phrase [of]="parts('approval.asks', '{who} asks:', { who: bold(first(who(a))) })" />&ngsp;<span class="apv-n">{{ a.subject || a.name || t('approval.a_record', 'a record') }}</span>@for (c of changes(a); track c.label) {<span class="apv-to"> → {{ c.is }}</span>}</a>
           <button type="button" class="btn sm" [disabled]="busy() === a.id" (click)="answer(a, false, '')">{{ t('approval.decline', 'Decline') }}</button><button type="button" class="btn sm primary" [disabled]="busy() === a.id" (click)="answer(a, true, '')">{{ t('approval.approve', 'Approve') }}</button>
           @if (said()[a.id]; as s) {<app-late>{{ s }}</app-late>}
         </section>
@@ -35,7 +35,7 @@ export class ApprovalsApi {
           <p class="apv-h"><app-face [name]="a['requested_by.name'] ?? a.flow" /><span><app-phrase [of]="mine(a) ? parts('approval.asks_you', '{who} asks you to approve', { who: bold(who(a)) }) : parts('approval.asks_whom', '{who} asks {whom} to approve', { who: bold(who(a)), whom: whom(a) })" /></span><time class="meta">{{ when(a.requested_at) }}</time></p>
           @if (a.request) {<h3 class="apv-t">{{ a.request }}</h3>}
           @if (!record()) {
-            <a class="apv-r" [routerLink]="['/o', a.object, a.record_id]"><app-tile [object]="a.object" size="xs" /><span class="apv-n">{{ a.name || t('approval.no_open', 'A record you can’t open') }}</span>@if (a.figure != null) {<b class="apv-f">{{ api.money(a.figure) }}</b>}</a>
+            <a class="apv-r" [routerLink]="['/o', a.object, a.record_id]"><app-tile [object]="a.object" size="xs" /><span class="apv-n">{{ a.subject || a.name || t('approval.no_open', 'A record you can’t open') }}</span>@if (a.figure != null) {<b class="apv-f">{{ api.money(a.figure) }}</b>}</a>
           }
           @if (changes(a); as cs) {
             @if (cs.length) {

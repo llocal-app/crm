@@ -1,6 +1,7 @@
 import { Component, ElementRef, HostListener, Injector, Type, afterNextRender, computed, effect, inject, output, signal, viewChild } from '@angular/core';
 import { NavigationEnd, Router } from '@angular/router';
 import { Api, Hit, Place, Rec } from '../api';
+import { press } from '../chord';
 import { t } from '../i18n';
 import { app } from '../manifest';
 import { partOf } from '../parts';
@@ -26,7 +27,7 @@ interface Row { place?: Place; hit?: Hit }
       @if (q()) {
         <button type="button" class="gclear" [attr.aria-label]="t('common.clear', 'Clear')" (click)="typed(''); field.focus()"><app-i m="close" [s]="14" [b]="true" /></button>
       } @else {
-        <app-key>⌘K</app-key>
+        <app-key>{{ press('K') }}</app-key>
       }
     </label>
     @defer (on idle; when open()) {<app-launcher-list />}
@@ -35,6 +36,7 @@ interface Row { place?: Place; hit?: Hit }
 export class Launcher {
   protected readonly api = inject(Api);
   protected readonly t = t;
+  protected readonly press = press;
   private readonly router = inject(Router);
   private readonly shell = inject(Shell);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);

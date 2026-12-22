@@ -59,12 +59,12 @@ var readyReports = []app.ReadyReport{
 }
 
 var readyDashboards = []app.ReadyDashboard{
-	{Template: "sales", Name: "Sales", Folder: "Sales", Tiles: []app.ReadyTile{
+	{Template: "sales", Name: "Sales", Folder: "Sales", Period: "this_quarter", Tiles: []app.ReadyTile{
 		{Report: "won_by_week", Title: "Won", Chart: `{"target": "quota"}`, Width: 4, Height: 1},
 		{Report: "pipeline_by_stage", Title: "Pipeline closing", Chart: `{}`, Width: 1, Height: 1}, {Report: "forecast_by_month", Chart: `{}`, Width: 1, Height: 1}, {Report: "won_by_person", Chart: `{}`, Width: 1, Height: 1},
 		{Report: "leads_by_source", Chart: `{}`, Width: 1, Height: 1}, {Report: "won_lost_by_reason", Chart: `{}`, Width: 1, Height: 1}, {Report: "time_in_stage", Chart: `{}`, Width: 1, Height: 1},
 	}},
-	{Template: "support", Name: "Support", Folder: "Service", Tiles: []app.ReadyTile{
+	{Template: "support", Name: "Support", Folder: "Service", Period: "this_quarter", Tiles: []app.ReadyTile{
 		{Report: "open_cases", Chart: `{}`, Width: 1, Height: 1}, {Report: "breaches", Chart: `{"chart": "number", "tone": "late"}`, Width: 1, Height: 1}, {Report: "ratings", Chart: `{}`, Width: 1, Height: 1},
 		{Report: "time_to_reply", Chart: `{}`, Width: 4, Height: 1},
 		{Report: "cases_by_week", Chart: `{}`, Width: 1, Height: 1}, {Report: "cases_by_status", Chart: `{}`, Width: 1, Height: 1}, {Report: "backlog_age", Chart: `{}`, Width: 1, Height: 1},

@@ -12,7 +12,7 @@ import { InputOf } from './input';
   styleUrl: './change.css',
   encapsulation: ViewEncapsulation.None,
   imports: [Face, Glyph, InputOf, ValueOf],
-  host: { class: 'fe', '(keydown.escape)': '$event.stopPropagation(); leave()', '(focusout)': 'left($event)' },
+  host: { class: 'fe', '(keydown.escape)': '$event.stopPropagation(); field().type === "multi_lookup" ? save() : leave()', '(focusout)': 'left($event)' },
   template: `
     @if (saving()) {
       <app-value [object]="object()" [field]="field()" [rec]="draft()" [long]="true" />
@@ -74,7 +74,7 @@ export class Change {
 
   protected left(e: FocusEvent) {
     const to = e.relatedTarget as HTMLElement | null;
-    if (!this.host.nativeElement.contains(to) && !to?.closest('.cpop')) this.save();
+    if (!this.host.nativeElement.contains(to) && !to?.closest('.cpop') && !this.host.nativeElement.querySelector('.day [aria-invalid]')) this.save();
   }
 
   protected async save() {

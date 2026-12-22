@@ -9,6 +9,14 @@ const monthWords = () => inLang('months', l => {
   }
   return out;
 });
+const weekdays = () => inLang('weekdays', l => {
+  const out = new Map<string, number>();
+  for (const loc of new Set(['en', l])) for (const weekday of ['short', 'long'] as const) {
+    const f = new Intl.DateTimeFormat(loc, { weekday });
+    for (let d = 0; d < 7; d++) out.set(f.format(new Date(2026, 1, 1 + d)).toLocaleLowerCase(loc).replace(/\.$/, ''), d);
+  }
+  return out;
+});
 const dayFirst = () => inLang('dayFirst', l => new Intl.DateTimeFormat(l).formatToParts(new Date(2026, 11, 6)).find(p => p.type === 'day' || p.type === 'month')!.type === 'day');
 
 export function dayOf(text: string, now = wall()): string | null | undefined {
@@ -16,6 +24,10 @@ export function dayOf(text: string, now = wall()): string | null | undefined {
   if (!t) return null;
   const shift = [-1, 0, 1].find(n => t === relative().format(n, 'day').toLocaleLowerCase(lang()) || t === ['yesterday', 'today', 'tomorrow'][n + 1]);
   if (shift !== undefined) return isoDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() + shift));
+  const later = (days: number, months = 0) => isoDay(new Date(now.getFullYear(), now.getMonth() + months, now.getDate() + days));
+  const weekday = weekdays().get(t.replace(/\.$/, '')), on = /^([+-]) ?(\d{1,3}) ?([dwm])$/.exec(t);
+  if (weekday !== undefined) return later((weekday - now.getDay() + 6) % 7 + 1);
+  if (on) { const n = +(on[1] + on[2]); return on[3] === 'm' ? later(0, n) : later(on[3] === 'w' ? 7 * n : n); }
   const month = (w: string) => monthWords().get(w) ?? [...monthWords()].find(([k]) => k.length >= 3 && k.startsWith(w.slice(0, 3)))?.[1] ?? 0;
   let x: RegExpExecArray | null, y = now.getFullYear(), m = 0, d = 0;
   if ((x = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(t))) [y, m, d] = [+x[1], +x[2], +x[3]];
