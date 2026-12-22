@@ -34,7 +34,7 @@ func checkSet(k *Checking) {
 func checkCreate(k *Checking) {
 	o, err := k.c.Object(k.st.Object)
 	if err == nil && !o.Stored() {
-		err = Refuse(400, "%s are not made here.", o.Plural)
+		err = Refusing(400, i18n.T("flow.not_made", "{plural} are not made here.", "plural", o.Plural))
 	}
 	if err != nil {
 		k.Bad("object", err)
@@ -45,12 +45,12 @@ func checkCreate(k *Checking) {
 
 func checkValues(k *Checking, o *Object) {
 	if len(k.st.Values) == 0 {
-		k.Bad("values", Refuse(400, "Say which fields to set."))
+		k.Bad("values", Refusing(400, i18n.T("flow.which_fields", "Say which fields to set.")))
 	}
 	for name, v := range k.st.Values {
 		f := o.byName[name]
 		if f == nil || f.Column == "" || f.ReadOnly && f.manual == nil {
-			k.Bad("values."+name, Refuse(400, "%s have no field called %s that can be set.", o.Plural, name))
+			k.Bad("values."+name, Refusing(400, i18n.T("flow.cant_set", "{plural} have no field called {name} that can be set.", "plural", o.Plural, "name", name)))
 			continue
 		}
 		if text, ok := v.(string); ok && strings.HasPrefix(text, "=") {
@@ -126,13 +126,13 @@ func checkTell(k *Checking) {
 func CheckTold(k *Checking) {
 	s := k.st
 	if strings.TrimSpace(s.Message) == "" {
-		k.Bad("message", Refuse(400, "Say what to tell them."))
+		k.Bad("message", Refusing(400, i18n.T("flow.tell_what", "Say what to tell them.")))
 	}
 	if s.Role != "" && !slices.Contains(append([]string{"admin"}, k.c.roles...), s.Role) {
-		k.Bad("role", Refuse(400, "%s is not one of the CRM's roles.", s.Role))
+		k.Bad("role", Refusing(400, i18n.T("flow.no_role", "{role} is not one of {app}'s roles.", "role", s.Role)))
 	}
 	if s.Round != 0 {
-		k.Bad("round", Refuse(400, "A message goes to a person, the owner, a team or a role."))
+		k.Bad("round", Refusing(400, i18n.T("flow.tell_whom", "A message goes to a person, the owner, a team or a role.")))
 	}
 	s.message = k.Message("message", s.Message)
 }
@@ -211,7 +211,7 @@ func checkAssign(k *Checking) {
 	if k.About() {
 		k.Whom()
 		if k.st.Owner || k.st.Role != "" {
-			k.Bad("", Refuse(400, "Give it to a person, a team, or a team's members in turn."))
+			k.Bad("", Refusing(400, i18n.T("flow.give_whom", "Give it to a person, a team, or a team's members in turn.")))
 		}
 	}
 }
@@ -247,7 +247,7 @@ func (d *Doing) Taking(team int64) (int64, error) {
 		return 0, err
 	}
 	if len(members) == 0 {
-		return 0, Refuse(400, "Nobody in %s can take it: everyone is away.", d.Team(team))
+		return 0, Refusing(400, i18n.T("flow.all_away", "Nobody in {team} can take it: everyone is away.", "team", d.Team(team)))
 	}
 	next := members[0]
 	if i := slices.IndexFunc(members, func(m int64) bool { return m > last }); i >= 0 {
@@ -263,11 +263,11 @@ func checkWait(k *Checking) {
 	s := k.st
 	long := s.Days != 0 || s.Hours != 0
 	if s.Until != "" && (long || s.Holds != "" || s.Open) || s.Until == "" && !long || s.Days < 0 || s.Hours < 0 || s.Days*24+s.Hours > 366*24 {
-		k.Bad("", Refuse(400, "Wait some days or hours, up to a year, or until a date."))
+		k.Bad("", Refusing(400, i18n.T("flow.wait_how", "Wait some days or hours, up to a year, or until a date.")))
 	}
 	s.until = k.Parse("until", s.Until, 0)
 	if s.until != nil && s.until.Gives() != formula.Date && s.until.Gives() != formula.DateTime {
-		k.Bad("until", Refuse(400, "Until is a formula that gives a date or a time, like CloseDate - 7."))
+		k.Bad("until", Refusing(400, i18n.T("flow.until_form", "Until is a formula that gives a date or a time, like CloseDate - 7.")))
 	}
 	s.holds = k.Parse("holds", s.Holds, formula.Checkbox)
 }
@@ -292,7 +292,7 @@ func doWait(d *Doing) error {
 			wake, err = time.Parse(Stamp, text)
 		}
 		if err != nil {
-			return Refuse(400, "Until came to no date, so there was nothing to wait for.")
+			return Refusing(400, i18n.T("flow.until_none", "Until came to no date, so there was nothing to wait for."))
 		}
 	}
 	if !wake.After(now) {
@@ -362,11 +362,11 @@ func checkAsk(k *Checking) {
 	}
 	k.Whom()
 	if k.st.Role != "" || k.st.Round != 0 {
-		k.Bad("", Refuse(400, "Ask one person, the record's owner, or a team."))
+		k.Bad("", Refusing(400, i18n.T("flow.ask_whom", "Ask one person, the record's owner, or a team.")))
 	}
 	k.Worded()
 	if changes(k.f.trigger) && k.i > 0 && !slices.ContainsFunc(k.f.steps, func(x step) bool { return x.Do == "ask" }) {
-		k.Bad("", Refuse(400, "An Ask holds the change that started the flow until it is answered, so nothing comes before it: move it to the top, or start the flow when a record is made."))
+		k.Bad("", Refusing(400, i18n.T("flow.ask_first", "An Ask holds the change that started the flow until it is answered, so nothing comes before it: move it to the top, or start the flow when a record is made.")))
 	}
 }
 
@@ -374,7 +374,7 @@ func doAsk(d *Doing) error {
 	approver, approverTeam := NullID(d.st.User), NullID(d.st.Team)
 	if d.st.Owner || d.st.Manager {
 		if approver = d.Row["owner_id"]; approver == nil {
-			return Refuse(400, "The %s has no owner to ask.", d.Label())
+			return Refusing(400, i18n.T("flow.no_owner", "The {object} has no owner to ask.", "object", d.Label()))
 		}
 	}
 	if d.st.Manager {
@@ -402,7 +402,7 @@ func doAsk(d *Doing) error {
 	res, err := w.Tx.ExecContext(w.Ctx, `INSERT INTO approval (record_id, flow_run_id, requested_by, approver_id, approver_team_id, request, requested_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
 		d.r.record, d.r.id, NullID(d.r.starter), approver, approverTeam, request, w.Now)
 	if err != nil && strings.Contains(err.Error(), "UNIQUE") {
-		return Refuse(400, "The %s already waits for an approval, so another can't be asked.", d.Label())
+		return Refusing(400, i18n.T("flow.already_asked", "The {object} already waits for an approval, so another can't be asked.", "object", d.Label()))
 	} else if err != nil {
 		return err
 	}
@@ -425,7 +425,7 @@ func doAsk(d *Doing) error {
 
 func checkCall(k *Checking) {
 	if !k.Exists(`SELECT 1 FROM webhook WHERE id = ? AND kind = 'call' AND is_active = 1`, k.st.Webhook) {
-		k.Bad("webhook", Refuse(400, "Pick an address to call, from Setup's outside addresses."))
+		k.Bad("webhook", Refusing(400, i18n.T("flow.pick_address", "Pick an address to call, from Setup's outside addresses.")))
 	}
 }
 

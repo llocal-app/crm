@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 type ObjectAccess struct {
@@ -102,7 +104,7 @@ type AccessSettings struct {
 
 func OnlyAdmin(v *Viewer) error {
 	if v == nil || !v.Admin {
-		return Refuse(403, "Only an Admin changes Setup.")
+		return Refusing(403, i18n.T("setup.admin", "Only an Admin changes Setup."))
 	}
 	return nil
 }
@@ -153,24 +155,28 @@ func (e *Engine) SetObjectAccess(ctx context.Context, v *Viewer, object string, 
 			return "", nil, err
 		}
 		if o.Kind != "record" {
-			return "", nil, Refuse(400, "%s follow the record they belong to: set what may be done with that.", o.Plural)
+			return "", nil, Refusing(400, i18n.T("access.follow", "{plural} follow the record they belong to: set what may be done with that.", "plural", o.Plural))
 		}
 		before := map[string]any{"default_access": o.DefaultAccess, "rights": o.access}
 		if in.DefaultAccess != "" {
+			parent := "none"
+			if o.parent != nil {
+				parent = o.parent.Target.Label
+			}
 			if _, err := tx.ExecContext(ctx, `UPDATE _object SET default_access = ? WHERE id = ?`, in.DefaultAccess, o.ID); err != nil {
-				return "", nil, Refuse(400, "%s are open to edit, to read, or private; contacts follow their account.", o.Plural)
+				return "", nil, Refusing(400, i18n.T("access.default", "{plural} are open to edit, to read, or private{parent, select, none {} other {; {plural, lower} follow their {parent, lower}}}.", "plural", o.Plural, "parent", parent))
 			}
 		}
 		for _, role := range slices.Sorted(maps.Keys(in.Rights)) {
 			r := in.Rights[role]
 			if !slices.Contains(c.roles, role) {
-				return "", nil, Refuse(400, "%s is not a role Setup gives rights to. An Admin may do everything.", role)
+				return "", nil, Refusing(400, i18n.T("access.no_role", "{role} is not a role Setup gives rights to. An Admin may do everything.", "role", role))
 			}
 			if _, err := tx.ExecContext(ctx, `INSERT INTO object_access (role, object_id, can_create, can_read, can_edit, can_delete, can_view_all, can_modify_all)
 				VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (role, object_id) DO UPDATE SET can_create = excluded.can_create, can_read = excluded.can_read,
 				can_edit = excluded.can_edit, can_delete = excluded.can_delete, can_view_all = excluded.can_view_all, can_modify_all = excluded.can_modify_all`,
 				role, o.ID, r.Create, r.Read, r.Edit, r.Delete, r.ViewAll, r.ModifyAll); err != nil {
-				return "", nil, Refuse(400, "A role that creates, changes, deletes or sees every record also reads them; one that deletes also changes them; one that changes every record also deletes and sees every one.")
+				return "", nil, Refusing(400, i18n.T("access.together", "A role that creates, changes, deletes or sees every record also reads them; one that deletes also changes them; one that changes every record also deletes and sees every one."))
 			}
 		}
 		return o.Name, map[string]any{"was": before, "now": in}, nil
@@ -185,18 +191,18 @@ func (e *Engine) SetFieldAccess(ctx context.Context, v *Viewer, object, field st
 		}
 		f := o.byName[field]
 		if f == nil {
-			return "", nil, Refuse(404, "%s have no field called %s.", o.Plural, field)
+			return "", nil, Refusing(404, i18n.T("field.none", "{plural} have no field called {name}.", "plural", o.Plural, "name", field))
 		}
 		for _, role := range slices.Sorted(maps.Keys(roles)) {
 			if !slices.Contains(c.roles, role) {
-				return "", nil, Refuse(400, "%s is not a role Setup gives rights to. An Admin sees and changes every field.", role)
+				return "", nil, Refusing(400, i18n.T("access.no_field_role", "{role} is not a role Setup gives rights to. An Admin sees and changes every field.", "role", role))
 			}
 			query, args := `DELETE FROM field_access WHERE role = ? AND field_id = ?`, []any{role, f.ID}
 			if roles[role] != "" {
 				query, args = `INSERT INTO field_access (role, field_id, access) VALUES (?, ?, ?) ON CONFLICT (role, field_id) DO UPDATE SET access = excluded.access`, []any{role, f.ID, roles[role]}
 			}
 			if _, err := tx.ExecContext(ctx, query, args...); err != nil {
-				return "", nil, Refuse(400, "A field is hidden, read_only, or neither (empty) for a role.")
+				return "", nil, Refusing(400, i18n.T("access.field", "A field is hidden, read_only, or neither (empty) for a role."))
 			}
 		}
 		for _, x := range c.Objects {
@@ -214,7 +220,7 @@ func (e *Engine) SetTeamObjects(ctx context.Context, v *Viewer, team int64, obje
 	return e.ChangeAs(ctx, v, "access", "changed", func(tx *sql.Tx, c *Catalog) (string, any, error) {
 		var name string
 		if err := tx.QueryRowContext(ctx, `SELECT name FROM _group WHERE id = ? AND gone_at IS NULL`, team).Scan(&name); err == sql.ErrNoRows {
-			return "", nil, Refuse(404, "There's no such team at llocal.")
+			return "", nil, Refusing(404, i18n.T("access.no_team", "There's no such team at llocal."))
 		} else if err != nil {
 			return "", nil, err
 		}
@@ -227,7 +233,7 @@ func (e *Engine) SetTeamObjects(ctx context.Context, v *Viewer, team int64, obje
 				return "", nil, err
 			}
 			if o.Kind != "record" {
-				return "", nil, Refuse(400, "%s belong to another record, so no team holds them.", o.Plural)
+				return "", nil, Refusing(400, i18n.T("access.not_held", "{plural} belong to another record, so no team holds them.", "plural", o.Plural))
 			}
 			if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO team_object (team_id, object_id) VALUES (?, ?)`, team, o.ID); err != nil {
 				return "", nil, err
@@ -241,12 +247,12 @@ func (e *Engine) HandOn(ctx context.Context, v *Viewer, from, to int64) error {
 	return e.ChangeAs(ctx, v, "people", "changed", func(tx *sql.Tx, c *Catalog) (string, any, error) {
 		var was, now string
 		if err := tx.QueryRowContext(ctx, `SELECT name FROM _user WHERE id = ?`, from).Scan(&was); err == sql.ErrNoRows {
-			return "", nil, Refuse(404, "There's no such person.")
+			return "", nil, Refusing(404, i18n.T("access.no_person", "There's no such person."))
 		} else if err != nil {
 			return "", nil, err
 		}
 		if err := tx.QueryRowContext(ctx, `SELECT name FROM _user WHERE id = ? AND gone_at IS NULL`, to).Scan(&now); err == sql.ErrNoRows || from == to {
-			return "", nil, Refuse(400, "Hand them on to someone else who may open the CRM.")
+			return "", nil, Refusing(400, i18n.T("access.hand_on", "Hand them on to someone else who may open {app}."))
 		} else if err != nil {
 			return "", nil, err
 		}

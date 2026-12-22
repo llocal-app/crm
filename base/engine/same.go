@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 type SameRule struct {
@@ -206,11 +208,12 @@ func (e *Engine) hides(v *Viewer, r *SameRule) bool {
 	return false
 }
 
-func own(ctx context.Context, q Queryer) func(string) bool {
-	return func(domain string) bool {
-		var one int
-		return q.QueryRowContext(ctx, `SELECT 1 FROM company_domain WHERE domain = ?`, domain).Scan(&one) == nil
-	}
+func (e *Engine) OwnDomain(is func(ctx context.Context, q Queryer, domain string) bool) {
+	e.ownDomain = is
+}
+
+func (e *Engine) own(ctx context.Context, q Queryer) func(string) bool {
+	return func(domain string) bool { return e.ownDomain(ctx, q, domain) }
 }
 
 func (w *Work) sameAfter(ch *Change, name string) error {
@@ -230,7 +233,7 @@ func (w *Work) sameAfter(ch *Change, name string) error {
 		if len(r.Parts) != 1 || r.Parts[0].How != "email" {
 			continue
 		}
-		for _, k := range r.keys(ch.Values, name, own(w.Ctx, w.Tx)) {
+		for _, k := range r.keys(ch.Values, name, w.e.own(w.Ctx, w.Tx)) {
 			found, err := alike(w.Ctx, w.Tx, r, ch.ID, k, 1)
 			if err != nil {
 				return err
@@ -244,7 +247,7 @@ func (w *Work) sameAfter(ch *Change, name string) error {
 }
 
 func (w *Work) sameRecord(r *SameRule, id int64, values map[string]any, name string, had bool) error {
-	keys := r.keys(values, name, own(w.Ctx, w.Tx))
+	keys := r.keys(values, name, w.e.own(w.Ctx, w.Tx))
 	var old []int64
 	if had {
 		if err := Each(w.Ctx, w.Tx, KeptSQL, []any{id, r.ID}, func(rows *sql.Rows) error {
@@ -311,8 +314,7 @@ func (w *Work) sameMeet(r *SameRule, id, key int64) error {
 					return err
 				}
 				if seen != nil {
-					return &Error{Status: 400, Fields: []FieldError{{r.fields[0][0].Name, fmt.Sprintf("This looks like %s, already here: %s Open it, or change what is the same.",
-						w.e.Called(w.V, r.o, Str(seen["_name"])), r.Sentence)}}}
+					return RefusingOn(r.fields[0][0].Name, i18n.T("same.block", "This looks like {name}, already here: {why} Open it, or change what is the same.", "name", w.e.Called(w.V, r.o, Str(seen["_name"])), "why", r.Sentence))
 				}
 			}
 		case "merge":
@@ -346,7 +348,7 @@ func (w *Work) sure(r *SameRule, a, b int64) (bool, error) {
 			return false, nil
 		}
 	}
-	mine := own(w.Ctx, w.Tx)
+	mine := w.e.own(w.Ctx, w.Tx)
 	for _, k := range r.keys(rows[0], Str(rows[0]["_name"]), mine) {
 		if slices.Contains(r.keys(rows[1], Str(rows[1]["_name"]), mine), k) {
 			return true, nil
@@ -396,6 +398,8 @@ type Alike struct {
 
 func (e *Engine) Alike(object string, a Alike) { e.alikes[object] = a }
 
+func (e *Engine) Telling(fields ...string) { e.telling = append(e.telling, fields...) }
+
 func (e *Engine) SameAs(ctx context.Context, v *Viewer, object string, input map[string]any, except int64) (*SameFound, error) {
 	c := e.Catalog()
 	o, err := c.Object(object)
@@ -403,7 +407,7 @@ func (e *Engine) SameAs(ctx context.Context, v *Viewer, object string, input map
 		return nil, err
 	}
 	if !e.readable(c, v, o) {
-		return nil, Refuse(403, "You can't read %s.", strings.ToLower(o.Plural))
+		return nil, Refusing(403, i18n.T("record.cant_read", "You can't read {plural}.", "plural", strings.ToLower(o.Plural)))
 	}
 	values := map[string]any{}
 	for name, raw := range input {
@@ -442,7 +446,7 @@ func (e *Engine) SameAs(ctx context.Context, v *Viewer, object string, input map
 			vals = maps.Clone(values)
 			delete(vals, r.o.over.Name)
 		}
-		for _, k := range r.keys(vals, name, own(ctx, e.db)) {
+		for _, k := range r.keys(vals, name, e.own(ctx, e.db)) {
 			ids, err := alike(ctx, e.db, r, except, k, 5)
 			if err != nil {
 				return nil, err
@@ -526,7 +530,7 @@ func (e *Engine) SaveSameRule(ctx context.Context, v *Viewer, id int64, spec Sam
 	if id != 0 {
 		i := slices.IndexFunc(*e.sameRows.Load(), func(r *sameRow) bool { return r.id == id && !r.removed })
 		if i < 0 {
-			return nil, Refuse(404, "There's no such rule.")
+			return nil, Refusing(404, i18n.T("same.no_rule", "There's no such rule."))
 		}
 		was = (*e.sameRows.Load())[i]
 		if spec.Object == "" {
@@ -538,36 +542,34 @@ func (e *Engine) SaveSameRule(ctx context.Context, v *Viewer, id int64, spec Sam
 		return nil, err
 	}
 	var problems []FieldError
-	say := func(field, text string, args ...any) {
-		problems = append(problems, FieldError{field, fmt.Sprintf(text, args...)})
-	}
+	say := func(field string, m i18n.Msg) { problems = append(problems, Wrong(field, m)) }
 	if o.Kind != "record" || !o.Stored() {
-		return nil, Refuse(400, "Duplicate rules are for objects whose records have owners: %s are not.", o.Plural)
+		return nil, Refusing(400, i18n.T("same.no_owners", "Duplicate rules are for objects whose records have owners: {plural} are not.", "plural", o.Plural))
 	}
 	spec.Name = strings.TrimSpace(spec.Name)
 	if spec.Name == "" || len(spec.Name) > 80 {
-		say("name", "A rule needs a name, up to 80 characters.")
+		say("name", i18n.T("same.name", "A rule needs a name, up to 80 characters."))
 	}
 	if len(spec.Parts) == 0 || len(spec.Parts) > 3 {
-		say("parts", "A rule compares one, two or three things.")
+		say("parts", i18n.T("same.parts", "A rule compares one, two or three things."))
 	}
 	var parts []map[string]any
 	for _, p := range spec.Parts {
 		if _, ok := hows[p.How]; !ok {
-			say("parts", "%q is not a way to compare: email, phone, domain, name, company or exact.", p.How)
+			say("parts", i18n.T("same.how", `"{how}" is not a way to compare: email, phone, domain, name, company or exact.`, "how", p.How))
 			continue
 		}
 		if len(p.Fields) == 0 || len(p.Fields) > 3 {
-			say("parts", "Each thing compared is one, two or three fields.")
+			say("parts", i18n.T("same.fields", "Each thing compared is one, two or three fields."))
 		}
 		var ids []int64
 		for _, name := range p.Fields {
 			f := o.byName[name]
 			switch {
 			case f == nil:
-				say("parts", "%s have no field called %s.", o.Plural, name)
+				say("parts", i18n.T("field.none", "{plural} have no field called {name}.", "plural", o.Plural, "name", name))
 			case f != o.name && (f.Column == "" || f.ReadOnly) || !slices.Contains(hows[p.How], f.Type) && !(f == o.name && (p.How == "name" || p.How == "company")):
-				say("parts", "%s can't be compared as %s.", f.Label, p.How)
+				say("parts", i18n.T("same.cant_compare", "{field} can't be compared as {how}.", "field", f.Label, "how", p.How))
 			default:
 				ids = append(ids, f.ID)
 			}
@@ -575,7 +577,7 @@ func (e *Engine) SaveSameRule(ctx context.Context, v *Viewer, id int64, spec Sam
 		parts = append(parts, map[string]any{"fields": ids, "how": p.How})
 	}
 	if !slices.Contains([]string{"merge", "ask", "warn", "block"}, spec.Action) {
-		say("action", "What a rule does is merge, ask, warn or block.")
+		say("action", i18n.T("same.action", "What a rule does is merge, ask, warn or block."))
 	}
 	if spec.Action == "merge" && (e.alikes[o.Name].Merging == nil || len(spec.Parts) != 1 || spec.Parts[0].How != "email") {
 		var people []string
@@ -584,20 +586,20 @@ func (e *Engine) SaveSameRule(ctx context.Context, v *Viewer, id int64, spec Sam
 				people = append(people, "a "+strings.ToLower(x.Label))
 			}
 		}
-		say("action", "Only an exact address on %s is sure enough to merge by itself: ask a person instead.", either(people))
+		say("action", i18n.T("same.not_sure", "Only an exact address on {plural} is sure enough to merge by itself: ask a person instead.", "plural", either(people)))
 	}
 	if spec.Sureness == 0 {
 		spec.Sureness = map[string]int64{"merge": 100, "block": 90, "ask": 75, "warn": 60}[spec.Action]
 	}
 	if spec.Sureness < 1 || spec.Sureness > 100 {
-		say("sureness", "How sure is from 1 to 100.")
+		say("sureness", i18n.T("same.sureness", "How sure is from 1 to 100."))
 	}
 	spec.Survivor = cmp.Or(spec.Survivor, "older")
 	if spec.Survivor != "older" && spec.Survivor != "newer" {
-		say("survivor", "The record a merge keeps is the older or the newer.")
+		say("survivor", i18n.T("same.survivor", "The record a merge keeps is the older or the newer."))
 	}
 	if spec.Source != "" && !sourceName.MatchString(spec.Source) {
-		say("source", "A source is the name of a system, like salesforce.")
+		say("source", i18n.T("same.source", "A source is the name of a system, in small letters."))
 	}
 	if len(problems) > 0 {
 		return nil, &Error{Status: 400, Fields: problems}
@@ -650,12 +652,12 @@ func (e *Engine) SaveSameRule(ctx context.Context, v *Viewer, id int64, spec Sam
 			return r.rule(e.Catalog()), nil
 		}
 	}
-	return nil, Refuse(404, "There's no such rule.")
+	return nil, Refusing(404, i18n.T("same.no_rule", "There's no such rule."))
 }
 
 func mendedRule(err error) error {
 	if strings.Contains(err.Error(), "UNIQUE constraint failed") {
-		return &Error{Status: 400, Fields: []FieldError{{"name", "Another rule of this object has that name."}}}
+		return RefusingOn("name", i18n.T("same.name_taken", "Another rule of this object has that name."))
 	}
 	return err
 }
@@ -668,12 +670,12 @@ func (e *Engine) RemoveSameRule(ctx context.Context, v *Viewer, id int64) error 
 		var name string
 		var standard bool
 		if err := w.Tx.QueryRowContext(w.Ctx, `SELECT name, is_standard FROM _same_rule WHERE id = ? AND removed_at IS NULL`, id).Scan(&name, &standard); err == sql.ErrNoRows {
-			return Refuse(404, "There's no such rule.")
+			return Refusing(404, i18n.T("same.no_rule", "There's no such rule."))
 		} else if err != nil {
 			return err
 		}
 		if standard {
-			return Refuse(400, "A rule the CRM came with is switched off, not removed.")
+			return Refusing(400, i18n.T("same.came_with", "A rule {app} came with is switched off, not removed."))
 		}
 		if err := w.Exec(`UPDATE _same_rule SET removed_at = ?, is_active = 0 WHERE id = ?`, w.Now, id); err != nil {
 			return err
@@ -833,7 +835,7 @@ func (e *Engine) SameBy(ctx context.Context, v *Viewer, object, how, value strin
 		for _, f := range r.fields[0] {
 			at[f.Name] = value
 		}
-		for _, k := range r.keys(at, "", own(ctx, e.db)) {
+		for _, k := range r.keys(at, "", e.own(ctx, e.db)) {
 			if ids, err := alike(ctx, e.db, r, 0, k, 1); err != nil || len(ids) > 0 {
 				return append(ids, 0)[0], err
 			}
@@ -847,9 +849,7 @@ func (e *Engine) keyFields(v *Viewer, r *SameRule) []string {
 	for _, p := range r.Parts {
 		fields = append(fields, p.Fields...)
 	}
-	for _, f := range []string{"email", "phone", "account_id", "company", "website", "billing_city", "city"} {
-		fields = append(fields, f)
-	}
+	fields = append(fields, e.telling...)
 	var out []string
 	for _, name := range fields {
 		if f := r.o.byName[name]; f != nil && e.Access.Field(v, f) != "hidden" && !slices.Contains(out, name) {
@@ -863,7 +863,7 @@ func (e *Engine) pairOf(ctx context.Context, q Queryer, v *Viewer, id int64) (*S
 	p := &SamePairOf{ID: id}
 	err := q.QueryRowContext(ctx, `SELECT rule_id, record_id, other_id, sureness, found_at FROM same_pair WHERE id = ? AND is_sure = 0`, id).
 		Scan(&p.Rule, &p.Records[0], &p.Records[1], &p.Sureness, &p.FoundAt)
-	gone := Refuse(404, "That pair isn't waiting any more, or it isn't yours to see.")
+	gone := Refusing(404, i18n.T("same.no_pair", "That pair isn't waiting any more, or it isn't yours to see."))
 	if err == sql.ErrNoRows {
 		return nil, nil, gone
 	} else if err != nil {
@@ -962,7 +962,7 @@ func (e *Engine) SameApart(ctx context.Context, v *Viewer, id int64) error {
 	return e.Write(ctx, v, func(w *Work) error {
 		var a, b int64
 		if err := w.Tx.QueryRowContext(w.Ctx, `DELETE FROM same_pair WHERE id = ? RETURNING record_id, other_id`, id).Scan(&a, &b); err == sql.ErrNoRows {
-			return Refuse(404, "That pair isn't waiting any more, or it isn't yours to see.")
+			return Refusing(404, i18n.T("same.no_pair", "That pair isn't waiting any more, or it isn't yours to see."))
 		} else if err != nil {
 			return err
 		}

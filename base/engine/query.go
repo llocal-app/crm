@@ -14,6 +14,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 type Query struct {
@@ -210,17 +212,17 @@ func (s *Select) path(p string) (string, *Field, error) {
 			}
 			return n.rec + ".name", nameField, nil
 		case f == nil || !s.free && s.e.Access.Field(s.v, f) == "hidden":
-			return "", nil, Refuse(400, "%s have no field called %s.", n.o.Plural, name)
+			return "", nil, Refusing(400, i18n.T("field.none", "{plural} have no field called {name}.", "plural", n.o.Plural, "name", name))
 		case last:
 			return s.value(n, f), f, nil
 		case f.Target == nil:
-			return "", nil, Refuse(400, "%s is not a lookup, so nothing follows it in %s.", f.Label, p)
+			return "", nil, Refusing(400, i18n.T("query.not_lookup", "{field} is not a lookup, so nothing follows it in {path}.", "field", f.Label, "path", p))
 		case i == 2:
-			return "", nil, Refuse(400, "%s goes through more than two lookups.", p)
+			return "", nil, Refusing(400, i18n.T("query.too_deep", "{path} goes through more than two lookups.", "path", p))
 		}
 		n = s.follow(n, f)
 	}
-	return "", nil, Refuse(400, "Name a field.")
+	return "", nil, Refusing(400, i18n.T("query.name_field", "Name a field."))
 }
 
 func owned(rec string, r Reach) string {
@@ -440,7 +442,7 @@ func (s *Select) filter(f Filter) error {
 			cond, ok := map[string]string{"=": x + " >= " + a + " AND " + x + " < " + b, "!=": "(" + x + " IS NULL OR " + x + " < " + a + " OR " + x + " >= " + b + ")",
 				"<": x + " < " + a, "<=": x + " < " + b, ">": x + " >= " + b, ">=": x + " >= " + a}[f.Op]
 			if !ok {
-				return Refuse(400, "%s can't be filtered with %q and %s.", field.Label, f.Op, token)
+				return Refusing(400, i18n.T("query.cant_filter", `{field} can't be filtered with "{op}" and {value}.`, "field", field.Label, "op", f.Op, "value", token))
 			}
 			s.Where = append(s.Where, cond)
 			return nil
@@ -475,7 +477,7 @@ func (s *Select) filter(f Filter) error {
 	case "in":
 		list, _ := f.Value.([]any)
 		if len(list) == 0 || len(list) > 1000 {
-			return Refuse(400, "Give %s a list of 1 to 1,000 values to be one of.", field.Label)
+			return Refusing(400, i18n.T("query.one_of", "Give {field} a list of 1 to 1,000 values to be one of.", "field", field.Label))
 		}
 		params := make([]string, len(list))
 		for i, raw := range list {
@@ -485,7 +487,7 @@ func (s *Select) filter(f Filter) error {
 		}
 		cond = x + " IN (" + strings.Join(params, ", ") + ")"
 	default:
-		return Refuse(400, "%q is not a way to filter: use =, !=, <, <=, >, >=, contains, starts, in, includes, blank or not_blank.", f.Op)
+		return Refusing(400, i18n.T("query.ops", `"{op}" is not a way to filter: use =, !=, <, <=, >, >=, contains, starts, in, includes, blank or not_blank.`, "op", f.Op))
 	}
 	s.Where, s.narrow = append(s.Where, cond), s.narrow || strings.HasPrefix(x, "r.")
 	return nil
@@ -603,7 +605,7 @@ func (e *Engine) Prepare(c *Catalog, v *Viewer, q *Query) (*Select, error) {
 		return nil, err
 	}
 	if o.Kind == "talk" && q.report == nil || o.Kind == "base" && !q.Free && !q.Bin {
-		return nil, Refuse(400, "%s are not listed this way.", o.Plural)
+		return nil, Refusing(400, i18n.T("query.not_listed", "{plural} are not listed this way.", "plural", o.Plural))
 	}
 	s := e.Select(c, v, o, q.Free)
 	s.restrict(q)
@@ -639,7 +641,7 @@ func (e *Engine) Prepare(c *Catalog, v *Viewer, q *Query) (*Select, error) {
 		return nil, e.noScope()
 	}
 	if len(q.Filters) > 50 {
-		return nil, Refuse(400, "A list takes 50 filters at most.")
+		return nil, Refusing(400, i18n.T("query.filters_most", "A list takes 50 filters at most."))
 	}
 	for _, f := range q.Filters {
 		if err := s.filter(f); err != nil {
@@ -671,7 +673,7 @@ func (e *Engine) noScope() error {
 	if e.talk.Waiting != nil {
 		scopes = append(scopes, "waiting")
 	}
-	return Refuse(400, "A list is of %s.", either(scopes))
+	return Refusing(400, i18n.T("query.scopes", "A list is of {scopes}.", "scopes", either(scopes)))
 }
 
 const unindexed = "r.object_id NOT IN (SELECT CAST(about AS INTEGER) FROM job WHERE kind = 'reindex')"
@@ -721,7 +723,7 @@ func (e *Engine) ListSQL(c *Catalog, v *Viewer, q Query) (*listing, error) {
 		var last []any
 		raw, err := base64.RawURLEncoding.DecodeString(q.After)
 		if err != nil || json.Unmarshal(raw, &last) != nil || len(last) != len(keys) || !l.paged {
-			return nil, Refuse(400, "That page is no longer there: start the list again.")
+			return nil, Refusing(400, i18n.T("query.page_gone", "That page is no longer there: start the list again."))
 		}
 		for i, v := range last {
 			switch n := v.(type) {
@@ -730,7 +732,7 @@ func (e *Engine) ListSQL(c *Catalog, v *Viewer, q Query) (*listing, error) {
 					last[i] = int64(n)
 				}
 			case []any, map[string]any:
-				return nil, Refuse(400, "That page is no longer there: start the list again.")
+				return nil, Refusing(400, i18n.T("query.page_gone", "That page is no longer there: start the list again."))
 			}
 		}
 		s.Where = append(s.Where, s.after(keys, last))
@@ -853,7 +855,7 @@ func (e *Engine) Get(ctx context.Context, v *Viewer, object string, id int64, fi
 		return nil, err
 	}
 	if len(page.Records) == 0 {
-		return nil, Refuse(404, "There's no such %s, or it isn't yours to see.", strings.ToLower(o.Label))
+		return nil, Refusing(404, i18n.T("record.none", "There's no such {object}, or it isn't yours to see.", "object", strings.ToLower(o.Label)))
 	}
 	return page.Records[0], nil
 }
@@ -939,7 +941,7 @@ func (e *Engine) TotalsSQL(c *Catalog, v *Viewer, q Query, sums []string, group 
 			return "", nil, nil, err
 		}
 		if as := f.As(); as != "number" && as != "currency" && as != "percent" {
-			return "", nil, nil, Refuse(400, "%s is not a number, so it has no sum.", f.Label)
+			return "", nil, nil, Refusing(400, i18n.T("query.no_sum", "{field} is not a number, so it has no sum.", "field", f.Label))
 		}
 		selects = append(selects, "sum("+x+")")
 	}
@@ -1034,7 +1036,7 @@ func (e *Engine) Totals(ctx context.Context, v *Viewer, q Query, sums []string, 
 func (e *Engine) Board(ctx context.Context, v *Viewer, q Query, sums []string, group string, each int) (*Totals, error) {
 	if o := e.Catalog().ByName[q.Object]; o != nil {
 		if f := o.byName[group]; f == nil || f.Type != "stage" && f.As() != "picklist" {
-			return nil, Refuse(400, "A board's columns are a stage or a picklist of %s.", strings.ToLower(o.Plural))
+			return nil, Refusing(400, i18n.T("query.board", "A board's columns are a stage or a picklist of {plural}.", "plural", strings.ToLower(o.Plural)))
 		}
 	}
 	total, err := e.Totals(ctx, v, q, sums, group)
@@ -1339,7 +1341,7 @@ func Bounded(ctx context.Context, err *error) (context.Context, func()) {
 	timed, cancel := context.WithTimeout(ctx, ReadFor)
 	return timed, func() {
 		if *err != nil && errors.Is(*err, context.DeadlineExceeded) && ctx.Err() == nil {
-			*err = Refuse(400, "Too many matches to read at once. Add a filter to narrow them.")
+			*err = Refusing(400, i18n.T("query.too_many", "Too many matches to read at once. Add a filter to narrow them."))
 		}
 		cancel()
 	}

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/llocal-app/crm/base/formula"
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 type StepKind struct {
@@ -43,18 +44,18 @@ func (e *Engine) Trigger(name string, t Trigger) {
 	e.triggerNames = append(e.triggerNames, name)
 }
 
-var triggers = []string{"made", "changed", "made_or_changed", "field_becomes", "date_near", "time_of_day", "form", "activity", "by_hand", "deleted", "restored", "any_change"}
+var triggers = []string{"made", "changed", "made_or_changed", "field_becomes", "date_near", "time_of_day", "activity", "by_hand", "deleted", "restored", "any_change"}
 
 func (e *Engine) triggers() []string { return append(slices.Clone(triggers), e.triggerNames...) }
 
 func (e *Engine) owned(spec *FlowSpec) (err error) {
 	if spec.Detail.Own, err = ownOf(spec.Detail.Own, e.flowTriggers[spec.Trigger].Own); err != nil {
-		return Refuse(400, "This start can't be read: %s.", err)
+		return Refusing(400, i18n.T("flow.start_unread", "This start can't be read: {problem}.", "problem", err.Error()))
 	}
 	for i, s := range spec.Steps {
 		if kind := e.stepKinds.of[s.Do]; kind != nil {
 			if spec.Steps[i].Own, err = ownOf(s.Own, kind.Own); err != nil {
-				return Refuse(400, "Step %d can't be read: %s.", i+1, err)
+				return Refusing(400, i18n.T("flow.step_unread", "Step {n} can't be read: {problem}.", "n", i+1, "problem", err.Error()))
 			}
 		}
 	}
@@ -84,7 +85,7 @@ func (k *Checking) bad(at string, err error) {
 	if errors.As(err, &wrong) && wrong.Pos > 0 {
 		at += fmt.Sprint(":", wrong.Pos)
 	}
-	k.problems = append(k.problems, FieldError{at, err.Error()})
+	k.problems = append(k.problems, WrongAs(at, err))
 }
 
 func (k *Checking) parse(where, source string, gives formula.Type, before bool) *Formula {
@@ -92,7 +93,7 @@ func (k *Checking) parse(where, source string, gives formula.Type, before bool) 
 		return nil
 	}
 	if k.f.object == nil {
-		k.bad(where, Refuse(400, "A flow about no record has no fields to read."))
+		k.bad(where, Refusing(400, i18n.T("flow.no_fields", "A flow about no record has no fields to read.")))
 		return nil
 	}
 	parsed, err := k.c.Formula(source, Place{Object: k.f.object.Name, Gives: gives, Before: before, User: before})
@@ -125,7 +126,7 @@ func (k *Checking) Worded() { k.st.message = k.Message("message", k.st.Message) 
 
 func (k *Checking) About() bool {
 	if k.f.object == nil {
-		k.Bad("do", Refuse(400, "This step acts on a record, and the flow is about none."))
+		k.Bad("do", Refusing(400, i18n.T("flow.step_on_record", "This step acts on a record, and the flow is about none.")))
 	}
 	return k.f.object != nil
 }
@@ -143,7 +144,7 @@ func (k *Checking) Whom() {
 		}
 	}
 	if n != 1 {
-		k.Bad("", Refuse(400, "Say whom: one person, the record's owner, or a team."))
+		k.Bad("", Refusing(400, i18n.T("flow.whom", "Say whom: one person, the record's owner, or a team.")))
 		return
 	}
 	k.People()
@@ -152,14 +153,14 @@ func (k *Checking) Whom() {
 func (k *Checking) People() {
 	s := k.st
 	if s.Manager && k.f.object == nil {
-		k.Bad("", Refuse(400, "This step acts on a record, and the flow is about none."))
+		k.Bad("", Refusing(400, i18n.T("flow.step_on_record", "This step acts on a record, and the flow is about none.")))
 	}
 	if s.User != 0 && !k.Exists(`SELECT 1 FROM _user WHERE id = ? AND gone_at IS NULL`, s.User) {
-		k.Bad("user", Refuse(400, "That person is not in the CRM."))
+		k.Bad("user", Refusing(400, i18n.T("flow.person_gone", "That person is not in {app}.")))
 	}
 	for _, team := range []int64{s.Team, s.Round} {
 		if team != 0 && !k.Exists(`SELECT 1 FROM _group WHERE id = ? AND gone_at IS NULL`, team) {
-			k.Bad("team", Refuse(400, "That team is not in the CRM."))
+			k.Bad("team", Refusing(400, i18n.T("flow.team_gone", "That team is not in {app}.")))
 		}
 	}
 }

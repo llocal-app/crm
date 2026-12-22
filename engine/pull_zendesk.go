@@ -38,7 +38,7 @@ func (zendesk) Base(c base.Credentials) (string, error) {
 	case sub == "":
 		return "", &base.Error{Status: 400, Fields: []base.FieldError{{Field: "address", Text: "Paste the Zendesk address, like acme.zendesk.com."}}}
 	case c.Token != "" && c.Email == "", c.Token == "" && (c.ClientID == "" || c.Secret == ""):
-		return "", base.Refuse(400, "Paste the OAuth client’s identifier and secret, or an API token with its admin’s email.")
+		return "", refuse(400, "Paste the OAuth client’s identifier and secret, or an API token with its admin’s email.")
 	}
 	return "https://" + sub, nil
 }
@@ -56,7 +56,7 @@ func (zendesk) Authorise(ctx context.Context, p *base.Pulling, req *http.Request
 			return err
 		}
 		if t.Token == "" {
-			return base.Refuse(400, "Zendesk gave no token. Check the OAuth client may use the client credentials grant.")
+			return refuse(400, "Zendesk gave no token. Check the OAuth client may use the client credentials grant.")
 		}
 		p.Token = t.Token
 	}
@@ -75,10 +75,10 @@ func (zendesk) Who(ctx context.Context, p *base.Pulling) (string, string, error)
 		return "", "", err
 	}
 	if me.User.ID == "" || me.User.ID == "0" {
-		return "", "", base.Refuse(400, "Zendesk didn’t say who the key is. Check the address and the key.")
+		return "", "", refuse(400, "Zendesk didn’t say who the key is. Check the address and the key.")
 	}
 	if me.User.Role != "admin" {
-		return "", "", base.Refuse(400, "The key is an agent’s: an admin’s reads everything to move. Make it as an admin.")
+		return "", "", refuse(400, "The key is an agent’s: an admin’s reads everything to move. Make it as an admin.")
 	}
 	sub, _, _ := strings.Cut(p.Host, ".")
 	return sub, sub + ".zendesk.com", nil

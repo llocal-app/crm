@@ -112,14 +112,14 @@ func (e *Engine) SavePlaybook(ctx context.Context, v *base.Viewer, p Playbook) (
 	}{{"sells", &p.Sells}, {"buyers", &p.Buyers}, {"problems", &p.Problems}, {"proof", &p.Proof}, {"tone", &p.Tone}, {"never", &p.Never}} {
 		*f.text = strings.TrimSpace(*f.text)
 		if utf8.RuneCountInString(*f.text) > 2000 {
-			bad = append(bad, base.FieldError{Field: f.name, Text: i18n.T("prospect.playbook_long", "2,000 characters at most.").String()})
+			bad = append(bad, base.Wrong(f.name, i18n.T("prospect.playbook_long", "2,000 characters at most.")))
 		}
 	}
 	if p.Sells == "" {
-		bad = append(bad, base.FieldError{Field: "sells", Text: i18n.T("prospect.playbook_sells", "Say what the company sells.").String()})
+		bad = append(bad, base.Wrong("sells", i18n.T("prospect.playbook_sells", "Say what the company sells.")))
 	}
 	if p.Buyers == "" {
-		bad = append(bad, base.FieldError{Field: "buyers", Text: i18n.T("prospect.playbook_buyers", "Say who it sells to.").String()})
+		bad = append(bad, base.Wrong("buyers", i18n.T("prospect.playbook_buyers", "Say who it sells to.")))
 	}
 	if len(bad) > 0 {
 		return nil, &base.Error{Status: 400, Fields: bad}
@@ -552,7 +552,7 @@ func (e *Engine) DraftOutreach(ctx context.Context, v *base.Viewer, d Outreach) 
 	d.Subject, d.Body, d.Why, d.Found, d.Skip = strings.TrimSpace(d.Subject), strings.TrimSpace(d.Body), strings.TrimSpace(d.Why), strings.TrimSpace(d.Found), strings.TrimSpace(d.Skip)
 	d.Language = cmp.Or(d.Language, c.Company.Language)
 	var bad []base.FieldError
-	say := func(field string, m i18n.Msg) { bad = append(bad, base.FieldError{Field: field, Text: m.String()}) }
+	say := func(field string, m i18n.Msg) { bad = append(bad, base.Wrong(field, m)) }
 	if d.Cue != "" && !slices.Contains(Cues, d.Cue) {
 		say("cue", i18n.T("prospect.cue", "A cue is one the queue gives: {cues}.", "cues", strings.Join(Cues, ", ")))
 	}
@@ -831,10 +831,10 @@ func noDraft() error {
 func words(subject, body string) error {
 	var bad []base.FieldError
 	if s := strings.TrimSpace(subject); s == "" || utf8.RuneCountInString(s) > 255 || strings.ContainsAny(s, "\r\n") {
-		bad = append(bad, base.FieldError{Field: "subject", Text: i18n.T("prospect.subject", "A subject, of 255 characters at most.").String()})
+		bad = append(bad, base.Wrong("subject", i18n.T("prospect.subject", "A subject, of 255 characters at most.")))
 	}
 	if b := strings.TrimSpace(body); b == "" || utf8.RuneCountInString(b) > 5000 {
-		bad = append(bad, base.FieldError{Field: "body", Text: i18n.T("prospect.body", "A short email: 5,000 characters at most.").String()})
+		bad = append(bad, base.Wrong("body", i18n.T("prospect.body", "A short email: 5,000 characters at most.")))
 	}
 	if len(bad) > 0 {
 		return &base.Error{Status: 400, Fields: bad}

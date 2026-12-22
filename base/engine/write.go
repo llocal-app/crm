@@ -148,7 +148,7 @@ func (w *Work) Mine(object string, id int64) (*Object, map[string]any, error) {
 		return nil, nil, err
 	}
 	if !o.Stored() {
-		return nil, nil, Refuse(400, "%s can't be changed here.", o.Plural)
+		return nil, nil, Refusing(400, i18n.T("record.not_here", "{plural} can't be changed here.", "plural", o.Plural))
 	}
 	row, err := w.Row(o, id, "change")
 	if err == nil && row != nil && row["_deleted_at"] == nil {
@@ -158,9 +158,9 @@ func (w *Work) Mine(object string, id int64) (*Object, map[string]any, error) {
 		return o, row, err
 	}
 	if seen, err := w.Row(o, id, "read"); err != nil || seen == nil || seen["_deleted_at"] != nil {
-		return nil, nil, CmpErr(err, Refuse(404, "There's no such %s.", strings.ToLower(o.Label)))
+		return nil, nil, CmpErr(err, Refusing(404, i18n.T("merge.no_record", "There's no such {object}.", "object", strings.ToLower(o.Label))))
 	}
-	return nil, nil, Refuse(403, "You can't change this %s.", strings.ToLower(o.Label))
+	return nil, nil, Refusing(403, i18n.T("record.cant_change", "You can't change this {object}.", "object", strings.ToLower(o.Label)))
 }
 
 func CmpErr(err error, or error) error {
@@ -180,18 +180,18 @@ func (w *Work) take(ch *Change, input map[string]any) {
 		}
 		switch {
 		case f == nil || access == "hidden":
-			*problems = append(*problems, FieldError{name, fmt.Sprintf("%s have no field called %s.", ch.Object.Plural, name)})
+			*problems = append(*problems, Wrong(name, i18n.T("field.none", "{plural} have no field called {name}.", "plural", ch.Object.Plural, "name", name)))
 			continue
 		case f.Column == "" || f.ReadOnly && f.manual == nil:
-			*problems = append(*problems, FieldError{name, f.Label + " is worked out, not set."})
+			*problems = append(*problems, Wrong(name, i18n.T("field.worked_out", "{field} is worked out, not set.", "field", f.Label)))
 			continue
 		case access == "read_only":
-			*problems = append(*problems, FieldError{name, "You can't change " + f.Label + "."})
+			*problems = append(*problems, Wrong(name, i18n.T("field.read_only", "You can't change {field}.", "field", f.Label)))
 			continue
 		}
 		v, err := w.C.Value(f, input[name], false)
 		if err != nil {
-			*problems = append(*problems, FieldError{name, err.Error()})
+			*problems = append(*problems, WrongAs(name, err))
 			continue
 		}
 		ch.Values[name] = v
@@ -265,10 +265,10 @@ func (w *Work) Create(object string, input map[string]any) (int64, error) {
 		return 0, err
 	}
 	if !o.Stored() {
-		return 0, Refuse(400, "%s are not made here.", o.Plural)
+		return 0, Refusing(400, i18n.T("flow.not_made", "{plural} are not made here.", "plural", o.Plural))
 	}
 	if o.Kind == "record" && !w.e.Access.May(w.V, o, "create") {
-		return 0, Refuse(403, "You can't make %s.", strings.ToLower(o.Plural))
+		return 0, Refusing(403, i18n.T("record.cant_make", "You can't make {plural}.", "plural", strings.ToLower(o.Plural)))
 	}
 	ch := &Change{Object: o, New: true, Values: map[string]any{}, Columns: map[string]any{}, Viewer: w.V, input: input}
 	w.take(ch, input)
@@ -302,7 +302,9 @@ func (w *Work) Update(object string, id int64, input, was map[string]any) error 
 	w.take(ch, input)
 	for _, f := range o.Fields {
 		if f.manual != nil && old[f.manual.Name] == int64(0) && ch.Changed(f.Name) {
-			return RefusingOn(f.Name, i18n.T("record.products_total", "This {object, lower}’s {field, lower} is its products’ total. Change a product to change it.", "object", o.Label, "field", f.Label))
+			of := w.C.ByName[f.Rollup.Object]
+			return RefusingOn(f.Name, i18n.T("record.rolled_up", "This {object, lower}’s {field, lower} is its {parts, lower}’ total. Change a {part, lower} to change it.",
+				"object", o.Label, "field", f.Label, "parts", strings.TrimPrefix(of.Plural, o.Label+" "), "part", strings.TrimPrefix(of.Label, o.Label+" ")))
 		}
 	}
 	var clashes []FieldError
@@ -313,10 +315,10 @@ func (w *Work) Update(object string, id int64, input, was map[string]any) error 
 		}
 		seen, err := w.C.Value(f, was[name], true)
 		if err != nil {
-			return Refuse(400, "What was says %s was is not a value it can hold. Read the record again, then save.", f.Label)
+			return Refusing(400, i18n.T("record.bad_was", "What was says {field} was is not a value it can hold. Read the record again, then save.", "field", f.Label))
 		}
 		if !Same(seen, old[name]) && !Same(ch.Values[name], old[name]) {
-			clashes = append(clashes, FieldError{name, fmt.Sprintf("%s was changed while you were editing: it is now %v. Check it, then save again.", f.Label, cmpAny(Shown(f, old[name]), "blank"))})
+			clashes = append(clashes, Wrong(name, i18n.T("record.changed", "{field} was changed while you were editing: it is now {value}. Check it, then save again.", "field", f.Label, "value", fmt.Sprint(cmpAny(Shown(f, old[name]), "blank")))))
 		}
 	}
 	if len(clashes) > 0 {
@@ -351,7 +353,7 @@ func (w *Work) settle(ch *Change) error {
 		}
 		// Refusing would tell them the field is blank.
 		if f.Required && ch.Values[f.Name] == nil && (ch.New || w.e.Access.Field(w.V, f) != "hidden") {
-			problems = append(problems, FieldError{f.Name, f.Label + " is needed."})
+			problems = append(problems, Wrong(f.Name, i18n.T("field.needed", "{field} is needed.", "field", f.Label)))
 		}
 	}
 	if !ch.New && len(changed) == 0 && len(ch.Columns) == 0 && len(problems) == 0 {
@@ -368,7 +370,7 @@ func (w *Work) settle(ch *Change) error {
 				return err
 			} else if !ok {
 				unread = true
-				problems = append(problems, FieldError{f.Name, fmt.Sprintf("%s: there's no such %s, or it isn't yours to see.", f.Label, strings.ToLower(f.Target.Label))})
+				problems = append(problems, Wrong(f.Name, i18n.T("field.no_target", "{field}: there's no such {object}, or it isn't yours to see.", "field", f.Label, "object", strings.ToLower(f.Target.Label))))
 			}
 		}
 		if f.Unique {
@@ -384,22 +386,21 @@ func (w *Work) settle(ch *Change) error {
 				}
 			}
 			if seen != nil {
-				problems = append(problems, FieldError{f.Name, fmt.Sprintf("%s: %s, which is in the Recycle Bin, has this value. Restore it, or use another.", f.Label,
-					cmp.Or(w.e.Called(w.V, o, Str(rows[0]["name"])), fmt.Sprint("record ", rows[0]["id"])))})
+				problems = append(problems, Wrong(f.Name, i18n.T("field.binned_has", "{field}: {name}, which is in the Recycle Bin, has this value. Restore it, or use another.", "field", f.Label, "name", cmp.Or(w.e.Called(w.V, o, Str(rows[0]["name"])), fmt.Sprint("record ", rows[0]["id"])))))
 			} else if len(rows) > 0 {
-				problems = append(problems, FieldError{f.Name, fmt.Sprintf("Another %s already has this %s.", strings.ToLower(o.Label), f.Label)})
+				problems = append(problems, Wrong(f.Name, i18n.T("field.other_has", "Another {object} already has this {field}.", "object", strings.ToLower(o.Label), "field", f.Label)))
 			}
 		}
 	}
 	if team, ok := ch.Values["owner_team_id"].(int64); ok && ch.Changed("owner_team_id") && !slices.Contains(o.Teams, team) {
-		problems = append(problems, FieldError{"owner_team_id", fmt.Sprintf("%s can't be with that team: Setup says which teams may hold them.", o.Plural)})
+		problems = append(problems, Wrong("owner_team_id", i18n.T("record.team", "{plural} can't be with that team: Setup says which teams may hold them.", "plural", o.Plural)))
 	}
 	for _, f := range o.Fields {
 		// Refusing would tell them a value hidden from them.
 		if ctl := f.controlling; ctl != nil && ch.Values[f.Name] != nil && (ch.Changed(f.Name) || ch.Changed(ctl.Name)) &&
 			w.e.Access.Field(w.V, f) != "hidden" && w.e.Access.Field(w.V, ctl) != "hidden" {
 			if bad := f.unoffered(ch.Values[f.Name], ch.Values[ctl.Name]); bad != "" {
-				problems = append(problems, FieldError{f.Name, fmt.Sprintf("%s can't be %s when %s is %v.", f.Label, bad, ctl.Label, cmpAny(ch.Values[ctl.Name], "blank"))})
+				problems = append(problems, Wrong(f.Name, i18n.T("field.unoffered", "{field} can't be {value} when {other} is {when}.", "field", f.Label, "value", bad, "other", ctl.Label, "when", fmt.Sprint(cmpAny(ch.Values[ctl.Name], "blank")))))
 			}
 		}
 	}
@@ -408,7 +409,7 @@ func (w *Work) settle(ch *Change) error {
 			if row, err := w.Row(o.parent.Target, id, "change"); err != nil {
 				return err
 			} else if row == nil || row["_deleted_at"] != nil {
-				return Refuse(403, "You can't change that %s, so you can't add to it.", strings.ToLower(o.parent.Target.Label))
+				return Refusing(403, i18n.T("record.cant_add", "You can't change that {object}, so you can't add to it.", "object", strings.ToLower(o.parent.Target.Label)))
 			}
 		}
 	}
@@ -423,9 +424,9 @@ func (w *Work) settle(ch *Change) error {
 			return fmt.Errorf("the rule %s: %w", r.Name, err)
 		}
 		if broken == true && w.e.Hides(w.V, o, r) {
-			problems = append(problems, FieldError{"", i18n.T("record.rule_unseen", "A rule stops this, about something your role can’t see. Ask an Admin.").String()})
+			problems = append(problems, Wrong("", i18n.T("record.rule_unseen", "A rule stops this, about something your role can’t see. Ask an Admin.")))
 		} else if broken == true {
-			problems = append(problems, FieldError{r.Field, r.Message})
+			problems = append(problems, FieldError{Field: r.Field, Text: r.Message})
 		}
 	}
 	if len(problems) > 0 {
@@ -654,13 +655,13 @@ func mended(err error, o *Object) error {
 	what, _, _ = strings.Cut(what, " (")
 	switch {
 	case strings.Contains(text, "UNIQUE constraint failed"):
-		return Refuse(400, "That %s is already there: another has the same %s.", strings.ToLower(o.Label), strings.ReplaceAll(strings.ReplaceAll(what, o.Table+".", ""), "_", " "))
+		return Refusing(400, i18n.T("record.exists", "That {object} is already there: another has the same {what}.", "object", strings.ToLower(o.Label), "what", strings.ReplaceAll(strings.ReplaceAll(what, o.Table+".", ""), "_", " ")))
 	case strings.Contains(text, "CHECK constraint failed"):
-		return Refuse(400, "A value is not one the %s can hold (%s).", strings.ToLower(o.Label), strings.ReplaceAll(what, "_", " "))
+		return Refusing(400, i18n.T("record.bad_value", "A value is not one the {object} can hold ({what}).", "object", strings.ToLower(o.Label), "what", strings.ReplaceAll(what, "_", " ")))
 	case strings.Contains(text, "FOREIGN KEY constraint failed"):
-		return Refuse(400, "The %s points at something that isn't there.", strings.ToLower(o.Label))
+		return Refusing(400, i18n.T("record.bad_pointer", "The {object} points at something that isn't there.", "object", strings.ToLower(o.Label)))
 	case strings.Contains(text, "NOT NULL constraint failed"):
-		return Refuse(400, "The %s needs its %s.", strings.ToLower(o.Label), strings.ReplaceAll(strings.ReplaceAll(what, o.Table+".", ""), "_", " "))
+		return Refusing(400, i18n.T("record.needs", "The {object} needs its {what}.", "object", strings.ToLower(o.Label), "what", strings.ReplaceAll(strings.ReplaceAll(what, o.Table+".", ""), "_", " ")))
 	}
 	return err
 }
@@ -710,7 +711,7 @@ func (w *Work) Delete(object string, id int64) error {
 		return w.Exec(`DELETE FROM record WHERE id = ?`, id)
 	}
 	if !w.e.Access.May(w.V, o, "delete") {
-		return Refuse(403, "You can't delete %s.", strings.ToLower(o.Plural))
+		return Refusing(403, i18n.T("record.cant_delete", "You can't delete {plural}.", "plural", strings.ToLower(o.Plural)))
 	}
 	for _, step := range w.e.hook(o.Name).deleting {
 		if err := step(w, id); err != nil {
@@ -728,7 +729,7 @@ func (w *Work) Delete(object string, id int64) error {
 			return err
 		}
 		if n > 0 {
-			return Refuse(400, "%s can't be deleted while other records point at it. Move or delete them first.", cmp.Or(w.e.Called(w.V, o, Str(old["_name"])), "This "+strings.ToLower(o.Label)))
+			return Refusing(400, i18n.T("record.pointed_at", "{name} can't be deleted while other records point at it. Move or delete them first.", "name", cmp.Or(w.e.Called(w.V, o, Str(old["_name"])), "This "+strings.ToLower(o.Label))))
 		}
 	}
 	if err := w.Exec(`UPDATE record SET deleted_at = ?, deleted_by = ? WHERE id = ?`, w.Now, w.Me(), id); err != nil {
@@ -788,7 +789,7 @@ func (e *Engine) Restore(ctx context.Context, v *Viewer, id int64) error {
 			err = w.Tx.QueryRowContext(w.Ctx, `SELECT deleted_at IS NOT NULL AND deleted_with_id IS NULL FROM record WHERE id = ?`, id).Scan(&binned)
 		}
 		if err == sql.ErrNoRows || err == nil && !binned {
-			return Refuse(404, "That isn't in the Recycle Bin.")
+			return Refusing(404, i18n.T("bin.not_there", "That isn't in the Recycle Bin."))
 		} else if err != nil {
 			return err
 		}
@@ -798,12 +799,12 @@ func (e *Engine) Restore(ctx context.Context, v *Viewer, id int64) error {
 		}
 		if row == nil {
 			if seen, err := w.Row(o, id, "read"); err != nil || seen == nil {
-				return CmpErr(err, Refuse(404, "That isn't in the Recycle Bin."))
+				return CmpErr(err, Refusing(404, i18n.T("bin.not_there", "That isn't in the Recycle Bin.")))
 			}
-			return Refuse(403, "You can't restore this %s.", strings.ToLower(o.Label))
+			return Refusing(403, i18n.T("record.cant_restore", "You can't restore this {object}.", "object", strings.ToLower(o.Label)))
 		}
 		if !w.e.Access.May(w.V, o, "delete") {
-			return Refuse(403, "You can't restore %s.", strings.ToLower(o.Plural))
+			return Refusing(403, i18n.T("record.cant_restore_any", "You can't restore {plural}.", "plural", strings.ToLower(o.Plural)))
 		}
 		back := map[*Object][]int64{}
 		err = Each(w.Ctx, w.Tx, `UPDATE record SET deleted_at = NULL, deleted_by = NULL, deleted_with_id = NULL WHERE id = ?1 OR deleted_with_id = ?1 RETURNING id, object_id`,
@@ -861,7 +862,7 @@ func (w *Work) repoint(o *Object, keep, lose int64, refs bool) error {
 
 func (e *Engine) Bulk(ctx context.Context, v *Viewer, object string, ids []int64, values map[string]any, remove bool) error {
 	if len(ids) == 0 || len(ids) > 200 {
-		return Refuse(400, "Pick from 1 to 200 records at a time.")
+		return Refusing(400, i18n.T("bulk.most", "Pick from 1 to 200 records at a time."))
 	}
 	return e.Write(ctx, v, func(w *Work) error {
 		for _, id := range ids {
@@ -878,7 +879,7 @@ func (e *Engine) Bulk(ctx context.Context, v *Viewer, object string, ids []int64
 					w.Tx.QueryRowContext(w.Ctx, `SELECT name FROM record WHERE id = ?`, id).Scan(&called)
 					name = cmp.Or(w.e.Called(w.V, o, called), name)
 				}
-				return &Error{Status: refused.Status, Text: fmt.Sprintf("Nothing was changed. %s: %s", name, strings.ReplaceAll(refused.Error(), "\n", " "))}
+				return Refusing(refused.Status, i18n.T("bulk.none", "Nothing was changed. {name}: {why}", "name", name, "why", strings.ReplaceAll(refused.Error(), "\n", " ")))
 			} else if err != nil {
 				return err
 			}

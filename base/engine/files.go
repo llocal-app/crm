@@ -22,6 +22,8 @@ import (
 	"syscall"
 	"time"
 	"unicode"
+
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 const FileMost = 25 << 20
@@ -45,9 +47,9 @@ var inline = []string{"image/png", "image/jpeg", "image/gif", "image/webp"}
 
 func Inline(kind string) bool { return slices.Contains(inline, kind) }
 
-func (f *FileInfo) Open(data *os.Root) (io.ReadCloser, error) { return data.Open(stored(f.sha)) }
+func (e *Engine) OpenFile(f *FileInfo) (io.ReadCloser, error) { return e.Data.Open(e.stored(f.sha)) }
 
-func stored(sha string) string { return path.Join("crm", sha[:2], sha) }
+func (e *Engine) stored(sha string) string { return path.Join(e.App, sha[:2], sha) }
 
 func (e *Engine) AddFile(ctx context.Context, v *Viewer, object string, id int64, name string, body io.Reader) (*FileInfo, error) {
 	if _, err := e.Get(ctx, v, object, id, []string{"id"}); err != nil {
@@ -90,10 +92,10 @@ func (e *Engine) StageFile(name string, body io.Reader) (*FileInfo, string, erro
 	if len(name) > 255 {
 		name = name[:255]
 	}
-	if err := os.MkdirAll(filepath.Join(e.Data.Name(), "crm"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(e.Data.Name(), e.App), 0o755); err != nil {
 		return nil, "", err
 	}
-	part := path.Join("crm", strings.ToLower(rand.Text())+".part")
+	part := path.Join(e.App, strings.ToLower(rand.Text())+".part")
 	f, err := e.Data.OpenFile(part, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o644)
 	if err != nil {
 		return nil, "", err
@@ -113,20 +115,20 @@ func (e *Engine) StageFile(name string, body io.Reader) (*FileInfo, string, erro
 	case err != nil:
 		return nil, part, err
 	case size == 0:
-		return nil, part, Refuse(400, "That file is empty.")
+		return nil, part, Refusing(400, i18n.T("file.empty", "That file is empty."))
 	case size > FileMost:
-		return nil, part, Refuse(413, "That file is over 25 MB, the most the CRM keeps. Pick a smaller one.")
+		return nil, part, Refusing(413, i18n.T("file.too_big", "That file is over 25 MB, the most {app} keeps. Pick a smaller one."))
 	}
 	return &FileInfo{Name: name, Size: size, Type: kind, At: e.Stamp(), Inline: Inline(kind), sha: hex.EncodeToString(sum.Sum(nil))}, part, nil
 }
 
 func (e *Engine) KeepFile(got *FileInfo, part string) error {
 	root := e.Data.Name()
-	if err := os.MkdirAll(filepath.Join(root, "crm", got.sha[:2]), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(root, e.App, got.sha[:2]), 0o755); err != nil {
 		return err
 	}
-	if _, err := e.Data.Stat(stored(got.sha)); errors.Is(err, fs.ErrNotExist) {
-		return os.Rename(filepath.Join(root, part), filepath.Join(root, stored(got.sha)))
+	if _, err := e.Data.Stat(e.stored(got.sha)); errors.Is(err, fs.ErrNotExist) {
+		return os.Rename(filepath.Join(root, part), filepath.Join(root, e.stored(got.sha)))
 	} else {
 		return err
 	}
@@ -172,11 +174,11 @@ func (e *Engine) File(ctx context.Context, v *Viewer, id int64) (*FileInfo, *os.
 	if _, err := e.Get(ctx, v, object, f.Record, []string{"id"}); err != nil {
 		var refusal *Error
 		if errors.As(err, &refusal) {
-			err = Refuse(404, "There's no such file, or it isn't yours to see.")
+			err = Refusing(404, i18n.T("file.none", "There's no such file, or it isn't yours to see."))
 		}
 		return nil, nil, err
 	}
-	bytes, err := e.Data.Open(stored(f.sha))
+	bytes, err := e.Data.Open(e.stored(f.sha))
 	return f, bytes, err
 }
 
@@ -187,7 +189,7 @@ func (e *Engine) FileRow(ctx context.Context, q Queryer, id int64) (*FileInfo, s
 		FROM file f JOIN record r ON r.id = f.record_id LEFT JOIN _user u ON u.id = f.created_by WHERE f.id = ?`, id).
 		Scan(&f.ID, &f.Record, &f.Name, &f.Size, &f.Type, &f.At, &f.By, &f.ByName, &f.sha, &kind)
 	if err == sql.ErrNoRows {
-		return nil, "", Refuse(404, "There's no such file, or it isn't yours to see.")
+		return nil, "", Refusing(404, i18n.T("file.none", "There's no such file, or it isn't yours to see."))
 	}
 	f.Inline = Inline(f.Type)
 	return &f, e.Catalog().ByID[kind].Name, err
@@ -205,7 +207,7 @@ func (e *Engine) RemoveFile(ctx context.Context, v *Viewer, id int64) error {
 		} else if _, _, err = w.Mine(object, f.Record); err != nil {
 			var refusal *Error
 			if errors.As(err, &refusal) && refusal.Status == 404 {
-				err = Refuse(404, "There's no such file, or it isn't yours to see.")
+				err = Refusing(404, i18n.T("file.none", "There's no such file, or it isn't yours to see."))
 			}
 		}
 		if err != nil {
@@ -232,7 +234,7 @@ func (e *Engine) DropFiles(ctx context.Context, shas ...string) error {
 		if named > 0 {
 			continue
 		}
-		if err := e.Data.Remove(stored(sha)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		if err := e.Data.Remove(e.stored(sha)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
 	}
@@ -242,9 +244,9 @@ func (e *Engine) DropFiles(ctx context.Context, shas ...string) error {
 func (e *Engine) sweepFiles(ctx context.Context, j *Job) error {
 	until := time.Now().Add(Slice)
 	for ; j.Progress["dir"] < 257 && time.Now().Before(until); j.Progress["dir"]++ {
-		dir := "crm"
+		dir := e.App
 		if n := j.Progress["dir"]; n > 0 {
-			dir = path.Join("crm", fmt.Sprintf("%02x", n-1))
+			dir = path.Join(e.App, fmt.Sprintf("%02x", n-1))
 		}
 		entries, err := fs.ReadDir(e.Data.FS(), dir)
 		if errors.Is(err, fs.ErrNotExist) {
@@ -297,7 +299,7 @@ type Holds struct {
 
 func (e *Engine) Storage(ctx context.Context, v *Viewer) (*Storage, error) {
 	if v == nil || !v.Admin {
-		return nil, Refuse(403, "Only an Admin sees what the CRM takes on disk.")
+		return nil, Refusing(403, i18n.T("storage.admin", "Only an Admin sees what {app} takes on disk."))
 	}
 	var s Storage
 	var page int64

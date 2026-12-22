@@ -14,8 +14,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	base "github.com/llocal-app/crm/base/engine"
 )
 
 // Google Workspace: Gmail by history id, Calendar by sync token, as docs/integrations/GOOGLE.md has the calls.
@@ -299,7 +297,7 @@ func (g gmail) Raw(ctx context.Context, key string) (io.ReadCloser, error) {
 			return nil, err
 		}
 		if len(l.Messages) == 0 {
-			return nil, base.Refuse(404, "The mailbox no longer has that message.")
+			return nil, refuse(404, "The mailbox no longer has that message.")
 		}
 		key = l.Messages[0].ID
 	}

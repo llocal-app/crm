@@ -332,7 +332,7 @@ func TestEachTrigger(t *testing.T) {
 	if _, err := e.DB().Exec(`INSERT INTO form (id, name, slug, object_id) VALUES (1, 'Contact us', 'contact', 6)`); err != nil {
 		t.Fatal(err)
 	}
-	sent := e.switched(t, base.FlowSpec{Name: "From the form", Object: "lead", Trigger: "form", Detail: base.Detail{Form: 1}, Criteria: "NOT(ISBLANK(Email))", Steps: tell})
+	sent := e.switched(t, base.FlowSpec{Name: "From the form", Object: "lead", Trigger: "form", Detail: base.Detail{Own: &FormStart{Form: 1}}, Criteria: "NOT(ISBLANK(Email))", Steps: tell})
 	ok(t, e.Atomic(ctx, form, func(ctx context.Context, _ *sql.Tx) error {
 		id, err := e.Create(ctx, form, "lead", map[string]any{"last_name": "Web", "email": "web@example.com"})
 		if err == nil {

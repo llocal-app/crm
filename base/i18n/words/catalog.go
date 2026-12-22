@@ -222,5 +222,5 @@ func say(t *testing.T, lang, key, pattern string, n int) {
 	for _, name := range i18n.Names(pattern) {
 		values[name] = n
 	}
-	i18n.Format(lang, pattern, values)
+	i18n.Msg{Text: pattern, Args: values}.In(lang)
 }

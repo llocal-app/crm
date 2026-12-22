@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 type Report struct {
@@ -167,46 +169,46 @@ func (e *Engine) Ready(c *Catalog, v *Viewer, def *Report) (*plan, error) {
 		return nil, err
 	}
 	if o.Kind != "record" && o.Kind != "detail" && o.Kind != "talk" {
-		return nil, Refuse(400, "A report is of an object with records, like opportunity: %s is none.", o.Name)
+		return nil, Refusing(400, i18n.T("report.object", "A report is of an object with records: {object} is none.", "object", o.Name))
 	}
 	p := &plan{e: e, c: c, v: v, def: def, asked: o, root: o}
 	switch child, lookup, down := strings.Cut(def.With, "."); {
 	case def.With == "":
 	case def.With == "history":
 		if p.stays = StageOf(o); p.stays == nil {
-			return nil, Refuse(400, "%s have no stage, so no time in each.", o.Plural)
+			return nil, Refusing(400, i18n.T("report.no_stage", "{plural} have no stage, so no time in each.", "plural", o.Plural))
 		}
 	case down:
 		x := c.ByName[child]
 		if x == nil || x.RemovedAt != "" || !x.Stored() || x.byName[lookup] == nil || !slices.Contains(c.family(x.byName[lookup].lookupOr()), o) {
-			return nil, Refuse(400, "%s is no lookup to %s.", def.With, strings.ToLower(o.Plural))
+			return nil, Refusing(400, i18n.T("report.with_no_lookup", "{field} is no lookup to {plural}.", "field", def.With, "plural", strings.ToLower(o.Plural)))
 		}
 		p.root, p.down = x, x.byName[lookup]
 	default:
 		f := o.byName[def.With]
 		if f == nil || f.Target == nil || f.Type == "stage" {
-			return nil, Refuse(400, "%s have no lookup called %s.", o.Plural, def.With)
+			return nil, Refusing(400, i18n.T("report.no_lookup", "{plural} have no lookup called {name}.", "plural", o.Plural, "name", def.With))
 		}
 		p.up = f
 	}
 	for _, x := range []*Object{p.asked, p.root} {
 		if !e.readable(c, v, x) {
-			return nil, Refuse(403, "%s aren’t yours to see.", x.Plural)
+			return nil, Refusing(403, i18n.T("report.not_yours", "{plural} aren’t yours to see.", "plural", x.Plural))
 		}
 	}
 	if len(def.Rows) > 2 {
-		return nil, Refuse(400, "A report's rows are grouped by two fields at most.")
+		return nil, Refusing(400, i18n.T("report.groups_most", "A report's rows are grouped by two fields at most."))
 	}
 	if st := StageOf(p.root); def.Chart == "funnel" && st != nil && p.down == nil && p.stays == nil && len(def.Rows) == 1 && def.Rows[0].Field == st.Name && def.Across == nil {
 		def.Rows = []By{{Field: st.Name, By: "reached"}}
 		for _, m := range def.Values {
 			if m.Fn != "count" && m.Fn != "sum" {
-				return nil, Refuse(400, "A funnel counts or adds up what reached each stage: it has no %s.", m.Fn)
+				return nil, Refusing(400, i18n.T("report.funnel", "A funnel counts or adds up what reached each stage: it has no {fn}.", "fn", m.Fn))
 			}
 		}
 	}
 	if len(def.Values) > 6 || len(def.Columns) > 40 {
-		return nil, Refuse(400, "A report has 6 figures and 40 columns at most.")
+		return nil, Refusing(400, i18n.T("report.most", "A report has 6 figures and 40 columns at most."))
 	}
 	hidden := func(names ...string) ([]string, error) {
 		var out []string
@@ -237,7 +239,7 @@ func (e *Engine) Ready(c *Catalog, v *Viewer, def *Report) (*plan, error) {
 	}
 	for _, m := range def.Values {
 		if !slices.Contains([]string{"count", "sum", "avg", "min", "max", "share"}, m.Fn) {
-			return nil, Refuse(400, "%q is not a figure: use count, sum, avg, min, max or share.", m.Fn)
+			return nil, Refusing(400, i18n.T("report.figures", `"{fn}" is not a figure: use count, sum, avg, min, max or share.`, "fn", m.Fn))
 		}
 	}
 	if def.Date != "" && def.Date != "-" {
@@ -308,7 +310,7 @@ func (p *plan) written(name string) (string, bool, error) {
 	case p.down == nil && dotted && p.root.byName[head] != nil && p.root.byName[head].Type == "stage" && !strings.Contains(rest, "."):
 		return name, false, nil
 	case dotted && (p.up == nil || head != p.up.Name || strings.Contains(rest, ".")):
-		return "", false, Refuse(400, "%s is not a field of %s or of the one object beside them.", name, strings.ToLower(p.asked.Plural))
+		return "", false, Refusing(400, i18n.T("report.no_field", "{name} is not a field of {plural} or of the one object beside them.", "name", name, "plural", strings.ToLower(p.asked.Plural)))
 	}
 	return name, false, nil
 }
@@ -326,7 +328,7 @@ func (p *plan) fields(name string) ([]*Field, error) {
 	}
 	if history {
 		if stay[path] == nil {
-			return nil, Refuse(400, "A stay in a stage has its stage, days and entered_at, not %s.", path)
+			return nil, Refusing(400, i18n.T("report.stay", "A stay in a stage has its stage, days and entered_at, not {name}.", "name", path))
 		}
 		return nil, nil
 	}
@@ -340,15 +342,15 @@ func (p *plan) fields(name string) ([]*Field, error) {
 		case last && part == "name" && f == nil && o.name != nil:
 			f = o.name
 		case f == nil:
-			said := fmt.Sprintf("%s have no field called %s.", o.Plural, part)
+			said := i18n.T("field.none", "{plural} have no field called {name}.", "plural", o.Plural, "name", part)
 			for _, g := range p.c.gone {
 				if g.Name == part && (g.Object == o || g.Object == o.base) {
-					said = g.Label + " was removed, and this report reads it."
+					said = i18n.T("report.field_gone", "{field} was removed, and this report reads it.", "field", g.Label)
 				}
 			}
-			return nil, &Error{Status: 400, Fields: []FieldError{{name, said}}}
+			return nil, RefusingOn(name, said)
 		case !last && f.Target == nil:
-			return nil, Refuse(400, "%s is not a lookup, so nothing follows it in %s.", f.Label, name)
+			return nil, Refusing(400, i18n.T("query.not_lookup", "{field} is not a lookup, so nothing follows it in {path}.", "field", f.Label, "path", name))
 		}
 		if fields = append(fields, f); f.Target != nil {
 			o = f.Target
@@ -376,7 +378,7 @@ func (p *plan) query() (Query, error) {
 			return q, err
 		}
 		if history {
-			return q, Refuse(400, "A report is filtered by its records' fields, not by %s.", f.Field)
+			return q, Refusing(400, i18n.T("report.filter", "A report is filtered by its records' fields, not by {name}.", "name", f.Field))
 		}
 		q.Filters = append(q.Filters, Filter{path, f.Op, f.Value})
 	}
@@ -450,7 +452,7 @@ func (p *plan) narrow(s *Select) error {
 		case string:
 			cond = g.expr + " = " + s.Arg(value)
 		default:
-			return Refuse(400, "A group's value is one value: text, a number, true or false, or none.")
+			return Refusing(400, i18n.T("report.group_value", "A group's value is one value: text, a number, true or false, or none."))
 		}
 		if stage, _ := number(at.Value); g.by == "reached" {
 			cond = g.expr + " IN (" + Ints(append([]int64{0}, p.onFrom(int64(stage))...)) + ")"
@@ -487,11 +489,11 @@ func (p *plan) group(s *Select, by By) (*grouping, error) {
 			"age":     of("CASE WHEN d IS NULL THEN NULL WHEN julianday(:today) - julianday(d) < 1 THEN 0 WHEN julianday(:today) - julianday(d) < 4 THEN 1 WHEN julianday(:today) - julianday(d) < 8 THEN 2 WHEN julianday(:today) - julianday(d) < 31 THEN 3 ELSE 4 END"),
 		}[by.By]
 		if !ok {
-			return nil, Refuse(400, "A day is grouped by day, week, month, quarter, year or age, not by %s.", by.By)
+			return nil, Refusing(400, i18n.T("report.day_by", "A day is grouped by day, week, month, quarter, year or age, not by {by}.", "by", by.By))
 		}
 		g.expr, g.kind, g.by = expr, "date", cmp.Or(by.By, "month")
 	case as == "long_text" || as == "rich_text":
-		return nil, Refuse(400, "%s is too long a text to group by.", f.Label)
+		return nil, Refusing(400, i18n.T("report.long_text", "{field} is too long a text to group by.", "field", f.Label))
 	case f.Target != nil:
 		path, _, _ := p.written(by.Field)
 		n := s.root
@@ -642,7 +644,7 @@ func (p *plan) measure(s *Select, m Measure) (string, string, Figure, error) {
 			return "", "", fig, err
 		}
 		if a := since.As(); !day || a != "date" && a != "datetime" || m.Fn == "sum" || m.Fn == "count" || m.Fn == "share" {
-			return "", "", fig, Refuse(400, "The time from %s to %s is averaged, or its least or most taken, and both are days.", since.Label, f.Label)
+			return "", "", fig, Refusing(400, i18n.T("report.time_between", "The time from {since} to {field} is averaged, or its least or most taken, and both are days.", "since", since.Label, "field", f.Label))
 		}
 		x, numeric, fig.Kind = "(julianday("+x+") - julianday("+from+")) * 1440.0", true, "duration"
 		label = words + "time to " + lowered(f.Label)
@@ -665,12 +667,12 @@ func (p *plan) measure(s *Select, m Measure) (string, string, Figure, error) {
 		return "sum(" + held + ")", "count(*)", fig, nil
 	case "min", "max":
 		if !numeric && !day {
-			return "", "", fig, Refuse(400, "%s is neither a number nor a day, so it has no least or most.", f.Label)
+			return "", "", fig, Refusing(400, i18n.T("report.no_least", "{field} is neither a number nor a day, so it has no least or most.", "field", f.Label))
 		}
 		return m.Fn + "(" + x + ")", "NULL", fig, nil
 	}
 	if !numeric {
-		return "", "", fig, Refuse(400, "%s is not a number, so it has no %s.", f.Label, map[string]string{"sum": "sum", "avg": "average"}[m.Fn])
+		return "", "", fig, Refusing(400, i18n.T("report.no_figure", "{field} is not a number, so it has no {fn, select, avg {average} other {sum}}.", "field", f.Label, "fn", m.Fn))
 	}
 	if m.Fn == "avg" {
 		return "sum(" + x + ")", "count(" + x + ")", fig, nil
@@ -708,7 +710,7 @@ func (e *Engine) Report(ctx context.Context, v *Viewer, def Report) (_ *Answer, 
 	n := 0
 	err = Each(ctx, e.db, query, args, func(rows *sql.Rows) error {
 		if n++; n > reportGroups {
-			return Refuse(400, "That makes over %d groups. Group by something with fewer values, or add a filter.", reportGroups)
+			return Refusing(400, i18n.T("report.groups_over", "That makes over {n} groups. Group by something with fewer values, or add a filter.", "n", reportGroups))
 		}
 		keys, said := make([]any, 3), make([]sql.NullString, 3)
 		var count int64
@@ -1089,7 +1091,7 @@ func (e *Engine) ReportRows(ctx context.Context, v *Viewer, def Report, at []*At
 		return nil, err
 	}
 	if len(p.hidden) > 0 {
-		return nil, Refuse(403, "%s is hidden from you, and this report reads it.", strings.Join(p.hidden, ", "))
+		return nil, Refusing(403, i18n.T("report.hidden", "{fields} is hidden from you, and this report reads it.", "fields", strings.Join(p.hidden, ", ")))
 	}
 	p.at, p.listing = at, true
 	q, err := p.query()
@@ -1124,7 +1126,7 @@ func (e *Engine) ReportRows(ctx context.Context, v *Viewer, def Report, at []*At
 	for _, name := range sort {
 		path, history, err := p.written(strings.TrimPrefix(name, "-"))
 		if err != nil || history {
-			return nil, cmp.Or[error](err, Refuse(400, "Rows are sorted by their records' fields."))
+			return nil, cmp.Or[error](err, Refusing(400, i18n.T("report.sort", "Rows are sorted by their records' fields.")))
 		}
 		q.Sort = append(q.Sort, name[:len(name)-len(strings.TrimPrefix(name, "-"))]+path)
 	}

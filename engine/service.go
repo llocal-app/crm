@@ -103,7 +103,7 @@ func category(st *base.Stage) string {
 func statusFor(c *base.Catalog, current any, said string) (*base.Stage, error) {
 	st := stageFor(c, current)
 	if st == nil {
-		return nil, base.Refuse(400, "This case has no status to move from.")
+		return nil, refuse(400, "This case has no status to move from.")
 	}
 	said = strings.TrimSpace(said)
 	for _, x := range st.Pipeline.Stages {
@@ -594,7 +594,7 @@ func (e *Engine) ClocksAt(ctx context.Context, v *base.Viewer, id int64, values 
 	for name, value := range values {
 		f := o.Field(name)
 		if f == nil || f.Type == "picklist" && !slices.ContainsFunc(f.Values, func(x base.Value) bool { return x.Active && x.Value == value }) {
-			return nil, base.Refuse(400, "%v is not a value of the case's %s.", value, name)
+			return nil, refuse(400, "%v is not a value of the case's %s.", value, name)
 		}
 	}
 	if _, err := e.Get(ctx, v, "case", id, []string{"id"}); err != nil {
@@ -975,7 +975,7 @@ func (e *Engine) Submit(ctx context.Context, v *base.Viewer, id int64, s Submiss
 	s.Body, s.Kind = strings.TrimSpace(s.Body), strings.TrimSpace(s.Kind)
 	switch {
 	case v == nil || v.ID == 0:
-		return nil, base.Refuse(403, "Only someone signed in answers a case.")
+		return nil, refuse(403, "Only someone signed in answers a case.")
 	case s.Kind != "" && s.Kind != "reply" && s.Kind != "note":
 		return nil, &base.Error{Status: 400, Fields: []base.FieldError{{Field: "kind", Text: "Send a reply or a note."}}}
 	case s.Kind != "" && s.Body == "":
@@ -983,13 +983,13 @@ func (e *Engine) Submit(ctx context.Context, v *base.Viewer, id int64, s Submiss
 	case len(s.Body) > 32<<10:
 		return nil, &base.Error{Status: 400, Fields: []base.FieldError{{Field: "body", Text: "Keep it under 32 KB."}}}
 	case s.Kind == "" && s.Status == "" && len(s.Values) == 0 && s.Macro == 0:
-		return nil, base.Refuse(400, "Write a reply or a note, or pick a status.")
+		return nil, refuse(400, "Write a reply or a note, or pick a status.")
 	case s.Kind != "reply" && (len(s.Cc) > 0 || len(s.Files) > 0):
-		return nil, base.Refuse(400, "Only a reply has copies and files.")
+		return nil, refuse(400, "Only a reply has copies and files.")
 	case s.Kind != "note" && len(s.Mentions) > 0:
-		return nil, base.Refuse(400, "Only a note mentions colleagues.")
+		return nil, refuse(400, "Only a note mentions colleagues.")
 	case len(s.Cc) > 10 || len(s.Files) > 10 || len(s.Mentions) > 20:
-		return nil, base.Refuse(400, "Copy 10 people, send 10 files and mention 20 colleagues at most.")
+		return nil, refuse(400, "Copy 10 people, send 10 files and mention 20 colleagues at most.")
 	}
 	for i, address := range s.Cc {
 		if s.Cc[i] = strings.ToLower(strings.TrimSpace(address)); !base.EmailForm.MatchString(s.Cc[i]) {
@@ -1015,7 +1015,7 @@ func (e *Engine) Submit(ctx context.Context, v *base.Viewer, id int64, s Submiss
 			return err
 		}
 		if k.merged.Valid {
-			return base.Refuse(409, "This case was merged into another: answer it there.")
+			return refuse(409, "This case was merged into another: answer it there.")
 		}
 		values := map[string]any{}
 		var tags []string
@@ -1285,7 +1285,7 @@ func (w *work) customerWrote(k *kase) error {
 // both, and each says so in a note.
 func (e *Engine) MergeCase(ctx context.Context, v *base.Viewer, lose, keep int64) error {
 	if lose == keep {
-		return base.Refuse(400, "A case can't be merged into itself.")
+		return refuse(400, "A case can't be merged into itself.")
 	}
 	return e.write(ctx, v, func(w *work) error {
 		w.Join()
@@ -1306,7 +1306,7 @@ func (e *Engine) MergeCase(ctx context.Context, v *base.Viewer, lose, keep int64
 			return err
 		}
 		if a.merged.Valid || b.merged.Valid {
-			return base.Refuse(409, "One of these was already merged into another case.")
+			return refuse(409, "One of these was already merged into another case.")
 		}
 		closed, err := statusFor(w.C, row["stage_id"], "closed")
 		if err != nil {
@@ -1382,7 +1382,7 @@ func (e *Engine) queue(ctx context.Context, v *base.Viewer, view string, team in
 	case "solved":
 		q.Filters = []base.Filter{{Field: "solved_at", Op: "=", Value: "last_7_days"}, {Field: "merged_into_id", Op: "blank", Value: nil}}
 	default:
-		return [2]base.Query{}, base.Refuse(400, "A view of cases is mine, unassigned, skills, open, breaching or solved.")
+		return [2]base.Query{}, refuse(400, "A view of cases is mine, unassigned, skills, open, breaching or solved.")
 	}
 	if team != 0 {
 		q.Filters = append(q.Filters, base.Filter{Field: "owner_team_id", Op: "=", Value: team})
@@ -1449,7 +1449,7 @@ func (e *Engine) CaseQueue(ctx context.Context, v *base.Viewer, view string, tea
 	run, rest, _ := strings.Cut(after, ":")
 	start, _ := strconv.Atoi(run)
 	if start < 0 || start > 1 || after != "" && run == "" {
-		return nil, base.Refuse(400, "That page is no longer there: start the list again.")
+		return nil, refuse(400, "That page is no longer there: start the list again.")
 	}
 	if limit <= 0 || limit > 200 {
 		limit = 50

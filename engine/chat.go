@@ -63,7 +63,7 @@ func (e *Engine) TestApp(ctx context.Context, v *base.Viewer, kind string) error
 	case "zoom":
 		return e.testZoom(ctx, v)
 	}
-	return base.Refuse(404, "Slack and Zoom are tested here; Google and Microsoft by signing in.")
+	return refuse(404, "Slack and Zoom are tested here; Google and Microsoft by signing in.")
 }
 
 // TeamsSetup is what Connections shows of Teams: the channels flows may tell, how a channel's
@@ -99,14 +99,14 @@ type Tell struct {
 // Notify tells colleagues or a channel about a record the viewer may read, as the viewer.
 func (e *Engine) Notify(ctx context.Context, v *base.Viewer, t Tell) (string, error) {
 	if v == nil || v.ID == 0 {
-		return "", base.Refuse(403, "Only someone signed in tells people about a record.")
+		return "", refuse(403, "Only someone signed in tells people about a record.")
 	}
 	t.Message = strings.TrimSpace(t.Message)
 	switch {
 	case t.Message == "" || len(t.Message) > 3000:
 		return "", &base.Error{Status: 400, Fields: []base.FieldError{{Field: "message", Text: "Say what to tell them, in 3,000 characters at most."}}}
 	case t.User == 0 && t.Slack == "" && t.Teams == 0:
-		return "", base.Refuse(400, "Say whom to tell: a colleague, a Slack channel or a Teams channel.")
+		return "", refuse(400, "Say whom to tell: a colleague, a Slack channel or a Teams channel.")
 	case t.Slack != "" && !slackChannel.MatchString(t.Slack):
 		return "", &base.Error{Status: 400, Fields: []base.FieldError{{Field: "slack", Text: "A Slack channel is its id, like C0123ABCD."}}}
 	}
@@ -163,14 +163,14 @@ func (e *Engine) readableName(ctx context.Context, v *base.Viewer, id int64) (st
 	var object int64
 	var name string
 	if err := e.DB().QueryRowContext(ctx, `SELECT object_id, name FROM record WHERE id = ? AND deleted_at IS NULL`, id).Scan(&object, &name); err != nil {
-		return "", "", base.CmpErr(base.Ignore(err, sql.ErrNoRows), base.Refuse(404, "There's no such record, or it isn't yours to see."))
+		return "", "", base.CmpErr(base.Ignore(err, sql.ErrNoRows), refuse(404, "There's no such record, or it isn't yours to see."))
 	}
 	o := e.Catalog().ByID[object]
 	if o == nil || !o.Stored() {
-		return "", "", base.Refuse(404, "There's no such record, or it isn't yours to see.")
+		return "", "", refuse(404, "There's no such record, or it isn't yours to see.")
 	}
 	if _, err := e.Get(ctx, v, o.Name, id, []string{"id"}); err != nil {
-		return "", "", base.Refuse(404, "There's no such record, or it isn't yours to see.")
+		return "", "", refuse(404, "There's no such record, or it isn't yours to see.")
 	}
 	return o.Name, cmp.Or(e.Called(v, o, name), o.Label), nil
 }

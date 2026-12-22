@@ -156,10 +156,10 @@ func (e *Engine) Pending(ctx context.Context, v *Viewer, object string, id int64
 
 func (e *Engine) Decide(ctx context.Context, v *Viewer, id int64, approve bool, comment string) error {
 	if v == nil || v.ID == 0 {
-		return Refuse(404, "There's no such approval waiting for you.")
+		return Refusing(404, i18n.T("approval.none", "There's no such approval waiting for you."))
 	}
 	if len(comment) > 4000 {
-		return Refuse(400, "A comment is 4,000 characters at most.")
+		return Refusing(400, i18n.T("approval.comment", "A comment is 4,000 characters at most."))
 	}
 	answer := map[bool]string{true: "approved", false: "rejected"}[approve]
 	return e.Write(ctx, v, func(w *Work) error {
@@ -171,12 +171,12 @@ func (e *Engine) Decide(ctx context.Context, v *Viewer, id int64, approve bool, 
 			FROM approval a LEFT JOIN flow_run r ON r.id = a.flow_run_id LEFT JOIN flow_version v ON v.id = r.flow_version_id WHERE a.id = ?`, id).
 			Scan(&record, &run, &by, &approver, &team, &state, &held, &flowID)
 		if err == sql.ErrNoRows || err == nil && !v.Admin && approver.Int64 != v.ID && !(team.Valid && slices.Contains(v.Teams, team.Int64)) {
-			return Refuse(404, "There's no such approval waiting for you.")
+			return Refusing(404, i18n.T("approval.none", "There's no such approval waiting for you."))
 		} else if err != nil {
 			return err
 		}
 		if state != "pending" {
-			return Refuse(409, "This was answered already.")
+			return Refusing(409, i18n.T("approval.answered", "This was answered already."))
 		}
 		if err := w.Exec(`UPDATE approval SET state = ?, answer = ?, decided_at = ?, decided_by = ? WHERE id = ?`, answer, strings.TrimSpace(comment), w.Now, v.ID, id); err != nil {
 			return err

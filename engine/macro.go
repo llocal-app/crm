@@ -61,7 +61,7 @@ func whose(v *base.Viewer) string {
 // Macros are the saved replies the viewer may use, by name.
 func (e *Engine) Macros(ctx context.Context, v *base.Viewer) ([]Macro, error) {
 	if v == nil || v.ID == 0 {
-		return nil, base.Refuse(403, "Only someone signed in has saved replies.")
+		return nil, refuse(403, "Only someone signed in has saved replies.")
 	}
 	out := []Macro{}
 	err := base.Each(ctx, e.DB(), macroSQL+` WHERE is_active = 1 AND `+whose(v)+` ORDER BY name COLLATE NOCASE`, nil, func(rows *sql.Rows) error {
@@ -77,7 +77,7 @@ func (e *Engine) Macros(ctx context.Context, v *base.Viewer) ([]Macro, error) {
 func (e *Engine) macro(ctx context.Context, q base.Queryer, v *base.Viewer, id int64) (*Macro, error) {
 	m, err := scanMacro(q.QueryRowContext(ctx, macroSQL+` WHERE id = ? AND is_active = 1 AND `+whose(v), id))
 	if err == sql.ErrNoRows {
-		return nil, base.Refuse(404, "There's no such saved reply.")
+		return nil, refuse(404, "There's no such saved reply.")
 	}
 	return m, err
 }
@@ -86,10 +86,10 @@ func (e *Engine) macro(ctx context.Context, q base.Queryer, v *base.Viewer, id i
 // and everyone's are an Admin's to make and change.
 func (e *Engine) SaveMacro(ctx context.Context, v *base.Viewer, m Macro) (int64, error) {
 	if v == nil || v.ID == 0 {
-		return 0, base.Refuse(403, "Only someone signed in saves replies.")
+		return 0, refuse(403, "Only someone signed in saves replies.")
 	}
 	if m.Whose != "mine" && !v.Admin {
-		return 0, base.Refuse(403, "Only an Admin saves a reply for a team or for everyone: save it as your own.")
+		return 0, refuse(403, "Only an Admin saves a reply for a team or for everyone: save it as your own.")
 	}
 	c := e.Catalog()
 	o := c.ByName["case"]
@@ -107,7 +107,7 @@ func (e *Engine) SaveMacro(ctx context.Context, v *base.Viewer, m Macro) (int64,
 			if strings.TrimSpace(a.Text) == "" || len(a.Text) > 32<<10 {
 				problems = append(problems, base.FieldError{Field: at, Text: "Its text has words, under 32 KB."})
 			} else if _, err := e.MergeParts(c, o, a.Text); err != nil {
-				problems = append(problems, base.FieldError{Field: at, Text: err.Error()})
+				problems = append(problems, base.WrongAs(at, err))
 			}
 		case "set":
 			if len(a.Values) == 0 {
@@ -172,7 +172,7 @@ func (e *Engine) SaveMacro(ctx context.Context, v *base.Viewer, m Macro) (int64,
 		res, err := w.Tx.ExecContext(w.Ctx, `UPDATE macro SET name = ?, user_id = ?, team_id = ?, actions = ?, updated_at = ? WHERE id = ? AND is_active = 1 AND (user_id = ? OR ?)`,
 			m.Name, user, team, string(raw), w.Now, id, v.ID, v.Admin)
 		if n, _ := res.RowsAffected(); err == nil && n == 0 {
-			return base.Refuse(404, "There's no such saved reply, or it isn't yours to change.")
+			return refuse(404, "There's no such saved reply, or it isn't yours to change.")
 		}
 		return err
 	})
@@ -182,12 +182,12 @@ func (e *Engine) SaveMacro(ctx context.Context, v *base.Viewer, m Macro) (int64,
 // RemoveMacro switches a saved reply off: its owner's, or any for an Admin.
 func (e *Engine) RemoveMacro(ctx context.Context, v *base.Viewer, id int64) error {
 	if v == nil || v.ID == 0 {
-		return base.Refuse(403, "Only someone signed in removes saved replies.")
+		return refuse(403, "Only someone signed in removes saved replies.")
 	}
 	return e.write(ctx, v, func(w *work) error {
 		res, err := w.Tx.ExecContext(w.Ctx, `UPDATE macro SET is_active = 0, updated_at = ? WHERE id = ? AND is_active = 1 AND (user_id = ? OR ?)`, w.Now, id, v.ID, v.Admin)
 		if n, _ := res.RowsAffected(); err == nil && n == 0 {
-			return base.Refuse(404, "There's no such saved reply, or it isn't yours to remove.")
+			return refuse(404, "There's no such saved reply, or it isn't yours to remove.")
 		}
 		return err
 	})
@@ -209,7 +209,7 @@ func (e *Engine) ApplyMacro(ctx context.Context, v *base.Viewer, id, macro int64
 		return nil, err
 	}
 	if v == nil || v.ID == 0 {
-		return nil, base.Refuse(403, "Only someone signed in has saved replies.")
+		return nil, refuse(403, "Only someone signed in has saved replies.")
 	}
 	m, err := e.macro(ctx, e.DB(), v, macro)
 	if err != nil {
@@ -224,7 +224,7 @@ func (e *Engine) ApplyMacro(ctx context.Context, v *base.Viewer, id, macro int64
 		if a.Do == "template" {
 			var body string
 			if err := e.DB().QueryRowContext(ctx, `SELECT body FROM email_template WHERE id = ?`, *a.Template).Scan(&body); err != nil {
-				return nil, base.CmpErr(base.Ignore(err, sql.ErrNoRows), base.Refuse(409, "The template this saved reply inserts was removed."))
+				return nil, base.CmpErr(base.Ignore(err, sql.ErrNoRows), refuse(409, "The template this saved reply inserts was removed."))
 			}
 			a.Do, a.Text = "text", body
 		}

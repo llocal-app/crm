@@ -239,14 +239,14 @@ func (e *Engine) DecideMatch(ctx context.Context, v *base.Viewer, id int64, obje
 		return err
 	}
 	if r.State != "mapping" && r.State != "ready" {
-		return base.Refuse(409, "This import can't be changed now: it is %s.", r.State)
+		return refuse(409, "This import can't be changed now: it is %s.", r.State)
 	}
 	var account int
 	if err := e.DB().QueryRowContext(ctx, `SELECT count(*) FROM account a JOIN record r ON r.id = a.id AND r.deleted_at IS NULL WHERE a.id = ?`, record).Scan(&account); err != nil {
 		return err
 	}
 	if account == 0 || base.SourceObject(&r.Manifest, object) == nil {
-		return base.Refuse(404, "There's no such account to match.")
+		return refuse(404, "There's no such account to match.")
 	}
 	key := fmt.Sprintf("%s:%s:%s", r.Source, object, sourceID)
 	return e.write(ctx, v, func(w *work) error {

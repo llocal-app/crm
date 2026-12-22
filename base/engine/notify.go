@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 func (w *Work) Notify(user int64, kind string, record any, once string) error {
@@ -171,7 +173,7 @@ func me(v *Viewer) int64 {
 
 func (e *Engine) Read(ctx context.Context, v *Viewer, id int64) error {
 	if v == nil || v.ID == 0 {
-		return Refuse(403, "Only someone signed in has a bell.")
+		return Refusing(403, i18n.T("bell.signed_in", "Only someone signed in has a bell."))
 	}
 	return e.Write(ctx, v, func(w *Work) error {
 		which := fmt.Sprint(" AND id = ", id)
@@ -184,7 +186,7 @@ func (e *Engine) Read(ctx context.Context, v *Viewer, id int64) error {
 		var n int
 		if id != 0 {
 			if err := w.Tx.QueryRowContext(w.Ctx, `SELECT count(*) FROM notification WHERE id = ? AND user_id = ?`, id, v.ID).Scan(&n); err != nil || n == 0 {
-				return CmpErr(err, Refuse(404, "There's no such notification."))
+				return CmpErr(err, Refusing(404, i18n.T("bell.not_there", "There's no such notification.")))
 			}
 		}
 		w.Events = append(w.Events, Event{"notification", v.ID})

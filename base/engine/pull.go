@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/llocal-app/crm/base/bundle"
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 type Credentials struct {
@@ -53,13 +54,13 @@ func (p *Pulling) download(ctx context.Context, address string) ([]byte, error) 
 		}
 		u, err := url.Parse(address)
 		if err != nil || u.Scheme != "https" || u.User != nil || u.Host != p.Host && !p.e.PullHosts(p.name+"-files", u.Host) {
-			return nil, Refuse(400, "%s named a file somewhere that isn’t its own, so it wasn’t fetched.", p.Label)
+			return nil, Refusing(400, i18n.T("pull.file_elsewhere", "{system} named a file somewhere that isn’t its own, so it wasn’t fetched.", "system", p.Label))
 		}
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 		if err != nil {
 			return nil, err
 		}
-		req.Header.Set("User-Agent", "llocal-crm")
+		req.Header.Set("User-Agent", "llocal-"+p.e.App)
 		if u.Host == p.Host {
 			if err := p.v.Authorise(ctx, p, req); err != nil {
 				return nil, err
@@ -73,7 +74,7 @@ func (p *Pulling) download(ctx context.Context, address string) ([]byte, error) 
 			next, err := u.Parse(resp.Header.Get("Location"))
 			resp.Body.Close()
 			if err != nil {
-				return nil, Refuse(400, "%s sent a file’s address the CRM can’t read.", p.Label)
+				return nil, Refusing(400, i18n.T("pull.file_address", "{system} sent a file’s address {app} can’t read.", "system", p.Label))
 			}
 			address = next.String()
 			continue
@@ -94,7 +95,7 @@ func (p *Pulling) download(ctx context.Context, address string) ([]byte, error) 
 		}
 		return body, nil
 	}
-	return nil, Refuse(400, "%s redirected a file more than once.", p.Label)
+	return nil, Refusing(400, i18n.T("pull.file_redirects", "{system} redirected a file more than once.", "system", p.Label))
 }
 
 func (p *Pulling) Attach(ctx context.Context, l *bundle.Line, address string, size int64) error {
@@ -194,7 +195,7 @@ func (e *Engine) newPull(name string, c Credentials) (*Pulling, error) {
 		for _, v := range e.vendors {
 			names = append(names, v.Name)
 		}
-		return nil, Refuse(400, "The CRM pulls from %s.", either(names))
+		return nil, Refusing(400, i18n.T("pull.from", "{app, upper} pulls from {systems}.", "systems", either(names)))
 	}
 	base, err := v.Pull.Base(c)
 	if err != nil {
@@ -202,7 +203,7 @@ func (e *Engine) newPull(name string, c Credentials) (*Pulling, error) {
 	}
 	u, err := url.Parse(base)
 	if err != nil || u.Scheme != "https" || !e.PullHosts(name, u.Host) {
-		return nil, &Error{Status: 400, Fields: []FieldError{{"address", fmt.Sprintf("That isn’t %s’s own address.", v.Name)}}}
+		return nil, RefusingOn("address", i18n.T("pull.address", "That isn’t {system}’s own address.", "system", v.Name))
 	}
 	return &Pulling{e: e, name: name, Label: v.Name, v: v.Pull, limits: v.Limits, Credentials: c, Host: u.Host, base: base, client: e.pullClient()}, nil
 }
@@ -216,7 +217,7 @@ func (e *Engine) StartPull(ctx context.Context, v *Viewer, name string, c Creden
 	}
 	for _, s := range []*string{&c.Address, &c.ClientID, &c.Secret, &c.Email, &c.Token} {
 		if *s = strings.TrimSpace(*s); len(*s) > 4000 {
-			return nil, Refuse(400, "That is longer than any key is.")
+			return nil, Refusing(400, i18n.T("pull.key_long", "That is longer than any key is."))
 		}
 	}
 	if _, err := e.Seal(nil, ""); err != nil {
@@ -229,7 +230,7 @@ func (e *Engine) StartPull(ctx context.Context, v *Viewer, name string, c Creden
 	account, label, err := p.v.Who(ctx, p)
 	var wait *Wait
 	if errors.As(err, &wait) {
-		return nil, Refuse(400, "%s", wait.why)
+		return nil, &Error{Status: 400, Text: wait.why}
 	} else if err != nil {
 		return nil, err
 	}
@@ -238,7 +239,7 @@ func (e *Engine) StartPull(ctx context.Context, v *Viewer, name string, c Creden
 	if err != nil {
 		return nil, err
 	}
-	if err := e.roomFor(256<<20, "Pulling"); err != nil {
+	if err := e.roomFor(256<<20, "pull"); err != nil {
 		return nil, err
 	}
 	if err := os.MkdirAll(filepath.Join(e.Data.Name(), "import"), 0o755); err != nil {
@@ -288,15 +289,15 @@ func (e *Engine) PullAgain(ctx context.Context, v *Viewer, id int64) (*ImportRun
 		return nil, err
 	}
 	if e.vendor(r.Kind) == nil || r.Conn == 0 {
-		return nil, Refuse(400, "Only a pull from another system can be pulled again: send the file again instead.")
+		return nil, Refusing(400, i18n.T("pull.not_a_pull", "Only a pull from another system can be pulled again: send the file again instead."))
 	}
 	if !r.HasToken {
-		return nil, Refuse(400, "This import was finished, and its key removed. Connect %s again to pull more.", e.VendorName(r.Kind))
+		return nil, Refusing(400, i18n.T("pull.finished", "This import was finished, and its key removed. Connect {system} again to pull more.", "system", e.VendorName(r.Kind)))
 	}
 	var busy int
 	e.db.QueryRowContext(ctx, `SELECT count(*) FROM import_run WHERE source = ? AND state IN ('receiving', 'loading', 'checking')`, r.Source).Scan(&busy)
 	if busy > 0 {
-		return nil, Refuse(409, "A pull of %s is under way already.", e.VendorName(r.Kind))
+		return nil, Refusing(409, i18n.T("pull.under_way", "A pull of {system} is under way already.", "system", e.VendorName(r.Kind)))
 	}
 	var since sql.NullString
 	if err := e.db.QueryRowContext(ctx, `SELECT min(coalesce(since_at, started_at)) FROM import_run WHERE source = ? AND state = 'done' AND id >= (SELECT max(id) FROM import_run WHERE source = ? AND state = 'done' AND since_at IS NULL)`,
@@ -307,7 +308,7 @@ func (e *Engine) PullAgain(ctx context.Context, v *Viewer, id int64) (*ImportRun
 	case since.Valid:
 		e.db.QueryRowContext(ctx, `SELECT max(started_at) FROM import_run WHERE source = ? AND state = 'done'`, r.Source).Scan(&since)
 	case r.State != "failed":
-		return nil, Refuse(400, "Load the first pull before pulling what changed.")
+		return nil, Refusing(400, i18n.T("pull.load_first", "Load the first pull before pulling what changed."))
 	}
 	var next int64
 	if err := e.db.QueryRowContext(ctx, `INSERT INTO import_run (kind, source, connection_id, file_name, since_at, started_at, started_by) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`,
@@ -329,7 +330,7 @@ func (e *Engine) FinishImport(ctx context.Context, v *Viewer, id int64) (*Import
 		return nil, err
 	}
 	if r.Conn == 0 {
-		return nil, Refuse(400, "This import pulled nothing with a key: there is none to remove.")
+		return nil, Refusing(400, i18n.T("pull.no_key", "This import pulled nothing with a key: there is none to remove."))
 	}
 	if err := e.disconnect(ctx, r.Conn); err != nil {
 		return nil, err
@@ -352,10 +353,10 @@ func (e *Engine) Puller(ctx context.Context, r *ImportRun) (*Pulling, error) {
 	var sealed []byte
 	var since sql.NullString
 	if err := e.db.QueryRowContext(ctx, `SELECT c.token, r.since_at FROM import_run r JOIN connection c ON c.id = r.connection_id WHERE r.id = ?`, r.ID).Scan(&sealed, &since); err != nil {
-		return nil, CmpErr(Ignore(err, sql.ErrNoRows), Refuse(400, "This import’s key was removed. Connect again to pull."))
+		return nil, CmpErr(Ignore(err, sql.ErrNoRows), Refusing(400, i18n.T("pull.key_gone", "This import’s key was removed. Connect again to pull.")))
 	}
 	if sealed == nil {
-		return nil, Refuse(400, "This import’s key was removed. Connect again to pull.")
+		return nil, Refusing(400, i18n.T("pull.key_gone", "This import’s key was removed. Connect again to pull."))
 	}
 	raw, err := e.Unseal(sealed, "pull")
 	if err != nil {
@@ -396,12 +397,12 @@ func (e *Engine) PullJob(ctx context.Context, j *Job) error {
 	var st *Answered
 	if errors.As(err, &st) && st.Code >= 500 {
 		if j.Progress["failures"]++; j.Progress["failures"] >= 5 {
-			err = Refuse(400, "%s Try again later.", st.text)
+			err = Refusing(400, i18n.T("pull.later", "{said} Try again later.", "said", st.text))
 		} else {
 			err = &Wait{5 * time.Minute, st.text + " The pull tries again in five minutes."}
 		}
 	} else if errors.As(err, &st) {
-		err = Refuse(400, "%s", st.text)
+		err = &Error{Status: 400, Text: st.text}
 	} else if err == nil {
 		j.Progress["failures"] = 0
 	}
@@ -575,7 +576,7 @@ func (p *Pulling) Decode(body []byte, into any) error {
 	dec := json.NewDecoder(bytes.NewReader(body))
 	dec.UseNumber()
 	if err := dec.Decode(into); err != nil {
-		return Refuse(400, "%s sent an answer the CRM can’t read.", p.Label)
+		return Refusing(400, i18n.T("pull.answer_unread", "{system} sent an answer {app} can’t read.", "system", p.Label))
 	}
 	return nil
 }
@@ -586,7 +587,7 @@ func (p *Pulling) Call(ctx context.Context, method, address string, body []byte,
 	}
 	u, err := url.Parse(address)
 	if err != nil || u.Scheme != "https" || u.Host != p.Host || u.User != nil {
-		return nil, nil, Refuse(400, "%s named an address that isn’t its own, so it wasn’t called.", p.Label)
+		return nil, nil, Refusing(400, i18n.T("pull.elsewhere", "{system} named an address that isn’t its own, so it wasn’t called.", "system", p.Label))
 	}
 	for again := 0; ; again++ {
 		var in io.Reader
@@ -597,7 +598,7 @@ func (p *Pulling) Call(ctx context.Context, method, address string, body []byte,
 		if err != nil {
 			return nil, nil, err
 		}
-		req.Header.Set("User-Agent", "llocal-crm")
+		req.Header.Set("User-Agent", "llocal-"+p.e.App)
 		req.Header.Set("Accept", "application/json")
 		if contentType != "" {
 			req.Header.Set("Content-Type", contentType)
@@ -611,7 +612,7 @@ func (p *Pulling) Call(ctx context.Context, method, address string, body []byte,
 		var said *Error
 		switch {
 		case errors.As(err, &said):
-			return nil, nil, Refuse(400, "%s: %s", p.Label, said.Text)
+			return nil, nil, Refusing(400, i18n.T("pull.said", "{system}: {said}", "system", p.Label, "said", said.Text))
 		case err != nil:
 			return nil, nil, &Wait{time.Minute, fmt.Sprintf("%s didn’t answer. The pull carries on in a minute.", p.Label)}
 		}
@@ -621,18 +622,18 @@ func (p *Pulling) Call(ctx context.Context, method, address string, body []byte,
 		case err != nil:
 			return nil, nil, &Wait{time.Minute, fmt.Sprintf("%s’s answer was cut off. The pull carries on in a minute.", p.Label)}
 		case int64(len(raw)) > most:
-			return nil, nil, Refuse(400, "%s sent an answer over %s, larger than any page is. Nothing more was read.", p.Label, Bytes(most))
+			return nil, nil, Refusing(400, i18n.T("pull.answer_big", "{system} sent an answer over {most}, larger than any page is. Nothing more was read.", "system", p.Label, "most", Bytes(most)))
 		}
 		p.Pause = max(p.Pause, p.limits(resp.Header))
 		switch code := resp.StatusCode; {
 		case code >= 200 && code < 300:
 			return resp.Header, raw, nil
 		case code >= 300 && code < 400:
-			return nil, nil, Refuse(400, "%s answered with a redirect elsewhere, which isn’t followed.", p.Label)
+			return nil, nil, Refusing(400, i18n.T("pull.redirect", "{system} answered with a redirect elsewhere, which isn’t followed.", "system", p.Label))
 		case code == 401 && again == 0 && p.Token != "":
 			p.Token = ""
 		case code == 401:
-			return nil, nil, &keyRefused{Refuse(400, "%s didn’t accept the key. Check it was copied whole and has the access the steps name, or make a new one, then connect again.", p.Label)}
+			return nil, nil, &keyRefused{Refusing(400, i18n.T("pull.key_refused", "{system} didn’t accept the key. Check it was copied whole and has the access the steps name, or make a new one, then connect again.", "system", p.Label))}
 		case code == 429 || code == 503 || code == 403 && bytes.Contains(raw, []byte("REQUEST_LIMIT_EXCEEDED")):
 			d := time.Duration(0)
 			if s, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil && s > 0 {
@@ -641,7 +642,7 @@ func (p *Pulling) Call(ctx context.Context, method, address string, body []byte,
 			if d == 0 {
 				d = map[bool]time.Duration{true: time.Hour, false: 10 * time.Second}[code == 403]
 			}
-			return nil, nil, &Wait{d, fmt.Sprintf("%s asked the CRM to slow down: the pull waits for its limit, then carries on.", p.Label)}
+			return nil, nil, &Wait{d, i18n.T("pull.slow", "{system} asked {app} to slow down: the pull waits for its limit, then carries on.", "system", p.Label).String()}
 		default:
 			return nil, nil, &Answered{code, fmt.Sprintf("%s answered %d to %s.", p.Label, code, u.Path)}
 		}
@@ -720,7 +721,7 @@ func (p *Pulling) Grant(ctx context.Context, address string, values url.Values, 
 	_, body, err := p.Call(ctx, http.MethodPost, address, []byte(values.Encode()), "application/x-www-form-urlencoded", 1<<20)
 	var s *Answered
 	if errors.As(err, &s) && s.Code >= 400 && s.Code < 500 {
-		return &keyRefused{Refuse(400, "%s refused the key: check the client’s identifier and secret, and that it may use the client credentials flow.", p.Label)}
+		return &keyRefused{Refusing(400, i18n.T("pull.client_refused", "{system} refused the key: check the client’s identifier and secret, and that it may use the client credentials flow.", "system", p.Label))}
 	} else if err != nil {
 		return err
 	}

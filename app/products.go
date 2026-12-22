@@ -216,7 +216,7 @@ func (a *api) wonQuote(v *base.Viewer, r *http.Request) (any, error) {
 		return nil, err
 	}
 	if versions := life.(*engine.Life).Versions; len(versions) == 0 || versions[0].Answer != "accepted" {
-		return nil, refusing(http.StatusConflict, i18n.T("quote.won_unaccepted", "Only a quote its customer accepted can mark its deal won."))
+		return nil, base.Refusing(http.StatusConflict, i18n.T("quote.won_unaccepted", "Only a quote its customer accepted can mark its deal won."))
 	}
 	ctx := r.Context()
 	quote, err := a.lines(ctx, v, "quote", id(r))
@@ -230,12 +230,12 @@ func (a *api) wonQuote(v *base.Viewer, r *http.Request) (any, error) {
 	}
 	o := deal["opportunity"].(map[string]any)
 	if o["is_closed"] == true {
-		return nil, refusing(http.StatusConflict, i18n.T("quote.won_closed", "This quote’s deal is already closed."))
+		return nil, base.Refusing(http.StatusConflict, i18n.T("quote.won_closed", "This quote’s deal is already closed."))
 	}
 	_, pipeline := stageOf(a.e.Catalog(), o["stage_id"])
 	i := slices.IndexFunc(pipeline.Stages, func(st *base.Stage) bool { return st.Category == "won" && st.Active })
 	if i < 0 {
-		return nil, refusing(http.StatusConflict, i18n.T("quote.won_no_stage", "{pipeline} has no won stage to move the deal to.", "pipeline", pipeline.Name))
+		return nil, base.Refusing(http.StatusConflict, i18n.T("quote.won_no_stage", "{pipeline} has no won stage to move the deal to.", "pipeline", pipeline.Name))
 	}
 	object, _ := a.e.Catalog().Object("opportunity")
 	ctx, held := base.Holding(ctx)
@@ -257,10 +257,6 @@ func (a *api) wonQuote(v *base.Viewer, r *http.Request) (any, error) {
 		return a.e.Update(ctx, v, "opportunity", opportunity, map[string]any{stageField(object).Name: pipeline.Stages[i].ID}, nil)
 	})
 	return a.moved(r.Context(), v, object, opportunity, err, held)
-}
-
-func refusing(status int, m i18n.Msg) *base.Error {
-	return &base.Error{Status: status, Text: m.String(), Msg: &m}
 }
 
 // printQuote is everything a quote's printed page shows, in one read: the company, the quote

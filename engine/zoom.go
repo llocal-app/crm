@@ -39,7 +39,7 @@ const zoomAPI = "https://api.zoom.us/v2"
 const zoomEvery = 15 * time.Minute
 
 // errZoomGone is an app Zoom no longer accepts.
-var errZoomGone = base.Refuse(409, "Zoom no longer accepts the app's credentials: the app was deactivated or its secret changed. Paste them again in Connections.")
+var errZoomGone = refuse(409, "Zoom no longer accepts the app's credentials: the app was deactivated or its secret changed. Paste them again in Connections.")
 
 var zoomID = regexp.MustCompile(`^[A-Za-z0-9_-]{6,64}$`)
 
@@ -86,7 +86,7 @@ func (e *Engine) zoomToken(ctx context.Context, fresh bool) (string, string, err
 	err := e.DB().QueryRowContext(ctx, `SELECT g.client_id, g.tenant, g.secret, (SELECT token FROM connection WHERE integration_id = g.id AND state <> 'disconnected')
 		FROM integration g WHERE g.kind = 'zoom' AND g.secret IS NOT NULL`).Scan(&client, &account, &sealed, &kept)
 	if err == sql.ErrNoRows {
-		return "", "", base.Refuse(409, "Zoom isn't connected: an Admin connects it in Connections.")
+		return "", "", refuse(409, "Zoom isn't connected: an Admin connects it in Connections.")
 	} else if err != nil {
 		return "", "", err
 	}
@@ -108,7 +108,7 @@ func (e *Engine) zoomToken(ctx context.Context, fresh bool) (string, string, err
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	resp, err := e.provider("zoom").Do(req)
 	if err != nil {
-		return "", "", base.Refuse(400, "Zoom could not be reached.")
+		return "", "", refuse(400, "Zoom could not be reached.")
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == 429 {
@@ -125,7 +125,7 @@ func (e *Engine) zoomToken(ctx context.Context, fresh bool) (string, string, err
 			e.zoomFailed(ctx, errZoomGone.Text)
 			return "", "", errZoomGone
 		}
-		return "", "", base.Refuse(400, "Zoom answered %d with no token.", resp.StatusCode)
+		return "", "", refuse(400, "Zoom answered %d with no token.", resp.StatusCode)
 	}
 	raw, _ := json.Marshal(grant{Access: got.Access, Expiry: e.Now().Add(time.Duration(got.ExpiresIn) * time.Second).Unix(), Scope: got.Scope})
 	if again, err := e.Seal(raw, "connection zoom"); err == nil {
@@ -178,7 +178,7 @@ func (e *Engine) zoomCall(ctx context.Context, method, address string, in, out a
 		}
 		resp, err := e.provider("zoom").Do(req)
 		if err != nil {
-			return base.Refuse(400, "Zoom could not be reached.")
+			return refuse(400, "Zoom could not be reached.")
 		}
 		raw, err := io.ReadAll(io.LimitReader(resp.Body, answerMost))
 		resp.Body.Close()
@@ -211,7 +211,7 @@ func (e *Engine) zoomCall(ctx context.Context, method, address string, in, out a
 			return providerSaid("Zoom", resp.StatusCode, cmp.Or(said.Message, http.StatusText(resp.StatusCode)))
 		case resp.StatusCode > 299:
 			// Zoom refusing what was asked is said to whoever asked, in Zoom's words.
-			return base.Refuse(400, "%s", providerSaid("Zoom", resp.StatusCode, cmp.Or(said.Message, http.StatusText(resp.StatusCode))))
+			return refuse(400, "%s", providerSaid("Zoom", resp.StatusCode, cmp.Or(said.Message, http.StatusText(resp.StatusCode))))
 		}
 		if out == nil || len(raw) == 0 {
 			return nil
@@ -228,11 +228,11 @@ var zoomScopeList = regexp.MustCompile(`\[[^\]]*\]`)
 
 // zoomLacks says which scopes the company's app in Zoom lacks, and where they are added.
 func zoomLacks(scopes []string) error {
-	return base.Refuse(400, "The app in Zoom lacks these scopes: %s. Add them on its Scopes page in Zoom's Marketplace, then Test again.", strings.Join(scopes, ", "))
+	return refuse(400, "The app in Zoom lacks these scopes: %s. Add them on its Scopes page in Zoom's Marketplace, then Test again.", strings.Join(scopes, ", "))
 }
 
 // errZoomPlan is Zoom saying what was asked is for paid accounts.
-var errZoomPlan = base.Refuse(400, "Zoom gives who came, recordings and transcripts only on a Pro plan or higher. Meeting links work on every plan.")
+var errZoomPlan = refuse(400, "Zoom gives who came, recordings and transcripts only on a Pro plan or higher. Meeting links work on every plan.")
 
 // testZoom gets a token and lists the account's users: the account, kept as the connection,
 // tested as its owner's address, which says which account it is. An account whose every user is
@@ -292,10 +292,10 @@ func (e *Engine) ZoomLink(ctx context.Context, v *base.Viewer, id int64) (string
 		return "", err
 	}
 	if !e.MayChange(ctx, v, "event", id) {
-		return "", base.Refuse(403, "You can't change this event, so you can't give it a link.")
+		return "", refuse(403, "You can't change this event, so you can't give it a link.")
 	}
 	if link := base.Str(row["meeting_url"]); link != "" {
-		return "", base.Refuse(409, "This event has a meeting link already: empty it first to make a Zoom one.")
+		return "", refuse(409, "This event has a meeting link already: empty it first to make a Zoom one.")
 	}
 	link, err := e.zoomMeeting(ctx, id)
 	if err != nil {
@@ -314,7 +314,7 @@ func (e *Engine) zoomMeeting(ctx context.Context, id int64) (string, error) {
 		return "", err
 	}
 	if !email.Valid || email.String == "" {
-		return "", base.Refuse(400, "The event has no owner with an email address to host it in Zoom.")
+		return "", refuse(400, "The event has no owner with an email address to host it in Zoom.")
 	}
 	var got struct {
 		ID      int64  `json:"id"`
@@ -325,13 +325,13 @@ func (e *Engine) zoomMeeting(ctx context.Context, id int64) (string, error) {
 	err := e.zoomCall(ctx, "POST", zoomAPI+"/users/"+url.PathEscape(email.String)+"/meetings", in, &got)
 	if err == errGone {
 		// Said by name: an address is one long word, which a toast on a phone can't wrap.
-		return "", base.Refuse(400, "%s isn't a Zoom user in the company's account, so Zoom can't host it for them. An Admin links them to one of its users in Connections.", cmp.Or(name.String, email.String))
+		return "", refuse(400, "%s isn't a Zoom user in the company's account, so Zoom can't host it for them. An Admin links them to one of its users in Connections.", cmp.Or(name.String, email.String))
 	} else if err != nil {
 		return "", err
 	}
 	link, err := url.Parse(got.JoinURL)
 	if err != nil || link.Scheme != "https" || !ownHost("zoom", link.Hostname()) || got.ID == 0 {
-		return "", base.Refuse(400, "Zoom's answer had no link to its meeting.")
+		return "", refuse(400, "Zoom's answer had no link to its meeting.")
 	}
 	_, err = e.DB().ExecContext(ctx, `INSERT INTO external_ref (ref, record_id, url, seen_at) VALUES (?, ?, ?, ?) ON CONFLICT (ref) DO UPDATE SET record_id = excluded.record_id, url = excluded.url`,
 		fmt.Sprintf("zoom:meeting:%d", got.ID), id, cut(got.JoinURL, 2000), e.Stamp())
@@ -468,7 +468,7 @@ type ZoomHosting struct {
 // refused while Zoom isn't connected.
 func (e *Engine) ZoomHost(ctx context.Context, v *base.Viewer) (*ZoomHosting, error) {
 	if v == nil || v.ID == 0 {
-		return nil, base.Refuse(403, "Sign in to make Zoom links.")
+		return nil, refuse(403, "Sign in to make Zoom links.")
 	}
 	users, err := e.zoomUsers(ctx)
 	if err != nil {
@@ -545,7 +545,7 @@ func (e *Engine) LinkZoomHost(ctx context.Context, v *base.Viewer, user int64, z
 		return err
 	}
 	if err := e.Exists(ctx, e.DB(), `SELECT 1 FROM _user WHERE id = ? AND gone_at IS NULL`, user); err != nil {
-		return base.Refuse(404, "There's no such person here.")
+		return refuse(404, "There's no such person here.")
 	}
 	zoomEmail = strings.ToLower(strings.TrimSpace(zoomEmail))
 	if zoomEmail != "" {

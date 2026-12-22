@@ -174,7 +174,7 @@ func (a *api) readSkill(v *base.Viewer, r *http.Request) (any, error) {
 		return map[string]any{"version": Version, "skills": skillList()}, nil
 	}
 	if !slices.ContainsFunc(skillList(), func(s skill) bool { return s.Name == name }) {
-		return nil, refusing(http.StatusNotFound, i18n.T("skills.none", "There is no skill of that name: read_skill with no name lists them."))
+		return nil, base.Refusing(http.StatusNotFound, i18n.T("skills.none", "There is no skill of that name: read_skill with no name lists them."))
 	}
 	files := map[string]string{}
 	fs.WalkDir(skillTree, "skills/"+name, func(p string, d fs.DirEntry, err error) error {

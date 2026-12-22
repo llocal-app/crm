@@ -101,7 +101,7 @@ func (e *Engine) SaveSLAPolicy(ctx context.Context, v *base.Viewer, p SLAPolicy)
 			res, err = w.Tx.ExecContext(w.Ctx, `UPDATE sla_policy SET name = ?, position = ?, criteria = ?, first_reply_minutes = ?, next_reply_minutes = ?, resolution_minutes = ?,
 				warning_minutes = ?, is_all_day = ?, business_hours_id = ?, is_active = ? WHERE id = ?`, p.Name, p.Position, p.Criteria, p.First, p.Next, p.Resolution, p.Warning, !p.Hours, p.HoursID, on, id)
 			if n, _ := res.RowsAffected(); err == nil && n == 0 {
-				return base.Refuse(404, "There's no such promise.")
+				return refuse(404, "There's no such promise.")
 			}
 		}
 		if err != nil && strings.Contains(err.Error(), "UNIQUE") {
@@ -125,7 +125,7 @@ func (e *Engine) RemoveSLAPolicy(ctx context.Context, v *base.Viewer, id int64) 
 	return e.write(ctx, v, func(w *work) error {
 		var name string
 		if err := w.Tx.QueryRowContext(w.Ctx, `DELETE FROM sla_policy WHERE id = ? RETURNING name`, id).Scan(&name); err != nil {
-			return base.CmpErr(base.Ignore(err, sql.ErrNoRows), base.Refuse(404, "There's no such promise."))
+			return base.CmpErr(base.Ignore(err, sql.ErrNoRows), refuse(404, "There's no such promise."))
 		}
 		if err := w.Audit("sla", "removed", name, map[string]any{}); err != nil {
 			return err
@@ -206,7 +206,7 @@ func (e *Engine) SaveHoliday(ctx context.Context, v *base.Viewer, h Holiday) (in
 		} else if res, err := w.Tx.ExecContext(w.Ctx, `UPDATE holiday SET name = ?, start_date = ?, end_date = ? WHERE id = ?`, strings.TrimSpace(h.Name), h.Start, h.End, id); err != nil {
 			return err
 		} else if n, _ := res.RowsAffected(); n == 0 {
-			return base.Refuse(404, "There's no such holiday.")
+			return refuse(404, "There's no such holiday.")
 		}
 		if h.Hours != nil {
 			if err := w.Exec(`DELETE FROM holiday_hours WHERE holiday_id = ?`, id); err != nil {
@@ -247,7 +247,7 @@ func (e *Engine) RemoveHoliday(ctx context.Context, v *base.Viewer, id int64) er
 		}
 		var name string
 		if err := w.Tx.QueryRowContext(w.Ctx, `DELETE FROM holiday WHERE id = ? RETURNING name`, id).Scan(&name); err != nil {
-			return base.CmpErr(base.Ignore(err, sql.ErrNoRows), base.Refuse(404, "There's no such holiday."))
+			return base.CmpErr(base.Ignore(err, sql.ErrNoRows), refuse(404, "There's no such holiday."))
 		}
 		if err := w.Audit("holiday", "removed", name, map[string]any{}); err != nil {
 			return err

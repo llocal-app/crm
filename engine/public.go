@@ -34,7 +34,7 @@ type PublicItem struct {
 }
 
 // errNoLink is what any link that is not a good one gets, whatever is wrong with it.
-var errNoLink = base.Refuse(404, "This link isn't one we sent, or what it named is gone.")
+var errNoLink = refuse(404, "This link isn't one we sent, or what it named is gone.")
 
 // expired is a link to a case closed over 30 days ago.
 func (e *Engine) expired(k *kase) bool {
@@ -61,7 +61,7 @@ func (e *Engine) request(ctx context.Context, token string) (k *kase, typed bool
 		return nil, false, err
 	}
 	if e.expired(stays) {
-		return nil, false, base.Refuse(410, "This link has expired.")
+		return nil, false, refuse(410, "This link has expired.")
 	}
 	return k, typed, nil
 }
@@ -143,7 +143,7 @@ func (e *Engine) RequestReply(ctx context.Context, token, body string) error {
 			return err
 		}
 		if category(stageFor(w.C, target.stage)) == "closed" {
-			return base.Refuse(409, "This request is closed.")
+			return refuse(409, "This request is closed.")
 		}
 		var from int64
 		if k.email != "" {
@@ -203,7 +203,7 @@ func (e *Engine) rating(ctx context.Context, token string) (int64, *Rating, erro
 	}
 	r.Request = "/help/requests/" + token
 	if r.Score == nil && instant(asked).Before(e.Now().AddDate(0, 0, -30)) {
-		return 0, nil, base.Refuse(410, "This link has expired.")
+		return 0, nil, refuse(410, "This link has expired.")
 	}
 	return id, r, nil
 }
@@ -221,7 +221,7 @@ func (e *Engine) Rate(ctx context.Context, token string, good bool, remark strin
 		return err
 	}
 	if r.Score != nil {
-		return base.Refuse(409, "This request was rated already.")
+		return refuse(409, "This request was rated already.")
 	}
 	if remark = strings.TrimSpace(remark); len(remark) > 2000 {
 		return &base.Error{Status: 400, Fields: []base.FieldError{{Field: "remark", Text: "Keep it under 2,000 characters."}}}
@@ -232,7 +232,7 @@ func (e *Engine) Rate(ctx context.Context, token string, good bool, remark strin
 		err := w.Tx.QueryRowContext(w.Ctx, `UPDATE csat SET score = ?, remark = ?, answered_at = ? WHERE id = ? AND answered_at IS NULL RETURNING case_id`,
 			score, remark, w.Now, id).Scan(&kase)
 		if err == sql.ErrNoRows {
-			return base.Refuse(409, "This request was rated already.")
+			return refuse(409, "This request was rated already.")
 		} else if err != nil {
 			return err
 		}

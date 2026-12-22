@@ -82,7 +82,7 @@ func Sheets(name, source string, r io.ReaderAt, size int64) (*Spreadsheet, error
 			return nil, refuse("The workbook has no sheet with rows in it.")
 		}
 	default:
-		return nil, refuse("The CRM reads a bundle (.zip), a CSV file or an Excel workbook (.xlsx). Save it as one of those.")
+		return nil, refuse("Only a bundle (.zip), a CSV file or an Excel workbook (.xlsx) can be read. Save it as one of those.")
 	}
 	return s, nil
 }
@@ -246,7 +246,7 @@ func ReadCSV(r io.Reader, each func(int64, []string) error) error {
 	head, _ := in.Peek(4096)
 	head = bytes.TrimPrefix(head, []byte("\ufeff"))
 	if !utf8.Valid(head[:max(0, len(head)-4)]) {
-		return refuse("The file isn't text the CRM can read. Save it as CSV in UTF-8 and send that.")
+		return refuse("The file isn't text that can be read. Save it as CSV in UTF-8 and send that.")
 	}
 	if bytes.HasPrefix(head, []byte("\ufeff")) {
 		in.Discard(3)

@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 type Need struct {
@@ -116,15 +118,15 @@ func (e *Engine) SavePipeline(ctx context.Context, v *Viewer, in PipelineSpec) (
 			}
 		}
 		if staged == nil {
-			return "", nil, Refuse(400, "%s have no stages.", o.Plural)
+			return "", nil, Refusing(400, i18n.T("pipeline.no_stages", "{plural} have no stages.", "plural", o.Plural))
 		}
 		if strings.TrimSpace(in.Name) == "" || len(in.Stages) == 0 {
-			return "", nil, Refuse(400, "A pipeline needs a name and at least one stage.")
+			return "", nil, Refusing(400, i18n.T("pipeline.needs", "A pipeline needs a name and at least one stage."))
 		}
 		exec := func(query string, args ...any) error {
 			_, err := tx.ExecContext(ctx, query, args...)
 			if err != nil && strings.Contains(err.Error(), "constraint failed") {
-				return Refuse(400, "%s: two stages share a name, or a stage's category, probability or forecast category is not one it can have.", in.Name)
+				return Refusing(400, i18n.T("pipeline.stages", "{name}: two stages share a name, or a stage's category, probability or forecast category is not one it can have.", "name", in.Name))
 			}
 			return err
 		}
@@ -142,18 +144,18 @@ func (e *Engine) SavePipeline(ctx context.Context, v *Viewer, in PipelineSpec) (
 			if res, err = tx.ExecContext(ctx, `UPDATE pipeline SET name = ?, is_active = ?, is_default = is_default OR ? WHERE id = ? AND object_id = ?`,
 				in.Name, yes(in.Active), in.Default, id, o.ID); err == nil {
 				if n, _ := res.RowsAffected(); n == 0 {
-					return "", nil, Refuse(404, "%s have no pipeline %d.", o.Plural, id)
+					return "", nil, Refusing(404, i18n.T("pipeline.none", "{plural} have no pipeline {id}.", "plural", o.Plural, "id", fmt.Sprint(id)))
 				}
 			}
 		}
 		if err != nil {
-			return "", nil, Refuse(400, "%s already have a pipeline called %s.", o.Plural, in.Name)
+			return "", nil, Refusing(400, i18n.T("pipeline.name_taken", "{plural} already have a pipeline called {name}.", "plural", o.Plural, "name", in.Name))
 		}
 		field := func(name string) (*Field, error) {
 			if f := o.byName[name]; f != nil && f.Column != "" {
 				return f, nil
 			}
-			return nil, Refuse(400, "%s have no field called %s to ask for.", o.Plural, name)
+			return nil, Refusing(400, i18n.T("pipeline.no_field", "{plural} have no field called {name} to ask for.", "plural", o.Plural, "name", name))
 		}
 		// Each name is put aside first, so two stages may swap names.
 		if err := exec(`UPDATE stage SET name = '~' || id WHERE pipeline_id = ?`, id); err != nil {
@@ -162,13 +164,13 @@ func (e *Engine) SavePipeline(ctx context.Context, v *Viewer, in PipelineSpec) (
 		kept := []string{}
 		for i, st := range in.Stages {
 			if st.StallDays != nil && (*st.StallDays < 1 || *st.StallDays > 365) {
-				return "", nil, Refuse(400, "%s: a deal stalls after 1 to 365 days in a stage.", st.Name)
+				return "", nil, Refusing(400, i18n.T("pipeline.stalls", "{stage}: a record stalls after 1 to 365 days in a stage.", "stage", st.Name))
 			}
 			if st.ID == 0 {
 				err = tx.QueryRowContext(ctx, `INSERT INTO stage (pipeline_id, name, position, category, probability, forecast_category, guidance, color, is_active, stall_days)
 					VALUES (?, ?, ?, ?, ?, nullif(?, ''), ?, ?, ?, ?) RETURNING id`, id, st.Name, i+1, st.Category, st.Probability, st.Forecast, st.Guidance, st.Color, yes(st.Active), st.StallDays).Scan(&st.ID)
 				if err != nil {
-					return "", nil, Refuse(400, "%s: two stages share a name, or a stage's category, probability or forecast category is not one it can have.", in.Name)
+					return "", nil, Refusing(400, i18n.T("pipeline.stages", "{name}: two stages share a name, or a stage's category, probability or forecast category is not one it can have.", "name", in.Name))
 				}
 			} else if err := exec(`UPDATE stage SET name = ?, position = ?, category = ?, probability = ?, forecast_category = nullif(?, ''), guidance = ?, color = ?, is_active = ?, stall_days = ?
 				WHERE id = ? AND pipeline_id = ?`, st.Name, i+1, st.Category, st.Probability, st.Forecast, st.Guidance, st.Color, yes(st.Active), st.StallDays, st.ID, id); err != nil {
@@ -203,7 +205,7 @@ func (e *Engine) SavePipeline(ctx context.Context, v *Viewer, in PipelineSpec) (
 				return "", nil, err
 			}
 			if used > 0 {
-				return "", nil, Refuse(400, "%s has records in a stage left out: switch that stage off instead.", in.Name)
+				return "", nil, Refusing(400, i18n.T("pipeline.has_records", "{name} has records in a stage left out: switch that stage off instead.", "name", in.Name))
 			}
 			if err := exec(`DELETE FROM stage WHERE id = ?`, st); err != nil {
 				return "", nil, err
@@ -223,7 +225,7 @@ func (e *Engine) SavePipeline(ctx context.Context, v *Viewer, in PipelineSpec) (
 		}
 		var defaults int
 		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM pipeline WHERE object_id = ? AND is_default = 1`, o.ID).Scan(&defaults); err != nil || defaults == 0 {
-			return "", nil, CmpErr(err, Refuse(400, "%s need a default pipeline: make this one the default, or keep another.", o.Plural))
+			return "", nil, CmpErr(err, Refusing(400, i18n.T("pipeline.default", "{plural} need a default pipeline: make this one the default, or keep another.", "plural", o.Plural)))
 		}
 		now := pipelineSaid{in.Name, yes(in.Active), []stageSaid{}}
 		for _, st := range in.Stages {

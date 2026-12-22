@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"strconv"
 	"time"
+
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 func day(n int64, zone *time.Location) time.Time {
@@ -46,7 +48,7 @@ func (e *Engine) clock(ctx context.Context, j *Job) error {
 	}
 	if len(problems) > 0 {
 		j.Stop = true
-		return Refuse(400, "%s can't run: %s", f.name, problems[0].Text)
+		return Refusing(400, i18n.T("flow.cant_run", "{flow} can't run: {problem}", "flow", f.name, "problem", problems[0].Text))
 	}
 	due, at := f.due(e.Now(), c.zone)
 	last := day(j.Progress["day"], c.zone)
@@ -145,44 +147,4 @@ func (e *Engine) TrimRuns(ctx context.Context, j *Job) error {
 		j.Next = e.Quiet(e.Catalog(), e.Now().Add(time.Hour))
 	}
 	return err
-}
-
-func (e *Engine) FormFlows(ctx context.Context, form, record int64) error {
-	c := e.Catalog()
-	return e.Write(ctx, nil, func(w *Work) error {
-		var found []struct{ id, number int64 }
-		err := Each(w.Ctx, w.Tx, `SELECT f.id, v.number FROM flow f JOIN flow_version v ON v.id = f.version_id WHERE f.is_active = 1 AND v.trigger_kind = 'form'
-			AND json_extract(v.trigger_detail, '$.form') = ?`, []any{form}, func(rows *sql.Rows) error {
-			var one struct{ id, number int64 }
-			err := rows.Scan(&one.id, &one.number)
-			found = append(found, one)
-			return err
-		})
-		for _, one := range found {
-			if err != nil {
-				return err
-			}
-			f, problems, err := w.e.version(w.Ctx, w.Tx, c, one.id, int(one.number))
-			if err != nil {
-				return err
-			}
-			if len(problems) > 0 {
-				continue
-			}
-			if f.criteria != nil {
-				row, err := w.Row(f.object, record, "")
-				if err != nil {
-					return err
-				}
-				yes, err := f.criteria.Eval(w.e.OnRow(w.Ctx, w.Tx, w.C, nil, f.object, row, nil))
-				if err != nil {
-					return err
-				} else if yes != true {
-					continue
-				}
-			}
-			_, err = w.start(f.version, record, 0, nil, f.once(record, w.e.Now(), w.C.zone), "{}", map[string]any{"form": form})
-		}
-		return err
-	})
 }

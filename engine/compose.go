@@ -127,7 +127,7 @@ func (e *Engine) Draft(ctx context.Context, v *base.Viewer, d Draft) (*Drafted, 
 // person reads before it goes must be.
 func (e *Engine) draft(ctx context.Context, v *base.Viewer, d Draft, gaps bool) (*Drafted, error) {
 	if v == nil || v.ID == 0 {
-		return nil, base.Refuse(403, "Sign in to write mail.")
+		return nil, refuse(403, "Sign in to write mail.")
 	}
 	object := cmp.Or(d.Object, e.objectOf(ctx, d.Record))
 	if object == "" {
@@ -244,7 +244,7 @@ func (e *Engine) SendEmail(ctx context.Context, v *base.Viewer, d Draft) (*Sent,
 		return nil, err
 	}
 	if got.From == "" {
-		return nil, base.Refuse(409, "Connect your mailbox in Connections first: mail goes from it.")
+		return nil, refuse(409, "Connect your mailbox in Connections first: mail goes from it.")
 	}
 	if len(d.Key) > 64 {
 		return nil, &base.Error{Status: 400, Fields: []base.FieldError{{Field: "key", Text: "A message's key is 64 characters at most."}}}
@@ -463,7 +463,7 @@ type TakenBack struct {
 // was to, its subject, words and files, and the message it answered. Nothing written is lost.
 func (e *Engine) CancelSend(ctx context.Context, v *base.Viewer, item int64) (*TakenBack, error) {
 	if v == nil || v.ID == 0 {
-		return nil, base.Refuse(403, "Sign in to change your mail.")
+		return nil, refuse(403, "Sign in to change your mail.")
 	}
 	back := &TakenBack{}
 	d := &back.Draft
@@ -474,7 +474,7 @@ func (e *Engine) CancelSend(ctx context.Context, v *base.Viewer, item int64) (*T
 		if err := w.Tx.QueryRowContext(w.Ctx, `DELETE FROM outbox WHERE item_id = ? AND user_id = ? AND state = 'waiting' AND purpose = 'message'
 			RETURNING (SELECT conversation_id FROM item WHERE id = ?1), to_addresses, cc_addresses, coalesce(bcc_addresses, '[]'), subject, body, file_ids, reply_to_ref`,
 			item, v.ID).Scan(&conversation, &to, &cc, &bcc, &d.Subject, &d.Body, &files, &ref); err != nil {
-			return base.CmpErr(base.Ignore(err, sql.ErrNoRows), base.Refuse(409, "Only your own mail that hasn't gone yet can be taken back."))
+			return base.CmpErr(base.Ignore(err, sql.ErrNoRows), refuse(409, "Only your own mail that hasn't gone yet can be taken back."))
 		}
 		for _, kept := range []struct {
 			raw  string
@@ -523,7 +523,7 @@ type EmailTemplate struct {
 // EmailTemplates are the templates the person may use: their own, and those in shared folders.
 func (e *Engine) EmailTemplates(ctx context.Context, v *base.Viewer) ([]EmailTemplate, error) {
 	if v == nil || v.ID == 0 {
-		return nil, base.Refuse(403, "Sign in to use templates.")
+		return nil, refuse(403, "Sign in to use templates.")
 	}
 	out := []EmailTemplate{}
 	err := base.Each(ctx, e.DB(), `SELECT t.id, t.name, coalesce(f.name, ''), coalesce(o.name, ''), t.subject, t.body, t.user_id IS ?, t.updated_at FROM email_template t LEFT JOIN folder f ON f.id = t.folder_id
@@ -540,7 +540,7 @@ func (e *Engine) EmailTemplates(ctx context.Context, v *base.Viewer) ([]EmailTem
 // against its object's fields. A template is changed by its maker, or an Admin.
 func (e *Engine) SaveTemplate(ctx context.Context, v *base.Viewer, t EmailTemplate) (int64, error) {
 	if v == nil || v.ID == 0 {
-		return 0, base.Refuse(403, "Sign in to make templates.")
+		return 0, refuse(403, "Sign in to make templates.")
 	}
 	var bad []base.FieldError
 	t.Name, t.Folder = strings.TrimSpace(t.Name), strings.TrimSpace(t.Folder)
@@ -555,7 +555,7 @@ func (e *Engine) SaveTemplate(ctx context.Context, v *base.Viewer, t EmailTempla
 	if t.Object != "" {
 		o, err := c.Object(t.Object)
 		if err != nil {
-			bad = append(bad, base.FieldError{Field: "object", Text: err.Error()})
+			bad = append(bad, base.WrongAs("object", err))
 		} else {
 			object = o.ID
 			for field, text := range map[string]string{"subject": t.Subject, "body": t.Body} {
@@ -583,7 +583,7 @@ func (e *Engine) SaveTemplate(ctx context.Context, v *base.Viewer, t EmailTempla
 		res, err := w.Tx.ExecContext(w.Ctx, `UPDATE email_template SET name = ?, folder_id = ?, object_id = ?, subject = ?, body = ?, updated_at = ? WHERE id = ? AND (user_id = ? OR ?)`,
 			t.Name, folder, object, t.Subject, t.Body, w.Now, id, v.ID, v.Admin)
 		if n, _ := res.RowsAffected(); err == nil && n == 0 {
-			return base.Refuse(404, "There's no such template of yours.")
+			return refuse(404, "There's no such template of yours.")
 		}
 		return err
 	})
@@ -593,7 +593,7 @@ func (e *Engine) SaveTemplate(ctx context.Context, v *base.Viewer, t EmailTempla
 // RemoveTemplate removes a template no sequence or flow sends.
 func (e *Engine) RemoveTemplate(ctx context.Context, v *base.Viewer, id int64) error {
 	if v == nil || v.ID == 0 {
-		return base.Refuse(403, "Sign in to change templates.")
+		return refuse(403, "Sign in to change templates.")
 	}
 	return e.write(ctx, v, func(w *work) error {
 		var used int
@@ -602,11 +602,11 @@ func (e *Engine) RemoveTemplate(ctx context.Context, v *base.Viewer, id int64) e
 			return err
 		}
 		if used > 0 {
-			return base.Refuse(409, "A sequence or a flow sends this template: take it out of them first.")
+			return refuse(409, "A sequence or a flow sends this template: take it out of them first.")
 		}
 		res, err := w.Tx.ExecContext(w.Ctx, `DELETE FROM email_template WHERE id = ? AND (user_id = ? OR ?)`, id, v.ID, v.Admin)
 		if n, _ := res.RowsAffected(); err == nil && n == 0 {
-			return base.Refuse(404, "There's no such template of yours.")
+			return refuse(404, "There's no such template of yours.")
 		}
 		return err
 	})
@@ -618,17 +618,17 @@ func (e *Engine) RemoveTemplate(ctx context.Context, v *base.Viewer, id int64) e
 // false, read as the company reads mail again.
 func (e *Engine) MarkPrivate(ctx context.Context, v *base.Viewer, item int64, private bool) error {
 	if v == nil || v.ID == 0 {
-		return base.Refuse(403, "Sign in to change your mail.")
+		return refuse(403, "Sign in to change your mail.")
 	}
 	return e.write(ctx, v, func(w *work) error {
 		var conversation int64
 		var owner sql.NullInt64
 		if err := w.Tx.QueryRowContext(w.Ctx, `SELECT c.id, c.private_user_id FROM item i JOIN conversation c ON c.id = i.conversation_id WHERE i.id = ? AND c.kind = 'email'
 			AND EXISTS (SELECT 1 FROM item x JOIN mailbox m ON m.id = x.mailbox_id WHERE x.conversation_id = c.id AND m.kind = 'personal' AND m.user_id = ?)`, item, v.ID).Scan(&conversation, &owner); err != nil {
-			return base.CmpErr(base.Ignore(err, sql.ErrNoRows), base.Refuse(404, "Only mail from your own mailbox can be made private."))
+			return base.CmpErr(base.Ignore(err, sql.ErrNoRows), refuse(404, "Only mail from your own mailbox can be made private."))
 		}
 		if owner.Valid && owner.Int64 != v.ID {
-			return base.Refuse(404, "Only mail from your own mailbox can be made private.")
+			return refuse(404, "Only mail from your own mailbox can be made private.")
 		}
 		w.Events = append(w.Events, base.Event{Object: "activity", ID: item})
 		return w.Exec(`UPDATE conversation SET private_user_id = ? WHERE id = ?`, map[bool]any{true: v.ID, false: nil}[private], conversation)
@@ -639,7 +639,7 @@ func (e *Engine) MarkPrivate(ctx context.Context, v *base.Viewer, item int64, pr
 // in again.
 func (e *Engine) StopLogging(ctx context.Context, v *base.Viewer, address string, stop bool) error {
 	if v == nil || v.ID == 0 {
-		return base.Refuse(403, "Sign in to change what is logged.")
+		return refuse(403, "Sign in to change what is logged.")
 	}
 	if address = strings.ToLower(strings.TrimSpace(address)); !base.EmailForm.MatchString(address) {
 		return &base.Error{Status: 400, Fields: []base.FieldError{{Field: "address", Text: "An email address, like dana@acme.com."}}}
@@ -660,20 +660,20 @@ func (e *Engine) StopLogging(ctx context.Context, v *base.Viewer, address string
 // mail and its attachments, as one .eml file) on a record they may read.
 func (e *Engine) SaveToRecord(ctx context.Context, v *base.Viewer, item, record int64) (*base.FileInfo, error) {
 	if v == nil || v.ID == 0 {
-		return nil, base.Refuse(403, "Sign in to save mail.")
+		return nil, refuse(403, "Sign in to save mail.")
 	}
 	var ref, subject string
 	var box int64
 	if err := e.DB().QueryRowContext(ctx, `SELECT i.ref, coalesce(i.subject, c.subject), m.id FROM item i JOIN conversation c ON c.id = i.conversation_id JOIN mailbox m ON m.id = i.mailbox_id
 		WHERE i.id = ? AND i.ref LIKE 'rfc822:%' AND m.kind = 'personal' AND m.user_id = ?`, item, v.ID).Scan(&ref, &subject, &box); err != nil {
-		return nil, base.CmpErr(base.Ignore(err, sql.ErrNoRows), base.Refuse(404, "Only mail from your own mailbox is saved from it."))
+		return nil, base.CmpErr(base.Ignore(err, sql.ErrNoRows), refuse(404, "Only mail from your own mailbox is saved from it."))
 	}
 	b, err := e.boxOf(ctx, box, "personal")
 	if err != nil {
 		return nil, err
 	}
 	if b == nil {
-		return nil, base.Refuse(409, "Your mailbox isn't connected: connect it again to save its mail.")
+		return nil, refuse(409, "Your mailbox isn't connected: connect it again to save its mail.")
 	}
 	mb, err := e.open(ctx, b)
 	if err != nil {
@@ -706,7 +706,7 @@ type Offer struct {
 // at accounts they may read, not yet contacts nor waved away.
 func (e *Engine) ContactOffers(ctx context.Context, v *base.Viewer) ([]Offer, error) {
 	if v == nil || v.ID == 0 {
-		return nil, base.Refuse(403, "Sign in to see who's new.")
+		return nil, refuse(403, "Sign in to see who's new.")
 	}
 	var all []Offer
 	if err := base.Each(ctx, e.DB(), `SELECT o.endpoint_id, ep.address, ep.name, o.account_id, o.seen_at FROM contact_offer o JOIN endpoint ep ON ep.id = o.endpoint_id
@@ -736,7 +736,7 @@ func (e *Engine) AnswerOffer(ctx context.Context, v *base.Viewer, endpoint int64
 	}
 	at := slices.IndexFunc(offers, func(o Offer) bool { return o.Endpoint == endpoint })
 	if at < 0 {
-		return 0, base.Refuse(404, "There's no such offer.")
+		return 0, refuse(404, "There's no such offer.")
 	}
 	o := offers[at]
 	var id int64
@@ -877,7 +877,7 @@ type Connections struct {
 
 func (e *Engine) ConnectionsOf(ctx context.Context, v *base.Viewer) (*Connections, error) {
 	if v == nil || v.ID == 0 {
-		return nil, base.Refuse(403, "Sign in to see your connections.")
+		return nil, refuse(403, "Sign in to see your connections.")
 	}
 	out := &Connections{Sealing: e.Sealing(), Systems: []string{}, Connections: []Connection{}}
 	if err := e.DB().QueryRowContext(ctx, `SELECT sequence_daily_limit FROM company`).Scan(&out.DailyLimit); err != nil {
@@ -1020,7 +1020,7 @@ func (e *Engine) mailAsked(ctx context.Context, v *base.Viewer, about string) (*
 // About "chat", it asks for Slack, Teams or Zoom instead.
 func (e *Engine) AskForMail(ctx context.Context, v *base.Viewer, about string) (string, error) {
 	if v == nil || v.ID == 0 {
-		return "", base.Refuse(403, "Sign in to ask for mail.")
+		return "", refuse(403, "Sign in to ask for mail.")
 	}
 	if about != "" && about != "chat" {
 		return "", &base.Error{Status: 400, Fields: []base.FieldError{{Field: "about", Text: "Ask about mail, or about chat."}}}

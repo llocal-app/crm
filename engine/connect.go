@@ -72,7 +72,7 @@ var scopes = map[string][]string{
 var errGone = errors.New("the position is too old")
 
 // errReconnect is a token the provider no longer honours: the person connects again.
-var errReconnect = base.Refuse(409, "Google or Microsoft no longer accepts this connection: connect it again.")
+var errReconnect = refuse(409, "Google or Microsoft no longer accepts this connection: connect it again.")
 
 // App is the company's own app at a provider, as Setup shows it, with what to enter there.
 type App struct {
@@ -232,7 +232,7 @@ func (e *Engine) SaveApp(ctx context.Context, v *base.Viewer, kind string, a App
 			cert = pemCert
 		}
 	default:
-		return base.Refuse(404, "There's no such system to connect.")
+		return refuse(404, "There's no such system to connect.")
 	}
 	return e.write(ctx, v, func(w *work) error {
 		if err := w.Exec(`INSERT INTO integration (kind, client_id, tenant, secret, public_key, state, created_by, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, 'draft', ?6, ?7, ?7)
@@ -284,7 +284,7 @@ func (e *Engine) app(ctx context.Context, kind string) (*app, error) {
 	var cert sql.NullString
 	err := e.DB().QueryRowContext(ctx, `SELECT client_id, tenant, secret, public_key FROM integration WHERE kind = ? AND client_id <> ''`, kind).Scan(&a.client, &a.tenant, &sealed, &cert)
 	if err == sql.ErrNoRows || err == nil && len(sealed) == 0 {
-		return nil, base.Refuse(409, "An Admin sets up the company's %s app in Setup's Connections first.", map[string]string{"google": "Google", "microsoft": "Microsoft"}[kind])
+		return nil, refuse(409, "An Admin sets up the company's %s app in Setup's Connections first.", map[string]string{"google": "Google", "microsoft": "Microsoft"}[kind])
 	} else if err != nil {
 		return nil, err
 	}
@@ -610,18 +610,18 @@ func oauthWords(code string) string {
 // Admin's Test of the company's app.
 func (e *Engine) Connect(ctx context.Context, v *base.Viewer, kind, mailbox string, team *int64) (string, error) {
 	if v == nil || v.ID == 0 {
-		return "", base.Refuse(403, "Only someone signed in connects a mailbox.")
+		return "", refuse(403, "Only someone signed in connects a mailbox.")
 	}
 	if mailbox != "personal" {
 		if err := base.OnlyAdmin(v); err != nil {
-			return "", base.Refuse(403, "Only an Admin connects a support mailbox or tests the company's app.")
+			return "", refuse(403, "Only an Admin connects a support mailbox or tests the company's app.")
 		}
 	}
 	if mailbox != "personal" && mailbox != "support" && mailbox != "test" {
-		return "", base.Refuse(400, "Connect a personal mailbox, a support mailbox or a test.")
+		return "", refuse(400, "Connect a personal mailbox, a support mailbox or a test.")
 	}
 	if !providerHostsKnown(kind) {
-		return "", base.Refuse(404, "There's no such system to connect.")
+		return "", refuse(404, "There's no such system to connect.")
 	}
 	a, err := e.app(ctx, kind)
 	if err != nil {
@@ -681,7 +681,7 @@ func providerHostsKnown(kind string) bool { return kind == "google" || kind == "
 // It answers the connection made, 0 for a Test.
 func (e *Engine) Connected(ctx context.Context, v *base.Viewer, state, code, refused string) (int64, error) {
 	if v == nil || v.ID == 0 {
-		return 0, base.Refuse(403, "Sign in to connect a mailbox.")
+		return 0, refuse(403, "Sign in to connect a mailbox.")
 	}
 	sum := sha256.Sum256([]byte(state))
 	var id, user int64
@@ -691,17 +691,17 @@ func (e *Engine) Connected(ctx context.Context, v *base.Viewer, state, code, ref
 	err := e.DB().QueryRowContext(ctx, `UPDATE connect_state SET used_at = ? WHERE state_hash = ? AND used_at IS NULL AND user_id = ? RETURNING id, user_id, kind, mailbox, team_id, verifier, created_at`,
 		e.Stamp(), hash, v.ID).Scan(&id, &user, &kind, &mailbox, &team, &verifier, &created)
 	if err == sql.ErrNoRows && e.Exists(ctx, e.DB(), `SELECT 1 FROM connect_state WHERE state_hash = ? AND user_id <> ?`, hash, v.ID) == nil {
-		return 0, base.Refuse(403, "Someone else started this sign-in: only they can finish it.")
+		return 0, refuse(403, "Someone else started this sign-in: only they can finish it.")
 	}
 	switch {
 	case err == sql.ErrNoRows || len(state) > 200:
-		return 0, base.Refuse(400, "This sign-in isn't one the CRM started, or it was finished already: start again from Connections.")
+		return 0, refuse(400, "This sign-in isn't one the CRM started, or it was finished already: start again from Connections.")
 	case err != nil:
 		return 0, err
 	case e.Now().Sub(instant(created)) > 10*time.Minute:
-		return 0, base.Refuse(400, "This sign-in took more than ten minutes: start again from Connections.")
+		return 0, refuse(400, "This sign-in took more than ten minutes: start again from Connections.")
 	case refused != "" || code == "":
-		return 0, base.Refuse(400, "The connection wasn't allowed at %s: nothing was connected.", map[string]string{"google": "Google", "microsoft": "Microsoft"}[kind])
+		return 0, refuse(400, "The connection wasn't allowed at %s: nothing was connected.", map[string]string{"google": "Google", "microsoft": "Microsoft"}[kind])
 	}
 	a, err := e.app(ctx, kind)
 	if err != nil {
@@ -719,7 +719,7 @@ func (e *Engine) Connected(ctx context.Context, v *base.Viewer, state, code, ref
 	// Google asks for each permission with a box of its own: one left unticked is said, and nothing is kept.
 	if missing := ungranted(kind, tok.Scope); len(missing) > 0 {
 		e.revoke(ctx, c)
-		return 0, base.Refuse(400, "Google wasn't given every permission the CRM asks for (%s): on Google's screen tick Select all, then try again.", strings.Join(missing, ", "))
+		return 0, refuse(400, "Google wasn't given every permission the CRM asks for (%s): on Google's screen tick Select all, then try again.", strings.Join(missing, ", "))
 	}
 	account, err := e.whoIs(ctx, c)
 	if err != nil {
@@ -749,7 +749,7 @@ func (e *Engine) Connected(ctx context.Context, v *base.Viewer, state, code, ref
 		err := w.Tx.QueryRowContext(w.Ctx, `SELECT m.user_id, m.kind FROM mailbox m JOIN connection n ON n.id = m.connection_id WHERE m.address = ? AND n.state <> 'disconnected'`, account).Scan(&owner, &kindHad)
 		switch {
 		case err == nil && (kindHad != mailbox || mailbox == "personal" && owner.Int64 != v.ID):
-			return base.Refuse(409, "%s is connected already, by someone else or as another kind of mailbox.", account)
+			return refuse(409, "%s is connected already, by someone else or as another kind of mailbox.", account)
 		case err != nil && err != sql.ErrNoRows:
 			return err
 		}
@@ -815,7 +815,7 @@ func (e *Engine) whoIs(ctx context.Context, c *conn) (string, error) {
 	}
 	account := strings.ToLower(strings.TrimSpace(cmp.Or(got.Email, got.Mail, got.UserPrincipalName)))
 	if !base.EmailForm.MatchString(account) || len(account) > 320 {
-		return "", base.Refuse(400, "%s didn't say which address connected.", c.kind)
+		return "", refuse(400, "%s didn't say which address connected.", c.kind)
 	}
 	return account, nil
 }
@@ -840,14 +840,14 @@ func (e *Engine) revoke(ctx context.Context, c *conn) {
 // it brought in. For the person who connected it, or an Admin.
 func (e *Engine) Disconnect(ctx context.Context, v *base.Viewer, id int64) error {
 	if v == nil || v.ID == 0 {
-		return base.Refuse(403, "Sign in to disconnect a mailbox.")
+		return refuse(403, "Sign in to disconnect a mailbox.")
 	}
 	var user sql.NullInt64
 	if err := e.DB().QueryRowContext(ctx, `SELECT user_id FROM connection WHERE id = ? AND state <> 'disconnected'`, id).Scan(&user); err != nil {
-		return base.CmpErr(base.Ignore(err, sql.ErrNoRows), base.Refuse(404, "There's no such connection."))
+		return base.CmpErr(base.Ignore(err, sql.ErrNoRows), refuse(404, "There's no such connection."))
 	}
 	if user.Int64 != v.ID && !v.Admin {
-		return base.Refuse(404, "There's no such connection.")
+		return refuse(404, "There's no such connection.")
 	}
 	if c, err := e.conn(ctx, id); err == nil {
 		e.revoke(ctx, c)

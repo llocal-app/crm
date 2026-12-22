@@ -20,6 +20,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/llocal-app/crm/base/bundle"
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 func (e *Engine) LoadImport(ctx context.Context, v *Viewer, id int64, dry, flowsOn bool) (*ImportRun, error) {
@@ -33,17 +34,17 @@ func (e *Engine) LoadImport(ctx context.Context, v *Viewer, id int64, dry, flows
 	r := plan.Run
 	switch {
 	case r.State == "loading" || r.State == "checking":
-		return nil, Refuse(409, "This import is loading already.")
+		return nil, Refusing(409, i18n.T("import.loading", "This import is loading already."))
 	case r.State != "mapping" && r.State != "ready":
-		return nil, Refuse(409, "This import can't be loaded now: it is %s.", r.State)
+		return nil, Refusing(409, i18n.T("import.cant_load", "This import can't be loaded now: it is {state}.", "state", r.State))
 	case plan.Problems > 0:
-		return nil, Refuse(400, "%s in the mapping %s you first: %s", Count(plan.Problems, "thing"), map[bool]string{true: "needs", false: "need"}[plan.Problems == 1], FirstProblem(&plan.Mapping))
+		return nil, Refusing(400, i18n.T("import.needs_you", "{n, plural, one {# thing in the mapping needs} other {# things in the mapping need}} you first: {what}", "n", plan.Problems, "what", FirstProblem(&plan.Mapping)))
 	}
 	if plan, err = e.SaveImportMapping(ctx, v, id, plan.Mapping); err != nil {
 		return nil, err
 	}
 	if !dry && plan.Need > plan.Free {
-		return nil, Refuse(400, "This move needs about %s on disk, and %s is free. %s", Bytes(plan.Need), Bytes(plan.Free), e.larger(plan.Need))
+		return nil, Refusing(400, i18n.T("import.move_room", "This move needs about {need} on disk, and {free} is free. {plan, select, basic {Basic holds 1 GB: move {app} to Pro, which holds 20 GB, at llocal, then try again.} other {Make room (the Recycle Bin, old files), or move {app} to a larger plan at llocal, then try again.}}", "need", Bytes(plan.Need), "free", Bytes(plan.Free), "plan", e.plan(plan.Need)))
 	}
 	if r.IsPull {
 		for _, begin := range e.beginning {
@@ -1424,7 +1425,7 @@ func (l *loader) file(ctx context.Context, om *ObjectMap, b filer, s *staged) er
 		there := cmp.Or(l.e.VendorName(l.r.Kind), "the system it came from")
 		switch TextOf(s.line.Fields["_missing"]) {
 		case "large":
-			s.note = fmt.Sprintf("It is over 25 MB, the most this CRM keeps, so it %s. It is still in %s.", map[bool]string{true: "won’t come", false: "didn’t come"}[l.dry], there)
+			s.note = i18n.T("import.file_large", "It is over 25 MB, the most {app} keeps, so it {dry, select, true {won’t come} other {didn’t come}}. It is still in {system}.", "dry", fmt.Sprint(l.dry), "system", there).String()
 		case "gone":
 			s.note = fmt.Sprintf("%s no longer has it: it was removed there.", there)
 		default:
@@ -1444,7 +1445,7 @@ func (l *loader) file(ctx context.Context, om *ObjectMap, b filer, s *staged) er
 	}
 	defer body.Close()
 	if size > FileMost {
-		s.state, s.note = "refused", fmt.Sprintf("%s is over 25 MB, the most the CRM keeps.", name)
+		s.state, s.note = "refused", i18n.T("import.file_over", "{name} is over 25 MB, the most {app} keeps.", "name", name).String()
 		return nil
 	}
 	var seen int64

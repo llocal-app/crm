@@ -37,10 +37,10 @@ func Normal(how string, v any) string {
 	return strings.Join(strings.Fields(strings.ToLower(fmt.Sprint(v))), " ")
 }
 
-var shared = []string{"info", "sales", "support", "help", "hello", "contact", "admin", "office", "team", "billing", "accounts", "accounting",
-	"enquiries", "inquiries", "marketing", "hr", "jobs", "careers", "webmaster", "postmaster", "hostmaster", "abuse", "mailer-daemon",
-	"service", "services", "orders", "press", "media", "news", "newsletter", "notifications", "noreply", "no-reply", "donotreply",
-	"do-not-reply", "reception", "frontdesk", "mail", "email", "general", "feedback", "security", "privacy", "legal", "finance", "ops"}
+var shared = strings.Fields(`info sales support help hello contact admin office team billing accounts accounting
+	enquiries inquiries marketing hr jobs careers webmaster postmaster hostmaster abuse mailer-daemon
+	service services orders press media news newsletter notifications noreply no-reply donotreply
+	do-not-reply reception frontdesk mail email general feedback security privacy legal finance ops`)
 
 func FreeMail(domain string) bool { return slices.Contains(FreeMailDomains, strings.ToLower(domain)) }
 

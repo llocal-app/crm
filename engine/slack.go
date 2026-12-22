@@ -62,7 +62,7 @@ var (
 )
 
 // errSlackGone is a token Slack no longer honours: the app was removed or the token revoked.
-var errSlackGone = base.Refuse(409, "Slack no longer accepts the app's token: make or reinstall the app, and paste its new token in Connections.")
+var errSlackGone = refuse(409, "Slack no longer accepts the app's token: make or reinstall the app, and paste its new token in Connections.")
 
 // slackManifest is the app to make in Slack, with this CRM's own addresses.
 func (e *Engine) slackManifest() string {
@@ -146,7 +146,7 @@ func (e *Engine) slackKeys(ctx context.Context) (*slackSecrets, string, error) {
 	var team string
 	err := e.DB().QueryRowContext(ctx, `SELECT secret, tenant FROM integration WHERE kind = 'slack' AND secret IS NOT NULL`).Scan(&sealed, &team)
 	if err == sql.ErrNoRows {
-		return nil, "", base.Refuse(409, "Slack isn't connected: an Admin connects it in Connections.")
+		return nil, "", refuse(409, "Slack isn't connected: an Admin connects it in Connections.")
 	} else if err != nil {
 		return nil, "", err
 	}
@@ -174,7 +174,7 @@ func (e *Engine) slackCall(ctx context.Context, method string, form url.Values, 
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	resp, err := e.provider("slack").Do(req)
 	if err != nil {
-		return base.Refuse(400, "Slack could not be reached.")
+		return refuse(400, "Slack could not be reached.")
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == 429 {
@@ -190,14 +190,14 @@ func (e *Engine) slackCall(ctx context.Context, method string, form url.Values, 
 		Error string `json:"error"`
 	}
 	if json.Unmarshal(raw, &said) != nil {
-		return base.Refuse(400, "Slack answered %d with something that isn't its JSON.", resp.StatusCode)
+		return refuse(400, "Slack answered %d with something that isn't its JSON.", resp.StatusCode)
 	}
 	if !said.OK {
 		if slices.Contains([]string{"token_revoked", "invalid_auth", "account_inactive", "not_authed", "token_expired", "no_permission", "team_access_not_granted", "missing_scope"}, said.Error) {
 			e.slackFailed(ctx, said.Error)
 			return errSlackGone
 		}
-		return base.Refuse(400, "Slack refused it: %s.", slackWords(said.Error))
+		return refuse(400, "Slack refused it: %s.", slackWords(said.Error))
 	}
 	if out != nil {
 		if err := json.Unmarshal(raw, out); err != nil {
@@ -242,7 +242,7 @@ func (e *Engine) testSlack(ctx context.Context, v *base.Viewer) error {
 	req.Header.Set("Authorization", "Bearer "+keys.Bot)
 	resp, err := e.provider("slack").Do(req)
 	if err != nil {
-		return base.Refuse(400, "Slack could not be reached.")
+		return refuse(400, "Slack could not be reached.")
 	}
 	defer resp.Body.Close()
 	var got struct {
@@ -255,7 +255,7 @@ func (e *Engine) testSlack(ctx context.Context, v *base.Viewer) error {
 		BotID  string `json:"bot_id"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&got); err != nil || !got.OK || got.TeamID == "" {
-		return base.Refuse(400, "Slack didn't take the token: %s. Paste the Bot User OAuth Token from the app's Install App page.", slackWords(cmp.Or(got.Error, "no answer")))
+		return refuse(400, "Slack didn't take the token: %s. Paste the Bot User OAuth Token from the app's Install App page.", slackWords(cmp.Or(got.Error, "no answer")))
 	}
 	account := strings.TrimSuffix(strings.TrimPrefix(got.URL, "https://"), "/")
 	granted := strings.Join(strings.FieldsFunc(resp.Header.Get("X-OAuth-Scopes"), func(r rune) bool { return r == ',' || r == ' ' }), " ")
@@ -355,14 +355,14 @@ const slackMost = 256 << 10
 func (e *Engine) Heard(ctx context.Context, header http.Header, body []byte) ([]byte, int64, error) {
 	keys, team, err := e.slackKeys(ctx)
 	if err != nil {
-		return nil, 0, base.Refuse(401, "This request isn't signed by the company's Slack app.")
+		return nil, 0, refuse(401, "This request isn't signed by the company's Slack app.")
 	}
 	sent, err := strconv.ParseInt(header.Get("X-Slack-Request-Timestamp"), 10, 64)
 	if err != nil || len(body) > slackMost {
-		return nil, 0, base.Refuse(401, "This request isn't signed by the company's Slack app.")
+		return nil, 0, refuse(401, "This request isn't signed by the company's Slack app.")
 	}
 	if age := e.Now().Sub(time.Unix(sent, 0)); age > 5*time.Minute || age < -5*time.Minute {
-		return nil, 0, base.Refuse(401, "This request is more than five minutes old.")
+		return nil, 0, refuse(401, "This request is more than five minutes old.")
 	}
 	mac := hmac.New(sha256.New, []byte(keys.Signing))
 	fmt.Fprintf(mac, "v0:%d:", sent)
@@ -370,17 +370,17 @@ func (e *Engine) Heard(ctx context.Context, header http.Header, body []byte) ([]
 	want := "v0=" + hex.EncodeToString(mac.Sum(nil))
 	signature := header.Get("X-Slack-Signature")
 	if !hmac.Equal([]byte(signature), []byte(want)) {
-		return nil, 0, base.Refuse(401, "This request isn't signed by the company's Slack app.")
+		return nil, 0, refuse(401, "This request isn't signed by the company's Slack app.")
 	}
 	in, answer, err := readSlack(header.Get("Content-Type"), body)
 	if err != nil || answer != nil {
 		return answer, 0, err
 	}
 	if team != "" && in.Team != team {
-		return nil, 0, base.Refuse(403, "This request is from another Slack workspace.")
+		return nil, 0, refuse(403, "This request is from another Slack workspace.")
 	}
 	if in.Reply != "" && !strings.HasPrefix(in.Reply, "https://hooks.slack.com/") {
-		return nil, 0, base.Refuse(400, "That isn't a reply address of Slack's.")
+		return nil, 0, refuse(400, "That isn't a reply address of Slack's.")
 	}
 	switch in.Kind {
 	case "heard":
@@ -405,7 +405,7 @@ func (e *Engine) Heard(ctx context.Context, header http.Header, body []byte) ([]
 			return err
 		}
 		if n, _ := res.RowsAffected(); n == 0 {
-			return base.Refuse(409, "This request came before.")
+			return refuse(409, "This request came before.")
 		}
 		about := "slack:" + signature[3:19]
 		if in.Kind == "unfurl" {
@@ -421,7 +421,7 @@ func (e *Engine) Heard(ctx context.Context, header http.Header, body []byte) ([]
 // readSlack reads what a signed request asks: a slash command and an interaction are forms, an
 // event is JSON. answer is what to say back at once, for Slack's check of the address.
 func readSlack(kind string, body []byte) (*slackIn, []byte, error) {
-	bad := base.Refuse(400, "That isn't a request Slack sends.")
+	bad := refuse(400, "That isn't a request Slack sends.")
 	if strings.HasPrefix(kind, "application/json") {
 		var ev struct {
 			Type      string `json:"type"`

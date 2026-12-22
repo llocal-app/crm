@@ -53,7 +53,7 @@ func (salesforce) Base(c base.Credentials) (string, error) {
 	host = strings.TrimPrefix(strings.TrimPrefix(host, "https://"), "http://")
 	host, _, _ = strings.Cut(host, "/")
 	if host == "" || c.ClientID == "" || c.Secret == "" {
-		return "", base.Refuse(400, "Paste the org’s My Domain address, and the External Client App’s consumer key and secret.")
+		return "", refuse(400, "Paste the org’s My Domain address, and the External Client App’s consumer key and secret.")
 	}
 	return "https://" + host, nil
 }
@@ -68,10 +68,10 @@ func (salesforce) Authorise(ctx context.Context, p *base.Pulling, req *http.Requ
 			return err
 		}
 		if u, err := url.Parse(t.Instance); t.Instance != "" && (err != nil || u.Host != p.Host) {
-			return base.Refuse(400, "Salesforce named an instance that isn’t the address pasted. Paste the org’s My Domain address as Salesforce shows it.")
+			return refuse(400, "Salesforce named an instance that isn’t the address pasted. Paste the org’s My Domain address as Salesforce shows it.")
 		}
 		if t.Token == "" {
-			return base.Refuse(400, "Salesforce gave no token. Check the client credentials flow is on for the app, with a run-as user.")
+			return refuse(400, "Salesforce gave no token. Check the client credentials flow is on for the app, with a run-as user.")
 		}
 		p.Token = t.Token
 	}
@@ -119,7 +119,7 @@ func (s salesforce) Who(ctx context.Context, p *base.Pulling) (string, string, e
 		return nil
 	})
 	if err == nil && id == "" {
-		err = base.Refuse(400, "Salesforce didn’t say which org this is.")
+		err = refuse(400, "Salesforce didn’t say which org this is.")
 	}
 	return id, name, err
 }
@@ -474,7 +474,7 @@ func (s salesforce) Page(ctx context.Context, p *base.Pulling, object, at string
 			ID string `json:"id"`
 		}
 		if err := p.Decode(raw, &job); err != nil || job.ID == "" || strings.ContainsAny(job.ID, "/?#:") {
-			return nil, at, false, base.Refuse(400, "Salesforce didn’t start reading %s.", object)
+			return nil, at, false, refuse(400, "Salesforce didn’t start reading %s.", object)
 		}
 		p.Pause = 2 * time.Second
 		return nil, "job:" + job.ID, false, nil
@@ -490,7 +490,7 @@ func (s salesforce) Page(ctx context.Context, p *base.Pulling, object, at string
 		case "JobComplete":
 			return nil, "res:" + rest + ":", false, nil
 		case "Failed", "Aborted":
-			return nil, at, false, base.Refuse(400, "Salesforce couldn’t read %s: %s", object, cmp.Or(job.Error, strings.ToLower(job.State)+"."))
+			return nil, at, false, refuse(400, "Salesforce couldn’t read %s: %s", object, cmp.Or(job.Error, strings.ToLower(job.State)+"."))
 		}
 		p.Pause = 5 * time.Second
 		return nil, at, false, nil
@@ -529,11 +529,11 @@ func (s salesforce) lines(ctx context.Context, p *base.Pulling, object string, r
 	if err == io.EOF {
 		return nil, nil
 	} else if err != nil {
-		return nil, base.Refuse(400, "Salesforce sent %s as something the CRM can’t read.", object)
+		return nil, refuse(400, "Salesforce sent %s as something the CRM can’t read.", object)
 	}
 	so := base.SourceObject(p.Manifest, object)
 	if so == nil {
-		return nil, base.Refuse(400, "Salesforce sent %s, which it didn’t describe.", object)
+		return nil, refuse(400, "Salesforce sent %s, which it didn’t describe.", object)
 	}
 	lookups := map[string]string{}
 	for _, f := range so.Fields {
@@ -547,7 +547,7 @@ func (s salesforce) lines(ctx context.Context, p *base.Pulling, object string, r
 		if err == io.EOF {
 			return out, nil
 		} else if err != nil {
-			return nil, base.Refuse(400, "Salesforce sent %s as something the CRM can’t read.", object)
+			return nil, refuse(400, "Salesforce sent %s as something the CRM can’t read.", object)
 		}
 		l := bundle.Line{Fields: map[string]any{}}
 		for i, v := range row {

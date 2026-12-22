@@ -37,21 +37,21 @@ func checkPost(k *base.Checking) {
 	case toPeople(*k.Step()) || k.Step().Round != 0:
 		k.Whom()
 	case s.Slack == "" && s.Teams == 0:
-		k.Bad("", base.Refuse(400, "Say whom, or pick a Slack or Teams channel to post to."))
+		k.Bad("", refuse(400, "Say whom, or pick a Slack or Teams channel to post to."))
 	}
 	base.CheckTold(k)
 	connected := k.Exists(`SELECT 1 FROM integration WHERE kind = 'slack' AND secret IS NOT NULL`)
 	if s.Slack != "" && (!slackChannel.MatchString(s.Slack) || len(s.SlackName) > 80 || !connected) {
-		k.Bad("slack", base.Refuse(400, "Pick a Slack channel, once Slack is connected in Connections."))
+		k.Bad("slack", refuse(400, "Pick a Slack channel, once Slack is connected in Connections."))
 	}
 	if s.InSlack && (!toPeople(*k.Step()) || !connected) {
-		k.Bad("in_slack", base.Refuse(400, "Telling people in Slack needs Slack connected in Connections, and someone named to tell."))
+		k.Bad("in_slack", refuse(400, "Telling people in Slack needs Slack connected in Connections, and someone named to tell."))
 	}
 	if _, ok := oncePer[s.OncePer]; s.OncePer != "" && (!ok || s.Slack == "" && !s.InSlack) {
 		k.Bad("once_per", base.Refusing(400, i18n.T("flow.once_per", "Slack is told at most once an hour, a day or a week for a record, when the step posts to Slack.")))
 	}
 	if s.Teams != 0 && !k.Exists(`SELECT 1 FROM webhook WHERE id = ? AND kind = 'teams' AND is_active = 1`, s.Teams) {
-		k.Bad("teams", base.Refuse(400, "Pick a Teams channel from Connections."))
+		k.Bad("teams", refuse(400, "Pick a Teams channel from Connections."))
 	}
 }
 
@@ -122,7 +122,7 @@ func (e *Engine) postStep(d *base.Doing) (string, error) {
 			emails = append(emails, d.Name(`SELECT email FROM _user WHERE id = ?`, p))
 		}
 		if record == 0 {
-			return "", base.Refuse(400, "A message in Slack to people is about a record: start the flow on one.")
+			return "", refuse(400, "A message in Slack to people is about a record: start the flow on one.")
 		}
 		said, err := e.slackTell(d.Ctx, d.V, d.Flow(), s.OncePer, emails, message, object, record, name)
 		if err != nil {

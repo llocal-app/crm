@@ -17,11 +17,11 @@ import (
 // tick finishes what is left. What remains is a line in Setup's audit that names nobody.
 func (e *Engine) Erase(ctx context.Context, v *base.Viewer, id int64) (bool, error) {
 	if v == nil || !v.Admin || v.ID == 0 {
-		return false, base.Refuse(403, "Only an Admin erases a person.")
+		return false, refuse(403, "Only an Admin erases a person.")
 	}
 	var object int64
 	if err := e.DB().QueryRowContext(ctx, `SELECT object_id FROM record WHERE id = ?`, id).Scan(&object); err == sql.ErrNoRows || err == nil && e.Catalog().ByID[object].Table != "person" {
-		return false, base.Refuse(404, "There's no such lead or contact.")
+		return false, refuse(404, "There's no such lead or contact.")
 	} else if err != nil {
 		return false, err
 	}
@@ -166,7 +166,7 @@ type Erasure struct {
 // Admin, before they confirm it.
 func (e *Engine) Erasing(ctx context.Context, v *base.Viewer, id int64) (*Erasure, error) {
 	if v == nil || !v.Admin || v.ID == 0 {
-		return nil, base.Refuse(403, "Only an Admin erases a person.")
+		return nil, refuse(403, "Only an Admin erases a person.")
 	}
 	her, addresses, _ := erasing(id)
 	alone := `SELECT 1 FROM participant o JOIN endpoint x ON x.id = o.endpoint_id WHERE o.item_id = p.item_id AND x.id NOT IN (` + addresses + `)

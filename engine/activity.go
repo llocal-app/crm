@@ -97,14 +97,14 @@ func (w *work) logActivity(a Activity, mentioned map[int64]*base.Viewer) (got Lo
 	case a.Kind == "note" && (a.Duration != nil || len(a.Who) > 0):
 		return got, base.Refusing(400, i18n.T("activity.note_plain", "A note has no length and no people on it: mention colleagues, or log a call or a meeting."))
 	case a.Duration != nil && (*a.Duration < 0 || *a.Duration > 86400):
-		return got, &base.Error{Status: 400, Fields: []base.FieldError{{Field: "duration_seconds", Text: "A length is 0 to 86,400 seconds."}}}
+		return got, base.RefusingOn("duration_seconds", i18n.T("activity.length", "A length is 0 to 86,400 seconds."))
 	case len(a.Who) > 20:
 		return got, base.Refusing(400, i18n.T("activity.people_most", "Name 20 people at most."))
 	}
 	how, role := base.Manner{Kind: a.Kind, Duration: a.Duration, Outcome: a.Outcome}, map[string]string{"call": "to", "meeting": "attendee"}[a.Kind]
 	if a.Kind == "call" {
 		if how.Direction = cmp.Or(a.Direction, "out"); how.Direction != "out" && how.Direction != "in" {
-			return got, &base.Error{Status: 400, Fields: []base.FieldError{{Field: "direction", Text: "A call is in or out."}}}
+			return got, base.RefusingOn("direction", i18n.T("activity.direction", "A call is in or out."))
 		}
 		if how.Direction == "in" {
 			role = "from"
@@ -117,7 +117,7 @@ func (w *work) logActivity(a Activity, mentioned map[int64]*base.Viewer) (got Lo
 				return err
 			}
 			if o.Table != "person" {
-				return &base.Error{Status: 400, Fields: []base.FieldError{{Field: "who", Text: "Who it was with are leads and contacts."}}}
+				return base.RefusingOn("who", i18n.T("activity.with", "Who it was with are leads and contacts."))
 			}
 			row, err := w.Row(o, id, "")
 			if err != nil {

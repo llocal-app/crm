@@ -63,7 +63,7 @@ func (w *Work) hold(ch *Change, input map[string]any, f *flow) (bool, error) {
 	if st.Owner || st.Manager {
 		approver = Num(ch.Old["owner_id"])
 		if approver == 0 {
-			return false, Refuse(400, "The %s has no owner to ask.", strings.ToLower(ch.Object.Label))
+			return false, Refusing(400, i18n.T("flow.no_owner", "The {object} has no owner to ask.", "object", strings.ToLower(ch.Object.Label)))
 		}
 	}
 	if st.Manager {

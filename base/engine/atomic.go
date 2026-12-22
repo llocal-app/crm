@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"maps"
 	"strings"
+
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 type joined struct{}
@@ -43,10 +45,10 @@ func (e *Engine) Recast(ctx context.Context, v *Viewer, object string, id int64,
 			return err
 		}
 		if into == o || into.Kind != o.Kind || into.base == nil || into.base != o.base {
-			return Refuse(400, "A %s can't become a %s.", strings.ToLower(o.Label), strings.ToLower(into.Label))
+			return Refusing(400, i18n.T("record.cant_become", "A {object} can't become a {into}.", "object", strings.ToLower(o.Label), "into", strings.ToLower(into.Label)))
 		}
 		if !w.e.Access.May(w.V, into, "create") {
-			return Refuse(403, "You can't make %s.", strings.ToLower(into.Plural))
+			return Refusing(403, i18n.T("record.cant_make", "You can't make {plural}.", "plural", strings.ToLower(into.Plural)))
 		}
 		if err := w.Exec(`UPDATE record SET object_id = ?, updated_at = ?, updated_by = ? WHERE id = ?`, into.ID, w.Now, w.Me(), id); err != nil {
 			return err
@@ -75,7 +77,7 @@ func (e *Engine) Repoint(ctx context.Context, v *Viewer, object string, from int
 			return err
 		}
 		if from == into || o.Table != other.Table {
-			return Refuse(400, "A %s's records can only be handed to another record of its kind.", strings.ToLower(o.Label))
+			return Refusing(400, i18n.T("record.other_kind", "A {object}'s records can only be handed to another record of its kind.", "object", strings.ToLower(o.Label)))
 		}
 		if err := w.repoint(o, into, from, false); err != nil {
 			return err

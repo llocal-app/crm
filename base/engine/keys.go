@@ -20,8 +20,6 @@ type MachineKey struct {
 	UsedAt    *string `json:"used_at"`
 }
 
-const keyPrefix = "crm_"
-
 func (e *Engine) Keys(ctx context.Context, v *Viewer) ([]MachineKey, error) {
 	if err := OnlyAdmin(v); err != nil {
 		return nil, err
@@ -43,15 +41,15 @@ func (e *Engine) MakeKey(ctx context.Context, v *Viewer, name, role string) (id 
 	}
 	var bad []FieldError
 	if name = strings.TrimSpace(name); name == "" || len(name) > 120 {
-		bad = append(bad, FieldError{"name", i18n.T("key.name", "Name the machine that uses it, in 120 characters at most.").String()})
+		bad = append(bad, Wrong("name", i18n.T("key.name", "Name the machine that uses it, in 120 characters at most.")))
 	}
 	if role != "admin" && !slices.Contains(e.Catalog().roles, role) {
-		bad = append(bad, FieldError{"role", i18n.T("key.role", "Pick the role whose access it has.").String()})
+		bad = append(bad, Wrong("role", i18n.T("key.role", "Pick the role whose access it has.")))
 	}
 	if len(bad) > 0 {
 		return 0, "", &Error{Status: 400, Fields: bad}
 	}
-	key = keyPrefix + newToken()
+	key = e.App + "_" + newToken()
 	err = e.Write(ctx, v, func(w *Work) error {
 		res, err := w.Tx.ExecContext(w.Ctx, `INSERT INTO machine_key (name, role, hash, hint, created_at, created_by) VALUES (?, ?, ?, ?, ?, ?)`,
 			name, role, hashed(key), key[len(key)-4:], w.Now, w.Me())
@@ -84,8 +82,8 @@ func (e *Engine) Holder(ctx context.Context, key string) (*Viewer, int64, error)
 	var name, role string
 	var used sql.NullString
 	err := e.db.QueryRowContext(ctx, `SELECT id, name, role, coalesce(created_by, 0), used_at FROM machine_key WHERE hash = ? AND revoked_at IS NULL`, hashed(key)).Scan(&id, &name, &role, &by, &used)
-	if err == sql.ErrNoRows || !strings.HasPrefix(key, keyPrefix) {
-		return nil, 0, Refusing(401, i18n.T("key.refused", "That key isn’t one of this CRM’s, or it was revoked."))
+	if err == sql.ErrNoRows || !strings.HasPrefix(key, e.App+"_") {
+		return nil, 0, Refusing(401, i18n.T("key.refused", "That key isn’t one of {app}’s, or it was revoked."))
 	} else if err != nil {
 		return nil, 0, err
 	}

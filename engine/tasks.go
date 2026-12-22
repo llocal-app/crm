@@ -75,13 +75,13 @@ func checkTask(k *base.Checking) {
 	s := k.Step()
 	k.Whom()
 	if s.Role != "" || s.Team != 0 {
-		k.Bad("", base.Refuse(400, "A task is for one person, the record's owner, their manager or a team's members in turn."))
+		k.Bad("", refuse(400, "A task is for one person, the record's owner, their manager or a team's members in turn."))
 	}
 	if strings.TrimSpace(s.Message) == "" {
-		k.Bad("message", base.Refuse(400, "Say what the task is."))
+		k.Bad("message", refuse(400, "Say what the task is."))
 	}
 	if s.Days < 0 || s.Days > 366 || s.Days != float64(int(s.Days)) {
-		k.Bad("days", base.Refuse(400, "A task is due from 0 to 366 days after it is made."))
+		k.Bad("days", refuse(400, "A task is due from 0 to 366 days after it is made."))
 	}
 	k.Worded()
 }
@@ -337,7 +337,7 @@ func (e *Engine) Tasks(ctx context.Context, v *base.Viewer, view, whose, after s
 func (e *Engine) tasksQuery(ctx context.Context, v *base.Viewer, view, whose string) (base.Query, error) {
 	q := base.Query{Object: "task", Fields: TaskFields}
 	if v == nil {
-		return q, base.Refuse(403, "Only someone signed in has tasks.")
+		return q, refuse(403, "Only someone signed in has tasks.")
 	}
 	zone, err := e.ZoneOf(ctx, v.ID)
 	if err != nil {
@@ -364,7 +364,7 @@ func (e *Engine) tasksQuery(ctx context.Context, v *base.Viewer, view, whose str
 		}
 		q.Scope = "team"
 	default:
-		return q, base.Refuse(400, "Tasks are mine or my team's: whose is mine or team.")
+		return q, refuse(400, "Tasks are mine or my team's: whose is mine or team.")
 	}
 	switch view {
 	case "today":
@@ -377,7 +377,7 @@ func (e *Engine) tasksQuery(ctx context.Context, v *base.Viewer, view, whose str
 	case "done":
 		q.Filters, q.Sort = append(q.Filters, base.Filter{Field: "completed_at", Op: "not_blank", Value: nil}), []string{"-completed_at"}
 	default:
-		return q, base.Refuse(400, "A view of tasks is today, overdue, upcoming or done.")
+		return q, refuse(400, "A view of tasks is today, overdue, upcoming or done.")
 	}
 	return q, nil
 }
@@ -406,7 +406,7 @@ const longest = 31
 func (e *Engine) calendarQuery(ctx context.Context, v *base.Viewer, view, date, whose string) (base.Query, [4]time.Time, error) {
 	var span [4]time.Time
 	if v == nil {
-		return base.Query{}, span, base.Refuse(403, "Only someone signed in has a calendar.")
+		return base.Query{}, span, refuse(403, "Only someone signed in has a calendar.")
 	}
 	zone, err := e.ZoneOf(ctx, v.ID)
 	if err != nil {
@@ -415,7 +415,7 @@ func (e *Engine) calendarQuery(ctx context.Context, v *base.Viewer, view, date, 
 	day := e.Now().In(zone)
 	if date != "" {
 		if day, err = time.ParseInLocation(time.DateOnly, date, zone); err != nil {
-			return base.Query{}, span, base.Refuse(400, "A calendar's date is a day like 2026-12-05.")
+			return base.Query{}, span, refuse(400, "A calendar's date is a day like 2026-12-05.")
 		}
 	}
 	day = time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, zone)
@@ -430,7 +430,7 @@ func (e *Engine) calendarQuery(ctx context.Context, v *base.Viewer, view, date, 
 		last := first.AddDate(0, 1, -1)
 		from, to = first.AddDate(0, 0, -int(first.Weekday())), last.AddDate(0, 0, 7-int(last.Weekday()))
 	default:
-		return base.Query{}, span, base.Refuse(400, "A calendar shows a day, a week or a month.")
+		return base.Query{}, span, refuse(400, "A calendar shows a day, a week or a month.")
 	}
 	// An all-day event's times are midnights in UTC that mean days: its first and its last.
 	days := func(t time.Time) time.Time { return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC) }
@@ -456,7 +456,7 @@ func (e *Engine) calendarQuery(ctx context.Context, v *base.Viewer, view, date, 
 	} else if whose == "" || whose == "mine" {
 		q.Scope = "mine"
 	} else {
-		return base.Query{}, span, base.Refuse(400, "A calendar is mine or my team's: whose is mine or team.")
+		return base.Query{}, span, refuse(400, "A calendar is mine or my team's: whose is mine or team.")
 	}
 	return q, [4]time.Time{from, to, dayFrom, dayTo}, nil
 }
@@ -538,7 +538,7 @@ func (e *Engine) Attendees(ctx context.Context, v *base.Viewer, event int64) ([]
 // longer is taken off.
 func (e *Engine) Invite(ctx context.Context, v *base.Viewer, event int64, users, people []int64) error {
 	if len(users)+len(people) > 100 {
-		return base.Refuse(400, "Ask 100 people at most.")
+		return refuse(400, "Ask 100 people at most.")
 	}
 	return e.write(ctx, v, func(w *work) error {
 		if _, _, err := w.Mine("event", event); err != nil {

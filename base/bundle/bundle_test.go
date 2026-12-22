@@ -96,13 +96,13 @@ func TestAHostileBundleIsRefused(t *testing.T) {
 		"swells to":                    {m, bomb},
 		"has no manifest.json":         {{name: "objects/Account.ndjson", body: "{}"}},
 		"can't be read":                {{name: "manifest.json", body: `{"version": 1, "source": "x"} {"more": 1}`}},
-		"this CRM reads version 2":     {{name: "manifest.json", body: `{"version": 9, "source": "x"}`}},
+		"version 2 is the newest":     {{name: "manifest.json", body: `{"version": 9, "source": "x"}`}},
 		"says no version":              {{name: "manifest.json", body: `{"source": "x"}`}},
 		"needs a source":               {{name: "manifest.json", body: `{"version": 1}`}},
 		"of the type":                  {{name: "manifest.json", body: `{"version": 1, "source": "x", "objects": [{"name": "A", "fields": [{"name": "F", "type": "blob"}]}]}`}},
 		"doesn't say what it is":       {m, {name: "objects/Secret.ndjson", body: "{}"}},
 		"names an object":              {{name: "manifest.json", body: `{"version": 1, "source": "x", "objects": [{"name": "../A", "fields": []}]}`}},
-		"has a name the CRM can't use": {m, {name: "objects/a;b.ndjson", body: "{}"}},
+		"has a name no object can have": {m, {name: "objects/a;b.ndjson", body: "{}"}},
 		"twice ":                       {{name: "manifest.json", body: `{"version": 1, "source": "x", "objects": [{"name": "A", "fields": []}, {"name": "A", "fields": []}]}`}},
 	} {
 		_, err := open(t, entries...)

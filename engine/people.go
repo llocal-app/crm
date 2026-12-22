@@ -16,6 +16,10 @@ func (e *Engine) people() {
 	e.Alike("lead", alike)
 	alike.Kin, alike.In = "lead", ""
 	e.Alike("contact", alike)
+	e.OwnDomain(func(ctx context.Context, q base.Queryer, domain string) bool {
+		return e.Exists(ctx, q, `SELECT 1 FROM company_domain WHERE domain = ?`, domain) == nil
+	})
+	e.Telling("email", "phone", "account_id", "company", "website", "billing_city", "city")
 	e.Trait("lead", base.Trait{Over: "converted_at", Became: "contact"})
 	landing := base.Landing{Early: 1, Twin: personHere, Same: "Same email as %s: one person here.",
 		Again:  ", with one email: one person here, who kept their own values, took what they lacked from this row, and both notes.",

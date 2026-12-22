@@ -115,11 +115,11 @@ func (e *Engine) TryRule(ctx context.Context, v *Viewer, object, criteria string
 	}
 	parsed, err := c.Formula(criteria, Place{Object: o.Name, Gives: Checkbox, Before: true, User: true})
 	if err != nil {
-		return false, Refuse(400, "%s", err)
+		return false, &Error{Status: 400, Text: err.Error()}
 	}
 	row, err := e.StoredRow(ctx, c, v, o, id)
 	if err == sql.ErrNoRows {
-		return false, Refuse(404, "There's no %s %d to try it on.", strings.ToLower(o.Label), id)
+		return false, Refusing(404, i18n.T("setup.none_to_try", "There's no {object} {id} to try it on.", "object", strings.ToLower(o.Label), "id", fmt.Sprint(id)))
 	} else if err != nil {
 		return false, err
 	}
@@ -260,17 +260,17 @@ func (e *Engine) SaveSections(ctx context.Context, v *Viewer, object string, sec
 			return "", nil, err
 		}
 		if !o.Stored() {
-			return "", nil, Refuse(400, "%s have no page of sections.", o.Plural)
+			return "", nil, Refusing(400, i18n.T("setup.no_sections", "{plural} have no page of sections.", "plural", o.Plural))
 		}
 		placed, labels := map[string]bool{}, map[string]bool{}
 		for _, s := range sections {
 			if strings.TrimSpace(s.Label) == "" || labels[strings.ToLower(s.Label)] {
-				return "", nil, Refuse(400, "Each section has a name of its own.")
+				return "", nil, Refusing(400, i18n.T("setup.section_name", "Each section has a name of its own."))
 			}
 			labels[strings.ToLower(s.Label)] = true
 			for _, name := range s.Fields {
 				if o.byName[name] == nil || placed[name] {
-					return "", nil, Refuse(400, "%s have no field %s to place, or it is placed twice.", o.Plural, name)
+					return "", nil, Refusing(400, i18n.T("setup.section_field", "{plural} have no field {name} to place, or it is placed twice.", "plural", o.Plural, "name", name))
 				}
 				placed[name] = true
 			}
@@ -358,19 +358,19 @@ func (e *Engine) SetCompany(ctx context.Context, v *Viewer, s CompanySettings) e
 	return e.ChangeAs(ctx, v, "company", "changed", func(tx *sql.Tx, c *Catalog) (string, any, error) {
 		s.Currency = strings.ToUpper(strings.TrimSpace(s.Currency))
 		if _, err := time.LoadLocation(s.Zone); err != nil || s.Zone == "" || s.Zone == "Local" {
-			return "", nil, &Error{Status: 400, Fields: []FieldError{{"time_zone", "A time zone is a name like America/Denver."}}}
+			return "", nil, RefusingOn("time_zone", i18n.T("company.zone", "A time zone is a name like America/Denver."))
 		}
 		if len(s.Currency) != 3 || strings.Trim(s.Currency, "ABCDEFGHIJKLMNOPQRSTUVWXYZ") != "" {
-			return "", nil, &Error{Status: 400, Fields: []FieldError{{"currency", "A currency is its three letters, like USD."}}}
+			return "", nil, RefusingOn("currency", i18n.T("company.currency", "A currency is its three letters, like USD."))
 		}
 		if s.FiscalMonth == 0 {
 			s.FiscalMonth = was.FiscalMonth
 		}
 		if s.FiscalMonth < 1 || s.FiscalMonth > 12 {
-			return "", nil, &Error{Status: 400, Fields: []FieldError{{"fiscal_year_month", "A year starts in a month, 1 to 12."}}}
+			return "", nil, RefusingOn("fiscal_year_month", i18n.T("company.fiscal_month", "A year starts in a month, 1 to 12."))
 		}
 		if len(s.QuoteTerms) > 20000 {
-			return "", nil, &Error{Status: 400, Fields: []FieldError{{"quote_terms", "Terms are under 20,000 letters."}}}
+			return "", nil, RefusingOn("quote_terms", i18n.T("company.terms", "Terms are under 20,000 letters."))
 		}
 		s.Address, s.Phone, s.Email, s.TaxNumber = strings.TrimSpace(s.Address), strings.TrimSpace(s.Phone), strings.TrimSpace(s.Email), strings.TrimSpace(s.TaxNumber)
 		for _, f := range []struct {
@@ -393,19 +393,19 @@ func (e *Engine) SetCompany(ctx context.Context, v *Viewer, s CompanySettings) e
 		}
 		for _, l := range s.Languages {
 			if !i18n.Has(l) || l == i18n.Pseudo || l == i18n.Mirror {
-				return "", nil, &Error{Status: 400, Fields: []FieldError{{"languages", "The CRM has no words in " + l + " yet."}}}
+				return "", nil, RefusingOn("languages", i18n.T("company.no_words", "{app, upper} has no words in {language} yet.", "language", l))
 			}
 		}
 		if !slices.Contains(s.Languages, s.Language) {
-			return "", nil, &Error{Status: 400, Fields: []FieldError{{"language", "The company's language is one of those it offers."}}}
+			return "", nil, RefusingOn("language", i18n.T("company.language", "The company's language is one of those it offers."))
 		}
 		if *s.WeekStart < 0 || *s.WeekStart > 7 {
-			return "", nil, &Error{Status: 400, Fields: []FieldError{{"week_start", "A week starts on a day from 1, Monday, to 7, Sunday, or 0 for as each person's language has it."}}}
+			return "", nil, RefusingOn("week_start", i18n.T("company.week", "A week starts on a day from 1, Monday, to 7, Sunday, or 0 for as each person's language has it."))
 		}
 		languages, _ := json.Marshal(s.Languages)
 		for _, h := range s.Hours {
 			if h.Weekday < 0 || h.Weekday > 6 || h.From < 0 || h.To > 1440 || h.To <= h.From {
-				return "", nil, &Error{Status: 400, Fields: []FieldError{{"hours", "Each day's hours end after they start."}}}
+				return "", nil, RefusingOn("hours", i18n.T("company.hours_order", "Each day's hours end after they start."))
 			}
 		}
 		var hours sql.NullInt64
@@ -440,7 +440,7 @@ func (e *Engine) SetCompany(ctx context.Context, v *Viewer, s CompanySettings) e
 		}
 		for _, h := range s.Hours {
 			if _, err := tx.ExecContext(ctx, `INSERT INTO business_hours_interval (business_hours_id, weekday, from_minute, to_minute) VALUES (?, ?, ?, ?)`, hours.Int64, h.Weekday, h.From, h.To); err != nil {
-				return "", nil, &Error{Status: 400, Fields: []FieldError{{"hours", "Two of a day's hours start at the same minute."}}}
+				return "", nil, RefusingOn("hours", i18n.T("company.hours_twice", "Two of a day's hours start at the same minute."))
 			}
 		}
 		if err := e.Queue(ctx, tx, "sla_again", strconv.FormatInt(hours.Int64, 10), e.Now()); err != nil {
@@ -478,21 +478,21 @@ func (e *Engine) retype(ctx context.Context, q Queryer, c *Catalog, object, name
 	f := o.byName[name]
 	switch {
 	case f == nil || !f.Custom || f.Column == "" || !slices.Contains(retypes, f.Type):
-		return nil, nil, Refuse(400, "Only a custom field that holds what people type changes type, and %s have none called %s.", o.Plural, name)
+		return nil, nil, Refusing(400, i18n.T("field.retype_custom", "Only a custom field that holds what people type changes type, and {plural} have none called {name}.", "plural", o.Plural, "name", name))
 	case !slices.Contains(retypes, spec.Type):
-		return nil, nil, Refuse(400, "A field changes to text, long text, email, phone, web address, number, money, percent, date, time, checkbox or picklist.")
+		return nil, nil, Refusing(400, i18n.T("field.retype_to", "A field changes to text, long text, email, phone, web address, number, money, percent, date, time, checkbox or picklist."))
 	case spec.Type == f.Type:
-		return nil, nil, Refuse(400, "%s is a %s already.", f.Label, f.Type)
+		return nil, nil, Refusing(400, i18n.T("field.retype_same", "{field} is a {type} already.", "field", f.Label, "type", f.Type))
 	}
 	err = c.naming(ctx, q, f, func(h holder, _ [][2]int) error {
-		return Refuse(400, "%s is named in the formula of %s. Change that first.", f.Label, h.what)
+		return Refusing(400, i18n.T("field.in_formula", "{field} is named in the formula of {what}. Change that first.", "field", f.Label, "what", h.what))
 	})
 	if err != nil {
 		return nil, nil, err
 	}
 	for _, other := range c.FieldByID {
 		if r := other.Rollup; other.RemovedAt == "" && (other.valuesOf == f.ID || other.controlling == f || r != nil && (r.lookup == f || r.field == f)) {
-			return nil, nil, Refuse(400, "%s uses %s. Remove that first.", other.Label, f.Label)
+			return nil, nil, Refusing(400, i18n.T("field.used_by", "{other} uses {field}. Remove that first.", "other", other.Label, "field", f.Label))
 		}
 	}
 	to := &Field{Name: f.Name, Label: f.Label, Type: spec.Type, Values: spec.Values, Scale: spec.Scale, Column: f.Column, Object: f.Object, onlyFor: f.onlyFor}
@@ -538,7 +538,7 @@ func (c *Catalog) carry(from, to *Field, raw any) (any, error) {
 	case to.Type == "currency":
 		x, err := strconv.ParseFloat(strings.TrimSpace(fmt.Sprint(raw)), 64)
 		if err != nil {
-			return nil, Refuse(400, "not money")
+			return nil, Refusing(400, i18n.T("field.not_money", "not money"))
 		}
 		raw = int64(math.Round(x * scale))
 	case from.Type == "datetime" && to.Type == "date" && len(Str(raw)) >= 10:
@@ -619,7 +619,7 @@ func (e *Engine) ChangeType(ctx context.Context, v *Viewer, object, name string,
 		if n, err := e.rows(ctx, tx, f.Object.Table, DropRows); err != nil {
 			return "", nil, err
 		} else if n > DropRows {
-			return "", nil, Refuse(400, "%s are over %d records, too many to copy while you wait. Add a new field of the type, and fill it by an import.", f.Object.Plural, DropRows)
+			return "", nil, Refusing(400, i18n.T("field.retype_many", "{plural} are over {n} records, too many to copy while you wait. Add a new field of the type, and fill it by an import.", "plural", f.Object.Plural, "n", DropRows))
 		}
 		unique := f.Unique && slices.Contains([]string{"text", "number", "email", "phone", "url"}, spec.Type)
 		if _, err := tx.ExecContext(ctx, `UPDATE _field SET removed_at = ? WHERE id = ?`, e.Stamp(), f.ID); err != nil {
@@ -637,7 +637,7 @@ func (e *Engine) ChangeType(ctx context.Context, v *Viewer, object, name string,
 		for n, value := range to.Values {
 			if _, err := tx.ExecContext(ctx, `INSERT INTO _picklist_value (field_id, value, label, position, color) VALUES (?, ?, ?, ?, ?)`,
 				id, value.Value, cmp.Or(value.Label, value.Value), n+1, value.Color); err != nil {
-				return "", nil, Refuse(400, "A picklist's values are each there once, with no ; in them.")
+				return "", nil, Refusing(400, i18n.T("field.picklist_values", "A picklist's values are each there once, with no ; in them."))
 			}
 		}
 		steps := []string{fmt.Sprintf(`ALTER TABLE %s ADD COLUMN %s %s`, Ident(f.Object.Table), Ident(col), columnType[spec.Type])}

@@ -92,7 +92,7 @@ func asMachine(name, role string, maker int64) *Viewer {
 
 func (e *Engine) checkInbound(c *Catalog, spec *InboundSpec) (*Object, error) {
 	var bad []FieldError
-	say := func(field string, m i18n.Msg) { bad = append(bad, FieldError{field, m.String()}) }
+	say := func(field string, m i18n.Msg) { bad = append(bad, Wrong(field, m)) }
 	if spec.Name = strings.TrimSpace(spec.Name); spec.Name == "" || len(spec.Name) > 120 {
 		say("name", i18n.T("inbound.name", "A name, of 120 characters at most."))
 	}
@@ -105,7 +105,7 @@ func (e *Engine) checkInbound(c *Catalog, spec *InboundSpec) (*Object, error) {
 		say("mode", i18n.T("inbound.mode", "It makes records, changes them, or makes one when none is found."))
 	}
 	if spec.Mode != "create" && !keyable(o, spec.Key) {
-		say("key_field", i18n.T("inbound.key", "To find the record to change, pick an email, a unique field, the CRM’s id, or an id from the system that sends it."))
+		say("key_field", i18n.T("inbound.key", "To find the record to change, pick an email, a unique field, {app}’s id, or an id from the system that sends it."))
 	}
 	if spec.Mode == "create" {
 		spec.Key = ""
@@ -345,7 +345,7 @@ func (e *Engine) TryInbound(ctx context.Context, v *Viewer, spec InboundSpec, sa
 	case errors.As(err, &refusal):
 		out.Outcome, out.Said = "refused", refusal.Fields
 		if len(refusal.Fields) == 0 {
-			out.Said = []FieldError{{"", refusal.Text}}
+			out.Said = []FieldError{WrongAs("", refusal)}
 		}
 	case err != errTrial:
 		return nil, err
@@ -387,7 +387,7 @@ func (e *Engine) Receive(ctx context.Context, token, kind string, header func(st
 	}
 	c := e.Catalog()
 	if in.object = c.ByID[object]; in.object == nil {
-		return nil, Refusing(410, i18n.T("inbound.object_gone", "What this address wrote is no longer in the CRM."))
+		return nil, Refusing(410, i18n.T("inbound.object_gone", "What this address wrote is no longer in {app}."))
 	}
 	if err := json.Unmarshal([]byte(mapping), &in.maps); err != nil {
 		return nil, err
@@ -547,13 +547,13 @@ func (e *Engine) mapped(c *Catalog, o *Object, maps []Mapped, item map[string]an
 		}
 		v, err := c.shape(f, &FieldMap{}, raw)
 		if err != nil {
-			bad = append(bad, FieldError{f.Name, err.Error()})
+			bad = append(bad, WrongAs(f.Name, err))
 			continue
 		}
 		if f.Type == "lookup" && v != nil {
 			n, err := strconv.ParseInt(TextOf(v), 10, 64)
 			if err != nil {
-				bad = append(bad, FieldError{f.Name, i18n.T("inbound.lookup", "{field} is a record’s id in the CRM, a whole number.", "field", f.Label).String()})
+				bad = append(bad, Wrong(f.Name, i18n.T("inbound.lookup", "{field} is a record’s id in {app}, a whole number.", "field", f.Label)))
 				continue
 			}
 			v = n

@@ -62,7 +62,7 @@ type Sequence struct {
 func (e *Engine) mayEnrol(v *base.Viewer) error {
 	c := e.Catalog()
 	if v == nil || v.ID == 0 || !e.Access.May(v, c.ByName["lead"], "create") && !e.Access.May(v, c.ByName["contact"], "create") {
-		return base.Refuse(403, "Only someone who makes leads or contacts uses sequences.")
+		return refuse(403, "Only someone who makes leads or contacts uses sequences.")
 	}
 	return nil
 }
@@ -219,7 +219,7 @@ func (e *Engine) SaveSequence(ctx context.Context, v *base.Viewer, s Sequence) (
 			if res, err = w.Tx.ExecContext(w.Ctx, `UPDATE sequence SET name = ?, send_days = ?, from_minute = ?, to_minute = ?, is_active = ? WHERE id = ? AND (user_id = ? OR ?)`,
 				s.Name, s.SendDays, s.FromMinute, s.ToMinute, s.Active, id, v.ID, v.Admin); err == nil {
 				if n, _ := res.RowsAffected(); n == 0 {
-					return base.Refuse(404, "There's no such sequence of yours.")
+					return refuse(404, "There's no such sequence of yours.")
 				}
 			}
 		}
@@ -269,12 +269,12 @@ func (e *Engine) Enrol(ctx context.Context, v *base.Viewer, sequence int64, peop
 		return nil, err
 	}
 	if len(people) > enrolMost {
-		return nil, base.Refuse(400, "A sequence is for people you write to yourself, %d at a time at most: it isn't a newsletter tool, and mail to thousands from your own mailbox would harm its name with every mail system.", enrolMost)
+		return nil, refuse(400, "A sequence is for people you write to yourself, %d at a time at most: it isn't a newsletter tool, and mail to thousands from your own mailbox would harm its name with every mail system.", enrolMost)
 	}
 	var box int64
 	if err := e.DB().QueryRowContext(ctx, `SELECT m.id FROM mailbox m JOIN connection n ON n.id = m.connection_id WHERE m.kind = 'personal' AND m.user_id = ? AND m.is_active = 1 AND n.state = 'connected'
 		ORDER BY m.id LIMIT 1`, v.ID).Scan(&box); err == sql.ErrNoRows {
-		return nil, base.Refuse(409, "Connect your mailbox in Connections first: a sequence's mail goes from it.")
+		return nil, refuse(409, "Connect your mailbox in Connections first: a sequence's mail goes from it.")
 	} else if err != nil {
 		return nil, err
 	}
@@ -283,10 +283,10 @@ func (e *Engine) Enrol(ctx context.Context, v *base.Viewer, sequence int64, peop
 	var active bool
 	if err := e.DB().QueryRowContext(ctx, `SELECT s.is_active, (SELECT id FROM sequence_step WHERE sequence_id = s.id ORDER BY position LIMIT 1), coalesce((SELECT wait_days FROM sequence_step WHERE sequence_id = s.id ORDER BY position LIMIT 1), 0)
 		FROM sequence s WHERE s.id = ?`, sequence).Scan(&active, &first, &wait); err != nil {
-		return nil, base.CmpErr(base.Ignore(err, sql.ErrNoRows), base.Refuse(404, "There's no such sequence."))
+		return nil, base.CmpErr(base.Ignore(err, sql.ErrNoRows), refuse(404, "There's no such sequence."))
 	}
 	if !active || !first.Valid {
-		return nil, base.Refuse(409, "This sequence is switched off or has no steps.")
+		return nil, refuse(409, "This sequence is switched off or has no steps.")
 	}
 	out := &Enrolled{Skipped: []Skipped{}}
 	for _, id := range people {
@@ -343,7 +343,7 @@ func (e *Engine) StopEnrolment(ctx context.Context, v *base.Viewer, id int64) er
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		return base.Refuse(404, "There's no such enrolment of yours running.")
+		return refuse(404, "There's no such enrolment of yours running.")
 	}
 	e.Changed(base.Event{Object: "sequence", ID: 0})
 	return e.unqueue(ctx, id)
@@ -384,7 +384,7 @@ func (e *Engine) Enrolments(ctx context.Context, v *base.Viewer, person int64) (
 		}
 	}
 	if !readable {
-		return nil, base.Refuse(404, "There's no such lead or contact.")
+		return nil, refuse(404, "There's no such lead or contact.")
 	}
 	out := []Enrolment{}
 	err := base.Each(ctx, e.DB(), `SELECT n.id, s.name, n.state, n.stop_reason, n.next_at, n.user_id, s.id, (SELECT count(*) FROM enrolment_step x WHERE x.enrolment_id = n.id),

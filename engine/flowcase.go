@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"slices"
+	"strings"
 
 	base "github.com/llocal-app/crm/base/engine"
 
@@ -19,6 +20,10 @@ type SkillsStep struct {
 }
 
 // ResponseTime starts a flow on a case's promise (none: any), and on its warning, not its breach.
+type FormStart struct {
+	Form int64 `json:"form,omitempty"`
+}
+
 type ResponseTime struct {
 	Metric  string `json:"metric,omitempty"`
 	Warning bool   `json:"warning,omitempty"`
@@ -40,8 +45,13 @@ func (e *Engine) caseFlows() {
 			}
 			return was.Do(d)
 		}})
+	e.Trigger("form", base.Trigger{Own: func() any { return new(FormStart) }, Check: func(k *base.Checking) {
+		if !k.Exists(`SELECT 1 FROM form WHERE id = ? AND object_id = ?`, k.Start().(*FormStart).Form, k.Object().ID) {
+			k.Bad("trigger_detail.form", base.Refusing(400, i18n.T("flow.pick_form", "Pick a form that makes {plural}.", "plural", strings.ToLower(k.Object().Plural))))
+		}
+	}})
 	e.Trigger("mail_on_case", base.Trigger{Check: func(k *base.Checking) {
-		k.Bad("trigger", base.Refuse(400, "Mail arriving on a case starts flows once a support mailbox is connected."))
+		k.Bad("trigger", refuse(400, "Mail arriving on a case starts flows once a support mailbox is connected."))
 	}})
 	e.Trigger("response_time", base.Trigger{Own: func() any { return new(ResponseTime) }, Check: func(k *base.Checking) {
 		if k.Object().Name != "case" {
@@ -147,5 +157,11 @@ func (e *Engine) Submitted(ctx context.Context, form, record int64) error {
 	}); err != nil {
 		return err
 	}
-	return e.FormFlows(ctx, form, record)
+	return e.write(ctx, nil, func(w *work) error {
+		var object int64
+		if err := w.Tx.QueryRowContext(w.Ctx, `SELECT object_id FROM record WHERE id = ?`, record).Scan(&object); err != nil {
+			return err
+		}
+		return w.StartFlows("form", w.C.ByID[object], record, "", map[string]any{"form": form}, func(own any) bool { return own.(*FormStart).Form == form })
+	})
 }

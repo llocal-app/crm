@@ -63,7 +63,7 @@ func PublicAddress(ap netip.AddrPort) bool {
 	return true
 }
 
-var ErrPrivate = Refuse(400, "That address is not a public one, so it isn't called.")
+var ErrPrivate = Refusing(400, i18n.T("call.not_public", "That address is not a public one, so it isn't called."))
 
 func (e *Engine) client() *http.Client {
 	dial := &net.Dialer{Timeout: 5 * time.Second, Control: func(_, address string, _ syscall.RawConn) error {
@@ -79,10 +79,10 @@ func (e *Engine) client() *http.Client {
 		// A signed delivery sent on to another host could be replayed to this one.
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= 3 {
-				return Refuse(400, "It redirected more than three times.")
+				return Refusing(400, i18n.T("call.redirects", "It redirected more than three times."))
 			}
 			if req.URL.Host != via[0].URL.Host {
-				return Refuse(400, "It redirected to %s: give the address it ends at.", req.URL.Hostname())
+				return Refusing(400, i18n.T("call.redirected", "It redirected to {host}: give the address it ends at.", "host", req.URL.Hostname()))
 			}
 			return nil
 		},
@@ -92,7 +92,7 @@ func (e *Engine) client() *http.Client {
 func (e *Engine) address(ctx context.Context, raw string) (*url.URL, error) {
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || u.Scheme != "https" && u.Scheme != "http" || u.Hostname() == "" || u.User != nil || len(raw) > 2000 {
-		return nil, Refuse(400, "An address to call is a web address like https://hooks.example.com/crm, with no password in it.")
+		return nil, Refusing(400, i18n.T("call.address_form", "An address to call is a web address like https://hooks.example.com/crm, with no password in it."))
 	}
 	port := u.Port()
 	if port == "" {
@@ -102,7 +102,7 @@ func (e *Engine) address(ctx context.Context, raw string) (*url.URL, error) {
 	defer cancel()
 	addrs, err := net.DefaultResolver.LookupNetIP(ctx, "ip", u.Hostname())
 	if err != nil || len(addrs) == 0 {
-		return nil, Refuse(400, "No address answers to %s.", u.Hostname())
+		return nil, Refusing(400, i18n.T("call.no_host", "No address answers to {host}.", "host", u.Hostname()))
 	}
 	for _, a := range addrs {
 		ap, _ := netip.ParseAddrPort(net.JoinHostPort(a.Unmap().String(), port))
@@ -159,11 +159,11 @@ func (e *Engine) SaveWebhook(ctx context.Context, v *Viewer, name, raw string) (
 		return 0, "", err
 	}
 	if name = strings.TrimSpace(name); name == "" || len(name) > 120 {
-		return 0, "", &Error{Status: 400, Fields: []FieldError{{"name", "An address needs a name, of 120 characters at most."}}}
+		return 0, "", RefusingOn("name", i18n.T("call.name", "An address needs a name, of 120 characters at most."))
 	}
 	u, err := e.address(ctx, raw)
 	if err != nil {
-		return 0, "", &Error{Status: 400, Fields: []FieldError{{"url", err.Error()}}}
+		return 0, "", &Error{Status: 400, Fields: []FieldError{WrongAs("url", err)}}
 	}
 	key := make([]byte, 32)
 	rand.Read(key)
@@ -176,7 +176,7 @@ func (e *Engine) SaveWebhook(ctx context.Context, v *Viewer, name, raw string) (
 	err = e.Write(ctx, v, func(w *Work) error {
 		res, err := w.Tx.ExecContext(w.Ctx, `INSERT INTO webhook (kind, name, url, secret, created_at, created_by) VALUES ('call', ?, ?, ?, ?, ?)`, name, u.Scheme+"://"+u.Host, sealed, w.Now, w.Me())
 		if err != nil && strings.Contains(err.Error(), "UNIQUE") {
-			return &Error{Status: 400, Fields: []FieldError{{"name", "Another address has this name."}}}
+			return RefusingOn("name", i18n.T("call.name_taken", "Another address has this name."))
 		} else if err != nil {
 			return err
 		}
@@ -193,7 +193,7 @@ func (e *Engine) RemoveWebhook(ctx context.Context, v *Viewer, id int64) error {
 	return e.Write(ctx, v, func(w *Work) error {
 		var name string
 		if err := w.Tx.QueryRowContext(w.Ctx, `UPDATE webhook SET is_active = 0, secret = x'' WHERE id = ? AND is_active = 1 RETURNING name`, id).Scan(&name); err != nil {
-			return CmpErr(Ignore(err, sql.ErrNoRows), Refuse(404, "There's no such address."))
+			return CmpErr(Ignore(err, sql.ErrNoRows), Refusing(404, i18n.T("call.no_address", "There’s no such address.")))
 		}
 		return w.Audit("webhook", "removed", name, map[string]any{})
 	})
@@ -234,10 +234,11 @@ func (e *Engine) try(ctx context.Context, hook int64, body []byte, delivery stri
 		return t, err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", "llocal-crm")
-	req.Header.Set("X-CRM-Delivery", delivery)
-	req.Header.Set("X-CRM-Timestamp", stamp)
-	req.Header.Set("X-CRM-Signature", "sha256="+hex.EncodeToString(mac.Sum(nil)))
+	req.Header.Set("User-Agent", "llocal-"+e.App)
+	head := "X-" + strings.ToUpper(e.App) + "-"
+	req.Header.Set(head+"Delivery", delivery)
+	req.Header.Set(head+"Timestamp", stamp)
+	req.Header.Set(head+"Signature", "sha256="+hex.EncodeToString(mac.Sum(nil)))
 	resp, err := e.client().Do(req)
 	var refusal *Error
 	switch {
@@ -274,18 +275,20 @@ func retryAfter(said string, now time.Time) time.Duration {
 
 func (e *Engine) SetKey(secret string) {
 	if e.key = nil; len(secret) >= 32 {
-		sum := sha256.Sum256([]byte("crm seal\x00" + secret))
+		sum := sha256.Sum256([]byte(e.App + " seal\x00" + secret))
 		e.key = sum[:]
 	}
 }
 
-var errNoKey = Refuse(409, "Secrets can't be kept until CRM_SEAL_KEY is set. llocal sets it when it installs the CRM; running it yourself, set it to a random value of 32 characters or more, such as what `openssl rand -hex 32` prints, and start the CRM again.")
+func (e *Engine) noKey() error {
+	return Refusing(409, i18n.T("seal.no_key", "Secrets can't be kept until {key} is set. llocal sets it when it installs {app}; running it yourself, set it to a random value of 32 characters or more, such as what `openssl rand -hex 32` prints, and start {app} again.", "key", strings.ToUpper(e.App)+"_SEAL_KEY"))
+}
 
 func (e *Engine) Sealing() bool { return len(e.key) > 0 }
 
 func (e *Engine) KeyFor(purpose string) ([]byte, error) {
 	if len(e.key) == 0 {
-		return nil, errNoKey
+		return nil, e.noKey()
 	}
 	mac := hmac.New(sha256.New, e.key)
 	mac.Write([]byte(purpose))
@@ -294,7 +297,7 @@ func (e *Engine) KeyFor(purpose string) ([]byte, error) {
 
 func (e *Engine) gcm() (cipher.AEAD, error) {
 	if len(e.key) == 0 {
-		return nil, errNoKey
+		return nil, e.noKey()
 	}
 	block, err := aes.NewCipher(e.key)
 	if err != nil {

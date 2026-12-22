@@ -34,7 +34,7 @@ func TestAtomicWrites(t *testing.T) {
 		if _, err := e.Create(ctx, ben, "account", map[string]any{"name": "Never"}); err != nil {
 			return err
 		}
-		return base.Refuse(400, "Changed my mind.")
+		return refuse(400, "Changed my mind.")
 	})
 	refused(t, err, 400, "Changed my mind.")
 	if n := e.count(t, `SELECT count(*) FROM record WHERE name = 'Never'`); n != 0 {

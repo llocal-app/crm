@@ -102,7 +102,7 @@ func (e *Engine) RemoveTeamsChannel(ctx context.Context, v *base.Viewer, id int6
 	return e.write(ctx, v, func(w *work) error {
 		var name string
 		if err := w.Tx.QueryRowContext(w.Ctx, `UPDATE webhook SET is_active = 0, secret = x'', name = name || ' (removed ' || id || ')' WHERE id = ? AND kind = 'teams' AND is_active = 1 RETURNING name`, id).Scan(&name); err != nil {
-			return base.CmpErr(base.Ignore(err, sql.ErrNoRows), base.Refuse(404, "There's no such Teams channel."))
+			return base.CmpErr(base.Ignore(err, sql.ErrNoRows), refuse(404, "There's no such Teams channel."))
 		}
 		w.Events = append(w.Events, base.Event{Object: "connection", ID: 0})
 		return w.Audit("connection", "removed", "teams "+name, map[string]any{})
@@ -123,7 +123,7 @@ func (e *Engine) teamsPost(ctx context.Context, id int64, words, title, link str
 	var name string
 	var sealed []byte
 	if err := e.DB().QueryRowContext(ctx, `SELECT name, secret FROM webhook WHERE id = ? AND kind = 'teams' AND is_active = 1`, id).Scan(&name, &sealed); err == sql.ErrNoRows {
-		return base.Refuse(400, "The Teams channel it tells was removed from Connections.")
+		return refuse(400, "The Teams channel it tells was removed from Connections.")
 	} else if err != nil {
 		return err
 	}
@@ -148,7 +148,7 @@ func (e *Engine) teamsPost(ctx context.Context, id int64, words, title, link str
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := e.provider("teams").Do(req)
 	if err != nil {
-		return base.Refuse(400, "The Teams channel %s could not be reached.", name)
+		return refuse(400, "The Teams channel %s could not be reached.", name)
 	}
 	defer resp.Body.Close()
 	io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
@@ -157,9 +157,9 @@ func (e *Engine) teamsPost(ctx context.Context, id int64, words, title, link str
 		wait, _ := strconv.Atoi(resp.Header.Get("Retry-After"))
 		return &base.RateLimited{After: time.Duration(max(wait, 1)) * time.Second}
 	case resp.StatusCode == 401 || resp.StatusCode == 403 || resp.StatusCode == 404:
-		return base.Refuse(400, "The Teams channel %s no longer takes cards: its workflow was turned off or removed. Make it again and paste its new address.", name)
+		return refuse(400, "The Teams channel %s no longer takes cards: its workflow was turned off or removed. Make it again and paste its new address.", name)
 	case resp.StatusCode > 299:
-		return base.Refuse(400, "The Teams channel %s answered %d, not a success.", name, resp.StatusCode)
+		return refuse(400, "The Teams channel %s answered %d, not a success.", name, resp.StatusCode)
 	}
 	return nil
 }

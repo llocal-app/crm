@@ -13,6 +13,7 @@ import (
 	"unicode"
 
 	"github.com/llocal-app/crm/base/bundle"
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 type Mapping struct {
@@ -167,7 +168,7 @@ func Singular(s string) string {
 	switch {
 	case strings.HasSuffix(s, "ies"):
 		return s[:len(s)-3] + "y"
-	case strings.HasSuffix(s, "sses"), strings.HasSuffix(s, "ses") && !strings.HasSuffix(s, "cases"):
+	case strings.HasSuffix(s, "sses"), strings.HasSuffix(s, "ses") && !strings.HasSuffix(s, "ases"):
 		return s[:len(s)-2]
 	case strings.HasSuffix(s, "s") && !strings.HasSuffix(s, "ss"):
 		return s[:len(s)-1]
@@ -498,7 +499,7 @@ func (e *Engine) PreviewImportMapping(ctx context.Context, v *Viewer, id int64, 
 		om := &m.Objects[i]
 		so := SourceObject(&p.Run.Manifest, om.Source)
 		if so == nil {
-			return nil, Refuse(400, "The bundle has no object %s.", om.Source)
+			return nil, Refusing(400, i18n.T("import.no_object", "The bundle has no object {object}.", "object", om.Source))
 		}
 		if !om.Suggest {
 			continue
@@ -988,14 +989,14 @@ func (e *Engine) SaveImportMapping(ctx context.Context, v *Viewer, id int64, m M
 		return nil, err
 	}
 	if r.State != "mapping" && r.State != "ready" {
-		return nil, Refuse(409, "This import can't be mapped now: it is %s.", r.State)
+		return nil, Refusing(409, i18n.T("import.cant_map", "This import can't be mapped now: it is {state}.", "state", r.State))
 	}
 	for _, om := range m.Objects {
 		if SourceObject(&r.Manifest, om.Source) == nil {
-			return nil, Refuse(400, "The bundle has no object %s.", om.Source)
+			return nil, Refusing(400, i18n.T("import.no_object", "The bundle has no object {object}.", "object", om.Source))
 		}
 		if om.Duplicates != "" && !slices.Contains([]string{"update", "skip", "add"}, om.Duplicates) {
-			return nil, Refuse(400, "What a duplicate does is update, skip or add.")
+			return nil, Refusing(400, i18n.T("import.duplicates", "What a duplicate does is update, skip or add."))
 		}
 	}
 	for i := range m.Objects {
@@ -1192,7 +1193,7 @@ func (e *Engine) addStage(ctx context.Context, v *Viewer, object, name string, p
 		}
 	}
 	if pl == nil {
-		return Refuse(400, "%s have no pipeline to add the stage %s to.", label(e.Catalog(), object), name)
+		return Refusing(400, i18n.T("import.no_pipeline", "{plural} have no pipeline to add the stage {stage} to.", "plural", label(e.Catalog(), object), "stage", name))
 	}
 	done := func(st *Stage) bool { return slices.Contains([]string{"won", "lost", "solved", "closed"}, st.Category) }
 	at := len(pl.Stages)
@@ -1275,7 +1276,7 @@ func (e *Engine) SetImportSource(ctx context.Context, v *Viewer, id int64, sourc
 		return nil, err
 	}
 	if r.State != "mapping" && r.State != "ready" {
-		return nil, Refuse(409, "Whose this file is can't be changed now: it is %s.", r.State)
+		return nil, Refusing(409, i18n.T("import.cant_move_source", "Whose this file is can't be changed now: it is {state}.", "state", r.State))
 	}
 	earlier, err := e.earlier(ctx, r)
 	if err != nil {
@@ -1284,7 +1285,7 @@ func (e *Engine) SetImportSource(ctx context.Context, v *Viewer, id int64, sourc
 	own := ownExport(r.Kind, r.Summary.File)
 	source = cmp.Or(source, own)
 	if source != own && !slices.ContainsFunc(earlier, func(x Earlier) bool { return x.Source == source }) {
-		return nil, Refuse(400, "That is no earlier move this file can be from.")
+		return nil, Refusing(400, i18n.T("import.no_source", "That is no earlier move this file can be from."))
 	}
 	if source != r.Source {
 		r.Summary.Trial = nil

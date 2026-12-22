@@ -203,14 +203,14 @@ func (e *Engine) retrySlices(ctx context.Context, j *base.Job, b *supportBox, bo
 // is, or an Admin.
 func (e *Engine) RetrySlice(ctx context.Context, v *base.Viewer, id int64) error {
 	if v == nil || v.ID == 0 {
-		return base.Refuse(403, "Sign in to retry a mailbox's sync.")
+		return refuse(403, "Sign in to retry a mailbox's sync.")
 	}
 	return e.write(ctx, v, func(w *work) error {
 		var box sql.NullInt64
 		var stream string
 		if err := w.Tx.QueryRowContext(w.Ctx, `UPDATE sync_failure SET retry_at = ? WHERE id = ? AND connection_id IN (SELECT id FROM connection WHERE user_id = ? OR ?)
 			RETURNING mailbox_id, stream`, w.Now, id, v.ID, v.Admin).Scan(&box, &stream); err != nil {
-			return base.CmpErr(base.Ignore(err, sql.ErrNoRows), base.Refuse(404, "There's no such failed slice."))
+			return base.CmpErr(base.Ignore(err, sql.ErrNoRows), refuse(404, "There's no such failed slice."))
 		}
 		w.Events = append(w.Events, base.Event{Object: "connection", ID: 0})
 		if stream == "meetings" {

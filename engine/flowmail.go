@@ -41,7 +41,7 @@ func (e *Engine) checkMail(k *base.Checking) {
 	var subject, body string
 	var maker sql.NullInt64
 	if err := k.Q.QueryRowContext(k.Ctx, `SELECT name, subject, body, user_id FROM email_template WHERE id = ?`, s.Template).Scan(&s.name, &subject, &body, &maker); err != nil {
-		k.Bad("template", base.Refuse(400, "Pick an email template."))
+		k.Bad("template", refuse(400, "Pick an email template."))
 		return
 	}
 	s.subject, s.body = k.Message("template", subject), k.Message("template", body)
@@ -83,7 +83,7 @@ func (e *Engine) doMail(d *base.Doing) error {
 	}
 	address, _ := to.(string)
 	if address = strings.ToLower(strings.TrimSpace(address)); !base.EmailForm.MatchString(address) {
-		return base.Refuse(400, "The %s has no email address to send %s to.", d.Label(), s.name)
+		return refuse(400, "The %s has no email address to send %s to.", d.Label(), s.name)
 	}
 	if opted, err := e.optedOut(d.Ctx, d.Q, address); err != nil {
 		return err
@@ -133,11 +133,11 @@ func checkEnrol(k *base.Checking) {
 		return
 	}
 	if k.Object().Name != "lead" && k.Object().Name != "contact" {
-		k.Bad("", base.Refuse(400, "A flow enrols the lead or contact it is about: start it on leads or contacts."))
+		k.Bad("", refuse(400, "A flow enrols the lead or contact it is about: start it on leads or contacts."))
 	}
 	s := k.Step().Own.(*EnrolStep)
 	if err := k.Q.QueryRowContext(k.Ctx, `SELECT name FROM sequence WHERE id = ? AND is_active = 1`, s.Sequence).Scan(&s.name); err != nil {
-		k.Bad("sequence", base.Refuse(400, "Pick a sequence that is switched on."))
+		k.Bad("sequence", refuse(400, "Pick a sequence that is switched on."))
 	}
 }
 
@@ -157,7 +157,7 @@ func (e *Engine) doEnrol(d *base.Doing) error {
 	}
 	switch {
 	case !box.Valid:
-		return base.Refuse(400, "The %s's owner has no mailbox connected, so %s can't send from it.", d.Label(), s.name)
+		return refuse(400, "The %s's owner has no mailbox connected, so %s can't send from it.", d.Label(), s.name)
 	case !email.Valid || opted > 0 || !first.Valid:
 		d.Say("", "Did not enrol them in "+s.name+": no address to send to, or they unsubscribed")
 		return nil

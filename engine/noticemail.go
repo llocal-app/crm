@@ -1,20 +1,28 @@
 package engine
 
 import (
-	"cmp"
 	"database/sql"
 	"encoding/json"
 	"fmt"
 	"strings"
 
 	base "github.com/llocal-app/crm/base/engine"
+	"github.com/llocal-app/crm/base/i18n"
 )
 
-var bookingWords = map[string]string{"booked": "A meeting was booked with you", "moved": "A meeting with you was moved", "cancelled": "A meeting with you was cancelled"}
+var bookingWords = map[string]i18n.Msg{
+	"moved":     i18n.T("notice.moved", "A meeting with you was moved"),
+	"cancelled": i18n.T("notice.cancelled", "A meeting with you was cancelled"),
+}
 
 func (e *Engine) noticeMail() {
-	e.Notices(map[string]string{"task_due": "A task is due", "sla_warning": "A promise runs out soon", "sla_breach": "A promise was broken",
-		"mail_asked": "Someone asks for the CRM's mail to be set up", "booking": "A meeting was booked with you"})
+	e.Notices(map[string]i18n.Msg{
+		"task_due":    i18n.T("notice.task_due", "A task is due"),
+		"sla_warning": i18n.T("notice.sla_warning", "A promise runs out soon"),
+		"sla_breach":  i18n.T("notice.sla_breach", "A promise was broken"),
+		"mail_asked":  i18n.T("notice.mail_asked", "Someone asks for the CRM's mail to be set up"),
+		"booking":     i18n.T("notice.booking", "A meeting was booked with you"),
+	})
 	e.Untold("booking")
 	e.Noticed(func(w *base.Work, id, user int64, kind string, record any) error {
 		return e.with(w).mailNotice(id, user, kind, record)
@@ -28,7 +36,7 @@ func (w *work) mailNotice(id, user int64, kind string, record any) error {
 		kind, user).Scan(&email, &choice); err != nil || choice != "mail" && choice != "both" && !(kind == "mail_asked" && choice == "") || !base.EmailForm.MatchString(email) {
 		return base.Ignore(err, sql.ErrNoRows)
 	}
-	words := w.e.NoticeWords(kind)
+	words := w.e.NoticeWords(kind).String()
 	if kind == "booking" {
 		var about string
 		if err := w.Tx.QueryRowContext(w.Ctx, `SELECT body FROM notification WHERE id = ?`, id).Scan(&about); err != nil {
@@ -38,7 +46,9 @@ func (w *work) mailNotice(id, user int64, kind string, record any) error {
 			Did string `json:"did"`
 		}
 		json.Unmarshal([]byte(about), &said)
-		words = cmp.Or(bookingWords[said.Did], words)
+		if m, ok := bookingWords[said.Did]; ok {
+			words = m.String()
+		}
 	}
 	subject, body := words, words+"."
 	if record != nil {

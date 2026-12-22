@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 type Run struct {
@@ -53,7 +55,7 @@ func (e *Engine) Runs(ctx context.Context, v *Viewer, flow, before int64, limit 
 		before = 1 << 62
 	}
 	if e.Exists(ctx, e.db, `SELECT 1 FROM flow WHERE id = ?`, flow) != nil {
-		return nil, Refuse(404, "There's no such flow.")
+		return nil, Refusing(404, i18n.T("flow.not_there", "There's no such flow."))
 	}
 	return e.RunsOf(ctx, v, RunsSQL+fmt.Sprintf(` WHERE v.flow_id = ? AND r.id < ? ORDER BY r.id DESC LIMIT %d`, limit), flow, before)
 }
@@ -64,7 +66,7 @@ func (e *Engine) Run(ctx context.Context, v *Viewer, id int64) (*Run, error) {
 	}
 	runs, err := e.RunsOf(ctx, v, RunsSQL+` WHERE r.id = ?`, id)
 	if err != nil || len(runs) == 0 {
-		return nil, CmpErr(err, Refuse(404, "There's no such run."))
+		return nil, CmpErr(err, Refusing(404, i18n.T("flow.no_run", "There's no such run.")))
 	}
 	return &runs[0], nil
 }
@@ -149,9 +151,9 @@ func (e *Engine) RetryRun(ctx context.Context, v *Viewer, id int64) error {
 	}
 	switch {
 	case r.State != "failed":
-		return Refuse(400, "Only a run that failed can be tried again.")
+		return Refusing(400, i18n.T("flow.retry_failed", "Only a run that failed can be tried again."))
 	case !r.CanRetry:
-		return Refuse(400, "It can't be tried again yet: %s", strings.TrimSuffix(r.Blocked, "."))
+		return Refusing(400, i18n.T("flow.retry_not_yet", "It can't be tried again yet: {why}", "why", strings.TrimSuffix(r.Blocked, ".")))
 	}
 	return e.Write(ctx, v, func(w *Work) error {
 		if err := w.Exec(`UPDATE flow_run SET state = 'running', error = '', ended_at = NULL WHERE id = ? AND state = 'failed'`, id); err != nil {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"database/sql"
+	"errors"
 	"fmt"
 	"net/netip"
 	"os"
@@ -16,6 +17,7 @@ import (
 )
 
 type Engine struct {
+	App       string
 	db        *sql.DB
 	catalog   atomic.Pointer[Catalog]
 	SettingUp sync.Mutex
@@ -82,7 +84,12 @@ type Error struct {
 	Msg    *i18n.Msg
 }
 
-type FieldError struct{ Field, Text string }
+type FieldError struct {
+	Field, Text string
+	Msg         *i18n.Msg `json:"-"`
+}
+
+func (f FieldError) String() string { return "{" + f.Field + " " + f.Text + "}" }
 
 type Named struct {
 	ID   int64  `json:"id"`
@@ -93,18 +100,23 @@ func (e *Error) Error() string {
 	if len(e.Fields) == 0 {
 		return e.Text
 	}
-	lines := make([]string, len(e.Fields))
-	for i, f := range e.Fields {
-		lines[i] = f.Text
-	}
-	return strings.Join(lines, "\n")
+	return e.In("en")
 }
 
 func (e *Error) In(lang string) string {
-	if e.Msg == nil {
-		return e.Error()
+	if e.Msg != nil {
+		return e.Msg.In(lang)
 	}
-	return e.Msg.In(lang)
+	if len(e.Fields) == 0 {
+		return e.Text
+	}
+	lines := make([]string, len(e.Fields))
+	for i, f := range e.Fields {
+		if lines[i] = f.Text; f.Msg != nil {
+			lines[i] = f.Msg.In(lang)
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 func Refusing(status int, m i18n.Msg) *Error {
@@ -113,18 +125,24 @@ func Refusing(status int, m i18n.Msg) *Error {
 
 func RefusingOn(field string, m i18n.Msg) *Error {
 	e := Refusing(400, m)
-	e.Fields = []FieldError{{field, e.Text}}
+	e.Fields = []FieldError{Wrong(field, m)}
 	return e
 }
 
-func Refuse(status int, format string, args ...any) *Error {
-	return &Error{Status: status, Text: fmt.Sprintf(format, args...)}
+func Wrong(field string, m i18n.Msg) FieldError { return FieldError{field, m.String(), &m} }
+
+func WrongAs(field string, err error) FieldError {
+	var refused *Error
+	if errors.As(err, &refused) {
+		return FieldError{field, refused.Error(), refused.Msg}
+	}
+	return FieldError{field, err.Error(), nil}
 }
 
 const Stamp = "2006-01-02T15:04:05Z"
 
-func Open(ctx context.Context, db *sql.DB, now func() time.Time, parts ...func(*Engine)) (*Engine, error) {
-	e := &Engine{db: db, Access: Rules{}, Changed: func(...Event) {}, Now: now, Sleep: time.Sleep, Outside: PublicAddress, registry: newRegistry()}
+func Open(ctx context.Context, db *sql.DB, app string, now func() time.Time, parts ...func(*Engine)) (*Engine, error) {
+	e := &Engine{App: app, db: db, Access: Rules{}, Changed: func(...Event) {}, Now: now, Sleep: time.Sleep, Outside: PublicAddress, registry: newRegistry()}
 	e.jobs = map[string]func(context.Context, *Job) error{
 		"index": e.makeIndex, "drop_field": e.dropField, "drop_object": e.dropObject, "purge_bin": e.purgeBin, "reindex": e.reindex, "hand_on": e.handOn,
 	}

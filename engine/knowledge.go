@@ -168,7 +168,7 @@ func (e *Engine) InsertArticle(ctx context.Context, v *base.Viewer, id int64) (*
 	err := e.DB().QueryRowContext(ctx, `SELECT av.title, av.body, a.slug, a.visibility FROM article a JOIN article_version av ON av.id = a.published_version_id WHERE a.id = ?`, id).Scan(
 		&out.Title, &body, &slug, &visibility)
 	if err == sql.ErrNoRows {
-		return nil, base.Refuse(409, "This article isn't published yet.")
+		return nil, refuse(409, "This article isn't published yet.")
 	} else if err != nil {
 		return nil, err
 	}
@@ -331,7 +331,7 @@ func (e *Engine) HelpSearch(ctx context.Context, words string, limit int) ([]Hel
 func (e *Engine) HelpArticleBySlug(ctx context.Context, slug string) (*HelpArticle, []HelpArticle, error) {
 	found, err := e.published(ctx, " AND a.slug = ?", slug)
 	if err != nil || len(found) == 0 {
-		return nil, nil, base.CmpErr(err, base.Refuse(404, "There's no such article."))
+		return nil, nil, base.CmpErr(err, refuse(404, "There's no such article."))
 	}
 	a := found[0]
 	var near []HelpArticle
@@ -353,7 +353,7 @@ func (e *Engine) Helpful(ctx context.Context, slug string, yes bool) error {
 		err := w.Tx.QueryRowContext(w.Ctx, `UPDATE article SET `+column+` = `+column+` + 1 WHERE slug = ? AND visibility = 'public' AND published_version_id IS NOT NULL
 			AND id IN (SELECT id FROM record WHERE deleted_at IS NULL) RETURNING id`, slug).Scan(&id)
 		if err == sql.ErrNoRows {
-			return base.Refuse(404, "There's no such article.")
+			return refuse(404, "There's no such article.")
 		}
 		return err
 	})

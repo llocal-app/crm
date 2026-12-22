@@ -212,14 +212,14 @@ func integrationRoutes(app *kit.App, a *api) {
 	// A secret an agent made, shown once to its person at the screen its answer's url opened.
 	app.Post("/api/setup/shown/{code}", setup(func(v *base.Viewer, r *http.Request) (any, error) {
 		if err := engineAdmin(v); err != nil || fromAgent(r) {
-			return nil, cmpErr(err, refusing(http.StatusForbidden, i18n.T("shown.screen", "A secret is shown at a screen, never to an agent.")))
+			return nil, cmpErr(err, base.Refusing(http.StatusForbidden, i18n.T("shown.screen", "A secret is shown at a screen, never to an agent.")))
 		}
 		o.mu.Lock()
 		s, ok := o.shown[r.PathValue("code")]
 		delete(o.shown, r.PathValue("code"))
 		o.mu.Unlock()
 		if !ok || time.Now().After(s.until) {
-			return nil, refusing(http.StatusGone, i18n.T("shown.gone", "It was shown already, or half an hour passed: make a new one."))
+			return nil, base.Refusing(http.StatusGone, i18n.T("shown.gone", "It was shown already, or half an hour passed: make a new one."))
 		}
 		return map[string]string{"secret": s.secret, "api": a.e.Address("/api/v1")}, nil
 	}))
@@ -345,7 +345,7 @@ func seconds(d time.Duration) string { return strconv.Itoa(int(d.Seconds()) + 1)
 
 func engineAdmin(v *base.Viewer) error {
 	if v == nil || !v.Admin {
-		return refusing(http.StatusForbidden, i18n.T("shown.admin", "Only an Admin sees a secret Setup made."))
+		return base.Refusing(http.StatusForbidden, i18n.T("shown.admin", "Only an Admin sees a secret Setup made."))
 	}
 	return nil
 }

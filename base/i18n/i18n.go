@@ -44,8 +44,21 @@ func T(key, english string, pairs ...any) Msg {
 // String is the message in English: what logs and tests read.
 func (m Msg) String() string { return m.In("en") }
 
+// App is what {app} stands for in every message: an app says its own name as it starts.
+var App = T("app.name", "the app")
+
 // Pattern is the message's pattern in a language: its translation, or the English.
 func (m Msg) Pattern(lang string) string {
+	p := m.pattern(lang)
+	if !strings.Contains(p, "{app") {
+		return p
+	}
+	name := App.pattern(lang)
+	first, size := utf8.DecodeRuneInString(name)
+	return strings.NewReplacer("{app}", name, "{app, upper}", string(unicode.ToUpper(first))+name[size:]).Replace(p)
+}
+
+func (m Msg) pattern(lang string) string {
 	if p, ok := catalog(lang)[m.Key]; ok {
 		return p
 	}

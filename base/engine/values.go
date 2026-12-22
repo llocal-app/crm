@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 var (
@@ -42,7 +44,7 @@ func (c *Catalog) parse(f *Field, raw any, loose bool) (any, error) {
 		}
 		return nil, nil
 	}
-	bad := func(want string) (any, error) { return nil, Refuse(400, "%s %s.", f.Label, want) }
+	bad := func(m i18n.Msg) (any, error) { return nil, Refusing(400, m) }
 	text, isText := raw.(string)
 	whole := func() (int64, bool) {
 		switch v := raw.(type) {
@@ -62,7 +64,7 @@ func (c *Catalog) parse(f *Field, raw any, loose bool) (any, error) {
 		case false, int64(0), "false", "0":
 			return int64(0), nil
 		}
-		return bad("is yes or no: true or false")
+		return bad(i18n.T("value.checkbox", "{field} is yes or no: true or false.", "field", f.Label))
 	case "number", "percent":
 		var x float64
 		switch v := raw.(type) {
@@ -73,7 +75,7 @@ func (c *Catalog) parse(f *Field, raw any, loose bool) (any, error) {
 		default:
 			var err error
 			if x, err = strconv.ParseFloat(text, 64); err != nil || math.IsNaN(x) || math.IsInf(x, 0) {
-				return bad("must be a number")
+				return bad(i18n.T("value.number", "{field} must be a number.", "field", f.Label))
 			}
 		}
 		if f.Scale != nil {
@@ -87,21 +89,21 @@ func (c *Catalog) parse(f *Field, raw any, loose bool) (any, error) {
 		if i, ok := whole(); ok {
 			return i, nil
 		}
-		return bad("is money, counted in the currency's smallest unit: a whole number, 1250 for 12.50")
+		return bad(i18n.T("value.money", "{field} is money, counted in the currency's smallest unit: a whole number, 1250 for 12.50.", "field", f.Label))
 	case "lookup", "stage":
 		if i, ok := whole(); ok {
 			return i, nil
 		}
-		return bad("must be the id of a record")
+		return bad(i18n.T("value.id", "{field} must be the id of a record.", "field", f.Label))
 	case "date":
 		if _, err := time.Parse(time.DateOnly, text); err != nil {
-			return bad("must be a day, like 2026-12-05")
+			return bad(i18n.T("value.day", "{field} must be a day, like 2026-12-05.", "field", f.Label))
 		}
 		return text, nil
 	case "datetime":
 		t, err := time.Parse(time.RFC3339, text)
 		if err != nil {
-			return bad("must be a time, like 2026-12-05T15:04:05Z")
+			return bad(i18n.T("value.time", "{field} must be a time, like 2026-12-05T15:04:05Z.", "field", f.Label))
 		}
 		return t.UTC().Format(Stamp), nil
 	case "multi_picklist":
@@ -117,7 +119,7 @@ func (c *Catalog) parse(f *Field, raw any, loose bool) (any, error) {
 		for _, one := range chosen {
 			v, ok := f.PickValue(strings.TrimSpace(one), loose)
 			if !ok {
-				return bad("can be any of: " + f.offered())
+				return bad(i18n.T("value.any_of", "{field} can be any of: {values}.", "field", f.Label, "values", f.offered()))
 			}
 			values = append(values, v)
 		}
@@ -134,7 +136,7 @@ func (c *Catalog) parse(f *Field, raw any, loose bool) (any, error) {
 	case "picklist":
 		v, ok := f.PickValue(fmt.Sprint(raw), loose)
 		if !ok {
-			return bad("must be one of: " + f.offered())
+			return bad(i18n.T("value.one_of", "{field} must be one of: {values}.", "field", f.Label, "values", f.offered()))
 		}
 		return v, nil
 	}
@@ -147,25 +149,25 @@ func (c *Catalog) parse(f *Field, raw any, loose bool) (any, error) {
 	switch f.Type {
 	case "email":
 		if text = strings.ToLower(text); !EmailForm.MatchString(text) {
-			return bad("must be an email address, like dana@acme.example")
+			return bad(i18n.T("value.email", "{field} must be an email address, like dana@acme.example.", "field", f.Label))
 		}
 	case "phone":
 		if !phoneForm.MatchString(text) {
-			return bad("must be a phone number")
+			return bad(i18n.T("value.phone", "{field} must be a phone number.", "field", f.Label))
 		}
 	case "url":
 		if !strings.Contains(text, "://") {
 			text = "https://" + text
 		}
 		if u, err := url.Parse(text); err != nil || u.Scheme != "http" && u.Scheme != "https" || !strings.Contains(u.Host, ".") {
-			return bad("must be a web address, like https://acme.example")
+			return bad(i18n.T("value.url", "{field} must be a web address, like https://acme.example.", "field", f.Label))
 		}
 	case "rich_text":
 		text = Sanitize(text)
 		fallthrough
 	case "long_text":
 		if utf8.RuneCountInString(text) > 131072 {
-			return bad("can be 131,072 characters at most")
+			return bad(i18n.T("value.long", "{field} can be 131,072 characters at most.", "field", f.Label))
 		}
 	default:
 		most := int(f.Length)
@@ -173,7 +175,7 @@ func (c *Catalog) parse(f *Field, raw any, loose bool) (any, error) {
 			most = 255
 		}
 		if utf8.RuneCountInString(text) > most {
-			return bad(fmt.Sprintf("can be %d characters at most", most))
+			return bad(i18n.T("value.most", "{field} can be {n} characters at most.", "field", f.Label, "n", most))
 		}
 	}
 	return text, nil

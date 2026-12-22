@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 type Catalog struct {
@@ -213,7 +215,7 @@ func (c *Catalog) Zone() *time.Location { return c.zone }
 func (c *Catalog) Object(name string) (*Object, error) {
 	o := c.ByName[name]
 	if o == nil || o.RemovedAt != "" {
-		return nil, Refuse(404, "There's no object called %s.", name)
+		return nil, Refusing(404, i18n.T("object.none", "There's no object called {name}.", "name", name))
 	}
 	return o, nil
 }
@@ -607,7 +609,7 @@ func (c *Catalog) idsOf(o *Object, path string) (any, error) {
 	for _, name := range strings.Split(path, ".") {
 		f := o.byName[name]
 		if f == nil {
-			return nil, Refuse(400, "%s have no field called %s.", o.Plural, name)
+			return nil, Refusing(400, i18n.T("field.none", "{plural} have no field called {name}.", "plural", o.Plural, "name", name))
 		}
 		ids = append(ids, f.ID)
 		if f.Target != nil {

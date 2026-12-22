@@ -11,6 +11,7 @@ import (
 	"path"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/llocal-app/crm/base/bundle"
 )
@@ -24,7 +25,7 @@ func (e *Engine) Export(ctx context.Context, v *Viewer, w io.Writer, sheets bool
 	if u, err := url.Parse(e.URL); err == nil && u.Host != "" {
 		host = u.Host
 	}
-	m := bundle.Manifest{Source: "crm:" + host, Name: cmp.Or(c.Company.Name, "CRM"), At: e.Stamp(), Currency: c.Company.Currency}
+	m := bundle.Manifest{Source: e.App + ":" + host, Name: cmp.Or(c.Company.Name, strings.ToUpper(e.App)), At: e.Stamp(), Currency: c.Company.Currency}
 	err := Each(ctx, e.db, `SELECT id, name, email FROM _user ORDER BY id`, nil, func(rows *sql.Rows) error {
 		var u bundle.User
 		var id int64
@@ -364,7 +365,7 @@ func (e *Engine) exportFiles(ctx context.Context, out writer, sheets bool) (bund
 	}
 	if !sheets {
 		err := pass(func(l bundle.Line, sha string) error {
-			body, err := e.Data.Open(stored(sha))
+			body, err := e.Data.Open(e.stored(sha))
 			if err != nil {
 				return err
 			}

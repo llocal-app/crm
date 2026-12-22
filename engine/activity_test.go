@@ -583,12 +583,12 @@ func TestFiles(t *testing.T) {
 		t.Error("the same bytes were kept twice")
 	}
 	ok(t, e.RemoveFile(ctx, ben, big.ID))
-	if _, err := big.Open(e.Data); err != nil {
+	if _, err := e.OpenFile(big); err != nil {
 		t.Error("bytes another file has were removed")
 	}
 	refused(t, e.RemoveFile(ctx, vic, twice.ID), 403, "change this account")
 	ok(t, e.RemoveFile(ctx, ana, twice.ID))
-	if _, err := big.Open(e.Data); err == nil {
+	if _, err := e.OpenFile(big); err == nil {
 		t.Error("bytes no file has were kept")
 	}
 	secret := must(e.AddFile(ctx, ben, "opportunity", deal, "terms.pdf", strings.NewReader("%PDF-1.7 secret terms")))(t)
@@ -731,7 +731,7 @@ func TestErasingAPerson(t *testing.T) {
 		}
 	}
 	for _, f := range []*base.FileInfo{onHer, onMail} {
-		if _, err := f.Open(e.Data); err == nil {
+		if _, err := e.OpenFile(f); err == nil {
 			t.Errorf("the bytes of %s are still on disk", f.Name)
 		}
 	}

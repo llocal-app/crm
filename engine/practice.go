@@ -32,7 +32,7 @@ func (e *Engine) Practice(ctx context.Context, v *base.Viewer) (int64, error) {
 	}
 	address := strings.ToLower(strings.TrimSpace(v.Email))
 	if !base.EmailForm.MatchString(address) {
-		return 0, base.Refuse(409, "A practice mailbox takes your own address, and llocal hasn't said what it is.")
+		return 0, refuse(409, "A practice mailbox takes your own address, and llocal hasn't said what it is.")
 	}
 	var connection int64
 	err := e.write(ctx, v, func(w *work) error {
@@ -49,7 +49,7 @@ func (e *Engine) Practice(ctx context.Context, v *base.Viewer) (int64, error) {
 			ON CONFLICT (address) DO UPDATE SET connection_id = excluded.connection_id, is_active = 1, failures = 0, error = '' WHERE mailbox.kind = 'personal' AND mailbox.user_id = excluded.user_id
 			RETURNING id`, connection, address, v.ID).Scan(&box)
 		if err == sql.ErrNoRows {
-			return base.Refuse(409, "%s is connected already, by someone else or as another kind of mailbox.", address)
+			return refuse(409, "%s is connected already, by someone else or as another kind of mailbox.", address)
 		} else if err != nil {
 			return err
 		}

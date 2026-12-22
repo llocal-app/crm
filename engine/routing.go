@@ -367,20 +367,20 @@ func (e *Engine) SaveRoutingRule(ctx context.Context, v *base.Viewer, in Routing
 	var bad []base.FieldError
 	name := strings.TrimSpace(in.Name)
 	if name == "" || len(name) > 120 {
-		bad = append(bad, base.FieldError{Field: "name", Text: i18n.T("routing.rule_name", "A rule needs a name, of 120 characters at most.").String()})
+		bad = append(bad, base.Wrong("name", i18n.T("routing.rule_name", "A rule needs a name, of 120 characters at most.")))
 	}
 	if strings.TrimSpace(in.Criteria) == "" {
-		bad = append(bad, base.FieldError{Field: "criteria", Text: i18n.T("routing.rule_when", "Say which cases it is for.").String()})
+		bad = append(bad, base.Wrong("criteria", i18n.T("routing.rule_when", "Say which cases it is for.")))
 	} else if _, err := e.Catalog().Formula(in.Criteria, base.Place{Object: "case", Gives: base.Checkbox}); err != nil {
-		bad = append(bad, base.FieldError{Field: "criteria", Text: err.Error()})
+		bad = append(bad, base.WrongAs("criteria", err))
 	}
 	if len(in.Skills) == 0 || len(in.Skills) > 20 {
-		bad = append(bad, base.FieldError{Field: "skills", Text: i18n.T("routing.rule_skills", "A rule gives from 1 to 20 skills.").String()})
+		bad = append(bad, base.Wrong("skills", i18n.T("routing.rule_skills", "A rule gives from 1 to 20 skills.")))
 	}
 	seen := map[int64]bool{}
 	for i, s := range in.Skills {
 		if seen[s.Skill] || s.Minutes < 0 || s.Minutes > 10080 || e.Exists(ctx, e.DB(), `SELECT 1 FROM skill WHERE id = ? AND is_active = 1`, s.Skill) != nil {
-			bad = append(bad, base.FieldError{Field: fmt.Sprint("skills.", i), Text: i18n.T("routing.rule_skill", "Each skill once, in use, required or wanted for up to a week of minutes.").String()})
+			bad = append(bad, base.Wrong(fmt.Sprint("skills.", i), i18n.T("routing.rule_skill", "Each skill once, in use, required or wanted for up to a week of minutes.")))
 		}
 		seen[s.Skill] = true
 	}
@@ -401,7 +401,7 @@ func (e *Engine) SaveRoutingRule(ctx context.Context, v *base.Viewer, in Routing
 			err = w.one(w.Tx.ExecContext(w.Ctx, `UPDATE routing_rule SET name = ?, criteria = ?, skills = ?, is_active = ?, updated_at = ? WHERE id = ?`, name, in.Criteria, string(skills), in.Active, w.Now, id))
 		}
 		if err != nil && strings.Contains(err.Error(), "UNIQUE") {
-			return &base.Error{Status: 400, Fields: []base.FieldError{{Field: "name", Text: i18n.T("routing.rule_taken", "Another rule has this name.").String()}}}
+			return base.RefusingOn("name", i18n.T("routing.rule_taken", "Another rule has this name."))
 		} else if err != nil {
 			return err
 		}

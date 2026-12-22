@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 type PointRule struct {
@@ -31,7 +33,7 @@ func (e *Engine) TallySQL(c *Catalog, o *Object, rules []PointRule, where string
 		case ru.Criteria != "":
 			f, err := c.Formula(ru.Criteria, Place{Object: o.Name, Gives: Checkbox})
 			if err != nil {
-				return "", nil, Refuse(400, "%s: %s", ru.Name, err)
+				return "", nil, Refusing(400, i18n.T("tally.rule", "{rule}: {problem}", "rule", ru.Name, "problem", err.Error()))
 			}
 			x, err := f.SQL(func(ref Ref) string {
 				n := s.root
@@ -44,7 +46,7 @@ func (e *Engine) TallySQL(c *Catalog, o *Object, rules []PointRule, where string
 				return s.column(n, n.o.byName[ref.Field])
 			})
 			if err != nil {
-				return "", nil, Refuse(400, "%s: %s", ru.Name, err)
+				return "", nil, Refusing(400, i18n.T("tally.rule", "{rule}: {problem}", "rule", ru.Name, "problem", err.Error()))
 			}
 			cols = append(cols, fmt.Sprintf("CASE WHEN coalesce(%s, 0) THEN %d ELSE 0 END", x, ru.Points))
 		case e.earned[ru.Each] != "":
@@ -56,7 +58,7 @@ func (e *Engine) TallySQL(c *Catalog, o *Object, rules []PointRule, where string
 				found = found || p.table == table && p.column == column && (p.parent == o.Table || p.parent == "record")
 			}
 			if !found {
-				return "", nil, Refuse(400, "%s: nothing called %s points at %s.", ru.Name, ru.Each, strings.ToLower(o.Plural))
+				return "", nil, Refusing(400, i18n.T("tally.nothing", "{rule}: nothing called {name} points at {plural}.", "rule", ru.Name, "name", ru.Each, "plural", strings.ToLower(o.Plural)))
 			}
 			cols = append(cols, fmt.Sprintf("%d * (SELECT count(*) FROM %s x WHERE x.%s = r.id)", ru.Points, Ident(table), Ident(column)))
 		default:

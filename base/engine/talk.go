@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 func (s *Select) heard(c, i string) string {
@@ -126,23 +128,23 @@ func (w *Work) Note(n Note, how Manner, mentioned map[int64]*Viewer) (int64, err
 	n.Subject, n.Body = strings.TrimSpace(n.Subject), strings.TrimSpace(n.Body)
 	switch {
 	case w.V == nil || w.V.ID == 0:
-		return 0, Refuse(403, "Only someone signed in writes on a record.")
+		return 0, Refusing(403, i18n.T("talk.signed_in", "Only someone signed in writes on a record."))
 	case len(n.Records) == 0 || len(n.Records) > 20:
-		return 0, Refuse(400, "Put it on 1 to 20 records.")
+		return 0, Refusing(400, i18n.T("talk.records", "Put it on 1 to 20 records."))
 	case how.Kind == "note" && n.Body == "":
-		return 0, &Error{Status: 400, Fields: []FieldError{{"body", "Write the note."}}}
+		return 0, RefusingOn("body", i18n.T("talk.empty", "Write the note."))
 	case len(n.Body) > 32<<10:
-		return 0, &Error{Status: 400, Fields: []FieldError{{"body", "Keep it under 32 KB."}}}
+		return 0, RefusingOn("body", i18n.T("talk.long", "Keep it under 32 KB."))
 	case len(n.Subject) > 255:
-		return 0, &Error{Status: 400, Fields: []FieldError{{"subject", "Keep the subject under 255 characters."}}}
+		return 0, RefusingOn("subject", i18n.T("talk.subject", "Keep the subject under 255 characters."))
 	case len(n.Mentions) > 20:
-		return 0, Refuse(400, "Name 20 people at most.")
+		return 0, Refusing(400, i18n.T("talk.people", "Name 20 people at most."))
 	}
 	at := w.Now
 	if n.OccurredAt != "" {
 		t, err := time.Parse(time.RFC3339, n.OccurredAt)
 		if err != nil {
-			return 0, &Error{Status: 400, Fields: []FieldError{{"occurred_at", "When it happened is a time like 2026-12-05T15:04:05Z."}}}
+			return 0, RefusingOn("occurred_at", i18n.T("talk.when", "When it happened is a time like 2026-12-05T15:04:05Z."))
 		}
 		at = t.UTC().Format(Stamp)
 	}
@@ -236,11 +238,11 @@ func (w *Work) Above(o *Object, id int64, row map[string]any, link func(record i
 func (w *Work) Readable(id int64) (*Object, error) {
 	o, err := w.Kind(id)
 	if err != nil || o == nil || !o.Stored() {
-		return nil, CmpErr(Ignore(err, sql.ErrNoRows), Refuse(404, "There's no such record, or it isn't yours to see."))
+		return nil, CmpErr(Ignore(err, sql.ErrNoRows), Refusing(404, i18n.T("talk.no_record", "There's no such record, or it isn't yours to see.")))
 	}
 	row, err := w.Row(o, id, "read")
 	if err != nil || row == nil || row["_deleted_at"] != nil {
-		return nil, CmpErr(err, Refuse(404, "There's no such record, or it isn't yours to see."))
+		return nil, CmpErr(err, Refusing(404, i18n.T("talk.no_record", "There's no such record, or it isn't yours to see.")))
 	}
 	return o, nil
 }
@@ -248,7 +250,7 @@ func (w *Work) Readable(id int64) (*Object, error) {
 func (w *Work) Mentionable(id int64, them *Viewer, records []int64, placed map[int64]*Object) error {
 	var name string
 	if err := w.Tx.QueryRowContext(w.Ctx, `SELECT name FROM _user WHERE id = ? AND gone_at IS NULL`, id).Scan(&name); err != nil {
-		return CmpErr(Ignore(err, sql.ErrNoRows), &Error{Status: 400, Fields: []FieldError{{"mentions", "Mention someone who may open the CRM."}}})
+		return CmpErr(Ignore(err, sql.ErrNoRows), RefusingOn("mentions", i18n.T("talk.mention", "Mention someone who may open {app}.")))
 	}
 	as := *w
 	as.V = them
@@ -256,7 +258,7 @@ func (w *Work) Mentionable(id int64, them *Viewer, records []int64, placed map[i
 		if row, err := as.Row(placed[record], record, "read"); err != nil {
 			return err
 		} else if row == nil {
-			return &Error{Status: 400, Fields: []FieldError{{"mentions", name + " can't see this record, so they can't be mentioned."}}}
+			return RefusingOn("mentions", i18n.T("talk.mention_unseen", "{name} can't see this record, so they can't be mentioned.", "name", name))
 		}
 	}
 	return nil
@@ -273,11 +275,11 @@ func (e *Engine) ChangeActivity(ctx context.Context, v *Viewer, id int64, subjec
 			for i, k := range written {
 				theirs[i] = "a " + k + "'s"
 			}
-			return Refuse(400, "Only %s words are changed after they are written.", either(theirs))
+			return Refusing(400, i18n.T("talk.cant_change", "Only {kinds} words are changed after they are written.", "kinds", either(theirs)))
 		}
 		if body != nil {
 			if kind == "note" && strings.TrimSpace(*body) == "" || len(*body) > 32<<10 {
-				return &Error{Status: 400, Fields: []FieldError{{"body", "A note has words, under 32 KB."}}}
+				return RefusingOn("body", i18n.T("talk.words", "A note has words, under 32 KB."))
 			}
 			if err := w.Exec(`UPDATE item SET body = ?, updated_at = ? WHERE id = ?`, strings.TrimSpace(*body), w.Now, id); err != nil {
 				return err
@@ -342,11 +344,11 @@ func (w *Work) authored(id int64, admin bool) (string, int64, error) {
 		s.heard("c", "i")), id).Scan(&kind, &conversation, &by)
 	switch {
 	case err == sql.ErrNoRows:
-		return "", 0, Refuse(404, "There's no such activity, or it isn't yours to see.")
+		return "", 0, Refusing(404, i18n.T("talk.none", "There's no such activity, or it isn't yours to see."))
 	case err != nil:
 		return "", 0, err
 	case by == nil || by != w.Me() && !(admin && w.V.Admin):
-		return "", 0, Refuse(403, "Only whoever wrote it changes or removes it.")
+		return "", 0, Refusing(403, i18n.T("talk.not_yours", "Only whoever wrote it changes or removes it."))
 	}
 	return kind, conversation, nil
 }

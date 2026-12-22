@@ -36,7 +36,7 @@ type bookSheet struct{ name, file string }
 func openBook(r io.ReaderAt, size int64) (*book, error) {
 	z, err := zip.NewReader(r, size)
 	if err != nil {
-		return nil, refuse("That isn't a workbook the CRM can read (it may be protected by a password, or an older .xls)." + saveAsCSV)
+		return nil, refuse("That isn't a workbook that can be read (it may be protected by a password, or an older .xls)." + saveAsCSV)
 	}
 	b := &book{z: z, files: map[string]*zip.File{}}
 	for _, f := range z.File {
@@ -109,7 +109,7 @@ func (b *book) open(name string, most int64) (*xml.Decoder, io.Closer, error) {
 		return nil, nil, refuse("The workbook has no %s, so it can't be read."+saveAsCSV, path.Base(name))
 	}
 	if f.UncompressedSize64 > uint64(most) {
-		return nil, nil, refuse("The workbook's %s is larger than the CRM reads (%d MB)."+saveAsCSV, path.Base(name), most>>20)
+		return nil, nil, refuse("The workbook's %s is larger than the most that is read (%d MB)."+saveAsCSV, path.Base(name), most>>20)
 	}
 	rc, err := f.Open()
 	if err != nil {
@@ -152,7 +152,7 @@ func token(d *xml.Decoder) (xml.Token, error) {
 		return nil, refuse("The workbook can't be read: %s."+saveAsCSV, tidy(err))
 	}
 	if dir, ok := t.(xml.Directive); ok && strings.HasPrefix(strings.ToUpper(strings.TrimSpace(string(dir))), "DOCTYPE") {
-		return nil, refuse("The workbook carries a DTD, which the CRM doesn't read." + saveAsCSV)
+		return nil, refuse("The workbook carries a DTD, which is never read." + saveAsCSV)
 	}
 	return t, nil
 }
@@ -288,7 +288,7 @@ func (b *book) rows(s bookSheet, each func(int64, []string) error) error {
 					col = cellColumn(ref)
 				}
 				if col >= mostColumns {
-					return refuse("%s has a cell beyond column %d, the most the CRM reads."+saveAsCSV, s.name, mostColumns)
+					return refuse("%s has a cell beyond column %d, the most that are read."+saveAsCSV, s.name, mostColumns)
 				}
 			case "v":
 				inV = inCell
@@ -360,7 +360,7 @@ func (b *book) cell(kind, style, v string) (string, error) {
 		if s, err := strconv.Atoi(style); err == nil && s >= 0 && s < len(b.dayStyle) && b.dayStyle[s] {
 			t, ok := serial(x, b.from1904)
 			if !ok {
-				return "", refuseText("it is a day the CRM can't place")
+				return "", refuseText("it is a day that can't be placed")
 			}
 			if x == float64(int64(x)) {
 				return t.Format("2006-01-02"), nil
@@ -369,7 +369,7 @@ func (b *book) cell(kind, style, v string) (string, error) {
 		}
 		return strconv.FormatFloat(x, 'f', -1, 64), nil
 	}
-	return "", refuseText("its type, " + kind + ", is one the CRM doesn't read")
+	return "", refuseText("its type, " + kind + ", is one that isn't read")
 }
 
 type refuseText string

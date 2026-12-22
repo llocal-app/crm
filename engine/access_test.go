@@ -476,12 +476,12 @@ func TestEveryWayInIsSwept(t *testing.T) {
 	// skill and their skills, no record, and who holds each only to an Admin (TestRouting);
 	// FlowsToRun names flows the viewer may start by hand, and no record; Address only makes a path whole;
 	// ZoomHost says what Zoom does for the person asking, no record.
-	neither := []string{"ZoomHost", "Address", "Sends", "VisitorZone", "SampleIn", "Skills", "FlowsToRun", "Catalog", "Before", "Handle", "Queue", "Work", "Reconcile", "Atomic", "Tally", "Tallied", "CheckRules", "TagNames", "Today", "DB", "Submitted", "FormFlows", "Tick", "WorkFor", "Addressed", "AnswersByMail", "SetKey", "Sealing", "WorkOn", "Seller", "Hides"}
+	neither := []string{"ZoomHost", "Address", "Sends", "VisitorZone", "SampleIn", "Skills", "FlowsToRun", "Catalog", "Before", "Handle", "Queue", "Work", "Reconcile", "Atomic", "Tally", "Tallied", "CheckRules", "TagNames", "Today", "DB", "Submitted", "Tick", "WorkFor", "Addressed", "AnswersByMail", "SetKey", "Sealing", "WorkOn", "Seller", "Hides"}
 	// What an app and its parts register before the engine takes a request, and what they registered.
-	registers := []string{"After", "Alike", "Beginning", "BellLine", "Coming", "ConnectAgain", "Deleting", "Demo", "Earning", "JobWords", "Landing", "Making", "Noticed", "Notices", "Repeat", "SetupParts", "Signal", "Start", "Step", "Talk", "Trait", "Trigger", "Undone", "Unit", "Untold", "Vendor", "VendorHost", "VendorName", "Words"}
+	registers := []string{"After", "Alike", "Beginning", "BellLine", "Coming", "ConnectAgain", "Deleting", "Demo", "Earning", "JobWords", "Landing", "Making", "Noticed", "Notices", "Repeat", "SetupParts", "Signal", "Start", "Step", "OwnDomain", "Talk", "Telling", "Trait", "Trigger", "Undone", "Unit", "Untold", "Vendor", "VendorHost", "VendorName", "Words"}
 	// What the engine gives the parts built on it, never a request: each takes the viewer its caller has already read
 	// the record for, answers within a write, or says what a statement is.
-	parts := []string{"BellLines", "BellPageSQL", "BellSQL", "Called", "ChangeAs", "Compile", "DoStep", "DropFiles", "DropStaging", "Exists", "FileRow", "FindSQL", "Hears", "HearsSQL", "HoldingsSQL", "In", "ItemsSQL", "JobKinds", "KeepFile", "KeyFor", "ListIn", "ListSQL", "Load", "LoadRun", "LoadSame", "MayChange", "Mentioned", "MergeParts", "NextSQL", "NoticeWords", "OnRecord", "OnRow", "Params", "PastSQL", "Prepare", "PullJob", "Puller", "Quiet", "Ready", "ReportSQL", "RollupSQL", "RowSQL", "RunOf", "RunsOf", "SameBy", "Seal", "Select", "Sliced", "StageFile", "Staging", "Stamp", "StoredRow", "TallySQL", "Tonight", "TotalsSQL", "TrimBell", "TrimRuns", "Unseal", "ValueAt", "Write", "ZoneOf"}
+	parts := []string{"BellLines", "BellPageSQL", "BellSQL", "Called", "ChangeAs", "Compile", "DoStep", "DropFiles", "DropStaging", "Exists", "FileRow", "FindSQL", "Hears", "HearsSQL", "HoldingsSQL", "In", "ItemsSQL", "JobKinds", "KeepFile", "KeyFor", "ListIn", "ListSQL", "Load", "LoadRun", "LoadSame", "MayChange", "Mentioned", "MergeParts", "NextSQL", "NoticeWords", "OnRecord", "OpenFile", "OnRow", "Params", "PastSQL", "Prepare", "PullJob", "Puller", "Quiet", "Ready", "ReportSQL", "RollupSQL", "RowSQL", "RunOf", "RunsOf", "SameBy", "Seal", "Select", "Sliced", "StageFile", "Staging", "Stamp", "StoredRow", "TallySQL", "Tonight", "TotalsSQL", "TrimBell", "TrimRuns", "Unseal", "ValueAt", "Write", "ZoneOf"}
 	// An Admin's alone: each is refused everyone else, in TestSetupIsAnAdmins.
 	admins := []string{"Settings", "SetObjectAccess", "SetFieldAccess", "SetTeamObjects", "HandOn", "Holdings", "Audit", "SavePipeline", "Erase", "Erasing", "Storage",
 		"Removed", "CheckFormula", "Sample", "TryRule", "SaveSections", "Company", "SetCompany", "LearnZone", "Conversion", "ChangeType",
@@ -512,15 +512,15 @@ func TestEveryWayInIsSwept(t *testing.T) {
 		"googleCalendar.Changes", "googleCalendar.Busy", "googleCalendar.Put", "googleCalendar.Cancel", "outlookCalendar.Changes", "outlookCalendar.Busy", "outlookCalendar.Put", "outlookCalendar.Cancel",
 		"standInCalendar.Changes", "standInCalendar.Busy", "standInCalendar.Put", "standInCalendar.Cancel", "untilQuote.Read", "wrapped.Write", "SentenceCase", "Pipeline.Needs", "FreeMail",
 		"Step.MarshalJSON", "Step.UnmarshalJSON", "Detail.MarshalJSON", "Detail.UnmarshalJSON",
-		"Error.Error", "RateLimited.Error", "Wait.Error", "Answered.Error"}
-	for _, name := range strings.Fields(`Str Num Table Handle Refusing RefusingOn Refuse Each Ident Ints ExportObject ActivityObject OnName Inline FlowViewer NullID PlainWords CheckTold Listed ManagerOf
+		"Error.Error", "FieldError.String", "RateLimited.Error", "Wait.Error", "Answered.Error"}
+	for _, name := range strings.Fields(`Str Num Table Handle Refusing RefusingOn Wrong WrongAs Each Ident Ints ExportObject ActivityObject OnName Inline FlowViewer NullID PlainWords CheckTold Listed ManagerOf
 		Norm Singular PlainName SourceObject Ignore Count FirstProblem TextOf Moment Clip Unstage PublicAddress StageOf PathSQL Optional WholeNum Counted Bounded LocalDay Normal NormalPhone NormalDomain NormalName
 		OnlyAdmin HandOnSQL Unchanged Nullable RefKey Shown Same Sanitize TurnedDown CmpErr OpenHoursOf`) {
 		plain = append(plain, name)
 	}
 	// Types a part holds only inside a write, a step, a pull or a statement already made for a viewer, and the
 	// catalog's own; a system people move from has a Puller's five.
-	given := []string{"Work", "Checking", "Doing", "Pulling", "Select", "Catalog", "Object", "Field", "Change", "Viewer", "Reach", "Rules", "OpenHours", "FileInfo", "hubspot", "salesforce", "zendesk"}
+	given := []string{"Work", "Checking", "Doing", "Pulling", "Select", "Catalog", "Object", "Field", "Change", "Viewer", "Reach", "Rules", "OpenHours", "hubspot", "salesforce", "zendesk"}
 	engine := reflect.TypeOf(&Engine{})
 	for i := range engine.NumMethod() {
 		if name := engine.Method(i).Name; !slices.Contains(swept, name) && !slices.Contains(refused, name) && !slices.Contains(neither, name) && !slices.Contains(registers, name) && !slices.Contains(parts, name) && !slices.Contains(admins, name) && !slices.Contains(strangers, name) {

@@ -47,7 +47,7 @@ var hsTypes = map[string]string{"string": "text", "number": "number", "date": "d
 
 func (hubspot) Base(c base.Credentials) (string, error) {
 	if c.Token == "" {
-		return "", base.Refuse(400, "Paste the service key, or the legacy app’s access token.")
+		return "", refuse(400, "Paste the service key, or the legacy app’s access token.")
 	}
 	return hubspotAPI, nil
 }
@@ -66,7 +66,7 @@ func (hubspot) Who(ctx context.Context, p *base.Pulling) (string, string, error)
 		return "", "", err
 	}
 	if a.Portal == "" {
-		return "", "", base.Refuse(400, "HubSpot didn’t say which account this is.")
+		return "", "", refuse(400, "HubSpot didn’t say which account this is.")
 	}
 	return a.Portal.String(), "portal " + a.Portal.String(), nil
 }
@@ -520,7 +520,7 @@ func (h hubspot) Page(ctx context.Context, p *base.Pulling, object, at string) (
 	}
 	t, err := time.Parse(time.RFC3339, last)
 	if err != nil || t.UnixMilli() <= from {
-		return nil, at, false, base.Refuse(400, "HubSpot changed more than %d %s at one moment, more than its search can reach.", hsSearchMost, object)
+		return nil, at, false, refuse(400, "HubSpot changed more than %d %s at one moment, more than its search can reach.", hsSearchMost, object)
 	}
 	return out, fmt.Sprintf("%d|", t.UnixMilli()), false, nil
 }

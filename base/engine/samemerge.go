@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 type MergePlan struct {
@@ -155,7 +157,7 @@ func (e *Engine) SamePlan(ctx context.Context, v *Viewer, object string, a, b, r
 		return nil, err
 	}
 	if a == b {
-		return nil, Refuse(400, "Pick two different records to merge.")
+		return nil, Refusing(400, i18n.T("merge.two", "Pick two different records to merge."))
 	}
 	for _, id := range []int64{a, b} {
 		if _, err := e.Get(ctx, v, object, id, []string{"id"}); err != nil {
@@ -239,7 +241,7 @@ func (w *Work) raw(o *Object, id int64) (map[string]map[string]any, error) {
 
 func (w *Work) merge(o *Object, keep, lose int64, values map[string]any, plan bool, rule *SameRule) (int64, error) {
 	if keep == lose {
-		return 0, Refuse(400, "Pick two different records to merge.")
+		return 0, Refusing(400, i18n.T("merge.two", "Pick two different records to merge."))
 	}
 	if w.V != nil {
 		if _, _, err := w.Mine(o.Name, keep); err != nil {
@@ -249,7 +251,7 @@ func (w *Work) merge(o *Object, keep, lose int64, values map[string]any, plan bo
 			return 0, err
 		}
 		if o.Kind == "record" && !w.e.Access.May(w.V, o, "delete") {
-			return 0, Refuse(403, "You can't merge %s: a merge deletes one of the two, and you may not delete them.", strings.ToLower(o.Plural))
+			return 0, Refusing(403, i18n.T("merge.cant", "You can't merge {plural}: a merge deletes one of the two, and you may not delete them.", "plural", strings.ToLower(o.Plural)))
 		}
 	}
 	kept, err := w.Row(o, keep, "")
@@ -261,7 +263,7 @@ func (w *Work) merge(o *Object, keep, lose int64, values map[string]any, plan bo
 		return 0, err
 	}
 	if kept == nil || gone == nil || kept["_deleted_at"] != nil || gone["_deleted_at"] != nil || kept["_object"] != gone["_object"] {
-		return 0, Refuse(404, "There's no such %s.", strings.ToLower(o.Label))
+		return 0, Refusing(404, i18n.T("merge.no_record", "There's no such {object}.", "object", strings.ToLower(o.Label)))
 	}
 	final, hidden := map[string]any{}, map[string]any{}
 	if plan {
@@ -558,33 +560,33 @@ func (e *Engine) SameUndo(ctx context.Context, v *Viewer, id int64) (*Unmerged, 
 		err := w.Tx.QueryRowContext(w.Ctx, `SELECT object_id, keep_id, lose_id, merged_at, undone_at, keep_before, keep_after, lose_before, history_from, history_to FROM same_merge WHERE id = ?`, id).
 			Scan(&object, &keep, &lose, &at, &undone, &keepBefore, &keepAfter, &loseBefore, &from, &to)
 		if err == sql.ErrNoRows {
-			return Refuse(404, "There's no such merge, or it can't be undone any more.")
+			return Refusing(404, i18n.T("merge.none", "There's no such merge, or it can't be undone any more."))
 		} else if err != nil {
 			return err
 		}
 		o := w.C.ByID[object.Int64]
 		if o == nil {
-			return Refuse(404, "There's no such merge, or it can't be undone any more.")
+			return Refusing(404, i18n.T("merge.none", "There's no such merge, or it can't be undone any more."))
 		}
 		if w.V != nil {
 			if seen, err := w.Row(o, keep.Int64, "read"); err != nil || seen == nil {
-				return CmpErr(err, Refuse(404, "There's no such merge, or it can't be undone any more."))
+				return CmpErr(err, Refusing(404, i18n.T("merge.none", "There's no such merge, or it can't be undone any more.")))
 			}
 			if mine, err := w.Row(o, lose.Int64, "change"); err != nil || mine == nil {
-				return CmpErr(err, Refuse(403, "You can't undo this merge."))
+				return CmpErr(err, Refusing(403, i18n.T("merge.cant_undo", "You can't undo this merge.")))
 			}
 			if _, _, err := w.Mine(o.Name, keep.Int64); err != nil {
 				return err
 			}
 			if !w.e.Access.May(w.V, o, "delete") {
-				return Refuse(403, "You can't undo this merge.")
+				return Refusing(403, i18n.T("merge.cant_undo", "You can't undo this merge."))
 			}
 		}
 		if undone.Valid {
-			return Refuse(409, "This merge was undone already.")
+			return Refusing(409, i18n.T("merge.undone", "This merge was undone already."))
 		}
 		if at < w.e.Now().AddDate(0, 0, -30).UTC().Format(Stamp) {
-			return Refuse(409, "A merge can be undone for 30 days, and this one is older.")
+			return Refusing(409, i18n.T("merge.too_old", "A merge can be undone for 30 days, and this one is older."))
 		}
 		var keepDeleted sql.NullString
 		var loseWith sql.NullInt64
@@ -592,10 +594,10 @@ func (e *Engine) SameUndo(ctx context.Context, v *Viewer, id int64) (*Unmerged, 
 			return err
 		}
 		if keepDeleted.Valid {
-			return Refuse(409, "The record that stayed is in the Recycle Bin, or was merged again: bring it back first.")
+			return Refusing(409, i18n.T("merge.survivor_gone", "The record that stayed is in the Recycle Bin, or was merged again: bring it back first."))
 		}
 		if loseWith.Int64 != lose.Int64 {
-			return Refuse(409, "The record that went is no longer merged away.")
+			return Refusing(409, i18n.T("merge.not_away", "The record that went is no longer merged away."))
 		}
 		var moved []int64
 		err = Each(w.Ctx, w.Tx, `SELECT table_name, column_name, row_key FROM same_moved WHERE merge_id = ?`, []any{id}, func(rows *sql.Rows) error {
@@ -806,10 +808,10 @@ func (e *Engine) sureMerges(ctx context.Context, j *Job) error {
 		}
 		err = e.Write(ctx, ruler(rule), func(w *Work) error {
 			if rule == nil || rule.Broken != "" || rule.Action != "merge" {
-				return Refuse(409, "The rule is no longer one that merges.")
+				return Refusing(409, i18n.T("merge.rule_changed", "The rule is no longer one that merges."))
 			}
 			if sure, err := w.sure(rule, a, b); err != nil || !sure {
-				return CmpErr(err, Refuse(409, "Not sure any more."))
+				return CmpErr(err, Refusing(409, i18n.T("merge.unsure", "Not sure any more.")))
 			}
 			keep, lose, err := survivor(w.Ctx, w.Tx, rule.Survivor == "newer", a, b)
 			if err != nil {

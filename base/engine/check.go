@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/llocal-app/crm/base/bundle"
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 type Check struct {
@@ -819,7 +820,7 @@ func (e *Engine) ImportReport(ctx context.Context, v *Viewer, id int64) (*Check,
 	case r.Summary.Trial != nil:
 		return r.Summary.Trial, nil
 	}
-	return nil, Refuse(404, "This import has no check yet: it comes once a trial or the move has run.")
+	return nil, Refusing(404, i18n.T("check.none", "This import has no check yet: it comes once a trial or the move has run."))
 }
 
 func (e *Engine) CheckImport(ctx context.Context, v *Viewer, id int64) (*Check, error) {
@@ -831,10 +832,10 @@ func (e *Engine) CheckImport(ctx context.Context, v *Viewer, id int64) (*Check, 
 		return nil, err
 	}
 	if r.State != "done" {
-		return nil, Refuse(409, "Only a move that has loaded is checked again.")
+		return nil, Refusing(409, i18n.T("check.not_loaded", "Only a move that has loaded is checked again."))
 	}
 	if _, err := os.Stat(e.importAbs(id, "db")); err != nil {
-		return nil, Refuse(400, "This move can no longer be counted again: what it was read into is removed a week after it ends. The check stands as it was counted then.")
+		return nil, Refusing(400, i18n.T("check.too_late", "This move can no longer be counted again: what it was read into is removed a week after it ends. The check stands as it was counted then."))
 	}
 	l, err := e.loader(ctx, r)
 	if err != nil {
@@ -913,11 +914,11 @@ func (e *Engine) UndoImport(ctx context.Context, v *Viewer, id int64) (*ImportRu
 	}
 	switch {
 	case r.Undoing:
-		return nil, Refuse(409, "This import is being undone already.")
+		return nil, Refusing(409, i18n.T("undo.under_way", "This import is being undone already."))
 	case r.State != "done" && r.State != "failed":
-		return nil, Refuse(409, "Only a move that has loaded can be undone.")
+		return nil, Refusing(409, i18n.T("undo.not_loaded", "Only a move that has loaded can be undone."))
 	case r.UndoBy != "" && e.Now().Format(time.DateOnly) > r.UndoBy:
-		return nil, Refuse(400, "This import can no longer be undone: Undo was there until %s. Delete what it made from the lists instead.", r.UndoBy)
+		return nil, Refusing(400, i18n.T("undo.too_late", "This import can no longer be undone: Undo was there until {day}. Delete what it made from the lists instead.", "day", r.UndoBy))
 	}
 	if err := e.Queue(ctx, e.db, "import_undo", fmt.Sprint(id), e.Now()); err != nil {
 		return nil, err
@@ -1325,14 +1326,14 @@ func (e *Engine) HandWaiting(ctx context.Context, v *Viewer, id int64, source st
 		i = slices.IndexFunc(m.Users, func(u UserMap) bool { return u.Source == source })
 	}
 	if i < 0 {
-		return nil, Refuse(404, "There's no such person in this import's mapping.")
+		return nil, Refusing(404, i18n.T("import.no_person", "There's no such person in this import's mapping."))
 	}
 	var here int
 	if err := e.db.QueryRowContext(ctx, `SELECT count(*) FROM _user WHERE id = ? AND gone_at IS NULL`, to).Scan(&here); err != nil {
 		return nil, err
 	}
 	if here == 0 {
-		return nil, Refuse(400, "That person isn't here.")
+		return nil, Refusing(400, i18n.T("import.person_gone", "That person isn't here."))
 	}
 	m.Users[i].To = to
 	raw, _ := json.Marshal(m)
@@ -1374,7 +1375,7 @@ func (e *Engine) RetryImportRow(ctx context.Context, v *Viewer, id int64, object
 		return nil, err
 	}
 	if r.State != "ready" && r.State != "done" || r.Undoing {
-		return nil, Refuse(409, "A row is tried again after a trial or the move, not now.")
+		return nil, Refusing(409, i18n.T("import.row_later", "A row is tried again after a trial or the move, not now."))
 	}
 	r.DryRun = r.State == "ready"
 	l, err := e.loader(ctx, r)
@@ -1385,12 +1386,12 @@ func (e *Engine) RetryImportRow(ctx context.Context, v *Viewer, id int64, object
 	om := l.maps[object]
 	var content, state string
 	if err := l.stage.QueryRowContext(ctx, `SELECT content, state FROM import_row WHERE source_object = ? AND source_id = ?`, object, sourceID).Scan(&content, &state); err == sql.ErrNoRows || om == nil || om.To == "" {
-		return nil, Refuse(404, "There's no such row in this import.")
+		return nil, Refusing(404, i18n.T("import.no_row", "There's no such row in this import."))
 	} else if err != nil {
 		return nil, err
 	}
 	if state != "refused" || content == "" {
-		return nil, Refuse(409, "That row isn't refused: there is nothing to put right.")
+		return nil, Refusing(409, i18n.T("import.row_fine", "That row isn't refused: there is nothing to put right."))
 	}
 	var line map[string]any
 	if err := json.Unmarshal([]byte(content), &line); err != nil {

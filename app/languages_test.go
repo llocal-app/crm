@@ -20,7 +20,7 @@ var layers = []words.Layer{
 
 func TestTheCatalog(t *testing.T) { words.Hold(t, nil, layers...) }
 
-func TestNoWordsOutsideTheCatalog(t *testing.T) { words.Swept(t, 4096, layers...) }
+func TestNoWordsOutsideTheCatalog(t *testing.T) { words.Swept(t, 3818, layers...) }
 
 // TestPolishSaysTheProof: the proof's second language has its own plurals and order.
 func TestPolishSaysTheProof(t *testing.T) {

@@ -35,7 +35,6 @@ type Detail struct {
 	Days    int      `json:"days,omitempty"`
 	Hour    int      `json:"hour,omitempty"`
 	Minute  int      `json:"minute,omitempty"`
-	Form    int64    `json:"form,omitempty"`
 	Kinds   []string `json:"kinds,omitempty"`
 	Words   []string `json:"words,omitempty"`
 	AtLeast int      `json:"at_least,omitempty"`
@@ -106,10 +105,10 @@ func (e *Engine) Compile(ctx context.Context, q Queryer, c *Catalog, spec FlowSp
 	k := &Checking{Ctx: ctx, e: e, Q: q, c: c, f: f}
 	bad := k.bad
 	if f.name == "" || len(f.name) > 120 {
-		bad("name", Refuse(400, "A flow needs a name, of 120 characters at most."))
+		bad("name", Refusing(400, i18n.T("flow.name", "A flow needs a name, of 120 characters at most.")))
 	}
 	if !slices.Contains(e.triggers(), spec.Trigger) {
-		bad("trigger", Refuse(400, "When is one of: %s.", strings.Join(e.triggers(), ", ")))
+		bad("trigger", Refusing(400, i18n.T("flow.when", "When is one of: {kinds}.", "kinds", strings.Join(e.triggers(), ", "))))
 		return f, k.problems
 	}
 	if err := e.owned(&f.spec); err != nil {
@@ -120,7 +119,7 @@ func (e *Engine) Compile(ctx context.Context, q Queryer, c *Catalog, spec FlowSp
 	if spec.Object != "" {
 		o, err := c.Object(spec.Object)
 		if err == nil && !o.Stored() {
-			err = Refuse(400, "%s are not records a flow can be about.", o.Plural)
+			err = Refusing(400, i18n.T("flow.not_about", "{plural} are not records a flow can be about.", "plural", o.Plural))
 		}
 		if err != nil {
 			bad("object", err)
@@ -128,7 +127,7 @@ func (e *Engine) Compile(ctx context.Context, q Queryer, c *Catalog, spec FlowSp
 		}
 		f.object = o
 	} else if spec.Trigger != "time_of_day" {
-		bad("object", Refuse(400, "Say what kind of record the flow is about."))
+		bad("object", Refusing(400, i18n.T("flow.about_what", "Say what kind of record the flow is about.")))
 		return f, k.problems
 	}
 	if !slices.Contains([]string{"", "each", "once", "day", "week"}, spec.Runs) {
@@ -138,7 +137,7 @@ func (e *Engine) Compile(ctx context.Context, q Queryer, c *Catalog, spec FlowSp
 	}
 	for _, role := range spec.RunBy {
 		if f.object == nil || !slices.Contains(c.roles, role) {
-			bad("run_by", Refusing(400, i18n.T("flow.run_by", "Only a flow about records is run by hand, by the CRM’s roles.")))
+			bad("run_by", Refusing(400, i18n.T("flow.run_by", "Only a flow about records is run by hand, by {app}’s roles.")))
 			break
 		}
 	}
@@ -147,7 +146,7 @@ func (e *Engine) Compile(ctx context.Context, q Queryer, c *Catalog, spec FlowSp
 	case "field_becomes":
 		fl := f.object.byName[d.Field]
 		if fl == nil || fl.Column == "" {
-			bad("trigger_detail.field", Refuse(400, "%s have no field called %s.", f.object.Plural, d.Field))
+			bad("trigger_detail.field", Refusing(400, i18n.T("field.none", "{plural} have no field called {name}.", "plural", f.object.Plural, "name", d.Field)))
 		} else if v, err := c.Value(fl, d.Value, false); err != nil {
 			bad("trigger_detail.value", err)
 		} else {
@@ -156,20 +155,15 @@ func (e *Engine) Compile(ctx context.Context, q Queryer, c *Catalog, spec FlowSp
 	case "date_near":
 		fl := f.object.byName[d.Field]
 		if fl == nil || fl.Column == "" || fl.As() != "date" && fl.As() != "datetime" {
-			bad("trigger_detail.field", Refuse(400, "%s have no date called %s.", f.object.Plural, d.Field))
+			bad("trigger_detail.field", Refusing(400, i18n.T("flow.no_date", "{plural} have no date called {name}.", "plural", f.object.Plural, "name", d.Field)))
 		}
 		if d.Days < -365 || d.Days > 365 {
-			bad("trigger_detail.days", Refuse(400, "Days are from -365 to 365: 7 is a week before the date, -2 two days after it."))
+			bad("trigger_detail.days", Refusing(400, i18n.T("flow.days", "Days are from -365 to 365: 7 is a week before the date, -2 two days after it.")))
 		}
 		fallthrough
 	case "time_of_day":
 		if d.Hour < 0 || d.Hour > 23 || d.Minute < 0 || d.Minute > 59 {
-			bad("trigger_detail.hour", Refuse(400, "A time of day is an hour from 0 to 23 and a minute from 0 to 59, in the company's time zone."))
-		}
-	case "form":
-		var object int64
-		if err := q.QueryRowContext(ctx, `SELECT object_id FROM form WHERE id = ?`, d.Form).Scan(&object); err != nil || object != f.object.ID {
-			bad("trigger_detail.form", Refuse(400, "Pick a form that makes %s.", strings.ToLower(f.object.Plural)))
+			bad("trigger_detail.hour", Refusing(400, i18n.T("flow.time_of_day", "A time of day is an hour from 0 to 23 and a minute from 0 to 59, in the company's time zone.")))
 		}
 	case "activity":
 		for _, kind := range d.Kinds {
@@ -195,11 +189,11 @@ func (e *Engine) Compile(ctx context.Context, q Queryer, c *Catalog, spec FlowSp
 		}
 	}
 	_, own := e.flowTriggers[spec.Trigger]
-	k.asItIs = own || clocked(spec.Trigger) || slices.Contains([]string{"form", "activity", "by_hand"}, spec.Trigger)
+	k.asItIs = own || clocked(spec.Trigger) || slices.Contains([]string{"activity", "by_hand"}, spec.Trigger)
 	f.criteria = k.parse("criteria", spec.Criteria, formula.Checkbox, !k.asItIs)
 	f.stop = k.parse("stop_when", spec.Stop, formula.Checkbox, false)
 	if len(spec.Steps) == 0 || len(spec.Steps) > 50 {
-		bad("steps", Refuse(400, "A flow has from 1 to 50 steps."))
+		bad("steps", Refusing(400, i18n.T("flow.steps_most", "A flow has from 1 to 50 steps.")))
 	}
 	for i, s := range spec.Steps {
 		k.i, k.st = i, &step{Step: s, values: map[string]any{}}
@@ -211,10 +205,10 @@ func (e *Engine) Compile(ctx context.Context, q Queryer, c *Catalog, spec FlowSp
 				k.Bad("on", Refusing(400, i18n.T("flow.on_branch", "A step runs on one side of an If that comes before it.")))
 			}
 		default:
-			k.Bad("on", Refuse(400, "A step runs on approved or rejected, after an Ask."))
+			k.Bad("on", Refusing(400, i18n.T("flow.on_answer", "A step runs on approved or rejected, after an Ask.")))
 		}
 		if kind := e.stepKinds.of[s.Do]; kind == nil {
-			k.Bad("do", Refuse(400, "A step does one of: %s.", strings.Join(e.stepKinds.names, ", ")))
+			k.Bad("do", Refusing(400, i18n.T("flow.step_kinds", "A step does one of: {kinds}.", "kinds", strings.Join(e.stepKinds.names, ", "))))
 		} else {
 			kind.Check(k)
 		}
@@ -253,7 +247,7 @@ func (e *Engine) MergeParts(c *Catalog, o *Object, text string) ([]MergePart, er
 	last := 0
 	for _, m := range MergeMark.FindAllStringSubmatchIndex(text, -1) {
 		if o == nil {
-			return nil, Refuse(400, "A flow about no record has no fields to merge.")
+			return nil, Refusing(400, i18n.T("flow.no_merge", "A flow about no record has no fields to merge."))
 		}
 		parts = append(parts, MergePart{Text: text[last:m[0]]})
 		name := text[m[2]:m[3]]
@@ -270,7 +264,7 @@ func (e *Engine) MergeParts(c *Catalog, o *Object, text string) ([]MergePart, er
 			parsed, err = c.Formula("TEXT("+name+")", Place{Object: o.Name})
 		}
 		if err != nil {
-			return nil, Refuse(400, "The merge field {{%s}}: %s", text[m[2]:m[3]], err)
+			return nil, Refusing(400, i18n.T("flow.merge_field", "The merge field {field}: {problem}", "field", "{{"+text[m[2]:m[3]]+"}}", "problem", err.Error()))
 		}
 		p := MergePart{Formula: parsed, Raw: text[m[0]:m[1]]}
 		if reads := parsed.Reads(); len(reads) == 1 && len(reads[0].Path) == 0 && c.ByName[reads[0].Object] != nil && !strings.ContainsAny(name, "()+-*/&<>=,\" ") {
@@ -349,7 +343,7 @@ func (e *Engine) Flow(ctx context.Context, v *Viewer, id int64) (*Flow, error) {
 		return err
 	})
 	if err != nil || f == nil {
-		return nil, CmpErr(err, Refuse(404, "There's no such flow."))
+		return nil, CmpErr(err, Refusing(404, i18n.T("flow.not_there", "There's no such flow.")))
 	}
 	c := e.Catalog()
 	err = Each(ctx, e.db, `SELECT v.id, v.number, v.created_at, v.created_by, u.name, v.trigger_kind, v.trigger_detail, v.criteria, v.steps, v.runs, v.stop_when, v.run_by
@@ -384,17 +378,17 @@ func decode(text string, into any) error {
 
 func (e *Engine) SaveFlow(ctx context.Context, v *Viewer, spec FlowSpec) (id int64, err error) {
 	if v == nil || !v.Admin {
-		return 0, Refuse(403, "Only an Admin saves flows.")
+		return 0, Refusing(403, i18n.T("flow.admin_saves", "Only an Admin saves flows."))
 	}
 	c := e.Catalog()
 	err = e.Write(ctx, v, func(w *Work) error {
 		if spec.ID != 0 {
 			var object sql.NullString
 			if err := w.Tx.QueryRowContext(w.Ctx, `SELECT o.name FROM flow f LEFT JOIN _object o ON o.id = f.object_id WHERE f.id = ?`, spec.ID).Scan(&object); err != nil {
-				return CmpErr(Ignore(err, sql.ErrNoRows), Refuse(404, "There's no such flow."))
+				return CmpErr(Ignore(err, sql.ErrNoRows), Refusing(404, i18n.T("flow.not_there", "There's no such flow.")))
 			}
 			if object.String != spec.Object {
-				return &Error{Status: 400, Fields: []FieldError{{"object", "A flow's object can't change: make a new flow for " + cmpStr(spec.Object, "no record") + "."}}}
+				return RefusingOn("object", i18n.T("flow.object_fixed", "A flow's object can't change: make a new flow for {object}.", "object", cmpStr(spec.Object, "no record")))
 			}
 		}
 		if err := e.vouch(w.Ctx, w.Tx, &spec); err != nil {
@@ -439,7 +433,7 @@ func cmpStr(s, or string) string {
 
 func flowName(err error) error {
 	if strings.Contains(err.Error(), "UNIQUE") {
-		return &Error{Status: 400, Fields: []FieldError{{"name", "Another flow has this name."}}}
+		return RefusingOn("name", i18n.T("flow.name_taken", "Another flow has this name."))
 	}
 	return err
 }
@@ -455,13 +449,13 @@ func (w *Work) Audit(area, operation, target string, detail any) error {
 
 func (e *Engine) SwitchFlow(ctx context.Context, v *Viewer, id int64, on bool, number int) error {
 	if v == nil || !v.Admin {
-		return Refuse(403, "Only an Admin switches flows on and off.")
+		return Refusing(403, i18n.T("flow.admin_switches", "Only an Admin switches flows on and off."))
 	}
 	c := e.Catalog()
 	err := e.Write(ctx, v, func(w *Work) error {
 		var name string
 		if err := w.Tx.QueryRowContext(w.Ctx, `SELECT name FROM flow WHERE id = ?`, id).Scan(&name); err != nil {
-			return CmpErr(Ignore(err, sql.ErrNoRows), Refuse(404, "There's no such flow."))
+			return CmpErr(Ignore(err, sql.ErrNoRows), Refusing(404, i18n.T("flow.not_there", "There's no such flow.")))
 		}
 		if !on {
 			return CmpErr(w.Exec(`UPDATE flow SET is_active = 0 WHERE id = ?`, id), w.Audit("flow", "changed", name, map[string]bool{"is_active": false}))
@@ -491,16 +485,16 @@ func (e *Engine) SwitchFlow(ctx context.Context, v *Viewer, id int64, on bool, n
 
 func (e *Engine) RemoveFlow(ctx context.Context, v *Viewer, id int64) error {
 	if v == nil || !v.Admin {
-		return Refuse(403, "Only an Admin removes flows.")
+		return Refusing(403, i18n.T("flow.admin_removes", "Only an Admin removes flows."))
 	}
 	err := e.Write(ctx, v, func(w *Work) error {
 		var name string
 		var template sql.NullString
 		if err := w.Tx.QueryRowContext(w.Ctx, `SELECT name, template FROM flow WHERE id = ?`, id).Scan(&name, &template); err != nil {
-			return CmpErr(Ignore(err, sql.ErrNoRows), Refuse(404, "There's no such flow."))
+			return CmpErr(Ignore(err, sql.ErrNoRows), Refusing(404, i18n.T("flow.not_there", "There's no such flow.")))
 		}
 		if template.Valid {
-			return Refuse(400, "A ready-made flow can't be removed. Switch it off instead.")
+			return Refusing(400, i18n.T("flow.ready_made", "A ready-made flow can't be removed. Switch it off instead."))
 		}
 		runs := `SELECT r.id FROM flow_run r JOIN flow_version v ON v.id = r.flow_version_id WHERE v.flow_id = ?`
 		for _, do := range []struct {
@@ -532,7 +526,7 @@ func (e *Engine) version(ctx context.Context, q Queryer, c *Catalog, id int64, n
 		LEFT JOIN _object o ON o.id = f.object_id WHERE f.id = ? AND (v.number = ? OR ? = 0) ORDER BY v.number DESC LIMIT 1`, id, number, number).
 		Scan(&vid, &number, &spec.Name, &object, &spec.Trigger, &detail, &spec.Criteria, &steps, &spec.Runs, &spec.Stop, &by)
 	if err == sql.ErrNoRows {
-		return nil, nil, Refuse(404, "That flow has no such version.")
+		return nil, nil, Refusing(404, i18n.T("flow.no_version", "That flow has no such version."))
 	} else if err != nil {
 		return nil, nil, err
 	}
@@ -560,7 +554,7 @@ func (e *Engine) live(ctx context.Context) (*flowSet, error) {
 	set := &flowSet{c: c, on: map[string][]*flow{}, heard: map[string][]*flow{}, called: map[string][]*flow{}}
 	var ids []int64
 	err := Each(ctx, e.db, `SELECT f.id FROM flow f JOIN flow_version v ON v.id = f.version_id WHERE f.is_active = 1
-		AND v.trigger_kind NOT IN ('date_near', 'time_of_day', 'form', 'by_hand') ORDER BY f.id`, nil, func(rows *sql.Rows) error {
+		AND v.trigger_kind NOT IN ('date_near', 'time_of_day', 'by_hand') ORDER BY f.id`, nil, func(rows *sql.Rows) error {
 		var id int64
 		err := rows.Scan(&id)
 		ids = append(ids, id)

@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 type Job struct {
@@ -281,7 +283,7 @@ func (e *Engine) RetryJob(ctx context.Context, v *Viewer, id int64) error {
 			return err
 		}
 		if n, _ := res.RowsAffected(); n == 0 {
-			return Refuse(404, "There's no such job waiting for Retry.")
+			return Refusing(404, i18n.T("job.none", "There's no such job waiting for Retry."))
 		}
 		return nil
 	})

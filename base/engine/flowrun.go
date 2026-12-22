@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 type inRun struct {
@@ -485,7 +487,7 @@ func (x *exec) row(ctx context.Context, q Queryer) (map[string]any, error) {
 		into[i] = &values[i]
 	}
 	if err := q.QueryRowContext(ctx, query, args...).Scan(into...); err == sql.ErrNoRows {
-		return nil, Refuse(400, "The %s is no longer there.", strings.ToLower(o.Label))
+		return nil, Refusing(400, i18n.T("flow.record_gone", "The {object} is no longer there.", "object", strings.ToLower(o.Label)))
 	} else if err != nil {
 		return nil, err
 	}
@@ -494,7 +496,7 @@ func (x *exec) row(ctx context.Context, q Queryer) (map[string]any, error) {
 		row[k] = values[i]
 	}
 	if row["_deleted_at"] != nil && x.r.f.trigger != "deleted" && x.r.f.trigger != "any_change" {
-		return nil, Refuse(400, "The %s is in the Recycle Bin.", strings.ToLower(o.Label))
+		return nil, Refusing(400, i18n.T("flow.record_binned", "The {object} is in the Recycle Bin.", "object", strings.ToLower(o.Label)))
 	}
 	return row, nil
 }
@@ -589,7 +591,7 @@ func (x *exec) stops(w *Work) (bool, error) {
 
 func (e *Engine) TryFlow(ctx context.Context, v *Viewer, spec FlowSpec, record int64) ([]Done, error) {
 	if v == nil || !v.Admin {
-		return nil, Refuse(403, "Only an Admin tries flows.")
+		return nil, Refusing(403, i18n.T("flow.admin_tries", "Only an Admin tries flows."))
 	}
 	c := e.Catalog()
 	if err := e.vouch(ctx, e.db, &spec); err != nil {
@@ -603,7 +605,7 @@ func (e *Engine) TryFlow(ctx context.Context, v *Viewer, spec FlowSpec, record i
 	row, err := x.row(ctx, e.db)
 	var refusal *Error
 	if errors.As(err, &refusal) {
-		return nil, Refuse(404, "There's no such %s to try it on.", strings.ToLower(f.object.Label))
+		return nil, Refusing(404, i18n.T("flow.none_to_try", "There's no such {object} to try it on.", "object", strings.ToLower(f.object.Label)))
 	} else if err != nil {
 		return nil, err
 	}

@@ -192,7 +192,11 @@ func (w *Work) StartFlows(trigger string, o *Object, record int64, key string, c
 				continue
 			}
 		}
-		if _, err := w.start(f.version, record, 0, nil, cmp.Or(f.once(record, w.e.Now(), w.C.zone), any(fmt.Sprintf("%s:%d:%s", trigger, f.id, key))), "{}", cause); err != nil {
+		once := f.once(record, w.e.Now(), w.C.zone)
+		if once == nil && key != "" {
+			once = fmt.Sprintf("%s:%d:%s", trigger, f.id, key)
+		}
+		if _, err := w.start(f.version, record, 0, nil, once, "{}", cause); err != nil {
 			return err
 		}
 	}
@@ -316,7 +320,7 @@ func (e *Engine) RunFlow(ctx context.Context, v *Viewer, id int64, records []int
 	case !f.may(v) || f.object == nil:
 		return nil, Refusing(404, i18n.T("flow.none_to_run", "There’s no such flow to run."))
 	case len(problems) > 0:
-		return nil, &Error{Status: 400, Text: problems[0].Text}
+		return nil, &Error{Status: 400, Text: problems[0].Text, Msg: problems[0].Msg}
 	}
 	ran := &Ran{Runs: []int64{}, Skipped: []Unrun{}}
 	err = e.Write(ctx, v, func(w *Work) error {

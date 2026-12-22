@@ -606,7 +606,7 @@
      "object": "attachments",
      "source_id": "802",
      "name": "video.mp4",
-     "note": "It is over 25 MB, the most this CRM keeps, so it didn’t come. It is still in Zendesk."
+     "note": "It is over 25 MB, the most the CRM keeps, so it didn’t come. It is still in Zendesk."
     }
    ],
    "changes": [
@@ -2717,7 +2717,7 @@
      "object": "attachments",
      "source_id": "802",
      "name": "video.mp4",
-     "note": "It is over 25 MB, the most this CRM keeps, so it won’t come. It is still in Zendesk."
+     "note": "It is over 25 MB, the most the CRM keeps, so it won’t come. It is still in Zendesk."
     }
    ],
    "changes": [

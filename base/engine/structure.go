@@ -11,6 +11,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 type FieldSpec struct {
@@ -74,7 +76,7 @@ var (
 func named(name, label string) (string, error) {
 	stem := strings.Trim(notName.ReplaceAllString(strings.ToLower(strings.TrimSuffix(cmp.Or(name, label), "__c")), "_"), "_")
 	if name = stem + "__c"; !CustomName.MatchString(name) || len(name) > 43 {
-		return "", Refuse(400, "Give it a name of letters, digits and single underscores that starts with a letter, 40 characters at most.")
+		return "", Refusing(400, i18n.T("object.name", "Give it a name of letters, digits and single underscores that starts with a letter, 40 characters at most."))
 	}
 	return name, nil
 }
@@ -83,7 +85,7 @@ func labelFree(in []*Object, label string, self *Field) error {
 	for _, x := range in {
 		for _, f := range x.Fields {
 			if f != self && strings.EqualFold(f.Label, strings.TrimSpace(label)) {
-				return &Error{Status: 400, Fields: []FieldError{{"label", fmt.Sprintf("%s already have a field labelled %s. Give this one a label of its own.", x.Plural, f.Label)}}}
+				return RefusingOn("label", i18n.T("field.label_taken", "{plural} already have a field labelled {label}. Give this one a label of its own.", "plural", x.Plural, "label", f.Label))
 			}
 		}
 	}
@@ -93,7 +95,7 @@ func labelFree(in []*Object, label string, self *Field) error {
 func (c *Catalog) objectLabelFree(label, plural string, self *Object) error {
 	for _, x := range c.Objects {
 		if x != self && x.RemovedAt == "" && (strings.EqualFold(x.Label, strings.TrimSpace(label)) || strings.EqualFold(x.Plural, strings.TrimSpace(plural))) {
-			return &Error{Status: 400, Fields: []FieldError{{"label", fmt.Sprintf("There is already an object called %s. Give this one a name of its own.", x.Label)}}}
+			return RefusingOn("label", i18n.T("object.label_taken", "There is already an object called {name}. Give this one a name of its own.", "name", x.Label))
 		}
 	}
 	return nil
@@ -139,7 +141,7 @@ func Unchanged(operation string, detail []byte) bool {
 
 func (e *Engine) ChangeAs(ctx context.Context, v *Viewer, area, operation string, do func(tx *sql.Tx, c *Catalog) (target string, detail any, err error)) error {
 	if v == nil || !v.Admin {
-		return Refuse(403, "Only an Admin changes Setup.")
+		return Refusing(403, i18n.T("setup.admin", "Only an Admin changes Setup."))
 	}
 	e.SettingUp.Lock()
 	defer e.SettingUp.Unlock()
@@ -200,13 +202,13 @@ func (e *Engine) MakeObject(ctx context.Context, v *Viewer, spec ObjectSpec) (*O
 		access := cmp.Or(spec.DefaultAccess, "edit")
 		switch {
 		case spec.Label == "":
-			return "", Refuse(400, "Give the object a label, like Project.")
+			return "", Refusing(400, i18n.T("object.label", "Give the object a label, like Project."))
 		case c.ByName[name] != nil:
-			return "", Refuse(400, "There is already an object called %s.", name)
+			return "", Refusing(400, i18n.T("object.taken", "There is already an object called {name}.", "name", name))
 		case !slices.Contains([]string{"edit", "read", "private"}, access):
-			return "", Refuse(400, "An object's records are open to edit, to read, or private.")
+			return "", Refusing(400, i18n.T("object.access", "An object's records are open to edit, to read, or private."))
 		case spec.Tab != "" && spec.Tab != "sales" && spec.Tab != "service":
-			return "", Refuse(400, "A tab is in sales or in service.")
+			return "", Refusing(400, i18n.T("object.tab", "A tab is in sales or in service."))
 		}
 		if err := c.objectLabelFree(spec.Label, cmp.Or(spec.Plural, spec.Label+"s"), nil); err != nil {
 			return "", err
@@ -220,7 +222,7 @@ func (e *Engine) MakeObject(ctx context.Context, v *Viewer, spec ObjectSpec) (*O
 		kind, format, next, required := "text", any(nil), any(nil), 1
 		if spec.NameFormat != "" {
 			if !numbered.MatchString(spec.NameFormat) {
-				return "", Refuse(400, "A number's format has a run of zeros in braces where the number goes, like P-{0000}.")
+				return "", Refusing(400, i18n.T("object.number", "A number's format has a run of zeros in braces where the number goes, like {example}.", "example", "P-{0000}"))
 			}
 			kind, format, next, required = "auto_number", spec.NameFormat, 1, 0
 		}
@@ -267,19 +269,19 @@ func (e *Engine) MakeField(ctx context.Context, v *Viewer, spec FieldSpec) (*Fie
 		kind := columnType[spec.Type]
 		switch {
 		case o.Kind == "kit" || o.Name == "record":
-			return "", Refuse(400, "%s take no fields of your own.", o.Plural)
+			return "", Refusing(400, i18n.T("field.none_custom", "{plural} take no fields of your own.", "plural", o.Plural))
 		case spec.Label == "":
-			return "", Refuse(400, "Give the field a label.")
+			return "", Refusing(400, i18n.T("field.needs_label", "Give the field a label."))
 		case kind == "" && spec.Type != "formula":
-			return "", Refuse(400, "%q is not a type of field.", spec.Type)
+			return "", Refusing(400, i18n.T("field.no_type", `"{type}" is not a type of field.`, "type", spec.Type))
 		case spec.Unique && !slices.Contains([]string{"text", "number", "email", "phone", "url", "auto_number"}, spec.Type):
-			return "", Refuse(400, "Only a text, a number, an email, a phone, a web address or a number given in order can be unique.")
+			return "", Refusing(400, i18n.T("field.unique_kinds", "Only a text, a number, an email, a phone, a web address or a number given in order can be unique."))
 		}
 		var in []*Object
 		for _, x := range c.Objects {
 			if x == o || x.base == o {
 				if x.byName[name] != nil {
-					return "", Refuse(400, "%s already have a field called %s.", x.Plural, name)
+					return "", Refusing(400, i18n.T("field.taken", "{plural} already have a field called {name}.", "plural", x.Plural, "name", name))
 				}
 				in = append(in, x)
 			}
@@ -292,36 +294,36 @@ func (e *Engine) MakeField(ctx context.Context, v *Viewer, spec FieldSpec) (*Fie
 		case "lookup":
 			target := c.ByName[spec.Lookup]
 			if target == nil || target.RemovedAt != "" || target.Kind == "talk" {
-				return "", Refuse(400, "Say what the lookup points at: an object's name, like account.")
+				return "", Refusing(400, i18n.T("field.lookup_to", "Say what the lookup points at: an object's name, like {example}.", "example", o.Name))
 			}
 			if lookup, onDelete = target.ID, cmp.Or(spec.OnDelete, "clear"); !slices.Contains([]string{"clear", "cascade", "restrict"}, spec.OnDelete) && spec.OnDelete != "" {
-				return "", Refuse(400, "When what it points at is deleted, a lookup is cleared (clear), goes with it (cascade), or stops it (restrict).")
+				return "", Refusing(400, i18n.T("field.lookup_end", "When what it points at is deleted, a lookup is cleared (clear), goes with it (cascade), or stops it (restrict)."))
 			}
 		case "formula":
 			if formulaType = spec.FormulaType; gives[spec.FormulaType] == 0 {
-				return "", Refuse(400, "Say what the formula gives: text, number, currency, percent, date, datetime or checkbox.")
+				return "", Refusing(400, i18n.T("field.formula_gives", "Say what the formula gives: text, number, currency, percent, date, datetime or checkbox."))
 			}
 			self := &Field{Name: name, Type: "formula", Formula: spec.Formula, FormulaType: spec.FormulaType, Custom: true}
 			if _, err := Parse(spec.Formula, formulas{c, o, self}, Place{Object: o.Name, Gives: gives[spec.FormulaType], User: true}); err != nil {
-				return "", Refuse(400, "%s", err)
+				return "", &Error{Status: 400, Text: err.Error()}
 			}
 		case "auto_number":
 			if format, next = cmp.Or(spec.Format, "{0000}"), 1; !numbered.MatchString(format.(string)) {
-				return "", Refuse(400, "A number's format has a run of zeros in braces where the number goes, like INV-{0000}.")
+				return "", Refusing(400, i18n.T("field.number", "A number's format has a run of zeros in braces where the number goes, like {example}.", "example", "INV-{0000}"))
 			}
 			spec.Unique = true
 		case "rollup":
 			r := spec.Rollup
 			if r == nil || c.ByName[r.Object] == nil || !slices.Contains([]string{"count", "sum", "min", "max"}, r.Fn) {
-				return "", Refuse(400, "A roll-up counts, sums or takes the min or max (fn) of the records of an object that look up to this one.")
+				return "", Refusing(400, i18n.T("field.rollup", "A roll-up counts, sums or takes the min or max (fn) of the records of an object that look up to this one."))
 			}
 			child := c.ByName[r.Object]
 			link, field := child.byName[r.Lookup], child.byName[r.Field]
 			switch {
 			case link == nil || link.Type != "lookup" || !slices.Contains(c.family(link.Target), o):
-				return "", Refuse(400, "Say which lookup of %s points here.", child.Plural)
+				return "", Refusing(400, i18n.T("field.rollup_by", "Say which lookup of {plural} points here.", "plural", child.Plural))
 			case r.Fn != "count" && (field == nil || field.Column == "" || !slices.Contains([]string{"number", "currency", "percent", "date", "datetime"}, field.As())):
-				return "", Refuse(400, "Say which number, money or date field of %s to take.", child.Plural)
+				return "", Refusing(400, i18n.T("field.rollup_of", "Say which number, money or date field of {plural} to take.", "plural", child.Plural))
 			}
 			if fn, over, by = r.Fn, child.ID, link.ID; r.Fn != "count" {
 				of = field.ID
@@ -333,7 +335,7 @@ func (e *Engine) MakeField(ctx context.Context, v *Viewer, spec FieldSpec) (*Fie
 			}
 			if r.Filter != "" {
 				if _, err := c.Formula(r.Filter, Place{Object: child.Name, Gives: Checkbox}); err != nil {
-					return "", Refuse(400, "%s", err)
+					return "", &Error{Status: 400, Text: err.Error()}
 				}
 				filter = r.Filter
 			}
@@ -373,7 +375,7 @@ func (e *Engine) MakeField(ctx context.Context, v *Viewer, spec FieldSpec) (*Fie
 		for n, value := range spec.Values {
 			if _, err := tx.ExecContext(ctx, `INSERT INTO _picklist_value (field_id, value, label, position, color, is_default) VALUES (?, ?, ?, ?, ?, ?)`,
 				id, value.Value, cmp.Or(value.Label, value.Value), n+1, value.Color, value.Default); err != nil {
-				return "", Refuse(400, "A picklist's values are each there once, with no ; in them, and one default at most.")
+				return "", Refusing(400, i18n.T("field.picklist", "A picklist's values are each there once, with no ; in them, and one default at most."))
 			}
 		}
 		if spec.Controlling != "" || slices.ContainsFunc(spec.Values, func(v Value) bool { return len(v.When) > 0 }) {
@@ -524,7 +526,7 @@ func (e *Engine) changeField(ctx context.Context, tx *sql.Tx, c *Catalog, object
 		}
 		f := o.byName[name]
 		if f == nil || f.Object.Name == "record" {
-			return "", Refuse(404, "%s have no field of their own called %s.", o.Plural, name)
+			return "", Refusing(404, i18n.T("field.none_own", "{plural} have no field of their own called {name}.", "plural", o.Plural, "name", name))
 		}
 		for _, key := range slices.Sorted(maps.Keys(patch)) {
 			value := patch[key]
@@ -534,7 +536,7 @@ func (e *Engine) changeField(ctx context.Context, tx *sql.Tx, c *Catalog, object
 			case "label", "help", "default_value":
 				set := key + " = ?"
 				if key == "label" && text == "" {
-					return "", Refuse(400, "A field has a label.")
+					return "", Refusing(400, i18n.T("field.has_label", "A field has a label."))
 				} else if key == "label" {
 					if err := labelFree(c.showing(f), text, f); err != nil {
 						return "", err
@@ -568,7 +570,7 @@ func (e *Engine) changeField(ctx context.Context, tx *sql.Tx, c *Catalog, object
 				}
 			case "is_indexed":
 				if !f.Custom || f.Column == "" {
-					return "", Refuse(400, "Only a custom field with a column is marked as filtered often.")
+					return "", Refusing(400, i18n.T("field.index_custom", "Only a custom field with a column is marked as filtered often."))
 				}
 				ddl := "DROP INDEX IF EXISTS " + Ident(f.Object.Table+"__"+f.Column)
 				if yes {
@@ -592,7 +594,7 @@ func (e *Engine) changeField(ctx context.Context, tx *sql.Tx, c *Catalog, object
 				}
 			case "is_unique":
 				if !f.Custom || f.Column == "" || yes && !slices.Contains([]string{"text", "number", "email", "phone", "url", "auto_number"}, f.Type) {
-					return "", Refuse(400, "Only a custom text, number, email, phone, web address or number given in order can be unique.")
+					return "", Refusing(400, i18n.T("field.unique_custom", "Only a custom text, number, email, phone, web address or number given in order can be unique."))
 				}
 				if _, err := tx.ExecContext(ctx, `UPDATE _field SET is_unique = ? WHERE id = ?`, yes, f.ID); err != nil {
 					return "", err
@@ -608,18 +610,18 @@ func (e *Engine) changeField(ctx context.Context, tx *sql.Tx, c *Catalog, object
 						return "", err
 					}
 				} else if err := run(ctx, tx, ddl); err != nil && strings.Contains(err.Error(), "UNIQUE") {
-					return "", Refuse(400, "Two %s share a value of %s, so it can't be unique until one changes.", strings.ToLower(o.Plural), f.Label)
+					return "", Refusing(400, i18n.T("field.shared_value", "Two {plural} share a value of {field}, so it can't be unique until one changes.", "plural", strings.ToLower(o.Plural), "field", f.Label))
 				} else if err != nil {
 					return "", err
 				}
 			case "formula":
 				if f.Type != "formula" {
-					return "", Refuse(400, "%s is not a formula field.", f.Label)
+					return "", Refusing(400, i18n.T("field.not_formula", "{field} is not a formula field.", "field", f.Label))
 				}
 				self := *f
 				self.Formula = text
 				if _, err := Parse(text, formulas{c, o, &self}, Place{Object: o.Name, Gives: gives[f.FormulaType], User: true}); err != nil {
-					return "", Refuse(400, "%s", err)
+					return "", &Error{Status: 400, Text: err.Error()}
 				}
 				if _, err := tx.ExecContext(ctx, `UPDATE _field SET formula = ? WHERE id = ?`, text, f.ID); err != nil {
 					return "", err
@@ -628,7 +630,7 @@ func (e *Engine) changeField(ctx context.Context, tx *sql.Tx, c *Catalog, object
 				raw, _ := json.Marshal(value)
 				var values []Value
 				if json.Unmarshal(raw, &values) != nil || f.Type != "picklist" && f.Type != "multi_picklist" || f.valuesOf != 0 {
-					return "", Refuse(400, "Give a picklist of its own its values, in order.")
+					return "", Refusing(400, i18n.T("field.own_picklist", "Give a picklist of its own its values, in order."))
 				}
 				if _, err := tx.ExecContext(ctx, `UPDATE _picklist_value SET is_active = 0, is_default = 0 WHERE field_id = ?`, f.ID); err != nil {
 					return "", err
@@ -637,7 +639,7 @@ func (e *Engine) changeField(ctx context.Context, tx *sql.Tx, c *Catalog, object
 					if _, err := tx.ExecContext(ctx, `INSERT INTO _picklist_value (field_id, value, label, position, color, is_default, is_active) VALUES (?, ?, ?, ?, ?, ?, ?)
 						ON CONFLICT (field_id, value) DO UPDATE SET label = excluded.label, position = excluded.position, color = excluded.color,
 						is_default = excluded.is_default, is_active = excluded.is_active`, f.ID, pv.Value, cmp.Or(pv.Label, pv.Value), n+1, pv.Color, pv.Default, pv.Active); err != nil {
-						return "", Refuse(400, "A picklist's values are each there once, with no ; in them, and one default at most.")
+						return "", Refusing(400, i18n.T("field.picklist", "A picklist's values are each there once, with no ; in them, and one default at most."))
 					}
 				}
 				controlling := f.Controlling
@@ -659,11 +661,11 @@ func (e *Engine) changeField(ctx context.Context, tx *sql.Tx, c *Catalog, object
 				case err != nil:
 					return "", err
 				case !f.Custom:
-					return "", Refuse(400, "Only a custom field is renamed. A standard field's label can change.")
+					return "", Refusing(400, i18n.T("field.rename_custom", "Only a custom field is renamed. A standard field's label can change."))
 				}
 				for _, x := range c.Objects {
 					if x.byName[f.Name] == f && x.byName[renamed] != nil && renamed != f.Name {
-						return "", Refuse(400, "%s already have a field called %s.", x.Plural, renamed)
+						return "", Refusing(400, i18n.T("field.taken", "{plural} already have a field called {name}.", "plural", x.Plural, "name", renamed))
 					}
 				}
 				err = c.naming(ctx, tx, f, func(h holder, at [][2]int) error {
@@ -681,7 +683,7 @@ func (e *Engine) changeField(ctx context.Context, tx *sql.Tx, c *Catalog, object
 					return "", err
 				}
 			default:
-				return "", Refuse(400, "%s can't be changed on a field. Its label, help, default_value, name, formula, values, controlling_field, is_required, is_unique, is_tracked, is_searchable and is_indexed can.", key)
+				return "", Refusing(400, i18n.T("field.cant_change", "{key} can't be changed on a field. Its label, help, default_value, name, formula, values, controlling_field, is_required, is_unique, is_tracked, is_searchable and is_indexed can.", "key", key))
 			}
 		}
 		return o.Name + "." + name, nil
@@ -693,10 +695,10 @@ func (c *Catalog) checkDefault(o *Object, f *Field, def string) error {
 	case def == "":
 		return nil
 	case f.Type == "formula" || f.Type == "rollup" || f.Type == "auto_number":
-		return Refuse(400, "%s is worked out, so it has no default.", f.Label)
+		return Refusing(400, i18n.T("field.no_default", "{field} is worked out, so it has no default.", "field", f.Label))
 	case strings.HasPrefix(def, "="):
 		if _, err := c.Formula(def[1:], Place{Object: o.Name, Gives: gives[f.As()], User: true}); err != nil {
-			return Refuse(400, "The default of %s: %s", f.Label, err)
+			return Refusing(400, i18n.T("field.bad_default", "The default of {field}: {problem}", "field", f.Label, "problem", err.Error()))
 		}
 		return nil
 	}
@@ -709,7 +711,7 @@ func depend(ctx context.Context, tx *sql.Tx, o *Object, f *Field, controlling st
 	if controlling != "" {
 		c := o.byName[controlling]
 		if c == nil || c.Type != "picklist" || c.ID == f.ID || f.Type != "picklist" && f.Type != "multi_picklist" {
-			return Refuse(400, "A picklist's values depend on another picklist of %s: say which in controlling_field.", strings.ToLower(o.Plural))
+			return Refusing(400, i18n.T("field.controlling", "A picklist's values depend on another picklist of {plural}: say which in controlling_field.", "plural", strings.ToLower(o.Plural)))
 		}
 		ctl = c.ID
 	}
@@ -727,7 +729,7 @@ func depend(ctx context.Context, tx *sql.Tx, o *Object, f *Field, controlling st
 				return err
 			}
 			if n, _ := res.RowsAffected(); n == 0 {
-				return Refuse(400, "%s's when names %s, which is not a value of the field it depends on (controlling_field).", v.Value, when)
+				return Refusing(400, i18n.T("field.bad_when", "{value}'s when names {when}, which is not a value of the field it depends on (controlling_field).", "value", v.Value, "when", when))
 			}
 		}
 	}
@@ -742,20 +744,20 @@ func (e *Engine) RemoveField(ctx context.Context, v *Viewer, object, name string
 		}
 		f := o.byName[name]
 		if f == nil || !f.Custom {
-			return "", Refuse(400, "Only a custom field is removed, and %s have none called %s.", o.Plural, name)
+			return "", Refusing(400, i18n.T("field.remove_custom", "Only a custom field is removed, and {plural} have none called {name}.", "plural", o.Plural, "name", name))
 		}
 		err = c.naming(ctx, tx, f, func(h holder, _ [][2]int) error {
 			if h.table == "_field" && h.id == f.ID {
 				return nil
 			}
-			return Refuse(400, "%s is named in the formula of %s. Change that first.", f.Label, h.what)
+			return Refusing(400, i18n.T("field.in_formula", "{field} is named in the formula of {what}. Change that first.", "field", f.Label, "what", h.what))
 		})
 		if err != nil {
 			return "", err
 		}
 		for _, other := range c.FieldByID {
 			if r := other.Rollup; other.RemovedAt == "" && (other.valuesOf == f.ID || other.controlling == f || r != nil && (r.lookup == f || r.field == f)) {
-				return "", Refuse(400, "%s uses %s. Remove that first.", other.Label, f.Label)
+				return "", Refusing(400, i18n.T("field.used_by", "{other} uses {field}. Remove that first.", "other", other.Label, "field", f.Label))
 			}
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE _field SET removed_at = ? WHERE id = ?`, e.Stamp(), f.ID); err != nil {
@@ -769,14 +771,14 @@ func (e *Engine) RestoreField(ctx context.Context, v *Viewer, id int64) error {
 	return e.change(ctx, v, "field", "restored", func(tx *sql.Tx, c *Catalog) (string, error) {
 		f := c.FieldByID[id]
 		if f == nil || f.RemovedAt == "" {
-			return "", Refuse(404, "That field isn't in Setup's bin.")
+			return "", Refusing(404, i18n.T("field.not_binned", "That field isn't in Setup's bin."))
 		}
 		for _, x := range c.Objects {
 			if x != f.Object && (x.base != f.Object || f.onlyFor != 0 && f.onlyFor != x.ID) {
 				continue
 			}
 			if x.byName[f.Name] != nil {
-				return "", Refuse(400, "%s have a field called %s now. Rename that one, then restore this.", x.Plural, f.Name)
+				return "", Refusing(400, i18n.T("field.name_used", "{plural} have a field called {name} now. Rename that one, then restore this.", "plural", x.Plural, "name", f.Name))
 			}
 			if err := labelFree([]*Object{x}, f.Label, f); err != nil {
 				return "", err
@@ -798,10 +800,10 @@ func (e *Engine) ChangeObject(ctx context.Context, v *Viewer, name string, patch
 		}
 		for key, value := range patch {
 			if !slices.Contains([]string{"label", "plural_label", "icon", "default_access"}, key) || key != "icon" && value == "" || key == "default_access" && o.Kind != "record" {
-				return "", Refuse(400, "An object's label, plural_label, icon and default_access can be changed.")
+				return "", Refusing(400, i18n.T("object.can_change", "An object's label, plural_label, icon and default_access can be changed."))
 			}
 			if _, err := tx.ExecContext(ctx, `UPDATE _object SET `+key+` = ? WHERE id = ?`, value, o.ID); err != nil {
-				return "", Refuse(400, "An object's records are open to edit, to read, private, or follow a parent.")
+				return "", Refusing(400, i18n.T("object.access_parent", "An object's records are open to edit, to read, private, or follow a parent."))
 			}
 		}
 		return name, nil
@@ -815,11 +817,11 @@ func (e *Engine) RemoveObject(ctx context.Context, v *Viewer, name string) error
 			return "", err
 		}
 		if !o.Custom {
-			return "", Refuse(400, "Only a custom object is removed.")
+			return "", Refusing(400, i18n.T("object.remove_custom", "Only a custom object is removed."))
 		}
 		for _, f := range c.FieldByID {
 			if r := f.Rollup; f.RemovedAt == "" && f.Object != o && f.Object.RemovedAt == "" && (f.Target == o || r != nil && r.Object == o.Name) {
-				return "", Refuse(400, "%s on %s points at %s. Remove that field first.", f.Label, f.Object.Plural, o.Plural)
+				return "", Refusing(400, i18n.T("object.pointed_at", "{field} on {on} points at {plural}. Remove that field first.", "field", f.Label, "on", f.Object.Plural, "plural", o.Plural))
 			}
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE _object SET removed_at = ? WHERE id = ?`, e.Stamp(), o.ID); err != nil {
@@ -833,7 +835,7 @@ func (e *Engine) RestoreObject(ctx context.Context, v *Viewer, name string) erro
 	return e.change(ctx, v, "object", "restored", func(tx *sql.Tx, c *Catalog) (string, error) {
 		o := c.ByName[name]
 		if o == nil || o.RemovedAt == "" {
-			return "", Refuse(404, "That object isn't in Setup's bin.")
+			return "", Refusing(404, i18n.T("object.not_binned", "That object isn't in Setup's bin."))
 		}
 		if err := c.objectLabelFree(o.Label, o.Plural, o); err != nil {
 			return "", err
@@ -852,23 +854,23 @@ func (e *Engine) SaveRule(ctx context.Context, v *Viewer, object string, r Rule)
 		var field any
 		switch f := o.byName[r.Field]; {
 		case !o.Stored():
-			return "", Refuse(400, "%s take no rules.", o.Plural)
+			return "", Refusing(400, i18n.T("rule.none_here", "{plural} take no rules.", "plural", o.Plural))
 		case strings.TrimSpace(r.Name) == "" || strings.TrimSpace(r.Message) == "":
-			return "", Refuse(400, "A rule has a name, and a message that tells people what to change.")
+			return "", Refusing(400, i18n.T("rule.needs", "A rule has a name, and a message that tells people what to change."))
 		case r.Field != "" && f == nil:
-			return "", Refuse(400, "%s have no field called %s to show the message beside.", o.Plural, r.Field)
+			return "", Refusing(400, i18n.T("rule.no_field", "{plural} have no field called {name} to show the message beside.", "plural", o.Plural, "name", r.Field))
 		case f != nil:
 			field = f.ID
 		}
 		criteria, err := c.Formula(r.Criteria, Place{Object: o.Name, Gives: Checkbox, Before: true, User: true})
 		if err != nil {
-			return "", Refuse(400, "%s", err)
+			return "", &Error{Status: 400, Text: err.Error()}
 		}
 		for _, n := range criteria.Names() {
 			before := strings.ToUpper(strings.TrimRight(r.Criteria[:n.Pos], " \t\n"))
 			if f := o.byName[n.Field]; len(n.Path) == 0 && f != nil && f.Rollup != nil && f.manual == nil &&
 				(strings.HasSuffix(before, "ISCHANGED(") || strings.HasSuffix(before, "PRIORVALUE(")) {
-				return "", Refuse(400, "%s is worked out after the rules, so a rule can't ask what a save changes of it. Compare its value instead.", f.Label)
+				return "", Refusing(400, i18n.T("rule.after", "{field} is worked out after the rules, so a rule can't ask what a save changes of it. Compare its value instead.", "field", f.Label))
 			}
 		}
 		if r.ID == 0 {
@@ -880,9 +882,9 @@ func (e *Engine) SaveRule(ctx context.Context, v *Viewer, object string, r Rule)
 		}
 		switch {
 		case err == sql.ErrNoRows:
-			return "", Refuse(404, "%s have no such rule.", o.Plural)
+			return "", Refusing(404, i18n.T("rule.none", "{plural} have no such rule.", "plural", o.Plural))
 		case err != nil && strings.Contains(err.Error(), "UNIQUE"):
-			return "", Refuse(400, "%s already have a rule called %s.", o.Plural, r.Name)
+			return "", Refusing(400, i18n.T("rule.taken", "{plural} already have a rule called {name}.", "plural", o.Plural, "name", r.Name))
 		}
 		return o.Name + "." + r.Name, err
 	})
@@ -893,7 +895,7 @@ func (e *Engine) RemoveRule(ctx context.Context, v *Viewer, id int64) error {
 	return e.change(ctx, v, "rule", "removed", func(tx *sql.Tx, c *Catalog) (string, error) {
 		var name string
 		if err := tx.QueryRowContext(ctx, `DELETE FROM _validation_rule WHERE id = ? RETURNING name`, id).Scan(&name); err == sql.ErrNoRows {
-			return "", Refuse(404, "There's no such rule.")
+			return "", Refusing(404, i18n.T("same.no_rule", "There's no such rule."))
 		} else if err != nil {
 			return "", err
 		}
@@ -908,7 +910,7 @@ func (e *Engine) SaveView(ctx context.Context, v *Viewer, object string, view Vi
 		return 0, err
 	}
 	if v == nil || v.ID == 0 && view.Mine || !v.Admin && !view.Mine {
-		return 0, Refuse(403, "A view everyone sees is an Admin's to save. Save it as your own.")
+		return 0, Refusing(403, i18n.T("view.admin", "A view everyone sees is an Admin's to save. Save it as your own."))
 	}
 	if _, err := e.ListSQL(c, v, Query{Object: object, Fields: view.Columns, Filters: view.Filters, Sort: view.Sort, Scope: view.Scope}); err != nil {
 		return 0, err
@@ -938,7 +940,7 @@ func (e *Engine) SaveView(ctx context.Context, v *Viewer, object string, view Vi
 	}
 	var board, user any
 	if f := o.byName[view.Board]; view.Layout == "board" && (f == nil || f.Type != "stage" && f.As() != "picklist") {
-		return 0, Refuse(400, "A board's columns are a stage or a picklist: say which in board_field.")
+		return 0, Refusing(400, i18n.T("view.board", "A board's columns are a stage or a picklist: say which in board_field."))
 	} else if view.Layout == "board" {
 		board = f.ID
 	}
@@ -961,7 +963,7 @@ func (e *Engine) SaveView(ctx context.Context, v *Viewer, object string, view Vi
 			view.Name, cmp.Or(view.Scope, "all"), string(fj), string(cj), string(sj), cmp.Or(view.Layout, "table"), board, e.Stamp(), id, o.ID, v.ID, v.Admin).Scan(&id)
 	}
 	if err == sql.ErrNoRows {
-		return 0, Refuse(404, "There's no such view of yours.")
+		return 0, Refusing(404, i18n.T("view.none", "There's no such view of yours."))
 	} else if err != nil {
 		return 0, mended(err, o)
 	}
@@ -975,7 +977,7 @@ func (e *Engine) SaveView(ctx context.Context, v *Viewer, object string, view Vi
 
 func (e *Engine) DeleteView(ctx context.Context, v *Viewer, id int64) error {
 	if v == nil {
-		return Refuse(403, "Sign in to remove a view.")
+		return Refusing(403, i18n.T("view.signed_in", "Sign in to remove a view."))
 	}
 	e.SettingUp.Lock()
 	defer e.SettingUp.Unlock()
@@ -984,7 +986,7 @@ func (e *Engine) DeleteView(ctx context.Context, v *Viewer, id int64) error {
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		return Refuse(404, "There's no such view of yours to remove. All, Mine and Recently viewed stay.")
+		return Refusing(404, i18n.T("view.none_to_remove", "There's no such view of yours to remove. All, Mine and Recently viewed stay."))
 	}
 	if err := e.Load(ctx); err != nil {
 		return err

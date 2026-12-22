@@ -154,7 +154,7 @@ const pageSQL = `SELECT id, slug, name, user_id, team_id, minutes, business_hour
 // BookingPages are the person's own pages and their teams', or for an Admin every one.
 func (e *Engine) BookingPages(ctx context.Context, v *base.Viewer) ([]BookingPage, error) {
 	if v == nil || v.ID == 0 {
-		return nil, base.Refuse(403, "Sign in to see booking pages.")
+		return nil, refuse(403, "Sign in to see booking pages.")
 	}
 	out := []BookingPage{}
 	err := base.Each(ctx, e.DB(), pageSQL+` WHERE ? OR user_id = ? OR team_id IN (SELECT value FROM json_each(?)) ORDER BY name`, []any{v.Admin, v.ID, jsonInts(v.Teams)}, func(rows *sql.Rows) error {
@@ -204,7 +204,7 @@ func jsonInts(ids []int64) string {
 // Admin makes or changes.
 func (e *Engine) SaveBookingPage(ctx context.Context, v *base.Viewer, p BookingPage) (int64, error) {
 	if v == nil || v.ID == 0 {
-		return 0, base.Refuse(403, "Sign in to make a booking page.")
+		return 0, refuse(403, "Sign in to make a booking page.")
 	}
 	var bad []base.FieldError
 	p.Slug, p.Name, p.About, p.Place = strings.ToLower(strings.TrimSpace(p.Slug)), strings.TrimSpace(p.Name), strings.TrimSpace(p.About), strings.Join(strings.Fields(p.Place), " ")
@@ -283,7 +283,7 @@ func (e *Engine) SaveBookingPage(ctx context.Context, v *base.Viewer, p BookingP
 			res, err = w.Tx.ExecContext(w.Ctx, `UPDATE booking_page SET slug = ?, name = ?, minutes = ?, business_hours_id = ?, gap_minutes = ?, notice_minutes = ?, days_ahead = ?, questions = ?, about = ?, place = ?,
 				meeting = ?, is_active = ? WHERE id = ? AND (user_id = ? OR ? AND team_id IS NOT NULL)`, p.Slug, p.Name, string(minutes), p.Hours, p.Gap, p.Notice, p.DaysAhead, string(questions), p.About, p.Place, p.Meeting, p.Active, id, v.ID, v.Admin)
 			if n, _ := res.RowsAffected(); err == nil && n == 0 {
-				return base.Refuse(404, "There's no such booking page of yours.")
+				return refuse(404, "There's no such booking page of yours.")
 			}
 		}
 		if err != nil && strings.Contains(err.Error(), "UNIQUE") {
@@ -317,12 +317,12 @@ func (e *Engine) SaveBookingPage(ctx context.Context, v *base.Viewer, p BookingP
 // meetings booked through it stay.
 func (e *Engine) RemoveBookingPage(ctx context.Context, v *base.Viewer, id int64) error {
 	if v == nil || v.ID == 0 {
-		return base.Refuse(403, "Sign in to change booking pages.")
+		return refuse(403, "Sign in to change booking pages.")
 	}
 	return e.write(ctx, v, func(w *work) error {
 		res, err := w.Tx.ExecContext(w.Ctx, `DELETE FROM booking_page WHERE id = ? AND (user_id = ? OR ? AND team_id IS NOT NULL)`, id, v.ID, v.Admin)
 		if n, _ := res.RowsAffected(); err == nil && n == 0 {
-			return base.Refuse(404, "There's no such booking page of yours.")
+			return refuse(404, "There's no such booking page of yours.")
 		}
 		if err != nil {
 			return err
@@ -405,10 +405,10 @@ func (e *Engine) freeTimes(ctx context.Context, user int64, hours *int64, from, 
 // with colleagues named, when all of them are.
 func (e *Engine) FreeTimes(ctx context.Context, v *base.Viewer, days, minutes int, with []int64) ([]string, error) {
 	if v == nil || v.ID == 0 {
-		return nil, base.Refuse(403, "Sign in to see your free time.")
+		return nil, refuse(403, "Sign in to see your free time.")
 	}
 	if len(with) > 20 {
-		return nil, base.Refuse(400, "Find a time with 20 colleagues at most.")
+		return nil, refuse(400, "Find a time with 20 colleagues at most.")
 	}
 	days, minutes = min(max(cmp.Or(days, 7), 1), 14), min(max(cmp.Or(minutes, 30), 5), 480)
 	got, err := e.freeTimes(ctx, v.ID, nil, e.Now(), e.Now().AddDate(0, 0, days), minutes, 0)
@@ -453,7 +453,7 @@ type Bookable struct {
 func (e *Engine) pageBySlug(ctx context.Context, slug string) (*BookingPage, error) {
 	p, err := scanPage(e.DB().QueryRowContext(ctx, pageSQL+` WHERE slug = ? AND is_active = 1`, strings.ToLower(slug)))
 	if err == sql.ErrNoRows {
-		return nil, base.Refuse(404, "There's no such booking page.")
+		return nil, refuse(404, "There's no such booking page.")
 	}
 	return p, err
 }
@@ -497,7 +497,7 @@ func (e *Engine) offered(ctx context.Context, p *BookingPage, minutes int) (map[
 }
 
 // ErrTaken is a time somebody else booked first.
-var ErrTaken = base.Refuse(409, "That time was just taken. Pick another.")
+var ErrTaken = refuse(409, "That time was just taken. Pick another.")
 
 var zoneForm = regexp.MustCompile(`^(?:UTC|[A-Z][A-Za-z]+(?:/[A-Za-z0-9_+-]+){1,2})$`)
 
@@ -738,7 +738,7 @@ func (e *Engine) booked(ctx context.Context, token string) (*Booked, error) {
 		coalesce((SELECT email FROM person WHERE id = x.who_id), '') FROM event x JOIN record r ON r.id = x.id
 		JOIN booking_page p ON p.id = x.booking_page_id LEFT JOIN _user u ON u.id = r.owner_id WHERE x.id = ?`, id).Scan(&b.Page, &b.Slug, &b.Open, &b.Host, &host, &b.Subject, &url, &b.Place, &start, &end, &gone, &b.Email)
 	if err == sql.ErrNoRows || id == 0 {
-		return nil, base.Refuse(404, "This link isn't one we sent.")
+		return nil, refuse(404, "This link isn't one we sent.")
 	} else if err != nil {
 		return nil, err
 	}
@@ -805,7 +805,7 @@ func (e *Engine) MoveBooking(ctx context.Context, token, to string, by int64) er
 		return err
 	}
 	if b.Cancelled || b.Start.Before(e.Now()) {
-		return base.Refuse(409, "This meeting can't be moved now.")
+		return refuse(409, "This meeting can't be moved now.")
 	}
 	p, err := e.pageBySlug(ctx, b.Slug)
 	if err != nil {
@@ -925,7 +925,7 @@ func (e *Engine) MoveBookingAs(ctx context.Context, v *base.Viewer, id int64, to
 		return err
 	}
 	if b == nil || !b.May {
-		return base.Refuse(403, "You may not move this meeting.")
+		return refuse(403, "You may not move this meeting.")
 	}
 	var start, end string
 	if err := e.DB().QueryRowContext(ctx, `SELECT start_at, end_at FROM event WHERE id = ?`, id).Scan(&start, &end); err != nil {
@@ -945,7 +945,7 @@ func (e *Engine) CancelBookingAs(ctx context.Context, v *base.Viewer, id int64) 
 		return err
 	}
 	if b == nil || !b.May {
-		return base.Refuse(403, "You may not cancel this meeting.")
+		return refuse(403, "You may not cancel this meeting.")
 	}
 	return e.cancelBooked(ctx, v, id)
 }

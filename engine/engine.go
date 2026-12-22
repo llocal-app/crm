@@ -5,11 +5,15 @@ package engine
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"sync"
 	"time"
 
 	base "github.com/llocal-app/crm/base/engine"
+	"github.com/llocal-app/crm/base/i18n"
 )
+
+func init() { i18n.App = i18n.T("app.name", "the CRM") }
 
 // Engine is the foundation's with what the CRM keeps beside it.
 type Engine struct {
@@ -24,7 +28,7 @@ type Engine struct {
 // Open opens the engine with the CRM's parts, each registered in its own file.
 func Open(ctx context.Context, db *sql.DB, now func() time.Time) (*Engine, error) {
 	e := &Engine{}
-	_, err := base.Open(ctx, db, now, func(b *base.Engine) {
+	_, err := base.Open(ctx, db, "crm", now, func(b *base.Engine) {
 		e.Engine = b
 		for _, part := range []func(){e.activities, e.talks, e.people, e.services, e.mails, e.chats, e.quotes, e.agents, e.systems, e.alderwood} {
 			part()
@@ -43,4 +47,8 @@ func (e *Engine) with(w *base.Work) *work { return &work{w, e} }
 
 func (e *Engine) write(ctx context.Context, v *base.Viewer, do func(*work) error) error {
 	return e.Write(ctx, v, func(w *base.Work) error { return do(e.with(w)) })
+}
+
+func refuse(status int, format string, args ...any) *base.Error {
+	return &base.Error{Status: status, Text: fmt.Sprintf(format, args...)}
 }

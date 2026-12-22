@@ -193,7 +193,7 @@ type Bundle struct {
 func Read(r io.ReaderAt, size int64) (*Bundle, error) {
 	z, err := zip.NewReader(r, size)
 	if err != nil {
-		return nil, refuse("That isn't a bundle the CRM can read: it isn't a zip. Send the .zip as it was exported.")
+		return nil, refuse("That isn't a bundle: it isn't a zip. Send the .zip as it was exported.")
 	}
 	if len(z.File) > MostEntries {
 		return nil, refuse("The bundle has %d entries; the most it may have is %d.", len(z.File), MostEntries)
@@ -230,7 +230,7 @@ func Read(r io.ReaderAt, size int64) (*Bundle, error) {
 		case strings.HasPrefix(name, "objects/") && strings.HasSuffix(name, ".ndjson"):
 			object := strings.TrimSuffix(strings.TrimPrefix(name, "objects/"), ".ndjson")
 			if !objectFile.MatchString(object) {
-				return nil, refuse("objects/%s.ndjson has a name the CRM can't use: letters, digits, _ . - and spaces, up to 80.", object)
+				return nil, refuse("objects/%s.ndjson has a name no object can have: letters, digits, _ . - and spaces, up to 80.", object)
 			}
 			b.objects[object] = f
 		case strings.HasPrefix(name, "files/"):
@@ -258,9 +258,9 @@ func (b *Bundle) check() error {
 	m := &b.Manifest
 	switch {
 	case m.Version == 0:
-		return refuse("manifest.json says no version. This CRM reads version %d.", Version)
+		return refuse("manifest.json says no version. Version %d is the one read here.", Version)
 	case m.Version > Version:
-		return refuse("The bundle is version %d; this CRM reads version %d. Update the CRM, or export again as version %d.", m.Version, Version, Version)
+		return refuse("The bundle is version %d, and version %d is the newest read here. Update, or export again as version %d.", m.Version, Version, Version)
 	case strings.TrimSpace(m.Source) == "" || len(m.Source) > 200 || strings.ContainsAny(m.Source, "\x00\n"):
 		return refuse("manifest.json needs a source, like salesforce:00D5g0000012345: it is how a second run finds the first's records.")
 	case len(m.Objects) > MostObjects:
@@ -270,7 +270,7 @@ func (b *Bundle) check() error {
 	for _, o := range m.Objects {
 		switch {
 		case !objectFile.MatchString(o.Name):
-			return refuse("manifest.json names an object %q, which the CRM can't use: letters, digits, _ . - and spaces, up to 80.", o.Name)
+			return refuse("manifest.json names an object %q, which no object can be called: letters, digits, _ . - and spaces, up to 80.", o.Name)
 		case names[o.Name]:
 			return refuse("manifest.json names %s twice.", o.Name)
 		case len(o.Fields) > MostFields:

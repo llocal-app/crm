@@ -217,7 +217,7 @@ func (b standInBox) Raw(_ context.Context, key string) (io.ReadCloser, error) {
 			return io.NopCloser(strings.NewReader(fmt.Sprintf("From: %s\r\nTo: %s\r\nSubject: %s\r\nMessage-ID: %s\r\n\r\n%s", m.From, strings.Join(m.To, ", "), m.Subject, m.ID, m.Text))), nil
 		}
 	}
-	return nil, base.Refuse(404, "The mailbox no longer has that message.")
+	return nil, refuse(404, "The mailbox no longer has that message.")
 }
 
 // openMailbox is the Mailbox of a mailbox row, by the system it is connected through.
@@ -290,7 +290,7 @@ func (e *Engine) CustomerLinks(ctx context.Context, v *base.Viewer, id int64) (m
 	if mine, err := e.ListIn(ctx, e.DB(), e.Catalog(), v, base.Query{Object: "case", Fields: []string{"id"}, ID: id, Sort: []string{"id"}, Change: true}); err != nil {
 		return nil, err
 	} else if len(mine.Records) == 0 {
-		return nil, base.Refuse(403, "Only someone who may change this case has its customer's links.")
+		return nil, refuse(403, "Only someone who may change this case has its customer's links.")
 	}
 	out := map[string]string{}
 	var err error
@@ -455,7 +455,7 @@ func (e *Engine) SaveMailbox(ctx context.Context, v *base.Viewer, m MailboxSpec)
 			res, err := w.Tx.ExecContext(w.Ctx, `UPDATE mailbox SET team_id = ?1, give_out = iif(?1 IS NULL, NULL, nullif(coalesce(?2, give_out), '')), is_active = coalesce(?3, is_active)
 				WHERE id = ?4 AND kind = 'support'`, m.Team, m.GiveOut, m.Active, id)
 			if n, _ := res.RowsAffected(); err == nil && n == 0 {
-				return base.Refuse(404, "There's no such mailbox.")
+				return refuse(404, "There's no such mailbox.")
 			} else if err != nil {
 				return err
 			}
@@ -1138,7 +1138,7 @@ func (e *Engine) sendMail(ctx context.Context, j *base.Job) error {
 			if err != nil {
 				continue
 			}
-			m.Files = append(m.Files, Attachment{info.Name, info.Size, func() (io.ReadCloser, error) { return info.Open(e.Data) }})
+			m.Files = append(m.Files, Attachment{info.Name, info.Size, func() (io.ReadCloser, error) { return e.OpenFile(info) }})
 		}
 		state, delivery, problem := "sent", "sent", ""
 		var sent any = e.Stamp()
@@ -1200,7 +1200,7 @@ type Held struct {
 // an Admin, else one of their teams' or one with no team.
 func (e *Engine) handles(v *base.Viewer) (string, error) {
 	if v == nil || !e.Access.May(v, e.Catalog().ByName["case"], "create") {
-		return "", base.Refuse(403, "Only someone who makes cases sees held mail.")
+		return "", refuse(403, "Only someone who makes cases sees held mail.")
 	}
 	if v.Admin {
 		return "1", nil
@@ -1240,7 +1240,7 @@ func (e *Engine) Release(ctx context.Context, v *base.Viewer, id int64) error {
 	if err := e.DB().QueryRowContext(ctx, `SELECT s.mailbox_id, s.from_address, s.from_name, s.subject, s.body, s.dropped, s.ref, s.reply_to_ref, s.received_at FROM suspended_mail s
 		JOIN mailbox m ON m.id = s.mailbox_id WHERE s.id = ? AND `+theirs, id).Scan(
 		&box, &m.From, &m.Name, &m.Subject, &m.Text, &dropped, &refText, &replyTo, &received); err != nil {
-		return base.CmpErr(base.Ignore(err, sql.ErrNoRows), base.Refuse(404, "There's no such held mail."))
+		return base.CmpErr(base.Ignore(err, sql.ErrNoRows), refuse(404, "There's no such held mail."))
 	}
 	m.ID, m.InReplyTo, m.Date = strings.TrimPrefix(refText.String, "rfc822:"), strings.TrimPrefix(replyTo.String, "rfc822:"), instant(received)
 	if dropped != "" {
@@ -1251,7 +1251,7 @@ func (e *Engine) Release(ctx context.Context, v *base.Viewer, id int64) error {
 		return err
 	}
 	if b == nil {
-		return base.Refuse(409, "Its mailbox is switched off: switch it on to release its mail.")
+		return refuse(409, "Its mailbox is switched off: switch it on to release its mail.")
 	}
 	if _, err := e.DB().ExecContext(ctx, `UPDATE endpoint SET is_blocked = 0 WHERE kind = 'email' AND address = ?`, m.From); err != nil {
 		return err
@@ -1272,7 +1272,7 @@ func (e *Engine) Discard(ctx context.Context, v *base.Viewer, id int64, block bo
 	return e.write(ctx, v, func(w *work) error {
 		var from string
 		if err := w.Tx.QueryRowContext(w.Ctx, `DELETE FROM suspended_mail WHERE id = ? AND mailbox_id IN (SELECT id FROM mailbox m WHERE `+theirs+`) RETURNING from_address`, id).Scan(&from); err != nil {
-			return base.CmpErr(base.Ignore(err, sql.ErrNoRows), base.Refuse(404, "There's no such held mail."))
+			return base.CmpErr(base.Ignore(err, sql.ErrNoRows), refuse(404, "There's no such held mail."))
 		}
 		if !block {
 			return nil
@@ -1297,13 +1297,13 @@ func (e *Engine) Resend(ctx context.Context, v *base.Viewer, id, item int64) err
 			return err
 		}
 		if k.email == "" {
-			return base.Refuse(409, "The customer has no address: add one, then try again.")
+			return refuse(409, "The customer has no address: add one, then try again.")
 		}
 		var outbox int64
 		err = w.Tx.QueryRowContext(w.Ctx, `SELECT o.id FROM outbox o JOIN item i ON i.id = o.item_id WHERE i.id = ? AND i.conversation_id = ? AND i.delivery IN ('failed', 'bounced')`,
 			item, k.conversation).Scan(&outbox)
 		if err == sql.ErrNoRows {
-			return base.Refuse(409, "Only a reply that did not reach the customer is sent again.")
+			return refuse(409, "Only a reply that did not reach the customer is sent again.")
 		} else if err != nil {
 			return err
 		}

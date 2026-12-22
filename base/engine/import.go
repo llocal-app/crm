@@ -20,6 +20,7 @@ import (
 	"unicode"
 
 	"github.com/llocal-app/crm/base/bundle"
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 const (
@@ -194,17 +195,17 @@ func (e *Engine) roomFor(need int64, what string) error {
 		return err
 	}
 	if need > free {
-		return Refuse(400, "%s needs about %s, and %s is free. %s", what, Bytes(need), Bytes(free), e.larger(need))
+		return Refusing(400, i18n.T("import.room", "{what, select, take {Taking this file in} read {Reading this bundle} other {Pulling}} needs about {need}, and {free} is free. {plan, select, basic {Basic holds 1 GB: move {app} to Pro, which holds 20 GB, at llocal, then try again.} other {Make room (the Recycle Bin, old files), or move {app} to a larger plan at llocal, then try again.}}", "what", what, "need", Bytes(need), "free", Bytes(free), "plan", e.plan(need)))
 	}
 	return nil
 }
 
-func (e *Engine) larger(need int64) string {
+func (e *Engine) plan(need int64) string {
 	var disk syscall.Statfs_t
 	if syscall.Statfs(e.Data.Name(), &disk) == nil && int64(disk.Blocks)*int64(disk.Bsize) <= 1200<<20 && need < 19<<30 {
-		return "Basic holds 1 GB: move the CRM to Pro, which holds 20 GB, at llocal, then try again."
+		return "basic"
 	}
-	return "Make room (the Recycle Bin, old files), or move the CRM to a larger plan at llocal, then try again."
+	return "larger"
 }
 
 func Bytes(n int64) string {
@@ -244,15 +245,15 @@ func (e *Engine) StartImport(ctx context.Context, v *Viewer, name string, size i
 	case ".csv", ".tsv", ".txt", ".xlsx", ".xlsm":
 		kind = "spreadsheet"
 	default:
-		return nil, Refuse(400, "The CRM takes a bundle (.zip), a CSV file or an Excel workbook (.xlsx). Save it as one of those.")
+		return nil, Refusing(400, i18n.T("import.kinds", "{app, upper} takes a bundle (.zip), a CSV file or an Excel workbook (.xlsx). Save it as one of those."))
 	}
 	switch {
 	case size <= 0:
-		return nil, Refuse(400, "That file is empty.")
+		return nil, Refusing(400, i18n.T("file.empty", "That file is empty."))
 	case size > ImportMost:
-		return nil, Refuse(400, "That file is over 4 GB, the most an upload may be. Leave the files out of the bundle, or split it by object.")
+		return nil, Refusing(400, i18n.T("import.too_big", "That file is over 4 GB, the most an upload may be. Leave the files out of the bundle, or split it by object."))
 	}
-	if err := e.roomFor(size+size*map[string]int64{"bundle": 6, "spreadsheet": 2}[kind]+64<<20, "Taking this file in"); err != nil {
+	if err := e.roomFor(size+size*map[string]int64{"bundle": 6, "spreadsheet": 2}[kind]+64<<20, "take"); err != nil {
 		return nil, err
 	}
 	if err := os.MkdirAll(filepath.Join(e.Data.Name(), "import"), 0o755); err != nil {
@@ -280,21 +281,21 @@ func (e *Engine) AddImportPiece(ctx context.Context, v *Viewer, id, offset int64
 	}
 	switch {
 	case r.State != "receiving" || r.Reading:
-		return nil, Refuse(409, "This upload is already in.")
+		return nil, Refusing(409, i18n.T("import.uploaded", "This upload is already in."))
 	case offset != r.Received:
-		return nil, &Error{Status: 409, Text: fmt.Sprintf("The upload is at %d bytes: send from there.", r.Received)}
+		return nil, Refusing(409, i18n.T("import.upload_at", "The upload is at {n} bytes: send from there.", "n", fmt.Sprint(r.Received)))
 	}
 	piece, err := io.ReadAll(io.LimitReader(body, ImportPieceMost+1))
 	if err != nil {
-		return nil, Refuse(400, "The piece was cut off. Send it again.")
+		return nil, Refusing(400, i18n.T("import.piece_cut", "The piece was cut off. Send it again."))
 	}
 	switch {
 	case len(piece) == 0:
-		return nil, Refuse(400, "The piece is empty.")
+		return nil, Refusing(400, i18n.T("import.piece_empty", "The piece is empty."))
 	case len(piece) > ImportPieceMost:
-		return nil, Refuse(400, "A piece is 8 MB at most.")
+		return nil, Refusing(400, i18n.T("import.piece_big", "A piece is 8 MB at most."))
 	case offset+int64(len(piece)) > r.Total:
-		return nil, Refuse(400, "That is more than the file was said to be. Start again with its size.")
+		return nil, Refusing(400, i18n.T("import.longer", "That is more than the file was said to be. Start again with its size."))
 	}
 	f, err := e.Data.OpenFile(e.importFile(id, "upload"), os.O_WRONLY|os.O_CREATE, 0o644)
 	if err != nil {
@@ -311,7 +312,7 @@ func (e *Engine) AddImportPiece(ctx context.Context, v *Viewer, id, offset int64
 		err = cerr
 	}
 	if errors.Is(err, syscall.ENOSPC) || errors.Is(err, syscall.EDQUOT) {
-		return nil, Refuse(400, "The disk is full: nothing more can be taken in. Make room, or move the CRM to a larger plan at llocal.")
+		return nil, Refusing(400, i18n.T("import.disk_full", "The disk is full: nothing more can be taken in. Make room, or move {app} to a larger plan at llocal."))
 	} else if err != nil {
 		return nil, err
 	}
@@ -338,7 +339,7 @@ func (e *Engine) RunOf(ctx context.Context, id int64) (*ImportRun, error) {
 		FROM import_run WHERE id = ?2`, fmt.Sprint(id), id).Scan(&r.ID, &r.Kind, &r.Source, &r.Name, &r.State, &dry, &flows, &r.Received, &r.Total, &r.Error, &r.StartedAt, &r.StartedBy,
 		&r.FinishedAt, &manifest, &summary, &r.Reading, &r.Undoing, &conn, &r.HasToken, &r.Since, &r.Waiting)
 	if err == sql.ErrNoRows {
-		return nil, Refuse(404, "There's no such import.")
+		return nil, Refusing(404, i18n.T("import.none", "There's no such import."))
 	} else if err != nil {
 		return nil, err
 	}
@@ -452,7 +453,7 @@ func (e *Engine) ForgetImport(ctx context.Context, v *Viewer, id int64) error {
 		return err
 	}
 	if loaded == 1 || (r.State == "loading" || r.State == "checking") && !(r.DryRun && r.StuckJob != 0) {
-		return Refuse(400, "This import has loaded records: Undo it instead.")
+		return Refusing(400, i18n.T("import.has_records", "This import has loaded records: Undo it instead."))
 	}
 	if _, err := e.db.ExecContext(ctx, `DELETE FROM job WHERE kind LIKE 'import_%' AND about = ?`, fmt.Sprint(id)); err != nil {
 		return err
@@ -489,7 +490,7 @@ func (e *Engine) Staging(id int64, fresh bool) (*sql.DB, error) {
 			e.Data.Remove(e.importFile(id, ext))
 		}
 	} else if _, err := os.Stat(abs); err != nil {
-		return nil, Refuse(400, "This import's staging is gone: it is removed a week after a run is left. Upload the file again.")
+		return nil, Refusing(400, i18n.T("import.staging_gone", "This import's staging is gone: it is removed a week after a run is left. Upload the file again."))
 	}
 	db, err := sql.Open("sqlite", abs+"?_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_pragma=busy_timeout(5000)&_txlock=immediate")
 	if err != nil {
@@ -544,7 +545,7 @@ func (e *Engine) tally(ctx context.Context, r *ImportRun) (*Tally, error) {
 func (e *Engine) source(r *ImportRun) (bundle.Source, *bundle.Bundle, func(), error) {
 	f, err := e.Data.Open(e.importFile(r.ID, "upload"))
 	if err != nil {
-		return nil, nil, nil, Refuse(400, "This import's upload is gone. Upload the file again.")
+		return nil, nil, nil, Refusing(400, i18n.T("import.upload_gone", "This import's upload is gone. Upload the file again."))
 	}
 	info, err := f.Stat()
 	if err != nil {
@@ -563,7 +564,7 @@ func (e *Engine) source(r *ImportRun) (bundle.Source, *bundle.Bundle, func(), er
 	if r.Kind == "bundle" || r.Kind == "sample" {
 		b, err := bundle.Read(f, info.Size())
 		if err != nil {
-			neither := "not"
+			export := ""
 			for _, v := range e.vendors {
 				if v.Read == nil {
 					continue
@@ -572,11 +573,11 @@ func (e *Engine) source(r *ImportRun) (bundle.Source, *bundle.Bundle, func(), er
 					r.Kind = v.Kind
 					return x, nil, closer, nil
 				}
-				neither = "neither " + v.Export + " nor"
+				export = v.Export
 			}
 			closer()
 			if errors.Is(err, bundle.NoManifest) {
-				err = Refuse(400, "This zip is %s a bundle from a CRM’s Export: it has no CSV files at its top, and nothing that says what it holds. If the CSV files are inside a folder, zip the files themselves, not the folder, and send that.", neither)
+				err = Refusing(400, i18n.T("import.wrong_zip", "This zip is {export, select, none {not} other {neither {export} nor}} a bundle from Export: it has no CSV files at its top, and nothing that says what it holds. If the CSV files are inside a folder, zip the files themselves, not the folder, and send that.", "export", cmp.Or(export, "none")))
 			}
 			return nil, nil, nil, err
 		}
@@ -593,7 +594,7 @@ func (e *Engine) source(r *ImportRun) (bundle.Source, *bundle.Bundle, func(), er
 func (e *Engine) failImport(ctx context.Context, id int64, why error) error {
 	var refusal *bundle.Refusal
 	var said *Error
-	text := "Something went wrong reading it. Try again. If it keeps happening, the CRM’s log says why: on llocal, in the logs on the app’s page; run on its own, in the server’s output."
+	text := i18n.T("import.broke", "Something went wrong reading it. Try again. If it keeps happening, {app}’s log says why: on llocal, in the logs on the app’s page; run on its own, in the server’s output.").String()
 	switch {
 	case errors.As(why, &refusal):
 		text = refusal.Text
@@ -625,7 +626,7 @@ func (e *Engine) stageJob(ctx context.Context, j *Job) error {
 		if b != nil {
 			unpacked = b.Unpacked()
 		}
-		if err := e.roomFor(unpacked+unpacked/2, "Reading this bundle"); err != nil {
+		if err := e.roomFor(unpacked+unpacked/2, "read"); err != nil {
 			j.Done = true
 			return e.failImport(ctx, id, err)
 		}
@@ -761,7 +762,7 @@ func (e *Engine) KeptMapping(ctx context.Context, v *Viewer, id int64) (*Mapping
 	}
 	m, err := e.keptMapping(ctx, r.Source)
 	if err == nil && m == nil {
-		err = Refuse(400, "Map the import first: what is drafted follows its mapping.")
+		err = Refusing(400, i18n.T("import.map_first", "Map the import first: what is drafted follows its mapping."))
 	}
 	return m, r.Manifest.Automations, r.Summary.Drafted, err
 }

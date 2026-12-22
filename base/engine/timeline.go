@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 type Timeline struct {
@@ -40,7 +42,7 @@ func (e *Engine) TimelineOf(ctx context.Context, v *Viewer, object string, id in
 	every = append(every, "change")
 	for _, k := range kinds {
 		if !slices.Contains(every, k) {
-			return nil, Refuse(400, "%q is no kind on a timeline: %s.", k, either(every))
+			return nil, Refusing(400, i18n.T("timeline.kinds", `"{kind}" is no kind on a timeline: {kinds}.`, "kind", k, "kinds", either(every)))
 		}
 		want[k] = true
 	}
@@ -49,13 +51,13 @@ func (e *Engine) TimelineOf(ctx context.Context, v *Viewer, object string, id in
 	if after != "" {
 		raw, err := base64.RawURLEncoding.DecodeString(after)
 		if err != nil || json.Unmarshal(raw, &cursor) != nil || len(cursor) != 3 {
-			return nil, Refuse(400, "That page is no longer there: start the timeline again.")
+			return nil, Refusing(400, i18n.T("timeline.page_gone", "That page is no longer there: start the timeline again."))
 		}
 		at, okAt := cursor[0].(string)
 		source, okSource := cursor[1].(string)
 		n, okID := cursor[2].(float64)
 		if !okAt || !okSource || !okID {
-			return nil, Refuse(400, "That page is no longer there: start the timeline again.")
+			return nil, Refusing(400, i18n.T("timeline.page_gone", "That page is no longer there: start the timeline again."))
 		}
 		cursor = []any{at, source, int64(n)}
 	}
@@ -394,13 +396,13 @@ func (e *Engine) Undo(ctx context.Context, v *Viewer, object string, id, change 
 	var old, now any
 	err := e.db.QueryRowContext(ctx, `SELECT field_id, old_value, new_value FROM field_history WHERE id = ? AND record_id = ? AND event = 'changed'`, change, id).Scan(&field, &old, &now)
 	if err == sql.ErrNoRows {
-		return Refuse(404, "There's no such change to take back.")
+		return Refusing(404, i18n.T("timeline.no_change", "There's no such change to take back."))
 	} else if err != nil {
 		return err
 	}
 	f := c.FieldByID[field.Int64]
 	if o := c.ByName[object]; o == nil || f == nil || o.byName[f.Name] != f || e.Access.Field(v, f) == "hidden" {
-		return Refuse(404, "There's no such change to take back.")
+		return Refusing(404, i18n.T("timeline.no_change", "There's no such change to take back."))
 	}
 	return e.Write(ctx, v, func(w *Work) error {
 		if err := w.Update(object, id, map[string]any{f.Name: old}, map[string]any{f.Name: now}); err != nil {
