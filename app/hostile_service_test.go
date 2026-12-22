@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	base "github.com/llocal-app/crm/base/engine"
+
 	"github.com/llocal-app/crm/engine"
 )
 
@@ -107,7 +109,7 @@ func TestMailThatIsNotWhatItSeems(t *testing.T) {
 		c.work()
 	}
 	deliver(engine.Message{ID: "<d1@acme.example>", From: "dana@acme.example", Subject: "Ice machine leaking", Text: "Water under it every morning.",
-		Files: []engine.Attachment{engine.Carried("video.mov", bytes.Repeat([]byte("v"), engine.FileMost+1)), engine.Carried("photo.jpg", []byte("\xff\xd8\xff\xe0photo"))}})
+		Files: []engine.Attachment{engine.Carried("video.mov", bytes.Repeat([]byte("v"), base.FileMost+1)), engine.Carried("photo.jpg", []byte("\xff\xd8\xff\xe0photo"))}})
 	victim := c.caseOf("Ice machine leaking")
 	said := c.conversation(sue, victim["id"])
 	if len(said) != 1 || len(said[0]["files"].([]any)) != 1 || !strings.Contains(said[0]["body"].(string), "video.mov was over 25 MB, so it was not kept.") {

@@ -1,5 +1,5 @@
 import { computed, signal } from '@angular/core';
-import { app } from './manifest';
+import { Manifest, app } from './manifest';
 
 export type Args = Record<string, unknown>;
 export interface Part { text?: string; slot?: string; bold?: string }
@@ -11,13 +11,11 @@ const words = signal<Record<string, string>>({});
 export const rtl = (l: string) => ['ar', 'he', 'fa', 'ur', 'ps', 'yi'].includes(l.split('-')[0]);
 export const dir = computed(() => (rtl(lang()) ? 'rtl' : 'ltr'));
 
-const fetched = new Map<string, Promise<Record<string, string>>>();
+const shared: Manifest['words'] = { pl: () => import('../words/pl.json') };
 export async function useLanguage(l: string) {
   if (l === lang()) return;
-  const source = app.words[l];
-  if (source && !fetched.has(l)) fetched.set(l, source().then(m => m.default));
-  const got = source ? await fetched.get(l)! : {};
-  words.set(got);
+  const layers = await Promise.all([shared[l], app.words[l]].map(load => load?.()));
+  words.set(Object.assign({}, ...layers.map(m => m?.default)));
   lang.set(l);
   if (typeof document !== 'undefined') {
     document.documentElement.lang = l;

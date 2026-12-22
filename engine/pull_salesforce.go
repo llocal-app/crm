@@ -14,7 +14,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/llocal-app/crm/bundle"
+	base "github.com/llocal-app/crm/base/engine"
+
+	"github.com/llocal-app/crm/base/bundle"
 )
 
 // salesforce pulls an org by its REST and Bulk 2.0 APIs, as the run-as user of the org's own
@@ -46,7 +48,7 @@ var sfTypes = map[string]string{"string": "text", "textarea": "long_text", "doub
 	"percent": "percent", "date": "date", "datetime": "datetime", "boolean": "checkbox", "picklist": "picklist", "multipicklist": "multi_picklist",
 	"combobox": "picklist", "email": "email", "phone": "phone", "url": "url", "reference": "lookup", "encryptedstring": "text", "time": "text"}
 
-func (salesforce) base(c Credentials) (string, error) {
+func (salesforce) Base(c base.Credentials) (string, error) {
 	host := strings.ToLower(strings.TrimSpace(c.Address))
 	host = strings.TrimPrefix(strings.TrimPrefix(host, "https://"), "http://")
 	host, _, _ = strings.Cut(host, "/")
@@ -56,24 +58,24 @@ func (salesforce) base(c Credentials) (string, error) {
 	return "https://" + host, nil
 }
 
-func (salesforce) authorise(ctx context.Context, p *pull, req *http.Request) error {
-	if p.token == "" {
+func (salesforce) Authorise(ctx context.Context, p *base.Pulling, req *http.Request) error {
+	if p.Token == "" {
 		var t struct {
 			Token    string `json:"access_token"`
 			Instance string `json:"instance_url"`
 		}
-		if err := p.grant(ctx, "/services/oauth2/token", url.Values{"grant_type": {"client_credentials"}, "client_id": {p.c.ClientID}, "client_secret": {p.c.Secret}}, &t); err != nil {
+		if err := p.Grant(ctx, "/services/oauth2/token", url.Values{"grant_type": {"client_credentials"}, "client_id": {p.Credentials.ClientID}, "client_secret": {p.Credentials.Secret}}, &t); err != nil {
 			return err
 		}
-		if u, err := url.Parse(t.Instance); t.Instance != "" && (err != nil || u.Host != p.host) {
+		if u, err := url.Parse(t.Instance); t.Instance != "" && (err != nil || u.Host != p.Host) {
 			return refuse(400, "Salesforce named an instance that isn’t the address pasted. Paste the org’s My Domain address as Salesforce shows it.")
 		}
 		if t.Token == "" {
 			return refuse(400, "Salesforce gave no token. Check the client credentials flow is on for the app, with a run-as user.")
 		}
-		p.token = t.Token
+		p.Token = t.Token
 	}
-	req.Header.Set("Authorization", "Bearer "+p.token)
+	req.Header.Set("Authorization", "Bearer "+p.Token)
 	return nil
 }
 
@@ -84,7 +86,7 @@ type sfQuery struct {
 }
 
 // query reads every record a SOQL query answers, following its pages.
-func (salesforce) query(ctx context.Context, p *pull, tooling bool, soql string, each func(row map[string]any) error) (int64, error) {
+func (salesforce) query(ctx context.Context, p *base.Pulling, tooling bool, soql string, each func(row map[string]any) error) (int64, error) {
 	address := sfAPI + "/query?q=" + url.QueryEscape(soql)
 	if tooling {
 		address = sfAPI + "/tooling/query?q=" + url.QueryEscape(soql)
@@ -92,13 +94,13 @@ func (salesforce) query(ctx context.Context, p *pull, tooling bool, soql string,
 	var total int64
 	for pages := 0; address != "" && pages < 200; pages++ {
 		var q sfQuery
-		if err := p.get(ctx, address, &q); err != nil {
+		if err := p.Get(ctx, address, &q); err != nil {
 			return 0, err
 		}
 		total = q.Total
 		for _, raw := range q.Records {
 			row := map[string]any{}
-			if err := p.decode(raw, &row); err != nil {
+			if err := p.Decode(raw, &row); err != nil {
 				return 0, err
 			}
 			if err := each(row); err != nil {
@@ -110,10 +112,10 @@ func (salesforce) query(ctx context.Context, p *pull, tooling bool, soql string,
 	return total, nil
 }
 
-func (s salesforce) who(ctx context.Context, p *pull) (string, string, error) {
+func (s salesforce) Who(ctx context.Context, p *base.Pulling) (string, string, error) {
 	var id, name string
 	_, err := s.query(ctx, p, false, "SELECT Id, Name FROM Organization", func(row map[string]any) error {
-		id, name = textOf(row["Id"]), textOf(row["Name"])
+		id, name = base.TextOf(row["Id"]), base.TextOf(row["Name"])
 		return nil
 	})
 	if err == nil && id == "" {
@@ -148,7 +150,7 @@ type sfDescribe struct {
 	} `json:"recordTypeInfos"`
 }
 
-func (s salesforce) describe(ctx context.Context, p *pull) error {
+func (s salesforce) Describe(ctx context.Context, p *base.Pulling) error {
 	var global struct {
 		Objects []struct {
 			Name      string `json:"name"`
@@ -157,7 +159,7 @@ func (s salesforce) describe(ctx context.Context, p *pull) error {
 			Prefix    string `json:"keyPrefix"`
 		} `json:"sobjects"`
 	}
-	if err := p.get(ctx, sfAPI+"/sobjects", &global); err != nil {
+	if err := p.Get(ctx, sfAPI+"/sobjects", &global); err != nil {
 		return err
 	}
 	there := map[string]bool{}
@@ -173,8 +175,8 @@ func (s salesforce) describe(ctx context.Context, p *pull) error {
 	if _, err := s.query(ctx, p, false, "SELECT Id, Name, Email, UserType, Profile.UserLicense.LicenseDefinitionKey FROM User", func(row map[string]any) error {
 		profile, _ := row["Profile"].(map[string]any)
 		licence, _ := profile["UserLicense"].(map[string]any)
-		p.m.Users = append(p.m.Users, bundle.User{ID: textOf(row["Id"]), Name: textOf(row["Name"]), Email: textOf(row["Email"]),
-			System: sfMachines[textOf(row["UserType"])] || textOf(licence["LicenseDefinitionKey"]) == "INSIGHTS_INTEGRATION_USER"})
+		p.Manifest.Users = append(p.Manifest.Users, bundle.User{ID: base.TextOf(row["Id"]), Name: base.TextOf(row["Name"]), Email: base.TextOf(row["Email"]),
+			System: sfMachines[base.TextOf(row["UserType"])] || base.TextOf(licence["LicenseDefinitionKey"]) == "INSIGHTS_INTEGRATION_USER"})
 		return nil
 	}); err != nil {
 		return err
@@ -185,7 +187,7 @@ func (s salesforce) describe(ctx context.Context, p *pull) error {
 	}
 	for _, name := range names {
 		var d sfDescribe
-		if err := p.get(ctx, sfAPI+"/sobjects/"+name+"/describe", &d); err != nil {
+		if err := p.Get(ctx, sfAPI+"/sobjects/"+name+"/describe", &d); err != nil {
 			return err
 		}
 		o := bundle.Object{Name: name, Label: d.Label, Plural: d.Plural, Custom: d.Custom, Becomes: sfBecomes[name]}
@@ -231,26 +233,26 @@ func (s salesforce) describe(ctx context.Context, p *pull) error {
 			o.Fields = append(o.Fields, bundle.Field{Name: "Direction", Label: "Direction", Type: "picklist"})
 		}
 		where := ""
-		if p.since != "" {
-			where = " WHERE SystemModstamp > " + p.since
+		if p.Since != "" {
+			where = " WHERE SystemModstamp > " + p.Since
 		}
 		if name == "ContentVersion" {
 			where = strings.Replace(cmp.Or(where, " WHERE"), "WHERE", "WHERE IsLatest = true AND", 1)
 			where = strings.TrimSuffix(where, " AND")
 		}
 		total, err := s.query(ctx, p, false, "SELECT COUNT() FROM "+name+where, func(map[string]any) error { return nil })
-		if err := optional(err); err != nil {
+		if err := base.Optional(err); err != nil {
 			return err
 		} else if err != nil {
 			continue
 		}
 		for _, rt := range d.RecordTypes {
 			if name == "Opportunity" && rt.Active && !rt.Master {
-				p.m.Pipelines = append(p.m.Pipelines, bundle.Pipeline{Object: name, Field: "StageName", Name: rt.Name})
+				p.Manifest.Pipelines = append(p.Manifest.Pipelines, bundle.Pipeline{Object: name, Field: "StageName", Name: rt.Name})
 			}
 		}
-		p.object(o)
-		p.steps = append(p.steps, pullStep{name, counted(total), "soql:SELECT " + strings.Join(pick, ", ") + " FROM " + name + where})
+		p.Object(o)
+		p.StepAt(name, base.Counted(total), "soql:SELECT "+strings.Join(pick, ", ")+" FROM "+name+where)
 	}
 	if err := s.stages(ctx, p); err != nil {
 		return err
@@ -260,37 +262,37 @@ func (s salesforce) describe(ctx context.Context, p *pull) error {
 
 // stages are the org's opportunity stages and case statuses, open, won or lost, for every
 // pipeline (each record type is one).
-func (s salesforce) stages(ctx context.Context, p *pull) error {
+func (s salesforce) stages(ctx context.Context, p *base.Pulling) error {
 	var deal, cases []bundle.Stage
 	if _, err := s.query(ctx, p, false, "SELECT MasterLabel, IsClosed, IsWon, DefaultProbability FROM OpportunityStage WHERE IsActive = true ORDER BY SortOrder", func(row map[string]any) error {
-		st := bundle.Stage{Name: textOf(row["MasterLabel"]), Category: "open"}
+		st := bundle.Stage{Name: base.TextOf(row["MasterLabel"]), Category: "open"}
 		if row["IsWon"] == true {
 			st.Category = "won"
 		} else if row["IsClosed"] == true {
 			st.Category = "lost"
 		}
 		if row["DefaultProbability"] != nil {
-			st.Probability = counted(wholeNum(row["DefaultProbability"]))
+			st.Probability = base.Counted(base.WholeNum(row["DefaultProbability"]))
 		}
 		deal = append(deal, st)
 		return nil
-	}); optional(err) != nil {
+	}); base.Optional(err) != nil {
 		return err
 	}
 	if _, err := s.query(ctx, p, false, "SELECT MasterLabel, IsClosed FROM CaseStatus ORDER BY SortOrder", func(row map[string]any) error {
-		cases = append(cases, bundle.Stage{Name: textOf(row["MasterLabel"]), Category: map[bool]string{true: "won", false: "open"}[row["IsClosed"] == true]})
+		cases = append(cases, bundle.Stage{Name: base.TextOf(row["MasterLabel"]), Category: map[bool]string{true: "won", false: "open"}[row["IsClosed"] == true]})
 		return nil
-	}); optional(err) != nil {
+	}); base.Optional(err) != nil {
 		return err
 	}
-	if len(deal) > 0 && !slices.ContainsFunc(p.m.Pipelines, func(pl bundle.Pipeline) bool { return pl.Object == "Opportunity" }) {
-		p.m.Pipelines = append(p.m.Pipelines, bundle.Pipeline{Object: "Opportunity", Field: "StageName", Name: "Sales"})
+	if len(deal) > 0 && !slices.ContainsFunc(p.Manifest.Pipelines, func(pl bundle.Pipeline) bool { return pl.Object == "Opportunity" }) {
+		p.Manifest.Pipelines = append(p.Manifest.Pipelines, bundle.Pipeline{Object: "Opportunity", Field: "StageName", Name: "Sales"})
 	}
-	for i := range p.m.Pipelines {
-		p.m.Pipelines[i].Stages = deal
+	for i := range p.Manifest.Pipelines {
+		p.Manifest.Pipelines[i].Stages = deal
 	}
 	if len(cases) > 0 {
-		p.m.Pipelines = append(p.m.Pipelines, bundle.Pipeline{Object: "Case", Field: "Status", Name: "Support", Stages: cases})
+		p.Manifest.Pipelines = append(p.Manifest.Pipelines, bundle.Pipeline{Object: "Case", Field: "Status", Name: "Support", Stages: cases})
 	}
 	return nil
 }
@@ -298,8 +300,8 @@ func (s salesforce) stages(ctx context.Context, p *pull) error {
 // automations are what does not move, each said in words: validation rules, flows, approval
 // processes, list views, reports and dashboards. A list view's columns and conditions, and a
 // report's grouping and columns, ride with it so it can be drafted here.
-func (s salesforce) automations(ctx context.Context, p *pull, objects []string) error {
-	add := func(a bundle.Automation) { p.automation(a) }
+func (s salesforce) automations(ctx context.Context, p *base.Pulling, objects []string) error {
+	add := func(a bundle.Automation) { p.Automation(a) }
 	queries := []struct {
 		tooling bool
 		soql    string
@@ -307,38 +309,38 @@ func (s salesforce) automations(ctx context.Context, p *pull, objects []string) 
 	}{
 		{true, "SELECT ValidationName, Active, Description, ErrorMessage, EntityDefinition.QualifiedApiName FROM ValidationRule", func(row map[string]any) bundle.Automation {
 			entity, _ := row["EntityDefinition"].(map[string]any)
-			return bundle.Automation{Name: textOf(row["ValidationName"]), Kind: "rule", Object: textOf(entity["QualifiedApiName"]), Active: row["Active"] == true,
-				Does: strings.TrimSpace("Refuses a save, saying “" + textOf(row["ErrorMessage"]) + "”. " + textOf(row["Description"]))}
+			return bundle.Automation{Name: base.TextOf(row["ValidationName"]), Kind: "rule", Object: base.TextOf(entity["QualifiedApiName"]), Active: row["Active"] == true,
+				Does: strings.TrimSpace("Refuses a save, saying “" + base.TextOf(row["ErrorMessage"]) + "”. " + base.TextOf(row["Description"]))}
 		}},
 		// The org's own flows: an org also lists every flow its packages brought, Salesforce's among them, and templates.
 		{false, "SELECT ApiName, Label, Description, ProcessType, TriggerType, TriggerObjectOrEventLabel, IsActive FROM FlowDefinitionView WHERE IsTemplate = false AND (ManageableState = 'unmanaged' OR ManageableState = null)", func(row map[string]any) bundle.Automation {
 			does := map[string]string{"RecordAfterSave": "Runs after a record is saved.", "RecordBeforeSave": "Runs before a record is saved.", "RecordBeforeDelete": "Runs before a record is deleted.",
-				"Scheduled": "Runs on a schedule.", "PlatformEvent": "Runs when an event arrives."}[textOf(row["TriggerType"])]
+				"Scheduled": "Runs on a schedule.", "PlatformEvent": "Runs when an event arrives."}[base.TextOf(row["TriggerType"])]
 			if does == "" {
-				does = map[string]string{"Flow": "A screen people step through.", "Workflow": "A process.", "AutoLaunchedFlow": "Started by other automation."}[textOf(row["ProcessType"])]
+				does = map[string]string{"Flow": "A screen people step through.", "Workflow": "A process.", "AutoLaunchedFlow": "Started by other automation."}[base.TextOf(row["ProcessType"])]
 			}
-			return bundle.Automation{Name: textOf(row["Label"]), Kind: "flow", Object: textOf(row["TriggerObjectOrEventLabel"]), Active: row["IsActive"] == true,
-				Does: strings.TrimSpace(does + " " + textOf(row["Description"]))}
+			return bundle.Automation{Name: base.TextOf(row["Label"]), Kind: "flow", Object: base.TextOf(row["TriggerObjectOrEventLabel"]), Active: row["IsActive"] == true,
+				Does: strings.TrimSpace(does + " " + base.TextOf(row["Description"]))}
 		}},
 		{false, "SELECT Name, TableEnumOrId, Description, State FROM ProcessDefinition", func(row map[string]any) bundle.Automation {
-			return bundle.Automation{Name: textOf(row["Name"]), Kind: "approval", Object: textOf(row["TableEnumOrId"]), Active: textOf(row["State"]) == "Active",
-				Does: strings.TrimSpace("Asks for an approval. " + textOf(row["Description"]))}
+			return bundle.Automation{Name: base.TextOf(row["Name"]), Kind: "approval", Object: base.TextOf(row["TableEnumOrId"]), Active: base.TextOf(row["State"]) == "Active",
+				Does: strings.TrimSpace("Asks for an approval. " + base.TextOf(row["Description"]))}
 		}},
 		{false, "SELECT Id, Title, Description, FolderName FROM Dashboard", func(row map[string]any) bundle.Automation {
-			return bundle.Automation{Name: textOf(row["Title"]), Kind: "dashboard", Active: true, Does: strings.TrimSpace("A dashboard in " + cmp.Or(textOf(row["FolderName"]), "a folder") + ". " + textOf(row["Description"]))}
+			return bundle.Automation{Name: base.TextOf(row["Title"]), Kind: "dashboard", Active: true, Does: strings.TrimSpace("A dashboard in " + cmp.Or(base.TextOf(row["FolderName"]), "a folder") + ". " + base.TextOf(row["Description"]))}
 		}},
 	}
 	for _, q := range queries {
-		if _, err := s.query(ctx, p, q.tooling, q.soql, func(row map[string]any) error { add(q.each(row)); return nil }); optional(err) != nil {
+		if _, err := s.query(ctx, p, q.tooling, q.soql, func(row map[string]any) error { add(q.each(row)); return nil }); base.Optional(err) != nil {
 			return err
 		}
 	}
 	type report struct{ id, name, folder, about string }
 	var reports []report
 	if _, err := s.query(ctx, p, false, "SELECT Id, Name, Description, FolderName FROM Report", func(row map[string]any) error {
-		reports = append(reports, report{textOf(row["Id"]), textOf(row["Name"]), textOf(row["FolderName"]), textOf(row["Description"])})
+		reports = append(reports, report{base.TextOf(row["Id"]), base.TextOf(row["Name"]), base.TextOf(row["FolderName"]), base.TextOf(row["Description"])})
 		return nil
-	}); optional(err) != nil {
+	}); base.Optional(err) != nil {
 		return err
 	}
 	for i, r := range reports {
@@ -355,7 +357,7 @@ func (s salesforce) automations(ctx context.Context, p *pull, objects []string) 
 					Columns []string `json:"detailColumns"`
 				} `json:"reportMetadata"`
 			}
-			if err := p.get(ctx, sfAPI+"/analytics/reports/"+r.id+"/describe", &d); optional(err) != nil {
+			if err := p.Get(ctx, sfAPI+"/analytics/reports/"+r.id+"/describe", &d); base.Optional(err) != nil {
 				return err
 			} else if err == nil {
 				a.Draft = &bundle.Draft{Kind: "report", Object: sfReportObject(d.Meta.Type.Type), Columns: sfColumns(d.Meta.Columns)}
@@ -376,7 +378,7 @@ func (s salesforce) automations(ctx context.Context, p *pull, objects []string) 
 				Label string `json:"label"`
 			} `json:"listviews"`
 		}
-		if err := p.get(ctx, sfAPI+"/sobjects/"+object+"/listviews", &views); optional(err) != nil {
+		if err := p.Get(ctx, sfAPI+"/sobjects/"+object+"/listviews", &views); base.Optional(err) != nil {
 			return err
 		}
 		for i, v := range views.Views {
@@ -389,7 +391,7 @@ func (s salesforce) automations(ctx context.Context, p *pull, objects []string) 
 					} `json:"columns"`
 					Where sfCondition `json:"whereCondition"`
 				}
-				if err := p.get(ctx, sfAPI+"/sobjects/"+object+"/listviews/"+v.ID+"/describe", &d); optional(err) != nil {
+				if err := p.Get(ctx, sfAPI+"/sobjects/"+object+"/listviews/"+v.ID+"/describe", &d); base.Optional(err) != nil {
 					return err
 				} else if err == nil {
 					a.Draft = &bundle.Draft{Kind: "view", Object: object}
@@ -459,29 +461,29 @@ func sfColumns(cols []string) []string {
 	return out
 }
 
-func (s salesforce) page(ctx context.Context, p *pull, object, at string) ([]bundle.Line, string, bool, error) {
+func (s salesforce) Page(ctx context.Context, p *base.Pulling, object, at string) ([]bundle.Line, string, bool, error) {
 	kind, rest, _ := strings.Cut(at, ":")
 	switch kind {
 	case "soql":
 		body, _ := json.Marshal(map[string]string{"operation": "query", "query": rest})
-		_, raw, err := p.call(ctx, http.MethodPost, sfAPI+"/jobs/query", body, "application/json", 1<<20)
+		_, raw, err := p.Call(ctx, http.MethodPost, sfAPI+"/jobs/query", body, "application/json", 1<<20)
 		if err != nil {
 			return nil, at, false, err
 		}
 		var job struct {
 			ID string `json:"id"`
 		}
-		if err := p.decode(raw, &job); err != nil || job.ID == "" || strings.ContainsAny(job.ID, "/?#:") {
+		if err := p.Decode(raw, &job); err != nil || job.ID == "" || strings.ContainsAny(job.ID, "/?#:") {
 			return nil, at, false, refuse(400, "Salesforce didn’t start reading %s.", object)
 		}
-		p.pause = 2 * time.Second
+		p.Pause = 2 * time.Second
 		return nil, "job:" + job.ID, false, nil
 	case "job":
 		var job struct {
 			State string `json:"state"`
 			Error string `json:"errorMessage"`
 		}
-		if err := p.get(ctx, sfAPI+"/jobs/query/"+rest, &job); err != nil {
+		if err := p.Get(ctx, sfAPI+"/jobs/query/"+rest, &job); err != nil {
 			return nil, at, false, err
 		}
 		switch job.State {
@@ -490,7 +492,7 @@ func (s salesforce) page(ctx context.Context, p *pull, object, at string) ([]bun
 		case "Failed", "Aborted":
 			return nil, at, false, refuse(400, "Salesforce couldn’t read %s: %s", object, cmp.Or(job.Error, strings.ToLower(job.State)+"."))
 		}
-		p.pause = 5 * time.Second
+		p.Pause = 5 * time.Second
 		return nil, at, false, nil
 	case "res":
 		job, locator, _ := strings.Cut(rest, ":")
@@ -502,7 +504,7 @@ func (s salesforce) page(ctx context.Context, p *pull, object, at string) ([]bun
 		if locator != "" {
 			address += "&locator=" + url.QueryEscape(locator)
 		}
-		h, raw, err := p.call(ctx, http.MethodGet, address, nil, "", 512<<20)
+		h, raw, err := p.Call(ctx, http.MethodGet, address, nil, "", 512<<20)
 		if err != nil {
 			return nil, at, false, err
 		}
@@ -520,7 +522,7 @@ func (s salesforce) page(ctx context.Context, p *pull, object, at string) ([]bun
 }
 
 // lines read a page of a Bulk query's CSV as records.
-func (s salesforce) lines(ctx context.Context, p *pull, object string, raw []byte) ([]bundle.Line, error) {
+func (s salesforce) lines(ctx context.Context, p *base.Pulling, object string, raw []byte) ([]bundle.Line, error) {
 	r := csv.NewReader(bytes.NewReader(raw))
 	r.FieldsPerRecord = -1
 	head, err := r.Read()
@@ -529,7 +531,7 @@ func (s salesforce) lines(ctx context.Context, p *pull, object string, raw []byt
 	} else if err != nil {
 		return nil, refuse(400, "Salesforce sent %s as something the CRM can’t read.", object)
 	}
-	so := sourceObject(p.m, object)
+	so := base.SourceObject(p.Manifest, object)
 	if so == nil {
 		return nil, refuse(400, "Salesforce sent %s, which it didn’t describe.", object)
 	}
@@ -584,8 +586,8 @@ func (s salesforce) lines(ctx context.Context, p *pull, object string, raw []byt
 		case "EmailMessage":
 			l.Fields["Kind"], l.Fields["Public"], l.Fields["Direction"] = "email", "true", map[bool]string{true: "in", false: "out"}[l.Fields["Incoming"] == "true"]
 			// A mail sent as HTML alone has its words as plain text.
-			if textOf(l.Fields["TextBody"]) == "" && textOf(l.Fields["HtmlBody"]) != "" {
-				l.Fields["TextBody"] = htmlText(textOf(l.Fields["HtmlBody"]))
+			if base.TextOf(l.Fields["TextBody"]) == "" && base.TextOf(l.Fields["HtmlBody"]) != "" {
+				l.Fields["TextBody"] = htmlText(base.TextOf(l.Fields["HtmlBody"]))
 			}
 		default:
 			if k := sfKinds[object]; k != "" {
@@ -610,41 +612,41 @@ func refs(m map[string]string, k, v string) map[string]string {
 }
 
 // keyed is the object an id is of, by the three characters it starts with.
-func (salesforce) keyed(ctx context.Context, p *pull, id string) (string, error) {
-	if p.keys == nil {
-		p.keys = map[string]string{}
+func (salesforce) keyed(ctx context.Context, p *base.Pulling, id string) (string, error) {
+	if p.Keys == nil {
+		p.Keys = map[string]string{}
 		var global struct {
 			Objects []struct {
 				Name   string `json:"name"`
 				Prefix string `json:"keyPrefix"`
 			} `json:"sobjects"`
 		}
-		if err := p.get(ctx, sfAPI+"/sobjects", &global); err != nil {
+		if err := p.Get(ctx, sfAPI+"/sobjects", &global); err != nil {
 			return "", err
 		}
 		for _, o := range global.Objects {
-			if o.Prefix != "" && sourceObject(p.m, o.Name) != nil {
-				p.keys[o.Prefix] = o.Name
+			if o.Prefix != "" && base.SourceObject(p.Manifest, o.Name) != nil {
+				p.Keys[o.Prefix] = o.Name
 			}
 		}
 	}
 	if len(id) < 3 {
 		return "", nil
 	}
-	return p.keys[id[:3]], nil
+	return p.Keys[id[:3]], nil
 }
 
 // file fetches a file's body, one a call, when it is within what the CRM keeps.
-func (salesforce) file(ctx context.Context, p *pull, l *bundle.Line) error {
-	if wholeNum(l.Fields["ContentSize"]) > fileMost || l.ID == "" || strings.ContainsAny(l.ID, "/?#") {
+func (salesforce) file(ctx context.Context, p *base.Pulling, l *bundle.Line) error {
+	if base.WholeNum(l.Fields["ContentSize"]) > base.PulledFileMost || l.ID == "" || strings.ContainsAny(l.ID, "/?#") {
 		return nil
 	}
-	_, body, err := p.call(ctx, http.MethodGet, sfAPI+"/sobjects/ContentVersion/"+l.ID+"/VersionData", nil, "", fileMost)
+	_, body, err := p.Call(ctx, http.MethodGet, sfAPI+"/sobjects/ContentVersion/"+l.ID+"/VersionData", nil, "", base.PulledFileMost)
 	if err != nil {
 		return err
 	}
-	l.File, err = p.keepFile(l.ID, body)
-	if name := textOf(l.Fields["PathOnClient"]); name != "" && l.Fields["Title"] == nil {
+	l.File, err = p.KeepFile(l.ID, body)
+	if name := base.TextOf(l.Fields["PathOnClient"]); name != "" && l.Fields["Title"] == nil {
 		l.Fields["Title"] = name
 	}
 	return err

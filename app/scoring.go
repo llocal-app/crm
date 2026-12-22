@@ -9,6 +9,8 @@ import (
 	"slices"
 	"time"
 
+	base "github.com/llocal-app/crm/base/engine"
+
 	"github.com/llocal-app/crm/engine"
 )
 
@@ -28,8 +30,8 @@ type scoreRule struct {
 	Active   bool    `json:"is_active"`
 }
 
-func (s scoreRule) points() engine.PointRule {
-	p := engine.PointRule{ID: s.ID, Name: s.Name, Points: s.Points}
+func (s scoreRule) points() base.PointRule {
+	p := base.PointRule{ID: s.ID, Name: s.Name, Points: s.Points}
 	if s.Criteria != nil {
 		p.Criteria = *s.Criteria
 	} else if s.Activity != nil {
@@ -57,8 +59,8 @@ func scoreRules(ctx context.Context, db interface {
 	return rules, rows.Err()
 }
 
-func active(rules []scoreRule) []engine.PointRule {
-	var out []engine.PointRule
+func active(rules []scoreRule) []base.PointRule {
+	var out []base.PointRule
 	for _, s := range rules {
 		if s.Active {
 			out = append(out, s.points())
@@ -69,8 +71,8 @@ func active(rules []scoreRule) []engine.PointRule {
 
 // scoreJob is one slice of keeping every person's score; once it has reached the last, it
 // starts again in an hour.
-func scoreJob(e *engine.Engine, db *sql.DB) func(context.Context, *engine.Job) error {
-	return func(ctx context.Context, j *engine.Job) error {
+func scoreJob(e *engine.Engine, db *sql.DB) func(context.Context, *base.Job) error {
+	return func(ctx context.Context, j *base.Job) error {
 		rules, err := scoreRules(ctx, db)
 		if err != nil {
 			return err
@@ -86,14 +88,14 @@ func scoreJob(e *engine.Engine, db *sql.DB) func(context.Context, *engine.Job) e
 
 // score is a person's score, its word (Hot, Warm or Cold, from where the company set them to
 // begin), and what earned it, as far as the reader may be told.
-func (a *api) score(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) score(v *base.Viewer, r *http.Request) (any, error) {
 	object := r.PathValue("object")
 	o, err := a.e.Catalog().Object(object)
 	if err != nil {
 		return nil, err
 	}
 	if !a.sees(v, o, "score") {
-		return nil, &engine.Error{Status: http.StatusNotFound, Text: o.Plural + " have no score you may see."}
+		return nil, &base.Error{Status: http.StatusNotFound, Text: o.Plural + " have no score you may see."}
 	}
 	got, err := a.e.Get(r.Context(), v, object, id(r), []string{"score"})
 	if err != nil {
@@ -130,9 +132,9 @@ func (a *api) bands(ctx context.Context) (warm, hot int64, err error) {
 	return
 }
 
-func (a *api) scoring(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) scoring(v *base.Viewer, r *http.Request) (any, error) {
 	if !v.Admin {
-		return nil, &engine.Error{Status: http.StatusForbidden, Text: "Only an Admin changes Setup."}
+		return nil, &base.Error{Status: http.StatusForbidden, Text: "Only an Admin changes Setup."}
 	}
 	rules, err := scoreRules(r.Context(), a.people.db)
 	if err != nil {
@@ -149,12 +151,12 @@ type sentRule struct {
 
 // checked are rules as sent, ready to be worked out; a rule that is neither a formula nor
 // an activity the CRM counts is refused.
-func checked(rules []sentRule) ([]engine.PointRule, error) {
-	var out []engine.PointRule
+func checked(rules []sentRule) ([]base.PointRule, error) {
+	var out []base.PointRule
 	for _, s := range rules {
 		_, known := activities[deref(s.Activity)]
 		if s.Name == "" || (s.Criteria == nil) == (s.Activity == nil) || s.Activity != nil && !known {
-			return nil, &engine.Error{Status: http.StatusBadRequest, Text: "A rule has a name and either criteria or an activity: joined_campaign, submitted_form, had_activity, replied or booked."}
+			return nil, &base.Error{Status: http.StatusBadRequest, Text: "A rule has a name and either criteria or an activity: joined_campaign, submitted_form, had_activity, replied or booked."}
 		}
 		out = append(out, s.points())
 	}
@@ -163,7 +165,7 @@ func checked(rules []sentRule) ([]engine.PointRule, error) {
 
 // spread is how the leads would fall across scores under the rules sent, saved or not: what
 // a change would do, before it is made. A rule switched off earns nothing.
-func (a *api) spread(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) spread(v *base.Viewer, r *http.Request) (any, error) {
 	var in struct {
 		Rules []sentRule `json:"rules"`
 	}
@@ -176,7 +178,7 @@ func (a *api) spread(v *engine.Viewer, r *http.Request) (any, error) {
 	}
 	for i, s := range in.Rules {
 		if s.Active != nil && !*s.Active {
-			rules[i] = engine.PointRule{}
+			rules[i] = base.PointRule{}
 		}
 	}
 	return a.e.Spread(r.Context(), v, "lead", rules)
@@ -184,7 +186,7 @@ func (a *api) spread(v *engine.Viewer, r *http.Request) (any, error) {
 
 // saveScoring sets the scoring rules, the whole list, and where Warm and Hot begin when
 // given, and has every score worked out again.
-func (a *api) saveScoring(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) saveScoring(v *base.Viewer, r *http.Request) (any, error) {
 	var in struct {
 		Rules []sentRule `json:"rules"`
 		Warm  *int64     `json:"warm"`
@@ -194,7 +196,7 @@ func (a *api) saveScoring(v *engine.Viewer, r *http.Request) (any, error) {
 		return nil, err
 	}
 	if !v.Admin {
-		return nil, &engine.Error{Status: http.StatusForbidden, Text: "Only an Admin changes Setup."}
+		return nil, &base.Error{Status: http.StatusForbidden, Text: "Only an Admin changes Setup."}
 	}
 	check, err := checked(in.Rules)
 	if err != nil {
@@ -204,7 +206,7 @@ func (a *api) saveScoring(v *engine.Viewer, r *http.Request) (any, error) {
 		return nil, err
 	}
 	if (in.Warm == nil) != (in.Hot == nil) || in.Warm != nil && (*in.Warm < 1 || *in.Hot <= *in.Warm || *in.Hot > 100000) {
-		return nil, &engine.Error{Status: http.StatusBadRequest, Text: "Warm begins above nothing, and Hot above Warm."}
+		return nil, &base.Error{Status: http.StatusBadRequest, Text: "Warm begins above nothing, and Hot above Warm."}
 	}
 	err = a.e.Atomic(r.Context(), v, func(ctx context.Context, tx *sql.Tx) error {
 		was, err := scoringNow(ctx, tx)

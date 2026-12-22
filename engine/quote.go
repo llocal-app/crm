@@ -12,7 +12,9 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/llocal-app/crm/i18n"
+	base "github.com/llocal-app/crm/base/engine"
+
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 // A quote's life. Its owner shares it (a link copied now, mail later: both through ShareQuote);
@@ -42,7 +44,7 @@ type Shared struct {
 // otherwise a new one is kept. A Draft becomes Sent. A quote already accepted is not shared
 // changed: what was agreed stands. Copying the customer's link and sending it by mail both
 // come here.
-func (e *Engine) ShareQuote(ctx context.Context, v *Viewer, id int64, build func(owner *Viewer) (*Shared, error)) (*QuoteShared, error) {
+func (e *Engine) ShareQuote(ctx context.Context, v *base.Viewer, id int64, build func(owner *base.Viewer) (*Shared, error)) (*QuoteShared, error) {
 	share, err := e.sharing(ctx, v, id, build)
 	if err != nil {
 		return nil, err
@@ -67,15 +69,15 @@ type aShare struct {
 }
 
 // sharing reads a quote as its customer would be shown it, for someone who may change it.
-func (e *Engine) sharing(ctx context.Context, v *Viewer, id int64, build func(owner *Viewer) (*Shared, error)) (*aShare, error) {
-	mine, err := e.list(ctx, e.db, e.Catalog(), v, Query{Object: "quote", Fields: []string{"status"}, id: id, Sort: []string{"id"}, Change: true})
+func (e *Engine) sharing(ctx context.Context, v *base.Viewer, id int64, build func(owner *base.Viewer) (*Shared, error)) (*aShare, error) {
+	mine, err := e.ListIn(ctx, e.DB(), e.Catalog(), v, base.Query{Object: "quote", Fields: []string{"status"}, ID: id, Sort: []string{"id"}, Change: true})
 	if err != nil {
 		return nil, err
 	} else if len(mine.Records) == 0 {
-		if _, err := e.get(ctx, v, "quote", id, []string{"id"}); err != nil {
+		if _, err := e.Get(ctx, v, "quote", id, []string{"id"}); err != nil {
 			return nil, err
 		}
-		return nil, refusing(403, i18n.T("quote.share_refused", "Only someone who may change this quote shares it."))
+		return nil, base.Refusing(403, i18n.T("quote.share_refused", "Only someone who may change this quote shares it."))
 	}
 	owner, err := e.ownerOf(ctx, id)
 	if err != nil {
@@ -85,7 +87,7 @@ func (e *Engine) sharing(ctx context.Context, v *Viewer, id int64, build func(ow
 	if err != nil {
 		return nil, err
 	}
-	return &aShare{id: id, status: str(mine.Records[0]["status"]), now: now}, nil
+	return &aShare{id: id, status: base.Str(mine.Records[0]["status"]), now: now}, nil
 }
 
 // share keeps a version of a quote, or names the newest when nothing changed, and marks a Draft Sent.
@@ -95,7 +97,7 @@ func (w *work) share(s *aShare) (int64, error) {
 		fingerprint, answer string
 		withdrawn           sql.NullString
 	}
-	err := w.tx.QueryRowContext(w.ctx, `SELECT id, n, fingerprint, coalesce(answer, ''), withdrawn_at FROM quote_version WHERE quote_id = ? ORDER BY n DESC LIMIT 1`, s.id).
+	err := w.Tx.QueryRowContext(w.Ctx, `SELECT id, n, fingerprint, coalesce(answer, ''), withdrawn_at FROM quote_version WHERE quote_id = ? ORDER BY n DESC LIMIT 1`, s.id).
 		Scan(&last.id, &last.n, &last.fingerprint, &last.answer, &last.withdrawn)
 	if err != nil && err != sql.ErrNoRows {
 		return 0, err
@@ -103,38 +105,38 @@ func (w *work) share(s *aShare) (int64, error) {
 	version, status := last.id, s.status
 	if last.id == 0 || last.fingerprint != s.now.Fingerprint || last.withdrawn.Valid {
 		if last.answer == "accepted" {
-			return 0, refusing(409, i18n.T("quote.accepted_stands", "This quote was accepted as it was. Make a new quote for a change."))
+			return 0, base.Refusing(409, i18n.T("quote.accepted_stands", "This quote was accepted as it was. Make a new quote for a change."))
 		}
-		if err := w.tx.QueryRowContext(w.ctx, `INSERT INTO quote_version (quote_id, n, sheet, fingerprint, language, expiration_date, amount, sent_at, sent_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
-			s.id, last.n+1, string(s.now.Sheet), s.now.Fingerprint, s.now.Language, s.now.Expires, s.now.Amount, w.now, w.me()).Scan(&version); err != nil {
+		if err := w.Tx.QueryRowContext(w.Ctx, `INSERT INTO quote_version (quote_id, n, sheet, fingerprint, language, expiration_date, amount, sent_at, sent_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+			s.id, last.n+1, string(s.now.Sheet), s.now.Fingerprint, s.now.Language, s.now.Expires, s.now.Amount, w.Now, w.Me()).Scan(&version); err != nil {
 			return 0, err
 		}
 		status = "Draft"
 	}
 	if status == "Draft" {
-		if err := w.update("quote", s.id, map[string]any{"status": "Sent"}, nil); err != nil {
+		if err := w.Update("quote", s.id, map[string]any{"status": "Sent"}, nil); err != nil {
 			return 0, err
 		}
 	}
-	w.events = append(w.events, Event{"quote", s.id})
+	w.Events = append(w.Events, base.Event{Object: "quote", ID: s.id})
 	return version, nil
 }
 
 // WithdrawQuote takes back what a quote's customer was shown, for someone who may change it:
 // no link of it may be accepted any more, and it is a Draft again.
-func (e *Engine) WithdrawQuote(ctx context.Context, v *Viewer, id int64) error {
+func (e *Engine) WithdrawQuote(ctx context.Context, v *base.Viewer, id int64) error {
 	return e.write(ctx, v, func(w *work) error {
-		if _, _, err := w.mine("quote", id); err != nil {
+		if _, _, err := w.Mine("quote", id); err != nil {
 			return err
 		}
-		res, err := w.tx.ExecContext(w.ctx, `UPDATE quote_version SET withdrawn_at = ? WHERE quote_id = ? AND withdrawn_at IS NULL AND answer IS NULL`, w.now, id)
+		res, err := w.Tx.ExecContext(w.Ctx, `UPDATE quote_version SET withdrawn_at = ? WHERE quote_id = ? AND withdrawn_at IS NULL AND answer IS NULL`, w.Now, id)
 		if err != nil {
 			return err
 		}
 		if n, _ := res.RowsAffected(); n == 0 {
-			return refusing(409, i18n.T("quote.nothing_to_withdraw", "Nothing of this quote waits on its customer."))
+			return base.Refusing(409, i18n.T("quote.nothing_to_withdraw", "Nothing of this quote waits on its customer."))
 		}
-		return w.update("quote", id, map[string]any{"status": "Draft"}, nil)
+		return w.Update("quote", id, map[string]any{"status": "Draft"}, nil)
 	})
 }
 
@@ -164,8 +166,8 @@ type QuoteVersion struct {
 	Newest  bool `json:"newest"`
 	Expired bool `json:"expired"`
 	// Owner is whom the quote is read as, for what it says now; Opportunity is its deal.
-	Owner       *Viewer `json:"-"`
-	Opportunity int64   `json:"-"`
+	Owner       *base.Viewer `json:"-"`
+	Opportunity int64        `json:"-"`
 }
 
 const versionColumns = `v.id, v.quote_id, v.n, v.sheet, v.fingerprint, v.language, coalesce(v.expiration_date, ''), v.amount, v.sent_at, v.sent_by, coalesce(v.viewed_at, ''), v.views,
@@ -178,7 +180,7 @@ func (e *Engine) scanVersion(row interface{ Scan(...any) error }, more ...any) (
 	err := row.Scan(append([]any{&q.ID, &q.Quote, &q.N, &sheet, &q.Fingerprint, &q.Language, &q.Expires, &q.Amount, &q.SentAt, &q.SentBy, &q.ViewedAt, &q.Views, &q.Questions, &q.Answer,
 		&q.AnsweredAt, &q.AnsweredBy, &q.From, &q.Reason, &q.WithdrawnAt, &q.Newest}, more...)...)
 	q.Sheet = json.RawMessage(sheet)
-	q.Expired = q.Expires != "" && q.Expires < e.Now().In(e.Catalog().zone).Format(time.DateOnly)
+	q.Expired = q.Expires != "" && q.Expires < e.Now().In(e.Catalog().Zone()).Format(time.DateOnly)
 	return q, err
 }
 
@@ -186,7 +188,7 @@ func (e *Engine) scanVersion(row interface{ Scan(...any) error }, more ...any) (
 // as: its owner (or whoever made it, when a team has it). A link to a quote that is gone, or
 // in the Recycle Bin, is no link.
 func (e *Engine) QuoteFor(ctx context.Context, token string) (*QuoteVersion, error) {
-	q, as, err := e.versionFor(ctx, e.db, token)
+	q, as, err := e.versionFor(ctx, e.DB(), token)
 	if err != nil {
 		return nil, err
 	}
@@ -196,7 +198,7 @@ func (e *Engine) QuoteFor(ctx context.Context, token string) (*QuoteVersion, err
 	return q, err
 }
 
-func (e *Engine) versionFor(ctx context.Context, db queryer, token string) (*QuoteVersion, int64, error) {
+func (e *Engine) versionFor(ctx context.Context, db base.Queryer, token string) (*QuoteVersion, int64, error) {
 	id := e.signed("quote", token)
 	if id == 0 {
 		return nil, 0, errNoLink
@@ -216,23 +218,23 @@ func (e *Engine) versionFor(ctx context.Context, db queryer, token string) (*Quo
 // when it was viewed, and moves a Sent quote whose newest version it is to Viewed. A look after
 // it ran out is only counted: it was never viewed while it could be accepted.
 func (e *Engine) QuoteSeen(ctx context.Context, token string) error {
-	return e.write(ctx, &Viewer{Admin: true}, func(w *work) error {
-		q, _, err := e.versionFor(w.ctx, w.tx, token)
+	return e.write(ctx, &base.Viewer{Admin: true}, func(w *work) error {
+		q, _, err := e.versionFor(w.Ctx, w.Tx, token)
 		if err != nil {
 			return err
 		}
-		if err := w.exec(`UPDATE quote_version SET views = views + 1, viewed_at = CASE WHEN ? THEN viewed_at ELSE coalesce(viewed_at, ?) END WHERE id = ?`, q.Expired, w.now, q.ID); err != nil {
+		if err := w.Exec(`UPDATE quote_version SET views = views + 1, viewed_at = CASE WHEN ? THEN viewed_at ELSE coalesce(viewed_at, ?) END WHERE id = ?`, q.Expired, w.Now, q.ID); err != nil {
 			return err
 		}
-		w.events = append(w.events, Event{"quote", q.Quote})
+		w.Events = append(w.Events, base.Event{Object: "quote", ID: q.Quote})
 		if q.Expired {
 			return nil
 		}
 		var status string
-		if err := w.tx.QueryRowContext(w.ctx, `SELECT status FROM quote WHERE id = ?`, q.Quote).Scan(&status); err != nil || status != "Sent" || !q.Newest || q.WithdrawnAt != "" {
+		if err := w.Tx.QueryRowContext(w.Ctx, `SELECT status FROM quote WHERE id = ?`, q.Quote).Scan(&status); err != nil || status != "Sent" || !q.Newest || q.WithdrawnAt != "" {
 			return err
 		}
-		return w.update("quote", q.Quote, map[string]any{"status": "Viewed"}, nil)
+		return w.Update("quote", q.Quote, map[string]any{"status": "Viewed"}, nil)
 	})
 }
 
@@ -263,16 +265,16 @@ func typed(s string, most int) (string, bool) {
 
 // why says which reason a version may no longer be answered for: replaced, withdrawn,
 // expired or already answered; "" when it may.
-func (q *QuoteVersion) why(fingerprint string) *Error {
+func (q *QuoteVersion) why(fingerprint string) *base.Error {
 	switch {
 	case q.Answer != "":
-		return refusing(409, i18n.T("quote.answered", "This quote was answered already."))
+		return base.Refusing(409, i18n.T("quote.answered", "This quote was answered already."))
 	case q.WithdrawnAt != "":
-		return refusing(409, i18n.T("quote.withdrawn", "This quote was withdrawn."))
+		return base.Refusing(409, i18n.T("quote.withdrawn", "This quote was withdrawn."))
 	case !q.Newest || q.Fingerprint != fingerprint:
-		return refusing(409, i18n.T("quote.replaced", "This quote was changed since it was sent."))
+		return base.Refusing(409, i18n.T("quote.replaced", "This quote was changed since it was sent."))
 	case q.Expired:
-		return refusing(410, i18n.T("quote.expired", "This quote has expired."))
+		return base.Refusing(410, i18n.T("quote.expired", "This quote has expired."))
 	}
 	return nil
 }
@@ -283,15 +285,15 @@ func (e *Engine) AnswerQuote(ctx context.Context, token string, a QuoteAnswer) e
 	var ok bool
 	if a.Accept {
 		if a.Name, ok = typed(a.Name, 120); !ok {
-			return refusingOn("name", i18n.T("quote.name_needed", "Type your name, as you would sign it."))
+			return base.RefusingOn("name", i18n.T("quote.name_needed", "Type your name, as you would sign it."))
 		}
 	} else if a.Reason != "" {
 		if a.Reason, ok = typed(a.Reason, 2000); !ok {
-			return refusingOn("reason", i18n.T("quote.reason_long", "Keep it under 2,000 characters."))
+			return base.RefusingOn("reason", i18n.T("quote.reason_long", "Keep it under 2,000 characters."))
 		}
 	}
-	return e.write(ctx, &Viewer{Admin: true}, func(w *work) error {
-		q, owner, err := e.versionFor(w.ctx, w.tx, token)
+	return e.write(ctx, &base.Viewer{Admin: true}, func(w *work) error {
+		q, owner, err := e.versionFor(w.Ctx, w.Tx, token)
 		if err != nil {
 			return err
 		}
@@ -303,18 +305,18 @@ func (e *Engine) AnswerQuote(ctx context.Context, token string, a QuoteAnswer) e
 			return refusal
 		}
 		answer := map[bool]string{true: "accepted", false: "declined"}[a.Accept]
-		res, err := w.tx.ExecContext(w.ctx, `UPDATE quote_version SET answer = ?, answered_at = ?, answered_by = nullif(?, ''), answered_from = nullif(?, ''), reason = nullif(?, '')
-			WHERE id = ? AND answer IS NULL`, answer, w.now, a.Name, a.From, a.Reason, q.ID)
+		res, err := w.Tx.ExecContext(w.Ctx, `UPDATE quote_version SET answer = ?, answered_at = ?, answered_by = nullif(?, ''), answered_from = nullif(?, ''), reason = nullif(?, '')
+			WHERE id = ? AND answer IS NULL`, answer, w.Now, a.Name, a.From, a.Reason, q.ID)
 		if err != nil {
 			if strings.Contains(err.Error(), "UNIQUE") {
-				return refusing(409, i18n.T("quote.answered", "This quote was answered already."))
+				return base.Refusing(409, i18n.T("quote.answered", "This quote was answered already."))
 			}
 			return err
 		}
 		if n, _ := res.RowsAffected(); n == 0 {
-			return refusing(409, i18n.T("quote.answered", "This quote was answered already."))
+			return base.Refusing(409, i18n.T("quote.answered", "This quote was answered already."))
 		}
-		if err := w.update("quote", q.Quote, map[string]any{"status": map[bool]string{true: "Accepted", false: "Declined"}[a.Accept]}, nil); err != nil {
+		if err := w.Update("quote", q.Quote, map[string]any{"status": map[bool]string{true: "Accepted", false: "Declined"}[a.Accept]}, nil); err != nil {
 			return err
 		}
 		if a.Reason != "" {
@@ -331,19 +333,19 @@ func (e *Engine) AnswerQuote(ctx context.Context, token string, a QuoteAnswer) e
 func (e *Engine) AskAboutQuote(ctx context.Context, token, text, who string) error {
 	text, ok := typed(text, 2000)
 	if !ok {
-		return refusingOn("question", i18n.T("quote.question", "Write your question, under 2,000 characters."))
+		return base.RefusingOn("question", i18n.T("quote.question", "Write your question, under 2,000 characters."))
 	}
-	return e.write(ctx, &Viewer{Admin: true}, func(w *work) error {
-		q, owner, err := e.versionFor(w.ctx, w.tx, token)
+	return e.write(ctx, &base.Viewer{Admin: true}, func(w *work) error {
+		q, owner, err := e.versionFor(w.Ctx, w.Tx, token)
 		if err != nil {
 			return err
 		}
-		res, err := w.tx.ExecContext(w.ctx, `UPDATE quote_version SET questions = questions + 1 WHERE id = ? AND questions < 20`, q.ID)
+		res, err := w.Tx.ExecContext(w.Ctx, `UPDATE quote_version SET questions = questions + 1 WHERE id = ? AND questions < 20`, q.ID)
 		if err != nil {
 			return err
 		}
 		if n, _ := res.RowsAffected(); n == 0 {
-			return refusing(429, i18n.T("quote.many_questions", "That's a lot of questions. Call or write to us instead."))
+			return base.Refusing(429, i18n.T("quote.many_questions", "That's a lot of questions. Call or write to us instead."))
 		}
 		if err := w.customerSays(q, who, text); err != nil {
 			return err
@@ -355,28 +357,28 @@ func (e *Engine) AskAboutQuote(ctx context.Context, token, text, who string) err
 // customerSays puts what a customer wrote on the quote's timeline and its deal's.
 func (w *work) customerSays(q *QuoteVersion, who, text string) error {
 	var conversation int64
-	if err := w.tx.QueryRowContext(w.ctx, `INSERT INTO conversation (kind, subject, created_at) VALUES ('note', '', ?) RETURNING id`, w.now).Scan(&conversation); err != nil {
+	if err := w.Tx.QueryRowContext(w.Ctx, `INSERT INTO conversation (kind, subject, created_at) VALUES ('note', '', ?) RETURNING id`, w.Now).Scan(&conversation); err != nil {
 		return err
 	}
-	if _, err := w.say(conversation, said{kind: "form", direction: "in", public: true, at: w.now, body: text, subject: who}); err != nil {
+	if _, err := w.say(conversation, said{kind: "form", direction: "in", public: true, at: w.Now, body: text, subject: who}); err != nil {
 		return err
 	}
 	if err := w.link(conversation, q.Quote, "put", nil); err != nil {
 		return err
 	}
-	w.events = append(w.events, Event{"quote", q.Quote})
+	w.Events = append(w.Events, base.Event{Object: "quote", ID: q.Quote})
 	return w.link(conversation, q.Opportunity, "opportunity", q.Quote)
 }
 
 // notifyNow tells a person something no colleague did: a line with a body.
 func (w *work) notifyNow(user int64, kind string, record int64, body, once string) error {
-	res, err := w.tx.ExecContext(w.ctx, `INSERT INTO notification (user_id, kind, record_id, body, once, created_at) VALUES (?, ?, ?, ?, ?, ?)
-		ON CONFLICT (user_id, once) WHERE once IS NOT NULL DO NOTHING`, user, kind, record, body, once, w.now)
+	res, err := w.Tx.ExecContext(w.Ctx, `INSERT INTO notification (user_id, kind, record_id, body, once, created_at) VALUES (?, ?, ?, ?, ?, ?)
+		ON CONFLICT (user_id, once) WHERE once IS NOT NULL DO NOTHING`, user, kind, record, body, once, w.Now)
 	if err != nil {
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 1 {
-		w.events = append(w.events, Event{"notification", user})
+		w.Events = append(w.Events, base.Event{Object: "notification", ID: user})
 		id, _ := res.LastInsertId()
 		return w.mailNotice(id, user, kind, record)
 	}
@@ -392,9 +394,9 @@ type Life struct {
 
 // ownerOf is whom a quote is read as for its customer: its owner, or whoever made it when a
 // team has it.
-func (e *Engine) ownerOf(ctx context.Context, id int64) (*Viewer, error) {
+func (e *Engine) ownerOf(ctx context.Context, id int64) (*base.Viewer, error) {
 	var as sql.NullInt64
-	if err := e.db.QueryRowContext(ctx, `SELECT coalesce(owner_id, created_by) FROM record WHERE id = ?`, id).Scan(&as); err != nil {
+	if err := e.DB().QueryRowContext(ctx, `SELECT coalesce(owner_id, created_by) FROM record WHERE id = ?`, id).Scan(&as); err != nil {
 		return nil, err
 	}
 	owner, err := e.People(ctx, as.Int64)
@@ -407,8 +409,8 @@ func (e *Engine) ownerOf(ctx context.Context, id int64) (*Viewer, error) {
 // QuoteLife is every version of a quote as it was shared, with what its customer did with
 // each, for someone who may read the quote; fingerprint is what the quote says now, read as
 // its owner. An amount hidden from the reader is left out.
-func (e *Engine) QuoteLife(ctx context.Context, v *Viewer, id int64, fingerprint func(owner *Viewer) (string, error)) (*Life, error) {
-	if _, err := e.get(ctx, v, "quote", id, []string{"id"}); err != nil {
+func (e *Engine) QuoteLife(ctx context.Context, v *base.Viewer, id int64, fingerprint func(owner *base.Viewer) (string, error)) (*Life, error) {
+	if _, err := e.Get(ctx, v, "quote", id, []string{"id"}); err != nil {
 		return nil, err
 	}
 	versions, err := e.versions(ctx, v, id)
@@ -423,10 +425,10 @@ func (e *Engine) QuoteLife(ctx context.Context, v *Viewer, id int64, fingerprint
 	return &Life{Versions: versions, Changed: now != versions[0].Fingerprint}, err
 }
 
-func (e *Engine) versions(ctx context.Context, v *Viewer, id int64) ([]*QuoteVersion, error) {
-	hidden := e.Access.Field(v, e.Catalog().objects["quote"].byName["total"]) == "hidden"
+func (e *Engine) versions(ctx context.Context, v *base.Viewer, id int64) ([]*QuoteVersion, error) {
+	hidden := e.Access.Field(v, e.Catalog().ByName["quote"].Field("total")) == "hidden"
 	out := []*QuoteVersion{}
-	err := each(ctx, e.db, `SELECT `+versionColumns+` FROM quote_version v WHERE v.quote_id = ? ORDER BY v.n DESC`, []any{id}, func(rows *sql.Rows) error {
+	err := base.Each(ctx, e.DB(), `SELECT `+versionColumns+` FROM quote_version v WHERE v.quote_id = ? ORDER BY v.n DESC`, []any{id}, func(rows *sql.Rows) error {
 		q, err := e.scanVersion(rows)
 		if hidden {
 			q.Amount = nil
@@ -439,10 +441,10 @@ func (e *Engine) versions(ctx context.Context, v *Viewer, id int64) ([]*QuoteVer
 
 // quoteExpiry marks quotes Expired whose day has passed while they waited on their customer,
 // once a day at the quiet hour, a slice at a time.
-func (e *Engine) quoteExpiry(ctx context.Context, j *Job) error {
-	today := e.Now().In(e.Catalog().zone).Format(time.DateOnly)
+func (e *Engine) quoteExpiry(ctx context.Context, j *base.Job) error {
+	today := e.Now().In(e.Catalog().Zone()).Format(time.DateOnly)
 	var ids []int64
-	err := each(ctx, e.db, `SELECT q.id FROM quote q JOIN record r ON r.id = q.id WHERE q.status IN ('Sent', 'Viewed') AND q.expiration_date < ? AND r.deleted_at IS NULL LIMIT 200`,
+	err := base.Each(ctx, e.DB(), `SELECT q.id FROM quote q JOIN record r ON r.id = q.id WHERE q.status IN ('Sent', 'Viewed') AND q.expiration_date < ? AND r.deleted_at IS NULL LIMIT 200`,
 		[]any{today}, func(rows *sql.Rows) error {
 			var id int64
 			err := rows.Scan(&id)
@@ -452,9 +454,9 @@ func (e *Engine) quoteExpiry(ctx context.Context, j *Job) error {
 	if err != nil {
 		return err
 	}
-	if err := e.write(ctx, &Viewer{Admin: true}, func(w *work) error {
+	if err := e.write(ctx, &base.Viewer{Admin: true}, func(w *work) error {
 		for _, id := range ids {
-			if err := w.update("quote", id, map[string]any{"status": "Expired"}, nil); err != nil {
+			if err := w.Update("quote", id, map[string]any{"status": "Expired"}, nil); err != nil {
 				return err
 			}
 		}
@@ -463,22 +465,21 @@ func (e *Engine) quoteExpiry(ctx context.Context, j *Job) error {
 		return err
 	}
 	if len(ids) < 200 {
-		j.Next = e.quiet(e.Catalog(), e.Now().Add(time.Hour))
+		j.Next = e.Quiet(e.Catalog(), e.Now().Add(time.Hour))
 	}
 	return nil
 }
 
-func (e *Engine) quotes(ctx context.Context) error {
-	e.jobs["quote_expiry"] = e.quoteExpiry
-	_, err := e.db.ExecContext(ctx, `INSERT INTO job (kind, about, run_at) VALUES ('quote_expiry', '', ?) ON CONFLICT (kind, about) DO NOTHING`, e.quiet(e.Catalog(), e.Now()).UTC().Format(stamp))
-	return err
+func (e *Engine) quotes() {
+	e.JobWords(map[string]string{"quote_expiry": "Marking quotes expired"})
+	e.Repeat("quote_expiry", e.quoteExpiry, e.Tonight)
 }
 
 // Seller is the company as its documents name it: its name, what Setup's "On documents" holds,
 // and its logo with the logo's type.
 type Seller struct {
 	Name string
-	Documents
+	base.Documents
 	Logo     []byte
 	LogoType string
 }
@@ -486,7 +487,7 @@ type Seller struct {
 func (e *Engine) Seller(ctx context.Context) (*Seller, error) {
 	s := &Seller{Name: e.Catalog().Company.Name}
 	var kind sql.NullString
-	err := e.db.QueryRowContext(ctx, `SELECT document_address, document_phone, document_email, document_tax_number, logo, logo_type FROM company`).
+	err := e.DB().QueryRowContext(ctx, `SELECT document_address, document_phone, document_email, document_tax_number, logo, logo_type FROM company`).
 		Scan(&s.Address, &s.Phone, &s.Email, &s.TaxNumber, &s.Logo, &kind)
 	s.LogoType = kind.String
 	return s, err
@@ -494,25 +495,25 @@ func (e *Engine) Seller(ctx context.Context) (*Seller, error) {
 
 // SetLogo puts the company's logo on its documents, for an Admin: a PNG, JPEG, WebP or GIF of
 // 100 KB at most, told by its bytes, never by what it is called. None takes it off.
-func (e *Engine) SetLogo(ctx context.Context, v *Viewer, image []byte) error {
-	if err := admin(v); err != nil {
+func (e *Engine) SetLogo(ctx context.Context, v *base.Viewer, image []byte) error {
+	if err := base.OnlyAdmin(v); err != nil {
 		return err
 	}
 	var kind any
 	if len(image) > 0 {
 		t := http.DetectContentType(image)
 		if !slices.Contains([]string{"image/png", "image/jpeg", "image/webp", "image/gif"}, t) {
-			return refusingOn("logo", i18n.T("company.logo_kind", "A logo is a PNG, JPEG, WebP or GIF image."))
+			return base.RefusingOn("logo", i18n.T("company.logo_kind", "A logo is a PNG, JPEG, WebP or GIF image."))
 		}
 		if len(image) > 100<<10 {
-			return refusingOn("logo", i18n.T("company.logo_big", "A logo is 100 KB at most."))
+			return base.RefusingOn("logo", i18n.T("company.logo_big", "A logo is 100 KB at most."))
 		}
 		kind = t
 	} else {
 		image = nil
 	}
-	return e.changeAs(ctx, v, "company", "changed", func(tx *sql.Tx, c *Catalog) (string, any, error) {
-		_, err := tx.ExecContext(ctx, `UPDATE company SET logo = ?, logo_type = ?, updated_at = ?, updated_by = nullif(?, 0)`, image, kind, e.now(), v.ID)
+	return e.ChangeAs(ctx, v, "company", "changed", func(tx *sql.Tx, c *base.Catalog) (string, any, error) {
+		_, err := tx.ExecContext(ctx, `UPDATE company SET logo = ?, logo_type = ?, updated_at = ?, updated_by = nullif(?, 0)`, image, kind, e.Stamp(), v.ID)
 		return "logo", nil, err
 	})
 }

@@ -53,7 +53,7 @@ interface Rule { id?: number; name: string; criteria: string; message: string; f
         </div>
       </form>
     } @else if (rules().length) {
-      <div class="rules-h"><span class="grow"></span><button type="button" class="btn sm primary" (click)="start()"><app-i m="add" [s]="16" />{{ t('skillset.new_rule', 'New rule') }}</button></div>
+      <div class="rules-h"><span class="grow"></span><button type="button" class="btn sm primary" (click)="start()"><app-i m="add" [s]="16" />{{ t('same.new_rule', 'New rule') }}</button></div>
     }
     @if (rules().length) {
       <ul class="sheet rulel">
@@ -69,7 +69,7 @@ interface Rule { id?: number; name: string; criteria: string; message: string; f
         }
       </ul>
     } @else if (!editing()) {
-      <div class="state"><span class="lg"><app-i m="rules" [s]="24" /></span><h2>{{ t('rules.none', 'No rules yet') }}</h2><p>{{ t('rules.none_why', 'A rule stops a save that breaks it, and says why beside the field.') }}</p><button type="button" class="btn primary" (click)="start()">{{ t('skillset.new_rule', 'New rule') }}</button></div>
+      <div class="state"><span class="lg"><app-i m="rules" [s]="24" /></span><h2>{{ t('rules.none', 'No rules yet') }}</h2><p>{{ t('rules.none_why', 'A rule stops a save that breaks it, and says why beside the field.') }}</p><button type="button" class="btn primary" (click)="start()">{{ t('same.new_rule', 'New rule') }}</button></div>
     }
   `,
 })

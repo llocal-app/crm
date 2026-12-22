@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/llocal-app/crm/engine"
+	base "github.com/llocal-app/crm/base/engine"
 )
 
 // The forecast reads opportunities by close date, forecast category and owner, as the person
@@ -42,7 +42,7 @@ func (a *api) period(start string, months int) (time.Time, time.Time, error) {
 	if start != "" {
 		var err error
 		if day, err = time.Parse(time.DateOnly, start); err != nil {
-			return time.Time{}, time.Time{}, &engine.Error{Status: http.StatusBadRequest, Text: "A forecast starts on a day, like 2027-01-01."}
+			return time.Time{}, time.Time{}, &base.Error{Status: http.StatusBadRequest, Text: "A forecast starts on a day, like 2027-01-01."}
 		}
 	}
 	first := time.Date(day.Year(), day.Month(), 1, 0, 0, 0, 0, time.UTC)
@@ -54,9 +54,9 @@ func (a *api) period(start string, months int) (time.Time, time.Time, error) {
 
 // whose are the people a forecast is of, and whether the viewer may see it: their own, those
 // a Manager shares a team with, and anyone's for an Admin.
-func (a *api) whose(ctx context.Context, v *engine.Viewer, in map[string][]string) ([]int64, error) {
+func (a *api) whose(ctx context.Context, v *base.Viewer, in map[string][]string) ([]int64, error) {
 	may := func(u int64) bool { return u == v.ID || v.Admin || slices.Contains(v.Mates, u) }
-	refused := &engine.Error{Status: http.StatusForbidden, Text: "You see your own forecast; a Manager, those of the people in their teams."}
+	refused := &base.Error{Status: http.StatusForbidden, Text: "You see your own forecast; a Manager, those of the people in their teams."}
 	if team, err := strconv.ParseInt(first(in["team"]), 10, 64); err == nil {
 		if !v.Admin && !(slices.Contains(v.Teams, team) && slices.Contains(v.Roles, "manager")) {
 			return nil, refused
@@ -94,8 +94,8 @@ func first(list []string) string {
 }
 
 // figures are a forecast's sums by category, of what the viewer may read.
-func (a *api) figures(ctx context.Context, v *engine.Viewer, filters []engine.Filter, sums []string) (map[string]figure, error) {
-	totals, err := a.e.Totals(ctx, v, engine.Query{Object: "opportunity", Filters: filters}, sums, "forecast_category")
+func (a *api) figures(ctx context.Context, v *base.Viewer, filters []base.Filter, sums []string) (map[string]figure, error) {
+	totals, err := a.e.Totals(ctx, v, base.Query{Object: "opportunity", Filters: filters}, sums, "forecast_category")
 	if err != nil {
 		return nil, err
 	}
@@ -117,7 +117,7 @@ func (a *api) figures(ctx context.Context, v *engine.Viewer, filters []engine.Fi
 // forecast is a person's or a team's month or quarter: the sums by forecast category (closed
 // is won), the quota, a manager's call, and the deals in commit and best case; for a team,
 // each person the same.
-func (a *api) forecast(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) forecast(v *base.Viewer, r *http.Request) (any, error) {
 	ctx, in := r.Context(), r.URL.Query()
 	months := 3
 	if in.Get("months") == "1" {
@@ -136,12 +136,12 @@ func (a *api) forecast(v *engine.Viewer, r *http.Request) (any, error) {
 	if len(sums) == 0 {
 		hidden = append(hidden, "amount")
 	}
-	of := func(owners []int64) []engine.Filter {
+	of := func(owners []int64) []base.Filter {
 		list := make([]any, len(owners))
 		for i, u := range owners {
 			list[i] = u
 		}
-		return []engine.Filter{{Field: "close_date", Op: ">=", Value: start.Format(time.DateOnly)}, {Field: "close_date", Op: "<", Value: end.Format(time.DateOnly)},
+		return []base.Filter{{Field: "close_date", Op: ">=", Value: start.Format(time.DateOnly)}, {Field: "close_date", Op: "<", Value: end.Format(time.DateOnly)},
 			{Field: "owner_id", Op: "in", Value: list}}
 	}
 	type person struct {
@@ -169,8 +169,8 @@ func (a *api) forecast(v *engine.Viewer, r *http.Request) (any, error) {
 	if out["quota"], err = quota(people); err != nil {
 		return nil, err
 	}
-	deals, err := a.e.List(ctx, v, engine.Query{Object: "opportunity", Fields: a.shown(v, opportunity, "name", "account_id", "stage_id", "close_date", "amount", "forecast_category", "probability", "owner_id"),
-		Filters: append(of(people), engine.Filter{Field: "forecast_category", Op: "in", Value: []any{"commit", "best_case"}}), Sort: []string{"close_date"}, Limit: 200})
+	deals, err := a.e.List(ctx, v, base.Query{Object: "opportunity", Fields: a.shown(v, opportunity, "name", "account_id", "stage_id", "close_date", "amount", "forecast_category", "probability", "owner_id"),
+		Filters: append(of(people), base.Filter{Field: "forecast_category", Op: "in", Value: []any{"commit", "best_case"}}), Sort: []string{"close_date"}, Limit: 200})
 	if err != nil {
 		return nil, err
 	}
@@ -230,7 +230,7 @@ func (a *api) forecast(v *engine.Viewer, r *http.Request) (any, error) {
 
 // setQuota sets what a person is expected to close in a month, or with no amount takes it
 // away: an Admin's to set, or a Manager's for the people in their teams.
-func (a *api) setQuota(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) setQuota(v *base.Viewer, r *http.Request) (any, error) {
 	var in struct {
 		User   int64        `json:"user_id"`
 		Month  string       `json:"month_date"`
@@ -240,11 +240,11 @@ func (a *api) setQuota(v *engine.Viewer, r *http.Request) (any, error) {
 		return nil, err
 	}
 	if !v.Admin && !slices.Contains(v.Mates, in.User) {
-		return nil, &engine.Error{Status: http.StatusForbidden, Text: "An Admin sets quotas, and a Manager those of the people in their teams."}
+		return nil, &base.Error{Status: http.StatusForbidden, Text: "An Admin sets quotas, and a Manager those of the people in their teams."}
 	}
 	month, err := time.Parse(time.DateOnly, in.Month)
 	if err != nil {
-		return nil, &engine.Error{Status: http.StatusBadRequest, Text: "A quota is for a month: give its first day, like 2027-01-01."}
+		return nil, &base.Error{Status: http.StatusBadRequest, Text: "A quota is for a month: give its first day, like 2027-01-01."}
 	}
 	month = month.AddDate(0, 0, 1-month.Day())
 	if in.Amount == nil {
@@ -253,19 +253,19 @@ func (a *api) setQuota(v *engine.Viewer, r *http.Request) (any, error) {
 	}
 	amount, err := in.Amount.Int64()
 	if err != nil {
-		return nil, &engine.Error{Status: http.StatusBadRequest, Text: "A quota is money, in the currency's smallest unit: a whole number."}
+		return nil, &base.Error{Status: http.StatusBadRequest, Text: "A quota is money, in the currency's smallest unit: a whole number."}
 	}
 	_, err = a.people.db.ExecContext(r.Context(), `INSERT INTO quota (user_id, month_date, amount) VALUES (?, ?, ?) ON CONFLICT (user_id, month_date) DO UPDATE SET amount = excluded.amount`,
 		in.User, month.Format(time.DateOnly), amount)
 	if err != nil && strings.Contains(err.Error(), "FOREIGN KEY") {
-		return nil, &engine.Error{Status: http.StatusBadRequest, Text: "There's no such person."}
+		return nil, &base.Error{Status: http.StatusBadRequest, Text: "There's no such person."}
 	}
 	return nil, err
 }
 
 // setCall sets a manager's own figure for what a person will close in a month or a quarter,
 // or with no amount takes it away.
-func (a *api) setCall(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) setCall(v *base.Viewer, r *http.Request) (any, error) {
 	var in struct {
 		User   int64        `json:"user_id"`
 		Start  string       `json:"start_date"`
@@ -276,10 +276,10 @@ func (a *api) setCall(v *engine.Viewer, r *http.Request) (any, error) {
 		return nil, err
 	}
 	if !v.Admin && !slices.Contains(v.Mates, in.User) {
-		return nil, &engine.Error{Status: http.StatusForbidden, Text: "A Manager calls the forecast of the people in their teams."}
+		return nil, &base.Error{Status: http.StatusForbidden, Text: "A Manager calls the forecast of the people in their teams."}
 	}
 	if in.Months != 1 && in.Months != 3 {
-		return nil, &engine.Error{Status: http.StatusBadRequest, Text: "A call is for a month (1) or a quarter (3)."}
+		return nil, &base.Error{Status: http.StatusBadRequest, Text: "A call is for a month (1) or a quarter (3)."}
 	}
 	start, _, err := a.period(in.Start, in.Months)
 	if err != nil {
@@ -291,12 +291,12 @@ func (a *api) setCall(v *engine.Viewer, r *http.Request) (any, error) {
 	}
 	amount, err := in.Amount.Int64()
 	if err != nil {
-		return nil, &engine.Error{Status: http.StatusBadRequest, Text: "A call is money, in the currency's smallest unit: a whole number."}
+		return nil, &base.Error{Status: http.StatusBadRequest, Text: "A call is money, in the currency's smallest unit: a whole number."}
 	}
 	_, err = a.people.db.ExecContext(r.Context(), `INSERT OR REPLACE INTO forecast_call (user_id, start_date, months, amount, called_by, called_at) VALUES (?, ?, ?, ?, ?, ?)`,
 		in.User, start.Format(time.DateOnly), in.Months, amount, v.ID, a.e.Now().UTC().Format(time.RFC3339))
 	if err != nil && strings.Contains(err.Error(), "FOREIGN KEY") {
-		return nil, &engine.Error{Status: http.StatusBadRequest, Text: "There's no such person."}
+		return nil, &base.Error{Status: http.StatusBadRequest, Text: "There's no such person."}
 	}
 	return nil, err
 }

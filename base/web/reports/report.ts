@@ -230,7 +230,7 @@ const kinds = (): [ChartKind, string, Meaning][] => [
               @if (status() === 403) {
                 <section class="card state" role="status"><app-i m="hidden" [s]="24" /><h2>{{ said() }}</h2><p>{{ t('report.ask_admin', 'An Admin can give your role access.') }}</p></section>
               } @else if (status() === 400 && gone()) {
-                <section class="card state" role="status"><app-i m="report" [s]="24" /><h2>{{ t('report.field_gone', 'A field is gone') }}</h2><p>{{ said() }}</p>
+                <section class="card state" role="status"><app-i m="report" [s]="24" /><h2>{{ t('report.gone_field', 'A field is gone') }}</h2><p>{{ said() }}</p>
                   <div class="state-a"><button type="button" class="btn primary" (click)="strip(gone()!)"><app-i m="remove" [s]="18" />{{ t('report.strip', 'Remove it from the report') }}</button></div></section>
               } @else if (status() === 400) {
                 <section class="card state" role="status">
@@ -271,7 +271,7 @@ const kinds = (): [ChartKind, string, Meaning][] => [
                     }
                   </section>
                 }
-                <section class="card rp-table" [attr.aria-label]="t('report.figures', 'Figures')">
+                <section class="card rp-table" [attr.aria-label]="t('report.figure_words', 'Figures')">
                   @if (kind() === 'table') {
                     <div class="rp-kpad"><ng-container *ngTemplateOutlet="kindRow" /></div>
                     <div class="rp-ch"><h2>{{ o?.plural_label ?? d.object }}</h2>@if (a.values.length > 1) {<div class="seg rp-figs" [class.only-phone]="!a.columns" role="tablist" [attr.aria-label]="t('report.which_figure', 'Which figure')">@for (v of a.values; track $index) {<button type="button" role="tab" [class.on]="fig() === $index" [attr.aria-selected]="fig() === $index" (click)="fig.set($index)">{{ v.label }}</button>}</div>}</div>

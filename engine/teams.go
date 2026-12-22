@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	base "github.com/llocal-app/crm/base/engine"
 )
 
 // Teams channels a flow tells: each the address of a workflow a company makes in Teams for one
@@ -32,12 +34,12 @@ type TeamsChannel struct {
 }
 
 // TeamsChannels are the Teams channels flows may tell. For an Admin.
-func (e *Engine) TeamsChannels(ctx context.Context, v *Viewer) ([]TeamsChannel, error) {
-	if err := admin(v); err != nil {
+func (e *Engine) TeamsChannels(ctx context.Context, v *base.Viewer) ([]TeamsChannel, error) {
+	if err := base.OnlyAdmin(v); err != nil {
 		return nil, err
 	}
 	out := []TeamsChannel{}
-	err := each(ctx, e.db, `SELECT h.id, h.name, h.created_at, (SELECT count(DISTINCT f.id) FROM flow f JOIN flow_version fv ON fv.flow_id = f.id
+	err := base.Each(ctx, e.DB(), `SELECT h.id, h.name, h.created_at, (SELECT count(DISTINCT f.id) FROM flow f JOIN flow_version fv ON fv.flow_id = f.id
 		AND (fv.id = f.version_id OR fv.number = (SELECT max(number) FROM flow_version WHERE flow_id = f.id)), json_each(fv.steps) s
 		WHERE s.value->>'do' = 'tell' AND s.value->>'teams' = h.id), h.secret FROM webhook h WHERE h.kind = 'teams' AND h.is_active = 1 ORDER BY h.name COLLATE NOCASE`, nil, func(rows *sql.Rows) error {
 		var c TeamsChannel
@@ -45,7 +47,7 @@ func (e *Engine) TeamsChannels(ctx context.Context, v *Viewer) ([]TeamsChannel, 
 		if err := rows.Scan(&c.ID, &c.Name, &c.CreatedAt, &c.UsedBy, &sealed); err != nil {
 			return err
 		}
-		if plain, err := e.unseal(sealed, "teams"); err == nil {
+		if plain, err := e.Unseal(sealed, "teams"); err == nil {
 			if u, err := url.Parse(string(plain)); err == nil {
 				c.Host = u.Hostname()
 			}
@@ -57,59 +59,59 @@ func (e *Engine) TeamsChannels(ctx context.Context, v *Viewer) ([]TeamsChannel, 
 }
 
 // SaveTeamsChannel keeps a channel's workflow address, sealed. For an Admin.
-func (e *Engine) SaveTeamsChannel(ctx context.Context, v *Viewer, name, address string) (int64, error) {
-	if err := admin(v); err != nil {
+func (e *Engine) SaveTeamsChannel(ctx context.Context, v *base.Viewer, name, address string) (int64, error) {
+	if err := base.OnlyAdmin(v); err != nil {
 		return 0, err
 	}
-	var bad []FieldError
+	var bad []base.FieldError
 	if name = strings.TrimSpace(name); name == "" || len(name) > 120 {
-		bad = append(bad, FieldError{"name", "A channel needs a name, of 120 characters at most."})
+		bad = append(bad, base.FieldError{Field: "name", Text: "A channel needs a name, of 120 characters at most."})
 	}
 	u, err := url.Parse(strings.TrimSpace(address))
 	if err != nil || u.Scheme != "https" || u.User != nil || u.Port() != "" && u.Port() != "443" || !ownHost("teams", u.Hostname()) || len(address) > 2000 {
-		bad = append(bad, FieldError{"url", "That isn’t a link from a Teams workflow. Make one with Send webhook alerts to a channel, and paste its link."})
+		bad = append(bad, base.FieldError{Field: "url", Text: "That isn’t a link from a Teams workflow. Make one with Send webhook alerts to a channel, and paste its link."})
 	}
 	if len(bad) > 0 {
-		return 0, &Error{Status: 400, Fields: bad}
+		return 0, &base.Error{Status: 400, Fields: bad}
 	}
-	sealed, err := e.seal([]byte(u.String()), "teams")
+	sealed, err := e.Seal([]byte(u.String()), "teams")
 	if err != nil {
 		return 0, err
 	}
 	var id int64
 	err = e.write(ctx, v, func(w *work) error {
-		res, err := w.tx.ExecContext(w.ctx, `INSERT INTO webhook (kind, name, secret, created_at, created_by) VALUES ('teams', ?, ?, ?, ?)`, name, sealed, w.now, w.me())
+		res, err := w.Tx.ExecContext(w.Ctx, `INSERT INTO webhook (kind, name, secret, created_at, created_by) VALUES ('teams', ?, ?, ?, ?)`, name, sealed, w.Now, w.Me())
 		if err != nil && strings.Contains(err.Error(), "UNIQUE") {
-			return &Error{Status: 400, Fields: []FieldError{{"name", "Another channel or address has this name."}}}
+			return &base.Error{Status: 400, Fields: []base.FieldError{{Field: "name", Text: "Another channel or address has this name."}}}
 		} else if err != nil {
 			return err
 		}
 		id, _ = res.LastInsertId()
-		w.events = append(w.events, Event{"connection", 0})
-		return w.audit("connection", "made", "teams "+name, map[string]any{"host": u.Hostname()})
+		w.Events = append(w.Events, base.Event{Object: "connection", ID: 0})
+		return w.Audit("connection", "made", "teams "+name, map[string]any{"host": u.Hostname()})
 	})
 	return id, err
 }
 
 // RemoveTeamsChannel forgets a channel's address; a flow that tells it then fails with a
 // sentence. For an Admin.
-func (e *Engine) RemoveTeamsChannel(ctx context.Context, v *Viewer, id int64) error {
-	if err := admin(v); err != nil {
+func (e *Engine) RemoveTeamsChannel(ctx context.Context, v *base.Viewer, id int64) error {
+	if err := base.OnlyAdmin(v); err != nil {
 		return err
 	}
 	return e.write(ctx, v, func(w *work) error {
 		var name string
-		if err := w.tx.QueryRowContext(w.ctx, `UPDATE webhook SET is_active = 0, secret = x'', name = name || ' (removed ' || id || ')' WHERE id = ? AND kind = 'teams' AND is_active = 1 RETURNING name`, id).Scan(&name); err != nil {
-			return cmpErr(ignore(err, sql.ErrNoRows), refuse(404, "There's no such Teams channel."))
+		if err := w.Tx.QueryRowContext(w.Ctx, `UPDATE webhook SET is_active = 0, secret = x'', name = name || ' (removed ' || id || ')' WHERE id = ? AND kind = 'teams' AND is_active = 1 RETURNING name`, id).Scan(&name); err != nil {
+			return base.CmpErr(base.Ignore(err, sql.ErrNoRows), refuse(404, "There's no such Teams channel."))
 		}
-		w.events = append(w.events, Event{"connection", 0})
-		return w.audit("connection", "removed", "teams "+name, map[string]any{})
+		w.Events = append(w.Events, base.Event{Object: "connection", ID: 0})
+		return w.Audit("connection", "removed", "teams "+name, map[string]any{})
 	})
 }
 
 // TestTeamsChannel posts a card that says so to the channel. For an Admin.
-func (e *Engine) TestTeamsChannel(ctx context.Context, v *Viewer, id int64) error {
-	if err := admin(v); err != nil {
+func (e *Engine) TestTeamsChannel(ctx context.Context, v *base.Viewer, id int64) error {
+	if err := base.OnlyAdmin(v); err != nil {
 		return err
 	}
 	return e.teamsPost(ctx, id, "The CRM can reach this channel.", "", "")
@@ -120,12 +122,12 @@ func (e *Engine) TestTeamsChannel(ctx context.Context, v *Viewer, id int64) erro
 func (e *Engine) teamsPost(ctx context.Context, id int64, words, title, link string) error {
 	var name string
 	var sealed []byte
-	if err := e.db.QueryRowContext(ctx, `SELECT name, secret FROM webhook WHERE id = ? AND kind = 'teams' AND is_active = 1`, id).Scan(&name, &sealed); err == sql.ErrNoRows {
+	if err := e.DB().QueryRowContext(ctx, `SELECT name, secret FROM webhook WHERE id = ? AND kind = 'teams' AND is_active = 1`, id).Scan(&name, &sealed); err == sql.ErrNoRows {
 		return refuse(400, "The Teams channel it tells was removed from Connections.")
 	} else if err != nil {
 		return err
 	}
-	address, err := e.unseal(sealed, "teams")
+	address, err := e.Unseal(sealed, "teams")
 	if err != nil {
 		return err
 	}
@@ -153,7 +155,7 @@ func (e *Engine) teamsPost(ctx context.Context, id int64, words, title, link str
 	switch {
 	case resp.StatusCode == 429:
 		wait, _ := strconv.Atoi(resp.Header.Get("Retry-After"))
-		return &rateLimited{time.Duration(max(wait, 1)) * time.Second}
+		return &base.RateLimited{After: time.Duration(max(wait, 1)) * time.Second}
 	case resp.StatusCode == 401 || resp.StatusCode == 403 || resp.StatusCode == 404:
 		return refuse(400, "The Teams channel %s no longer takes cards: its workflow was turned off or removed. Make it again and paste its new address.", name)
 	case resp.StatusCode > 299:

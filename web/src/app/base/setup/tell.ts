@@ -30,7 +30,7 @@ const names: Record<string, Said> = {
   label: () => t('setup.field.label', 'Label'), plural_label: () => t('audit.plural', 'Plural'), help: () => t('setup.field.help', 'Help'), default_value: () => t('setup.field.starts_as', 'Starts as'),
   is_required: () => t('marks.required', 'Required'), is_unique: () => t('setup.fields.unique', 'Unique'), is_tracked: () => t('setup.fields.history', 'History'), is_searchable: () => t('audit.is_searchable', 'Searched'),
   is_indexed: () => t('audit.is_indexed', 'Filtered often'), formula: () => t('setup.type.formula', 'Formula'), values: () => t('setup.field.values', 'Values'), controlling_field: () => t('audit.controlling', 'Shown by'),
-  name: () => t('common.name', 'Name'), default_access: () => t('audit.sees', 'Sees'), currency: () => t('company.currency', 'Currency'), time_zone: () => t('company.zone', 'Time zone'), hours: () => t('company.hours', 'Hours'),
+  name: () => t('common.name', 'Name'), default_access: () => t('audit.sees', 'Sees'), currency: () => t('company.currency_word', 'Currency'), time_zone: () => t('company.zone_word', 'Time zone'), hours: () => t('company.hours', 'Hours'),
   is_active: () => t('audit.running', 'Running'), version: () => t('about.version', 'Version'), languages: () => t('audit.languages', 'Languages'),
   fiscal_year_month: () => t('audit.fiscal_year_month', 'Fiscal year starts'), week_start: () => t('audit.week_start', 'Week starts'),
 };

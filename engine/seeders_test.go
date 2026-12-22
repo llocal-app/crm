@@ -22,6 +22,8 @@ import (
 	"testing"
 	"time"
 
+	base "github.com/llocal-app/crm/base/engine"
+
 	"github.com/llocal-app/crm/scripts/seed/alderwood"
 )
 
@@ -348,7 +350,7 @@ func (o *sfSeeded) count(object string) int { return len(o.records[object]) }
 func TestTheSalesforceSeedMovesAcross(t *testing.T) {
 	e, now := pulling(t)
 	// What a line comes to is worked out by a step of the sales objects' own, not here: one of the test's stands in.
-	e.Before("opportunity_line_item", func(_ context.Context, _ *sql.Tx, ch *Change) error {
+	e.Before("opportunity_line_item", func(_ context.Context, _ *sql.Tx, ch *base.Change) error {
 		quantity, _ := ch.Values["quantity"].(float64)
 		price, _ := ch.Values["unit_price"].(int64)
 		ch.Values["total"] = int64(max(quantity, 1)) * price
@@ -418,7 +420,7 @@ func TestTheSalesforceSeedMovesAcross(t *testing.T) {
 	}
 
 	org.learn()
-	r := pullAll(t, e, now, must(e.StartPull(ctx, ana, "salesforce", Credentials{Address: f.URL, ClientID: "cid", Secret: "csecret"}))(t).ID)
+	r := pullAll(t, e, now, must(e.StartPull(ctx, ana, "salesforce", base.Credentials{Address: f.URL, ClientID: "cid", Secret: "csecret"}))(t).ID)
 	if r.State != "mapping" {
 		t.Fatalf("the pull ended %s: %s", r.State, r.Error)
 	}
@@ -835,7 +837,7 @@ func TestTheHubSpotSeedMovesAcross(t *testing.T) {
 		}
 	}
 
-	r := pullAll(t, e, now, must(e.StartPull(ctx, ana, "hubspot", Credentials{Token: "pat-na1-secret"}))(t).ID)
+	r := pullAll(t, e, now, must(e.StartPull(ctx, ana, "hubspot", base.Credentials{Token: "pat-na1-secret"}))(t).ID)
 	if r.State != "mapping" {
 		t.Fatalf("the pull ended %s: %s", r.State, r.Error)
 	}
@@ -1088,7 +1090,7 @@ func TestTheZendeskSeedMovesAcross(t *testing.T) {
 		t.Errorf("-change says: %s", out)
 	}
 
-	r := pullAll(t, e, now, must(e.StartPull(ctx, ana, "zendesk", Credentials{Address: f.URL, ClientID: "crm", Secret: "zd-secret"}))(t).ID)
+	r := pullAll(t, e, now, must(e.StartPull(ctx, ana, "zendesk", base.Credentials{Address: f.URL, ClientID: "crm", Secret: "zd-secret"}))(t).ID)
 	if r.State != "mapping" {
 		t.Fatalf("the pull ended %s: %s", r.State, r.Error)
 	}

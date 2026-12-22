@@ -150,7 +150,7 @@ export class QuoteLifeOf {
     const r = this.rec(), v = this.sent(), a = this.answer(), status = r['status'] as string;
     const draft = !v || !!v.withdrawn_at;
     const end: Step = a?.answer === 'accepted' ? { key: 'end', name: t('quote_life.accepted', 'Accepted'), at: when(a.answered_at), state: 'now', end: 'good' }
-      : a ? { key: 'end', name: t('quote_life.declined', 'Declined'), at: when(a.answered_at), state: 'now', end: 'bad' }
+      : a ? { key: 'end', name: t('approval.declined', 'Declined'), at: when(a.answered_at), state: 'now', end: 'bad' }
       : this.expired() && !draft ? { key: 'end', name: t('quote_life.expired', 'Expired'), at: when(r['expiration_date']), state: 'now', end: 'ran' }
       : { key: 'end', name: t('quote_life.accepted', 'Accepted'), state: 'next' };
     const at = draft ? 0 : a || end.state === 'now' ? 3 : v!.viewed_at ? 2 : 1;

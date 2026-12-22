@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	base "github.com/llocal-app/crm/base/engine"
 )
 
 // Several writes are one: all of them, or none; a refusal inside undoes only itself.
@@ -71,10 +73,10 @@ func TestRecastAndRepoint(t *testing.T) {
 func TestAPipelineIsSaved(t *testing.T) {
 	e := start(t)
 	ten := int64(10)
-	id := must(e.SavePipeline(ctx, ana, PipelineSpec{Object: "opportunity", Name: "Renewals", Fields: []string{"name", "amount", "close_date"}, Stages: []StageSpec{
-		{Name: "Due", Category: "open", Probability: &ten, Forecast: "pipeline", Needs: []Need{{"next_step", true}}},
-		{Name: "Renewed", Category: "won"}, {Name: "Lapsed", Category: "lost", Needs: []Need{{"closed_reason", true}}}}}))(t)
-	var p *Pipeline
+	id := must(e.SavePipeline(ctx, ana, base.PipelineSpec{Object: "opportunity", Name: "Renewals", Fields: []string{"name", "amount", "close_date"}, Stages: []base.StageSpec{
+		{Name: "Due", Category: "open", Probability: &ten, Forecast: "pipeline", Needs: []base.Need{{Field: "next_step", Blocking: true}}},
+		{Name: "Renewed", Category: "won"}, {Name: "Lapsed", Category: "lost", Needs: []base.Need{{Field: "closed_reason", Blocking: true}}}}}))(t)
+	var p *base.Pipeline
 	for _, x := range e.Catalog().Pipelines {
 		if x.ID == id {
 			p = x
@@ -84,10 +86,10 @@ func TestAPipelineIsSaved(t *testing.T) {
 		t.Fatalf("the pipeline: %+v", p)
 	}
 	deal := must(e.Create(ctx, ana, "opportunity", map[string]any{"name": "Renewal", "close_date": "2027-01-31", "stage_id": p.Stages[0].ID}))(t)
-	_, err := e.SavePipeline(ctx, ana, PipelineSpec{ID: id, Object: "opportunity", Name: "Renewals", Stages: []StageSpec{{ID: p.Stages[1].ID, Name: "Renewed", Category: "won"}}})
+	_, err := e.SavePipeline(ctx, ana, base.PipelineSpec{ID: id, Object: "opportunity", Name: "Renewals", Stages: []base.StageSpec{{ID: p.Stages[1].ID, Name: "Renewed", Category: "won"}}})
 	refused(t, err, 400, "switch that stage off instead")
 	ok(t, e.Delete(ctx, ana, "opportunity", deal))
-	_, err = e.SavePipeline(ctx, ana, PipelineSpec{Object: "opportunity", Name: "Renewals", Stages: []StageSpec{{Name: "x", Category: "open"}}})
+	_, err = e.SavePipeline(ctx, ana, base.PipelineSpec{Object: "opportunity", Name: "Renewals", Stages: []base.StageSpec{{Name: "x", Category: "open"}}})
 	refused(t, err, 400, "already have a pipeline called Renewals")
 }
 
@@ -115,9 +117,9 @@ func TestATally(t *testing.T) {
 	hot := must(e.Create(ctx, ben, "lead", map[string]any{"last_name": "Hot", "rating": "Hot", "industry": "Retail"}))(t)
 	cold := must(e.Create(ctx, ben, "lead", map[string]any{"last_name": "Cold"}))(t)
 	campaign := must(e.Create(ctx, ana, "campaign", map[string]any{"name": "Webinar"}))(t)
-	must(e.db.Exec(`INSERT INTO campaign_member_status (campaign_id, value, is_default) VALUES (?, 'Sent', 1)`, campaign))(t)
+	must(e.DB().Exec(`INSERT INTO campaign_member_status (campaign_id, value, is_default) VALUES (?, 'Sent', 1)`, campaign))(t)
 	must(e.Create(ctx, ana, "campaign_member", map[string]any{"campaign_id": campaign, "person_id": hot, "status": "Sent"}))(t)
-	rules := []PointRule{{ID: 1, Name: "Hot", Criteria: `ISPICKVAL(rating, "Hot")`, Points: 30}, {ID: 2, Name: "Retail", Criteria: `ISPICKVAL(industry, "Retail")`, Points: 10},
+	rules := []base.PointRule{{ID: 1, Name: "Hot", Criteria: `ISPICKVAL(rating, "Hot")`, Points: 30}, {ID: 2, Name: "Retail", Criteria: `ISPICKVAL(industry, "Retail")`, Points: 10},
 		{ID: 3, Name: "Joined", Each: "campaign_member.person_id", Points: 5}}
 	last, done, err := e.Tally(ctx, "person", "score", rules, 0, time.Now().Add(time.Second))
 	ok(t, err)
@@ -127,12 +129,12 @@ func TestATally(t *testing.T) {
 	if got := must(e.Get(ctx, ben, "lead", hot, []string{"score"}))(t); got["score"] != int64(45) {
 		t.Errorf("the hot lead scores %v", got)
 	}
-	e.Access = fence{reach: func(*Viewer, *Object, bool) Reach { return Reach{All: true} }, fields: map[string]string{"person.industry": "hidden"}}
+	e.Access = fence{reach: func(*base.Viewer, *base.Object, bool) base.Reach { return base.Reach{All: true} }, fields: map[string]string{"person.industry": "hidden"}}
 	if earned := must(e.Earned(ctx, ben, "lead", hot, rules))(t); len(earned) != 2 || earned[1] != 30 || earned[3] != 5 {
 		t.Errorf("what earned it, told to someone the industry is hidden from: %v", earned)
 	}
-	refused(t, e.CheckRules("person", []PointRule{{Name: "Odd", Criteria: "nothing__c > 1"}}), 400, "Odd")
-	refused(t, e.CheckRules("person", []PointRule{{Name: "Odd", Each: "sqlite_schema.name"}}), 400, "nothing called")
+	refused(t, e.CheckRules("person", []base.PointRule{{Name: "Odd", Criteria: "nothing__c > 1"}}), 400, "Odd")
+	refused(t, e.CheckRules("person", []base.PointRule{{Name: "Odd", Each: "sqlite_schema.name"}}), 400, "nothing called")
 }
 
 // A pipeline's change is kept as it was and as it is: each stage's chance and what it needs,
@@ -140,10 +142,10 @@ func TestATally(t *testing.T) {
 func TestAPipelineChangeKeepsWhatItWas(t *testing.T) {
 	e := start(t)
 	ten, twenty := int64(10), int64(20)
-	id := must(e.SavePipeline(ctx, ana, PipelineSpec{Object: "opportunity", Name: "Renewals", Stages: []StageSpec{{Name: "Due", Category: "open", Probability: &ten}, {Name: "Renewed", Category: "won"}}}))(t)
-	ok(t, second(e.SavePipeline(ctx, ana, PipelineSpec{ID: id, Object: "opportunity", Name: "Renewals", Stages: []StageSpec{{Name: "Due", Category: "open", Probability: &twenty, Needs: []Need{{"next_step", true}}}, {Name: "Renewed", Category: "won"}}})))
+	id := must(e.SavePipeline(ctx, ana, base.PipelineSpec{Object: "opportunity", Name: "Renewals", Stages: []base.StageSpec{{Name: "Due", Category: "open", Probability: &ten}, {Name: "Renewed", Category: "won"}}}))(t)
+	ok(t, second(e.SavePipeline(ctx, ana, base.PipelineSpec{ID: id, Object: "opportunity", Name: "Renewals", Stages: []base.StageSpec{{Name: "Due", Category: "open", Probability: &twenty, Needs: []base.Need{{Field: "next_step", Blocking: true}}}, {Name: "Renewed", Category: "won"}}})))
 	var detail string
-	if err := e.db.QueryRow(`SELECT detail FROM setup_audit WHERE area = 'pipeline' AND operation = 'changed' ORDER BY id DESC LIMIT 1`).Scan(&detail); err != nil {
+	if err := e.DB().QueryRow(`SELECT detail FROM setup_audit WHERE area = 'pipeline' AND operation = 'changed' ORDER BY id DESC LIMIT 1`).Scan(&detail); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(detail, `"was":{"name":"Renewals","is_active":true,"stages":[{"name":"Due","probability":10`) || !strings.Contains(detail, `"probability":20,"category":"open","is_active":true,"needs":["next_step"]`) {
@@ -155,9 +157,9 @@ func TestAPipelineChangeKeepsWhatItWas(t *testing.T) {
 // able to see, make and change them, and Viewer able to see them.
 func TestANewObjectStartsWithRightsByRole(t *testing.T) {
 	e := start(t)
-	o := must(e.MakeObject(ctx, ana, ObjectSpec{Label: "Site visit"}))(t)
+	o := must(e.MakeObject(ctx, ana, base.ObjectSpec{Label: "Site visit"}))(t)
 	got := map[string]string{}
-	rows, err := e.db.Query(`SELECT role, can_read || can_create || can_edit || can_delete FROM object_access WHERE object_id = ?`, o.ID)
+	rows, err := e.DB().Query(`SELECT role, can_read || can_create || can_edit || can_delete FROM object_access WHERE object_id = ?`, o.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,14 +179,14 @@ func TestANewObjectStartsWithRightsByRole(t *testing.T) {
 // A custom object's own fields stand in its standard lists, in the order they were made.
 func TestACustomObjectsFieldsAreInItsLists(t *testing.T) {
 	e := start(t)
-	o := must(e.MakeObject(ctx, ana, ObjectSpec{Label: "Site visit"}))(t)
-	date := must(e.MakeField(ctx, ana, FieldSpec{Object: o.Name, Label: "Visited on", Type: "date"}))(t)
-	notes := must(e.MakeField(ctx, ana, FieldSpec{Object: o.Name, Label: "Notes", Type: "long_text"}))(t)
+	o := must(e.MakeObject(ctx, ana, base.ObjectSpec{Label: "Site visit"}))(t)
+	date := must(e.MakeField(ctx, ana, base.FieldSpec{Object: o.Name, Label: "Visited on", Type: "date"}))(t)
+	notes := must(e.MakeField(ctx, ana, base.FieldSpec{Object: o.Name, Label: "Notes", Type: "long_text"}))(t)
 	var columns string
-	if err := e.db.QueryRow(`SELECT group_concat(columns, ' ') FROM _list_view WHERE object_id = ? AND is_standard = 1`, o.ID).Scan(&columns); err != nil {
+	if err := e.DB().QueryRow(`SELECT group_concat(columns, ' ') FROM _list_view WHERE object_id = ? AND is_standard = 1`, o.ID).Scan(&columns); err != nil {
 		t.Fatal(err)
 	}
-	name, owner := e.Catalog().objects[o.Name].byName["name"].ID, e.Catalog().objects["record"].byName["owner_id"].ID
+	name, owner := e.Catalog().ByName[o.Name].Field("name").ID, e.Catalog().ByName["record"].Field("owner_id").ID
 	one := fmt.Sprintf("[%d,%d,%d,%d]", name, owner, date.ID, notes.ID)
 	if strings.ReplaceAll(columns, " ", "") != one+one+one {
 		t.Errorf("its lists' columns: %s", columns)

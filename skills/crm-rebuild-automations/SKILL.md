@@ -57,7 +57,7 @@ switched off, for the person to look at and turn on.
    for which field there became which field here (a custom one ends `__c`), each stage and status,
    and each person there and who they are here. `list_flows`, `list_templates`, `list_sequences`,
    `list_forms`, `list_reports`, `list_dashboards`, `read_sla_policies` and `list_macros` for what
-   is here already. `docs/FORMULAS.md` (at the CRM's repository) is the formula language: Salesforce's
+   is here already. `base/formula/FORMULAS.md` (at the CRM's repository) is the formula language: Salesforce's
    formulas paste across nearly unchanged.
 3. **The plan.** A table, one line for each thing: its name and kind there, what it becomes here,
    and one of:

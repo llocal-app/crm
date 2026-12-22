@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 
+	base "github.com/llocal-app/crm/base/engine"
+
 	"llocal.app/kit"
 
 	"github.com/llocal-app/crm/engine"
@@ -60,7 +62,7 @@ func routes(app *kit.App, e *engine.Engine, who *people, live *hub) {
 	app.Delete("/api/setup/rules/{id}", a.as(a.removeRule))
 	// Due work, a slice at a time: asked by an open page each minute, and by llocal's
 	// schedule, which works for up to four minutes.
-	app.Post("/api/work", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Post("/api/work", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		if err := a.people.seen(r.Context(), v, e.Now()); err != nil {
 			return nil, err
 		}
@@ -97,13 +99,13 @@ func routes(app *kit.App, e *engine.Engine, who *people, live *hub) {
 }
 
 // as makes a route of a function that answers for the person signed in.
-func (a *api) as(do func(*engine.Viewer, *http.Request) (any, error)) http.HandlerFunc {
+func (a *api) as(do func(*base.Viewer, *http.Request) (any, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		v, err := a.people.viewer(r)
 		var out any
 		switch {
 		case err == nil && v == nil:
-			err = &engine.Error{Status: http.StatusUnauthorized, Text: "Sign in to use the CRM."}
+			err = &base.Error{Status: http.StatusUnauthorized, Text: "Sign in to use the CRM."}
 		case err == nil && v.Through != "":
 			sent := kept(r)
 			if out, err = do(v, r); err == nil {
@@ -112,7 +114,7 @@ func (a *api) as(do func(*engine.Viewer, *http.Request) (any, error)) http.Handl
 		case err == nil:
 			out, err = do(v, r)
 		}
-		var refusal *engine.Error
+		var refusal *base.Error
 		switch {
 		case errors.As(err, &refusal):
 			fields := make([]string, len(refusal.Fields))
@@ -150,7 +152,7 @@ func sent(r *http.Request, into any) error {
 	dec := json.NewDecoder(http.MaxBytesReader(nil, r.Body, 1<<20))
 	dec.UseNumber()
 	if err := dec.Decode(into); err != nil {
-		return &engine.Error{Status: http.StatusBadRequest, Text: "Send JSON, up to 1 MB."}
+		return &base.Error{Status: http.StatusBadRequest, Text: "Send JSON, up to 1 MB."}
 	}
 	return nil
 }
@@ -170,9 +172,9 @@ func list(text string) []string {
 // asked reads a list's query string: view (a saved view's id, whose filters, columns, sort
 // and scope it starts from), fields, sort and scope, filter (a JSON list of {field, op,
 // value}, or one "field op value" each), q (words), tag, after and limit.
-func (a *api) asked(v *engine.Viewer, r *http.Request) (engine.Query, error) {
+func (a *api) asked(v *base.Viewer, r *http.Request) (base.Query, error) {
 	in := r.URL.Query()
-	q := engine.Query{Object: r.PathValue("object"), Words: in.Get("q"), After: in.Get("after"), Tag: in.Get("tag")}
+	q := base.Query{Object: r.PathValue("object"), Words: in.Get("q"), After: in.Get("after"), Tag: in.Get("tag")}
 	o, err := a.e.Catalog().Object(q.Object)
 	if err != nil {
 		return q, err
@@ -187,15 +189,15 @@ func (a *api) asked(v *engine.Viewer, r *http.Request) (engine.Query, error) {
 		}
 	}
 	for _, f := range in["filter"] {
-		var filters []engine.Filter
+		var filters []base.Filter
 		if strings.HasPrefix(strings.TrimSpace(f), "[") {
 			dec := json.NewDecoder(strings.NewReader(f))
 			dec.UseNumber()
 			if dec.Decode(&filters) != nil {
-				return q, &engine.Error{Status: 400, Text: `A filter is JSON like [{"field": "amount", "op": ">", "value": 100000}], or text like "amount > 100000".`}
+				return q, &base.Error{Status: 400, Text: `A filter is JSON like [{"field": "amount", "op": ">", "value": 100000}], or text like "amount > 100000".`}
 			}
 		} else if part := strings.SplitN(strings.TrimSpace(f), " ", 3); len(part) >= 2 {
-			filter := engine.Filter{Field: part[0], Op: part[1]}
+			filter := base.Filter{Field: part[0], Op: part[1]}
 			if len(part) == 3 && filter.Op == "in" {
 				var any []any
 				for _, one := range strings.Split(part[2], ",") {
@@ -205,9 +207,9 @@ func (a *api) asked(v *engine.Viewer, r *http.Request) (engine.Query, error) {
 			} else if len(part) == 3 {
 				filter.Value = part[2]
 			}
-			filters = []engine.Filter{filter}
+			filters = []base.Filter{filter}
 		} else {
-			return q, &engine.Error{Status: 400, Text: `A filter is a field, a way to compare and a value, like "amount > 100000" or "close_date = this_month".`}
+			return q, &base.Error{Status: 400, Text: `A filter is a field, a way to compare and a value, like "amount > 100000" or "close_date = this_month".`}
 		}
 		q.Filters = append(q.Filters, filters...)
 	}
@@ -227,7 +229,7 @@ func (a *api) asked(v *engine.Viewer, r *http.Request) (engine.Query, error) {
 // list answers a page of records; with totals (a list of fields to sum, or nothing) how
 // many there are and their sums instead; with group, that for each value of a field with
 // the first records of each: a board.
-func (a *api) list(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) list(v *base.Viewer, r *http.Request) (any, error) {
 	q, err := a.asked(v, r)
 	if err != nil {
 		return nil, err
@@ -243,7 +245,7 @@ func (a *api) list(v *engine.Viewer, r *http.Request) (any, error) {
 	return a.e.List(r.Context(), v, q)
 }
 
-func (a *api) get(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) get(v *base.Viewer, r *http.Request) (any, error) {
 	return a.e.Get(r.Context(), v, r.PathValue("object"), id(r), list(r.URL.Query().Get("fields")))
 }
 
@@ -255,7 +257,7 @@ type write struct {
 	From   int64          `json:"from"`
 }
 
-func (a *api) create(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) create(v *base.Viewer, r *http.Request) (any, error) {
 	var in write
 	if err := sent(r, &in); err != nil {
 		return nil, err
@@ -267,17 +269,17 @@ func (a *api) create(v *engine.Viewer, r *http.Request) (any, error) {
 	return a.e.Get(r.Context(), v, r.PathValue("object"), made, nil)
 }
 
-func (a *api) change(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) change(v *base.Viewer, r *http.Request) (any, error) {
 	var in write
 	if err := sent(r, &in); err != nil {
 		return nil, err
 	}
-	ctx, held := engine.Holding(r.Context())
+	ctx, held := base.Holding(r.Context())
 	if err := a.e.Update(ctx, v, r.PathValue("object"), id(r), in.Values, in.Was); err != nil {
 		return nil, err
 	}
 	record, err := a.e.Get(r.Context(), v, r.PathValue("object"), id(r), nil)
-	var gone *engine.Error
+	var gone *base.Error
 	if errors.As(err, &gone) && gone.Status == http.StatusNotFound {
 		// The change took it out of the person's sight (handed to someone they cannot read for): it was made all the same.
 		return map[string]any{"id": id(r), "out_of_sight": true}, nil
@@ -289,35 +291,35 @@ func (a *api) change(v *engine.Viewer, r *http.Request) (any, error) {
 	return record, err
 }
 
-func (a *api) remove(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) remove(v *base.Viewer, r *http.Request) (any, error) {
 	return nil, a.e.Delete(r.Context(), v, r.PathValue("object"), id(r))
 }
 
-func (a *api) bulk(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) bulk(v *base.Viewer, r *http.Request) (any, error) {
 	var in write
 	if err := sent(r, &in); err != nil {
 		return nil, err
 	}
-	ctx, held := engine.Holding(r.Context())
+	ctx, held := base.Holding(r.Context())
 	if err := a.e.Bulk(ctx, v, r.PathValue("object"), in.IDs, in.Values, in.Delete); err != nil || len(*held) == 0 {
 		return nil, err
 	}
 	return map[string]any{"held": *held}, nil
 }
 
-func (a *api) related(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) related(v *base.Viewer, r *http.Request) (any, error) {
 	return a.e.Related(r.Context(), v, r.PathValue("object"), id(r), 5)
 }
 
-func (a *api) history(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) history(v *base.Viewer, r *http.Request) (any, error) {
 	return a.e.History(r.Context(), v, r.PathValue("object"), id(r))
 }
 
-func (a *api) viewed(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) viewed(v *base.Viewer, r *http.Request) (any, error) {
 	return nil, a.e.Viewed(r.Context(), v, r.PathValue("object"), id(r))
 }
 
-func (a *api) merge(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) merge(v *base.Viewer, r *http.Request) (any, error) {
 	var in write
 	if err := sent(r, &in); err != nil {
 		return nil, err
@@ -328,17 +330,17 @@ func (a *api) merge(v *engine.Viewer, r *http.Request) (any, error) {
 	return a.e.Get(r.Context(), v, r.PathValue("object"), id(r), nil)
 }
 
-func (a *api) bin(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) bin(v *base.Viewer, r *http.Request) (any, error) {
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
 	return a.e.Binned(r.Context(), v, limit)
 }
 
-func (a *api) restore(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) restore(v *base.Viewer, r *http.Request) (any, error) {
 	return nil, a.e.Restore(r.Context(), v, id(r))
 }
 
-func (a *api) saveView(v *engine.Viewer, r *http.Request) (any, error) {
-	var view engine.View
+func (a *api) saveView(v *base.Viewer, r *http.Request) (any, error) {
+	var view base.View
 	if err := sent(r, &view); err != nil {
 		return nil, err
 	}
@@ -346,7 +348,7 @@ func (a *api) saveView(v *engine.Viewer, r *http.Request) (any, error) {
 	return map[string]int64{"id": saved}, err
 }
 
-func (a *api) deleteView(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) deleteView(v *base.Viewer, r *http.Request) (any, error) {
 	return nil, a.e.DeleteView(r.Context(), v, id(r))
 }
 
@@ -368,7 +370,7 @@ type me struct {
 
 // describe is the catalog as an agent takes it in: the objects by name, or with object one
 // of them with its fields.
-func (a *api) describe(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) describe(v *base.Viewer, r *http.Request) (any, error) {
 	type field struct {
 		Name   string   `json:"name"`
 		Label  string   `json:"label"`
@@ -383,14 +385,14 @@ func (a *api) describe(v *engine.Viewer, r *http.Request) (any, error) {
 		Help      string              `json:"help,omitempty"`
 	}
 	type object struct {
-		Name    string           `json:"name"`
-		Label   string           `json:"label"`
-		Plural  string           `json:"plural_label"`
-		Belongs string           `json:"belongs_to,omitempty"`
-		Fields  []field          `json:"fields,omitempty"`
-		Stages  []string         `json:"stages,omitempty"`
-		Related []engine.Related `json:"related,omitempty"`
-		Rules   []*engine.Rule   `json:"rules,omitempty"`
+		Name    string         `json:"name"`
+		Label   string         `json:"label"`
+		Plural  string         `json:"plural_label"`
+		Belongs string         `json:"belongs_to,omitempty"`
+		Fields  []field        `json:"fields,omitempty"`
+		Stages  []string       `json:"stages,omitempty"`
+		Related []base.Related `json:"related,omitempty"`
+		Rules   []*base.Rule   `json:"rules,omitempty"`
 	}
 	c := a.e.For(v)
 	objects := []object{}
@@ -426,14 +428,14 @@ func (a *api) describe(v *engine.Viewer, r *http.Request) (any, error) {
 		objects = append(objects, one)
 	}
 	if r.URL.Query().Get("object") != "" {
-		return nil, &engine.Error{Status: 404, Text: "There's no object called " + r.URL.Query().Get("object") + ". Leave object out to list them."}
+		return nil, &base.Error{Status: 404, Text: "There's no object called " + r.URL.Query().Get("object") + ". Leave object out to list them."}
 	}
 	return objects, nil
 }
 
 // search is "Search or go to": the places whose names or other names start with what was
 // typed, and the records it is found in. With names, a lookup's type-ahead in one object.
-func (a *api) search(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) search(v *base.Viewer, r *http.Request) (any, error) {
 	in := r.URL.Query()
 	names := in.Get("names") != "" && in.Get("names") != "false"
 	records, err := a.e.Find(r.Context(), v, in.Get("q"), in.Get("object"), names, 20)
@@ -454,10 +456,10 @@ func (a *api) search(v *engine.Viewer, r *http.Request) (any, error) {
 	return map[string]any{"go": to, "records": records}, nil
 }
 
-func (a *api) makeObject(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) makeObject(v *base.Viewer, r *http.Request) (any, error) {
 	var in struct {
-		engine.ObjectSpec
-		Fields []engine.FieldSpec `json:"fields"`
+		base.ObjectSpec
+		Fields []base.FieldSpec `json:"fields"`
 	}
 	if err := sent(r, &in); err != nil {
 		return nil, err
@@ -469,9 +471,9 @@ func (a *api) makeObject(v *engine.Viewer, r *http.Request) (any, error) {
 	for _, f := range in.Fields {
 		f.Object = o.Name
 		if _, err := a.e.MakeField(r.Context(), v, f); err != nil {
-			var refusal *engine.Error
+			var refusal *base.Error
 			if errors.As(err, &refusal) {
-				return nil, &engine.Error{Status: refusal.Status, Text: o.Label + " was made, as " + o.Name + ", without the field " + f.Label + ": " + refusal.Error()}
+				return nil, &base.Error{Status: refusal.Status, Text: o.Label + " was made, as " + o.Name + ", without the field " + f.Label + ": " + refusal.Error()}
 			}
 			return nil, err
 		}
@@ -479,7 +481,7 @@ func (a *api) makeObject(v *engine.Viewer, r *http.Request) (any, error) {
 	return a.e.Catalog().Object(o.Name)
 }
 
-func (a *api) changeObject(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) changeObject(v *base.Viewer, r *http.Request) (any, error) {
 	var in map[string]string
 	if err := sent(r, &in); err != nil {
 		return nil, err
@@ -487,23 +489,23 @@ func (a *api) changeObject(v *engine.Viewer, r *http.Request) (any, error) {
 	return nil, a.e.ChangeObject(r.Context(), v, r.PathValue("object"), in)
 }
 
-func (a *api) removeObject(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) removeObject(v *base.Viewer, r *http.Request) (any, error) {
 	return nil, a.e.RemoveObject(r.Context(), v, r.PathValue("object"))
 }
 
-func (a *api) restoreObject(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) restoreObject(v *base.Viewer, r *http.Request) (any, error) {
 	return nil, a.e.RestoreObject(r.Context(), v, r.PathValue("object"))
 }
 
-func (a *api) makeField(v *engine.Viewer, r *http.Request) (any, error) {
-	var in engine.FieldSpec
+func (a *api) makeField(v *base.Viewer, r *http.Request) (any, error) {
+	var in base.FieldSpec
 	if err := sent(r, &in); err != nil {
 		return nil, err
 	}
 	return a.e.MakeField(r.Context(), v, in)
 }
 
-func (a *api) changeField(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) changeField(v *base.Viewer, r *http.Request) (any, error) {
 	var in map[string]any
 	if err := sent(r, &in); err != nil {
 		return nil, err
@@ -511,19 +513,19 @@ func (a *api) changeField(v *engine.Viewer, r *http.Request) (any, error) {
 	return nil, a.e.ChangeField(r.Context(), v, r.PathValue("object"), r.PathValue("field"), in)
 }
 
-func (a *api) removeField(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) removeField(v *base.Viewer, r *http.Request) (any, error) {
 	return nil, a.e.RemoveField(r.Context(), v, r.PathValue("object"), r.PathValue("field"))
 }
 
-func (a *api) restoreField(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) restoreField(v *base.Viewer, r *http.Request) (any, error) {
 	return nil, a.e.RestoreField(r.Context(), v, id(r))
 }
 
 // saveRule makes a validation rule, or with id changes it. A rule is active unless is_active
 // says false.
-func (a *api) saveRule(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) saveRule(v *base.Viewer, r *http.Request) (any, error) {
 	var in struct {
-		engine.Rule
+		base.Rule
 		Active *bool `json:"is_active"`
 	}
 	if err := sent(r, &in); err != nil {
@@ -534,14 +536,14 @@ func (a *api) saveRule(v *engine.Viewer, r *http.Request) (any, error) {
 	return map[string]int64{"id": saved}, err
 }
 
-func (a *api) removeRule(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) removeRule(v *base.Viewer, r *http.Request) (any, error) {
 	return nil, a.e.RemoveRule(r.Context(), v, id(r))
 }
 
 // A new campaign is given the statuses its members start from: Sent, the default, and
 // Responded, which counts as a response. Its row is written after this step, so the key to it
 // is checked when the write commits.
-func campaignStatuses(ctx context.Context, tx *sql.Tx, ch *engine.Change) error {
+func campaignStatuses(ctx context.Context, tx *sql.Tx, ch *base.Change) error {
 	if !ch.New {
 		return nil
 	}

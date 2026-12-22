@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"strconv"
 
+	base "github.com/llocal-app/crm/base/engine"
+
 	"llocal.app/kit"
 
 	"github.com/llocal-app/crm/engine"
@@ -26,25 +28,25 @@ import (
 //	POST   /api/meetings/{item}/guests/{endpoint}  {yes}: a Zoom guest guessed by name confirmed as the contact, or not
 func captureRoutes(app *kit.App, a *api) {
 	captureTools(app)
-	app.Get("/api/setup/capture", a.as(func(v *engine.Viewer, r *http.Request) (any, error) { return a.e.Rules(r.Context(), v) }))
-	app.Put("/api/setup/capture", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Get("/api/setup/capture", a.as(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.Rules(r.Context(), v) }))
+	app.Put("/api/setup/capture", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in engine.CaptureRules
 		if err := sent(r, &in); err != nil {
 			return nil, err
 		}
 		return a.e.SetRules(r.Context(), v, in)
 	}))
-	app.Post("/api/setup/capture/sweep", a.as(func(v *engine.Viewer, r *http.Request) (any, error) { return a.e.LeaveOut(r.Context(), v) }))
-	app.Get("/api/capture/mine", a.as(func(v *engine.Viewer, r *http.Request) (any, error) { return a.e.MyRules(r.Context(), v) }))
-	app.Put("/api/capture/mine", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Post("/api/setup/capture/sweep", a.as(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.LeaveOut(r.Context(), v) }))
+	app.Get("/api/capture/mine", a.as(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.MyRules(r.Context(), v) }))
+	app.Put("/api/capture/mine", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in engine.MyCapture
 		if err := sent(r, &in); err != nil {
 			return nil, err
 		}
 		return a.e.SetMyRules(r.Context(), v, in)
 	}))
-	app.Get("/api/unfiled", a.as(func(v *engine.Viewer, r *http.Request) (any, error) { return a.e.Unfiled(r.Context(), v) }))
-	app.Post("/api/unfiled/{kind}/{id}", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Get("/api/unfiled", a.as(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.Unfiled(r.Context(), v) }))
+	app.Post("/api/unfiled/{kind}/{id}", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in engine.Decision
 		if err := sent(r, &in); err != nil {
 			return nil, err
@@ -52,7 +54,7 @@ func captureRoutes(app *kit.App, a *api) {
 		in.Kind, in.ID = r.PathValue("kind"), id(r)
 		return a.e.DecideUnfiled(r.Context(), v, in)
 	}))
-	app.Post("/api/unfiled/zoom/{id}", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Post("/api/unfiled/zoom/{id}", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in struct {
 			Keep bool `json:"keep"`
 		}
@@ -61,7 +63,7 @@ func captureRoutes(app *kit.App, a *api) {
 		}
 		return a.e.AnswerZoom(r.Context(), v, id(r), in.Keep)
 	}))
-	app.Post("/api/mail/{item}/not-sales", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Post("/api/mail/{item}/not-sales", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in struct {
 			Never string `json:"never"`
 		}
@@ -71,7 +73,7 @@ func captureRoutes(app *kit.App, a *api) {
 		item, _ := strconv.ParseInt(r.PathValue("item"), 10, 64)
 		return a.e.NotSales(r.Context(), v, item, in.Never)
 	}))
-	app.Post("/api/meetings/{item}/guests/{endpoint}", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Post("/api/meetings/{item}/guests/{endpoint}", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in struct {
 			Yes bool `json:"yes"`
 		}

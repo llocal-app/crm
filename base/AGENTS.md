@@ -1,0 +1,55 @@
+# The foundation
+
+What an app over a catalog of objects is built on, whichever app it is: a Go module of its own,
+`github.com/llocal-app/crm/base`. The CRM's `go.mod` replaces it with this folder; there is no
+`go.work`, so a build anywhere takes what is committed.
+
+- `engine/`: the data layer: the catalog in memory, the one query builder, every write and its
+  history, who may see what, custom fields and objects, jobs in slices, flows, duplicates, reports,
+  notes and files, the bell, importing and exporting, calls out and in, keys for machines.
+- `formula/`: the formula language, as `formula/FORMULAS.md` specifies it.
+- `bundle/`: a bundle, a CSV file or a workbook, read as hostile into one shape. A reader of another
+  system's own file fills a `NewSpreadsheet`, as `dataexport/` does.
+- `i18n/`: messages in the reader's language. `i18n/words` holds an app's words to its catalogs.
+
+## What belongs here
+
+Code that reads the catalog and works for every object, or that knows no object at all.
+
+Never: the name of an app or of an object only one app has; an import of the app's code (an app
+hands in what is its own); another system's client; an app's migrations, routes or seed. A
+difference between two apps is something an app registers, never an `if` here.
+
+## An app's engine
+
+`engine.Open(ctx, db, "crm", now, parts...)` opens one: the name goes into the folder its files are
+under, its keys' prefix, its headers and `<NAME>_SEAL_KEY`, and `parts` run before anything is read.
+An app embeds `*engine.Engine` in an engine of its own, and each of its parts registers what is its
+own, by name:
+
+- an object that behaves unlike any other: `Making`, `Before`, `After` and `Deleting` for its
+  writes, `Trait`, `Alike` for its duplicates, `Landing` for how a move's rows come in;
+- a flow's `Trigger` and `Step`; a job with `Handle` or `Repeat`, and `JobWords`;
+- `Notices` and `Noticed`, `BellLine`, a `Coming` thing on a timeline, `Talk` for the kinds of note;
+- a `Vendor` a move comes from, a `Signal` pages listen for, `SetupParts` an export carries, a `Demo`.
+
+`engine/registry.go` holds them all.
+
+A write is `e.Write(ctx, viewer, func(w *Work) error)`: one transaction, its history, flows and
+duplicates with it. A refusal is `Refusing(status, i18n.T(…))`, or `RefusingOn(field, …)` for one
+field; several wrong fields at once are an `Error` of `Wrong(field, …)`.
+
+## Words
+
+- `{app}` in a message is the app's own name, which it gives as `i18n.App`; `{app, upper}` starts a
+  sentence with it.
+- Catalogs are layers: `base/i18n/<lang>.json`, and over it an app's `i18n/<lang>.json`, which its
+  start lays with `i18n.Lay(files)`; `i18n.Catalogs` is these files.
+- A word goes where its code is: `i18n.T` in `base/`'s Go and `t()` in `base/web` are the
+  foundation's. A key both say is the foundation's alone, with the same English.
+- `I18N_WRITE=1 go test -run TestTheCatalog ./app` extracts every `en.json` and moves a message's
+  translations with its code. Then translate what it says a language lacks.
+- An app's test names its layers, lowest first: `words.Hold(t, said, layers...)`. An app that has the
+  foundation as a dependency lists its own alone and gives `i18n.English()` for `said`.
+- `words.Swept` fails on words written any other way; a layer's `unconverted.txt` lists the files
+  still to do.

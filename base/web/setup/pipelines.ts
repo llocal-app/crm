@@ -33,7 +33,7 @@ type At = { pi: number; si: number; kind: 'show' | 'need' | 'stage' | 'likely' |
           <div class="pp-h">
             <input class="pp-n" [value]="p.name" [attr.aria-label]="t('pipelines.nth_name', 'Pipeline {n} name', { n: pi + 1 })" (input)="edit(pi, x => (x.name = $any($event.target).value))" />
             <label class="pp-on"><input type="checkbox" role="switch" class="swi" [checked]="p.is_active" [attr.aria-label]="t('pipelines.in_use', '{name} is in use', { name: p.name })" (change)="edit(pi, x => (x.is_active = $any($event.target).checked))" /><span>{{ p.is_active ? t('pipelines.on', 'On') : t('pipelines.off', 'Off') }}</span></label>
-            @if (p.is_default) {<span class="scope" [title]="t('pipelines.default_why', 'New records start on it')">{{ t('hours.default', 'Default') }}</span>}
+            @if (p.is_default) {<span class="scope" [title]="t('pipelines.default_why', 'New records start on it')">{{ t('common.default', 'Default') }}</span>}
             <span class="grow"></span>
             <button type="button" class="chip" #sb [title]="t('pipelines.shows_why', 'A record on this pipeline shows these fields')" (click)="open(shows, sb, { pi, si: -1, kind: 'show' })"><app-phrase [of]="parts('pipelines.shows', 'Shows {fields}', { fields: bold(p.fields?.length ? t('pipelines.fields', '{n, plural, one {# field} other {# fields}}', { n: p.fields!.length }) : t('pipelines.all_fields', 'every field')) })" /></button>
             @if (!p.is_default) {<button type="button" class="btn quiet sm icon" #pm [attr.aria-label]="t('common.more_for', 'More for {name}', { name: p.name })" aria-haspopup="menu" (click)="open(pipe, pm, { pi, si: -1, kind: 'pipe' })"><app-i m="more" [s]="16" /></button>}

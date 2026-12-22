@@ -397,7 +397,11 @@ export class Chart {
         out.area = `${path(values)} L${x(whole[whole.length - 1]).toFixed(1)} ${y(0)} L${x(whole[0]).toFixed(1)} ${y(0)} Z`;
     }
     const aim = this.target();
-    if (aim && timed) out.pace = { d: `M${left} ${y(0)} L${left + room} ${y(aim)}`, x: left + room, y: y(aim) - 8 };
+    if (aim && timed) {
+      const end = left + room, start = end - this.wide(this.paceSaid()), won = reach(out.points.map(p => [p.x, p.y]), start, end);
+      const under = won && won[1] > y(aim) - 21 && won[0] < y(aim) - 3;
+      out.pace = { d: `M${left} ${y(0)} L${end} ${y(aim)}`, x: end, y: under ? reach([[left, y(0)], [end, y(aim)]], start, end)![1] + 16 : y(aim) - 8 };
+    }
     if (!several && n && m.marks[last].partial && !m.marks[last].none) {
       const says = [this.today(), this.sofar()].map(s => [s, this.wide(s) + 2] as [string, number]);
       out.after = beside([x(last), y(values[last])], says, [out.points.map(p => [p.x, p.y]), ...(out.pace ? [[[left, y(0)], [left + room, y(aim!)]]] : [])],

@@ -14,7 +14,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/llocal-app/crm/i18n"
+	base "github.com/llocal-app/crm/base/engine"
+
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 // Slack in: the conversations with people outside the company, read by the tick as mail is,
@@ -69,7 +71,7 @@ type slackWorkspace struct {
 
 func (e *Engine) slackReady(ctx context.Context) (*slackWorkspace, error) {
 	w := &slackWorkspace{}
-	err := e.db.QueryRowContext(ctx, `SELECT g.tenant, n.account, n.granted, n.user_id FROM integration g JOIN connection n ON n.integration_id = g.id
+	err := e.DB().QueryRowContext(ctx, `SELECT g.tenant, n.account, n.granted, n.user_id FROM integration g JOIN connection n ON n.integration_id = g.id
 		WHERE g.kind = 'slack' AND g.secret IS NOT NULL AND g.state = 'ready' AND n.state = 'connected' ORDER BY n.id DESC LIMIT 1`).Scan(&w.team, &w.host, &w.granted, &w.by)
 	if err == sql.ErrNoRows {
 		return nil, nil
@@ -124,7 +126,7 @@ func (p *slackPeople) get(ctx context.Context, id string) (*slackUser, error) {
 		} `json:"user"`
 	}
 	err := p.e.slackCall(ctx, "users.info", url.Values{"user": {id}}, &got)
-	var refusal *Error
+	var refusal *base.Error
 	if errors.As(err, &refusal) && err != errSlackGone {
 		u := &slackUser{id: id, gone: true}
 		p.known[id] = u
@@ -136,7 +138,7 @@ func (p *slackPeople) get(ctx context.Context, id string) (*slackUser, error) {
 	u := &slackUser{id: id, team: g.Team, email: strings.ToLower(strings.TrimSpace(g.Profile.Email)), name: cut(cmp.Or(g.Profile.Real, g.Real, g.Profile.Display, g.Name), 255),
 		bot: g.Bot || id == "USLACKBOT", gone: g.Deleted}
 	u.outside = g.Stranger || g.Guest || g.SingleSeat || g.Team != "" && g.Team != p.team
-	if !emailForm.MatchString(u.email) {
+	if !base.EmailForm.MatchString(u.email) {
 		u.email = ""
 	}
 	p.known[id] = u
@@ -147,13 +149,13 @@ func (p *slackPeople) get(ctx context.Context, id string) (*slackUser, error) {
 
 // slackWatch lists the conversations the app is in, asks who is outside in those that may be with
 // another company, ties each to its account, and keeps a reading job for each the CRM reads.
-func (e *Engine) slackWatch(ctx context.Context, j *Job) error {
+func (e *Engine) slackWatch(ctx context.Context, j *base.Job) error {
 	j.Next = e.Now().Add(slackLook)
 	ws, err := e.slackReady(ctx)
 	if err != nil || ws == nil || len(ws.lacks()) > 0 {
 		return err
 	}
-	now := e.now()
+	now := e.Stamp()
 	if j.Progress["listed"] == 0 {
 		cursor := ""
 		for range 20 {
@@ -186,7 +188,7 @@ func (e *Engine) slackWatch(ctx context.Context, j *Job) error {
 				if !slackChannel.MatchString(c.ID) || c.Archived {
 					continue
 				}
-				if _, err := e.db.ExecContext(ctx, `INSERT INTO slack_channel (id, kind, name, is_private, is_member, seen_at) VALUES (?, ?, ?, ?, ?, ?)
+				if _, err := e.DB().ExecContext(ctx, `INSERT INTO slack_channel (id, kind, name, is_private, is_member, seen_at) VALUES (?, ?, ?, ?, ?, ?)
 					ON CONFLICT (id) DO UPDATE SET kind = excluded.kind, name = excluded.name, is_private = excluded.is_private, is_member = excluded.is_member, seen_at = excluded.seen_at`,
 					c.ID, kind, cut(c.Name, 255), c.Private || c.Group, c.Member, now); err != nil {
 					return err
@@ -197,7 +199,7 @@ func (e *Engine) slackWatch(ctx context.Context, j *Job) error {
 			}
 		}
 		// What Slack no longer lists, the app left or it was archived: it is read no more.
-		if _, err := e.db.ExecContext(ctx, `UPDATE slack_channel SET is_member = 0 WHERE seen_at < ?`, now); err != nil {
+		if _, err := e.DB().ExecContext(ctx, `UPDATE slack_channel SET is_member = 0 WHERE seen_at < ?`, now); err != nil {
 			return err
 		}
 		j.Progress["listed"] = 1
@@ -206,8 +208,8 @@ func (e *Engine) slackWatch(ctx context.Context, j *Job) error {
 	until := time.Now().Add(fetchFor)
 	for time.Now().Before(until) {
 		var id string
-		err := e.db.QueryRowContext(ctx, `SELECT id FROM slack_channel WHERE is_member = 1 AND kind IN ('shared', 'mpim') AND coalesce(reason, '') <> 'off' AND (checked_at IS NULL OR checked_at < ?)
-			ORDER BY checked_at IS NOT NULL, id LIMIT 1`, e.Now().Add(-slackMembers).UTC().Format(stamp)).Scan(&id)
+		err := e.DB().QueryRowContext(ctx, `SELECT id FROM slack_channel WHERE is_member = 1 AND kind IN ('shared', 'mpim') AND coalesce(reason, '') <> 'off' AND (checked_at IS NULL OR checked_at < ?)
+			ORDER BY checked_at IS NOT NULL, id LIMIT 1`, e.Now().Add(-slackMembers).UTC().Format(base.Stamp)).Scan(&id)
 		if err == sql.ErrNoRows {
 			break
 		} else if err != nil {
@@ -222,21 +224,21 @@ func (e *Engine) slackWatch(ctx context.Context, j *Job) error {
 		return nil
 	}
 	j.Progress = map[string]int64{}
-	if _, err := e.db.ExecContext(ctx, `INSERT INTO job (kind, about, run_at) SELECT 'slack_read', id, ? FROM slack_channel WHERE `+slackReads+` ON CONFLICT (kind, about) DO NOTHING`, now); err != nil {
+	if _, err := e.DB().ExecContext(ctx, `INSERT INTO job (kind, about, run_at) SELECT 'slack_read', id, ? FROM slack_channel WHERE `+slackReads+` ON CONFLICT (kind, about) DO NOTHING`, now); err != nil {
 		return err
 	}
 	// The alert log keeps ninety days.
-	_, err = e.db.ExecContext(ctx, `DELETE FROM slack_alert WHERE sent_at < ?`, e.Now().AddDate(0, 0, -90).UTC().Format(stamp))
-	e.Changed(Event{"connection", 0})
+	_, err = e.DB().ExecContext(ctx, `DELETE FROM slack_alert WHERE sent_at < ?`, e.Now().AddDate(0, 0, -90).UTC().Format(base.Stamp))
+	e.Changed(base.Event{Object: "connection", ID: 0})
 	return err
 }
 
 // slackWait is a job's answer to Slack asking it to wait, or no longer taking the app.
-func (e *Engine) slackWait(j *Job, err error) error {
-	var wait *rateLimited
+func (e *Engine) slackWait(j *base.Job, err error) error {
+	var wait *base.RateLimited
 	switch {
 	case errors.As(err, &wait):
-		j.Next = e.Now().Add(wait.after)
+		j.Next = e.Now().Add(wait.After)
 		return nil
 	case err == errSlackGone:
 		j.Next = e.Now().Add(slackLook)
@@ -252,9 +254,9 @@ func (e *Engine) slackMembers(ctx context.Context, ws *slackWorkspace, people *s
 		Members []string `json:"members"`
 	}
 	if err := e.slackCall(ctx, "conversations.members", url.Values{"channel": {channel}, "limit": {"200"}}, &got); err != nil {
-		var refusal *Error
+		var refusal *base.Error
 		if errors.As(err, &refusal) && err != errSlackGone {
-			_, err = e.db.ExecContext(ctx, `UPDATE slack_channel SET checked_at = ?, error = ? WHERE id = ?`, e.now(), refusal.Error(), channel)
+			_, err = e.DB().ExecContext(ctx, `UPDATE slack_channel SET checked_at = ?, error = ? WHERE id = ?`, e.Stamp(), refusal.Error(), channel)
 		}
 		return err
 	}
@@ -278,7 +280,7 @@ func (e *Engine) slackMembers(ctx context.Context, ws *slackWorkspace, people *s
 			continue
 		}
 		var person int64
-		if u.email != "" && e.db.QueryRowContext(ctx, `SELECT id FROM _user WHERE lower(email) = ? AND gone_at IS NULL`, u.email).Scan(&person) == nil {
+		if u.email != "" && e.DB().QueryRowContext(ctx, `SELECT id FROM _user WHERE lower(email) = ? AND gone_at IS NULL`, u.email).Scan(&person) == nil {
 			inside = append(inside, person)
 		}
 	}
@@ -288,7 +290,7 @@ func (e *Engine) slackMembers(ctx context.Context, ws *slackWorkspace, people *s
 	var account sql.NullInt64
 	accounts := map[int64]bool{}
 	for _, a := range outside {
-		if _, d, ok := strings.Cut(a, "@"); ok && !slices.Contains(freeMail, d) {
+		if _, d, ok := strings.Cut(a, "@"); ok && !slices.Contains(base.FreeMailDomains, d) {
 			if id, _, err := e.accountAt(ctx, a); err != nil {
 				return err
 			} else if id != 0 {
@@ -304,10 +306,10 @@ func (e *Engine) slackMembers(ctx context.Context, ws *slackWorkspace, people *s
 	if len(inside) > 0 {
 		whose = sql.NullInt64{Int64: inside[0], Valid: true}
 	}
-	_, err := e.db.ExecContext(ctx, `UPDATE slack_channel SET outside = ?, checked_at = ?, error = '', user_id = coalesce(user_id, ?),
+	_, err := e.DB().ExecContext(ctx, `UPDATE slack_channel SET outside = ?, checked_at = ?, error = '', user_id = coalesce(user_id, ?),
 		account_id = CASE WHEN reason IS NULL OR reason = 'domain' THEN ? ELSE account_id END,
 		reason = CASE WHEN reason IS NULL OR reason = 'domain' THEN CASE WHEN ? IS NULL THEN NULL ELSE 'domain' END ELSE reason END WHERE id = ?`,
-		string(listed), e.now(), whose, account, account, channel)
+		string(listed), e.Stamp(), whose, account, account, channel)
 	return err
 }
 
@@ -316,16 +318,16 @@ func (e *Engine) slackMembers(ctx context.Context, ws *slackWorkspace, people *s
 func (e *Engine) slackHeard(ctx context.Context, channel, thread string) error {
 	return e.write(ctx, nil, func(w *work) error {
 		if slackStamp.MatchString(thread) {
-			if err := w.exec(`UPDATE slack_channel SET recheck = json_insert(recheck, '$[#]', ?) WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM json_each(recheck) WHERE value = ?2) AND json_array_length(recheck) < 50`,
+			if err := w.Exec(`UPDATE slack_channel SET recheck = json_insert(recheck, '$[#]', ?) WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM json_each(recheck) WHERE value = ?2) AND json_array_length(recheck) < 50`,
 				thread, channel); err != nil {
 				return err
 			}
 		}
-		res, err := w.tx.ExecContext(w.ctx, `UPDATE job SET run_at = ? WHERE kind = 'slack_read' AND about = ?`, w.now, channel)
+		res, err := w.Tx.ExecContext(w.Ctx, `UPDATE job SET run_at = ? WHERE kind = 'slack_read' AND about = ?`, w.Now, channel)
 		if err != nil {
 			return err
 		}
-		if n, _ := res.RowsAffected(); n == 0 && w.e.exists(w.ctx, w.tx, `SELECT 1 FROM slack_channel WHERE id = ?`, channel) != nil {
+		if n, _ := res.RowsAffected(); n == 0 && w.e.Exists(w.Ctx, w.Tx, `SELECT 1 FROM slack_channel WHERE id = ?`, channel) != nil {
 			_, err = w.slackWatchNow()
 		}
 		return err
@@ -338,7 +340,7 @@ func (e *Engine) slackHeard(ctx context.Context, channel, thread string) error {
 func (e *Engine) slackJoined(ctx context.Context, user string) (int64, error) {
 	var job int64
 	return job, e.write(ctx, nil, func(w *work) error {
-		if user == "" || w.e.exists(w.ctx, w.tx, `SELECT 1 FROM integration WHERE kind = 'slack' AND bot_user = ?`, user) != nil {
+		if user == "" || w.e.Exists(w.Ctx, w.Tx, `SELECT 1 FROM integration WHERE kind = 'slack' AND bot_user = ?`, user) != nil {
 			return nil
 		}
 		var err error
@@ -350,8 +352,8 @@ func (e *Engine) slackJoined(ctx context.Context, user string) (int64, error) {
 // slackWatchNow makes the listing of the app's conversations due now, from its start.
 func (w *work) slackWatchNow() (int64, error) {
 	var job int64
-	return job, w.tx.QueryRowContext(w.ctx, `INSERT INTO job (kind, about, run_at) VALUES ('slack_watch', '', ?1)
-		ON CONFLICT (kind, about) DO UPDATE SET run_at = ?1, progress = '{}', lease_ends_at = NULL, failed_at = NULL, tries = 0 RETURNING id`, w.now).Scan(&job)
+	return job, w.Tx.QueryRowContext(w.Ctx, `INSERT INTO job (kind, about, run_at) VALUES ('slack_watch', '', ?1)
+		ON CONFLICT (kind, about) DO UPDATE SET run_at = ?1, progress = '{}', lease_ends_at = NULL, failed_at = NULL, tries = 0 RETURNING id`, w.Now).Scan(&job)
 }
 
 // Reading a conversation -----------------------------------------------------------------------
@@ -385,7 +387,7 @@ type slackMsg struct {
 
 // slackRead is a slice of a conversation's reading: the threads an event named, then the pass
 // under way, or a new one. It comes back in five minutes, at once while there is more.
-func (e *Engine) slackRead(ctx context.Context, j *Job) error {
+func (e *Engine) slackRead(ctx context.Context, j *base.Job) error {
 	ws, err := e.slackReady(ctx)
 	if err != nil || ws == nil || len(ws.lacks()) > 0 {
 		j.Next = e.Now().Add(slackLook)
@@ -400,17 +402,17 @@ func (e *Engine) slackRead(ctx context.Context, j *Job) error {
 	if r.k, err = e.capturing(ctx, room.user.Int64); err != nil {
 		return err
 	}
-	if err := e.db.QueryRowContext(ctx, `SELECT coalesce(personal_mail, '') = 'shared' FROM company`).Scan(&r.shared); err != nil && err != sql.ErrNoRows {
+	if err := e.DB().QueryRowContext(ctx, `SELECT coalesce(personal_mail, '') = 'shared' FROM company`).Scan(&r.shared); err != nil && err != sql.ErrNoRows {
 		return err
 	}
 	err = r.read(ctx, j)
-	var refusal *Error
+	var refusal *base.Error
 	if errors.As(err, &refusal) && err != errSlackGone {
 		// Slack refused this conversation (the app was taken out of it, say): it says why in Connections, and is tried again later.
-		if _, err := e.db.ExecContext(ctx, `UPDATE slack_channel SET error = ? WHERE id = ?`, refusal.Error(), room.id); err != nil {
+		if _, err := e.DB().ExecContext(ctx, `UPDATE slack_channel SET error = ? WHERE id = ?`, refusal.Error(), room.id); err != nil {
 			return err
 		}
-		e.Changed(Event{"connection", 0})
+		e.Changed(base.Event{Object: "connection", ID: 0})
 		j.Next = e.Now().Add(slackLook)
 		return nil
 	}
@@ -420,7 +422,7 @@ func (e *Engine) slackRead(ctx context.Context, j *Job) error {
 func (e *Engine) slackRoom(ctx context.Context, id string) (*slackRoom, error) {
 	r := &slackRoom{id: id}
 	var outside, recheck string
-	err := e.db.QueryRowContext(ctx, `SELECT s.kind, s.name, coalesce(s.reason, ''), s.pass_from, s.pass_to, s.place, s.read_to, s.outside, s.recheck, s.account_id, s.user_id, s.pass,
+	err := e.DB().QueryRowContext(ctx, `SELECT s.kind, s.name, coalesce(s.reason, ''), s.pass_from, s.pass_to, s.place, s.read_to, s.outside, s.recheck, s.account_id, s.user_id, s.pass,
 		coalesce(a.can_capture, 1) = 0 FROM slack_channel s LEFT JOIN account a ON a.id = s.account_id WHERE s.id = ? AND `+slackReads, id).Scan(
 		&r.kind, &r.name, &r.reason, &r.passFrom, &r.passTo, &r.cursor, &r.readTo, &outside, &recheck, &r.account, &r.user, &r.pass, &r.off)
 	if err == sql.ErrNoRows {
@@ -441,7 +443,7 @@ type slackReader struct {
 	shared bool
 }
 
-func (r *slackReader) read(ctx context.Context, j *Job) error {
+func (r *slackReader) read(ctx context.Context, j *base.Job) error {
 	e, room := r.e, r.room
 	for _, thread := range room.recheck {
 		if err := r.thread(ctx, thread, ""); err != nil {
@@ -449,13 +451,13 @@ func (r *slackReader) read(ctx context.Context, j *Job) error {
 		}
 	}
 	if len(room.recheck) > 0 {
-		if _, err := e.db.ExecContext(ctx, `UPDATE slack_channel SET recheck = '[]' WHERE id = ?`, room.id); err != nil {
+		if _, err := e.DB().ExecContext(ctx, `UPDATE slack_channel SET recheck = '[]' WHERE id = ?`, room.id); err != nil {
 			return err
 		}
 	}
 	if room.passFrom == "" {
 		var days int
-		if err := e.db.QueryRowContext(ctx, `SELECT mail_days FROM company`).Scan(&days); err != nil {
+		if err := e.DB().QueryRowContext(ctx, `SELECT mail_days FROM company`).Scan(&days); err != nil {
 			return err
 		}
 		from := e.Now().AddDate(0, 0, -days)
@@ -463,7 +465,7 @@ func (r *slackReader) read(ctx context.Context, j *Job) error {
 			from = again
 		}
 		room.passFrom, room.passTo, room.cursor, room.pass = slackTS(from), slackTS(e.Now()), "", room.pass+1
-		if _, err := e.db.ExecContext(ctx, `UPDATE slack_channel SET pass_from = ?, pass_to = ?, place = '', pass = ? WHERE id = ?`, room.passFrom, room.passTo, room.pass, room.id); err != nil {
+		if _, err := e.DB().ExecContext(ctx, `UPDATE slack_channel SET pass_from = ?, pass_to = ?, place = '', pass = ? WHERE id = ?`, room.passFrom, room.passTo, room.pass, room.id); err != nil {
 			return err
 		}
 	}
@@ -500,23 +502,23 @@ func (r *slackReader) read(ctx context.Context, j *Job) error {
 		}
 		room.cursor = got.Meta.Next
 		if room.cursor != "" {
-			if _, err := e.db.ExecContext(ctx, `UPDATE slack_channel SET place = ? WHERE id = ?`, room.cursor, room.id); err != nil {
+			if _, err := e.DB().ExecContext(ctx, `UPDATE slack_channel SET place = ? WHERE id = ?`, room.cursor, room.id); err != nil {
 				return err
 			}
 			continue
 		}
 		// A whole pass: a first message of the stretch it read that Slack no longer has was deleted there.
-		if err := e.write(ctx, &Viewer{Admin: true, Through: "slack"}, func(w *work) error {
-			w.events = append(w.events, Event{"activity", 0})
+		if err := e.write(ctx, &base.Viewer{Admin: true, Through: "slack"}, func(w *work) error {
+			w.Events = append(w.Events, base.Event{Object: "activity", ID: 0})
 			return w.forget(fmt.Sprintf(`SELECT item_id FROM slack_message WHERE channel_id = '%s' AND ts = thread_ts AND ts >= '%s' AND ts <= '%s' AND pass < %d`,
 				room.id, room.passFrom, room.passTo, room.pass))
 		}); err != nil {
 			return err
 		}
-		if _, err := e.db.ExecContext(ctx, `UPDATE slack_channel SET read_to = pass_to, pass_from = '', pass_to = '', place = '', error = '', read_at = ? WHERE id = ?`, e.now(), room.id); err != nil {
+		if _, err := e.DB().ExecContext(ctx, `UPDATE slack_channel SET read_to = pass_to, pass_from = '', pass_to = '', place = '', error = '', read_at = ? WHERE id = ?`, e.Stamp(), room.id); err != nil {
 			return err
 		}
-		e.Changed(Event{"connection", 0})
+		e.Changed(base.Event{Object: "connection", ID: 0})
 		j.Next = e.Now().Add(slackEvery)
 		return nil
 	}
@@ -530,7 +532,7 @@ func (r *slackReader) read(ctx context.Context, j *Job) error {
 func (r *slackReader) thread(ctx context.Context, thread, state string) error {
 	e, room := r.e, r.room
 	var was string
-	if e.db.QueryRowContext(ctx, `SELECT replies FROM slack_message WHERE channel_id = ? AND ts = ?`, room.id, thread).Scan(&was) == nil && state != "" && was == state {
+	if e.DB().QueryRowContext(ctx, `SELECT replies FROM slack_message WHERE channel_id = ? AND ts = ?`, room.id, thread).Scan(&was) == nil && state != "" && was == state {
 		return nil
 	}
 	seen := []string{thread}
@@ -562,11 +564,11 @@ func (r *slackReader) thread(ctx context.Context, thread, state string) error {
 		}
 	}
 	listed, _ := json.Marshal(seen)
-	return e.write(ctx, &Viewer{Admin: true, Through: "slack"}, func(w *work) error {
-		if err := w.exec(`UPDATE slack_message SET replies = ? WHERE channel_id = ? AND ts = ?`, state, room.id, thread); err != nil {
+	return e.write(ctx, &base.Viewer{Admin: true, Through: "slack"}, func(w *work) error {
+		if err := w.Exec(`UPDATE slack_message SET replies = ? WHERE channel_id = ? AND ts = ?`, state, room.id, thread); err != nil {
 			return err
 		}
-		w.events = append(w.events, Event{"activity", 0})
+		w.Events = append(w.Events, base.Event{Object: "activity", ID: 0})
 		return w.forget(fmt.Sprintf(`SELECT item_id FROM slack_message WHERE channel_id = '%s' AND thread_ts = '%s' AND ts NOT IN (SELECT value FROM json_each('%s'))`,
 			room.id, thread, strings.ReplaceAll(string(listed), "'", "''")))
 	})
@@ -587,7 +589,7 @@ func (r *slackReader) keep(ctx context.Context, m slackMsg, thread string) (int6
 	ref, threadRef := "slack:"+room.id+":"+m.TS, "slack:"+room.id+":"+thread
 	var item int64
 	var body, attached string
-	err := e.db.QueryRowContext(ctx, `SELECT id, body, attached FROM item WHERE ref_key = ? AND ref = ?`, refKey(ref), ref).Scan(&item, &body, &attached)
+	err := e.DB().QueryRowContext(ctx, `SELECT id, body, attached FROM item WHERE ref_key = ? AND ref = ?`, base.RefKey(ref), ref).Scan(&item, &body, &attached)
 	if err != nil && err != sql.ErrNoRows {
 		return 0, err
 	}
@@ -598,18 +600,18 @@ func (r *slackReader) keep(ctx context.Context, m slackMsg, thread string) (int6
 	files := r.files(m)
 	if item != 0 {
 		// Seen again: what it says now, if it was edited there.
-		return item, e.write(ctx, &Viewer{Admin: true, Through: "slack"}, func(w *work) error {
-			if err := w.exec(`UPDATE slack_message SET pass = ? WHERE item_id = ?`, room.pass, item); err != nil || body == cut(text, 32<<10) && attached == files {
+		return item, e.write(ctx, &base.Viewer{Admin: true, Through: "slack"}, func(w *work) error {
+			if err := w.Exec(`UPDATE slack_message SET pass = ? WHERE item_id = ?`, room.pass, item); err != nil || body == cut(text, 32<<10) && attached == files {
 				return err
 			}
-			w.events = append(w.events, Event{"activity", item})
-			if err := w.exec(`UPDATE item SET body = ?, attached = ?, has_attachments = ? WHERE id = ?`, cut(text, 32<<10), files, files != "[]", item); err != nil {
+			w.Events = append(w.Events, base.Event{Object: "activity", ID: item})
+			if err := w.Exec(`UPDATE item SET body = ?, attached = ?, has_attachments = ? WHERE id = ?`, cut(text, 32<<10), files, files != "[]", item); err != nil {
 				return err
 			}
-			if err := w.exec(`UPDATE item SET updated_at = ? WHERE id = ?`, w.now, item); err != nil {
+			if err := w.Exec(`UPDATE item SET updated_at = ? WHERE id = ?`, w.Now, item); err != nil {
 				return err
 			}
-			return w.exec(`UPDATE item_search SET body = trim((SELECT subject FROM conversation WHERE id = (SELECT conversation_id FROM item WHERE id = ?1)) || ' ' || ?2) WHERE rowid = ?1`, item, cut(text, 32<<10))
+			return w.Exec(`UPDATE item_search SET body = trim((SELECT subject FROM conversation WHERE id = (SELECT conversation_id FROM item WHERE id = ?1)) || ' ' || ?2) WHERE rowid = ?1`, item, cut(text, 32<<10))
 		})
 	}
 	if strings.TrimSpace(text) == "" && files == "[]" {
@@ -635,7 +637,7 @@ func (r *slackReader) keep(ctx context.Context, m slackMsg, thread string) (int6
 	}
 	var addresses []string
 	for _, a := range outside {
-		if emailForm.MatchString(a) {
+		if base.EmailForm.MatchString(a) {
 			addresses = append(addresses, a)
 		}
 	}
@@ -646,7 +648,7 @@ func (r *slackReader) keep(ctx context.Context, m slackMsg, thread string) (int6
 		return 0, nil
 	case slices.ContainsFunc(addresses, k.shut) || u.email != "" && (k.shut(u.email) || k.noisy(u.email)):
 		return 0, nil
-	case e.exists(ctx, e.db, `SELECT 1 FROM endpoint WHERE kind = 'email' AND is_ignored = 1 AND address IN (SELECT value FROM json_each(?))`, string(listed)) == nil:
+	case e.Exists(ctx, e.DB(), `SELECT 1 FROM endpoint WHERE kind = 'email' AND is_ignored = 1 AND address IN (SELECT value FROM json_each(?))`, string(listed)) == nil:
 		return 0, nil
 	}
 	var person *known
@@ -672,7 +674,7 @@ func (r *slackReader) keep(ctx context.Context, m slackMsg, thread string) (int6
 	strangers := account == 0 && person == nil
 	at := slackAt(m.TS)
 	var conversation sql.NullInt64
-	if err := ignore(e.db.QueryRowContext(ctx, `SELECT id FROM conversation WHERE thread_ref = ? AND kind = 'chat'`, threadRef).Scan(&conversation), sql.ErrNoRows); err != nil {
+	if err := base.Ignore(e.DB().QueryRowContext(ctx, `SELECT id FROM conversation WHERE thread_ref = ? AND kind = 'chat'`, threadRef).Scan(&conversation), sql.ErrNoRows); err != nil {
 		return 0, err
 	}
 	if strangers && speaks && !conversation.Valid && at.Before(e.Now().Add(-heldFor)) {
@@ -683,7 +685,7 @@ func (r *slackReader) keep(ctx context.Context, m slackMsg, thread string) (int6
 	if thread != m.TS {
 		link += "?thread_ts=" + thread + "&cid=" + room.id
 	}
-	err = e.write(ctx, &Viewer{Admin: true, Through: "slack"}, func(w *work) error {
+	err = e.write(ctx, &base.Viewer{Admin: true, Through: "slack"}, func(w *work) error {
 		id := conversation.Int64
 		if !conversation.Valid {
 			var private, held any
@@ -692,19 +694,19 @@ func (r *slackReader) keep(ctx context.Context, m slackMsg, thread string) (int6
 				private = room.user
 			}
 			if strangers && speaks {
-				held = at.Add(heldFor).UTC().Format(stamp)
+				held = at.Add(heldFor).UTC().Format(base.Stamp)
 			}
 			// A group message is named by who is in it, as Slack's own name for it lists them: mpdm-maya--dana-1.
 			subject := "#" + room.name
 			if room.kind == "mpim" {
 				subject = strings.Join(strings.Split(regexp.MustCompile(`^mpdm-|-[0-9]+$`).ReplaceAllString(room.name, ""), "--"), ", ")
 			}
-			if err := w.tx.QueryRowContext(w.ctx, `INSERT INTO conversation (kind, subject, private_user_id, thread_ref, held_until, created_at) VALUES ('chat', ?, ?, ?, ?, ?) RETURNING id`,
-				cut(subject, 255), private, threadRef, held, w.now).Scan(&id); err != nil {
+			if err := w.Tx.QueryRowContext(w.Ctx, `INSERT INTO conversation (kind, subject, private_user_id, thread_ref, held_until, created_at) VALUES ('chat', ?, ?, ?, ?, ?) RETURNING id`,
+				cut(subject, 255), private, threadRef, held, w.Now).Scan(&id); err != nil {
 				return err
 			}
 		} else if !strangers || !speaks {
-			if err := w.exec(`UPDATE conversation SET held_until = NULL WHERE id = ? AND held_until IS NOT NULL`, id); err != nil {
+			if err := w.Exec(`UPDATE conversation SET held_until = NULL WHERE id = ? AND held_until IS NOT NULL`, id); err != nil {
 				return err
 			}
 		}
@@ -712,11 +714,11 @@ func (r *slackReader) keep(ctx context.Context, m slackMsg, thread string) (int6
 		var err error
 		if u.email != "" {
 			if from, _, _, err = w.address(u.email, u.name); err == nil && !speaks {
-				err = w.exec(`UPDATE endpoint SET user_id = (SELECT id FROM _user WHERE lower(email) = ?1 AND gone_at IS NULL) WHERE kind = 'email' AND address = ?1 AND person_id IS NULL AND user_id IS NULL`, u.email)
+				err = w.Exec(`UPDATE endpoint SET user_id = (SELECT id FROM _user WHERE lower(email) = ?1 AND gone_at IS NULL) WHERE kind = 'email' AND address = ?1 AND person_id IS NULL AND user_id IS NULL`, u.email)
 			}
 		} else {
-			err = w.tx.QueryRowContext(w.ctx, `INSERT INTO endpoint (kind, address, name, created_at) VALUES ('other', ?, ?, ?) ON CONFLICT (kind, address) DO UPDATE SET name = excluded.name RETURNING id`,
-				"slack:"+u.id, u.name, w.now).Scan(&from)
+			err = w.Tx.QueryRowContext(w.Ctx, `INSERT INTO endpoint (kind, address, name, created_at) VALUES ('other', ?, ?, ?) ON CONFLICT (kind, address) DO UPDATE SET name = excluded.name RETURNING id`,
+				"slack:"+u.id, u.name, w.Now).Scan(&from)
 		}
 		if err != nil {
 			return err
@@ -725,17 +727,17 @@ func (r *slackReader) keep(ctx context.Context, m slackMsg, thread string) (int6
 		if speaks {
 			direction = "in"
 		}
-		if item, err = w.say(id, said{kind: "chat", direction: direction, public: true, at: at.Format(stamp), ref: ref, body: cut(text, 32<<10), files: files != "[]", attached: files, from: from}); err != nil || item == 0 {
+		if item, err = w.say(id, said{kind: "chat", direction: direction, public: true, at: at.Format(base.Stamp), ref: ref, body: cut(text, 32<<10), files: files != "[]", attached: files, from: from}); err != nil || item == 0 {
 			return err
 		}
-		if err := w.exec(`UPDATE item SET url = ? WHERE id = ?`, link, item); err != nil {
+		if err := w.Exec(`UPDATE item SET url = ? WHERE id = ?`, link, item); err != nil {
 			return err
 		}
-		if err := w.exec(`INSERT INTO slack_message (item_id, channel_id, ts, thread_ts, pass) VALUES (?, ?, ?, ?, ?)`, item, room.id, m.TS, thread, room.pass); err != nil {
+		if err := w.Exec(`INSERT INTO slack_message (item_id, channel_id, ts, thread_ts, pass) VALUES (?, ?, ?, ?, ?)`, item, room.id, m.TS, thread, room.pass); err != nil {
 			return err
 		}
 		if strangers {
-			w.events = append(w.events, Event{"unfiled", room.user.Int64})
+			w.Events = append(w.Events, base.Event{Object: "unfiled", ID: room.user.Int64})
 			return nil
 		}
 		linked := []int64{}
@@ -751,7 +753,7 @@ func (r *slackReader) keep(ctx context.Context, m slackMsg, thread string) (int6
 			}
 		}
 		if person != nil {
-			if err := w.exec(`UPDATE endpoint SET person_id = ? WHERE id = ? AND person_id IS NULL AND user_id IS NULL`, person.id, from); err != nil {
+			if err := w.Exec(`UPDATE endpoint SET person_id = ? WHERE id = ? AND person_id IS NULL AND user_id IS NULL`, person.id, from); err != nil {
 				return err
 			}
 			if err := w.link(id, person.id, "participant", nil); err != nil {
@@ -765,11 +767,11 @@ func (r *slackReader) keep(ctx context.Context, m slackMsg, thread string) (int6
 				linked = append(linked, person.account.Int64)
 			}
 		}
-		w.events = append(w.events, Event{"activity", 0})
+		w.Events = append(w.Events, base.Event{Object: "activity", ID: 0})
 		if len(linked) == 0 {
 			return nil
 		}
-		return w.exec(fmt.Sprintf(`UPDATE record SET last_activity_at = ? WHERE id IN (%s) AND (last_activity_at IS NULL OR last_activity_at < ?)`, ints(linked)), at.Format(stamp), at.Format(stamp))
+		return w.Exec(fmt.Sprintf(`UPDATE record SET last_activity_at = ? WHERE id IN (%s) AND (last_activity_at IS NULL OR last_activity_at < ?)`, base.Ints(linked)), at.Format(base.Stamp), at.Format(base.Stamp))
 	})
 	return item, err
 }
@@ -859,8 +861,8 @@ type SlackReading struct {
 	Ready bool        `json:"ready"` // Slack is connected and tested
 }
 
-func (e *Engine) SlackReading(ctx context.Context, v *Viewer) (*SlackReading, error) {
-	if err := admin(v); err != nil {
+func (e *Engine) SlackReading(ctx context.Context, v *base.Viewer) (*SlackReading, error) {
+	if err := base.OnlyAdmin(v); err != nil {
 		return nil, err
 	}
 	out := &SlackReading{Rooms: []SlackRoom{}, Lacks: []string{}}
@@ -871,7 +873,7 @@ func (e *Engine) SlackReading(ctx context.Context, v *Viewer) (*SlackReading, er
 	if ws != nil {
 		out.Ready, out.Lacks = true, ws.lacks()
 	}
-	return out, each(ctx, e.db, `SELECT s.id, s.kind, s.name, s.is_private, s.is_member, `+slackReads+`, s.account_id, r.name, s.reason, s.outside,
+	return out, base.Each(ctx, e.DB(), `SELECT s.id, s.kind, s.name, s.is_private, s.is_member, `+slackReads+`, s.account_id, r.name, s.reason, s.outside,
 		(SELECT count(*) FROM slack_message m WHERE m.channel_id = s.id), s.read_at, s.pass_from <> '', s.error, s.checked_at
 		FROM slack_channel s LEFT JOIN record r ON r.id = s.account_id WHERE s.is_member = 1 ORDER BY s.kind <> 'shared', s.kind <> 'mpim', NOT (`+slackReads+`), s.name LIMIT 500`, nil, func(rows *sql.Rows) error {
 		var s SlackRoom
@@ -894,21 +896,21 @@ type SlackTie struct {
 
 // TieSlack ties a conversation to an account, says never read it, or gives it back to its
 // members' domains. What it kept stays where it is. For an Admin.
-func (e *Engine) TieSlack(ctx context.Context, v *Viewer, channel string, t SlackTie) (*SlackRoom, error) {
-	if err := admin(v); err != nil {
+func (e *Engine) TieSlack(ctx context.Context, v *base.Viewer, channel string, t SlackTie) (*SlackRoom, error) {
+	if err := base.OnlyAdmin(v); err != nil {
 		return nil, err
 	}
 	if t.Account != 0 && e.objectOf(ctx, t.Account) != "account" {
-		return nil, refusingOn("account_id", i18n.T("slack.tie_account", "Tie it to an account."))
+		return nil, base.RefusingOn("account_id", i18n.T("slack.tie_account", "Tie it to an account."))
 	}
 	if t.Account != 0 {
-		if _, err := e.get(ctx, v, "account", t.Account, []string{"id"}); err != nil {
-			return nil, refusingOn("account_id", i18n.T("slack.tie_account", "Tie it to an account."))
+		if _, err := e.Get(ctx, v, "account", t.Account, []string{"id"}); err != nil {
+			return nil, base.RefusingOn("account_id", i18n.T("slack.tie_account", "Tie it to an account."))
 		}
 	}
 	var name string
-	if err := e.db.QueryRowContext(ctx, `SELECT name FROM slack_channel WHERE id = ? AND is_member = 1`, channel).Scan(&name); err != nil {
-		return nil, cmpErr(ignore(err, sql.ErrNoRows), refusing(404, i18n.T("slack.no_room", "The CRM’s app isn’t in that conversation.")))
+	if err := e.DB().QueryRowContext(ctx, `SELECT name FROM slack_channel WHERE id = ? AND is_member = 1`, channel).Scan(&name); err != nil {
+		return nil, base.CmpErr(base.Ignore(err, sql.ErrNoRows), base.Refusing(404, i18n.T("slack.no_room", "The CRM’s app isn’t in that conversation.")))
 	}
 	reason, account := any("put"), any(t.Account)
 	switch {
@@ -917,17 +919,17 @@ func (e *Engine) TieSlack(ctx context.Context, v *Viewer, channel string, t Slac
 	case t.Auto:
 		reason, account = nil, nil
 	case t.Account == 0:
-		return nil, refusingOn("account_id", i18n.T("slack.tie_what", "Tie it to an account, never read it, or let its members’ domains decide."))
+		return nil, base.RefusingOn("account_id", i18n.T("slack.tie_what", "Tie it to an account, never read it, or let its members’ domains decide."))
 	}
 	if err := e.write(ctx, v, func(w *work) error {
-		if err := w.exec(`UPDATE slack_channel SET account_id = ?, reason = ?, tied_by = ?, checked_at = NULL WHERE id = ?`, account, reason, w.me(), channel); err != nil {
+		if err := w.Exec(`UPDATE slack_channel SET account_id = ?, reason = ?, tied_by = ?, checked_at = NULL WHERE id = ?`, account, reason, w.Me(), channel); err != nil {
 			return err
 		}
 		if _, err := w.slackWatchNow(); err != nil {
 			return err
 		}
-		w.events = append(w.events, Event{"connection", 0})
-		return w.audit("connection", "changed", "slack #"+name, map[string]any{"account_id": account, "reason": reason, "why": cut(strings.TrimSpace(t.Reason), 500)})
+		w.Events = append(w.Events, base.Event{Object: "connection", ID: 0})
+		return w.Audit("connection", "changed", "slack #"+name, map[string]any{"account_id": account, "reason": reason, "why": cut(strings.TrimSpace(t.Reason), 500)})
 	}); err != nil {
 		return nil, err
 	}
@@ -945,5 +947,6 @@ func (e *Engine) TieSlack(ctx context.Context, v *Viewer, channel string, t Slac
 
 // slacks readies Slack's reading: its jobs, and the watch while Slack is connected.
 func (e *Engine) slacks() {
-	e.jobs["slack_watch"], e.jobs["slack_read"] = e.slackWatch, e.slackRead
+	e.Handle("slack_watch", e.slackWatch)
+	e.Handle("slack_read", e.slackRead)
 }

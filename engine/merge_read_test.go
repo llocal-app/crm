@@ -3,6 +3,8 @@ package engine
 import (
 	"strings"
 	"testing"
+
+	base "github.com/llocal-app/crm/base/engine"
 )
 
 // A merge field is read as its writer reads the record: a field hidden from them, and a record
@@ -17,11 +19,11 @@ func TestAMergeFieldReadsAsItsWriter(t *testing.T) {
 	kase := must(e.Create(ctx, ben, "case", map[string]any{"subject": "Leaking", "contact_id": zed}))(t)
 	mine := must(e.Create(ctx, ben, "contact", map[string]any{"last_name": "Reyes", "email": "dana@acme.example"}))(t)
 	e.Access = fence{
-		reach: func(v *Viewer, o *Object, change bool) Reach {
+		reach: func(v *base.Viewer, o *base.Object, change bool) base.Reach {
 			if o.Name == "account" || o.Name == "contact" {
-				return Reach{Users: []int64{v.ID}}
+				return base.Reach{Users: []int64{v.ID}}
 			}
-			return Reach{All: true}
+			return base.Reach{All: true}
 		},
 		fields: map[string]string{"opportunity.amount": "hidden", "person.email": "hidden"},
 	}

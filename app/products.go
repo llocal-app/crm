@@ -9,8 +9,10 @@ import (
 	"strings"
 	"time"
 
+	base "github.com/llocal-app/crm/base/engine"
+
+	"github.com/llocal-app/crm/base/i18n"
 	"github.com/llocal-app/crm/engine"
-	"github.com/llocal-app/crm/i18n"
 )
 
 // An opportunity's products from a price book, its quotes, and a quote as it prints.
@@ -21,7 +23,7 @@ var lineFields = []string{"name", "product_id", "description", "quantity", "list
 // book's price unless another is given, or typed by hand with a name and a price. An
 // opportunity is priced from one book, the first one its products come from, and a quote from
 // its opportunity's; an opportunity's amount is its lines' total while it has any.
-func (a *api) addProducts(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) addProducts(v *base.Viewer, r *http.Request) (any, error) {
 	var in struct {
 		Lines []map[string]any `json:"lines"`
 	}
@@ -29,7 +31,7 @@ func (a *api) addProducts(v *engine.Viewer, r *http.Request) (any, error) {
 		return nil, err
 	}
 	if len(in.Lines) == 0 || len(in.Lines) > 200 {
-		return nil, &engine.Error{Status: http.StatusBadRequest, Text: "Add from 1 to 200 lines at a time."}
+		return nil, &base.Error{Status: http.StatusBadRequest, Text: "Add from 1 to 200 lines at a time."}
 	}
 	object := "opportunity"
 	if strings.HasPrefix(r.URL.Path, "/api/quotes/") {
@@ -47,7 +49,7 @@ func (a *api) addProducts(v *engine.Viewer, r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	counted, err := a.e.Totals(ctx, v, engine.Query{Object: object + "_line_item", Filters: []engine.Filter{{Field: object + "_id", Op: "=", Value: parent}}}, nil, "")
+	counted, err := a.e.Totals(ctx, v, base.Query{Object: object + "_line_item", Filters: []base.Filter{{Field: object + "_id", Op: "=", Value: parent}}}, nil, "")
 	if err != nil {
 		return nil, err
 	}
@@ -71,17 +73,17 @@ func (a *api) addProducts(v *engine.Viewer, r *http.Request) (any, error) {
 		if entry, ok := in["entry_id"]; ok {
 			got, err := a.e.Get(ctx, v, "price_book_entry", entryID(entry), []string{"price_book_id", "product_id", "product_id.name", "unit_price", "is_active"})
 			if err != nil {
-				return nil, &engine.Error{Status: http.StatusBadRequest, Text: "There's no such price book entry, or it isn't yours to see."}
+				return nil, &base.Error{Status: http.StatusBadRequest, Text: "There's no such price book entry, or it isn't yours to see."}
 			}
 			if got["is_active"] != true {
-				return nil, &engine.Error{Status: http.StatusBadRequest, Text: "That product is no longer sold from that price book."}
+				return nil, &base.Error{Status: http.StatusBadRequest, Text: "That product is no longer sold from that price book."}
 			}
 			if book == nil {
 				if object == "opportunity" {
 					book = got["price_book_id"]
 				}
 			} else if book != got["price_book_id"] {
-				return nil, &engine.Error{Status: http.StatusBadRequest, Text: "This " + object + " is priced from " + name(deal["price_book_id.name"], "another price book") + ": add products from that book."}
+				return nil, &base.Error{Status: http.StatusBadRequest, Text: "This " + object + " is priced from " + name(deal["price_book_id.name"], "another price book") + ": add products from that book."}
 			}
 			values["product_id"], list = got["product_id"], got["unit_price"]
 			values["name"] = cmpAny(values["name"], got["product_id.name"])
@@ -124,14 +126,14 @@ func name(v any, or string) string {
 }
 
 // lines is a record with its lines: an opportunity's own, or a quote's.
-func (a *api) lines(ctx context.Context, v *engine.Viewer, object string, id int64) (map[string]any, error) {
+func (a *api) lines(ctx context.Context, v *base.Viewer, object string, id int64) (map[string]any, error) {
 	record, err := a.e.Get(ctx, v, object, id, nil)
 	if err != nil {
 		return nil, err
 	}
 	child, _ := a.e.Catalog().Object(object + "_line_item")
-	page, err := a.e.List(ctx, v, engine.Query{Object: child.Name, Fields: a.shown(v, child, lineFields...), Sort: []string{"position"}, Limit: 200,
-		Filters: []engine.Filter{{Field: map[string]string{"opportunity": "opportunity_id", "quote": "quote_id"}[object], Op: "=", Value: id}}})
+	page, err := a.e.List(ctx, v, base.Query{Object: child.Name, Fields: a.shown(v, child, lineFields...), Sort: []string{"position"}, Limit: 200,
+		Filters: []base.Filter{{Field: map[string]string{"opportunity": "opportunity_id", "quote": "quote_id"}[object], Op: "=", Value: id}}})
 	if err != nil {
 		return nil, err
 	}
@@ -142,7 +144,7 @@ func (a *api) lines(ctx context.Context, v *engine.Viewer, object string, id int
 // addressed to the account and the primary contact, expiring in 30 days unless said, under the
 // terms the company wrote for every quote unless others are given, with its
 // own copies of the lines, so what was sent does not change when the opportunity does.
-func (a *api) makeQuote(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) makeQuote(v *base.Viewer, r *http.Request) (any, error) {
 	var in struct {
 		Values map[string]any `json:"values"`
 	}
@@ -171,8 +173,8 @@ func (a *api) makeQuote(v *engine.Viewer, r *http.Request) (any, error) {
 			}
 		}
 	}
-	roles, err := a.e.List(ctx, v, engine.Query{Object: "opportunity_contact_role", Fields: []string{"contact_id", "contact_id.email"},
-		Filters: []engine.Filter{{Field: "opportunity_id", Op: "=", Value: opportunity}, {Field: "is_primary", Op: "=", Value: true}}})
+	roles, err := a.e.List(ctx, v, base.Query{Object: "opportunity_contact_role", Fields: []string{"contact_id", "contact_id.email"},
+		Filters: []base.Filter{{Field: "opportunity_id", Op: "=", Value: opportunity}, {Field: "is_primary", Op: "=", Value: true}}})
 	if err != nil {
 		return nil, err
 	}
@@ -208,13 +210,13 @@ func (a *api) makeQuote(v *engine.Viewer, r *http.Request) (any, error) {
 // wonQuote marks a quote's deal won on the quote its customer accepted: the deal's products
 // become the quote's lines, so its amount is theirs, and it moves to its pipeline's won stage,
 // as one act. It answers as a move does; a move that can't be made changes nothing.
-func (a *api) wonQuote(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) wonQuote(v *base.Viewer, r *http.Request) (any, error) {
 	life, err := a.quoteLife(v, r)
 	if err != nil {
 		return nil, err
 	}
 	if versions := life.(*engine.Life).Versions; len(versions) == 0 || versions[0].Answer != "accepted" {
-		return nil, refusing(http.StatusConflict, i18n.T("quote.won_unaccepted", "Only a quote its customer accepted can mark its deal won."))
+		return nil, base.Refusing(http.StatusConflict, i18n.T("quote.won_unaccepted", "Only a quote its customer accepted can mark its deal won."))
 	}
 	ctx := r.Context()
 	quote, err := a.lines(ctx, v, "quote", id(r))
@@ -228,15 +230,15 @@ func (a *api) wonQuote(v *engine.Viewer, r *http.Request) (any, error) {
 	}
 	o := deal["opportunity"].(map[string]any)
 	if o["is_closed"] == true {
-		return nil, refusing(http.StatusConflict, i18n.T("quote.won_closed", "This quote’s deal is already closed."))
+		return nil, base.Refusing(http.StatusConflict, i18n.T("quote.won_closed", "This quote’s deal is already closed."))
 	}
 	_, pipeline := stageOf(a.e.Catalog(), o["stage_id"])
-	i := slices.IndexFunc(pipeline.Stages, func(st *engine.Stage) bool { return st.Category == "won" && st.Active })
+	i := slices.IndexFunc(pipeline.Stages, func(st *base.Stage) bool { return st.Category == "won" && st.Active })
 	if i < 0 {
-		return nil, refusing(http.StatusConflict, i18n.T("quote.won_no_stage", "{pipeline} has no won stage to move the deal to.", "pipeline", pipeline.Name))
+		return nil, base.Refusing(http.StatusConflict, i18n.T("quote.won_no_stage", "{pipeline} has no won stage to move the deal to.", "pipeline", pipeline.Name))
 	}
 	object, _ := a.e.Catalog().Object("opportunity")
-	ctx, held := engine.Holding(ctx)
+	ctx, held := base.Holding(ctx)
 	err = a.e.Atomic(ctx, v, func(ctx context.Context, tx *sql.Tx) error {
 		for _, l := range deal["lines"].([]map[string]any) {
 			if err := a.e.Delete(ctx, v, "opportunity_line_item", l["id"].(int64)); err != nil {
@@ -257,17 +259,13 @@ func (a *api) wonQuote(v *engine.Viewer, r *http.Request) (any, error) {
 	return a.moved(r.Context(), v, object, opportunity, err, held)
 }
 
-func refusing(status int, m i18n.Msg) *engine.Error {
-	return &engine.Error{Status: status, Text: m.String(), Msg: &m}
-}
-
 // printQuote is everything a quote's printed page shows, in one read: the company, the quote
 // with its totals, whom it is for, and its lines.
-func (a *api) printQuote(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) printQuote(v *base.Viewer, r *http.Request) (any, error) {
 	return a.quote(r.Context(), v, id(r))
 }
 
-func (a *api) quote(ctx context.Context, v *engine.Viewer, id int64) (any, error) {
+func (a *api) quote(ctx context.Context, v *base.Viewer, id int64) (any, error) {
 	out, err := a.lines(ctx, v, "quote", id)
 	if err != nil {
 		return nil, err

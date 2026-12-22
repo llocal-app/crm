@@ -4,6 +4,7 @@ go 1.25.0
 
 require (
 	github.com/go-chi/chi/v5 v5.5.0
+	github.com/llocal-app/crm/base v0.0.0
 	llocal.app/kit v0.5.3
 	modernc.org/libc v1.62.1
 	modernc.org/sqlite v1.37.0
@@ -20,3 +21,5 @@ require (
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.9.1 // indirect
 )
+
+replace github.com/llocal-app/crm/base => ./base

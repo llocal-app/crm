@@ -120,7 +120,7 @@ export class Approvals {
     return f.values?.find(o => o.value === v)?.label ?? String(v);
   }
 
-  protected who(a: Approval) { return a['requested_by.name'] ?? a.flow ?? t('case.a_flow', 'A flow'); }
+  protected who(a: Approval) { return a['requested_by.name'] ?? a.flow ?? t('approval.a_flow', 'A flow'); }
   protected whom(a: Approval) { return a.approver_team_id ? t('approval.someone_in', 'someone in {team}', { team: a['approver_team_id.name'] }) : a['approver_id.name'] ?? this.api.people().get(a.approver_id ?? 0) ?? t('approval.approver', 'its approver'); }
   protected mine(a: Approval) { return a.approver_id === this.api.me()?.id || (a.approver_team_id != null && !!this.api.me()?.teams?.includes(a.approver_team_id)); }
 
@@ -131,7 +131,7 @@ export class Approvals {
       this.all.update(all => all.filter(x => x.id !== a.id));
       this.pending.emit(this.all().length > 0);
       this.records.emit(this.all().map(x => x.record_id));
-      this.toasts.show(approve ? t('timeline.approved', 'Approved') : t('quote_life.declined', 'Declined'));
+      this.toasts.show(approve ? t('timeline.approved', 'Approved') : t('approval.declined', 'Declined'));
     } catch (e) {
       this.said.update(s => ({ ...s, [a.id]: refusal(e).lines[0].text }));
       if (refusal(e).status === 409 || refusal(e).status === 404) this.load();

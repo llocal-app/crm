@@ -157,7 +157,7 @@ const yes = (on: boolean) => (on ? t('audit.yes', 'yes') : t('audit.no', 'no'));
 
 export function lasting(days = 0, hours = 0) {
   const d = days + Math.floor(hours / 24), h = hours % 24;
-  return list([d ? t('flow.days', '{n, plural, one {# day} other {# days}}', { n: d }) : '', h ? t('flow.hours', '{n, plural, one {# hour} other {# hours}}', { n: h }) : ''].filter(Boolean));
+  return list([d ? t('flow.n_days', '{n, plural, one {# day} other {# days}}', { n: d }) : '', h ? t('flow.hours', '{n, plural, one {# hour} other {# hours}}', { n: h }) : ''].filter(Boolean));
 }
 
 function merged(api: Api, o: Obj | undefined, text: string): Word[] {

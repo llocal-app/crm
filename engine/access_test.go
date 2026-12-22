@@ -12,41 +12,45 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	base "github.com/llocal-app/crm/base/engine"
 )
 
 // fence is an access hook for the test: Ana reaches everything; anyone else what reach
 // says, cannot do what no lists, and has the fields in fields hidden or read-only.
 type fence struct {
-	reach  func(v *Viewer, o *Object, change bool) Reach
+	reach  func(v *base.Viewer, o *base.Object, change bool) base.Reach
 	no     map[string]bool
 	fields map[string]string
 }
 
-func (f fence) Reach(v *Viewer, o *Object, change bool) Reach {
+func (f fence) Reach(v *base.Viewer, o *base.Object, change bool) base.Reach {
 	if v.Admin {
-		return Reach{All: true}
+		return base.Reach{All: true}
 	}
 	return f.reach(v, o, change)
 }
-func (f fence) May(v *Viewer, o *Object, act string) bool { return v.Admin || !f.no[act+" "+o.Name] }
-func (f fence) Field(v *Viewer, fl *Field) string {
+func (f fence) May(v *base.Viewer, o *base.Object, act string) bool {
+	return v.Admin || !f.no[act+" "+o.Name]
+}
+func (f fence) Field(v *base.Viewer, fl *base.Field) string {
 	if v == nil || v.Admin {
 		return ""
 	}
-	return f.fields[fl.object.Name+"."+fl.Name]
+	return f.fields[fl.Object.Name+"."+fl.Name]
 }
 
 // everyone lets every viewer do everything: what the sweep is measured against.
 type everyone struct{}
 
-func (everyone) Reach(*Viewer, *Object, bool) Reach { return Reach{All: true} }
-func (everyone) May(*Viewer, *Object, string) bool  { return true }
-func (everyone) Field(*Viewer, *Field) string       { return "" }
+func (everyone) Reach(*base.Viewer, *base.Object, bool) base.Reach { return base.Reach{All: true} }
+func (everyone) May(*base.Viewer, *base.Object, string) bool       { return true }
+func (everyone) Field(*base.Viewer, *base.Field) string            { return "" }
 
 // sweep asks for everything a viewer can ask for, in every shape the builder makes: lists
 // in several orders and by words, counts, sums, groups, related lists, history, search,
 // type-ahead and the bin. It answers every record id that came back and all of it as text.
-func sweep(t *testing.T, e *Engine, v *Viewer) (map[int64]bool, string) {
+func sweep(t *testing.T, e *Engine, v *base.Viewer) (map[int64]bool, string) {
 	t.Helper()
 	seen := map[int64]bool{}
 	var all []any
@@ -58,7 +62,7 @@ func sweep(t *testing.T, e *Engine, v *Viewer) (map[int64]bool, string) {
 	}
 	c := e.Catalog()
 	for _, o := range c.Objects {
-		if !o.stored() || o.RemovedAt != "" {
+		if !o.Stored() || o.RemovedAt != "" {
 			continue
 		}
 		var fields, numbers, own, lookups []string
@@ -68,13 +72,13 @@ func sweep(t *testing.T, e *Engine, v *Viewer) (map[int64]bool, string) {
 				continue
 			}
 			fields, own = append(fields, f.Name), append(own, f.Name)
-			if f.lookup != nil && f.Type != "stage" {
+			if f.Target != nil && f.Type != "stage" {
 				lookups = append(lookups, f.Name)
 			}
-			if as := f.as(); as == "currency" || as == "number" {
+			if as := f.As(); as == "currency" || as == "number" {
 				numbers = append(numbers, f.Name)
-			} else if f.lookup != nil && f.lookup.stored() && len(f.lookup.Fields) > 0 && e.Access.Field(v, f.lookup.Fields[len(f.lookup.Fields)-1]) != "hidden" {
-				fields = append(fields, f.Name+"."+f.lookup.Fields[len(f.lookup.Fields)-1].Name)
+			} else if f.Target != nil && f.Target.Stored() && len(f.Target.Fields) > 0 && e.Access.Field(v, f.Target.Fields[len(f.Target.Fields)-1]) != "hidden" {
+				fields = append(fields, f.Name+"."+f.Target.Fields[len(f.Target.Fields)-1].Name)
 			}
 			if f.Type == "stage" || f.Type == "picklist" && group == "" {
 				group = f.Name
@@ -82,7 +86,7 @@ func sweep(t *testing.T, e *Engine, v *Viewer) (map[int64]bool, string) {
 		}
 		listed := 0
 		for _, sort := range [][]string{nil, {"-updated_at"}, {"id"}} {
-			q := Query{Object: o.Name, Fields: fields, Sort: sort, Limit: 3}
+			q := base.Query{Object: o.Name, Fields: fields, Sort: sort, Limit: 3}
 			for listed = 0; ; {
 				page := must(e.List(ctx, v, q))(t)
 				take(o.Name, page.Records)
@@ -93,17 +97,17 @@ func sweep(t *testing.T, e *Engine, v *Viewer) (map[int64]bool, string) {
 			}
 		}
 		for _, scope := range []string{"mine", "my_teams", "recent"} {
-			take(o.Name+" "+scope, must(e.List(ctx, v, Query{Object: o.Name, Fields: fields, Scope: scope}))(t).Records)
+			take(o.Name+" "+scope, must(e.List(ctx, v, base.Query{Object: o.Name, Fields: fields, Scope: scope}))(t).Records)
 		}
-		take(o.Name+" by words", must(e.List(ctx, v, Query{Object: o.Name, Fields: fields, Words: "zebra"}))(t).Records)
-		take(o.Name+" filtered", must(e.List(ctx, v, Query{Object: o.Name, Fields: fields, Filters: []Filter{{"created_at", "not_blank", nil}}, Change: true}))(t).Records)
-		totals := must(e.Totals(ctx, v, Query{Object: o.Name}, numbers, ""))(t)
+		take(o.Name+" by words", must(e.List(ctx, v, base.Query{Object: o.Name, Fields: fields, Words: "zebra"}))(t).Records)
+		take(o.Name+" filtered", must(e.List(ctx, v, base.Query{Object: o.Name, Fields: fields, Filters: []base.Filter{{Field: "created_at", Op: "not_blank", Value: nil}}, Change: true}))(t).Records)
+		totals := must(e.Totals(ctx, v, base.Query{Object: o.Name}, numbers, ""))(t)
 		if int(totals.Count) != listed {
 			t.Errorf("%s: %s are counted as %d and listed as %d", v.Name, o.Plural, totals.Count, listed)
 		}
 		all = append(all, totals)
 		if group != "" {
-			board := must(e.Board(ctx, v, Query{Object: o.Name, Fields: fields}, numbers, group, 10))(t)
+			board := must(e.Board(ctx, v, base.Query{Object: o.Name, Fields: fields}, numbers, group, 10))(t)
 			for _, g := range board.Groups {
 				take(o.Name+" board", g.Records)
 			}
@@ -111,26 +115,26 @@ func sweep(t *testing.T, e *Engine, v *Viewer) (map[int64]bool, string) {
 		}
 		// As a report: grouped with its figures, by each record it points at, with each object
 		// beside it, by its stays in each stage, and the rows behind each.
-		report := Report{Object: o.Name, Columns: own[:min(len(own), 40)]}
+		report := base.Report{Object: o.Name, Columns: own[:min(len(own), 40)]}
 		if group != "" {
-			report.Rows = []By{{Field: group}}
+			report.Rows = []base.By{{Field: group}}
 		}
 		for _, n := range numbers[:min(len(numbers), 3)] {
-			report.Values = append(report.Values, Measure{Fn: "sum", Field: n}, Measure{Fn: "max", Field: n})
+			report.Values = append(report.Values, base.Measure{Fn: "sum", Field: n}, base.Measure{Fn: "max", Field: n})
 		}
-		reports := []Report{report}
+		reports := []base.Report{report}
 		for _, name := range lookups {
-			reports = append(reports, Report{Object: o.Name, With: name, Rows: []By{{Field: name}}, Columns: []string{name, name + ".id"}})
+			reports = append(reports, base.Report{Object: o.Name, With: name, Rows: []base.By{{Field: name}}, Columns: []string{name, name + ".id"}})
 		}
 		for _, r := range o.Related {
-			reports = append(reports, Report{Object: o.Name, With: r.Object + "." + r.Field, Rows: []By{{Field: "id"}}, Columns: []string{"id"}})
+			reports = append(reports, base.Report{Object: o.Name, With: r.Object + "." + r.Field, Rows: []base.By{{Field: "id"}}, Columns: []string{"id"}})
 		}
-		if stageOf(o) != nil {
-			reports = append(reports, Report{Object: o.Name, With: "history", Rows: []By{{Field: "history.stage"}}, Values: []Measure{{Fn: "avg", Field: "history.days"}}})
+		if base.StageOf(o) != nil {
+			reports = append(reports, base.Report{Object: o.Name, With: "history", Rows: []base.By{{Field: "history.stage"}}, Values: []base.Measure{{Fn: "avg", Field: "history.days"}}})
 		}
 		for i, r := range reports {
 			answer, err := e.Report(ctx, v, r)
-			if refusal, is := err.(*Error); is && refusal.Status == 403 {
+			if refusal, is := err.(*base.Error); is && refusal.Status == 403 {
 				continue
 			}
 			ok(t, err)
@@ -140,7 +144,7 @@ func sweep(t *testing.T, e *Engine, v *Viewer) (map[int64]bool, string) {
 			all = append(all, answer)
 			take(o.Name+" report", must(e.ReportRows(ctx, v, r, nil, nil, "", 0))(t).Records)
 		}
-		for _, r := range must(e.List(ctx, v, Query{Object: o.Name, Fields: []string{"id"}, Limit: 30}))(t).Records {
+		for _, r := range must(e.List(ctx, v, base.Query{Object: o.Name, Fields: []string{"id"}, Limit: 30}))(t).Records {
 			id := r["id"].(int64)
 			for _, list := range must(e.Related(ctx, v, o.Name, id, 5))(t) {
 				take("related "+list.Object, list.Records)
@@ -148,7 +152,7 @@ func sweep(t *testing.T, e *Engine, v *Viewer) (map[int64]bool, string) {
 			}
 			all = append(all, must(e.FilledOn(ctx, v, o.Name, id))(t), must(e.PageOf(ctx, v, id))(t))
 			all = append(all, must(e.History(ctx, v, o.Name, id))(t), must(e.Get(ctx, v, o.Name, id, nil))(t), must(e.Path(ctx, v, o.Name, id))(t), must(e.Pending(ctx, v, o.Name, id))(t),
-				must(e.Earned(ctx, v, o.Name, id, []PointRule{{ID: 1, Name: "Named", Criteria: "NOT(ISBLANK(" + cmp.Or(o.NameField, "id") + "))", Points: 5}}))(t))
+				must(e.Earned(ctx, v, o.Name, id, []base.PointRule{{ID: 1, Name: "Named", Criteria: "NOT(ISBLANK(" + cmp.Or(o.NameField, "id") + "))", Points: 5}}))(t))
 		}
 		for _, hit := range must(e.Find(ctx, v, "zeb", o.Name, true, 20))(t) {
 			seen[hit.ID] = true
@@ -160,7 +164,7 @@ func sweep(t *testing.T, e *Engine, v *Viewer) (map[int64]bool, string) {
 		all = append(all, hit)
 	}
 	for _, object := range []string{"account", "lead"} {
-		gaps := must(e.Gaps(ctx, v, Query{Object: object}, nil, 0, 50))(t)
+		gaps := must(e.Gaps(ctx, v, base.Query{Object: object}, nil, 0, 50))(t)
 		take(object+" gaps", gaps.Records)
 		all = append(all, gaps)
 	}
@@ -175,10 +179,10 @@ func sweep(t *testing.T, e *Engine, v *Viewer) (map[int64]bool, string) {
 		take("the prospecting queue", queue.People)
 		all = append(all, queue, must(e.Prospecting(ctx, v, 0, 0))(t))
 	}
-	take("bin", must(e.List(ctx, v, Query{Object: "record", Bin: true, Fields: []string{"name"}}))(t).Records)
+	take("bin", must(e.List(ctx, v, base.Query{Object: "record", Bin: true, Fields: []string{"name"}}))(t).Records)
 	take("the bin's page", must(e.Binned(ctx, v, 0))(t))
 	all = append(all, must(e.BinnedActivities(ctx, v))(t))
-	said := Report{Object: "activity", Rows: []By{{Field: "created_by"}}, Across: &By{Field: "kind"}, Columns: []string{"subject", "kind", "created_by"}}
+	said := base.Report{Object: "activity", Rows: []base.By{{Field: "created_by"}}, Across: &base.By{Field: "kind"}, Columns: []string{"subject", "kind", "created_by"}}
 	all = append(all, must(e.Report(ctx, v, said))(t), must(e.ReportRows(ctx, v, said, nil, nil, "", 0))(t))
 	all = append(all, sweepActivity(t, e, v, seen)...)
 	all = append(all, sweepService(t, e, v, seen)...)
@@ -192,9 +196,9 @@ func sweep(t *testing.T, e *Engine, v *Viewer) (map[int64]bool, string) {
 func TestTheHookIsNeverBypassed(t *testing.T) {
 	e := start(t)
 	e.Access = everyone{}
-	must(e.MakeObject(ctx, ana, ObjectSpec{Label: "Plan"}))(t)
-	must(e.MakeField(ctx, ana, FieldSpec{Object: "plan__c", Label: "Deal", Type: "lookup", Lookup: "opportunity"}))(t)
-	must(e.MakeField(ctx, ana, FieldSpec{Object: "account", Label: "Deals", Type: "rollup", Rollup: &Rollup{Fn: "count", Object: "opportunity", Lookup: "account_id"}}))(t)
+	must(e.MakeObject(ctx, ana, base.ObjectSpec{Label: "Plan"}))(t)
+	must(e.MakeField(ctx, ana, base.FieldSpec{Object: "plan__c", Label: "Deal", Type: "lookup", Lookup: "opportunity"}))(t)
+	must(e.MakeField(ctx, ana, base.FieldSpec{Object: "account", Label: "Deals", Type: "rollup", Rollup: &base.Rollup{Fn: "count", Object: "opportunity", Lookup: "account_id"}}))(t)
 
 	// Everything of Cy's is a zebra: none of it is Ben's to see.
 	acme := must(e.Create(ctx, ben, "account", map[string]any{"name": "Acme"}))(t)
@@ -238,16 +242,16 @@ func TestTheHookIsNeverBypassed(t *testing.T) {
 	}
 
 	e.Access = fence{
-		reach: func(v *Viewer, o *Object, change bool) Reach {
+		reach: func(v *base.Viewer, o *base.Object, change bool) base.Reach {
 			switch {
 			case o.Name == "case" || o.Name == "product" && change:
-				return Reach{}
+				return base.Reach{}
 			case o.Name == "account" || o.Name == "contact":
-				return Reach{Users: []int64{v.ID}}
+				return base.Reach{Users: []int64{v.ID}}
 			case o.Name == "opportunity":
-				return Reach{Users: []int64{v.ID}, Teams: v.Teams}
+				return base.Reach{Users: []int64{v.ID}, Teams: v.Teams}
 			}
-			return Reach{All: true}
+			return base.Reach{All: true}
 		},
 		no:     map[string]bool{"create campaign": true, "delete account": true},
 		fields: map[string]string{"opportunity.amount": "hidden", "opportunity.next_step": "read_only"},
@@ -257,7 +261,7 @@ func TestTheHookIsNeverBypassed(t *testing.T) {
 		if seen[id] {
 			t.Errorf("Ben was given Cy's %s %d", object, id)
 		}
-		if _, err := e.Get(ctx, ben, object, id, nil); err == nil || err.(*Error).Status != 404 {
+		if _, err := e.Get(ctx, ben, object, id, nil); err == nil || err.(*base.Error).Status != 404 {
 			t.Errorf("Ben read Cy's %s by its id: %v", object, err)
 		}
 		if _, err := e.History(ctx, ben, object, id); err == nil {
@@ -272,10 +276,10 @@ func TestTheHookIsNeverBypassed(t *testing.T) {
 		if _, err := e.Earned(ctx, ben, object, id, nil); err == nil {
 			t.Errorf("Ben read what Cy's %s scores", object)
 		}
-		if e.Sees(ctx, ben, Event{object, id}) {
+		if e.Sees(ctx, ben, base.Event{Object: object, ID: id}) {
 			t.Errorf("Ben would be told when Cy's %s changes", object)
 		}
-		if err := e.Update(ctx, ben, object, id, map[string]any{"name": "Mine now"}, nil); err == nil || err.(*Error).Status != 404 {
+		if err := e.Update(ctx, ben, object, id, map[string]any{"name": "Mine now"}, nil); err == nil || err.(*base.Error).Status != 404 {
 			t.Errorf("Ben changed Cy's %s: %v", object, err)
 		}
 		if err := e.Delete(ctx, ben, object, id); err == nil {
@@ -290,7 +294,7 @@ func TestTheHookIsNeverBypassed(t *testing.T) {
 		if _, err := e.DraftOutreach(ctx, ben, Outreach{Person: id, Skip: "Mine now"}); err == nil {
 			t.Errorf("Ben's agent drafted to Cy's %s", object)
 		}
-		if gaps := must(e.Gaps(ctx, ben, Query{Object: "account"}, nil, id, 50))(t); gaps.Count != 0 {
+		if gaps := must(e.Gaps(ctx, ben, base.Query{Object: "account"}, nil, id, 50))(t); gaps.Count != 0 {
 			t.Errorf("Ben was offered Cy's %s by its id: %v", object, gaps.Records)
 		}
 		if err := e.Bulk(ctx, ben, object, []int64{id}, nil, true); err == nil {
@@ -324,12 +328,12 @@ func TestTheHookIsNeverBypassed(t *testing.T) {
 	// What he may not do, each refused with its sentence.
 	cysQuote := must(e.Create(ctx, cy, "quote", map[string]any{"name": "Zebra quote", "opportunity_id": deal}))(t)
 	for what, err := range map[string]error{
-		"a hidden field as a filter":    second(e.List(ctx, ben, Query{Object: "opportunity", Filters: []Filter{{"amount", ">", 1}}})),
-		"a hidden field as a sort":      second(e.List(ctx, ben, Query{Object: "opportunity", Sort: []string{"-amount"}})),
-		"a hidden field as a column":    second(e.List(ctx, ben, Query{Object: "opportunity", Fields: []string{"amount"}})),
-		"a hidden field through a path": second(e.List(ctx, ben, Query{Object: "plan__c", Fields: []string{"deal__c.amount"}})),
-		"a hidden field as a sum":       second(e.Totals(ctx, ben, Query{Object: "opportunity"}, []string{"amount"}, "")),
-		"a hidden field as a group":     second(e.Totals(ctx, ben, Query{Object: "opportunity"}, nil, "amount")),
+		"a hidden field as a filter":    second(e.List(ctx, ben, base.Query{Object: "opportunity", Filters: []base.Filter{{Field: "amount", Op: ">", Value: 1}}})),
+		"a hidden field as a sort":      second(e.List(ctx, ben, base.Query{Object: "opportunity", Sort: []string{"-amount"}})),
+		"a hidden field as a column":    second(e.List(ctx, ben, base.Query{Object: "opportunity", Fields: []string{"amount"}})),
+		"a hidden field through a path": second(e.List(ctx, ben, base.Query{Object: "plan__c", Fields: []string{"deal__c.amount"}})),
+		"a hidden field as a sum":       second(e.Totals(ctx, ben, base.Query{Object: "opportunity"}, []string{"amount"}, "")),
+		"a hidden field as a group":     second(e.Totals(ctx, ben, base.Query{Object: "opportunity"}, nil, "amount")),
 		"a hidden field set":            e.Update(ctx, ben, "opportunity", mine, map[string]any{"amount": 5}, nil),
 		"a read-only field set":         e.Update(ctx, ben, "opportunity", mine, map[string]any{"next_step": "Mine"}, nil),
 		"a lookup to a hidden record":   e.Update(ctx, ben, "opportunity", mine, map[string]any{"account_id": holdings}, nil),
@@ -367,30 +371,30 @@ func TestTheHookIsNeverBypassed(t *testing.T) {
 		"a hidden case's links":        second(e.CustomerLinks(ctx, ben, kase)),
 		"a hidden case's ratings":      second(e.Ratings(ctx, ben, kase)),
 		"a hidden case's reply resent": e.Resend(ctx, ben, kase, 1),
-		"Setup":                        second(e.MakeObject(ctx, ben, ObjectSpec{Label: "Mine"})),
+		"Setup":                        second(e.MakeObject(ctx, ben, base.ObjectSpec{Label: "Mine"})),
 		"an approval not asked of him": e.Decide(ctx, ben, 1, true, ""),
-		"a hidden quote shared":        second(e.ShareQuote(ctx, ben, cysQuote, func(*Viewer) (*Shared, error) { return &Shared{Sheet: []byte("{}")}, nil })),
+		"a hidden quote shared":        second(e.ShareQuote(ctx, ben, cysQuote, func(*base.Viewer) (*Shared, error) { return &Shared{Sheet: []byte("{}")}, nil })),
 		"a hidden quote withdrawn":     e.WithdrawQuote(ctx, ben, cysQuote),
-		"a hidden quote's life":        second(e.QuoteLife(ctx, ben, cysQuote, func(*Viewer) (string, error) { return "", nil })),
+		"a hidden quote's life":        second(e.QuoteLife(ctx, ben, cysQuote, func(*base.Viewer) (string, error) { return "", nil })),
 		"a hidden case's skills":       second(e.CaseRouting(ctx, ben, kase)),
 		"a hidden case's skills set":   e.SetCaseSkills(ctx, ben, kase, nil),
 		"a hidden case taken":          e.Take(ctx, ben, "case", kase),
 	} {
-		if _, is := err.(*Error); !is {
+		if _, is := err.(*base.Error); !is {
 			t.Errorf("%s was not refused: %v", what, err)
 		}
 	}
 	// A flow Ben may run by hand starts nothing on a record hidden from him, and says only that it is gone.
-	hand := e.switched(t, FlowSpec{Name: "By hand", Object: "opportunity", Trigger: "by_hand", RunBy: []string{"sales"}, Steps: []Step{{Do: "set", Values: map[string]any{"name": "Mine"}}}})
+	hand := e.switched(t, base.FlowSpec{Name: "By hand", Object: "opportunity", Trigger: "by_hand", RunBy: []string{"sales"}, Steps: []base.Step{{Do: "set", Values: map[string]any{"name": "Mine"}}}})
 	if ran := must(e.RunFlow(ctx, ben, hand, []int64{deal}))(t); ran.Started != 0 || fmt.Sprint(ran.Skipped) != fmt.Sprintf("[{%d gone}]", deal) {
 		t.Errorf("a hidden record run by hand: %+v", ran)
 	}
 	e.drain(t)
 	// What decides a report's records is read whole or not at all; a figure or a column of a
 	// hidden field is left out, and nothing of it is given.
-	for what, def := range map[string]Report{
-		"a grouping": {Object: "opportunity", Rows: []By{{Field: "amount"}}},
-		"a filter":   {Object: "opportunity", Filters: []Filter{{"amount", ">", 1}}},
+	for what, def := range map[string]base.Report{
+		"a grouping": {Object: "opportunity", Rows: []base.By{{Field: "amount"}}},
+		"a filter":   {Object: "opportunity", Filters: []base.Filter{{Field: "amount", Op: ">", Value: 1}}},
 	} {
 		if got := must(e.Report(ctx, ben, def))(t); len(got.Hidden) != 1 || got.Totals != nil || len(got.Rows) != 0 {
 			t.Errorf("a report with a hidden field as %s answered %+v", what, got)
@@ -399,8 +403,8 @@ func TestTheHookIsNeverBypassed(t *testing.T) {
 			t.Errorf("the rows of a report with a hidden field as %s were given", what)
 		}
 	}
-	for what, def := range map[string]Report{
-		"a figure": {Object: "opportunity", Values: []Measure{{Fn: "sum", Field: "amount"}}},
+	for what, def := range map[string]base.Report{
+		"a figure": {Object: "opportunity", Values: []base.Measure{{Fn: "sum", Field: "amount"}}},
 		"a column": {Object: "account", With: "opportunity.account_id", Columns: []string{"opportunity.amount"}},
 	} {
 		if got := must(e.Report(ctx, ben, def))(t); len(got.Unseen) != 1 || len(got.Values) != 0 {
@@ -435,10 +439,10 @@ func fourth[A, B, C any](_ A, _ B, _ C, err error) error { return err }
 // A unique value held by a record in the bin is named only to someone who may read that record.
 func TestAUniqueValueInTheBinIsNamedOnlyToItsReaders(t *testing.T) {
 	e := start(t)
-	must(e.MakeField(ctx, ana, FieldSpec{Object: "account", Label: "Tax Id", Type: "text", Unique: true}))(t)
+	must(e.MakeField(ctx, ana, base.FieldSpec{Object: "account", Label: "Tax Id", Type: "text", Unique: true}))(t)
 	secret := must(e.Create(ctx, cy, "account", map[string]any{"name": "Zebra Holdings", "tax_id__c": "77"}))(t)
 	ok(t, e.Delete(ctx, ana, "account", secret))
-	e.Access = fence{reach: func(v *Viewer, o *Object, change bool) Reach { return Reach{Users: []int64{v.ID}} }}
+	e.Access = fence{reach: func(v *base.Viewer, o *base.Object, change bool) base.Reach { return base.Reach{Users: []int64{v.ID}} }}
 	_, err := e.Create(ctx, ben, "account", map[string]any{"name": "Mine", "tax_id__c": "77"})
 	refused(t, err, 400, "Another account already has this Tax Id.")
 	_, err = e.Create(ctx, cy, "account", map[string]any{"name": "Again", "tax_id__c": "77"})
@@ -454,10 +458,10 @@ func TestEveryWayInIsSwept(t *testing.T) {
 		"Timeline", "TimelineOf", "Tasks", "Calendar", "Attendees", "Bell", "Unread", "Followers", "Files", "File", "Tags", "Approvals", "Pending",
 		"CaseConversation", "Clocks", "ClocksAt", "CaseViews", "CaseQueue", "NextCase", "Macros", "ApplyMacro", "ArticleVersions", "SearchArticles", "InsertArticle", "Suspended", "CustomerLinks", "Ratings",
 		"ConnectionsOf", "ContactOffers", "Draft", "EmailTemplates", "Sequences", "SequencePeople", "Enrolments", "FreeTimes", "BookingPages", "BookingOf",
-		"SameCheck", "SameQueue", "SamePair", "SamePlan", "SameMerges", "SameFigures", "QuoteLife", "Gaps", "CaseRouting", "CaseTeams", "EnrichRuns", "EnrichRun", "FilledOn", "PageOf", "ItemPage", "WorkQueue", "Prospecting", "Playbook", "MyRules", "Unfiled"}
+		"SameAs", "SameCheck", "SameQueue", "SamePair", "SamePlan", "SameMerges", "SameFigures", "QuoteLife", "Gaps", "CaseRouting", "CaseTeams", "EnrichRuns", "EnrichRun", "FilledOn", "PageOf", "ItemPage", "WorkQueue", "Prospecting", "Playbook", "MyRules", "Unfiled"}
 	refused := []string{"Create", "Update", "Delete", "Restore", "Merge", "Bulk", "Viewed", "Recast", "Repoint", "MakeObject", "MakeField", "ChangeField", "RemoveField",
 		"RestoreField", "ChangeObject", "RemoveObject", "RestoreObject", "SaveView", "DeleteView", "SaveRule", "RemoveRule",
-		"LogActivity", "ChangeActivity", "DeleteActivity", "RestoreActivity", "CompleteTask", "Undo", "Invite", "Read", "AddFile", "RemoveFile", "Tag", "Untag", "Decide",
+		"LogActivity", "WriteNote", "ChangeActivity", "DeleteActivity", "RestoreActivity", "CompleteTask", "Undo", "Invite", "Read", "AddFile", "RemoveFile", "Tag", "Untag", "Decide",
 		"Submit", "MergeCase", "SplitCase", "UndoSplit", "SaveMacro", "RemoveMacro", "Publish", "Unpublish", "Release", "Discard", "CameFromTheWeb", "Resend",
 		"Connect", "Connected", "Disconnect", "RetrySlice", "AnswerOffer", "SendEmail", "CancelSend", "MarkPrivate", "StopLogging", "SaveToRecord", "SaveTemplate", "RemoveTemplate",
 		"SaveSequence", "Enrol", "StopEnrolment", "SaveBookingPage", "RemoveBookingPage", "MoveBookingAs", "CancelBookingAs", "ZoomLink", "Notify", "AskForMail", "SameMerge", "SameUndo", "SameApart", "ShareQuote", "WithdrawQuote", "Enrich",
@@ -473,6 +477,11 @@ func TestEveryWayInIsSwept(t *testing.T) {
 	// FlowsToRun names flows the viewer may start by hand, and no record; Address only makes a path whole;
 	// ZoomHost says what Zoom does for the person asking, no record.
 	neither := []string{"ZoomHost", "Address", "Sends", "VisitorZone", "SampleIn", "Skills", "FlowsToRun", "Catalog", "Before", "Handle", "Queue", "Work", "Reconcile", "Atomic", "Tally", "Tallied", "CheckRules", "TagNames", "Today", "DB", "Submitted", "Tick", "WorkFor", "Addressed", "AnswersByMail", "SetKey", "Sealing", "WorkOn", "Seller", "Hides"}
+	// What an app and its parts register before the engine takes a request, and what they registered.
+	registers := []string{"After", "Alike", "Beginning", "BellLine", "Coming", "ConnectAgain", "Deleting", "Demo", "Earning", "JobWords", "Landing", "Making", "Noticed", "Notices", "Repeat", "SetupParts", "Signal", "Start", "Step", "OwnDomain", "Talk", "Telling", "Trait", "Trigger", "Undone", "Unit", "Untold", "Vendor", "VendorHost", "VendorName", "Words"}
+	// What the engine gives the parts built on it, never a request: each takes the viewer its caller has already read
+	// the record for, answers within a write, or says what a statement is.
+	parts := []string{"BellLines", "BellPageSQL", "BellSQL", "Called", "ChangeAs", "Compile", "DoStep", "DropFiles", "DropStaging", "Exists", "FileRow", "FindSQL", "Hears", "HearsSQL", "HoldingsSQL", "In", "ItemsSQL", "JobKinds", "KeepFile", "KeyFor", "ListIn", "ListSQL", "Load", "LoadRun", "LoadSame", "MayChange", "Mentioned", "MergeParts", "NextSQL", "NoticeWords", "OnRecord", "OpenFile", "OnRow", "Params", "PastSQL", "Prepare", "PullJob", "Puller", "Quiet", "Ready", "ReportSQL", "RollupSQL", "RowSQL", "RunOf", "RunsOf", "SameBy", "Seal", "Select", "Sliced", "StageFile", "Staging", "Stamp", "StoredRow", "TallySQL", "Tonight", "TotalsSQL", "TrimBell", "TrimRuns", "Unseal", "ValueAt", "Write", "ZoneOf"}
 	// An Admin's alone: each is refused everyone else, in TestSetupIsAnAdmins.
 	admins := []string{"Settings", "SetObjectAccess", "SetFieldAccess", "SetTeamObjects", "HandOn", "Holdings", "Audit", "SavePipeline", "Erase", "Erasing", "Storage",
 		"Removed", "CheckFormula", "Sample", "TryRule", "SaveSections", "Company", "SetCompany", "LearnZone", "Conversion", "ChangeType",
@@ -495,23 +504,34 @@ func TestEveryWayInIsSwept(t *testing.T) {
 	strangers := []string{"RequestPage", "RequestReply", "RatingPage", "Rate", "HelpCenter", "HelpSearch", "HelpArticleBySlug", "Helpful", "Receipt",
 		"BookingView", "Book", "BookingByToken", "MoveBooking", "CancelBooking", "Unsubscribe", "Unsubscriber", "Heard", "QuoteFor", "QuoteSeen", "AnswerQuote", "AskAboutQuote", "Receive", "Holder"}
 	// What else the package gives out, none of which reads or writes a record.
-	plain := []string{"Register", "Open", "Pinned", "Holding", "Bytes", "Error.Error", "Error.In", "Catalog.Object", "Catalog.Span", "Catalog.Amount", "Catalog.Exact", "Catalog.Zone", "Object.Field", "Change.Changed", "Value.UnmarshalJSON",
-		"rules.Reach", "rules.May", "rules.Field", "formulas.Label", "formulas.CurrencyDigits", "formulas.Fields",
+	plain := []string{"Register", "Open", "Pinned", "Holding", "Bytes", "Error.In", "Value.UnmarshalJSON",
+		"formulas.Label", "formulas.CurrencyDigits", "formulas.Fields",
 		"StandIn.Deliver", "StandIn.Sent", "standInBox.Fetch", "standInBox.Send", "Carried", "pulled.File", "waiting.Error", "status.Error", "keyRefused.Error", "keyRefused.Unwrap",
 		"StandIn.Arrived", "StandIn.Schedule", "StandIn.Events", "standInBox.Start", "standInBox.Window", "standInBox.Raw", "rateLimited.Error", "guarded.RoundTrip",
 		"gmail.Start", "gmail.Fetch", "gmail.Window", "gmail.Send", "gmail.Raw", "outlook.Start", "outlook.Fetch", "outlook.Window", "outlook.Send", "outlook.Raw",
 		"googleCalendar.Changes", "googleCalendar.Busy", "googleCalendar.Put", "googleCalendar.Cancel", "outlookCalendar.Changes", "outlookCalendar.Busy", "outlookCalendar.Put", "outlookCalendar.Cancel",
-		"standInCalendar.Changes", "standInCalendar.Busy", "standInCalendar.Put", "standInCalendar.Cancel", "untilQuote.Read", "wrapped.Write", "SentenceCase", "Pipeline.Needs", "FreeMail"}
+		"standInCalendar.Changes", "standInCalendar.Busy", "standInCalendar.Put", "standInCalendar.Cancel", "untilQuote.Read", "wrapped.Write", "SentenceCase", "Pipeline.Needs", "FreeMail",
+		"Step.MarshalJSON", "Step.UnmarshalJSON", "Detail.MarshalJSON", "Detail.UnmarshalJSON",
+		"Error.Error", "FieldError.String", "RateLimited.Error", "Wait.Error", "Answered.Error"}
+	for _, name := range strings.Fields(`Str Num Table Handle Refusing RefusingOn Wrong WrongAs Each Ident Ints ExportObject ActivityObject OnName Inline FlowViewer NullID PlainWords CheckTold Listed ManagerOf
+		Norm Singular PlainName SourceObject Ignore Count FirstProblem TextOf Moment Clip Unstage PublicAddress StageOf PathSQL Optional WholeNum Counted Bounded LocalDay Normal NormalPhone NormalDomain NormalName
+		OnlyAdmin HandOnSQL Unchanged Nullable RefKey Shown Same Sanitize TurnedDown CmpErr OpenHoursOf`) {
+		plain = append(plain, name)
+	}
+	// Types a part holds only inside a write, a step, a pull or a statement already made for a viewer, and the
+	// catalog's own; a system people move from has a Puller's five.
+	given := []string{"Work", "Checking", "Doing", "Pulling", "Select", "Catalog", "Object", "Field", "Change", "Viewer", "Reach", "Rules", "OpenHours", "hubspot", "salesforce", "zendesk"}
 	engine := reflect.TypeOf(&Engine{})
 	for i := range engine.NumMethod() {
-		if name := engine.Method(i).Name; !slices.Contains(swept, name) && !slices.Contains(refused, name) && !slices.Contains(neither, name) && !slices.Contains(admins, name) && !slices.Contains(strangers, name) {
+		if name := engine.Method(i).Name; !slices.Contains(swept, name) && !slices.Contains(refused, name) && !slices.Contains(neither, name) && !slices.Contains(registers, name) && !slices.Contains(parts, name) && !slices.Contains(admins, name) && !slices.Contains(strangers, name) {
 			t.Errorf("Engine.%s is in no list here: if it reads records for a viewer, sweep it; if it writes, refuse it", name)
 		}
 	}
 	// Every other function and method the package exports, on any type: a way in need not be
 	// a method of Engine.
 	files, _ := filepath.Glob("*.go")
-	for _, file := range files {
+	shared, _ := filepath.Glob("../base/engine/*.go")
+	for _, file := range append(files, shared...) {
 		if strings.HasSuffix(file, "_test.go") {
 			continue
 		}
@@ -530,7 +550,7 @@ func TestEveryWayInIsSwept(t *testing.T) {
 				if star, is := recv.(*ast.StarExpr); is {
 					recv = star.X
 				}
-				if recv.(*ast.Ident).Name == "Engine" {
+				if of := recv.(*ast.Ident).Name; of == "Engine" || slices.Contains(given, of) {
 					continue
 				}
 				name = recv.(*ast.Ident).Name + "." + name
@@ -553,43 +573,43 @@ func TestNothingSentIsRunAsSQL(t *testing.T) {
 		`created_by.email.name`, `account_id.name`, `name__c`, `*`, ``, `.`, `owner_id..name`}
 	for _, bad := range hostile {
 		for what, err := range map[string]error{
-			"a field":  second(e.List(ctx, ben, Query{Object: "account", Fields: []string{bad}})),
-			"a filter": second(e.List(ctx, ben, Query{Object: "account", Filters: []Filter{{bad, "=", "x"}}})),
-			"a sort":   second(e.List(ctx, ben, Query{Object: "account", Sort: []string{"-" + bad}})),
-			"a sum":    second(e.Totals(ctx, ben, Query{Object: "account"}, []string{bad}, "")),
-			"a group":  second(e.Totals(ctx, ben, Query{Object: "account"}, nil, bad)),
+			"a field":  second(e.List(ctx, ben, base.Query{Object: "account", Fields: []string{bad}})),
+			"a filter": second(e.List(ctx, ben, base.Query{Object: "account", Filters: []base.Filter{{Field: bad, Op: "=", Value: "x"}}})),
+			"a sort":   second(e.List(ctx, ben, base.Query{Object: "account", Sort: []string{"-" + bad}})),
+			"a sum":    second(e.Totals(ctx, ben, base.Query{Object: "account"}, []string{bad}, "")),
+			"a group":  second(e.Totals(ctx, ben, base.Query{Object: "account"}, nil, bad)),
 			"a value":  e.Update(ctx, ben, "account", acme, map[string]any{bad: "x"}, nil),
 		} {
-			if _, refused := err.(*Error); !refused && (bad != "" || what != "a group") {
+			if _, refused := err.(*base.Error); !refused && (bad != "" || what != "a group") {
 				t.Errorf("%s of %q was not refused with a sentence: %v", what, bad, err)
 			}
 		}
 	}
 	for _, op := range []string{"= 1 OR 1=1 --", "IS", "LIKE", "MATCH", "glob"} {
-		refused(t, second(e.List(ctx, ben, Query{Object: "account", Filters: []Filter{{"name", op, "x"}}})), 400, "is not a way to filter")
+		refused(t, second(e.List(ctx, ben, base.Query{Object: "account", Filters: []base.Filter{{Field: "name", Op: op, Value: "x"}}})), 400, "is not a way to filter")
 	}
 	for _, object := range []string{"sqlite_schema", "_user", "record\"", "job", "stage"} {
-		if _, err := e.List(ctx, ben, Query{Object: object}); err == nil && object != "stage" {
+		if _, err := e.List(ctx, ben, base.Query{Object: object}); err == nil && object != "stage" {
 			t.Errorf("the object %q was listed", object)
 		}
 	}
 	// Values, words and a page's start are values: they match what they say, and run nothing.
 	for _, words := range []string{`" OR name:*`, `acme" NOT "x`, `NEAR(a b)`, `*`, `'); DROP TABLE search; --`} {
-		must(e.List(ctx, ben, Query{Object: "account", Words: words}))(t)
+		must(e.List(ctx, ben, base.Query{Object: "account", Words: words}))(t)
 		must(e.Find(ctx, ben, words, "", false, 20))(t)
 		must(e.Find(ctx, ben, words, "account", true, 20))(t)
 	}
-	if page := must(e.List(ctx, ben, Query{Object: "account", Filters: []Filter{{"name", "=", "x' OR '1'='1"}, {"name", "contains", "%"}}}))(t); len(page.Records) != 0 {
+	if page := must(e.List(ctx, ben, base.Query{Object: "account", Filters: []base.Filter{{Field: "name", Op: "=", Value: "x' OR '1'='1"}, {Field: "name", Op: "contains", Value: "%"}}}))(t); len(page.Records) != 0 {
 		t.Errorf("a value was read as SQL: %v", page.Records)
 	}
-	must(e.List(ctx, ben, Query{Object: "account", After: "WyIxJyBPUiAxPTEiLDFd"}))(t)
-	refused(t, second(e.List(ctx, ben, Query{Object: "account", After: "WyIxJyBPUiAxPTEiXQ"})), 400, "no longer there")
+	must(e.List(ctx, ben, base.Query{Object: "account", After: "WyIxJyBPUiAxPTEiLDFd"}))(t)
+	refused(t, second(e.List(ctx, ben, base.Query{Object: "account", After: "WyIxJyBPUiAxPTEiXQ"})), 400, "no longer there")
 	// A custom thing's name is letters, digits and single underscores, ending __c.
 	for _, name := range []string{`x"; DROP TABLE record; --`, "record", "sqlite_master", "a__b", "_user"} {
-		if o, err := e.MakeObject(ctx, ana, ObjectSpec{Name: name, Label: "Thing " + name}); err == nil && !customName.MatchString(o.Table) {
+		if o, err := e.MakeObject(ctx, ana, base.ObjectSpec{Name: name, Label: "Thing " + name}); err == nil && !base.CustomName.MatchString(o.Table) {
 			t.Errorf("an object named %q has the table %q", name, o.Table)
 		}
-		if f, err := e.MakeField(ctx, ana, FieldSpec{Object: "account", Name: name, Label: "Field " + name, Type: "text"}); err == nil && !customName.MatchString(f.Column) {
+		if f, err := e.MakeField(ctx, ana, base.FieldSpec{Object: "account", Name: name, Label: "Field " + name, Type: "text"}); err == nil && !base.CustomName.MatchString(f.Column) {
 			t.Errorf("a field named %q has the column %q", name, f.Column)
 		}
 	}

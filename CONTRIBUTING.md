@@ -8,9 +8,9 @@ catalog as [docs/LANGUAGES.md](docs/LANGUAGES.md) says.
 ## Before you send it
 
 ```bash
-go vet ./... && go test ./...
-(cd web && npm run build)                          # and the first load stays under its budget
-(cd web && npx playwright test e2e/<the spec you touched>)   # at both widths
+GATE=go scripts/gate.sh
+GATE=web scripts/gate.sh                       # and the first load stays under its budget
+GATE=e2e scripts/gate.sh e2e/<the spec you touched>   # at both widths; with none named, all of them
 ```
 
 ## What every change keeps to
@@ -28,7 +28,7 @@ go vet ./... && go test ./...
 - **Every language and place:** a sentence a person reads is one catalog message, every date,
   number and amount goes through `base/web/format.ts`, and layout uses logical
   properties. A new message has its English extracted (`I18N_WRITE=1 go test -run
-  TestTheCatalog .`) and its Polish in `i18n/pl.json`.
+  TestTheCatalog ./app`) and its Polish in the `pl.json` beside it.
 - **Screens work at 390 and 1280 pixels wide,** with a Playwright spec at both, and every
   waiting, empty, failed and refused state designed.
 - **[docs/PARITY.md](docs/PARITY.md) stays true.** A change that removes, narrows or hides anything it

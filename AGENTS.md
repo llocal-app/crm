@@ -10,8 +10,9 @@ Read before you change anything:
 
 - `docs/SCHEMA.md`: every table, column, index and constraint, and why. The database is the
   foundation. A change to a table changes `docs/SCHEMA.md` in the same commit.
-- `docs/FORMULAS.md`: the one formula language (formula fields, validation rules, conditions).
+- `base/formula/FORMULAS.md`: the one formula language (formula fields, validation rules, conditions).
 - `DESIGN.md`: the kit's design system, which every screen is made of.
+- `base/AGENTS.md`: what is the foundation's, which other apps are built on, and what is the CRM's.
 - `docs/PROOF.md`: what was measured before the schema was written, and how.
 
 ## Three rules
@@ -21,8 +22,8 @@ Read before you change anything:
    import, an export and a tool read the catalog and work for every object. Code for one
    object is written only where that object behaves unlike any other: converting a lead, a
    quote's totals, a case's replies.
-2. **One query builder.** The engine's package is the only code that names a record table in
-   SQL. Everything else asks the builder, and the builder always adds what the reader may
+2. **One query builder.** `base/engine` and the CRM's `engine` are the only code that names a record
+   table in SQL. Everything else asks the builder, and the builder always adds what the reader may
    see: the object's access, the record's owner and team, and the fields hidden from the
    reader's roles. A filter that cannot be skipped is the whole of the CRM's access control.
    A test reads the Go source and fails on a query that names a record table anywhere else.
@@ -70,24 +71,20 @@ Read before you change anything:
 
 ## Where things go
 
-- `engine/`: the data layer, and the only package that names a record table. The catalog in
-  memory (`catalog.go`), the one query builder (`query.go`), every write (`write.go`),
-  custom fields and objects and reconcile (`structure.go`), jobs in slices (`job.go`), and
-  its dealings with the formula language (`formulas.go`). What a viewer may see and do is
-  one hook, `engine.Access`, filled by the CRM's rules (`access.go`: roles per object, each
-  object's default, teams, a Manager's teams, fields hidden and read-only), with Setup's
-  changes to them, the audit and handing records on in `setup_access.go`. `rules_test.go`
-  holds every case, for every role and every way of reading. `engine/plan_test.go` pins each statement the builder makes to
-  its index on a large file: a new shape of query gets a line there.
-  `same.go`, `samekey.go`, `samemerge.go` and `samesweep.go` find records that are the same
-  (rules, the check in the write path, the sweep, the queue) and merge and unmerge them.
-  `report.go` answers a report (groups two by one, figures, one related object, the stays in
-  each stage) with the same builder; `reports.go` keeps reports and dashboards, exports and
-  sends them, and `readymade.go` holds the ones every CRM starts with.
-- `formula/`: the formula language, as `docs/FORMULAS.md` specifies it.
-- `bundle/`: the move's file, as `docs/IMPORT.md` describes it: a bundle read as hostile and written
-  as it goes, and CSV and XLSX read into the same shape. The engine's `import.go`, `importmap.go`,
-  `load.go`, `check.go` and `export.go` stage, map, load, check, undo and export it.
+- `base/`: the foundation, a Go module of its own that `go.mod` replaces with this folder
+  (`base/AGENTS.md`). `base/engine/` is the data layer for any catalog of objects: the catalog,
+  the query builder, every write, who may see what, custom fields and objects, jobs, flows,
+  duplicates, reports, notes and files, notifications, importing and exporting, outside systems.
+  `base/formula/` is the formula language, and `base/bundle/` the move's file, as `docs/IMPORT.md`
+  describes it; `dataexport/` reads Salesforce's Data Export into it.
+- `engine/`: the CRM's own, built on that one. `engine.go` opens it, and each part registers what
+  is its own there: `people.go` (leads, contacts and how they match), `activity.go`, `service.go`
+  (cases), `mail.go`, `chat.go`, `quote.go`, `flowcase.go`, `flowmail.go` and `flowtell.go` (the
+  flows' starts and steps), `vendors.go` (what a move comes from) and the rest. A part's writes
+  are in an `e.write`, whose `work` is the foundation's with the CRM's `Engine` beside it.
+  `rules_test.go` holds every case of who may see what, for every role and every way of reading;
+  `plan_test.go` pins each statement the builder makes to its index on a large file: a new shape of
+  query gets a line there; `base_test.go` fails when the foundation names something of the CRM's.
 - `main.go`, `live.go`: the kit's start and the stream that tells open pages what changed,
   each page only of what its person may read.
 - `api.go`: registers every endpoint, under `/api/`, none written for one object. Answer 400
@@ -97,8 +94,9 @@ Read before you change anything:
 - `access.go`: Setup's Access screen, its audit, and a person's own settings. `languages.go`:
   which language a person or a customer reads. `people.go`
   also lets an Admin read the CRM as a role sees it (`?as_role=sales`).
-- `i18n/`: the catalogs (`en.json` extracted from the code, one file a language) and the Go
-  that says a message in a language; `base/web/i18n.ts` is the screens' side of it.
+- `i18n/`: the CRM's catalogs (`en.json` extracted from the code, one file a language), laid over
+  the foundation's in `base/i18n/`, whose Go says a message in a language;
+  `base/web/i18n.ts` is the screens' side of it.
 - `integrations.go`: outside systems, both ways (`docs/INTEGRATIONS.md`): the addresses flows call and
   each call's log (the engine's `outside.go` and `deliver.go`), addresses that take data in at
   `/in/<token>` (`inbound.go`), and keys for machines (`keys.go`), which call the API at `/api/v1`
@@ -154,9 +152,10 @@ goes through `base/web/format.ts`; a layout reads the same from either side.
   for words a third longer than English.
 - English uses ’ (never `\'`) so a message can sit in a template. Keys are
   `area.thing` in lower case; one key says one sentence everywhere.
-- `I18N_WRITE=1 go test -run TestTheCatalog .` extracts the English into `i18n/en.json`.
-  `TestNoWordsOutsideTheCatalog` fails on words written outside it, except in the files
-  `i18n/unconverted.txt` lists, which may only shrink.
+- `I18N_WRITE=1 go test -run TestTheCatalog ./app` extracts the English: `base/`'s into
+  `base/i18n/en.json`, the rest into `i18n/en.json`. A message both say is the foundation's alone.
+  `TestNoWordsOutsideTheCatalog` fails on words written outside them, except in the files each
+  one's `unconverted.txt` lists, whose words may only get fewer.
 
 ## The look
 
@@ -188,9 +187,9 @@ Angular needs Node 22.22.3 or 24.15 and later.
 
 ```bash
 (cd web && npm ci)
-go vet ./... && go test ./...
+scripts/gate.sh                          # vet, both modules' tests, the web build and the specs; GATE=go, web or e2e for one
 export CRM_SEAL_KEY="$(openssl rand -hex 32)"   # seals tokens and signs customers' links; the same value every start
 go run llocal.app/kit/cmd/llocal-dev     # builds it, and serves it signed in as a test person
-CRM_SEED=/an/empty/folder go test -v -run TestSeed .   # a demo company; it prints how to run it
+CRM_SEED=/an/empty/folder go test -v -run TestSeed ./app   # a demo company; it prints how to run it
 go run llocal.app/kit/cmd/llocal-check . # what llocal checks before each version starts
 ```

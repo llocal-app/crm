@@ -6,21 +6,21 @@ import (
 	"strconv"
 	"strings"
 
-	"llocal.app/kit"
+	base "github.com/llocal-app/crm/base/engine"
 
-	"github.com/llocal-app/crm/engine"
+	"llocal.app/kit"
 )
 
 // Automation: flows, their runs, approvals, the addresses flows call, and due work. Setup's
 // part is an Admin's; an approval is whoever it is asked of.
 
 func flowRoutes(app *kit.App, a *api) {
-	app.Get("/api/setup/flows", a.as(func(v *engine.Viewer, r *http.Request) (any, error) { return a.e.Flows(r.Context(), v) }))
+	app.Get("/api/setup/flows", a.as(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.Flows(r.Context(), v) }))
 	app.Post("/api/setup/flows", a.as(a.saveFlow))
 	app.Post("/api/setup/flows/try", a.as(a.tryFlow))
-	app.Get("/api/setup/flows/{id}", a.as(func(v *engine.Viewer, r *http.Request) (any, error) { return a.e.Flow(r.Context(), v, id(r)) }))
+	app.Get("/api/setup/flows/{id}", a.as(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.Flow(r.Context(), v, id(r)) }))
 	app.Post("/api/setup/flows/{id}/switch", a.as(a.switchFlow))
-	app.Post("/api/setup/flows/{id}/run", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Post("/api/setup/flows/{id}/run", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in struct {
 			Records []int64 `json:"record_ids"`
 		}
@@ -29,40 +29,40 @@ func flowRoutes(app *kit.App, a *api) {
 		}
 		return a.e.RunFlow(r.Context(), v, id(r), in.Records)
 	}))
-	app.Get("/api/records/{object}/flows", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Get("/api/records/{object}/flows", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		flows, err := a.e.FlowsToRun(r.Context(), v, r.PathValue("object"))
 		return map[string]any{"flows": flows, "url": strings.TrimSuffix(os.Getenv("LLOCAL_URL"), "/") + "/o/" + r.PathValue("object")}, err
 	}))
-	app.Delete("/api/setup/flows/{id}", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Delete("/api/setup/flows/{id}", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		return nil, a.e.RemoveFlow(r.Context(), v, id(r))
 	}))
-	app.Get("/api/setup/flows/{id}/runs", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Get("/api/setup/flows/{id}/runs", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		before, _ := strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
 		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
 		return a.e.Runs(r.Context(), v, id(r), before, limit)
 	}))
-	app.Get("/api/setup/runs/{id}", a.as(func(v *engine.Viewer, r *http.Request) (any, error) { return a.e.Run(r.Context(), v, id(r)) }))
-	app.Post("/api/setup/runs/{id}/retry", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Get("/api/setup/runs/{id}", a.as(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.Run(r.Context(), v, id(r)) }))
+	app.Post("/api/setup/runs/{id}/retry", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		if err := a.e.RetryRun(r.Context(), v, id(r)); err != nil {
 			return nil, err
 		}
 		return a.e.Run(r.Context(), v, id(r))
 	}))
-	app.Get("/api/setup/templates", a.as(func(v *engine.Viewer, r *http.Request) (any, error) { return a.e.Templates(r.Context(), v) }))
-	app.Get("/api/setup/work", a.as(func(v *engine.Viewer, r *http.Request) (any, error) { return a.e.WorkState(r.Context(), v) }))
-	app.Post("/api/setup/work/run", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Get("/api/setup/templates", a.as(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.Templates(r.Context(), v) }))
+	app.Get("/api/setup/work", a.as(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.WorkState(r.Context(), v) }))
+	app.Post("/api/setup/work/run", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		worked, more, err := a.e.RunNow(r.Context(), v)
 		return map[string]any{"worked": worked, "more": more}, err
 	}))
-	app.Get("/api/setup/jobs", a.as(func(v *engine.Viewer, r *http.Request) (any, error) { return a.e.GaveUp(r.Context(), v) }))
-	app.Post("/api/setup/jobs/{id}/retry", a.as(func(v *engine.Viewer, r *http.Request) (any, error) { return nil, a.e.RetryJob(r.Context(), v, id(r)) }))
-	app.Get("/api/setup/webhooks", a.as(func(v *engine.Viewer, r *http.Request) (any, error) { return a.e.Webhooks(r.Context(), v) }))
+	app.Get("/api/setup/jobs", a.as(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.GaveUp(r.Context(), v) }))
+	app.Post("/api/setup/jobs/{id}/retry", a.as(func(v *base.Viewer, r *http.Request) (any, error) { return nil, a.e.RetryJob(r.Context(), v, id(r)) }))
+	app.Get("/api/setup/webhooks", a.as(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.Webhooks(r.Context(), v) }))
 	app.Post("/api/setup/webhooks", a.as(a.saveWebhook))
-	app.Delete("/api/setup/webhooks/{id}", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Delete("/api/setup/webhooks/{id}", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		return nil, a.e.RemoveWebhook(r.Context(), v, id(r))
 	}))
-	app.Get("/api/approvals", a.as(func(v *engine.Viewer, r *http.Request) (any, error) { return a.e.Approvals(r.Context(), v) }))
-	app.Get("/api/records/{object}/{id}/approval", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Get("/api/approvals", a.as(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.Approvals(r.Context(), v) }))
+	app.Get("/api/records/{object}/{id}/approval", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		waiting, err := a.e.Pending(r.Context(), v, r.PathValue("object"), id(r))
 		return map[string]any{"approval": waiting}, err
 	}))
@@ -70,8 +70,8 @@ func flowRoutes(app *kit.App, a *api) {
 	app.Post("/api/approvals/{id}/reject", a.as(a.decide(false)))
 }
 
-func (a *api) saveFlow(v *engine.Viewer, r *http.Request) (any, error) {
-	var in engine.FlowSpec
+func (a *api) saveFlow(v *base.Viewer, r *http.Request) (any, error) {
+	var in base.FlowSpec
 	if err := sent(r, &in); err != nil {
 		return nil, err
 	}
@@ -82,9 +82,9 @@ func (a *api) saveFlow(v *engine.Viewer, r *http.Request) (any, error) {
 	return a.e.Flow(r.Context(), v, saved)
 }
 
-func (a *api) tryFlow(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) tryFlow(v *base.Viewer, r *http.Request) (any, error) {
 	var in struct {
-		engine.FlowSpec
+		base.FlowSpec
 		Record int64 `json:"record_id"`
 	}
 	if err := sent(r, &in); err != nil {
@@ -93,7 +93,7 @@ func (a *api) tryFlow(v *engine.Viewer, r *http.Request) (any, error) {
 	return a.e.TryFlow(r.Context(), v, in.FlowSpec, in.Record)
 }
 
-func (a *api) switchFlow(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) switchFlow(v *base.Viewer, r *http.Request) (any, error) {
 	var in struct {
 		On      bool `json:"on"`
 		Version int  `json:"version"`
@@ -107,7 +107,7 @@ func (a *api) switchFlow(v *engine.Viewer, r *http.Request) (any, error) {
 	return a.e.Flow(r.Context(), v, id(r))
 }
 
-func (a *api) saveWebhook(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) saveWebhook(v *base.Viewer, r *http.Request) (any, error) {
 	var in struct {
 		Name string `json:"name"`
 		URL  string `json:"url"`
@@ -122,8 +122,8 @@ func (a *api) saveWebhook(v *engine.Viewer, r *http.Request) (any, error) {
 	return a.outside.secret(r, saved, "secret", secret, "/setup/api"), nil
 }
 
-func (a *api) decide(approve bool) func(*engine.Viewer, *http.Request) (any, error) {
-	return func(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) decide(approve bool) func(*base.Viewer, *http.Request) (any, error) {
+	return func(v *base.Viewer, r *http.Request) (any, error) {
 		var in struct {
 			Comment string `json:"comment"`
 		}

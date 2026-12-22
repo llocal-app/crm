@@ -1,0 +1,1298 @@
+package engine
+
+import (
+	"cmp"
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+	"unicode"
+
+	"github.com/llocal-app/crm/base/bundle"
+	"github.com/llocal-app/crm/base/i18n"
+)
+
+type Mapping struct {
+	Objects []ObjectMap `json:"objects"`
+	Users   []UserMap   `json:"users"`
+}
+
+type ObjectMap struct {
+	Source     string            `json:"source"`
+	To         string            `json:"to"`
+	Make       bool              `json:"make,omitempty"`
+	Label      string            `json:"label,omitempty"`
+	Plural     string            `json:"plural,omitempty"`
+	Duplicates string            `json:"duplicates,omitempty"`
+	Fill       string            `json:"fill,omitempty"`
+	Defaults   map[string]string `json:"defaults,omitempty"`
+	Fields     []FieldMap        `json:"fields"`
+	Suggest    bool              `json:"suggest,omitempty"`
+	Count      int64             `json:"count"`
+	Said       int64             `json:"said,omitempty"`
+	Unread     int64             `json:"unread,omitempty"`
+	Problem    string            `json:"problem,omitempty"`
+	Note       string            `json:"note,omitempty"`
+	NotRead    string            `json:"not_read,omitempty"`
+	Here       int64             `json:"here,omitempty"`
+	Needs      []Needed          `json:"needs,omitempty"`
+	Matched    string            `json:"matched,omitempty"`
+}
+
+type Needed struct {
+	Field string `json:"field"`
+	Label string `json:"label"`
+	Stage string `json:"stage,omitempty"`
+	Rows  int64  `json:"rows"`
+}
+
+type FieldMap struct {
+	Source  string            `json:"source"`
+	To      string            `json:"to"`
+	Make    bool              `json:"make,omitempty"`
+	Values  map[string]string `json:"values,omitempty"`
+	Type    string            `json:"type,omitempty"`
+	Label   string            `json:"label,omitempty"`
+	Seen    []string          `json:"seen,omitempty"`
+	Problem string            `json:"problem,omitempty"`
+	Note    string            `json:"note,omitempty"`
+	Adds    []string          `json:"adds,omitempty"`
+	NoMatch bool              `json:"no_match,omitempty"`
+	Missing []string          `json:"missing,omitempty"`
+	Nearest map[string]string `json:"nearest,omitempty"`
+	By      string            `json:"by,omitempty"`
+}
+
+type UserMap struct {
+	Source  string `json:"source"`
+	Name    string `json:"name"`
+	Email   string `json:"email,omitempty"`
+	To      int64  `json:"to,omitempty"`
+	Matched bool   `json:"is_matched,omitempty"`
+	By      string `json:"matched_by,omitempty"`
+	Records int64  `json:"records"`
+	Team    bool   `json:"is_team,omitempty"`
+}
+
+type ImportPlan struct {
+	Run       *ImportRun          `json:"run"`
+	Mapping   Mapping             `json:"mapping"`
+	Kept      bool                `json:"is_kept"`
+	Problems  int                 `json:"problems"`
+	Rows      int64               `json:"rows"`
+	Of        Kinds               `json:"of"`
+	Need      int64               `json:"need_bytes"`
+	Free      int64               `json:"free_bytes"`
+	ByItself  bool                `json:"runs_by_itself"`
+	Made      []Made              `json:"made,omitempty"`
+	Pipelines []bundle.Pipeline   `json:"pipelines,omitempty"`
+	NotMoved  []bundle.Automation `json:"not_moved"`
+	Earlier   []Earlier           `json:"earlier,omitempty"`
+	Drafted   map[int]string      `json:"drafted,omitempty"`
+}
+
+var activityFields = []*Field{{Name: "kind", Label: "Type", Type: "picklist", Values: []Value{{Value: "note", Active: true}, {Value: "call", Active: true},
+	{Value: "email", Active: true}, {Value: "meeting", Active: true}}}, {Name: "direction", Label: "Direction", Type: "picklist", Values: []Value{{Value: "in", Active: true}, {Value: "out", Active: true}}},
+	{Name: "occurred_at", Label: "Date", Type: "datetime"}, {Name: "subject", Label: "Subject", Type: "text"}, {Name: "body", Label: "Body", Type: "long_text"},
+	{Name: "duration_seconds", Label: "Duration", Type: "number"}, {Name: "outcome", Label: "Outcome", Type: "text"}, {Name: "is_public", Label: "Public", Type: "checkbox"},
+	{Name: "on", Label: "On", Type: "lookup", Lookup: "*"}, {Name: "ends_at", Label: "End", Type: "datetime"},
+	{Name: "from", Label: "From", Type: "text"}, {Name: "to", Label: "To", Type: "text"}, {Name: "cc", Label: "Cc", Type: "text"}}
+
+var fileFields = []*Field{{Name: "name", Label: "File Name", Type: "text"}, {Name: "on", Label: "On", Type: "lookup", Lookup: "*"}}
+
+func (c *Catalog) targets(to string) []*Field {
+	switch to {
+	case "activity":
+		out := slices.Clone(activityFields)
+		for _, f := range c.ByName["activity"].Fields {
+			if f.Custom && f.Column != "" && f.Type != "formula" && f.Rollup == nil {
+				out = append(out, f)
+			}
+		}
+		return out
+	case "file":
+		return fileFields
+	}
+	o := c.ByName[to]
+	if o == nil {
+		return nil
+	}
+	var out []*Field
+	if o.byName["first_name"] != nil && o.byName["last_name"] != nil {
+		out = append(out, wholeName)
+	}
+	for _, f := range o.Fields {
+		typedOver := slices.ContainsFunc(o.Fields, func(x *Field) bool { return x.manual == f })
+		if f.Name == "owner_id" && o.Kind == "record" || f.Column != "" && (!f.ReadOnly || f.manual != nil) && !typedOver && f.Type != "auto_number" && f.Object.Name != "record" {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+var wholeName = &Field{Name: "_name", Label: "Full name", Type: "text"}
+
+func split(whole string) (first, last string) {
+	words := strings.Fields(whole)
+	if len(words) < 2 {
+		return "", whole
+	}
+	return strings.Join(words[:len(words)-1], " "), words[len(words)-1]
+}
+
+func target(c *Catalog, to, name string) *Field {
+	for _, f := range c.targets(to) {
+		if f.Name == name {
+			return f
+		}
+	}
+	return nil
+}
+
+func Norm(s string) string {
+	s = strings.TrimSuffix(strings.ToLower(s), "__c")
+	var b strings.Builder
+	for _, r := range s {
+		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r > 127 {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+func Singular(s string) string {
+	switch {
+	case strings.HasSuffix(s, "ies"):
+		return s[:len(s)-3] + "y"
+	case strings.HasSuffix(s, "sses"), strings.HasSuffix(s, "ses") && !strings.HasSuffix(s, "ases"):
+		return s[:len(s)-2]
+	case strings.HasSuffix(s, "s") && !strings.HasSuffix(s, "ss"):
+		return s[:len(s)-1]
+	}
+	return s
+}
+
+var createdWords = map[string]bool{"createddate": true, "createdat": true, "createdon": true, "datecreated": true, "createdate": true, "created": true, "createtime": true}
+
+var activityWords = map[string]string{"description": "body", "notes": "body", "content": "body", "comments": "body", "message": "body", "text": "body", "textbody": "body"}
+
+func says(source string) int {
+	switch Norm(source) {
+	case "messagedate", "startdatetime":
+		return 2
+	}
+	if createdWords[Norm(source)] {
+		return 0
+	}
+	return 1
+}
+
+func (e *Engine) suggest(ctx context.Context, c *Catalog, r *ImportRun, kept *Mapping) (Mapping, error) {
+	m := &r.Manifest
+	sheet := r.Kind == "spreadsheet"
+	var second map[string]bool
+	if v := e.vendor(r.Kind); v != nil {
+		second = v.Second
+	}
+	out := Mapping{Objects: []ObjectMap{}, Users: []UserMap{}}
+	keptObject := func(name string) *ObjectMap {
+		if kept == nil {
+			return nil
+		}
+		for i := range kept.Objects {
+			if kept.Objects[i].Source == name {
+				return &kept.Objects[i]
+			}
+		}
+		return nil
+	}
+	for _, so := range m.Objects {
+		om := ObjectMap{Source: so.Name, Label: labelOf(so.Label, so.Name), Fields: []FieldMap{}}
+		if k := keptObject(so.Name); k != nil {
+			om.To, om.Make, om.Duplicates, om.Fill, om.Defaults = k.To, k.Make, k.Duplicates, k.Fill, k.Defaults
+		} else {
+			om.To = c.objectFor(so)
+			if om.To == "" && (so.Custom || strings.HasSuffix(so.Name, "__c")) {
+				om.Make = true
+			}
+		}
+		if sheet && om.Duplicates == "" {
+			om.Duplicates = "update"
+		}
+		first := map[string]int{}
+		for _, sf := range so.Fields {
+			fm := FieldMap{Source: sf.Name, Type: sf.Type, Label: labelOf(sf.Label, sf.Name)}
+			var keptField *FieldMap
+			if k := keptObject(so.Name); k != nil {
+				for i := range k.Fields {
+					if k.Fields[i].Source == sf.Name {
+						keptField = &k.Fields[i]
+					}
+				}
+			}
+			if keptField != nil {
+				fm.To, fm.Make, fm.Values = keptField.To, keptField.Make, keptField.Values
+			} else if !second[so.Name+"."+sf.Name] && !strings.HasPrefix(sf.Name, "standard::") {
+				fm.To, fm.Make = c.suggestField(&om, sf, m, sheet)
+				if i, twice := first[fm.To]; twice && !fm.Make && fm.To != "on" {
+					if says(sf.Name) <= says(om.Fields[i].Source) {
+						fm.To = ""
+					} else {
+						om.Fields[i].To = ""
+					}
+				}
+			}
+			if fm.To != "" && !fm.Make && keptField == nil {
+				first[fm.To] = len(om.Fields)
+			}
+			om.Fields = append(om.Fields, fm)
+		}
+		out.Objects = append(out.Objects, om)
+	}
+	byEmail, byName := map[string]int64{}, map[string]int64{}
+	err := Each(ctx, e.db, `SELECT id, name, lower(email) FROM _user WHERE gone_at IS NULL`, nil, func(rows *sql.Rows) error {
+		var id int64
+		var name, email string
+		err := rows.Scan(&id, &name, &email)
+		if email != "" {
+			byEmail[email] = id
+		}
+		if n := strings.ToLower(strings.Join(strings.Fields(name), " ")); n != "" {
+			if _, two := byName[n]; two {
+				id = 0
+			}
+			byName[n] = id
+		}
+		return err
+	})
+	if err != nil {
+		return out, err
+	}
+	teams := map[string]bool{}
+	err = Each(ctx, e.db, `SELECT lower(name) FROM _group`, nil, func(rows *sql.Rows) error {
+		var name string
+		err := rows.Scan(&name)
+		teams[name] = true
+		return err
+	})
+	for _, u := range m.Users {
+		if u.System {
+			continue
+		}
+		um := UserMap{Source: u.ID, Name: u.Name, Email: u.Email, Team: u.Team}
+		if u.Team {
+			um.Matched = teams[strings.ToLower(u.Name)]
+			out.Users = append(out.Users, um)
+			continue
+		}
+		if id := byEmail[strings.ToLower(u.Email)]; id != 0 && u.Email != "" {
+			um.To, um.Matched, um.By = id, true, "email"
+		} else if id := byName[strings.ToLower(strings.Join(strings.Fields(u.Name), " "))]; id != 0 {
+			um.To, um.Matched, um.By = id, true, "name"
+		}
+		if kept != nil {
+			for _, k := range kept.Users {
+				if k.Source == u.ID && !um.Matched {
+					um.To = k.To
+				}
+			}
+		}
+		out.Users = append(out.Users, um)
+	}
+	return out, err
+}
+
+func (c *Catalog) suggestField(om *ObjectMap, sf bundle.Field, m *bundle.Manifest, sheet bool) (string, bool) {
+	if om.Make {
+		return fieldName(sf), true
+	}
+	if to := c.fieldFor(om.To, sf, m); to != "" {
+		return to, false
+	}
+	if om.To != "" && om.To != "activity" && om.To != "file" && (sf.Custom || strings.HasSuffix(sf.Name, "__c") || sheet) && sf.Type != "lookup" && !createdWords[Norm(sf.Name)] {
+		return fieldName(sf), true
+	}
+	return "", false
+}
+
+func fieldName(sf bundle.Field) string {
+	name, err := named("", cmp.Or(sf.Label, sf.Name))
+	if err != nil {
+		name, _ = named("", "Field "+Norm(sf.Name))
+	}
+	return name
+}
+
+func (c *Catalog) objectFor(so bundle.Object) string {
+	if so.Becomes != "" && (so.Becomes == "activity" || so.Becomes == "file" || c.ByName[so.Becomes] != nil && c.ByName[so.Becomes].Stored()) {
+		return so.Becomes
+	}
+	words := strings.Fields(strings.NewReplacer("_", " ", "-", " ").Replace(so.Name))
+	first, last := "", ""
+	if len(words) > 0 {
+		first, last = words[0], words[len(words)-1]
+	}
+	for _, key := range []string{Norm(so.Name), Singular(Norm(so.Name)), Norm(so.Label), Singular(Norm(so.Plural)), Singular(Norm(first)), Singular(Norm(last))} {
+		if key == "" {
+			continue
+		}
+		if to := c.words.Objects[key]; to != "" {
+			return to
+		}
+		for _, o := range c.Objects {
+			if o.Stored() && o.RemovedAt == "" && (Norm(o.Name) == key || Norm(o.Label) == key || Singular(Norm(o.Plural)) == key) {
+				return o.Name
+			}
+		}
+	}
+	return ""
+}
+
+func (c *Catalog) fieldFor(to string, sf bundle.Field, m *bundle.Manifest) string {
+	if to == "" {
+		return ""
+	}
+	if (to == "activity" || to == "file") && sf.Type == "lookup" {
+		return "on"
+	}
+	key := Norm(sf.Name)
+	if to == "activity" && activityWords[key] != "" {
+		return activityWords[key]
+	}
+	keys := []string{key, Norm(sf.Label), c.words.Own[to][key], c.words.Fields[key], c.words.Fields[Norm(sf.Label)]}
+	for _, k := range keys {
+		if k == "" {
+			continue
+		}
+		for _, f := range c.targets(to) {
+			if (Norm(f.Name) == k || Norm(f.Label) == k || f.Alias != "" && Norm(f.Alias) == k || f.Name == k ||
+				strings.HasSuffix(f.Name, "_id") && Norm(strings.TrimSuffix(f.Name, "_id")) == k) && fits(sf, f, c, m) == "" {
+				return f.Name
+			}
+		}
+	}
+	return ""
+}
+
+func fits(sf bundle.Field, f *Field, c *Catalog, m *bundle.Manifest) string {
+	is := func(types ...string) bool { return slices.Contains(types, sf.Type) }
+	words := map[string]string{"text": "text", "long_text": "text", "number": "a number", "currency": "money", "percent": "a percent", "date": "a day",
+		"datetime": "a time", "checkbox": "yes or no", "picklist": "a choice", "multi_picklist": "choices", "email": "an email", "phone": "a phone", "url": "a web address",
+		"lookup": "a link to another record", "stage": "a stage"}
+	no := fmt.Sprintf("%s can't fill %s, which is %s.", capital(cmp.Or(words[sf.Type], "This")), f.Label, cmp.Or(words[f.As()], "text"))
+	switch f.As() {
+	case "lookup":
+		switch {
+		case f.Name == "owner_id":
+			if !is("lookup", "text", "email") {
+				return no
+			}
+		case is("text"):
+		case !is("lookup"):
+			return no
+		case f.Lookup == "*" || sf.Lookup == "*":
+		default:
+			if so := SourceObject(m, sf.Lookup); so != nil && c.objectFor(*so) != "" && c.objectFor(*so) != f.Lookup && !slices.Contains(c.family(c.ByName[f.Lookup]), c.ByName[c.objectFor(*so)]) {
+				return fmt.Sprintf("%s points at %s there, and %s points at %s here.", labelOf(sf.Label, sf.Name), strings.ToLower(cmp.Or(so.Plural, labelOf(so.Label, so.Name))), f.Label, strings.ToLower(c.ByName[f.Lookup].Plural))
+			}
+		}
+	case "number", "percent", "currency":
+		if is("date", "datetime", "checkbox", "lookup", "email", "url", "multi_picklist") {
+			return no
+		}
+	case "date", "datetime":
+		if !is("date", "datetime", "text") {
+			return no
+		}
+	case "checkbox":
+		if !is("checkbox", "text", "number", "picklist") {
+			return no
+		}
+	case "stage":
+		if !is("stage", "picklist", "text") {
+			return no
+		}
+	default:
+		if is("lookup") {
+			return no
+		}
+	}
+	return ""
+}
+
+func labelOf(label, name string) string {
+	if label == "" || label == name {
+		return PlainName(name)
+	}
+	return label
+}
+
+func PlainName(name string) string {
+	var b strings.Builder
+	for i, r := range strings.ReplaceAll(strings.TrimSuffix(name, "__c"), "_", " ") {
+		if i > 0 && unicode.IsUpper(r) && b.Len() > 0 && !unicode.IsUpper(rune(name[i-1])) && name[i-1] != '_' {
+			b.WriteByte(' ')
+		}
+		b.WriteRune(unicode.ToLower(r))
+	}
+	s := strings.TrimSpace(b.String())
+	if s == "" {
+		return name
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
+}
+
+func SourceObject(m *bundle.Manifest, name string) *bundle.Object {
+	for i := range m.Objects {
+		if m.Objects[i].Name == name {
+			return &m.Objects[i]
+		}
+	}
+	return nil
+}
+
+func (e *Engine) ImportMapping(ctx context.Context, v *Viewer, id int64) (*ImportPlan, error) {
+	if err := OnlyAdmin(v); err != nil {
+		return nil, err
+	}
+	r, err := e.RunOf(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	p := &ImportPlan{Run: r, Pipelines: r.Manifest.Pipelines, NotMoved: append([]bundle.Automation{}, r.Manifest.Automations...), Drafted: r.Summary.Drafted, Made: r.Summary.Made}
+	var ticked sql.NullString
+	if err := e.db.QueryRowContext(ctx, `SELECT ticked_at FROM company`).Scan(&ticked); err != nil {
+		return nil, err
+	}
+	if at, err := time.Parse(Stamp, ticked.String); err == nil {
+		p.ByItself = e.Now().Sub(at) < 20*time.Minute
+	}
+	if r.State == "receiving" || r.State == "failed" && (r.Source == "" || r.FailedIn == "receiving") {
+		return p, nil
+	}
+	c := e.Catalog()
+	kept, err := e.keptMapping(ctx, r.Source)
+	if err != nil {
+		return nil, err
+	}
+	p.Kept = kept != nil
+	if p.Earlier, err = e.earlier(ctx, r); err != nil {
+		return nil, err
+	}
+	if p.Mapping, err = e.suggest(ctx, c, r, kept); err != nil {
+		return nil, err
+	}
+	return p, e.review(ctx, c, r, p)
+}
+
+func (e *Engine) PreviewImportMapping(ctx context.Context, v *Viewer, id int64, m Mapping) (*ImportPlan, error) {
+	p, err := e.ImportMapping(ctx, v, id)
+	if err != nil || len(p.Mapping.Objects) == 0 {
+		return p, err
+	}
+	c := e.Catalog()
+	for i := range m.Objects {
+		om := &m.Objects[i]
+		so := SourceObject(&p.Run.Manifest, om.Source)
+		if so == nil {
+			return nil, Refusing(400, i18n.T("import.no_object", "The bundle has no object {object}.", "object", om.Source))
+		}
+		if !om.Suggest {
+			continue
+		}
+		om.Fields = nil
+		for _, sf := range so.Fields {
+			fm := FieldMap{Source: sf.Name, Type: sf.Type, Label: labelOf(sf.Label, sf.Name)}
+			fm.To, fm.Make = c.suggestField(om, sf, &p.Run.Manifest, p.Run.Kind == "spreadsheet")
+			om.Fields = append(om.Fields, fm)
+		}
+	}
+	p.Mapping, p.Rows, p.Of, p.Problems = m, 0, Kinds{}, 0
+	return p, e.review(ctx, c, p.Run, p)
+}
+
+func (e *Engine) keptMapping(ctx context.Context, source string) (*Mapping, error) {
+	var raw string
+	err := e.db.QueryRowContext(ctx, `SELECT mapping FROM import_mapping WHERE source = ?`, source).Scan(&raw)
+	if err == sql.ErrNoRows {
+		return nil, nil
+	} else if err != nil {
+		return nil, err
+	}
+	var m Mapping
+	return &m, json.Unmarshal([]byte(raw), &m)
+}
+
+func (e *Engine) review(ctx context.Context, c *Catalog, r *ImportRun, p *ImportPlan) error {
+	db, err := e.Staging(r.ID, false)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	counts, unread := map[string]int64{}, map[string]int64{}
+	var content int64
+	err = Each(ctx, db, `SELECT source_object, sum(state <> 'refused' OR content <> ''), sum(length(content)), sum(state = 'refused' AND content = '') FROM import_row GROUP BY source_object`, nil, func(rows *sql.Rows) error {
+		var name string
+		var n, size, bad int64
+		err := rows.Scan(&name, &n, &size, &bad)
+		counts[name], unread[name] = n, bad
+		if moved(&p.Mapping, name) {
+			content += size
+		}
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	m := &p.Mapping
+	said := func(source string) string {
+		if so := SourceObject(&r.Manifest, source); so != nil {
+			return labelOf(so.Label, so.Name)
+		}
+		return PlainName(source)
+	}
+	for i := range m.Objects {
+		om := &m.Objects[i]
+		om.Count, om.Unread = counts[om.Source], unread[om.Source]
+		om.Said, om.Problem, om.Note, om.Here, om.Needs, om.Suggest, om.Matched = 0, "", "", 0, nil, false, ""
+		for j := range om.Fields {
+			fm := &om.Fields[j]
+			fm.Problem, fm.Note, fm.Adds, fm.Missing, fm.NoMatch, fm.Seen, fm.Nearest, fm.By = "", "", nil, nil, false, nil, nil, ""
+		}
+		so := SourceObject(&r.Manifest, om.Source)
+		if r.Kind == "spreadsheet" && so != nil {
+			om.Matched = "identity"
+			if slices.ContainsFunc(so.Fields, func(f bundle.Field) bool { return f.ID }) {
+				om.Matched = "id"
+			}
+		}
+		if so != nil && so.Count > om.Count+om.Unread {
+			om.Said = so.Count
+		}
+		if so != nil {
+			om.Plural, om.NotRead = so.Plural, so.NotRead
+		}
+		switch {
+		case om.To == "" && !om.Make:
+			om.Note = "left out"
+			continue
+		case om.Make:
+			om.Note = "yours"
+		case om.To != "activity" && om.To != "file" && (c.ByName[om.To] == nil || !c.ByName[om.To].Stored() || c.ByName[om.To].RemovedAt != ""):
+			om.Problem = fmt.Sprintf("There's no object %s here.", om.To)
+		case om.To != "activity" && om.To != "file":
+			if err := e.db.QueryRowContext(ctx, `SELECT count(*) FROM record WHERE object_id = ? AND deleted_at IS NULL`, c.ByName[om.To].ID).Scan(&om.Here); err != nil {
+				return err
+			}
+		}
+		p.Rows += om.Count
+		p.Of.add(cmp.Or(om.To, "new"), om.Count)
+		filled, fills := map[string]string{}, map[string]string{}
+		for _, fm := range om.Fields {
+			if fm.To != "" && fills[fm.To] == "" {
+				fills[fm.To] = fm.Label
+			}
+		}
+		for j := range om.Fields {
+			fm := &om.Fields[j]
+			sf := bundle.Field{Name: fm.Source, Type: fm.Type}
+			if so != nil {
+				for _, f := range so.Fields {
+					if f.Name == fm.Source {
+						sf = f
+					}
+				}
+			}
+			if fm.To == "" && sf.ID {
+				fm.Note = "id"
+				continue
+			}
+			if fm.To == "" && createdWords[Norm(sf.Name)] && om.To != "activity" && om.To != "file" {
+				fm.Note = "created"
+				continue
+			}
+			if fm.To == "" {
+				if to := c.fieldFor(om.To, sf, &r.Manifest); to != "" && fills[to] != "" {
+					fm.Note, fm.By = "second", fills[to]
+				} else {
+					fm.NoMatch = !om.Make && to == ""
+				}
+				continue
+			}
+			if was, twice := filled[fm.To]; twice && fm.To != "on" {
+				fm.Problem = fmt.Sprintf("%s fills it too: pick one.", was)
+				continue
+			}
+			filled[fm.To] = labelOf(sf.Label, sf.Name)
+			if fm.Make {
+				fm.Note = "yours"
+				switch {
+				case sf.Type == "lookup" && sf.Lookup == "*":
+					fm.Problem = "A link to any kind of record can't be made into a field: leave it out."
+				case sf.Type == "lookup" && !moved(&p.Mapping, sf.Lookup):
+					fm.Problem = fmt.Sprintf("It points at %s, which is left out: bring %s too, or leave this out.", said(sf.Lookup), said(sf.Lookup))
+				}
+				continue
+			}
+			f := target(c, cmp.Or(om.To, "-"), fm.To)
+			if f == nil && !om.Make {
+				fm.Problem = fmt.Sprintf("%s have no field %s that can be filled.", cmp.Or(label(c, om.To), om.To), fm.To)
+				continue
+			}
+			if f == nil {
+				continue
+			}
+			if why := fits(sf, f, c, &r.Manifest); why != "" {
+				fm.Problem = why
+				continue
+			}
+			if Norm(f.Name) == Norm(fm.Source) && f.Name == "id" {
+				fm.Note = "kept"
+			}
+			switch {
+			case f.Name == "owner_id":
+				fm.Note = "people"
+			case f.Type == "picklist" || f.Type == "multi_picklist" || f.Type == "stage":
+				seen, err := held(ctx, db, om.Source, sf)
+				if err != nil {
+					return err
+				}
+				for _, pl := range r.Manifest.Pipelines {
+					if pl.Object == om.Source && pl.Field == fm.Source && len(sf.Values) == 0 {
+						seen = nil
+						for _, st := range pl.Stages {
+							seen = append(seen, st.Name)
+						}
+					}
+				}
+				fm.Seen = seen
+				var stages []bundle.Stage
+				for _, pl := range r.Manifest.Pipelines {
+					if pl.Object == om.Source && pl.Field == fm.Source {
+						stages = append(stages, pl.Stages...)
+					}
+				}
+				if f.Type == "stage" {
+					for _, v := range splitAll(seen) {
+						if like := c.stageLike(om.To, v); like != nil && fm.Values[v] == "" && c.stageNamed(om.To, v) == nil {
+							if fm.Values == nil {
+								fm.Values = map[string]string{}
+							}
+							fm.Values[v] = like.Name
+						}
+					}
+				}
+				fm.Problem, fm.Note, fm.Adds, fm.Missing = c.values(om.To, f, fm, seen)
+				for _, v := range fm.Missing {
+					if near := c.nearest(om.To, v, stages); near != "" {
+						if fm.Nearest == nil {
+							fm.Nearest = map[string]string{}
+						}
+						fm.Nearest[v] = near
+					}
+				}
+			}
+		}
+		if om.Problem == "" && !om.Make && om.To != "activity" && om.To != "file" && om.Count > 0 {
+			if om.Needs, err = e.needs(ctx, c, db, om, filled); err != nil {
+				return err
+			}
+			if len(om.Needs) > 0 {
+				n := om.Needs[0]
+				om.Problem = fmt.Sprintf("Nothing fills %s, which every %s needs: give one for those that lack it.", n.Label, strings.ToLower(c.ByName[om.To].Label))
+				if n.Stage != "" {
+					om.Problem = fmt.Sprintf("Nothing fills %s, which a record needs at %s: give one for those that lack it.", n.Label, n.Stage)
+				}
+			}
+		}
+	}
+	if len(m.Users) > 0 {
+		owned := map[string]int64{}
+		err := Each(ctx, db, `SELECT json_extract(content, '$.owner') AS o, count(*) FROM import_row WHERE o IS NOT NULL GROUP BY o`, nil, func(rows *sql.Rows) error {
+			var who string
+			var n int64
+			err := rows.Scan(&who, &n)
+			owned[who] = n
+			return err
+		})
+		if err != nil {
+			return err
+		}
+		for i := range m.Users {
+			m.Users[i].Records = owned[m.Users[i].Source]
+		}
+	}
+	for _, om := range m.Objects {
+		for _, fm := range om.Fields {
+			if fm.Problem != "" {
+				p.Problems += max(1, len(fm.Missing))
+			}
+		}
+		if om.Problem != "" {
+			p.Problems += max(1, len(om.Needs))
+		}
+	}
+	p.Need = estimate(p.Rows, content)
+	p.Made = r.Summary.Made
+	if r.Kind == "bundle" {
+		if _, b, done, err := e.source(r); err == nil {
+			p.Need += b.Files()
+			done()
+		}
+	}
+	p.Free, err = e.free()
+	return err
+}
+
+func estimate(rows, content int64) int64 {
+	kept := content*3/2 + rows*100
+	return kept + min(kept, 64<<20)
+}
+
+func moved(m *Mapping, source string) bool {
+	for _, om := range m.Objects {
+		if om.Source == source {
+			return om.To != "" || om.Make
+		}
+	}
+	return false
+}
+
+func label(c *Catalog, name string) string {
+	if o := c.ByName[name]; o != nil {
+		return o.Plural
+	}
+	return map[string]string{"activity": "Activities", "file": "Files"}[name]
+}
+
+func held(ctx context.Context, db *sql.DB, object string, sf bundle.Field) ([]string, error) {
+	seen, err := distinct(ctx, db, object, sf.Name)
+	out := slices.Clone(sf.Values)
+	for _, v := range splitAll(seen) {
+		if !slices.Contains(out, v) {
+			out = append(out, v)
+		}
+	}
+	return out, err
+}
+
+func distinct(ctx context.Context, db *sql.DB, object, field string) ([]string, error) {
+	var out []string
+	err := Each(ctx, db, `SELECT v FROM (SELECT trim(CAST(json_extract(content, '$.fields.' || json_quote(?)) AS TEXT)) AS v FROM import_row WHERE source_object = ?)
+		WHERE v <> '' GROUP BY v ORDER BY count(*) DESC, v LIMIT 60`, []any{field, object}, func(rows *sql.Rows) error {
+		var v string
+		err := rows.Scan(&v)
+		out = append(out, v)
+		return err
+	})
+	return out, err
+}
+
+func (c *Catalog) values(object string, f *Field, fm *FieldMap, seen []string) (problem, note string, adds, missing []string) {
+	var added []string
+	for _, v := range seen {
+		for _, one := range strings.Split(v, ";") {
+			one = strings.TrimSpace(one)
+			if one == "" {
+				continue
+			}
+			to := fm.Values[one]
+			if to == "" {
+				to = one
+			}
+			if f.Type == "stage" && to == newStage {
+				continue
+			}
+			if f.Type == "stage" {
+				if c.stageNamed(object, to) == nil && !slices.Contains(missing, one) {
+					missing = append(missing, one)
+				}
+				continue
+			}
+			if _, ok := f.PickValue(to, false); !ok && len(f.Values) > 0 && !slices.Contains(added, one) {
+				added = append(added, one)
+			}
+		}
+	}
+	switch {
+	case len(missing) > 0:
+		return fmt.Sprintf("%s: no stage here. Pick one for each.", strings.Join(missing, ", ")), "", nil, missing
+	case len(added) == 1:
+		return "", "adds " + added[0], added, nil
+	case len(added) > 1:
+		return "", fmt.Sprintf("adds %d values", len(added)), added, nil
+	}
+	return "", "", nil, nil
+}
+
+func (c *Catalog) stageLike(object, name string) *Stage {
+	want := strings.Fields(strings.ToLower(name))
+	var like *Stage
+	for _, p := range c.Pipelines {
+		if p.Object != object || len(want) == 0 {
+			continue
+		}
+		for _, st := range p.Stages {
+			words := strings.Fields(strings.ToLower(st.Name))
+			if st.Active && !slices.ContainsFunc(want, func(w string) bool { return !slices.Contains(words, w) }) {
+				if like != nil && !strings.EqualFold(like.Name, st.Name) {
+					return nil
+				}
+				like = st
+			}
+		}
+	}
+	return like
+}
+
+func (c *Catalog) nearest(object, name string, there []bundle.Stage) string {
+	kind := func(category string) string {
+		switch category {
+		case "won", "solved", "closed":
+			return "done"
+		case "lost":
+			return "lost"
+		}
+		return "open"
+	}
+	at := slices.IndexFunc(there, func(s bundle.Stage) bool { return strings.EqualFold(s.Name, name) })
+	if at < 0 {
+		return ""
+	}
+	src := there[at]
+	var same []bundle.Stage
+	for _, s := range there {
+		if kind(s.Category) == kind(src.Category) {
+			same = append(same, s)
+		}
+	}
+	place := func(i, n int) float64 {
+		if n < 2 {
+			return 0
+		}
+		return float64(i) / float64(n-1)
+	}
+	from := place(slices.IndexFunc(same, func(s bundle.Stage) bool { return s.Name == src.Name }), len(same))
+	var pl *Pipeline
+	for _, p := range c.Pipelines {
+		if p.Object == object && (pl == nil || p.Default) {
+			pl = p
+		}
+	}
+	if pl == nil {
+		return ""
+	}
+	var here []*Stage
+	for _, st := range pl.Stages {
+		if st.Active && kind(st.Category) == kind(src.Category) {
+			here = append(here, st)
+		}
+	}
+	best, gap := "", 2.0
+	for i, st := range here {
+		d := place(i, len(here)) - from
+		if src.Probability != nil && st.Probability != nil {
+			d = float64(*st.Probability-*src.Probability) / 100
+		}
+		if d < 0 {
+			d = -d
+		}
+		if d < gap-1e-9 {
+			best, gap = st.Name, d
+		}
+	}
+	return best
+}
+
+func (c *Catalog) stageNamed(object, name string) *Stage {
+	for _, p := range c.Pipelines {
+		if p.Object != object {
+			continue
+		}
+		for _, st := range p.Stages {
+			if strings.EqualFold(st.Name, strings.TrimSpace(name)) {
+				return st
+			}
+		}
+	}
+	return nil
+}
+
+func (e *Engine) needs(ctx context.Context, c *Catalog, db *sql.DB, om *ObjectMap, filled map[string]string) ([]Needed, error) {
+	o := c.ByName[om.To]
+	if o == nil {
+		return nil, nil
+	}
+	var out []Needed
+	answered := func(f *Field) bool { return filled[f.Name] != "" || om.Defaults[f.Name] != "" }
+	for _, f := range o.Fields {
+		if !f.Required || f.Column == "" || f.Default != "" || f.Type == "auto_number" || f.Type == "checkbox" || answered(f) {
+			continue
+		}
+		if f.Type == "picklist" && slices.ContainsFunc(f.Values, func(v Value) bool { return v.Default }) || f.Type == "stage" {
+			continue
+		}
+		out = append(out, Needed{Field: f.Name, Label: f.Label, Rows: om.Count})
+	}
+	var stage *FieldMap
+	for i := range om.Fields {
+		if f := target(c, om.To, om.Fields[i].To); f != nil && f.Type == "stage" {
+			stage = &om.Fields[i]
+		}
+	}
+	if stage == nil {
+		return out, nil
+	}
+	at := map[*Stage]int64{}
+	err := Each(ctx, db, `SELECT trim(CAST(json_extract(content, '$.fields.' || json_quote(?)) AS TEXT)) AS v, count(*) FROM import_row WHERE source_object = ? AND content <> '' GROUP BY v ORDER BY min(id)`,
+		[]any{stage.Source, om.Source}, func(rows *sql.Rows) error {
+			var v sql.NullString
+			var n int64
+			if err := rows.Scan(&v, &n); err != nil {
+				return err
+			}
+			if st := c.stageNamed(om.To, cmp.Or(stage.Values[v.String], v.String)); st != nil {
+				at[st] += n
+			}
+			return nil
+		})
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range c.Pipelines {
+		for _, st := range p.Stages {
+			if at[st] == 0 {
+				continue
+			}
+			for _, n := range p.Needs(st) {
+				f := o.byName[n.Field]
+				if !n.Blocking || f == nil || answered(f) || slices.ContainsFunc(out, func(x Needed) bool { return x.Field == f.Name }) {
+					continue
+				}
+				out = append(out, Needed{Field: f.Name, Label: f.Label, Stage: st.Name, Rows: at[st]})
+			}
+		}
+	}
+	return out, nil
+}
+
+func (e *Engine) SaveImportMapping(ctx context.Context, v *Viewer, id int64, m Mapping) (*ImportPlan, error) {
+	if err := OnlyAdmin(v); err != nil {
+		return nil, err
+	}
+	r, err := e.RunOf(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if r.State != "mapping" && r.State != "ready" {
+		return nil, Refusing(409, i18n.T("import.cant_map", "This import can't be mapped now: it is {state}.", "state", r.State))
+	}
+	for _, om := range m.Objects {
+		if SourceObject(&r.Manifest, om.Source) == nil {
+			return nil, Refusing(400, i18n.T("import.no_object", "The bundle has no object {object}.", "object", om.Source))
+		}
+		if om.Duplicates != "" && !slices.Contains([]string{"update", "skip", "add"}, om.Duplicates) {
+			return nil, Refusing(400, i18n.T("import.duplicates", "What a duplicate does is update, skip or add."))
+		}
+	}
+	for i := range m.Objects {
+		om := &m.Objects[i]
+		for j := range om.Fields {
+			fm := &om.Fields[j]
+			for there, to := range fm.Values {
+				if to != newStage {
+					continue
+				}
+				var prob *int64
+				for _, pl := range r.Manifest.Pipelines {
+					for _, st := range pl.Stages {
+						if pl.Object == om.Source && pl.Field == fm.Source && strings.EqualFold(st.Name, there) {
+							prob = st.Probability
+						}
+					}
+				}
+				if err := e.addStage(ctx, v, om.To, there, prob); err != nil {
+					return nil, err
+				}
+				fm.Values[there] = there
+				r.Summary.Made = append(r.Summary.Made, Made{Object: om.To, Field: "stage:" + there, Label: there})
+			}
+		}
+	}
+	to := map[string]string{}
+	for i := range m.Objects {
+		om := &m.Objects[i]
+		so := SourceObject(&r.Manifest, om.Source)
+		if om.Make {
+			label := labelOf(om.Label, so.Name)
+			if name, err := named("", label); err == nil && e.Catalog().ByName[name] != nil && e.Catalog().ByName[name].Custom && e.Catalog().ByName[name].RemovedAt == "" {
+				om.To, om.Make = name, false
+			} else {
+				plural := so.Plural
+				if plural == "" || plural == so.Name+"s" {
+					plural = label + "s"
+				}
+				o, err := e.MakeObject(ctx, v, ObjectSpec{Label: label, Plural: plural})
+				if err != nil {
+					return nil, err
+				}
+				om.To, om.Make = o.Name, false
+				r.Summary.Made = append(r.Summary.Made, Made{Object: o.Name, Label: o.Plural})
+			}
+		}
+		to[om.Source] = om.To
+	}
+	if err := e.review(ctx, e.Catalog(), r, &ImportPlan{Run: r, Mapping: m}); err != nil {
+		return nil, err
+	}
+	for i := range m.Objects {
+		om := &m.Objects[i]
+		so := SourceObject(&r.Manifest, om.Source)
+		for j := range om.Fields {
+			fm := &om.Fields[j]
+			if fm.Make && fm.Problem != "" {
+				continue
+			}
+			if !fm.Make || om.To == "" || om.To == "activity" || om.To == "file" {
+				fm.Make = false
+				continue
+			}
+			var sf bundle.Field
+			for _, f := range so.Fields {
+				if f.Name == fm.Source {
+					sf = f
+				}
+			}
+			spec := FieldSpec{Object: om.To, Label: labelOf(sf.Label, sf.Name), Type: madeType(sf.Type)}
+			if sf.Type == "lookup" && to[sf.Lookup] != "" && to[sf.Lookup] != "activity" && to[sf.Lookup] != "file" {
+				spec.Type, spec.Lookup, spec.OnDelete = "lookup", to[sf.Lookup], "clear"
+			}
+			if spec.Type == "picklist" || spec.Type == "multi_picklist" {
+				db, err := e.Staging(id, false)
+				if err != nil {
+					return nil, err
+				}
+				seen, err := held(ctx, db, om.Source, sf)
+				db.Close()
+				if err != nil {
+					return nil, err
+				}
+				for _, s := range splitAll(seen) {
+					spec.Values = append(spec.Values, Value{Value: s, Label: s, Active: true})
+				}
+			}
+			if own := e.Catalog().fieldFor(om.To, sf, &r.Manifest); own != "" && !e.Catalog().ByName[om.To].byName[own].Custom {
+				fm.To, fm.Make = own, false
+				continue
+			}
+			if existing := e.Catalog().ByName[om.To].byName[fm.To]; existing != nil && existing.Custom {
+				fm.Make = false
+				continue
+			}
+			f, err := e.MakeField(ctx, v, spec)
+			if err != nil {
+				var refusal *Error
+				if errors.As(err, &refusal) && strings.Contains(refusal.Text, "already have a field") {
+					fm.Make = false
+					continue
+				}
+				return nil, err
+			}
+			fm.To, fm.Make = f.Name, false
+			r.Summary.Made = append(r.Summary.Made, Made{Object: om.To, Field: f.Name, Label: f.Label})
+		}
+	}
+	plan := &ImportPlan{Run: r, Mapping: m}
+	if err := e.review(ctx, e.Catalog(), r, plan); err != nil {
+		return nil, err
+	}
+	for _, om := range plan.Mapping.Objects {
+		for _, fm := range om.Fields {
+			f := target(e.Catalog(), cmp.Or(om.To, "-"), fm.To)
+			if f == nil || fm.Problem != "" || f.Type != "picklist" && f.Type != "multi_picklist" || f.valuesOf != 0 || om.To == "activity" {
+				continue
+			}
+			values := slices.Clone(f.Values)
+			for _, s := range splitAll(fm.Seen) {
+				to := cmp.Or(fm.Values[s], s)
+				if _, ok := f.PickValue(to, false); !ok && !slices.ContainsFunc(values, func(x Value) bool { return x.Value == to }) {
+					values = append(values, Value{Value: to, Label: to, Active: true})
+				}
+			}
+			if len(values) > len(f.Values) && len(f.Values) > 0 {
+				list := make([]any, len(values))
+				for k, x := range values {
+					list[k] = map[string]any{"value": x.Value, "label": x.Label, "color": x.Color, "is_default": x.Default, "is_active": x.Active, "when": x.When}
+				}
+				if err := e.ChangeField(ctx, v, om.To, f.Name, map[string]any{"values": list}); err != nil {
+					return nil, err
+				}
+			}
+		}
+	}
+	keep := Mapping{Users: slices.Clone(m.Users)}
+	for _, om := range m.Objects {
+		om.Count, om.Said, om.Unread, om.Problem, om.Note, om.Plural, om.Here, om.Needs, om.Suggest, om.Matched, om.NotRead = 0, 0, 0, "", "", "", 0, nil, false, "", ""
+		if om.Fill != "replace" {
+			om.Fill = ""
+		}
+		for k, v := range om.Defaults {
+			if strings.TrimSpace(v) == "" {
+				delete(om.Defaults, k)
+			}
+		}
+		if len(om.Defaults) == 0 {
+			om.Defaults = nil
+		}
+		om.Fields = slices.Clone(om.Fields)
+		for j := range om.Fields {
+			om.Fields[j] = FieldMap{Source: om.Fields[j].Source, To: om.Fields[j].To, Make: om.Fields[j].Make, Values: om.Fields[j].Values}
+			if len(om.Fields[j].Values) == 0 {
+				om.Fields[j].Values = nil
+			}
+		}
+		keep.Objects = append(keep.Objects, om)
+	}
+	for i := range keep.Users {
+		keep.Users[i].Records, keep.Users[i].Matched, keep.Users[i].Team, keep.Users[i].By = 0, false, false, ""
+	}
+	raw, _ := json.Marshal(keep)
+	var was string
+	if err := Ignore(e.db.QueryRowContext(ctx, `SELECT mapping FROM import_mapping WHERE source = ?`, r.Source).Scan(&was), sql.ErrNoRows); err != nil {
+		return nil, err
+	}
+	state := r.State
+	if state == "ready" && was != string(raw) {
+		state, r.Summary.Trial = "mapping", nil
+	}
+	summary, _ := json.Marshal(r.Summary)
+	if _, err := e.db.ExecContext(ctx, `UPDATE import_run SET state = ?, summary = ? WHERE id = ?`, state, string(summary), id); err != nil {
+		return nil, err
+	}
+	if _, err := e.db.ExecContext(ctx, `INSERT INTO import_mapping (source, mapping, updated_at, updated_by) VALUES (?, ?, ?, ?)
+		ON CONFLICT (source) DO UPDATE SET mapping = excluded.mapping, updated_at = excluded.updated_at, updated_by = excluded.updated_by`, r.Source, string(raw), e.Stamp(), NullID(v.ID)); err != nil {
+		return nil, err
+	}
+	return e.ImportMapping(ctx, v, id)
+}
+
+const newStage = "+"
+
+func (e *Engine) addStage(ctx context.Context, v *Viewer, object, name string, prob *int64) error {
+	if e.Catalog().stageNamed(object, name) != nil {
+		return nil
+	}
+	var pl *Pipeline
+	for _, p := range e.Catalog().Pipelines {
+		if p.Object == object && (pl == nil || p.Default) {
+			pl = p
+		}
+	}
+	if pl == nil {
+		return Refusing(400, i18n.T("import.no_pipeline", "{plural} have no pipeline to add the stage {stage} to.", "plural", label(e.Catalog(), object), "stage", name))
+	}
+	done := func(st *Stage) bool { return slices.Contains([]string{"won", "lost", "solved", "closed"}, st.Category) }
+	at := len(pl.Stages)
+	for i, st := range pl.Stages {
+		if done(st) || prob != nil && st.Probability != nil && *st.Probability > *prob {
+			at = i
+			break
+		}
+	}
+	spec := PipelineSpec{ID: pl.ID, Object: object, Name: pl.Name, Default: pl.Default, Active: &pl.Active, Fields: pl.Fields}
+	for _, st := range pl.Stages {
+		active := st.Active
+		ss := StageSpec{ID: st.ID, Name: st.Name, Category: st.Category, Probability: st.Probability, Forecast: st.Forecast, Guidance: st.Guidance, Color: st.Color, Active: &active, Needs: st.Needs}
+		if st.StallDays != 0 {
+			ss.StallDays = &st.StallDays
+		}
+		spec.Stages = append(spec.Stages, ss)
+	}
+	spec.Stages = slices.Insert(spec.Stages, at, StageSpec{Name: name, Category: "open", Probability: prob})
+	_, err := e.SavePipeline(ctx, v, spec)
+	return err
+}
+
+func splitAll(values []string) []string {
+	var out []string
+	for _, v := range values {
+		for _, one := range strings.Split(v, ";") {
+			if one = strings.TrimSpace(one); one != "" && !slices.Contains(out, one) {
+				out = append(out, one)
+			}
+		}
+	}
+	return out
+}
+
+func madeType(t string) string {
+	switch t {
+	case "stage":
+		return "picklist"
+	case "lookup", "":
+		return "text"
+	}
+	return t
+}
+
+func capital(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
+}
+
+type Earlier struct {
+	Source string `json:"source"`
+	At     string `json:"started_at"`
+}
+
+func (e *Engine) earlier(ctx context.Context, r *ImportRun) ([]Earlier, error) {
+	own := ownExport(r.Kind, r.Summary.File)
+	if v := e.vendor(r.Kind); v == nil || v.Read == nil || r.IsPull || r.Summary.File == "" || r.Source != own && !strings.HasPrefix(r.Manifest.Source, ownExport(r.Kind, "")) {
+		return nil, nil
+	}
+	var out []Earlier
+	err := Each(ctx, e.db, `SELECT source, min(started_at) FROM import_run WHERE source LIKE ? || ':%' AND source <> ? AND id <> ? AND state IN ('done', 'undone') GROUP BY source ORDER BY 2`,
+		[]any{r.Kind, own, r.ID}, func(rows *sql.Rows) error {
+			var x Earlier
+			err := rows.Scan(&x.Source, &x.At)
+			out = append(out, x)
+			return err
+		})
+	return out, err
+}
+
+func (e *Engine) SetImportSource(ctx context.Context, v *Viewer, id int64, source string) (*ImportPlan, error) {
+	if err := OnlyAdmin(v); err != nil {
+		return nil, err
+	}
+	r, err := e.RunOf(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if r.State != "mapping" && r.State != "ready" {
+		return nil, Refusing(409, i18n.T("import.cant_move_source", "Whose this file is can't be changed now: it is {state}.", "state", r.State))
+	}
+	earlier, err := e.earlier(ctx, r)
+	if err != nil {
+		return nil, err
+	}
+	own := ownExport(r.Kind, r.Summary.File)
+	source = cmp.Or(source, own)
+	if source != own && !slices.ContainsFunc(earlier, func(x Earlier) bool { return x.Source == source }) {
+		return nil, Refusing(400, i18n.T("import.no_source", "That is no earlier move this file can be from."))
+	}
+	if source != r.Source {
+		r.Summary.Trial = nil
+		raw, _ := json.Marshal(r.Summary)
+		if _, err := e.db.ExecContext(ctx, `UPDATE import_run SET source = ?, state = 'mapping', summary = ? WHERE id = ?`, source, string(raw), id); err != nil {
+			return nil, err
+		}
+	}
+	return e.ImportMapping(ctx, v, id)
+}

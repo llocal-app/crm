@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	base "github.com/llocal-app/crm/base/engine"
 )
 
 // The pulls' pictures. A browser test can't reach another system, so the screens of a pull are
@@ -22,14 +24,14 @@ func TestThePullsPictures(t *testing.T) {
 	e.Now = func() time.Time { return now }
 
 	sf := newFake(t, e, sfFake().serve)
-	first := pullAll(t, e, &now, must(e.StartPull(ctx, ana, "salesforce", Credentials{Address: sf.URL, ClientID: "cid", Secret: "csecret"}))(t).ID)
+	first := pullAll(t, e, &now, must(e.StartPull(ctx, ana, "salesforce", base.Credentials{Address: sf.URL, ClientID: "cid", Secret: "csecret"}))(t).ID)
 	moveAll(t, e, &now, first.ID, nil)
 
 	zd := zdFake()
 	zf := newFake(t, e, zd.serve)
 	zd.cdn = cdn(t, e).URL
-	id := must(e.StartPull(ctx, ana, "zendesk", Credentials{Address: zf.URL, ClientID: "crm", Secret: "zd-secret"}))(t).ID
-	plan := func() *ImportPlan {
+	id := must(e.StartPull(ctx, ana, "zendesk", base.Credentials{Address: zf.URL, ClientID: "crm", Secret: "zd-secret"}))(t).ID
+	plan := func() *base.ImportPlan {
 		p := must(e.ImportMapping(ctx, ana, id))(t)
 		p.Free = 944_000_000 // the one figure that is the machine's, not the move's
 		return p
@@ -74,7 +76,7 @@ func TestThePullsPictures(t *testing.T) {
 		}
 	}
 	if saved := must(e.SaveImportMapping(ctx, ana, id, mapping.Mapping))(t); saved.Problems > 0 {
-		t.Fatalf("the mapping has problems: %s", firstProblem(&saved.Mapping))
+		t.Fatalf("the mapping has problems: %s", base.FirstProblem(&saved.Mapping))
 	}
 	settle := func(dry bool, state string) map[string]any {
 		must(e.LoadImport(ctx, ana, id, dry, false))(t)
@@ -90,12 +92,12 @@ func TestThePullsPictures(t *testing.T) {
 	}
 	tried := settle(true, "ready")
 	// A trial says what would not come, a move what did not: the same file, each in its tense.
-	if ch := tried["check"].(*Check); len(ch.Refused) != 1 || !strings.Contains(ch.Refused[0].Note, "so it won’t come") {
+	if ch := tried["check"].(*base.Check); len(ch.Refused) != 1 || !strings.Contains(ch.Refused[0].Note, "so it won’t come") {
 		t.Errorf("the trial says of the file over the limit: %+v", ch.Refused)
 	}
 	now = now.Add(4 * time.Minute)
 	done := settle(false, "done")
-	if ch := done["check"].(*Check); len(ch.Refused) != 1 || !strings.Contains(ch.Refused[0].Note, "so it didn’t come") {
+	if ch := done["check"].(*base.Check); len(ch.Refused) != 1 || !strings.Contains(ch.Refused[0].Note, "so it didn’t come") {
 		t.Errorf("the move says of the file over the limit: %+v", ch.Refused)
 	}
 	pics["tried"], pics["done"] = tried, done
@@ -108,7 +110,7 @@ func TestThePullsPictures(t *testing.T) {
 		pic string
 		how *bool
 	}{{"failed", &zd.broken}, {"refused", &zd.refused}} {
-		id = must(e.StartPull(ctx, ana, "zendesk", Credentials{Address: zf.URL, ClientID: "crm", Secret: "zd-secret"}))(t).ID
+		id = must(e.StartPull(ctx, ana, "zendesk", base.Credentials{Address: zf.URL, ClientID: "crm", Secret: "zd-secret"}))(t).ID
 		*stop.how = true
 		pullAll(t, e, &now, id)
 		pics[stop.pic] = plan()

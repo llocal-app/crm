@@ -1,0 +1,211 @@
+package engine
+
+import (
+	"context"
+	"crypto/tls"
+	"database/sql"
+	"errors"
+	"fmt"
+	"net/netip"
+	"os"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/llocal-app/crm/base/i18n"
+)
+
+type Engine struct {
+	App       string
+	db        *sql.DB
+	catalog   atomic.Pointer[Catalog]
+	SettingUp sync.Mutex
+	Access    Access
+	Changed   func(...Event)
+	Now       func() time.Time
+	Sleep     func(time.Duration)
+	People    func(ctx context.Context, id int64) (*Viewer, error)
+	Data      *os.Root
+	URL       string
+	Hosts     map[string]string
+	key       []byte
+
+	registry
+	flows     atomic.Pointer[flowSet]
+	Outside   func(netip.AddrPort) bool
+	PullHosts func(vendor, host string) bool
+	PullTLS   *tls.Config
+	sameRows  atomic.Pointer[[]*sameRow]
+}
+
+type Viewer struct {
+	ID      int64
+	Name    string
+	Email   string
+	Roles   []string
+	Teams   []int64
+	Mates   []int64
+	Admin   bool
+	Through string
+	AsRole  bool
+}
+
+func (v *Viewer) Self() int64 {
+	if v == nil || v.AsRole {
+		return 0
+	}
+	return v.ID
+}
+
+type Reach struct {
+	All   bool
+	Users []int64
+	Teams []int64
+}
+
+func (r Reach) None() bool { return !r.All && len(r.Users) == 0 && len(r.Teams) == 0 }
+
+type Access interface {
+	Reach(v *Viewer, o *Object, change bool) Reach
+	May(v *Viewer, o *Object, act string) bool
+	Field(v *Viewer, f *Field) string
+}
+
+type Event struct {
+	Object string
+	ID     int64
+}
+
+type Error struct {
+	Status int
+	Text   string
+	Fields []FieldError
+	Msg    *i18n.Msg
+}
+
+type FieldError struct {
+	Field, Text string
+	Msg         *i18n.Msg `json:"-"`
+}
+
+func (f FieldError) String() string { return "{" + f.Field + " " + f.Text + "}" }
+
+type Named struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
+func (e *Error) Error() string {
+	if len(e.Fields) == 0 {
+		return e.Text
+	}
+	return e.In("en")
+}
+
+func (e *Error) In(lang string) string {
+	if e.Msg != nil {
+		return e.Msg.In(lang)
+	}
+	if len(e.Fields) == 0 {
+		return e.Text
+	}
+	lines := make([]string, len(e.Fields))
+	for i, f := range e.Fields {
+		if lines[i] = f.Text; f.Msg != nil {
+			lines[i] = f.Msg.In(lang)
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+func Refusing(status int, m i18n.Msg) *Error {
+	return &Error{Status: status, Text: m.String(), Msg: &m}
+}
+
+func RefusingOn(field string, m i18n.Msg) *Error {
+	e := Refusing(400, m)
+	e.Fields = []FieldError{Wrong(field, m)}
+	return e
+}
+
+func Wrong(field string, m i18n.Msg) FieldError { return FieldError{field, m.String(), &m} }
+
+func WrongAs(field string, err error) FieldError {
+	var refused *Error
+	if errors.As(err, &refused) {
+		return FieldError{field, refused.Error(), refused.Msg}
+	}
+	return FieldError{field, err.Error(), nil}
+}
+
+const Stamp = "2006-01-02T15:04:05Z"
+
+func Open(ctx context.Context, db *sql.DB, app string, now func() time.Time, parts ...func(*Engine)) (*Engine, error) {
+	e := &Engine{App: app, db: db, Access: Rules{}, Changed: func(...Event) {}, Now: now, Sleep: time.Sleep, Outside: PublicAddress, registry: newRegistry()}
+	e.jobs = map[string]func(context.Context, *Job) error{
+		"index": e.makeIndex, "drop_field": e.dropField, "drop_object": e.dropObject, "purge_bin": e.purgeBin, "reindex": e.reindex, "hand_on": e.handOn,
+	}
+	e.PullHosts = e.VendorHost
+	for _, part := range append([]func(*Engine){(*Engine).bell, (*Engine).automation, (*Engine).imports, (*Engine).sames}, parts...) {
+		part(e)
+	}
+	if err := e.Load(ctx); err != nil {
+		return nil, err
+	}
+	for _, start := range e.starts {
+		if err := start(ctx); err != nil {
+			return nil, err
+		}
+	}
+	made, err := e.Reconcile(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if made > 0 {
+		if err := e.Load(ctx); err != nil {
+			return nil, err
+		}
+	}
+	// Without statistics the planner guesses between the registry's partial indexes.
+	_, err = db.ExecContext(ctx, `PRAGMA optimize = 0x10002`)
+	return e, err
+}
+
+func (e *Engine) Start(do func(context.Context) error) { e.starts = append(e.starts, do) }
+
+func (e *Engine) Catalog() *Catalog { return e.catalog.Load() }
+
+func (e *Engine) Stamp() string { return e.Now().UTC().Format(Stamp) }
+
+type Queryer interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+func Each(ctx context.Context, q Queryer, query string, args []any, row func(*sql.Rows) error) error {
+	rows, err := q.QueryContext(ctx, query, args...)
+	if err != nil {
+		return fmt.Errorf("%w: %s", err, query)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		if err := row(rows); err != nil {
+			return err
+		}
+	}
+	return rows.Err()
+}
+
+func Ident(name string) string { return `"` + strings.ReplaceAll(name, `"`, `""`) + `"` }
+
+func Ints(ids []int64) string {
+	parts := make([]string, len(ids))
+	for i, id := range ids {
+		parts[i] = fmt.Sprint(id)
+	}
+	return strings.Join(parts, ", ")
+}
+
+func (e *Engine) Address(path string) string { return strings.TrimSuffix(e.URL, "/") + path }

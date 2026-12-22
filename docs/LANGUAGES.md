@@ -27,8 +27,10 @@ parts('bell.line', '{actor} updated {record}', { actor: slot('actor'), record: s
 // → [{ slot: 'actor' }, { text: ' updated ' }, { slot: 'record' }]; in Polish the order is its own.
 ```
 
-**Catalogs**: `i18n/<language>.json` at the repository's root, a flat object of key to pattern
-and an `@` header. `en.json` is never edited: `I18N_WRITE=1 go test -run TestTheCatalog .`
+**Catalogs**: two layers of `<language>.json`, the foundation's in `base/i18n/` and the CRM's in
+`i18n/` over them, each a flat object of key to pattern and an `@` header. A key is in the layer
+that says it, and the foundation's where both do. `en.json` is never edited:
+`I18N_WRITE=1 go test -run TestTheCatalog ./app`
 extracts it from the code (the TypeScript's `t`/`parts` calls, the Go's `i18n.T` calls and
 the server templates' `{{t .Lang …}}`). Every other file translates some of its keys.
 
@@ -68,7 +70,7 @@ agents and logs. Beside it, `X-Said` carries the pattern in that language and th
 the screen (`refusal()` in `api.ts`) renders it itself, so a number, a date or an amount is
 formatted the screen's way. The customer's pages (`help.go`, the booking pages) and outgoing
 mail are rendered on the server from the same catalog. One format, two readers: the Go side is
-`i18n/i18n.go` (embedded catalogs, the same subset of MessageFormat, CLDR's plural rules and
+`base/i18n/i18n.go` (embedded catalogs, the same subset of MessageFormat, CLDR's plural rules and
 number separators for the languages it has, the pseudo-locales).
 
 Go has no locale data without a new module (`golang.org/x/text`), so the server formats only
@@ -185,8 +187,8 @@ case is asked of it (`… Zatwierdza: {whom}.`), not after "przez", which would 
 The tripwire (`TestNoWordsOutsideTheCatalog`) finds words written outside the catalog in
 screens (template text, the attributes people read, prose literals and sentences joined in
 code) and in the server (refusals, `Error` texts, field errors, page templates). Each file it
-finds them in is listed in `i18n/unconverted.txt` with its count today; the list may only
-shrink (`TestTheSweepOnlyShrinks`). It counts 3,585 words in 141 files. Each group below is
+finds them in is listed in its layer's `unconverted.txt` with its count today; the words they
+hold may only get fewer. It counts 3,585 words in 141 files. Each group below is
 files no other group touches, so they can be converted in parallel:
 
 | Group | Files | Words |
@@ -199,11 +201,11 @@ files no other group touches, so they can be converted in parallel:
 | 6. Setup, automation: `setup-flow.ts`, `setup-flows.ts`, `setup-flow-words.ts`, `setup-condition.ts`, `setup-pipelines.ts`, `setup-support.ts`, `setup-forms.ts`, `setup-scoring.ts` | 8 | 578 |
 | 7. Moving and connections: `setup-move.ts`, `setup-import.ts`, `setup-pull.ts`, `setup-export.ts`, `setup-rebuild.ts`, `connections.ts` | 6 | 320 |
 | 8. Customers' pages, mail and chat: `help.go`, `book.go`, `forms.go`, `engine/booking.go`, `public.go`, `compose.go`, `notify.go`, `mail.go`, `slack.go`, `teams.go`, `zoom.go`, `chat.go`, `sequence.go`, `talk.go`, `macro.go` | 15 | 278 |
-| 9. The server's refusals: every other `.go` file listed (`engine/structure.go` 61, `flow.go` 47, `pull.go` 22, `write.go` 21, `report.go` 20, `samemerge.go` 15, …) | 59 | 488 |
+| 9. The server's refusals: every other `.go` file listed (`base/engine/structure.go` 61, `flow.go` 47, `pull.go` 22, `write.go` 21, `report.go` 20, `samemerge.go` 15, …) | 59 | 488 |
 
 The counts are a floor: the scanner does not see sentences the server builds with
-`fmt.Sprintf` or `+` outside a refusal (the bell's notice bodies in `engine/notify.go`, a
-flow's "Asked Tom to approve" in `engine/hold.go` and `flowrun.go`, Slack's "Logged on" followed
+`fmt.Sprintf` or `+` outside a refusal (the bell's notice bodies in `base/engine/notify.go`, a
+flow's "Asked Tom to approve" in `base/engine/hold.go` and `flowrun.go`, Slack's "Logged on" followed
 by links and "told 3 in Slack" in `engine/slack.go`), nor lowercase fragments kept in a map.
 Group 8 and 9 read those by hand.
 
@@ -222,14 +224,14 @@ Group 8 and 9 read those by hand.
   "Recently viewed") are stored data; `launcher.go`'s places and their other names are matched
   in English on the server, so search must also match the reader's words.
 - *Server sentences with a date or an amount*: `engine/compose.go`'s quote and mail
-  sentences, `engine/flowrun.go`'s waits, `reports.go`'s scheduled mail, `engine/booking.go`'s
+  sentences, `base/engine/flowrun.go`'s waits, `reports.go`'s scheduled mail, `engine/booking.go`'s
   times. On a screen, they move to `X-Said` values; in mail, they need the catalog's month and
   day names (section 2).
 - *Tests*: the e2e specs find things by their English names; each group runs its specs in
   English, and a converted screen gets a pseudo-locale photograph like `32-pseudo-*`.
 
-Each worker: convert the files of its group, run `I18N_WRITE=1 go test -run TestTheCatalog .`,
-take the files off `i18n/unconverted.txt` and lower `unconvertedMost` by as many, and photograph
+Each worker: convert the files of its group, run `I18N_WRITE=1 go test -run TestTheCatalog ./app`,
+take the files off `unconverted.txt` and lower the count `TestNoWordsOutsideTheCatalog` gives, and photograph
 its screens in `en-XA`, where any word still plain English is one the catalog missed.
 
 ## 9. The proof

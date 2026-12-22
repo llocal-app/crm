@@ -12,9 +12,11 @@ import (
 	"strconv"
 	"strings"
 
+	base "github.com/llocal-app/crm/base/engine"
+
 	"llocal.app/kit"
 
-	"github.com/llocal-app/crm/bundle"
+	"github.com/llocal-app/crm/base/bundle"
 	"github.com/llocal-app/crm/engine"
 )
 
@@ -22,26 +24,26 @@ import (
 // key pasted once, pulled again for what changed, the accounts two systems share, what is to
 // rebuild drafted here switched off, and the key removed when the move is finished.
 func pullRoutes(app *kit.App, a *api) {
-	app.Get("/api/setup/pulls", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Get("/api/setup/pulls", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		if !v.Admin {
-			return nil, &engine.Error{Status: http.StatusForbidden, Text: "Only an Admin changes Setup."}
+			return nil, &base.Error{Status: http.StatusForbidden, Text: "Only an Admin changes Setup."}
 		}
 		return map[string]bool{"can_keep_keys": a.e.Sealing()}, nil
 	}))
-	app.Post("/api/setup/pulls", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Post("/api/setup/pulls", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in struct {
 			From string `json:"from"`
-			engine.Credentials
+			base.Credentials
 		}
 		if err := sent(r, &in); err != nil {
 			return nil, err
 		}
 		return a.e.StartPull(r.Context(), v, in.From, in.Credentials)
 	}))
-	app.Post("/api/setup/imports/{id}/again", a.as(func(v *engine.Viewer, r *http.Request) (any, error) { return a.e.PullAgain(r.Context(), v, id(r)) }))
-	app.Post("/api/setup/imports/{id}/finish", a.as(func(v *engine.Viewer, r *http.Request) (any, error) { return a.e.FinishImport(r.Context(), v, id(r)) }))
-	app.Get("/api/setup/imports/{id}/matches", a.as(func(v *engine.Viewer, r *http.Request) (any, error) { return a.e.Matches(r.Context(), v, id(r)) }))
-	app.Put("/api/setup/imports/{id}/matches", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Post("/api/setup/imports/{id}/again", a.as(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.PullAgain(r.Context(), v, id(r)) }))
+	app.Post("/api/setup/imports/{id}/finish", a.as(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.FinishImport(r.Context(), v, id(r)) }))
+	app.Get("/api/setup/imports/{id}/matches", a.as(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.Matches(r.Context(), v, id(r)) }))
+	app.Put("/api/setup/imports/{id}/matches", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in struct {
 			Object string `json:"source_object"`
 			ID     string `json:"source_id"`
@@ -57,11 +59,11 @@ func pullRoutes(app *kit.App, a *api) {
 		return a.e.Matches(r.Context(), v, id(r))
 	}))
 	app.Post("/api/setup/imports/{id}/drafts", a.as(a.drafts))
-	app.Get("/api/setup/imports/{id}/read", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Get("/api/setup/imports/{id}/read", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		part, _ := strconv.Atoi(r.URL.Query().Get("part"))
 		return a.e.ReadThere(r.Context(), v, id(r), r.URL.Query().Get("path"), part)
 	}))
-	app.Put("/api/setup/imports/{id}/drafts", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Put("/api/setup/imports/{id}/drafts", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in struct {
 			Kind, Name, Object, Does, Note, Made string
 			SourceID                             string `json:"source_id"`
@@ -72,13 +74,13 @@ func pullRoutes(app *kit.App, a *api) {
 		place, err := a.e.KeepRebuilt(r.Context(), v, id(r), bundle.Automation{ID: in.SourceID, Kind: in.Kind, Name: in.Name, Object: in.Object, Does: in.Does, Note: in.Note}, in.Made)
 		return map[string]any{"place": place, "made": in.Made}, err
 	}))
-	app.Delete("/api/setup/imports/{id}/drafts", a.as(func(v *engine.Viewer, r *http.Request) (any, error) { return a.e.UndoRebuild(r.Context(), v, id(r)) }))
+	app.Delete("/api/setup/imports/{id}/drafts", a.as(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.UndoRebuild(r.Context(), v, id(r)) }))
 }
 
 // drafts makes, switched off, what the old system had that maps here: list views as views,
 // reports as reports, triggers as flows, macros as saved replies and SLA policies as
 // response-time policies. Each is made once; what can't be made stays to rebuild by hand.
-func (a *api) drafts(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) drafts(v *base.Viewer, r *http.Request) (any, error) {
 	ctx := r.Context()
 	m, autos, done, err := a.e.KeptMapping(ctx, v, id(r))
 	if err != nil {
@@ -94,7 +96,7 @@ func (a *api) drafts(v *engine.Viewer, r *http.Request) (any, error) {
 		if d == nil || done[i] != "" {
 			continue
 		}
-		j := slices.IndexFunc(m.Objects, func(om engine.ObjectMap) bool { return om.Source == d.Object })
+		j := slices.IndexFunc(m.Objects, func(om base.ObjectMap) bool { return om.Source == d.Object })
 		if j < 0 || m.Objects[j].To == "" || m.Objects[j].To == "activity" || m.Objects[j].To == "file" {
 			made[i] = "none:object"
 			continue
@@ -118,10 +120,10 @@ func (a *api) drafts(v *engine.Viewer, r *http.Request) (any, error) {
 		var n int64
 		switch d.Kind {
 		case "view":
-			var filters []engine.Filter
+			var filters []base.Filter
 			for _, f := range d.Filters {
 				if to := field(f.Field); to != "" && len(f.Values) > 0 {
-					filters = append(filters, engine.Filter{Field: to, Op: f.Op, Value: f.Values[0]})
+					filters = append(filters, base.Filter{Field: to, Op: f.Op, Value: f.Values[0]})
 				}
 			}
 			if len(cols) == 0 {
@@ -129,18 +131,18 @@ func (a *api) drafts(v *engine.Viewer, r *http.Request) (any, error) {
 				continue
 			}
 			thing = "view"
-			n, err = a.e.SaveView(ctx, v, om.To, engine.View{Name: au.Name, Scope: "all", Columns: cols, Filters: filters, Layout: "table"})
+			n, err = a.e.SaveView(ctx, v, om.To, base.View{Name: au.Name, Scope: "all", Columns: cols, Filters: filters, Layout: "table"})
 		case "report":
-			def := engine.Report{Object: om.To, Columns: cols}
+			def := base.Report{Object: om.To, Columns: cols}
 			if g := field(d.Group); g != "" {
-				def.Rows = []engine.By{{Field: g}}
+				def.Rows = []base.By{{Field: g}}
 			}
 			thing = "report"
 			n, err = a.draftReport(v, r, au.Name, def)
 		case "flow":
 			thing = "flow"
-			n, err = a.e.SaveFlow(ctx, v, engine.FlowSpec{Name: au.Name, Object: om.To, Trigger: cmp.Or(d.Trigger, "made_or_changed"),
-				Steps: []engine.Step{{Do: "tell", Owner: true, Message: "To rebuild: " + au.Does}}})
+			n, err = a.e.SaveFlow(ctx, v, base.FlowSpec{Name: au.Name, Object: om.To, Trigger: cmp.Or(d.Trigger, "made_or_changed"),
+				Steps: []base.Step{{Do: "tell", Owner: true, Message: "To rebuild: " + au.Does}}})
 		case "macro":
 			if strings.TrimSpace(d.Body) == "" {
 				made[i] = "none:empty"
@@ -166,7 +168,7 @@ func (a *api) drafts(v *engine.Viewer, r *http.Request) (any, error) {
 			made[i] = "none:empty"
 			continue
 		}
-		var refusal *engine.Error
+		var refusal *base.Error
 		if errors.As(err, &refusal) {
 			made[i] = "none:refused"
 			continue
@@ -182,7 +184,7 @@ func (a *api) drafts(v *engine.Viewer, r *http.Request) (any, error) {
 }
 
 // draftReport saves a report as Reports' own save does, into the folder of drafts.
-func (a *api) draftReport(v *engine.Viewer, r *http.Request, name string, def engine.Report) (int64, error) {
+func (a *api) draftReport(v *base.Viewer, r *http.Request, name string, def base.Report) (int64, error) {
 	body, _ := json.Marshal(map[string]any{"name": name, "folder": "Drafts from the move", "definition": def})
 	req := httptest.NewRequestWithContext(r.Context(), http.MethodPost, "/api/reports", bytes.NewReader(body))
 	saved, err := a.saveReport(v, req)

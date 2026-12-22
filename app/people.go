@@ -10,10 +10,10 @@ import (
 	"strings"
 	"time"
 
+	base "github.com/llocal-app/crm/base/engine"
+
 	"llocal.app/kit"
 	"llocal.app/kit/recipe"
-
-	"github.com/llocal-app/crm/engine"
 )
 
 // The people who may open the CRM, their roles and their teams are the kit's: it keeps them
@@ -38,8 +38,8 @@ func newPeople(app *kit.App, rec *recipe.Recipe) *people {
 // from their identity as the request came in, or from the roster since, for a stream opened
 // earlier. An Admin may read the CRM as one role sees it, with ?as_role=sales, to check what
 // Setup gives it: as one of the people who hold it.
-func (p *people) viewer(r *http.Request) (*engine.Viewer, error) {
-	if v, ok := r.Context().Value(machineKey{}).(*engine.Viewer); ok {
+func (p *people) viewer(r *http.Request) (*base.Viewer, error) {
+	if v, ok := r.Context().Value(machineKey{}).(*base.Viewer); ok {
 		return v, nil
 	}
 	u := kit.CurrentUser(r)
@@ -61,13 +61,13 @@ func (p *people) viewer(r *http.Request) (*engine.Viewer, error) {
 	if role := r.URL.Query().Get("as_role"); role != "" {
 		switch {
 		case !owner && !slices.Contains(roles, "admin"):
-			return nil, &engine.Error{Status: http.StatusForbidden, Text: "Only an Admin sees the CRM as a role sees it."}
+			return nil, &base.Error{Status: http.StatusForbidden, Text: "Only an Admin sees the CRM as a role sees it."}
 		case u.Agent != "":
-			return nil, &engine.Error{Status: http.StatusBadRequest, Text: "Seeing the CRM as a role is for an Admin at a screen: leave as_role out."}
+			return nil, &base.Error{Status: http.StatusBadRequest, Text: "Seeing the CRM as a role is for an Admin at a screen: leave as_role out."}
 		case r.Method != http.MethodGet:
-			return nil, &engine.Error{Status: http.StatusBadRequest, Text: "Seeing the CRM as a role only reads: leave as_role out to change anything."}
+			return nil, &base.Error{Status: http.StatusBadRequest, Text: "Seeing the CRM as a role only reads: leave as_role out to change anything."}
 		case !slices.ContainsFunc(p.roles, func(x recipe.Role) bool { return x.Name == role }):
-			return nil, &engine.Error{Status: http.StatusBadRequest, Text: role + " is not one of the CRM's roles."}
+			return nil, &base.Error{Status: http.StatusBadRequest, Text: role + " is not one of the CRM's roles."}
 		}
 		return p.holder(r.Context(), role)
 	}
@@ -78,7 +78,7 @@ func (p *people) viewer(r *http.Request) (*engine.Viewer, error) {
 // holder's own, never the Admin's who asks. The first by name who holds nothing more (no
 // other role, not Admin, not the owner); nobody holding it is a person with no records and
 // no teams, as someone given the role tomorrow would start.
-func (p *people) holder(ctx context.Context, role string) (*engine.Viewer, error) {
+func (p *people) holder(ctx context.Context, role string) (*base.Viewer, error) {
 	var number int64
 	var name, email string
 	err := p.db.QueryRowContext(ctx, `SELECT id, name, email FROM _user u WHERE gone_at IS NULL AND NOT is_owner
@@ -97,11 +97,11 @@ func (p *people) holder(ctx context.Context, role string) (*engine.Viewer, error
 
 // as is a person with these roles, and their teams: for a Manager, with everyone who shares
 // one, whose records they read under private.
-func (p *people) as(ctx context.Context, number int64, name, email, agent string, roles []string, owner bool) (*engine.Viewer, error) {
+func (p *people) as(ctx context.Context, number int64, name, email, agent string, roles []string, owner bool) (*base.Viewer, error) {
 	if len(roles) == 0 {
 		roles = []string{p.fallback}
 	}
-	v := &engine.Viewer{ID: number, Name: name, Email: email, Roles: roles, Admin: owner || slices.Contains(roles, "admin"), Through: agent}
+	v := &base.Viewer{ID: number, Name: name, Email: email, Roles: roles, Admin: owner || slices.Contains(roles, "admin"), Through: agent}
 	var teams, mates string
 	if err := p.db.QueryRowContext(ctx, `SELECT (SELECT json_group_array(group_id) FROM _user_group WHERE user_id = ?1),
 		(SELECT json_group_array(DISTINCT b.user_id) FROM _user_group a JOIN _user_group b ON b.group_id = a.group_id AND b.user_id <> ?1 WHERE a.user_id = ?1)`,
@@ -134,7 +134,7 @@ func (p *people) present(ctx context.Context) (n int, err error) {
 
 // seen notes that a person has the CRM open: the page asks for due work each minute it is
 // open. An agent working as them is not them visiting.
-func (p *people) seen(ctx context.Context, v *engine.Viewer, at time.Time) error {
+func (p *people) seen(ctx context.Context, v *base.Viewer, at time.Time) error {
 	if v == nil || v.ID == 0 || v.Through != "" {
 		return nil
 	}

@@ -188,7 +188,7 @@ interface Form {
                   @if (v.was && v.was !== v.label) {<span class="meta was-n" [title]="t('setup.field.was_why', 'Records with it keep it, under the new name')">{{ t('setup.field.was', 'was {name}', { name: v.was }) }}</span>}
                   @if (twin(i); as w) {<span class="vtwin" role="status"><app-i m="warns" [s]="14" />{{ t('setup.field.value_twin', 'Like {other}', { other: w }) }}</span>}
                   @if (field() && v.was) {
-                    <button type="button" class="vx" [attr.aria-label]="t('setup.field.retire_one', '{on, select, yes {Retire} other {Bring back}} {name}', { on: v.is_active ? 'yes' : 'no', name: v.label })" [title]="v.is_active ? t('setup.field.retire_why', 'Retire: records keep it, nobody picks it again') : t('skillset.bring_back', 'Bring back')" (click)="retire(i)"><app-i [m]="v.is_active ? 'close' : 'undo'" [s]="12" [b]="true" /></button>
+                    <button type="button" class="vx" [attr.aria-label]="t('setup.field.retire_one', '{on, select, yes {Retire} other {Bring back}} {name}', { on: v.is_active ? 'yes' : 'no', name: v.label })" [title]="v.is_active ? t('setup.field.retire_why', 'Retire: records keep it, nobody picks it again') : t('common.bring_back', 'Bring back')" (click)="retire(i)"><app-i [m]="v.is_active ? 'close' : 'undo'" [s]="12" [b]="true" /></button>
                   } @else {
                     <button type="button" class="vx" [attr.aria-label]="t('setup.field.remove_one', 'Remove {name}', { name: v.label || t('setup.field.a_value', 'value') })" (click)="drop(i, true)"><app-i m="close" [s]="12" [b]="true" /></button>
                   }

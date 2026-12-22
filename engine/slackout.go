@@ -10,7 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/llocal-app/crm/i18n"
+	base "github.com/llocal-app/crm/base/engine"
+
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 // Slack out: every message the CRM posts goes through post, which keeps a line of the alert log
@@ -31,7 +33,7 @@ type alert struct {
 	blocks     []any
 	record     int64
 	flow       int64
-	by         *Viewer
+	by         *base.Viewer
 }
 
 // post posts an alert and keeps its line of the log, whether Slack took it or not.
@@ -41,17 +43,17 @@ func (e *Engine) post(ctx context.Context, a alert) error {
 		TS string `json:"ts"`
 	}
 	err := e.slackCall(ctx, "chat.postMessage", url.Values{"channel": {a.to}, "text": {cut(a.text, 3000)}, "blocks": {string(raw)}, "unfurl_links": {"false"}}, &got)
-	var wait *rateLimited
+	var wait *base.RateLimited
 	if errors.As(err, &wait) {
 		// Slack asked to wait: the run waits and tries again, and only what came of that is logged.
 		return err
 	}
 	state, why := "sent", ""
-	var refusal *Error
+	var refusal *base.Error
 	if errors.As(err, &refusal) {
 		state, why = "failed", refusal.Error()
 		// Slack hides a private channel from an app that isn't in it: it is not found, rather than not joined.
-		if strings.Contains(why, slackWords("channel_not_found")) && (a.private || e.exists(ctx, e.db, `SELECT 1 FROM slack_channel WHERE id = ? AND is_private = 1`, a.to) == nil) {
+		if strings.Contains(why, slackWords("channel_not_found")) && (a.private || e.Exists(ctx, e.DB(), `SELECT 1 FROM slack_channel WHERE id = ? AND is_private = 1`, a.to) == nil) {
 			why = strings.Replace(why, slackWords("channel_not_found"), slackWords("not_in_channel"), 1)
 		}
 	} else if err != nil {
@@ -74,12 +76,12 @@ func (e *Engine) logAlert(ctx context.Context, a alert, state, why, ts string) e
 	}
 	name := a.toName
 	if name == "" {
-		e.db.QueryRowContext(ctx, `SELECT '#' || name FROM slack_channel WHERE id = ?`, a.to).Scan(&name)
+		e.DB().QueryRowContext(ctx, `SELECT '#' || name FROM slack_channel WHERE id = ?`, a.to).Scan(&name)
 		name = cmp.Or(name, a.to)
 	}
-	_, err := e.db.ExecContext(ctx, `INSERT INTO slack_alert (record_id, flow_id, sent_by, through, sent_to, sent_to_name, state, error, ts, sent_at) VALUES (nullif(?, 0), nullif(?, 0), ?, ?, ?, ?, ?, ?, nullif(?, ''), ?)`,
-		a.record, a.flow, by, through, a.to, cut(name, 255), state, cut(why, 500), ts, e.now())
-	e.Changed(Event{"connection", 0})
+	_, err := e.DB().ExecContext(ctx, `INSERT INTO slack_alert (record_id, flow_id, sent_by, through, sent_to, sent_to_name, state, error, ts, sent_at) VALUES (nullif(?, 0), nullif(?, 0), ?, ?, ?, ?, ?, ?, nullif(?, ''), ?)`,
+		a.record, a.flow, by, through, a.to, cut(name, 255), state, cut(why, 500), ts, e.Stamp())
+	e.Changed(base.Event{Object: "connection", ID: 0})
 	return err
 }
 
@@ -90,8 +92,8 @@ func (e *Engine) held(ctx context.Context, a alert, per string) (bool, error) {
 	if !ok || a.flow == 0 || a.record == 0 {
 		return false, nil
 	}
-	if e.exists(ctx, e.db, `SELECT 1 FROM slack_alert WHERE flow_id = ? AND record_id = ? AND sent_to = ? AND state = 'sent' AND sent_at > ?`,
-		a.flow, a.record, a.to, e.Now().Add(-period).UTC().Format(stamp)) != nil {
+	if e.Exists(ctx, e.DB(), `SELECT 1 FROM slack_alert WHERE flow_id = ? AND record_id = ? AND sent_to = ? AND state = 'sent' AND sent_at > ?`,
+		a.flow, a.record, a.to, e.Now().Add(-period).UTC().Format(base.Stamp)) != nil {
 		return false, nil
 	}
 	return true, e.logAlert(ctx, a, "held", i18n.T("slack.held", "{per, select, hour {One was posted about it within the hour.} day {One was posted about it within the day.} other {One was posted about it within the week.}}",
@@ -104,10 +106,10 @@ var keyFacts = []string{"amount", "stage_id", "close_date", "priority", "company
 
 // facts are a record's key facts as its viewer may read them: each its label and value, said as
 // the CRM says them.
-func (e *Engine) facts(ctx context.Context, v *Viewer, o *Object, id int64) ([]any, error) {
+func (e *Engine) facts(ctx context.Context, v *base.Viewer, o *base.Object, id int64) ([]any, error) {
 	var names []string
 	for _, n := range keyFacts {
-		if f := o.byName[n]; f != nil && e.Access.Field(v, f) != "hidden" && len(names) < 4 {
+		if f := o.Field(n); f != nil && e.Access.Field(v, f) != "hidden" && len(names) < 4 {
 			names = append(names, n)
 		}
 	}
@@ -121,12 +123,12 @@ func (e *Engine) facts(ctx context.Context, v *Viewer, o *Object, id int64) ([]a
 	c := e.Catalog()
 	var out []any
 	for _, n := range names {
-		said := str(row[n+".name"])
+		said := base.Str(row[n+".name"])
 		if said == "" {
-			said = c.said(ctx, e.db, o.byName[n], row[n])
+			said = c.Said(ctx, e.DB(), o.Field(n), row[n])
 		}
 		if said != "" {
-			out = append(out, map[string]any{"type": "mrkdwn", "text": "*" + mrkdwn(o.byName[n].Label) + "*\n" + mrkdwn(cut(said, 200))})
+			out = append(out, map[string]any{"type": "mrkdwn", "text": "*" + mrkdwn(o.Field(n).Label) + "*\n" + mrkdwn(cut(said, 200))})
 		}
 	}
 	return out, nil
@@ -159,18 +161,18 @@ type AlertLog struct {
 	More   bool        `json:"more"`
 }
 
-func (e *Engine) SlackAlerts(ctx context.Context, v *Viewer, before int64, state string) (*AlertLog, error) {
-	if err := admin(v); err != nil {
+func (e *Engine) SlackAlerts(ctx context.Context, v *base.Viewer, before int64, state string) (*AlertLog, error) {
+	if err := base.OnlyAdmin(v); err != nil {
 		return nil, err
 	}
 	if state != "" && state != "sent" && state != "failed" && state != "held" {
-		return nil, refusingOn("state", i18n.T("slack.alert_states", "An alert was sent, failed or held back."))
+		return nil, base.RefusingOn("state", i18n.T("slack.alert_states", "An alert was sent, failed or held back."))
 	}
 	if before <= 0 {
 		before = 1 << 62
 	}
 	out := &AlertLog{Lines: []AlertLine{}}
-	if err := e.db.QueryRowContext(ctx, `SELECT count(*) FROM slack_alert WHERE state = 'failed' AND sent_at > ?`, e.Now().Add(-24*time.Hour).UTC().Format(stamp)).Scan(&out.Failed); err != nil {
+	if err := e.DB().QueryRowContext(ctx, `SELECT count(*) FROM slack_alert WHERE state = 'failed' AND sent_at > ?`, e.Now().Add(-24*time.Hour).UTC().Format(base.Stamp)).Scan(&out.Failed); err != nil {
 		return nil, err
 	}
 	var host sql.NullString
@@ -180,7 +182,7 @@ func (e *Engine) SlackAlerts(ctx context.Context, v *Viewer, before int64, state
 		host = sql.NullString{String: ws.host, Valid: true}
 	}
 	c := e.Catalog()
-	err := each(ctx, e.db, `SELECT a.id, a.record_id, r.object_id, r.name, a.flow_id, f.name, a.sent_by, u.name, a.through, a.sent_to, a.sent_to_name, a.state, a.error, a.sent_at, coalesce(a.ts, '')
+	err := base.Each(ctx, e.DB(), `SELECT a.id, a.record_id, r.object_id, r.name, a.flow_id, f.name, a.sent_by, u.name, a.through, a.sent_to, a.sent_to_name, a.state, a.error, a.sent_at, coalesce(a.ts, '')
 		FROM slack_alert a LEFT JOIN record r ON r.id = a.record_id LEFT JOIN flow f ON f.id = a.flow_id LEFT JOIN _user u ON u.id = a.sent_by
 		WHERE a.id < ? AND (? = '' OR a.state = ?) ORDER BY a.id DESC LIMIT 101`, []any{before, state, state}, func(rows *sql.Rows) error {
 		var l AlertLine
@@ -189,10 +191,10 @@ func (e *Engine) SlackAlerts(ctx context.Context, v *Viewer, before int64, state
 		if err := rows.Scan(&l.ID, &l.Record, &object, &l.Named, &l.Flow, &l.FlowName, &l.By, &l.ByName, &l.Through, &l.To, &l.ToName, &l.State, &l.Error, &l.SentAt, &ts); err != nil {
 			return err
 		}
-		if o := c.byID[object.Int64]; o != nil {
+		if o := c.ByID[object.Int64]; o != nil {
 			l.Object = &o.Name
 			if l.Named != nil {
-				named := e.called(v, o, *l.Named)
+				named := e.Called(v, o, *l.Named)
 				l.Named = &named
 			}
 		}
@@ -256,7 +258,7 @@ func (e *Engine) slackPlaces(ctx context.Context) ([]SlackPlace, error) {
 
 // cardFor is a record's card as a flow or a person posts it: its name linking back, its key
 // facts, the words, and buttons: Open, Take it, and Done for a task or a case.
-func (e *Engine) cardFor(ctx context.Context, v *Viewer, object string, id int64, words string) ([]any, error) {
+func (e *Engine) cardFor(ctx context.Context, v *base.Viewer, object string, id int64, words string) ([]any, error) {
 	blocks, err := e.card(ctx, v, object, id, words, true)
 	if err != nil {
 		return nil, err
@@ -280,6 +282,6 @@ func alertText(name, words string) string {
 // toName is how the log names a person told in Slack.
 func toName(ctx context.Context, e *Engine, email string) string {
 	var name string
-	e.db.QueryRowContext(ctx, `SELECT name FROM _user WHERE lower(email) = lower(?)`, email).Scan(&name)
+	e.DB().QueryRowContext(ctx, `SELECT name FROM _user WHERE lower(email) = lower(?)`, email).Scan(&name)
 	return cmp.Or(name, email)
 }

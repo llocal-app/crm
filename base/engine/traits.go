@@ -1,0 +1,16 @@
+package engine
+
+import "context"
+
+type Trait struct {
+	Over, Became string
+	Private      string
+	Pick         string
+	Dress        func(context.Context, *Page, Query) error
+}
+
+func (e *Engine) Trait(object string, t Trait) { e.traits[object] = t }
+
+func (e *Engine) Unit(field, unit string) { e.units[field] = unit }
+
+func (e *Engine) Signal(name string, own bool) { e.signals[name] = own }

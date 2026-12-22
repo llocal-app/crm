@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	base "github.com/llocal-app/crm/base/engine"
 )
 
 // tokenOf is the token in an address the CRM showed once.
@@ -26,7 +28,7 @@ func tokenOf(t *testing.T, address string) string {
 func TestAnAddressTakesDataIn(t *testing.T) {
 	e := start(t)
 	e.at("2026-12-05T15:00:00Z")
-	spec := InboundSpec{Name: "Shop", Object: "contact", Mode: "upsert", Key: "email", Role: "sales", Mapping: []Mapped{
+	spec := base.InboundSpec{Name: "Shop", Object: "contact", Mode: "upsert", Key: "email", Role: "sales", Mapping: []base.Mapped{
 		{Field: "email", From: "customer.email"}, {Field: "first_name", From: "customer.first"}, {Field: "last_name", From: "customer.last"}, {Field: "source", Value: "Web"}}}
 	sample := json.RawMessage(`{"customer": {"email": "Dana@Acme.example", "first": "Dana", "last": "Reyes"}}`)
 	tried := must(e.TryInbound(ctx, ana, spec, sample))(t)
@@ -45,7 +47,7 @@ func TestAnAddressTakesDataIn(t *testing.T) {
 		t.Fatal("the address is given out again")
 	}
 	ok(t, e.ChangeField(ctx, ana, "contact", "last_name", map[string]any{"is_tracked": true}))
-	flow := e.switched(t, FlowSpec{Name: "Welcome", Object: "contact", Trigger: "made", Steps: []Step{{Do: "tell", Owner: true, Message: "{{FirstName}} came in"}}})
+	flow := e.switched(t, base.FlowSpec{Name: "Welcome", Object: "contact", Trigger: "made", Steps: []base.Step{{Do: "tell", Owner: true, Message: "{{FirstName}} came in"}}})
 	took := must(e.Receive(ctx, tok, "application/json", noHeader, sample))(t)
 	if len(took) != 1 || took[0].Outcome != "made" {
 		t.Fatalf("what arrived: %+v", took)
@@ -81,7 +83,7 @@ func TestAnAddressTakesDataIn(t *testing.T) {
 	}
 
 	// An id from the sender finds the record it made; a new address stops the old.
-	outside := InboundSpec{Name: "Orders", Object: "account", Mode: "upsert", Key: "outside_id", Role: "admin", Mapping: []Mapped{{Field: "outside_id", From: "id"}, {Field: "name", From: "company"}, {Field: "annual_revenue", From: "revenue"}}}
+	outside := base.InboundSpec{Name: "Orders", Object: "account", Mode: "upsert", Key: "outside_id", Role: "admin", Mapping: []base.Mapped{{Field: "outside_id", From: "id"}, {Field: "name", From: "company"}, {Field: "annual_revenue", From: "revenue"}}}
 	orders, address := must2(e.SaveInbound(ctx, ana, outside))(t)
 	tok = tokenOf(t, address)
 	first := must(e.Receive(ctx, tok, "application/json", noHeader, []byte(`{"id": 991, "company": "Acme", "revenue": "12,500.50"}`)))(t)[0]
@@ -97,7 +99,7 @@ func TestAnAddressTakesDataIn(t *testing.T) {
 	must(e.Receive(ctx, tokenOf(t, newer), "application/json", noHeader, []byte(`{"id": 992, "company": "Globex"}`)))(t)
 
 	// A field the role may not write, a value that isn't one, a bad mapping: each said.
-	_, _, err := e.SaveInbound(ctx, ana, InboundSpec{Name: "Bad", Object: "contact", Mode: "update", Key: "phone", Role: "nobody", Mapping: []Mapped{{Field: "nope", From: "x"}}})
+	_, _, err := e.SaveInbound(ctx, ana, base.InboundSpec{Name: "Bad", Object: "contact", Mode: "update", Key: "phone", Role: "nobody", Mapping: []base.Mapped{{Field: "nope", From: "x"}}})
 	refused(t, err, 400, "To find the record to change")
 	for _, s := range []string{"Pick the role", "have no field called nope"} {
 		if !strings.Contains(err.Error(), s) {
@@ -117,8 +119,8 @@ func noHeader(string) string { return "" }
 // sha256=; the secret is sealed.
 func TestAnAddressChecksItsSendersSignature(t *testing.T) {
 	e := start(t)
-	spec := InboundSpec{Name: "Signed", Object: "lead", Mode: "create", Role: "sales", Header: "X-Shop-Hmac", Secret: "whsec-a-long-shared-secret",
-		Mapping: []Mapped{{Field: "last_name", From: "name"}, {Field: "company", From: "company"}}}
+	spec := base.InboundSpec{Name: "Signed", Object: "lead", Mode: "create", Role: "sales", Header: "X-Shop-Hmac", Secret: "whsec-a-long-shared-secret",
+		Mapping: []base.Mapped{{Field: "last_name", From: "name"}, {Field: "company", From: "company"}}}
 	_, address := must2(e.SaveInbound(ctx, ana, spec))(t)
 	if e.count(t, `SELECT count(*) FROM inbound WHERE instr(secret, ?) > 0`, "whsec-a-long-shared-secret") != 0 {
 		t.Fatal("the secret is kept in the clear")
@@ -140,7 +142,7 @@ func TestAnAddressChecksItsSendersSignature(t *testing.T) {
 	if e.count(t, `SELECT count(*) FROM inbound_log WHERE outcome = 'refused' AND said LIKE '%doesn’t match%'`) != 3 {
 		t.Error("a wrongly signed post is not in the log")
 	}
-	_, _, err := e.SaveInbound(ctx, ana, InboundSpec{Name: "No secret", Object: "lead", Mode: "create", Role: "sales", Header: "X-Sig", Mapping: spec.Mapping})
+	_, _, err := e.SaveInbound(ctx, ana, base.InboundSpec{Name: "No secret", Object: "lead", Mode: "create", Role: "sales", Header: "X-Sig", Mapping: spec.Mapping})
 	refused(t, err, 400, "Give the secret")
 }
 

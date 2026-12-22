@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	base "github.com/llocal-app/crm/base/engine"
 )
 
 // moving is an engine with a data folder, which imports keep their uploads and staging in.
@@ -109,7 +111,7 @@ func sfBundle(t *testing.T, accounts int, revenue string, drop bool) []byte {
 }
 
 // upload sends a file in pieces, as a page does, and works the jobs it starts.
-func upload(t *testing.T, e *Engine, name string, raw []byte, piece int) *ImportRun {
+func upload(t *testing.T, e *Engine, name string, raw []byte, piece int) *base.ImportRun {
 	t.Helper()
 	r := must(e.StartImport(ctx, ana, name, int64(len(raw))))(t)
 	for at := 0; at < len(raw); at += piece {
@@ -117,7 +119,7 @@ func upload(t *testing.T, e *Engine, name string, raw []byte, piece int) *Import
 		r = must(e.AddImportPiece(ctx, ana, r.ID, int64(at), bytes.NewReader(raw[at:end])))(t)
 	}
 	drain(t, e)
-	return must(e.run(ctx, r.ID))(t)
+	return must(e.RunOf(ctx, r.ID))(t)
 }
 
 func drain(t *testing.T, e *Engine) {
@@ -135,7 +137,7 @@ func drain(t *testing.T, e *Engine) {
 func (e *Engine) countOf(t *testing.T, query string, args ...any) int64 {
 	t.Helper()
 	var n int64
-	if err := e.db.QueryRow(query, args...).Scan(&n); err != nil {
+	if err := e.DB().QueryRow(query, args...).Scan(&n); err != nil {
 		t.Fatalf("%s: %v", query, err)
 	}
 	return n
@@ -188,10 +190,10 @@ func TestAMoveComesAcrossExactly(t *testing.T) {
 		}
 	}
 	plan = must(e.SaveImportMapping(ctx, ana, r.ID, plan.Mapping))(t)
-	if plan.Problems != 0 || !plan.Kept || e.Catalog().objects["project__c"] == nil || e.Catalog().objects["account"].byName["tier__c"] == nil {
-		t.Fatalf("after saving the mapping: %d problems (%s), kept %v", plan.Problems, firstProblem(&plan.Mapping), plan.Kept)
+	if plan.Problems != 0 || !plan.Kept || e.Catalog().ByName["project__c"] == nil || e.Catalog().ByName["account"].Field("tier__c") == nil {
+		t.Fatalf("after saving the mapping: %d problems (%s), kept %v", plan.Problems, base.FirstProblem(&plan.Mapping), plan.Kept)
 	}
-	if _, ok := e.Catalog().objects["account"].byName["industry"].pick("Quarrying", false); !ok {
+	if _, ok := e.Catalog().ByName["account"].Field("industry").PickValue("Quarrying", false); !ok {
 		t.Error("Quarrying was not added to Industry")
 	}
 
@@ -199,26 +201,26 @@ func TestAMoveComesAcrossExactly(t *testing.T) {
 	records := e.countOf(t, `SELECT count(*) FROM record`)
 	must(e.LoadImport(ctx, ana, r.ID, true, false))(t)
 	drain(t, e)
-	r = must(e.run(ctx, r.ID))(t)
-	if r.State != "ready" || r.summary.Trial == nil || e.countOf(t, `SELECT count(*) FROM record`) != records || e.countOf(t, `SELECT count(*) FROM item`) != 0 {
-		t.Fatalf("after the trial: %s, %+v; %d records", r.State, r.summary.Trial, e.countOf(t, `SELECT count(*) FROM record`))
+	r = must(e.RunOf(ctx, r.ID))(t)
+	if r.State != "ready" || r.Summary.Trial == nil || e.countOf(t, `SELECT count(*) FROM record`) != records || e.countOf(t, `SELECT count(*) FROM item`) != 0 {
+		t.Fatalf("after the trial: %s, %+v; %d records", r.State, r.Summary.Trial, e.countOf(t, `SELECT count(*) FROM record`))
 	}
-	trial := r.summary.Trial
+	trial := r.Summary.Trial
 	// Records are counted as records: the task refused, the call and the file are counted apart;
 	// and Lou, in the file twice and a lead converted there, is one record of the fourteen rows.
 	if trial.Line != "All 14 rows would come across, as 12 records. 1 needs a look." || trial.Total != 14 || trial.Records != 12 || trial.Empty != 2 {
 		t.Errorf("the trial says %q, with %d lookups left empty; refused %+v", trial.Line, trial.Empty, trial.Refused)
 	}
 	// Which links those are, each by its row, its field here and what it pointed at there.
-	if links := must(e.ImportEmptyLinks(ctx, ana, r.ID))(t); len(links) != int(trial.Empty) || slices.ContainsFunc(links, func(x EmptyLink) bool { return x.Name == "" || x.Field == "" || x.To == "" }) {
+	if links := must(e.ImportEmptyLinks(ctx, ana, r.ID))(t); len(links) != int(trial.Empty) || slices.ContainsFunc(links, func(x base.EmptyLink) bool { return x.Name == "" || x.Field == "" || x.To == "" }) {
 		t.Errorf("the links left empty, named: %+v", links)
 	}
 
 	// The move.
 	must(e.LoadImport(ctx, ana, r.ID, false, false))(t)
 	drain(t, e)
-	r = must(e.run(ctx, r.ID))(t)
-	ch := r.summary.Check
+	r = must(e.RunOf(ctx, r.ID))(t)
+	ch := r.Summary.Check
 	if r.State != "done" || ch == nil || ch.Line != "All 14 rows came across, as 12 records. 1 needs a look." || ch.Differ != 0 {
 		t.Fatalf("after the move: %s %+v", r.State, ch)
 	}
@@ -265,7 +267,7 @@ func TestAMoveComesAcrossExactly(t *testing.T) {
 		t.Error("Dana's lead does not point at Dana")
 	}
 	deal := must(e.Get(ctx, ana, "opportunity", id("Opportunity:006B"), []string{"amount", "stage_id"}))(t)
-	if deal["amount"] != int64(450050) || e.Catalog().stages[num(deal["stage_id"])].Name != "Qualification" {
+	if deal["amount"] != int64(450050) || e.Catalog().StageByID[base.Num(deal["stage_id"])].Name != "Qualification" {
 		t.Errorf("Quarry belts: %v", deal)
 	}
 	if p := must(e.Get(ctx, ana, "project__c", id("Project__c:a01A"), []string{"name", "budget__c", "account__c"}))(t); p["budget__c"] != int64(5000000) || p["account__c"] != id("Account:001A") {
@@ -284,33 +286,33 @@ func TestAMoveComesAcrossExactly(t *testing.T) {
 	// A second run of the same source changes nothing, and says so: each row matched what is here, as it was.
 	history := e.countOf(t, `SELECT count(*) FROM field_history`)
 	var updated, now string
-	e.db.QueryRow(`SELECT max(updated_at) || count(*) FROM record`).Scan(&updated)
+	e.DB().QueryRow(`SELECT max(updated_at) || count(*) FROM record`).Scan(&updated)
 	again := upload(t, e, "salesforce.zip", raw, 1<<20)
 	must(e.LoadImport(ctx, ana, again.ID, false, false))(t)
 	drain(t, e)
-	again = must(e.run(ctx, again.ID))(t)
-	if again.Line != "All 14 rows came across, as 12 records already here: nothing changed. 1 needs a look." || again.summary.Check.Objects[0].Unchanged != 3 || e.countOf(t, `SELECT count(*) FROM field_history`) != history ||
-		e.db.QueryRow(`SELECT max(updated_at) || count(*) FROM record`).Scan(&now) != nil || now != updated || e.countOf(t, `SELECT count(*) FROM external_ref WHERE import_run_id = ?`, again.ID) != 0 {
-		t.Errorf("a second run: %q, %+v", again.Line, again.summary.Check.Objects[0])
-		for _, o := range again.summary.Check.Objects {
+	again = must(e.RunOf(ctx, again.ID))(t)
+	if again.Line != "All 14 rows came across, as 12 records already here: nothing changed. 1 needs a look." || again.Summary.Check.Objects[0].Unchanged != 3 || e.countOf(t, `SELECT count(*) FROM field_history`) != history ||
+		e.DB().QueryRow(`SELECT max(updated_at) || count(*) FROM record`).Scan(&now) != nil || now != updated || e.countOf(t, `SELECT count(*) FROM external_ref WHERE import_run_id = ?`, again.ID) != 0 {
+		t.Errorf("a second run: %q, %+v", again.Line, again.Summary.Check.Objects[0])
+		for _, o := range again.Summary.Check.Objects {
 			t.Logf("%+v", o)
 		}
-		for _, sm := range again.summary.Check.Samples {
+		for _, sm := range again.Summary.Check.Samples {
 			for _, p := range sm.Fields {
 				if !p.Same {
 					t.Logf("%s %s: %v %v", sm.ID, p.Field, p.There, p.Here)
 				}
 			}
 		}
-		t.Logf("%+v %+v", again.summary.Check.Sums, again.summary.Check.Pipeline)
+		t.Logf("%+v %+v", again.Summary.Check.Sums, again.Summary.Check.Pipeline)
 	}
 
 	// A record changed there is updated here, and only it.
 	changed := upload(t, e, "salesforce.zip", sfBundle(t, 3, "2600000", false), 1<<20)
 	must(e.LoadImport(ctx, ana, changed.ID, false, false))(t)
 	drain(t, e)
-	changed = must(e.run(ctx, changed.ID))(t)
-	if co := changed.summary.Check.Objects[0]; co.Updated != 1 || co.Unchanged != 2 {
+	changed = must(e.RunOf(ctx, changed.ID))(t)
+	if co := changed.Summary.Check.Objects[0]; co.Updated != 1 || co.Unchanged != 2 {
 		t.Errorf("a changed record: %+v", co)
 	}
 	if g := must(e.Get(ctx, ana, "account", id("Account:001A"), []string{"annual_revenue"}))(t); g["annual_revenue"] != int64(260000000) {
@@ -321,11 +323,11 @@ func TestAMoveComesAcrossExactly(t *testing.T) {
 	dropped := upload(t, e, "salesforce.zip", sfBundle(t, 3, "2600000", true), 1<<20)
 	must(e.LoadImport(ctx, ana, dropped.ID, false, false))(t)
 	drain(t, e)
-	dropped = must(e.run(ctx, dropped.ID))(t)
+	dropped = must(e.RunOf(ctx, dropped.ID))(t)
 	if dropped.Line != "13 of 14 rows came across, as 11 records. 2 need a look." {
 		t.Errorf("with an account dropped: %q", dropped.Line)
 	}
-	if _, err := e.db.Exec(`UPDATE opportunity SET amount = amount + 1 WHERE id = ?`, id("Opportunity:006A")); err != nil {
+	if _, err := e.DB().Exec(`UPDATE opportunity SET amount = amount + 1 WHERE id = ?`, id("Opportunity:006A")); err != nil {
 		t.Fatal(err)
 	}
 	if again := must(e.CheckImport(ctx, ana, r.ID))(t); !strings.HasSuffix(again.Line, "values differ.") && !strings.HasSuffix(again.Line, "1 value differs.") {
@@ -337,9 +339,9 @@ func TestAMoveComesAcrossExactly(t *testing.T) {
 	mine := must(e.Create(ctx, ana, "opportunity", map[string]any{"name": "Made here", "close_date": "2027-03-01", "account_id": id("Account:001B")}))(t)
 	must(e.UndoImport(ctx, ana, r.ID))(t)
 	drain(t, e)
-	r = must(e.run(ctx, r.ID))(t)
+	r = must(e.RunOf(ctx, r.ID))(t)
 	// It says what went and what stayed, naming each kept record and why it stayed.
-	u := r.summary.Undo
+	u := r.Summary.Undo
 	if r.State != "undone" || u == nil || u.Kept != 2 || u.KeptLine != "Kept 2 records changed here since, or that something here points at." || !strings.HasPrefix(u.Line, "Removed ") || strings.Contains(u.Line, "Kept") {
 		t.Fatalf("after Undo: %s %+v", r.State, u)
 	}
@@ -382,7 +384,7 @@ func TestAHostileUploadIsRefused(t *testing.T) {
 	}
 	_, err := e.StartImport(ctx, ana, "notes.pdf", 10)
 	refused(t, err, 400, "Save it as one of those")
-	_, err = e.StartImport(ctx, ana, "big.zip", ImportMost+1)
+	_, err = e.StartImport(ctx, ana, "big.zip", base.ImportMost+1)
 	refused(t, err, 400, "over 4 GB")
 	r = must(e.StartImport(ctx, ana, "x.csv", 10))(t)
 	_, err = e.AddImportPiece(ctx, ana, r.ID, 4, strings.NewReader("abc"))
@@ -396,7 +398,7 @@ func TestAHostileUploadIsRefused(t *testing.T) {
 		t.Fatalf("received %d", r.Received)
 	}
 	drain(t, e)
-	if r = must(e.run(ctx, r.ID))(t); r.State != "mapping" {
+	if r = must(e.RunOf(ctx, r.ID))(t); r.State != "mapping" {
 		t.Errorf("a CSV sent in pieces: %s %q", r.State, r.Error)
 	}
 }
@@ -416,8 +418,8 @@ func TestStagingIsTheDocument(t *testing.T) {
 		}
 		return strings.Join(out, " ")
 	}
-	if plain(block) != plain(stagingSQL) {
-		t.Errorf("staging is made as\n%s\nand docs/SCHEMA.md says\n%s", plain(stagingSQL), plain(block))
+	if plain(block) != plain(base.StagingSQL) {
+		t.Errorf("staging is made as\n%s\nand docs/SCHEMA.md says\n%s", plain(base.StagingSQL), plain(block))
 	}
 }
 
@@ -433,8 +435,8 @@ func TestAManifestThatLies(t *testing.T) {
 	r := upload(t, e, "liar.zip", raw, 64)
 	must(e.LoadImport(ctx, ana, r.ID, false, false))(t)
 	drain(t, e)
-	r = must(e.run(ctx, r.ID))(t)
-	ch := r.summary.Check
+	r = must(e.RunOf(ctx, r.ID))(t)
+	ch := r.Summary.Check
 	if ch.Line != "1 of 5 records came across. 4 need a look." || len(ch.Refused) != 2 || ch.Refused[0].Name != "Liar" || !strings.Contains(ch.Refused[0].Note, "isn't money") || !strings.Contains(ch.Refused[1].Note, "same id") {
 		t.Errorf("a manifest that lies: %q %+v", ch.Line, ch.Refused)
 	}

@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"time"
 
+	base "github.com/llocal-app/crm/base/engine"
+
 	"llocal.app/kit"
 
 	"github.com/llocal-app/crm/engine"
@@ -48,29 +50,29 @@ import (
 // before. It answers at once, then does the work and replies through Slack's delayed reply.
 func chatRoutes(app *kit.App, a *api) {
 	app.Post("/slack", a.slack)
-	app.Post("/api/setup/connections/{kind}/test", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Post("/api/setup/connections/{kind}/test", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		if err := a.e.TestApp(r.Context(), v, r.PathValue("kind")); err != nil {
 			return nil, err
 		}
 		return a.e.ConnectionsOf(r.Context(), v)
 	}))
-	app.Get("/api/setup/slack/channels", a.as(func(v *engine.Viewer, r *http.Request) (any, error) { return a.e.SlackChannels(r.Context(), v) }))
-	app.Get("/api/setup/slack/reading", a.as(func(v *engine.Viewer, r *http.Request) (any, error) { return a.e.SlackReading(r.Context(), v) }))
-	app.Put("/api/setup/slack/reading/{id}", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Get("/api/setup/slack/channels", a.as(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.SlackChannels(r.Context(), v) }))
+	app.Get("/api/setup/slack/reading", a.as(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.SlackReading(r.Context(), v) }))
+	app.Put("/api/setup/slack/reading/{id}", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in engine.SlackTie
 		if err := sent(r, &in); err != nil {
 			return nil, err
 		}
 		return a.e.TieSlack(r.Context(), v, r.PathValue("id"), in)
 	}))
-	app.Get("/api/setup/slack/alerts", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Get("/api/setup/slack/alerts", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		before, _ := strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
 		return a.e.SlackAlerts(r.Context(), v, before, r.URL.Query().Get("state"))
 	}))
-	app.Get("/api/records/{object}/{id}/slack", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Get("/api/records/{object}/{id}/slack", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		return a.e.TimelineOf(r.Context(), v, r.PathValue("object"), id(r), []string{"chat"}, r.URL.Query().Get("after"), 50, false)
 	}))
-	app.Post("/api/setup/teams", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Post("/api/setup/teams", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in struct {
 			Name string `json:"name"`
 			URL  string `json:"url"`
@@ -81,15 +83,15 @@ func chatRoutes(app *kit.App, a *api) {
 		made, err := a.e.SaveTeamsChannel(r.Context(), v, in.Name, in.URL)
 		return map[string]int64{"id": made}, err
 	}))
-	app.Delete("/api/setup/teams/{id}", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Delete("/api/setup/teams/{id}", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		return nil, a.e.RemoveTeamsChannel(r.Context(), v, id(r))
 	}))
-	app.Post("/api/setup/teams/{id}/test", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Post("/api/setup/teams/{id}/test", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		return nil, a.e.TestTeamsChannel(r.Context(), v, id(r))
 	}))
-	app.Get("/api/zoom/me", a.as(func(v *engine.Viewer, r *http.Request) (any, error) { return a.e.ZoomHost(r.Context(), v) }))
-	app.Get("/api/setup/zoom/hosts", a.as(func(v *engine.Viewer, r *http.Request) (any, error) { return a.e.ZoomHosts(r.Context(), v) }))
-	app.Put("/api/setup/zoom/hosts/{id}", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Get("/api/zoom/me", a.as(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.ZoomHost(r.Context(), v) }))
+	app.Get("/api/setup/zoom/hosts", a.as(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.ZoomHosts(r.Context(), v) }))
+	app.Put("/api/setup/zoom/hosts/{id}", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in struct {
 			Email string `json:"zoom_email"`
 		}
@@ -101,11 +103,11 @@ func chatRoutes(app *kit.App, a *api) {
 		}
 		return a.e.ZoomHosts(r.Context(), v)
 	}))
-	app.Post("/api/events/{id}/zoom", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Post("/api/events/{id}/zoom", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		link, err := a.e.ZoomLink(r.Context(), v, id(r))
 		return map[string]string{"meeting_url": link}, err
 	}))
-	app.Post("/api/notify", a.as(func(v *engine.Viewer, r *http.Request) (any, error) {
+	app.Post("/api/notify", a.as(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in engine.Tell
 		if err := sent(r, &in); err != nil {
 			return nil, err
@@ -135,7 +137,7 @@ func (a *api) slack(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	answer, job, err := a.e.Heard(r.Context(), r.Header, body)
-	var refusal *engine.Error
+	var refusal *base.Error
 	if errors.As(err, &refusal) {
 		w.Header().Set("X-Slack-No-Retry", "1")
 		http.Error(w, refusal.Error(), refusal.Status)

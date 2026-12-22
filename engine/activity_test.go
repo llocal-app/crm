@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	base "github.com/llocal-app/crm/base/engine"
 )
 
 // talking is an engine with somewhere to keep files.
@@ -27,27 +29,27 @@ func talking(t *testing.T) *Engine {
 	return e
 }
 
-var vic = &Viewer{ID: 5, Name: "Vic Lund", Roles: []string{"viewer"}}
+var vic = &base.Viewer{ID: 5, Name: "Vic Lund", Roles: []string{"viewer"}}
 
 // at is a fixed clock.
 func at(e *Engine, when string) {
-	now, _ := time.Parse(stamp, when)
+	now, _ := time.Parse(base.Stamp, when)
 	e.Now = func() time.Time { return now }
 }
 
 // sweepActivity is every way activities read, for the sweep: the timeline, a record's own, files, tags,
 // followers and attendees of every record already seen, the views of tasks, the calendar,
 // the bell, and every file by its id.
-func sweepActivity(t *testing.T, e *Engine, v *Viewer, seen map[int64]bool) []any {
+func sweepActivity(t *testing.T, e *Engine, v *base.Viewer, seen map[int64]bool) []any {
 	t.Helper()
 	var all []any
 	c := e.Catalog()
 	for _, id := range keysOf(seen) {
 		var kind int64
-		if err := e.db.QueryRow(`SELECT object_id FROM record WHERE id = ? AND deleted_at IS NULL`, id).Scan(&kind); err != nil {
+		if err := e.DB().QueryRow(`SELECT object_id FROM record WHERE id = ? AND deleted_at IS NULL`, id).Scan(&kind); err != nil {
 			continue
 		}
-		object := c.byID[kind].Name
+		object := c.ByID[kind].Name
 		for after := ""; ; {
 			line := must(e.Timeline(ctx, v, object, id, nil, after, 2))(t)
 			all = append(all, line)
@@ -90,7 +92,7 @@ func sweepActivity(t *testing.T, e *Engine, v *Viewer, seen map[int64]bool) []an
 	notices, unread, err := e.Bell(ctx, v, 0, 100)
 	ok(t, err)
 	all = append(all, notices, unread)
-	rows, err := e.db.Query(`SELECT id FROM file`)
+	rows, err := e.DB().Query(`SELECT id FROM file`)
 	ok(t, err)
 	var files []int64
 	for rows.Next() {
@@ -139,7 +141,7 @@ func kinds(line []map[string]any) string {
 func TestATimelineShowsEachKindInOrder(t *testing.T) {
 	e := talking(t)
 	acme, dana, deal := scene(t, e)
-	ok(t, second(e.db.Exec(`INSERT INTO follower (record_id, user_id) VALUES (?, 1)`, deal)))
+	ok(t, second(e.DB().Exec(`INSERT INTO follower (record_id, user_id) VALUES (?, 1)`, deal)))
 	note := must(e.LogActivity(ctx, ben, Activity{Kind: "note", Records: []int64{deal}, Body: "Wants it before the January closure.", Mentions: []int64{1},
 		OccurredAt: "2026-12-01T09:00:00Z"}))(t)
 	call := must(e.LogActivity(ctx, ben, Activity{Kind: "call", Records: []int64{deal}, Who: []int64{dana}, Outcome: "Reached", Duration: ptr(int64(240)), Body: "Delivery in two weeks",
@@ -203,7 +205,7 @@ func TestATimelineShowsEachKindInOrder(t *testing.T) {
 
 	// A note or a call is changed and removed by whoever wrote it, or an Admin; removed, it waits in the Recycle Bin and comes back whole.
 	body := "Wants it before the closure in January."
-	if err, is := e.ChangeActivity(ctx, cy, note.Item, nil, &body).(*Error); !is || err.Status != 403 && err.Status != 404 {
+	if err, is := e.ChangeActivity(ctx, cy, note.Item, nil, &body).(*base.Error); !is || err.Status != 403 && err.Status != 404 {
 		t.Errorf("Cy changes Ben's note: %v", err)
 	}
 	ok(t, e.ChangeActivity(ctx, ben, note.Item, nil, &body))
@@ -212,7 +214,7 @@ func TestATimelineShowsEachKindInOrder(t *testing.T) {
 	if e.count(t, `SELECT count(*) FROM conversation c JOIN item i ON i.conversation_id = c.id WHERE i.id = ?`, note.Item) != 0 {
 		t.Error("a removed note's thread stayed")
 	}
-	for _, v := range []*Viewer{ana, ben} {
+	for _, v := range []*base.Viewer{ana, ben} {
 		if binned := must(e.BinnedActivities(ctx, v))(t); len(binned) != 1 || binned[0]["id"] != note.Item || binned[0]["said"] == "" {
 			t.Errorf("%s's bin of notes: %v", v.Name, binned)
 		}
@@ -264,7 +266,7 @@ func TestTasks(t *testing.T) {
 	e := talking(t)
 	acme, dana, deal := scene(t, e)
 	at(e, "2026-12-05T12:00:00Z")
-	ok(t, second(e.db.Exec(`INSERT INTO user_setting (user_id, time_zone) VALUES (2, 'Pacific/Kiritimati')`))) // already the 6th there
+	ok(t, second(e.DB().Exec(`INSERT INTO user_setting (user_id, time_zone) VALUES (2, 'Pacific/Kiritimati')`))) // already the 6th there
 	task := func(values map[string]any) int64 {
 		values["owner_id"] = int64(2)
 		return must(e.Create(ctx, ana, "task", values))(t)
@@ -275,7 +277,7 @@ func TestTasks(t *testing.T) {
 	if got := must(e.Get(ctx, ben, "task", today, []string{"account_id"}))(t); got["account_id"] != acme {
 		t.Errorf("a task about the deal belongs to %v", got["account_id"])
 	}
-	count := func(view, whose string, v *Viewer) int {
+	count := func(view, whose string, v *base.Viewer) int {
 		return len(must(e.Tasks(ctx, v, view, whose, "", 0))(t).Records)
 	}
 	if count("today", "mine", ben) != 1 || count("overdue", "mine", ben) != 1 || count("upcoming", "mine", ben) != 1 || count("done", "mine", ben) != 0 {
@@ -315,7 +317,7 @@ func TestTasks(t *testing.T) {
 	ok(t, e.Update(ctx, ben, "task", late, map[string]any{"reminder_at": "2026-12-05T11:59:00Z"}, nil))
 	ok(t, e.Read(ctx, ben, 0))
 	for range 2 {
-		ok(t, e.due(ctx, &Job{Progress: map[string]int64{"at": time.Date(2026, 12, 5, 11, 0, 0, 0, time.UTC).Unix()}}))
+		ok(t, e.due(ctx, &base.Job{Progress: map[string]int64{"at": time.Date(2026, 12, 5, 11, 0, 0, 0, time.UTC).Unix()}}))
 	}
 	notices, unread := must2(e.Bell(ctx, ben, 0, 0))(t)
 	if unread != 2 || notices[0].Kind != "task_due" || notices[1].Kind != "task_due" {
@@ -354,7 +356,7 @@ func TestTheNextStepFollowsItsTasks(t *testing.T) {
 
 func TestTodayIsWhatIsOpenAndWhatWasTickedToday(t *testing.T) {
 	e := talking(t)
-	ok(t, second(e.db.Exec(`INSERT INTO user_setting (user_id, time_zone) VALUES (2, 'UTC')`)))
+	ok(t, second(e.DB().Exec(`INSERT INTO user_setting (user_id, time_zone) VALUES (2, 'UTC')`)))
 	at(e, "2026-12-04T12:00:00Z")
 	early := must(e.Create(ctx, ben, "task", map[string]any{"subject": "Ticked early", "due_date": "2026-12-05"}))(t)
 	ok(t, e.CompleteTask(ctx, ben, early))
@@ -388,10 +390,10 @@ func TestTheBellSaysATasksDayAndACasesSubject(t *testing.T) {
 	task := must(e.Create(ctx, ben, "task", map[string]any{"subject": "Call Dana", "due_date": "2026-12-04", "what_id": acme}))(t)
 	oven := must(e.Create(ctx, ben, "case", map[string]any{"subject": "Oven not heating"}))(t)
 	for _, line := range [][2]any{{"task_due", task}, {"sla_breach", oven}} {
-		ok(t, second(e.db.Exec(`INSERT INTO notification (user_id, kind, record_id, created_at) VALUES (?, ?, ?, '2026-12-05T00:05:00Z')`, ben.ID, line[0], line[1])))
+		ok(t, second(e.DB().Exec(`INSERT INTO notification (user_id, kind, record_id, created_at) VALUES (?, ?, ?, '2026-12-05T00:05:00Z')`, ben.ID, line[0], line[1])))
 	}
-	lines := func() map[string]Notice {
-		out := map[string]Notice{}
+	lines := func() map[string]base.Notice {
+		out := map[string]base.Notice{}
 		notices, _ := must2(e.Bell(ctx, ben, 0, 0))(t)
 		for _, n := range notices {
 			out[n.Kind] = n
@@ -402,7 +404,7 @@ func TestTheBellSaysATasksDayAndACasesSubject(t *testing.T) {
 	if got["task_due"].Due != "2026-12-04" || got["task_due"].About != "Acme" || got["sla_breach"].Subject != "Oven not heating" || got["sla_breach"].Name == "" || got["task_due"].Subject != "" || got["sla_breach"].Due != "" {
 		t.Errorf("the bell: %+v", got)
 	}
-	e.Access = fence{reach: func(*Viewer, *Object, bool) Reach { return Reach{All: true} }, fields: map[string]string{"task.due_date": "hidden", "case.subject": "hidden", "task.what_id": "hidden"}}
+	e.Access = fence{reach: func(*base.Viewer, *base.Object, bool) base.Reach { return base.Reach{All: true} }, fields: map[string]string{"task.due_date": "hidden", "case.subject": "hidden", "task.what_id": "hidden"}}
 	if got := lines(); got["task_due"].Due != "" || got["sla_breach"].Subject != "" || got["task_due"].About != "" {
 		t.Errorf("the bell, the fields hidden: %+v", got)
 	}
@@ -418,7 +420,7 @@ func TestTheBellSaysATasksDayAndACasesSubject(t *testing.T) {
 func TestTheCalendar(t *testing.T) {
 	e := talking(t)
 	at(e, "2026-12-05T12:00:00Z") // a Saturday
-	event := func(v *Viewer, subject, start, end string, more map[string]any) {
+	event := func(v *base.Viewer, subject, start, end string, more map[string]any) {
 		values := map[string]any{"subject": subject, "start_at": start, "end_at": end}
 		for k, v := range more {
 			values[k] = v
@@ -480,7 +482,7 @@ func TestTheBellIsNewestFirst(t *testing.T) {
 	_, _, deal := scene(t, e)
 	var ids []int64
 	for _, at := range []string{"2026-12-06T10:00:00Z", "2026-12-06T12:00:00Z", "2026-12-06T09:00:00Z", "2026-12-06T11:00:00Z", "2026-12-06T12:00:00Z"} {
-		res := must(e.db.Exec(`INSERT INTO notification (user_id, kind, record_id, actor_id, created_at) VALUES (?, 'mentioned', ?, ?, ?)`, ana.ID, deal, ben.ID, at))(t)
+		res := must(e.DB().Exec(`INSERT INTO notification (user_id, kind, record_id, actor_id, created_at) VALUES (?, 'mentioned', ?, ?, ?)`, ana.ID, deal, ben.ID, at))(t)
 		ids = append(ids, must(res.LastInsertId())(t))
 	}
 	var got, want []int64
@@ -509,7 +511,7 @@ func TestTheBellIsNewestFirst(t *testing.T) {
 func TestTheBell(t *testing.T) {
 	e := talking(t)
 	_, _, deal := scene(t, e)
-	ok(t, second(e.db.Exec(`INSERT INTO follower (record_id, user_id) VALUES (?, 1), (?, 3)`, deal, deal)))
+	ok(t, second(e.DB().Exec(`INSERT INTO follower (record_id, user_id) VALUES (?, 1), (?, 3)`, deal, deal)))
 	ok(t, e.Update(ctx, ben, "opportunity", deal, map[string]any{"stage_id": "Qualification"}, nil))
 	ok(t, e.Update(ctx, ben, "opportunity", deal, map[string]any{"stage_id": "Qualification", "amount": 1}, nil))
 	ok(t, e.Update(ctx, ben, "opportunity", deal, map[string]any{"stage_id": "Needs Analysis"}, nil))
@@ -533,8 +535,8 @@ func TestTheBell(t *testing.T) {
 		t.Errorf("the deal's followers: %v", got)
 	}
 	refused(t, second(e.Followers(ctx, cy, "opportunity", deal)), 404, "isn't yours to see")
-	ok(t, second(e.db.Exec(`UPDATE notification SET created_at = '2026-01-01T00:00:00Z' WHERE id = ?`, notices[1].ID)))
-	ok(t, e.trimBell(ctx, &Job{Progress: map[string]int64{}}))
+	ok(t, second(e.DB().Exec(`UPDATE notification SET created_at = '2026-01-01T00:00:00Z' WHERE id = ?`, notices[1].ID)))
+	ok(t, e.TrimBell(ctx, &base.Job{Progress: map[string]int64{}}))
 	if left := e.count(t, `SELECT count(*) FROM notification`); left != 3 {
 		t.Errorf("%d notifications after the trim", left)
 	}
@@ -569,7 +571,7 @@ func TestFiles(t *testing.T) {
 			t.Errorf("%s is %+v", name, got)
 		}
 	}
-	refused(t, second(e.AddFile(ctx, ben, "account", acme, "big.bin", io.LimitReader(zeros{}, FileMost+1))), 413, "over 25 MB")
+	refused(t, second(e.AddFile(ctx, ben, "account", acme, "big.bin", io.LimitReader(zeros{}, base.FileMost+1))), 413, "over 25 MB")
 	refused(t, second(e.AddFile(ctx, ben, "account", acme, "empty", strings.NewReader(""))), 400, "empty")
 	if got := must(e.AddFile(ctx, ben, "account", acme, "../../etc/passwd", strings.NewReader("x")))(t); got.Name != "passwd" {
 		t.Errorf("a name with a path in it: %q", got.Name)
@@ -580,14 +582,13 @@ func TestFiles(t *testing.T) {
 	if e.count(t, `SELECT count(DISTINCT sha256) FROM file WHERE id IN (?, ?)`, big.ID, twice.ID) != 1 {
 		t.Error("the same bytes were kept twice")
 	}
-	stored := stored(big.sha)
 	ok(t, e.RemoveFile(ctx, ben, big.ID))
-	if _, err := e.Data.Stat(stored); err != nil {
+	if _, err := e.OpenFile(big); err != nil {
 		t.Error("bytes another file has were removed")
 	}
 	refused(t, e.RemoveFile(ctx, vic, twice.ID), 403, "change this account")
 	ok(t, e.RemoveFile(ctx, ana, twice.ID))
-	if _, err := e.Data.Stat(stored); err == nil {
+	if _, err := e.OpenFile(big); err == nil {
 		t.Error("bytes no file has were kept")
 	}
 	secret := must(e.AddFile(ctx, ben, "opportunity", deal, "terms.pdf", strings.NewReader("%PDF-1.7 secret terms")))(t)
@@ -630,10 +631,10 @@ func TestTags(t *testing.T) {
 	if got := must(e.Tags(ctx, cy, "account", acme))(t); len(got) != 1 || got[0].Name != "VIP" {
 		t.Errorf("Acme's tags: %v", got)
 	}
-	if got := ids(must(e.List(ctx, ben, Query{Object: "account", Tag: "vip"}))(t)); len(got) != 1 || got[0] != acme {
+	if got := ids(must(e.List(ctx, ben, base.Query{Object: "account", Tag: "vip"}))(t)); len(got) != 1 || got[0] != acme {
 		t.Errorf("accounts tagged vip: %v", got)
 	}
-	if got := ids(must(e.List(ctx, cy, Query{Object: "opportunity", Tag: "rush"}))(t)); len(got) != 0 {
+	if got := ids(must(e.List(ctx, cy, base.Query{Object: "opportunity", Tag: "rush"}))(t)); len(got) != 0 {
 		t.Errorf("Cy finds Ben's deal by its tag: %v", got)
 	}
 	refused(t, e.Tag(ctx, cy, "opportunity", deal, "Mine"), 404, "")
@@ -657,7 +658,7 @@ func (zeros) Read(p []byte) (int, error) { clear(p); return len(p), nil }
 // stay, their files' bytes go, and one line that names nobody says it was done.
 func TestErasingAPerson(t *testing.T) {
 	e := talking(t)
-	e.Before("case", func(ctx context.Context, tx *sql.Tx, ch *Change) error {
+	e.Before("case", func(ctx context.Context, tx *sql.Tx, ch *base.Change) error {
 		if !ch.New {
 			return nil
 		}
@@ -672,7 +673,7 @@ func TestErasingAPerson(t *testing.T) {
 	acme, dana, deal := scene(t, e)
 	lead := must(e.Create(ctx, ben, "lead", map[string]any{"first_name": "Dana", "last_name": "Reyes", "company": "Acme", "email": "dana@acme.example"}))(t)
 	kase := must(e.Create(ctx, ana, "case", map[string]any{"subject": "Export fails", "contact_id": dana, "account_id": acme}))(t)
-	ok(t, second(e.db.Exec(`UPDATE person SET contact_id = ?1 WHERE id = ?2;
+	ok(t, second(e.DB().Exec(`UPDATE person SET contact_id = ?1 WHERE id = ?2;
 		INSERT INTO company_domain (domain) VALUES ('northwind.example');
 		INSERT INTO endpoint (id, kind, address, name, person_id) VALUES (101, 'email', 'dana@acme.example', 'Dana Reyes', ?1);
 		INSERT INTO endpoint (id, kind, address, name, user_id) VALUES (102, 'email', 'ben@northwind.example', 'Ben Hale', 2);
@@ -692,7 +693,7 @@ func TestErasingAPerson(t *testing.T) {
 	note := must(e.LogActivity(ctx, cy, Activity{Kind: "note", Records: []int64{acme}, Body: "Their firewall blocks our mail"}))(t)
 	onHer := must(e.AddFile(ctx, ben, "contact", dana, "passport.jpg", strings.NewReader("\xff\xd8\xff\xe0 her passport")))(t)
 	onMail := must(e.AddFile(ctx, ben, "account", acme, "signed.pdf", strings.NewReader("%PDF-1.7 signed by her")))(t)
-	ok(t, second(e.db.Exec(`UPDATE file SET item_id = 9001 WHERE id = ?; INSERT INTO follower (record_id, user_id) VALUES (?, 1)`, onMail.ID, dana)))
+	ok(t, second(e.DB().Exec(`UPDATE file SET item_id = 9001 WHERE id = ?; INSERT INTO follower (record_id, user_id) VALUES (?, 1)`, onMail.ID, dana)))
 	ok(t, e.Tag(ctx, ben, "contact", dana, "Champion"))
 	ok(t, e.Update(ctx, ben, "contact", dana, map[string]any{"owner_id": int64(1)}, nil))
 	ok(t, e.Viewed(ctx, ana, "contact", dana))
@@ -729,13 +730,13 @@ func TestErasingAPerson(t *testing.T) {
 			t.Error(what)
 		}
 	}
-	for _, f := range []*FileInfo{onHer, onMail} {
-		if _, err := e.Data.Stat(stored(f.sha)); err == nil {
+	for _, f := range []*base.FileInfo{onHer, onMail} {
+		if _, err := e.OpenFile(f); err == nil {
 			t.Errorf("the bytes of %s are still on disk", f.Name)
 		}
 	}
 	// Every text of every table, searched for her.
-	rows, err := e.db.Query(`SELECT m.name, c.name FROM sqlite_schema m JOIN pragma_table_info(m.name) c WHERE m.type = 'table' AND m.sql NOT LIKE 'CREATE VIRTUAL%'
+	rows, err := e.DB().Query(`SELECT m.name, c.name FROM sqlite_schema m JOIN pragma_table_info(m.name) c WHERE m.type = 'table' AND m.sql NOT LIKE 'CREATE VIRTUAL%'
 		AND m.name NOT LIKE 'sqlite%' AND m.name NOT LIKE 'search%' AND m.name NOT LIKE 'item_search%'`)
 	ok(t, err)
 	var columns [][2]string
@@ -747,7 +748,7 @@ func TestErasingAPerson(t *testing.T) {
 	rows.Close()
 	for _, c := range columns {
 		for _, her := range []string{"dana", "reyes", "5550100", "555 0100", "passport"} {
-			if n := e.count(t, fmt.Sprintf(`SELECT count(*) FROM %s WHERE CAST(%s AS TEXT) LIKE '%%%s%%'`, ident(c[0]), ident(c[1]), her)); n > 0 {
+			if n := e.count(t, fmt.Sprintf(`SELECT count(*) FROM %s WHERE CAST(%s AS TEXT) LIKE '%%%s%%'`, base.Ident(c[0]), base.Ident(c[1]), her)); n > 0 {
 				t.Errorf("%s.%s still says %s", c[0], c[1], her)
 			}
 		}
@@ -762,19 +763,19 @@ func TestTalkIsNeverOverheard(t *testing.T) {
 	e := talking(t)
 	cast(t, e)
 	acme, dana, deal := scene(t, e)
-	ok(t, second(e.db.Exec(`INSERT INTO follower (record_id, user_id) VALUES (?, 1)`, deal)))
+	ok(t, second(e.DB().Exec(`INSERT INTO follower (record_id, user_id) VALUES (?, 1)`, deal)))
 	note := must(e.LogActivity(ctx, ben, Activity{Kind: "note", Records: []int64{deal}, Subject: "privmark subject", Body: "privmark note", Mentions: []int64{1}}))(t)
 	call := must(e.LogActivity(ctx, ben, Activity{Kind: "call", Records: []int64{deal}, Who: []int64{dana}, Body: "privmark call", Task: map[string]any{"subject": "Follow up"}}))(t)
 	file := must(e.AddFile(ctx, ben, "opportunity", deal, "privmark.txt", strings.NewReader("privmark bytes")))(t)
 	ok(t, e.Tag(ctx, ben, "opportunity", deal, "privmark"))
-	ok(t, second(e.db.Exec(`INSERT INTO notification (user_id, kind, record_id, actor_id, once) VALUES (3, 'mentioned', ?1, 2, 'item:1'), (5, 'followed', ?1, 2, 'item:1')`, deal)))
+	ok(t, second(e.DB().Exec(`INSERT INTO notification (user_id, kind, record_id, actor_id, once) VALUES (3, 'mentioned', ?1, 2, 'item:1'), (5, 'followed', ?1, 2, 'item:1')`, deal)))
 	open := must(e.LogActivity(ctx, ben, Activity{Kind: "note", Records: []int64{acme}, Body: "Everyone may read this"}))(t)
-	for _, v := range []*Viewer{ana, ben} {
-		if !e.Sees(ctx, v, Event{"activity", note.Item}) || len(must(e.Timeline(ctx, v, "account", acme, nil, "", 0))(t).Past) != 3 {
+	for _, v := range []*base.Viewer{ana, ben} {
+		if !e.Sees(ctx, v, base.Event{Object: "activity", ID: note.Item}) || len(must(e.Timeline(ctx, v, "account", acme, nil, "", 0))(t).Past) != 3 {
 			t.Errorf("%s does not hear the deal's note", v.Name)
 		}
 	}
-	for _, v := range []*Viewer{vic, cy} {
+	for _, v := range []*base.Viewer{vic, cy} {
 		account := must(e.Timeline(ctx, v, "account", acme, nil, "", 0))(t)
 		if len(account.Past) != 1 || account.Past[0]["id"] != open.Item {
 			t.Errorf("%s reads on the account's timeline: %v", v.Name, account.Past)
@@ -783,7 +784,7 @@ func TestTalkIsNeverOverheard(t *testing.T) {
 			t.Errorf("%s reads the call on Dana's timeline: %v", v.Name, past)
 		}
 		for _, item := range []int64{note.Item, call.Item} {
-			if e.Sees(ctx, v, Event{"activity", item}) {
+			if e.Sees(ctx, v, base.Event{Object: "activity", ID: item}) {
 				t.Errorf("%s is told of the deal's activity %d", v.Name, item)
 			}
 		}
@@ -803,7 +804,7 @@ func TestTalkIsNeverOverheard(t *testing.T) {
 			"tagging it":          e.Tag(ctx, v, "opportunity", deal, "x"),
 			"a file added to it":  second(e.AddFile(ctx, v, "opportunity", deal, "x", strings.NewReader("x"))),
 		} {
-			if refusal, is := err.(*Error); !is || refusal.Status != 404 || strings.Contains(refusal.Error(), "privmark") || strings.Contains(refusal.Error(), "cooler") {
+			if refusal, is := err.(*base.Error); !is || refusal.Status != 404 || strings.Contains(refusal.Error(), "privmark") || strings.Contains(refusal.Error(), "cooler") {
 				t.Errorf("%s, for %s: %v", what, v.Name, err)
 			}
 		}
@@ -814,7 +815,7 @@ func TestTalkIsNeverOverheard(t *testing.T) {
 		if hits := must(e.Find(ctx, v, "privmark", "", false, 20))(t); len(hits) != 0 {
 			t.Errorf("%s finds %v", v.Name, hits)
 		}
-		if tagged := must(e.List(ctx, v, Query{Object: "opportunity", Tag: "privmark"}))(t); len(tagged.Records) != 0 {
+		if tagged := must(e.List(ctx, v, base.Query{Object: "opportunity", Tag: "privmark"}))(t); len(tagged.Records) != 0 {
 			t.Errorf("%s lists the deal by its tag", v.Name)
 		}
 		if _, text := sweep(t, e, v); strings.Contains(strings.ToLower(text), "privmark") {
@@ -832,7 +833,7 @@ func TestActivitiesGoWhereTheirRecordGoes(t *testing.T) {
 	lead := must(e.Create(ctx, ben, "lead", map[string]any{"first_name": "Dana", "last_name": "Reyes", "company": "Acme"}))(t)
 	note := must(e.LogActivity(ctx, ben, Activity{Kind: "note", Records: []int64{lead}, Body: "Met at the show"}))(t)
 	task := must(e.Create(ctx, ben, "task", map[string]any{"subject": "Follow up", "who_id": lead}))(t)
-	ok(t, second(e.db.Exec(`INSERT INTO record_link (record_id, related_id) VALUES (?1, ?2); INSERT INTO follower (record_id, user_id) VALUES (?2, 1)`, deal, lead)))
+	ok(t, second(e.DB().Exec(`INSERT INTO record_link (record_id, related_id) VALUES (?1, ?2); INSERT INTO follower (record_id, user_id) VALUES (?2, 1)`, deal, lead)))
 	file := must(e.AddFile(ctx, ben, "lead", lead, "card.txt", strings.NewReader("her card")))(t)
 	ok(t, e.Tag(ctx, ben, "lead", lead, "Show"))
 	ok(t, e.Repoint(ctx, ben, "lead", lead, "contact", dana))
@@ -898,7 +899,7 @@ func TestWhoMayReadARecord(t *testing.T) {
 	if !seen[ana.ID] || !seen[ben.ID] || !seen[cy.ID] {
 		t.Errorf("who may read Ben's deal, or hold it: %+v", readers)
 	}
-	ok(t, e.SetObjectAccess(ctx, ana, "opportunity", ObjectAccess{Rights: map[string]Rights{"viewer": {}}}))
+	ok(t, e.SetObjectAccess(ctx, ana, "opportunity", base.ObjectAccess{Rights: map[string]base.Rights{"viewer": {}}}))
 	for _, r := range must(e.Readers(ctx, ben, "opportunity", deal))(t) {
 		if r.ID == vic.ID {
 			t.Errorf("a Viewer who may not read opportunities is offered: %+v", r)
@@ -933,7 +934,7 @@ func TestWaitingForReplyListsWhereACustomerWroteLast(t *testing.T) {
 	at(e, "2026-12-07T12:00:00Z")
 	acme, dana, deal := scene(t, e)
 	lee := must(e.Create(ctx, ana, "contact", map[string]any{"first_name": "Lee", "last_name": "Park", "account_id": acme}))(t)
-	ok(t, second(e.db.Exec(`
+	ok(t, second(e.DB().Exec(`
 		INSERT INTO conversation (id, kind, subject, last_item_at, private_user_id) VALUES
 		  (801, 'email', 'Delivery date', '2026-12-05T09:00:00Z', NULL), (802, 'email', 'Quote', '2026-12-06T09:00:00Z', NULL),
 		  (803, 'email', 'Old question', '2026-11-01T09:00:00Z', NULL), (804, 'email', 'Private', '2026-12-06T09:00:00Z', 3),
@@ -948,7 +949,7 @@ func TestWaitingForReplyListsWhereACustomerWroteLast(t *testing.T) {
 		INSERT INTO conversation_link (conversation_id, record_id, reason) VALUES
 		  (801, ?1, 'participant'), (802, ?2, 'put'), (803, ?1, 'participant'), (804, ?2, 'put'), (805, ?3, 'participant'), (806, ?2, 'put');`,
 		dana, deal, lee)))
-	page := must(e.List(ctx, ben, Query{Object: "contact", Scope: "waiting", Fields: []string{"name"}}))(t)
+	page := must(e.List(ctx, ben, base.Query{Object: "contact", Scope: "waiting", Fields: []string{"name"}}))(t)
 	var got []string
 	for _, r := range page.Records {
 		got = append(got, fmt.Sprint(r["name"], " ", r["waiting_since"]))
@@ -957,10 +958,10 @@ func TestWaitingForReplyListsWhereACustomerWroteLast(t *testing.T) {
 	if want := []string{"Dana Reyes 2026-12-05T09:00:00Z", "Lee Park 2026-12-01T09:00:00Z"}; !slices.Equal(got, want) {
 		t.Errorf("contacts waiting for Ben: %v", got)
 	}
-	if deals := must(e.List(ctx, ben, Query{Object: "opportunity", Scope: "waiting"}))(t); len(deals.Records) != 0 {
+	if deals := must(e.List(ctx, ben, base.Query{Object: "opportunity", Scope: "waiting"}))(t); len(deals.Records) != 0 {
 		t.Errorf("a deal answered, a thread only Cy reads and one with an answer waiting to go still wait: %v", deals.Records)
 	}
-	if n := must(e.Totals(ctx, ben, Query{Object: "contact", Scope: "waiting"}, nil, ""))(t).Count; n != 2 {
+	if n := must(e.Totals(ctx, ben, base.Query{Object: "contact", Scope: "waiting"}, nil, ""))(t).Count; n != 2 {
 		t.Errorf("counted: %d", n)
 	}
 }

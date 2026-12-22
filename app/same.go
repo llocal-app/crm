@@ -6,9 +6,9 @@ import (
 	"strconv"
 	"strings"
 
-	"llocal.app/kit"
+	base "github.com/llocal-app/crm/base/engine"
 
-	"github.com/llocal-app/crm/engine"
+	"llocal.app/kit"
 )
 
 // Records that are the same person or company: the rules, the check as a person types, the
@@ -53,24 +53,24 @@ func same(app *kit.App, a *api) {
 	app.Get("/api/same/figures", a.as(a.sameFigures))
 }
 
-func (a *api) sameRules(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) sameRules(v *base.Viewer, r *http.Request) (any, error) {
 	rules, err := a.e.SameRules(r.Context(), v)
 	return map[string]any{"rules": rules}, err
 }
 
-func (a *api) saveSameRule(v *engine.Viewer, r *http.Request) (any, error) {
-	var spec engine.SameRuleSpec
+func (a *api) saveSameRule(v *base.Viewer, r *http.Request) (any, error) {
+	var spec base.SameRuleSpec
 	if err := sent(r, &spec); err != nil {
 		return nil, err
 	}
 	return a.e.SaveSameRule(r.Context(), v, id(r), spec)
 }
 
-func (a *api) removeSameRule(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) removeSameRule(v *base.Viewer, r *http.Request) (any, error) {
 	return map[string]any{"removed": true}, a.e.RemoveSameRule(r.Context(), v, id(r))
 }
 
-func (a *api) sameCheck(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) sameCheck(v *base.Viewer, r *http.Request) (any, error) {
 	values := map[string]any{}
 	for k := range r.URL.Query() {
 		if k != "except" {
@@ -81,7 +81,7 @@ func (a *api) sameCheck(v *engine.Viewer, r *http.Request) (any, error) {
 	return a.e.SameCheck(r.Context(), v, r.PathValue("object"), values, except)
 }
 
-func (a *api) sameQueue(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) sameQueue(v *base.Viewer, r *http.Request) (any, error) {
 	in := r.URL.Query()
 	after, _ := strconv.ParseInt(in.Get("after"), 10, 64)
 	limit, _ := strconv.Atoi(in.Get("limit"))
@@ -93,18 +93,18 @@ func (a *api) sameQueue(v *engine.Viewer, r *http.Request) (any, error) {
 	return out, err
 }
 
-func (a *api) samePair(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) samePair(v *base.Viewer, r *http.Request) (any, error) {
 	return a.e.SamePair(r.Context(), v, id(r))
 }
 
-func (a *api) sameApart(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) sameApart(v *base.Viewer, r *http.Request) (any, error) {
 	return map[string]any{"apart": true}, a.e.SameApart(r.Context(), v, id(r))
 }
 
-func (a *api) samePlan(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) samePlan(v *base.Viewer, r *http.Request) (any, error) {
 	ids := strings.Split(r.URL.Query().Get("ids"), ",")
 	if len(ids) != 2 {
-		return nil, &engine.Error{Status: http.StatusBadRequest, Text: "Name the two records: ids=<one>,<other>."}
+		return nil, &base.Error{Status: http.StatusBadRequest, Text: "Name the two records: ids=<one>,<other>."}
 	}
 	x, _ := strconv.ParseInt(ids[0], 10, 64)
 	y, _ := strconv.ParseInt(ids[1], 10, 64)
@@ -112,7 +112,7 @@ func (a *api) samePlan(v *engine.Viewer, r *http.Request) (any, error) {
 	return a.e.SamePlan(r.Context(), v, r.PathValue("object"), x, y, rule)
 }
 
-func (a *api) sameMerge(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) sameMerge(v *base.Viewer, r *http.Request) (any, error) {
 	var in struct {
 		Object string         `json:"object"`
 		Keep   json.Number    `json:"keep_id"`
@@ -129,18 +129,18 @@ func (a *api) sameMerge(v *engine.Viewer, r *http.Request) (any, error) {
 	return map[string]any{"merge_id": merge, "keep_id": keep}, err
 }
 
-func (a *api) sameMerges(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) sameMerges(v *base.Viewer, r *http.Request) (any, error) {
 	record, _ := strconv.ParseInt(r.URL.Query().Get("record"), 10, 64)
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
 	merges, err := a.e.SameMerges(r.Context(), v, record, limit)
 	return map[string]any{"merges": merges}, err
 }
 
-func (a *api) sameUndo(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) sameUndo(v *base.Viewer, r *http.Request) (any, error) {
 	return a.e.SameUndo(r.Context(), v, id(r))
 }
 
-func (a *api) sameFigures(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) sameFigures(v *base.Viewer, r *http.Request) (any, error) {
 	return a.e.SameFigures(r.Context(), v)
 }
 

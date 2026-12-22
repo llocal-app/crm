@@ -15,6 +15,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	base "github.com/llocal-app/crm/base/engine"
 )
 
 var (
@@ -55,15 +57,15 @@ var (
 		}
 		return filepath.Join(dir, "app.db"), nil
 	})
-	ana = &Viewer{ID: 1, Name: "Ana Ortiz", Email: "ana@northwind.example", Roles: []string{"admin"}, Teams: []int64{1}, Admin: true}
-	ben = &Viewer{ID: 2, Name: "Ben Hale", Email: "ben@northwind.example", Roles: []string{"sales", "manager"}, Teams: []int64{1}, Mates: []int64{1}}
-	cy  = &Viewer{ID: 3, Name: "Cy Marsh", Email: "cy@northwind.example", Roles: []string{"support", "sales"}, Teams: []int64{2}}
+	ana = &base.Viewer{ID: 1, Name: "Ana Ortiz", Email: "ana@northwind.example", Roles: []string{"admin"}, Teams: []int64{1}, Admin: true}
+	ben = &base.Viewer{ID: 2, Name: "Ben Hale", Email: "ben@northwind.example", Roles: []string{"sales", "manager"}, Teams: []int64{1}, Mates: []int64{1}}
+	cy  = &base.Viewer{ID: 3, Name: "Cy Marsh", Email: "cy@northwind.example", Roles: []string{"support", "sales"}, Teams: []int64{2}}
 )
 
 // start is an engine on a copy of a new install's file.
 func start(t testing.TB) *Engine {
 	t.Helper()
-	Register()
+	base.Register()
 	from, err := template()
 	if err != nil {
 		t.Fatal(err)
@@ -83,17 +85,23 @@ func start(t testing.TB) *Engine {
 // connections, as the kit's have.
 func reopen(t testing.TB, path string) *Engine {
 	t.Helper()
-	db := must(sql.Open("sqlite", path+"?_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_txlock=immediate"))(t)
+	db := must(sql.Open("sqlite", path+"?_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_pragma=synchronous(OFF)&_txlock=immediate"))(t)
 	t.Cleanup(func() { db.Close() })
 	e, err := Open(ctx, db, time.Now)
 	if err != nil {
 		t.Fatal(err)
 	}
 	e.SetKey("demo-only-seal-key-never-for-real-data-5f3a9c")
-	t.Cleanup(func() { unpinned(t, db) })
+	t.Cleanup(func() {
+		if err := base.Pinned(ctx, db); err != nil {
+			t.Errorf("a connection was left held to an old snapshot:\n%v", err)
+		}
+	})
 	// A colleague as llocal says: the four the tests name, and anyone else with no role.
-	people := map[int64]*Viewer{1: ana, 2: ben, 3: cy, 5: vic}
-	e.People = func(_ context.Context, id int64) (*Viewer, error) { return cmp.Or(people[id], &Viewer{ID: id}), nil }
+	people := map[int64]*base.Viewer{1: ana, 2: ben, 3: cy, 5: vic}
+	e.People = func(_ context.Context, id int64) (*base.Viewer, error) {
+		return cmp.Or(people[id], &base.Viewer{ID: id}), nil
+	}
 	return e
 }
 
@@ -117,7 +125,7 @@ func ok(t testing.TB, err error) {
 // refused is that err is a refusal with this status that says this.
 func refused(t testing.TB, err error, status int, says string) {
 	t.Helper()
-	e, is := err.(*Error)
+	e, is := err.(*base.Error)
 	if !is || e.Status != status || !strings.Contains(e.Error(), says) {
 		t.Fatalf("got %v; want a %d that says %q", err, status, says)
 	}
@@ -126,13 +134,13 @@ func refused(t testing.TB, err error, status int, says string) {
 func (e *Engine) count(t testing.TB, query string, args ...any) int {
 	t.Helper()
 	var n int
-	if err := e.db.QueryRowContext(ctx, query, args...).Scan(&n); err != nil {
+	if err := e.DB().QueryRowContext(ctx, query, args...).Scan(&n); err != nil {
 		t.Fatal(err, query)
 	}
 	return n
 }
 
-func ids(page *Page) []int64 {
+func ids(page *base.Page) []int64 {
 	out := []int64{}
 	for _, r := range page.Records {
 		out = append(out, r["id"].(int64))
@@ -171,7 +179,7 @@ func TestARecordIsMadeReadChangedAndListed(t *testing.T) {
 	refused(t, err, 400, "Type must be one of: New Business, Existing Business.")
 	refused(t, err, 400, "Close Date is needed.")
 	refused(t, err, 400, "Account: there's no such account")
-	if fields := err.(*Error).Fields; len(fields) != 3 || fields[0].Field != "account_id" || fields[1].Field != "close_date" {
+	if fields := err.(*base.Error).Fields; len(fields) != 3 || fields[0].Field != "account_id" || fields[1].Field != "close_date" {
 		t.Errorf("the refusal is tied to %v", fields)
 	}
 
@@ -187,12 +195,12 @@ func TestARecordIsMadeReadChangedAndListed(t *testing.T) {
 		t.Errorf("expected revenue of 4,680.00 at 50%%: %v", got)
 	}
 
-	page := must(e.List(ctx, ben, Query{Object: "opportunity", Fields: []string{"name", "account_id", "stage_id", "amount"},
-		Filters: []Filter{{"account_id.industry", "=", "Retail"}, {"close_date", ">", "today"}, {"is_closed", "=", false}}, Sort: []string{"-amount"}}))(t)
+	page := must(e.List(ctx, ben, base.Query{Object: "opportunity", Fields: []string{"name", "account_id", "stage_id", "amount"},
+		Filters: []base.Filter{{Field: "account_id.industry", Op: "=", Value: "Retail"}, {Field: "close_date", Op: ">", Value: "today"}, {Field: "is_closed", Op: "=", Value: false}}, Sort: []string{"-amount"}}))(t)
 	if len(page.Records) != 1 || page.Records[0]["account_id.name"] != "Acme Supply" || page.Records[0]["stage_id.name"] != "Prospecting" {
 		t.Errorf("the list: %v", page.Records)
 	}
-	totals := must(e.Board(ctx, ben, Query{Object: "opportunity"}, []string{"amount"}, "stage_id", 10))(t)
+	totals := must(e.Board(ctx, ben, base.Query{Object: "opportunity"}, []string{"amount"}, "stage_id", 10))(t)
 	if len(totals.Groups) != 7 || totals.Groups[0].Label != "Prospecting" || totals.Groups[0].Count != 1 || totals.Groups[0].Sums["amount"] != int64(468000) ||
 		len(totals.Groups[0].Records) != 1 || totals.Groups[1].Count != 0 || totals.Sums["amount"] != int64(468000) {
 		t.Errorf("the board: %+v", totals.Groups[0])
@@ -215,7 +223,7 @@ func TestNumbersThatAreNoNumber(t *testing.T) {
 	e := start(t)
 	for field, value := range map[string]any{"employees": "Inf", "annual_revenue": json.Number("1e19"), "parent_id": 9.3e18} {
 		_, err := e.Create(ctx, ben, "account", map[string]any{"name": "Acme", field: value})
-		if refusal, is := err.(*Error); !is || refusal.Status != 400 || refusal.Fields[0].Field != field {
+		if refusal, is := err.(*base.Error); !is || refusal.Status != 400 || refusal.Fields[0].Field != field {
 			t.Errorf("%s %v: %v", field, value, err)
 		}
 	}
@@ -227,14 +235,14 @@ func TestNumbersThatAreNoNumber(t *testing.T) {
 func TestAReadHasItsTime(t *testing.T) {
 	e := start(t)
 	must(e.Create(ctx, ben, "account", map[string]any{"name": "Acme"}))(t)
-	readFor = time.Nanosecond
-	t.Cleanup(func() { readFor = 2 * time.Second })
-	refused(t, second(e.List(ctx, ben, Query{Object: "account"})), 400, "Too many matches")
-	refused(t, second(e.Totals(ctx, ben, Query{Object: "account"}, nil, "")), 400, "Too many matches")
+	base.ReadFor = time.Nanosecond
+	t.Cleanup(func() { base.ReadFor = 2 * time.Second })
+	refused(t, second(e.List(ctx, ben, base.Query{Object: "account"})), 400, "Too many matches")
+	refused(t, second(e.Totals(ctx, ben, base.Query{Object: "account"}, nil, "")), 400, "Too many matches")
 	refused(t, second(e.Find(ctx, ben, "acme", "", false, 20)), 400, "Too many matches")
 	gone, cancel := context.WithCancel(ctx)
 	cancel()
-	if _, err := e.List(gone, ben, Query{Object: "account"}); !errors.Is(err, context.Canceled) {
+	if _, err := e.List(gone, ben, base.Query{Object: "account"}); !errors.Is(err, context.Canceled) {
 		t.Errorf("a request that went away is no refusal: %v", err)
 	}
 }
@@ -242,8 +250,8 @@ func TestAReadHasItsTime(t *testing.T) {
 // A board's columns are each a list read, so they are a stage's or a picklist's few.
 func TestABoardIsByAStageOrAPicklist(t *testing.T) {
 	e := start(t)
-	refused(t, second(e.Board(ctx, ben, Query{Object: "opportunity"}, nil, "account_id", 5)), 400, "A board's columns are a stage or a picklist of opportunities.")
-	must(e.Board(ctx, ben, Query{Object: "opportunity"}, nil, "type", 5))(t)
+	refused(t, second(e.Board(ctx, ben, base.Query{Object: "opportunity"}, nil, "account_id", 5)), 400, "A board's columns are a stage or a picklist of opportunities.")
+	must(e.Board(ctx, ben, base.Query{Object: "opportunity"}, nil, "type", 5))(t)
 }
 
 // A list's conditions are bounded, so none can be more than SQLite takes.
@@ -253,8 +261,8 @@ func TestAListsConditionsAreBounded(t *testing.T) {
 	for i := range many {
 		many[i] = i
 	}
-	refused(t, second(e.List(ctx, ben, Query{Object: "account", Filters: []Filter{{"employees", "in", many}}})), 400, "1 to 1,000 values")
-	refused(t, second(e.List(ctx, ben, Query{Object: "account", Filters: slices.Repeat([]Filter{{"name", "not_blank", nil}}, 51)})), 400, "50 filters at most")
+	refused(t, second(e.List(ctx, ben, base.Query{Object: "account", Filters: []base.Filter{{Field: "employees", Op: "in", Value: many}}})), 400, "1 to 1,000 values")
+	refused(t, second(e.List(ctx, ben, base.Query{Object: "account", Filters: slices.Repeat([]base.Filter{{Field: "name", Op: "not_blank", Value: nil}}, 51)})), 400, "50 filters at most")
 }
 
 // A time is filtered by days as a person says them: a day typed as a day, more than so many
@@ -265,25 +273,25 @@ func TestATimeIsFilteredByDays(t *testing.T) {
 	quiet := map[string]string{"Old": "2026-10-01T15:00:00Z", "Month": "2026-11-08T20:00:00Z", "Week": "2026-12-03T15:00:00Z"}
 	for name, at := range quiet {
 		id := must(e.Create(ctx, ana, "opportunity", map[string]any{"name": name, "stage_id": 1, "close_date": "2027-01-31"}))(t)
-		ok(t, second(e.db.ExecContext(ctx, `UPDATE record SET last_activity_at = ? WHERE id = ?`, at, id)))
+		ok(t, second(e.DB().ExecContext(ctx, `UPDATE record SET last_activity_at = ? WHERE id = ?`, at, id)))
 	}
 	must(e.Create(ctx, ana, "opportunity", map[string]any{"name": "Never", "stage_id": 1, "close_date": "2027-01-31"}))(t)
-	names := func(f ...Filter) string {
-		page := must(e.List(ctx, ana, Query{Object: "opportunity", Fields: []string{"name"}, Filters: f, Sort: []string{"name"}}))(t)
+	names := func(f ...base.Filter) string {
+		page := must(e.List(ctx, ana, base.Query{Object: "opportunity", Fields: []string{"name"}, Filters: f, Sort: []string{"name"}}))(t)
 		var out []string
 		for _, r := range page.Records {
 			out = append(out, r["name"].(string))
 		}
 		return strings.Join(out, ",")
 	}
-	for want, f := range map[string][]Filter{
-		"Old":            {{"last_activity_at", "<", "last_30_days"}},
-		"Month,Week":     {{"last_activity_at", ">=", "last_30_days"}},
-		"Month,Old":      {{"last_activity_at", "<=", "2026-11-08"}},
-		"Month":          {{"last_activity_at", "=", "2026-11-08"}},
-		"Never":          {{"last_activity_at", "blank", nil}},
-		"Week":           {{"last_activity_at", ">", "2026-11-08"}},
-		"Month,Old,Week": {{"last_activity_at", ">=", "2026-10-01"}, {"last_activity_at", "<", "2026-12-08"}},
+	for want, f := range map[string][]base.Filter{
+		"Old":            {{Field: "last_activity_at", Op: "<", Value: "last_30_days"}},
+		"Month,Week":     {{Field: "last_activity_at", Op: ">=", Value: "last_30_days"}},
+		"Month,Old":      {{Field: "last_activity_at", Op: "<=", Value: "2026-11-08"}},
+		"Month":          {{Field: "last_activity_at", Op: "=", Value: "2026-11-08"}},
+		"Never":          {{Field: "last_activity_at", Op: "blank", Value: nil}},
+		"Week":           {{Field: "last_activity_at", Op: ">", Value: "2026-11-08"}},
+		"Month,Old,Week": {{Field: "last_activity_at", Op: ">=", Value: "2026-10-01"}, {Field: "last_activity_at", Op: "<", Value: "2026-12-08"}},
 	} {
 		if got := names(f...); got != want {
 			t.Errorf("%v: %s, want %s", f, got, want)

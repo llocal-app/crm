@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"encoding/json"
 
+	base "github.com/llocal-app/crm/base/engine"
+
 	"github.com/llocal-app/crm/engine"
 )
 
@@ -14,60 +16,60 @@ import (
 
 type readyReport struct {
 	template, name, folder string
-	def                    engine.Report
+	def                    base.Report
 }
 
-func by(field string, cut ...string) engine.By {
-	return engine.By{Field: field, By: append(cut, "")[0]}
+func by(field string, cut ...string) base.By {
+	return base.By{Field: field, By: append(cut, "")[0]}
 }
 
-func is(field, op string, value any) engine.Filter {
-	return engine.Filter{Field: field, Op: op, Value: value}
+func is(field, op string, value any) base.Filter {
+	return base.Filter{Field: field, Op: op, Value: value}
 }
 
 var (
-	counted    = engine.Measure{Fn: "count"}
-	sumAmount  = engine.Measure{Fn: "sum", Field: "amount"}
-	firstReply = engine.Measure{Fn: "avg", Field: "first_reply_minutes", Label: "First reply"}
-	solvedIn   = engine.Measure{Fn: "avg", Field: "solve_minutes", Label: "Solve"}
+	counted    = base.Measure{Fn: "count"}
+	sumAmount  = base.Measure{Fn: "sum", Field: "amount"}
+	firstReply = base.Measure{Fn: "avg", Field: "first_reply_minutes", Label: "First reply"}
+	solvedIn   = base.Measure{Fn: "avg", Field: "solve_minutes", Label: "Solve"}
 	deal       = []string{"name", "account_id", "stage_id", "owner_id", "close_date", "amount"}
 	ticket     = []string{"number", "subject", "account_id", "stage_id", "priority", "owner_id", "created_at"}
 )
 
 var readyReports = []readyReport{
-	{"pipeline_by_stage", "Pipeline by stage", "Sales", engine.Report{Object: "opportunity", Date: "close_date", Filters: []engine.Filter{is("is_closed", "=", false)},
-		Rows: []engine.By{by("stage_id")}, Values: []engine.Measure{sumAmount, {Fn: "sum", Field: "expected_revenue", Label: "Weighted"}}, Columns: deal, Chart: "bars"}},
-	{"forecast_by_month", "Forecast by month", "Sales", engine.Report{Object: "opportunity", Date: "close_date",
-		Filters: []engine.Filter{is("close_date", ">=", "this_quarter"), is("close_date", "<=", "next_quarter"), is("forecast_category", "!=", "omitted")},
-		Rows:    []engine.By{by("close_date", "month")}, Across: &engine.By{Field: "forecast_category"}, Values: []engine.Measure{sumAmount}, Columns: deal, Chart: "stacked"}},
-	{"won_by_week", "Won by week", "Sales", engine.Report{Object: "opportunity", Date: "close_date", Filters: []engine.Filter{is("is_won", "=", true), is("close_date", "=", "this_quarter")},
-		Rows: []engine.By{by("close_date", "week")}, Values: []engine.Measure{{Fn: "sum", Field: "amount", Label: "Won"}}, Columns: deal, Chart: "line", Running: true}},
-	{"won_by_person", "Won by person", "Sales", engine.Report{Object: "opportunity", Date: "close_date", Filters: []engine.Filter{is("is_won", "=", true), is("close_date", "=", "this_quarter")},
-		Rows: []engine.By{by("owner_id")}, Values: []engine.Measure{{Fn: "sum", Field: "amount", Label: "Won"}}, Columns: deal, Sort: "-value", Chart: "bars"}},
-	{"won_lost_by_reason", "Won and lost by reason", "Sales", engine.Report{Object: "opportunity", Date: "close_date", Filters: []engine.Filter{is("is_closed", "=", true), is("close_date", "=", "last_90_days")},
-		Rows: []engine.By{by("closed_reason")}, Across: &engine.By{Field: "stage_id"}, Values: []engine.Measure{counted, sumAmount}, Columns: append([]string{"closed_reason"}, deal...), Sort: "-value", Chart: "stacked"}},
-	{"leads_by_source", "Leads by source", "Sales", engine.Report{Object: "lead", Filters: []engine.Filter{is("created_at", "=", "last_90_days")},
-		Rows: []engine.By{by("source")}, Values: []engine.Measure{{Fn: "count", Label: "Leads"}, {Fn: "share", Field: "is_converted", Label: "Converted"}},
+	{"pipeline_by_stage", "Pipeline by stage", "Sales", base.Report{Object: "opportunity", Date: "close_date", Filters: []base.Filter{is("is_closed", "=", false)},
+		Rows: []base.By{by("stage_id")}, Values: []base.Measure{sumAmount, {Fn: "sum", Field: "expected_revenue", Label: "Weighted"}}, Columns: deal, Chart: "bars"}},
+	{"forecast_by_month", "Forecast by month", "Sales", base.Report{Object: "opportunity", Date: "close_date",
+		Filters: []base.Filter{is("close_date", ">=", "this_quarter"), is("close_date", "<=", "next_quarter"), is("forecast_category", "!=", "omitted")},
+		Rows:    []base.By{by("close_date", "month")}, Across: &base.By{Field: "forecast_category"}, Values: []base.Measure{sumAmount}, Columns: deal, Chart: "stacked"}},
+	{"won_by_week", "Won by week", "Sales", base.Report{Object: "opportunity", Date: "close_date", Filters: []base.Filter{is("is_won", "=", true), is("close_date", "=", "this_quarter")},
+		Rows: []base.By{by("close_date", "week")}, Values: []base.Measure{{Fn: "sum", Field: "amount", Label: "Won"}}, Columns: deal, Chart: "line", Running: true}},
+	{"won_by_person", "Won by person", "Sales", base.Report{Object: "opportunity", Date: "close_date", Filters: []base.Filter{is("is_won", "=", true), is("close_date", "=", "this_quarter")},
+		Rows: []base.By{by("owner_id")}, Values: []base.Measure{{Fn: "sum", Field: "amount", Label: "Won"}}, Columns: deal, Sort: "-value", Chart: "bars"}},
+	{"won_lost_by_reason", "Won and lost by reason", "Sales", base.Report{Object: "opportunity", Date: "close_date", Filters: []base.Filter{is("is_closed", "=", true), is("close_date", "=", "last_90_days")},
+		Rows: []base.By{by("closed_reason")}, Across: &base.By{Field: "stage_id"}, Values: []base.Measure{counted, sumAmount}, Columns: append([]string{"closed_reason"}, deal...), Sort: "-value", Chart: "stacked"}},
+	{"leads_by_source", "Leads by source", "Sales", base.Report{Object: "lead", Filters: []base.Filter{is("created_at", "=", "last_90_days")},
+		Rows: []base.By{by("source")}, Values: []base.Measure{{Fn: "count", Label: "Leads"}, {Fn: "share", Field: "is_converted", Label: "Converted"}},
 		Columns: []string{"name", "company", "source", "status", "owner_id", "created_at"}, Sort: "-value", Chart: "bars"}},
-	{"activities_by_person", "Activities by person", "Sales", engine.Report{Object: "activity", Date: "occurred_at", Filters: []engine.Filter{is("occurred_at", "=", "last_30_days")},
-		Rows: []engine.By{by("created_by")}, Across: &engine.By{Field: "kind"}, Values: []engine.Measure{counted}, Columns: []string{"subject", "kind", "created_by", "occurred_at"}, Sort: "-value", Chart: "stacked"}},
-	{"time_in_stage", "Time in each stage", "Sales", engine.Report{Object: "opportunity", With: "history", Date: "close_date", Filters: []engine.Filter{is("created_at", "=", "last_90_days")},
-		Rows: []engine.By{by("history.stage")}, Values: []engine.Measure{{Fn: "avg", Field: "history.days", Label: "Average time"}}, Columns: deal, Chart: "bars"}},
+	{"activities_by_person", "Activities by person", "Sales", base.Report{Object: "activity", Date: "occurred_at", Filters: []base.Filter{is("occurred_at", "=", "last_30_days")},
+		Rows: []base.By{by("created_by")}, Across: &base.By{Field: "kind"}, Values: []base.Measure{counted}, Columns: []string{"subject", "kind", "created_by", "occurred_at"}, Sort: "-value", Chart: "stacked"}},
+	{"time_in_stage", "Time in each stage", "Sales", base.Report{Object: "opportunity", With: "history", Date: "close_date", Filters: []base.Filter{is("created_at", "=", "last_90_days")},
+		Rows: []base.By{by("history.stage")}, Values: []base.Measure{{Fn: "avg", Field: "history.days", Label: "Average time"}}, Columns: deal, Chart: "bars"}},
 
-	{"cases_by_status", "Cases by status and priority", "Service", engine.Report{Object: "case", Filters: []engine.Filter{is("created_at", "=", "last_90_days")},
-		Rows: []engine.By{by("stage_id")}, Across: &engine.By{Field: "priority"}, Values: []engine.Measure{counted}, Columns: ticket, Chart: "stacked"}},
-	{"open_cases", "Open cases", "Service", engine.Report{Object: "case", Date: "-", Filters: []engine.Filter{is("is_closed", "=", false)},
-		Rows: []engine.By{by("stage_id")}, Values: []engine.Measure{counted}, Columns: ticket, Chart: "bars"}},
-	{"time_to_reply", "Time to first reply and to solve", "Service", engine.Report{Object: "case", Filters: []engine.Filter{is("created_at", "=", "last_90_days")},
-		Rows: []engine.By{by("created_at", "week")}, Values: []engine.Measure{firstReply, solvedIn}, Columns: append(ticket, "first_reply_minutes", "solve_minutes"), Chart: "line"}},
-	{"breaches", "Breaches", "Service", engine.Report{Object: "case", Date: "breached_at", Filters: []engine.Filter{is("breached_at", "=", "last_90_days")},
-		Rows: []engine.By{by("priority")}, Values: []engine.Measure{{Fn: "count", Label: "Breached"}}, Columns: append(ticket, "breached_at"), Chart: "bars"}},
-	{"ratings", "Ratings", "Service", engine.Report{Object: "case", Date: "solved_at", Filters: []engine.Filter{is("satisfaction", "not_blank", nil), is("solved_at", "=", "last_90_days")},
-		Rows: []engine.By{by("satisfaction")}, Values: []engine.Measure{{Fn: "count", Label: "Ratings"}}, Columns: append(ticket, "satisfaction"), Chart: "ring"}},
-	{"backlog_age", "Age of the backlog", "Service", engine.Report{Object: "case", Date: "-", Filters: []engine.Filter{is("is_closed", "=", false)},
-		Rows: []engine.By{by("created_at", "age")}, Across: &engine.By{Field: "priority"}, Values: []engine.Measure{counted}, Columns: ticket, Chart: "stacked"}},
-	{"cases_by_week", "New cases by week", "Service", engine.Report{Object: "case", Filters: []engine.Filter{is("created_at", "=", "last_90_days")},
-		Rows: []engine.By{by("created_at", "week")}, Values: []engine.Measure{{Fn: "count", Label: "New cases"}}, Columns: ticket, Chart: "line"}},
+	{"cases_by_status", "Cases by status and priority", "Service", base.Report{Object: "case", Filters: []base.Filter{is("created_at", "=", "last_90_days")},
+		Rows: []base.By{by("stage_id")}, Across: &base.By{Field: "priority"}, Values: []base.Measure{counted}, Columns: ticket, Chart: "stacked"}},
+	{"open_cases", "Open cases", "Service", base.Report{Object: "case", Date: "-", Filters: []base.Filter{is("is_closed", "=", false)},
+		Rows: []base.By{by("stage_id")}, Values: []base.Measure{counted}, Columns: ticket, Chart: "bars"}},
+	{"time_to_reply", "Time to first reply and to solve", "Service", base.Report{Object: "case", Filters: []base.Filter{is("created_at", "=", "last_90_days")},
+		Rows: []base.By{by("created_at", "week")}, Values: []base.Measure{firstReply, solvedIn}, Columns: append(ticket, "first_reply_minutes", "solve_minutes"), Chart: "line"}},
+	{"breaches", "Breaches", "Service", base.Report{Object: "case", Date: "breached_at", Filters: []base.Filter{is("breached_at", "=", "last_90_days")},
+		Rows: []base.By{by("priority")}, Values: []base.Measure{{Fn: "count", Label: "Breached"}}, Columns: append(ticket, "breached_at"), Chart: "bars"}},
+	{"ratings", "Ratings", "Service", base.Report{Object: "case", Date: "solved_at", Filters: []base.Filter{is("satisfaction", "not_blank", nil), is("solved_at", "=", "last_90_days")},
+		Rows: []base.By{by("satisfaction")}, Values: []base.Measure{{Fn: "count", Label: "Ratings"}}, Columns: append(ticket, "satisfaction"), Chart: "ring"}},
+	{"backlog_age", "Age of the backlog", "Service", base.Report{Object: "case", Date: "-", Filters: []base.Filter{is("is_closed", "=", false)},
+		Rows: []base.By{by("created_at", "age")}, Across: &base.By{Field: "priority"}, Values: []base.Measure{counted}, Columns: ticket, Chart: "stacked"}},
+	{"cases_by_week", "New cases by week", "Service", base.Report{Object: "case", Filters: []base.Filter{is("created_at", "=", "last_90_days")},
+		Rows: []base.By{by("created_at", "week")}, Values: []base.Measure{{Fn: "count", Label: "New cases"}}, Columns: ticket, Chart: "line"}},
 }
 
 type readyTile struct {

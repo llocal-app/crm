@@ -1,0 +1,67 @@
+package engine
+
+import (
+	"context"
+	"io"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/llocal-app/crm/base/bundle"
+)
+
+type Vendor struct {
+	Kind, Name  string
+	Host, Files func(host string) bool
+	Limits      func(http.Header) time.Duration
+	Second      map[string]bool
+	Export      string
+	Read        func(io.ReaderAt, int64) (bundle.Source, error)
+	Org         func(file string) string
+	Pull        Puller
+}
+
+type Puller interface {
+	Base(c Credentials) (string, error)
+	Authorise(ctx context.Context, p *Pulling, req *http.Request) error
+	Who(ctx context.Context, p *Pulling) (account, name string, err error)
+	Describe(ctx context.Context, p *Pulling) error
+	Page(ctx context.Context, p *Pulling, step string, at string) (lines []bundle.Line, next string, done bool, err error)
+}
+
+func (e *Engine) Vendor(v Vendor) { e.vendors = append(e.vendors, &v) }
+
+func (e *Engine) vendor(kind string) *Vendor {
+	for _, v := range e.vendors {
+		if v.Kind == kind {
+			return v
+		}
+	}
+	return nil
+}
+
+func (e *Engine) VendorName(kind string) string {
+	if v := e.vendor(kind); v != nil {
+		return v.Name
+	}
+	return ""
+}
+
+func (e *Engine) VendorHost(kind, host string) bool {
+	kind, files := strings.CutSuffix(kind, "-files")
+	v := e.vendor(kind)
+	if files {
+		return v.Files != nil && v.Files(host)
+	}
+	return v.Host(host)
+}
+
+func ownExport(kind, sum string) string { return kind + ":file:" + sum }
+
+func either(names []string) string {
+	last := len(names) - 1
+	if last < 1 {
+		return strings.Join(names, "")
+	}
+	return strings.Join(names[:last], ", ") + " or " + names[last]
+}

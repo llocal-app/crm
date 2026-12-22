@@ -4,11 +4,13 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	base "github.com/llocal-app/crm/base/engine"
 )
 
 func (e *Engine) stageNamed(t testing.TB, name string) int64 {
 	t.Helper()
-	for id, st := range e.Catalog().stages {
+	for id, st := range e.Catalog().StageByID {
 		if st.Name == name {
 			return id
 		}
@@ -23,13 +25,13 @@ func TestAnAskHoldsTheChangeThatSetItOff(t *testing.T) {
 	e := start(t)
 	e.at("2026-12-05T15:00:00Z")
 	won := e.stageNamed(t, "Closed Won")
-	e.switched(t, FlowSpec{Name: "Big wins need Cy", Object: "opportunity", Trigger: "field_becomes", Detail: Detail{Field: "stage_id", Value: "Closed Won"}, Criteria: "Amount > 50000",
-		Steps: []Step{{Do: "ask", User: 3, Message: "May {{Name}} close at {{Amount}}?"}, {Do: "set", On: "approved", Values: map[string]any{"next_step": "Book the install"}}}})
+	e.switched(t, base.FlowSpec{Name: "Big wins need Cy", Object: "opportunity", Trigger: "field_becomes", Detail: base.Detail{Field: "stage_id", Value: "Closed Won"}, Criteria: "Amount > 50000",
+		Steps: []base.Step{{Do: "ask", User: 3, Message: "May {{Name}} close at {{Amount}}?"}, {Do: "set", On: "approved", Values: map[string]any{"next_step": "Book the install"}}}})
 	deal := func(name string, amount int) int64 {
 		return must(e.Create(ctx, ben, "opportunity", map[string]any{"name": name, "amount": amount, "close_date": "2027-01-31", "stage_id": "Negotiation/Review"}))(t)
 	}
 	stage := func(id int64) string {
-		return e.Catalog().stages[num(must(e.Get(ctx, ana, "opportunity", id, []string{"stage_id"}))(t)["stage_id"])].Name
+		return e.Catalog().StageByID[base.Num(must(e.Get(ctx, ana, "opportunity", id, []string{"stage_id"}))(t)["stage_id"])].Name
 	}
 
 	// A small deal is won at once: the condition is tested on the record as the change leaves it.
@@ -48,7 +50,7 @@ func TestAnAskHoldsTheChangeThatSetItOff(t *testing.T) {
 			return e.Bulk(ctx, ben, "opportunity", []int64{id}, map[string]any{"stage_id": "Closed Won"}, false)
 		},
 		"a tool": func(id int64) error {
-			return e.Update(ctx, &Viewer{ID: 2, Name: "Ben Hale", Roles: ben.Roles, Teams: ben.Teams, Through: "Claude"}, "opportunity", id, map[string]any{"stage_id": "Closed Won"}, nil)
+			return e.Update(ctx, &base.Viewer{ID: 2, Name: "Ben Hale", Roles: ben.Roles, Teams: ben.Teams, Through: "Claude"}, "opportunity", id, map[string]any{"stage_id": "Closed Won"}, nil)
 		},
 	} {
 		id := deal("Banquet hall "+way, 9_280_000)
@@ -66,7 +68,7 @@ func TestAnAskHoldsTheChangeThatSetItOff(t *testing.T) {
 
 	// What the person who made the change is told.
 	told := deal("Hotel bar", 6_000_000)
-	held, said := Holding(ctx)
+	held, said := base.Holding(ctx)
 	ok(t, e.Update(held, ben, "opportunity", told, map[string]any{"stage_id": "Closed Won"}, nil))
 	if strings.Join(*said, "|") != "Sent to Cy Marsh to approve." {
 		t.Errorf("Ben is told %q", *said)
@@ -74,7 +76,7 @@ func TestAnAskHoldsTheChangeThatSetItOff(t *testing.T) {
 
 	// Approved: the change is made, as Ben, and the flow goes on down "If approved".
 	waiting := must(e.Approvals(ctx, cy))(t)
-	var hotel Approval
+	var hotel base.Approval
 	for _, a := range waiting {
 		if a.Record == told {
 			hotel = a
@@ -102,7 +104,7 @@ func TestAnAskHoldsTheChangeThatSetItOff(t *testing.T) {
 	// A rule the change breaks by the time it is approved: nothing is made, and both are told why.
 	late := deal("Ski lodge", 8_000_000)
 	ok(t, e.Update(ctx, ben, "opportunity", late, map[string]any{"stage_id": "Closed Won"}, nil))
-	must(e.SaveRule(ctx, ana, "opportunity", Rule{Name: "Wins name a next step", Criteria: `ISBLANK(NextStep) && Stage.Category = "won"`, Message: "Say what happens next.", Active: true}))(t)
+	must(e.SaveRule(ctx, ana, "opportunity", base.Rule{Name: "Wins name a next step", Criteria: `ISBLANK(NextStep) && Stage.Category = "won"`, Message: "Say what happens next.", Active: true}))(t)
 	ok(t, e.Decide(ctx, cy, must(e.Pending(ctx, ana, "opportunity", late))(t).ID, true, ""))
 	if stage(late) != "Negotiation/Review" {
 		t.Errorf("a change a rule now refuses was made: %s", stage(late))
@@ -118,13 +120,13 @@ func TestTheApproverMakesTheirOwnChange(t *testing.T) {
 	e := start(t)
 	e.at("2026-12-05T15:00:00Z")
 	won := e.stageNamed(t, "Closed Won")
-	e.switched(t, FlowSpec{Name: "Big wins need Cy", Object: "opportunity", Trigger: "field_becomes", Detail: Detail{Field: "stage_id", Value: "Closed Won"},
-		Steps: []Step{{Do: "ask", User: 3, Message: "May {{Name}} close?"}, {Do: "set", On: "approved", Values: map[string]any{"next_step": "Book the install"}}}})
+	e.switched(t, base.FlowSpec{Name: "Big wins need Cy", Object: "opportunity", Trigger: "field_becomes", Detail: base.Detail{Field: "stage_id", Value: "Closed Won"},
+		Steps: []base.Step{{Do: "ask", User: 3, Message: "May {{Name}} close?"}, {Do: "set", On: "approved", Values: map[string]any{"next_step": "Book the install"}}}})
 	id := must(e.Create(ctx, cy, "opportunity", map[string]any{"name": "Cy's own", "amount": 9_000_000, "close_date": "2027-01-31", "stage_id": "Negotiation/Review"}))(t)
 	ok(t, e.Update(ctx, cy, "opportunity", id, map[string]any{"stage_id": "Closed Won"}, nil))
 	e.drain(t)
 	got := must(e.Get(ctx, ana, "opportunity", id, []string{"stage_id", "next_step"}))(t)
-	if num(got["stage_id"]) != won || got["next_step"] != "Book the install" {
+	if base.Num(got["stage_id"]) != won || got["next_step"] != "Book the install" {
 		t.Errorf("Cy's own change: %v", got)
 	}
 	if e.count(t, `SELECT count(*) FROM field_history WHERE record_id = ? AND event = 'approval' AND old_value = 'approved' AND new_value LIKE 'Their own change%'`, id) != 1 {
@@ -134,7 +136,7 @@ func TestTheApproverMakesTheirOwnChange(t *testing.T) {
 		t.Errorf("something waits: %+v", p)
 	}
 
-	e.switched(t, FlowSpec{Name: "New deals need Cy", Object: "opportunity", Trigger: "made", Steps: []Step{{Do: "ask", User: 3, Message: "A new deal"}}})
+	e.switched(t, base.FlowSpec{Name: "New deals need Cy", Object: "opportunity", Trigger: "made", Steps: []base.Step{{Do: "ask", User: 3, Message: "A new deal"}}})
 	made := must(e.Create(ctx, ben, "opportunity", map[string]any{"name": "Fresh", "close_date": "2027-01-31"}))(t)
 	e.drain(t)
 	if p := must(e.Pending(ctx, ana, "opportunity", made))(t); p == nil {
@@ -145,7 +147,7 @@ func TestTheApproverMakesTheirOwnChange(t *testing.T) {
 // In a flow a change starts, nothing may act before its Ask: the Ask holds that change.
 func TestNothingActsBeforeAnAskThatHolds(t *testing.T) {
 	e := start(t)
-	_, err := e.SaveFlow(ctx, ana, FlowSpec{Name: "Tell, then ask", Object: "opportunity", Trigger: "changed", Steps: []Step{{Do: "tell", Owner: true, Message: "x"}, {Do: "ask", User: 3}}})
+	_, err := e.SaveFlow(ctx, ana, base.FlowSpec{Name: "Tell, then ask", Object: "opportunity", Trigger: "changed", Steps: []base.Step{{Do: "tell", Owner: true, Message: "x"}, {Do: "ask", User: 3}}})
 	refused(t, err, 400, "An Ask holds the change that started the flow until it is answered")
-	must(e.SaveFlow(ctx, ana, FlowSpec{Name: "Made, tell then ask", Object: "opportunity", Trigger: "made", Steps: []Step{{Do: "tell", Owner: true, Message: "x"}, {Do: "ask", User: 3}}}))(t)
+	must(e.SaveFlow(ctx, ana, base.FlowSpec{Name: "Made, tell then ask", Object: "opportunity", Trigger: "made", Steps: []base.Step{{Do: "tell", Owner: true, Message: "x"}, {Do: "ask", User: 3}}}))(t)
 }

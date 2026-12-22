@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/llocal-app/crm/engine"
+	base "github.com/llocal-app/crm/base/engine"
 )
 
 // Every endpoint the screens of duplicates use, as a person and as their agent: the rules, the
@@ -24,11 +24,11 @@ func TestTheDuplicatesContract(t *testing.T) {
 	if len(rules) != 8 {
 		t.Errorf("%d rules come with the CRM", len(rules))
 	}
-	admin := &engine.Viewer{ID: 1, Admin: true, Roles: []string{"admin"}}
-	if _, err := c.e.MakeObject(context.Background(), admin, engine.ObjectSpec{Label: "Supplier"}); err != nil {
+	admin := &base.Viewer{ID: 1, Admin: true, Roles: []string{"admin"}}
+	if _, err := c.e.MakeObject(context.Background(), admin, base.ObjectSpec{Label: "Supplier"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.e.MakeField(context.Background(), admin, engine.FieldSpec{Object: "supplier__c", Label: "Tax Id", Type: "text"}); err != nil {
+	if _, err := c.e.MakeField(context.Background(), admin, base.FieldSpec{Object: "supplier__c", Label: "Tax Id", Type: "text"}); err != nil {
 		t.Fatal(err)
 	}
 	made := c.get(ana, "POST", "/api/same/rules", map[string]any{"object": "supplier__c", "name": "Same tax id", "action": "block",

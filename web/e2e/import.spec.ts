@@ -14,7 +14,7 @@ const lines = (rows: object[]) => rows.map(r => JSON.stringify(r)).join('\n') + 
  * A width's own words: as they are in a photograph, marked by the width otherwise, so that the second width's run in the same CRM
  * meets nothing the first left (a source's kept mapping, an object or a field the first made, which stay).
  */
-const ours = (word: string) => (process.env['SHOTS'] ? word : `${word} ${test.info().project.name}`);
+const ours = (word: string) => (process.env['SHOTS'] ? word : `${word} ${test.info().project.name.slice(0, 1)}`);
 
 function bundle(source: string, mail: (who: string) => string, made = { visit: 'Visit', visits: 'Visits', region: 'Region' }) {
   // A field whose name there is a field's here is matched to it: the Data Export's own Region is Region__c.

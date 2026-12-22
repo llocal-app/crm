@@ -220,7 +220,7 @@ app-free{display:grid;gap:8px;min-width:0}
 .gs-guess b{color:var(--accent-ink);font-weight:var(--weight-strong)}
 @media (max-width:639.98px){
   .came{display:flex;flex-basis:100%}
-  .gs-guess{flex:1 1 100%;border-radius:14px;padding:4px}
+  .gs-guess{flex:1 1 100%;min-width:0;border-radius:14px;padding:4px}
   .gs-guess b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
   .gs-guess .btn{min-height:44px}
 }

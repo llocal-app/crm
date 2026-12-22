@@ -34,7 +34,7 @@ import { Toasts } from './ui';
           <div class="sl-h">
             <input class="sl-name" [attr.aria-label]="t('hours.name_label', 'Name')" [placeholder]="t('hours.name_label', 'Name')" [value]="s.name" #n (input)="set(s, { name: n.value })" [class.invalid]="wrong()[s.id]?.['name']" />
             @if (s.is_default) {
-              <span class="chip hs-def" [title]="t('hours.default_about', 'A case counts in these hours when its team has none of its own.')">{{ t('hours.default', 'Default') }}</span>
+              <span class="chip hs-def" [title]="t('hours.default_about', 'A case counts in these hours when its team has none of its own.')">{{ t('common.default', 'Default') }}</span>
             } @else if (s.id > 0) {
               <button type="button" class="btn quiet sm" (click)="makeDefault(s)">{{ t('hours.make_default', 'Make default') }}</button>
             }
@@ -73,7 +73,7 @@ import { Toasts } from './ui';
         <div class="yr" role="img" [attr.aria-label]="t('hours.year', '{n, plural, =0 {The next twelve months, with no holiday} one {The next twelve months, with # holiday} other {The next twelve months, with # holidays}}', { n: ahead().length })">
           @for (m of months; track m; let k = $index) {<span [class.now]="k === 0">{{ m }}</span>}
           @for (h of ahead(); track h.id) {<i [style.left.%]="yearAt(h.start_date)" [style.width.%]="yearSpan(h)" [title]="h.name"></i>}
-          <b [style.left]="'max(12px, ' + yearAt(today) + '%)'" [title]="t('hours.today', 'Today')"></b>
+          <b [style.left]="'max(12px, ' + yearAt(today) + '%)'" [title]="t('span.today', 'Today')"></b>
         </div>
         <ul class="hol-list">
           @for (h of holidays(); track h.id) {

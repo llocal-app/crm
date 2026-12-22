@@ -2,17 +2,19 @@ import { defineConfig } from '@playwright/test';
 
 // The screens, driven at a computer's width and a phone's against the demo company
 // (seed_test.go) and its people with their roles (e2e/people.json). With CRM_URL set, the
-// tests use a CRM that is already running; without it they seed a fresh folder and run one
+// tests use a CRM that is already running (or several, with commas: each a worker's own, the specs
+// shared out among them, as scripts/gate.sh runs them); without it they seed a fresh folder and run one
 // under llocal-dev (Go and Node 24 on the PATH), which also builds it. CRM_ALONE is the same
 // company run by one person, CRM_EMPTY a CRM with nothing in it. With SHOTS set to a folder,
 // each state is photographed into it (shots.sh). CRM_PORT moves the CRM it runs off 8046.
 const data = `${process.env['TMPDIR'] ?? '/tmp'}/crm-e2e-${process.pid}`;
 const port = process.env['CRM_PORT'] ?? '8046';
-const url = process.env['CRM_URL'] ?? `http://127.0.0.1:${port}`;
+const urls = (process.env['CRM_URL'] ?? `http://127.0.0.1:${port}`).split(',');
+const url = urls[Number(process.env['TEST_PARALLEL_INDEX'] ?? 0)];
 
 export default defineConfig({
   testDir: 'e2e',
-  workers: 1,
+  workers: urls.length,
   timeout: 30_000,
   use: { baseURL: url, deviceScaleFactor: 2 },
   projects: [

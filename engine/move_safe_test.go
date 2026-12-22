@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	base "github.com/llocal-app/crm/base/engine"
 )
 
 // What a move does to what was here before it, held to what it says: a value already on a
@@ -46,7 +48,7 @@ const tradeShow = "Full Name,Company,E-mail,Cell,Job title,Met at,Notes\n" +
 	"Felix Aro,Blue Spruce Bistro,felix@bluesprucebistro.example,720-555-0164,Chef-owner,NAFEM 2026,Same person twice\n"
 
 // summitMoved moves the export in, its stages given ours and the lost deal a reason.
-func summitMoved(t *testing.T, e *Engine) *ImportRun {
+func summitMoved(t *testing.T, e *Engine) *base.ImportRun {
 	t.Helper()
 	r := upload(t, e, "WE_00D5g000000Summit_1.zip", summit(t), 1<<20)
 	plan := must(e.ImportMapping(ctx, ana, r.ID))(t)
@@ -54,10 +56,10 @@ func summitMoved(t *testing.T, e *Engine) *ImportRun {
 	must(e.SaveImportMapping(ctx, ana, r.ID, plan.Mapping))(t)
 	must(e.LoadImport(ctx, ana, r.ID, false, false))(t)
 	drain(t, e)
-	return must(e.run(ctx, r.ID))(t)
+	return must(e.RunOf(ctx, r.ID))(t)
 }
 
-func summitStages(m *Mapping) {
+func summitStages(m *base.Mapping) {
 	for i := range m.Objects {
 		om := &m.Objects[i]
 		if om.Source != "Opportunity" {
@@ -72,7 +74,7 @@ func summitStages(m *Mapping) {
 	}
 }
 
-func objectOf(m *Mapping, source string) *ObjectMap {
+func objectOf(m *base.Mapping, source string) *base.ObjectMap {
 	for i := range m.Objects {
 		if m.Objects[i].Source == source {
 			return &m.Objects[i]
@@ -120,7 +122,7 @@ func TestASheetLeavesWhatIsHereAsItWas(t *testing.T) {
 	if trial.Line != "All 5 rows would come across, as 4 records." {
 		t.Errorf("the trial says %q", trial.Line)
 	}
-	nora := func(ch *Check) *Changed {
+	nora := func(ch *base.Check) *base.Changed {
 		for i := range ch.Changes {
 			if ch.Changes[i].Name == "Nora Bell" {
 				return &ch.Changes[i]
@@ -128,8 +130,8 @@ func TestASheetLeavesWhatIsHereAsItWas(t *testing.T) {
 		}
 		return nil
 	}
-	if c := nora(trial); c == nil || !slices.ContainsFunc(c.Fields, func(p Pair) bool { return p.Field == "mobile" && p.There == nil && p.Here == "307-555-0199" }) ||
-		slices.ContainsFunc(c.Fields, func(p Pair) bool { return p.Field == "first_name" || p.Field == "title" }) {
+	if c := nora(trial); c == nil || !slices.ContainsFunc(c.Fields, func(p base.Pair) bool { return p.Field == "mobile" && p.There == nil && p.Here == "307-555-0199" }) ||
+		slices.ContainsFunc(c.Fields, func(p base.Pair) bool { return p.Field == "first_name" || p.Field == "title" }) {
 		t.Errorf("the trial's change to Nora: %+v", c)
 	}
 	if n := e.person(t, "nora@copperkettle.example"); n["mobile"] != nil {
@@ -152,7 +154,7 @@ func TestASheetLeavesWhatIsHereAsItWas(t *testing.T) {
 
 	must(e.UndoImport(ctx, ana, r.ID))(t)
 	drain(t, e)
-	u := must(e.run(ctx, r.ID))(t).Undone
+	u := must(e.RunOf(ctx, r.ID))(t).Undone
 	if u == nil || u.Removed != 3 || u.Restored != 1 || u.Touched != 0 {
 		t.Fatalf("Undo: %+v", u)
 	}
@@ -189,7 +191,7 @@ func TestReplacingIsChosen(t *testing.T) {
 	ok(t, e.Update(ctx, ana, "contact", marcus, map[string]any{"title": "Owner and founder"}, nil))
 	must(e.UndoImport(ctx, ana, r.ID))(t)
 	drain(t, e)
-	u := must(e.run(ctx, r.ID))(t).Undone
+	u := must(e.RunOf(ctx, r.ID))(t).Undone
 	if n := e.person(t, "nora@copperkettle.example"); n["title"] != "Head Brewer" || u.Restored != 1 || u.Touched != 1 {
 		t.Errorf("Undo of a replace: Nora %v, %+v", n, u)
 	}
@@ -203,13 +205,13 @@ func TestRedIsCountedAsItIsDrawn(t *testing.T) {
 	e := moving(t)
 	r := upload(t, e, "WE_00D5g000000Summit_1.zip", summit(t), 1<<20)
 	plan := must(e.ImportMapping(ctx, ana, r.ID))(t)
-	stage := func(p *ImportPlan) FieldMap {
+	stage := func(p *base.ImportPlan) base.FieldMap {
 		for _, fm := range objectOf(&p.Mapping, "Opportunity").Fields {
 			if fm.Source == "StageName" {
 				return fm
 			}
 		}
-		return FieldMap{}
+		return base.FieldMap{}
 	}
 	if fm := stage(plan); len(fm.Missing) != 2 || plan.Problems != 3 {
 		t.Errorf("two stages with none here and a lost deal with no reason: %v, %d problems", fm.Missing, plan.Problems)
@@ -399,7 +401,7 @@ func TestTwoOrgsExportsAreTwoSources(t *testing.T) {
 	}
 	must(e.UndoImport(ctx, ana, other.ID))(t)
 	drain(t, e)
-	if u := must(e.run(ctx, other.ID))(t).Undone; u.Removed != 1 {
+	if u := must(e.RunOf(ctx, other.ID))(t).Undone; u.Removed != 1 {
 		t.Errorf("Undo of the second export: %+v", u)
 	}
 }

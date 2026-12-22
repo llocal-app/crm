@@ -70,7 +70,7 @@ function fold(lines: AuditLine[]): AuditLine[] {
       } @empty {
         <div class="state"><h2>{{ t('audit.none_like', 'No changes like that') }}</h2><button type="button" class="btn" (click)="who.set(''); part.set(''); within.set(0)">{{ t('audit.show_all', 'Show all') }}</button></div>
       }
-      @if (more()) {<button type="button" class="btn au-more" (click)="load(lines()!.at(-1)!.id)">{{ t('case.earlier', 'Earlier') }}</button>}
+      @if (more()) {<button type="button" class="btn au-more" (click)="load(lines()!.at(-1)!.id)">{{ t('common.earlier', 'Earlier') }}</button>}
     }
   `,
 })
@@ -87,7 +87,7 @@ export class SetupAudit {
   protected readonly part = signal('');
   protected readonly within = signal(0);
   protected readonly open = signal(0);
-  protected readonly withins: [number, string][] = [[0, t('audit.any_time', 'Any time')], [1, t('hours.today', 'Today')], [7, t('span.last_7_days', 'Last 7 days')], [30, t('span.last_30_days', 'Last 30 days')]];
+  protected readonly withins: [number, string][] = [[0, t('audit.any_time', 'Any time')], [1, t('span.today', 'Today')], [7, t('span.last_7_days', 'Last 7 days')], [30, t('span.last_30_days', 'Last 30 days')]];
 
   protected readonly people = computed(() => [...new Set((this.lines() ?? []).map(l => this.by(l)))]);
   protected readonly first = first;

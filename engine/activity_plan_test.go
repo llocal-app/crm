@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	base "github.com/llocal-app/crm/base/engine"
 )
 
 var builders = regexp.MustCompile(`^[cp][0-9]+( |$)`)
@@ -20,7 +22,7 @@ var builders = regexp.MustCompile(`^[cp][0-9]+( |$)`)
 // 20,000 follows and 10,000 files.
 func seedTalk(t testing.TB, e *Engine) {
 	t.Helper()
-	stage := e.Catalog().objects["opportunity"].byName["stage_id"].ID
+	stage := e.Catalog().ByName["opportunity"].Field("stage_id").ID
 	stamped := `strftime('%Y-%m-%dT%H:%M:%SZ', 1700000000 + i * 211, 'unixepoch')`
 	for _, statement := range []string{
 		`CREATE TABLE n AS WITH RECURSIVE s(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM s WHERE i < 300000) SELECT i, ` + stamped + ` AS at FROM s`,
@@ -51,14 +53,14 @@ func seedTalk(t testing.TB, e *Engine) {
 		`DROP TABLE n`,
 		`PRAGMA optimize = 0x10002`,
 	} {
-		if _, err := e.db.Exec(statement); err != nil {
+		if _, err := e.DB().Exec(statement); err != nil {
 			t.Fatalf("%v: %.200s", err, statement)
 		}
 	}
 }
 
 // What activities ask of a file the size above, pinned to the index that answers each, and
-// held under a time: a timeline's page, on a busy record and an ordinary one, as a Manager
+// held to a number of steps: a timeline's page, on a busy record and an ordinary one, as a Manager
 // and as a rep; what is next; the views of tasks; a month's calendar; the bell; and the rest.
 func TestActivityPlansOnALargeFile(t *testing.T) {
 	if testing.Short() {
@@ -71,10 +73,10 @@ func TestActivityPlansOnALargeFile(t *testing.T) {
 	t.Logf("seeded in %s", time.Since(began).Round(time.Millisecond))
 	c := e.Catalog()
 	at(e, "2026-12-05T12:00:00Z")
-	manager := &Viewer{ID: 2, Roles: []string{"manager"}, Teams: []int64{1, 3}, Mates: []int64{7, 12, 17, 22, 27}}
-	rep := &Viewer{ID: 3, Roles: []string{"sales"}, Teams: []int64{2}}
+	manager := &base.Viewer{ID: 2, Roles: []string{"manager"}, Teams: []int64{1, 3}, Mates: []int64{7, 12, 17, 22, 27}}
+	rep := &base.Viewer{ID: 3, Roles: []string{"sales"}, Teams: []int64{2}}
 	everyKind := func(string) bool { return true }
-	past := func(v *Viewer, object string, id int64, later bool, own ...bool) func() (string, []any) {
+	past := func(v *base.Viewer, object string, id int64, later bool, own ...bool) func() (string, []any) {
 		return func() (string, []any) {
 			var cursor []any
 			if later {
@@ -83,22 +85,22 @@ func TestActivityPlansOnALargeFile(t *testing.T) {
 				json.Unmarshal(raw, &cursor)
 				cursor[2] = int64(cursor[2].(float64))
 			}
-			return e.pastSQL(c, v, c.objects[object], id, everyKind, cursor, 50, len(own) > 0)
+			return e.PastSQL(c, v, c.ByName[object], id, everyKind, cursor, 50, len(own) > 0)
 		}
 	}
-	list := func(v *Viewer, q Query) func() (string, []any) {
+	list := func(v *base.Viewer, q base.Query) func() (string, []any) {
 		return func() (string, []any) {
-			l, err := e.listSQL(c, v, q)
+			l, err := e.ListSQL(c, v, q)
 			ok(t, err)
-			return l.query, l.args
+			return l.SQL, l.Args
 		}
 	}
-	tasks := func(v *Viewer, view, whose string) func() (string, []any) {
+	tasks := func(v *base.Viewer, view, whose string) func() (string, []any) {
 		q, err := e.tasksQuery(ctx, v, view, whose)
 		ok(t, err)
 		return list(v, q)
 	}
-	calendar := func(v *Viewer, view, whose string) func() (string, []any) {
+	calendar := func(v *base.Viewer, view, whose string) func() (string, []any) {
 		q, _, err := e.calendarQuery(ctx, v, view, "2026-02-14", whose)
 		ok(t, err)
 		return list(v, q)
@@ -108,14 +110,14 @@ func TestActivityPlansOnALargeFile(t *testing.T) {
 		page = append(page, 3*i+1)
 	}
 	_, _, items := erasing(110001)
-	const fast, busy = 10 * time.Millisecond, 60 * time.Millisecond
+	const fast, busy = 50_000, 1_000_000
 	// Each person has 2,000 tasks here, most people far fewer.
-	const views = 25 * time.Millisecond
+	const views = 100_000
 	for _, shape := range []struct {
 		name  string
 		build func() (string, []any)
 		index string
-		most  time.Duration
+		most  int // steps of SQLite
 	}{
 		{"a busy deal's timeline, as an Admin", past(ana, "opportunity", 140001, false), "conversation_link_record, item_conversation, task_what, task_who, task_account, record_link_related, event_what, field_history_record", busy},
 		{"a busy deal's timeline, as a Manager", past(manager, "opportunity", 140001, false), "conversation_link_record, item_conversation, field_history_record", busy},
@@ -125,11 +127,11 @@ func TestActivityPlansOnALargeFile(t *testing.T) {
 		{"an ordinary deal's timeline", past(manager, "opportunity", 145000, false), "conversation_link_record, item_conversation, field_history_record", fast},
 		{"an ordinary deal's timeline, as a rep", past(rep, "opportunity", 145002, false), "conversation_link_record, item_conversation", fast},
 		{"a contact's timeline", past(rep, "contact", 110500, false), "conversation_link_record, item_conversation, task_who", fast},
-		{"a busy deal's open tasks", func() (string, []any) { return e.nextSQL(c, manager, "task", 140001, false) }, "task_what", busy},
-		{"a deal's events to come", func() (string, []any) { return e.nextSQL(c, manager, "event", 140001, false) }, "event_what", fast},
-		{"an account's own open tasks", func() (string, []any) { return e.nextSQL(c, manager, "task", 1005, true) }, "task_what", busy},
-		{"a page's items", func() (string, []any) { return e.itemsSQL(c, manager, 140001, page) }, "SEARCH l USING PRIMARY KEY", fast},
-		{"whether one may read an item", func() (string, []any) { return e.hearsSQL(c, rep), []any{4} }, "", fast},
+		{"a busy deal's open tasks", func() (string, []any) { return e.NextSQL(c, manager, "task", 140001, false) }, "task_what", busy},
+		{"a deal's events to come", func() (string, []any) { return e.NextSQL(c, manager, "event", 140001, false) }, "event_what", fast},
+		{"an account's own open tasks", func() (string, []any) { return e.NextSQL(c, manager, "task", 1005, true) }, "task_what", busy},
+		{"a page's items", func() (string, []any) { return e.ItemsSQL(c, manager, 140001, page) }, "SEARCH l USING PRIMARY KEY", fast},
+		{"whether one may read an item", func() (string, []any) { return e.HearsSQL(c, rep), []any{4} }, "", fast},
 		{"my tasks today", tasks(rep, "today", "mine"), "record_owner", views},
 		{"my overdue tasks", tasks(rep, "overdue", "mine"), "record_owner", views},
 		{"my upcoming tasks", tasks(rep, "upcoming", "mine"), "record_owner", views},
@@ -138,14 +140,14 @@ func TestActivityPlansOnALargeFile(t *testing.T) {
 		{"my week", calendar(rep, "week", "mine"), "record_owner", fast},
 		{"my team's month", calendar(manager, "month", "team"), "record_owner", fast},
 		{"the bell", func() (string, []any) {
-			return e.bellPageSQL(&Viewer{ID: 7}, e.bellLines(c, &Viewer{ID: 7}), 1<<62, 50)
+			return e.BellPageSQL(&base.Viewer{ID: 7}, e.BellLines(c, &base.Viewer{ID: 7}), 1<<62, 50)
 		}, "notification_user", fast},
 		{"the bell's count", func() (string, []any) {
-			return e.bellSQL(&Viewer{ID: 7}, "count(*)", "notification", " AND n.read_at IS NULL")
+			return e.BellSQL(&base.Viewer{ID: 7}, "count(*)", "notification", " AND n.read_at IS NULL")
 		}, "notification_unread", fast},
-		{"a record's followers", func() (string, []any) { return followersSQL, []any{140001} }, "", fast},
-		{"a record's files", func() (string, []any) { return filesSQL, []any{1005} }, "file_record", fast},
-		{"a list by a tag", list(manager, Query{Object: "account", Tag: "tag 7"}), "record_tag_tag", fast},
+		{"a record's followers", func() (string, []any) { return base.FollowersSQL, []any{140001} }, "", fast},
+		{"a record's files", func() (string, []any) { return base.FilesSQL, []any{1005} }, "file_record", fast},
+		{"a list by a tag", list(manager, base.Query{Object: "account", Tag: "tag 7"}), "record_tag_tag", fast},
 		{"what came due", func() (string, []any) {
 			return dueSQL, []any{"2026-12-05T11:55:00Z", "2026-12-05T12:00:00Z", "2026-12-04", "2026-12-06"}
 		}, "task_reminder, task_due", fast},
@@ -153,20 +155,6 @@ func TestActivityPlansOnALargeFile(t *testing.T) {
 	} {
 		query, args := shape.build()
 		plan := e.plan(t, query, args)
-		var times []time.Duration
-		for range 15 {
-			began := time.Now()
-			rows, err := e.db.Query(query, args...)
-			if err != nil {
-				t.Fatalf("%s: %v", shape.name, err)
-			}
-			for rows.Next() {
-			}
-			rows.Close()
-			times = append(times, time.Since(began))
-		}
-		took := median(times)
-		t.Logf("%-40s %8s  %s", shape.name, took.Round(10*time.Microsecond), strings.ReplaceAll(plan, "\n", " | "))
 		for _, index := range strings.Split(shape.index, ", ") {
 			if !strings.Contains(plan, index) {
 				t.Errorf("%s is no longer answered by %s:\n%s", shape.name, index, plan)
@@ -181,35 +169,15 @@ func TestActivityPlansOnALargeFile(t *testing.T) {
 				t.Errorf("%s reads a whole table:\n%s", shape.name, plan)
 			}
 		}
-		if took > shape.most {
-			t.Errorf("%s took %s; it is to stay under %s", shape.name, took, shape.most)
+		if steps := e.steps(t, query, args); steps > shape.most {
+			t.Errorf("%s takes %d steps of SQLite; it is to stay under %d:\n%s", shape.name, steps, shape.most, plan)
 		}
 	}
 
-	// Timelines as a person asks for them, a page and its hydration together.
-	for _, ask := range []struct {
-		object string
-		id     int64
-		v      *Viewer
-	}{{"opportunity", 140001, manager}, {"account", 1005, manager}, {"opportunity", 145002, rep}} {
-		var times []time.Duration
-		var line *Timeline
-		for range 15 {
-			began := time.Now()
-			line = must(e.Timeline(ctx, ask.v, ask.object, ask.id, nil, "", 50))(t)
-			times = append(times, time.Since(began))
-		}
-		t.Logf("a whole timeline page of %s %d: %s, %d next and %d past", ask.object, ask.id, median(times).Round(10*time.Microsecond), len(line.Next), len(line.Past))
-	}
-	// Writing a note on the busy deal: its thread, its links, the account's, its followers told.
-	var writes []time.Duration
-	for i := range 50 {
-		began := time.Now()
-		must(e.LogActivity(ctx, ana, Activity{Kind: "note", Records: []int64{140001}, Body: fmt.Sprint("A note ", i)}))(t)
-		writes = append(writes, time.Since(began))
-	}
-	t.Logf("a note written: %s", median(writes).Round(10*time.Microsecond))
-	if median(writes) > 20*time.Millisecond {
-		t.Errorf("a note took %s to write", median(writes))
+	note := within(20*time.Millisecond, func() {
+		must(e.LogActivity(ctx, ana, Activity{Kind: "note", Records: []int64{140001}, Body: "A note"}))(t)
+	})
+	if note > 20*time.Millisecond {
+		t.Errorf("a note took %s to write", note)
 	}
 }

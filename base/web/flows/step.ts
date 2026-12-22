@@ -86,7 +86,7 @@ export type Said = Record<string, { text: string; pos?: number }>;
       }
       @case ('task') {
         <div class="field"><label [for]="id + 'm'">{{ t('move.act.subject', 'Subject') }}<app-info [text]="merge" /></label><input [id]="id + 'm'" [value]="s.message ?? ''" [placeholder]="like.task()" [class.invalid]="!!bad('message')" (input)="patch({ message: $any($event.target).value })" />@if (bad('message'); as e) {<app-late>{{ e.text }}</app-late>}</div>
-        <div class="field"><label [for]="id + 'w'">{{ t('quote.for', 'For') }}</label><select [id]="id + 'w'" [class.invalid]="!!bad('')" (change)="toWhom($any($event.target).value)">
+        <div class="field"><label [for]="id + 'w'">{{ t('flow.step.for', 'For') }}</label><select [id]="id + 'w'" [class.invalid]="!!bad('')" (change)="toWhom($any($event.target).value)">
           <option value="owner" [selected]="!!s.owner">{{ t('flow.step.owner', 'The record’s owner') }}</option>
           <option value="manager" [selected]="!!s.manager">{{ t('flow.owners_manager', 'The owner’s manager') }}</option>
           <optgroup [label]="t('flow.step.one_person', 'One person')">@for (p of people(); track p.id) {<option [value]="'user:' + p.id" [selected]="s.user === p.id">{{ p.name }}</option>}</optgroup>

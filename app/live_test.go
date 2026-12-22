@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"llocal.app/kit/identity"
+	base "github.com/llocal-app/crm/base/engine"
 
-	"github.com/llocal-app/crm/engine"
+	"llocal.app/kit/identity"
 )
 
 // slowPage is a page whose connection stalls after the stream's first line.
@@ -32,10 +32,10 @@ func (p *slowPage) Write(b []byte) (int, error) {
 // and the page would never fall behind.
 func (p *slowPage) WriteString(s string) (int, error) { return p.Write([]byte(s)) }
 
-func everyone(*http.Request) (*engine.Viewer, error) { return &engine.Viewer{}, nil }
+func everyone(*http.Request) (*base.Viewer, error) { return &base.Viewer{}, nil }
 
 func TestAPageThatFallsBehindStartsAgain(t *testing.T) {
-	h := newHub(everyone, func(context.Context, *engine.Viewer, engine.Event) bool { return true })
+	h := newHub(everyone, func(context.Context, *base.Viewer, base.Event) bool { return true })
 	r := httptest.NewRequest(http.MethodGet, "/api/events", nil)
 	r.Header.Set("Accept", "text/event-stream")
 	page := &slowPage{ResponseRecorder: httptest.NewRecorder(), release: make(chan struct{})}
@@ -51,7 +51,7 @@ func TestAPageThatFallsBehindStartsAgain(t *testing.T) {
 		h.mu.Unlock()
 	}
 	for i := range 20 {
-		h.publish(engine.Event{Object: "account", ID: int64(i)})
+		h.publish(base.Event{Object: "account", ID: int64(i)})
 	}
 	close(page.release)
 	select {
@@ -67,11 +67,11 @@ func TestAPageThatFallsBehindStartsAgain(t *testing.T) {
 // A page hears of a change only if its person may read what changed, and a write that
 // changed many records is one message for each object.
 func TestAPageHearsOnlyWhatItsPersonMayRead(t *testing.T) {
-	ben, cy := &engine.Viewer{ID: 2}, &engine.Viewer{ID: 3}
+	ben, cy := &base.Viewer{ID: 2}, &base.Viewer{ID: 3}
 	bensRequest, cysRequest := httptest.NewRequest("GET", "/api/events", nil), httptest.NewRequest("GET", "/api/events", nil)
-	h := newHub(func(r *http.Request) (*engine.Viewer, error) {
-		return map[*http.Request]*engine.Viewer{bensRequest: ben, cysRequest: cy}[r], nil
-	}, func(_ context.Context, v *engine.Viewer, e engine.Event) bool {
+	h := newHub(func(r *http.Request) (*base.Viewer, error) {
+		return map[*http.Request]*base.Viewer{bensRequest: ben, cysRequest: cy}[r], nil
+	}, func(_ context.Context, v *base.Viewer, e base.Event) bool {
 		if e.Object == "notification" {
 			return e.ID == 0 || e.ID == v.ID
 		}
@@ -79,12 +79,12 @@ func TestAPageHearsOnlyWhatItsPersonMayRead(t *testing.T) {
 	})
 	bens, cys := make(chan string, 16), make(chan string, 16)
 	h.pages[bens], h.pages[cys] = bensRequest, cysRequest
-	h.publish(engine.Event{Object: "opportunity", ID: 1003}, engine.Event{Object: "account", ID: 1002}, engine.Event{Object: "opportunity", ID: 1003})
-	var many []engine.Event
+	h.publish(base.Event{Object: "opportunity", ID: 1003}, base.Event{Object: "account", ID: 1002}, base.Event{Object: "opportunity", ID: 1003})
+	var many []base.Event
 	for i := range 40 {
-		many = append(many, engine.Event{Object: "opportunity", ID: int64(i)}, engine.Event{Object: "task", ID: int64(i)})
+		many = append(many, base.Event{Object: "opportunity", ID: int64(i)}, base.Event{Object: "task", ID: int64(i)})
 	}
-	h.publish(append(many, engine.Event{Object: "notification", ID: cy.ID})...)
+	h.publish(append(many, base.Event{Object: "notification", ID: cy.ID})...)
 	heard := func(page chan string) (all []string) {
 		for len(page) > 0 {
 			all = append(all, <-page)
@@ -174,13 +174,13 @@ func TestAStreamFollowsAccessAsItChanges(t *testing.T) {
 // Who has a case open is told to those who may read it, and someone is gone from it the
 // moment their last page's stream closes.
 func TestPresenceEndsWithTheStream(t *testing.T) {
-	ana, sue := &engine.Viewer{ID: 1, Name: "Ana"}, &engine.Viewer{ID: 2, Name: "Sue"}
+	ana, sue := &base.Viewer{ID: 1, Name: "Ana"}, &base.Viewer{ID: 2, Name: "Sue"}
 	ctx, leave := context.WithCancel(context.Background())
 	suesStream, anasPage := httptest.NewRequest("GET", "/api/events", nil).WithContext(ctx), httptest.NewRequest("GET", "/api/events", nil)
 	suesStream.Header.Set("Accept", "text/event-stream")
-	h := newHub(func(r *http.Request) (*engine.Viewer, error) {
-		return map[*http.Request]*engine.Viewer{suesStream: sue, anasPage: ana}[r], nil
-	}, func(context.Context, *engine.Viewer, engine.Event) bool { return true })
+	h := newHub(func(r *http.Request) (*base.Viewer, error) {
+		return map[*http.Request]*base.Viewer{suesStream: sue, anasPage: ana}[r], nil
+	}, func(context.Context, *base.Viewer, base.Event) bool { return true })
 	anas := make(chan string, 16)
 	h.pages[anas] = anasPage
 	done := make(chan struct{})
@@ -211,11 +211,11 @@ func TestPresenceWithNoStreamDoesNotLinger(t *testing.T) {
 	was := unheard
 	unheard = 20 * time.Millisecond
 	defer func() { unheard = was }()
-	ana, sue := &engine.Viewer{ID: 1, Name: "Ana"}, &engine.Viewer{ID: 2, Name: "Sue"}
+	ana, sue := &base.Viewer{ID: 1, Name: "Ana"}, &base.Viewer{ID: 2, Name: "Sue"}
 	anasPage := httptest.NewRequest("GET", "/api/events", nil)
-	h := newHub(func(r *http.Request) (*engine.Viewer, error) {
-		return map[*http.Request]*engine.Viewer{anasPage: ana}[r], nil
-	}, func(context.Context, *engine.Viewer, engine.Event) bool { return true })
+	h := newHub(func(r *http.Request) (*base.Viewer, error) {
+		return map[*http.Request]*base.Viewer{anasPage: ana}[r], nil
+	}, func(context.Context, *base.Viewer, base.Event) bool { return true })
 	anas := make(chan string, 16)
 	h.pages[anas] = anasPage
 	h.arrive(1042, sue, "")

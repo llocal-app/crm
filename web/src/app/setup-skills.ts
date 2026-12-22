@@ -88,7 +88,7 @@ import { Toasts } from './ui';
             <div class="sk-kh">
               <input class="sk-kn" [value]="k.name" [attr.aria-label]="t('skillset.kind_name', 'Name of the kind {name}', { name: k.name })" (keydown.enter)="$any($event.target).blur()" (change)="renameKind(k, $any($event.target).value)" />
               @if (k.is_active) {<button type="button" class="btn quiet sm" (click)="saveKind(k, false)">{{ t('skillset.retire', 'Retire') }}</button>}
-              @else {<span class="chip sm">{{ t('skillset.retired', 'Retired') }}</span><button type="button" class="btn quiet sm" (click)="saveKind(k, true)">{{ t('skillset.bring_back', 'Bring back') }}</button>}
+              @else {<span class="chip sm">{{ t('skillset.retired', 'Retired') }}</span><button type="button" class="btn quiet sm" (click)="saveKind(k, true)">{{ t('common.bring_back', 'Bring back') }}</button>}
             </div>
             <ul class="sk-list">
               @for (s of k.skills; track s.id) {
@@ -108,7 +108,7 @@ import { Toasts } from './ui';
 
       <section [attr.aria-label]="t('skillset.rules', 'Routing rules')">
         <div class="sk-rh"><h2>{{ t('skillset.rules', 'Routing rules') }}</h2><app-info [text]="t('skillset.rules_about', 'A rule is read when a case is made, and again when a field it reads changes: while it holds, the case needs its skills; once it no longer does, it takes back the skills it gave. A skill wanted for some minutes is dropped then, while nobody has the case.')" />
-          <button type="button" class="btn sm" [class.primary]="!editing() && !open()" (click)="newRule()"><app-i m="add" [s]="16" />{{ t('skillset.new_rule', 'New rule') }}</button></div>
+          <button type="button" class="btn sm" [class.primary]="!editing() && !open()" (click)="newRule()"><app-i m="add" [s]="16" />{{ t('same.new_rule', 'New rule') }}</button></div>
         <div class="sk-rules">
           @if (editing()?.id === undefined && editing(); as e) {<ng-container *ngTemplateOutlet="editor; context: { $implicit: e }" />}
           @for (x of r()!.rules; track x.id) {
@@ -131,7 +131,7 @@ import { Toasts } from './ui';
     }
 
     <ng-template #editor let-e>
-      <form class="card sk-ed" [attr.aria-label]="e.id ? t('skillset.change_rule', 'Change {rule}', { rule: e.name }) : t('skillset.new_rule', 'New rule')" (submit)="$event.preventDefault(); saveRule()">
+      <form class="card sk-ed" [attr.aria-label]="e.id ? t('skillset.change_rule', 'Change {rule}', { rule: e.name }) : t('same.new_rule', 'New rule')" (submit)="$event.preventDefault(); saveRule()">
         <div class="field"><label for="sk-rn">{{ t('skillset.rule_name', 'Name') }}</label><input id="sk-rn" [value]="e.name" [placeholder]="t('skillset.rule_eg', 'Spanish speakers')" [class.invalid]="!!said()['name']" (input)="patch({ name: $any($event.target).value })" />@if (said()['name']; as m) {<app-late>{{ m }}</app-late>}</div>
         @if (kase(); as o) {<div class="field"><span class="field-label">{{ t('skillset.rule_when', 'When a case') }}</span><app-condition inputId="sk-rc" [rows]="1" [object]="o" [label]="t('skillset.rule_when', 'When a case')" [value]="e.criteria" (valueChange)="patch({ criteria: $event }); check($event)" [fields]="fields()" [error]="checked()?.error ?? said()['criteria']" [pos]="checked()?.pos" /></div>}
         <div class="field"><span class="field-label">{{ t('skillset.it_needs', 'It needs') }}</span>
@@ -172,7 +172,7 @@ import { Toasts } from './ui';
           }
         </div>
         <div class="sk-pf">
-          <button type="button" class="btn quiet sm" (click)="saveSkill(!o.is_active)">{{ o.is_active ? t('skillset.retire', 'Retire') : t('skillset.bring_back', 'Bring back') }}</button>
+          <button type="button" class="btn quiet sm" (click)="saveSkill(!o.is_active)">{{ o.is_active ? t('skillset.retire', 'Retire') : t('common.bring_back', 'Bring back') }}</button>
           <span class="grow"></span>
           <button type="button" class="btn primary sm" [disabled]="busy()" (click)="saveSkill(o.is_active)">{{ t('common.save', 'Save') }}</button>
         </div>

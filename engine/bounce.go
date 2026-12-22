@@ -2,6 +2,7 @@ package engine
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"database/sql"
 	"io"
@@ -10,6 +11,8 @@ import (
 	"net/mail"
 	"net/textproto"
 	"strings"
+
+	base "github.com/llocal-app/crm/base/engine"
 )
 
 // Delivery reports: the notice a mail system sends back when mail could not be delivered
@@ -83,7 +86,7 @@ func (e *Engine) undelivered(ctx context.Context, b *supportBox, m Message) erro
 	if err != nil {
 		return err
 	}
-	raw, err := box.Raw(ctx, cmpString(m.Key, m.ID))
+	raw, err := box.Raw(ctx, cmp.Or(m.Key, m.ID))
 	if err != nil {
 		return nil
 	}
@@ -95,15 +98,15 @@ func (e *Engine) undelivered(ctx context.Context, b *supportBox, m Message) erro
 	if f.original != "" {
 		r := ref(f.original)
 		var item int64
-		if err := e.db.QueryRowContext(ctx, `UPDATE item SET delivery = 'bounced' WHERE ref_key = ? AND ref = ? AND direction = 'out' RETURNING id`, refKey(r), r).Scan(&item); err == nil {
-			e.Changed(Event{"activity", item})
+		if err := e.DB().QueryRowContext(ctx, `UPDATE item SET delivery = 'bounced' WHERE ref_key = ? AND ref = ? AND direction = 'out' RETURNING id`, base.RefKey(r), r).Scan(&item); err == nil {
+			e.Changed(base.Event{Object: "activity", ID: item})
 		} else if err != sql.ErrNoRows {
 			return err
 		}
 	}
 	for _, a := range f.failed {
 		var people []int64
-		if err := each(ctx, e.db, `SELECT p.id FROM person p JOIN record r ON r.id = p.id WHERE p.email = ? AND r.deleted_at IS NULL`, []any{a}, func(rows *sql.Rows) error {
+		if err := base.Each(ctx, e.DB(), `SELECT p.id FROM person p JOIN record r ON r.id = p.id WHERE p.email = ? AND r.deleted_at IS NULL`, []any{a}, func(rows *sql.Rows) error {
 			var id int64
 			err := rows.Scan(&id)
 			people = append(people, id)
@@ -112,7 +115,7 @@ func (e *Engine) undelivered(ctx context.Context, b *supportBox, m Message) erro
 			return err
 		}
 		for _, p := range people {
-			if _, err := e.db.ExecContext(ctx, `UPDATE person SET email_bounced_at = ? WHERE id = ?`, e.now(), p); err != nil {
+			if _, err := e.DB().ExecContext(ctx, `UPDATE person SET email_bounced_at = ? WHERE id = ?`, e.Stamp(), p); err != nil {
 				return err
 			}
 			if err := e.stopFor(ctx, p, "bounced", 0); err != nil {
@@ -121,11 +124,4 @@ func (e *Engine) undelivered(ctx context.Context, b *supportBox, m Message) erro
 		}
 	}
 	return nil
-}
-
-func cmpString(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
 }

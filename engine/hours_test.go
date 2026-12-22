@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"testing"
 	"time"
+
+	base "github.com/llocal-app/crm/base/engine"
 )
 
 var berlin, _ = time.LoadLocation("Europe/Berlin")
@@ -14,9 +16,9 @@ var berlin, _ = time.LoadLocation("Europe/Berlin")
 func hoursCompany(t *testing.T, e *Engine, now *time.Time) (denverHours, berlinHours int64) {
 	t.Helper()
 	e.Now = func() time.Time { return *now }
-	var week []Hours
+	var week []base.Hours
 	for d := 1; d <= 5; d++ {
-		week = append(week, Hours{Weekday: d, From: 540, To: 1020})
+		week = append(week, base.Hours{Weekday: d, From: 540, To: 1020})
 	}
 	denverHours = must(e.SaveSchedule(ctx, ana, Schedule{Name: "Denver", Zone: "America/Denver", Week: week}))(t)
 	berlinHours = must(e.SaveSchedule(ctx, ana, Schedule{Name: "Berlin", Zone: "Europe/Berlin", Week: week}))(t)
@@ -54,7 +56,7 @@ func TestTwoSchedulesInTwoZones(t *testing.T) {
 		t.Errorf("Sales's case, in the default: %s", got)
 	}
 	// The queue counts the same hours as the case.
-	row := must(e.List(ctx, ana, Query{Object: "case", Fields: []string{"sla_due_at", "business_hours_id.name"}, Filters: []Filter{{"id", "=", support}}}))(t).Records[0]
+	row := must(e.List(ctx, ana, base.Query{Object: "case", Fields: []string{"sla_due_at", "business_hours_id.name"}, Filters: []base.Filter{{Field: "id", Op: "=", Value: support}}}))(t).Records[0]
 	if row["business_hours_id.name"] != "Berlin" || row["clock_in_hours"] != true || row["clock_left"] != int64(60) {
 		t.Errorf("the queue's row of Support's case: %v", row)
 	}
@@ -125,7 +127,7 @@ func TestACaseTakesItsTeamsHours(t *testing.T) {
 		t.Error("a case made with hours named does not keep them")
 	}
 	// A flow sets them as a person would, and they stay chosen.
-	e.switched(t, FlowSpec{Name: "Urgent to Berlin", Object: "case", Trigger: "made", Criteria: `ISPICKVAL(Priority, "Urgent")`, Steps: []Step{
+	e.switched(t, base.FlowSpec{Name: "Urgent to Berlin", Object: "case", Trigger: "made", Criteria: `ISPICKVAL(Priority, "Urgent")`, Steps: []base.Step{
 		{Do: "set", Values: map[string]any{"business_hours_id": berlinHours}}}})
 	urgent := must(e.Create(ctx, ana, "case", map[string]any{"subject": "Freezer warm", "priority": "Urgent"}))(t)
 	e.drain(t)
@@ -133,7 +135,7 @@ func TestACaseTakesItsTeamsHours(t *testing.T) {
 		t.Error("a flow's choice of hours did not hold")
 	}
 	// A booking page's own hours are no schedule to count in.
-	ok(t, e.db.QueryRow(`INSERT INTO business_hours (name, time_zone, is_booking) VALUES ('Booking page 9', 'UTC', 1) RETURNING id`).Scan(new(int64)))
+	ok(t, e.DB().QueryRow(`INSERT INTO business_hours (name, time_zone, is_booking) VALUES ('Booking page 9', 'UTC', 1) RETURNING id`).Scan(new(int64)))
 	booked := int64(e.count(t, `SELECT id FROM business_hours WHERE is_booking = 1`))
 	refused(t, e.Update(ctx, ana, "case", id, map[string]any{"business_hours_id": booked}, nil), 400, "there's no such business hours")
 }
@@ -148,18 +150,18 @@ func TestAScheduleChangesOnlyItsCases(t *testing.T) {
 	sales := must(e.Create(ctx, ana, "case", map[string]any{"subject": "Invoice wrong"}))(t)
 	stored := func(id int64) string {
 		var due string
-		ok(t, e.db.QueryRow(`SELECT due_at FROM sla_timer WHERE case_id = ? AND metric = 'first_reply'`, id).Scan(&due))
+		ok(t, e.DB().QueryRow(`SELECT due_at FROM sla_timer WHERE case_id = ? AND metric = 'first_reply'`, id).Scan(&due))
 		return due
 	}
 	// Each case's stored due time is set aside: only a case worked out again gets a true one back.
 	mark := func() {
-		if _, err := e.db.Exec(`UPDATE sla_timer SET due_at = '2030-01-01T00:00:00Z' WHERE metric = 'first_reply'`); err != nil {
+		if _, err := e.DB().Exec(`UPDATE sla_timer SET due_at = '2030-01-01T00:00:00Z' WHERE metric = 'first_reply'`); err != nil {
 			t.Fatal(err)
 		}
 	}
-	var week []Hours
+	var week []base.Hours
 	for d := 1; d <= 5; d++ {
-		week = append(week, Hours{Weekday: d, From: 480, To: 960})
+		week = append(week, base.Hours{Weekday: d, From: 480, To: 960})
 	}
 	mark()
 	must(e.SaveSchedule(ctx, ana, Schedule{ID: berlinHours, Name: "Berlin", Zone: "Europe/Berlin", Week: week}))(t)

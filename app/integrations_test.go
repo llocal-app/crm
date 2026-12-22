@@ -150,7 +150,7 @@ func TestASecretNeverReachesAnAgent(t *testing.T) {
 	c.roster(ana, ben)
 	for tool, arguments := range map[string]map[string]any{
 		"make_key":          {"name": "n8n", "role": "sales"},
-		"make_call_address": {"name": "Hook", "url": "https://example.com/crm"},
+		"make_call_address": {"name": "Hook", "url": "https://93.184.215.14/crm"},
 		"make_inbound": {"name": "Form", "object": "lead", "mode": "create", "role": "sales",
 			"mapping": []map[string]any{{"field": "last_name", "from": "name"}, {"field": "company", "from": "company"}}},
 	} {

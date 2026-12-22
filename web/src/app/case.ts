@@ -181,7 +181,7 @@ function fold(body: string): [string, string] {
           } @else if (before(); as n) {<ng-container *ngTemplateOutlet="upper; context: { $implicit: n }" />}
           <ng-template #upper let-n><button type="button" class="cs-upper" (click)="up(talk)"><app-i m="sorted-up" [s]="14" [b]="true" />{{ t('case.before', '{n} earlier', { n }) }}</button></ng-template>
           <div class="cs-talk" #talk role="log" aria-label="Conversation" (scroll)="scrolled(talk)">
-            @if (earlier()) {<button type="button" class="cs-earlier" [disabled]="paging()" (click)="older(talk)"><app-i m="folds" [s]="14" [b]="true" />{{ t('case.earlier', 'Earlier') }}</button>}
+            @if (earlier()) {<button type="button" class="cs-earlier" [disabled]="paging()" (click)="older(talk)"><app-i m="folds" [s]="14" [b]="true" />{{ t('common.earlier', 'Earlier') }}</button>}
             @for (e of feed(); track e.key) {
               @switch (e.kind) {
                 @case ('day') {<div class="cs-day">{{ e.label }}</div>}
@@ -1178,7 +1178,7 @@ export class CasePage {
     if (w.dropped) return t('case.route_dropped', 'Stopped waiting for {skills}', { skills: names(w.dropped) });
     if (w.taken) return t('case.route_taken', 'No longer needs {skills}', { skills: names(w.taken) });
     if (w.rule) return t('case.route_rule', 'Needs {skills}: {rule}', { skills: names(w.given), rule: w.named ?? '' });
-    return t('case.route_added', '{who} added {skills}', { who: who || t('case.a_flow', 'A flow'), skills: names(w.given) });
+    return t('case.route_added', '{who} added {skills}', { who: who || t('approval.a_flow', 'A flow'), skills: names(w.given) });
   }
   protected skillName(id: number) { return this.skillKinds().flatMap(k => k.skills).find(x => x.id === id)?.name ?? ''; }
   /** An optional skill says until when it is wanted. */

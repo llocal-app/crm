@@ -4,12 +4,15 @@ import (
 	"database/sql"
 	"fmt"
 	"os"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	base "github.com/llocal-app/crm/base/engine"
 )
 
 // What a rule compares, as each value is reduced to what it means: the hard cases.
@@ -65,26 +68,26 @@ func TestTheMatcher(t *testing.T) {
 		{"name", "Dr.", "Dr.", true},
 		{"exact", " AB-12 ", "ab-12", true},
 	} {
-		x, y := normal(c.how, c.a), normal(c.how, c.b)
+		x, y := base.Normal(c.how, c.a), base.Normal(c.how, c.b)
 		if got := x != "" && x == y; got != c.same {
 			t.Errorf("%s: %q (%q) and %q (%q) are the same: %v", c.how, c.a, x, c.b, y, got)
 		}
 	}
 	for _, scripts := range []string{"山田太郎", "Иван", "محمد", "김민준", "Ελένη"} {
-		if normal("name", scripts) == "" {
+		if base.Normal("name", scripts) == "" {
 			t.Errorf("%q has no name left to compare", scripts)
 		}
 	}
 }
 
-func theQueue(t *testing.T, e *Engine, v *Viewer) []SameGroup {
+func theQueue(t *testing.T, e *Engine, v *base.Viewer) []base.SameGroup {
 	t.Helper()
 	groups, _, err := e.SameQueue(ctx, v, "", 0, 50)
 	ok(t, err)
 	return groups
 }
 
-func rule(t *testing.T, e *Engine, object, name string) *SameRule {
+func rule(t *testing.T, e *Engine, object, name string) *base.SameRule {
 	t.Helper()
 	for _, r := range must(e.SameRules(ctx, ana))(t) {
 		if r.Object == object && r.Name == name {
@@ -133,7 +136,7 @@ func TestTheStandardRules(t *testing.T) {
 	if f := must(e.SameFigures(ctx, ben))(t); f.ByRules != 1 || f.ByPeople != 0 {
 		t.Errorf("the figures: %+v", f)
 	}
-	if !e.Sees(ctx, ben, Event{Object: "same"}) || e.Sees(ctx, nil, Event{Object: "same"}) {
+	if !e.Sees(ctx, ben, base.Event{Object: "same"}) || e.Sees(ctx, nil, base.Event{Object: "same"}) {
 		t.Error("the stream's word that the queue changed reaches the wrong people")
 	}
 	// Two people at one family address: asked, never merged.
@@ -167,15 +170,15 @@ func TestTheStandardRules(t *testing.T) {
 // finds what they may read and nothing else.
 func TestWhatARuleDoes(t *testing.T) {
 	e := start(t)
-	e.Access = fence{reach: func(v *Viewer, o *Object, change bool) Reach { return Reach{Users: []int64{v.ID}} },
+	e.Access = fence{reach: func(v *base.Viewer, o *base.Object, change bool) base.Reach { return base.Reach{Users: []int64{v.ID}} },
 		fields: map[string]string{"account.billing_city": "hidden"}}
 	site := rule(t, e, "account", "Same website")
-	must(e.SaveSameRule(ctx, ana, site.ID, SameRuleSpec{Name: site.Name, Parts: site.Parts, Action: "block"}))(t)
-	must(e.SaveSameRule(ctx, ana, 0, SameRuleSpec{Object: "account", Name: "Same name in a town", Action: "block",
-		Parts: []SamePart{{Fields: []string{"name"}, How: "company"}, {Fields: []string{"billing_city"}, How: "exact"}}}))(t)
+	must(e.SaveSameRule(ctx, ana, site.ID, base.SameRuleSpec{Name: site.Name, Parts: site.Parts, Action: "block"}))(t)
+	must(e.SaveSameRule(ctx, ana, 0, base.SameRuleSpec{Object: "account", Name: "Same name in a town", Action: "block",
+		Parts: []base.SamePart{{Fields: []string{"name"}, How: "company"}, {Fields: []string{"billing_city"}, How: "exact"}}}))(t)
 	e.drain(t)
 	acme := must(e.Create(ctx, ben, "account", map[string]any{"name": "Acme", "website": "https://acme.example"}))(t)
-	if _, err := e.db.Exec(`UPDATE account SET billing_city = 'Laramie' WHERE id = ?`, acme); err != nil {
+	if _, err := e.DB().Exec(`UPDATE account SET billing_city = 'Laramie' WHERE id = ?`, acme); err != nil {
 		t.Fatal(err)
 	}
 	_, err := e.Create(ctx, ben, "account", map[string]any{"name": "Acme West", "website": "www.acme.example/contact"})
@@ -201,10 +204,10 @@ func TestWhatARuleDoes(t *testing.T) {
 		t.Errorf("Ben's check: %+v", found)
 	}
 	// Ask and warn never refuse; warn only shows.
-	must(e.SaveSameRule(ctx, ana, rule(t, e, "account", "Same website").ID, SameRuleSpec{Name: "Same website", Parts: site.Parts, Action: "warn"}))(t)
+	must(e.SaveSameRule(ctx, ana, rule(t, e, "account", "Same website").ID, base.SameRuleSpec{Name: "Same website", Parts: site.Parts, Action: "warn"}))(t)
 	must(e.Create(ctx, ben, "account", map[string]any{"name": "Acme East", "website": "acme.example"}))(t)
-	refused(t, second(e.SaveSameRule(ctx, ana, 0, SameRuleSpec{Object: "account", Name: "x", Action: "merge", Parts: []SamePart{{Fields: []string{"name"}, How: "company"}}})), 400, "sure enough")
-	refused(t, second(e.SaveSameRule(ctx, ana, 0, SameRuleSpec{Object: "account", Name: "y", Action: "ask", Parts: []SamePart{{Fields: []string{"annual_revenue"}, How: "phone"}}})), 400, "can't be compared")
+	refused(t, second(e.SaveSameRule(ctx, ana, 0, base.SameRuleSpec{Object: "account", Name: "x", Action: "merge", Parts: []base.SamePart{{Fields: []string{"name"}, How: "company"}}})), 400, "sure enough")
+	refused(t, second(e.SaveSameRule(ctx, ana, 0, base.SameRuleSpec{Object: "account", Name: "y", Action: "ask", Parts: []base.SamePart{{Fields: []string{"annual_revenue"}, How: "phone"}}})), 400, "can't be compared")
 	refused(t, e.RemoveSameRule(ctx, ana, site.ID+100), 404, "no such rule")
 }
 
@@ -215,16 +218,16 @@ func rows(t *testing.T, e *Engine) map[string][]string {
 	t.Helper()
 	out := map[string][]string{}
 	var tables []string
-	err := each(ctx, e.db, `SELECT name, sql LIKE 'CREATE VIRTUAL%' FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'same\_%' ESCAPE '\'
+	err := base.Each(ctx, e.DB(), `SELECT name, sql LIKE 'CREATE VIRTUAL%' FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'same\_%' ESCAPE '\'
 		AND name NOT IN ('_same_rule', 'job') AND name NOT LIKE 'search\_%' ESCAPE '\' AND name NOT LIKE 'item\_search\_%' ESCAPE '\'`, nil, func(r *sql.Rows) error {
 		var name string
 		var virtual bool
 		if err := r.Scan(&name, &virtual); err != nil {
 			return err
 		}
-		q := "SELECT * FROM " + ident(name)
+		q := "SELECT * FROM " + base.Ident(name)
 		if virtual {
-			q = "SELECT rowid, * FROM " + ident(name)
+			q = "SELECT rowid, * FROM " + base.Ident(name)
 		}
 		if name == "field_history" {
 			q += " WHERE event NOT IN ('merged', 'unmerged')"
@@ -234,7 +237,7 @@ func rows(t *testing.T, e *Engine) map[string][]string {
 	})
 	ok(t, err)
 	for _, q := range tables {
-		for _, row := range must(table(ctx, e.db, q))(t) {
+		for _, row := range must(base.Table(ctx, e.DB(), q))(t) {
 			out[q] = append(out[q], fmt.Sprint(row))
 		}
 		slices.Sort(out[q])
@@ -245,8 +248,8 @@ func rows(t *testing.T, e *Engine) map[string][]string {
 // A merge of an account with everything on it, then its undo, leaves every table as it was.
 func TestAMergeThenAnUndoLeavesTheFileAsItWas(t *testing.T) {
 	e := start(t)
-	must(e.MakeObject(ctx, ana, ObjectSpec{Label: "Project"}))(t)
-	must(e.MakeField(ctx, ana, FieldSpec{Object: "project__c", Label: "Account", Type: "lookup", Lookup: "account"}))(t)
+	must(e.MakeObject(ctx, ana, base.ObjectSpec{Label: "Project"}))(t)
+	must(e.MakeField(ctx, ana, base.FieldSpec{Object: "project__c", Label: "Account", Type: "lookup", Lookup: "account"}))(t)
 	keep := must(e.Create(ctx, ben, "account", map[string]any{"name": "Acme", "phone": "1"}))(t)
 	lose := must(e.Create(ctx, cy, "account", map[string]any{"name": "ACME Inc", "website": "acme.example", "industry": "Energy", "parent_id": keep}))(t)
 	child := must(e.Create(ctx, ben, "account", map[string]any{"name": "Acme Mining", "parent_id": lose}))(t)
@@ -257,7 +260,7 @@ func TestAMergeThenAnUndoLeavesTheFileAsItWas(t *testing.T) {
 	must(e.Create(ctx, cy, "project__c", map[string]any{"name": "Rollout", "account__c": lose}))(t)
 	must(e.Create(ctx, cy, "task", map[string]any{"subject": "Call", "what_id": lose}))(t)
 	must(e.Create(ctx, cy, "case", map[string]any{"subject": "Broken", "account_id": lose, "contact_id": dana}))(t)
-	if _, err := e.db.Exec(fmt.Sprintf(`INSERT INTO tag (id, name) VALUES (1, 'vip'), (2, 'mining'); INSERT INTO record_tag (record_id, tag_id) VALUES (%[1]d, 1), (%[2]d, 1), (%[2]d, 2);
+	if _, err := e.DB().Exec(fmt.Sprintf(`INSERT INTO tag (id, name) VALUES (1, 'vip'), (2, 'mining'); INSERT INTO record_tag (record_id, tag_id) VALUES (%[1]d, 1), (%[2]d, 1), (%[2]d, 2);
 		INSERT INTO external_ref (ref, record_id) VALUES ('salesforce:00D:Account:001', %[2]d); INSERT INTO account_domain (domain, account_id) VALUES ('acme.example', %[2]d);
 		INSERT INTO follower (record_id, user_id) VALUES (%[2]d, 3), (%[1]d, 3);
 		INSERT INTO file (record_id, name, sha256, size, media_type) VALUES (%[2]d, 'plan.pdf', 'ab', 2, 'application/pdf');
@@ -342,11 +345,11 @@ func TestAnUndoAfterChanges(t *testing.T) {
 // for it is still applied.
 func TestAMergeGivesNothingHidden(t *testing.T) {
 	e := start(t)
-	e.Access = fence{reach: func(v *Viewer, o *Object, change bool) Reach { return Reach{Users: []int64{v.ID}} },
+	e.Access = fence{reach: func(v *base.Viewer, o *base.Object, change bool) base.Reach { return base.Reach{Users: []int64{v.ID}} },
 		fields: map[string]string{"account.annual_revenue": "hidden"}}
 	mine := must(e.Create(ctx, ben, "account", map[string]any{"name": "Acme"}))(t)
 	other := must(e.Create(ctx, ben, "account", map[string]any{"name": "Acme Inc"}))(t)
-	if _, err := e.db.Exec(`UPDATE account SET annual_revenue = 500 WHERE id = ?`, other); err != nil {
+	if _, err := e.DB().Exec(`UPDATE account SET annual_revenue = 500 WHERE id = ?`, other); err != nil {
 		t.Fatal(err)
 	}
 	theirs := must(e.Create(ctx, cy, "account", map[string]any{"name": "Acme Corp"}))(t)
@@ -378,19 +381,19 @@ func TestTheSweep(t *testing.T) {
 	e.drain(t)
 	// n contacts, one in twenty of them again with the same phone written another way.
 	start := time.Now()
-	_, err := e.db.Exec(fmt.Sprintf(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < %d)
+	_, err := e.DB().Exec(fmt.Sprintf(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < %d)
 		INSERT INTO record (id, object_id, name, owner_id, created_at, updated_at) SELECT 5000000 + i, %d, 'Person ' || i, 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z' FROM n;
 		WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < %[1]d)
 		INSERT INTO person (id, first_name, last_name, phone, account_id) SELECT 5000000 + i, 'Person', i,
 			CASE WHEN i %% 20 = 0 THEN '(307) ' || substr('000000' || (i - 1), -6) ELSE '+1 307 ' || substr('000000' || i, -6) END, %[3]d FROM n`,
-		n, e.Catalog().objects["contact"].ID, acme))
+		n, e.Catalog().ByName["contact"].ID, acme))
 	ok(t, err)
 	t.Logf("%d contacts made in %s", n, time.Since(start))
 	// As when a rule is made: every rule of the object reads every record again.
-	if _, err := e.db.Exec(`UPDATE _same_rule SET swept_at = NULL WHERE is_active = 1; UPDATE job SET run_at = '2000-01-01T00:00:00Z' WHERE kind = 'same_sweep'`); err != nil {
+	if _, err := e.DB().Exec(`UPDATE _same_rule SET swept_at = NULL WHERE is_active = 1; UPDATE job SET run_at = '2000-01-01T00:00:00Z' WHERE kind = 'same_sweep'`); err != nil {
 		t.Fatal(err)
 	}
-	ok(t, e.loadSame(ctx))
+	ok(t, e.LoadSame(ctx))
 	var mem runtime.MemStats
 	runtime.GC()
 	runtime.ReadMemStats(&mem)
@@ -443,7 +446,7 @@ func TestAPullAfterAMergeUpdatesTheSurvivor(t *testing.T) {
 	e, now := pulling(t)
 	org := sfFake()
 	f := newFake(t, e, org.serve)
-	r := must(e.StartPull(ctx, ana, "salesforce", Credentials{Address: f.URL, ClientID: "cid", Secret: "csecret"}))(t)
+	r := must(e.StartPull(ctx, ana, "salesforce", base.Credentials{Address: f.URL, ClientID: "cid", Secret: "csecret"}))(t)
 	r = pullAll(t, e, now, r.ID)
 	ch := moveAll(t, e, now, r.ID, nil)
 	ch.Look, ch.Refused = 0, nil
@@ -452,7 +455,7 @@ func TestAPullAfterAMergeUpdatesTheSurvivor(t *testing.T) {
 	lose := int64(e.count(t, `SELECT record_id FROM external_ref WHERE ref = ?`, ref))
 	keep := must(e.Create(ctx, ana, "account", map[string]any{"name": "Granite, here"}))(t)
 	must(e.SameMerge(ctx, ana, "account", keep, lose, nil, false))(t)
-	accounts := e.count(t, `SELECT count(*) FROM record WHERE object_id = ? AND deleted_at IS NULL`, e.Catalog().objects["account"].ID)
+	accounts := e.count(t, `SELECT count(*) FROM record WHERE object_id = ? AND deleted_at IS NULL`, e.Catalog().ByName["account"].ID)
 
 	org.records["Account"][0]["Name"], org.records["Account"][0]["SystemModstamp"] = "Granite Works Group", now.Add(time.Hour).Format("2006-01-02T15:04:05.000Z")
 	*now = now.Add(2 * time.Hour)
@@ -469,7 +472,7 @@ func TestAPullAfterAMergeUpdatesTheSurvivor(t *testing.T) {
 	if got := must(e.Get(ctx, ana, "account", keep, []string{"name"}))(t); got["name"] != "Granite Works Group" {
 		t.Errorf("the survivor after the pull: %v", got)
 	}
-	if n := e.count(t, `SELECT count(*) FROM record WHERE object_id = ? AND deleted_at IS NULL`, e.Catalog().objects["account"].ID); n != accounts {
+	if n := e.count(t, `SELECT count(*) FROM record WHERE object_id = ? AND deleted_at IS NULL`, e.Catalog().ByName["account"].ID); n != accounts {
 		t.Errorf("the pull made %d accounts again", n-accounts)
 	}
 	if n := e.count(t, `SELECT record_id FROM external_ref WHERE ref = ?`, ref); int64(n) != keep {
@@ -483,8 +486,8 @@ func TestAnImportMeetsTheRules(t *testing.T) {
 	e := moving(t)
 	must(e.Create(ctx, ana, "account", map[string]any{"name": "Brightwater Farms LLC"}))(t)
 	name := rule(t, e, "account", "Same name")
-	must(e.SaveSameRule(ctx, ana, 0, SameRuleSpec{Object: "account", Name: "Granite's name", Action: "block",
-		Parts: []SamePart{{Fields: []string{"name"}, How: "company"}, {Fields: []string{"name"}, How: "exact"}}}))(t)
+	must(e.SaveSameRule(ctx, ana, 0, base.SameRuleSpec{Object: "account", Name: "Granite's name", Action: "block",
+		Parts: []base.SamePart{{Fields: []string{"name"}, How: "company"}, {Fields: []string{"name"}, How: "exact"}}}))(t)
 	r := upload(t, e, "salesforce.zip", sfBundle(t, 3, "2500000", false), 1000)
 	plan := must(e.ImportMapping(ctx, ana, r.ID))(t)
 	for i := range plan.Mapping.Objects {
@@ -498,8 +501,10 @@ func TestAnImportMeetsTheRules(t *testing.T) {
 	must(e.Create(ctx, ana, "account", map[string]any{"name": "Granite Works"}))(t)
 	must(e.LoadImport(ctx, ana, r.ID, false, false))(t)
 	drain(t, e)
-	ch := must(e.run(ctx, r.ID))(t).summary.Check
-	if ch == nil || !slices.ContainsFunc(ch.Refused, func(n Noted) bool { return n.ID == "001A" && strings.Contains(n.Note, "This looks like Granite Works") }) {
+	ch := must(e.RunOf(ctx, r.ID))(t).Summary.Check
+	if ch == nil || !slices.ContainsFunc(ch.Refused, func(n base.Noted) bool {
+		return n.ID == "001A" && strings.Contains(n.Note, "This looks like Granite Works")
+	}) {
 		t.Errorf("the import's refusals: %+v", ch)
 	}
 	if n := e.count(t, `SELECT count(*) FROM same_pair WHERE rule_id = ?`, name.ID); n != 1 {
@@ -513,29 +518,31 @@ func TestAnImportMeetsTheRules(t *testing.T) {
 // it is looked at.
 func TestEveryWayInMeetsTheRules(t *testing.T) {
 	sources := map[string]string{}
-	files, _ := os.ReadDir(".")
-	for _, f := range files {
-		if strings.HasSuffix(f.Name(), ".go") && !strings.HasSuffix(f.Name(), "_test.go") {
-			raw, _ := os.ReadFile(f.Name())
-			sources[f.Name()] = string(raw)
+	files, _ := filepath.Glob("*.go")
+	shared, _ := filepath.Glob("../base/engine/*.go")
+	for _, f := range append(files, shared...) {
+		if !strings.HasSuffix(f, "_test.go") {
+			raw, _ := os.ReadFile(f)
+			sources[f] = string(raw)
 		}
 	}
-	body := func(file, fn string) string {
-		s := sources[file]
-		at := strings.Index(s, "\nfunc (w *work) "+fn+"(")
+	const write = "../base/engine/write.go"
+	body := func(fn string) string {
+		s := sources[write]
+		at := strings.Index(s, "\nfunc (w *Work) "+fn+"(")
 		if at < 0 {
-			t.Fatalf("no %s in %s", fn, file)
+			t.Fatalf("no %s in %s", fn, write)
 		}
 		end := strings.Index(s[at+1:], "\nfunc ")
 		return s[at : at+1+end]
 	}
 	for file, s := range sources {
-		if n := strings.Count(s, "INSERT INTO record ("); n > 0 && (file != "write.go" || n != 1 || !strings.Contains(body("write.go", "create"), "INSERT INTO record (")) {
-			t.Errorf("%s makes a record outside create", file)
+		if n := strings.Count(s, "INSERT INTO record ("); n > 0 && (file != write || n != 1 || !strings.Contains(body("Create"), "INSERT INTO record (")) {
+			t.Errorf("%s makes a record outside Create", file)
 		}
 	}
-	if !strings.Contains(body("write.go", "create"), "w.settle(ch)") || !strings.Contains(body("write.go", "update"), "w.settle(ch)") || !strings.Contains(body("write.go", "settle"), "w.sameAfter(ch, name)") {
-		t.Error("create and update do not settle through the rules")
+	if !strings.Contains(body("Create"), "w.settle(ch)") || !strings.Contains(body("Update"), "w.settle(ch)") || !strings.Contains(body("settle"), "w.sameAfter(ch, name)") {
+		t.Error("Create and Update do not settle through the rules")
 	}
 	// Statements that write a record table's own columns round settle, and what each writes.
 	// Each is kept by the engine, and read only: a rule compares only what a person types. The
@@ -552,7 +559,7 @@ func TestEveryWayInMeetsTheRules(t *testing.T) {
 		for _, tbl := range tables {
 			for _, part := range strings.Split(s, "UPDATE "+tbl+" SET ")[1:] {
 				col, _, _ := strings.Cut(part, " ")
-				if !known[col] && !strings.HasPrefix(file, "same") {
+				if !known[col] && !strings.HasPrefix(filepath.Base(file), "same") {
 					t.Errorf("%s writes %s.%s round the write path: say here why no rule compares it", file, tbl, col)
 				}
 			}
@@ -564,21 +571,21 @@ func TestEveryWayInMeetsTheRules(t *testing.T) {
 // Admin and for someone who may read only some of the records.
 func TestWhatWaitsIsCountedOnce(t *testing.T) {
 	e := start(t)
-	e.Access = fence{reach: func(v *Viewer, o *Object, change bool) Reach {
+	e.Access = fence{reach: func(v *base.Viewer, o *base.Object, change bool) base.Reach {
 		if v.Admin {
-			return Reach{All: true}
+			return base.Reach{All: true}
 		}
-		return Reach{Users: []int64{v.ID}}
+		return base.Reach{Users: []int64{v.ID}}
 	}}
 	for _, p := range []struct {
-		who   *Viewer
+		who   *base.Viewer
 		phone string
 	}{{ben, "307 555 0101"}, {ben, "307 555 0101"}, {ben, "307 555 0101"}, {cy, "307 555 0102"}, {cy, "307 555 0102"}, {ben, "307 555 0103"}, {cy, "307 555 0103"}} {
 		must(e.Create(ctx, p.who, "contact", map[string]any{"last_name": "Reyes", "phone": p.phone}))(t)
 	}
 	e.drain(t)
 	for _, c := range []struct {
-		v    *Viewer
+		v    *base.Viewer
 		want int
 	}{{ana, 3}, {ben, 1}, {cy, 1}} {
 		groups := theQueue(t, e, c.v)
@@ -595,7 +602,7 @@ func TestAMergeKeepsBothAddresses(t *testing.T) {
 	at := time.Date(2026, 12, 1, 15, 0, 0, 0, time.UTC)
 	e.Now = func() time.Time { return at }
 	acme := must(e.Create(ctx, ben, "account", map[string]any{"name": "Acme"}))(t)
-	if _, err := e.db.Exec(`INSERT INTO account_domain (domain, account_id) VALUES ('acme.example', ?)`, acme); err != nil {
+	if _, err := e.DB().Exec(`INSERT INTO account_domain (domain, account_id) VALUES ('acme.example', ?)`, acme); err != nil {
 		t.Fatal(err)
 	}
 	for _, workFirst := range []bool{true, false} {
@@ -609,7 +616,7 @@ func TestAMergeKeepsBothAddresses(t *testing.T) {
 		at = at.Add(time.Minute)
 		lose := must(e.Create(ctx, ben, "contact", second))(t)
 		plan := must(e.SamePlan(ctx, ben, "contact", keep, lose, 0))(t)
-		i := slices.IndexFunc(plan.Fields, func(f MergeField) bool { return f.Name == "email" })
+		i := slices.IndexFunc(plan.Fields, func(f base.MergeField) bool { return f.Name == "email" })
 		if i < 0 || plan.Fields[i].Why != "work" || !plan.Fields[i].Both || (plan.Fields[i].From == "keep") != workFirst {
 			t.Errorf("work first %v: the plan's email: %+v", workFirst, plan.Fields)
 		}
@@ -626,7 +633,7 @@ func TestAMergeKeepsBothAddresses(t *testing.T) {
 		if n := e.count(t, `SELECT count(*) FROM endpoint WHERE address = ? AND person_id = ?`, second["email"], lose); n != 1 {
 			t.Errorf("work first %v: the undo left the other's address with the survivor", workFirst)
 		}
-		if _, err := e.db.Exec(`DELETE FROM endpoint`); err != nil {
+		if _, err := e.DB().Exec(`DELETE FROM endpoint`); err != nil {
 			t.Fatal(err)
 		}
 		for _, id := range []int64{keep, lose} {

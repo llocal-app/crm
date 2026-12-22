@@ -24,10 +24,10 @@ const intl = Intl as unknown as { supportedValuesOf(k: string): string[] };
       <form class="co2" (submit)="$event.preventDefault(); save()">
         <section class="card co">
           <div class="field"><label for="co-n">{{ t('common.name', 'Name') }}</label><input id="co-n" [value]="c()!.name" (input)="set({ name: $any($event.target).value })" /></div>
-          <div class="field"><label for="co-c">{{ t('company.currency', 'Currency') }}<app-info [text]="t('company.currency_about', 'Amounts already saved keep their numbers: they are not converted.')" /></label>
+          <div class="field"><label for="co-c">{{ t('company.currency_word', 'Currency') }}<app-info [text]="t('company.currency_about', 'Amounts already saved keep their numbers: they are not converted.')" /></label>
             <select id="co-c" (change)="set({ currency: $any($event.target).value })" [class.invalid]="said() === 'currency'">@for (x of currencies; track x.code) {<option [value]="x.code" [selected]="x.code === c()!.currency">{{ x.label }}</option>}</select>
           </div>
-          <div class="field"><label for="co-z">{{ t('company.zone', 'Time zone') }}<span class="grow"></span><span class="co-now">{{ t('company.now', '{time} now', { time: now() }) }}</span></label>
+          <div class="field"><label for="co-z">{{ t('company.zone_word', 'Time zone') }}<span class="grow"></span><span class="co-now">{{ t('company.now', '{time} now', { time: now() }) }}</span></label>
             <select id="co-z" (change)="set({ time_zone: $any($event.target).value })">@for (g of zones; track g.region) {<optgroup [label]="g.region">@for (z of g.zones; track z.id) {<option [value]="z.id" [selected]="z.id === c()!.time_zone">{{ z.label }}</option>}</optgroup>}</select>
           </div>
         </section>
@@ -93,7 +93,7 @@ export class SetupCompany {
   }
   protected readonly total = computed(() => {
     const m = this.c()!.hours.reduce((n, h) => n + h.to_minute - h.from_minute, 0);
-    return m ? t('company.week', '{n}h a week', { n: num(Math.round(m / 6) / 10) }) : t('company.closed_week', 'Closed all week');
+    return m ? t('company.week_hours', '{n}h a week', { n: num(Math.round(m / 6) / 10) }) : t('company.closed_week', 'Closed all week');
   });
 
   constructor() {

@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/llocal-app/crm/base/i18n"
 	"github.com/llocal-app/crm/base/web"
 )
 
@@ -32,6 +33,7 @@ func sources(app string) ([]source, error) {
 	kit := filepath.Join(strings.TrimSpace(string(out)), "template/web/src")
 	return []source{
 		{"base/web", web.Files, "web/src/app/base"},
+		{"base/i18n", i18n.Catalogs, "web/src/app/words"},
 		{"the kit's app/ui", os.DirFS(filepath.Join(kit, "app/ui")), "web/src/app/ui"},
 		{"the kit's styles", os.DirFS(filepath.Join(kit, "styles")), "web/src/styles"},
 	}, nil
@@ -40,7 +42,7 @@ func sources(app string) ([]source, error) {
 func read(files fs.FS) (map[string][]byte, error) {
 	out := map[string][]byte{}
 	return out, fs.WalkDir(files, ".", func(name string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
+		if err != nil || d.IsDir() || name == "en.json" {
 			return err
 		}
 		out[name], err = fs.ReadFile(files, name)

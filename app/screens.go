@@ -3,9 +3,9 @@ package app
 import (
 	"net/http"
 
-	"llocal.app/kit"
+	base "github.com/llocal-app/crm/base/engine"
 
-	"github.com/llocal-app/crm/engine"
+	"llocal.app/kit"
 )
 
 // What the screens ask beyond the records themselves: for each object what the person may
@@ -18,7 +18,7 @@ type may struct {
 }
 
 type seen struct {
-	*engine.Object
+	*base.Object
 	May      may      `json:"may"`
 	ReadOnly []string `json:"read_only"` // fields they read and may not change
 	Hidden   []string `json:"hidden"`    // fields they may not see, by name only
@@ -27,7 +27,7 @@ type seen struct {
 // catalog is everything a screen needs to draw any object: the objects the person may read
 // with their fields, sections, views and related lists and what they may do with each, the
 // tabs, the pipelines, the company's settings, the person, and whether they are the only one.
-func (a *api) catalog(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) catalog(v *base.Viewer, r *http.Request) (any, error) {
 	c := a.e.For(v)
 	objects := make([]seen, len(c.Objects))
 	for i, o := range c.Objects {
@@ -72,7 +72,7 @@ func (a *api) catalog(v *engine.Viewer, r *http.Request) (any, error) {
 
 // follow says whether the person follows a record they may read, and with POST or DELETE
 // makes it so.
-func (a *api) follow(v *engine.Viewer, r *http.Request) (any, error) {
+func (a *api) follow(v *base.Viewer, r *http.Request) (any, error) {
 	if _, err := a.e.Get(r.Context(), v, r.PathValue("object"), id(r), []string{"id"}); err != nil {
 		return nil, err
 	}
