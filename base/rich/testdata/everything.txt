@@ -1,0 +1,41 @@
+Refund fails twice
+
+Card declined on retry, never always with charge_id and H2O2 at 2 * 3, see PAY-12 and PAY-13.
+Ask @Ana Silva or @Someone Gone by 2026-12-31: In review log.txt 😄
+
+- first
+  - nested with a bold link (https://example.com/a_(b)?c=1&d=2)
+  - https://example.com/PAY-14.
+
+  a second paragraph
+- second
+
+3. three
+4. four
+   1. deeper
+
+[x] done
+[ ] to do
+  [ ] below it
+
+func main() {
+	fmt.Println("```")
+}
+
+> quoted
+>
+> > twice
+
+Do not retry by hand.
+
+The log & more
+
+Folded.
+
+Kind	Count
+a | b	1 2
+x	
+
+---
+
+shot.png
