@@ -140,10 +140,10 @@ function starts(api: Api, spec: FlowSpec, names: Names): Word[] {
     case 'restored': return [txt(t('flow.on_restored', 'is restored'))];
     case 'any_change': return [txt(t('flow.on_any', 'is made, changed, deleted or restored'))];
   }
-  return ownTrigger(spec.trigger)?.says(d, names.own(spec.trigger), api, spec.object) ?? [txt(spec.trigger)];
+  return ownTrigger(spec.trigger)?.says(d, { name: names.own(spec.trigger), names, api, object: api.object(spec.object ?? '') }) ?? [txt(spec.trigger)];
 }
 
-function whom(s: Step, names: Names): Word[] {
+export function whom(s: Step, names: Names): Word[] {
   if (s.owner) return [chip(t('flow.the_owner', 'the owner'))];
   if (s.manager) return [chip(t('flow.the_manager', 'the owner’s manager'))];
   if (s.user) return [{ k: 'person', v: names.user(s.user) }];
@@ -168,7 +168,7 @@ function merged(api: Api, o: Obj | undefined, text: string): Word[] {
   }
   return out;
 }
-function quoted(api: Api, o: Obj | undefined, text: string): Word[] {
+export function quoted(api: Api, o: Obj | undefined, text: string): Word[] {
   const w = merged(api, o, text);
   if (!w.length) return w;
   if (w[0].k === 'text') w[0] = txt('“' + w[0].v);
@@ -217,13 +217,6 @@ export function does(api: Api, spec: FlowSpec, s: Step, names: Names, brief = fa
     case 'assign': return s.round && s.how === 'fewest'
       ? told({ team: { k: 'team', v: names.team(s.round) } }, at => parts('flow.says.fewest', 'it to whoever in {team} has fewest open', at))
       : told({ whom: whom(s, names) }, at => parts('flow.says.assign', 'it to {whom}', at));
-    case 'task': {
-      const object = its?.label.toLowerCase() ?? '', who = whom(s, names);
-      if (brief) return told({ whom: who }, at => parts('flow.says.task_brief', 'a task for {whom} tied to this {object}', { ...at, object }));
-      const subject = s.message ? quoted(api, its, s.message) : [need(t('flow.need.subject', 'Say what the task is'))];
-      const due = chip(s.days ? t('flow.says.in_time', 'in {time}', { time: lasting(s.days) }) : t('flow.says.same_day', 'the same day'));
-      return told({ subject, whom: who, due }, at => parts('flow.says.task', 'a task {subject} for {whom} due {due} tied to this {object}', { ...at, object }));
-    }
     case 'wait': {
       const open = s.open_hours ? [txt(t('flow.counting_open', 'counting open hours'))] : [], long = s.days || s.hours ? chip(lasting(s.days, s.hours)) : need(t('flow.need.long', 'Say how long'));
       if (s.holds !== undefined) return [txt(t('flow.until_it', 'until')), ...(s.holds.trim() ? condition(api, spec.object, s.holds) : [need(t('flow.say_condition', 'Write the condition'))]), txt(t('flow.at_most', 'at most')), long, ...open];
@@ -233,7 +226,7 @@ export function does(api: Api, spec: FlowSpec, s: Step, names: Names, brief = fa
     case 'ask': return told({ whom: whom(s, names) }, at => parts('flow.says.ask', '{whom} to approve', at));
     case 'call': return [s.webhook ? chip(names.webhook(s.webhook)) : need(t('flow.need.address', 'Choose an address'))];
   }
-  return ownStep(s.do)?.says(s, names.own(s.do), api, spec.object) ?? [];
+  return ownStep(s.do)?.says(s, { name: names.own(s.do), names, api, object: its, brief }) ?? [];
 }
 
 export function sentence(api: Api, spec: FlowSpec, names: Names, brief = true, short = false): Word[] {

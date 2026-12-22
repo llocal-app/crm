@@ -4,6 +4,7 @@ export const glyphs = [
   ['case', ['case']],
   ['campaign', ['campaign']],
   ['package', ['product']],
+  ['task', ['task']],
   ['asterisk', ['crm']],
   ['booking', ['booking']],
   ['forecast', ['forecast']],

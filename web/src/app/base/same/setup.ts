@@ -11,7 +11,7 @@ import { own as moves } from '../import/vendors';
 import { own as core, startOn } from '../setup/kind';
 import { Toasts } from '../../ui';
 import { bold, parts, slot, t } from '../i18n';
-import type { Said } from '../manifest';
+import { Said, app } from '../manifest';
 
 interface Draft { id?: number; object: string; name: string; parts: SamePart[]; action: Does; survivor: 'older' | 'newer'; source: string; is_active: boolean; is_standard?: boolean; sureness?: number; named: boolean }
 
@@ -177,7 +177,7 @@ export class SetupSame {
   protected readonly busy = signal(false);
   protected readonly figures = signal<SameFigures | undefined>(undefined);
 
-  protected readonly objects = computed(() => (this.api.cat()?.objects ?? []).filter(o => o.kind === 'record' && o.fields.some(f => f.name === 'owner_id') && !['task', 'event'].includes(o.name)));
+  protected readonly objects = computed(() => (this.api.cat()?.objects ?? []).filter(o => o.kind === 'record' && o.fields.some(f => f.name === 'owner_id') && !app.objects[o.name]?.page));
   protected readonly groups = computed(() => {
     const by = new Map<string, SameRule[]>();
     for (const r of this.rules() ?? []) by.set(r.object, [...(by.get(r.object) ?? []), r]);

@@ -12,7 +12,7 @@ import { partOf } from '../parts';
 import { SameBell, SameUndo } from '../same/bell';
 import { State } from '../marks/state';
 
-export interface NoticeKind { glyph?: Meaning; line: (n: Notice) => Part[]; under?: (n: Notice) => { text: string; gone?: boolean } | undefined; opens?: { link: string[]; query?: Params } }
+export interface NoticeKind { glyph?: Meaning; late?: (n: Notice) => boolean; line: (n: Notice) => Part[]; under?: (n: Notice) => { text: string; gone?: boolean } | undefined; opens?: { link: string[]; query?: Params } }
 declare module '../parts' {
   interface Places { notice: NoticeKind }
 }
@@ -53,7 +53,7 @@ type Load = { state: 'idle' | 'loading' } | { state: 'ready'; notices: Notice[];
                   <button type="button" class="bp-n" [class.unread]="!n.read_at" (click)="open(n)" [attr.aria-label]="t('bell.notice', '{line}, {when}{unread, select, yes {, unread} other {}}', { line: aloud(n), when: when(n.created_at), unread: n.read_at ? 'no' : 'yes' })">
                     @if (n['actor_id.name']) {<app-face [name]="n['actor_id.name']" />} @else {<span class="bp-k"><app-i [m]="glyph(n)" [s]="16" /></span>}
                     <span class="bp-t">
-                      @for (p of line(n); track $index) {@if (p.slot === 'actor') {<b>{{ firstName(n['actor_id.name'] ?? '') }}</b>} @else if (p.slot === 'record') {<span class="bp-r">@if (n.object && n.object !== 'task') {<app-tile [object]="n.object" size="xs" />}<span>{{ named(n) }}</span></span>} @else {{{ p.text }}}}
+                      @for (p of line(n); track $index) {@if (p.slot === 'actor') {<b>{{ firstName(n['actor_id.name'] ?? '') }}</b>} @else if (p.slot === 'record') {<span class="bp-r">@if (n.object && !facts[n.object]?.bare) {<app-tile [object]="n.object" size="xs" />}<span>{{ named(n) }}</span></span>} @else {{{ p.text }}}}
                       @if (late(n)) {<app-late class="bp-late">{{ when(n.due_date!) }}</app-late>}
                       @if (n.about) {<span class="bp-b">{{ called(n.about) }}</span>}
                       @if (under(n); as u) {@if (u.gone) {<s class="bp-b">{{ u.text }}</s>} @else {<span class="bp-b">{{ u.text }}</span>}}
@@ -79,6 +79,7 @@ export class Bell {
   private readonly router = inject(Router);
   protected readonly when = when;
   protected readonly t = t;
+  protected readonly facts = app.objects;
   protected readonly called = called;
   protected readonly unread = this.api.unread;
   protected readonly load = signal<Load>({ state: 'idle' });
@@ -136,7 +137,7 @@ export class Bell {
 
   protected firstName(name: string) { return first(name); }
   protected named(n: Notice) { return n.subject || called(n.name ?? ''); }
-  protected late(n: Notice) { return n.kind === 'task_due' && !!n.due_date && daysTo(n.due_date) < 0; }
+  protected late(n: Notice) { return !!partOf('notice', n.kind)?.late?.(n); }
   protected readonly older = computed(() => {
     const all = this.grouped();
     let at = all.length;
@@ -148,15 +149,15 @@ export class Bell {
     const kind = partOf('notice', n.kind), hook = this.hook(n);
     if (kind) return kind.line(n);
     if (hook) return parts('bell.hook_paused', '{name} is paused: its calls failed for a day', { name: hook.hook });
-    return parts('bell.line', '{kind, select, mentioned {{times, plural, =0 {{actor} mentioned you on {record}} other {{actor} mentioned you # times on {record}}}} assigned {{by, select, yes {{actor} gave you {record}} other {{record} is yours now}}} followed {{times, plural, =0 {{actor} updated {record}} other {{actor} made # changes to {record}}}} task_due {{late, select, yes {{record} is late} other {{record} is due}}} approval {{actor} asks you to approve {record}} flow {A flow: {record}} import {The move: {record}} failed_job {Didn’t finish: {record}} report {{by, select, yes {{actor} sent you {record}} other {Your report {record} is ready}}} merged {A rule merged a duplicate into {record}} other {{actor} {record}}}',
-      { kind: n.kind, late: this.late(n) ? 'yes' : 'no', by: n['actor_id.name'] ? 'yes' : 'no', times: n.also?.length ? n.also.length + 1 : 0, actor: slot('actor'), record: slot('record') });
+    return parts('bell.line', '{kind, select, mentioned {{times, plural, =0 {{actor} mentioned you on {record}} other {{actor} mentioned you # times on {record}}}} assigned {{by, select, yes {{actor} gave you {record}} other {{record} is yours now}}} followed {{times, plural, =0 {{actor} updated {record}} other {{actor} made # changes to {record}}}} approval {{actor} asks you to approve {record}} flow {A flow: {record}} import {The move: {record}} failed_job {Didn’t finish: {record}} report {{by, select, yes {{actor} sent you {record}} other {Your report {record} is ready}}} merged {A rule merged a duplicate into {record}} other {{actor} {record}}}',
+      { kind: n.kind, by: n['actor_id.name'] ? 'yes' : 'no', times: n.also?.length ? n.also.length + 1 : 0, actor: slot('actor'), record: slot('record') });
   }
   protected hook(n: Notice) { return n.kind === 'failed_job' && n.body?.startsWith('{"hook"') ? (JSON.parse(n.body) as { hook: string; id: number }) : undefined; }
   protected aloud(n: Notice & { also?: Notice[] }) {
     const words = this.line(n).map(p => (p.slot === 'actor' ? first(n['actor_id.name'] ?? '') : p.slot === 'record' ? this.named(n) : p.text)).join('');
     return [words, n.about ? called(n.about) : '', this.under(n)?.text].filter(Boolean).join(' ');
   }
-  protected glyph(n: Notice) { return partOf('notice', n.kind)?.glyph ?? (this.hook(n) ? 'out' : ({ task_due: 'date', report: 'report', merged: 'merge' } as Record<string, Meaning>)[n.kind] ?? 'bell'); }
+  protected glyph(n: Notice) { return partOf('notice', n.kind)?.glyph ?? (this.hook(n) ? 'out' : ({ report: 'report', merged: 'merge' } as Record<string, Meaning>)[n.kind] ?? 'bell'); }
   protected under(n: Notice) {
     const kind = partOf('notice', n.kind);
     return kind ? kind.under?.(n) : n.body && !this.hook(n) ? { text: n.body } : undefined;

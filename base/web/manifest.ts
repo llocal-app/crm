@@ -12,6 +12,7 @@ export interface Facts {
   page?: string[];
   label?: Said;
   exact?: boolean;
+  bare?: boolean;
   person?: boolean;
   path?: { field: string; at: string; won: Said; lost: { value: string; reason: string; word: Said; act: Said; form: Said; ask: (name: string) => string } };
   total?: { field: string; glyph: Meaning; why: Said };

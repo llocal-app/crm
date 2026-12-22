@@ -23,7 +23,7 @@ export const crm: Manifest = {
     opportunity: { glyph: 'opp', hue: 285, total: { field: 'amount', glyph: 'product', why: () => t('form.from_products', 'The total of its products. Change them to change it.') } },
     case: { glyph: 'case', hue: 355, intake: { origin: 'phone' } },
     campaign: { glyph: 'campaign', hue: 198 },
-    task: { glyph: 'task', page: ['/tasks'] },
+    task: { glyph: 'task', page: ['/tasks'], bare: true },
     event: { glyph: 'event', page: ['/calendar'], label: () => t('shell.calendar', 'Calendar') },
     article: { glyph: 'knowledge', label: () => t('shell.knowledge', 'Knowledge') },
     product: { glyph: 'product' },

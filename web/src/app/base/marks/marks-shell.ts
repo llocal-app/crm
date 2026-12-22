@@ -32,7 +32,6 @@ export const glyphs = [
   ['note', ['note']],
   ['mail', ['mail']],
   ['phone', ['call']],
-  ['task', ['task']],
   ['calendar', ['event', 'date', 'calendar']],
   ['video', ['meeting']],
   ['chat', ['chat']],

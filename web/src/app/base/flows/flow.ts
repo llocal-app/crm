@@ -12,7 +12,7 @@ import { Checked, Done, Flow, FlowSpec, FlowVersion, Run, SetupApi, Step, runDot
 import { token } from '../setup/formula';
 import { startOn } from '../setup/kind';
 import { Condition } from './condition';
-import { activities, asItIs, kind, kinds, own, ownTrigger, runsFor, triggers } from './kinds';
+import { activities, asItIs, kind, kinds, own, ownStep, ownTrigger, runsFor, triggers } from './kinds';
 import { FlowPicks } from './picks';
 import { FlowStep, Said } from './step';
 import { Words, condition, does, need, vowel, when as whenWords } from './words';
@@ -505,7 +505,7 @@ export class SetupFlow {
   protected addStep(kind: string) {
     const after = this.spec()!.steps.at(-1)?.on;
     const last = this.spec()!.steps.at(-1), on = last?.do === 'branch' ? 'yes' : kind === 'branch' && (after === 'yes' || after === 'no') ? undefined : after;
-    this.spec.update(s => ({ ...s!, steps: [...s!.steps, { do: kind, ...(kind === 'wait' ? { days: 1 } : kind === 'task' ? { owner: true } : kind === 'branch' ? { if: '' } : {}), ...(on ? { on } : {}) }] }));
+    this.spec.update(s => ({ ...s!, steps: [...s!.steps, { do: kind, ...(kind === 'wait' ? { days: 1 } : kind === 'branch' ? { if: '' } : ownStep(kind)?.fresh), ...(on ? { on } : {}) }] }));
     this.said.update(all => Object.fromEntries(Object.entries(all).filter(([k]) => k !== 'steps')));
     this.open.set(this.spec()!.steps.length - 1);
   }

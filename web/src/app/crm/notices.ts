@@ -1,11 +1,14 @@
 import type { Notice } from '../base/api';
-import { dayTime } from '../base/format';
+import { dayTime, daysTo } from '../base/format';
 import { parts, slot, t } from '../base/i18n';
 import { add } from '../base/parts';
 
 const both = { actor: slot('actor'), record: slot('record') };
 const booking = (n: Notice) => JSON.parse(n.body!) as { did: string; page: string; at: string; was?: string };
 
+const late = (n: Notice) => !!n.due_date && daysTo(n.due_date) < 0;
+
+add('notice', 'task_due', { glyph: 'date', late, line: n => parts('bell.task_due', '{late, select, yes {{record} is late} other {{record} is due}}', { ...both, late: late(n) ? 'yes' : 'no' }) });
 add('notice', 'booking', {
   glyph: 'event',
   line: n => parts('bell.booking', '{did, select, moved {{by, select, yes {{actor} moved {page} with {record}} other {{record} moved {page}}}} cancelled {{by, select, yes {{actor} cancelled {page} with {record}} other {{record} cancelled {page}}}} other {{by, select, yes {{actor} booked {page} with {record}} other {{record} booked {page}}}}}',

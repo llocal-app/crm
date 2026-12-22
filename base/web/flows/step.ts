@@ -84,17 +84,6 @@ export type Said = Record<string, { text: string; pos?: number }>;
         @if (s.manager) {<span class="meta">{{ t('flow.manager_ask', 'A Manager who shares a team with the owner. With none, the run stops there and says so.') }}</span>}
         <div class="field"><label [for]="id + 'm'">{{ t('flow.step.asked', 'What is asked') }}<app-info [text]="t('flow.step.ask_about', 'What the approver reads. Until they answer, the record can’t be changed. {merge}', { merge })" /></label><textarea [id]="id + 'm'" rows="2" [value]="s.message ?? ''" [class.invalid]="!!bad('message')" (input)="patch({ message: $any($event.target).value })"></textarea>@if (bad('message'); as e) {<app-late>{{ e.text }}</app-late>}</div>
       }
-      @case ('task') {
-        <div class="field"><label [for]="id + 'm'">{{ t('move.act.subject', 'Subject') }}<app-info [text]="merge" /></label><input [id]="id + 'm'" [value]="s.message ?? ''" [placeholder]="like.task()" [class.invalid]="!!bad('message')" (input)="patch({ message: $any($event.target).value })" />@if (bad('message'); as e) {<app-late>{{ e.text }}</app-late>}</div>
-        <div class="field"><label [for]="id + 'w'">{{ t('flow.step.for', 'For') }}</label><select [id]="id + 'w'" [class.invalid]="!!bad('')" (change)="toWhom($any($event.target).value)">
-          <option value="owner" [selected]="!!s.owner">{{ t('flow.step.owner', 'The record’s owner') }}</option>
-          <option value="manager" [selected]="!!s.manager">{{ t('flow.owners_manager', 'The owner’s manager') }}</option>
-          <optgroup [label]="t('flow.step.one_person', 'One person')">@for (p of people(); track p.id) {<option [value]="'user:' + p.id" [selected]="s.user === p.id">{{ p.name }}</option>}</optgroup>
-          <optgroup [label]="t('flow.step.members_turn', 'A team’s members, in turn')">@for (g of picks().access?.teams ?? []; track g.id) {<option [value]="'round:' + g.id" [selected]="s.round === g.id">{{ t('flow.step.team_turn', '{team}, in turn', { team: g.name }) }}</option>}</optgroup>
-        </select>@if (s.manager) {<span class="meta">{{ t('flow.step.manager_about', 'A Manager who shares a team with the owner; the owner, if none does.') }}</span>}</div>
-        <div class="field"><label [for]="id + 'd'">{{ t('flow.step.due', 'Due, days after it is made') }}</label><input [id]="id + 'd'" type="number" min="0" max="366" step="1" class="fs-n" [value]="s.days ?? 0" [class.invalid]="!!bad('days')" (input)="patch({ days: +$any($event.target).value || undefined })" />@if (bad('days'); as e) {<app-late>{{ e.text }}</app-late>}</div>
-        <p class="fs-tie"><app-i m="link" [s]="16" />{{ t('flow.step.tied', 'Tied to the {object} that started the flow: it shows on its page.', { object: api.object(spec().object ?? '')?.label?.toLowerCase() ?? '' }) }}</p>
-      }
       @case ('set') {
         <ng-container *ngTemplateOutlet="vals" />
       }
@@ -181,9 +170,9 @@ export class FlowStep {
     const s = this.step(), long = s.days || s.hours ? { days: s.days, hours: s.hours } : { days: 1, hours: undefined };
     this.patch(mode === 'until' ? { until: s.until ?? '', holds: undefined, days: undefined, hours: undefined, open_hours: undefined } : mode === 'holds' ? { holds: s.holds ?? '', until: undefined, ...long } : { holds: undefined, until: undefined, ...long });
   }
-  protected readonly merge = t('flow.step.merge', 'A field of the record goes in between double braces: {fields}.', { fields: own().words.merge() });
+  readonly merge = t('flow.step.merge', 'A field of the record goes in between double braces: {fields}.', { fields: own().words.merge() });
 
-  protected readonly people = computed(() => (this.picks().access?.people ?? []).filter(p => !p.gone_at));
+  readonly people = computed(() => (this.picks().access?.people ?? []).filter(p => !p.gone_at));
   readonly fields = computed(() => (this.api.object(this.spec().object ?? '') ? insertable(this.api.object(this.spec().object!)!) : []));
   protected readonly makeable = computed(() => (this.api.cat()?.objects ?? []).filter(o => o.kind === 'record' && o.may.create));
   private readonly into = computed(() => this.api.object((this.step().do === 'create' ? this.step().object : this.spec().object) ?? ''));
@@ -198,7 +187,7 @@ export class FlowStep {
     const c = this.picks().slackChannels?.find(x => x.id === id);
     this.patch({ slack: id || undefined, slack_name: c?.name, slack_private: c?.is_private || undefined, ...(id || this.step().in_slack ? {} : { once_per: undefined }) });
   }
-  protected toWhom(v: string) {
+  toWhom(v: string) {
     const [k, id] = v.split(':');
     this.patch({ owner: k === 'owner' || undefined, manager: k === 'manager' || undefined, user: k === 'user' ? +id : undefined, team: k === 'team' ? +id : undefined, round: k === 'round' ? +id : undefined, role: k === 'role' ? id : undefined, how: k === 'round' ? this.step().how : undefined });
   }

@@ -51,7 +51,8 @@ source's copy, and the source to change.
 
 `configure(manifest, routes)` (`web/config.ts`) is an app's whole `appConfig`; a route of its own comes
 before the shared one at the same path. The manifest (`web/manifest.ts`) says the app's name, glyphs,
-words, docks, menus and Setup pages, and what the catalog can't about each of its objects.
+words, docks, menus and Setup pages, and what the catalog can't about each of its objects (`bare`: a
+notice names it without its tile).
 
 What one object or one app does its own way is a part, registered by place and object, `'*'` being
 every object with none of its own: `add('record', 'visit', Visit)`. Each place's type is in the file that

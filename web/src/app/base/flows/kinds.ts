@@ -1,19 +1,20 @@
 import type { Type } from '@angular/core';
-import type { Api } from '../api';
+import type { Api, Obj } from '../api';
 import type { Said } from '../manifest';
 import type { Meaning } from '../marks/marks-shell';
 import { partOf } from '../parts';
 import type { Detail, Run, SlackChannel, Step } from '../setup/api';
 import { t } from '../i18n';
-import type { Word } from './words';
+import type { Names, Word } from './words';
 
 declare module '../parts' {
   interface Places { flows: FlowKind }
 }
 
 export interface Choice { id: number; name: string; group?: string; object?: string; is_active?: boolean }
-interface Own<S> { on?: string[]; before?: string; part: Type<unknown>; one: Said; load?: () => Promise<Choice[]>; says(spec: S, name: (id: number) => string, api: Api, object?: string): Word[] }
-export interface OwnStep extends Own<Step> { verb: Said; glyph: Meaning; add: Said }
+export interface Telling { name(id: number): string; names: Names; api: Api; object?: Obj; brief?: boolean }
+interface Own<S> { on?: string[]; before?: string; part: Type<unknown>; one: Said; load?: () => Promise<Choice[]>; says(spec: S, at: Telling): Word[] }
+export interface OwnStep extends Own<Step> { verb: Said; glyph: Meaning; add: Said; fresh?: Partial<Step> }
 export interface OwnTrigger extends Own<Detail> { label: Said; why(run: Run): string }
 export interface Channels { slack: boolean; slackChannels?: SlackChannel[]; teamsChannels?: { id: number; name: string }[] }
 
@@ -22,7 +23,7 @@ export interface FlowKind {
   triggers: Record<string, OwnTrigger>;
   fewest?: { on: string[]; about: Said };
   channels?: () => Promise<Channels>;
-  words: Record<'task' | 'merge' | 'until' | 'hours' | 'counted', Said>;
+  words: Record<'merge' | 'until' | 'hours' | 'counted', Said>;
 }
 export const own = () => partOf('flows', '*')!;
 export const ownStep = (name: string): OwnStep | undefined => own().steps[name];
@@ -33,7 +34,6 @@ interface StepKind { do: string; verb: string; glyph: Meaning; add: string; on?:
 export const kinds = (): StepKind[] => {
   const all: StepKind[] = [
     { do: 'assign', verb: t('flow.verb.assign', 'Assign'), glyph: 'assign', add: t('flow.add.assign', 'Assign it') }, { do: 'tell', verb: t('flow.verb.tell', 'Tell'), glyph: 'tell', add: t('flow.add.tell', 'Tell someone') },
-    { do: 'task', verb: t('flow.verb.task', 'Create'), glyph: 'task', add: t('flow.add.task', 'Create a task') },
     { do: 'set', verb: t('flow.verb.set', 'Set'), glyph: 'edit', add: t('flow.add.set', 'Set a field') }, { do: 'create', verb: t('flow.verb.create', 'Make'), glyph: 'new', add: t('flow.add.create', 'Make a record') },
     { do: 'wait', verb: t('flow.verb.wait', 'Wait'), glyph: 'wait', add: t('flow.verb.wait', 'Wait') },
     { do: 'ask', verb: t('flow.verb.ask', 'Ask'), glyph: 'ask', add: t('flow.add.ask', 'Ask for approval') }, { do: 'call', verb: t('flow.verb.call', 'Call'), glyph: 'out', add: t('flow.add.call', 'Call an address') },
