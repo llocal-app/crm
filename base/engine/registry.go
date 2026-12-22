@@ -59,6 +59,7 @@ type registry struct {
 	reportNames  []string
 	gadgets      map[string]Gadget
 	gadgetNames  []string
+	queries      map[string]AsQuery
 	scoped       map[string]Scope
 	many         func(context.Context, *Viewer) error
 	watching     func(w *Work, object string, record int64) error
@@ -74,7 +75,7 @@ func newRegistry() registry {
 		talk: notes(), traits: map[string]Trait{}, alikes: map[string]Alike{}, ownDomain: func(context.Context, Queryer, string) bool { return false }, landings: map[string]Landing{},
 		signals:     map[string]bool{"notification": true, "connection": false, "same": false},
 		setupTables: slices.Clone(setupTables), roads: map[string][]Road{"notice": {ByNoticeBox, BySharedBox}, "report": {ByNoticeBox, BySharedBox}}, units: map[string]string{}, earned: map[string]string{},
-		stageKinds: map[string]define.Kind{"open": define.Open}, things: map[string]Thing{}, reports: map[string]ReportKind{}, gadgets: map[string]Gadget{}, scoped: map[string]Scope{}, many: func(context.Context, *Viewer) error { return nil },
+		stageKinds: map[string]define.Kind{"open": define.Open}, things: map[string]Thing{}, reports: map[string]ReportKind{}, gadgets: map[string]Gadget{}, queries: map[string]AsQuery{}, scoped: map[string]Scope{}, many: func(context.Context, *Viewer) error { return nil },
 		watching: func(w *Work, object string, record int64) error { _, _, err := w.Mine(object, record); return err },
 	}
 }

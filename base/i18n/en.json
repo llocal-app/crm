@@ -2696,6 +2696,7 @@
   "report.no_kind": "There’s no report called {name} here.",
   "report.no_least": "{field} is neither a number nor a day, so it has no least or most.",
   "report.no_lookup": "{plural} have no lookup called {name}.",
+  "report.no_query": "{plural} aren’t asked for by a query.",
   "report.no_records": "No records.",
   "report.no_stage": "{plural} have no stage, so no time in each.",
   "report.no_value": "None",

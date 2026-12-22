@@ -6,6 +6,14 @@ import { Plot, TipBox } from './plot';
 
 interface Bar { cell: Cell | null | undefined; v: number; column?: Key }
 
+// Names too long for their room lose what they all begin with, but for its last word.
+function apartOf(names: string[], room: number) {
+  const words = names.map(n => n.split(' '));
+  let same = 0;
+  while (names.length > 1 && words.every(w => w.length > same + 1 && w[same] === words[0][same])) same++;
+  return same > 1 && names.some(n => n.length > room) ? words.map(w => w.slice(same - 1).join(' ')) : names;
+}
+
 @Component({
   selector: 'app-pairs',
   imports: [TipBox],
@@ -23,9 +31,9 @@ interface Bar { cell: Cell | null | undefined; v: number; column?: Key }
         </g>
       }
       <path class="floor" [attr.d]="'M0 ' + g.floor + 'H' + w()" />
-      @if (g.usual; as u) {<path class="guide" [attr.d]="'M0 ' + u.y + 'H' + w()" /><text class="name on-bars" [attr.x]="w()" [attr.y]="u.y - 6" text-anchor="end">{{ u.said }}</text>}
+      @if (g.usual; as u) {<path class="guide" [attr.d]="'M0 ' + u.y + 'H' + w()" />}
     </svg>
-    <p class="ch-keys" aria-hidden="true">@for (n of g.names; track $index) {<span><i [style.background]="g.colors[$index]"></i>{{ n }}</span>}</p>
+    <p class="ch-keys" aria-hidden="true">@for (n of g.names; track $index) {<span><i [style.background]="g.colors[$index]"></i>{{ n }}</span>}@if (g.usual; as u) {<span><i class="usual"></i>{{ u.said }}</span>}</p>
     @if (tip(); as p) {<app-tip [of]="p" />}
   `,
 })
@@ -38,12 +46,13 @@ export class Pairs extends Plot {
     const all = a.rows.map(row => ({ row, bars: of(row) })), usual = a.kind ? a.totals?.values[1] : undefined;
     const most = Math.max(1e-9, ...all.flatMap(p => p.bars.map(b => b.v)), typeof usual === 'number' ? usual : 0), y = (v: number) => floor - (v / most) * (floor - 24);
     const slot = w / Math.max(1, all.length), bw = Math.min(34, slot * 0.34), every = Math.ceil(54 / slot);
+    const tails = apartOf(all.map(p => this.named(p.row)), Math.floor((slot * every) / 7));
     const bar = (x: number, v: number) => { const top = y(v), r = Math.min(4, bw / 2, floor - top); return `M${x} ${floor}V${top + r}q0 ${-r} ${r} ${-r}h${bw - 2 * r}q${r} 0 ${r} ${r}V${floor}z`; };
     return {
       floor, slot, names, colors, figs, wide: slot > 110, half: bw / 2,
       pairs: all.map(({ row, bars }, i) => {
-        const x = slot * i, mid = x + slot / 2, name = this.named(row);
-        return { row, x, name, said: i % every === 0 ? (name.length * 7 > slot * every ? name.slice(0, Math.max(3, Math.floor((slot * every) / 7) - 1)) + '…' : name) : '', bars: bars.map((b, j) => ({ ...b, x: mid + (j ? 1 : -1) * (bw / 2 + 1), y: y(b.v), d: bar(j ? mid + 1 : mid - 1 - bw, b.v) })) };
+        const x = slot * i, mid = x + slot / 2, name = this.named(row), short = tails[i];
+        return { row, x, name, said: i % every === 0 ? (short.length * 7 > slot * every ? short.slice(0, Math.max(3, Math.floor((slot * every) / 7) - 1)) + '…' : short) : '', bars: bars.map((b, j) => ({ ...b, x: mid + (j ? 1 : -1) * (bw / 2 + 1), y: y(b.v), d: bar(j ? mid + 1 : mid - 1 - bw, b.v) })) };
       }),
       usual: typeof usual === 'number' ? { y: y(usual), said: t('plot.average', '{figure} on average', { figure: this.say(usual, 1) }) } : undefined,
     };

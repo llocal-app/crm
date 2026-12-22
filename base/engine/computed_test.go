@@ -42,9 +42,23 @@ var stillOpen = ReportKind{
 	},
 }
 
+var byField = ReportKind{
+	Name: "by_field", Title: i18n.T("yard.by_field", "By a field"), Object: "chore", Chart: "bars",
+	Inputs: []Question{{Name: "by", Label: i18n.T("yard.by", "By"), Type: "field", Lookup: "chore", Of: []string{"picklist"}, Default: "state"}, {Name: "beside", Label: i18n.T("yard.plan", "Plan"), Type: "saved", Lookup: "dashboard"}},
+	Run: func(ctx context.Context, a *Asking) error {
+		return a.Like(ctx, Report{Rows: []By{{Field: Str(a.Inputs["by"])}}})
+	},
+}
+
 func TestReportsAnAppComputesAndGroupsOfSeveral(t *testing.T) {
 	y := newYard(t)
-	y.Reports(stillOpen)
+	y.Reports(stillOpen, byField)
+	y.Queries("chore", func(_ context.Context, v *Viewer, query string) ([]Filter, error) {
+		return []Filter{{"lead", query, v.ID}}, nil
+	})
+	if _, err := y.db.Exec(`INSERT INTO dashboard (id, name, user_id) VALUES (7, 'Ada''s', 1)`); err != nil {
+		t.Fatal(err)
+	}
 	for _, step := range []struct{ day, job, field, value string }{
 		{"2026-03-02", "Hull", "state", "Ashore"}, {"2026-03-03", "Sand", "state", "Doing"}, {"2026-03-04", "Rig", "state", "Ashore"},
 		{"2026-03-05", "Refit", "gear", "Rope;Paint"}, {"2026-03-05", "Rig", "gear", "Paint"},
@@ -72,7 +86,7 @@ func TestReportsAnAppComputesAndGroupsOfSeveral(t *testing.T) {
 		}
 		for _, b := range a.Rows {
 			name := b.Label
-			if a.Kind != "" {
+			if a.Chart == "burn" {
 				name = fmt.Sprint(b.Value)[8:]
 			}
 			said = append(said, fmt.Sprint(name, " ", b.Count, cells(b)))
@@ -92,6 +106,11 @@ func TestReportsAnAppComputesAndGroupsOfSeveral(t *testing.T) {
 			"There's no such boat, or it isn't yours to see.", "There's no such boat, or it isn't yours to see."},
 		{"not without what it needs", Report{Kind: "still_open"}, "Choose from first.", "Choose from first.", "Choose from first."},
 		{"a hidden field's filter", Report{Kind: "still_open", Inputs: from, Filters: []Filter{{"cost", ">", 200}}}, "01 2, 02 1, 03 2, 04 2, 05 2 all 3", "01 2, 02 1, 03 2, 04 2, 05 2 all 3", "hidden Cost"},
+		{"asked in the app's own words", Report{Object: "chore", Rows: []By{{Field: "state"}}, Query: "="}, "Doing 1, Ashore 1 all 2", "Doing 1, Ashore 1 all 2", " all 0"},
+		{"one of its own too", Report{Kind: "still_open", Inputs: from, Query: "="}, "01 1, 02 1, 03 1, 04 1, 05 1 all 1", "01 1, 02 0, 03 1, 04 1, 05 1 all 2", "01 0, 02 0, 03 0, 04 0, 05 0 all 0"},
+		{"like one of the records", Report{Kind: "by_field", Query: "!="}, "Doing 1, Ashore 2 all 3", "Doing 1, Ashore 2 all 3", "Doing 2, Ashore 3 all 5"},
+		{"a field it doesn't offer", Report{Kind: "by_field", Inputs: map[string]any{"by": "name"}}, "By must be one of: state, work.", "By must be one of: state, work.", "By must be one of: state, work."},
+		{"beside a saved thing", Report{Kind: "by_field", Inputs: map[string]any{"beside": 7}}, "Doing 2, Ashore 3 all 5", "There's no such dashboard, or it is someone's own.", "There's no such dashboard, or it is someone's own."},
 		{"each of several people", crew, "Ada 1, Bo 2, Cal 1,  2 all 5", "Ada 1, Bo 2, Cal 1,  2 all 5", "Ada 1, Bo 2, Cal 1,  2 all 5"},
 		{"across", Report{Object: "chore", Rows: []By{{Field: "crew"}}, Across: &By{Field: "state"}}, "Ada 1 Doing=1, Bo 2 Doing=1 Ashore=1, Cal 1 Doing=1,  2 Ashore=2 all 5",
 			"Ada 1 Doing=1, Bo 2 Doing=1 Ashore=1, Cal 1 Doing=1,  2 Ashore=2 all 5", "Ada 1 Doing=1, Bo 2 Doing=1 Ashore=1, Cal 1 Doing=1,  2 Ashore=2 all 5"},
@@ -113,6 +132,7 @@ func TestReportsAnAppComputesAndGroupsOfSeveral(t *testing.T) {
 	}{
 		{Report{Kind: "still_open", Inputs: from}, []*At{{"2026-03-02"}}, "Refit Rig"},
 		{Report{Kind: "still_open", Inputs: from}, nil, "Hull Refit Rig Sand"},
+		{Report{Kind: "by_field"}, []*At{{"Doing"}}, "Refit Sand"},
 		{crew, []*At{{float64(2)}}, "Hull Refit"},
 		{crew, []*At{{nil}}, "Mast Rig"},
 		{Report{Object: "chore", Rows: []By{{Field: "gear"}}}, []*At{{"Paint"}}, "Refit Rig"},

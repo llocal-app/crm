@@ -54,6 +54,7 @@ type tile struct {
 	Height   int             `json:"height"`
 	Report   *saved          `json:"report,omitempty"`
 	Called   string          `json:"called"`
+	How      string          `json:"how,omitempty"`
 }
 
 type board struct {
@@ -117,19 +118,24 @@ func (a *App) dashboard(v *engine.Viewer, r *http.Request) (any, error) {
 		return nil, err
 	}
 	for _, t := range b.Tiles {
-		t.Called = a.calls(t).In(a.Lang(r, v))
+		called, how := a.calls(t)
+		t.Called, t.How = called.In(a.Lang(r, v)), how.In(a.Lang(r, v))
 	}
 	b.LeftOut = len(tiles)
 	return b, nil
 }
 
-func (a *App) calls(t *tile) i18n.Msg {
+func (a *App) calls(t *tile) (called, how i18n.Msg) {
 	if t.Kind != "report" {
 		g, _ := a.E.Gadget(t.Kind)
-		return g.Title
+		return g.Title, how
 	}
-	kind, _ := a.E.ReportKind(engine.Str(definition(t)["kind"]))
-	return kind.Title
+	name := engine.Str(definition(t)["kind"])
+	if t.Report != nil {
+		name = t.Report.Definition.Kind
+	}
+	kind, _ := a.E.ReportKind(name)
+	return kind.Title, kind.How
 }
 
 func definition(t *tile) map[string]any {

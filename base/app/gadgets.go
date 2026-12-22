@@ -25,9 +25,14 @@ func (a *App) gadgets(v *engine.Viewer, r *http.Request) (any, error) {
 	lang := a.Lang(r, v)
 	out := []drawnKind{}
 	for _, g := range a.E.GadgetKinds() {
-		out = append(out, drawnKind{Name: g.Kind, Title: g.Title.In(lang), About: g.About.In(lang), Inputs: a.E.Asks(v, g.Inputs, lang)})
+		inputs, err := a.E.Asks(r.Context(), v, g.Inputs, lang)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, drawnKind{Name: g.Kind, Title: g.Title.In(lang), About: g.About.In(lang), Inputs: inputs})
 	}
-	return map[string]any{"gadgets": out, "reports": a.reportKinds(v, lang)}, nil
+	reports, err := a.reportKinds(r.Context(), v, lang)
+	return map[string]any{"gadgets": out, "reports": reports}, err
 }
 
 func (a *App) gadget(v *engine.Viewer, r *http.Request) (any, error) {

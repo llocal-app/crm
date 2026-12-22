@@ -17,7 +17,6 @@
 .pl-svg .band{stroke:var(--surface);stroke-width:2;stroke-linejoin:round;transition:opacity var(--fast) var(--ease-out)}
 @media (hover:hover){.pl-svg:has(.band:hover) .band:not(:hover){opacity:.6}}
 .pl-svg .name{fill:var(--ink-soft);font-weight:var(--weight-strong)}
-.pl-svg .on-bars{paint-order:stroke;stroke:var(--surface);stroke-width:4;stroke-linejoin:round}
 .pl-svg .spread{fill:var(--accent-tint);opacity:.75}
 .pl-svg .dot{fill:var(--ink-soft);fill-opacity:.5;stroke:var(--surface);stroke-width:1.5;cursor:pointer;outline:0}
 .pl-svg .dot.far{fill:var(--chart-warn);fill-opacity:1}
@@ -35,6 +34,7 @@
 .pl-named{position:absolute;translate:6px -20px;color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium);pointer-events:none}
 .ch-keys i.dot{border-radius:50%;background:var(--ink-soft);opacity:.6}
 .ch-keys i.dot.far{background:var(--chart-warn);opacity:1}
+.ch-keys i.usual{width:16px;height:0;border-radius:0;border-top:1.5px dashed var(--ink-mute);background:none}
 .ch-keys i.line{width:16px;height:3px;border-radius:2px;background:var(--accent-fill)}
 
 .heat{overflow-x:auto}
@@ -53,7 +53,7 @@
 .heat-more{margin-top:6px}
 .heat tbody th{position:sticky;inset-inline-start:0;background:var(--surface)}
 
-app-days{display:flex;gap:var(--space-5)}
+app-days.pl{display:flex;gap:var(--space-5)}
 .days{flex:1 1 0;min-width:0;max-width:420px}
 .days>p{display:flex;align-items:center;justify-content:center;gap:6px;min-height:28px;margin:0 0 4px}
 .days>p b{font-weight:var(--weight-strong)}
