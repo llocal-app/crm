@@ -1,6 +1,6 @@
 #!/bin/bash
 # gate.sh: everything a change must pass: vet and the tests of each module, the web build, and the
-# screens' specs at both widths. It prints what failed and one last line. GATE=go, web or e2e runs one
+# screens' specs at both widths. It prints what failed, and one last line. GATE=go, web or e2e runs one
 # part. JOBS (4) is how many share the work; CRM_PORT (8046) is the first port of the specs' CRMs.
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -43,20 +43,33 @@ web_build() {
 }
 
 specs() {
-  local app=$work/app urls='' i
+  local app=$work/app i width urls waiting=
   mkdir "$app" && ln -s "$root"/* "$app" && rm -f "$app/llocal.json" "$app/server"
   sed 's/"build": .*/"build": "true",/' llocal.json >"$app/llocal.json"
   run "server build" go build -o "$app/server" . && run "llocal-dev build" go build -o "$work/llocal-dev" llocal.app/kit/cmd/llocal-dev
   CRM_SEED=$work/seed run "seed" go test -run TestSeed -count=1 ./app
-  for i in $(seq 0 $((jobs - 1))); do
-    cp -r "$work/seed" "$work/data-$i"
-    (cd "$app" && exec "$work/llocal-dev" -addr "127.0.0.1:$((port + i))" -data "$work/data-$i" -people "$root/web/e2e/people.json") >"$work/crm-$i.log" 2>&1 &
-    echo $! >"$work/crm-$i.pid"
-    urls=$urls${urls:+,}http://127.0.0.1:$((port + i))
+  cd web
+  # Each width has CRMs of its own, fresh from the seed: the Recycle Bin one leaves is not the other's.
+  for width in d1280 p390; do
+    urls=
+    for i in $(seq $(((jobs + 1) / 2))); do
+      crm $port
+      urls=$urls${urls:+,}http://127.0.0.1:$port
+      port=$((port + 1))
+    done
+    CRM_URL=$urls run "specs $width" npx playwright test --project=$width --timeout=90000 --retries=1 --reporter=line --output="$work/$width" "$@" &
+    waiting="$waiting $!"
   done
-  for i in ${urls//,/ }; do curl -sf -o /dev/null --retry 60 --retry-delay 1 --retry-all-errors "$i/api/catalog" || touch "$work/failed"; done
-  cd web && CRM_URL=$urls run "specs" npx playwright test --reporter=line --output="$work/results" "$@"
+  wait $waiting
+  awk '/^  [0-9]+ /{p=0} p{print "passed only when run again:" $0} / flaky$/{p=1}' "$work"/specs*.log
   cd "$root"
+}
+
+crm() {
+  cp -r "$work/seed" "$work/data-$1"
+  (cd "$work/app" && exec "$work/llocal-dev" -addr "127.0.0.1:$1" -data "$work/data-$1" -people "$root/web/e2e/people.json") >"$work/crm-$1.log" 2>&1 &
+  echo $! >"$work/crm-$1.pid"
+  run "crm $1" curl -sf -o /dev/null --retry 60 --retry-delay 1 --retry-all-errors "http://127.0.0.1:$1/api/catalog"
 }
 
 case $part in

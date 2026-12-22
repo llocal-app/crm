@@ -453,7 +453,12 @@ export class Chart {
         out.area = `${path(values)} L${x(whole[whole.length - 1]).toFixed(1)} ${y(0)} L${x(whole[0]).toFixed(1)} ${y(0)} Z`;
     }
     const t = this.target();
-    if (t && timed) out.pace = { d: `M${left} ${y(0)} L${left + room} ${y(t)}`, x: left + room, y: y(t) - 8 };
+    if (t && timed) {
+      // Its words stand over the line's end, or under the line where what is won runs through them.
+      const end = left + room, start = end - this.wide(this.paceSaid()), won = reach(out.points.map(p => [p.x, p.y]), start, end);
+      const under = won && won[1] > y(t) - 21 && won[0] < y(t) - 3;
+      out.pace = { d: `M${left} ${y(0)} L${end} ${y(t)}`, x: end, y: under ? reach([[left, y(0)], [end, y(t)]], start, end)![1] + 16 : y(t) - 8 };
+    }
     if (!several && n && m.marks[last].partial && !m.marks[last].none) {
       const says = [this.today(), this.sofar()].map(s => [s, this.wide(s) + 2] as [string, number]);
       out.after = beside([x(last), y(values[last])], says, [out.points.map(p => [p.x, p.y]), ...(out.pace ? [[[left, y(0)], [left + room, y(t!)]]] : [])],
