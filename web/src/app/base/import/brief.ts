@@ -98,7 +98,7 @@ interface Kind { object: string; came: number; short: number; name: string }
               <h2>{{ t('brief.stays', 'What stays behind') }}<span class="meta">{{ num(refused() + (ch.kept_back ?? 0)) }}</span><span class="grow"></span>
                 @if (refused()) {<a class="btn quiet small" [href]="'/api/setup/imports/' + r.id + '/refused.csv'" download><app-i m="export" [s]="16" />{{ t('move.look.csv', 'All {n} as CSV', { n: num(refused()) }) }}</a>}</h2>
               @if (ch.kept_back; as n) {<p>{{ t('brief.kept_back', '{n, plural, one {# was kept from whoever made this file, so it isn’t in it.} other {# were kept from whoever made this file, so they aren’t in it.}}', { n }) }}</p>}
-              <ul class="mb-rows">@for (n of ch.refused; track n.object + n.source_id) {<li><span class="mv-src"><b>{{ n.name || n.source_id }}</b><span class="meta">{{ kindOf(n) }}</span></span><span>{{ n.note }}</span></li>}</ul>
+              <ul class="mb-rows">@for (n of ch.refused; track n.object + n.source_id) {<li><span class="mv-src"><b>{{ n.name || idOf(n) }}</b><span class="meta">{{ kindOf(n) }}</span></span><span>{{ n.note }}</span></li>}</ul>
               @if (refused() > (ch.refused?.length ?? 0)) {<p class="meta">{{ t('move.look.first', 'The first {n} are here; the CSV has every one.', { n: ch.refused!.length }) }}</p>}
             </section>
           }
@@ -106,7 +106,7 @@ interface Kind { object: string; came: number; short: number; name: string }
           @if (ch.left_out) {
             <section class="card mb-stays" [attr.aria-label]="t('brief.left', 'Left empty')">
               <h2>{{ t('brief.left', 'Left empty') }}<span class="meta">{{ num(ch.left_out) }}</span><app-info [text]="t('brief.left.info', 'These come, without the value that couldn’t be read or wasn’t found.')" /></h2>
-              <ul class="mb-rows">@for (n of ch.left; track n.object + n.source_id) {<li><span class="mv-src"><b>{{ n.name || n.source_id }}</b><span class="meta">{{ kindOf(n) }}</span></span><span>{{ n.note }}</span></li>}</ul>
+              <ul class="mb-rows">@for (n of ch.left; track n.object + n.source_id) {<li><span class="mv-src"><b>{{ n.name || idOf(n) }}</b><span class="meta">{{ kindOf(n) }}</span></span><span>{{ n.note }}</span></li>}</ul>
               @if (ch.left!.length === 20) {<p class="meta">{{ t('brief.first', 'The first {n}', { n: 20 }) }}</p>}
             </section>
           }
@@ -229,6 +229,8 @@ export class MoveBrief extends SetupMove {
     const o = this.api.object(object);
     return ((n === 1 ? o?.label : o?.plural_label) ?? object).toLowerCase();
   }
+  // What was said on a row goes by the row's id and a digest of it.
+  idOf = (n: Noted) => n.source_id.replace(/ [0-9a-f]{12}$/, '');
   protected kindOf(n: Noted) {
     if (n.object.startsWith('setup/')) return plainName(n.object.slice(6)).toLowerCase();
     const object = this.check()?.objects.find(o => o.source === n.object)?.object; return object ? this.said(object, 1) : '';

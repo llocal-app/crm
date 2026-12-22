@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -252,10 +253,11 @@ func (l *loader) told(ctx context.Context, tx *sql.Tx, om *ObjectMap, r *Row) er
 			s.line.Fields[unreadCells] = r.unread
 		}
 		so := l.derived(om, s.object)
-		for name := range s.line.Fields {
+		for _, name := range slices.Sorted(maps.Keys(s.line.Fields)) {
 			l.carries(so, om, s.object, name)
 		}
-		for name, to := range s.line.Refs {
+		for _, name := range slices.Sorted(maps.Keys(s.line.Refs)) {
+			to := s.line.Refs[name]
 			l.carries(so, om, s.object, name)
 			if object, id, ok := strings.Cut(to, ":"); ok && name == "on" {
 				s.line.Refs[name] = om.Source + spreadAt + object + ":" + id

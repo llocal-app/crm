@@ -1220,7 +1220,7 @@ func (l *loader) values(ctx context.Context, q Queryer, om *ObjectMap, s *staged
 				problems = append(problems, fmt.Sprint(i18n.T("import.must", "{field}: {name} isn't here, and without it more people would see it.", "field", f.Label, "name", text)))
 			default:
 				if s.empty++; loose {
-					s.lack(f.Label, text)
+					s.lack(f.Label, l.called(ctx, sf.Lookup, text))
 				}
 			}
 			continue
@@ -1366,6 +1366,12 @@ func (l *loader) askedAt(o *Object, values map[string]any, field string) bool {
 	return false
 }
 
+// called is what a row goes by, where its file has several ids for it.
+func (l *loader) called(ctx context.Context, object, id string) string {
+	l.stage.QueryRowContext(ctx, `SELECT source_id FROM import_also WHERE source_object = ? AND also = ?`, object, id).Scan(&id)
+	return id
+}
+
 func (l *loader) point(ctx context.Context, q Queryer, sf bundle.Field, f *Field, text string, strict bool) (int64, bool, error) {
 	object, id := sf.Lookup, text
 	if before, after, ok := strings.Cut(text, ":"); ok && l.maps[before] != nil {
@@ -1384,8 +1390,7 @@ func (l *loader) point(ctx context.Context, q Queryer, sf bundle.Field, f *Field
 			record, err = l.written(ctx, q, f, om, id)
 			return record, false, err
 		}
-		var known string
-		if l.stage.QueryRowContext(ctx, `SELECT source_id FROM import_also WHERE source_object = ? AND also = ?`, object, id).Scan(&known) == nil && known != id {
+		if known := l.called(ctx, object, id); known != id {
 			return l.point(ctx, q, bundle.Field{Lookup: object}, f, known, strict)
 		}
 		var state string
