@@ -28,6 +28,7 @@ type Check struct {
 	Records  int64         `json:"records"`
 	Look     int64         `json:"look"`
 	KeptBack int64         `json:"kept_back,omitempty"`
+	LeftOut  int64         `json:"left_out,omitempty"`
 	Differ   int64         `json:"differ"`
 	Objects  []CheckObject `json:"objects"`
 	Pipeline []StageSum    `json:"pipeline,omitempty"`
@@ -41,6 +42,8 @@ type Check struct {
 	Touched int64     `json:"touched,omitempty"`
 	Merged  []Noted   `json:"merged,omitempty"`
 	Refused []Noted   `json:"refused,omitempty"`
+	Left    []Noted   `json:"left,omitempty"`
+	Remarks []string  `json:"remarks,omitempty"`
 	Changes []Changed `json:"changes,omitempty"`
 	Changed int64     `json:"changed,omitempty"`
 	At      string    `json:"checked_at"`
@@ -230,19 +233,27 @@ func (e *Engine) check(ctx context.Context, r *ImportRun, l *loader) (*Check, er
 		order = append(order, om.Source)
 	}
 	first, _ := json.Marshal(order)
+	var sources []string
+	for _, so := range r.Manifest.Objects {
+		sources = append(sources, so.Name)
+	}
+	counted, _ := json.Marshal(sources)
 	for _, list := range []struct {
 		where string
 		into  *[]Noted
 		most  int
-	}{{"state = 'refused'", &ch.Refused, 20}, {"(state = 'merged' OR state = 'updated' AND note LIKE '" + twice + "%')", &ch.Merged, joinedMost}} {
+	}{{"state = 'refused'", &ch.Refused, 20}, {"state <> 'refused' AND lacks <> '[]'", &ch.Left, 20}, {"(state = 'merged' OR state = 'updated' AND note LIKE '" + twice + "%')", &ch.Merged, joinedMost}} {
 		var records []sql.NullInt64
 		var lines []string
-		err := Each(ctx, l.stage, `SELECT source_object, source_id, note, record_id, content, wants FROM import_row WHERE `+list.where+` ORDER BY coalesce((SELECT key FROM json_each(?) WHERE value = source_object), 1e9), id LIMIT ?`, []any{string(first), list.most}, func(rows *sql.Rows) error {
+		err := Each(ctx, l.stage, `SELECT source_object, source_id, note, record_id, content, wants, lacks FROM import_row WHERE source_object IN (SELECT value FROM json_each(?)) AND `+list.where+` ORDER BY coalesce((SELECT key FROM json_each(?) WHERE value = source_object), 1e9), id LIMIT ?`, []any{string(counted), string(first), list.most}, func(rows *sql.Rows) error {
 			var n Noted
 			var rec sql.NullInt64
-			var content, wants string
-			if err := rows.Scan(&n.Object, &n.ID, &n.Note, &rec, &content, &wants); err != nil {
+			var content, wants, lacks string
+			if err := rows.Scan(&n.Object, &n.ID, &n.Note, &rec, &content, &wants, &lacks); err != nil {
 				return err
+			}
+			if said := []string{}; list.into == &ch.Left && json.Unmarshal([]byte(lacks), &said) == nil {
+				n.Note = strings.Join(said, " ")
 			}
 			if om := l.maps[n.Object]; om != nil && wants != "" {
 				n.To = om.To
@@ -263,6 +274,19 @@ func (e *Engine) check(ctx context.Context, r *ImportRun, l *loader) (*Check, er
 				return nil, err
 			}
 		}
+	}
+	if err := l.stage.QueryRowContext(ctx, `SELECT coalesce(sum(json_array_length(lacks)), 0) FROM import_row WHERE state <> 'refused'`).Scan(&ch.LeftOut); err != nil {
+		return nil, err
+	}
+	for _, remark := range e.remarks {
+		ch.Remarks = append(ch.Remarks, remark(r, func(object string) (n int64) {
+			for _, o := range ch.Objects {
+				if o.Object == object {
+					n += o.Made
+				}
+			}
+			return n
+		})...)
 	}
 	if err := Each(ctx, l.stage, `SELECT tbl, name, note FROM setup_left ORDER BY id LIMIT 20`, nil, func(rows *sql.Rows) error {
 		n := Noted{}

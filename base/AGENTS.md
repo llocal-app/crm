@@ -97,10 +97,12 @@ What moves in and out takes one road, a bundle (`docs/IMPORT.md` in the CRM has 
 - `Landing` says how an object's rows come in: `Twin` or `Within` find one that is here already, `Above` puts parents
   first, `Sets` are fields nobody may give and a move brings, `Sends` and `Landed` carry what the app keeps elsewhere.
   `Must` names the lookups that say who may see a row: without them it is refused. `Apart` gives it a name of its own
-  beside another of the same name, for what grants access: it must never become the one that is here.
+  beside another of the same name, for what grants access: it must never become the one that is here. `Loose` leaves out
+  a value that can't be read, and says so, where the row would be refused.
 - `Sheet` spreads a row of a spreadsheet into the records it tells of; `Vendor.Ext` reads a file of another kind.
 - `SetupTables` are the tables of Setup a bundle carries, each once: `Held` the record fields that rest on its rows, `Of`
   the record its rows are part of, `Named` the column no two share, `IDs` what stands for the ids inside a document.
+- `Remarks` says in the check what the person should know of such a file.
 - `ExportPortion` writes part of the records with all they rest on. `BeginFrom` makes one anew, with no trace of a move.
 - `Unowned`: a record nobody had is nobody's. `UndoneWhole`: an undo takes back what was made in Setup too.
 

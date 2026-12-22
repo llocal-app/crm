@@ -4049,6 +4049,7 @@ CREATE TABLE import_row (                -- one row per record of the source, as
   empty_lookups  INTEGER NOT NULL DEFAULT 0,   -- lookups left empty: what they point at did not come across
   changed        TEXT NOT NULL DEFAULT '',   -- JSON: what it changed in a record that was here before, each field as it was and as it is
   wants          TEXT NOT NULL DEFAULT '',   -- JSON: of a refused row, each field its refusal names and the value the row has for it
+  lacks          TEXT NOT NULL DEFAULT '[]', -- JSON: what of a row that comes stays empty, a sentence each
   turn           INTEGER NOT NULL DEFAULT 0,   -- how many of its own kind it is under: those above come in first
   seat           INTEGER,                -- its place in its object's own order, where the source says it another way than the file's
   UNIQUE (source_object, source_id)

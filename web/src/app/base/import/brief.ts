@@ -76,6 +76,7 @@ interface Kind { object: string; came: number; short: number; name: string }
                   <b>{{ num(k.came) }}</b><span class="meta">{{ k.name }}</span></li>
               }
             </ul>
+            @for (said of ch.remarks; track said) {<p class="meta">{{ said }}</p>}
             @if (unsure()) {
               <div class="mb-days" role="group" [attr.aria-label]="t('brief.days', '5/12/2026 is')"><span>{{ t('brief.days', '5/12/2026 is') }}</span>
                 <span class="mv-seg"><button type="button" [attr.aria-pressed]="!!r.is_day_first" [disabled]="saving() || r.state === 'done'" (click)="days(true)">{{ dayIn('2026-12-05') }}</button><button type="button" [attr.aria-pressed]="!r.is_day_first" [disabled]="saving() || r.state === 'done'" (click)="days(false)">{{ dayIn('2026-05-12') }}</button></span></div>
@@ -99,6 +100,14 @@ interface Kind { object: string; came: number; short: number; name: string }
               @if (ch.kept_back; as n) {<p>{{ t('brief.kept_back', '{n, plural, one {# was kept from whoever made this file, so it isn’t in it.} other {# were kept from whoever made this file, so they aren’t in it.}}', { n }) }}</p>}
               <ul class="mb-rows">@for (n of ch.refused; track n.object + n.source_id) {<li><span class="mv-src"><b>{{ n.name || n.source_id }}</b><span class="meta">{{ kindOf(n) }}</span></span><span>{{ n.note }}</span></li>}</ul>
               @if (refused() > (ch.refused?.length ?? 0)) {<p class="meta">{{ t('move.look.first', 'The first {n} are here; the CSV has every one.', { n: ch.refused!.length }) }}</p>}
+            </section>
+          }
+
+          @if (ch.left_out) {
+            <section class="card mb-stays" [attr.aria-label]="t('brief.left', 'Left empty')">
+              <h2>{{ t('brief.left', 'Left empty') }}<span class="meta">{{ num(ch.left_out) }}</span><app-info [text]="t('brief.left.info', 'These come, without the value that couldn’t be read or wasn’t found.')" /></h2>
+              <ul class="mb-rows">@for (n of ch.left; track n.object + n.source_id) {<li><span class="mv-src"><b>{{ n.name || n.source_id }}</b><span class="meta">{{ kindOf(n) }}</span></span><span>{{ n.note }}</span></li>}</ul>
+              @if (ch.left!.length === 20) {<p class="meta">{{ t('brief.first', 'The first {n}', { n: 20 }) }}</p>}
             </section>
           }
 

@@ -141,7 +141,7 @@ func (t *Trying) To(field string) *Trying {
 		}
 		object := so.Fields[slices.IndexFunc(so.Fields, func(f bundle.Field) bool { return f.Name == fm.Source })].Lookup
 		var content string
-		err := t.l.stage.QueryRowContext(t.ctx, `SELECT content FROM import_row WHERE source_object = ?1 AND source_id = coalesce((SELECT source_id FROM import_also WHERE source_object = ?1 AND also = ?2), ?2)`, object, id).Scan(&content)
+		err := t.l.stage.QueryRowContext(t.ctx, `SELECT content FROM import_row WHERE state <> 'refused' AND source_object = ?1 AND source_id = coalesce((SELECT source_id FROM import_also WHERE source_object = ?1 AND also = ?2), ?2)`, object, id).Scan(&content)
 		to := &Trying{l: t.l, ctx: t.ctx, om: t.l.maps[object]}
 		if err == nil && to.om != nil && Unstage(content, &to.Line) == nil {
 			return to
