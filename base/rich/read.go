@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/url"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -32,7 +33,7 @@ var shapes = map[string]shape{
 	"heading":    {inline, func(a Attrs) (Attrs, bool) { return Attrs{Level: a.Level}, 1 <= a.Level && a.Level <= 6 }},
 	"bulletList": {holds: []string{"listItem"}},
 	"orderedList": {[]string{"listItem"}, func(a Attrs) (Attrs, bool) {
-		return Attrs{Start: a.Start}, 0 <= a.Start && a.Start < 1e9
+		return Attrs{Start: unsaid(a.Start)}, 0 <= a.Start && a.Start < 1e9
 	}},
 	"listItem":    {holds: blocks},
 	"taskList":    {holds: []string{"taskItem"}},
@@ -74,7 +75,14 @@ var shapes = map[string]shape{
 var marks = []string{"link", "strong", "em", "underline", "strike", "sub", "sup", "color", "code"}
 
 func spans(a Attrs) (Attrs, bool) {
-	return Attrs{Colspan: a.Colspan, Rowspan: a.Rowspan}, 0 <= a.Colspan && a.Colspan <= 100 && 0 <= a.Rowspan && a.Rowspan <= 1000
+	return Attrs{Colspan: unsaid(a.Colspan), Rowspan: unsaid(a.Rowspan)}, 0 <= a.Colspan && a.Colspan <= 100 && 0 <= a.Rowspan && a.Rowspan <= 1000
+}
+
+func unsaid(n int) int {
+	if n == 1 {
+		return 0
+	}
+	return n
 }
 
 func Read(raw []byte) (Node, error) {
@@ -104,6 +112,12 @@ func (n *Node) check(depth int) error {
 	}
 	if depth > MaxDepth {
 		return errors.New("this text has too many parts, one inside another")
+	}
+	if len(n.Content) == 0 && slices.Contains(s.holds, "paragraph") {
+		n.Content = []Node{{Type: "paragraph"}}
+	}
+	if len(n.Content) == 0 && (strings.HasSuffix(n.Type, "List") || n.Type == "table") {
+		return fmt.Errorf("a %s has something in it", n.Type)
 	}
 	for i := range n.Content {
 		c := &n.Content[i]

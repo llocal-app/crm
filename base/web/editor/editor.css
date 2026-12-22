@@ -1,0 +1,57 @@
+.ed,.ed-w{display:block;min-width:0}
+.ed-box{position:relative;border-radius:var(--radius);background:var(--surface);box-shadow:inset 0 0 0 1px var(--edge)}
+.ed-box:focus-within{box-shadow:inset 0 0 0 1.5px var(--accent-ink),0 0 0 3px var(--accent-tint)}
+.ed.invalid .ed-box{box-shadow:inset 0 0 0 1.5px var(--bad)}
+.ed-box>.rt-host,.ed-box .ProseMirror,p.ed-ph{min-height:76px;padding:11px 14px 4px}
+p.ed-ph{margin:0;color:var(--placeholder)}
+.ed-box .ProseMirror{position:relative;outline:0;white-space:break-spaces;font-variant-ligatures:none;caret-color:var(--accent-ink)}
+.ed-box .ProseMirror .ed-ph::before{content:attr(data-ph);float:inline-start;height:0;color:var(--placeholder);pointer-events:none}
+.ed-foot{display:flex;padding:0 8px 8px}
+.ed-plus{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;color:var(--ink-mute);cursor:pointer;transition:background var(--fast) var(--ease)}
+@media (hover:hover){.ed-plus:hover{background:var(--wash-strong);color:var(--ink)}}
+.ProseMirror-hideselection *::selection{background:transparent}
+.ProseMirror-hideselection{caret-color:transparent}
+.ProseMirror-selectednode{border-radius:6px;outline:2px solid var(--accent-ink);outline-offset:1px}
+img.ProseMirror-separator{display:inline !important;margin:0 !important;border:0 !important;box-shadow:none !important}
+.ProseMirror-gapcursor{display:none;position:absolute;pointer-events:none}
+.ProseMirror-gapcursor::after{content:"";position:absolute;top:-2px;width:20px;border-top:1.5px solid var(--accent-ink)}
+.ProseMirror-focused .ProseMirror-gapcursor{display:block}
+.rt .selectedCell{background:var(--accent-tint)}
+.ed-code pre{white-space:pre-wrap}
+.ed-fold>input{width:100%;height:38px;padding:0 12px 0 28px;border:0;outline:0;background:none;color:var(--ink);font:inherit;font-weight:var(--weight-medium)}
+.ed-fold{background:linear-gradient(45deg,#0000 50%,var(--ink-mute) 50% 62%,#0000 62%) 11px 13px/9px 9px no-repeat}
+.ed-media{position:relative}
+.ed-media .rt-media{position:relative;display:inline-block;max-width:100%}
+.ed-grip{position:absolute;inset-block:0;inset-inline-end:0;width:16px;cursor:ew-resize;touch-action:none}
+.ed-grip::after{content:"";position:absolute;top:50%;inset-inline-end:5px;width:5px;height:min(44px,60%);translate:0 -50%;border-radius:3px;background:var(--surface);box-shadow:0 0 0 1px var(--rule-strong),var(--shadow-1);opacity:0;transition:opacity var(--fast)}
+.ed-media:hover .ed-grip::after,.ed-media.ProseMirror-selectednode .ed-grip::after{opacity:1}
+.ed-coming{display:inline-flex;align-items:center;gap:8px;padding:1px 8px;border-radius:6px;background:var(--wash);color:var(--ink-mute)}
+.ed-coming i{width:12px;height:12px;border:2px solid var(--accent-line);border-top-color:var(--accent-ink);border-radius:50%;animation:ed-turn .8s linear infinite}
+@keyframes ed-turn{to{rotate:1turn}}
+@media (prefers-reduced-motion:reduce){.ed-coming i{animation:none}}
+.ed-corner{position:absolute;z-index:1;display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 7px;border-radius:7px;background:var(--surface);box-shadow:var(--shadow-1);color:var(--ink-soft);font-size:var(--m);font-weight:var(--weight-medium);cursor:pointer}
+.cpop.ed-asks{width:264px;max-height:min(44dvh,328px)}
+.ed-asks button{display:flex;align-items:center;gap:10px;width:100%;min-height:36px;padding:0 10px;border-radius:9px;font-weight:var(--weight-medium);cursor:pointer}
+.ed-asks button.on{background:var(--wash-strong)}
+.ed-face{width:20px;font-size:17px;text-align:center}
+.ed-typed{color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-normal)}
+.cpop.ed-bar{padding:4px;border-radius:12px !important;background:var(--surface);box-shadow:var(--shadow-pop);white-space:nowrap}
+.ed-bar:popover-open{display:flex}
+.ed-bar button{display:inline-flex;align-items:center;justify-content:center;gap:2px;min-width:32px;height:32px;padding:0 6px;border-radius:8px;color:var(--ink-soft);cursor:pointer}
+.ed-bar button.on{background:var(--accent-tint);color:var(--accent-ink)}
+.ed-bar b{font-weight:var(--weight-heavy)}
+.ed-bar .ed-em{width:auto;font-size:inherit;font-style:italic}
+.ed-bar .ed-underline{text-decoration:underline;text-underline-offset:2px}
+.ed-bar .ed-strike{text-decoration:line-through}
+.cpop.ed-tip{min-width:0;padding:6px}
+.ed-tip:popover-open{display:flex;align-items:center;gap:4px}
+.ed-tip form{display:flex;gap:6px}
+.ed-tip .in{width:220px;min-height:32px;padding:4px 10px;border-radius:9px}
+.ed-tip a{display:inline-flex;align-items:center;gap:6px;max-width:280px;min-height:32px;padding:0 8px;color:var(--accent-ink);font-weight:var(--weight-medium)}
+.ed-tip a>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ed-swatches:is(div),.cpop.ed-swatches:popover-open{display:flex;gap:2px;min-width:0}
+.ed-swatches button{display:grid;place-items:center;width:28px;min-height:28px;padding:0;border-radius:8px;cursor:pointer}
+.ed-swatches i{width:16px;height:16px;border-radius:50%;background:var(--ink-of,none);box-shadow:inset 0 0 0 1.5px var(--ink-of,var(--edge))}
+.ed-swatches [aria-checked=true]{background:var(--wash-strong)}
+@media (hover:hover){.ed-bar button:not(.on):hover,.ed-swatches button:hover{background:var(--wash)}}
+@media (pointer:coarse){.ed-box .ProseMirror{font-size:16px}.ed-plus{width:var(--tap);height:var(--tap)}.ed-bar button{min-width:40px;height:var(--tap)}.ed-asks button{min-height:var(--tap)}.ed-corner{height:32px}.ed-swatches button{width:40px;min-height:var(--tap)}.ed-tip .in{min-height:var(--tap);font-size:16px}.ed-grip::after{opacity:1}}

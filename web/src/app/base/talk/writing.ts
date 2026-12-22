@@ -1,7 +1,9 @@
-import { Component, Directive, ElementRef, afterNextRender, computed, inject, input, resource, signal } from '@angular/core';
-import { Api, refusal } from '../api';
+import { Component, Directive, ElementRef, afterNextRender, computed, effect, inject, input, resource, signal, viewChild } from '@angular/core';
+import { refusal } from '../api';
+import { Editor } from '../editor/editor';
 import { t } from '../i18n';
-import { Face, Glyph, Key } from '../marks/marks';
+import { Glyph, Key } from '../marks/marks';
+import { Pop } from '../marks/pop';
 import { RecordApi } from '../record/api';
 import type { RecordKind } from '../record/kind';
 
@@ -20,7 +22,7 @@ export class WritingKinds {
   protected readonly t = t;
 }
 
-@Directive({ selector: '[appDrop]', host: { '[class.over]': 'over()', '(dragover)': 'drag($event)', '(dragleave)': 'over.set(false)', '(drop)': '$event.preventDefault(); over.set(false); appDrop().talk.attach($event.dataTransfer?.files ?? null)' } })
+@Directive({ selector: '[appDrop]', host: { '[class.over]': 'over()', '(dragover)': 'drag($event)', '(dragleave)': 'over.set(false)', '(drop)': 'dropped($event)' } })
 export class Drop {
   readonly appDrop = input.required<RecordKind>();
   protected readonly over = signal(false);
@@ -28,6 +30,12 @@ export class Drop {
     if (![...(e.dataTransfer?.items ?? [])].some(i => i.kind === 'file')) return;
     e.preventDefault();
     this.over.set(true);
+  }
+  protected dropped(e: DragEvent) {
+    this.over.set(false);
+    if (e.defaultPrevented) return;
+    e.preventDefault();
+    this.appDrop().talk.attach(e.dataTransfer?.files ?? null);
   }
 }
 
@@ -91,19 +99,18 @@ export class WritingForm {
 
 @Component({
   selector: 'app-note-box',
-  imports: [Face, Glyph, Key],
+  imports: [Editor, Glyph, Pop],
   host: { style: 'display:contents' },
   template: `
-    <div class="cmpf-w">
-      <textarea class="cmpf-box" data-first rows="3" #box [attr.aria-label]="label()" [placeholder]="hint()" [value]="talk().body()" [class.invalid]="!!error()" (input)="typed(box)" (keydown)="key($event, box)" (blur)="asking.set(undefined)"></textarea>
-      @if (matches().length) {
-        <div class="pop atpop" role="listbox" [attr.aria-label]="t('composer.colleagues', 'Colleagues')">
-          @for (p of matches(); track p.id; let i = $index) {
-            <button type="button" class="opt" role="option" [class.on]="i === at()" [attr.aria-selected]="i === at()" (pointerdown)="$event.preventDefault()" (click)="mention(p, box)"><app-face [name]="p.name" size="sm" /><span><span class="t">{{ p.name }}</span></span>@if (i === at()) {<app-key>↵</app-key>}</button>
-          }
-        </div>
-      }
-    </div>
+    <app-editor [value]="talk().body()" [label]="label()" [hint]="hint()" [around]="around()" [first]="true" [invalid]="!!error()" (changed)="talk().typed($event)" />
+    @if (audiences.hasValue() && audiences.value().length) {
+      <button type="button" class="chip nb-who" #who [class.kept]="talk().audience()" aria-haspopup="menu" (click)="pop.toggle(who)"><app-i [m]="talk().audience() ? 'internal' : 'everyone'" [s]="14" />{{ talk().audience() ? t('composer.only', 'Only {name}', { name: talk().audience()!.name }) : t('composer.anyone', 'Everyone who sees this') }}<app-i m="opens" [s]="12" [b]="true" /></button>
+      <app-pop #pop role="menu" [label]="t('composer.who_reads', 'Who may read it')">
+        <button type="button" role="menuitem" [class.on]="!talk().audience()" (click)="talk().audience.set(undefined)"><app-i m="everyone" [s]="18" />{{ t('composer.anyone', 'Everyone who sees this') }}</button>
+        <hr />
+        @for (a of audiences.value(); track a.key) {<button type="button" role="menuitem" [class.on]="talk().audience()?.key === a.key" (click)="talk().audience.set(a)"><app-i m="internal" [s]="18" />{{ a.name }}</button>}
+      </app-pop>
+    }
     @if (error()) {<p class="field-error" role="alert"><app-i m="late" [s]="14" [b]="true" />{{ error() }}</p>}
   `,
 })
@@ -112,41 +119,19 @@ export class NoteBox {
   readonly label = input.required<string>();
   readonly hint = input.required<string>();
   readonly error = input<string>();
-  private readonly api = inject(Api);
   private readonly records = inject(RecordApi);
+  private readonly editor = viewChild.required(Editor);
   protected readonly t = t;
   protected readonly talk = computed(() => this.kind().talk);
-  protected readonly asking = signal<string | undefined>(undefined);
-  protected readonly at = signal(0);
-  private readonly readers = resource({ params: () => ({ object: this.kind().page.object(), id: this.kind().page.rec()!['id'] as number }), loader: ({ params }) => this.records.readers(params.object, params.id) });
-  protected readonly matches = computed(() => {
-    const q = this.asking(), me = this.api.me()?.id;
-    if (q === undefined || !this.readers.hasValue()) return [];
-    return this.readers.value().filter(p => p.reads && p.id !== me && (p.name.toLowerCase().startsWith(q) || p.name.toLowerCase().split(' ').some(w => w.startsWith(q)))).slice(0, 5);
-  });
+  private readonly on = computed(() => ({ object: this.kind().page.object(), id: this.kind().page.rec()!['id'] as number }));
+  protected readonly around = computed(() => this.records.around(this.on().object, this.on().id, this.talk().audience()?.key));
+  protected readonly audiences = resource({ params: () => this.on(), loader: ({ params }) => this.records.audiences(params.object, params.id) });
 
-  protected typed(box: HTMLTextAreaElement) {
-    this.talk().body.set(box.value);
-    this.asking.set(/(?:^|\s)@([\p{L}'-]*(?: [\p{L}'-]*)?)$/u.exec(box.value.slice(0, box.selectionStart))?.[1].toLowerCase());
-    this.at.set(0);
-  }
-
-  protected key(e: KeyboardEvent, box: HTMLTextAreaElement) {
-    const found = this.matches();
-    if (!found.length) return;
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') this.at.update(i => (i + (e.key === 'ArrowDown' ? 1 : found.length - 1)) % found.length);
-    else if ((e.key === 'Enter' && !e.metaKey && !e.ctrlKey) || e.key === 'Tab') this.mention(found[this.at()], box);
-    else if (e.key === 'Escape') { e.stopPropagation(); this.asking.set(undefined); } else return;
-    e.preventDefault();
-  }
-
-  protected mention(p: { id: number; name: string }, box: HTMLTextAreaElement) {
-    const upTo = box.value.slice(0, box.selectionStart), text = `${upTo.slice(0, upTo.lastIndexOf('@'))}@${p.name} `;
-    box.value = text + box.value.slice(box.selectionStart);
-    box.setSelectionRange(text.length, text.length);
-    this.talk().named.set(p.id, p.name);
-    this.talk().body.set(box.value);
-    this.asking.set(undefined);
-    box.focus();
+  constructor() {
+    effect(onCleanup => {
+      const talk = this.talk(), editor = this.editor();
+      talk.putting = files => editor.put(files);
+      onCleanup(() => (talk.putting = undefined));
+    });
   }
 }
