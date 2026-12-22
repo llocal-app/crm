@@ -79,7 +79,7 @@ interface Got {
         </div>
       </section>
 
-      <section class="card su-t wide-p">
+      <section class="card su-t wide-p" [class.later]="own.later?.includes('flows')">
         <h2><a routerLink="/setup/flows"><app-i m="flow" [s]="18" />{{ t('setup.page.flows', 'Flows') }}</a></h2>
         <div class="su-p">
           @if (g.flows; as flows) {
@@ -96,7 +96,7 @@ interface Got {
         </div>
       </section>
 
-      <section class="card su-t wide-p">
+      <section class="card su-t wide-p" [class.later]="own.later?.includes('pipelines')">
         <h2><a routerLink="/setup/pipelines"><app-i m="adjust" [s]="18" />{{ own.words['pipelines']?.() ?? t('setup.page.pipelines', 'Pipelines') }}</a></h2>
         <div class="su-p">
           @if (shapes(); as shapes) {
