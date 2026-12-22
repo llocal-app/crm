@@ -1,8 +1,8 @@
 {
   "shape": "standard",
   "base": "go",
-  "install": "cd web && npm ci",
-  "build": "cd web && npm run build && cd .. && go build -o server .",
+  "install": "npm --prefix web ci",
+  "build": "npm --prefix web run build && go build -o server .",
   "start": "./server",
   "port": 8080,
   "static": "web/dist/browser",
