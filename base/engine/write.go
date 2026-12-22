@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/llocal-app/crm/base/i18n"
+	"github.com/llocal-app/crm/base/rich"
 )
 
 type Change struct {
@@ -335,7 +336,12 @@ func (w *Work) Update(object string, id int64, input, was map[string]any) error 
 			if same, err = w.sameRich(seen, old[name]); err != nil {
 				return err
 			}
-			now = excerptOf(plainly(Str(old[name])))
+			doc := rich.Stored(Str(old[name]))
+			called, err := names(w.Ctx, w.Tx, doc)
+			if err != nil {
+				return err
+			}
+			now = excerptOf(doc.Plain(called))
 		}
 		if !same && !Same(ch.Values[name], old[name]) {
 			clashes = append(clashes, Wrong(name, i18n.T("record.changed", "{field} was changed while you were editing: it is now {value}. Check it, then save again.", "field", f.Label, "value", fmt.Sprint(cmpAny(now, "blank")))))

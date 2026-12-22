@@ -15,7 +15,7 @@ async function paste(box: Locator, clip: { text?: string; html?: string; picture
   }, clip);
 }
 
-const picture = 'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGP4z8CAFWEXHbQSACj/P8Fu7N9hAAAAAElFTkSuQmCC';
+let picture: string;
 
 const markdown = `## Costs
 
@@ -50,7 +50,7 @@ async function drawn(doc: Locator) {
   await expect(doc.locator('.rt-status')).toHaveText('In review');
   await expect(doc.locator('.rt-status')).toHaveClass(/blue/);
   await expect(doc.getByRole('listitem').filter({ hasText: 'From a page' })).toBeVisible();
-  await expect.poll(() => doc.locator('img[alt="hood.png"]').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(8);
+  await expect.poll(() => doc.locator('img[alt="hood.png"]').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(300);
 }
 
 const plan = (page: Page) => page.getByRole('textbox', { name: 'Plan', exact: true });
@@ -91,6 +91,7 @@ test('a document with everything in it is written, kept, saved, changed and comm
   page.on('response', r => loaded.push(r.url()));
 
   await page.goto(at);
+  picture = (await page.locator('.hd').screenshot()).toString('base64');
   await page.getByRole('button', { name: 'All fields' }).click();
   await page.waitForLoadState('networkidle');
   const before = loaded.length;
