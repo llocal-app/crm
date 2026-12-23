@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -176,11 +177,21 @@ func (c *Catalog) seconds(text string) (int64, bool) {
 	return int64(math.Round(total)), text != "" && strings.TrimSpace(spell.ReplaceAllString(text, "")) == ""
 }
 
+// Duration is a length of time in the units a company writes one in, the last of which says what is left as a part of itself.
 func (c *Catalog) Duration(seconds int64) string {
-	var said []string
-	for i, unit := range c.lengths() {
-		if n := seconds / unit; n > 0 {
-			said, seconds = append(said, fmt.Sprint(n, "wdhms"[i:i+1])), seconds%unit
+	units, said := "", []string{}
+	if own, ok := c.Company.Own.(interface{ TimeUnits() string }); ok {
+		units = own.TimeUnits()
+	}
+	units = cmp.Or(units, "wdhms")
+	for i, unit := range units {
+		length := c.lengths()[strings.IndexRune("wdhms", unit)]
+		n := float64(seconds / length)
+		if i == len(units)-1 {
+			n = math.Round(100*float64(seconds)/float64(length)) / 100
+		}
+		if n > 0 {
+			said, seconds = append(said, fmt.Sprint(n, string(unit))), seconds%length
 		}
 	}
 	return strings.Join(said, " ")

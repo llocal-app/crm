@@ -121,16 +121,27 @@ func TestAnAppOfBoats(t *testing.T) {
 	ask, mcp := a.ask, func(tool string, arguments map[string]any) string { return a.tool(ada, tool, arguments) }
 	flow := ask(ada, "POST", "/api/setup/flows", map[string]any{"name": "Berth new boats", "object": "boat", "trigger": "made", "steps": []map[string]any{{"do": "set", "values": map[string]any{"berth": "A1"}}}})
 	ask(ada, "POST", fmt.Sprint("/api/setup/flows/", flow["id"], "/switch"), map[string]any{"on": true})
-	tern := ask(ada, "POST", "/api/records/boat", map[string]any{"values": map[string]any{"name": "Tern", "length": 8}})["id"]
+	tern := ask(ada, "POST", "/api/records/boat", map[string]any{"values": map[string]any{"name": "Tern", "length": 8.5}})["id"]
 	for more, err := true, error(nil); more; {
 		if more, err = a.E.Work(context.Background()); err != nil {
 			t.Fatal(err)
 		}
 	}
 	ask(ada, "POST", fmt.Sprint("/api/records/boat/", tern, "/activities"), map[string]any{"body": "Bo, see her keel", "mentions": []int{2}})
+	company := ask(ada, "GET", "/api/setup/company", nil)
+	company["languages"] = []string{"en", "pl"}
+	ask(ada, "PUT", "/api/setup/company", company)
+	taken := func(language, separator any) string {
+		ask(bo, "PATCH", "/api/me/settings", map[string]any{"language": language, "csv_separator": separator})
+		_, said := a.try(bo, "", "GET", "/api/reports/export?definition="+url.QueryEscape(`{"object": "boat", "columns": ["name", "length"]}`), nil, nil)
+		return said
+	}
 	for _, c := range []struct{ what, got, want string }{
+		{"a sheet is split as its reader's Excel expects", taken("en", nil), "Tern,8.5\n"},
+		{"by semicolons where a comma is the decimal mark", taken("pl", nil), "\ufeffBoat Name;Length\nTern;8,5\n"},
+		{"or as they chose", taken("pl", ",") + taken("en", ";"), "Tern,8.5\n\ufeffBoat Name;Length\nTern;8,5\n"},
 		{"the flow berthed her", fmt.Sprint(ask(ada, "GET", fmt.Sprint("/api/records/boat/", tern), nil)["berth"]), "A1"},
-		{"a report counts her", fmt.Sprint(ask(ada, "GET", "/api/reports/run?definition="+url.QueryEscape(`{"object": "boat", "values": [{"fn": "sum", "field": "length"}]}`), nil)["totals"]), "values:[8]"},
+		{"a report counts her", fmt.Sprint(ask(ada, "GET", "/api/reports/run?definition="+url.QueryEscape(`{"object": "boat", "values": [{"fn": "sum", "field": "length"}]}`), nil)["totals"]), "values:[8.5]"},
 		{"the note rang Bo's bell", fmt.Sprint(ask(bo, "GET", "/api/notifications", nil)["notifications"]), "name:Tern"},
 		{"her page is found", fmt.Sprint(ask(ada, "GET", "/api/search?q=tern", nil)["records"]), "name:Tern"},
 		{"the app's own page is found", fmt.Sprint(ask(ada, "GET", "/api/search?q=tid", nil)["go"]), "name:tides"},
