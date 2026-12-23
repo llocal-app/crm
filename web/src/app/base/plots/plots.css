@@ -1,5 +1,5 @@
 .pl{position:relative;display:block;min-width:0}
-.pl-svg{display:block;overflow:visible;max-width:100%}
+.pl-svg{direction:ltr;display:block;overflow:visible;max-width:100%}
 .pl-svg text{font:500 var(--m) var(--font);fill:var(--ink-mute);font-variant-numeric:tabular-nums}
 .pl-svg .floor{stroke:var(--rule-strong);stroke-width:1.5}
 .pl-svg .gl{stroke:var(--rule);stroke-width:1}
@@ -48,6 +48,7 @@
 .heat thead th{padding:0 2px 4px;max-width:96px;color:var(--ink-mute);font-size:var(--m);text-align:center}
 .heat td{padding:0;min-width:44px;height:34px;text-align:center}
 .heat td>*{display:grid;place-items:center;width:100%;height:100%;min-height:34px;border-radius:7px;font-variant-numeric:tabular-nums;font-weight:var(--weight-medium)}
+@media (pointer:coarse){.heat td{height:44px}}
 .heat td>i{background:var(--wash)}
 .heat td:not(.sum)>button{background:color-mix(in oklch,var(--accent-fill) calc(10% + var(--heat) * 78%),var(--surface));color:var(--ink);cursor:pointer}
 .heat td:not(.sum)>button.deep{color:#fff}
@@ -67,7 +68,7 @@ app-days.pl{display:flex;gap:var(--space-5)}
 .days-g>:not(.wk){position:relative;display:grid;place-items:center;min-height:36px;border-radius:8px;background:var(--wash)}
 .days-g>button:not(.wk){background:color-mix(in oklch,var(--accent-fill) calc(6% + var(--heat) * 82%),var(--surface));color:var(--ink);cursor:pointer}
 .days-g>button.deep:not(.wk){color:#fff}
-.days-g small{position:absolute;top:2px;inset-inline-start:5px;font-size:10px;opacity:.72}
+.days-g small{position:absolute;top:2px;inset-inline-start:5px;font-size:10px}
 .days-g b{padding-top:8px;font-weight:var(--weight-strong);font-variant-numeric:tabular-nums}
 .days-g .now{box-shadow:inset 0 0 0 1.5px var(--accent-ink)}
 
@@ -75,7 +76,7 @@ app-days.pl{display:flex;gap:var(--space-5)}
 .road .line,.road .gone{position:absolute;top:50%;left:0;height:4px;margin-top:-2px;border-radius:2px;background:var(--rule-strong)}
 .road .line{right:0}
 .road .gone{background:color-mix(in oklch,var(--accent-fill) 38%,var(--surface))}
-.road .mon{position:absolute;bottom:0;color:var(--ink-mute);font-size:var(--m);opacity:.8}
+.road .mon{position:absolute;bottom:0;color:var(--ink-mute);font-size:var(--m)}
 .road .today{position:absolute;top:50%;translate:-50% 12px;color:var(--accent-ink);font-size:var(--m);font-weight:var(--weight-strong)}
 .road .today::before{content:"";position:absolute;left:50%;top:-20px;width:2px;height:16px;margin-left:-1px;border-radius:1px;background:var(--accent-ink)}
 .road .spot{position:absolute;top:50%;width:0}

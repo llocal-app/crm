@@ -324,7 +324,7 @@ export class Setup {
 @Component({
   selector: 'app-lost',
   imports: [RouterLink],
-  template: `<div class="state"><h2>{{ t('route.nothing', 'There’s nothing at this address') }}</h2><p>{{ t('route.nothing_why', 'It may have moved. Search finds any record or page.') }}</p><a class="btn" routerLink="/">{{ t('common.go_home', 'Go home') }}</a></div>`,
+  template: `<div class="state"><h1>{{ t('route.nothing', 'There’s nothing at this address') }}</h1><p>{{ t('route.nothing_why', 'It may have moved. Search finds any record or page.') }}</p><a class="btn" routerLink="/">{{ t('common.go_home', 'Go home') }}</a></div>`,
 })
 export class Lost {
   protected readonly t = t;

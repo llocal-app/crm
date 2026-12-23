@@ -10,7 +10,7 @@ import { t } from '../i18n';
   template: `
     <div class="mb-days" role="group" [attr.aria-label]="t('brief.days', '5/12/2026 is')"><span>{{ t('brief.days', '5/12/2026 is') }}</span>
       <span class="mv-seg">@for (w of ways; track w[1]) {<button type="button" [attr.aria-pressed]="dayFirst() === w[0]" [disabled]="busy()" (click)="said.emit(w[0])">{{ dayIn(w[1]) }}</button>}</span></div>
-    @if (dayFirst() === undefined) {<p class="form-error">{{ t('brief.days.why', 'The dates in this file can be read both ways. Say which it is, and it can be imported.') }}</p>}`,
+    @if (dayFirst() === undefined) {<p class="form-error">{{ t('brief.days.why', 'The dates in this file can be read both ways. Say which it is.') }}</p>}`,
 })
 export class MoveDays {
   readonly dayFirst = input<boolean>();

@@ -63,7 +63,7 @@ const fits = (k: ChartKind, a: Answer | undefined): boolean => {
           }
         </div>
         @if (reports.kinds().length) {
-          <h1 class="rp-new-h">{{ t('report.ready_drawn', 'Ready drawn') }}</h1>
+          <h2 class="rp-new-h">{{ t('report.ready_drawn', 'Ready drawn') }}</h2>
           <div class="rp-objs rp-kindset">@for (k of reports.kinds(); track k.name) {<button type="button" class="card rp-obj" [title]="k.about" (click)="start(k)"><app-mini [kind]="k.chart" [object]="k.object" /><b>{{ k.title }}</b></button>}</div>
         }
       } @else {
