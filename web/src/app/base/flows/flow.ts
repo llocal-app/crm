@@ -11,6 +11,7 @@ import { Pop } from '../marks/pop';
 import { Flow, FlowSpec, FlowVersion, Run, SetupApi } from '../setup/api';
 import { startOn } from '../setup/kind';
 import { FlowDraft, clean } from './draft';
+import { FlowLabels } from './labels';
 import { FlowLog } from './log';
 import { own } from './kinds';
 import { FlowPicks } from './picks';
@@ -20,7 +21,7 @@ import { vowel } from './words';
 
 @Component({
   selector: 'app-setup-flow',
-  imports: [Dialog, FlowLog, FlowRail, Glyph, Info, Late, Lookup, Phrase, Pop, RouterLink],
+  imports: [Dialog, FlowLabels, FlowLog, FlowRail, Glyph, Info, Late, Lookup, Phrase, Pop, RouterLink],
   providers: [FlowDraft],
   template: `
     <a class="back" [routerLink]="place.root()"><app-i m="back" [s]="14" [b]="true" />{{ t('move.setup.flow', 'Flows') }}</a>
@@ -45,6 +46,7 @@ import { vowel } from './words';
               <span class="meta">{{ t('flow.page.unsaved', 'Not saved yet') }}</span>
             }
             @if (picks().access) {<button type="button" class="fw-as" [class.on]="draft.open() === 'terms'" (click)="tab.set('steps'); draft.toggle('terms')"><app-i m="owner" [s]="14" />{{ actsAs() }}</button>}
+            @if (f?.may_change) {<app-flow-labels [labels]="f.labels ?? []" [known]="known()" (changed)="label($event)" />}
             @if (draft.said()['name']; as e) {<app-late>{{ e.text }}</app-late>}
           </p>
         </div>
@@ -58,6 +60,7 @@ import { vowel } from './words';
             <button type="button" class="btn quiet icon" #mb aria-haspopup="menu" [attr.aria-label]="t('common.more', 'More')" (click)="menu.toggle(mb)"><app-i m="more" [s]="18" /></button>
             <app-pop #menu role="menu" align="right" [label]="t('common.more', 'More')">
               <button type="button" role="menuitem" (click)="copy()"><app-i m="copy" [s]="16" />{{ t('flow.page.copy', 'Make a copy') }}</button>
+              <a role="menuitem" [href]="'/api/setup/flows/' + f.id + '/file'" download><app-i m="out" [s]="16" />{{ t('flow.page.export', 'Export it') }}</a>
               @if (!f.template || kept) {<button type="button" role="menuitem" (click)="removing.set(true)"><app-i m="delete" [s]="16" />{{ t('flow.page.delete', 'Delete') }}</button>}
             </app-pop>
           }
@@ -134,6 +137,7 @@ export class SetupFlow {
   protected readonly busy = signal(false);
   protected readonly tab = signal<'steps' | 'runs'>('steps');
   protected readonly trying = signal(false);
+  protected readonly known = signal<string[]>([]);
   protected readonly sample = signal<Hit | undefined>(undefined);
   protected readonly triedSaid = signal('');
 
@@ -223,6 +227,7 @@ export class SetupFlow {
     }
     try {
       this.took(await this.setup.flow(+this.id()));
+      this.setup.flows(this.place.within()).then(all => this.known.set([...new Set(all.flatMap(f => f.labels ?? []))].sort()), () => {});
       if (this.step()) this.draft.open.set(+this.step());
     } catch (e) {
       this.failed.set(refusal(e).lines[0].text);
@@ -238,6 +243,14 @@ export class SetupFlow {
     if (this.ready()) return { ...(await this.setup.flows(this.place.within())).find(f => !f.id && f.template === this.ready())!.versions![0], ready: this.ready() };
     const spec = clean((await this.setup.flow(+this.of())).versions![0]);
     return { ...spec, id: undefined, name: t('flow.page.copy_of', '{name}, a copy', { name: spec.name }), within: this.within() ?? spec.within };
+  }
+  protected async label(labels: string[]) {
+    try {
+      await this.setup.labelFlow(this.flow()!.id, labels);
+      this.flow.update(f => ({ ...f!, labels }));
+    } catch (e) {
+      this.toasts.show(refusal(e).lines[0].text);
+    }
   }
   protected copy() { this.router.navigate(this.place.to('new'), { queryParams: { of: this.flow()!.id } }); }
   protected async remove() {

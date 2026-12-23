@@ -81,7 +81,7 @@ func (e *Engine) FlowOut(ctx context.Context, v *Viewer, id int64) (*FlowFile, e
 // said on its page: it goes on once that is put right, by whoever may switch on a flow that does what it does.
 func (e *Engine) FlowIn(ctx context.Context, v *Viewer, f FlowFile, within []int64) (int64, error) {
 	if f.App != e.App {
-		return 0, Refusing(400, i18n.T("flow.file_other", "This file holds no flow of {app}’s. Pick one that was exported here, or from another {app}."))
+		return 0, Refusing(400, i18n.T("flow.file_other", "This file is no flow’s. Pick one that was exported from a flow’s page."))
 	}
 	var failed error
 	f.named(e, func(table string, id any) any {

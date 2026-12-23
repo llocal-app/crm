@@ -67,7 +67,7 @@ export interface FlowVersion extends FlowSpec { number: number; created_at: stri
 export interface Problem { at: string; text: string }
 export interface Flow {
   id: number; name: string; object?: string; within?: number[]; may_change: boolean; may_stop: boolean; template: string | null; is_active: boolean; live_version: number | null; latest_version: number; trigger: string;
-  last_run_at: string | null; last_run_state: string | null; last_run_error: string | null; failed_last_day: number; waiting_runs: number; broken?: Problem[]; versions?: FlowVersion[];
+  last_run_at: string | null; last_run_state: string | null; last_run_error: string | null; failed_last_day: number; waiting_runs: number; labels?: string[]; broken?: Problem[]; versions?: FlowVersion[];
 }
 export interface Done {
   step: number; at: string; did?: string; said?: { key: string; args?: Args }; way?: number; unread?: string[]; looped?: boolean; wrong?: boolean; error?: string; fix?: string; ms: number; record_id?: number; waiting?: string; answer?: string; object?: string; name?: string; held?: string;
@@ -98,7 +98,7 @@ export interface AlertLine {
 export interface AlertLog { lines: AlertLine[]; failed_last_day: number; more: boolean }
 export interface Webhook {
   id: number; name: string; url: string; is_active: boolean; created_at: string; used_by?: number; called_at?: string; call_error?: string;
-  failing_since?: string; paused_at?: string; waiting: number; sends: string[];
+  failing_since?: string; paused_at?: string; waiting: number; sends: string[]; headers: string[];
 }
 export interface Delivery {
   id: number; ref: string; about: string; flow_run_id: number | null; flow_id: number | null; record_id: number | null; object?: string; name?: string;
@@ -211,6 +211,8 @@ export class SetupApi {
   removeFlow(id: number) { return firstValueFrom(this.http.delete(`/api/setup/flows/${id}`)); }
   flow(id: number) { return firstValueFrom(this.http.get<Flow>(`/api/setup/flows/${id}`)); }
   saveFlow(spec: FlowSpec) { return firstValueFrom(this.http.post<Flow>('/api/setup/flows', spec)); }
+  labelFlow(id: number, labels: string[]) { return firstValueFrom(this.http.put(`/api/setup/flows/${id}/labels`, { labels })); }
+  bringFlow(file: Blob, within = 0) { return firstValueFrom(this.http.post<Flow>('/api/setup/flows/file', file, { params: within ? { within } : {}, headers: { 'Content-Type': 'application/json' } })); }
   switchFlow(id: number, on: boolean, version = 0) { return firstValueFrom(this.http.post<Flow>(`/api/setup/flows/${id}/switch`, { on, version })); }
   tryFlow(spec: FlowSpec, record_id: number) { return firstValueFrom(this.http.post<Done[]>('/api/setup/flows/try', { ...spec, record_id })); }
   runs(flow: number, limit = 20) { return firstValueFrom(this.http.get<Run[]>(`/api/setup/flows/${flow}/runs`, { params: { limit } })); }
@@ -228,6 +230,7 @@ export class SetupApi {
   removeWebhook(id: number) { return firstValueFrom(this.http.delete(`/api/setup/webhooks/${id}`)); }
   deliveries(hook: number, before?: number) { return firstValueFrom(this.http.get<Delivery[]>(`/api/setup/webhooks/${hook}/deliveries`, { params: before ? { before, limit: 20 } : { limit: 20 } })); }
   resend(id: number) { return firstValueFrom(this.http.post(`/api/setup/deliveries/${id}/resend`, {})); }
+  setHeaders(id: number, headers: { name: string; value?: string }[]) { return firstValueFrom(this.http.put(`/api/setup/webhooks/${id}/headers`, { headers })); }
   startWebhook(id: number) { return firstValueFrom(this.http.post(`/api/setup/webhooks/${id}/start`, {})); }
   sendChanges(id: number, objects: string[]) { return firstValueFrom(this.http.post<{ flows: number[] }>(`/api/setup/webhooks/${id}/changes`, { objects })); }
   inbound() { return firstValueFrom(this.http.get<Inbound[]>('/api/setup/inbound')); }

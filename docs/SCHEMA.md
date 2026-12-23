@@ -2789,6 +2789,7 @@ CREATE TABLE "flow" (
   created_by   INTEGER REFERENCES _user(id),
   day          TEXT,                        -- the last day a flow kept to a place made or sent something,
   day_did      INTEGER NOT NULL DEFAULT 0,  -- and how much
+  labels       TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(labels) AND json_type(labels) = 'array'),   -- JSON: what it is found by among many
   UNIQUE (within, name),
   UNIQUE (within, template)
 ) STRICT;
@@ -2979,11 +2980,12 @@ CREATE TABLE webhook (
   kind        TEXT NOT NULL,   -- call, teams
   name        TEXT NOT NULL UNIQUE,
   url         TEXT,                       -- call: where to, its scheme and host only. A public address only
-  secret      BLOB NOT NULL,              -- sealed. call: the whole address, and what its requests are signed with, shown once. teams: the channel's whole address
+  secret      BLOB NOT NULL,              -- sealed. call: the whole address, what its requests are signed with, shown once, and its headers. teams: the channel's whole address
   is_active   INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
   created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')) CHECK (created_at IS strftime('%Y-%m-%dT%H:%M:%SZ', created_at)),
   created_by  INTEGER REFERENCES _user(id), failing_since TEXT CHECK (failing_since IS strftime('%Y-%m-%dT%H:%M:%SZ', failing_since)),   -- call: when its calls began to fail, with no success since. The outside migration adds it and paused_at, which SQLite writes on this line
   paused_at   TEXT CHECK (paused_at IS strftime('%Y-%m-%dT%H:%M:%SZ', paused_at)),   -- call: when a day of failing paused it; nothing is sent until an Admin starts it again
+  headers     TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(headers) AND json_type(headers) = 'array'),   -- call: JSON, the names of the headers it is sent. Their values are sealed in secret and shown nowhere
   CHECK ((kind = 'call') = (url IS NOT NULL))
 ) STRICT;
 ```

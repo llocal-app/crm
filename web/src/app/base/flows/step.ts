@@ -6,6 +6,7 @@ import { Glyph, Info, Late } from '../marks/marks';
 import { Asks, Refused } from '../marks/refused';
 import { FlowSpec, Step } from '../setup/api';
 import { FormulaBox } from '../setup/formula';
+import { CallHeaders } from '../setup/headers';
 import { insertable } from '../setup/rules';
 import { FlowAct } from './acts';
 import { FlowDraft } from './draft';
@@ -21,7 +22,7 @@ export type Said = Record<string, { text: string; pos?: number; asks?: Asks }>;
 
 @Component({
   selector: 'app-flow-step',
-  imports: [FlowAct, FlowIf, FlowSets, FlowValues, FlowWhom, FormulaBox, Glyph, Info, Late, NgComponentOutlet, Refused],
+  imports: [CallHeaders, FlowAct, FlowIf, FlowSets, FlowValues, FlowWhom, FormulaBox, Glyph, Info, Late, NgComponentOutlet, Refused],
   host: { class: 'fs' },
   template: `
     <ng-content />
@@ -109,6 +110,7 @@ export type Said = Record<string, { text: string; pos?: number; asks?: Asks }>;
       @case ('call') {
         <div class="field"><label [for]="id + 'h'">{{ t('flow.step.address', 'Address') }}</label><select [id]="id + 'h'" [class.invalid]="!!bad('webhook')" (change)="patch({ webhook: +$any($event.target).value })"><option value="0">{{ t('in.choose', 'Choose') }}</option>@for (h of picks().webhooks; track h.id) {@if (h.is_active) {<option [value]="h.id" [selected]="s.webhook === h.id">{{ h.name }}</option>}}</select>
           @if (!api.admin()) {@if (!bad('webhook') && !s.off) {<app-refused [of]="wish" [hold]="hold" />}} @else if (!picks().webhooks.length) {<a class="meta" href="/setup/api" target="_blank" (click)="picking.loadOnReturn()">{{ t('flow.step.add_address', 'Add an address first') }}</a>}@if (bad('webhook'); as e) {@if (e.asks; as a) {<app-refused [of]="a.of" [flow]="a.flow" [hold]="a.hold" (allowed)="a.again()" />} @else {<app-late>{{ e.text }}</app-late>}}</div>
+        @if (api.admin() && hook(); as h) {<app-call-headers [hook]="h" (changed)="picking.headed(h.id, $event)" />}
         <div class="fs-row"><select [attr.aria-label]="t('flow.step.method', 'Method')" class="fs-meth" (change)="patch({ method: $any($event.target).value === 'POST' ? undefined : $any($event.target).value })">@for (m of ['POST', 'GET', 'PUT', 'PATCH', 'DELETE']; track m) {<option [value]="m" [selected]="(s.method ?? 'POST') === m">{{ m }}</option>}</select>
           <span class="fs-inp"><input #pa [attr.aria-label]="t('flow.step.path', 'What follows the address')" [placeholder]="pathEg" [value]="s.path ?? ''" [class.invalid]="!!bad('path')" (input)="patch({ path: pa.value || undefined })" /><app-flow-values [into]="pa" [row]="row()" /></span></div>
         @if (s.method !== 'GET') {<div class="field"><label [for]="id + 'm'">{{ t('flow.step.body', 'What is sent') }}<app-info [text]="t('flow.step.body_about', 'JSON. Left empty, it is the record and what changed, signed with the address’s secret.')" /></label><span class="fs-inp"><textarea #cb [id]="id + 'm'" rows="2" [value]="s.message ?? ''" [class.invalid]="!!bad('message')" (input)="patch({ message: cb.value })"></textarea><app-flow-values [into]="cb" [row]="row()" /></span>@if (sends(); as said) {<p class="meta">{{ said }}</p>}@if (bad('message'); as e) {<app-late>{{ e.text }}</app-late>}</div>}
@@ -176,6 +178,7 @@ export class FlowStep {
   readonly fields = computed(() => (this.api.object(this.spec().object ?? '') ? insertable(this.api.object(this.spec().object!)!) : []));
   protected readonly makeable = computed(() => (this.api.cat()?.objects ?? []).filter(o => o.kind === 'record' && o.may.create));
 
+  protected readonly hook = computed(() => this.picks().webhooks.find(h => h.id === this.step().webhook && h.is_active));
   readonly choices = computed(() => this.picks().own[this.step().do] ?? []);
   bad(part: string) { return this.said()[part]; }
   patch(p: Partial<Step>) { this.stepChange.emit({ ...this.step(), ...p }); }

@@ -8,6 +8,13 @@
 .fwl-r{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex:none;min-width:150px;white-space:nowrap}
 .fwl-n:focus-visible,.fwl-r:focus-visible,.fwr-n:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:8px}
 .fwl .pp-on{flex:none;min-width:74px}
+.fwl-tags{display:flex;flex-wrap:wrap;gap:4px 6px}
+.fwl-tags .chip{height:22px;margin:0;padding:0 9px;line-height:22px;color:var(--ink-soft);font-size:var(--m)}
+.fl-tags{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
+.fl-tags .chip{display:inline-flex;align-items:center;gap:6px;height:26px}
+.fl-tags .x{display:inline-grid;place-items:center;width:24px;height:24px;margin-inline-end:-8px;border-radius:50%;color:var(--ink-mute)}
+.fl-tags .x,.fl-tags .addb{cursor:pointer}
+.fl-tags .chipin{width:140px;min-height:0;border:0;outline:0}
 .fwl-only{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 var(--space-3)}
 .fwl-only .chip{gap:6px}
 .fwl-h{margin:var(--space-6) 0 var(--space-3);color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium)}

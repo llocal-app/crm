@@ -6,6 +6,7 @@ import { Glyph, Info, Late, Meaning, Tile } from '../marks/marks';
 import { LinkMark } from '../marks/marks-setup';
 import { parts, slot, t } from '../i18n';
 import { app } from '../manifest';
+import { CallHeaders } from './headers';
 import { own, startOn } from './kind';
 import { Arrival, Delivery, Inbound, InboundSpec, MachineKey, Mapped, Role, SetupApi, Trial, Webhook } from './api';
 import { Toasts, quote } from '../../ui';
@@ -83,7 +84,7 @@ const roleName = (roles: Role[], name: string) => roles.find(r => r.name === nam
   selector: 'app-setup-out',
   styleUrl: './outside.css',
   encapsulation: ViewEncapsulation.None,
-  imports: [Glyph, Info, Late, LinkMark, OutsideNav, OutsidePic, RouterLink, ShownOnce, Tile],
+  imports: [CallHeaders, Glyph, Info, Late, LinkMark, OutsideNav, OutsidePic, RouterLink, ShownOnce, Tile],
   template: `
     <app-outside-nav>@if (!adding() && !made() && hooks()?.length) {<button type="button" class="btn" [class.primary]="!paused().length" (click)="start()"><app-i m="add" [s]="18" />{{ t('out.new', 'New address') }}</button>}</app-outside-nav>
     @if (made(); as m) {
@@ -142,6 +143,7 @@ const roleName = (roles: Role[], name: string) => roles.find(r => r.name === nam
             </div>
             @if (open() === h.id) {
               <div class="ox-log" [attr.aria-label]="t('out.log', 'Calls to {name}', { name: h.name })">
+                <app-call-headers [hook]="h" (changed)="headed(h, $event)" />
                 @if (calls() === undefined) {<p class="meta" role="status">{{ t('outside.loading', 'Loading') }}</p>}
                 @else if (!calls()!.length) {<p class="meta">{{ t('out.no_calls', 'Nothing called it yet.') }}</p>}
                 @else {
@@ -209,6 +211,7 @@ export class SetupOut {
   }
   protected plural(object: string) { return this.api.object(object)?.plural_label ?? object; }
   protected others(h: Webhook) { return (this.api.cat()?.objects ?? []).filter(o => o.kind === 'record' && !h.sends.includes(o.name)); }
+  protected headed(h: Webhook, headers: string[]) { this.hooks.update(all => all!.map(x => (x.id === h.id ? { ...x, headers } : x))); }
   protected start() { this.clear(); this.made.set(undefined); this.adding.set(true); }
   protected clear() { this.problem.set(''); this.said.set(''); }
   protected async save(name: string, url: string) {

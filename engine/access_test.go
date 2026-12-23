@@ -555,7 +555,7 @@ func TestEveryWayInIsSwept(t *testing.T) {
 	// An Admin's alone: each is refused everyone else, in TestSetupIsAnAdmins.
 	admins := []string{"Settings", "SetObjectAccess", "SetFieldAccess", "SetTeamObjects", "HandOn", "Holdings", "Audit", "AuditEach", "AuditParts", "SavePipeline", "Erase", "Erasing", "Storage",
 		"Removed", "CheckFormula", "Sample", "TryRule", "SaveSections", "Company", "SetCompany", "LearnZone", "Conversion", "ChangeType",
-		"Flows", "Flow", "FlowsWithout", "SaveFlow", "SwitchFlow", "RemoveFlow", "TryFlow", "Runs", "Run", "RunLines", "FlowLog", "FlowAddress", "RetryRun", "Webhooks", "SaveWebhook", "RemoveWebhook",
+		"Flows", "Flow", "FlowsWithout", "SaveFlow", "SwitchFlow", "RemoveFlow", "TryFlow", "Runs", "Run", "RunLines", "FlowLog", "FlowAddress", "RetryRun", "Webhooks", "SaveWebhook", "RemoveWebhook", "SetCallHeaders", "FlowIn", "FlowOut", "LabelFlow",
 		"Deliveries", "ResendDelivery", "StartWebhook", "SendChanges", "Inbounds", "SaveInbound", "NewInboundAddress", "RemoveInbound", "InboundLog", "TryInbound", "Keys", "MakeKey", "RevokeKey", "WorkState", "RunNow", "GaveUp", "RetryJob", "Spread", "Templates",
 		"SLAPolicies", "SaveSLAPolicy", "RemoveSLAPolicy", "Holidays", "SaveHoliday", "RemoveHoliday", "Mailboxes", "SaveMailbox",
 		"Schedules", "SaveSchedule", "MakeDefault", "RemoveSchedule", "SetTeamHours",
