@@ -2032,7 +2032,7 @@ func (l *loader) file(ctx context.Context, om *ObjectMap, b filer, s *staged) er
 		said := i18n.T("import.file_kept", "{name}: {system} didn’t give it. It is a link to {system} here.", "name", name, "system", there)
 		switch why {
 		case "large":
-			said = i18n.T("import.file_linked", "{name} is over 25 MB, the most {app} keeps. It is a link to {system} here.", "name", name, "system", there)
+			said = i18n.T("import.file_linked", "{name} is over 25 MB, the most a move brings. It is a link to {system} here.", "name", name, "system", there)
 		case "gone":
 			said = i18n.T("import.file_gone", "{name}: {system} no longer has it, as it was removed there.", "name", name, "system", there)
 		}
@@ -2047,7 +2047,7 @@ func (l *loader) file(ctx context.Context, om *ObjectMap, b filer, s *staged) er
 	} else if b == nil || s.line.File == "" {
 		switch why {
 		case "large":
-			s.note = i18n.T("import.file_large", "It is over 25 MB, the most {app} keeps, so it {dry, select, true {won’t come} other {didn’t come}}. It is still in {system}.", "dry", fmt.Sprint(l.dry), "system", there).String()
+			s.note = i18n.T("import.file_large", "It is over 25 MB, the most a move brings, so it {dry, select, true {won’t come} other {didn’t come}}. It is still in {system}.", "dry", fmt.Sprint(l.dry), "system", there).String()
 		case "gone":
 			s.note = fmt.Sprintf("%s no longer has it: it was removed there.", there)
 		case "kept":
@@ -2078,8 +2078,8 @@ func (l *loader) file(ctx context.Context, om *ObjectMap, b filer, s *staged) er
 		return nil
 	}
 	defer body.Close()
-	if size > FileMost {
-		s.state, s.note = "refused", i18n.T("import.file_over", "{name} is over 25 MB, the most {app} keeps.", "name", name).String()
+	if most := l.e.mostFile(); size > most {
+		s.state, s.note = "refused", i18n.T("import.file_over", "{name} is over {n} MB, the most {app} keeps.", "name", name, "n", most>>20).String()
 		return nil
 	}
 	var seen int64
@@ -2091,7 +2091,7 @@ func (l *loader) file(ctx context.Context, om *ObjectMap, b filer, s *staged) er
 		s.state, s.record = "unchanged", seen
 		return nil
 	}
-	got, part, err := l.e.StageFile(name, body)
+	got, part, err := l.e.StageFile(ctx, name, body)
 	if part != "" {
 		defer l.e.Data.Remove(part)
 	}

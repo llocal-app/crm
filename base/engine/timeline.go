@@ -321,6 +321,9 @@ func (e *Engine) changes(ctx context.Context, c *Catalog, v *Viewer, o *Object, 
 		if merged, ok := old.(string); ok && event == "merged" && e.Called(v, o, "x") == "" {
 			one["old_value"], _, _ = strings.Cut(merged, " ")
 		}
+		if event == "approval" && old == "changed" {
+			one["new_value"] = e.unhidden(v, o, Str(now))
+		}
 		out[id] = one
 		return nil
 	})

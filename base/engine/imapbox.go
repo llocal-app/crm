@@ -500,15 +500,15 @@ func (b *imapBox) message(ctx context.Context, f folder, a *arrival) Message {
 	for _, p := range a.parts {
 		if p.name != "" && len(m.Files) < 50 {
 			m.Files = append(m.Files, Attachment{p.name, p.bytes(), func() (io.ReadCloser, error) {
-				return io.NopCloser(p.decoded(&pieces{ctx: ctx, b: b, folder: f.name, uid: a.uid, section: p.section})), nil
+				return io.NopCloser(p.decoded(&partReader{ctx: ctx, b: b, folder: f.name, uid: a.uid, section: p.section})), nil
 			}})
 		}
 	}
 	return m
 }
 
-// pieces reads a part, or with no section the whole message, a piece at a time.
-type pieces struct {
+// partReader reads a part, or with no section the whole message, a piece at a time.
+type partReader struct {
 	ctx     context.Context
 	b       *imapBox
 	folder  string
@@ -519,7 +519,7 @@ type pieces struct {
 	last    bool
 }
 
-func (p *pieces) Read(into []byte) (int, error) {
+func (p *partReader) Read(into []byte) (int, error) {
 	for len(p.held) == 0 {
 		if p.last {
 			return 0, io.EOF
@@ -594,7 +594,7 @@ func (b *imapBox) Raw(ctx context.Context, key string) (io.ReadCloser, error) {
 	if err != nil {
 		return nil, err
 	}
-	return io.NopCloser(&pieces{ctx: ctx, b: b, folder: name, uid: uid}), nil
+	return io.NopCloser(&partReader{ctx: ctx, b: b, folder: name, uid: uid}), nil
 }
 
 // Files are what a message came with, each read when it is opened.

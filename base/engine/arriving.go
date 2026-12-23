@@ -21,9 +21,11 @@ func (e *Engine) Arriving(ctx context.Context, list []Attachment) ([]Arrived, []
 		return files, nil, err
 	}
 	for _, a := range list {
-		over := i18n.T("mail.file_big", "{name} was over 25 MB, so it was not kept.", "name", a.Name).String()
+		unkept := func(why i18n.Msg) {
+			dropped = append(dropped, i18n.T("mail.file_unkept", "{name} was not kept. {why}", "name", a.Name, "why", why).String())
+		}
 		if a.Size > FileMost {
-			dropped = append(dropped, over)
+			unkept(i18n.T("mail.file_big", "A file that comes by mail is 25 MB at most."))
 			continue
 		}
 		if today+a.Size > mailFilesMost {
@@ -34,12 +36,12 @@ func (e *Engine) Arriving(ctx context.Context, list []Attachment) ([]Arrived, []
 		if err != nil {
 			return files, nil, err
 		}
-		info, part, err := e.StageFile(a.Name, body)
+		info, part, err := e.StageFile(ctx, a.Name, body)
 		body.Close()
 		var refusal *Error
 		if errors.As(err, &refusal) {
 			if e.Data.Remove(part); refusal.Status == 413 {
-				dropped = append(dropped, over)
+				unkept(*refusal.Msg)
 			}
 			continue
 		}

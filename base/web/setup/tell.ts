@@ -33,7 +33,7 @@ const names: Record<string, Said> = {
   is_indexed: () => t('audit.is_indexed', 'Filtered often'), formula: () => t('setup.type.formula', 'Formula'), values: () => t('setup.field.values', 'Values'), controlling_field: () => t('audit.controlling', 'Shown by'),
   name: () => t('common.name', 'Name'), default_access: () => t('audit.sees', 'Sees'), currency: () => t('company.currency_word', 'Currency'), time_zone: () => t('company.zone_word', 'Time zone'), hours: () => t('company.hours', 'Hours'),
   is_active: () => t('audit.running', 'Running'), version: () => t('about.version', 'Version'), languages: () => t('audit.languages', 'Languages'),
-  fiscal_year_month: () => t('audit.fiscal_year_month', 'Fiscal year starts'), week_start: () => t('audit.week_start', 'Week starts'),
+  fiscal_year_month: () => t('audit.fiscal_year_month', 'Fiscal year starts'), week_start: () => t('audit.week_start', 'Week starts'), largest_file: () => t('company.file', 'Largest attachment, in MB'),
 };
 const verbs: Record<string, Said> = {
   made: () => t('audit.made', 'made'), changed: () => t('audit.changed', 'changed'), removed: () => t('audit.removed', 'removed'), restored: () => t('audit.restored', 'restored'), erased: () => t('audit.erased', 'erased'),

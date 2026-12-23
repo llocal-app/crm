@@ -42,6 +42,14 @@ func (a *App) timelineRoutes(on shared) {
 	on.Get("/api/records/{object}/{id}/files", a.As(a.files))
 	on.Post("/api/records/{object}/{id}/files", a.As(a.addFile))
 	on.Get("/api/records/{object}/{id}/files.zip", a.Stream(a.allFiles))
+	on.Post("/api/records/{object}/{id}/uploads", a.As(a.startUpload))
+	on.Get("/api/uploads/{id}", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
+		return a.E.Upload(r.Context(), v, r.PathValue("id"))
+	}))
+	on.Put("/api/uploads/{id}", a.As(a.addPiece))
+	on.Delete("/api/uploads/{id}", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
+		return nil, a.E.DropUpload(r.Context(), v, r.PathValue("id"))
+	}))
 	on.Get("/api/files/{id}", a.Stream(a.download))
 	on.Delete("/api/files/{id}", a.As(a.removeFile))
 	on.Get("/api/records/{object}/{id}/tags", a.As(a.tags))
@@ -188,6 +196,27 @@ func (a *App) addFile(v *engine.Viewer, r *http.Request) (any, error) {
 		add = a.E.DraftFile
 	}
 	return add(r.Context(), v, r.PathValue("object"), ID(r), r.URL.Query().Get("name"), r.Body)
+}
+
+func (a *App) startUpload(v *engine.Viewer, r *http.Request) (any, error) {
+	var in struct {
+		Name  string `json:"name"`
+		Size  int64  `json:"total_bytes"`
+		Mark  string `json:"mark"`
+		Draft bool   `json:"is_draft"`
+	}
+	if err := Sent(r, &in); err != nil {
+		return nil, err
+	}
+	return a.E.StartUpload(r.Context(), v, r.PathValue("object"), ID(r), in.Name, in.Size, in.Mark, in.Draft)
+}
+
+func (a *App) addPiece(v *engine.Viewer, r *http.Request) (any, error) {
+	at, err := strconv.ParseInt(r.URL.Query().Get("offset"), 10, 64)
+	if err != nil || at < 0 {
+		return nil, engine.Refusing(http.StatusBadRequest, i18n.T("import.offset", "Say where the piece starts, as ?offset= in bytes."))
+	}
+	return a.E.AddPiece(r.Context(), v, r.PathValue("id"), at, http.MaxBytesReader(nil, r.Body, engine.UploadPiece))
 }
 
 // Only an image shows in the page: nothing else is ever rendered, whatever it is called.

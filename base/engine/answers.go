@@ -65,7 +65,7 @@ func (e *Engine) answered(ctx context.Context, b *Box, m Message) error {
 	}
 	as := *who
 	as.Through = "mail"
-	may, err := e.addsFiles(ctx, &as, record)
+	may, err := e.addsFiles(ctx, e.db, &as, record)
 	if err != nil {
 		return err
 	}
