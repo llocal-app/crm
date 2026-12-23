@@ -76,7 +76,7 @@ export class Shell {
       case 'app': this.open(p.name); return this.router.navigate([p.name === 'setup' ? '/setup' : '/']);
       case 'setup':
         this.open('setup');
-        return ['fields', 'sections', 'columns', 'rules'].includes(p.name) ? this.router.navigate(['/setup', 'objects'], { queryParams: { tab: p.name } }) : this.router.navigate(['/setup', p.name]);
+        return ['fields', 'sections', 'columns', 'rules'].includes(p.name) ? this.router.navigate(['/setup', 'objects'], { queryParams: { tab: p.name } }) : this.router.navigate(['/setup', ...p.name.split('/')]);
       case 'person':
         this.open('setup');
         return this.router.navigate(['/setup', 'people', p.name]);

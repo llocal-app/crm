@@ -106,7 +106,7 @@ func (e *Engine) LinkSample(ctx context.Context, v *Viewer) (linked int, err err
 		if err != nil {
 			return linked, err
 		}
-		if i := slices.IndexFunc(there, func(x There) bool { return x.Sample && x.Tone != "done" }); i >= 0 && len(here.Records) > 0 {
+		if i := slices.IndexFunc(there, func(x LinkedRecord) bool { return x.Sample && x.Tone != "done" }); i >= 0 && len(here.Records) > 0 {
 			if _, err := e.Bind(ctx, v, p.Object, Num(here.Records[0]["id"]), p.App, p.Kind, there[i].ID); err != nil {
 				return linked, err
 			}

@@ -73,7 +73,7 @@ func (l *wire) call(ctx context.Context, v *Viewer, tool string, args any) (stri
 	case tool == "add":
 		out, err = l.to.Create(ctx, v, in.Object, map[string]any{"name": in.Name, "owner_id": l.ownedThere})
 	case !in.OnlyIDs:
-		var records []There
+		var records []LinkedRecord
 		records, err = l.to.Introduce(ctx, v, in.Object, in.IDs, "en")
 		out = map[string]any{"records": records}
 	default:
@@ -108,8 +108,8 @@ func newPair(t *testing.T) *pair {
 			Name: object, Label: strings.ToUpper(object[:1]) + object[1:], Access: "private",
 			Fields: []define.Field{define.Text("name", "Name"), define.Pick("state", "State", "Afloat", "Ashore").Default("Afloat"), define.Bound(kind+"s_open", "Open "+kind+"s")},
 		}}}, func(e *Engine) {
-			e.Introduces(object, Introduction{Reads: []string{"name", "state"}, Says: func(row map[string]any, _ string) There {
-				return There{Title: Str(row["name"]), Status: Str(row["state"]), Stand: map[any]Stand{"Afloat": {Tone: "progress"}, "Ashore": {Tone: "done", Over: true}}[row["state"]]}
+			e.Introduces(object, Introduction{Reads: []string{"name", "state"}, Says: func(row map[string]any, _ string) LinkedRecord {
+				return LinkedRecord{Title: Str(row["name"]), Status: Str(row["state"]), Stand: map[any]Stand{"Afloat": {Tone: "progress"}, "Ashore": {Tone: "done", Over: true}}[row["state"]]}
 			}})
 			e.Bonds(Bond{Object: object, App: other, Kind: kind, Count: kind + "s_open", Heard: func(_ *Work, h Heard) error {
 				if h.Did == "changed" && h.Was == h.Now {

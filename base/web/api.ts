@@ -73,7 +73,7 @@ export function held<T>(answer: T): T {
 }
 
 // A refusal may Ask for what an Admin alone allows: addresses outside, or a flow's call.
-export interface Refusal { status: number; lines: { field: string; text: string }[]; ask?: string }
+export interface Refusal { status: number; lines: { field: string; text: string }[]; ask?: string; fields?: string[] }
 export function refusal(e: unknown): Refusal {
   if (!(e instanceof HttpErrorResponse) || typeof e.error !== 'string' || !e.error.trim() || e.status === 0) {
     return { status: e instanceof HttpErrorResponse ? e.status : 0, lines: [{ field: '', text: e instanceof HttpErrorResponse && e.status === 0 ? t('api.unreachable', 'Couldn’t reach the {app}. Check your connection, then try again.') : t('api.failed', 'That didn’t work. Try again in a moment.') }] };
@@ -81,7 +81,7 @@ export function refusal(e: unknown): Refusal {
   const fields = (e.headers.get('X-Fields') ?? '').split(','), said = e.headers.get('X-Said'), ask = e.headers.get('X-Ask') ?? undefined;
   if (said) {
     const m = JSON.parse(decodeURIComponent(said.replace(/\+/g, ' '))) as { pattern: string; args?: Record<string, unknown> };
-    return { status: e.status, ask, lines: [{ field: fields[0] ?? '', text: say(m.pattern, m.args ?? {}) }] };
+    return { status: e.status, ask, fields, lines: [{ field: fields[0] ?? '', text: say(m.pattern, m.args ?? {}) }] };
   }
   return { status: e.status, ask, lines: e.error.trim().split('\n').map((text, i) => ({ field: fields[i] ?? '', text })) };
 }

@@ -17,8 +17,8 @@ import (
 	"github.com/llocal-app/crm/base/i18n"
 )
 
-// There is a record of a linked app, in that app's own words: shown as text, kept nowhere and never decided from.
-type There struct {
+// LinkedRecord is a record of a linked app, in that app's own words: shown as text, kept nowhere and never decided from.
+type LinkedRecord struct {
 	ID      int64  `json:"id"`
 	Kind    string `json:"kind"`
 	Key     string `json:"key,omitempty"`
@@ -42,8 +42,8 @@ type Stand struct {
 
 type Introduction struct {
 	Reads []string
-	Says  func(row map[string]any, lang string) There
-	Notes func(ctx context.Context, v *Viewer, all []There, lang string) error
+	Says  func(row map[string]any, lang string) LinkedRecord
+	Notes func(ctx context.Context, v *Viewer, all []LinkedRecord, lang string) error
 }
 
 func (e *Engine) Introduces(object string, how Introduction) { e.introductions[object] = how }
@@ -93,10 +93,10 @@ func (e *Engine) bond(object, app, kind string) (*Bond, error) {
 }
 
 // With no viewer it is as the app itself knows them, field access and all.
-func (e *Engine) introduced(ctx context.Context, v *Viewer, object string, ids []int64, lang string) ([]There, error) {
+func (e *Engine) introduced(ctx context.Context, v *Viewer, object string, ids []int64, lang string) ([]LinkedRecord, error) {
 	how, told := e.introductions[object]
 	if !told || len(ids) == 0 {
-		return []There{}, nil
+		return []LinkedRecord{}, nil
 	}
 	among := make([]any, len(ids))
 	for i, id := range ids {
@@ -112,7 +112,7 @@ func (e *Engine) introduced(ctx context.Context, v *Viewer, object string, ids [
 	if err != nil {
 		return nil, err
 	}
-	out := make([]There, len(page.Records))
+	out := make([]LinkedRecord, len(page.Records))
 	for i, row := range page.Records {
 		out[i] = how.Says(row, lang)
 		out[i].ID, out[i].Kind = Num(row["id"]), object
@@ -135,7 +135,7 @@ func (e *Engine) showsPath(v *Viewer, o *Object, path string) bool {
 	return true
 }
 
-func (e *Engine) Introduce(ctx context.Context, v *Viewer, object string, ids []int64, lang string) ([]There, error) {
+func (e *Engine) Introduce(ctx context.Context, v *Viewer, object string, ids []int64, lang string) ([]LinkedRecord, error) {
 	if len(ids) > introducedMost {
 		return nil, Refusing(400, i18n.T("bond.most", "Ask for {n} records at most at once.", "n", introducedMost))
 	}
@@ -159,8 +159,8 @@ func (e *Engine) Readable(ctx context.Context, v *Viewer, object string, ids []i
 }
 
 // ReadThere asks as whoever looks. One that is left out they may not read there.
-func (e *Engine) ReadThere(ctx context.Context, v *Viewer, app, kind string, ids []int64) (map[int64]There, error) {
-	to, out := e.sibling(app), map[int64]There{}
+func (e *Engine) ReadThere(ctx context.Context, v *Viewer, app, kind string, ids []int64) (map[int64]LinkedRecord, error) {
+	to, out := e.sibling(app), map[int64]LinkedRecord{}
 	if to == nil {
 		return nil, notLinked()
 	}
@@ -182,7 +182,7 @@ func (e *Engine) ReadThere(ctx context.Context, v *Viewer, app, kind string, ids
 			return nil, err
 		}
 		ids = ids[len(some):]
-		var read struct{ Records []There }
+		var read struct{ Records []LinkedRecord }
 		if err := json.Unmarshal([]byte(said), &read); err != nil {
 			return nil, err
 		}
@@ -194,7 +194,7 @@ func (e *Engine) ReadThere(ctx context.Context, v *Viewer, app, kind string, ids
 }
 
 // has is a record as the app says it, its address on that app whatever it says.
-func (s *Sibling) has(one There, kind string) There {
+func (s *Sibling) has(one LinkedRecord, kind string) LinkedRecord {
 	if one.Kind = kind; !strings.HasPrefix(one.Address, "/") || strings.HasPrefix(one.Address, "//") {
 		one.Address = "/"
 	}
@@ -203,9 +203,9 @@ func (s *Sibling) has(one There, kind string) There {
 }
 
 type Bound struct {
-	App     Sibling `json:"app"`
-	Kind    string  `json:"kind"`
-	Records []There `json:"records"`
+	App     Sibling        `json:"app"`
+	Kind    string         `json:"kind"`
+	Records []LinkedRecord `json:"records"`
 	// Hidden: something is bound that this reader may not read there. Nothing more is said of it, how many least of all.
 	Hidden bool `json:"is_hidden,omitempty"`
 	// Lost: something this reader was last said to read there was bound, and is no more.
@@ -254,7 +254,7 @@ func (e *Engine) boundTo(ctx context.Context, v *Viewer, b *Bond, app *Sibling, 
 	if err != nil {
 		return nil, err
 	}
-	one := &Bound{App: *app, Kind: b.Kind, Records: []There{}, May: v.Present() && b.May(ctx, v, record) == nil}
+	one := &Bound{App: *app, Kind: b.Kind, Records: []LinkedRecord{}, May: v.Present() && b.May(ctx, v, record) == nil}
 	ids := make([]int64, len(rows))
 	for i, x := range rows {
 		ids[i] = x.there
@@ -272,7 +272,9 @@ func (e *Engine) boundTo(ctx context.Context, v *Viewer, b *Bond, app *Sibling, 
 			one.Lost = true
 		}
 	}
-	slices.SortStableFunc(one.Records, func(a, b There) int { return cmp.Or(cmp.Compare(a.Parted, b.Parted), cmp.Compare(a.Since, b.Since)) })
+	slices.SortStableFunc(one.Records, func(a, b LinkedRecord) int {
+		return cmp.Or(cmp.Compare(a.Parted, b.Parted), cmp.Compare(a.Since, b.Since))
+	})
 	return one, nil
 }
 
@@ -288,7 +290,7 @@ func (s *Select) waits(b *Bond, rec string) string {
 	return fmt.Sprintf(`(SELECT nullif(count(*), 0) FROM bond w WHERE w.record_id = %s.id AND w.app = '%s' AND w.kind = '%s' AND w.is_over = 0 AND w.gone_at IS NULL AND %s)`, rec, b.App, b.Kind, s.e.sighted(s.v, "w"))
 }
 
-func (e *Engine) Bind(ctx context.Context, v *Viewer, object string, record int64, app, kind string, there int64) (*There, error) {
+func (e *Engine) Bind(ctx context.Context, v *Viewer, object string, record int64, app, kind string, there int64) (*LinkedRecord, error) {
 	to := e.sibling(app)
 	if to == nil {
 		return nil, notLinked()
@@ -313,8 +315,8 @@ func (e *Engine) Bind(ctx context.Context, v *Viewer, object string, record int6
 }
 
 type Taken struct {
-	Record There `json:"record"`
-	Stand  Stand `json:"stand"`
+	Record LinkedRecord `json:"record"`
+	Stand  Stand        `json:"stand"`
 }
 
 func (e *Engine) TakeBond(ctx context.Context, v *Viewer, app, object string, record int64, kind string, there int64, stand Stand, lang string) (*Taken, error) {
@@ -505,7 +507,7 @@ func (e *Engine) MayPass(ctx context.Context, v *Viewer, records ...int64) error
 			return err
 		}
 		for _, is := range all {
-			if slices.ContainsFunc(is.Records, func(x There) bool { return x.Parted == "" }) {
+			if slices.ContainsFunc(is.Records, func(x LinkedRecord) bool { return x.Parted == "" }) {
 				return nil
 			}
 		}

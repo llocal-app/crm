@@ -35,8 +35,17 @@ func (e *Engine) ownersJob(ctx context.Context, j *Job) error {
 			return err
 		}
 	}
+	came, err := Table(ctx, e.db, cameSince)
+	if err != nil {
+		return err
+	}
+	for _, x := range came {
+		if err := e.takesPlace(ctx, Str(x["tbl"]), Num(x["place"]), Num(x["came"])); err != nil {
+			return err
+		}
+	}
 	var left int
-	if err := e.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM source_owner WHERE user_id IS NULL AND team_id IS NULL)`).Scan(&left); err != nil {
+	if err := e.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM source_owner WHERE user_id IS NULL AND team_id IS NULL) OR (`+placesKept+`)`).Scan(&left); err != nil {
 		return err
 	}
 	j.Done = left == 0
@@ -184,6 +193,15 @@ func (e *Engine) HandWaiting(ctx context.Context, v *Viewer, id int64, source st
 	}
 	if waiting != 0 {
 		if _, err := e.hand(ctx, waiting, to, time.Now().Add(time.Minute)); err != nil {
+			return nil, err
+		}
+	}
+	var place int64
+	if err := Ignore(e.db.QueryRowContext(ctx, `SELECT id FROM _user WHERE llocal_id = ?`, placeOf+r.Source+":"+source).Scan(&place), sql.ErrNoRows); err != nil {
+		return nil, err
+	}
+	if place != 0 {
+		if err := e.takesPlace(ctx, "_user", place, to); err != nil {
 			return nil, err
 		}
 	}

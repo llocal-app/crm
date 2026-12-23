@@ -77,6 +77,7 @@ import { Dialog, Toasts } from '../../ui';
               </ul>
             } @else {<p class="meta mv-leave"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>{{ t('move.pull.describing', 'Reading what is there') }}</p>}
             @if (r.waiting) {<p class="mv-wait"><app-i m="wait" [s]="16" />{{ r.waiting }}</p>}
+            @if (cut()) {<p class="mv-wait"><app-i m="wait" [s]="16" />{{ t('move.cut', 'No answer just now. This page asks again by itself.') }}</p>}
             <p class="meta mv-leave">@if (!r.waiting && r.pulled.length) {<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>}{{ leave(p) }} {{ t('move.pull.next', 'When it ends, the mapping is here to look over: nothing moves before that.') }}</p>
           </section>
         } @else if (r.state === 'receiving') {
@@ -315,6 +316,9 @@ export class SetupMove {
   protected readonly map = signal<Mapping | undefined>(undefined);
   protected readonly check = signal<ImportCheck | undefined>(undefined);
   protected readonly failedLoad = signal('');
+  /** The app didn't answer just now, and is asked again. */
+  protected readonly cut = signal(false);
+  private alive = true;
   protected readonly startFailed = signal('');
   protected readonly saving = signal(false);
   protected readonly undoing = signal(false);
@@ -348,9 +352,7 @@ export class SetupMove {
 
   constructor() {
     effect(() => this.problems() && untracked(() => this.wasRed.set(true)));
-    const destroyed = inject(DestroyRef);
-    let alive = true;
-    destroyed.onDestroy(() => (alive = false));
+    inject(DestroyRef).onDestroy(() => (this.alive = false));
     effect(() => {
       const id = this.id();
       if (this.api.browser) untracked(() => this.load());
@@ -362,12 +364,12 @@ export class SetupMove {
       untracked(async () => {
         const until = Date.now() + 1200;
         let worked = false;
-        while (alive && Date.now() < until) {
+        while (this.alive && Date.now() < until) {
           if (!(await this.setup.workOnce().catch(() => ({ more: false }))).more) break;
           worked = true;
         }
         if (!worked) await new Promise(done => setTimeout(done, 2500));
-        if (alive) await this.load(true);
+        if (this.alive) await this.load(true);
       });
     });
   }
@@ -468,12 +470,15 @@ export class SetupMove {
       const check = r.state === 'ready' || r.state === 'done' ? await this.setup.importCheck(r.id) : undefined;
       if (this.asksSame && (r.state === 'mapping' || r.state === 'ready') && r.is_pull) this.matches.set(await this.setup.matches(r.id));
       const keep = this.dirty();
+      this.cut.set(false);
       this.plan.set(plan);
       this.check.set(check);
       if (!keep && plan.mapping?.objects) this.map.set(structuredClone(plan.mapping));
       this.flowsOn.set(r.has_flows_on);
     } catch (e) {
-      this.failedLoad.set(refusal(e).lines[0].text);
+      if (!quietly || !this.plan()) return this.failedLoad.set(refusal(e).lines[0].text);
+      this.cut.set(true);
+      setTimeout(() => this.alive && this.load(true), 4000);
     }
   }
   protected isEarlier() { return !!this.plan()?.earlier?.some(x => x.source === this.run()?.source); }
@@ -536,7 +541,8 @@ export class SetupMove {
     this.saving.set(true);
     try {
       const run = await this.setup.pullAgain(this.run()!.id);
-      this.router.navigate(['/setup/import', run.id]);
+      if (run.id === this.run()!.id) await this.load(true);
+      else this.router.navigate(['/setup/import', run.id]);
     } catch (e) {
       this.toasts.show(refusal(e).lines[0].text);
     } finally {

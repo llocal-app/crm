@@ -28,21 +28,21 @@ type IssueMoved struct {
 func (e *Engine) escalations() {
 	e.Introduces("case", base.Introduction{
 		Reads: []string{"number", "subject", "stage_id.name", "stage_id.category", "account_id.name", "contact_id.name", "created_at"},
-		Says: func(row map[string]any, _ string) base.There {
+		Says: func(row map[string]any, _ string) base.LinkedRecord {
 			category := base.Str(row["stage_id.category"])
 			tone := map[string]string{"new": "progress", "open": "progress", "solved": "done", "closed": "done"}[category]
-			return base.There{Key: "#" + strings.TrimLeft(base.Str(row["number"]), "0"), Title: base.Str(row["subject"]), Status: base.Str(row["stage_id.name"]),
+			return base.LinkedRecord{Key: "#" + strings.TrimLeft(base.Str(row["number"]), "0"), Title: base.Str(row["subject"]), Status: base.Str(row["stage_id.name"]),
 				Whose: cmp.Or(base.Str(row["account_id.name"]), base.Str(row["contact_id.name"])), Since: base.Str(row["created_at"]), Stand: base.Stand{Tone: cmp.Or(tone, "todo"), Over: tone == "done"}}
 		},
 	})
-	e.Introduces("account", base.Introduction{Reads: []string{"name"}, Says: func(row map[string]any, _ string) base.There {
-		return base.There{Title: base.Str(row["name"])}
+	e.Introduces("account", base.Introduction{Reads: []string{"name"}, Says: func(row map[string]any, _ string) base.LinkedRecord {
+		return base.LinkedRecord{Title: base.Str(row["name"])}
 	}})
 	e.Introduces("opportunity", base.Introduction{
 		Reads: []string{"name", "stage_id.name", "stage_id.category", "account_id.name", "amount"},
-		Says: func(row map[string]any, _ string) base.There {
+		Says: func(row map[string]any, _ string) base.LinkedRecord {
 			tone := map[string]string{"open": "progress", "won": "done", "lost": "done"}[base.Str(row["stage_id.category"])]
-			return base.There{Title: base.Str(row["name"]), Status: base.Str(row["stage_id.name"]), Whose: base.Str(row["account_id.name"]), Worth: base.Num(row["amount"]), Stand: base.Stand{Tone: tone, Over: tone == "done"}}
+			return base.LinkedRecord{Title: base.Str(row["name"]), Status: base.Str(row["stage_id.name"]), Whose: base.Str(row["account_id.name"]), Worth: base.Num(row["amount"]), Stand: base.Stand{Tone: tone, Over: tone == "done"}}
 		},
 	})
 	e.Bonds(base.Bond{Object: "case", App: tracker, Kind: issue, Heard: heardOfIssue, Said: e.fromTracker})
@@ -189,7 +189,7 @@ func quotation(words string) string {
 	return string(said)
 }
 
-func (e *Engine) Escalate(ctx context.Context, v *base.Viewer, id int64, in Escalation) (*base.There, error) {
+func (e *Engine) Escalate(ctx context.Context, v *base.Viewer, id int64, in Escalation) (*base.LinkedRecord, error) {
 	draft, err := e.Escalating(ctx, v, id)
 	if err != nil {
 		return nil, err
@@ -229,7 +229,7 @@ func (e *Engine) Escalate(ctx context.Context, v *base.Viewer, id int64, in Esca
 	})
 }
 
-func (e *Engine) LinkCase(ctx context.Context, v *base.Viewer, id int64, key string) (*base.There, error) {
+func (e *Engine) LinkCase(ctx context.Context, v *base.Viewer, id int64, key string) (*base.LinkedRecord, error) {
 	found, err := e.FindThere(ctx, v, tracker, key, issue)
 	if err != nil {
 		return nil, err

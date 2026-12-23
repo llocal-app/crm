@@ -109,7 +109,13 @@ What moves in and out takes one road, a bundle (`docs/IMPORT.md` in the CRM has 
   the record its rows are part of, `Named` the column no two share, `IDs` what stands for the ids inside a document.
 - `Remarks` says in the check what the person should know of such a file.
 - `ExportPortion` writes part of the records with all they rest on. `BeginFrom` makes one anew, with no trace of a move.
-- `Unowned`: a record nobody had is nobody's. `UndoneWhole`: an undo takes back what was made in Setup too.
+- `Unowned`: a record nobody had is nobody's; a `bundle.Line` may say the same of itself. `UndoneWhole`: an undo takes back
+  what was made in Setup too.
+- `KeepsPlaces`: whoever isn't here, a person or a team, keeps a place by the name they had there. What was theirs points at it,
+  and is given to them once they come (`engine/places.go`). A place opens nothing to anyone.
+- A `Vendor` whose steps end with `There` is asked again what it has once all is in, for `Checks` to count by. `Busy` tells
+  a refusal that is a wait, `Named` what a line is called there and its page, and `Unread` is the field in which a line says
+  what of it was left out.
 
 A write is `e.Write(ctx, viewer, func(w *Work) error)`: one transaction, its history, flows and
 duplicates with it. What it reads, people too (`w.person`), it reads through itself: asking for another connection waits

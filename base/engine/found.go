@@ -33,7 +33,7 @@ func (e *Engine) Found(ctx context.Context, v *Viewer, words, object string, nam
 	for _, h := range hits {
 		of[h.Object] = append(of[h.Object], h.ID)
 	}
-	known := map[int64]There{}
+	known := map[int64]LinkedRecord{}
 	for object, ids := range of {
 		all, err := e.introduced(ctx, v, object, ids, lang)
 		if err != nil {

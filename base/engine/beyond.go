@@ -36,12 +36,12 @@ func (e *Engine) ToolsThere(ctx context.Context, v *Viewer, app, tool string) ([
 	return all, json.Unmarshal([]byte(said), &all)
 }
 
-func (e *Engine) FindThere(ctx context.Context, v *Viewer, app, words string, kinds ...string) ([]There, error) {
+func (e *Engine) FindThere(ctx context.Context, v *Viewer, app, words string, kinds ...string) ([]LinkedRecord, error) {
 	s := e.sibling(app)
 	if s == nil {
 		return nil, notLinked()
 	}
-	out := []There{}
+	out := []LinkedRecord{}
 	if words = strings.TrimSpace(words); words == "" {
 		return out, nil
 	}
@@ -54,7 +54,7 @@ func (e *Engine) FindThere(ctx context.Context, v *Viewer, app, words string, ki
 		return nil, err
 	}
 	var found []struct {
-		There
+		LinkedRecord
 		Object string `json:"object"`
 	}
 	if err := json.Unmarshal([]byte(said), &found); err != nil {
@@ -62,7 +62,7 @@ func (e *Engine) FindThere(ctx context.Context, v *Viewer, app, words string, ki
 	}
 	for _, one := range found {
 		if one.ID != 0 && slices.Contains(kinds, one.Object) {
-			out = append(out, s.has(one.There, one.Object))
+			out = append(out, s.has(one.LinkedRecord, one.Object))
 		}
 	}
 	return out, nil

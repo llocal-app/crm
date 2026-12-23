@@ -15,7 +15,9 @@ import (
 func TestWhoComesInAtALinkedAppsDoor(t *testing.T) {
 	h := newHarbor(t, func(e *engine.Engine) {
 		e.LinkRoles = []string{"viewer"}
-		e.Introduces("boat", engine.Introduction{Reads: []string{"name"}, Says: func(row map[string]any, _ string) engine.There { return engine.There{Title: engine.Str(row["name"])} }})
+		e.Introduces("boat", engine.Introduction{Reads: []string{"name"}, Says: func(row map[string]any, _ string) engine.LinkedRecord {
+			return engine.LinkedRecord{Title: engine.Str(row["name"])}
+		}})
 	}, func(*App) {})
 	h.ask(ada, "POST", "/api/records/boat", map[string]any{"values": map[string]any{"name": "Tern"}})
 	const host = "harbor.example.llocal.app"

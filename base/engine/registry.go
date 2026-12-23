@@ -28,6 +28,7 @@ type registry struct {
 	landings     map[string]Landing
 	sheet        *Sheet
 	unowned      bool
+	keepsPlaces  bool
 	undoneWhole  bool
 	remarks      []func(*ImportRun, func(string) int64) []string
 	checks       func(context.Context, *ImportRun, map[string]*ObjectMap, *sql.DB) (any, error)
