@@ -9,6 +9,10 @@ import (
 )
 
 func (e *Engine) sweep(ctx context.Context, j *Job) error {
+	// The write that asked for it can be in before its rule is in memory.
+	if err := e.LoadSame(ctx); err != nil {
+		return err
+	}
 	until := time.Now().Add(Slice)
 	for time.Now().Before(until) {
 		var removed int64
