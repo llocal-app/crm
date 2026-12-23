@@ -134,22 +134,20 @@ func (e *Engine) room(ctx context.Context, by string) (int64, error) {
 
 // dropStale lets go of what nobody finished within a day.
 func (e *Engine) dropStale(ctx context.Context) error {
-	pieces.Lock()
-	defer pieces.Unlock()
-	var old []string
-	err := Each(ctx, e.db, `DELETE FROM upload WHERE created_at < ? RETURNING id`, []any{e.Now().AddDate(0, 0, -1).UTC().Format(Stamp)}, func(rows *sql.Rows) error {
-		var id string
-		err := rows.Scan(&id)
-		old = append(old, id)
-		return err
-	})
-	for _, id := range old {
-		err = CmpErr(err, e.dropPart(id))
+	old, err := Table(ctx, e.db, `SELECT id FROM upload WHERE created_at < ?`, e.Now().AddDate(0, 0, -1).UTC().Format(Stamp))
+	for _, u := range old {
+		err = CmpErr(err, e.letGoOf(ctx, Str(u["id"])))
 	}
 	return err
 }
 
-func (e *Engine) dropPart(id string) error {
+// letGoOf takes the row away first: a piece on its way asks for it, and then finds none to be written for.
+func (e *Engine) letGoOf(ctx context.Context, id string) error {
+	if err := e.Write(ctx, nil, func(w *Work) error { return w.Exec(`DELETE FROM upload WHERE id = ?`, id) }); err != nil {
+		return err
+	}
+	pieces.Lock()
+	defer pieces.Unlock()
 	if err := e.Data.Remove(e.partOf(id)); !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
@@ -291,16 +289,10 @@ func (e *Engine) whole(ctx context.Context, v *Viewer, u *Upload) (*Upload, erro
 }
 
 func (e *Engine) DropUpload(ctx context.Context, v *Viewer, id string) error {
-	u, err := e.Upload(ctx, v, id)
-	if err != nil || u.File != nil {
-		return err
-	}
 	wholes.Lock()
 	defer wholes.Unlock()
-	pieces.Lock()
-	defer pieces.Unlock()
-	if _, err := e.db.ExecContext(ctx, `DELETE FROM upload WHERE id = ? AND file_id IS NULL`, id); err != nil {
+	if u, err := e.Upload(ctx, v, id); err != nil || u.File != nil {
 		return err
 	}
-	return e.dropPart(id)
+	return e.letGoOf(ctx, id)
 }
