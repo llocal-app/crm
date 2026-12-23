@@ -197,18 +197,18 @@ func (e *Engine) saidLately(ctx context.Context, v *Viewer, on map[int64]Hit, by
 	})
 }
 
-// Heard is how much was said on a record, by how many.
-type Heard struct{ Said, By int64 }
+// Chatter is how much was said on a record, by how many.
+type Chatter struct{ Said, By int64 }
 
 // Talked counts the notes on some records that the reader may hear.
-func (e *Engine) Talked(ctx context.Context, v *Viewer, records []int64) (map[int64]Heard, error) {
-	c, out := e.Catalog(), map[int64]Heard{}
+func (e *Engine) Talked(ctx context.Context, v *Viewer, records []int64) (map[int64]Chatter, error) {
+	c, out := e.Catalog(), map[int64]Chatter{}
 	s := e.Select(c, v, c.ByName["record"], false)
 	query := fmt.Sprintf(`SELECT l.record_id, count(DISTINCT i.id), count(DISTINCT i.created_by) FROM conversation_link l JOIN conversation c ON c.id = l.conversation_id JOIN item i ON i.conversation_id = c.id JOIN record lr ON lr.id = l.record_id
 		WHERE l.record_id IN (%s) AND i.kind = 'note' AND (%s) IS 1 AND (%s) IS 1 GROUP BY 1`, Ints(records), s.heard("c", "i"), s.Whichever("lr"))
 	return out, Each(ctx, e.db, query, append(s.args, e.Params(c, v)...), func(rows *sql.Rows) error {
 		var id int64
-		var t Heard
+		var t Chatter
 		err := rows.Scan(&id, &t.Said, &t.By)
 		out[id] = t
 		return err
