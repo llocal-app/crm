@@ -78,6 +78,10 @@ func (e *Engine) ConnectByPassword(ctx context.Context, v *Viewer, in ByPassword
 	}
 	in.Address = strings.ToLower(strings.TrimSpace(in.Address))
 	l := &Login{User: cmp.Or(strings.TrimSpace(in.User), in.Address), Password: pasted(in.Password), IMAP: strings.ToLower(strings.TrimSpace(in.IMAP)), SMTP: withPort(in.SMTP)}
+	if l.verdict() != "" {
+		// Its word for who wrote is believed, so the mailbox is the address's own.
+		l.User = in.Address
+	}
 	if err := e.mayOwn(ctx, v, in.Address); err != nil {
 		return 0, err
 	}
@@ -210,6 +214,8 @@ func (w *Work) unjoin(which string, args ...any) error {
 	return w.Exec(`UPDATE connection SET state = 'disconnected', token = NULL, disconnected_at = '`+w.Now+`', error = '' WHERE state <> 'disconnected' AND `+which, args...)
 }
 
+var ownStays = i18n.T("mail.own_stays", "A mailbox always writes as its own address.")
+
 // AnAddress is another address a mailbox by password writes as: through its own server, or one that is that address's alone.
 type AnAddress struct {
 	Address  string `json:"address"`
@@ -234,10 +240,14 @@ func boundAddress(mailbox int64, address string) string {
 
 // WriteAs has a mailbox by password write as another address too, which new letters then go from.
 func (e *Engine) WriteAs(ctx context.Context, v *Viewer, mailbox int64, a AnAddress) error {
-	if _, err := e.byPasswordOf(ctx, v, mailbox); err != nil {
+	own, err := e.byPasswordOf(ctx, v, mailbox)
+	if err != nil {
 		return err
 	}
-	if a.Address = strings.ToLower(strings.TrimSpace(a.Address)); len(a.Name) > 200 {
+	switch a.Address = strings.ToLower(strings.TrimSpace(a.Address)); {
+	case a.Address == own:
+		return RefusingOn("address", ownStays)
+	case len(a.Name) > 200:
 		return RefusingOn("name", i18n.T("mail.long_name", "A name is 200 characters at most."))
 	}
 	if err := e.mayOwn(ctx, v, a.Address); err != nil {
@@ -284,7 +294,7 @@ func (e *Engine) WriteAsNoMore(ctx context.Context, v *Viewer, mailbox int64, ad
 		return err
 	}
 	if address == own {
-		return Refusing(400, i18n.T("mail.own_stays", "A mailbox always writes as its own address."))
+		return Refusing(400, ownStays)
 	}
 	return e.Write(ctx, v, func(w *Work) error {
 		if err := w.Exec(`DELETE FROM mailbox_address WHERE mailbox_id = ? AND address = ?`, mailbox, address); err != nil {

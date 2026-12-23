@@ -23,7 +23,7 @@ import { PasswordApi, Servers } from './api';
       </form>
     } @else {
       @let s = at()!;
-      <div class="bp-who"><app-i m="mail" [s]="18" /><b>{{ address() }}</b>@if (s.name) {<span class="meta">{{ s.name }}</span>}<button type="button" class="btn quiet sm" (click)="again()">{{ t('mail.change', 'Change') }}</button></div>
+      <div class="bp-who"><app-i m="mail" [s]="18" /><b>{{ address() }}</b>@if (s.name || s.imap; as where) {<span class="meta">{{ where }}</span>}<button type="button" class="btn quiet sm" (click)="again()">{{ t('mail.change', 'Change') }}</button></div>
       @if (s.by === 'forwarded') {
         <p class="bp-say">{{ t('mail.forwarded', 'Cloudflare passes this mail on to another mailbox. Connect that one, then add this address to it.') }}</p>
         <div class="bp-go"><button type="button" class="btn primary" (click)="address.set(''); again()">{{ t('mail.connect_that', 'Connect that mailbox') }}</button></div>

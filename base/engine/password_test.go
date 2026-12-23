@@ -344,6 +344,9 @@ func TestAnAddressWithAServerOfItsOwn(t *testing.T) {
 	if refused := p.e.WriteAs(p.ctx, cal, 1, own); len(relay.Tried()) != 0 || err == nil || err.(*Error).Status != 403 || refused == nil || refused.(*Error).Status != 404 {
 		t.Errorf("someone no Admin: a shared mailbox %v, another's address %v", err, refused)
 	}
+	if err := p.e.WriteAs(p.ctx, p.ada, 1, AnAddress{Address: "ada.pine@gmail.com", SMTP: own.SMTP, User: own.User, Password: own.Password}); err == nil {
+		t.Error("the mailbox's own address was given another server")
+	}
 	p.must(p.e.WriteAs(p.ctx, p.ada, 1, own))
 	if p.one(`SELECT count(*) FROM mailbox_address WHERE instr(server, ?) > 0`, []byte("relay-key")) != "0" {
 		t.Error("its key is kept in the clear")
