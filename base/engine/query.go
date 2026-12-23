@@ -726,7 +726,8 @@ func (e *Engine) Prepare(c *Catalog, v *Viewer, q *Query) (*Select, error) {
 			s.Where = append(s.Where, "0")
 		} else {
 			s.search = true
-			s.Where = append(s.Where, "search MATCH "+s.Arg(orNumbered(c, o, q.Words, match)), unindexed)
+			s.Where = append(s.Where, "search MATCH "+s.Arg(orNumbered(c, o, q.Words, match)))
+			s.unhidden(o, q.Words)
 		}
 	}
 	return s, nil
@@ -744,7 +745,24 @@ func (e *Engine) noScope() error {
 	return Refusing(400, i18n.T("query.scopes", "A list is of {scopes}.", "scopes", either(e.scopes())))
 }
 
-const unindexed = "r.object_id NOT IN (SELECT CAST(about AS INTEGER) FROM job WHERE kind = 'reindex')"
+// unhidden has whoever a field was just hidden from find what search holds of it no more: until a record is written there again,
+// they find it by its name alone. Nobody else misses anything meanwhile.
+func (s *Select) unhidden(among *Object, words string) {
+	if s.free || s.v == nil {
+		return
+	}
+	hidden := func(f *Field) bool { return f != nil && f.unsearched && s.e.Access.Field(s.v, f) == "hidden" }
+	for _, o := range s.c.family(among) {
+		if !hidden(o.name) && !slices.ContainsFunc(o.Fields, func(f *Field) bool { return f.Searchable && hidden(f) }) {
+			continue
+		}
+		written := fmt.Sprintf("r.object_id <> %d OR NOT EXISTS (SELECT 1 FROM job WHERE kind = '%s' AND about = '%[1]d' AND coalesce(progress ->> '$.after', 0) < r.id)", o.ID, hiding)
+		if !hidden(o.name) {
+			written += " OR r.id IN (SELECT rowid FROM search WHERE search MATCH " + s.Arg(matching(words, true)) + ")"
+		}
+		s.Where = append(s.Where, "("+written+")")
+	}
+}
 
 const ranked = "bm25(search, 10.0, 1.0)"
 
@@ -1435,7 +1453,8 @@ func (e *Engine) FindSQL(c *Catalog, v *Viewer, o *Object, words string, names b
 	if !names {
 		match = orNumbered(c, o, words, match)
 	}
-	s.Where = append(s.Where, "search MATCH "+s.Arg(match), unindexed)
+	s.Where = append(s.Where, "search MATCH "+s.Arg(match))
+	s.unhidden(o, words)
 	if names {
 		return s.SQL("r.id, r.object_id, r.name", fmt.Sprintf(" LIMIT %d", limit))
 	}

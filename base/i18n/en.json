@@ -1769,6 +1769,7 @@
   "inbound.unfound": "No {object, lower} has {value}, so nothing was changed.",
   "inbound.unsigned": "Its signature in {header} doesn’t match: it isn’t from the sender this address was given, or the secret differs.",
   "input.bold": "Bold",
+  "input.failed": "The choices didn’t load. Trying again…",
   "input.find": "Find",
   "input.link": "Link",
   "input.new": "New {object} “{name}”",

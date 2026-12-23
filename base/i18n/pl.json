@@ -1769,6 +1769,7 @@
   "inbound.unfound": "Żaden rekord typu {object, lower} nie ma wartości {value}, więc nic nie zmieniono.",
   "inbound.unsigned": "Podpis w nagłówku {header} się nie zgadza: nie pochodzi od nadawcy, któremu dano ten adres, albo sekret jest inny.",
   "input.bold": "Pogrubienie",
+  "input.failed": "Nie udało się wczytać wyborów. Próbujemy ponownie…",
   "input.find": "Znajdź",
   "input.link": "Link",
   "input.new": "Nowy rekord ({object}): „{name}”",

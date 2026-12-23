@@ -73,6 +73,16 @@ func TestAFieldNewlyHiddenIsOutOfSearchAtOnce(t *testing.T) {
 		t.Fatalf("a searchable field is not found: %v", hits)
 	}
 	ok(t, e.SetFieldAccess(ctx, ana, "account", "notes__c", map[string]string{"viewer": "hidden"}))
+	// Nothing else is gone meanwhile: he finds it by its name, and whoever sees the field by what is in it.
+	for _, finds := range []struct {
+		who   *base.Viewer
+		words string
+	}{{viewerVic, "acme"}, {ana, "acme"}, {ana, "quagmire"}} {
+		hits, page := must(e.Find(ctx, finds.who, finds.words, "", false, 20))(t), must(e.List(ctx, finds.who, base.Query{Object: "account", Words: finds.words}))(t)
+		if len(hits) != 1 || len(page.Records) != 1 {
+			t.Errorf("%s finds the account by %q: %d, and in a list %d", finds.who.Name, finds.words, len(hits), len(page.Records))
+		}
+	}
 	if hits := must(e.Find(ctx, viewerVic, "quagmire", "", false, 20))(t); len(hits) != 0 {
 		t.Errorf("a field hidden from Vic is still searched for him: %v", hits)
 	}
@@ -91,7 +101,7 @@ func TestAFieldNewlyHiddenIsOutOfSearchAtOnce(t *testing.T) {
 	must(e.MakeField(ctx, ana, base.FieldSpec{Object: "account", Label: "Memo", Type: "text", Searchable: true}))(t)
 	ok(t, e.Update(ctx, ana, "account", must(e.Find(ctx, ana, "acme", "", false, 20))(t)[0].ID, map[string]any{"memo__c": "kerfuffle"}, nil))
 	ok(t, e.SetFieldAccess(ctx, ana, "account", "phone", map[string]string{"viewer": "read_only"}))
-	if _, err := e.DB().Exec(`UPDATE job SET progress = json_object('after', (SELECT max(id) FROM record)) WHERE kind = 'reindex'`); err != nil {
+	if _, err := e.DB().Exec(`UPDATE job SET progress = json_object('after', (SELECT max(id) FROM record)) WHERE kind IN ('reindex', 'hide')`); err != nil {
 		t.Fatal(err)
 	}
 	ok(t, e.SetFieldAccess(ctx, ana, "account", "memo__c", map[string]string{"viewer": "hidden"}))
