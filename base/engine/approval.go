@@ -107,7 +107,7 @@ func (e *Engine) Approvals(ctx context.Context, v *Viewer) ([]Approval, error) {
 	teams, _ := json.Marshal(append([]int64{}, v.Teams...))
 	c := e.Catalog()
 	var changes []sql.NullString
-	err := Each(ctx, e.db, `SELECT a.id, a.record_id, r.object_id, r.name, a.request, a.requested_by, coalesce(u.name, fr.cause->>'by_name'), a.requested_at, a.approver_id, a.approver_team_id, g.name, f.name, fr.changed
+	err := Each(ctx, e.db, `SELECT a.id, a.record_id, r.object_id, r.name, a.request, a.requested_by, coalesce(u.name, fr.cause->>'by_name'), a.requested_at, a.approver_id, a.approver_team_id, g.name, f.name, coalesce(fr.changed, CASE WHEN a.kind IS NOT NULL THEN a.held END)
 		FROM approval a JOIN record r ON r.id = a.record_id LEFT JOIN _user u ON u.id = a.requested_by LEFT JOIN _group g ON g.id = a.approver_team_id
 		LEFT JOIN flow_run fr ON fr.id = a.flow_run_id LEFT JOIN flow_version fv ON fv.id = fr.flow_version_id LEFT JOIN flow f ON f.id = fv.flow_id
 		WHERE a.state = 'pending' AND r.deleted_at IS NULL AND (a.approver_id = ? OR a.approver_team_id IN (SELECT value FROM json_each(?))) ORDER BY a.requested_by IS NULL, a.id`, []any{v.ID, string(teams)}, func(rows *sql.Rows) error {
@@ -255,11 +255,20 @@ func (e *Engine) Approved(kind string, decided func(*Work, Decision) error) {
 	e.approved[kind] = decided
 }
 
-// Ask has people approve a step of the app's own, each apart. The record can still be changed while they do.
-func (w *Work) Ask(kind string, record, round int64, request string, whom ...int64) error {
+// Ask has people approve a step of the app's own, each apart. The record can still be changed while they do. changed is what
+// became of it since they were asked last, by field, to be shown beside the question.
+func (w *Work) Ask(kind string, record, round int64, request string, changed map[string][2]any, whom ...int64) error {
+	var held any
+	if len(changed) > 0 {
+		raw, err := json.Marshal(changed)
+		if err != nil {
+			return err
+		}
+		held = string(raw)
+	}
 	for _, id := range whom {
-		res, err := w.Tx.ExecContext(w.Ctx, `INSERT INTO approval (record_id, requested_by, approver_id, request, requested_at, kind, round) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			record, NullID(w.V.Self()), id, request, w.Now, kind, round)
+		res, err := w.Tx.ExecContext(w.Ctx, `INSERT INTO approval (record_id, requested_by, approver_id, request, requested_at, kind, round, held) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+			record, NullID(w.V.Self()), id, request, w.Now, kind, round, held)
 		if err != nil {
 			return err
 		}

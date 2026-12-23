@@ -3499,6 +3499,7 @@
   "tally.nothing": "{rule}: nothing called {name} points at {plural}.",
   "tally.rule": "{rule}: {problem}",
   "timeline.approved": "Approved",
+  "timeline.approved_changed": "Changed what was approved",
   "timeline.changed": "Changed",
   "timeline.changes": "Changes",
   "timeline.converted": "Converted",

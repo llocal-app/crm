@@ -3499,6 +3499,7 @@
   "tally.nothing": "{rule}: nic o nazwie {name} nie wskazuje na „{plural}”.",
   "tally.rule": "{rule}: {problem}",
   "timeline.approved": "Zatwierdzono",
+  "timeline.approved_changed": "Zmieniono to, czego dotyczy zgoda",
   "timeline.changed": "Zmieniono",
   "timeline.changes": "Zmiany",
   "timeline.converted": "Przekształcony",
