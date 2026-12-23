@@ -48,6 +48,7 @@ func (a *api) pages() {
 		{Route: "/api/prospecting", Page: "/prospecting"},
 		{Route: "/api/connections", Page: "/connections"},
 		{Route: "/api/capture/mine", Page: "/connections"},
+		{Route: "/api/capture/mailboxes", Page: "/connections"},
 		{Method: "POST", Route: "/api/unfiled/{kind}/{id}", Page: "{record:out.record_id}"},
 		{Route: "/api/unfiled", Page: "/unfiled"},
 		{Route: "/api/setup/connections", Page: "/setup/connections"},

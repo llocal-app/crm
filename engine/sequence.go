@@ -750,7 +750,7 @@ func (e *Engine) sequenceStep(ctx context.Context, enrolment, person, user, step
 			} else {
 				subject = "Re: " + firstSubject.String
 			}
-			id, err := w.compose(draft.To, nil, subject, draft.Body+"\n\n--\nUnsubscribe: "+link, nil, conversation.Int64, lastRef.String, []int64{person}, sendAt, "sequence", box.Int64)
+			id, err := w.compose("", draft.To, nil, subject, draft.Body+"\n\n--\nUnsubscribe: "+link, nil, conversation.Int64, lastRef.String, []int64{person}, sendAt, "sequence", box.Int64)
 			if err != nil {
 				return err
 			}

@@ -24,13 +24,15 @@ as an agent last walked it.
   keeps for the CRM, signed in to Google. In most companies anyone can; some keep it to
   Workspace admins.
 - Where the mailboxes are matters, so ask before starting, and say what it means:
+  - **One person, with a gmail.com address**: an app of type **Personal**: no review, no warning
+    screen, connected once. Follow "One person, on gmail.com" below in place of steps 1 to 5.
   - **All in one Google Workspace, and the project in that Workspace's organisation**: Audience
     can be **Internal**: no review by Google, and each mailbox connects once.
-  - **A gmail.com address**, or **a project in another organisation than the mailboxes** (a
-    developer's own, say): Audience is **External**, in Google's Testing mode. Each person must be
-    listed as a test user, Google shows them an unverified-app screen they press past, and a
-    mailbox connects again every 7 days. A gmail.com account has no organisation at all
-    ("No organization").
+  - **Several gmail.com addresses**, or **a project in another organisation than the mailboxes** (a
+    developer's own, say): Audience is **External**, and **Publish app** once it is made. Google
+    shows each person an unverified-app screen they press past. Left in Testing, each must be
+    listed as a test user and connect again every 7 days. A gmail.com account has no organisation
+    at all ("No organization").
 
 ## What the CRM gives you
 
@@ -48,6 +50,28 @@ Tell the person the plan (`crm-agent-setup`, section 4): "In your Google Cloud I
 project for the CRM (or use <the one you keep>), switch on the Gmail and Calendar APIs, set up
 its sign-in screen as <Internal or External>, and make a web client for the CRM. Undo: delete
 the client, or shut the project down."
+
+## One person, on gmail.com
+
+Google's documents say this; nobody has walked it with this CRM yet, so trust the screen over it.
+
+1. **The app.** The person signs in to Google as the gmail.com address they write from, and no
+   other: only the account that makes the app can connect to it, and its type can't be changed
+   later. From `https://support.google.com/cloud/answer/15544987` open the **Personal mode
+   onboarding page**. Application type **Web application**; under Authorized redirect URIs exactly
+   the `return_address`; **Use this client for an AI-powered agent** unticked; Create; then
+   **Download JSON**, which Google offers only then. The file is a secret: step 6 below.
+2. **The Gmail API and the Google Calendar API**, enabled in the project that made.
+3. Step 6 below. With one person in the CRM there is no Test: the path's last step, **Connect my
+   mailbox**, is it. Check: `connection_status` says connected, with no `expires_at`.
+
+They have an app in Testing already: make the Personal one and bring its file in the same way, then
+Connect my mailbox once more. Everything kept stays.
+
+**They write from an address at their own domain too.** Gmail holds it: Settings, Accounts, Send
+mail as. A minute after it is verified there, My mailbox lists it under **Writes as**; a new mail
+goes from Gmail's default, an answer from the address it was written to. On the same card,
+**Strangers' mail, Only to…** keeps their family's mail out of the CRM: ask them, it is their choice.
 
 ## The steps, each with its check
 
@@ -68,10 +92,11 @@ the client, or shut the project down."
      `app_name`, Save. Its old name is what people would see on Google's screens otherwise.
    - **Audience**: Internal only as said above. With a gmail.com mailbox, or the project in
      another organisation, Audience offers **Make internal**: never press it. Google would refuse
-     every such mailbox (`org_internal`).
+     every such mailbox (`org_internal`). For External press **Publish app** there; where it is
+     greyed out, Branding wants a home page and a privacy link first.
 
-   Check: Branding shows `app_name`, and Audience says what was agreed (Internal, or External in
-   Testing).
+   Check: Branding shows `app_name`, and Audience says what was agreed (Internal, or External, In
+   production).
 4. **The permissions.** At `https://console.cloud.google.com/auth/scopes`: Add or remove scopes,
    then under Manually add scopes paste the `scopes` (the CRM's **Copy all**), Add to table,
    Update, Save. Check: the list shows each one as Google names it: `openid`,
@@ -113,9 +138,9 @@ the client, or shut the project down."
   sign-in, Continue and Select all.
 - **Each person** connects their own mailbox the same way: their own sign-in and consent. Tell
   the Admin to tell them.
-- **External, in Testing**: before anyone connects, list each person's address as a test user at
-  `https://console.cloud.google.com/auth/audience?project=<project id>`, Test users, Add users
-  (ask for the list). Each connects again every 7 days.
+- **External, left in Testing**: before anyone connects, list each person's address as a test user
+  at `https://console.cloud.google.com/auth/audience?project=<project id>`, Test users, Add users
+  (ask for the list). Each connects again every 7 days, and once more after the app is published.
 - **A shared support address**: Connections, Support inbox, **Connect a support mailbox**, then
   sign in at Google as that address: a stop. Its new mail becomes cases.
 
@@ -147,7 +172,7 @@ own page there).
   in the Google Admin console (Security, Access and data control, API controls): their console,
   their yes; say what it changes first.
 - **A mailbox later says Needs you, or "Connect again"**: Google ended the grant (7 days in
-  Testing; a password change; revoked). The person presses Connect again.
+  Testing; a password change; revoked); the bell told them. The person presses Connect again.
 
 ## Undo
 

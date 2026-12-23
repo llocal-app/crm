@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"net/mail"
 	"regexp"
 	"slices"
 	"strconv"
@@ -31,6 +32,9 @@ import (
 //  6. Inbound: a stranger who wrote first: held, the person's alone and on nothing, for
 //     heldFor, in their From outside list, then gone for good. Not what their mailbox filed
 //     away from their own mail (Gmail's Updates, Promotions, Social, Forums).
+//
+// A form's mail is judged as its visitor's. Where a person keeps strangers' mail only for some
+// of their addresses, 5 and 6 hold for mail to or from those alone.
 //
 // "The company" is its domains (Setup's list, filled from the mailboxes connected), the
 // domains of the addresses of the people who use the CRM, unless anyone can have one there,
@@ -58,6 +62,7 @@ type capturer struct {
 	own   map[string]bool // the company's domains
 	ours  map[string]bool // its people's addresses, and their own others
 	yours map[string]bool // the person's own addresses
+	homes map[string]bool // and the domains they are at, where not anyone can have one
 	never []string        // the company's never rules and the person's: an address or *@domain
 	roles map[string]bool // the company's role addresses that are not sales, by the part before the @
 	user  int64
@@ -66,9 +71,10 @@ type capturer struct {
 
 // capturing is what a person's capture is judged by now.
 func (e *Engine) capturing(ctx context.Context, user int64) (*capturer, error) {
-	k := &capturer{own: map[string]bool{}, ours: map[string]bool{}, yours: map[string]bool{}, roles: map[string]bool{}, user: user}
+	k := &capturer{own: map[string]bool{}, ours: map[string]bool{}, yours: map[string]bool{}, homes: map[string]bool{}, roles: map[string]bool{}, user: user}
 	if err := base.Each(ctx, e.DB(), `SELECT domain, 1, '', 0, 0 FROM company_domain UNION ALL SELECT lower(email), 0, name, id, 0 FROM _user WHERE email <> ''
-		UNION ALL SELECT address, 0, '', user_id, 1 FROM user_address`, nil, func(rows *sql.Rows) error {
+		UNION ALL SELECT address, 0, '', user_id, 1 FROM user_address
+		UNION ALL SELECT a.address, 0, '', m.user_id, 1 FROM mailbox_address a JOIN mailbox m ON m.id = a.mailbox_id WHERE m.user_id IS NOT NULL`, nil, func(rows *sql.Rows) error {
 		var a, name string
 		var domain, other bool
 		var id int64
@@ -77,11 +83,17 @@ func (e *Engine) capturing(ctx context.Context, user int64) (*capturer, error) {
 		case domain:
 			k.own[a] = true
 		default:
-			k.ours[a], k.yours[a] = true, id == user
-			if _, d, _ := strings.Cut(a, "@"); !other && base.NormalDomain(d) != "" {
+			k.ours[a] = true
+			_, d, _ := strings.Cut(a, "@")
+			free := base.NormalDomain(d) == ""
+			if !other && !free {
 				k.own[d] = true
 			}
-			if id == user && !other {
+			if id != user {
+				break
+			}
+			k.yours[a], k.homes[d] = true, !free
+			if !other {
 				k.name = base.NormalName(name, false)
 			}
 		}
@@ -115,13 +127,38 @@ func (k *capturer) inside(a string) bool {
 	return k.ours[a] || k.own[d]
 }
 
-// shut says an address is one never captured.
-func (k *capturer) shut(a string) bool {
-	_, d, _ := strings.Cut(a, "@")
-	return slices.ContainsFunc(k.never, func(p string) bool {
-		on, ok := strings.CutPrefix(p, "*@")
-		return p == a || ok && (d == on || strings.HasSuffix(d, "."+on))
+// among says one of these addresses is on a list of addresses and *@domains.
+func among(list []string, addresses ...string) bool {
+	return slices.ContainsFunc(addresses, func(a string) bool {
+		_, d, _ := strings.Cut(a, "@")
+		return slices.ContainsFunc(list, func(p string) bool {
+			on, ok := strings.CutPrefix(p, "*@")
+			return p == a || ok && (d == on || strings.HasSuffix(d, "."+on))
+		})
 	})
+}
+
+// shut says an address is one never captured.
+func (k *capturer) shut(a string) bool { return among(k.never, a) }
+
+// form is whose a form's mail is: sent by a machine, or from an address of the company's own to the
+// company alone, it names the one person outside to answer.
+func (k *capturer) form(m Message) *mail.Address {
+	home := func(a string) bool {
+		_, d, _ := strings.Cut(a, "@")
+		return k.inside(a) || k.homes[d]
+	}
+	// A colleague who has answers go to an address outside is no form.
+	own := home(m.From) && (k.yours[m.From] || !k.ours[m.From]) && !slices.ContainsFunc(slices.Concat(m.To, m.Cc), func(a string) bool { return !home(strings.ToLower(a)) })
+	to, err := mail.ParseAddressList(m.ReplyTo)
+	if err != nil || len(to) != 1 || bulk(m) || !own && !k.noisy(m.From) {
+		return nil
+	}
+	visitor := &mail.Address{Name: to[0].Name, Address: strings.ToLower(to[0].Address)}
+	if !base.EmailForm.MatchString(visitor.Address) || k.noisy(visitor.Address) || home(visitor.Address) {
+		return nil
+	}
+	return visitor
 }
 
 // self says an address anyone could have is the person's own, by its name or the name it came with.
@@ -450,7 +487,7 @@ func (e *Engine) Unfiled(ctx context.Context, v *base.Viewer) (*Outside, error) 
 	if err := base.Each(ctx, e.DB(), `SELECT 'thread', c.id, i.id, c.subject, coalesce(ep.address, ''), coalesce(ep.name, ''), substr(i.body, 1, 300), i.occurred_at, c.item_count, c.held_until, c.kind = 'meeting', c.kind = 'chat'
 		FROM conversation c JOIN item i ON i.id = (SELECT max(id) FROM item WHERE conversation_id = c.id)
 		LEFT JOIN endpoint ep ON ep.id = (SELECT p.endpoint_id FROM item x JOIN participant p ON p.item_id = x.id JOIN endpoint e ON e.id = p.endpoint_id WHERE x.conversation_id = c.id
-			AND e.user_id IS NULL AND e.address NOT IN (SELECT address FROM mailbox) AND e.address NOT IN (SELECT lower(email) FROM _user) AND NOT EXISTS (SELECT 1 FROM company_domain WHERE domain = e.domain)
+			AND e.user_id IS NULL AND e.address NOT IN (SELECT address FROM mailbox_address) AND e.address NOT IN (SELECT lower(email) FROM _user) AND NOT EXISTS (SELECT 1 FROM company_domain WHERE domain = e.domain)
 			ORDER BY p.role <> 'from', x.id LIMIT 1)
 		WHERE c.private_user_id = ?1 AND c.kind IN ('email', 'meeting', 'chat') AND NOT EXISTS (SELECT 1 FROM conversation_link WHERE conversation_id = c.id)
 		UNION ALL SELECT 'event', x.id, 0, x.subject, coalesce(ep.address, ''), coalesce(ep.name, ''), substr(coalesce(x.description, ''), 1, 300), x.start_at, 1, NULL, 1, 0
@@ -704,7 +741,7 @@ func (e *Engine) NotSales(ctx context.Context, v *base.Viewer, item int64, never
 	var address, kind string
 	var mine bool
 	err := e.DB().QueryRowContext(ctx, `SELECT i.conversation_id, i.kind, coalesce((SELECT ep.address FROM participant p JOIN endpoint ep ON ep.id = p.endpoint_id WHERE p.item_id = i.id AND ep.kind = 'email'
-		AND ep.user_id IS NULL AND ep.address NOT IN (SELECT address FROM mailbox) AND NOT EXISTS (SELECT 1 FROM company_domain WHERE domain = ep.domain) ORDER BY p.role <> 'from' LIMIT 1), ''),
+		AND ep.user_id IS NULL AND ep.address NOT IN (SELECT address FROM mailbox_address) AND NOT EXISTS (SELECT 1 FROM company_domain WHERE domain = ep.domain) ORDER BY p.role <> 'from' LIMIT 1), ''),
 		EXISTS (SELECT 1 FROM mailbox m WHERE m.id = i.mailbox_id AND m.user_id = ?2) OR EXISTS (SELECT 1 FROM participant p JOIN endpoint ep ON ep.id = p.endpoint_id WHERE p.item_id = i.id AND ep.user_id = ?2)
 		FROM item i JOIN conversation c ON c.id = i.conversation_id WHERE i.id = ?1 AND c.kind IN ('email', 'meeting', 'chat')
 		AND (i.kind = 'email' AND i.delivery IS NULL AND i.created_by IS NULL AND i.mailbox_id IS NOT NULL OR i.kind = 'meeting' AND i.ref LIKE 'zoom:%' OR i.kind = 'chat' AND i.ref LIKE 'slack:%')`, item, v.ID).Scan(&conversation, &kind, &address, &mine)

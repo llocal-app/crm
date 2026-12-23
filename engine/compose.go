@@ -12,11 +12,12 @@ import (
 	"time"
 
 	base "github.com/llocal-app/crm/base/engine"
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 // Writing from the CRM: a message on a record, from a template or not, with merge fields, the
 // person's signature, files from the record and "send later"; logged at once, sent through
-// the person's own mailbox by the outbox, never SMTP. Templates are one home for the
+// the person's own mailbox by the outbox. Templates are one home for the
 // composer, flows, sequences and case replies. And what a person does with mail the CRM kept:
 // mark a thread private, stop logging an address, save the whole of a message to a record,
 // make a contact of a sender at a known account.
@@ -25,16 +26,18 @@ import (
 type Draft struct {
 	Record   int64    `json:"record_id"` // the record it is written on
 	Person   int64    `json:"person_id"` // a lead or contact it is to, whose address it goes to
+	From     string   `json:"from"`      // one of the person's own addresses
 	To       []string `json:"to"`
 	Cc       []string `json:"cc"`
 	Bcc      []string `json:"bcc"`
 	Subject  string   `json:"subject"`
 	Body     string   `json:"body"`
 	Template *int64   `json:"template_id"`
-	Files    []int64  `json:"file_ids"` // files on the record
-	ReplyTo  int64    `json:"reply_to"` // a message it answers, in its thread
-	SendAt   string   `json:"send_at"`  // send later: 2026-12-08T15:00:00Z
-	Key      string   `json:"key"`      // the composer's own for this message: sent twice with one key, it goes once
+	Files    []int64  `json:"file_ids"`    // files on the record
+	ReplyTo  int64    `json:"reply_to"`    // a message it answers, in its thread
+	SendAt   string   `json:"send_at"`     // send later: 2026-12-08T15:00:00Z
+	Remind   int      `json:"remind_days"` // with no answer by then, a task to follow up
+	Key      string   `json:"key"`         // the composer's own for this message: sent twice with one key, it goes once
 	// Quote is a quote the message sends, written on its opportunity (or on the quote, when it
 	// has none): sending shares it, and QuoteLink in the words becomes its customer's link.
 	// Share is the quote as its owner reads it, which the main package draws.
@@ -49,7 +52,8 @@ const QuoteLink = "{{Quote.Link}}"
 // Drafted is a message filled in: its merge fields worked out, the signature under it.
 type Drafted struct {
 	From    string   `json:"from"`
-	System  string   `json:"system"` // the system the mailbox it goes from is at: google, microsoft, or standin, which mails nobody
+	System  string   `json:"system"`  // the system the mailbox it goes from is at: google, microsoft, or standin, which mails nobody
+	Writers []Writer `json:"writers"` // the addresses it could go from
 	To      []string `json:"to"`
 	Cc      []string `json:"cc"`
 	Bcc     []string `json:"bcc"`
@@ -214,9 +218,11 @@ func (e *Engine) draft(ctx context.Context, v *base.Viewer, d Draft, gaps bool) 
 			}
 		}
 	}
-	if err := base.Ignore(e.DB().QueryRowContext(ctx, `SELECT m.address, g.kind FROM mailbox m JOIN connection n ON n.id = m.connection_id JOIN integration g ON g.id = n.integration_id
-		WHERE m.kind = 'personal' AND m.user_id = ? AND m.is_active = 1 AND n.state = 'connected' ORDER BY m.id LIMIT 1`, v.ID).Scan(&out.From, &out.System), sql.ErrNoRows); err != nil {
+	if out.Writers, err = e.writers(ctx, v, d); err != nil {
 		return nil, err
+	}
+	if len(out.Writers) > 0 {
+		out.From, out.System = out.Writers[0].Address, out.Writers[0].System
 	}
 	out.OptedOut = []string{}
 	for _, a := range slices.Concat(out.To, out.Cc, out.Bcc) {
@@ -285,6 +291,9 @@ func (e *Engine) SendEmail(ctx context.Context, v *base.Viewer, d Draft) (*Sent,
 	if len(d.Files) > 10 {
 		bad = append(bad, base.FieldError{Field: "file_ids", Text: "Attach ten files at most."})
 	}
+	if d.Remind < 0 || d.Remind > 90 {
+		bad = append(bad, base.RefusingOn("remind_days", i18n.T("mail.remind", "A reminder comes 1 to 90 days after it goes.")).Fields...)
+	}
 	if len(bad) > 0 {
 		return nil, &base.Error{Status: 400, Fields: bad}
 	}
@@ -300,10 +309,6 @@ func (e *Engine) SendEmail(ctx context.Context, v *base.Viewer, d Draft) (*Sent,
 			return nil, base.CmpErr(base.Ignore(err, sql.ErrNoRows), &base.Error{Status: 400, Fields: []base.FieldError{{Field: "reply_to", Text: "Answer a message in a mail thread."}}})
 		}
 		replyRef = r.String
-	}
-	var box int64
-	if err := e.DB().QueryRowContext(ctx, `SELECT m.id FROM mailbox m WHERE m.address = ?`, got.From).Scan(&box); err != nil {
-		return nil, err
 	}
 	var quote *aShare
 	if d.Quote != 0 {
@@ -332,7 +337,15 @@ func (e *Engine) SendEmail(ctx context.Context, v *base.Viewer, d Draft) (*Sent,
 			}
 		}
 		var err error
-		if out.Item, err = w.compose(got.To, got.Cc, got.Subject, got.Body, d.Files, conversation, replyRef, []int64{d.Record}, at, "message", box); err != nil {
+		if out.Item, err = w.compose(got.From, got.To, got.Cc, got.Subject, got.Body, d.Files, conversation, replyRef, []int64{d.Record}, at, "message", got.Writers[0].box); err != nil {
+			return err
+		}
+		if d.Remind > 0 {
+			if err := e.Queue(w.Ctx, w.Tx, "chase", fmt.Sprint(out.Item), at.AddDate(0, 0, d.Remind)); err != nil {
+				return err
+			}
+		}
+		if err := w.wroteBack(v.ID, conversation); err != nil {
 			return err
 		}
 		for _, a := range got.Bcc {
@@ -364,10 +377,9 @@ func (e *Engine) SendEmail(ctx context.Context, v *base.Viewer, d Draft) (*Sent,
 
 // compose writes a message the CRM sends: its thread (a new one, or the one it answers), the
 // item that logs it as waiting, the records it is put on and the people it is to with their
-// accounts, and its row in the outbox.
-func (w *work) compose(to, cc []string, subject, body string, files []int64, conversation int64, replyRef string, on []int64, at time.Time, purpose string, box int64) (int64, error) {
-	var from string
-	if err := w.Tx.QueryRowContext(w.Ctx, `SELECT address FROM mailbox WHERE id = ?`, box).Scan(&from); err != nil {
+// accounts, and its row in the outbox. From "" is what the mailbox writes from by itself.
+func (w *work) compose(from string, to, cc []string, subject, body string, files []int64, conversation int64, replyRef string, on []int64, at time.Time, purpose string, box int64) (int64, error) {
+	if err := w.Tx.QueryRowContext(w.Ctx, `SELECT address FROM mailbox_address WHERE mailbox_id = ? ORDER BY address = ? DESC, is_default DESC LIMIT 1`, box, from).Scan(&from); err != nil {
 		return 0, err
 	}
 	if conversation == 0 {
@@ -447,8 +459,8 @@ func (w *work) compose(to, cc []string, subject, body string, files []int64, con
 	raw, _ := json.Marshal(append([]int64{}, files...))
 	toJSON, _ := json.Marshal(to)
 	ccJSON, _ := json.Marshal(append([]string{}, cc...))
-	return item, w.Exec(`INSERT INTO outbox (purpose, mailbox_id, user_id, to_addresses, cc_addresses, subject, body, file_ids, reply_to_ref, item_id, created_at, send_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, nullif(?, ''), ?, ?, ?)`, purpose, box, w.Me(), string(toJSON), string(ccJSON), strings.Join(strings.Fields(subject), " "), body, string(raw), replyRef, item, w.Now, at.UTC().Format(base.Stamp))
+	return item, w.Exec(`INSERT INTO outbox (purpose, mailbox_id, from_address, user_id, to_addresses, cc_addresses, subject, body, file_ids, reply_to_ref, item_id, created_at, send_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, nullif(?, ''), ?, ?, ?)`, purpose, box, from, w.Me(), string(toJSON), string(ccJSON), strings.Join(strings.Fields(subject), " "), body, string(raw), replyRef, item, w.Now, at.UTC().Format(base.Stamp))
 }
 
 // TakenBack is a message taken back before it went, as it was written, with the object of
@@ -472,8 +484,9 @@ func (e *Engine) CancelSend(ctx context.Context, v *base.Viewer, item int64) (*T
 		var to, cc, bcc, files string
 		var ref sql.NullString
 		if err := w.Tx.QueryRowContext(w.Ctx, `DELETE FROM outbox WHERE item_id = ? AND user_id = ? AND state = 'waiting' AND purpose = 'message'
-			RETURNING (SELECT conversation_id FROM item WHERE id = ?1), to_addresses, cc_addresses, coalesce(bcc_addresses, '[]'), subject, body, file_ids, reply_to_ref`,
-			item, v.ID).Scan(&conversation, &to, &cc, &bcc, &d.Subject, &d.Body, &files, &ref); err != nil {
+			RETURNING (SELECT conversation_id FROM item WHERE id = ?1), coalesce(from_address, ''), to_addresses, cc_addresses, coalesce(bcc_addresses, '[]'), subject, body, file_ids, reply_to_ref,
+			coalesce((SELECT CAST(round(julianday(run_at) - julianday(send_at)) AS INTEGER) FROM job WHERE kind = 'chase' AND about = CAST(?1 AS TEXT)), 0)`,
+			item, v.ID).Scan(&conversation, &d.From, &to, &cc, &bcc, &d.Subject, &d.Body, &files, &ref, &d.Remind); err != nil {
 			return base.CmpErr(base.Ignore(err, sql.ErrNoRows), refuse(409, "Only your own mail that hasn't gone yet can be taken back."))
 		}
 		for _, kept := range []struct {
@@ -495,6 +508,9 @@ func (e *Engine) CancelSend(ctx context.Context, v *base.Viewer, item int64) (*T
 		}
 		w.Events = append(w.Events, base.Event{Object: "activity", ID: item})
 		if err := w.Exec(`DELETE FROM item WHERE id = ?`, item); err != nil {
+			return err
+		}
+		if err := w.Exec(`DELETE FROM job WHERE kind = 'chase' AND about = ?`, fmt.Sprint(item)); err != nil {
 			return err
 		}
 		return w.Exec(`UPDATE conversation SET item_count = item_count - 1 WHERE id = ?`, conversation)
@@ -813,9 +829,11 @@ type Connection struct {
 // MailboxStatus is where a mailbox's sync got to, and what it sent and kept.
 type MailboxStatus struct {
 	base.MailboxStatus
-	DailyLimit  *int64 `json:"daily_limit"`
-	SentToday   int    `json:"sequence_sent_today"`
-	KeptThreads int    `json:"kept_threads"`
+	DailyLimit  *int64          `json:"daily_limit"`
+	SentToday   int             `json:"sequence_sent_today"`
+	KeptThreads int             `json:"kept_threads"`
+	Strangers   json.RawMessage `json:"strangers"` // the addresses whose mail with people the CRM doesn't know is kept; null: all of it is
+	Free        bool            `json:"free"`      // anyone can have an address at its domain, so its person's own mail comes to it too
 }
 
 // Connections is what Connections shows a person: whether secrets can be kept, the company's
@@ -896,11 +914,13 @@ func (e *Engine) ConnectionsOf(ctx context.Context, v *base.Viewer) (*Connection
 		}
 		own := Connection{Connection: c, Mailboxes: []MailboxStatus{}, Failures: c.Failures}
 		for _, box := range c.Mailboxes {
-			m := MailboxStatus{MailboxStatus: box}
+			m, strangers := MailboxStatus{MailboxStatus: box}, ""
 			if err := e.DB().QueryRowContext(ctx, `SELECT m.daily_limit, (SELECT count(*) FROM outbox WHERE purpose = 'sequence' AND mailbox_id = m.id AND created_at >= ?2 AND state = 'sent'),
-				(SELECT count(DISTINCT conversation_id) FROM item WHERE mailbox_id = m.id) FROM mailbox m WHERE m.id = ?1`, m.ID, day).Scan(&m.DailyLimit, &m.SentToday, &m.KeptThreads); err != nil {
+				(SELECT count(DISTINCT conversation_id) FROM item WHERE mailbox_id = m.id), coalesce(m.strangers, 'null') FROM mailbox m WHERE m.id = ?1`, m.ID, day).Scan(&m.DailyLimit, &m.SentToday, &m.KeptThreads, &strangers); err != nil {
 				return nil, err
 			}
+			_, domain, _ := strings.Cut(m.Address, "@")
+			m.Strangers, m.Free = json.RawMessage(strangers), slices.Contains(base.FreeMailDomains, domain)
 			own.Mailboxes = append(own.Mailboxes, m)
 		}
 		out.Connections = append(out.Connections, own)

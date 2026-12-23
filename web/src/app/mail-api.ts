@@ -6,8 +6,10 @@ import { FileInfo } from './base/record/api';
 import { num } from './base/format';
 
 /** A message as the composer sends it, and as the server fills it in. */
-export interface Draft { record_id: number; person_id?: number; to?: string[]; cc?: string[]; bcc?: string[]; subject?: string; body?: string; template_id?: number; file_ids?: number[]; reply_to?: number; send_at?: string; key?: string; quote_id?: number }
-export interface Drafted { from: string; system: string; to: string[]; cc: string[]; bcc: string[]; subject: string; body: string; unfilled: string[]; opted_out: string[] }
+export interface Draft { record_id: number; person_id?: number; from?: string; to?: string[]; cc?: string[]; bcc?: string[]; subject?: string; body?: string; template_id?: number; file_ids?: number[]; reply_to?: number; send_at?: string; /** With no answer in so many days, a task to follow up. */ remind_days?: number; key?: string; quote_id?: number }
+/** An address a mailbox writes as, with the name that goes beside it. */
+export interface SendsAs { address: string; name: string; is_default: boolean }
+export interface Drafted { from: string; system: string; /** Every address it could go from, the one it does first. */ writers: (SendsAs & { system: string })[]; to: string[]; cc: string[]; bcc: string[]; subject: string; body: string; unfilled: string[]; opted_out: string[] }
 export interface Sent { id: number; send_at: string; says: string }
 /** A message taken back before it went, as it was written, and the object of the record it was written on. */
 export interface TakenBack extends Draft { object: string }
@@ -23,6 +25,8 @@ export interface Mail {
   has_attachments: boolean; files: { id: number; name: string; size: number }[]; is_private: boolean; is_mine: boolean; system: string;
   /** The files a mail arrived with, by name: they stay at the provider, where its original opens them. */
   attached?: { name: string; size: number }[];
+  /** A form's mail, which is its visitor's: the address that sent it. */
+  through?: string;
 }
 export interface Offer { id: number; address: string; name: string; account_id: number; seen_at: string }
 
@@ -48,7 +52,8 @@ export interface App {
 }
 export interface Channel { id: number; name: string; host: string; created_at: string; used_by: number }
 export interface Teams { channels: Channel[]; notes: string[]; commands: boolean }
-export interface Box { id: number; address: string; kind: string; team_id: number | null; is_active: boolean; synced_at: string | null; filled_back_to_at: string | null; fill_back_to_at: string | null; error: string; daily_limit: number | null; sequence_sent_today: number; kept_threads: number }
+export interface Box { id: number; address: string; kind: string; team_id: number | null; is_active: boolean; synced_at: string | null; filled_back_to_at: string | null; fill_back_to_at: string | null; error: string; daily_limit: number | null; sequence_sent_today: number; kept_threads: number;
+  sends_as: SendsAs[]; /** The addresses whose mail with people the CRM doesn't know is kept; null: all of it is. */ strangers: string[] | null; /** Anyone can have an address at its domain. */ free: boolean }
 export interface Failure { id: number; mailbox_id: number | null; stream: string; slice_from: string; slice_to: string; error: string; tries: number; failed_at: string; retry_at: string | null }
 export interface Conn { id: number; system: string; account: string; user_id: number | null; 'user_id.name': string | null; granted: string[]; state: 'connected' | 'failing' | 'reconnect' | 'disconnected'; error: string; connected_at: string; expires_at: string | null; disconnected_at: string | null; mailboxes: Box[]; failures: Failure[] }
 export interface MailSettings { notice_mailbox_id: number | null; mail_days: number; personal_mail: string | null; sequence_daily_limit: number }
@@ -134,7 +139,7 @@ export class MailApi {
   /** A message taken back, waiting where its composer reads it as it was written, with no time; the page it was written on opens it again. */
   readonly retaken = signal<{ record: number; object: string; reply: number; open: boolean } | undefined>(undefined);
   giveBack(d: TakenBack, names: [string, string][], record = d.record_id, at?: string) {
-    localStorage.setItem(`crm.draft.mail.${record}.${d.reply_to || 0}`, JSON.stringify({ to: d.to, cc: d.cc, bcc: d.bcc, subject: d.subject, body: d.body, files: d.file_ids, names, at }));
+    localStorage.setItem(`crm.draft.mail.${record}.${d.reply_to || 0}`, JSON.stringify({ from: d.from, remind: d.remind_days, to: d.to, cc: d.cc, bcc: d.bcc, subject: d.subject, body: d.body, files: d.file_ids, names, at }));
     this.retaken.set({ record, object: d.object, reply: d.reply_to || 0, open: true });
   }
   /** Put back to go at its time after all: its composer closes, and what was kept for it there goes. */
@@ -158,6 +163,8 @@ export class MailApi {
   leaveOut() { return firstValueFrom(this.http.post<Decided>('/api/setup/capture/sweep', {})); }
   myCapture() { return firstValueFrom(this.http.get<MyCapture>('/api/capture/mine')); }
   saveMyCapture(r: Pick<MyCapture, 'addresses' | 'never'>) { return firstValueFrom(this.http.put<MyCapture>('/api/capture/mine', r)); }
+  /** Of mail with people the CRM doesn't know, what is to or from these alone is kept in a mailbox of the person's own; null: all of it. */
+  keepStrangers(mailbox: number, only: string[] | null) { return firstValueFrom(this.http.put(`/api/capture/mailboxes/${mailbox}`, { only })); }
   /** The person's From outside list. */
   unfiled() { return firstValueFrom(this.http.get<Outside>('/api/unfiled')); }
   decide(u: Pick<Unfiled, 'kind' | 'id'>, act: 'file' | 'lead' | 'not_sales', more: { record_id?: number; never?: Never } = {}) { return firstValueFrom(this.http.post<Decided>(`/api/unfiled/${u.kind}/${u.id}`, { act, ...more })); }

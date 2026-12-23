@@ -1627,11 +1627,13 @@ CREATE TABLE item (
   attached          TEXT NOT NULL DEFAULT '[]',   -- JSON: [{"name": "Contract redlines.pdf", "size": 24585}], the files it arrived with, left at the provider
   doc               TEXT,                    -- a note's words as a document, where they are more than body's plain ones
   source_owner_id   INTEGER REFERENCES source_owner(id),   -- who wrote what a move brought, while they are not here
+  first_key         INTEGER,                 -- the key of the id it was written with, where it left under another: an answer may name either
   CHECK ((ref IS NULL) = (ref_key IS NULL))
 ) STRICT;
 CREATE INDEX item_conversation ON item (conversation_id, occurred_at);
 CREATE INDEX item_waits ON item (source_owner_id) WHERE source_owner_id IS NOT NULL;
 CREATE UNIQUE INDEX item_ref ON item (ref_key) WHERE ref_key IS NOT NULL;
+CREATE INDEX item_first ON item (first_key) WHERE first_key IS NOT NULL;
 CREATE TRIGGER item_values BEFORE INSERT ON item
   WHEN NEW.direction NOT IN ('in', 'out') OR NEW.delivery NOT IN ('waiting', 'sent', 'failed', 'bounced')
   BEGIN SELECT RAISE(ABORT, 'item: a direction or delivery that is not allowed'); END;
@@ -1667,7 +1669,10 @@ CREATE TABLE item_reaction (             -- an emoji a colleague put on a note
   one in a million; a lookup compares `ref` itself, and one that finds a stranger there
   takes the next 64 bits.
 - **Threading.** A reply joins the conversation of the item whose `ref` is its
-  `reply_to_ref` or any id in its References header, found by the same hash. If two threads
+  `reply_to_ref` or any id in its References header, found by the same hash. A letter may leave
+  under an id its mailbox gives it, and pass a relay that gives it a third: so a first one names
+  itself in References, `first_key` keeps that id, and an answer that names neither is found by
+  the mailbox's own thread (`conversation.thread_ref`). If two threads
   turn out to be one, the engine moves the items and links of one into the other and deletes
   the emptied one; it never moves a case's conversation into another.
 - **What is kept of mail** is its text: the part this message added, without the quoted
@@ -2302,7 +2307,7 @@ CREATE TABLE connection (
   account          TEXT NOT NULL,                -- who it is there: an address, a workspace, an org id
   granted          TEXT NOT NULL DEFAULT '',     -- what was granted, as that system names it
   token            BLOB,                         -- sealed; NULL once revoked or removed
-  expires_at       TEXT CHECK (expires_at IS strftime('%Y-%m-%dT%H:%M:%SZ', expires_at)),   -- Google in "Testing" mode: must be connected again by then
+  expires_at       TEXT CHECK (expires_at IS strftime('%Y-%m-%dT%H:%M:%SZ', expires_at)),   -- must be connected again by then, where the system said so
   state            TEXT NOT NULL DEFAULT 'connected' CHECK (state IN ('connected', 'failing', 'reconnect', 'disconnected')),
   error            TEXT NOT NULL DEFAULT '',     -- in plain words, for Setup
   sync_position    TEXT NOT NULL DEFAULT '',     -- where its own sync got to (Zoom: the end of the last meeting read)
@@ -2330,10 +2335,19 @@ CREATE TABLE mailbox (
   is_active          INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
   give_out           TEXT CHECK (give_out IN ('turn', 'fewest')),   -- support: its cases given out in its team, in turn or to whoever has fewest open; NULL: the team holds them
   turn_id            INTEGER REFERENCES _user(id) ON DELETE SET NULL,   -- who had the last, in turn
+  strangers          TEXT,                          -- personal: of mail with people the CRM doesn't know, only what is to or from these is kept: JSON, ["ada@pine.example", "*@pine.example"]; NULL: all of it
   CHECK (kind <> 'personal' OR team_id IS NULL)
 ) STRICT;
 CREATE INDEX mailbox_connection ON mailbox (connection_id);
 CREATE INDEX mailbox_turn ON mailbox (turn_id) WHERE turn_id IS NOT NULL;
+
+CREATE TABLE mailbox_address (            -- what a mailbox may write as: its own address, and what Gmail's Send mail as holds
+  mailbox_id  INTEGER NOT NULL REFERENCES mailbox(id) ON DELETE CASCADE,
+  address     TEXT NOT NULL CHECK (address = lower(address)),
+  name        TEXT NOT NULL DEFAULT '',   -- what its system puts beside it; empty: the person's own
+  is_default  INTEGER NOT NULL DEFAULT 0 CHECK (is_default IN (0, 1)),   -- what a new letter goes from
+  PRIMARY KEY (mailbox_id, address)
+) STRICT, WITHOUT ROWID;
 
 CREATE TABLE sync_failure (
   id             INTEGER PRIMARY KEY,
@@ -2611,9 +2625,10 @@ CREATE TABLE outbox (
   sent_at       TEXT CHECK (sent_at IS strftime('%Y-%m-%dT%H:%M:%SZ', sent_at)),
   created_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')) CHECK (created_at IS strftime('%Y-%m-%dT%H:%M:%SZ', created_at))
 , notification_id INTEGER REFERENCES notification(id) ON DELETE CASCADE, bcc_addresses TEXT NOT NULL DEFAULT '[]', send_key TEXT,
-  record_id INTEGER REFERENCES record(id) ON DELETE CASCADE, flow_id INTEGER REFERENCES flow(id) ON DELETE CASCADE) STRICT;
+  record_id INTEGER REFERENCES record(id) ON DELETE CASCADE, flow_id INTEGER REFERENCES flow(id) ON DELETE CASCADE, from_address TEXT) STRICT;
 -- notification_id: a notice, the bell's line it mails. bcc_addresses: JSON, who else it goes to, unseen by the rest.
 -- send_key: the composer's own key for a message: sent twice with one key, it goes once.
+-- from_address: which of its mailbox's addresses it goes from, asked again as it leaves. NULL: the mailbox's own choice.
 -- record_id: what it tells of, which whoever here it goes to must still see. flow_id: the flow kept to a place that wrote it.
 CREATE UNIQUE INDEX outbox_send_key ON outbox (user_id, send_key) WHERE send_key IS NOT NULL;
 CREATE INDEX outbox_waiting   ON outbox (send_at) WHERE state = 'waiting';

@@ -14,7 +14,9 @@ and 2026-12-08 (the CRM's `docs/integrations/GOOGLE.md` has the rest, with each 
 | The permissions | `https://console.cloud.google.com/auth/scopes?project=<project id>` | Add or remove scopes; Manually add scopes; paste; Add to table; Update; Save |
 | The client | `https://console.cloud.google.com/auth/clients/create?project=<project id>` | Application type: Web application; Authorized redirect URIs: Add URI; "Use this client for an AI-powered agent" left unticked; Create; Download JSON |
 | The client, later | `https://console.cloud.google.com/auth/clients/<client id>?project=<project id>` | Its redirect URIs; Delete |
-| Test users (External) | `https://console.cloud.google.com/auth/audience?project=<project id>` | Test users, Add users |
+| Out of Testing (External) | `https://console.cloud.google.com/auth/audience?project=<project id>` | Publish app |
+| Test users (External, in Testing) | the same page | Test users, Add users |
+| One person's own app (*not walked yet*) | `https://support.google.com/cloud/answer/15544987`, its link to the Personal mode onboarding page | Web application; Authorized redirect URIs: Add URI; the AI agent box unticked; Create; Download JSON. Then the two APIs above, in the project it made |
 
 What was learned walking it:
 
@@ -35,6 +37,6 @@ its return address.
 
 The scopes to add are the ones `connection_setup` lists for `google`, and only those. Google's
 console lists `email` as `.../auth/userinfo.email`, and the others by their ends
-(`.../auth/gmail.readonly`); `openid` as it is. Gmail's are restricted and sensitive, which an
-External app in production would need Google's verification for; Internal, and Testing, need
-none.
+(`.../auth/gmail.readonly`); `openid` as it is. Gmail's are restricted and sensitive: an External
+app in production works unverified for up to 100 people, each past Google's warning; Internal and
+Personal need nothing.

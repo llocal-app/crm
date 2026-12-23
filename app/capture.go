@@ -22,6 +22,7 @@ import (
 //	POST   /api/setup/capture/sweep                take out, for good, what the rules now leave out; an Admin's, in the audit trail
 //	GET    /api/capture/mine                       the person's own: their other addresses, what they never capture, and the company's never list
 //	PUT    /api/capture/mine                       {addresses, never}: each list whole
+//	PUT    /api/capture/mailboxes/{id}             {only}: of mail with people the CRM doesn't know, a mailbox of one's own keeps what is to or from these addresses and *@domains alone; null: all of it
 //	GET    /api/unfiled                            the person's From outside list: items (held a fortnight, or kept to file) and asks (Zoom meetings with guests known by name)
 //	POST   /api/unfiled/{kind}/{id}                {act: file | lead | not_sales, record_id, never: address | domain, reason}: filed, a lead made, or deleted for good; in the audit trail
 //	POST   /api/unfiled/zoom/{id}                  {keep}: a Zoom meeting its host was asked about kept, with its transcript, to file; or forgotten
@@ -45,6 +46,15 @@ func (a *api) captureRoutes() {
 			return nil, err
 		}
 		return a.e.SetMyRules(r.Context(), v, in)
+	}))
+	a.Put("/api/capture/mailboxes/{id}", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
+		var in struct {
+			Only []string `json:"only"`
+		}
+		if err := app.Sent(r, &in); err != nil {
+			return nil, err
+		}
+		return nil, a.e.KeepStrangers(r.Context(), v, app.ID(r), in.Only)
 	}))
 	a.Get("/api/unfiled", a.As(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.Unfiled(r.Context(), v) }))
 	a.Post("/api/unfiled/{kind}/{id}", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
@@ -119,6 +129,10 @@ func (a *api) captureTools() {
 	a.Tool("PUT /api/capture/mine", kit.Tool{Name: "set_my_capture_rules", Title: "Change what is never captured for me",
 		Description: "Sets the person's own capture rules, each list whole: read my_capture_rules first and send it back changed. Not retroactive. Answers the rules and url, their mailbox's page.",
 		Input:       app.Args("addresses strings: their own other addresses", "never strings: addresses, or *@domain")})
+	a.Tool("PUT /api/capture/mailboxes/{id}", kit.Tool{Name: "keep_strangers_mail", Title: "Choose which strangers' mail is kept",
+		Description: "Sets which mail with people the CRM doesn't know a mailbox of the person's own keeps: what is to or from the addresses and *@domains in only, or with none given all of it. " +
+			"Mail with people in the CRM is kept either way. What that leaves out goes from their From outside list at once; it stays in the mailbox. Ask the person first.",
+		Input: app.Args("id integer: the mailbox, from connection_status", "only? strings: their business's addresses, or *@domain")})
 	a.Tool("GET /api/setup/capture", kit.Tool{Name: "capture_rules", Title: "See the company's capture rules",
 		Description: "For an Admin: the company's activity capture rules: its own domains (mail only among them is internal), the addresses and domains never captured, " +
 			"and the role addresses that aren't sales (jobs@, careers@ ..), with how many accounts are switched off for capture (a vendor is, by default). url is Setup's page."})

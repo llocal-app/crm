@@ -69,6 +69,10 @@ type fakeProvider struct {
 	// answers mail reads with what a provider must never send.
 	limited, failing int
 	hostile          string
+	// writesAs are the addresses under Google's Send mail as beside the account's own, each verified or
+	// not; lasts is how long a sign-in holds, in seconds, where Google says so.
+	writesAs []map[string]any
+	lasts    int
 	// uploaded is what upload sessions took, by the session's address; pieces counts the PUTs.
 	uploaded map[string][]byte
 	pieces   int
@@ -188,7 +192,11 @@ func (f *fakeProvider) token(w http.ResponseWriter, r *http.Request) {
 	if f.kind == "microsoft" {
 		scope = "openid email offline_access User.Read Mail.Read Mail.Send Calendars.ReadWrite"
 	}
-	f.write(w, 200, map[string]any{"access_token": f.access, "refresh_token": f.refresh, "expires_in": 3599, "scope": scope, "token_type": "Bearer"})
+	out := map[string]any{"access_token": f.access, "refresh_token": f.refresh, "expires_in": 3599, "scope": scope, "token_type": "Bearer"}
+	if f.lasts > 0 {
+		out["refresh_token_expires_in"] = f.lasts
+	}
+	f.write(w, 200, out)
 }
 
 // assertion checks Microsoft's client assertion against the certificate uploaded: PS256, the
@@ -257,6 +265,9 @@ func (f *fakeProvider) google(w http.ResponseWriter, r *http.Request) {
 			out["nextPageToken"] = "more"
 		}
 		f.write(w, 200, out)
+	case p == me+"/settings/sendAs":
+		own := !slices.ContainsFunc(f.writesAs, func(a map[string]any) bool { return a["isDefault"] == true })
+		f.write(w, 200, map[string]any{"sendAs": append([]map[string]any{{"sendAsEmail": f.account, "displayName": "", "isPrimary": true, "isDefault": own}}, f.writesAs...)})
 	case p == me+"/messages":
 		f.list(w, q)
 	case strings.HasPrefix(p, me+"/messages/") && strings.Contains(p, "/attachments/"):
@@ -450,7 +461,7 @@ func (f *fakeProvider) gmailSend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sent := &fakeMessage{ID: fmt.Sprintf("s%d", len(f.messages)+1), Thread: cmp.Or(m.ThreadID, fmt.Sprintf("t%d", len(f.messages)+1)), Date: time.Now(), Labels: []string{"SENT"}, Raw: raw,
-		Headers: map[string]string{"Message-ID": parsed.Header.Get("Message-ID"), "From": f.account, "To": parsed.Header.Get("To"), "Subject": parsed.Header.Get("Subject"),
+		Headers: map[string]string{"Message-ID": fmt.Sprintf("<s%d@mail.gmail.com>", len(f.messages)+1), "From": parsed.Header.Get("From"), "To": parsed.Header.Get("To"), "Subject": parsed.Header.Get("Subject"),
 			"In-Reply-To": parsed.Header.Get("In-Reply-To"), "References": parsed.Header.Get("References"), "X-Loop": parsed.Header.Get("X-Loop"), "Auto-Submitted": parsed.Header.Get("Auto-Submitted")}}
 	text, _ := io.ReadAll(parsed.Body)
 	if parsed.Header.Get("Content-Transfer-Encoding") == "base64" {

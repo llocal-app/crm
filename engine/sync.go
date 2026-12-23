@@ -47,7 +47,7 @@ func (e *Engine) syncMail(ctx context.Context, j *base.Job) error {
 			return err
 		}
 	}
-	if read, err := e.ReadNew(ctx, j, b.Box, box, until, func(m Message) error { return e.keepMail(ctx, b, box, m) }); err != nil || !read {
+	if read, err := e.ReadNew(ctx, j, b.Box, box, until, func(m Message) error { return e.keepMail(ctx, b, box, m, true) }); err != nil || !read {
 		return err
 	}
 	more, err := e.fillBack(ctx, j, b, box, until)
@@ -97,7 +97,7 @@ func (e *Engine) fillBack(ctx context.Context, j *base.Job, b *supportBox, box b
 			e.Changed(base.Event{Object: "connection", ID: 0})
 		}
 		for _, m := range got {
-			if err := e.keepMail(ctx, b, box, m); err != nil {
+			if err := e.keepMail(ctx, b, box, m, false); err != nil {
 				return false, err
 			}
 		}
@@ -146,7 +146,7 @@ func (e *Engine) retrySlices(ctx context.Context, j *base.Job, b *supportBox, bo
 				break
 			}
 			for _, m := range got {
-				if err := e.keepMail(ctx, b, box, m); err != nil {
+				if err := e.keepMail(ctx, b, box, m, false); err != nil {
 					return err
 				}
 			}
@@ -224,8 +224,8 @@ func answersMine(ctx context.Context, box base.Mailbox, b *supportBox, k *captur
 // the CRM knows, on them, their accounts and those accounts' open opportunities, with the
 // reason for each; with strangers only, as the person's alone and on nothing, held a while
 // when the stranger wrote first. A sender nobody knows at a known account's domain is offered
-// as a contact.
-func (e *Engine) keepMail(ctx context.Context, b *supportBox, box base.Mailbox, m Message) error {
+// as a contact. The bell rings for a new one someone the CRM knows wrote.
+func (e *Engine) keepMail(ctx context.Context, b *supportBox, box base.Mailbox, m Message, fresh bool) error {
 	if a, err := mail.ParseAddress(m.From); err == nil {
 		m.From, m.Name = strings.ToLower(a.Address), cmp.Or(m.Name, a.Name)
 	}
@@ -238,6 +238,26 @@ func (e *Engine) keepMail(ctx context.Context, b *supportBox, box base.Mailbox, 
 	}
 	if m.ID == "" || !base.EmailForm.MatchString(m.From) {
 		return nil
+	}
+	if b.capture == nil {
+		var err error
+		if b.capture, err = e.capturing(ctx, b.User.Int64); err != nil {
+			return err
+		}
+		var only sql.NullString
+		if err := e.DB().QueryRowContext(ctx, `SELECT strangers FROM mailbox WHERE id = ?`, b.ID).Scan(&only); err != nil {
+			return err
+		}
+		if only.Valid {
+			b.only = []string{}
+			json.Unmarshal([]byte(only.String), &b.only)
+		}
+	}
+	k, sender := b.capture, m.From
+	visitor := k.form(m)
+	if visitor != nil {
+		// Gmail puts every visitor's mail from one form in one thread.
+		m.From, m.Name, m.Thread = visitor.Address, visitor.Name, ""
 	}
 	var all, primary []string
 	for i, a := range slices.Concat([]string{m.From}, m.To, m.Cc) {
@@ -254,20 +274,18 @@ func (e *Engine) keepMail(ctx context.Context, b *supportBox, box base.Mailbox, 
 	r := base.MailRef(m.ID)
 	if err := e.DB().QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM item WHERE ref_key = ?1 AND ref = ?2), EXISTS (SELECT 1 FROM endpoint WHERE kind = 'email' AND is_ignored = 1 AND address IN (SELECT value FROM json_each(?5)))
 		OR EXISTS (SELECT 1 FROM capture_gone WHERE ref IN (?2, ?3)),
-		(SELECT c.id FROM conversation c WHERE c.kind = 'email' AND (c.thread_ref = ?3 AND ?3 <> '' OR c.id IN (SELECT i.conversation_id FROM item i WHERE i.ref_key IN (SELECT value FROM json_each(?4))))
-		ORDER BY c.id LIMIT 1)`, base.RefKey(r), r, m.Thread, refKeys(m), string(listed)).Scan(&seen, &ignored, &thread); err != nil {
+		coalesce((SELECT min(c.id) FROM item i JOIN conversation c ON c.id = i.conversation_id WHERE c.kind = 'email' AND (i.ref_key IN (SELECT value FROM json_each(?4)) OR i.first_key IN (SELECT value FROM json_each(?4)))),
+		(SELECT min(id) FROM conversation WHERE kind = 'email' AND thread_ref = ?3 AND ?3 <> ''))`, base.RefKey(r), r, m.Thread, refKeys(m), string(listed)).Scan(&seen, &ignored, &thread); err != nil {
+		return err
+	}
+	if seen == 1 && m.Thread != "" {
+		// What was written here learns its thread at the mailbox once it is read back: an answer is found by it whatever ids it names.
+		_, err := e.DB().ExecContext(ctx, `UPDATE conversation SET thread_ref = ? WHERE kind = 'email' AND thread_ref IS NULL AND id = (SELECT conversation_id FROM item WHERE ref_key = ? AND mailbox_id = ?)`, m.Thread, base.RefKey(r), b.ID)
 		return err
 	}
 	if seen == 1 || ignored == 1 {
 		return nil
 	}
-	if b.capture == nil {
-		var err error
-		if b.capture, err = e.capturing(ctx, b.User.Int64); err != nil {
-			return err
-		}
-	}
-	k := b.capture
 	var outside []string
 	for _, a := range all {
 		if !k.inside(a) && a != b.Address && !k.self(a, map[bool]string{true: m.Name}[a == m.From]) {
@@ -316,9 +334,12 @@ func (e *Engine) keepMail(ctx context.Context, b *supportBox, box base.Mailbox, 
 		}
 	}
 	strangers := len(people) == 0 && len(accounts) == 0
-	if strangers && !twoWay && !thread.Valid && (m.Filed || m.Date.Before(e.Now().Add(-heldFor))) {
+	if strangers && !thread.Valid && b.only != nil && !among(b.only, append(all, sender)...) {
+		return nil
+	}
+	if strangers && !twoWay && !thread.Valid && (m.Filed && visitor == nil || m.Date.Before(e.Now().Add(-heldFor))) {
 		// A stranger's mail is held a fortnight from when it came: older mail read back is not held at all,
-		// nor what their mailbox filed away from their own mail.
+		// nor what their mailbox filed away from their own mail, unless it is a form's.
 		return nil
 	}
 	var shared sql.NullString
@@ -326,6 +347,9 @@ func (e *Engine) keepMail(ctx context.Context, b *supportBox, box base.Mailbox, 
 		return err
 	}
 	owner := &base.Viewer{ID: b.User.Int64, Admin: true, Through: "mail"}
+	if visitor != nil {
+		owner.Through = sender
+	}
 	var item int64
 	err := e.write(ctx, owner, func(w *work) error {
 		conversation := thread.Int64
@@ -359,8 +383,8 @@ func (e *Engine) keepMail(ctx context.Context, b *supportBox, box base.Mailbox, 
 			}
 			ends[a] = id
 		}
-		// The mailbox's own address is its person's: what came through it, they were on.
-		if err := w.Exec(`UPDATE endpoint SET user_id = ? WHERE kind = 'email' AND address = ? AND person_id IS NULL AND user_id IS NULL`, b.User.Int64, b.Address); err != nil {
+		// The mailbox's own addresses are its person's: what came through it, they were on.
+		if err := w.Exec(`UPDATE endpoint SET user_id = ? WHERE kind = 'email' AND address IN (SELECT address FROM mailbox_address WHERE mailbox_id = ?) AND person_id IS NULL AND user_id IS NULL`, b.User.Int64, b.ID); err != nil {
 			return err
 		}
 		pick := func(list []string) []int64 {
@@ -387,6 +411,15 @@ func (e *Engine) keepMail(ctx context.Context, b *supportBox, box base.Mailbox, 
 		}
 		if strangers {
 			w.Events = append(w.Events, base.Event{Object: "unfiled", ID: b.User.Int64})
+		}
+		if mine {
+			if err := w.wroteBack(b.User.Int64, conversation); err != nil {
+				return err
+			}
+		} else if p, ok := people[m.From]; ok && fresh {
+			if err := w.wrote(b.User.Int64, conversation, p.id, subject); err != nil {
+				return err
+			}
 		}
 		// Who it is with ranks: the people it is from and to put its account's open opportunities
 		// on it; those only copied, only when nobody it is from or to is known; an account's
@@ -508,11 +541,12 @@ func (e *Engine) mails() {
 		return nil
 	})
 	e.Handle("sync_mail", e.syncMail)
+	e.Handle("chase", e.chase)
 	e.Handle("sync_calendar", e.syncCalendar)
 	e.Handle("push_event", e.pushEvent)
 	e.Handle("booking_reminder", e.remindBooking)
 	e.Handle("cancel_event", e.cancelled)
-	e.JobWords(map[string]string{"sync_mail": "Reading a person's mailbox", "sync_calendar": "Reading a person's calendar", "push_event": "Sending an event to a calendar",
+	e.JobWords(map[string]string{"sync_mail": "Reading a person's mailbox", "chase": "Reminding of mail nobody answered", "sync_calendar": "Reading a person's calendar", "push_event": "Sending an event to a calendar",
 		"cancel_event": "Taking an event off a calendar", "booking_reminder": "Reminding of a booked meeting", "sequence": "Sending sequences' steps"})
 	e.Roads("message", base.ByOwnBox)
 	e.Roads("sequence", base.ByOwnBox)
