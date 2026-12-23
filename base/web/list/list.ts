@@ -194,7 +194,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
         <div class="sheet skel-t" role="status" [attr.aria-label]="t('common.loading', 'Loading')">
           @for (r of bones; track r) {<div class="skel-r"><span class="skel sq"></span><span class="skel" [style.width.%]="18 + (r * 7) % 14"></span><span class="skel only-phone" [style.width.px]="56"></span><span class="skel" [style.width.%]="12 + (r * 5) % 9"></span><span class="skel only-phone" [style.width.px]="40"></span><span class="skel hide-phone" [style.width.%]="10"></span><span class="skel hide-phone" [style.width.%]="7 + (r * 3) % 5"></span><span class="skel hide-phone" [style.width.%]="6"></span></div>}
         </div>
-      } @else if (!rows().length) {
+      } @else if (!rows().length && !table()?.held()) {
         @if (narrowed()) {
           <app-state m="filters" [line]="chips().length === 1 && q() ? t('list.none_with', 'No {plural, lower} with “{q}”', { plural: o.plural_label, q: q() }) : t('list.none_match', 'No {plural, lower} match', { plural: o.plural_label })"><button type="button" class="btn" (click)="go({ f: [], scope: 'all', q: '' })">{{ t('list.clear_filters', 'Clear filters') }}</button></app-state>
         } @else {
@@ -295,6 +295,7 @@ export class List {
   protected readonly bones = [0, 1, 2, 3, 4, 5, 6, 7];
   protected readonly none = new Set<number>();
   private readonly end = viewChild<ElementRef<HTMLElement>>('end');
+  protected readonly table = viewChild(Table);
   protected readonly fsheetPop = viewChild<Pop>('fsheet');
   protected readonly arranging = signal(false);
   protected readonly reading = signal(false);

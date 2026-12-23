@@ -186,7 +186,7 @@ var registerOnce sync.Once
 
 // sqlReading works a formula out as SQL on a real SQLite, with each stored value written in as
 // a literal where its column would be.
-func sqlReading(t testing.TB, f *Formula, object string, over map[string]any, user *User) (any, bool) {
+func register() {
 	registerOnce.Do(func() {
 		for _, fn := range SQLFuncs() {
 			call := fn.Call
@@ -199,6 +199,10 @@ func sqlReading(t testing.TB, f *Formula, object string, over map[string]any, us
 			})
 		}
 	})
+}
+
+func sqlReading(t testing.TB, f *Formula, object string, over map[string]any, user *User) (any, bool) {
+	register()
 	expr, err := f.SQL(func(r Ref) string {
 		v, ok := over[r.String()]
 		if !ok {

@@ -752,3 +752,31 @@ func TestConcurrentUse(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+func TestWhole(t *testing.T) {
+	register()
+	held := map[string]string{"Impact": "4.0", "Effort": "NULL", "Reach": "0.0"}
+	fields := formulaCatalog(Field{Name: "Impact", Type: Number}, Field{Name: "Effort", Type: Number}, Field{Name: "Reach", Type: Number})
+	for text, want := range map[string]any{
+		"Impact * 2 - Effort":                          nil,
+		"ROUND(Impact / Effort, 1)":                    nil,
+		"Impact + Reach":                               4.0,
+		"Impact * BLANKVALUE(Effort, 100) / 100":       4.0,
+		"IF(ISBLANK(Effort), 1, Impact / Effort)":      1.0,
+		"IF(Effort > 1, 1, 2)":                         2.0,
+		"IF(NOT(Effort = 0), 1, 2) + IF(Impact>1,1,0)": 2.0,
+	} {
+		f, err := Parse(text, fields, Place{Object: "opportunity", Gives: Number})
+		if err != nil {
+			t.Fatal(text, err)
+		}
+		x, err := f.Whole(func(r Ref) string { return held[r.Field] })
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got any
+		if err := testDB(t).QueryRow("SELECT " + x).Scan(&got); err != nil || normal(Number, got) != want {
+			t.Errorf("%s comes to %v (%v); want %v", text, got, err, want)
+		}
+	}
+}
