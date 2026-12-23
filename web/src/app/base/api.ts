@@ -1,6 +1,6 @@
 import { isPlatformBrowser } from '@angular/common';
 import { HttpClient, HttpErrorResponse, HttpHeaders, httpResource } from '@angular/common/http';
-import { PLATFORM_ID, Service, computed, effect, inject, signal, untracked } from '@angular/core';
+import { PLATFORM_ID, Service, computed, effect, inject, linkedSignal, signal, untracked } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { browserZone, money, seconds, short, spelled, stalled, useDates, useZone } from './format-shell';
 import { lang, say, t, useLanguage } from './i18n';
@@ -92,6 +92,8 @@ export function refusal(e: unknown): Refusal {
   return { status: e.status, ask, lines: e.error.trim().split('\n').map((text, i) => ({ field: fields[i] ?? '', text })) };
 }
 
+const lately = (all: Recent[], one: Recent) => [one, ...all.filter(r => r.id !== one.id)].slice(0, 12);
+
 @Service()
 export class Api {
   private readonly http = inject(HttpClient);
@@ -128,7 +130,11 @@ export class Api {
   adopt(objects: Obj[]) { this.beside.set(worded(objects)); }
   private readonly byName = computed(() => new Map([...this.beside(), ...(this.cat()?.objects ?? [])].map(o => [o.name, o])));
   private readonly stages = computed(() => new Map((this.cat()?.pipelines ?? []).flatMap(p => p.stages.map(s => [s.id, { stage: s, pipeline: p }] as const))));
-  readonly recent = signal<Recent[]>(this.stored());
+  // What was opened last is each person's own, as their drafts are. What is opened before it is known who they are goes with theirs.
+  private readonly recentAt = computed(() => (this.me() ? `${app.id}.recent.${this.me()!.id}` : ''));
+  readonly recent = linkedSignal<string, Recent[]>({ source: this.recentAt,
+    computation: (at, was) => (was && !was.source ? was.value : []).reduceRight(lately, at ? JSON.parse(localStorage.getItem(at) ?? '[]') : []) });
+  private readonly remembered = effect(() => { if (this.recentAt()) localStorage.setItem(this.recentAt(), JSON.stringify(this.recent())); });
   readonly offline = signal(false);
   readonly unread = signal(0);
   private sentUnread = 0;
@@ -136,6 +142,8 @@ export class Api {
 
   constructor() {
     if (!this.browser) return;
+    // Once it was kept for whoever used this browser.
+    localStorage.removeItem(`${app.id}.recent`);
     this.listen();
     effect(() => { if (this.cat()) untracked(() => this.countUnread()); });
     this.onChange(object => (object === 'notification' || object === '*') && this.countUnread());
@@ -173,7 +181,7 @@ export class Api {
   editable(o: Obj, f: Field, r?: Rec): boolean {
     return f.type !== 'rank' && o.may.change && r?.['_may']?.change !== false && !o.read_only.includes(f.name) && f.type !== 'formula' && f.type !== 'auto_number' && (!f.is_read_only || (f.type === 'rollup' && !!this.field(o.name, 'has_manual_' + f.name) && r?.['has_manual_' + f.name] !== false));
   }
-  async setLanguage(language: string) { await firstValueFrom(this.http.patch('/api/me/settings', { language })); }
+  setLanguage(language: string) { return firstValueFrom(this.http.patch('/api/me/settings', { language })); }
   money(minor: number, exact = false) { const c = this.cat()!.company; return money(minor, c.currency, c.currency_digits, exact); }
   short(minor: number) { const c = this.cat()!.company; return short(minor, c.currency, c.currency_digits); }
   private readonly lengths = () => { const c = this.cat()!.company; return { w: c.workday * c.workdays, d: c.workday, h: 3600, m: 60, s: 1 } as Record<string, number>; };
@@ -208,9 +216,8 @@ export class Api {
   restore(id: number) { return firstValueFrom(this.http.post(`/api/bin/${id}/restore`, {})); }
   starred() { return firstValueFrom(this.http.get<Found>('/api/starred')); }
   search(q: string) { return firstValueFrom(this.http.get<Found>('/api/search', { params: { q } })); }
-  async names(object: string, q: string) { return (await firstValueFrom(this.http.get<{ records: Hit[] }>('/api/search', { params: { q, object, names: '1' } }))).records; }
+  names(object: string, q: string) { return firstValueFrom(this.http.get<{ records: Hit[] }>('/api/search', { params: { q, object, names: '1' } })).then(found => found.records); }
 
-  bell(before = 0, part = '', unread = false) { return firstValueFrom(this.http.get<{ notifications: Notice[]; unread: number; apart: number }>('/api/notifications', { params: { ...(before ? { before } : {}), ...(part ? { part } : {}), ...(unread ? { unread: 'yes' } : {}) } })); }
   countUnread() {
     const mine = this.askUnread();
     firstValueFrom(this.http.get<{ unread: number }>('/api/notifications/count')).then(n => this.tookUnread(mine, n.unread), () => {});
@@ -221,18 +228,12 @@ export class Api {
     this.heardUnread = mine;
     this.unread.set(unread);
   }
-  read(id?: number) { return firstValueFrom(this.http.post(id ? `/api/notifications/${id}/read` : '/api/notifications/read', {})); }
 
   seen(object: string, id: number, name: string) {
     this.http.post(`/api/records/${object}/${id}/view`, {}).subscribe();
-    this.recent.update(all => [{ object, id, name, at: Date.now() }, ...all.filter(r => r.id !== id)].slice(0, 12));
-    localStorage.setItem(`${app.id}.recent`, JSON.stringify(this.recent()));
+    this.recent.update(all => lately(all, { object, id, name, at: Date.now() }));
   }
-  forget(id: number) {
-    this.recent.update(all => all.filter(r => r.id !== id));
-    localStorage.setItem(`${app.id}.recent`, JSON.stringify(this.recent()));
-  }
-  private stored(): Recent[] { return this.browser ? JSON.parse(localStorage.getItem(`${app.id}.recent`) ?? '[]') : []; }
+  forget(id: number) { this.recent.update(all => all.filter(r => r.id !== id)); }
 
   private readonly heard = new Set<(object: string, id?: number) => void>();
   onChange(hear: (object: string, id?: number) => void) {

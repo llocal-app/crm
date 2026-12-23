@@ -1,6 +1,8 @@
+import { HttpClient } from '@angular/common/http';
 import { Component, Injector, ViewEncapsulation, afterEveryRender, afterNextRender, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Api, Rec, refusal } from './base/api';
+import { whyRefused } from './base/came-back';
 import { dayIn, dayTime, list, since, when } from './base/format';
 import { plural } from './plural';
 import { Dialog } from './base/form/form';
@@ -380,12 +382,13 @@ export class Connections extends Page {
       const back = this.from();
       if (back && this.mine().some(c => c.state === 'connected')) untracked(() => { this.from.set(''); this.mail.work(); this.router.navigateByUrl(back); });
     });
+    const http = inject(HttpClient);
     inject(ActivatedRoute).queryParamMap.subscribe(q => {
       if (!q.keys.length && this.data()) return;
       const back = sessionStorage.getItem(backKey), start = q.get('connect') === '1';
       sessionStorage.removeItem(backKey);
       // Back from Google or Microsoft: what happened is said, and the person is back where they started.
-      if (q.get('refused')) (back && back !== '/connections' ? this.toasts.show(q.get('refused')!) : this.said.set(q.get('refused')!));
+      if (q.get('refused')) whyRefused(http, q.get('refused')!).then(why => (back && back !== '/connections' ? this.toasts.show(why) : this.said.set(why)));
       else if (q.get('connected')) this.toasts.show(q.get('connected') === '0' ? 'The test passed' : 'Mailbox connected');
       if (!q.get('refused') && !q.get('connected')) this.from.set(back ?? '');
       if (back && back !== '/connections' && (q.get('refused') || q.get('connected'))) return void this.router.navigateByUrl(back, { replaceUrl: true });

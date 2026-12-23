@@ -48,6 +48,17 @@ func (c *crm) finish(who signed, state, code string) string {
 	return w.Header().Get("Location")
 }
 
+// refused is what the page a browser is sent back to says.
+func (c *crm) refused(who signed, to string) string {
+	c.t.Helper()
+	_, code, is := strings.Cut(to, "refused=")
+	if !is {
+		c.t.Fatalf("not refused: %s", to)
+	}
+	_, said, _ := c.ask(who, "GET", "/api/refused/"+code, nil)
+	return said
+}
+
 // google is a CRM with the company's Google app set up and Ana's mailbox connected.
 func google(t *testing.T) (*crm, *fakeProvider) {
 	c := start(t)
@@ -139,7 +150,7 @@ func TestAPermissionLeftUntickedIsSaid(t *testing.T) {
 	f.mu.Unlock()
 	before := c.count(`SELECT count(*) FROM connection`)
 	to := c.connect(ben, "google", "personal", nil)
-	if said, _ := url.QueryUnescape(to); !strings.Contains(said, "refused=") || !strings.Contains(said, "(gmail.send)") || !strings.Contains(said, "tick Select all") {
+	if said := c.refused(ben, to); !strings.Contains(said, "(gmail.send)") || !strings.Contains(said, "tick Select all") {
 		t.Errorf("an unticked permission went to %s", said)
 	}
 	if n := c.count(`SELECT count(*) FROM connection`); n != before {

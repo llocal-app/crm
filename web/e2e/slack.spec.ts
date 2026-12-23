@@ -47,7 +47,8 @@ async function slackTested(page: Page, lacks: string[]) {
 test('the conversations Slack reads: tie one by hand, never read another, and none at all', async ({ page }) => {
   const [north, harbor, field] = await records(page, 'account', 3);
   // An account opened lately on this device: the tie's search offers it before anything is typed.
-  await page.addInitScript(r => localStorage.setItem('crm.recent', r), JSON.stringify([{ object: 'account', id: harbor.id, name: harbor.name, at: Date.now() }]));
+  const { me } = await (await page.request.get('/api/catalog')).json();
+  await page.addInitScript(([at, r]) => localStorage.setItem(at, r), [`crm.recent.${me.id}`, JSON.stringify([{ object: 'account', id: harbor.id, name: harbor.name, at: Date.now() }])]);
   let rooms: Record<string, unknown>[] = [
     { id: 'C0NW', kind: 'shared', name: 'northwind-alderwood', is_private: false, is_member: true, reads: true, account_id: north.id, 'account_id.name': north.name, reason: 'domain',
       outside: ['dana@northwind.example', 'li@northwind.example', 'pat@orchard.example', 'slack:U07HIDDEN'], kept: 128, read_at: stamp(4), filling: false, error: '', checked_at: stamp(4) },
