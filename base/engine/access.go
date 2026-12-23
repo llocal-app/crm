@@ -100,6 +100,8 @@ func (r Rules) May(v *Viewer, o *Object, act string) bool {
 	return act == "create" && may.Create || act == "delete" && may.Delete
 }
 
+func (r Rules) Place(*Viewer, int64) bool { return true }
+
 func (r Rules) Field(v *Viewer, f *Field) string {
 	switch {
 	case v == nil:

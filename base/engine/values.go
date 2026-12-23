@@ -193,7 +193,7 @@ func (c *Catalog) parse(f *Field, raw any, loose bool) (any, error) {
 func (c *Catalog) Value(f *Field, raw any, loose bool) (any, error) {
 	if text, ok := raw.(string); ok && f.Type == "stage" {
 		for _, st := range c.StageByID {
-			if c.ByName[st.Pipeline.Object].byName[f.Name] == f && strings.EqualFold(st.Name, strings.TrimSpace(text)) {
+			if c.ByName[st.Pipeline.Object].byName[f.Name] == f && strings.EqualFold(st.Key, strings.TrimSpace(text)) {
 				raw = st.ID
 			}
 		}
