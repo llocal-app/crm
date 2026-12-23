@@ -197,13 +197,15 @@ in the CRM.
 The host the CRM runs on may link it to another app of the company's, as llocal does with two made to work together. There is
 nothing to set up and no key: each call is the person's own, or the app's with nobody there, in the `link_roles` of
 `llocal.json`. Where an app that keeps issues is linked, a case can be escalated to it; "Search or go to" finds what is in
-either; and a flow's "Do in another app" step uses one of its tools. The other app keeps what it holds: a case has only which
+either; a flow's Escalate step does what the button does, with nobody there; and its "Do in another app" step uses one of the other
+app's tools. The other app keeps what it holds: a case has only which
 issue it goes with and how that stands, and asks for the rest as whoever looks.
 
 | Tool | |
 |---|---|
 | `draft_escalation`, `escalate_case` | A case's issue, filled in and then made there as the person |
-| `link_case` | A case linked to an issue that exists, by its key |
+| `find_like_issues` | The issues there that may be about the same as a case |
+| `link_case` | A case linked to an issue that exists, by its key, with what the customer wrote |
 | `read_linked`, `unlink_record` | What a record is linked to, and a link taken away on both sides |
 
 ## Limits
