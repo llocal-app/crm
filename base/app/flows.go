@@ -159,7 +159,7 @@ func (a *App) tryFlow(v *engine.Viewer, r *http.Request) (any, error) {
 	if err := Sent(r, &in); err != nil {
 		return nil, err
 	}
-	if in.ID != 0 && len(in.Steps) == 0 {
+	if in.ID != 0 && in.Steps == nil {
 		f, err := a.E.Flow(r.Context(), v, in.ID)
 		if err != nil {
 			return nil, err

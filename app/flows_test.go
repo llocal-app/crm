@@ -91,6 +91,9 @@ func TestFlowsThroughTheAPI(t *testing.T) {
 	if saved := c.get(ana, "POST", "/api/setup/flows/try", answer)["list"].([]any); len(saved) != 1 || saved[0].(map[string]any)["step"] != float64(-1) {
 		t.Errorf("what saving it answered, tried as it is, asks what it asks: %v", saved)
 	}
+	if status, _, _ := c.ask(ana, "POST", "/api/setup/flows/try", map[string]any{"id": id, "record_id": deal["id"], "name": "Discounts", "object": "opportunity", "trigger": "changed", "steps": []any{}}); status != 400 {
+		t.Errorf("one left with no steps, tried as it stands: %d", status)
+	}
 	if on := c.get(ana, "POST", fmt.Sprintf("/api/setup/flows/%.0f/switch", id), map[string]any{"on": true}); on["is_active"] != true || on["live_version"] != float64(1) {
 		t.Fatalf("switched on: %v", on)
 	}
