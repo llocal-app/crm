@@ -27,10 +27,12 @@ type Query struct {
 	Words   string
 	Sort    []string
 	After   string
-	Limit   int
-	Bin     bool
-	Change  bool
-	Tag     string
+	// Skip passes over so many before the page begins, for whoever counts from the start.
+	Skip   int
+	Limit  int
+	Bin    bool
+	Change bool
+	Tag    string
 
 	ID   int64
 	Free bool
@@ -794,7 +796,7 @@ func (e *Engine) ListSQL(c *Catalog, v *Viewer, q Query) (*listing, error) {
 		order[i] = k.expr + map[bool]string{true: " DESC"}[k.desc]
 		sorted[i] = fmt.Sprintf("page.k%d%s", i, map[bool]string{true: " DESC"}[k.desc])
 	}
-	page, args := s.SQL(strings.Join(found, ", "), fmt.Sprintf(" ORDER BY %s LIMIT %d", strings.Join(order, ", "), l.limit+1))
+	page, args := s.SQL(strings.Join(found, ", "), fmt.Sprintf(" ORDER BY %s LIMIT %d OFFSET %d", strings.Join(order, ", "), l.limit+1, max(q.Skip, 0)))
 
 	out := e.Select(c, v, s.root.o, q.Free)
 	out.page, out.prefix, out.Where = page, "b", []string{"1"}
