@@ -19,6 +19,7 @@ add('notice', 'booking', {
   },
 });
 add('notice', 'wrote', { glyph: 'mail', line: () => parts('bell.wrote', '{record} wrote to you', both), under: n => (n.body ? { text: n.body } : undefined) });
+add('notice', 'same_issue', { glyph: 'link', line: () => parts('bell.same_issue', 'The issue for {record} was closed as the same as another', both), under: n => (typeof n.says === 'string' ? { text: n.says } : undefined) });
 add('notice', 'mailbox', { glyph: 'mail', line: n => parts('bell.mailbox', '{address} must be connected again', { address: n.body ?? '' }), opens: { link: ['/connections'] } });
 add('notice', 'quote', { glyph: 'doc', line: n => parts('bell.quote', '{answer, select, accepted {The customer accepted {record}} declined {The customer declined {record}} other {The customer asked about {record}}}', { ...both, answer: n.body ?? '' }) });
 add('notice', 'sla_warning', { line: () => parts('bell.sla_warning', 'Close to its promise: {record}', both) });

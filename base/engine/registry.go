@@ -72,9 +72,15 @@ type registry struct {
 	filed        []func(w *Work, f *FileInfo, added bool) error
 	guard        func(w *Work, record int64) error
 	approved     map[string]func(*Work, Decision) error
+	unsaid       map[string]func(Value) string
 
 	bonds         []*Bond
 	introductions map[string]Introduction
+}
+
+// Unsaid is what a choice of a field means where nothing says: one that came in by a move, before an Admin does.
+func (e *Engine) Unsaid(object, field string, means func(Value) string) {
+	e.unsaid[object+"."+field] = means
 }
 
 func newRegistry() registry {
@@ -85,7 +91,7 @@ func newRegistry() registry {
 		talk: notes(), traits: map[string]Trait{}, alikes: map[string]Alike{}, ownDomain: func(context.Context, Queryer, string) bool { return false }, landings: map[string]Landing{},
 		signals:     map[string]bool{"notification": true, "connection": false, "same": false, "bond": false},
 		setupTables: slices.Clone(setupTables), roads: map[string][]Road{"notice": {ByNoticeBox, BySharedBox}, "report": {ByNoticeBox, BySharedBox}}, units: map[string]string{}, earned: map[string]string{},
-		stageKinds: map[string]define.Kind{"open": define.Open}, things: map[string]Thing{}, reports: map[string]ReportKind{}, approved: map[string]func(*Work, Decision) error{}, gadgets: map[string]Gadget{}, queries: map[string]AsQuery{}, scoped: map[string]Scope{}, introductions: map[string]Introduction{}, many: func(context.Context, *Viewer) error { return nil },
+		stageKinds: map[string]define.Kind{"open": define.Open}, things: map[string]Thing{}, reports: map[string]ReportKind{}, approved: map[string]func(*Work, Decision) error{}, unsaid: map[string]func(Value) string{}, gadgets: map[string]Gadget{}, queries: map[string]AsQuery{}, scoped: map[string]Scope{}, introductions: map[string]Introduction{}, many: func(context.Context, *Viewer) error { return nil },
 		watching: func(w *Work, object string, record int64) error { _, _, err := w.Mine(object, record); return err },
 	}
 }

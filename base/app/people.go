@@ -17,12 +17,16 @@ import (
 	"llocal.app/kit/recipe"
 )
 
+// itsDoors are the roads of linked apps' own that one takes with nobody there: it tells of its records, links what a flow of its made,
+// and asks what flows may do here.
+var itsDoors = []string{"POST /api/bound", "POST /api/bound/{object}/{id}", "GET /api/bound/tools"}
+
 func (a *App) Viewer(r *http.Request) (*engine.Viewer, error) {
 	if v, ok := r.Context().Value(machineKey{}).(*engine.Viewer); ok {
 		return v, nil
 	}
 	if m := kit.CurrentMachine(r); m != nil {
-		if !a.forMachines(r.Method, r.URL.Path) && r.URL.Path != "/api/bound" && r.URL.Path != "/api/bound/tools" {
+		if !a.forMachines(r.Method, r.URL.Path) && !isAmong(itsDoors, r.Method, r.URL.Path) {
 			return nil, engine.Refusing(http.StatusForbidden, i18n.T("bond.nobody", "A linked app may not do this with nobody there."))
 		}
 		return a.E.LinkedApp(m.App), nil

@@ -39,7 +39,7 @@ type LinkedRecord struct {
 
 // Stand is all that is kept here of a linked app's record.
 type Stand struct {
-	Tone string `json:"tone,omitempty"` // todo, progress, done, out: done, and where it was meant to go, or dropped: over, not done
+	Tone string `json:"tone,omitempty"` // todo, progress, done, out: done, and where it was meant to go, dropped: over, not done, or same: closed as the same as one that isn't over
 	Over bool   `json:"is_over,omitempty"`
 }
 
@@ -405,6 +405,27 @@ func (w *Work) KeepMade(object string, record int64, app, kind string, there int
 		return err
 	}
 	return w.bind(b, record, there, stand, "made")
+}
+
+// MakeFor makes, once, what a linked app by itself asks for on behalf of a record of its own: asked again before the two are linked, or
+// after an answer that was lost, it gives the one it made. One that somebody parted from it since, as its history says, is not it.
+func (w *Work) MakeFor(kind string, from int64, make func() (int64, error)) (int64, error) {
+	_, app, is := strings.Cut(w.V.Machine, linkedApp+":")
+	if !is {
+		return 0, Refusing(http.StatusForbidden, i18n.T("bond.for_linked", "Only a linked app asks for this."))
+	}
+	mark := fmt.Sprintf("%s:%s:%d", w.V.Machine, kind, from)
+	made, err := w.IDs(`SELECT x.record_id FROM external_ref x JOIN record r ON r.id = x.record_id AND r.deleted_at IS NULL WHERE x.ref = ?1
+		AND (EXISTS (SELECT 1 FROM bond b WHERE b.record_id = x.record_id AND b.app = ?2 AND b.kind = ?3 AND b.ref = ?4 AND b.gone_at IS NULL)
+			OR NOT EXISTS (SELECT 1 FROM field_history h WHERE h.record_id = x.record_id AND h.event = 'bond' AND h.old_value = ?2 || ' ' || ?3 || ' ' || ?4))`, mark, app, kind, from)
+	if err != nil || len(made) > 0 {
+		return append(made, 0)[0], err
+	}
+	id, err := make()
+	if err != nil {
+		return 0, err
+	}
+	return id, w.Exec(`INSERT INTO external_ref (ref, record_id) VALUES (?, ?) ON CONFLICT (ref) DO UPDATE SET record_id = excluded.record_id`, mark, id)
 }
 
 type Taken struct {
