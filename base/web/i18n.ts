@@ -24,7 +24,11 @@ export async function useLanguage(l: string) {
   try { localStorage.setItem(`${app.id}.lang`, l); } catch {}
 }
 
-export const t = (key: string, english: string, args: Args = {}) => say(words()[key] ?? english, args);
+/** An app's own words in place of the ones here, by their key, where its people know the thing by another name. */
+const instead: Record<string, (args: Args) => string> = {};
+export const says = (own: typeof instead) => { Object.assign(instead, own); };
+
+export const t = (key: string, english: string, args: Args = {}): string => instead[key]?.(args) ?? say(words()[key] ?? english, args);
 
 export function say(pattern: string, args: Args): string {
   const l = lang(), out = render(l, pattern, args, undefined);
