@@ -881,6 +881,7 @@
   "launcher.hs.workflows": "Workflows: a sequence sends your own follow-ups; Flows, which an Admin makes in Setup, do the rest",
   "launcher.joined": "What the CRM is joined to: mail, Slack, Teams and Zoom, and what each posts",
   "launcher.keys": "Keyboard shortcuts: ? lists them on the queue and on a case",
+  "launcher.new_also": "create add",
   "launcher.routing.accept": "Accept: Take, on a case nobody has yet, makes it yours at once",
   "launcher.routing.attributes": "Routing attributes: skills, each a kind and its values; routing rules give them to cases",
   "launcher.routing.capacity": "Capacity: each person’s most open cases at once, on their page in Setup’s People",
