@@ -52,19 +52,21 @@ interface Kind { object: string; came: number; short: number; name: string }
               @if (!r.is_pull) {<a class="btn primary" routerLink="/setup/import">{{ t('move.failed.another', 'Send another file') }}</a>}
               @else if (r.has_token && !r.is_key_refused) {<button type="button" class="btn primary" [disabled]="saving()" (click)="again()">{{ t('common.try_again', 'Try again') }}</button>}
               @else {<a class="btn primary" [routerLink]="['/setup/import/from', r.kind]">{{ t('brief.connect_again', 'Connect again') }}</a>}
+              @if (!r.failed_in || r.failed_in === 'receiving') {<button type="button" class="btn quiet" [disabled]="saving()" (click)="discard()">{{ t('common.cancel', 'Cancel') }}</button>}
             </div>
           </section>
         } @else if (r.is_held) {
-          @if (waits(); as it) {<ng-container *ngComponentOutlet="it; inputs: { plan: p, went }" />}
+          @if (waits(); as it) {<ng-container *ngComponentOutlet="it; inputs: { plan: p, went, left }" />}
         } @else if (busy(); as doing) {
           <section class="card mb-now" role="status" aria-live="polite">
             <h2>{{ doing }}<span class="meta">{{ at() }}@if (done(); as d) {&ngsp;{{ t('move.part', '{done} of {total}', { done: num(d[0]), total: num(d[1]) }) }}}</span></h2>
             <span class="mv-bar"><i [style.width.%]="far()"></i></span>
             <div class="mv-act">
               @if (r.state === 'loading') {<button type="button" class="btn" [disabled]="saving()" (click)="stop()">{{ t('brief.stop', 'Stop') }}</button>}
-              @if (r.waiting) {<span class="meta">{{ r.waiting }}</span>}
-              @if (!p.runs_by_itself) {<span class="meta">{{ t('brief.stay', 'Keep this page open') }}</span>}
+              @if (r.state === 'receiving') {<button type="button" class="btn quiet" [disabled]="saving()" (click)="discard()">{{ t('common.cancel', 'Cancel') }}</button>}
+              @if (cut()) {<span class="meta" role="alert">{{ t('move.cut', 'No answer just now. This page asks again by itself.') }}</span>} @else if (r.waiting) {<span class="meta">{{ r.waiting }}</span>} @else if (about(); as said) {<span class="meta">{{ said }}</span>}
             </div>
+            <p class="meta">{{ leave(p) }}</p>
           </section>
         } @else if (r.state === 'undone' && r.undo) {
           <section class="card mb-now">
@@ -97,6 +99,7 @@ interface Kind { object: string; came: number; short: number; name: string }
                 <span class="mb-room" [class.over]="p.need_bytes > p.free_bytes"><i><i [style.width.%]="pct(p.need_bytes, p.free_bytes)"></i></i><span class="meta">{{ t('brief.room', '{need} of {free} free', { need: bytes(p.need_bytes), free: bytes(p.free_bytes) }) }}</span></span>
               </div>
               @if (startFailed()) {<p class="form-error" role="alert">{{ startFailed() }}</p>}
+              <p class="meta mb-calm">{{ t('brief.import.calm', 'You can undo it for 14 days. Nobody is told that it happened.') }} <button type="button" class="btn quiet small" [disabled]="saving()" (click)="discard()">{{ r.has_token ? t('brief.cancel_token', 'Cancel, and remove the token') : t('common.cancel', 'Cancel') }}</button></p>
             } @else if (seen(); as s) {
               <div class="mv-act"><a class="btn primary" [routerLink]="s.link">{{ s.label }}<app-i m="go" [s]="16" /></a></div>
             }
@@ -104,29 +107,37 @@ interface Kind { object: string; came: number; short: number; name: string }
 
           @if (counts(); as it) {<ng-container *ngComponentOutlet="it; inputs: { plan: p, check: ch }" />}
 
+          @if (ch.here?.length) {
+            <section class="card mb-stays" [attr.aria-label]="t('brief.here', 'Changed here too')">
+              <h2>{{ t('brief.here', 'Changed here too') }}<span class="meta">{{ num(ch.here_count ?? ch.here!.length) }}</span><app-info [text]="t('brief.here.info', 'Changed on both sides since it came. What is named stays as it is here.')" /></h2>
+              <ul class="mb-rows">@for (n of ch.here; track n.object + n.source_id) {<li><span class="mv-src"><a [routerLink]="['/o', objectOf(n), n.record_id]"><b>{{ n.name || idOf(n) }}</b></a></span><span>{{ (n.fields ?? []).join(', ') }}</span></li>}</ul>
+              @if ((ch.here_count ?? 0) > ch.here!.length) {<p class="meta">{{ t('brief.first', 'The first {n}', { n: ch.here!.length }) }}</p>}
+            </section>
+          }
+
           @if (refused() || ch.kept_back) {
             <section class="card mb-stays" [attr.aria-label]="t('brief.stays', 'What stays behind')">
               <h2>{{ t('brief.stays', 'What stays behind') }}<span class="meta">{{ num(refused() + (ch.kept_back ?? 0)) }}</span><span class="grow"></span>
                 @if (refused()) {<a class="btn quiet small" [href]="'/api/setup/imports/' + r.id + '/refused.csv'" download><app-i m="export" [s]="16" />{{ t('move.look.csv', 'All {n} as CSV', { n: num(refused()) }) }}</a>}</h2>
               @if (ch.kept_back; as n) {<p>{{ t('brief.kept_back', '{n, plural, one {# was kept from whoever made this file, so it isn’t in it.} other {# were kept from whoever made this file, so they aren’t in it.}}', { n }) }}</p>}
-              <ul class="mb-rows">@for (n of behind(); track $index) {<li><span class="mv-src"><b>{{ n.name }}</b>@if (n.kind) {<span class="meta">{{ n.kind }}</span>}</span><span>{{ n.note }}</span></li>}</ul>
+              <ul class="mb-rows">@for (n of behind(); track $index) {<li><span class="mv-src">@if (n.link) {<a [href]="n.link" target="_blank" rel="noopener"><b>{{ n.name }}</b></a>} @else {<b>{{ n.name }}</b>}@if (n.kind) {<span class="meta">{{ n.kind }}</span>}</span><span>{{ n.note }}</span></li>}</ul>
               @if (refused() > (ch.refused?.length ?? 0)) {<p class="meta">{{ t('move.look.first', 'The first {n} are here; the CSV has every one.', { n: ch.refused!.length }) }}</p>}
             </section>
           }
 
           @if (ch.left_out) {
-            <section class="card mb-stays" [attr.aria-label]="t('brief.left', 'Left empty')">
-              <h2>{{ t('brief.left', 'Left empty') }}<span class="meta">{{ num(ch.left_out) }}</span><app-info [text]="t('brief.left.info', 'These come, without the value that couldn’t be read or wasn’t found.')" /></h2>
-              <ul class="mb-rows">@for (n of ch.left; track n.object + n.source_id) {<li><span class="mv-src"><b>{{ n.name || idOf(n) }}</b><span class="meta">{{ kindOf(n) }}</span></span><span>{{ n.note }}</span></li>}</ul>
+            <section class="card mb-stays" [attr.aria-label]="t('brief.left', 'Not quite as it was')">
+              <h2>{{ t('brief.left', 'Not quite as it was') }}<span class="meta">{{ num(ch.left_out) }}</span><app-info [text]="t('brief.left.info', 'These come without something: a value that couldn’t be read, or a file that couldn’t be had.')" /></h2>
+              <ul class="mb-rows">@for (n of ch.left; track n.object + n.source_id) {<li><span class="mv-src">@if (n.link) {<a [href]="n.link" target="_blank" rel="noopener"><b>{{ n.name }}</b></a>} @else {<b>{{ n.name || idOf(n) }}</b>}<span class="meta">{{ kindOf(n) }}</span></span><span>{{ n.note }}</span></li>}</ul>
               @if (ch.left!.length === 20) {<p class="meta">{{ t('brief.first', 'The first {n}', { n: 20 }) }}</p>}
             </section>
           }
 
           @if (r.state === 'done' && r.is_pull && r.has_token) {
-            <section class="card" [attr.aria-label]="t('brief.still', 'Still working there?')">
-              <h2>{{ t('brief.still', 'Still working there?') }}</h2>
-              <p>{{ t('brief.still.what', 'Pull again brings what changed since. Once nobody works there any more, finish: the key is removed from here.') }}</p>
-              <div class="mv-act"><button type="button" class="btn" [disabled]="saving()" (click)="again()"><app-i m="refresh" [s]="16" />{{ t('move.pull_again', 'Pull again') }}</button><button type="button" class="btn quiet" [disabled]="saving()" (click)="finish()">{{ t('move.step.finish', 'Finish') }}</button></div>
+            <section class="card" [attr.aria-label]="t('brief.still', 'From now on, work here')">
+              <h2>{{ t('brief.still', 'From now on, work here') }}</h2>
+              <p>{{ t('brief.still.what', 'For what somebody still wrote there, pull again. It brings what is new or changed there, and leaves whatever was changed here too. What was deleted there stays here, and new boards, filters and settings don’t come.') }}</p>
+              <div class="mv-act"><button type="button" class="btn" [disabled]="saving()" (click)="again()"><app-i m="refresh" [s]="16" />{{ t('move.pull_again', 'Pull again') }}</button><button type="button" class="btn quiet" [disabled]="saving()" (click)="finish()">{{ t('brief.remove_token', 'Remove the token') }}</button></div>
             </section>
           }
 
@@ -202,9 +213,9 @@ export class MoveBrief extends SetupMove {
   protected readonly refused = computed(() => (this.check()?.objects ?? []).reduce((n, o) => n + o.refused, 0) + (this.check()?.refused ?? []).filter(n => n.object.startsWith('setup/')).length);
   // What has no name of its own is told together, by what kept it out.
   protected readonly behind = computed(() => {
-    const out: { name: string; kind: string; note: string }[] = [], nameless = new Map<string, Noted[]>();
+    const out: { name: string; kind: string; note: string; link?: string }[] = [], nameless = new Map<string, Noted[]>();
     for (const n of this.check()?.refused ?? []) {
-      if (n.name || !this.kindOf(n)) out.push({ name: n.name || this.idOf(n), kind: this.kindOf(n), note: n.note });
+      if (n.name || !this.kindOf(n)) out.push({ name: n.name || this.idOf(n), kind: this.kindOf(n), note: n.note, link: n.link });
       else nameless.set(n.object + n.note, [...(nameless.get(n.object + n.note) ?? []), n]);
     }
     for (const all of nameless.values()) out.push(all.length === 1 ? { name: this.idOf(all[0]), kind: this.kindOf(all[0]), note: all[0].note } : { name: `${num(all.length)} ${this.kindOf(all[0], all.length)}`, kind: '', note: all[0].note });
@@ -259,6 +270,8 @@ export class MoveBrief extends SetupMove {
   protected readonly waits = computed(() => this.parts().waits);
   protected readonly counts = computed(() => (this.check()?.own ? this.parts().counts : undefined));
   protected readonly went = (run: ImportRun) => this.plan.update(p => ({ ...p!, run }));
+  protected readonly left = () => this.discard();
+  protected readonly about = computed(() => { const r = this.run(); return r?.state === 'receiving' ? own().about?.(r) ?? '' : ''; });
 
   constructor() {
     super();
@@ -280,6 +293,7 @@ export class MoveBrief extends SetupMove {
     const o = this.api.object(object);
     return ((n === 1 ? o?.label : o?.plural_label) ?? object).toLowerCase();
   }
+  protected objectOf(n: Noted) { return this.check()?.objects.find(o => o.source === n.object)?.object ?? n.object; }
   // What was said on a row goes by the row's id and a digest of it.
   idOf = (n: Noted) => n.source_id.replace(/ [0-9a-f]{12}$/, '');
   protected kindOf(n: Noted, many = 1) {

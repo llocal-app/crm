@@ -3,14 +3,14 @@ import type { Args, Part } from '../i18n';
 import type { Said } from '../manifest';
 import type { Meaning } from '../marks/marks-shell';
 import { partOf } from '../parts';
-import type { Credentials, ImportCheck } from '../setup/api';
+import type { Credentials, ImportCheck, ImportRun } from '../setup/api';
 
 declare module '../parts' {
   interface Places { move: MoveKind }
 }
 
 export interface Box { key: keyof Credentials; label: Said; tip?: Said; secret?: boolean; hint?: string }
-export interface Way { make: Said; steps: () => string[]; note: Said; boxes: Box[]; opens?: { label: Said; at: (address: string) => string | undefined }; other?: Said }
+export interface Way { make: Said; steps: () => string[]; note: Said; boxes: Box[]; opens?: { label: Said; at: (address: string) => string | undefined; anywhere?: boolean }; other?: Said }
 export interface Vendor {
   name: Said;
   ways: Way[];
@@ -37,6 +37,8 @@ export interface MoveKind {
   /** What an app shows of a pull that waits for somebody, and of what it counted for itself in a check. Each takes the plan. */
   waits?: () => Promise<Type<unknown>>;
   counts?: () => Promise<Type<unknown>>;
+  /** How long a pull under way takes. */
+  about?: (run: ImportRun) => string;
   /** Where what came is seen: a link, and what to call it. */
   seen?: (check: ImportCheck) => { label: string; link: string[] } | undefined;
   same: { title: Said; info: Said; what: Said; line: (n: number, from: string) => string; is: (name: string, here: string) => string; isnt: (name: string) => string };

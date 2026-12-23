@@ -3,6 +3,7 @@ package engine
 import (
 	"cmp"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -51,12 +52,28 @@ const cameSince = `SELECT '_user' AS tbl, p.id AS place, min(u.id) AS came FROM 
 
 const placesKept = `SELECT EXISTS (SELECT 1 FROM _user WHERE llocal_id LIKE '` + placeOf + `%') OR EXISTS (SELECT 1 FROM _group WHERE llocal_id LIKE '` + placeOf + `%')`
 
+var kindIn = map[string]string{"_user": "user", "_group": "team"}
+
+type naming struct{ table, column, only string }
+
+// namedIn is where a field names a person, or a team, and no foreign key says so.
+func (e *Engine) namedIn(table string) (in []naming) {
+	var fields []int64
+	for _, f := range e.Catalog().FieldByID {
+		if f.Lookup == kindIn[table] && f.Column != "" {
+			in, fields = append(in, naming{f.Object.Table, f.Column, ""}), append(fields, f.ID)
+		}
+	}
+	for _, held := range [][2]string{{"field_history", "old_value"}, {"field_history", "new_value"}, {"field_span", "value"}, {"field_span", "was"}} {
+		in = append(in, naming{held[0], held[1], " AND field_id IN (" + Ints(fields) + ")"})
+	}
+	return in
+}
+
 // takesPlace gives all that names a place to whoever it was kept for.
 func (e *Engine) takesPlace(ctx context.Context, table string, place, to int64) error {
-	kind := map[string]string{"_user": "user", "_group": "team"}[table]
-	c := e.Catalog()
 	records := map[string]bool{}
-	for _, o := range c.Objects {
+	for _, o := range e.Catalog().Objects {
 		records[o.Table] = true
 	}
 	err := e.Write(ctx, importer(), func(w *Work) error {
@@ -76,25 +93,19 @@ func (e *Engine) takesPlace(ctx context.Context, table string, place, to int64) 
 				}
 			}
 		}
-		listed := func(in, col, also string, args ...any) error {
-			return w.Exec(fmt.Sprintf(`UPDATE %s SET %s = trim(replace(';' || %[2]s || ';', ';%d;', ';%d;'), ';') WHERE instr(';' || %[2]s || ';', ';%[3]d;')%[5]s`, Ident(in), Ident(col), place, to, also), args...)
-		}
-		for _, f := range c.FieldByID {
-			if f.Lookup != kind || f.Column == "" {
-				continue
+		for _, in := range e.namedIn(table) {
+			has := func(id int64) string { return fmt.Sprintf(`instr(';' || %s || ';', ';%d;')`, Ident(in.column), id) }
+			change := func(by, only string) error {
+				return w.Exec(fmt.Sprintf(`UPDATE %s SET %s = trim(replace(';' || %[2]s || ';', ';%d;', '%s'), ';') WHERE %s%s%s`, Ident(in.table), Ident(in.column), place, by, has(place), in.only, only))
 			}
-			if f.Of != nil {
-				if err := listed(f.Object.Table, f.Column, ""); err != nil {
-					return err
-				}
+			if err := change(";", " AND "+has(to)); err != nil {
+				return err
 			}
-			for _, held := range [][2]string{{"field_history", "old_value"}, {"field_history", "new_value"}, {"field_span", "value"}, {"field_span", "was"}} {
-				if err := listed(held[0], held[1], " AND field_id = ?", f.ID); err != nil {
-					return err
-				}
+			if err := change(fmt.Sprintf(";%d;", to), ""); err != nil {
+				return err
 			}
 		}
-		if err := w.Exec(`UPDATE conversation SET audience = ? WHERE audience = ?`, fmt.Sprint(kind, ":", to), fmt.Sprint(kind, ":", place)); err != nil {
+		if err := w.Exec(`UPDATE conversation SET audience = ? WHERE audience = ?`, fmt.Sprint(kindIn[table], ":", to), fmt.Sprint(kindIn[table], ":", place)); err != nil {
 			return err
 		}
 		return e.renamesPlace(w, table, place, to)
@@ -175,7 +186,26 @@ func (e *Engine) emptyPlaces(ctx context.Context, source string) error {
 		if err != nil {
 			return err
 		}
+		if len(places) == 0 {
+			continue
+		}
+		named := map[string]bool{}
+		for _, in := range e.namedIn(table) {
+			if err := Each(ctx, e.db, fmt.Sprintf(`SELECT DISTINCT %s FROM %s WHERE %[1]s IS NOT NULL%[3]s`, Ident(in.column), Ident(in.table), in.only), nil, func(rows *sql.Rows) error {
+				var ids string
+				err := rows.Scan(&ids)
+				for _, id := range strings.Split(ids, ";") {
+					named[id] = true
+				}
+				return err
+			}); err != nil {
+				return err
+			}
+		}
 		for _, place := range places {
+			if named[fmt.Sprint(place)] {
+				continue
+			}
 			if _, err := e.db.ExecContext(ctx, fmt.Sprintf(`DELETE FROM %s WHERE id = ?`, table), place); err != nil && !strings.Contains(err.Error(), "constraint") {
 				return err
 			}

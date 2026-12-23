@@ -1196,7 +1196,7 @@ func (l *loader) values(ctx context.Context, q Queryer, om *ObjectMap, s *staged
 	loose := l.e.landings[om.To].Loose
 	if !strict {
 		s.lacks = nil
-		for _, said := range texts(s.line.Fields[unreadCells]) {
+		for _, said := range texts(s.line.Fields[Unread]) {
 			s.lacks = append(s.lacks, said)
 		}
 	}
@@ -1360,7 +1360,8 @@ func (s *staged) loosened(o *Object, values map[string]any, refusal *Error) bool
 	return len(refusal.Fields) > 0
 }
 
-const unreadCells = "_unread"
+// Unread is the field in which a line says what of it couldn’t be read or kept, a sentence each.
+const Unread = "_unread"
 
 func (s *staged) lack(field, value string) {
 	if said := i18n.T("import.lack", "{field}: {name} isn't here.", "field", field, "name", value).String(); !slices.Contains(s.lacks, said) {

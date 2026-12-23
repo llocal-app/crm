@@ -250,7 +250,7 @@ func (l *loader) told(ctx context.Context, tx *sql.Tx, om *ObjectMap, r *Row) er
 	}
 	for _, s := range r.made {
 		if s.object == om.To && len(r.unread) > 0 {
-			s.line.Fields[unreadCells] = r.unread
+			s.line.Fields[Unread] = r.unread
 		}
 		so := l.derived(om, s.object)
 		for _, name := range slices.Sorted(maps.Keys(s.line.Fields)) {

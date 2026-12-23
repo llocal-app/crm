@@ -157,6 +157,7 @@ type Pulling struct {
 	setup       []setupRow
 	answers     map[string][]byte
 	failures    int64
+	calls       int64
 	mu          sync.Mutex
 	// Seen is how much of its total a step has gone through, where it brings nothing to count.
 	Seen int64
@@ -648,6 +649,9 @@ func (p *Pulling) Remember(ctx context.Context) error {
 	return err
 }
 
+// Calls are how many this slice of the pull has made.
+func (p *Pulling) Calls() int64 { return p.calls }
+
 // URL is the app's own address, or "" where it has none.
 func (p *Pulling) URL() string { return strings.TrimSuffix(p.e.URL, "/") }
 
@@ -840,7 +844,7 @@ func (p *Pulling) Call(ctx context.Context, method, address string, body []byte,
 			return nil, nil, Refusing(400, i18n.T("pull.answer_big", "{system} sent an answer over {most}, larger than any page is. Nothing more was read.", "system", p.Label, "most", Bytes(most)))
 		}
 		p.mu.Lock()
-		p.Pause = max(p.Pause, p.limits(resp.Header))
+		p.Pause, p.calls = max(p.Pause, p.limits(resp.Header)), p.calls+1
 		p.mu.Unlock()
 		switch code := resp.StatusCode; {
 		case code >= 200 && code < 300:

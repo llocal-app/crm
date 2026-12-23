@@ -647,7 +647,8 @@ func (w *Work) points(o *Object, f *Field, id int64) (bool, error) {
 	if w.e.keepsPlaces && w.V.Does("import") && (to.Name == "user" || to.Name == "team") {
 		return true, nil
 	}
-	return w.reaches(to, id, &Query{})
+	// What a move brings may rest on what is set aside.
+	return w.reaches(to, id, &Query{Every: w.V.Does("import")})
 }
 
 func (w *Work) reaches(o *Object, id int64, q *Query) (bool, error) {
