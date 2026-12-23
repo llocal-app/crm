@@ -296,7 +296,7 @@ type Clash struct {
 }
 
 var jobWords = map[string]string{"index": "Getting a field ready", "drop_field": "Removing a field for good", "drop_object": "Removing an object for good",
-	"purge_bin": "Emptying the Recycle Bin", "reindex": "Writing records into search again", "hand_on": "Handing records on", "even_rank": "Evening out the order of records", "trim_bell": "Trimming old notifications",
+	"purge_bin": "Emptying the Recycle Bin", "reindex": "Writing records into search again", hiding: "Writing records into search again", "hand_on": "Handing records on", "even_rank": "Evening out the order of records", "trim_bell": "Trimming old notifications",
 	"sweep_files": "Sweeping away files no record names", "report_send": "Sending a report", "flow_run": "A flow’s run", "flow_clock": "A flow’s clock", "flow_check": "Checking that flows can still run",
 	"trim_runs": "Trimming old flow runs and calls outside", "delivery": "Calling an address outside again", "same_sweep": "Checking for duplicates", "same_merge": "Merging sure duplicates",
 	"import_stage": "Reading an import", "import_load": "Loading an import", "import_undo": "Undoing an import", "import_owners": "Giving imported records to people who joined",
@@ -559,6 +559,9 @@ func (e *Engine) purgeBin(ctx context.Context, j *Job) error {
 	}
 	return nil
 }
+
+// hiding writes an object's records into search again without a field that was hidden from somebody.
+const hiding = "hide"
 
 func (e *Engine) reindex(ctx context.Context, j *Job) error {
 	id, _ := strconv.ParseInt(j.About, 10, 64)

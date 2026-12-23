@@ -208,9 +208,13 @@ func (e *Engine) SetFieldAccess(ctx context.Context, v *Viewer, object, field st
 				return "", nil, Refusing(400, i18n.T("access.field", "A field is hidden, read_only, or neither (empty) for a role."))
 			}
 		}
+		again := "reindex"
+		if slices.Contains(slices.Collect(maps.Values(roles)), "hidden") {
+			again = hiding
+		}
 		for _, x := range c.Objects {
 			if x.Stored() && x.byName[f.Name] == f {
-				if err := e.Queue(ctx, tx, "reindex", fmt.Sprint(x.ID), e.Now()); err != nil {
+				if err := e.Queue(ctx, tx, again, fmt.Sprint(x.ID), e.Now()); err != nil {
 					return "", nil, err
 				}
 			}
