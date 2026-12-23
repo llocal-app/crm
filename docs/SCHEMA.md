@@ -1064,6 +1064,8 @@ CREATE TABLE stage (
   color              TEXT NOT NULL DEFAULT '',
   is_active          INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
   stall_days         INTEGER CHECK (stall_days BETWEEN 1 AND 365),   -- days a record may sit here unchanged before it is stalled; NULL: 14
+  label              TEXT,   -- what it is called, where another stage has its name: name tells it from every other
+  said               TEXT GENERATED ALWAYS AS (coalesce(label, name)) VIRTUAL,   -- what people read
   UNIQUE (pipeline_id, name)
 ) STRICT;
 
@@ -2375,8 +2377,8 @@ CREATE TABLE mailbox_address (            -- what a mailbox may write as: its ow
   address     TEXT NOT NULL CHECK (address = lower(address)),
   name        TEXT NOT NULL DEFAULT '',   -- what its system puts beside it; empty: the person's own
   is_default  INTEGER NOT NULL DEFAULT 0 CHECK (is_default IN (0, 1)),   -- what a new letter goes from
-  server      BLOB,                       -- sealed: a sending server of its own, its user and its key. NULL: the mailbox's own
-  error       TEXT NOT NULL DEFAULT '',   -- why that server would not take the key: nothing goes out through it until it has another
+  server      BLOB,                       -- sealed: a sending server of its own, its user and its key; empty: forgotten, to be given again. NULL: the mailbox's own
+  error       TEXT NOT NULL DEFAULT '',   -- why nothing goes from it: its server would not take the key, or Gmail puts another address in its place
   PRIMARY KEY (mailbox_id, address)
 ) STRICT, WITHOUT ROWID;
 CREATE TRIGGER mailbox_own AFTER INSERT ON mailbox
@@ -2385,8 +2387,7 @@ CREATE TRIGGER mailbox_own AFTER INSERT ON mailbox
 -- However a connection ends, its mailboxes stop and no key of theirs is kept.
 CREATE TRIGGER connection_ended AFTER UPDATE OF state ON connection WHEN NEW.state = 'disconnected' BEGIN
   UPDATE mailbox SET is_active = 0 WHERE connection_id = NEW.id;
-  DELETE FROM mailbox_address WHERE server IS NOT NULL AND mailbox_id IN (SELECT id FROM mailbox WHERE connection_id = NEW.id);
-  UPDATE mailbox_address SET is_default = address = (SELECT address FROM mailbox WHERE id = mailbox_id) WHERE mailbox_id IN (SELECT id FROM mailbox WHERE connection_id = NEW.id);
+  UPDATE mailbox_address SET server = x'' WHERE server IS NOT NULL AND mailbox_id IN (SELECT id FROM mailbox WHERE connection_id = NEW.id);
 END;
 
 -- Somebody who leaves takes their own mailboxes with them.
@@ -2675,7 +2676,7 @@ CREATE TABLE outbox (
 -- notification_id: a notice, the bell's line it mails. bcc_addresses: JSON, who else it goes to, unseen by the rest.
 -- send_key: the composer's own key for a message: sent twice with one key, it goes once.
 -- from_address: which of its mailbox's addresses it goes from, asked again as it leaves. NULL: the mailbox's own choice.
--- record_id: what it tells of, which whoever here it goes to must still see. flow_id: the flow kept to a place that wrote it.
+-- record_id: what it tells of, which whoever here it goes to must still see; a message's, the record it was written on. flow_id: the flow kept to a place that wrote it.
 CREATE UNIQUE INDEX outbox_send_key ON outbox (user_id, send_key) WHERE send_key IS NOT NULL;
 CREATE INDEX outbox_waiting   ON outbox (send_at) WHERE state = 'waiting';
 CREATE INDEX outbox_item      ON outbox (item_id) WHERE item_id IS NOT NULL;

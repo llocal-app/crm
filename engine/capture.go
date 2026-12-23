@@ -151,7 +151,7 @@ func (k *capturer) form(m Message) *mail.Address {
 	// A colleague who has answers go to an address outside is no form.
 	own := home(m.From) && (k.yours[m.From] || !k.ours[m.From]) && !slices.ContainsFunc(slices.Concat(m.To, m.Cc), func(a string) bool { return !home(strings.ToLower(a)) })
 	to, err := base.ParseAddresses(m.ReplyTo)
-	if err != nil || len(to) != 1 || bulk(m) || !own && !k.noisy(m.From) {
+	if err != nil || len(to) != 1 || bulk(m) && !generated(m) || !own && !k.noisy(m.From) {
 		return nil
 	}
 	visitor := &mail.Address{Name: to[0].Name, Address: strings.ToLower(to[0].Address)}
@@ -175,6 +175,12 @@ func (k *capturer) self(a, name string) bool {
 func (k *capturer) noisy(a string) bool {
 	local, d, _ := strings.Cut(a, "@")
 	return machine.MatchString(local) || k.own[d] && k.roles[local]
+}
+
+// generated says a machine wrote a message as somebody asked it to, as a form does: no list's, and no answer of its own.
+func generated(m Message) bool {
+	how, _, _ := strings.Cut(strings.ToLower(m.Header("Auto-Submitted")), ";")
+	return strings.TrimSpace(how) == "auto-generated" && m.Header("List-Id") == "" && m.Header("List-Unsubscribe") == ""
 }
 
 // bulk says a message's headers mark it as sent by a machine or to a list.

@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	base "github.com/llocal-app/crm/base/engine"
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 func (e *Engine) mailOf(ctx context.Context, v *base.Viewer, items map[int64]map[string]any) error {
@@ -37,14 +38,19 @@ func (e *Engine) mailOf(ctx context.Context, v *base.Viewer, items map[int64]map
 	}
 	mail := map[int64]map[string]any{}
 	if err := base.Each(ctx, e.DB(), fmt.Sprintf(`SELECT i.id, coalesce(i.delivery, ''), i.has_attachments, c.private_user_id IS NOT NULL, coalesce(m.kind = 'personal' AND m.user_id = ?, 0), coalesce(g.kind, ''),
-		coalesce(o.send_at, ''), coalesce(o.error, ''), coalesce(o.file_ids, '[]'), i.attached, CASE WHEN i.created_through LIKE '%%@%%' THEN i.created_through ELSE '' END FROM item i JOIN conversation c ON c.id = i.conversation_id LEFT JOIN mailbox m ON m.id = i.mailbox_id
+		coalesce(o.send_at, ''), coalesce(o.error, ''), coalesce(o.file_ids, '[]'), i.attached, CASE WHEN i.created_through LIKE '%%@%%' THEN i.created_through ELSE '' END,
+		coalesce(o.user_id = ?1 AND o.state = 'failed' AND o.purpose = 'message', 0), (o.state = 'waiting' AND (m.is_active = 0 OR n.state <> 'connected')) IS 1,
+		CASE WHEN i.created_by = ?1 THEN coalesce((SELECT run_at FROM job WHERE kind = 'chase' AND about = CAST(i.id AS TEXT)), '') ELSE '' END FROM item i JOIN conversation c ON c.id = i.conversation_id LEFT JOIN mailbox m ON m.id = i.mailbox_id
 		LEFT JOIN connection n ON n.id = m.connection_id LEFT JOIN integration g ON g.id = n.integration_id LEFT JOIN outbox o ON o.item_id = i.id WHERE i.kind = 'email' AND i.id IN (%s)`, base.Ints(ids)),
 		[]any{me}, func(rows *sql.Rows) error {
 			var id int64
-			var delivery, system, sendAt, problem, files, arrived, form string
-			var has, private, mine bool
-			if err := rows.Scan(&id, &delivery, &has, &private, &mine, &system, &sendAt, &problem, &files, &arrived, &form); err != nil {
+			var delivery, system, sendAt, problem, files, arrived, form, remind string
+			var has, private, mine, again, stopped bool
+			if err := rows.Scan(&id, &delivery, &has, &private, &mine, &system, &sendAt, &problem, &files, &arrived, &form, &again, &stopped, &remind); err != nil {
 				return err
+			}
+			if stopped {
+				problem = i18n.T("mail.waits_box", "It goes once its mailbox is connected again.").String()
 			}
 			one := map[string]any{"delivery": delivery, "has_attachments": has, "is_private": private, "is_mine": mine, "system": system, "error": problem, "to": []any{}, "cc": []any{}, "bcc": []any{}, "files": []any{},
 				"attached": json.RawMessage(arrived)}
@@ -53,6 +59,12 @@ func (e *Engine) mailOf(ctx context.Context, v *base.Viewer, items map[int64]map
 			}
 			if form != "" {
 				one["through"] = form
+			}
+			if again {
+				one["again"] = true
+			}
+			if remind != "" {
+				one["remind_at"] = remind
 			}
 			if mine && system == "imap" {
 				// It has no web page: its files are read through here.

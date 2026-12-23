@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"regexp"
 	"strings"
 	"time"
@@ -49,7 +50,18 @@ type ByPassword struct {
 	SMTP     string `json:"smtp"`
 }
 
-const refusedMost = 5
+const refusedMost, refusedByAll = 5, 20
+
+// appPasswords is the provider whose servers take only a password made for an app.
+func (l *Login) appPasswords() string {
+	host, _, _ := net.SplitHostPort(l.SMTP)
+	for _, p := range providers {
+		if p.Page != "" && (l.IMAP == p.IMAP || host == strings.TrimSuffix(p.SMTP, ":587")) {
+			return p.Name
+		}
+	}
+	return ""
+}
 
 var errPasswordsOff = Refusing(403, i18n.T("mail.passwords_off", "An Admin has switched mailboxes by password off."))
 
@@ -101,13 +113,11 @@ func (e *Engine) ConnectByPassword(ctx context.Context, v *Viewer, in ByPassword
 			return 0, RefusingOn("team_id", i18n.T("connect.no_team", "There's no such team."))
 		}
 	}
-	if err := e.tryPassword(ctx, v, l, func(ctx context.Context) (server string, err error) {
-		if _, err := e.openIMAP(ctx, l); err != nil {
-			return "imap", err
+	if err := e.tryPassword(ctx, l, func(ctx context.Context) error {
+		if err := e.asks(ctx, v, l, "imap", l.IMAP, func() error { _, err := e.openIMAP(ctx, l); return err }); err != nil {
+			return err
 		}
-		l.given = false
-		_, err = e.openSMTP(ctx, l)
-		return "smtp", err
+		return e.asksSMTP(ctx, v, l)
 	}); err != nil {
 		return 0, err
 	}
@@ -122,8 +132,8 @@ func (e *Engine) ConnectByPassword(ctx context.Context, v *Viewer, in ByPassword
 	return e.join(ctx, v, j)
 }
 
-// tryPassword has servers asked whether they take a password, if an Admin allows them and few enough were refused of late.
-func (e *Engine) tryPassword(ctx context.Context, v *Viewer, l *Login, ask func(context.Context) (server string, err error)) error {
+// tryPassword has servers asked whether they take a password, if an Admin allows them.
+func (e *Engine) tryPassword(ctx context.Context, l *Login, ask func(context.Context) error) error {
 	if l.Password == "" || len(l.Password) > 500 || len(l.User) > 320 {
 		return RefusingOn("password", i18n.T("mail.need_password", "Paste the password."))
 	}
@@ -134,37 +144,55 @@ func (e *Engine) tryPassword(ctx context.Context, v *Viewer, l *Login, ask func(
 	if on, err := e.Passwords(ctx); err != nil || !on {
 		return CmpErr(err, errPasswordsOff)
 	}
-	var refused int
-	if err := e.db.QueryRowContext(ctx, `SELECT count(*) FROM connect_state WHERE kind = 'imap' AND created_at > ?`, e.Now().Add(-time.Hour).UTC().Format(Stamp)).Scan(&refused); err != nil {
+	during, over := context.WithTimeout(ctx, time.Minute)
+	defer over()
+	return ask(during)
+}
+
+func (e *Engine) asksSMTP(ctx context.Context, v *Viewer, l *Login) error {
+	host, _, _ := net.SplitHostPort(l.SMTP)
+	return e.asks(ctx, v, l, "smtp", host, func() error { _, err := e.openSMTP(ctx, l); return err })
+}
+
+// asks is one server asked once, if it refused few enough of late: a person's, and everybody's, since all of them come
+// from one address. A name of the server's own is no way round, as each server asked is counted by itself.
+func (e *Engine) asks(ctx context.Context, v *Viewer, l *Login, field, host string, open func() error) error {
+	var mine, all int
+	if err := e.db.QueryRowContext(ctx, `SELECT count(*) FILTER (WHERE user_id = ?), count(*) FROM connect_state WHERE kind = 'imap' AND verifier = ? AND created_at > ?`,
+		v.ID, host, e.Now().Add(-time.Hour).UTC().Format(Stamp)).Scan(&mine, &all); err != nil {
 		return err
 	}
-	if refused >= refusedMost {
-		return Refusing(429, i18n.T("mail.refused_often", "Mail servers refused {n} passwords in the last hour. Wait an hour, so none of them shuts {app} out.", "n", refused))
+	if mine >= refusedMost || all >= refusedByAll {
+		return Refusing(429, i18n.T("mail.refused_often", "{server} refused {n} passwords in the last hour. Wait an hour, so it doesn't shut {app} out.", "server", host, "n", all))
 	}
 	// It counts as refused from before a server is asked: whoever hangs up meanwhile has tried it all the same.
 	kept, id := context.WithoutCancel(ctx), rand.Text()
-	if _, err := e.db.ExecContext(kept, `INSERT INTO connect_state (state_hash, user_id, kind, mailbox, created_at, used_at) VALUES (?1, ?2, 'imap', 'personal', ?3, ?3)`, id, v.ID, e.Stamp()); err != nil {
+	if _, err := e.db.ExecContext(kept, `INSERT INTO connect_state (state_hash, user_id, kind, mailbox, verifier, created_at, used_at) VALUES (?1, ?2, 'imap', 'personal', ?3, ?4, ?4)`, id, v.ID, host, e.Stamp()); err != nil {
 		return err
 	}
-	during, over := context.WithTimeout(ctx, time.Minute)
-	defer over()
-	server, err := ask(during)
+	l.given = false
+	err := open()
 	if err == nil || !l.given {
 		if _, err := e.db.ExecContext(kept, `DELETE FROM connect_state WHERE state_hash = ?`, id); err != nil {
 			return err
 		}
 	}
-	return untaken(server, err)
+	return untaken(field, host, l, err)
 }
 
 // untaken says in the form what a server would not have.
-func untaken(server string, err error) error {
+func untaken(server, host string, l *Login, err error) error {
 	var no *shut
 	var wait *RateLimited
 	var refused *Error
 	switch {
 	case errors.As(err, &no):
+		if name := l.appPasswords(); name != "" {
+			return RefusingOn("password", i18n.T("mail.not_app_password", "{name} refused it. Make an app password there and paste that, not your own.", "name", name))
+		}
 		return RefusingOn("password", no.why)
+	case errors.As(err, &wait) && wait.NoName:
+		return RefusingOn(server, i18n.T("mail.no_server", "Nothing answers to {server}: check the name.", "server", host))
 	case errors.As(err, &wait):
 		return RefusingOn(server, i18n.T("mail.try_later", "{why} Nothing was kept: try again later.", "why", wait.Error()))
 	case errors.As(err, &refused) && refused.Msg != nil:
@@ -215,13 +243,45 @@ func (e *Engine) AllowPasswords(ctx context.Context, v *Viewer, on bool) error {
 			return err
 		}
 		if !on {
-			if err := w.unjoin(`integration_id = (SELECT id FROM integration WHERE kind = 'imap')`); err != nil {
+			if err := w.passwordsEnd(); err != nil {
 				return err
 			}
 		}
 		w.Events = append(w.Events, Event{Object: "connection", ID: 0})
 		return w.Audit("connection", "changed", "mailboxes by password", map[string]any{"on": on})
 	})
+}
+
+// passwordsEnd tells whoever connected a mailbox by password that it has stopped, and why.
+func (w *Work) passwordsEnd() error {
+	type box struct {
+		id, user int64
+		account  string
+	}
+	var ended []box
+	if err := Each(w.Ctx, w.Tx, `SELECT id, user_id, account FROM connection WHERE state <> 'disconnected' AND integration_id = (SELECT id FROM integration WHERE kind = 'imap')`, nil, func(rows *sql.Rows) error {
+		var b box
+		err := rows.Scan(&b.id, &b.user, &b.account)
+		ended = append(ended, b)
+		return err
+	}); err != nil {
+		return err
+	}
+	why := i18n.T("mail.stopped_by", "An Admin switched mailboxes by password off.").In(w.C.Company.Language)
+	for _, b := range ended {
+		if err := w.unjoin(`id = ?`, b.id); err != nil {
+			return err
+		}
+		if err := w.Exec(`UPDATE connection SET error = ? WHERE id = ?`, why, b.id); err != nil {
+			return err
+		}
+		if b.user != w.V.ID {
+			if err := w.Ring(b.user, "passwords_off", nil, w.Me(), "", b.account); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // unjoin ends the connections a condition names: what signed them in is forgotten, what they brought stays.
@@ -271,10 +331,7 @@ func (e *Engine) WriteAs(ctx context.Context, v *Viewer, mailbox int64, a AnAddr
 	var sealed any
 	if strings.TrimSpace(a.SMTP) != "" {
 		l := &Login{User: cmp.Or(strings.TrimSpace(a.User), a.Address), Password: pasted(a.Password), SMTP: withPort(a.SMTP)}
-		if err := e.tryPassword(ctx, v, l, func(ctx context.Context) (string, error) {
-			_, err := e.openSMTP(ctx, l)
-			return "smtp", err
-		}); err != nil {
+		if err := e.tryPassword(ctx, l, func(ctx context.Context) error { return e.asksSMTP(ctx, v, l) }); err != nil {
 			return err
 		}
 		raw, _ := json.Marshal(l)
@@ -296,8 +353,26 @@ func (e *Engine) WriteAs(ctx context.Context, v *Viewer, mailbox int64, a AnAddr
 			ON CONFLICT DO UPDATE SET name = excluded.name, is_default = 1, server = excluded.server, error = ''`, mailbox, a.Address, strings.TrimSpace(a.Name), sealed); err != nil {
 			return err
 		}
+		if err := w.nowWrites(mailbox, a.Address); err != nil {
+			return err
+		}
+		e.proven.Delete(boundAddress(mailbox, a.Address))
 		w.Events = append(w.Events, Event{Object: "connection", ID: 0})
 		return w.Audit("connection", "changed", a.Address, map[string]any{"writes_as": true, "own_server": sealed != nil})
+	})
+}
+
+// WriteFirst is which of a mailbox's addresses a new letter goes from.
+func (e *Engine) WriteFirst(ctx context.Context, v *Viewer, mailbox int64, address string) error {
+	return e.Write(ctx, v, func(w *Work) error {
+		if _, err := byPasswordOf(w.Ctx, w.Tx, v, mailbox); err != nil {
+			return err
+		}
+		if err := e.Exists(w.Ctx, w.Tx, `SELECT 1 FROM mailbox_address a WHERE a.mailbox_id = ? AND a.address = ? AND `+MayWrite, mailbox, address); err != nil {
+			return CmpErr(Ignore(err, sql.ErrNoRows), Refusing(404, i18n.T("mail.not_writes", "The mailbox doesn't write as {address}.", "address", address)))
+		}
+		w.Events = append(w.Events, Event{Object: "connection", ID: 0})
+		return w.Exec(`UPDATE mailbox_address SET is_default = address = ? WHERE mailbox_id = ?`, address, mailbox)
 	})
 }
 
@@ -321,14 +396,17 @@ func (e *Engine) WriteAsNoMore(ctx context.Context, v *Viewer, mailbox int64, ad
 // serverOf is what a letter from one of a mailbox's addresses goes out through.
 func (e *Engine) serverOf(ctx context.Context, b *imapBox, from string) (l *Login, own bool, err error) {
 	var sealed []byte
-	var why string
-	if err := e.db.QueryRowContext(ctx, `SELECT server, error FROM mailbox_address WHERE mailbox_id = ? AND address = ?`, b.id, from).Scan(&sealed, &why); err != nil {
+	var works bool
+	if err := e.db.QueryRowContext(ctx, `SELECT a.server, a.server IS NOT NULL, `+MayWrite+` FROM mailbox_address a WHERE a.mailbox_id = ? AND a.address = ?`, b.id, from).Scan(&sealed, &own, &works); err != nil {
 		return nil, false, err
 	}
-	if sealed == nil {
+	if works && !own {
 		return b.c.tok.Login, false, nil
 	}
-	if why != "" {
+	if !works && !own {
+		return nil, false, Refusing(400, i18n.T("mail.stopped_as", "Not sent: Gmail puts another address in place of {address}. Add it in Gmail under Send mail as, then in Connections again.", "address", from))
+	}
+	if !works {
 		return nil, true, Refusing(400, i18n.T("mail.own_refused", "Not sent: the server of {address} refused its password. Give it a new one in Connections.", "address", from))
 	}
 	plain, err := e.Unseal(sealed, boundAddress(b.id, from))

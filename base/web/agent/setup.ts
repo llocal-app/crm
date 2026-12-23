@@ -21,7 +21,7 @@ const doneBy = (by = '') => (by === 'spreadsheet' ? t('move.from.sheet', 'The sp
   encapsulation: ViewEncapsulation.None,
   imports: [AgentLine, Glyph, Info, RouterLink, State],
   template: `
-    <header class="su-head"><h1>{{ t('agent.title', 'Bring your agent') }}</h1><app-info [text]="t('agent.info', 'Your own AI agent sets this {app} up in your browser, with skills the {app} serves at /skills. It does each step that needs no person, and stops for you at sign-ins, codes, consent screens and anything with a price. It never reads a secret: it presses Copy there and pastes here, or asks you to.')" /></header>
+    <header class="su-head"><h1>{{ t('agent.title', 'Bring your agent') }}</h1><app-info [text]="t('agent.info', 'Your own AI agent sets this app up in your browser, with skills {app} serves at /skills. It does each step that needs no person, and stops for you at sign-ins, codes, consent screens and anything with a price. It never reads a secret: it presses Copy there and pastes here, or asks you to.')" /></header>
     @if (agent.failed() && !a()) {
       <div class="card"><app-state m="failed" tone="bad" [line]="agent.failed()"><button type="button" class="btn" (click)="agent.load()"><app-i m="refresh" [s]="18" />{{ t('common.try_again', 'Try again') }}</button></app-state></div>
     } @else if (!a()) {
@@ -43,7 +43,7 @@ const doneBy = (by = '') => (by === 'spreadsheet' ? t('move.from.sheet', 'The sp
         </div>
       </section>
       @if (!ag.sealing) {
-        <p class="card ag-warn"><app-i m="internal" [s]="18" /><span>{{ t('agent.no_key', 'Nothing can be connected until this {app} has its key. A spreadsheet can still come in.') }}</span><a class="btn sm" routerLink="/setup/connections">{{ t('agent.no_key_how', 'What to do') }}</a></p>
+        <p class="card ag-warn"><app-i m="internal" [s]="18" /><span>{{ t('agent.no_key', 'Nothing can be connected until this app has its key. A spreadsheet can still come in.') }}</span><a class="btn sm" routerLink="/setup/connections">{{ t('agent.no_key_how', 'What to do') }}</a></p>
       }
       <section class="card ag-list" [attr.aria-label]="t('agent.checklist', 'Checklist')">
         <header class="ag-lh"><h2>{{ t('agent.checklist', 'Checklist') }}</h2>

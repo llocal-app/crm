@@ -32,6 +32,8 @@ type Host struct {
 	Custom         func(w io.Writer, tag, verb, rest string) bool // answers in the host's place, where it says so
 	Gmail          bool                                           // one folder of all mail, threads and labels, and what is sent put there
 
+	Aliases []string // what Gmail lets it send as: any other From becomes its own
+
 	mu      sync.Mutex
 	folders []*folder
 	tried   []string

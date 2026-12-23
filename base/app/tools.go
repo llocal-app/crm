@@ -52,6 +52,10 @@ const (
 )
 
 func (a *App) recordTools(on shared) {
+	on.Get("/api/tools", a.As(a.readTools))
+	on.Tool("GET /api/tools", kit.Tool{Name: "read_tools", Title: "Read how a few tools are called",
+		Description: "The words and the arguments of the tools named, as the whole list of {app}'s tools has them. That list is long: with the names a skill gives, read these in its place. unknown are the names that are no tool's. It changes nothing.",
+		Input:       Args("names strings: the tools' names")})
 	on.Tool("GET /api/describe", kit.Tool{Name: "describe_{name}", Title: "Describe {app}",
 		Description: "What {app} holds. With no object: every object the person may read, by name. With an object: its fields (name, label, type, a picklist's values, " +
 			"what a lookup points at, whether it is required or read only), its stages if it has them, and the objects whose records look up to it. " +

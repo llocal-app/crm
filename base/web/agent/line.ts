@@ -24,7 +24,7 @@ export const own = () => partOf('agent', '*')!;
 
 export function line(of: string, a: AgentSetup): string {
   const at: At = { crm: a.address, skills: a.skills, skill: name => `${a.skills}/${name}` };
-  return own().lines[of]?.(at) ?? t('agent.line.all', 'Use the skills at {skills} to set up the {app} at {crm}. Start with {skill}.', { skills: at.skills, crm: at.crm, skill: own().first });
+  return own().lines[of]?.(at) ?? t('agent.line.all', 'Use the skills at {skills} to set up {app} at {crm}. Start with {skill}.', { skills: at.skills, crm: at.crm, skill: own().first });
 }
 export const pieces = (text: string) => text.match(/[^@/.:]*[@/.:]?/g)!.filter(Boolean);
 

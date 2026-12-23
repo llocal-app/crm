@@ -130,7 +130,11 @@ func (e *Engine) sendMail(ctx context.Context, j *Job) error {
 		}
 		went, err := road.Send(out, o.Mail)
 		var wait *RateLimited
-		if errors.As(err, &wait) {
+		if err == ErrReconnect {
+			// It goes once the mailbox is connected again.
+			wait = &RateLimited{Why: ErrReconnect.Text}
+		}
+		if wait != nil || errors.As(err, &wait) {
 			if err := e.held(kept, o, box, wait); err != nil {
 				return err
 			}
@@ -173,7 +177,7 @@ func (r *pauses[K]) left(one K, now time.Time) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if at := r.of[one]; now.Before(at.until) {
-		return &RateLimited{at.until.Sub(now), at.why}
+		return &RateLimited{After: at.until.Sub(now), Why: at.why}
 	}
 	return nil
 }
@@ -249,8 +253,10 @@ func (e *Engine) refused(ctx context.Context, o *Outgoing) (bool, error) {
 		if _, err := e.db.ExecContext(ctx, `UPDATE outbox SET state = 'failed', error = ? WHERE id = ?`, why, o.ID); err != nil {
 			return false, err
 		}
-		_, err = e.db.ExecContext(ctx, `UPDATE item SET delivery = 'failed' WHERE id = ?`, o.item)
-		return true, err
+		if _, err := e.db.ExecContext(ctx, `UPDATE item SET delivery = 'failed' WHERE id = ?`, o.item); err != nil {
+			return false, err
+		}
+		return true, e.untold(ctx, o)
 	}
 	return false, nil
 }
@@ -298,7 +304,7 @@ func (e *Engine) dress(ctx context.Context, o *Outgoing, b *Box) error {
 	} else {
 		var name string
 		if err := e.db.QueryRowContext(ctx, `SELECT a.address, coalesce(nullif(a.name, ''), u.name, '') FROM mailbox_address a JOIN mailbox m ON m.id = a.mailbox_id LEFT JOIN _user u ON u.id = m.user_id
-			WHERE m.id = ? ORDER BY a.address = ? DESC, (m.kind = 'personal' OR ?) AND a.is_default DESC, a.address = m.address DESC LIMIT 1`, b.ID, o.from, b.System == "imap").Scan(&m.From, &name); err != nil {
+			WHERE m.id = ? ORDER BY a.address = ? DESC, `+MayWrite+` DESC, (m.kind = 'personal' OR ?) AND a.is_default DESC, a.address = m.address DESC LIMIT 1`, b.ID, o.from, b.System == "imap").Scan(&m.From, &name); err != nil {
 			return err
 		}
 		m.ID, m.Name = e.letterID(o), cmp.Or(m.Name, name)
@@ -381,5 +387,20 @@ func (e *Engine) went(ctx context.Context, o *Outgoing, went string, failed erro
 		return err
 	}
 	e.Changed(Event{Object: "activity", ID: o.item.Int64})
-	return nil
+	if state != "failed" {
+		return nil
+	}
+	return e.untold(ctx, o)
+}
+
+// WritersHear has whoever wrote a letter of one of these purposes told when it could not be sent.
+func (e *Engine) WritersHear(purposes ...string) { e.heard = append(e.heard, purposes...) }
+
+func (e *Engine) untold(ctx context.Context, o *Outgoing) error {
+	if !o.item.Valid || !o.user.Valid || !slices.Contains(e.heard, o.Purpose) {
+		return nil
+	}
+	return e.Write(ctx, &Viewer{Admin: true, Through: "mail"}, func(w *Work) error {
+		return w.Ring(o.user.Int64, "unsent", o.about, nil, fmt.Sprint("unsent:", o.ID, ":", o.tries), o.Mail.Subject)
+	})
 }

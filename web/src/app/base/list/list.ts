@@ -268,7 +268,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
         </app-dialog>
       }
     } @else if (api.catalog.error()) {
-      <app-state m="failed" tone="bad" [line]="t('common.crm_failed', 'The {app} didn’t load. Check your connection.')"><button type="button" class="btn" (click)="api.catalog.reload()"><app-i m="refresh" [s]="18" />{{ t('common.try_again', 'Try again') }}</button></app-state>
+      <app-state m="failed" tone="bad" [line]="t('common.crm_failed', '{app, upper} didn’t load. Check your connection.')"><button type="button" class="btn" (click)="api.catalog.reload()"><app-i m="refresh" [s]="18" />{{ t('common.try_again', 'Try again') }}</button></app-state>
     } @else if (api.cat()) {
       <app-state m="bullets" [line]="t('list.no_such', 'There’s no such list, or it isn’t yours to see.')"><a class="btn" href="/">{{ t('common.go_home', 'Go home') }}</a></app-state>
     }

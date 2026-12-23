@@ -167,7 +167,7 @@ func TestWhereAMailServerMayBe(t *testing.T) {
 		}
 	}
 	for at, why := range map[string]string{"inside.example:993": "not a public one", "here.example:465": "not a public one", "meta.example:587": "not a public one", "own.example:25": "isn't a mail server's name",
-		"127.0.0.1:993": "isn't a mail server's name", "imap.pine.example.:993": "isn't a mail server's name", "nowhere.example:993": "couldn't be reached"} {
+		"127.0.0.1:993": "isn't a mail server's name", "imap.pine.example.:993": "isn't a mail server's name", "nowhere.example:993": "check the name"} {
 		if conn, _, err := p.e.dialMail(p.ctx, at); err == nil || conn != nil || !strings.Contains(err.Error(), why) {
 			t.Errorf("%s was dialled: %v", at, err)
 		}
@@ -358,10 +358,17 @@ func TestAnAddressWithAServerOfItsOwn(t *testing.T) {
 		t.Errorf("it went %d times by its own server and %d by the mailbox's", len(relay.Letters()), len(p.host.Letters()))
 	}
 	p.must(p.e.Disconnect(p.ctx, p.ada, 1))
-	if left := p.one(`SELECT group_concat(address || is_default) FROM mailbox_address`); left != "ada.pine@gmail.com1" {
-		t.Errorf("disconnected, it still writes as %s", left)
-	}
 	p.must(p.connect("support", pasteThis))
+	if left := p.one(`SELECT group_concat(address || is_default || coalesce(length(server), '')) FROM mailbox_address`); left != "ada.pine@gmail.com0,ada@pine.example10" {
+		t.Errorf("connected again it writes as %s", left)
+	}
+	if as, err := p.e.sendsAs(p.ctx, 1); err != nil || as[0].Address != own.Address || !strings.Contains(as[0].Error, "add it again") {
+		t.Errorf("an address whose key is forgotten: %+v %v", as, err)
+	}
+	_, box = p.box()
+	if _, err := box.Send(p.ctx, Message{ID: "<none@pine.example>", From: own.Address, To: []string{"bo@harbor.example"}, Subject: "None", Text: "x", Date: p.now}); !TurnedDown(err) || len(p.host.Letters()) != 0 {
+		t.Errorf("without its key it went by another server: %v", err)
+	}
 	p.must(p.e.WriteAs(p.ctx, p.ada, 1, own))
 	relay.Change("another")
 	for range 3 {

@@ -79,7 +79,6 @@ class Moves {
 }
 
 export class Meeting extends Sold {
-  private readonly mail = inject(MailApi);
   override readonly foot = Moves;
   readonly booking = signal<HostBooking | null>(null);
   readonly moving = signal(false);
